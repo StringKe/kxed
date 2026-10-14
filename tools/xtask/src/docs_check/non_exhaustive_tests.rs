@@ -150,16 +150,46 @@ fn a_public_error_enum_without_the_attribute_must_be_listed_as_left_without_it()
     let failures = check(&design(listed, "`TaskOutcome` "), &marked);
     assert_eq!(failures.len(), 2, "{failures:?}");
     assert!(
-        failures[0].contains("`ConfigError` is a public error enum without #[non_exhaustive]"),
+        failures[0].contains("`ConfigError` is a public error type without #[non_exhaustive]"),
         "{failures:?}"
     );
     assert!(
-        failures[1].contains("`OutboundErr` is a public error enum without #[non_exhaustive]"),
+        failures[1].contains("`OutboundErr` is a public error type without #[non_exhaustive]"),
         "{failures:?}"
     );
 
     let failures = check(
         &design(listed, "Fabric 的 `ConfigError` 与 `OutboundErr` "),
+        &marked,
+    );
+    assert_eq!(failures, Vec::<String>::new());
+}
+
+#[test]
+fn error_structs_follow_the_same_rules_as_error_enums() {
+    let mut marked = marked_with_exemptions(SOURCE);
+    marked.scan("#[derive(Debug)]\npub struct ParseIdError;\npub struct Plain;\n#[non_exhaustive]\npub struct CallErr {\n    message: String,\n}\n");
+    assert_eq!(marked.unmarked.iter().collect::<Vec<_>>(), ["ParseIdError"]);
+    let failures = check(
+        &design("`PushError`、`ResidentSettingsError`", "`TaskOutcome` "),
+        &marked,
+    );
+    assert_eq!(failures.len(), 2, "{failures:?}");
+    assert!(
+        failures[0]
+            .contains("`CallErr` is a public #[non_exhaustive] type but is missing from the list"),
+        "{failures:?}"
+    );
+    assert!(
+        failures[1].contains("`ParseIdError` is a public error type without #[non_exhaustive]"),
+        "{failures:?}"
+    );
+
+    let failures = check(
+        &design(
+            "`PushError`、`ResidentSettingsError`、`CallErr`",
+            "`ParseIdError` ",
+        ),
         &marked,
     );
     assert_eq!(failures, Vec::<String>::new());

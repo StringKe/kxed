@@ -107,6 +107,7 @@ impl SearchResult {
 }
 
 /// 搜索失败。面板显示错误而不是清空输入，用户不必重新键入。
+#[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GlobalSearchError {
     message: String,

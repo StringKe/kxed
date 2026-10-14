@@ -20,6 +20,7 @@ pub struct AppKey {
     derivation: [u8; blake3::KEY_LEN],
 }
 
+#[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AppKeyError;
 

@@ -43,20 +43,21 @@ facade 是便利面。根路径只放 `App`、`AppCtx`、`AppErr`、`Result`、`
 - `kxed::logging`：日志设置，`run()` 默认按它安装，见第 18.3 节。
 - `kxed::testing`（feature `testing`）：`PluginHarness`、`TestApp`、它的 `TestClient`、`TestRequest`、`TestResponse` 与 `Submission`、`TestApp` 缺省使用的测试配置 `config()` 与 Unix 上的多进程 `TestCluster`。
 
-公开错误类型统一是 `#[non_exhaustive]`，跨 crate 的 `match` 必须带通配臂；没带属性的公开错误枚举（名字以 Error 或 Err 结尾）必须列在下面「不加属性」一段，docs-check 按文件逐个核对。带属性的类型按所属列出：
+公开错误类型统一是 `#[non_exhaustive]`，跨 crate 的 `match` 必须带通配臂；没带属性的公开错误枚举与 struct（名字以 Error 或 Err 结尾）必须列在下面「不加属性」一段，docs-check 按文件逐个核对。带属性的类型按所属列出：
 
-- core：`Reject`、`PushError`、`GuardNameError`、`IdentitySetError`、`IdentityError`、`AuditError`、`GrantsError`、`AccessError`、`PluginHarnessError`、`PluginError`、`ConfigError`、`ReportingError`、`CryptoError`、`SignatureError`
+- core：`Reject`、`PushError`、`GuardNameError`、`IdentitySetError`、`IdentityError`、`AuditError`、`GrantsError`、`AccessError`、`PluginHarnessError`、`PluginError`、`ConfigError`、`ReportingError`、`CryptoError`、`SignatureError`、`AppErr`、`ArgError`、`AppKeyError`
 - facade：`EmitError`、`DispatchError`、`LoggingError` 与 `testing` 的 `TestWsError`
 - resident：`ResidentCallError`、`ResidentError`、`ResidentRegistrationError`、`ResidentIdError`、`WireError`、`ResidentSettingsError`
-- Task：`TaskSubmitError`、`TaskStatusError`、`ResultReadError`、`TaskControlError`、`QueueControlError`、`MaintenanceError`、`MaintenanceSnapshot`、`TaskLookupError`、`CronScheduleError`、`CronReadError`、`CronTriggerError`、`CronControlError`、`CronLookupError`、`CronReconcileError`、`MapEmitError`、`TaskStoreError`、`TaskKeyError`、`TaskOptionsError`、`TaskRegistryError`、`TaskRegistrationError`、`TaskServiceError`、`TriggerError`、`TaskFailure` 与 `TaskOutputError`
+- Task：`TaskSubmitError`、`TaskStatusError`、`ResultReadError`、`TaskControlError`、`QueueControlError`、`MaintenanceError`、`MaintenanceSnapshot`、`TaskLookupError`、`CronScheduleError`、`CronReadError`、`CronTriggerError`、`CronControlError`、`CronLookupError`、`CronReconcileError`、`MapEmitError`、`TaskStoreError`、`TaskKeyError`、`TaskOptionsError`、`TaskRegistryError`、`TaskRegistrationError`、`TaskServiceError`、`TriggerError`、`TaskFailure`、`TaskOutputError`、`TaskSettingsError`、`ParseTaskIdError`、`ParseCronScheduleIdError`、`ParseCronOccurrenceIdError` 与 `ParseDeadLetterCursorError`
 - Event：`EventJsonError`
 - Presence：`PresenceStartError`、`PresenceShutdownError`、`TopicMembersError`、`BroadcastError`
 - Fabric 交给 Presence 适配：`UserPushError`
 - Security：`SecurityReject`、`RateLimitError`
-- plugin：`ObjectStoreError`、`AuthError`、`PasswordVerifyError`、`TotpError`、`AuthorizationError`、`CsrfError`、`CacheError`、`SearchError`、`NotifyError`、`RollbackError`、`OutboundErr`
-- Livecell：`DocumentError`、`I18nError`（`kxed-livecell`）、`AssetDirError`、`AddressError`、`MountError`（应用的页面注册与 Fly 路由表返回它）
+- plugin：`ObjectStoreError`、`AuthError`、`PasswordVerifyError`、`TotpError`、`AuthorizationError`、`CsrfError`、`CacheError`、`SearchError`、`NotifyError`、`RollbackError`、`OutboundErr`、`SessionError`、`ParseSessionKeyError`
+- Livecell：`DocumentError`、`I18nError`（`kxed-livecell`）、`AssetDirError`、`AddressError`、`MountError`（应用的页面注册与 Fly 路由表返回它）、`LiveError`、`CommandError`、`AttributeNameError`，host adapter 的 `PageCallError`
+- SDUI：`RecordError`、`TreeError`、`GlobalSearchError`
 - i18n：`I18nError`（`kxed-i18n`）
-- Fly：`AccountError`、`StoreError`
+- Fly：`AccountError`、`StoreError`、`ResourceError`
 
 `TaskOutcome` 的五个终态、Task 取消的结局 `CancelOutcome` 与 `CronCancelOutcome`、Fabric SPI 的 wire 枚举，以及框架内部合同的错误不加属性：前两类是封闭的业务结局，wire 枚举由 wire golden 锁定。内部合同的错误包括：
 

@@ -26,6 +26,7 @@ pub enum ResourceErrorKind {
 
 /// 一次 Resource 操作的失败。`field` 指向出错的表单字段，页面把文案落到该字段下方。
 /// Fly 内置失败带目录 key，页面按 page locale 解析；应用传入的文案原样显示。
+#[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ResourceError {
     kind: ResourceErrorKind,

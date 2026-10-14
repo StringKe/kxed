@@ -1,4 +1,5 @@
 /// `field` 与规则里引用的名字都是 `TaskSettings` 字段名；宿主可以据此映射回自己的配置键。
+#[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("invalid Task setting {field}: {rule}")]
 pub struct TaskSettingsError {

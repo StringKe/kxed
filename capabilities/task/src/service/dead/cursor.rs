@@ -55,6 +55,7 @@ impl<'de> serde::Deserialize<'de> for DeadLetterCursor {
     }
 }
 
+#[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("dead-letter cursor must be the next value returned by a previous page")]
 pub struct ParseDeadLetterCursorError;

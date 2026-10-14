@@ -35,6 +35,7 @@ impl<L: TreeLoader> ErasedTreeLoader for L {
 }
 
 /// 取数失败。文案原样显示在该节点下方，实现自己记录内部错误，再给出不含内部细节的固定文案。
+#[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TreeError {
     message: String,

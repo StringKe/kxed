@@ -65,6 +65,7 @@ impl FromStr for TaskId {
     }
 }
 
+#[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("TaskId must be exactly 32 hexadecimal ASCII characters")]
 pub struct ParseTaskIdError;

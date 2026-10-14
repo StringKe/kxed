@@ -23,6 +23,7 @@ impl fmt::Display for SessionKey {
 }
 
 /// 只接受 [`Display`](fmt::Display) 写出的 64 位小写十六进制。
+#[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ParseSessionKeyError;
 

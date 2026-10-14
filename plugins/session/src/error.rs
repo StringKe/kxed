@@ -5,6 +5,7 @@ use tower_sessions::session_store::Error as StoreError;
 
 /// [`Session`](crate::Session) 读写的错误，`?` 直接转成 `AppErr`。
 /// Display 与 Debug 不含原文：backend 错误可能带存储地址，编解码错误可能带会话内容。
+#[non_exhaustive]
 pub struct SessionError {
     error: Error,
 }

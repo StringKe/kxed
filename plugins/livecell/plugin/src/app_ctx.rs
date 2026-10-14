@@ -57,6 +57,7 @@ impl std::fmt::Debug for LivecellAppCtx {
 }
 
 /// [`LivecellAppCtx::call`] 的失败，只用来 `?`：转成 `LiveError` 时按 [`live_error_of`] 归类，Fly 下转成 `ResourceError` 时按 `resource_error_of` 归类。
+#[non_exhaustive]
 #[derive(Debug)]
 pub struct PageCallError(pub(crate) PageCallFailure);
 

@@ -253,6 +253,7 @@ impl HtmlAttributes {
     }
 }
 
+#[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AttributeNameError(String);
 
@@ -286,8 +287,7 @@ fn is_noncharacter(character: char) -> bool {
     (0xFDD0..=0xFDEF).contains(&code) || code & 0xFFFE == 0xFFFE
 }
 
-/// HTML 的 boolean 属性只看是否存在，唯一的关闭写法是显式取值 `false`，
-/// 与 `spellcheck` 这类枚举属性的取值一致。
+/// HTML 的 boolean 属性只看是否存在，唯一的关闭写法是显式取值 `false`，与 `spellcheck` 这类枚举属性的取值一致。
 fn boolean_attribute(value: &str) -> bool {
     !value.eq_ignore_ascii_case("false")
 }

@@ -2,6 +2,7 @@ use crate::LiveError;
 use serde::Serialize;
 
 /// 已被服务端终结的命令错误。传输层仍发送完整 `ServerMessage`，让客户端先同步 revision 和 DOM，再拒绝调用。
+#[non_exhaustive]
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
 pub struct CommandError {
     pub code: String,

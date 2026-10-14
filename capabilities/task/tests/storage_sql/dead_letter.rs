@@ -156,14 +156,14 @@ async fn exhausted_dead_letter_tasks_become_dead_and_requeue_into_a_new_task() {
         service.requeue_dead(plain.id()).await,
         Err(TaskControlError::NotFound)
     );
-    assert_eq!(
+    assert!(matches!(
         service.requeue_dead("not-a-task-id").await,
-        Err(TaskControlError::InvalidId(ParseTaskIdError))
-    );
-    assert_eq!(
+        Err(TaskControlError::InvalidId(ParseTaskIdError { .. }))
+    ));
+    assert!(matches!(
         service.purge_dead([text.as_str(), "not-a-task-id"]).await,
-        Err(TaskControlError::InvalidId(ParseTaskIdError))
-    );
+        Err(TaskControlError::InvalidId(ParseTaskIdError { .. }))
+    ));
     service.shutdown().await.unwrap();
 }
 

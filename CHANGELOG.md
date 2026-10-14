@@ -256,6 +256,7 @@
 - Fly：`AccountAdmin` 新增必填方法 `rekey_totp`，新增运维命令 `fly totp rekey`，换 TOTP 加密密钥后批量重新加密已存密钥，输出 `unreadable 0` 后可以删旧 key。见 [account-admin-rekey-totp](docs/UPGRADING.md#account-admin-rekey-totp)。
 - `kxed::testing`：`TestApp` 的 `get`、`post`、`request` 与新增的 `put`、`patch`、`delete` 都返回带断言的 `TestRequest`，与 `TestClient` 同一写法；要逐块读流式响应时用 `TestRequest::send()`，它返回 `reqwest::Response`。`acting_as`、`acting_as_on` 直接返回 `TestClient`，签发失败时 panic。见 [testing-requests](docs/UPGRADING.md#testing-requests)。
 - Task 存储 SPI：`TaskAdmission` 新增 `unique`，`TaskClaim` 新增 `limits`，`GraphStore` 新增带缺省实现的 `batch_progress`；SQL 控制表新增唯一键、全局并发名额与限速计数三种行，Redis 新增 `:unique`、`:slots:<声明>`、`:rate:<声明>` 键，混跑期间旧进程不执行唯一键与限额。见 [task-unique-limits](docs/UPGRADING.md#task-unique-limits)。
+- 名字以 `Error` 或 `Err` 结尾的公开错误 struct 加 `#[non_exhaustive]`（`AppErr`、`ArgError`、`AppKeyError`、`TaskSettingsError`、`ParseTaskIdError` 等四个 Task id 与游标解析错误、`SessionError`、`ParseSessionKeyError`、Livecell 的 `LiveError`、`CommandError`、`AttributeNameError`、`PageCallError`、`RecordError`、`TreeError`、`GlobalSearchError`、`ResourceError`），其他 crate 不能再用字面量构造或不带 `..` 解构它们；docs-check 的 non_exhaustive 规则同样核对没带属性的错误 struct。见 [non-exhaustive-error-structs](docs/UPGRADING.md#non-exhaustive-error-structs)。
 
 ### 新增
 

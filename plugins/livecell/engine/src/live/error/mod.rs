@@ -48,6 +48,7 @@ impl LiveErrorKind {
 }
 
 /// 组件、query、授权、drop 与上传 handler 的错误。比较只看 kind、message 与 field，source 只服务日志。
+#[non_exhaustive]
 pub struct LiveError {
     kind: LiveErrorKind,
     message: Cow<'static, str>,

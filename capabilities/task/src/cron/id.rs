@@ -54,6 +54,7 @@ impl FromStr for CronScheduleId {
     }
 }
 
+#[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("CronScheduleId must be exactly 32 hexadecimal ASCII characters")]
 pub struct ParseCronScheduleIdError;
@@ -160,6 +161,7 @@ impl FromStr for CronOccurrenceId {
     }
 }
 
+#[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("CronOccurrenceId has an invalid representation")]
 pub struct ParseCronOccurrenceIdError;

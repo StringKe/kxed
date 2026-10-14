@@ -206,6 +206,7 @@ where
 }
 
 /// 参数缺失或取值不合法；命令进程以 64 退出。
+#[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ArgError {
     pub arg: &'static str,

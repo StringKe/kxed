@@ -39,28 +39,33 @@ fn graph_settings_and_result_ttl_relationships_fail_closed() {
     let mut limits = TaskSettings::default();
     limits.graph_reorder_window = limits.graph_per_root_in_flight - 1;
     assert_eq!(
-        limits.validate(),
-        Err(TaskSettingsError {
-            field: "graph_reorder_window",
-            rule: TaskSettingRule::NotBelow("graph_per_root_in_flight"),
-        })
+        violation(&limits),
+        (
+            "graph_reorder_window",
+            TaskSettingRule::NotBelow("graph_per_root_in_flight")
+        )
     );
     let mut limits = TaskSettings::default();
     limits.graph_per_root_children = limits.graph_child_items + 1;
     assert_eq!(
-        limits.validate(),
-        Err(TaskSettingsError {
-            field: "graph_per_root_children",
-            rule: TaskSettingRule::NotAbove("graph_child_items"),
-        })
+        violation(&limits),
+        (
+            "graph_per_root_children",
+            TaskSettingRule::NotAbove("graph_child_items")
+        )
     );
     let mut limits = TaskSettings::default();
     limits.running_concurrency = limits.graph_per_root_in_flight - 1;
     assert_eq!(
-        limits.validate(),
-        Err(TaskSettingsError {
-            field: "graph_per_root_in_flight",
-            rule: TaskSettingRule::NotAbove("running_concurrency"),
-        })
+        violation(&limits),
+        (
+            "graph_per_root_in_flight",
+            TaskSettingRule::NotAbove("running_concurrency")
+        )
     );
+}
+
+fn violation(limits: &TaskSettings) -> (&'static str, TaskSettingRule) {
+    let TaskSettingsError { field, rule, .. } = limits.validate().unwrap_err();
+    (field, rule)
 }

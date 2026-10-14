@@ -1,5 +1,5 @@
 //! SPEC 指定 DESIGN 第 3 节的 `#[non_exhaustive]` 清单是唯一来源；与生产代码里带属性的公开类型逐名对齐，
-//! 没带属性的公开错误枚举必须列在「不加属性」一段，漏列或漏写属性都会让读者按清单误判能否穷尽 `match`。
+//! 没带属性的公开错误枚举与 struct 必须列在「不加属性」一段，漏列或漏写属性都会让读者按清单误判能否穷尽 `match`。
 
 use super::{read, sources, Tracked};
 use anyhow::Result;
@@ -40,7 +40,7 @@ const ITEM: &str = "- ";
 const LOOKAHEAD: usize = 12;
 
 /// 源码里带 `#[non_exhaustive]` 的 `pub enum` 与 `pub struct` 名；`pub(crate)` 等受限可见性不算公开。
-/// `unmarked` 是同一文件里没带属性、名字以 `Error` 或 `Err` 结尾的 `pub enum`，按文件判定，别的 crate 的同名类型带属性不能替它过关。
+/// `unmarked` 是同一文件里没带属性、名字以 `Error` 或 `Err` 结尾的 `pub enum` 与 `pub struct`，按文件判定，别的 crate 的同名类型带属性不能替它过关。
 #[derive(Debug, Default)]
 pub struct Marked {
     pub enums: BTreeSet<String>,
@@ -57,20 +57,20 @@ impl Marked {
                 continue;
             }
             if let Some((kind, name)) = item(&lines[index + 1..]) {
+                here.insert(name);
                 match kind {
-                    "enum" => here.insert(name),
+                    "enum" => self.enums.insert(name.to_owned()),
                     _ => self.structs.insert(name.to_owned()),
                 };
             }
         }
         for line in &lines {
-            if let Some(("enum", name)) = declared(line.trim()) {
+            if let Some((_, name)) = declared(line.trim()) {
                 if is_error(name) && !here.contains(name) {
                     self.unmarked.insert(name.to_owned());
                 }
             }
         }
-        self.enums.extend(here.into_iter().map(str::to_owned));
     }
 
     fn contains(&self, name: &str) -> bool {
@@ -172,7 +172,7 @@ pub fn check(design: &str, marked: &Marked) -> Vec<String> {
     };
     let at = format!("{DESIGN}:{}", listed.line);
     let mut failures = Vec::new();
-    let errors = marked.structs.iter().filter(|name| name.ends_with("Error"));
+    let errors = marked.structs.iter().filter(|name| is_error(name));
     for name in marked.enums.iter().chain(errors) {
         if !listed.marked.contains(name) && !EXEMPT.contains(&name.as_str()) {
             failures.push(format!("{at}: `{name}` is a public #[non_exhaustive] type but is missing from the list; add it, or exempt a non-error enum in docs_check/non_exhaustive.rs"));
@@ -180,7 +180,7 @@ pub fn check(design: &str, marked: &Marked) -> Vec<String> {
     }
     for name in &marked.unmarked {
         if !listed.unmarked.contains(name) {
-            failures.push(format!("{at}: `{name}` is a public error enum without #[non_exhaustive]; add the attribute, or list it in the paragraph of types left without it"));
+            failures.push(format!("{at}: `{name}` is a public error type without #[non_exhaustive]; add the attribute, or list it in the paragraph of types left without it"));
         }
     }
     for name in &listed.marked {

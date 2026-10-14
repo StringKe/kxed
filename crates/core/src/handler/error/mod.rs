@@ -37,6 +37,7 @@ use std::time::{Duration, Instant};
 /// assert_eq!(error.detail("order_id"), Some("o-42"));
 /// assert_eq!(error.to_string(), "order is already paid");
 /// ```
+#[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AppErr {
     message: String,
