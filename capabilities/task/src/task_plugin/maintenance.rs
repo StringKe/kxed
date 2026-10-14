@@ -13,7 +13,7 @@ pub(super) enum Fallback {
     File,
     #[cfg(feature = "storage-sql")]
     Database(
-        crate::storage::SqlTaskStoreConfig,
+        Box<crate::storage::SqlTaskStoreConfig>,
         Option<crate::storage::SqlTaskStore>,
     ),
 }
@@ -35,7 +35,7 @@ impl TaskPlugin {
         mut config: crate::storage::SqlTaskStoreConfig,
     ) -> Self {
         config.max_connections = 1;
-        self.maintenance = Fallback::Database(config, None);
+        self.maintenance = Fallback::Database(Box::new(config), None);
         self
     }
 

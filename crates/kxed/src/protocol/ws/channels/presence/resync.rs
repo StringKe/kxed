@@ -14,10 +14,13 @@ use std::sync::Arc;
 /// 读 topic 此刻的成员表；runtime 已经关闭时是空表。
 pub(super) type States = Arc<dyn Fn(&str) -> TopicPresence + Send + Sync>;
 
+/// 正在等出站预算的 (连接 id, topic)。
+type Waiting = HashSet<(u64, Arc<str>)>;
+
 #[derive(Clone)]
 pub(super) struct Resync {
     states: States,
-    waiting: Arc<Mutex<HashSet<(u64, Arc<str>)>>>,
+    waiting: Arc<Mutex<Waiting>>,
 }
 
 impl Resync {
@@ -46,7 +49,7 @@ impl Resync {
                 continue;
             }
             let text = state
-                .get_or_insert_with(|| state_text(topic, &(self.states)(&**topic)))
+                .get_or_insert_with(|| state_text(topic, &(self.states)(topic)))
                 .clone();
             if sink.sender.try_send_local_websocket_text(text) == Err(FrameSendError::Full) {
                 waiting.insert(key.clone());
@@ -66,7 +69,7 @@ impl Resync {
             let mut waiting = resync.waiting.lock();
             waiting.remove(&key);
             match reserved {
-                Ok(slot) => slot.send(state_text(&key.1, &(resync.states)(&*key.1))),
+                Ok(slot) => slot.send(state_text(&key.1, &(resync.states)(&key.1))),
                 Err(FrameSendError::Full) => FrameSink::close(&sink.sender),
                 Err(FrameSendError::Closed) => {}
             }
