@@ -342,7 +342,8 @@ fn authentication() -> AuthPlugin {
 /// `POST /register`：建账户并直接签发 token。
 async fn register(ctx: &AppCtx, username: &str, password: SecretString) -> Result<String, AppErr> {
     let accounts = ctx.require_state::<SeaOrmAccounts>()?;
-    let principal = accounts.register(&ctx.passwords()?, username, password).await?;
+    let passwords = ctx.passwords()?;
+    let principal = accounts.register(&passwords, username, password).await?;
     let issued = ctx.auth_sessions()?.issue_token(principal, LoginOptions::default()).await?;
     Ok(issued.token.expose_secret().to_owned())
 }
@@ -350,7 +351,8 @@ async fn register(ctx: &AppCtx, username: &str, password: SecretString) -> Resul
 /// `POST /login`：启用了 TOTP 的账户只拿到 challenge。
 async fn login(ctx: &AppCtx, username: &str, password: SecretString) -> Result<serde_json::Value, AppErr> {
     let accounts = ctx.require_state::<SeaOrmAccounts>()?;
-    Ok(match accounts.login(&ctx.passwords()?, username, password).await? {
+    let passwords = ctx.passwords()?;
+    Ok(match accounts.login(&passwords, username, password).await? {
         AccountLogin::Authenticated(principal) => {
             let issued = ctx.auth_sessions()?.issue_token(principal, LoginOptions::default()).await?;
             serde_json::json!({ "token": issued.token.expose_secret() })

@@ -178,7 +178,8 @@ pub(crate) struct SecondFactor {
 pub(crate) async fn register(ctx: AppCtx, Json(form): Json<Credentials>) -> Result<Json<Value>, AppErr> {
     let accounts = ctx.require_state::<SeaOrmAccounts>()?;
     let password = SecretString::from(form.password);
-    let principal = accounts.register(&ctx.passwords()?, &form.username, password).await?;
+    let passwords = ctx.passwords()?;
+    let principal = accounts.register(&passwords, &form.username, password).await?;
     let issued = ctx.auth_sessions()?.issue_token(principal, LoginOptions::default()).await?;
     Ok(Json(json!({ "token": issued.token.expose_secret() })))
 }
@@ -187,7 +188,8 @@ pub(crate) async fn register(ctx: AppCtx, Json(form): Json<Credentials>) -> Resu
 pub(crate) async fn login(ctx: AppCtx, Json(form): Json<Credentials>) -> Result<Json<Value>, AppErr> {
     let accounts = ctx.require_state::<SeaOrmAccounts>()?;
     let password = SecretString::from(form.password);
-    let reply = match accounts.login(&ctx.passwords()?, &form.username, password).await? {
+    let passwords = ctx.passwords()?;
+    let reply = match accounts.login(&passwords, &form.username, password).await? {
         AccountLogin::Authenticated(principal) => {
             let issued = ctx.auth_sessions()?.issue_token(principal, LoginOptions::default()).await?;
             json!({ "token": issued.token.expose_secret() })
