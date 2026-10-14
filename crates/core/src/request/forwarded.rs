@@ -11,8 +11,8 @@ const X_REAL_IP: &str = "x-real-ip";
 const FORWARDED: &str = "forwarded";
 
 /// 只信任一层代理：它追加的是 `X-Forwarded-For` 的最右一项，左侧各项都可能由客户端伪造。
-/// 没有 `X-Forwarded-For` 时依次取 `X-Real-IP` 与 `Forwarded` 最后一个元素的 `for=`。
-/// 超预算、取不到或无法解析为 IP 时返回 `None`，回落策略由调用方决定。
+/// 没有 `X-Forwarded-For` 时取 `Forwarded` 最后一个元素的 `for=`，两者都没有才取 `X-Real-IP`：它只有一项，
+/// 无法跳过可信代理，排在最后才不会盖过代理写的另外两种头。超预算、取不到或无法解析为 IP 时返回 `None`。
 pub fn forwarded_client(headers: &HeaderMap) -> Option<IpAddr> {
     forwarded_client_through(headers, |_| false)
 }
@@ -36,11 +36,11 @@ pub fn forwarded_client_through(
         let entries = headers.get_all(X_FORWARDED_FOR).iter();
         return rightmost_untrusted(entries, |item| item.trim().parse().ok(), &trusted_proxy);
     }
-    if let Some(value) = headers.get(X_REAL_IP) {
-        return value.to_str().ok()?.trim().parse().ok();
+    if headers.contains_key(FORWARDED) {
+        let elements = headers.get_all(FORWARDED).iter();
+        return rightmost_untrusted(elements, forwarded_for, &trusted_proxy);
     }
-    let elements = headers.get_all(FORWARDED).iter();
-    rightmost_untrusted(elements, forwarded_for, &trusted_proxy)
+    headers.get(X_REAL_IP)?.to_str().ok()?.trim().parse().ok()
 }
 
 fn rightmost_untrusted<'a>(
@@ -118,7 +118,7 @@ mod tests {
     }
 
     #[test]
-    fn real_ip_then_the_last_forwarded_element_are_fallbacks() {
+    fn the_last_forwarded_element_then_real_ip_are_fallbacks() {
         assert_eq!(client(&[("x-real-ip", " 2001:db8::7 ")]), ip("2001:db8::7"));
         let forwarded = "for=1.1.1.1, proto=https;For=\"[2001:db8::1]:4711\"";
         assert_eq!(client(&[("forwarded", forwarded)]), ip("2001:db8::1"));
@@ -174,6 +174,18 @@ mod tests {
             client(&[("x-forwarded-for", "203.0.113.7, 10.0.0.5")]),
             ip("10.0.0.5")
         );
+    }
+
+    #[test]
+    fn a_client_supplied_real_ip_never_overrides_the_proxy_written_forwarded() {
+        let forged = [
+            ("x-real-ip", "6.6.6.6"),
+            ("forwarded", "for=203.0.113.7, for=10.0.0.5"),
+        ];
+        assert_eq!(through(&forged), ip("203.0.113.7"));
+        assert_eq!(client(&forged), ip("10.0.0.5"));
+        let forged_trusted = [("x-real-ip", "6.6.6.6"), ("forwarded", "for=10.0.0.5")];
+        assert_eq!(through(&forged_trusted), ip("10.0.0.5"));
     }
 
     #[test]

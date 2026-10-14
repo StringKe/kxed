@@ -6,6 +6,7 @@
 
 ### 破坏性变化
 
+- `forwarded_headers` 读转发头的顺序改为 `X-Forwarded-For`、`Forwarded`、`X-Real-IP`：`X-Real-IP` 无法按 `trusted_proxy.cidrs` 跳过可信代理，原来排在 `Forwarded` 之前时，只写 `Forwarded` 的入口代理透传的伪造 `X-Real-IP` 会成为 `ClientIp`；SECURITY 改写为入口代理必须覆盖写入或删除它不生成的转发头，`cidrs` 只解决多跳。见 [forwarded-header-order](docs/UPGRADING.md#forwarded-header-order)。
 - full-backend image 与 `deploy/compose` 拓扑的 session cookie 密钥从 `app.key` 派生：compose 改从 host 变量 `KXED_APP_KEY` 注入 `KXED__APP__KEY`，`split` 与 `full-stack` 的 `prepare-secrets.sh` 生成 `app.toml`，不再读 `KXED_SESSION_KEY_BASE64`；`auth.jwt.secret` 仍单独注入。见 [compose-app-key](docs/UPGRADING.md#compose-app-key)。
 - 启用 PostgreSQL 或 MySQL feature 的应用，根 `[patch.crates-io]` 必须照抄 README「依赖补丁」的 `sqlx-core` 一项，漏掉时编译失败；`chitchat`、`fred` 改为 path 依赖，补丁表删掉这两项；tower-http 升到 0.7，tower-sessions 升到 0.15。见 [dependency-patches](docs/UPGRADING.md#dependency-patches)。
 - facade feature `session-memory` 改名 `session`，`kxed-plugin-session` 删除 `memory-store` feature。见 [feature-names](docs/UPGRADING.md#feature-names)。

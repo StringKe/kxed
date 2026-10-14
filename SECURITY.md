@@ -33,7 +33,7 @@ GitHub 私密报告流程见 [Privately reporting a security vulnerability](http
 | 全站 CSP | `default-src 'none'; frame-ancestors 'none'; base-uri 'none'` | `security.headers.content_security_policy` 只在响应没有 `Content-Security-Policy` 时补上，路由自带的值优先 | Livecell 页面带自己的 `livecell.content_security_policy`，不必为它放宽全站值 |
 | handler 期限（核心 `server.http.handler_timeout`） | 30s | 超时返回 504 并关闭连接，handler 可能已执行 | 无 |
 
-转发来源头由 `kxed_core::forwarded_client_through` 一份解析：从 `X-Forwarded-For` 最右一项向左跳过可信代理的地址，第一个不可信地址就是客户端，它左侧各项可能由客户端伪造，不再读取；整条链都可信时取最左项。没有 `X-Forwarded-For` 时取 `X-Real-IP`，再没有时按同样规则走 `Forwarded` 各元素的 `for=`。三个 header 合计超过 2048 bytes（`kxed_core::MAX_FORWARDED_HEADER_BYTES`）或途经的一项解析不出 IP 时取不到来源。
+转发来源头由 `kxed_core::forwarded_client_through` 一份解析：从 `X-Forwarded-For` 最右一项向左跳过可信代理的地址，第一个不可信地址就是客户端，它左侧各项可能由客户端伪造，不再读取；整条链都可信时取最左项。没有 `X-Forwarded-For` 时按同样规则走 `Forwarded` 各元素的 `for=`，两者都没有才取 `X-Real-IP`。`X-Real-IP` 只有一项，没法跳过可信代理，原样采信，所以排在最后，客户端带来的 `X-Real-IP` 不会盖过代理写的另外两种头。三个 header 合计超过 2048 bytes（`kxed_core::MAX_FORWARDED_HEADER_BYTES`）或途经的一项解析不出 IP 时取不到来源。
 
 Security 在 `security.trusted_proxy.policy = "forwarded_headers"` 时用它算限流 key，并把结果交给 handler 的 `ClientIp` 与 `ctx.client_ip()`，两者对同一请求得出同一个地址；其余取值下两者都是连接对端。`security.trusted_proxy.cidrs` 列出可信代理的 IP 或网段（默认空，最多 64 项）：
 
@@ -43,7 +43,7 @@ Security 在 `security.trusted_proxy.policy = "forwarded_headers"` 时用它算�
 
 取不到来源时 Security 的限流返回 503，handler 的 `ClientIp` 回落到连接对端。`security.trusted_proxy` 是唯一的可信代理配置，`ClientIp` 是唯一的客户端地址：Security 的限流 key 读外层写入的同一个扩展，同一请求只解析一次转发头；Livecell 的转发准入与本机首屏闸、Fly 的登录限流来源、WebSocket 的按来源连接配额与 `ws.client_ip()` 都读它。没有 Security 写入的地址时，Livecell 依次回落到 viewer 身份与连接对端，Fly 与 WebSocket 回落到连接对端，转发头一概不读。SSE、流式 gRPC 与业务 TCP 的按来源配额在 Security 之前判定，按连接对端计。
 
-`policy` 取 `unset`（默认）、`peer` 或 `forwarded_headers`，写 `disabled` 启动失败。只在 `SecurityPlugin` 注册时生效，配置里残留的 `security` 段不参与判定。只有入口代理删除或改写客户端写入的 `X-Forwarded-For`、`X-Real-IP` 与 `Forwarded`，或 `cidrs` 列全了各层代理时才选 `forwarded_headers`。
+`policy` 取 `unset`（默认）、`peer` 或 `forwarded_headers`，写 `disabled` 启动失败。只在 `SecurityPlugin` 注册时生效，配置里残留的 `security` 段不参与判定。选 `forwarded_headers` 的前提是入口代理覆盖写入或删除它不生成的转发头：只写 `Forwarded` 的代理要删掉客户端带来的 `X-Forwarded-For` 与 `X-Real-IP`，只写 `X-Real-IP` 的代理要删掉另外两种头，否则客户端写的那一种会被当作来源。`cidrs` 只解决多跳链路里跳过哪几层代理，不能替代入口代理清理转发头。
 
 按来源地址计数的地方一律按同一口径聚合：IPv4 按单个地址，IPv6 按 /64 前缀，IPv4-mapped IPv6（`::ffff:a.b.c.d`）按其 IPv4 地址。覆盖 Security 的全局与分档限流（进程内与 Redis 后端）、Livecell 的转发准入、Fly 的登录失败计数，以及下文的连接限额。一台主机通常独占一个 /64，按完整 IPv6 地址计数时每换一个后缀就得到一份新额度；代价是同一 /64 后面的多台设备共用一份额度。
 

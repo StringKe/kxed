@@ -333,6 +333,10 @@ pub(crate) fn seeds() -> Vec<(&'static str, Vec<u8>)> {
             b"\x01\x02for=198.51.100.4, for=\"10.0.0.5:80\"\n".to_vec(),
         ),
         (
+            "forwarded_chain",
+            b"\x01\x016.6.6.6\n\x02for=198.51.100.4, for=10.0.0.5\n".to_vec(),
+        ),
+        (
             "forwarded_headers",
             b"\x02for=192.0.2.1;proto=https\n".to_vec(),
         ),
