@@ -38,7 +38,7 @@ KXED__SERVER__HTTP__BIND=127.0.0.1:28080 \
 - `database.toml` 定义 PostgreSQL pool、timeout 和 health boundary，空 URL 让启动失败；具名连接 `reporting` 指向报表只读库，同样要注入 URL，没有单独的报表库时注入主库的 URL。
 - `redis.toml` 定义 Redis pool、command queue、reconnect 和 health boundary；注入 `redis.url`；`cache.toml` 把 cache 的 backend 写成 `redis`，session 的 backend 由下面的启动命令以 `KXED__SESSION__BACKEND=redis` 写入（external 目录下的 `session.toml` 按 secret 文件忽略，不进版本库）。
 
-database、session cookie 和 JWT secret 是启动必需配置，Redis 地址决定 session 与 cache 是否共享。全部可直接使用 environment 注入：
+database、`app.key`（session cookie 密钥由它派生）和 JWT secret 是启动必需配置，Redis 地址决定 session 与 cache 是否共享。全部可直接使用 environment 注入：
 
 ```bash
 KXED_ENV=external \
@@ -46,12 +46,12 @@ KXED__DATABASE__URL="${DATABASE_URL:?DATABASE_URL is required}" \
 KXED__DATABASE__CONNECTIONS__REPORTING__URL="${REPORTING_DATABASE_URL:-$DATABASE_URL}" \
 KXED__REDIS__URL="${REDIS_URL:?REDIS_URL is required}" \
 KXED__SESSION__BACKEND=redis \
-KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64="${SESSION_KEY_BASE64:?SESSION_KEY_BASE64 is required}" \
+KXED__APP__KEY="${APP_KEY_BASE64:?APP_KEY_BASE64 is required}" \
 KXED__AUTH__JWT__SECRET="${JWT_SECRET_BASE64:?JWT_SECRET_BASE64 is required}" \
   cargo run --locked -p kxed-example-plugin-stack
 ```
 
-`auth.jwt.secret` 是单个 HS256 密钥的 base64，解码后至少 32 bytes；RS256 或密钥轮换改用 `auth.jwt.keys` 列表，两者只能设一个。也可以用 secret 管理设施把 `auth.toml` 挂载到 `config/environments/{KXED_ENV}/auth.toml`。配置根在源码树内，`.gitignore` 因此忽略 local 与 test 之外各环境目录下的 `auth.toml` 和 `session.toml`，挂载进来的 secret 不会被 `git add` 带入仓库。四个值都必须来自 secret 管理设施，session key 解码后至少 64 bytes。external 集成测试需要调用者提供真实 PostgreSQL 与 Redis，因此仓库测试只验证 external typed selection、关闭 demo issuer，以及 external 与自定义环境缺少 secret 时 fail closed。
+`auth.jwt.secret` 是单个 HS256 密钥的 base64，解码后至少 32 bytes；RS256 或密钥轮换改用 `auth.jwt.keys` 列表，两者只能设一个。也可以用 secret 管理设施把 `auth.toml` 挂载到 `config/environments/{KXED_ENV}/auth.toml`，`app.toml`（`key = ".."`）挂到同一目录。配置根在源码树内，`.gitignore` 因此忽略各环境目录下的 `app.toml`，以及 local 与 test 之外各环境目录下的 `auth.toml` 和 `session.toml`，挂载进来的 secret 不会被 `git add` 带入仓库。四个值都必须来自 secret 管理设施，`app.key` 是标准 base64，解码后至少 64 bytes，用 `openssl rand 64 | base64 | tr -d '\n'` 生成；显式写 `session.cookie.protection.key_base64` 时 session 只用它。external 集成测试需要调用者提供真实 PostgreSQL 与 Redis，因此仓库测试只验证 external typed selection、关闭 demo issuer，以及 external 与自定义环境缺少 secret 时 fail closed。
 
 ## 运行
 

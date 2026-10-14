@@ -5912,4 +5912,4 @@ full-backend image 的配置不再带 `session.cookie.protection.key_base64` 的
 rg -n 'KXED_SESSION_KEY_BASE64|PROTECTION__KEY_BASE64|session_config' -g '*.yaml' -g '*.env' -g '*.sh'
 ```
 
-照 compose 拓扑部署的环境把 `KXED_SESSION_KEY_BASE64` 换成 `KXED_APP_KEY`（`openssl rand 64 | base64 | tr -d '\n'`），自己的 compose 文件同样换成 `KXED__APP__KEY`，并重新运行 `prepare-secrets.sh` 生成 `app.toml`。session 密钥随之改变，现有 cookie 失效一次，用户重新登录。继续注入显式 `KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64` 的部署（EC2、Kubernetes 清单）不受影响，显式值优先。
+照 compose 拓扑部署的环境把 `KXED_SESSION_KEY_BASE64` 换成 `KXED_APP_KEY`（`openssl rand 64 | base64 | tr -d '\n'`），自己的 compose 文件同样换成 `KXED__APP__KEY`，并重新运行 `prepare-secrets.sh` 生成 `app.toml`。session 密钥随之改变，现有 cookie 失效一次，用户重新登录。EC2 overlay 与 Kubernetes `kxed-resources` Secret 的文档同样改为放 `app.toml`（`key = ".."`），`session.toml` 不再带 key；已在 `session.toml` 或环境里写显式 `session.cookie.protection.key_base64` 的部署不受影响，显式值优先。

@@ -61,14 +61,17 @@ Secret 引用不是 optional，缺失时 Pod 不能启动；配置错误时 imag
 - Deployment 不设置 `KXED_CONFIG_DIR`，不用 `envFrom` 从 ConfigMap 或 Secret 批量引入环境变量（其中的键绕过环境变量合同），也不把卷挂到 `/etc/kxed`、`/etc/kxed/environments` 或用 subPath 挂到 production overlay 之外的 `/etc/kxed/<name>.toml`，否则基础层被整体或逐文件替换。`cargo xtask kustomize-contract` 拒绝这些写法，并要求该挂载点只来自 `kxed-resources` Secret。
 - kind runtime smoke 在 Pod 内请求 `/plugins`，断言 Set-Cookie 名是基础层的 `kxed_full_backend`。
 - 基础层的 `database.toml` 按单连接 SQLite 设置连接池，Secret 里的 `database.toml` 必须同时写出连接池字段，external 示例已经包含。
-- Secret 的 `database.toml`、`redis.toml` 与 `session.toml` 分别提供业务数据库、共享 Redis 和全集群一致的 Session cookie 密钥；`full-backend` component 与 `split` 的两个 Deployment 在 env 里把 session、cache 与限流的 backend 显式写成 `redis`，三者都用 `redis.toml` 的 `url` 指向的 Redis。`auth.toml` 的 `[jwt] secret`（即 `auth.jwt.secret`）提供全集群一致的 HS256 JWT 签名密钥。
+- Secret 的 `app.toml`（`key = ".."`，即 `app.key`）提供全集群一致的应用主密钥，Session cookie 密钥由它派生，不另外配置；`session.toml` 只写 cookie 名、`secure` 与保护模式等非密钥项，显式写 `session.cookie.protection.key_base64` 时 session 只用它。`database.toml` 与 `redis.toml` 分别提供业务数据库和共享 Redis；`full-backend` component 与 `split` 的两个 Deployment 在 env 里把 session、cache 与限流的 backend 显式写成 `redis`，三者都用 `redis.toml` 的 `url` 指向的 Redis。`auth.toml` 的 `[jwt] secret`（即 `auth.jwt.secret`）提供全集群一致的 HS256 JWT 签名密钥。
 - Ingress 与 Route 照常发布 `/ws`、`/push`、`/broadcast`、`/jobs`、`/compute` 等路径，应用对它们要求 JWT，匿名请求得到 401，访问规则见 [full-backend 安全边界](../../examples/full-backend/README.md#安全边界)；缺少签名密钥时 Pod 拒绝启动。
 
-配置结构见 [external 示例](../../examples/full-backend/config/environments/external)；实际 URL、cookie 密钥和签名密钥由部署方提供：
+`database.toml`、`redis.toml` 与 `session.toml` 的结构见 [external 示例](../../examples/full-backend/config/environments/external)；实际 URL、`app.key` 和 JWT 签名密钥由部署方提供，示例目录不带密钥。`app.key` 是标准 base64，解码后至少 64 字节，生成一次后全部 Pod 共用，已有的 `app.toml` 不覆盖，换 key 按 [crypto 轮换](../../crates/core/src/crypto/README.md#轮换) 进行：
 
 ```bash
 : "${KXED_RESOURCE_CONFIG_DIR:?set the protected directory containing external resource TOML files}"
+[ -e "$KXED_RESOURCE_CONFIG_DIR/app.toml" ] \
+  || printf 'key = "%s"\n' "$(openssl rand 64 | base64 | tr -d '\n')" > "$KXED_RESOURCE_CONFIG_DIR/app.toml"
 kubectl -n kxed create secret generic kxed-resources \
+  --from-file=app.toml="$KXED_RESOURCE_CONFIG_DIR/app.toml" \
   --from-file=database.toml="$KXED_RESOURCE_CONFIG_DIR/database.toml" \
   --from-file=redis.toml="$KXED_RESOURCE_CONFIG_DIR/redis.toml" \
   --from-file=session.toml="$KXED_RESOURCE_CONFIG_DIR/session.toml" \

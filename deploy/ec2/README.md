@@ -73,7 +73,7 @@ sudo install -d -o root -g kxed -m 0750 /etc/kxed/config/environments/production
 
 `environments/local/` 带仓库里公开的演示密钥，安装时删掉它，与 image 一致；full-backend 选中 `local` 而 HTTP 绑在回环之外时也拒绝启动。启动前必须在 overlay 提供 `tasks.toml`，unit 按 env 文件里的 `KXED_CONFIG_DIR` 与 `KXED_ENV` 检查 `${KXED_CONFIG_DIR}/environments/${KXED_ENV}/tasks.toml` 可读，目录拼错时 unit 与应用都拒绝启动，不会回落到本机 SQLite；Task 数据库无法连接或初始化时启动失败。`StateDirectory=kxed` 创建由应用用户持有的 `/var/lib/kxed`，不放宽其他目录的只读保护。
 
-overlay 还必须提供 full-backend 的生产取值，包括 `database.toml` 的业务数据库 URL、`session.toml` 的 cookie 保护密钥和 `auth.toml` 的 JWT 签名密钥；多实例对外服务 HTTP 的 preset 同时提供 `redis.toml`（见下文）。业务数据库和 Task 数据源分别配置。生产密钥由部署方生成并保密安装，不能沿用示例密钥。EC2 proxy smoke 在本机测试容器使用同一布局：复制 `examples/full-backend/config` 作为基础层，把 `tasks-local.toml` 与本次随机生成的 `auth.toml` 放进 production overlay，并经环境注入本次随机生成的 session cookie 密钥。
+overlay 还必须提供 full-backend 的生产取值，包括 `database.toml` 的业务数据库 URL、`app.toml` 的 `app.key`（session cookie 密钥由它派生）和 `auth.toml` 的 JWT 签名密钥；多实例对外服务 HTTP 的 preset 同时提供 `redis.toml`（见下文）。业务数据库和 Task 数据源分别配置。生产密钥由部署方生成并保密安装，不能沿用示例密钥。EC2 proxy smoke 在本机测试容器使用同一布局：复制 `examples/full-backend/config` 作为基础层，把 `tasks-local.toml` 与本次随机生成的 `auth.toml` 放进 production overlay，并经环境注入本次随机生成的显式 `session.cookie.protection.key_base64`。
 
 `auth.toml` 的 `[jwt] secret`（即 `auth.jwt.secret`）是 `/ws`、`/push`、`/broadcast`、`/jobs`、`/compute` 等受保护路由的 HS256 签名密钥，访问规则见 [full-backend 安全边界](../../examples/full-backend/README.md#安全边界)。unit 用 `ExecStartPre` 检查 `${KXED_CONFIG_DIR}/environments/${KXED_ENV}/auth.toml` 可读，`ExecStart` 先运行同一个 binary 的 `config check` 预检全部配置再启动服务，密钥缺失或为空时预检把 `config check: FAIL` 报告写进 journal，服务不启动，也不自动重启（见[存活探测与自动重启](#存活探测与自动重启)）。同一 target group 后的全部实例必须写入同一把密钥，签发 token 的服务持有同一把密钥：
 
@@ -83,12 +83,12 @@ printf '[jwt]\nsecret = "%s"\n' "$key" \
   | sudo install -o root -g kxed -m 0640 /dev/stdin /etc/kxed/config/environments/production/auth.toml
 ```
 
-`session.toml` 的 cookie 保护密钥解码后至少 64 字节，production 缺少或为空时同样拒绝启动。unit 不检查这个文件，缺失时由应用启动失败报告。同一 target group 后的全部实例必须写入同一把密钥，否则请求换到另一台实例时 cookie 验签失败。基础层复制过来的 `environments/production/session.toml` 只有 `[cookie] secure = true`，下面的命令会整体覆盖这个文件，所以同时写出 `secure = true`；浏览器只在 HTTPS 上回传 `Secure` cookie，入口必须终止 TLS：
+`app.toml` 的 `key`（即 `app.key`）是应用主密钥，标准 base64，解码后至少 64 字节；session cookie 的签名密钥按用途从它派生，不另外配置，显式写 `session.cookie.protection.key_base64` 时 session 只用它。两者都没有时预检报缺 `app.key`，服务不启动；unit 不单独检查 `app.toml`。同一 target group 后的全部实例必须写入同一把密钥，否则请求换到另一台实例时 cookie 验签失败，换 key 按 [crypto 轮换](../../crates/core/src/crypto/README.md#轮换) 进行。基础层复制过来的 `environments/production/session.toml` 只有 `[cookie] secure = true`，保持不动；浏览器只在 HTTPS 上回传 `Secure` cookie，入口必须终止 TLS：
 
 ```bash
-cookie_key="$(openssl rand 64 | base64 | tr -d '\n')"
-printf '[cookie]\nsecure = true\n[cookie.protection]\nmode = "signed"\nkey_base64 = "%s"\n' "$cookie_key" \
-  | sudo install -o root -g kxed -m 0640 /dev/stdin /etc/kxed/config/environments/production/session.toml
+app_key="$(openssl rand 64 | base64 | tr -d '\n')"
+printf 'key = "%s"\n' "$app_key" \
+  | sudo install -o root -g kxed -m 0640 /dev/stdin /etc/kxed/config/environments/production/app.toml
 ```
 
 仅使用本机持久数据时安装 SQLite 配置：
