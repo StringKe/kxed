@@ -1,6 +1,6 @@
 # crypto
 
-应用级加解密、签名 URL、签名 token 与签名或加密的 cookie。四者共用一组密钥：配置 `app.key` 与 `app.previous_keys`。
+应用级加解密、签名 URL、签名 token 与签名或加密的 cookie。四者共用一组密钥：配置 `app.key` 与 `app.previous_keys`。入站 webhook 验签在 `webhook/`，密钥按来源配置，缺省从 `app.key` 派生，见 [Webhook](#webhook)。
 
 ## 配置
 
@@ -25,6 +25,7 @@
 | `session cookie` | 64 字节 | session cookie 的 `signed` 与 `private` 保护 | `session.cookie.protection.key_base64` |
 | `fly totp` | 32 字节 | Fly 账户 TOTP 密钥的落库加密 | `fly.accounts.totp_key` |
 | `livecell upload token` | 32 字节 | Livecell 对象存储上传 token 的 MAC | `livecell.uploads.token_key_base64` |
+| `webhook <name>` | 32 字节 | 来源 `<name>` 的 webhook HMAC 密钥 | `webhooks.<name>.secret` |
 
 显式覆盖的键写了值时只用它，不再从 `app.key` 派生；不写时随 `app.key` 一起轮换。
 
@@ -55,7 +56,7 @@ MAC 输入的每个字段带 8 字节长度前缀，并以用途域名开头（`
 | 来源 | HTTP | code |
 | --- | --- | --- |
 | 未配置 `app.key` | 500 | `app_key_missing` |
-| 签名无效、过期、用途不符或载荷类型不符（`SignatureError` 转 `AppErr`，`require_signature()`） | 403 | `invalid_signature` |
+| 签名无效、过期、用途不符或载荷类型不符（`SignatureError` 转 `AppErr`，`require_signature()`，`VerifiedWebhook`） | 403 | `invalid_signature` |
 | 解密失败（`CryptoError` 的 `Malformed`、`Invalid`、`Decode` 转 `AppErr`） | 400 | `decrypt_failed` |
 | 取不到系统随机数（`CryptoError::Random`，`NotExecuted`） | 503 | `random_unavailable` |
 | 明文序列化失败（`CryptoError::Encode`） | 500 | `encrypt_failed` |
@@ -70,8 +71,22 @@ MAC 输入的每个字段带 8 字节长度前缀，并以用途域名开头（`
 
 `add_signed` 与 `add_private` 把 `Max-Age`（优先）或 `Expires` 算出的到期时刻写进签名或密文，`get_signed` 与 `get_private` 读到已到期的值返回 `None`：客户端改掉 cookie 的到期属性或留着被窃取的旧值，服务端照样按写入时的期限拒绝，不必等 `app.key` 轮换。没有设置到期属性的会话 cookie 在值里不带到期时刻，期限更短的服务端凭据用 `Signer::sign_token` 签发。
 
+## Webhook
+
+`VerifiedWebhook<S>` 是 handler 参数，`S: WebhookSource` 的 `NAME` 选配置 `webhooks.<name>`。它读完原始 body（受 `server.http.max_body_bytes` 约束）后验签，验过才交给 handler；`json::<T>()` 在验签之后才解码，不信任的字节不会先进 serde。
+
+| 部分 | 格式 |
+| --- | --- |
+| 时间戳头（缺省 `Webhook-Timestamp`） | 十进制 Unix 秒，只收数字，最多 20 位 |
+| 签名头（缺省 `Webhook-Signature`） | `sha256=` 加 64 位十六进制 |
+| MAC | HMAC-SHA256，密钥是 `webhooks.<name>.secret` 的原文字节或派生密钥，输入是时间戳头原文、`.`、原始 body |
+
+先用常量时间比较验 MAC，再看时间戳与本机时间的差，超过 `WEBHOOK_TOLERANCE`（300 秒）按过期拒绝，前后两个方向都算；缺头、同名头出现多次、签名不符与过期都是 403 `invalid_signature`。窗口内的重放不拦截，handler 按事件 id 去重。显式 `secret` 只用它一把；派生时用 `app.key` 的派生结果签发，`app.key` 与 `app.previous_keys` 的派生结果都用来验证。`Webhook::new(secret)` 与 `ctx.webhook::<S>()?` 的 `sign(body)` 生成同格式的两个头，用于出站投递与测试。
+
 ## fuzz
 
 `fuzz_entry::signed_token`（`fuzz` feature）是 fuzz target `app_signed_token` 的入口，覆盖全部解客户端带回字节的入口：签名 token、签名 URL、`decrypt` 的密文、private cookie 与 signed cookie，由输入首字节选择。验过或解开的内容用同一把 key 再签、再加密一次必须得回同一个内容，任意输入都不 panic。`fuzz_entry::seeds` 为五个入口各产出一个合法输入。
+
+`fuzz_entry::webhook` 是 fuzz target `webhook_signature` 的入口，输入是时间戳头、`0` 字节、签名头、`0` 字节与原始 body，按固定时刻验签。验过的时间戳必须在窗口内，用同一时间戳重签的头必须再验过；`fuzz_entry::webhook_seeds` 产出 JSON body 与空 body 两个合法输入。
 
 `sign_token` 与 `sign_url` 的过期时间精确到秒，`ttl` 不足一秒的部分向上取整。

@@ -16,7 +16,7 @@
 10. [跑多进程](10-cluster.md)：两个进程组成集群，放置与 quorum
 11. [Result dispatch](11-dispatch.md)：等一次函数结果，错误分类与重发
 12. [Search](12-search.md)：用 `SeaOrmPlugin` 连库、`SeaOrmPlugin::migrate` 建业务表，再做归档与全文检索
-13. [认证](13-auth.md)：登录、受保护路由、撤销、角色与权限、按 URL 授权、对象级授权与加密签名
+13. [认证](13-auth.md)：登录、受保护路由、撤销、角色与权限、按 URL 授权、对象级授权、加密签名与 webhook 验签
 14. [HTTP 扩展](14-http-extras.md)：SSE、上传、静态文件、多语言文案、模板、按账户限流、缓存、对象存储与调用第三方 HTTP API
 15. [TLS 与 gRPC](15-tls-grpc.md)：HTTP/2、进程内 TLS 与 gRPC
 16. [关系数据库](16-database.md)：迁移建表、分页列表、增删改查、请求体校验、按角色保护写操作、按租户隔离、演示数据与测试数据
@@ -45,6 +45,7 @@
 | 浏览器 cookie 登录、JWT、可撤销 token 与 session 的边界，多进程共享认证存储 | [`AUTH.md`](../AUTH.md) |
 | 按具体对象授权，例如只有作者能改文章 | [认证的对象级授权](13-auth.md#对象级授权)，结论与状态码见 [认证合同的对象级授权](../AUTH.md#对象级授权)；可运行的版本是 full-backend 的 `GET /reports/{id}` |
 | 调用第三方 HTTP API，按上游结局重试，测试里替换上游 | [HTTP 扩展的调用第三方 HTTP API](14-http-extras.md#调用第三方-http-api)，失败分类与 `HttpFake` 见 [http-client README](../../plugins/http-client/README.md)；可运行的版本是 full-backend 的 `GET /rates/usd` |
+| 接收支付、代码托管等第三方的 webhook 回调并验签 | [认证的接收 webhook](13-auth.md#接收-webhook)，签名格式与时间窗见 [SPEC 的加密与签名](../SPEC.md#加密与签名) |
 | 多个租户共用一张表，按登录身份的租户隔离读写 | [关系数据库的按租户隔离数据](16-database.md#按租户隔离数据) 与 [SeaORM plugin 的多租户作用域](../../plugins/seaorm/README.md#多租户作用域) |
 | 浏览器按 topic 自己订阅，服务端按规则放行 | [WebSocket 的频道与浏览器客户端](03-websocket.md#频道与浏览器客户端) |
 | 给用户发站内信与在线通知，分清 push、broadcast 与 notify | [通知](17-notifications.md)，三者的区别见 [术语表的 push、broadcast 与 notify](../GLOSSARY.md#pushbroadcast-与-notify) |

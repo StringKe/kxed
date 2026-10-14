@@ -260,6 +260,7 @@
 ### 新增
 
 - Task 唯一任务 `Submit::unique(key, UniquePolicy)` 与 `#[task(unique = "order:{order_id}")]`（`UniquePolicy` 进入 prelude）：同名 Task 同键的记录结束前（`UntilStarted` 是开始执行前）再提交不入队，`.await` 返回那一条的 handle；时间窗限速 `#[task(rate = "60/1m")]` 与全局并发 `#[task(global_concurrency = 2)]`，经 Task 存储对全部进程合计，超限的记录留在队列里不计重试；Map 与 MapReduce root 的批次进度 `TaskHandle::progress()` 返回 `BatchProgress`。见 [SPEC 死信、优先级与队列分组](docs/SPEC.md#711-死信优先级与队列分组)。
+- 入站 webhook 验签：handler 参数 `VerifiedWebhook<S>` 按原始 body 校验 HMAC-SHA256 签名头与时间戳头，常量时间比较，时间戳与本机相差超过 `WEBHOOK_TOLERANCE`（5 分钟）按过期拒绝，失败统一 403 `invalid_signature`；`S: WebhookSource` 的 `NAME` 选配置 `webhooks.<name>`（`secret`、`signature_header`、`timestamp_header`），不写 `secret` 时从 `app.key` 派生。`ctx.webhook::<S>()?` 与 `Webhook::new(secret)` 的 `sign(body)` 生成同格式的出站签名头；prelude 新增 `VerifiedWebhook`、`WebhookSource`；fuzz target `webhook_signature`。见 [SPEC 加密与签名](docs/SPEC.md#加密与签名)。
 - `kxed_core::clock::now()`、`clock::instant()` 与 `ctx.now()`：应用读到的当前时间。签名 token 与签名 URL 的过期、认证记录与身份的过期（HTTP、长连接、SSE、Livecell 连接）、进程内限流（handler 的 `RateLimiter` 与分档限流）都按它判断；Task 提交的 `.at(..)`、`.deadline(..)` 也按它换算成相对时长。
 - `kxed::testing::TestClock` 与 `TestApp::clock()` 提供 `freeze`、`travel`、`travel_to`、`travel_back`、`now`。时钟是进程级的，`TestApp` 停机或 `TestClock` 被丢弃时回到系统时钟。Task 存储的到期判断、Cron occurrence、Redis 限流、全局限流、JWT `exp` 与 `SessionPlugin` 会话过期仍按各自的时钟。
 - `TestApp::drain_tasks()` 等积压里排队与执行中的 Task 全部执行完；`TestApp::perform(task)` 提交并返回结局；`TestApp::client()` 是公开的匿名客户端；`TestWs` 新增 `send_json`、`recv_json`、`assert_receive_json`、`assert_no_frame`。

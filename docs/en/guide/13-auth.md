@@ -338,6 +338,38 @@ An invalid, altered or expired signature returns 403 `invalid_signature`; `requi
 
 The `Cookies::add` family sets `Secure` by default and omits it when `app.url` is an `http://` address; `add_signed` and `add_private` put the `Max-Age` or `Expires` expiry into the value, and `get_signed` and `get_private` return `None` once it has passed.
 
+## Receiving webhooks
+
+Callbacks from third parties such as payment providers or code hosts must first be proven to come from them. Define one type per source, whose `NAME` selects the configuration `webhooks.<name>`, and take `VerifiedWebhook<Source>` as the handler argument:
+
+<!-- not compiled: snippet -->
+```rust,ignore
+struct Billing;
+
+impl WebhookSource for Billing {
+    const NAME: &'static str = "billing";
+}
+
+#[derive(Deserialize)]
+struct BillingEvent {
+    id: String,
+}
+
+async fn billing_hook(hook: VerifiedWebhook<Billing>) -> Result<StatusCode, AppErr> {
+    let event: BillingEvent = hook.json()?;
+    record_once(&event.id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+router.route("/hooks/billing", post(billing_hook));
+```
+
+Put the shared secret the sender gave you in `KXED__WEBHOOKS__BILLING__SECRET`. When the sender uses other header names, set `webhooks.billing.signature_header` and `webhooks.billing.timestamp_header`. The signature covers the raw body, and `json()` decodes only after it verifies.
+
+A mismatched signature, a missing header, or a timestamp more than 5 minutes away from the local clock returns 403 `invalid_signature`. Replays within those 5 minutes are not blocked; `record_once` above stands for the business code that deduplicates by event id.
+
+When both sides are kxed applications you can leave `secret` out and the key is derived from the shared `app.key`. The sender calls `ctx.webhook::<Billing>()?.sign(&body)` to get the signature and timestamp headers and attaches them to the outgoing request. The signature format is in [加密与签名 in SPEC](../../SPEC.md#加密与签名).
+
 ## Reference
 
 - [`AUTH.md`](../../AUTH.md): browser cookie login, the boundary between JWT and stateful tokens, and the revocation contract

@@ -1,9 +1,11 @@
 //! fuzz target `app_signed_token` 的入口，首字节选被测的解码面：`1` 是 `path?query`，`2` 是 `decrypt` 的密文，
 //! `3` 与 `4` 是 `name`、`0` 字节与 private、signed cookie 的值，其余是 `purpose`、`0` 字节与 token。
+//! `webhook_signature` 的入口是 [`webhook`]：时间戳头、`0` 字节、签名头、`0` 字节、原始 body。
 
 use super::cookies::{opened_value, sealed_value, signed_value, verified_value};
 use super::key::Keyring;
-use super::{AppKey, Crypto, Signer};
+use super::{AppKey, Crypto, Signer, Webhook, WEBHOOK_TOLERANCE};
+use axum::http::{HeaderMap, HeaderValue};
 use std::time::Duration;
 
 const FUZZ_KEY: [u8; 64] = [7; 64];
@@ -131,6 +133,56 @@ pub fn seeds() -> Vec<Vec<u8>> {
     ]
 }
 
+const WEBHOOK_SECRET: &str = "fuzz webhook secret";
+
+/// 验过的输入时间戳必须在窗口内，用同一时间戳重签后得到的头必须再验过；其余输入只要求不 panic。
+pub fn webhook(data: &[u8]) -> bool {
+    let mut parts = data.splitn(3, |byte| *byte == 0);
+    let (Some(timestamp), Some(signature), Some(body)) = (parts.next(), parts.next(), parts.next())
+    else {
+        return false;
+    };
+    let (Ok(timestamp), Ok(signature)) = (
+        HeaderValue::from_bytes(timestamp),
+        HeaderValue::from_bytes(signature),
+    ) else {
+        return false;
+    };
+    let mut headers = HeaderMap::new();
+    headers.insert("webhook-timestamp", timestamp);
+    headers.insert("webhook-signature", signature);
+    let webhook = Webhook::new(WEBHOOK_SECRET);
+    if webhook.verify_at(&headers, body, FUZZ_NOW).is_err() {
+        return false;
+    }
+    let issued: u64 = headers["webhook-timestamp"]
+        .to_str()
+        .ok()
+        .and_then(|text| text.parse().ok())
+        .expect("a verified timestamp is decimal");
+    assert!(issued.abs_diff(FUZZ_NOW) <= WEBHOOK_TOLERANCE.as_secs());
+    let again = webhook.sign_at(body, issued);
+    assert_eq!(webhook.verify_at(&again, body, FUZZ_NOW), Ok(()));
+    true
+}
+
+/// 合法种子：JSON body 与空 body 各一个。
+pub fn webhook_seeds() -> Vec<Vec<u8>> {
+    let webhook = Webhook::new(WEBHOOK_SECRET);
+    [&br#"{"id":"evt_1","type":"invoice.paid"}"#[..], b""]
+        .into_iter()
+        .map(|body| {
+            let headers = webhook.sign_at(body, FUZZ_NOW);
+            let mut seed = headers["webhook-timestamp"].as_bytes().to_vec();
+            seed.push(0);
+            seed.extend_from_slice(headers["webhook-signature"].as_bytes());
+            seed.push(0);
+            seed.extend_from_slice(body);
+            seed
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     /// 每个种子都走到各自解码面的成功分支，变异从合法输入出发。
@@ -143,5 +195,18 @@ mod tests {
         }
         assert!(!super::signed_token(b"\x02not a ciphertext"));
         assert!(!super::signed_token(b"\x03cart\0tampered"));
+    }
+
+    #[test]
+    fn every_webhook_seed_verifies_and_a_changed_body_does_not() {
+        let seeds = super::webhook_seeds();
+        assert_eq!(seeds.len(), 2);
+        for seed in &seeds {
+            assert!(super::webhook(seed), "{seed:?}");
+        }
+        let mut tampered = seeds[0].clone();
+        tampered.push(b' ');
+        assert!(!super::webhook(&tampered));
+        assert!(!super::webhook(b"no separators"));
     }
 }

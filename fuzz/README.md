@@ -4,7 +4,7 @@
 
 - 节点之间：Fabric 帧与握手、gossip 报文、Task 与 Resident 的跨节点 wire、跨进程 dispatch 的帧头键与信封（`dispatch_envelope`）、业务载荷的 CBOR 解码（Task 的 `task_payload` 与 Resident 的 `resident_payload`）、随 reply 回传的业务错误（`app_err_wire`）、`stat` 命令读回的远端节点快照（`node_stat`）。
 - 存储读回：存储记录、session backend 读回的记录字节（`session_record`）。
-- 客户端连接：SeaORM keyset 分页回传的 `after` 游标（`seaorm_keyset_cursor`）、业务 TCP 切帧、流式 gRPC 请求的单条消息上限（`grpc_message_limit`）、HTTP 请求头、请求路径规范化（`canonical_path`）、可信代理来源头（`forwarded_headers`）、维护放行 cookie 与放行路径（`maintenance_bypass`）、URL 文本、客户端带回的签名 token、签名 URL、`decrypt` 的密文与 signed、private cookie（`app_signed_token`）、浏览器 channels 订阅的控制帧（`channel_request`）、客户端提交的 Cron 表达式、Task 与 Cron id 文本和死信翻页游标（`task_cron_and_ids`）。
+- 客户端连接：SeaORM keyset 分页回传的 `after` 游标（`seaorm_keyset_cursor`）、业务 TCP 切帧、流式 gRPC 请求的单条消息上限（`grpc_message_limit`）、HTTP 请求头、请求路径规范化（`canonical_path`）、可信代理来源头（`forwarded_headers`）、维护放行 cookie 与放行路径（`maintenance_bypass`）、URL 文本、客户端带回的签名 token、签名 URL、`decrypt` 的密文与 signed、private cookie（`app_signed_token`）、入站 webhook 的签名头、时间戳头与原始 body（`webhook_signature`）、浏览器 channels 订阅的控制帧（`channel_request`）、客户端提交的 Cron 表达式、Task 与 Cron id 文本和死信翻页游标（`task_cron_and_ids`）。
 - Livecell 与 Fly：Livecell 浏览器消息与跨节点转发、组成员送来的 morph 标记检查（`livecell_relay_markup`）、Fly 账户表单的 POST 体（`fly_account_form`）、Fly 记录路由的主键段（`fly_record_key`）、用户写的 Markdown（`sdui_markdown`）、浏览器提交的富文本 HTML（`sdui_rich_text`）、通知通道里的富通知载荷（`sdui_notification_payload`）、浏览器回传的表格游标（`sdui_table_cursor`、`fly_table_cursor`）。
 
 本目录是独立的 nightly workspace，工具链日期写在 `rust-toolchain.toml`，`Cargo.lock` 由 `cargo xtask fuzz lock` 从根锁派生，不单独升级。
@@ -39,6 +39,7 @@
 - `canonical_path` 断言接受的路径斜杠数不变、没有点段与中间空段，不含 `%` 的结果再规范化不变。
 - `forwarded_headers` 断言三个来源头合计超过 2048 bytes 时取不到来源，有 `X-Forwarded-For` 时结果只由最后一个值的最右一项决定。
 - `maintenance_bypass` 把字节当作 Cookie 头与请求路径，校验维护放行 cookie 与 `/_kxed/maintenance/<secret>` 路径，不得 panic。
+- `webhook_signature` 把字节拆成时间戳头、签名头与原始 body，按固定时刻验签；验过的时间戳必须在容差窗口内，用同一时间戳重签的头必须再验过。
 - `node_stat` 把字节按 management `/stat` 的单节点快照与 `?cluster=1` 的收集结果解码，解出的快照走文本与 JSON 两条汇总路径，汇总不得报错或 panic，求和按饱和加法。
 - `grpc_message_limit` 按任意分段把请求体喂给生产的帧头状态机，放行与否必须与逐条读帧头的参照模型一致，放行的流里每条声明长度都不超过上限。
 - `fly_record_key` 按整数、文本与复合主键解析路径段，接受的段显示后与原文相同，再解析得到同一个键。

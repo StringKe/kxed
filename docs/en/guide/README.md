@@ -16,7 +16,7 @@ The guide is split into pages by topic; each page is a standalone project that g
 10. [Running several processes](10-cluster.md): two processes as one cluster, placement and quorum
 11. [Result dispatch](11-dispatch.md): waiting for one function result, error classes and resending
 12. [Search](12-search.md): connecting a database with `SeaOrmPlugin`, creating business tables with `SeaOrmPlugin::migrate`, then archiving and full-text search
-13. [Authentication](13-auth.md): login, protected routes, revocation, roles and permissions, URL-based authorization, object-level authorization, encryption and signing
+13. [Authentication](13-auth.md): login, protected routes, revocation, roles and permissions, URL-based authorization, object-level authorization, encryption and signing, webhook verification
 14. [HTTP extras](14-http-extras.md): SSE, uploads, static files, localized messages, templates, per-account rate limits, cache, object storage and calling third-party HTTP APIs
 15. [TLS and gRPC](15-tls-grpc.md): HTTP/2, in-process TLS and gRPC
 16. [Relational database](16-database.md): table migrations, a paginated list, CRUD, request body validation, role-protected writes, tenant isolation, demo data and test data
@@ -45,6 +45,7 @@ The guide answers "how". Capability boundaries, state machines and capacity cont
 | Browser cookie login, the boundary between JWT, revocable tokens and sessions, and shared authentication storage across processes | [`AUTH.md`](../../AUTH.md) |
 | Authorize against a specific object, for example only the author may edit a post | [Object-level authorization in Authentication](13-auth.md#object-level-authorization); decisions and status codes are in [对象级授权 in the authentication contract](../../AUTH.md#对象级授权); the runnable version is `GET /reports/{id}` in full-backend |
 | Call a third-party HTTP API, retry by the upstream outcome and replace the upstream in tests | [Calling third-party HTTP APIs in HTTP extras](14-http-extras.md#calling-third-party-http-apis); failure classes and `HttpFake` are in the [http-client README](../../../plugins/http-client/README.md); the runnable version is `GET /rates/usd` in full-backend |
+| Receive and verify webhook callbacks from third parties such as payment providers or code hosts | [Receiving webhooks in Authentication](13-auth.md#receiving-webhooks); the signature format and time window are in [加密与签名 in SPEC](../../SPEC.md#加密与签名) |
 | Several tenants share one table and reads and writes are isolated by the tenant of the logged-in identity | [Isolating data by tenant in Relational database](16-database.md#isolating-data-by-tenant) and [多租户作用域 in the SeaORM plugin](../../../plugins/seaorm/README.md#多租户作用域) |
 | Browsers subscribe to topics themselves and the server admits them by rule | [Channels and the browser client in WebSocket](03-websocket.md#channels-and-the-browser-client) |
 | Send inbox messages and online notifications, and tell push, broadcast and notify apart | [Notifications](17-notifications.md); the difference between the three is in [push、broadcast 与 notify in the glossary](../../GLOSSARY.md#pushbroadcast-与-notify) |

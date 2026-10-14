@@ -76,7 +76,7 @@ kxed 不是以下产品：
 | Event 历史与离线补收 | 不做。普通 Event 是进程内有界 best-effort 扇出，加历史就要引入持久日志、消费位点与重放，kxed 不是持久消息系统 | 需要可靠处理的订阅用 `durable`；需要回放历史时用自有消息系统 |
 | push 与 broadcast 的顺序与补偿 | 不做。跨进程的 push 与 broadcast 不保证到达顺序，丢失不补发（第 8 节） | 需要顺序或补收的业务在消息里带序号，客户端缺号时回源拉取 |
 | 浏览器频道订阅 | 内置：`App::channel(pattern, rule)` 登记 topic 订阅规则，`kxed::net::channels()` 是现成的 WebSocket handler，`kxed::net::channels_script` 提供浏览器客户端 `KxedChannels`；没有规则匹配的 topic 一律拒绝 | 规则在每次订阅（含重连后的重新订阅）时判定；连接的身份每秒复查一次，失效时退出全部 topic、发 `unauthorized` 帧后关闭，认证存储连续 3 次复查不可用时退出全部 topic 后关闭、不发 `unauthorized`，撤销用户全部凭据或 `disconnect_user` 时连接立即关闭；写法见 [WebSocket 教程的频道与浏览器客户端](guide/03-websocket.md#频道与浏览器客户端) |
-| 加密、签名 URL 与 cookie | 内置：配置 `app.key` 后 `ctx.crypto()?` 加解密，`ctx.signer()?` 签发签名 URL 与签名 token，路由上的 `require_signature()` 校验，handler 参数 `Cookies` 写 signed 与 private cookie；`app.previous_keys` 支持轮换 | 集群内各进程配同一组密钥，未配置时返回 500 `app_key_missing`；格式见 [加密与签名](#加密与签名)，写法见 [认证教程的加密与签名](guide/13-auth.md#加密与签名) |
+| 加密、签名 URL 与 cookie | 内置：配置 `app.key` 后 `ctx.crypto()?` 加解密，`ctx.signer()?` 签发签名 URL 与签名 token，路由上的 `require_signature()` 校验，handler 参数 `Cookies` 写 signed 与 private cookie，handler 参数 `VerifiedWebhook<S>` 按原始 body 验入站 webhook 的 HMAC-SHA256 签名与时间戳；`app.previous_keys` 支持轮换 | 集群内各进程配同一组密钥，未配置时返回 500 `app_key_missing`；格式见 [加密与签名](#加密与签名)，写法见 [认证教程的加密与签名](guide/13-auth.md#加密与签名) |
 | CSRF | 可选 feature 内置：`SecurityPlugin`（`security`）提供默认开启的无状态 CSRF（Fetch Metadata 加 Origin）；`SessionPlugin`（`session`）提供同步器令牌 `CsrfToken`、`RequireCsrfHeader` 与 `verify_csrf`，登录轮换 session 后 token 作废 | 浏览器表单默认靠无状态判定；需要 token 时在表单里放 `CsrfToken`、提交时校验，写法见 [Session README](../plugins/session/README.md#csrf-token) |
 | 会话与认证 | 可选 feature 内置：`session`（cookie session，进程内、Redis 或 SQL store（`session.backend` 取 `memory`、`redis` 或 `database`，缺省 `memory`））、`auth`（服务端可撤销 token 与 session、可选 JWT、Argon2 密码校验，另带按身份的角色与权限检查，见下一行）、`auth-session` 把认证记录绑到 cookie session | 注册 `SessionPlugin` 与 `AuthPlugin`，路径规则与撤销合同见 [认证合同](AUTH.md)；用户名加密码加可选 TOTP 的账户页由 Fly 提供，见下文邮件与 OIDC 行。Fly 后台用 `FlyAccountPlugin::seaorm(base, home)` 一个 plugin 在 `SeaOrmPlugin` 的库上接好账户、session、认证存储与成员角色授权，不再单独注册这两个，见 [Fly 的账户与会话](FLY.md#账户与会话) |
 | 授权 | 可选 feature 内置，两层：只开 `auth` 就有按身份判定的角色与权限，`AuthPlugin::with_access` 注册 `GuardAccess`，handler 里写 `ctx.require_role(..)`、`ctx.require_permission(..)` 或读 `ctx.grants()`，路由组写 `.layer(require_role("admin"))` 或 `.layer(require_permission(..))`，判定与 `ctx.require_role` 相同，缺角色返回 403、code `forbidden`；`authz` 是另一层，`AuthorizationPlugin` 按路径与业务对象（URL path 加 HTTP method）写策略统一裁决，是按 guard 索引的 domain RBAC、deny override 与 default deny（第 3.2 节） | 「这个路由要 admin 角色」只开 `auth` 加 `with_access`，写法见 [角色与权限教程](guide/13-auth.md#角色与权限)；要把路径规则集中成策略时再注册 `AuthorizationPlugin`，两者的分工见 [授权入口对照](AUTH.md#授权入口对照)；对象级权限（这条记录是否属于当前用户）用 `App::policy::<Post>(PostPolicy)` 登记 `Policy`，handler 与 WebSocket 里写 `ctx.authorize("update", &post).await?`，Task 与 Resident 没有请求身份，代发起方写 `ctx.authorize_as(&identity, "update", &post).await?`（身份由发起方放进 payload），Livecell 页面与 Fly 写 `app.authorize(viewer, ..)` 与 `app.record_access(viewer, &post)`，`App::gate_before` 先于全部 Policy 生效，写法见 [对象级授权](AUTH.md#对象级授权) |
@@ -244,7 +244,7 @@ async fn main() -> kxed::Result<()> {
 | `kxed::maintenance` | 维护模式：`Maintenance`、`MaintenanceError`、`MaintenanceSnapshot`，读写经 `ctx.tasks()?` 的 `maintenance()` 与 `set_maintenance(..)`，见第 7.11 节 |
 | `kxed::limits` | 框架的上限、下限与缺省常量 |
 | `kxed::grpc`（feature） | `ctx`、`status` |
-| `kxed::crypto` | `Crypto`、`CryptoError`、`Signer`、`SignatureError`、`AppKey`、`AppConfig`、`AppCtxCrypto`、`Cookies`、`Cookie`、`SameSite`、`CookieLayer`、`require_signature` 等，见[加密与签名](#加密与签名) |
+| `kxed::crypto` | `Crypto`、`CryptoError`、`Signer`、`SignatureError`、`AppKey`、`AppConfig`、`AppCtxCrypto`、`Cookies`、`Cookie`、`SameSite`、`CookieLayer`、`require_signature`、`VerifiedWebhook`、`Webhook`、`WebhookSource`、`WebhooksConfig`、`WEBHOOK_TOLERANCE` 等，见[加密与签名](#加密与签名) |
 | `kxed::tenant` | `CurrentTenant`、`tenant_route`、`TenantId`、`TenantSource`、`TenantRoute`、`TenantRouteService` 与错误码常量 `TENANT_MISMATCH`、`TENANT_REQUIRED`；开任一 `seaorm-*` feature 时是 SeaORM plugin 的 `tenant` 模块，另有 `TenantScoped`、`insert_in`、`update_in`、`update_many_in`、`delete_in`，同名属性宏 `#[kxed::tenant]` 声明租户列 |
 | `kxed::report` | `ErrorReporter`、`ErrorEvent`、`ErrorSource` 与上报管线的 `ErrorReporting`、`ReportingError`，见 [错误上报合同](../crates/core/src/report/README.md) |
 | 其他 | `logging`、`plugin`、`plugins`、`access`、`audit`、`tokio`，`testing`（feature） |
@@ -257,8 +257,8 @@ prelude 只放写 handler、Task、Resident 与监听服务时常用的名字：
 |---|---|
 | 宏 | `dispatch`、`event`、`handles`、`on`、`resident`、`task`，`Serialize`、`Deserialize`、`CallFailure` 与 `ConfigSection` derive |
 | 类型 | `App`、`AppCtx`、`AppErr`、`SideEffectFailure`、`ConfigLoader`、`ConfigSection`、`DispatchError`、`TaskCtx`、`NormalTask`、`TaskFailure`、`ExclusiveMode`、`UniquePolicy`、`CronSchedule`、`CronMisfire`、`CronOverlap`、`Resident`、`Handles`、`ResidentCtx`、`Ws`、`WsFrame`、`ChannelCtx`、`ChannelParams`、`CloseReason`、`Command`（trait 与 derive）、`Output`、`usage_error` |
-| 匿名引入的 trait | `AppCtxAccess`、`AppCtxCrypto`（`ctx.crypto()`、`ctx.signer()`）、`AppCtxTasks`、`AppCtxEvents`、`AppCtxResidents`、`AppCtxPush`、`AppCtxPresence`、`AfterSideEffect`、`BeginWrite`（sea-orm 连接上的 `db.begin_write()`，`.within(&txn)` 的事务用它开）、`CallFailure`、`ExposeSecret`、`WsExt`，打开 `authz`、`cache`、`http-client`、`i18n`、`livecell`、`notify`、`object-store`、`search`、`security`、`templates`、`seaorm-*` feature 时另有 `AppCtxAuthorization`（`ctx.authorization()`）、`AppCtxCache`（`ctx.cache()`）、`AppCtxHttp`（`ctx.http()`）、`AppCtxI18n`、`AppCtxLivecell`（`ctx.livecell()`）、`AppCtxNotify`（`ctx.notify(..)`、`ctx.notifications(..)`）、`AppCtxObjectStore`、`AppCtxSearch`（`ctx.search()`）、`AppCtxRateLimiter`（`ctx.rate_limiter()`）、`AppCtxTemplates`、`AppCtxDatabase`（`ctx.db()`、`ctx.db_of(name)`、`ctx.transaction(attempts, work)`）、`PaginateJson`（`find()` 链上的 `paginate_json`、`cursor_json`、`cursor_json_desc`）、`TenantScoped`（泛型代码的 `E::scoped(&ctx)`）、`FilePartStore`（再开 `multipart` 时的 `file.store(&stores, &path)`） |
-| 其他 | `tokio`、`Json`、`Form`、`Path`、`Query`（解析失败返回带 code 的 JSON，见[第 5.1 节](#51-http)的拒绝表），分页参数 `PageQuery`、`CursorQuery` 与列表响应 `Collection`，`kxed::http` 的 `get`、`post`、`put`、`patch`、`delete`、`head`、`options`（返回记下方法的 `MethodRoute`，原生 axum `Router` 用 `kxed::axum::routing::*` 或 `.into_axum()`），`kxed::access` 的 `require_role`、`require_permission`（按角色或权限保护路由的 layer）与对象级授权的 `Policy`、`Decision`、`Grants`，`kxed::tenant` 的 `tenant_route`、`CurrentTenant`（路径租户比对 layer 与当前租户 extractor），`kxed::crypto` 的 `Cookies`、`Cookie` 与 `require_signature`（校验签名 URL 的 layer），`kxed::report` 的 `ErrorEvent`、`ErrorReporter`（`App::report_errors` 的错误上报），`StatusCode`，`Bytes` |
+| 匿名引入的 trait | `AppCtxAccess`、`AppCtxCrypto`（`ctx.crypto()`、`ctx.signer()`、`ctx.webhook::<S>()`）、`AppCtxTasks`、`AppCtxEvents`、`AppCtxResidents`、`AppCtxPush`、`AppCtxPresence`、`AfterSideEffect`、`BeginWrite`（sea-orm 连接上的 `db.begin_write()`，`.within(&txn)` 的事务用它开）、`CallFailure`、`ExposeSecret`、`WsExt`，打开 `authz`、`cache`、`http-client`、`i18n`、`livecell`、`notify`、`object-store`、`search`、`security`、`templates`、`seaorm-*` feature 时另有 `AppCtxAuthorization`（`ctx.authorization()`）、`AppCtxCache`（`ctx.cache()`）、`AppCtxHttp`（`ctx.http()`）、`AppCtxI18n`、`AppCtxLivecell`（`ctx.livecell()`）、`AppCtxNotify`（`ctx.notify(..)`、`ctx.notifications(..)`）、`AppCtxObjectStore`、`AppCtxSearch`（`ctx.search()`）、`AppCtxRateLimiter`（`ctx.rate_limiter()`）、`AppCtxTemplates`、`AppCtxDatabase`（`ctx.db()`、`ctx.db_of(name)`、`ctx.transaction(attempts, work)`）、`PaginateJson`（`find()` 链上的 `paginate_json`、`cursor_json`、`cursor_json_desc`）、`TenantScoped`（泛型代码的 `E::scoped(&ctx)`）、`FilePartStore`（再开 `multipart` 时的 `file.store(&stores, &path)`） |
+| 其他 | `tokio`、`Json`、`Form`、`Path`、`Query`（解析失败返回带 code 的 JSON，见[第 5.1 节](#51-http)的拒绝表），分页参数 `PageQuery`、`CursorQuery` 与列表响应 `Collection`，`kxed::http` 的 `get`、`post`、`put`、`patch`、`delete`、`head`、`options`（返回记下方法的 `MethodRoute`，原生 axum `Router` 用 `kxed::axum::routing::*` 或 `.into_axum()`），`kxed::access` 的 `require_role`、`require_permission`（按角色或权限保护路由的 layer）与对象级授权的 `Policy`、`Decision`、`Grants`，`kxed::tenant` 的 `tenant_route`、`CurrentTenant`（路径租户比对 layer 与当前租户 extractor），`kxed::crypto` 的 `Cookies`、`Cookie`、`require_signature`（校验签名 URL 的 layer）与 `VerifiedWebhook`、`WebhookSource`（入站 webhook 验签），`kxed::report` 的 `ErrorEvent`、`ErrorReporter`（`App::report_errors` 的错误上报），`StatusCode`，`Bytes` |
 
 匿名引入的 trait 只引入方法，trait 名字不进入用户命名空间；同名的 `CallFailure` derive 在宏命名空间里，`#[derive(CallFailure)]` 可以直接写。feature 下取句柄的方法在未注册对应 plugin 时返回 500 `state_missing`。表格由 `docs-check` 按 `crates/kxed/src/prelude.rs` 逐名核对。
 
@@ -890,17 +890,24 @@ HTTP/2（feature `http2`）由 `server.http.h2.enabled` 打开，只作用于公
 
 `require_signature()` 是路由 layer，校验请求的原始 URI。`Cookies` extractor 提供 `add`、`remove`、`get` 及其 signed、private 变体，未写的属性缺省为 `Path=/`、`HttpOnly`、`SameSite=Lax`；写入由框架 HTTP pipeline 的 `CookieLayer` 转成 `Set-Cookie`。格式、密钥派生与轮换见 [crypto README](../crates/core/src/crypto/README.md)。
 
+入站 webhook 用 handler 参数 `VerifiedWebhook<S>` 验签，`S` 是实现 `WebhookSource` 的类型，`S::NAME` 选配置 `webhooks.<name>`：
+
+- 格式：HMAC-SHA256 覆盖时间戳头的原文、一个 `.` 与原始 body；签名头写 `sha256=<64 位十六进制>`，时间戳头是十进制 Unix 秒。头名缺省为 `Webhook-Signature` 与 `Webhook-Timestamp`，用 `signature_header`、`timestamp_header` 改成对方的头名。
+- 校验：常量时间比较，先验签名再看时间；时间戳与本机相差超过 `WEBHOOK_TOLERANCE`（5 分钟）按过期拒绝，前后两个方向都算，同名头出现多次也拒绝。窗口内的重放不拦截，handler 按事件 id 去重。
+- 密钥：`webhooks.<name>.secret` 写了只用它；没写时从 `app.key` 按用途 `webhook <name>` 派生，`app.previous_keys` 的派生结果也接受。派生密钥只适合收发双方是共用 `app.key` 的 kxed 应用。
+- 取用：验过之后用 `body()`、`into_body()` 或 `json::<T>()` 取内容，`json` 解码失败是 400 `invalid_json`。`ctx.webhook::<S>()?` 返回同一份 `Webhook`，`sign(body)` 为出站请求生成两个头，`verify(headers, body)` 与 extractor 是同一个校验。
+
 | 来源 | HTTP 状态 | code |
 |---|---|---|
-| `SignatureError` 的 `Invalid`、`Expired`、`Payload`，以及 `require_signature()` 拒绝；不区分是哪一种 | 403 | `invalid_signature` |
+| `SignatureError` 的 `Invalid`、`Expired`、`Payload`，`require_signature()` 拒绝，以及 `VerifiedWebhook` 缺头、签名不符或时间戳超出窗口；不区分是哪一种 | 403 | `invalid_signature` |
 | `CryptoError` 的 `Malformed`、`Invalid`、`Decode` | 400 | `decrypt_failed` |
 | `SignatureError::Unsignable`：签发的 URL 或载荷不能签名 | 500 | `signature_unsignable` |
 | `CryptoError::Encode`：明文不能序列化 | 500 | `encrypt_failed` |
 | `CryptoError::Random`：取不到系统随机数，`NotExecuted` 可重试 | 503 | `random_unavailable` |
+| 未配置 `app.key` 时调用 `ctx.crypto()`、`ctx.signer()`、`add_signed`、`add_private`，请求经过 `require_signature()`，或 webhook 来源既没有 `secret` 也没有 `app.key` | 500 | `app_key_missing` |
+| `Cookies` 所在的 Router 没有经过 `CookieLayer` | 500 | `cookies_unavailable` |
 
 `SignatureError` 与 `CryptoError` 实现 `CallFailure`，code 同上表；除 `random_unavailable` 是 `NotExecuted` 外都是 `Settled`。
-| 未配置 `app.key` 时调用 `ctx.crypto()`、`ctx.signer()`、`add_signed`、`add_private`，或请求经过 `require_signature()` | 500 | `app_key_missing` |
-| `Cookies` 所在的 Router 没有经过 `CookieLayer` | 500 | `cookies_unavailable` |
 
 #### gRPC
 

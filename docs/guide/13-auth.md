@@ -338,6 +338,38 @@ router.route("/unsubscribe", get(unsubscribe).layer(require_signature()));
 
 `Cookies::add` 系列缺省带 `Secure`，`app.url` 写明 `http://` 时不带；`add_signed` 与 `add_private` 把 `Max-Age` 或 `Expires` 写进值里，过期后 `get_signed`、`get_private` 返回 `None`。
 
+## 接收 webhook
+
+支付、代码托管这类第三方回调要先确认是对方发的。为每个来源定义一个类型，`NAME` 对应配置 `webhooks.<name>`，handler 参数写 `VerifiedWebhook<来源>`：
+
+<!-- 不编译：片段 -->
+```rust,ignore
+struct Billing;
+
+impl WebhookSource for Billing {
+    const NAME: &'static str = "billing";
+}
+
+#[derive(Deserialize)]
+struct BillingEvent {
+    id: String,
+}
+
+async fn billing_hook(hook: VerifiedWebhook<Billing>) -> Result<StatusCode, AppErr> {
+    let event: BillingEvent = hook.json()?;
+    record_once(&event.id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+router.route("/hooks/billing", post(billing_hook));
+```
+
+对方给的共享密钥放进 `KXED__WEBHOOKS__BILLING__SECRET`。对方用的头名不同时，配置 `webhooks.billing.signature_header` 与 `webhooks.billing.timestamp_header`。签名按原始 body 计算，验过之后 `json()` 才解码。
+
+签名不符、缺头或时间戳与本机相差超过 5 分钟都返回 403 `invalid_signature`。5 分钟内的重放不拦截，上例的 `record_once` 代表按事件 id 去重的业务代码。
+
+收发双方都是 kxed 应用时可以不写 `secret`，密钥从共用的 `app.key` 派生。发送方用 `ctx.webhook::<Billing>()?.sign(&body)` 得到签名头与时间戳头，附在出站请求上。签名格式见 [SPEC 的加密与签名](../SPEC.md#加密与签名)。
+
 ## 参考
 
 - [`AUTH.md`](../AUTH.md)：浏览器 cookie 登录、JWT 与有状态 token 的边界、撤销合同

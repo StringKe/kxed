@@ -88,6 +88,7 @@ pub const TARGETS: &[(&str, Entry)] = &[
     ("task_remote_request", kxed_task::fuzz_entry::remote_request),
     ("task_stored_record", kxed_task::fuzz_entry::stored_record),
     ("tcp_length_prefix", edge::tcp_length_prefix),
+    ("webhook_signature", kxed_core::crypto::fuzz_entry::webhook),
 ];
 
 /// 全部 target 的合法样本，按 target 名分组写入初始语料。
@@ -110,6 +111,11 @@ pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
         kxed_core::crypto::fuzz_entry::seeds()
             .into_iter()
             .map(|seed| ("app_signed_token", seed)),
+    );
+    seeds.extend(
+        kxed_core::crypto::fuzz_entry::webhook_seeds()
+            .into_iter()
+            .map(|seed| ("webhook_signature", seed)),
     );
     seeds.extend(
         kxed_plugin_session::fuzz_entry::seeds()
