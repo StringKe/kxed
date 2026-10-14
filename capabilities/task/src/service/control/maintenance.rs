@@ -95,7 +95,7 @@ pub enum MaintenanceError {
 impl CallFailure for MaintenanceError {
     fn code(&self) -> &'static str {
         match self {
-            Self::Storage(error) => crate::TaskControlError::Storage(error.clone()).code(),
+            Self::Storage(error) => crate::TaskControlError::Storage(*error).code(),
             Self::Timeout => crate::TaskControlError::Timeout.code(),
             Self::File { .. } => "maintenance_unavailable",
             Self::InvalidBypassSecret | Self::MessageTooLarge => "maintenance_invalid",
