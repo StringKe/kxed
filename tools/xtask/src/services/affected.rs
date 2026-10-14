@@ -83,6 +83,7 @@ pub(super) const TRIGGERS: &[(&str, &[&str])] = &[
         &[
             "crates/kxed/src/assembly/durable_event/",
             "crates/kxed/tests/integration/durable_event/",
+            "capabilities/event/",
             TASK,
             SQLX,
             FRED,

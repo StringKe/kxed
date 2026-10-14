@@ -63,6 +63,13 @@ fn markdown_selects_nothing_and_shared_paths_select_every_round() {
             "event-durable"
         ]
     );
+    assert_eq!(
+        names(&[
+            "capabilities/event/src/registry/durable.rs",
+            "capabilities/event/src/fanout/mod.rs"
+        ]),
+        ["event-durable"]
+    );
 }
 
 #[test]
