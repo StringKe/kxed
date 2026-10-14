@@ -114,6 +114,7 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
         ("notify", _) => vec![cargo("test --locked -p kxed-plugin-notify --test notify shared_database_contract -- --ignored")],
         // lib 里有读同一变量的 ignored 用例（显式 backend = redis 时用共享后端），与 integration binary 一起跑。
         ("cache", _) => vec![
+            step("docker", TASK_KV_UP),
             cargo(WEBHOOK_REPLAY_NEXTEST),
             cargo("test --locked -p kxed-plugin-cache --features redis --lib --test redis -- --include-ignored --test-threads=1"),
         ],

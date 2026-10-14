@@ -11,6 +11,13 @@ fn args(name: &str, target: Target) -> Vec<String> {
 #[test]
 fn the_cache_round_runs_the_ignored_lib_cases_with_the_integration_binary() {
     for kv in [Kv::Redis, Kv::Valkey] {
+        let first = steps("cache", Target::Kv(kv)).remove(0);
+        assert_eq!(first.program, "docker");
+        assert!(
+            first.args.iter().any(|arg| arg == "task-redis"),
+            "{:?}",
+            first.args
+        );
         let args = args("cache", Target::Kv(kv));
         let flags = args.split(|arg| arg == "--").next().unwrap();
         for target in ["--lib", "--test"] {
