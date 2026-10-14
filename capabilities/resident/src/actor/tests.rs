@@ -158,7 +158,7 @@ async fn a_busy_actor_deactivates_with_shutdown_when_the_service_drains() {
         .expect("the in-flight call still gets its reply");
 
     assert!(
-        service.wait_drained(Duration::from_secs(2)).await,
+        service.wait_drained(kxed_core::testing::EVENT_LIMIT).await,
         "drain 之后实体没有停用"
     );
     let snapshot = service.metrics_snapshot();

@@ -131,7 +131,7 @@ async fn the_drain_barrier_reports_whether_every_entity_finished_deactivating() 
     );
     assert!(!SLOW_DEACTIVATED.load(Ordering::Acquire));
 
-    assert!(service.wait_drained(Duration::from_secs(5)).await);
+    assert!(service.wait_drained(kxed_core::testing::EVENT_LIMIT).await);
     assert_eq!(service.active(), 0);
     assert!(
         SLOW_DEACTIVATED.load(Ordering::Acquire),

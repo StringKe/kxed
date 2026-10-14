@@ -64,7 +64,7 @@ async fn shutdown_cancels_a_pending_tick_before_deactivation() {
         .unwrap();
 
     service.drain();
-    assert!(service.wait_drained(Duration::from_secs(2)).await);
+    assert!(service.wait_drained(kxed_core::testing::EVENT_LIMIT).await);
     assert!(observed.deactivated.load(Ordering::Acquire));
     assert_eq!(service.metrics_snapshot().deactivate_shutdown, 1);
 }
@@ -91,7 +91,7 @@ async fn relocation_cancels_a_pending_tick_before_deactivation() {
         service.route::<WaitingTick>(&id, 0),
         Ok(RouteTarget::Foreign(_))
     ));
-    assert!(service.wait_drained(Duration::from_secs(2)).await);
+    assert!(service.wait_drained(kxed_core::testing::EVENT_LIMIT).await);
     assert!(observed.deactivated.load(Ordering::Acquire));
     assert_eq!(service.metrics_snapshot().deactivate_relocated, 1);
 }

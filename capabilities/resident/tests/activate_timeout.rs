@@ -147,7 +147,7 @@ async fn queued_calls_time_out_with_the_activation_and_the_next_call_reactivates
     assert_eq!(snapshot.active, 1);
 
     service.drain();
-    assert!(service.wait_drained(Duration::from_secs(1)).await);
+    assert!(service.wait_drained(kxed_core::testing::EVENT_LIMIT).await);
 }
 
 #[tokio::test]
@@ -176,5 +176,5 @@ async fn a_remote_caller_gets_timeout_when_the_owner_activate_stalls() {
     assert_eq!(snapshot.activate_inflight, 0);
 
     service.drain();
-    assert!(service.wait_drained(Duration::from_secs(1)).await);
+    assert!(service.wait_drained(kxed_core::testing::EVENT_LIMIT).await);
 }

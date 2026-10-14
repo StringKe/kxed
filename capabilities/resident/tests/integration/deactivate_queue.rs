@@ -91,7 +91,7 @@ async fn a_queued_call_is_answered_before_shutdown_deactivate_finishes() {
     assert_eq!(service.active(), 1, "deactivate 仍在运行");
 
     DRAINED_FINISH.notify_one();
-    assert!(service.wait_drained(Duration::from_secs(5)).await);
+    assert!(service.wait_drained(EVENT_LIMIT).await);
     let snapshot = service.metrics_snapshot();
     assert_eq!(snapshot.deactivate_shutdown, 1);
     assert_eq!(snapshot.call_ok, 1);
@@ -163,7 +163,7 @@ async fn a_queued_call_is_handed_back_before_a_stopped_deactivate_finishes() {
     assert_eq!(service.active(), 1, "deactivate 仍在运行");
 
     STOPPED_FINISH.notify_one();
-    assert!(service.wait_drained(Duration::from_secs(5)).await);
+    assert!(service.wait_drained(EVENT_LIMIT).await);
     let snapshot = service.metrics_snapshot();
     assert_eq!(snapshot.deactivate_stopped, 1);
     assert_eq!(snapshot.call_ok, 1);

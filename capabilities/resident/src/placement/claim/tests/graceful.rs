@@ -289,7 +289,11 @@ async fn a_gracefully_stopping_owner_hands_over_without_waiting_for_its_lease() 
     stop_successor.cancel();
     successor_watch.await.expect("successor watch loop");
     successor.drain();
-    assert!(successor.wait_drained(Duration::from_secs(3)).await);
+    assert!(
+        successor
+            .wait_drained(kxed_core::testing::EVENT_LIMIT)
+            .await
+    );
     owner_fabric.shutdown().await;
     successor_fabric.shutdown().await;
     witness.shutdown().await;

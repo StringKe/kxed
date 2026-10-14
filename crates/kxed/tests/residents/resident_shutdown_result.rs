@@ -141,7 +141,7 @@ async fn shutdown_reports_resident_cleanup_failure_if_a_handler_still_owns_resou
         .await
         .unwrap()
         .unwrap();
-    assert!(service.wait_drained(Duration::from_secs(2)).await);
+    assert!(service.wait_drained(kxed_core::testing::EVENT_LIMIT).await);
     assert!(
         state_released_at_return,
         "a drain error must not skip the remaining lifecycle cleanup"

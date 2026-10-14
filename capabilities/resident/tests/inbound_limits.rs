@@ -98,7 +98,7 @@ async fn inbound_call_rejects_declared_overflow_before_activation_and_accepts_th
     let accepted = dispatch_call(service.clone(), frame(&id, vec![0; 63])).await;
     let accepted: ResidentCallReply = decode_bounded(&accepted).unwrap();
     service.drain();
-    assert!(service.wait_drained(Duration::from_secs(1)).await);
+    assert!(service.wait_drained(kxed_core::testing::EVENT_LIMIT).await);
 
     assert_eq!(rejected, ResidentCallReply::TooLarge);
     assert_eq!(
@@ -133,7 +133,7 @@ async fn inbound_notify_drops_declared_overflow_before_activation_and_accepts_th
     // 同一邮箱的 call 排在 notify 之后，观察计数时已完成前面的业务调用。
     reference.call(Vec::new()).await.unwrap();
     service.drain();
-    assert!(service.wait_drained(Duration::from_secs(1)).await);
+    assert!(service.wait_drained(kxed_core::testing::EVENT_LIMIT).await);
 
     assert!(rejected.is_err());
     assert_eq!(active_after_rejection, 0);

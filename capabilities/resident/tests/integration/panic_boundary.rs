@@ -103,14 +103,14 @@ async fn activation_construction_panic_releases_the_slot_and_ownership() {
     let (service, observed) = service();
     let resident = service.of::<Hooks<0>>(ResidentId::new("entity").unwrap());
     assert_eq!(resident.call(Unit).await, Err(ResidentCallError::Panic));
-    assert!(service.wait_drained(Duration::from_secs(2)).await);
+    assert!(service.wait_drained(kxed_core::testing::EVENT_LIMIT).await);
     assert!(observed.tokens.lock().unwrap()[0].is_lost());
     assert_eq!(service.metrics_snapshot().activate_panic, 1);
 
     assert_eq!(resident.call(Unit).await, Ok(Unit));
     assert_eq!(observed.activations.load(Ordering::Acquire), 2);
     service.drain();
-    assert!(service.wait_drained(Duration::from_secs(2)).await);
+    assert!(service.wait_drained(kxed_core::testing::EVENT_LIMIT).await);
 }
 
 #[tokio::test]
@@ -121,7 +121,7 @@ async fn handler_construction_panic_does_not_leave_an_unreachable_actor() {
     assert_eq!(service.metrics_snapshot().call_panic, 1);
     assert_eq!(resident.call(Unit).await, Ok(Unit));
     service.drain();
-    assert!(service.wait_drained(Duration::from_secs(2)).await);
+    assert!(service.wait_drained(kxed_core::testing::EVENT_LIMIT).await);
 }
 
 #[tokio::test]
@@ -136,7 +136,7 @@ async fn tick_construction_panic_is_observed_and_later_calls_still_work() {
     .await;
     assert_eq!(resident.call(Unit).await, Ok(Unit));
     service.drain();
-    assert!(service.wait_drained(Duration::from_secs(2)).await);
+    assert!(service.wait_drained(kxed_core::testing::EVENT_LIMIT).await);
 }
 
 #[tokio::test]
@@ -145,12 +145,12 @@ async fn deactivation_construction_panic_is_observed_and_allows_reactivation() {
     let resident = service.of::<Hooks<3>>(ResidentId::new("entity").unwrap());
     assert_eq!(resident.call(Unit).await, Ok(Unit));
     assert_eq!(resident.stop().await, Ok(true));
-    assert!(service.wait_drained(Duration::from_secs(2)).await);
+    assert!(service.wait_drained(kxed_core::testing::EVENT_LIMIT).await);
     assert_eq!(service.metrics_snapshot().deactivate_panic, 1);
     assert!(observed.tokens.lock().unwrap()[0].is_lost());
 
     assert_eq!(resident.call(Unit).await, Ok(Unit));
     assert_eq!(observed.activations.load(Ordering::Acquire), 2);
     service.drain();
-    assert!(service.wait_drained(Duration::from_secs(2)).await);
+    assert!(service.wait_drained(kxed_core::testing::EVENT_LIMIT).await);
 }

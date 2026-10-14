@@ -110,7 +110,7 @@ async fn oversized_business_errors_are_undeliverable_for_local_and_remote_caller
     assert_eq!(snapshot.call_too_large, 0);
 
     service.drain();
-    assert!(service.wait_drained(Duration::from_secs(1)).await);
+    assert!(service.wait_drained(kxed_core::testing::EVENT_LIMIT).await);
 }
 
 /// activate 失败时 handler 从未执行，超限错误仍是 `TooLarge`。
@@ -129,5 +129,5 @@ async fn oversized_activate_errors_are_too_large_for_local_and_remote_callers() 
     );
 
     service.drain();
-    assert!(service.wait_drained(Duration::from_secs(1)).await);
+    assert!(service.wait_drained(kxed_core::testing::EVENT_LIMIT).await);
 }

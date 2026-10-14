@@ -58,7 +58,7 @@ async fn activate<const MODE: u8>() -> Arc<ResidentService> {
 #[tokio::test(start_paused = true)]
 async fn a_tick_can_stop_its_own_resident_without_another_call() {
     let service = activate::<0>().await;
-    assert!(service.wait_drained(Duration::from_secs(1)).await);
+    assert!(service.wait_drained(kxed_core::testing::EVENT_LIMIT).await);
     let metrics = service.metrics_snapshot();
     assert_eq!(metrics.deactivate_stopped, 1);
     assert_eq!(metrics.tick_total, 1);
@@ -67,7 +67,7 @@ async fn a_tick_can_stop_its_own_resident_without_another_call() {
 #[tokio::test(start_paused = true)]
 async fn a_tick_can_report_supersession_without_another_call() {
     let service = activate::<1>().await;
-    assert!(service.wait_drained(Duration::from_secs(1)).await);
+    assert!(service.wait_drained(kxed_core::testing::EVENT_LIMIT).await);
     let metrics = service.metrics_snapshot();
     assert_eq!(metrics.deactivate_superseded, 1);
     assert_eq!(metrics.tick_total, 1);
@@ -76,7 +76,7 @@ async fn a_tick_can_report_supersession_without_another_call() {
 #[tokio::test(start_paused = true)]
 async fn overdue_ticks_do_not_starve_an_expired_idle_deadline() {
     let service = activate::<2>().await;
-    assert!(service.wait_drained(Duration::from_secs(1)).await);
+    assert!(service.wait_drained(kxed_core::testing::EVENT_LIMIT).await);
     let metrics = service.metrics_snapshot();
     assert_eq!(metrics.deactivate_idle, 1);
     assert_eq!(metrics.tick_total, 1);
