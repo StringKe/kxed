@@ -17,8 +17,9 @@ pub mod auth {
     };
     pub use kxed_plugin_auth::{
         require_recent_auth, PasswordCheck, RecentAuth, RequireRecentAuth,
-        RequireRecentAuthService, TotpAccounts, TotpEnrollment, TotpSetup, RECENT_AUTH_HEADER,
-        RECENT_AUTH_TTL, RECOVERY_CODE_COUNT, TOTP_SETUP_TTL,
+        RequireRecentAuthService, TotpAccounts, TotpEnrollment, TotpSetup,
+        PASSWORD_CONFIRMATION_QUOTA, RECENT_AUTH_HEADER, RECENT_AUTH_SESSION_KEY, RECENT_AUTH_TTL,
+        RECOVERY_CODE_COUNT, TOTP_SETUP_TTL,
     };
     #[cfg(any(
         feature = "auth-sqlite",

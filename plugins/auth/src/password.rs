@@ -90,9 +90,9 @@ impl PasswordVerifier {
             .await
     }
 
-    /// 登录时账户不存在就传 `None`：按最近一次校验的真实哈希参数做一次同成本的 Argon2id 运算并返回 false，
-    /// 容量拒绝与报错不随账户是否存在而变，应用不必自备占位哈希；进程内第一次真实校验之前按 Argon2 缺省参数运算。
-    pub async fn verify_or_placeholder(
+    /// `None` 按最近一次校验的真实哈希参数做一次同成本的 Argon2id 运算并返回 false，容量拒绝与报错不随账户是否存在而变；
+    /// 进程内第一次真实校验之前按 Argon2 缺省参数运算。登录经 `verify_and_upgrade` 使用它。
+    pub(crate) async fn verify_or_placeholder(
         &self,
         password: SecretString,
         encoded_hash: Option<String>,

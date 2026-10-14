@@ -189,7 +189,7 @@ service 必须承担以下持久化与并发合同：
 
 | 机制 | 规则 |
 | --- | --- |
-| 密码 | argon2id，默认 `PasswordParams::default()`，`password_params` 可替换；最多 4 个哈希并发，在阻塞线程执行；用户名不存在时校验占位哈希 |
+| 密码 | argon2id，默认 `PasswordParams::default()`，`password_params` 可替换；换参数后旧哈希先按自身记录的参数校验，登录成功时以旧哈希为条件写回新参数的哈希（不换安全戳）；最多 4 个哈希并发，在阻塞线程执行；用户名不存在时校验占位哈希 |
 | 登录限流 | 窗口 300 s；同一来源对同一用户名 5 次，同一来源对全部账户 20 次，全部来源对同一账户 50 次；账户满额后只放行窗口内第一次尝试这个账户的来源，并写 `account-wide login failures reached the limit` warn（每进程每 60 秒至多一条，其余计入下一条的 `suppressed`），每次满额计入 `kxed_fly_login_limit_saturated_total{limit="account"}`；成功登录清掉账户计数，来源计数只退回这一次；来源按 IPv4 地址或 IPv6 /64 计。剩余风险：控制 K 个来源的攻击者每个窗口能对一个账户猜约 50 + K 次，入口按 IPv4 地址段与 IPv6 /48 限流可以压低 K；满额期间真实用户从同一来源输错一次后要等窗口过去 |
 | 二次验证 | 挑战码、TOTP 确认码与停用 TOTP 的验证码共用每账户计数，窗口 300 s 内最多失败 5 次，成功校验后清零，重新用密码登录不清零；满额时写 `second-factor failures reached the limit` warn（每进程每 60 秒至多一条，其余计入下一条的 `suppressed`），每次满额计入 `kxed_fly_login_limit_saturated_total{limit="second_factor"}`。剩余风险：已知密码的攻击者每个窗口能猜 5 次，30 天累计命中约 12%，见 [SECURITY.md](../SECURITY.md)；改密码与启停 TOTP 的密码复核另有一个 5 次的桶，不计入账户总数，分散来源撞满账户额度时已登录会话照常复核 |
 | TOTP | RFC 6238，HMAC-SHA1、30 s、6 位，前后容忍一步；码按 step 单调消费，同一个码只能用一次 |

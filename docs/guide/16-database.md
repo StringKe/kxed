@@ -199,8 +199,9 @@ pub(crate) async fn login(ctx: AppCtx, Json(login): Json<Login>) -> Result<Strin
     let hash = account.map(|_| PASSWORD_HASH.to_owned());
     let matched = ctx
         .passwords()?
-        .verify_or_placeholder(SecretString::from(login.password), hash)
-        .await?;
+        .verify_and_upgrade(SecretString::from(login.password), hash)
+        .await?
+        .is_valid();
     let Some((id, _)) = account.filter(|_| matched) else {
         return Err(AppErr::new(StatusCode::UNAUTHORIZED, "invalid credentials").with_code("invalid_credentials"));
     };

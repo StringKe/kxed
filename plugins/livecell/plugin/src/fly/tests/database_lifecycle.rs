@@ -34,7 +34,7 @@ fn available(round: &str, guards: bool, sessions: bool) -> String {
 /// 停机按依赖反序：本 plugin 的 shutdown 先于组合 plugin，此时只有 Auth 的 drain 关过口令校验。
 async fn verifier_closed(verifier: &PasswordVerifier) -> bool {
     let result = verifier
-        .verify_or_placeholder(SecretString::from("password"), None)
+        .verify_and_upgrade(SecretString::from("password"), None)
         .await;
     result == Err(PasswordVerifyError::Unavailable)
 }

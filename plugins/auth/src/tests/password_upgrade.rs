@@ -1,6 +1,7 @@
 use crate::{AuthPlugin, PasswordCheck, PasswordVerifier, PasswordVerifyError};
 use argon2::{Algorithm, Argon2, Params, PasswordHasher as _, Version};
 use kxed_core::plugin::PluginManager;
+use kxed_core::testing::EVENT_LIMIT;
 use kxed_core::{ConfigLoader, SecretString};
 
 fn stale_hash(password: &str) -> String {
@@ -110,4 +111,36 @@ async fn lowered_parameters_also_count_as_stale() {
         "{lowered}"
     );
     manager.shutdown().await.unwrap();
+}
+
+/// 校验在停机开始前已经接下，生成新哈希时校验池已关：这次登录照常成立，只是不升级。
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_login_whose_rehash_meets_shutdown_stays_valid() {
+    let mut manager = PluginManager::new();
+    manager
+        .provide_framework_state(ConfigLoader::testing().load().unwrap())
+        .unwrap();
+    manager.register(AuthPlugin::new()).unwrap();
+    manager.boot().await.unwrap();
+    let passwords = manager.app_state().require::<PasswordVerifier>().unwrap();
+    let slow = Params::new(32_768, 1, 1, None).unwrap();
+    let stale = Argon2::new(Algorithm::Argon2id, Version::V0x13, slow)
+        .hash_password(b"correct horse")
+        .unwrap()
+        .to_string();
+    let worker = passwords.clone();
+    let login = tokio::spawn(async move {
+        worker
+            .verify_and_upgrade(SecretString::from("correct horse"), Some(stale))
+            .await
+    });
+    tokio::time::timeout(EVENT_LIMIT, async {
+        while passwords.active_verifications() == 0 {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+    manager.shutdown().await.unwrap();
+    assert_eq!(login.await.unwrap(), Ok(PasswordCheck::Valid));
 }

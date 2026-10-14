@@ -1,6 +1,6 @@
 # Authentication: login and protected routes
 
-This page adds a login endpoint: after the user name and password check out it issues a revocable token, `/me` accepts only requests carrying that token, `/me/logout` revokes it, and `/me/reports` is for the admin role only.
+This page adds a login endpoint: after the user name and password check out it issues a revocable token, `/me` accepts only requests carrying that token, `/me/logout` revokes it, `/me/reports` is for the admin role only, and `/me/password` needs a password confirmation first.
 
 ## Write the code
 
@@ -90,11 +90,11 @@ pub(crate) struct Login {
 pub(crate) async fn login(ctx: AppCtx, Json(login): Json<Login>) -> Result<String, AppErr> {
     let account = ACCOUNTS.iter().find(|account| account.name == login.name);
     let hash = account.map(|account| account.password_hash.to_owned());
-    let matched = ctx
+    let check = ctx
         .passwords()?
-        .verify_or_placeholder(SecretString::from(login.password), hash)
+        .verify_and_upgrade(SecretString::from(login.password), hash)
         .await?;
-    let Some(account) = account.filter(|_| matched) else {
+    let Some(account) = account.filter(|_| check.is_valid()) else {
         return Err(rejected());
     };
     let issued = ctx
@@ -136,6 +136,36 @@ pub(crate) async fn logout(ctx: AppCtx) -> Result<StatusCode, AppErr> {
 fn rejected() -> AppErr {
     AppErr::new(StatusCode::UNAUTHORIZED, "invalid credentials").with_code("invalid_credentials")
 }
+
+#[derive(Deserialize)]
+pub(crate) struct Password {
+    password: String,
+}
+
+/// Enter the password again before a sensitive change; the client sends the returned token in `x-password-confirmation`.
+pub(crate) async fn confirm_password(
+    ctx: AppCtx,
+    Json(form): Json<Password>,
+) -> Result<String, AppErr> {
+    let identity = ctx.require_identity().await?;
+    let account = ACCOUNTS
+        .iter()
+        .find(|account| account.id == identity.subject())
+        .ok_or_else(AppErr::unauthorized)?;
+    let password = SecretString::from(form.password);
+    ctx.recent_auth()?
+        .confirm(&identity, password, account.password_hash.to_owned())
+        .await
+}
+
+/// A real application writes the new hash to the account row and then revokes the account's other logins.
+pub(crate) async fn change_password(
+    ctx: AppCtx,
+    Json(form): Json<Password>,
+) -> Result<StatusCode, AppErr> {
+    let _new_hash = ctx.passwords()?.hash(SecretString::from(form.password)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
 ```
 
 `src/main.rs`:
@@ -143,9 +173,10 @@ fn rejected() -> AppErr {
 ```rust
 mod auth;
 
-use kxed::plugins::auth::{AuthPlugin, MemoryAuthStore};
+use kxed::plugins::auth::{require_recent_auth, AuthPlugin, MemoryAuthStore};
 use kxed::plugins::security::SecurityPlugin;
 use kxed::prelude::*;
+use std::time::Duration;
 
 #[kxed::main]
 async fn main() -> kxed::Result<()> {
@@ -161,7 +192,12 @@ async fn main() -> kxed::Result<()> {
                 .route("/login", post(auth::login))
                 .route("/me", get(auth::me))
                 .route("/me/logout", post(auth::logout))
-                .route("/me/reports", get(auth::reports));
+                .route("/me/reports", get(auth::reports))
+                .route("/me/confirm-password", post(auth::confirm_password))
+                .route(
+                    "/me/password",
+                    put(auth::change_password).layer(require_recent_auth(Duration::from_secs(900))),
+                );
         })
         .run()
         .await
@@ -172,7 +208,7 @@ async fn main() -> kxed::Result<()> {
 
 The account table and password hashes belong to the application: the plugin provides `PasswordVerifier` to hash and check Argon2id passwords, and on every authentication calls the `AuthSessionValidator` the application implements to confirm the account is still valid, so deleting an account invalidates its tokens immediately.
 
-`login` passes a missing account to `verify_or_placeholder` as `None`: the plugin runs one Argon2id computation of the same cost with the parameters of the most recently verified real hash and returns false, so the application keeps no placeholder hash of its own. It answers unknown names with the same 401 as a wrong password: neither the response, the latency nor the 503 when verification slots are full reveals which names exist. The exception is the time before the first real verification in the process: the placeholder then runs with the Argon2 default parameters, so if the application uses higher hash parameters the two cases take different time.
+`login` passes a missing account to `verify_and_upgrade` as `None`: the plugin runs one Argon2id computation of the same cost with the parameters of the most recently verified real hash and returns `Invalid`, so the application keeps no placeholder hash of its own. It answers unknown names with the same 401 as a wrong password: neither the response, the latency nor the 503 when verification slots are full reveals which names exist. The exception is the time before the first real verification in the process: the placeholder then runs with the Argon2 default parameters, so if the application uses higher hash parameters the two cases take different time.
 
 `me` and `logout` take the identity with `ctx.require_identity().await?`: without an identity it returns 401 `unauthorized` with `WWW-Authenticate`, and when the authentication store is temporarily unavailable it returns 503 `authentication_unavailable` with `Retry-After`, so a client does not drop its sign-in because of a store outage. `rejected()` is only for failed logins.
 
@@ -181,6 +217,18 @@ The user name in a login form comes from an unauthenticated request, so do not u
 To lock out repeated login failures, use `peek`, `hit` and `clear` on `RateLimiter`: first `peek(..).await?.ensure_remaining()?`, which turns an exhausted quota into 429; on a wrong password call `hit(&quota, &key, 1)`; on success call `clear(&quota, &key)` to reset the count. Build the key from the user name and the source IP, and give the login path a per-source tier in `security.rate_limit.routes`. The full example is in [per-subject limits inside handlers](../../../plugins/security/README.md#handler-内按主体限流).
 
 ## Verification
+
+The password confirmation token is signed with the application key `app.key`, so generate one into the `app` configuration first:
+
+```bash exec
+printf 'key = "%s"\n' "$(openssl rand 64 | base64 | tr -d '\n')" > config/app.toml
+```
+
+Start the process:
+
+```bash run
+cargo run
+```
 
 ```bash exec
 curl --silent --output /dev/null --write-out '%{http_code}\n' http://127.0.0.1:8080/me
@@ -193,9 +241,12 @@ BOB=$(curl --fail --silent -H 'content-type: application/json' -d '{"name":"bob"
 curl --silent --output /dev/null --write-out '%{http_code}\n' -H "authorization: Bearer $BOB" http://127.0.0.1:8080/me/reports
 ALICE=$(curl --fail --silent -H 'content-type: application/json' -d '{"name":"alice","password":"correct horse battery"}' http://127.0.0.1:8080/login)
 curl --fail -H "authorization: Bearer $ALICE" http://127.0.0.1:8080/me/reports
+curl --silent --output /dev/null --write-out '%{http_code}\n' -X PUT -H "authorization: Bearer $ALICE" -H 'content-type: application/json' -d '{"password":"a new horse battery"}' http://127.0.0.1:8080/me/password
+CONFIRM=$(curl --fail --silent -H "authorization: Bearer $ALICE" -H 'content-type: application/json' -d '{"password":"correct horse battery"}' http://127.0.0.1:8080/me/confirm-password)
+curl --silent --output /dev/null --write-out '%{http_code}\n' -X PUT -H "authorization: Bearer $ALICE" -H "x-password-confirmation: $CONFIRM" -H 'content-type: application/json' -d '{"password":"a new horse battery"}' http://127.0.0.1:8080/me/password
 ```
 
-Expected output, in order: not signed in, wrong password, the subject read after login, revocation succeeded, the same token after revocation, bob without the admin role, and the administrator alice:
+Expected output, in order: not signed in, wrong password, the subject read after login, revocation succeeded, the same token after revocation, bob without the admin role, the administrator alice, a password change without confirmation, and the same change after confirming the password:
 
 ```text output
 401
@@ -205,21 +256,23 @@ Expected output, in order: not signed in, wrong password, the subject read after
 401
 403
 reports
+403
+204
 ```
 
 ## Generating password hashes
 
 On sign-up and password change, generate the password hash with `PasswordVerifier::hash`: `ctx.passwords()?.hash(SecretString::from(password)).await?` returns the PHC string with the `auth.password.hash_*` parameters, computed on a managed blocking task. With cookie login (`AuthSessions::login`), pass the login form's "remember me" checkbox as `LoginOptions { remember, ..LoginOptions::default() }`; the auth record and the cookie then last `auth.stateful.remember_lifetime`. Token issuance does not accept it.
 
-After changing `auth.password.hash_*`, log in with `ctx.passwords()?.verify_and_upgrade(password, stored).await?`: when the password is right but the stored hash uses outdated parameters it returns `PasswordCheck::Rehashed(new_hash)`. Write it back to the account row on the condition that the old hash is still stored, and old accounts move to the new parameters at their next login.
+When the password is right but the stored hash uses parameters other than `auth.password.hash_*`, `verify_and_upgrade` returns `PasswordCheck::Rehashed(new_hash)`: a real application writes it back to the account row on the condition that the old hash is still stored, so after a change of hash parameters old accounts move to the new ones at their next login. The accounts in this chapter are constants, so `login` only looks at `is_valid()`.
 
 ## Password confirmation and two-factor setup
 
-Put `.layer(require_recent_auth(Duration::from_secs(900)))` (from `kxed::plugins::auth`) on sensitive routes such as changing the password or turning off two-factor authentication. The confirmation endpoint verifies the password again and returns `ctx.recent_auth()?.confirm(&identity)?`; the client sends it in the `x-password-confirmation` header.
+`/me/password` carries `require_recent_auth(Duration::from_secs(900))`: the `x-password-confirmation` header must hold a confirmation token issued for this login within the last 15 minutes, otherwise the answer is 403 `reauthentication_required` and the client asks for the password.
 
-Only a confirmation from the last 15 minutes passes, otherwise the answer is 403 `reauthentication_required` and the client asks for the password; full code is in [password confirmation in the auth README](../../../plugins/auth/README.md#确认密码).
+`confirm_password` hands the current account's hash to `ctx.recent_auth()?.confirm(..)`: a wrong password returns 422 `password_invalid`, and 5 failures for one account within 300 seconds return 429 `rate_limited`. The token is signed with `app.key`, which is why the verification section generates one first; how a form application keeps the token in its session is in [password confirmation in the auth README](../../../plugins/auth/README.md#确认密码).
 
-Apps without Fly manage TOTP with `begin`, `confirm`, `disable` and `regenerate_recovery_codes` on `ctx.totp_setup()?`, and implement `TotpAccounts` for storage; see [TOTP management for JSON apps](../../../plugins/auth/README.md#json-应用的-totp-管理).
+Apps without Fly manage TOTP with `begin`, `confirm`, `disable` and `regenerate_recovery_codes` on `ctx.totp_setup()?`, and implement `TotpAccounts` for storage; the four routes also go behind `require_recent_auth`, see [TOTP management for JSON apps](../../../plugins/auth/README.md#json-应用的-totp-管理).
 
 ## Account ids and token storage
 

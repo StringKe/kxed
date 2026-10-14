@@ -16,7 +16,7 @@ The guide is split into pages by topic; each page is a standalone project that g
 10. [Running several processes](10-cluster.md): two processes as one cluster, placement and quorum
 11. [Result dispatch](11-dispatch.md): waiting for one function result, error classes and resending
 12. [Search](12-search.md): connecting a database with `SeaOrmPlugin`, creating business tables with `SeaOrmPlugin::migrate`, then archiving and full-text search
-13. [Authentication](13-auth.md): login, protected routes, revocation, roles and permissions, URL-based authorization, object-level authorization and `TaskIdentity` for authorizing on the initiator's behalf
+13. [Authentication](13-auth.md): login, protected routes, revocation, password confirmation before a password change and the entry to TOTP management, roles and permissions, URL-based authorization, object-level authorization and `TaskIdentity` for authorizing on the initiator's behalf
 14. [HTTP extras](14-http-extras.md): SSE, uploads, static files, localized messages, templates, per-account rate limits, cache and object storage
 15. [TLS and gRPC](15-tls-grpc.md): HTTP/2, in-process TLS, the client IP behind reverse proxies and gRPC
 16. [Relational database](16-database.md): a paginated list, CRUD, route model binding, request body validation, role-protected writes, tenant isolation, transactions replayed on conflict, a second database and optimistic locking

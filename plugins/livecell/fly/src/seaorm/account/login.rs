@@ -129,6 +129,9 @@ impl SeaOrmAccountService {
         if found.disabled {
             return Err(AccountError::Denied);
         }
+        if let Some(fresh) = self.passwords.upgrade(password, &found.password_hash).await {
+            self.rehash(found.id, &found.password_hash, fresh).await;
+        }
         limits::reset(&self.db, &pair_bucket)
             .await
             .map_err(unavailable)?;
@@ -228,6 +231,19 @@ impl SeaOrmAccountService {
             .col_expr(user::Column::TotpSecret, Expr::val(fresh))
             .filter(user::Column::Id.eq(id))
             .filter(user::Column::TotpSecret.eq(sealed))
+            .exec(&self.db)
+            .await;
+        if let Err(error) = written {
+            let _ = unavailable(error);
+        }
+    }
+
+    /// 以旧哈希为条件写回新参数的哈希，登录期间改过的密码不被覆盖；密码没变，安全戳不换。写回失败下次登录再写。
+    async fn rehash(&self, id: i64, stale: &str, fresh: String) {
+        let written = user::Entity::update_many()
+            .col_expr(user::Column::PasswordHash, Expr::val(fresh))
+            .filter(user::Column::Id.eq(id))
+            .filter(user::Column::PasswordHash.eq(stale))
             .exec(&self.db)
             .await;
         if let Err(error) = written {

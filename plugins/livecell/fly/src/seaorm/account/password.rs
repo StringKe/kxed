@@ -55,6 +55,19 @@ impl Passwords {
         Ok(known && matched)
     }
 
+    /// 已验过的密码在存储哈希的 m、t、p 与当前参数不同时按当前参数重新生成，对应 Laravel 的 rehash_on_login；
+    /// 生成失败返回 `None`，这次登录照常成立，下次登录再升级。
+    pub(super) async fn upgrade(&self, password: &str, stored: &str) -> Option<String> {
+        if !stale(stored, &self.params) {
+            return None;
+        }
+        let (password, params) = (password.to_owned(), self.params.clone());
+        self.blocking(move || hash_blocking(&params, &password))
+            .await
+            .ok()?
+            .ok()
+    }
+
     async fn blocking<T: Send + 'static>(
         &self,
         work: impl FnOnce() -> T + Send + 'static,
@@ -86,7 +99,19 @@ fn hash_blocking(params: &Params, password: &str) -> Result<String, AccountError
     Ok(hash.to_string())
 }
 
-/// 校验成本取哈希串里记录的参数，换了 `password_params` 之后旧哈希仍按旧参数校验。
+/// 调低参数同样算过时，写回后全部账户收敛到同一成本；解析失败交给校验去拒绝。
+fn stale(hash: &str, current: &Params) -> bool {
+    let Ok(parsed) = PasswordHash::new(hash) else {
+        return false;
+    };
+    Params::try_from(&parsed).is_ok_and(|stored| {
+        stored.m_cost() != current.m_cost()
+            || stored.t_cost() != current.t_cost()
+            || stored.p_cost() != current.p_cost()
+    })
+}
+
+/// 校验成本取哈希串里记录的参数，换了 `password_params` 之后旧哈希先按旧参数校验，登录成功时再升级。
 fn verify_blocking(password: &str, hash: &str) -> Result<bool, AccountError> {
     match Argon2::default().verify_password(password.as_bytes(), hash) {
         Ok(()) => Ok(true),

@@ -16,7 +16,7 @@
 10. [跑多进程](10-cluster.md)：两个进程组成集群，放置与 quorum
 11. [Result dispatch](11-dispatch.md)：等一次函数结果，错误分类与重发
 12. [Search](12-search.md)：用 `SeaOrmPlugin` 连库、`SeaOrmPlugin::migrate` 建业务表，再做归档与全文检索
-13. [认证](13-auth.md)：登录、受保护路由、撤销、角色与权限、按 URL 授权、对象级授权与代发起人授权的 `TaskIdentity`
+13. [认证](13-auth.md)：登录、受保护路由、撤销、确认密码后才能改密与 TOTP 管理的入口、角色与权限、按 URL 授权、对象级授权与代发起人授权的 `TaskIdentity`
 14. [HTTP 扩展](14-http-extras.md)：SSE、上传、静态文件、多语言文案、模板、按账户限流、缓存与对象存储
 15. [TLS 与 gRPC](15-tls-grpc.md)：HTTP/2、进程内 TLS、反向代理之后的客户端 IP 与 gRPC
 16. [关系数据库](16-database.md)：分页列表、增删改查、路由模型绑定、请求体校验、按角色保护写操作、按租户隔离、冲突重放事务、第二个数据库与乐观锁

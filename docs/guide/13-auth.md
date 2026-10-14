@@ -1,6 +1,6 @@
 # 认证：登录与受保护路由
 
-本篇加一个登录入口：用户名和密码校验通过后签发可撤销的 token，`/me` 只接受带这个 token 的请求，`/me/logout` 撤销它，`/me/reports` 只给 admin 角色。
+本篇加一个登录入口：用户名和密码校验通过后签发可撤销的 token，`/me` 只接受带这个 token 的请求，`/me/logout` 撤销它，`/me/reports` 只给 admin 角色，`/me/password` 要先确认密码。
 
 ## 写代码
 
@@ -90,11 +90,11 @@ pub(crate) struct Login {
 pub(crate) async fn login(ctx: AppCtx, Json(login): Json<Login>) -> Result<String, AppErr> {
     let account = ACCOUNTS.iter().find(|account| account.name == login.name);
     let hash = account.map(|account| account.password_hash.to_owned());
-    let matched = ctx
+    let check = ctx
         .passwords()?
-        .verify_or_placeholder(SecretString::from(login.password), hash)
+        .verify_and_upgrade(SecretString::from(login.password), hash)
         .await?;
-    let Some(account) = account.filter(|_| matched) else {
+    let Some(account) = account.filter(|_| check.is_valid()) else {
         return Err(rejected());
     };
     let issued = ctx
@@ -136,6 +136,36 @@ pub(crate) async fn logout(ctx: AppCtx) -> Result<StatusCode, AppErr> {
 fn rejected() -> AppErr {
     AppErr::new(StatusCode::UNAUTHORIZED, "invalid credentials").with_code("invalid_credentials")
 }
+
+#[derive(Deserialize)]
+pub(crate) struct Password {
+    password: String,
+}
+
+/// 改密这类敏感操作之前重新输入密码，返回的确认 token 放进请求头 `x-password-confirmation`。
+pub(crate) async fn confirm_password(
+    ctx: AppCtx,
+    Json(form): Json<Password>,
+) -> Result<String, AppErr> {
+    let identity = ctx.require_identity().await?;
+    let account = ACCOUNTS
+        .iter()
+        .find(|account| account.id == identity.subject())
+        .ok_or_else(AppErr::unauthorized)?;
+    let password = SecretString::from(form.password);
+    ctx.recent_auth()?
+        .confirm(&identity, password, account.password_hash.to_owned())
+        .await
+}
+
+/// 真实应用把新哈希写进账户行，再撤销这个账户的其他登录。
+pub(crate) async fn change_password(
+    ctx: AppCtx,
+    Json(form): Json<Password>,
+) -> Result<StatusCode, AppErr> {
+    let _new_hash = ctx.passwords()?.hash(SecretString::from(form.password)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
 ```
 
 `src/main.rs`：
@@ -143,9 +173,10 @@ fn rejected() -> AppErr {
 ```rust
 mod auth;
 
-use kxed::plugins::auth::{AuthPlugin, MemoryAuthStore};
+use kxed::plugins::auth::{require_recent_auth, AuthPlugin, MemoryAuthStore};
 use kxed::plugins::security::SecurityPlugin;
 use kxed::prelude::*;
+use std::time::Duration;
 
 #[kxed::main]
 async fn main() -> kxed::Result<()> {
@@ -161,7 +192,12 @@ async fn main() -> kxed::Result<()> {
                 .route("/login", post(auth::login))
                 .route("/me", get(auth::me))
                 .route("/me/logout", post(auth::logout))
-                .route("/me/reports", get(auth::reports));
+                .route("/me/reports", get(auth::reports))
+                .route("/me/confirm-password", post(auth::confirm_password))
+                .route(
+                    "/me/password",
+                    put(auth::change_password).layer(require_recent_auth(Duration::from_secs(900))),
+                );
         })
         .run()
         .await
@@ -172,7 +208,7 @@ async fn main() -> kxed::Result<()> {
 
 账户表与密码哈希属于应用：插件提供 `PasswordVerifier` 生成与校验 Argon2id 哈希，并在每次认证时调用应用实现的 `AuthSessionValidator` 确认账户仍然有效，删掉账户后它的 token 立即失效。
 
-`login` 把查不到的账户当作 `None` 交给 `verify_or_placeholder`：插件按最近一次校验的真实哈希参数做一次同成本的 Argon2id 运算并返回 false，应用不用自备占位哈希，再与密码错误返回同一个 401：响应内容、耗时以及校验名额满时的 503 都不暴露哪些用户名存在。例外是进程内第一次真实校验之前，占位运算按 Argon2 缺省参数进行，应用调高了哈希参数时这段时间里两类账户的耗时不同。
+`login` 把查不到的账户当作 `None` 交给 `verify_and_upgrade`：插件按最近一次校验的真实哈希参数做一次同成本的 Argon2id 运算并返回 `Invalid`，应用不用自备占位哈希，再与密码错误返回同一个 401：响应内容、耗时以及校验名额满时的 503 都不暴露哪些用户名存在。例外是进程内第一次真实校验之前，占位运算按 Argon2 缺省参数进行，应用调高了哈希参数时这段时间里两类账户的耗时不同。
 
 `me` 与 `logout` 用 `ctx.require_identity().await?` 取身份：没有身份时返回 401 `unauthorized` 并带 `WWW-Authenticate`，认证存储暂时不可用时返回带 `Retry-After` 的 503 `authentication_unavailable`，客户端不会因为存储故障清掉登录态。`rejected()` 只给登录失败用。
 
@@ -181,6 +217,18 @@ async fn main() -> kxed::Result<()> {
 登录失败按次数锁定用 `RateLimiter` 的 `peek`、`hit`、`clear`：先 `peek(..).await?.ensure_remaining()?`，额度用完时转成 429；密码错误时 `hit(&quota, &key, 1)`；登录成功时 `clear(&quota, &key)` 清零。key 由用户名与来源 IP 组成，登录路径另配按来源的 `security.rate_limit.routes` 分档。完整示例见 [handler 内按主体限流](../../plugins/security/README.md#handler-内按主体限流)。
 
 ## 验证
+
+确认密码的 token 用应用密钥 `app.key` 签名，先生成一把写进 `app` 配置：
+
+```bash exec
+printf 'key = "%s"\n' "$(openssl rand 64 | base64 | tr -d '\n')" > config/app.toml
+```
+
+启动进程：
+
+```bash run
+cargo run
+```
 
 ```bash exec
 curl --silent --output /dev/null --write-out '%{http_code}\n' http://127.0.0.1:8080/me
@@ -193,9 +241,12 @@ BOB=$(curl --fail --silent -H 'content-type: application/json' -d '{"name":"bob"
 curl --silent --output /dev/null --write-out '%{http_code}\n' -H "authorization: Bearer $BOB" http://127.0.0.1:8080/me/reports
 ALICE=$(curl --fail --silent -H 'content-type: application/json' -d '{"name":"alice","password":"correct horse battery"}' http://127.0.0.1:8080/login)
 curl --fail -H "authorization: Bearer $ALICE" http://127.0.0.1:8080/me/reports
+curl --silent --output /dev/null --write-out '%{http_code}\n' -X PUT -H "authorization: Bearer $ALICE" -H 'content-type: application/json' -d '{"password":"a new horse battery"}' http://127.0.0.1:8080/me/password
+CONFIRM=$(curl --fail --silent -H "authorization: Bearer $ALICE" -H 'content-type: application/json' -d '{"password":"correct horse battery"}' http://127.0.0.1:8080/me/confirm-password)
+curl --silent --output /dev/null --write-out '%{http_code}\n' -X PUT -H "authorization: Bearer $ALICE" -H "x-password-confirmation: $CONFIRM" -H 'content-type: application/json' -d '{"password":"a new horse battery"}' http://127.0.0.1:8080/me/password
 ```
 
-预期输出，依次是未登录、密码错误、登录后读到 subject、撤销成功、撤销后的同一个 token、没有 admin 角色的 bob、管理员 alice：
+预期输出，依次是未登录、密码错误、登录后读到 subject、撤销成功、撤销后的同一个 token、没有 admin 角色的 bob、管理员 alice、没确认密码的改密、确认密码之后的改密：
 
 ```text output
 401
@@ -205,21 +256,23 @@ curl --fail -H "authorization: Bearer $ALICE" http://127.0.0.1:8080/me/reports
 401
 403
 reports
+403
+204
 ```
 
 ## 生成密码哈希
 
 注册与改密时用 `PasswordVerifier::hash` 生成密码哈希：`ctx.passwords()?.hash(SecretString::from(password)).await?` 返回 PHC 字符串，参数取 `auth.password.hash_*`，运算在受管阻塞 task 里进行。改用 cookie 登录（`AuthSessions::login`）时，登录表单的「记住我」勾选传给 `LoginOptions { remember, ..LoginOptions::default() }`，认证记录与 cookie 的期限改取 `auth.stateful.remember_lifetime`；token 签发不接受它。
 
-改过 `auth.password.hash_*` 之后，登录改用 `ctx.passwords()?.verify_and_upgrade(password, stored).await?`：密码正确而存储哈希的参数过时时返回 `PasswordCheck::Rehashed(new_hash)`，以旧哈希为条件写回账户行，旧账户在下一次登录时升级到新参数。
+密码正确而存储哈希的参数与 `auth.password.hash_*` 不同时，`verify_and_upgrade` 返回 `PasswordCheck::Rehashed(new_hash)`：真实应用以旧哈希为条件把它写回账户行，改过哈希参数后旧账户在下一次登录时升级。本篇的账户是常量，`login` 只看 `is_valid()`。
 
 ## 确认密码与两步验证设置
 
-改密、停用两步验证这类敏感路由挂 `.layer(require_recent_auth(Duration::from_secs(900)))`（`kxed::plugins::auth`）。确认入口重新验过密码后返回 `ctx.recent_auth()?.confirm(&identity)?`，客户端把它放进请求头 `x-password-confirmation`。
+`/me/password` 挂了 `require_recent_auth(Duration::from_secs(900))`：请求头 `x-password-confirmation` 里要有 15 分钟内签发、属于这次登录的确认 token，否则返回 403 `reauthentication_required`，客户端据此弹出密码确认。
 
-15 分钟内的确认才放行，否则返回 403 `reauthentication_required`，客户端据此弹出密码确认，完整写法见 [auth README 的确认密码](../../plugins/auth/README.md#确认密码)。
+`confirm_password` 把当前账户的哈希交给 `ctx.recent_auth()?.confirm(..)`：密码不符 422 `password_invalid`，同一账户 300 秒内错满 5 次 429 `rate_limited`。token 用 `app.key` 签名，所以验证一节先生成它；表单应用把 token 存进 session 的写法见 [auth README 的确认密码](../../plugins/auth/README.md#确认密码)。
 
-不用 Fly 的应用用 `ctx.totp_setup()?` 的 `begin`、`confirm`、`disable` 与 `regenerate_recovery_codes` 管理 TOTP，持久化实现 `TotpAccounts`，见 [JSON 应用的 TOTP 管理](../../plugins/auth/README.md#json-应用的-totp-管理)。
+不用 Fly 的应用用 `ctx.totp_setup()?` 的 `begin`、`confirm`、`disable` 与 `regenerate_recovery_codes` 管理 TOTP，持久化实现 `TotpAccounts`，四个路由同样挂在 `require_recent_auth` 之后，见 [JSON 应用的 TOTP 管理](../../plugins/auth/README.md#json-应用的-totp-管理)。
 
 ## 账户 id 与 token 存储
 

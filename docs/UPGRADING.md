@@ -24,7 +24,7 @@
 | Presence | [topic-members-busy](#topic-members-busy)、[channel-rules](#channel-rules)、[presence-tracking](#presence-tracking)、[presence-diff](#presence-diff)、[presence-resync](#presence-resync) |
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind)、[fabric-standalone-key](#fabric-standalone-key)、[node-stat-kind](#node-stat-kind) |
-| Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result)、[guard-access-async](#guard-access-async)、[require-identity-async](#require-identity-async)、[auth-store-async](#auth-store-async)、[session-backend-async](#session-backend-async)、[backend-explicit](#backend-explicit)、[session-database-one-way](#session-database-one-way)、[session-key-digest](#session-key-digest)、[auth-token-default-abilities](#auth-token-default-abilities)、[authz-path-methods](#authz-path-methods)、[session-cookie-app-key](#session-cookie-app-key)、[auth-remember-hash](#auth-remember-hash)、[webhook-schemes](#webhook-schemes)、[task-identity](#task-identity)、[totp-verify-last-step](#totp-verify-last-step)、[webhook-once](#webhook-once)、[webhook-scheme-registration](#webhook-scheme-registration)、[task-identity-payload-only](#task-identity-payload-only)、[second-factor-security-stamp](#second-factor-security-stamp)、[pending-login-verify](#pending-login-verify)、[object-store-list-download](#object-store-list-download)；已并入 require-identity-async 的 [ws-identity-revalidation](#ws-identity-revalidation)、[identity-revalidation-initiator](#identity-revalidation-initiator)；已并入 session-database-one-way 的 [session-backend-database](#session-backend-database) |
+| Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result)、[guard-access-async](#guard-access-async)、[require-identity-async](#require-identity-async)、[auth-store-async](#auth-store-async)、[session-backend-async](#session-backend-async)、[backend-explicit](#backend-explicit)、[session-database-one-way](#session-database-one-way)、[session-key-digest](#session-key-digest)、[auth-token-default-abilities](#auth-token-default-abilities)、[authz-path-methods](#authz-path-methods)、[session-cookie-app-key](#session-cookie-app-key)、[auth-remember-hash](#auth-remember-hash)、[webhook-schemes](#webhook-schemes)、[task-identity](#task-identity)、[totp-verify-last-step](#totp-verify-last-step)、[webhook-once](#webhook-once)、[webhook-scheme-registration](#webhook-scheme-registration)、[task-identity-payload-only](#task-identity-payload-only)、[second-factor-security-stamp](#second-factor-security-stamp)、[pending-login-verify](#pending-login-verify)、[object-store-list-download](#object-store-list-download)、[login-verify-and-upgrade](#login-verify-and-upgrade)、[recent-auth-confirm-password](#recent-auth-confirm-password)；已并入 require-identity-async 的 [ws-identity-revalidation](#ws-identity-revalidation)、[identity-revalidation-initiator](#identity-revalidation-initiator)；已并入 session-database-one-way 的 [session-backend-database](#session-backend-database) |
 | Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-upload-detected-type](#livecell-upload-detected-type)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async)、[fly-new-account-path](#fly-new-account-path)、[fly-terminal-prompt](#fly-terminal-prompt)、[livecell-forward-command-process](#livecell-forward-command-process)、[account-admin-async](#account-admin-async)、[fly-admin](#fly-admin)、[account-error-variants](#account-error-variants)、[fly-seaorm-entry](#fly-seaorm-entry)、[livecell-one-way](#livecell-one-way)、[fly-totp-app-key](#fly-totp-app-key)、[livecell-upload-token-app-key](#livecell-upload-token-app-key)、[account-admin-rekey-totp](#account-admin-rekey-totp)；已并入 account-admin-async 的 [account-admin-set-password](#account-admin-set-password)、[account-admin-roster](#account-admin-roster)；已并入 fly-admin 的 [fly-member-role](#fly-member-role)、[fly-admin-outcomes](#fly-admin-outcomes)、[fly-admin-name-rules](#fly-admin-name-rules)、[fly-require-admin](#fly-require-admin) |
 
 ## dependency-patches
@@ -6413,4 +6413,69 @@ use kxed::plugins::openapi::RouteDocs;
 ```rust
 // 路由与文档照常经 router.api(routes!(..)) 登记；仍要直接操作 RouteDocs 时：
 use kxed_plugin_openapi::RouteDocs;
+```
+
+## login-verify-and-upgrade
+
+引入提交：Unreleased
+
+登录只有一种写法：`PasswordVerifier::verify_or_placeholder` 不再公开，改用 `verify_and_upgrade`。两者的占位运算、名额与报错相同，后者在密码正确而存储哈希的参数过时时多返回一份新哈希；原来照教程写的登录在调整 `auth.password.hash_*` 之后从不升级旧哈希。Fly 的 `SeaOrmAccountService` 登录成功时自己写回新参数的哈希，应用不用改代码。
+
+| 改动 | 迁移 |
+|---|---|
+| `verify_or_placeholder(password, hash).await?` 返回 `bool` | 改为 `verify_and_upgrade(password, hash).await?`，返回 `PasswordCheck`；只要真假时取 `.is_valid()` |
+| 返回 `PasswordCheck::Rehashed(new_hash)` | 以旧哈希为条件写回：`UPDATE users SET password_hash = :new WHERE id = :id AND password_hash = :old` |
+
+```bash
+rg -n 'verify_or_placeholder' -g '*.rs'
+```
+
+改前：
+
+```rust
+let matched = ctx.passwords()?.verify_or_placeholder(password, stored).await?;
+```
+
+改后：
+
+```rust
+let check = ctx.passwords()?.verify_and_upgrade(password, stored.clone()).await?;
+if let PasswordCheck::Rehashed(new_hash) = &check {
+    // 以 stored 为条件把 new_hash 写回账户行
+}
+let matched = check.is_valid();
+```
+
+## recent-auth-confirm-password
+
+引入提交：Unreleased
+
+确认密码由 `RecentAuth::confirm` 自己校验密码并计数：原来 handler 先用 `verify` 校验、再调同步的 `confirm(&identity)`，校验与签发之间没有每账户失败计数，持有被盗会话的一方换来源就能继续猜密码。JWT 身份没有认证记录，原来的确认 token 只绑 guard 与 subject，同一账户的另一张 JWT 也能用；现在绑定 JWT 的到期时刻。
+
+| 改动 | 迁移 |
+|---|---|
+| `confirm(&identity) -> Result<String, AppErr>` | 改为 `confirm(&identity, password, stored).await?`，`stored` 是账户行的密码哈希；删掉 handler 里自己的 `verify` 与 422 分支，密码不符由它返回 422 `password_invalid` |
+| 新的每账户计数 `PASSWORD_CONFIRMATION_QUOTA`（300 秒 5 次） | 满额 429 `rate_limited`；与两步登录用同一个限流器，集群里照 [second-factor-process-local](#second-factor-process-local) 注册 `SecurityPlugin` |
+| 既无认证记录也无到期时刻的身份（关掉 `auth.jwt.require_expiration` 后不带 `exp` 的 JWT）`confirm` 返回 500 `password_confirmation_unbound` | 给 JWT 带上 `exp`，或改用 token 与 cookie session 登录 |
+| `RecentAuth::new(signer)` 改为 `RecentAuth::new(signer, limiter, passwords)` | 改用 `ctx.recent_auth()?` |
+| `ctx.totp_setup()?.confirm` 码不符由 422 `second_factor_invalid` 改为 422 `totp_code_invalid` | 客户端按 code 分支时改认新 code；登录第二步仍是 401 `second_factor_invalid` |
+| 表单应用 | 新常量 `RECENT_AUTH_SESSION_KEY`：确认入口把 token 存进 session，layer 在请求头缺失时读它 |
+
+```bash
+rg -n 'recent_auth\(\)|RecentAuth::new|second_factor_invalid' -g '*.rs' -g '*.ts' -g '*.js'
+```
+
+改前：
+
+```rust
+if !ctx.passwords()?.verify(password, stored).await? {
+    return Err(AppErr::new(StatusCode::UNPROCESSABLE_ENTITY, "wrong password").with_code("password_invalid"));
+}
+let token = ctx.recent_auth()?.confirm(&identity)?;
+```
+
+改后：
+
+```rust
+let token = ctx.recent_auth()?.confirm(&identity, password, stored).await?;
 ```

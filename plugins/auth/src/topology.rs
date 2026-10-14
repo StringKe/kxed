@@ -89,9 +89,10 @@ const REMEDY: &str = "Use SqlAuthStore on a shared PostgreSQL, MySQL or TiDB dat
      or `auth-mysql`), or set `fabric.allow_process_local = [\"auth\"]` to record that per-process \
      authentication records are intended.";
 
-const SECOND_FACTORS: &str = "without SecurityPlugin the per-account failure count of JSON two-factor login \
-     (ctx.two_factor_login()) is kept in process memory, so each process allows SECOND_FACTOR_QUOTA on its own.";
+const SECOND_FACTORS: &str = "without SecurityPlugin the per-account failure counts of JSON two-factor login, \
+     TOTP setup and password confirmation (ctx.two_factor_login(), ctx.totp_setup(), ctx.recent_auth()) are kept \
+     in process memory, so each process allows SECOND_FACTOR_QUOTA and PASSWORD_CONFIRMATION_QUOTA on its own.";
 
 const SECOND_FACTOR_REMEDY: &str = "Register SecurityPlugin with security.rate_limit.backend = \"redis\" \
-     (kxed feature `security-redis`), or set `fabric.allow_process_local = [\"rate_limit\"]` if JSON two-factor \
-     login is not used or per-process counts are intended.";
+     (kxed feature `security-redis`), or set `fabric.allow_process_local = [\"rate_limit\"]` if these entries \
+     are not used or per-process counts are intended.";

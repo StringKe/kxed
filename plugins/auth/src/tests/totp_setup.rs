@@ -140,7 +140,7 @@ async fn enabling_takes_effect_only_after_the_first_code_and_burns_its_step() {
         ),
         (
             StatusCode::UNPROCESSABLE_ENTITY,
-            Some("second_factor_invalid".to_owned())
+            Some("totp_code_invalid".to_owned())
         )
     );
     let code = current_code(&enrollment.secret);

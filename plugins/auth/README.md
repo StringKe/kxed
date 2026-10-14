@@ -56,7 +56,7 @@ async fn authentication(
 
 ### 注册、改密与「记住我」
 
-注册与改密用 `PasswordVerifier::hash` 生成哈希，登录用 `verify_or_placeholder` 校验，两者共用 `auth.password` 的并发名额与受管阻塞 task，不在 async handler 里同步跑 Argon2：
+注册与改密用 `PasswordVerifier::hash` 生成哈希，登录用 `verify_and_upgrade` 校验（见下文 [登录时升级哈希](#登录时升级哈希)），两者共用 `auth.password` 的并发名额与受管阻塞 task，不在 async handler 里同步跑 Argon2：
 
 ```rust
 use kxed_core::SecretString;
@@ -139,7 +139,7 @@ challenge 带上 `principal` 签发时的安全戳。`verify` 先用 `security_s
 
 ### 登录时升级哈希
 
-调高或调低 `auth.password.hash_*` 之后，旧账户的哈希在下一次登录时升级，对应 Laravel 的 rehash_on_login。登录用 `verify_and_upgrade` 代替 `verify_or_placeholder`，账户不存在同样传 `None`，判定、名额与报错与它相同：
+登录只有 `verify_and_upgrade` 这一种写法，对应 Laravel 的 `Hash::check` 加 rehash_on_login：账户不存在传 `None`，插件做一次同成本的占位运算并返回 `Invalid`；调高或调低 `auth.password.hash_*` 之后，旧账户的哈希在下一次登录时升级：
 
 ```rust
 use kxed_core::SecretString;
@@ -163,39 +163,89 @@ async fn check_password(
 
 ### 确认密码
 
-改密、停用两步验证、删除账户这类操作，要求用户在最近一段时间内重新输入过密码，对应 Laravel 的 `password.confirm`。确认入口重新验密码后用 `ctx.recent_auth()?.confirm(&identity)` 签发确认 token，受保护的路由挂 `require_recent_auth(max_age)`：
+改密、停用两步验证、删除账户这类操作，要求用户在最近一段时间内重新输入过密码，对应 Laravel 的 `password.confirm`。确认入口把当前账户行的密码哈希交给 `ctx.recent_auth()?.confirm(&identity, password, stored)`，它重新校验密码并签发确认 token；受保护的路由挂 `require_recent_auth(max_age)`：
 
 ```rust
-use kxed_core::{AppCtx, AppErr, SecretString, StatusCode};
+use axum::routing::{post, put};
+use axum::{Json, Router};
+use kxed_core::{AppCtx, AppErr, SecretString};
 use kxed_plugin_auth::{require_recent_auth, AppCtxAuth};
+use serde::Deserialize;
 use std::time::Duration;
 
-/// `POST /account/confirm-password`；`stored` 是当前账户行的密码哈希。
-async fn confirm_password(ctx: &AppCtx, password: SecretString, stored: String) -> Result<String, AppErr> {
-    let identity = ctx.require_identity().await?;
-    if !ctx.passwords()?.verify(password, stored).await? {
-        return Err(AppErr::new(StatusCode::UNPROCESSABLE_ENTITY, "wrong password").with_code("password_invalid"));
-    }
-    ctx.recent_auth()?.confirm(&identity)
+#[derive(Deserialize)]
+struct Confirm {
+    password: String,
 }
 
-fn sensitive_routes() -> axum::Router {
-    axum::Router::new().route(
-        "/account/password",
-        axum::routing::put(|| async { "changed" }).layer(require_recent_auth(Duration::from_secs(900))),
-    )
+/// 读当前账户行的密码哈希，查询从略。
+async fn password_hash(_ctx: &AppCtx, _subject: &str) -> Result<String, AppErr> {
+    Err(AppErr::not_found())
+}
+
+/// `POST /account/confirm-password`：返回确认 token，客户端放进请求头 `x-password-confirmation`。
+async fn confirm_password(ctx: AppCtx, Json(form): Json<Confirm>) -> Result<String, AppErr> {
+    let identity = ctx.require_identity().await?;
+    let stored = password_hash(&ctx, identity.subject()).await?;
+    ctx.recent_auth()?.confirm(&identity, SecretString::from(form.password), stored).await
+}
+
+fn account_routes() -> Router {
+    Router::new()
+        .route("/account/confirm-password", post(confirm_password))
+        .route("/account/password", put(|| async { "changed" }).layer(require_recent_auth(Duration::from_secs(900))))
 }
 ```
 
-客户端把确认 token 放进请求头 `x-password-confirmation`（`RECENT_AUTH_HEADER`）。token 绑定 guard、subject 与认证记录：同一账户的另一次登录、别的账户与别的 guard 都用不了它。layer 在确认时刻距今不到 `max_age` 时放行，token 自身最长 3 小时（`RECENT_AUTH_TTL`，与 Laravel 缺省的 `password_timeout` 相同）。没有身份 401，确认缺失、被改或过期 403 `reauthentication_required`，客户端据此弹出密码确认。token 由 `app.key` 签名，不写认证存储，多进程配同一把 `app.key` 即可；登出或撤销后身份本身失效，token 随之没用。确认入口与登录一样按来源在 `security.rate_limit.routes` 限速。
+密码不符返回 422 `password_invalid`。`confirm` 按 guard 加 subject 计 `PASSWORD_CONFIRMATION_QUOTA`（每账户 300 秒 5 次），满额 429 `rate_limited`，确认成功清零；持有被盗会话的一方换来源也只能在这个额度内猜密码。计数与两步登录用同一个限流器（`SecurityPlugin` 发布的 `RateLimiter`，没注册时按进程计数），额度是单独的一份，确认成功不会清掉第二因素的失败计数。
+
+客户端把确认 token 放进请求头 `x-password-confirmation`（`RECENT_AUTH_HEADER`）。layer 在确认时刻距今不到 `max_age` 时放行，token 自身最长 3 小时（`RECENT_AUTH_TTL`，与 Laravel 缺省的 `password_timeout` 相同）。没有身份 401，确认缺失、被改、过期或属于别的登录 403 `reauthentication_required`，客户端据此弹出密码确认。token 由 `app.key` 签名，不写认证存储，多进程配同一把 `app.key` 即可。
+
+token 绑定 guard、subject 与这次登录：token 与 cookie session 身份绑定认证记录，同一账户的另一次登录、别的账户与别的 guard 都用不了它，登出或撤销后身份本身失效，token 随之没用。JWT 没有认证记录，绑定这张 JWT 的到期时刻：到期时刻不同的另一张 JWT 用不了它，但 JWT 不能撤销，token 在 JWT 到期或 `max_age` 之前一直有效。身份既没有认证记录也没有到期时刻（例如关掉 `auth.jwt.require_expiration` 后不带 `exp` 的 JWT）时 `confirm` 返回 500 `password_confirmation_unbound`，不签发只绑 subject 的 token。
+
+服务端渲染的表单应用发不了自定义请求头：注册了 `SessionPlugin`（auth 的 `session` feature）时，layer 在请求头缺失时读 session 里 `RECENT_AUTH_SESSION_KEY` 的值，确认入口把 token 存进去即可：
+
+```rust
+use axum::response::Redirect;
+use axum::Form;
+use kxed_core::{AppCtx, AppErr, SecretString};
+use kxed_plugin_auth::{AppCtxAuth, RECENT_AUTH_SESSION_KEY};
+use kxed_plugin_session::Session;
+use serde::Deserialize;
+
+#[derive(Deserialize)]
+struct Confirm {
+    password: String,
+}
+
+/// 读当前账户行的密码哈希，查询从略。
+async fn password_hash(_ctx: &AppCtx, _subject: &str) -> Result<String, AppErr> {
+    Err(AppErr::not_found())
+}
+
+/// `POST /account/confirm-password` 的表单版本。
+async fn confirm_form(ctx: AppCtx, session: Session, Form(form): Form<Confirm>) -> Result<Redirect, AppErr> {
+    let identity = ctx.require_identity().await?;
+    let stored = password_hash(&ctx, identity.subject()).await?;
+    let token = ctx.recent_auth()?.confirm(&identity, SecretString::from(form.password), stored).await?;
+    session.insert(RECENT_AUTH_SESSION_KEY, token).await?;
+    Ok(Redirect::to("/account"))
+}
+```
+
+session 里的 token 同样按这次登录校验：同一浏览器换账户或重新登录后，旧的确认不再放行。确认入口另按来源在 `security.rate_limit.routes` 限速。
 
 ### JSON 应用的 TOTP 管理
 
 不用 Fly 的应用用 `ctx.totp_setup()?` 让用户自己启用、停用 TOTP 与重新生成恢复码，对应 Fortify 的两步验证端点。持久化在 `SecondFactorAccounts` 之外再实现 `TotpAccounts` 的三个写入方法，路由由应用挂载：
 
 ```rust
+use axum::routing::post;
+use axum::{Json, Router};
 use kxed_core::{AppCtx, AppErr};
-use kxed_plugin_auth::{AppCtxAuth, AuthError, SecondFactorAccounts, StoredTotp, TotpAccounts, TotpEnrollment, TotpSecret};
+use kxed_plugin_auth::{require_recent_auth, AppCtxAuth, AuthError, SecondFactorAccounts, StoredTotp, TotpAccounts, TotpEnrollment, TotpSecret};
+use serde::Deserialize;
+use std::time::Duration;
 
 struct Accounts;
 
@@ -233,32 +283,49 @@ impl TotpAccounts for Accounts {
     }
 }
 
-/// `POST /account/two-factor`：返回 `{setup, secret, uri}`，`uri` 生成二维码。
-async fn begin(ctx: &AppCtx, username: &str) -> Result<TotpEnrollment, AppErr> {
+/// `POST /account/two-factor`：返回 `{setup, secret, uri}`，`uri` 生成二维码；验证器 App 里显示的账户名这里取 subject。
+async fn begin(ctx: AppCtx) -> Result<Json<TotpEnrollment>, AppErr> {
     let identity = ctx.require_identity().await?;
-    ctx.totp_setup()?.begin(&Accounts, &identity, "Acme", username).await
+    Ok(Json(ctx.totp_setup()?.begin(&Accounts, &identity, "Acme", identity.subject()).await?))
 }
 
-/// `POST /account/two-factor/confirm`，body 是 `{"setup": "..", "code": ".."}`；返回恢复码明文，只给这一次。
-async fn confirm(ctx: &AppCtx, setup: &str, code: &str) -> Result<Vec<String>, AppErr> {
+#[derive(Deserialize)]
+struct Enable {
+    setup: String,
+    code: String,
+}
+
+/// `POST /account/two-factor/confirm`：返回恢复码明文，只给这一次。
+async fn confirm(ctx: AppCtx, Json(form): Json<Enable>) -> Result<Json<Vec<String>>, AppErr> {
     let identity = ctx.require_identity().await?;
-    ctx.totp_setup()?.confirm(&Accounts, &identity, setup, code).await
+    Ok(Json(ctx.totp_setup()?.confirm(&Accounts, &identity, &form.setup, &form.code).await?))
 }
 
 /// `DELETE /account/two-factor`。
-async fn disable(ctx: &AppCtx) -> Result<(), AppErr> {
+async fn disable(ctx: AppCtx) -> Result<(), AppErr> {
     let identity = ctx.require_identity().await?;
     ctx.totp_setup()?.disable(&Accounts, &identity).await
 }
 
 /// `POST /account/two-factor/recovery-codes`。
-async fn regenerate(ctx: &AppCtx) -> Result<Vec<String>, AppErr> {
+async fn regenerate(ctx: AppCtx) -> Result<Json<Vec<String>>, AppErr> {
     let identity = ctx.require_identity().await?;
-    ctx.totp_setup()?.regenerate_recovery_codes(&Accounts, &identity).await
+    Ok(Json(ctx.totp_setup()?.regenerate_recovery_codes(&Accounts, &identity).await?))
+}
+
+/// 四个入口都改这个账户的第二因素，一起挂在确认密码之后。
+fn two_factor_routes() -> Router {
+    Router::new()
+        .route("/account/two-factor", post(begin).delete(disable))
+        .route("/account/two-factor/confirm", post(confirm))
+        .route("/account/two-factor/recovery-codes", post(regenerate))
+        .layer(require_recent_auth(Duration::from_secs(900)))
 }
 ```
 
-`begin` 生成新密钥，不写账户行：待确认的密钥放在 `app.key` 签名的 `setup` token 里，10 分钟（`TOTP_SETUP_TTL`）内有效；已启用的账户返回 409 `two_factor_enabled`，要换密钥先停用。`confirm` 用验证器 App 给出的第一个码确认，通过后经 `enable_totp` 写入密钥、命中的 step 与 8 条（`RECOVERY_CODE_COUNT`）恢复码摘要，这个码在登录第二步不能再用。setup token 被改、过期或属于别的账户返回 422 `totp_setup_invalid`，码不符 422 `second_factor_invalid`，与登录第二步共用同一份每账户 `SECOND_FACTOR_QUOTA` 计数（300 秒 5 次），满额 429 `rate_limited`，确认成功清零。`regenerate_recovery_codes` 让旧恢复码全部作废，没启用时 409 `two_factor_not_enabled`。别的 guard 的身份一律 401。四个入口都应挂在 `require_recent_auth` 之后。
+`begin` 生成新密钥，不写账户行：待确认的密钥放在 `app.key` 签名的 `setup` token 里，10 分钟（`TOTP_SETUP_TTL`）内有效；已启用的账户返回 409 `two_factor_enabled`，要换密钥先停用。`confirm` 用验证器 App 给出的第一个码确认，通过后经 `enable_totp` 写入密钥、命中的 step 与 8 条（`RECOVERY_CODE_COUNT`）恢复码摘要，这个码在登录第二步不能再用。`regenerate_recovery_codes` 让旧恢复码全部作废，没启用时 409 `two_factor_not_enabled`。别的 guard 的身份一律 401。
+
+setup token 被改、过期或属于别的账户返回 422 `totp_setup_invalid`，码不符 422 `totp_code_invalid`。它与登录第二步的 401 `second_factor_invalid` 是两个 code：这里用户已登录，是表单校验失败，客户端不应回到登录页。确认与登录第二步共用同一份每账户 `SECOND_FACTOR_QUOTA` 计数（300 秒 5 次），满额 429 `rate_limited`，确认成功清零。`disable` 与 `regenerate_recovery_codes` 本身不验密码也不验第二因素，所以四个入口像上面的 `two_factor_routes` 一样挂在 `require_recent_auth` 之后。
 
 ## HTTP authentication
 
@@ -377,7 +444,7 @@ jsonwebtoken 的后端是进程级设置，第一次签名或验签时确定，�
 
 `PasswordVerifier::verify` 接收拥有所有权的 `SecretString` 与 PHC hash。只接受 Argon2id v19，解析完整 `Params`，对 memory、iteration 与 parallelism 应用 framework 上限，再由 Argon2 校验 output、salt 和其余 PHC 结构。正确 password 返回 `Ok(true)`，错误 password 返回 `Ok(false)`，畸形或超限 hash 返回 `PasswordVerifyError::HashRejected`。
 
-登录时用 `verify_or_placeholder(password, Option<String>)`：账户不存在传 `None`，插件按最近一次校验通过上限检查的真实哈希参数（之前没有时取 Argon2 缺省参数 m=19456、t=2、p=1）做一次同成本的 Argon2id 运算并返回 `Ok(false)`，名额、长度与停机的判定与真实校验相同；进程内第一次真实校验之前按缺省参数运算，应用调高了参数时这段时间里耗时会暴露账户是否存在。`auth.password.max_concurrency` 已满、plugin 的托管任务数已满（cookie 旧 ID 的退避重试至多占其中 64 个，见 `docs/AUTH.md`）或进程级 blocking 队列已满时立即返回 `Busy`，drain 或 shutdown 开始后返回 `Unavailable`。
+登录时用 `verify_and_upgrade(password, Option<String>)`：账户不存在传 `None`，插件按最近一次校验通过上限检查的真实哈希参数（之前没有时取 Argon2 缺省参数 m=19456、t=2、p=1）做一次同成本的 Argon2id 运算并返回 `Ok(PasswordCheck::Invalid)`，名额、长度与停机的判定与真实校验相同；进程内第一次真实校验之前按缺省参数运算，应用调高了参数时这段时间里耗时会暴露账户是否存在。`auth.password.max_concurrency` 已满、plugin 的托管任务数已满（cookie 旧 ID 的退避重试至多占其中 64 个，见 `docs/AUTH.md`）或进程级 blocking 队列已满时立即返回 `Busy`，drain 或 shutdown 开始后返回 `Unavailable`。
 
 Argon2 在 `kxed-core` 的 process-scoped bounded blocking worker 上运行。drain 和 shutdown 会关闭新验证，但 Rust 无法抢占已经开始的同步 Argon2。caller 被取消后，plugin task group 仍持有该 work；manager deadline 可以停止等待并报告 lifecycle error，process worker 会继续到受上述 memory 与 work 硬上限约束的计算自行完成。应用不得把这些上限配置成超出自身 shutdown 与资源预算的值。
 

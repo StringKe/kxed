@@ -6,6 +6,8 @@
 
 ### 破坏性变化
 
+- `PasswordVerifier::verify_or_placeholder` 不再公开，登录只用 `verify_and_upgrade`，账户不存在同样传 `None`。见 [login-verify-and-upgrade](docs/UPGRADING.md#login-verify-and-upgrade)。
+- `RecentAuth::confirm` 改为 `confirm(&identity, password, stored).await`，自己校验密码并按账户计 `PASSWORD_CONFIRMATION_QUOTA`；JWT 身份的确认绑定到期时刻，既无认证记录也无到期时刻的身份返回 500 `password_confirmation_unbound`；`RecentAuth::new` 多了限流器与 `PasswordVerifier` 两个参数；TOTP 启用确认的码不符由 422 `second_factor_invalid` 改为 422 `totp_code_invalid`。见 [recent-auth-confirm-password](docs/UPGRADING.md#recent-auth-confirm-password)。
 - `PendingLogin::verify` 改为 `verify(self, accounts, code) -> Result<AuthPrincipal, AppErr>`，验过才交出要签发的 principal，`into_principal()` 删除，类型上保证先验后签。见 [pending-login-verify](docs/UPGRADING.md#pending-login-verify)。
 - 没注册 `SecurityPlugin` 而缺省 guard 有认证存储的 `AuthPlugin` 报出进程内数据面 `rate_limit`（JSON 两步登录的每账户失败计数在本进程），集群里未经 `fabric.allow_process_local` 承认时 `config check` 与 start 失败；这份计数改为挂在本 App 上。见 [second-factor-process-local](docs/UPGRADING.md#second-factor-process-local)。
 - `forwarded_headers` 下只带 `X-Real-IP` 且它落在 `trusted_proxy.cidrs` 内时按取不到来源处理（503），不再把可信代理自己的地址当作 `ClientIp`。见 [real-ip-inside-cidrs](docs/UPGRADING.md#real-ip-inside-cidrs)。
@@ -289,7 +291,8 @@
 ### 新增
 
 - kxed-plugin-auth 新增 `PasswordVerifier::verify_and_upgrade`：登录时密码正确而存储哈希的 m、t、p 与 `auth.password.hash_*` 不同，返回 `PasswordCheck::Rehashed(new_hash)` 供应用以旧哈希为条件写回。见 [登录时升级哈希](plugins/auth/README.md#登录时升级哈希)。
-- kxed-plugin-auth 新增密码确认：`ctx.recent_auth()?.confirm(&identity)` 签发绑定当前登录的确认 token，路由 layer `require_recent_auth(max_age)` 要求请求头 `x-password-confirmation` 带着 `max_age` 内的确认，否则 403 `reauthentication_required`。见 [确认密码](plugins/auth/README.md#确认密码)。
+- kxed-plugin-auth 新增密码确认：`ctx.recent_auth()?.confirm(&identity, password, stored)` 重新校验密码，按账户计 `PASSWORD_CONFIRMATION_QUOTA`，签发绑定当前登录（JWT 绑定到期时刻）的确认 token；路由 layer `require_recent_auth(max_age)` 要求请求头 `x-password-confirmation`（缺失时读 session 的 `RECENT_AUTH_SESSION_KEY`）带着 `max_age` 内的确认，否则 403 `reauthentication_required`。见 [确认密码](plugins/auth/README.md#确认密码)。
+- Fly 的 `SeaOrmAccountService` 登录成功时，存储哈希的参数与 `password_params` 不同就以旧哈希为条件写回新参数的哈希，不换安全戳。见 [Fly 的账户与会话](docs/FLY.md#账户与会话)。
 - kxed-plugin-auth 新增 JSON 应用的 TOTP 管理：`ctx.totp_setup()?` 的 `begin`、`confirm`、`disable` 与 `regenerate_recovery_codes`，待确认密钥放在签名的 setup token 里，确认与登录第二步共用每账户的 `SECOND_FACTOR_QUOTA` 计数；持久化由应用实现 `TotpAccounts`。见 [JSON 应用的 TOTP 管理](plugins/auth/README.md#json-应用的-totp-管理)。
 - kxed-plugin-seaorm 新增路由模型绑定：handler 参数写 `Found(note): Found<note::Entity>`，按路径参数作主键取一行（多参数路由按 `RouteBinding::PARAM` 取），查不到 404 `not_found`，解析失败 400 `invalid_path`；普通实体写 `impl RouteBinding for Entity {}` 开启，`#[tenant]` 实体由宏实现并只取当前租户的行，`#[audit]` 实体由宏实现并排除软删除行，`FoundWithTrashed<E>` 连软删除行一起取。见 [SeaORM plugin 的路由模型绑定](plugins/seaorm/README.md#路由模型绑定)。
 - `App::health_check(name, check)` 把应用自己的依赖探测接进 `/readyz`：全图 Active 后按 `health_checks.interval`（缺省 10s）运行，单次受 `health_checks.timeout`（缺省 5s）约束，`Err`、超时与 panic 都算失败，连续 `health_checks.failure_threshold`（缺省 3）次后 `/readyz` 503 并列出 `reason: health check <name>`，一次成功恢复；只摘流量，不关闭 admission。见 [就绪检查](docs/guide/08-config.md#就绪检查)。
@@ -384,7 +387,7 @@
 - `RateQuota::per_minute`、`RateQuota::per_hour` 与 `RateQuota::per(name, count, period, burst)`，`security.rate_limit.routes` 每档可写 `requests_per_minute` 或 `requests_per_hour`，登录、短信这类每分钟或每小时的限额不必再折算成每秒。
 - 取 plugin 句柄的上下文方法 `ctx.cache()`、`ctx.db()`、`ctx.search()`、`ctx.rate_limiter()`（扩展 trait `AppCtxCache`、`AppCtxDatabase`、`AppCtxSearch`、`AppCtxRateLimiter`，prelude 在对应 feature 下匿名引入），与 `ctx.object_stores()` 同形，不再写 `require_state::<T>()`。
 - `LiveComponent::event` 有默认实现，按未知 target 返回 404 `component_not_found`，只渲染的页面不必再写事件分发。
-- `PasswordVerifier::verify_or_placeholder(password, Option<String>)`：账户不存在时传 `None`，按最近一次校验的真实哈希参数做一次同成本运算并返回 false，应用不再自备占位哈希。
+- 登录校验 `PasswordVerifier::verify_and_upgrade(password, Option<String>)` 在账户不存在时传 `None`：按最近一次校验的真实哈希参数做一次同成本运算并返回 `Invalid`，应用不再自备占位哈希。
 - `Submit::maybe_key` 与 `Emit::maybe_key` 接收 `Option` 幂等键，可选的 `Idempotency-Key` 头不必拆开链式写法。
 - fuzz：新增 `presence_peer_frame` target，覆盖 Presence 对端 put、evict 与 sync 帧的解码。
 - `App::config_rule(|config| ..)`：登记只判定配置、不产出 state 的检查，预检与 `start` 各执行一次，报错带调用位置。

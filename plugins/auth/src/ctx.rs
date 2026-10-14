@@ -19,7 +19,7 @@ pub trait AppCtxAuth {
     /// 缺省 guard 的 TOTP 启用、确认、停用与恢复码重新生成；setup token 与失败计数同 `two_factor_login`。
     fn totp_setup(&self) -> Result<TotpSetup, AppErr>;
 
-    /// 签发与校验密码确认 token，用 `app.key` 签名，未配置时 500 `app_key_missing`。
+    /// 重新校验密码后签发确认 token，用 `app.key` 签名，未配置时 500 `app_key_missing`；失败计数与 `two_factor_login` 用同一个限流器。
     fn recent_auth(&self) -> Result<RecentAuth, AppErr>;
 }
 
@@ -54,8 +54,13 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxAuth for C {
         ))
     }
 
+    #[track_caller]
     fn recent_auth(&self) -> Result<RecentAuth, AppErr> {
-        Ok(RecentAuth::new(self.as_ref().signer()?))
+        Ok(RecentAuth::new(
+            self.as_ref().signer()?,
+            limiter(self.as_ref())?,
+            self.passwords()?,
+        ))
     }
 }
 

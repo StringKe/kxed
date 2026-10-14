@@ -99,7 +99,7 @@ impl TotpSetup {
     }
 
     /// 用验证器 App 给出的第一个码确认，成功后写入账户并返回恢复码明文，只在这一次返回。
-    /// setup token 被改、过期或属于别的账户 422 `totp_setup_invalid`；码不符 422 `second_factor_invalid`，
+    /// setup token 被改、过期或属于别的账户 422 `totp_setup_invalid`；码不符 422 `totp_code_invalid`，
     /// 与登录第二步共用 [`SECOND_FACTOR_QUOTA`] 的每账户计数，满额 429 `rate_limited`；已被并发确认启用时 409 `two_factor_enabled`。
     pub async fn confirm(
         &self,
@@ -132,6 +132,7 @@ impl TotpSetup {
         Ok(codes)
     }
 
+    /// 本身不验密码也不验第二因素，路由要挂在 [`require_recent_auth`](crate::require_recent_auth) 之后。
     pub async fn disable(
         &self,
         accounts: &impl TotpAccounts,
@@ -141,6 +142,7 @@ impl TotpSetup {
     }
 
     /// 旧恢复码全部作废，返回新的一组明文；账户没启用 TOTP 时 409 `two_factor_not_enabled`。
+    /// 与 `disable` 一样不验密码，路由要挂在 [`require_recent_auth`](crate::require_recent_auth) 之后。
     pub async fn regenerate_recovery_codes(
         &self,
         accounts: &impl TotpAccounts,
@@ -196,8 +198,8 @@ fn setup_invalid() -> AppErr {
 }
 
 fn code_invalid() -> AppErr {
-    AppErr::new(StatusCode::UNPROCESSABLE_ENTITY, "invalid second factor")
-        .with_code("second_factor_invalid")
+    AppErr::new(StatusCode::UNPROCESSABLE_ENTITY, "invalid totp code")
+        .with_code("totp_code_invalid")
 }
 
 fn unix_seconds() -> Result<i64, AuthError> {

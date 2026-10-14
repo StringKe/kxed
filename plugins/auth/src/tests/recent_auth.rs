@@ -1,50 +1,79 @@
-use crate::{require_recent_auth, AppCtxAuth, RecentAuth, RECENT_AUTH_HEADER};
-use axum::body::Body;
-use axum::http::Request;
-use axum::routing::put;
-use axum::Router;
+use crate::{AppCtxAuth, AuthPlugin, PasswordVerifier, RecentAuth, PASSWORD_CONFIRMATION_QUOTA};
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use kxed_core::crypto::{AppKey, Signer, MIN_APP_KEY_BYTES};
-use kxed_core::plugin::AppState;
-use kxed_core::StatusCode;
-use kxed_core::{AppCtx, AppErr, AppErrCode, ConfigLoader, GuardName, Identity, RequestContext};
-use std::sync::Arc;
-use std::time::Duration;
-use tower::ServiceExt;
+use kxed_core::plugin::PluginManager;
+use kxed_core::{AppCtx, AppErr, ConfigLoader, GuardName, Identity, SecretString, StatusCode};
+use kxed_plugin_security::RateLimiter;
+use std::time::{Duration, UNIX_EPOCH};
 
-const WINDOW: Duration = Duration::from_secs(900);
+pub(super) const WINDOW: Duration = Duration::from_secs(900);
+const PASSWORD: &str = "correct horse";
 
-fn confirmer(key: u8) -> RecentAuth {
-    RecentAuth::new(Signer::new(
-        AppKey::from_bytes(&[key; MIN_APP_KEY_BYTES]).unwrap(),
-    ))
+/// 最低的哈希成本让每个用例的几次 Argon2 运算在 debug 构建下也很快。
+pub(super) async fn boot() -> (PluginManager, String) {
+    let config = ConfigLoader::testing()
+        .with_override("app.key", STANDARD.encode([1; MIN_APP_KEY_BYTES]))
+        .unwrap()
+        .with_override("auth.password.hash_memory_kib", 8)
+        .unwrap()
+        .with_override("auth.password.hash_iterations", 1)
+        .unwrap()
+        .load()
+        .unwrap();
+    let mut manager = PluginManager::new();
+    manager.provide_framework_state(config).unwrap();
+    manager.register(AuthPlugin::new()).unwrap();
+    manager.boot().await.unwrap();
+    let stored = passwords(&manager).hash(password()).await.unwrap();
+    (manager, stored)
 }
 
-fn identity(guard: &str, subject: &str, session: &str) -> Identity {
+fn passwords(manager: &PluginManager) -> std::sync::Arc<PasswordVerifier> {
+    manager.app_state().require::<PasswordVerifier>().unwrap()
+}
+
+pub(super) fn recent_auth(manager: &PluginManager) -> RecentAuth {
+    AppCtx::new(manager.app_state()).recent_auth().unwrap()
+}
+
+pub(super) fn password() -> SecretString {
+    SecretString::from(PASSWORD)
+}
+
+pub(super) fn identity(guard: &str, subject: &str, session: &str) -> Identity {
     Identity::new(GuardName::new(guard).unwrap(), subject, "token")
         .unwrap()
         .with_auth_session(session)
         .unwrap()
 }
 
-fn rejection(result: Result<(), AppErr>) -> (StatusCode, Option<String>) {
-    let error = result.unwrap_err();
+fn jwt(expires: u64) -> Identity {
+    Identity::new(GuardName::new("user").unwrap(), "7", "jwt")
+        .unwrap()
+        .with_expires_at(UNIX_EPOCH + Duration::from_secs(expires))
+}
+
+pub(super) fn code_of<T>(result: Result<T, AppErr>) -> (StatusCode, Option<String>) {
+    let Err(error) = result else {
+        panic!("expected an error");
+    };
     (error.status(), error.code().map(str::to_owned))
 }
 
-fn required() -> (StatusCode, Option<String>) {
+pub(super) fn required() -> (StatusCode, Option<String>) {
     (
         StatusCode::FORBIDDEN,
         Some("reauthentication_required".to_owned()),
     )
 }
 
-#[test]
-fn a_confirmation_admits_only_its_own_login_within_the_window() {
-    let auth = confirmer(1);
+#[tokio::test]
+async fn a_confirmation_admits_only_its_own_login_within_the_window() {
+    let (mut manager, stored) = boot().await;
+    let auth = recent_auth(&manager);
     let alice = identity("user", "7", "s1");
-    let token = auth.confirm(&alice).unwrap();
+    let token = auth.confirm(&alice, password(), stored).await.unwrap();
     auth.check(&alice, Some(&token), WINDOW).unwrap();
     for other in [
         identity("user", "8", "s1"),
@@ -52,84 +81,97 @@ fn a_confirmation_admits_only_its_own_login_within_the_window() {
         identity("admin", "7", "s1"),
     ] {
         assert_eq!(
-            rejection(auth.check(&other, Some(&token), WINDOW)),
+            code_of(auth.check(&other, Some(&token), WINDOW)),
             required(),
             "{other:?}"
         );
     }
-    assert_eq!(rejection(auth.check(&alice, None, WINDOW)), required());
+    assert_eq!(code_of(auth.check(&alice, None, WINDOW)), required());
     assert_eq!(
-        rejection(auth.check(&alice, Some(&format!("{token}x")), WINDOW)),
+        code_of(auth.check(&alice, Some(&format!("{token}x")), WINDOW)),
         required()
     );
+    let foreign = RecentAuth::new(
+        Signer::new(AppKey::from_bytes(&[2; MIN_APP_KEY_BYTES]).unwrap()),
+        RateLimiter::process_local(),
+        passwords(&manager),
+    );
     assert_eq!(
-        rejection(confirmer(2).check(&alice, Some(&token), WINDOW)),
+        code_of(foreign.check(&alice, Some(&token), WINDOW)),
         required(),
         "another app.key does not accept it"
     );
     assert_eq!(
-        rejection(auth.check(&alice, Some(&token), Duration::ZERO)),
+        code_of(auth.check(&alice, Some(&token), Duration::ZERO)),
         required(),
         "a confirmation older than max_age is stale"
     );
-}
-
-fn state() -> AppState {
-    let config = ConfigLoader::testing()
-        .with_override("app.key", STANDARD.encode([1; MIN_APP_KEY_BYTES]))
-        .unwrap()
-        .load()
-        .unwrap();
-    AppState::with_framework_state(config).unwrap()
-}
-
-async fn call(
-    state: &AppState,
-    who: Option<Identity>,
-    token: Option<&str>,
-) -> (StatusCode, Option<String>) {
-    let routes = Router::new().route(
-        "/account/password",
-        put(|| async { "changed" }).layer(require_recent_auth(WINDOW)),
-    );
-    let context = RequestContext::new("request", state.clone());
-    if let Some(who) = who {
-        context.set_identity(Arc::new(who)).unwrap();
-    }
-    let mut request = Request::put("/account/password");
-    if let Some(token) = token {
-        request = request.header(RECENT_AUTH_HEADER, token);
-    }
-    let mut request = request.body(Body::empty()).unwrap();
-    request.extensions_mut().insert(context);
-    let response = routes.oneshot(request).await.unwrap();
-    let code = response
-        .extensions()
-        .get::<AppErrCode>()
-        .map(|code| code.as_str().to_owned());
-    (response.status(), code)
+    manager.shutdown().await.unwrap();
 }
 
 #[tokio::test]
-async fn the_layer_requires_a_confirmation_of_the_current_login() {
-    let state = state();
-    let alice = identity("user", "7", "s1");
-    let token = AppCtx::new(state.clone())
-        .recent_auth()
-        .unwrap()
-        .confirm(&alice)
+async fn a_jwt_confirmation_is_bound_to_that_jwt_and_an_unbound_identity_is_refused() {
+    let (mut manager, stored) = boot().await;
+    let auth = recent_auth(&manager);
+    let first = jwt(4_000_000_000);
+    let token = auth
+        .confirm(&first, password(), stored.clone())
+        .await
         .unwrap();
+    auth.check(&first, Some(&token), WINDOW).unwrap();
     assert_eq!(
-        call(&state, Some(alice.clone()), Some(&token)).await,
-        (StatusCode::OK, None)
+        code_of(auth.check(&jwt(4_000_000_060), Some(&token), WINDOW)),
+        required(),
+        "another JWT of the same account cannot use it"
     );
-    assert_eq!(call(&state, Some(alice), None).await, required());
+    let bare = Identity::new(GuardName::new("user").unwrap(), "7", "jwt").unwrap();
     assert_eq!(
-        call(&state, Some(identity("user", "8", "s9")), Some(&token)).await,
-        required()
+        code_of(auth.confirm(&bare, password(), stored).await),
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Some("password_confirmation_unbound".to_owned())
+        )
     );
+    assert_eq!(code_of(auth.check(&bare, Some(&token), WINDOW)), required());
+    manager.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn wrong_passwords_count_per_account_and_a_confirmation_clears_them() {
+    let (mut manager, stored) = boot().await;
+    let auth = recent_auth(&manager);
+    let alice = identity("user", "7", "s1");
+    let wrong = || SecretString::from("wrong horse");
+    let invalid = (
+        StatusCode::UNPROCESSABLE_ENTITY,
+        Some("password_invalid".to_owned()),
+    );
+    for _ in 1..PASSWORD_CONFIRMATION_QUOTA.burst() {
+        assert_eq!(
+            code_of(auth.confirm(&alice, wrong(), stored.clone()).await),
+            invalid
+        );
+    }
+    auth.confirm(&alice, password(), stored.clone())
+        .await
+        .unwrap();
+    for _ in 0..PASSWORD_CONFIRMATION_QUOTA.burst() {
+        assert_eq!(
+            code_of(auth.confirm(&alice, wrong(), stored.clone()).await),
+            invalid,
+            "a confirmation cleared the earlier failures"
+        );
+    }
     assert_eq!(
-        call(&state, None, Some(&token)).await.0,
-        StatusCode::UNAUTHORIZED
+        code_of(auth.confirm(&alice, password(), stored.clone()).await),
+        (
+            StatusCode::TOO_MANY_REQUESTS,
+            Some("rate_limited".to_owned())
+        ),
+        "the right password is refused too once the account is out of attempts"
     );
+    auth.confirm(&identity("user", "8", "s2"), password(), stored)
+        .await
+        .unwrap();
+    manager.shutdown().await.unwrap();
 }

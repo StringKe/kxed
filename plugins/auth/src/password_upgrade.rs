@@ -23,7 +23,7 @@ impl PasswordCheck {
 }
 
 impl PasswordVerifier {
-    /// 登录用这一个方法代替 `verify_or_placeholder`：账户不存在传 `None`，判定、名额与报错与它相同。
+    /// 登录校验密码：账户不存在传 `None`，做一次同成本的占位运算并返回 `Invalid`，耗时与报错不透露账户是否存在。
     /// 密码正确且存储哈希的 m、t、p 与当前 `hash_*` 不同时再生成一次新哈希，返回 [`PasswordCheck::Rehashed`]；
     /// 生成新哈希时名额已满或正在停机只记 warn 并返回 `Valid`，这次登录照常成立，下次登录再升级。
     pub async fn verify_and_upgrade(

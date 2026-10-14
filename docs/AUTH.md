@@ -417,7 +417,7 @@ JWT 的签名与验签使用 ring，与 TLS 共用同一份密码学库，featur
 | 发起重置或验证 | 生成一次性令牌，只存摘要并设到期与使用次数，限流；用自己的 Task 或 Event 发送邮件 | 无 |
 | 确认身份 | 校验令牌后写入新密码哈希，同时更换账户的安全戳 | `AuthSessionValidator::valid` 每次比较安全戳，旧 token 与 session 在下一次验证时失效，见[签发与使用](#签发与使用) |
 | 立即下线 | 改密后调用 `AuthSessions::revoke(subject, RevokeScope::All)`，不等下一次验证 | `revoke` 与 `RevokeScope`，见[撤销与活动](#撤销与活动) |
-| 生成与校验密码 | 保存 Argon2id PHC 哈希 | `PasswordVerifier::hash(password)` 按 `auth.password.hash_*`（缺省 19 MiB、2 轮、1 路）生成 Argon2id PHC 哈希，`verify` 与 `verify_or_placeholder` 校验，三者共用 `auth.password.max_concurrency` 名额与受管阻塞 task，名额满返回 `Busy`，drain 后返回 `Unavailable`；登录时用 `PasswordVerifier::verify_or_placeholder`，账户不存在传 `None`，占位运算取最近一次真实校验的哈希参数，容量拒绝不随账户是否存在而变；进程内第一次真实校验之前按 Argon2 缺省参数运算，应用调高了参数时这段时间里两类账户的耗时不同 |
+| 生成与校验密码 | 保存 Argon2id PHC 哈希 | `PasswordVerifier::hash(password)` 按 `auth.password.hash_*`（缺省 19 MiB、2 轮、1 路）生成 Argon2id PHC 哈希，`verify` 与 `verify_and_upgrade` 校验，三者共用 `auth.password.max_concurrency` 名额与受管阻塞 task，名额满返回 `Busy`，drain 后返回 `Unavailable`；登录时用 `PasswordVerifier::verify_and_upgrade`，账户不存在传 `None` 得到 `Invalid`，占位运算取最近一次真实校验的哈希参数，容量拒绝不随账户是否存在而变；进程内第一次真实校验之前按 Argon2 缺省参数运算，应用调高了参数时这段时间里两类账户的耗时不同 |
 | 重置后登录 | 令牌通过后由业务验证账户与租户资格 | `login` 或 `issue_token`，见[签发与使用](#签发与使用) |
 | 邮箱验证状态、邮件 MFA | 在业务 service 里保存状态，并在 `login` 或 `issue_token` 之前判定 | 无：`AuthPrincipal` 只含 subject、租户与安全戳，不表达验证状态 |
 
@@ -431,6 +431,10 @@ cookie 登录要求 `HttpOnly` 和 path `/`，生产环境启用 `Secure`。使�
 
 challenge 带签发时的安全戳，`verify` 先与账户当前的戳比对，改过密码、停用或删除的账户返回 401 `login_challenge_invalid`，验过返回的 principal 带回这个戳；随后按 `SECOND_FACTOR_QUOTA`（每账户 300 秒 5 次）计数，满额 429 `rate_limited`，验过清零，计数用 `SecurityPlugin` 发布的 `RateLimiter`，没注册它时按进程计数，集群里按进程内数据面 `rate_limit` 判定，见 [SCALING](SCALING.md#进程内数据的判定)。应用实现的 `SecondFactorAccounts` 负责读当前安全戳、按条件推进 step、原子删除恢复码与读出解密后的密钥；账户在 Fly 的 `SeaOrmAccountService` 里时用 `FlyAccountPlugin::seaorm` 发布的 `FlySecondFactors`；它的计数与网页挑战码的库内计数是两份，上一段「同一份每账户失败计数」的要求在这里不成立，两个入口都开放时每个窗口合计最多 10 次，见 [Fly 的账户与会话](FLY.md#账户与会话)。
 
-非 Fly 应用的 TOTP 启用确认经 `ctx.totp_setup()?.confirm`，与登录第二步按同一个 guard 加 subject 计 `SECOND_FACTOR_QUOTA`，满足上面「同一份每账户失败计数」。改密、停用两步验证与重新生成恢复码要先确认密码：路由挂 `require_recent_auth(max_age)`，确认 token 绑定 guard、subject 与认证记录，由 `app.key` 签名、不进认证存储；撤销认证记录后身份先失效，token 随之没用。登录用 `PasswordVerifier::verify_and_upgrade` 时，应用以旧哈希为条件写回新哈希，写法见 [auth README](../plugins/auth/README.md#登录时升级哈希)。
+非 Fly 应用的 TOTP 启用确认经 `ctx.totp_setup()?.confirm`，与登录第二步按同一个 guard 加 subject 计 `SECOND_FACTOR_QUOTA`，满足上面「同一份每账户失败计数」。改密、停用两步验证与重新生成恢复码要先确认密码：路由挂 `require_recent_auth(max_age)`，确认入口经 `ctx.recent_auth()?.confirm(&identity, password, stored)` 重新校验密码，按 guard 加 subject 计 `PASSWORD_CONFIRMATION_QUOTA`（每账户 300 秒 5 次，与第二因素的计数分开，确认成功只清零它自己）。
+
+确认 token 由 `app.key` 签名、不进认证存储，绑定 guard、subject 与这次登录。token 与 cookie session 身份绑的是认证记录，撤销认证记录后身份先失效，token 随之没用；JWT 身份绑定 JWT 的到期时刻，换一张到期时刻不同的 JWT 就过不了校验，JWT 本身不可撤销，所以确认要到 JWT 过期或超过 `max_age` 才失效；两者都没有的身份 `confirm` 返回 500 `password_confirmation_unbound`。layer 先读请求头 `x-password-confirmation`，没有时读 session 的 `RECENT_AUTH_SESSION_KEY`，写法见 [auth README](../plugins/auth/README.md#确认密码)。
+
+登录用 `PasswordVerifier::verify_and_upgrade`，返回 `Rehashed` 时应用以旧哈希为条件写回新哈希，写法见 [auth README](../plugins/auth/README.md#登录时升级哈希)；Fly 的 `SeaOrmAccountService` 在登录成功时自己写回。
 
 设计参考：[Sa-Token 会话模型](https://github.com/dromara/sa-token/blob/dev/sa-token-doc/fun/session-model.md)、[Laravel authentication](https://laravel.com/docs/13.x/authentication)、[Sanctum](https://laravel.com/docs/13.x/sanctum)。采用服务端会话管理、明确失效和摘要 token 的机制，不承诺其他框架 API 兼容。
