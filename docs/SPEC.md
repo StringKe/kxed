@@ -1377,7 +1377,7 @@ MapReduce 复用 Map 的 mapping、Normal child、admission、routing、retry �
 
 #### 后继与失败钩子的持久化
 
-`.then`、`.catch` 的后继在提交时按各自声明校验并编码，随前一环的执行信封（格式 4）持久化；失败钩子记录在结算时由本条的输入与失败结果编出。runtime 以 `TaskStore::finish_with(lease, status, result, retention, followers)` 提交终态，内置 SQL 存储在同一个事务、Redis/Valkey 在同一个 `finish` 脚本里写入终态与全部后继，结算没赢下时一条也不写，因此每次结算至多接纳一次后继、不会丢；后继本身按至少一次执行。自定义存储的缺省实现先 `finish` 再逐条 `admit`，两步之间崩溃会丢后继。N>1 时后继是共享存储里的普通记录，由任一有执行资格的进程领取。
+`.then`、`.catch` 的后继在提交时按各自声明校验并编码，随前一环的执行信封持久化（信封格式见 [Task 存储协议](../capabilities/task/STORAGE.md#终态取消与保留)）；失败钩子记录在结算时由本条的输入与失败结果编出。runtime 以 `TaskStore::finish_with(lease, status, result, retention, followers)` 提交终态，内置 SQL 存储在同一个事务、Redis/Valkey 在同一个 `finish` 脚本里写入终态与全部后继，结算没赢下时一条也不写，因此每次结算至多接纳一次后继、不会丢；后继本身按至少一次执行。自定义存储的缺省实现先 `finish` 再逐条 `admit`，两步之间崩溃会丢后继。N>1 时后继是共享存储里的普通记录，由任一有执行资格的进程领取。
 
 ### 7.4 Deadline、retry 和幂等
 
@@ -1652,7 +1652,7 @@ Task 的集群接线只依赖 `kxed-core` SPI，facade 私有 assembly 注入 Fa
 
 默认持久模式的任务、延时、Cron 游标、图状态与结果保存在应用选择的数据源中。进程失效后由其他进程按租约接管，旧租约不能提交终态。退出停止领取新任务，未提交终态的任务保留，被打断的 attempt 写回未开始并回到 `Queued`，不把尚未到期的 timer 写成取消。数据库确认丢失返回带 TaskId 的 `CommitUnknown`，调用方查询或按原幂等 key 重提。写入确定没有开始时返回 `Overloaded`（控制面取消在并发闸门排队时到期）或 `Closed`（退出时仍未取出的关联取消接纳），调用方可以直接重试；取消闸门排队到期与结果轮询名额用尽计入 `kxed_task_control_rejected_total{reason="storage_gate|result_polls"}`。执行至少一次，业务副作用不保证只执行一次。
 
-持久存储的检查点按 attempt 与写序号做条件写：同一租约内 attempt 或写序号倒退的检查点被拒绝，SQL 与 Redis 后端一致。已领到租约却无法解释的记录（例如更新版本写入的格式）在第 5 次领取时以 `Failed(Unreadable)` 结算，计入 `kxed_task_unexplained_total{outcome="held|settled"}`。SQL 表结构、启动补列与后端最低版本见 [`capabilities/task/STORAGE.md`](../capabilities/task/STORAGE.md)。
+持久存储的检查点按 attempt 与写序号做条件写：同一租约内 attempt 或写序号倒退的检查点被拒绝，SQL 与 Redis 后端一致。已领到租约却无法解释的记录在第 5 次领取时以 `Failed(Unreadable)` 结算，计入 `kxed_task_unexplained_total{outcome="held|settled"}`；执行信封格式号与本 binary 不同的记录（另一版本写入）不计次、不结算，留给读得懂它的版本，计入 `outcome="foreign_format"`。SQL 表结构、启动补列与后端最低版本见 [`capabilities/task/STORAGE.md`](../capabilities/task/STORAGE.md)。
 
 `TaskStore` trait 的必需方法包括：
 
@@ -2395,7 +2395,7 @@ standalone `PresenceRuntime::new` 的 shutdown 等待自有 reconcile task。调
   - HTTP operation：`kxed_http_operations_in_flight`、`kxed_http_operations_limit`、`kxed_http_operations_admission_reject_total{reason}`。
 - Task：
   - 队列与容量：`kxed_task_ready_items`、`kxed_task_ready_bytes`、`kxed_task_scheduled_items`、`kxed_task_scheduled_bytes`、`kxed_task_running`、`kxed_task_roots`、`kxed_task_children`、`kxed_task_results_items`、`kxed_task_results_bytes`、`kxed_task_result_reserved_bytes`。
-  - 执行与结果：`kxed_task_started_total{mode,trigger}`、`kxed_task_terminal_total{mode,status}`、`kxed_task_reject_total{scope,reason}`、`kxed_task_attempt_total{outcome}`、`kxed_task_panic_total{stage}`、`kxed_task_settlement_ignored_total{reason}`、`kxed_task_cancel_total{outcome}`、`kxed_task_result_read_total{outcome}`、`kxed_task_control_rejected_total{reason}`、`kxed_task_duration_seconds{mode,status,name}`（histogram）、`kxed_task_queue_wait_seconds{queue,name}`（histogram）、`kxed_task_unexplained_total{outcome="held|settled"}`。
+  - 执行与结果：`kxed_task_started_total{mode,trigger}`、`kxed_task_terminal_total{mode,status}`、`kxed_task_reject_total{scope,reason}`、`kxed_task_attempt_total{outcome}`、`kxed_task_panic_total{stage}`、`kxed_task_settlement_ignored_total{reason}`、`kxed_task_cancel_total{outcome}`、`kxed_task_result_read_total{outcome}`、`kxed_task_control_rejected_total{reason}`、`kxed_task_duration_seconds{mode,status,name}`（histogram）、`kxed_task_queue_wait_seconds{queue,name}`（histogram）、`kxed_task_unexplained_total{outcome="held|settled|foreign_format"}`。
   - 路由与跨进程：`kxed_task_route_total{scope}`、`kxed_task_remote_execute_total{outcome}`、`kxed_task_remote_reject_total{reason}`、`kxed_task_handoff_total{outcome}`。
   - 存储：`kxed_task_storage_errors_total{operation}`、`kxed_task_storage_operations_total{operation}`、`kxed_task_storage_operation_seconds_total{operation}`、`kxed_task_storage_degraded`、`kxed_task_storage_clock_jump_total{direction="forward|backward"}`、`kxed_task_storage_clock_offset_seconds`、`kxed_task_unregistered_name_records`（启动普查时没有声明或别名认领的未结束记录数）。
   - Cron：`kxed_task_cron_schedules`、`kxed_task_cron_occurrences`、`kxed_task_cron_occurrence_total{outcome}`、`kxed_task_cron_migration_total`、`kxed_task_cron_cancel_total{outcome}`、`kxed_task_cron_fence_total{outcome}`、`kxed_task_cron_tombstone_evicted_total{state}`、`kxed_task_cron_corrupt_total`、`kxed_task_cron_reconcile_retired_total`（启动对账取消的 `App::cron` 计划）、`kxed_task_cron_reconcile_failure_total`（重试 3 次仍失败的对账轮次）、`kxed_task_cron_seen_transfer_total{outcome}`、`kxed_task_cron_placement_unavailable_total`。

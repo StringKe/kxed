@@ -269,6 +269,7 @@
 - presence channel 的 `presence_joined`、`presence_left` 合并为 `presence_diff`（`joins`、`leaves` 两个数组，每个 topic 每次操作一帧，进程离开时几千条离开只发一帧）；`TopicPresenceListener::presence_changed` 改收 `&PresenceDiff`，串行调用，`PresenceChange` 不再公开。`KxedChannels` 的 `here`、`joining`、`leaving` 不变。见 [presence-diff](docs/UPGRADING.md#presence-diff)。
 - presence channel 收不下 `presence_diff` 的连接、合计超过 256KiB 的 diff 与投递积压超过 16384 条的 topic 改发一帧 `presence_state`，连接不关闭，等出站预算满 120s 才按慢读关闭；`TopicPresenceListener` 新增必须实现的 `presence_resync`，成员变化由 `PresenceRuntime::run` 的投递任务交出，订阅请求与对端帧接纳不再替别人扇出。见 [presence-resync](docs/UPGRADING.md#presence-resync)。
 - Task 信封格式升到 5：请求作用域里提交的 Task 记录带上发起请求的 request id，执行的 `task.attempt` span 带 `request_id` 字段；新旧 binary 互相读不了对方格式的记录，按无法解释处理。见 [task-envelope-request-id](docs/UPGRADING.md#task-envelope-request-id)。
+- Task 领到执行信封格式与本 binary 不同的记录时不执行、不计 attempt、不结算，租约到期后交给其他进程，计入 `kxed_task_unexplained_total{outcome="foreign_format"}` 并写 error 日志，原来累计 5 次领取后结算为 `Failed`；格式号公开为 `kxed_task::storage::ENVELOPE_FORMAT`，`cargo xtask upgrade-mix` 在它与 `HELLO_VERSION` 任一不同时整批替换，部署文档把信封格式变化列入不能滚动的条件。见 [task-envelope-foreign-format](docs/UPGRADING.md#task-envelope-foreign-format)。
 
 ### 新增
 

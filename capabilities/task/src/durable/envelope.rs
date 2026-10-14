@@ -18,7 +18,7 @@ pub(crate) const MAX_REQUEST_ID_BYTES: usize = 128;
 /// 已开始的 attempt 因 owner 消失被接管时，允许在 `max_attempts` 之外再执行的次数。
 pub(crate) const MAX_TAKEOVERS: u32 = 2;
 
-/// 已领到租约却无法解释的记录在第几次领取时结算为失败；之前每次保留租约到期，留给可能更新的版本。
+/// 格式号相同却无法解释的记录在第几次领取时结算为失败；之前每次保留租约到期，留给声明可能更新的版本。
 pub(crate) const MAX_UNEXPLAINED_CLAIMS: u32 = 5;
 
 /// 同一 attempt 因目标停机或不可达连续交还的上限，延后倍增时合计约 255 个存储重试间隔，覆盖滚动重启窗口；
@@ -44,8 +44,16 @@ pub(crate) struct Envelope {
     pub request_id: Option<String>,
 }
 
-/// 信封带上提交方 request id 后记录格式升到 5；更早格式的记录按损坏处理，开发库删除重建。
-const ENVELOPE_FORMAT: u8 = 5;
+/// runtime 执行信封的格式，是记录输入的第一个字节；新旧值不同的两个 binary 不能混跑，须整批替换。
+pub const ENVELOPE_FORMAT: u8 = 5;
+
+/// postcard 把 `format` 原样写成首字节，不解码就能认出另一版本 binary 写入、本版本读不懂的记录。
+pub(crate) fn foreign_format(bytes: &[u8]) -> Option<u8> {
+    bytes
+        .first()
+        .copied()
+        .filter(|format| *format != ENVELOPE_FORMAT)
+}
 
 impl Envelope {
     pub fn new(
@@ -176,9 +184,14 @@ mod tests {
         let current = envelope.encode().unwrap();
         assert_eq!(Envelope::decode(&current).unwrap().handoffs, MAX_HANDOFFS);
         assert!(Envelope::decode(&current[..current.len() - 1]).is_err());
+        assert_eq!(foreign_format(&current), None);
+        assert_eq!(foreign_format(&[]), None);
         let mut older = current.to_vec();
         older[0] = ENVELOPE_FORMAT - 1;
         assert!(Envelope::decode(&older).is_err());
+        assert_eq!(foreign_format(&older), Some(ENVELOPE_FORMAT - 1));
+        older[0] = ENVELOPE_FORMAT + 1;
+        assert_eq!(foreign_format(&older), Some(ENVELOPE_FORMAT + 1));
     }
 
     /// 请求里提交的信封带上 request id 并随记录读回；请求外与超长的 id 不记。

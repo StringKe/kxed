@@ -1,5 +1,6 @@
-//! 两个 revision 的 `HELLO_VERSION` 决定替换方式，真实进程上看到的握手结果必须与它一致：
-//! 版本相同却互相拒绝，说明 wire 变了而没有抬升版本；版本不同却组成了集群，说明 Hello 没有挡住旧进程。
+//! 两个 revision 的 `HELLO_VERSION` 与 Task `ENVELOPE_FORMAT` 决定替换方式：任一不同都整批替换。
+//! 真实进程上看到的握手结果必须与 Hello 版本一致：版本相同却互相拒绝，说明 wire 变了而没有抬升版本；
+//! 版本不同却组成了集群，说明 Hello 没有挡住旧进程。
 
 use anyhow::{bail, Context, Result};
 
@@ -7,11 +8,18 @@ use anyhow::{bail, Context, Result};
 pub enum Plan {
     /// 新旧进程互通，逐台替换。
     Rolling,
-    /// 新旧进程按 Hello 版本互相拒绝，整批替换。
+    /// 新旧进程按 Hello 版本互相拒绝，或读不懂对方的 Task 记录，整批替换。
     Batch,
 }
 
-pub fn expect(base: u8, head: u8) -> Plan {
+/// 一个 revision 上决定新旧进程能否混跑的两个版本号。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Versions {
+    pub hello: u8,
+    pub envelope: u8,
+}
+
+pub fn expect(base: Versions, head: Versions) -> Plan {
     if base == head {
         Plan::Rolling
     } else {
@@ -19,18 +27,33 @@ pub fn expect(base: u8, head: u8) -> Plan {
     }
 }
 
-/// 从某个 revision 的 `crates/fabric/src/session/mod.rs` 读出 `pub const HELLO_VERSION: u8 = N;`。
-pub fn parse_hello(source: &str) -> Result<u8> {
+/// 只看 Hello：先换上的一个 HEAD 进程应当加入集群（`Rolling`）还是被拒绝（`Batch`）。
+pub fn handshake(base: Versions, head: Versions) -> Plan {
+    if base.hello == head.hello {
+        Plan::Rolling
+    } else {
+        Plan::Batch
+    }
+}
+
+/// 从某个 revision 的源码读出 `pub const NAME: u8 = N;`；基线 revision 里的常量可以不带 `pub`。
+pub fn parse_const(source: &str, name: &str) -> Result<u8> {
+    let declaration = format!("const {name}: u8 =");
     let value = source
         .lines()
-        .find_map(|line| line.trim().strip_prefix("pub const HELLO_VERSION: u8 ="))
-        .context("the source has no `pub const HELLO_VERSION: u8 = N;` line")?;
+        .map(str::trim)
+        .find_map(|line| {
+            line.strip_prefix("pub ")
+                .unwrap_or(line)
+                .strip_prefix(declaration.as_str())
+        })
+        .with_context(|| format!("the source has no `pub const {name}: u8 = N;` line"))?;
     value
         .trim()
         .trim_end_matches(';')
         .trim()
         .parse()
-        .with_context(|| format!("HELLO_VERSION {value:?} is not a u8"))
+        .with_context(|| format!("{name} {value:?} is not a u8"))
 }
 
 /// 换上第一个 HEAD 进程之后的一次观察。
@@ -54,6 +77,7 @@ pub fn observed(observation: Observation) -> Option<Plan> {
     }
 }
 
+/// `expected` 是 [`handshake`] 的结论。
 pub fn confirm(expected: Plan, observed: Option<Plan>) -> Result<()> {
     match (expected, observed) {
         (expected, Some(observed)) if expected == observed => Ok(()),
@@ -71,13 +95,40 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_hello_version_is_read_from_the_constant_line() {
+    fn the_versions_are_read_from_the_constant_lines() {
         let source = "/// doc\npub const HELLO_VERSION: u8 = 14;\npub const OTHER: u8 = 1;\n";
-        assert_eq!(parse_hello(source).unwrap(), 14);
-        assert!(parse_hello("const HELLO_VERSION: u8 = 14;").is_err());
-        assert!(parse_hello("pub const HELLO_VERSION: u8 = 300;").is_err());
-        assert_eq!(expect(14, 14), Plan::Rolling);
-        assert_eq!(expect(13, 14), Plan::Batch);
+        assert_eq!(parse_const(source, "HELLO_VERSION").unwrap(), 14);
+        assert!(parse_const(source, "ENVELOPE_FORMAT").is_err());
+        assert!(parse_const("pub const HELLO_VERSION: u8 = 300;", "HELLO_VERSION").is_err());
+        let private = "    const ENVELOPE_FORMAT: u8 = 5;\n";
+        assert_eq!(parse_const(private, "ENVELOPE_FORMAT").unwrap(), 5);
+        let prefixed = "pub const MAX_ENVELOPE_FORMAT: u8 = 9;\n";
+        assert!(parse_const(prefixed, "ENVELOPE_FORMAT").is_err());
+    }
+
+    #[test]
+    fn any_differing_version_selects_a_batch_replacement() {
+        let base = Versions {
+            hello: 14,
+            envelope: 5,
+        };
+        assert_eq!(expect(base, base), Plan::Rolling);
+        assert_eq!(handshake(base, base), Plan::Rolling);
+        let hello = Versions { hello: 15, ..base };
+        assert_eq!(expect(base, hello), Plan::Batch);
+        assert_eq!(handshake(base, hello), Plan::Batch);
+        let envelope = Versions {
+            envelope: 6,
+            ..base
+        };
+        assert_eq!(expect(base, envelope), Plan::Batch);
+        assert_eq!(handshake(base, envelope), Plan::Rolling);
+        let both = Versions {
+            hello: 15,
+            envelope: 6,
+        };
+        assert_eq!(expect(base, both), Plan::Batch);
+        assert_eq!(handshake(base, both), Plan::Batch);
     }
 
     #[test]

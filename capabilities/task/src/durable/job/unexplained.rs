@@ -1,6 +1,6 @@
 use super::Ran;
 use crate::codec::encode_bounded;
-use crate::durable::envelope::MAX_UNEXPLAINED_CLAIMS;
+use crate::durable::envelope::{ENVELOPE_FORMAT, MAX_UNEXPLAINED_CLAIMS};
 use crate::durable::failure::record_error;
 use crate::durable::finish::persisted;
 use crate::entry::{StoredOutcome, StoredResult};
@@ -9,7 +9,25 @@ use crate::runtime::RuntimeShared;
 use crate::storage::{StoredTaskType, TaskLease, TaskStore, TaskStoreError};
 use crate::{TaskStatus, MIN_ENCODED_RESULT_BYTES};
 
-/// 已领到租约却无法按本版本解释的记录：前几次保留租约到期，交给可能更新的进程；
+/// 另一信封格式的记录由另一版本的 binary 执行：不计次、不结算，租约留到期后交给其他进程重领。
+/// 信封格式不同的版本混跑时，每个租期都会在这里记一次，提示运维整批替换。
+pub(super) fn foreign(
+    shared: &RuntimeShared,
+    token: TaskLease,
+    task_type: &StoredTaskType,
+    format: u8,
+) {
+    shared.metrics.record_foreign_format();
+    tracing::error!(
+        task_id = %token.id,
+        identity = %task_type.name,
+        record_format = format,
+        binary_format = ENVELOPE_FORMAT,
+        "durable Task record uses another envelope format and is held until its lease expires for a binary that reads it; binaries with different envelope formats must not run together, replace all processes in one batch"
+    );
+}
+
+/// 信封格式相同却无法按本版本解释的记录：前几次保留租约到期，交给声明可能更新的进程；
 /// 次数到上限后结算为失败，让它进入保留期回收，而不是每个租期都被重领一次。
 pub(super) async fn record(
     shared: &RuntimeShared,

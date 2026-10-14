@@ -133,7 +133,7 @@ fn drive(cluster: &mut Cluster, images: &Images, password: &str) -> Result<()> {
         created.len()
     );
     let logs = cluster.logs()?;
-    super::probes::no_faults(&logs)?;
+    super::probes::no_faults(&logs, true)?;
     println!("PASS: upgrade-mix fly");
     Ok(())
 }

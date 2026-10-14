@@ -44,6 +44,10 @@ pub(super) fn run(
     Box::pin(async move {
         let _inflight = inflight;
         let token = record.lease.ok_or(TaskStoreError::CorruptRecord)?;
+        if let Some(format) = super::envelope::foreign_format(&record.admission.input) {
+            unexplained::foreign(&shared, token, &record.admission.task_type, format);
+            return Ok(Ran::Released);
+        }
         let interpreted = match interpret(&registry, &record) {
             Err(TaskStoreError::CorruptRecord) => {
                 let task_type = &record.admission.task_type;

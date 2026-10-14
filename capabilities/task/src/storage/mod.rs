@@ -4,6 +4,7 @@ use kxed_core::audit::Actor;
 use std::time::Duration;
 
 mod error;
+pub use crate::durable::envelope::ENVELOPE_FORMAT;
 pub use error::TaskStoreError;
 
 mod census;

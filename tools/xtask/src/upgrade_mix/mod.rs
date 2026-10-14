@@ -1,6 +1,6 @@
 //! 新旧版本混跑：基线 revision 与 HEAD 各一个 full-backend image，三个容器共用一份 SQLite Task 库、业务库与一个 Fabric 集群。
-//! `HELLO_VERSION` 相同时逐台替换，不同时新进程必须被 Hello 拒绝、`/readyz` 503，再整批替换；每个稳定状态都核对 Task 全部成功、
-//! 504 按原键重提只落一个、Cron 每个 occurrence 一个 Task、durable 投递每个订阅者一行、房间可达，停机的容器以 0 退出。
+//! `HELLO_VERSION` 与 Task `ENVELOPE_FORMAT` 都相同时逐台替换；Hello 不同时新进程必须被拒绝、`/readyz` 503，再整批替换；信封格式不同时先让在途 Task 跑完再整批替换。
+//! 每个稳定状态都核对 Task 全部成功、504 按原键重提只落一个、Cron 每个 occurrence 一个 Task、durable 投递每个订阅者一行、房间可达，停机的容器以 0 退出。
 
 mod cluster;
 mod fly;
@@ -20,7 +20,7 @@ use ledger::Ledger;
 use probes::Batch;
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
-use verdict::Plan;
+use verdict::{Plan, Versions};
 
 pub const USAGE: &str = "upgrade-mix build <rev> | upgrade-mix run --base <rev> [--backend sqlite]";
 /// reliability 步骤读这个变量取基线 revision；没有设置时记 UNKNOWN。
@@ -101,7 +101,8 @@ pub fn evidence(base: &str) -> Result<Evidence> {
         base != head,
         "--base resolves to HEAD {head}; give the previous closeout revision"
     );
-    let plan = verdict::expect(image::hello_version(&base)?, image::hello_version(&head)?);
+    let versions = (image::versions(&base)?, image::versions(&head)?);
+    let plan = verdict::expect(versions.0, versions.1);
     // fly-tenant 的 image 只在逐台替换时用到。
     let missing: Vec<String> = [&base, &head]
         .into_iter()
@@ -118,21 +119,23 @@ pub fn evidence(base: &str) -> Result<Evidence> {
     }
     let base_has_ledger = image::has_path(&base, ledger::SOURCE);
     println!(
-        "upgrade-mix base {} -> HEAD {}: {plan:?}, base ledger routes: {base_has_ledger}",
+        "upgrade-mix base {} {:?} -> HEAD {} {:?}: {plan:?}, base ledger routes: {base_has_ledger}",
         image::short(&base),
-        image::short(&head)
+        versions.0,
+        image::short(&head),
+        versions.1
     );
     scenario(
         &image::tag(&base),
         &image::tag(&head),
-        plan,
+        versions,
         base_has_ledger,
     )?;
-    // Livecell 的混跑要新旧进程在同一个 Fabric 集群里；Hello 互拒时只能整批替换，没有可混跑的窗口。
+    // Livecell 的混跑要新旧进程在同一个 Fabric 集群里同时服务；整批替换没有可混跑的窗口。
     match plan {
         Plan::Rolling => fly::scenario(&base, &head)?,
         Plan::Batch => println!(
-            "upgrade-mix fly: skipped, HELLO_VERSION differs so no mixed Fabric cluster forms"
+            "upgrade-mix fly: skipped, HELLO_VERSION or ENVELOPE_FORMAT differs so the revisions are replaced in one batch"
         ),
     }
     Ok(Evidence::Pass)
@@ -142,13 +145,22 @@ struct Run {
     client: Client,
     keys: Keys,
     plan: Plan,
+    /// 只按 Hello 判断的握手结论：先换上的 HEAD 进程应当加入集群还是被拒绝。
+    handshake: Plan,
+    /// 信封格式不同：HEAD 读不懂基线写下的 Task 记录，停机前要先让在途 Task 跑完。
+    drain: bool,
     /// 替换前提交、可能正在被停机进程执行的 Task，在下一个稳定状态里核对。
     pending: Batch,
     fences: BTreeMap<String, u64>,
     ledger: Ledger,
 }
 
-fn scenario(base: &str, head: &str, plan: Plan, base_has_ledger: bool) -> Result<()> {
+fn scenario(
+    base: &str,
+    head: &str,
+    versions: (Versions, Versions),
+    base_has_ledger: bool,
+) -> Result<()> {
     let (signer, jwt) = Signer::random()?;
     let secrets = [jwt, session_key()?, support::random_hex(32)?];
     let secrets = cluster::SECRETS.into_iter().zip(secrets).collect();
@@ -156,7 +168,9 @@ fn scenario(base: &str, head: &str, plan: Plan, base_has_ledger: bool) -> Result
     let mut run = Run {
         client: Client::new(&signer.operator()?),
         keys: Keys::new("upgrade-mix")?,
-        plan,
+        plan: verdict::expect(versions.0, versions.1),
+        handshake: verdict::handshake(versions.0, versions.1),
+        drain: versions.0.envelope != versions.1.envelope,
         pending: Batch::default(),
         fences: BTreeMap::new(),
         ledger: Ledger::new(head, base_has_ledger),
@@ -178,9 +192,15 @@ impl Run {
         self.ledger
             .track(probes::schedule_cron(&self.client, cluster)?);
         self.check(cluster, "base")?;
-        self.replace(cluster, 0, head)?;
-        let observed = self.observe(cluster)?;
-        verdict::confirm(self.plan, observed)?;
+        // Hello 相同而信封格式不同时没有安全的混跑窗口，不先换一台观察。
+        let first = if self.plan == Plan::Rolling || self.handshake == Plan::Batch {
+            self.replace(cluster, 0, head)?;
+            let observed = self.observe(cluster)?;
+            verdict::confirm(self.handshake, observed)?;
+            1
+        } else {
+            0
+        };
         match self.plan {
             Plan::Rolling => {
                 self.check(cluster, "rolling node=0")?;
@@ -189,24 +209,31 @@ impl Run {
                     self.check(cluster, &format!("rolling node={index}"))?;
                 }
             }
-            Plan::Batch => {
-                let batch =
-                    probes::submit(&self.client, cluster, &self.keys, NODES, IN_FLIGHT_MILLIS)?;
-                self.pending.extend(batch);
-                self.ledger.emit(&self.client, cluster, &self.keys)?;
-                for index in 1..NODES {
-                    cluster.stop(index)?;
-                }
-                for index in 1..NODES {
-                    cluster.launch(index, head)?;
-                }
-                cluster.include(0);
-                self.check(cluster, "batch")?;
-            }
+            Plan::Batch => self.batch(cluster, first, head)?,
         }
-        probes::no_faults(&cluster.logs()?)?;
+        probes::no_faults(&cluster.logs()?, !self.drain)?;
         println!("PASS: upgrade-mix {:?}", self.plan);
         Ok(())
+    }
+
+    /// 停下 `first..NODES` 的基线进程再全部换成 HEAD。信封格式相同时带着一批在途 Task 停机，由 HEAD 接手；
+    /// 不同时 HEAD 读不懂基线写下的记录，先核对一轮让在途 Task 全部跑完。
+    fn batch(&mut self, cluster: &mut Cluster, first: usize, head: &str) -> Result<()> {
+        if self.drain {
+            self.check(cluster, "drained")?;
+        } else {
+            let batch = probes::submit(&self.client, cluster, &self.keys, NODES, IN_FLIGHT_MILLIS)?;
+            self.pending.extend(batch);
+            self.ledger.emit(&self.client, cluster, &self.keys)?;
+        }
+        for index in first..NODES {
+            cluster.stop(index)?;
+        }
+        for index in first..NODES {
+            cluster.launch(index, head)?;
+        }
+        cluster.include(0);
+        self.check(cluster, "batch")
     }
 
     /// 停机前先提交一批 2s 的 Task，停机的进程要么排空它们，要么由其余进程接手。

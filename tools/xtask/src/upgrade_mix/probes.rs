@@ -251,14 +251,12 @@ pub fn rooms(client: &Client, cluster: &Cluster, fences: &mut BTreeMap<String, u
     Ok(())
 }
 
-/// 存储记录解不开（`CorruptRecord`）与 panic 都写进进程日志。
-pub fn no_faults(logs: &[std::path::PathBuf]) -> Result<()> {
+/// 存储记录解不开（`CorruptRecord`）、另一信封格式的记录与 panic 都写进进程日志。
+/// 信封格式不同的整批替换里，停机前一刻 Cron 刚写下的旧格式记录会被 HEAD 认出，不算故障。
+pub fn no_faults(logs: &[std::path::PathBuf], same_envelope: bool) -> Result<()> {
     for log in logs {
         let text = std::fs::read_to_string(log)?;
-        for fault in [
-            "panicked",
-            "task storage record format is unsupported or corrupt",
-        ] {
+        for fault in faults(same_envelope) {
             ensure!(
                 !text.contains(fault),
                 "{} contains {fault:?}",
@@ -269,9 +267,30 @@ pub fn no_faults(logs: &[std::path::PathBuf]) -> Result<()> {
     Ok(())
 }
 
+fn faults(same_envelope: bool) -> &'static [&'static str] {
+    static ALL: [&str; 3] = [
+        "panicked",
+        "task storage record format is unsupported or corrupt",
+        "durable Task record uses another envelope format",
+    ];
+    if same_envelope {
+        &ALL
+    } else {
+        &ALL[..2]
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::metric_sum;
+    use super::{faults, metric_sum};
+
+    #[test]
+    fn a_foreign_envelope_format_is_a_fault_only_when_the_formats_match() {
+        let foreign = "durable Task record uses another envelope format";
+        assert!(faults(true).contains(&foreign));
+        assert!(!faults(false).contains(&foreign));
+        assert!(faults(false).contains(&"panicked"));
+    }
 
     #[test]
     fn labelled_and_plain_series_are_summed_by_name() {

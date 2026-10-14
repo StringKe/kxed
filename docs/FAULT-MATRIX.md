@@ -59,7 +59,7 @@ SQLite 是本机文件，没有连接可停、可冻结或可断，停机、冻�
 | Cache 与 Security 限流（`redis-cluster`、`redis-sentinel` 轮次的 `topology` 用例） | 两个进程共享读写与计数时 kill 主节点，故障切换期间有界失败、之后恢复 | 单机 docker | [PASS](verification/2026-10-14-9b5d6968-r51.md#结果) |
 | 游戏房间（`cargo xtask rooms-cluster`，判据见 [BENCH 第 3.5 节](BENCH.md#35-resident-多进程门禁) 的 C2） | N=1 冻结与 SIGKILL 后重启，N=3 SIGSTOP 与 SIGKILL | 本机真实进程 | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果) |
 | Fly 集群（`cargo xtask fly-cluster host` 与 `partition`） | owner SIGKILL、SIGSTOP、SIGTERM drain 与 Fabric 分区 | 单机 docker | [PASS](verification/2026-10-13-63179339-r49-r4.md) |
-| 新旧版本混跑（`cargo xtask upgrade-mix`，含 cookie 登录、`LC_VERSION` 与 durable 投递） | 逐台替换与整批替换 | 本机真实进程 | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果) |
+| 新旧版本混跑（`cargo xtask upgrade-mix`，含 cookie 登录、`LC_VERSION` 与 durable 投递） | 逐台替换与整批替换（`HELLO_VERSION` 或 `ENVELOPE_FORMAT` 不同） | 本机真实进程 | [UNKNOWN](KNOWN-ISSUES.md#upgrade-mix-envelope-format) |
 
 ## 网络分区
 

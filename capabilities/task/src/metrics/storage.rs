@@ -38,7 +38,7 @@ const OPERATIONS: [&str; 13] = [
 
 /// `record` 表示单条已领取记录无法继续执行，不对应一次存储调用，只有错误计数。
 const TIMED: usize = OPERATIONS.len() - 1;
-const UNEXPLAINED: [&str; 2] = ["held", "settled"];
+const UNEXPLAINED: [&str; 3] = ["held", "settled", "foreign_format"];
 const DIRECTIONS: [&str; 2] = ["forward", "backward"];
 
 #[derive(Default)]
@@ -46,7 +46,7 @@ pub(super) struct StorageMetrics {
     errors: [AtomicU64; OPERATIONS.len()],
     successes: [AtomicU64; OPERATIONS.len()],
     nanos: [AtomicU64; OPERATIONS.len()],
-    unexplained: [AtomicU64; 2],
+    unexplained: [AtomicU64; 3],
     clock_jumps: [AtomicU64; 2],
     clock_offset_millis: AtomicI64,
 }
@@ -55,6 +55,11 @@ impl super::TaskMetrics {
     /// `settled` 为真表示达到上限后结算为失败，否则是本次领取保留租约等它到期。
     pub(crate) fn record_unexplained(&self, settled: bool) {
         self.storage.unexplained[usize::from(settled)].fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// 记录的信封格式与本 binary 不同：不计无法解释、不结算，留给读得懂它的版本。
+    pub(crate) fn record_foreign_format(&self) {
+        self.storage.unexplained[2].fetch_add(1, Ordering::Relaxed);
     }
 
     pub(crate) fn record_clock_jump(&self, forward: bool) {
@@ -108,7 +113,7 @@ impl StorageMetrics {
         write_single_labeled(
             output,
             "kxed_task_unexplained_total",
-            "Claimed Task records this version could not interpret: held until the lease expires, or settled as failed.",
+            "Claimed Task records this version could not interpret: held until the lease expires, settled as failed, or left for a binary of their foreign envelope format.",
             "outcome",
             &UNEXPLAINED,
             &self.unexplained,

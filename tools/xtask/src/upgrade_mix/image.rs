@@ -1,6 +1,7 @@
 //! 每个 revision 一个 full-backend image：在临时 git worktree 里检出该提交，照它自己的 `examples/full-backend/Dockerfile` 构建。
 //! 编译产物在 BuildKit 的 cache mount 里，两个 revision 共用，不另建 `CARGO_TARGET_DIR`。
 
+use super::verdict::{parse_const, Versions};
 use crate::gate::deploy_template::mirror_args;
 use crate::support;
 use anyhow::{Context, Result};
@@ -10,6 +11,7 @@ use std::process::{Command, Stdio};
 const DOCKERFILE: &str = "examples/full-backend/Dockerfile";
 const REVISION_LABEL: &str = "org.opencontainers.image.revision";
 const HELLO_SOURCE: &str = "crates/fabric/src/session/mod.rs";
+const ENVELOPE_SOURCE: &str = "capabilities/task/src/durable/envelope.rs";
 const REPOSITORY: &str = "kxed-upgrade-mix";
 
 fn git() -> Command {
@@ -110,11 +112,18 @@ pub fn has_path(revision: &str, path: &str) -> bool {
         .is_ok_and(|status| status.success())
 }
 
-pub fn hello_version(revision: &str) -> Result<u8> {
-    let object = format!("{revision}:{HELLO_SOURCE}");
+pub fn versions(revision: &str) -> Result<Versions> {
+    Ok(Versions {
+        hello: constant(revision, HELLO_SOURCE, "HELLO_VERSION")?,
+        envelope: constant(revision, ENVELOPE_SOURCE, "ENVELOPE_FORMAT")?,
+    })
+}
+
+fn constant(revision: &str, path: &str, name: &str) -> Result<u8> {
+    let object = format!("{revision}:{path}");
     let output = support::output(git().args(["show", &object]))?;
-    super::verdict::parse_hello(&String::from_utf8(output.stdout)?)
-        .with_context(|| format!("reading HELLO_VERSION of {}", short(revision)))
+    parse_const(&String::from_utf8(output.stdout)?, name)
+        .with_context(|| format!("reading {name} of {}", short(revision)))
 }
 
 #[cfg(test)]
