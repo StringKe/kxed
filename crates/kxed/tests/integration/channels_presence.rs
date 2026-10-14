@@ -112,7 +112,7 @@ async fn connect(running: &Running, path: &str, subject: Option<&str>) -> Socket
     socket
 }
 
-async fn next_json(socket: &mut Socket) -> Value {
+async fn next_text(socket: &mut Socket) -> String {
     loop {
         let message = tokio::time::timeout(EVENT_LIMIT, socket.next())
             .await
@@ -121,29 +121,37 @@ async fn next_json(socket: &mut Socket) -> Value {
             .expect("WebSocket read");
         match message {
             Message::Ping(_) | Message::Pong(_) => {}
-            Message::Text(text) => return serde_json::from_str(text.as_str()).expect("JSON frame"),
+            Message::Text(text) => return text.as_str().to_owned(),
             other => panic!("expected a text frame, got {other:?}"),
         }
     }
 }
 
-/// 订阅 presence topic，返回全量里的成员 id。自己登记产生的增量可能先于全量到达，全量已包含它，跳过。
+async fn next_json(socket: &mut Socket) -> Value {
+    serde_json::from_str(&next_text(socket).await).expect("JSON frame")
+}
+
+/// 订阅 presence topic，返回全量里的成员 id。自己登记产生的 diff 在跟踪锁外投递，可能落在 `subscribed` 前的任何位置，
+/// 全量已包含它，跳过；落在 `subscribed` 之后的由 `next_json_except` 跳过。
 async fn join(socket: &mut Socket) -> Vec<String> {
     let frame = json!({"type": "subscribe", "topic": ROOM}).to_string();
     socket
         .send(Message::Text(frame.into()))
         .await
         .expect("send");
-    let mut state = next_json(socket).await;
-    while state["type"] == "presence_joined" {
-        state = next_json(socket).await;
+    let mut state = None;
+    loop {
+        let frame = next_json(socket).await;
+        match frame["type"].as_str() {
+            Some("presence_diff") => {}
+            Some("presence_state") => state = Some(frame),
+            _ => {
+                assert_eq!(frame, json!({"type": "subscribed", "topic": ROOM}));
+                break;
+            }
+        }
     }
-    assert_eq!(state["type"], "presence_state");
-    assert_eq!(
-        next_json(socket).await,
-        json!({"type": "subscribed", "topic": ROOM})
-    );
-    state["members"]
+    state.expect("presence_state before subscribed")["members"]
         .as_array()
         .unwrap()
         .iter()
@@ -151,8 +159,22 @@ async fn join(socket: &mut Socket) -> Vec<String> {
         .collect()
 }
 
+async fn next_json_except(socket: &mut Socket, own: &Value) -> Value {
+    loop {
+        let frame = next_json(socket).await;
+        if frame != *own {
+            return frame;
+        }
+    }
+}
+
 fn change(kind: &str, id: &str) -> Value {
-    json!({"type": kind, "topic": ROOM, "member": {"id": id, "info": {"name": id}}})
+    let member = json!([{"id": id, "info": {"name": id}}]);
+    let (joins, leaves) = match kind {
+        "joined" => (member, json!([])),
+        _ => (json!([]), member),
+    };
+    json!({"type": "presence_diff", "topic": ROOM, "joins": joins, "leaves": leaves})
 }
 
 async fn get_text(running: &Running, path: &str) -> String {
@@ -193,10 +215,7 @@ async fn one_uid_on_two_connections_joins_once_and_leaves_once() {
 
     let mut first = connect(&running, "/ws", Some("11")).await;
     assert_eq!(join(&mut first).await, ["11"]);
-    assert_eq!(
-        next_json(&mut observer).await,
-        change("presence_joined", "11")
-    );
+    assert_eq!(next_json(&mut observer).await, change("joined", "11"));
     let mut second = connect(&running, "/ws", Some("11")).await;
     assert_eq!(join(&mut second).await, ["11"]);
 
@@ -206,16 +225,16 @@ async fn one_uid_on_two_connections_joins_once_and_leaves_once() {
     assert_eq!(join(&mut bob).await, ["11", "12"]);
     assert_eq!(
         next_json(&mut observer).await,
-        change("presence_joined", "12"),
+        change("joined", "12"),
         "the second connection and the first close change nothing"
     );
 
     second.close(None).await.expect("close");
+    assert_eq!(next_json(&mut observer).await, change("left", "11"));
     assert_eq!(
-        next_json(&mut observer).await,
-        change("presence_left", "11")
+        next_json_except(&mut bob, &change("joined", "12")).await,
+        change("left", "11")
     );
-    assert_eq!(next_json(&mut bob).await, change("presence_left", "11"));
     running.shutdown().await.expect("shutdown");
 }
 
@@ -225,28 +244,24 @@ async fn join_with_tracks_a_member_that_topic_presence_reads_back() {
     let mut observer = connect(&running, "/ws", None).await;
     join(&mut observer).await;
 
+    // 自己的加入 diff 在跟踪锁外投递，与 handler 随后发出的 tracked 先后不定。
     let mut tracker = connect(&running, "/track", Some("13")).await;
+    let mut seen = [next_text(&mut tracker).await, next_text(&mut tracker).await];
+    if seen[1] == "tracked" {
+        seen.swap(0, 1);
+    }
+    assert_eq!(seen[0], "tracked");
+    let own: Value = serde_json::from_str(&seen[1]).expect("JSON frame");
     assert_eq!(
-        next_json(&mut tracker).await,
-        change("presence_joined", "13"),
+        own,
+        change("joined", "13"),
         "a connection that joined the topic receives its own join"
     );
-    let tracked = tokio::time::timeout(EVENT_LIMIT, tracker.next()).await;
-    match tracked.expect("the tracked text in time") {
-        Some(Ok(Message::Text(text))) => assert_eq!(text.as_str(), "tracked"),
-        other => panic!("expected the tracked text, got {other:?}"),
-    }
-    assert_eq!(
-        next_json(&mut observer).await,
-        change("presence_joined", "13")
-    );
+    assert_eq!(next_json(&mut observer).await, change("joined", "13"));
     assert_eq!(get_text(&running, "/members").await, r#"13={"name":"13"}"#);
 
     tracker.close(None).await.expect("close");
-    assert_eq!(
-        next_json(&mut observer).await,
-        change("presence_left", "13")
-    );
+    assert_eq!(next_json(&mut observer).await, change("left", "13"));
     assert_eq!(get_text(&running, "/members").await, "");
     running.shutdown().await.expect("shutdown");
 }

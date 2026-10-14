@@ -30,7 +30,7 @@ pub use members::{
 pub use plugin::{PresencePlugin, PresenceService};
 pub use runtime::PresenceRuntime;
 pub use tracking::{
-    PresenceChange, PresenceMember, TopicPresence, TopicPresenceListener, MAX_PRESENCE_META_BYTES,
+    PresenceDiff, PresenceMember, TopicPresence, TopicPresenceListener, MAX_PRESENCE_META_BYTES,
     MAX_TRACKED_PRESENCES, MAX_TRACKED_UID_BYTES,
 };
 pub use types::{

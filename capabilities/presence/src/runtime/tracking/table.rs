@@ -187,9 +187,13 @@ impl Table {
                 ))
             })
             .collect();
-        list.sort_unstable_by(|left, right| left.uid.0.cmp(&right.uid.0));
+        let by_uid = |left: &PresenceMember, right: &PresenceMember| left.uid.0.cmp(&right.uid.0);
         let truncated = list.len() > limit;
-        list.truncate(limit);
+        if truncated {
+            list.select_nth_unstable_by(limit, by_uid);
+            list.truncate(limit);
+        }
+        list.sort_unstable_by(by_uid);
         TopicPresence {
             members: list,
             truncated,

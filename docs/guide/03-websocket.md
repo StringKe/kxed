@@ -304,8 +304,10 @@ App::new()
 | 帧 | 时机 |
 | --- | --- |
 | `{"type":"presence_state","topic":"presence.room.42","members":[{"id":"alice","info":{"name":"Alice"}}],"truncated":false}` | 每次订阅成功后发给这条连接，`here` 收到 `members` |
-| `{"type":"presence_joined","topic":"presence.room.42","member":{"id":"bob","info":{"name":"Bob"}}}` | 这个 uid 在全集群的第一条连接加入，`joining` 收到 `member` |
-| `{"type":"presence_left","topic":"presence.room.42","member":{"id":"bob","info":{"name":"Bob"}}}` | 这个 uid 的最后一条连接离开，或它所在的进程崩溃后被移出集群，`leaving` 收到 `member` |
+| `{"type":"presence_diff","topic":"presence.room.42","joins":[{"id":"bob","info":{"name":"Bob"}}],"leaves":[]}` | uid 在全集群的第一条连接加入时进 `joins`，最后一条连接离开、或它所在的进程崩溃后被移出集群时进 `leaves`；客户端先处理 `leaves` 再处理 `joins`，每个成员各调用一次 `leaving` 或 `joining` |
+
+- 一次进程离开、连接关闭或对端同步的全部变化，在每个 topic 合成一帧 `presence_diff`，大房间里一个进程崩溃不会给每个订阅者发几千帧。
+- 发送队列满、收不下 diff 的连接会被关闭，`KxedChannels` 重连后重新订阅，由 `presence_state` 纠正成员表，不会留下已离开的成员。自己写的 `Ws` handler 用 `join` 或 `join_with` 加入 `presence.` 开头的 topic 时同样适用，要按退避重连。
 
 - 同一用户开多个标签页或连到不同进程，只产生一次加入，全部关闭后产生一次离开。
 - 匿名连接可以订阅并看到成员表，不会被登记为成员。

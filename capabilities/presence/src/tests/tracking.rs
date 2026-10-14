@@ -1,34 +1,51 @@
 //! 单进程的成员跟踪：uid 级的加入与离开、元数据、上限与关闭后的结论。
 
 use super::*;
+use crate::tracking::PresenceChange;
 use crate::{
-    PresenceChange, PresenceMember, TopicMembersError, TopicPresence, TopicPresenceListener,
+    PresenceDiff, PresenceMember, TopicMembersError, TopicPresence, TopicPresenceListener,
     MAX_PRESENCE_META_BYTES, MAX_TOPIC_NAME_BYTES, MAX_TRACKED_PRESENCES, MAX_TRACKED_UID_BYTES,
 };
 use parking_lot::Mutex;
 
-/// 宿主 listener 的替身，按收到的顺序记下每一次变化。
+/// 宿主 listener 的替身，按收到的顺序记下每一个 diff。
 #[derive(Default)]
-pub(super) struct Recorder(Mutex<Vec<(String, PresenceChange)>>);
+pub(super) struct Recorder(Mutex<Vec<PresenceDiff>>);
 
 impl Recorder {
-    pub(super) fn changes(&self, topic: &str) -> Vec<PresenceChange> {
+    pub(super) fn diffs(&self, topic: &str) -> Vec<PresenceDiff> {
         self.0
             .lock()
             .iter()
-            .filter(|(seen, _)| seen == topic)
-            .map(|(_, change)| change.clone())
+            .filter(|diff| &*diff.topic == topic)
+            .cloned()
             .collect()
+    }
+
+    /// 按接收方的应用顺序展开：每个 diff 先 `leaves` 后 `joins`。
+    pub(super) fn changes(&self, topic: &str) -> Vec<PresenceChange> {
+        self.diffs(topic).into_iter().flat_map(flatten).collect()
     }
 
     fn take(&self) -> Vec<(String, PresenceChange)> {
         std::mem::take(&mut *self.0.lock())
+            .into_iter()
+            .flat_map(|diff| {
+                let topic = diff.topic.to_string();
+                flatten(diff).map(move |change| (topic.clone(), change))
+            })
+            .collect()
     }
 }
 
+fn flatten(diff: PresenceDiff) -> impl Iterator<Item = PresenceChange> {
+    let leaves = diff.leaves.into_iter().map(PresenceChange::Left);
+    leaves.chain(diff.joins.into_iter().map(PresenceChange::Joined))
+}
+
 impl TopicPresenceListener for Recorder {
-    fn presence_changed(&self, topic: &str, change: &PresenceChange) {
-        self.0.lock().push((topic.to_owned(), change.clone()));
+    fn presence_changed(&self, diff: &PresenceDiff) {
+        self.0.lock().push(diff.clone());
     }
 }
 

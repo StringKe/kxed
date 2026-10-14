@@ -1,5 +1,5 @@
 //! 两个真实进程组网后 SIGKILL 其中一个：存活进程上的 presence topic 订阅者收到崩溃进程名下成员的
-//! `presence_left`，`topic_presence` 的成员表随之移除它。子进程是本测试 binary 的 `node` 用例。
+//! `presence_diff` 离开，`topic_presence` 的成员表随之移除它。子进程是本测试 binary 的 `node` 用例。
 
 use futures_util::StreamExt;
 use kxed::app::AddrFile;
@@ -231,7 +231,12 @@ async fn next_json(socket: &mut Socket) -> Value {
 }
 
 fn change(kind: &str) -> Value {
-    json!({"type": kind, "topic": ROOM, "member": {"id": "crashed", "info": {"name": "crashed"}}})
+    let member = json!([{"id": "crashed", "info": {"name": "crashed"}}]);
+    let (joins, leaves) = match kind {
+        "joined" => (member, json!([])),
+        _ => (json!([]), member),
+    };
+    json!({"type": "presence_diff", "topic": ROOM, "joins": joins, "leaves": leaves})
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -246,7 +251,7 @@ async fn a_sigkilled_process_leaves_presence_on_the_surviving_process() {
     until_text(&mut observer, "watching").await;
     let mut tracker = connect(&crashed, "/track").await;
     until_text(&mut tracker, "tracked").await;
-    assert_eq!(next_json(&mut observer).await, change("presence_joined"));
+    assert_eq!(next_json(&mut observer).await, change("joined"));
     assert_eq!(
         get_text(survivor.http(), "/members").await,
         r#"crashed={"name":"crashed"}"#
@@ -254,7 +259,7 @@ async fn a_sigkilled_process_leaves_presence_on_the_surviving_process() {
 
     // SIGKILL 不撤销跟踪也不宣告 Departing，存活进程只能等 membership 判死后移除这名成员。
     drop(crashed);
-    assert_eq!(next_json(&mut observer).await, change("presence_left"));
+    assert_eq!(next_json(&mut observer).await, change("left"));
     assert_eq!(get_text(survivor.http(), "/members").await, "");
     drop(tracker);
 }

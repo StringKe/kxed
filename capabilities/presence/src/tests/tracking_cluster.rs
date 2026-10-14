@@ -3,7 +3,8 @@
 use super::support::NetworkMailbox;
 use super::tracking::{meta, Recorder};
 use super::*;
-use crate::{PresenceChange, PresenceMember};
+use crate::tracking::PresenceChange;
+use crate::PresenceMember;
 
 const ROOM: &str = "presence.room";
 const BARRIER: &str = "presence.barrier";
@@ -100,28 +101,29 @@ async fn a_member_on_both_processes_joins_once_and_leaves_with_its_last_connecti
         "B never saw A's barrier",
     )
     .await;
+    // listener 在出锁后调用，副本先于回调更新，所以按回调结果等待。
+    let joined = vec![PresenceChange::Joined(member.clone())];
     for process in [&a, &b] {
-        assert_eq!(
-            process.recorder.changes(ROOM),
-            vec![PresenceChange::Joined(member.clone())]
-        );
+        wait_until(
+            || process.recorder.changes(ROOM) == joined,
+            "alice joined once",
+        )
+        .await;
         assert_eq!(uids(&process.presence, ROOM), vec![alice.clone()]);
     }
 
     b.presence.untrack_connection(b_conn);
-    wait_until(
-        || uids(&a.presence, ROOM).is_empty(),
-        "A never saw alice's last connection leave",
-    )
-    .await;
+    let left = vec![
+        PresenceChange::Joined(member.clone()),
+        PresenceChange::Left(member.clone()),
+    ];
     for process in [&a, &b] {
-        assert_eq!(
-            process.recorder.changes(ROOM),
-            vec![
-                PresenceChange::Joined(member.clone()),
-                PresenceChange::Left(member.clone())
-            ]
-        );
+        wait_until(
+            || process.recorder.changes(ROOM) == left,
+            "alice left once with her last connection",
+        )
+        .await;
+        assert!(uids(&process.presence, ROOM).is_empty());
     }
     stop([a, b]).await;
 }
@@ -146,10 +148,11 @@ async fn a_lost_update_is_repaired_from_the_owner_snapshot() {
     .await;
     // 没有后续增量时，A 的周期摘要让 B 发现缺口并索要快照。
     wait_until(
-        || uids(&b.presence, ROOM) == vec![carol.clone()],
+        || !b.recorder.changes(ROOM).is_empty(),
         "B never recovered carol",
     )
     .await;
+    assert_eq!(uids(&b.presence, ROOM), vec![carol.clone()]);
     let member = PresenceMember::new(carol, meta(r#"{"seat":3}"#));
     assert_eq!(
         b.recorder.changes(ROOM),
@@ -162,26 +165,37 @@ async fn a_lost_update_is_repaired_from_the_owner_snapshot() {
     stop([a, b]).await;
 }
 
+/// 超过客户端出站队列（256 帧）的成员数：逐条投递时订阅者会丢帧，合帧后只有一帧。
+const CROWD: usize = 300;
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn members_of_a_crashed_process_leave_once_membership_removes_it() {
+async fn members_of_a_crashed_process_leave_in_one_diff_once_membership_removes_it() {
     let (a, b) = pair().await;
-    let bob = Uid::from("bob");
-    b.presence
-        .track(ROOM, b.presence.conns.alloc(), bob.clone(), meta("null"))
-        .unwrap();
-    wait_until(
-        || uids(&a.presence, ROOM) == vec![bob.clone()],
-        "A never saw bob",
-    )
-    .await;
+    let crowd: Vec<Uid> = (0..CROWD)
+        .map(|index| Uid::from(format!("user-{index:03}")))
+        .collect();
+    for uid in &crowd {
+        b.presence
+            .track(ROOM, b.presence.conns.alloc(), uid.clone(), meta("null"))
+            .unwrap();
+    }
+    let crowd_on_a = || {
+        let here = a.presence.topic_presence(ROOM, CROWD).unwrap();
+        here.members.len() == CROWD && !here.truncated
+    };
+    wait_until(crowd_on_a, "A never saw the whole crowd").await;
 
     // emergency_stop 不撤销跟踪也不宣告 Departing，A 只能等 membership 判死。
     let b_node = b.fabric.local_id();
     b.fabric.emergency_stop();
-    let left = PresenceChange::Left(PresenceMember::new(bob, meta("null")));
     wait_until(
-        || a.recorder.changes(ROOM).contains(&left),
-        "A never announced bob leaving",
+        || {
+            a.recorder
+                .diffs(ROOM)
+                .iter()
+                .any(|diff| !diff.leaves.is_empty())
+        },
+        "A never announced the crowd leaving",
     )
     .await;
     assert!(
@@ -189,6 +203,27 @@ async fn members_of_a_crashed_process_leave_once_membership_removes_it() {
         "the leave follows the membership removal"
     );
     assert!(uids(&a.presence, ROOM).is_empty());
+    let leaving: Vec<_> = a
+        .recorder
+        .diffs(ROOM)
+        .into_iter()
+        .filter(|diff| !diff.leaves.is_empty())
+        .collect();
+    assert_eq!(leaving.len(), 1, "the whole crowd leaves in one diff");
+    assert!(leaving[0].joins.is_empty());
+    let mut left: Vec<Uid> = leaving[0].leaves.iter().map(|m| m.uid.clone()).collect();
+    left.sort_by(|x, y| x.0.cmp(&y.0));
+    assert_eq!(left, crowd);
+    let joined = a
+        .recorder
+        .changes(ROOM)
+        .into_iter()
+        .filter(|change| matches!(change, PresenceChange::Joined(_)));
+    assert_eq!(
+        joined.count(),
+        CROWD,
+        "every member joined exactly once before"
+    );
 
     a.presence.shutdown().await.unwrap();
     a.fabric.shutdown().await;

@@ -6,10 +6,10 @@
   const NO_RECONNECT = new Set([4001, 1008]);
   const BASE_DELAY_MS = 500;
   const MAX_DELAY_MS = 30000;
-  const PRESENCE_FRAMES = new Set(["presence_state", "presence_joined", "presence_left"]);
+  const PRESENCE_FRAMES = new Set(["presence_state", "presence_diff"]);
 
   // presence channel 的成员表：here 在每次订阅成功后给出全量，joining、leaving 只在成员第一次出现与最后一次消失时触发。
-  // 全量到达之前的增量先缓存，全量之后按序重放，重复的加入与离开在这里被吸收。
+  // 全量到达之前的 diff 先缓存，全量之后按序重放，重复的加入与离开在这里被吸收。
   class PresenceChannel {
     constructor(topic) {
       this.topic = topic;
@@ -57,17 +57,22 @@
       }
     }
 
+    // 同一 uid 可能先离开再加入，所以先应用 leaves 再应用 joins。
     change(message) {
       if (!this.synced) {
         this.pending.push(message);
         return;
       }
-      const { member } = message;
-      if (message.type === "presence_joined" && !this.byId.has(member.id)) {
-        this.byId.set(member.id, member);
-        this.emit("joining", member);
-      } else if (message.type === "presence_left" && this.byId.delete(member.id)) {
-        this.emit("leaving", member);
+      for (const member of message.leaves) {
+        if (this.byId.delete(member.id)) {
+          this.emit("leaving", member);
+        }
+      }
+      for (const member of message.joins) {
+        if (!this.byId.has(member.id)) {
+          this.byId.set(member.id, member);
+          this.emit("joining", member);
+        }
       }
     }
 

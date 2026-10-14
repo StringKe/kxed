@@ -1,5 +1,5 @@
 //! presence channel：第一段是 `presence` 的 topic（Laravel 的 `presence-` 前缀）经 `kxed::net::channels()` 订阅时，
-//! 带身份的连接登记为成员，订阅者收到 `presence_state` 全量与 `presence_joined`、`presence_left` 增量。帧格式见同目录 README。
+//! 带身份的连接登记为成员，订阅者收到 `presence_state` 全量与 `presence_diff` 增量。帧格式见同目录 README。
 
 use crate::connection::ConnectionWire;
 use crate::topic::TopicFanout;
@@ -10,14 +10,15 @@ use futures_util::future::BoxFuture;
 use kxed_core::{ChannelCtx, Ws};
 use kxed_fabric::{ConnId, Uid};
 use kxed_presence::{
-    PresenceChange, PresenceMember, TopicPresence, TopicPresenceListener, MAX_TOPIC_MEMBERS,
+    FrameSendError, FrameSink, PresenceDiff, PresenceMember, TopicPresence, TopicPresenceListener,
+    MAX_TOPIC_MEMBERS,
 };
 use std::future::Future;
 use std::sync::Arc;
 
 const PRESENCE_PREFIX: &str = "presence.";
-/// 全量帧给信封与 `truncated` 留出的字节，成员写到这里为止，其余按截断报告。
-const STATE_FRAME_RESERVE: usize = 256;
+/// 帧给信封、`truncated` 与空数组留出的字节，成员写到这里为止。
+const FRAME_RESERVE: usize = 256;
 
 type Resolver =
     Arc<dyn Fn(ChannelCtx) -> BoxFuture<'static, Result<serde_json::Value, AppErr>> + Send + Sync>;
@@ -85,8 +86,8 @@ async fn subscribed(ws: &Ws, topic: &str) -> Result<(), AppErr> {
     Ok(())
 }
 
-/// 把 Presence 的成员变化投给本机这个 topic 的 WebSocket 成员。每个进程都持有全集群副本，只投本机即可；
-/// 发送队列满的连接错过这一帧，客户端在重新订阅时由 `presence_state` 纠正。
+/// 把 Presence 的成员变化投给本机这个 topic 的 WebSocket 成员。每个进程都持有全集群副本，只投本机即可。
+/// 发送队列满的连接错过的增量无法补发，直接关闭它：客户端重连后重新订阅，由 `presence_state` 纠正成员表。
 pub(crate) struct PresenceFrames {
     topics: TopicFanout,
 }
@@ -98,23 +99,35 @@ impl PresenceFrames {
 }
 
 impl TopicPresenceListener for PresenceFrames {
-    fn presence_changed(&self, topic: &str, change: &PresenceChange) {
-        let Some(text) = change_text(topic, change) else {
+    fn presence_changed(&self, diff: &PresenceDiff) {
+        let snapshot = self.topics.snapshot(&diff.topic);
+        if !snapshot.has_websocket() {
             return;
-        };
-        let snapshot = self.topics.snapshot(topic);
+        }
+        let texts = diff_texts(diff);
         for sink in snapshot.connections().values() {
-            if matches!(sink.wire, ConnectionWire::WebSocket) {
-                let _ = sink.sender.try_send_local_websocket_text(text.clone());
+            if !matches!(sink.wire, ConnectionWire::WebSocket) {
+                continue;
+            }
+            for text in &texts {
+                let sent = sink.sender.try_send_local_websocket_text(text.clone());
+                if sent == Err(FrameSendError::Full) {
+                    FrameSink::close(&sink.sender);
+                    break;
+                }
             }
         }
     }
 }
 
+fn frame_budget(topic: &str) -> usize {
+    crate::protocol::MAX_WEBSOCKET_PAYLOAD
+        .saturating_sub(FRAME_RESERVE)
+        .saturating_sub(topic.len().saturating_mul(6))
+}
+
 pub(crate) fn state_text(topic: &str, presence: &TopicPresence) -> Utf8Bytes {
-    let budget = crate::protocol::MAX_WEBSOCKET_PAYLOAD
-        .saturating_sub(STATE_FRAME_RESERVE)
-        .saturating_sub(topic.len().saturating_mul(6));
+    let budget = frame_budget(topic);
     let mut members = String::new();
     let mut truncated = presence.truncated;
     for member in &presence.members {
@@ -134,16 +147,37 @@ pub(crate) fn state_text(topic: &str, presence: &TopicPresence) -> Utf8Bytes {
     ))
 }
 
-pub(crate) fn change_text(topic: &str, change: &PresenceChange) -> Option<Utf8Bytes> {
-    let (kind, member) = match change {
-        PresenceChange::Joined(member) => ("presence_joined", member),
-        PresenceChange::Left(member) => ("presence_left", member),
-        _ => return None,
-    };
-    let (topic, member) = (json_string(topic), member_json(member));
-    Some(Utf8Bytes::from(format!(
-        r#"{{"type":"{kind}","topic":{topic},"member":{member}}}"#
-    )))
+/// 通常是一帧。装不下时切成多帧，`leaves` 全部排在 `joins` 之前，客户端逐帧先删后加的结果与一帧相同。
+pub(crate) fn diff_texts(diff: &PresenceDiff) -> Vec<Utf8Bytes> {
+    let budget = frame_budget(&diff.topic);
+    let topic = json_string(&diff.topic);
+    let entries = (diff.leaves.iter().map(|member| (false, member)))
+        .chain(diff.joins.iter().map(|member| (true, member)));
+    let mut texts = Vec::new();
+    let (mut joins, mut leaves) = (String::new(), String::new());
+    for (joined, member) in entries {
+        let entry = member_json(member);
+        let used = joins.len() + leaves.len();
+        if used > 0 && used + entry.len() + 2 > budget {
+            texts.push(diff_text(&topic, &joins, &leaves));
+            (joins, leaves) = (String::new(), String::new());
+        }
+        let side = if joined { &mut joins } else { &mut leaves };
+        if !side.is_empty() {
+            side.push(',');
+        }
+        side.push_str(&entry);
+    }
+    if !joins.is_empty() || !leaves.is_empty() {
+        texts.push(diff_text(&topic, &joins, &leaves));
+    }
+    texts
+}
+
+fn diff_text(topic: &str, joins: &str, leaves: &str) -> Utf8Bytes {
+    Utf8Bytes::from(format!(
+        r#"{{"type":"presence_diff","topic":{topic},"joins":[{joins}],"leaves":[{leaves}]}}"#
+    ))
 }
 
 /// `info` 是 Presence 校验过的 JSON 文本，原样嵌入；uid 按 UTF-8 写成 `id` 字符串。
@@ -167,15 +201,20 @@ mod tests {
 
     #[test]
     fn frames_embed_the_member_info_as_json() {
-        let joined = PresenceChange::Joined(member("alice", r#"{"name":"Alice"}"#));
-        assert_eq!(
-            change_text("presence.room", &joined).unwrap().as_str(),
-            r#"{"type":"presence_joined","topic":"presence.room","member":{"id":"alice","info":{"name":"Alice"}}}"#
+        let diff = PresenceDiff::new(
+            "presence.room",
+            vec![member("alice", r#"{"name":"Alice"}"#)],
+            vec![member("bob", "null")],
         );
-        let left = PresenceChange::Left(member("bob", "null"));
+        let texts: Vec<String> = diff_texts(&diff)
+            .iter()
+            .map(|text| text.as_str().to_owned())
+            .collect();
         assert_eq!(
-            change_text("presence.room", &left).unwrap().as_str(),
-            r#"{"type":"presence_left","topic":"presence.room","member":{"id":"bob","info":null}}"#
+            texts,
+            [
+                r#"{"type":"presence_diff","topic":"presence.room","joins":[{"id":"alice","info":{"name":"Alice"}}],"leaves":[{"id":"bob","info":null}]}"#
+            ]
         );
         let state = TopicPresence {
             members: vec![member("alice", "1"), member("bob", "2")],
@@ -204,6 +243,73 @@ mod tests {
         let value: serde_json::Value = serde_json::from_str(text.as_str()).unwrap();
         assert_eq!(value["truncated"], true);
         assert!(!value["members"].as_array().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_diff_larger_than_one_frame_sends_every_leave_before_any_join() {
+        let info = format!("\"{}\"", "x".repeat(500));
+        let crowd = |prefix: &str| -> Vec<PresenceMember> {
+            (0..200)
+                .map(|index| member(&format!("{prefix}-{index}"), &info))
+                .collect()
+        };
+        let diff = PresenceDiff::new("presence.room", crowd("in"), crowd("out"));
+        let frames: Vec<serde_json::Value> = diff_texts(&diff)
+            .iter()
+            .inspect(|text| assert!(text.as_str().len() <= crate::protocol::MAX_WEBSOCKET_PAYLOAD))
+            .map(|text| serde_json::from_str(text.as_str()).unwrap())
+            .collect();
+        assert!(frames.len() > 1);
+        let ids = |side: &str| -> Vec<String> {
+            let members = frames
+                .iter()
+                .flat_map(|frame| frame[side].as_array().unwrap());
+            members
+                .map(|member| member["id"].as_str().unwrap().to_owned())
+                .collect()
+        };
+        assert_eq!(ids("leaves").len(), 200);
+        assert_eq!(ids("joins").len(), 200);
+        let first_join = frames
+            .iter()
+            .position(|frame| !frame["joins"].as_array().unwrap().is_empty());
+        let last_leave = frames
+            .iter()
+            .rposition(|frame| !frame["leaves"].as_array().unwrap().is_empty());
+        assert!(
+            last_leave <= first_join,
+            "a later frame never removes a member an earlier frame added"
+        );
+    }
+
+    #[test]
+    fn a_subscriber_whose_queue_is_full_is_closed_instead_of_missing_a_diff() {
+        use crate::connection::{ConnectionTermination, TopicSink};
+        use crate::outbound::ClientFrameSender;
+        let topics = TopicFanout::new(16);
+        let frames = PresenceFrames::new(topics.clone());
+        let termination = ConnectionTermination::new();
+        let (sender, _receiver) = ClientFrameSender::channel(
+            Arc::new(tokio::sync::Semaphore::new(1 << 20)),
+            termination.clone(),
+        );
+        let sink = TopicSink {
+            sender: sender.clone(),
+            wire: ConnectionWire::WebSocket,
+        };
+        topics.join("presence.room", 1, sink).unwrap();
+        let diff = PresenceDiff::new("presence.room", Vec::new(), vec![member("bob", "null")]);
+        frames.presence_changed(&diff);
+        assert!(!termination.is_requested(), "a diff that fits is queued");
+        while sender
+            .try_send_local_websocket_text(Utf8Bytes::from_static("filler"))
+            .is_ok()
+        {}
+        frames.presence_changed(&diff);
+        assert!(
+            termination.is_requested(),
+            "a subscriber that cannot take the diff reconnects and resyncs from presence_state"
+        );
     }
 
     #[test]

@@ -2119,7 +2119,7 @@ push 返回 `Ok` 与 broadcast 成功表示源进程的有界发送路径以及�
 
 push 与 broadcast 是无序、无 fence、无补偿的尽力投递。Resident 归属迁移期间旧 owner 的 `deactivate` 与新 owner 的 `activate` 可以各自 push，两批帧经不同 mesh session 到达持有连接的进程，顺序不确定。需要顺序或去重的业务必须在 payload 内自带单调序号，框架不提供。
 
-成员跟踪的变更按每进程序号经 Presence 控制 topic 增量发给全部 live 成员；接收方发现序号缺口或每秒一次的摘要不一致时向发送方要整表快照，漏投在约 1 秒到数秒内修复。进程崩溃、被 membership 移出或换代后，其余进程在下一个 reconcile 周期（250ms）丢弃它名下的登记，只在那里有连接的 uid 各产生一次离开；离开延迟的上界是 membership 判死时间（由 `fabric.detector.phi_threshold` 与 `fabric.detector.gossip_interval` 决定）加 250ms。presence 帧只投给 WebSocket 连接，发送队列满的连接错过的增量在重新订阅时由 `presence_state` 纠正。
+成员跟踪的变更按每进程序号经 Presence 控制 topic 增量发给全部 live 成员；接收方发现序号缺口或每秒一次的摘要不一致时向发送方要整表快照，漏投在约 1 秒到数秒内修复。进程崩溃、被 membership 移出或换代后，其余进程在下一个 reconcile 周期（250ms）丢弃它名下的登记，只在那里有连接的 uid 各产生一次离开；离开延迟的上界是 membership 判死时间（由 `fabric.detector.phi_threshold` 与 `fabric.detector.gossip_interval` 决定）加 250ms。presence 帧只投给 WebSocket 连接；一次操作的变化在每个 topic 合成一帧 `presence_diff`（先 `leaves` 后 `joins`），发送队列满、收不下 diff 的连接被关闭，客户端重连后由 `presence_state` 纠正成员表。
 
 ## 9. Resident：有状态长期实体
 

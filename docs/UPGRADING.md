@@ -21,7 +21,7 @@
 | Event | [events](#events)、[event-on-default](#event-on-default)、[emit-local-busy](#emit-local-busy)、[durable-handler-missing](#durable-handler-missing)；已并入 events 的 [durable-emit](#durable-emit)、[durable-payload-limit](#durable-payload-limit)、[emit-durable-fanout](#emit-durable-fanout)、[emit-unified](#emit-unified)、[command-process-emit](#command-process-emit)；分别并入 events 与 broadcast-error 的 [event-publishing](#event-publishing) |
 | dispatch、push 与 broadcast | [dispatch-no-executor](#dispatch-no-executor)、[call-retry-run](#call-retry-run)、[push](#push)、[broadcast-error](#broadcast-error)；已并入 push 的 [push-offline](#push-offline) |
 | Resident | [resident-ref](#resident-ref)、[resident-call-future](#resident-call-future)、[resident-not-registered](#resident-not-registered)、[resident-activate-class](#resident-activate-class)、[resident-error-inherent-methods](#resident-error-inherent-methods)、[resident-not-declared](#resident-not-declared)、[resident-deactivate-ctx](#resident-deactivate-ctx)、[resident-result-alias](#resident-result-alias)、[resident-interrupted](#resident-interrupted) |
-| Presence | [topic-members-busy](#topic-members-busy)、[channel-rules](#channel-rules)、[presence-tracking](#presence-tracking) |
+| Presence | [topic-members-busy](#topic-members-busy)、[channel-rules](#channel-rules)、[presence-tracking](#presence-tracking)、[presence-diff](#presence-diff) |
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind)、[fabric-standalone-key](#fabric-standalone-key)、[node-stat-kind](#node-stat-kind) |
 | Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result)、[guard-access-async](#guard-access-async)、[require-identity-async](#require-identity-async)、[auth-store-async](#auth-store-async)、[session-backend-async](#session-backend-async)、[backend-explicit](#backend-explicit)、[session-database-one-way](#session-database-one-way)、[session-key-digest](#session-key-digest)、[auth-token-default-abilities](#auth-token-default-abilities)、[authz-path-methods](#authz-path-methods)、[session-cookie-app-key](#session-cookie-app-key)、[auth-remember-hash](#auth-remember-hash)、[webhook-schemes](#webhook-schemes)；已并入 require-identity-async 的 [ws-identity-revalidation](#ws-identity-revalidation)、[identity-revalidation-initiator](#identity-revalidation-initiator)；已并入 session-database-one-way 的 [session-backend-database](#session-backend-database) |
@@ -5887,3 +5887,17 @@ rg -n '\b(down|up)\b.*(--force|--json)|kxed-maintenance|task_storage_unavailable
 
 - 多进程部署在每个进程的配置里显式写 `tasks.storage.url`，取共享的 PostgreSQL、MySQL、TiDB、Redis 或 Valkey，可以与 `database.url` 相同；写好后 `down` 输出 `scope shared`。
 - 单进程部署不用改，输出的 `scope local` 与 stderr 的 `note:` 写明只作用于本机。
+
+## presence-diff
+
+引入提交：Unreleased
+
+presence channel 的增量帧 `presence_joined` 与 `presence_left` 合并为 `presence_diff`，对应 Phoenix 的 `presence_diff`：`{"type":"presence_diff","topic":..,"joins":[..],"leaves":[..]}`。一次操作（进程离开、对端快照、连接关闭）的变化在每个 topic 合成一帧，同一 uid 先离开后加入时两边各有一项，接收方先应用 `leaves` 再应用 `joins`；超过 64KiB 时切成多帧，`leaves` 全部在 `joins` 之前。发送队列满、收不下 diff 的连接被关闭（不带 close code），客户端重连后由 `presence_state` 纠正成员表，原来这类连接静默丢帧并留下已离开的成员。关闭范围是这个 topic 的全部 WebSocket 连接，包括自定义 `Ws` handler 经 `join` 或 `join_with` 加入 `presence.` 开头 topic 的连接；进程出站字节紧张时，积压达到公平份额的连接同样按收不下处理。
+
+用 `KxedChannels`（`channels_script` 提供的脚本）的应用不需要改动，`here`、`joining`、`leaving` 回调不变。自己解析这些帧的客户端改为读 `joins` 与 `leaves` 两个数组，并在连接被关闭后按退避重连、重新订阅。
+
+`kxed-presence`：`TopicPresenceListener::presence_changed(&self, topic, &PresenceChange)` 改为 `presence_changed(&self, &PresenceDiff)`，`PresenceDiff` 带 `topic`、`joins`、`leaves`；`PresenceChange` 不再公开。listener 改在跟踪锁外串行调用，仍按发生顺序，实现仍只能非阻塞入队。只有直接组装 `PresenceRuntime` 并实现自己 listener 的宿主受影响。
+
+```bash
+rg -n 'presence_joined|presence_left|PresenceChange|presence_changed' -g '*.rs' -g '*.js' -g '*.ts'
+```

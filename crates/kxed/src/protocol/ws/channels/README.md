@@ -31,9 +31,8 @@ presence channel 的服务端帧：
 | 帧 | 时机 |
 |---|---|
 | `{"type":"presence_state","topic":"presence.room.1","members":[{"id":"alice","info":{..}}],"truncated":false}` | 每次订阅成功后发给这条连接，`members` 每个 uid 一项、按 uid 字节序，装不进一帧或超过 1024 个时 `truncated` 为 `true` |
-| `{"type":"presence_joined","topic":"presence.room.1","member":{"id":"bob","info":null}}` | uid 在这个 topic 的第一条连接登记，不论在哪个进程 |
-| `{"type":"presence_left","topic":"presence.room.1","member":{"id":"bob","info":null}}` | uid 的最后一条连接撤销，或它所在的进程离开 membership |
+| `{"type":"presence_diff","topic":"presence.room.1","joins":[{"id":"bob","info":null}],"leaves":[]}` | uid 在这个 topic 的第一条连接登记（不论在哪个进程）时进 `joins`，最后一条连接撤销或它所在的进程离开 membership 时进 `leaves` |
 
-`id` 是成员的 subject，`info` 是 `App::presence_info` 的返回值，没有登记时为 `null`。增量帧可能早于全量帧到达，客户端先缓存，收到全量后按序重放；发送队列满的连接会错过增量帧，重新订阅时由全量纠正。只有 WebSocket 连接收到这些帧。
+`id` 是成员的 subject，`info` 是 `App::presence_info` 的返回值，没有登记时为 `null`。Presence 把一次操作（进程离开、对端快照、连接关闭）的变化在每个 topic 合成一个 diff，同一 uid 先离开后加入时两边各有一项，客户端先应用 `leaves` 再应用 `joins`；超过一帧（64KiB）时切成多帧，`leaves` 全部在 `joins` 之前。diff 可能早于全量帧到达，客户端先缓存，收到全量后按序重放。发送队列满、收不下 diff 的连接被关闭，`KxedChannels` 重连后重新订阅，由全量纠正成员表；进程出站字节紧张时积压达到公平份额的连接同样被关闭，一个 diff 合计超过连接的 1MiB 出站上限时全部订阅者都会重连。只有 WebSocket 连接收到这些帧，自定义 `Ws` handler 加入 `presence.` 开头 topic 的连接也在其中。
 
 写法、帧格式与浏览器客户端见 [WebSocket 教程的频道与浏览器客户端](../../../../../../docs/guide/03-websocket.md#频道与浏览器客户端)，合同见 [SPEC 第 5.2 节](../../../../../../docs/SPEC.md#52-websocket)与[第 8 节](../../../../../../docs/SPEC.md#8-presencepush-和-broadcast)，多进程语义见 [kxed-presence 的成员跟踪](../../../../../../capabilities/presence/README.md#成员跟踪)。

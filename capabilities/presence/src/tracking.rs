@@ -6,6 +6,7 @@ use bytes::Bytes;
 use kxed_fabric::{Reject, Uid, MAX_PAYLOAD};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 
 /// 每个跟踪条目的元数据（一段 JSON 文本）的字节上限。
 pub const MAX_PRESENCE_META_BYTES: usize = 512;
@@ -38,10 +39,33 @@ impl PresenceMember {
 
 /// uid 级的成员变化：同一 uid 的第二条连接加入或其中一条离开都不产生变化。
 #[derive(Clone, Debug, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum PresenceChange {
+pub(crate) enum PresenceChange {
     Joined(PresenceMember),
     Left(PresenceMember),
+}
+
+/// 一个 topic 的一批成员变化，对应 Phoenix 的 `presence_diff`。批内先加入后离开的 uid 相互抵消，
+/// 先离开后加入的两边各有一项，所以接收方先应用 `leaves` 再应用 `joins`。
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct PresenceDiff {
+    pub topic: Arc<str>,
+    pub joins: Vec<PresenceMember>,
+    pub leaves: Vec<PresenceMember>,
+}
+
+impl PresenceDiff {
+    pub fn new(
+        topic: impl Into<Arc<str>>,
+        joins: Vec<PresenceMember>,
+        leaves: Vec<PresenceMember>,
+    ) -> Self {
+        Self {
+            topic: topic.into(),
+            joins,
+            leaves,
+        }
+    }
 }
 
 /// `topic_presence` 的结果，`members` 按 uid 字节序排列。
@@ -52,10 +76,10 @@ pub struct TopicPresence {
     pub truncated: bool,
 }
 
-/// 宿主接收成员变化，例如把它转成客户端帧投给本机的 topic 成员。
-/// 在 Presence 的跟踪锁内按发生顺序调用：实现只能非阻塞入队，不能回调 `track` 或 `untrack`。
+/// 宿主接收成员变化，例如把它转成客户端帧投给本机的 topic 成员。在跟踪锁外按发生顺序串行调用，
+/// 一次操作（进程离开、对端快照、连接关闭）在每个 topic 至多产生一个 diff；实现只能非阻塞入队。
 pub trait TopicPresenceListener: Send + Sync + 'static {
-    fn presence_changed(&self, topic: &str, change: &PresenceChange);
+    fn presence_changed(&self, diff: &PresenceDiff);
 }
 
 /// 一个被跟踪的 (topic, 连接) 条目，也是它在 wire 上的形状。

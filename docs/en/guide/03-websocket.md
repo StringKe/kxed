@@ -304,8 +304,10 @@ App::new()
 | Frame | When |
 | --- | --- |
 | `{"type":"presence_state","topic":"presence.room.42","members":[{"id":"alice","info":{"name":"Alice"}}],"truncated":false}` | Sent to this connection after every successful subscription; `here` receives `members` |
-| `{"type":"presence_joined","topic":"presence.room.42","member":{"id":"bob","info":{"name":"Bob"}}}` | The uid's first connection anywhere in the cluster joins; `joining` receives `member` |
-| `{"type":"presence_left","topic":"presence.room.42","member":{"id":"bob","info":{"name":"Bob"}}}` | The uid's last connection leaves, or its process crashed and was removed from the cluster; `leaving` receives `member` |
+| `{"type":"presence_diff","topic":"presence.room.42","joins":[{"id":"bob","info":{"name":"Bob"}}],"leaves":[]}` | A uid enters `joins` when its first connection anywhere in the cluster joins, and `leaves` when its last connection leaves or its process crashed and was removed from the cluster; the client applies `leaves` before `joins` and calls `leaving` or `joining` once per member |
+
+- All changes from one process departure, connection close or peer sync are merged into one `presence_diff` frame per topic, so a crashed process in a large room does not send thousands of frames to every subscriber.
+- A connection whose send queue is full and cannot take a diff is closed; `KxedChannels` reconnects, subscribes again and `presence_state` corrects the member list, so no departed member is left behind. The same applies to your own `Ws` handler that joins a topic starting with `presence.` through `join` or `join_with`; it should reconnect with backoff.
 
 - One user with several tabs, or connected to different processes, produces one join, and one leave after all of them close.
 - Anonymous connections can subscribe and see the member list but are not tracked as members.

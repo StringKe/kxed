@@ -41,6 +41,7 @@ pub struct PresenceRuntime {
     pub(crate) member_queries: tokio::sync::Semaphore,
     pub(super) tracking: Mutex<Tracking>,
     pub(super) presence_listener: OnceLock<Arc<dyn TopicPresenceListener>>,
+    pub(super) presence_delivery: Mutex<()>,
     #[cfg(test)]
     pub(crate) after_local_bind: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     #[cfg(test)]
@@ -102,6 +103,7 @@ impl PresenceRuntime {
             ),
             tracking: Mutex::new(Tracking::default()),
             presence_listener: OnceLock::new(),
+            presence_delivery: Mutex::new(()),
             #[cfg(test)]
             after_local_bind: Mutex::new(None),
             #[cfg(test)]
