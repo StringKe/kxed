@@ -320,6 +320,30 @@ A quota is built for its period: `RateQuota::new(name, per_second, burst)`, `per
 
 Each tier of `security.rate_limit.routes` can likewise write `requests_per_minute` or `requests_per_hour`. The counting backend is the same as the HTTP layer's, and only Redis gives a global quota with several processes. The runnable, tested version is `POST /private/notes/export` in the [plugin-stack example](../../../examples/plugin-stack/README.md), and the rules are in [per-subject limits inside handlers](../../../plugins/security/README.md#handler-内按主体限流).
 
+## Client IP
+
+Audit logs, sign-in records and IP-based business checks need the address of the client that sent the request. Take a `ClientIp` handler parameter (it is in the prelude), or call `ctx.client_ip()` on the `ctx` you already have; both give the same value, so do not read `X-Forwarded-For` yourself:
+
+<!-- not compiled: a fragment; the complete sign-in rate limit is in the Security README -->
+```rust,ignore
+async fn sign_in(ClientIp(ip): ClientIp, ctx: AppCtx) -> Result<StatusCode, AppErr> {
+    tracing::info!(%ip, "sign-in attempt");
+    ctx.rate_limiter()?.check(&SIGN_IN_QUOTA, &ip.to_string()).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+```
+
+When clients connect to the application directly, this is the connection peer. Behind a reverse proxy, register `SecurityPlugin`, declare that the forwarded headers the proxies write are trusted, and list the networks of every proxy hop:
+
+```toml
+# config/security.toml
+[trusted_proxy]
+policy = "forwarded_headers"
+cidrs = ["10.0.0.0/16", "172.16.0.0/12"]
+```
+
+The framework walks `X-Forwarded-For` (or `Forwarded`) from the rightmost entry to the left, skipping addresses in these networks, and the first address outside them is the client; spoofed entries the client writes on the left are never read. A request whose connection peer is not in `cidrs` has its forwarded headers ignored and counts as the peer. With `cidrs` empty, only one proxy hop is trusted and the rightmost entry is taken. Security rate limits count by the same address. The rules and the deployment requirements for several proxy hops are in [SECURITY.md](../../../SECURITY.md).
+
 ## Cache
 
 Turn on the facade feature `cache` (`cache-redis` for the Redis backend) and register `CachePlugin::new()`. A handler takes the handle with `ctx.cache()?` (the prelude brings it in under the `cache` feature; likewise `ctx.db()?` returns the database connection, `ctx.search()?` the search handle and `ctx.rate_limiter()?` the rate limiter); for a read-through cache use `get_or_compute_json`, which runs the closure on a miss and stores the result:

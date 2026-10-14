@@ -1,11 +1,14 @@
 use super::{section_error, SecurityConfig};
+use ipnet::IpNet;
 use kxed_core::{ConfigError, ConfigSection};
 use serde::Deserialize;
 use std::collections::HashSet;
+use std::net::IpAddr;
 use std::time::Duration;
 
 const MAX_RATE: u64 = 1_000_000;
 const MAX_RATE_KEY_BUCKETS: u32 = 65_536;
+const MAX_TRUSTED_CIDRS: usize = 64;
 const MAX_ROUTES: usize = 32;
 const MAX_PATH_PREFIX_BYTES: usize = 256;
 const MAX_REDIS_TIMEOUT: Duration = Duration::from_secs(5);
@@ -48,6 +51,9 @@ pub struct RouteRateLimitConfig {
 pub struct TrustedProxyConfig {
     pub policy: TrustedProxyPolicy,
     pub rate_key_buckets: u32,
+    /// 可信代理的 IP 或 CIDR 网段。为空时连接对端是唯一一层代理，取转发链最右项；非空时只采信对端落在其中的请求，
+    /// 并从右向左跳过网段内的地址。只在 `forwarded_headers` 策略下可写。
+    pub cidrs: Vec<String>,
 }
 
 /// `unset` 与 `peer` 都按连接对端计限流 key；`unset` 表示部署还没声明是否在反向代理之后。
@@ -162,7 +168,34 @@ impl TrustedProxyConfig {
             u64::from(self.rate_key_buckets),
             1,
             u64::from(MAX_RATE_KEY_BUCKETS),
-        )
+        )?;
+        if self.cidrs.len() > MAX_TRUSTED_CIDRS {
+            return Err(section_error(format!(
+                "trusted_proxy.cidrs must contain at most {MAX_TRUSTED_CIDRS} entries"
+            )));
+        }
+        if !self.cidrs.is_empty() && self.policy != TrustedProxyPolicy::ForwardedHeaders {
+            return Err(section_error(
+                "trusted_proxy.cidrs lists the proxies whose forwarded headers are trusted and requires trusted_proxy.policy = \"forwarded_headers\"",
+            ));
+        }
+        self.networks().map(drop)
+    }
+
+    /// 错误只给出下标，不回显配置值。
+    pub(crate) fn networks(&self) -> Result<Vec<IpNet>, ConfigError> {
+        let network = |(index, value): (usize, &String)| {
+            let value = value.trim();
+            value
+                .parse::<IpNet>()
+                .or_else(|_| value.parse::<IpAddr>().map(IpNet::from))
+                .map_err(|_| {
+                    section_error(format!(
+                        "trusted_proxy.cidrs[{index}] must be an IP address or CIDR network"
+                    ))
+                })
+        };
+        self.cidrs.iter().enumerate().map(network).collect()
     }
 }
 

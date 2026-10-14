@@ -33,9 +33,17 @@ GitHub 私密报告流程见 [Privately reporting a security vulnerability](http
 | 全站 CSP | `default-src 'none'; frame-ancestors 'none'; base-uri 'none'` | `security.headers.content_security_policy` 只在响应没有 `Content-Security-Policy` 时补上，路由自带的值优先 | Livecell 页面带自己的 `livecell.content_security_policy`，不必为它放宽全站值 |
 | handler 期限（核心 `server.http.handler_timeout`） | 30s | 超时返回 504 并关闭连接，handler 可能已执行 | 无 |
 
-转发来源头只支持单层可信代理，三处共用 `kxed_core::forwarded_client` 一份解析：取 `X-Forwarded-For` 最右一项，那是唯一一层可信代理亲自追加的对端地址，左侧各项都可能由客户端伪造；没有 `X-Forwarded-For` 时依次取 `X-Real-IP` 与 `Forwarded` 最后一个元素的 `for=`；三个 header 合计超过 2048 bytes（`kxed_core::MAX_FORWARDED_HEADER_BYTES`）或解析不出 IP 时取不到来源。三处是 Security 的限流 key（`security.trusted_proxy.policy = "forwarded_headers"`）、Livecell 的转发准入（`livecell.forward.trusted_proxy`）与 Fly 的登录限流来源（`fly.accounts.trusted_proxy`），取不到来源时 Security 返回 503，Livecell 回落到 viewer 身份或连接对端，Fly 回落到连接对端。
+转发来源头由 `kxed_core::forwarded_client_through` 一份解析：从 `X-Forwarded-For` 最右一项向左跳过可信代理的地址，第一个不可信地址就是客户端，它左侧各项可能由客户端伪造，不再读取；整条链都可信时取最左项。没有 `X-Forwarded-For` 时取 `X-Real-IP`，再没有时按同样规则走 `Forwarded` 各元素的 `for=`。三个 header 合计超过 2048 bytes（`kxed_core::MAX_FORWARDED_HEADER_BYTES`）或途经的一项解析不出 IP 时取不到来源。
 
-Security 的键取 `unset`（默认）、`peer` 或 `forwarded_headers`；Livecell 与 Fly 的两个键取 `inherit`（默认）、`peer` 或 `forwarded_headers`，`inherit` 在 start 期跟随已注册的 `SecurityPlugin` 发布的取值；本进程没有注册 `SecurityPlugin` 时只认连接对端，配置里残留的 `security` 段不参与判定，所以设了 `security.trusted_proxy.policy` 的部署不必再单独写这两个键。`security.trusted_proxy.policy`、`livecell.forward.trusted_proxy` 与 `fly.accounts.trusted_proxy` 三个键写 `disabled` 都启动失败。只有入口代理删除或改写客户端写入的 `X-Forwarded-For`、`X-Real-IP` 与 `Forwarded` 时才选 `forwarded_headers`。经过多层代理时，最外层之后的各层必须原样透传而不追加，否则最右一项是内层代理的地址。
+Security 在 `security.trusted_proxy.policy = "forwarded_headers"` 时用它算限流 key，并把结果交给 handler 的 `ClientIp` 与 `ctx.client_ip()`，两者对同一请求得出同一个地址；其余取值下两者都是连接对端。`security.trusted_proxy.cidrs` 列出可信代理的 IP 或网段（默认空，最多 64 项）：
+
+- 为空时连接对端就是唯一一层可信代理，取 `X-Forwarded-For` 最右一项（`kxed_core::forwarded_client`）。经过多层代理时，最外层之后的各层必须原样透传而不追加，否则最右一项是内层代理的地址。
+- 非空时连接对端不在其中的请求忽略全部转发头、按连接对端计，带转发头的计入 `kxed_security_forwarded_header_ignored_total` 并每进程每 60 秒至多一条 warn，漏写某一层代理的网段由此可见；对端在其中时从右向左跳过网段内的地址，ALB 加 nginx、CDN 加负载均衡这类多跳部署把各层代理的网段都写进来。
+- 只能与 `forwarded_headers` 同时写，其他取值下写了 `cidrs` 预检与启动都失败；条目既不是 IP 也不是 CIDR 时报出下标，不回显原值。
+
+取不到来源时 Security 的限流返回 503，handler 的 `ClientIp` 回落到连接对端。Livecell 的转发准入（`livecell.forward.trusted_proxy`）与 Fly 的登录限流来源（`fly.accounts.trusted_proxy`）采信转发头时用 `kxed_core::forwarded_client` 取最右一项，不读 `cidrs`，取不到来源时 Livecell 回落到 viewer 身份或连接对端，Fly 回落到连接对端；多跳部署下这两处只看到最内层代理的地址。
+
+Security 的键取 `unset`（默认）、`peer` 或 `forwarded_headers`；Livecell 与 Fly 的两个键取 `inherit`（默认）、`peer` 或 `forwarded_headers`，`inherit` 在 start 期跟随已注册的 `SecurityPlugin` 发布的取值；本进程没有注册 `SecurityPlugin` 时只认连接对端，配置里残留的 `security` 段不参与判定，所以设了 `security.trusted_proxy.policy` 的部署不必再单独写这两个键。`security.trusted_proxy.policy`、`livecell.forward.trusted_proxy` 与 `fly.accounts.trusted_proxy` 三个键写 `disabled` 都启动失败。只有入口代理删除或改写客户端写入的 `X-Forwarded-For`、`X-Real-IP` 与 `Forwarded`，或 `cidrs` 列全了各层代理时才选 `forwarded_headers`。
 
 按来源地址计数的地方一律按同一口径聚合：IPv4 按单个地址，IPv6 按 /64 前缀，IPv4-mapped IPv6（`::ffff:a.b.c.d`）按其 IPv4 地址。覆盖 Security 的全局与分档限流（进程内与 Redis 后端）、Livecell 的转发准入、Fly 的登录失败计数，以及下文的连接限额。一台主机通常独占一个 /64，按完整 IPv6 地址计数时每换一个后缀就得到一份新额度；代价是同一 /64 后面的多台设备共用一份额度。
 

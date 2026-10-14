@@ -4,6 +4,7 @@
 use bytes::{Bytes, BytesMut};
 use kxed::axum::http::{HeaderMap, HeaderName, HeaderValue, Uri};
 use kxed::limits::MAX_TCP_PAYLOAD;
+use std::net::IpAddr;
 
 /// 把 `chunks` 依次追加进同一个缓冲并尽量切帧，返回切出的帧与是否以错误结束。
 fn frames<'a>(chunks: impl IntoIterator<Item = &'a [u8]>) -> (Vec<Bytes>, bool) {
@@ -203,16 +204,7 @@ const FORWARDED_HEADERS: [&str; 3] = ["x-forwarded-for", "x-real-ip", "forwarded
 /// 每行首字节对 3 取余选 `X-Forwarded-For`、`X-Real-IP` 或 `Forwarded`，其余字节是值。
 /// 三个 header 合计超过预算时取不到来源；有 `X-Forwarded-For` 时结果只由最后一个值的最右一项决定。
 pub fn forwarded_headers(data: &[u8]) -> bool {
-    let mut headers = HeaderMap::new();
-    for line in data.split(|byte| *byte == b'\n') {
-        let Some((kind, value)) = line.split_first() else {
-            continue;
-        };
-        let name = HeaderName::from_static(FORWARDED_HEADERS[usize::from(*kind) % 3]);
-        if let Ok(value) = HeaderValue::from_bytes(value) {
-            headers.append(name, value);
-        }
-    }
+    let headers = forwarded_map(data);
     let client = kxed_core::forwarded_client(&headers);
     let total: usize = FORWARDED_HEADERS
         .iter()
@@ -230,6 +222,51 @@ pub fn forwarded_headers(data: &[u8]) -> bool {
             .and_then(|value| value.rsplit(',').next())
             .and_then(|item| item.trim().parse().ok());
         assert_eq!(client, rightmost);
+    }
+    client.is_some()
+}
+
+fn forwarded_map(data: &[u8]) -> HeaderMap {
+    let mut headers = HeaderMap::new();
+    for line in data.split(|byte| *byte == b'\n') {
+        let Some((kind, value)) = line.split_first() else {
+            continue;
+        };
+        let name = HeaderName::from_static(FORWARDED_HEADERS[usize::from(*kind) % 3]);
+        if let Ok(value) = HeaderValue::from_bytes(value) {
+            headers.append(name, value);
+        }
+    }
+    headers
+}
+
+/// 首字节第 n 位为 1 时 `10.n.0.0/16` 是可信代理，其余字节同 `forwarded_headers`。没有可信网段时与单层解析一致；
+/// 取到可信地址时整条 `X-Forwarded-For` 链都可信。
+pub fn forwarded_chain(data: &[u8]) -> bool {
+    let Some((mask, rest)) = data.split_first() else {
+        return false;
+    };
+    let trusted = |ip: IpAddr| match ip {
+        IpAddr::V4(v4) => {
+            v4.octets()[0] == 10 && v4.octets()[1] < 8 && mask >> v4.octets()[1] & 1 == 1
+        }
+        IpAddr::V6(_) => false,
+    };
+    let headers = forwarded_map(rest);
+    let client = kxed_core::forwarded_client_through(&headers, trusted);
+    if *mask == 0 {
+        assert_eq!(client, kxed_core::forwarded_client(&headers));
+    }
+    if client.is_some_and(|ip| trusted(ip.to_canonical()))
+        && headers.contains_key("x-forwarded-for")
+    {
+        let items = headers
+            .get_all("x-forwarded-for")
+            .iter()
+            .flat_map(|value| value.to_str().unwrap().split(','));
+        assert!(items
+            .map(|item| item.trim().parse::<IpAddr>().unwrap())
+            .all(|ip| trusted(ip.to_canonical())));
     }
     client.is_some()
 }
@@ -287,6 +324,14 @@ pub(crate) fn seeds() -> Vec<(&'static str, Vec<u8>)> {
             br#"{"type":"subscribe","topic":"orders.42","resume":true}"#.to_vec(),
         ),
         ("forwarded_headers", forwarded),
+        (
+            "forwarded_chain",
+            b"\x03\x006.6.6.6, 203.0.113.7\n\x0010.1.0.4, 10.0.0.5\n".to_vec(),
+        ),
+        (
+            "forwarded_chain",
+            b"\x01\x02for=198.51.100.4, for=\"10.0.0.5:80\"\n".to_vec(),
+        ),
         (
             "forwarded_headers",
             b"\x02for=192.0.2.1;proto=https\n".to_vec(),

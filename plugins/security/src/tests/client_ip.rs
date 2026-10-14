@@ -1,0 +1,209 @@
+use super::support::{body_text, from_peer, repository, secured, TestApp};
+use crate::{SecurityConfig, SecurityMetrics, SecurityPlugin};
+use axum::body::Body;
+use axum::http::{Request, StatusCode};
+use axum::routing::get;
+use axum::Router;
+use kxed_core::plugin::{Plugin, PluginManager, ProcessLocalProbe};
+use kxed_core::{ClientIp, ConfigLoader, ConfigRepository};
+use serde_json::{json, Value};
+use std::net::IpAddr;
+use tower::ServiceExt;
+
+fn echo() -> Router {
+    Router::new().route(
+        "/",
+        get(|ClientIp(ip): ClientIp| async move { ip.to_string() }),
+    )
+}
+
+fn behind(proxies: Value, strict: bool) -> ConfigRepository {
+    let mut overrides = vec![
+        ("security.trusted_proxy.policy", json!("forwarded_headers")),
+        ("security.trusted_proxy.cidrs", proxies),
+        ("security.trusted_proxy.rate_key_buckets", json!(65_536)),
+    ];
+    if strict {
+        overrides.push(("security.rate_limit.requests_per_second", json!(1)));
+        overrides.push(("security.rate_limit.burst", json!(1)));
+    }
+    repository(&overrides)
+}
+
+fn via(peer: [u8; 4], header: &str, value: &str) -> Request<Body> {
+    let request = Request::get("/").header(header, value).body(Body::empty());
+    from_peer(request.unwrap(), IpAddr::from(peer))
+}
+
+async fn call(router: &Router, request: Request<Body>) -> (StatusCode, String) {
+    let response = router.clone().oneshot(request).await.unwrap();
+    let status = response.status();
+    (status, body_text(response.into_body()).await)
+}
+
+/// 两跳部署：伪造的最左项不读取，限流 key 与 handler 看到的都是第一个不可信地址。
+#[tokio::test]
+async fn multi_hop_chains_skip_trusted_proxies_and_ignore_spoofed_entries() {
+    let mut app = secured(behind(json!(["10.0.0.0/8"]), true), echo(), None).await;
+    let first = via(
+        [10, 0, 0, 2],
+        "x-forwarded-for",
+        "6.6.6.6, 203.0.113.7, 10.0.0.5",
+    );
+    assert_eq!(
+        call(&app.http, first).await,
+        (StatusCode::OK, "203.0.113.7".into())
+    );
+    let spoofed = via(
+        [10, 0, 0, 2],
+        "x-forwarded-for",
+        "1.1.1.1, 203.0.113.7, 10.0.0.5",
+    );
+    assert_eq!(
+        call(&app.http, spoofed).await.0,
+        StatusCode::TOO_MANY_REQUESTS
+    );
+    let other = via([10, 0, 0, 3], "x-forwarded-for", "203.0.113.8, 10.0.0.5");
+    assert_eq!(
+        call(&app.http, other).await,
+        (StatusCode::OK, "203.0.113.8".into())
+    );
+    let forwarded = via(
+        [10, 0, 0, 2],
+        "forwarded",
+        "for=6.6.6.6, for=198.51.100.4, for=10.0.0.5",
+    );
+    assert_eq!(
+        call(&app.http, forwarded).await,
+        (StatusCode::OK, "198.51.100.4".into())
+    );
+    assert_eq!(ignored(&app), 0);
+    app.manager.shutdown().await.unwrap();
+}
+
+/// 对端不在可信网段时转发头由客户端自己写：忽略它，换一个头值也拿不到新额度。
+#[tokio::test]
+async fn an_untrusted_peer_is_the_client_whatever_headers_it_sends() {
+    let mut app = secured(behind(json!(["10.0.0.0/8", "::1"]), true), echo(), None).await;
+    let direct = via([192, 0, 2, 9], "x-forwarded-for", "203.0.113.9");
+    assert_eq!(
+        call(&app.http, direct).await,
+        (StatusCode::OK, "192.0.2.9".into())
+    );
+    let rotated = via([192, 0, 2, 9], "x-forwarded-for", "203.0.113.10");
+    assert_eq!(
+        call(&app.http, rotated).await.0,
+        StatusCode::TOO_MANY_REQUESTS
+    );
+    assert_eq!(ignored(&app), 2);
+    app.manager.shutdown().await.unwrap();
+}
+
+fn ignored(app: &TestApp) -> u64 {
+    let state = app.manager.app_state();
+    state
+        .require::<SecurityMetrics>()
+        .unwrap()
+        .forwarded_headers_ignored()
+}
+
+#[tokio::test]
+async fn without_cidrs_the_peer_is_the_single_trusted_proxy_and_other_policies_use_the_peer() {
+    let mut app = secured(behind(json!([]), false), echo(), None).await;
+    let chain = via([10, 0, 0, 2], "x-forwarded-for", "203.0.113.7, 10.0.0.5");
+    assert_eq!(
+        call(&app.http, chain).await,
+        (StatusCode::OK, "10.0.0.5".into())
+    );
+    app.manager.shutdown().await.unwrap();
+    for policy in ["unset", "peer"] {
+        let config = repository(&[("security.trusted_proxy.policy", json!(policy))]);
+        let mut app = secured(config, echo(), None).await;
+        let spoofed = via([192, 0, 2, 9], "x-forwarded-for", "203.0.113.7");
+        assert_eq!(
+            call(&app.http, spoofed).await,
+            (StatusCode::OK, "192.0.2.9".into()),
+            "{policy}"
+        );
+        app.manager.shutdown().await.unwrap();
+    }
+}
+
+#[test]
+fn cidrs_accept_networks_and_bare_addresses_and_reject_without_echoing_values() {
+    let accepted = behind(
+        json!(["10.0.0.0/8", " 192.0.2.1 ", "2001:db8::/32", "::1"]),
+        false,
+    );
+    let config = accepted.config::<SecurityConfig>().unwrap();
+    assert_eq!(config.trusted_proxy.networks().unwrap().len(), 4);
+    let error = behind(json!(["10.0.0.0/8", "secret-proxy.internal"]), false)
+        .config::<SecurityConfig>()
+        .err()
+        .expect("an entry that is neither an IP nor a CIDR fails closed")
+        .to_string();
+    assert!(error.contains("trusted_proxy.cidrs[1]"), "{error}");
+    assert!(!error.contains("secret-proxy"), "{error}");
+    let too_many = (0..65)
+        .map(|index| format!("10.0.{index}.0/24"))
+        .collect::<Vec<_>>();
+    let error = behind(json!(too_many), false)
+        .config::<SecurityConfig>()
+        .err()
+        .unwrap();
+    assert!(error.to_string().contains("at most 64"), "{error}");
+    for policy in ["unset", "peer"] {
+        let error = repository(&[
+            ("security.trusted_proxy.policy", json!(policy)),
+            ("security.trusted_proxy.cidrs", json!(["10.0.0.0/8"])),
+        ])
+        .config::<SecurityConfig>()
+        .err()
+        .expect("cidrs without forwarded_headers would be silently ignored");
+        assert!(error.to_string().contains("forwarded_headers"), "{error}");
+    }
+}
+
+#[test]
+fn cidrs_layer_defaults_file_and_env() {
+    let root = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(root.path().join("config")).unwrap();
+    std::fs::write(
+        root.path().join("config/security.toml"),
+        "[trusted_proxy]\npolicy = \"forwarded_headers\"\ncidrs = [\"10.0.0.0/8\"]\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.path().join(".env"),
+        "KXED__SECURITY__TRUSTED_PROXY__CIDRS=172.16.0.0/12,192.168.0.0/16\n",
+    )
+    .unwrap();
+    let cidrs = |loader: ConfigLoader| {
+        let config = loader.load().unwrap().config::<SecurityConfig>().unwrap();
+        config.trusted_proxy.cidrs.clone()
+    };
+    let loader = || ConfigLoader::testing().root(root.path());
+    assert!(cidrs(loader()).is_empty());
+    assert_eq!(cidrs(loader().read_files(true)), ["10.0.0.0/8"]);
+    assert_eq!(
+        cidrs(loader().read_files(true).read_dotenv(true)),
+        ["172.16.0.0/12", "192.168.0.0/16"]
+    );
+}
+
+/// 同一份错误配置在 `config check` 预检与启动里给出同一句结论。
+#[tokio::test]
+async fn the_config_check_and_startup_reject_the_same_cidrs() {
+    let invalid = || behind(json!(["10.0.0.0/8", "proxy-secret"]), false);
+    let checked = SecurityPlugin::check_type_config(&ProcessLocalProbe::new(invalid(), Vec::new()))
+        .expect_err("the check rejects an unparsable entry")
+        .to_string();
+    assert!(checked.contains("trusted_proxy.cidrs[1]"), "{checked}");
+    let mut manager = PluginManager::new();
+    manager.provide_framework_state(invalid()).unwrap();
+    manager.register(SecurityPlugin::new()).unwrap();
+    let error = manager.boot().await.expect_err("startup fails closed");
+    assert!(error.is_configuration(), "{error}");
+    assert!(error.to_string().contains(&checked), "{error}");
+    assert!(!error.to_string().contains("proxy-secret"), "{error}");
+}

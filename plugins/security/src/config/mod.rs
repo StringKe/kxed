@@ -66,7 +66,8 @@ impl ConfigSection for SecurityConfig {
             },
             "trusted_proxy": {
                 "policy": "unset",
-                "rate_key_buckets": 4096
+                "rate_key_buckets": 4096,
+                "cidrs": []
             }
         })
     }

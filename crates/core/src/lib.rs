@@ -81,12 +81,13 @@ pub use kind::key_of;
 /// trait 与 derive 同名：只依赖 kxed-core 的 plugin 也写 `#[derive(ConfigSection)]` 加 `#[config(owner = P)]`。
 pub use kxed_macros::ConfigSection;
 pub use request::{
-    canonical_path, forwarded_client, is_path_rule, source_prefix, tenant_route, CurrentTenant,
-    DeadlineSetCookie, GuardName, GuardNameError, Identity, IdentityError, IdentitySet,
-    IdentitySetError, PathPrefixTable, RequestContext, TenantId, TenantRoute, TenantRouteService,
-    TenantSource, MAX_FORWARDED_HEADER_BYTES, MAX_GUARD_NAME_BYTES, MAX_IDENTITY_METADATA_ENTRIES,
-    MAX_IDENTITY_METADATA_KEY_BYTES, MAX_IDENTITY_METADATA_VALUE_BYTES, MAX_PATH_RULE_BYTES,
-    MAX_REQUEST_GUARDS, RESERVED_ACTOR_TYPES, TENANT_MISMATCH, TENANT_REQUIRED,
+    canonical_path, forwarded_client, forwarded_client_through, is_path_rule, source_prefix,
+    tenant_route, ClientIp, CurrentTenant, DeadlineSetCookie, GuardName, GuardNameError, Identity,
+    IdentityError, IdentitySet, IdentitySetError, PathPrefixTable, RequestContext, TenantId,
+    TenantRoute, TenantRouteService, TenantSource, MAX_FORWARDED_HEADER_BYTES,
+    MAX_GUARD_NAME_BYTES, MAX_IDENTITY_METADATA_ENTRIES, MAX_IDENTITY_METADATA_KEY_BYTES,
+    MAX_IDENTITY_METADATA_VALUE_BYTES, MAX_PATH_RULE_BYTES, MAX_REQUEST_GUARDS,
+    RESERVED_ACTOR_TYPES, TENANT_MISMATCH, TENANT_REQUIRED,
 };
 #[doc(hidden)]
 pub use serde as __serde;

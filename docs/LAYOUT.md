@@ -190,7 +190,7 @@ crates/core/src/
   handler/                 AppCtx 与全部上下文共用的 AppCtxAccess、Authenticated<G> guard extractor、AppErr HTTP 错误域、CallFailure 失败分类、PageQuery/CursorQuery 分页 extractor 与 Collection 响应、`multipart` feature 下的 Multipart 与 FileRule，以及 `sea-orm` feature 下的数据库错误分类与库身份查询（`database_identity`）
   plugin/                  Plugin SPI、dependency/capability graph、manager、lifecycle、health、rollback、state 与 managed task group
   report/                  ErrorReporter 与 ErrorEvent 错误上报合同、ctx.report 业务上报入口、有界队列与上报线程
-  request/                 sealed pipeline、RequestContext、GuardName、Identity、IdentitySet、hooks，以及 tenant/ 的 TenantId、CurrentTenant 与 tenant_route layer
+  request/                 sealed pipeline、RequestContext、GuardName、Identity、IdentitySet、hooks、转发头解析与 ClientIp extractor，以及 tenant/ 的 TenantId、CurrentTenant 与 tenant_route layer
   testing/                 feature-gated Plugin、request 与 WebSocket 路由 harness，共享测试期限常量（limits.rs）与 TestClock（clock.rs）
   transport/               ConnectionSink 写入面 SPI、Ws/WsFrame handler 句柄与 WsRoutes 路由表
   capability.rs            ProcessCapabilities 进程 capability 开关

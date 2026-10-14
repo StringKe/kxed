@@ -1,7 +1,8 @@
+use crate::client_ip::ForwardedClient;
 use crate::{TrustedProxyConfig, TrustedProxyPolicy};
 use axum::extract::ConnectInfo;
 use axum::http::{HeaderMap, Request, StatusCode};
-use kxed_core::{forwarded_client, source_prefix};
+use kxed_core::source_prefix;
 use std::collections::hash_map::RandomState;
 use std::hash::{BuildHasher, Hash};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
@@ -16,6 +17,7 @@ pub(crate) type RateKeyFn = dyn Fn(&HeaderMap) -> Option<String> + Send + Sync;
 #[derive(Clone)]
 pub(crate) struct ClientKey {
     policy: TrustedProxyPolicy,
+    forwarded: ForwardedClient,
     buckets: u32,
     hash_builder: RandomState,
     custom: Option<Arc<RateKeyFn>>,
@@ -31,6 +33,7 @@ impl ClientKey {
     pub(crate) fn new(config: &TrustedProxyConfig, custom: Option<Arc<RateKeyFn>>) -> Self {
         Self {
             policy: config.policy,
+            forwarded: ForwardedClient::new(config),
             buckets: config.rate_key_buckets,
             hash_builder: RandomState::new(),
             custom,
@@ -78,7 +81,7 @@ impl ClientKey {
                 .get::<ConnectInfo<SocketAddr>>()
                 .map(|ConnectInfo(peer)| peer.ip()),
             TrustedProxyPolicy::ForwardedHeaders => {
-                Some(forwarded_client(request.headers()).ok_or(NoClient)?)
+                Some(self.forwarded.resolve(request).ok_or(NoClient)?)
             }
         };
         Ok(Client::Address(address.map(source_prefix)))

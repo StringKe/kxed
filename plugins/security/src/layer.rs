@@ -42,7 +42,7 @@ pub(crate) enum RateStage {
     Shared(std::sync::Arc<crate::shared_rate::SharedLimits>),
 }
 
-/// 由内到外：body limit、分档限流、全局限流、转发头计数、413 计数、CSRF、CORS、WebSocket Origin、响应头。
+/// 由内到外：body limit、分档限流、全局限流、客户端地址或转发头计数、413 计数、CSRF、CORS、WebSocket Origin、响应头。
 /// 被 CSRF 拒绝的请求不消耗限流 token，403 与 429 仍带安全响应头。
 pub(crate) fn build_transform(
     config: &SecurityConfig,
@@ -51,12 +51,20 @@ pub(crate) fn build_transform(
 ) -> PluginResult<impl FnOnce(PublicHttpGraphs) -> PublicHttpGraphs + Send + 'static> {
     let prepared = prepare(config)?;
     let rate = rate_layers(config, &prepared, rate, metrics.clone())?;
+    let forwarded_client = (!prepared.forwarded_ignored)
+        .then(|| crate::client_ip::ForwardedClient::new(&config.trusted_proxy));
     Ok(move |mut graphs: PublicHttpGraphs| {
         graphs = graphs.layer_all(from_fn(body_limit::observe));
         graphs = graphs.layer_all(RequestBodyLimitLayer::new(prepared.body_limit));
         // axum extractor 在没有该扩展时按 2 MiB 截断，与 body_limit_bytes 对齐；路由自带的上限在内层仍优先。
         graphs = graphs.layer_all(DefaultBodyLimit::max(prepared.body_limit));
         graphs = rate(graphs);
+        if let Some(client) = forwarded_client {
+            let client_metrics = metrics.clone();
+            graphs = graphs.layer_all(from_fn(move |request: Request, next: Next| {
+                crate::client_ip::attach(client.clone(), client_metrics.clone(), request, next)
+            }));
+        }
         if prepared.forwarded_ignored {
             let forwarded_metrics = metrics.clone();
             graphs = graphs.layer_all(from_fn(move |request: Request, next: Next| {

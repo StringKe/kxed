@@ -36,6 +36,7 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 | `security.csrf.enabled` | `true` | 拒绝浏览器发起的跨站写请求 |
 | `security.trusted_proxy.policy` | `unset` | `unset`、`peer` 或 `forwarded_headers`；业务端口绑定在回环之外时必须显式写 `peer` 或 `forwarded_headers`，写 `disabled` 启动失败 |
 | `security.trusted_proxy.rate_key_buckets` | `4096` | `1..=65536`，进程内全局限流的来源 bucket 数；分档限流与 Redis 后端不用它 |
+| `security.trusted_proxy.cidrs` | `[]` | 可信代理的 IP 或 CIDR，最多 64 项，只能与 `forwarded_headers` 同时写；见下文「来源 key 与限流」 |
 
 配置项写错时启动失败，错误写出完整键名，例如 `rate_limit.routes[1].path_prefix`。
 
@@ -53,9 +54,17 @@ HSTS、CSP、`X-Content-Type-Options` 和 `Referrer-Policy` 位于 `security.hea
 | `trusted_proxy.policy` | 来源 | 取不到时 |
 |---|---|---|
 | `unset`（默认）或 `peer` | 连接对端 IP（kxed host 为 HTTP 与独立 WebSocket listener 注入的 `ConnectInfo<SocketAddr>`），不读任何代理 header；带 `X-Forwarded-For`、`X-Real-IP` 或 `Forwarded` 的请求计入 `kxed_security_forwarded_header_ignored_total`，每进程每 60 秒至多一条 warn | host 没有注入 `ConnectInfo` 时全部请求共用一个 key |
-| `forwarded_headers` | 只信任一层代理：`X-Forwarded-For` 的最右一项；没有该 header 时依次取 `X-Real-IP` 与 `Forwarded` 最后一个元素的 `for=` | 返回 503，不回落到连接对端，避免入口配置失效后全部请求共用代理 IP 一个 key |
+| `forwarded_headers` | `trusted_proxy.cidrs` 为空时只信任一层代理：`X-Forwarded-For` 的最右一项，没有该 header 时依次取 `X-Real-IP` 与 `Forwarded` 最后一个元素的 `for=`；`cidrs` 非空时连接对端不在其中则取连接对端（带转发头的计入 `kxed_security_forwarded_header_ignored_total`），在其中则从右向左跳过网段内的地址，第一个不可信地址是来源 | 返回 503，不回落到连接对端，避免入口配置失效后全部请求共用代理 IP 一个 key |
 
-`unset` 与 `peer` 的行为相同，区别是部署有没有表态：kxed host 在业务端口绑定在回环之外、注册了本 plugin 且取值仍是 `unset` 时启动失败，错误写明键名与两种选法。客户端直连应用 listener 时写 `peer`。`forwarded_headers` 只适用于部署入口已经删除客户端伪造 header 并写入可信来源地址的环境；三个来源 header 合计最多解析 2048 bytes，超出按取不到处理。`livecell.forward.trusted_proxy` 与 `fly.accounts.trusted_proxy` 的缺省值 `inherit` 跟随这里的取值。
+`unset` 与 `peer` 的行为相同，区别是部署有没有表态：kxed host 在业务端口绑定在回环之外、注册了本 plugin 且取值仍是 `unset` 时启动失败，错误写明键名与两种选法。客户端直连应用 listener 时写 `peer`。`forwarded_headers` 只适用于部署入口已经删除客户端伪造 header 并写入可信来源地址，或 `cidrs` 列全了各层代理网段的环境；三个来源 header 合计最多解析 2048 bytes，超出按取不到处理。ALB 加 nginx 这类两跳部署写：
+
+```toml
+[trusted_proxy]
+policy = "forwarded_headers"
+cidrs = ["10.0.0.0/16", "172.16.0.0/12"]
+```
+
+handler 写 `ClientIp` 参数（或调用 `ctx.client_ip()`）取客户端 IP，与限流用的来源相同，不自己解析转发头；完整规则见 [SECURITY.md](../../SECURITY.md)。`livecell.forward.trusted_proxy` 与 `fly.accounts.trusted_proxy` 的缺省值 `inherit` 跟随这里的取值。
 
 应用可以用 `SecurityPlugin::new().rate_limit_key(|headers| ...)` 换掉来源 IP：闭包读请求 header，返回 `Some(key)` 时全局与分档限流都按这个 key 计数，返回 `None` 时仍按上表取来源；返回 `Some` 的请求不再读来源 header，`forwarded_headers` 下 header 失效也不返回 503。进程内后端对 key 的计数方式与来源 IP 相同（全局 hash 到 bucket，分档按 64 位 hash）；Redis 后端把 key 换成定长摘要，所有进程按同一个 key 共用计数。Security 在 pipeline 最外层、认证之前运行，key 应取自本层就能确认的值，例如入口网关校验凭据后写入、并删除客户端同名 header 的主体标识，或在闭包里验过签名的 token 主体；客户端能任意填写的 header 每换一个值就得到一份新额度，不能当作 key。下例读入口网关写入的 `x-authenticated-client`：
 
@@ -95,10 +104,9 @@ Security 层在认证之前运行，只能按来源或 `rate_limit_key` 计数�
 登录按「先 peek，失败 hit，成功 clear」写，失败满 5 次后每 12 秒补回一次机会，成功一次即清零：
 
 ```rust
-use axum::extract::{ConnectInfo, Form};
-use kxed_core::{AppCtx, AppErr, StatusCode};
+use axum::extract::Form;
+use kxed_core::{AppCtx, AppErr, ClientIp, StatusCode};
 use kxed_plugin_security::{AppCtxRateLimiter, RateQuota};
-use std::net::SocketAddr;
 
 static LOGIN_FAILURES: RateQuota = RateQuota::per_minute("login-failures", 5, 5);
 
@@ -111,10 +119,10 @@ struct LoginForm {
 # async fn password_matches(_: &LoginForm) -> bool { true }
 async fn login(
     ctx: AppCtx,
-    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    ClientIp(ip): ClientIp,
     Form(form): Form<LoginForm>,
 ) -> Result<&'static str, AppErr> {
-    let key = format!("{}|{}", form.username, peer.ip());
+    let key = format!("{}|{ip}", form.username);
     let limiter = ctx.rate_limiter()?;
     limiter.peek(&LOGIN_FAILURES, &key).await?.ensure_remaining()?;
     if !password_matches(&form).await {
@@ -126,7 +134,7 @@ async fn login(
 }
 ```
 
-key 由用户名与来源组成，攻击者换用户名时仍受来源维度约束；同时要在 `security.rate_limit.routes` 给登录路径加按来源的分档，原因见下表「进程内容量」一行。并发请求可能同时通过 `peek`，每个失败的请求随后都会 `hit`，所以同一窗口内的尝试次数至多多出同时在途的请求数，之后照常锁定。
+key 由用户名与来源组成，攻击者换用户名时仍受来源维度约束。`ClientIp` 与本 plugin 的限流取同一个来源：`forwarded_headers` 下是按可信代理还原的客户端地址，其余取值下是连接对端；同时要在 `security.rate_limit.routes` 给登录路径加按来源的分档，原因见下表「进程内容量」一行。并发请求可能同时通过 `peek`，每个失败的请求随后都会 `hit`，所以同一窗口内的尝试次数至多多出同时在途的请求数，之后照常锁定。
 
 | 项目 | 行为 |
 |---|---|
@@ -195,7 +203,7 @@ CSRF 对非安全方法按顺序判定：
 | `csrf` | 403 | 跨站写请求 |
 | `rate_backend` | 503 | Redis 限流后端出错或超过 `security.rate_limit.redis_timeout`，或进程内分档计数表与溢出表都满（见「来源 key 与限流」）；带 `Retry-After: 1` |
 
-另有 gauge `kxed_security_rate_limit_process_local_clustered`：进程内后端所在进程处于集群中时为 1，否则为 0（见「来源 key 与限流」）；counter `kxed_security_forwarded_header_ignored_total`：`trusted_proxy.policy` 为 `unset` 或 `peer` 时带转发头的请求数。
+另有 gauge `kxed_security_rate_limit_process_local_clustered`：进程内后端所在进程处于集群中时为 1，否则为 0（见「来源 key 与限流」）；counter `kxed_security_forwarded_header_ignored_total`：按连接对端计 key 却带转发头的请求数，即 `trusted_proxy.policy` 为 `unset` 或 `peer`，或连接对端不在非空的 `trusted_proxy.cidrs` 内。
 
 Plugin start 把 `SecurityMetrics` 发布到 `AppState`，`rejects(reason)` 读单个计数，`process_local_clustered()` 读 gauge，`forwarded_headers_ignored()` 读转发头计数，`render_metrics()` 输出带 `# HELP` 的全部 reason 与 gauge，零值也输出。`SecurityReject` 标为 `#[non_exhaustive]`，以后增加 reason 不破坏下游 match。启用 kxed facade 的 `security` feature 时固定 renderer 把它写进 `/metrics`；直接依赖本 package 的 host 自行把 `render_metrics()` 接到自己的 exporter。
 

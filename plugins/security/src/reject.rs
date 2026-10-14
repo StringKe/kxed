@@ -14,7 +14,7 @@ const CLUSTERED_METRIC: &str = "kxed_security_rate_limit_process_local_clustered
 const CLUSTERED_HELP: &str =
     "1 when the security plugin counts rate limits per process in a clustered process.";
 const FORWARDED_IGNORED_METRIC: &str = "kxed_security_forwarded_header_ignored_total";
-const FORWARDED_IGNORED_HELP: &str = "Requests carrying X-Forwarded-For, X-Real-IP or Forwarded while security.trusted_proxy.policy keys rate limits on the connecting peer.";
+const FORWARDED_IGNORED_HELP: &str = "Requests carrying X-Forwarded-For, X-Real-IP or Forwarded that are keyed on the connecting peer: security.trusted_proxy.policy is unset or peer, or the peer is outside security.trusted_proxy.cidrs.";
 const RATE_LIMIT_AFTER: &str = "x-ratelimit-after";
 const REASONS: usize = 6;
 
@@ -73,7 +73,8 @@ impl SecurityMetrics {
         self.0.forwarded_ignored.fetch_add(1, Ordering::Relaxed);
     }
 
-    /// 策略按连接对端计 key 时仍带转发头的请求数；非零通常说明进程在反向代理之后却没设 `forwarded_headers`。
+    /// 按连接对端计 key 却带转发头的请求数；非零通常说明进程在反向代理之后却没设 `forwarded_headers`，
+    /// 或 `trusted_proxy.cidrs` 漏写了某一层代理。
     pub fn forwarded_headers_ignored(&self) -> u64 {
         self.0.forwarded_ignored.load(Ordering::Relaxed)
     }

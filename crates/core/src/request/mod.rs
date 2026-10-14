@@ -1,3 +1,4 @@
+mod client_ip;
 mod context;
 mod deadline;
 mod forwarded;
@@ -8,9 +9,12 @@ mod path;
 mod pipeline;
 mod tenant;
 
+pub use client_ip::ClientIp;
 pub use context::RequestContext;
 pub use deadline::DeadlineSetCookie;
-pub use forwarded::{forwarded_client, source_prefix, MAX_FORWARDED_HEADER_BYTES};
+pub use forwarded::{
+    forwarded_client, forwarded_client_through, source_prefix, MAX_FORWARDED_HEADER_BYTES,
+};
 pub(crate) use guard::{is_type_name, validate_guard_name};
 pub use guard::{GuardName, GuardNameError, MAX_GUARD_NAME_BYTES, RESERVED_ACTOR_TYPES};
 pub use identity::{

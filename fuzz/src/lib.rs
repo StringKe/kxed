@@ -38,6 +38,7 @@ pub const TARGETS: &[(&str, Entry)] = &[
         "fly_table_cursor",
         kxed_livecell_fly::seaorm::fuzz_entry::table_cursor,
     ),
+    ("forwarded_chain", edge::forwarded_chain),
     ("forwarded_headers", edge::forwarded_headers),
     ("grpc_message_limit", edge::grpc_message_limit),
     ("http_headers", edge::http_headers),

@@ -10,10 +10,13 @@ pub use access::AppCtxAccess;
 use crate::access::{Grants, GuardAccessRegistry, IdentityRevalidation, Initiator};
 use crate::handler::AppErr;
 use crate::plugin::AppState;
-use crate::{ConfigError, ConfigRepository, ConfigSection, Identity, IdentitySet, RequestContext};
+use crate::{
+    ClientIp, ConfigError, ConfigRepository, ConfigSection, Identity, IdentitySet, RequestContext,
+};
 use axum::extract::FromRequestParts;
 use axum::http::request::Parts;
 use recheck::ConnectionChecks;
+use std::net::IpAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
@@ -27,6 +30,7 @@ pub struct AppCtx {
     /// 长连接的上下文才有：这条连接上身份复查的节奏与上次复查的结果。
     connection: Option<Arc<ConnectionChecks>>,
     deadline: Option<Instant>,
+    client_ip: Option<IpAddr>,
 }
 
 impl AppCtx {
@@ -37,6 +41,7 @@ impl AppCtx {
             state,
             connection: None,
             deadline: None,
+            client_ip: None,
         }
     }
 
@@ -48,6 +53,7 @@ impl AppCtx {
             state,
             connection: None,
             deadline: None,
+            client_ip: None,
         }
     }
 
@@ -91,11 +97,18 @@ impl AppCtx {
     /// 从框架准入时写进请求扩展的 `RequestContext` 构造，与 handler 参数 `AppCtx` 同一结论；
     /// tonic 生成的 service 只拿到 `tonic::Request`，用 `request.extensions()` 调它。
     pub fn from_extensions(extensions: &axum::http::Extensions) -> Result<Self, AppErr> {
-        extensions
+        let mut ctx = extensions
             .get::<RequestContext>()
             .cloned()
             .map(Self::with_request)
-            .ok_or_else(AppErr::request_context_unavailable)
+            .ok_or_else(AppErr::request_context_unavailable)?;
+        ctx.client_ip = ClientIp::from_extensions(extensions).map(|ClientIp(ip)| ip);
+        Ok(ctx)
+    }
+
+    /// 本次 HTTP 请求的客户端 IP，与 handler 参数 [`ClientIp`] 同一结论；后台任务与长连接上的上下文为 `None`。
+    pub fn client_ip(&self) -> Option<IpAddr> {
+        self.client_ip
     }
 
     pub fn app_state(&self) -> AppState {

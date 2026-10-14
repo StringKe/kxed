@@ -138,7 +138,7 @@ pub mod http {
         #[cfg_attr(docsrs, doc(cfg(feature = "multipart")))]
         pub use axum::extract::multipart::MultipartError;
         pub use kxed_core::{
-            CursorQuery, Form, IdempotencyKeyHeader, Json, PageQuery, Path, Query,
+            ClientIp, CursorQuery, Form, IdempotencyKeyHeader, Json, PageQuery, Path, Query,
         };
         #[cfg(feature = "validate")]
         #[cfg_attr(docsrs, doc(cfg(feature = "validate")))]

@@ -1,0 +1,99 @@
+//! handler 取客户端地址的统一写法。SecurityPlugin 按 `security.trusted_proxy` 还原后写进请求扩展，
+//! 没有它时就是连接对端；审计、登录记录与按 IP 的业务判断都读这一个值，不自己解析转发头。
+
+use axum::extract::{ConnectInfo, FromRequestParts, OptionalFromRequestParts};
+use axum::http::request::Parts;
+use axum::http::Extensions;
+use std::convert::Infallible;
+use std::net::{IpAddr, SocketAddr};
+
+/// 发起请求的客户端 IP。`security.trusted_proxy.policy = "forwarded_headers"` 时取可信代理链上第一个不可信地址，
+/// 其余情况与转发头取不到时是连接对端。没有连接信息的请求（非 kxed host）提取失败，`Option<ClientIp>` 得到 `None`。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ClientIp(pub IpAddr);
+
+impl ClientIp {
+    /// 与提取器同一结论，供只拿到扩展的入口（tonic service、`AppCtx::from_extensions`）使用。
+    pub fn from_extensions(extensions: &Extensions) -> Option<Self> {
+        extensions.get::<Self>().copied().or_else(|| {
+            let ConnectInfo(peer) = extensions.get::<ConnectInfo<SocketAddr>>()?;
+            Some(Self(peer.ip()))
+        })
+    }
+}
+
+impl std::fmt::Display for ClientIp {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(&self.0, formatter)
+    }
+}
+
+impl<S: Send + Sync> FromRequestParts<S> for ClientIp {
+    type Rejection = crate::AppErr;
+
+    async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, Self::Rejection> {
+        Self::from_extensions(&parts.extensions)
+            .ok_or_else(crate::AppErr::request_context_unavailable)
+    }
+}
+
+impl<S: Send + Sync> OptionalFromRequestParts<S> for ClientIp {
+    type Rejection = Infallible;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        _state: &S,
+    ) -> Result<Option<Self>, Self::Rejection> {
+        Ok(Self::from_extensions(&parts.extensions))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::http::Request;
+
+    fn parts(peer: Option<&str>, resolved: Option<&str>) -> Parts {
+        let mut request = Request::new(());
+        if let Some(peer) = peer {
+            let peer: SocketAddr = peer.parse().unwrap();
+            request.extensions_mut().insert(ConnectInfo(peer));
+        }
+        if let Some(resolved) = resolved {
+            request
+                .extensions_mut()
+                .insert(ClientIp(resolved.parse().unwrap()));
+        }
+        request.into_parts().0
+    }
+
+    async fn extract(mut parts: Parts) -> Option<ClientIp> {
+        <ClientIp as OptionalFromRequestParts<()>>::from_request_parts(&mut parts, &())
+            .await
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn the_resolved_address_wins_over_the_peer_and_the_peer_is_the_fallback() {
+        let resolved = extract(parts(Some("10.0.0.5:4000"), Some("203.0.113.7"))).await;
+        assert_eq!(resolved.unwrap().to_string(), "203.0.113.7");
+        let peer = extract(parts(Some("192.0.2.9:4000"), None)).await;
+        assert_eq!(peer, Some(ClientIp("192.0.2.9".parse().unwrap())));
+        assert_eq!(extract(parts(None, None)).await, None);
+        let mut missing = parts(None, None);
+        let rejected = <ClientIp as FromRequestParts<()>>::from_request_parts(&mut missing, &())
+            .await
+            .unwrap_err();
+        assert_eq!(rejected.code(), Some("request_context_unavailable"));
+    }
+
+    #[test]
+    fn the_handler_context_reports_the_same_address_as_the_extractor() {
+        let mut parts = parts(Some("10.0.0.5:4000"), Some("203.0.113.7"));
+        let context = crate::RequestContext::new("request", crate::plugin::AppState::default());
+        parts.extensions.insert(context);
+        let ctx = crate::AppCtx::from_extensions(&parts.extensions).unwrap();
+        assert_eq!(ctx.client_ip(), Some("203.0.113.7".parse().unwrap()));
+        assert_eq!(crate::AppCtx::new(ctx.app_state()).client_ip(), None);
+    }
+}

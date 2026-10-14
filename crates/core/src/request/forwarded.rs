@@ -1,6 +1,6 @@
-//! 可信单层代理写入的来源地址。Security 限流、Livecell 准入与 Fly 登录来源共用这一份解析。
+//! 可信代理写入的来源地址。Security 限流与 `ClientIp`、Livecell 准入与 Fly 登录来源共用这一份解析。
 
-use axum::http::HeaderMap;
+use axum::http::{HeaderMap, HeaderValue};
 use std::net::{IpAddr, Ipv6Addr, SocketAddr};
 
 /// `X-Forwarded-For`、`X-Real-IP` 与 `Forwarded` 三个 header 合计最多解析的字节数，超出按取不到处理。
@@ -14,6 +14,16 @@ const FORWARDED: &str = "forwarded";
 /// 没有 `X-Forwarded-For` 时依次取 `X-Real-IP` 与 `Forwarded` 最后一个元素的 `for=`。
 /// 超预算、取不到或无法解析为 IP 时返回 `None`，回落策略由调用方决定。
 pub fn forwarded_client(headers: &HeaderMap) -> Option<IpAddr> {
+    forwarded_client_through(headers, |_| false)
+}
+
+/// 多层代理：从右向左跳过 `trusted_proxy` 认可的地址，第一个不可信地址就是客户端，它左侧各项不再读取。
+/// 整条链都可信时取最左项；`trusted_proxy` 收到的 IPv4-mapped IPv6 已还原为 IPv4。来源头的取用顺序、
+/// 字节预算与返回 `None` 的条件同 [`forwarded_client`]，途经的任一项无法解析时同样返回 `None`。
+pub fn forwarded_client_through(
+    headers: &HeaderMap,
+    trusted_proxy: impl Fn(IpAddr) -> bool,
+) -> Option<IpAddr> {
     let mut total = 0_usize;
     for name in [X_FORWARDED_FOR, X_REAL_IP, FORWARDED] {
         for value in headers.get_all(name) {
@@ -22,15 +32,36 @@ pub fn forwarded_client(headers: &HeaderMap) -> Option<IpAddr> {
                 .filter(|total| *total <= MAX_FORWARDED_HEADER_BYTES)?;
         }
     }
-    if let Some(value) = headers.get_all(X_FORWARDED_FOR).iter().next_back() {
-        let rightmost = value.to_str().ok()?.rsplit(',').next()?;
-        return rightmost.trim().parse().ok();
+    if headers.contains_key(X_FORWARDED_FOR) {
+        let entries = headers.get_all(X_FORWARDED_FOR).iter();
+        return rightmost_untrusted(entries, |item| item.trim().parse().ok(), &trusted_proxy);
     }
     if let Some(value) = headers.get(X_REAL_IP) {
         return value.to_str().ok()?.trim().parse().ok();
     }
-    let value = headers.get_all(FORWARDED).iter().next_back()?;
-    let element = value.to_str().ok()?.rsplit(',').next()?;
+    let elements = headers.get_all(FORWARDED).iter();
+    rightmost_untrusted(elements, forwarded_for, &trusted_proxy)
+}
+
+fn rightmost_untrusted<'a>(
+    values: impl DoubleEndedIterator<Item = &'a HeaderValue>,
+    node: fn(&str) -> Option<IpAddr>,
+    trusted_proxy: &impl Fn(IpAddr) -> bool,
+) -> Option<IpAddr> {
+    let mut leftmost = None;
+    for value in values.rev() {
+        for item in value.to_str().ok()?.rsplit(',') {
+            let address = node(item)?;
+            if !trusted_proxy(address.to_canonical()) {
+                return Some(address);
+            }
+            leftmost = Some(address);
+        }
+    }
+    leftmost
+}
+
+fn forwarded_for(element: &str) -> Option<IpAddr> {
     element.split(';').find_map(|pair| {
         let (name, node) = pair.trim().split_once('=')?;
         name.eq_ignore_ascii_case("for")
@@ -96,6 +127,53 @@ mod tests {
             ip("192.0.2.1")
         );
         assert_eq!(client(&[("forwarded", "for=_hidden")]), None);
+    }
+
+    fn through(headers: &[(&'static str, &str)]) -> Option<IpAddr> {
+        let mut map = HeaderMap::new();
+        for (name, value) in headers {
+            map.append(*name, value.parse().unwrap());
+        }
+        forwarded_client_through(&map, |ip| match ip {
+            IpAddr::V4(v4) => v4.octets()[0] == 10,
+            IpAddr::V6(v6) => v6.segments()[..3] == [0x2001, 0xdb8, 0xff],
+        })
+    }
+
+    #[test]
+    fn trusted_hops_are_skipped_from_the_right_and_spoofed_left_entries_are_never_read() {
+        let chain = [
+            ("x-forwarded-for", "6.6.6.6, 203.0.113.7"),
+            ("x-forwarded-for", "10.0.0.5"),
+        ];
+        assert_eq!(through(&chain), ip("203.0.113.7"));
+        assert_eq!(
+            through(&[(
+                "x-forwarded-for",
+                "garbage, 203.0.113.7, 10.1.1.1, 10.0.0.5"
+            )]),
+            ip("203.0.113.7")
+        );
+        assert_eq!(
+            through(&[("x-forwarded-for", "203.0.113.7, ::ffff:10.0.0.5")]),
+            ip("203.0.113.7")
+        );
+        assert_eq!(
+            through(&[("x-forwarded-for", "10.9.9.9, 10.0.0.5")]),
+            ip("10.9.9.9")
+        );
+        assert_eq!(
+            through(&[("x-forwarded-for", "203.0.113.7, not-an-ip, 10.0.0.5")]),
+            None
+        );
+        let forwarded =
+            "for=6.6.6.6, for=\"[2001:db8:1::7]:4711\";proto=https, for=\"[2001:db8:ff::2]\"";
+        assert_eq!(through(&[("forwarded", forwarded)]), ip("2001:db8:1::7"));
+        assert_eq!(through(&[("x-real-ip", "10.0.0.5")]), ip("10.0.0.5"));
+        assert_eq!(
+            client(&[("x-forwarded-for", "203.0.113.7, 10.0.0.5")]),
+            ip("10.0.0.5")
+        );
     }
 
     #[test]

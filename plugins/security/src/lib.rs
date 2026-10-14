@@ -3,6 +3,7 @@
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
 mod body_limit;
+mod client_ip;
 mod config;
 mod csrf;
 mod ctx;

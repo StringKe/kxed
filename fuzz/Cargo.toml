@@ -16,6 +16,7 @@ bin = [
     { name = "fly_account_form", path = "fuzz_targets/fly_account_form.rs", test = false, doc = false, bench = false },
     { name = "fly_record_key", path = "fuzz_targets/fly_record_key.rs", test = false, doc = false, bench = false },
     { name = "fly_table_cursor", path = "fuzz_targets/fly_table_cursor.rs", test = false, doc = false, bench = false },
+    { name = "forwarded_chain", path = "fuzz_targets/forwarded_chain.rs", test = false, doc = false, bench = false },
     { name = "forwarded_headers", path = "fuzz_targets/forwarded_headers.rs", test = false, doc = false, bench = false },
     { name = "grpc_message_limit", path = "fuzz_targets/grpc_message_limit.rs", test = false, doc = false, bench = false },
     { name = "http_headers", path = "fuzz_targets/http_headers.rs", test = false, doc = false, bench = false },

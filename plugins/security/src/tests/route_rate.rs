@@ -159,6 +159,7 @@ fn single_key_tier(metrics: &SecurityMetrics, custom: Option<Arc<RateKeyFn>>) ->
     let proxy = TrustedProxyConfig {
         policy: TrustedProxyPolicy::Peer,
         rate_key_buckets: 4096,
+        cidrs: Vec::new(),
     };
     let limits =
         RouteLimits::with_capacity(&[route], ClientKey::new(&proxy, custom), metrics.clone(), 1)
