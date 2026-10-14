@@ -122,7 +122,8 @@ impl HealthCheckReport {
         self.names
             .iter()
             .zip(degraded.iter())
-            .filter_map(|(name, degraded)| degraded.then(|| name.clone()))
+            .filter(|(_, degraded)| **degraded)
+            .map(|(name, _)| name.clone())
             .collect()
     }
 
