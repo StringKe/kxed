@@ -53,9 +53,9 @@ impl FlyAdmin<'_> {
 
     /// 租户不存在是 404：成员表不校验租户，写错的 id 会留下一条日后生效的成员关系。
     pub async fn require_tenant(&self, id: &str) -> Result<AccountTenant, AppErr> {
-        self.find_tenant(id)
-            .await?
-            .ok_or_else(|| AppErr::not_found(format!("tenant {id} does not exist")))
+        self.find_tenant(id).await?.ok_or_else(|| {
+            AppErr::new(StatusCode::NOT_FOUND, format!("tenant {id} does not exist"))
+        })
     }
 
     /// 返回新账户的 id，它就是认证记录的 subject。
@@ -135,7 +135,10 @@ impl FlyAdmin<'_> {
 }
 
 pub(super) fn unknown_user(username: &str) -> AppErr {
-    AppErr::not_found(format!("user {username} does not exist"))
+    AppErr::new(
+        StatusCode::NOT_FOUND,
+        format!("user {username} does not exist"),
+    )
 }
 
 /// 命令在读写账户库之前校验写进库的名字：租户 id、租户名与成员角色和账户名同一口径，不合规是 422。
@@ -158,7 +161,7 @@ pub(super) fn check_tenant_id(id: &str) -> Result<(), AppErr> {
 /// 密码被拒的最短长度只有 `FlyAdmin` 知道，所以它不对外公开。
 pub(crate) fn account_error_of(error: AccountError) -> AppErr {
     match error {
-        AccountError::Denied => AppErr::not_found("the account does not exist"),
+        AccountError::Denied => AppErr::new(StatusCode::NOT_FOUND, "the account does not exist"),
         AccountError::Conflict => {
             AppErr::conflict("the account changed while this ran; check it and run again")
         }

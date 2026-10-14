@@ -9,6 +9,7 @@ mod grants;
 pub(crate) mod http;
 mod proxy_notice;
 mod public_paths;
+mod record_access;
 #[cfg(feature = "fly-database")]
 mod seaorm;
 mod session;

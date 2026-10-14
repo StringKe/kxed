@@ -10,7 +10,10 @@ mod revalidation;
 mod tests;
 
 pub use layer::{require_permission, require_role, RequireAccess, RequireAccessService};
-pub use policy::{Decision, Policy, PolicyRegistry};
+/// App 组装用，应用经 `App::policy` 与 `App::gate_before` 登记，经 `ctx.authorize` 判定。
+#[doc(hidden)]
+pub use policy::PolicyRegistry;
+pub use policy::{Decision, Policy};
 pub use registry::{
     AccessError, AccessFailure, GuardAccess, GuardAccessRegistry, SharedGuardAccess,
 };

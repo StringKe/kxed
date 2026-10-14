@@ -247,7 +247,7 @@ mod tests {
                 CONFIG,
             ),
             ("internal", AppErr::internal("x"), FAILURE),
-            ("404", AppErr::not_found("x"), FAILURE),
+            ("404", AppErr::not_found(), FAILURE),
             (
                 "shutdown after success",
                 shutdown_after_success("a", "x"),

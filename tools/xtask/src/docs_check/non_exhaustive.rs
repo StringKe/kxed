@@ -1,5 +1,5 @@
 //! SPEC 指定 DESIGN 第 3 节的 `#[non_exhaustive]` 清单是唯一来源；与生产代码里带属性的公开类型逐名对齐，
-//! 漏列的错误类型会让读者按清单误判能否穷尽 `match`。
+//! 没带属性的公开错误枚举必须列在「不加属性」一段，漏列或漏写属性都会让读者按清单误判能否穷尽 `match`。
 
 use super::{read, sources, Tracked};
 use anyhow::Result;
@@ -39,26 +39,37 @@ const ITEM: &str = "- ";
 const LOOKAHEAD: usize = 12;
 
 /// 源码里带 `#[non_exhaustive]` 的 `pub enum` 与 `pub struct` 名；`pub(crate)` 等受限可见性不算公开。
+/// `unmarked` 是同一文件里没带属性、名字以 `Error` 或 `Err` 结尾的 `pub enum`，按文件判定，别的 crate 的同名类型带属性不能替它过关。
 #[derive(Debug, Default)]
 pub struct Marked {
     pub enums: BTreeSet<String>,
     pub structs: BTreeSet<String>,
+    pub unmarked: BTreeSet<String>,
 }
 
 impl Marked {
     pub fn scan(&mut self, source: &str) {
         let lines: Vec<&str> = source.lines().collect();
+        let mut here = BTreeSet::new();
         for (index, line) in lines.iter().enumerate() {
             if line.trim() != "#[non_exhaustive]" {
                 continue;
             }
             if let Some((kind, name)) = item(&lines[index + 1..]) {
                 match kind {
-                    "enum" => self.enums.insert(name.to_owned()),
+                    "enum" => here.insert(name),
                     _ => self.structs.insert(name.to_owned()),
                 };
             }
         }
+        for line in &lines {
+            if let Some(("enum", name)) = declared(line.trim()) {
+                if is_error(name) && !here.contains(name) {
+                    self.unmarked.insert(name.to_owned());
+                }
+            }
+        }
+        self.enums.extend(here.into_iter().map(str::to_owned));
     }
 
     fn contains(&self, name: &str) -> bool {
@@ -81,16 +92,25 @@ fn item<'a>(lines: &[&'a str]) -> Option<(&'static str, &'a str)> {
         if line.is_empty() || line.starts_with("//") {
             continue;
         }
-        let (kind, rest) = match line.strip_prefix("pub enum ") {
-            Some(rest) => ("enum", rest),
-            None => ("struct", line.strip_prefix("pub struct ")?),
-        };
-        let end = rest
-            .find(|character: char| !(character.is_ascii_alphanumeric() || character == '_'))
-            .unwrap_or(rest.len());
-        return (end > 0).then_some((kind, &rest[..end]));
+        return declared(line);
     }
     None
+}
+
+/// 以 `pub enum ` 或 `pub struct ` 开头的行声明的类型名。
+fn declared(line: &str) -> Option<(&'static str, &str)> {
+    let (kind, rest) = match line.strip_prefix("pub enum ") {
+        Some(rest) => ("enum", rest),
+        None => ("struct", line.strip_prefix("pub struct ")?),
+    };
+    let end = rest
+        .find(|character: char| !(character.is_ascii_alphanumeric() || character == '_'))
+        .unwrap_or(rest.len());
+    (end > 0).then_some((kind, &rest[..end]))
+}
+
+fn is_error(name: &str) -> bool {
+    name.ends_with("Error") || name.ends_with("Err")
 }
 
 /// 清单引导行所在行。引导行与紧随的列表列带属性的类型，其后的下一段与它的列表列刻意不加属性的类型。
@@ -155,6 +175,11 @@ pub fn check(design: &str, marked: &Marked) -> Vec<String> {
     for name in marked.enums.iter().chain(errors) {
         if !listed.marked.contains(name) && !EXEMPT.contains(&name.as_str()) {
             failures.push(format!("{at}: `{name}` is a public #[non_exhaustive] type but is missing from the list; add it, or exempt a non-error enum in docs_check/non_exhaustive.rs"));
+        }
+    }
+    for name in &marked.unmarked {
+        if !listed.unmarked.contains(name) {
+            failures.push(format!("{at}: `{name}` is a public error enum without #[non_exhaustive]; add the attribute, or list it in the paragraph of types left without it"));
         }
     }
     for name in &listed.marked {

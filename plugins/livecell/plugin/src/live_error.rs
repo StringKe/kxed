@@ -54,7 +54,7 @@ mod tests {
             LiveErrorKind::Unconfirmed
         );
         assert_eq!(
-            live_error_of(AppErr::not_found("gone")).kind(),
+            live_error_of(AppErr::not_found()).kind(),
             LiveErrorKind::NotFound
         );
         assert_eq!(

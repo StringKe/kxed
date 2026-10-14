@@ -54,7 +54,7 @@ fn find_post(id: u32) -> Result<Post, AppErr> {
             author: "7",
             hidden: true,
         }),
-        _ => Err(AppErr::not_found("no such post")),
+        _ => Err(AppErr::not_found()),
     }
 }
 
@@ -174,8 +174,8 @@ impl Http {
         Self { client, base }
     }
 
-    /// 返回状态码与响应体；错误响应体是 JSON，`error` 是错误码。
-    async fn get(&self, path: &str, token: Option<&str>) -> (u16, String) {
+    /// 返回状态码、`content-type` 与原样的响应体字节。
+    async fn raw(&self, path: &str, token: Option<&str>) -> (u16, Option<String>, Vec<u8>) {
         let request = self.client.get(format!("{}{path}", self.base));
         let request = match token {
             Some(token) => request.bearer_auth(token),
@@ -183,7 +183,16 @@ impl Http {
         };
         let response = request.send().await.expect("response");
         let status = response.status().as_u16();
-        (status, response.text().await.expect("body"))
+        let content_type = response.headers().get("content-type");
+        let content_type = content_type.map(|value| value.to_str().unwrap().to_owned());
+        let body = response.bytes().await.expect("body");
+        (status, content_type, body.to_vec())
+    }
+
+    /// 返回状态码与响应体；错误响应体是 JSON，`error` 是错误码。
+    async fn get(&self, path: &str, token: Option<&str>) -> (u16, String) {
+        let (status, _, body) = self.raw(path, token).await;
+        (status, String::from_utf8(body).expect("UTF-8 body"))
     }
 
     async fn code(&self, path: &str, token: Option<&str>) -> (u16, String) {
@@ -222,6 +231,10 @@ async fn each_policy_decision_and_the_before_gate_reach_the_http_response() {
         http.code("/posts/2/view", author).await,
         (404, "not_found".to_owned())
     );
+    // 隐藏的文章 2 与不存在的文章 3 逐字节相同，调用方无从得知文章 2 存在。
+    let hidden = http.raw("/posts/2/view", author).await;
+    assert_eq!(hidden, http.raw("/posts/3/view", author).await);
+    assert_eq!(hidden.2, br#"{"error":"not_found","message":"not found"}"#);
     assert_eq!(
         http.code("/posts/1/export", author).await,
         (503, "authorization_unavailable".to_owned())

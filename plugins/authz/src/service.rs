@@ -26,7 +26,7 @@ pub struct AuthorizationService {
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AuthorizationError {
-    /// 策略拒绝；只由 [`AuthorizationService::authorize`] 返回。
+    /// 策略拒绝；只由 [`AuthorizationService::authorize_path`] 返回。
     Forbidden,
     InvalidRequest,
     GrantsUnavailable,
@@ -57,32 +57,33 @@ impl AuthorizationService {
         &self.default
     }
 
-    /// 拒绝时返回 `Forbidden`（403 `forbidden`），handler 里 `?` 即可；要按结果分支时用 [`Self::allows`]。
-    pub async fn authorize(
+    /// 按路由策略判定 `identity` 能否以 `method` 访问 `path`，拒绝时返回 `Forbidden`（403 `forbidden`），handler 里 `?` 即可；
+    /// 要按结果分支时用 [`Self::allows_path`]。按业务对象判定（作者本人才能改）用 Policy 与 `ctx.authorize(action, &resource)`。
+    pub async fn authorize_path(
         &self,
         identity: &Identity,
-        object: &str,
-        action: &str,
+        path: &str,
+        method: &str,
     ) -> Result<(), AuthorizationError> {
-        match self.allows(identity, object, action).await? {
+        match self.allows_path(identity, path, method).await? {
             true => Ok(()),
             false => Err(AuthorizationError::Forbidden),
         }
     }
 
-    /// `object` 是 URL path 形式，字面 `?`、`#` 是 query 或 fragment 分隔符，与无法唯一解码一样返回 `InvalidRequest`。
+    /// `path` 是 URL path 形式，字面 `?`、`#` 是 query 或 fragment 分隔符，与无法唯一解码一样返回 `InvalidRequest`。
     /// 身份的 guard 没有任何策略时拒绝；没有租户的身份只受 `domain = "*"` 的策略约束。
-    pub async fn allows(
+    pub async fn allows_path(
         &self,
         identity: &Identity,
-        object: &str,
-        action: &str,
+        path: &str,
+        method: &str,
     ) -> Result<bool, AuthorizationError> {
-        if object.contains(['?', '#']) {
+        if path.contains(['?', '#']) {
             return Err(AuthorizationError::InvalidRequest);
         }
-        let object = canonical_path(object).ok_or(AuthorizationError::InvalidRequest)?;
-        self.decide(identity, &object, action).await
+        let path = canonical_path(path).ok_or(AuthorizationError::InvalidRequest)?;
+        self.decide(identity, &path, method).await
     }
 
     /// 无法唯一解码的路径不是 public。

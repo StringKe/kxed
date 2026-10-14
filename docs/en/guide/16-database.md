@@ -148,14 +148,14 @@ pub(crate) async fn destroy(ctx: AppCtx, Path(id): Path<i64>) -> Result<StatusCo
     let db = ctx.db()?;
     let deleted = note::Entity::delete_by_id(id).exec(&*db).await?;
     if deleted.rows_affected == 0 {
-        return Err(AppErr::not_found("note not found"));
+        return Err(AppErr::not_found());
     }
     Ok(StatusCode::NO_CONTENT)
 }
 
 async fn find(ctx: &AppCtx, id: i64) -> Result<note::Model, AppErr> {
     let db = ctx.db()?;
-    note::Entity::find_by_id(id).one(&*db).await?.ok_or_else(|| AppErr::not_found("note not found"))
+    note::Entity::find_by_id(id).one(&*db).await?.ok_or_else(AppErr::not_found)
 }
 ```
 
@@ -328,7 +328,7 @@ Expected output:
 | Seeders and `php artisan db:seed` | implement `Seeder`, register it with `SeaOrmPlugin::new().seed::<DemoSeeder>()`, run `cargo run -- db seed` |
 | Model factories | `Factory` and `factory::<UserFactory>().count(50).create(&db)` behind the `testing` feature |
 | `RefreshDatabase` | an in-memory SQLite database is new for every test; on PostgreSQL and MySQL `TestDatabase::create(&admin_url)` creates one database per test |
-| `Note::findOrFail($id)` | `find_by_id(id).one(..)` gives an `Option`; return `AppErr::not_found` on `None` |
+| `Note::findOrFail($id)` | `find_by_id(id).one(..)` gives an `Option`; return `AppErr::not_found()` on `None` (404 `not_found`, the same response as an object a Policy hides) |
 | `$request->validate([...])` | `#[garde(..)]` rules on the request body type, with the parameter written as `Valid<Json<T>>` |
 | API Resource | a `#[derive(Serialize)]` struct such as `NoteView` that outputs only the fields meant to be public |
 | `Route::prefix('admin')->middleware(..)->group(..)` | `group("/admin", \|admin\| { admin.layer(require_role("editor")) .. })` |

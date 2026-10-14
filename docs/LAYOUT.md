@@ -189,7 +189,7 @@ crates/core/src/
   crypto/                  app.key 应用密钥、Crypto 加解密、Signer 签名 URL 与 token、require_signature layer、Cookies 与 CookieLayer
   handler/                 AppCtx 与全部上下文共用的 AppCtxAccess、Authenticated<G> guard extractor、AppErr HTTP 错误域、CallFailure 失败分类、PageQuery/CursorQuery 分页 extractor 与 Collection 响应、`multipart` feature 下的 Multipart 与 FileRule，以及 `sea-orm` feature 下的数据库错误分类与库身份查询（`database_identity`）
   plugin/                  Plugin SPI、dependency/capability graph、manager、lifecycle、health、rollback、state 与 managed task group
-  report/                  ErrorReporter 与 ErrorEvent 错误上报合同、有界队列与上报线程
+  report/                  ErrorReporter 与 ErrorEvent 错误上报合同、ctx.report 业务上报入口、有界队列与上报线程
   request/                 sealed pipeline、RequestContext、GuardName、Identity、IdentitySet、hooks，以及 tenant/ 的 TenantId、CurrentTenant 与 tenant_route layer
   testing/                 feature-gated Plugin、request 与 WebSocket 路由 harness，以及共享测试期限常量（limits.rs）
   transport/               ConnectionSink 写入面 SPI、Ws/WsFrame handler 句柄与 WsRoutes 路由表
@@ -410,7 +410,9 @@ HTTP、WebSocket、TCP 和 UDP 不各自成为独立 package。`protocol/http/`�
 | `plugins/livecell/sdui` | `livecell-sdui` | `kxed::plugins::livecell::sdui` | 基础组件：字段、编辑器、校验与提交面、布局、动作、表格、详情、仪表盘、通知、面板、导航、账户表单与主题 |
 | `plugins/livecell/fly` | `livecell-fly`、`livecell-fly-seaorm` | `kxed::plugins::livecell::fly` | 独立应用层 `kxed-livecell-fly`：Panel、Resource、CRUD、账户契约、后台主题与可选 SeaORM 数据服务 |
 
-`plugins/livecell` 下有四个可独立依赖的 package。`kxed-livecell`、`kxed-livecell-sdui`、`kxed-livecell-fly` 分别拥有组件 runtime、基础组件和应用逻辑，这三层都不依赖 `kxed-core`，runtime 只依赖 `kxed-i18n`；`kxed-plugin-livecell` 是 host adapter，依赖 `kxed-core` 与 runtime，`sdui` 与 `fly` feature 分别可选依赖 SDUI 与 Fly，`fly` 提供 `FlyAccountPlugin`，`fly-database` 再打开 Auth 与 Session 的 SQL 存储、依赖 `kxed-plugin-seaorm` 以在预检中认出 `SeaOrmPlugin`，同时打开 `kxed-livecell-fly` 的 `seaorm`，并提供 `FlyAccountPlugin::seaorm` 与 `FlyAccountPlugin::database`（都返回组合 plugin `FlyDatabaseAccountPlugin`）；一站式入口在 `plugins/livecell/plugin/src/fly/seaorm.rs`，成员角色到 `GuardAccess` 的桥在 `plugins/livecell/plugin/src/fly/grants.rs`。四者都不依赖 facade 或 Fabric。SDUI 不依赖 Fly，Fly 不依赖 host adapter。
+`plugins/livecell` 下有四个可独立依赖的 package。`kxed-livecell`、`kxed-livecell-sdui`、`kxed-livecell-fly` 分别拥有组件 runtime、基础组件和应用逻辑，这三层都不依赖 `kxed-core`，runtime 只依赖 `kxed-i18n`；`kxed-plugin-livecell` 是 host adapter，依赖 `kxed-core` 与 runtime，`sdui` 与 `fly` feature 分别可选依赖 SDUI 与 Fly，`fly` 提供 `FlyAccountPlugin`，`fly-database` 再打开 Auth 与 Session 的 SQL 存储、依赖 `kxed-plugin-seaorm` 以在预检中认出 `SeaOrmPlugin`，同时打开 `kxed-livecell-fly` 的 `seaorm`，并提供 `FlyAccountPlugin::seaorm` 与 `FlyAccountPlugin::database`（都返回组合 plugin `FlyDatabaseAccountPlugin`）；一站式入口在 `plugins/livecell/plugin/src/fly/seaorm.rs`，成员角色到 `GuardAccess` 的桥在 `plugins/livecell/plugin/src/fly/grants.rs`。
+
+页面与 Fly 复用 kxed Policy 的桥在 `plugins/livecell/plugin/src/policy.rs` 与 `plugins/livecell/plugin/src/fly/record_access.rs`。四者都不依赖 facade 或 Fabric。SDUI 不依赖 Fly，Fly 不依赖 host adapter。
 
 facade feature `livecell` 选择 host adapter 与 runtime，`livecell-sdui` 隐含 `livecell` 并追加基础组件，`livecell-fly` 隐含 `livecell-sdui` 并选入应用层。`livecell-fly-seaorm` 增加数据服务，驱动由已有 `seaorm-*` feature 选择，连接由调用方提供。`kxed::plugins::livecell` re-export adapter，`kxed::plugins::livecell::fly` re-export Fly；跨进程投递由 facade 私有 assembly 在 `crates/kxed/src/assembly/livecell_mesh/mod.rs` 实现 plugin 的 `mesh` SPI 后注入。设计合同见 [`LIVECELL.md`](LIVECELL.md)。
 

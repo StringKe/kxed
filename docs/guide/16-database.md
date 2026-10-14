@@ -148,14 +148,14 @@ pub(crate) async fn destroy(ctx: AppCtx, Path(id): Path<i64>) -> Result<StatusCo
     let db = ctx.db()?;
     let deleted = note::Entity::delete_by_id(id).exec(&*db).await?;
     if deleted.rows_affected == 0 {
-        return Err(AppErr::not_found("note not found"));
+        return Err(AppErr::not_found());
     }
     Ok(StatusCode::NO_CONTENT)
 }
 
 async fn find(ctx: &AppCtx, id: i64) -> Result<note::Model, AppErr> {
     let db = ctx.db()?;
-    note::Entity::find_by_id(id).one(&*db).await?.ok_or_else(|| AppErr::not_found("note not found"))
+    note::Entity::find_by_id(id).one(&*db).await?.ok_or_else(AppErr::not_found)
 }
 ```
 
@@ -328,7 +328,7 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' -X DELETE -H "auth
 | Seeder 与 `php artisan db:seed` | 实现 `Seeder`，注册时 `SeaOrmPlugin::new().seed::<DemoSeeder>()`，运行 `cargo run -- db seed` |
 | Model Factory | `testing` feature 下的 `Factory` 与 `factory::<UserFactory>().count(50).create(&db)` |
 | `RefreshDatabase` | SQLite 内存库每个测试一个新库；PostgreSQL 与 MySQL 用 `TestDatabase::create(&admin_url)` 每个测试建一个库 |
-| `Note::findOrFail($id)` | `find_by_id(id).one(..)` 得到 `Option`，`None` 时返回 `AppErr::not_found` |
+| `Note::findOrFail($id)` | `find_by_id(id).one(..)` 得到 `Option`，`None` 时返回 `AppErr::not_found()`（404 `not_found`，与 Policy 隐藏对象的响应相同） |
 | `$request->validate([...])` | 请求体类型上写 `#[garde(..)]` 规则，参数写 `Valid<Json<T>>` |
 | API Resource | `NoteView` 这类 `#[derive(Serialize)]` struct，只输出想公开的字段 |
 | `Route::prefix('admin')->middleware(..)->group(..)` | `group("/admin", \|admin\| { admin.layer(require_role("editor")) .. })` |

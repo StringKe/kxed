@@ -30,7 +30,8 @@ impl App {
         self
     }
 
-    /// 把 HTTP 5xx、Task 失败结算、Event 订阅者失败与被兜住的 panic 交给 `reporter`；可多次调用，每个 reporter 都收到全部事件。
+    /// 把 HTTP 5xx、Task 失败结算、Event 订阅者失败、被兜住的 panic 与业务经 `ctx.report(&error)` 上报的失败交给 `reporter`；
+    /// 这是注册 reporter 的唯一入口，可多次调用，每个 reporter 都收到全部事件。
     pub fn report_errors(mut self, reporter: impl ErrorReporter) -> Self {
         self.reporting.reporter(reporter);
         self

@@ -202,9 +202,10 @@ async fn named(
 pub(super) fn pick(found: &[CronScheduleRow], wanted: &str) -> Result<CronScheduleId, AppErr> {
     match found {
         [row] => Ok(row.info.id),
-        [] => Err(AppErr::not_found(format!(
-            "no Cron schedule is named {wanted}; run `cron list` to see the schedules"
-        ))
+        [] => Err(AppErr::new(
+            StatusCode::NOT_FOUND,
+            format!("no Cron schedule is named {wanted}; run `cron list` to see the schedules"),
+        )
         .with_code("task_not_found")),
         several => {
             let choices: Vec<String> = several

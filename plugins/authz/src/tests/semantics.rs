@@ -138,7 +138,7 @@ async fn decisions_follow_deny_override_roles_grouping_and_wildcards() {
         if let Some(tenant) = tenant {
             identity = identity.with_tenant(tenant).unwrap();
         }
-        let decision = service.allows(&identity, object, action).await;
+        let decision = service.allows_path(&identity, object, action).await;
         assert_eq!(
             decision,
             Ok(expected),

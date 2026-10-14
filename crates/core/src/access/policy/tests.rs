@@ -5,22 +5,22 @@ use crate::testing::UNTESTED_DEADLINE;
 use crate::{AppCtx, AppErr, GuardName, Identity, RequestContext, StatusCode};
 use std::sync::Arc;
 
-struct Post {
+pub(super) struct Post {
     author: &'static str,
     hidden: bool,
 }
 
-struct Draft;
+pub(super) struct Draft;
 
-const OWN: Post = Post {
+pub(super) const OWN: Post = Post {
     author: "7",
     hidden: false,
 };
-const OTHERS: Post = Post {
+pub(super) const OTHERS: Post = Post {
     author: "8",
     hidden: false,
 };
-const HIDDEN: Post = Post {
+pub(super) const HIDDEN: Post = Post {
     author: "7",
     hidden: true,
 };
@@ -42,7 +42,7 @@ impl Policy<Post> for PostPolicy {
 }
 
 /// `7` 是作者并有 `posts.*`，`9` 只有 super-admin 角色，`5` 的授权来源故障，其余账户没有任何角色与权限。
-struct Staff;
+pub(super) struct Staff;
 
 impl GuardAccess for Staff {
     async fn grants(&self, identity: &Identity) -> Result<Grants, AccessError> {
@@ -55,7 +55,7 @@ impl GuardAccess for Staff {
     }
 }
 
-fn posts() -> PolicyRegistry {
+pub(super) fn posts() -> PolicyRegistry {
     let mut registry = PolicyRegistry::new();
     assert!(registry.register::<Post>(PostPolicy));
     registry
@@ -92,8 +92,8 @@ fn send<T: Send>(value: T) -> T {
     value
 }
 
-fn not_found() -> AppErr {
-    AppErr::not_found("not found").with_code("not_found")
+pub(super) fn not_found() -> AppErr {
+    AppErr::not_found()
 }
 
 #[tokio::test]

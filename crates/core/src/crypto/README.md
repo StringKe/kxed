@@ -45,7 +45,9 @@ MAC 输入的每个字段带 8 字节长度前缀，并以用途域名开头（`
 | 未配置 `app.key` | 500 | `app_key_missing` |
 | 签名无效、过期、用途不符或载荷类型不符（`SignatureError` 转 `AppErr`，`require_signature()`） | 403 | `invalid_signature` |
 | 解密失败（`CryptoError` 的 `Malformed`、`Invalid`、`Decode` 转 `AppErr`） | 400 | `decrypt_failed` |
-| 取系统随机数或序列化失败 | 500 | 无 |
+| 取不到系统随机数（`CryptoError::Random`，`NotExecuted`） | 503 | `random_unavailable` |
+| 明文序列化失败（`CryptoError::Encode`） | 500 | `encrypt_failed` |
+| 签发的 URL 或载荷不能签名（`SignatureError::Unsignable`） | 500 | `signature_unsignable` |
 | 没装 `CookieLayer` 就用 `Cookies` | 500 | `cookies_unavailable` |
 
 `require_signature()` 挂在嵌套路由上时按 `OriginalUri` 校验，签名时写完整路径。

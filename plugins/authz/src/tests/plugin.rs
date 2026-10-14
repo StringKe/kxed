@@ -50,11 +50,11 @@ async fn direct_service_rejects_non_http_actions_before_enforcement() {
         .with_tenant("tenant-a")
         .unwrap();
     assert_eq!(
-        service.allows(&identity, "/direct", "get").await,
+        service.allows_path(&identity, "/direct", "get").await,
         Err(AuthorizationError::InvalidRequest)
     );
     assert_eq!(
-        service.authorize(&identity, "/direct", "*").await,
+        service.authorize_path(&identity, "/direct", "*").await,
         Err(AuthorizationError::InvalidRequest)
     );
     running.shutdown().await.unwrap();

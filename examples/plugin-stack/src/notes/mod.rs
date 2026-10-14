@@ -97,7 +97,5 @@ pub(crate) async fn touch_note(
 }
 
 async fn visible(db: &DatabaseConnection, id: i64) -> Result<entity::Model, AppErr> {
-    entity::visible(db, id)
-        .await?
-        .ok_or_else(|| AppErr::not_found("note not found"))
+    entity::visible(db, id).await?.ok_or_else(AppErr::not_found)
 }

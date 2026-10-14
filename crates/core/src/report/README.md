@@ -1,6 +1,6 @@
 # kxed_core::report
 
-错误上报合同。应用用 `App::report_errors` 注册 `ErrorReporter`，框架在下列位置产生 `ErrorEvent` 交给它。
+错误上报合同。应用用 `App::report_errors` 注册 `ErrorReporter`，这是唯一的注册写法；框架在下列位置产生 `ErrorEvent` 交给它，业务代码用 `ctx.report(&error)` 上报自己处理掉的失败。
 
 ```rust
 App::new()
@@ -8,6 +8,20 @@ App::new()
     .dont_report(["conflict"])
     .report_sample(0.2)
 ```
+
+上游故障后降级返回缓存值时，请求本身成功，不会产生 `Http` 事件，这时手动上报，对应 Laravel 的 `report($e)`：
+
+```rust
+match client.get(url).json::<Rates>().await {
+    Ok(rates) => Ok(Json(rates)),
+    Err(error) => {
+        ctx.report(&error);
+        Ok(Json(cached_rates))
+    }
+}
+```
+
+`ctx.report` 接受任何实现 `CallFailure` 的错误（`AppErr`、`OutboundErr`、Task 与 Resident 的错误等），`AppCtx` 与 `TaskCtx`、`ResidentCtx` 等上下文都能调用。`ErrorReporting` 是 App 组装用的内部类型，不从文档导出。
 
 ## 事件来源
 
@@ -17,6 +31,7 @@ App::new()
 | `Panic { surface }` | `catch_handler_panic` 兜住的 panic（`task`、`event`、`resident`、`plugin`、`command`，同步回调为 `callback`）；HTTP、WebSocket、TCP、UDP、dispatch handler 的 panic（surface 为协议名） | `location` 是 panic 的位置；HTTP 请求带 `request_id`；同一请求的 500 不再产生 `Http` 事件 |
 | `Task { name, status }` | Task 终态为 `failed`（`Err` 结算）、`dead`（进入死信）或 `lost`（反复接管后放弃） | 持久任务在存储 finish 胜出后才上报，重领不会重复；panic 结算的 `failed` 不产生 `Task` 事件 |
 | `Event { name, handler }` | Event 订阅者返回 `Err`；durable 订阅者每次失败投递各报一次 | 订阅者 panic 走 `Panic { surface: "event" }` |
+| `Reported` | 业务调用 `ctx.report(&error)` | `code` 为错误的 `CallFailure::code`，`location` 是调用 `report` 的那一行，带请求时有 `request_id` |
 
 事件不带 `AppErr` message、panic payload 与请求体，这些由业务填写，可能含用户数据。`location` 是源码位置 `file:line:column`，不含业务数据：没有 code 的 500 在告警系统里按它归并，再用 `request_id` 到日志里找 `handler internal error` 那一行的原文。显式写状态码的 `AppErr::new(..)`、Task 与 Event 的失败没有 `location`，给它们写 `with_code`。`trace_id` 只在 `otel` 构建装了 trace 钩子且当前执行点有 trace 时存在。
 

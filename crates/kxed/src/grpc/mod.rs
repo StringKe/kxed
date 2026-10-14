@@ -25,9 +25,9 @@ pub fn ctx<T>(request: &tonic::Request<T>) -> Result<AppCtx, Status> {
 /// 与 HTTP 响应同一份信息：message 原样，code 写进 `kxed-error`，`Retry-After` 写进 `retry-after`，
 /// `with_detail` 字段写进 `kxed-<key>`（下划线换成连字符），字段错误按 JSON 写进 `kxed-fields`。
 /// ```
-/// use kxed::AppErr;
+/// use kxed::prelude::{AppErr, StatusCode};
 ///
-/// let status = kxed::grpc::status(AppErr::not_found("order o-42").with_code("order_missing"));
+/// let status = kxed::grpc::status(AppErr::new(StatusCode::NOT_FOUND, "order o-42").with_code("order_missing"));
 /// assert_eq!(status.code(), tonic::Code::NotFound);
 /// let code = status.metadata().get("kxed-error").unwrap().to_str().unwrap();
 /// assert_eq!(code, "order_missing");

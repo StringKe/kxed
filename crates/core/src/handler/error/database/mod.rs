@@ -71,7 +71,7 @@ impl Kind {
             Self::ConnectionLost => "database_connection_lost",
             Self::Duplicate => "database_duplicate",
             Self::ForeignKey => "database_foreign_key",
-            Self::NotFound => "database_not_found",
+            Self::NotFound => "not_found",
             Self::Other => "database_error",
         }
     }
@@ -95,7 +95,7 @@ impl fmt::Display for Kind {
             Self::ConnectionLost => "database connection was lost; the statement may have executed",
             Self::Duplicate => "record conflicts with an existing record",
             Self::ForeignKey => "record violates a reference to another record",
-            Self::NotFound => "record not found",
+            Self::NotFound => "not found",
             Self::Other => "database error",
         })
     }

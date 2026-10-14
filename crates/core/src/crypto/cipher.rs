@@ -1,5 +1,5 @@
 use super::key::{AppKey, Keyring, KEY_ID_BYTES};
-use crate::{AppErr, StatusCode};
+use crate::{app_err_of, AppErr, CallFailure, FailureClass, StatusCode};
 use aes_gcm::aead::{Aead, Payload};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
@@ -51,16 +51,37 @@ impl fmt::Display for CryptoError {
 
 impl std::error::Error for CryptoError {}
 
-/// 解密的是外部送来的字节，失败是请求错误：400、code `decrypt_failed`；加密侧的失败是服务端故障：500。
+impl CallFailure for CryptoError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::Malformed | Self::Invalid | Self::Decode(_) => "decrypt_failed",
+            Self::Encode(_) => "encrypt_failed",
+            Self::Random => "random_unavailable",
+        }
+    }
+
+    fn class(&self) -> FailureClass {
+        match self {
+            Self::Random => FailureClass::NotExecuted,
+            _ => FailureClass::Settled,
+        }
+    }
+}
+
+/// 解密的是外部送来的字节，失败是请求错误：400、code `decrypt_failed`；序列化失败 500，取不到随机数 503，都不带原文。
 impl From<CryptoError> for AppErr {
     #[track_caller]
     fn from(error: CryptoError) -> Self {
         match error {
             CryptoError::Malformed | CryptoError::Invalid | CryptoError::Decode(_) => {
                 AppErr::new(StatusCode::BAD_REQUEST, "invalid encrypted payload")
-                    .with_code("decrypt_failed")
+                    .with_code(error.code())
+                    .with_failure(&error)
             }
-            CryptoError::Encode(_) | CryptoError::Random => AppErr::internal(error),
+            CryptoError::Random => app_err_of(&error, StatusCode::SERVICE_UNAVAILABLE),
+            CryptoError::Encode(_) => AppErr::internal(&error)
+                .with_code(error.code())
+                .with_failure(&error),
         }
     }
 }

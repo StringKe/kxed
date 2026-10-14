@@ -1,16 +1,17 @@
 use super::AppErr;
 use axum::http::StatusCode;
 
-/// 常用状态码的构造：带文案的几个与 `AppErr::new(StatusCode::X, message)` 完全相同，响应体仍是纯文本 message。
+/// 常用状态码的构造：带文案的三个与 `AppErr::new(StatusCode::X, message)` 完全相同，响应体仍是纯文本 message；`not_found()` 固定为 404 `not_found`。
 impl AppErr {
     /// 400：请求本身不合法，例如参数格式错误。
     pub fn bad_request(message: impl Into<String>) -> Self {
         Self::new(StatusCode::BAD_REQUEST, message)
     }
 
-    /// 404：请求的资源不存在，或不让调用方知道它存在。
-    pub fn not_found(message: impl Into<String>) -> Self {
-        Self::new(StatusCode::NOT_FOUND, message)
+    /// 404 `not_found`：记录不存在，或 Policy 的 `Decision::NotFound` 不让调用方知道它存在；两者逐字节相同，响应不带资源名与 ID。
+    /// 要写别的文案时用 `AppErr::new(StatusCode::NOT_FOUND, message)`，但这样就能被区分出来。
+    pub fn not_found() -> Self {
+        Self::new(StatusCode::NOT_FOUND, "not found").with_code("not_found")
     }
 
     /// 409：与资源的当前状态冲突，例如重复创建或版本不符。
@@ -67,9 +68,8 @@ mod tests {
 
     #[test]
     fn shortcuts_equal_new_with_their_status() {
-        let cases: [(Shortcut, StatusCode); 4] = [
+        let cases: [(Shortcut, StatusCode); 3] = [
             (AppErr::bad_request, StatusCode::BAD_REQUEST),
-            (AppErr::not_found, StatusCode::NOT_FOUND),
             (AppErr::conflict, StatusCode::CONFLICT),
             (AppErr::unprocessable, StatusCode::UNPROCESSABLE_ENTITY),
         ];
@@ -79,6 +79,10 @@ mod tests {
             assert_eq!(error.code(), None);
             assert_eq!(error.class(), FailureClass::Settled);
         }
+        assert_eq!(
+            AppErr::not_found(),
+            AppErr::new(StatusCode::NOT_FOUND, "not found").with_code("not_found")
+        );
     }
 
     #[test]
@@ -89,6 +93,6 @@ mod tests {
             .with_detail("order_id", "o-42");
         let details: Vec<_> = error.details().collect();
         assert_eq!(details, [("order_id", "o-42"), ("state", "paid")]);
-        assert_eq!(AppErr::not_found("missing").details().count(), 0);
+        assert_eq!(AppErr::not_found().details().count(), 0);
     }
 }

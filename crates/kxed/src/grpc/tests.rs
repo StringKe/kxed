@@ -40,7 +40,7 @@ fn settled_errors_map_by_http_status() {
         (AppErr::unprocessable("rejected"), Code::InvalidArgument),
         (AppErr::unauthorized(), Code::Unauthenticated),
         (AppErr::forbidden(), Code::PermissionDenied),
-        (AppErr::not_found("missing"), Code::NotFound),
+        (AppErr::not_found(), Code::NotFound),
         (AppErr::conflict("paid"), Code::Aborted),
         (
             AppErr::new(StatusCode::PAYLOAD_TOO_LARGE, "big"),

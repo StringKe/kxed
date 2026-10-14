@@ -931,6 +931,8 @@ kxed adapter 通过两个不绑定 Livecell 产品语义的通用能力接入 en
 | 调用 | 结果 |
 | --- | --- |
 | `call(\|app\| async move { .. })` | `LivecellPlugin` start 之后取本进程的 `AppCtx` 交给闭包，闭包返回任何能转成 `AppErr` 的 kxed 错误；结果是 `Result<T, PageCallError>`，在返回 `LiveResult` 的 `event` 与 Fly Resource service 里都直接 `?`。失败按进程级窗口写 warn 日志，只记错误码与失败分类，不写原文。start 之前（包括脱离 App 直接驱动 `LivecellRuntime` 的测试）调用时转成 `LiveErrorKind::Unavailable`，原因只进日志，浏览器看到固定文案 |
+| `authorize(viewer, action, &resource)`、`can(viewer, action, &resource)` | viewer 换回 kxed 身份后按 `App::policy` 登记的 Policy 判定（`AppCtx::authorize_as`）。拒绝与匿名 viewer 是 `Forbidden`，`Decision::NotFound` 是 `NotFound`，判定依赖故障可重试，未登记 Policy 是内部错误；授权拒绝是预期结果，不记 warn。`can` 把拒绝、`NotFound` 与匿名 viewer 映射为 `false` |
+| `record_access(viewer, &record)`（`fly` feature） | 按 Policy 的 `view`、`update`、`delete` 给出 Fly 的 `ResourceAccess`，`view` 为 `NotFound` 时返回 NotFound，匿名 viewer 得到 `ResourceAccess::none()`，供 `ResourceContract::access` 在 `id` 为 `Some` 时直接返回 |
 
 Livecell 只在取 `AppCtx` 这一步与其他上下文不同，取到之后能调用的能力相同。页面动作调用 kxed 能力只有一种写法：`self.app.call(|app| async move { app.submit(task).await }).await?`。
 

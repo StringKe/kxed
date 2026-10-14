@@ -75,7 +75,7 @@ kxed 不是以下产品：
 | push 与 broadcast 的顺序与补偿 | 不做。跨进程的 push 与 broadcast 不保证到达顺序，丢失不补发（第 8 节） | 需要顺序或补收的业务在消息里带序号，客户端缺号时回源拉取 |
 | CSRF | 可选 feature 内置：`SecurityPlugin`（`security`）提供默认开启的无状态 CSRF（Fetch Metadata 加 Origin）；`SessionPlugin`（`session`）提供同步器令牌 `CsrfToken`、`RequireCsrfHeader` 与 `verify_csrf`，登录轮换 session 后 token 作废 | 浏览器表单默认靠无状态判定；需要 token 时在表单里放 `CsrfToken`、提交时校验，写法见 [Session README](../plugins/session/README.md#csrf-token) |
 | 会话与认证 | 可选 feature 内置：`session`（cookie session，进程内、Redis 或 SQL store（`session.backend` 取 `memory`、`redis` 或 `database`，缺省 `memory`））、`auth`（服务端可撤销 token 与 session、可选 JWT、Argon2 密码校验，另带按身份的角色与权限检查，见下一行）、`auth-session` 把认证记录绑到 cookie session | 注册 `SessionPlugin` 与 `AuthPlugin`，路径规则与撤销合同见 [认证合同](AUTH.md)；用户名加密码加可选 TOTP 的账户页由 Fly 提供，见下文邮件与 OIDC 行。Fly 后台用 `FlyAccountPlugin::seaorm(base, home)` 一个 plugin 在 `SeaOrmPlugin` 的库上接好账户、session、认证存储与成员角色授权，不再单独注册这两个，见 [Fly 的账户与会话](FLY.md#账户与会话) |
-| 授权 | 可选 feature 内置，两层：只开 `auth` 就有按身份判定的角色与权限，`AuthPlugin::with_access` 注册 `GuardAccess`，handler 里写 `ctx.require_role(..)`、`ctx.require_permission(..)` 或读 `ctx.grants()`，路由组写 `.layer(require_role("admin"))` 或 `.layer(require_permission(..))`，判定与 `ctx.require_role` 相同，缺角色返回 403、code `forbidden`；`authz` 是另一层，`AuthorizationPlugin` 按路径与业务对象（URL path 加 HTTP method）写策略统一裁决，是按 guard 索引的 domain RBAC、deny override 与 default deny（第 3.2 节） | 「这个路由要 admin 角色」只开 `auth` 加 `with_access`，写法见 [角色与权限教程](guide/13-auth.md#角色与权限)；要把路径规则集中成策略时再注册 `AuthorizationPlugin`，两者的分工见 [授权入口对照](AUTH.md#授权入口对照)；对象级权限（这条记录是否属于当前用户）用 `App::policy::<Post>(PostPolicy)` 登记 `Policy`，handler、WebSocket、Task 与 Resident 里写 `ctx.authorize("update", &post).await?`，`App::gate_before` 先于全部 Policy 生效，写法见 [对象级授权](AUTH.md#对象级授权) |
+| 授权 | 可选 feature 内置，两层：只开 `auth` 就有按身份判定的角色与权限，`AuthPlugin::with_access` 注册 `GuardAccess`，handler 里写 `ctx.require_role(..)`、`ctx.require_permission(..)` 或读 `ctx.grants()`，路由组写 `.layer(require_role("admin"))` 或 `.layer(require_permission(..))`，判定与 `ctx.require_role` 相同，缺角色返回 403、code `forbidden`；`authz` 是另一层，`AuthorizationPlugin` 按路径与业务对象（URL path 加 HTTP method）写策略统一裁决，是按 guard 索引的 domain RBAC、deny override 与 default deny（第 3.2 节） | 「这个路由要 admin 角色」只开 `auth` 加 `with_access`，写法见 [角色与权限教程](guide/13-auth.md#角色与权限)；要把路径规则集中成策略时再注册 `AuthorizationPlugin`，两者的分工见 [授权入口对照](AUTH.md#授权入口对照)；对象级权限（这条记录是否属于当前用户）用 `App::policy::<Post>(PostPolicy)` 登记 `Policy`，handler 与 WebSocket 里写 `ctx.authorize("update", &post).await?`，Task 与 Resident 没有请求身份，代发起方写 `ctx.authorize_as(&identity, "update", &post).await?`（身份由发起方放进 payload），Livecell 页面与 Fly 写 `app.authorize(viewer, ..)` 与 `app.record_access(viewer, &post)`，`App::gate_before` 先于全部 Policy 生效，写法见 [对象级授权](AUTH.md#对象级授权) |
 | 限流 | 可选 feature 内置：`security` 的全局加按路径前缀分档限流，`SecurityPlugin::rate_limit_key` 自定义 key，`security.rate_limit.backend` 选 `memory`（缺省）或 `redis`（`security-redis`） | 多进程部署用 Redis 后端或在 `fabric.allow_process_local` 列出 `rate_limit`，见 [`SECURITY.md`](../SECURITY.md)。认证之后按账户、租户或操作限流用 `SecurityPlugin` 发布到 `AppState` 的 `RateLimiter`：配额写成 `static`，速率可按秒、分钟或小时写（`RateQuota::new("export", 1, 5)`、`RateQuota::per_minute("export", 1, 1)`、`RateQuota::per_hour(..)`），构造函数是 `const fn`，数值非法时编译失败；运行期拼出的配额用 `RateQuota::try_per`，非法时返回 `InvalidRateQuota`，不转成 `AppErr`，`security.rate_limit.routes` 的每档同样可写 `requests_per_minute` 或 `requests_per_hour`，handler 里调用 `ctx.rate_limiter()?.check(&quota, &user_id).await?`；只在失败时计数的场景（登录失败）先 `peek(&quota, key).await?.ensure_remaining()?`，失败时 `hit(&quota, key, 1)`，成功时 `clear(&quota, key)`，`peek` 不扣，`hit` 放不下时整笔不扣；key 应取已认证主体；登录前由请求决定的 key（如手机号）要同时在 `security.rate_limit.routes` 给该路径加按来源的分档，否则填满计数表后新主体都会收到 503 `rate_limit_unavailable`，与 HTTP 层同一后端与 GCRA，超限返回 429 `rate_limited`，见 [Security README](../plugins/security/README.md)，可运行示例是 [plugin-stack](../examples/plugin-stack/README.md) 的 `POST /private/notes/export` |
 | 检索与分析 | 可选 feature 内置：`search` 提供 `SearchPlugin`，数据库检索与回表、分组聚合、只读原生 SQL；外部引擎 feature `search-elasticsearch`、`search-opensearch`、`search-clickhouse`、`search-meilisearch`、`search-typesense`、`search-lake` | 在 `SeaOrmPlugin` 之后注册 `SearchPlugin`，业务表到引擎的同步见 [Search README](../plugins/search/README.md)，可运行示例见 [search](../examples/search/README.md) |
 | 服务端驱动的交互页面（Livecell、SDUI、Fly） | 可选 feature 内置：`livecell` 是 runtime 层，页面由服务端 Rust 组件渲染，浏览器只做 morph 并回传事件，页面状态留在持有它的进程内存里，N>1 时请求转发到该进程；`livecell-sdui` 加字段、表格、表单、详情与仪表盘等通用组件；`livecell-fly` 加 Panel、Resource、CRUD 与账户页组成的后台应用层，`livecell-fly-seaorm` 再加 SeaORM 数据服务与数据库账户存储 | 注册 `LivecellPlugin`，组件写法见 [Livecell 合同](LIVECELL.md)、[SDUI 组件](SDUI.md) 与 [Fly 合同](FLY.md)，从零搭后台见 [Fly 教程](FLY-GUIDE.md)，可运行示例见 [livecell-foundation](../examples/livecell-foundation/README.md) 与 [fly-tenant](../examples/fly-tenant/README.md) |
@@ -328,7 +328,7 @@ prelude 只放写 handler、Task、Resident 与监听服务时常用的名字：
 | `plugins` | 追加一个 `PluginRegistry` collection，供官方或第三方组合包一次注册 |
 | `declare_plugin::<P>()` | 只按类型声明 plugin，供预检判定 `check_type_config` 与认领 section |
 | `logging(Logging)`、`without_logging()` | 替换或关闭 `run`、`supervise` 默认安装的进程日志（第 14 节）；`Logging::layer` 在 stdout 之外追加 tracing Layer，与 stdout 共用过滤器；命令进程沿用这里的过滤器与追加的 Layer，输出改写 stderr |
-| `report_errors(reporter)`、`dont_report(codes)`、`report_sample(rate)` | 把 HTTP 5xx、被兜住的 panic、Task 失败结算（`failed`、`dead`、`lost`；panic 结算的 `failed` 只报 panic 那一条）与 Event 订阅者 `Err` 交给 `ErrorReporter`（闭包 `Fn(&ErrorEvent)` 也可以），可注册多个；`dont_report` 按 `AppErr` code 过滤；`report_sample` 缺省 1.0，超出 `0..=1` 时 `start` 与 `config check` 同样失败；事件来源与投递见 [`kxed_core::report`](../crates/core/src/report/README.md) |
+| `report_errors(reporter)`、`dont_report(codes)`、`report_sample(rate)` | 把 HTTP 5xx、被兜住的 panic、Task 失败结算（`failed`、`dead`、`lost`；panic 结算的 `failed` 只报 panic 那一条）与 Event 订阅者 `Err` 交给 `ErrorReporter`（闭包 `Fn(&ErrorEvent)` 也可以），可注册多个；业务经 `ctx.report(&error)` 上报自己处理掉的失败，事件来源 `ErrorSource::Reported`；`dont_report` 按 `AppErr` code 过滤；`report_sample` 缺省 1.0，超出 `0..=1` 时 `start` 与 `config check` 同样失败；事件来源与投递见 [`kxed_core::report`](../crates/core/src/report/README.md) |
 | `check_config()` | 加载并校验全部配置，返回 `ConfigReport`，不启动 plugin、不绑定端口；用 `start` 的同一判定检查公网暴露（业务端口离开回环时缺 `SecurityPlugin`、`server.management.bind` 或 `security.trusted_proxy.policy`，或没设 `KXED_ENV` 而读到缺省环境 `local` 的 overlay；release 构建绑回环时也检查最后一项）与 `config.strict` 下未认领的 namespace，两项都计为失败（第 11 节） |
 | `run` | 按命令行分发（第 2 节）；启动服务时等待 SIGINT、SIGTERM 或终局失败，然后完整退出；终局失败时返回错误，进程非零退出，配置错误退出 78（第 13 节） |
 | `supervise` | 先注册 SIGINT 与 SIGTERM 再启动，返回 `Supervised`；启动期收到信号时中止启动并返回 `None` |
@@ -485,7 +485,7 @@ handler 会直接 `?` 的官方 plugin 错误都实现 `CallFailure` 与到 `App
 - `ObjectStoreError`：超时与存储 5xx、连接失败 503 `object_store_unavailable`（`NotExecuted`），对象不存在 404 `object_store_not_found`，其余 500 `object_store_error`（两者 `Settled`），响应体固定，存储原文只进日志。
 - `OutboundErr`：分类与状态码见第 1.1 节出站 HTTP 一行，`response()` 取回上游 4xx、5xx 的回包，`HttpResponse::retry_after()` 读上游的 `Retry-After`。
 - `CsrfError` 见上表 session 行。
-- SeaORM 的 `DbErr` 直接 `?`：任一 seaorm facade feature 打开 `kxed-core` 的 `sea-orm` feature，core 实现 `From<sea_orm::DbErr> for AppErr`，按数据库返回的错误码分类，不随后端 feature 变化：连接类 503 `database_unavailable`，锁与超时类 503 `database_busy`（两者 `NotExecuted`），执行期断连 504 `database_connection_lost` 与未归类的库错误 500 `database_error`（两者 `Indeterminate`），唯一与外键冲突 409 `database_duplicate`、`database_foreign_key`，记录缺失 404 `database_not_found`（三者 `Settled`）。
+- SeaORM 的 `DbErr` 直接 `?`：任一 seaorm facade feature 打开 `kxed-core` 的 `sea-orm` feature，core 实现 `From<sea_orm::DbErr> for AppErr`，按数据库返回的错误码分类，不随后端 feature 变化：连接类 503 `database_unavailable`，锁与超时类 503 `database_busy`（两者 `NotExecuted`），执行期断连 504 `database_connection_lost` 与未归类的库错误 500 `database_error`（两者 `Indeterminate`），唯一与外键冲突 409 `database_duplicate`、`database_foreign_key`，记录缺失 404 `not_found`（三者 `Settled`；与 `AppErr::not_found()` 相同）。
 - session 用 `kxed::plugins::session::Session` extractor，方法直接返回 `SessionError`：backend 故障 503 `session_unavailable`，编解码失败 500 `session_invalid`。响应文本固定，原文不进响应。
 
 | 错误 | 变体 | HTTP 状态 | code |
@@ -655,7 +655,7 @@ Livecell 页面上下文与 Plugin 生命周期上下文不在此列，各自的
 
 - 构造 `new(status, message)`、`internal(detail)`（500，响应体固定为 `internal error`，`detail` 只写 `error` 级日志 `handler internal error`，按调用位置每 10 秒至多一条，字段 `suppressed` 是省略条数；`From<String>` 与 `From<&str>` 行为相同，`?` 的位置就是限频 key）
 - builder `with_code(&'static str)`、`with_retry_after(Duration)`、`with_detail(&'static str, impl Into<String>)`、`with_field_error(field, message)`、`with_failure(&dyn CallFailure)`
-- 常用状态码的快捷构造 `bad_request(message)`（400）、`not_found(message)`（404）、`conflict(message)`（409）、`unprocessable(message)`（422），与 `new` 同状态码时完全相同
+- 常用状态码的快捷构造 `bad_request(message)`（400）、`conflict(message)`（409）、`unprocessable(message)`（422）与 `new` 同状态码时完全相同；`not_found()`（404）固定为 code `not_found`、message `not found`，与 `Decision::NotFound` 和 `DbErr::RecordNotFound` 逐字节相同
 - 认证与授权拒绝的构造 `unauthorized()`、`forbidden()`、`authentication_unavailable()`、`authorization_unavailable()`
 - getter `status()`、`code()`、`retry_after()`、`detail(key)`、`details()`（按添加顺序的全部 detail）、`field_errors()`
 - `kxed_core::StatusCode` 再导出 http 的状态码类型，第三方 plugin 不必另加 http 依赖
@@ -677,12 +677,12 @@ code 只用 `[a-z0-9_]`，是给程序判断的稳定机器码；message 给人�
 | 情形 | HTTP 状态 | code | 产生位置 |
 |---|---|---|---|
 | 请求没有所需 guard 的身份 | 401 | `unauthorized` | `Authenticated<G>`、`ctx.require_identity().await` 与 `require_identity_for(guard)`、`ctx.grants()` 与 `require_*`、`AuthPlugin` 与 `AuthorizationPlugin` 的中间件、Livecell WebSocket 与 WebSocket handler 内的身份复查（过期或 session 已撤销） |
-| 有身份但缺少角色、权限或策略不允许 | 403 | `forbidden` | `Grants::require_role`、`require_permission`、`AuthorizationPlugin` 中间件、`AuthorizationService::authorize`（`allows` 拒绝时返回 `Ok(false)`，不产生 403；非法路径与 grants 故障仍返回错误）、`ctx.authorize` 的 `Decision::Deny` |
-| Policy 判定对象对当前身份不可见（`Decision::NotFound`） | 404 | `not_found` | `ctx.authorize` |
+| 有身份但缺少角色、权限或策略不允许 | 403 | `forbidden` | `Grants::require_role`、`require_permission`、`AuthorizationPlugin` 中间件、`AuthorizationService::authorize_path`（`allows_path` 拒绝时返回 `Ok(false)`，不产生 403；非法路径与 grants 故障仍返回错误）、`ctx.authorize` 的 `Decision::Deny` |
+| Policy 判定对象对当前身份不可见（`Decision::NotFound`），与记录不存在的 `AppErr::not_found()` 逐字节相同 | 404 | `not_found` | `ctx.authorize`、`ctx.authorize_as` |
 | 身份因认证存储故障缺席 | 503 | `authentication_unavailable` | 同 401 行，另有 `IdempotencyKeyHeader` |
 | 取角色与权限的依赖故障或超时 | 503 | `authorization_unavailable` | `ctx.grants()` 与 `require_*`、`AuthorizationPlugin` 中间件、`ctx.authorize` 的 `Decision::Unavailable` |
 | `GuardAccess` 返回的角色或权限不合规（`AccessError::InvalidGrants`），`Settled`，不带 `Retry-After` | 500 | `authorization_invalid_grants` | `ctx.grants()` 与 `require_*`、`AuthorizationPlugin` 中间件 |
-| 资源类型没有用 `App::policy` 登记 Policy，装配错误，before 规则也不能放行，响应体固定 `internal error`，日志写类型名与业务调用行 | 500 | `policy_missing` | `ctx.authorize`、`ctx.can`、`ctx.inspect` |
+| 资源类型没有用 `App::policy` 登记 Policy，装配错误，before 规则也不能放行，响应体固定 `internal error`，日志写类型名与业务调用行 | 500 | `policy_missing` | `ctx.authorize`、`ctx.can`、`ctx.inspect` 与对应的 `*_as` |
 | 请求没有经过框架 pipeline，拿不到 `RequestContext` | 503 | `request_context_unavailable` | `AppCtx` 与 `Authenticated<G>` 提取器 |
 | `Guard::NAME` 不合 guard 名规则 | 500 | `invalid_guard_declaration` | `Authenticated<G>` 提取器 |
 | 身份不属于任何租户，或它的租户不是租户列的规范写法 | 403 | `tenant_required` | `CurrentTenant`、`tenant_route`、`TenantSource::tenant_id` 与 `kxed::tenant` 的读写函数 |
@@ -870,6 +870,11 @@ HTTP/2（feature `http2`）由 `server.http.h2.enabled` 打开，只作用于公
 |---|---|---|
 | `SignatureError` 的 `Invalid`、`Expired`、`Payload`，以及 `require_signature()` 拒绝；不区分是哪一种 | 403 | `invalid_signature` |
 | `CryptoError` 的 `Malformed`、`Invalid`、`Decode` | 400 | `decrypt_failed` |
+| `SignatureError::Unsignable`：签发的 URL 或载荷不能签名 | 500 | `signature_unsignable` |
+| `CryptoError::Encode`：明文不能序列化 | 500 | `encrypt_failed` |
+| `CryptoError::Random`：取不到系统随机数，`NotExecuted` 可重试 | 503 | `random_unavailable` |
+
+`SignatureError` 与 `CryptoError` 实现 `CallFailure`，code 同上表；除 `random_unavailable` 是 `NotExecuted` 外都是 `Settled`。
 | 未配置 `app.key` 时调用 `ctx.crypto()`、`ctx.signer()`、`add_signed`、`add_private`，或请求经过 `require_signature()` | 500 | `app_key_missing` |
 | `Cookies` 所在的 Router 没有经过 `CookieLayer` | 500 | `cookies_unavailable` |
 

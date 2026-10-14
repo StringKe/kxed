@@ -137,6 +137,35 @@ fn exemptions_must_name_unlisted_marked_enums() {
 }
 
 #[test]
+fn a_public_error_enum_without_the_attribute_must_be_listed_as_left_without_it() {
+    let mut marked = marked_with_exemptions(SOURCE);
+    marked.scan("#[derive(Debug)]\npub enum OutboundErr {}\npub enum Plain {}\n#[non_exhaustive]\npub enum ConfigError {}\n");
+    marked.scan("/// Fabric 内部\npub enum ConfigError {}\npub(crate) enum LocalError {}\n");
+    assert_eq!(
+        marked.unmarked.iter().collect::<Vec<_>>(),
+        ["ConfigError", "OutboundErr"]
+    );
+    let listed = "`PushError`、`ResidentSettingsError`、`ConfigError`";
+
+    let failures = check(&design(listed, "`TaskOutcome` "), &marked);
+    assert_eq!(failures.len(), 2, "{failures:?}");
+    assert!(
+        failures[0].contains("`ConfigError` is a public error enum without #[non_exhaustive]"),
+        "{failures:?}"
+    );
+    assert!(
+        failures[1].contains("`OutboundErr` is a public error enum without #[non_exhaustive]"),
+        "{failures:?}"
+    );
+
+    let failures = check(
+        &design(listed, "Fabric 的 `ConfigError` 与 `OutboundErr` "),
+        &marked,
+    );
+    assert_eq!(failures, Vec::<String>::new());
+}
+
+#[test]
 fn a_missing_paragraph_is_reported() {
     let failures = check("# Design\n", &Marked::default());
     assert_eq!(failures.len(), 1);

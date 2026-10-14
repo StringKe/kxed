@@ -43,7 +43,7 @@ fn missing_records_are_404_and_other_errors_hide_their_text() {
     ] {
         let response = AppErr::from(error);
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
-        assert_eq!(response.code(), Some("database_not_found"));
+        assert_eq!(response.code(), Some("not_found"));
         assert_eq!(response.class(), FailureClass::Settled);
         assert!(!response.may_have_executed());
     }
@@ -63,7 +63,7 @@ fn db_results_convert_with_question_mark_into_app_err() {
     assert_eq!(lookup(Ok(7)).unwrap(), 7);
     let missing = lookup(Err(DbErr::RecordNotFound("notes".into()))).unwrap_err();
     assert_eq!(missing.status(), StatusCode::NOT_FOUND);
-    assert_eq!(missing.code(), Some("database_not_found"));
+    assert_eq!(missing.code(), Some("not_found"));
 }
 
 /// 真实 SQLite 的唯一约束与外键冲突经 `DbErr::sql_err` 识别为 409。

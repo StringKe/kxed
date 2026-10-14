@@ -1,4 +1,4 @@
-//! `App::report_errors`：5xx、handler panic、失败结算的 Task、panic 的 Task 与失败的 Event 订阅者各产生一条事件，
+//! `App::report_errors`：5xx、handler panic、`ctx.report`、失败结算的 Task、panic 的 Task 与失败的 Event 订阅者各产生一条事件，
 //! `dont_report` 按 code 过滤，`report_sample` 越界时预检与启动给出同一结论。
 
 use crate::transport_limits::{http_get, split_response};
@@ -71,6 +71,13 @@ fn reporting_app(events: mpsc::UnboundedSender<ErrorEvent>) -> App {
                 Err::<&str, _>(AppErr::internal("row 7 of customer 42"))
             });
             router.get("/explode", || async { explode(true) });
+            // 上游故障后降级返回缓存值：请求成功，失败由业务自己上报。
+            router.get("/degraded", |ctx: AppCtx| async move {
+                let upstream =
+                    AppErr::new(StatusCode::BAD_GATEWAY, "x").with_code("upstream_unavailable");
+                ctx.report(&upstream);
+                "cached"
+            });
         })
 }
 
@@ -138,6 +145,18 @@ async fn server_errors_and_handler_panics_are_reported_once_each() {
     let after = next(&mut events).await;
     assert_eq!(http_route(&after), Some("/orders/{id}"), "{after:?}");
     assert_eq!(after.request_id.as_deref(), Some("report-after"));
+
+    // 业务上报只产生 `Reported`：下一条若是 /degraded 的 Http 事件，说明成功响应也被上报。
+    assert_eq!(get(running.http, "/degraded", "report-degraded").await, 200);
+    let degraded = next(&mut events).await;
+    assert_eq!(degraded.source, ErrorSource::Reported);
+    assert_eq!(degraded.code.as_deref(), Some("upstream_unavailable"));
+    assert_eq!(degraded.request_id.as_deref(), Some("report-degraded"));
+    let at = degraded.location.as_deref().expect("report location");
+    assert!(at.contains("error_report.rs:"), "{at}");
+    assert_eq!(get(running.http, "/orders/9", "report-last").await, 500);
+    let last = next(&mut events).await;
+    assert_eq!(http_route(&last), Some("/orders/{id}"), "{last:?}");
     running.shutdown().await.expect("shutdown");
 }
 

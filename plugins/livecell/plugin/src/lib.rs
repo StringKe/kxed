@@ -84,6 +84,9 @@ mod object_upload;
 #[cfg_attr(docsrs, doc(cfg(feature = "upload-object-store")))]
 pub use object_upload::{ObjectStoreUploadSettings, ObjectStoreUploads};
 mod placement;
+mod policy;
+#[cfg(test)]
+mod policy_tests;
 mod route_authz;
 mod session_cookie;
 mod shutdown;

@@ -1,4 +1,6 @@
 mod access;
+#[cfg(test)]
+mod access_tests;
 mod recheck;
 #[cfg(test)]
 mod tests;
@@ -256,7 +258,7 @@ impl AppCtx {
         Ok(grants)
     }
 
-    async fn read_grants(&self, identity: &Identity) -> Result<Grants, AppErr> {
+    pub(crate) async fn read_grants(&self, identity: &Identity) -> Result<Grants, AppErr> {
         let Some(registry) = self.state::<GuardAccessRegistry>() else {
             static LOGGED: AtomicBool = AtomicBool::new(false);
             if !LOGGED.swap(true, Ordering::Relaxed) {

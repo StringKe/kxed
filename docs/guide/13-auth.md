@@ -240,13 +240,13 @@ handler 里只判一项时写 `ctx.require_role("admin").await?`。要判多项�
 
 WebSocket handler 写同样的 `socket.require_role("admin").await?`。连接上缺省每次检查都复查身份并记录活动，升级之后登出或被撤销时下一次检查返回 401；消息很密的连接用 `socket.revalidate_every(..)` 定复查间隔，写法见 [WebSocket 教程](03-websocket.md#ws-的方法)，成本见 [认证合同的撤销与活动](../AUTH.md#撤销与活动)。
 
-durable 订阅的 `&TaskCtx`、Task、Resident 与 `#[dispatch]` 函数里也能调用同一组方法，但它们不带发起方的请求，总是返回 401，授权在发起方的 handler 里做完。
+durable 订阅的 `&TaskCtx`、Task、Resident 与 `#[dispatch]` 函数里也能调用同一组方法，但它们不带发起方的请求，`require_*` 与 `authorize` 总是返回 401；要判定对象级权限时，由发起方把身份放进 payload，写 `ctx.authorize_as(&identity, "update", &post).await?`，见下文 [对象级授权](#对象级授权)。
 
 每次 `grants()` 或 `require_*` 都会调用一次来源，来源要查库时自己加缓存。权限可以写通配：`*` 覆盖全部权限，`report.*` 覆盖 `report.view`。来源故障时的状态码与名字约束见 [认证合同的角色与权限](../AUTH.md#角色与权限)；按 URL 写策略统一裁决用 authz，见下一节 [授权](#授权)。各授权入口何时用见 [授权入口对照](../AUTH.md#授权入口对照)。
 
 ## 授权
 
-开 facade feature `authz`，在 `AuthPlugin` 之后注册 `AuthorizationPlugin::new()`。`authorization` 配置段默认拒绝，按 `policies` 与 `grouping` 在 HTTP 层裁决每个请求，handler 不用写判断。按业务对象裁决时，handler 取 `AuthorizationService` 调 `authorize`，拒绝时 `?` 返回 403 `forbidden`：
+开 facade feature `authz`，在 `AuthPlugin` 之后注册 `AuthorizationPlugin::new()`。`authorization` 配置段默认拒绝，按 `policies` 与 `grouping` 在 HTTP 层裁决每个请求，handler 不用写判断。按路径加 method 单独裁决时，handler 取 `AuthorizationService` 调 `authorize_path`，拒绝时 `?` 返回 403 `forbidden`（按业务对象裁决用下文的 Policy）：
 
 <!-- 不编译：需要 auth 与 authz feature 和认证配置，完整写法见 authz README -->
 ```rust,ignore
@@ -254,7 +254,7 @@ use kxed::plugins::{auth::AuthPlugin, authz::{AuthorizationPlugin, Authorization
 
 async fn report(ctx: AppCtx, Path(id): Path<String>) -> Result<String, AppErr> {
     let identity = ctx.require_identity().await?;
-    ctx.require_state::<AuthorizationService>()?.authorize(&identity, &format!("/reports/{id}"), "GET").await?;
+    ctx.require_state::<AuthorizationService>()?.authorize_path(&identity, &format!("/reports/{id}"), "GET").await?;
     Ok(format!("report {id}"))
 }
 
@@ -298,6 +298,10 @@ App::new()
 ```
 
 `Decision::Deny` 返回 403，`Decision::NotFound` 返回 404，不让对方知道对象存在。`gate_before` 的规则先于全部 Policy 执行，返回 `Some` 时直接生效，适合超级管理员这类全局放行。只想决定界面上是否显示某个按钮时写 `ctx.can("update", &post).await?`，拒绝时得到 `false`。忘记登记 Policy 的类型返回 500 `policy_missing`，结论与状态码的完整表见 [认证合同的对象级授权](../AUTH.md#对象级授权)。
+
+Task 与 Resident 里没有请求身份，写 `ctx.authorize_as(&identity, "update", &post).await?`；Livecell 页面写 `self.app.authorize(viewer, "update", &post).await?`，Fly Resource 的 `access` 取出记录后返回 `self.app.record_access(viewer, &post).await`，同一个 Policy 不必再写一遍。
+
+handler 的找不到分支写 `AppErr::not_found()`，隐藏对象与不存在的对象响应才完全相同。
 
 ## 加密与签名
 

@@ -161,11 +161,11 @@ App::new()
     .gate_before(|_, grants| grants.has_role("super-admin").then_some(Decision::Allow));
 ```
 
-`ctx.authorize(action, &resource).await?` 的结局：`Allow` 放行；`Deny` 403 `forbidden`；`NotFound` 404 `not_found`，用于不让调用方知道对象存在；`Unavailable` 503 `authorization_unavailable`，用于判定要读的依赖故障；没有身份 401，认证存储不可用 503 `authentication_unavailable`，取 grants 失败同角色与权限一节。布尔值经 `into()` 转成 `Allow` 或 `Deny`。`ctx.can` 把 `Allow` 映射为 `Ok(true)`，`Deny`、`NotFound` 与没有身份映射为 `Ok(false)`，`Unavailable` 与未登记仍返回错误；`ctx.inspect` 返回 `Decision` 本身。
+`ctx.authorize(action, &resource).await?` 的结局：`Allow` 放行；`Deny` 403 `forbidden`；`NotFound` 404 `not_found`，用于不让调用方知道对象存在；`Unavailable` 503 `authorization_unavailable`，用于判定要读的依赖故障；没有身份 401，认证存储不可用 503 `authentication_unavailable`，取 grants 失败同角色与权限一节。布尔值经 `into()` 转成 `Allow` 或 `Deny`。`ctx.can` 把 `Allow` 映射为 `Ok(true)`，`Deny`、`NotFound` 与没有身份映射为 `Ok(false)`，`Unavailable` 与未登记仍返回错误；`ctx.inspect` 返回 `Decision` 本身。隐藏对象的 404 与记录不存在逐字节相同只在 handler 的找不到分支也返回 `AppErr::not_found()`（或 `?` 上来的 `DbErr::RecordNotFound`）时成立；找不到时写别的文案或 code，调用方就能凭响应区分对象是否存在。
 
 `App::gate_before(rule)` 的规则在任何 Policy 之前按登记顺序执行，第一个返回 `Some(decision)` 的结论直接生效，全部返回 `None` 才交给 Policy。没有登记 Policy 的资源类型调用这三个方法一律返回 500 `policy_missing`，before 规则也不能放行它，漏写在开发期就会暴露；同一资源类型登记两次时 `start` 失败。
 
-判定在 `AppCtxAccess` 上，`AppCtx`、`Ws`、`TaskCtx` 与 `ResidentCtx` 写法相同：WebSocket 连接上每次判定都按认证记录复查身份，撤销之后返回 401；Task 与 Resident 不带发起方的请求，`authorize` 返回 401，`can` 返回 false，授权在发起方的 handler 里做完。Policy 只判定已经取出的对象，列表与总数的租户和行级条件仍写在查询里。
+判定在 `AppCtxAccess` 上，`AppCtx`、`Ws`、`TaskCtx` 与 `ResidentCtx` 写法相同：WebSocket 连接上每次判定都按认证记录复查身份，撤销之后返回 401。Task 与 Resident 不带发起方的请求，`authorize` 返回 401、`can` 返回 false；要在后台判定时，发起方把 `Identity` 放进 payload，Task 里写 `ctx.authorize_as(&identity, action, &resource)`、`can_as`、`inspect_as`（对应 Laravel 的 `Gate::forUser`），角色与权限向该身份所属 guard 的 `GuardAccess` 读取，不复查登出与撤销。Livecell 页面与 Fly 用 `LivecellAppCtx::authorize(viewer, action, &resource)`、`can` 与 `record_access(viewer, &record)`，viewer 换回身份后走同一个 Policy。Policy 只判定已经取出的对象，列表与总数的租户和行级条件仍写在查询里。
 
 ### 授权入口对照
 
@@ -178,9 +178,11 @@ App::new()
 | `ctx.grants()`、`ctx.grants_for(guard)` | 同上，一次取回 `Grants` | 同一请求判多项或按结果分支 | 同上 |
 | `ctx.authorize(action, &resource)` | 当前身份能否对这个对象做这个动作 | 行级与对象级授权，Deny 403、NotFound 404 | `App::policy` 登记的 `Policy` 与 `App::gate_before` |
 | `ctx.can(action, &resource)`、`ctx.inspect(action, &resource)` | 同上 | 按结果分支或决定是否显示操作，拒绝为 `Ok(false)` 或返回 `Decision` | 同上 |
+| `ctx.authorize_as(&identity, action, &resource)`、`can_as`、`inspect_as` | 指定身份能否对这个对象做这个动作 | Task、Resident 代发起方判定 | 同上 |
+| `LivecellAppCtx::authorize(viewer, ..)`、`can`、`record_access` | viewer 能否对这条记录做这个动作 | Livecell 页面与 Fly `ResourceContract::access` | 同上 |
 | `kxed::access::require_role(role)`、`require_permission(permission)` layer | 同 `ctx.require_role`，结局相同 | 顶层、路由组或单条路由上 `.layer(..)`，解析请求体之前拒绝，未匹配的路径不经过它 | 同上 |
-| `AuthorizationService::authorize(identity, object, action)` | URL path 加大写 HTTP method 的策略 | handler 按业务对象授权，拒绝时 `?` 得到 403 | `AuthorizationPlugin` |
-| `AuthorizationService::allows(identity, object, action)` | 同上 | 按结果分支，拒绝为 `Ok(false)` | 同上 |
+| `AuthorizationService::authorize_path(identity, path, method)` | URL path 加大写 HTTP method 的路由策略 | handler 按路径加 method 单独裁决，拒绝时 `?` 得到 403 | `AuthorizationPlugin` |
+| `AuthorizationService::allows_path(identity, path, method)` | 同上 | 按结果分支，拒绝为 `Ok(false)` | 同上 |
 | `AuthorizationPlugin` 中间件 | 同上，作用于每个非 public 请求 | 按路径统一保护，不写代码 | 同上 |
 | `PanelAccess` | Fly Panel 路径 | Fly 后台的进入与导航 | 应用实现，`FlyAccounts` 提供默认实现 |
 | `NavigationAccess`、`NavigationAuthorizer` | SDUI 导航条目与 Livecell 站内导航 | 两者接到同一个判定，避免看得见点不开 | 应用或宿主 |

@@ -1,6 +1,9 @@
-//! 对象级授权：按资源类型登记 [`Policy`]，handler、WebSocket、Task 与 Resident 用 `ctx.authorize(action, &resource)` 判定。
+//! 对象级授权：按资源类型登记 [`Policy`]，handler 与 WebSocket 用 `ctx.authorize(action, &resource)` 判定当前请求的身份；
+//! Task、Resident 与 Livecell 页面没有请求身份，用 `ctx.authorize_as(&identity, action, &resource)` 代发起方判定。
 //! 角色与权限只看身份，Policy 再看具体对象（例如是否作者本人），两者都在服务端判定，隐藏按钮不能代替它。
 
+#[cfg(test)]
+mod as_tests;
 mod context;
 mod registry;
 #[cfg(test)]
@@ -47,7 +50,7 @@ where
     ) -> impl Future<Output = Decision> + Send;
 }
 
-/// 一次判定的结论。`ctx.authorize` 把它变成响应：`Deny` 403 `forbidden`，`NotFound` 404 `not_found`（不让调用方知道对象存在），
+/// 一次判定的结论。`ctx.authorize` 把它变成响应：`Deny` 403 `forbidden`，`NotFound` 与记录不存在逐字节相同的 404 `not_found`，
 /// `Unavailable` 503 `authorization_unavailable`（判定依赖故障，可重试）。布尔值经 `into()` 转成 `Allow` 或 `Deny`。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Decision {
@@ -62,7 +65,7 @@ impl Decision {
         match self {
             Self::Allow => Ok(()),
             Self::Deny => Err(AppErr::forbidden()),
-            Self::NotFound => Err(AppErr::not_found("not found").with_code("not_found")),
+            Self::NotFound => Err(AppErr::not_found()),
             Self::Unavailable => Err(AppErr::authorization_unavailable()),
         }
     }

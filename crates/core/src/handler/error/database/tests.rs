@@ -137,13 +137,13 @@ fn every_kind_maps_to_one_status_code_and_class() {
         (
             DbErr::RecordNotFound("row".into()),
             404,
-            "database_not_found",
+            "not_found",
             FailureClass::Settled,
         ),
         (
             DbErr::RecordNotUpdated,
             404,
-            "database_not_found",
+            "not_found",
             FailureClass::Settled,
         ),
         (

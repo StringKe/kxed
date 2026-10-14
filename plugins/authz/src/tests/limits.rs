@@ -109,19 +109,19 @@ async fn full_policy_and_grouping_tables_still_decide_their_last_entries() {
         .unwrap();
     assert_eq!(
         service
-            .allows(&identity, &format!("/r/{last}"), "GET")
+            .allows_path(&identity, &format!("/r/{last}"), "GET")
             .await,
         Ok(true)
     );
     assert_eq!(
         service
-            .allows(&identity, &format!("/r/{}", last - 1), "GET")
+            .allows_path(&identity, &format!("/r/{}", last - 1), "GET")
             .await,
         Ok(false)
     );
     assert_eq!(
         service
-            .allows(&identity, &format!("/r/{last}"), "POST")
+            .allows_path(&identity, &format!("/r/{last}"), "POST")
             .await,
         Ok(false)
     );

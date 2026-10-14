@@ -119,8 +119,7 @@ pub fn refusal(error: &AppErr) -> (StatusCode, Option<&str>) {
     (error.status(), error.code())
 }
 
-pub const NOT_FOUND: (StatusCode, Option<&str>) =
-    (StatusCode::NOT_FOUND, Some("database_not_found"));
+pub const NOT_FOUND: (StatusCode, Option<&str>) = (StatusCode::NOT_FOUND, Some("not_found"));
 pub const TENANT_REQUIRED: (StatusCode, Option<&str>) =
     (StatusCode::FORBIDDEN, Some("tenant_required"));
 

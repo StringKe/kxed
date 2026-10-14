@@ -64,7 +64,9 @@ pub(crate) async fn remove(ctx: AppCtx, Path(id): Path<i64>) -> Result<StatusCod
     let search = ctx.search()?;
     let txn = db.begin().await?;
     let Some(model) = Article::find_by_id(id).one(&txn).await? else {
-        return Err(AppErr::not_found("article not found").with_code("article_not_found"));
+        return Err(
+            AppErr::new(StatusCode::NOT_FOUND, "article not found").with_code("article_not_found")
+        );
     };
     model.delete(&txn).await?;
     search

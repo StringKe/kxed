@@ -3,6 +3,7 @@ use kxed_core::{AppErr, CallFailure, FailureClass, StatusCode};
 
 /// 一次出站 HTTP 调用的失败。`Display` 带方法、上游 host 与 path（不含 query），供日志定位；
 /// 转成 [`AppErr`] 时响应体只用固定文案，上游地址不发给客户端。
+#[non_exhaustive]
 #[derive(Debug, thiserror::Error)]
 pub enum OutboundErr {
     /// URL、header 或 body 无法组成请求，没有发出。

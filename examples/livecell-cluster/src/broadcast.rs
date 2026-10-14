@@ -21,7 +21,7 @@ pub fn install(router: &mut Router) {
 fn refuse(ctx: &AppCtx, headers: &HeaderMap) -> Result<Option<(StatusCode, String)>, AppErr> {
     let config = ctx.config::<LivecellClusterConfig>()?;
     let Some(token) = config.broadcast_token() else {
-        return Err(AppErr::not_found("not found"));
+        return Err(AppErr::not_found());
     };
     let expected = format!("Bearer {token}");
     let authorized = headers

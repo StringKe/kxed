@@ -21,7 +21,7 @@ Panel 在挂载、事件和只读查询前重新授权。挂载与事件调用�
 | 事件或查询时 `allows` 返回 `Err`（权限暂时无法确认） | 本次事件或查询以错误结束且不交给内层组件，内层组件保留，下一次操作重新授权 |
 | 挂载时 `allows_paths` 或导航可见性失败 | mount 返回 `LiveError::unavailable`，首屏与重挂得到带 `Retry-After` 的 503，浏览器按暂时故障重试，不计入重挂失败预算 |
 
-Resource 的记录级与动作级权限仍由其 `access` 和 `authorize_action` 独立检查。
+Resource 的记录级与动作级权限仍由其 `access` 和 `authorize_action` 独立检查。`ResourceContract::access` 可以委托 `LivecellAppCtx::record_access` 复用 kxed Policy，见 [FLY-GUIDE](FLY-GUIDE.md)。
 
 `ResourceError` 交给 runtime 时经 `From<ResourceError> for LiveError` 转换，状态码见 [LIVECELL 第 5 节](LIVECELL.md#组件错误)：
 

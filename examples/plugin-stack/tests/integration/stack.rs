@@ -67,11 +67,13 @@ async fn stack_behavior() {
         .unwrap();
     let authorization = running.state::<AuthorizationService>().unwrap();
     authorization
-        .authorize(&identity, "/private", "GET")
+        .authorize_path(&identity, "/private", "GET")
         .await
         .unwrap();
     assert_eq!(
-        authorization.authorize(&identity, "/private", "POST").await,
+        authorization
+            .authorize_path(&identity, "/private", "POST")
+            .await,
         Err(AuthorizationError::Forbidden)
     );
 

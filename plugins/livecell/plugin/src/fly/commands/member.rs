@@ -2,15 +2,16 @@ use super::accounts;
 use crate::fly::admin::{check_names, check_tenant_id};
 use crate::fly::FlyAccountPlugin;
 use kxed_core::command::{Command, Output, Record};
-use kxed_core::{AppCtx, AppErr};
+use kxed_core::{AppCtx, AppErr, StatusCode};
 
 /// 请求的角色与已有角色不同时 `AppErr` 的 code。
 const ROLE_DIFFERS_CODE: &str = "fly_role_differs";
 
 fn not_a_member(username: &str, tenant: &str) -> AppErr {
-    AppErr::not_found(format!(
-        "user {username} is not a member of tenant {tenant}"
-    ))
+    AppErr::new(
+        StatusCode::NOT_FOUND,
+        format!("user {username} is not a member of tenant {tenant}"),
+    )
 }
 
 #[derive(Command)]

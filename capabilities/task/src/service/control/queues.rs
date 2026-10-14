@@ -3,8 +3,9 @@
 
 use super::super::{ServiceInner, TaskService};
 use crate::storage::{expiry_millis, ControlKind, ControlRow, TaskStoreError};
+use crate::TaskControlError;
 use crate::{DEFAULT_TASK_QUEUE, MAX_TASK_QUEUE_NAME_BYTES};
-use kxed_core::{AppErr, StatusCode};
+use kxed_core::{AppErr, CallFailure, FailureClass, StatusCode};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -49,15 +50,38 @@ pub enum QueueControlError {
     Storage(#[source] TaskStoreError),
 }
 
+impl QueueControlError {
+    /// 存储错误与超时沿用 Task 控制面的 code 与分类。
+    fn control(&self) -> Option<TaskControlError> {
+        match self {
+            Self::Storage(store) => Some(TaskControlError::Storage(*store)),
+            Self::Timeout => Some(TaskControlError::Timeout),
+            _ => None,
+        }
+    }
+}
+
+impl CallFailure for QueueControlError {
+    fn code(&self) -> &'static str {
+        self.control()
+            .map_or("task_invalid_queue_control", |control| control.code())
+    }
+
+    fn class(&self) -> FailureClass {
+        self.control()
+            .map_or(FailureClass::Settled, |control| control.class())
+    }
+}
+
 /// 名字或取值不对是调用方的问题，回 400 与同一个 code；存储错误沿用 Task 控制面的映射。
 impl From<QueueControlError> for AppErr {
     fn from(error: QueueControlError) -> Self {
-        match error {
-            QueueControlError::Storage(store) => crate::TaskControlError::Storage(store).into(),
-            QueueControlError::Timeout => crate::TaskControlError::Timeout.into(),
-            invalid => AppErr::new(StatusCode::BAD_REQUEST, invalid.to_string())
-                .with_code("task_invalid_queue_control"),
+        if let Some(control) = error.control() {
+            return control.into();
         }
+        AppErr::new(StatusCode::BAD_REQUEST, error.to_string())
+            .with_code(error.code())
+            .with_failure(&error)
     }
 }
 

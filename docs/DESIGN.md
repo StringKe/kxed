@@ -43,7 +43,7 @@ facade 是便利面。根路径只放 `App`、`AppCtx`、`AppErr`、`Result`、`
 - `kxed::logging`：日志设置，`run()` 默认按它安装，见第 18.3 节。
 - `kxed::testing`（feature `testing`）：`PluginHarness`、`TestApp`、它的 `TestClient`、`TestRequest`、`TestResponse` 与 `Submission`、`TestApp` 缺省使用的测试配置 `config()` 与 Unix 上的多进程 `TestCluster`。
 
-公开错误类型统一是 `#[non_exhaustive]`，跨 crate 的 `match` 必须带通配臂。带属性的类型按所属列出：
+公开错误类型统一是 `#[non_exhaustive]`，跨 crate 的 `match` 必须带通配臂；没带属性的公开错误枚举（名字以 Error 或 Err 结尾）必须列在下面「不加属性」一段，docs-check 按文件逐个核对。带属性的类型按所属列出：
 
 - core：`Reject`、`PushError`、`GuardNameError`、`IdentitySetError`、`IdentityError`、`AuditError`、`GrantsError`、`AccessError`、`PluginHarnessError`、`PluginError`、`ConfigError`、`ReportingError`、`CryptoError`、`SignatureError`
 - facade：`EmitError`、`DispatchError`、`LoggingError` 与 `testing` 的 `TestWsError`
@@ -53,7 +53,7 @@ facade 是便利面。根路径只放 `App`、`AppCtx`、`AppErr`、`Result`、`
 - Presence：`PresenceStartError`、`PresenceShutdownError`、`TopicMembersError`、`BroadcastError`
 - Fabric 交给 Presence 适配：`UserPushError`
 - Security：`SecurityReject`、`RateLimitError`
-- plugin：`ObjectStoreError`、`AuthError`、`PasswordVerifyError`、`AuthorizationError`、`CsrfError`、`CacheError`、`SearchError`、`NotifyError`、`RollbackError`
+- plugin：`ObjectStoreError`、`AuthError`、`PasswordVerifyError`、`AuthorizationError`、`CsrfError`、`CacheError`、`SearchError`、`NotifyError`、`RollbackError`、`OutboundErr`
 - Livecell：`DocumentError`、`I18nError`（`kxed-livecell`）、`AssetDirError`、`AddressError`、`MountError`（应用的页面注册与 Fly 路由表返回它）
 - i18n：`I18nError`（`kxed-i18n`）
 - Fly：`AccountError`、`StoreError`
@@ -64,7 +64,7 @@ facade 是便利面。根路径只放 `App`、`AppCtx`、`AppErr`、`Result`、`
 - Presence 的 `FrameJsonError`、`FrameDeliveryError` 与 `FrameSink` 的 `FrameSendError`
 - `#[doc(hidden)]` 的 `EventWireError`、`HandleFailure`、`DispatchRemoteError`
 - Task 与 Mesh 的 SPI 错误 `RemoteExecuteError`、`CronHandoffError`、`MeshHandlerError`、`MeshAskError`
-- Fabric 的 `AskHandlerError` 与 `ConfigError`
+- Fabric 内部 crate 的 `CodecErr`、`AskErr`、`AckErr`、`AskHandlerError` 与 `ConfigError`（`kxed-fabric`，应用不直接依赖，facade 只在宏私有路径再导出 `AskHandlerError`）
 
 `kxed::prelude` 只导出写 handler、Task、Resident 与监听服务时常用的名字，名单见 [SPEC 第 2 节](SPEC.md#2-应用依赖和入口)；扩展 trait 以 `as _` 匿名引入，只带方法、不占用户命名空间。名单收窄是有意的：prelude 名字一多就会与应用自己的类型撞名，冷门名字从对应主题模块引入不增加成本。`AppCtxAccess` 也以 `as _` 引入，`Ws`、`TaskCtx`、`ResidentCtx` 等全部上下文因此直接写 `ctx.state`、`ctx.require_state`、`ctx.config`；它是对 `AsRef<AppCtx>` 的 blanket impl 而不是 `Deref<Target = AppCtx>`，因为 `TaskCtx` 与 `ResidentCtx` 里的 `AppCtx` 不带请求，`Deref` 会让 `ctx.identity()` 在 Task 里编译通过却静默返回 `None`。它明确不导出 `NodeId`、`Dest`、`Envelope`、`tell`、`ask` 或 steal API，`prelude_no_internal` trybuild 用例锁住这一点。`kxed::Result` 也不进入 prelude，避免覆盖标准 Result。
 

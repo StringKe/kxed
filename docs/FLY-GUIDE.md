@@ -342,6 +342,21 @@ impl ResourceContract for Articles {
 
 `list` 取列表的一页，`MemoryRecords` 在内存里完成搜索、排序与分页，适合一个租户的数据量能整页读回的场景。数据量大时改在 `list` 里调用 SeaORM 数据服务 `SeaOrmStore::list`；要树形子行与展开行时改为实现 `records`，返回 `SeaOrmStore::records` 这类数据源，见 [Fly 合同](FLY.md)。
 
+记录级的查看、编辑与删除可以直接复用应用为记录类型登记的 Policy：`self.app.record_access(viewer, &record).await` 按 Policy 的 `view`、`update`、`delete` 三个动作给出 `ResourceAccess`，`view` 为 `Decision::NotFound` 时返回 NotFound，匿名 viewer 得到 `ResourceAccess::none()`。`self.app` 是构造时交给 Resource 的 `LivecellPlugin::app_ctx()`。列表与新建没有记录，仍在 `id` 为 `None` 时由 `access` 自己给出。同一条规则因此只写在 Policy 里，JSON API 的 `ctx.authorize` 与 Fly 后台一起生效。
+
+按记录复用 Policy 的 access 写法如下：
+
+<!-- 不编译：find 是业务 service 的取数方法，Post 需要用 App::policy 登记 Policy -->
+```rust,ignore
+async fn access(&self, viewer: &Viewer, id: Option<&i64>) -> Result<ResourceAccess, ResourceError> {
+    let Some(id) = id else {
+        return Ok(ResourceAccess::none().allow(ResourceOperation::List).allow(ResourceOperation::Create));
+    };
+    let post = self.find(viewer, id).await?;
+    self.app.record_access(viewer, &post).await
+}
+```
+
 新建 `src/home.rs`：
 
 ```rust

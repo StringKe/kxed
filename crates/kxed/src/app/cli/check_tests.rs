@@ -27,7 +27,10 @@ impl Command for DropTarget {
         if TARGET_EXISTS.load(Ordering::SeqCst) {
             Ok(())
         } else {
-            Err(AppErr::not_found("the target does not exist"))
+            Err(AppErr::new(
+                axum::http::StatusCode::NOT_FOUND,
+                "the target does not exist",
+            ))
         }
     }
 

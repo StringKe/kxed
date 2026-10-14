@@ -1,6 +1,6 @@
 use super::signer::unix_now;
 use super::*;
-use crate::StatusCode;
+use crate::{CallFailure, StatusCode};
 use std::time::Duration;
 
 const DAY: Duration = Duration::from_secs(86_400);
@@ -224,4 +224,6 @@ fn signature_failures_are_forbidden_without_saying_why() {
     }
     let internal = AppErr::from(SignatureError::Unsignable("x".into()));
     assert_eq!(internal.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(internal.code(), Some("signature_unsignable"));
+    assert_eq!(internal.class(), crate::FailureClass::Settled);
 }

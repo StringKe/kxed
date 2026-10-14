@@ -1,5 +1,5 @@
 use super::*;
-use crate::StatusCode;
+use crate::{CallFailure, FailureClass, StatusCode};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 
@@ -92,12 +92,19 @@ fn a_context_bound_ciphertext_opens_only_under_the_same_context() {
 }
 
 #[test]
-fn decrypt_failures_are_bad_requests_and_encrypt_failures_are_internal() {
+fn decrypt_failures_are_bad_requests_and_encrypt_failures_are_server_side() {
     let rejected = AppErr::from(CryptoError::Invalid);
     assert_eq!(rejected.status(), StatusCode::BAD_REQUEST);
     assert_eq!(rejected.code(), Some("decrypt_failed"));
-    let internal = AppErr::from(CryptoError::Random);
+    assert_eq!(rejected.class(), FailureClass::Settled);
+    let internal = AppErr::from(CryptoError::Encode("secret".into()));
     assert_eq!(internal.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(internal.code(), Some("encrypt_failed"));
+    assert!(!internal.to_string().contains("secret"));
+    let random = AppErr::from(CryptoError::Random);
+    assert_eq!(random.status(), StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(random.code(), Some("random_unavailable"));
+    assert_eq!(random.class(), FailureClass::NotExecuted);
 }
 
 #[test]

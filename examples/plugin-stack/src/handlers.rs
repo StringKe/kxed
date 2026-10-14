@@ -70,7 +70,7 @@ pub(crate) async fn index(ctx: AppCtx) -> Result<Json<BackendInfo>, AppErr> {
 pub(crate) async fn issue_token(ctx: AppCtx) -> Result<Json<TokenResponse>, AppErr> {
     let app = ctx.config::<StackConfig>()?;
     if !app.demo_token_issuer {
-        return Err(AppErr::not_found("route not found"));
+        return Err(AppErr::new(StatusCode::NOT_FOUND, "route not found"));
     }
     let auth = ctx.config::<AuthConfig>()?;
     let secret = auth
@@ -137,10 +137,7 @@ pub(crate) async fn cache_get(
     ctx: AppCtx,
 ) -> Result<Json<CacheOutput>, AppErr> {
     let cache = ctx.cache()?;
-    let value = cache
-        .get(&key)
-        .await?
-        .ok_or_else(|| AppErr::not_found("cache entry not found"))?;
+    let value = cache.get(&key).await?.ok_or_else(AppErr::not_found)?;
     Ok(Json(CacheOutput {
         key,
         value: String::from_utf8_lossy(&value).into_owned(),

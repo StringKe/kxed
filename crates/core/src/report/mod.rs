@@ -1,11 +1,14 @@
 //! 错误上报合同：框架在 HTTP 5xx、Task 失败结算、Event 订阅者失败与被兜住的 handler panic 处产生 [`ErrorEvent`]，
-//! 交给应用注册的 [`ErrorReporter`]。上报在独立线程上执行，队列满时丢弃并计入 `kxed_error_report_dropped_total`。
+//! 业务经 `ctx.report(&error)` 上报自己处理掉的失败，都交给 `App::report_errors` 注册的 [`ErrorReporter`]。
+//! 上报在独立线程上执行，队列满时丢弃并计入 `kxed_error_report_dropped_total`。
 
+mod context;
 mod pipeline;
 
-pub use pipeline::{
-    register_metrics, report_error, ErrorReporting, ReportingError, DROPPED_METRIC,
-};
+pub use pipeline::ReportingError;
+/// App 组装与框架产生事件处用，应用经 `App::report_errors`、`dont_report`、`report_sample` 设置上报，经 `ctx.report` 上报。
+#[doc(hidden)]
+pub use pipeline::{register_metrics, report_error, ErrorReporting, DROPPED_METRIC};
 
 /// 接收框架上报的错误，例如转发给 Sentry 或告警系统；闭包 `Fn(&ErrorEvent)` 直接实现它。
 /// `report` 在专用线程上逐条串行调用，慢的实现只让队列积压到上限后丢弃新事件，不阻塞请求与 Task。
@@ -52,6 +55,8 @@ pub enum ErrorSource {
     /// 被框架兜住的用户代码 panic；`surface` 是协议名（`http`、`websocket`、`tcp`、`udp`、`dispatch`）或
     /// `task`、`event`、`resident`、`plugin`、`command`，同步回调是 `callback`。
     Panic { surface: &'static str },
+    /// 业务经 `ctx.report(&error)` 主动上报；`location` 是调用 `report` 的那一行。
+    Reported,
 }
 
 #[non_exhaustive]

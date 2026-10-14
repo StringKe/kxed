@@ -197,7 +197,7 @@ async fn handler_authorize(context: RequestContext) -> Response {
     let Some(service) = context.state::<AuthorizationService>() else {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
-    match service.authorize(&identity, "/business", "POST").await {
+    match service.authorize_path(&identity, "/business", "POST").await {
         Ok(()) => "handler-allowed".into_response(),
         _ => StatusCode::FORBIDDEN.into_response(),
     }

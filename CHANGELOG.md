@@ -242,11 +242,16 @@
 - 出站客户端的收尾方法 `HttpRequest::json::<T>()`、`text()` 改名 `receive_json::<T>()`、`receive_text()`，并要求 2xx（没有跟随的 3xx 也是 `OutboundErr::Status`）；重定向只在同一 origin 内跟随；新增 `http_client.max_in_flight`（缺省 128）与 `OutboundErr::Busy`（503 `outbound_busy`）。见 [outbound-receive-redirect](docs/UPGRADING.md#outbound-receive-redirect)。
 - `Cookies::add` 系列缺省带 `Secure`（`app.url` 为 `http://` 时不带）；signed 与 private cookie 的值带到期时刻，格式升到 v2，升级前写出的 signed、private cookie 读不出。见 [app-cookie-expiry](docs/UPGRADING.md#app-cookie-expiry)。
 - `kxed::net::channels()` 连接与带身份的 SSE 流每秒复查身份，失效时 channels 先发 `{"type":"unauthorized"}` 再关闭，SSE 发 `kxed.unauthorized` 后结束。见 [channels-revalidation](docs/UPGRADING.md#channels-revalidation)。
+- `AuthorizationService::authorize` 与 `allows` 改名 `authorize_path` 与 `allows_path`，与对象级 `ctx.authorize(action, &resource)` 区分。见 [authz-path-methods](docs/UPGRADING.md#authz-path-methods)。
+- `AppErr::not_found(message)` 改为零参 `AppErr::not_found()`，固定 404 `not_found`、message `not found`；SeaORM 的记录缺失由 `database_not_found` 改为同一响应，与 Policy 的 `Decision::NotFound` 逐字节相同。见 [app-err-not-found](docs/UPGRADING.md#app-err-not-found)。
 
 ### 新增
 
 - `FileRule::field(name, rule)` 按字段名设置 multipart 的大小与类型。
 - fuzz target `http_multipart`。
+- `ctx.authorize_as(&identity, action, &resource)`、`can_as`、`inspect_as`：Task、Resident 代发起方按 Policy 判定。
+- `LivecellAppCtx::authorize`、`can` 与 Fly 的 `record_access`：页面与 Fly Resource 复用应用登记的 Policy。
+- `ctx.report(&error)`：业务上报自己处理掉的失败，事件来源 `ErrorSource::Reported`，同样经过 `dont_report`、抽样与有界队列。
 
 - 维护模式：命令 `down [--retry] [--secret] [--message]` 与 `up` 写 Task 共享控制行，共用存储的全部进程约 1 秒内对业务路由与 WebSocket upgrade 回 503 `maintenance`（带 `Retry-After`）；运维端点、已建立的 WebSocket、Task 与 Cron 不受影响；`/_kxed/maintenance/<secret>` 签发放行 cookie（`Secure`，`app.url` 写明 `http://` 时不带），控制行只存 cookie 值的 hash，不存口令；`App::maintenance_page` 自定义维护页。
 - Task 可观测性：`kxed_task_queue_wait_seconds{queue,name}` 记录每次 attempt 从可执行到开始执行的等待，持久任务跨进程领取同样计入；执行日志带 `task`、`task_id`、`attempt` 字段（`task.attempt` span）；`prometheus-delivery.yaml` 新增 `KxedTaskQueueWaitHigh` 与 `KxedTaskReadyBacklogGrowing`，dashboard 加队列等待面板；task-queues 示例加积压检查 Cron。
@@ -479,6 +484,9 @@
 
 ### 变更
 
+- `kxed::report` 的 `ErrorReporting`、`report_error`、`register_metrics`、`DROPPED_METRIC` 与 `kxed::access::PolicyRegistry` 改为 `#[doc(hidden)]`，注册上报器只有 `App::report_errors` 一种写法。
+- `OutboundErr` 加 `#[non_exhaustive]`，对它穷尽 `match` 的代码加通配臂；docs-check 要求没带属性的公开错误枚举列在 DESIGN 第 3 节「不加属性」一段。
+- `CryptoError`、`SignatureError`、`QueueControlError` 实现 `CallFailure`；取不到系统随机数由 500 改为 503 `random_unavailable`，序列化失败带 code `encrypt_failed`，不能签名带 code `signature_unsignable`。
 - Livecell relay 帧新增 `LcRelayBody::Publish` 变体，`LC_VERSION` 不变。新旧节点混跑期间旧节点把这类帧当畸形帧丢弃，旧节点上的订阅页收不到 publish。`kxed_livecell_relay_total{target="topic"}` 同时计 publish 的扇出与投递。
 - `routes --path` 保留可能包含该路径的 mount 行，`routes --json` 新增 `unexpanded_mounts`，文本模式在表后加一行 note 列出没展开的 mount。
 - `stat` 的 Cron 一段整体受 `tasks.storage.startup_timeout` 约束，超时显示为与积压、死信相同的超时提示。

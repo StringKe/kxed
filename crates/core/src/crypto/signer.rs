@@ -1,5 +1,5 @@
 use super::key::{mac_matches, AppKey, Keyring, MacInput};
-use crate::AppErr;
+use crate::{AppErr, CallFailure, FailureClass};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use serde::de::DeserializeOwned;
@@ -47,14 +47,30 @@ impl fmt::Display for SignatureError {
 
 impl std::error::Error for SignatureError {}
 
+impl CallFailure for SignatureError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::Unsignable(_) => "signature_unsignable",
+            _ => "invalid_signature",
+        }
+    }
+
+    fn class(&self) -> FailureClass {
+        FailureClass::Settled
+    }
+}
+
 /// 无效、过期与载荷类型不符都是 403、code `invalid_signature`，不告诉调用方是哪一种；签发侧的失败是 500。
 impl From<SignatureError> for AppErr {
     #[track_caller]
     fn from(error: SignatureError) -> Self {
         match error {
-            SignatureError::Unsignable(_) => AppErr::internal(error),
+            SignatureError::Unsignable(_) => AppErr::internal(&error)
+                .with_code(error.code())
+                .with_failure(&error),
             _ => AppErr::new(crate::StatusCode::FORBIDDEN, "invalid signature")
-                .with_code("invalid_signature"),
+                .with_code(error.code())
+                .with_failure(&error),
         }
     }
 }

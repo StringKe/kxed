@@ -96,10 +96,12 @@ async fn authorize(
         Some(guard) => kxed_core::GuardName::new(guard).ok(),
         None => Some(service.default_guard().clone()),
     };
-    let Some(identity) = guard.and_then(|guard| identity_of(guard, subject, viewer)) else {
+    let Some(identity) =
+        guard.and_then(|guard| crate::policy::identity_for(guard, subject, viewer))
+    else {
         return NavigationDecision::Deny;
     };
-    match service.allows(&identity, path, "GET").await {
+    match service.allows_path(&identity, path, "GET").await {
         Ok(true) => NavigationDecision::Allow,
         Ok(false) => NavigationDecision::Deny,
         // 后端故障不是拒绝：回可重试的 Unavailable，永久 403 会让浏览器停止重试并提示刷新。
@@ -110,21 +112,4 @@ async fn authorize(
             NavigationDecision::Unavailable
         }
     }
-}
-
-/// scheme 不参与裁决，用固定标记补齐；带上认证记录 ID，受限 token 的 abilities 上限因此同样生效。
-#[cfg(feature = "authz")]
-fn identity_of(
-    guard: kxed_core::GuardName,
-    subject: &str,
-    viewer: &Viewer,
-) -> Option<kxed_core::Identity> {
-    let mut identity = kxed_core::Identity::new(guard, subject, "livecell").ok()?;
-    if let Some(tenant) = viewer.tenant() {
-        identity = identity.with_tenant(tenant).ok()?;
-    }
-    if let Some(session) = viewer.auth_session() {
-        identity = identity.with_auth_session(session).ok()?;
-    }
-    Some(identity)
 }

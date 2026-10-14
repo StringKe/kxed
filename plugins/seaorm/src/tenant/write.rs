@@ -32,7 +32,7 @@ where
 }
 
 /// 按主键更新当前租户的一行：语句的 WHERE 带租户条件，SET 把租户列写回当前租户，所以行不会被移到别的租户。
-/// 主键不在当前租户内与主键不存在是同一个结果：404 `database_not_found`。
+/// 主键不在当前租户内与主键不存在是同一个结果：404 `not_found`。
 pub async fn update_in<A, C>(
     tenant: &impl TenantSource,
     db: &C,
@@ -57,7 +57,7 @@ where
     verified::<A::Entity>(updated, &value)
 }
 
-/// 按主键物理删除当前租户的一行，不在当前租户内时 404 `database_not_found`。
+/// 按主键物理删除当前租户的一行，不在当前租户内时 404 `not_found`。
 /// `#[audit]` 实体的 `before_delete` 拒绝物理删除，软删除写 `audit::soft_delete(db, Entity::tenant_condition(&ctx)?.add(..))`。
 pub async fn delete_in<A, C>(tenant: &impl TenantSource, db: &C, model: A) -> Result<(), AppErr>
 where

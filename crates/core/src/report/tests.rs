@@ -114,6 +114,21 @@ fn the_installed_reporter_receives_caught_panics_until_replaced() {
         .expect("caught panic is reported");
     assert_eq!(event.code, None);
 
+    let request = crate::RequestContext::new("r-9", crate::plugin::AppState::default());
+    let ctx = crate::AppCtx::with_request(request);
+    let degraded = crate::AppErr::new(crate::StatusCode::BAD_GATEWAY, "upstream failed")
+        .with_code("upstream_unavailable");
+    let line = line!() + 1;
+    ctx.report(&degraded);
+    let at = format!("{}:{line}:", file!());
+    let event = std::iter::from_fn(|| received.recv_timeout(EVENT_LIMIT).ok())
+        .find(|event| event.source == ErrorSource::Reported)
+        .expect("business report is delivered");
+    assert_eq!(event.code.as_deref(), Some("upstream_unavailable"));
+    assert_eq!(event.request_id.as_deref(), Some("r-9"));
+    let location = event.location.expect("call site");
+    assert!(location.starts_with(&at), "{location}");
+
     ErrorReporting::default().install().expect("clear");
     let mut built = false;
     report_error(|| {
