@@ -40,6 +40,13 @@ pub(super) fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
     Ok(failures)
 }
 
+/// `compile_fail` 块可以带 rustc 错误码（如 `E0061`），rustdoc 据此核对编译失败的原因。
+fn is_error_code(attribute: &str) -> bool {
+    attribute.len() == 5
+        && attribute.starts_with('E')
+        && attribute[1..].bytes().all(|byte| byte.is_ascii_digit())
+}
+
 fn under_crates(path: &str) -> bool {
     CRATE_ROOTS.iter().any(|prefix| path.starts_with(prefix))
 }
@@ -117,7 +124,7 @@ pub(super) fn check(document: &str, source: &str, wired: &BTreeSet<String>) -> V
         };
         if let Some(unknown) = attributes
             .iter()
-            .find(|attribute| !ATTRIBUTES.contains(attribute))
+            .find(|attribute| !ATTRIBUTES.contains(attribute) && !is_error_code(attribute))
         {
             failures.push(format!("{document}:{}: unknown rustdoc attribute `{unknown}`; put explanations in a `{REASON_OPEN}理由 {REASON_CLOSE}` line above the fence", fence.line));
         }

@@ -49,6 +49,10 @@ fn unlabeled_fences_and_unknown_attributes_fail_while_other_languages_pass() {
             .any(|failure| failure.contains("unknown rustdoc attribute")),
         "{failures:?}"
     );
+    let error_code = "```rust,compile_fail,E0061\nfn main() {}\n```\n";
+    assert!(check(DOCUMENT, error_code, &wired()).is_empty());
+    let not_a_code = "```rust,compile_fail,E61\nfn main() {}\n```\n";
+    assert_eq!(check(DOCUMENT, not_a_code, &wired()).len(), 1);
     let others = "```toml\n[package]\n```\n\n```text\nplain\n```\n\n    indented prose\n";
     assert!(check(DOCUMENT, others, &BTreeSet::new()).is_empty());
 }
