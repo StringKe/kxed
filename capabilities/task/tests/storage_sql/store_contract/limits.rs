@@ -65,7 +65,7 @@ pub async fn global_concurrency_caps_running_tasks_across_connections(store: Sto
 }
 
 /// 全局并发 1，两条连接同时领取：每轮合计至多领出 1 条，没领到名额的记录仍是 `Queued` 且没有租约（抢名额落败时交还了租约），
-/// 结束持有者后下一轮照常领出，全部记录最终各执行一次。
+/// 持有者由领到它的连接结束（名额行按该连接记下的占用删除）后下一轮照常领出，全部记录最终各执行一次。
 pub async fn concurrent_claims_never_exceed_the_global_concurrency(store: Store, other: Store) {
     const TASKS: usize = 6;
     let ids = admit(&store, TASKS).await;
@@ -78,18 +78,22 @@ pub async fn concurrent_claims_never_exceed_the_global_concurrency(store: Store,
             store.claim(limited(1, None, Some(1))),
             other.claim(limited(2, None, Some(1))),
         );
-        let mut running = left.unwrap();
-        running.extend(right.unwrap());
+        let (left, right) = (left.unwrap(), right.unwrap());
+        let running: Vec<(&Store, &StoredTask)> = left
+            .iter()
+            .map(|task| (&store, task))
+            .chain(right.iter().map(|task| (&other, task)))
+            .collect();
         assert!(running.len() <= 1, "{} Tasks hold one slot", running.len());
         for id in &ids {
             let record = other.get(*id).await.unwrap().unwrap();
-            let holder = running.iter().any(|task| task.admission.id == *id);
+            let holder = running.iter().any(|(_, task)| task.admission.id == *id);
             if !holder && record.status != TaskStatus::Succeeded {
                 assert_eq!((record.status, record.lease), (TaskStatus::Queued, None));
             }
         }
-        if let Some(task) = running.first() {
-            finish(&store, task).await;
+        if let Some((owner, task)) = running.first() {
+            finish(owner, task).await;
             finished += 1;
         }
     }
