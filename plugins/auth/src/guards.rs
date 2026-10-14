@@ -18,6 +18,9 @@ pub(crate) enum GuardStore {
     Ready(SharedAuthStore),
     #[cfg(feature = "storage-sql")]
     Database,
+    /// 同 `Database`，另在同一个库上建账户表并把账户句柄填进 validator。
+    #[cfg(feature = "storage-sql")]
+    Accounts(crate::accounts::AccountSlot),
 }
 
 #[cfg_attr(not(feature = "storage-sql"), allow(unused_variables))]
@@ -26,7 +29,7 @@ impl GuardStore {
         match self {
             Self::Ready(store) => Ok(store.is_process_local()),
             #[cfg(feature = "storage-sql")]
-            Self::Database => Ok(probe
+            Self::Database | Self::Accounts(_) => Ok(probe
                 .config::<kxed_plugin_seaorm::DatabaseConfig>()?
                 .is_process_local()),
         }
@@ -41,20 +44,31 @@ impl GuardStore {
         match self {
             Self::Ready(store) => Ok(store.clone()),
             #[cfg(feature = "storage-sql")]
-            Self::Database => {
-                let database = ctx.require_state::<sea_orm::DatabaseConnection>()?;
-                crate::SqlAuthStore::migrate(&database, actor_id)
-                    .await
-                    .map_err(|error| {
-                        PluginError::context("authentication table migration", error)
-                    })?;
-                let store = crate::SqlAuthStore::new((*database).clone(), guard.as_str())
-                    .await
-                    .map_err(|error| PluginError::context("authentication store", error))?;
-                Ok(SharedAuthStore::new(store))
+            Self::Database => database_store(ctx, guard, actor_id).await,
+            #[cfg(feature = "storage-sql")]
+            Self::Accounts(slot) => {
+                let store = database_store(ctx, guard, actor_id).await?;
+                slot.install(ctx).await?;
+                Ok(store)
             }
         }
     }
+}
+
+#[cfg(feature = "storage-sql")]
+async fn database_store(
+    ctx: &PluginRun,
+    guard: &GuardName,
+    actor_id: ActorIdKind,
+) -> PluginResult<SharedAuthStore> {
+    let database = ctx.require_state::<sea_orm::DatabaseConnection>()?;
+    crate::SqlAuthStore::migrate(&database, actor_id)
+        .await
+        .map_err(|error| PluginError::context("authentication table migration", error))?;
+    let store = crate::SqlAuthStore::new((*database).clone(), guard.as_str())
+        .await
+        .map_err(|error| PluginError::context("authentication store", error))?;
+    Ok(SharedAuthStore::new(store))
 }
 
 /// 一套用户体系的声明：名字、认证记录存储、账户 validator、角色权限来源与是否接受 cookie 登录。
@@ -103,9 +117,23 @@ impl AuthGuard {
         self
     }
 
+    /// 只开放给缺省 guard（`AuthPlugin::with_accounts`）：账户句柄按类型发布到 AppState，每个进程只有一份。
+    #[cfg(feature = "storage-sql")]
+    pub(crate) fn with_accounts(mut self) -> Self {
+        let slot = crate::accounts::AccountSlot::default();
+        self.store = Some((
+            GuardStore::Accounts(slot.clone()),
+            crate::stateful::share(slot),
+        ));
+        self
+    }
+
     #[cfg(feature = "storage-sql")]
     pub(crate) fn uses_database(&self) -> bool {
-        matches!(self.store, Some((GuardStore::Database, _)))
+        matches!(
+            self.store,
+            Some((GuardStore::Database | GuardStore::Accounts(_), _))
+        )
     }
 
     /// 角色与权限来源，`require_role`、`require_permission` 与 authz 的角色策略都经它取 `Grants`。

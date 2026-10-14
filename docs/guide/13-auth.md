@@ -206,7 +206,7 @@ async fn main() -> kxed::Result<()> {
 
 `AuthPlugin` 负责三件事：从 `Authorization: Bearer` 头里认出 token 并把身份放进请求，按路径策略拒绝没有身份的请求，以及发布签发与撤销 token 的 `AuthSessions`。handler 里用 `ctx.auth_sessions()?` 取它，用 `ctx.passwords()?` 取 `PasswordVerifier`。
 
-账户表与密码哈希属于应用：插件提供 `PasswordVerifier` 生成与校验 Argon2id 哈希，并在每次认证时调用应用实现的 `AuthSessionValidator` 确认账户仍然有效，删掉账户后它的 token 立即失效。
+账户表与密码哈希属于应用：插件提供 `PasswordVerifier` 生成与校验 Argon2id 哈希，并在每次认证时调用应用实现的 `AuthSessionValidator` 确认账户仍然有效，删掉账户后它的 token 立即失效。不想自己建用户表时，`with_accounts()` 提供现成的账户表、注册与登录，见 [JSON API 的用户账户与登录](19-api.md#用户账户与登录)。
 
 `login` 把查不到的账户当作 `None` 交给 `verify_and_upgrade`：插件按最近一次校验的真实哈希参数做一次同成本的 Argon2id 运算并返回 `Invalid`，应用不用自备占位哈希，再与密码错误返回同一个 401：响应内容、耗时以及校验名额满时的 503 都不暴露哪些用户名存在。例外是进程内第一次真实校验之前，占位运算按 Argon2 缺省参数进行，应用调高了哈希参数时这段时间里两类账户的耗时不同。
 

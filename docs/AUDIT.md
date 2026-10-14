@@ -83,3 +83,30 @@ kxed 的业务表与框架内部表使用同一组审计列，记录每行由谁
 | 认证记录 | `SqlAuthStore` | 撤销是软删除。见 [认证合同](AUTH.md#存储与生命周期) |
 
 所有写入在操作者无法转换为配置的 actor id 类型时报错，不写零值。过期回收与 `force_delete` 是物理删除，不写审计列。
+
+## 定期清理软删除行
+
+软删除的业务行一直留在表里，框架不带 Laravel `model:prune` 那样的自动清理。应用写一个 Task，用 `App::cron` 每天触发，在 `run` 里按保留期物理删除：
+
+<!-- 不编译：note 是业务实体，需要 seaorm-* feature 与 #[audit] 实体 -->
+```rust,ignore
+use kxed::plugins::seaorm::audit;
+use kxed::plugins::seaorm::sea_orm::ColumnTrait;
+use kxed::prelude::*;
+
+#[derive(Serialize, Deserialize)]
+struct PruneNotes;
+
+#[task]
+impl NormalTask for PruneNotes {
+    async fn run(self, ctx: &TaskCtx) -> Result<(), AppErr> {
+        let cutoff = audit::now() - chrono::Duration::days(30);
+        audit::force_delete::<note::Entity>(&*ctx.db()?, note::Column::DeletedAt.lt(cutoff)).await?;
+        Ok(())
+    }
+}
+
+App::new().cron("0 0 3 * * *", PruneNotes);
+```
+
+条件里的 `deleted_at < 截止时刻` 只命中已软删除的行，未删除的行 `deleted_at` 为 `NULL`。积压很多时按主键分批：先用 `audit::find_deleted::<E>()` 加同一条件取至多 1000 个 id，再按 `id IN (..)` 删除，循环到取不到为止，单个语句不长时间持锁。Cron 的写法与补跑策略见 [Cron 教程](guide/05-cron.md)。

@@ -327,6 +327,57 @@ fn two_factor_routes() -> Router {
 
 setup token 被改、过期或属于别的账户返回 422 `totp_setup_invalid`，码不符 422 `totp_code_invalid`。它与登录第二步的 401 `second_factor_invalid` 是两个 code：这里用户已登录，是表单校验失败，客户端不应回到登录页。确认与登录第二步共用同一份每账户 `SECOND_FACTOR_QUOTA` 计数（300 秒 5 次），满额 429 `rate_limited`，确认成功清零。`disable` 与 `regenerate_recovery_codes` 本身不验密码也不验第二因素，所以四个入口像上面的 `two_factor_routes` 一样挂在 `require_recent_auth` 之后。
 
+### SeaORM 账户表
+
+不用 Fly 的 SPA 与移动端后端不必自己建用户表、写注册登录和上面两个 trait 的持久化，对应 Laravel Fortify 的 users 表与注册、登录 action。开任一 SQL 存储 feature（经 facade 是 `auth` 加任一 `seaorm-*`），注册 `SeaOrmPlugin`，把 `with_database(..)` 换成 `with_accounts()`：
+
+```rust
+use kxed_core::{AppCtx, AppErr, ExposeSecret, SecretString};
+use kxed_plugin_auth::{AccountLogin, AppCtxAuth, AuthPlugin, LoginOptions, SeaOrmAccounts};
+
+fn authentication() -> AuthPlugin {
+    AuthPlugin::new().with_accounts()
+}
+
+/// `POST /register`：建账户并直接签发 token。
+async fn register(ctx: &AppCtx, username: &str, password: SecretString) -> Result<String, AppErr> {
+    let accounts = ctx.require_state::<SeaOrmAccounts>()?;
+    let principal = accounts.register(&ctx.passwords()?, username, password).await?;
+    let issued = ctx.auth_sessions()?.issue_token(principal, LoginOptions::default()).await?;
+    Ok(issued.token.expose_secret().to_owned())
+}
+
+/// `POST /login`：启用了 TOTP 的账户只拿到 challenge。
+async fn login(ctx: &AppCtx, username: &str, password: SecretString) -> Result<serde_json::Value, AppErr> {
+    let accounts = ctx.require_state::<SeaOrmAccounts>()?;
+    Ok(match accounts.login(&ctx.passwords()?, username, password).await? {
+        AccountLogin::Authenticated(principal) => {
+            let issued = ctx.auth_sessions()?.issue_token(principal, LoginOptions::default()).await?;
+            serde_json::json!({ "token": issued.token.expose_secret() })
+        }
+        AccountLogin::TwoFactor(principal) => serde_json::json!({ "two_factor": ctx.two_factor_login()?.challenge(&principal)? }),
+    })
+}
+
+/// `POST /login/two-factor`：`SeaOrmAccounts` 就是 `SecondFactorAccounts`。
+async fn two_factor(ctx: &AppCtx, challenge: &str, code: &str) -> Result<String, AppErr> {
+    let accounts = ctx.require_state::<SeaOrmAccounts>()?;
+    let principal = ctx.two_factor_login()?.open(challenge)?.verify(&*accounts, code).await?;
+    let issued = ctx.auth_sessions()?.issue_token(principal, LoginOptions::default()).await?;
+    Ok(issued.token.expose_secret().to_owned())
+}
+```
+
+`with_accounts()` 在 start 时先照 `with_database` 建认证记录表，再执行 `SeaOrmAccounts::migrate` 建 `kxed_users`（`id` 的十进制文本就是 subject，用户名唯一，Argon2id 哈希、安全戳、`disabled`、加密的 TOTP 密钥与最近一次成功的 step）与 `kxed_user_recovery_codes`，已存在的表不动，PostgreSQL 上用 advisory lock 串行多个进程的建表。随后把 `SeaOrmAccounts` 发布到 AppState，并用它作缺省 guard 的账户 validator。实体在 `kxed_plugin_auth::users` 与 `user_recovery_codes`，业务表可以按 `users::Column::Id` 关联。缺 `SeaOrmPlugin` 时预检与启动报出与 `with_database` 相同的错误。
+
+`register` 去掉用户名首尾空白，为空、超过 191 个字符或含控制字符时 422 `username_invalid`，已被占用 409 `username_taken`，密码短于 8 个字符（`MIN_PASSWORD_CHARS`）422 `password_too_short`；成功时返回带安全戳的 principal。`login` 对用户名不存在、密码不符与账户已停用都返回 401 `invalid_credentials`，账户不存在时照样做一次同成本的 Argon2id 运算；存储哈希的参数过时时按 [登录时升级哈希](#登录时升级哈希) 以旧哈希为条件写回。
+
+token 与 session 记下签发时的安全戳。`change_password(&passwords, subject, password)` 与 `set_disabled(subject, disabled)` 都换新戳，这个账户已签出的 token 与 session 在下一次认证时失效；`change_password` 返回带新戳的 principal，供当前客户端重新签发。`find(subject)` 读账户行。
+
+`SeaOrmAccounts` 实现 `SecondFactorAccounts` 与 `TotpAccounts`，两步登录的第二步与 [JSON 应用的 TOTP 管理](#json-应用的-totp-管理) 的四个入口都直接收 `&*accounts`。TOTP 密钥用 `app.key` 加密并与账户 id 绑定，复制到别的账户行后解不开，按存储损坏返回 503；`app.previous_keys` 里的旧密钥照常解开。step 按「已存 step 早于它」条件更新，恢复码按 id 删除，同一个码并发提交只有一个成立；停用 TOTP 后恢复码一律不认。登录与注册入口仍按来源在 `security.rate_limit.routes` 限速。
+
+账户只挂在缺省 guard 上。自己管理连接时先 `SeaOrmAccounts::migrate(&db)`，再用 `SeaOrmAccounts::new(db, crypto)` 构造，交给 `with_store(store, accounts.clone())` 作 validator，并经 `App::provide` 发布给 handler。
+
 ## HTTP authentication
 
 middleware 接受可撤销 bearer token、已登录 cookie session 和显式开启的 JWT。JWT 使用固定 issuer、audience、algorithm 与 verification key 校验，再将 claims 编译为 `Identity`。JWT 保持无状态，`logout` 不撤销 JWT。HTTP 与 WebSocket upgrade 使用同一 path policy。最长匹配规则获胜，`/api` 只匹配 `/api` 与 `/api/...`，不匹配 `/apix`。

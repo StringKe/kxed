@@ -244,7 +244,7 @@ pub(crate) fn db_error_cause(error: &sea_orm::DbErr) -> String {
 
 /// sqlx 在 BEGIN 回复前被取消时不计事务深度，连接带着服务器端事务回池：MySQL 之后的读停在旧快照，写不提交。
 /// 独立任务让 BEGIN 总能完成，调用方已离开时事务随任务结束排队回滚。
-async fn begin_detached(
+pub(crate) async fn begin_detached(
     database: &DatabaseConnection,
     options: TransactionOptions,
 ) -> Result<DatabaseTransaction, AuthError> {

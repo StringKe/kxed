@@ -126,8 +126,148 @@ let app = App::new().plugin(HttpClientPlugin::new()).routes(|router| {
 
 每次尝试的期限不超过 handler 剩余的 `server.http.handler_timeout`，Task 里不超过 Task 的期限。失败经 `?` 转成 `AppErr`，连接失败与上游 503、429 转 503，超时转 504，上游其余 5xx、4xx 转 502；`retry` 按 [重试与错误分类](04-tasks.md#重试与错误分类) 只重发可重发的结局。测试把 `HttpFake::new().route(..)` 经 `App::provide` 交给应用，分类表、`Retry-After`、配置键与断言见 [http-client README](../../plugins/http-client/README.md)。重定向只在同一 origin 内跟随，URL 来自用户输入时的防护见 http-client README「重定向与 SSRF」。
 
+## 用户账户与登录
+
+给这个 API 加上注册、登录与两步验证，用户表由框架建好，对应 Laravel Fortify。features 加上 `auth` 与 `seaorm-sqlite`，`Cargo.toml` 完整内容是：
+
+```toml
+[package]
+name = "guide-api"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98.1"
+
+[dependencies]
+kxed = { git = "https://github.com/StringKe/kxed.git", features = ["openapi", "auth", "seaorm-sqlite"] }
+```
+
+新建 `config/database.toml`，账户存在这个库里：
+
+```toml
+url = "sqlite://accounts.sqlite?mode=rwc"
+```
+
+新建 `config/auth.toml`，图书列表与文档保持公开，只有 `/me` 要求登录：
+
+```toml
+default_policy = "anonymous"
+required_paths = ["/me"]
+```
+
+新建 `src/accounts.rs`：
+
+```rust
+use kxed::config::SecretString;
+use kxed::plugins::auth::{AccountLogin, LoginOptions, SeaOrmAccounts};
+use kxed::prelude::*;
+use kxed::serde_json::{json, Value};
+
+#[derive(Deserialize)]
+pub(crate) struct Credentials {
+    username: String,
+    password: String,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct SecondFactor {
+    challenge: String,
+    code: String,
+}
+
+/// 注册即登录，返回 `{"token": ..}`。
+pub(crate) async fn register(ctx: AppCtx, Json(form): Json<Credentials>) -> Result<Json<Value>, AppErr> {
+    let accounts = ctx.require_state::<SeaOrmAccounts>()?;
+    let password = SecretString::from(form.password);
+    let principal = accounts.register(&ctx.passwords()?, &form.username, password).await?;
+    let issued = ctx.auth_sessions()?.issue_token(principal, LoginOptions::default()).await?;
+    Ok(Json(json!({ "token": issued.token.expose_secret() })))
+}
+
+/// 启用了 TOTP 的账户只拿到 `two_factor`，带着它与验证器 App 的码再调 `/login/two-factor`。
+pub(crate) async fn login(ctx: AppCtx, Json(form): Json<Credentials>) -> Result<Json<Value>, AppErr> {
+    let accounts = ctx.require_state::<SeaOrmAccounts>()?;
+    let password = SecretString::from(form.password);
+    let reply = match accounts.login(&ctx.passwords()?, &form.username, password).await? {
+        AccountLogin::Authenticated(principal) => {
+            let issued = ctx.auth_sessions()?.issue_token(principal, LoginOptions::default()).await?;
+            json!({ "token": issued.token.expose_secret() })
+        }
+        AccountLogin::TwoFactor(principal) => json!({ "two_factor": ctx.two_factor_login()?.challenge(&principal)? }),
+    };
+    Ok(Json(reply))
+}
+
+pub(crate) async fn two_factor(ctx: AppCtx, Json(form): Json<SecondFactor>) -> Result<Json<Value>, AppErr> {
+    let accounts = ctx.require_state::<SeaOrmAccounts>()?;
+    let pending = ctx.two_factor_login()?.open(&form.challenge)?;
+    let principal = pending.verify(&*accounts, &form.code).await?;
+    let issued = ctx.auth_sessions()?.issue_token(principal, LoginOptions::default()).await?;
+    Ok(Json(json!({ "token": issued.token.expose_secret() })))
+}
+
+pub(crate) async fn me(ctx: AppCtx) -> Result<String, AppErr> {
+    let identity = ctx.require_identity().await?;
+    let accounts = ctx.require_state::<SeaOrmAccounts>()?;
+    let user = accounts.find(identity.subject()).await?.ok_or_else(AppErr::unauthorized)?;
+    Ok(format!("{}\n", user.username))
+}
+```
+
+`src/main.rs` 完整内容是：
+
+```rust
+mod accounts;
+
+use kxed::plugins::auth::AuthPlugin;
+use kxed::plugins::openapi::{routes, utoipa, OpenApiPlugin};
+use kxed::plugins::seaorm::SeaOrmPlugin;
+use kxed::prelude::*;
+
+const BOOKS: [&str; 5] = ["Beloved", "Dune", "Emma", "Ulysses", "Walden"];
+
+/// 方法、路径、参数与响应只写在这里，`router.api` 按它挂路由并写进文档。
+#[utoipa::path(get, path = "/books", params(PageQuery), responses(
+    (status = 200, body = Collection<String>),
+    (status = 400, body = AppErr),
+))]
+async fn books(page: PageQuery) -> Result<Collection<String>, AppErr> {
+    let rows = BOOKS
+        .iter()
+        .skip(page.offset() as usize)
+        .take(page.per_page() as usize)
+        .map(|title| (*title).to_owned())
+        .collect();
+    Ok(Collection::paged(rows, BOOKS.len() as u64, &page))
+}
+
+#[kxed::main]
+async fn main() -> kxed::Result<()> {
+    App::new()
+        .plugin(OpenApiPlugin::new())
+        .plugin(SeaOrmPlugin::new())
+        .plugin(AuthPlugin::new().with_accounts())
+        .routes(|router| {
+            router.api(routes!(books));
+            router
+                .route("/register", post(accounts::register))
+                .route("/login", post(accounts::login))
+                .route("/login/two-factor", post(accounts::two_factor))
+                .route("/me", get(accounts::me));
+        })
+        .run()
+        .await
+}
+```
+
+`with_accounts()` 在启动时建 `kxed_users` 与恢复码表，把 `SeaOrmAccounts` 放进 state，并在每次认证时核对账户：改密或停用后，旧 token 立即失效。`accounts.sqlite` 及其 `-wal`、`-shm` 文件加进 `.gitignore`。
+
+注册的用户名已被占用返回 409 `username_taken`，密码短于 8 个字符返回 422 `password_too_short`；登录的用户名不存在、密码错误与账户停用都返回 401 `invalid_credentials`。
+
+两步登录的 challenge 用 `app.key` 签名，配置方法见 [签名 URL、加密与 webhook](18-signing-webhooks.md)。用户自己启用 TOTP、改密与停用见 [auth README 的 SeaORM 账户表](../../plugins/auth/README.md#seaorm-账户表)；`/register` 与 `/login` 按来源限速的写法见 [认证教程](13-auth.md)。
+
 ## 参考
 
 - [openapi README](../../plugins/openapi/README.md)：配置键、框架类型的 schema 与 `with_document` 并入安全方案
 - [SPEC 能力边界](../SPEC.md#11-能力边界)：JSON 列表分页的字段与游标格式
 - [HTTP 路由](02-http.md)：handler、路由分组与 `AppErr`
+- [auth README 的 SeaORM 账户表](../../plugins/auth/README.md#seaorm-账户表)：账户表的列、错误码、改密与 TOTP 管理

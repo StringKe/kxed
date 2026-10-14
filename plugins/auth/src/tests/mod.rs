@@ -1,3 +1,5 @@
+#[cfg(feature = "storage-sql")]
+mod accounts;
 mod claims;
 mod config;
 mod crypto;

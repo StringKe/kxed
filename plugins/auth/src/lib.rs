@@ -5,6 +5,8 @@
 #[cfg(any(feature = "storage-postgres", feature = "storage-mysql"))]
 const _: () = sqlx_core::REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML; // 上游 sqlx-core 没有这个常量：漏配 [patch.crates-io] 时在这里编译失败。
 
+#[cfg(feature = "storage-sql")]
+mod accounts;
 mod anonymous;
 mod cleanup;
 mod commands;
@@ -28,6 +30,9 @@ mod totp;
 mod totp_setup;
 mod two_factor;
 
+#[cfg(feature = "storage-sql")]
+#[cfg_attr(docsrs, doc(cfg(feature = "storage-sql")))]
+pub use accounts::{user_recovery_codes, users, AccountLogin, SeaOrmAccounts, MIN_PASSWORD_CHARS};
 pub use anonymous::{AnonymousPaths, AnonymousRule};
 pub use config::{AuthConfig, AuthGuardConfig, AuthPolicy, GuardPathConfig, PasswordConfig};
 pub use ctx::AppCtxAuth;

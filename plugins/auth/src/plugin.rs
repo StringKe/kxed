@@ -22,7 +22,7 @@ impl PluginCapability for AuthCapability {}
 #[derive(Default)]
 pub struct AuthPlugin {
     password: Option<Arc<PasswordVerifier>>,
-    default: AuthGuard,
+    pub(crate) default: AuthGuard,
     guards: Vec<AuthGuard>,
 }
 

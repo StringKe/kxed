@@ -13,6 +13,8 @@ pub use memory::MemoryAuthStore;
 pub use shared::SharedAuthStore;
 #[cfg(feature = "storage-sql")]
 pub use sql::SqlAuthStore;
+#[cfg(feature = "storage-sql")]
+pub(crate) use sql::{begin_detached, db_error_cause};
 
 /// issue、replace、revoke 必须按 subject 串行化；load 的续期只能更新现存记录，不能重建已撤销身份。
 /// 被替换或撤销的记录按 `AuthAudit` 记录操作者；持久化存储软删除并在保留期后清理。实现方把方法写成 `async fn`。

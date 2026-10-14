@@ -40,7 +40,10 @@ pub mod auth {
             feature = "seaorm-mysql"
         )))
     )]
-    pub use kxed_plugin_auth::{sea_orm, SqlAuthStore};
+    pub use kxed_plugin_auth::{
+        sea_orm, user_recovery_codes, users, AccountLogin, SeaOrmAccounts, SqlAuthStore,
+        MIN_PASSWORD_CHARS,
+    };
 }
 
 #[cfg(feature = "authz")]

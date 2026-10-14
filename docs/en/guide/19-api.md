@@ -126,8 +126,148 @@ let app = App::new().plugin(HttpClientPlugin::new()).routes(|router| {
 
 Each attempt is bounded by the time the handler has left under `server.http.handler_timeout`, and inside a Task by the Task deadline. A failure converts into `AppErr` through `?`: a failed connection or an upstream 503 or 429 becomes 503, a timeout becomes 504, other upstream 5xx and 4xx become 502; `retry` resends only what [retries and error classes](04-tasks.md#retries-and-error-classes) allows. Tests hand `HttpFake::new().route(..)` to the app through `App::provide`; the classes, `Retry-After`, config keys and assertions are in the [http-client README](../../../plugins/http-client/README.md). Redirects are followed only within the same origin; for URLs that come from user input see "重定向与 SSRF" in the http-client README.
 
+## User accounts and sign-in
+
+Add registration, sign-in and two-factor sign-in to this API; the framework creates the users table, as Laravel Fortify does. Add `auth` and `seaorm-sqlite` to the features; the complete `Cargo.toml` is:
+
+```toml
+[package]
+name = "guide-api"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98.1"
+
+[dependencies]
+kxed = { git = "https://github.com/StringKe/kxed.git", features = ["openapi", "auth", "seaorm-sqlite"] }
+```
+
+Create `config/database.toml`; the accounts live in this database:
+
+```toml
+url = "sqlite://accounts.sqlite?mode=rwc"
+```
+
+Create `config/auth.toml`; the book list and the document stay public and only `/me` requires sign-in:
+
+```toml
+default_policy = "anonymous"
+required_paths = ["/me"]
+```
+
+Create `src/accounts.rs`:
+
+```rust
+use kxed::config::SecretString;
+use kxed::plugins::auth::{AccountLogin, LoginOptions, SeaOrmAccounts};
+use kxed::prelude::*;
+use kxed::serde_json::{json, Value};
+
+#[derive(Deserialize)]
+pub(crate) struct Credentials {
+    username: String,
+    password: String,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct SecondFactor {
+    challenge: String,
+    code: String,
+}
+
+/// Registering also signs in and returns `{"token": ..}`.
+pub(crate) async fn register(ctx: AppCtx, Json(form): Json<Credentials>) -> Result<Json<Value>, AppErr> {
+    let accounts = ctx.require_state::<SeaOrmAccounts>()?;
+    let password = SecretString::from(form.password);
+    let principal = accounts.register(&ctx.passwords()?, &form.username, password).await?;
+    let issued = ctx.auth_sessions()?.issue_token(principal, LoginOptions::default()).await?;
+    Ok(Json(json!({ "token": issued.token.expose_secret() })))
+}
+
+/// An account with TOTP gets only `two_factor`; the client sends it with the authenticator code to `/login/two-factor`.
+pub(crate) async fn login(ctx: AppCtx, Json(form): Json<Credentials>) -> Result<Json<Value>, AppErr> {
+    let accounts = ctx.require_state::<SeaOrmAccounts>()?;
+    let password = SecretString::from(form.password);
+    let reply = match accounts.login(&ctx.passwords()?, &form.username, password).await? {
+        AccountLogin::Authenticated(principal) => {
+            let issued = ctx.auth_sessions()?.issue_token(principal, LoginOptions::default()).await?;
+            json!({ "token": issued.token.expose_secret() })
+        }
+        AccountLogin::TwoFactor(principal) => json!({ "two_factor": ctx.two_factor_login()?.challenge(&principal)? }),
+    };
+    Ok(Json(reply))
+}
+
+pub(crate) async fn two_factor(ctx: AppCtx, Json(form): Json<SecondFactor>) -> Result<Json<Value>, AppErr> {
+    let accounts = ctx.require_state::<SeaOrmAccounts>()?;
+    let pending = ctx.two_factor_login()?.open(&form.challenge)?;
+    let principal = pending.verify(&*accounts, &form.code).await?;
+    let issued = ctx.auth_sessions()?.issue_token(principal, LoginOptions::default()).await?;
+    Ok(Json(json!({ "token": issued.token.expose_secret() })))
+}
+
+pub(crate) async fn me(ctx: AppCtx) -> Result<String, AppErr> {
+    let identity = ctx.require_identity().await?;
+    let accounts = ctx.require_state::<SeaOrmAccounts>()?;
+    let user = accounts.find(identity.subject()).await?.ok_or_else(AppErr::unauthorized)?;
+    Ok(format!("{}\n", user.username))
+}
+```
+
+The complete `src/main.rs` is:
+
+```rust
+mod accounts;
+
+use kxed::plugins::auth::AuthPlugin;
+use kxed::plugins::openapi::{routes, utoipa, OpenApiPlugin};
+use kxed::plugins::seaorm::SeaOrmPlugin;
+use kxed::prelude::*;
+
+const BOOKS: [&str; 5] = ["Beloved", "Dune", "Emma", "Ulysses", "Walden"];
+
+/// The method, path, parameters and responses are written only here; `router.api` mounts the route and documents it from this.
+#[utoipa::path(get, path = "/books", params(PageQuery), responses(
+    (status = 200, body = Collection<String>),
+    (status = 400, body = AppErr),
+))]
+async fn books(page: PageQuery) -> Result<Collection<String>, AppErr> {
+    let rows = BOOKS
+        .iter()
+        .skip(page.offset() as usize)
+        .take(page.per_page() as usize)
+        .map(|title| (*title).to_owned())
+        .collect();
+    Ok(Collection::paged(rows, BOOKS.len() as u64, &page))
+}
+
+#[kxed::main]
+async fn main() -> kxed::Result<()> {
+    App::new()
+        .plugin(OpenApiPlugin::new())
+        .plugin(SeaOrmPlugin::new())
+        .plugin(AuthPlugin::new().with_accounts())
+        .routes(|router| {
+            router.api(routes!(books));
+            router
+                .route("/register", post(accounts::register))
+                .route("/login", post(accounts::login))
+                .route("/login/two-factor", post(accounts::two_factor))
+                .route("/me", get(accounts::me));
+        })
+        .run()
+        .await
+}
+```
+
+At startup `with_accounts()` creates `kxed_users` and the recovery code table, puts `SeaOrmAccounts` into state and checks the account on every authentication: after a password change or a disable, old tokens stop working. Add `accounts.sqlite` and its `-wal` and `-shm` files to `.gitignore`.
+
+A taken username on registration returns 409 `username_taken` and a password shorter than 8 characters returns 422 `password_too_short`; on sign-in an unknown username, a wrong password and a disabled account all return 401 `invalid_credentials`.
+
+The two-factor challenge is signed with `app.key`, configured as in [Signed URLs, encryption and webhooks](18-signing-webhooks.md). Self-service TOTP setup, password changes and disabling are in [SeaORM 账户表 in the auth README](../../../plugins/auth/README.md#seaorm-账户表); rate limiting `/register` and `/login` by source is in the [authentication guide](13-auth.md).
+
 ## Reference
 
 - [openapi README](../../../plugins/openapi/README.md): config keys, the schemas of framework types and merging security schemes with `with_document`
 - [SPEC scope](../../SPEC.md#11-能力边界): the fields and cursor format of JSON list pagination
 - [HTTP routes](02-http.md): handlers, route groups and `AppErr`
+- [SeaORM 账户表 in the auth README](../../../plugins/auth/README.md#seaorm-账户表): the columns of the accounts table, error codes, password changes and TOTP management

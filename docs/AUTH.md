@@ -29,6 +29,8 @@ impl AuthSessionValidator for Accounts {
 
 认证记录存储总是与 validator 一起声明。没有 validator 时，停用或删除账户不会让已签发的 token 与 session 失效，所以这个组合在编译期就不能写出。没有账户表的应用也要写一个 validator，在其中写明哪些账户有效。
 
+`AuthPlugin::with_accounts()` 是缺省 guard 上的 `with_database` 加一张现成的账户表：start 时另建 `kxed_users` 与 `kxed_user_recovery_codes`，发布 `SeaOrmAccounts`（注册、登录、改密、停用，以及两步登录与 TOTP 管理的持久化）并用它作账户 validator，改密与停用换安全戳，已签出的 token 与 session 随之失效。见 [auth README 的 SeaORM 账户表](../plugins/auth/README.md#seaorm-账户表)。
+
 subject 必须能转换成 `audit.actor_id_type` 的值，见 [审计字段](AUDIT.md#actor-id-类型)。默认 `bigint` 下 subject 是用户表的十进制主键。无法转换的 principal 在签发时返回 `Invalid`；JWT 的 `sub` 无法转换时拒绝认证。
 
 `auth.jwt.tenant_claim` 指定租户来自哪个 claim。JWT 不带该 claim 时得到没有租户的身份；该 claim 存在但不是非空字符串（空串、数字、`null`、数组等）时拒绝认证。authz 对没有租户的身份只应用 `domain = "*"` 的 policy。

@@ -290,6 +290,9 @@
 
 ### 新增
 
+- kxed-plugin-auth 新增 SeaORM 账户表：`AuthPlugin::new().with_accounts()` 在 `SeaOrmPlugin` 的库上建认证记录表、`kxed_users` 与 `kxed_user_recovery_codes`，发布 `SeaOrmAccounts` 并用它作缺省 guard 的账户 validator。`register`、`login`（返回 `AccountLogin::Authenticated` 或 `TwoFactor`）、`change_password` 与 `set_disabled`，改密与停用换安全戳；它同时实现 `SecondFactorAccounts` 与 `TotpAccounts`，TOTP 密钥用 `app.key` 加密并绑定账户 id。不用 Fly 的 JSON 应用不必再自写用户表与第二因素持久化。见 [SeaORM 账户表](plugins/auth/README.md#seaorm-账户表) 与 [JSON API 的用户账户与登录](docs/guide/19-api.md#用户账户与登录)。
+- SPEC 1.1 能力边界补上 Host 白名单、依赖自检命令、慢请求与请求调试面板、软删除定期清理、按名字批量取消 Task、积压阈值命令、Accept 协商、动态 ETag、HTTPS 跳转与服务端订阅 topic 的「不做」结论与替代写法；`docs/AUDIT.md` 新增 [定期清理软删除行](docs/AUDIT.md#定期清理软删除行)。
+
 - kxed-plugin-auth 新增 `PasswordVerifier::verify_and_upgrade`：登录时密码正确而存储哈希的 m、t、p 与 `auth.password.hash_*` 不同，返回 `PasswordCheck::Rehashed(new_hash)` 供应用以旧哈希为条件写回。见 [登录时升级哈希](plugins/auth/README.md#登录时升级哈希)。
 - kxed-plugin-auth 新增密码确认：`ctx.recent_auth()?.confirm(&identity, password, stored)` 重新校验密码，按账户计 `PASSWORD_CONFIRMATION_QUOTA`，签发绑定当前登录（JWT 绑定到期时刻）的确认 token；路由 layer `require_recent_auth(max_age)` 要求请求头 `x-password-confirmation`（缺失时读 session 的 `RECENT_AUTH_SESSION_KEY`）带着 `max_age` 内的确认，否则 403 `reauthentication_required`。见 [确认密码](plugins/auth/README.md#确认密码)。
 - Fly 的 `SeaOrmAccountService` 登录成功时，存储哈希的参数与 `password_params` 不同就以旧哈希为条件写回新参数的哈希，不换安全戳。见 [Fly 的账户与会话](docs/FLY.md#账户与会话)。
