@@ -185,7 +185,7 @@ abort 自身失败只写一条 warn，不改变返回给客户端的错误。一
 root = "storage/app"
 ```
 
-`root` 的相对路径按进程工作目录解析，start 时不存在就创建；创建失败（例如同名普通文件已存在）时 start 以配置错误失败并回滚，进程以 78 退出；`config check` 预检不碰文件系统，看不出这一项。对象 key 映射到 `root` 下的文件，`..` 与 `.` 段被编码成普通文件名，写不到 `root` 之外。每次写入 fsync 后才返回。本机目录没有签名器，`signed_url` 返回 `ObjectStoreError::Unsigned`，浏览器下载用 `download`。
+`root` 的相对路径按进程工作目录解析，start 时不存在就创建；创建失败（例如同名普通文件已存在）时 start 以配置错误失败并回滚，退出码见 [配置预检](../../docs/CONFIGURATION.md#配置预检)；`config check` 预检不碰文件系统，看不出这一项。对象 key 映射到 `root` 下的文件，`..` 与 `.` 段被编码成普通文件名，写不到 `root` 之外。每次写入 fsync 后才返回。本机目录没有签名器，`signed_url` 返回 `ObjectStoreError::Unsigned`，浏览器下载用 `download`。
 
 `ObjectStorePlugin::memory()` 把对象放在进程内存里（`object_store` 的 `InMemory`），不读任何配置，集成测试不必起 MinIO 或 RustFS 容器，也不留下文件。对象随进程退出消失，`signed_url` 同样返回 `Unsigned`。
 
