@@ -1,4 +1,4 @@
-//! `notify.*`：outbox relay 的批量、租约、轮询与重试参数。站内信的读写没有可调项。
+//! `notify.*`：outbox relay 的批量、租约、轮询与重试参数，以及死信的保留期。站内信的读写没有可调项。
 
 use kxed_core::{ConfigError, ConfigSection};
 use serde::{Deserialize, Serialize};
@@ -7,6 +7,7 @@ use std::time::Duration;
 
 pub const MAX_BATCH_SIZE: u32 = 1_000;
 const MAX_WAIT: Duration = Duration::from_secs(3_600);
+const DAY: Duration = Duration::from_secs(86_400);
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -23,6 +24,9 @@ pub struct NotifyConfig {
     pub max_backoff: Duration,
     /// 同一行的尝试次数上限，超过后移入死信。
     pub max_attempts: u32,
+    /// 死信保留的时长，按移入死信的时刻计；到期后由 relay 分批删除。
+    #[serde(with = "humantime_serde")]
+    pub dead_letter_retention: Duration,
 }
 
 kxed_core::config_section!(NotifyConfig, plugins = [crate::NotifyPlugin]);
@@ -37,6 +41,7 @@ impl ConfigSection for NotifyConfig {
             "poll_interval": "500ms",
             "max_backoff": "1m",
             "max_attempts": 10,
+            "dead_letter_retention": "7d",
         })
     }
 
@@ -58,6 +63,12 @@ impl ConfigSection for NotifyConfig {
                 self.max_backoff,
                 self.poll_interval,
                 MAX_WAIT,
+            ),
+            (
+                "dead_letter_retention",
+                self.dead_letter_retention,
+                Duration::from_secs(60),
+                DAY * 365,
             ),
         ];
         for (name, value, min, max) in durations {
@@ -82,6 +93,7 @@ impl Default for NotifyConfig {
             poll_interval: Duration::from_millis(500),
             max_backoff: Duration::from_secs(60),
             max_attempts: 10,
+            dead_letter_retention: DAY * 7,
         }
     }
 }

@@ -133,7 +133,7 @@ order  7
 | `task queue pause <name> [--for <duration>]` | 暂停一个队列，各进程在一个轮询间隔内停止领取与开始执行它的 Task，在执行的照常完成；`--for` 写 `90s`、`10m`、`2h30m`，到期自动恢复 |
 | `task queue resume <name>` | 恢复一个暂停的队列 |
 | `task queue list` | 列出队列的暂停状态、到期时刻与并发；`configured`、`consume`、`running` 描述执行命令的进程 |
-| `down [--retry <secs>] [--secret <secret>] [--message <text>]` | 进入维护：共用 Task 存储的全部服务进程约 1 秒内对业务路由与 WebSocket upgrade 回 503（code `maintenance`，`Retry-After` 缺省 60）；运维端点照常，`/readyz` 保持 200，已建立的 WebSocket 不断开，Task 与 Cron 照常；`--secret` 为 16 到 128 个 `A-Z a-z 0-9 - _` 字符，浏览器打开 `/_kxed/maintenance/<secret>` 后带 cookie 放行；破坏性命令 |
+| `down [--retry <secs>] [--secret <secret>] [--message <text>]` | 进入维护：共用 Task 存储的全部服务进程在一个 `tasks.storage.poll_interval`（缺省 100ms）内对业务路由与 WebSocket upgrade 回 503（code `maintenance`，`Retry-After` 缺省 60）；运维端点照常，`/readyz` 保持 200，已建立的 WebSocket 不断开，Task 与 Cron 照常；`--secret` 为 16 到 128 个 `A-Z a-z 0-9 - _` 字符，浏览器打开 `/_kxed/maintenance/<secret>` 后带 cookie 放行；破坏性命令 |
 | `up` | 结束维护 |
 | `cron list [--task <name>] [--limit <n>] [--after <id>]`、`cron run <name>` | 按计划 id 分页列出计划与下次触发时刻，`status` 是 `undeclared` 的计划属于本 binary 已经没有声明的 Task，`--json` 是 `{items, next}`；`--task` 接受声明名、别名（按别名存下的计划也列出，task 列写主名）与遗留计划存下的名字；`cron run` 的实参是计划 id、`<task>/<name>` 或计划名，立即提交一次，不推进游标，`<task>` 也可以是遗留名，裸计划名只在有声明的计划里找 |
 | `stat` | Task 存储的统计：积压、死信与 Cron 三段各自读取，某一段失败时其余段照常输出，命令以 1 退出，原因在 stderr 的 `note:` 行，`--json` 下在 `errors` 数组。Redis 存储下积压与死信的普查逐条读记录，耗时随记录数增长，受 `tasks.storage.startup_timeout`（缺省 10s）约束 |
@@ -151,7 +151,7 @@ order  7
 | `search dead list`、`search dead retry` | `SearchPlugin` | 按 id 分页列出一个索引里自动重试已放弃的变更（`--json` 是 `{items, next}`）；`search dead retry <index> [--after <id>]` 把它们放回 outbox 重新同步，一次至多 10000 条，结果的 `next` 非空时用 `--after <next>` 续接 |
 | `search relay run` | `SearchPlugin` | 领取并处理一批 outbox 变更 |
 | `notify status` | `NotifyPlugin` | 各通道的待推送行数、最早一条的等待秒数与死信数 |
-| `notify dead list`、`notify dead retry` | `NotifyPlugin` | 按 id 分页列出放弃自动重试的推送（`--channel`、`--limit`、`--after`）；`notify dead retry [--after <id>]` 把它们放回 outbox 重新投递，通知 id 不变，一次至多 10000 条，结果带 `next` 时用 `--after <next>` 续接 |
+| `notify dead list`、`notify dead retry`、`notify dead purge` | `NotifyPlugin` | 按 id 分页列出放弃自动重试的推送（`--channel`、`--limit`、`--after`）；`notify dead retry [--after <id>]` 把它们放回 outbox 重新投递，通知 id 不变，一次至多 10000 条，结果带 `next` 时用 `--after <next>` 续接；`notify dead purge <id>...` 或 `--all [--channel <name>]` 删除死信（破坏性），输出 `{purged, more}`，`more` 为 true 时重跑同一条命令；到期死信由 relay 按 `notify.dead_letter_retention` 自动删除 |
 | `auth sessions`、`auth revoke`、`auth prune` | `AuthPlugin` | 列出一个主体仍有效的 token 与 session，撤销它们，删除过期记录；`auth revoke` 是破坏性命令；`auth prune` 一次至多清 10000 条，输出 `pruned` 与 `more`，`more` 为 `true` 表示停在上界、可能还有，重跑同一条命令接着清 |
 | `session stat` | `SessionPlugin` | session 后端与未过期的 session 数 |
 | `fly tenant create`、`fly user create` | `FlyAccountPlugin` | 建租户，建账户（密码在终端上不回显地提示输入，没有终端时取 stdin 的第一行；提示读 stdin、写 stderr，不要求控制终端） |

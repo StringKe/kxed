@@ -1,16 +1,21 @@
 //! 通知投递的运维命令。命令进程不运行 relay 也没有连接，outbox 由服务进程消费。
 
-use crate::store::{ChannelStatus, DeadLetterReplay, NotifyStore, MAX_REPLAY_ROWS};
-use crate::NotifyPlugin;
+use crate::store::{ChannelStatus, DeadLetterReplay, NotifyStore, MAX_PURGE_IDS, MAX_REPLAY_ROWS};
+use crate::{NotifyError, NotifyPlugin};
 use kxed_core::command::{
-    assert_page_limits, empty_page, page_of, Cell, Command, Output, Record, Table,
+    assert_page_limits, empty_page, page_of, Cell, Command, Output, Record, Table, MAX_RUN_ROWS,
 };
 use kxed_core::{AppCtx, AppErr};
 use kxed_plugin_seaorm::DatabaseCapability;
 use std::sync::Arc;
 
+const MAX_ROWS: u64 = MAX_RUN_ROWS as u64;
+
 kxed_core::command_group!("notify", "Inspect notification delivery");
-kxed_core::command_group!("notify dead", "List and requeue notification dead letters");
+kxed_core::command_group!(
+    "notify dead",
+    "List, requeue and purge notification dead letters"
+);
 
 #[derive(Command)]
 #[command(
@@ -140,6 +145,101 @@ fn retry_outcome(replay: DeadLetterReplay) -> Result<Output, AppErr> {
         Some(error) if replay.replayed == 0 => Err(error.into()),
         Some(error) => Ok(Output::from(record).interrupted(error)),
         None => Ok(record.into()),
+    }
+}
+
+#[derive(Command)]
+#[command(
+    name = "notify dead purge",
+    plugin = NotifyPlugin,
+    destructive,
+    about = "Delete dead letters by id, or every dead letter with --all (optionally limited by --channel)",
+    long_about = "A purged dead letter cannot be retried any more. The serving relay already deletes dead letters older than notify.dead_letter_retention; this command is for removing them sooner. With --all the command deletes up to 10000 dead letters per run; when more remain, the result says so and running the same command again deletes the next ones. A storage failure part-way prints the number deleted so far and then the error."
+)]
+struct NotifyDeadPurge {
+    #[arg(required_unless = "all", help = "Ids of the dead letters to purge")]
+    ids: Vec<u64>,
+    #[arg(
+        conflicts_with = "ids",
+        help = "Purge every dead letter, at most 10000 per run"
+    )]
+    all: bool,
+    #[arg(
+        long,
+        requires = "all",
+        help = "With --all, only purge dead letters of this channel"
+    )]
+    channel: Option<String>,
+}
+
+/// 一次运行删除的条数；`more` 是因上界停下时后面还有死信，`aborted` 是中途的存储错误。
+#[derive(Default)]
+struct Purged {
+    purged: u64,
+    more: bool,
+    aborted: Option<NotifyError>,
+}
+
+impl Command for NotifyDeadPurge {
+    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
+        let store = store(ctx)?;
+        let mut done = Purged::default();
+        for batch in self.ids.chunks(MAX_PURGE_IDS) {
+            match store.purge_dead_letters(batch).await {
+                Ok(count) => done.purged += count,
+                Err(error) => {
+                    done.aborted = Some(error);
+                    break;
+                }
+            }
+        }
+        if self.all {
+            if let Err(error) = purge_all(&store, self.channel.as_deref(), &mut done).await {
+                done.aborted = Some(error);
+            }
+        }
+        purge_outcome(done)
+    }
+}
+
+/// 逐页读出再删除，到末尾或读满 `MAX_RUN_ROWS` 条后停下；删掉的不再列出，续接就是重跑同一条命令。
+async fn purge_all(
+    store: &NotifyStore,
+    channel: Option<&str>,
+    done: &mut Purged,
+) -> Result<(), NotifyError> {
+    let mut after = None;
+    let mut read = 0_u64;
+    while read < MAX_ROWS {
+        let wanted = (MAX_PURGE_IDS as u64).min(MAX_ROWS - read);
+        let letters = store.dead_letters(channel, after, wanted).await?;
+        let ids: Vec<u64> = letters.iter().map(|letter| letter.id).collect();
+        read += ids.len() as u64;
+        done.purged += store.purge_dead_letters(&ids).await?;
+        after = ids.last().copied();
+        if (ids.len() as u64) < wanted {
+            return Ok(());
+        }
+    }
+    done.more = !store.dead_letters(channel, after, 1).await?.is_empty();
+    Ok(())
+}
+
+/// 删除不可恢复：被存储错误打断时先给出已删除的条数，再按那个错误退出；一条都没删掉时直接报错。
+fn purge_outcome(done: Purged) -> Result<Output, AppErr> {
+    let mut record = Record::new()
+        .field("purged", done.purged)
+        .field("more", done.more);
+    if done.more {
+        record = record.note(format!(
+            "stopped after {MAX_ROWS} dead letters; run the same command again to purge the rest"
+        ));
+    }
+    let output = Output::from(record);
+    match done.aborted {
+        Some(error) if done.purged == 0 => Err(error.into()),
+        Some(error) => Ok(output.interrupted(error)),
+        None => Ok(output),
     }
 }
 

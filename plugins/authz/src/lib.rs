@@ -3,6 +3,7 @@
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
 mod config;
+mod ctx;
 mod engine;
 mod layer;
 mod metrics;
@@ -14,6 +15,7 @@ pub use config::{
     AuthorizationConfig, GroupingRule, ObjectMatch, PolicyAction, PolicyEffect, PolicyPrincipal,
     PolicyRule,
 };
+pub use ctx::AppCtxAuthorization;
 pub use metrics::{AuthorizationMetrics, AuthorizationOutcome};
 pub use plugin::{AuthorizationCapability, AuthorizationPlugin};
 pub use service::{AuthorizationError, AuthorizationService};

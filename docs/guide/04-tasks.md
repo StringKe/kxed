@@ -213,14 +213,14 @@ idempotent 档会让 handler 对外部系统的副作用可能执行多次。用
 
 `--all` 一次至多 10000 条，没处理完时结果带 `next`，用 `--all --after <next>` 续接，见[内建命令表](09-commands.md#内建命令)。
 
-要在自己的路由里做同样的事时，入口在 `kxed::task::TaskService` 上，一次请求重放一页：
+要在自己的路由里做同样的事时，入口在 `ctx.tasks()?` 返回的 `kxed::task::TaskService` 上，一次请求重放一页：
 
 ```rust
 async fn replay_dead(
     ctx: AppCtx,
     Query(query): Query<kxed::task::DeadLetterQuery>,
 ) -> Result<Json<kxed::task::DeadLetterReplay>, AppErr> {
-    let service = ctx.require_state::<kxed::task::TaskService>()?;
+    let service = ctx.tasks()?;
     Ok(Json(service.requeue_dead_letters(query).await?))
 }
 ```
@@ -256,7 +256,7 @@ impl NormalTask for ExportReport {
 
 声明过的队列自动存在，并发取 `tasks.queues.default_concurrency`。要单独限制某个队列时在 `config/tasks.toml` 写 `[queues.reports]` 与 `concurrency = 2`。配置了却没有任何声明的队列名会让启动失败，用来拦住拼写错误，键的写法见[配置参考](../CONFIGURATION.md)。
 
-队列可以在运行中暂停：`./app task queue pause reports --for 10m` 暂停 reports 队列十分钟，`./app task queue resume reports` 提前恢复，`./app task queue list` 查看状态。代码里写 `service.pause_queue("reports")`、`resume_queue`、`set_queue_concurrency("reports", Some(2))`，`service` 是 `kxed::task::TaskService`。暂停在一个轮询间隔内对共用 Task 存储的全部进程生效，正在执行的照常完成。
+队列可以在运行中暂停：`./app task queue pause reports --for 10m` 暂停 reports 队列十分钟，`./app task queue resume reports` 提前恢复，`./app task queue list` 查看状态。代码里写 `ctx.tasks()?.pause_queue("reports").await?`、`resume_queue`、`set_queue_concurrency("reports", Some(2))`。暂停在一个轮询间隔内对共用 Task 存储的全部进程生效，正在执行的照常完成。
 
 同一个账户的扣款不能并行时，给 Task 声明互斥键：
 

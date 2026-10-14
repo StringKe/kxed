@@ -3,9 +3,12 @@
 
 use super::task::{DurableDeliveryError, DurableEventDelivery, DURABLE_EVENT_NAME};
 use crate::plugin::{PluginResult, PluginStopToken};
+use futures_util::stream::{self, StreamExt};
+use kxed_core::CallFailure;
 use kxed_event::durable_handler;
 use kxed_task::{
-    DeadLetterQuery, TaskControlError, TaskId, TaskOutcome, TaskService, MAX_DEAD_LETTER_PAGE,
+    DeadLetter, DeadLetterQuery, TaskControlError, TaskId, TaskOutcome, TaskService,
+    MAX_DEAD_LETTER_PAGE,
 };
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -16,6 +19,8 @@ pub(crate) const MISSING_METRIC: &str = "kxed_event_durable_handler_missing";
 const MAX_PAGES: usize = 16;
 const MAX_LOGGED_GROUPS: usize = 32;
 const READ_LIMIT: Duration = Duration::from_secs(5);
+/// 每个进程启动时都扫一遍：逐条回读只给按 code 可能找不回订阅者的死信，并发也有上限。
+const READ_CONCURRENCY: usize = 4;
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct Unresolved {
@@ -32,8 +37,17 @@ pub(crate) async fn scan(service: &TaskService) -> Result<Unresolved, TaskContro
     };
     for _ in 0..MAX_PAGES {
         let page = service.dead_letters(query.clone()).await?;
-        for letter in page.letters {
-            if let Some(group) = stranded(service, letter.id).await {
+        let candidates: Vec<TaskId> = page
+            .letters
+            .iter()
+            .filter(|letter| candidate(letter))
+            .map(|letter| letter.id)
+            .collect();
+        let mut reads = stream::iter(candidates)
+            .map(|id| stranded(service, id))
+            .buffer_unordered(READ_CONCURRENCY);
+        while let Some(read) = reads.next().await {
+            if let Some(group) = read {
                 *unresolved.groups.entry(group).or_default() += 1;
             }
         }
@@ -44,6 +58,23 @@ pub(crate) async fn scan(service: &TaskService) -> Result<Unresolved, TaskContro
     }
     unresolved.truncated = true;
     Ok(unresolved)
+}
+
+/// 列表里的 code 已经排除了业务失败的死信；读不出 code（结果已回收或读页超时）的仍逐条回读。
+pub(crate) fn candidate(letter: &DeadLetter) -> bool {
+    let Some(failure) = &letter.failure else {
+        return true;
+    };
+    let missing = DurableDeliveryError::HandlerMissing {
+        handler: String::new(),
+        event: String::new(),
+    };
+    let mismatch = DurableDeliveryError::EventMismatch {
+        handler: String::new(),
+        delivered: String::new(),
+        expected: String::new(),
+    };
+    [missing.code(), mismatch.code()].contains(&failure.code)
 }
 
 /// 死信的最后一次失败是找不到订阅者或 Event 失配，而本 binary 此刻仍找不回时给出分组键。

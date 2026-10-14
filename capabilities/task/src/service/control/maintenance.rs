@@ -1,0 +1,191 @@
+//! 应用的维护状态。它是 HTTP 层的概念，借用 Task 存储的共享控制行在进程间传播：
+//! 队列控制的刷新循环读控制行时一并发布维护快照，维护 stage 订阅快照，不再单独轮询同一张表。
+
+use super::super::TaskService;
+use super::rows::ControlFault;
+use crate::storage::{
+    ControlKind, ControlRow, TaskStoreError, MAINTENANCE_ROW, MAX_CONTROL_PAYLOAD_BYTES,
+};
+use kxed_core::{AppErr, StatusCode};
+use tokio::sync::watch;
+
+/// 放行口令的长度范围；放行入口在 Security 限流之外，口令要长到无法枚举。
+const MIN_BYPASS_SECRET_BYTES: usize = 16;
+const MAX_BYPASS_SECRET_BYTES: usize = 128;
+const BYPASS_CONTEXT: &str = "kxed 2026-10 maintenance bypass cookie";
+
+/// 应用的维护状态。facade 的 HTTP 维护 stage 读它决定是否回 503；Task、Cron 与队列领取不受它影响。
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Maintenance {
+    retry_after_secs: Option<u32>,
+    message: Option<String>,
+    bypass: Option<[u8; 32]>,
+}
+
+impl Maintenance {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// 维护响应的 `Retry-After` 秒数，不设时由读取方取缺省值。
+    pub fn with_retry_after(mut self, secs: u32) -> Self {
+        self.retry_after_secs = Some(secs);
+        self
+    }
+
+    pub fn with_message(mut self, message: impl Into<String>) -> Self {
+        self.message = Some(message.into());
+        self
+    }
+
+    /// 放行口令：16 到 128 个 A-Z、a-z、0-9、`-`、`_` 字符。共享控制行只存 [`bypass_token`](Self::bypass_token) 的 hash，
+    /// 读到控制行的一方得不到口令，也算不出放行 cookie。
+    pub fn with_bypass_secret(mut self, secret: &str) -> Result<Self, MaintenanceError> {
+        let allowed = secret
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_');
+        let length = MIN_BYPASS_SECRET_BYTES..=MAX_BYPASS_SECRET_BYTES;
+        if !allowed || !length.contains(&secret.len()) {
+            return Err(MaintenanceError::InvalidBypassSecret);
+        }
+        self.bypass = Some(*blake3::hash(&Self::bypass_token(secret)).as_bytes());
+        Ok(self)
+    }
+
+    /// 由口令派生的放行 cookie 值。
+    pub fn bypass_token(secret: &str) -> [u8; 32] {
+        blake3::derive_key(BYPASS_CONTEXT, secret.as_bytes())
+    }
+
+    pub fn retry_after_secs(&self) -> Option<u32> {
+        self.retry_after_secs
+    }
+
+    pub fn message(&self) -> Option<&str> {
+        self.message.as_deref()
+    }
+
+    /// 放行 cookie 值的 blake3 hash；没有设口令时为 `None`。
+    pub fn bypass_digest(&self) -> Option<[u8; 32]> {
+        self.bypass
+    }
+}
+
+#[non_exhaustive]
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum MaintenanceError {
+    #[error(
+        "the maintenance bypass secret must be 16 to 128 characters of A-Z, a-z, 0-9, - and _"
+    )]
+    InvalidBypassSecret,
+    #[error("the maintenance message does not fit the control row; shorten it")]
+    MessageTooLarge,
+    #[error("reading or writing the maintenance state timed out")]
+    Timeout,
+    #[error("{0}")]
+    Storage(#[source] TaskStoreError),
+}
+
+/// 口令与文案不合规是调用方的问题，回 400；存储错误沿用 Task 控制面的映射。
+impl From<MaintenanceError> for AppErr {
+    fn from(error: MaintenanceError) -> Self {
+        match error {
+            MaintenanceError::Storage(store) => crate::TaskControlError::Storage(store).into(),
+            MaintenanceError::Timeout => crate::TaskControlError::Timeout.into(),
+            invalid => AppErr::new(StatusCode::BAD_REQUEST, invalid.to_string())
+                .with_code("maintenance_invalid"),
+        }
+    }
+}
+
+impl From<ControlFault> for MaintenanceError {
+    fn from(fault: ControlFault) -> Self {
+        match fault {
+            ControlFault::Timeout => Self::Timeout,
+            ControlFault::Storage(error) => Self::Storage(error),
+        }
+    }
+}
+
+/// [`TaskService::maintenance_updates`] 发布的快照。
+#[non_exhaustive]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum MaintenanceSnapshot {
+    /// 进程启动后还没读过控制行：读取方等第一次结果，刚执行过 `down` 的应用不会先放行一批请求。
+    Unloaded,
+    /// `None` 表示没有进入维护。第一次就读失败时按未维护发布，存储故障不让整个站点下线。
+    Loaded(Option<Maintenance>),
+}
+
+impl TaskService {
+    /// 当前的维护状态，`None` 表示应用没有进入维护。每次调用读一次存储；按请求判定的一方订阅 [`maintenance_updates`](Self::maintenance_updates)。
+    pub async fn maintenance(&self) -> Result<Option<Maintenance>, MaintenanceError> {
+        let rows = self.control_rows().await?;
+        decode(&rows)
+    }
+
+    /// 进入或结束维护：`Some` 写入维护状态，`None` 清除。共用 Task 存储的进程都读到同一份。
+    pub async fn set_maintenance(
+        &self,
+        maintenance: Option<Maintenance>,
+    ) -> Result<(), MaintenanceError> {
+        let Some(maintenance) = maintenance else {
+            return Ok(self
+                .delete_control(ControlKind::Maintenance, MAINTENANCE_ROW)
+                .await?);
+        };
+        let payload = postcard::to_stdvec(&maintenance)
+            .map(const_hex::encode)
+            .ok()
+            .filter(|payload| payload.len() <= MAX_CONTROL_PAYLOAD_BYTES)
+            .ok_or(MaintenanceError::MessageTooLarge)?;
+        let row = ControlRow::new(ControlKind::Maintenance, MAINTENANCE_ROW).with_payload(payload);
+        Ok(self.put_control(row, None).await?)
+    }
+
+    /// 本进程的维护快照。刷新循环每个 `tasks.storage.poll_interval` 读一次控制行，内容变化时才通知；
+    /// 读取失败时保持上一次的结论。service 被丢弃后 `changed()` 返回错误。
+    pub fn maintenance_updates(&self) -> watch::Receiver<MaintenanceSnapshot> {
+        self.inner.queue_control.maintenance.subscribe()
+    }
+
+    /// 每次读控制行之后调用；`None` 是这一轮没有读到。维护行解不开与读不到同样处理。
+    pub(super) fn publish_maintenance(&self, rows: Option<&[ControlRow]>) {
+        let sender = &self.inner.queue_control.maintenance;
+        match rows.map(decode) {
+            Some(Ok(maintenance)) => {
+                let next = MaintenanceSnapshot::Loaded(maintenance);
+                sender.send_if_modified(|current| {
+                    let changed = *current != next;
+                    if changed {
+                        *current = next;
+                    }
+                    changed
+                });
+            }
+            Some(Err(_)) | None => {
+                sender.send_if_modified(|current| {
+                    let first = *current == MaintenanceSnapshot::Unloaded;
+                    if first {
+                        *current = MaintenanceSnapshot::Loaded(None);
+                    }
+                    first
+                });
+            }
+        }
+    }
+}
+
+fn decode(rows: &[ControlRow]) -> Result<Option<Maintenance>, MaintenanceError> {
+    let Some(row) = rows
+        .iter()
+        .find(|row| row.kind == ControlKind::Maintenance && row.name == MAINTENANCE_ROW)
+    else {
+        return Ok(None);
+    };
+    const_hex::decode(&row.payload)
+        .ok()
+        .and_then(|bytes| postcard::from_bytes(&bytes).ok())
+        .map(Some)
+        .ok_or(MaintenanceError::Storage(TaskStoreError::CorruptRecord))
+}

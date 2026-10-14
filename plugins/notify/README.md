@@ -102,7 +102,7 @@ async fn mark_read(ctx: AppCtx, id: String) -> Result<(), AppErr> {
 | `.mark_all_read()` | 把全部未读标为已读，返回条数 |
 | `.delete(id)` | 删除一条；不属于这个收件人或不存在时返回 `false` |
 
-`DatabaseNotification` 的字段是 `id`、`name`、`body`、`read_at` 与 `created_at`，时间序列化为 RFC 3339。站内信不自动清理，保留期由应用用自己的 Cron 按 `created_at` 删除 `kxed_notifications` 的行。
+`DatabaseNotification` 的字段是 `id`、`name`、`body`、`read_at` 与 `created_at`，时间序列化为 RFC 3339。站内信不自动清理，保留期由应用用自己的 Cron 按 `created_at` 删除 `kxed_notifications` 的行，`created_at` 上有索引。
 
 ## 客户端收到的帧
 
@@ -147,9 +147,9 @@ fn database() -> SeaOrmPlugin {
 
 | 表 | 内容 |
 | --- | --- |
-| `kxed_notifications` | 站内信，主键是通知 id，按收件人建索引 |
-| `kxed_notify_outbox` | 待投递的行，一条通知在一个需要投递的通道上一行，带租约列 |
-| `kxed_notify_dead_letter` | 放弃自动重试的投递 |
+| `kxed_notifications` | 站内信，主键是通知 id，按收件人与 `created_at` 建索引 |
+| `kxed_notify_outbox` | 待投递的行，一条通知在一个需要投递的通道上一行，带租约列，按领取顺序与通道建索引 |
+| `kxed_notify_dead_letter` | 放弃自动重试的投递，按通道与移入时刻建索引 |
 
 服务进程启动时探测三张表，缺表或缺列则启动失败并指出要并入的迁移。命令进程不探测，`migrate up` 因此可以在空库上运行。迁移实现了 `down`：回滚会删除三张表连同其中的通知。三张表以 `kxed_` 开头，`migrate fresh` 不删它们，重跑迁移时 `CREATE TABLE IF NOT EXISTS` 跳过已有的表，所以 `fresh` 之后站内信、待投递与死信数据都还在；开发库要连通知一起清空时用 `migrate reset` 或 `migrate refresh`。
 
@@ -169,6 +169,8 @@ fn database() -> SeaOrmPlugin {
 
 `backoff(n)` 从 `notify.poll_interval` 起每次翻倍，封顶 `notify.max_backoff`。投递至少一次：进程在推送之后、结算之前崩溃时，租约到期后由其他进程重新推送，客户端按 `body.id` 去重。同一收件人的通知按发送顺序逐条投递，重试与多进程之间不保证顺序。
 
+死信按 `notify.dead_letter_retention`（缺省 7 天）保留，从移入死信的时刻算起。relay 每分钟删除一批至多 256 条到期的死信，删满一批时下一轮接着删；要提前删除用 `notify dead purge`。
+
 数据库错误不是通知的失败：一轮遇到数据库错误或超过租约时，交还本轮的行并退还这次尝试。停机时 `drain` 给进行中的一轮留退出窗口的四分之一（至少 500 ms），到期后放弃并交还它的行，再留十分之一（至少 250 ms）完成交还。
 
 ## N>1
@@ -177,6 +179,7 @@ fn database() -> SeaOrmPlugin {
 | --- | --- | --- |
 | 站内信、outbox、死信 | `SeaOrmPlugin` 的库 | 全部进程共享；任何进程写入，任何进程读到 |
 | relay | 每个服务进程一个 | 靠 outbox 的租约分工，一行同一时刻只属于一个 relay；进程崩溃或被冻结超过 `notify.lease` 后，它持有的行由其他进程接手 |
+| 到期死信的删除 | 每个服务进程的 relay | 各进程每分钟各删一批，按 id 删除，重复删除同一行没有副作用，不需要选主；N 个进程时删除速度约为 N 倍 |
 | 在线连接 | 持有连接的进程内存 | relay 所在进程不需要持有收件人的连接：推送经框架按 uid 路由到持有连接的进程 |
 | 叫醒 relay 的信号 | 进程内 | 只叫醒本进程的 relay，其他进程靠轮询 |
 
@@ -193,6 +196,7 @@ fn database() -> SeaOrmPlugin {
 | `notify.poll_interval` | `500ms` | `10ms`..=`60s`，且短于 `notify.lease`；空闲时的轮询间隔，也是退避的起点 |
 | `notify.max_backoff` | `1m` | `notify.poll_interval`..=`1h` |
 | `notify.max_attempts` | `10` | `1..=1000`，超过后进死信 |
+| `notify.dead_letter_retention` | `7d` | `1m`..=`365d`，死信从移入时刻起保留的时长，到期后由 relay 删除 |
 
 时长取 humantime 文本。未知键、整数时长与越界取值在启动前报错，`config check` 预检与启动给出同一结论。通知名至多 128 字节的可见 ASCII，一条通道正文序列化后至多 16384 字节，收件人种类至多 64 字节的 `[a-z0-9_.-]`，收件人 id 至多 255 字节；超限在 `notify` 时返回 `InvalidRequest`。
 
@@ -203,8 +207,9 @@ fn database() -> SeaOrmPlugin {
 | `notify status` | 各通道的待投递行数、最早一条的等待秒数与死信数 |
 | `notify dead list [--channel <name>] [--limit <n>] [--after <id>]` | 按 id 分页列出死信，`--limit` 缺省 64、最大 256；还有下一页时结果带 `next` |
 | `notify dead retry [--after <id>]` | 把死信放回 outbox，尝试次数从零开始；一次至多 10000 条，还有剩余时结果带 `next` |
+| `notify dead purge <id>...` 或 `notify dead purge --all [--channel <name>]` | 删除死信，结果是 `{purged, more}`；`--all` 一次至多 10000 条，`more` 为 true 时重跑同一条命令删除其余的 |
 
-重放的死信按新的 outbox 行重新投递，通知 id 不变。`notify dead retry` 被存储错误打断时先输出已重放的条数，再按那个错误退出。
+重放的死信按新的 outbox 行重新投递，通知 id 不变。`notify dead retry` 与 `notify dead purge` 被存储错误打断时先输出已处理的条数，再按那个错误退出。`notify dead purge` 是破坏性命令，在终端上确认一次，非终端要带 `--force`。代码里同样的操作是 `NotifyStore::purge_dead_letters(&ids)` 与 `NotifyStore::prune_dead_letters(before, limit)`。
 
 ## 指标
 

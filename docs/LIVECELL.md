@@ -913,7 +913,7 @@ topic 消息转换为核心可消费的结果：
 
 N>1 时 `publish` 在本机分发之后，经 relay tell 把消息本身发给其余存活节点，接收节点调 `LivecellRuntime::publish_relayed` 只在本机分发、不再扇出，渲染始终发生在持有 page 的节点上，同一份按某个 viewer 渲染的 HTML 不会离开本机。发送与投递计入 `kxed_livecell_relay_total{target="topic"}`；tell 尽力而为，丢失的消息不补发；新旧节点混跑时旧节点按畸形帧丢弃这类 relay。
 
-`#[on]` 订阅把业务 Event 变成页面刷新时，经 `ctx.state::<LivecellRuntime>()` 取 runtime 再 `publish`：默认订阅只在一个进程执行，集群扇出把消息带到其余节点。
+`#[on]` 订阅把业务 Event 变成页面刷新时，经 `ctx.livecell()?` 取 runtime 再 `publish`：默认订阅只在一个进程执行，集群扇出把消息带到其余节点。
 
 在 N>1 集群下，`push` 与 `broadcast` 经 Fabric relay tell 扇出到全部存活节点并在各节点本地内存遍历投递；`notify` 按 session token 的 pinned tag 单跳 `ask` 归属节点，不广播，session 判 Gone/Unsettled 时直接返回 `SessionNotFound`。owner 上的失败随回复带回错误种类，调用方得到与本地调用相同的 `RuntimeError` 变体（如 `ResourceLimit` 及其上限）；原始错误串只在 owner 侧日志中：跨节点的 `RemoteFailure::Component` 携带 kind、公开 message 与 field，`Internal` 与 `Unavailable` 不携带原文，`Serialization` 同样不携带原文。ask 超时或被中止时 owner 可能已经执行，调用方得到 `RuntimeError::OutcomeUnknown`（HTTP 409，不带 `Retry-After`），重发会产生重复通知；`notification_action` 已在 owner 提交而回复超过内联上限 `LC_INLINE_BYTES`（60 KiB）时，owner 不暂存，同样回 `OutcomeUnknown`；只有确知没有执行的失败（无路由、对端失联、繁忙、owner 已停止收发，以及 owner 回 Busy 或 Draining）返回可重试的 `Addressing`。
 

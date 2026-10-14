@@ -2,8 +2,9 @@
 //! 运维端点、已建立的 WebSocket 连接与带放行 cookie 的浏览器不受影响。
 
 use kxed::app::AppCtxAccess as _;
+use kxed::maintenance::Maintenance;
 use kxed::prelude::*;
-use kxed::task::{Maintenance, TaskService};
+use kxed::task::TaskService;
 use kxed::testing::{TestApp, EVENT_LIMIT};
 use kxed_core::ConfigLoader;
 use std::path::Path;
@@ -46,7 +47,7 @@ async fn call(config: ConfigLoader, argv: &[&str]) -> kxed::testing::CommandOutc
         .await
 }
 
-/// 服务进程每秒读一次维护状态，写入之后在 `EVENT_LIMIT` 内跟上。
+/// 服务进程每个 `tasks.storage.poll_interval` 读一次控制行，写入之后在 `EVENT_LIMIT` 内跟上。
 async fn until_status(running: &TestApp, path: &str, expected: u16) {
     let settled = tokio::time::timeout(EVENT_LIMIT, async {
         while running.get(path).send().await.unwrap().status() != expected {

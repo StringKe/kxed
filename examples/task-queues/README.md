@@ -22,7 +22,7 @@
 
 ## 积压告警
 
-`App::cron_named("report-backlog", "0 * * * * *", WatchReportBacklog { limit: 100 })` 每分钟执行一次积压检查，写法在 [src/backlog.rs](src/backlog.rs)。handler 用 `ctx.require_state::<TaskService>()?.backlog().await?` 读共享存储里每个声明未结束的记录数，取 `ExportReport` 一行的 `queued`（已到期、等待领取），超过输入里的 `limit` 就 `ctx.emit(ReportBacklogHigh { queued, limit })`。阈值写在计划的输入里，改阈值就是改这一行计划，下次启动按名字替换；通知值班、扩容或暂停上游提交由 `ReportBacklogHigh` 的订阅者决定，本示例只发布不订阅。
+`App::cron_named("report-backlog", "0 * * * * *", WatchReportBacklog { limit: 100 })` 每分钟执行一次积压检查，写法在 [src/backlog.rs](src/backlog.rs)。handler 用 `ctx.tasks()?.backlog().await?` 读共享存储里每个声明未结束的记录数，取 `ExportReport` 一行的 `queued`（已到期、等待领取），超过输入里的 `limit` 就 `ctx.emit(ReportBacklogHigh { queued, limit })`。阈值写在计划的输入里，改阈值就是改这一行计划，下次启动按名字替换；通知值班、扩容或暂停上游提交由 `ReportBacklogHigh` 的订阅者决定，本示例只发布不订阅。
 
 多进程部署时 `backlog()` 读的是共享存储，每个进程得到同一结论；命名 Cron 每个 occurrence 只在一个进程上执行，事件每分钟至多一条。框架指标只描述本进程：`kxed_task_ready_items` 是本进程已领取、等执行名额的任务数，`kxed_task_queue_wait_seconds{queue,name}` 是每次 attempt 从可以执行到开始执行的等待，持久任务由别的进程领取时也按存储记下的时刻计算。按队列看等待用 Prometheus 规则 `KxedTaskQueueWaitHigh`，按声明设积压阈值用这里的写法，两者见 [observability](../../deploy/observability/README.md)。
 

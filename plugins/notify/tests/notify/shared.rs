@@ -1,4 +1,4 @@
-//! 同一条主线在真实的 PostgreSQL、MySQL 或 TiDB 上：迁移往返、发送与分页、死信与重放、两个 relay 分工。
+//! 同一条主线在真实的 PostgreSQL、MySQL 或 TiDB 上：迁移往返、发送与分页、死信的重放与删除、两个 relay 分工。
 //! `KXED_TEST_NOTIFY_DATABASE_URL` 指向可丢弃的测试库，开头会回滚并重建通知的三张表。
 
 use crate::support::{manual, outbox_rows, serving, until_async, FakePush, Paid, Reply};
@@ -6,6 +6,7 @@ use kxed_core::{CursorQuery, Reject};
 use kxed_plugin_notify::{AppCtxNotify, NotifyRelay, NotifyStore, Recipient, MAX_REPLAY_ROWS};
 use kxed_plugin_seaorm::SeaOrmMigrations;
 use std::collections::HashSet;
+use std::time::{Duration, SystemTime};
 
 fn url() -> String {
     std::env::var("KXED_TEST_NOTIFY_DATABASE_URL").expect(
@@ -70,6 +71,39 @@ async fn shared_database_contract() {
     let again = relay.run_once(&running.app_state()).await.unwrap();
     assert_eq!((again.claimed, again.delivered), (1, 1));
     assert!(outbox_rows(&url).await.is_empty());
+
+    // 死信按 id 删除与按移入时刻到期删除，在本方言上各删一条。
+    push.then(Reply::Reject(Reject::Encode))
+        .then(Reply::Reject(Reject::Encode));
+    ctx.notify(&alice, Paid::push(4)).await.unwrap();
+    ctx.notify(&alice, Paid::push(5)).await.unwrap();
+    let failed = relay.run_once(&running.app_state()).await.unwrap();
+    assert_eq!(failed.dead_lettered, 2);
+    let letters = store.dead_letters(None, None, 10).await.unwrap();
+    assert_eq!(letters.len(), 2);
+    assert_eq!(
+        store
+            .purge_dead_letters(&[letters[0].id, u64::MAX >> 1])
+            .await
+            .unwrap(),
+        1
+    );
+    let hour = Duration::from_secs(3600);
+    assert_eq!(
+        store
+            .prune_dead_letters(SystemTime::now() - hour, 256)
+            .await
+            .unwrap(),
+        0
+    );
+    assert_eq!(
+        store
+            .prune_dead_letters(SystemTime::now() + hour, 256)
+            .await
+            .unwrap(),
+        1
+    );
+    assert!(store.dead_letters(None, None, 10).await.unwrap().is_empty());
     drop((store, relay));
     running.shutdown().await.unwrap();
 

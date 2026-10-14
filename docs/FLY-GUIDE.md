@@ -536,13 +536,12 @@ Panel 里的自定义页实现 `LiveComponent::info`，业务数据变化时就�
 
 ```rust
 #[on(OrderShipped)]
-async fn refresh_orders(ctx: &AppCtx, event: OrderShipped) {
-    if let Some(live) = ctx.state::<LivecellRuntime>() {
-        let topic = format!("orders:{}", event.tenant);
-        if let Err(error) = live.publish(&topic, "order.shipped", &event).await {
-            kxed::tracing::warn!(%error, %topic, "order pages were not refreshed");
-        }
+async fn refresh_orders(ctx: &AppCtx, event: OrderShipped) -> Result<(), AppErr> {
+    let topic = format!("orders:{}", event.tenant);
+    if let Err(error) = ctx.livecell()?.publish(&topic, "order.shipped", &event).await {
+        kxed::tracing::warn!(%error, %topic, "order pages were not refreshed");
     }
+    Ok(())
 }
 ```
 

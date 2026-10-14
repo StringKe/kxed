@@ -28,8 +28,8 @@ mod remote;
 #[cfg(test)]
 mod supervise_tests;
 pub use backlog::TaskBacklog;
+pub use control::maintenance::{Maintenance, MaintenanceError, MaintenanceSnapshot};
 pub use control::queues::{QueueControlError, QueueState};
-pub use control::rows::Maintenance;
 use control::LocalControl;
 #[cfg(feature = "fuzz")]
 pub(crate) use control::{TaskCancelReply, TaskControlRequest, TaskResultReply, TaskStatusReply};
@@ -62,8 +62,8 @@ pub(super) struct ServiceInner {
     store_scope: OnceLock<crate::storage::TaskStoreScope>,
     /// 启动普查时没有声明或别名认领的未结束记录条数。
     unregistered_identities: std::sync::atomic::AtomicU64,
-    /// 没有持久存储时的队列控制与维护状态，只在本进程生效。
-    queue_control: control::rows::LocalRows,
+    /// 内存模式的控制行与刷新循环发布的维护快照。
+    queue_control: control::rows::ControlState,
 }
 
 impl TaskService {

@@ -1,4 +1,6 @@
-use crate::service::{Maintenance, QueueControlError, QueueState};
+#[cfg(feature = "storage-sqlite")]
+use crate::service::{Maintenance, MaintenanceSnapshot};
+use crate::service::{QueueControlError, QueueState};
 use crate::{
     NormalTask, TaskCtx, TaskMode, TaskService, TaskSettings, TaskSpec, TaskStatus,
     DEFAULT_TASK_QUEUE,
@@ -153,58 +155,6 @@ async fn unknown_queues_and_invalid_durations_are_refused() {
     service.shutdown().await.unwrap();
 }
 
-#[tokio::test]
-async fn maintenance_state_round_trips_and_does_not_pause_queues() {
-    let service = service();
-    assert_eq!(service.maintenance().await, Ok(None));
-    let secret = "let-me-in-0123456789";
-    let down = Maintenance::new()
-        .with_retry_after(60)
-        .with_message("back at 10:00")
-        .with_bypass_secret(secret)
-        .unwrap();
-    service.set_maintenance(Some(down.clone())).await.unwrap();
-    let stored = service.maintenance().await.unwrap().unwrap();
-    assert_eq!(stored, down);
-    let token = Maintenance::bypass_token(secret);
-    assert_eq!(
-        stored.bypass_digest(),
-        Some(*blake3::hash(&token).as_bytes())
-    );
-    assert!(!format!("{stored:?}").contains(secret));
-    let oversized = Maintenance::new().with_message("x".repeat(2048));
-    assert_eq!(
-        service.set_maintenance(Some(oversized)).await,
-        Err(QueueControlError::MaintenanceTooLarge)
-    );
-    let states = service.queue_states().await.unwrap();
-    assert!(states.iter().all(|state| !state.paused));
-    service.set_maintenance(None).await.unwrap();
-    assert_eq!(service.maintenance().await, Ok(None));
-    service.shutdown().await.unwrap();
-}
-
-/// 放行入口在限流之外，口令只能是够长、不需要 URL 编码的词；不合规的口令写不进维护状态。
-#[test]
-fn bypass_secrets_must_be_long_url_safe_words() {
-    let accepted = |secret: &str| Maintenance::new().with_bypass_secret(secret).is_ok();
-    assert!(accepted("open-sesame_0123456789"));
-    assert!(accepted(&"a".repeat(128)));
-    for refused in [
-        "a".repeat(15),
-        "a".repeat(129),
-        "open sesame 0123456789".to_owned(),
-        "open/sesame/0123456789".to_owned(),
-        "ÖffneDichSesam0123456".to_owned(),
-    ] {
-        assert_eq!(
-            Maintenance::new().with_bypass_secret(&refused),
-            Err(QueueControlError::InvalidBypassSecret),
-            "{refused}"
-        );
-    }
-}
-
 /// 两个 service 各有自己的连接，只共用存储：一边写下的暂停与维护状态，另一边靠自己的后台循环读到并应用。
 #[cfg(feature = "storage-sqlite")]
 #[tokio::test]
@@ -233,7 +183,9 @@ async fn control_state_written_by_one_process_reaches_the_others_through_the_sto
         .unwrap();
     let down = Maintenance::new().with_retry_after(30);
     writer.set_maintenance(Some(down.clone())).await.unwrap();
-    settled(|| slots.available(DEFAULT_TASK_QUEUE) == 0).await;
+    let updates = reader.maintenance_updates();
+    let published = MaintenanceSnapshot::Loaded(Some(down.clone()));
+    settled(|| slots.available(DEFAULT_TASK_QUEUE) == 0 && *updates.borrow() == published).await;
     let paused = queue(&reader, DEFAULT_TASK_QUEUE).await;
     assert!(paused.paused && paused.paused_until.is_some());
     assert_eq!(reader.maintenance().await, Ok(Some(down)));

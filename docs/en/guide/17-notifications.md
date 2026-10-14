@@ -176,7 +176,7 @@ Expected output, newest notification first; bob does not see alice's notificatio
 | `afterCommit()` | `.within(&transaction)`: commits or rolls back with the business transaction |
 | `$user->unreadNotifications`, `markAsRead()` | `ctx.notifications(&to).unread().page(&query)`, `mark_read(id)`, `mark_all_read()` |
 | `php artisan notifications:table` | `NotifyStore::migrations()` joined into the application `Migrator` |
-| `php artisan queue:failed`, `queue:retry` | `cargo run -- notify dead list`, `notify dead retry` |
+| `php artisan queue:failed`, `queue:retry`, `queue:prune-failed` | `cargo run -- notify dead list`, `notify dead retry`, `notify dead purge`; dead letters older than `notify.dead_letter_retention` are deleted automatically |
 
 ## Channels and transactions
 
@@ -202,7 +202,7 @@ Connect with `websocat ws://127.0.0.1:8080/ws`, send the first frame `{"user":"a
 
 ## Operations and multiple processes
 
-`cargo run -- notify status` lists the backlog and dead letters per channel. When a push is known not to have arrived (the connection send queue is full or the target process is unavailable) it retries with backoff and moves to the dead letters after `notify.max_attempts`; `notify dead list` lists them and `notify dead retry` puts them back for delivery. Configuration keys are in the [Notify README](../../../plugins/notify/README.md#配置).
+`cargo run -- notify status` lists the backlog and dead letters per channel. When a push is known not to have arrived (the connection send queue is full or the target process is unavailable) it retries with backoff and moves to the dead letters after `notify.max_attempts`; `notify dead list` lists them and `notify dead retry` puts them back for delivery, `notify dead purge` deletes them, and dead letters are kept for 7 days by default before the relay deletes them. Configuration keys are in the [Notify README](../../../plugins/notify/README.md#配置).
 
 In a multi-process deployment the three tables live in the shared database and every serving process runs one relay; they split the work by outbox leases, and when a process crashes or freezes longer than `notify.lease`, the rows it claimed are taken over by another process. Pushes are routed by uid to the process holding the connection; see [N>1 in the Notify README](../../../plugins/notify/README.md#n1).
 

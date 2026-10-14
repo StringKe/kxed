@@ -246,15 +246,15 @@ durable 订阅的 `&TaskCtx`、Task、Resident 与 `#[dispatch]` 函数里也能
 
 ## 授权
 
-开 facade feature `authz`，在 `AuthPlugin` 之后注册 `AuthorizationPlugin::new()`。`authorization` 配置段默认拒绝，按 `policies` 与 `grouping` 在 HTTP 层裁决每个请求，handler 不用写判断。按路径加 method 单独裁决时，handler 取 `AuthorizationService` 调 `authorize_path`，拒绝时 `?` 返回 403 `forbidden`（按业务对象裁决用下文的 Policy）：
+开 facade feature `authz`，在 `AuthPlugin` 之后注册 `AuthorizationPlugin::new()`。`authorization` 配置段默认拒绝，按 `policies` 与 `grouping` 在 HTTP 层裁决每个请求，handler 不用写判断。按路径加 method 单独裁决时，handler 用 `ctx.authorization()?` 取 `AuthorizationService` 调 `authorize_path`，拒绝时 `?` 返回 403 `forbidden`（按业务对象裁决用下文的 Policy）：
 
 <!-- 不编译：需要 auth 与 authz feature 和认证配置，完整写法见 authz README -->
 ```rust,ignore
-use kxed::plugins::{auth::AuthPlugin, authz::{AuthorizationPlugin, AuthorizationService}};
+use kxed::plugins::{auth::AuthPlugin, authz::AuthorizationPlugin};
 
 async fn report(ctx: AppCtx, Path(id): Path<String>) -> Result<String, AppErr> {
     let identity = ctx.require_identity().await?;
-    ctx.require_state::<AuthorizationService>()?.authorize_path(&identity, &format!("/reports/{id}"), "GET").await?;
+    ctx.authorization()?.authorize_path(&identity, &format!("/reports/{id}"), "GET").await?;
     Ok(format!("report {id}"))
 }
 

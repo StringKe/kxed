@@ -1,5 +1,5 @@
 //! HTTP 维护 stage：套在 Security 等固定 pipeline stage 外侧，维护期间业务路由与 WebSocket upgrade 回 503。
-//! 状态来自 Task 共享控制行（`TaskService::maintenance`），每个进程每秒读一次；运维端点不经过这里。
+//! 状态来自 `TaskService::maintenance_updates`：队列控制的刷新循环读控制行时一并发布，这里只订阅，不再单独轮询；运维端点不经过这里。
 
 mod bypass;
 #[cfg(test)]
@@ -20,17 +20,15 @@ use axum::Router as AxumRouter;
 use bypass::Bypass;
 use kxed_core::crypto::AppConfig;
 use kxed_core::ConfigRepository;
-use kxed_task::{Maintenance, TaskService};
-use std::sync::{Arc, Weak};
+use kxed_task::{Maintenance, MaintenanceSnapshot, TaskService};
+use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::watch;
-use tokio::time::MissedTickBehavior;
 
 /// 维护响应的错误码，写进 JSON 响应的 `error` 字段。
 const MAINTENANCE_CODE: &str = "maintenance";
 pub(crate) const DEFAULT_RETRY_SECS: u32 = 60;
 const DEFAULT_MESSAGE: &str = "the service is down for maintenance";
-const REFRESH: Duration = Duration::from_secs(1);
 
 type PageFn = dyn Fn(Option<&str>) -> Response + Send + Sync;
 
@@ -93,7 +91,7 @@ impl Snapshot {
     }
 }
 
-/// 请求路径读的缓存；后台循环每秒刷新，全部 gate 被丢弃（服务停止）后循环退出。
+/// 请求路径读的缓存；后台任务跟随 TaskService 的维护快照，全部 gate 被丢弃（服务停止）后退出。
 #[derive(Clone)]
 struct MaintenanceGate {
     state: watch::Receiver<Snapshot>,
@@ -107,9 +105,9 @@ impl MaintenanceGate {
         page: Option<Arc<MaintenancePage>>,
         secure: bool,
     ) -> Option<Self> {
-        let service = service?;
+        let updates = service?.maintenance_updates();
         let (sender, state) = watch::channel(Snapshot::Unloaded);
-        tokio::spawn(refresh(Arc::downgrade(&service), sender, secure));
+        tokio::spawn(follow(updates, sender, secure));
         Some(Self { state, page })
     }
 
@@ -177,41 +175,25 @@ async fn admit(State(gate): State<MaintenanceGate>, request: Request, next: Next
     gate.refuse(&active)
 }
 
-/// 读取失败时保留上一次的结论，与队列暂停的刷新同一取舍；第一次就失败时按未维护放行，存储故障不让整个站点下线。
-async fn refresh(service: Weak<TaskService>, state: watch::Sender<Snapshot>, secure: bool) {
-    let mut ticks = tokio::time::interval(REFRESH);
-    ticks.set_missed_tick_behavior(MissedTickBehavior::Delay);
-    let mut failing = false;
+/// 跟随 TaskService 的维护快照，内容变化时才重算放行凭据；service 停止或全部 gate 被丢弃后退出。读失败的取舍在 TaskService 侧。
+async fn follow(
+    mut updates: watch::Receiver<MaintenanceSnapshot>,
+    state: watch::Sender<Snapshot>,
+    secure: bool,
+) {
     loop {
+        let snapshot = match &*updates.borrow_and_update() {
+            MaintenanceSnapshot::Loaded(maintenance) => Snapshot::Loaded(
+                maintenance
+                    .as_ref()
+                    .map(|maintenance| Arc::new(Active::new(maintenance, secure))),
+            ),
+            _ => Snapshot::Unloaded,
+        };
+        state.send_replace(snapshot);
         tokio::select! {
             () = state.closed() => return,
-            _ = ticks.tick() => {}
-        }
-        let Some(service) = service.upgrade() else {
-            return;
-        };
-        let read = service.maintenance().await;
-        drop(service);
-        match read {
-            Ok(maintenance) => {
-                failing = false;
-                let active =
-                    maintenance.map(|maintenance| Arc::new(Active::new(&maintenance, secure)));
-                state.send_replace(Snapshot::Loaded(active));
-            }
-            Err(error) => {
-                if !failing {
-                    tracing::warn!(%error, "reading the maintenance state failed; keeping the last known state");
-                }
-                failing = true;
-                state.send_if_modified(|snapshot| {
-                    let first = !snapshot.loaded();
-                    if first {
-                        *snapshot = Snapshot::Loaded(None);
-                    }
-                    first
-                });
-            }
+            changed = updates.changed() => if changed.is_err() { return },
         }
     }
 }

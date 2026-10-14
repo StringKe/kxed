@@ -370,6 +370,7 @@ crates/kxed/src/
   jobs.rs                  Task、Dispatch 与 Resident kind 注册校验
   limits.rs                框架硬上限、下限与缺省值常量，经 `kxed::limits` 公开
   log_window.rs            过载类拒绝日志的按窗口限频
+  maintenance.rs           `kxed::maintenance`：维护模式类型的再导出，状态在 Task 共享控制行
   plugins.rs               official plugin package 的 feature-gated re-export
   prelude.rs               普通 backend 常用类型：TaskCtx、AppCtx 扩展 trait、CronSchedule、具名监听服务
   serialization.rs         框架信封的 postcard 与业务载荷的 CBOR 编码 helper

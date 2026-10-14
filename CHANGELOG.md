@@ -244,6 +244,7 @@
 - `kxed::net::channels()` 连接与带身份的 SSE 流每秒复查身份，失效时 channels 先发 `{"type":"unauthorized"}` 再关闭，SSE 发 `kxed.unauthorized` 后结束。见 [channels-revalidation](docs/UPGRADING.md#channels-revalidation)。
 - `AuthorizationService::authorize` 与 `allows` 改名 `authorize_path` 与 `allows_path`，与对象级 `ctx.authorize(action, &resource)` 区分。见 [authz-path-methods](docs/UPGRADING.md#authz-path-methods)。
 - `AppErr::not_found(message)` 改为零参 `AppErr::not_found()`，固定 404 `not_found`、message `not found`；SeaORM 的记录缺失由 `database_not_found` 改为同一响应，与 Policy 的 `Decision::NotFound` 逐字节相同。见 [app-err-not-found](docs/UPGRADING.md#app-err-not-found)。
+- 维护模式的类型从 `kxed::task` 移到 `kxed::maintenance`；口令不合规与文案过长改报 `MaintenanceError::InvalidBypassSecret` 与 `MaintenanceError::MessageTooLarge`（HTTP 400 `maintenance_invalid`），`QueueControlError` 删掉这两个变体；HTTP 维护 stage 不再每秒单独读控制行，改为订阅 `TaskService::maintenance_updates`，传播间隔变为 `tasks.storage.poll_interval`。见 [maintenance-error](docs/UPGRADING.md#maintenance-error)。
 
 ### 新增
 
@@ -263,7 +264,7 @@
 - `kxed-plugin-seaorm`：新增 `Seeder` 与 `SeaOrmPlugin::seed`，命令 `db seed [--class <NAME>]`；一次运行里的 seeder 共用一个写事务，任一失败全部回滚，服务进程启动不执行。见 [Seeder](plugins/seaorm/README.md#seeder)。
 - `kxed-plugin-seaorm`：新增 `migrate reset`、`migrate refresh [--seed]`、`migrate fresh [--seed]` 与 `SeaOrmMigrations::reset`、`fresh`；`fresh` 在迁移锁下删除不带 `kxed_` 前缀的表、视图与 PostgreSQL enum 类型后重跑迁移，框架表不受影响。
 - `kxed-plugin-seaorm` 新增 `testing` feature（facade 的 `testing` 带上它）：`Factory` 与 `factory::<F>()` 造测试数据，`TestDatabase` 给 PostgreSQL、MySQL 与 TiDB 上的每个测试一个独立库并在丢弃时删除。见 [测试数据](plugins/seaorm/README.md#测试数据)。
-- Task 队列运行期控制 `TaskService::{pause_queue, pause_queue_for, resume_queue, set_queue_concurrency, queue_states}` 与命令 `task queue pause|resume|list`；按键互斥 `Submit::exclusive`、`ExclusiveMode`（进入 prelude）、`#[task(exclusive = "..{field}..")]`、`TaskSpec::exclusive_key`；维护状态 `TaskService::{maintenance, set_maintenance}` 与 `Maintenance::new().with_retry_after(..).with_message(..).with_bypass_secret(..)`（口令不合规返回 `QueueControlError::InvalidBypassSecret`）；设了重试却没有 `dead_letter`、或重试策略不是 `idempotent()` 档的 Task 声明在 `config check` 与启动时 warn。见 [SPEC 死信、优先级与队列分组](docs/SPEC.md#711-死信优先级与队列分组)。
+- Task 队列运行期控制 `TaskService::{pause_queue, pause_queue_for, resume_queue, set_queue_concurrency, queue_states}` 与命令 `task queue pause|resume|list`；按键互斥 `Submit::exclusive`、`ExclusiveMode`（进入 prelude）、`#[task(exclusive = "..{field}..")]`、`TaskSpec::exclusive_key`；维护状态 `TaskService::{maintenance, set_maintenance}` 与 `Maintenance::new().with_retry_after(..).with_message(..).with_bypass_secret(..)`（口令不合规返回 `MaintenanceError::InvalidBypassSecret`）；设了重试却没有 `dead_letter`、或重试策略不是 `idempotent()` 档的 Task 声明在 `config check` 与启动时 warn。见 [SPEC 死信、优先级与队列分组](docs/SPEC.md#711-死信优先级与队列分组)。
 - 校验文案按字段覆盖与字段显示名：`I18nPlugin` 改写 `Valid<..>` 的字段文案时，每种候选语言依次查应用目录的 `validation-<rule>--<field>`、应用目录的 `validation-<rule>`、内置的 `validation-<rule>`；`$field` 与 `matches` 的 `$other` 先查应用目录的 `field-<field>` 显示名，查不到用原始字段路径。字段路径规整为 key 时 `.` 换成 `-`、`[0]`、`[key]` 下标去掉（`items[0].name` -> `items-name`）。响应体的 `violations[].field` 与 `params` 不变。见 [校验文案](plugins/i18n/README.md#校验文案)。
 - 应用级加解密与签名：`ctx.crypto()`（AES-256-GCM）、`ctx.signer()`（`sign_url`、`sign_token`、`verify_token`）、路由 layer `require_signature()`、handler 参数 `Cookies`（signed 与 private 变体），密钥来自 `app.key`，轮换用 `app.previous_keys`，绝对地址按 `app.url`；prelude 新增 `Cookie`、`Cookies`、`require_signature`；fuzz target `app_signed_token`。见 [SPEC 加密与签名](docs/SPEC.md#加密与签名)。
 - 错误上报：`App::report_errors`、`dont_report`、`report_sample` 与 `kxed::report::{ErrorReporter, ErrorEvent, ErrorSource}`，HTTP 5xx、被兜住的 panic、Task 失败结算（`failed`、`dead`、`lost`；panic 结算的 `failed` 只报 panic 那一条）与 Event 订阅者失败经有界队列在专用线程上上报，事件带 `AppErr` code 与源码位置 `location`（panic 的位置，或 `AppErr::internal` 与 `?` 转出 500 的那一行，`AppErr::origin()` 可读），队列写满时丢弃并计入 `kxed_error_report_dropped_total`；prelude 新增 `ErrorEvent`、`ErrorReporter`。见 [进程缺省行为](docs/CONFIGURATION.md#进程缺省行为)。
@@ -481,6 +482,8 @@
 - `TestApp::wait_until(what, f)`：以 `EVENT_LIMIT` 为上限等待 `submissions`、`emitted` 等记录满足条件。
 - `kxed::testing`：`TestApp::post_json` 等 JSON 请求返回带断言的 `TestResponse`（`assert_status`、`assert_json`、`assert_json_path`、`assert_error_code`、`assert_header`、`json_redacted`）；`acting_as`、`acting_as_on`、`with_token`、`session_client` 返回带身份的 `TestClient`；`submissions::<T>()` 记录优先级、执行时刻、幂等键、截止与互斥键，配套 `assert_submitted`、`assert_submitted_times`、`assert_nothing_submitted`；`tasks()` 返回运行中应用的 `TaskService`。
 - 服务进程启动后扫描 `kxed.event.durable` 死信，本 binary 找不回订阅者时按（订阅者, Event）分组告警，新增 gauge `kxed_event_durable_handler_missing`，见 [SPEC 的 durable 投递记录](docs/SPEC.md)。
+- `ctx.tasks()?`（`AppCtxTasks`）、`ctx.livecell()?`（`AppCtxLivecell`）与 `ctx.authorization()?`（`AppCtxAuthorization`）访问器，取代 `ctx.require_state::<TaskService | LivecellRuntime | AuthorizationService>()`；`TaskService::maintenance_updates()`。
+- notify 死信保留期 `notify.dead_letter_retention`（缺省 7d，`1m..=365d`），服务进程的 relay 每分钟分批删除到期死信；破坏性命令 `notify dead purge <id>... | --all [--channel]`；`NotifyStore::{purge_dead_letters, prune_dead_letters}` 与 `MAX_PURGE_IDS`。见 [Notify README](plugins/notify/README.md#命令)。
 
 ### 变更
 
@@ -621,6 +624,9 @@
 - 命令进程里的在线查询（`is_online`、`online_count`、`topic_members` 等）在命令结束后于 stderr 写一条 note，说明命令进程看不到服务进程的连接；`--json` 下不写。
 - `about`、`routes` 与 `config check` 判定 WebSocket 是否单独绑定时，同样计入 plugin 经 `Plugin::routes` 报出的 WebSocket 路由。
 - `config show` 的键名兜底补齐编码后缀只剩 `key` 的键（如 `key_base64`）、`pass` 与 `secret_key_base` 等常见密钥命名，并遮蔽 URL 查询参数 `key`、`sig`、`signature` 的值。
+- notify 三张表补索引：`kxed_notifications(created_at)`、`kxed_notify_outbox(channel, created_at)`、`kxed_notify_dead_letter(channel, id)` 与 `(failed_at)`，迁移 `m20261013_000001_kxed_notify_tables` 原地修改，已跑过该迁移的开发库用 `migrate reset` 重建；relay 刷新积压 gauge 只聚合 outbox，死信计数只在 `notify status` 里按需查询。
+- durable 死信启动扫描按死信列表里的失败 code 预筛，只回读 `event_durable_handler_missing` 与 `event_durable_event_mismatch` 以及读不出 code 的条目，并发至多 4。
+- 进程内限流表满表回收后保留已分配容量（去掉 `shrink_to_fit`）。
 
 ### 修复
 

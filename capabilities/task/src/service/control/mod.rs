@@ -2,6 +2,9 @@
 mod exclusive_tests;
 #[cfg(test)]
 mod golden;
+pub(super) mod maintenance;
+#[cfg(test)]
+mod maintenance_tests;
 #[cfg(test)]
 mod queue_tests;
 pub(super) mod queues;

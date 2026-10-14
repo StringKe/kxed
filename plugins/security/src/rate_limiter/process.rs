@@ -112,6 +112,7 @@ impl Table {
     }
 
     /// 新 key 能否进表。满表时回收已回满的 key，间隔内已经回收过就直接按满表拒绝。
+    /// 表以 `capacity` 为界，回收后保留已分配的容量：满表的流量下表很快又会长满，缩容只会换来反复重新分配。
     fn admits_new_key(&mut self, now: u64, capacity: usize) -> bool {
         if self.arrivals.len() < capacity {
             return true;
@@ -125,7 +126,6 @@ impl Table {
         }
         self.swept = Some(now);
         self.arrivals.retain(|_, arrival| *arrival > now);
-        self.arrivals.shrink_to_fit();
         self.arrivals.len() < capacity
     }
 }

@@ -92,8 +92,9 @@ pub use output_error::TaskOutputError;
 pub use registry::TaskRegistrationError;
 pub use service::{
     DeadCensus, DeadLetter, DeadLetterCursor, DeadLetterFailure, DeadLetterPage, DeadLetterQuery,
-    DeadLetterReplay, Maintenance, ParseDeadLetterCursorError, QueueControlError, QueueState,
-    TaskBacklog, TaskInfo, TaskService, TaskServiceError,
+    DeadLetterReplay, Maintenance, MaintenanceError, MaintenanceSnapshot,
+    ParseDeadLetterCursorError, QueueControlError, QueueState, TaskBacklog, TaskInfo, TaskService,
+    TaskServiceError,
 };
 pub use settings::{
     QueueSettings, TaskSettingRule, TaskSettings, TaskSettingsError, DEFAULT_TASK_QUEUE,

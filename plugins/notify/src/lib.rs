@@ -56,8 +56,8 @@ pub use plugin::{NotifyCapability, NotifyPlugin};
 pub use relay::{NotifyRelay, RelayReport};
 pub use send::{Notify, Sent};
 pub use store::{
-    ChannelStatus, DeadLetter, DeadLetterReplay, NotifyStore, DEAD_LETTER_TABLE, MAX_REPLAY_ROWS,
-    NOTIFICATIONS_TABLE, OUTBOX_TABLE,
+    ChannelStatus, DeadLetter, DeadLetterReplay, NotifyStore, DEAD_LETTER_TABLE, MAX_PURGE_IDS,
+    MAX_REPLAY_ROWS, NOTIFICATIONS_TABLE, OUTBOX_TABLE,
 };
 
 #[cfg(doctest)]

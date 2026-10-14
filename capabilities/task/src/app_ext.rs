@@ -3,7 +3,7 @@ use crate::{
     CronScheduleInfo, IntoCronSchedule, ParseCronScheduleIdError, ParseTaskIdError, Submit,
     TaskHandle, TaskId, TaskLookupError, TaskService, TaskSpec,
 };
-use kxed_core::AppCtx;
+use kxed_core::{AppCtx, AppErr};
 use std::future::Future;
 use std::sync::Arc;
 
@@ -46,6 +46,10 @@ impl<T: AsRef<str> + ?Sized> IntoCronScheduleId for &T {
 /// 从任何带 `AppCtx` 的上下文提交、回查 Task 与登记 Cron。service 取自 `AppState`，没有安装 `TaskPlugin` 时返回 `Closed`
 /// （`lookup_task` 的错误类型没有 `Closed`，返回同为 503 的 `OwnerUnavailable`）；停机后准入闸门同样返回 `Closed`，不绕过 drain。
 pub trait AppCtxTasks {
+    /// 队列控制、死信与维护状态这类运维操作的 [`TaskService`]：`ctx.tasks()?.pause_queue("reports").await?`。
+    /// 没有安装 `TaskPlugin` 时返回 500、code `state_missing`。
+    fn tasks(&self) -> Result<Arc<TaskService>, AppErr>;
+
     /// `ctx.submit(task).await?` 立即入队；`.at`、`.after`、`.key`、`.retry` 等链式方法见 [`Submit`]。
     fn submit<T: TaskSpec>(&self, task: T) -> Submit<'_, T>;
 
@@ -89,6 +93,11 @@ fn service<X: AsRef<AppCtx> + ?Sized>(ctx: &X) -> Option<Arc<TaskService>> {
 }
 
 impl<X: AsRef<AppCtx> + ?Sized> AppCtxTasks for X {
+    #[track_caller]
+    fn tasks(&self) -> Result<Arc<TaskService>, AppErr> {
+        self.as_ref().require_state::<TaskService>()
+    }
+
     fn submit<T: TaskSpec>(&self, task: T) -> Submit<'_, T> {
         Submit::new(service(self), task)
     }

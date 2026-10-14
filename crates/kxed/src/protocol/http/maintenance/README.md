@@ -55,9 +55,9 @@ App::new().maintenance_page(|message: Option<&str>| {
 
 ## 状态来源与多进程
 
-维护状态存在 Task 存储的共享控制行里，读写接口是 `TaskService::maintenance()` 与 `TaskService::set_maintenance(..)`。代码里进入维护写成 `Maintenance::new().with_retry_after(60).with_message("..").with_bypass_secret(secret)?`，口令不合规时返回 `QueueControlError::InvalidBypassSecret`，与 `down --secret` 同一条规则。
+维护状态存在 Task 存储的共享控制行里，读写接口是 `ctx.tasks()?.maintenance()` 与 `set_maintenance(..)`，类型在 `kxed::maintenance`。代码里进入维护写成 `Maintenance::new().with_retry_after(60).with_message("..").with_bypass_secret(secret)?`，口令不合规时返回 `MaintenanceError::InvalidBypassSecret`，与 `down --secret` 同一条规则。类型放在独立命名空间而状态借用 Task 存储，是因为 Task 存储是框架里唯一已有的跨进程共享控制面。
 
-- 每个服务进程每秒读一次控制行，`down` 或 `up` 之后约 1 秒内全部进程跟上。
+- 维护 stage 订阅 `TaskService::maintenance_updates()`；队列控制的刷新循环每个 `tasks.storage.poll_interval`（缺省 100ms）读一次控制行并一并发布维护状态，`down` 或 `up` 之后在这个间隔内全部进程跟上，维护 stage 自己不读控制表。
 - N>1 部署只在任一处执行一次 `down`，所有共用这份 Task 存储的进程都会进入维护。
 - 进程启动后第一次读取完成前，请求等待这次读取，刚执行过 `down` 的应用不会在重启后先放行一批请求。
 - 读取失败时保持上一次的结论，第一次就失败时按未维护处理，存储故障不会让站点整体下线。

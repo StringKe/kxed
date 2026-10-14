@@ -1,10 +1,12 @@
-//! 三条运维命令：`notify status` 看积压与死信，`notify dead list` 按 id 分页，`notify dead retry` 放回 outbox。
+//! 四条运维命令：`notify status` 看积压与死信，`notify dead list` 按 id 分页，`notify dead retry` 放回 outbox，
+//! `notify dead purge` 删除死信。
 
 use crate::support::{manual, manual_with, serving, FakePush, Paid, Reply};
 use kxed_core::command::{command_decls, Output, ParsedArgs};
 use kxed_core::{AppCtx, AppErr, Reject, StatusCode};
 use kxed_plugin_notify::{NotifyRelay, NotifyStore, Recipient};
 use serde_json::{json, Value};
+use std::time::{Duration, SystemTime};
 
 async fn run(ctx: &AppCtx, path: &[&str], args: &ParsedArgs) -> Result<Output, AppErr> {
     let decl = command_decls()
@@ -92,18 +94,64 @@ async fn status_lists_dead_letters_in_pages_and_retry_requeues_them() {
     running.shutdown().await.unwrap();
 }
 
+/// 按 id 删除只删指定的死信；`--all --channel` 只删这个通道的；到期删除只删移入时刻早于界限的行。
+#[tokio::test]
+async fn purge_deletes_dead_letters_by_id_or_all_and_expired_ones_are_pruned() {
+    let db = crate::support::sqlite();
+    let push = FakePush::new();
+    push.always(Reply::Reject(Reject::Encode));
+    let mut running = manual(&db.url, &push).await;
+    let ctx = running.app().clone();
+    let store = running.require_state::<NotifyStore>().unwrap();
+    let relay = running.require_state::<NotifyRelay>().unwrap();
+    let to = Recipient::user("42");
+    for invoice in 1..=4 {
+        store.notify(&to, Paid::push(invoice)).await.unwrap();
+    }
+    let round = relay.run_once(&running.app_state()).await.unwrap();
+    assert_eq!(round.dead_lettered, 4);
+    let letters = store.dead_letters(None, None, 10).await.unwrap();
+    let ids: Vec<String> = letters.iter().map(|letter| letter.id.to_string()).collect();
+
+    let purge = ["notify", "dead", "purge"];
+    let mut chosen = ParsedArgs::new();
+    chosen.push("ids", ids[0].as_str()).push("ids", "999999");
+    let purged = run(&ctx, &purge, &chosen).await.unwrap();
+    assert_eq!(purged.to_json(), json!({ "purged": 1, "more": false }));
+    assert_eq!(status(&ctx).await[0]["dead_letters"], json!(3));
+
+    let mut other = args(&[("channel", "sms")]);
+    other.set_flag("all");
+    let none = run(&ctx, &purge, &other).await.unwrap();
+    assert_eq!(none.to_json(), json!({ "purged": 0, "more": false }));
+
+    let past = SystemTime::UNIX_EPOCH;
+    assert_eq!(store.prune_dead_letters(past, 256).await.unwrap(), 0);
+    let future = SystemTime::now() + Duration::from_secs(1);
+    assert_eq!(store.prune_dead_letters(future, 1).await.unwrap(), 1);
+    assert_eq!(status(&ctx).await[0]["dead_letters"], json!(2));
+
+    let mut all = args(&[("channel", "push")]);
+    all.set_flag("all");
+    let purged = run(&ctx, &purge, &all).await.unwrap();
+    assert_eq!(purged.to_json(), json!({ "purged": 2, "more": false }));
+    assert_eq!(status(&ctx).await[0]["dead_letters"], json!(0));
+    running.shutdown().await.unwrap();
+}
+
 /// 内存库上命令进程读到的是自己的空表：命令以 503 拒绝，不报「没有积压」。
 #[tokio::test]
 async fn an_in_memory_database_refuses_the_notify_commands() {
     let harness = serving("sqlite::memory:", &FakePush::new());
     let mut running = manual_with(harness).await;
-    let paths: [&[&str]; 3] = [
-        &["notify", "status"],
-        &["notify", "dead", "list"],
-        &["notify", "dead", "retry"],
+    let paths: [(&[&str], ParsedArgs); 4] = [
+        (&["notify", "status"], ParsedArgs::new()),
+        (&["notify", "dead", "list"], args(&[("limit", "2")])),
+        (&["notify", "dead", "retry"], ParsedArgs::new()),
+        (&["notify", "dead", "purge"], args(&[("ids", "1")])),
     ];
-    for path in paths {
-        let error = run(running.app(), path, &args(&[("limit", "2")]))
+    for (path, parsed) in paths {
+        let error = run(running.app(), path, &parsed)
             .await
             .expect_err("a process-local database is refused");
         assert_eq!(error.status(), StatusCode::SERVICE_UNAVAILABLE, "{path:?}");

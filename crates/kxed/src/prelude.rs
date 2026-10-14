@@ -10,12 +10,16 @@ pub use crate::dispatch::DispatchError;
 pub use crate::error::SideEffectFailure;
 pub use crate::http::{delete, get, head, options, patch, post, put};
 pub use crate::net::{ChannelCtx, ChannelParams, CloseReason, Ws, WsFrame};
+#[cfg(feature = "authz")]
+pub use crate::plugins::authz::AppCtxAuthorization as _;
 #[cfg(feature = "cache")]
 pub use crate::plugins::cache::AppCtxCache as _;
 #[cfg(feature = "http-client")]
 pub use crate::plugins::http_client::AppCtxHttp as _;
 #[cfg(feature = "i18n")]
 pub use crate::plugins::i18n::AppCtxI18n as _;
+#[cfg(feature = "livecell")]
+pub use crate::plugins::livecell::AppCtxLivecell as _;
 #[cfg(feature = "notify")]
 pub use crate::plugins::notify::AppCtxNotify as _;
 #[cfg(feature = "object-store")]

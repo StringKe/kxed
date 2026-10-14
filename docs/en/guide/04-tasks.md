@@ -213,14 +213,14 @@ A Task whose failures need manual handling declares `dead_letter`; exhausted ret
 
 `--all` handles at most 10000 letters per run; when letters remain the result carries `next`, and `--all --after <next>` continues from it, see [the built-in command table](09-commands.md#built-in-commands).
 
-To do the same from your own routes, the entry points are on `kxed::task::TaskService`, one page per request:
+To do the same from your own routes, the entry points are on the `kxed::task::TaskService` that `ctx.tasks()?` returns, one page per request:
 
 ```rust
 async fn replay_dead(
     ctx: AppCtx,
     Query(query): Query<kxed::task::DeadLetterQuery>,
 ) -> Result<Json<kxed::task::DeadLetterReplay>, AppErr> {
-    let service = ctx.require_state::<kxed::task::TaskService>()?;
+    let service = ctx.tasks()?;
     Ok(Json(service.requeue_dead_letters(query).await?))
 }
 ```
@@ -256,7 +256,7 @@ impl NormalTask for ExportReport {
 
 A declared queue exists automatically with the concurrency of `tasks.queues.default_concurrency`. To limit one queue on its own, write `[queues.reports]` and `concurrency = 2` in `config/tasks.toml`. A configured queue name that no declaration uses fails startup, which catches spelling mistakes; the key forms are in the [configuration reference](../../CONFIGURATION.md).
 
-A queue can be paused while running: `./app task queue pause reports --for 10m` pauses the reports queue for ten minutes, `./app task queue resume reports` resumes it early, and `./app task queue list` shows the state. In code, write `service.pause_queue("reports")`, `resume_queue` and `set_queue_concurrency("reports", Some(2))`, where `service` is the `kxed::task::TaskService`. A pause reaches every process sharing the Task storage within one poll interval; Tasks already running finish.
+A queue can be paused while running: `./app task queue pause reports --for 10m` pauses the reports queue for ten minutes, `./app task queue resume reports` resumes it early, and `./app task queue list` shows the state. In code, write `ctx.tasks()?.pause_queue("reports").await?`, `resume_queue` and `set_queue_concurrency("reports", Some(2))`. A pause reaches every process sharing the Task storage within one poll interval; Tasks already running finish.
 
 When charges for the same account must not run in parallel, declare an exclusive key on the Task:
 

@@ -4,21 +4,23 @@ mod settle;
 mod stop;
 
 use crate::channel::{self, Outcome};
+use crate::log_gate::LogGate;
 use crate::store::outbox;
 use crate::store::sql::{millis, now_ms};
-use crate::store::NotifyStore;
+use crate::store::{NotifyStore, MAX_PURGE_IDS};
 use crate::{NotifyConfig, NotifyError};
 use kxed_core::plugin::AppState;
 use kxed_core::push_spi::InstalledUserPush;
 use settle::Settle;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use stop::{RoundClaim, StopBudget};
 use tokio::sync::watch;
 
 static RELAY_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 const STATUS_INTERVAL: Duration = Duration::from_secs(5);
+const PRUNE_INTERVAL: Duration = Duration::from_secs(60);
 
 /// 一轮领取的结果。`released` 是领到但没来得及投递、已交还的行数。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -49,6 +51,7 @@ pub struct NotifyRelay {
     claims: AtomicU64,
     unavailable_rounds: AtomicU32,
     published: Mutex<Option<Instant>>,
+    pruned: Mutex<Option<Instant>>,
     stop_deadline: watch::Sender<Option<StopBudget>>,
 }
 
@@ -70,6 +73,7 @@ impl NotifyRelay {
             claims: AtomicU64::new(0),
             unavailable_rounds: AtomicU32::new(0),
             published: Mutex::new(None),
+            pruned: Mutex::new(None),
             stop_deadline: watch::channel(None).0,
         }
     }
@@ -182,18 +186,29 @@ impl NotifyRelay {
     }
 
     /// 积压 gauge 每 5 秒至多刷新一次；读不到时保持旧值，停滞由轮次失败计数与最近成功时间发现。
+    /// 到期死信每分钟删一批，删满一批时下一轮接着删。每个进程都删，删除按 id 幂等，不需要选主。
     async fn publish_status(&self) {
-        {
-            let mut published = self
-                .published
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            if published.is_some_and(|at| at.elapsed() < STATUS_INTERVAL) {
-                return;
+        if due(&self.pruned, PRUNE_INTERVAL) {
+            let before = SystemTime::now()
+                .checked_sub(self.settings.dead_letter_retention)
+                .unwrap_or(UNIX_EPOCH);
+            match self.store.prune_dead_letters(before, MAX_PURGE_IDS).await {
+                Ok(deleted) if deleted >= MAX_PURGE_IDS as u64 => {
+                    *self.pruned.lock().unwrap_or_else(PoisonError::into_inner) = None;
+                }
+                Ok(_) => {}
+                Err(error) => {
+                    static FAILED: LogGate = LogGate::new();
+                    if let Some(suppressed) = FAILED.admit() {
+                        tracing::warn!(error = %error, suppressed, "deleting expired notify dead letters failed");
+                    }
+                }
             }
-            *published = Some(Instant::now());
         }
-        let Ok(channels) = self.store.status().await else {
+        if !due(&self.published, STATUS_INTERVAL) {
+            return;
+        }
+        let Ok(channels) = self.store.backlog().await else {
             return;
         };
         for status in channels {
@@ -204,4 +219,14 @@ impl NotifyRelay {
                 .set(oldest);
         }
     }
+}
+
+/// 距上次超过 `interval` 时记下此刻并返回 true。
+fn due(last: &Mutex<Option<Instant>>, interval: Duration) -> bool {
+    let mut last = last.lock().unwrap_or_else(PoisonError::into_inner);
+    if last.is_some_and(|at| at.elapsed() < interval) {
+        return false;
+    }
+    *last = Some(Instant::now());
+    true
 }

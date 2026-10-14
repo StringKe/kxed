@@ -2,7 +2,7 @@ use crate::config::LivecellClusterConfig;
 use crate::page::ANNOUNCEMENTS;
 use kxed::axum::http::{header::AUTHORIZATION, HeaderMap};
 use kxed::http::Router;
-use kxed::plugins::livecell::{Effect, LivecellRuntime};
+use kxed::plugins::livecell::Effect;
 use kxed::prelude::*;
 use kxed::{serde_json, tracing};
 use subtle::ConstantTimeEq;
@@ -34,7 +34,7 @@ async fn broadcast(ctx: AppCtx, headers: HeaderMap) -> Triggered {
     if let Some(refused) = refuse(&ctx, &headers)? {
         return Ok(refused);
     }
-    let realtime = ctx.require_state::<LivecellRuntime>()?;
+    let realtime = ctx.livecell()?;
     let effect = Effect::Event {
         name: "cluster:broadcast".to_string(),
         payload: serde_json::json!({"marker": "cluster-fanout-smoke"}),
@@ -57,7 +57,7 @@ async fn publish(ctx: AppCtx, headers: HeaderMap) -> Triggered {
     if let Some(refused) = refuse(&ctx, &headers)? {
         return Ok(refused);
     }
-    let realtime = ctx.require_state::<LivecellRuntime>()?;
+    let realtime = ctx.livecell()?;
     match realtime
         .publish(ANNOUNCEMENTS, "announce", "cluster-publish-smoke")
         .await

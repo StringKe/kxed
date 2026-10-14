@@ -1,9 +1,9 @@
-//! `down` 与 `up`：写共享 Task 存储里的维护状态行，共用这份存储的全部服务进程在约 1 秒内跟上，命令只需执行一次。
+//! `down` 与 `up`：写共享 Task 存储里的维护状态行，共用这份存储的全部服务进程在一个 `tasks.storage.poll_interval`（缺省 100ms）内跟上，命令只需执行一次。
 
 use crate::protocol::http::maintenance::{BYPASS_PREFIX, DEFAULT_RETRY_SECS};
 use kxed_core::command::{usage_error, Cell, Command, Output, Record};
 use kxed_core::{AppCtx, AppErr};
-use kxed_task::{command_service, Maintenance, QueueControlError, TaskPlugin};
+use kxed_task::{command_service, Maintenance, MaintenanceError, TaskPlugin};
 
 #[derive(Command)]
 #[command(
@@ -11,7 +11,7 @@ use kxed_task::{command_service, Maintenance, QueueControlError, TaskPlugin};
     plugin = TaskPlugin,
     destructive,
     about = "Put the app into maintenance: business HTTP routes and WebSocket upgrades answer 503 in every process that shares the Task storage",
-    long_about = "Processes pick the change up within about a second. /healthz, /readyz, /metrics and the management port keep answering, /readyz stays 200, established WebSocket connections stay open, and Tasks and Cron keep running. With --secret, opening /_kxed/maintenance/<secret> in a browser sets a cookie that lets that browser through. Running down again replaces the previous settings; `up` ends maintenance."
+    long_about = "Processes pick the change up within one tasks.storage.poll_interval (100ms by default). /healthz, /readyz, /metrics and the management port keep answering, /readyz stays 200, established WebSocket connections stay open, and Tasks and Cron keep running. With --secret, opening /_kxed/maintenance/<secret> in a browser sets a cookie that lets that browser through. Running down again replaces the previous settings; `up` ends maintenance."
 )]
 pub(crate) struct Down {
     #[arg(
@@ -83,9 +83,9 @@ impl Command for Up {
 }
 
 /// 文案与 secret 放不进控制行是用法错误（退出 64），其余沿用控制面的错误映射。
-fn refused(error: QueueControlError) -> AppErr {
+fn refused(error: MaintenanceError) -> AppErr {
     match error {
-        QueueControlError::MaintenanceTooLarge | QueueControlError::InvalidBypassSecret => {
+        MaintenanceError::MessageTooLarge | MaintenanceError::InvalidBypassSecret => {
             usage_error(error.to_string())
         }
         error => error.into(),
@@ -109,10 +109,10 @@ mod tests {
 
     #[test]
     fn an_oversized_message_is_a_usage_error_and_other_failures_keep_their_mapping() {
-        let too_large = refused(QueueControlError::MaintenanceTooLarge);
+        let too_large = refused(MaintenanceError::MessageTooLarge);
         assert_eq!(too_large.code(), Some(USAGE_CODE));
-        let timeout = refused(QueueControlError::Timeout);
-        assert_eq!(timeout, AppErr::from(QueueControlError::Timeout));
+        let timeout = refused(MaintenanceError::Timeout);
+        assert_eq!(timeout, AppErr::from(MaintenanceError::Timeout));
     }
 
     #[test]

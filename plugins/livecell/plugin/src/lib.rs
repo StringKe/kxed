@@ -54,6 +54,7 @@ mod capability;
 mod cluster;
 mod commands;
 mod config;
+mod ctx;
 mod errors;
 #[cfg(feature = "fly")]
 mod fly;
@@ -103,6 +104,7 @@ pub use config::{
     AssetSettings, ForwardSettings, I18nSettings, LivecellSection, RecoverySettings,
     SessionCookieSettings, SwitchMode, TrustedProxyMode,
 };
+pub use ctx::AppCtxLivecell;
 pub use forward::{InboxFuture, LivecellForward, LivecellInbound};
 pub use live_error::live_error_of;
 pub use metrics::{idle_metrics, runtime_metrics};

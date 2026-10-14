@@ -176,9 +176,9 @@ mod tests {
         }
         let timeout = refused(QueueControlError::Timeout);
         assert_eq!(timeout, AppErr::from(crate::TaskControlError::Timeout));
-        let too_large = AppErr::from(QueueControlError::MaintenanceTooLarge);
-        assert_eq!(too_large.status(), StatusCode::BAD_REQUEST);
-        assert_eq!(too_large.code(), Some("task_invalid_queue_control"));
+        let invalid = AppErr::from(QueueControlError::InvalidDuration);
+        assert_eq!(invalid.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(invalid.code(), Some("task_invalid_queue_control"));
     }
 
     /// 暂停与并发覆盖在表里各占一列；未配置的 default 没有并发上限，写成空值。

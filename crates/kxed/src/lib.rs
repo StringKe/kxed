@@ -20,6 +20,7 @@ pub mod limits;
 mod log_window;
 pub mod logging;
 mod mailbox;
+pub mod maintenance;
 mod outbound;
 pub mod plugin;
 pub mod plugins;
@@ -246,8 +247,8 @@ pub mod task {
         CronTriggerError, IntoCronSchedule, ParseCronOccurrenceIdError, ParseCronScheduleIdError,
     };
     pub use kxed_task::{
-        Exclusive, ExclusiveMode, IdempotencyKey, Maintenance, QueueControlError, QueueState,
-        RetentionWarnings, RetryPolicy, TaskAffinity, TaskOptionsError, TaskPriority,
+        Exclusive, ExclusiveMode, IdempotencyKey, QueueControlError, QueueState, RetentionWarnings,
+        RetryPolicy, TaskAffinity, TaskOptionsError, TaskPriority,
     };
 }
 

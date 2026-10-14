@@ -246,15 +246,15 @@ Every `grants()` or `require_*` calls the source once; add a cache inside the so
 
 ## Authorization
 
-Turn on the facade feature `authz` and register `AuthorizationPlugin::new()` after `AuthPlugin`. The `authorization` section denies by default and judges every request at the HTTP layer from `policies` and `grouping`, so handlers need no checks. To judge one path and method on its own, a handler takes `AuthorizationService` and calls `authorize_path`, whose `?` returns 403 `forbidden` on a denial (business objects use the Policy below):
+Turn on the facade feature `authz` and register `AuthorizationPlugin::new()` after `AuthPlugin`. The `authorization` section denies by default and judges every request at the HTTP layer from `policies` and `grouping`, so handlers need no checks. To judge one path and method on its own, a handler takes `AuthorizationService` with `ctx.authorization()?` and calls `authorize_path`, whose `?` returns 403 `forbidden` on a denial (business objects use the Policy below):
 
 <!-- not compiled: needs the auth and authz features and authentication settings; the complete usage is in the authz README -->
 ```rust,ignore
-use kxed::plugins::{auth::AuthPlugin, authz::{AuthorizationPlugin, AuthorizationService}};
+use kxed::plugins::{auth::AuthPlugin, authz::AuthorizationPlugin};
 
 async fn report(ctx: AppCtx, Path(id): Path<String>) -> Result<String, AppErr> {
     let identity = ctx.require_identity().await?;
-    ctx.require_state::<AuthorizationService>()?.authorize_path(&identity, &format!("/reports/{id}"), "GET").await?;
+    ctx.authorization()?.authorize_path(&identity, &format!("/reports/{id}"), "GET").await?;
     Ok(format!("report {id}"))
 }
 

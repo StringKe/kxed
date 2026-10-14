@@ -1,13 +1,15 @@
 //! 启动扫描只报告本 binary 找不回订阅者的死信，并按（订阅者, Event）分组计数。
 
 use super::keyed_tests::runtime;
-use super::startup_scan::{scan, unresolvable};
-use super::task::{DurableDeliveryError, DurableEventDelivery};
+use super::startup_scan::{candidate, scan, unresolvable};
+use super::task::{DurableDeliveryError, DurableEventDelivery, DURABLE_EVENT_NAME};
 use crate::{event, on, App, AppCtx, AppErr};
 use kxed_core::testing::EVENT_LIMIT;
 use kxed_event::Event;
-use kxed_task::{AppCtxTasks as _, RetryPolicy, TaskService};
-use std::time::Duration;
+use kxed_task::{
+    AppCtxTasks as _, DeadLetter, DeadLetterFailure, RetryPolicy, TaskId, TaskService,
+};
+use std::time::{Duration, SystemTime};
 
 #[event]
 struct Scanned {
@@ -66,6 +68,25 @@ fn only_subscribers_this_binary_cannot_reach_are_unresolvable() {
         message: "boom".to_owned(),
     };
     assert_eq!(unresolvable(&failed), None);
+}
+
+/// 业务失败的死信不回读；找不到订阅者、Event 失配与列表里读不出失败的才逐条回读。
+#[test]
+fn only_letters_that_may_be_stranded_are_read_back() {
+    let letter = |code: Option<&'static str>| DeadLetter {
+        id: TaskId::from_bytes([7; 16]),
+        name: DURABLE_EVENT_NAME.to_owned(),
+        dead_at: SystemTime::UNIX_EPOCH,
+        failure: code.map(|code| DeadLetterFailure {
+            code,
+            message: String::new(),
+        }),
+    };
+    assert!(candidate(&letter(Some("event_durable_handler_missing"))));
+    assert!(candidate(&letter(Some("event_durable_event_mismatch"))));
+    assert!(candidate(&letter(None)));
+    assert!(!candidate(&letter(Some("event_durable_failed"))));
+    assert!(!candidate(&letter(Some("task_lost"))));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

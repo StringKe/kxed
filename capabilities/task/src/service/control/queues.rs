@@ -2,6 +2,7 @@
 //! 显式内存模式没有共享存储，状态只在本进程。
 
 use super::super::{ServiceInner, TaskService};
+use super::rows::ControlFault;
 use crate::storage::{expiry_millis, ControlKind, ControlRow, TaskStoreError};
 use crate::TaskControlError;
 use crate::{DEFAULT_TASK_QUEUE, MAX_TASK_QUEUE_NAME_BYTES};
@@ -38,12 +39,6 @@ pub enum QueueControlError {
     InvalidConcurrency { limit: usize },
     #[error("a pause must last between 1ms and 366 days; pause without a duration to hold until resumed")]
     InvalidDuration,
-    #[error("the maintenance message does not fit the control row; shorten it")]
-    MaintenanceTooLarge,
-    #[error(
-        "the maintenance bypass secret must be 16 to 128 characters of A-Z, a-z, 0-9, - and _"
-    )]
-    InvalidBypassSecret,
     #[error("Task control operation timed out")]
     Timeout,
     #[error("{0}")]
@@ -85,6 +80,15 @@ impl From<QueueControlError> for AppErr {
     }
 }
 
+impl From<ControlFault> for QueueControlError {
+    fn from(fault: ControlFault) -> Self {
+        match fault {
+            ControlFault::Timeout => Self::Timeout,
+            ControlFault::Storage(error) => Self::Storage(error),
+        }
+    }
+}
+
 impl TaskService {
     /// 暂停一个队列直到 [`resume_queue`](Self::resume_queue)：各进程在一个轮询间隔内不再领取、不再开始执行它的 Task，在执行的照常完成。
     pub async fn pause_queue(&self, name: &str) -> Result<(), QueueControlError> {
@@ -104,12 +108,12 @@ impl TaskService {
         self.known_queue(name)?;
         expiry_millis(duration).map_err(|_| QueueControlError::InvalidDuration)?;
         let row = ControlRow::new(ControlKind::QueuePause, name).with_state(1);
-        self.put_control(row, duration).await
+        Ok(self.put_control(row, duration).await?)
     }
 
     pub async fn resume_queue(&self, name: &str) -> Result<(), QueueControlError> {
         self.known_queue(name)?;
-        self.delete_control(ControlKind::QueuePause, name).await
+        Ok(self.delete_control(ControlKind::QueuePause, name).await?)
     }
 
     /// 覆盖一个队列在每个进程上的并发，`None` 撤销覆盖、回到配置的值。上限是 `tasks.concurrency`。
@@ -120,9 +124,9 @@ impl TaskService {
     ) -> Result<(), QueueControlError> {
         self.known_queue(name)?;
         let Some(concurrency) = concurrency else {
-            return self
+            return Ok(self
                 .delete_control(ControlKind::QueueConcurrency, name)
-                .await;
+                .await?);
         };
         let limit = self.inner.settings.running_concurrency;
         let state = i64::try_from(concurrency)
@@ -130,7 +134,7 @@ impl TaskService {
             .filter(|_| (1..=limit).contains(&concurrency))
             .ok_or(QueueControlError::InvalidConcurrency { limit })?;
         let row = ControlRow::new(ControlKind::QueueConcurrency, name).with_state(state);
-        self.put_control(row, None).await
+        Ok(self.put_control(row, None).await?)
     }
 
     /// 每个声明或配置过的队列一行，按名字排序；读取同时把最新的控制行应用到本进程。
@@ -198,11 +202,13 @@ impl TaskService {
         })
     }
 
-    /// 读回控制行并应用到本机队列计数器；后台循环、每次写入之后与 `queue_states` 都走这里。
+    /// 读回控制行，应用到本机队列计数器并发布维护快照；后台循环、每次写入之后与 `queue_states` 都走这里。
     pub(in crate::service) async fn refresh_queue_control(
         &self,
-    ) -> Result<Vec<ControlRow>, QueueControlError> {
-        let rows = self.control_rows().await?;
+    ) -> Result<Vec<ControlRow>, ControlFault> {
+        let read = self.control_rows().await;
+        self.publish_maintenance(read.as_deref().ok());
+        let rows = read?;
         let mut paused = BTreeSet::new();
         let mut limits = BTreeMap::new();
         let ceiling = self.inner.settings.running_concurrency;
@@ -224,17 +230,23 @@ impl TaskService {
         Ok(rows)
     }
 
-    /// 停机或 service 被丢弃后退出。读取失败时保持上一次应用的状态，下一轮再读：存储不可用不会让暂停的队列恢复领取。
+    /// 停机或 service 被丢弃后退出。读取失败时保持上一次应用的状态，下一轮再读：存储不可用不会让暂停的队列恢复领取，
+    /// 也不会让维护中的站点恢复放行。
     pub(in crate::service) fn spawn_queue_control(&self) {
         let inner = Arc::downgrade(&self.inner);
         let interval = self.inner.settings.storage_poll_interval();
         let stopped = self.inner.runtime.lease_stop.clone();
         tokio::spawn(async move {
+            let mut failing = false;
             loop {
                 let Some(inner) = inner.upgrade().filter(running) else {
                     return;
                 };
-                let _ = TaskService { inner }.refresh_queue_control().await;
+                let refreshed = TaskService { inner }.refresh_queue_control().await;
+                if let (Err(error), false) = (&refreshed, failing) {
+                    tracing::warn!(?error, "reading the Task control rows failed; queue control and maintenance keep the last known state");
+                }
+                failing = refreshed.is_err();
                 tokio::select! {
                     () = stopped.cancelled() => return,
                     () = tokio::time::sleep(interval) => {}

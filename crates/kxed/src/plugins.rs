@@ -39,9 +39,9 @@ pub mod auth {
 #[cfg_attr(docsrs, doc(cfg(feature = "authz")))]
 pub mod authz {
     pub use kxed_plugin_authz::{
-        AuthorizationCapability, AuthorizationConfig, AuthorizationError, AuthorizationMetrics,
-        AuthorizationOutcome, AuthorizationPlugin, AuthorizationService, GroupingRule, ObjectMatch,
-        PolicyAction, PolicyEffect, PolicyPrincipal, PolicyRule,
+        AppCtxAuthorization, AuthorizationCapability, AuthorizationConfig, AuthorizationError,
+        AuthorizationMetrics, AuthorizationOutcome, AuthorizationPlugin, AuthorizationService,
+        GroupingRule, ObjectMatch, PolicyAction, PolicyEffect, PolicyPrincipal, PolicyRule,
     };
 }
 
@@ -89,25 +89,26 @@ pub mod livecell {
     pub use kxed_plugin_livecell::sdui;
     pub use kxed_plugin_livecell::{
         elements, html, idle_metrics, install_viewer_profile_source, live_error_of, mesh,
-        negotiate, runtime_metrics, script, store, style, AddressError, AssetDescriptor,
-        AssetDescriptorSource, AssetDirError, AssetOverrideReport, AssetPublishReport,
-        AssetSettings, AssetSource, Assets, AuthorizeReason, Catalog, ClientKind, ClientMessage,
-        CommandError, ComponentBox, ComponentCall, ComponentEvent, ComponentFuture,
-        ComponentOperation, ComponentUpdate, ConnectOutcome, ConnectedPage, Dispatch, Document,
-        DocumentError, Effect, EventContext, ForwardSettings, HeadTag, Html, I18nError,
-        I18nSettings, InboxFuture, Layout, LiveComponent, LiveError, LiveErrorKind, LiveResult,
-        LiveResultExt, LivecellAppCtx, LivecellFanout, LivecellForward, LivecellInbound,
-        LivecellLimits, LivecellPlugin, LivecellRuntime, LivecellSection, LivecellStats,
-        LocalAddressing, Locale, LocaleInputs, MessageArg, MountContext, MountError, MountReason,
-        MountedPage, NotificationRecord, NotificationRenderer, PageAddressing, PageCallError,
-        PageChrome, QueryContext, RecoverySettings, RenderContext, RenderOperation, RuntimeError,
-        Script, ScriptOrder, ServerMessage, SessionCookieSettings, Slot, Style, SwitchMode, Text,
-        TopicAuthorizer, TopicMessage, TrustedProxyMode, UploadCredentials, UploadHandler,
-        UploadLocality, UploadRequest, UploadTokenKey, UploadedFile, Viewer, ViewerProfile,
-        ViewerProfileSource, ViewerTenant, ALPINE_VERSION, ASSET_VERSION, FIELD_ADD, FIELD_APPEND,
-        FIELD_DATE, FIELD_DUPLICATE, FIELD_LOAD_MORE, FIELD_NEXT, FIELD_PREV, FIELD_REMOVE,
-        FIELD_REORDER, FIELD_SELECT, FIELD_TOGGLE, LOCALE_COOKIE, MAX_TOPIC_MESSAGE_BYTES,
-        PROTOCOL_VERSION, REQUIRED_CSP, STYLE_CSS, THEME_ATTRIBUTE, THEME_STORAGE_KEY,
+        negotiate, runtime_metrics, script, store, style, AddressError, AppCtxLivecell,
+        AssetDescriptor, AssetDescriptorSource, AssetDirError, AssetOverrideReport,
+        AssetPublishReport, AssetSettings, AssetSource, Assets, AuthorizeReason, Catalog,
+        ClientKind, ClientMessage, CommandError, ComponentBox, ComponentCall, ComponentEvent,
+        ComponentFuture, ComponentOperation, ComponentUpdate, ConnectOutcome, ConnectedPage,
+        Dispatch, Document, DocumentError, Effect, EventContext, ForwardSettings, HeadTag, Html,
+        I18nError, I18nSettings, InboxFuture, Layout, LiveComponent, LiveError, LiveErrorKind,
+        LiveResult, LiveResultExt, LivecellAppCtx, LivecellFanout, LivecellForward,
+        LivecellInbound, LivecellLimits, LivecellPlugin, LivecellRuntime, LivecellSection,
+        LivecellStats, LocalAddressing, Locale, LocaleInputs, MessageArg, MountContext, MountError,
+        MountReason, MountedPage, NotificationRecord, NotificationRenderer, PageAddressing,
+        PageCallError, PageChrome, QueryContext, RecoverySettings, RenderContext, RenderOperation,
+        RuntimeError, Script, ScriptOrder, ServerMessage, SessionCookieSettings, Slot, Style,
+        SwitchMode, Text, TopicAuthorizer, TopicMessage, TrustedProxyMode, UploadCredentials,
+        UploadHandler, UploadLocality, UploadRequest, UploadTokenKey, UploadedFile, Viewer,
+        ViewerProfile, ViewerProfileSource, ViewerTenant, ALPINE_VERSION, ASSET_VERSION, FIELD_ADD,
+        FIELD_APPEND, FIELD_DATE, FIELD_DUPLICATE, FIELD_LOAD_MORE, FIELD_NEXT, FIELD_PREV,
+        FIELD_REMOVE, FIELD_REORDER, FIELD_SELECT, FIELD_TOGGLE, LOCALE_COOKIE,
+        MAX_TOPIC_MESSAGE_BYTES, PROTOCOL_VERSION, REQUIRED_CSP, STYLE_CSS, THEME_ATTRIBUTE,
+        THEME_STORAGE_KEY,
     };
     #[cfg(feature = "livecell-fly")]
     #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly")))]
@@ -130,7 +131,7 @@ pub mod notify {
         AppCtxNotify, ChannelStatus, Channels, DatabaseNotification, DeadLetter, DeadLetterReplay,
         Notification, Notifications, Notify, NotifyCapability, NotifyConfig, NotifyError,
         NotifyPlugin, NotifyRelay, NotifyStore, Recipient, RelayReport, Sent, DEAD_LETTER_TABLE,
-        MAX_BATCH_SIZE, MAX_BODY_BYTES, MAX_NAME_BYTES, MAX_RECIPIENT_ID_BYTES,
+        MAX_BATCH_SIZE, MAX_BODY_BYTES, MAX_NAME_BYTES, MAX_PURGE_IDS, MAX_RECIPIENT_ID_BYTES,
         MAX_RECIPIENT_KIND_BYTES, MAX_REPLAY_ROWS, NOTIFICATIONS_TABLE, OUTBOX_TABLE,
     };
 }

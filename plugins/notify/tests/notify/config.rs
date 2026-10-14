@@ -31,6 +31,10 @@ fn defaults_lease_thirty_seconds_and_poll_twice_a_second() {
     assert_eq!(config.lease, Duration::from_secs(30));
     assert_eq!(config.poll_interval, Duration::from_millis(500));
     assert_eq!(config.max_backoff, Duration::from_secs(60));
+    assert_eq!(
+        config.dead_letter_retention,
+        Duration::from_secs(7 * 86_400)
+    );
 }
 
 /// `.env` 的 `KXED__NOTIFY__LEASE` 覆盖 `config/notify.toml`，文件里的其他键保留。
@@ -61,7 +65,9 @@ fn environment_values_override_the_file_and_defaults() {
 
 #[test]
 fn misspelled_keys_and_out_of_range_values_are_rejected() {
-    let cases: [(&str, serde_json::Value); 13] = [
+    let cases: [(&str, serde_json::Value); 15] = [
+        ("notify.dead_letter_retention", "59s".into()),
+        ("notify.dead_letter_retention", "366d".into()),
         ("notify.batch_size", 0.into()),
         ("notify.batch_size", 1_001.into()),
         ("notify.max_attempts", 0.into()),
@@ -93,9 +99,14 @@ fn misspelled_keys_and_out_of_range_values_are_rejected() {
         ("notify.max_attempts", 1_000.into()),
         ("notify.lease", "1h".into()),
         ("notify.max_backoff", "1h".into()),
+        ("notify.dead_letter_retention", "365d".into()),
     ])
     .unwrap();
     assert_eq!((upper.batch_size, upper.max_attempts), (1_000, 1_000));
+    assert_eq!(
+        upper.dead_letter_retention,
+        Duration::from_secs(365 * 86_400)
+    );
     assert_eq!(upper.lease, Duration::from_secs(3_600));
 }
 

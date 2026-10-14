@@ -7,7 +7,8 @@ use kxed_plugin_seaorm::SqlDialect;
 /// 收件人与 id 按字节比较：分页游标是 id 的字节序，收件人 id 区分大小写。
 const MYSQL_OPTIONS: &str = " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin";
 
-const NOTIFICATION_INDEXES: [(&str, &str); 2] = [
+/// 应用按 `created_at` 删旧站内信；积压统计按通道聚合 outbox；死信按通道分页、按移入时刻到期删除。
+const NOTIFICATION_INDEXES: [(&str, &str); 3] = [
     (
         "kxed_notifications_inbox",
         "recipient_kind, recipient_id, id",
@@ -16,10 +17,16 @@ const NOTIFICATION_INDEXES: [(&str, &str); 2] = [
         "kxed_notifications_unread",
         "recipient_kind, recipient_id, read_at",
     ),
+    ("kxed_notifications_created", "created_at"),
 ];
-const OUTBOX_INDEXES: [(&str, &str); 2] = [
+const OUTBOX_INDEXES: [(&str, &str); 3] = [
     ("kxed_notify_outbox_claim", "lease_until, id"),
     ("kxed_notify_outbox_owner", "lease_owner"),
+    ("kxed_notify_outbox_channel", "channel, created_at"),
+];
+const DEAD_LETTER_INDEXES: [(&str, &str); 2] = [
+    ("kxed_notify_dead_letter_channel", "channel, id"),
+    ("kxed_notify_dead_letter_failed", "failed_at"),
 ];
 
 const ROW: &str = "notification_id VARCHAR(32) NOT NULL, channel VARCHAR(32) NOT NULL, \
@@ -100,14 +107,20 @@ fn create_statements(dialect: SqlDialect) -> Vec<String> {
         ),
         format!(
             "CREATE TABLE IF NOT EXISTS {DEAD_LETTER_TABLE} ({id}, outbox_id BIGINT NOT NULL, {ROW}, \
-             reason VARCHAR(512) NOT NULL, attempts INT NOT NULL, failed_at BIGINT NOT NULL){options}"
+             reason VARCHAR(512) NOT NULL, attempts INT NOT NULL, failed_at BIGINT NOT NULL{}){options}",
+            inline(&DEAD_LETTER_INDEXES)
         ),
     ];
     if !mysql {
         let separate = NOTIFICATION_INDEXES
             .iter()
             .map(|index| (NOTIFICATIONS_TABLE, index))
-            .chain(OUTBOX_INDEXES.iter().map(|index| (OUTBOX_TABLE, index)));
+            .chain(OUTBOX_INDEXES.iter().map(|index| (OUTBOX_TABLE, index)))
+            .chain(
+                DEAD_LETTER_INDEXES
+                    .iter()
+                    .map(|index| (DEAD_LETTER_TABLE, index)),
+            );
         for (table, (name, columns)) in separate {
             statements.push(format!(
                 "CREATE INDEX IF NOT EXISTS {name} ON {table} ({columns})"
@@ -148,10 +161,11 @@ mod tests {
             assert_eq!(statements.len(), 3, "{dialect:?}");
             assert!(statements[0].contains("INDEX kxed_notifications_inbox"));
             assert!(statements[1].contains("AUTO_INCREMENT"));
+            assert!(statements[2].contains("INDEX kxed_notify_dead_letter_failed"));
         }
         for dialect in [SqlDialect::Postgres, SqlDialect::Sqlite] {
             let statements = create_statements(dialect);
-            assert_eq!(statements.len(), 7, "{dialect:?}");
+            assert_eq!(statements.len(), 11, "{dialect:?}");
             assert!(!statements[0].contains("INDEX"));
             assert!(statements[3..]
                 .iter()
