@@ -2444,6 +2444,7 @@ dependencies = [
  "humantime-serde",
  "jsonwebtoken",
  "kxed-core",
+ "kxed-plugin-security",
  "kxed-plugin-session",
  "percent-encoding",
  "ring",

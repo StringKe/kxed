@@ -1,7 +1,7 @@
 //! `FlyAccountPlugin::seaorm` 的一站式合同：缺 `SeaOrmPlugin` 或 `fly.accounts.totp_key` 时预检与启动给出同一结论；
 //! start 用 `SeaOrmPlugin` 的连接自建账户 service 再交给 `panels`，回调失败时启动回滚；成员角色缺省就是账户 guard 的 `Grants`。
 
-use crate::{FlyAccountPlugin, FlyAccounts, FlyDatabaseAccountPlugin};
+use crate::{FlyAccountPlugin, FlyAccounts, FlyDatabaseAccountPlugin, FlySecondFactors};
 use kxed_core::access::{GuardAccess, GuardAccessRegistry};
 use kxed_core::plugin::{Plugin, PluginId, ProcessLocalProbe};
 use kxed_core::testing::PluginHarness;
@@ -9,9 +9,13 @@ use kxed_core::{ConfigLoader, GuardName, Identity};
 use kxed_livecell::Viewer;
 use kxed_livecell_fly::account::NewAccount;
 use kxed_livecell_fly::seaorm::SeaOrmAccountService;
+use kxed_plugin_auth::{
+    AppCtxAuth, AuthPrincipal, SecondFactorAccounts, TotpSecret, TOTP_STEP_SECONDS,
+};
 use kxed_plugin_seaorm::sea_orm_migration::{MigrationTrait, MigratorTrait};
 use kxed_plugin_seaorm::{MigrationLock, SeaOrmPlugin};
 use std::sync::{Arc, Mutex};
+use std::time::UNIX_EPOCH;
 
 const TOTP_KEY: &str = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
 
@@ -136,6 +140,57 @@ async fn start_builds_the_service_and_member_roles_become_grants() {
     assert!(granted.has_role("admin"));
     let elsewhere = accounts.grants(&identity("globex")).await.unwrap();
     assert!(!elsewhere.has_role("admin"));
+    running.shutdown().await.unwrap();
+}
+
+/// start 发布的 `FlySecondFactors` 让 `ctx.two_factor_login()` 直接验 Fly 账户的 TOTP，账户停用后签过的 challenge 作废。
+#[tokio::test]
+async fn json_two_factor_login_verifies_fly_accounts_through_the_published_adapter() {
+    let handed: Arc<Mutex<Option<Arc<FlyAccounts>>>> = Arc::default();
+    let slot = handed.clone();
+    let plugin = plugin().panels(move |ready| {
+        *slot.lock().unwrap() = Some(ready.accounts());
+        Ok(())
+    });
+    let app_key = format!("{}AQ==", "AQEB".repeat(21));
+    let mut running = database()
+        .config_override("app.key", app_key.as_str())
+        .plugin(plugin)
+        .boot()
+        .await
+        .unwrap();
+    let accounts = handed.lock().unwrap().clone().expect("panels ran in start");
+    let admin = accounts.require_admin().unwrap();
+    let account = NewAccount {
+        username: "dave",
+        display_name: "Dave",
+        password: "seaorm-entry-password",
+    };
+    let id = admin.create_user(account).await.unwrap();
+    let secret = TotpSecret::from_bytes(b"kxed-fly-json-second").unwrap();
+    admin.import_totp(id, secret.as_bytes()).await.unwrap();
+
+    let factors = running.require_state::<FlySecondFactors>().unwrap();
+    let subject = id.to_string();
+    let stamp = factors.security_stamp(&subject).await.unwrap().unwrap();
+    let login = running.app().two_factor_login().unwrap();
+    let principal = AuthPrincipal::new(subject.clone()).with_security_stamp(stamp.clone());
+    let challenge = login.challenge(&principal).unwrap();
+    let pending = login.open(&challenge).unwrap();
+    let now = kxed_core::clock::now().duration_since(UNIX_EPOCH).unwrap();
+    let code = secret.code(now.as_secs() as i64 / TOTP_STEP_SECONDS);
+    pending.verify(&*factors, &code).await.unwrap();
+    let replay = pending.verify(&*factors, &code).await.unwrap_err();
+    assert_eq!(replay.code(), Some("second_factor_invalid"));
+    assert_eq!(
+        pending.into_principal().security_stamp.as_deref(),
+        Some(stamp.as_str())
+    );
+
+    admin.set_disabled(id, true).await.unwrap();
+    let pending = login.open(&challenge).unwrap();
+    let voided = pending.verify(&*factors, "000000").await.unwrap_err();
+    assert_eq!(voided.code(), Some("login_challenge_invalid"));
     running.shutdown().await.unwrap();
 }
 

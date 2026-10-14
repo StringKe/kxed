@@ -12,6 +12,7 @@ mod password;
 mod profile;
 mod rekey;
 mod roster;
+mod second_factor;
 mod secrets;
 pub mod tables;
 
@@ -21,6 +22,7 @@ pub use limits::{
     MAX_ACCOUNT_FAILURES, MAX_CHALLENGE_FAILURES, MAX_PAIR_FAILURES, MAX_SOURCE_FAILURES,
 };
 pub use password::MIN_PASSWORD_CHARS;
+pub use second_factor::EnrolledTotp;
 pub use secrets::{InvalidTotpKey, TotpKey};
 
 use super::error::log_cause;

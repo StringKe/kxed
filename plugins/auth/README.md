@@ -88,6 +88,11 @@ use kxed_plugin_auth::{AppCtxAuth, AuthError, AuthPrincipal, LoginOptions, Secon
 struct Accounts;
 
 impl SecondFactorAccounts for Accounts {
+    async fn security_stamp(&self, _subject: &str) -> Result<Option<String>, AuthError> {
+        // 读账户行的安全戳；账户已删除或停用时返回 None。不用安全戳的应用直接返回 None。
+        Ok(None)
+    }
+
     async fn totp(&self, _subject: &str) -> Result<Option<StoredTotp>, AuthError> {
         // 读账户行：用 ctx.crypto() 解密后的密钥与 totp_last_step；没启用 TOTP 时返回 None。
         Ok(None)
@@ -123,9 +128,13 @@ async fn two_factor(ctx: &AppCtx, challenge: &str, code: &str) -> Result<String,
 }
 ```
 
-challenge 由 `app.key` 签名，5 分钟（`LOGIN_CHALLENGE_TTL`）后过期，不进认证存储，bearer 认证不认它；被改过、过期或属于其他 guard 时 `open` 返回 401 `login_challenge_invalid`，客户端回到密码那一步。6 位数字按 TOTP 校验并经 `advance_totp` 推进 step，其他输入按恢复码交给 `consume_recovery_code`；码不符、重放或账户没启用 TOTP 都是 401 `second_factor_invalid`，`SecondFactorAccounts` 返回的 `AuthError` 按原映射（存储故障 503）。challenge 只带 subject 与 tenant，用安全戳时由应用在 `into_principal()` 之后补 `with_security_stamp`。
+challenge 由 `app.key` 签名，5 分钟（`LOGIN_CHALLENGE_TTL`）后过期，不进认证存储，bearer 认证不认它；被改过、过期或属于其他 guard 时 `open` 返回 401 `login_challenge_invalid`，客户端回到密码那一步。
 
-两个入口都放在 `/login` 前缀下，按来源的 `security.rate_limit.routes` 一并限速。第二步的每账户失败计数仍由应用负责：用 `pending.subject()` 作 `RateLimiter` 的 key（它来自签名的 challenge，不是请求体自报的用户名），`verify` 失败时 `hit`，口径见 [AUTH.md](../../docs/AUTH.md#应用责任)。
+challenge 带上 `principal` 签发时的安全戳。`verify` 先用 `security_stamp` 读账户当前的戳比对，签发之后改过密码、停用或删除的账户返回 401 `login_challenge_invalid`，不消费码；一致时 `into_principal()` 原样带回这个戳，签发的 token 照常受换戳撤销。
+
+戳一致后 `verify` 按账户计一次 `SECOND_FACTOR_QUOTA`（300 秒 5 次），满额 429 `rate_limited`，验过清零。计数用 `SecurityPlugin` 发布的 `RateLimiter`，与 HTTP 限流同一后端；没装时按进程计数，多进程部署要装 `SecurityPlugin` 并用 Redis 计数。6 位数字按 TOTP 校验并经 `advance_totp` 推进 step，其他输入按恢复码交给 `consume_recovery_code`；码不符、重放或账户没启用 TOTP 都是 401 `second_factor_invalid`，`SecondFactorAccounts` 返回的 `AuthError` 按原映射（存储故障 503）。
+
+两个入口都放在 `/login` 前缀下，另按来源的 `security.rate_limit.routes` 一并限速，口径见 [AUTH.md](../../docs/AUTH.md#应用责任)。账户在 Fly 的 `SeaOrmAccountService` 里时不必自己实现 `SecondFactorAccounts`：`FlyAccountPlugin::seaorm` 发布 `FlySecondFactors`，handler 写 `pending.verify(&*ctx.require_state::<FlySecondFactors>()?, code)`，见 [Fly 的账户与会话](../../docs/FLY.md#账户与会话)。
 
 ## HTTP authentication
 

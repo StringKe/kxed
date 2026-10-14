@@ -119,7 +119,7 @@ pub fn decode_bounded<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, WireError>
     if bytes.len() > MAX_PAYLOAD {
         return Err(WireError::TooLarge);
     }
-    match postcard::take_from_bytes(bytes) {
+    match kxed_core::decode_framework_payload(|| postcard::take_from_bytes(bytes)) {
         Ok((value, [])) => Ok(value),
         _ => Err(WireError::Codec),
     }

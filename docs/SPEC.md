@@ -504,7 +504,7 @@ handler 会直接 `?` 的官方 plugin 错误都实现 `CallFailure` 与到 `App
 - SeaORM 的 `DbErr` 直接 `?`：任一 seaorm facade feature 打开 `kxed-core` 的 `sea-orm` feature，core 实现 `From<sea_orm::DbErr> for AppErr`，按数据库返回的错误码分类，不随后端 feature 变化：连接类 503 `database_unavailable`，锁与超时类 503 `database_busy`（两者 `NotExecuted`），执行期断连 504 `database_connection_lost` 与未归类的库错误 500 `database_error`（两者 `Indeterminate`），唯一与外键冲突 409 `database_duplicate`、`database_foreign_key`，记录缺失 404 `not_found`（三者 `Settled`；与 `AppErr::not_found()` 相同）。
 - SeaORM plugin 自己的错误：`ctx.db_of(name)` 的名字未配置时 500 `database_connection_unknown`；`#[lock_version]` 生成的 `model.update_checked(db)` 遇到版本冲突或行已删除时 409 `stale_record`，不写入；实体同时写了 `#[tenant]` 时这个方法是 `model.update_checked(&ctx, db)`，WHERE 另带租户条件，行不在当前租户内同样 409。泛型版本 `lock_version::update_checked` 不带租户条件，租户的泛型版本是 `tenant::update_checked_in`。
 - session 用 `kxed::plugins::session::Session` extractor，方法直接返回 `SessionError`：backend 故障 503 `session_unavailable`，编解码失败 500 `session_invalid`。响应文本固定，原文不进响应。
-- 两步登录（`ctx.two_factor_login()?`）直接返回 `AppErr`：`TwoFactorLogin::open` 收到被改过、过期或属于其他 guard 的 challenge 时 401 `login_challenge_invalid`；`PendingLogin::verify` 收到不符、重放的码或账户没启用 TOTP 时 401 `second_factor_invalid`。
+- 两步登录（`ctx.two_factor_login()?`）直接返回 `AppErr`：`TwoFactorLogin::open` 收到被改过、过期或属于其他 guard 的 challenge 时 401 `login_challenge_invalid`；`PendingLogin::verify` 发现账户当前的安全戳与 challenge 签发时不同（改过密码、停用或删除）时同样 401 `login_challenge_invalid`，本账户在 `SECOND_FACTOR_QUOTA` 窗口内失败满额时 429 `rate_limited`，收到不符、重放的码或账户没启用 TOTP 时 401 `second_factor_invalid`。
 
 | 错误 | 变体 | HTTP 状态 | code |
 |---|---|---|---|
@@ -531,7 +531,7 @@ HTTP plugin 只在启动时向固定 pipeline stage 注册 transform：`Security
 
 维护 stage 不占 provider 位，固定套在 Security 外侧，只包公网业务 graph 与独立 WebSocket graph：`./app down` 之后，共用 Task 存储（没有打开 Task 存储时是同一 SQL 业务库，也没有业务库时是同一工作目录）的进程在一个 `tasks.storage.poll_interval`（缺省 100ms）内对业务路由、未匹配路径与 WebSocket upgrade 回 503、code `maintenance`，带 `Retry-After`（`--retry`，缺省 60），已建立的 WebSocket 不断开；`/healthz`、`/readyz`、`/metrics` 与 management 端口不经过它，`/readyz` 维护期间保持 200。状态来自 `TaskService::maintenance_updates()`，由队列控制的刷新循环读控制行时一并发布；`App::maintenance_page` 替换响应体，放行 cookie 与读取失败时的取舍见 [维护模式](../crates/kxed/src/protocol/http/maintenance/README.md)。
 
-框架在公开 HTTP 和独立 WebSocket Router 上提供同一个 `RequestContext`，以共享 `Arc` state 携带 request id、开始时间、deadline（准入时刻加 `server.http.handler_timeout`，等待请求体时不顺延，所以不晚于 handler 期限）、cancellation、App state 和一次性设置的 `IdentitySet`（每个 guard 至多一个 `Identity`，`identity()` 取 primary guard）。身份字段与 metadata 有固定数量和长度上限；clone 共享 allocation。`Identity` 的序列化形状只含 guard、subject、tenant、scheme 与 metadata，认证会话与到期时刻不序列化；它不实现 `Deserialize`，Task payload 用 `identity.for_task()` 得到的 `TaskIdentity`，读回时按同一组上限校验并拒绝未知字段。
+框架在公开 HTTP 和独立 WebSocket Router 上提供同一个 `RequestContext`，以共享 `Arc` state 携带 request id、开始时间、deadline（准入时刻加 `server.http.handler_timeout`，等待请求体时不顺延，所以不晚于 handler 期限）、cancellation、App state 和一次性设置的 `IdentitySet`（每个 guard 至多一个 `Identity`，`identity()` 取 primary guard）。身份字段与 metadata 有固定数量和长度上限；clone 共享 allocation。`Identity` 的序列化形状只含 guard、subject、tenant、scheme 与 metadata，认证会话与到期时刻不序列化；它不实现 `Deserialize`，Task payload 用 `identity.for_task()` 得到的 `TaskIdentity`，读回时按同一组上限校验并拒绝未知字段；`TaskIdentity` 只在框架解 Task 与 Resident payload 时能反序列化，请求体与 Event payload 里出现它时解码失败。
 
 Auth plugin 按 percent-decode 后的路径使用最长 path rule 决定 anonymous/required 与 primary guard，无法唯一解码的路径返回 400。token 与 session 每次复查服务端认证记录，可选 JWT 的验证规则在启动期编译。业务 session 登出撤销认证记录，无状态 JWT 不受此撤销影响。Password verifier 用 semaphore 限制并发，并在 `spawn_blocking` 中执行 Argon2。
 

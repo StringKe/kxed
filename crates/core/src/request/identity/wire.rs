@@ -1,10 +1,32 @@
 //! `Identity` 的序列化形状。认证会话是凭据，写进 Task 存储会让读到存储的人冒用登录；到期时刻只服务长连接复查，
-//! 两者都不序列化。`Identity` 只能序列化，读回只经 [`TaskIdentity`]：请求体里的身份是客户端自报的，
-//! 写成 `Json<.. Identity ..>` 编译不过，不会被误交给 `authorize_as`。
+//! 两者都不序列化。读回只经 [`TaskIdentity`]，且只在 Task 与 Resident 的 payload 解码里成立：请求体里的身份是
+//! 客户端自报的，含它的 `Json<..>`、`Form<..>` 在解码时失败，不会被交给 `authorize_as`。
 
 use super::{GuardName, Identity, IdentityError};
 use serde::{Deserialize, Serialize};
+use std::cell::Cell;
 use std::ops::Deref;
+
+const OUTSIDE_PAYLOAD: &str =
+    "TaskIdentity only decodes inside a Task or Resident payload; a request body cannot carry one";
+
+thread_local! {
+    static PAYLOAD_DECODES: Cell<u32> = const { Cell::new(0) };
+}
+
+/// Task 与 Resident 的 payload 解码包在这里面；scope 外（请求体、配置、Event）解 `TaskIdentity` 一律失败。
+#[doc(hidden)]
+pub fn decode_framework_payload<R>(decode: impl FnOnce() -> R) -> R {
+    struct Depth;
+    impl Drop for Depth {
+        fn drop(&mut self) {
+            PAYLOAD_DECODES.with(|depth| depth.set(depth.get() - 1));
+        }
+    }
+    PAYLOAD_DECODES.with(|depth| depth.set(depth.get() + 1));
+    let _depth = Depth;
+    decode()
+}
 
 #[derive(Serialize)]
 struct Outgoing<'a> {
@@ -43,7 +65,7 @@ impl Serialize for Identity {
 }
 
 /// Task payload 里的发起方身份：由 [`Identity::for_task`] 产生，Task 里按 `&Identity` 交给 `ctx.authorize_as`。
-/// 反序列化重走构造函数的长度与数量校验；它只用于框架自己写下的 Task 与 Resident payload，不放进请求体类型。
+/// 只在框架解 Task 与 Resident payload 时能反序列化，并重走构造函数的长度与数量校验。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TaskIdentity(Identity);
 
@@ -73,6 +95,9 @@ impl Serialize for TaskIdentity {
 
 impl<'de> Deserialize<'de> for TaskIdentity {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        if PAYLOAD_DECODES.with(Cell::get) == 0 {
+            return Err(serde::de::Error::custom(OUTSIDE_PAYLOAD));
+        }
         rebuild(Incoming::deserialize(deserializer)?)
             .map(TaskIdentity)
             .map_err(serde::de::Error::custom)
@@ -111,7 +136,8 @@ mod tests {
         let payload = serde_json::to_string(&request.for_task()).unwrap();
         assert!(!payload.contains("confidential-session-token"), "{payload}");
         assert_eq!(payload, serde_json::to_string(&request).unwrap());
-        let restored: TaskIdentity = serde_json::from_str(&payload).unwrap();
+        let restored: TaskIdentity =
+            decode_framework_payload(|| serde_json::from_str(&payload)).unwrap();
         assert_eq!(*restored, signed_in());
         assert_eq!(restored.metadata("region"), Some("eu"));
         assert_eq!(restored.auth_session(), None);
@@ -121,16 +147,37 @@ mod tests {
 
     #[test]
     fn a_payload_outside_the_identity_limits_is_rejected() {
+        let decode =
+            |json: &str| decode_framework_payload(|| serde_json::from_str::<TaskIdentity>(json));
         let empty =
             r#"{"guard":"user","subject":"","tenant":null,"scheme":"session","metadata":[]}"#;
-        assert!(serde_json::from_str::<TaskIdentity>(empty).is_err());
+        assert!(decode(empty).is_err());
         let long_value = "v".repeat(super::super::MAX_IDENTITY_METADATA_VALUE_BYTES + 1);
         let oversized = serde_json::json!({
             "guard": "user", "subject": "7", "tenant": null, "scheme": "session",
             "metadata": [["plan", long_value]],
         });
-        assert!(serde_json::from_value::<TaskIdentity>(oversized).is_err());
+        assert!(decode(&oversized.to_string()).is_err());
         let smuggled = r#"{"guard":"user","subject":"7","tenant":null,"scheme":"session","metadata":[],"auth_session":"x"}"#;
-        assert!(serde_json::from_str::<TaskIdentity>(smuggled).is_err());
+        assert!(decode(smuggled).is_err());
+    }
+
+    #[derive(Debug, Deserialize)]
+    struct PublishPost {
+        who: TaskIdentity,
+    }
+
+    #[test]
+    fn a_request_body_cannot_carry_a_task_identity() {
+        let body = serde_json::json!({ "who": signed_in() }).to_string();
+        let error = serde_json::from_str::<PublishPost>(&body).unwrap_err();
+        assert!(error.to_string().contains(OUTSIDE_PAYLOAD), "{error}");
+        decode_framework_payload(|| decode_framework_payload(|| ()));
+        assert!(
+            serde_json::from_str::<PublishPost>(&body).is_err(),
+            "the scope closes after nested decodes"
+        );
+        let inside = decode_framework_payload(|| serde_json::from_str::<PublishPost>(&body));
+        assert_eq!(*inside.unwrap().who, signed_in());
     }
 }

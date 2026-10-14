@@ -313,7 +313,7 @@ async fn publish(ctx: AppCtx, Path(id): Path<u64>) -> Result<&'static str, AppEr
 }
 ```
 
-写进 payload 的是 guard、subject、tenant、scheme 与 metadata，认证会话不写出，Task 判定时不复查登出与撤销；要以执行时刻的账户状态为准时，Task 按 `who.subject()` 重新查账户。`Identity` 不能反序列化，请求体类型里写它编译不过，那是客户端自报的身份；`TaskIdentity` 也只放进 Task 与 Resident 的 payload。
+写进 payload 的是 guard、subject、tenant、scheme 与 metadata，认证会话不写出，Task 判定时不复查登出与撤销；要以执行时刻的账户状态为准时，Task 按 `who.subject()` 重新查账户。请求体里的身份是客户端自报的：`Identity` 不能反序列化，请求体类型里写它编译不过；`TaskIdentity` 只在框架解 Task 与 Resident payload 时能读回，Task 结构体兼作 `Json<..>` 请求体时请求在解码阶段被拒绝，所以请求体另写一个不含身份的结构体。
 
 Livecell 页面写 `self.app.authorize(viewer, "update", &post).await?`，Fly Resource 的 `access` 取出记录后返回 `self.app.record_access(viewer, &post).await`，同一个 Policy 不必再写一遍。handler 的找不到分支写 `AppErr::not_found()`，隐藏对象与不存在的对象响应才完全相同。
 
@@ -393,6 +393,6 @@ router.route("/hooks/billing", post(billing_hook));
 ## 参考
 
 - [`AUTH.md`](../AUTH.md)：浏览器 cookie 登录、JWT 与有状态 token 的边界、撤销合同
-- [auth README 的 JSON 两步登录](../../plugins/auth/README.md#json-两步登录)：不用 Fly 时密码加 TOTP 或恢复码的登录
+- [auth README 的 JSON 两步登录](../../plugins/auth/README.md#json-两步登录)：SPA 与移动端的密码加 TOTP 或恢复码登录，challenge 绑定安全戳，第二步按账户限次；账户在 Fly 时用 `FlySecondFactors`
 - [审计字段](../AUDIT.md)：操作者 id 与 `audit.actor_id_type`
 - [fly-tenant 示例](../../examples/fly-tenant/README.md)：密码加 TOTP 登录的多租户后台

@@ -5,6 +5,7 @@ mod admin;
 mod limits;
 mod rekey;
 mod roster;
+mod second_factor;
 mod totp;
 mod upgrade;
 
@@ -30,6 +31,7 @@ pub(super) async fn run(db: &DatabaseConnection) {
     totp::confirmation_rate_limit(db).await;
     totp::disable_requires_a_code(db).await;
     totp::disable_rate_limit(db).await;
+    second_factor::storage_for_json_login(db).await;
     limits::pair(db).await;
     limits::source_spray(db).await;
     limits::many_sources(db).await;

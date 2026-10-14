@@ -46,10 +46,13 @@ pub(crate) fn encode_payload<T: Serialize + ?Sized>(
     }
 }
 
+/// 业务载荷只来自本应用写下的 Task 记录，所以 `TaskIdentity` 只在这里能解出。
 pub(crate) fn decode_payload<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, PayloadError> {
     let mut reader = bytes;
-    let value = with_scratch(|scratch| ciborium::de::from_reader_with_buffer(&mut reader, scratch))
-        .map_err(|_| PayloadError::Invalid)?;
+    let value = kxed_core::decode_framework_payload(|| {
+        with_scratch(|scratch| ciborium::de::from_reader_with_buffer(&mut reader, scratch))
+    })
+    .map_err(|_| PayloadError::Invalid)?;
     if !reader.is_empty() {
         return Err(PayloadError::Invalid);
     }
@@ -209,6 +212,27 @@ mod tests {
             decode_payload::<(u64, u8)>(&wire),
             Err(PayloadError::Invalid)
         );
+    }
+
+    #[derive(serde::Serialize, serde::Deserialize, Debug, PartialEq)]
+    struct PublishPost {
+        who: kxed_core::TaskIdentity,
+        post: u64,
+    }
+
+    #[test]
+    fn a_task_identity_reads_back_from_the_payload_but_not_from_json() {
+        let who =
+            kxed_core::Identity::new(kxed_core::GuardName::new("user").unwrap(), "7", "session")
+                .unwrap();
+        let task = PublishPost {
+            who: who.for_task(),
+            post: 3,
+        };
+        let wire = encode_payload(&task, 512).unwrap();
+        assert_eq!(decode_payload::<PublishPost>(&wire), Ok(task));
+        let body = r#"{"who":{"guard":"user","subject":"1","tenant":null,"scheme":"session","metadata":[]},"post":3}"#;
+        assert!(serde_json::from_str::<PublishPost>(body).is_err());
     }
 
     #[test]

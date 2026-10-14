@@ -13,7 +13,7 @@ pub mod auth {
         PasswordConfig, PasswordVerifier, PasswordVerifyError, PendingLogin, RevokeScope,
         SecondFactorAccounts, SharedAuthStore, StatefulAuthConfig, StoredAuthSession, StoredTotp,
         TokenScope, TotpError, TotpSecret, TwoFactorLogin, UnavailableCause, LOGIN_CHALLENGE_TTL,
-        TOTP_STEP_SECONDS,
+        SECOND_FACTOR_QUOTA, TOTP_STEP_SECONDS,
     };
     #[cfg(any(
         feature = "auth-sqlite",
@@ -119,7 +119,7 @@ pub mod livecell {
     };
     #[cfg(feature = "livecell-fly-seaorm")]
     #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly-seaorm")))]
-    pub use kxed_plugin_livecell::{FlyDatabaseAccountPlugin, FlyPanels};
+    pub use kxed_plugin_livecell::{FlyDatabaseAccountPlugin, FlyPanels, FlySecondFactors};
     #[cfg(feature = "livecell-object-store")]
     #[cfg_attr(docsrs, doc(cfg(feature = "livecell-object-store")))]
     pub use kxed_plugin_livecell::{ObjectStoreUploadSettings, ObjectStoreUploads};

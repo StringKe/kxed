@@ -18,7 +18,7 @@ pub use forwarded::{
 pub(crate) use guard::{is_type_name, validate_guard_name};
 pub use guard::{GuardName, GuardNameError, MAX_GUARD_NAME_BYTES, RESERVED_ACTOR_TYPES};
 pub use identity::{
-    Identity, IdentityError, TaskIdentity, MAX_IDENTITY_METADATA_ENTRIES,
+    decode_framework_payload, Identity, IdentityError, TaskIdentity, MAX_IDENTITY_METADATA_ENTRIES,
     MAX_IDENTITY_METADATA_KEY_BYTES, MAX_IDENTITY_METADATA_VALUE_BYTES,
 };
 pub use identity_set::{IdentitySet, IdentitySetError, MAX_REQUEST_GUARDS};

@@ -12,6 +12,8 @@ mod public_paths;
 mod record_access;
 #[cfg(feature = "fly-database")]
 mod seaorm;
+#[cfg(feature = "fly-database")]
+mod second_factor;
 mod session;
 #[cfg(test)]
 mod tests;
@@ -25,6 +27,8 @@ pub use config::FlyAccountConfig;
 pub use database::FlyDatabaseAccountPlugin;
 #[cfg(feature = "fly-database")]
 pub use seaorm::FlyPanels;
+#[cfg(feature = "fly-database")]
+pub use second_factor::FlySecondFactors;
 pub use session::FlyAccounts;
 
 use kxed_core::command::RouteInfo;

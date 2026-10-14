@@ -49,6 +49,7 @@ pub use totp::{
 };
 pub use two_factor::{
     PendingLogin, SecondFactorAccounts, StoredTotp, TwoFactorLogin, LOGIN_CHALLENGE_TTL,
+    SECOND_FACTOR_QUOTA,
 };
 
 pub use argon2;

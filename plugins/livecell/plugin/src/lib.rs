@@ -67,7 +67,7 @@ pub use fly::{
 };
 #[cfg(feature = "fly-database")]
 #[cfg_attr(docsrs, doc(cfg(feature = "fly-database")))]
-pub use fly::{FlyDatabaseAccountPlugin, FlyPanels};
+pub use fly::{FlyDatabaseAccountPlugin, FlyPanels, FlySecondFactors};
 pub(crate) mod fanout;
 mod forward;
 #[cfg(feature = "fuzz")]

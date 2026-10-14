@@ -3214,6 +3214,7 @@ dependencies = [
  "jsonwebtoken",
  "kxed-core",
  "kxed-plugin-seaorm",
+ "kxed-plugin-security",
  "kxed-plugin-session",
  "percent-encoding",
  "ring",

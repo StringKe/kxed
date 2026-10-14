@@ -6,7 +6,7 @@ use std::time::SystemTime;
 
 mod wire;
 
-pub use wire::TaskIdentity;
+pub use wire::{decode_framework_payload, TaskIdentity};
 
 pub const MAX_IDENTITY_METADATA_ENTRIES: usize = 16;
 pub const MAX_IDENTITY_METADATA_KEY_BYTES: usize = 64;

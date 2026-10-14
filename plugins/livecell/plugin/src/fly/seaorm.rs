@@ -2,7 +2,9 @@
 //! （`fly.accounts.totp_key`，缺省从 `app.key` 派生）构造 `SeaOrmAccountService`，再交给 `panels` 回调注册 Panel 与业务 Resource。
 
 use super::config::TOTP_KEY_RULE;
-use super::{FlyAccountConfig, FlyAccountPlugin, FlyAccounts, FlyDatabaseAccountPlugin};
+use super::{
+    FlyAccountConfig, FlyAccountPlugin, FlyAccounts, FlyDatabaseAccountPlugin, FlySecondFactors,
+};
 use kxed_core::crypto::AppConfig;
 use kxed_core::plugin::{PluginError, PluginResult, PluginRun};
 use kxed_core::{ExposeSecret, SecretString};
@@ -73,13 +75,18 @@ pub(super) fn totp_key(config: &FlyAccountConfig, app: &AppConfig) -> PluginResu
     Ok(key)
 }
 
-/// 连接只在 `SeaOrmPlugin` start 之后存在，所以 service 在这里才构造并填进账户句柄。
+/// 连接只在 `SeaOrmPlugin` start 之后存在，所以 service 在这里才构造并填进账户句柄；
+/// 同库的另一份 service 作为 `FlySecondFactors` 发布，供 JSON 两步登录使用。
 pub(super) fn install_service(accounts: &FlyAccounts, context: &PluginRun) -> PluginResult {
     let config = context.config::<FlyAccountConfig>()?;
     let key = totp_key(&config, &*context.config::<AppConfig>()?)?;
     let connection = context.require_state::<DatabaseConnection>()?;
-    let service = SeaOrmAccountService::new((*connection).clone(), key, config.totp_issuer.clone())
-        .map_err(|error| PluginError::config(format!("Fly account service: {error}")))?;
+    let build = |key| {
+        SeaOrmAccountService::new((*connection).clone(), key, config.totp_issuer.clone())
+            .map_err(|error| PluginError::config(format!("Fly account service: {error}")))
+    };
+    let service = build(key.clone())?;
+    context.provide(FlySecondFactors::new(build(key)?))?;
     accounts
         .provide_service(service)
         .map_err(PluginError::config)

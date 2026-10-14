@@ -69,8 +69,10 @@ pub(crate) fn encoded_len<T: Serialize + ?Sized>(
 /// 尾随字节说明两侧类型不一致，按 `Codec` 拒绝而不是静默截断。
 pub(crate) fn decode<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, WireError> {
     let mut rest = bytes;
-    let value = with_scratch(|scratch| ciborium::de::from_reader_with_buffer(&mut rest, scratch))
-        .map_err(|_| WireError::Codec)?;
+    let value = kxed_core::decode_framework_payload(|| {
+        with_scratch(|scratch| ciborium::de::from_reader_with_buffer(&mut rest, scratch))
+    })
+    .map_err(|_| WireError::Codec)?;
     if rest.is_empty() {
         Ok(value)
     } else {
@@ -166,5 +168,20 @@ mod tests {
         extended.push(0);
         assert_eq!(decode::<After>(&extended), Err(WireError::Codec));
         assert_eq!(decode::<u64>(&encoded), Err(WireError::Codec));
+    }
+
+    #[test]
+    fn a_task_identity_reads_back_from_a_message_and_a_call() {
+        let guard = kxed_core::GuardName::new("user").unwrap();
+        let who = kxed_core::Identity::new(guard, "7", "session")
+            .unwrap()
+            .for_task();
+        let message = encode(&who, 256).unwrap();
+        assert_eq!(decode::<kxed_core::TaskIdentity>(&message), Ok(who.clone()));
+        let call = crate::wire::encode_bounded(&who, 256).unwrap();
+        assert_eq!(
+            crate::wire::decode_bounded::<kxed_core::TaskIdentity>(&call),
+            Ok(who)
+        );
     }
 }

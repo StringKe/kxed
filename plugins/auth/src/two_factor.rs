@@ -5,12 +5,18 @@ use crate::totp::{is_totp_code, TotpSecret};
 use crate::{AuthError, AuthPrincipal, UnavailableCause};
 use kxed_core::crypto::Signer;
 use kxed_core::{AppErr, GuardName, StatusCode};
+use kxed_plugin_security::{RateLimiter, RateQuota};
 use serde::{Deserialize, Serialize};
 use std::future::Future;
 use std::time::{Duration, UNIX_EPOCH};
+use subtle::ConstantTimeEq;
 
 /// 密码通过到提交第二因素之间允许的时长，过期后要重新输入密码。
 pub const LOGIN_CHALLENGE_TTL: Duration = Duration::from_secs(300);
+
+/// 第二步按账户计数的额度：300 秒内 5 次，与 Fly 的二次验证相同；验过即清零，满额返回 429 `rate_limited`。
+pub const SECOND_FACTOR_QUOTA: RateQuota =
+    RateQuota::per("auth-second-factor", 5, Duration::from_secs(300), 5);
 
 /// 账户已存的 TOTP 密钥（应用落库前加密，读出时解密）与最近一次成功的 step。
 pub struct StoredTotp {
@@ -18,8 +24,14 @@ pub struct StoredTotp {
     pub last_step: Option<i64>,
 }
 
-/// 第二因素的持久化由应用实现；三个方法都只按 challenge 里已签名的 subject 查询与写入。
+/// 第二因素的持久化由应用实现；各方法都只按 challenge 里已签名的 subject 查询与写入。
 pub trait SecondFactorAccounts: Send + Sync {
+    /// 账户当前的安全戳；不用安全戳时返回 `None`。账户已删除或停用时返回 `None`，签过戳的 challenge 随之作废。
+    fn security_stamp(
+        &self,
+        subject: &str,
+    ) -> impl Future<Output = Result<Option<String>, AuthError>> + Send;
+
     /// 账户没有启用 TOTP 时返回 `None`。
     fn totp(
         &self,
@@ -45,28 +57,35 @@ pub trait SecondFactorAccounts: Send + Sync {
 struct Challenge {
     subject: String,
     tenant: Option<String>,
+    security_stamp: Option<String>,
 }
 
-/// `ctx.two_factor_login()?` 返回的入口，按缺省 guard 区分 challenge 用途。
+/// `ctx.two_factor_login()?` 返回的入口，按缺省 guard 区分 challenge 用途与失败计数。
 #[derive(Clone)]
 pub struct TwoFactorLogin {
     signer: Signer,
+    guard: String,
     purpose: String,
+    limiter: RateLimiter,
 }
 
 impl TwoFactorLogin {
-    pub fn new(signer: Signer, guard: &GuardName) -> Self {
+    /// `limiter` 记第二步的失败次数；`ctx.two_factor_login()` 取 `SecurityPlugin` 发布的那个，没装时用进程内计数。
+    pub fn new(signer: Signer, guard: &GuardName, limiter: RateLimiter) -> Self {
         Self {
             signer,
+            guard: guard.as_str().to_owned(),
             purpose: format!("auth two-factor {}", guard.as_str()),
+            limiter,
         }
     }
 
-    /// 密码已验过、账户启用了第二因素时调用；challenge 只带 subject 与 tenant，签发正式 token 前由应用补安全戳。
+    /// 密码已验过、账户启用了第二因素时调用；challenge 带 principal 的安全戳，第二步与账户当前的戳比对。
     pub fn challenge(&self, principal: &AuthPrincipal) -> Result<String, AppErr> {
         let challenge = Challenge {
             subject: principal.subject.clone(),
             tenant: principal.tenant.clone(),
+            security_stamp: principal.security_stamp.clone(),
         };
         Ok(self
             .signer
@@ -75,19 +94,16 @@ impl TwoFactorLogin {
 
     /// 被改过、过期或属于其他 guard 的 challenge 返回 401 `login_challenge_invalid`，客户端回到密码那一步。
     pub fn open(&self, challenge: &str) -> Result<PendingLogin, AppErr> {
-        let challenge: Challenge =
-            self.signer
-                .verify_token(&self.purpose, challenge)
-                .map_err(|_| {
-                    AppErr::new(
-                        StatusCode::UNAUTHORIZED,
-                        "login challenge is invalid or expired",
-                    )
-                    .with_code("login_challenge_invalid")
-                })?;
+        let challenge: Challenge = self
+            .signer
+            .verify_token(&self.purpose, challenge)
+            .map_err(|_| challenge_invalid())?;
         Ok(PendingLogin {
+            limit_key: format!("{}:{}", self.guard, challenge.subject),
             subject: challenge.subject,
             tenant: challenge.tenant,
+            security_stamp: challenge.security_stamp,
+            limiter: self.limiter.clone(),
         })
     }
 }
@@ -97,10 +113,13 @@ impl TwoFactorLogin {
 pub struct PendingLogin {
     subject: String,
     tenant: Option<String>,
+    security_stamp: Option<String>,
+    limit_key: String,
+    limiter: RateLimiter,
 }
 
 impl PendingLogin {
-    /// 账户维度的失败计数用它作 key：它来自签名的 challenge，不是请求体里自报的用户名。
+    /// 来自签名的 challenge，不是请求体里自报的用户名。
     pub fn subject(&self) -> &str {
         &self.subject
     }
@@ -109,12 +128,21 @@ impl PendingLogin {
         self.tenant.as_deref()
     }
 
-    /// 6 位数字按 TOTP 校验并推进 step，其他输入按恢复码消费；不符、重放或账户没启用 TOTP 都是 401 `second_factor_invalid`。
+    /// 先比对安全戳：签发 challenge 之后改过密码、停用或删除的账户返回 401 `login_challenge_invalid`，不消费码。
+    /// 再按 [`SECOND_FACTOR_QUOTA`] 计一次失败额度，满额 429 `rate_limited`；6 位数字按 TOTP 校验并推进 step，
+    /// 其他输入按恢复码消费。不符、重放或账户没启用 TOTP 都是 401 `second_factor_invalid`，验过后额度清零。
     pub async fn verify(
         &self,
         accounts: &impl SecondFactorAccounts,
         code: &str,
     ) -> Result<(), AppErr> {
+        let current = accounts.security_stamp(&self.subject).await?;
+        if !same_stamp(current.as_deref(), self.security_stamp.as_deref()) {
+            return Err(challenge_invalid());
+        }
+        self.limiter
+            .check(&SECOND_FACTOR_QUOTA, &self.limit_key)
+            .await?;
         let code = code.trim();
         let accepted = if is_totp_code(code) {
             match accounts.totp(&self.subject).await? {
@@ -136,16 +164,41 @@ impl PendingLogin {
                     .with_code("second_factor_invalid"),
             );
         }
+        // 码已消费：清零失败时额度照常按时间补回，这次登录仍然成立。
+        if let Err(error) = self
+            .limiter
+            .clear(&SECOND_FACTOR_QUOTA, &self.limit_key)
+            .await
+        {
+            tracing::warn!(%error, "second-factor failure count was not cleared");
+        }
         Ok(())
     }
 
+    /// 带回 challenge 里签过的安全戳；`verify` 已证明它与账户当前的戳一致。
     pub fn into_principal(self) -> AuthPrincipal {
         AuthPrincipal {
             subject: self.subject,
             tenant: self.tenant,
-            security_stamp: None,
+            security_stamp: self.security_stamp,
         }
     }
+}
+
+fn same_stamp(current: Option<&str>, signed: Option<&str>) -> bool {
+    match (current, signed) {
+        (None, None) => true,
+        (Some(current), Some(signed)) => bool::from(current.as_bytes().ct_eq(signed.as_bytes())),
+        _ => false,
+    }
+}
+
+fn challenge_invalid() -> AppErr {
+    AppErr::new(
+        StatusCode::UNAUTHORIZED,
+        "login challenge is invalid or expired",
+    )
+    .with_code("login_challenge_invalid")
 }
 
 fn unix_seconds() -> Result<i64, AuthError> {

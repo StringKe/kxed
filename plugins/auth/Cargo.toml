@@ -28,6 +28,7 @@ humantime-serde = { workspace = true, default-features = true }
 jsonwebtoken = { version = "11.0.0", default-features = false, features = ["use_pem"] }
 kxed-core.workspace = true
 kxed-plugin-seaorm = { workspace = true, optional = true }
+kxed-plugin-security.workspace = true
 kxed-plugin-session = { workspace = true, default-features = true, optional = true }
 percent-encoding = { workspace = true, default-features = true }
 ring = { workspace = true, default-features = true }

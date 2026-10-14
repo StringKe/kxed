@@ -313,7 +313,7 @@ async fn publish(ctx: AppCtx, Path(id): Path<u64>) -> Result<&'static str, AppEr
 }
 ```
 
-The payload carries the guard, subject, tenant, scheme and metadata; the authentication session is not written, and the Task's decision does not recheck logout or revocation. When the account state at execution time must count, the Task looks the account up again by `who.subject()`. `Identity` cannot be deserialized, so a request body type that contains it does not compile: there it would be an identity the client claims for itself. `TaskIdentity` likewise belongs only in Task and Resident payloads.
+The payload carries the guard, subject, tenant, scheme and metadata; the authentication session is not written, and the Task's decision does not recheck logout or revocation. When the account state at execution time must count, the Task looks the account up again by `who.subject()`. An identity in a request body is one the client claims for itself: `Identity` cannot be deserialized, so a request body type that contains it does not compile, and `TaskIdentity` reads back only while the framework decodes a Task or Resident payload. When a Task struct doubles as a `Json<..>` request body, the request is rejected while decoding, so give the request body its own struct without the identity.
 
 A Livecell page writes `self.app.authorize(viewer, "update", &post).await?`, and a Fly Resource's `access` returns `self.app.record_access(viewer, &post).await` once the record is loaded, so the same Policy is not written twice. Return `AppErr::not_found()` from a handler's not-found branch so a hidden object and a missing one answer identically.
 
@@ -393,6 +393,6 @@ When the `kxed` scheme has no `secret`, the key is derived from this application
 ## Reference
 
 - [`AUTH.md`](../../AUTH.md): browser cookie login, the boundary between JWT and stateful tokens, and the revocation contract
-- [JSON two-step login in the auth README](../../../plugins/auth/README.md#json-两步登录): password plus TOTP or a recovery code without Fly
+- [JSON two-step login in the auth README](../../../plugins/auth/README.md#json-两步登录): password plus TOTP or a recovery code for SPAs and mobile apps; the challenge is bound to the security stamp and the second step is limited per account, and accounts kept by Fly use `FlySecondFactors`
 - [Audit fields](../../AUDIT.md): actor ids and `audit.actor_id_type`
 - [fly-tenant example](../../../examples/fly-tenant/README.md): a multi-tenant back office with password plus TOTP login

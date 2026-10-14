@@ -83,6 +83,8 @@ start 时在 `SeaOrmPlugin` 的库上建认证记录（`kxed_auth_subjects`、`k
 
 账户 guard 的角色就是当前租户的成员角色：`FlyAccounts` 实现 `GuardAccess`，入口缺省把它挂到账户 guard 上，`ctx.require_role("admin").await?` 判的是当前租户里的角色。没选租户或不是成员时没有角色，每次检查都重读成员表，移出租户或改角色在下一次检查时生效。业务 service 要按角色判定行级权限时调 `FlyAccounts::member_role(&viewer)`，返回 `Option<String>`。
 
+同一批账户也给 SPA 或移动端开 JSON 登录时，第二步用 auth 的 `ctx.two_factor_login()?`（写法见 [auth README](../plugins/auth/README.md#json-两步登录)），账户存取用 start 时发布到 AppState 的 `FlySecondFactors`：`pending.verify(&*ctx.require_state::<FlySecondFactors>()?, code)` 读写的就是网页登录用的安全戳、TOTP 密钥、step 与恢复码，停用账户的 challenge 随之作废。密码那一步调 `factors.service().login(username, password, source)`（`AccountService::login`，与网页登录共用库内限流），返回的 `AccountPrincipal` 转成 `AuthPrincipal` 时带上它的 `security_stamp`。JSON 入口的失败按 `SECOND_FACTOR_QUOTA` 计数，与网页挑战码的库内计数分开，同一账户两个入口都开放时每个窗口合计最多 10 次。自己构造 service 的应用用 `FlySecondFactors::new(service)` 包一份同库的 `SeaOrmAccountService` 再发布。
+
 `FlyDatabaseAccountPlugin` 另有两个 builder，对应 `AuthPlugin` 的同名 builder；`FlyAccountPlugin::new` 返回的类型没有它们，写在它上面编译失败：
 
 - `with_access(source)` 用自己的角色与权限来源（实现 `GuardAccess` 的值）替换成员角色，`require_role`、`require_permission` 与 `AuthorizationPlugin` 从这里取授权，不另注册 `AuthPlugin`。

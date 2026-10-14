@@ -39,15 +39,32 @@ pub(super) async fn consume_code<C: ConnectionTrait>(
         let Some(step) = codes::matching_step(secret, code, now()) else {
             return Ok(false);
         };
-        let advanced = user::Entity::update_many()
-            .col_expr(user::Column::TotpLastStep, step.into())
-            .filter(user::Column::Id.eq(id))
-            .filter(user::Column::TotpLastStep.lt(step))
-            .exec(db)
-            .await
-            .map_err(unavailable)?;
-        return Ok(advanced.rows_affected == 1);
+        return advance_step(db, id, step).await;
     }
+    consume_recovery(db, id, code).await
+}
+
+/// 只在已存 step 早于 `step` 时写入；并发提交同一个码时只有一条 UPDATE 改到行。
+pub(super) async fn advance_step<C: ConnectionTrait>(
+    db: &C,
+    id: i64,
+    step: i64,
+) -> Result<bool, AccountError> {
+    let advanced = user::Entity::update_many()
+        .col_expr(user::Column::TotpLastStep, step.into())
+        .filter(user::Column::Id.eq(id))
+        .filter(user::Column::TotpLastStep.lt(step))
+        .exec(db)
+        .await
+        .map_err(unavailable)?;
+    Ok(advanced.rows_affected == 1)
+}
+
+pub(super) async fn consume_recovery<C: ConnectionTrait>(
+    db: &C,
+    id: i64,
+    code: &str,
+) -> Result<bool, AccountError> {
     if !codes::is_recovery_code(code) {
         return Ok(false);
     }

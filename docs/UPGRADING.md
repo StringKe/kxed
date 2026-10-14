@@ -24,7 +24,7 @@
 | Presence | [topic-members-busy](#topic-members-busy)、[channel-rules](#channel-rules)、[presence-tracking](#presence-tracking)、[presence-diff](#presence-diff)、[presence-resync](#presence-resync) |
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind)、[fabric-standalone-key](#fabric-standalone-key)、[node-stat-kind](#node-stat-kind) |
-| Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result)、[guard-access-async](#guard-access-async)、[require-identity-async](#require-identity-async)、[auth-store-async](#auth-store-async)、[session-backend-async](#session-backend-async)、[backend-explicit](#backend-explicit)、[session-database-one-way](#session-database-one-way)、[session-key-digest](#session-key-digest)、[auth-token-default-abilities](#auth-token-default-abilities)、[authz-path-methods](#authz-path-methods)、[session-cookie-app-key](#session-cookie-app-key)、[auth-remember-hash](#auth-remember-hash)、[webhook-schemes](#webhook-schemes)、[task-identity](#task-identity)、[totp-verify-last-step](#totp-verify-last-step)、[webhook-once](#webhook-once)；已并入 require-identity-async 的 [ws-identity-revalidation](#ws-identity-revalidation)、[identity-revalidation-initiator](#identity-revalidation-initiator)；已并入 session-database-one-way 的 [session-backend-database](#session-backend-database) |
+| Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result)、[guard-access-async](#guard-access-async)、[require-identity-async](#require-identity-async)、[auth-store-async](#auth-store-async)、[session-backend-async](#session-backend-async)、[backend-explicit](#backend-explicit)、[session-database-one-way](#session-database-one-way)、[session-key-digest](#session-key-digest)、[auth-token-default-abilities](#auth-token-default-abilities)、[authz-path-methods](#authz-path-methods)、[session-cookie-app-key](#session-cookie-app-key)、[auth-remember-hash](#auth-remember-hash)、[webhook-schemes](#webhook-schemes)、[task-identity](#task-identity)、[totp-verify-last-step](#totp-verify-last-step)、[webhook-once](#webhook-once)、[task-identity-payload-only](#task-identity-payload-only)、[second-factor-security-stamp](#second-factor-security-stamp)；已并入 require-identity-async 的 [ws-identity-revalidation](#ws-identity-revalidation)、[identity-revalidation-initiator](#identity-revalidation-initiator)；已并入 session-database-one-way 的 [session-backend-database](#session-backend-database) |
 | Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-upload-detected-type](#livecell-upload-detected-type)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async)、[fly-new-account-path](#fly-new-account-path)、[fly-terminal-prompt](#fly-terminal-prompt)、[livecell-forward-command-process](#livecell-forward-command-process)、[account-admin-async](#account-admin-async)、[fly-admin](#fly-admin)、[account-error-variants](#account-error-variants)、[fly-seaorm-entry](#fly-seaorm-entry)、[livecell-one-way](#livecell-one-way)、[fly-totp-app-key](#fly-totp-app-key)、[livecell-upload-token-app-key](#livecell-upload-token-app-key)、[account-admin-rekey-totp](#account-admin-rekey-totp)；已并入 account-admin-async 的 [account-admin-set-password](#account-admin-set-password)、[account-admin-roster](#account-admin-roster)；已并入 fly-admin 的 [fly-member-role](#fly-member-role)、[fly-admin-outcomes](#fly-admin-outcomes)、[fly-admin-name-rules](#fly-admin-name-rules)、[fly-require-admin](#fly-require-admin) |
 
 ## dependency-patches
@@ -6124,4 +6124,54 @@ rg -n 'kxed_task_unexplained_total' -g '*.yaml' -g '*.yml' -g '*.json'
 
 ```bash
 rg -n 'first_delivery|impl WebhookSource|webhooks\.[a-z_]+\.scheme|WEBHOOKS__.*__SCHEME' -g '*.rs' -g '*.toml' -g '*.env' -g '*.yaml'
+```
+
+## task-identity-payload-only
+
+引入提交：Unreleased
+
+`TaskIdentity` 只在框架解 Task 输入、Resident 消息与 Resident 调用的 payload 时能反序列化。以前它公开实现 `Deserialize`，Task 结构体兼作 `Json<..>` 请求体时客户端能在请求里自报 guard、subject 与 tenant，再经 `ctx.authorize_as(&self.who, ..)` 按伪造的身份判定。现在请求体、Event payload 与应用自己的 `serde_json::from_*` 里出现它都解码失败，请求返回 4xx；Task 里的写法与已写进 Task 存储的记录不变。
+
+```bash
+rg -n 'TaskIdentity' -g '*.rs'
+```
+
+改前：
+
+```rust,ignore
+async fn publish(ctx: AppCtx, Json(task): Json<PublishPost>) -> Result<&'static str, AppErr> {
+    ctx.submit(task).await?;
+    Ok("queued")
+}
+```
+
+改后：
+
+```rust,ignore
+#[derive(Deserialize)]
+struct PublishRequest {
+    post_id: u64,
+}
+
+async fn publish(ctx: AppCtx, Json(body): Json<PublishRequest>) -> Result<&'static str, AppErr> {
+    let who = ctx.require_identity().await?;
+    ctx.submit(PublishPost { who: who.for_task(), post_id: body.post_id }).await?;
+    Ok("queued")
+}
+```
+
+## second-factor-security-stamp
+
+引入提交：Unreleased
+
+JSON 两步登录的 challenge 带上签发时 principal 的安全戳，`PendingLogin::verify` 先与账户当前的戳比对，不一致返回 401 `login_challenge_invalid`；`into_principal()` 带回这个戳，不再是 `None`。第二步失败按 `SECOND_FACTOR_QUOTA`（每账户 300 秒 5 次）自动计数，满额 429 `rate_limited`，计数用 `SecurityPlugin` 发布的 `RateLimiter`，没装时按进程计数。账户在 Fly 的 `SeaOrmAccountService` 里时改用 `FlyAccountPlugin::seaorm` 发布的 `FlySecondFactors`。
+
+| 改动 | 迁移 |
+|---|---|
+| `SecondFactorAccounts` 新增必需方法 `security_stamp(subject)` | 返回账户当前的安全戳，账户已删除或停用时返回 `None`；不用安全戳的应用返回 `Ok(None)` |
+| `TwoFactorLogin::new(signer, guard)` 增加第三个参数 `RateLimiter` | 应用经 `ctx.two_factor_login()?` 取得时不用改；自己构造时传 `(*ctx.rate_limiter()?).clone()` 或 `RateLimiter::process_local()` |
+| 原来在 `into_principal()` 之后补 `with_security_stamp`、在 `verify` 失败时自己 `hit` 的代码 | 删掉：戳由 challenge 带回，计数由 `verify` 完成；`challenge(&principal)` 传入的 principal 要带上安全戳 |
+
+```bash
+rg -n 'SecondFactorAccounts|TwoFactorLogin::new|into_principal\(\)' -g '*.rs'
 ```
