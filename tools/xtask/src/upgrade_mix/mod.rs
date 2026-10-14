@@ -101,9 +101,13 @@ pub fn evidence(base: &str) -> Result<Evidence> {
         base != head,
         "--base resolves to HEAD {head}; give the previous closeout revision"
     );
+    let plan = verdict::expect(image::hello_version(&base)?, image::hello_version(&head)?);
+    // fly-tenant 的 image 只在逐台替换时用到。
     let missing: Vec<String> = [&base, &head]
         .into_iter()
-        .filter(|revision| !image::labelled(revision) || !fly::built(revision))
+        .filter(|revision| {
+            !image::labelled(revision) || (plan == Plan::Rolling && !fly::built(revision))
+        })
         .map(|revision| format!("cargo xtask upgrade-mix build {}", image::short(revision)))
         .collect();
     if !missing.is_empty() {
@@ -112,7 +116,6 @@ pub fn evidence(base: &str) -> Result<Evidence> {
             missing.join(" and ")
         )));
     }
-    let plan = verdict::expect(image::hello_version(&base)?, image::hello_version(&head)?);
     let base_has_ledger = image::has_path(&base, ledger::SOURCE);
     println!(
         "upgrade-mix base {} -> HEAD {}: {plan:?}, base ledger routes: {base_has_ledger}",
