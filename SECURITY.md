@@ -90,7 +90,11 @@ Security 在 `security.trusted_proxy.policy = "forwarded_headers"` 时用它算�
 
 ### 入站 webhook
 
-`VerifiedWebhook<S>` 按 `webhooks.<name>.scheme` 校验 Stripe、GitHub、Standard Webhooks 或 kxed 自有格式的 HMAC-SHA256 签名，常量时间比较，验过之前不解码 body；第三方格式的密钥必须显式配置，缺失或解不开时预检与启动都失败。带时间戳的格式拒绝与本机相差超过 5 分钟的请求，窗口内的重放不拦截。去重键只能取签名覆盖的内容：`VerifiedWebhook::replay_key()` 由签名前缀与 body 的 SHA-256 算出（Standard Webhooks 取已签的 `webhook-id`），`Cache::first_delivery(&hook)` 按 `replay_window()` 保留它，原样重放返回 `false`；多进程要用 Redis 后端的 cache。`X-GitHub-Delivery` 不在签名范围内，重放时可以随意改写，不能作去重键，只能识别 GitHub 自己的重投。GitHub 格式没有时间戳，同一份投递永远验得过，去重键只保留 72 小时（`UNTIMED_REPLAY_RETENTION`），更早截获的投递仍能重放，要挡住它时按 GitHub meta API 公布的 hooks 网段做来源白名单。对方重投（带时间戳的格式会重新签名）与业务幂等仍按 body 里的事件 id 去重。对方轮换密钥时旧值放进 `previous_secrets`，过渡期结束后删掉。格式见 [SPEC 的加密与签名](docs/SPEC.md#加密与签名)。
+`VerifiedWebhook<S>` 按来源类型声明的 `WebhookSource::SCHEME` 校验 Stripe、GitHub、Standard Webhooks 或 kxed 自有格式的 HMAC-SHA256 签名，常量时间比较，验过之前不解码 body；配置 `webhooks.<name>.scheme` 写成别的格式时请求返回 500，不会按错的格式验签。第三方格式的密钥必须显式配置，缺失或解不开时请求返回 500，配置里也写了 `scheme` 时预检与启动就失败。带时间戳的格式拒绝与本机相差超过 5 分钟的请求，窗口内的重放不拦截。对方轮换密钥时旧值放进 `previous_secrets`，过渡期结束后删掉。格式见 [SPEC 的加密与签名](docs/SPEC.md#加密与签名)。
+
+去重键只能取签名覆盖的内容：`VerifiedWebhook::replay_key()` 由签名前缀与 body 的 SHA-256 算出（Standard Webhooks 取已签的 `webhook-id`），`Cache::once(&hook, future)` 在处理成功后按 `replay_window()` 保留它，原样重放返回 `None`。处理返回 `Err`、panic 或请求被取消时撤销这个键，否则对方的重投会被当成重放吞掉：Standard Webhooks 与 GitHub 的重投与首次投递是同一个键，kxed 与 Stripe 格式重投时带新时间戳重新签名，换出新键。N>1 要用 Redis 后端的 cache 才是全集群去重；Redis 主从复制是异步的，主节点故障切换期间写入的键可能丢失，业务仍要按 body 里的事件 id 幂等。
+
+`X-GitHub-Delivery` 不在签名范围内，重放时可以随意改写，不能作去重键，只能识别 GitHub 自己的重投。GitHub 格式没有时间戳，同一份投递永远验得过，去重键只保留 72 小时（`UNTIMED_REPLAY_RETENTION`），更早截获的投递仍能重放，要挡住它时按 GitHub meta API 公布的 hooks 网段做来源白名单。
 
 ### 对象级授权与租户作用域
 

@@ -45,7 +45,7 @@ pub trait AppCtxCrypto {
 
     fn signer(&self) -> Result<Signer, AppErr>;
 
-    /// 来源 `S` 的验签与签名句柄，签名格式与密钥按配置 `webhooks.<S::NAME>`。
+    /// 来源 `S` 的验签与签名句柄，签名格式取 `S::SCHEME`，密钥按配置 `webhooks.<S::NAME>`。
     fn webhook<S: WebhookSource>(&self) -> Result<Webhook, AppErr>;
 }
 

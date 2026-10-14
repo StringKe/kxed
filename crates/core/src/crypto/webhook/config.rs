@@ -38,8 +38,9 @@ impl WebhooksConfig {
 
 #[derive(Deserialize)]
 pub(super) struct WebhookConfig {
+    /// 可选；格式由 [`super::WebhookSource::SCHEME`] 声明，写了就要与它相同，配置校验据此提前检查密钥。
     #[serde(default)]
-    pub(super) scheme: WebhookScheme,
+    pub(super) scheme: Option<WebhookScheme>,
     #[serde(default, deserialize_with = "optional_secret")]
     secret: Option<SecretString>,
     #[serde(default, deserialize_with = "secret_list")]
@@ -47,36 +48,33 @@ pub(super) struct WebhookConfig {
 }
 
 impl WebhookConfig {
-    /// `secret` 在前、`previous_secrets` 按配置顺序在后；没写 `secret` 时为空。
-    pub(super) fn keys(&self) -> Vec<Box<[u8]>> {
+    /// `secret` 在前、`previous_secrets` 按配置顺序在后；没写 `secret` 时为空，有一把按 `scheme` 解不开时为 `None`。
+    pub(super) fn keys(&self, scheme: WebhookScheme) -> Option<Vec<Box<[u8]>>> {
         self.secret
             .iter()
             .chain(&self.previous_secrets)
-            .filter_map(|secret| self.scheme.key(secret.expose_secret()))
+            .map(|secret| scheme.key(secret.expose_secret()))
             .collect()
     }
 
     /// 第三方签名格式的密钥只能来自对方，`app.key` 派生只服务同一应用内的 `kxed` 格式。
     fn check(&self) -> Result<(), String> {
         if self.secret.is_none() {
-            if self.scheme != WebhookScheme::Kxed {
+            if let Some(scheme) = self.scheme.filter(|scheme| *scheme != WebhookScheme::Kxed) {
                 return Err(format!(
-                    "scheme `{}` requires secret: only the kxed scheme derives its key from app.key",
-                    self.scheme
+                    "scheme `{scheme}` requires secret: only the kxed scheme derives its key from app.key"
                 ));
             }
             if !self.previous_secrets.is_empty() {
                 return Err("previous_secrets requires secret: previous secrets only verify, so a current secret must sign".to_owned());
             }
         }
-        let configured = usize::from(self.secret.is_some()) + self.previous_secrets.len();
-        if self.keys().len() != configured {
-            return Err(format!(
-                "secret and previous_secrets must be base64 after the optional `whsec_` prefix for scheme `{}`",
-                self.scheme
-            ));
+        match self.scheme {
+            Some(scheme) if self.keys(scheme).is_none() => Err(format!(
+                "secret and previous_secrets must be base64 after the optional `whsec_` prefix for scheme `{scheme}`"
+            )),
+            _ => Ok(()),
         }
-        Ok(())
     }
 }
 

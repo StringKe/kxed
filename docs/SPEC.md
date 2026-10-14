@@ -900,9 +900,9 @@ HTTP/2（feature `http2`）由 `server.http.h2.enabled` 打开，只作用于公
 
 `require_signature()` 是路由 layer，校验请求的原始 URI。`Cookies` extractor 提供 `add`、`remove`、`get` 及其 signed、private 变体，未写的属性缺省为 `Path=/`、`HttpOnly`、`SameSite=Lax`；写入由框架 HTTP pipeline 的 `CookieLayer` 转成 `Set-Cookie`。格式、密钥派生与轮换见 [crypto README](../crates/core/src/crypto/README.md)。
 
-入站 webhook 用 handler 参数 `VerifiedWebhook<S>` 验签，`S` 是实现 `WebhookSource` 的类型，`S::NAME` 选配置 `webhooks.<name>`：
+入站 webhook 用 handler 参数 `VerifiedWebhook<S>` 验签，`S` 是实现 `WebhookSource` 的类型，`S::NAME` 选配置 `webhooks.<name>`，`S::SCHEME` 声明签名格式：
 
-- 格式：`webhooks.<name>.scheme` 取 `WebhookScheme`，MAC 都是 HMAC-SHA256：
+- 格式：`S::SCHEME` 取 `WebhookScheme`，缺省 `kxed`；配置 `webhooks.<name>.scheme` 可选，写了就要与 `S::SCHEME` 相同，不同时请求返回 500 `webhook_scheme_mismatch`。MAC 都是 HMAC-SHA256：
 
   | `scheme` | 头 | MAC 输入 | 密钥 |
   |---|---|---|---|
@@ -911,8 +911,8 @@ HTTP/2（feature `http2`）由 `server.http.h2.enabled` 打开，只作用于公
   | `github` | `X-Hub-Signature-256: sha256=<hex>`，没有时间戳 | `{body}` | `secret` 原文 |
   | `standard_webhooks` | `webhook-id`、`webhook-timestamp`、`webhook-signature: v1,<base64>`（空格分隔多个），`webhook-signature` 缺失时读 `svix-` 前缀的三个头 | `{id}.{timestamp}.{body}` | `secret` 去掉 `whsec_` 后按 base64 解码 |
 - 校验：常量时间比较，先验签名再看时间；带时间戳的格式与本机相差超过 `WEBHOOK_TOLERANCE`（5 分钟）按过期拒绝，前后两个方向都算，同名头出现多次也拒绝。窗口内的重放不拦截。
-- 去重：`replay_key()` 是 `webhook:<NAME>:` 加 SHA-256 十六进制，`standard_webhooks` 摘要已签的 `webhook-id`，其余格式摘要 MAC 输入（签名前缀与 body），未签名的头不参与；`replay_window()` 是它要保留的时长，带时间戳的格式 600 秒，`github` 为 `UNTIMED_REPLAY_RETENTION`（72 小时）。kxed-plugin-cache 的 `Cache::first_delivery(&hook)` 首次见到返回 `true`，原样重放返回 `false`；对方重投与业务幂等仍按事件 id。
-- 密钥：`webhooks.<name>.secret` 签发，它与 `previous_secrets` 都用来验证。`kxed` 以外的格式必须写 `secret`，`standard_webhooks` 的密钥必须能解码，否则 `config check` 与启动失败，错误不含密钥原文。`kxed` 格式没写时从 `app.key` 按用途 `webhook <name>` 派生，`app.previous_keys` 的派生结果也接受；派生只用于同一应用的进程之间，跨应用配显式 `secret`，不共用 `app.key`。
+- 去重：`replay_key()` 是 `webhook:<NAME>:` 加 SHA-256 十六进制，`standard_webhooks` 摘要已签的 `webhook-id`，其余格式摘要 MAC 输入（签名前缀与 body），未签名的头不参与；`replay_window()` 是它要保留的时长，带时间戳的格式 600 秒，`github` 为 `UNTIMED_REPLAY_RETENTION`（72 小时）。kxed-plugin-cache 的 `Cache::once(&hook, future)` 首次见到时运行 `future`，成功返回 `Ok(Some(..))` 并保留键；重放返回 `Ok(None)`，处理中到达的同一份投递也按重放返回；`future` 返回 `Err`、panic 或请求被取消时撤销键，对方原样重投会再处理。`standard_webhooks` 与 `github` 的重投与首次投递是同一个键，`kxed` 与 `stripe` 重投时带新时间戳，键随之变化。N>1 要用 Redis 后端的 cache 才是全集群去重；Redis 主节点故障切换期间写入的键可能丢失，业务仍按事件 id 幂等。
+- 密钥：`webhooks.<name>.secret` 签发，它与 `previous_secrets` 都用来验证。`kxed` 以外的格式必须写 `secret`，`standard_webhooks` 的密钥必须能解码：配置里写了 `scheme` 时 `config check` 与启动就失败，只在代码里声明时请求返回 500 `webhook_secret_invalid`，错误都不含密钥原文。`kxed` 格式没写时从 `app.key` 按用途 `webhook <name>` 派生，`app.previous_keys` 的派生结果也接受；派生只用于同一应用的进程之间，跨应用配显式 `secret`，不共用 `app.key`。
 - 取用：验过之后用 `body()`、`into_body()` 或 `json::<T>()` 取内容，`json` 解码失败是 400 `invalid_json`。`ctx.webhook::<S>()?` 返回同一份 `Webhook`，`sign(body)` 按本格式为出站请求生成签名头（`standard_webhooks` 另生成随机 `webhook-id`），`verify(headers, body)` 与 extractor 是同一个校验；`Webhook::new(scheme, secret)` 在测试里模拟对方投递，密钥为空或解不开时返回 `InvalidWebhookSecret`，`?` 把它转成 500 `webhook_secret_invalid`。`WebhookScheme` 是 `#[non_exhaustive]`。
 
 | 来源 | HTTP 状态 | code |
@@ -922,7 +922,8 @@ HTTP/2（feature `http2`）由 `server.http.h2.enabled` 打开，只作用于公
 | `SignatureError::Unsignable`：签发的 URL 或载荷不能签名 | 500 | `signature_unsignable` |
 | `CryptoError::Encode`：明文不能序列化 | 500 | `encrypt_failed` |
 | `CryptoError::Random`：取不到系统随机数，`NotExecuted` 可重试 | 503 | `random_unavailable` |
-| `InvalidWebhookSecret`：`Webhook::new` 的密钥为空或解不开，响应不回显密钥 | 500 | `webhook_secret_invalid` |
+| `InvalidWebhookSecret`：`Webhook::new` 的密钥为空或解不开，或 `kxed` 以外格式的来源没配置 `secret`、`secret` 解不开，响应不回显密钥 | 500 | `webhook_secret_invalid` |
+| 配置 `webhooks.<name>.scheme` 与 `WebhookSource::SCHEME` 不同 | 500 | `webhook_scheme_mismatch` |
 | 未配置 `app.key` 时调用 `ctx.crypto()`、`ctx.signer()`、`add_signed`、`add_private`，请求经过 `require_signature()`，或 webhook 来源既没有 `secret` 也没有 `app.key` | 500 | `app_key_missing` |
 | `Cookies` 所在的 Router 没有经过 `CookieLayer` | 500 | `cookies_unavailable` |
 

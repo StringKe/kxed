@@ -1,4 +1,4 @@
-use super::tests::{configured, deliver, AT, BODY};
+use super::tests::{configured, deliver_to, Billing, AT, BODY};
 use super::*;
 use crate::StatusCode;
 use axum::http::HeaderValue;
@@ -177,30 +177,85 @@ fn every_scheme_verifies_what_it_signs_and_rejects_other_schemes_and_secrets() {
     );
 }
 
+pub(super) struct StripeBilling;
+pub(super) struct GithubBilling;
+pub(super) struct StandardBilling;
+
+impl WebhookSource for StripeBilling {
+    const NAME: &'static str = "billing";
+    const SCHEME: WebhookScheme = WebhookScheme::Stripe;
+}
+
+impl WebhookSource for GithubBilling {
+    const NAME: &'static str = "billing";
+    const SCHEME: WebhookScheme = WebhookScheme::Github;
+}
+
+impl WebhookSource for StandardBilling {
+    const NAME: &'static str = "billing";
+    const SCHEME: WebhookScheme = WebhookScheme::StandardWebhooks;
+}
+
+/// 只经环境变量注入 `secret` 时格式取源类型声明的 `SCHEME`；配置再写一遍相同的 `scheme` 也行，写成别的格式是 500。
+async fn declared_scheme_is_used<S: WebhookSource>() {
+    let secret = secret_for(S::SCHEME);
+    let sender = Webhook::new(S::SCHEME, secret).unwrap();
+    let admitted = (StatusCode::OK, "invoice.paid".to_owned());
+    let secret_only = configured(&[("webhooks.billing.secret", secret)]);
+    assert_eq!(
+        deliver_to::<S>(&secret_only, sender.sign(BODY), BODY).await,
+        admitted
+    );
+    let kxed = Webhook::new(WebhookScheme::Kxed, secret).unwrap();
+    assert_eq!(
+        deliver_to::<S>(&secret_only, kxed.sign(BODY), BODY).await,
+        (StatusCode::FORBIDDEN, "invalid_signature".to_owned())
+    );
+    let repeated = configured(&[
+        ("webhooks.billing.scheme", S::SCHEME.as_str()),
+        ("webhooks.billing.secret", secret),
+    ]);
+    assert_eq!(
+        deliver_to::<S>(&repeated, sender.sign(BODY), BODY).await,
+        admitted
+    );
+    let other = configured(&[
+        ("webhooks.billing.scheme", "kxed"),
+        ("webhooks.billing.secret", secret),
+    ]);
+    assert_eq!(
+        deliver_to::<S>(&other, sender.sign(BODY), BODY).await,
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "webhook_scheme_mismatch".to_owned()
+        )
+    );
+    let missing = configured(&[]);
+    assert_eq!(
+        deliver_to::<S>(&missing, sender.sign(BODY), BODY).await,
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "webhook_secret_invalid".to_owned()
+        )
+    );
+}
+
 #[tokio::test]
-async fn configured_scheme_selects_the_provider_format_for_the_extractor() {
-    let rejected = (StatusCode::FORBIDDEN, "invalid_signature".to_owned());
-    for scheme in [
-        WebhookScheme::Stripe,
-        WebhookScheme::Github,
-        WebhookScheme::StandardWebhooks,
-    ] {
-        let secret = secret_for(scheme);
-        let ctx = configured(&[
-            ("webhooks.billing.scheme", scheme.as_str()),
-            ("webhooks.billing.secret", secret),
-        ]);
-        let sender = Webhook::new(scheme, secret).unwrap();
-        assert_eq!(
-            deliver(&ctx, sender.sign(BODY), BODY).await,
-            (StatusCode::OK, "invoice.paid".to_owned()),
-            "{scheme}"
-        );
-        let kxed = Webhook::new(WebhookScheme::Kxed, secret).unwrap();
-        assert_eq!(
-            deliver(&ctx, kxed.sign(BODY), BODY).await,
-            rejected,
-            "{scheme}"
-        );
-    }
+async fn declared_scheme_selects_the_provider_format_and_a_different_configured_scheme_fails() {
+    declared_scheme_is_used::<StripeBilling>().await;
+    declared_scheme_is_used::<GithubBilling>().await;
+    declared_scheme_is_used::<StandardBilling>().await;
+    let stripe = configured(&[
+        ("webhooks.billing.scheme", "stripe"),
+        ("webhooks.billing.secret", "whsec_shared"),
+    ]);
+    let sender = Webhook::new(WebhookScheme::Stripe, "whsec_shared").unwrap();
+    assert_eq!(
+        deliver_to::<Billing>(&stripe, sender.sign(BODY), BODY).await,
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "webhook_scheme_mismatch".to_owned()
+        ),
+        "a source without SCHEME is kxed"
+    );
 }

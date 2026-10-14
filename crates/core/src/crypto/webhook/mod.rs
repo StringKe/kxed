@@ -33,9 +33,10 @@ pub const UNTIMED_REPLAY_RETENTION: Duration = Duration::from_secs(72 * 3_600);
 const DERIVED_SECRET_BYTES: usize = 32;
 const MAX_TIMESTAMP_DIGITS: usize = 20;
 
-/// 一个 webhook 来源：`NAME` 选配置 `webhooks.<NAME>`，也是 `kxed` 格式从 `app.key` 派生密钥的用途。
+/// 一个 webhook 来源：`NAME` 选配置 `webhooks.<NAME>`，也是 `kxed` 格式从 `app.key` 派生密钥的用途；`SCHEME` 是对方的签名格式。
 pub trait WebhookSource: Send + Sync + 'static {
     const NAME: &'static str;
+    const SCHEME: WebhookScheme = WebhookScheme::Kxed;
 }
 
 /// 密钥为空，或 `standard_webhooks` 的密钥去掉 `whsec_` 后不是 base64。
@@ -171,17 +172,29 @@ impl Webhook {
     }
 }
 
-/// 写了 `webhooks.<NAME>.secret` 时用它与 `previous_secrets`；`kxed` 格式没写时从 `app.key` 与 `app.previous_keys`
-/// 按用途 `webhook <NAME>` 派生，两者都没有返回 500 `app_key_missing`。其他格式缺密钥在配置校验时就失败。
+/// 格式取 `S::SCHEME`，配置写了不同的 `scheme` 返回 500 `webhook_scheme_mismatch`。写了 `secret` 时用它与 `previous_secrets`；
+/// `kxed` 格式没写时从 `app.key` 与 `app.previous_keys` 按用途 `webhook <NAME>` 派生，两者都没有返回 500 `app_key_missing`；
+/// 其他格式缺密钥或解不开返回 500 `webhook_secret_invalid`，配置里写了 `scheme` 时配置校验就失败。
 pub(super) fn resolve<S: WebhookSource>(ctx: &AppCtx) -> Result<Webhook, AppErr> {
     let webhooks = ctx.config::<WebhooksConfig>().map_err(AppErr::internal)?;
     let source = webhooks.source(S::NAME);
-    let scheme = source.map_or(WebhookScheme::Kxed, |source| source.scheme);
-    let secrets = match source.map(|source| source.keys()) {
-        Some(keys) if !keys.is_empty() => keys,
-        _ => derived_secrets(ctx, S::NAME)?,
+    if let Some(configured) = source.and_then(|source| source.scheme) {
+        if configured != S::SCHEME {
+            return Err(AppErr::internal(format!(
+                "webhooks.{name}.scheme is `{configured}` but WebhookSource `{name}` declares SCHEME `{}`; remove the configured scheme or make the two equal",
+                S::SCHEME,
+                name = S::NAME
+            ))
+            .with_code("webhook_scheme_mismatch"));
+        }
+    }
+    let secrets = match source.map(|source| source.keys(S::SCHEME)) {
+        Some(Some(keys)) if !keys.is_empty() => keys,
+        Some(None) => return Err(InvalidWebhookSecret.into()),
+        _ if S::SCHEME == WebhookScheme::Kxed => derived_secrets(ctx, S::NAME)?,
+        _ => return Err(InvalidWebhookSecret.into()),
     };
-    Ok(Webhook::with_secrets(scheme, secrets))
+    Ok(Webhook::with_secrets(S::SCHEME, secrets))
 }
 
 fn derived_secrets(ctx: &AppCtx, name: &str) -> Result<Vec<Box<[u8]>>, AppErr> {

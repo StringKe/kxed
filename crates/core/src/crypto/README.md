@@ -75,7 +75,7 @@ MAC 输入的每个字段带 8 字节长度前缀，并以用途域名开头（`
 
 `VerifiedWebhook<S>` 是 handler 参数，`S: WebhookSource` 的 `NAME` 选配置 `webhooks.<name>`。它读完原始 body（受 `server.http.max_body_bytes` 约束）后验签，验过才交给 handler；`json::<T>()` 在验签之后才解码，不信任的字节不会先进 serde。
 
-`webhooks.<name>.scheme`（`WebhookScheme`）选格式，MAC 都是 HMAC-SHA256，时间戳都是十进制 Unix 秒，只收数字，最多 20 位：
+`S::SCHEME`（`WebhookScheme`，缺省 `kxed`）选格式。配置 `webhooks.<name>.scheme` 可选，写了就要与 `S::SCHEME` 相同，不同时请求返回 500 `webhook_scheme_mismatch`；写了它，`config check` 才能提前检查第三方格式缺 `secret` 或解不开，否则这两种情况在请求时返回 500 `webhook_secret_invalid`。MAC 都是 HMAC-SHA256，时间戳都是十进制 Unix 秒，只收数字，最多 20 位：
 
 | `scheme` | 签名头 | MAC 输入 | 密钥 |
 | --- | --- | --- | --- |
@@ -86,9 +86,11 @@ MAC 输入的每个字段带 8 字节长度前缀，并以用途域名开头（`
 
 先用常量时间比较验 MAC，再看时间戳与本机时间的差，超过 `WEBHOOK_TOLERANCE`（300 秒）按过期拒绝，前后两个方向都算，`github` 没有时间戳不做这一步；缺头、同名头出现多次、签名不符与过期都是 403 `invalid_signature`。窗口内的重放不拦截。
 
-去重键 `replay_key()` 是 `webhook:<NAME>:` 加一段 SHA-256 十六进制，只取签名覆盖的内容：`standard_webhooks` 取已签的 `webhook-id`，对方重投同一消息时不变；其余格式取 MAC 输入（上表的前缀与 body）。未签名的头（例如 `X-GitHub-Delivery`）不参与，改写它们不会换出新键。`replay_window()` 是这个键需要保留的时长：带时间戳的格式 600 秒（2 × `WEBHOOK_TOLERANCE`），之后同一份投递已按过期拒绝；`github` 没有时间窗，取 `UNTIMED_REPLAY_RETENTION`（72 小时），更早的重放挡不住。kxed-plugin-cache 的 `Cache::first_delivery(&hook)` 用 `insert_if_absent` 按这两个值记下投递。`kxed` 与 `stripe` 重投时带新时间戳重新签名，键随之变化，业务幂等仍按事件 id；`github` 的重投与重放签名相同，按同一份投递处理，处理失败时 `invalidate(hook.replay_key())` 后对方重投才会再处理。
+去重键 `replay_key()` 是 `webhook:<NAME>:` 加一段 SHA-256 十六进制，只取签名覆盖的内容：`standard_webhooks` 取已签的 `webhook-id`，对方重投同一消息时不变；其余格式取 MAC 输入（上表的前缀与 body）。未签名的头（例如 `X-GitHub-Delivery`）不参与，改写它们不会换出新键。`replay_window()` 是这个键需要保留的时长：带时间戳的格式 600 秒（2 × `WEBHOOK_TOLERANCE`），之后同一份投递已按过期拒绝；`github` 没有时间窗，取 `UNTIMED_REPLAY_RETENTION`（72 小时），更早的重放挡不住。
 
-`InvalidWebhookSecret`（`Webhook::new` 的密钥为空或解不开）能用 `?` 转成 500 `webhook_secret_invalid`，响应不回显密钥。`WebhookScheme` 标了 `#[non_exhaustive]`，新增格式不是破坏性变化。
+kxed-plugin-cache 的 `Cache::once(&hook, future)` 用 `insert_if_absent` 按这两个值占下键再运行 `future`，`future` 返回 `Err`、panic 或被取消时撤销键。`standard_webhooks` 与 `github` 的重投与首次投递是同一个键，靠撤销才能再处理；`kxed` 与 `stripe` 重投时带新时间戳重新签名，键随之变化。N>1 要用 Redis 后端；主节点故障切换期间写入的键可能丢失，业务幂等仍按事件 id。
+
+`InvalidWebhookSecret`（`Webhook::new` 的密钥为空或解不开，或来源缺 `secret`、`secret` 解不开）能用 `?` 转成 500 `webhook_secret_invalid`，响应不回显密钥。`WebhookScheme` 标了 `#[non_exhaustive]`，新增格式不是破坏性变化。
 
 `secret` 签发，它与 `previous_secrets` 都用来验证，对方轮换时旧值放进 `previous_secrets`。`kxed` 以外的格式没有 `secret`、`previous_secrets` 没有 `secret`、`standard_webhooks` 的密钥解不开，都在 `config check` 与启动时同样被拒绝，错误不回显密钥。只有 `kxed` 格式在没写 `secret` 时从 `app.key` 派生：用 `app.key` 的派生结果签发，`app.key` 与 `app.previous_keys` 的派生结果都用来验证；派生密钥只用于同一应用的进程之间，跨应用配显式 `secret`，不为此共用 `app.key`。
 

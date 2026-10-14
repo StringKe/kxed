@@ -1,3 +1,4 @@
+use super::scheme_tests::StripeBilling;
 use super::*;
 use crate::crypto::{AppCtxCrypto, MIN_APP_KEY_BYTES};
 use crate::plugin::AppState;
@@ -15,7 +16,7 @@ pub(super) const AT: u64 = 1_800_000_000;
 pub(super) const BODY: &[u8] = br#"{"id":"evt_1","type":"invoice.paid"}"#;
 const ID: &str = "msg_1";
 
-struct Billing;
+pub(super) struct Billing;
 
 impl WebhookSource for Billing {
     const NAME: &'static str = "billing";
@@ -260,7 +261,7 @@ fn environment_secret_overrides_the_config_file() {
         .read_dotenv(true)
         .load()
         .unwrap();
-    let webhook = context(repository).webhook::<Billing>().unwrap();
+    let webhook = context(repository).webhook::<StripeBilling>().unwrap();
     assert_eq!(webhook.scheme(), WebhookScheme::Stripe);
     let issued = Webhook::new(WebhookScheme::Stripe, "from-env")
         .unwrap()
@@ -268,12 +269,16 @@ fn environment_secret_overrides_the_config_file() {
     assert_eq!(webhook.verify_at(&issued, BODY, AT), Ok(Some(AT)));
 }
 
-async fn receive(hook: VerifiedWebhook<Billing>) -> Result<String, AppErr> {
+async fn receive<S: WebhookSource>(hook: VerifiedWebhook<S>) -> Result<String, AppErr> {
     let event: serde_json::Value = hook.json()?;
     Ok(event["type"].as_str().unwrap_or_default().to_owned())
 }
 
-pub(super) async fn deliver(
+async fn deliver(ctx: &AppCtx, headers: HeaderMap, body: &'static [u8]) -> (StatusCode, String) {
+    deliver_to::<Billing>(ctx, headers, body).await
+}
+
+pub(super) async fn deliver_to<S: WebhookSource>(
     ctx: &AppCtx,
     headers: HeaderMap,
     body: &'static [u8],
@@ -285,7 +290,7 @@ pub(super) async fn deliver(
     request
         .extensions_mut()
         .insert(RequestContext::new("request", ctx.app_state()));
-    let routes = Router::new().route("/hooks/billing", post(receive));
+    let routes = Router::new().route("/hooks/billing", post(receive::<S>));
     let response = routes.oneshot(request).await.unwrap();
     let status = response.status();
     let code = response

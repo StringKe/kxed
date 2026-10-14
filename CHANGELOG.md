@@ -270,6 +270,7 @@
 - presence channel 收不下 `presence_diff` 的连接、合计超过 256KiB 的 diff 与投递积压超过 16384 条的 topic 改发一帧 `presence_state`，连接不关闭，等出站预算满 120s 才按慢读关闭；`TopicPresenceListener` 新增必须实现的 `presence_resync`，成员变化由 `PresenceRuntime::run` 的投递任务交出，订阅请求与对端帧接纳不再替别人扇出。见 [presence-resync](docs/UPGRADING.md#presence-resync)。
 - Task 信封格式升到 5：请求作用域里提交的 Task 记录带上发起请求的 request id，执行的 `task.attempt` span 带 `request_id` 字段；新旧 binary 互相读不了对方格式的记录，按无法解释处理。见 [task-envelope-request-id](docs/UPGRADING.md#task-envelope-request-id)。
 - Task 领到执行信封格式与本 binary 不同的记录时不执行、不计 attempt、不结算，租约到期后交给其他进程，计入 `kxed_task_unexplained_total{outcome="foreign_format"}` 并写 error 日志，原来累计 5 次领取后结算为 `Failed`；格式号公开为 `kxed_task::storage::ENVELOPE_FORMAT`，`cargo xtask upgrade-mix` 在它与 `HELLO_VERSION` 任一不同时整批替换，部署文档把信封格式变化列入不能滚动的条件。见 [task-envelope-foreign-format](docs/UPGRADING.md#task-envelope-foreign-format)。
+- webhook 去重：`Cache::first_delivery(&hook)` 删除，改为 `Cache::once(&hook, future)`，处理成功才保留去重键，`future` 返回 `Err`、panic 或请求被取消时自动撤销，对方原样重投会再处理；webhook 签名格式改由 `WebhookSource::SCHEME` 声明（缺省 `Kxed`），配置 `webhooks.<name>.scheme` 变为可选，写了与 `SCHEME` 不同时请求返回 500 `webhook_scheme_mismatch`。见 [webhook-once](docs/UPGRADING.md#webhook-once)。
 
 ### 新增
 

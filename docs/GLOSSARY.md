@@ -75,7 +75,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | Uid | `kxed::net::Uid(Bytes)`：业务自定的用户标识，`Ws::bind` 绑定、`push` 寻址，`&str` 与 `String` 可直接传入；同一 uid 可以同时绑定多条连接 | [SPEC 第 8 节](SPEC.md#8-presencepush-和-broadcast) |
 | Unconfirmed（push） | `push` 的结局之一：推送已交出但没有拿到投递确认，可能已送达也可能没有，错误码 `push_unconfirmed`，HTTP 504 | [SPEC 第 8 节](SPEC.md#8-presencepush-和-broadcast) |
 | unique（唯一键）、UniquePolicy | `#[task(unique = "order:{order_id}")]` 或提交处 `.unique(key, policy)`：同一个 Task 同键的那一条还在 `policy` 的阶段内时，再提交拿回它、不重复入队。`UniquePolicy::UntilFinished`（缺省）挡到它结束，对应 Laravel 的 `ShouldBeUnique`；`UntilStarted` 挡到它开始执行，对应 `ShouldBeUniqueUntilProcessing`。与只认客户端重发的幂等键 `.key` 不同，需要持久 Task 存储 | [后台任务的去重与并发限制](guide/04-tasks.md#去重与并发限制)，合同见 [SPEC 第 7.11 节](SPEC.md#711-死信优先级与队列分组) |
-| VerifiedWebhook、WebhookSource、WebhookScheme | 入站 webhook 验签：为每个来源写一个实现 `WebhookSource` 的类型，`NAME` 选配置 `webhooks.<name>`，handler 参数写 `VerifiedWebhook<来源>`，按原始 body 校验 HMAC-SHA256 签名与时间戳，失败 403 `invalid_signature`。`webhooks.<name>.scheme` 取 `WebhookScheme`：`stripe`、`github`、`standard_webhooks` 或缺省 `kxed`。与 Identity 的 scheme 同词不同义，见[多义词](#scheme) | [认证的接收 webhook](guide/13-auth.md#接收-webhook)，格式见 [SPEC 的加密与签名](SPEC.md#加密与签名) |
+| VerifiedWebhook、WebhookSource、WebhookScheme | 入站 webhook 验签：为每个来源写一个实现 `WebhookSource` 的类型，`NAME` 选配置 `webhooks.<name>`，handler 参数写 `VerifiedWebhook<来源>`，按原始 body 校验 HMAC-SHA256 签名与时间戳，失败 403 `invalid_signature`。`WebhookSource::SCHEME` 取 `WebhookScheme`：`Stripe`、`Github`、`StandardWebhooks` 或缺省 `Kxed`。与 Identity 的 scheme 同词不同义，见[多义词](#scheme) | [认证的接收 webhook](guide/13-auth.md#接收-webhook)，格式见 [SPEC 的加密与签名](SPEC.md#加密与签名) |
 | 持久模式 | Task 安装了共享 TaskStore 的模式：任务、计划、图与结果存在存储里，进程失效后由其他进程按租约接管 | [Task 存储协议](../capabilities/task/STORAGE.md) |
 | 持久订阅 | `#[on(E, durable)]` 的订阅者：`ctx.emit(event)` 为每个持久订阅者提交一个持久 Task，至少执行一次，再投递同一事件的其余订阅者，发布写法不用区分订阅者的种类。订阅者首参写 `&TaskCtx` 时用 `ctx.delivery_key()` 对副作用去重，发布方写 `.key(k)` 让重发不重复投递。投递记录按订阅者的 `name` 找回它 | [SPEC 第 7.9 节](SPEC.md#79-event) |
 | 投递键（delivery key） | `TaskCtx::delivery_key()`：同一条 Task 记录每次 attempt 都相同的 `IdempotencyKey`，提交时带了幂等键就取它，否则由 TaskId 派生；handler 用它对外部副作用去重 | [SPEC 第 7.4 节](SPEC.md#74-deadlineretry-和幂等) |
@@ -236,7 +236,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 两者都出现在认证教程里，按出处区分：前者描述身份是怎么认出来的，后者描述对方怎么签 webhook。
 
 - `Identity` 的 scheme：`Identity::scheme()`，认证 plugin 构造身份时写下的认证方式名，随身份一起序列化进 Task 的 payload。条目是「Identity（认证身份）」，见 [AUTH 的身份合同](AUTH.md#身份合同)。
-- webhook 的 scheme：配置 `webhooks.<name>.scheme`，取 `WebhookScheme` 的 `stripe`、`github`、`standard_webhooks` 或缺省 `kxed`，决定签名头与 MAC 输入的格式。条目是「VerifiedWebhook、WebhookSource、WebhookScheme」。
+- webhook 的 scheme：来源类型的 `WebhookSource::SCHEME`，取 `WebhookScheme` 的 `Stripe`、`Github`、`StandardWebhooks` 或缺省 `Kxed`，决定签名头与 MAC 输入的格式；配置 `webhooks.<name>.scheme` 可选，写了要与它相同。条目是「VerifiedWebhook、WebhookSource、WebhookScheme」。
 
 ### tenant
 

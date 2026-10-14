@@ -348,7 +348,7 @@ The `Cookies::add` family sets `Secure` by default and omits it when `app.url` i
 
 ## Receiving webhooks
 
-Callbacks from third parties such as payment providers or code hosts must first be proven to come from them. Define one type per source, whose `NAME` selects the configuration `webhooks.<name>`, and take `VerifiedWebhook<Source>` as the handler argument:
+Callbacks from third parties such as payment providers or code hosts must first be proven to come from them. Define one type per source, whose `NAME` selects the configuration `webhooks.<name>` and whose `SCHEME` declares the sender's signature format, `Kxed` by default; take `VerifiedWebhook<Source>` as the handler argument:
 
 <!-- not compiled: snippet -->
 ```rust,ignore
@@ -356,6 +356,7 @@ struct Billing;
 
 impl WebhookSource for Billing {
     const NAME: &'static str = "billing";
+    const SCHEME: WebhookScheme = WebhookScheme::Stripe;
 }
 
 #[derive(Deserialize)]
@@ -370,24 +371,22 @@ async fn billing_hook(hook: VerifiedWebhook<Billing>) -> Result<StatusCode, AppE
 router.route("/hooks/billing", post(billing_hook));
 ```
 
-`webhooks.<name>.scheme` selects the sender's signature format, and `secret` holds the signing secret from the sender's dashboard as is, usually injected through the environment variable `KXED__WEBHOOKS__BILLING__SECRET`:
+`SCHEME` takes a `WebhookScheme` from the table below, and `secret` holds the signing secret from the sender's dashboard as is, usually injected through the environment variable `KXED__WEBHOOKS__BILLING__SECRET`:
 
-| Sender | `scheme` | Headers checked | `secret` |
+| Sender | `SCHEME` and configured `scheme` | Headers checked | `secret` |
 | --- | --- | --- | --- |
-| Stripe | `stripe` | `Stripe-Signature` (`t=`, `v1=`) | the endpoint's `whsec_...` |
-| GitHub | `github` | `X-Hub-Signature-256` | the Secret in the webhook settings |
-| Standard Webhooks (Svix, Clerk, Resend and others) | `standard_webhooks` | `webhook-id`, `webhook-timestamp`, `webhook-signature`, also the `svix-` prefix | base64 starting with `whsec_` |
-| Another service you write, or a kxed application | `kxed` (default) | `Kxed-Signature`, `Kxed-Timestamp` | a random string both sides agree on |
+| Stripe | `Stripe`, `stripe` | `Stripe-Signature` (`t=`, `v1=`) | the endpoint's `whsec_...` |
+| GitHub | `Github`, `github` | `X-Hub-Signature-256` | the Secret in the webhook settings |
+| Standard Webhooks (Svix, Clerk, Resend and others) | `StandardWebhooks`, `standard_webhooks` | `webhook-id`, `webhook-timestamp`, `webhook-signature`, also the `svix-` prefix | base64 starting with `whsec_` |
+| Another service you write, or a kxed application | `Kxed` (default), `kxed` | `Kxed-Signature`, `Kxed-Timestamp` | a random string both sides agree on |
 
-```toml
-# config/webhooks.toml
-[billing]
-scheme = "stripe"
-```
+The configuration `webhooks.<name>.scheme` is optional; when written it must equal `SCHEME`, otherwise requests return 500 `webhook_scheme_mismatch`. Every format other than `kxed` requires `secret`; when it is missing or cannot be decoded, requests return 500 `webhook_secret_invalid`, and when the configuration also writes `scheme`, `config check` and startup fail already.
 
-Every scheme other than `kxed` requires `secret`; without it both `config check` and startup fail. When the sender rotates its secret, write the new value into `secret` and move the old one into `webhooks.<name>.previous_secrets`, so callbacks signed by either verify during the transition. The signature covers the raw body, and `json()` decodes only after it verifies. A mismatched signature, a missing header, or a timestamp more than 5 minutes away from the local clock returns 403 `invalid_signature`. GitHub signatures carry no timestamp and have no time window.
+When the sender rotates its secret, write the new value into `secret` and move the old one into `webhooks.<name>.previous_secrets`, so callbacks signed by either verify during the transition. The signature covers the raw body, and `json()` decodes only after it verifies. A mismatched signature, a missing header, or a timestamp more than 5 minutes away from the local clock returns 403 `invalid_signature`. GitHub signatures carry no timestamp and have no time window.
 
-Replays within those 5 minutes are not blocked. With the `cache` feature, `ctx.cache()?.first_delivery(&hook).await?` deduplicates by `hook.replay_key()` and returns `false` for a verbatim replay; the key is computed only from what the signature covers, and for the GitHub format it is kept for 72 hours. `X-GitHub-Delivery` is outside the signature and cannot serve as a deduplication key. Sender retries still need business idempotency by event id, which `record_once` above stands for; the trade-offs are in [SECURITY.md](../../../SECURITY.md#入站-webhook).
+Replays within those 5 minutes are not blocked. With the `cache` feature, deduplicate with `ctx.cache()?.once(&hook, async { .. }).await?`: the first time a delivery is seen it runs the `async` block and returns `Some`; a verbatim replay returns `None`. When the block returns `Err`, panics or the request is cancelled, the deduplication key is undone, so the sender's verbatim redelivery is processed again. Standard Webhooks and GitHub redeliveries carry the same key as the first delivery, and the GitHub format keeps it for 72 hours. The key is computed only from what the signature covers; `X-GitHub-Delivery` is outside the signature and cannot serve as a deduplication key.
+
+Deduplication across several processes needs the cache's Redis backend. Keys written during a Redis primary failover can be lost, and `kxed` and Stripe redeliveries are re-signed with a new timestamp and so carry a new key, so the business still needs idempotency by event id, which `record_once` above stands for; the trade-offs are in [SECURITY.md](../../../SECURITY.md#入站-webhook).
 
 When the `kxed` scheme has no `secret`, the key is derived from this application's own `app.key`, which only fits processes of the same application calling each other back. Between two different applications, configure the same explicit `secret`; do not share `app.key` for this: `app.key` also protects cookies, signed URLs and encrypted data, and sharing it means that once one application is compromised those boundaries fail for the other as well. In tests, `Webhook::new(WebhookScheme::Stripe, "whsec_test")?.sign(&body)` produces the headers the sender would send; a sender calls `ctx.webhook::<Billing>()?.sign(&body)` to get headers in this source's format and attaches them to the outgoing request. The details of each format are in [加密与签名 in SPEC](../../SPEC.md#加密与签名).
 
