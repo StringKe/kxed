@@ -40,7 +40,7 @@ impl Dependent {
     async fn ping(&self, client: &HttpClient, round: &str) -> PluginResult {
         let body = client
             .get(PING)
-            .text()
+            .receive_text()
             .await
             .map_err(|error| error.to_string())?;
         self.seen.lock().unwrap().push(format!("{round}:{body}"));

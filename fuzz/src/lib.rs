@@ -7,6 +7,7 @@ mod markup;
 pub mod sdui;
 pub mod session;
 pub mod text;
+pub mod upload;
 pub mod wire;
 
 pub type Entry = fn(&[u8]) -> bool;
@@ -40,6 +41,7 @@ pub const TARGETS: &[(&str, Entry)] = &[
     ("forwarded_headers", edge::forwarded_headers),
     ("grpc_message_limit", edge::grpc_message_limit),
     ("http_headers", edge::http_headers),
+    ("http_multipart", upload::http_multipart),
     ("http_page_query", text::http_page_query),
     ("i18n_locale", text::i18n_locale),
     ("livecell_client_message", wire::livecell_client_message),
@@ -96,6 +98,7 @@ pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
     seeds.extend(kxed_plugin_seaorm::fuzz_entry::seeds());
     seeds.extend(wire::seeds());
     seeds.extend(text::seeds());
+    seeds.extend(upload::seeds());
     seeds.extend(edge::seeds());
     seeds.extend(session::seeds());
     seeds.extend(sdui::seeds());

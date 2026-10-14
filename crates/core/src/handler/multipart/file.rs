@@ -1,4 +1,4 @@
-use super::rule::FileRule;
+use super::rule::{FieldLimits, FileRule};
 use crate::handler::violation::Localizer;
 use crate::handler::AppErr;
 use axum::body::Bytes;
@@ -31,7 +31,7 @@ pub struct FilePart<'a> {
 impl<'a> FormPart<'a> {
     pub(super) async fn read(
         mut field: Field<'a>,
-        rule: &FileRule,
+        rule: &FieldLimits,
         localizer: Option<&Localizer>,
     ) -> Result<Self, AppErr> {
         let label = field.name().unwrap_or_default().to_owned();

@@ -18,7 +18,7 @@ async fn a_route_answers_and_the_request_is_recorded_with_query_and_body() {
         .post("https://pay.example.com/charges")
         .query(&[("currency", "usd")])
         .body_json(&json!({ "amount": 42 }))
-        .json()
+        .receive_json()
         .await
         .unwrap();
     assert_eq!(reply, json!({ "charged": 42 }));
@@ -38,7 +38,7 @@ async fn form_bodies_are_recorded_as_sent() {
     let body = HttpClient::fake(&fake)
         .post("https://sms.example.com/send")
         .body_form(&[("to", "+15550100"), ("text", "hi there")])
-        .text()
+        .receive_text()
         .await
         .unwrap();
     assert_eq!(body, "queued");
@@ -57,14 +57,14 @@ async fn the_first_matching_route_wins_and_the_method_must_match() {
     let http = HttpClient::fake(&fake);
     assert_eq!(
         http.get("https://api.example.com/rate")
-            .text()
+            .receive_text()
             .await
             .unwrap(),
         "exact"
     );
     assert_eq!(
         http.get("https://api.example.com/other")
-            .text()
+            .receive_text()
             .await
             .unwrap(),
         "any"
@@ -107,7 +107,7 @@ async fn with_allow_stray_an_unmatched_request_reaches_the_network() {
         .allow_stray();
     let body = HttpClient::fake(&fake)
         .get(&upstream.url("/ping"))
-        .text()
+        .receive_text()
         .await
         .unwrap();
     assert_eq!((body.as_str(), upstream.hits()), ("real", 1));
@@ -126,7 +126,7 @@ async fn a_faked_status_is_classified_like_a_real_one() {
     let http = HttpClient::fake(&fake);
     let rejected = http
         .post("https://api.example.com/orders")
-        .json::<Value>()
+        .receive_json::<Value>()
         .await
         .unwrap_err();
     assert_eq!(

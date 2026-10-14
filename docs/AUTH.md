@@ -260,7 +260,7 @@ HTTP 每次认证刷新活动时间；活动时间精确到秒，同一秒内的
 
 普通 WebSocket 上的 async `require_identity`、`grants` 与 `require_*` 每次调用都经 `record_activity` 复查并记录活动，只用 WebSocket 的客户端因此不会被闲置期限登出；服务端主动发起的检查同样延长闲置期限，不想延长时直接调用 `validate_identity`；只靠 `recv` 收发、不做这些检查的连接与业务协议在操作前自己调用 `validate_identity` 或 `record_activity`。这两个方法对带认证记录的身份复查记录，对没有认证记录的身份只在带到期时间且尚未到期时返回 `true`；Livecell 同样在每次复查时拒绝已到期的 JWT 身份；复查失败时先写一条 `unauthorized` 回执再关闭连接，浏览器据此走 `livecell:unauthorized` 而不是断线重连（见 [Livecell](LIVECELL.md)）。
 
-primary guard 上 `revoke(subject, RevokeScope::All)` 成功后，经 `ConnectionControlHandle` 断开全集群 uid 等于该 subject 的连接，close code 4001，只靠 `recv` 收发、不做检查的连接因此也随之关闭；应用 `bind` 的 uid 要取该 guard 的 subject。断开失败只写 warn，不回滚撤销。按会话、设备或 `Except` 撤销分不出是哪条连接，仍靠上述复查生效；运维命令进程里的 `revoke` 只撤销记录，不断开连接。
+primary guard 上 `revoke(subject, RevokeScope::All)` 成功后，经 `ConnectionControlHandle` 断开全集群 uid 等于该 subject 的连接，close code 4001，只靠 `recv` 收发、不做检查的连接因此也随之关闭；应用 `bind` 的 uid 要取该 guard 的 subject。断开失败只写 warn，不回滚撤销。按会话、设备或 `Except` 撤销分不出是哪条连接，仍靠上述复查生效：`kxed::net::channels()` 的连接由框架每秒以 `Initiator::Server` 调用一次 `validate_identity`，失效时先退出全部 topic，再发 `{"type":"unauthorized"}` 后关闭；运维命令进程里的 `revoke` 只撤销记录，不断开连接。
 
 cookie 本身的 SessionStore expiry 仍是独立上限。HTTP cookie 认证用本请求已加载的 cookie session 与认证记录的 cookie ID 核对绑定，不额外回读 SessionStore；`validate_identity` 与 `record_activity` 没有请求中的 cookie session，对 cookie 登录的身份回读 SessionStore，确认该 cookie 仍绑定这条认证记录。认证记录的 cookie ID 字段（`cookie_id`）存的是 session id 的 SHA-256 摘要 `SessionKey`，与 SessionStore 的存储键相同：HTTP 认证把请求 cookie 的 id 算成摘要后比较，长连接复查按摘要回读，读到认证存储也拼不出可用的 cookie。
 
@@ -268,7 +268,7 @@ cookie 本身的 SessionStore expiry 仍是独立上限。HTTP cookie 认证用�
 
 认证存储是 SQL 库时，检查频率就是认证存储的读取频率；validator 查账户表时，账户查询也按同一频率发生。消息很密的连接（聊天、实时协作）在进入循环前调用 `socket.revalidate_every(Duration::from_secs(1))`，循环里照常对每条消息写 `require_identity` 或 `require_*`：间隔内的检查只查本地到期，不调用 `record_activity`、validator 与 `GuardAccess`，角色与权限复用间隔内上次读到的结果；间隔内的登出、撤销与授权变更在下一个间隔的第一次检查时生效，闲置期限的活动记录也按这个间隔的粒度更新。缺省不设间隔，每次检查都复查。间隔没有上限，取值要远小于[配置](#配置)里的 `session_idle`（缺省 30 分钟），否则活跃的连接会在两次复查之间被闲置期限登出，撤销窗口也随之拉长。`ws.app()` 取出的 `&AppCtx` 与连接共用同一个间隔。1 秒与 Livecell 服务端推送每秒至多查一次的取舍相同。
 
-带身份的 SSE（`Sse::new` 与 `Sse::from_topic`）按同一取舍复查 primary guard 的身份：每发出一个事件前检查，同一条流至多每秒经 `IdentityRevalidation` 以 `Initiator::Server` 调用一次 `validate_identity`，间隔内只检查凭据本地过期时刻。推送由服务端发起，与 Livecell 服务端推送一样不延长闲置期限，只有事件在流动的后台标签页照样在闲置期限到达后结束。身份失效时发一帧 `event: kxed.unauthorized`、`data: unauthorized` 后结束流，认证存储不可用时直接结束流，`EventSource` 重连时由 HTTP 准入重新认证。匿名流不复查。流式 gRPC 只在建立时认证，撤销不终止已建立的流；长流在 service 里用 `AppCtx::from_extensions(request.extensions())?.on_connection()` 取上下文，按间隔调用 `require_identity().await`，返回 401 时以 `UNAUTHENTICATED` 结束。
+带身份的 SSE（`Sse::new` 与 `Sse::from_topic`）按同一取舍复查 primary guard 的身份：每发出一个事件前检查，没有事件时每秒也检查一次，同一条流至多每秒经 `IdentityRevalidation` 以 `Initiator::Server` 调用一次 `validate_identity`，间隔内只检查凭据本地过期时刻。推送由服务端发起，与 Livecell 服务端推送一样不延长闲置期限，后台标签页照样在闲置期限到达后结束。身份失效时发一帧 `event: kxed.unauthorized`、`data: unauthorized` 后结束流，认证存储不可用时直接结束流，`EventSource` 重连时由 HTTP 准入重新认证。匿名流不复查。流式 gRPC 只在建立时认证，撤销不终止已建立的流；长流在 service 里用 `AppCtx::from_extensions(request.extensions())?.on_connection()` 取上下文，按间隔调用 `require_identity().await`，返回 401 时以 `UNAUTHENTICATED` 结束。
 
 撤销保证下一次认证检查拒绝，不能撤回已经进入业务 service 的操作。密码或 TOTP 变更应在业务事务中同时更新安全戳，再撤销该 subject 的认证记录；即使撤销清理暂时失败，旧安全戳也必须使验证失败。应用需要同步各实例时钟，有效期比较使用 UTC Unix seconds。
 

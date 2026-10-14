@@ -246,6 +246,7 @@ App::new()
 | 服务端 -> 客户端 | `{"type":"denied","topic":"orders.7","status":403,"error":"channel_denied"}` |
 | 服务端 -> 客户端 | `{"type":"unsubscribed","topic":"orders.42"}` |
 | 服务端 -> 客户端 | `{"type":"error","error":"bad_frame"}`，连接保持打开 |
+| 服务端 -> 客户端 | `{"type":"unauthorized"}`：身份已登出、被撤销或过期，服务端随后关闭连接，`KxedChannels` 不重连并以 `onClosed(4001, "unauthorized")` 通知 |
 
 topic 广播没有回放缓冲，断线期间的事件已经丢失，所以 `resumed` 的 `lagged` 恒为 `true`，客户端收到后重新拉取数据。
 
@@ -276,7 +277,7 @@ topic 广播没有回放缓冲，断线期间的事件已经丢失，所以 `res
 
 `ctx.disconnect_user(uid, CloseReason::Unauthorized)?` 关闭全集群绑定到 `uid` 的连接，客户端收到 close code 4001；封禁、踢下线写 `CloseReason::PolicyViolation`，close code 为 1008。返回值是本进程关闭的条数。有存活进程没收到通知时返回 `Busy`，本进程的连接已经关闭，重试是幂等的。运维命令进程里返回 `Closed`。
 
-认证 plugin 在 primary guard 上执行 `revoke(subject, RevokeScope::All)` 后，自动断开 uid 等于该 subject 的连接（close code 4001），所以连接 `bind` 的 uid 要取该 guard 的 subject。按会话、设备或「除当前外」撤销分不出是哪条连接，仍靠身份复查生效，见 [认证合同](../AUTH.md#撤销与活动)。
+认证 plugin 在 primary guard 上执行 `revoke(subject, RevokeScope::All)` 后，自动断开 uid 等于该 subject 的连接（close code 4001），所以连接 `bind` 的 uid 要取该 guard 的 subject。按会话、设备或「除当前外」撤销分不出是哪条连接，由身份复查生效：`channels()` 连接每秒复查一次，失效时退出全部 topic 并发 `unauthorized` 帧后关闭，见 [认证合同](../AUTH.md#撤销与活动)。
 
 ## 业务 TCP 与 UDP
 

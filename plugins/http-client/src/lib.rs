@@ -18,7 +18,7 @@
 //!         .get("https://api.example.com/rate")
 //!         .timeout(Duration::from_secs(3))
 //!         .retry(3, Duration::from_millis(200))
-//!         .json()
+//!         .receive_json()
 //!         .await?;
 //!     Ok(rate.usd.to_string())
 //! }

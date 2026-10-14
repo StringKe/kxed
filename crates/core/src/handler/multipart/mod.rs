@@ -1,6 +1,8 @@
 //! `Multipart` 与其余 kxed extractor 同一种拒绝形状：请求不是合法的 multipart 时返回带 `error` 码的 JSON，
 //! 读字段的 `MultipartError` 经 `?` 转成同样的 `AppErr`。`next_part` 按 [`FileRule`] 限制大小、个数与类型。
 
+#[cfg(test)]
+mod field_tests;
 mod file;
 mod rule;
 #[cfg(test)]
@@ -26,14 +28,17 @@ pub struct Multipart {
 }
 
 impl Multipart {
-    /// 取下一个 part 并按 `rule` 检查，读完返回 `None`。带 `filename` 的是 [`FormPart::File`]，类型按内容判定；其余是 [`FormPart::Text`]，值须为 UTF-8。
-    /// 个数超限是 413 `too_many_fields`，类型不在白名单是 422 `validation_failed`（`violations` 规则 code `file_type`），
-    /// 大小超限在读到超出的那一块时返回 413 `file_too_large`。
+    /// 取下一个 part 并按 `rule` 里该字段名的规则检查，读完返回 `None`。带 `filename` 的是 [`FormPart::File`]，类型按内容判定；
+    /// 其余是 [`FormPart::Text`]，值须为 UTF-8。个数超限是 413 `too_many_fields`，类型不在白名单是 422 `validation_failed`
+    /// （`violations` 规则 code `file_type`），大小超限在读到超出的那一块时返回 413 `file_too_large`。
     /// ```
     /// use kxed_core::{AppErr, FileRule, FormPart, Multipart};
     ///
     /// async fn avatar(mut form: Multipart) -> Result<String, AppErr> {
-    ///     let rule = FileRule::new().max_bytes(5 << 20).mime(&["image/png", "image/jpeg"]).max_fields(2);
+    ///     let rule = FileRule::new()
+    ///         .max_bytes(4 << 10)
+    ///         .max_fields(3)
+    ///         .field("avatar", FileRule::new().max_bytes(5 << 20).mime(&["image/png", "image/jpeg"]));
     ///     let mut stored = Vec::new();
     ///     while let Some(part) = form.next_part(&rule).await? {
     ///         match part {
@@ -55,7 +60,8 @@ impl Multipart {
         };
         self.parts += 1;
         rule.check_count(self.parts)?;
-        FormPart::read(field, rule, self.localizer.as_ref())
+        let limits = rule.limits_for(field.name().unwrap_or_default());
+        FormPart::read(field, limits, self.localizer.as_ref())
             .await
             .map(Some)
     }

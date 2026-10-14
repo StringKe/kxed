@@ -43,6 +43,8 @@ pub(super) enum Reply {
     Error {
         error: String,
     },
+    /// 建立时的身份已登出、被撤销或过期；服务端随后关闭连接，客户端不重连。
+    Unauthorized,
 }
 
 impl Request {
@@ -141,5 +143,6 @@ mod tests {
             resumed.text(),
             r#"{"type":"resumed","topic":"news","lagged":true}"#
         );
+        assert_eq!(Reply::Unauthorized.text(), r#"{"type":"unauthorized"}"#);
     }
 }

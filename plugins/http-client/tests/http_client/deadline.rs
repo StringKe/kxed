@@ -136,7 +136,11 @@ async fn a_context_without_a_deadline_uses_the_configured_timeout() {
     let mut running = running().await;
     let upstream = Upstream::answering(StatusCode::OK, r#"{"usd":7.1}"#).await;
     let http = AppCtx::new(running.app_state()).http().unwrap();
-    let rate: serde_json::Value = http.get(&upstream.url("/rate")).json().await.unwrap();
+    let rate: serde_json::Value = http
+        .get(&upstream.url("/rate"))
+        .receive_json()
+        .await
+        .unwrap();
     assert_eq!(rate["usd"], 7.1);
     running.shutdown().await.unwrap();
 }

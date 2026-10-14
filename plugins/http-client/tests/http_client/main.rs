@@ -2,8 +2,10 @@ mod classification;
 mod config;
 mod deadline;
 mod fake;
+mod in_flight;
 mod lifecycle;
 mod propagation;
+mod redirect;
 mod retry;
 
 use axum::http::StatusCode;

@@ -14,13 +14,16 @@ pub enum OutboundErr {
     /// 调用方的剩余期限在发出前已经用完。
     #[error("outbound request {target} was not sent: the caller's deadline has passed")]
     DeadlineExceeded { target: String },
+    /// 本进程在途的出站请求已达 `http_client.max_in_flight`，这次尝试的期限内没等到名额，请求没有发出。
+    #[error("outbound request {target} was not sent: http_client.max_in_flight requests are already in flight")]
+    Busy { target: String },
     /// 请求已发出、在期限内没有收完回包，对方可能已经执行。
     #[error("outbound request {target} timed out")]
     Timeout { target: String },
     /// 请求发出后连接中断或回包读取失败。
     #[error("outbound request {target} failed while transferring")]
     Transfer { target: String },
-    /// 对方回了 4xx 或 5xx；回包原样保留在 `response` 里。
+    /// 对方回了 4xx 或 5xx，或者要求 2xx 的 `receive_json`、`receive_text` 收到了没有跟随的 3xx；回包原样保留在 `response` 里。
     #[error("outbound request {target} answered {}", .response.status())]
     Status {
         target: String,
@@ -60,6 +63,7 @@ impl OutboundErr {
             Self::InvalidRequest { target, .. }
             | Self::Connect { target }
             | Self::DeadlineExceeded { target }
+            | Self::Busy { target }
             | Self::Timeout { target }
             | Self::Transfer { target }
             | Self::Status { target, .. }
@@ -81,7 +85,7 @@ impl OutboundErr {
 
     fn public_message(&self) -> &'static str {
         match self {
-            Self::Connect { .. } | Self::DeadlineExceeded { .. } => {
+            Self::Connect { .. } | Self::DeadlineExceeded { .. } | Self::Busy { .. } => {
                 "upstream service is unavailable"
             }
             Self::Timeout { .. } | Self::Transfer { .. } => "upstream request did not complete",
@@ -116,6 +120,7 @@ impl CallFailure for OutboundErr {
             Self::InvalidRequest { .. } => "outbound_invalid_request",
             Self::Connect { .. } => "outbound_unavailable",
             Self::DeadlineExceeded { .. } => "outbound_deadline_exceeded",
+            Self::Busy { .. } => "outbound_busy",
             Self::Timeout { .. } => "outbound_timeout",
             Self::Transfer { .. } => "outbound_transfer_failed",
             Self::Status { response, .. } => match response.status() {
@@ -134,7 +139,9 @@ impl CallFailure for OutboundErr {
 
     fn class(&self) -> FailureClass {
         match self {
-            Self::Connect { .. } | Self::DeadlineExceeded { .. } => FailureClass::NotExecuted,
+            Self::Connect { .. } | Self::DeadlineExceeded { .. } | Self::Busy { .. } => {
+                FailureClass::NotExecuted
+            }
             Self::Timeout { .. } | Self::Transfer { .. } => FailureClass::Indeterminate,
             Self::Status { response, .. } => {
                 status_class(response.status()).unwrap_or(FailureClass::Settled)

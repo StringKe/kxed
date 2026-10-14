@@ -109,7 +109,7 @@ async fn the_configured_user_agent_reaches_the_upstream() {
         .http()
         .unwrap()
         .get(&format!("{upstream}/ping"))
-        .text()
+        .receive_text()
         .await
         .unwrap();
     assert_eq!(body, "ok");

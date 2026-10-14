@@ -3,10 +3,18 @@ use crate::handler::{AppErr, FieldViolation};
 use axum::http::StatusCode;
 
 /// [`super::Multipart::next_part`] 的上传规则。不设的项不限制；请求体总量另受 `server.http.max_body_bytes` 约束。
+/// `max_bytes` 与 `mime` 是没有单独规则的字段的缺省，[`FileRule::field`] 按字段名覆盖。
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct FileRule {
-    max_bytes: Option<u64>,
+    limits: FieldLimits,
     max_fields: Option<usize>,
+    fields: Vec<(String, FieldLimits)>,
+}
+
+/// 一个字段的大小与类型约束。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(super) struct FieldLimits {
+    max_bytes: Option<u64>,
     mime: Vec<String>,
 }
 
@@ -18,7 +26,7 @@ impl FileRule {
     /// 单个 part 的字节上限，文件与文本字段都受它约束。
     #[must_use]
     pub fn max_bytes(mut self, bytes: u64) -> Self {
-        self.max_bytes = Some(bytes);
+        self.limits.max_bytes = Some(bytes);
         self
     }
 
@@ -33,12 +41,34 @@ impl FileRule {
     /// SVG 判定不出 `image/*`，因此总被拒绝。文本字段不查类型。
     #[must_use]
     pub fn mime(mut self, types: &[&str]) -> Self {
-        self.mime = types.iter().map(|ty| ty.to_ascii_lowercase()).collect();
+        self.limits.mime = types.iter().map(|ty| ty.to_ascii_lowercase()).collect();
         self
     }
 
-    pub(super) fn limit(&self) -> Option<u64> {
-        self.max_bytes
+    /// 字段 `name` 改用 `rule` 的 `max_bytes` 与 `mime`，其余字段仍用本规则的缺省；`rule` 里的 `max_fields` 与 `field` 不生效，
+    /// 个数上限按整个请求计。同名字段再写一次以后写的为准。
+    /// ```
+    /// use kxed_core::FileRule;
+    ///
+    /// let rule = FileRule::new()
+    ///     .max_bytes(64 << 10)
+    ///     .max_fields(4)
+    ///     .field("avatar", FileRule::new().max_bytes(2 << 20).mime(&["image/png", "image/jpeg"]))
+    ///     .field("resume", FileRule::new().max_bytes(10 << 20).mime(&["application/pdf"]));
+    /// # let _ = rule;
+    /// ```
+    #[must_use]
+    pub fn field(mut self, name: &str, rule: FileRule) -> Self {
+        self.fields.retain(|(field, _)| field != name);
+        self.fields.push((name.to_owned(), rule.limits));
+        self
+    }
+
+    pub(super) fn limits_for(&self, field: &str) -> &FieldLimits {
+        self.fields
+            .iter()
+            .find(|(name, _)| name == field)
+            .map_or(&self.limits, |(_, limits)| limits)
     }
 
     pub(super) fn check_count(&self, parts: usize) -> Result<(), AppErr> {
@@ -64,6 +94,12 @@ impl FileRule {
             .with_detail("max_bytes", max.to_string())),
             _ => Ok(()),
         }
+    }
+}
+
+impl FieldLimits {
+    pub(super) fn limit(&self) -> Option<u64> {
+        self.max_bytes
     }
 
     /// 与 `Valid` 的 422 同一形状：规则 code `file_type`，参数 `mime` 与逗号分隔的 `allowed`，文案按请求语言改写。

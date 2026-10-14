@@ -2,17 +2,17 @@ use super::*;
 use axum::body::{Body, Bytes};
 use axum::http::header;
 
-const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x01\0\0\0\x01";
+pub(super) const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x01\0\0\0\x01";
 const JPEG: &[u8] = b"\xff\xd8\xff\xe0\0\x10JFIF\0";
 
-struct Part<'a> {
+pub(super) struct Part<'a> {
     name: &'a str,
     file_name: Option<&'a str>,
     content_type: Option<&'a str>,
     content: &'a [u8],
 }
 
-fn file<'a>(name: &'a str, content_type: &'a str, content: &'a [u8]) -> Part<'a> {
+pub(super) fn file<'a>(name: &'a str, content_type: &'a str, content: &'a [u8]) -> Part<'a> {
     Part {
         name,
         file_name: Some("upload.bin"),
@@ -21,7 +21,7 @@ fn file<'a>(name: &'a str, content_type: &'a str, content: &'a [u8]) -> Part<'a>
     }
 }
 
-fn body(parts: &[Part<'_>]) -> Vec<u8> {
+pub(super) fn body(parts: &[Part<'_>]) -> Vec<u8> {
     let mut body = Vec::new();
     for part in parts {
         body.extend_from_slice(b"--X\r\n");
@@ -53,10 +53,10 @@ async fn multipart(body: Body) -> Multipart {
 }
 
 /// 读完全部 part 的结果：文件是（字段名、判定类型、内容），文本字段是（字段名、`text`、值）。
-type Read = (String, String, Bytes);
+pub(super) type Read = (String, String, Bytes);
 
 /// 按规则读完全部 part，返回每个 part 或第一个错误。
-async fn read_all(body: Body, rule: &FileRule) -> Result<Vec<Read>, AppErr> {
+pub(super) async fn read_all(body: Body, rule: &FileRule) -> Result<Vec<Read>, AppErr> {
     let mut form = multipart(body).await;
     let mut parts = Vec::new();
     while let Some(part) = form.next_part(rule).await? {
@@ -76,7 +76,7 @@ fn images() -> FileRule {
     FileRule::new().mime(&["image/png", "image/jpeg"])
 }
 
-fn text<'a>(name: &'a str, content: &'a [u8]) -> Part<'a> {
+pub(super) fn text<'a>(name: &'a str, content: &'a [u8]) -> Part<'a> {
     Part {
         name,
         file_name: None,

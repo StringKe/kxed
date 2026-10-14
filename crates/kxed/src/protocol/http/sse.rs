@@ -1,6 +1,7 @@
 //! Server-Sent Events 响应。HTTP transport 进入 drain 时先发一帧带 `retry` 的 `event: kxed.drain`，
 //! 再正常结束响应，客户端据此重连到其他实例，停机不必等 drain 切片到期后强制取消连接。
 
+use super::revalidation::{idle_ticks, Credential};
 use crate::connection::{create_connection, ConnCtx, ConnectionWire};
 use crate::context::operational_runtime;
 use crate::events::event_websocket_text;
@@ -9,16 +10,15 @@ use crate::{AppCtx, AppErr};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use futures_util::{Stream, StreamExt};
-use kxed_core::access::{IdentityRevalidation, Initiator};
-use kxed_core::{HttpDrainSignal, Identity};
+use kxed_core::HttpDrainSignal;
 use kxed_fabric::Reject;
 use kxed_presence::ClientFrame;
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::Arc;
 use std::task::{Context, Poll};
-use std::time::{Duration, Instant, SystemTime};
+use std::time::Duration;
 use tokio::sync::{mpsc, watch};
+use tokio::time::Interval;
 
 pub use axum::response::sse::{Event, KeepAlive};
 
@@ -33,8 +33,6 @@ pub const UNAUTHORIZED_EVENT: &str = "kxed.unauthorized";
 /// `from_topic` 在进程内缓冲的事件数；客户端读得慢、缓冲满时丢新帧并计数。
 pub const TOPIC_QUEUE_CAPACITY: usize = 64;
 pub(crate) const DROPPED_METRIC: &str = "kxed_http_sse_dropped_total";
-/// 与 Livecell 服务端推送同一节流：高频流不把认证存储压成热点，撤销最迟在下一个间隔生效。
-const REVALIDATE_INTERVAL: Duration = Duration::from_secs(1);
 
 type BoxError = Box<dyn std::error::Error + Send + Sync>;
 type Drained = Pin<Box<dyn Future<Output = ()> + Send>>;
@@ -43,7 +41,7 @@ type Events = Pin<Box<dyn Stream<Item = Sent> + Send>>;
 
 /// `Sse::new(ctx, stream)` 包装业务事件流，`IntoResponse` 后即是 `text/event-stream` 响应。
 /// 流一直占着 request permit，准入层因此按来源给它记一条连接名额，同一来源超额时回 429。
-/// 请求带身份时，发出事件前按认证记录复查，同一条流至多每秒查一次存储，复查不延长闲置期限。
+/// 请求带身份时，发出事件前与空闲期间按认证记录复查，同一条流至多每秒查一次存储，复查不延长闲置期限。
 pub struct Sse<S> {
     stream: S,
     drained: Option<Drained>,
@@ -65,10 +63,7 @@ where
             stream,
             drained,
             keep_alive: KeepAlive::new().interval(DEFAULT_KEEP_ALIVE),
-            revalidation: ctx.identity().map(|identity| Credential {
-                identity,
-                revalidation: ctx.state::<IdentityRevalidation>(),
-            }),
+            revalidation: Credential::of(ctx),
         }
     }
 
@@ -202,48 +197,14 @@ pub(crate) fn register_metrics() {
     metrics::counter!(DROPPED_METRIC).increment(0);
 }
 
-/// 建立时 primary guard 的身份，与认证 plugin 发布的复查入口。
-struct Credential {
-    identity: Arc<Identity>,
-    revalidation: Option<Arc<IdentityRevalidation>>,
-}
-
 struct Revalidating {
     credential: Credential,
     events: Events,
-    last: Option<Instant>,
+    idle: Interval,
     ended: bool,
 }
 
-impl Revalidating {
-    /// 间隔内只查凭据本地过期；到期才复查认证记录。推送由服务端发起，复查不延长闲置期限。
-    async fn check(&mut self) -> Result<(), AppErr> {
-        let identity = &self.credential.identity;
-        if identity.is_expired_at(SystemTime::now()) {
-            return Err(AppErr::unauthorized());
-        }
-        let now = Instant::now();
-        let recent = self
-            .last
-            .is_some_and(|last| now.saturating_duration_since(last) < REVALIDATE_INTERVAL);
-        if recent || identity.auth_session().is_none() {
-            return Ok(());
-        }
-        self.last = Some(now);
-        let Some(revalidation) = &self.credential.revalidation else {
-            return Err(AppErr::authentication_unavailable());
-        };
-        match revalidation
-            .still_valid(identity.clone(), Initiator::Server)
-            .await
-        {
-            Some(true) => Ok(()),
-            Some(false) => Err(AppErr::unauthorized()),
-            None => Err(AppErr::authentication_unavailable()),
-        }
-    }
-}
-
+/// 发出事件前与空闲期间每个间隔各复查一次：没有事件的流也在登出、撤销或闲置到期后结束，不再占着 topic。
 /// 认证失效先发一帧 `kxed.unauthorized` 再结束流，客户端据此转去登录而不是重连；
 /// 认证存储不可用（503）直接结束流，`EventSource` 重连时由 HTTP 准入重新认证。
 fn revalidated(
@@ -253,22 +214,34 @@ fn revalidated(
     let state = Revalidating {
         credential,
         events: Box::pin(events),
-        last: None,
+        idle: idle_ticks(),
         ended: false,
     };
     futures_util::stream::unfold(state, |mut state| async move {
         if state.ended {
             return None;
         }
-        let item = state.events.next().await?;
-        match state.check().await {
-            Ok(()) => Some((item, state)),
-            Err(error) if error.status() == StatusCode::UNAUTHORIZED => {
-                state.ended = true;
-                Some((Ok(unauthorized_farewell()), state))
+        let failure = loop {
+            tokio::select! {
+                item = state.events.next() => {
+                    let item = item?;
+                    match state.credential.check().await {
+                        Ok(()) => return Some((item, state)),
+                        Err(error) => break error,
+                    }
+                }
+                _ = state.idle.tick() => {
+                    if let Err(error) = state.credential.refresh().await {
+                        break error;
+                    }
+                }
             }
-            Err(_) => None,
+        };
+        if failure.status() == StatusCode::UNAUTHORIZED {
+            state.ended = true;
+            return Some((Ok(unauthorized_farewell()), state));
         }
+        None
     })
 }
 

@@ -12,7 +12,7 @@ use std::time::Duration;
 const REQUEST_ID: HeaderName = HeaderName::from_static("x-request-id");
 const TRACEPARENT: HeaderName = HeaderName::from_static("traceparent");
 
-/// 一次出站请求的写法：`ctx.http()?.post(url).body_json(&order).retry(3, backoff).json::<Reply>().await?`。
+/// 一次出站请求的写法：`ctx.http()?.post(url).body_json(&order).retry(3, backoff).receive_json::<Reply>().await?`。
 #[must_use = "an outbound request does nothing until it is sent"]
 pub struct HttpRequest {
     client: HttpClient,
@@ -103,8 +103,8 @@ impl HttpRequest {
         self
     }
 
-    /// 返回任何状态码的回包；只有请求没能完成时返回错误。要把 4xx、5xx 当错误用 [`HttpRequest::json`]
-    /// 或 [`HttpResponse::error_for_status`]。
+    /// 返回任何状态码的回包（含没有跟随的跨 origin 3xx）；只有请求没能完成时返回错误。要把非 2xx 当错误用
+    /// [`HttpRequest::receive_json`]，或在回包上调用 [`HttpResponse::error_for_status`]。
     pub async fn send(self) -> Result<HttpResponse, OutboundErr> {
         let method = self.method.clone();
         let mut request = self
@@ -155,14 +155,14 @@ impl HttpRequest {
         }
     }
 
-    /// 发出、要求 2xx 并按 JSON 解析回包。
-    pub async fn json<T: DeserializeOwned>(self) -> Result<T, OutboundErr> {
-        self.send().await?.error_for_status()?.json()
+    /// 发出、要求 2xx 并按 JSON 解析回包；与设置请求体的 [`HttpRequest::body_json`] 成对。
+    pub async fn receive_json<T: DeserializeOwned>(self) -> Result<T, OutboundErr> {
+        self.send().await?.require_success()?.json()
     }
 
     /// 发出、要求 2xx 并返回文本回包。
-    pub async fn text(self) -> Result<String, OutboundErr> {
-        Ok(self.send().await?.error_for_status()?.text())
+    pub async fn receive_text(self) -> Result<String, OutboundErr> {
+        Ok(self.send().await?.require_success()?.text())
     }
 }
 

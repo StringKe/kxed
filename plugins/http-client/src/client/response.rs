@@ -35,13 +35,12 @@ impl HttpResponse {
             target: target.to_owned(),
             limit: MAX_RESPONSE_BYTES,
         };
-        if response
-            .content_length()
-            .is_some_and(|length| length > MAX_RESPONSE_BYTES as u64)
-        {
+        let declared = response.content_length();
+        if declared.is_some_and(|length| length > MAX_RESPONSE_BYTES as u64) {
             return Err(too_large());
         }
-        let mut body = BytesMut::new();
+        // 声明的长度已确认不超过上限，按它一次分配，读大回包时不反复扩容。
+        let mut body = BytesMut::with_capacity(declared.map_or(0, |length| length as usize));
         loop {
             let chunk = response.chunk().await.map_err(|error| {
                 let target = target.to_owned();
@@ -115,11 +114,23 @@ impl HttpResponse {
     /// 4xx 与 5xx 转成 [`OutboundErr::Status`]，回包留在错误里；其他状态原样返回。
     pub fn error_for_status(self) -> Result<Self, OutboundErr> {
         if self.status.is_client_error() || self.status.is_server_error() {
-            return Err(OutboundErr::Status {
-                target: self.target.clone(),
-                response: Box::new(self),
-            });
+            return Err(self.into_status_error());
         }
         Ok(self)
+    }
+
+    /// `receive_json` 与 `receive_text` 的判定：没有跟随的 3xx 也不是期望的回包。
+    pub(crate) fn require_success(self) -> Result<Self, OutboundErr> {
+        if self.status.is_success() {
+            return Ok(self);
+        }
+        Err(self.into_status_error())
+    }
+
+    fn into_status_error(self) -> OutboundErr {
+        OutboundErr::Status {
+            target: self.target.clone(),
+            response: Box::new(self),
+        }
     }
 }

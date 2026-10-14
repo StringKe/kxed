@@ -18,6 +18,7 @@
       this.attempt = 0;
       this.timer = null;
       this.stopped = false;
+      this.unauthorized = false;
       this.reconnecting = false;
       this.connect();
     }
@@ -104,6 +105,8 @@
         this.denied(topic, message.status, message.error);
       } else if (type === "error") {
         this.options.onError?.(message.error);
+      } else if (type === "unauthorized") {
+        this.unauthorized = true;
       }
     }
 
@@ -134,6 +137,12 @@
       }
       for (const topic of this.topics.keys()) {
         this.topics.set(topic, "pending");
+      }
+      // 复查发现身份失效时服务端先发 unauthorized 帧再关闭，与撤销全部凭据的 4001 同样交给应用转去登录。
+      if (this.unauthorized) {
+        this.stopped = true;
+        this.options.onClosed?.(4001, "unauthorized");
+        return;
       }
       if (this.stopped || NO_RECONNECT.has(event.code)) {
         this.stopped = true;

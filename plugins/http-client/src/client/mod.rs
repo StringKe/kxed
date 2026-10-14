@@ -7,9 +7,11 @@ pub use response::{HttpResponse, MAX_RESPONSE_BYTES};
 use crate::{HttpClientSettings, OutboundErr};
 use kxed_core::plugin::{PluginError, PluginResult};
 use kxed_core::{AppCtx, RequestContext};
+use reqwest::redirect::{Action, Attempt, Policy};
 use reqwest::Method;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+use tokio::sync::Semaphore;
 
 /// 出站 HTTP 客户端。clone 只复制句柄，全部句柄共用一个连接池。从 `ctx.http()` 取得的句柄绑定当前上下文：
 /// 发出时带上 `x-request-id`，每次尝试的期限不超过 `AppCtx::deadline()` 的剩余时间。
@@ -23,9 +25,13 @@ pub struct HttpClient {
 struct Shared {
     client: reqwest::Client,
     timeout: Duration,
+    in_flight: Arc<Semaphore>,
     #[cfg(feature = "testing")]
     fake: Option<crate::HttpFake>,
 }
+
+/// 重定向链上的一跳最多跟随的次数，与浏览器的量级相同。
+const MAX_REDIRECTS: usize = 10;
 
 impl HttpClient {
     /// 按 `settings` 建连接池；`HttpClientPlugin::new()` 在 start 时用 `http_client.*` 调用它，失败让 start 失败。
@@ -33,6 +39,7 @@ impl HttpClient {
         let client = reqwest::Client::builder()
             .connect_timeout(settings.connect_timeout)
             .user_agent(settings.user_agent.as_str())
+            .redirect(Policy::custom(same_origin))
             .build()
             .map_err(|error| {
                 PluginError::from(format!("http_client could not be built: {error}"))
@@ -41,6 +48,7 @@ impl HttpClient {
             shared: Arc::new(Shared {
                 client,
                 timeout: settings.timeout,
+                in_flight: Arc::new(Semaphore::new(settings.max_in_flight.max(1))),
                 #[cfg(feature = "testing")]
                 fake: None,
             }),
@@ -66,6 +74,7 @@ impl HttpClient {
             shared: Arc::new(Shared {
                 client: self.shared.client.clone(),
                 timeout: self.shared.timeout,
+                in_flight: self.shared.in_flight.clone(),
                 fake: Some(fake),
             }),
             scope: self.scope,
@@ -154,15 +163,49 @@ impl HttpClient {
         {
             return answer;
         }
-        *request.timeout_mut() = Some(timeout);
+        // 等名额的时间算在这次尝试的期限里；回包读完才归还名额，在途回包缓冲因此有总上界。
+        let started = Instant::now();
+        let permit = tokio::time::timeout(timeout, self.shared.in_flight.clone().acquire_owned())
+            .await
+            .ok()
+            .and_then(Result::ok)
+            .ok_or_else(|| OutboundErr::Busy {
+                target: target.to_owned(),
+            })?;
+        let remaining = timeout.saturating_sub(started.elapsed());
+        if remaining.is_zero() {
+            return Err(OutboundErr::Busy {
+                target: target.to_owned(),
+            });
+        }
+        *request.timeout_mut() = Some(remaining);
         let response = self
             .shared
             .client
             .execute(request)
             .await
             .map_err(|error| sent_failure(target, &error))?;
-        HttpResponse::read(response, target).await
+        let response = HttpResponse::read(response, target).await;
+        drop(permit);
+        response
     }
+}
+
+/// 只在同一 origin 内跟随重定向，另外放行同 host 从 `http` 升到 `https` 默认端口；跨 origin 的 3xx 原样返回给调用方，
+/// 先指向公网地址再 302 到内网或云元数据地址的 SSRF 走不通。
+fn same_origin(attempt: Attempt<'_>) -> Action {
+    let allowed = attempt.previous().first().is_some_and(|first| {
+        let next = attempt.url();
+        let upgraded = first.scheme() == "http"
+            && next.scheme() == "https"
+            && next.port().is_none()
+            && first.host_str() == next.host_str();
+        next.origin() == first.origin() || upgraded
+    });
+    if !allowed || attempt.previous().len() > MAX_REDIRECTS {
+        return attempt.stop();
+    }
+    attempt.follow()
 }
 
 /// 建连阶段（含 DNS、TLS）失败时请求确定没有发出；之后的失败都可能已被对方执行。

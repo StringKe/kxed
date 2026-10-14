@@ -20,7 +20,12 @@ async fn start(fake: HttpFake, handler_timeout: &str) -> kxed::app::Running {
         .plugin(HttpClientPlugin::new())
         .routes(|router| {
             router.get("/rate", |ctx: AppCtx| async move {
-                let rate: Value = ctx.http()?.get(RATE).retry(5, BACKOFF).json().await?;
+                let rate: Value = ctx
+                    .http()?
+                    .get(RATE)
+                    .retry(5, BACKOFF)
+                    .receive_json()
+                    .await?;
                 Ok::<_, AppErr>(Json(rate))
             });
         })

@@ -72,7 +72,7 @@ Security 的键取 `unset`（默认）、`peer` 或 `forwarded_headers`；Livece
 
 ### 应用密钥
 
-`app.key` 是应用级主密钥，用于 `Crypto`、签名 URL、签名 token、signed 与 private cookie，按用途派生加密与签名两把子密钥。`config show` 显示 `<redacted>`，配置错误不回显原值。签名 token 的载荷对持有者可见，需要保密的内容用 `encrypt_json`。
+`app.key` 是应用级主密钥，用于 `Crypto`、签名 URL、签名 token、signed 与 private cookie，按用途派生加密与签名两把子密钥。`config show` 显示 `<redacted>`，配置错误不回显原值。签名 token 的载荷对持有者可见，需要保密的内容用 `encrypt_json`。`Cookies::add` 系列缺省带 `Secure`（`app.url` 写明 `http://` 时不带）；`add_signed` 与 `add_private` 把 `Max-Age` 或 `Expires` 算出的到期时刻写进签名或密文，过期值读不出。
 
 泄露时换新 key，旧 key 不放进 `app.previous_keys`，滚动重启；此后旧 key 签发的全部内容失效。计划内的轮换步骤见 [crypto README](crates/core/src/crypto/README.md#轮换)。
 
@@ -88,6 +88,10 @@ Security 的键取 `unset`（默认）、`peer` 或 `forwarded_headers`；Livece
 | 破坏性命令的确认 | 终端上确认一次，提示带环境名与完整命令行；没有终端时必须带 `--force`。确认只防误操作，不是第二道授权，脚本带上 `--force` 就直接执行。哪些命令属于这一类见 [SPEC 第 2 节](docs/SPEC.md#2-应用依赖和入口) |
 | 命令进程 | 不领取 Task、不接公开连接、不加入集群，别的进程连不进它的 Fabric，部署配置里的集群 PSK 与 advertise 在命令进程里被拿掉，监听与 key 见上文后台进程一段和 [`fabric.psk` 的安全属性](#fabricpsk-的安全属性)。EC2 的包装脚本让它带着 `kxed.service` 的沙箱属性运行，容器与 Pod 里的命令继承所在容器的限制 |
 | 终端输出 | 全部文本结果（含文本模式下 `Output::Value` 的键与字符串值）里的控制字符与 Unicode 双向控制符换成 U+FFFD，存储与远端节点返回的内容不能向终端注入转义序列或翻转显示方向。表格与键值结果的单元格连换行与制表符也换掉，账户自己能改的显示名伪造不出另一行记录；`--json` 的文档不清理，靠 JSON 转义；`SeaOrmAccountService` 在写入时拒绝含这些字符的用户名与显示名 |
+
+### 出站请求
+
+`kxed-plugin-http-client` 只在同一 origin 内跟随重定向（另放行同 host 从 http 升到 https 默认端口），跨 origin 的 3xx 原样返回给调用方，上游不能经 302 把请求转到内网。框架不检查目标地址本身：URL 来自用户输入时（webhook 回调、头像或链接预览抓取），应用在发出前按白名单比较 host，或先解析地址、拒绝回环、私网、链路本地、ULA 与 IPv4 映射地址后再用解析结果发出。本进程在途出站请求受 `http_client.max_in_flight` 约束，回包缓冲至多它乘以 16 MiB。做法见 [http-client README](plugins/http-client/README.md#重定向与-ssrf)。
 
 ### 进程内 TLS、压缩与静态文件
 
@@ -162,9 +166,9 @@ Fly Resource 的 `validator` 与 `dehydrator` 默认从 `form()` 派生，字段
 
 Auth 的 token 只保存 SHA-256 摘要，session cookie 关联独立的服务端认证记录。登出先撤销认证记录，迟到的 cookie session 写回不能恢复身份。JWT 保持无状态，登出不会撤销 JWT。
 
-共享 AuthStore 或 SessionStore 撤销、删除或过期后，Panel、Livecell WebSocket、普通 WebSocket 与带身份的 SSE 在下一次检查时拒绝继续操作。普通 WebSocket 连接上的身份与权限方法会复查认证记录，`Ws::revalidate_every(interval)` 设置的间隔会推迟撤销生效，取值约束见 [AUTH 撤销与活动](docs/AUTH.md#撤销与活动)。
+共享 AuthStore 或 SessionStore 撤销、删除或过期后，Panel、Livecell WebSocket、普通 WebSocket 与带身份的 SSE 在下一次检查时拒绝继续操作。普通 WebSocket 连接上的身份与权限方法会复查认证记录，`Ws::revalidate_every(interval)` 设置的间隔会推迟撤销生效，取值约束见 [AUTH 撤销与活动](docs/AUTH.md#撤销与活动)。`kxed::net::channels()` 连接与带身份的 SSE 流不等客户端操作，每秒复查一次：登出、按会话撤销与闲置到期后，最迟一秒退出全部 topic 并结束。
 
-只用 `recv` 收发而不做检查的连接要在操作前自己调用 `validate_identity`；`Sse::new` 与 `Sse::from_topic` 在发出事件前复查，同一条流至多每秒查一次存储，失效时发一帧 `event: kxed.unauthorized` 后结束流。流式 gRPC 只在建立时认证，撤销不终止已建立的流，长流在 service 里用 `AppCtx::from_extensions(request.extensions())?.on_connection()` 取上下文，按间隔调用 `require_identity().await`。已经进入 service 的写入仍须检查当前权限。机制见 [认证合同](docs/AUTH.md#角色与权限)。
+只用 `recv` 收发而不做检查的连接要在操作前自己调用 `validate_identity`；`Sse::new`、`Sse::from_topic` 与 `kxed::net::channels()` 在推送前与空闲期间复查，同一条流至多每秒查一次存储，失效时发一帧 `event: kxed.unauthorized` 后结束流。流式 gRPC 只在建立时认证，撤销不终止已建立的流，长流在 service 里用 `AppCtx::from_extensions(request.extensions())?.on_connection()` 取上下文，按间隔调用 `require_identity().await`。已经进入 service 的写入仍须检查当前权限。机制见 [认证合同](docs/AUTH.md#角色与权限)。
 
 Fly 登录和租户切换轮换 session ID，密码与 TOTP 变更要求账户 service 原子更新安全戳，并撤销账户全部 token 与 session。多实例的认证、session、账户与限流数据源由应用选择为共享存储，完整责任见 [Fly 账户合同](docs/FLY.md#账户与会话)。
 

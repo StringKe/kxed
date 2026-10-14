@@ -246,6 +246,7 @@ All frames of `kxed::net::channels()` are JSON. Control frames carry a `type` fi
 | server -> client | `{"type":"denied","topic":"orders.7","status":403,"error":"channel_denied"}` |
 | server -> client | `{"type":"unsubscribed","topic":"orders.42"}` |
 | server -> client | `{"type":"error","error":"bad_frame"}`, the connection stays open |
+| server -> client | `{"type":"unauthorized"}`: the identity was signed out, revoked or expired; the server then closes the connection, and `KxedChannels` does not reconnect and calls `onClosed(4001, "unauthorized")` |
 
 Topic broadcasts have no replay buffer and events sent while the client was disconnected are lost, so `lagged` in `resumed` is always `true`; the client reloads its data when it receives it.
 
@@ -276,7 +277,7 @@ Browsers attach cookies to a WebSocket handshake automatically, so channels auth
 
 `ctx.disconnect_user(uid, CloseReason::Unauthorized)?` closes every connection bound to `uid` across the cluster, and the client receives close code 4001; for bans and kicks write `CloseReason::PolicyViolation`, close code 1008. It returns the number of connections closed on this process. When some live process did not receive the notice it returns `Busy`; the connections on this process are already closed and retrying is idempotent. In an operations command process it returns `Closed`.
 
-After the auth plugin runs `revoke(subject, RevokeScope::All)` on the primary guard, it disconnects the connections whose uid equals that subject (close code 4001), so the uid a connection `bind`s should be that guard's subject. Revoking by session, by device or "all but the current one" cannot tell which connection is affected and still takes effect through identity revalidation, see [the auth contract](../../AUTH.md#撤销与活动).
+After the auth plugin runs `revoke(subject, RevokeScope::All)` on the primary guard, it disconnects the connections whose uid equals that subject (close code 4001), so the uid a connection `bind`s should be that guard's subject. Revoking by session, by device or "all but the current one" cannot tell which connection is affected and takes effect through identity revalidation: a `channels()` connection revalidates once per second and, when the identity is no longer valid, leaves every topic, sends an `unauthorized` frame and closes, see [the auth contract](../../AUTH.md#撤销与活动).
 
 ## Business TCP and UDP
 

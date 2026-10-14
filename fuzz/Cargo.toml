@@ -19,6 +19,7 @@ bin = [
     { name = "forwarded_headers", path = "fuzz_targets/forwarded_headers.rs", test = false, doc = false, bench = false },
     { name = "grpc_message_limit", path = "fuzz_targets/grpc_message_limit.rs", test = false, doc = false, bench = false },
     { name = "http_headers", path = "fuzz_targets/http_headers.rs", test = false, doc = false, bench = false },
+    { name = "http_multipart", path = "fuzz_targets/http_multipart.rs", test = false, doc = false, bench = false },
     { name = "http_page_query", path = "fuzz_targets/http_page_query.rs", test = false, doc = false, bench = false },
     { name = "i18n_locale", path = "fuzz_targets/i18n_locale.rs", test = false, doc = false, bench = false },
     { name = "livecell_client_message", path = "fuzz_targets/livecell_client_message.rs", test = false, doc = false, bench = false },
@@ -65,6 +66,7 @@ fabric_frame = 70000
 fabric_record = 70000
 fly_table_cursor = 20000
 grpc_message_limit = 70000
+http_multipart = 20000
 livecell_client_message = 70000
 node_stat = 70000
 presence_peer_frame = 70000
@@ -79,7 +81,7 @@ tcp_length_prefix = 70000
 [dependencies]
 bytes = "1"
 kxed = { path = "../crates/kxed", features = ["fuzz"] }
-kxed-core = { path = "../crates/core", features = ["fuzz"] }
+kxed-core = { path = "../crates/core", features = ["fuzz", "multipart"] }
 kxed-event = { path = "../capabilities/event" }
 kxed-fabric = { path = "../crates/fabric", features = ["fuzz"] }
 kxed-i18n = { path = "../plugins/i18n/catalog" }

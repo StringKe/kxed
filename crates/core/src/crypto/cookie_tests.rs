@@ -1,3 +1,5 @@
+use super::cookies::{sealed_value, signed_value};
+use super::key::Keyring;
 use super::*;
 use crate::plugin::AppState;
 use crate::{AppErrCode, ConfigLoader, RequestContext, StatusCode};
@@ -12,11 +14,18 @@ use base64::Engine;
 use tower::ServiceExt;
 
 fn state(key: Option<u8>) -> AppState {
+    state_at(key, None)
+}
+
+fn state_at(key: Option<u8>, url: Option<&str>) -> AppState {
     let mut loader = ConfigLoader::testing();
     if let Some(byte) = key {
         loader = loader
             .with_override("app.key", STANDARD.encode([byte; MIN_APP_KEY_BYTES]))
             .unwrap();
+    }
+    if let Some(url) = url {
+        loader = loader.with_override("app.url", url).unwrap();
     }
     let state = AppState::default();
     state.insert("test", loader.load().unwrap()).unwrap();
@@ -48,11 +57,25 @@ async fn forget(cookies: Cookies) -> &'static str {
     "forgotten"
 }
 
+async fn insecure(cookies: Cookies) -> &'static str {
+    cookies.add(Cookie::build(("plain", "1")).secure(false));
+    "written"
+}
+
+async fn remember(cookies: Cookies) -> Result<&'static str, AppErr> {
+    let minute = cookie::time::Duration::seconds(60);
+    cookies.add_signed(Cookie::build(("uid", "42")).max_age(minute))?;
+    cookies.add_private(Cookie::build(("cart", "sku-7")).max_age(minute))?;
+    Ok("remembered")
+}
+
 fn routes() -> Router {
     Router::new()
         .route("/write", get(write))
         .route("/read", get(read))
         .route("/forget", get(forget))
+        .route("/insecure", get(insecure))
+        .route("/remember", get(remember))
         .layer(CookieLayer)
 }
 
@@ -116,6 +139,82 @@ async fn cookies_written_in_a_handler_round_trip_through_the_browser() {
     assert_eq!(
         body(call(&state, "/read", Some(&echoed)).await).await,
         "dark mode|42|sku-7|-"
+    );
+}
+
+#[tokio::test]
+async fn cookies_are_secure_unless_app_url_is_plain_http_or_the_handler_says_otherwise() {
+    let secure = set_cookies(&call(&state(Some(1)), "/write", None).await);
+    assert!(
+        secure.iter().all(|header| header.contains("; Secure")),
+        "{secure:?}"
+    );
+    let https = state_at(Some(1), Some("https://app.example.com"));
+    let headers = set_cookies(&call(&https, "/write", None).await);
+    assert!(
+        headers.iter().all(|header| header.contains("; Secure")),
+        "{headers:?}"
+    );
+    let plain = state_at(Some(1), Some("http://localhost:8080"));
+    let headers = set_cookies(&call(&plain, "/write", None).await);
+    assert!(
+        headers.iter().all(|header| !header.contains("Secure")),
+        "{headers:?}"
+    );
+    let explicit = set_cookies(&call(&state(Some(1)), "/insecure", None).await);
+    assert!(
+        explicit.len() == 1 && !explicit[0].contains("Secure"),
+        "{explicit:?}"
+    );
+}
+
+#[tokio::test]
+async fn signed_and_private_values_carry_their_expiry() {
+    let state = state(Some(1));
+    let keys = Keyring::new(AppKey::from_bytes(&[1; MIN_APP_KEY_BYTES]).unwrap(), None);
+    let now = super::signer::unix_now();
+    let expired = format!(
+        "uid={}; cart={}",
+        signed_value(&keys, "uid", "42", now - 1),
+        sealed_value(&keys, "cart", "sku-7", now - 1).unwrap()
+    );
+    assert_eq!(
+        body(call(&state, "/read", Some(&expired)).await).await,
+        "-|-|-|-"
+    );
+    let live = format!(
+        "uid={}; cart={}",
+        signed_value(&keys, "uid", "42", now + 3_600),
+        sealed_value(&keys, "cart", "sku-7", now + 3_600).unwrap()
+    );
+    assert_eq!(
+        body(call(&state, "/read", Some(&live)).await).await,
+        "-|42|sku-7|-"
+    );
+    let extended = signed_value(&keys, "uid", "42", now + 3_600).replacen(
+        &format!(".{}.", now + 3_600),
+        &format!(".{}.", now + 7_200),
+        1,
+    );
+    assert_eq!(
+        body(call(&state, "/read", Some(&format!("uid={extended}"))).await).await,
+        "-|-|-|-"
+    );
+
+    let written = set_cookies(&call(&state, "/remember", None).await);
+    let echoed = echo(&written);
+    let uid = echoed
+        .split("; ")
+        .find_map(|pair| pair.strip_prefix("uid="))
+        .unwrap();
+    let expires: u64 = uid.split('.').nth(1).unwrap().parse().unwrap();
+    assert!(
+        (now + 60..=now + 62).contains(&expires),
+        "{expires} vs {now}"
+    );
+    assert_eq!(
+        body(call(&state, "/read", Some(&echoed)).await).await,
+        "-|42|sku-7|-"
     );
 }
 

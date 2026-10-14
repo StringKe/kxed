@@ -330,6 +330,8 @@ router.route("/unsubscribe", get(unsubscribe).layer(require_signature()));
 
 签名无效、被改过或过期返回 403 `invalid_signature`；`require_signature()` 挂在路由上，handler 只会收到签过名的请求。`sign_token` 只签不加密，持有者能读到载荷，需要保密的内容用 `encrypt_json`。`sign_url` 默认返回站内地址，配置 `app.url` 后返回绝对地址。轮换时新 key 写进 `app.key`、旧 key 放进 `app.previous_keys`，旧 key 签发的内容在过渡期仍能验过。格式与轮换步骤见 [crypto README](../../crates/core/src/crypto/README.md)。
 
+`Cookies::add` 系列缺省带 `Secure`，`app.url` 写明 `http://` 时不带；`add_signed` 与 `add_private` 把 `Max-Age` 或 `Expires` 写进值里，过期后 `get_signed`、`get_private` 返回 `None`。
+
 ## 参考
 
 - [`AUTH.md`](../AUTH.md)：浏览器 cookie 登录、JWT 与有状态 token 的边界、撤销合同

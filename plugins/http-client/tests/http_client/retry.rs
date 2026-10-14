@@ -138,7 +138,7 @@ async fn a_recovered_upstream_ends_the_retries_with_its_answer() {
     let rate: serde_json::Value = client(QUICK)
         .get(&upstream.url("/rate"))
         .retry(5, PAUSE)
-        .json()
+        .receive_json()
         .await
         .unwrap();
     assert_eq!(rate["usd"], 7.1);

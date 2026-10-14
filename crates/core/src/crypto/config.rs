@@ -55,6 +55,11 @@ impl AppConfig {
         self.key.is_some()
     }
 
+    /// 只有 `app.url` 写明 `http://` 时为 false，本地 http 开发的浏览器才收得下应用写的 cookie；与维护放行 cookie 同一口径。
+    pub(super) fn serves_https(&self) -> bool {
+        !self.url().is_some_and(|url| url.starts_with("http://"))
+    }
+
     pub(super) fn keyring(&self) -> Option<Keyring> {
         let current = self.key.clone()?;
         Some(Keyring::new(current, self.previous_keys.iter().cloned()))

@@ -7,12 +7,14 @@ mod frames;
 #[cfg(feature = "fuzz")]
 pub(crate) use frames::fuzz_request;
 
-use crate::AppErr;
-use axum::http::header;
+use crate::protocol::http::revalidation::{idle_ticks, Credential};
+use crate::{AppCtx, AppErr};
+use axum::http::{header, StatusCode};
 use axum::response::IntoResponse;
 use frames::{Reply, Request};
 use futures_util::future::BoxFuture;
 use kxed_core::{Reject, Ws};
+use std::collections::HashSet;
 
 const CLIENT_SCRIPT: &str = include_str!("client.js");
 
@@ -35,36 +37,72 @@ pub async fn channels_script() -> impl IntoResponse {
 }
 
 async fn serve(mut ws: Ws) -> Result<(), AppErr> {
-    // 这个 handler 只收控制帧、不做身份检查，撤销只能靠 `disconnect_user` 关掉它，所以带身份的连接按 subject 登记；
-    // 登记不上就不提供服务，不留一条撤销够不着的连接。
+    // 按 subject 登记让撤销全部凭据与 `disconnect_user` 立即关掉连接；登记不上就不提供服务。
+    // 登出、按会话撤销与闲置到期分不出是哪条连接，靠下面每个间隔一次的复查发现。
     if let Some(identity) = ws.identity() {
         ws.bind(identity.subject())?;
     }
-    while let Some(frame) = ws.recv().await? {
-        let reply = match Request::parse(&frame) {
-            Some(request) => handle(&ws, request).await,
-            None => Reply::Error {
-                error: "bad_frame".to_owned(),
-            },
-        };
-        // 应答排不进出站队列时连接已经跟不上，关闭后客户端重连并重新订阅。
-        match ws.send_text_wait(reply.text()).await {
-            Ok(()) => {}
-            Err(Reject::Closed) => return Ok(()),
-            Err(reject) => return Err(AppErr::from(reject)),
+    let mut credential = Credential::of(AsRef::<AppCtx>::as_ref(&ws));
+    let mut idle = idle_ticks();
+    let mut topics = HashSet::new();
+    loop {
+        tokio::select! {
+            frame = ws.recv() => {
+                let Some(frame) = frame? else {
+                    return Ok(());
+                };
+                let reply = match Request::parse(&frame) {
+                    Some(request) => handle(&ws, &mut topics, request).await,
+                    None => Reply::Error {
+                        error: "bad_frame".to_owned(),
+                    },
+                };
+                // 应答排不进出站队列时连接已经跟不上，关闭后客户端重连并重新订阅。
+                match ws.send_text_wait(reply.text()).await {
+                    Ok(()) => {}
+                    Err(Reject::Closed) => return Ok(()),
+                    Err(reject) => return Err(AppErr::from(reject)),
+                }
+            }
+            _ = idle.tick(), if credential.is_some() => {
+                let Some(credential) = credential.as_mut() else {
+                    continue;
+                };
+                if let Err(error) = credential.refresh().await {
+                    return farewell(&ws, &topics, &error).await;
+                }
+            }
         }
+    }
+}
+
+/// 先退出全部 topic 并解除登记，告别帧之后不会再有广播；身份失效时发 `unauthorized` 帧，客户端据此转去登录而不重连，
+/// 认证存储不可用时直接关闭，客户端按退避重连后由准入重新认证。
+async fn farewell(ws: &Ws, topics: &HashSet<String>, error: &AppErr) -> Result<(), AppErr> {
+    for topic in topics {
+        let _ = ws.leave(topic);
+    }
+    let _ = ws.unbind();
+    if error.status() == StatusCode::UNAUTHORIZED {
+        let _ = ws.send_text_wait(Reply::Unauthorized.text()).await;
     }
     Ok(())
 }
 
-async fn handle(ws: &Ws, request: Request) -> Reply {
+async fn handle(ws: &Ws, topics: &mut HashSet<String>, request: Request) -> Reply {
     match request {
         Request::Subscribe { topic, resume } => match ws.subscribe(&topic).await {
-            Ok(()) if resume => Reply::Resumed {
-                topic,
-                lagged: true,
-            },
-            Ok(()) => Reply::Subscribed { topic },
+            Ok(()) => {
+                topics.insert(topic.clone());
+                if resume {
+                    Reply::Resumed {
+                        topic,
+                        lagged: true,
+                    }
+                } else {
+                    Reply::Subscribed { topic }
+                }
+            }
             Err(error) => Reply::Denied {
                 status: error.status().as_u16(),
                 error: error.code().unwrap_or("channel_denied").to_owned(),
@@ -73,6 +111,7 @@ async fn handle(ws: &Ws, request: Request) -> Reply {
         },
         Request::Unsubscribe { topic } => {
             let _ = ws.leave(&topic);
+            topics.remove(&topic);
             Reply::Unsubscribed { topic }
         }
     }

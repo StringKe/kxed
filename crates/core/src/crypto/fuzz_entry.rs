@@ -72,23 +72,26 @@ fn ciphertext(token: &str) -> bool {
     true
 }
 
+/// 固定的判定时刻，种子里的到期时刻在它之后，输入是否过期不随运行日期变化。
+const FUZZ_NOW: u64 = 1_800_000_000;
+
 fn private_cookie((name, raw): (&str, &str)) -> bool {
     let keys = Keyring::new(key(), None);
-    let Some(value) = opened_value(&keys, name, raw) else {
+    let Some(value) = opened_value(&keys, name, raw, FUZZ_NOW) else {
         return false;
     };
-    let again = sealed_value(&keys, name, &value).expect("an opened cookie seals again");
-    assert_eq!(opened_value(&keys, name, &again), Some(value));
+    let again = sealed_value(&keys, name, &value, 0).expect("an opened cookie seals again");
+    assert_eq!(opened_value(&keys, name, &again, FUZZ_NOW), Some(value));
     true
 }
 
 fn signed_cookie((name, raw): (&str, &str)) -> bool {
     let keys = Keyring::new(key(), None);
-    let Some(value) = verified_value(&keys, name, raw) else {
+    let Some(value) = verified_value(&keys, name, raw, FUZZ_NOW) else {
         return false;
     };
-    let again = signed_value(&keys, name, &value);
-    assert_eq!(verified_value(&keys, name, &again), Some(value));
+    let again = signed_value(&keys, name, &value, 0);
+    assert_eq!(verified_value(&keys, name, &again, FUZZ_NOW), Some(value));
     true
 }
 
@@ -116,8 +119,9 @@ pub fn seeds() -> Vec<Vec<u8>> {
     let encrypted = Crypto::new(key())
         .encrypt_json(&serde_json::json!({"card": "4242"}))
         .expect("seed ciphertext");
-    let private = sealed_value(&keys, "cart", "sku-7").expect("seed private cookie");
-    let signed = signed_value(&keys, "seen", "yes");
+    let private =
+        sealed_value(&keys, "cart", "sku-7", FUZZ_NOW + 3_600).expect("seed private cookie");
+    let signed = signed_value(&keys, "seen", "yes", 0);
     vec![
         format!("invite\0{token}").into_bytes(),
         prefixed(URL, &[&url]),

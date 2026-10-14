@@ -25,10 +25,10 @@
 | `Crypto::encrypt*` | base64url（无填充）的 `版本 1 字节 + 密钥编号 4 字节 + nonce 12 字节 + 密文与 16 字节标签` | 版本与密钥编号进认证数据；nonce 每次随机 |
 | `Signer::sign_token` | `base64url(版本 1 字节 + 过期 unix 秒 8 字节大端 + JSON 载荷) . base64url(MAC)` | 只签不加密，持有者能读到载荷；MAC 覆盖 `purpose` 与整个 body |
 | `Signer::sign_url` | 原地址追加 `expires=<unix 秒>`（有 TTL 时）与 `signature=<base64url(MAC)>` | path 里的空格与非 ASCII 字符先按浏览器的规则百分号编码，已编码的 `%XX` 原样保留；MAC 覆盖编码后的 path、按键值排序的解码后 query 与 `expires`，不覆盖 scheme 与 Host。校验按请求的原始 path 逐字节比较 |
-| `Cookies::add_signed` | `base64url(MAC).原值` | MAC 覆盖 cookie 名与值 |
-| `Cookies::add_private` | 与 `encrypt` 同格式 | 认证数据追加 cookie 名，密文挪到另一个名字下解不开 |
+| `Cookies::add_signed` | `base64url(MAC).到期 unix 秒.原值` | MAC 覆盖 cookie 名、到期时刻与值；会话 cookie 的到期时刻写 `0` |
+| `Cookies::add_private` | 与 `encrypt` 同格式，明文是 8 字节大端到期 unix 秒加原值 | 认证数据追加 cookie 名，密文挪到另一个名字下解不开 |
 
-MAC 输入的每个字段带 8 字节长度前缀，并以用途域名开头（`kxed signed token v1`、`kxed signed url v1`、`kxed signed cookie v1`），一种用途的签名不能拿去当另一种用。比较用常量时间。
+MAC 输入的每个字段带 8 字节长度前缀，并以用途域名开头（`kxed signed token v1`、`kxed signed url v1`、`kxed signed cookie v2`），一种用途的签名不能拿去当另一种用。比较用常量时间。
 
 ## 轮换
 
@@ -52,7 +52,9 @@ MAC 输入的每个字段带 8 字节长度前缀，并以用途域名开头（`
 
 ## Cookies
 
-`Cookies` 是 handler 参数，读写都在请求内生效，写入由 `CookieLayer` 在响应时转成 `Set-Cookie`。`add` 系列未设置的属性取缺省 `Path=/`、`HttpOnly`、`SameSite=Lax`；`Secure` 由调用方按部署决定。`remove` 未写 `Path` 时按 `/` 删除。
+`Cookies` 是 handler 参数，读写都在请求内生效，写入由 `CookieLayer` 在响应时转成 `Set-Cookie`。`add` 系列未设置的属性取缺省 `Path=/`、`HttpOnly`、`SameSite=Lax` 与 `Secure`；`app.url` 写明 `http://` 时不带 `Secure`，本地 http 开发的浏览器才收得下，与 session cookie 缺省 `secure = true`、维护放行 cookie 同一口径。调用方显式写了 `.secure(false)` 的照写。`remove` 未写 `Path` 时按 `/` 删除。
+
+`add_signed` 与 `add_private` 把 `Max-Age`（优先）或 `Expires` 算出的到期时刻写进签名或密文，`get_signed` 与 `get_private` 读到已到期的值返回 `None`：客户端改掉 cookie 的到期属性或留着被窃取的旧值，服务端照样按写入时的期限拒绝，不必等 `app.key` 轮换。没有设置到期属性的会话 cookie 在值里不带到期时刻，期限更短的服务端凭据用 `Signer::sign_token` 签发。
 
 ## fuzz
 

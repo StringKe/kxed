@@ -330,6 +330,8 @@ router.route("/unsubscribe", get(unsubscribe).layer(require_signature()));
 
 An invalid, altered or expired signature returns 403 `invalid_signature`; `require_signature()` sits on the route, so the handler only sees signed requests. `sign_token` signs without encrypting and the holder can read the payload; content that must stay secret goes through `encrypt_json`. `sign_url` returns a site-relative address by default and an absolute one once `app.url` is set. To rotate, write the new key into `app.key` and move the old one into `app.previous_keys`; what the old key signed still verifies during the transition. The format and rotation steps are in the [crypto README](../../../crates/core/src/crypto/README.md).
 
+The `Cookies::add` family sets `Secure` by default and omits it when `app.url` is an `http://` address; `add_signed` and `add_private` put the `Max-Age` or `Expires` expiry into the value, and `get_signed` and `get_private` return `None` once it has passed.
+
 ## Reference
 
 - [`AUTH.md`](../../AUTH.md): browser cookie login, the boundary between JWT and stateful tokens, and the revocation contract

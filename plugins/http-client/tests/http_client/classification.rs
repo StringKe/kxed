@@ -60,7 +60,7 @@ async fn an_upstream_503_was_not_executed_and_maps_to_503() {
     let upstream = Upstream::answering(StatusCode::SERVICE_UNAVAILABLE, "busy").await;
     let error = client(QUICK)
         .get(&upstream.url("/rate"))
-        .json::<Value>()
+        .receive_json::<Value>()
         .await
         .unwrap_err();
     assert_eq!(error.status(), Some(StatusCode::SERVICE_UNAVAILABLE));
@@ -80,7 +80,7 @@ async fn other_upstream_5xx_are_indeterminate_and_map_to_502() {
     let upstream = Upstream::answering(StatusCode::INTERNAL_SERVER_ERROR, "boom").await;
     let error = client(QUICK)
         .get(&upstream.url("/rate"))
-        .json::<Value>()
+        .receive_json::<Value>()
         .await
         .unwrap_err();
     assert_eq!(
@@ -106,7 +106,7 @@ async fn upstream_4xx_are_settled_map_to_502_and_expose_the_body() {
         let upstream = Upstream::answering(status, "no such rate").await;
         let error = client(QUICK)
             .get(&upstream.url("/rate"))
-            .text()
+            .receive_text()
             .await
             .unwrap_err();
         assert_eq!(error.status(), Some(status));
@@ -133,7 +133,7 @@ async fn upstream_429_and_408_were_not_executed_and_map_to_503() {
     .await;
     let error = client(QUICK)
         .get(&format!("{limited}/rate"))
-        .text()
+        .receive_text()
         .await
         .unwrap_err();
     assert_eq!(
@@ -153,7 +153,7 @@ async fn upstream_429_and_408_were_not_executed_and_map_to_503() {
     let upstream = Upstream::answering(StatusCode::REQUEST_TIMEOUT, "").await;
     let error = client(QUICK)
         .get(&upstream.url("/rate"))
-        .text()
+        .receive_text()
         .await
         .unwrap_err();
     assert_eq!(
@@ -204,7 +204,7 @@ async fn an_unexpected_body_is_settled_after_execution_and_maps_to_502() {
     let upstream = Upstream::answering(StatusCode::OK, "not json").await;
     let error = client(QUICK)
         .get(&upstream.url("/rate"))
-        .json::<Value>()
+        .receive_json::<Value>()
         .await
         .unwrap_err();
     assert!(matches!(error, OutboundErr::Decode { .. }), "{error}");
@@ -230,7 +230,7 @@ async fn a_decode_failure_does_not_log_upstream_values() {
     let upstream = Upstream::answering(StatusCode::OK, r#"{"_usd":"tok_secret"}"#).await;
     let error = client(QUICK)
         .get(&upstream.url("/rate"))
-        .json::<Rate>()
+        .receive_json::<Rate>()
         .await
         .unwrap_err();
     let logged = error.to_string();

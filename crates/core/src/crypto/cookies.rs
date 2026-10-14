@@ -1,5 +1,6 @@
 use super::cipher::Crypto;
 use super::key::{mac_matches, AppKey, Keyring, MacInput};
+use super::signer::unix_now;
 use crate::{AppCtx, AppErr, StatusCode};
 use axum::extract::FromRequestParts;
 use axum::http::header::{COOKIE, SET_COOKIE};
@@ -16,15 +17,18 @@ use std::sync::Arc;
 use std::task::{ready, Context, Poll};
 use tower::{Layer, Service};
 
-const SIGNED_DOMAIN: &str = "kxed signed cookie v1";
-const PRIVATE_CONTEXT: &[u8] = b"kxed private cookie v1:";
+const SIGNED_DOMAIN: &str = "kxed signed cookie v2";
+const PRIVATE_CONTEXT: &[u8] = b"kxed private cookie v2:";
+const EXPIRY_BYTES: usize = 8;
 
 /// 本次请求的 cookie：读请求带来的，写入的在响应时变成 `Set-Cookie`。handler 里改了就生效，不必放进返回值。
-/// `add` 系列未写的属性取缺省 `Path=/`、`HttpOnly`、`SameSite=Lax`；signed 与 private 用 `app.key`。
+/// `add` 系列未写的属性取缺省 `Path=/`、`HttpOnly`、`SameSite=Lax` 与 `Secure`（`app.url` 写明 `http://` 时不带）；
+/// signed 与 private 用 `app.key`，值里带 `Max-Age` 或 `Expires` 算出的到期时刻，过期的值读不出来。
 #[derive(Clone)]
 pub struct Cookies {
     jar: Arc<Mutex<CookieJar>>,
     keys: Option<Keyring>,
+    secure: bool,
 }
 
 #[derive(Clone)]
@@ -36,7 +40,9 @@ impl Cookies {
     }
 
     pub fn add(&self, cookie: impl Into<Cookie<'static>>) {
-        self.jar.lock().add(with_defaults(cookie.into()));
+        self.jar
+            .lock()
+            .add(with_defaults(cookie.into(), self.secure));
     }
 
     /// 删除时的 `Path` 与 `Domain` 必须与写入时相同，浏览器才认作同一个 cookie。
@@ -48,11 +54,11 @@ impl Cookies {
         self.jar.lock().remove(cookie);
     }
 
-    /// 值可读但改了就验不过；缺失、被篡改或 `app.key` 未配置时返回 `None`。
+    /// 值可读但改了就验不过；缺失、被篡改、已过期或 `app.key` 未配置时返回 `None`。
     pub fn get_signed(&self, name: &str) -> Option<Cookie<'static>> {
         let keys = self.keys.as_ref()?;
         let mut cookie = self.get(name)?;
-        let value = verified_value(keys, name, cookie.value())?;
+        let value = verified_value(keys, name, cookie.value(), unix_now())?;
         cookie.set_value(value);
         Some(cookie)
     }
@@ -60,7 +66,7 @@ impl Cookies {
     pub fn add_signed(&self, cookie: impl Into<Cookie<'static>>) -> Result<(), AppErr> {
         let keys = self.keys.as_ref().ok_or_else(super::key_missing)?;
         let mut cookie = cookie.into();
-        let value = signed_value(keys, cookie.name(), cookie.value());
+        let value = signed_value(keys, cookie.name(), cookie.value(), expiry_of(&cookie));
         cookie.set_value(value);
         self.add(cookie);
         Ok(())
@@ -69,7 +75,7 @@ impl Cookies {
     /// 值加密后写入，客户端看不到也改不了；密文绑定 cookie 名，挪到另一个名字下解不开。
     pub fn get_private(&self, name: &str) -> Option<Cookie<'static>> {
         let mut cookie = self.get(name)?;
-        let value = opened_value(self.keys.as_ref()?, name, cookie.value())?;
+        let value = opened_value(self.keys.as_ref()?, name, cookie.value(), unix_now())?;
         cookie.set_value(value);
         Some(cookie)
     }
@@ -77,42 +83,78 @@ impl Cookies {
     pub fn add_private(&self, cookie: impl Into<Cookie<'static>>) -> Result<(), AppErr> {
         let keys = self.keys.as_ref().ok_or_else(super::key_missing)?;
         let mut cookie = cookie.into();
-        let sealed = sealed_value(keys, cookie.name(), cookie.value())?;
+        let sealed = sealed_value(keys, cookie.name(), cookie.value(), expiry_of(&cookie))?;
         cookie.set_value(sealed);
         self.add(cookie);
         Ok(())
     }
 }
 
-pub(super) fn signed_value(keys: &Keyring, name: &str, value: &str) -> String {
-    let mac = cookie_mac(keys.current(), name, value);
-    format!("{}.{value}", URL_SAFE_NO_PAD.encode(mac.as_bytes()))
+/// 到期的 unix 秒，`0` 表示会话 cookie 不带到期；`Max-Age` 优先于 `Expires`，与浏览器一致。
+fn expiry_of(cookie: &Cookie<'_>) -> u64 {
+    if let Some(max_age) = cookie.max_age() {
+        let seconds = u64::try_from(max_age.whole_seconds()).unwrap_or(0);
+        return unix_now().saturating_add(seconds).max(1);
+    }
+    cookie.expires_datetime().map_or(0, |at| {
+        u64::try_from(at.unix_timestamp()).unwrap_or(0).max(1)
+    })
 }
 
-/// `raw` 是客户端带回的 cookie 值；签名对不上任何一把已配置的密钥时返回 `None`。
-pub(super) fn verified_value(keys: &Keyring, name: &str, raw: &str) -> Option<String> {
-    let (mac, value) = raw.split_once('.')?;
+/// 与 `Signer` 同一判定：到期时刻已到即失效。
+fn live(expires: u64, now: u64) -> bool {
+    expires == 0 || now < expires
+}
+
+/// `base64url(MAC).到期 unix 秒.原值`，MAC 覆盖名字、到期时刻与原值。
+pub(super) fn signed_value(keys: &Keyring, name: &str, value: &str, expires: u64) -> String {
+    let mac = cookie_mac(keys.current(), name, expires, value);
+    format!(
+        "{}.{expires}.{value}",
+        URL_SAFE_NO_PAD.encode(mac.as_bytes())
+    )
+}
+
+/// `raw` 是客户端带回的 cookie 值；签名对不上任何一把已配置的密钥或已过期时返回 `None`。
+pub(super) fn verified_value(keys: &Keyring, name: &str, raw: &str, now: u64) -> Option<String> {
+    let (mac, rest) = raw.split_once('.')?;
+    let (expires, value) = rest.split_once('.')?;
+    if expires.is_empty() || !expires.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    let expires: u64 = expires.parse().ok()?;
     let mac = URL_SAFE_NO_PAD.decode(mac).ok()?;
-    keys.all()
-        .any(|key| mac_matches(&cookie_mac(key, name, value), &mac))
-        .then(|| value.to_owned())
+    let signed = keys
+        .all()
+        .any(|key| mac_matches(&cookie_mac(key, name, expires, value), &mac));
+    (signed && live(expires, now)).then(|| value.to_owned())
 }
 
-pub(super) fn sealed_value(keys: &Keyring, name: &str, value: &str) -> Result<String, AppErr> {
-    let sealed =
-        Crypto::from_keyring(keys.clone()).seal(value.as_bytes(), &private_context(name))?;
+/// 明文是 8 字节大端到期时刻加原值，到期时刻随原值一起受认证加密保护。
+pub(super) fn sealed_value(
+    keys: &Keyring,
+    name: &str,
+    value: &str,
+    expires: u64,
+) -> Result<String, AppErr> {
+    let plaintext = [&expires.to_be_bytes()[..], value.as_bytes()].concat();
+    let sealed = Crypto::from_keyring(keys.clone()).seal(&plaintext, &private_context(name))?;
     Ok(sealed)
 }
 
-/// `raw` 是客户端带回的 cookie 值；解不开或明文不是 UTF-8 时返回 `None`。
-pub(super) fn opened_value(keys: &Keyring, name: &str, raw: &str) -> Option<String> {
+/// `raw` 是客户端带回的 cookie 值；解不开、已过期或明文不是 UTF-8 时返回 `None`。
+pub(super) fn opened_value(keys: &Keyring, name: &str, raw: &str, now: u64) -> Option<String> {
     let plaintext = Crypto::from_keyring(keys.clone())
         .open(raw, &private_context(name))
         .ok()?;
-    String::from_utf8(plaintext).ok()
+    let (expires, value) = plaintext.split_first_chunk::<EXPIRY_BYTES>()?;
+    if !live(u64::from_be_bytes(*expires), now) {
+        return None;
+    }
+    String::from_utf8(value.to_vec()).ok()
 }
 
-fn with_defaults(mut cookie: Cookie<'static>) -> Cookie<'static> {
+fn with_defaults(mut cookie: Cookie<'static>, secure: bool) -> Cookie<'static> {
     if cookie.path().is_none() {
         cookie.set_path("/");
     }
@@ -122,12 +164,16 @@ fn with_defaults(mut cookie: Cookie<'static>) -> Cookie<'static> {
     if cookie.same_site().is_none() {
         cookie.set_same_site(SameSite::Lax);
     }
+    if cookie.secure().is_none() && secure {
+        cookie.set_secure(true);
+    }
     cookie
 }
 
-fn cookie_mac(key: &AppKey, name: &str, value: &str) -> blake3::Hash {
+fn cookie_mac(key: &AppKey, name: &str, expires: u64, value: &str) -> blake3::Hash {
     MacInput::new(key, SIGNED_DOMAIN)
         .field(name.as_bytes())
+        .field(&expires.to_be_bytes())
         .field(value.as_bytes())
         .finish()
 }
@@ -152,11 +198,16 @@ where
                 AppErr::new(StatusCode::INTERNAL_SERVER_ERROR, "internal error")
                     .with_code("cookies_unavailable")
             })?;
-        let keys = AppCtx::from_extensions(&parts.extensions)
+        let config = AppCtx::from_extensions(&parts.extensions)
             .ok()
-            .and_then(|ctx| super::app_config(&ctx).ok())
-            .and_then(|config| config.keyring());
-        Ok(Self { jar: jar.0, keys })
+            .and_then(|ctx| super::app_config(&ctx).ok());
+        let keys = config.as_ref().and_then(|config| config.keyring());
+        let secure = config.is_none_or(|config| config.serves_https());
+        Ok(Self {
+            jar: jar.0,
+            keys,
+            secure,
+        })
     }
 }
 

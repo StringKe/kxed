@@ -252,7 +252,7 @@ data: {"kind":"Announcement","body":{"room":"lobby","text":"maintenance at noon"
 
 ## 文件上传
 
-handler 参数写 `kxed::http::extract::Multipart`，用 `form.next_part(&rule)` 逐个读取 part。整个请求体受 `server.http.max_body_bytes`（默认 2 MiB）约束，超限时框架返回 413 并关闭连接。
+handler 参数写 `kxed::http::extract::Multipart`，用 `form.next_part(&rule)` 逐个读取 part。整个请求体受 `server.http.max_body_bytes`（默认 2 MiB）约束，超限时框架返回 413 并关闭连接。同一表单各字段要不同的类型和大小时，用 `FileRule::field(name, rule)` 按字段名覆盖，没有列出的字段用外层规则，写法见 [multipart README](../../crates/core/src/handler/multipart/README.md)。
 
 part 头带 `filename` 的是 `FormPart::File`，其余是 `FormPart::Text { name, value }`，按 UTF-8 整读。客户端去掉 `filename` 的上传只会以文本出现，handler 只把 `FormPart::File` 存成文件就不会被绕过。`FilePart` 用 `chunk()` 流式读取，`mime()` 是按内容判定的类型，客户端自报的 `Content-Type` 不作数，SVG 判不出 `image/*`。超限与类型拒绝的状态码与 code 见 [multipart 规则表](../../crates/core/src/handler/multipart/README.md)，类型拒绝的 422 与 `Valid` 同一形状，`violations` 的规则 code 是 `file_type`。
 
@@ -380,7 +380,7 @@ async fn rate(ctx: AppCtx) -> Result<Json<Rate>, AppErr> {
         .http()?
         .get("https://api.example.com/rate")
         .retry(3, std::time::Duration::from_millis(200))
-        .json()
+        .receive_json()
         .await?;
     Ok(Json(rate))
 }
@@ -390,7 +390,7 @@ let app = App::new().plugin(HttpClientPlugin::new()).routes(|router| {
 });
 ```
 
-每次尝试的期限不超过 handler 剩余的 `server.http.handler_timeout`，Task 里不超过 Task 的期限。失败经 `?` 转成 `AppErr`，连接失败与上游 503、429 转 503，超时转 504，上游其余 5xx、4xx 转 502；`retry` 按 [重试与错误分类](04-tasks.md#重试与错误分类) 只重发可重发的结局。测试把 `HttpFake::new().route(..)` 经 `App::provide` 交给应用，分类表、`Retry-After`、配置键与断言见 [http-client README](../../plugins/http-client/README.md)。
+每次尝试的期限不超过 handler 剩余的 `server.http.handler_timeout`，Task 里不超过 Task 的期限。失败经 `?` 转成 `AppErr`，连接失败与上游 503、429 转 503，超时转 504，上游其余 5xx、4xx 转 502；`retry` 按 [重试与错误分类](04-tasks.md#重试与错误分类) 只重发可重发的结局。测试把 `HttpFake::new().route(..)` 经 `App::provide` 交给应用，分类表、`Retry-After`、配置键与断言见 [http-client README](../../plugins/http-client/README.md)。重定向只在同一 origin 内跟随，URL 来自用户输入时的防护见 http-client README「重定向与 SSRF」。
 
 ## 参考
 

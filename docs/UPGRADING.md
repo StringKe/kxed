@@ -14,7 +14,7 @@
 | 本次结构重构（先读） | [facade-paths](#facade-paths)、[context-access](#context-access)、[failure-classes](#failure-classes)、[payload-codec](#payload-codec)、[declaration-names](#declaration-names)、[dev-storage-rebuild](#dev-storage-rebuild)、[app-entry](#app-entry)、[config-section-derive](#config-section-derive) |
 | 运维命令 | [commands](#commands)、[seaorm-command-process](#seaorm-command-process)、[method-route](#method-route)、[command-output](#command-output)、[command-exit](#command-exit)、[task-commands-storage](#task-commands-storage)、[command-non-exhaustive](#command-non-exhaustive)、[dead-letter-commands-bounded](#dead-letter-commands-bounded)、[command-process-refusals](#command-process-refusals)、[command-process-local-database](#command-process-local-database)、[command-check](#command-check)、[serve-global-options](#serve-global-options)、[command-run-context-by-reference](#command-run-context-by-reference)、[plugin-configuration-exit-78](#plugin-configuration-exit-78)、[migrate-down-rollback-error](#migrate-down-rollback-error)、[search-dead-retry-bounded](#search-dead-retry-bounded)、[migrate-command-refusals](#migrate-command-refusals)、[command-paging-convention](#command-paging-convention)、[plugin-preflight-before-build](#plugin-preflight-before-build)、[undispatched-command-exit](#undispatched-command-exit)、[command-registration-codes](#command-registration-codes)、[command-relative-sqlite](#command-relative-sqlite)、[auth-prune-limit](#auth-prune-limit)；已并入 command-paging-convention 的 [cron-list-paged](#cron-list-paged)、[search-dead-list-paged](#search-dead-list-paged)、[task-paging-next](#task-paging-next)；已并入 plugin-preflight-before-build 的 [preflight-without-config-repository](#preflight-without-config-repository) |
 | 配置、进程内实现与部署 | [auth-jwt-secret](#auth-jwt-secret)、[task-queues-default](#task-queues-default)、[config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[config-check-plugin-graph](#config-check-plugin-graph)、[config-check-identities](#config-check-identities)、[config-check-value](#config-check-value)、[durable-identity](#durable-identity)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[object-store-process-local](#object-store-process-local)、[trusted-proxy](#trusted-proxy)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label)、[proxy-exempt-sources](#proxy-exempt-sources)、[full-backend-local-loopback](#full-backend-local-loopback)、[runtime-shutdown-grace](#runtime-shutdown-grace)、[uses-config](#uses-config)、[deploy-template](#deploy-template)、[deploy-template-security](#deploy-template-security)、[implicit-environment-overlay](#implicit-environment-overlay)、[declared-names-report](#declared-names-report)、[seaorm-from-connection-identity](#seaorm-from-connection-identity)、[logging-layer](#logging-layer)、[app-namespace](#app-namespace)、[database-config-non-exhaustive](#database-config-non-exhaustive)；已并入 deploy-template-security 的 [deploy-template-allow-without-security](#deploy-template-allow-without-security)；已并入 implicit-environment-overlay 的 [implicit-environment-release](#implicit-environment-release) |
-| HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection)、[state-extractor](#state-extractor)、[http-route-conflict](#http-route-conflict)、[http-extractors](#http-extractors)、[multipart-extractor](#multipart-extractor)、[multipart-next-file](#multipart-next-file)、[idempotency-key-scope](#idempotency-key-scope)、[prelude-form](#prelude-form)、[router-layer](#router-layer)；已并入 csp 的 [csp-form-action](#csp-form-action)；已并入 idempotency-key-scope 的 [idempotency-key-anonymous-scope](#idempotency-key-anonymous-scope)；已并入 router-layer 的 [route-group-layer](#route-group-layer)、[method-route-layer-all-methods](#method-route-layer-all-methods) |
+| HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection)、[state-extractor](#state-extractor)、[http-route-conflict](#http-route-conflict)、[http-extractors](#http-extractors)、[multipart-extractor](#multipart-extractor)、[multipart-next-file](#multipart-next-file)、[idempotency-key-scope](#idempotency-key-scope)、[prelude-form](#prelude-form)、[router-layer](#router-layer)、[outbound-receive-redirect](#outbound-receive-redirect)、[app-cookie-expiry](#app-cookie-expiry)、[channels-revalidation](#channels-revalidation)；已并入 csp 的 [csp-form-action](#csp-form-action)；已并入 idempotency-key-scope 的 [idempotency-key-anonymous-scope](#idempotency-key-anonymous-scope)；已并入 router-layer 的 [route-group-layer](#route-group-layer)、[method-route-layer-all-methods](#method-route-layer-all-methods) |
 | 上下文、错误与改名 | [database-errors](#database-errors)、[session-handle](#session-handle)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[app-err-violations](#app-err-violations)、[business-failure-class](#business-failure-class)、[config-repository-config](#config-repository-config)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[renames](#renames)、[database-log-kinds](#database-log-kinds)、[after-side-effect-failure](#after-side-effect-failure)、[testing-submissions](#testing-submissions) |
 | 宏与 Plugin API | [task-impl-block](#task-impl-block)、[macros](#macros)、[plugin-api](#plugin-api)、[async-handlers](#async-handlers)、[duplicate-capability-composite](#duplicate-capability-composite) |
 | Task 与 Cron | [task-submit](#task-submit)、[task-output](#task-output)、[retry-idempotency](#retry-idempotency)、[payload-limits-default](#payload-limits-default)、[task-storage](#task-storage)、[task-input-errors](#task-input-errors)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday)、[cron-named](#cron-named)、[cron-preflight](#cron-preflight)、[cron-reconcile](#cron-reconcile)、[cron-generation](#cron-generation)、[cron-list-index](#cron-list-index)、[cron-policy-store](#cron-policy-store)、[task-backlog-status](#task-backlog-status)、[task-name-fields](#task-name-fields)、[task-retry-call-failure](#task-retry-call-failure)、[task-limit-errors](#task-limit-errors)、[task-retry-child-error](#task-retry-child-error)、[dead-letter-failure](#dead-letter-failure)、[cron-reconcile-error](#cron-reconcile-error)、[task-transaction-unsupported](#task-transaction-unsupported)、[task-transaction-wrong-database](#task-transaction-wrong-database)、[task-storage-open](#task-storage-open)、[dead-letter-replay](#dead-letter-replay)、[task-id-text](#task-id-text)、[task-spec-name](#task-spec-name)、[cron-read-error-not-copy](#cron-read-error-not-copy)、[dead-purge-bounded](#dead-purge-bounded)、[task-storage-database-default](#task-storage-database-default)、[cron-misfire-latest](#cron-misfire-latest)、[cron-catalog](#cron-catalog)、[task-control-plane](#task-control-plane)、[task-observability](#task-observability)；已并入 task-id-text 的 [lookup-schedule-str](#lookup-schedule-str)；已并入 task-transaction-wrong-database 的 [task-transaction-identity](#task-transaction-identity)；已并入 dead-letter-replay 的 [dead-letter-replay-interrupted](#dead-letter-replay-interrupted)；已并入 cron-catalog 的 [cron-list-undeclared](#cron-list-undeclared) |
@@ -5522,3 +5522,49 @@ rg -n 'DeactivateReason::|unsettled|write_interrupted' -g '*.rs'
 - `handle` 跨 `await` 分步修改字段、又在 `deactivate` 里写回内存状态的类型，在 `reason` 为 `Interrupted` 时跳过写回，以存储为准由新激活重读。只在同步代码里一次性改完字段的类型（如 Resident 教程的 `ChatRoom`）不会被撕裂，照常写回。
 - 为了挡迟到写入而自己维护「写入未决」标记、下一次调用再 `ctx.supersede()` 的代码可以删掉，框架已经换了激活。
 - `kxed_resident_deactivate_total` 多了 `reason="interrupted"`，按 `reason` 精确列举的查询与告警补上它。
+
+## outbound-receive-redirect
+
+引入提交：Unreleased
+
+`kxed-plugin-http-client` 的收尾方法按「body_* 发送、receive_* 接收」重命名：`HttpRequest::json::<T>()` 改名 `receive_json::<T>()`，`text()` 改名 `receive_text()`。两者要求 2xx，没有跟随的 3xx 也返回 `OutboundErr::Status`（502 `outbound_rejected`）。`HttpResponse::json::<T>()` 不变。
+
+客户端只在同一 origin 内跟随重定向，另放行同 host 从 http 升到 https 默认端口。跨 origin 的 3xx 不再跟随：`send()` 原样返回，`location` 头给出目标。
+
+新增 `http_client.max_in_flight`（缺省 128，范围 1 到 65536），限制本进程同时在途的出站请求。名额占满、本次尝试期限内等不到时返回新变体 `OutboundErr::Busy`（`NotExecuted`，503 `outbound_busy`）。穷尽匹配 `OutboundErr` 的代码要加这一支。
+
+```bash
+rg -n '\.(json|text)(::<[^>]*>)?\(\)\s*\.await|OutboundErr::' -g '*.rs'
+```
+
+迁移：请求链末尾的 `.json()` 改 `.receive_json()`，`.text()` 改 `.receive_text()`。依赖跨 origin 跳转的调用改用 `send()`，读 `header("location")` 并校验目标后再发一次。高并发出站的应用按内存预算设置 `http_client.max_in_flight`。
+
+## app-cookie-expiry
+
+引入提交：Unreleased
+
+`Cookies::add`、`add_signed`、`add_private` 在未设置 `Secure` 时缺省加上它，`app.url` 写明 `http://` 时不加；显式 `.secure(false)` 照写。signed cookie 的值由 `MAC.原值` 改为 `MAC.到期 unix 秒.原值`，private cookie 的明文前加 8 字节到期时刻，两者的用途域名升到 v2。到期时刻取 `Max-Age`（优先）或 `Expires`，会话 cookie 写 0；过期的值 `get_signed`、`get_private` 返回 `None`。
+
+升级前写出的 signed、private cookie 读不出，表现与 cookie 缺失相同，用户需要重新产生这些值（例如购物车、记住的偏好）。
+
+```bash
+rg -n 'add_signed|add_private|get_signed|get_private' -g '*.rs'
+```
+
+迁移：读不到值时按缺失处理的代码不用改。本地用 http 开发、不是 localhost 的应用设置 `app.url = "http://..."`，浏览器才收得下 cookie。需要服务端控制有效期的值，在写入时设置 `max_age`。
+
+## channels-revalidation
+
+引入提交：Unreleased
+
+`kxed::net::channels()` 的连接每秒以 `Initiator::Server` 复查一次建立时的身份，不延长闲置期限。登出、按会话、设备或 `Except` 撤销与闲置到期后，连接退出全部 topic、解除 uid 登记，发出新控制帧 `{"type":"unauthorized"}` 后关闭。认证存储不可用时直接关闭。
+
+`Sse::new` 与 `Sse::from_topic` 的带身份流在没有事件时也每秒复查，失效时发 `kxed.unauthorized` 后结束，不再等下一个事件。
+
+成本：每条带认证记录的连接或流每秒读一次认证存储，并调用一次 validator。
+
+```bash
+rg -n 'KxedChannels|"type"|from_topic' -g '*.js' -g '*.ts' -g '*.rs'
+```
+
+迁移：使用 `channels_script` 提供的 `KxedChannels` 不用改，它把 `unauthorized` 帧按 `onClosed(4001, "unauthorized")` 通知应用。自写客户端要识别 `type` 为 `unauthorized` 的帧，转去登录且不重连。

@@ -239,8 +239,14 @@
 - `kxed_plugin_seaorm::DatabaseConfig` 加上 `#[non_exhaustive]` 并新增 `slow_statement_threshold`、`slow_statement_level` 两个字段，其他 crate 不能再用结构体字面量构造它，改从配置加载。见 [database-config-non-exhaustive](docs/UPGRADING.md#database-config-non-exhaustive)。
 - `kxed::testing::TestApp::submitted::<T>()` 删除，同一批记录只经 `submissions::<T>()` 读取，输入在每条的 `input` 字段。见 [testing-submissions](docs/UPGRADING.md#testing-submissions)。
 - Resident 的 `handle`（Call 与 Notify）超过 `residents.call_timeout` 被取消或 panic 后，框架以新增的 `DeactivateReason::Interrupted` 结束本次激活，排队的调用交回 `Unavailable` 重试，下一次调用以更大的 fence 重新 `activate`；此前同一实例继续服务，提交途中被取消的外部写入可能在之后落地，覆盖同一 fence 下更新的值。对 `DeactivateReason` 做穷尽 `match` 的代码要补这个分支，`kxed_resident_deactivate_total` 多了 `reason="interrupted"`。见 [resident-interrupted](docs/UPGRADING.md#resident-interrupted)。
+- 出站客户端的收尾方法 `HttpRequest::json::<T>()`、`text()` 改名 `receive_json::<T>()`、`receive_text()`，并要求 2xx（没有跟随的 3xx 也是 `OutboundErr::Status`）；重定向只在同一 origin 内跟随；新增 `http_client.max_in_flight`（缺省 128）与 `OutboundErr::Busy`（503 `outbound_busy`）。见 [outbound-receive-redirect](docs/UPGRADING.md#outbound-receive-redirect)。
+- `Cookies::add` 系列缺省带 `Secure`（`app.url` 为 `http://` 时不带）；signed 与 private cookie 的值带到期时刻，格式升到 v2，升级前写出的 signed、private cookie 读不出。见 [app-cookie-expiry](docs/UPGRADING.md#app-cookie-expiry)。
+- `kxed::net::channels()` 连接与带身份的 SSE 流每秒复查身份，失效时 channels 先发 `{"type":"unauthorized"}` 再关闭，SSE 发 `kxed.unauthorized` 后结束。见 [channels-revalidation](docs/UPGRADING.md#channels-revalidation)。
 
 ### 新增
+
+- `FileRule::field(name, rule)` 按字段名设置 multipart 的大小与类型。
+- fuzz target `http_multipart`。
 
 - 维护模式：命令 `down [--retry] [--secret] [--message]` 与 `up` 写 Task 共享控制行，共用存储的全部进程约 1 秒内对业务路由与 WebSocket upgrade 回 503 `maintenance`（带 `Retry-After`）；运维端点、已建立的 WebSocket、Task 与 Cron 不受影响；`/_kxed/maintenance/<secret>` 签发放行 cookie（`Secure`，`app.url` 写明 `http://` 时不带），控制行只存 cookie 值的 hash，不存口令；`App::maintenance_page` 自定义维护页。
 - Task 可观测性：`kxed_task_queue_wait_seconds{queue,name}` 记录每次 attempt 从可执行到开始执行的等待，持久任务跨进程领取同样计入；执行日志带 `task`、`task_id`、`attempt` 字段（`task.attempt` span）；`prometheus-delivery.yaml` 新增 `KxedTaskQueueWaitHigh` 与 `KxedTaskReadyBacklogGrowing`，dashboard 加队列等待面板；task-queues 示例加积压检查 Cron。

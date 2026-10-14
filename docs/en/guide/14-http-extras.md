@@ -252,7 +252,7 @@ To push a stream you generate yourself use `Sse::new(&ctx, stream)`, where `stre
 
 ## File uploads
 
-Write the handler parameter as `kxed::http::extract::Multipart` and read parts one at a time with `form.next_part(&rule)`. The whole request body is bounded by `server.http.max_body_bytes` (default 2 MiB); beyond it the framework returns 413 and closes the connection.
+Write the handler parameter as `kxed::http::extract::Multipart` and read parts one at a time with `form.next_part(&rule)`. The whole request body is bounded by `server.http.max_body_bytes` (default 2 MiB); beyond it the framework returns 413 and closes the connection. When fields of one form need different types and sizes, override them by field name with `FileRule::field(name, rule)`; unlisted fields use the outer rule, see the [multipart README](../../../crates/core/src/handler/multipart/README.md).
 
 A part whose header carries `filename` is `FormPart::File`; every other part is `FormPart::Text { name, value }`, read whole as UTF-8. A client that strips `filename` from an upload only produces text, so a handler that stores `FormPart::File` never stores it as a file. `FilePart` streams with `chunk()`, and `mime()` is the type judged from the content, so the `Content-Type` the client declares does not count; SVG is never judged as `image/*`. The status codes and error codes for limits and type rejections are in the [multipart rule table](../../../crates/core/src/handler/multipart/README.md); a type rejection is a 422 in the same shape as `Valid`, with the rule code `file_type` in `violations`.
 
@@ -380,7 +380,7 @@ async fn rate(ctx: AppCtx) -> Result<Json<Rate>, AppErr> {
         .http()?
         .get("https://api.example.com/rate")
         .retry(3, std::time::Duration::from_millis(200))
-        .json()
+        .receive_json()
         .await?;
     Ok(Json(rate))
 }
@@ -390,7 +390,7 @@ let app = App::new().plugin(HttpClientPlugin::new()).routes(|router| {
 });
 ```
 
-Each attempt is bounded by the time the handler has left under `server.http.handler_timeout`, and inside a Task by the Task deadline. A failure converts into `AppErr` through `?`: a failed connection or an upstream 503 or 429 becomes 503, a timeout becomes 504, other upstream 5xx and 4xx become 502; `retry` resends only what [retries and error classes](04-tasks.md#retries-and-error-classes) allows. Tests hand `HttpFake::new().route(..)` to the app through `App::provide`; the classes, `Retry-After`, config keys and assertions are in the [http-client README](../../../plugins/http-client/README.md).
+Each attempt is bounded by the time the handler has left under `server.http.handler_timeout`, and inside a Task by the Task deadline. A failure converts into `AppErr` through `?`: a failed connection or an upstream 503 or 429 becomes 503, a timeout becomes 504, other upstream 5xx and 4xx become 502; `retry` resends only what [retries and error classes](04-tasks.md#retries-and-error-classes) allows. Tests hand `HttpFake::new().route(..)` to the app through `App::provide`; the classes, `Retry-After`, config keys and assertions are in the [http-client README](../../../plugins/http-client/README.md). Redirects are followed only within the same origin; for URLs that come from user input see "重定向与 SSRF" in the http-client README.
 
 ## Reference
 

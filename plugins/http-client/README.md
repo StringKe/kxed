@@ -21,9 +21,11 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 
 | 方法 | 结果 |
 | --- | --- |
-| `.json::<T>()` | 要求 2xx，按 JSON 解析回包；4xx 与 5xx 返回 `OutboundErr::Status` |
-| `.text()` | 要求 2xx，返回文本回包 |
-| `.send()` | 任何状态码都返回 `HttpResponse`，只有请求没能完成时返回错误；之后可调用 `error_for_status()` |
+| `.receive_json::<T>()` | 要求 2xx，按 JSON 解析回包；其余状态（含没有跟随的 3xx）返回 `OutboundErr::Status` |
+| `.receive_text()` | 要求 2xx，返回文本回包 |
+| `.send()` | 任何状态码都返回 `HttpResponse`，只有请求没能完成时返回错误；之后可调用 `error_for_status()` 或 `json::<T>()` |
+
+请求体用 `body_*` 设置，回包用 `receive_*` 或 `send()` 取得：`body_json(&value)` 发送 JSON，`receive_json::<T>()` 接收 JSON。`HttpResponse::json::<T>()` 只解析已经收到的回包，不检查状态码。
 
 ```rust
 use kxed_core::{AppCtx, AppErr};
@@ -52,13 +54,26 @@ async fn charge(ctx: AppCtx, order_id: &str) -> Result<String, AppErr> {
         .body_json(&Charge { order_id, amount: 4200 })
         .timeout(Duration::from_secs(5))
         .retry(3, Duration::from_millis(200))
-        .json()
+        .receive_json()
         .await?;
     Ok(receipt.id)
 }
 ```
 
 请求体用 `body_json`（JSON）、`body_form`（表单）或 `body`（字节）。回包整读进内存，上限是 `MAX_RESPONSE_BYTES`（16 MiB），超过时返回 `OutboundErr::TooLarge`；更大的文件让对方写进对象存储，或用签名 URL 直传，不经过本进程。
+
+本进程同时在途的出站请求不超过 `http_client.max_in_flight`（缺省 128），回包缓冲因此至多 `max_in_flight × 16 MiB`（缺省 2 GiB）。名额占满时后来的请求在本次尝试的期限内排队，等不到返回 `OutboundErr::Busy`，请求没有发出，按 `NotExecuted` 重试或转 503。名额在回包读完后归还，重试之间的退避不占名额。上限按进程计，N>1 时每个进程各有一份，集群总在途数是进程数乘以它。
+
+## 重定向与 SSRF
+
+客户端只在同一 origin（scheme、host、port 都相同）内跟随重定向，另外放行同一 host 从 `http` 升到 `https` 默认端口，一条链至多跟随 10 次。跨 origin 的 3xx 不跟随，`send()` 原样返回它（`header("location")` 读目标），`receive_json` 与 `receive_text` 返回 `OutboundErr::Status`。上游因此不能先回一个公网地址、再 302 到内网或云元数据地址。
+
+框架不检查目标地址本身。URL 来自用户输入时（webhook 回调地址、头像或链接预览抓取），攻击者可以直接填 `http://169.254.169.254/` 或内网管理端口，应用要在发出前自己把关：
+
+- 只接受 `https`，host 按业务白名单或可信域名后缀比较，不按黑名单排除。
+- 需要抓取任意公网地址时，先解析 host，拒绝回环、私网、链路本地、ULA 与 IPv4 映射地址，再用解析出的地址发出；只检查 host 字符串挡不住指向内网的 DNS 记录。
+- 抓取放到 Task 里执行，用 `.timeout(..)` 缩短期限，回包上限沿用 16 MiB 或在应用侧更早截断。
+- 跨 origin 的跳转需要继续时，对 `location` 重复上面的检查后再发一次请求。
 
 ## 失败分类与状态码
 
@@ -68,12 +83,13 @@ async fn charge(ctx: AppCtx, order_id: &str) -> Result<String, AppErr> {
 | --- | --- | --- | --- | --- |
 | DNS、建连或 TLS 握手失败 | `Connect` | `NotExecuted` | 503 | `outbound_unavailable` |
 | 发出前 `AppCtx::deadline()` 已用完 | `DeadlineExceeded` | `NotExecuted` | 503 | `outbound_deadline_exceeded` |
+| 在途请求已达 `max_in_flight`，本次尝试的期限内没等到名额 | `Busy` | `NotExecuted` | 503 | `outbound_busy` |
 | 对方回 503 或 408 | `Status` | `NotExecuted` | 503 | `outbound_unavailable` |
 | 对方回 429 | `Status` | `NotExecuted` | 503，带对方的 `Retry-After` | `outbound_rate_limited` |
 | 发出后超时 | `Timeout` | `Indeterminate` | 504 | `outbound_timeout` |
 | 发出后连接中断或回包读取失败 | `Transfer` | `Indeterminate` | 502 | `outbound_transfer_failed` |
 | 对方回其余 5xx | `Status` | `Indeterminate` | 502 | `outbound_server_error` |
-| 对方回其余 4xx（含 401、403、404） | `Status` | `Settled` | 502 | `outbound_rejected` |
+| 对方回其余 4xx（含 401、403、404），或 `receive_*` 收到没有跟随的 3xx | `Status` | `Settled` | 502 | `outbound_rejected` |
 | 2xx 回包超过上限 | `TooLarge` | `Settled`，已执行 | 502 | `outbound_response_too_large` |
 | 2xx 回包不是期望的 JSON | `Decode` | `Settled`，已执行 | 502 | `outbound_invalid_response` |
 | URL、header 或请求体不合法 | `InvalidRequest` | `Settled` | 500 | `outbound_invalid_request` |
@@ -98,6 +114,7 @@ async fn charge(ctx: AppCtx, order_id: &str) -> Result<String, AppErr> {
 | `http_client.timeout` | `10s` | `10ms` 到 `300s`；一次尝试从建连到读完回包的上限，`.timeout(..)` 按调用覆盖 |
 | `http_client.connect_timeout` | `3s` | `10ms` 到 `timeout`；建连（含 DNS 与 TLS 握手）的上限 |
 | `http_client.user_agent` | `kxed/` 加 crate 版本 | 非空的合法 header 文本 |
+| `http_client.max_in_flight` | `128` | `1` 到 `65536`；本进程同时在途的出站请求上限，含读回包的时间 |
 
 环境变量写作 `KXED__HTTP_CLIENT__TIMEOUT=5s`。取值越界、键名拼错或 `user_agent` 不是合法 header 文本时，`config check` 与启动给出同一个配置错误。
 
@@ -114,7 +131,7 @@ use serde_json::{json, Value};
 async fn reads_the_rate_from_the_fake() {
     let fake = HttpFake::new()
         .route(Method::GET, "https://api.example.com/*", |_| FakeResponse::json(&json!({ "usd": 7.1 })));
-    let rate: Value = HttpClient::fake(&fake).get("https://api.example.com/rate").json().await.unwrap();
+    let rate: Value = HttpClient::fake(&fake).get("https://api.example.com/rate").receive_json().await.unwrap();
     assert_eq!(rate["usd"], 7.1);
     fake.assert_sent(|sent| sent.is(Method::GET, "https://api.example.com/rate"));
 }
