@@ -60,7 +60,7 @@ tracing = { workspace = true, default-features = true }
 tungstenite = { version = "0.29", default-features = false }
 utoipa = { workspace = true, optional = true, features = ["macros"] }
 uuid = { workspace = true, default-features = true }
-walkdir = "2"
+walkdir.workspace = true
 
 [target.'cfg(unix)'.dependencies]
 libc = { workspace = true, default-features = true }
