@@ -209,35 +209,23 @@ reports
 
 ## Generating password hashes
 
-The password hash in the code was generated beforehand. On sign-up and password change, generate it with `PasswordVerifier::hash`: `ctx.passwords()?.hash(SecretString::from(password)).await?` returns the PHC string with the `auth.password.hash_*` parameters (`m=19456,t=2,p=1` by default) and a new random salt, computed on a managed blocking task instead of an async worker.
-
-With cookie login (`AuthSessions::login`), pass the login form's "remember me" checkbox as `LoginOptions { remember, ..LoginOptions::default() }`; the auth record and the cookie then last `auth.stateful.remember_lifetime`. Token issuance does not accept it.
+On sign-up and password change, generate the password hash with `PasswordVerifier::hash`: `ctx.passwords()?.hash(SecretString::from(password)).await?` returns the PHC string with the `auth.password.hash_*` parameters, computed on a managed blocking task. With cookie login (`AuthSessions::login`), pass the login form's "remember me" checkbox as `LoginOptions { remember, ..LoginOptions::default() }`; the auth record and the cookie then last `auth.stateful.remember_lifetime`. Token issuance does not accept it.
 
 ## Account ids and token storage
 
-Account ids are numeric text such as `"1"`: the token subject is also the actor id in audit columns, and `audit.actor_id_type` defaults to `bigint`.
+Account ids are numeric text such as `"1"`: the token subject is also the actor id in audit columns, and `audit.actor_id_type` defaults to `bigint`. `MemoryAuthStore` keeps token records in process memory; at N>1 every process keeps its own copy, and a token issued on A is unknown on B, so the records have to live in a shared database: replace `with_store(..)` with `with_database(auth::Accounts)` (add the feature `seaorm-postgres`, which also turns on the PostgreSQL authentication store; MySQL and TiDB use `seaorm-mysql`) and also register a `SeaOrmPlugin` connected to that database; `AuthPlugin` creates the tables at start.
 
-`MemoryAuthStore` keeps token records in process memory and suits a single process; at N>1 every process keeps its own copy, and a token issued on A is unknown on B, so the records have to live in a shared database: replace `with_store(..)` with `with_database(auth::Accounts)` (add the feature `seaorm-postgres`, which also turns on the PostgreSQL authentication store; MySQL and TiDB use `seaorm-mysql`) and also register a `SeaOrmPlugin` connected to that database (this chapter's example does not register one); `AuthPlugin` creates the tables at start.
-
-To keep sessions in the same database, add the feature `session` (together with `seaorm-postgres` it turns on the PostgreSQL session store; MySQL and TiDB get it with `seaorm-mysql`), register `SessionPlugin::new()` and set `session.backend = "database"`.
-
-To manage the connection yourself, hand a `SqlAuthStore` to `with_store`, see the [authentication contract](../../AUTH.md). When started with `fabric.seeds` and `auth` is not listed in `fabric.allow_process_local`, `AuthPlugin` refuses to start.
+To keep sessions in the same database, add the feature `session` (together with `seaorm-postgres` it turns on the PostgreSQL session store; MySQL and TiDB get it with `seaorm-mysql`), register `SessionPlugin::new()` and set `session.backend = "database"`. To manage the connection yourself, hand a `SqlAuthStore` to `with_store`, see the [authentication contract](../../AUTH.md). When started with `fabric.seeds` and `auth` is not listed in `fabric.allow_process_local`, `AuthPlugin` refuses to start.
 
 ## Roles and permissions
 
-A check such as "this route needs the admin role" takes two steps: the application tells the framework which roles and permissions each identity has, and the handler then requires one of them.
+A check such as "this route needs the admin role" takes two steps: the application tells the framework which roles and permissions each identity has, and the handler then requires one of them. `Roles` in this chapter's `src/auth.rs` is the source of roles and permissions: it implements `kxed::access::GuardAccess` and returns `Grants` for an identity, that is, two lists of names for roles and permissions; here alice is `admin` and both have `report.view`. `main.rs` registers it with `with_access` on `AuthPlugin`. Without it no identity has any role or permission, every check returns 403, and the log carries one `guard has no GuardAccess source` warning.
 
-`Roles` in this chapter's `src/auth.rs` is the source of roles and permissions: it implements `kxed::access::GuardAccess` and returns `Grants` for an identity, that is, two lists of names for roles and permissions; here alice is `admin` and both have `report.view`. `main.rs` registers it with `with_access` on `AuthPlugin`. Without it no identity has any role or permission, every check returns 403, and the log carries one `guard has no GuardAccess source` warning.
-
-The `abilities` of `LoginOptions::default()` is `["*"]`, so the token the login issues carries every role and permission of the account. `abilities` is the upper bound of what the token may use: a token that lists only some permissions works only within them and has no roles, and an explicitly empty list grants nothing, so `/me/reports` answers it with 403.
-
-To check one item in a handler write `ctx.require_role("admin").await?`. To check several, take `grants()` once as `reports` does and check each item locally, so the source is called once. A missing one returns 403 `forbidden`, and a request without a sign-in returns 401.
+The `abilities` of `LoginOptions::default()` is `["*"]`, so the token the login issues carries every role and permission of the account. `abilities` is the upper bound of what the token may use: a token that lists only some permissions works only within them and has no roles, and an explicitly empty list grants nothing, so `/me/reports` answers it with 403. To check one item in a handler write `ctx.require_role("admin").await?`. To check several, take `grants()` once as `reports` does and check each item locally, so the source is called once. A missing one returns 403 `forbidden`, and a request without a sign-in returns 401.
 
 When every route of a group needs the same role or permission, write `.layer(require_role("admin"))` or `.layer(require_permission("report.view"))` (both in the prelude) inside the closure of `group`, and for a single route put it on `get(h).layer(..)`; the full fragment is in [route groups and scoped middleware](02-http.md#route-groups-and-scoped-middleware). The check in the layer is the same as in a handler, it refuses before the request body is parsed, and unmatched paths do not pass through it; the operator endpoints of the [full-backend example](../../../examples/full-backend/src/main.rs) are protected this way.
 
 A WebSocket handler writes the same `socket.require_role("admin").await?`. By default every check on the connection checks the identity again and records activity, so after a sign-out or revocation following the upgrade the next check returns 401; a connection with dense messages sets the interval with `socket.revalidate_every(..)`, written as in [the WebSocket guide](03-websocket.md#ws-methods), and the cost is in [revocation and activity in the authentication contract](../../AUTH.md#撤销与活动).
-
-The `&TaskCtx` of a durable subscriber, Tasks, Residents and `#[dispatch]` functions can call the same methods, but they carry no request of the caller, so `require_*` and `authorize` always return 401; to check object-level permission there, the caller puts an `Identity` field into the payload and the Task writes `ctx.authorize_as(&self.who, "update", &post).await?`; the full snippet is in [Object-level authorization](#object-level-authorization) below.
 
 Every `grants()` or `require_*` calls the source once; add a cache inside the source when it queries a database. Permissions accept wildcards: `*` covers every permission, and `report.*` covers `report.view`. Status codes on a source failure and the naming rules are in [roles and permissions in the authentication contract](../../AUTH.md#角色与权限); to judge by URL policies in one place use authz, see the next section, [Authorization](#authorization). Which authorization entry to use when is in [the authorization entry table](../../AUTH.md#授权入口对照).
 
@@ -296,7 +284,7 @@ App::new()
 
 `Decision::Deny` returns 403, and `Decision::NotFound` returns 404 so the caller does not learn that the object exists. The rules of `gate_before` run before every Policy and take effect when they return `Some`, which suits a global allow such as a super admin. To decide only whether to show a button, write `ctx.can("update", &post).await?`, which gives `false` on refusal. A type without a registered Policy returns 500 `policy_missing`; the full table of decisions and status codes is in [object-level authorization in the authentication contract](../../AUTH.md#对象级授权).
 
-Tasks and Residents have no request identity. `Identity` is serializable: the handler puts the current identity into the Task as a field, and the Task decides on its behalf (Laravel's `Gate::forUser($user)`):
+Tasks, Residents, durable subscribers and `#[dispatch]` functions have no request identity, so `require_*` and `authorize` always return 401. `Identity` is serializable: the handler puts the current identity into the Task as a field, and the Task decides on its behalf (Laravel's `Gate::forUser($user)`):
 
 <!-- not compiled: Post and find_post are business code, and it needs the auth feature and authentication settings -->
 ```rust,ignore
@@ -327,9 +315,7 @@ async fn publish(ctx: AppCtx, Path(id): Path<u64>) -> Result<&'static str, AppEr
 
 The payload carries the guard, subject, tenant, scheme and metadata; the authentication session is not written, and the Task's decision does not recheck logout or revocation. When the account state at execution time must count, the Task looks the account up again by `who.subject()`. Read an `Identity` back only from a payload the framework wrote; never deserialize it from a request body, where it is an identity the client claims for itself.
 
-A Livecell page writes `self.app.authorize(viewer, "update", &post).await?`, and a Fly Resource's `access` returns `self.app.record_access(viewer, &post).await` once the record is loaded, so the same Policy is not written twice.
-
-Return `AppErr::not_found()` from a handler's not-found branch so a hidden object and a missing one answer identically.
+A Livecell page writes `self.app.authorize(viewer, "update", &post).await?`, and a Fly Resource's `access` returns `self.app.record_access(viewer, &post).await` once the record is loaded, so the same Policy is not written twice. Return `AppErr::not_found()` from a handler's not-found branch so a hidden object and a missing one answer identically.
 
 ## Encryption and signing
 
@@ -377,9 +363,7 @@ impl WebhookSource for Billing {
 }
 
 #[derive(Deserialize)]
-struct BillingEvent {
-    id: String,
-}
+struct BillingEvent { id: String }
 
 async fn billing_hook(hook: VerifiedWebhook<Billing>) -> Result<StatusCode, AppErr> {
     let event: BillingEvent = hook.json()?;
@@ -390,7 +374,7 @@ async fn billing_hook(hook: VerifiedWebhook<Billing>) -> Result<StatusCode, AppE
 router.route("/hooks/billing", post(billing_hook));
 ```
 
-`webhooks.<name>.scheme` selects the sender's signature format, and `secret` holds the signing secret from the sender's dashboard as is:
+`webhooks.<name>.scheme` selects the sender's signature format, and `secret` holds the signing secret from the sender's dashboard as is, usually injected through the environment variable `KXED__WEBHOOKS__BILLING__SECRET`:
 
 | Sender | `scheme` | Headers checked | `secret` |
 | --- | --- | --- | --- |
@@ -403,23 +387,11 @@ router.route("/hooks/billing", post(billing_hook));
 # config/webhooks.toml
 [billing]
 scheme = "stripe"
-
-[github]
-scheme = "github"
 ```
 
-```bash
-KXED__WEBHOOKS__BILLING__SECRET=whsec_...
-KXED__WEBHOOKS__GITHUB__SECRET=...
-```
+Every scheme other than `kxed` requires `secret`; without it both `config check` and startup fail. When the sender rotates its secret, write the new value into `secret` and move the old one into `webhooks.<name>.previous_secrets`, so callbacks signed by either verify during the transition. The signature covers the raw body, and `json()` decodes only after it verifies. A mismatched signature, a missing header, or a timestamp more than 5 minutes away from the local clock returns 403 `invalid_signature`. GitHub signatures carry no timestamp and have no time window. Replays within those 5 minutes are not blocked; `record_once` above stands for the business code that deduplicates by event id, and for GitHub by `X-GitHub-Delivery`.
 
-Every scheme other than `kxed` requires `secret`; without it both `config check` and startup fail. When the sender rotates its secret, write the new value into `secret` and move the old one into `webhooks.<name>.previous_secrets`, so callbacks signed by either verify during the transition. The signature covers the raw body, and `json()` decodes only after it verifies.
-
-A mismatched signature, a missing header, or a timestamp more than 5 minutes away from the local clock returns 403 `invalid_signature`. GitHub signatures carry no timestamp and have no time window. Replays within those 5 minutes are not blocked; `record_once` above stands for the business code that deduplicates by event id, and for GitHub by `X-GitHub-Delivery`.
-
-When the `kxed` scheme has no `secret`, the key is derived from this application's own `app.key`, which only fits an application calling itself back, for example one process delivering and another receiving. Between two different applications, configure the same explicit `secret`; do not share `app.key` for this: `app.key` also protects cookies, signed URLs and encrypted data, and sharing it means that once one application is compromised those boundaries fail for the other as well.
-
-In tests, `Webhook::new(WebhookScheme::Stripe, "whsec_test")?.sign(&body)` produces the headers the sender would send; a sender calls `ctx.webhook::<Billing>()?.sign(&body)` to get headers in this source's format and attaches them to the outgoing request. The details of each format are in [加密与签名 in SPEC](../../SPEC.md#加密与签名).
+When the `kxed` scheme has no `secret`, the key is derived from this application's own `app.key`, which only fits processes of the same application calling each other back. Between two different applications, configure the same explicit `secret`; do not share `app.key` for this: `app.key` also protects cookies, signed URLs and encrypted data, and sharing it means that once one application is compromised those boundaries fail for the other as well. In tests, `Webhook::new(WebhookScheme::Stripe, "whsec_test")?.sign(&body)` produces the headers the sender would send; a sender calls `ctx.webhook::<Billing>()?.sign(&body)` to get headers in this source's format and attaches them to the outgoing request. The details of each format are in [加密与签名 in SPEC](../../SPEC.md#加密与签名).
 
 ## Reference
 

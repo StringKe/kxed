@@ -18,7 +18,7 @@
 12. [Search](12-search.md)：用 `SeaOrmPlugin` 连库、`SeaOrmPlugin::migrate` 建业务表，再做归档与全文检索
 13. [认证](13-auth.md)：登录、受保护路由、撤销、角色与权限、按 URL 授权、对象级授权、加密签名与 webhook 验签
 14. [HTTP 扩展](14-http-extras.md)：SSE、上传、静态文件、多语言文案、模板、按账户限流、缓存、对象存储与调用第三方 HTTP API
-15. [TLS 与 gRPC](15-tls-grpc.md)：HTTP/2、进程内 TLS 与 gRPC
+15. [TLS 与 gRPC](15-tls-grpc.md)：HTTP/2、进程内 TLS、反向代理之后的客户端 IP 与 gRPC
 16. [关系数据库](16-database.md)：迁移建表、分页列表、增删改查、请求体校验、按角色保护写操作、按租户隔离、冲突重放事务、第二个数据库、乐观锁、演示数据与测试数据
 17. [通知](17-notifications.md)：站内信随业务事务落库、在线推送、已读与死信重放
 18. [排查](troubleshooting.md)：按现象查原因

@@ -85,6 +85,30 @@ curl --cacert /tmp/chat-tls.crt --write-out '%{http_version}\n' https://localhos
 
 Terminating TLS at a reverse proxy or load balancer works as well, see [`deploy/`](../../../deploy/README.md).
 
+## Client IP
+
+Audit logs, sign-in records and IP-based business checks need the address of the client that sent the request. Take a `ClientIp` handler parameter (it is in the prelude), or call `ctx.client_ip()` on the `ctx` you already have; both give the same value, so do not read `X-Forwarded-For` yourself:
+
+<!-- not compiled: a fragment; the complete sign-in rate limit is in the Security README -->
+```rust,ignore
+async fn sign_in(ClientIp(ip): ClientIp, ctx: AppCtx) -> Result<StatusCode, AppErr> {
+    tracing::info!(%ip, "sign-in attempt");
+    ctx.rate_limiter()?.check(&SIGN_IN_QUOTA, &ip.to_string()).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+```
+
+When clients connect to the application directly, this is the connection peer. Behind a reverse proxy, register `SecurityPlugin`, declare that the forwarded headers the proxies write are trusted, and list the networks of every proxy hop:
+
+```toml
+# config/security.toml
+[trusted_proxy]
+policy = "forwarded_headers"
+cidrs = ["10.0.0.0/16", "172.16.0.0/12"]
+```
+
+The framework walks `X-Forwarded-For` (or `Forwarded`) from the rightmost entry to the left, skipping addresses in these networks, and the first address outside them is the client; spoofed entries the client writes on the left are never read. A request whose connection peer is not in `cidrs` has its forwarded headers ignored and counts as the peer. With `cidrs` empty, only one proxy hop is trusted and the rightmost entry is taken. Security rate limits count by the same address. The rules and the deployment requirements for several proxy hops are in [SECURITY.md](../../../SECURITY.md).
+
 ## gRPC
 
 gRPC services are mounted on the same public HTTP port and share admission, connection slots and shutdown with the business routes, provided HTTP/2 is on: cleartext deployments set `server.http.h2.enabled` and `server.http.h2.h2c`, and TLS deployments enable `tls` as in the previous section. The compilable, tested project is the [grpc example](../../../examples/grpc/README.md); the four steps to wire it up follow.

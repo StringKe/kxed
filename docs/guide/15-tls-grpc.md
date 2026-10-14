@@ -85,6 +85,30 @@ curl --cacert /tmp/chat-tls.crt --write-out '%{http_version}\n' https://localhos
 
 在反向代理或负载均衡上终止 TLS 同样可行，见 [`deploy/`](../../deploy/README.md)。
 
+## 客户端 IP
+
+审计日志、登录记录和按 IP 的业务判断要取发起请求的客户端地址。handler 参数写 `ClientIp`（prelude 已引入），或在已有的 `ctx` 上调用 `ctx.client_ip()`，两者得到同一个值，不要自己读 `X-Forwarded-For`：
+
+<!-- 不编译：片段，完整的登录限流写法见 Security README -->
+```rust,ignore
+async fn sign_in(ClientIp(ip): ClientIp, ctx: AppCtx) -> Result<StatusCode, AppErr> {
+    tracing::info!(%ip, "sign-in attempt");
+    ctx.rate_limiter()?.check(&SIGN_IN_QUOTA, &ip.to_string()).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+```
+
+客户端直连应用时这就是连接对端。部署在反向代理之后时注册 `SecurityPlugin`，声明信任代理写入的转发头，并列出各层代理的网段：
+
+```toml
+# config/security.toml
+[trusted_proxy]
+policy = "forwarded_headers"
+cidrs = ["10.0.0.0/16", "172.16.0.0/12"]
+```
+
+框架从 `X-Forwarded-For`（或 `Forwarded`）的最右一项向左跳过这些网段里的地址，第一个不在其中的地址就是客户端；客户端自己写在左侧的伪造项不会被读到。连接对端不在 `cidrs` 里的请求忽略转发头，按对端计。`cidrs` 留空时只信任一层代理，取最右一项。Security 的限流按同一个地址计数。规则与多层代理的部署要求见 [SECURITY.md](../../SECURITY.md)。
+
 ## gRPC
 
 gRPC 服务挂在同一个公网 HTTP 端口上，与业务路由共用准入、连接名额与停机收尾，前提是打开 HTTP/2：明文部署设 `server.http.h2.enabled` 与 `server.http.h2.h2c`，TLS 部署按上一节开 `tls`。可编译、带测试的完整工程在 [grpc 示例](../../examples/grpc/README.md)，下面说明接入的四步。

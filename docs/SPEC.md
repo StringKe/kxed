@@ -1997,7 +1997,9 @@ dispatch 参数与 Resident 消息解不开是例外：handler 没有运行，�
 
 失败留存预检：设了重试（`max_attempts > 1`）的 Normal Task，有持久存储却没写 `dead_letter` 时，或重试策略不是 `idempotent()` 档时，`config check` 与启动各写一条 warn 列出声明名；缺省值不变。
 
-维护状态：`ctx.tasks()?.maintenance()` 与 `set_maintenance(Some(Maintenance::new().with_retry_after(..).with_message(..).with_bypass_secret(..)?) | None)` 读写共享控制行，类型在 `kxed::maintenance`，不影响 Task、Cron 与队列领取；没有打开 Task 存储时读写工作目录下的 `kxed-maintenance` 文件（`TaskPlugin::with_local_maintenance`，默认 assembly 在 `tasks.storage.url` 不是内存 SQLite 时打开），只覆盖同一工作目录的进程，`TaskService::local_maintenance_file()` 返回这个文件，命令据此在多进程配置下拒绝执行，文件读写失败时返回 `MaintenanceError::File`，HTTP 为 503 `maintenance_unavailable`（`NotExecuted`），`MaintenanceError` 实现 `CallFailure`，存储与超时变体沿用 Task 控制面的 code 与分类。HTTP 维护入口订阅 `TaskService::maintenance_updates()`：队列控制的刷新循环读控制行时一并发布维护快照，维护入口不再单独轮询。控制行只存放行 cookie 值的 blake3 hash，不存口令；口令不是 16 到 128 个 `A-Z`、`a-z`、`0-9`、`-`、`_` 字符时 `with_bypass_secret` 返回 `MaintenanceError::InvalidBypassSecret`，文案编码后超过控制行上限时 `set_maintenance` 返回 `MaintenanceError::MessageTooLarge`，HTTP 均为 400 `maintenance_invalid`。
+维护状态：`ctx.tasks()?.maintenance()` 与 `set_maintenance(Some(Maintenance::new().with_retry_after(..).with_message(..).with_bypass_secret(..)?) | None)` 读写共享控制行，类型在 `kxed::maintenance`，不影响 Task、Cron 与队列领取；没有打开 Task 存储时读写工作目录下的 `kxed-maintenance` 文件（`TaskPlugin::with_local_maintenance`，默认 assembly 在 `tasks.storage.url` 不是内存 SQLite 时打开），只覆盖同一工作目录的进程，`TaskService::local_maintenance_file()` 返回这个文件，命令据此在多进程配置下拒绝执行，文件读写失败时返回 `MaintenanceError::File`，HTTP 为 503 `maintenance_unavailable`（`NotExecuted`），`MaintenanceError` 实现 `CallFailure`，存储与超时变体沿用 Task 控制面的 code 与分类。
+
+HTTP 维护入口订阅 `TaskService::maintenance_updates()`：队列控制的刷新循环读控制行时一并发布维护快照，维护入口不再单独轮询。控制行只存放行 cookie 值的 blake3 hash，不存口令；口令不是 16 到 128 个 `A-Z`、`a-z`、`0-9`、`-`、`_` 字符时 `with_bypass_secret` 返回 `MaintenanceError::InvalidBypassSecret`，文案编码后超过控制行上限时 `set_maintenance` 返回 `MaintenanceError::MessageTooLarge`，HTTP 均为 400 `maintenance_invalid`。
 
 ### 7.12 跨进程名字与改名
 

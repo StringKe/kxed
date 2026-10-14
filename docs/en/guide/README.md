@@ -18,7 +18,7 @@ The guide is split into pages by topic; each page is a standalone project that g
 12. [Search](12-search.md): connecting a database with `SeaOrmPlugin`, creating business tables with `SeaOrmPlugin::migrate`, then archiving and full-text search
 13. [Authentication](13-auth.md): login, protected routes, revocation, roles and permissions, URL-based authorization, object-level authorization, encryption and signing, webhook verification
 14. [HTTP extras](14-http-extras.md): SSE, uploads, static files, localized messages, templates, per-account rate limits, cache, object storage and calling third-party HTTP APIs
-15. [TLS and gRPC](15-tls-grpc.md): HTTP/2, in-process TLS and gRPC
+15. [TLS and gRPC](15-tls-grpc.md): HTTP/2, in-process TLS, the client IP behind reverse proxies and gRPC
 16. [Relational database](16-database.md): table migrations, a paginated list, CRUD, request body validation, role-protected writes, tenant isolation, transactions replayed on conflict, a second database, optimistic locking, demo data and test data
 17. [Notifications](17-notifications.md): an inbox written in the business transaction, online push, read state and dead-letter replay
 18. [Troubleshooting](troubleshooting.md): from symptom to cause

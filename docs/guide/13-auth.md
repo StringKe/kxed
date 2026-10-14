@@ -209,35 +209,23 @@ reports
 
 ## 生成密码哈希
 
-代码里的密码哈希是事先生成的。注册与改密时用 `PasswordVerifier::hash` 生成：`ctx.passwords()?.hash(SecretString::from(password)).await?` 返回 PHC 字符串，参数取 `auth.password.hash_*`（缺省 `m=19456,t=2,p=1`），每次随机 salt，运算在受管阻塞 task 里进行，不占 async worker。
-
-改用 cookie 登录（`AuthSessions::login`）时，登录表单的「记住我」勾选传给 `LoginOptions { remember, ..LoginOptions::default() }`，认证记录与 cookie 的期限改取 `auth.stateful.remember_lifetime`；token 签发不接受它。
+注册与改密时用 `PasswordVerifier::hash` 生成密码哈希：`ctx.passwords()?.hash(SecretString::from(password)).await?` 返回 PHC 字符串，参数取 `auth.password.hash_*`，运算在受管阻塞 task 里进行。改用 cookie 登录（`AuthSessions::login`）时，登录表单的「记住我」勾选传给 `LoginOptions { remember, ..LoginOptions::default() }`，认证记录与 cookie 的期限改取 `auth.stateful.remember_lifetime`；token 签发不接受它。
 
 ## 账户 id 与 token 存储
 
-账户 id 是 `"1"` 这样的数字文本：token 的 subject 同时是审计列里的操作者 id，`audit.actor_id_type` 默认 `bigint`。
+账户 id 是 `"1"` 这样的数字文本：token 的 subject 也是审计列里的操作者 id，`audit.actor_id_type` 默认 `bigint`。`MemoryAuthStore` 把 token 记录存在进程内存里；N>1 时每个进程各存一份，A 签发的 token 到 B 上认不出，记录要存进共享库：把 `with_store(..)` 换成 `with_database(auth::Accounts)`（加 feature `seaorm-postgres`，它也打开 PostgreSQL 的认证存储；MySQL 与 TiDB 换成 `seaorm-mysql`），并注册连到这个库的 `SeaOrmPlugin`，`AuthPlugin` 在 start 时建表。
 
-`MemoryAuthStore` 把 token 记录存在进程内存里，适合单进程；N>1 时每个进程各存一份，在 A 上签发的 token 到 B 上认不出来，要把记录存进共享数据库：把 `with_store(..)` 换成 `with_database(auth::Accounts)`（加 feature `seaorm-postgres`，它同时打开 PostgreSQL 的认证存储；MySQL 与 TiDB 换成 `seaorm-mysql`），并同时注册连到这个库的 `SeaOrmPlugin`（本篇示例没有注册它），`AuthPlugin` 在 start 时建表。
-
-session 也存进这个库时，features 加 `session`（它与 `seaorm-postgres` 一起打开 PostgreSQL 的 session 存储，MySQL 与 TiDB 同样随 `seaorm-mysql` 打开），注册 `SessionPlugin::new()` 并设 `session.backend = "database"`。
-
-自己管理连接时，把 `SqlAuthStore` 交给 `with_store`，见 [认证合同](../AUTH.md)。带 `fabric.seeds` 启动且 `fabric.allow_process_local` 没有列出 `auth` 时，`AuthPlugin` 拒绝启动。
+session 也存进这个库时，features 加 `session`（它与 `seaorm-postgres` 一起打开 PostgreSQL 的 session 存储，MySQL 与 TiDB 同样随 `seaorm-mysql` 打开），注册 `SessionPlugin::new()` 并设 `session.backend = "database"`。自己管理连接时，把 `SqlAuthStore` 交给 `with_store`，见 [认证合同](../AUTH.md)。带 `fabric.seeds` 启动且 `fabric.allow_process_local` 没有列出 `auth` 时，`AuthPlugin` 拒绝启动。
 
 ## 角色与权限
 
-「这个路由要 admin 角色」这类判断分两步：应用告诉框架每个身份有哪些角色与权限，handler 里再要求其中一项。
+「这个路由要 admin 角色」这类判断分两步：应用告诉框架每个身份有哪些角色与权限，handler 里再要求其中一项。本篇 `src/auth.rs` 里的 `Roles` 是角色与权限的来源：它实现 `kxed::access::GuardAccess`，按身份返回 `Grants`，即角色与权限两组名字，这里 alice 是 `admin`，两人都有 `report.view`。`main.rs` 在 `AuthPlugin` 上用 `with_access` 注册它；漏写时任何身份都没有角色与权限，检查一律返回 403，日志里有一条 `guard has no GuardAccess source` 的 warn。
 
-本篇 `src/auth.rs` 里的 `Roles` 是角色与权限的来源：它实现 `kxed::access::GuardAccess`，按身份返回 `Grants`，即角色与权限两组名字，这里 alice 是 `admin`，两人都有 `report.view`。`main.rs` 在 `AuthPlugin` 上用 `with_access` 注册它；漏写时任何身份都没有角色与权限，检查一律返回 403，日志里有一条 `guard has no GuardAccess source` 的 warn。
-
-`LoginOptions::default()` 的 `abilities` 是 `["*"]`，登录签出的 token 带账户的全部角色与权限。`abilities` 是这个 token 能用的权限上限：只列出部分权限的 token 只在这些权限内生效，没有角色；显式写空表时什么都没有，`/me/reports` 对它返回 403。
-
-handler 里只判一项时写 `ctx.require_role("admin").await?`。要判多项时像 `reports` 那样先取一次 `grants()`，再在本地逐项判断，来源只调用一次。缺少时返回 403 `forbidden`，没有登录返回 401。
+`LoginOptions::default()` 的 `abilities` 是 `["*"]`，登录签出的 token 带账户的全部角色与权限。`abilities` 是这个 token 能用的权限上限：只列出部分权限的 token 只在这些权限内生效，没有角色；显式写空表时什么都没有，`/me/reports` 对它返回 403。handler 里只判一项时写 `ctx.require_role("admin").await?`。要判多项时像 `reports` 那样先取一次 `grants()`，再在本地逐项判断，来源只调用一次。缺少时返回 403 `forbidden`，没有登录返回 401。
 
 一组路由都要同一个角色或权限时，在 `group` 的闭包里写 `.layer(require_role("admin"))` 或 `.layer(require_permission("report.view"))`（两者都在 prelude 里），单条路由写在 `get(h).layer(..)` 上，完整片段见 [路由分组与局部中间件](02-http.md#路由分组与局部中间件)。layer 里的判定与 handler 内相同，在解析请求体之前拒绝，未匹配的路径不经过它；[full-backend 示例](../../examples/full-backend/src/main.rs) 的 operator 入口就是这样保护的。
 
 WebSocket handler 写同样的 `socket.require_role("admin").await?`。连接上缺省每次检查都复查身份并记录活动，升级之后登出或被撤销时下一次检查返回 401；消息很密的连接用 `socket.revalidate_every(..)` 定复查间隔，写法见 [WebSocket 教程](03-websocket.md#ws-的方法)，成本见 [认证合同的撤销与活动](../AUTH.md#撤销与活动)。
-
-durable 订阅的 `&TaskCtx`、Task、Resident 与 `#[dispatch]` 函数里也能调用同一组方法，但它们不带发起方的请求，`require_*` 与 `authorize` 总是返回 401；要判定对象级权限时，由发起方把 `Identity` 字段放进 payload，写 `ctx.authorize_as(&self.who, "update", &post).await?`，完整片段见下文 [对象级授权](#对象级授权)。
 
 每次 `grants()` 或 `require_*` 都会调用一次来源，来源要查库时自己加缓存。权限可以写通配：`*` 覆盖全部权限，`report.*` 覆盖 `report.view`。来源故障时的状态码与名字约束见 [认证合同的角色与权限](../AUTH.md#角色与权限)；按 URL 写策略统一裁决用 authz，见下一节 [授权](#授权)。各授权入口何时用见 [授权入口对照](../AUTH.md#授权入口对照)。
 
@@ -296,7 +284,7 @@ App::new()
 
 `Decision::Deny` 返回 403，`Decision::NotFound` 返回 404，不让对方知道对象存在。`gate_before` 的规则先于全部 Policy 执行，返回 `Some` 时直接生效，适合超级管理员这类全局放行。只想决定界面上是否显示某个按钮时写 `ctx.can("update", &post).await?`，拒绝时得到 `false`。忘记登记 Policy 的类型返回 500 `policy_missing`，结论与状态码的完整表见 [认证合同的对象级授权](../AUTH.md#对象级授权)。
 
-Task 与 Resident 里没有请求身份。`Identity` 可以序列化，handler 把当前身份作为字段放进 Task，Task 里代它判定（对应 Laravel 的 `Gate::forUser($user)`）：
+Task、Resident、durable 订阅与 `#[dispatch]` 函数里没有请求身份，`require_*` 与 `authorize` 总是返回 401。`Identity` 可以序列化，handler 把当前身份作为字段放进 Task，Task 里代它判定（对应 Laravel 的 `Gate::forUser($user)`）：
 
 <!-- 不编译：Post 与 find_post 是业务代码，需要 auth feature 与认证配置 -->
 ```rust,ignore
@@ -327,9 +315,7 @@ async fn publish(ctx: AppCtx, Path(id): Path<u64>) -> Result<&'static str, AppEr
 
 写进 payload 的是 guard、subject、tenant、scheme 与 metadata，认证会话不写出，Task 判定时不复查登出与撤销；要以执行时刻的账户状态为准时，Task 按 `who.subject()` 重新查账户。`Identity` 只从框架自己写下的 payload 读回，不要从请求体反序列化它，那是客户端自报的身份。
 
-Livecell 页面写 `self.app.authorize(viewer, "update", &post).await?`，Fly Resource 的 `access` 取出记录后返回 `self.app.record_access(viewer, &post).await`，同一个 Policy 不必再写一遍。
-
-handler 的找不到分支写 `AppErr::not_found()`，隐藏对象与不存在的对象响应才完全相同。
+Livecell 页面写 `self.app.authorize(viewer, "update", &post).await?`，Fly Resource 的 `access` 取出记录后返回 `self.app.record_access(viewer, &post).await`，同一个 Policy 不必再写一遍。handler 的找不到分支写 `AppErr::not_found()`，隐藏对象与不存在的对象响应才完全相同。
 
 ## 加密与签名
 
@@ -377,9 +363,7 @@ impl WebhookSource for Billing {
 }
 
 #[derive(Deserialize)]
-struct BillingEvent {
-    id: String,
-}
+struct BillingEvent { id: String }
 
 async fn billing_hook(hook: VerifiedWebhook<Billing>) -> Result<StatusCode, AppErr> {
     let event: BillingEvent = hook.json()?;
@@ -390,7 +374,7 @@ async fn billing_hook(hook: VerifiedWebhook<Billing>) -> Result<StatusCode, AppE
 router.route("/hooks/billing", post(billing_hook));
 ```
 
-`webhooks.<name>.scheme` 选对方的签名格式，`secret` 填对方控制台给的签名密钥原文：
+`webhooks.<name>.scheme` 选对方的签名格式，`secret` 填对方控制台给的签名密钥原文，通常经环境变量 `KXED__WEBHOOKS__BILLING__SECRET` 注入：
 
 | 对方 | `scheme` | 校验的头 | `secret` |
 | --- | --- | --- | --- |
@@ -403,23 +387,11 @@ router.route("/hooks/billing", post(billing_hook));
 # config/webhooks.toml
 [billing]
 scheme = "stripe"
-
-[github]
-scheme = "github"
 ```
 
-```bash
-KXED__WEBHOOKS__BILLING__SECRET=whsec_...
-KXED__WEBHOOKS__GITHUB__SECRET=...
-```
+`kxed` 以外的格式必须写 `secret`，缺了 `config check` 与启动都失败。对方轮换密钥时，新值写进 `secret`，旧值放进 `webhooks.<name>.previous_secrets`，过渡期内两把签的回调都能验过。签名按原始 body 计算，验过之后 `json()` 才解码。签名不符、缺头或时间戳与本机相差超过 5 分钟都返回 403 `invalid_signature`。GitHub 的签名不带时间戳，没有时间窗。5 分钟内的重放不拦截，上例的 `record_once` 代表按事件 id 去重的业务代码；GitHub 按 `X-GitHub-Delivery` 去重。
 
-`kxed` 以外的格式必须写 `secret`，缺了 `config check` 与启动都失败。对方轮换密钥时，新值写进 `secret`，旧值放进 `webhooks.<name>.previous_secrets`，过渡期内两把签的回调都能验过。签名按原始 body 计算，验过之后 `json()` 才解码。
-
-签名不符、缺头或时间戳与本机相差超过 5 分钟都返回 403 `invalid_signature`。GitHub 的签名不带时间戳，没有时间窗。5 分钟内的重放不拦截，上例的 `record_once` 代表按事件 id 去重的业务代码；GitHub 按 `X-GitHub-Delivery` 去重。
-
-`kxed` 格式不写 `secret` 时，密钥从本应用的 `app.key` 派生，只适合同一个应用回调自己，例如一个进程投递、另一个进程接收。两个不同的应用之间配同一个显式 `secret`，不要为此共用 `app.key`：`app.key` 还保护 cookie、签名 URL 与加密数据，共用后一个应用被攻破，另一个的这些边界一起失效。
-
-测试里用 `Webhook::new(WebhookScheme::Stripe, "whsec_test")?.sign(&body)` 生成对方会发的头；发送方用 `ctx.webhook::<Billing>()?.sign(&body)` 得到本来源格式的头，附在出站请求上。各格式的细节见 [SPEC 的加密与签名](../SPEC.md#加密与签名)。
+`kxed` 格式不写 `secret` 时，密钥从本应用的 `app.key` 派生，只适合同一个应用的进程之间互相回调。两个不同的应用之间配同一个显式 `secret`，不要为此共用 `app.key`：`app.key` 还保护 cookie、签名 URL 与加密数据，共用后一个应用被攻破，另一个的这些边界一起失效。测试里用 `Webhook::new(WebhookScheme::Stripe, "whsec_test")?.sign(&body)` 生成对方会发的头；发送方用 `ctx.webhook::<Billing>()?.sign(&body)` 得到本来源格式的头，附在出站请求上。各格式的细节见 [SPEC 的加密与签名](../SPEC.md#加密与签名)。
 
 ## 参考
 
