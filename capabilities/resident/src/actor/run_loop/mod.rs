@@ -107,17 +107,25 @@ pub(super) async fn active_loop<R: Resident>(
                 metrics.record_call_abandoned();
             }
             Envelope::Notify { call, span, .. } => {
-                run_notify::<R>(resident, call, ctx, call_timeout, metrics)
+                if run_notify::<R>(resident, call, ctx, call_timeout, metrics)
                     .instrument(span)
-                    .await;
+                    .await
+                {
+                    return DeactivateReason::Interrupted;
+                }
             }
             Envelope::Call(mut pending) => {
                 let call = pending.begin();
                 let span = pending.span();
-                let reply = run_call::<R>(resident, call, ctx, call_timeout, metrics)
-                    .instrument(span)
-                    .await;
+                let (reply, interrupted) =
+                    run_call::<R>(resident, call, ctx, call_timeout, metrics)
+                        .instrument(span)
+                        .await;
                 pending.finish(reply);
+                // 被取消的外部写入可能稍后才落地，同一 fence 挡不住它；换一次激活抬高 fence。
+                if interrupted {
+                    return DeactivateReason::Interrupted;
+                }
             }
         }
         // 空闲时基只被真实调用推进。tick 分支绝不碰它，否则带 tick 的实体永远

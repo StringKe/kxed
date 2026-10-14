@@ -14,7 +14,14 @@ use std::sync::atomic::{AtomicU64, Ordering};
 const ACTIVATE_OUTCOMES: [&str; 5] = ["ok", "business", "panic", "timeout", "interrupted"];
 const ACTIVATE_REJECT_REASONS: [&str; 5] =
     ["capacity", "degraded", "stale", "draining", "lease_expired"];
-const DEACTIVATE_REASONS: [&str; 5] = ["idle", "relocated", "stopped", "shutdown", "superseded"];
+const DEACTIVATE_REASONS: [&str; 6] = [
+    "idle",
+    "relocated",
+    "stopped",
+    "shutdown",
+    "superseded",
+    "interrupted",
+];
 const CALL_OUTCOMES: [&str; 15] = [
     "ok",
     "business",
@@ -214,6 +221,7 @@ pub(super) fn deactivate_index(reason: DeactivateReason) -> usize {
         DeactivateReason::Stopped => 2,
         DeactivateReason::Shutdown => 3,
         DeactivateReason::Superseded => 4,
+        DeactivateReason::Interrupted => 5,
     }
 }
 

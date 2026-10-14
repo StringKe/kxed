@@ -45,7 +45,7 @@ impl Fault {
     }
 
     /// 停机时建连被拒，`acquire_timeout` 内拿到 503；池里已断开的连接在执行期报错是 504。冻结与黑洞时连接不报错：
-    /// 池里空闲不足 60s 的连接不探活，语句挂到 `call_timeout` 得 504 并留下未决写入，下一次调用让出得 503。
+    /// 池里空闲不足 60s 的连接不探活，语句挂到 `call_timeout` 得 504，框架随即结束本次激活，之后的冷激活得 503 或 504。
     fn admits(self, status: u16, code: &str) -> bool {
         match self {
             Self::Stop => matches!(
@@ -54,9 +54,7 @@ impl Fault {
             ),
             Self::Pause | Self::Blackhole => matches!(
                 (status, code),
-                (503, "database_unavailable")
-                    | (503, "counter_write_interrupted")
-                    | (504, "resident_timeout")
+                (503, "database_unavailable") | (504, "resident_timeout")
             ),
         }
     }
@@ -160,9 +158,10 @@ async fn outage(fault: Fault) {
             Reply::Value(value) => panic!("{fault:?}: {COLD} answered {value} during the outage"),
         }
     }
+    // 冻结与黑洞下第一次写入挂到 `call_timeout`，留下结果未知、可能稍后落地的写入。
     let engaged = match fault {
         Fault::Stop => "database_unavailable",
-        Fault::Pause | Fault::Blackhole => "counter_write_interrupted",
+        Fault::Pause | Fault::Blackhole => "resident_timeout",
     };
     assert!(
         warm.codes.contains(engaged),
@@ -207,12 +206,12 @@ async fn a_stopped_database_fails_calls_with_503_and_recovers_without_a_restart(
 
 #[kxed::tokio::test(flavor = "multi_thread")]
 #[ignore = "requires docker, KXED_TEST_TASK_DATABASE_URL and KXED_TEST_TASK_DATABASE_CONTAINER"]
-async fn a_paused_database_bounds_calls_and_fences_out_the_interrupted_write() {
+async fn a_paused_database_bounds_calls_and_rejects_the_pre_outage_fence_after_recovery() {
     outage(Fault::Pause).await;
 }
 
 #[kxed::tokio::test(flavor = "multi_thread")]
 #[ignore = "requires docker, KXED_TEST_TASK_DATABASE_URL, KXED_TEST_TASK_DATABASE_CONTAINER and KXED_TEST_NETFILTER_IMAGE"]
-async fn a_blackholed_database_bounds_calls_and_fences_out_the_interrupted_write() {
+async fn a_blackholed_database_bounds_calls_and_rejects_the_pre_outage_fence_after_recovery() {
     outage(Fault::Blackhole).await;
 }

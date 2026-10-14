@@ -11,15 +11,17 @@ enum Interrupted {
     Panic(CaughtPanic),
 }
 
+/// 第二项为真表示 handler 被 `call_timeout` 取消或 panic，本次激活随即以 `Interrupted` 停用。
 pub(super) async fn run_call<R: Resident>(
     resident: &mut R,
     call: R::Call,
     ctx: &ResidentCtx,
     deadline: Duration,
     metrics: &ResidentMetrics,
-) -> Result<R::Reply, ResidentCallError<R::Error>> {
+) -> (Result<R::Reply, ResidentCallError<R::Error>>, bool) {
     let mut panic = None;
     let invoked = invoke(resident, call, ctx, deadline, metrics, HandleSource::Call).await;
+    let interrupted = invoked.is_err();
     let (result, outcome) = match invoked {
         Err(Interrupted::Timeout) => (Err(ResidentCallError::Timeout), HandleOutcome::Timeout),
         Err(Interrupted::Panic(caught)) => {
@@ -39,7 +41,7 @@ pub(super) async fn run_call<R: Resident>(
         },
     };
     report::<R>(metrics, HandleSource::Call, outcome, panic);
-    result
+    (result, interrupted)
 }
 
 /// handler 已经执行，副作用可能已提交；调用方必须能把它与发送前的 `TooLarge`/`Codec` 区分开，
@@ -79,15 +81,16 @@ pub(super) fn error_encoding<R: Resident>(
     }
 }
 
-/// notify 没有回执，reply 直接丢弃，不做编码上限检查。
+/// notify 没有回执，reply 直接丢弃，不做编码上限检查；返回值与 [`run_call`] 的第二项相同。
 pub(super) async fn run_notify<R: Resident>(
     resident: &mut R,
     call: R::Call,
     ctx: &ResidentCtx,
     deadline: Duration,
     metrics: &ResidentMetrics,
-) {
+) -> bool {
     let invoked = invoke(resident, call, ctx, deadline, metrics, HandleSource::Notify).await;
+    let interrupted = invoked.is_err();
     let (outcome, panic) = match invoked {
         Err(Interrupted::Timeout) => (HandleOutcome::Timeout, None),
         Err(Interrupted::Panic(caught)) => (HandleOutcome::Panic, Some(caught)),
@@ -95,6 +98,7 @@ pub(super) async fn run_notify<R: Resident>(
         Ok(Ok(_reply)) => (HandleOutcome::Ok, None),
     };
     report::<R>(metrics, HandleSource::Notify, outcome, panic);
+    interrupted
 }
 
 async fn invoke<R: Resident>(
@@ -170,7 +174,7 @@ fn report<R: Resident>(
             resident,
             source,
             suppressed,
-            "resident handler exceeded call_timeout and was cancelled; entity state may be partially updated"
+            "resident handler exceeded call_timeout and was cancelled; the activation ends and the next call reactivates"
         ),
         HandleOutcome::TooLarge => tracing::warn!(
             resident,

@@ -238,6 +238,7 @@
 - 指标：`kxed_task_duration_seconds` 增加 `name` label（声明名），按 `mode,status` 精确匹配或没有对 `name` 聚合的查询要改写。见 [task-observability](docs/UPGRADING.md#task-observability)。
 - `kxed_plugin_seaorm::DatabaseConfig` 加上 `#[non_exhaustive]` 并新增 `slow_statement_threshold`、`slow_statement_level` 两个字段，其他 crate 不能再用结构体字面量构造它，改从配置加载。见 [database-config-non-exhaustive](docs/UPGRADING.md#database-config-non-exhaustive)。
 - `kxed::testing::TestApp::submitted::<T>()` 删除，同一批记录只经 `submissions::<T>()` 读取，输入在每条的 `input` 字段。见 [testing-submissions](docs/UPGRADING.md#testing-submissions)。
+- Resident 的 `handle`（Call 与 Notify）超过 `residents.call_timeout` 被取消或 panic 后，框架以新增的 `DeactivateReason::Interrupted` 结束本次激活，排队的调用交回 `Unavailable` 重试，下一次调用以更大的 fence 重新 `activate`；此前同一实例继续服务，提交途中被取消的外部写入可能在之后落地，覆盖同一 fence 下更新的值。对 `DeactivateReason` 做穷尽 `match` 的代码要补这个分支，`kxed_resident_deactivate_total` 多了 `reason="interrupted"`。见 [resident-interrupted](docs/UPGRADING.md#resident-interrupted)。
 
 ### 新增
 
@@ -611,7 +612,7 @@
 
 - Security 的 `security.rate_limit.backend = "redis"` 在 Redis Cluster 上，key 不在 `SCRIPT LOAD` 落点节点的来源一直返回 503：`SCRIPT LOAD` 按脚本正文选节点，`NOSCRIPT` 后重载仍落在同一节点。现在 `NOSCRIPT` 时改用 `EVAL` 在 key 所在节点执行，handler 内 `RateLimiter` 同样修正。由 `redis-cluster` 轮次的 Security 拓扑用例发现。
 - Task SQL 存储：TiDB 上多个进程同时启动、且已有表缺后加的列或索引时，除第一个进程外都以 `task storage is unavailable` 启动失败。TiDB 的 DDL 由后台作业推进，同名作业未完成时报 1060 或 1061，目录里却还看不到这一列或索引。现在没有迁移锁的 MySQL 与 TiDB 遇到这两个错误码而目录仍缺该对象时，每 100ms 重发一次，直到目录可见或自己建成，见 [STORAGE](capabilities/task/STORAGE.md)。由 `event-durable` 轮次的 TiDB 首轮发现。
-- examples/resident-sql：写入在提交途中被 `call_timeout` 取消后，下一次调用返回 503 `counter_write_interrupted`，并让出本次激活，由更大 fence 的新激活重读，同 fence 的迟到写入不再覆盖新计数；`max_reply` 从 64 放宽到 256，带 code 的业务错误（如 503 `database_unavailable`）不再超限变成 502 `resident_reply_undeliverable`；新增 PostgreSQL 与 MySQL 的停机、冻结、黑洞用例（`resident-sql` 轮次）。kxed-resident-orchestrator 新增 `rolling` 子命令（R12，按新 NodeId 逐个替换）。
+- examples/resident-sql：`max_reply` 从 64 放宽到 256，带 code 的业务错误（如 503 `database_unavailable`）不再超限变成 502 `resident_reply_undeliverable`；新增 PostgreSQL 与 MySQL 的停机、冻结、黑洞用例（`resident-sql` 轮次）。kxed-resident-orchestrator 新增 `rolling` 子命令（R12，按新 NodeId 逐个替换）。
 - Fabric：`HELLO_VERSION` 不同的进程在 gossip 层就互相丢弃，进不了成员视图，也走不到握手的版本校验，混版本滚动升级时新进程一直不就绪却没有 warn，`kxed_fabric_hello_version_mismatch_total` 也为 0。现在同一集群、版本字节不同的 gossip datagram 计入该指标并写限频 warn，见 [FABRIC-TRANSPORT](docs/FABRIC-TRANSPORT.md)。由 `cargo xtask upgrade-mix` 的整批替换场景发现。
 - `SessionPlugin` 在 `App::plugins_with` 只有类型声明时，预检对内存后端也判定 `session.memory.*` 乘 `session.max_record_bytes` 的 256 MiB 预算，与启动同一结论。
 - Cron 显式内存模式下，非 owner 与关掉调度的进程合并积压时，同一轮的合并与越过只计一次 `kxed_task_cron_occurrence_total{outcome="skipped"}`，与 owner 一致。

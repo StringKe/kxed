@@ -44,6 +44,9 @@ pub enum DeactivateReason {
     Shutdown,
     /// 业务用 `ctx.supersede()` 报告持久层 CAS 失败。
     Superseded,
+    /// `handle` 超过 `call_timeout` 被取消或 panic：字段可能只更新了一部分，提交途中的外部写入可能稍后才落地。
+    /// 不要把内存状态写回存储；下一次调用以更大的 fence 重新 `activate`，迟到的旧写入被 CAS 挡住。
+    Interrupted,
 }
 
 /// 业务实现的有状态长期实体。同一实体的消息处理严格串行执行。

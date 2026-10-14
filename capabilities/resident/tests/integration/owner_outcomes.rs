@@ -181,15 +181,27 @@ async fn owner_counts_and_logs_every_handler_outcome() {
         probe.call(Step::Hang).await,
         Err(ResidentCallError::Timeout)
     );
-    for step in [Step::Succeed, Step::Fail, Step::Panic, Step::Hang] {
+    // panic 与超时都结束本次激活，停用期间与排在它们后面的 notify 会被丢弃，所以等上一次停用结束后再发。
+    wait_until(|| service.active() == 0, "超时的激活没有结束").await;
+    for step in [Step::Succeed, Step::Fail, Step::Panic] {
         probe
             .notify(step)
             .await
             .expect("the owner accepts the notify");
     }
     wait_until(
-        || service.metrics_snapshot().handle_notify_timeout == 1,
-        "owner 没有记录 notify 超时",
+        || service.metrics_snapshot().deactivate_interrupted == 3,
+        "notify panic 没有结束本次激活",
+    )
+    .await;
+    wait_until(|| service.active() == 0, "panic 的激活没有结束").await;
+    probe
+        .notify(Step::Hang)
+        .await
+        .expect("the owner accepts the notify");
+    wait_until(
+        || service.metrics_snapshot().deactivate_interrupted == 4,
+        "notify 超时没有结束本次激活",
     )
     .await;
 
@@ -205,14 +217,17 @@ async fn owner_counts_and_logs_every_handler_outcome() {
         snapshot.handle_notify_timeout,
     ];
     assert_eq!(observed, [1; 8]);
+    assert_eq!(snapshot.activate_ok, 4, "每次中断后的下一次调用都重新激活");
+    assert_eq!(snapshot.mailbox_dropped, 0);
     let rendered = service.render_metrics();
+    assert!(rendered.contains("kxed_resident_deactivate_total{reason=\"interrupted\"} 4"));
     assert!(
         rendered.contains("kxed_resident_handle_total{source=\"notify\",outcome=\"business\"} 1")
     );
     assert!(rendered.contains("kxed_resident_handle_total{source=\"call\",outcome=\"timeout\"} 1"));
 
     let panicked = "resident handler panicked";
-    let timed_out = "resident handler exceeded call_timeout and was cancelled; entity state may be partially updated";
+    let timed_out = "resident handler exceeded call_timeout and was cancelled; the activation ends and the next call reactivates";
     let notify_failed = "resident notify handler returned an error";
     assert_eq!(logs.count("ERROR", panicked, Some("call")), 1);
     assert_eq!(logs.count("ERROR", panicked, Some("notify")), 1);

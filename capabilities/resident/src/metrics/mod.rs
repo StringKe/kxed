@@ -151,7 +151,7 @@ pub(crate) enum ReleaseOutcome {
 pub(crate) struct ResidentMetrics {
     activate: [AtomicU64; 5],
     activate_reject: [AtomicU64; 5],
-    deactivate: [AtomicU64; 5],
+    deactivate: [AtomicU64; 6],
     deactivate_forced: AtomicU64,
     deactivate_panic: AtomicU64,
     call: [AtomicU64; 15],

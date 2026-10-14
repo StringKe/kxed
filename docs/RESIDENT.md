@@ -64,7 +64,7 @@ impl Handles<Score> for Room {
 
 ```text
 Absent -> (route 判定本机是 owner, 接管门控放行) -> Activating -> Active
-Active -> Idle | Relocated | Stopped | Shutdown | Superseded -> deactivate -> Absent
+Active -> Idle | Relocated | Stopped | Shutdown | Superseded | Interrupted -> deactivate -> Absent
 ```
 
 - 每个激活实体拥有一个 actor task 与一个深度为 `residents.capacity.mailbox` 的 inbox；`handle` 的 `&mut self` 独占性由此保证。
@@ -72,7 +72,7 @@ Active -> Idle | Relocated | Stopped | Shutdown | Superseded -> deactivate -> Ab
 - 冷激活先取邮箱字节许可证，再预留实例名额与 id 字节，最后进入接管门控：字节预算耗尽时冷 key 不会执行 `activate` 从存储重建，也不占实例名额；实例已满时不发起接管握手，直接 `Busy`。发往远端 owner 的调用不占本机字节预算。
 - 远端 call 在 owner 侧每个入站 ask 都占用 Fabric 每 session 24 个 handler 额度之一，直到应答或调用方取消；`KIND_RESIDENT_CALL` 自成一个类别，同一 session 上至多占其中 16 个，Task 与其他业务 ask 不排在它后面。同一实体同时在等的远端 call 至多 4 个，第 5 个在入邮箱前回 `Busy` 并计入 `kxed_resident_mailbox_reject_total{reason="remote_calls"}`，调用方按第 4.1 节退避：一个慢实体因此占不满 Resident call 的额度，同一 peer 发往其他实体的 call 不会排到它后面。本地 `ResidentRef::call` 不受这个上限约束，只受邮箱深度约束。
 - `activate` 返回 `Err` 时排队中的调用收到 `Activate(E)`；超过 `residents.activate_timeout` 收到 `Timeout`，panic 收到 `Panic`。panic 边界覆盖调用回调以构造 future 和执行 future 两个阶段，适用于 `activate`、`handle`、`tick` 与 `deactivate`。
-- `handle` 超过 `call_timeout` 被取消或 panic 后，框架不停用本次激活：后续调用与最终的 `deactivate` 都作用于同一个实例，它的字段可能只更新了一部分。handler 应先在局部变量里算出新状态，最后一步再一次性写回字段；不能保证这一点的类型在下一次调用或 `deactivate` 里检查不变量，发现破损时调用 `ctx.stop()` 或 `ctx.supersede()`，让下一次调用重新 `activate`。外部写入在提交途中被取消时结果未知：存储里可能已经是新值，发出的语句也可能还停在网络或冻结的数据库里，稍后才落地。同一个 fence 的下一次写入挡不住这条迟到写入，也不知道它是否已生效，所以 handler 在 `await` 写入之前置一个「写入未决」标记、写完再清掉；下一次调用看到标记仍在时调用 `ctx.supersede()` 并返回 503，由更大 fence 的新激活从存储重读，迟到的旧写入随之被 CAS 拒绝。写法见 [`examples/resident-sql`](../examples/resident-sql/README.md#存储中断)。
+- `handle`（Call 与 Notify）超过 `call_timeout` 被取消或 panic 后，框架以 `Interrupted` 结束本次激活：这次调用照常得到 `Timeout` 或 `Panic`，排在后面的调用从未进过 handler，按下文的停用规则交回 `Unavailable` 重试，下一次调用以更大的 fence 重新 `activate`。原因是两件框架之外无法判定的事：实例的字段可能只更新了一部分；外部写入在提交途中被取消时结果未知，存储里可能已经是新值，发出的语句也可能还停在网络或冻结的数据库里，稍后才落地。同一个 fence 的下一次写入挡不住这条迟到写入，换一次激活后，新激活在 `activate` 里抬高存储里的 fence，迟到的旧写入随之被 CAS 拒绝。`deactivate(Interrupted, ..)` 仍会运行，用来释放连接与后台任务；字段在 `await` 前后分步修改的类型，在这个原因下不要把内存状态写回存储，以存储为准由新激活重读，只在同步代码里一次性改完字段的类型可以照常写回。示例见 [`examples/resident-sql`](../examples/resident-sql/README.md#存储中断)。tick 不受 `call_timeout` 约束，返回 `Err` 或 panic 时不停用实体，见第 3.1 节。
 - `activate` 可能被取消：进程 shutdown 或本机失去归属时，框架丢弃正在执行的 `activate` future。同一轮里它已经完成也会被丢弃，这时不调用 `deactivate`；排队中的调用原样交回，按 `Unavailable` 重试到新的激活上。`activate` 与 tick 一样必须支持被取消，已经提交到外部系统的副作用由 fence CAS 兜底。
 - `deactivate` 超过 `residents.deactivate_timeout` 被 abort；该值不得大于 `call_timeout`。
 - 任何原因的停用都先关闭 inbox 并处理排队中、handler 从未见过的消息，再调用 `deactivate`：`Superseded` 下 Call 收到 `Superseded`，其余原因下 Call 原样交回，按 `Unavailable` 重试；Notify 计入 `kxed_resident_mailbox_dropped_total`。`deactivate` 运行期间新到的 Call 被 inbox 拒绝，同样按 `Unavailable` 重试或重定向。排队调用因此不会等收尾跑完，也不会在调用方截止时刻到期后被报成终局 `Timeout`。
@@ -461,7 +461,7 @@ takeover window 是 `max(lease_ttl + claim_grace, 1s)`，也是 `Cleared` 结论
 | `kxed_resident_mailbox_bytes` | gauge | 当前被排队与处理中消息占用的邮箱字节预算，口径与 `residents.capacity.mailbox_bytes` 的计费相同；空闲时回到 0，持续不回落说明许可证泄漏。`ResidentMetricsSnapshot::mailbox_bytes` 读同一个值 |
 | `kxed_resident_activate_total` | counter | `outcome` = ok/business/panic/timeout/interrupted，`interrupted` 是 `activate` 未开始或未返回时收到让出、关停或租约失效 |
 | `kxed_resident_activate_reject_total` | counter | `reason` = capacity/degraded/stale/draining/lease_expired，`draining` 是 `begin_drain` 之后拒绝的冷激活，`lease_expired` 是本机租约失效时拒绝的冷激活；等待接管握手的冷激活不计入，见 `kxed_placement_claim_total` |
-| `kxed_resident_deactivate_total` | counter | `reason` = idle/relocated/stopped/shutdown/superseded |
+| `kxed_resident_deactivate_total` | counter | `reason` = idle/relocated/stopped/shutdown/superseded/interrupted |
 | `kxed_resident_deactivate_forced_total` | counter | `deactivate` 超过 `deactivate_timeout` 被 abort 的次数 |
 | `kxed_resident_deactivate_panic_total` | counter | `deactivate` panic 的次数 |
 | `kxed_resident_call_total` | counter | `outcome` = ok/business/activate/unavailable/busy/timeout/too_large/codec/superseded/closed/panic/not_registered/interrupted/reply_undeliverable，记在调用方进程 |

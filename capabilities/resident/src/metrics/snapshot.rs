@@ -67,6 +67,9 @@ impl ResidentMetrics {
             deactivate_superseded: self.deactivate
                 [render::deactivate_index(DeactivateReason::Superseded)]
             .load(Ordering::Relaxed),
+            deactivate_interrupted: self.deactivate
+                [render::deactivate_index(DeactivateReason::Interrupted)]
+            .load(Ordering::Relaxed),
             deactivate_forced: self.deactivate_forced.load(Ordering::Relaxed),
             deactivate_panic: self.deactivate_panic.load(Ordering::Relaxed),
             call_ok: self.call[render::call_index(CallOutcome::Ok)].load(Ordering::Relaxed),
@@ -174,6 +177,7 @@ pub struct ResidentMetricsSnapshot {
     pub deactivate_stopped: u64,
     pub deactivate_shutdown: u64,
     pub deactivate_superseded: u64,
+    pub deactivate_interrupted: u64,
     pub deactivate_forced: u64,
     pub deactivate_panic: u64,
     pub call_ok: u64,

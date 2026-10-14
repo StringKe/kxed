@@ -20,7 +20,7 @@
 | Task 与 Cron | [task-submit](#task-submit)、[task-output](#task-output)、[retry-idempotency](#retry-idempotency)、[payload-limits-default](#payload-limits-default)、[task-storage](#task-storage)、[task-input-errors](#task-input-errors)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday)、[cron-named](#cron-named)、[cron-preflight](#cron-preflight)、[cron-reconcile](#cron-reconcile)、[cron-generation](#cron-generation)、[cron-list-index](#cron-list-index)、[cron-policy-store](#cron-policy-store)、[task-backlog-status](#task-backlog-status)、[task-name-fields](#task-name-fields)、[task-retry-call-failure](#task-retry-call-failure)、[task-limit-errors](#task-limit-errors)、[task-retry-child-error](#task-retry-child-error)、[dead-letter-failure](#dead-letter-failure)、[cron-reconcile-error](#cron-reconcile-error)、[task-transaction-unsupported](#task-transaction-unsupported)、[task-transaction-wrong-database](#task-transaction-wrong-database)、[task-storage-open](#task-storage-open)、[dead-letter-replay](#dead-letter-replay)、[task-id-text](#task-id-text)、[task-spec-name](#task-spec-name)、[cron-read-error-not-copy](#cron-read-error-not-copy)、[dead-purge-bounded](#dead-purge-bounded)、[task-storage-database-default](#task-storage-database-default)、[cron-misfire-latest](#cron-misfire-latest)、[cron-catalog](#cron-catalog)、[task-control-plane](#task-control-plane)、[task-observability](#task-observability)；已并入 task-id-text 的 [lookup-schedule-str](#lookup-schedule-str)；已并入 task-transaction-wrong-database 的 [task-transaction-identity](#task-transaction-identity)；已并入 dead-letter-replay 的 [dead-letter-replay-interrupted](#dead-letter-replay-interrupted)；已并入 cron-catalog 的 [cron-list-undeclared](#cron-list-undeclared) |
 | Event | [events](#events)、[event-on-default](#event-on-default)、[emit-local-busy](#emit-local-busy)、[durable-handler-missing](#durable-handler-missing)；已并入 events 的 [durable-emit](#durable-emit)、[durable-payload-limit](#durable-payload-limit)、[emit-durable-fanout](#emit-durable-fanout)、[emit-unified](#emit-unified)、[command-process-emit](#command-process-emit)；分别并入 events 与 broadcast-error 的 [event-publishing](#event-publishing) |
 | dispatch、push 与 broadcast | [dispatch-no-executor](#dispatch-no-executor)、[call-retry-run](#call-retry-run)、[push](#push)、[broadcast-error](#broadcast-error)；已并入 push 的 [push-offline](#push-offline) |
-| Resident | [resident-ref](#resident-ref)、[resident-call-future](#resident-call-future)、[resident-not-registered](#resident-not-registered)、[resident-activate-class](#resident-activate-class)、[resident-error-inherent-methods](#resident-error-inherent-methods)、[resident-not-declared](#resident-not-declared)、[resident-deactivate-ctx](#resident-deactivate-ctx)、[resident-result-alias](#resident-result-alias) |
+| Resident | [resident-ref](#resident-ref)、[resident-call-future](#resident-call-future)、[resident-not-registered](#resident-not-registered)、[resident-activate-class](#resident-activate-class)、[resident-error-inherent-methods](#resident-error-inherent-methods)、[resident-not-declared](#resident-not-declared)、[resident-deactivate-ctx](#resident-deactivate-ctx)、[resident-result-alias](#resident-result-alias)、[resident-interrupted](#resident-interrupted) |
 | Presence | [topic-members-busy](#topic-members-busy)、[channel-rules](#channel-rules) |
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind)、[fabric-standalone-key](#fabric-standalone-key)、[node-stat-kind](#node-stat-kind) |
@@ -5505,3 +5505,20 @@ rg -n '\.submitted::<' -g '*.rs'
 ```
 
 迁移：`app.submitted::<T>()` 改为 `app.submissions::<T>()`，输入从每条的 `input` 字段取，例如 `app.submissions::<T>().into_iter().map(|submission| submission.input).collect::<Vec<_>>()`；只数条数时直接 `app.submissions::<T>().len()`，断言次数用 `assert_submitted_times::<T>(n)`。
+
+## resident-interrupted
+
+引入提交：Unreleased
+
+Resident 的 `handle`（Call 与 Notify）超过 `residents.call_timeout` 被取消或 panic 后，框架以 `DeactivateReason::Interrupted` 结束本次激活：这次调用照常得到 `Timeout` 或 `Panic`，排在后面的调用交回 `Unavailable` 重试，下一次调用以更大的 fence 重新 `activate`。此前同一实例继续服务后续调用，提交途中被取消的外部写入可能在之后落地，同一 fence 的条件写挡不住它，会覆盖之后写下的值。`tick` 的 `Err` 与 panic 仍不停用实体。
+
+```bash
+rg -n 'DeactivateReason::|unsettled|write_interrupted' -g '*.rs'
+```
+
+迁移：
+
+- 对 `DeactivateReason` 做穷尽 `match` 的代码补 `Interrupted` 分支。字段在 `await` 前后分步修改的类型，在这个原因下不要把内存状态写回存储，以存储为准由新激活重读。
+- 为了挡迟到写入而自己维护「写入未决」标记、下一次调用再 `ctx.supersede()` 的代码可以删掉，框架已经换了激活。
+- 依赖「超时或 panic 之后同一实例继续服务」的代码（例如把只在内存里的计数跨一次超时保留下来）改为在每次调用里把需要保留的状态写进存储。
+- `kxed_resident_deactivate_total` 多了 `reason="interrupted"`，按 `reason` 精确列举的查询与告警补上它。

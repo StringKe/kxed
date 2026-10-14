@@ -12,6 +12,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 mod callback_metrics;
+mod handle_interruption;
 mod interruption;
 mod tick_interruption;
 mod tick_metrics;

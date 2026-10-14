@@ -16,8 +16,9 @@ impl Resident for Sleeper {
         Ok(Sleeper)
     }
 
+    /// 每次都在 `call_timeout` 之内返回，三次积压合计超过它：超时的 handler 会结束本次激活。
     async fn handle(&mut self, _call: Call, _ctx: &ResidentCtx) -> Result<Reply, Error> {
-        tokio::time::sleep(Duration::from_secs(60)).await;
+        tokio::time::sleep(Duration::from_millis(150)).await;
         Ok(Reply::Count(1))
     }
 }
