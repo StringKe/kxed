@@ -204,16 +204,13 @@ fn bad_source_config_fails_the_same_way_in_preflight_and_at_use_without_echoing_
             .with_override("webhooks.billing.secret", value)
             .unwrap()
     };
-    let scheme = |value: &str| {
-        ConfigLoader::testing()
-            .with_override("webhooks.billing.scheme", value)
-            .unwrap()
-    };
     let loaders = [
-        scheme("stripe"),
-        scheme("github"),
-        secret(scheme("paypal"), "whsec_do_not_echo"),
-        secret(scheme("standard_webhooks"), "whsec_do_not_echo!"),
+        secret(
+            ConfigLoader::testing()
+                .with_override("webhooks.billing.scheme", "stripe")
+                .unwrap(),
+            "whsec_do_not_echo",
+        ),
         secret(
             ConfigLoader::testing()
                 .with_override("webhooks.billing.signature_header", "X-Billing-Signature")
@@ -247,7 +244,7 @@ fn environment_secret_overrides_the_config_file() {
     fs::create_dir(root.path().join("config")).unwrap();
     fs::write(
         root.path().join("config/webhooks.toml"),
-        "[billing]\nscheme = \"stripe\"\nsecret = \"from-file\"\n",
+        "[billing]\nsecret = \"from-file\"\n",
     )
     .unwrap();
     fs::write(

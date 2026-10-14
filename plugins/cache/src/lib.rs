@@ -22,6 +22,7 @@ pub use error::CacheError;
 pub use handle::{Cache, CacheUsage, MAX_KEY_BYTES, MAX_TTL};
 pub use plugin::{CacheCapability, CachePlugin};
 pub use topology::{CacheLocality, CacheScope};
+pub use webhook::WEBHOOK_PROCESSING_TTL;
 
 pub type CacheKey = Arc<str>;
 pub type CacheValue = Arc<[u8]>;

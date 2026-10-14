@@ -196,39 +196,19 @@ impl WebhookSource for StandardBilling {
     const SCHEME: WebhookScheme = WebhookScheme::StandardWebhooks;
 }
 
-/// 只经环境变量注入 `secret` 时格式取源类型声明的 `SCHEME`；配置再写一遍相同的 `scheme` 也行，写成别的格式是 500。
+/// 配置只给 `secret`，格式取源类型声明的 `SCHEME`；没配 `secret` 的第三方格式在请求时是 500。
 async fn declared_scheme_is_used<S: WebhookSource>() {
     let secret = secret_for(S::SCHEME);
     let sender = Webhook::new(S::SCHEME, secret).unwrap();
-    let admitted = (StatusCode::OK, "invoice.paid".to_owned());
     let secret_only = configured(&[("webhooks.billing.secret", secret)]);
     assert_eq!(
         deliver_to::<S>(&secret_only, sender.sign(BODY), BODY).await,
-        admitted
+        (StatusCode::OK, "invoice.paid".to_owned())
     );
     let kxed = Webhook::new(WebhookScheme::Kxed, secret).unwrap();
     assert_eq!(
         deliver_to::<S>(&secret_only, kxed.sign(BODY), BODY).await,
         (StatusCode::FORBIDDEN, "invalid_signature".to_owned())
-    );
-    let repeated = configured(&[
-        ("webhooks.billing.scheme", S::SCHEME.as_str()),
-        ("webhooks.billing.secret", secret),
-    ]);
-    assert_eq!(
-        deliver_to::<S>(&repeated, sender.sign(BODY), BODY).await,
-        admitted
-    );
-    let other = configured(&[
-        ("webhooks.billing.scheme", "kxed"),
-        ("webhooks.billing.secret", secret),
-    ]);
-    assert_eq!(
-        deliver_to::<S>(&other, sender.sign(BODY), BODY).await,
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "webhook_scheme_mismatch".to_owned()
-        )
     );
     let missing = configured(&[]);
     assert_eq!(
@@ -241,21 +221,15 @@ async fn declared_scheme_is_used<S: WebhookSource>() {
 }
 
 #[tokio::test]
-async fn declared_scheme_selects_the_provider_format_and_a_different_configured_scheme_fails() {
+async fn declared_scheme_selects_the_provider_format() {
     declared_scheme_is_used::<StripeBilling>().await;
     declared_scheme_is_used::<GithubBilling>().await;
     declared_scheme_is_used::<StandardBilling>().await;
-    let stripe = configured(&[
-        ("webhooks.billing.scheme", "stripe"),
-        ("webhooks.billing.secret", "whsec_shared"),
-    ]);
+    let ctx = configured(&[("webhooks.billing.secret", "whsec_shared")]);
     let sender = Webhook::new(WebhookScheme::Stripe, "whsec_shared").unwrap();
     assert_eq!(
-        deliver_to::<Billing>(&stripe, sender.sign(BODY), BODY).await,
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "webhook_scheme_mismatch".to_owned()
-        ),
+        deliver_to::<Billing>(&ctx, sender.sign(BODY), BODY).await,
+        (StatusCode::FORBIDDEN, "invalid_signature".to_owned()),
         "a source without SCHEME is kxed"
     );
 }

@@ -162,6 +162,8 @@ plugin 配置错误按能否脱离实例判定分三处：
 
 只做判定、不产生 state 的应用规则用 `App::config_rule(|config| { .. Ok(()) })`，例如拒绝 local 环境的演示密钥绑到回环之外：闭包同样同步执行、预检与 start 各执行一次，报错带 `App::config_rule` 的调用位置；它与运行预检的 `App::check_config()` 不是一回事。
 
+入站 webhook 的来源用 `App::webhook::<S>()` 登记：预检与 start 各按 `S::SCHEME` 检查一次 `webhooks.<name>`（`<name>` 是 `S::NAME`）的密钥，报错带 `App::webhook` 的调用位置，见 [签名与 webhook 教程](guide/18-signing-webhooks.md#接收-webhook)。
+
 应用在 `plugins_with` 闭包里自己使用某个 plugin 认领的 section（例如自己用 `DatabaseConfig` 连库、不注册 `SeaOrmPlugin`）时写 `App::uses_config::<DatabaseConfig>()`：预检不执行那个闭包，这一行让预检与 start 各读取校验一次，这段配置算应用自用。
 
 `main` 因此只有一条路径，不需要在 `run()` 之前读配置，也不需要按预检分支。仓库里 `cargo xtask config-check <package> [--env <environment>]` 构建目标 binary 后执行它的 `config check`（`--env` 经 `KXED_ENV` 传入）并透传退出码。
@@ -194,7 +196,7 @@ plugin 配置错误按能否脱离实例判定分三处：
 
 - `fabric.psk` 在[密钥轮换](FABRIC-TRANSPORT.md#密钥轮换)期间各进程本来就不同，以各进程互相建立 session、进入 membership 为准。
 - `templates.dir`、`livecell.assets.local_dir` 与 `static_files.mounts[].dir` 指向的目录内容，用同一份 release 产物分发并比对校验和，指纹只覆盖路径文本。
-- `webhooks.<name>.scheme`、`secret` 与 `previous_secrets` 按来源名在运行期才确定，没有登记成集群一致键；各进程用同一份配置分发，`kxed` 格式未设置 `secret` 时由 `app.key` 派生，随 `app.key` 一致。
+- `webhooks.<name>.secret` 与 `previous_secrets` 按来源名在运行期才确定，没有登记成集群一致键；各进程用同一份配置分发，`kxed` 格式未设置 `secret` 时由 `app.key` 派生，随 `app.key` 一致。
 
 ## 推导默认值与键间约束
 
@@ -315,8 +317,7 @@ ConfigLoader::with_default
 | `app.key` | `KXED__APP__KEY` | 未设置；标准 base64，解码后至少 64 字节，可带 `base64:` 前缀，空白忽略；`Crypto`、`Signer`、signed 与 private cookie 的主密钥，未设置时这些入口返回 500 `app_key_missing`；session cookie 保护与 Fly TOTP 加密密钥缺省从它派生，见 [密钥派生](../crates/core/src/crypto/README.md#密钥派生)；集群内必须一致。`app` namespace 由框架认领，应用自己的 section 不能再用它 |
 | `app.previous_keys` | `KXED__APP__PREVIOUS_KEYS` | `[]`；逗号分隔，只用于解密与验签，轮换时放旧 key；有它就必须有 `app.key` |
 | `app.url` | `KXED__APP__URL` | 未设置；`http` 或 `https` 的绝对地址，`sign_url` 据此拼绝对地址，不读 Host 头；未设置时返回站内地址 |
-| `webhooks.<name>.scheme` | `KXED__WEBHOOKS__<NAME>__SCHEME` | 未设置；签名格式由 `WebhookSource::SCHEME` 声明，`<name>` 是 `S::NAME`，取 `kxed`、`stripe`、`github`、`standard_webhooks`。写了就必须与 `S::SCHEME` 相同，不同时请求返回 500 `webhook_scheme_mismatch`；写了它配置校验才能提前检查 `secret`。各格式的头与 MAC 输入见 [加密与签名](SPEC.md#加密与签名) |
-| `webhooks.<name>.secret` | `KXED__WEBHOOKS__<NAME>__SECRET` | 未设置；对方给的签名密钥原文，签发与验证都用它。`standard_webhooks` 去掉 `whsec_` 后按 base64 解码，其余格式按原文字节作 HMAC 密钥；空字符串等于未设置。`kxed` 以外的格式必须设置，缺了或解不开时请求返回 500 `webhook_secret_invalid`，配置写了 `scheme` 时配置校验就失败；`kxed` 格式未设置时从 `app.key` 按用途 `webhook <name>` 派生并随 `app.previous_keys` 轮换，只用于同一应用的进程之间，两者都没有时返回 500 `app_key_missing`；各进程要配同一个值，来源名在运行期才确定，不在 `config check` 指纹范围内，见 [集群一致键](#集群一致键) |
+| `webhooks.<name>.secret` | `KXED__WEBHOOKS__<NAME>__SECRET` | 未设置；对方给的签名密钥原文，签发与验证都用它。`<name>` 是 `WebhookSource::NAME`，签名格式只由代码里的 `S::SCHEME` 声明，各格式的头与 MAC 输入见 [加密与签名](SPEC.md#加密与签名)。`standard_webhooks` 去掉 `whsec_` 后按 base64 解码，其余格式按原文字节作 HMAC 密钥；空字符串等于未设置。`kxed` 以外的格式必须设置：用 `App::webhook::<S>()` 登记的来源缺了或解不开时 `config check` 与启动失败，没登记的来源到请求时返回 500 `webhook_secret_invalid`；`kxed` 格式未设置时从 `app.key` 按用途 `webhook <name>` 派生并随 `app.previous_keys` 轮换，只用于同一应用的进程之间，两者都没有时返回 500 `app_key_missing`；各进程要配同一个值，来源名在运行期才确定，不在 `config check` 指纹范围内，见 [集群一致键](#集群一致键) |
 | `webhooks.<name>.previous_secrets` | `KXED__WEBHOOKS__<NAME>__PREVIOUS_SECRETS` | `[]`；逗号分隔，对方轮换密钥的过渡期放旧值，只用于验证；有它就必须有 `secret`，编码要求与 `secret` 相同 |
 | `server.public.enabled` | `KXED__SERVER__PUBLIC__ENABLED` | `true`。`false` 时进程不接公开连接：`server.http.bind` 仍然绑定，但只提供 `/healthz`、`/readyz`、`/metrics` 三个运维端点，不挂应用路由、不协商 HTTP/2；不绑定独立 WebSocket 与业务 TCP、UDP 监听，不加载 TLS 证书，跳过公网暴露检查。用于 split 拓扑里只执行 Task、Cron 与 Resident 的后台进程，启动档运维命令的命令进程也按 `false` 启动 |
 | `server.http.bind` | `KXED__SERVER__HTTP__BIND` | `127.0.0.1:8080` |

@@ -18,7 +18,7 @@ pub use scheme::WebhookScheme;
 
 use super::signer::{unix_now, SignatureError};
 use super::AppConfig;
-use crate::{AppCtx, AppErr, CallFailure, FailureClass};
+use crate::{AppCtx, AppErr, CallFailure, ConfigError, ConfigRepository, FailureClass};
 use axum::http::HeaderMap;
 use hmac::{Hmac, KeyInit, Mac};
 use sha2::Sha256;
@@ -39,9 +39,9 @@ pub trait WebhookSource: Send + Sync + 'static {
     const SCHEME: WebhookScheme = WebhookScheme::Kxed;
 }
 
-/// 密钥为空，或 `standard_webhooks` 的密钥去掉 `whsec_` 后不是 base64。
+/// 密钥为空或缺失（`kxed` 以外的格式没配 `secret`），或 `standard_webhooks` 的密钥去掉 `whsec_` 后不是 base64。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("webhook secret must be non-empty; a standard_webhooks secret must be base64 after the optional `whsec_` prefix")]
+#[error("webhook secret is missing or invalid: every scheme other than kxed needs webhooks.<name>.secret, and a standard_webhooks secret must be base64 after the optional `whsec_` prefix")]
 pub struct InvalidWebhookSecret;
 
 impl CallFailure for InvalidWebhookSecret {
@@ -172,33 +172,69 @@ impl Webhook {
     }
 }
 
-/// 格式取 `S::SCHEME`，配置写了不同的 `scheme` 返回 500 `webhook_scheme_mismatch`。写了 `secret` 时用它与 `previous_secrets`；
-/// `kxed` 格式没写时从 `app.key` 与 `app.previous_keys` 按用途 `webhook <NAME>` 派生，两者都没有返回 500 `app_key_missing`；
-/// 其他格式缺密钥或解不开返回 500 `webhook_secret_invalid`，配置里写了 `scheme` 时配置校验就失败。
-pub(super) fn resolve<S: WebhookSource>(ctx: &AppCtx) -> Result<Webhook, AppErr> {
-    let webhooks = ctx.config::<WebhooksConfig>().map_err(AppErr::internal)?;
-    let source = webhooks.source(S::NAME);
-    if let Some(configured) = source.and_then(|source| source.scheme) {
-        if configured != S::SCHEME {
-            return Err(AppErr::internal(format!(
-                "webhooks.{name}.scheme is `{configured}` but WebhookSource `{name}` declares SCHEME `{}`; remove the configured scheme or make the two equal",
-                S::SCHEME,
-                name = S::NAME
-            ))
-            .with_code("webhook_scheme_mismatch"));
+/// 按配置建不出来源句柄：配置本身无效、密钥缺失或解不开、`kxed` 格式既没有 `secret` 也没有 `app.key`；消息不含密钥原文。
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum WebhookConfigError {
+    #[error(transparent)]
+    Config(#[from] ConfigError),
+    #[error(transparent)]
+    Secret(#[from] InvalidWebhookSecret),
+    #[error("webhook `{0}` has no secret; set webhooks.{0}.secret or app.key")]
+    AppKeyMissing(&'static str),
+}
+
+/// 请求里的配置错误都在服务端：500，code 分别是 `webhook_secret_invalid` 与 `app_key_missing`。
+impl From<WebhookConfigError> for AppErr {
+    #[track_caller]
+    fn from(error: WebhookConfigError) -> Self {
+        match error {
+            WebhookConfigError::Config(error) => AppErr::internal(error),
+            WebhookConfigError::Secret(error) => error.into(),
+            missing @ WebhookConfigError::AppKeyMissing(_) => {
+                AppErr::internal(missing).with_code("app_key_missing")
+            }
         }
     }
-    let secrets = match source.map(|source| source.keys(S::SCHEME)) {
+}
+
+impl Webhook {
+    /// 按配置建来源 `S` 的句柄，与 `ctx.webhook::<S>()`、`VerifiedWebhook<S>` 同一判定；`App::webhook::<S>()` 在预检与 `start` 里调用它。
+    pub fn configured<S: WebhookSource>(
+        config: &ConfigRepository,
+    ) -> Result<Self, WebhookConfigError> {
+        let webhooks = config.config::<WebhooksConfig>()?;
+        from_config::<S>(&webhooks, || config.config::<AppConfig>())
+    }
+}
+
+pub(super) fn resolve<S: WebhookSource>(ctx: &AppCtx) -> Result<Webhook, AppErr> {
+    let webhooks = ctx.config::<WebhooksConfig>().map_err(AppErr::internal)?;
+    Ok(from_config::<S>(&webhooks, || ctx.config::<AppConfig>())?)
+}
+
+/// 格式取 `S::SCHEME`。写了 `secret` 时用它与 `previous_secrets`；`kxed` 格式没写时从 `app.key` 与 `app.previous_keys`
+/// 按用途 `webhook <NAME>` 派生；其他格式缺密钥或解不开是 [`InvalidWebhookSecret`]。
+fn from_config<S: WebhookSource>(
+    webhooks: &WebhooksConfig,
+    app: impl FnOnce() -> Result<Arc<AppConfig>, ConfigError>,
+) -> Result<Webhook, WebhookConfigError> {
+    let secrets = match webhooks
+        .source(S::NAME)
+        .map(|source| source.keys(S::SCHEME))
+    {
         Some(Some(keys)) if !keys.is_empty() => keys,
         Some(None) => return Err(InvalidWebhookSecret.into()),
-        _ if S::SCHEME == WebhookScheme::Kxed => derived_secrets(ctx, S::NAME)?,
+        _ if S::SCHEME == WebhookScheme::Kxed => derived_secrets(app()?.as_ref(), S::NAME)?,
         _ => return Err(InvalidWebhookSecret.into()),
     };
     Ok(Webhook::with_secrets(S::SCHEME, secrets))
 }
 
-fn derived_secrets(ctx: &AppCtx, name: &str) -> Result<Vec<Box<[u8]>>, AppErr> {
-    let app = ctx.config::<AppConfig>().map_err(AppErr::internal)?;
+fn derived_secrets(
+    app: &AppConfig,
+    name: &'static str,
+) -> Result<Vec<Box<[u8]>>, WebhookConfigError> {
     let purpose = format!("webhook {name}");
     let secrets: Vec<Box<[u8]>> = app
         .keys()
@@ -209,10 +245,7 @@ fn derived_secrets(ctx: &AppCtx, name: &str) -> Result<Vec<Box<[u8]>>, AppErr> {
         })
         .collect();
     if secrets.is_empty() {
-        return Err(AppErr::internal(format!(
-            "webhook `{name}` has no secret; set webhooks.{name}.secret or app.key"
-        ))
-        .with_code("app_key_missing"));
+        return Err(WebhookConfigError::AppKeyMissing(name));
     }
     Ok(secrets)
 }

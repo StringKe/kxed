@@ -65,6 +65,7 @@ async fn billing_hook(hook: VerifiedWebhook<Billing>) -> Result<String, AppErr> 
 #[kxed::main]
 async fn main() -> kxed::Result<()> {
     App::new()
+        .webhook::<Billing>()
         .routes(|router| {
             router
                 .route("/invite", get(invite))
@@ -76,7 +77,7 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-签名 URL 与加密用应用密钥 `app.key`，验证的第一条命令生成它。
+`.webhook::<Billing>()` 把来源登记进预检：`webhooks.billing` 缺密钥或解不开时，`config check` 与启动直接失败，不用等第一条回调。签名 URL 与加密用应用密钥 `app.key`，验证的第一条命令生成它。
 
 ## 验证
 
@@ -159,18 +160,20 @@ router.route("/unsubscribe", get(|| async { "unsubscribed" }).layer(require_sign
 
 支付、代码托管这类第三方回调要先确认是对方发的。本篇的 `Billing` 就是一个来源：`NAME` 对应配置 `webhooks.<name>`，handler 参数写 `VerifiedWebhook<来源>`。`impl WebhookSource` 里的 `SCHEME` 声明对方的签名格式，缺省 `Kxed`，`secret` 填对方控制台给的签名密钥原文：
 
-| 对方 | `SCHEME` 与配置的 `scheme` | 校验的头 | `secret` |
+| 对方 | `SCHEME` | 校验的头 | `secret` |
 | --- | --- | --- | --- |
-| Stripe | `Stripe`，`stripe` | `Stripe-Signature`（`t=`、`v1=`） | endpoint 的 `whsec_...` |
-| GitHub | `Github`，`github` | `X-Hub-Signature-256` | webhook 设置里的 Secret |
-| Standard Webhooks（Svix、Clerk、Resend 等） | `StandardWebhooks`，`standard_webhooks` | `webhook-id`、`webhook-timestamp`、`webhook-signature`，也认 `svix-` 前缀 | `whsec_` 开头的 base64 |
-| 另一个自己写的服务或 kxed 应用 | `Kxed`（缺省），`kxed` | `Kxed-Signature`、`Kxed-Timestamp` | 双方约定的随机串 |
+| Stripe | `Stripe` | `Stripe-Signature`（`t=`、`v1=`） | endpoint 的 `whsec_...` |
+| GitHub | `Github` | `X-Hub-Signature-256` | webhook 设置里的 Secret |
+| Standard Webhooks（Svix、Clerk、Resend 等） | `StandardWebhooks` | `webhook-id`、`webhook-timestamp`、`webhook-signature`，也认 `svix-` 前缀 | `whsec_` 开头的 base64 |
+| 另一个自己写的服务或 kxed 应用 | `Kxed`（缺省） | `Kxed-Signature`、`Kxed-Timestamp` | 双方约定的随机串 |
 
-对方是 Stripe 时，在 `impl WebhookSource for Billing` 里加一行 `const SCHEME: WebhookScheme = WebhookScheme::Stripe;`。配置 `webhooks.<name>.scheme` 可选，写了要与 `SCHEME` 相同，不同时请求返回 500 `webhook_scheme_mismatch`。`kxed` 以外的格式必须配置 `secret`，缺了或解不开时请求返回 500 `webhook_secret_invalid`；配置里写了 `scheme` 时，`config check` 与启动就会失败。
+对方是 Stripe 时，在 `impl WebhookSource for Billing` 里加一行 `const SCHEME: WebhookScheme = WebhookScheme::Stripe;`，`WebhookScheme` 也在 prelude 里。格式只在这里声明，配置只给密钥。`kxed` 以外的格式必须配置 `secret`：登记过 `.webhook::<Billing>()` 时，缺了或解不开会让 `config check` 与启动失败；没登记时要到请求才返回 500 `webhook_secret_invalid`。
 
 对方轮换密钥时，新值写进 `secret`，旧值放进 `webhooks.<name>.previous_secrets`，过渡期内两把签的回调都能验过。签名按原始 body 计算，验过之后 `json()` 才解码。签名不符、缺头或时间戳与本机相差超过 5 分钟都返回 403 `invalid_signature`。GitHub 的签名不带时间戳，没有时间窗。
 
-5 分钟内的重放不拦截。开 `cache` feature 后用 `ctx.cache()?.once(&hook, async { .. }).await?` 去重：第一次见到时运行 `async` 块，返回 `Some`；原样重放返回 `None`。块返回 `Err`、panic 或请求被取消时撤销去重键，对方原样重投会再处理。Standard Webhooks 与 GitHub 的重投与首次投递是同一个键，GitHub 格式保留 72 小时。键只由签名覆盖的内容算出，`X-GitHub-Delivery` 不在签名范围内，不能作去重键。
+5 分钟内的重放不拦截。开 `cache` feature 后用 `ctx.cache()?.once(&hook, async { .. }).await?` 去重：第一次见到时运行 `async` 块，返回 `Some`；原样重放和处理中到达的同一份投递返回 `None`。块返回 `Err`、panic 或请求被取消时撤销去重键，对方原样重投会再处理。进程在处理途中崩溃时撤销执行不到，处理中标记最长保留 `WEBHOOK_PROCESSING_TTL`（60 秒），这段时间内的重投按重放返回，之后再处理。
+
+处理成功后，Standard Webhooks 与 GitHub 的重投与首次投递是同一个键，GitHub 格式保留 72 小时。键只由签名覆盖的内容算出，`X-GitHub-Delivery` 不在签名范围内，不能作去重键。
 
 去重记录存在 cache 里：缺省的进程内 cache 只挡住落到同一个进程的重放，N>1 时用 Redis 后端（`cache.backend = "redis"`）才是全集群去重。Redis 主节点故障切换期间写入的键可能丢失，`kxed` 与 Stripe 格式重投时也会换出新键，所以业务仍要按事件 id 做幂等，例如事件 id 上的唯一约束，取舍见 [SECURITY.md](../../SECURITY.md#入站-webhook)。
 

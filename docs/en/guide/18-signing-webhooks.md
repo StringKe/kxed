@@ -65,6 +65,7 @@ async fn billing_hook(hook: VerifiedWebhook<Billing>) -> Result<String, AppErr> 
 #[kxed::main]
 async fn main() -> kxed::Result<()> {
     App::new()
+        .webhook::<Billing>()
         .routes(|router| {
             router
                 .route("/invite", get(invite))
@@ -76,7 +77,7 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-Signed URLs and encryption use the application key `app.key`; the first verification command generates it.
+`.webhook::<Billing>()` registers the source with the config check: when `webhooks.billing` misses its secret or the secret cannot be decoded, `config check` and startup fail at once instead of waiting for the first callback. Signed URLs and encryption use the application key `app.key`; the first verification command generates it.
 
 ## Verification
 
@@ -159,18 +160,20 @@ The `Cookies::add` family sets `Secure` by default and omits it when `app.url` i
 
 Callbacks from third parties such as payment providers or code hosts must first be proven to come from them. `Billing` on this page is one such source: its `NAME` selects the configuration `webhooks.<name>`, and the handler argument is `VerifiedWebhook<Source>`. `SCHEME` in `impl WebhookSource` declares the sender's signature format, `Kxed` by default, and `secret` holds the signing secret from the sender's dashboard as is:
 
-| Sender | `SCHEME` and configured `scheme` | Headers checked | `secret` |
+| Sender | `SCHEME` | Headers checked | `secret` |
 | --- | --- | --- | --- |
-| Stripe | `Stripe`, `stripe` | `Stripe-Signature` (`t=`, `v1=`) | the endpoint's `whsec_...` |
-| GitHub | `Github`, `github` | `X-Hub-Signature-256` | the Secret in the webhook settings |
-| Standard Webhooks (Svix, Clerk, Resend and others) | `StandardWebhooks`, `standard_webhooks` | `webhook-id`, `webhook-timestamp`, `webhook-signature`, also the `svix-` prefix | base64 starting with `whsec_` |
-| Another service you write, or a kxed application | `Kxed` (default), `kxed` | `Kxed-Signature`, `Kxed-Timestamp` | a random string both sides agree on |
+| Stripe | `Stripe` | `Stripe-Signature` (`t=`, `v1=`) | the endpoint's `whsec_...` |
+| GitHub | `Github` | `X-Hub-Signature-256` | the Secret in the webhook settings |
+| Standard Webhooks (Svix, Clerk, Resend and others) | `StandardWebhooks` | `webhook-id`, `webhook-timestamp`, `webhook-signature`, also the `svix-` prefix | base64 starting with `whsec_` |
+| Another service you write, or a kxed application | `Kxed` (default) | `Kxed-Signature`, `Kxed-Timestamp` | a random string both sides agree on |
 
-When the sender is Stripe, add `const SCHEME: WebhookScheme = WebhookScheme::Stripe;` to `impl WebhookSource for Billing`. The configuration `webhooks.<name>.scheme` is optional; when written it must equal `SCHEME`, otherwise requests return 500 `webhook_scheme_mismatch`. Every format other than `kxed` requires `secret`; when it is missing or cannot be decoded, requests return 500 `webhook_secret_invalid`, and when the configuration also writes `scheme`, `config check` and startup fail already.
+When the sender is Stripe, add `const SCHEME: WebhookScheme = WebhookScheme::Stripe;` to `impl WebhookSource for Billing`; `WebhookScheme` is in the prelude too. The format is declared only here, and the configuration only holds secrets. Every format other than `kxed` requires `secret`: with `.webhook::<Billing>()` registered, a missing or undecodable secret fails `config check` and startup; without the registration, requests return 500 `webhook_secret_invalid` only when they arrive.
 
 When the sender rotates its secret, write the new value into `secret` and move the old one into `webhooks.<name>.previous_secrets`, so callbacks signed by either verify during the transition. The signature covers the raw body, and `json()` decodes only after it verifies. A mismatched signature, a missing header, or a timestamp more than 5 minutes away from the local clock returns 403 `invalid_signature`. GitHub signatures carry no timestamp and have no time window.
 
-Replays within those 5 minutes are not blocked. With the `cache` feature, deduplicate with `ctx.cache()?.once(&hook, async { .. }).await?`: the first time a delivery is seen it runs the `async` block and returns `Some`; a verbatim replay returns `None`. When the block returns `Err`, panics or the request is cancelled, the deduplication key is undone, so the sender's verbatim redelivery is processed again. Standard Webhooks and GitHub redeliveries carry the same key as the first delivery, and the GitHub format keeps it for 72 hours. The key is computed only from what the signature covers; `X-GitHub-Delivery` is outside the signature and cannot serve as a deduplication key.
+Replays within those 5 minutes are not blocked. With the `cache` feature, deduplicate with `ctx.cache()?.once(&hook, async { .. }).await?`: the first time a delivery is seen it runs the `async` block and returns `Some`; a verbatim replay, and the same delivery arriving while it is still processed, return `None`. When the block returns `Err`, panics or the request is cancelled, the deduplication key is undone, so the sender's verbatim redelivery is processed again. When the process crashes mid-processing the undo cannot run; the processing marker stays for at most `WEBHOOK_PROCESSING_TTL` (60 seconds), redeliveries within that time count as replays, and later ones are processed.
+
+After a successful run, Standard Webhooks and GitHub redeliveries carry the same key as the first delivery, and the GitHub format keeps it for 72 hours. The key is computed only from what the signature covers; `X-GitHub-Delivery` is outside the signature and cannot serve as a deduplication key.
 
 The deduplication records live in the cache: the default in-process cache only stops replays that land on the same process, and with N>1 only the Redis backend (`cache.backend = "redis"`) deduplicates across the cluster. Keys written during a Redis primary failover can be lost, and `kxed` and Stripe redeliveries are re-signed with a new timestamp and so carry a new key, so the business still needs idempotency by event id, for example a unique constraint on the event id; the trade-offs are in [SECURITY.md](../../../SECURITY.md#入站-webhook).
 

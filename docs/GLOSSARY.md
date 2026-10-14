@@ -64,7 +64,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | presence_state（重同步） | presence channel 的全量成员帧：订阅成功后先收到一帧；之后连接的发送队列收不下 `presence_diff`、一个 diff 超过 256KiB，或本进程待投递的变化积压超过 16384 条时，框架改发一帧 `presence_state` 纠正成员表，连接不断开。客户端收到时整体替换成员表。对应 Phoenix Presence 的同名帧 | [WebSocket 的 presence channel](guide/03-websocket.md#presence-channel)，积压与重同步见 [kxed-presence 的成员跟踪](../capabilities/presence/README.md#成员跟踪) |
 | RateLimiter、RateQuota | `SecurityPlugin` 发布的 handler 内限流：配额写成 `static` 的 `RateQuota::per_minute(name, 次数, burst)` 这类常量，`ctx.rate_limiter()?.check(&quota, key).await?` 按 key（通常是已认证的 subject）计数，超限 429 `rate_limited` 并带 `Retry-After`；计数后端与 `security.rate_limit.backend` 相同 | [HTTP 扩展的按账户限流](guide/14-http-extras.md#按账户限流)，规则见 [Security README](../plugins/security/README.md#handler-内按主体限流) |
 | Reject | 一次投递没有被接纳的原因，目标 handler 未执行。`Ws::send_text` 直接返回它，`EmitError::Emit`、`PushError::Rejected` 与 `BroadcastError::Rejected` 内层带它；`push` 遇到离线用户返回 `Ok(false)`，不是 `NoRoute`。`Busy`、`Closed`、`PeerDead` 可以重发，转成 503；`NoRoute` 404、`TooLarge` 413、`Encode` 500 不可重发；类型在 `kxed::error::Reject` | [上手教程的路由与错误写法](guide/02-http.md#路由与错误写法)，语义见 [SPEC 第 12 节](SPEC.md#12-有界接纳和错误语义) |
-| replay_key、Cache::once | 入站 webhook 的重放去重：`VerifiedWebhook::replay_key()` 只由签名覆盖的内容算出，原样重放得到同一个键；`cache` feature 的 `ctx.cache()?.once(&hook, async { .. }).await?` 第一次见到时运行处理并返回 `Some`，重放返回 `None`，处理返回 `Err`、panic 或请求被取消时撤销去重键。N>1 时 cache 要用 Redis 后端才是全集群去重，Redis 主节点故障切换可能丢掉刚写入的键，业务仍按事件 id 幂等。Laravel 没有内置对应 | [签名与 webhook 教程的接收 webhook](guide/18-signing-webhooks.md#接收-webhook)，键的算法见 [crypto README](../crates/core/src/crypto/README.md#webhook) |
+| replay_key、Cache::once | 入站 webhook 的重放去重：`VerifiedWebhook::replay_key()` 只由签名覆盖的内容算出，原样重放得到同一个键；`cache` feature 的 `ctx.cache()?.once(&hook, async { .. }).await?` 第一次见到时运行处理并返回 `Some`，重放返回 `None`，处理返回 `Err`、panic 或请求被取消时撤销去重键，进程崩溃留下的处理中标记过了 `WEBHOOK_PROCESSING_TTL`（60 秒）失效。N>1 时 cache 要用 Redis 后端才是全集群去重，Redis 主节点故障切换可能丢掉刚写入的键，业务仍按事件 id 幂等。Laravel 没有内置对应 | [签名与 webhook 教程的接收 webhook](guide/18-signing-webhooks.md#接收-webhook)，键的算法见 [crypto README](../crates/core/src/crypto/README.md#webhook) |
 | Resident | 进程集合上的有状态长期实体：每个 `(NAME, ResidentId)` 至多在一个进程上激活，调用严格串行；每种消息写一个带 `#[handles]` 的 `impl Handles<M>` | [RESIDENT](RESIDENT.md) |
 | Result dispatch | `#[dispatch]` 标注的一次请求响应函数，在具备执行资格的进程上执行并等待结果，不创建 TaskId | [SPEC 第 7.8 节](SPEC.md#78-result-dispatch) |
 | RouteGroup | `kxed::http::RouteGroup`：`router.group(prefix, \|group\| ..)` 的闭包拿到的路由表，登记路由的写法与顶层 `Router` 相同，路径接在前缀之后，`layer` 只包这一组；`map_axum`、`merge_axum` 与 `fallback` 只在顶层 | [上手教程的路由分组与局部中间件](guide/02-http.md#路由分组与局部中间件) |
@@ -249,7 +249,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 两者都出现在认证教程里，按出处区分：前者描述身份是怎么认出来的，后者描述对方怎么签 webhook。
 
 - `Identity` 的 scheme：`Identity::scheme()`，认证 plugin 构造身份时写下的认证方式名，经 `for_task()` 随 `TaskIdentity` 序列化进 Task 的 payload。条目是「Identity（认证身份）」，见 [AUTH 的身份合同](AUTH.md#身份合同)。
-- webhook 的 scheme：来源类型的 `WebhookSource::SCHEME`，取 `WebhookScheme` 的 `Stripe`、`Github`、`StandardWebhooks` 或缺省 `Kxed`，决定签名头与 MAC 输入的格式；配置 `webhooks.<name>.scheme` 可选，写了要与它相同。条目是「VerifiedWebhook、WebhookSource、WebhookScheme」。
+- webhook 的 scheme：来源类型的 `WebhookSource::SCHEME`，取 `WebhookScheme` 的 `Stripe`、`Github`、`StandardWebhooks` 或缺省 `Kxed`，决定签名头与 MAC 输入的格式；只在代码里声明，配置只给密钥，`App::webhook::<S>()` 让预检按它检查密钥。条目是「VerifiedWebhook、WebhookSource、WebhookScheme」。
 
 ### tenant
 

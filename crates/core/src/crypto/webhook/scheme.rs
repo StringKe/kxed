@@ -2,7 +2,6 @@ use crate::crypto::signer::SignatureError;
 use axum::http::{HeaderMap, HeaderValue};
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
-use serde::Deserialize;
 use std::fmt;
 
 const KXED_SIGNATURE: &str = "kxed-signature";
@@ -15,9 +14,8 @@ const SVIX_HEADERS: [&str; 3] = ["svix-id", "svix-timestamp", "svix-signature"];
 const HEX_PREFIX: &str = "sha256=";
 const STANDARD_SECRET_PREFIX: &str = "whsec_";
 
-/// 签名格式，配置 `webhooks.<name>.scheme`。`kxed` 是缺省，其余三种按提供方公开文档实现。
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "snake_case")]
+/// 签名格式，由 [`super::WebhookSource::SCHEME`] 声明。`kxed` 是缺省，其余三种按提供方公开文档实现。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum WebhookScheme {
     /// `Kxed-Signature: sha256=<hex>` 与 `Kxed-Timestamp`，MAC 输入是 `{timestamp}.{body}`。

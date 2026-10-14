@@ -130,3 +130,93 @@ async fn config_rule_runs_in_the_check_and_in_start() {
     assert!(app(3).check_config().is_ok());
     start_outcome(app(3)).await.expect("a passing check starts");
 }
+
+struct Billing;
+
+impl kxed_core::crypto::WebhookSource for Billing {
+    const NAME: &'static str = "billing";
+    const SCHEME: kxed_core::crypto::WebhookScheme = kxed_core::crypto::WebhookScheme::Stripe;
+}
+
+struct Clerk;
+
+impl kxed_core::crypto::WebhookSource for Clerk {
+    const NAME: &'static str = "clerk";
+    const SCHEME: kxed_core::crypto::WebhookScheme =
+        kxed_core::crypto::WebhookScheme::StandardWebhooks;
+}
+
+struct Peer;
+
+impl kxed_core::crypto::WebhookSource for Peer {
+    const NAME: &'static str = "peer";
+}
+
+/// `App::webhook` 按代码声明的 `SCHEME` 检查密钥：缺 `secret`、解不开、`kxed` 格式没有 `app.key` 时预检与 start 报同一条错误。
+#[tokio::test]
+async fn webhook_sources_are_checked_by_their_scheme_in_the_check_and_in_start() {
+    let app = |overrides: &[(&str, serde_json::Value)]| {
+        App::new()
+            .config(runtime_with(overrides))
+            .webhook::<Billing>()
+            .webhook::<Clerk>()
+            .webhook::<Peer>()
+    };
+    let line = line!() - 4;
+    let expected = [
+        (
+            line,
+            "webhooks.billing uses scheme `stripe`: webhook secret is missing or invalid",
+        ),
+        (
+            line + 1,
+            "webhooks.clerk uses scheme `standard_webhooks`: webhook secret is missing or invalid",
+        ),
+        (
+            line + 2,
+            "webhooks.peer uses scheme `kxed`: webhook `peer` has no secret",
+        ),
+    ];
+    let report = app(&[]).check_config();
+    let named = |at: u32, problem: &str, error: &str| {
+        error.contains(&format!("App::webhook at {}:{at}:", file!())) && error.contains(problem)
+    };
+    for (at, problem) in expected {
+        assert!(
+            report
+                .errors
+                .iter()
+                .any(|error| named(at, problem, error.as_str())),
+            "{report}"
+        );
+    }
+    let started = start_outcome(app(&[])).await.unwrap_err();
+    let (at, problem) = expected[0];
+    assert!(named(at, problem, started.as_str()), "{started}");
+
+    let undecodable = [
+        ("webhooks.billing.secret", json!("whsec_billing")),
+        ("webhooks.clerk.secret", json!("whsec_not base64!")),
+        ("webhooks.peer.secret", json!("peer secret")),
+    ];
+    let report = app(&undecodable).check_config();
+    assert_eq!(report.errors.len(), 1, "{report}");
+    let (at, problem) = expected[1];
+    assert!(named(at, problem, report.errors[0].as_str()), "{report}");
+    assert!(!report.errors[0].contains("not base64"), "{report}");
+    let started = start_outcome(app(&undecodable)).await.unwrap_err();
+    assert!(started.contains(&report.errors[0]), "{started}");
+
+    let valid = [
+        ("webhooks.billing.secret", json!("whsec_billing")),
+        (
+            "webhooks.clerk.secret",
+            json!("whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw"),
+        ),
+        ("webhooks.peer.secret", json!("peer secret")),
+    ];
+    assert!(app(&valid).check_config().is_ok());
+    start_outcome(app(&valid))
+        .await
+        .expect("configured sources start");
+}

@@ -5,7 +5,9 @@
 pub use crate::access::{require_permission, require_role, Decision, Grants, Policy};
 pub use crate::command::{usage_error, Command, Output};
 pub use crate::config::{ConfigLoader, ConfigSection};
-pub use crate::crypto::{require_signature, Cookie, Cookies, VerifiedWebhook, WebhookSource};
+pub use crate::crypto::{
+    require_signature, Cookie, Cookies, VerifiedWebhook, WebhookScheme, WebhookSource,
+};
 pub use crate::dispatch::DispatchError;
 pub use crate::error::SideEffectFailure;
 pub use crate::http::{delete, get, head, options, patch, post, put};

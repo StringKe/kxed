@@ -251,7 +251,7 @@ async fn main() -> kxed::Result<()> {
 | `kxed::maintenance` | 维护模式：`Maintenance`、`MaintenanceError`、`MaintenanceSnapshot`，读写经 `ctx.tasks()?` 的 `maintenance()` 与 `set_maintenance(..)`，见第 7.11 节 |
 | `kxed::limits` | 框架的上限、下限与缺省常量 |
 | `kxed::grpc`（feature） | `ctx`、`status` |
-| `kxed::crypto` | `Crypto`、`CryptoError`、`Signer`、`SignatureError`、`AppKey`、`AppConfig`、`AppCtxCrypto`、`Cookies`、`Cookie`、`SameSite`、`CookieLayer`、`require_signature`、`VerifiedWebhook`、`Webhook`、`WebhookScheme`、`InvalidWebhookSecret`、`WebhookSource`、`WebhooksConfig`、`WEBHOOK_TOLERANCE` 等，见[加密与签名](#加密与签名) |
+| `kxed::crypto` | `Crypto`、`CryptoError`、`Signer`、`SignatureError`、`AppKey`、`AppConfig`、`AppCtxCrypto`、`Cookies`、`Cookie`、`SameSite`、`CookieLayer`、`require_signature`、`VerifiedWebhook`、`Webhook`、`WebhookScheme`、`InvalidWebhookSecret`、`WebhookConfigError`、`WebhookSource`、`WebhooksConfig`、`WEBHOOK_TOLERANCE` 等，见[加密与签名](#加密与签名) |
 | `kxed::tenant` | `CurrentTenant`、`tenant_route`、`TenantId`、`TenantSource`、`TenantRoute`、`TenantRouteService` 与错误码常量 `TENANT_MISMATCH`、`TENANT_REQUIRED`；开任一 `seaorm-*` feature 时是 SeaORM plugin 的 `tenant` 模块，另有 `TenantScoped`、`insert_in`、`update_in`、`update_many_in`、`delete_in`，同名属性宏 `#[kxed::tenant]` 声明租户列 |
 | `kxed::lock_version`（任一 `seaorm-*` feature） | SeaORM plugin 的 `lock_version` 模块：`LockVersion`、`update_checked`、`STALE_RECORD`，同名属性宏 `#[kxed::lock_version]` 声明版本列；乐观锁一律写这条根路径，`kxed::plugins::seaorm::lock_version` 是同一个模块 |
 | `kxed::report` | `ErrorReporter`、`ErrorEvent`、`ErrorSource` 与上报设置不合法时的 `ReportingError`；reporter 只经 `App::report_errors` 注册，见 [错误上报合同](../crates/core/src/report/README.md) |
@@ -266,7 +266,7 @@ prelude 只放写 handler、Task、Resident 与监听服务时常用的名字：
 | 宏 | `dispatch`、`event`、`handles`、`on`、`resident`、`task`，`Serialize`、`Deserialize`、`CallFailure` 与 `ConfigSection` derive |
 | 类型 | `App`、`AppCtx`、`AppErr`、`SideEffectFailure`、`ConfigLoader`、`ConfigSection`、`DispatchError`、`TaskCtx`、`NormalTask`、`TaskFailure`、`ExclusiveMode`、`UniquePolicy`、`CronSchedule`、`CronMisfire`、`CronOverlap`、`Resident`、`Handles`、`ResidentCtx`、`Ws`、`WsFrame`、`ChannelCtx`、`ChannelParams`、`CloseReason`、`Command`（trait 与 derive）、`Output`、`usage_error` |
 | 匿名引入的 trait | `AppCtxAccess`、`AppCtxCrypto`（`ctx.crypto()`、`ctx.signer()`、`ctx.webhook::<S>()`）、`AppCtxTasks`、`AppCtxEvents`、`AppCtxResidents`、`AppCtxPush`、`AppCtxPresence`、`AfterSideEffect`、`BeginWrite`（sea-orm 连接上的 `db.begin_write()`，`.within(&txn)` 的事务用它开）、`CallFailure`、`ExposeSecret`、`WsExt`，打开 `auth`、`authz`、`cache`、`http-client`、`i18n`、`livecell`、`notify`、`object-store`、`search`、`security`、`templates`、`seaorm-*` feature 时另有 `AppCtxAuth`（`ctx.passwords()`、`ctx.auth_sessions()`）、`AppCtxAuthorization`（`ctx.authorization()`）、`AppCtxCache`（`ctx.cache()`）、`AppCtxHttp`（`ctx.http()`）、`AppCtxI18n`、`AppCtxLivecell`（`ctx.livecell()`）、`AppCtxNotify`（`ctx.notify(..)`、`ctx.notifications(..)`）、`AppCtxObjectStore`、`AppCtxSearch`（`ctx.search()`）、`AppCtxRateLimiter`（`ctx.rate_limiter()`）、`AppCtxTemplates`、`AppCtxDatabase`（`ctx.db()`、`ctx.db_of(name)`、`ctx.transaction(attempts, work)`）、`PaginateJson`（`find()` 链上的 `paginate_json`、`cursor_json`、`cursor_json_desc`）、`TenantScoped`（泛型代码的 `E::scoped(&ctx)`）、`FilePartStore`（再开 `multipart` 时的 `file.store(&stores, &path)`） |
-| 其他 | `tokio`、`Json`、`Form`、`Path`、`Query`（解析失败返回带 code 的 JSON，见[第 5.1 节](#51-http)的拒绝表），分页参数 `PageQuery`、`CursorQuery` 与列表响应 `Collection`，客户端地址 `ClientIp`（经可信代理还原，见[第 3.2 节](#32-官方插件和请求-pipeline)），`kxed::http` 的 `get`、`post`、`put`、`patch`、`delete`、`head`、`options`（返回记下方法的 `MethodRoute`，原生 axum `Router` 用 `kxed::axum::routing::*` 或 `.into_axum()`），`kxed::access` 的 `require_role`、`require_permission`（按角色或权限保护路由的 layer）与对象级授权的 `Policy`、`Decision`、`Grants`，`kxed::tenant` 的 `tenant_route`、`CurrentTenant`（路径租户比对 layer 与当前租户 extractor），`kxed::crypto` 的 `Cookies`、`Cookie`、`require_signature`（校验签名 URL 的 layer）与 `VerifiedWebhook`、`WebhookSource`（入站 webhook 验签），`kxed::report` 的 `ErrorEvent`、`ErrorReporter`（`App::report_errors` 的错误上报），`StatusCode`，`Bytes` |
+| 其他 | `tokio`、`Json`、`Form`、`Path`、`Query`（解析失败返回带 code 的 JSON，见[第 5.1 节](#51-http)的拒绝表），分页参数 `PageQuery`、`CursorQuery` 与列表响应 `Collection`，客户端地址 `ClientIp`（经可信代理还原，见[第 3.2 节](#32-官方插件和请求-pipeline)），`kxed::http` 的 `get`、`post`、`put`、`patch`、`delete`、`head`、`options`（返回记下方法的 `MethodRoute`，原生 axum `Router` 用 `kxed::axum::routing::*` 或 `.into_axum()`），`kxed::access` 的 `require_role`、`require_permission`（按角色或权限保护路由的 layer）与对象级授权的 `Policy`、`Decision`、`Grants`，`kxed::tenant` 的 `tenant_route`、`CurrentTenant`（路径租户比对 layer 与当前租户 extractor），`kxed::crypto` 的 `Cookies`、`Cookie`、`require_signature`（校验签名 URL 的 layer）与 `VerifiedWebhook`、`WebhookSource`、`WebhookScheme`（入站 webhook 验签），`kxed::report` 的 `ErrorEvent`、`ErrorReporter`（`App::report_errors` 的错误上报），`StatusCode`，`Bytes` |
 
 匿名引入的 trait 只引入方法，trait 名字不进入用户命名空间；同名的 `CallFailure` derive 在宏命名空间里，`#[derive(CallFailure)]` 可以直接写。feature 下取句柄的方法在未注册对应 plugin 时返回 500 `state_missing`。表格由 `docs-check` 按 `crates/kxed/src/prelude.rs` 逐名核对。
 
@@ -330,6 +330,7 @@ prelude 只放写 handler、Task、Resident 与监听服务时常用的名字：
 | `provide(value)` | 不写 Plugin 注入业务 state，handler 与 plugin 按类型读到同一个实例；同一类型提供两次或与框架 state 同类型时预检与 `start` 报同一条 `plugin state .. is provided by both ..` |
 | `provide_with(\|config\| ..)` | 与 `provide` 相同，值由已加载的 `ConfigRepository` 构造；闭包同步执行、不做 I/O，预检同样执行它并报出同一条错误 |
 | `config_rule(\|config\| ..)` | 应用级配置判定，返回 `kxed::Result<()>`；闭包同步执行、不做 I/O，预检与 `start` 各执行一次，失败时报同一条带调用位置的错误 |
+| `webhook::<S>()` | 登记 webhook 来源 `S`：预检与 `start` 各按 `S::SCHEME` 检查一次 `webhooks.<name>`（`<name>` 是 `S::NAME`）的密钥，缺失、解不开或 `kxed` 格式没有 `app.key` 时报同一条带调用位置的错误 |
 | `uses_config::<S>()` | 声明应用自己使用某个 plugin 认领的 section（例如在 `plugins_with` 闭包里用 `DatabaseConfig` 自己连库、不注册 `SeaOrmPlugin`）；预检与 `start` 各读取校验一次，缺键时报同一条带调用位置的错误，这段配置算应用自用 |
 | `plugins_with(\|config\| async { .. })` | service 要拿着连接与配置才能构造的 plugin；预检与离线命令不执行闭包，按返回的元组类型认领 section 与判定 `check_type_config`；服务进程与启动档命令都执行它，闭包里只连库与构造，不迁移、不写数据 |
 | `version` | 写入 `kxed_build_info{app_version}` 与就绪日志 `kxed ready` |
@@ -363,14 +364,14 @@ prelude 只放写 handler、Task、Resident 与监听服务时常用的名字：
 
 `tcp` 与 `udp` 的名字只能用 `[a-z0-9_]`，长度 1..=64；同名注册两次在绑定任何端口之前失败，错误给出两处调用位置。
 
-`./app config check` 不启动应用，只打印 `check_config()` 的报告后退出，检查的是 serve 会用的配置。`main` 不预读配置：编入 binary 的应用 section 在预检与 `start` 里总是读取校验，`provide_with` 与 `config_rule` 的闭包在两边各执行一次，`uses_config` 声明的 section 在两边各读取校验一次。`plugins_with` 的闭包在 `start` 配置校验通过后、Fabric 启动前执行；启动档命令走同一启动，同样执行。注册实例的 `Plugin::check_config` 由预检判定，只按类型声明的由 `check_type_config` 判定，所以不连外部服务的 plugin（如 `LivecellPlugin`）用 `App::plugin` 直接注册，只把要连库的放进闭包。报告格式、`--json`、退出码、检查项与不在预检范围的项见 [配置预检](CONFIGURATION.md#配置预检)。
+`./app config check` 不启动应用，只打印 `check_config()` 的报告后退出，检查的是 serve 会用的配置。`main` 不预读配置：编入 binary 的应用 section 在预检与 `start` 里总是读取校验，`provide_with` 与 `config_rule` 的闭包在两边各执行一次，`uses_config` 声明的 section 与 `webhook` 登记的来源在两边各读取校验一次。`plugins_with` 的闭包在 `start` 配置校验通过后、Fabric 启动前执行；启动档命令走同一启动，同样执行。注册实例的 `Plugin::check_config` 由预检判定，只按类型声明的由 `check_type_config` 判定，所以不连外部服务的 plugin（如 `LivecellPlugin`）用 `App::plugin` 直接注册，只把要连库的放进闭包。报告格式、`--json`、退出码、检查项与不在预检范围的项见 [配置预检](CONFIGURATION.md#配置预检)。
 
 类型声明只用宏，进程接线只用 builder：
 
 | 注册什么 | 方式 | 校验时机 |
 |---|---|---|
 | Task、Event、Event 订阅、dispatch 函数、Resident 与其消息 | `#[task]`、`#[event]`、`#[on]`、`#[dispatch]`、`#[resident]`、`#[handles]` 经 inventory 登记 | `App::start` 由默认 assembly 统一校验，不需要 builder 调用 |
-| 路由、WebSocket、业务 TCP 与 UDP 监听、Plugin、业务 state、Cron 排程、监听地址、配置来源、Task 存储与并发、指标渲染、版本、日志、错误上报 | `routes`、`axum_router`、`ws`、`tcp`、`udp`、`plugin`、`plugins`、`plugins_with`、`provide`、`provide_with`、`config_rule`、`uses_config`、`cron`、`cron_named`、`http_bind`、`ws_bind`、`management_bind`、`config`、`task_store`、`task_concurrency`、`udp_idle_timeout`、`metrics_*`、`version`、`logging`、`report_errors`、`dont_report`、`report_sample` | 重复的单值 setter、重复的监听名与重复的 WebSocket 路径在 `start` 失败 |
+| 路由、WebSocket、业务 TCP 与 UDP 监听、Plugin、业务 state、Cron 排程、监听地址、配置来源、Task 存储与并发、指标渲染、版本、日志、错误上报 | `routes`、`axum_router`、`ws`、`tcp`、`udp`、`plugin`、`plugins`、`plugins_with`、`provide`、`provide_with`、`config_rule`、`uses_config`、`webhook`、`cron`、`cron_named`、`http_bind`、`ws_bind`、`management_bind`、`config`、`task_store`、`task_concurrency`、`udp_idle_timeout`、`metrics_*`、`version`、`logging`、`report_errors`、`dont_report`、`report_sample` | 重复的单值 setter、重复的监听名与重复的 WebSocket 路径在 `start` 失败 |
 
 `App::cron` 与 `App::cron_named` 留在 builder，因为它们是一次排程动作，不是类型注册。宏不生成文件，也不创建第二套 runtime。声明的跨进程名字、缺省值与改名规则见第 7.12 节。
 
@@ -907,7 +908,7 @@ HTTP/2（feature `http2`）由 `server.http.h2.enabled` 打开，只作用于公
 
 入站 webhook 用 handler 参数 `VerifiedWebhook<S>` 验签，`S` 是实现 `WebhookSource` 的类型，`S::NAME` 选配置 `webhooks.<name>`，`S::SCHEME` 声明签名格式：
 
-- 格式：`S::SCHEME` 取 `WebhookScheme`，缺省 `kxed`；配置 `webhooks.<name>.scheme` 可选，写了就要与 `S::SCHEME` 相同，不同时请求返回 500 `webhook_scheme_mismatch`。MAC 都是 HMAC-SHA256：
+- 格式：`S::SCHEME` 取 `WebhookScheme`，缺省 `kxed`，这是声明格式的唯一位置，配置只给密钥。MAC 都是 HMAC-SHA256：
 
   | `scheme` | 头 | MAC 输入 | 密钥 |
   |---|---|---|---|
@@ -916,9 +917,10 @@ HTTP/2（feature `http2`）由 `server.http.h2.enabled` 打开，只作用于公
   | `github` | `X-Hub-Signature-256: sha256=<hex>`，没有时间戳 | `{body}` | `secret` 原文 |
   | `standard_webhooks` | `webhook-id`、`webhook-timestamp`、`webhook-signature: v1,<base64>`（空格分隔多个），`webhook-signature` 缺失时读 `svix-` 前缀的三个头 | `{id}.{timestamp}.{body}` | `secret` 去掉 `whsec_` 后按 base64 解码 |
 - 校验：常量时间比较，先验签名再看时间；带时间戳的格式与本机相差超过 `WEBHOOK_TOLERANCE`（5 分钟）按过期拒绝，前后两个方向都算，同名头出现多次也拒绝。窗口内的重放不拦截。
-- 去重：`replay_key()` 是 `webhook:<NAME>:` 加 SHA-256 十六进制，`standard_webhooks` 摘要已签的 `webhook-id`，其余格式摘要 MAC 输入（签名前缀与 body），未签名的头不参与；`replay_window()` 是它要保留的时长，带时间戳的格式 600 秒，`github` 为 `UNTIMED_REPLAY_RETENTION`（72 小时）。kxed-plugin-cache 的 `Cache::once(&hook, future)` 首次见到时运行 `future`，成功返回 `Ok(Some(..))` 并保留键；重放返回 `Ok(None)`，处理中到达的同一份投递也按重放返回；`future` 返回 `Err`、panic 或请求被取消时撤销键，对方原样重投会再处理。`standard_webhooks` 与 `github` 的重投与首次投递是同一个键，`kxed` 与 `stripe` 重投时带新时间戳，键随之变化。N>1 要用 Redis 后端的 cache 才是全集群去重；Redis 主节点故障切换期间写入的键可能丢失，业务仍按事件 id 幂等。
-- 密钥：`webhooks.<name>.secret` 签发，它与 `previous_secrets` 都用来验证。`kxed` 以外的格式必须写 `secret`，`standard_webhooks` 的密钥必须能解码：配置里写了 `scheme` 时 `config check` 与启动就失败，只在代码里声明时请求返回 500 `webhook_secret_invalid`，错误都不含密钥原文。`kxed` 格式没写时从 `app.key` 按用途 `webhook <name>` 派生，`app.previous_keys` 的派生结果也接受；派生只用于同一应用的进程之间，跨应用配显式 `secret`，不共用 `app.key`。
-- 取用：验过之后用 `body()`、`into_body()` 或 `json::<T>()` 取内容，`json` 解码失败是 400 `invalid_json`。`ctx.webhook::<S>()?` 返回同一份 `Webhook`，`sign(body)` 按本格式为出站请求生成签名头（`standard_webhooks` 另生成随机 `webhook-id`），`verify(headers, body)` 与 extractor 是同一个校验；`Webhook::new(scheme, secret)` 在测试里模拟对方投递，密钥为空或解不开时返回 `InvalidWebhookSecret`，`?` 把它转成 500 `webhook_secret_invalid`。`WebhookScheme` 是 `#[non_exhaustive]`。
+- 去重：`replay_key()` 是 `webhook:<NAME>:` 加 SHA-256 十六进制，`standard_webhooks` 摘要已签的 `webhook-id`，其余格式摘要 MAC 输入（签名前缀与 body），未签名的头不参与；`replay_window()` 是它要保留的时长，带时间戳的格式 600 秒，`github` 为 `UNTIMED_REPLAY_RETENTION`（72 小时）。kxed-plugin-cache 的 `Cache::once(&hook, future)` 首次见到时运行 `future`，成功返回 `Ok(Some(..))` 并保留键；重放返回 `Ok(None)`，处理中到达的同一份投递也按重放返回。`standard_webhooks` 与 `github` 的重投与首次投递是同一个键，`kxed` 与 `stripe` 重投时带新时间戳，键随之变化。N>1 要用 Redis 后端的 cache 才是全集群去重；Redis 主节点故障切换期间写入的键可能丢失，业务仍按事件 id 幂等。
+- 处理中标记：`Cache::once` 先写 `WEBHOOK_PROCESSING_TTL`（60 秒）的处理中标记再运行 `future`，成功后把键改为保留 `replay_window()`。`future` 返回 `Err`、panic 或请求被取消时撤销标记，对方原样重投会再处理；进程在处理途中崩溃时标记留到 `WEBHOOK_PROCESSING_TTL` 结束，这段时间内的重投按重放返回，之后再处理。处理超过 `WEBHOOK_PROCESSING_TTL` 时，之后到达的重投会再处理一次。
+- 密钥：`webhooks.<name>.secret` 签发，它与 `previous_secrets` 都用来验证。`kxed` 以外的格式必须写 `secret`，`standard_webhooks` 的密钥必须能解码：`App::webhook::<S>()` 登记过的来源在 `config check` 与启动时按 `S::SCHEME` 检查，缺 `secret`、解不开或 `kxed` 格式两种密钥都没有时报同一条以 `App::webhook at <位置> failed: webhooks.<name> uses scheme` 开头的错误；没登记的来源到请求时才返回 500 `webhook_secret_invalid` 或 `app_key_missing`，错误都不含密钥原文。`kxed` 格式没写时从 `app.key` 按用途 `webhook <name>` 派生，`app.previous_keys` 的派生结果也接受；派生只用于同一应用的进程之间，跨应用配显式 `secret`，不共用 `app.key`。
+- 取用：验过之后用 `body()`、`into_body()` 或 `json::<T>()` 取内容，`json` 解码失败是 400 `invalid_json`。`ctx.webhook::<S>()?` 返回同一份 `Webhook`，`sign(body)` 按本格式为出站请求生成签名头（`standard_webhooks` 另生成随机 `webhook-id`），`verify(headers, body)` 与 extractor 是同一个校验；`Webhook::new(scheme, secret)` 在测试里模拟对方投递，密钥为空或解不开时返回 `InvalidWebhookSecret`，`?` 把它转成 500 `webhook_secret_invalid`；`Webhook::configured::<S>(&config)` 按已加载的配置建句柄，失败是 `WebhookConfigError`（`Config`、`Secret`、`AppKeyMissing`），`?` 转成 500 与同一组 code。`WebhookScheme` 是 `#[non_exhaustive]`，与 `VerifiedWebhook`、`WebhookSource` 一起在 prelude 里。
 
 | 来源 | HTTP 状态 | code |
 |---|---|---|
@@ -928,7 +930,6 @@ HTTP/2（feature `http2`）由 `server.http.h2.enabled` 打开，只作用于公
 | `CryptoError::Encode`：明文不能序列化 | 500 | `encrypt_failed` |
 | `CryptoError::Random`：取不到系统随机数，`NotExecuted` 可重试 | 503 | `random_unavailable` |
 | `InvalidWebhookSecret`：`Webhook::new` 的密钥为空或解不开，或 `kxed` 以外格式的来源没配置 `secret`、`secret` 解不开，响应不回显密钥 | 500 | `webhook_secret_invalid` |
-| 配置 `webhooks.<name>.scheme` 与 `WebhookSource::SCHEME` 不同 | 500 | `webhook_scheme_mismatch` |
 | 未配置 `app.key` 时调用 `ctx.crypto()`、`ctx.signer()`、`add_signed`、`add_private`，请求经过 `require_signature()`，或 webhook 来源既没有 `secret` 也没有 `app.key` | 500 | `app_key_missing` |
 | `Cookies` 所在的 Router 没有经过 `CookieLayer` | 500 | `cookies_unavailable` |
 

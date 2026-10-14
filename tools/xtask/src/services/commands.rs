@@ -23,6 +23,8 @@ const SECURITY_TOPOLOGY_TEST: &str = "test --locked -p kxed-plugin-security --fe
 /// `use_log` 是每进程只能设置一次的 `OnceLock`，这组用例必须一进程一用例，所以用 nextest 而不是 `cargo test`。
 const EVENT_DURABLE_NEXTEST: &str =
     "nextest run --locked -p kxed --all-features --run-ignored only --test integration -E";
+/// `Cache::once` 在共享 Redis cache 上的失败撤销与崩溃标记过期，用例在 facade 的 integration binary 里。
+const WEBHOOK_REPLAY_NEXTEST: &str = "nextest run --locked -p kxed --all-features --run-ignored only --test integration -E test(/^webhook_replay::/)";
 const TASK_KV_UP: &str = "compose --profile task up --detach --wait task-redis task-valkey";
 
 #[derive(Debug, PartialEq)]
@@ -111,7 +113,10 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
         ("search-sync", _) => vec![cargo("test --locked -p kxed-plugin-search --test search shared_database_sync -- --ignored")],
         ("notify", _) => vec![cargo("test --locked -p kxed-plugin-notify --test notify shared_database_contract -- --ignored")],
         // lib 里有读同一变量的 ignored 用例（显式 backend = redis 时用共享后端），与 integration binary 一起跑。
-        ("cache", _) => vec![cargo("test --locked -p kxed-plugin-cache --features redis --lib --test redis -- --include-ignored --test-threads=1")],
+        ("cache", _) => vec![
+            cargo(WEBHOOK_REPLAY_NEXTEST),
+            cargo("test --locked -p kxed-plugin-cache --features redis --lib --test redis -- --include-ignored --test-threads=1"),
+        ],
         // 轮次同时设置 SQL 与 Redis 变量，按用例名选族；中断用例停掉轮次存储容器，单独一步串行跑，TiDB 没有容器变量不跑。
         ("event-durable", Target::Sql(sql)) => {
             let mut steps = vec![event_durable("test(/^durable_event::backends::sql::/) & !test(/::outage_/)")];

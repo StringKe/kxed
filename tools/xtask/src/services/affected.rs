@@ -77,7 +77,16 @@ pub(super) const TRIGGERS: &[(&str, &[&str])] = &[
         ],
     ),
     ("task-kv", &[TASK, FRED]),
-    ("cache", &["plugins/cache/", REDIS, FRED]),
+    (
+        "cache",
+        &[
+            "plugins/cache/",
+            "crates/core/src/crypto/webhook/",
+            "crates/kxed/tests/integration/webhook_replay.rs",
+            REDIS,
+            FRED,
+        ],
+    ),
     (
         "event-durable",
         &[

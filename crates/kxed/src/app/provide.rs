@@ -1,6 +1,7 @@
 use super::builder::{set_once, StateProvider};
 use super::App;
 use crate::plugin::{PluginError, PluginManager};
+use kxed_core::crypto::{Webhook, WebhookSource};
 use kxed_core::{ConfigLoader, ConfigRepository, ConfigSection};
 use std::any::{type_name, TypeId};
 use std::panic::Location;
@@ -86,6 +87,25 @@ impl App {
             config
                 .config::<S>()
                 .map_err(|error| format!("App::uses_config at {caller} failed: {error}"))?;
+            let nothing: StateProvider = Box::new(|_: &mut PluginManager| Ok(()));
+            Ok(nothing)
+        }));
+        self
+    }
+
+    /// 登记 webhook 来源 `S`：预检与 `start` 各按 `S::SCHEME` 检查一次 `webhooks.<name>` 的密钥，
+    /// 第三方格式缺 `secret` 或解不开、`kxed` 格式既没有 `secret` 也没有 `app.key` 时两边报同一条错误，不等第一条回调才 500。
+    #[track_caller]
+    pub fn webhook<S: WebhookSource>(mut self) -> Self {
+        let caller = Location::caller();
+        self.configured.push(Box::new(move |config| {
+            Webhook::configured::<S>(config).map_err(|error| {
+                format!(
+                    "App::webhook at {caller} failed: webhooks.{} uses scheme `{}`: {error}",
+                    S::NAME,
+                    S::SCHEME
+                )
+            })?;
             let nothing: StateProvider = Box::new(|_: &mut PluginManager| Ok(()));
             Ok(nothing)
         }));

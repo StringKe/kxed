@@ -35,6 +35,7 @@
 | Session Redis 存储（db-outage） | 停机、冻结、黑洞 | 不适用 | 不适用 | 不适用 | 不适用 | [PASS](verification/2026-10-13-70dbdb63-r49-r5.md) | [PASS](verification/2026-10-13-70dbdb63-r49-r5.md) |
 | 维护状态（Task 存储或 `database.url` 业务库的共享控制行） | 停机、冻结、黑洞 | 不适用 | [UNKNOWN](KNOWN-ISSUES.md#maintenance-store-outage) | [UNKNOWN](KNOWN-ISSUES.md#maintenance-store-outage) | [UNKNOWN](KNOWN-ISSUES.md#maintenance-store-outage) | [UNKNOWN](KNOWN-ISSUES.md#maintenance-store-outage) | [UNKNOWN](KNOWN-ISSUES.md#maintenance-store-outage) |
 | notify outbox | 业务库停机、冻结、黑洞 | 不适用 | [UNKNOWN](KNOWN-ISSUES.md#notify-database-outage) | [UNKNOWN](KNOWN-ISSUES.md#notify-database-outage) | [UNKNOWN](KNOWN-ISSUES.md#notify-database-outage) | 不适用 | 不适用 |
+| webhook 去重（`Cache::once`，`crates/kxed/tests/integration/webhook_replay.rs`，进程内 cache 由 gate 的 test 步运行） | 处理返回错误、panic、处理途中进程崩溃 | 不适用 | 不适用 | 不适用 | 不适用 | [UNKNOWN](KNOWN-ISSUES.md#webhook-once-redis) | [UNKNOWN](KNOWN-ISSUES.md#webhook-once-redis) |
 | notify outbox（`relays_survive_kill_and_stop`） | relay 进程 SIGKILL 与 SIGSTOP | [PASS](verification/2026-10-13-071d8120-r49-wave-b.md) | [UNKNOWN](KNOWN-ISSUES.md#notify-process-faults) | [UNKNOWN](KNOWN-ISSUES.md#notify-process-faults) | [UNKNOWN](KNOWN-ISSUES.md#notify-process-faults) | 不适用 | 不适用 |
 
 SQLite 是本机文件，没有连接可停、可冻结或可断，停机、冻结、黑洞、时钟跳变与数据源分区对它不适用；它的故障由慢盘、写满与进程冻结覆盖。Redis 与 Valkey 上 Task 存储的黑洞不设存储层轮次，由第一行 db-outage 的应用层判据覆盖，所以存储层黑洞一行写不适用。

@@ -4,7 +4,7 @@ use serde::{Deserialize, Deserializer};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
-/// `webhooks` namespace：`webhooks.<name>` 是一个来源的签名格式与密钥，`<name>` 是 [`super::WebhookSource::NAME`]。
+/// `webhooks` namespace：`webhooks.<name>` 是一个来源的密钥，`<name>` 是 [`super::WebhookSource::NAME`]。
 #[derive(Deserialize)]
 #[serde(transparent)]
 pub struct WebhooksConfig {
@@ -36,11 +36,9 @@ impl WebhooksConfig {
     }
 }
 
+/// 签名格式只由 [`super::WebhookSource::SCHEME`] 声明；按格式检查密钥的预检由 `App::webhook::<S>()` 登记。
 #[derive(Deserialize)]
 pub(super) struct WebhookConfig {
-    /// 可选；格式由 [`super::WebhookSource::SCHEME`] 声明，写了就要与它相同，配置校验据此提前检查密钥。
-    #[serde(default)]
-    pub(super) scheme: Option<WebhookScheme>,
     #[serde(default, deserialize_with = "optional_secret")]
     secret: Option<SecretString>,
     #[serde(default, deserialize_with = "secret_list")]
@@ -57,24 +55,11 @@ impl WebhookConfig {
             .collect()
     }
 
-    /// 第三方签名格式的密钥只能来自对方，`app.key` 派生只服务同一应用内的 `kxed` 格式。
     fn check(&self) -> Result<(), String> {
-        if self.secret.is_none() {
-            if let Some(scheme) = self.scheme.filter(|scheme| *scheme != WebhookScheme::Kxed) {
-                return Err(format!(
-                    "scheme `{scheme}` requires secret: only the kxed scheme derives its key from app.key"
-                ));
-            }
-            if !self.previous_secrets.is_empty() {
-                return Err("previous_secrets requires secret: previous secrets only verify, so a current secret must sign".to_owned());
-            }
+        if self.secret.is_none() && !self.previous_secrets.is_empty() {
+            return Err("previous_secrets requires secret: previous secrets only verify, so a current secret must sign".to_owned());
         }
-        match self.scheme {
-            Some(scheme) if self.keys(scheme).is_none() => Err(format!(
-                "secret and previous_secrets must be base64 after the optional `whsec_` prefix for scheme `{scheme}`"
-            )),
-            _ => Ok(()),
-        }
+        Ok(())
     }
 }
 
