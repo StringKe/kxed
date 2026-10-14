@@ -1,5 +1,4 @@
 use super::{app, count, fail_mailer, sqlite_url, use_log, wait_for, Audited};
-use kxed::event::EmitError;
 use kxed::prelude::*;
 use std::sync::Arc;
 
@@ -79,7 +78,7 @@ async fn memory_task_mode_requires_durable_storage() {
         .await
         .expect_err("memory mode cannot keep a durable delivery");
     assert!(
-        matches!(error, EmitError::DurableStorageRequired),
+        matches!(error, kxed::event::EmitError::DurableStorageRequired),
         "{error}"
     );
     running.shutdown().await.expect("shutdown");

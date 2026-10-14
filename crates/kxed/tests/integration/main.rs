@@ -109,6 +109,7 @@ mod maintenance;
 mod map_reduce_panic;
 mod method_route_layer;
 mod metrics_catalog;
+#[cfg(feature = "testing")]
 mod metrics_upkeep;
 #[cfg(feature = "multipart")]
 mod multipart_uploads;

@@ -11,6 +11,7 @@ mod hosting_check;
 mod otel_propagation;
 mod resident_drain_window;
 mod resident_plugin;
+#[cfg(feature = "testing")]
 mod resident_ref;
 mod resident_shutdown_result;
 mod shutdown_budget_matrix;
