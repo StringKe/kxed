@@ -264,8 +264,7 @@ fn explicit_keys_keep_their_own_previous_keys() {
         .load()
         .unwrap()
         .config::<ObjectStoreUploadSettings>()
-        .err()
-        .expect("previous keys without an explicit key are rejected")
+        .expect_err("previous keys without an explicit key are rejected")
         .to_string();
     assert!(orphan.contains("previous_token_keys_base64"), "{orphan}");
     assert!(!orphan.contains(TOKEN_KEY), "{orphan}");
