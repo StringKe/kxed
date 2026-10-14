@@ -142,6 +142,65 @@ async fn a_member_who_joins_while_the_state_waits_is_in_the_state() {
     );
 }
 
+/// 等待者拿到预算时成员表还在变，而且每次重算期间又变一次：重算不持有等待表的锁，最后入队的全量含全部成员。
+#[tokio::test(start_paused = true)]
+async fn a_state_recomputed_while_members_keep_joining_has_every_member() {
+    let members = Arc::new(parking_lot::Mutex::new(TopicPresence {
+        members: vec![member("bob")],
+        truncated: false,
+    }));
+    let joining: Arc<parking_lot::Mutex<Vec<&'static str>>> = Arc::default();
+    let frames: Arc<std::sync::OnceLock<(TopicFanout, super::resync::Resync)>> = Arc::default();
+    let states: States = {
+        let (members, joining, frames) = (members.clone(), joining.clone(), frames.clone());
+        Arc::new(move |topic: &str| {
+            let state = members.lock().clone();
+            let next = joining.lock().pop();
+            if let (Some(id), Some((fanout, resync))) = (next, frames.get()) {
+                members.lock().members.push(member(id));
+                let diff = PresenceDiff::new(topic, vec![member(id)], Vec::new());
+                let texts = diff_texts(&diff);
+                resync.fan_out(
+                    &Arc::from(topic),
+                    &fanout.snapshot(topic),
+                    Some(texts.as_slice()),
+                );
+            }
+            state
+        })
+    };
+    let mut connection = subscriber(states, 4 * FILLER_BYTES, &[ROOM]);
+    let handles = (
+        connection.frames.topics.clone(),
+        connection.frames.resync.clone(),
+    );
+    assert!(frames.set(handles).is_ok());
+    let fillers = connection.fill();
+    connection.frames.presence_resync(ROOM);
+    settle().await;
+
+    members.lock().members.push(member("carol"));
+    let joined = PresenceDiff::new(ROOM, vec![member("carol")], Vec::new());
+    connection.frames.presence_changed(&joined);
+    joining.lock().extend(["erin", "dave"]);
+    connection.drain(fillers);
+    let state = connection.next_text().await;
+    assert_eq!(state["type"], "presence_state");
+    let ids: Vec<&str> = state["members"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|member| member["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["bob", "carol", "dave", "erin"]);
+    assert!(joining.lock().is_empty());
+    assert!(
+        connection.receiver.try_recv_websocket_text().is_err(),
+        "every skipped diff is covered by the state"
+    );
+    assert!(!connection.termination.is_requested());
+}
+
 /// 一条连接的多个 topic 同时转入等待：每个 topic 各补一帧全量，连接不被关闭。
 #[tokio::test(start_paused = true)]
 async fn every_waiting_topic_of_one_connection_gets_its_own_state() {

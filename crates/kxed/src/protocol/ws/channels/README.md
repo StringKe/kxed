@@ -35,6 +35,6 @@ presence channel 的服务端帧：
 
 `id` 是成员的 subject，`info` 是 `App::presence_info` 的返回值，没有登记时为 `null`。Presence 把一次操作（进程离开、对端快照、连接关闭）的变化在每个 topic 合成一个 diff，同一 uid 先离开后加入时两边各有一项，客户端先应用 `leaves` 再应用 `joins`；超过一帧（64KiB）时切成多帧，`leaves` 全部在 `joins` 之前。diff 可能早于全量帧到达，客户端先缓存，收到全量后按序重放。
 
-错过的 diff 无法补发，以下三种情况改发一帧 `presence_state`，连接不关闭：这条连接的发送队列或进程出站字节预算收不下 diff；一个 diff 的各帧合计超过连接的公平份额（256KiB）；Presence 的投递积压超限、丢弃了这个 topic 的增量。全量立即入队失败时，这条连接等出站预算，等待期间跳过后续 diff，等到后按那一刻的成员表发全量，被跳过的变化都在其中；等满 `OUTBOUND_STALL_LIMIT`（120s）仍收不下才按慢读关闭。全量之后到达的 diff 可能与它重叠，`KxedChannels` 按成员 id 应用，结果不变，`here` 回调会再触发一次。超过 1024 个成员的房间，重同步得到的全量与首次订阅时一样是截断的，之后靠 diff 增补。只有 WebSocket 连接收到这些帧，自定义 `Ws` handler 加入 `presence.` 开头 topic 的连接也在其中。
+错过的 diff 无法补发，以下三种情况改发一帧 `presence_state`，连接不关闭：这条连接的发送队列或进程出站字节预算收不下 diff；一个 diff 的各帧合计超过连接的公平份额（256KiB）；Presence 的投递积压超限、丢弃了这个 topic 的增量。全量立即入队失败时，这条连接等出站预算，等待期间跳过后续 diff，等到后按那一刻的成员表发全量，被跳过的变化都在其中；等满 `OUTBOUND_STALL_LIMIT`（120s）仍收不下才按慢读关闭。全量之后到达的 diff 可能与它重叠，`KxedChannels` 按成员 id 应用，结果不变，`here` 回调会再触发一次。超过 1024 个成员的房间，重同步得到的全量与首次订阅时一样是截断的，客户端整体替换后其余成员要等各自再有变化才出现；这类房间不把帧里的成员表当作完整名单，处理方式见 [扩容指南的跨进程结局](../../../../../../docs/SCALING.md#跨进程才出现的结局)。只有 WebSocket 连接收到这些帧，自定义 `Ws` handler 加入 `presence.` 开头 topic 的连接也在其中。
 
 写法、帧格式与浏览器客户端见 [WebSocket 教程的频道与浏览器客户端](../../../../../../docs/guide/03-websocket.md#频道与浏览器客户端)，合同见 [SPEC 第 5.2 节](../../../../../../docs/SPEC.md#52-websocket)与[第 8 节](../../../../../../docs/SPEC.md#8-presencepush-和-broadcast)，多进程语义见 [kxed-presence 的成员跟踪](../../../../../../capabilities/presence/README.md#成员跟踪)。

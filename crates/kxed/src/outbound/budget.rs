@@ -1,7 +1,9 @@
 //! 出站帧占用的连接与进程字节预算。进程预算的许可释放时唤醒一个等预算的发送方，等待者不按固定间隔轮询。
+//! 每帧都会释放许可，没有等待者时只读一次等待计数，不碰 `Notify` 的共享状态。
 
 use kxed_presence::{ClientFrame, FrameRetentionLease, FrameSendError};
 use std::any::Any;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore, TryAcquireError};
@@ -12,13 +14,34 @@ const PROCESS_BUDGET_RECHECK: Duration = Duration::from_millis(100);
 /// 一个进程只有一份出站预算；同进程里的多个测试 runtime 共用它只会多出空唤醒，复查间隔兜住被别人取走的唤醒。
 static PROCESS_BUDGET_RELEASED: Notify = Notify::const_new();
 
+/// 正在等进程预算的发送方个数；计数与许可的读写不成对加锁，偶尔漏掉的唤醒由复查间隔兜住。
+static PROCESS_BUDGET_WAITERS: AtomicUsize = AtomicUsize::new(0);
+
 /// 进程预算的许可，先归还许可再唤醒，被唤醒的一方因此看得到这次释放。
 struct ProcessPermit(Option<OwnedSemaphorePermit>);
 
 impl Drop for ProcessPermit {
     fn drop(&mut self) {
         drop(self.0.take());
-        PROCESS_BUDGET_RELEASED.notify_one();
+        if PROCESS_BUDGET_WAITERS.load(Ordering::SeqCst) > 0 {
+            PROCESS_BUDGET_RELEASED.notify_one();
+        }
+    }
+}
+
+/// 等待期间计入 `PROCESS_BUDGET_WAITERS`；future 被取消或提前返回时同样撤销。
+struct ProcessBudgetWaiter;
+
+impl ProcessBudgetWaiter {
+    fn enter() -> Self {
+        PROCESS_BUDGET_WAITERS.fetch_add(1, Ordering::SeqCst);
+        Self
+    }
+}
+
+impl Drop for ProcessBudgetWaiter {
+    fn drop(&mut self) {
+        PROCESS_BUDGET_WAITERS.fetch_sub(1, Ordering::SeqCst);
     }
 }
 
@@ -84,6 +107,7 @@ impl BytePermits {
             .await
             .map_err(|_| FrameSendError::Closed)?;
         // 进程预算不排队：排队的 acquire 会把其他连接陆续释放的许可先划给自己，期间所有 try_send 都拿不到。
+        let _waiter = ProcessBudgetWaiter::enter();
         let process = loop {
             let mut released = std::pin::pin!(PROCESS_BUDGET_RELEASED.notified());
             released.as_mut().enable();

@@ -1,6 +1,6 @@
 //! 收不下 diff 的订阅连接改收全量：先试一次立即入队，出站预算不足时这条连接起一个等待任务，逐个 topic 补发全量。
 //! 等待期间跳过这条连接在该 topic 上的 diff，并把该 topic 的代数加一。全量在锁外计算、按实际长度预占，入队前在锁内
-//! 核对代数：变了就在锁内重算，被跳过的变化因此一定落在稍后入队的全量里。
+//! 核对代数：变了就放锁重算再核对，几次仍在变才在锁内重算，被跳过的变化因此一定落在稍后入队的全量里。
 
 use super::text::state_text;
 use crate::connection::{ConnectionWire, TopicSink};
@@ -8,10 +8,13 @@ use crate::outbound::ClientFrameSender;
 use crate::topic::TopicSnapshot;
 use axum::extract::ws::Utf8Bytes;
 use kxed_presence::{FrameSendError, FrameSink, TopicPresence};
-use parking_lot::Mutex;
+use parking_lot::{Mutex, MutexGuard};
 use std::collections::hash_map::Entry;
 use std::collections::HashMap;
 use std::sync::Arc;
+
+/// 锁外重算的次数上限：重算期间 `waiting` 锁不阻塞投递任务的 `fan_out`，成员表持续变化时才退回锁内重算。
+const RECOMPUTE_OUTSIDE_LOCK: usize = 4;
 
 /// 读 topic 此刻的成员表；runtime 已经关闭时是空表。
 pub(super) type States = Arc<dyn Fn(&str) -> TopicPresence + Send + Sync>;
@@ -114,23 +117,49 @@ impl Resync {
                         return;
                     }
                 };
-                let mut waiting = resync.waiting.lock();
-                let Some(topics) = waiting.get_mut(&id) else {
+                let Some((mut waiting, text)) = resync.settled(id, &topic, generation, text) else {
                     return;
-                };
-                let text = match topics.get(&topic) {
-                    Some(&current) if current == generation => text,
-                    _ => resync.state_text(&topic),
                 };
                 if text.len() > bytes {
                     // 等待期间成员表变大：下一轮按两倍预占、至多单帧上限，几轮内一定放得下。
                     reserve = Some((text.len() * 2).min(crate::protocol::MAX_WEBSOCKET_PAYLOAD));
                     continue;
                 }
-                topics.remove(&topic);
+                if let Some(topics) = waiting.get_mut(&id) {
+                    topics.remove(&topic);
+                }
                 slot.send(text);
             }
         });
+    }
+
+    /// 返回代数已核对的全量与仍持有的 `waiting` 锁，调用方在同一把锁里撤掉待补项再入队；连接已撤掉等待时为 `None`。
+    fn settled(
+        &self,
+        id: u64,
+        topic: &Arc<str>,
+        mut generation: u64,
+        mut text: Utf8Bytes,
+    ) -> Option<(MutexGuard<'_, Waiting>, Utf8Bytes)> {
+        for _ in 0..RECOMPUTE_OUTSIDE_LOCK {
+            let waiting = self.waiting.lock();
+            let current = waiting.get(&id)?.get(topic).copied();
+            match current {
+                Some(current) if current == generation => return Some((waiting, text)),
+                Some(current) => generation = current,
+                None => break,
+            }
+            drop(waiting);
+            text = self.state_text(topic);
+        }
+        let waiting = self.waiting.lock();
+        let current = waiting.get(&id)?.get(topic).copied();
+        let text = if current == Some(generation) {
+            text
+        } else {
+            self.state_text(topic)
+        };
+        Some((waiting, text))
     }
 
     /// 取出这条连接下一个待补的 topic；没有了就在同一把锁里撤掉这条连接的等待。
