@@ -5844,7 +5844,7 @@ rg -n '(TaskSettingsError|ArgError|CommandError) \{|Parse(TaskId|CronScheduleId|
 
 ## webhook-schemes
 
-引入提交：`f26e69d7`（2026-10-14）、Unreleased
+引入提交：`f26e69d7`（2026-10-14）、`d91534fc`（2026-10-14）
 
 `VerifiedWebhook<S>` 按 `webhooks.<name>.scheme` 选签名格式（`kxed` 缺省、`stripe`、`github`、`standard_webhooks`），可改头名的配置删除：
 
@@ -5908,7 +5908,7 @@ rg -n 'presence_joined|presence_left|PresenceChange|presence_changed' -g '*.rs' 
 
 ## presence-resync
 
-引入提交：Unreleased
+引入提交：`2cdfb3c2`（2026-10-14）
 
 presence channel 收不下 `presence_diff` 的连接不再被关闭。以下三种情况，这条连接改收一帧 `presence_state`，按那一刻的成员表纠正：发送队列或进程出站字节预算收不下 diff；一个 diff 的各帧合计超过 256KiB；Presence 的投递积压超过 16384 条、丢弃了这个 topic 的增量。全量也立即收不下时，连接等出站预算，期间跳过后续 diff，等满 120s 仍收不下才按慢读关闭。规则见 [channels 的 presence channel](../crates/kxed/src/protocol/ws/channels/README.md#presence-channel)。
 
@@ -5934,7 +5934,7 @@ rg -n 'KXED_SESSION_KEY_BASE64|PROTECTION__KEY_BASE64|session_config' -g '*.yaml
 
 ## client-ip-source
 
-引入提交：Unreleased
+引入提交：`10536025`（2026-10-14）
 
 `security.trusted_proxy` 成为唯一的可信代理配置，SecurityPlugin 写入请求扩展的 `ClientIp` 成为唯一的客户端地址。`livecell.forward.trusted_proxy`、`fly.accounts.trusted_proxy` 与类型 `TrustedProxyMode`（`kxed::plugins::livecell::TrustedProxyMode`）删除；配置里残留的这两个键不再生效，Livecell 与 Fly 也不再自己解析转发头。Livecell 的转发准入与本机首屏闸、Fly 的登录来源改读 `ClientIp`，因此跟随 `security.trusted_proxy.cidrs`：多层代理下取到真实客户端，连接对端不在 `cidrs` 里时伪造的转发头不再换来新的限流桶。
 
@@ -5965,7 +5965,7 @@ cidrs = ["10.0.0.0/8"]
 
 ## task-identity
 
-引入提交：Unreleased
+引入提交：`d91534fc`（2026-10-14）
 
 `Identity` 只实现 `Serialize`，不再实现 `Deserialize`：请求体里的身份是客户端自报的，以前写进 `Json<..>` 的结构体也能编译，再交给 `ctx.authorize_as` 就按伪造的身份判定。Task payload 里的发起方身份改为 `TaskIdentity`，由 `identity.for_task()` 产生，序列化形状不变，已写进 Task 存储的记录照常读回；它按 `&Identity` 解引用，`ctx.authorize_as(&self.who, ..)`、`can_as`、`inspect_as` 的写法不变。
 
@@ -5999,7 +5999,7 @@ ctx.submit(PublishPost { who: who.for_task(), post_id: id }).await?;
 
 ## totp-verify-last-step
 
-引入提交：Unreleased
+引入提交：`d91534fc`（2026-10-14）
 
 `TotpSecret::verify(code, unix_seconds)` 改为 `verify(code, unix_seconds, last_step)`：只接受晚于 `last_step`（账户上次成功的 step，没有时传 `None`）的码。以前防重放全靠调用方自己比较 step，写成 `verify(..).is_some()` 时同一个码在约 90 秒内能用两次。返回的 step 仍要按「已存 step 早于它」条件写回账户行，并发提交同一个码时只有一个成功；不想自己写这段时改用 `ctx.two_factor_login()?`，见 [auth README](../plugins/auth/README.md#json-两步登录)。
 
@@ -6024,7 +6024,7 @@ let step = secret.verify(&code, now, account.totp_last_step).ok_or(rejected())?;
 
 ## same-names
 
-引入提交：Unreleased
+引入提交：`88bbeaee`（2026-10-14）
 
 同一个概念在测试、handler 与出站请求里用同一个名字，名字取 Laravel 的叫法（`withToken`、`withBasicAuth`、`json`、`assertSee`、`assertRedirect`）：
 
@@ -6041,7 +6041,7 @@ rg -n '\.(bearer|basic_auth|body_json|body_form|bearer_auth)\(|app\.tasks\(\)\.'
 
 ## task-storage-declarations
 
-引入提交：Unreleased
+引入提交：`88bbeaee`（2026-10-14）
 
 `#[task(unique = ..)]` 与 `#[task(exclusive = ..)]` 生成 `TaskSpec::UNIQUE`、`TaskSpec::EXCLUSIVE`，没有持久存储的 `TaskPlugin`（直接 `TaskPlugin::new` 或 `TaskService::new` 的显式内存模式）注册这类声明时返回 `TaskRegistrationError::UniqueRequiresDurable` 或 `ExclusiveRequiresDurable`，原来注册成功、第一次提交才返回 500 `task_internal`。死信、失败钩子、限额与这两类声明由 `TaskSpec::storage_refusal` 给出同一个错误，`TaskPlugin` 在 build 与 `config check` 预检时都按它判定，预检通过的配置启动时不会再因这类声明失败。默认 assembly 有 Task 声明时总会打开 Task 存储，不受影响。
 
@@ -6056,7 +6056,7 @@ rg -n 'TaskDeclaration \{|TaskService::new\(|TaskPlugin::new\(' -g '*.rs'
 
 ## maintenance-business-database
 
-引入提交：Unreleased
+引入提交：`88bbeaee`（2026-10-14）
 
 没有 Task 声明与 durable 订阅的应用，`database.url` 是 SQL 业务库（内存 SQLite 除外）而没写 `tasks.storage.url` 时，维护状态写进业务库的共享控制表 `kxed_task_control`，不再写工作目录的 `kxed-maintenance` 文件。启动时连业务库并只建这一张表，不建 Task 表、不领取 Task，`about` 的 `task_storage` 仍是 `not opened`；连不上业务库时启动失败。多进程部署的 `down` 与 `up` 输出 `scope shared`，原来以 69 拒绝执行，要求另写一份与 `database.url` 相同的 `tasks.storage.url`。没有业务库的应用照旧写本机文件。
 
@@ -6068,7 +6068,7 @@ rg -n 'tasks\.storage\.url|TASKS__STORAGE__URL|kxed-maintenance' -g '*.toml' -g 
 
 ## task-envelope-request-id
 
-引入提交：Unreleased
+引入提交：`c8e83c69`（2026-10-14）
 
 在 HTTP 请求、WebSocket 或业务 TCP 的请求作用域里提交的 Task，记录带上那次请求的 request id，执行时 `task.attempt` span 带 `request_id` 字段，handler 日志据此关联到发起请求，不开 OTel 也能按 id 串起来；超过 128 字节的 id 不记。持久记录把它存在信封里，SQL 与 Redis 存储的表结构和布局不变，执行信封格式由 4 升到 5。远端执行帧不带它，经 Fabric 交给别的进程执行的那一次 attempt 的 span 没有 `request_id`。
 
