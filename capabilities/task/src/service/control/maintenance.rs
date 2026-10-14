@@ -5,11 +5,10 @@ use super::super::TaskService;
 use super::maintenance_file;
 use super::rows::ControlFault;
 use crate::storage::{
-    ControlKind, ControlRow, TaskStore, TaskStoreError, MAINTENANCE_ROW, MAX_CONTROL_PAYLOAD_BYTES,
+    ControlKind, ControlRow, TaskStoreError, MAINTENANCE_ROW, MAX_CONTROL_PAYLOAD_BYTES,
 };
 use kxed_core::{AppErr, CallFailure, FailureClass, StatusCode};
 use std::path::PathBuf;
-use std::sync::Arc;
 use tokio::sync::watch;
 
 /// 放行口令的长度范围；放行入口在 Security 限流之外，口令要长到无法枚举。
@@ -188,7 +187,11 @@ impl TaskService {
     }
 
     /// 没有持久存储时维护状态改存这个库的共享控制行，优先于本地文件；库只用来存控制行，不当 Task 存储。
-    pub(crate) fn attach_maintenance_store(&self, store: Arc<dyn TaskStore>) {
+    #[cfg(feature = "storage-sql")]
+    pub(crate) fn attach_maintenance_store(
+        &self,
+        store: std::sync::Arc<dyn crate::storage::TaskStore>,
+    ) {
         let _ = self.inner.queue_control.shared.set(store);
     }
 
