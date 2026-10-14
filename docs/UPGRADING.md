@@ -5508,7 +5508,7 @@ rg -n '\.submitted::<' -g '*.rs'
 
 ## resident-interrupted
 
-引入提交：Unreleased
+引入提交：`aafb5edf`（2026-10-14）
 
 Resident 的 `handle`（Call 与 Notify）超过 `residents.call_timeout` 被取消或 panic 后，框架以 `DeactivateReason::Interrupted` 结束本次激活：这次调用照常得到 `Timeout` 或 `Panic`，排在后面的调用交回 `Unavailable` 重试，下一次调用以更大的 fence 重新 `activate`。此前同一实例继续服务后续调用，提交途中被取消的外部写入可能在之后落地，同一 fence 的条件写挡不住它，会覆盖之后写下的值。`tick` 的 `Err` 与 panic 仍不停用实体。
 
