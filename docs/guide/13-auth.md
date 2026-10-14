@@ -364,11 +364,36 @@ async fn billing_hook(hook: VerifiedWebhook<Billing>) -> Result<StatusCode, AppE
 router.route("/hooks/billing", post(billing_hook));
 ```
 
-对方给的共享密钥放进 `KXED__WEBHOOKS__BILLING__SECRET`。对方用的头名不同时，配置 `webhooks.billing.signature_header` 与 `webhooks.billing.timestamp_header`。签名按原始 body 计算，验过之后 `json()` 才解码。
+`webhooks.<name>.scheme` 选对方的签名格式，`secret` 填对方控制台给的签名密钥原文：
 
-签名不符、缺头或时间戳与本机相差超过 5 分钟都返回 403 `invalid_signature`。5 分钟内的重放不拦截，上例的 `record_once` 代表按事件 id 去重的业务代码。
+| 对方 | `scheme` | 校验的头 | `secret` |
+| --- | --- | --- | --- |
+| Stripe | `stripe` | `Stripe-Signature`（`t=`、`v1=`） | endpoint 的 `whsec_...` |
+| GitHub | `github` | `X-Hub-Signature-256` | webhook 设置里的 Secret |
+| Standard Webhooks（Svix、Clerk、Resend 等） | `standard_webhooks` | `webhook-id`、`webhook-timestamp`、`webhook-signature`，也认 `svix-` 前缀 | `whsec_` 开头的 base64 |
+| 另一个自己写的服务或 kxed 应用 | `kxed`（缺省） | `Kxed-Signature`、`Kxed-Timestamp` | 双方约定的随机串 |
 
-收发双方都是 kxed 应用时可以不写 `secret`，密钥从共用的 `app.key` 派生。发送方用 `ctx.webhook::<Billing>()?.sign(&body)` 得到签名头与时间戳头，附在出站请求上。签名格式见 [SPEC 的加密与签名](../SPEC.md#加密与签名)。
+```toml
+# config/webhooks.toml
+[billing]
+scheme = "stripe"
+
+[github]
+scheme = "github"
+```
+
+```bash
+KXED__WEBHOOKS__BILLING__SECRET=whsec_...
+KXED__WEBHOOKS__GITHUB__SECRET=...
+```
+
+`kxed` 以外的格式必须写 `secret`，缺了 `config check` 与启动都失败。对方轮换密钥时，新值写进 `secret`，旧值放进 `webhooks.<name>.previous_secrets`，过渡期内两把签的回调都能验过。签名按原始 body 计算，验过之后 `json()` 才解码。
+
+签名不符、缺头或时间戳与本机相差超过 5 分钟都返回 403 `invalid_signature`。GitHub 的签名不带时间戳，没有时间窗。5 分钟内的重放不拦截，上例的 `record_once` 代表按事件 id 去重的业务代码；GitHub 按 `X-GitHub-Delivery` 去重。
+
+`kxed` 格式不写 `secret` 时，密钥从本应用的 `app.key` 派生，只适合同一个应用回调自己，例如一个进程投递、另一个进程接收。两个不同的应用之间配同一个显式 `secret`，不要为此共用 `app.key`：`app.key` 还保护 cookie、签名 URL 与加密数据，共用后一个应用被攻破，另一个的这些边界一起失效。
+
+测试里用 `Webhook::new(WebhookScheme::Stripe, "whsec_test")?.sign(&body)` 生成对方会发的头；发送方用 `ctx.webhook::<Billing>()?.sign(&body)` 得到本来源格式的头，附在出站请求上。各格式的细节见 [SPEC 的加密与签名](../SPEC.md#加密与签名)。
 
 ## 参考
 

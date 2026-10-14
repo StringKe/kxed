@@ -1,6 +1,6 @@
 # crypto
 
-应用级加解密、签名 URL、签名 token 与签名或加密的 cookie。四者共用一组密钥：配置 `app.key` 与 `app.previous_keys`。入站 webhook 验签在 `webhook/`，密钥按来源配置，缺省从 `app.key` 派生，见 [Webhook](#webhook)。
+应用级加解密、签名 URL、签名 token 与签名或加密的 cookie。四者共用一组密钥：配置 `app.key` 与 `app.previous_keys`。入站 webhook 验签在 `webhook/`，格式与密钥按来源配置，只有 kxed 自有格式在没写密钥时从 `app.key` 派生，见 [Webhook](#webhook)。
 
 ## 配置
 
@@ -25,7 +25,7 @@
 | `session cookie` | 64 字节 | session cookie 的 `signed` 与 `private` 保护 | `session.cookie.protection.key_base64` |
 | `fly totp` | 32 字节 | Fly 账户 TOTP 密钥的落库加密 | `fly.accounts.totp_key` |
 | `livecell upload token` | 32 字节 | Livecell 对象存储上传 token 的 MAC | `livecell.uploads.token_key_base64` |
-| `webhook <name>` | 32 字节 | 来源 `<name>` 的 webhook HMAC 密钥 | `webhooks.<name>.secret` |
+| `webhook <name>` | 32 字节 | 来源 `<name>` 的 `kxed` 格式 webhook HMAC 密钥 | `webhooks.<name>.secret` |
 
 显式覆盖的键写了值时只用它，不再从 `app.key` 派生；不写时随 `app.key` 一起轮换。
 
@@ -75,18 +75,25 @@ MAC 输入的每个字段带 8 字节长度前缀，并以用途域名开头（`
 
 `VerifiedWebhook<S>` 是 handler 参数，`S: WebhookSource` 的 `NAME` 选配置 `webhooks.<name>`。它读完原始 body（受 `server.http.max_body_bytes` 约束）后验签，验过才交给 handler；`json::<T>()` 在验签之后才解码，不信任的字节不会先进 serde。
 
-| 部分 | 格式 |
-| --- | --- |
-| 时间戳头（缺省 `Webhook-Timestamp`） | 十进制 Unix 秒，只收数字，最多 20 位 |
-| 签名头（缺省 `Webhook-Signature`） | `sha256=` 加 64 位十六进制 |
-| MAC | HMAC-SHA256，密钥是 `webhooks.<name>.secret` 的原文字节或派生密钥，输入是时间戳头原文、`.`、原始 body |
+`webhooks.<name>.scheme`（`WebhookScheme`）选格式，MAC 都是 HMAC-SHA256，时间戳都是十进制 Unix 秒，只收数字，最多 20 位：
 
-先用常量时间比较验 MAC，再看时间戳与本机时间的差，超过 `WEBHOOK_TOLERANCE`（300 秒）按过期拒绝，前后两个方向都算；缺头、同名头出现多次、签名不符与过期都是 403 `invalid_signature`。窗口内的重放不拦截，handler 按事件 id 去重。显式 `secret` 只用它一把；派生时用 `app.key` 的派生结果签发，`app.key` 与 `app.previous_keys` 的派生结果都用来验证。`Webhook::new(secret)` 与 `ctx.webhook::<S>()?` 的 `sign(body)` 生成同格式的两个头，用于出站投递与测试。
+| `scheme` | 签名头 | MAC 输入 | 密钥 |
+| --- | --- | --- | --- |
+| `kxed`（缺省） | `Kxed-Signature: sha256=<hex>`，另有 `Kxed-Timestamp` | 时间戳头原文、`.`、body | `secret` 原文字节，或派生密钥 |
+| `stripe` | `Stripe-Signature: t=<ts>,v1=<hex>`；`t` 恰好一个，`v1` 任一对上即可，解不开的 `v1` 与 `v0` 等其他项跳过 | `t` 原文、`.`、body | `secret` 原文字节 |
+| `github` | `X-Hub-Signature-256: sha256=<hex>` | body | `secret` 原文字节 |
+| `standard_webhooks` | `webhook-signature: v1,<base64>`，空格分隔多个，`v1a` 等其他版本跳过；另有 `webhook-id`、`webhook-timestamp`。没有 `webhook-signature` 时读 `svix-id`、`svix-timestamp`、`svix-signature` | id 原文、`.`、时间戳原文、`.`、body | `secret` 去掉可选的 `whsec_` 后按标准 base64 解码 |
+
+先用常量时间比较验 MAC，再看时间戳与本机时间的差，超过 `WEBHOOK_TOLERANCE`（300 秒）按过期拒绝，前后两个方向都算，`github` 没有时间戳不做这一步；缺头、同名头出现多次、签名不符与过期都是 403 `invalid_signature`。窗口内的重放不拦截，handler 按事件 id 去重。
+
+`secret` 签发，它与 `previous_secrets` 都用来验证，对方轮换时旧值放进 `previous_secrets`。`kxed` 以外的格式没有 `secret`、`previous_secrets` 没有 `secret`、`standard_webhooks` 的密钥解不开，都在 `config check` 与启动时同样被拒绝，错误不回显密钥。只有 `kxed` 格式在没写 `secret` 时从 `app.key` 派生：用 `app.key` 的派生结果签发，`app.key` 与 `app.previous_keys` 的派生结果都用来验证；派生密钥只用于同一应用的进程之间，跨应用配显式 `secret`，不为此共用 `app.key`。
+
+`ctx.webhook::<S>()?` 与 `Webhook::new(scheme, secret)` 的 `sign(body)` 按格式生成签名头，用于出站投递与在测试里模拟对方投递；`standard_webhooks` 每次生成随机的 `webhook-id`。
 
 ## fuzz
 
 `fuzz_entry::signed_token`（`fuzz` feature）是 fuzz target `app_signed_token` 的入口，覆盖全部解客户端带回字节的入口：签名 token、签名 URL、`decrypt` 的密文、private cookie 与 signed cookie，由输入首字节选择。验过或解开的内容用同一把 key 再签、再加密一次必须得回同一个内容，任意输入都不 panic。`fuzz_entry::seeds` 为五个入口各产出一个合法输入。
 
-`fuzz_entry::webhook` 是 fuzz target `webhook_signature` 的入口，输入是时间戳头、`0` 字节、签名头、`0` 字节与原始 body，按固定时刻验签。验过的时间戳必须在窗口内，用同一时间戳重签的头必须再验过；`fuzz_entry::webhook_seeds` 产出 JSON body 与空 body 两个合法输入。
+`fuzz_entry::webhook` 是 fuzz target `webhook_signature` 的入口，输入首字节对 4 取余选格式，其后是该格式的各个头值与原始 body，用 `0` 字节分隔，按固定时刻验签。验过的签发时刻必须在窗口内，用同一时刻与 id 重签的头必须再验过；`fuzz_entry::webhook_seeds` 为每种格式产出 JSON body 与空 body 两个合法输入。
 
 `sign_token` 与 `sign_url` 的过期时间精确到秒，`ttl` 不足一秒的部分向上取整。

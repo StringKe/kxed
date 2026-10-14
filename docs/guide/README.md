@@ -45,7 +45,7 @@
 | 浏览器 cookie 登录、JWT、可撤销 token 与 session 的边界，多进程共享认证存储 | [`AUTH.md`](../AUTH.md) |
 | 按具体对象授权，例如只有作者能改文章 | [认证的对象级授权](13-auth.md#对象级授权)，结论与状态码见 [认证合同的对象级授权](../AUTH.md#对象级授权)；可运行的版本是 full-backend 的 `GET /reports/{id}` |
 | 调用第三方 HTTP API，按上游结局重试，测试里替换上游 | [HTTP 扩展的调用第三方 HTTP API](14-http-extras.md#调用第三方-http-api)，失败分类与 `HttpFake` 见 [http-client README](../../plugins/http-client/README.md)；可运行的版本是 full-backend 的 `GET /rates/usd` |
-| 接收支付、代码托管等第三方的 webhook 回调并验签 | [认证的接收 webhook](13-auth.md#接收-webhook)，签名格式与时间窗见 [SPEC 的加密与签名](../SPEC.md#加密与签名) |
+| 接收 Stripe、GitHub、Standard Webhooks 等第三方的 webhook 回调并验签 | [认证的接收 webhook](13-auth.md#接收-webhook)，签名格式与时间窗见 [SPEC 的加密与签名](../SPEC.md#加密与签名) |
 | 多个租户共用一张表，按登录身份的租户隔离读写 | [关系数据库的按租户隔离数据](16-database.md#按租户隔离数据) 与 [SeaORM plugin 的多租户作用域](../../plugins/seaorm/README.md#多租户作用域) |
 | 浏览器按 topic 自己订阅，服务端按规则放行 | [WebSocket 的频道与浏览器客户端](03-websocket.md#频道与浏览器客户端) |
 | 给用户发站内信与在线通知，分清 push、broadcast 与 notify | [通知](17-notifications.md)，三者的区别见 [术语表的 push、broadcast 与 notify](../GLOSSARY.md#pushbroadcast-与-notify) |

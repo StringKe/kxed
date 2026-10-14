@@ -364,11 +364,36 @@ async fn billing_hook(hook: VerifiedWebhook<Billing>) -> Result<StatusCode, AppE
 router.route("/hooks/billing", post(billing_hook));
 ```
 
-Put the shared secret the sender gave you in `KXED__WEBHOOKS__BILLING__SECRET`. When the sender uses other header names, set `webhooks.billing.signature_header` and `webhooks.billing.timestamp_header`. The signature covers the raw body, and `json()` decodes only after it verifies.
+`webhooks.<name>.scheme` selects the sender's signature format, and `secret` holds the signing secret from the sender's dashboard as is:
 
-A mismatched signature, a missing header, or a timestamp more than 5 minutes away from the local clock returns 403 `invalid_signature`. Replays within those 5 minutes are not blocked; `record_once` above stands for the business code that deduplicates by event id.
+| Sender | `scheme` | Headers checked | `secret` |
+| --- | --- | --- | --- |
+| Stripe | `stripe` | `Stripe-Signature` (`t=`, `v1=`) | the endpoint's `whsec_...` |
+| GitHub | `github` | `X-Hub-Signature-256` | the Secret in the webhook settings |
+| Standard Webhooks (Svix, Clerk, Resend and others) | `standard_webhooks` | `webhook-id`, `webhook-timestamp`, `webhook-signature`, also the `svix-` prefix | base64 starting with `whsec_` |
+| Another service you write, or a kxed application | `kxed` (default) | `Kxed-Signature`, `Kxed-Timestamp` | a random string both sides agree on |
 
-When both sides are kxed applications you can leave `secret` out and the key is derived from the shared `app.key`. The sender calls `ctx.webhook::<Billing>()?.sign(&body)` to get the signature and timestamp headers and attaches them to the outgoing request. The signature format is in [加密与签名 in SPEC](../../SPEC.md#加密与签名).
+```toml
+# config/webhooks.toml
+[billing]
+scheme = "stripe"
+
+[github]
+scheme = "github"
+```
+
+```bash
+KXED__WEBHOOKS__BILLING__SECRET=whsec_...
+KXED__WEBHOOKS__GITHUB__SECRET=...
+```
+
+Every scheme other than `kxed` requires `secret`; without it both `config check` and startup fail. When the sender rotates its secret, write the new value into `secret` and move the old one into `webhooks.<name>.previous_secrets`, so callbacks signed by either verify during the transition. The signature covers the raw body, and `json()` decodes only after it verifies.
+
+A mismatched signature, a missing header, or a timestamp more than 5 minutes away from the local clock returns 403 `invalid_signature`. GitHub signatures carry no timestamp and have no time window. Replays within those 5 minutes are not blocked; `record_once` above stands for the business code that deduplicates by event id, and for GitHub by `X-GitHub-Delivery`.
+
+When the `kxed` scheme has no `secret`, the key is derived from this application's own `app.key`, which only fits an application calling itself back, for example one process delivering and another receiving. Between two different applications, configure the same explicit `secret`; do not share `app.key` for this: `app.key` also protects cookies, signed URLs and encrypted data, and sharing it means that once one application is compromised those boundaries fail for the other as well.
+
+In tests, `Webhook::new(WebhookScheme::Stripe, "whsec_test")?.sign(&body)` produces the headers the sender would send; a sender calls `ctx.webhook::<Billing>()?.sign(&body)` to get headers in this source's format and attaches them to the outgoing request. The details of each format are in [加密与签名 in SPEC](../../SPEC.md#加密与签名).
 
 ## Reference
 

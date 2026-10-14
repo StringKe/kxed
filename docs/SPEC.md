@@ -76,7 +76,7 @@ kxed 不是以下产品：
 | Event 历史与离线补收 | 不做。普通 Event 是进程内有界 best-effort 扇出，加历史就要引入持久日志、消费位点与重放，kxed 不是持久消息系统 | 需要可靠处理的订阅用 `durable`；需要回放历史时用自有消息系统 |
 | push 与 broadcast 的顺序与补偿 | 不做。跨进程的 push 与 broadcast 不保证到达顺序，丢失不补发（第 8 节） | 需要顺序或补收的业务在消息里带序号，客户端缺号时回源拉取 |
 | 浏览器频道订阅 | 内置：`App::channel(pattern, rule)` 登记 topic 订阅规则，`kxed::net::channels()` 是现成的 WebSocket handler，`kxed::net::channels_script` 提供浏览器客户端 `KxedChannels`；没有规则匹配的 topic 一律拒绝 | 规则在每次订阅（含重连后的重新订阅）时判定；连接的身份每秒复查一次，失效时退出全部 topic、发 `unauthorized` 帧后关闭，认证存储连续 3 次复查不可用时退出全部 topic 后关闭、不发 `unauthorized`，撤销用户全部凭据或 `disconnect_user` 时连接立即关闭；写法见 [WebSocket 教程的频道与浏览器客户端](guide/03-websocket.md#频道与浏览器客户端) |
-| 加密、签名 URL 与 cookie | 内置：配置 `app.key` 后 `ctx.crypto()?` 加解密，`ctx.signer()?` 签发签名 URL 与签名 token，路由上的 `require_signature()` 校验，handler 参数 `Cookies` 写 signed 与 private cookie，handler 参数 `VerifiedWebhook<S>` 按原始 body 验入站 webhook 的 HMAC-SHA256 签名与时间戳；`app.previous_keys` 支持轮换 | 集群内各进程配同一组密钥，未配置时返回 500 `app_key_missing`；格式见 [加密与签名](#加密与签名)，写法见 [认证教程的加密与签名](guide/13-auth.md#加密与签名) |
+| 加密、签名 URL 与 cookie | 内置：配置 `app.key` 后 `ctx.crypto()?` 加解密，`ctx.signer()?` 签发签名 URL 与签名 token，路由上的 `require_signature()` 校验，handler 参数 `Cookies` 写 signed 与 private cookie，handler 参数 `VerifiedWebhook<S>` 按原始 body 验入站 webhook 的 HMAC-SHA256 签名与时间戳，格式支持 Stripe、GitHub、Standard Webhooks 与 kxed 自有格式；`app.previous_keys` 支持轮换 | 集群内各进程配同一组密钥，未配置时返回 500 `app_key_missing`；格式见 [加密与签名](#加密与签名)，写法见 [认证教程的加密与签名](guide/13-auth.md#加密与签名) |
 | CSRF | 可选 feature 内置：`SecurityPlugin`（`security`）提供默认开启的无状态 CSRF（Fetch Metadata 加 Origin）；`SessionPlugin`（`session`）提供同步器令牌 `CsrfToken`、`RequireCsrfHeader` 与 `verify_csrf`，登录轮换 session 后 token 作废 | 浏览器表单默认靠无状态判定；需要 token 时在表单里放 `CsrfToken`、提交时校验，写法见 [Session README](../plugins/session/README.md#csrf-token) |
 | 会话与认证 | 可选 feature 内置：`session`（cookie session，进程内、Redis 或 SQL store（`session.backend` 取 `memory`、`redis` 或 `database`，缺省 `memory`））、`auth`（服务端可撤销 token 与 session、可选 JWT、Argon2 密码校验，另带按身份的角色与权限检查，见下一行）、`auth-session` 把认证记录绑到 cookie session | 注册 `SessionPlugin` 与 `AuthPlugin`，路径规则与撤销合同见 [认证合同](AUTH.md)；用户名加密码加可选 TOTP 的账户页由 Fly 提供，见下文邮件与 OIDC 行。Fly 后台用 `FlyAccountPlugin::seaorm(base, home)` 一个 plugin 在 `SeaOrmPlugin` 的库上接好账户、session、认证存储与成员角色授权，不再单独注册这两个，见 [Fly 的账户与会话](FLY.md#账户与会话) |
 | 授权 | 可选 feature 内置，两层：只开 `auth` 就有按身份判定的角色与权限，`AuthPlugin::with_access` 注册 `GuardAccess`，handler 里写 `ctx.require_role(..)`、`ctx.require_permission(..)` 或读 `ctx.grants()`，路由组写 `.layer(require_role("admin"))` 或 `.layer(require_permission(..))`，判定与 `ctx.require_role` 相同，缺角色返回 403、code `forbidden`；`authz` 是另一层，`AuthorizationPlugin` 按路径与业务对象（URL path 加 HTTP method）写策略统一裁决，是按 guard 索引的 domain RBAC、deny override 与 default deny（第 3.2 节） | 「这个路由要 admin 角色」只开 `auth` 加 `with_access`，写法见 [角色与权限教程](guide/13-auth.md#角色与权限)；要把路径规则集中成策略时再注册 `AuthorizationPlugin`，两者的分工见 [授权入口对照](AUTH.md#授权入口对照)；对象级权限（这条记录是否属于当前用户）用 `App::policy::<Post>(PostPolicy)` 登记 `Policy`，handler 与 WebSocket 里写 `ctx.authorize("update", &post).await?`，Task 与 Resident 没有请求身份，代发起方写 `ctx.authorize_as(&identity, "update", &post).await?`（身份由发起方放进 payload），Livecell 页面与 Fly 写 `app.authorize(viewer, ..)` 与 `app.record_access(viewer, &post)`，`App::gate_before` 先于全部 Policy 生效，写法见 [对象级授权](AUTH.md#对象级授权) |
@@ -244,7 +244,7 @@ async fn main() -> kxed::Result<()> {
 | `kxed::maintenance` | 维护模式：`Maintenance`、`MaintenanceError`、`MaintenanceSnapshot`，读写经 `ctx.tasks()?` 的 `maintenance()` 与 `set_maintenance(..)`，见第 7.11 节 |
 | `kxed::limits` | 框架的上限、下限与缺省常量 |
 | `kxed::grpc`（feature） | `ctx`、`status` |
-| `kxed::crypto` | `Crypto`、`CryptoError`、`Signer`、`SignatureError`、`AppKey`、`AppConfig`、`AppCtxCrypto`、`Cookies`、`Cookie`、`SameSite`、`CookieLayer`、`require_signature`、`VerifiedWebhook`、`Webhook`、`WebhookSource`、`WebhooksConfig`、`WEBHOOK_TOLERANCE` 等，见[加密与签名](#加密与签名) |
+| `kxed::crypto` | `Crypto`、`CryptoError`、`Signer`、`SignatureError`、`AppKey`、`AppConfig`、`AppCtxCrypto`、`Cookies`、`Cookie`、`SameSite`、`CookieLayer`、`require_signature`、`VerifiedWebhook`、`Webhook`、`WebhookScheme`、`InvalidWebhookSecret`、`WebhookSource`、`WebhooksConfig`、`WEBHOOK_TOLERANCE` 等，见[加密与签名](#加密与签名) |
 | `kxed::tenant` | `CurrentTenant`、`tenant_route`、`TenantId`、`TenantSource`、`TenantRoute`、`TenantRouteService` 与错误码常量 `TENANT_MISMATCH`、`TENANT_REQUIRED`；开任一 `seaorm-*` feature 时是 SeaORM plugin 的 `tenant` 模块，另有 `TenantScoped`、`insert_in`、`update_in`、`update_many_in`、`delete_in`，同名属性宏 `#[kxed::tenant]` 声明租户列 |
 | `kxed::report` | `ErrorReporter`、`ErrorEvent`、`ErrorSource` 与上报设置不合法时的 `ReportingError`；reporter 只经 `App::report_errors` 注册，见 [错误上报合同](../crates/core/src/report/README.md) |
 | 其他 | `logging`、`plugin`、`plugins`、`access`、`audit`、`tokio`，`testing`（feature） |
@@ -892,10 +892,17 @@ HTTP/2（feature `http2`）由 `server.http.h2.enabled` 打开，只作用于公
 
 入站 webhook 用 handler 参数 `VerifiedWebhook<S>` 验签，`S` 是实现 `WebhookSource` 的类型，`S::NAME` 选配置 `webhooks.<name>`：
 
-- 格式：HMAC-SHA256 覆盖时间戳头的原文、一个 `.` 与原始 body；签名头写 `sha256=<64 位十六进制>`，时间戳头是十进制 Unix 秒。头名缺省为 `Webhook-Signature` 与 `Webhook-Timestamp`，用 `signature_header`、`timestamp_header` 改成对方的头名。
-- 校验：常量时间比较，先验签名再看时间；时间戳与本机相差超过 `WEBHOOK_TOLERANCE`（5 分钟）按过期拒绝，前后两个方向都算，同名头出现多次也拒绝。窗口内的重放不拦截，handler 按事件 id 去重。
-- 密钥：`webhooks.<name>.secret` 写了只用它；没写时从 `app.key` 按用途 `webhook <name>` 派生，`app.previous_keys` 的派生结果也接受。派生密钥只适合收发双方是共用 `app.key` 的 kxed 应用。
-- 取用：验过之后用 `body()`、`into_body()` 或 `json::<T>()` 取内容，`json` 解码失败是 400 `invalid_json`。`ctx.webhook::<S>()?` 返回同一份 `Webhook`，`sign(body)` 为出站请求生成两个头，`verify(headers, body)` 与 extractor 是同一个校验。
+- 格式：`webhooks.<name>.scheme` 取 `WebhookScheme`，MAC 都是 HMAC-SHA256：
+
+  | `scheme` | 头 | MAC 输入 | 密钥 |
+  |---|---|---|---|
+  | `kxed`（缺省） | `Kxed-Signature: sha256=<hex>`、`Kxed-Timestamp` | `{timestamp}.{body}` | `secret` 原文，或 `app.key` 派生 |
+  | `stripe` | `Stripe-Signature: t=<ts>,v1=<hex>`，`v1` 可有多个，`v0` 等其他项忽略 | `{t}.{body}` | `secret` 原文（`whsec_...`） |
+  | `github` | `X-Hub-Signature-256: sha256=<hex>`，没有时间戳 | `{body}` | `secret` 原文 |
+  | `standard_webhooks` | `webhook-id`、`webhook-timestamp`、`webhook-signature: v1,<base64>`（空格分隔多个），`webhook-signature` 缺失时读 `svix-` 前缀的三个头 | `{id}.{timestamp}.{body}` | `secret` 去掉 `whsec_` 后按 base64 解码 |
+- 校验：常量时间比较，先验签名再看时间；带时间戳的格式与本机相差超过 `WEBHOOK_TOLERANCE`（5 分钟）按过期拒绝，前后两个方向都算，同名头出现多次也拒绝。窗口内的重放不拦截，handler 按事件 id 去重。
+- 密钥：`webhooks.<name>.secret` 签发，它与 `previous_secrets` 都用来验证。`kxed` 以外的格式必须写 `secret`，`standard_webhooks` 的密钥必须能解码，否则 `config check` 与启动失败，错误不含密钥原文。`kxed` 格式没写时从 `app.key` 按用途 `webhook <name>` 派生，`app.previous_keys` 的派生结果也接受；派生只用于同一应用的进程之间，跨应用配显式 `secret`，不共用 `app.key`。
+- 取用：验过之后用 `body()`、`into_body()` 或 `json::<T>()` 取内容，`json` 解码失败是 400 `invalid_json`。`ctx.webhook::<S>()?` 返回同一份 `Webhook`，`sign(body)` 按本格式为出站请求生成签名头（`standard_webhooks` 另生成随机 `webhook-id`），`verify(headers, body)` 与 extractor 是同一个校验；`Webhook::new(scheme, secret)` 在测试里模拟对方投递，密钥为空或解不开时返回 `InvalidWebhookSecret`。
 
 | 来源 | HTTP 状态 | code |
 |---|---|---|

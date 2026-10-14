@@ -24,7 +24,7 @@
 | Presence | [topic-members-busy](#topic-members-busy)、[channel-rules](#channel-rules)、[presence-tracking](#presence-tracking) |
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind)、[fabric-standalone-key](#fabric-standalone-key)、[node-stat-kind](#node-stat-kind) |
-| Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result)、[guard-access-async](#guard-access-async)、[require-identity-async](#require-identity-async)、[auth-store-async](#auth-store-async)、[session-backend-async](#session-backend-async)、[backend-explicit](#backend-explicit)、[session-database-one-way](#session-database-one-way)、[session-key-digest](#session-key-digest)、[auth-token-default-abilities](#auth-token-default-abilities)、[authz-path-methods](#authz-path-methods)、[session-cookie-app-key](#session-cookie-app-key)、[auth-remember-hash](#auth-remember-hash)；已并入 require-identity-async 的 [ws-identity-revalidation](#ws-identity-revalidation)、[identity-revalidation-initiator](#identity-revalidation-initiator)；已并入 session-database-one-way 的 [session-backend-database](#session-backend-database) |
+| Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result)、[guard-access-async](#guard-access-async)、[require-identity-async](#require-identity-async)、[auth-store-async](#auth-store-async)、[session-backend-async](#session-backend-async)、[backend-explicit](#backend-explicit)、[session-database-one-way](#session-database-one-way)、[session-key-digest](#session-key-digest)、[auth-token-default-abilities](#auth-token-default-abilities)、[authz-path-methods](#authz-path-methods)、[session-cookie-app-key](#session-cookie-app-key)、[auth-remember-hash](#auth-remember-hash)、[webhook-schemes](#webhook-schemes)；已并入 require-identity-async 的 [ws-identity-revalidation](#ws-identity-revalidation)、[identity-revalidation-initiator](#identity-revalidation-initiator)；已并入 session-database-one-way 的 [session-backend-database](#session-backend-database) |
 | Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-upload-detected-type](#livecell-upload-detected-type)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async)、[fly-new-account-path](#fly-new-account-path)、[fly-terminal-prompt](#fly-terminal-prompt)、[livecell-forward-command-process](#livecell-forward-command-process)、[account-admin-async](#account-admin-async)、[fly-admin](#fly-admin)、[account-error-variants](#account-error-variants)、[fly-seaorm-entry](#fly-seaorm-entry)、[livecell-one-way](#livecell-one-way)、[fly-totp-app-key](#fly-totp-app-key)、[livecell-upload-token-app-key](#livecell-upload-token-app-key)、[account-admin-rekey-totp](#account-admin-rekey-totp)；已并入 account-admin-async 的 [account-admin-set-password](#account-admin-set-password)、[account-admin-roster](#account-admin-roster)；已并入 fly-admin 的 [fly-member-role](#fly-member-role)、[fly-admin-outcomes](#fly-admin-outcomes)、[fly-admin-name-rules](#fly-admin-name-rules)、[fly-require-admin](#fly-require-admin) |
 
 ## dependency-patches
@@ -5839,3 +5839,36 @@ rg -n '(TaskSettingsError|ArgError|CommandError) \{|Parse(TaskId|CronScheduleId|
 - `ArgError { arg, message }` 改为 `ArgError::missing(arg)` 或 `ArgError::invalid(arg, value, reason)`。
 - 断言 `Err(TaskSettingsError { field, rule })` 改为取 `unwrap_err()` 后比较 `field` 与 `rule`，解构写 `TaskSettingsError { field, rule, .. }`。
 - 模式里的单元 struct 写成 `ParseTaskIdError { .. }`，例如 `matches!(result, Err(TaskControlError::InvalidId(ParseTaskIdError { .. })))`；应用不再构造这些解析错误，由对应的 `FromStr` 返回。
+
+## webhook-schemes
+
+引入提交：Unreleased
+
+`VerifiedWebhook<S>` 按 `webhooks.<name>.scheme` 选签名格式（`kxed` 缺省、`stripe`、`github`、`standard_webhooks`），可改头名的配置删除：
+
+| 改动 | 迁移 |
+|---|---|
+| `webhooks.<name>.signature_header` 与 `timestamp_header` 删除，写了时配置校验以未知字段失败 | 删掉这两个键；对方是 Stripe、GitHub 或 Standard Webhooks 时改写 `scheme` |
+| `kxed` 格式的头名由 `Webhook-Signature`、`Webhook-Timestamp` 改为 `Kxed-Signature`、`Kxed-Timestamp`，不再与 Standard Webhooks 撞名 | 自己写的发送方改发新头名；发送方是 kxed 应用时随升级一起改 |
+| `kxed` 以外的格式必须写 `webhooks.<name>.secret`，缺了 `config check` 与启动失败；只有 `kxed` 格式在没写时从 `app.key` 派生 | 为每个第三方来源配置对方给的签名密钥；两个不同应用之间配显式 `secret`，不再为此共用 `app.key` |
+| `Webhook::new(secret)` 改为 `Webhook::new(scheme, secret)`，返回 `Result<Webhook, InvalidWebhookSecret>` | 原来的调用写成 `Webhook::new(WebhookScheme::Kxed, secret)?` |
+
+```bash
+rg -n 'signature_header|timestamp_header|SIGNATURE_HEADER|TIMESTAMP_HEADER|Webhook-Signature|Webhook-Timestamp|Webhook::new\(' -g '*.rs' -g '*.toml' -g '*.yaml' -g '*.env'
+```
+
+改前，对方是 Stripe 时只能改头名，签名格式对不上，回调全部 403：
+
+```toml
+[webhooks.billing]
+signature_header = "Stripe-Signature"
+```
+
+改后：
+
+```toml
+[webhooks.billing]
+scheme = "stripe"
+```
+
+密钥照旧放在 `KXED__WEBHOOKS__BILLING__SECRET`，对方轮换时旧值放进 `webhooks.billing.previous_secrets`。

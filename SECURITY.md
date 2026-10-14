@@ -72,11 +72,17 @@ Security 的键取 `unset`（默认）、`peer` 或 `forwarded_headers`；Livece
 
 ### 应用密钥
 
-`app.key` 是应用级主密钥，用于 `Crypto`、签名 URL、签名 token、signed 与 private cookie，按用途派生加密与签名两把子密钥；没有显式配置时，session cookie 的保护 key 与 Fly TOTP 的加密密钥也从它按用途派生，随 `app.previous_keys` 一起轮换，见 [密钥派生](crates/core/src/crypto/README.md#密钥派生)。`config show` 显示 `<redacted>`，配置错误不回显原值。签名 token 的载荷对持有者可见，需要保密的内容用 `encrypt_json`。`Cookies::add` 系列缺省带 `Secure`（`app.url` 写明 `http://` 时不带）；`add_signed` 与 `add_private` 把 `Max-Age` 或 `Expires` 算出的到期时刻写进签名或密文，过期值读不出。
+`app.key` 是应用级主密钥，用于 `Crypto`、签名 URL、签名 token、signed 与 private cookie，按用途派生加密与签名两把子密钥；没有显式配置时，session cookie 的保护 key、Fly TOTP 的加密密钥、Livecell 上传 token 的 MAC 密钥与 `kxed` 格式 webhook 的 HMAC 密钥也从它按用途派生，随 `app.previous_keys` 一起轮换，见 [密钥派生](crates/core/src/crypto/README.md#密钥派生)。`config show` 显示 `<redacted>`，配置错误不回显原值。签名 token 的载荷对持有者可见，需要保密的内容用 `encrypt_json`。`Cookies::add` 系列缺省带 `Secure`（`app.url` 写明 `http://` 时不带）；`add_signed` 与 `add_private` 把 `Max-Age` 或 `Expires` 算出的到期时刻写进签名或密文，过期值读不出。
 
 泄露时换新 key，旧 key 不放进 `app.previous_keys`，滚动重启；此后旧 key 签发的全部内容失效。计划内的轮换步骤见 [crypto README](crates/core/src/crypto/README.md#轮换)。
 
 签名 URL 的签名不覆盖 scheme 与 Host，同一组 `app.key` 的任一部署都认同一条链接；不同环境（测试、生产）要用不同的 `app.key`。签名 URL 带 `expires` 时只在期限内有效，不带时永久有效，退订、邀请这类链接都应给出 TTL。
+
+`app.key` 只属于一个应用，不在两个应用之间共用：共用后一个应用被攻破，另一个的 cookie、签名 URL、加密数据与派生密钥一起失效。两个应用之间的 webhook 配同一个显式 `webhooks.<name>.secret`。
+
+### 入站 webhook
+
+`VerifiedWebhook<S>` 按 `webhooks.<name>.scheme` 校验 Stripe、GitHub、Standard Webhooks 或 kxed 自有格式的 HMAC-SHA256 签名，常量时间比较，验过之前不解码 body；第三方格式的密钥必须显式配置，缺失或解不开时预检与启动都失败。带时间戳的格式拒绝与本机相差超过 5 分钟的请求，窗口内的重放不拦截，handler 按事件 id 去重；GitHub 格式没有时间戳，重放只能按 `X-GitHub-Delivery` 去重。对方轮换密钥时旧值放进 `previous_secrets`，过渡期结束后删掉。格式见 [SPEC 的加密与签名](docs/SPEC.md#加密与签名)。
 
 ### 对象级授权与租户作用域
 

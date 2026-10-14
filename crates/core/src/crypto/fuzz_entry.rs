@@ -1,10 +1,10 @@
 //! fuzz target `app_signed_token` 的入口，首字节选被测的解码面：`1` 是 `path?query`，`2` 是 `decrypt` 的密文，
 //! `3` 与 `4` 是 `name`、`0` 字节与 private、signed cookie 的值，其余是 `purpose`、`0` 字节与 token。
-//! `webhook_signature` 的入口是 [`webhook`]：时间戳头、`0` 字节、签名头、`0` 字节、原始 body。
+//! `webhook_signature` 的入口是 [`webhook`]：首字节对 4 取余选签名格式，其后是该格式的各个头值与原始 body，用 `0` 字节分隔。
 
 use super::cookies::{opened_value, sealed_value, signed_value, verified_value};
 use super::key::Keyring;
-use super::{AppKey, Crypto, Signer, Webhook, WEBHOOK_TOLERANCE};
+use super::{AppKey, Crypto, Signer, Webhook, WebhookScheme, WEBHOOK_TOLERANCE};
 use axum::http::{HeaderMap, HeaderValue};
 use std::time::Duration;
 
@@ -133,54 +133,72 @@ pub fn seeds() -> Vec<Vec<u8>> {
     ]
 }
 
-const WEBHOOK_SECRET: &str = "fuzz webhook secret";
+const WEBHOOK_SCHEMES: [WebhookScheme; 4] = [
+    WebhookScheme::Kxed,
+    WebhookScheme::Stripe,
+    WebhookScheme::Github,
+    WebhookScheme::StandardWebhooks,
+];
 
-/// 验过的输入时间戳必须在窗口内，用同一时间戳重签后得到的头必须再验过；其余输入只要求不 panic。
+fn fuzz_webhook(scheme: WebhookScheme) -> Webhook {
+    let secret = match scheme {
+        WebhookScheme::StandardWebhooks => "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw",
+        _ => "fuzz webhook secret",
+    };
+    Webhook::new(scheme, secret).expect("fixed fuzz secret")
+}
+
+/// 验过的输入用同一签发时刻与 id 重签后必须再验过，带时间戳的格式签发时刻必须在窗口内；其余输入只要求不 panic。
 pub fn webhook(data: &[u8]) -> bool {
-    let mut parts = data.splitn(3, |byte| *byte == 0);
-    let (Some(timestamp), Some(signature), Some(body)) = (parts.next(), parts.next(), parts.next())
-    else {
+    let Some((&selector, rest)) = data.split_first() else {
         return false;
     };
-    let (Ok(timestamp), Ok(signature)) = (
-        HeaderValue::from_bytes(timestamp),
-        HeaderValue::from_bytes(signature),
-    ) else {
-        return false;
-    };
+    let scheme = WEBHOOK_SCHEMES[usize::from(selector) % WEBHOOK_SCHEMES.len()];
+    let names = scheme.headers();
+    let mut parts = rest.splitn(names.len() + 1, |byte| *byte == 0);
     let mut headers = HeaderMap::new();
-    headers.insert("webhook-timestamp", timestamp);
-    headers.insert("webhook-signature", signature);
-    let webhook = Webhook::new(WEBHOOK_SECRET);
-    if webhook.verify_at(&headers, body, FUZZ_NOW).is_err() {
-        return false;
+    for name in names {
+        let Some(Ok(value)) = parts.next().map(HeaderValue::from_bytes) else {
+            return false;
+        };
+        headers.insert(*name, value);
     }
-    let issued: u64 = headers["webhook-timestamp"]
-        .to_str()
-        .ok()
-        .and_then(|text| text.parse().ok())
-        .expect("a verified timestamp is decimal");
-    assert!(issued.abs_diff(FUZZ_NOW) <= WEBHOOK_TOLERANCE.as_secs());
-    let again = webhook.sign_at(body, issued);
-    assert_eq!(webhook.verify_at(&again, body, FUZZ_NOW), Ok(()));
+    let Some(body) = parts.next() else {
+        return false;
+    };
+    let webhook = fuzz_webhook(scheme);
+    let Ok(issued) = webhook.verify_at(&headers, body, FUZZ_NOW) else {
+        return false;
+    };
+    if let Some(issued) = issued {
+        assert!(issued.abs_diff(FUZZ_NOW) <= WEBHOOK_TOLERANCE.as_secs());
+    }
+    let id = headers
+        .get("webhook-id")
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default();
+    let again = webhook.sign_at(body, issued.unwrap_or(FUZZ_NOW), id);
+    assert_eq!(webhook.verify_at(&again, body, FUZZ_NOW), Ok(issued));
     true
 }
 
-/// 合法种子：JSON body 与空 body 各一个。
+/// 合法种子：每种签名格式的 JSON body 与空 body 各一个。
 pub fn webhook_seeds() -> Vec<Vec<u8>> {
-    let webhook = Webhook::new(WEBHOOK_SECRET);
-    [&br#"{"id":"evt_1","type":"invoice.paid"}"#[..], b""]
-        .into_iter()
-        .map(|body| {
-            let headers = webhook.sign_at(body, FUZZ_NOW);
-            let mut seed = headers["webhook-timestamp"].as_bytes().to_vec();
-            seed.push(0);
-            seed.extend_from_slice(headers["webhook-signature"].as_bytes());
-            seed.push(0);
+    let mut seeds = Vec::new();
+    for (selector, scheme) in (0u8..).zip(WEBHOOK_SCHEMES) {
+        let webhook = fuzz_webhook(scheme);
+        for body in [&br#"{"id":"evt_1","type":"invoice.paid"}"#[..], b""] {
+            let headers = webhook.sign_at(body, FUZZ_NOW, "msg_fuzz");
+            let mut seed = vec![selector];
+            for name in scheme.headers() {
+                seed.extend_from_slice(headers[*name].as_bytes());
+                seed.push(0);
+            }
             seed.extend_from_slice(body);
-            seed
-        })
-        .collect()
+            seeds.push(seed);
+        }
+    }
+    seeds
 }
 
 #[cfg(test)]
@@ -200,7 +218,7 @@ mod tests {
     #[test]
     fn every_webhook_seed_verifies_and_a_changed_body_does_not() {
         let seeds = super::webhook_seeds();
-        assert_eq!(seeds.len(), 2);
+        assert_eq!(seeds.len(), 8);
         for seed in &seeds {
             assert!(super::webhook(seed), "{seed:?}");
         }

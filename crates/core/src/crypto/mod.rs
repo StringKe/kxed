@@ -30,7 +30,10 @@ pub use cookies::{Cookie, CookieFuture, CookieLayer, CookieService, Cookies, Sam
 pub use key::{AppKey, AppKeyError, MIN_APP_KEY_BYTES};
 pub use layer::{require_signature, RequireSignature, RequireSignatureLayer};
 pub use signer::{SignatureError, Signer};
-pub use webhook::{VerifiedWebhook, Webhook, WebhookSource, WebhooksConfig, WEBHOOK_TOLERANCE};
+pub use webhook::{
+    InvalidWebhookSecret, VerifiedWebhook, Webhook, WebhookScheme, WebhookSource, WebhooksConfig,
+    WEBHOOK_TOLERANCE,
+};
 
 use crate::{AppCtx, AppErr};
 use std::sync::Arc;
@@ -42,7 +45,7 @@ pub trait AppCtxCrypto {
 
     fn signer(&self) -> Result<Signer, AppErr>;
 
-    /// 来源 `S` 的验签与签名句柄，密钥与头名按配置 `webhooks.<S::NAME>`。
+    /// 来源 `S` 的验签与签名句柄，签名格式与密钥按配置 `webhooks.<S::NAME>`。
     fn webhook<S: WebhookSource>(&self) -> Result<Webhook, AppErr>;
 }
 

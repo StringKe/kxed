@@ -3,7 +3,7 @@ use crate::crypto::{AppCtxCrypto, MIN_APP_KEY_BYTES};
 use crate::plugin::AppState;
 use crate::{AppErrCode, ConfigLoader, ConfigRepository, RequestContext, StatusCode};
 use axum::body::Body;
-use axum::http::Request;
+use axum::http::{HeaderValue, Request};
 use axum::routing::post;
 use axum::Router;
 use base64::engine::general_purpose::STANDARD;
@@ -11,13 +11,18 @@ use base64::Engine;
 use std::fs;
 use tower::ServiceExt;
 
-const AT: u64 = 1_800_000_000;
-const BODY: &[u8] = br#"{"id":"evt_1","type":"invoice.paid"}"#;
+pub(super) const AT: u64 = 1_800_000_000;
+pub(super) const BODY: &[u8] = br#"{"id":"evt_1","type":"invoice.paid"}"#;
+const ID: &str = "msg_1";
 
 struct Billing;
 
 impl WebhookSource for Billing {
     const NAME: &'static str = "billing";
+}
+
+fn kxed(secret: &str) -> Webhook {
+    Webhook::new(WebhookScheme::Kxed, secret).unwrap()
 }
 
 fn app_key(byte: u8) -> String {
@@ -30,7 +35,7 @@ fn context(repository: ConfigRepository) -> AppCtx {
     AppCtx::new(state)
 }
 
-fn configured(overrides: &[(&str, &str)]) -> AppCtx {
+pub(super) fn configured(overrides: &[(&str, &str)]) -> AppCtx {
     let mut loader = ConfigLoader::testing();
     for (path, value) in overrides {
         loader = loader.with_override(path, *value).unwrap();
@@ -43,8 +48,8 @@ fn header(headers: &HeaderMap, name: &str) -> String {
 }
 
 #[test]
-fn signature_is_hmac_sha256_over_timestamp_dot_body_in_two_headers() {
-    let headers = Webhook::new("shared secret").sign_at(BODY, AT);
+fn kxed_signature_is_hmac_sha256_over_timestamp_dot_body_in_two_headers() {
+    let headers = kxed("shared secret").sign_at(BODY, AT, ID);
     let expected = Hmac::<Sha256>::new_from_slice(b"shared secret")
         .unwrap()
         .chain_update(format!("{AT}.").as_bytes())
@@ -52,30 +57,30 @@ fn signature_is_hmac_sha256_over_timestamp_dot_body_in_two_headers() {
         .finalize()
         .into_bytes();
     assert_eq!(
-        header(&headers, "webhook-signature"),
+        header(&headers, "kxed-signature"),
         format!("sha256={}", const_hex::encode(expected))
     );
-    assert_eq!(header(&headers, "webhook-timestamp"), AT.to_string());
+    assert_eq!(header(&headers, "kxed-timestamp"), AT.to_string());
     assert_eq!(headers.len(), 2);
 }
 
 #[test]
 fn verify_rejects_tampered_body_timestamp_foreign_secret_and_malformed_headers() {
-    let webhook = Webhook::new("shared secret");
-    let headers = webhook.sign_at(BODY, AT);
-    assert_eq!(webhook.verify_at(&headers, BODY, AT), Ok(()));
+    let webhook = kxed("shared secret");
+    let headers = webhook.sign_at(BODY, AT, ID);
+    assert_eq!(webhook.verify_at(&headers, BODY, AT), Ok(Some(AT)));
     let invalid = Err(SignatureError::Invalid);
     assert_eq!(webhook.verify_at(&headers, b"{}", AT), invalid);
-    assert_eq!(Webhook::new("other").verify_at(&headers, BODY, AT), invalid);
+    assert_eq!(kxed("other").verify_at(&headers, BODY, AT), invalid);
     let mut shifted = headers.clone();
-    shifted.insert("webhook-timestamp", HeaderValue::from(AT + 1));
+    shifted.insert("kxed-timestamp", HeaderValue::from(AT + 1));
     assert_eq!(webhook.verify_at(&shifted, BODY, AT), invalid);
-    for missing in ["webhook-signature", "webhook-timestamp"] {
+    for missing in ["kxed-signature", "kxed-timestamp"] {
         let mut partial = headers.clone();
         partial.remove(missing);
         assert_eq!(webhook.verify_at(&partial, BODY, AT), invalid, "{missing}");
     }
-    let signature = header(&headers, "webhook-signature");
+    let signature = header(&headers, "kxed-signature");
     for malformed in [
         signature.trim_start_matches("sha256=").to_owned(),
         signature.replace("sha256=", "sha1="),
@@ -83,7 +88,7 @@ fn verify_rejects_tampered_body_timestamp_foreign_secret_and_malformed_headers()
         signature[..signature.len() - 2].to_owned(),
     ] {
         let mut changed = headers.clone();
-        changed.insert("webhook-signature", malformed.parse().unwrap());
+        changed.insert("kxed-signature", malformed.parse().unwrap());
         assert_eq!(
             webhook.verify_at(&changed, BODY, AT),
             invalid,
@@ -91,17 +96,21 @@ fn verify_rejects_tampered_body_timestamp_foreign_secret_and_malformed_headers()
         );
     }
     let mut doubled = headers.clone();
-    doubled.append("webhook-signature", signature.parse().unwrap());
+    doubled.append("kxed-signature", signature.parse().unwrap());
     assert_eq!(webhook.verify_at(&doubled, BODY, AT), invalid);
 }
 
 #[test]
 fn timestamps_outside_the_tolerance_on_either_side_are_expired() {
-    let webhook = Webhook::new("shared secret");
-    let headers = webhook.sign_at(BODY, AT);
+    let webhook = kxed("shared secret");
+    let headers = webhook.sign_at(BODY, AT, ID);
     let tolerance = WEBHOOK_TOLERANCE.as_secs();
     for now in [AT - tolerance, AT + tolerance] {
-        assert_eq!(webhook.verify_at(&headers, BODY, now), Ok(()), "{now}");
+        assert_eq!(
+            webhook.verify_at(&headers, BODY, now),
+            Ok(Some(AT)),
+            "{now}"
+        );
     }
     for now in [AT - tolerance - 1, AT + tolerance + 1] {
         assert_eq!(
@@ -115,36 +124,47 @@ fn timestamps_outside_the_tolerance_on_either_side_are_expired() {
 }
 
 #[test]
-fn configured_secret_and_header_names_replace_the_defaults() {
+fn configured_secret_replaces_the_derived_key_and_previous_secrets_still_verify() {
     let ctx = configured(&[
         ("app.key", app_key(1).as_str()),
-        ("webhooks.billing.secret", "whsec_shared"),
-        ("webhooks.billing.signature_header", "X-Billing-Signature"),
-        ("webhooks.billing.timestamp_header", "X-Billing-Timestamp"),
+        ("webhooks.billing.secret", "whsec_new"),
     ]);
     let webhook = ctx.webhook::<Billing>().unwrap();
-    let headers = webhook.sign_at(BODY, AT);
-    assert!(headers.contains_key("x-billing-signature"));
-    assert!(headers.contains_key("x-billing-timestamp"));
+    assert_eq!(webhook.scheme(), WebhookScheme::Kxed);
+    let issued = webhook.sign_at(BODY, AT, ID);
     assert_eq!(
-        header(&headers, "x-billing-signature"),
-        header(
-            &Webhook::new("whsec_shared").sign_at(BODY, AT),
-            "webhook-signature"
-        )
+        header(&issued, "kxed-signature"),
+        header(&kxed("whsec_new").sign_at(BODY, AT, ID), "kxed-signature")
     );
     let derived = configured(&[("app.key", app_key(1).as_str())]);
-    let derived_headers = derived.webhook::<Billing>().unwrap().sign_at(BODY, AT);
+    let derived_headers = derived.webhook::<Billing>().unwrap().sign_at(BODY, AT, ID);
     assert_ne!(
-        header(&derived_headers, "webhook-signature"),
-        header(&headers, "x-billing-signature")
+        header(&derived_headers, "kxed-signature"),
+        header(&issued, "kxed-signature")
+    );
+    let rotated = context(
+        ConfigLoader::testing()
+            .with_override("webhooks.billing.secret", "whsec_next")
+            .unwrap()
+            .with_override("webhooks.billing.previous_secrets", vec!["whsec_new"])
+            .unwrap()
+            .load()
+            .unwrap(),
+    )
+    .webhook::<Billing>()
+    .unwrap();
+    assert_eq!(rotated.verify_at(&issued, BODY, AT), Ok(Some(AT)));
+    let signed_by_rotated = rotated.sign_at(BODY, AT, ID);
+    assert_eq!(
+        kxed("whsec_next").verify_at(&signed_by_rotated, BODY, AT),
+        Ok(Some(AT))
     );
 }
 
 #[test]
 fn derived_secrets_follow_app_key_rotation_and_fail_closed_without_any_key() {
     let old = configured(&[("app.key", app_key(1).as_str())]);
-    let issued = old.webhook::<Billing>().unwrap().sign_at(BODY, AT);
+    let issued = old.webhook::<Billing>().unwrap().sign_at(BODY, AT, ID);
     let other = configured(&[("app.key", app_key(2).as_str())]);
     let rejected = other.webhook::<Billing>().unwrap();
     assert_eq!(
@@ -160,7 +180,7 @@ fn derived_secrets_follow_app_key_rotation_and_fail_closed_without_any_key() {
     let rotated = context(loader.load().unwrap())
         .webhook::<Billing>()
         .unwrap();
-    assert_eq!(rotated.verify_at(&issued, BODY, AT), Ok(()));
+    assert_eq!(rotated.verify_at(&issued, BODY, AT), Ok(Some(AT)));
     let error = configured(&[]).webhook::<Billing>().unwrap_err();
     assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
     assert_eq!(error.code(), Some("app_key_missing"));
@@ -172,30 +192,49 @@ fn derived_secrets_follow_app_key_rotation_and_fail_closed_without_any_key() {
 }
 
 #[test]
-fn invalid_header_names_fail_the_same_way_in_preflight_and_at_use_without_echoing_secrets() {
+fn bad_source_config_fails_the_same_way_in_preflight_and_at_use_without_echoing_secrets() {
     let check = crate::section_checks()
         .into_iter()
         .find(|check| check.namespace == "webhooks")
         .unwrap();
     assert!(check.owners.is_empty());
-    for (path, value) in [
-        ("webhooks.billing.signature_header", "bad header"),
-        ("webhooks.billing.timestamp_header", "webhook-signature"),
-    ] {
-        let repository = ConfigLoader::testing()
-            .with_override("webhooks.billing.secret", "whsec_do_not_echo")
+    let secret = |loader: ConfigLoader, value: &str| {
+        loader
+            .with_override("webhooks.billing.secret", value)
             .unwrap()
-            .with_override(path, value)
+    };
+    let scheme = |value: &str| {
+        ConfigLoader::testing()
+            .with_override("webhooks.billing.scheme", value)
             .unwrap()
-            .load()
-            .unwrap();
-        let direct = repository.config::<WebhooksConfig>().err().expect(path);
+    };
+    let loaders = [
+        scheme("stripe"),
+        scheme("github"),
+        secret(scheme("paypal"), "whsec_do_not_echo"),
+        secret(scheme("standard_webhooks"), "whsec_do_not_echo!"),
+        secret(
+            ConfigLoader::testing()
+                .with_override("webhooks.billing.signature_header", "X-Billing-Signature")
+                .unwrap(),
+            "whsec_do_not_echo",
+        ),
+        ConfigLoader::testing()
+            .with_override(
+                "webhooks.billing.previous_secrets",
+                vec!["whsec_do_not_echo"],
+            )
+            .unwrap(),
+    ];
+    for loader in loaders {
+        let repository = loader.load().unwrap();
+        let direct = repository
+            .config::<WebhooksConfig>()
+            .err()
+            .expect("rejected");
         let preflight = (check.check)(&repository).unwrap_err();
         assert_eq!(direct.to_string(), preflight.to_string());
-        assert!(
-            !direct.to_string().contains("whsec_do_not_echo"),
-            "{direct}"
-        );
+        assert!(!direct.to_string().contains("do_not_echo"), "{direct}");
         let error = context(repository).webhook::<Billing>().unwrap_err();
         assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
     }
@@ -207,7 +246,7 @@ fn environment_secret_overrides_the_config_file() {
     fs::create_dir(root.path().join("config")).unwrap();
     fs::write(
         root.path().join("config/webhooks.toml"),
-        "[billing]\nsecret = \"from-file\"\n",
+        "[billing]\nscheme = \"stripe\"\nsecret = \"from-file\"\n",
     )
     .unwrap();
     fs::write(
@@ -222,8 +261,11 @@ fn environment_secret_overrides_the_config_file() {
         .load()
         .unwrap();
     let webhook = context(repository).webhook::<Billing>().unwrap();
-    let issued = Webhook::new("from-env").sign_at(BODY, AT);
-    assert_eq!(webhook.verify_at(&issued, BODY, AT), Ok(()));
+    assert_eq!(webhook.scheme(), WebhookScheme::Stripe);
+    let issued = Webhook::new(WebhookScheme::Stripe, "from-env")
+        .unwrap()
+        .sign_at(BODY, AT, ID);
+    assert_eq!(webhook.verify_at(&issued, BODY, AT), Ok(Some(AT)));
 }
 
 async fn receive(hook: VerifiedWebhook<Billing>) -> Result<String, AppErr> {
@@ -231,7 +273,11 @@ async fn receive(hook: VerifiedWebhook<Billing>) -> Result<String, AppErr> {
     Ok(event["type"].as_str().unwrap_or_default().to_owned())
 }
 
-async fn deliver(ctx: &AppCtx, headers: HeaderMap, body: &'static [u8]) -> (StatusCode, String) {
+pub(super) async fn deliver(
+    ctx: &AppCtx,
+    headers: HeaderMap,
+    body: &'static [u8],
+) -> (StatusCode, String) {
     let mut request = Request::post("/hooks/billing")
         .body(Body::from(body))
         .unwrap();
@@ -256,7 +302,7 @@ async fn deliver(ctx: &AppCtx, headers: HeaderMap, body: &'static [u8]) -> (Stat
 #[tokio::test]
 async fn verified_webhook_extractor_admits_signed_bodies_and_rejects_the_rest() {
     let ctx = configured(&[("webhooks.billing.secret", "whsec_shared")]);
-    let sender = Webhook::new("whsec_shared");
+    let sender = kxed("whsec_shared");
     assert_eq!(
         deliver(&ctx, sender.sign(BODY), BODY).await,
         (StatusCode::OK, "invoice.paid".to_owned())
@@ -265,7 +311,7 @@ async fn verified_webhook_extractor_admits_signed_bodies_and_rejects_the_rest() 
     let tampered: &[u8] = br#"{"id":"evt_1","type":"invoice.void"}"#;
     assert_eq!(deliver(&ctx, sender.sign(BODY), tampered).await, rejected);
     assert_eq!(deliver(&ctx, HeaderMap::new(), BODY).await, rejected);
-    let stale = sender.sign_at(BODY, unix_now() - WEBHOOK_TOLERANCE.as_secs() - 60);
+    let stale = sender.sign_at(BODY, unix_now() - WEBHOOK_TOLERANCE.as_secs() - 60, ID);
     assert_eq!(deliver(&ctx, stale, BODY).await, rejected);
     let not_json: &[u8] = b"not json";
     assert_eq!(

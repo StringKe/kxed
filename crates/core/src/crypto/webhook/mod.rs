@@ -1,19 +1,23 @@
-//! 入站 webhook 验签与出站签名：HMAC-SHA256 覆盖 `{timestamp}.{body}`，签名头写 `sha256=<hex>`，
-//! 时间戳头是 Unix 秒，与本机时间相差超过 [`WEBHOOK_TOLERANCE`] 的请求按过期拒绝。格式见 `crypto/README.md`。
+//! 入站 webhook 验签与出站签名：按来源的 [`WebhookScheme`] 解析签名头，HMAC-SHA256 覆盖原始 body，
+//! 带时间戳的格式与本机时间相差超过 [`WEBHOOK_TOLERANCE`] 按过期拒绝。格式见 `crypto/README.md`。
 
 mod config;
 mod extract;
+mod scheme;
 
+#[cfg(test)]
+mod scheme_tests;
 #[cfg(test)]
 mod tests;
 
 pub use config::WebhooksConfig;
 pub use extract::VerifiedWebhook;
+pub use scheme::WebhookScheme;
 
 use super::signer::{unix_now, SignatureError};
 use super::AppConfig;
-use crate::{AppCtx, AppErr, ExposeSecret};
-use axum::http::{HeaderMap, HeaderName, HeaderValue};
+use crate::{AppCtx, AppErr};
+use axum::http::HeaderMap;
 use hmac::{Hmac, KeyInit, Mac};
 use sha2::Sha256;
 use std::fmt;
@@ -22,129 +26,111 @@ use std::time::Duration;
 
 /// 时间戳与本机时间允许的偏差，前后都算；窗口内的重放由业务按事件 id 去重。
 pub const WEBHOOK_TOLERANCE: Duration = Duration::from_secs(300);
-const SCHEME: &str = "sha256=";
 const DERIVED_SECRET_BYTES: usize = 32;
 const MAX_TIMESTAMP_DIGITS: usize = 20;
 
-/// 一个 webhook 来源：`NAME` 选配置 `webhooks.<NAME>`，没写 `secret` 时也是从 `app.key` 派生密钥的用途。
+/// 一个 webhook 来源：`NAME` 选配置 `webhooks.<NAME>`，也是 `kxed` 格式从 `app.key` 派生密钥的用途。
 pub trait WebhookSource: Send + Sync + 'static {
     const NAME: &'static str;
 }
 
-/// 一个来源的密钥与头名。第一把密钥签发，全部密钥用来验证。
+/// 密钥为空，或 `standard_webhooks` 的密钥去掉 `whsec_` 后不是 base64。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("webhook secret must be non-empty; a standard_webhooks secret must be base64 after the optional `whsec_` prefix")]
+pub struct InvalidWebhookSecret;
+
+/// 一个来源的签名格式与密钥。第一把密钥签发，全部密钥用来验证。
 #[derive(Clone)]
 pub struct Webhook {
+    scheme: WebhookScheme,
     secrets: Arc<[Box<[u8]>]>,
-    signature_header: HeaderName,
-    timestamp_header: HeaderName,
 }
 
 impl fmt::Debug for Webhook {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
             .debug_struct("Webhook")
+            .field("scheme", &self.scheme)
             .field("secrets", &"[redacted]")
-            .field("signature_header", &self.signature_header)
-            .field("timestamp_header", &self.timestamp_header)
             .finish()
     }
 }
 
 impl Webhook {
-    /// 用对方给的共享密钥，头名取缺省的 `Webhook-Signature` 与 `Webhook-Timestamp`。
-    pub fn new(secret: impl AsRef<[u8]>) -> Self {
-        Self::with_secrets(
-            vec![secret.as_ref().into()],
-            config::signature_header(),
-            config::timestamp_header(),
-        )
+    /// 用对方给的密钥原文建一个 `scheme` 格式的句柄，多用于测试里模拟对方投递。
+    pub fn new(scheme: WebhookScheme, secret: &str) -> Result<Self, InvalidWebhookSecret> {
+        let key = scheme.key(secret).ok_or(InvalidWebhookSecret)?;
+        Ok(Self::with_secrets(scheme, vec![key]))
     }
 
-    fn with_secrets(
-        secrets: Vec<Box<[u8]>>,
-        signature_header: HeaderName,
-        timestamp_header: HeaderName,
-    ) -> Self {
+    fn with_secrets(scheme: WebhookScheme, secrets: Vec<Box<[u8]>>) -> Self {
         Self {
+            scheme,
             secrets: secrets.into(),
-            signature_header,
-            timestamp_header,
         }
     }
 
-    /// 给出站请求签名，返回要附加的签名头与时间戳头。
+    pub fn scheme(&self) -> WebhookScheme {
+        self.scheme
+    }
+
+    /// 按本格式给出站请求签名，返回要附加的头；`standard_webhooks` 另生成一个随机的 `webhook-id`。
     pub fn sign(&self, body: &[u8]) -> HeaderMap {
-        self.sign_at(body, unix_now())
+        self.sign_at(body, unix_now(), &message_id())
     }
 
-    /// 校验原始 body 与两个头；先验签名再看时间窗，时间戳不能被改写来延长有效期。
+    /// 校验原始 body 与签名头；先验签名再看时间窗，时间戳不能被改写来延长有效期。
     pub fn verify(&self, headers: &HeaderMap, body: &[u8]) -> Result<(), SignatureError> {
-        self.verify_at(headers, body, unix_now())
+        self.verify_at(headers, body, unix_now()).map(drop)
     }
 
-    pub(in crate::crypto) fn sign_at(&self, body: &[u8], timestamp: u64) -> HeaderMap {
+    pub(in crate::crypto) fn sign_at(&self, body: &[u8], timestamp: u64, id: &str) -> HeaderMap {
         let timestamp = timestamp.to_string();
-        let tag = mac(&self.secrets[0], &timestamp, body)
-            .finalize()
-            .into_bytes();
-        let signature = format!("{SCHEME}{}", const_hex::encode(tag));
-        let mut headers = HeaderMap::with_capacity(2);
-        headers.insert(
-            self.signature_header.clone(),
-            HeaderValue::try_from(signature).expect("hex signature is a valid header value"),
-        );
-        headers.insert(
-            self.timestamp_header.clone(),
-            HeaderValue::try_from(timestamp).expect("decimal timestamp is a valid header value"),
-        );
-        headers
+        let prefix = self.scheme.signed_prefix(&timestamp, id);
+        let tag = mac(&self.secrets[0], &prefix, body).finalize().into_bytes();
+        self.scheme.signed_headers(&timestamp, id, &tag)
     }
 
+    /// 验过时返回签发时刻；`github` 格式没有时间戳，返回 `None`。
     pub(in crate::crypto) fn verify_at(
         &self,
         headers: &HeaderMap,
         body: &[u8],
         now: u64,
-    ) -> Result<(), SignatureError> {
-        let timestamp = single(headers, &self.timestamp_header)?;
-        let tag = single(headers, &self.signature_header)?
-            .strip_prefix(SCHEME)
-            .and_then(|hex| const_hex::decode_to_array::<_, 32>(hex).ok())
-            .ok_or(SignatureError::Invalid)?;
-        if !self
-            .secrets
-            .iter()
-            .any(|secret| mac(secret, timestamp, body).verify_slice(&tag).is_ok())
-        {
+    ) -> Result<Option<u64>, SignatureError> {
+        let signed = self.scheme.parse(headers)?;
+        let matched = self.secrets.iter().any(|secret| {
+            let mac = mac(secret, &signed.prefix, body);
+            signed
+                .tags
+                .iter()
+                .any(|tag| mac.clone().verify_slice(tag).is_ok())
+        });
+        if !matched {
             return Err(SignatureError::Invalid);
         }
+        let Some(timestamp) = signed.timestamp else {
+            return Ok(None);
+        };
         let issued = parse_timestamp(timestamp).ok_or(SignatureError::Invalid)?;
         if issued.abs_diff(now) > WEBHOOK_TOLERANCE.as_secs() {
             return Err(SignatureError::Expired);
         }
-        Ok(())
+        Ok(Some(issued))
     }
 }
 
-/// `webhooks.<NAME>.secret` 写了只用它；没写时从 `app.key` 与 `app.previous_keys` 按用途 `webhook <NAME>` 派生，两者都没有返回 500 `app_key_missing`。
+/// 写了 `webhooks.<NAME>.secret` 时用它与 `previous_secrets`；`kxed` 格式没写时从 `app.key` 与 `app.previous_keys`
+/// 按用途 `webhook <NAME>` 派生，两者都没有返回 500 `app_key_missing`。其他格式缺密钥在配置校验时就失败。
 pub(super) fn resolve<S: WebhookSource>(ctx: &AppCtx) -> Result<Webhook, AppErr> {
     let webhooks = ctx.config::<WebhooksConfig>().map_err(AppErr::internal)?;
     let source = webhooks.source(S::NAME);
-    let signature_header = source.map_or_else(config::signature_header, |source| {
-        source.signature_header.clone()
-    });
-    let timestamp_header = source.map_or_else(config::timestamp_header, |source| {
-        source.timestamp_header.clone()
-    });
-    let secrets = match source.and_then(|source| source.secret.as_ref()) {
-        Some(secret) => vec![secret.expose_secret().as_bytes().into()],
-        None => derived_secrets(ctx, S::NAME)?,
+    let scheme = source.map_or(WebhookScheme::Kxed, |source| source.scheme);
+    let secrets = match source.map(|source| source.keys()) {
+        Some(keys) if !keys.is_empty() => keys,
+        _ => derived_secrets(ctx, S::NAME)?,
     };
-    Ok(Webhook::with_secrets(
-        secrets,
-        signature_header,
-        timestamp_header,
-    ))
+    Ok(Webhook::with_secrets(scheme, secrets))
 }
 
 fn derived_secrets(ctx: &AppCtx, name: &str) -> Result<Vec<Box<[u8]>>, AppErr> {
@@ -167,21 +153,17 @@ fn derived_secrets(ctx: &AppCtx, name: &str) -> Result<Vec<Box<[u8]>>, AppErr> {
     Ok(secrets)
 }
 
-fn mac(secret: &[u8], timestamp: &str, body: &[u8]) -> Hmac<Sha256> {
+fn mac(secret: &[u8], prefix: &str, body: &[u8]) -> Hmac<Sha256> {
     Hmac::<Sha256>::new_from_slice(secret)
         .expect("HMAC accepts keys of any length")
-        .chain_update(timestamp.as_bytes())
-        .chain_update(b".")
+        .chain_update(prefix.as_bytes())
         .chain_update(body)
 }
 
-/// 同名头出现多次时拒绝，不猜哪一个是发送方写的。
-fn single<'h>(headers: &'h HeaderMap, name: &HeaderName) -> Result<&'h str, SignatureError> {
-    let mut values = headers.get_all(name).iter();
-    match (values.next(), values.next()) {
-        (Some(value), None) => value.to_str().map_err(|_| SignatureError::Invalid),
-        _ => Err(SignatureError::Invalid),
-    }
+fn message_id() -> String {
+    let mut bytes = [0; 16];
+    getrandom::fill(&mut bytes).expect("operating system random source");
+    format!("msg_{}", const_hex::encode(bytes))
 }
 
 /// 只收十进制数字，`+5` 与前后空白不算时间戳。
