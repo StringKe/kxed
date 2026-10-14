@@ -5557,11 +5557,11 @@ rg -n 'add_signed|add_private|get_signed|get_private' -g '*.rs'
 
 引入提交：`9d92b960`（2026-10-14）
 
-`kxed::net::channels()` 的连接每秒以 `Initiator::Server` 复查一次建立时的身份，不延长闲置期限。登出、按会话、设备或 `Except` 撤销与闲置到期后，连接退出全部 topic、解除 uid 登记，发出新控制帧 `{"type":"unauthorized"}` 后关闭。认证存储不可用时直接关闭。
+`kxed::net::channels()` 的连接每秒以 `Initiator::Server` 复查一次建立时的身份，不延长闲置期限。登出、按会话、设备或 `Except` 撤销与闲置到期后，连接退出全部 topic、解除 uid 登记，发出新控制帧 `{"type":"unauthorized"}` 后关闭。认证存储不可用（复查超时或报错）时连接保持，连续 3 次复查不可用（约 3 秒）才退出全部 topic 并关闭，这时不发 `unauthorized`，客户端按退避重连并重新认证；存储故障期间按会话撤销因此最多晚约 3 秒生效。规则见 [channels README 的身份复查](../crates/kxed/src/protocol/ws/channels/README.md#身份复查)。
 
-`Sse::new` 与 `Sse::from_topic` 的带身份流在没有事件时也每秒复查，失效时发 `kxed.unauthorized` 后结束，不再等下一个事件。
+`Sse::new` 与 `Sse::from_topic` 的带身份流在没有事件时也每秒复查，身份失效时发 `kxed.unauthorized` 后结束，不再等下一个事件；认证存储不可用按同一宽限处理，连续 3 次不可用才结束流。
 
-成本：每条带认证记录的连接或流每秒读一次认证存储，并调用一次 validator。
+成本：每条带认证记录的连接或流每秒读一次认证存储，并调用一次 validator；存储故障期间这一读取仍每秒发生，宽限只推迟关闭。
 
 ```bash
 rg -n 'KxedChannels|"type"|from_topic' -g '*.js' -g '*.ts' -g '*.rs'
