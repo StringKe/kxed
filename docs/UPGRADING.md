@@ -180,7 +180,7 @@ AuthPlugin::new().with_store(Arc::new(store), validator)
 
 `security.trusted_proxy.policy` 的取值改为 `unset`、`peer`、`forwarded_headers`，默认 `unset`。原 `disabled` 改名 `peer`，写 `disabled` 启动失败并列出合法值。注册了 SecurityPlugin、业务端口绑定在回环之外且取值仍为 `unset` 时启动失败。`unset` 与 `peer` 都按连接对端计 key，带 `X-Forwarded-For`、`X-Real-IP` 或 `Forwarded` 的请求计入 `kxed_security_forwarded_header_ignored_total`。
 
-`livecell.forward.trusted_proxy` 与 `fly.accounts.trusted_proxy` 的取值改为 `inherit`、`peer`、`forwarded_headers`，默认 `inherit`，在 start 期跟随 Security 的取值，未装载 Security 时按连接对端；写 `disabled` 启动失败。
+`livecell.forward.trusted_proxy` 与 `fly.accounts.trusted_proxy` 的取值改为 `inherit`、`peer`、`forwarded_headers`，默认 `inherit`，在 start 期跟随 Security 的取值，未装载 Security 时按连接对端；写 `disabled` 启动失败。这两个键后来删除，现行写法只配 `security.trusted_proxy`，见 [client-ip-source](#client-ip-source)。
 
 ```bash
 rg -n 'trusted_proxy|TRUSTED_PROXY'
@@ -3478,7 +3478,7 @@ rg -n 'FlyAccountPlugin\)>|FlyAccountPlugin::new\(.*\)\.(with_access|guard)' -g 
 
 引入提交：`e6421a6a`（2026-10-11）
 
-`AuthorizationService::authorize` 改为返回 `Result<(), AuthorizationError>`，拒绝时返回新变体 `AuthorizationError::Forbidden`（403、code `forbidden`），handler 写 `.authorize(..).await?` 一步得到 403。原来返回 `Result<bool, AuthorizationError>` 的方法改名为 `allows`，留给需要按结果分支的调用方。
+`AuthorizationService::authorize` 改为返回 `Result<(), AuthorizationError>`，拒绝时返回新变体 `AuthorizationError::Forbidden`（403、code `forbidden`），handler 写 `.authorize(..).await?` 一步得到 403。原来返回 `Result<bool, AuthorizationError>` 的方法改名为 `allows`，留给需要按结果分支的调用方。这两个方法后来改名为 `authorize_path` 与 `allows_path`，返回类型不变，见 [authz-path-methods](#authz-path-methods)。
 
 ```bash
 rg -n '\.authorize\(' -g '*.rs'
@@ -5786,7 +5786,7 @@ rg -n '\.(get|post|request)\([^;]*\)\s*\.send\(\)|acting_as(_on)?\(' -g '*.rs'
 迁移：
 
 - `app.get(path).send().await.unwrap()` 改为 `app.get(path).await`，再在返回值上做断言。要逐块读 SSE 这类流式响应时写 `app.get(path).send().await`，它返回 `reqwest::Response`。
-- `.header`、`.json`、`.body`、`.bearer_auth` 在 `TestRequest` 上写法不变。其他 reqwest 选项写成 `.with(|builder| builder.timeout(..))`。
+- `.header`、`.json`、`.body` 在 `TestRequest` 上写法不变；`TestRequest::bearer_auth` 后来改名 `with_token`，见 [same-names](#same-names)。其他 reqwest 选项写成 `.with(|builder| builder.timeout(..))`。
 - 签名为 `reqwest::RequestBuilder` 的测试辅助函数改为接收和返回 `kxed::testing::TestRequest`。
 - `TestResponse::read(app.get(path).send().await.unwrap()).await` 改为 `app.get(path).await`。
 - `app.acting_as(principal).await?` 与 `.await.unwrap()` 改为 `app.acting_as(principal).await`。要断言签发被拒，直接调用 `AuthSessions::issue_token(principal, LoginOptions::default())`，取 `.err()`。
@@ -5846,16 +5846,16 @@ rg -n '(TaskSettingsError|ArgError|CommandError) \{|Parse(TaskId|CronScheduleId|
 
 引入提交：`f26e69d7`（2026-10-14）、`d91534fc`（2026-10-14）
 
-`VerifiedWebhook<S>` 按 `webhooks.<name>.scheme` 选签名格式（`kxed` 缺省、`stripe`、`github`、`standard_webhooks`），可改头名的配置删除：
+`VerifiedWebhook<S>` 支持四种签名格式（`kxed` 缺省、`stripe`、`github`、`standard_webhooks`），可改头名的配置删除。本节引入时格式由配置 `webhooks.<name>.scheme` 选择，这个键已删除，现行写法是在来源类型上声明 `const SCHEME`，见 [webhook-scheme-registration](#webhook-scheme-registration)；去重改用 `Cache::once`，见 [webhook-once](#webhook-once)：
 
 | 改动 | 迁移 |
 |---|---|
-| `webhooks.<name>.signature_header` 与 `timestamp_header` 删除，写了时配置校验以未知字段失败 | 删掉这两个键；对方是 Stripe、GitHub 或 Standard Webhooks 时改写 `scheme` |
+| `webhooks.<name>.signature_header` 与 `timestamp_header` 删除，写了时配置校验以未知字段失败 | 删掉这两个键；对方是 Stripe、GitHub 或 Standard Webhooks 时在 `impl WebhookSource` 里写 `const SCHEME: WebhookScheme = WebhookScheme::Stripe;` 等 |
 | `kxed` 格式的头名由 `Webhook-Signature`、`Webhook-Timestamp` 改为 `Kxed-Signature`、`Kxed-Timestamp`，不再与 Standard Webhooks 撞名 | 自己写的发送方改发新头名；发送方是 kxed 应用时随升级一起改 |
 | `kxed` 以外的格式必须写 `webhooks.<name>.secret`，缺了 `config check` 与启动失败；只有 `kxed` 格式在没写时从 `app.key` 派生 | 为每个第三方来源配置对方给的签名密钥；两个不同应用之间配显式 `secret`，不再为此共用 `app.key` |
 | `Webhook::new(secret)` 改为 `Webhook::new(scheme, secret)`，返回 `Result<Webhook, InvalidWebhookSecret>` | 原来的调用写成 `Webhook::new(WebhookScheme::Kxed, secret)?` |
 | `WebhookScheme` 加 `#[non_exhaustive]`，crate 外的穷举 `match` 编译失败 | 给 `match scheme` 补一个 `_ =>` 分支 |
-| 文档不再建议按 `X-GitHub-Delivery` 去重：这个头不在签名范围内，重放时可以随意改写 | 改用 `hook.replay_key()` 作去重键，开 `cache` feature 时直接 `ctx.cache()?.first_delivery(&hook).await?` |
+| 文档不再建议按 `X-GitHub-Delivery` 去重：这个头不在签名范围内，重放时可以随意改写 | 改用 `hook.replay_key()` 作去重键，开 `cache` feature 时直接 `ctx.cache()?.once(&hook, async { .. }).await?` |
 
 ```bash
 rg -n 'signature_header|timestamp_header|SIGNATURE_HEADER|TIMESTAMP_HEADER|Webhook-Signature|Webhook-Timestamp|Webhook::new\(|match .*scheme|(?i)x-github-delivery' -g '*.rs' -g '*.toml' -g '*.yaml' -g '*.env'
@@ -5868,11 +5868,17 @@ rg -n 'signature_header|timestamp_header|SIGNATURE_HEADER|TIMESTAMP_HEADER|Webho
 signature_header = "Stripe-Signature"
 ```
 
-改后：
+改后，格式由来源类型声明，配置里不写 `scheme`：
 
-```toml
-[webhooks.billing]
-scheme = "stripe"
+```rust
+struct Billing;
+
+impl WebhookSource for Billing {
+    const NAME: &'static str = "billing";
+    const SCHEME: WebhookScheme = WebhookScheme::Stripe;
+}
+
+App::new().webhook::<Billing>()
 ```
 
 密钥照旧放在 `KXED__WEBHOOKS__BILLING__SECRET`，对方轮换时旧值放进 `webhooks.billing.previous_secrets`。
@@ -6119,8 +6125,8 @@ rg -n 'kxed_task_unexplained_total' -g '*.yaml' -g '*.yml' -g '*.json'
 | 改动 | 迁移 |
 |---|---|
 | `Cache::first_delivery(&hook)` 删除 | `if !cache.first_delivery(&hook).await? { return .. }` 加处理代码，改为 `cache.once(&hook, async { .. }).await?`，返回 `None` 时按重复投递应答；删掉失败分支里的 `invalidate(hook.replay_key())` |
-| `WebhookSource` 新增 `const SCHEME: WebhookScheme`，缺省 `WebhookScheme::Kxed`；格式取它，不再取配置 | 第三方来源在 `impl WebhookSource` 里写 `const SCHEME: WebhookScheme = WebhookScheme::Stripe;` 等；配置里的 `scheme` 可以删掉，保留时 `config check` 照旧提前检查 `secret` |
-| 配置 `webhooks.<name>.scheme` 与 `SCHEME` 不同时请求返回 500 `webhook_scheme_mismatch`；没写 `scheme` 的第三方来源缺 `secret` 或解不开时请求返回 500 `webhook_secret_invalid` | 只在配置里写过 `scheme` 的来源必须同时在代码里声明 `SCHEME`，否则按 `kxed` 判定为不一致 |
+| `WebhookSource` 新增 `const SCHEME: WebhookScheme`，缺省 `WebhookScheme::Kxed`；格式取它，不再取配置 | 第三方来源在 `impl WebhookSource` 里写 `const SCHEME: WebhookScheme = WebhookScheme::Stripe;` 等；删掉配置里的 `scheme`，它已在 [webhook-scheme-registration](#webhook-scheme-registration) 删除，写了时配置校验以未知字段失败 |
+| 本节引入时配置 `webhooks.<name>.scheme` 与 `SCHEME` 不同的请求返回 500 `webhook_scheme_mismatch`，这个配置键与错误码已在 webhook-scheme-registration 删除；第三方来源缺 `secret` 或解不开时请求返回 500 `webhook_secret_invalid` | 每个来源按 webhook-scheme-registration 在 `App::new()` 上登记 `.webhook::<S>()`，缺 `secret` 在 `config check` 与启动时就报出 |
 
 ```bash
 rg -n 'first_delivery|impl WebhookSource|webhooks\.[a-z_]+\.scheme|WEBHOOKS__.*__SCHEME' -g '*.rs' -g '*.toml' -g '*.env' -g '*.yaml'
@@ -6164,13 +6170,13 @@ async fn publish(ctx: AppCtx, Json(body): Json<PublishRequest>) -> Result<&'stat
 
 引入提交：`a4a7d1d7`（2026-10-14）
 
-JSON 两步登录的 challenge 带上签发时 principal 的安全戳，`PendingLogin::verify` 先与账户当前的戳比对，不一致返回 401 `login_challenge_invalid`；`into_principal()` 带回这个戳，不再是 `None`。第二步失败按 `SECOND_FACTOR_QUOTA`（每账户 300 秒 5 次）自动计数，满额 429 `rate_limited`，计数用 `SecurityPlugin` 发布的 `RateLimiter`，没装时按进程计数。账户在 Fly 的 `SeaOrmAccountService` 里时改用 `FlyAccountPlugin::seaorm` 发布的 `FlySecondFactors`。
+JSON 两步登录的 challenge 带上签发时 principal 的安全戳，`PendingLogin::verify` 先与账户当前的戳比对，不一致返回 401 `login_challenge_invalid`；交出的 principal 带回这个戳，不再是 `None`。本节引入时 principal 经 `into_principal()` 取得，它已删除，现行写法是 `verify` 验过后直接返回 principal，见 [pending-login-verify](#pending-login-verify)。第二步失败按 `SECOND_FACTOR_QUOTA`（每账户 300 秒 5 次）自动计数，满额 429 `rate_limited`，计数用 `SecurityPlugin` 发布的 `RateLimiter`，没装时按进程计数。账户在 Fly 的 `SeaOrmAccountService` 里时改用 `FlyAccountPlugin::seaorm` 发布的 `FlySecondFactors`。
 
 | 改动 | 迁移 |
 |---|---|
 | `SecondFactorAccounts` 新增必需方法 `security_stamp(subject)` | 返回账户当前的安全戳，账户已删除或停用时返回 `None`；不用安全戳的应用返回 `Ok(None)` |
 | `TwoFactorLogin::new(signer, guard)` 增加第三个参数 `RateLimiter` | 应用经 `ctx.two_factor_login()?` 取得时不用改；自己构造时传 `(*ctx.rate_limiter()?).clone()` 或 `RateLimiter::process_local()` |
-| 原来在 `into_principal()` 之后补 `with_security_stamp`、在 `verify` 失败时自己 `hit` 的代码 | 删掉：戳由 challenge 带回，计数由 `verify` 完成；`challenge(&principal)` 传入的 principal 要带上安全戳 |
+| 原来在取出 principal 之后补 `with_security_stamp`、在 `verify` 失败时自己 `hit` 的代码 | 删掉：戳由 challenge 带回，计数由 `verify` 完成；`challenge(&principal)` 传入的 principal 要带上安全戳 |
 
 ```bash
 rg -n 'SecondFactorAccounts|TwoFactorLogin::new|into_principal\(\)' -g '*.rs'

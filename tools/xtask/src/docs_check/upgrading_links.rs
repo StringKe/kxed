@@ -6,6 +6,7 @@ use super::upgrading::UPGRADING;
 use std::collections::{BTreeSet, HashSet};
 
 /// 已删名字到给出它现行写法的 UPGRADING 小节；UPGRADING 散文提到的已删名字必须在这里登记。
+#[rustfmt::skip]
 pub(super) const CURRENT_SECTIONS: &[(&str, &str)] = &[
     ("submit_at", "task-submit"),
     ("submit_after", "task-submit"),
@@ -166,6 +167,44 @@ pub(super) const CURRENT_SECTIONS: &[(&str, &str)] = &[
     ("CronCatalogPage", "cron-catalog"),
     ("only_declared", "cron-catalog"),
     ("plugins::openapi::RouteDocs", "openapi-route-docs"),
+    ("auth prune --limit", "auth-prune-limit"),
+    ("token has no abilities", "auth-token-default-abilities"),
+    ("TestApp::submitted", "testing-submissions"),
+    (".submitted::<", "testing-submissions"),
+    ("HttpRequest::json::<", "outbound-receive-redirect"),
+    ("HttpRequest::text", "outbound-receive-redirect"),
+    ("AuthorizationService::authorize", "authz-path-methods"),
+    ("AuthorizationService::allows", "authz-path-methods"),
+    ("database_not_found", "app-err-not-found"),
+    ("kxed::task::Maintenance", "maintenance-error"),
+    ("MaintenanceTooLarge", "maintenance-error"),
+    ("signature_header", "webhook-schemes"),
+    ("timestamp_header", "webhook-schemes"),
+    ("Webhook-Signature", "webhook-schemes"),
+    ("Webhook-Timestamp", "webhook-schemes"),
+    ("presence_joined", "presence-diff"),
+    ("presence_left", "presence-diff"),
+    ("KXED_SESSION_KEY_BASE64", "compose-app-key"),
+    ("TrustedProxyMode", "client-ip-source"),
+    ("livecell.forward.trusted_proxy", "client-ip-source"),
+    ("fly.accounts.trusted_proxy", "client-ip-source"),
+    ("TestApp::tasks()", "same-names"),
+    ("TestRequest::bearer_auth", "same-names"),
+    ("HttpRequest::bearer", "same-names"),
+    ("HttpRequest::basic_auth", "same-names"),
+    ("body_json", "same-names"),
+    ("body_form", "same-names"),
+    ("first_delivery", "webhook-once"),
+    ("into_principal", "pending-login-verify"),
+    (".unique(key, UniquePolicy", "task-unique-method"),
+    ("webhooks.<name>.scheme", "webhook-scheme-registration"),
+    ("KXED__WEBHOOKS__<NAME>__SCHEME", "webhook-scheme-registration"),
+    ("scheme = \"kxed\"", "webhook-scheme-registration"),
+    ("scheme = \"stripe\"", "webhook-scheme-registration"),
+    ("scheme = \"github\"", "webhook-scheme-registration"),
+    ("scheme = \"standard_webhooks\"", "webhook-scheme-registration"),
+    ("webhook_scheme_mismatch", "webhook-scheme-registration"),
+    (".exclusive(key, ExclusiveMode", "task-exclusive-method"),
 ];
 
 /// 散文或表格（代码块以外）提到名单里的名字时，所在小节要么就是登记的现行小节，要么链接到它。
