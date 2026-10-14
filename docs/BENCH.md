@@ -876,7 +876,11 @@ KXED_BENCH_DOCKER_IMAGE=<本地 Linux 镜像> cargo xtask perf-smoke --one-vcpu
 
 `upgrade-mix` 的每个稳定状态都要满足：替换前提交的 2 s Task 与新提交的 Task 全部 `succeeded`；504 `commit_unknown` 按原键重提只落一个；业务账本里 Cron 每个 occurrence 只有一个 TaskId，occurrence 数逐阶段增长（6 s 内触发 3 到 8 次只作辅助）；替换前与稳定状态发出的带 key `POST /audit` 按原 key 重发后，`ledger` 与 `archive` 两个 durable 订阅者各恰好一行；三个房间计分收下且 fence 不回退；停机容器退出码 0；所有日志没有 `panicked`，也没有 `task storage record format is unsupported or corrupt`。
 
-`upgrade-mix` 只覆盖 SQLite 后端与 full-backend。基线 revision 早于 `6968fd8d`、没有业务账本路由时，Cron occurrence 与 durable 投递两项只在全部承接进程都是 HEAD 的阶段核对。它不覆盖 Session 与 Auth 记录的 cookie 登录与 Livecell `LC_VERSION`，登记在 [已知问题](KNOWN-ISSUES.md#缺少运行记录的验证项)。
+`upgrade-mix` 只覆盖 SQLite 后端。基线 revision 早于 `6968fd8d`、没有业务账本路由时，Cron occurrence 与 durable 投递两项只在全部承接进程都是 HEAD 的阶段核对。
+
+两个 revision 的 `HELLO_VERSION` 相同时，full-backend 之后再跑 fly-tenant 一段：三个 fly-tenant 容器共用同一 volume 里的 SQLite 业务库（账户、cookie session、认证记录与订单），image 都按 HEAD 的 `examples/fly-tenant/Dockerfile` 构建。逐台换成 HEAD 时，替换前登录的 cookie 在每个新进程上仍能读到订单列表，新账户能在新进程上登录，经 Livecell 保存的订单跨新旧进程各只一行。
+
+现有 revision 里没有 `HELLO_VERSION` 相同而 `LC_VERSION` 不同的一对，fly-tenant 一段因此另构建一个 HEAD 检出里把 `LC_VERSION` 加一的 image，代表下一个只抬升 Livecell 转发版本的发布。把节点 2 换成它之后，同一 cookie 在三台上取首屏：同版本的两台结论相同，另一版本相反，一边 200、一边 503，即跨版本的转发被拒；节点会话建立之前的 503 按 Retry-After 在 60 s 内重取。其余两台随后整批替换，替换前挂起的旧 page 拿到重挂信号，带表单快照重挂后保存只落一行，cookie 依旧有效。`HELLO_VERSION` 不同时新旧进程组不成集群，这一段不运行。
 
 测试必须调用公开行为或稳定的内部 API。检查源文件文本是否包含某段代码、某个注释或某个字符串，不是产品行为证据。
 

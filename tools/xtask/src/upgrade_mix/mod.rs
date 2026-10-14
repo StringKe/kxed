@@ -3,6 +3,7 @@
 //! 504 按原键重提只落一个、Cron 每个 occurrence 一个 Task、durable 投递每个订阅者一行、房间可达，停机的容器以 0 退出。
 
 mod cluster;
+mod fly;
 mod image;
 mod ledger;
 mod probes;
@@ -66,7 +67,11 @@ fn parse(args: &[String]) -> Result<Action> {
 
 pub fn run(args: Vec<String>) -> Result<()> {
     match parse(&args)? {
-        Action::Build(revision) => image::build(&image::resolve(&revision)?),
+        Action::Build(revision) => {
+            let revision = image::resolve(&revision)?;
+            image::build(&revision)?;
+            fly::build(&revision)
+        }
         Action::Run(base) => {
             evidence(&base)?.print("upgrade-mix");
             Ok(())
@@ -98,7 +103,7 @@ pub fn evidence(base: &str) -> Result<Evidence> {
     );
     let missing: Vec<String> = [&base, &head]
         .into_iter()
-        .filter(|revision| !image::labelled(revision))
+        .filter(|revision| !image::labelled(revision) || !fly::built(revision))
         .map(|revision| format!("cargo xtask upgrade-mix build {}", image::short(revision)))
         .collect();
     if !missing.is_empty() {
@@ -120,6 +125,13 @@ pub fn evidence(base: &str) -> Result<Evidence> {
         plan,
         base_has_ledger,
     )?;
+    // Livecell 的混跑要新旧进程在同一个 Fabric 集群里；Hello 互拒时只能整批替换，没有可混跑的窗口。
+    match plan {
+        Plan::Rolling => fly::scenario(&base, &head)?,
+        Plan::Batch => println!(
+            "upgrade-mix fly: skipped, HELLO_VERSION differs so no mixed Fabric cluster forms"
+        ),
+    }
     Ok(Evidence::Pass)
 }
 
@@ -135,7 +147,9 @@ struct Run {
 
 fn scenario(base: &str, head: &str, plan: Plan, base_has_ledger: bool) -> Result<()> {
     let (signer, jwt) = Signer::random()?;
-    let mut cluster = Cluster::create([jwt, session_key()?, support::random_hex(32)?])?;
+    let secrets = [jwt, session_key()?, support::random_hex(32)?];
+    let secrets = cluster::SECRETS.into_iter().zip(secrets).collect();
+    let mut cluster = Cluster::create(secrets, cluster::full_backend_env())?;
     let mut run = Run {
         client: Client::new(&signer.operator()?),
         keys: Keys::new("upgrade-mix")?,

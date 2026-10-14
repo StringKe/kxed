@@ -11,10 +11,10 @@ use std::time::{Duration, Instant};
 
 pub(super) const SAVE: &str = "$resource.save";
 /// owner 进程已退出时重挂只等本机判定 owner 离线与 `gone_grace`。
-pub(super) const REMOUNT_WINDOW: Duration = Duration::from_secs(20);
+pub(crate) const REMOUNT_WINDOW: Duration = Duration::from_secs(20);
 
 /// owner 死后的第一条事件：WebSocket 或 HTTP 上拿到 remount 信号，或 N=1 重启后直接 404。
-pub(super) fn await_gone(
+pub(crate) fn await_gone(
     browser: &mut Browser,
     page: &Page,
     mut socket: Option<&mut Socket>,
@@ -64,7 +64,7 @@ pub(super) fn await_gone(
 }
 
 /// 带表单快照重挂两次：拿回新 page、快照原值回到页面，同一 `(page, event_id)` 不铸第二个 page。
-pub(super) fn remount(
+pub(crate) fn remount(
     browser: &mut Browser,
     page: &Page,
     fields: &[(&str, &str)],
@@ -143,7 +143,7 @@ pub fn restart_single(cluster: &mut Cluster, accounts: &mut Accounts, label: &st
     Ok(())
 }
 
-pub(super) fn save_twice_over_http(
+pub(crate) fn save_twice_over_http(
     browser: &mut Browser,
     page: &Page,
     fields: &[(&str, &str)],

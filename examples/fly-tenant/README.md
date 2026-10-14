@@ -78,6 +78,8 @@ KXED_FLY_CLUSTER_NETFILTER_IMAGE=kxed-test-netfilter:local cargo xtask fly-clust
 
 `host` 自己构建二进制，并先后以 N=1 与 N=3 拉起真实进程，逐行输出 `C3 N=1 ...` 与 `C3 N=3 ...`，全部通过后输出 `PASS: fly-cluster host`。`partition` 在 Linux 容器里构建并以三个容器运行，切断 page owner 与其他进程之间的 Fabric，需要 Docker 与 `docker compose --profile tools build netfilter` 构建的镜像；首次构建较慢时可先单独运行 `cargo xtask fly-cluster linux-build`。不带参数时两段依次运行，没有设置镜像变量时分区段记 UNKNOWN。判据见 [`docs/BENCH.md`](../../docs/BENCH.md) 第 3.5 节 C3。门禁只在 POSIX 上运行。
 
+`Dockerfile` 构建以 `KXED_ENV=production` 启动的 image，业务 HTTP 在 8080，`/readyz` 与 `/metrics` 在 9090；`KXED__DATABASE__URL`、`KXED__FLY__ACCOUNTS__TOTP_KEY` 与 `KXED__SECURITY__TRUSTED_PROXY__POLICY` 由部署注入，种子密码只在运行 `db seed` 的那次注入。`cargo xtask upgrade-mix` 用它为基线与 HEAD 各构建一个 image，做 cookie 登录与 Livecell 转发的新旧版本混跑，判据见 BENCH 的「新旧版本混跑」。
+
 ## 手动运行
 
 TOTP 密钥只在第一次运行前生成一次，写进文件，之后每次启动都读同一个文件：

@@ -1,13 +1,13 @@
 //! C3 Fly 多租户后台：真实 `kxed-fly-tenant` 进程上的登录、TOTP、订单 CRUD、行级授权、
 //! 租户隔离、跨节点 WebSocket 重挂、owner 正常停机与 owner 分区。判据只看 HTTP 响应、Livecell 回执、列表页内容与指标。
 
-mod browser;
+pub(crate) mod browser;
 mod drain;
-mod livecell;
+pub(crate) mod livecell;
 mod partition;
-mod recovery;
-mod spawn;
-mod tenant;
+pub(crate) mod recovery;
+pub(crate) mod spawn;
+pub(crate) mod tenant;
 mod totp;
 
 use crate::protocol::http;

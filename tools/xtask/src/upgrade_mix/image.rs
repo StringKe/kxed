@@ -54,6 +54,11 @@ pub fn build(revision: &str) -> Result<()> {
         println!("{} already carries revision {revision}", tag(revision));
         return Ok(());
     }
+    in_checkout(revision, |source| docker_build(revision, source))
+}
+
+/// 在临时 git worktree 里检出 `revision` 交给 `build`；检出目录用完即删，构建失败也删。
+pub fn in_checkout(revision: &str, build: impl FnOnce(&Path) -> Result<()>) -> Result<()> {
     let checkout = tempfile::Builder::new()
         .prefix("kxed-upgrade-mix-")
         .tempdir()?;
@@ -64,7 +69,7 @@ pub fn build(revision: &str) -> Result<()> {
             .arg(&source)
             .arg(revision),
     )?;
-    let built = docker_build(revision, &source);
+    let built = build(&source);
     let removed = support::run(git().args(["worktree", "remove", "--force"]).arg(&source));
     built.and(removed)
 }
@@ -82,9 +87,13 @@ fn docker_build(revision: &str, source: &Path) -> Result<()> {
 
 /// 本地 image 的 revision LABEL 与要求的提交一致才算可用，旧 image 会把别的提交的结果记到这一对名下。
 pub fn labelled(revision: &str) -> bool {
+    labelled_as(&tag(revision), revision)
+}
+
+pub fn labelled_as(tag: &str, revision: &str) -> bool {
     let format = format!("{{{{index .Config.Labels \"{REVISION_LABEL}\"}}}}");
     Command::new("docker")
-        .args(["image", "inspect", "--format", &format, &tag(revision)])
+        .args(["image", "inspect", "--format", &format, tag])
         .stderr(Stdio::null())
         .output()
         .is_ok_and(|output| {
