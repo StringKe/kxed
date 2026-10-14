@@ -476,6 +476,13 @@ C4 数据源断连与恢复由 `cargo xtask db-outage` 运行，对象是 `KXED_
 2. 对故障主体依次注入 `docker stop -t 0`、`docker pause` 与黑洞。注入前提交 6 个持久 `SleepTask`，时长 0.5s 到 10s，短的在故障前结束，长的跨越故障；首个进程再发一次带 `Idempotency-Key` 的 `POST /audit`（动作文本与 key 相同）。故障中发两轮探测，每轮里每个进程的 `/plugins` 与 Task 提交同时发出，上一轮全部结束后才发下一轮，随后等 `/readyz` 转为 503；转 503 后每个进程同时再各发一次带新 key 的 `/audit`。
 3. `docker start`、`docker unpause` 或撤销黑洞规则，等容器内客户端经 TCP 探测成功后开始计时：全部进程 ready、`/plugins` 逐个成功、每个进程都能提交新 Task，再等全部 Task 终态。全部 Task 终态后，按原 key 把每次 `/audit` 重发到 200。
 4. SQL 格子另外对 Redis 执行 `docker stop -t 0`，按同样流程恢复。external overlay 配了 `redis.url` 并写了 `security.rate_limit.backend = "redis"`，限流因此在 Redis 里共享，Redis 故障时公开路由按 `rate_backend` 返回 503，所以故障中的 Task 提交与 `/plugins` 同样必须有界 503；故障前提交的 Task 存在 SQL 里，照常恰好成功一次。
+5. 全部进程以 SIGTERM 在 20s 内以 0 退出。
+
+postgres 与 mysql 两个格子在 full-backend 之后再跑 fly-tenant：N=1 与 N=3 的 `examples/fly-tenant` 进程以 `KXED_ENV=production` 连本轮新建的同种库，业务库同时承载账户、cookie session、认证记录与订单，三种故障各跑一次，判据如下。
+
+- 故障前 alice 登录并经 Livecell 保存一张订单，carol 登录后登出，留下她登出前的 cookie；alice 再挂起一个新建订单页。
+- 故障期间，每个进程上 alice 的订单列表、carol 登出前 cookie 的列表与登录页都在 12s 内以 503 结束（冻结与黑洞时还允许 handler 期限的 504），挂起页上的保存同样如此；`/readyz` 在推导上限内转 503，进程存活。
+- 恢复后不重启：`/readyz` 回到 200，alice 的同一 cookie 读到原订单；挂起页按同一 `event_id` 重放保存，成功且这张订单只有一行；carol 登出前的 cookie 仍被拒绝；bob 新登录并保存一张订单；全部进程停机以 0 退出。
 
 连接地址有两种。默认是宿主 127.0.0.1 上 harness 选定的发布端口。设置 `KXED_DB_OUTAGE_DOCKER_NETWORK=<docker 网络名>` 时，容器接入该网络并用 `--ip` 固定地址（从网段第 64 个主机地址起递增分配，不复用；`docker start` 会给未固定地址的容器换 IP），进程直接连容器地址与服务端口，不经端口代理与 DNAT。直连模式要求 harness 运行在能路由到该网络的 Linux network namespace 里，例如 Docker 主机或 VM 的 host 网络。
 
@@ -862,7 +869,7 @@ KXED_BENCH_DOCKER_IMAGE=<本地 Linux 镜像> cargo xtask perf-smoke --one-vcpu
 | 全能力混合负载故障 | full-backend 在持续的 Task、Event、push、广播、房间计分与 Cron 负载下，N=1 与 N=3 逐个进程 SIGSTOP 与 SIGKILL：负载只见 200、503、连接失败、Task 提交的 504、离线 push 与确认未知的 push，504 按原键重提只落一个 Task，恢复后 WebSocket 跨进程 push、TCP、UDP 可用，Cron 单点触发，接纳的 Task 全部成功，房间不重复入账，判据见第 3.5 节 C6 | `cargo xtask mixed-cluster` |
 | 慢盘 | full-backend 在 N=1 与 N=3 下，SQLite Task 库所在 loop ext4 卷周期 fsfreeze：冻结期间提交在 3s 内以 503 或带 TaskId 的 504 有界失败，`/healthz` 为 200，存活成员数不降；解冻后不重启即恢复，504 按原键重提只落一个 Task，503 的键换内容重提被接纳（放弃的积压不落盘）。只覆盖 Task，Livecell 慢盘路径覆盖不到；仅 Linux root，其余环境 UNKNOWN，判据见 C5；SQL 与 Redis/Valkey 服务器侧慢盘没有运行，登记在 [已知问题](KNOWN-ISSUES.md#缺少验证证据) | `cargo xtask slow-disk` |
 | 磁盘写满 | 单进程 full-backend 的 SQLite Task 库所在卷写满后，提交在 2s 内以 503 或带 TaskId 的 504 立即失败，存储错误计数增加，`/healthz` 与 `/readyz` 保持 200，日志有 `Task storage backend call failed`；释放空间后不重启即恢复，504 按原键重提只落一个 Task，判据见 C5b；PostgreSQL、MySQL、TiDB、Redis 与 Valkey 的数据卷写满没有运行，登记在 [已知问题](KNOWN-ISSUES.md#缺少验证证据) | `cargo xtask disk-full` |
-| 数据源断连与恢复 | external 模式的 full-backend 在 PostgreSQL、MySQL、TiDB、Redis、Valkey 五个格子与 N=1、N=3 下经历数据源 stop、pause 与黑洞（黑洞需 `KXED_DB_OUTAGE_NETFILTER_IMAGE`）：请求在 12s 内以 503 失败（确认未知时提交为带 TaskId 的 504），`/readyz` 在推导上限内转 503，进程存活；数据源回来后不重启即恢复，持久 Task 各自恰好成功一次，504 按原键重提只落一个 Task，session 计数不丢不重，Cron 恢复后继续接纳且每个 occurrence 只有一个 Task，带 key 的 durable 发布重发后每个订阅者恰好一行，判据见第 3.5 节 C4 | `cargo xtask db-outage` |
+| 数据源断连与恢复 | external 模式的 full-backend 在 PostgreSQL、MySQL、TiDB、Redis、Valkey 五个格子与 N=1、N=3 下经历数据源 stop、pause 与黑洞（黑洞需 `KXED_DB_OUTAGE_NETFILTER_IMAGE`）：请求在 12s 内以 503 失败（确认未知时提交为带 TaskId 的 504），`/readyz` 在推导上限内转 503，进程存活；数据源回来后不重启即恢复，持久 Task 各自恰好成功一次，504 按原键重提只落一个 Task，session 计数不丢不重，Cron 恢复后继续接纳且每个 occurrence 只有一个 Task，带 key 的 durable 发布重发后每个订阅者恰好一行；postgres 与 mysql 格子另跑 fly-tenant 的 cookie 登录、保存与撤销，判据见第 3.5 节 C4 | `cargo xtask db-outage` |
 | Event 集群传播 | 独立监听者完整序号集合、单/多发布者、慢监听者隔离、队列拒绝计数、panic 后继续处理、SIGKILL 后无重放与重新加入、排空 | `kxed-event-orchestrator` |
 | 资源与退出 | queue full、item/精确byte/TTL budget、panic、deadline、async abort/join、blocking 不可抢占边界、PluginManager 先于 Fabric cleanup | workspace behavior tests |
 | Livecell browser runtime | `plugins/livecell/engine/browser/index.ts` 单入口产出的 `plugins/livecell/engine/assets/runtime.js` 与 source map 可复现且与仓库内产物逐字节一致 | `cd plugins/livecell/engine && vp check && vp test && vp run bundle && test -z "$(git status --porcelain --untracked-files=all -- assets/)"` |

@@ -67,6 +67,8 @@ fn app_env() -> Env {
             "KXED__DATABASE__URL",
             format!("sqlite://{DATA}/fly-tenant.sqlite?mode=rwc"),
         ),
+        // 三个进程共用一个 SQLite 文件；image 按 production 运行，不读 local overlay 里的 WAL 设置。
+        ("KXED__DATABASE__SQLITE_JOURNAL_MODE", "wal".to_owned()),
         ("KXED__FABRIC__ALLOW_PROCESS_LOCAL", "rate_limit".to_owned()),
         ("KXED__SECURITY__TRUSTED_PROXY__POLICY", "peer".to_owned()),
         // 场景经明文 HTTP 访问，Secure cookie 不会回传。

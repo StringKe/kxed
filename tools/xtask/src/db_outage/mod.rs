@@ -5,6 +5,7 @@
 mod bounds;
 mod client;
 mod docker;
+mod fly;
 mod ledger;
 mod observe;
 mod outage;
@@ -33,11 +34,13 @@ const NETFILTER_IMAGE: &str = "KXED_DB_OUTAGE_NETFILTER_IMAGE";
 
 /// `tasks_on_sql` 决定故障主体：SQL 格子里 SeaORM 与 Task 共用 SQL 容器，Redis 承载 session 与共享限流；
 /// KV 格子里 Task、session 与共享限流共用 Redis/Valkey，SeaORM 连 PostgreSQL。
+/// `fly` 的格子在 full-backend 之后再让 fly-tenant 连同一种 SQL 库跑三种故障。
 struct Cell {
     name: &'static str,
     sql: Kind,
     kv: Kind,
     tasks_on_sql: bool,
+    fly: bool,
 }
 
 const CELLS: [Cell; 5] = [
@@ -46,30 +49,35 @@ const CELLS: [Cell; 5] = [
         sql: Kind::Postgres,
         kv: Kind::Redis,
         tasks_on_sql: true,
+        fly: true,
     },
     Cell {
         name: "mysql",
         sql: Kind::Mysql,
         kv: Kind::Redis,
         tasks_on_sql: true,
+        fly: true,
     },
     Cell {
         name: "tidb",
         sql: Kind::Tidb,
         kv: Kind::Redis,
         tasks_on_sql: true,
+        fly: false,
     },
     Cell {
         name: "redis",
         sql: Kind::Postgres,
         kv: Kind::Redis,
         tasks_on_sql: false,
+        fly: false,
     },
     Cell {
         name: "valkey",
         sql: Kind::Postgres,
         kv: Kind::Valkey,
         tasks_on_sql: false,
+        fly: false,
     },
 ];
 
@@ -106,6 +114,10 @@ pub fn evidence(names: &[String]) -> Result<Evidence> {
     let binary = support::target_directory(&root)?
         .join("debug")
         .join("kxed-full-backend");
+    let fly_binary = match selected.iter().any(|cell| cell.fly) {
+        true => Some(fly::build()?),
+        false => None,
+    };
     let netfilter = std::env::var(NETFILTER_IMAGE)
         .ok()
         .filter(|image| !image.is_empty());
@@ -116,6 +128,9 @@ pub fn evidence(names: &[String]) -> Result<Evidence> {
     println!("C4 data sources via {}", placement.describe());
     for cell in selected {
         run_counts(&binary, cell, netfilter.as_deref(), &placement)?;
+        if let (true, Some(fly_binary)) = (cell.fly, &fly_binary) {
+            run_fly(fly_binary, cell, netfilter.as_deref(), &placement)?;
+        }
     }
     Ok(match netfilter {
         Some(_) => Evidence::Pass,
@@ -123,12 +138,33 @@ pub fn evidence(names: &[String]) -> Result<Evidence> {
     })
 }
 
-/// 每个进程数与故障组合各有自己的容器、端口、临时目录与密钥，互不共享状态，所以同时运行。
 fn run_counts(
     binary: &Path,
     cell: &Cell,
     netfilter: Option<&str>,
     placement: &Placement,
+) -> Result<()> {
+    combos(cell, netfilter, |count, fault| {
+        run_cell(binary, cell, count, fault, placement)
+    })
+}
+
+fn run_fly(
+    binary: &Path,
+    cell: &Cell,
+    netfilter: Option<&str>,
+    placement: &Placement,
+) -> Result<()> {
+    combos(cell, netfilter, |count, fault| {
+        fly::run(binary, cell.sql, count, fault, placement)
+    })
+}
+
+/// 每个进程数与故障组合各有自己的容器、端口、临时目录与密钥，互不共享状态，所以同时运行。
+fn combos(
+    cell: &Cell,
+    netfilter: Option<&str>,
+    run: impl Fn(usize, Fault<'_>) -> Result<()> + Sync,
 ) -> Result<()> {
     let mut faults = vec![Fault::Stop, Fault::Pause];
     match netfilter {
@@ -138,13 +174,12 @@ fn run_counts(
             cell.name
         ),
     }
+    let run = &run;
     let results: Vec<Result<()>> = std::thread::scope(|scope| {
         let handles: Vec<_> = [1, 3]
             .into_iter()
             .flat_map(|count| faults.iter().map(move |fault| (count, *fault)))
-            .map(|(count, fault)| {
-                scope.spawn(move || run_cell(binary, cell, count, fault, placement))
-            })
+            .map(|(count, fault)| scope.spawn(move || run(count, fault)))
             .collect();
         handles
             .into_iter()

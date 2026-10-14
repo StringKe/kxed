@@ -611,6 +611,7 @@
 ### 修复
 
 - SQL 连接池：数据库停机又恢复之后进程停机，关池要等 `min_connections` 维护在后台的建连退避（最长 60 s）跑完，`SeaOrmPlugin` 的 shutdown 以 `database close timed out` 失败、进程以 1 退出。sqlx-core 副本让建连与退避随关池立即放弃，SeaORM、认证、session 与 Task 的 SQL 存储共用这个修正，见 [third_party](third_party/README.md#关池等-min_connections-维护的建连重试跑完)；`database close timed out` 的 warn 增加 `pool` 与 `in_use` 字段。由 `db-outage` 的 fly-tenant 格子在 PostgreSQL stop 之后发现。
+- examples/fly-tenant 与 [Fly 教程](docs/FLY-GUIDE.md)：`sqlite_journal_mode = "wal"` 从基础配置移到 local 环境目录。写在基础配置里时，部署按教程把 `database.url` 换成 PostgreSQL 或 MySQL，启动以 `sqlite_journal_mode requires a sqlite database URL` 失败。由 `db-outage` 的 fly-tenant 格子发现。
 - Security 的 `security.rate_limit.backend = "redis"` 在 Redis Cluster 上，key 不在 `SCRIPT LOAD` 落点节点的来源一直返回 503：`SCRIPT LOAD` 按脚本正文选节点，`NOSCRIPT` 后重载仍落在同一节点。现在 `NOSCRIPT` 时改用 `EVAL` 在 key 所在节点执行，handler 内 `RateLimiter` 同样修正。由 `redis-cluster` 轮次的 Security 拓扑用例发现。
 - Task SQL 存储：TiDB 上多个进程同时启动、且已有表缺后加的列或索引时，除第一个进程外都以 `task storage is unavailable` 启动失败。TiDB 的 DDL 由后台作业推进，同名作业未完成时报 1060 或 1061，目录里却还看不到这一列或索引。现在没有迁移锁的 MySQL 与 TiDB 遇到这两个错误码而目录仍缺该对象时，每 100ms 重发一次，直到目录可见或自己建成，见 [STORAGE](capabilities/task/STORAGE.md)。由 `event-durable` 轮次的 TiDB 首轮发现。
 - examples/resident-sql：`max_reply` 从 64 放宽到 256，带 code 的业务错误（如 503 `database_unavailable`）不再超限变成 502 `resident_reply_undeliverable`；新增 PostgreSQL 与 MySQL 的停机、冻结、黑洞用例（`resident-sql` 轮次）。kxed-resident-orchestrator 新增 `rolling` 子命令（R12，按新 NodeId 逐个替换）。

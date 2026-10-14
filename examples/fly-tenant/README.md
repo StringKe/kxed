@@ -101,7 +101,7 @@ target/debug/kxed-fly-tenant
 
 `migrate up` 建表，`db seed` 确认后写入种子账户，两条只在新库上需要运行一次，种子密码只给 `db seed`；最后一条启动服务。
 
-配置全部经 `ConfigLoader` 的 typed section 读取：`database` 是 `kxed-plugin-seaorm` 的 `DatabaseConfig`，`config/database.toml` 写了 `sqlite_journal_mode = "wal"` 与连接池大小；`fly.accounts` 是 Fly 账户入口的配置；`fly_tenant` 是本示例的 `FlyTenantConfig`（`src/config.rs`），只有种子密码。`KXED__FLY__ACCOUNTS__TOTP_KEY` 是 64 个十六进制字符。同一个数据库文件要一直用同一个值，否则已保存的 TOTP 密钥解不开，相关账户的二次验证返回服务不可用；换一个数据库文件时才可以换密钥。
+配置全部经 `ConfigLoader` 的 typed section 读取：`database` 是 `kxed-plugin-seaorm` 的 `DatabaseConfig`，`config/database.toml` 写了连接池大小，`sqlite_journal_mode = "wal"` 只接受 `sqlite:` 地址，写在 `config/environments/local/database.toml`；`fly.accounts` 是 Fly 账户入口的配置；`fly_tenant` 是本示例的 `FlyTenantConfig`（`src/config.rs`），只有种子密码。`KXED__FLY__ACCOUNTS__TOTP_KEY` 是 64 个十六进制字符。同一个数据库文件要一直用同一个值，否则已保存的 TOTP 密钥解不开，相关账户的二次验证返回服务不可用；换一个数据库文件时才可以换密钥。
 
 `security` 是 `SecurityPlugin` 的配置，只有 local 环境的 `config/environments/local/security.toml` 把 `trusted_proxy.policy` 设为 `peer`，部署环境由清单按拓扑写这个键；`body_limit_bytes` 的默认值与 Livecell 上传上限同为 2 MiB，不用写。登录限流的来源默认跟随这个策略（`fly.accounts.trusted_proxy = "inherit"`）。`peer` 适合客户端直连本进程。前面放同机 Caddy 或 NGINX 时，所有连接的对端都是代理 IP，任何人连续输错密码都会让全部用户一起被拒绝登录；这时把策略改成 `forwarded_headers`（`KXED__SECURITY__TRUSTED_PROXY__POLICY=forwarded_headers`），并让代理改写 `X-Forwarded-For`，见 [Fly 教程的部署到反向代理之后](../../docs/FLY-GUIDE.md#部署到反向代理之后)。
 

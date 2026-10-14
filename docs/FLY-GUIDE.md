@@ -599,6 +599,13 @@ secure = false
 ```toml
 url = "sqlite://newsroom.sqlite?mode=rwc"
 max_connections = 8
+```
+
+服务进程与运维命令会同时打开这个 SQLite 文件，local 环境改用 WAL 日志模式：默认的 rollback journal 下，一个停在读事务里的进程会让其他进程的写入持续 BUSY。`sqlite_journal_mode` 只接受 `sqlite:` 地址，所以写在 local 环境目录里；部署时换成 PostgreSQL 或 MySQL，进程不读这个目录，不会因为它启动失败。
+
+新建 `config/environments/local/database.toml`：
+
+```toml
 sqlite_journal_mode = "wal"
 ```
 

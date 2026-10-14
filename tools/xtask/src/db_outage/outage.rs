@@ -21,7 +21,7 @@ pub enum Fault<'a> {
 }
 
 impl Fault<'_> {
-    fn name(self) -> &'static str {
+    pub(super) fn name(self) -> &'static str {
         match self {
             Self::Stop => "stop",
             Self::Pause => "pause",
@@ -29,7 +29,7 @@ impl Fault<'_> {
         }
     }
 
-    fn inject(self, store: &Container) -> Result<()> {
+    pub(super) fn inject(self, store: &Container) -> Result<()> {
         match self {
             Self::Stop => store.stop(),
             Self::Pause => store.pause(),
@@ -37,7 +37,7 @@ impl Fault<'_> {
         }
     }
 
-    fn clear(self, store: &Container) -> Result<()> {
+    pub(super) fn clear(self, store: &Container) -> Result<()> {
         match self {
             Self::Stop => store.resume(),
             Self::Pause => store.unpause(),
@@ -46,12 +46,12 @@ impl Fault<'_> {
     }
 
     /// 连接不断、报文无人应答：请求可能挂到 handler 期限。
-    fn hangs(self) -> bool {
+    pub(super) fn hangs(self) -> bool {
         !matches!(self, Self::Stop)
     }
 
     /// 丢包期间重传间隔按指数退避，恢复后下一次重传最迟在故障时长之后才到，恢复上限加上这段。
-    fn retransmit_backlog(self, lasted: Duration) -> Duration {
+    pub(super) fn retransmit_backlog(self, lasted: Duration) -> Duration {
         match self {
             Self::Blackhole(_) => lasted,
             Self::Stop | Self::Pause => Duration::ZERO,

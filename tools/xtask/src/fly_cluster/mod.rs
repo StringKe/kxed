@@ -81,8 +81,9 @@ fn host() -> Result<()> {
                 "500ms".to_owned(),
             ));
         }
-        spawn::seed(&binary, temporary.path(), &env)?;
-        let mut cluster = Cluster::start(&binary, temporary.path(), count, env)?;
+        let database = spawn::sqlite_url(temporary.path());
+        spawn::seed(&binary, temporary.path(), &database, &env)?;
+        let mut cluster = Cluster::start(&binary, temporary.path(), count, database, env)?;
         let result = if count == 1 {
             single(&mut cluster, &password)
         } else {

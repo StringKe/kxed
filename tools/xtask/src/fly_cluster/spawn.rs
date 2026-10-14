@@ -22,21 +22,40 @@ impl Node {
     pub fn running(&self) -> bool {
         self.child.is_some()
     }
+
+    /// 进程已自行退出时返回它的退出状态。
+    pub fn exited(&mut self) -> Result<Option<std::process::ExitStatus>> {
+        match self.child.as_mut() {
+            Some(child) => Ok(child.try_wait()?),
+            None => Ok(None),
+        }
+    }
 }
 
-/// 每个进程打开同一个 SQLite 文件：账户、限流计数、cookie session、认证记录与订单全集群共享。
+/// 每个进程打开同一个业务库：账户、cookie session、认证记录与订单全集群共享。
 pub struct Cluster {
     pub nodes: Vec<Node>,
     binary: PathBuf,
     directory: PathBuf,
+    database: String,
     env: Vec<(String, String)>,
 }
 
+/// 缺省的业务库：工作目录里的 SQLite 文件，冻结检查按它判断写锁。
+pub fn sqlite_url(directory: &Path) -> String {
+    format!(
+        "sqlite://{}?mode=rwc",
+        directory.join("fly-tenant.sqlite").display()
+    )
+}
+
 impl Cluster {
+    /// `database` 是全部进程共用的 `KXED__DATABASE__URL`，本机场景传 [`sqlite_url`]。
     pub fn start(
         binary: &Path,
         directory: &Path,
         count: usize,
+        database: String,
         env: Vec<(String, String)>,
     ) -> Result<Self> {
         let mut ports = Ports::new()?;
@@ -58,6 +77,7 @@ impl Cluster {
             nodes,
             binary: binary.to_path_buf(),
             directory: directory.to_path_buf(),
+            database,
             env,
         };
         for index in 0..count {
@@ -132,12 +152,11 @@ impl Cluster {
             .directory
             .join(format!("node-{index}-{}.log", node.generation));
         let stdout = File::create(&log)?;
-        let database = format!("sqlite://{}?mode=rwc", self.database().display());
         let mut command = Command::new(&self.binary);
         command
             .current_dir(&self.directory)
             .env_clear()
-            .env("KXED__DATABASE__URL", database)
+            .env("KXED__DATABASE__URL", &self.database)
             .env(
                 "KXED__SERVER__HTTP__BIND",
                 format!("127.0.0.1:{}", node.http),
@@ -176,10 +195,7 @@ impl Cluster {
         command
             .current_dir(&self.directory)
             .env_clear()
-            .env(
-                "KXED__DATABASE__URL",
-                format!("sqlite://{}?mode=rwc", self.database().display()),
-            )
+            .env("KXED__DATABASE__URL", &self.database)
             .args(["about", "--json"]);
         for (key, value) in &self.env {
             command.env(key, value);
@@ -242,17 +258,18 @@ impl Cluster {
 }
 
 /// 服务进程启动只迁移、不写演示数据：起集群前先 `migrate up` 建表，再用 `db seed` 写入种子账户。
-pub fn seed(binary: &Path, directory: &Path, env: &[(String, String)]) -> Result<()> {
-    let database = directory.join("fly-tenant.sqlite");
+pub fn seed(
+    binary: &Path,
+    directory: &Path,
+    database: &str,
+    env: &[(String, String)],
+) -> Result<()> {
     for args in [&["migrate", "up"][..], &["db", "seed", "--force"][..]] {
         let mut command = Command::new(binary);
         command
             .current_dir(directory)
             .env_clear()
-            .env(
-                "KXED__DATABASE__URL",
-                format!("sqlite://{}?mode=rwc", database.display()),
-            )
+            .env("KXED__DATABASE__URL", database)
             .args(args);
         for (key, value) in env {
             command.env(key, value);

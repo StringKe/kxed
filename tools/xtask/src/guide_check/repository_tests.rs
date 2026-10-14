@@ -52,6 +52,7 @@ fn the_single_file_guides_rebuild_their_known_projects() {
             "Cargo.toml",
             "assets/app.css",
             "config/database.toml",
+            "config/environments/local/database.toml",
             "config/environments/local/fly.toml",
             "config/environments/local/security.toml",
             "config/environments/local/session.toml",
