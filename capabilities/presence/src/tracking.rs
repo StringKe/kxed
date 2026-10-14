@@ -14,6 +14,8 @@ pub const MAX_PRESENCE_META_BYTES: usize = 512;
 pub const MAX_TRACKED_UID_BYTES: usize = 1024;
 /// 每个进程最多跟踪的 (topic, 连接) 条目数；接收端用同一个值校验对端快照，集群内取值一致。
 pub const MAX_TRACKED_PRESENCES: usize = 16_384;
+/// 还没交给宿主的成员变化上限：一次进程离开至多带来这么多条，积压超过它说明投递跟不上，改发全量比逐条补发便宜。
+pub(crate) const MAX_PENDING_CHANGES: usize = MAX_TRACKED_PRESENCES;
 /// 一帧快照条目的字节预算，给变体号、节点身份与长度前缀留出余量。
 pub(crate) const ENTRIES_BYTE_BUDGET: usize = MAX_PAYLOAD - 256;
 
@@ -76,10 +78,14 @@ pub struct TopicPresence {
     pub truncated: bool,
 }
 
-/// 宿主接收成员变化，例如把它转成客户端帧投给本机的 topic 成员。在跟踪锁外按发生顺序串行调用，
+/// 宿主接收成员变化，例如把它转成客户端帧投给本机的 topic 成员。`PresenceRuntime::run` 的投递任务按发生顺序串行调用，
 /// 一次操作（进程离开、对端快照、连接关闭）在每个 topic 至多产生一个 diff；实现只能非阻塞入队。
 pub trait TopicPresenceListener: Send + Sync + 'static {
     fn presence_changed(&self, diff: &PresenceDiff);
+
+    /// 投递积压超过上限，`topic` 的增量已被丢弃：宿主此刻读 `topic_presence` 并把全量发给它的订阅者。
+    /// 之后到达的 diff 可能与这份全量重叠，接收方按成员 id 应用即可。
+    fn presence_resync(&self, topic: &str);
 }
 
 /// 一个被跟踪的 (topic, 连接) 条目，也是它在 wire 上的形状。

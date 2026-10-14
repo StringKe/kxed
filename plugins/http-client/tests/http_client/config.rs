@@ -24,9 +24,17 @@ fn defaults_give_ten_seconds_per_attempt_and_a_kxed_user_agent() {
     assert_eq!(settings.timeout, Duration::from_secs(10));
     assert_eq!(settings.connect_timeout, Duration::from_secs(3));
     assert_eq!(settings.max_in_flight, 128);
+    assert_eq!(settings.max_in_flight_response_bytes, 256 * 1024 * 1024);
+    let fallback = HttpClientSettings::default();
     assert_eq!(
-        HttpClientSettings::default().max_in_flight,
-        settings.max_in_flight
+        (
+            fallback.max_in_flight,
+            fallback.max_in_flight_response_bytes
+        ),
+        (
+            settings.max_in_flight,
+            settings.max_in_flight_response_bytes
+        )
     );
     assert!(
         settings.user_agent.starts_with("kxed/"),
@@ -55,12 +63,12 @@ fn environment_values_override_the_file_and_defaults() {
     std::fs::create_dir_all(root.path().join("config")).unwrap();
     std::fs::write(
         root.path().join("config/http_client.toml"),
-        "timeout = \"20s\"\nuser_agent = \"billing/2.1\"\nmax_in_flight = 32\n",
+        "timeout = \"20s\"\nuser_agent = \"billing/2.1\"\nmax_in_flight = 32\nmax_in_flight_response_bytes = 33554432\n",
     )
     .unwrap();
     std::fs::write(
         root.path().join(".env"),
-        "KXED__HTTP_CLIENT__TIMEOUT=5s\nKXED__HTTP_CLIENT__MAX_IN_FLIGHT=8\n",
+        "KXED__HTTP_CLIENT__TIMEOUT=5s\nKXED__HTTP_CLIENT__MAX_IN_FLIGHT=8\nKXED__HTTP_CLIENT__MAX_IN_FLIGHT_RESPONSE_BYTES=67108864\n",
     )
     .unwrap();
     let loader = || ConfigLoader::testing().root(root.path()).read_files(true);
@@ -73,6 +81,7 @@ fn environment_values_override_the_file_and_defaults() {
         (file.timeout, file.user_agent.as_str(), file.max_in_flight),
         (Duration::from_secs(20), "billing/2.1", 32)
     );
+    assert_eq!(file.max_in_flight_response_bytes, 32 * 1024 * 1024);
     let env = loader()
         .read_dotenv(true)
         .load()
@@ -83,11 +92,12 @@ fn environment_values_override_the_file_and_defaults() {
         (env.timeout, env.user_agent.as_str(), env.max_in_flight),
         (Duration::from_secs(5), "billing/2.1", 8)
     );
+    assert_eq!(env.max_in_flight_response_bytes, 64 * 1024 * 1024);
 }
 
 #[test]
 fn misspelled_keys_out_of_range_timeouts_and_bad_user_agents_are_rejected() {
-    let cases: [(&[(&str, &str)], &str); 8] = [
+    let cases: [(&[(&str, &str)], &str); 10] = [
         (
             &[("http_client.max_in_flight", "0")],
             "max_in_flight must be between",
@@ -95,6 +105,14 @@ fn misspelled_keys_out_of_range_timeouts_and_bad_user_agents_are_rejected() {
         (
             &[("http_client.max_in_flight", "65537")],
             "max_in_flight must be between",
+        ),
+        (
+            &[("http_client.max_in_flight_response_bytes", "16777215")],
+            "max_in_flight_response_bytes must be between",
+        ),
+        (
+            &[("http_client.max_in_flight_response_bytes", "68719476737")],
+            "max_in_flight_response_bytes must be between",
         ),
         (&[("http_client.timout", "5s")], "timout"),
         (&[("http_client.timeout", "0s")], "timeout must be between"),

@@ -26,6 +26,7 @@ struct Shared {
     client: reqwest::Client,
     timeout: Duration,
     in_flight: Arc<Semaphore>,
+    response_bytes: Arc<Semaphore>,
     #[cfg(feature = "testing")]
     fake: Option<crate::HttpFake>,
 }
@@ -49,6 +50,11 @@ impl HttpClient {
                 client,
                 timeout: settings.timeout,
                 in_flight: Arc::new(Semaphore::new(settings.max_in_flight.max(1))),
+                response_bytes: Arc::new(Semaphore::new(
+                    settings
+                        .max_in_flight_response_bytes
+                        .max(MAX_RESPONSE_BYTES),
+                )),
                 #[cfg(feature = "testing")]
                 fake: None,
             }),
@@ -75,6 +81,7 @@ impl HttpClient {
                 client: self.shared.client.clone(),
                 timeout: self.shared.timeout,
                 in_flight: self.shared.in_flight.clone(),
+                response_bytes: self.shared.response_bytes.clone(),
                 fake: Some(fake),
             }),
             scope: self.scope,
@@ -163,7 +170,7 @@ impl HttpClient {
         {
             return answer;
         }
-        // 等名额的时间算在这次尝试的期限里；回包读完才归还名额，在途回包缓冲因此有总上界。
+        // 等名额的时间算在这次尝试的期限里，回包读完才归还名额。
         let started = Instant::now();
         let permit = tokio::time::timeout(timeout, self.shared.in_flight.clone().acquire_owned())
             .await
@@ -185,7 +192,9 @@ impl HttpClient {
             .execute(request)
             .await
             .map_err(|error| sent_failure(target, &error))?;
-        let response = HttpResponse::read(response, target).await;
+        let deadline = started + timeout;
+        let response =
+            HttpResponse::read(response, target, &self.shared.response_bytes, deadline).await;
         drop(permit);
         response
     }

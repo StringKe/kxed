@@ -7,6 +7,7 @@ use crate::storage::sql::SqlTaskStore;
 use crate::storage::{ClaimLimit, ClaimedTasks, StoredTask, TaskClaim, TaskRate, TaskStoreError};
 use sea_orm::sea_query::{Cond, Expr, ExprTrait, LikeExpr, OnConflict, Query};
 use sea_orm::ConnectionTrait;
+use std::collections::HashSet;
 use std::time::Duration;
 
 pub(in crate::storage::sql) const RATE: i64 = 7;
@@ -37,6 +38,26 @@ impl SqlTaskStore {
                 ..request.clone()
             };
             claimed.absorb(self.claim_records(part).await)?;
+        }
+        let limited_declarations: Vec<_> = request
+            .declarations
+            .iter()
+            .filter(|declaration| limited(declaration.kind))
+            .cloned()
+            .collect();
+        if limited_declarations.is_empty() {
+            return Ok(claimed);
+        }
+        match self
+            .has_claimable(limited_declarations, request.lease_for)
+            .await
+        {
+            Ok(true) => {}
+            Ok(false) => return Ok(claimed),
+            Err(error) => {
+                claimed.absorb(Err(error))?;
+                return Ok(claimed);
+            }
         }
         for limit in &request.limits {
             let remaining = request
@@ -104,7 +125,7 @@ impl SqlTaskStore {
         Ok(room)
     }
 
-    async fn held_slots(&self, limit: &ClaimLimit) -> Result<Vec<String>, TaskStoreError> {
+    async fn held_slots(&self, limit: &ClaimLimit) -> Result<HashSet<String>, TaskStoreError> {
         let query = Query::select()
             .column("name")
             .from(CONTROL)

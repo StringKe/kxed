@@ -127,7 +127,8 @@ impl SqlTaskStore {
     }
 
     /// 到期的暂停行与没有交还的互斥占用不再被任何读取采信，随终态记录的清理一并删除；失败留给下一轮。
-    pub(super) async fn prune_control(&self) {
+    /// 终态记录还有积压的一轮不看唯一键，积压清完后每轮至多看 `unique_page` 行唯一键。
+    pub(super) async fn prune_control(&self, unique_page: Option<usize>) {
         self.exclusive.forget_expired();
         let delete = Query::delete()
             .from_table(CONTROL)
@@ -138,6 +139,8 @@ impl SqlTaskStore {
         if let Err(error) = self.execute_write(&delete).await {
             let _ = self.acquire_or_unavailable(error);
         }
-        self.prune_unique().await;
+        if let Some(limit) = unique_page {
+            self.prune_unique(limit).await;
+        }
     }
 }

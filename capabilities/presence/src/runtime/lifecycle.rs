@@ -1,4 +1,4 @@
-use super::tracking::Tracking;
+use super::tracking::{delivery_loop, Tracking};
 use super::{reconcile_loop, OwnerVersion, Preempted, Publication, SyncHealth};
 use crate::connections::ConnMap;
 use crate::frame::{ClientFrame, FrameDeliveryError, FrameSink, FrameValidator};
@@ -41,7 +41,7 @@ pub struct PresenceRuntime {
     pub(crate) member_queries: tokio::sync::Semaphore,
     pub(super) tracking: Mutex<Tracking>,
     pub(super) presence_listener: OnceLock<Arc<dyn TopicPresenceListener>>,
-    pub(super) presence_delivery: Mutex<()>,
+    pub(super) presence_wake: Arc<Notify>,
     #[cfg(test)]
     pub(crate) after_local_bind: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     #[cfg(test)]
@@ -103,7 +103,7 @@ impl PresenceRuntime {
             ),
             tracking: Mutex::new(Tracking::default()),
             presence_listener: OnceLock::new(),
-            presence_delivery: Mutex::new(()),
+            presence_wake: Arc::new(Notify::new()),
             #[cfg(test)]
             after_local_bind: Mutex::new(None),
             #[cfg(test)]
@@ -115,11 +115,16 @@ impl PresenceRuntime {
         Ok(this)
     }
 
+    /// reconcile 与成员变化的投递；不运行它的 runtime 不把成员变化交给 listener。
     pub async fn run(self: Arc<Self>) {
         let runtime = Arc::downgrade(&self);
         let close_notify = self.close_notify.clone();
+        let wake = self.presence_wake.clone();
         drop(self);
-        reconcile_loop(runtime, close_notify).await;
+        tokio::join!(
+            reconcile_loop(runtime.clone(), close_notify.clone()),
+            delivery_loop(runtime, wake, close_notify),
+        );
     }
 
     pub fn begin_shutdown(&self) {

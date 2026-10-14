@@ -8,7 +8,7 @@
   const MAX_DELAY_MS = 30000;
   const PRESENCE_FRAMES = new Set(["presence_state", "presence_diff"]);
 
-  // presence channel 的成员表：here 在每次订阅成功后给出全量，joining、leaving 只在成员第一次出现与最后一次消失时触发。
+  // presence channel 的成员表：here 在每次订阅成功与服务端改发全量时给出全量，joining、leaving 只在成员第一次出现与最后一次消失时触发。
   // 全量到达之前的 diff 先缓存，全量之后按序重放，重复的加入与离开在这里被吸收。
   class PresenceChannel {
     constructor(topic) {

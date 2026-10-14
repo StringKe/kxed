@@ -158,7 +158,8 @@ impl TaskStore for SqlTaskStore {
     fn prune(&self, limit: usize, grace: Duration) -> TaskFuture<'_, Result<u64, TaskStoreError>> {
         Box::pin(async move {
             let removed = self.prune_storage(limit, grace).await?;
-            self.prune_control().await;
+            self.prune_control((removed < limit as u64).then_some(limit))
+                .await;
             Ok(removed)
         })
     }

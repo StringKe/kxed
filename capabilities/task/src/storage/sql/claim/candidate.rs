@@ -1,8 +1,11 @@
 use super::super::audit::Audit;
+use super::super::condition::declared;
 use super::super::{record, SqlTaskStore, TaskStoreError};
 use super::ClaimCandidate;
+use crate::storage::StoredTaskType;
 use sea_orm::sea_query::{Cond, SelectStatement};
 use sea_orm::{ConnectionTrait, DbErr, QueryResult};
+use std::time::Duration;
 
 fn candidate(row: QueryResult, audit: Audit) -> Result<ClaimCandidate, TaskStoreError> {
     let incarnation = record::incarnation(&row)?;
@@ -38,6 +41,17 @@ impl SqlTaskStore {
                 .map(|window| !window.is_empty())
         })
         .await
+    }
+
+    /// 带限额的声明先确认有候选，空闲轮询不为每个限额读名额与限速行。
+    pub(in crate::storage::sql) async fn has_claimable(
+        &self,
+        declarations: Vec<StoredTaskType>,
+        lease_for: Duration,
+    ) -> Result<bool, TaskStoreError> {
+        let declarations =
+            self.unexcluded(self.without_quarantined(declared(declarations), lease_for));
+        self.has_candidate(&declarations).await
     }
 }
 

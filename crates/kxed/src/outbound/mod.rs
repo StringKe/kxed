@@ -238,6 +238,35 @@ impl ClientFrameSender {
             .map_err(|_| kxed_presence::FrameSendError::Closed)
     }
 
+    /// 等连接与进程预算各留出 `bytes` 字节、队列留出一项，调用方随后同步入队，帧可以在入队前一刻才生成。
+    /// 至多等 `OUTBOUND_STALL_LIMIT`，超时是 `Full`；连接被要求关闭时立即返回 `Closed`。
+    pub(crate) async fn reserve_local_websocket(
+        &self,
+        bytes: usize,
+    ) -> std::result::Result<ReservedText, kxed_presence::FrameSendError> {
+        let mut terminated = self.termination.subscribe();
+        let reserve = async {
+            let permits =
+                BytePermits::reserve_wait(&self.connection_bytes, &self.process_bytes, bytes)
+                    .await?;
+            let slot = self
+                .sender
+                .clone()
+                .reserve_owned()
+                .await
+                .map_err(|_| kxed_presence::FrameSendError::Closed)?;
+            Ok::<_, kxed_presence::FrameSendError>(ReservedText { slot, permits })
+        };
+        tokio::select! {
+            reserved = tokio::time::timeout(stall::OUTBOUND_STALL_LIMIT, reserve) => {
+                reserved.unwrap_or(Err(kxed_presence::FrameSendError::Full))
+            }
+            _ = terminated.wait_for(|requested| *requested) => {
+                Err(kxed_presence::FrameSendError::Closed)
+            }
+        }
+    }
+
     fn try_send_connection_frame(
         &self,
         frame: ConnectionFrame,
@@ -249,6 +278,19 @@ impl ClientFrameSender {
                 mpsc::error::TrySendError::Full(_) => kxed_presence::FrameSendError::Full,
                 mpsc::error::TrySendError::Closed(_) => kxed_presence::FrameSendError::Closed,
             })
+    }
+}
+
+/// `reserve_local_websocket` 留出的预算与队列项，`send` 时同步入队。
+pub(crate) struct ReservedText {
+    slot: mpsc::OwnedPermit<QueuedClientFrame>,
+    permits: BytePermits,
+}
+
+impl ReservedText {
+    pub(crate) fn send(self, text: Utf8Bytes) {
+        let frame = ConnectionFrame::LocalWebSocketText(text);
+        drop(self.slot.send(QueuedClientFrame::new(frame, self.permits)));
     }
 }
 

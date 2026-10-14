@@ -6,8 +6,9 @@ use crate::storage::sql::outbox::On;
 use crate::storage::sql::{SqlTaskStore, FORMAT, TABLE};
 use crate::storage::{TaskStoreError, UniqueKey};
 use crate::TaskId;
-use sea_orm::sea_query::{Expr, ExprTrait, OnConflict, Query};
+use sea_orm::sea_query::{Expr, ExprTrait, OnConflict, Order, Query};
 use sea_orm::{ConnectionTrait, DbErr};
+use std::sync::{Arc, Mutex, PoisonError};
 
 pub(in crate::storage::sql) const UNIQUE: i64 = 5;
 /// 并发接纳轮流接管同一行时的重读上限；每一轮要么读到挡住的持有者，要么由本次接纳接管。
@@ -88,7 +89,37 @@ impl SqlTaskStore {
     }
 
     /// 持有者已结束或已清理的唯一键行不再挡任何提交，随控制行清理一并删除；失败留给下一轮。
-    pub(in crate::storage::sql) async fn prune_unique(&self) {
+    /// 每轮沿主键顺序只看 `limit` 行，几十万个唯一键也不在一轮里整表扫描，翻到末尾后从头再来。
+    pub(in crate::storage::sql) async fn prune_unique(&self, limit: usize) {
+        if let Err(error) = self.prune_unique_page(limit).await {
+            let _ = self.acquire_or_unavailable(error);
+        }
+    }
+
+    async fn prune_unique_page(&self, limit: usize) -> Result<(), DbErr> {
+        let after = self.unique_cursor.get();
+        let mut page = Query::select()
+            .column("name")
+            .from(CONTROL)
+            .and_where(Expr::col("namespace").eq(self.namespace.clone()))
+            .and_where(Expr::col("kind").eq(UNIQUE))
+            .order_by("name", Order::Asc)
+            .to_owned();
+        if let Some(after) = after {
+            page.and_where(Expr::col("name").gt(after));
+        }
+        let names: Vec<String> = self
+            .database
+            .query_all_raw(self.limited(&page, limit as u64))
+            .await?
+            .into_iter()
+            .filter_map(|row| row.try_get::<String>("", "name").ok())
+            .collect();
+        self.unique_cursor
+            .set(names.last().filter(|_| names.len() >= limit).cloned());
+        if names.is_empty() {
+            return Ok(());
+        }
         let live = Query::select()
             .expr(Expr::val(1_i64))
             .from(TABLE)
@@ -100,10 +131,26 @@ impl SqlTaskStore {
             .from_table(CONTROL)
             .and_where(Expr::col("namespace").eq(self.namespace.clone()))
             .and_where(Expr::col("kind").eq(UNIQUE))
+            .and_where(Expr::col("name").is_in(names))
             .and_where(Expr::exists(live).not())
             .to_owned();
-        if let Err(error) = self.execute_write(&delete).await {
-            let _ = self.acquire_or_unavailable(error);
-        }
+        self.execute_write(&delete).await.map(drop)
+    }
+}
+
+/// 唯一键清理的翻页位置，clone 出的 store 共用同一个。
+#[derive(Clone, Default)]
+pub(in crate::storage::sql) struct PruneCursor(Arc<Mutex<Option<String>>>);
+
+impl PruneCursor {
+    fn get(&self) -> Option<String> {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    fn set(&self, after: Option<String>) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = after;
     }
 }

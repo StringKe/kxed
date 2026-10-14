@@ -1,12 +1,15 @@
 //! 成员跟踪的本机变更、对端帧接纳与 membership 清理。全部状态在一把锁里，变更序号的分配与入队同在锁内，
-//! 对端因此按序号顺序收到增量帧；成员变化也在锁内按发生顺序入队，出锁后合帧串行交给宿主。
+//! 对端因此按序号顺序收到增量帧；成员变化也在锁内按发生顺序入队，由投递任务合帧串行交给宿主。
 
+mod deliver;
 mod diff;
 mod replica;
 mod send;
 mod table;
 #[cfg(test)]
 mod tests;
+
+pub(super) use deliver::delivery_loop;
 
 use super::PresenceRuntime;
 use crate::members::{validate, TopicMembersError};
@@ -38,6 +41,8 @@ pub(crate) struct Tracking {
     digest_at: Option<Instant>,
     /// 还没交给宿主的成员变化，按发生顺序排列。
     pending: Changes,
+    /// 积压超限时丢掉了增量、要由宿主按全量重同步的 topic。
+    resync: HashSet<Arc<str>>,
 }
 
 impl Tracking {
@@ -138,38 +143,30 @@ impl PresenceRuntime {
             .insert(topic.to_owned());
         self.publish_tracking(tracking, frame);
         self.queue_changes(tracking, changes);
-        drop(guard);
-        self.deliver_changes();
         Ok(())
     }
 
     /// 撤销 `conn` 在 `topic` 里的登记；没有登记或 runtime 已关闭时什么也不做。
     pub fn untrack(&self, topic: &str, conn: ConnId) {
-        {
-            let mut guard = self.tracking.lock();
-            if self.closed.load(Ordering::Acquire) {
-                return;
-            }
-            self.untrack_locked(&mut guard, topic, conn.0);
+        let mut guard = self.tracking.lock();
+        if self.closed.load(Ordering::Acquire) {
+            return;
         }
-        self.deliver_changes();
+        self.untrack_locked(&mut guard, topic, conn.0);
     }
 
     /// 连接关闭时撤销它在全部 topic 里的登记。
     pub fn untrack_connection(&self, conn: ConnId) {
-        {
-            let mut guard = self.tracking.lock();
-            if self.closed.load(Ordering::Acquire) {
-                return;
-            }
-            let Some(topics) = guard.conns.remove(&conn.0) else {
-                return;
-            };
-            for topic in topics {
-                self.untrack_locked(&mut guard, &topic, conn.0);
-            }
+        let mut guard = self.tracking.lock();
+        if self.closed.load(Ordering::Acquire) {
+            return;
         }
-        self.deliver_changes();
+        let Some(topics) = guard.conns.remove(&conn.0) else {
+            return;
+        };
+        for topic in topics {
+            self.untrack_locked(&mut guard, &topic, conn.0);
+        }
     }
 
     /// 读本进程持有的全集群跟踪副本，不发网络请求；`limit` 取 1..=`MAX_TOPIC_MEMBERS`。runtime 关闭后返回空结果。
@@ -201,8 +198,6 @@ impl PresenceRuntime {
         let mut changes = Vec::new();
         guard.apply_remote(node, generation, frame, Instant::now(), &mut changes);
         self.queue_changes(&mut guard, changes);
-        drop(guard);
-        self.deliver_changes();
     }
 
     /// 进程离开 membership 或换代后，本机副本里它名下的成员随之离开。
@@ -226,8 +221,6 @@ impl PresenceRuntime {
         snapshot_due.retain(|node| live.contains_key(node));
         requests.retain(|node| live.contains_key(node));
         self.queue_changes(&mut guard, changes);
-        drop(guard);
-        self.deliver_changes();
     }
 
     fn untrack_locked(&self, tracking: &mut Tracking, topic: &str, conn: u64) {
@@ -268,40 +261,6 @@ impl PresenceRuntime {
         {
             Ok(missed) => tracking.snapshot_due.extend(missed),
             Err(_) => tracking.resend_all = true,
-        }
-    }
-
-    /// 在跟踪锁内调用，入队顺序就是发生顺序；没有登记宿主时不留存。
-    fn queue_changes(&self, tracking: &mut Tracking, changes: Changes) {
-        if self.presence_listener.get().is_some() {
-            tracking.pending.extend(changes);
-        }
-    }
-
-    /// 出锁后调用。同一时刻只有一个线程投递，抢不到投递权的调用方把变化留给正在投递的线程；
-    /// 投递方放下投递权后再查一次队列，补上它放下之前入队、却没抢到投递权的变化。
-    fn deliver_changes(&self) {
-        let Some(listener) = self.presence_listener.get() else {
-            return;
-        };
-        loop {
-            {
-                let Some(_turn) = self.presence_delivery.try_lock() else {
-                    return;
-                };
-                loop {
-                    let changes = std::mem::take(&mut self.tracking.lock().pending);
-                    if changes.is_empty() {
-                        break;
-                    }
-                    for diff in diff::merge(changes) {
-                        listener.presence_changed(&diff);
-                    }
-                }
-            }
-            if self.tracking.lock().pending.is_empty() {
-                return;
-            }
         }
     }
 }

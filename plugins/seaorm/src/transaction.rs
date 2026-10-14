@@ -3,9 +3,11 @@ use sea_orm::{
     DatabaseConnection, DatabaseTransaction, SqliteTransactionMode, TransactionOptions,
     TransactionTrait,
 };
+use std::collections::hash_map::RandomState;
 use std::future::Future;
+use std::hash::BuildHasher;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const BUSY: &str = "database_busy";
 const FIRST_BACKOFF: Duration = Duration::from_millis(10);
@@ -32,6 +34,20 @@ const MAX_BACKOFF: Duration = Duration::from_millis(160);
 pub async fn transaction<T, F, Fut>(
     db: &DatabaseConnection,
     attempts: u32,
+    work: F,
+) -> Result<T, AppErr>
+where
+    F: FnMut(Arc<DatabaseTransaction>) -> Fut,
+    Fut: Future<Output = Result<T, AppErr>>,
+{
+    replay(db, attempts, None, work).await
+}
+
+/// 退避等完会越过 `deadline` 时不再重放，直接返回这次的 `database_busy`。
+pub(crate) async fn replay<T, F, Fut>(
+    db: &DatabaseConnection,
+    attempts: u32,
+    deadline: Option<Instant>,
     mut work: F,
 ) -> Result<T, AppErr>
 where
@@ -43,14 +59,26 @@ where
     loop {
         match once(db, &mut work).await {
             Err(error) if error.code() == Some(BUSY) && attempt < attempts => {
+                let pause = jittered(backoff, attempt);
+                if deadline.is_some_and(|deadline| Instant::now() + pause >= deadline) {
+                    return Err(error);
+                }
                 tracing::debug!(attempt, "database transaction conflicted; replaying");
-                tokio::time::sleep(backoff).await;
+                tokio::time::sleep(pause).await;
                 backoff = (backoff * 2).min(MAX_BACKOFF);
                 attempt += 1;
             }
             done => return done,
         }
     }
+}
+
+/// 实际等待落在 `backoff` 的 50% 到 100%：两个冲突事务按同一节奏重放会再次相撞。
+fn jittered(backoff: Duration, attempt: u32) -> Duration {
+    let entropy = RandomState::new().hash_one(attempt);
+    let nanos = u64::try_from(backoff.as_nanos()).unwrap_or(u64::MAX);
+    let half = nanos / 2;
+    Duration::from_nanos(nanos - half + entropy % (half + 1))
 }
 
 async fn once<T, F, Fut>(db: &DatabaseConnection, work: &mut F) -> Result<T, AppErr>

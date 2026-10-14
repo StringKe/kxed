@@ -179,7 +179,7 @@ async fn transfer(ctx: AppCtx) -> Result<&'static str, AppErr> {
 
 - 闭包收到 `Arc<DatabaseTransaction>`，语句写在 `&*txn` 上，`?` 照常把 `DbErr` 转成 `AppErr`。闭包每次重放都从头执行，事务之外的副作用（发消息、调外部接口、提交 Task）放到 `transaction` 返回之后；需要与事务同提交的 Task 用 `.within(&txn)`。闭包返回后事务句柄不能还被别处持有，否则 500。
 - 重放的判据是 503 `database_busy`，即 [Config](#config) 里 `transient` 为真的错误：死锁、序列化冲突、锁等待超时与 SQLite BUSY/LOCKED，也包括语句超时与数据库资源耗尽。后两类重放多半同样失败，所以 `attempts` 取小值，通常是 3。连接类错误（503 `database_unavailable`）与执行期断连（504）不重放。
-- 第 n 次重放前等 10ms×2^(n-1)，最多 160ms。`attempts` 为 0 时按 1 次算。SQLite 上事务以 `BEGIN IMMEDIATE` 开始，读后写的事务不会因为升级写锁得到 BUSY。
+- 第 n 次重放前的退避基数是 10ms×2^(n-1)，最多 160ms，实际等待在基数的 50% 到 100% 之间随机取，两个相撞的事务不会按同一节奏重放后再次相撞。`ctx.transaction` 在等完退避会越过 `ctx.deadline()`（HTTP handler 期限或 Task 期限）时不再重放，返回这次的 `database_busy`；直接调用 `kxed_plugin_seaorm::transaction` 不看期限。`attempts` 为 0 时按 1 次算。SQLite 上事务以 `BEGIN IMMEDIATE` 开始，读后写的事务不会因为升级写锁得到 BUSY。
 
 ## 乐观锁
 

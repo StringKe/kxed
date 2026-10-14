@@ -1,20 +1,29 @@
 //! 单进程的成员跟踪：uid 级的加入与离开、元数据、上限与关闭后的结论。
 
 use super::*;
-use crate::tracking::PresenceChange;
+use crate::tracking::{PresenceChange, MAX_PENDING_CHANGES};
 use crate::{
     PresenceDiff, PresenceMember, TopicMembersError, TopicPresence, TopicPresenceListener,
     MAX_PRESENCE_META_BYTES, MAX_TOPIC_NAME_BYTES, MAX_TRACKED_PRESENCES, MAX_TRACKED_UID_BYTES,
 };
 use parking_lot::Mutex;
 
-/// 宿主 listener 的替身，按收到的顺序记下每一个 diff。
+/// 宿主 listener 的替身，按收到的顺序记下每一个 diff 与每一次重同步。`gate` 为真时投递任务停在下一个 diff 前。
 #[derive(Default)]
-pub(super) struct Recorder(Mutex<Vec<PresenceDiff>>);
+pub(super) struct Recorder {
+    diffs: Mutex<Vec<PresenceDiff>>,
+    resyncs: Mutex<Vec<String>>,
+    gate: AtomicBool,
+    blocked: AtomicBool,
+    settles: AtomicU64,
+}
+
+/// 哨兵成员所在的 topic，`take` 用它确认之前入队的变化都已送达。
+const SETTLE: &str = "presence.settle";
 
 impl Recorder {
     pub(super) fn diffs(&self, topic: &str) -> Vec<PresenceDiff> {
-        self.0
+        self.diffs
             .lock()
             .iter()
             .filter(|diff| &*diff.topic == topic)
@@ -27,9 +36,33 @@ impl Recorder {
         self.diffs(topic).into_iter().flat_map(flatten).collect()
     }
 
-    fn take(&self) -> Vec<(String, PresenceChange)> {
-        std::mem::take(&mut *self.0.lock())
+    /// 投递任务按入队顺序交出变化：跟踪一个新的哨兵 uid 并等到它的加入送达，之前的变化就都已送达。
+    async fn take(&self, presence: &PresenceRuntime) -> Vec<(String, PresenceChange)> {
+        let index = self.settles.fetch_add(1, Ordering::SeqCst);
+        let sentinel = Uid::from(format!("settle-{index}"));
+        presence
+            .track(
+                SETTLE,
+                presence.conns.alloc(),
+                sentinel.clone(),
+                meta("null"),
+            )
+            .unwrap();
+        let arrived = || {
+            self.diffs(SETTLE)
+                .iter()
+                .any(|diff| diff.joins.iter().any(|member| member.uid == sentinel))
+        };
+        tokio::time::timeout(EVENT_LIMIT, async {
+            while !arrived() {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("the delivery task never reached the sentinel");
+        std::mem::take(&mut *self.diffs.lock())
             .into_iter()
+            .filter(|diff| &*diff.topic != SETTLE)
             .flat_map(|diff| {
                 let topic = diff.topic.to_string();
                 flatten(diff).map(move |change| (topic.clone(), change))
@@ -45,7 +78,15 @@ fn flatten(diff: PresenceDiff) -> impl Iterator<Item = PresenceChange> {
 
 impl TopicPresenceListener for Recorder {
     fn presence_changed(&self, diff: &PresenceDiff) {
-        self.0.lock().push(diff.clone());
+        while self.gate.load(Ordering::SeqCst) {
+            self.blocked.store(true, Ordering::SeqCst);
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        self.diffs.lock().push(diff.clone());
+    }
+
+    fn presence_resync(&self, topic: &str) {
+        self.resyncs.lock().push(topic.to_owned());
     }
 }
 
@@ -83,7 +124,7 @@ async fn a_uid_is_announced_once_however_many_connections_it_tracks() {
         .unwrap();
     let member = PresenceMember::new(alice.clone(), alice_meta);
     assert_eq!(
-        recorder.take(),
+        recorder.take(&presence).await,
         vec![(ROOM.to_owned(), PresenceChange::Joined(member.clone()))]
     );
 
@@ -94,12 +135,12 @@ async fn a_uid_is_announced_once_however_many_connections_it_tracks() {
 
     presence.untrack(ROOM, first_tab);
     assert!(
-        recorder.take().is_empty(),
+        recorder.take(&presence).await.is_empty(),
         "the second tab keeps alice in the room"
     );
     presence.untrack_connection(second_tab);
     assert_eq!(
-        recorder.take(),
+        recorder.take(&presence).await,
         vec![(ROOM.to_owned(), PresenceChange::Left(member))]
     );
     assert_eq!(
@@ -107,7 +148,10 @@ async fn a_uid_is_announced_once_however_many_connections_it_tracks() {
         TopicPresence::default()
     );
     presence.untrack(ROOM, second_tab);
-    assert!(recorder.take().is_empty(), "untracking twice is a no-op");
+    assert!(
+        recorder.take(&presence).await.is_empty(),
+        "untracking twice is a no-op"
+    );
 
     presence.shutdown().await.unwrap();
     fabric.shutdown().await;
@@ -136,7 +180,7 @@ async fn tracking_rejects_what_the_wire_cannot_carry_and_stops_after_close() {
     ] {
         assert_eq!(presence.track(topic, conn, uid, value), Err(reject));
     }
-    assert!(recorder.take().is_empty());
+    assert!(recorder.take(&presence).await.is_empty());
     assert_eq!(
         presence.topic_presence(ROOM, 0),
         Err(TopicMembersError::InvalidLimit)
@@ -183,6 +227,53 @@ async fn a_process_tracks_at_most_its_entry_budget() {
     presence
         .track("room.extra", conn, alice, meta("null"))
         .expect("a freed entry admits a new one");
+    presence.shutdown().await.unwrap();
+    fabric.shutdown().await;
+}
+
+/// 宿主卡住投递任务时积压持续增长：超过上限后这个 topic 的增量被丢弃，宿主改收一次重同步，
+/// 此刻的全量与跟踪表一致；调用 `track` 的一方始终不替别人投递。
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_backlog_over_the_limit_becomes_one_resync() {
+    let (fabric, presence, recorder) = local_presence().await;
+    recorder.gate.store(true, Ordering::SeqCst);
+    let first = PresenceMember::new(Uid::from("first"), meta("null"));
+    presence
+        .track(
+            ROOM,
+            presence.conns.alloc(),
+            first.uid.clone(),
+            meta("null"),
+        )
+        .unwrap();
+    tokio::time::timeout(EVENT_LIMIT, async {
+        while !recorder.blocked.load(Ordering::SeqCst) {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the delivery task never reached the listener");
+
+    // 同一连接每换一个 uid 是一次离开加一次加入，循环结束时积压比上限多一条。
+    let churn = presence.conns.alloc();
+    let last = MAX_PENDING_CHANGES / 2;
+    for index in 0..=last {
+        let uid = Uid::from(format!("churn-{index}"));
+        presence.track(ROOM, churn, uid, meta("null")).unwrap();
+    }
+    recorder.gate.store(false, Ordering::SeqCst);
+    let changes = recorder.take(&presence).await;
+    assert_eq!(*recorder.resyncs.lock(), vec![ROOM.to_owned()]);
+    assert_eq!(
+        changes,
+        vec![(ROOM.to_owned(), PresenceChange::Joined(first.clone()))],
+        "the dropped backlog is not replayed as diffs"
+    );
+    let churned = PresenceMember::new(Uid::from(format!("churn-{last}")), meta("null"));
+    assert_eq!(
+        presence.topic_presence(ROOM, 10).unwrap().members,
+        vec![churned, first]
+    );
     presence.shutdown().await.unwrap();
     fabric.shutdown().await;
 }

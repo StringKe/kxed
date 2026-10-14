@@ -17,13 +17,17 @@ pub struct HttpClientSettings {
     #[serde(with = "humantime_serde")]
     pub connect_timeout: Duration,
     pub user_agent: String,
-    /// 本进程同时在途的出站请求上限，回包整读进内存，它乘以 `MAX_RESPONSE_BYTES` 是回包缓冲的总上界。
+    /// 本进程同时在途的出站请求上限。
     pub max_in_flight: usize,
+    /// 本进程正在读入的回包字节合计上限；回包整读进内存，单个回包另受 `MAX_RESPONSE_BYTES` 约束。
+    pub max_in_flight_response_bytes: usize,
 }
 
-/// 128 个在途请求、每个回包至多 16 MiB，回包缓冲不超过 2 GiB。
 const DEFAULT_MAX_IN_FLIGHT: usize = 128;
 const MAX_IN_FLIGHT_LIMIT: u64 = 65_536;
+/// 16 个最大回包，几百个普通 JSON 回包并发读取时不受它限制。
+const DEFAULT_MAX_IN_FLIGHT_RESPONSE_BYTES: usize = 256 * 1024 * 1024;
+const MAX_IN_FLIGHT_RESPONSE_BYTES_LIMIT: u64 = 64 * 1024 * 1024 * 1024;
 
 kxed_core::config_section!(HttpClientSettings, plugins = [crate::HttpClientPlugin]);
 
@@ -36,6 +40,7 @@ impl ConfigSection for HttpClientSettings {
             "connect_timeout": "3s",
             "user_agent": concat!("kxed/", env!("CARGO_PKG_VERSION")),
             "max_in_flight": DEFAULT_MAX_IN_FLIGHT,
+            "max_in_flight_response_bytes": DEFAULT_MAX_IN_FLIGHT_RESPONSE_BYTES,
         })
     }
 
@@ -61,6 +66,13 @@ impl ConfigSection for HttpClientSettings {
             1,
             MAX_IN_FLIGHT_LIMIT,
         )?;
+        ConfigError::ensure_range(
+            Self::NAMESPACE,
+            "max_in_flight_response_bytes",
+            self.max_in_flight_response_bytes as u64,
+            crate::MAX_RESPONSE_BYTES as u64,
+            MAX_IN_FLIGHT_RESPONSE_BYTES_LIMIT,
+        )?;
         if self.user_agent.trim().is_empty() || HeaderValue::from_str(&self.user_agent).is_err() {
             return Err(ConfigError::Section {
                 namespace: Self::NAMESPACE,
@@ -79,6 +91,7 @@ impl Default for HttpClientSettings {
             connect_timeout: Duration::from_secs(3),
             user_agent: concat!("kxed/", env!("CARGO_PKG_VERSION")).to_string(),
             max_in_flight: DEFAULT_MAX_IN_FLIGHT,
+            max_in_flight_response_bytes: DEFAULT_MAX_IN_FLIGHT_RESPONSE_BYTES,
         }
     }
 }

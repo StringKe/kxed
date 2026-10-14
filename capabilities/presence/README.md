@@ -104,11 +104,15 @@ topic membership 由上层 assembly 维护，每个进程只知道本机连接�
 | `track(topic, conn, uid, meta)` | 把连接登记为 topic 的成员，`meta` 是 JSON 文本；同一 (topic, conn) 再次调用时更新元数据 |
 | `untrack(topic, conn)`、`untrack_connection(conn)` | 撤销一条登记，或连接关闭时撤销它的全部登记 |
 | `topic_presence(topic, limit)` | 读本进程副本，不发网络请求；`TopicPresence` 的 `members` 每个 uid 一项、按 uid 字节序，超过 `limit` 时 `truncated` |
-| `set_presence_listener(listener)` | 宿主在接受连接之前登记一次 `TopicPresenceListener`，接收每个 topic 的 `PresenceDiff` |
+| `set_presence_listener(listener)` | 宿主在接受连接之前登记一次 `TopicPresenceListener`，接收每个 topic 的 `PresenceDiff`（`presence_changed`）与积压超限后的重同步（`presence_resync`） |
 
 变化按 uid 计：同一 uid 在 topic 里的第一条连接登记时（不论在哪个进程）进 `joins`，最后一条撤销时进 `leaves`；其余连接的加入、离开与元数据更新都不产生变化。成员的 `meta` 取按 (node, generation, 连接号) 排序最小的那条连接，各进程结论一致。
 
-变化在跟踪锁内按发生顺序入队，出锁后合成 `PresenceDiff` 交给 listener，与 Phoenix 的 `presence_diff` 相同：一次操作（进程离开、对端快照、连接关闭）在每个 topic 至多产生一个 diff，批内先加入后离开的 uid 相互抵消，先离开后加入的两边各有一项，所以接收方先应用 `leaves` 再应用 `joins`。listener 串行、按发生顺序调用，同一时刻只有一个线程在投递，跟踪锁不被扇出占住；实现只能非阻塞入队。`track` 的错误：空 topic 或空 uid 是 `NoRoute`，超出下表上限是 `TooLarge`，`meta` 不是 JSON 是 `Encode`，本进程条目已满是 `Busy`，runtime 已关闭是 `Closed`。
+变化在跟踪锁内按发生顺序入队，由 `PresenceRuntime::run` 里的投递任务合成 `PresenceDiff` 交给 listener，与 Phoenix 的 `presence_diff` 相同：一次操作（进程离开、对端快照、连接关闭）在每个 topic 至多产生一个 diff，批内先加入后离开的 uid 相互抵消，先离开后加入的两边各有一项，所以接收方先应用 `leaves` 再应用 `joins`。`track`、`untrack`、对端帧接纳与 membership 清理只入队并唤醒投递任务，不在自己的调用里替别人扇出；listener 串行、按发生顺序调用，实现只能非阻塞入队。只用 `managed` 构造、不运行 `run` 的 runtime 不投递成员变化。
+
+还没交给 listener 的变化至多 `MAX_TRACKED_PRESENCES`（16384）条，一次进程离开正好装得下。积压超过它时，积压里的变化全部丢弃，涉及的 topic 改为调用一次 `presence_resync(topic)`，之后这些 topic 的新变化也不再入队，直到投递任务交出重同步；宿主此刻读 `topic_presence` 并把全量发给订阅者。重同步之后到达的 diff 可能与这份全量重叠，按成员 id 应用（已在的不再加入，不在的不再离开）结果不变。
+
+`track` 的错误：空 topic 或空 uid 是 `NoRoute`，超出下表上限是 `TooLarge`，`meta` 不是 JSON 是 `Encode`，本进程条目已满是 `Busy`，runtime 已关闭是 `Closed`。
 
 多进程（N>1）语义：
 
@@ -125,6 +129,7 @@ topic membership 由上层 assembly 维护，每个进程只知道本机连接�
 | 每进程登记条目 | `MAX_TRACKED_PRESENCES`（16384）个 (topic, 连接)，接收方用同一个值校验对端快照 |
 | `topic_presence` 的 `limit` | 1..=`MAX_TOPIC_MEMBERS`（1024），越界返回 `TopicMembersError` |
 | 失去同步时缓冲的增量 | 4096 条，满了丢最旧的 |
+| 还没交给 listener 的变化 | 16384 条（等于每进程登记条目），超过时丢弃积压，涉及的 topic 改为 `presence_resync` |
 
 每个进程持有全集群的登记，内存上界约为进程数 × 16384 × (topic + uid + 元数据) 字节。跟踪帧经 `SyncFrame::Topic` 走 `KIND_PRESENCE_SYNC`，与路由快照各自维护序号，字节钉在 `capabilities/presence/src/tests/tracking_wire.rs`。
 

@@ -62,7 +62,7 @@ async fn charge(ctx: AppCtx, order_id: &str) -> Result<String, AppErr> {
 
 回包整读进内存，上限是 `MAX_RESPONSE_BYTES`（16 MiB），超过时返回 `OutboundErr::TooLarge`；更大的文件让对方写进对象存储，或用签名 URL 直传，不经过本进程。
 
-本进程同时在途的出站请求不超过 `http_client.max_in_flight`（缺省 128），回包缓冲因此至多 `max_in_flight × 16 MiB`（缺省 2 GiB）。名额占满时后来的请求在本次尝试的期限内排队，等不到返回 `OutboundErr::Busy`，请求没有发出，按 `NotExecuted` 重试或转 503。名额在回包读完后归还，重试之间的退避不占名额。上限按进程计，N>1 时每个进程各有一份，集群总在途数是进程数乘以它。
+本进程同时在途的出站请求不超过 `http_client.max_in_flight`（缺省 128），正在读入的回包字节合计不超过 `http_client.max_in_flight_response_bytes`（缺省 256MiB，至少是单个回包上限 16MiB）。声明了 `Content-Length` 的回包在读正文前一次取足预算，没声明的按到达的块逐块取，读完归还；预算在本次尝试的期限内等不到时返回 `OutboundErr::Timeout`（504 `outbound_timeout`，请求已发出，按 `Indeterminate` 处理）。读完的回包交给调用方后不再计入，handler 长时间持有大回包时内存按应用自己的持有量估算。名额占满时后来的请求在本次尝试的期限内排队，等不到返回 `OutboundErr::Busy`，请求没有发出，按 `NotExecuted` 重试或转 503。名额在回包读完后归还，重试之间的退避不占名额。上限按进程计，N>1 时每个进程各有一份，集群总在途数是进程数乘以它。
 
 ## 重定向与 SSRF
 
@@ -86,7 +86,7 @@ async fn charge(ctx: AppCtx, order_id: &str) -> Result<String, AppErr> {
 | 在途请求已达 `max_in_flight`，本次尝试的期限内没等到名额 | `Busy` | `NotExecuted` | 503 | `outbound_busy` |
 | 对方回 503 或 408 | `Status` | `NotExecuted` | 503 | `outbound_unavailable` |
 | 对方回 429 | `Status` | `NotExecuted` | 503，带对方的 `Retry-After` | `outbound_rate_limited` |
-| 发出后超时 | `Timeout` | `Indeterminate` | 504 | `outbound_timeout` |
+| 发出后超时，含读回包时等不到 `max_in_flight_response_bytes` 预算 | `Timeout` | `Indeterminate` | 504 | `outbound_timeout` |
 | 发出后连接中断或回包读取失败 | `Transfer` | `Indeterminate` | 502 | `outbound_transfer_failed` |
 | 对方回其余 5xx | `Status` | `Indeterminate` | 502 | `outbound_server_error` |
 | 对方回其余 4xx（含 401、403、404），或 `receive_*` 收到没有跟随的 3xx | `Status` | `Settled` | 502 | `outbound_rejected` |
@@ -115,6 +115,7 @@ async fn charge(ctx: AppCtx, order_id: &str) -> Result<String, AppErr> {
 | `http_client.connect_timeout` | `3s` | `10ms` 到 `timeout`；建连（含 DNS 与 TLS 握手）的上限 |
 | `http_client.user_agent` | `kxed/` 加 crate 版本 | 非空的合法 header 文本 |
 | `http_client.max_in_flight` | `128` | `1` 到 `65536`；本进程同时在途的出站请求上限，含读回包的时间 |
+| `http_client.max_in_flight_response_bytes` | `268435456`（256MiB） | `16777216`（16MiB）到 `68719476736`（64GiB）；本进程正在读入的回包字节合计上限 |
 
 环境变量写作 `KXED__HTTP_CLIENT__TIMEOUT=5s`。取值越界、键名拼错或 `user_agent` 不是合法 header 文本时，`config check` 与启动给出同一个配置错误。
 

@@ -485,7 +485,8 @@ ConfigLoader::with_default
 | `http_client.timeout` | `KXED__HTTP_CLIENT__TIMEOUT` | `10s`，范围 `10ms`..=`300s`；一次尝试从建连到读完回包的上限，`.timeout(..)` 按调用覆盖；再与 `AppCtx::deadline()`（HTTP 请求的 `server.http.handler_timeout`、Task 的期限）的剩余时间取较短者；需要 facade feature `http-client` |
 | `http_client.connect_timeout` | `KXED__HTTP_CLIENT__CONNECT_TIMEOUT` | `3s`，范围 `10ms` 到 `timeout`；建连（含 DNS 与 TLS 握手）的上限 |
 | `http_client.user_agent` | `KXED__HTTP_CLIENT__USER_AGENT` | 缺省为 `kxed/` 后接 crate 版本；必须是非空的合法 header 文本，否则预检与启动都失败 |
-| `http_client.max_in_flight` | `KXED__HTTP_CLIENT__MAX_IN_FLIGHT` | `128`，范围 `1`..=`65536`；本进程同时在途的出站请求上限，含读回包的时间，回包缓冲至多它乘以 16 MiB；N>1 时按进程计 |
+| `http_client.max_in_flight` | `KXED__HTTP_CLIENT__MAX_IN_FLIGHT` | `128`，范围 `1`..=`65536`；本进程同时在途的出站请求上限，含读回包的时间；N>1 时按进程计 |
+| `http_client.max_in_flight_response_bytes` | `KXED__HTTP_CLIENT__MAX_IN_FLIGHT_RESPONSE_BYTES` | `268435456`（256MiB），范围 `16777216`（16MiB，即单个回包上限）..=`68719476736`（64GiB）；本进程正在读入的回包字节合计上限，读完归还，等不到预算的回包在本次尝试的期限内等，等不到是 504 `outbound_timeout`；N>1 时按进程计 |
 | `notify.batch_size` | `KXED__NOTIFY__BATCH_SIZE` | `100`，范围 `1..=1000`；一轮至多领取的待推送行数；需要 facade feature `notify` |
 | `notify.lease` | `KXED__NOTIFY__LEASE` | `30s`，范围 `1s`..=`1h`；进程崩溃或冻结超过它后行由其他进程接手 |
 | `notify.poll_interval` | `KXED__NOTIFY__POLL_INTERVAL` | `500ms`，范围 `10ms`..=`60s` 且短于 `notify.lease` |

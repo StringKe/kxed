@@ -1,11 +1,12 @@
 //! `transaction(db, attempts, work)`：`database_busy` 回滚后整段重放，其余错误回滚后原样返回，用尽时返回最后一次的错误。
 #![cfg(feature = "sqlite")]
 
-use kxed_core::{AppErr, StatusCode};
+use kxed_core::plugin::AppState;
+use kxed_core::{AppCtx, AppErr, StatusCode};
 use kxed_plugin_seaorm::sea_orm::{
     ConnectionTrait, Database, DatabaseConnection, DbBackend, Statement,
 };
-use kxed_plugin_seaorm::transaction;
+use kxed_plugin_seaorm::{transaction, AppCtxDatabase};
 use std::sync::atomic::{AtomicU32, Ordering};
 
 async fn database() -> DatabaseConnection {
@@ -77,4 +78,21 @@ async fn the_last_conflict_is_returned_when_attempts_run_out() {
     .await;
     assert_eq!(exhausted.unwrap_err().code(), Some("database_busy"));
     assert_eq!(runs.load(Ordering::SeqCst), 2);
+}
+
+/// 期限已到的上下文里，冲突后不再等退避重放，直接返回这次的 `database_busy`。
+#[tokio::test]
+async fn ctx_transaction_stops_replaying_at_the_deadline() {
+    let db = database().await;
+    let ctx = AppCtx::new(AppState::with_framework_state(db).unwrap())
+        .with_deadline(std::time::Instant::now());
+    let runs = AtomicU32::new(0);
+    let late: Result<(), AppErr> = ctx
+        .transaction(5, |_txn| {
+            runs.fetch_add(1, Ordering::SeqCst);
+            async { Err(busy()) }
+        })
+        .await;
+    assert_eq!(late.unwrap_err().code(), Some("database_busy"));
+    assert_eq!(runs.load(Ordering::SeqCst), 1);
 }

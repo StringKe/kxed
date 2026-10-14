@@ -3,7 +3,9 @@ use bytes::{Bytes, BytesMut};
 use reqwest::header::HeaderMap;
 use reqwest::StatusCode;
 use serde::de::DeserializeOwned;
-use std::time::{Duration, SystemTime};
+use std::sync::Arc;
+use std::time::{Duration, Instant, SystemTime};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 /// 回包整读进内存的上限。更大的下载放到对象存储签名 URL 这类不经本进程的通道。
 pub const MAX_RESPONSE_BYTES: usize = 16 * 1024 * 1024;
@@ -27,9 +29,13 @@ impl HttpResponse {
         }
     }
 
+    /// 读入的字节先从进程预算 `budget` 取得，读完归还；声明了长度的回包一次取足，没声明的按到达的块逐块取。
+    /// 预算在 `deadline` 前等不到是 `Timeout`，同时等预算的回包因此不会互相卡住超过这次尝试的期限。
     pub(crate) async fn read(
         mut response: reqwest::Response,
         target: &str,
+        budget: &Arc<Semaphore>,
+        deadline: Instant,
     ) -> Result<Self, OutboundErr> {
         let too_large = || OutboundErr::TooLarge {
             target: target.to_owned(),
@@ -39,8 +45,10 @@ impl HttpResponse {
         if declared.is_some_and(|length| length > MAX_RESPONSE_BYTES as u64) {
             return Err(too_large());
         }
+        let declared = declared.map_or(0, |length| length as usize);
+        let mut held = reserve(budget, declared, deadline, target).await?;
         // 声明的长度已确认不超过上限，按它一次分配，读大回包时不反复扩容。
-        let mut body = BytesMut::with_capacity(declared.map_or(0, |length| length as usize));
+        let mut body = BytesMut::with_capacity(declared);
         loop {
             let chunk = response.chunk().await.map_err(|error| {
                 let target = target.to_owned();
@@ -53,6 +61,10 @@ impl HttpResponse {
             let Some(chunk) = chunk else { break };
             if body.len() + chunk.len() > MAX_RESPONSE_BYTES {
                 return Err(too_large());
+            }
+            let beyond = (body.len() + chunk.len()).saturating_sub(held.num_permits());
+            if beyond > 0 {
+                held.merge(reserve(budget, beyond, deadline, target).await?);
             }
             body.extend_from_slice(&chunk);
         }
@@ -133,4 +145,21 @@ impl HttpResponse {
             response: Box::new(self),
         }
     }
+}
+
+async fn reserve(
+    budget: &Arc<Semaphore>,
+    bytes: usize,
+    deadline: Instant,
+    target: &str,
+) -> Result<OwnedSemaphorePermit, OutboundErr> {
+    let timeout = || OutboundErr::Timeout {
+        target: target.to_owned(),
+    };
+    let bytes = u32::try_from(bytes).map_err(|_| timeout())?;
+    let remaining = deadline.saturating_duration_since(Instant::now());
+    tokio::time::timeout(remaining, budget.clone().acquire_many_owned(bytes))
+        .await
+        .map_err(|_| timeout())?
+        .map_err(|_| timeout())
 }

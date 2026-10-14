@@ -67,6 +67,7 @@ pub(crate) fn compose_runtime(parts: RuntimeComponents, settings: RuntimeSetting
         .presence
         .set_presence_listener(Arc::new(crate::protocol::PresenceFrames::new(
             parts.topics.clone(),
+            &parts.presence,
         )));
     Arc::new(Runtime {
         plugin_state: settings.plugin_state,
