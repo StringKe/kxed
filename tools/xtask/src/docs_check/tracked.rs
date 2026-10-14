@@ -4,14 +4,10 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use std::process::Command;
 
-/// stdagent 生成物由 `.stdai/standards/` 渲染，只查源；`.stdai/help/` 与上游副本的文档不归本仓库维护。
-const SKIPPED_PREFIXES: &[&str] = &[
-    "third_party/",
-    ".agents/",
-    ".claude/",
-    ".codex/",
-    ".stdai/help/",
-];
+/// stdagent 生成物由 `.stdai/standards/` 渲染，只查源；`.stdai/help/` 不归本仓库维护。
+const SKIPPED_PREFIXES: &[&str] = &[".agents/", ".claude/", ".codex/", ".stdai/help/"];
+/// 上游副本的文档不归本仓库维护；`third_party/README.md` 这类直接位于该目录的说明归本仓库，照常检查。
+const COPIES: &str = "third_party/";
 
 /// git 视角下的文件集合：只认已跟踪或未忽略的文件，`target/` 等本地产物不算存在。
 pub struct Tracked {
@@ -99,7 +95,13 @@ impl Tracked {
                     .iter()
                     .any(|prefix| path.starts_with(prefix))
             })
+            .filter(|path| !in_copy(path))
     }
+}
+
+fn in_copy(path: &str) -> bool {
+    path.strip_prefix(COPIES)
+        .is_some_and(|rest| rest.contains('/'))
 }
 
 fn children<'a>(

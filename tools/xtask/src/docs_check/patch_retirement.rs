@@ -22,8 +22,10 @@ pub(super) fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
             break;
         }
     }
+    // 补丁说明本身写着退场步骤，最后一个补丁退场前一直要提到补丁表与标记名。
     let documents = tracked
         .markdown()
+        .filter(|document| *document != patch_markers::README)
         .filter(|document| !HISTORY.iter().any(|history| document.starts_with(history)))
         .map(|document| Ok((document.to_owned(), read(root, document)?)))
         .collect::<Result<Vec<_>>>()?;

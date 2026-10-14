@@ -84,6 +84,8 @@ mod sources_tests;
 mod tests;
 mod tools;
 mod tracked;
+#[cfg(test)]
+mod tracked_tests;
 mod translations;
 #[cfg(test)]
 mod translations_tests;

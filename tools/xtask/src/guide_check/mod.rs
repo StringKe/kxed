@@ -1,6 +1,6 @@
 //! 把上手教程里的代码按句式重建成独立工程并编译，证明只读文档就能写出能编译的应用；
 //! 每个二级标题结束时自洽的中间工程也编译一次，读者停在任何一节都能跑起来。
-//! 带验证块的节还会构建并启动工程，执行教程里的命令，输出与教程写的预期输出不一致即失败。
+//! 带验证块的节还会构建并启动工程，执行教程里的命令，输出与教程写的预期输出不一致即失败；含测试模块的工程再跑一次 `cargo test`。
 
 mod address;
 pub(crate) mod catalog;
@@ -76,10 +76,16 @@ pub fn run_cli(args: Vec<String>) -> Result<()> {
                 "build"
             };
             let binary = cargo_target.join("debug").join(package_name(&stage.files)?);
+            let tested = has_tests(&stage.files);
             write_project(&root, &root_manifest, stage.files, &project)
                 .with_context(|| format!("write the project of {}", stage.label))?;
             support::run(&mut stage_command(&project, &cargo_target, verb))
                 .with_context(|| format!("{} does not compile", stage.label))?;
+            if tested {
+                println!("guide-check: cargo test {}", stage.label);
+                support::run(&mut test_command(&project, &cargo_target))
+                    .with_context(|| format!("the tests of {} fail", stage.label))?;
+            }
             for check in stage.checks {
                 println!("guide-check: verify {document} `## {}`", check.heading);
                 let section = runner::Section {
@@ -108,6 +114,24 @@ fn stage_command(project: &Path, cargo_target: &Path, verb: &str) -> Command {
     let mut command = support::standalone_cargo(project, cargo_target);
     command.args([verb, "--offline", "--all-targets"]);
     command
+}
+
+/// 教程让读者运行 `cargo test`，这里照做；外层 shell 的 `KXED*` 变量会改写测试配置，先清掉。
+fn test_command(project: &Path, cargo_target: &Path) -> Command {
+    let mut command = support::standalone_cargo(project, cargo_target);
+    command.args(["test", "--offline"]);
+    for (key, _) in std::env::vars_os() {
+        if key.to_string_lossy().starts_with("KXED") {
+            command.env_remove(key);
+        }
+    }
+    command
+}
+
+fn has_tests(files: &BTreeMap<String, String>) -> bool {
+    files
+        .iter()
+        .any(|(path, content)| path.ends_with(".rs") && content.contains("#[cfg(test)]"))
 }
 
 /// 构建前先核对每份工程的 kxed 依赖写法，问题一次报全。

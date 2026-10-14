@@ -70,6 +70,7 @@ kxed 由单人维护。接手维护或做较大改动前，按下表取得上下
 | 机制与取舍 | [实现设计](DESIGN.md) |
 | 尚未发布的破坏性变化与迁移方式 | [变更记录](../CHANGELOG.md) 的 Unreleased 与 [升级指南](UPGRADING.md) |
 | 影响应用的已知问题与仓库验证缺口 | [已知问题](KNOWN-ISSUES.md) |
+| 故障场景按能力、故障与后端的运行证据 | [故障矩阵](FAULT-MATRIX.md) |
 | 某个 revision 实际跑过哪些验证 | [验收记录](verification/README.md) |
 | 上游依赖补丁与删除条件 | [`third_party/README.md`](../third_party/README.md) |
 
@@ -119,7 +120,7 @@ kxed 由单人维护。接手维护或做较大改动前，按下表取得上下
 | 执行语义的选择 | [运行模型](MODEL.md) | 不重述合同 |
 | 机制与取舍 | [实现设计](DESIGN.md) | 只写 why，不重述规则 |
 | 术语的一句话定义 | [术语表](GLOSSARY.md) | 不展开 |
-| 操作步骤与可运行代码 | [上手教程](guide/README.md)、[Fly 教程](FLY-GUIDE.md)、[SDUI 扩展指南](LIVECELL-COMPONENT.md) | 合同只链接；每篇教程先给可运行代码，代码由门禁 `guide-check` 步重建、编译并运行验证命令，标文件的句式见[贡献指南](../CONTRIBUTING.md#本地门禁) |
+| 操作步骤与可运行代码 | [上手教程](guide/README.md)、[Fly 教程](FLY-GUIDE.md)、[SDUI 扩展指南](LIVECELL-COMPONENT.md) | 合同只链接；每篇教程先给可运行代码，代码由门禁 `guide-check` 步重建、编译、运行验证命令并执行教程里的测试，标文件的句式见[贡献指南](../CONTRIBUTING.md#本地门禁) |
 | 部署步骤 | [部署指南](../deploy/README.md) 与各环境 README | 预检只写命令，结论链接配置参考 |
 | crate 与目录 README | 本目录用途、依赖、最短运行方法和入口；plugin README 另是本 plugin 配置键表的主参考 | 配置键表以外不写合同细节 |
 | 门禁与仓库流程 | [贡献指南](../CONTRIBUTING.md) | 不进产品文档 |

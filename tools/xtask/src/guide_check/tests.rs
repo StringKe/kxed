@@ -26,6 +26,22 @@ fn guide_projects_build_offline_without_incremental_in_the_shared_guide_target()
 }
 
 #[test]
+fn projects_with_a_test_module_also_run_cargo_test_offline() {
+    let command = super::test_command(Path::new("/g/hello"), Path::new("/g/cargo-target"));
+    assert_eq!(
+        command.get_args().collect::<Vec<_>>(),
+        ["test", "--offline"]
+    );
+    let main = |source: &str| {
+        std::collections::BTreeMap::from([("src/main.rs".to_owned(), source.to_owned())])
+    };
+    assert!(super::has_tests(&main(
+        "#[cfg(test)]\nmod tests;\nfn main() {}\n"
+    )));
+    assert!(!super::has_tests(&main("fn main() {}\n")));
+}
+
+#[test]
 fn create_then_append_concatenates_and_full_content_replaces() {
     let markdown = guide(
         "新建 `src/a.rs`：\n\n```rust\nfn a() {}\n```\n\n在 `src/a.rs` 末尾追加两行：\n\n```rust\nfn b() {}\n```\n\n到这一步 `src/main.rs` 的完整内容是：\n\n```rust\nmod a;\nfn main() {}\n```\n",

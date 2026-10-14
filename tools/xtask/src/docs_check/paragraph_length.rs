@@ -119,15 +119,9 @@ pub(super) fn check(document: &str, source: &str) -> Vec<String> {
         .collect()
 }
 
-/// `third_party/` 的上游文档不归本仓库维护，`Tracked::markdown` 整体跳过，补丁说明单独读。
 pub(super) fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
-    let patches = Some(patch_markers::README).filter(|readme| tracked.is_file(readme));
     let mut failures = Vec::new();
-    for document in tracked
-        .markdown()
-        .filter(|document| applies(document))
-        .chain(patches)
-    {
+    for document in tracked.markdown().filter(|document| applies(document)) {
         failures.extend(check(document, &read(root, document)?));
     }
     Ok(failures)

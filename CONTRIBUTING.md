@@ -43,7 +43,7 @@
 
 移动或拆分文档时同步目录入口、相对链接、标题锚点、PR 模板和 `.stdai/standards/` reference。带 stdagent marker 的文件只通过源生成。仓库只启用 `claude-code` 与 `codex`；改源后执行 `stdagent sync --strict`、`stdagent status` 和 `stdagent budget --rendered`。`stdagent` 由 mise 从 GitHub 仓库 [StringKe/std-agent](https://github.com/StringKe/std-agent) 的 release 安装：`mise use -g github:StringKe/std-agent`，只在修改 `.stdai/standards/` 时需要，不影响 gate。
 
-`cargo xtask docs-check` 把下列文档约定变成门禁，改文档后在本机运行。它扫描 git 跟踪的 Markdown，含 `.stdai/standards/`；`third_party/`、`.stdai/help/` 与生成物 `.claude/`、`.codex/`、`.agents/` 跳过。入口是 `tools/xtask/src/docs_check/mod.rs`，「规则模块」列是同目录下实现该约定的文件，同名加 `_tests` 的文件或 `tests.rs`、`references_tests.rs` 是它的用例；失败信息以 `FAIL: <文件>:<行>:` 开头，按模块名找规则：
+`cargo xtask docs-check` 把下列文档约定变成门禁，改文档后在本机运行。它扫描 git 跟踪的 Markdown，含 `.stdai/standards/`；`third_party/` 下各副本目录、`.stdai/help/` 与生成物 `.claude/`、`.codex/`、`.agents/` 跳过，`third_party/README.md` 照常检查。入口是 `tools/xtask/src/docs_check/mod.rs`，「规则模块」列是同目录下实现该约定的文件，同名加 `_tests` 的文件或 `tests.rs`、`references_tests.rs` 是它的用例；失败信息以 `FAIL: <文件>:<行>:` 开头，按模块名找规则：
 
 | 约定 | 规则模块 | 判定 |
 |---|---|---|
@@ -209,7 +209,7 @@ example check、`guide-check`、`smoke-build` 与三个 smoke 都用 default fea
 
 教程代码由 `guide-check` 步编译验证：`tools/xtask/src/guide_check/catalog.rs` 按文件名发现 [`docs/guide/`](docs/guide/README.md) 下的每篇 `NN-<主题>.md`（编号必须从 01 连续），再加上 [`docs/FLY-GUIDE.md`](docs/FLY-GUIDE.md) 与 [`docs/LIVECELL-COMPONENT.md`](docs/LIVECELL-COMPONENT.md) 两份单文件教程，每份按固定句式重建成一个独立工程，写到 `target/guide-check/<name>`（分篇的 `<name>` 是 `guide-<文件名>`，如 `guide-04-tasks`；每次先清空）。`cargo xtask guide-check` 不带参数时跑全部教程，改一篇时用 `cargo xtask guide-check --only docs/guide/04-tasks.md` 只验这一篇，`--only` 可重复给出。各工程的 package 名不能重复。
 
-重建时把 `[dependencies]` 与 `[dev-dependencies]` 里的 `kxed` 改成指向 `crates/kxed` 的 path 依赖并带上根 manifest 的 `[patch]` 与 `[profile]`，复制根 `Cargo.lock` 后执行 `cargo check --offline --all-targets`（带验证节的工程用 `cargo build --offline --all-targets`），教程的 `#[cfg(test)]` 测试模块一并编译，构建目录是共用的 `target/guide-check/cargo-target`。复制来的 lock 必然要增删条目，`--locked` 会拒绝，`--offline` 保证只用 lock 里已有的版本。
+重建时把 `[dependencies]` 与 `[dev-dependencies]` 里的 `kxed` 改成指向 `crates/kxed` 的 path 依赖并带上根 manifest 的 `[patch]` 与 `[profile]`，复制根 `Cargo.lock` 后执行 `cargo check --offline --all-targets`（带验证节的工程用 `cargo build --offline --all-targets`），教程的 `#[cfg(test)]` 测试模块一并编译，构建目录是共用的 `target/guide-check/cargo-target`。复制来的 lock 必然要增删条目，`--locked` 会拒绝，`--offline` 保证只用 lock 里已有的版本。工程里有 `#[cfg(test)]` 模块时，编译之后再执行一次 `cargo test --offline`，教程让读者运行的测试因此真的执行；外层 shell 的 `KXED*` 变量在这一步清掉。
 
 识别的句式是：
 

@@ -716,6 +716,7 @@
 
 ### 仓库
 
+- guide-check 对带 `#[cfg(test)]` 模块的教程工程执行 `cargo test --offline`；docs-check 的链接、路径与提交哈希检查覆盖 `third_party/README.md`；新增 [故障矩阵](docs/FAULT-MATRIX.md)，按能力、故障与后端链接运行记录。
 - full-backend 示例的 `POST /audit` 接受 `Idempotency-Key`，`AuditEvent` 增加 `ledger` 与 `archive` 两个 durable 订阅者，新增 `GET /audit/{action}` 与 `GET /cron/{id}/runs` 读业务账本；`cargo xtask db-outage` 增加 Cron 恢复与 durable 发布判据，见 [BENCH 第 3.5 节](docs/BENCH.md) C4，数据源镜像按 `KXED_SERVICES_REGISTRY` 走镜像源。
 - `kxed-plugin-auth` 新增认证 SQL 存储冻结与黑洞的真实库用例，对应 `auth-sql-pause`、`auth-sql-blackhole` 轮次。
 - `cargo xtask fly-cluster` 新增 owner SIGTERM drain 场景与 `partition`、`host`、`linux-build` 子参数：`partition` 在三个容器上用 netfilter 只切断 page owner 与其他进程之间的 Fabric，判据见 [BENCH 第 3.5 节](docs/BENCH.md) C3；`reliability` 的 `fly-cluster` 步骤缺 `KXED_FLY_CLUSTER_NETFILTER_IMAGE` 时记 UNKNOWN，不再记 PASS。

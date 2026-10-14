@@ -90,7 +90,7 @@
 1. 删除副本与根 `Cargo.toml` `exclude` 里的对应项，`tools/xtask/src/services/affected.rs` 的路径前缀常量 `FRED` 与轮次触发表里对它的引用一并删除。
 2. 把 `[workspace.dependencies]` 的 `fred` 改回上游 `fred` 的该版本（去掉 `package = "kxed-fred"` 与 `path`）。
 3. 运行 `cargo xtask fuzz lock` 重新派生 `fuzz/Cargo.lock`。
-4. 文档不靠手列清单：副本目录删掉后运行 `cargo xtask docs-check`，补丁退场规则逐行报出仍提到 `kxed-fred` 或 `third_party/fred` 的 Markdown（含发布流程的前提表与第 0 行、Redis plugin README、Task 存储合同），按报告改到清空。
+4. 副本目录删掉后同样以 `cargo xtask docs-check` 的退场报告为准，逐行改掉仍提到 `kxed-fred` 或 `third_party/fred` 的 Markdown（含发布流程的前提表与第 0 行、Redis plugin README、Task 存储合同），直到报告清空。
 5. 不含这两种写法的副本说明（根 README「依赖补丁」节、SECURITY.md 供应链段落与 `capabilities/task/REDIS.md` 里 Fred 补丁的散文、本文件发布包表的对应行与本节）以 `rg -n -i 'fred' -g '*.md' -g '*.toml' -g '*.rs' -g '!third_party/**'` 为准一并删掉，历史记录保留原文。
 
 ## sqlx-core 0.9.0
@@ -129,7 +129,7 @@
 
 **回归测试。** `plugins/seaorm/tests/pool_close.rs` 的 `closing_a_pool_abandons_the_min_connections_retry_against_a_refused_server`（进 gate）：`min_connections = 1` 的懒连接池连向拒绝连接的端口，等维护占住 size 后关池，必须在 `EVENT_LIMIT` 内返回。去掉补丁的原版在 2026-10-14 本机运行为 FAIL（等满 `EVENT_LIMIT` 55 s 超时），加上补丁 PASS。
 
-**删除条件。** 上游发布包含同一修复的版本后按下面的步骤退场。各处修复分别核对，只修了一部分时保留副本与其余补丁。sqlx-core 是根 `Cargo.toml` 唯一的 `[patch.crates-io]` 条目，删除时还要按下一节改 xtask。
+**删除条件。** 退场时机与逐处核对的规则同 fred 一节。sqlx-core 是根 `Cargo.toml` 唯一的 `[patch.crates-io]` 条目，删除时还要按下一节改 xtask。
 
 1. 代码：删除副本、`[patch.crates-io]` 条目与 `exclude`，删除 `kxed-task`、`kxed-plugin-seaorm`、`kxed-plugin-auth`、`kxed-plugin-session`、`kxed-livecell-fly` 里对编译期标记的引用（`const _: () = sqlx_core::REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML;`）与 `cargo xtask readme-consumer --patch-guard` 的标记检查，并把依赖升级到该版本。`tools/xtask/src/services/affected.rs` 的路径前缀常量 `SQLX` 与轮次触发表里对它的引用一并删除：留下它时编译与 `docs-check` 都通过，受影响轮次表里却多一个永远匹配不到的前缀。xtask 里其余写到副本的位置以 `rg -n 'sqlx-core|sqlx_core' tools/xtask -g '*.rs'` 的输出为准逐处处理。
 2. manifest：这五个 crate 的 `Cargo.toml`（`capabilities/task`、`plugins/session`、`plugins/auth`、`plugins/seaorm`、`plugins/livecell/fly`）里只为引用标记存在的 optional 依赖 `sqlx-core`、feature 里的 `dep:sqlx-core` 与它上方的注释一并删除；根 `[workspace.dependencies]` 的 `sqlx-core` 只有这五个使用者，随后一起删除。
