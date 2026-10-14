@@ -62,12 +62,12 @@ async fn multiple_processes_trigger_shared_schedules_once_and_distribute_their_t
 }
 
 #[tokio::test]
-async fn a_drained_executor_finishes_its_in_flight_occurrence_once() {
+async fn a_drained_executor_settles_its_in_flight_occurrence_once() {
     scenario::drained_executor_settles_once(&DatabaseFixture::new().await, false).await;
 }
 
 #[tokio::test]
-async fn an_occurrence_abandoned_by_an_expired_drain_runs_once_on_another_process() {
+async fn an_occurrence_abandoned_by_an_expired_drain_settles_on_another_process() {
     scenario::drained_executor_settles_once(&DatabaseFixture::new().await, true).await;
 }
 

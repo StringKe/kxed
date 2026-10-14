@@ -32,6 +32,9 @@ mod fixtures_tests;
 mod guide_pages;
 #[cfg(test)]
 mod guide_pages_tests;
+mod known_issues;
+#[cfg(test)]
+mod known_issues_tests;
 mod layout;
 mod licenses;
 mod links;
@@ -248,6 +251,7 @@ fn check(root: &Path, tracked: &Tracked, known: &BTreeSet<String>) -> Result<Vec
     }
     failures.extend(rule_tables::run(root, tracked)?);
     failures.extend(fault_matrix::run(root, tracked)?);
+    failures.extend(known_issues::run(root, tracked)?);
     failures.extend(verification_unknowns::run(root, tracked)?);
     Ok(failures)
 }

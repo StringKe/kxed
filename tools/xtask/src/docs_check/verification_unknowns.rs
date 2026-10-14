@@ -1,18 +1,24 @@
-//! 验收记录「未运行」表里记 UNKNOWN 的行必须链到 KNOWN-ISSUES 的行锚点，缺口只靠记录本身会在下一轮被漏掉；
-//! 之后补跑通过的项把状态写成 `UNKNOWN -> PASS` 并链到补跑的记录。第 50 轮之前的记录是历史，按日期与 EXEMPT 豁免。
+//! 验收记录里没有结论的行必须链到 KNOWN-ISSUES 的行锚点，缺口只靠记录本身会在下一轮被漏掉：任何表格里的 UNKNOWN、LEAK、
+//! 「来源未定」，以及没有 `-> PASS` 的 FAIL（也可链到修好它的后续记录）。之后补跑通过的项写成 `UNKNOWN -> PASS` 并链到补跑的记录。
+//! 第 50 轮之前的记录是历史，按日期与 EXEMPT 豁免。
 
 use super::fault_matrix::{links_a_row, row_anchors, KNOWN_ISSUES};
-use super::markdown::outline;
+use super::markdown::{outline, Row};
 use super::{read, Tracked};
 use anyhow::Result;
 use std::collections::BTreeSet;
 use std::path::Path;
 
 pub const DIRECTORY: &str = "docs/verification";
+/// 节名含这个词的表列出没跑的项，要有状态列。
 const SECTION: &str = "未运行";
 const STATUS: &str = "状态";
 const UNKNOWN: &str = "UNKNOWN";
 const RESOLVED: &str = "UNKNOWN -> PASS";
+const FAIL: &str = "FAIL";
+const FIXED: &str = "-> PASS";
+const LEAK: &str = "LEAK";
+const UNSETTLED: &str = "来源未定";
 /// 早于这一天的记录全部豁免。
 const SINCE: &str = "2026-10-14";
 /// 与第 50 轮同一天、在本规则之前写成的记录。
@@ -53,35 +59,60 @@ pub fn check(
     rows: &BTreeSet<String>,
 ) -> Vec<String> {
     let mut failures = Vec::new();
-    let tables = outline(source).tables.into_iter();
-    for table in tables.filter(|table| table.section.trim() == SECTION) {
-        let Some(status) = table
-            .head
-            .iter()
-            .position(|cell| cell.text.trim() == STATUS)
-        else {
+    for table in outline(source).tables {
+        let has_status = table.head.iter().any(|cell| cell.text.trim() == STATUS);
+        if table.section.contains(SECTION) && !has_status {
             let line = table.rows.first().map_or(0, |row| row.line);
             failures.push(format!(
-                "{document}:{line}: the {SECTION} table needs a `{STATUS}` column"
+                "{document}:{line}: a {SECTION} table needs a `{STATUS}` column"
             ));
-            continue;
-        };
+        }
         for row in &table.rows {
-            let state = row.cells.get(status).map_or("", |cell| cell.text.trim());
-            let mut targets = row.cells.iter().flat_map(|cell| &cell.links);
-            let problem = match state {
-                UNKNOWN if !targets.any(|target| links_a_row(target, "../", rows)) => {
-                    "an UNKNOWN row must link its row anchor in docs/KNOWN-ISSUES.md (`<a id>` in a table cell)"
-                }
-                RESOLVED if !targets.any(|target| rerun(document, target, tracked)) => {
-                    "an `UNKNOWN -> PASS` row must link the later record under docs/verification that ran it"
-                }
-                _ => continue,
-            };
-            failures.push(format!("{document}:{}: {problem}", row.line));
+            if let Some(problem) = verdict(document, row, tracked, rows) {
+                failures.push(format!("{document}:{}: {problem}", row.line));
+            }
         }
     }
     failures
+}
+
+fn verdict(
+    document: &str,
+    row: &Row,
+    tracked: &Tracked,
+    rows: &BTreeSet<String>,
+) -> Option<&'static str> {
+    let texts: Vec<&str> = row.cells.iter().map(|cell| cell.text.trim()).collect();
+    let targets: Vec<&String> = row.cells.iter().flat_map(|cell| &cell.links).collect();
+    let anchored = targets
+        .iter()
+        .any(|target| links_a_row(target, "../", rows));
+    let reran = targets
+        .iter()
+        .any(|target| rerun(document, target, tracked));
+    if texts.iter().any(|text| text.starts_with(RESOLVED)) {
+        return (!reran).then_some(
+            "an `UNKNOWN -> PASS` row must link the later record under docs/verification that ran it",
+        );
+    }
+    if anchored {
+        return None;
+    }
+    if texts.iter().any(|text| text.starts_with(UNKNOWN)) {
+        return Some("an UNKNOWN row must link its row anchor in docs/KNOWN-ISSUES.md (`<a id>` in a table cell)");
+    }
+    if texts
+        .iter()
+        .any(|text| text.contains(LEAK) || text.contains(UNSETTLED))
+    {
+        return Some("a row naming a LEAK or a source that is `来源未定` must link its row anchor in docs/KNOWN-ISSUES.md");
+    }
+    let open = texts
+        .iter()
+        .any(|text| text.starts_with(FAIL) && !text.contains(FIXED));
+    (open && !reran).then_some(
+        "a FAIL row without `-> PASS` must link its row anchor in docs/KNOWN-ISSUES.md or the later record that fixed it",
+    )
 }
 
 /// 同目录下另一份记录，链接写成 `<文件名>.md` 或带锚点。

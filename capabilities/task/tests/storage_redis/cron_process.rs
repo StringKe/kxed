@@ -65,7 +65,7 @@ async fn multiple_processes_trigger_shared_schedules_once_and_distribute_their_t
 
 #[tokio::test]
 #[ignore = "requires KXED_TEST_TASK_REDIS_URL"]
-async fn a_drained_executor_finishes_its_in_flight_occurrence_once() {
+async fn a_drained_executor_settles_its_in_flight_occurrence_once() {
     let fixture = Fixture::new().await;
     scenario::drained_executor_settles_once(&fixture, false).await;
     fixture.close().await;
@@ -73,7 +73,7 @@ async fn a_drained_executor_finishes_its_in_flight_occurrence_once() {
 
 #[tokio::test]
 #[ignore = "requires KXED_TEST_TASK_REDIS_URL"]
-async fn an_occurrence_abandoned_by_an_expired_drain_runs_once_on_another_process() {
+async fn an_occurrence_abandoned_by_an_expired_drain_settles_on_another_process() {
     let fixture = Fixture::new().await;
     scenario::drained_executor_settles_once(&fixture, true).await;
     fixture.close().await;

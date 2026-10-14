@@ -331,5 +331,6 @@ kxed 不打版本 tag，workspace 的 `version` 固定为 `0.1.0`，应用经 gi
 1. 在应用的 `Cargo.lock` 找到 kxed 各 crate 的 `source = "git+...#<rev>"`，`<rev>` 是正在使用的 commit。
 2. 在 kxed 仓库的本地检出里 `git fetch origin main`，再运行 `git merge-base --is-ancestor <修复提交> <rev>`：退出码 0 表示 `<rev>` 已包含修复；退出码 1 时再运行 `git merge-base --is-ancestor <引入提交> <rev>`，退出码 0 表示受影响，1 表示该 rev 早于缺陷引入。
 3. 受影响时把应用 `Cargo.toml` 里所有指向本仓库的 git 依赖与 `[patch.crates-io]` 条目的 `rev` 改成修复提交或之后的 commit（没写 `rev` 时直接更新），然后运行 `cargo update -p kxed`，确认 `Cargo.lock` 里的 `<rev>` 已变化，再按公告的后续处理一栏轮换 secret 或复核数据。
+4. 传递依赖不跟着 kxed 的锁走：kxed 升级 rustls 这类第三方 crate 修复 advisory 时，只改本仓库的 `Cargo.lock`，应用自己的 `Cargo.lock` 仍解析到旧版本，`cargo update -p kxed` 也不会升级它。在应用目录运行 `cargo audit` 审计自己的锁，按 `CHANGELOG.md` 写明的 crate 运行 `cargo update -p <crate>`，再运行一次 `cargo audit` 确认没有公告。
 
 维护者推送修复前在本机执行 `cargo xtask gate`、`cargo xtask release`、部署 schema、协议 smoke、依赖门禁和适用的 release benchmark，结果按 revision 记入 `docs/verification/`。

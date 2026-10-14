@@ -104,7 +104,7 @@ default-members = [
 ]
 exclude = ["fuzz", "third_party/chitchat", "third_party/fred", "third_party/sqlx-core"]
 
-# sqlx-core 是 sea-orm 的传递依赖，只能经 patch 换成 third_party 副本：TLS 断开、连接池硬关闭与回池关闭三项连接关闭修复。
+# sqlx-core 是 sea-orm 的传递依赖，只能经 patch 换成 third_party 副本：TLS 断开、连接池硬关闭、回池关闭与关池放弃 `min_connections` 建连重试四项连接关闭修复，逐项见 third_party/README.md。
 # fred 与 chitchat 的副本改名为 kxed-fred、kxed-chitchat 作直接依赖。缺陷、补丁位置与删除条件见 third_party/README.md。
 [patch.crates-io]
 sqlx-core = { path = "third_party/sqlx-core" }

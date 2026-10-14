@@ -5,15 +5,26 @@ use std::collections::BTreeSet;
 const DOCUMENT: &str = "docs/verification/2026-10-15-bbbb2222-r51.md";
 const LATER: &str = "docs/verification/2026-10-16-cccc3333-r52.md";
 
-fn found(rows: &str) -> Vec<String> {
-    let source = format!("# 记录\n\n## 结果\n\n| 命令 | 结果 |\n| --- | --- |\n| gate | UNKNOWN |\n\n## 未运行\n\n| 项 | 状态 | 原因 |\n| --- | --- | --- |\n{rows}");
+fn checked(source: &str) -> Vec<String> {
     let tracked = Tracked::new([DOCUMENT.to_owned(), LATER.to_owned()]);
     check(
         DOCUMENT,
-        &source,
+        source,
         &tracked,
         &BTreeSet::from(["first-backend-rounds".to_owned()]),
     )
+}
+
+/// `rows` 落在第 13 行起的「未运行」表里。
+fn found(rows: &str) -> Vec<String> {
+    checked(&format!("# 记录\n\n## 结果\n\n| 命令 | 结果 |\n| --- | --- |\n| gate | PASS |\n\n## 未运行\n\n| 项 | 状态 | 原因 |\n| --- | --- | --- |\n{rows}"))
+}
+
+/// `rows` 落在第 7 行起的「结果」表里。
+fn found_in_results(rows: &str) -> Vec<String> {
+    checked(&format!(
+        "# 记录\n\n## 结果\n\n| 命令 | 结果 | 说明 |\n| --- | --- | --- |\n{rows}"
+    ))
 }
 
 #[test]
@@ -48,6 +59,47 @@ fn a_resolved_row_links_the_record_that_ran_it() {
     let failures = found(unlinked);
     assert_eq!(failures.len(), 1, "{failures:?}");
     assert!(failures[0].contains("the later record"), "{failures:?}");
+}
+
+#[test]
+fn unsettled_rows_outside_the_not_run_table_link_a_row_anchor() {
+    let anchor = "[KNOWN-ISSUES](../KNOWN-ISSUES.md#first-backend-rounds)";
+    for (state, note) in [
+        ("UNKNOWN", "没有跑完"),
+        ("PASS", "6231 个 PASS，一条用例报一次 LEAK"),
+        ("FAIL", "来源未定"),
+        ("FAIL", "连续两次失败"),
+    ] {
+        let failures = found_in_results(&format!("| gate | {state} | {note} |\n"));
+        assert_eq!(failures.len(), 1, "{state} {note}: {failures:?}");
+        assert!(
+            failures[0].starts_with(&format!("{DOCUMENT}:7: ")),
+            "{failures:?}"
+        );
+        let linked = format!("| gate | {state} | {note}，登记在 {anchor} |\n");
+        assert_eq!(found_in_results(&linked), Vec::<String>::new(), "{linked}");
+    }
+}
+
+#[test]
+fn a_fixed_failure_or_one_fixed_by_a_later_record_is_accepted() {
+    let fixed = "| docs-check | FAIL -> PASS | 拆段后 PASS |\n";
+    assert_eq!(found_in_results(fixed), Vec::<String>::new());
+    let later =
+        "| redis-sentinel | FAIL | 修复与复跑见 [第 52 轮记录](2026-10-16-cccc3333-r52.md) |\n";
+    assert_eq!(found_in_results(later), Vec::<String>::new());
+}
+
+#[test]
+fn every_not_run_table_needs_a_status_column() {
+    let source =
+        "# 记录\n\n## 复核后仍未运行\n\n| 项 | 原因 |\n| --- | --- |\n| AWS | 没有机器 |\n";
+    let failures = checked(source);
+    assert_eq!(failures.len(), 1, "{failures:?}");
+    assert!(
+        failures[0].contains("needs a `状态` column"),
+        "{failures:?}"
+    );
 }
 
 #[test]

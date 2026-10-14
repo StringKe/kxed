@@ -13,7 +13,8 @@ const COMPLETED_MILLIS: u64 = 1_500;
 const CATCH_UP_MILLIS: u64 = 400;
 const CATCH_UP_COUNT: i64 = 5;
 
-/// drain 在 occurrence 执行中开始：窗口够长时由本进程结算，窗口不够时中止并由第二个进程重跑，两种结局都只结算一次、计划只推进一次。
+/// drain 在 occurrence 执行中开始，窗口不够时中止并由第二个进程重跑。执行是至少一次：续租连续未确认时窗口够长也会换进程重跑，
+/// 所以只断言合同保证的部分：结算只赢一次、计划只推进一次、赢下结算的进程确实跑完了 handler。
 pub async fn drained_executor_settles_once(backend: &impl Backend, window_expires: bool) {
     let store = backend.store();
     let directory = tempfile::tempdir().unwrap();
@@ -39,19 +40,20 @@ pub async fn drained_executor_settles_once(backend: &impl Backend, window_expire
     let (first_log, second_log) = (first.log(), second.log());
     let context =
         format!("first exited {exited}\nfirst log:\n{first_log}second log:\n{second_log}");
+    let TaskOutcome::Succeeded(host) = result.as_ref() else {
+        panic!("{result:?}\n{context}");
+    };
+    let winner = if *host == 1 { &first_log } else { &second_log };
+    assert!(winner.contains(&finished), "{context}");
     if window_expires {
-        assert_eq!(result.as_ref(), &TaskOutcome::Succeeded(2), "{context}");
+        assert_eq!(*host, 2, "{context}");
         assert!(
             exited.starts_with("err:"),
             "drain past its window must report: {context}"
         );
         assert!(!first_log.contains("finished:"), "{context}");
-        assert_eq!(second_log.matches(&finished).count(), 1, "{context}");
     } else {
-        assert_eq!(result.as_ref(), &TaskOutcome::Succeeded(1), "{context}");
         assert_eq!(exited, "ok", "{context}");
-        assert_eq!(first_log.matches(&finished).count(), 1, "{context}");
-        assert!(!second_log.contains("started:"), "{context}");
     }
     advanced_once(&store, &plan).await;
 }

@@ -73,8 +73,8 @@
 | 目标用例单独循环 | PASS | 32 次 |
 | `process::` 组循环 | PASS | 10 次，每次含 6 条 Cron 场景 |
 | `cargo xtask services rounds --sql tidb --only task-sql` | 11 次 PASS，1 次 FAIL | 每次 374 个；FAIL 的一次见「其他失败」 |
-| 整轮 nextest 与目标用例压测并发 | 整轮 17 次 PASS、1 次 FAIL；压测 240 次 PASS | FAIL 的一次见「其他失败」 |
-| 目标用例压测，与 xtask 整轮并发 | 59 次 PASS，1 次 FAIL | FAIL 见「其他失败」 |
+| 整轮 nextest 与目标用例压测并发 | 整轮 17 次 PASS、1 次 FAIL；压测 240 次 PASS | FAIL 的一次见「其他失败」，登记在 [KNOWN-ISSUES](../KNOWN-ISSUES.md#activation-claim-under-load) |
+| 目标用例压测，与 xtask 整轮并发 | 59 次 PASS，1 次 FAIL | 失败的一次由测试环境造成，见「其他失败」 |
 | 目标用例压测，24 个 `yes` 占满 CPU | PASS | 40 次 |
 | 目标用例压测，TiDB 每秒约 35 次 DDL | 59 次 PASS，1 次 FAIL | `CronNoFuture`，由 `window` 余量改动处理 |
 
@@ -99,7 +99,7 @@
 
 | 用例 | 现象 | 结论 |
 | --- | --- | --- |
-| `activation::recovery_waits_for_activation_and_readiness_failure_does_not_claim_work` | 与目标用例压测并发的第 4 次整轮里，存储时钟越过到期时刻后记录是 `Queued` 而不是 `Scheduled`，租约为空 | 来源未定，登记在 [KNOWN-ISSUES](../KNOWN-ISSUES.md#仓库验证缺口) 的 `activation-claim-under-load` |
+| `activation::recovery_waits_for_activation_and_readiness_failure_does_not_claim_work` | 与目标用例压测并发的第 4 次整轮里，存储时钟越过到期时刻后记录是 `Queued` 而不是 `Scheduled`，租约为空 | 来源未定，登记在 [KNOWN-ISSUES](../KNOWN-ISSUES.md#activation-claim-under-load) |
 | `faults::remote_observe::a_corrupt_lease_record_counts_the_attempt_instead_of_handing_it_back`，以及压测中的目标用例 | 0.008s 与 0.089s 内失败，后者报 `cron_process_scenario/worker.rs:102` 启动子进程 `NotFound` | 测试环境造成：两个 cargo 进程环境变量不同，并发运行时互相重新链接同一个测试二进制，子进程按旧路径启动；改后的运行不再并发调用两种环境 |
 | 目标用例（DDL 压测） | `schedule_cron` 返回 `CronNoFuture` | `window` 只留 1 到 2s 余量，慢库上登记计划超过余量；改为 3s 起 |
 
