@@ -2,7 +2,8 @@
 //! 执行中途被 SIGKILL 的投递在租期到期后由重启的进程完成，`.within` 提交后 `every_process` 订阅者在两个进程各执行一次。
 //! 子进程是本测试 binary 的 `node` 用例。
 
-use super::after_commit::{create_shipments, ship_routes, use_database};
+use super::after_commit::{create_shipments, use_database};
+use super::task_state::{self, drained};
 use super::{app_with, config_at, count, lines, park_ledger, sqlite_url, use_log, wait_for};
 use super::{Storage, EVENT_LIMIT};
 use kxed::app::AddrFile;
@@ -48,7 +49,7 @@ async fn node() {
             .expect("expected_nodes override");
     }
     let running = app_with(loader)
-        .routes(ship_routes)
+        .routes(task_state::routes)
         .start()
         .await
         .expect("node start");
@@ -177,12 +178,8 @@ pub(super) async fn each_subscriber_runs_once(shared: &Shared) {
         (0..20).all(|n| count(log, "ledger", n) >= 1 && count(log, "mailer", n) >= 1)
     })
     .await;
-    // 另一个进程发出的哨兵跑完时，前 20 个事件的任何重复投递也早已轮到。
-    emit(&second, 1000, 1).await;
-    wait_for(&shared.log, "the sentinel runs", |log| {
-        count(log, "ledger", 1000) == 1 && count(log, "mailer", 1000) == 1
-    })
-    .await;
+    // 共享存储里没有未结束的记录时，任何重复接纳的投递都已执行并写过日志。
+    drained(&[first.http, second.http], 40).await;
     for n in 0..20 {
         assert_eq!(count(&shared.log, "ledger", n), 1, "ledger {n}");
         assert_eq!(count(&shared.log, "mailer", n), 1, "mailer {n}");
@@ -275,15 +272,12 @@ async fn every_process_subscribers_run_in_both_processes_after_a_within_commit()
         },
     )
     .await;
-    // 另一个进程发起的哨兵在两边都跑完时，500 的任何重复派发也早已轮到。
-    post(&second, "/ship/501").await;
-    wait_for(&shared.log, "the sentinel runs in both processes", |log| {
-        runners(log, "everywhere-visible", 501)
-            .into_iter()
-            .collect::<BTreeSet<_>>()
-            == both
-    })
-    .await;
+    // `Shipped` 没有 durable 订阅者，`.within` 只留一条提交后派发的记录；它恰好执行一次，扇出就只有一次。
+    let dispatched = drained(&[first.http, second.http], 1).await;
+    assert_eq!(
+        dispatched, 1,
+        "the after-commit record ran {dispatched} times"
+    );
     let mut ran = runners(&shared.log, "everywhere-visible", 500);
     ran.sort_unstable();
     assert_eq!(

@@ -20,6 +20,7 @@ mod lossy_store;
 mod mixed;
 mod payload_limit;
 mod processes;
+mod task_state;
 
 pub(super) use kxed_core::testing::EVENT_LIMIT;
 static LOG: OnceLock<PathBuf> = OnceLock::new();

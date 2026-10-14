@@ -7,6 +7,7 @@ use kxed::axum::http::StatusCode;
 use kxed::error::FailureClass;
 use kxed::event::EmitError;
 use kxed::prelude::*;
+use kxed::task::TaskService;
 use std::process::Command;
 use std::time::Duration;
 
@@ -108,20 +109,20 @@ pub(super) async fn storage_outage_ends_in_503_or_504_and_a_keyed_resend_deliver
     })
     .await
     .expect("a keyed resend is admitted after the storage restarts");
-    app.emit(Audited { n: 42 })
-        .await
-        .expect("emit the sentinel");
-    // 之后发出的哨兵执行完时，41 若被接纳了两次也早已轮到。
-    wait_for(
-        &started.log,
-        "the resent event and the sentinel run",
-        |log| {
-            ["ledger", "mailer"]
-                .iter()
-                .all(|kind| count(log, kind, 41) >= 1 && count(log, kind, 42) == 1)
-        },
-    )
-    .await;
+    // 本用例的 namespace 里没有未结束的投递记录时，41 被接纳过几次就已执行过几次，不依赖 worker 的领取顺序。
+    let tasks = app
+        .state::<TaskService>()
+        .expect("the default assembly installs TaskService");
+    tokio::time::timeout(EVENT_LIMIT, async {
+        loop {
+            match tasks.backlog().await {
+                Ok(backlog) if backlog.iter().all(|row| row.unfinished == 0) => break,
+                Ok(_) | Err(_) => tokio::time::sleep(Duration::from_millis(200)).await,
+            }
+        }
+    })
+    .await
+    .expect("every admitted delivery record finishes");
     for subscriber in ["ledger", "mailer"] {
         assert_eq!(count(&started.log, subscriber, 41), 1, "{subscriber} 41");
     }
