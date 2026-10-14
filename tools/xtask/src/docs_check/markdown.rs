@@ -1,5 +1,6 @@
 //! 各条文档规则共用的 Markdown 结构：标题、代码块、行内代码与表格，都带 1 起的行号。
 
+use super::links::html_ids;
 use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
 
 pub struct Heading {
@@ -18,6 +19,10 @@ pub struct Fence {
 pub struct Cell {
     pub text: String,
     pub code: Vec<String>,
+    /// 单元格里链接的原始目标，按出现顺序。
+    pub links: Vec<String>,
+    /// 单元格里行内 HTML 声明的 `id` 与 `name`。
+    pub ids: Vec<String>,
 }
 
 pub struct Row {
@@ -124,6 +129,16 @@ pub fn outline(source: &str) -> Outline {
                 push_text(&mut heading, &mut cell, &code);
                 if let Some(cell) = cell.as_mut() {
                     cell.code.push(code.to_string());
+                }
+            }
+            Event::Start(Tag::Link { dest_url, .. }) => {
+                if let Some(cell) = cell.as_mut() {
+                    cell.links.push(dest_url.to_string());
+                }
+            }
+            Event::Html(html) | Event::InlineHtml(html) => {
+                if let Some(cell) = cell.as_mut() {
+                    cell.ids.extend(html_ids(&html));
                 }
             }
             _ => {}

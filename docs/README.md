@@ -96,6 +96,7 @@ kxed 由单人维护。接手维护或做较大改动前，按下表取得上下
 | `non_exhaustive` 清单 | `non_exhaustive.rs` |
 | SPEC 错误类型表与 DESIGN session 后端取值对照枚举、SPEC 的 prelude 表 | `enum_tables.rs`、`prelude.rs` |
 | 段落重复、细节归属、段落上限、教程页结构 | `repetition.rs`、`ownership.rs`、`paragraph_length.rs`、`guide_pages.rs` |
+| 故障矩阵的证据格、验收记录里 UNKNOWN 行到已知问题的链接 | `fault_matrix.rs`、`verification_unknowns.rs` |
 | 本表、贡献指南的规则模块表与规则模块一一对应 | `rule_tables.rs` |
 
 按子系统的阅读顺序：

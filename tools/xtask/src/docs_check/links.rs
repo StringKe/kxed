@@ -52,7 +52,7 @@ pub fn outline(source: &str) -> Outline {
     Outline { anchors, links }
 }
 
-fn html_ids(html: &str) -> Vec<String> {
+pub(super) fn html_ids(html: &str) -> Vec<String> {
     let mut ids = Vec::new();
     for attribute in ["id=", "name="] {
         let mut rest = html;

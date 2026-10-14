@@ -22,6 +22,9 @@ mod diagnostics;
 mod enum_tables;
 #[cfg(test)]
 mod enum_tables_tests;
+mod fault_matrix;
+#[cfg(test)]
+mod fault_matrix_tests;
 mod features;
 mod fixtures;
 #[cfg(test)]
@@ -96,6 +99,9 @@ mod upgrading;
 mod upgrading_links;
 #[cfg(test)]
 mod upgrading_links_tests;
+mod verification_unknowns;
+#[cfg(test)]
+mod verification_unknowns_tests;
 
 use crate::guide_check::catalog;
 use crate::support;
@@ -137,6 +143,8 @@ const RULES: &[&str] = &[
     "docs/guide pages are numbered without gaps, listed in order by the index and follow the page structure",
     "command paths after ./app and cargo run --, the guide command tables and the SPEC destructive list match the command declarations",
     "the rule tables in docs/README.md and CONTRIBUTING.md each list exactly the rule modules under tools/xtask/src/docs_check",
+    "docs/FAULT-MATRIX.md cells are a PASS linking a docs/verification record, an UNKNOWN linking a docs/KNOWN-ISSUES.md row anchor, or 不适用",
+    "UNKNOWN rows in the 未运行 table of verification records since round 50 link a docs/KNOWN-ISSUES.md row anchor",
 ];
 
 pub fn run() -> Result<()> {
@@ -239,6 +247,8 @@ fn check(root: &Path, tracked: &Tracked, known: &BTreeSet<String>) -> Result<Vec
         failures.extend(guide_pages::run(root, tracked)?);
     }
     failures.extend(rule_tables::run(root, tracked)?);
+    failures.extend(fault_matrix::run(root, tracked)?);
+    failures.extend(verification_unknowns::run(root, tracked)?);
     Ok(failures)
 }
 

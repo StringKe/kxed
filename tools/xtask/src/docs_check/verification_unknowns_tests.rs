@@ -1,0 +1,60 @@
+use super::verification_unknowns::{applies, check};
+use super::Tracked;
+use std::collections::BTreeSet;
+
+const DOCUMENT: &str = "docs/verification/2026-10-15-bbbb2222-r51.md";
+const LATER: &str = "docs/verification/2026-10-16-cccc3333-r52.md";
+
+fn found(rows: &str) -> Vec<String> {
+    let source = format!("# 记录\n\n## 结果\n\n| 命令 | 结果 |\n| --- | --- |\n| gate | UNKNOWN |\n\n## 未运行\n\n| 项 | 状态 | 原因 |\n| --- | --- | --- |\n{rows}");
+    let tracked = Tracked::new([DOCUMENT.to_owned(), LATER.to_owned()]);
+    check(
+        DOCUMENT,
+        &source,
+        &tracked,
+        &BTreeSet::from(["first-backend-rounds".to_owned()]),
+    )
+}
+
+#[test]
+fn an_unknown_row_links_its_known_issues_row() {
+    let linked = "| mysql 上的 auth | UNKNOWN | 按第一个后端运行，登记在 [KNOWN-ISSUES](../KNOWN-ISSUES.md#first-backend-rounds) |\n";
+    assert_eq!(found(linked), Vec::<String>::new());
+    let skipped = "| redis 上的 cache | SKIP | 不受影响 |\n";
+    assert_eq!(found(skipped), Vec::<String>::new());
+}
+
+#[test]
+fn an_unknown_row_without_a_row_anchor_is_reported() {
+    for reason in [
+        "按第一个后端运行",
+        "见 [KNOWN-ISSUES](../KNOWN-ISSUES.md#缺少验证证据)",
+        "见 [第 49 轮记录](2026-10-14-d74d980b-r49-wave-r.md)",
+    ] {
+        let failures = found(&format!("| tidb 上的 auth | UNKNOWN | {reason} |\n"));
+        assert_eq!(failures.len(), 1, "{reason}: {failures:?}");
+        assert!(
+            failures[0].starts_with(&format!("{DOCUMENT}:13: an UNKNOWN row")),
+            "{failures:?}"
+        );
+    }
+}
+
+#[test]
+fn a_resolved_row_links_the_record_that_ran_it() {
+    let resolved = "| 事务重放 | UNKNOWN -> PASS | 之后补了用例，见 [第 52 轮记录](2026-10-16-cccc3333-r52.md#结果) |\n";
+    assert_eq!(found(resolved), Vec::<String>::new());
+    let unlinked = "| 事务重放 | UNKNOWN -> PASS | 之后补了用例 |\n";
+    let failures = found(unlinked);
+    assert_eq!(failures.len(), 1, "{failures:?}");
+    assert!(failures[0].contains("the later record"), "{failures:?}");
+}
+
+#[test]
+fn records_before_round_50_and_the_index_are_exempt() {
+    assert!(applies("2026-10-14-8fd2a6ca-r50.md"));
+    assert!(applies("2026-10-15-bbbb2222-r51.md"));
+    assert!(!applies("2026-10-14-d74d980b-r49-wave-r.md"));
+    assert!(!applies("2026-10-13-071d8120-r49-wave-b.md"));
+    assert!(!applies("README.md"));
+}

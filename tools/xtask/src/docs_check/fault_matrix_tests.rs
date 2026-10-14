@@ -1,0 +1,74 @@
+use super::fault_matrix::{check, row_anchors};
+use super::Tracked;
+use std::collections::BTreeSet;
+
+const KNOWN_ISSUES: &str = "| 项目 | 状态 |\n|---|---|\n| <a id=\"tidb-clock\"></a>TiDB 时钟跳变 | UNKNOWN |\n\n### 缺少验证证据\n";
+
+fn tracked() -> Tracked {
+    Tracked::new([
+        "docs/verification/2026-10-14-aaaa1111-r50.md".to_owned(),
+        "docs/verification/README.md".to_owned(),
+    ])
+}
+
+fn found(cells: &str) -> Vec<String> {
+    let matrix = format!("| 故障 | 做法 |\n| --- | --- |\n| 停机 | `docker stop` |\n\n| 能力 | 故障 | PostgreSQL | TiDB |\n| --- | --- | --- | --- |\n| Task | 时钟跳变 | {cells} |\n");
+    check(&matrix, &tracked(), &row_anchors(KNOWN_ISSUES))
+}
+
+#[test]
+fn row_anchors_come_from_ids_inside_table_cells() {
+    assert_eq!(
+        row_anchors(KNOWN_ISSUES),
+        BTreeSet::from(["tidb-clock".to_owned()])
+    );
+}
+
+#[test]
+fn linked_pass_linked_unknown_and_not_applicable_are_accepted() {
+    let cells = "[PASS](verification/2026-10-14-aaaa1111-r50.md#结果)（gate 的 test 步） | [UNKNOWN](KNOWN-ISSUES.md#tidb-clock)";
+    assert_eq!(found(cells), Vec::<String>::new());
+    assert_eq!(found("不适用 | 不适用"), Vec::<String>::new());
+}
+
+#[test]
+fn a_pass_without_an_existing_record_is_reported() {
+    for pass in [
+        "PASS",
+        "[PASS](verification/2026-10-01-missing.md)",
+        "[PASS](verification/README.md)",
+        "[PASS](BENCH.md)",
+    ] {
+        let failures = found(&format!("{pass} | 不适用"));
+        assert_eq!(failures.len(), 1, "{pass}: {failures:?}");
+        assert!(
+            failures[0].starts_with("docs/FAULT-MATRIX.md:7: a PASS cell"),
+            "{failures:?}"
+        );
+    }
+}
+
+#[test]
+fn an_unknown_must_link_a_row_anchor_not_a_section() {
+    for unknown in [
+        "UNKNOWN",
+        "[UNKNOWN](KNOWN-ISSUES.md#缺少验证证据)",
+        "[UNKNOWN](KNOWN-ISSUES.md#missing-row)",
+    ] {
+        let failures = found(&format!("不适用 | {unknown}"));
+        assert_eq!(failures.len(), 1, "{unknown}: {failures:?}");
+        assert!(
+            failures[0].contains("an UNKNOWN cell must link a row anchor"),
+            "{failures:?}"
+        );
+    }
+}
+
+#[test]
+fn free_text_cells_are_reported() {
+    let failures = found("只有应用层一行 | 同上");
+    assert_eq!(failures.len(), 2, "{failures:?}");
+    assert!(failures
+        .iter()
+        .all(|failure| failure.contains("write a linked PASS")));
+}

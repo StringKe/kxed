@@ -2,7 +2,7 @@
 
 本页按能力、故障与后端列出故障场景的最近运行证据。PASS 链接运行记录，UNKNOWN 链接 [已知问题](KNOWN-ISSUES.md) 里的对应行，后端不支持该能力或该故障对它没有意义时写「不适用」。判据写在各自的轮次、命令与用例里，本页只做索引。
 
-新增故障场景、给轮次加后端或补齐证据时，在同一提交里改本页对应的格子。格子只写 PASS、UNKNOWN 或不适用；写 UNKNOWN 的格子必须在已知问题里有一行，写明缺少的条件与解除方法。
+新增故障场景、给轮次加后端或补齐证据时，在同一提交里改本页对应的格子。格子只写 PASS、UNKNOWN 或不适用：PASS 链到 `docs/verification/` 下的记录，UNKNOWN 链到已知问题表格里用 `<a id>` 标出的那一行，写明缺少的条件与解除方法。`cargo xtask docs-check` 的 `fault_matrix.rs` 核对这三种写法。
 
 ## 故障的做法
 
@@ -21,35 +21,47 @@
 | 能力 | 故障 | SQLite | PostgreSQL | MySQL | TiDB | Redis | Valkey |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Task、Cron 与 durable 发布（应用层，`cargo xtask db-outage`） | 停机、冻结、黑洞 | 不适用 | [PASS](verification/2026-10-13-70dbdb63-r49-r5.md) | [PASS](verification/2026-10-13-70dbdb63-r49-r5.md) | [PASS](verification/2026-10-13-70dbdb63-r49-r5.md) | [PASS](verification/2026-10-13-70dbdb63-r49-r5.md) | [PASS](verification/2026-10-13-70dbdb63-r49-r5.md) |
-| Task 存储（存储层，`task-sql-pause` 与 `task-kv`） | 冻结 | 不适用 | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果) | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果) | [UNKNOWN](KNOWN-ISSUES.md#缺少验证证据) | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#结果) | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果) |
-| Task 存储（存储层，`task-sql-blackhole`） | 黑洞 | 不适用 | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果) | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果) | [UNKNOWN](KNOWN-ISSUES.md#缺少验证证据) | 只有应用层一行 | 只有应用层一行 |
-| Task 存储（`task-sql-clock` 与 `task-kv`） | 服务器时钟跳变 | 不适用 | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果) | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果) | [UNKNOWN](KNOWN-ISSUES.md#缺少验证证据) | [UNKNOWN](KNOWN-ISSUES.md#缺少验证证据) | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果) |
-| Task 存储（`cargo xtask slow-disk`） | 慢盘 | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果) | [UNKNOWN](KNOWN-ISSUES.md#缺少验证证据) | [UNKNOWN](KNOWN-ISSUES.md#缺少验证证据) | [UNKNOWN](KNOWN-ISSUES.md#缺少验证证据) | [UNKNOWN](KNOWN-ISSUES.md#缺少验证证据) | [UNKNOWN](KNOWN-ISSUES.md#缺少验证证据) |
-| Task 存储（`cargo xtask disk-full`） | 写满 | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果) | [UNKNOWN](KNOWN-ISSUES.md#缺少验证证据) | [UNKNOWN](KNOWN-ISSUES.md#缺少验证证据) | [UNKNOWN](KNOWN-ISSUES.md#缺少验证证据) | [UNKNOWN](KNOWN-ISSUES.md#缺少验证证据) | [UNKNOWN](KNOWN-ISSUES.md#缺少验证证据) |
+| Task 存储（存储层，`task-sql-pause` 与 `task-kv`） | 冻结 | 不适用 | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果) | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果) | [UNKNOWN](KNOWN-ISSUES.md#tidb-freeze-blackhole) | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#结果) | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果) |
+| Task 存储（存储层，`task-sql-blackhole`） | 黑洞 | 不适用 | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果) | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果) | [UNKNOWN](KNOWN-ISSUES.md#tidb-freeze-blackhole) | 不适用 | 不适用 |
+| Task 存储（`task-sql-clock` 与 `task-kv`） | 服务器时钟跳变 | 不适用 | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果) | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果) | [UNKNOWN](KNOWN-ISSUES.md#tidb-task-clock-jump) | [UNKNOWN](KNOWN-ISSUES.md#redis-task-clock-jump) | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果) |
+| Task 存储（`cargo xtask slow-disk`） | 慢盘 | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果) | [UNKNOWN](KNOWN-ISSUES.md#sql-slow-disk) | [UNKNOWN](KNOWN-ISSUES.md#sql-slow-disk) | [UNKNOWN](KNOWN-ISSUES.md#sql-slow-disk) | [UNKNOWN](KNOWN-ISSUES.md#redis-slow-disk) | [UNKNOWN](KNOWN-ISSUES.md#redis-slow-disk) |
+| Task 存储（`cargo xtask disk-full`） | 写满 | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果) | [UNKNOWN](KNOWN-ISSUES.md#non-sqlite-disk-full) | [UNKNOWN](KNOWN-ISSUES.md#non-sqlite-disk-full) | [UNKNOWN](KNOWN-ISSUES.md#non-sqlite-disk-full) | [UNKNOWN](KNOWN-ISSUES.md#non-sqlite-disk-full) | [UNKNOWN](KNOWN-ISSUES.md#non-sqlite-disk-full) |
 | Task 存储（`kxed-task-orchestrator --datasource-partition`，单机 docker 放置） | 数据源分区 | 不适用 | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果) | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果) | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果) | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果) | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果) |
-| Cron 多进程场景（`process::cron` 与 `cron_process`） | 进程故障 | [PASS](verification/2026-10-14-8bcc43d1-r49-r7.md) | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果) | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果) | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果) | [PASS](verification/2026-10-14-8bcc43d1-r49-r7.md) | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果) |
-| durable Event（`event-durable` 的 `outage_` 一步） | 停机 | 不适用 | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果) | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果) | [UNKNOWN](KNOWN-ISSUES.md#缺少验证证据) | [PASS](verification/2026-10-14-b1d44132-r49-r8.md) | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果) |
-| Resident SQL 存储（`resident-sql`） | 停机、冻结、黑洞 | 不适用 | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果) | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果) | [UNKNOWN](KNOWN-ISSUES.md#缺少验证证据) | 不适用 | 不适用 |
-| Auth SQL 存储（`auth-sql-pause` 与 `auth-sql-blackhole`） | 冻结、黑洞、单实例分区 | 不适用 | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果) | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果) | [UNKNOWN](KNOWN-ISSUES.md#缺少验证证据) | 不适用 | 不适用 |
-| Fly 业务库（db-outage 的 fly-tenant 格子） | 停机、冻结、黑洞 | 不适用 | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果) | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果) | [UNKNOWN](KNOWN-ISSUES.md#缺少验证证据) | 不适用 | 不适用 |
+| Cron 多进程场景（`process::cron` 与 `cron_process`） | 进程故障 | [PASS](verification/2026-10-14-8bcc43d1-r49-r7.md) | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果) | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果) | [PASS](verification/2026-10-14-34fad653-tidb-cron-drain.md#结果) | [PASS](verification/2026-10-14-8bcc43d1-r49-r7.md) | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果) |
+| durable Event（`event-durable` 的 `outage_` 一步） | 停机 | 不适用 | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果) | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果) | [UNKNOWN](KNOWN-ISSUES.md#tidb-freeze-blackhole) | [PASS](verification/2026-10-14-b1d44132-r49-r8.md) | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果) |
+| Resident SQL 存储（`resident-sql`） | 停机、冻结、黑洞 | 不适用 | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果) | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果) | [UNKNOWN](KNOWN-ISSUES.md#tidb-freeze-blackhole) | 不适用 | 不适用 |
+| Auth SQL 存储（`auth-sql-pause` 与 `auth-sql-blackhole`） | 冻结、黑洞、单实例分区 | 不适用 | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果) | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果) | [UNKNOWN](KNOWN-ISSUES.md#tidb-freeze-blackhole) | 不适用 | 不适用 |
+| Fly 业务库（db-outage 的 fly-tenant 格子） | 停机、冻结、黑洞 | 不适用 | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果) | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果) | [UNKNOWN](KNOWN-ISSUES.md#tidb-freeze-blackhole) | 不适用 | 不适用 |
 | Session Redis 存储（db-outage） | 停机、冻结、黑洞 | 不适用 | 不适用 | 不适用 | 不适用 | [PASS](verification/2026-10-13-70dbdb63-r49-r5.md) | [PASS](verification/2026-10-13-70dbdb63-r49-r5.md) |
-| notify outbox | 业务库停机、冻结、黑洞 | 不适用 | [UNKNOWN](KNOWN-ISSUES.md#缺少验证证据) | [UNKNOWN](KNOWN-ISSUES.md#缺少验证证据) | [UNKNOWN](KNOWN-ISSUES.md#缺少验证证据) | 不适用 | 不适用 |
-| notify outbox（`relays_survive_kill_and_stop`） | relay 进程 SIGKILL 与 SIGSTOP | [PASS](verification/2026-10-13-071d8120-r49-wave-b.md) | [UNKNOWN](KNOWN-ISSUES.md#缺少验证证据) | [UNKNOWN](KNOWN-ISSUES.md#缺少验证证据) | [UNKNOWN](KNOWN-ISSUES.md#缺少验证证据) | 不适用 | 不适用 |
+| notify outbox | 业务库停机、冻结、黑洞 | 不适用 | [UNKNOWN](KNOWN-ISSUES.md#notify-database-outage) | [UNKNOWN](KNOWN-ISSUES.md#notify-database-outage) | [UNKNOWN](KNOWN-ISSUES.md#notify-database-outage) | 不适用 | 不适用 |
+| notify outbox（`relays_survive_kill_and_stop`） | relay 进程 SIGKILL 与 SIGSTOP | [PASS](verification/2026-10-13-071d8120-r49-wave-b.md) | [UNKNOWN](KNOWN-ISSUES.md#notify-process-faults) | [UNKNOWN](KNOWN-ISSUES.md#notify-process-faults) | [UNKNOWN](KNOWN-ISSUES.md#notify-process-faults) | 不适用 | 不适用 |
 
-SQLite 是本机文件，没有连接可停、可冻结或可断，停机、冻结、黑洞、时钟跳变与数据源分区对它不适用；它的故障由慢盘、写满与进程冻结覆盖。Redis 与 Valkey 上 Task 存储的存储层黑洞没有单独的轮次，只有 db-outage 的应用层判据。
+SQLite 是本机文件，没有连接可停、可冻结或可断，停机、冻结、黑洞、时钟跳变与数据源分区对它不适用；它的故障由慢盘、写满与进程冻结覆盖。Redis 与 Valkey 上 Task 存储的黑洞不设存储层轮次，由第一行 db-outage 的应用层判据覆盖，所以存储层黑洞一行写不适用。
 
 ## 对象存储上传
 
 | 故障 | 进程内替身存储 | RustFS（S3 协议） |
 | --- | --- | --- |
 | 请求体中途出错、请求被丢弃、存储停滞 | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果)（gate 的 test 步，`plugins/object-store/tests/object_store/upload/mod.rs`） | 不适用 |
-| 正常路径的单次写入与分片上传 | 同上 | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#结果)（`upload-s3`） |
-| S3 端点在分片上传中途停机或冻结 | 不适用 | [UNKNOWN](KNOWN-ISSUES.md#缺少验证证据) |
+| 正常路径的单次写入与分片上传 | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果)（gate 的 test 步） | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#结果)（`upload-s3`） |
+| S3 端点在分片上传中途停机或冻结 | 不适用 | [UNKNOWN](KNOWN-ISSUES.md#object-store-multipart-outage) |
+
+## 进程与集群
+
+| 能力 | 故障 | 放置 | 证据 |
+| --- | --- | --- | --- |
+| Resident（`kxed-resident-orchestrator` 的 R0 至 R9） | 进程 crash 与 SIGSTOP | 单机 docker | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#逐条处理) |
+| Presence 成员跟踪（`presence_crash`） | 跟踪成员的进程被 SIGKILL，两个进程 | 本机真实进程 | [PASS](verification/2026-10-14-58aaa161-r50-fix.md#结果) |
+| Presence 成员跟踪 | 同上，三个及以上进程与离开延迟上界 | 本机真实进程 | [UNKNOWN](KNOWN-ISSUES.md#presence-crash-three-processes) |
+| Task 全局并发与限速 | 多个服务进程共用 Task 存储同时领取 | 本机真实进程 | [UNKNOWN](KNOWN-ISSUES.md#task-limits-multiprocess) |
+| Search 同步 relay（`search-engines` 轮次的 `sync_processes`，业务库 PostgreSQL） | relay SIGKILL 与 SIGSTOP、relay 与业务库或 Elasticsearch 分区、业务库停机与冻结 | 单机 docker | [PASS](verification/2026-10-13-41876327-r49-r3.md) |
+| Fly 集群（`cargo xtask fly-cluster host` 与 `partition`） | owner SIGKILL、SIGSTOP、SIGTERM drain 与 Fabric 分区 | 单机 docker | [PASS](verification/2026-10-13-63179339-r49-r4.md) |
+| 新旧版本混跑（`cargo xtask upgrade-mix`） | 逐台替换与整批替换 | 本机真实进程 | [PASS](verification/2026-10-13-88f4c97a-r49-r1.md) |
 
 ## 网络分区
 
 | 能力 | 放置 | 证据 |
 | --- | --- | --- |
 | Task Fabric 分区（`reliability --only task-partition`） | 单机 docker | [PASS](verification/2026-10-13-f81f68ee-r49-r2.md) |
-| Task Fabric 分区（`reliability --only task-partition`） | 多机 ssh | [UNKNOWN](KNOWN-ISSUES.md#缺少验证证据) |
+| Task Fabric 分区（`reliability --only task-partition`） | 多机 ssh | [UNKNOWN](KNOWN-ISSUES.md#task-partition-ssh) |
 | Resident 的 R10 五种分区与 R11（`kxed-resident-orchestrator`，场景见 [BENCH 第 3.5 节](BENCH.md#35-resident-多进程门禁)） | 单机 docker | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果) |
