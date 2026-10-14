@@ -671,7 +671,7 @@ HTTP handler 需要运行时通知能力时提取 `AppCtx`；因为 axum 的 bod
 |---|---|---|
 | `AppCtx` | HTTP extractor、`#[on]` 与 `#[dispatch]` 的首参 | 带当前请求的 `RequestContext`；`#[on]` 与 `#[dispatch]` 函数体内没有请求 |
 | `Ws` | WebSocket handler 参数 | `identity()` 来自 upgrade 请求 |
-| `ChannelCtx` | 频道规则 `.channel(..)` 与 `.presence_info(..)` 回调的首参 | 订阅方连接或请求上的身份，长连接按认证记录复查 |
+| `ChannelCtx` | 频道规则 `.channel(..)` 与 `.presence_info(..)` 回调的首参 | 订阅方连接或请求上的身份，长连接的复查见 [AUTH 的撤销与活动](AUTH.md#撤销与活动) |
 | `Tcp`、`Udp` | 业务 TCP、UDP handler 参数 | 无，身份由业务协议建立 |
 | `ResidentCtx` | `activate`、`handle`、`tick`、`deactivate` 的 `&ResidentCtx` | 无 |
 | `TaskCtx`、`MapCtx`、`ReduceCtx` | Task handler 的引用参数，`#[on(E, durable)]` 订阅者可以写 `&TaskCtx` 首参 | 无，审计操作者随任务传递 |

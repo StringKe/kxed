@@ -258,7 +258,9 @@ part 头带 `filename` 的是 `FormPart::File`，其余是 `FormPart::Text { nam
 
 要保存文件时不要整段读进内存再写。同时开 `object-store` 与 `multipart` feature 后，`file.store(&ctx.object_stores()?, &ObjectPath::from(format!("avatars/{user}"))).await?` 边读边写进对象存储，返回 `StoredFile`；出错或客户端断开时对象不会出现，见 [object-store README](../../plugins/object-store/README.md#保存上传的文件)。本机开发写 `object_store.local.root`，同一行代码存到本机目录。多进程时上传的文件写到全部进程都能读到的存储。
 
-`file_name()` 与 `declared_content_type()` 由客户端填写，文件名可能含 `../` 或绝对路径：保存时用服务端生成的 key，原文件名只作展示用的元数据。在应用自己的源下把上传文件下发给浏览器时，带 `Content-Disposition: attachment` 与 `X-Content-Type-Options: nosniff`，`Content-Type` 用服务端判定的类型，不原样回放上传时的 `content_type`，否则上传的 HTML 或 SVG 会在应用的源下执行，规则见 [`SECURITY.md`](../../SECURITY.md)。存在对象存储里的文件用 `ctx.object_stores()?.download(&key, &file_name).await?` 下发，这几个响应头已经带上。
+`file_name()` 与 `declared_content_type()` 由客户端填写，文件名可能含 `../` 或绝对路径：保存时用服务端生成的 key，原文件名只作展示用的元数据。在应用自己的源下把上传文件下发给浏览器时，带 `Content-Disposition: attachment` 与 `X-Content-Type-Options: nosniff`，`Content-Type` 用服务端判定的类型，不原样回放上传时的 `content_type`，否则上传的 HTML 或 SVG 会在应用的源下执行，规则见 [`SECURITY.md`](../../SECURITY.md)。
+
+存在对象存储里的文件用 `ctx.object_stores()?.download(&key, &file_name).await?` 下发，这几个响应头已经带上。
 
 ## 静态文件
 

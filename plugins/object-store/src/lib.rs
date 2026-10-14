@@ -16,13 +16,15 @@
 
 mod config;
 mod ctx;
+mod local;
 mod plugin;
 mod store;
 #[cfg(feature = "multipart")]
 mod upload;
 
-pub use config::{LocalSettings, S3Settings};
+pub use config::S3Settings;
 pub use ctx::AppCtxObjectStore;
+pub use local::LocalSettings;
 pub use object_store;
 pub use plugin::{ObjectStoreCapability, ObjectStorePlugin};
 pub use store::{ObjectReader, ObjectStoreError, ObjectStores, ObjectWriter};
