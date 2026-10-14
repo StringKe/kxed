@@ -2,7 +2,7 @@ use crate::{AuthSessions, PasswordVerifier, TwoFactorLogin};
 use kxed_core::crypto::AppCtxCrypto;
 use kxed_core::{AppCtx, AppErr};
 use kxed_plugin_security::RateLimiter;
-use std::sync::{Arc, LazyLock};
+use std::sync::Arc;
 
 /// 从任何带 `AppCtx` 的上下文取认证服务；没有安装 `AuthPlugin` 时返回 500、code `state_missing`。
 pub trait AppCtxAuth {
@@ -13,7 +13,7 @@ pub trait AppCtxAuth {
     fn passwords(&self) -> Result<Arc<PasswordVerifier>, AppErr>;
 
     /// 缺省 guard 的两步登录；challenge 用 `app.key` 签名，未配置时 500 `app_key_missing`。
-    /// 第二步失败计数用 `SecurityPlugin` 发布的 `RateLimiter`，没装时按进程计数。
+    /// 第二步失败计数用 `SecurityPlugin` 发布的 `RateLimiter`，没装时用 `AuthPlugin` 发布的本 App 进程内计数。
     fn two_factor_login(&self) -> Result<TwoFactorLogin, AppErr>;
 }
 
@@ -31,10 +31,14 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxAuth for C {
     #[track_caller]
     fn two_factor_login(&self) -> Result<TwoFactorLogin, AppErr> {
         let sessions = self.auth_sessions()?;
-        let limiter = self
-            .as_ref()
-            .state::<RateLimiter>()
-            .map_or_else(|| PROCESS_LIMITER.clone(), |shared| (*shared).clone());
+        let limiter = match self.as_ref().state::<RateLimiter>() {
+            Some(shared) => (*shared).clone(),
+            None => self
+                .as_ref()
+                .require_state::<ProcessSecondFactors>()?
+                .0
+                .clone(),
+        };
         Ok(TwoFactorLogin::new(
             self.as_ref().signer()?,
             sessions.guard(),
@@ -43,5 +47,5 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxAuth for C {
     }
 }
 
-/// 没装 `SecurityPlugin` 时第二步的失败按进程计数；多进程部署装它，计数随 HTTP 限流一起进 Redis。
-static PROCESS_LIMITER: LazyLock<RateLimiter> = LazyLock::new(RateLimiter::process_local);
+/// 没注册 `SecurityPlugin` 时 `AuthPlugin` 在 start 发布的第二步失败计数；集群里由 `rate_limit` 面把关。
+pub(crate) struct ProcessSecondFactors(pub(crate) RateLimiter);

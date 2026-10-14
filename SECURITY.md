@@ -33,7 +33,7 @@ GitHub 私密报告流程见 [Privately reporting a security vulnerability](http
 | 全站 CSP | `default-src 'none'; frame-ancestors 'none'; base-uri 'none'` | `security.headers.content_security_policy` 只在响应没有 `Content-Security-Policy` 时补上，路由自带的值优先 | Livecell 页面带自己的 `livecell.content_security_policy`，不必为它放宽全站值 |
 | handler 期限（核心 `server.http.handler_timeout`） | 30s | 超时返回 504 并关闭连接，handler 可能已执行 | 无 |
 
-转发来源头由 `kxed_core::forwarded_client_through` 一份解析：从 `X-Forwarded-For` 最右一项向左跳过可信代理的地址，第一个不可信地址就是客户端，它左侧各项可能由客户端伪造，不再读取；整条链都可信时取最左项。没有 `X-Forwarded-For` 时按同样规则走 `Forwarded` 各元素的 `for=`，两者都没有才取 `X-Real-IP`。`X-Real-IP` 只有一项，没法跳过可信代理，原样采信，所以排在最后，客户端带来的 `X-Real-IP` 不会盖过代理写的另外两种头。三个 header 合计超过 2048 bytes（`kxed_core::MAX_FORWARDED_HEADER_BYTES`）或途经的一项解析不出 IP 时取不到来源。
+转发来源头由 `kxed_core::forwarded_client_through` 一份解析：从 `X-Forwarded-For` 最右一项向左跳过可信代理的地址，第一个不可信地址就是客户端，它左侧各项可能由客户端伪造，不再读取；整条链都可信时取最左项。没有 `X-Forwarded-For` 时按同样规则走 `Forwarded` 各元素的 `for=`，两者都没有才取 `X-Real-IP`。`X-Real-IP` 只有一项，没法跳过可信代理，所以排在最后，客户端带来的 `X-Real-IP` 不会盖过代理写的另外两种头。它的值落在 `trusted_proxy.cidrs` 内时是某一层代理自己的地址（例如内层 nginx 把上一层负载均衡的 `$remote_addr` 写了进去），按取不到来源处理，不让全部客户端共用这个代理地址的限流桶与登录来源。三个 header 合计超过 2048 bytes（`kxed_core::MAX_FORWARDED_HEADER_BYTES`）或途经的一项解析不出 IP 时同样取不到来源。取不到来源时 `forwarded_headers` 返回 503，不回落到连接对端。
 
 Security 在 `security.trusted_proxy.policy = "forwarded_headers"` 时用它算限流 key，并把结果交给 handler 的 `ClientIp` 与 `ctx.client_ip()`，两者对同一请求得出同一个地址；其余取值下两者都是连接对端。`security.trusted_proxy.cidrs` 列出可信代理的 IP 或网段（默认空，最多 64 项）：
 

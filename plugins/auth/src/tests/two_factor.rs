@@ -76,7 +76,17 @@ fn current_code(secret: &TotpSecret) -> String {
     secret.code(now.as_secs() as i64 / TOTP_STEP_SECONDS)
 }
 
-fn code_of(result: Result<(), AppErr>) -> (StatusCode, Option<String>) {
+/// 客户端每次提交都带回同一个 challenge，handler 每次 `open` 一份新的待验证登录。
+async fn submit(
+    user: &TwoFactorLogin,
+    challenge: &str,
+    accounts: &Account,
+    code: &str,
+) -> Result<AuthPrincipal, AppErr> {
+    user.open(challenge).unwrap().verify(accounts, code).await
+}
+
+fn code_of(result: Result<AuthPrincipal, AppErr>) -> (StatusCode, Option<String>) {
     let error = result.unwrap_err();
     (error.status(), error.code().map(str::to_owned))
 }
@@ -95,8 +105,8 @@ fn invalid_challenge() -> (StatusCode, Option<String>) {
     )
 }
 
-#[test]
-fn a_challenge_opens_only_for_the_guard_and_key_that_signed_it() {
+#[tokio::test]
+async fn a_challenge_opens_only_for_the_guard_and_key_that_signed_it() {
     let user = login(1, "user");
     let principal = AuthPrincipal::new("7")
         .with_tenant("acme")
@@ -104,7 +114,14 @@ fn a_challenge_opens_only_for_the_guard_and_key_that_signed_it() {
     let challenge = user.challenge(&principal).unwrap();
     let pending = user.open(&challenge).unwrap();
     assert_eq!((pending.subject(), pending.tenant()), ("7", Some("acme")));
-    let issued = pending.into_principal();
+    let codes = recovery_codes(1).unwrap();
+    let accounts = account(None, &codes);
+    *accounts.stamp.lock().unwrap() = Some("stamp".to_owned());
+    let issued = pending.verify(&accounts, &codes[0]).await.unwrap();
+    assert_eq!(
+        (issued.subject.as_str(), issued.tenant.as_deref()),
+        ("7", Some("acme"))
+    );
     assert_eq!(issued.security_stamp.as_deref(), Some("stamp"));
     for (opener, token) in [
         (login(1, "admin"), challenge.clone()),
@@ -140,25 +157,22 @@ async fn a_changed_security_stamp_voids_the_challenge_without_consuming_the_code
     *accounts.stamp.lock().unwrap() = Some("before".to_owned());
     let user = login(1, "user");
     let principal = AuthPrincipal::new("7").with_security_stamp("before");
-    let pending = user.open(&user.challenge(&principal).unwrap()).unwrap();
+    let challenge = user.challenge(&principal).unwrap();
     *accounts.stamp.lock().unwrap() = Some("after".to_owned());
     assert_eq!(
-        code_of(pending.verify(&accounts, &codes[0]).await),
+        code_of(submit(&user, &challenge, &accounts, &codes[0]).await),
         invalid_challenge()
     );
-    let unstamped = user
-        .open(&user.challenge(&AuthPrincipal::new("7")).unwrap())
-        .unwrap();
+    let unstamped = user.challenge(&AuthPrincipal::new("7")).unwrap();
     assert_eq!(
-        code_of(unstamped.verify(&accounts, &codes[0]).await),
+        code_of(submit(&user, &unstamped, &accounts, &codes[0]).await),
         invalid_challenge()
     );
     *accounts.stamp.lock().unwrap() = Some("before".to_owned());
-    pending.verify(&accounts, &codes[0]).await.unwrap();
-    assert_eq!(
-        pending.into_principal().security_stamp.as_deref(),
-        Some("before")
-    );
+    let issued = submit(&user, &challenge, &accounts, &codes[0])
+        .await
+        .unwrap();
+    assert_eq!(issued.security_stamp.as_deref(), Some("before"));
 }
 
 #[tokio::test]
@@ -166,30 +180,25 @@ async fn second_factor_failures_are_counted_per_account_and_cleared_on_success()
     let secret = TotpSecret::generate().unwrap();
     let accounts = account(Some(secret.clone()), &[]);
     let user = login(1, "user");
-    let pending = user
-        .open(&user.challenge(&AuthPrincipal::new("7")).unwrap())
-        .unwrap();
+    let challenge = user.challenge(&AuthPrincipal::new("7")).unwrap();
     for _ in 0..SECOND_FACTOR_QUOTA.burst() - 1 {
         assert_eq!(
-            code_of(pending.verify(&accounts, "not-a-code").await),
+            code_of(submit(&user, &challenge, &accounts, "not-a-code").await),
             invalid_factor()
         );
     }
-    pending
-        .verify(&accounts, &current_code(&secret))
+    submit(&user, &challenge, &accounts, &current_code(&secret))
         .await
         .unwrap();
     for _ in 0..SECOND_FACTOR_QUOTA.burst() {
         assert_eq!(
-            code_of(pending.verify(&accounts, "not-a-code").await),
+            code_of(submit(&user, &challenge, &accounts, "not-a-code").await),
             invalid_factor(),
             "a success clears the earlier failures"
         );
     }
-    let fresh = user
-        .open(&user.challenge(&AuthPrincipal::new("7")).unwrap())
-        .unwrap();
-    let limited = code_of(fresh.verify(&accounts, "not-a-code").await);
+    let fresh = user.challenge(&AuthPrincipal::new("7")).unwrap();
+    let limited = code_of(submit(&user, &fresh, &accounts, "not-a-code").await);
     assert_eq!(
         limited,
         (
@@ -205,24 +214,22 @@ async fn a_totp_code_passes_once_and_its_replay_is_rejected() {
     let secret = TotpSecret::generate().unwrap();
     let accounts = account(Some(secret.clone()), &[]);
     let user = login(1, "user");
-    let pending = user
-        .open(&user.challenge(&AuthPrincipal::new("7")).unwrap())
-        .unwrap();
+    let challenge = user.challenge(&AuthPrincipal::new("7")).unwrap();
     let code = current_code(&secret);
     let (first, racing) = tokio::join!(
-        pending.verify(&accounts, &code),
-        pending.verify(&accounts, &code)
+        submit(&user, &challenge, &accounts, &code),
+        submit(&user, &challenge, &accounts, &code)
     );
     assert!(
         first.is_ok() != racing.is_ok(),
         "exactly one concurrent submission of a code wins"
     );
     assert_eq!(
-        code_of(pending.verify(&accounts, &code).await),
+        code_of(submit(&user, &challenge, &accounts, &code).await),
         invalid_factor()
     );
     assert_eq!(
-        code_of(pending.verify(&accounts, "000000x").await),
+        code_of(submit(&user, &challenge, &accounts, "000000x").await),
         invalid_factor()
     );
 }
@@ -232,20 +239,19 @@ async fn a_recovery_code_is_consumed_and_an_account_without_totp_rejects_codes()
     let codes = recovery_codes(2).unwrap();
     let accounts = account(None, &codes);
     let user = login(1, "user");
-    let pending = user
-        .open(&user.challenge(&AuthPrincipal::new("7")).unwrap())
+    let challenge = user.challenge(&AuthPrincipal::new("7")).unwrap();
+    submit(&user, &challenge, &accounts, &codes[0])
+        .await
         .unwrap();
-    pending.verify(&accounts, &codes[0]).await.unwrap();
     assert_eq!(
-        code_of(pending.verify(&accounts, &codes[0]).await),
+        code_of(submit(&user, &challenge, &accounts, &codes[0]).await),
         invalid_factor()
     );
     assert_eq!(
-        code_of(pending.verify(&accounts, "123456").await),
+        code_of(submit(&user, &challenge, &accounts, "123456").await),
         invalid_factor()
     );
-    pending
-        .verify(&accounts, &codes[1].to_uppercase())
+    submit(&user, &challenge, &accounts, &codes[1].to_uppercase())
         .await
         .unwrap();
 }

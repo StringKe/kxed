@@ -107,7 +107,7 @@ policy = "forwarded_headers"
 cidrs = ["10.0.0.0/16", "172.16.0.0/12"]
 ```
 
-框架从 `X-Forwarded-For` 的最右一项向左跳过这些网段里的地址，第一个不在其中的地址就是客户端；客户端自己写在左侧的伪造项不会被读到。三种转发头按 `X-Forwarded-For`、`Forwarded`、`X-Real-IP` 的顺序只取第一种：没有 `X-Forwarded-For` 时 `Forwarded` 的 `for=` 走同样规则，两者都没有才原样取 `X-Real-IP`。连接对端不在 `cidrs` 里的请求忽略转发头，按对端计。`cidrs` 留空时只信任一层代理，取最右一项。
+框架从 `X-Forwarded-For` 的最右一项向左跳过这些网段里的地址，第一个不在其中的地址就是客户端；客户端自己写在左侧的伪造项不会被读到。三种转发头按 `X-Forwarded-For`、`Forwarded`、`X-Real-IP` 的顺序只取第一种：没有 `X-Forwarded-For` 时 `Forwarded` 的 `for=` 走同样规则，两者都没有才取 `X-Real-IP`，它的值落在这些网段里时是代理自己的地址，按取不到来源处理（503）。连接对端不在 `cidrs` 里的请求忽略转发头，按对端计。`cidrs` 留空时只信任一层代理，取最右一项。
 
 入口代理必须覆盖写入或删除它不生成的转发头，例如只写 `Forwarded` 的代理要删掉客户端带来的 `X-Forwarded-For`；`cidrs` 只决定多跳链路里跳过哪几层，挡不住入口代理透传的伪造头。规则与多层代理的部署要求见 [SECURITY.md](../../SECURITY.md)。
 

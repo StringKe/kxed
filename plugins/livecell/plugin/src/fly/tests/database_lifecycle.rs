@@ -120,7 +120,8 @@ async fn drain_rounds_keep_embedded_state_and_auth_drain_closes_passwords() {
     );
 }
 
-/// 进程内数据面是内嵌 Session、Auth 与账户路由各自登记的合并：内存 SQLite 上 session 与认证记录都只在本进程。
+/// 进程内数据面是内嵌 Session、Auth 与账户路由各自登记的合并：内存 SQLite 上 session 与认证记录都只在本进程，
+/// 没注册 SecurityPlugin 时 JSON 两步登录的失败计数也在本进程。
 #[test]
 fn process_local_surfaces_merge_the_embedded_session_and_auth() {
     let config = ConfigLoader::testing()
@@ -137,7 +138,11 @@ fn process_local_surfaces_merge_the_embedded_session_and_auth() {
         .collect();
     assert_eq!(
         surfaces,
-        [ProcessLocalSurface::Session, ProcessLocalSurface::Auth]
+        [
+            ProcessLocalSurface::Session,
+            ProcessLocalSurface::Auth,
+            ProcessLocalSurface::RateLimit
+        ]
     );
 }
 

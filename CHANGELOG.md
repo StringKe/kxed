@@ -6,6 +6,9 @@
 
 ### 破坏性变化
 
+- `PendingLogin::verify` 改为 `verify(self, accounts, code) -> Result<AuthPrincipal, AppErr>`，验过才交出要签发的 principal，`into_principal()` 删除，类型上保证先验后签。见 [pending-login-verify](docs/UPGRADING.md#pending-login-verify)。
+- 没注册 `SecurityPlugin` 而缺省 guard 有认证存储的 `AuthPlugin` 报出进程内数据面 `rate_limit`（JSON 两步登录的每账户失败计数在本进程），集群里未经 `fabric.allow_process_local` 承认时 `config check` 与 start 失败；这份计数改为挂在本 App 上。见 [second-factor-process-local](docs/UPGRADING.md#second-factor-process-local)。
+- `forwarded_headers` 下只带 `X-Real-IP` 且它落在 `trusted_proxy.cidrs` 内时按取不到来源处理（503），不再把可信代理自己的地址当作 `ClientIp`。见 [real-ip-inside-cidrs](docs/UPGRADING.md#real-ip-inside-cidrs)。
 - `forwarded_headers` 读转发头的顺序改为 `X-Forwarded-For`、`Forwarded`、`X-Real-IP`：`X-Real-IP` 无法按 `trusted_proxy.cidrs` 跳过可信代理，原来排在 `Forwarded` 之前时，只写 `Forwarded` 的入口代理透传的伪造 `X-Real-IP` 会成为 `ClientIp`；SECURITY 改写为入口代理必须覆盖写入或删除它不生成的转发头，`cidrs` 只解决多跳。见 [forwarded-header-order](docs/UPGRADING.md#forwarded-header-order)。
 - full-backend image 与 `deploy/compose` 拓扑的 session cookie 密钥从 `app.key` 派生：compose 改从 host 变量 `KXED_APP_KEY` 注入 `KXED__APP__KEY`，`split` 与 `full-stack` 的 `prepare-secrets.sh` 生成 `app.toml`，不再读 `KXED_SESSION_KEY_BASE64`；`auth.jwt.secret` 仍单独注入。见 [compose-app-key](docs/UPGRADING.md#compose-app-key)。
 - 启用 PostgreSQL 或 MySQL feature 的应用，根 `[patch.crates-io]` 必须照抄 README「依赖补丁」的 `sqlx-core` 一项，漏掉时编译失败；`chitchat`、`fred` 改为 path 依赖，补丁表删掉这两项；tower-http 升到 0.7，tower-sessions 升到 0.15。见 [dependency-patches](docs/UPGRADING.md#dependency-patches)。
@@ -549,6 +552,8 @@
 
 ### 变更
 
+- Task 与 Resident payload 解码用的 `decode_framework_payload` 从 `kxed_core` 根路径移到 `#[doc(hidden)] kxed_core::__private`，应用代码不会照着 codec 把请求体解码包进这个 scope、让请求体自报 `TaskIdentity`。
+- Fly 账户的 JSON 登录在 `FlySecondFactors` 的 rustdoc 给出由 doctest 编译的完整写法：密码一步按 `AccountLogin` 的 `Authenticated` 与 `Challenge` 两支签发或给出 challenge，租户经 `with_tenant` 进 token 并在签发时核对成员资格。见 [Fly 的账户与会话](docs/FLY.md#账户与会话)。
 - 没有打开 Task 存储、维护状态放在业务库 `database.url` 时，服务进程每秒读一次控制表，不再每个 `tasks.storage.poll_interval` 读一次；`down`、`up` 在 1s 内到达全部进程。见 [维护模式](crates/kxed/src/protocol/http/maintenance/README.md)。
 - presence 重同步：收不下 diff 的连接只起一个等待任务，按全量的实际长度预占出站预算，进程预算有许可释放时即被唤醒，成员表的读取与序列化不再持有全局等待锁。
 - `ctx.transaction` 与 `kxed_plugin_seaorm::transaction` 的重放退避在 10ms 到 160ms 的基数上随机取 50% 到 100%；`ctx.transaction` 在退避会越过 `ctx.deadline()` 时不再重放，返回这次的 `database_busy`。见 [事务与冲突重试](plugins/seaorm/README.md#事务与冲突重试)。

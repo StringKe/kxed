@@ -19,7 +19,7 @@ pub fn forwarded_client(headers: &HeaderMap) -> Option<IpAddr> {
 
 /// 多层代理：从右向左跳过 `trusted_proxy` 认可的地址，第一个不可信地址就是客户端，它左侧各项不再读取。
 /// 整条链都可信时取最左项；`trusted_proxy` 收到的 IPv4-mapped IPv6 已还原为 IPv4。来源头的取用顺序、
-/// 字节预算与返回 `None` 的条件同 [`forwarded_client`]，途经的任一项无法解析时同样返回 `None`。
+/// 字节预算与返回 `None` 的条件同 [`forwarded_client`]，途经的任一项无法解析、或只有落在可信网段内的 `X-Real-IP` 时同样返回 `None`。
 pub fn forwarded_client_through(
     headers: &HeaderMap,
     trusted_proxy: impl Fn(IpAddr) -> bool,
@@ -40,7 +40,9 @@ pub fn forwarded_client_through(
         let elements = headers.get_all(FORWARDED).iter();
         return rightmost_untrusted(elements, forwarded_for, &trusted_proxy);
     }
-    headers.get(X_REAL_IP)?.to_str().ok()?.trim().parse().ok()
+    // 只有一项、无从跳过：值是可信代理自己的地址时，按它计数会让全部客户端共用一个限流桶。
+    let real: IpAddr = headers.get(X_REAL_IP)?.to_str().ok()?.trim().parse().ok()?;
+    (!trusted_proxy(real.to_canonical())).then_some(real)
 }
 
 fn rightmost_untrusted<'a>(
@@ -169,11 +171,20 @@ mod tests {
         let forwarded =
             "for=6.6.6.6, for=\"[2001:db8:1::7]:4711\";proto=https, for=\"[2001:db8:ff::2]\"";
         assert_eq!(through(&[("forwarded", forwarded)]), ip("2001:db8:1::7"));
-        assert_eq!(through(&[("x-real-ip", "10.0.0.5")]), ip("10.0.0.5"));
+        assert_eq!(through(&[("x-real-ip", "203.0.113.7")]), ip("203.0.113.7"));
         assert_eq!(
             client(&[("x-forwarded-for", "203.0.113.7, 10.0.0.5")]),
             ip("10.0.0.5")
         );
+    }
+
+    /// 只写 `X-Real-IP` 的内层代理把上一层代理的地址写进去时，取不到来源，不把全部客户端算成一个代理地址。
+    #[test]
+    fn a_real_ip_inside_the_trusted_networks_is_not_a_client() {
+        assert_eq!(through(&[("x-real-ip", "10.0.0.5")]), None);
+        assert_eq!(through(&[("x-real-ip", "::ffff:10.0.0.5")]), None);
+        assert_eq!(through(&[("x-real-ip", "2001:db8:ff::2")]), None);
+        assert_eq!(client(&[("x-real-ip", "10.0.0.5")]), ip("10.0.0.5"));
     }
 
     #[test]

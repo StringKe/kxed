@@ -49,7 +49,7 @@ pub(crate) fn encode_payload<T: Serialize + ?Sized>(
 /// 业务载荷只来自本应用写下的 Task 记录，所以 `TaskIdentity` 只在这里能解出。
 pub(crate) fn decode_payload<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, PayloadError> {
     let mut reader = bytes;
-    let value = kxed_core::decode_framework_payload(|| {
+    let value = kxed_core::__private::decode_framework_payload(|| {
         with_scratch(|scratch| ciborium::de::from_reader_with_buffer(&mut reader, scratch))
     })
     .map_err(|_| PayloadError::Invalid)?;

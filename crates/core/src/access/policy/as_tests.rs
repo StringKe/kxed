@@ -75,7 +75,7 @@ async fn an_identity_read_back_from_a_task_payload_gets_the_same_decisions() {
         .unwrap();
     let payload = serde_json::to_vec(&requester.for_task()).unwrap();
     let restored: TaskIdentity =
-        crate::decode_framework_payload(|| serde_json::from_slice(&payload)).unwrap();
+        crate::__private::decode_framework_payload(|| serde_json::from_slice(&payload)).unwrap();
     assert_eq!(restored.metadata("plan"), Some("pro"));
     for (action, resource) in [("update", &OWN), ("update", &OTHERS), ("view", &HIDDEN)] {
         assert_eq!(

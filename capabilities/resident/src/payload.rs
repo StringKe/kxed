@@ -69,7 +69,7 @@ pub(crate) fn encoded_len<T: Serialize + ?Sized>(
 /// 尾随字节说明两侧类型不一致，按 `Codec` 拒绝而不是静默截断。
 pub(crate) fn decode<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, WireError> {
     let mut rest = bytes;
-    let value = kxed_core::decode_framework_payload(|| {
+    let value = kxed_core::__private::decode_framework_payload(|| {
         with_scratch(|scratch| ciborium::de::from_reader_with_buffer(&mut rest, scratch))
     })
     .map_err(|_| WireError::Codec)?;

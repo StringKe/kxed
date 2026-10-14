@@ -151,15 +151,7 @@ impl Plugin for AuthPlugin {
         probe: &ProcessLocalProbe,
     ) -> PluginResult<Vec<ProcessLocalUse>> {
         let config = probe.config::<AuthConfig>()?;
-        let mut surfaces = Vec::new();
-        for (name, guard) in self.declared(&config)? {
-            if let Some((store, _)) = &guard.store {
-                if store.is_process_local(probe)? {
-                    surfaces.push(crate::topology::process_local_use(&name));
-                }
-            }
-        }
-        Ok(surfaces)
+        crate::topology::process_local_uses(&self.declared(&config)?, &config.default_guard, probe)
     }
 
     fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
@@ -207,6 +199,12 @@ impl Plugin for AuthPlugin {
         } else {
             Some(ctx.require_state::<ProcessTopology>()?)
         };
+        crate::topology::provide_second_factor_counter(
+            &ctx,
+            &probe,
+            &process_local,
+            topology.as_deref(),
+        )?;
         let declared = self.declared(&config)?;
         #[cfg(feature = "session")]
         let peers = crate::stateful::CookiePeers::default();

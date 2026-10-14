@@ -70,7 +70,7 @@ pub struct TwoFactorLogin {
 }
 
 impl TwoFactorLogin {
-    /// `limiter` 记第二步的失败次数；`ctx.two_factor_login()` 取 `SecurityPlugin` 发布的那个，没装时用进程内计数。
+    /// `limiter` 记第二步的失败次数；`ctx.two_factor_login()` 取 `SecurityPlugin` 发布的那个，没装时用 `AuthPlugin` 发布的本 App 进程内计数。
     pub fn new(signer: Signer, guard: &GuardName, limiter: RateLimiter) -> Self {
         Self {
             signer,
@@ -128,14 +128,14 @@ impl PendingLogin {
         self.tenant.as_deref()
     }
 
-    /// 先比对安全戳：签发 challenge 之后改过密码、停用或删除的账户返回 401 `login_challenge_invalid`，不消费码。
-    /// 再按 [`SECOND_FACTOR_QUOTA`] 计一次失败额度，满额 429 `rate_limited`；6 位数字按 TOTP 校验并推进 step，
-    /// 其他输入按恢复码消费。不符、重放或账户没启用 TOTP 都是 401 `second_factor_invalid`，验过后额度清零。
+    /// 验过才交出要签发的 principal，带 challenge 里签过的安全戳；先比对戳，改过密码、停用或删除的账户 401
+    /// `login_challenge_invalid` 且不消费码。再按 [`SECOND_FACTOR_QUOTA`] 计一次额度（满额 429 `rate_limited`），
+    /// 6 位数字按 TOTP 校验并推进 step，其他按恢复码消费；不符、重放或没启用 TOTP 都是 401 `second_factor_invalid`。
     pub async fn verify(
-        &self,
+        self,
         accounts: &impl SecondFactorAccounts,
         code: &str,
-    ) -> Result<(), AppErr> {
+    ) -> Result<AuthPrincipal, AppErr> {
         let current = accounts.security_stamp(&self.subject).await?;
         if !same_stamp(current.as_deref(), self.security_stamp.as_deref()) {
             return Err(challenge_invalid());
@@ -172,16 +172,11 @@ impl PendingLogin {
         {
             tracing::warn!(%error, "second-factor failure count was not cleared");
         }
-        Ok(())
-    }
-
-    /// 带回 challenge 里签过的安全戳；`verify` 已证明它与账户当前的戳一致。
-    pub fn into_principal(self) -> AuthPrincipal {
-        AuthPrincipal {
+        Ok(AuthPrincipal {
             subject: self.subject,
             tenant: self.tenant,
             security_stamp: self.security_stamp,
-        }
+        })
     }
 }
 

@@ -39,26 +39,75 @@ async fn an_unacknowledged_memory_store_refuses_to_start_in_a_cluster() {
 
     let acknowledged = ProcessTopology::cluster();
     acknowledged.allow_process_local(ProcessLocalSurface::Auth);
+    acknowledged.allow_process_local(ProcessLocalSurface::RateLimit);
     boot(acknowledged, memory()).await.unwrap();
 }
 
-/// 预检与 start 同一判据：每个持有进程内存储的 guard 报一个 auth 面，没有存储的 guard 不报。
+/// 没注册 SecurityPlugin 时两步登录的失败计数在本进程：集群里未承认 `rate_limit` 时 start 失败，承认后照常启动并用这份计数。
+#[tokio::test]
+async fn second_factor_counts_without_security_refuse_to_start_in_a_cluster() {
+    let auth_only = ProcessTopology::cluster();
+    auth_only.allow_process_local(ProcessLocalSurface::Auth);
+    let error = boot(auth_only, memory())
+        .await
+        .expect_err("must fail closed");
+    assert!(
+        error.contains("rate_limit:")
+            && error.contains("SecurityPlugin")
+            && error.contains("fabric.allow_process_local = [\"rate_limit\"]")
+            && !error.contains("guard user keeps"),
+        "{error}"
+    );
+
+    let acknowledged = ProcessTopology::cluster();
+    acknowledged.allow_process_local(ProcessLocalSurface::Auth);
+    acknowledged.allow_process_local(ProcessLocalSurface::RateLimit);
+    let app_key = format!("{}AQ==", "AQEB".repeat(21));
+    let mut running = super::harness()
+        .topology(acknowledged)
+        .config_override("app.key", app_key.as_str())
+        .plugin(AuthPlugin::new().with_store(memory(), super::accepting()))
+        .boot()
+        .await
+        .unwrap();
+    let login = crate::AppCtxAuth::two_factor_login(running.app()).unwrap();
+    let challenge = login.challenge(&crate::AuthPrincipal::new("7")).unwrap();
+    assert_eq!(login.open(&challenge).unwrap().subject(), "7");
+    running.shutdown().await.unwrap();
+}
+
+/// 预检与 start 同一判据：持有进程内存储的 guard 报 auth 面；缺省 guard 有存储而没注册 SecurityPlugin 时另报 rate_limit 面。
 #[test]
 fn each_guard_with_a_process_local_store_reports_the_auth_surface() {
-    use kxed_core::plugin::{Plugin, ProcessLocalProbe};
+    use kxed_core::plugin::{Plugin, PluginId, ProcessLocalProbe};
+    use kxed_plugin_security::SecurityPlugin;
     let config = kxed_core::ConfigLoader::testing().load().unwrap();
-    let probe = ProcessLocalProbe::new(config, Vec::new());
+    let secured = ProcessLocalProbe::new(config.clone(), vec![PluginId::of::<SecurityPlugin>()]);
     let uses = AuthPlugin::new()
         .with_store(memory(), super::accepting())
-        .process_local_surfaces(&probe)
+        .process_local_surfaces(&secured)
         .unwrap();
     assert_eq!(uses.len(), 1);
     assert_eq!(uses[0].surface, ProcessLocalSurface::Auth);
     assert!(uses[0].reason.contains("guard user"), "{}", uses[0].reason);
-    assert!(AuthPlugin::new()
-        .process_local_surfaces(&probe)
-        .unwrap()
-        .is_empty());
+
+    let bare = ProcessLocalProbe::new(config, Vec::new());
+    let surfaces = |plugin: AuthPlugin| -> Vec<_> {
+        plugin
+            .process_local_surfaces(&bare)
+            .unwrap()
+            .into_iter()
+            .map(|used| used.surface)
+            .collect()
+    };
+    assert_eq!(
+        surfaces(AuthPlugin::new().with_store(memory(), super::accepting())),
+        [ProcessLocalSurface::Auth, ProcessLocalSurface::RateLimit]
+    );
+    assert!(
+        surfaces(AuthPlugin::new()).is_empty(),
+        "a guard without a store issues no token through two-factor login"
+    );
 }
 
 /// 运行期被远端加入不关掉正在运行的进程。

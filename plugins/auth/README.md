@@ -79,7 +79,7 @@ fn sign_in_options(remember: bool) -> LoginOptions {
 
 ### JSON 两步登录
 
-不用 Fly 的 SPA 与移动端后端用 `ctx.two_factor_login()?` 做第二步。密码验过、账户启用了 TOTP 时，`challenge(&principal)` 返回 challenge 字符串交给客户端，不签发 token；客户端再提交 challenge 与 6 位码或恢复码，`open(challenge)` 还原待验证的登录，`verify(&accounts, code)` 通过后才签发正式 token：
+不用 Fly 的 SPA 与移动端后端用 `ctx.two_factor_login()?` 做第二步。密码验过、账户启用了 TOTP 时，`challenge(&principal)` 返回 challenge 字符串交给客户端，不签发 token；客户端再提交 challenge 与 6 位码或恢复码，`open(challenge)` 还原待验证的登录，`verify(&accounts, code)` 验过才交出要签发的 `AuthPrincipal`，没有别的途径从待验证的登录拿到它：
 
 ```rust
 use kxed_core::{AppCtx, AppErr, ExposeSecret};
@@ -121,20 +121,21 @@ async fn after_password(ctx: &AppCtx, principal: AuthPrincipal, totp_enabled: bo
 
 /// `POST /login/two-factor`，body 是 `{"challenge": "..", "code": ".."}`。
 async fn two_factor(ctx: &AppCtx, challenge: &str, code: &str) -> Result<String, AppErr> {
-    let pending = ctx.two_factor_login()?.open(challenge)?;
-    pending.verify(&Accounts, code).await?;
-    let issued = ctx.auth_sessions()?.issue_token(pending.into_principal(), LoginOptions::default()).await?;
+    let principal = ctx.two_factor_login()?.open(challenge)?.verify(&Accounts, code).await?;
+    let issued = ctx.auth_sessions()?.issue_token(principal, LoginOptions::default()).await?;
     Ok(issued.token.expose_secret().to_owned())
 }
 ```
 
 challenge 由 `app.key` 签名，5 分钟（`LOGIN_CHALLENGE_TTL`）后过期，不进认证存储，bearer 认证不认它；被改过、过期或属于其他 guard 时 `open` 返回 401 `login_challenge_invalid`，客户端回到密码那一步。
 
-challenge 带上 `principal` 签发时的安全戳。`verify` 先用 `security_stamp` 读账户当前的戳比对，签发之后改过密码、停用或删除的账户返回 401 `login_challenge_invalid`，不消费码；一致时 `into_principal()` 原样带回这个戳，签发的 token 照常受换戳撤销。
+challenge 带上 `principal` 签发时的安全戳。`verify` 先用 `security_stamp` 读账户当前的戳比对，签发之后改过密码、停用或删除的账户返回 401 `login_challenge_invalid`，不消费码；验过返回的 principal 原样带回这个戳与 challenge 里的租户，签发的 token 照常受换戳撤销。
 
-戳一致后 `verify` 按账户计一次 `SECOND_FACTOR_QUOTA`（300 秒 5 次），满额 429 `rate_limited`，验过清零。计数用 `SecurityPlugin` 发布的 `RateLimiter`，与 HTTP 限流同一后端；没装时按进程计数，多进程部署要装 `SecurityPlugin` 并用 Redis 计数。6 位数字按 TOTP 校验并经 `advance_totp` 推进 step，其他输入按恢复码交给 `consume_recovery_code`；码不符、重放或账户没启用 TOTP 都是 401 `second_factor_invalid`，`SecondFactorAccounts` 返回的 `AuthError` 按原映射（存储故障 503）。
+戳一致后 `verify` 按账户计一次 `SECOND_FACTOR_QUOTA`（300 秒 5 次），满额 429 `rate_limited`，验过清零。6 位数字按 TOTP 校验并经 `advance_totp` 推进 step，其他输入按恢复码交给 `consume_recovery_code`；码不符、重放或账户没启用 TOTP 都是 401 `second_factor_invalid`，`SecondFactorAccounts` 返回的 `AuthError` 按原映射（存储故障 503）。
 
-两个入口都放在 `/login` 前缀下，另按来源的 `security.rate_limit.routes` 一并限速，口径见 [AUTH.md](../../docs/AUTH.md#应用责任)。账户在 Fly 的 `SeaOrmAccountService` 里时不必自己实现 `SecondFactorAccounts`：`FlyAccountPlugin::seaorm` 发布 `FlySecondFactors`，handler 写 `pending.verify(&*ctx.require_state::<FlySecondFactors>()?, code)`，见 [Fly 的账户与会话](../../docs/FLY.md#账户与会话)。
+计数用 `SecurityPlugin` 发布的 `RateLimiter`，与 HTTP 限流同一后端；没注册 `SecurityPlugin` 时用 `AuthPlugin` 在 start 发布到本 App 的进程内计数。这时缺省 guard 有认证存储的 `AuthPlugin` 报出进程内数据面 `rate_limit`：启动时已在集群里（配置了 `fabric.seeds`）而 `fabric.allow_process_local` 没有列出 `rate_limit` 时，`config check` 与 start 都失败，运行期才被加入集群只写 warn。多进程部署注册 `SecurityPlugin` 并设 `security.rate_limit.backend = "redis"`；不用两步登录的应用列出 `rate_limit` 承认即可。
+
+两个入口都放在 `/login` 前缀下，另按来源的 `security.rate_limit.routes` 一并限速，口径见 [AUTH.md](../../docs/AUTH.md#应用责任)。账户在 Fly 的 `SeaOrmAccountService` 里时不必自己实现 `SecondFactorAccounts`：`FlyAccountPlugin::seaorm` 发布 `FlySecondFactors`，第二步写 `pending.verify(&*ctx.require_state::<FlySecondFactors>()?, code)`，密码一步与租户的取法见 [Fly 的账户与会话](../../docs/FLY.md#账户与会话)。
 
 ## HTTP authentication
 
