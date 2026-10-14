@@ -1,5 +1,5 @@
 use super::failure;
-use crate::runtime::RuntimeShared;
+use crate::runtime::{InflightGuard, RuntimeShared};
 use crate::storage::{TaskLease, TaskStore};
 use futures_util::future::join_all;
 use std::future::Future;
@@ -49,13 +49,16 @@ impl Held {
     }
 
     /// 登记后并发释放，完成时交回这批租约供调用方 `forget`；中途被丢弃时仍由登记兜底。
+    /// 释放完成前计入 inflight：drain 中途到达的领取在这里交还，`drain_for` 返回时租约必须已交还。
     pub fn release_later(
         &mut self,
         leases: Vec<TaskLease>,
     ) -> impl Future<Output = Vec<TaskLease>> + Send + 'static {
         self.leases.extend(leases.iter().copied());
         let (shared, store) = (self.shared.clone(), self.store.clone());
+        let inflight = InflightGuard::new(shared.inflight.clone(), shared.idle.clone());
         async move {
+            let _inflight = inflight;
             release_all(&shared, &*store, leases.clone()).await;
             leases
         }

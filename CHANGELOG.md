@@ -659,6 +659,7 @@
 
 ### 修复
 
+- 持久 Task：drain 开始时仍在途的领取在答复到达后交还租约，`drain_for` 却可能在交还写入之前就返回 Ok，紧接着停机或检查存储会看到仍被持有的记录，要等一个租期才被接管。现在交还完成前计入在途，`drain_for` 返回时这些租约已经交还。由 `task-sql` 轮次的 TiDB 运行发现。
 - SQL 连接池：数据库停机又恢复之后进程停机，关池要等 `min_connections` 维护在后台的建连退避（最长 60 s）跑完，`SeaOrmPlugin` 的 shutdown 以 `database close timed out` 失败、进程以 1 退出。sqlx-core 副本让建连与退避随关池立即放弃，SeaORM、认证、session 与 Task 的 SQL 存储共用这个修正，见 [third_party](third_party/README.md#关池等-min_connections-维护的建连重试跑完)；`database close timed out` 的 warn 增加 `pool` 与 `in_use` 字段。由 `db-outage` 的 fly-tenant 格子在 PostgreSQL stop 之后发现。
 - examples/fly-tenant 与 [Fly 教程](docs/FLY-GUIDE.md)：`sqlite_journal_mode = "wal"` 从基础配置移到 local 环境目录。写在基础配置里时，部署按教程把 `database.url` 换成 PostgreSQL 或 MySQL，启动以 `sqlite_journal_mode requires a sqlite database URL` 失败。由 `db-outage` 的 fly-tenant 格子发现。
 - Security 的 `security.rate_limit.backend = "redis"` 在 Redis Cluster 上，key 不在 `SCRIPT LOAD` 落点节点的来源一直返回 503：`SCRIPT LOAD` 按脚本正文选节点，`NOSCRIPT` 后重载仍落在同一节点。现在 `NOSCRIPT` 时改用 `EVAL` 在 key 所在节点执行，handler 内 `RateLimiter` 同样修正。由 `redis-cluster` 轮次的 Security 拓扑用例发现。

@@ -177,7 +177,6 @@ async fn a_graph_root_claimed_across_the_drain_start_is_handed_back() {
         .await
         .unwrap();
     assert_eq!(first.stages.maps.load(Ordering::Acquire), 0);
-    first.service.shutdown().await.unwrap();
     let record = fixture
         .store
         .inspect(task.id())
@@ -185,6 +184,11 @@ async fn a_graph_root_claimed_across_the_drain_start_is_handed_back() {
         .unwrap()
         .found()
         .unwrap();
+    assert!(
+        record.lease.is_none(),
+        "drain returned before the claimed root was handed back"
+    );
+    first.service.shutdown().await.unwrap();
     assert!(!record.status.is_terminal(), "{:?}", record.status);
     let second = Host::new(Arc::new(fixture.store.clone()), 2, settings()).await;
     let outcome = result(&task).await;
