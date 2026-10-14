@@ -1,13 +1,21 @@
+use crate::cookie_keys::{self, CookieKeys};
 use crate::layer::{build_transform, InstalledStore};
 use crate::SessionBackend;
 use crate::{SessionConfig, SessionStoreLocality, SessionStoreScope};
+use kxed_core::crypto::AppConfig;
 use kxed_core::plugin::{
     HttpStage, Plugin, PluginBuild, PluginCapability, PluginDeclaration, PluginError, PluginResult,
     PluginRun, ProcessLocalProbe,
 };
 use kxed_core::{ProcessLocalUse, ProcessTopology};
 
-type StoreInstaller = Box<dyn FnOnce(&SessionConfig) -> PluginResult<InstalledStore> + Send>;
+type StoreInstaller =
+    Box<dyn FnOnce(&SessionConfig, Option<CookieKeys>) -> PluginResult<InstalledStore> + Send>;
+
+/// 预检与 start 同一个判定：signed 或 private 模式既没写 key 又没配 `app.key` 时两处给出同一条报错。
+fn resolve_keys(session: &SessionConfig, app: &AppConfig) -> PluginResult<Option<CookieKeys>> {
+    cookie_keys::resolve(session, app).map_err(PluginError::config)
+}
 
 enum StoreSource {
     /// `session.backend` 选出的 store 要等 `RedisPlugin` 或 `SeaOrmPlugin` start 后才能建出。
@@ -43,7 +51,9 @@ impl SessionPlugin {
     /// 应用自己实现的 `SessionBackend`，作用域由调用方决定，框架不做集群判定。
     pub fn backend(backend: impl SessionBackend) -> Self {
         Self::provided(
-            Box::new(move |config| build_transform(backend, config, Default::default())),
+            Box::new(move |config, keys| {
+                build_transform(backend, config, keys, Default::default())
+            }),
             SessionStoreLocality::CallerDefined,
         )
     }
@@ -69,7 +79,7 @@ impl SessionPlugin {
             SessionStoreLocality::Shared
         };
         Self::provided(
-            Box::new(move |config| build_transform(store, config, Default::default())),
+            Box::new(move |config, keys| build_transform(store, config, keys, Default::default())),
             locality,
         )
     }
@@ -133,6 +143,7 @@ impl Plugin for SessionPlugin {
     /// `plugins_with` 里的 `SessionPlugin` 预检时没有实例，缺 `RedisPlugin` 或 `SeaOrmPlugin`、内存后端超出预算仍要与 start 同样拦下。
     fn check_type_config(probe: &ProcessLocalProbe) -> PluginResult {
         let config = probe.config::<SessionConfig>()?;
+        resolve_keys(&config, &*probe.config::<AppConfig>()?)?;
         if crate::select::choose(probe, config.backend)? == crate::select::Choice::Memory {
             config
                 .validate_memory_budget()
@@ -143,6 +154,8 @@ impl Plugin for SessionPlugin {
 
     /// 自带 store 的入口不读 `session.backend`，写了别的后端说明配置与代码不一致，按配置错误拒绝。
     fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
+        let session = probe.config::<SessionConfig>()?;
+        resolve_keys(&session, &*probe.config::<AppConfig>()?)?;
         match &self.source {
             StoreSource::Configured => Self::check_type_config(probe),
             StoreSource::Provided { .. } if !probe.configured("session.backend")? => Ok(()),
@@ -172,6 +185,7 @@ impl Plugin for SessionPlugin {
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let config = ctx.config::<SessionConfig>()?;
+        let keys = resolve_keys(&config, &*ctx.config::<AppConfig>()?)?;
         let (installed, scope) = match &mut self.source {
             StoreSource::Configured => {
                 let probe = ctx.process_local_probe()?;
@@ -179,7 +193,7 @@ impl Plugin for SessionPlugin {
                 let topology = ctx.require_state::<ProcessTopology>()?;
                 let scope = SessionStoreScope::evaluate(&topology, choice.locality());
                 (
-                    crate::select::install(choice, &ctx, config.as_ref()).await?,
+                    crate::select::install(choice, &ctx, config.as_ref(), keys).await?,
                     scope,
                 )
             }
@@ -187,11 +201,11 @@ impl Plugin for SessionPlugin {
                 let install = installer.take().ok_or_else(|| {
                     PluginError::message("session store installer was already consumed")
                 })?;
-                (install(config.as_ref())?, evaluated(&mut self.scope)?)
+                (install(config.as_ref(), keys)?, evaluated(&mut self.scope)?)
             }
             #[cfg(feature = "storage-sql")]
             StoreSource::Database => (
-                crate::select::install_database(&ctx, config.as_ref()).await?,
+                crate::select::install_database(&ctx, config.as_ref(), keys).await?,
                 evaluated(&mut self.scope)?,
             ),
         };

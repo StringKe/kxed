@@ -60,6 +60,12 @@ impl AppConfig {
         !self.url().is_some_and(|url| url.starts_with("http://"))
     }
 
+    /// `app.key` 在前、`app.previous_keys` 按配置顺序在后；未配置 `app.key` 时为空。
+    /// 其他组件从第一把派生子密钥签发，用全部派生结果验证。
+    pub fn keys(&self) -> impl Iterator<Item = &AppKey> {
+        self.key.iter().chain(&self.previous_keys)
+    }
+
     pub(super) fn keyring(&self) -> Option<Keyring> {
         let current = self.key.clone()?;
         Some(Keyring::new(current, self.previous_keys.iter().cloned()))

@@ -10,6 +10,7 @@ const MAX_COOKIE_NAME_BYTES: usize = 128;
 const MAX_COOKIE_PATH_BYTES: usize = 1_024;
 const MAX_COOKIE_DOMAIN_BYTES: usize = 253;
 const MAX_COOKIE_KEY_BASE64_BYTES: usize = 4_096;
+const MAX_PREVIOUS_KEYS: usize = 8;
 
 #[derive(Deserialize)]
 pub struct SessionCookieConfig {
@@ -30,12 +31,41 @@ pub enum SameSiteConfig {
     None,
 }
 
+/// `key_base64` 不写时从 `app.key` 派生并随 `app.previous_keys` 轮换；写了就只用它，
+/// 这时轮换前的旧 key 写进 `previous_keys_base64`，只用于验证。
 #[derive(Deserialize)]
 #[serde(tag = "mode", deny_unknown_fields, rename_all = "snake_case")]
 pub enum CookieProtection {
     Plaintext,
-    Signed { key_base64: SecretString },
-    Private { key_base64: SecretString },
+    Signed {
+        #[serde(default)]
+        key_base64: Option<SecretString>,
+        #[serde(default)]
+        previous_keys_base64: Vec<SecretString>,
+    },
+    Private {
+        #[serde(default)]
+        key_base64: Option<SecretString>,
+        #[serde(default)]
+        previous_keys_base64: Vec<SecretString>,
+    },
+}
+
+impl CookieProtection {
+    /// 明文模式返回 `None`；其余返回是否加密、显式 key 与显式旧 key。
+    pub(crate) fn keys(&self) -> Option<(bool, Option<&SecretString>, &[SecretString])> {
+        match self {
+            Self::Plaintext => None,
+            Self::Signed {
+                key_base64,
+                previous_keys_base64,
+            } => Some((false, key_base64.as_ref(), previous_keys_base64)),
+            Self::Private {
+                key_base64,
+                previous_keys_base64,
+            } => Some((true, key_base64.as_ref(), previous_keys_base64)),
+        }
+    }
 }
 
 impl SessionCookieConfig {
@@ -57,22 +87,32 @@ impl SessionCookieConfig {
             return Err(section_error("SameSite=None requires cookie.secure=true"));
         }
         self.validate_prefix()?;
-        match &self.protection {
-            CookieProtection::Plaintext => Ok(()),
-            CookieProtection::Signed { key_base64 } | CookieProtection::Private { key_base64 } => {
-                let value = key_base64.expose_secret();
-                if value.is_empty()
-                    || value.len() > MAX_COOKIE_KEY_BASE64_BYTES
-                    || value.bytes().any(|byte| byte.is_ascii_whitespace())
-                {
-                    Err(section_error(
-                        "cookie protection key is empty, exceeds 4096 bytes, or contains whitespace",
-                    ))
-                } else {
-                    decode_key(key_base64).map(drop)
-                }
-            }
+        let Some((_, key, previous)) = self.protection.keys() else {
+            return Ok(());
+        };
+        if key.is_none() && !previous.is_empty() {
+            return Err(section_error(
+                "cookie.protection.previous_keys_base64 requires cookie.protection.key_base64; keys derived from app.key rotate with app.previous_keys",
+            ));
         }
+        if previous.len() > MAX_PREVIOUS_KEYS {
+            return Err(section_error(
+                "cookie.protection.previous_keys_base64 exceeds 8 keys",
+            ));
+        }
+        for secret in key.into_iter().chain(previous) {
+            let value = secret.expose_secret();
+            if value.is_empty()
+                || value.len() > MAX_COOKIE_KEY_BASE64_BYTES
+                || value.bytes().any(|byte| byte.is_ascii_whitespace())
+            {
+                return Err(section_error(
+                    "cookie protection key is empty, exceeds 4096 bytes, or contains whitespace",
+                ));
+            }
+            decode_key(secret)?;
+        }
+        Ok(())
     }
 
     fn validate_prefix(&self) -> Result<(), ConfigError> {

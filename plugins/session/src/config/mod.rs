@@ -66,9 +66,13 @@ kxed_core::config_section!(
     cluster_consistent = [
         "cookie.name",
         "cookie.protection.mode",
-        "cookie.protection.key_base64"
+        "cookie.protection.key_base64",
+        "cookie.protection.previous_keys_base64"
     ],
-    secret_keys = ["cookie.protection.key_base64"]
+    secret_keys = [
+        "cookie.protection.key_base64",
+        "cookie.protection.previous_keys_base64"
+    ]
 );
 
 impl ConfigSection for SessionConfig {

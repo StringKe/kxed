@@ -21,6 +21,7 @@ mod plugin;
 mod scope;
 mod stateful;
 mod topology;
+mod totp;
 
 pub use anonymous::{AnonymousPaths, AnonymousRule};
 pub use config::{AuthConfig, AuthGuardConfig, AuthPolicy, GuardPathConfig, PasswordConfig};
@@ -38,6 +39,10 @@ pub use stateful::{
     AuthAudit, AuthError, AuthKind, AuthPrincipal, AuthSessionInfo, AuthSessionValidator,
     AuthSessions, AuthStore, IssuedToken, LoginOptions, LoginPolicy, MemoryAuthStore, RevokeScope,
     SharedAuthStore, StatefulAuthConfig, StoredAuthSession, UnavailableCause,
+};
+pub use totp::{
+    hash_recovery_code, recovery_codes, verify_recovery_code, TotpError, TotpSecret,
+    TOTP_STEP_SECONDS,
 };
 
 pub use argon2;

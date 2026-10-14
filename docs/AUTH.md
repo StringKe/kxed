@@ -379,6 +379,7 @@ plugin 所有的后台任务每个 `cleanup_interval` 分批删除过期认证�
 | `token_lifetime` | `7d` | `1s..=365d`，token 默认及单次签发最大有效期 |
 | `session_lifetime` | `24h` | `1s..=365d`，session 默认及单次签发最大有效期 |
 | `session_idle` | `30m` | `0s..=`session 有效期，`0s` 关闭闲置限制；token 默认无闲置限制 |
+| `remember_lifetime` | `30d` | `session_lifetime..=365d`，「记住我」登录的 cookie 认证记录有效期，期间不按 `session_idle` 闲置过期 |
 | `max_sessions_per_subject` | 64 | 1..=1024，token 与 session 合计 |
 | `operation_timeout` | `5s` | `1s..=60s`，单次 AuthStore、账户 validator、cookie 有效性复查或 `GuardAccess` 调用的期限，`AppCtx` 与 `AuthorizationPlugin` 共用 |
 | `cleanup_interval` | `5m` | `1s..=1h`，后台清理间隔 |
@@ -387,6 +388,8 @@ plugin 所有的后台任务每个 `cleanup_interval` 分批删除过期认证�
 | `revoked_retention` | `7d` | `0s..=365d`，SQL 中已撤销记录的保留期；`0s` 表示撤销时直接删除 |
 
 签发 options 可以缩短有效期，闲置超时不得大于本次有效期。密码验证、JWT 和路径策略配置见 [Auth README](../plugins/auth/README.md)。
+
+`LoginOptions::remember = true` 的 cookie 登录对应登录页的「记住我」：记录期限上限取 `remember_lifetime`、`idle_seconds` 为 0，session 经 `persist_until` 带同一到期时刻的持久 `Max-Age`，之后修改或 `always_save` 的保存不把它缩回 `session.expiry`。它与普通 session 一样经 `logout`、`revoke`、安全戳与 validator 立即失效，`RevokeScope::All` 让全部设备的「记住我」失效（相当于 Laravel 轮换 `remember_token`）；每次登录都换 session ID。token 签发带 `remember` 返回 `AuthError::Invalid`。`change_session_tenant` 在剩余期限超过 `session_lifetime` 时按 `remember_lifetime` 上限校验。
 
 几个默认值的取舍：
 
@@ -412,7 +415,7 @@ JWT 的签名与验签使用 ring，与 TLS 共用同一份密码学库，featur
 | 发起重置或验证 | 生成一次性令牌，只存摘要并设到期与使用次数，限流；用自己的 Task 或 Event 发送邮件 | 无 |
 | 确认身份 | 校验令牌后写入新密码哈希，同时更换账户的安全戳 | `AuthSessionValidator::valid` 每次比较安全戳，旧 token 与 session 在下一次验证时失效，见[签发与使用](#签发与使用) |
 | 立即下线 | 改密后调用 `AuthSessions::revoke(subject, RevokeScope::All)`，不等下一次验证 | `revoke` 与 `RevokeScope`，见[撤销与活动](#撤销与活动) |
-| 校验旧密码 | 自己保存 Argon2id PHC 哈希 | `PasswordVerifier::verify`，只校验、不生成哈希；登录时用 `PasswordVerifier::verify_or_placeholder`，账户不存在传 `None`，占位运算取最近一次真实校验的哈希参数，容量拒绝不随账户是否存在而变；进程内第一次真实校验之前按 Argon2 缺省参数运算，应用调高了参数时这段时间里两类账户的耗时不同 |
+| 生成与校验密码 | 保存 Argon2id PHC 哈希 | `PasswordVerifier::hash(password)` 按 `auth.password.hash_*`（缺省 19 MiB、2 轮、1 路）生成 Argon2id PHC 哈希，`verify` 与 `verify_or_placeholder` 校验，三者共用 `auth.password.max_concurrency` 名额与受管阻塞 task，名额满返回 `Busy`，drain 后返回 `Unavailable`；登录时用 `PasswordVerifier::verify_or_placeholder`，账户不存在传 `None`，占位运算取最近一次真实校验的哈希参数，容量拒绝不随账户是否存在而变；进程内第一次真实校验之前按 Argon2 缺省参数运算，应用调高了参数时这段时间里两类账户的耗时不同 |
 | 重置后登录 | 令牌通过后由业务验证账户与租户资格 | `login` 或 `issue_token`，见[签发与使用](#签发与使用) |
 | 邮箱验证状态、邮件 MFA | 在业务 service 里保存状态，并在 `login` 或 `issue_token` 之前判定 | 无：`AuthPrincipal` 只含 subject、租户与安全戳，不表达验证状态 |
 
@@ -421,5 +424,7 @@ JWT 的签名与验签使用 ring，与 TLS 共用同一份密码学库，featur
 cookie 登录要求 `HttpOnly` 和 path `/`，生产环境启用 `Secure`。使用 cookie 的修改操作必须有 CSRF 验证：注册 `SecurityPlugin` 时它默认对非安全方法做无状态 CSRF 判定（Fetch Metadata 加 Origin，见 [`SPEC.md`](SPEC.md) 第 3.2 节）；不注册它或要支持不发 `Origin` 的旧浏览器时，用 `SessionPlugin` 的同步器令牌（`CsrfToken`、`RequireCsrfHeader`、`verify_csrf`，见 [Session README](../plugins/session/README.md#csrf-token)），`login` 轮换 session 后 token 作废。同步器令牌不覆盖 WebSocket 升级：不注册 `SecurityPlugin` 时 cookie 认证的 WebSocket 路由没有 Origin 校验，有这类路由的应用要注册它；部署时设 `server.http.allow_without_security` 也不会补上这两项，见 [SECURITY.md](../SECURITY.md#http-与-websocket-默认防线)。AuthSessions 只提供身份 API，不从任意自定义路由推断 CSRF 策略。Fly 原生账户表单与 Livecell 协议另有自己的 CSRF token。
 
 凭据验证、来源及账户限流、持久化 TOTP 与恢复码原子消费由业务和入口安全层负责；凡是校验 TOTP 码或恢复码的入口（登录第二因素、启用确认、停用）都要计入同一份每账户失败计数，密码复核成功不能清零它。密码登录的账户维度计数不能做成整账户硬锁：外人从分散来源连错就能触发它，硬锁只落在出过错的来源或已通过密码的二次验证上。Fly 参考实现的口径与剩余风险见 [Fly 账户合同](FLY.md#账户与会话)。
+
+非 Fly 应用用 `TotpSecret`（RFC 6238，HMAC-SHA1、30 秒、6 位，`verify` 前后各容忍一步并返回命中的 step）与 `recovery_codes`、`hash_recovery_code`、`verify_recovery_code` 做第二因素；持久化最近成功的 step 以拒绝重放、恢复码原子删除、密钥落库前用 `ctx.crypto()` 加密仍由业务负责。
 
 设计参考：[Sa-Token 会话模型](https://github.com/dromara/sa-token/blob/dev/sa-token-doc/fun/session-model.md)、[Laravel authentication](https://laravel.com/docs/13.x/authentication)、[Sanctum](https://laravel.com/docs/13.x/sanctum)。采用服务端会话管理、明确失效和摘要 token 的机制，不承诺其他框架 API 兼容。

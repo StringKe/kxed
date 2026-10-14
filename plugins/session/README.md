@@ -55,7 +55,8 @@ Plugin start 同时发布 `SessionStoreHandle`。`read(session_key, key)` 按 `S
 | `session.cookie.secure` | `true` | `SameSite=None` 时必须为 `true` |
 | `session.cookie.http_only` | `true` | 是否禁止 JavaScript 读取 cookie |
 | `session.cookie.protection.mode` | `plaintext` | `plaintext`、`signed` 或 `private` |
-| `session.cookie.protection.key_base64` | `null` | `mode` 为 `signed` 或 `private` 时必填；标准 base64、不含空白、不超过 4096 字节，解码后至少 64 字节，否则 section 校验失败，`config check` 预检同样拒绝；用 `openssl rand -base64 64 \| tr -d '\n'` 生成，集群内必须一致 |
+| `session.cookie.protection.key_base64` | `null` | 不写时从 `app.key` 按用途 `session cookie` 派生，随 `app.previous_keys` 轮换；写了就只用它。标准 base64、不含空白、不超过 4096 字节，解码后至少 64 字节，否则 section 校验失败，`config check` 预检同样拒绝；`mode` 为 `signed` 或 `private` 而它与 `app.key` 都没配时，预检与启动给出同一条错误；集群内必须一致 |
+| `session.cookie.protection.previous_keys_base64` | `[]` | 显式 key 轮换前用过的 key，至多 8 把，只用于验证；格式同 `key_base64`，没有 `key_base64` 时写它被拒绝 |
 | `session.expiry.kind` | `on_inactivity` | `on_session_end`、`on_inactivity` 或 `at_unix_timestamp` |
 | `session.expiry.duration` | `24h` | inactivity expiry 的闲置时长，范围 `1s`..=`1year` |
 | `session.expiry.unix_timestamp` | `null` | 只在 `kind=at_unix_timestamp` 时接受，必须位于未来一年内 |
@@ -75,6 +76,12 @@ Plugin start 同时发布 `SessionStoreHandle`。`read(session_key, key)` 按 `S
 绝对 expiry 必须位于 startup 之后一年内。`__Secure-` cookie 强制 `secure=true`；`__Host-` cookie 还强制 `path=/` 且禁止 domain。signed 与 private key 使用标准 Base64，encoded material 最多 4096 bytes，decoded key 至少 64 bytes。无效 key 在 HTTP transform 注册前失败，错误不会输出 secret。
 
 `plaintext` cookie 只携带随机 opaque session id，session data 始终保存在 server-side store。需要 cookie 完整性或机密性时使用 `signed` 或 `private`。默认同时启用 `Secure`、`HttpOnly` 与 `SameSite=Strict`。
+
+签发只用当前 key（显式 `key_base64`，或 `app.key` 的派生 key）；请求带来的 cookie 当前 key 验不过、某把旧 key（`previous_keys_base64`，或 `app.previous_keys` 的派生 key）验得过时，plugin 在 session 层读取 cookie 之前把它换成当前 key 重签的值，并在同一响应里下发新 cookie。按 crypto README 的三步轮换 `app.key` 时登录态不中断；旧 key 删除后，期间没有访问过的浏览器带着旧 cookie 回来按新 session 处理。
+
+## 持久期限
+
+`persist_until(&session, until)` 让这个 session 的 record 与 cookie 存活到 `until`：到期时刻写进 session 数据的 `kxed.session.persist_until`，之后每次修改并保存 session 的请求在保存前按它恢复期限，`Max-Age` 不缩回 `session.expiry`；session 被 `clear` 或 flush 后回到缺省期限。`kxed-plugin-auth` 的「记住我」登录用它。
 
 ## Record 与 memory 边界
 

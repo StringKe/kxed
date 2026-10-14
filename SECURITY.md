@@ -18,7 +18,7 @@ GitHub 私密报告流程见 [Privately reporting a security vulnerability](http
 - `AuthPlugin`：服务端可撤销 token 与 session、可选 JWT 验证、bounded Argon2 password service 和 `RequestContext` identity 注入。
 - `AuthorizationPlugin`：按 guard 索引的 domain RBAC、deny override 和 default deny；按路径规则同时覆盖 HTTP 与 WebSocket upgrade。
 - 路由级 `require_role(role)` 与 `require_permission(permission)` layer（`kxed::access`，prelude 同样导出）：写在顶层、路由组或单条路由的 `.layer(..)` 上，判定与 `ctx.require_role` 相同，在解析请求体之前返回 401、403 或 503。它只作用于所在范围里已匹配的应用 HTTP 路由，不覆盖未匹配的请求、`fallback`、静态目录、plugin 注册的路由与 WebSocket；这些入口用 `AuthorizationPlugin` 的路径规则保护，或在 handler 里调用 `ctx.require_role(..)`。
-- `FlyAccountPlugin`：账户表单的 CSRF、登录、TOTP 和租户流程，复用 AuthPlugin 管理登录态；账户凭据、限流和成员关系由 `AccountService` 提供。`FlyAccountPlugin::seaorm` 与 `FlyAccountPlugin::database` 两个入口都内含 Session 与 Auth，在 `SeaOrmPlugin` 连接的库上建认证记录表（`kxed_auth_subjects`、`kxed_auth_records`）与 session 表（`kxed_session_records`），并缺省把 `FlyAccounts` 作为账户 guard 的 `GuardAccess`，`ctx.require_role(..)` 判的是当前租户的成员角色，`with_access` 只在自定义角色或权限时覆盖。`seaorm` 在 start 时用同一个连接构造 `SeaOrmAccountService`，TOTP 加密密钥读 `fly.accounts.totp_key`（缺失或格式不对时预检与启动都失败）；`database` 接收应用自己构造的 `AccountService`，密钥由应用传入。
+- `FlyAccountPlugin`：账户表单的 CSRF、登录、TOTP 和租户流程，复用 AuthPlugin 管理登录态；账户凭据、限流和成员关系由 `AccountService` 提供。`FlyAccountPlugin::seaorm` 与 `FlyAccountPlugin::database` 两个入口都内含 Session 与 Auth，在 `SeaOrmPlugin` 连接的库上建认证记录表（`kxed_auth_subjects`、`kxed_auth_records`）与 session 表（`kxed_session_records`），并缺省把 `FlyAccounts` 作为账户 guard 的 `GuardAccess`，`ctx.require_role(..)` 判的是当前租户的成员角色，`with_access` 只在自定义角色或权限时覆盖。`seaorm` 在 start 时用同一个连接构造 `SeaOrmAccountService`，TOTP 加密密钥读 `fly.accounts.totp_key`，未写时从 `app.key` 派生（两者都没有或格式不对时预检与启动都失败）；`database` 接收应用自己构造的 `AccountService`，密钥由应用传入。
 
 这些 Plugin 不提供 OIDC redirect/callback/PKCE/state/JWKS discovery、邮件（密码重置、邮箱验证、邮件 MFA）、secret manager、tenant data isolation 或集群级 edge abuse control；认证范围是用户名加密码加可选 TOTP。TLS 终止由 facade feature `tls`（或 `tls-ring`）在进程内可选提供，见下文「进程内 TLS」；不做 ACME、UDP 的 DTLS 与客户端证书，业务 UDP 的加密与对端身份由业务协议或部署入口负责。应用仍必须完成输入校验、对象级授权、secret rotation、持久数据权限和业务审计。
 
@@ -72,7 +72,7 @@ Security 的键取 `unset`（默认）、`peer` 或 `forwarded_headers`；Livece
 
 ### 应用密钥
 
-`app.key` 是应用级主密钥，用于 `Crypto`、签名 URL、签名 token、signed 与 private cookie，按用途派生加密与签名两把子密钥。`config show` 显示 `<redacted>`，配置错误不回显原值。签名 token 的载荷对持有者可见，需要保密的内容用 `encrypt_json`。`Cookies::add` 系列缺省带 `Secure`（`app.url` 写明 `http://` 时不带）；`add_signed` 与 `add_private` 把 `Max-Age` 或 `Expires` 算出的到期时刻写进签名或密文，过期值读不出。
+`app.key` 是应用级主密钥，用于 `Crypto`、签名 URL、签名 token、signed 与 private cookie，按用途派生加密与签名两把子密钥；没有显式配置时，session cookie 的保护 key 与 Fly TOTP 的加密密钥也从它按用途派生，随 `app.previous_keys` 一起轮换，见 [密钥派生](crates/core/src/crypto/README.md#密钥派生)。`config show` 显示 `<redacted>`，配置错误不回显原值。签名 token 的载荷对持有者可见，需要保密的内容用 `encrypt_json`。`Cookies::add` 系列缺省带 `Secure`（`app.url` 写明 `http://` 时不带）；`add_signed` 与 `add_private` 把 `Max-Age` 或 `Expires` 算出的到期时刻写进签名或密文，过期值读不出。
 
 泄露时换新 key，旧 key 不放进 `app.previous_keys`，滚动重启；此后旧 key 签发的全部内容失效。计划内的轮换步骤见 [crypto README](crates/core/src/crypto/README.md#轮换)。
 
@@ -157,7 +157,7 @@ navigate、remount、已打开页面上的 event、query 与上传都按页面�
 | 登录来源 | `fly.accounts.trusted_proxy` 默认 `inherit`，跟随 `security.trusted_proxy.policy`；取 `forwarded_headers` 时由 `kxed_core::forwarded_client` 取来源，取不到时回落到连接对端 | 同左 |
 | 第二因素失败计数 | 计数在账户上，不按来源：触发第二因素要先通过密码，按来源计会被换来源绕过。固定窗口，没有递增锁定；第二因素成功后清零，重新用密码登录不清零。剩余风险：已知密码的攻击者每个窗口能猜 5 次，6 位码前后各容忍一步，每次命中概率约百万分之三，持续一天约 1,440 次，30 天累计命中约 12%；运维监控满额 warn，同一账户反复满额时视为密码已泄露，强制改密码 | 每账户 5 次，窗口 300 s，从上一个窗口过去后的第一次尝试起算；满额时写 `second-factor failures reached the limit` warn（带 `user`、`limit` 与 `suppressed`），每进程每 60 秒至多一条，其余计入下一条的 `suppressed`，每次满额计入 `kxed_fly_login_limit_saturated_total{limit="second_factor"}`；同一账户是否反复满额查 `fly_users` 的 `challenge_failures` |
 | 待启用的 TOTP | 有期限，过期后确认被拒，待启用状态与对应恢复码一并清除；确认码、停用 TOTP 时复核的验证码与第二因素共用每账户失败计数 | 600 s |
-| TOTP 密钥落库 | 加密保存，数据库泄露时第二因素不随之泄露 | AES-256-GCM，AAD 绑定用户 id；32 字节密钥由应用经 `TotpKey` 传入，全部进程用同一把；`FlyAccountPlugin::seaorm` 取自 `fly.accounts.totp_key`（环境变量 `KXED__FLY__ACCOUNTS__TOTP_KEY`） |
+| TOTP 密钥落库 | 加密保存，数据库泄露时第二因素不随之泄露 | AES-256-GCM，AAD 绑定用户 id；32 字节密钥由应用经 `TotpKey` 传入，全部进程用同一把；`FlyAccountPlugin::seaorm` 取自 `fly.accounts.totp_key`（环境变量 `KXED__FLY__ACCOUNTS__TOTP_KEY`），未写时从 `app.key` 按用途 `fly totp` 派生 |
 | 恢复码 | 足够的熵，只存逐条加盐摘要，每条只能用一次 | 80 bit，格式 `xxxxx-xxxxx-xxxxx-xxxxx`，每条用独立 16 字节盐做 HMAC-SHA256 |
 
 参考实现是 `kxed-livecell-fly` 的 `seaorm::SeaOrmAccountService`（facade feature `livecell-fly-seaorm`），接线见 [Fly 合同](docs/FLY.md#参考实现-seaormaccountservice)。

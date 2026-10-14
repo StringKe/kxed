@@ -59,6 +59,67 @@ async fn argon2_verification_is_correct_and_bounded() {
 }
 
 #[tokio::test]
+async fn generated_hashes_use_the_configured_parameters_and_verify() {
+    let mut manager = PluginManager::new();
+    manager
+        .provide_framework_state(ConfigLoader::testing().load().unwrap())
+        .unwrap();
+    manager.register(AuthPlugin::new()).unwrap();
+    manager.boot().await.unwrap();
+    let passwords = manager.app_state().require::<PasswordVerifier>().unwrap();
+    let hash = passwords
+        .hash(SecretString::from("correct horse"))
+        .await
+        .unwrap();
+    assert!(
+        hash.starts_with("$argon2id$v=19$m=19456,t=2,p=1$"),
+        "{hash}"
+    );
+    assert_ne!(
+        hash,
+        passwords
+            .hash(SecretString::from("correct horse"))
+            .await
+            .unwrap(),
+        "every hash carries its own salt"
+    );
+    assert!(passwords
+        .verify(SecretString::from("correct horse"), hash.clone())
+        .await
+        .unwrap());
+    assert!(!passwords
+        .verify(SecretString::from("wrong horse"), hash)
+        .await
+        .unwrap());
+    assert_eq!(
+        passwords.hash(SecretString::from("p".repeat(1_025))).await,
+        Err(PasswordVerifyError::InputTooLong)
+    );
+    manager.shutdown().await.unwrap();
+    assert_eq!(
+        passwords.hash(SecretString::from("after shutdown")).await,
+        Err(PasswordVerifyError::Unavailable)
+    );
+}
+
+#[test]
+fn hash_parameters_must_stay_within_the_verification_limits() {
+    for (path, value) in [
+        ("auth.password.hash_memory_kib", 65_537),
+        ("auth.password.hash_iterations", 11),
+        ("auth.password.hash_parallelism", 0),
+    ] {
+        let loaded = ConfigLoader::testing()
+            .with_override(path, value)
+            .unwrap()
+            .load()
+            .unwrap()
+            .config::<crate::AuthConfig>();
+        assert!(loaded.is_err(), "{path}={value}");
+    }
+}
+
+#[tokio::test]
 async fn a_missing_account_runs_a_placeholder_with_the_stored_hash_parameters() {
     let mut manager = PluginManager::new();
     manager

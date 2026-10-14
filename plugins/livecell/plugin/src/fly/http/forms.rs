@@ -17,6 +17,8 @@ pub(super) struct Fields {
     pub code: Option<String>,
     pub display_name: Option<String>,
     pub tenant: Option<String>,
+    /// 登录页的「记住我」勾选项，勾选时浏览器提交 `remember=1`，不勾选时不带这个字段。
+    pub remember: Option<String>,
 }
 
 impl Fields {

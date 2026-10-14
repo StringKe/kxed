@@ -4,6 +4,7 @@ use super::limits::{
 use super::tables::{recovery_code, user};
 use super::{codes, now, unavailable, SeaOrmAccountService};
 use crate::account::{AccountChallenge, AccountError, AccountLogin, AccountPrincipal};
+use sea_orm::sea_query::Expr;
 use sea_orm::{ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter};
 use std::net::IpAddr;
 use subtle::ConstantTimeEq;
@@ -196,7 +197,25 @@ impl SeaOrmAccountService {
         limits::release_challenge(&self.db, id)
             .await
             .map_err(unavailable)?;
+        self.reseal_secret(id, &sealed).await;
         Ok(principal.clone())
+    }
+
+    /// 旧密钥加密的 TOTP 密钥在本人通过校验时换成当前密钥加密；只在库里仍是这份旧密文时写回，
+    /// 并发的重新绑定不被覆盖。写回失败不影响这次登录，下次通过时再写。
+    async fn reseal_secret(&self, id: i64, sealed: &str) {
+        let Some(fresh) = self.totp_key.reseal(id, sealed) else {
+            return;
+        };
+        let written = user::Entity::update_many()
+            .col_expr(user::Column::TotpSecret, Expr::val(fresh))
+            .filter(user::Column::Id.eq(id))
+            .filter(user::Column::TotpSecret.eq(sealed))
+            .exec(&self.db)
+            .await;
+        if let Err(error) = written {
+            let _ = unavailable(error);
+        }
     }
 
     /// 改密码与启停 TOTP 都要重新输入密码。只占已登录会话自己的复核桶：账户总额度可以被分散来源撞满，

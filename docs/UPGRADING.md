@@ -24,8 +24,8 @@
 | Presence | [topic-members-busy](#topic-members-busy)、[channel-rules](#channel-rules)、[presence-tracking](#presence-tracking) |
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind)、[fabric-standalone-key](#fabric-standalone-key)、[node-stat-kind](#node-stat-kind) |
-| Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result)、[guard-access-async](#guard-access-async)、[require-identity-async](#require-identity-async)、[auth-store-async](#auth-store-async)、[session-backend-async](#session-backend-async)、[backend-explicit](#backend-explicit)、[session-database-one-way](#session-database-one-way)、[session-key-digest](#session-key-digest)、[auth-token-default-abilities](#auth-token-default-abilities)、[authz-path-methods](#authz-path-methods)；已并入 require-identity-async 的 [ws-identity-revalidation](#ws-identity-revalidation)、[identity-revalidation-initiator](#identity-revalidation-initiator)；已并入 session-database-one-way 的 [session-backend-database](#session-backend-database) |
-| Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-upload-detected-type](#livecell-upload-detected-type)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async)、[fly-new-account-path](#fly-new-account-path)、[fly-terminal-prompt](#fly-terminal-prompt)、[livecell-forward-command-process](#livecell-forward-command-process)、[account-admin-async](#account-admin-async)、[fly-admin](#fly-admin)、[account-error-variants](#account-error-variants)、[fly-seaorm-entry](#fly-seaorm-entry)、[livecell-one-way](#livecell-one-way)；已并入 account-admin-async 的 [account-admin-set-password](#account-admin-set-password)、[account-admin-roster](#account-admin-roster)；已并入 fly-admin 的 [fly-member-role](#fly-member-role)、[fly-admin-outcomes](#fly-admin-outcomes)、[fly-admin-name-rules](#fly-admin-name-rules)、[fly-require-admin](#fly-require-admin) |
+| Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result)、[guard-access-async](#guard-access-async)、[require-identity-async](#require-identity-async)、[auth-store-async](#auth-store-async)、[session-backend-async](#session-backend-async)、[backend-explicit](#backend-explicit)、[session-database-one-way](#session-database-one-way)、[session-key-digest](#session-key-digest)、[auth-token-default-abilities](#auth-token-default-abilities)、[authz-path-methods](#authz-path-methods)、[session-cookie-app-key](#session-cookie-app-key)、[auth-remember-hash](#auth-remember-hash)；已并入 require-identity-async 的 [ws-identity-revalidation](#ws-identity-revalidation)、[identity-revalidation-initiator](#identity-revalidation-initiator)；已并入 session-database-one-way 的 [session-backend-database](#session-backend-database) |
+| Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-upload-detected-type](#livecell-upload-detected-type)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async)、[fly-new-account-path](#fly-new-account-path)、[fly-terminal-prompt](#fly-terminal-prompt)、[livecell-forward-command-process](#livecell-forward-command-process)、[account-admin-async](#account-admin-async)、[fly-admin](#fly-admin)、[account-error-variants](#account-error-variants)、[fly-seaorm-entry](#fly-seaorm-entry)、[livecell-one-way](#livecell-one-way)、[fly-totp-app-key](#fly-totp-app-key)；已并入 account-admin-async 的 [account-admin-set-password](#account-admin-set-password)、[account-admin-roster](#account-admin-roster)；已并入 fly-admin 的 [fly-member-role](#fly-member-role)、[fly-admin-outcomes](#fly-admin-outcomes)、[fly-admin-name-rules](#fly-admin-name-rules)、[fly-require-admin](#fly-require-admin) |
 
 ## dependency-patches
 
@@ -5710,3 +5710,39 @@ rg -n 'cursor_json(_desc)?\(' -g '*.rs'
 ```
 
 传数组的调用不用改。传 `Vec`、切片或迭代器的调用改成数组字面量，例如 `[Column::CreatedAt, Column::Id]`；排序列由运行期条件决定时，按分支分别写两次调用。
+
+## session-cookie-app-key
+
+引入提交：Unreleased
+
+`session.cookie.protection.mode` 为 `signed` 或 `private` 时，`key_base64` 不再必填：不写时从 `app.key` 按用途 `session cookie` 派生，随 `app.previous_keys` 轮换；写了就只用它，轮换前的旧值写进新键 `previous_keys_base64`（只用于验证，至多 8 把）。请求带来的 cookie 当前 key 验不过、旧 key 验得过时，plugin 在 session 层读取之前换成当前 key 重签，并在同一响应下发新 cookie。`CookieProtection::Signed`、`Private` 的 `key_base64` 字段类型改为 `Option<SecretString>`，并新增 `previous_keys_base64: Vec<SecretString>`。`key_base64` 与 `app.key` 都没配时预检与启动给出同一条错误。
+
+```bash
+rg -n 'CookieProtection::(Signed|Private)|protection\.key_base64|PROTECTION__KEY_BASE64' -g '*.rs' -g '*.toml' -g '*.yaml' -g '*.env'
+```
+
+已配 `key_base64` 的部署不用改。想只配一把 `app.key` 时，先配好 `app.key` 再删掉 `key_base64`；旧显式 key 不在派生链里，删除这一步会让现有 cookie 失效一次，用户重新登录。按字段解构 `CookieProtection::Signed { key_base64 }` 的代码改为 `Signed { key_base64, .. }` 并按 `Option` 处理。
+
+## auth-remember-hash
+
+引入提交：Unreleased
+
+`LoginOptions` 新增 `remember: bool`（缺省 false）：cookie 登录为 true 时记录期限上限取新配置 `auth.stateful.remember_lifetime`（缺省 30d，范围 `session_lifetime..=365d`）、不闲置过期，session cookie 带持久 `Max-Age`；token 签发为 true 时返回 `AuthError::Invalid`。`PasswordVerifier::hash` 按新配置 `auth.password.hash_memory_kib`、`hash_iterations`、`hash_parallelism`（缺省 19456、2、1，须不超过对应 `max_*`）生成哈希。
+
+```bash
+rg -n 'StatefulAuthConfig \{|PasswordConfig \{|LoginOptions \{|max_memory_kib|max_iterations|session_lifetime|hash_password\(|Argon2::default\(\)' -g '*.rs' -g '*.toml'
+```
+
+不带 `..Default::default()` 的 `StatefulAuthConfig`、`PasswordConfig`、`LoginOptions` 结构体字面量补新字段。`auth.password.max_memory_kib` 低于 19456 或 `max_iterations` 低于 2 的配置，同时写低 `hash_memory_kib` 或 `hash_iterations`；`session_lifetime` 超过 30d 的配置同时调高 `remember_lifetime`。应用里直接调 `Argon2::default().hash_password(..)` 的注册与改密改为 `PasswordVerifier::hash(SecretString::from(password)).await?`。
+
+## fly-totp-app-key
+
+引入提交：Unreleased
+
+`fly.accounts.totp_key` 改为可选：不写时从 `app.key` 按用途 `fly totp` 派生 32 字节，随 `app.previous_keys` 轮换；写了就只用它，轮换前的旧值写进新键 `fly.accounts.totp_previous_keys`。旧 key 加密的 TOTP 密钥在本人下一次通过第二因素时按当前 key 重新加密写回。`TotpKey` 新增 `with_previous([u8; 32])`。Fly 登录页新增「Remember me」勾选项，表单字段 `remember`。
+
+```bash
+rg -n 'totp_key|TOTP_KEY|TotpKey' -g '*.rs' -g '*.toml' -g '*.yaml' -g '*.env'
+```
+
+已有部署保留 `totp_key` 不变：删掉它会改用派生 key，已保存的 TOTP 密钥解不开。`totp_previous_keys` 要求同时有显式 `totp_key`，所以从显式值切到派生 key 没有无缝路径；确实要切换时，切换后由运维对已绑定 TOTP 的账户执行 `fly totp reset`，用户再登录后重新绑定。新部署只配 `app.key` 即可。

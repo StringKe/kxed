@@ -10,6 +10,7 @@ use tokio::sync::{Semaphore, TryAcquireError};
 
 use crate::PasswordConfig;
 
+/// 密码的 Argon2id 哈希生成（`hash`）与校验（`verify`），`AuthPlugin` start 后作为 state 提供。
 #[derive(Clone)]
 pub struct PasswordVerifier {
     inner: Arc<PasswordVerifierInner>,
@@ -18,6 +19,7 @@ pub struct PasswordVerifier {
 struct PasswordVerifierInner {
     semaphore: Arc<Semaphore>,
     limits: PasswordLimits,
+    hash_params: Params,
     tasks: PluginTasks,
     accepting: AtomicBool,
     active: AtomicUsize,
@@ -35,8 +37,16 @@ struct PasswordLimits {
 }
 
 impl PasswordVerifier {
-    pub(crate) fn new(config: PasswordConfig, tasks: PluginTasks) -> Self {
-        Self {
+    /// 哈希参数已由 `PasswordConfig` 校验过在 Argon2 允许范围内。
+    pub(crate) fn new(config: PasswordConfig, tasks: PluginTasks) -> Result<Self, PluginError> {
+        let hash_params = Params::new(
+            config.hash_memory_kib,
+            config.hash_iterations,
+            config.hash_parallelism,
+            None,
+        )
+        .map_err(|error| PluginError::config(format!("auth.password hash parameters: {error}")))?;
+        Ok(Self {
             inner: Arc::new(PasswordVerifierInner {
                 semaphore: Arc::new(Semaphore::new(config.max_concurrency)),
                 limits: PasswordLimits {
@@ -46,12 +56,29 @@ impl PasswordVerifier {
                     max_iterations: config.max_iterations,
                     max_parallelism: config.max_parallelism,
                 },
+                hash_params,
                 tasks,
                 accepting: AtomicBool::new(true),
                 active: AtomicUsize::new(0),
                 placeholder: Mutex::new(Params::default()),
             }),
+        })
+    }
+
+    /// 注册与改密时生成 Argon2id PHC 哈希：参数取 `auth.password.hash_*`，与校验共用并发名额和受管阻塞 task，
+    /// 名额满时返回 `Busy`、停机后返回 `Unavailable`，不在 async handler 里同步运算。
+    pub async fn hash(&self, password: SecretString) -> Result<String, PasswordVerifyError> {
+        if password.expose_secret().len() > self.inner.limits.max_password_bytes {
+            return Err(PasswordVerifyError::InputTooLong);
         }
+        let params = self.inner.hash_params.clone();
+        self.blocking("argon2-password-hash", move |_| {
+            Argon2::new(Algorithm::Argon2id, Version::V0x13, params)
+                .hash_password(password.expose_secret().as_bytes())
+                .map(|hash| hash.to_string())
+                .map_err(|_| PasswordVerifyError::Unavailable)
+        })
+        .await
     }
 
     pub async fn verify(
@@ -79,6 +106,23 @@ impl PasswordVerifier {
         {
             return Err(PasswordVerifyError::HashRejected);
         }
+        let limits = self.inner.limits;
+        self.blocking(
+            "argon2-password-verification",
+            move |inner| match encoded_hash {
+                Some(hash) => verify_blocking(password, hash, limits, &inner.placeholder),
+                None => placeholder_blocking(password, inner.placeholder_params()),
+            },
+        )
+        .await
+    }
+
+    /// 取并发名额后在受管阻塞 task 里运算；名额满即拒绝不排队，停机关闭后不再接新运算。
+    async fn blocking<T: Send + 'static>(
+        &self,
+        name: &'static str,
+        work: impl FnOnce(&PasswordVerifierInner) -> Result<T, PasswordVerifyError> + Send + 'static,
+    ) -> Result<T, PasswordVerifyError> {
         if !self.inner.accepting.load(Ordering::Acquire) {
             return Err(PasswordVerifyError::Unavailable);
         }
@@ -94,17 +138,13 @@ impl PasswordVerifier {
         if !self.inner.accepting.load(Ordering::Acquire) {
             return Err(PasswordVerifyError::Unavailable);
         }
-        let limits = self.inner.limits;
         let active = ActiveVerification::new(self.inner.clone());
         self.inner
             .tasks
-            .spawn_blocking("argon2-password-verification", move || {
+            .spawn_blocking(name, move || {
                 let active = active;
                 let _permit = permit;
-                match encoded_hash {
-                    Some(hash) => verify_blocking(password, hash, limits, &active.0.placeholder),
-                    None => placeholder_blocking(password, active.0.placeholder_params()),
-                }
+                work(&active.0)
             })
             .map_err(|error| match error {
                 PluginError::Capacity(_) => PasswordVerifyError::Busy,

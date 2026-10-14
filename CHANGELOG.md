@@ -249,8 +249,13 @@
 - Fabric `HELLO_VERSION` 升到 15：Presence 同步帧追加成员跟踪的 `SyncFrame::Topic`，N>1 必须整批替换，见 [presence-tracking](docs/UPGRADING.md#presence-tracking)。
 - `kxed-plugin-seaorm`：`#[tenant]` 实体的 `Entity::find`、`find_by_id`、`update_many`、`delete_many`、`delete_by_id`、`insert`、`insert_many`、`update`、`delete`，以及 `ActiveModel::insert`/`update`/`save`/`delete`、`Model::delete`，第一个参数变成租户来源，原来不带租户的调用编译失败；`#[tenant]` 不再接受带 `#[sea_orm(model_ex)]` 的实体。见 [seaorm-tenant-defaults](docs/UPGRADING.md#seaorm-tenant-defaults)。
 - `kxed-plugin-seaorm`：`cursor_json`、`cursor_json_desc` 的排序列改为 1 到 8 列的数组（`SortColumns`），空数组、`Vec` 与迭代器不再接受。见 [seaorm-cursor-columns](docs/UPGRADING.md#seaorm-cursor-columns)。
+- session cookie 的 `signed` 与 `private` 保护缺省从 `app.key` 派生密钥：`CookieProtection::Signed`、`Private` 的 `key_base64` 改为 `Option<SecretString>`，新增 `previous_keys_base64`，旧 key 签发的 cookie 在同一响应里按当前 key 重签；mode 为 signed 或 private 而 `key_base64` 与 `app.key` 都没配时预检与启动失败。见 [session-cookie-app-key](docs/UPGRADING.md#session-cookie-app-key)。
+- `LoginOptions` 新增 `remember`，`StatefulAuthConfig` 新增 `remember_lifetime`（缺省 30d，须不小于 `session_lifetime`），`PasswordConfig` 新增 `hash_memory_kib`、`hash_iterations`、`hash_parallelism`（须不超过对应 `max_*`）；不带 `..Default` 的结构体字面量要补字段，`max_memory_kib` 低于 19456 的配置要同时调低 `hash_memory_kib`。见 [auth-remember-hash](docs/UPGRADING.md#auth-remember-hash)。
+- Fly：`fly.accounts.totp_key` 改为可选，缺省从 `app.key` 派生，新增 `fly.accounts.totp_previous_keys`；`TotpKey` 新增 `with_previous`；登录表单接受 `remember` 字段。见 [fly-totp-app-key](docs/UPGRADING.md#fly-totp-app-key)。
 
 ### 新增
+
+- `PasswordVerifier::hash` 生成 Argon2id 哈希；`TotpSecret`、`recovery_codes`、`hash_recovery_code`、`verify_recovery_code` 给非 Fly 应用做 TOTP 第二因素；`AppKey::derive` 与 `AppConfig::keys` 供组件从 `app.key` 派生子密钥；`kxed_plugin_session::persist_until`；`AccountInput::checkbox`；Fly 与 SDUI 登录页的「记住我」生效。
 
 - `kxed-plugin-seaorm`：`database.connections.<name>` 具名连接与 `ctx.db_of(name)`（对应 Laravel `DB::connection`）；`ctx.transaction(attempts, work)` 与 `kxed_plugin_seaorm::transaction`，遇 503 `database_busy` 时回滚并整段重放（对应 `DB::transaction($fn, $attempts)`）；`#[kxed::lock_version]` 加 `lock_version::update_checked`、`tenant::update_checked_in`，版本冲突或行已删除返回 409 `stale_record`；`tenant::save_in`。
 

@@ -163,13 +163,14 @@ sudo /opt/kxed/bin/kxed-command.sh up
 
 部署需要的随机密钥都可以用 `openssl` 生成，不依赖本仓库的 xtask。每个执行面的全部实例共用同一份取值，生成后放进 secret manager、Kubernetes Secret 或 production overlay 文件：
 
-| 配置键 | 要求 | 生成 |
-|---|---|---|
-| `auth.jwt.secret` | 标准 base64，解码后至少 32 字节 | `openssl rand -base64 48 \| tr -d '\n'` |
-| `session.cookie.protection.key_base64` | 标准 base64，解码后至少 64 字节 | `openssl rand 64 \| base64 \| tr -d '\n'` |
-| `app.key` | 标准 base64，解码后至少 64 字节 | `openssl rand 64 \| base64 \| tr -d '\n'` |
-| `fabric.psk` | 至少 32 字节 | `openssl rand -hex 32` |
-| `fabric.psk_accept` | 只在轮换期间设置，要求同 `fabric.psk` 且与它不同 | `openssl rand -hex 32` |
+| 配置键 | 要求 | 生成 | 轮换方式 |
+|---|---|---|---|
+| `auth.jwt.secret` | 标准 base64，解码后至少 32 字节 | `openssl rand -base64 48 \| tr -d '\n'` | 改写成 `auth.jwt.keys` 多把 key，见 [认证配置](../docs/AUTH.md#配置) |
+| `app.key` | 标准 base64，解码后至少 64 字节 | `openssl rand 64 \| base64 \| tr -d '\n'` | `app.previous_keys` 三步轮换，见 [crypto 轮换](../crates/core/src/crypto/README.md#轮换) |
+| `session.cookie.protection.key_base64` | 可不配，从 `app.key` 派生；配了时标准 base64，解码后至少 64 字节 | `openssl rand 64 \| base64 \| tr -d '\n'` | 派生 key 随 `app.key` 轮换；显式值的旧值写 `previous_keys_base64`；旧 key 签的 cookie 在同一响应里按新 key 重签 |
+| `fly.accounts.totp_key` | 可不配，从 `app.key` 派生；配了时 64 个十六进制字符 | `openssl rand -hex 32` | 派生 key 随 `app.key` 轮换；显式值的旧值写 `fly.accounts.totp_previous_keys`；旧密文在本人通过第二因素时按新 key 重新加密 |
+| `fabric.psk` | 至少 32 字节 | `openssl rand -hex 32` | 三阶段滚动重启，见下文 |
+| `fabric.psk_accept` | 只在轮换期间设置，要求同 `fabric.psk` 且与它不同 | `openssl rand -hex 32` | 轮换完成后删除 |
 
 PSK 的轮换分三阶段滚动重启，流程见 [Fabric 密钥轮换](../docs/FABRIC-TRANSPORT.md#密钥轮换)。
 

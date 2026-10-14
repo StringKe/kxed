@@ -110,6 +110,11 @@ pub struct PasswordConfig {
     pub max_memory_kib: u32,
     pub max_iterations: u32,
     pub max_parallelism: u32,
+    /// `PasswordVerifier::hash` 生成新哈希的 Argon2id 参数，缺省取 OWASP 推荐的 19 MiB、2 轮、1 路；
+    /// 必须不超过对应的 `max_*`，否则新生成的哈希自己验不过。
+    pub hash_memory_kib: u32,
+    pub hash_iterations: u32,
+    pub hash_parallelism: u32,
 }
 
 kxed_core::config_section!(
@@ -133,6 +138,7 @@ impl ConfigSection for AuthConfig {
                 "token_lifetime": "7d",
                 "session_lifetime": "24h",
                 "session_idle": "30m",
+                "remember_lifetime": "30d",
                 "max_sessions_per_subject": 64,
                 "operation_timeout": "5s",
                 "cleanup_interval": "5m",
@@ -147,7 +153,10 @@ impl ConfigSection for AuthConfig {
                 "max_hash_bytes": 2_048,
                 "max_memory_kib": 65_536,
                 "max_iterations": 10,
-                "max_parallelism": 16
+                "max_parallelism": 16,
+                "hash_memory_kib": 19_456,
+                "hash_iterations": 2,
+                "hash_parallelism": 1
             },
             "jwt": {
                 "enabled": false,
@@ -227,6 +236,14 @@ impl PasswordConfig {
         }
         if !(1..=32).contains(&self.max_parallelism) {
             return Err(section_error("password.max_parallelism is out of range"));
+        }
+        if !(1..=self.max_parallelism).contains(&self.hash_parallelism)
+            || !(8 * self.hash_parallelism..=self.max_memory_kib).contains(&self.hash_memory_kib)
+            || !(1..=self.max_iterations).contains(&self.hash_iterations)
+        {
+            return Err(section_error(
+                "password.hash_memory_kib, hash_iterations and hash_parallelism must stay within the max_* verification limits, with at least 8 KiB per lane",
+            ));
         }
         let total_memory = (self.max_concurrency as u64) * u64::from(self.max_memory_kib);
         if total_memory > MAX_ARGON2_TOTAL_MEMORY_KIB {

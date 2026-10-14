@@ -9,6 +9,7 @@ mod guards;
 mod lifecycle;
 mod panel_access;
 mod public_paths;
+mod remember;
 mod revocation;
 #[cfg(feature = "fly-database")]
 mod seaorm;

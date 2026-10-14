@@ -282,7 +282,7 @@ impl Plugin for AuthPlugin {
         // JWT key 与 issuer 的编译只读配置，失败与预检的结论同为配置错误。
         let runtime = AuthRuntime::compile(config.as_ref(), guards, metrics, actor_id)
             .map_err(PluginError::into_config)?;
-        let password = ctx.provide(PasswordVerifier::new(config.password, ctx.tasks()?))?;
+        let password = ctx.provide(PasswordVerifier::new(config.password, ctx.tasks()?)?)?;
         if let Err(error) = ctx.http_transform(HttpStage::Authentication, transform(runtime)) {
             password.close();
             return Err(error);

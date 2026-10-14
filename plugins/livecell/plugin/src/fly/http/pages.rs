@@ -22,20 +22,22 @@ pub(super) async fn login(
             Redirect::to(&accounts.home(viewer.tenant())).into_response(),
         ));
     }
-    login_response(&accounts, &session, "", None).await
+    login_response(&accounts, &session, "", false, None).await
 }
 
 pub(super) async fn login_response(
     accounts: &FlyAccounts,
     session: &Session,
     username: &str,
+    remember: bool,
     error: Option<AccountError>,
 ) -> Result<Response, Failure> {
     let page = status::page("Sign in", error).form(
         AccountForm::new(accounts.path("login"), "Sign in")
             .primary()
             .input(AccountInput::text("username", "Username", username).autocomplete("username"))
-            .input(AccountInput::password("password", "Password", false)),
+            .input(AccountInput::password("password", "Password", false))
+            .input(AccountInput::checkbox("remember", "Remember me", remember)),
     );
     response(page, session, error).await
 }

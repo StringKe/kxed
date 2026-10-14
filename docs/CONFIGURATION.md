@@ -178,7 +178,7 @@ plugin 配置错误按能否脱离实例判定分三处：
 | `dispatch.timeout` | 执行侧按本机值截断，调用方的期限语义漂移 |
 | `presence.single_connection` | 只在部分进程上关闭被顶替的旧连接 |
 | `presence.max_owner_routes` | 接收端按本机上限拒收对端快照 |
-| `session.cookie.name`、`session.cookie.protection.mode`、`session.cookie.protection.key_base64` | 另一台进程签发的 cookie 读不出或验签失败，用户随机登出 |
+| `session.cookie.name`、`session.cookie.protection.mode`、`session.cookie.protection.key_base64`、`session.cookie.protection.previous_keys_base64` | 另一台进程签发的 cookie 读不出或验签失败，用户随机登出 |
 | `cache.redis.prefix` | 进程读写不同的 key 空间 |
 | `audit.actor_id_type`、`audit.actor_id_length` | 审计列类型与写入值不符 |
 | `templates.dir` | 同一路由按不同模板目录渲染 |
@@ -306,7 +306,7 @@ ConfigLoader::with_default
 
 | Config key | Environment key | 默认值或合同 |
 |---|---|---|
-| `app.key` | `KXED__APP__KEY` | 未设置；标准 base64，解码后至少 64 字节，可带 `base64:` 前缀，空白忽略；`Crypto`、`Signer`、signed 与 private cookie 的主密钥，未设置时这些入口返回 500 `app_key_missing`；集群内必须一致。`app` namespace 由框架认领，应用自己的 section 不能再用它 |
+| `app.key` | `KXED__APP__KEY` | 未设置；标准 base64，解码后至少 64 字节，可带 `base64:` 前缀，空白忽略；`Crypto`、`Signer`、signed 与 private cookie 的主密钥，未设置时这些入口返回 500 `app_key_missing`；session cookie 保护与 Fly TOTP 加密密钥缺省从它派生，见 [密钥派生](../crates/core/src/crypto/README.md#密钥派生)；集群内必须一致。`app` namespace 由框架认领，应用自己的 section 不能再用它 |
 | `app.previous_keys` | `KXED__APP__PREVIOUS_KEYS` | `[]`；逗号分隔，只用于解密与验签，轮换时放旧 key；有它就必须有 `app.key` |
 | `app.url` | `KXED__APP__URL` | 未设置；`http` 或 `https` 的绝对地址，`sign_url` 据此拼绝对地址，不读 Host 头；未设置时返回站内地址 |
 | `server.public.enabled` | `KXED__SERVER__PUBLIC__ENABLED` | `true`。`false` 时进程不接公开连接：`server.http.bind` 仍然绑定，但只提供 `/healthz`、`/readyz`、`/metrics` 三个运维端点，不挂应用路由、不协商 HTTP/2；不绑定独立 WebSocket 与业务 TCP、UDP 监听，不加载 TLS 证书，跳过公网暴露检查。用于 split 拓扑里只执行 Task、Cron 与 Resident 的后台进程，启动档运维命令的命令进程也按 `false` 启动 |
@@ -426,7 +426,8 @@ ConfigLoader::with_default
 | `cache.redis.generation_refresh` | `KXED__CACHE__REDIS__GENERATION_REFRESH` | `1s`，范围 `100ms`..=`60s`；`invalidate_all` 递增 generation，其他进程最迟在这个间隔后可见。Redis 后端要求 `cache.time_to_live` 与 `cache.time_to_idle` 至少设一项 |
 | `session.backend` | `KXED__SESSION__BACKEND` | `memory`，可选 `redis`、`database`；`SessionPlugin::new()` 的 store：进程内、Redis 或 `SeaOrmPlugin` 连接的库，取值、facade feature 与各构造器的组合规则见 [Session 配置](../plugins/session/README.md#config) |
 | `session.cookie.protection.mode` | `KXED__SESSION__COOKIE__PROTECTION__MODE` | `plaintext`，可选 `signed`、`private`；`signed` 防篡改，`private` 同时加密 cookie 值 |
-| `session.cookie.protection.key_base64` | `KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64` | `null`；`mode` 为 `signed` 或 `private` 时必填，集群内必须一致；格式、长度上限与生成命令见 [Session 配置](../plugins/session/README.md#config) |
+| `session.cookie.protection.key_base64` | `KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64` | `null`；不写时从 `app.key` 按用途 `session cookie` 派生、随 `app.previous_keys` 轮换；写了只用它；`mode` 为 `signed` 或 `private` 而它与 `app.key` 都没配时预检与启动给出同一条错误；集群内必须一致；格式与长度上限见 [Session 配置](../plugins/session/README.md#config) |
+| `session.cookie.protection.previous_keys_base64` | `KXED__SESSION__COOKIE__PROTECTION__PREVIOUS_KEYS_BASE64` | `[]`；显式 `key_base64` 轮换前的旧 key，至多 8 把，只用于验证，旧 key 签的 cookie 在同一响应里按当前 key 重签；没有 `key_base64` 时写它被拒绝；secret，集群内必须一致 |
 | `security.rate_limit.backend` | `KXED__SECURITY__RATE_LIMIT__BACKEND` | `memory`，可选 `redis`；选择规则与报错同 `cache.backend`，facade feature 为 `security-redis`。Redis 后端全集群共用一个计数，进程内后端在集群里按 `fabric.allow_process_local` 的 `rate_limit` 判定 |
 | `redis.url` | `KXED__REDIS__URL` | 空串，表示不使用 Redis：`RedisPlugin` 的 start 与 ready 直接返回，不提供 `RedisPool`，写了 `backend = "redis"` 的 Session、Cache 与限流在预检与启动时失败 |
 | `auth.default_guard` | `KXED__AUTH__DEFAULT_GUARD` | `user`；`AuthPlugin::with_*` 声明的 guard 名，见 [多用户体系](AUTH.md#多用户体系) |
@@ -435,7 +436,10 @@ ConfigLoader::with_default
 | `auth.jwt.secret` | `KXED__AUTH__JWT__SECRET` | 空；单个 HS256 密钥（标准 base64，`SecretString`，Debug 与报错脱敏）的简写，只服务一个 `auth.jwt.issuers`，`AuthPlugin::new()` 不需要其他代码即可验签。与 `auth.jwt.keys` 同时设置时启动失败，报 `jwt.secret and jwt.keys are both set; keep jwt.secret for a single HS256 key, or move it into jwt.keys for RS256 and key rotation`；RS256 等非对称算法、多个 issuer 与密钥轮换写 `auth.jwt.keys`。`auth.jwt.enabled = true` 时要求 `secret` 或 `keys`，以及 `issuers` 与 `audiences`，其余 JWT 键见 [认证配置](AUTH.md#配置) |
 | `auth.guards.<guard>.stateful` | `KXED__AUTH__GUARDS__<GUARD>__STATEFUL__*` | 该 guard 的认证配置，整体覆盖 `auth.stateful` |
 | `auth.stateful.*` | `KXED__AUTH__STATEFUL__*` | token、session 有效期、闲置超时、容量、操作期限、清理预算和撤销保留期见 [认证配置](AUTH.md#配置) |
-| `fly.accounts.totp_key` | `KXED__FLY__ACCOUNTS__TOTP_KEY` | 无默认值；`FlyAccountPlugin::seaorm` 加密 TOTP 密钥用的 32 字节密钥，64 个十六进制字符，全部进程与前后各次启动取同一个值；缺失或格式不对时 `config check` 预检与启动都失败，报错不回显取值；`database` 入口与 `new` 入口不读 |
+| `auth.stateful.remember_lifetime` | `KXED__AUTH__STATEFUL__REMEMBER_LIFETIME` | `30d`；「记住我」登录的 cookie 认证记录有效期，范围 `session_lifetime`..=`365d`，整秒，期间不按 `session_idle` 闲置过期 |
+| `auth.password.hash_memory_kib`、`auth.password.hash_iterations`、`auth.password.hash_parallelism` | `KXED__AUTH__PASSWORD__HASH_MEMORY_KIB` 等 | `19456`、`2`、`1`；`PasswordVerifier::hash` 生成哈希的 Argon2id 参数，必须不超过对应的 `auth.password.max_*`，memory 至少 8 × parallelism |
+| `fly.accounts.totp_key` | `KXED__FLY__ACCOUNTS__TOTP_KEY` | 可选；`FlyAccountPlugin::seaorm` 加密 TOTP 密钥用的 32 字节密钥，64 个十六进制字符；不写时从 `app.key` 按用途 `fly totp` 派生并随 `app.previous_keys` 轮换，两者都没有或格式不对时 `config check` 预检与启动都失败，报错不回显取值；全部进程与前后各次启动取同一个值；`database` 入口与 `new` 入口不读 |
+| `fly.accounts.totp_previous_keys` | `KXED__FLY__ACCOUNTS__TOTP_PREVIOUS_KEYS` | `[]`；显式 `totp_key` 轮换前的旧值（64 位十六进制），只用于解开旧密文，第二因素通过时按当前 key 重新加密写回；没有 `totp_key` 时写它被拒绝；secret |
 | `fly.accounts.totp_issuer` | `KXED__FLY__ACCOUNTS__TOTP_ISSUER` | `kxed`；验证器 App 里显示的服务名，不能为空、不含控制字符 |
 | `fly.accounts.challenge_ttl` | `KXED__FLY__ACCOUNTS__CHALLENGE_TTL` | `5m`；第二因素挑战有效期，范围 `30s`..=`15m` |
 | `fly.accounts.max_form_bytes` | `KXED__FLY__ACCOUNTS__MAX_FORM_BYTES` | `16384`；原生账户 POST body 上限，范围 1024..=65536 bytes |

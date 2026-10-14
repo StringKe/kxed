@@ -1,5 +1,6 @@
 //! 登录页面 Schema：用户名、密码与「记住我」。
-//! 凭据校验与会话建立不在这里，组件只声明字段、HTML 约束与服务端校验规则。
+//! 凭据校验与会话建立不在这里，组件只声明字段、HTML 约束与服务端校验规则；
+//! 提交 handler 把 `remember` 字段交给 `kxed_plugin_auth::LoginOptions::remember`，期限按 `auth.stateful.remember_lifetime`。
 
 use super::submit_html;
 use crate::schema::{Closure, ClosureCtx, IntoClosure, Rule, Schema, Validator};
@@ -58,7 +59,7 @@ impl LoginForm {
         self
     }
 
-    /// 去掉「记住我」。会话时长仍由服务端决定，这里只是不再渲染那个开关。
+    /// 去掉「记住我」，用于不提供长期登录的产品；登录 handler 也就不传 `LoginOptions::remember`。
     pub fn without_remember(mut self) -> Self {
         self.remember = false;
         self

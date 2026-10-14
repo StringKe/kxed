@@ -54,6 +54,29 @@ async fn authentication(
 
 会话 API、撤销边界、SQL 并发合同及业务接入责任见 [认证合同](../../docs/AUTH.md)。
 
+### 注册、改密与「记住我」
+
+注册与改密用 `PasswordVerifier::hash` 生成哈希，登录用 `verify_or_placeholder` 校验，两者共用 `auth.password` 的并发名额与受管阻塞 task，不在 async handler 里同步跑 Argon2：
+
+```rust
+use kxed_core::SecretString;
+use kxed_plugin_auth::{LoginOptions, PasswordVerifier, PasswordVerifyError};
+
+async fn register(passwords: &PasswordVerifier, password: SecretString) -> Result<String, PasswordVerifyError> {
+    passwords.hash(password).await
+}
+
+fn sign_in_options(remember: bool) -> LoginOptions {
+    LoginOptions { remember, ..LoginOptions::default() }
+}
+```
+
+登录 handler 校验密码后把 `sign_in_options(form.remember)` 交给 `AuthSessions::login(&session, principal, options)`。`LoginOptions::remember` 对应登录页的「记住我」：认证记录的期限取 `auth.stateful.remember_lifetime`、不按 `session_idle` 闲置过期，session cookie 带同一到期时刻的 `Max-Age`，浏览器重启后仍保持登录；之后修改 session 的请求也不会把 cookie 缩回 `session.expiry`。它与普通 session 一样可撤销：`logout`、`revoke`（`RevokeScope::All` 让全部设备上的「记住我」失效）、安全戳变化与账户 validator 判失效都立即生效；每次登录都换新的 session ID。token 签发带 `remember` 时返回 `AuthError::Invalid`。
+
+### TOTP 第二因素
+
+`TotpSecret` 是 RFC 6238 的共享密钥（HMAC-SHA1、30 秒一步、6 位）：`generate()` 生成，`provisioning_uri(issuer, account)` 给出二维码内容，`verify(code, unix_seconds)` 前后各容忍一步并返回命中的 step。应用把 step 存进账户行，拒绝不晚于上次成功的 step，同一个码就只能用一次；密钥落库前用 `ctx.crypto()` 加密。`recovery_codes(n)` 生成恢复码明文，`hash_recovery_code` 得到逐条加盐的摘要落库，`verify_recovery_code` 常量时间比较，用掉的恢复码由应用删除。Fly 账户已经内置这一整套流程。
+
 ## HTTP authentication
 
 middleware 接受可撤销 bearer token、已登录 cookie session 和显式开启的 JWT。JWT 使用固定 issuer、audience、algorithm 与 verification key 校验，再将 claims 编译为 `Identity`。JWT 保持无状态，`logout` 不撤销 JWT。HTTP 与 WebSocket upgrade 使用同一 path policy。最长匹配规则获胜，`/api` 只匹配 `/api` 与 `/api/...`，不匹配 `/apix`。
@@ -102,8 +125,12 @@ start 发布 `AuthMetrics`，把 HTTP authentication stage 的每个请求计为
 | `auth.password.max_memory_kib` | `65536` | 每次验证 `8..=262144` KiB |
 | `auth.password.max_iterations` | `10` | `1..=64` |
 | `auth.password.max_parallelism` | `16` | `1..=32` |
+| `auth.password.hash_memory_kib` | `19456` | `PasswordVerifier::hash` 的 memory，`8 * hash_parallelism..=max_memory_kib` |
+| `auth.password.hash_iterations` | `2` | `1..=max_iterations` |
+| `auth.password.hash_parallelism` | `1` | `1..=max_parallelism` |
+| `auth.stateful.remember_lifetime` | `30d` | 「记住我」登录的有效期，`session_lifetime..=365d`，整秒 |
 
-Argon2 还执行两个组合门禁：`max_concurrency * max_memory_kib <= 524288`，并且再乘 `max_iterations` 后不得超过 `4194304` KiB-passes。这样多个单独合法值不能组合成不受控的 process memory 或 CPU work。
+`hash_*` 的缺省值是 OWASP 对 Argon2id 的推荐值（19 MiB、2 轮、1 路），必须落在 `max_*` 之内，否则新生成的哈希自己验不过，section 校验直接拒绝。Argon2 还执行两个组合门禁：`max_concurrency * max_memory_kib <= 524288`，并且再乘 `max_iterations` 后不得超过 `4194304` KiB-passes。这样多个单独合法值不能组合成不受控的 process memory 或 CPU work。
 
 JWT 默认关闭。`auth.jwt.enabled = true` 时必须同时配置至少一个 issuer、audience 与密钥。只用一把 HS256 密钥时写 `auth.jwt.secret`（环境变量 `KXED__AUTH__JWT__SECRET`），`AuthPlugin::new()` 不需要其他代码；RS256、EC、EdDSA 或要轮换密钥时改写 `auth.jwt.keys`：
 
@@ -163,7 +190,11 @@ jsonwebtoken 的后端是进程级设置，第一次签名或验签时确定，�
 
 ## Password verification 与 lifecycle
 
-`PasswordVerifier::verify` 接收拥有所有权的 `SecretString` 与 PHC hash。只接受 Argon2id v19，解析完整 `Params`，对 memory、iteration 与 parallelism 应用 framework 上限，再由 Argon2 校验 output、salt 和其余 PHC 结构。正确 password 返回 `Ok(true)`，错误 password 返回 `Ok(false)`，畸形或超限 hash 返回 `PasswordVerifyError::HashRejected`。登录时用 `verify_or_placeholder(password, Option<String>)`：账户不存在传 `None`，插件按最近一次校验通过上限检查的真实哈希参数（之前没有时取 Argon2 缺省参数 m=19456、t=2、p=1）做一次同成本的 Argon2id 运算并返回 `Ok(false)`，名额、长度与停机的判定与真实校验相同；进程内第一次真实校验之前按缺省参数运算，应用调高了参数时这段时间里耗时会暴露账户是否存在。`auth.password.max_concurrency` 已满、plugin 的托管任务数已满（cookie 旧 ID 的退避重试至多占其中 64 个，见 `docs/AUTH.md`）或进程级 blocking 队列已满时立即返回 `Busy`，drain 或 shutdown 开始后返回 `Unavailable`。
+`PasswordVerifier::hash` 按 `auth.password.hash_*` 生成 Argon2id v19 的 PHC 哈希，每次随机 salt；输入超过 `max_password_bytes` 返回 `InputTooLong`，名额与停机的判定与校验相同。
+
+`PasswordVerifier::verify` 接收拥有所有权的 `SecretString` 与 PHC hash。只接受 Argon2id v19，解析完整 `Params`，对 memory、iteration 与 parallelism 应用 framework 上限，再由 Argon2 校验 output、salt 和其余 PHC 结构。正确 password 返回 `Ok(true)`，错误 password 返回 `Ok(false)`，畸形或超限 hash 返回 `PasswordVerifyError::HashRejected`。
+
+登录时用 `verify_or_placeholder(password, Option<String>)`：账户不存在传 `None`，插件按最近一次校验通过上限检查的真实哈希参数（之前没有时取 Argon2 缺省参数 m=19456、t=2、p=1）做一次同成本的 Argon2id 运算并返回 `Ok(false)`，名额、长度与停机的判定与真实校验相同；进程内第一次真实校验之前按缺省参数运算，应用调高了参数时这段时间里耗时会暴露账户是否存在。`auth.password.max_concurrency` 已满、plugin 的托管任务数已满（cookie 旧 ID 的退避重试至多占其中 64 个，见 `docs/AUTH.md`）或进程级 blocking 队列已满时立即返回 `Busy`，drain 或 shutdown 开始后返回 `Unavailable`。
 
 Argon2 在 `kxed-core` 的 process-scoped bounded blocking worker 上运行。drain 和 shutdown 会关闭新验证，但 Rust 无法抢占已经开始的同步 Argon2。caller 被取消后，plugin task group 仍持有该 work；manager deadline 可以停止等待并报告 lifecycle error，process worker 会继续到受上述 memory 与 work 硬上限约束的计算自行完成。应用不得把这些上限配置成超出自身 shutdown 与资源预算的值。
 

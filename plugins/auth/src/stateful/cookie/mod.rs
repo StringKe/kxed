@@ -12,7 +12,9 @@ use kxed_plugin_session::{
 use std::sync::{Arc, OnceLock};
 
 mod rebind;
+mod remember;
 mod retire;
+mod tenant;
 
 use rebind::cookie_key;
 pub(crate) use retire::RetrySlots;
@@ -90,6 +92,9 @@ impl AuthSessions {
         }
         self.revoke_cookie_record(session).await?;
         self.reset(session).await?;
+        if options.remember {
+            remember::persist(session, record.info.expires_at).await?;
+        }
         let mut issuance = Issuance::new(self, &record).with_cookie(session);
         let result = async {
             self.bind(session, &mut record).await?;
@@ -260,57 +265,6 @@ impl AuthSessions {
                 .map_err(cookie_store_failed)?;
         }
         session.save().await.map_err(cookie_store_failed)
-    }
-
-    pub async fn change_session_tenant(
-        &self,
-        session: &Session,
-        tenant: Option<String>,
-    ) -> Result<AuthSessionInfo, AuthError> {
-        let binding = self.binding()?;
-        let mut record = self
-            .session_record(session)
-            .await?
-            .ok_or(AuthError::Unauthorized)?;
-        let current = record.info.id.clone();
-        record.principal.tenant = tenant;
-        let lifetime = record
-            .info
-            .expires_at
-            .checked_sub(now()?)
-            .filter(|value| *value > 0)
-            .ok_or(AuthError::Unauthorized)? as u64;
-        let options = LoginOptions {
-            device: record.info.device,
-            abilities: record.info.abilities,
-            lifetime_seconds: Some(lifetime),
-            idle_seconds: Some(record.info.idle_seconds.min(lifetime)),
-            ..LoginOptions::default()
-        };
-        let mut replacement = self.prepare(record.principal, AuthKind::Session, &options)?;
-        if !self.principal_valid(&replacement).await? {
-            return Err(AuthError::Unauthorized);
-        }
-        session
-            .remove_value(&binding.key)
-            .await
-            .map_err(cookie_store_failed)?;
-        let mut issuance = Issuance::new(self, &replacement).with_cookie(session);
-        let result = async {
-            self.bind(session, &mut replacement).await?;
-            let info = replacement.info.clone();
-            // 旧记录与新记录在存储的同一账户串行化内互换，旧记录已被并发撤销时不签发新记录。
-            let audit = self.audit(Some(&replacement.principal))?;
-            issuance.writing();
-            if !self.store.replace(&current, replacement, &audit).await? {
-                return Err(AuthError::Unauthorized);
-            }
-            self.attach(session, &info.id).await?;
-            Ok(info)
-        }
-        .await;
-        issuance.settle(&result).await;
-        result
     }
 
     /// 长连接没有 cookie 原值，按认证记录里的摘要回读 SessionStore，确认 session 仍指向这条记录。

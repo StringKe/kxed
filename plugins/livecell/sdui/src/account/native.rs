@@ -41,6 +41,15 @@ impl AccountInput {
             })
     }
 
+    /// 可选勾选项，勾选时随表单提交 `name=1`，不勾选时不提交该字段。
+    pub fn checkbox(name: impl Into<String>, label: impl Into<String>, checked: bool) -> Self {
+        Self {
+            value: if checked { "1" } else { "" }.to_owned(),
+            required: false,
+            ..Self::text(name, label, "").kind("checkbox")
+        }
+    }
+
     pub fn autocomplete(mut self, value: &'static str) -> Self {
         self.autocomplete = value;
         self
@@ -73,7 +82,13 @@ impl AccountInput {
         if self.required {
             input = input.attr("required", "");
         }
-        if self.kind != "password" {
+        let checkbox = self.kind == "checkbox";
+        if checkbox {
+            input = input.attr("value", "1");
+            if !self.value.is_empty() {
+                input = input.attr("checked", "");
+            }
+        } else if self.kind != "password" {
             input = input.attr("value", self.value);
         }
         let mut error = None;
@@ -89,11 +104,18 @@ impl AccountInput {
                     .child(Html::text(&message)),
             );
         }
-        let mut label = HtmlLabel::new()
-            .attr("for", id)
-            .class("kxed-account-field")
-            .child(Html::text(&self.label))
-            .child(input);
+        let label = HtmlLabel::new().attr("for", id);
+        let mut label = if checkbox {
+            label
+                .class("kxed-account-field kxed-account-check")
+                .child(input)
+                .child(Html::text(&self.label))
+        } else {
+            label
+                .class("kxed-account-field")
+                .child(Html::text(&self.label))
+                .child(input)
+        };
         if let Some(error) = error {
             label = label.child(error);
         }

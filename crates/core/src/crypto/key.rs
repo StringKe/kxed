@@ -10,13 +10,14 @@ pub const MIN_APP_KEY_BYTES: usize = 64;
 pub(super) const KEY_ID_BYTES: usize = 4;
 const MAX_APP_KEY_BASE64_BYTES: usize = 4_096;
 
-/// 一把应用密钥派生出的加密子密钥、签名子密钥与密钥编号；主密钥本身不保留。
+/// 一把应用密钥派生出的加密子密钥、签名子密钥、密钥编号与供其他组件再派生的根；主密钥本身不保留。
 /// 加密与签名用不同子密钥，泄露一种用途的输出不帮助伪造另一种。
 #[derive(Clone)]
 pub struct AppKey {
     id: [u8; KEY_ID_BYTES],
     cipher: Aes256Gcm,
     mac: [u8; blake3::KEY_LEN],
+    derivation: [u8; blake3::KEY_LEN],
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,13 +43,24 @@ impl AppKey {
         let encryption = blake3::derive_key("kxed app.key 2026 encryption", bytes);
         let mac = blake3::derive_key("kxed app.key 2026 signing", bytes);
         let fingerprint = blake3::derive_key("kxed app.key 2026 key id", bytes);
+        let derivation = blake3::derive_key("kxed app.key 2026 subkeys", bytes);
         let mut id = [0; KEY_ID_BYTES];
         id.copy_from_slice(&fingerprint[..KEY_ID_BYTES]);
         Ok(Self {
             id,
             cipher: Aes256Gcm::new(&encryption.into()),
             mac,
+            derivation,
         })
+    }
+
+    /// 按 `purpose` 派生子密钥填满 `out`：同一主密钥与用途总得到同一结果，用途不同的输出互不相关。
+    /// session cookie、Fly TOTP 等组件据此只配 `app.key` 一把，轮换随 `app.previous_keys` 一起走。
+    pub fn derive(&self, purpose: &str, out: &mut [u8]) {
+        let mut hasher = blake3::Hasher::new_keyed(&self.derivation);
+        hasher.update(&(purpose.len() as u64).to_le_bytes());
+        hasher.update(purpose.as_bytes());
+        hasher.finalize_xof().fill(out);
     }
 
     /// 配置里的写法：标准 base64，可带 `base64:` 前缀，空白（`openssl rand -base64` 的折行）忽略；错误不回显输入。

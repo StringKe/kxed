@@ -75,7 +75,7 @@ App::new()
     .plugin(accounts)
 ```
 
-它返回组合 plugin `FlyDatabaseAccountPlugin`，依赖 `SeaOrmPlugin`：`livecell-fly-seaorm` 单独不导出 `kxed::plugins::seaorm`，经 facade 还要开任一 `seaorm-*`，没注册 `SeaOrmPlugin` 时预检与启动都报出这两个 feature。start 时用 `SeaOrmPlugin` 发布的连接、`fly.accounts.totp_key` 与 `fly.accounts.totp_issuer` 构造 `SeaOrmAccountService`，账户表的迁移由应用并进自己的 `Migrator`（见[参考实现 SeaOrmAccountService](#参考实现-seaormaccountservice)）。`totp_key` 没有默认值，缺失或不是 64 个十六进制字符时预检与启动给出同一条报错，报错不回显取值。
+它返回组合 plugin `FlyDatabaseAccountPlugin`，依赖 `SeaOrmPlugin`：`livecell-fly-seaorm` 单独不导出 `kxed::plugins::seaorm`，经 facade 还要开任一 `seaorm-*`，没注册 `SeaOrmPlugin` 时预检与启动都报出这两个 feature。start 时用 `SeaOrmPlugin` 发布的连接、`fly.accounts.totp_key` 与 `fly.accounts.totp_issuer` 构造 `SeaOrmAccountService`，账户表的迁移由应用并进自己的 `Migrator`（见[参考实现 SeaOrmAccountService](#参考实现-seaormaccountservice)）。`totp_key` 不写时从 `app.key` 按用途 `fly totp` 派生并随 `app.previous_keys` 轮换；显式值的旧值写 `fly.accounts.totp_previous_keys`。旧 key 加密的 TOTP 密钥在本人下一次通过第二因素时按当前 key 重新加密写回，删掉旧 key 前没登录过的账户由运维 `fly totp reset` 后重新绑定。`totp_key` 与 `app.key` 都没配，或取值不是 64 个十六进制字符时，预检与启动给出同一条报错，报错不回显取值。
 
 `panels` 的回调在服务进程与每条启动档命令的 start 里执行一次，参数 `FlyPanels` 的 `accounts()` 是账户句柄（`Arc<FlyAccounts>`，交给 `Panel::new` 的 access 参数与业务 service），`connection()` 是 `SeaOrmPlugin` 的连接池。回调返回错误时启动失败，已启动的 Session、Auth 与账户路由按回滚收尾。离线命令不执行 start，`./app routes` 列出九条账户路由，不列出回调里注册的 Panel 页面。
 
@@ -119,7 +119,7 @@ cookie 必须为 `HttpOnly` 且 path 为 `/`；Secure、SameSite 与 expiry 使�
 
 | 路径 | HTTP 方法 | 行为 |
 |---|---|---|
-| `/login` | GET、POST | 用户名与密码登录；需要第二因素时进入挑战页 |
+| `/login` | GET、POST | 用户名与密码登录；需要第二因素时进入挑战页。勾选「Remember me」时提交 `remember=1`，认证记录期限取 `auth.stateful.remember_lifetime`，TOTP 挑战通过后沿用 |
 | `/challenge` | GET、POST | 验证 TOTP 或一次性恢复码；待完成挑战没有登录身份 |
 | `/profile` | GET、POST | 显示账户设置、修改显示名称 |
 | `/password` | POST | 验证当前密码，修改密码并撤销账户全部 token 与 session |
@@ -162,7 +162,7 @@ service 必须承担以下持久化与并发合同：
 接线分两步：
 
 1. 把 `SeaOrmAccountService::migrations()` 并进应用 `Migrator::migrations()` 的最前面，注册 `SeaOrmPlugin` 时用 `.migrate::<Migrator>(lock)` 登记：服务进程启动时执行，命令进程由 `migrate up` 执行（见 [SeaORM plugin 的业务表迁移](../plugins/seaorm/README.md#业务表迁移)）。已存在的表与索引保持不动；迁移锁让多个进程同时启动时只有一个建表，PostgreSQL 上并发执行 `CREATE TABLE IF NOT EXISTS` 同一张表会报唯一约束冲突。
-2. 注册 `FlyAccountPlugin::seaorm(base, home)`，设 `fly.accounts.totp_key`（加密 TOTP 密钥用的 32 字节密钥，64 个十六进制字符，全部进程与前后各次启动都用同一把）与 `fly.accounts.totp_issuer`（验证器 App 里显示的服务名，缺省 `kxed`）。入口在 start 时用这两项与 `SeaOrmPlugin` 的连接调 `SeaOrmAccountService::new(connection, totp_key, issuer)`；自己构造 service 时同样调它，`TotpKey::from_hex` 读入密钥。业务 service 每次操作用 `FlyAccounts::member_role(&viewer)` 重新读取成员角色。
+2. 注册 `FlyAccountPlugin::seaorm(base, home)`，按需设 `fly.accounts.totp_key`（加密 TOTP 密钥用的 32 字节密钥，64 个十六进制字符，全部进程与前后各次启动都用同一把；不写时从 `app.key` 派生并随 `app.previous_keys` 轮换，显式值的旧值写 `totp_previous_keys`）与 `fly.accounts.totp_issuer`（验证器 App 里显示的服务名，缺省 `kxed`）。入口在 start 时用这两项与 `SeaOrmPlugin` 的连接调 `SeaOrmAccountService::new(connection, totp_key, issuer)`；自己构造 service 时同样调它，`TotpKey::from_hex` 读入密钥，`with_previous` 加入只用于解密的旧 key。业务 service 每次操作用 `FlyAccounts::member_role(&viewer)` 重新读取成员角色。
 
 | 表 | 内容 |
 | --- | --- |

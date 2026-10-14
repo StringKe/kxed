@@ -143,7 +143,10 @@ impl Plugin for FlyDatabaseAccountPlugin {
     fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
         Self::check_type_config(probe)?;
         if self.builds_service {
-            seaorm::totp_key(&*probe.config::<FlyAccountConfig>()?)?;
+            seaorm::totp_key(
+                &*probe.config::<FlyAccountConfig>()?,
+                &*probe.config::<kxed_core::crypto::AppConfig>()?,
+            )?;
         }
         self.session.check_config(probe)?;
         self.auth.check_config(probe)?;

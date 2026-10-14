@@ -67,7 +67,7 @@ target/debug/kxed-fly-tenant fly user disable bob
 
 认证记录与 cookie session 由 `FlyAccountPlugin::seaorm` 存进同一个数据库，它在 start 时建 `kxed_auth_*` 与 `kxed_session_records` 表，表结构与过期清理见 [Session](../../plugins/session/README.md) 与 [认证合同](../../docs/AUTH.md#存储与生命周期)。
 
-TOTP 密钥来自 `fly.accounts.totp_key`（环境变量 `KXED__FLY__ACCOUNTS__TOTP_KEY`），验证器 App 里显示的服务名由 `config/fly.toml` 的 `totp_issuer` 设为 `kxed-fly-tenant`。
+TOTP 密钥来自 `fly.accounts.totp_key`（环境变量 `KXED__FLY__ACCOUNTS__TOTP_KEY`）；它不是必填项，配了 `app.key` 而不写它时从 `app.key` 派生，本示例没有配 `app.key`，所以显式写它。验证器 App 里显示的服务名由 `config/fly.toml` 的 `totp_issuer` 设为 `kxed-fly-tenant`。
 
 ## 门禁
 
@@ -113,7 +113,7 @@ target/debug/kxed-fly-tenant
 
 多进程运行时，每个进程的 `SERVER` 与 `FABRIC` 绑定、`KXED__FABRIC__SEEDS` 与 `KXED__FABRIC__PLACEMENT__EXPECTED_NODES` 的写法与 [`examples/livecell-cluster`](../livecell-cluster/README.md) 相同，`KXED__DATABASE__URL` 指向同一个文件，`KXED__FLY__ACCOUNTS__TOTP_KEY` 取同一个值。示例注册了 `SecurityPlugin`，限流按进程计数，所以每个进程还要设 `KXED__FABRIC__ALLOW_PROCESS_LOCAL=rate_limit`，否则集群里启动失败；要让各进程共用一个计数，改为启用 `security-redis`、注册 `RedisPlugin`，设 `KXED__REDIS__URL` 并设 `KXED__SECURITY__RATE_LIMIT__BACKEND=redis`（缺省 `memory` 不随注册的 plugin 改变）。session 由 `FlyAccountPlugin::seaorm` 存在共享库里，示例没有注册 `CachePlugin`，这两项不用改。
 
-`database.url` 与 `fly.accounts.totp_key` 没有默认值，缺失或格式不对时进程直接退出，`config check` 预检同样报出，报错不回显配置值。`fly_tenant.seed_password` 也没有默认值，但只有 `db seed` 要它：不设时服务进程与其余命令照常运行，设了而不足 12 个字符时同样拒绝启动。`fly_tenant` 由 `#[derive(ConfigSection)]` 登记，预检总是读它；`database` 归 `SeaOrmPlugin`，`fly.accounts` 归 `FlyAccountPlugin::seaorm`，两者都直接注册，预检执行它们的判定。缺省值留空的原因：
+`database.url` 没有默认值，`fly.accounts.totp_key` 在没有 `app.key` 可派生时同样必填，缺失或格式不对时进程直接退出，`config check` 预检同样报出，报错不回显配置值。`fly_tenant.seed_password` 也没有默认值，但只有 `db seed` 要它：不设时服务进程与其余命令照常运行，设了而不足 12 个字符时同样拒绝启动。`fly_tenant` 由 `#[derive(ConfigSection)]` 登记，预检总是读它；`database` 归 `SeaOrmPlugin`，`fly.accounts` 归 `FlyAccountPlugin::seaorm`，两者都直接注册，预检执行它们的判定。缺省值留空的原因：
 
 - 如果各进程各开一个默认文件，登录态、限流计数和订单会按进程分裂，而且不会报错。
 - 如果给种子密码设默认值，就等于在源码里写了真实凭据；把它做成每个进程的必填项，又会让服务进程一直带着一个用不到的凭据。

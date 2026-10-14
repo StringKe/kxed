@@ -8,9 +8,13 @@ use std::fmt;
 
 const NONCE_BYTES: usize = 12;
 
-/// AES-256-GCM 密钥。所有进程必须用同一把：一个进程写入的密钥另一个进程要能解开。
+/// AES-256-GCM 密钥。所有进程必须用同一组：一个进程写入的密钥另一个进程要能解开。
+/// 当前密钥加密，轮换前的旧密钥只用于解开旧密文。
 #[derive(Clone)]
-pub struct TotpKey(Aes256Gcm);
+pub struct TotpKey {
+    current: Aes256Gcm,
+    previous: Vec<Aes256Gcm>,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct InvalidTotpKey;
@@ -31,7 +35,16 @@ impl fmt::Debug for TotpKey {
 
 impl TotpKey {
     pub fn new(key: [u8; 32]) -> Self {
-        Self(Aes256Gcm::new(&key.into()))
+        Self {
+            current: Aes256Gcm::new(&key.into()),
+            previous: Vec::new(),
+        }
+    }
+
+    /// 轮换前用过的密钥：旧密文照常解开，第二因素校验通过时按当前密钥重新加密写回。
+    pub fn with_previous(mut self, key: [u8; 32]) -> Self {
+        self.previous.push(Aes256Gcm::new(&key.into()));
+        self
     }
 
     /// `key` 是 64 个十六进制字符（32 字节）。
@@ -49,27 +62,45 @@ impl TotpKey {
             msg: plaintext,
             aad: aad.as_bytes(),
         };
-        let ciphertext = self.0.encrypt(&nonce_bytes.into(), payload).ok()?;
+        let ciphertext = self.current.encrypt(&nonce_bytes.into(), payload).ok()?;
         let mut sealed = nonce_bytes.to_vec();
         sealed.extend(ciphertext);
         Some(const_hex::encode(sealed))
     }
 
-    /// 格式不对、密钥不对或 AAD 不符时返回 `None`。
+    /// 依次用当前与旧密钥解开；格式不对、没有一把密钥对得上或 AAD 不符时返回 `None`。
     pub(super) fn open(&self, user: i64, sealed: &str) -> Option<Vec<u8>> {
-        let bytes = const_hex::decode(sealed).ok()?;
-        if bytes.len() <= NONCE_BYTES {
+        std::iter::once(&self.current)
+            .chain(&self.previous)
+            .find_map(|key| open_with(key, user, sealed))
+    }
+
+    /// 只有旧密钥解得开的密文返回按当前密钥重新加密的结果，其余返回 `None`。
+    pub(super) fn reseal(&self, user: i64, sealed: &str) -> Option<String> {
+        if open_with(&self.current, user, sealed).is_some() {
             return None;
         }
-        let (nonce, ciphertext) = bytes.split_at(NONCE_BYTES);
-        let nonce = <[u8; NONCE_BYTES]>::try_from(nonce).ok()?;
-        let aad = associated_data(user);
-        let payload = Payload {
-            msg: ciphertext,
-            aad: aad.as_bytes(),
-        };
-        self.0.decrypt(&nonce.into(), payload).ok()
+        let plaintext = self
+            .previous
+            .iter()
+            .find_map(|key| open_with(key, user, sealed))?;
+        self.seal(user, &plaintext)
     }
+}
+
+fn open_with(key: &Aes256Gcm, user: i64, sealed: &str) -> Option<Vec<u8>> {
+    let bytes = const_hex::decode(sealed).ok()?;
+    if bytes.len() <= NONCE_BYTES {
+        return None;
+    }
+    let (nonce, ciphertext) = bytes.split_at(NONCE_BYTES);
+    let nonce = <[u8; NONCE_BYTES]>::try_from(nonce).ok()?;
+    let aad = associated_data(user);
+    let payload = Payload {
+        msg: ciphertext,
+        aad: aad.as_bytes(),
+    };
+    key.decrypt(&nonce.into(), payload).ok()
 }
 
 fn associated_data(user: i64) -> String {
@@ -94,6 +125,24 @@ mod tests {
         tampered[last] ^= 1;
         assert_eq!(key.open(1001, &const_hex::encode(tampered)), None);
         assert_eq!(key.open(1001, "zz"), None);
+    }
+
+    #[test]
+    fn previous_keys_open_old_secrets_and_reseal_them_under_the_current_key() {
+        let old = TotpKey::new([1; 32]);
+        let sealed = old.seal(1001, b"totp-secret").unwrap();
+        let rotated = TotpKey::new([2; 32]).with_previous([1; 32]);
+        assert_eq!(rotated.open(1001, &sealed).unwrap(), b"totp-secret");
+        let fresh = rotated
+            .reseal(1001, &sealed)
+            .expect("an old secret is resealed");
+        assert_eq!(rotated.reseal(1001, &fresh), None);
+        assert_eq!(
+            TotpKey::new([2; 32]).open(1001, &fresh).unwrap(),
+            b"totp-secret"
+        );
+        assert_eq!(TotpKey::new([2; 32]).open(1001, &sealed), None);
+        assert_eq!(rotated.reseal(1002, &sealed), None);
     }
 
     #[test]

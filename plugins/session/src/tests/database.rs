@@ -14,6 +14,12 @@ fn harness() -> PluginHarness {
         .plugin(SessionPlugin::new())
 }
 
+/// 「记住我」的持久期限经数据库 store 往返后仍在，后续保存不缩回缺省期限。
+#[tokio::test]
+async fn the_database_backend_keeps_a_persistent_lifetime() {
+    super::keys::keeps_persistent_lifetime(harness).await;
+}
+
 /// 只改配置就换成数据库 session：start 时建表，内存 SQLite 按进程内 store 判定。
 #[tokio::test]
 async fn the_database_backend_creates_its_table_on_the_seaorm_connection() {

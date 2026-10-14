@@ -175,7 +175,7 @@ async fn main() -> kxed::Result<()> {
 
 `AuthPlugin` does three things: it recognizes the token in the `Authorization: Bearer` header and puts the identity into the request, rejects requests without an identity according to the path policy, and publishes `AuthSessions`, which issues and revokes tokens.
 
-The account table and password hashes belong to the application: the plugin only provides `PasswordVerifier` to check Argon2id hashes, and on every authentication calls the `AuthSessionValidator` the application implements to confirm the account is still valid, so deleting an account invalidates its tokens immediately.
+The account table and password hashes belong to the application: the plugin provides `PasswordVerifier` to hash and check Argon2id passwords, and on every authentication calls the `AuthSessionValidator` the application implements to confirm the account is still valid, so deleting an account invalidates its tokens immediately.
 
 `login` passes a missing account to `verify_or_placeholder` as `None`: the plugin runs one Argon2id computation of the same cost with the parameters of the most recently verified real hash and returns false, so the application keeps no placeholder hash of its own. It answers unknown names with the same 401 as a wrong password: neither the response, the latency nor the 503 when verification slots are full reveals which names exist. The exception is the time before the first real verification in the process: the placeholder then runs with the Argon2 default parameters, so if the application uses higher hash parameters the two cases take different time.
 
@@ -214,7 +214,9 @@ reports
 
 ## Generating password hashes
 
-The password hash in the code was generated beforehand. Generate your own with `kxed::plugins::auth::argon2`, re-exported by the facade: import `Argon2` and `PasswordHasher` and call `Argon2::default().hash_password(password.as_bytes())?.to_string()`; the default parameters are the `m=19456,t=2,p=1` in the hash, and a new random salt is generated every time.
+The password hash in the code was generated beforehand. On sign-up and password change, generate it with `PasswordVerifier::hash`: `ctx.require_state::<PasswordVerifier>()?.hash(SecretString::from(password)).await?` returns the PHC string with the `auth.password.hash_*` parameters (`m=19456,t=2,p=1` by default) and a new random salt, computed on a managed blocking task instead of an async worker.
+
+With cookie login (`AuthSessions::login`), pass the login form's "remember me" checkbox as `LoginOptions { remember, ..LoginOptions::default() }`; the auth record and the cookie then last `auth.stateful.remember_lifetime`. Token issuance does not accept it.
 
 ## Account ids and token storage
 

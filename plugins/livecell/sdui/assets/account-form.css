@@ -54,6 +54,22 @@
   color: var(--kxed-danger-text);
 }
 
+.kxed-account-check {
+  display: flex;
+  align-items: center;
+  gap: var(--kxed-space-2);
+  font-weight: var(--kxed-font-weight-regular);
+}
+
+.kxed-account-check input {
+  width: 1rem;
+  min-height: 0;
+  height: 1rem;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--kxed-primary);
+}
+
 .kxed-account-field-error {
   color: var(--kxed-danger-text);
   font-size: var(--kxed-font-size-xs);

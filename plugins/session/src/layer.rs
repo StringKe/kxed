@@ -1,8 +1,8 @@
+use crate::cookie_keys::{CookieKeys, Reissuer};
 use crate::metrics::EvictionCounters;
 use crate::rotation::{self, Protection, RotatedCookie};
-use crate::{CookieProtection, SessionBackend, SessionConfig, SessionMetrics, SessionRecords};
+use crate::{SessionBackend, SessionConfig, SessionMetrics, SessionRecords};
 use kxed_core::plugin::{PluginError, PluginResult, PublicHttpGraphs};
-use tower_sessions::cookie::Key;
 use tower_sessions::SessionManagerLayer;
 
 pub(crate) type HttpTransform =
@@ -14,9 +14,11 @@ pub(crate) struct InstalledStore {
     pub(crate) metrics: SessionMetrics,
 }
 
+/// `keys` 是 [`crate::cookie_keys::resolve`] 的结果，明文模式为 `None`。
 pub(crate) fn build_transform(
     backend: impl SessionBackend,
     config: &SessionConfig,
+    keys: Option<CookieKeys>,
     evicted: EvictionCounters,
 ) -> PluginResult<InstalledStore> {
     let metrics = SessionMetrics::new(evicted);
@@ -39,23 +41,25 @@ pub(crate) fn build_transform(
         layer = layer.with_domain(domain.clone());
     }
 
-    let rotated = |protection| RotatedCookie::new(&config.cookie, protection);
-    let transform: HttpTransform = match &config.cookie.protection {
-        CookieProtection::Plaintext => {
+    let rotated = |protection| RotatedCookie::new(config, protection);
+    let transform: HttpTransform = match keys {
+        None => {
             let cookie = rotated(Protection::Plaintext);
-            Box::new(move |graphs| rotation::around(graphs, layer, cookie))
+            Box::new(move |graphs| rotation::around(graphs, layer, cookie, None))
         }
-        CookieProtection::Signed { key_base64 } => {
-            let key = decode_key(key_base64)?;
-            let cookie = rotated(Protection::Signed(key.clone()));
-            let layer = layer.with_signed(key);
-            Box::new(move |graphs| rotation::around(graphs, layer, cookie))
-        }
-        CookieProtection::Private { key_base64 } => {
-            let key = decode_key(key_base64)?;
+        Some(keys) if keys.private => {
+            let key = keys.current.clone();
             let cookie = rotated(Protection::Private(key.clone()));
             let layer = layer.with_private(key);
-            Box::new(move |graphs| rotation::around(graphs, layer, cookie))
+            let reissuer = Reissuer::new(&config.cookie.name, keys);
+            Box::new(move |graphs| rotation::around(graphs, layer, cookie, reissuer))
+        }
+        Some(keys) => {
+            let key = keys.current.clone();
+            let cookie = rotated(Protection::Signed(key.clone()));
+            let layer = layer.with_signed(key);
+            let reissuer = Reissuer::new(&config.cookie.name, keys);
+            Box::new(move |graphs| rotation::around(graphs, layer, cookie, reissuer))
         }
     };
     Ok(InstalledStore {
@@ -63,12 +67,4 @@ pub(crate) fn build_transform(
         handle,
         metrics,
     })
-}
-
-fn decode_key(secret: &kxed_core::SecretString) -> PluginResult<Key> {
-    crate::config::cookie::decode_key(secret).map_err(|_| session_key_error())
-}
-
-fn session_key_error() -> PluginError {
-    PluginError::message("session cookie protection key must be valid base64 for at least 64 bytes")
 }

@@ -16,7 +16,16 @@
 
 ## 密钥派生
 
-每把主密钥用 BLAKE3 `derive_key` 按用途派生三份：AES-256-GCM 加密子密钥、BLAKE3 keyed hash 签名子密钥、4 字节密钥编号。主密钥不保留在内存里；加密与签名用不同子密钥，一种用途的输出不帮助伪造另一种。
+每把主密钥用 BLAKE3 `derive_key` 按用途派生四份：AES-256-GCM 加密子密钥、BLAKE3 keyed hash 签名子密钥、4 字节密钥编号与派生根。主密钥不保留在内存里；加密与签名用不同子密钥，一种用途的输出不帮助伪造另一种。
+
+`AppKey::derive(purpose, out)` 用派生根做 BLAKE3 keyed XOF，按用途名给其他组件派生任意长度的子密钥；`AppConfig::keys()` 按 `app.key`、`app.previous_keys` 的顺序列出主密钥，组件用第一把的派生结果签发、用全部派生结果验证。框架内的用途：
+
+| 用途名 | 长度 | 使用方 | 显式覆盖 |
+| --- | --- | --- | --- |
+| `session cookie` | 64 字节 | session cookie 的 `signed` 与 `private` 保护 | `session.cookie.protection.key_base64` |
+| `fly totp` | 32 字节 | Fly 账户 TOTP 密钥的落库加密 | `fly.accounts.totp_key` |
+
+显式覆盖的键写了值时只用它，不再从 `app.key` 派生；不写时随 `app.key` 一起轮换。
 
 ## 格式
 
@@ -37,6 +46,8 @@ MAC 输入的每个字段带 8 字节长度前缀，并以用途域名开头（`
 1. 新 key 写进 `app.key`，旧 key 移进 `app.previous_keys`，全部进程滚动重启。
 2. 等旧 token、旧签名 URL 与旧 cookie 过期，或把需要长期保存的密文用新 key 重新加密。
 3. 从 `app.previous_keys` 删掉旧 key。删掉之后它签发与加密的内容一律验不过、解不开。
+
+从 `app.key` 派生子密钥的组件随同一组键轮换：session cookie 用旧 key 验过后在同一响应里按新 key 重签下发，登录态不中断；Fly 账户的 TOTP 密钥在本人下一次通过第二因素时按新 key 重新加密写回，第 3 步删掉旧 key 后，期间没有登录过的账户由运维 `fly totp reset` 后让用户重新绑定。
 
 ## 失败语义
 

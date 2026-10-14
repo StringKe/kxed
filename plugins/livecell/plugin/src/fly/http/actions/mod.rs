@@ -24,6 +24,9 @@ struct Pending {
     expires_at: i64,
     #[serde(default)]
     verified: bool,
+    /// 登录页勾选的「记住我」，挑战通过后建立登录时沿用。
+    #[serde(default)]
+    remember: bool,
 }
 
 impl Pending {
@@ -82,6 +85,7 @@ pub(super) async fn login(
     PostedForm(fields): PostedForm,
 ) -> Result<Response, Failure> {
     forms::verify(&session, &fields).await?;
+    let remember = fields.remember.is_some();
     let limit = accounts.installed()?.config.max_credential_bytes;
     let credentials = (|| {
         Ok::<_, Failure>((
@@ -104,6 +108,7 @@ pub(super) async fn login(
                 &accounts,
                 &session,
                 fields.username.as_deref().unwrap_or(""),
+                remember,
                 Some(error),
             )
             .await
@@ -111,7 +116,7 @@ pub(super) async fn login(
     };
     match login {
         AccountLogin::Authenticated(principal) => {
-            establish(&accounts, &session, principal).await?;
+            establish(&accounts, &session, principal, remember).await?;
             Ok(redirect(&accounts.home(None)))
         }
         AccountLogin::Challenge(challenge) => {
@@ -128,6 +133,7 @@ pub(super) async fn login(
                         expires_at: time::OffsetDateTime::now_utc().unix_timestamp()
                             + accounts.installed()?.config.challenge_ttl.as_secs() as i64,
                         verified: false,
+                        remember,
                     },
                 )
                 .await?;
@@ -165,7 +171,8 @@ pub(super) async fn challenge(
             }
         }
     };
-    if let Err(failure) = establish(&accounts, &session, principal.clone()).await {
+    if let Err(failure) = establish(&accounts, &session, principal.clone(), pending.remember).await
+    {
         // 代码已被 service 消费；认证记录没写成时保留已通过的挑战，重试不再消耗新的代码。
         let verified = Pending {
             subject: principal.subject,
@@ -191,6 +198,7 @@ async fn establish(
     accounts: &FlyAccounts,
     session: &Session,
     principal: AccountPrincipal,
+    remember: bool,
 ) -> Result<(), Failure> {
     let auth = &accounts.installed()?.auth;
     validate_principal(&principal, auth.guard())?;
@@ -199,6 +207,7 @@ async fn establish(
         AuthPrincipal::new(principal.subject).with_security_stamp(principal.security_stamp),
         LoginOptions {
             device: "browser".to_owned(),
+            remember,
             ..LoginOptions::default()
         },
     )

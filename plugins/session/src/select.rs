@@ -1,3 +1,4 @@
+use crate::cookie_keys::CookieKeys;
 use crate::layer::{build_transform, InstalledStore};
 use crate::{SessionBackendKind, SessionConfig, SessionStoreLocality};
 use kxed_core::plugin::{PluginError, PluginResult, PluginRun, ProcessLocalProbe};
@@ -82,25 +83,27 @@ pub(crate) async fn install(
     choice: Choice,
     ctx: &PluginRun,
     config: &SessionConfig,
+    keys: Option<CookieKeys>,
 ) -> PluginResult<InstalledStore> {
     match choice {
-        Choice::Memory => install_memory(config),
+        Choice::Memory => install_memory(config, keys),
         #[cfg(feature = "redis")]
         Choice::Redis => {
             let pool = ctx.require_state::<kxed_plugin_redis::RedisPool>()?;
             build_transform(
                 crate::RedisStore::new(pool.as_ref().clone()),
                 config,
+                keys,
                 Default::default(),
             )
         }
         #[cfg(not(feature = "redis"))]
         Choice::Redis => Err(redis_missing()),
         #[cfg(feature = "storage-sql")]
-        Choice::Database(_) => install_database(ctx, config).await,
+        Choice::Database(_) => install_database(ctx, config, keys).await,
         #[cfg(not(feature = "storage-sql"))]
         Choice::Database(_) => {
-            let _ = ctx;
+            let _ = (ctx, keys);
             Err(database_missing())
         }
     }
@@ -111,6 +114,7 @@ pub(crate) async fn install(
 pub(crate) async fn install_database(
     ctx: &PluginRun,
     config: &SessionConfig,
+    keys: Option<CookieKeys>,
 ) -> PluginResult<InstalledStore> {
     let database = ctx.require_state::<sea_orm::DatabaseConnection>()?;
     crate::SqlSessionStore::migrate(&database)
@@ -119,7 +123,7 @@ pub(crate) async fn install_database(
     let store = crate::SqlSessionStore::new((*database).clone())
         .await
         .map_err(|error| PluginError::context("session store", error))?;
-    build_transform(store, config, Default::default())
+    build_transform(store, config, keys, Default::default())
 }
 
 fn redis_missing() -> PluginError {
@@ -138,11 +142,14 @@ fn database_missing() -> PluginError {
     })
 }
 
-fn install_memory(config: &SessionConfig) -> PluginResult<InstalledStore> {
+fn install_memory(
+    config: &SessionConfig,
+    keys: Option<CookieKeys>,
+) -> PluginResult<InstalledStore> {
     let store = crate::MokaStore::new(
         config.memory.max_capacity,
         config.memory.anonymous_max_capacity,
     );
     let evicted = store.eviction_counters();
-    build_transform(store, config, evicted)
+    build_transform(store, config, keys, evicted)
 }

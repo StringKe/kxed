@@ -4,14 +4,14 @@
 #[cfg_attr(docsrs, doc(cfg(feature = "auth")))]
 pub mod auth {
     pub use kxed_plugin_auth::{
-        argon2, install_crypto_provider, jsonwebtoken, AnonymousPaths, AnonymousRule, AuthAudit,
-        AuthCapability, AuthConfig, AuthError, AuthGuard, AuthGuardConfig, AuthGuards, AuthKind,
-        AuthMetrics, AuthOutcome, AuthPlugin, AuthPolicy, AuthPrincipal, AuthSessionInfo,
-        AuthSessionValidator, AuthSessions, AuthStore, GuardPathConfig, IdentityClaimConfig,
-        IssuedToken, JwtAlgorithm, JwtConfig, JwtKeyConfig, JwtKeyMaterial, LoginOptions,
-        LoginPolicy, MemoryAuthStore, PasswordConfig, PasswordVerifier, PasswordVerifyError,
-        RevokeScope, SharedAuthStore, StatefulAuthConfig, StoredAuthSession, TokenScope,
-        UnavailableCause,
+        argon2, hash_recovery_code, install_crypto_provider, jsonwebtoken, recovery_codes,
+        verify_recovery_code, AnonymousPaths, AnonymousRule, AuthAudit, AuthCapability, AuthConfig,
+        AuthError, AuthGuard, AuthGuardConfig, AuthGuards, AuthKind, AuthMetrics, AuthOutcome,
+        AuthPlugin, AuthPolicy, AuthPrincipal, AuthSessionInfo, AuthSessionValidator, AuthSessions,
+        AuthStore, GuardPathConfig, IdentityClaimConfig, IssuedToken, JwtAlgorithm, JwtConfig,
+        JwtKeyConfig, JwtKeyMaterial, LoginOptions, LoginPolicy, MemoryAuthStore, PasswordConfig,
+        PasswordVerifier, PasswordVerifyError, RevokeScope, SharedAuthStore, StatefulAuthConfig,
+        StoredAuthSession, TokenScope, TotpError, TotpSecret, UnavailableCause, TOTP_STEP_SECONDS,
     };
     #[cfg(any(
         feature = "auth-sqlite",
@@ -236,13 +236,13 @@ pub mod session {
     pub use kxed_plugin_session::SqlSessionStore;
     pub use kxed_plugin_session::{
         clear_authenticated, csrf_token, cycle_id_keep_old, is_authenticated, mark_authenticated,
-        tower_sessions, verify_csrf, CookieProtection, CsrfError, CsrfToken, Expiry, LoadedRecord,
-        MokaStore, ParseSessionKeyError, RequireCsrfHeader, SameSiteConfig, Session,
+        persist_until, tower_sessions, verify_csrf, CookieProtection, CsrfError, CsrfToken, Expiry,
+        LoadedRecord, MokaStore, ParseSessionKeyError, RequireCsrfHeader, SameSiteConfig, Session,
         SessionAnonymousConfig, SessionBackend, SessionBackendKind, SessionCapability,
         SessionClass, SessionConfig, SessionCookieConfig, SessionError, SessionExpiry, SessionKey,
         SessionMemoryConfig, SessionMetrics, SessionPlugin, SessionRecords, SessionStore,
         SessionStoreHandle, SessionStoreLocality, SessionStoreScope, StoredRecord,
-        AUTHENTICATED_KEY, CSRF_HEADER, CSRF_SESSION_KEY,
+        AUTHENTICATED_KEY, CSRF_HEADER, CSRF_SESSION_KEY, PERSIST_UNTIL_KEY,
     };
 }
 

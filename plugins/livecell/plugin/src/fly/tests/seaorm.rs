@@ -82,6 +82,11 @@ async fn a_missing_seaorm_plugin_or_totp_key_fails_the_check_and_start_alike() {
     assert!(checked.contains("64 hexadecimal"), "{checked}");
     assert!(!checked.contains("not-a-hex-secret"), "{checked}");
     preflight(&key, seaorm()).expect("SeaOrmPlugin and a valid key pass");
+    let app_key = format!("{}AQ==", "AQEB".repeat(21));
+    preflight(&[("app.key", app_key.as_str())], seaorm())
+        .expect("without totp_key the TOTP key is derived from app.key");
+    let orphan = [("fly.accounts.totp_previous_keys", TOTP_KEY)];
+    assert!(preflight(&orphan, seaorm()).is_err());
 }
 
 /// `panels` 拿到的账户句柄已经接上自建的 service：开户、加成员与按租户读角色都可用，Auth 的授权来源判的就是成员角色。

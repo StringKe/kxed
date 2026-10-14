@@ -77,6 +77,10 @@ pub const TARGETS: &[(&str, Entry)] = &[
         "seaorm_keyset_cursor",
         kxed_plugin_seaorm::fuzz_entry::keyset_cursor,
     ),
+    (
+        "session_cookie_reissue",
+        kxed_plugin_session::fuzz_entry::reissue,
+    ),
     ("session_record", session::session_record),
     ("task_control_wire", kxed_task::fuzz_entry::control_wire),
     ("task_cron_and_ids", kxed_task::fuzz_entry::cron_and_ids),
@@ -106,6 +110,11 @@ pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
         kxed_core::crypto::fuzz_entry::seeds()
             .into_iter()
             .map(|seed| ("app_signed_token", seed)),
+    );
+    seeds.extend(
+        kxed_plugin_session::fuzz_entry::seeds()
+            .into_iter()
+            .map(|seed| ("session_cookie_reissue", seed)),
     );
     seeds
 }

@@ -162,6 +162,42 @@ fn environment_keys_override_config_files_and_previous_keys_take_a_comma_list() 
 }
 
 #[test]
+fn derived_subkeys_depend_on_the_key_and_the_purpose_and_follow_rotation_order() {
+    let derive = |byte: u8, purpose: &str| {
+        let mut out = [0u8; 64];
+        AppKey::from_bytes(&[byte; MIN_APP_KEY_BYTES])
+            .unwrap()
+            .derive(purpose, &mut out);
+        out
+    };
+    assert_eq!(derive(1, "session cookie"), derive(1, "session cookie"));
+    assert_ne!(derive(1, "session cookie"), derive(1, "fly totp"));
+    assert_ne!(derive(1, "session cookie"), derive(2, "session cookie"));
+    let repository = ConfigLoader::testing()
+        .with_override("app.key", encoded(2))
+        .unwrap()
+        .with_override("app.previous_keys", vec![encoded(1)])
+        .unwrap()
+        .load()
+        .unwrap();
+    let config = repository.config::<AppConfig>().unwrap();
+    let derived: Vec<_> = config
+        .keys()
+        .map(|key| {
+            let mut out = [0u8; 64];
+            key.derive("session cookie", &mut out);
+            out
+        })
+        .collect();
+    assert_eq!(
+        derived,
+        [derive(2, "session cookie"), derive(1, "session cookie")]
+    );
+    let empty = ConfigLoader::testing().load().unwrap();
+    assert_eq!(empty.config::<AppConfig>().unwrap().keys().count(), 0);
+}
+
+#[test]
 fn app_keys_are_registered_as_cluster_consistent_secrets() {
     let check = crate::section_checks()
         .into_iter()

@@ -7,6 +7,7 @@ mod csrf;
 #[cfg(feature = "storage-sqlite")]
 mod database;
 mod http;
+mod keys;
 mod limits;
 mod metrics;
 #[cfg(feature = "redis")]

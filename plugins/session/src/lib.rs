@@ -9,6 +9,7 @@ mod backend;
 mod class;
 mod commands;
 mod config;
+mod cookie_keys;
 mod csrf;
 mod error;
 mod failure;
@@ -29,11 +30,17 @@ mod store;
 mod topology;
 
 pub use backend::{LoadedRecord, SessionBackend, SessionClass, StoredRecord};
-pub use class::{clear_authenticated, is_authenticated, mark_authenticated, AUTHENTICATED_KEY};
+pub use class::{
+    clear_authenticated, is_authenticated, mark_authenticated, persist_until, AUTHENTICATED_KEY,
+    PERSIST_UNTIL_KEY,
+};
 pub use config::{
     CookieProtection, SameSiteConfig, SessionAnonymousConfig, SessionBackendKind, SessionConfig,
     SessionCookieConfig, SessionExpiry, SessionMemoryConfig,
 };
+#[cfg(feature = "fuzz")]
+#[doc(hidden)]
+pub use cookie_keys::fuzz_entry;
 pub use csrf::{
     csrf_token, verify_csrf, CsrfError, CsrfToken, RequireCsrfHeader, CSRF_HEADER, CSRF_SESSION_KEY,
 };

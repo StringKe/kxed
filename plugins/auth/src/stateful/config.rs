@@ -14,6 +14,9 @@ pub struct StatefulAuthConfig {
     pub session_lifetime: Duration,
     #[serde(with = "humantime_serde")]
     pub session_idle: Duration,
+    /// 「记住我」登录的 cookie 认证记录有效期，期间不按 `session_idle` 闲置过期，浏览器重启后仍保持登录。
+    #[serde(with = "humantime_serde")]
+    pub remember_lifetime: Duration,
     pub max_sessions_per_subject: usize,
     #[serde(with = "humantime_serde")]
     pub operation_timeout: Duration,
@@ -33,6 +36,7 @@ impl Default for StatefulAuthConfig {
             token_lifetime: Duration::from_secs(604_800),
             session_lifetime: Duration::from_secs(86_400),
             session_idle: Duration::from_secs(1_800),
+            remember_lifetime: Duration::from_secs(2_592_000),
             max_sessions_per_subject: 64,
             operation_timeout: Duration::from_secs(5),
             cleanup_interval: Duration::from_secs(300),
@@ -68,6 +72,12 @@ impl StatefulAuthConfig {
             self.session_lifetime,
         )?;
         range(
+            "stateful.remember_lifetime",
+            self.remember_lifetime,
+            self.session_lifetime,
+            MAX_LIFETIME,
+        )?;
+        range(
             "stateful.operation_timeout",
             self.operation_timeout,
             second,
@@ -89,6 +99,7 @@ impl StatefulAuthConfig {
         whole_seconds("stateful.token_lifetime", self.token_lifetime)?;
         whole_seconds("stateful.session_lifetime", self.session_lifetime)?;
         whole_seconds("stateful.session_idle", self.session_idle)?;
+        whole_seconds("stateful.remember_lifetime", self.remember_lifetime)?;
         whole_seconds("stateful.revoked_retention", self.revoked_retention)?;
         if !(1..=1_024).contains(&self.max_sessions_per_subject)
             || !(1..=10_000).contains(&self.cleanup_batch_size)

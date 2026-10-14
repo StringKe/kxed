@@ -31,6 +31,7 @@ pub(crate) async fn password(window: Duration) -> Result<Report, String> {
         ("auth.password.max_concurrency", json!(CONCURRENCY)),
         ("auth.password.max_memory_kib", json!(MEMORY_KIB)),
         ("auth.password.max_iterations", json!(ITERATIONS)),
+        ("auth.password.hash_memory_kib", json!(MEMORY_KIB)),
     ])?;
     let mut manager = PluginManager::new();
     manager

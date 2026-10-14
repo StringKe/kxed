@@ -1,10 +1,11 @@
-//! `FlyAccountPlugin::seaorm` 一个入口接好 Fly 账户：start 时用 `SeaOrmPlugin` 已发布的连接与 `fly.accounts.totp_key`
-//! 构造 `SeaOrmAccountService`，再交给 `panels` 回调注册 Panel 与业务 Resource。应用不再手写建池闭包。
+//! `FlyAccountPlugin::seaorm` 一个入口接好 Fly 账户：start 时用 `SeaOrmPlugin` 已发布的连接与 TOTP 加密密钥
+//! （`fly.accounts.totp_key`，缺省从 `app.key` 派生）构造 `SeaOrmAccountService`，再交给 `panels` 回调注册 Panel 与业务 Resource。
 
 use super::config::TOTP_KEY_RULE;
 use super::{FlyAccountConfig, FlyAccountPlugin, FlyAccounts, FlyDatabaseAccountPlugin};
+use kxed_core::crypto::AppConfig;
 use kxed_core::plugin::{PluginError, PluginResult, PluginRun};
-use kxed_core::ExposeSecret;
+use kxed_core::{ExposeSecret, SecretString};
 use kxed_livecell_fly::seaorm::account::TotpKey;
 use kxed_livecell_fly::seaorm::SeaOrmAccountService;
 use kxed_plugin_seaorm::sea_orm::DatabaseConnection;
@@ -41,21 +42,41 @@ impl FlyAccountPlugin {
     }
 }
 
-/// 预检与 start 同一个判定：缺 `totp_key` 时两处给出同一条报错。
-pub(super) fn totp_key(config: &FlyAccountConfig) -> PluginResult<TotpKey> {
-    let missing = || {
-        PluginError::config(format!(
-            "FlyAccountPlugin::seaorm requires fly.accounts.totp_key ({TOTP_KEY_RULE}; KXED__FLY__ACCOUNTS__TOTP_KEY)"
-        ))
+/// `AppKey::derive` 的用途名；改动它等于换掉全部已保存 TOTP 密钥的加密密钥。
+const DERIVED_PURPOSE: &str = "fly totp";
+
+/// 预检与 start 同一个判定：显式 `totp_key` 优先，否则从 `app.key` 派生；两者都没有时两处给出同一条报错。
+pub(super) fn totp_key(config: &FlyAccountConfig, app: &AppConfig) -> PluginResult<TotpKey> {
+    let Some(explicit) = &config.totp_key else {
+        let mut keys = app.keys().map(|key| {
+            let mut bytes = [0u8; 32];
+            key.derive(DERIVED_PURPOSE, &mut bytes);
+            bytes
+        });
+        let current = keys.next().ok_or_else(|| {
+            PluginError::config(
+                "FlyAccountPlugin::seaorm needs a key to encrypt TOTP secrets: set app.key (KXED__APP__KEY, the TOTP key is derived from it) or fly.accounts.totp_key (KXED__FLY__ACCOUNTS__TOTP_KEY)",
+            )
+        })?;
+        return Ok(keys.fold(TotpKey::new(current), TotpKey::with_previous));
     };
-    let key = config.totp_key.as_ref().ok_or_else(missing)?;
-    TotpKey::from_hex(key.expose_secret()).map_err(|_| PluginError::config(TOTP_KEY_RULE))
+    let hex = |secret: &SecretString| {
+        TotpKey::from_hex(secret.expose_secret()).map_err(|_| PluginError::config(TOTP_KEY_RULE))
+    };
+    let mut key = hex(explicit)?;
+    for previous in &config.totp_previous_keys {
+        let mut bytes = [0u8; 32];
+        const_hex::decode_to_slice(previous.expose_secret(), &mut bytes)
+            .map_err(|_| PluginError::config(TOTP_KEY_RULE))?;
+        key = key.with_previous(bytes);
+    }
+    Ok(key)
 }
 
 /// 连接只在 `SeaOrmPlugin` start 之后存在，所以 service 在这里才构造并填进账户句柄。
 pub(super) fn install_service(accounts: &FlyAccounts, context: &PluginRun) -> PluginResult {
     let config = context.config::<FlyAccountConfig>()?;
-    let key = totp_key(&config)?;
+    let key = totp_key(&config, &*context.config::<AppConfig>()?)?;
     let connection = context.require_state::<DatabaseConnection>()?;
     let service = SeaOrmAccountService::new((*connection).clone(), key, config.totp_issuer.clone())
         .map_err(|error| PluginError::config(format!("Fly account service: {error}")))?;

@@ -53,7 +53,7 @@ facade 是便利面。根路径只放 `App`、`AppCtx`、`AppErr`、`Result`、`
 - Presence：`PresenceStartError`、`PresenceShutdownError`、`TopicMembersError`、`BroadcastError`
 - Fabric 交给 Presence 适配：`UserPushError`
 - Security：`SecurityReject`、`RateLimitError`
-- plugin：`ObjectStoreError`、`AuthError`、`PasswordVerifyError`、`AuthorizationError`、`CsrfError`、`CacheError`、`SearchError`、`NotifyError`、`RollbackError`、`OutboundErr`
+- plugin：`ObjectStoreError`、`AuthError`、`PasswordVerifyError`、`TotpError`、`AuthorizationError`、`CsrfError`、`CacheError`、`SearchError`、`NotifyError`、`RollbackError`、`OutboundErr`
 - Livecell：`DocumentError`、`I18nError`（`kxed-livecell`）、`AssetDirError`、`AddressError`、`MountError`（应用的页面注册与 Fly 路由表返回它）
 - i18n：`I18nError`（`kxed-i18n`）
 - Fly：`AccountError`、`StoreError`

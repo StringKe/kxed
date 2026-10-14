@@ -39,6 +39,22 @@ async fn body(response: Response) -> String {
     String::from_utf8(bytes.to_vec()).unwrap()
 }
 
+/// 「记住我」的持久期限经 Redis store 往返后仍在；只写本用例新建的 session 键，键随 session 到期。
+#[tokio::test]
+#[ignore = "requires KXED_TEST_SESSION_REDIS_URL pointing to a dedicated Redis or Valkey"]
+async fn redis_sessions_keep_a_persistent_lifetime() {
+    let url = std::env::var("KXED_TEST_SESSION_REDIS_URL")
+        .expect("set KXED_TEST_SESSION_REDIS_URL to a dedicated Redis or Valkey");
+    super::keys::keeps_persistent_lifetime(|| {
+        PluginHarness::new()
+            .config_override("redis.url", url.clone())
+            .plugin(RedisPlugin::new())
+            .config_override("session.backend", "redis")
+            .plugin(SessionPlugin::new())
+    })
+    .await;
+}
+
 /// 经官方 Redis pool 签发、读回并限界 session；只写本用例新建的 session 键，键随 session 到期。
 #[tokio::test]
 #[ignore = "requires KXED_TEST_SESSION_REDIS_URL pointing to a dedicated Redis or Valkey"]

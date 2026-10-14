@@ -19,6 +19,8 @@ mod reads;
 mod rebind;
 #[cfg(feature = "session")]
 mod rebind_fixtures;
+#[cfg(feature = "session")]
+mod remember;
 #[cfg(feature = "storage-sqlite")]
 mod renew;
 #[cfg(feature = "session")]

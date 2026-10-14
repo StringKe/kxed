@@ -879,9 +879,9 @@ async fn mount(&mut self, context: &mut MountContext<'_>) -> LiveResult {
 
 ## 认证表单
 
-这里的组件只负责呈现。用户名、密码和可选 TOTP 的业务流程由应用或 Fly 提供。`LoginForm` 给出 username、password 与 remember 三个字段，autocomplete 分别是 `username` 与 `current-password`。密码走 `TextInput::password()`，因此默认敏感：值不进 `data-livecell-store` 快照，重挂后为空。
+这里的组件只负责呈现。用户名、密码和可选 TOTP 的业务流程由应用或 Fly 提供。`LoginForm` 给出 username、password 与 remember 三个字段，autocomplete 分别是 `username` 与 `current-password`。密码走 `TextInput::password()`，因此默认敏感：值不进 `data-livecell-store` 快照，重挂后为空。remember 字段由提交 handler 交给 `kxed_plugin_auth::LoginOptions::remember`，见 [认证配置](AUTH.md#配置)。
 
-原生 HTTP 表单可以使用 `AccountPage`、`AccountForm` 和 `AccountInput`。页面按 builder 调用顺序组合内容与表单，生成标题、标签、错误或成功反馈，支持 `lang`、`class` 和应用自有 `style`。`document(csrf)` 把宿主提供的 token 写入每个 POST 表单；组件不生成或验证 token，也不建立 session。密码输入不回显值，不进入 Livecell 字段模型。`AccountInput::error` 把校验错误渲染在该输入下方，并以 `aria-invalid` 与 `aria-describedby` 关联。Fly host 使用这些通用组件，并显式附加自己的后台主题。页面自带 runtime 的 `tokens.css`，因此不经 Livecell 渲染也能读到 `--kxed-*` 主题变量。版式按 Ant 表单页：标签在输入框上方，错误文案紧贴输入框下方；多个表单之间用分隔线隔开，每个表单末尾的提交按钮左对齐；页面只有一个表单时，主色提交按钮撑满宽度。非主色提交按钮渲染成 `Color::Default` 描边按钮。
+原生 HTTP 表单可以使用 `AccountPage`、`AccountForm` 和 `AccountInput`。页面按 builder 调用顺序组合内容与表单，生成标题、标签、错误或成功反馈，支持 `lang`、`class` 和应用自有 `style`。`document(csrf)` 把宿主提供的 token 写入每个 POST 表单；组件不生成或验证 token，也不建立 session。密码输入不回显值，不进入 Livecell 字段模型。`AccountInput::checkbox(name, label, checked)` 是勾选项，勾选时提交 `name=1`。`AccountInput::error` 把校验错误渲染在该输入下方，并以 `aria-invalid` 与 `aria-describedby` 关联。Fly host 使用这些通用组件，并显式附加自己的后台主题。页面自带 runtime 的 `tokens.css`，因此不经 Livecell 渲染也能读到 `--kxed-*` 主题变量。版式按 Ant 表单页：标签在输入框上方，错误文案紧贴输入框下方；多个表单之间用分隔线隔开，每个表单末尾的提交按钮左对齐；页面只有一个表单时，主色提交按钮撑满宽度。非主色提交按钮渲染成 `Color::Default` 描边按钮。
 
 TOTP 分三个表单。
 

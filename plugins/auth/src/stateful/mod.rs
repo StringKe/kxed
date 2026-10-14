@@ -3,6 +3,7 @@ mod config;
 mod cookie;
 mod issuance;
 mod model;
+mod prepare;
 mod revoke_hook;
 pub mod store;
 mod token;
@@ -268,61 +269,6 @@ impl AuthSessions {
             .map_err(|_| {
                 AuthError::unavailable_by(UnavailableCause::ValidatorTimeout, &self.guard)
             })?
-    }
-
-    fn prepare(
-        &self,
-        principal: AuthPrincipal,
-        kind: AuthKind,
-        options: &LoginOptions,
-    ) -> Result<StoredAuthSession, AuthError> {
-        principal.validate(&self.guard, self.actor_id)?;
-        let max_lifetime = match kind {
-            AuthKind::Token => self.config.token_lifetime.as_secs(),
-            AuthKind::Session => self.config.session_lifetime.as_secs(),
-        };
-        let lifetime = options.lifetime_seconds.unwrap_or(max_lifetime);
-        let idle = options.idle_seconds.unwrap_or(match kind {
-            AuthKind::Token => 0,
-            AuthKind::Session => self.config.session_idle.as_secs().min(lifetime),
-        });
-        let mut abilities = std::collections::HashSet::new();
-        if lifetime == 0
-            || lifetime > max_lifetime
-            || idle > lifetime
-            || options.device.len() > 128
-            || options.device.bytes().any(|byte| byte.is_ascii_control())
-            || options.abilities.len() > 64
-            || options.abilities.iter().any(|ability| {
-                ability.is_empty()
-                    || ability.len() > 128
-                    || ability
-                        .bytes()
-                        .any(|byte| byte.is_ascii_whitespace() || byte.is_ascii_control())
-                    || !abilities.insert(ability)
-            })
-        {
-            return Err(AuthError::Invalid);
-        }
-        let now = now()?;
-        Ok(StoredAuthSession {
-            info: AuthSessionInfo {
-                id: token::random_id()?,
-                guard: self.guard.clone(),
-                subject: principal.subject.clone(),
-                tenant: principal.tenant.clone(),
-                kind,
-                device: options.device.clone(),
-                abilities: options.abilities.clone(),
-                created_at: now,
-                expires_at: now + lifetime as i64,
-                last_seen_at: now,
-                idle_seconds: idle,
-            },
-            principal,
-            token_hash: None,
-            cookie_id: None,
-        })
     }
 
     /// 调用方已用 `principal_valid` 校验过 record；这里不再调用验证器，避免一次签发触发两次账户查询。

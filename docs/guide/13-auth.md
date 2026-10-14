@@ -175,7 +175,7 @@ async fn main() -> kxed::Result<()> {
 
 `AuthPlugin` 负责三件事：从 `Authorization: Bearer` 头里认出 token 并把身份放进请求，按路径策略拒绝没有身份的请求，以及发布签发与撤销 token 的 `AuthSessions`。
 
-账户表与密码哈希属于应用：插件只提供 `PasswordVerifier` 校验 Argon2id 哈希，并在每次认证时调用应用实现的 `AuthSessionValidator` 确认账户仍然有效，删掉账户后它的 token 立即失效。
+账户表与密码哈希属于应用：插件提供 `PasswordVerifier` 生成与校验 Argon2id 哈希，并在每次认证时调用应用实现的 `AuthSessionValidator` 确认账户仍然有效，删掉账户后它的 token 立即失效。
 
 `login` 把查不到的账户当作 `None` 交给 `verify_or_placeholder`：插件按最近一次校验的真实哈希参数做一次同成本的 Argon2id 运算并返回 false，应用不用自备占位哈希，再与密码错误返回同一个 401：响应内容、耗时以及校验名额满时的 503 都不暴露哪些用户名存在。例外是进程内第一次真实校验之前，占位运算按 Argon2 缺省参数进行，应用调高了哈希参数时这段时间里两类账户的耗时不同。
 
@@ -214,7 +214,9 @@ reports
 
 ## 生成密码哈希
 
-代码里的密码哈希是事先生成的。生成自己的哈希用 facade 再导出的 `kxed::plugins::auth::argon2`：引入 `Argon2` 与 `PasswordHasher`，调用 `Argon2::default().hash_password(password.as_bytes())?.to_string()`，默认参数就是哈希里的 `m=19456,t=2,p=1`，盐每次随机生成。
+代码里的密码哈希是事先生成的。注册与改密时用 `PasswordVerifier::hash` 生成：`ctx.require_state::<PasswordVerifier>()?.hash(SecretString::from(password)).await?` 返回 PHC 字符串，参数取 `auth.password.hash_*`（缺省 `m=19456,t=2,p=1`），每次随机 salt，运算在受管阻塞 task 里进行，不占 async worker。
+
+改用 cookie 登录（`AuthSessions::login`）时，登录表单的「记住我」勾选传给 `LoginOptions { remember, ..LoginOptions::default() }`，认证记录与 cookie 的期限改取 `auth.stateful.remember_lifetime`；token 签发不接受它。
 
 ## 账户 id 与 token 存储
 

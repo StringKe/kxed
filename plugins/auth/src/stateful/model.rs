@@ -150,6 +150,8 @@ pub struct LoginOptions {
     pub lifetime_seconds: Option<u64>,
     pub idle_seconds: Option<u64>,
     pub policy: LoginPolicy,
+    /// cookie 登录的「记住我」：期限取 `remember_lifetime`、不闲置过期，session cookie 跨浏览器重启保留；token 签发不接受。
+    pub remember: bool,
 }
 
 impl Default for LoginOptions {
@@ -160,6 +162,7 @@ impl Default for LoginOptions {
             lifetime_seconds: None,
             idle_seconds: None,
             policy: LoginPolicy::default(),
+            remember: false,
         }
     }
 }

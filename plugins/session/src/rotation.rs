@@ -1,4 +1,4 @@
-use crate::config::SessionCookieConfig;
+use crate::SessionConfig;
 use axum::extract::Request;
 use axum::http::{HeaderValue, StatusCode};
 use axum::response::Response;
@@ -19,6 +19,7 @@ use tower_sessions::cookie::SameSite;
 use tower_sessions::session::Id;
 use tower_sessions::Expiry;
 
+use crate::cookie_keys::{Reissue, Reissued, Reissuer};
 use crate::{Session, SessionError};
 
 tokio::task_local! {
@@ -62,6 +63,8 @@ pub(crate) struct RotatedCookie {
     secure: bool,
     http_only: bool,
     protection: Protection,
+    /// `session.always_save` 时每个请求都会保存，持久期限要在每个请求上恢复。
+    always_save: bool,
 }
 
 pub(crate) enum Protection {
@@ -71,15 +74,17 @@ pub(crate) enum Protection {
 }
 
 impl RotatedCookie {
-    pub(crate) fn new(config: &SessionCookieConfig, protection: Protection) -> Self {
+    pub(crate) fn new(config: &SessionConfig, protection: Protection) -> Self {
+        let cookie = &config.cookie;
         Self {
-            name: config.name.clone(),
-            path: config.path.clone(),
-            domain: config.domain.clone(),
-            same_site: config.same_site.into_tower(),
-            secure: config.secure,
-            http_only: config.http_only,
+            name: cookie.name.clone(),
+            path: cookie.path.clone(),
+            domain: cookie.domain.clone(),
+            same_site: cookie.same_site.into_tower(),
+            secure: cookie.secure,
+            http_only: cookie.http_only,
             protection,
+            always_save: config.always_save,
         }
     }
 
@@ -128,6 +133,7 @@ pub(crate) fn around<L>(
     graphs: PublicHttpGraphs,
     session: L,
     cookie: RotatedCookie,
+    reissuer: Option<Arc<Reissuer>>,
 ) -> PublicHttpGraphs
 where
     L: Layer<Delivery<Route>> + Clone + Send + Sync + 'static,
@@ -138,6 +144,7 @@ where
     graphs.layer_all(SessionStack {
         session,
         cookie: Arc::new(cookie),
+        reissuer,
     })
 }
 
@@ -147,19 +154,21 @@ pub(crate) type ResponseFuture = Pin<Box<dyn Future<Output = Result<Response, In
 struct SessionStack<L> {
     session: L,
     cookie: Arc<RotatedCookie>,
+    reissuer: Option<Arc<Reissuer>>,
 }
 
 impl<L, S> Layer<S> for SessionStack<L>
 where
     L: Layer<Delivery<S>>,
 {
-    type Service = crate::failure::BackendGuard<L::Service>;
+    type Service = Reissue<crate::failure::BackendGuard<L::Service>>;
 
     fn layer(&self, inner: S) -> Self::Service {
-        crate::failure::BackendGuard::new(self.session.layer(Delivery {
+        let guarded = crate::failure::BackendGuard::new(self.session.layer(Delivery {
             inner,
             cookie: Arc::clone(&self.cookie),
-        }))
+        }));
+        Reissue::new(guarded, self.reissuer.clone())
     }
 }
 
@@ -193,6 +202,7 @@ where
             return Box::pin(self.inner.call(request));
         };
         let cookies = request.extensions().get::<Cookies>().cloned();
+        let reissued = request.extensions().get::<Reissued>().is_some();
         let before = session.id();
         if let Some(slot) = request.extensions().get::<DeadlineSetCookie>() {
             let session = session.clone();
@@ -207,7 +217,12 @@ where
         let response = self.inner.call(request);
         Box::pin(async move {
             let Ok(mut response) = response.await;
+            crate::class::restore_persistence(&session, reissued || cookie.always_save).await;
             let Some(after) = session.id().filter(|after| Some(*after) != before) else {
+                // 旧 key 签的 cookie 已在请求里换成新 key 的值，浏览器手里的那份要在本次响应里换掉。
+                if let (true, Some(id), Some(cookies)) = (reissued, session.id(), &cookies) {
+                    cookie.add(cookies, id, session.expiry());
+                }
                 return Ok(response);
             };
             if let Some(cookies) = &cookies {

@@ -35,7 +35,7 @@ docker compose "${n1[@]}" down
 
 每个应用服务都设 `KXED__SERVER__MANAGEMENT__BIND=0.0.0.0:9090`：HTTP 绑 `0.0.0.0` 的进程不带运维端口会拒绝启动，`/healthz`、`/readyz`、`/metrics` 只在 `9090` 应答，业务端口 `8080` 对它们返回 404。healthcheck 打 `9090`；`n1` 与 `split` 把 `9090` 只发布到 host 的 `127.0.0.1`（`KXED_MANAGEMENT_PORT` 可改 host 端口），代理拓扑不发布它，入口只转发 `/readyz`。
 
-- `auth.jwt.secret` 是 `/ws`、`/push`、`/broadcast`、`/jobs`、`/compute` 等受保护路由的 HS256 JWT 签名密钥，访问规则见 [full-backend 安全边界](../../examples/full-backend/README.md#安全边界)。`session.cookie.protection.key_base64` 是 session cookie 的签名密钥，解码后至少 64 字节。image 内的配置不带可用值。
+- `auth.jwt.secret` 是 `/ws`、`/push`、`/broadcast`、`/jobs`、`/compute` 等受保护路由的 HS256 JWT 签名密钥，访问规则见 [full-backend 安全边界](../../examples/full-backend/README.md#安全边界)。`session.cookie.protection.key_base64` 是 session cookie 的签名密钥，解码后至少 64 字节。image 内的配置不带可用值，空串占位让缺失注入时拒绝启动；自有应用配了 `app.key` 时可以不写这个键，key 从 `app.key` 派生。
 - `n1`、`nginx`、`caddy` 分别从 host 环境变量 `KXED_AUTH_JWT_SECRET` 与 `KXED_SESSION_KEY_BASE64` 注入，容器内变成 `KXED__AUTH__JWT__SECRET`。`split` 与 `full-stack` 由 `prepare-secrets.sh` 生成 `secrets/jwt_secret`、`secrets/auth.toml` 与 `secrets/session.toml`，作为 Compose secret 挂到 `/etc/kxed/environments/production`。
 - `KXED_ENV=production` 下这个目录是 image 内 `/etc/kxed` 基础层的 overlay，文件只覆盖其中写出的 key，未写的 key（如 cookie 名、`server.http.max_in_flight`、`tasks.admission_timeout`）保持与 `n1` 相同。
 - 应用服务不能设置 `KXED_CONFIG_DIR`，否则整个基础层不再加载。卷、secret、config 与 tmpfs 的挂载目标也不能是 `/etc/kxed`、它的上级目录，或 `/etc/kxed` 下 production overlay 之外的路径，否则基础层被整体或逐文件替换。`cargo xtask compose-contract` 拒绝这些写法，也拒绝缺少这两项注入的应用服务。
