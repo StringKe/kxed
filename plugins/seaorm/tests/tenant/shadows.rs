@@ -88,7 +88,8 @@ pub async fn entity_builders_take_the_tenant(db: &DatabaseConnection) {
     assert_eq!(deleted.exec(db).await.unwrap().rows_affected, 1);
 }
 
-/// 两份旧模型先后提交：第一份写入并把版本加一，第二份 409；另一个租户的同一主键也是 409，都不写入。
+/// 两份旧模型先后提交：第一份写入并把版本加一，第二份 409；另一个租户拿着正确的主键与版本同样 409，
+/// 表单伪造的 `tenant_id` 既不让别的租户改到这一行，也不能把行挂到别的租户。
 pub async fn stale_lock_versions_are_refused(db: &DatabaseConnection) {
     let (acme, globex) = (tenant("acme"), tenant("globex"));
     let created = document::draft(1).insert(&acme, db).await.unwrap();
@@ -99,15 +100,26 @@ pub async fn stale_lock_versions_are_refused(db: &DatabaseConnection) {
     first.title = Set("first".to_owned());
     second.title = Set("second".to_owned());
 
-    let saved = update_checked_in(&acme, db, first).await.unwrap();
+    let saved = first.update_checked(&acme, db).await.unwrap();
     assert_eq!((saved.title.as_str(), saved.lock_version), ("first", 1));
-    let error = update_checked_in(&acme, db, second).await.unwrap_err();
+    let error = second.update_checked(&acme, db).await.unwrap_err();
     assert_eq!(refusal(&error), (StatusCode::CONFLICT, Some(STALE_RECORD)));
 
     let mut foreign = saved.clone().into_active_model();
     foreign.title = Set("taken".to_owned());
-    let error = update_checked_in(&globex, db, foreign).await.unwrap_err();
+    foreign.tenant_id = Set("globex".to_owned());
+    let error = foreign.update_checked(&globex, db).await.unwrap_err();
     assert_eq!(refusal(&error), (StatusCode::CONFLICT, Some(STALE_RECORD)));
+
+    let mut moved = saved.clone().into_active_model();
+    moved.title = Set("moved".to_owned());
+    moved.tenant_id = Set("globex".to_owned());
+    let saved = moved.update_checked(&acme, db).await.unwrap();
+    assert_eq!(
+        (saved.tenant_id.as_str(), saved.lock_version),
+        ("acme", 2),
+        "the tenant column is written back to the current tenant"
+    );
 
     let mut unversioned = document::draft(1);
     unversioned.lock_version = Default::default();

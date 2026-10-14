@@ -1,7 +1,7 @@
 use super::entity;
 use kxed::command::Record;
 use kxed::prelude::*;
-use kxed_plugin_seaorm::sea_orm::{ActiveModelTrait, IntoActiveModel};
+use kxed_plugin_seaorm::sea_orm::IntoActiveModel;
 use kxed_plugin_seaorm::AppCtxDatabase;
 
 #[derive(Serialize, Deserialize)]
@@ -16,7 +16,7 @@ impl NormalTask for TouchNote {
     async fn run(self, ctx: &TaskCtx) -> Result<(), AppErr> {
         let db = ctx.db()?;
         let note: entity::Model = super::visible(&db, self.id).await?;
-        note.into_active_model().update(&*db).await?;
+        note.into_active_model().update_checked(&*db).await?;
         Ok(())
     }
 }

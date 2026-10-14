@@ -144,10 +144,11 @@ pub(crate) async fn cache_get(
     }))
 }
 
+/// `reporting` 是 `database.connections.reporting` 的具名连接，external 环境指向报表只读库。
 pub(crate) async fn database_health(ctx: AppCtx) -> Result<&'static str, AppErr> {
-    let connection = ctx.db()?;
-    connection.ping().await?;
-    Ok("database ready\n")
+    ctx.db()?.ping().await?;
+    ctx.db_of("reporting")?.ping().await?;
+    Ok("database ready\nreporting ready\n")
 }
 
 pub(crate) async fn admin_overview(ctx: AppCtx) -> Result<&'static str, AppErr> {

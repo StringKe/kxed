@@ -7,12 +7,14 @@ use kxed_plugin_seaorm::sea_orm::{self, entity::prelude::*};
 pub const MAX_TITLE_BYTES: u32 = 200;
 
 #[kxed_plugin_seaorm::audit]
+#[kxed_plugin_seaorm::lock_version]
 #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
 #[sea_orm(table_name = "notes")]
 pub struct Model {
     #[sea_orm(primary_key)]
     pub id: i64,
     pub title: String,
+    pub lock_version: i64,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
@@ -35,6 +37,12 @@ pub(crate) fn create_table(dialect: SqlDialect) -> TableCreateStatement {
             ColumnDef::new("title")
                 .string_len(MAX_TITLE_BYTES)
                 .not_null(),
+        )
+        .col(
+            ColumnDef::new("lock_version")
+                .big_integer()
+                .not_null()
+                .default(0),
         );
     for column in audit::columns(dialect, <Entity as Audited>::ID.actor_id_kind()) {
         statement.col(column);

@@ -1,0 +1,16 @@
+error[E0061]: this method takes 2 arguments but 1 argument was supplied
+  --> tests/ui/fail/tenant_update_checked_without_source.rs:20:19
+   |
+20 |     let _ = model.update_checked(db);
+   |                   ^^^^^^^^^^^^^^---- argument #2 of type `&_` is missing
+   |
+note: method defined here
+  --> tests/ui/fail/tenant_update_checked_without_source.rs:3:1
+   |
+ 3 | #[kxed_plugin_seaorm::tenant(column = "tenant_id")]
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = note: this error originates in the attribute macro `kxed_plugin_seaorm::tenant` (in Nightly builds, run with -Z macro-backtrace for more info)
+help: provide the argument
+   |
+20 |     let _ = model.update_checked(db, /* db */);
+   |                                 ~~~~~~~~~~~~~~

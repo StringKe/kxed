@@ -45,7 +45,7 @@ async fn http_behavior() {
 
     let database = app.get_json("/database").await;
     database.assert_status(200);
-    assert_eq!(database.text(), "database ready\n");
+    assert_eq!(database.text(), "database ready\nreporting ready\n");
 
     app.get_json("/private").await.assert_status(401);
     let issued: Value = app
@@ -63,6 +63,8 @@ async fn http_behavior() {
     assert_eq!(admin.text(), "admin\n");
 
     audited_notes_record_the_requesting_user(&user).await;
+    stale_edits_are_refused(&user).await;
+    imports_are_all_or_nothing(&user).await;
     exports_are_limited_per_account(&app, &user).await;
 
     app.shutdown().await.unwrap();
@@ -129,6 +131,61 @@ async fn audited_notes_record_the_requesting_user(user: &TestClient) {
     assert!(timestamp(&touched["updated_at"]) > timestamp(&created["updated_at"]));
     assert_eq!(stamp(&touched, "created"), demo_user);
     assert_eq!(touched["created_at"], created["created_at"]);
+}
+
+/// 两人读到同一版本后先后提交：后到的 409 `stale_record`，记录保持先提交的人写下的值。
+async fn stale_edits_are_refused(user: &TestClient) {
+    let created: Value = user
+        .post_json("/private/notes", &json!({ "title": "draft" }))
+        .await
+        .assert_status(201)
+        .json();
+    assert_eq!(created["lock_version"], 0);
+    let path = format!("/private/notes/{}", created["id"].as_i64().unwrap());
+    let saved: Value = user
+        .put_json(&path, &json!({ "title": "first", "lock_version": 0 }))
+        .await
+        .assert_status(200)
+        .json();
+    assert_eq!(
+        (&saved["title"], &saved["lock_version"]),
+        (&json!("first"), &json!(1))
+    );
+    user.put_json(&path, &json!({ "title": "second", "lock_version": 0 }))
+        .await
+        .assert_status(409)
+        .assert_error_code("stale_record");
+    user.get_json(&path)
+        .await
+        .assert_status(200)
+        .assert_json(&saved);
+}
+
+/// 整批导入在一个事务里：有一条标题不合格时 400，同批已写入的行一起回滚，回滚掉的下一个 id 读不到。
+async fn imports_are_all_or_nothing(user: &TestClient) {
+    let imported: Value = user
+        .post_json(
+            "/private/notes/import",
+            &json!({ "titles": ["agenda", "minutes"] }),
+        )
+        .await
+        .assert_status(201)
+        .json();
+    let ids: Vec<i64> = imported
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|note| note["id"].as_i64().unwrap())
+        .collect();
+    assert_eq!(ids.len(), 2);
+    user.post_json(
+        "/private/notes/import",
+        &json!({ "titles": ["committed only with the batch", " "] }),
+    )
+    .await
+    .assert_status(400);
+    let next = format!("/private/notes/{}", ids[1] + 1);
+    user.get_json(&next).await.assert_status(404);
 }
 
 fn stamp(note: &Value, prefix: &str) -> (String, i64) {

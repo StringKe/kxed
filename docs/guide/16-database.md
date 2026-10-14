@@ -335,7 +335,7 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' -X DELETE -H "auth
 | 全局 scope 加 `tenant_id`（如 `BelongsToTenant` trait） | 实体写 `#[kxed::tenant(column = "tenant_id")]`，读 `Entity::find(&ctx)?`，写 `model.insert(&ctx, &*db)`、`update`、`delete`；漏写租户编译不过 |
 | `DB::transaction(fn, 3)` | `ctx.transaction(3, \|txn\| async move { .. })`，冲突时整段重放 |
 | `DB::connection('analytics')` | `ctx.db_of("analytics")?` |
-| 乐观锁（版本列，并发编辑不互相覆盖） | 实体写 `#[kxed::lock_version]`，更新用 `update_checked`，版本不符返回 409 `stale_record`；这三行见 [事务、第二个数据库与乐观锁](#事务第二个数据库与乐观锁) |
+| 乐观锁（版本列，并发编辑不互相覆盖） | 实体写 `#[kxed::lock_version]`，更新用 `model.update_checked(&*db)`，租户实体是 `model.update_checked(&ctx, &*db)`，版本不符返回 409 `stale_record`；这三行见 [事务、第二个数据库与乐观锁](#事务第二个数据库与乐观锁) |
 
 ## 实体与迁移
 
@@ -379,7 +379,7 @@ handler 用 `ctx.db()?` 取连接，SeaORM 返回的 `DbErr` 直接用 `?` 转�
 
 报表库这类第二个数据库写在 `database.connections.<name>` 下，handler 用 `ctx.db_of("analytics")?` 取连接池，名字没配置时是 500 `database_connection_unknown`。在它上面开重放事务写 `kxed::plugins::seaorm::transaction(&*ctx.db_of("analytics")?, 3, work)`，见 [具名连接](../../plugins/seaorm/README.md#具名连接)。
 
-并发编辑同一条记录时，实体加 `#[kxed::lock_version]` 与 `lock_version: i64` 列，表单带上读出的版本，提交时用 `kxed::plugins::seaorm::lock_version::update_checked(&*db, model)`：版本不符返回 409 `stale_record`，不写入，客户端重新读取后再提交，见 [乐观锁](../../plugins/seaorm/README.md#乐观锁)。
+并发编辑同一条记录时，实体加 `#[kxed::lock_version]` 与 `lock_version: i64` 列，表单带上读出的版本，提交时用宏生成的 `model.update_checked(&*db)`：版本不符返回 409 `stale_record`，不写入，客户端重新读取后再提交。实体同时写了 `#[kxed::tenant]` 时这个方法是 `model.update_checked(&ctx, &*db)`，与 `insert`、`update` 一样漏传租户编译不过，别的租户的行同样得到 409。规则见 [乐观锁](../../plugins/seaorm/README.md#乐观锁)，这一节的三种写法连同测试在 [plugin-stack 示例](../../examples/plugin-stack/README.md#审计业务表) 里可以直接运行。
 
 ## 演示数据与测试数据
 

@@ -29,6 +29,27 @@ pub(crate) fn require_entity_model(model: &ItemStruct, name: &str) -> syn::Resul
     ))
 }
 
+/// `#[tenant]` 与 `#[lock_version]` 先展开的一个取走另一个一起展开：后展开的看不到前者，无法决定 `update_checked` 带不带租户参数。
+pub(crate) fn take_sibling(model: &mut ItemStruct, name: &str) -> syn::Result<Option<TokenStream>> {
+    let named = |attr: &Attribute| {
+        attr.path()
+            .segments
+            .last()
+            .is_some_and(|segment| segment.ident == name)
+    };
+    let Some(index) = model.attrs.iter().position(named) else {
+        return Ok(None);
+    };
+    match model.attrs.remove(index).meta {
+        Meta::Path(_) => Ok(Some(TokenStream::new())),
+        Meta::List(list) => Ok(Some(list.tokens)),
+        Meta::NameValue(pair) => Err(syn::Error::new_spanned(
+            pair,
+            format!("#[{name}] takes `(column = \"..\")` arguments"),
+        )),
+    }
+}
+
 pub(crate) fn table_name(model: &ItemStruct) -> syn::Result<LitStr> {
     require_entity_model(model, "audit")?;
     model.attrs.iter().find_map(table_name_in).ok_or_else(|| {

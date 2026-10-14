@@ -1,4 +1,4 @@
-//! 乐观锁：`#[lock_version]` 声明版本列，[`update_checked`] 只在版本仍是读到的那个值时写入并把版本加一。
+//! 乐观锁：`#[lock_version]` 声明版本列并生成 `model.update_checked(db)`，只在版本仍是读到的那个值时写入并把版本加一。
 
 use kxed_core::{AppErr, StatusCode};
 use sea_orm::{
@@ -17,9 +17,9 @@ pub trait LockVersion: EntityTrait {
     const VERSION: Self::Column;
 }
 
-/// 按主键更新一行：WHERE 带「版本等于 `model` 里的版本」，SET 把版本加一，版本在 `before_save` 之后写入。
-/// `model` 的版本列要带读到的值（`into_active_model()` 带出，或表单回传后 `Set`），没有时 500。
-/// 版本不符或行已删除时 409 `stale_record`，不写入。
+/// `model.update_checked(db)` 的泛型版本：WHERE 带「版本等于 `model` 里的版本」与主键，SET 把版本加一，版本不符或行已删除时 409 `stale_record`。
+/// 版本列要带读到的值，没有时 500。不带租户条件：`#[tenant]` 实体用 `model.update_checked(&ctx, db)`，
+/// 泛型代码用 [`crate::tenant::update_checked_in`]。
 pub async fn update_checked<A, C>(db: &C, model: A) -> Result<ModelOf<A>, AppErr>
 where
     A: ActiveModelTrait + ActiveModelBehavior + Send,

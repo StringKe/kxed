@@ -500,7 +500,7 @@ handler 会直接 `?` 的官方 plugin 错误都实现 `CallFailure` 与到 `App
 - `OutboundErr`：分类与状态码见第 1.1 节出站 HTTP 一行，`response()` 取回上游 4xx、5xx 的回包，`HttpResponse::retry_after()` 读上游的 `Retry-After`。
 - `CsrfError` 见上表 session 行。
 - SeaORM 的 `DbErr` 直接 `?`：任一 seaorm facade feature 打开 `kxed-core` 的 `sea-orm` feature，core 实现 `From<sea_orm::DbErr> for AppErr`，按数据库返回的错误码分类，不随后端 feature 变化：连接类 503 `database_unavailable`，锁与超时类 503 `database_busy`（两者 `NotExecuted`），执行期断连 504 `database_connection_lost` 与未归类的库错误 500 `database_error`（两者 `Indeterminate`），唯一与外键冲突 409 `database_duplicate`、`database_foreign_key`，记录缺失 404 `not_found`（三者 `Settled`；与 `AppErr::not_found()` 相同）。
-- SeaORM plugin 自己的错误：`ctx.db_of(name)` 的名字未配置时 500 `database_connection_unknown`；`lock_version::update_checked` 与 `tenant::update_checked_in` 遇到版本冲突或行已删除时 409 `stale_record`，不写入。
+- SeaORM plugin 自己的错误：`ctx.db_of(name)` 的名字未配置时 500 `database_connection_unknown`；`#[lock_version]` 生成的 `model.update_checked(db)` 遇到版本冲突或行已删除时 409 `stale_record`，不写入；实体同时写了 `#[tenant]` 时这个方法是 `model.update_checked(&ctx, db)`，WHERE 另带租户条件，行不在当前租户内同样 409。泛型版本 `lock_version::update_checked` 不带租户条件，租户的泛型版本是 `tenant::update_checked_in`。
 - session 用 `kxed::plugins::session::Session` extractor，方法直接返回 `SessionError`：backend 故障 503 `session_unavailable`，编解码失败 500 `session_invalid`。响应文本固定，原文不进响应。
 
 | 错误 | 变体 | HTTP 状态 | code |

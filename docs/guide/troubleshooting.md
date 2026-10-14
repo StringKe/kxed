@@ -53,7 +53,7 @@
 | 提交返回 400 `task_invalid_unique_key` | 唯一键（`#[task(unique = "..")]` 模板展开后，或 `.unique(..)` 传入的值）是不是 1 到 256 字节 | 长文本先哈希；唯一键与幂等键 `.key(..)` 的区别见 [失败钩子与任务链](04-tasks.md#失败钩子与任务链) |
 | 提交返回 500 `task_internal`，日志的错误是 `UniqueNeedsStorage`、`UniqueLinkedCancellation` 或 `ChainNeedsStorage`；或启动失败，错误含 `requires durable Task storage` | 用的是不是显式内存模式（`TaskPlugin` 没接存储）；声明里是否写了 `unique`、`.then`、`.catch`、`failed` 钩子、`rate` 或 `global_concurrency` | 这些能力都要持久 Task 存储：改由 `kxed::App` 启动或给 `TaskPlugin` 接存储，见 [失败钩子与任务链](04-tasks.md#失败钩子与任务链)；`UniqueLinkedCancellation` 是同时写了 `.unique` 与 `.cancellation(..)`，去掉其一 |
 | 维护命令或 `set_maintenance` 返回 400 `maintenance_invalid` | `--secret` 是不是 16 到 128 个 `A-Z`、`a-z`、`0-9`、`-`、`_` 字符；`--message` 是否过长 | 换合规的口令或缩短文案，见 [维护模式](../../crates/kxed/src/protocol/http/maintenance/README.md) |
-| 更新返回 409 `stale_record` | 提交带的版本是不是读出记录时的版本；这条记录是否已被别人改过或删掉 | 乐观锁按设计拒绝了过期的版本：客户端重新读取，再带新版本提交，见 [乐观锁](16-database.md#事务第二个数据库与乐观锁) |
+| 更新返回 409 `stale_record` | 提交带的版本是不是读出记录时的版本；这条记录是否已被别人改过或删掉；租户实体上这条记录是否属于当前租户 | 乐观锁按设计拒绝了过期的版本：客户端重新读取，再带新版本提交，见 [乐观锁](16-database.md#事务第二个数据库与乐观锁) |
 | `ctx.db_of(..)` 返回 500 `database_connection_unknown` | 名字是否写在 `database.connections.<name>` 下，环境变量是否写成 `KXED__DATABASE__CONNECTIONS__<NAME>__URL` | 配置这个连接，或改正名字，见 [第二个数据库](16-database.md#事务第二个数据库与乐观锁) |
 | 高并发写入时返回 503 `database_busy` | 日志里的数据库错误是不是死锁、序列化冲突、锁等待超时或 SQLite BUSY | 把这段写入放进 `ctx.transaction(3, ..)`，冲突时整段重放，见 [冲突重放事务](16-database.md#事务第二个数据库与乐观锁)；SQLite 上读后写的事务用 `db.begin_write()` |
 | 上传返回 413 `file_too_large` 或 `too_many_fields` | 响应体的 `field`、`max_bytes` 或 `max_fields`；整个请求超过 `server.http.max_body_bytes` 时是 413 `invalid_body` | 调大 `FileRule::max_bytes` 或 `max_fields`，单个字段用外层规则的 `.field(name, rule)` 覆盖，见 [文件上传](14-http-extras.md#文件上传) |

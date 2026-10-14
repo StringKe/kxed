@@ -41,7 +41,11 @@ pub fn compose() -> App {
                 .route("/private/admin", get(handlers::admin_overview))
                 .route("/private/notes", post(notes::create_note))
                 .route("/private/notes/export", post(notes::export_notes))
-                .route("/private/notes/{id}", get(notes::show_note))
+                .route("/private/notes/import", post(notes::import_notes))
+                .route(
+                    "/private/notes/{id}",
+                    get(notes::show_note).put(notes::update_note),
+                )
                 .route("/private/notes/{id}/touch", post(notes::touch_note));
         })
         .plugin(RedisPlugin::new())

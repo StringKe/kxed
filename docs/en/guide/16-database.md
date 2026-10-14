@@ -335,7 +335,7 @@ Expected output:
 | A global scope on `tenant_id` (such as a `BelongsToTenant` trait) | `#[kxed::tenant(column = "tenant_id")]` on the entity; read with `Entity::find(&ctx)?`, write with `model.insert(&ctx, &*db)`, `update`, `delete`; leaving out the tenant does not compile |
 | `DB::transaction(fn, 3)` | `ctx.transaction(3, \|txn\| async move { .. })`, replayed as a whole on conflict |
 | `DB::connection('analytics')` | `ctx.db_of("analytics")?` |
-| Optimistic locking (a version column, so concurrent edits do not overwrite each other) | `#[kxed::lock_version]` on the entity and `update_checked` for the update; a stale version returns 409 `stale_record`; these three rows are in [Transactions, a second database and optimistic locking](#transactions-a-second-database-and-optimistic-locking) |
+| Optimistic locking (a version column, so concurrent edits do not overwrite each other) | `#[kxed::lock_version]` on the entity and `model.update_checked(&*db)` for the update, `model.update_checked(&ctx, &*db)` on a tenant entity; a stale version returns 409 `stale_record`; these three rows are in [Transactions, a second database and optimistic locking](#transactions-a-second-database-and-optimistic-locking) |
 
 ## Entity and migration
 
@@ -379,7 +379,7 @@ A route group shaped like `/tenants/{tenant}/notes` also takes `tenant_route("te
 
 A second database, such as a reporting database, goes under `database.connections.<name>`; a handler takes its pool with `ctx.db_of("analytics")?`, and a name that is not configured is 500 `database_connection_unknown`. A replayed transaction on it is `kxed::plugins::seaorm::transaction(&*ctx.db_of("analytics")?, 3, work)`; see [具名连接](../../../plugins/seaorm/README.md#具名连接).
 
-For concurrent edits of one record, add `#[kxed::lock_version]` and a `lock_version: i64` column to the entity, send the read version along with the form, and update with `kxed::plugins::seaorm::lock_version::update_checked(&*db, model)` on submit: a stale version returns 409 `stale_record` and writes nothing, and the client reads the record again and resubmits; see [乐观锁](../../../plugins/seaorm/README.md#乐观锁).
+For concurrent edits of one record, add `#[kxed::lock_version]` and a `lock_version: i64` column to the entity, send the read version along with the form, and update with the generated `model.update_checked(&*db)` on submit: a stale version returns 409 `stale_record` and writes nothing, and the client reads the record again and resubmits. When the entity also has `#[kxed::tenant]`, the method is `model.update_checked(&ctx, &*db)`; like `insert` and `update`, leaving out the tenant does not compile, and a row of another tenant gets 409 as well. The rules are in [乐观锁](../../../plugins/seaorm/README.md#乐观锁), and the three calls of this section run with tests in the [plugin-stack example](../../../examples/plugin-stack/README.md#审计业务表).
 
 ## Demo data and test data
 

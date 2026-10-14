@@ -10,7 +10,7 @@
 | [full-backend](full-backend/README.md) | 全部网络协议、持久 Task/Cron/MapReduce、Event、Presence 与 Resident，分页列表、对象级授权与出站 HTTP | `cargo run --locked -p kxed-example-full-backend` |
 | [custom-tcp-framer](custom-tcp-framer/README.md) | 自定义有界 TCP framing | `cargo run --locked -p kxed-example-custom-tcp-framer` |
 | [plugin-lifecycle](plugin-lifecycle/README.md) | Plugin 依赖、资源、managed task 与退出 | `cargo run --locked -p kxed-example-plugin-lifecycle` |
-| [plugin-stack](plugin-stack/README.md) | 配置与官方 Plugin 组合，`#[derive(Command)]` 声明的 `notes touch <id>` 命令提交 Task 后退出 | `cargo run --locked -p kxed-example-plugin-stack` |
+| [plugin-stack](plugin-stack/README.md) | 配置与官方 Plugin 组合，`#[derive(Command)]` 声明的 `notes touch <id>` 命令提交 Task 后退出；notes 演示乐观锁、重放事务与具名连接 | `cargo run --locked -p kxed-example-plugin-stack` |
 | [livecell-foundation](livecell-foundation/README.md) | 字段事件、分页、Fly CRUD 与动作、编辑器、详情和面板组件 | `cargo run --locked -p kxed-example-livecell-foundation` |
 | [livecell-custom-field](livecell-custom-field/README.md) | 使用公开扩展点定义字段与主题槽位 | `cargo run --locked -p kxed-example-livecell-custom-field` |
 | [livecell-cluster](livecell-cluster/README.md) | Pinned 转发、跨进程推送、共享上传与重挂 | 见 README「手动运行两个进程」 |

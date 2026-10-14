@@ -8,3 +8,6 @@ max_lifetime = "30m"
 health_check_interval = "30s"
 health_check_timeout = "1s"
 sqlx_logging = false
+
+[connections.reporting]
+url = "sqlite::memory:"

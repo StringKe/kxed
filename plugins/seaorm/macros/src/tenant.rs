@@ -1,13 +1,26 @@
-use crate::{column, entity, path};
+use crate::{column, entity, lock, path};
 use proc_macro2::TokenStream;
 use quote::quote;
 use syn::punctuated::Punctuated;
 use syn::{Attribute, ItemStruct, Meta, Token};
 
 pub(crate) fn tenant(attr: TokenStream, item: TokenStream) -> syn::Result<TokenStream> {
+    let mut model: ItemStruct = syn::parse2(item)?;
+    let versioned = entity::take_sibling(&mut model, "lock_version")?;
+    let tenant = impls(attr, &model)?;
+    let lock = versioned
+        .map(|args| lock::impls(args, &model, true))
+        .transpose()?;
+    Ok(quote! {
+        #model
+        #tenant
+        #lock
+    })
+}
+
+pub(crate) fn impls(attr: TokenStream, model: &ItemStruct) -> syn::Result<TokenStream> {
     let column = column::argument(attr, "tenant", None)?;
-    let model: ItemStruct = syn::parse2(item)?;
-    entity::require_entity_model(&model, "tenant")?;
+    entity::require_entity_model(model, "tenant")?;
     if let Some(attr) = model.attrs.iter().find(|attr| model_ex(attr)) {
         return Err(syn::Error::new_spanned(
             attr,
@@ -16,7 +29,7 @@ pub(crate) fn tenant(attr: TokenStream, item: TokenStream) -> syn::Result<TokenS
     }
     let root = path::root("tenant")?;
     let tenant = quote!(#root::tenant);
-    let field = column::field(&model, &column, "tenant")?;
+    let field = column::field(model, &column, "tenant")?;
     let key = match column::type_name(field).as_deref() {
         Some("i64") => quote!(#tenant::TenantKey::BigInt),
         Some("Uuid") => quote!(#tenant::TenantKey::Uuid),
@@ -31,8 +44,6 @@ pub(crate) fn tenant(attr: TokenStream, item: TokenStream) -> syn::Result<TokenS
     let variant = column::variant(&column);
     let shadows = shadows(&tenant);
     Ok(quote! {
-        #model
-
         impl #tenant::TenantScoped for Entity {
             const TENANT: Column = Column::#variant;
             const KEY: #tenant::TenantKey = #key;

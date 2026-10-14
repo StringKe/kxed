@@ -428,7 +428,7 @@ Fly 账户命令在 `plugins/livecell/plugin/src/fly/commands/`（`mod.rs` 放�
 
 `plugins/seaorm/src/tenant/` 拥有 `TenantScoped` 与按租户的读写：`mod.rs` 把可信租户转成租户列的值并给出查询条件，`write.rs` 是 `insert_in`、`update_in`、`save_in`、`delete_in`、`update_many_in`、`update_checked_in` 的盖章与回读校验，`builders.rs` 是 `#[tenant]` 生成的同名固有方法背后的带租户 builder。`kxed::tenant` 在开启任一 `seaorm-*` feature 时指向该模块与宏，否则只再导出 `kxed_core` 的 `TenantId`、`CurrentTenant` 与 `tenant_route`。`query_metrics.rs` 拥有 `kxed_database_query_duration_seconds`，池 gauge 在 `health.rs` 的健康探测里导出。
 
-`plugins/seaorm/src/config/` 拥有 `DatabaseConfig` 与 `database.connections.<name>`，其中 `named.rs` 负责具名连接的配置继承与校验；`plugins/seaorm/src/named.rs` 拥有具名连接池的建池、ready 检查、周期探测与关池，以及 `NamedConnections` state；`transaction.rs` 拥有冲突重放事务；`lock_version.rs` 拥有 `LockVersion` 与 `update_checked`；`capability.rs` 拥有 `DatabaseCapability`。`plugins/seaorm/macros/src/column.rs` 是 `#[tenant]` 与 `#[lock_version]` 共用的列参数解析，`lock.rs` 是 `#[lock_version]` 的展开。
+`plugins/seaorm/src/config/` 拥有 `DatabaseConfig` 与 `database.connections.<name>`，其中 `named.rs` 负责具名连接的配置继承与校验；`plugins/seaorm/src/named.rs` 拥有具名连接池的建池、ready 检查、周期探测与关池，以及 `NamedConnections` state；`transaction.rs` 拥有冲突重放事务；`lock_version.rs` 拥有 `LockVersion` 与 `update_checked`；`capability.rs` 拥有 `DatabaseCapability`。`plugins/seaorm/macros/src/column.rs` 是 `#[tenant]` 与 `#[lock_version]` 共用的列参数解析，`lock.rs` 是 `#[lock_version]` 的展开，含生成的 `update_checked` 固有方法；两个宏叠加时先展开的一个取走另一个一起展开，由它决定这个方法带不带租户参数。
 
 `plugins/seaorm/src/paginate/` 拥有 `PaginateJson`：`keyset.rs` 把游标列值按字段类型转成 SQL 值，`fuzz_entry.rs` 只在 `fuzz` feature 下编译；`seed/` 拥有 `Seeder`、`Seeders` 与 `db seed`；`testing/` 只在 `testing` feature 下编译，拥有 `Factory` 与 `TestDatabase`。
 

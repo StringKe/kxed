@@ -1,8 +1,10 @@
+mod edit;
 pub mod entity;
 mod export;
 mod migration;
 mod touch;
 
+pub(crate) use edit::{import_notes, update_note};
 pub(crate) use export::export_notes;
 use kxed::http::extract::IdempotencyKeyHeader;
 use kxed::prelude::*;
@@ -22,6 +24,7 @@ pub(crate) struct NoteInput {
 pub(crate) struct NoteView {
     id: i64,
     title: String,
+    lock_version: i64,
     created_at: DateTimeUtc,
     created_by_type: String,
     created_by_id: i64,
@@ -35,6 +38,7 @@ impl From<entity::Model> for NoteView {
         Self {
             id: note.id,
             title: note.title,
+            lock_version: note.lock_version,
             created_at: note.created_at,
             created_by_type: note.created_by_type,
             created_by_id: note.created_by_id,
@@ -50,20 +54,22 @@ pub(crate) async fn create_note(
     ctx: AppCtx,
     Json(input): Json<NoteInput>,
 ) -> Result<(StatusCode, Json<NoteView>), AppErr> {
+    let db = ctx.db()?;
+    let note = draft(input.title)?.insert(&*db).await?;
+    Ok((StatusCode::CREATED, Json(note.into())))
+}
+
+fn draft(title: String) -> Result<entity::ActiveModel, AppErr> {
     let limit = entity::MAX_TITLE_BYTES as usize;
-    if input.title.trim().is_empty() || input.title.len() > limit {
+    if title.trim().is_empty() || title.len() > limit {
         return Err(AppErr::bad_request(format!(
             "title must contain between 1 and {limit} bytes"
         )));
     }
-    let db = ctx.db()?;
-    let note = entity::ActiveModel {
-        title: Set(input.title),
+    Ok(entity::ActiveModel {
+        title: Set(title),
         ..Default::default()
-    }
-    .insert(&*db)
-    .await?;
-    Ok((StatusCode::CREATED, Json(note.into())))
+    })
 }
 
 pub(crate) async fn show_note(Path(id): Path<i64>, ctx: AppCtx) -> Result<Json<NoteView>, AppErr> {

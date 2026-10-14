@@ -3,7 +3,7 @@
 
 use kxed_core::StatusCode;
 use kxed_plugin_seaorm::audit::{self, ActorIdKind};
-use kxed_plugin_seaorm::lock_version::{update_checked, STALE_RECORD};
+use kxed_plugin_seaorm::lock_version::{self, STALE_RECORD};
 use kxed_plugin_seaorm::sea_orm::sea_query::{ColumnDef, Table};
 use kxed_plugin_seaorm::sea_orm::{
     ActiveModelTrait, ActiveValue::Set, ColumnTrait, ConnectionTrait, Database, DatabaseConnection,
@@ -64,13 +64,13 @@ async fn the_second_of_two_stale_updates_is_refused() {
     first.title = Set("first".to_owned());
     second.title = Set("second".to_owned());
 
-    let saved = update_checked(&db, first).await.unwrap();
+    let saved = first.update_checked(&db).await.unwrap();
     assert_eq!((saved.title.as_str(), saved.lock_version), ("first", 1));
     assert_eq!(
         saved.created_at, created.created_at,
         "the audit stamp rules still apply"
     );
-    let error = update_checked(&db, second).await.unwrap_err();
+    let error = second.update_checked(&db).await.unwrap_err();
     assert_eq!(
         (error.status(), error.code()),
         (StatusCode::CONFLICT, Some(STALE_RECORD))
@@ -83,10 +83,10 @@ async fn the_second_of_two_stale_updates_is_refused() {
         ..Default::default()
     };
     posted.lock_version = Set(0);
-    let error = update_checked(&db, posted.clone()).await.unwrap_err();
+    let error = posted.clone().update_checked(&db).await.unwrap_err();
     assert_eq!(error.code(), Some(STALE_RECORD));
     posted.lock_version = Set(1);
-    let current = update_checked(&db, posted).await.unwrap();
+    let current = posted.update_checked(&db).await.unwrap();
     assert_eq!(
         (current.title.as_str(), current.lock_version),
         ("posted", 2)
@@ -109,7 +109,7 @@ async fn a_deleted_record_is_stale_too() {
     audit::force_delete::<post::Entity>(&db, post::Column::Id.eq(1_i64))
         .await
         .unwrap();
-    let error = update_checked(&db, created.into_active_model())
+    let error = lock_version::update_checked(&db, created.into_active_model())
         .await
         .unwrap_err();
     assert_eq!(error.code(), Some(STALE_RECORD));

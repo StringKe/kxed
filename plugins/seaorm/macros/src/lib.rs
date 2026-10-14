@@ -32,6 +32,7 @@ pub fn tenant(attr: TokenStream, item: TokenStream) -> TokenStream {
 }
 
 /// 放在 `#[derive(DeriveEntityModel)]` 之前，声明 `i64` 版本列并生成 `lock_version::LockVersion`；`column` 缺省 `"lock_version"`。
+/// 另生成 `ActiveModel::update_checked(db)`；与 `#[tenant]` 叠加时是 `update_checked(tenant, db)`，漏传租户编译失败，两者先后不限。
 #[proc_macro_attribute]
 pub fn lock_version(attr: TokenStream, item: TokenStream) -> TokenStream {
     lock::lock_version(attr.into(), item.into())

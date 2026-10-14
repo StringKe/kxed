@@ -183,11 +183,10 @@ async fn transfer(ctx: AppCtx) -> Result<&'static str, AppErr> {
 
 ## 乐观锁
 
-并发编辑同一条记录时，`#[lock_version]` 加 `lock_version::update_checked` 让后提交的人得到 409，而不是静默覆盖先提交的人：
+并发编辑同一条记录时，`#[lock_version]` 生成的 `model.update_checked(db)` 让后提交的人得到 409，而不是静默覆盖先提交的人。开启任一 `seaorm-*` facade feature 时写 `#[kxed::lock_version]`，泛型函数是 `kxed::lock_version::update_checked`：
 
 ```rust
 use kxed_core::{AppCtx, AppErr};
-use kxed_plugin_seaorm::lock_version::update_checked;
 use kxed_plugin_seaorm::sea_orm::{self, entity::prelude::*, ActiveValue::Set};
 use kxed_plugin_seaorm::AppCtxDatabase;
 
@@ -214,7 +213,7 @@ async fn rename(ctx: AppCtx, id: i64, version: i64, title: String) -> Result<Mod
         title: Set(title),
         lock_version: Set(version),
     };
-    update_checked(&*db, change).await
+    change.update_checked(&*db).await
 }
 # fn main() {}
 ```
@@ -223,11 +222,12 @@ async fn rename(ctx: AppCtx, id: i64, version: i64, title: String) -> Result<Mod
 |---|---|---|
 | `column = "lock_version"` | `"lock_version"` | 版本列的字段名，字段类型写成字面 `i64`；建表时给它 `NOT NULL DEFAULT 0` |
 
-- `update_checked(db, model)` 按主键更新：WHERE 带「版本等于 `model` 里的版本」，SET 把版本加一。版本不符或行已删除时是 409 `stale_record`（`lock_version::STALE_RECORD`），不写入，客户端重新读取再提交。
+- `model.update_checked(db)` 按主键更新：WHERE 带「版本等于 `model` 里的版本」，SET 把版本加一。版本不符或行已删除时是 409 `stale_record`（`lock_version::STALE_RECORD`），不写入，客户端重新读取再提交。
 - `model` 的版本列要带读到的值：`Model::into_active_model()` 带出，或表单回传后 `Set`。版本列没有值时是 500，它是调用方的错误。
 - `ActiveModelBehavior` 的 hook 照常调用，`#[audit]` 实体照常盖 updated_*；版本在 `before_save` 之后写入，hook 改不了它。
 - 只有经 `update_checked` 的更新检查版本。`ActiveModel::update`、`update_many` 与原生 SQL 不检查也不加版本，要让它们参与并发检测就把版本加一写进同一条语句。
-- `#[tenant]` 实体用 `tenant::update_checked_in(&ctx, db, model)`：WHERE 同时带租户条件，行不在当前租户内与版本冲突是同一个结果，409 `stale_record`。
+- 实体同时写了 `#[tenant]` 时，生成的方法是 `model.update_checked(&ctx, db)`，不传租户编译失败；两个宏先后不限。WHERE 同时带租户条件，SET 把租户列写回当前租户，行不在当前租户内与版本冲突是同一个结果，409 `stale_record`。
+- 泛型代码用 `lock_version::update_checked(db, model)` 与租户版本 `tenant::update_checked_in(&ctx, db, model)`。前者不带租户条件，不要用在 `#[tenant]` 实体上。
 
 版本只存在数据库里，N 个进程读写同一行时的检测结果与一个进程相同。
 
@@ -625,13 +625,13 @@ async fn every_tenant(db: &DatabaseConnection) -> Result<Vec<Model>, DbErr> {
 | `Entity::delete_many(&ctx)?`、`Entity::delete_by_id(&ctx, id)?` | 带租户条件的批量与按主键删除 |
 | `Entity::insert(&ctx, model)?`、`insert_many(&ctx, models)?`、`update(&ctx, model)?`、`delete(&ctx, model)?` | SeaORM 同名 builder，写入的把租户列写成当前租户，更新与删除带租户条件；与 SeaORM builder 一样不调用 `ActiveModelBehavior` |
 | `Entity::tenant_condition(&ctx)?` | 带表名的租户条件 `Condition`，用于 join 查询与 `audit` 模块接受条件的函数 |
-| `tenant::update_checked_in(&ctx, db, model)` | `#[lock_version]` 实体的租户版本乐观锁，见[乐观锁](#乐观锁) |
+| `model.update_checked(&ctx, db)` | 同时写了 `#[lock_version]` 的实体才有：乐观锁更新，WHERE 带租户与版本条件，SET 把租户列写回当前租户；行不在当前租户内与版本冲突都是 409 `stale_record`，见[乐观锁](#乐观锁) |
 
-- `model.insert`、`update`、`save`、`delete` 照常调用 `ActiveModelBehavior` 的 hook。租户在 `before_save` 之后盖章，应用自己的 hook 改不了租户列。它们由 `tenant::insert_in`、`update_in`、`save_in`、`delete_in` 实现，泛型代码直接调用这几个函数，`update_many_in(&ctx, update)?` 是 `update_many` 的泛型版本。
+- `model.insert`、`update`、`save`、`delete` 照常调用 `ActiveModelBehavior` 的 hook。租户在 `before_save` 之后盖章，应用自己的 hook 改不了租户列。它们由 `tenant::insert_in`、`update_in`、`save_in`、`delete_in` 实现，泛型代码直接调用这几个函数，`update_many_in(&ctx, update)?` 是 `update_many` 的泛型版本，`update_checked_in(&ctx, db, model)` 是 `update_checked` 的泛型版本。
 - 写入后回读校验：`insert` 与 `update` 拿到数据库返回的行后比对租户列，被触发器、生成列或列默认值改到别的租户时回 500 并写 `error` 日志。语句此时已经执行，要让这一步可回滚就在事务里调用。
 - `#[audit]` 实体的物理删除被 `before_delete` 拒绝，`model.delete(&ctx, db)` 不绕过它。软删除写 `audit::soft_delete::<Entity>(db, Entity::tenant_condition(&ctx)?.add(Column::Id.eq(id)))`，读未删除的行写 `audit::find_visible::<Entity>().filter(Entity::tenant_condition(&ctx)?)`。
 
-这一层是查询构造时加的条件，不是数据库的行级安全。下面这些写法不带租户条件，要自己加 `tenant_condition`：显式的 trait 路径（`<Entity as EntityTrait>::find()` 等）与泛型代码、`find_related` 与 loader 加载的关联实体、`audit` 模块的泛型函数、`Statement` 原生 SQL。MySQL 与 TiDB 的默认排序规则不区分大小写，字符串租户列在那里要建成 `utf8mb4_bin` 这类区分大小写的排序规则，或改用 `i64`、`Uuid` 租户列，否则 `Acme` 与 `acme` 命中同一批行。
+这一层是查询构造时加的条件，不是数据库的行级安全。下面这些写法不带租户条件，要自己加 `tenant_condition`：显式的 trait 路径（`<Entity as EntityTrait>::find()` 等）与泛型代码（包括 `lock_version::update_checked`）、`find_related` 与 loader 加载的关联实体、`audit` 模块的泛型函数、`Statement` 原生 SQL。MySQL 与 TiDB 的默认排序规则不区分大小写，字符串租户列在那里要建成 `utf8mb4_bin` 这类区分大小写的排序规则，或改用 `i64`、`Uuid` 租户列，否则 `Acme` 与 `acme` 命中同一批行。
 
 租户作用域没有进程内状态：条件在每次调用时由身份现算，N 个进程的行为相同，隔离依据只有数据库里的租户列。
 

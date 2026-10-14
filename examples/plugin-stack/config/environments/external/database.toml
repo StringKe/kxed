@@ -8,3 +8,8 @@ max_lifetime = "30m"
 health_check_interval = "30s"
 health_check_timeout = "2s"
 sqlx_logging = false
+
+[connections.reporting]
+url = ""
+max_connections = 5
+min_connections = 1

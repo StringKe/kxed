@@ -76,7 +76,7 @@ where
 }
 
 /// [`crate::lock_version::update_checked`] 的租户版本：WHERE 同时带租户与版本条件，SET 把租户列写回当前租户。
-/// 行不在当前租户内与版本冲突是同一个结果：409 `stale_record`。
+/// 行不在当前租户内与版本冲突是同一个结果：409 `stale_record`。`#[tenant]` 加 `#[lock_version]` 实体的 `model.update_checked(&ctx, db)` 就是它。
 pub async fn update_checked_in<A, C>(
     tenant: &impl TenantSource,
     db: &C,

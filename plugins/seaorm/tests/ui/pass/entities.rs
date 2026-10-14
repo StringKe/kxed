@@ -56,6 +56,36 @@ mod note {
     }
 }
 
+/// `#[lock_version]` 写在 `#[tenant]` 之上时同样生成带租户参数的 `update_checked`。
+mod revision {
+    use kxed_plugin_seaorm::sea_orm::{self, entity::prelude::*};
+    use kxed_plugin_seaorm::tenant::TenantId;
+
+    #[kxed_plugin_seaorm::lock_version(column = "revision")]
+    #[kxed_plugin_seaorm::tenant(column = "tenant_id")]
+    #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+    #[sea_orm(table_name = "revisions")]
+    pub struct Model {
+        #[sea_orm(primary_key)]
+        pub id: i64,
+        pub tenant_id: i64,
+        pub revision: i64,
+    }
+
+    #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
+    pub enum Relation {}
+
+    impl ActiveModelBehavior for ActiveModel {}
+
+    pub async fn edit(
+        tenant: &TenantId,
+        db: &DatabaseConnection,
+        change: ActiveModel,
+    ) -> Result<Model, kxed_core::AppErr> {
+        change.update_checked(tenant, db).await
+    }
+}
+
 macro_rules! audit_fields {
     ($name:ident, $model:ty, $id:ty) => {
         fn $name(
