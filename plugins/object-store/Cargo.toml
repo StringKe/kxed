@@ -9,9 +9,10 @@ documentation = "https://github.com/StringKE/kxed/blob/main/docs/README.md"
 readme = "README.md"
 
 [features]
-default = []
+default = ["s3"]
 fuzz = []
 multipart = ["kxed-core/multipart"]
+s3 = ["object_store/aws"]
 
 [dependencies]
 axum.workspace = true
@@ -20,7 +21,7 @@ futures-util = { workspace = true, default-features = true }
 http-range-header.workspace = true
 humantime-serde = { workspace = true, default-features = true }
 kxed-core.workspace = true
-object_store = { workspace = true, features = ["aws", "fs"] }
+object_store = { workspace = true, features = ["cloud-base", "fs"] }
 percent-encoding = { workspace = true, default-features = true }
 serde = { workspace = true, default-features = true, features = ["derive"] }
 serde_json = { workspace = true, default-features = true }

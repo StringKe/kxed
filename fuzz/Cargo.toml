@@ -95,7 +95,8 @@ kxed-livecell-fly = { path = "../plugins/livecell/fly", features = ["fuzz"] }
 kxed-livecell-sdui = { path = "../plugins/livecell/sdui", features = ["fuzz"] }
 kxed-plugin-auth = { path = "../plugins/auth", features = ["fuzz"] }
 kxed-plugin-livecell = { path = "../plugins/livecell/plugin", features = ["fuzz", "fly"] }
-kxed-plugin-object-store = { path = "../plugins/object-store", features = ["fuzz"] }
+# `s3` 带进的 crc-fast 另产出 cdylib，macOS 上带 sancov 插桩链接不过；Range 解码不需要 S3。
+kxed-plugin-object-store = { path = "../plugins/object-store", default-features = false, features = ["fuzz"] }
 kxed-plugin-seaorm = { path = "../plugins/seaorm", default-features = false, features = ["fuzz", "sqlite"] }
 kxed-plugin-security = { path = "../plugins/security", features = ["fuzz"] }
 kxed-plugin-session = { path = "../plugins/session", features = ["fuzz"] }

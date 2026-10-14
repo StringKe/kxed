@@ -12,6 +12,8 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 
 应用可以直接把 `ObjectStorePlugin::new()` 注册到 `kxed-core` lifecycle，也可以启用 `kxed` 的 `object-store` feature 后使用 `kxed::plugins::object_store`。`livecell-object-store` feature 隐含 `object-store`，让 Livecell 上传复用同一连接，见 [Livecell plugin](../livecell/plugin/README.md)。
 
+S3 客户端在默认开启的 `s3` feature 里。关掉默认 feature 后只剩本机目录、内存存储与 `ObjectStores::new`，没写 `object_store.local.*` 的 `ObjectStorePlugin::new()` 在 `config check` 预检与 build 里同样失败。
+
 ## 用法
 
 handler 引入 `AppCtxObjectStore` 后调用 `ctx.object_stores()` 取 `ObjectStores`，再用 `get`、`put`、`delete` 读写，`head` 取元数据，`get_range` 读一段字节，`exists` 判断对象是否存在，`list` 按页列出前缀下的对象，`copy`、`rename` 复制与移动对象；未注册 plugin 时返回 500，code `state_missing`。对象 key 写成 `ObjectPath::from("avatars/42")`，按 `/` 分段，`.` 与 `..` 段被编码成普通名字。

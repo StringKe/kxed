@@ -51,6 +51,9 @@ impl ObjectStorePlugin {
             });
         }
         if !probe.configured(LocalSettings::NAMESPACE)? {
+            if !cfg!(feature = "s3") {
+                return Err(PluginError::config(S3_FEATURE));
+            }
             return Ok(Backend::S3);
         }
         if probe.configured(S3Settings::NAMESPACE)? {
@@ -115,7 +118,7 @@ impl Plugin for ObjectStorePlugin {
         let stores = match (&self.stores, self.backend(&ctx.process_local_probe()?)?) {
             (Some(stores), _) => stores.clone(),
             (None, Backend::Local) => ObjectStores::local(&ctx.config::<LocalSettings>()?.root)?,
-            (None, _) => ObjectStores::s3(&*ctx.config::<S3Settings>()?)?,
+            (None, _) => connect_s3(&ctx)?,
         };
         ctx.provide(stores)?;
         Ok(())
@@ -130,9 +133,44 @@ impl Plugin for ObjectStorePlugin {
     }
 }
 
+const S3_FEATURE: &str = "object_store: without object_store.local.* the plugin connects to S3, which needs the kxed-plugin-object-store `s3` feature (on by default)";
+
+#[cfg(feature = "s3")]
+fn connect_s3(ctx: &PluginRun) -> PluginResult<ObjectStores> {
+    Ok(ObjectStores::s3(&*ctx.config::<S3Settings>()?)?)
+}
+
+#[cfg(not(feature = "s3"))]
+fn connect_s3(_ctx: &PluginRun) -> PluginResult<ObjectStores> {
+    Err(PluginError::config(S3_FEATURE))
+}
+
 fn warn_process_local_in_cluster(reason: &'static str) {
     tracing::warn!(
         reason,
         "object_store: this process joined a cluster while its object store is process-local"
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ObjectStorePlugin, S3_FEATURE};
+    use kxed_core::plugin::{Plugin, ProcessLocalProbe};
+    use kxed_core::ConfigLoader;
+
+    #[test]
+    fn the_s3_backend_passes_the_config_check_only_with_the_feature() {
+        let config = ConfigLoader::testing()
+            .with_override("object_store.s3.bucket", "uploads")
+            .and_then(|loader| loader.load())
+            .expect("object store config");
+        let checked =
+            ObjectStorePlugin::new().check_config(&ProcessLocalProbe::new(config, Vec::new()));
+        if cfg!(feature = "s3") {
+            checked.expect("an S3 bucket passes with the s3 feature");
+        } else {
+            let error = checked.expect_err("S3 needs the s3 feature").to_string();
+            assert!(error.contains(S3_FEATURE), "{error}");
+        }
+    }
 }

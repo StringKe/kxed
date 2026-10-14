@@ -11,10 +11,14 @@ pub use error::ObjectStoreError;
 pub use range::fuzz_entry;
 pub use transfer::{ObjectReader, ObjectWriter};
 
-use crate::{LocalSettings, S3Settings};
+use crate::LocalSettings;
+#[cfg(feature = "s3")]
+use crate::S3Settings;
 use bytes::Bytes;
 use futures_util::TryStreamExt;
-use kxed_core::{ConfigError, ConfigSection, ExposeSecret};
+#[cfg(feature = "s3")]
+use kxed_core::ExposeSecret;
+use kxed_core::{ConfigError, ConfigSection};
 use object_store::local::LocalFileSystem;
 use object_store::path::Path;
 use object_store::signer::{Method, Signer, Url};
@@ -103,6 +107,7 @@ impl ObjectStores {
     }
 
     /// 按 `object_store.s3.*` 建 S3 客户端，同一个客户端兼作 URL 签名器。
+    #[cfg(feature = "s3")]
     pub fn s3(settings: &S3Settings) -> Result<Self, ConfigError> {
         settings.validate()?;
         // with_client_options 整体替换客户端选项，allow_http 也存在其中，必须排在它之后设置。
