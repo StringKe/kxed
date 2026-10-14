@@ -143,8 +143,14 @@ impl Node {
         }
     }
 
-    pub async fn ledger_submit(&mut self, count: u64, hold_ms: u64) -> Result<Vec<String>, String> {
-        let command = format!("ledger_submit {count} {hold_ms}");
+    /// `write` 为假的 Task 不写账本，只用来让终态提交在切断期间发出。
+    pub async fn ledger_submit(
+        &mut self,
+        count: u64,
+        hold_ms: u64,
+        write: bool,
+    ) -> Result<Vec<String>, String> {
+        let command = format!("ledger_submit {count} {hold_ms} {write}");
         match self.exchange(&command, Duration::from_secs(30)).await? {
             Reply::LedgerSubmitted(ids) if ids.len() as u64 == count => Ok(ids),
             _ => Err("worker omitted submitted ledger Task ids".into()),

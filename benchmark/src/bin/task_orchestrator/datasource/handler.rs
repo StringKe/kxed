@@ -5,10 +5,12 @@ use kxed::task::{TaskOutcome, TaskService};
 use std::time::Duration;
 
 /// 持有执行槽 `hold_ms` 后写一行外部账本再返回；账本写入就是要证明只提交一次的业务副作用。
+/// `write` 为假时不写账本直接返回：handler 在切断之后返回，终态提交只能卡在断开的连接上。
 #[derive(Serialize, Deserialize)]
 pub struct Ledgered {
     sequence: u64,
     hold_ms: u64,
+    write: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -24,19 +26,30 @@ impl NormalTask for Ledgered {
     async fn run(self, ctx: &TaskCtx) -> Result<(u64, u32, u32), String> {
         let watch = Watch::start(ctx.id(), ctx.attempt());
         tokio::time::sleep(Duration::from_millis(self.hold_ms)).await;
-        watch.record(Kind::SideEffect);
-        ledger::append(&ctx.id().to_string(), ctx.attempt()).await;
-        watch.record(Kind::Committed);
+        if self.write {
+            watch.record(Kind::SideEffect);
+            ledger::append(&ctx.id().to_string(), ctx.attempt()).await;
+            watch.record(Kind::Committed);
+        }
         watch.returned();
         Ok((self.sequence, std::process::id(), ctx.attempt()))
     }
 }
 
-pub async fn submit(ctx: &AppCtx, count: u64, hold_ms: u64) -> Result<Vec<String>, String> {
+pub async fn submit(
+    ctx: &AppCtx,
+    count: u64,
+    hold_ms: u64,
+    write: bool,
+) -> Result<Vec<String>, String> {
     let mut ids = Vec::new();
     for sequence in 0..count {
         let handle = ctx
-            .submit(Ledgered { sequence, hold_ms })
+            .submit(Ledgered {
+                sequence,
+                hold_ms,
+                write,
+            })
             .await
             .map_err(|error| error.to_string())?;
         ids.push(handle.id().to_string());

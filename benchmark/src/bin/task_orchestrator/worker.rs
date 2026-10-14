@@ -170,9 +170,11 @@ async fn serve(ctx: &AppCtx, service: &TaskService, fabric: &FabricHandle) -> Re
             ["map_reduce_sustained", window @ ..] => {
                 Reply::Sustained(sustained::run::map_reduce(ctx, Window::decode(window)?).await?)
             }
-            ["ledger_submit", count, hold_ms] => {
+            ["ledger_submit", count, hold_ms, write] => {
                 let parse = |value: &str| value.parse().map_err(|_| "invalid ledger submission");
-                Reply::LedgerSubmitted(handler::submit(ctx, parse(count)?, parse(hold_ms)?).await?)
+                let write = write.parse().map_err(|_| "invalid ledger write flag")?;
+                let ids = handler::submit(ctx, parse(count)?, parse(hold_ms)?, write).await?;
+                Reply::LedgerSubmitted(ids)
             }
             ["ledger_events"] => Reply::LedgerEvents(events::snapshot()),
             ["ledger_outcomes", ids @ ..] => {

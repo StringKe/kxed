@@ -25,6 +25,8 @@ pub const LEASE_MS: u64 = 3_000;
 const ISOLATED: usize = 2;
 /// handler 持有执行槽两个租期：切断后旧 handler 在一个租期内被撤销，走不到账本写入。
 const HOLD_MS: u64 = 2 * LEASE_MS;
+/// 不写账本的那批只持有半个租期：在切断生效之后、租约失效之前返回，终态提交卡在断开的连接上。
+const LATE_HOLD_MS: u64 = LEASE_MS / 2;
 const TASKS: u64 = 8;
 
 pub fn unsupported(launcher: &Launcher) -> Option<String> {
@@ -49,7 +51,10 @@ pub struct Scenario<'a> {
 impl Scenario<'_> {
     pub async fn run(&self, nodes: &mut Vec<Node>, case: Case) -> Result<(), String> {
         let pids = exercise::launch(self.launcher, self.url, self.fixture, nodes, case).await?;
-        let ids = nodes[ISOLATED].ledger_submit(TASKS, HOLD_MS).await?;
+        let ids = nodes[ISOLATED].ledger_submit(TASKS, HOLD_MS, true).await?;
+        let late_ids = nodes[ISOLATED]
+            .ledger_submit(TASKS, LATE_HOLD_MS, false)
+            .await?;
         held(&mut nodes[ISOLATED]).await?;
         let cut_requested = events::now_micros();
         let cut = self
@@ -57,12 +62,18 @@ impl Scenario<'_> {
             .isolate_endpoint(ISOLATED, Some(self.endpoint));
         let cut_applied = events::now_micros();
         let outcomes = match cut {
-            Ok(()) => nodes[0].ledger_outcomes(&ids).await,
+            Ok(()) => match nodes[0].ledger_outcomes(&ids).await {
+                Ok(outcomes) => nodes[0]
+                    .ledger_outcomes(&late_ids)
+                    .await
+                    .map(|late| (outcomes, late)),
+                Err(error) => Err(error),
+            },
             Err(error) => Err(format!("cut datasource: {error}")),
         };
         let healed = self.launcher.isolate_endpoint(ISOLATED, None);
         let healed_at = events::now_micros();
-        let outcomes = outcomes?;
+        let (outcomes, late_outcomes) = outcomes?;
         healed.map_err(|error| format!("heal datasource: {error}"))?;
         for (sequence, settled) in outcomes.iter().enumerate() {
             if settled.sequence != sequence as u64 {
@@ -94,7 +105,9 @@ impl Scenario<'_> {
         .map_err(|error| format!("isolated instance after heal: {error}"))?;
         // 切断期间写进连接的旧续租、检查点或结算可能在恢复后才到达存储，留一个租期让它们落地后再读终态与账本。
         tokio::time::sleep(Duration::from_millis(LEASE_MS)).await;
-        if nodes[0].ledger_outcomes(&ids).await? != outcomes {
+        if nodes[0].ledger_outcomes(&ids).await? != outcomes
+            || nodes[0].ledger_outcomes(&late_ids).await? != late_outcomes
+        {
             return Err("a settled ledger Task changed after the datasource healed".into());
         }
         let mut events = Vec::with_capacity(nodes.len());
@@ -113,12 +126,20 @@ impl Scenario<'_> {
             outcomes: &outcomes,
             rows: &rows,
         })?;
+        let late_finishes = verdict::late::check(&verdict::late::Late {
+            isolated_pid,
+            cut_applied_micros: cut_applied,
+            healed_micros: healed_at,
+            ids: &late_ids,
+            events: &events,
+            outcomes: &late_outcomes,
+        })?;
         println!(
             "{LABEL} {}",
             kxed::serde_json::json!({
                 "isolated_pid": isolated_pid, "datasource": self.endpoint.to_string(),
                 "lease_ms": LEASE_MS, "hold_ms": HOLD_MS, "tasks": ids.len(),
-                "stranded": summary.stranded,
+                "stranded": summary.stranded, "late_finishes": late_finishes,
                 "cut_apply_micros": cut_applied - cut_requested,
                 "partition_micros": healed_at - cut_applied,
                 "max_revoke_after_cut_micros": summary.max_revoke_after_cut_micros,

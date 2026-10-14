@@ -573,7 +573,7 @@ Normal 另外报告 `phase_p50_p95_us`：`admission` 是 submit 调用耗时；`
 
 `./target/release/kxed-task-orchestrator --distribution-control` 固定 N=10，使用同一业务负载连续测量 20 轮 Normal 和 MapReduce。第 2 个 App 是唯一具备 scheduling 资格的实例，全部 App 保持 8 个执行槽，用于验证 root 协调位于非提交进程时的分担。子进程回报实际 scheduling 配置，控制进程逐个核对。它保留每轮结果、checksum、每个新增进程贡献和资源归零断言，首个失败处停止；通过输出 `TASK_DISTRIBUTION PASS`。该模式没有 N=1 对照，不替代 D3 扩容验收；`TASK_SCALE` 的 `baseline_nodes` 明确当前比值的基准实例数。
 
-`./target/release/kxed-task-orchestrator --datasource-partition`（T-DS）只运行 docker 放置，需要 `KXED_BENCH_DOCKER_NETFILTER_IMAGE`。`KXED_TASK_BENCH_DATABASE_URL` 的主机必须是 IPv4 字面量，因为规则按 IP 匹配；数据源容器要接在 `KXED_BENCH_DOCKER_NETWORK` 上，并分到固定 IP。三个 App 把 `tasks.storage.lease_duration` 设为 3s。进程 2 提交 8 个 handler，每个持有执行槽 6s，然后向同一数据源的外部账本追加一行。账本是 SQL 表 `kxed_bench_task_ledger`，在 Redis/Valkey 上是列表键 `kxed-bench-ledger:{namespace}`，不按键去重。进程 2 开始执行后，控制进程在它的网络命名空间里双向丢弃到数据源端口的 TCP 包；Fabric 保持连通。等其余进程读到全部终态后恢复，此时切断已超过三个租期。判据如下：
+`./target/release/kxed-task-orchestrator --datasource-partition`（T-DS）只运行 docker 放置，需要 `KXED_BENCH_DOCKER_NETFILTER_IMAGE`。`KXED_TASK_BENCH_DATABASE_URL` 的主机必须是 IPv4 字面量，因为规则按 IP 匹配；数据源容器要接在 `KXED_BENCH_DOCKER_NETWORK` 上，并分到固定 IP。三个 App 把 `tasks.storage.lease_duration` 设为 3s。进程 2 提交 8 个 handler，每个持有执行槽 6s，然后向同一数据源的外部账本追加一行；再提交 8 个只持有 1.5s、不写账本就返回的 handler，它们在切断生效之后、本机租约失效之前返回，终态提交在切断期间发出。账本是 SQL 表 `kxed_bench_task_ledger`，在 Redis/Valkey 上是列表键 `kxed-bench-ledger:{namespace}`，不按键去重。进程 2 开始执行后，控制进程在它的网络命名空间里双向丢弃到数据源端口的 TCP 包；Fabric 保持连通。等其余进程读到全部终态后恢复，此时切断已超过三个租期。判据如下：
 
 1. 进程 2 在切断时至少持有一个在跑的 handler。
 2. 每个被接管的 TaskId，旧 handler 的撤销时刻都早于新 handler 的开始时刻，时刻由各进程按同一内核时钟记录。
@@ -582,6 +582,7 @@ Normal 另外报告 `phase_p50_p95_us`：`admission` 是 submit 调用耗时；`
 5. 进程 2 的 `kxed_task_storage_errors_total{operation="renew"}` 大于 0，证明切断确实落到了它的 Task 存储。
 6. 恢复后进程 2 不重启，再提交并读回 32 个 Task；过一个租期后重读终态，结果不变，迟到的续租、检查点与结算没有改写结果。
 7. Fabric 重新汇合。
+8. 不写账本的那批里至少有一个在切断期间于进程 2 上返回；凡是这样返回的 Task，终态都来自接管方（另一个 pid、更大的 attempt），恢复后进程 2 上不再有它们的活动。切断期间发出的终态提交在恢复后是否送达存储，客户端看不到，这一条只以终态作证据，缺口见[已知问题](KNOWN-ISSUES.md#缺少运行记录的验证项)。
 
 通过时输出 `TASK_DATASOURCE_PARTITION PASS`，`TASK_DATASOURCE_PARTITION {...}` 行记录切断生效耗时、撤销滞后与最小接管间隔。PostgreSQL、MySQL、TiDB、Redis 与 Valkey 各运行一次。`cargo xtask reliability --only task-partition` 依次运行 `--partition` 与 `--datasource-partition`。
 

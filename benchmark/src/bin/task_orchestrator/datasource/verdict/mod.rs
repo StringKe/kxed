@@ -29,7 +29,7 @@ pub fn check(evidence: &Evidence<'_>) -> Result<Summary, String> {
     let outcomes = single_outcomes(evidence)?;
     let ledger = single_rows(evidence, &outcomes)?;
     for settled in outcomes.values() {
-        settled_start(evidence, settled)?;
+        settled_start(evidence.events, settled)?;
     }
     let isolated = evidence
         .events
@@ -167,9 +167,8 @@ fn single_rows<'a>(
 }
 
 /// 终态里的 pid 与 attempt 必须对应结算进程上一次真实开始的 handler。
-fn settled_start(evidence: &Evidence<'_>, settled: &Settled) -> Result<(), String> {
-    let started = evidence
-        .events
+fn settled_start(events: &[(u32, Vec<Event>)], settled: &Settled) -> Result<(), String> {
+    let started = events
         .iter()
         .filter(|(pid, _)| *pid == settled.pid)
         .flat_map(|(_, events)| events)
@@ -188,5 +187,6 @@ fn settled_start(evidence: &Evidence<'_>, settled: &Settled) -> Result<(), Strin
     }
 }
 
+pub mod late;
 #[cfg(test)]
 mod tests;
