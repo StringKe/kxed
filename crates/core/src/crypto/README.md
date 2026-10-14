@@ -84,7 +84,11 @@ MAC 输入的每个字段带 8 字节长度前缀，并以用途域名开头（`
 | `github` | `X-Hub-Signature-256: sha256=<hex>` | body | `secret` 原文字节 |
 | `standard_webhooks` | `webhook-signature: v1,<base64>`，空格分隔多个，`v1a` 等其他版本跳过；另有 `webhook-id`、`webhook-timestamp`。没有 `webhook-signature` 时读 `svix-id`、`svix-timestamp`、`svix-signature` | id 原文、`.`、时间戳原文、`.`、body | `secret` 去掉可选的 `whsec_` 后按标准 base64 解码 |
 
-先用常量时间比较验 MAC，再看时间戳与本机时间的差，超过 `WEBHOOK_TOLERANCE`（300 秒）按过期拒绝，前后两个方向都算，`github` 没有时间戳不做这一步；缺头、同名头出现多次、签名不符与过期都是 403 `invalid_signature`。窗口内的重放不拦截，handler 按事件 id 去重。
+先用常量时间比较验 MAC，再看时间戳与本机时间的差，超过 `WEBHOOK_TOLERANCE`（300 秒）按过期拒绝，前后两个方向都算，`github` 没有时间戳不做这一步；缺头、同名头出现多次、签名不符与过期都是 403 `invalid_signature`。窗口内的重放不拦截。
+
+去重键 `replay_key()` 是 `webhook:<NAME>:` 加一段 SHA-256 十六进制，只取签名覆盖的内容：`standard_webhooks` 取已签的 `webhook-id`，对方重投同一消息时不变；其余格式取 MAC 输入（上表的前缀与 body）。未签名的头（例如 `X-GitHub-Delivery`）不参与，改写它们不会换出新键。`replay_window()` 是这个键需要保留的时长：带时间戳的格式 600 秒（2 × `WEBHOOK_TOLERANCE`），之后同一份投递已按过期拒绝；`github` 没有时间窗，取 `UNTIMED_REPLAY_RETENTION`（72 小时），更早的重放挡不住。kxed-plugin-cache 的 `Cache::first_delivery(&hook)` 用 `insert_if_absent` 按这两个值记下投递。`kxed` 与 `stripe` 重投时带新时间戳重新签名，键随之变化，业务幂等仍按事件 id；`github` 的重投与重放签名相同，按同一份投递处理，处理失败时 `invalidate(hook.replay_key())` 后对方重投才会再处理。
+
+`InvalidWebhookSecret`（`Webhook::new` 的密钥为空或解不开）能用 `?` 转成 500 `webhook_secret_invalid`，响应不回显密钥。`WebhookScheme` 标了 `#[non_exhaustive]`，新增格式不是破坏性变化。
 
 `secret` 签发，它与 `previous_secrets` 都用来验证，对方轮换时旧值放进 `previous_secrets`。`kxed` 以外的格式没有 `secret`、`previous_secrets` 没有 `secret`、`standard_webhooks` 的密钥解不开，都在 `config check` 与启动时同样被拒绝，错误不回显密钥。只有 `kxed` 格式在没写 `secret` 时从 `app.key` 派生：用 `app.key` 的派生结果签发，`app.key` 与 `app.previous_keys` 的派生结果都用来验证；派生密钥只用于同一应用的进程之间，跨应用配显式 `secret`，不为此共用 `app.key`。
 

@@ -18,6 +18,7 @@ const STANDARD_SECRET_PREFIX: &str = "whsec_";
 /// 签名格式，配置 `webhooks.<name>.scheme`。`kxed` 是缺省，其余三种按提供方公开文档实现。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum WebhookScheme {
     /// `Kxed-Signature: sha256=<hex>` 与 `Kxed-Timestamp`，MAC 输入是 `{timestamp}.{body}`。
     #[default]
@@ -72,12 +73,14 @@ impl WebhookScheme {
                 Ok(Signed {
                     prefix: format!("{timestamp}."),
                     timestamp: Some(timestamp),
+                    id: None,
                     tags: vec![prefixed_hex(single(headers, KXED_SIGNATURE)?)?],
                 })
             }
             Self::Github => Ok(Signed {
                 prefix: String::new(),
                 timestamp: None,
+                id: None,
                 tags: vec![prefixed_hex(single(headers, GITHUB_SIGNATURE)?)?],
             }),
             Self::Stripe => stripe(single(headers, STRIPE_SIGNATURE)?),
@@ -123,10 +126,11 @@ impl fmt::Display for WebhookScheme {
     }
 }
 
-/// 从头里解出的 MAC 输入前缀（body 之前的部分）、时间戳原文与候选签名；任一候选对上即通过。
+/// 从头里解出的 MAC 输入前缀（body 之前的部分）、时间戳原文、已签的消息 id 与候选签名；任一候选对上即通过。
 pub(super) struct Signed<'h> {
     pub(super) prefix: String,
     pub(super) timestamp: Option<&'h str>,
+    pub(super) id: Option<&'h str>,
     pub(super) tags: Vec<[u8; 32]>,
 }
 
@@ -153,6 +157,7 @@ fn stripe(value: &str) -> Result<Signed<'_>, SignatureError> {
     non_empty(Signed {
         prefix: format!("{timestamp}."),
         timestamp: Some(timestamp),
+        id: None,
         tags,
     })
 }
@@ -174,6 +179,7 @@ fn standard(headers: &HeaderMap) -> Result<Signed<'_>, SignatureError> {
     non_empty(Signed {
         prefix: format!("{id}.{timestamp}."),
         timestamp: Some(timestamp),
+        id: Some(id),
         tags,
     })
 }

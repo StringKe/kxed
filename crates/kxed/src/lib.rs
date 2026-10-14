@@ -169,7 +169,7 @@ pub mod net {
 pub mod identity {
     pub use kxed_core::{
         Authenticated, Guard, GuardName, GuardNameError, Identity, IdentityError, IdentitySet,
-        IdentitySetError,
+        IdentitySetError, TaskIdentity,
     };
 }
 

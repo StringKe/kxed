@@ -75,7 +75,57 @@ fn sign_in_options(remember: bool) -> LoginOptions {
 
 ### TOTP 第二因素
 
-`TotpSecret` 是 RFC 6238 的共享密钥（HMAC-SHA1、30 秒一步、6 位）：`generate()` 生成，`provisioning_uri(issuer, account)` 给出二维码内容，`verify(code, unix_seconds)` 前后各容忍一步并返回命中的 step。应用把 step 存进账户行，拒绝不晚于上次成功的 step，同一个码就只能用一次；密钥落库前用 `ctx.crypto()` 加密。`recovery_codes(n)` 生成恢复码明文，`hash_recovery_code` 得到逐条加盐的摘要落库，`verify_recovery_code` 常量时间比较，用掉的恢复码由应用删除。Fly 账户已经内置这一整套流程。
+`TotpSecret` 是 RFC 6238 的共享密钥（HMAC-SHA1、30 秒一步、6 位）：`generate()` 生成，`provisioning_uri(issuer, account)` 给出二维码内容，`verify(code, unix_seconds, last_step)` 前后各容忍一步，只接受晚于 `last_step`（上次成功的 step）的码并返回命中的 step。应用按「已存 step 早于它」条件写回账户行，同一个码就只能用一次；密钥落库前用 `ctx.crypto()` 加密。`recovery_codes(n)` 生成恢复码明文，`hash_recovery_code` 得到逐条加盐的摘要落库，`verify_recovery_code` 常量时间比较，用掉的恢复码由应用删除。`TotpError` 能用 `?` 转成 `AppErr`：密钥不合法 500 `totp_secret_invalid`，取不到随机数 503 `random_unavailable`。Fly 账户已经内置这一整套流程。
+
+### JSON 两步登录
+
+不用 Fly 的 SPA 与移动端后端用 `ctx.two_factor_login()?` 做第二步。密码验过、账户启用了 TOTP 时，`challenge(&principal)` 返回 challenge 字符串交给客户端，不签发 token；客户端再提交 challenge 与 6 位码或恢复码，`open(challenge)` 还原待验证的登录，`verify(&accounts, code)` 通过后才签发正式 token：
+
+```rust
+use kxed_core::{AppCtx, AppErr, ExposeSecret};
+use kxed_plugin_auth::{AppCtxAuth, AuthError, AuthPrincipal, LoginOptions, SecondFactorAccounts, StoredTotp};
+
+struct Accounts;
+
+impl SecondFactorAccounts for Accounts {
+    async fn totp(&self, _subject: &str) -> Result<Option<StoredTotp>, AuthError> {
+        // 读账户行：用 ctx.crypto() 解密后的密钥与 totp_last_step；没启用 TOTP 时返回 None。
+        Ok(None)
+    }
+
+    async fn advance_totp(&self, _subject: &str, _step: i64) -> Result<bool, AuthError> {
+        // UPDATE users SET totp_last_step = :step WHERE id = :subject AND (totp_last_step IS NULL OR totp_last_step < :step)
+        Ok(false)
+    }
+
+    async fn consume_recovery_code(&self, _subject: &str, _code: &str) -> Result<bool, AuthError> {
+        // 事务内逐条 verify_recovery_code，删掉匹配的那一条，删到才返回 true。
+        Ok(false)
+    }
+}
+
+/// `POST /login`：密码已验过。启用了 TOTP 的账户只拿到 challenge。
+async fn after_password(ctx: &AppCtx, principal: AuthPrincipal, totp_enabled: bool) -> Result<serde_json::Value, AppErr> {
+    if totp_enabled {
+        let challenge = ctx.two_factor_login()?.challenge(&principal)?;
+        return Ok(serde_json::json!({ "two_factor": challenge }));
+    }
+    let issued = ctx.auth_sessions()?.issue_token(principal, LoginOptions::default()).await?;
+    Ok(serde_json::json!({ "token": issued.token.expose_secret() }))
+}
+
+/// `POST /login/two-factor`，body 是 `{"challenge": "..", "code": ".."}`。
+async fn two_factor(ctx: &AppCtx, challenge: &str, code: &str) -> Result<String, AppErr> {
+    let pending = ctx.two_factor_login()?.open(challenge)?;
+    pending.verify(&Accounts, code).await?;
+    let issued = ctx.auth_sessions()?.issue_token(pending.into_principal(), LoginOptions::default()).await?;
+    Ok(issued.token.expose_secret().to_owned())
+}
+```
+
+challenge 由 `app.key` 签名，5 分钟（`LOGIN_CHALLENGE_TTL`）后过期，不进认证存储，bearer 认证不认它；被改过、过期或属于其他 guard 时 `open` 返回 401 `login_challenge_invalid`，客户端回到密码那一步。6 位数字按 TOTP 校验并经 `advance_totp` 推进 step，其他输入按恢复码交给 `consume_recovery_code`；码不符、重放或账户没启用 TOTP 都是 401 `second_factor_invalid`，`SecondFactorAccounts` 返回的 `AuthError` 按原映射（存储故障 503）。challenge 只带 subject 与 tenant，用安全戳时由应用在 `into_principal()` 之后补 `with_security_stamp`。
+
+两个入口都放在 `/login` 前缀下，按来源的 `security.rate_limit.routes` 一并限速。第二步的每账户失败计数仍由应用负责：用 `pending.subject()` 作 `RateLimiter` 的 key（它来自签名的 challenge，不是请求体自报的用户名），`verify` 失败时 `hit`，口径见 [AUTH.md](../../docs/AUTH.md#应用责任)。
 
 ## HTTP authentication
 

@@ -33,6 +33,38 @@ impl fmt::Display for TotpError {
 
 impl std::error::Error for TotpError {}
 
+/// 取不到随机数时原样重发可能成功；密钥不合法是存储或配置里的数据问题，响应不回显它。
+impl kxed_core::CallFailure for TotpError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::InvalidSecret => "totp_secret_invalid",
+            Self::Unavailable => "random_unavailable",
+        }
+    }
+
+    fn class(&self) -> kxed_core::FailureClass {
+        match self {
+            Self::InvalidSecret => kxed_core::FailureClass::Settled,
+            Self::Unavailable => kxed_core::FailureClass::NotExecuted,
+        }
+    }
+}
+
+impl From<TotpError> for kxed_core::AppErr {
+    #[track_caller]
+    fn from(error: TotpError) -> Self {
+        use kxed_core::CallFailure;
+        match error {
+            TotpError::InvalidSecret => kxed_core::AppErr::internal(error)
+                .with_code(error.code())
+                .with_failure(&error),
+            TotpError::Unavailable => {
+                kxed_core::app_err_of(&error, kxed_core::StatusCode::SERVICE_UNAVAILABLE)
+            }
+        }
+    }
+}
+
 /// 一个账户的 TOTP 共享密钥；`Debug` 不输出内容，内存在 drop 时清零。
 #[derive(Clone)]
 pub struct TotpSecret(Zeroizing<[u8; SECRET_BYTES]>);
@@ -109,16 +141,22 @@ impl TotpSecret {
         format!("{:06}", value % 1_000_000)
     }
 
-    /// 前后各容忍一步时钟漂移，返回命中的 step；调用方保存它并拒绝不晚于上次成功的 step。
-    pub fn verify(&self, code: &str, unix_seconds: i64) -> Option<i64> {
+    /// 前后各容忍一步时钟漂移，只接受晚于 `last_step`（上次成功的 step）的码，返回命中的 step；
+    /// 调用方按「已存 step 早于它」条件写回，同一个码在窗口内不能用第二次。
+    pub fn verify(&self, code: &str, unix_seconds: i64, last_step: Option<i64>) -> Option<i64> {
         let code = code.trim();
-        if code.len() != 6 || !code.bytes().all(|byte| byte.is_ascii_digit()) {
+        if !is_totp_code(code) {
             return None;
         }
         let current = unix_seconds.div_euclid(TOTP_STEP_SECONDS);
         (current - 1..=current + 1)
+            .filter(|step| last_step.is_none_or(|last| *step > last))
             .find(|step| bool::from(self.code(*step).as_bytes().ct_eq(code.as_bytes())))
     }
+}
+
+pub(crate) fn is_totp_code(code: &str) -> bool {
+    code.len() == 6 && code.bytes().all(|byte| byte.is_ascii_digit())
 }
 
 /// 生成 `count` 个 80 bit 恢复码，写成 `xxxxx-xxxxx-xxxxx-xxxxx`；明文只在启用时给用户看一次，落库只存 [`hash_recovery_code`] 的结果。
@@ -200,11 +238,46 @@ mod tests {
         let secret = TotpSecret::generate().unwrap();
         let now = 1_700_000_000;
         let step = now / TOTP_STEP_SECONDS;
-        assert_eq!(secret.verify(&secret.code(step - 1), now), Some(step - 1));
-        assert_eq!(secret.verify(&secret.code(step), now), Some(step));
-        assert_eq!(secret.verify(&secret.code(step + 2), now), None);
-        assert_eq!(secret.verify("12345", now), None);
-        assert_eq!(secret.verify("abcdef", now), None);
+        assert_eq!(
+            secret.verify(&secret.code(step - 1), now, None),
+            Some(step - 1)
+        );
+        assert_eq!(secret.verify(&secret.code(step), now, None), Some(step));
+        assert_eq!(secret.verify(&secret.code(step + 2), now, None), None);
+        assert_eq!(secret.verify("12345", now, None), None);
+        assert_eq!(secret.verify("abcdef", now, None), None);
+    }
+
+    #[test]
+    fn a_code_at_or_before_the_last_used_step_is_rejected() {
+        let secret = TotpSecret::generate().unwrap();
+        let now = 1_700_000_000;
+        let step = now / TOTP_STEP_SECONDS;
+        let code = secret.code(step);
+        assert_eq!(secret.verify(&code, now, Some(step - 1)), Some(step));
+        assert_eq!(secret.verify(&code, now, Some(step)), None);
+        assert_eq!(secret.verify(&secret.code(step - 1), now, Some(step)), None);
+        assert_eq!(
+            secret.verify(&secret.code(step + 1), now, Some(step)),
+            Some(step + 1)
+        );
+    }
+
+    #[test]
+    fn totp_errors_convert_to_app_errors() {
+        let random = || -> Result<(), kxed_core::AppErr> { Err(TotpError::Unavailable)? };
+        let random = random().unwrap_err();
+        assert_eq!(random.status(), kxed_core::StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(random.code(), Some("random_unavailable"));
+        let invalid = || -> Result<TotpSecret, kxed_core::AppErr> {
+            Ok(TotpSecret::from_base32("not base32")?)
+        };
+        let invalid = invalid().unwrap_err();
+        assert_eq!(
+            invalid.status(),
+            kxed_core::StatusCode::INTERNAL_SERVER_ERROR
+        );
+        assert_eq!(invalid.code(), Some("totp_secret_invalid"));
     }
 
     #[test]

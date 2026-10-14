@@ -31,6 +31,7 @@ Plugin start 发布 `Cache`，handler 用 `AppCtxCache` 的 `ctx.cache()?` 取�
 | `insert(key, value)` | key 接受 `&str`、`String`、`Arc<str>`，value 接受 `&[u8]`、`Vec<u8>`、`Arc<[u8]>`；绝对期限取 `cache.time_to_live` |
 | `insert_with_ttl(key, value, ttl)` | 本条的绝对期限改为 `ttl`，替代 `cache.time_to_live`（可以比它长）；`time_to_idle` 照常生效 |
 | `insert_if_absent(key, value, ttl)` | key 不存在或已过期时写入并返回 `true`，否则不改动并返回 `false`；Redis 后端是 `SET NX PX` |
+| `first_delivery(&hook)` | 入站 webhook 去重：按 `VerifiedWebhook::replay_key()` 做 `insert_if_absent`，保留 `replay_window()`；第一次见到返回 `true`，原样重放返回 `false`。处理失败时 `invalidate(hook.replay_key())`，对方重投才会再处理，键的算法见 [crypto README](../../crates/core/src/crypto/README.md#webhook) |
 | `increment(key, delta, ttl)` | 原子加 `delta` 并返回新值（`i64`）；key 不存在时从 0 开始并按 `ttl` 设期限，之后的累加不续期 |
 | `get_or_compute(key, ttl, compute)` | 命中直接返回；未命中时调用 `compute`，经 `insert_if_absent` 写入并返回先写入者的值；`compute` 的错误类型要实现 `From<CacheError>`，`AppErr` 已实现 |
 | `get_or_compute_json(key, ttl, compute)` | 同上，值是实现 `Serialize` 与 `DeserializeOwned` 的类型，经 `serde_json` 编解码后返回该类型 |

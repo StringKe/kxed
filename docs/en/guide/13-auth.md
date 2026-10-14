@@ -284,16 +284,16 @@ App::new()
 
 `Decision::Deny` returns 403, and `Decision::NotFound` returns 404 so the caller does not learn that the object exists. The rules of `gate_before` run before every Policy and take effect when they return `Some`, which suits a global allow such as a super admin. To decide only whether to show a button, write `ctx.can("update", &post).await?`, which gives `false` on refusal. A type without a registered Policy returns 500 `policy_missing`; the full table of decisions and status codes is in [object-level authorization in the authentication contract](../../AUTH.md#对象级授权).
 
-Tasks, Residents, durable subscribers and `#[dispatch]` functions have no request identity, so `require_*` and `authorize` always return 401. `Identity` is serializable: the handler puts the current identity into the Task as a field, and the Task decides on its behalf (Laravel's `Gate::forUser($user)`):
+Tasks, Residents, durable subscribers and `#[dispatch]` functions have no request identity, so `require_*` and `authorize` always return 401. The handler turns the current identity into a `TaskIdentity` field with `who.for_task()` and puts it into the Task, and the Task decides on its behalf (Laravel's `Gate::forUser($user)`):
 
 <!-- not compiled: Post and find_post are business code, and it needs the auth feature and authentication settings -->
 ```rust,ignore
-use kxed::identity::Identity;
+use kxed::identity::TaskIdentity;
 use kxed::prelude::*;
 
 #[derive(Serialize, Deserialize)]
 struct PublishPost {
-    who: Identity,
+    who: TaskIdentity,
     post_id: u64,
 }
 
@@ -308,12 +308,12 @@ impl NormalTask for PublishPost {
 
 async fn publish(ctx: AppCtx, Path(id): Path<u64>) -> Result<&'static str, AppErr> {
     let who = ctx.require_identity().await?;
-    ctx.submit(PublishPost { who: Identity::clone(&who), post_id: id }).await?;
+    ctx.submit(PublishPost { who: who.for_task(), post_id: id }).await?;
     Ok("queued")
 }
 ```
 
-The payload carries the guard, subject, tenant, scheme and metadata; the authentication session is not written, and the Task's decision does not recheck logout or revocation. When the account state at execution time must count, the Task looks the account up again by `who.subject()`. Read an `Identity` back only from a payload the framework wrote; never deserialize it from a request body, where it is an identity the client claims for itself.
+The payload carries the guard, subject, tenant, scheme and metadata; the authentication session is not written, and the Task's decision does not recheck logout or revocation. When the account state at execution time must count, the Task looks the account up again by `who.subject()`. `Identity` cannot be deserialized, so a request body type that contains it does not compile: there it would be an identity the client claims for itself. `TaskIdentity` likewise belongs only in Task and Resident payloads.
 
 A Livecell page writes `self.app.authorize(viewer, "update", &post).await?`, and a Fly Resource's `access` returns `self.app.record_access(viewer, &post).await` once the record is loaded, so the same Policy is not written twice. Return `AppErr::not_found()` from a handler's not-found branch so a hidden object and a missing one answer identically.
 
@@ -334,16 +334,12 @@ async fn invite(ctx: AppCtx) -> Result<String, AppErr> {
     Ok(format!("{link} {token} {secret}"))
 }
 
-async fn unsubscribe() -> &'static str {
-    "unsubscribed"
-}
-
 async fn cart(cookies: Cookies) -> Result<&'static str, AppErr> {
     cookies.add_private(Cookie::new("cart", "sku-7"))?;
     Ok("ok")
 }
 
-router.route("/unsubscribe", get(unsubscribe).layer(require_signature()));
+router.route("/unsubscribe", get(|| async { "unsubscribed" }).layer(require_signature()));
 ```
 
 An invalid, altered or expired signature returns 403 `invalid_signature`; `require_signature()` sits on the route, so the handler only sees signed requests. `sign_token` signs without encrypting and the holder can read the payload; content that must stay secret goes through `encrypt_json`. `sign_url` returns a site-relative address by default and an absolute one once `app.url` is set. To rotate, write the new key into `app.key` and move the old one into `app.previous_keys`; what the old key signed still verifies during the transition. The format and rotation steps are in the [crypto README](../../../crates/core/src/crypto/README.md).
@@ -389,12 +385,15 @@ router.route("/hooks/billing", post(billing_hook));
 scheme = "stripe"
 ```
 
-Every scheme other than `kxed` requires `secret`; without it both `config check` and startup fail. When the sender rotates its secret, write the new value into `secret` and move the old one into `webhooks.<name>.previous_secrets`, so callbacks signed by either verify during the transition. The signature covers the raw body, and `json()` decodes only after it verifies. A mismatched signature, a missing header, or a timestamp more than 5 minutes away from the local clock returns 403 `invalid_signature`. GitHub signatures carry no timestamp and have no time window. Replays within those 5 minutes are not blocked; `record_once` above stands for the business code that deduplicates by event id, and for GitHub by `X-GitHub-Delivery`.
+Every scheme other than `kxed` requires `secret`; without it both `config check` and startup fail. When the sender rotates its secret, write the new value into `secret` and move the old one into `webhooks.<name>.previous_secrets`, so callbacks signed by either verify during the transition. The signature covers the raw body, and `json()` decodes only after it verifies. A mismatched signature, a missing header, or a timestamp more than 5 minutes away from the local clock returns 403 `invalid_signature`. GitHub signatures carry no timestamp and have no time window.
+
+Replays within those 5 minutes are not blocked. With the `cache` feature, `ctx.cache()?.first_delivery(&hook).await?` deduplicates by `hook.replay_key()` and returns `false` for a verbatim replay; the key is computed only from what the signature covers, and for the GitHub format it is kept for 72 hours. `X-GitHub-Delivery` is outside the signature and cannot serve as a deduplication key. Sender retries still need business idempotency by event id, which `record_once` above stands for; the trade-offs are in [SECURITY.md](../../../SECURITY.md#入站-webhook).
 
 When the `kxed` scheme has no `secret`, the key is derived from this application's own `app.key`, which only fits processes of the same application calling each other back. Between two different applications, configure the same explicit `secret`; do not share `app.key` for this: `app.key` also protects cookies, signed URLs and encrypted data, and sharing it means that once one application is compromised those boundaries fail for the other as well. In tests, `Webhook::new(WebhookScheme::Stripe, "whsec_test")?.sign(&body)` produces the headers the sender would send; a sender calls `ctx.webhook::<Billing>()?.sign(&body)` to get headers in this source's format and attaches them to the outgoing request. The details of each format are in [加密与签名 in SPEC](../../SPEC.md#加密与签名).
 
 ## Reference
 
 - [`AUTH.md`](../../AUTH.md): browser cookie login, the boundary between JWT and stateful tokens, and the revocation contract
+- [JSON two-step login in the auth README](../../../plugins/auth/README.md#json-两步登录): password plus TOTP or a recovery code without Fly
 - [Audit fields](../../AUDIT.md): actor ids and `audit.actor_id_type`
 - [fly-tenant example](../../../examples/fly-tenant/README.md): a multi-tenant back office with password plus TOTP login

@@ -10,8 +10,9 @@ pub mod auth {
         AuthOutcome, AuthPlugin, AuthPolicy, AuthPrincipal, AuthSessionInfo, AuthSessionValidator,
         AuthSessions, AuthStore, GuardPathConfig, IdentityClaimConfig, IssuedToken, JwtAlgorithm,
         JwtConfig, JwtKeyConfig, JwtKeyMaterial, LoginOptions, LoginPolicy, MemoryAuthStore,
-        PasswordConfig, PasswordVerifier, PasswordVerifyError, RevokeScope, SharedAuthStore,
-        StatefulAuthConfig, StoredAuthSession, TokenScope, TotpError, TotpSecret, UnavailableCause,
+        PasswordConfig, PasswordVerifier, PasswordVerifyError, PendingLogin, RevokeScope,
+        SecondFactorAccounts, SharedAuthStore, StatefulAuthConfig, StoredAuthSession, StoredTotp,
+        TokenScope, TotpError, TotpSecret, TwoFactorLogin, UnavailableCause, LOGIN_CHALLENGE_TTL,
         TOTP_STEP_SECONDS,
     };
     #[cfg(any(

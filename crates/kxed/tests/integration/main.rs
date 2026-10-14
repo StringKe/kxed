@@ -184,6 +184,8 @@ mod transport_read_timeouts;
 mod undispatched_command;
 #[cfg(feature = "validate")]
 mod validate;
+#[cfg(all(feature = "cache", feature = "testing"))]
+mod webhook_replay;
 #[cfg(all(feature = "seaorm-sqlite", feature = "testing"))]
 mod within_memory_business_database;
 #[cfg(feature = "security")]

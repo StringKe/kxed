@@ -284,16 +284,16 @@ App::new()
 
 `Decision::Deny` 返回 403，`Decision::NotFound` 返回 404，不让对方知道对象存在。`gate_before` 的规则先于全部 Policy 执行，返回 `Some` 时直接生效，适合超级管理员这类全局放行。只想决定界面上是否显示某个按钮时写 `ctx.can("update", &post).await?`，拒绝时得到 `false`。忘记登记 Policy 的类型返回 500 `policy_missing`，结论与状态码的完整表见 [认证合同的对象级授权](../AUTH.md#对象级授权)。
 
-Task、Resident、durable 订阅与 `#[dispatch]` 函数里没有请求身份，`require_*` 与 `authorize` 总是返回 401。`Identity` 可以序列化，handler 把当前身份作为字段放进 Task，Task 里代它判定（对应 Laravel 的 `Gate::forUser($user)`）：
+Task、Resident、durable 订阅与 `#[dispatch]` 函数里没有请求身份，`require_*` 与 `authorize` 总是返回 401。handler 用 `who.for_task()` 把当前身份写成 `TaskIdentity` 字段放进 Task，Task 里代它判定（对应 Laravel 的 `Gate::forUser($user)`）：
 
 <!-- 不编译：Post 与 find_post 是业务代码，需要 auth feature 与认证配置 -->
 ```rust,ignore
-use kxed::identity::Identity;
+use kxed::identity::TaskIdentity;
 use kxed::prelude::*;
 
 #[derive(Serialize, Deserialize)]
 struct PublishPost {
-    who: Identity,
+    who: TaskIdentity,
     post_id: u64,
 }
 
@@ -308,12 +308,12 @@ impl NormalTask for PublishPost {
 
 async fn publish(ctx: AppCtx, Path(id): Path<u64>) -> Result<&'static str, AppErr> {
     let who = ctx.require_identity().await?;
-    ctx.submit(PublishPost { who: Identity::clone(&who), post_id: id }).await?;
+    ctx.submit(PublishPost { who: who.for_task(), post_id: id }).await?;
     Ok("queued")
 }
 ```
 
-写进 payload 的是 guard、subject、tenant、scheme 与 metadata，认证会话不写出，Task 判定时不复查登出与撤销；要以执行时刻的账户状态为准时，Task 按 `who.subject()` 重新查账户。`Identity` 只从框架自己写下的 payload 读回，不要从请求体反序列化它，那是客户端自报的身份。
+写进 payload 的是 guard、subject、tenant、scheme 与 metadata，认证会话不写出，Task 判定时不复查登出与撤销；要以执行时刻的账户状态为准时，Task 按 `who.subject()` 重新查账户。`Identity` 不能反序列化，请求体类型里写它编译不过，那是客户端自报的身份；`TaskIdentity` 也只放进 Task 与 Resident 的 payload。
 
 Livecell 页面写 `self.app.authorize(viewer, "update", &post).await?`，Fly Resource 的 `access` 取出记录后返回 `self.app.record_access(viewer, &post).await`，同一个 Policy 不必再写一遍。handler 的找不到分支写 `AppErr::not_found()`，隐藏对象与不存在的对象响应才完全相同。
 
@@ -334,16 +334,12 @@ async fn invite(ctx: AppCtx) -> Result<String, AppErr> {
     Ok(format!("{link} {token} {secret}"))
 }
 
-async fn unsubscribe() -> &'static str {
-    "unsubscribed"
-}
-
 async fn cart(cookies: Cookies) -> Result<&'static str, AppErr> {
     cookies.add_private(Cookie::new("cart", "sku-7"))?;
     Ok("ok")
 }
 
-router.route("/unsubscribe", get(unsubscribe).layer(require_signature()));
+router.route("/unsubscribe", get(|| async { "unsubscribed" }).layer(require_signature()));
 ```
 
 签名无效、被改过或过期返回 403 `invalid_signature`；`require_signature()` 挂在路由上，handler 只会收到签过名的请求。`sign_token` 只签不加密，持有者能读到载荷，需要保密的内容用 `encrypt_json`。`sign_url` 默认返回站内地址，配置 `app.url` 后返回绝对地址。轮换时新 key 写进 `app.key`、旧 key 放进 `app.previous_keys`，旧 key 签发的内容在过渡期仍能验过。格式与轮换步骤见 [crypto README](../../crates/core/src/crypto/README.md)。
@@ -389,12 +385,15 @@ router.route("/hooks/billing", post(billing_hook));
 scheme = "stripe"
 ```
 
-`kxed` 以外的格式必须写 `secret`，缺了 `config check` 与启动都失败。对方轮换密钥时，新值写进 `secret`，旧值放进 `webhooks.<name>.previous_secrets`，过渡期内两把签的回调都能验过。签名按原始 body 计算，验过之后 `json()` 才解码。签名不符、缺头或时间戳与本机相差超过 5 分钟都返回 403 `invalid_signature`。GitHub 的签名不带时间戳，没有时间窗。5 分钟内的重放不拦截，上例的 `record_once` 代表按事件 id 去重的业务代码；GitHub 按 `X-GitHub-Delivery` 去重。
+`kxed` 以外的格式必须写 `secret`，缺了 `config check` 与启动都失败。对方轮换密钥时，新值写进 `secret`，旧值放进 `webhooks.<name>.previous_secrets`，过渡期内两把签的回调都能验过。签名按原始 body 计算，验过之后 `json()` 才解码。签名不符、缺头或时间戳与本机相差超过 5 分钟都返回 403 `invalid_signature`。GitHub 的签名不带时间戳，没有时间窗。
+
+5 分钟内的重放不拦截。开 `cache` feature 后，`ctx.cache()?.first_delivery(&hook).await?` 按 `hook.replay_key()` 去重，原样重放返回 `false`；这个键只由签名覆盖的内容算出，GitHub 格式保留 72 小时。`X-GitHub-Delivery` 不在签名范围内，不能作去重键。对方重投时仍要按事件 id 做业务幂等，上例的 `record_once` 代表这部分代码，取舍见 [SECURITY.md](../../SECURITY.md#入站-webhook)。
 
 `kxed` 格式不写 `secret` 时，密钥从本应用的 `app.key` 派生，只适合同一个应用的进程之间互相回调。两个不同的应用之间配同一个显式 `secret`，不要为此共用 `app.key`：`app.key` 还保护 cookie、签名 URL 与加密数据，共用后一个应用被攻破，另一个的这些边界一起失效。测试里用 `Webhook::new(WebhookScheme::Stripe, "whsec_test")?.sign(&body)` 生成对方会发的头；发送方用 `ctx.webhook::<Billing>()?.sign(&body)` 得到本来源格式的头，附在出站请求上。各格式的细节见 [SPEC 的加密与签名](../SPEC.md#加密与签名)。
 
 ## 参考
 
 - [`AUTH.md`](../AUTH.md)：浏览器 cookie 登录、JWT 与有状态 token 的边界、撤销合同
+- [auth README 的 JSON 两步登录](../../plugins/auth/README.md#json-两步登录)：不用 Fly 时密码加 TOTP 或恢复码的登录
 - [审计字段](../AUDIT.md)：操作者 id 与 `audit.actor_id_type`
 - [fly-tenant 示例](../../examples/fly-tenant/README.md)：密码加 TOTP 登录的多租户后台

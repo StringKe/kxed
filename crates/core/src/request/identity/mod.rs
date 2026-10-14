@@ -6,6 +6,8 @@ use std::time::SystemTime;
 
 mod wire;
 
+pub use wire::TaskIdentity;
+
 pub const MAX_IDENTITY_METADATA_ENTRIES: usize = 16;
 pub const MAX_IDENTITY_METADATA_KEY_BYTES: usize = 64;
 pub const MAX_IDENTITY_METADATA_VALUE_BYTES: usize = 256;
@@ -15,7 +17,7 @@ const MAX_SCHEME_BYTES: usize = 64;
 
 type MetadataEntry = (Arc<str>, Arc<str>);
 
-/// 认证身份。可序列化，发起方把它放进 Task payload，Task 里交给 `ctx.authorize_as`；
+/// 认证身份。发起方用 [`Identity::for_task`] 把它放进 Task payload，Task 里交给 `ctx.authorize_as`；
 /// 序列化只带 guard、subject、tenant、scheme 与 metadata，认证会话与到期时刻不出进程，规则见 `wire` 模块。
 #[derive(Clone, PartialEq, Eq)]
 pub struct Identity {

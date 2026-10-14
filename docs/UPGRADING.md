@@ -24,7 +24,7 @@
 | Presence | [topic-members-busy](#topic-members-busy)、[channel-rules](#channel-rules)、[presence-tracking](#presence-tracking)、[presence-diff](#presence-diff) |
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind)、[fabric-standalone-key](#fabric-standalone-key)、[node-stat-kind](#node-stat-kind) |
-| Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result)、[guard-access-async](#guard-access-async)、[require-identity-async](#require-identity-async)、[auth-store-async](#auth-store-async)、[session-backend-async](#session-backend-async)、[backend-explicit](#backend-explicit)、[session-database-one-way](#session-database-one-way)、[session-key-digest](#session-key-digest)、[auth-token-default-abilities](#auth-token-default-abilities)、[authz-path-methods](#authz-path-methods)、[session-cookie-app-key](#session-cookie-app-key)、[auth-remember-hash](#auth-remember-hash)、[webhook-schemes](#webhook-schemes)；已并入 require-identity-async 的 [ws-identity-revalidation](#ws-identity-revalidation)、[identity-revalidation-initiator](#identity-revalidation-initiator)；已并入 session-database-one-way 的 [session-backend-database](#session-backend-database) |
+| Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result)、[guard-access-async](#guard-access-async)、[require-identity-async](#require-identity-async)、[auth-store-async](#auth-store-async)、[session-backend-async](#session-backend-async)、[backend-explicit](#backend-explicit)、[session-database-one-way](#session-database-one-way)、[session-key-digest](#session-key-digest)、[auth-token-default-abilities](#auth-token-default-abilities)、[authz-path-methods](#authz-path-methods)、[session-cookie-app-key](#session-cookie-app-key)、[auth-remember-hash](#auth-remember-hash)、[webhook-schemes](#webhook-schemes)、[task-identity](#task-identity)、[totp-verify-last-step](#totp-verify-last-step)；已并入 require-identity-async 的 [ws-identity-revalidation](#ws-identity-revalidation)、[identity-revalidation-initiator](#identity-revalidation-initiator)；已并入 session-database-one-way 的 [session-backend-database](#session-backend-database) |
 | Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-upload-detected-type](#livecell-upload-detected-type)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async)、[fly-new-account-path](#fly-new-account-path)、[fly-terminal-prompt](#fly-terminal-prompt)、[livecell-forward-command-process](#livecell-forward-command-process)、[account-admin-async](#account-admin-async)、[fly-admin](#fly-admin)、[account-error-variants](#account-error-variants)、[fly-seaorm-entry](#fly-seaorm-entry)、[livecell-one-way](#livecell-one-way)、[fly-totp-app-key](#fly-totp-app-key)、[livecell-upload-token-app-key](#livecell-upload-token-app-key)、[account-admin-rekey-totp](#account-admin-rekey-totp)；已并入 account-admin-async 的 [account-admin-set-password](#account-admin-set-password)、[account-admin-roster](#account-admin-roster)；已并入 fly-admin 的 [fly-member-role](#fly-member-role)、[fly-admin-outcomes](#fly-admin-outcomes)、[fly-admin-name-rules](#fly-admin-name-rules)、[fly-require-admin](#fly-require-admin) |
 
 ## dependency-patches
@@ -5842,7 +5842,7 @@ rg -n '(TaskSettingsError|ArgError|CommandError) \{|Parse(TaskId|CronScheduleId|
 
 ## webhook-schemes
 
-引入提交：`f26e69d7`（2026-10-14）
+引入提交：`f26e69d7`（2026-10-14）、Unreleased
 
 `VerifiedWebhook<S>` 按 `webhooks.<name>.scheme` 选签名格式（`kxed` 缺省、`stripe`、`github`、`standard_webhooks`），可改头名的配置删除：
 
@@ -5852,9 +5852,11 @@ rg -n '(TaskSettingsError|ArgError|CommandError) \{|Parse(TaskId|CronScheduleId|
 | `kxed` 格式的头名由 `Webhook-Signature`、`Webhook-Timestamp` 改为 `Kxed-Signature`、`Kxed-Timestamp`，不再与 Standard Webhooks 撞名 | 自己写的发送方改发新头名；发送方是 kxed 应用时随升级一起改 |
 | `kxed` 以外的格式必须写 `webhooks.<name>.secret`，缺了 `config check` 与启动失败；只有 `kxed` 格式在没写时从 `app.key` 派生 | 为每个第三方来源配置对方给的签名密钥；两个不同应用之间配显式 `secret`，不再为此共用 `app.key` |
 | `Webhook::new(secret)` 改为 `Webhook::new(scheme, secret)`，返回 `Result<Webhook, InvalidWebhookSecret>` | 原来的调用写成 `Webhook::new(WebhookScheme::Kxed, secret)?` |
+| `WebhookScheme` 加 `#[non_exhaustive]`，crate 外的穷举 `match` 编译失败 | 给 `match scheme` 补一个 `_ =>` 分支 |
+| 文档不再建议按 `X-GitHub-Delivery` 去重：这个头不在签名范围内，重放时可以随意改写 | 改用 `hook.replay_key()` 作去重键，开 `cache` feature 时直接 `ctx.cache()?.first_delivery(&hook).await?` |
 
 ```bash
-rg -n 'signature_header|timestamp_header|SIGNATURE_HEADER|TIMESTAMP_HEADER|Webhook-Signature|Webhook-Timestamp|Webhook::new\(' -g '*.rs' -g '*.toml' -g '*.yaml' -g '*.env'
+rg -n 'signature_header|timestamp_header|SIGNATURE_HEADER|TIMESTAMP_HEADER|Webhook-Signature|Webhook-Timestamp|Webhook::new\(|match .*scheme|(?i)x-github-delivery' -g '*.rs' -g '*.toml' -g '*.yaml' -g '*.env'
 ```
 
 改前，对方是 Stripe 时只能改头名，签名格式对不上，回调全部 403：
@@ -5944,3 +5946,62 @@ cidrs = ["10.0.0.0/8"]
 ```
 
 原来显式写 `peer` 覆盖 Security 的部署改为 Security 写 `peer`。已经只设 Security 策略、两个键保持缺省 `inherit` 的部署删掉这两个键即可，单层代理下取值不变。启动 warn 的条件随之收窄为「没有注册 SecurityPlugin 或 `security.trusted_proxy.policy` 是 `unset`」。
+
+## task-identity
+
+引入提交：Unreleased
+
+`Identity` 只实现 `Serialize`，不再实现 `Deserialize`：请求体里的身份是客户端自报的，以前写进 `Json<..>` 的结构体也能编译，再交给 `ctx.authorize_as` 就按伪造的身份判定。Task payload 里的发起方身份改为 `TaskIdentity`，由 `identity.for_task()` 产生，序列化形状不变，已写进 Task 存储的记录照常读回；它按 `&Identity` 解引用，`ctx.authorize_as(&self.who, ..)`、`can_as`、`inspect_as` 的写法不变。
+
+```bash
+rg -n 'Identity::clone|who: Identity|: Identity,|from_(str|slice|value)::<Identity>' -g '*.rs'
+```
+
+改前：
+
+```rust,ignore
+#[derive(Serialize, Deserialize)]
+struct PublishPost {
+    who: Identity,
+    post_id: u64,
+}
+
+ctx.submit(PublishPost { who: Identity::clone(&who), post_id: id }).await?;
+```
+
+改后：
+
+```rust,ignore
+#[derive(Serialize, Deserialize)]
+struct PublishPost {
+    who: TaskIdentity,
+    post_id: u64,
+}
+
+ctx.submit(PublishPost { who: who.for_task(), post_id: id }).await?;
+```
+
+## totp-verify-last-step
+
+引入提交：Unreleased
+
+`TotpSecret::verify(code, unix_seconds)` 改为 `verify(code, unix_seconds, last_step)`：只接受晚于 `last_step`（账户上次成功的 step，没有时传 `None`）的码。以前防重放全靠调用方自己比较 step，写成 `verify(..).is_some()` 时同一个码在约 90 秒内能用两次。返回的 step 仍要按「已存 step 早于它」条件写回账户行，并发提交同一个码时只有一个成功；不想自己写这段时改用 `ctx.two_factor_login()?`，见 [auth README](../plugins/auth/README.md#json-两步登录)。
+
+```bash
+rg -n '\.verify\([^,]+,[^,]+\)' -g '*.rs'
+```
+
+改前：
+
+```rust,ignore
+let step = secret.verify(&code, now).ok_or(rejected())?;
+if step <= account.totp_last_step.unwrap_or(i64::MIN) {
+    return Err(rejected());
+}
+```
+
+改后：
+
+```rust,ignore
+let step = secret.verify(&code, now, account.totp_last_step).ok_or(rejected())?;
+```

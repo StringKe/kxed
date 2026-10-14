@@ -111,8 +111,8 @@ pub trait AppCtxAccess {
         self.app().inspect(action, resource)
     }
 
-    /// 代 `who` 判定，响应映射同 [`AppCtxAccess::authorize`]；Task 与 Resident 用发起方放进 payload 的 `Identity`
-    /// （它可序列化，认证会话不随之写出），判定时不复查登出与撤销。
+    /// 代 `who` 判定，响应映射同 [`AppCtxAccess::authorize`]；Task 与 Resident 传发起方经 `Identity::for_task` 放进 payload 的
+    /// `TaskIdentity`（按 `&Identity` 解引用，认证会话不随之写出），判定时不复查登出与撤销。
     #[track_caller]
     fn authorize_as<'a, R>(
         &'a self,

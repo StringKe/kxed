@@ -10,3 +10,4 @@ mod scope;
 mod secret;
 mod stateful;
 mod support;
+mod two_factor;

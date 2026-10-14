@@ -1,4 +1,5 @@
-use crate::{AuthSessions, PasswordVerifier};
+use crate::{AuthSessions, PasswordVerifier, TwoFactorLogin};
+use kxed_core::crypto::AppCtxCrypto;
 use kxed_core::{AppCtx, AppErr};
 use std::sync::Arc;
 
@@ -9,6 +10,9 @@ pub trait AppCtxAuth {
 
     /// 按 `auth.password.*` 参数生成与校验密码哈希。
     fn passwords(&self) -> Result<Arc<PasswordVerifier>, AppErr>;
+
+    /// 缺省 guard 的两步登录；challenge 用 `app.key` 签名，未配置时 500 `app_key_missing`。
+    fn two_factor_login(&self) -> Result<TwoFactorLogin, AppErr>;
 }
 
 impl<C: AsRef<AppCtx> + ?Sized> AppCtxAuth for C {
@@ -20,5 +24,14 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxAuth for C {
     #[track_caller]
     fn passwords(&self) -> Result<Arc<PasswordVerifier>, AppErr> {
         self.as_ref().require_state::<PasswordVerifier>()
+    }
+
+    #[track_caller]
+    fn two_factor_login(&self) -> Result<TwoFactorLogin, AppErr> {
+        let sessions = self.auth_sessions()?;
+        Ok(TwoFactorLogin::new(
+            self.as_ref().signer()?,
+            sessions.guard(),
+        ))
     }
 }

@@ -6,6 +6,8 @@ mod extract;
 mod scheme;
 
 #[cfg(test)]
+mod replay_tests;
+#[cfg(test)]
 mod scheme_tests;
 #[cfg(test)]
 mod tests;
@@ -16,7 +18,7 @@ pub use scheme::WebhookScheme;
 
 use super::signer::{unix_now, SignatureError};
 use super::AppConfig;
-use crate::{AppCtx, AppErr};
+use crate::{AppCtx, AppErr, CallFailure, FailureClass};
 use axum::http::HeaderMap;
 use hmac::{Hmac, KeyInit, Mac};
 use sha2::Sha256;
@@ -24,8 +26,10 @@ use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
 
-/// 时间戳与本机时间允许的偏差，前后都算；窗口内的重放由业务按事件 id 去重。
+/// 时间戳与本机时间允许的偏差，前后都算；窗口内的重放用 [`VerifiedWebhook::replay_key`] 去重。
 pub const WEBHOOK_TOLERANCE: Duration = Duration::from_secs(300);
+/// `github` 格式没有时间窗，同一份投递永远验得过；去重键只能保留有界的时长。
+pub const UNTIMED_REPLAY_RETENTION: Duration = Duration::from_secs(72 * 3_600);
 const DERIVED_SECRET_BYTES: usize = 32;
 const MAX_TIMESTAMP_DIGITS: usize = 20;
 
@@ -38,6 +42,33 @@ pub trait WebhookSource: Send + Sync + 'static {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("webhook secret must be non-empty; a standard_webhooks secret must be base64 after the optional `whsec_` prefix")]
 pub struct InvalidWebhookSecret;
+
+impl CallFailure for InvalidWebhookSecret {
+    fn code(&self) -> &'static str {
+        "webhook_secret_invalid"
+    }
+
+    fn class(&self) -> FailureClass {
+        FailureClass::Settled
+    }
+}
+
+/// 密钥由应用配置或代码给出，错在服务端：500，响应不回显密钥。
+impl From<InvalidWebhookSecret> for AppErr {
+    #[track_caller]
+    fn from(error: InvalidWebhookSecret) -> Self {
+        AppErr::internal(error)
+            .with_code(error.code())
+            .with_failure(&error)
+    }
+}
+
+/// 验过的一次投递：签发时刻（`github` 格式为 `None`）与去重摘要；有已签的消息 id 时只摘要 id，对方重投同一消息时不变，
+/// 否则摘要整个 MAC 输入（签名前缀加 body）。
+pub(super) struct Delivery {
+    pub(super) issued: Option<u64>,
+    pub(super) digest: String,
+}
 
 /// 一个来源的签名格式与密钥。第一把密钥签发，全部密钥用来验证。
 #[derive(Clone)]
@@ -98,6 +129,16 @@ impl Webhook {
         body: &[u8],
         now: u64,
     ) -> Result<Option<u64>, SignatureError> {
+        self.delivery_at(headers, body, now)
+            .map(|delivery| delivery.issued)
+    }
+
+    pub(super) fn delivery_at(
+        &self,
+        headers: &HeaderMap,
+        body: &[u8],
+        now: u64,
+    ) -> Result<Delivery, SignatureError> {
         let signed = self.scheme.parse(headers)?;
         let matched = self.secrets.iter().any(|secret| {
             let mac = mac(secret, &signed.prefix, body);
@@ -109,14 +150,24 @@ impl Webhook {
         if !matched {
             return Err(SignatureError::Invalid);
         }
+        let digest = match signed.id {
+            Some(id) => digest("id.", id.as_bytes()),
+            None => digest(&signed.prefix, body),
+        };
         let Some(timestamp) = signed.timestamp else {
-            return Ok(None);
+            return Ok(Delivery {
+                issued: None,
+                digest,
+            });
         };
         let issued = parse_timestamp(timestamp).ok_or(SignatureError::Invalid)?;
         if issued.abs_diff(now) > WEBHOOK_TOLERANCE.as_secs() {
             return Err(SignatureError::Expired);
         }
-        Ok(Some(issued))
+        Ok(Delivery {
+            issued: Some(issued),
+            digest,
+        })
     }
 }
 
@@ -158,6 +209,15 @@ fn mac(secret: &[u8], prefix: &str, body: &[u8]) -> Hmac<Sha256> {
         .expect("HMAC accepts keys of any length")
         .chain_update(prefix.as_bytes())
         .chain_update(body)
+}
+
+/// 只用签名覆盖的字节：未签名的头（例如 `X-GitHub-Delivery`）被改写时去重键不变。
+fn digest(prefix: &str, body: &[u8]) -> String {
+    use sha2::Digest;
+    let mut hasher = Sha256::new();
+    hasher.update(prefix.as_bytes());
+    hasher.update(body);
+    const_hex::encode(hasher.finalize())
 }
 
 fn message_id() -> String {

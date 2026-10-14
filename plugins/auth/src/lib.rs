@@ -23,6 +23,7 @@ mod scope;
 mod stateful;
 mod topology;
 mod totp;
+mod two_factor;
 
 pub use anonymous::{AnonymousPaths, AnonymousRule};
 pub use config::{AuthConfig, AuthGuardConfig, AuthPolicy, GuardPathConfig, PasswordConfig};
@@ -45,6 +46,9 @@ pub use stateful::{
 pub use totp::{
     hash_recovery_code, recovery_codes, verify_recovery_code, TotpError, TotpSecret,
     TOTP_STEP_SECONDS,
+};
+pub use two_factor::{
+    PendingLogin, SecondFactorAccounts, StoredTotp, TwoFactorLogin, LOGIN_CHALLENGE_TTL,
 };
 
 pub use argon2;

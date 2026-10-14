@@ -2,6 +2,7 @@
 //! 解码成功的路径，`tests/seeds.rs` 据此确认每个 target 至少有一个合法种子。
 //! 只能经 crate 私有路径到达的解码入口在各 crate 的 `fuzz` feature 下（`fuzz_entry`），其余直接用公开 API。
 
+pub mod auth;
 pub mod edge;
 mod markup;
 pub mod sdui;
@@ -89,6 +90,7 @@ pub const TARGETS: &[(&str, Entry)] = &[
     ("task_remote_request", kxed_task::fuzz_entry::remote_request),
     ("task_stored_record", kxed_task::fuzz_entry::stored_record),
     ("tcp_length_prefix", edge::tcp_length_prefix),
+    ("totp_input", auth::totp_input),
     ("webhook_signature", kxed_core::crypto::fuzz_entry::webhook),
 ];
 
@@ -108,6 +110,7 @@ pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
     seeds.extend(edge::seeds());
     seeds.extend(session::seeds());
     seeds.extend(sdui::seeds());
+    seeds.extend(auth::seeds());
     seeds.extend(
         kxed_core::crypto::fuzz_entry::seeds()
             .into_iter()

@@ -83,8 +83,8 @@ pub use kxed_macros::ConfigSection;
 pub use request::{
     canonical_path, forwarded_client, forwarded_client_through, is_path_rule, source_prefix,
     tenant_route, ClientIp, CurrentTenant, DeadlineSetCookie, GuardName, GuardNameError, Identity,
-    IdentityError, IdentitySet, IdentitySetError, PathPrefixTable, RequestContext, TenantId,
-    TenantRoute, TenantRouteService, TenantSource, MAX_FORWARDED_HEADER_BYTES,
+    IdentityError, IdentitySet, IdentitySetError, PathPrefixTable, RequestContext, TaskIdentity,
+    TenantId, TenantRoute, TenantRouteService, TenantSource, MAX_FORWARDED_HEADER_BYTES,
     MAX_GUARD_NAME_BYTES, MAX_IDENTITY_METADATA_ENTRIES, MAX_IDENTITY_METADATA_KEY_BYTES,
     MAX_IDENTITY_METADATA_VALUE_BYTES, MAX_PATH_RULE_BYTES, MAX_REQUEST_GUARDS,
     RESERVED_ACTOR_TYPES, TENANT_MISMATCH, TENANT_REQUIRED,

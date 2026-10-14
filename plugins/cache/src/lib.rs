@@ -12,6 +12,7 @@ mod plugin;
 #[cfg(feature = "redis")]
 mod redis;
 mod topology;
+mod webhook;
 
 use std::sync::Arc;
 
