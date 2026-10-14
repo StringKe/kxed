@@ -59,8 +59,10 @@ impl DefaultAssembly {
             plugin.with_storage(store)
         } else if Self::opens_task_storage(&task_storage) {
             task_storage.configure(plugin)
-        } else {
+        } else if task_storage.is_memory() {
             plugin
+        } else {
+            plugin.with_local_maintenance()
         }
     }
 

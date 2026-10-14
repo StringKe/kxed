@@ -207,7 +207,7 @@ impl TaskService {
         &self,
     ) -> Result<Vec<ControlRow>, ControlFault> {
         let read = self.control_rows().await;
-        self.publish_maintenance(read.as_deref().ok());
+        self.publish_maintenance(read.as_deref().ok()).await;
         let rows = read?;
         let mut paused = BTreeSet::new();
         let mut limits = BTreeMap::new();

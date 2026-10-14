@@ -40,7 +40,7 @@ mod trigger;
 
 pub use app_ext::{AppCtxTasks, IntoCronScheduleId, IntoTaskId};
 #[doc(hidden)]
-pub use commands::command_service;
+pub use commands::{command_service, maintenance_service};
 pub use context::{CancellationToken, MapCtx, ReduceCtx, TaskCtx, TaskOrigin};
 pub use contract::{ChildOutcomeOf, MapReduceTask, MapTask, NormalTask, TaskFuture, TaskSpec};
 pub use cron::{

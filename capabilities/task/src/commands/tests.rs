@@ -1,6 +1,6 @@
 use super::cron::{listed, named_as, no_task_named, pick, scope};
 use super::task::backlog_table;
-use super::{command_service, dead_name_known, process_local, NOT_OPEN};
+use super::{command_service, dead_name_known, maintenance_service, process_local, NOT_OPEN};
 use crate::{
     CronScheduleId, CronScheduleInfo, CronSchedulePage, CronScheduleRow, DeadCensus, TaskBacklog,
     TaskDeclaration, TaskMode, TaskRegistrationError, TaskService, TaskSettings,
@@ -117,10 +117,18 @@ async fn commands_refuse_a_task_service_without_shared_storage() {
 
     let service = TaskService::new(TaskSettings::default()).unwrap();
     let state = AppState::with_framework_state(service.clone()).unwrap();
-    let refused = command_service(&AppCtx::new(state))
+    let ctx = AppCtx::new(state);
+    let refused = command_service(&ctx)
         .err()
         .expect("an in-memory service is refused");
     assert_eq!(refused, error);
+    assert_eq!(maintenance_service(&ctx).err(), Some(error.clone()));
+
+    // 本地维护文件只放行 down 与 up，其余命令照旧拒绝。
+    let directory = tempfile::tempdir().unwrap();
+    service.attach_maintenance_file(directory.path().join("kxed-maintenance"));
+    assert!(maintenance_service(&ctx).is_ok());
+    assert_eq!(command_service(&ctx).err(), Some(error));
     service.shutdown().await.unwrap();
 }
 

@@ -1,16 +1,17 @@
-//! `down` 与 `up`：写共享 Task 存储里的维护状态行，共用这份存储的全部服务进程在一个 `tasks.storage.poll_interval`（缺省 100ms）内跟上，命令只需执行一次。
+//! `down` 与 `up`：写共享 Task 存储里的维护状态行，没有打开 Task 存储时写工作目录下的 `kxed-maintenance` 文件；
+//! 共用存储或同一工作目录的服务进程在一个 `tasks.storage.poll_interval`（缺省 100ms）内跟上，命令只需执行一次。
 
 use crate::protocol::http::maintenance::{BYPASS_PREFIX, DEFAULT_RETRY_SECS};
 use kxed_core::command::{usage_error, Cell, Command, Output, Record};
 use kxed_core::{AppCtx, AppErr};
-use kxed_task::{command_service, Maintenance, MaintenanceError, TaskPlugin};
+use kxed_task::{maintenance_service, Maintenance, MaintenanceError, TaskPlugin};
 
 #[derive(Command)]
 #[command(
     name = "down",
     plugin = TaskPlugin,
     destructive,
-    about = "Put the app into maintenance: business HTTP routes and WebSocket upgrades answer 503 in every process that shares the Task storage",
+    about = "Put the app into maintenance: business HTTP routes and WebSocket upgrades answer 503 in every process that shares the Task storage, or the working directory when no Task storage is open",
     long_about = "Processes pick the change up within one tasks.storage.poll_interval (100ms by default). /healthz, /readyz, /metrics and the management port keep answering, /readyz stays 200, established WebSocket connections stay open, and Tasks and Cron keep running. With --secret, opening /_kxed/maintenance/<secret> in a browser sets a cookie that lets that browser through. Running down again replaces the previous settings; `up` ends maintenance."
 )]
 pub(crate) struct Down {
@@ -52,11 +53,11 @@ impl Down {
 impl Command for Down {
     async fn check(&self, ctx: &AppCtx) -> Result<(), AppErr> {
         self.maintenance()?;
-        command_service(ctx).map(drop)
+        maintenance_service(ctx).map(drop)
     }
 
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
-        command_service(ctx)?
+        maintenance_service(ctx)?
             .set_maintenance(Some(self.maintenance()?))
             .await
             .map_err(refused)?;
@@ -68,13 +69,13 @@ impl Command for Down {
 #[command(
     name = "up",
     plugin = TaskPlugin,
-    about = "End maintenance in every process that shares the Task storage; an app that is not in maintenance stays as it is"
+    about = "End maintenance in every process that shares the Task storage, or the working directory when no Task storage is open; an app that is not in maintenance stays as it is"
 )]
 pub(crate) struct Up {}
 
 impl Command for Up {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
-        command_service(ctx)?
+        maintenance_service(ctx)?
             .set_maintenance(None)
             .await
             .map_err(refused)?;

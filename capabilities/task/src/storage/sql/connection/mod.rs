@@ -72,6 +72,11 @@ impl SqlTaskStoreConfig {
         super::driver::sqlite::is_memory(url) || is_default_file(url)
     }
 
+    /// 连接串是进程内存 SQLite：显式选择了只在本进程生效的状态。
+    pub fn is_memory(&self) -> bool {
+        super::driver::sqlite::is_memory(self.url.expose_secret())
+    }
+
     pub fn validate(&self) -> Result<(), TaskStoreError> {
         let url = self.url.expose_secret();
         connection_rules::validate(

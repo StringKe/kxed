@@ -133,6 +133,11 @@ impl TaskStorageBackend {
         }
     }
 
+    /// `tasks.storage.url` 显式指向内存 SQLite：Task 状态与维护状态都只在本进程。
+    pub(crate) fn is_memory(&self) -> bool {
+        matches!(self, Self::Sql(config) if config.is_memory())
+    }
+
     /// 只给 URL 的 scheme，凭据与主机不出现在命令输出里。
     pub(crate) fn scheme(&self) -> &str {
         let url = match self {

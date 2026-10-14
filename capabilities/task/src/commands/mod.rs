@@ -54,6 +54,20 @@ pub fn command_service(ctx: &AppCtx) -> Result<Arc<TaskService>, AppErr> {
     Ok(service)
 }
 
+/// `down` 与 `up` 用的 `TaskService`：没有打开 Task 存储、但宿主给了本地维护文件时也放行，
+/// 其余与 [`command_service`] 同一口径。
+#[doc(hidden)]
+pub fn maintenance_service(ctx: &AppCtx) -> Result<Arc<TaskService>, AppErr> {
+    let service = ctx.state::<TaskService>().ok_or(TaskControlError::Closed)?;
+    if !service.maintenance_shared() {
+        return Err(process_local(NOT_OPEN));
+    }
+    if service.in_memory_sqlite() {
+        return Err(process_local(IN_MEMORY_SQLITE));
+    }
+    Ok(service)
+}
+
 pub(super) fn process_local(message: &'static str) -> AppErr {
     AppErr::new(StatusCode::SERVICE_UNAVAILABLE, message).with_code(PROCESS_LOCAL_CODE)
 }

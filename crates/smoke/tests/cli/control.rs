@@ -3,7 +3,10 @@
 
 use crate::service::{request, Service};
 use crate::support::{cli, until, Workdir};
+use std::time::Duration;
 
+/// 缺省 `tasks.storage.poll_interval`（100ms）的 5 倍：运行中写下的暂停在这之后两个进程都已读回。
+const APPLIED: Duration = Duration::from_millis(500);
 const SECRET: &str = "smoke-bypass-0123456789";
 const UNRETAINED: &str = "these Tasks declare retry without dead_letter";
 
@@ -63,6 +66,34 @@ fn a_queue_paused_by_one_command_holds_in_every_process_until_resumed() {
         assert_eq!(shown.json()["status"], "queued", "{shown}");
     }
 
+    cli(&work, &["task", "queue", "resume", "default"]).expect_code(0);
+    until("both settlements ran", || {
+        first.settled() + second.settled() == 2
+    });
+    first.stop();
+    second.stop();
+}
+
+/// 两个进程都在运行时由命令写下暂停：过几个轮询间隔后提交的 `Settle` 两边都不开始，另一个队列后提交的 `Remind` 先跑完是因果见证。
+#[test]
+fn a_queue_paused_while_both_processes_run_holds_in_both_after_a_poll_interval() {
+    let work = Workdir::create();
+    let (first, second) = two_services(&work);
+    until_every(&[&first, &second], "serves", "/hi", 200);
+    cli(&work, &["task", "queue", "pause", "default"]).expect_code(0);
+    std::thread::sleep(APPLIED);
+    let held = [first.settle(1), second.settle(2)];
+    first.remind(1);
+    second.remind(2);
+    until("both reminders ran", || {
+        first.reminded() + second.reminded() == 2
+    });
+    assert_eq!(first.settled() + second.settled(), 0);
+    for id in &held {
+        let shown = cli(&work, &["task", "show", id, "--json"]);
+        shown.expect_code(0);
+        assert_eq!(shown.json()["status"], "queued", "{shown}");
+    }
     cli(&work, &["task", "queue", "resume", "default"]).expect_code(0);
     until("both settlements ran", || {
         first.settled() + second.settled() == 2

@@ -2,11 +2,13 @@
 //! 队列控制的刷新循环读控制行时一并发布维护快照，维护 stage 订阅快照，不再单独轮询同一张表。
 
 use super::super::TaskService;
+use super::maintenance_file;
 use super::rows::ControlFault;
 use crate::storage::{
     ControlKind, ControlRow, TaskStoreError, MAINTENANCE_ROW, MAX_CONTROL_PAYLOAD_BYTES,
 };
 use kxed_core::{AppErr, StatusCode};
+use std::path::PathBuf;
 use tokio::sync::watch;
 
 /// 放行口令的长度范围；放行入口在 Security 限流之外，口令要长到无法枚举。
@@ -84,6 +86,9 @@ pub enum MaintenanceError {
     Timeout,
     #[error("{0}")]
     Storage(#[source] TaskStoreError),
+    /// 没有打开 Task 存储时维护状态在工作目录的文件里，读写它失败。
+    #[error("the maintenance file {path} cannot be read or written: {reason}")]
+    File { path: String, reason: String },
 }
 
 /// 口令与文案不合规是调用方的问题，回 400；存储错误沿用 Task 控制面的映射。
@@ -92,6 +97,10 @@ impl From<MaintenanceError> for AppErr {
         match error {
             MaintenanceError::Storage(store) => crate::TaskControlError::Storage(store).into(),
             MaintenanceError::Timeout => crate::TaskControlError::Timeout.into(),
+            file @ MaintenanceError::File { .. } => {
+                AppErr::new(StatusCode::SERVICE_UNAVAILABLE, file.to_string())
+                    .with_code("task_storage_unavailable")
+            }
             invalid => AppErr::new(StatusCode::BAD_REQUEST, invalid.to_string())
                 .with_code("maintenance_invalid"),
         }
@@ -120,27 +129,48 @@ pub enum MaintenanceSnapshot {
 impl TaskService {
     /// 当前的维护状态，`None` 表示应用没有进入维护。每次调用读一次存储；按请求判定的一方订阅 [`maintenance_updates`](Self::maintenance_updates)。
     pub async fn maintenance(&self) -> Result<Option<Maintenance>, MaintenanceError> {
-        let rows = self.control_rows().await?;
-        decode(&rows)
+        match self.local_maintenance_file() {
+            Some(path) => decode_payload(maintenance_file::read(path).await?.as_deref()),
+            None => decode(&self.control_rows().await?),
+        }
     }
 
-    /// 进入或结束维护：`Some` 写入维护状态，`None` 清除。共用 Task 存储的进程都读到同一份。
+    /// 进入或结束维护：`Some` 写入维护状态，`None` 清除。共用 Task 存储的进程都读到同一份；
+    /// 没有打开 Task 存储而宿主给了本地维护文件时，同一工作目录的进程读到同一份。
     pub async fn set_maintenance(
         &self,
         maintenance: Option<Maintenance>,
     ) -> Result<(), MaintenanceError> {
-        let Some(maintenance) = maintenance else {
+        let payload = match maintenance {
+            Some(maintenance) => Some(encode(&maintenance)?),
+            None => None,
+        };
+        if let Some(path) = self.local_maintenance_file() {
+            maintenance_file::write(path, payload).await?;
+            return Ok(self.refresh_queue_control().await.map(drop)?);
+        }
+        let Some(payload) = payload else {
             return Ok(self
                 .delete_control(ControlKind::Maintenance, MAINTENANCE_ROW)
                 .await?);
         };
-        let payload = postcard::to_stdvec(&maintenance)
-            .map(const_hex::encode)
-            .ok()
-            .filter(|payload| payload.len() <= MAX_CONTROL_PAYLOAD_BYTES)
-            .ok_or(MaintenanceError::MessageTooLarge)?;
         let row = ControlRow::new(ControlKind::Maintenance, MAINTENANCE_ROW).with_payload(payload);
         Ok(self.put_control(row, None).await?)
+    }
+
+    /// 没有持久存储时维护状态改存这个本地文件，命令进程与同一工作目录的服务进程因此读写同一份。
+    pub(crate) fn attach_maintenance_file(&self, path: PathBuf) {
+        let _ = self.inner.queue_control.maintenance_file.set(path);
+    }
+
+    /// 命令进程写下的维护状态能到达服务进程：持久存储，或没有持久存储时的本地文件。
+    pub(crate) fn maintenance_shared(&self) -> bool {
+        self.inner.durable.get().is_some() || self.local_maintenance_file().is_some()
+    }
+
+    fn local_maintenance_file(&self) -> Option<PathBuf> {
+        let file = self.inner.queue_control.maintenance_file.get();
+        file.filter(|_| self.inner.durable.get().is_none()).cloned()
     }
 
     /// 本进程的维护快照。刷新循环每个 `tasks.storage.poll_interval` 读一次控制行，内容变化时才通知；
@@ -149,10 +179,17 @@ impl TaskService {
         self.inner.queue_control.maintenance.subscribe()
     }
 
-    /// 每次读控制行之后调用；`None` 是这一轮没有读到。维护行解不开与读不到同样处理。
-    pub(super) fn publish_maintenance(&self, rows: Option<&[ControlRow]>) {
+    /// 每次读控制行之后调用；`None` 是这一轮没有读到。维护行或维护文件解不开与读不到同样处理。
+    pub(super) async fn publish_maintenance(&self, rows: Option<&[ControlRow]>) {
+        let read = match self.local_maintenance_file() {
+            Some(path) => maintenance_file::read(path)
+                .await
+                .ok()
+                .map(|payload| decode_payload(payload.as_deref())),
+            None => rows.map(decode),
+        };
         let sender = &self.inner.queue_control.maintenance;
-        match rows.map(decode) {
+        match read {
             Some(Ok(maintenance)) => {
                 let next = MaintenanceSnapshot::Loaded(maintenance);
                 sender.send_if_modified(|current| {
@@ -176,14 +213,26 @@ impl TaskService {
     }
 }
 
+fn encode(maintenance: &Maintenance) -> Result<String, MaintenanceError> {
+    postcard::to_stdvec(maintenance)
+        .map(const_hex::encode)
+        .ok()
+        .filter(|payload| payload.len() <= MAX_CONTROL_PAYLOAD_BYTES)
+        .ok_or(MaintenanceError::MessageTooLarge)
+}
+
 fn decode(rows: &[ControlRow]) -> Result<Option<Maintenance>, MaintenanceError> {
-    let Some(row) = rows
+    let row = rows
         .iter()
-        .find(|row| row.kind == ControlKind::Maintenance && row.name == MAINTENANCE_ROW)
-    else {
+        .find(|row| row.kind == ControlKind::Maintenance && row.name == MAINTENANCE_ROW);
+    decode_payload(row.map(|row| row.payload.as_str()))
+}
+
+fn decode_payload(payload: Option<&str>) -> Result<Option<Maintenance>, MaintenanceError> {
+    let Some(payload) = payload else {
         return Ok(None);
     };
-    const_hex::decode(&row.payload)
+    const_hex::decode(payload)
         .ok()
         .and_then(|bytes| postcard::from_bytes(&bytes).ok())
         .map(Some)

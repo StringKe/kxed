@@ -3,6 +3,9 @@ mod exclusive_tests;
 #[cfg(test)]
 mod golden;
 pub(super) mod maintenance;
+mod maintenance_file;
+#[cfg(test)]
+mod maintenance_file_tests;
 #[cfg(test)]
 mod maintenance_tests;
 #[cfg(test)]

@@ -230,6 +230,7 @@ async fn import(ctx: &AppCtx, batch: u64) -> Result<(), AppErr> {
 | 互斥键占用 | SQL 控制表里的占用行、Redis `:exclusive` | 全集群同键至多一条持有租约在执行；持有者崩溃后在租约到期时让出 |
 | `consume`、`running`、`configured` | 进程内 | `queue_states` 与 `task queue list` 描述执行这条命令的进程 |
 | 显式内存模式的控制行 | 进程内 | 只对本进程生效；互斥键不可用 |
+| 没有打开 Task 存储时的维护状态 | 工作目录下的 `kxed-maintenance` 文件（`TaskPlugin::with_local_maintenance`，默认 assembly 打开） | 同一台机器、同一工作目录的进程每个 `tasks.storage.poll_interval`（缺省 100ms）读一次；跨机器的 `N>1` 部署读不到别处的文件，要让 `down` 覆盖全部进程，把 `tasks.storage.url` 指向共享的 PostgreSQL、MySQL 或 TiDB；没有 Task 声明与 durable 订阅时，Redis 地址与缺省 SQLite 文件都不打开存储 |
 
 存储协议见 [STORAGE.md](STORAGE.md) 的「队列控制与互斥键」，Redis 的键布局见 [REDIS.md](REDIS.md)。
 
@@ -262,7 +263,7 @@ cursor 落后不止一个 instant 时按缺省的 `CronMisfire::Latest` 合并�
 | `persistence.rs` | `with_storage`、持久接纳记录构造与持久提交 |
 | `outbox.rs` | `with_sql_storage` 与 `.within(&txn)` 的事务内接纳 |
 | `chain.rs` | `.then` 与 `.catch` 的一环按声明校验并编码，留到前一环结算时接纳 |
-| `control/` | handle 的 `status`、结果读取、`cancel` 与远端控制；`queues.rs` 的队列暂停与并发调整，`rows.rs` 的控制行读写与维护状态 |
+| `control/` | handle 的 `status`、结果读取、`cancel` 与远端控制；`queues.rs` 的队列暂停与并发调整，`rows.rs` 的控制行读写，`maintenance.rs` 的维护状态与快照，`maintenance_file.rs` 是没有打开存储时的本地维护文件 |
 | `inspect.rs` | 只凭 id 读与取消的 `inspect_any`、`cancel_any` |
 | `dead/` | 死信列表、重投、清理与按声明计数的 `dead_census` |
 | `cron/` | `schedule_cron`、`declare_cron`、`declare_app_cron`、`check_cron_declaration`、`cron_schedules`、`cron_schedules_named`、运维列表的一页 `cron_schedule_page`、立即触发 `trigger_cron`、`lookup_schedule`、`App::cron` 的启动对账 `retire_undeclared_app_crons` 与 Cron 控制 |

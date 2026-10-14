@@ -10,6 +10,7 @@ use std::sync::Arc;
 mod budget;
 #[cfg(all(test, feature = "storage-sqlite"))]
 mod command_tests;
+mod maintenance;
 mod scope;
 
 pub struct TaskPlugin {
@@ -20,6 +21,7 @@ pub struct TaskPlugin {
     service: Option<TaskService>,
     supervisor_draining: tokio_util::sync::CancellationToken,
     store: Option<Arc<dyn crate::storage::TaskStore>>,
+    local_maintenance: bool,
     #[cfg(feature = "storage-sql")]
     sql: Option<crate::storage::SqlTaskStoreConfig>,
     #[cfg(feature = "storage-sql")]
@@ -40,6 +42,7 @@ impl TaskPlugin {
             service: None,
             supervisor_draining: tokio_util::sync::CancellationToken::new(),
             store: None,
+            local_maintenance: false,
             #[cfg(feature = "storage-sql")]
             sql: None,
             #[cfg(feature = "storage-sql")]
@@ -238,6 +241,7 @@ impl kxed_core::plugin::Plugin for TaskPlugin {
             .await;
         let scope = self.store_scope(&ctx.app_state());
         service.attach_store_scope(scope.clone());
+        self.attach_local_maintenance(&service);
         let provided = ctx
             .provide(scope)
             .and_then(|_| ctx.provide(service.clone()));

@@ -132,6 +132,10 @@ fn run_hello(binary: &Path, ports: &SmokePorts) -> Result<()> {
         .tempdir()?;
     let log = temporary.path().join("process.log");
     let mut process = launch(binary, &log, &bind_env(ports, false)?)?;
+    let status = || -> Result<u16> {
+        let response = http::request_to("127.0.0.1", ports.http, "127.0.0.1", "GET", "/", None)?;
+        Ok(response.status)
+    };
     let result = (|| {
         protocol::retry("hello HTTP", Duration::from_secs(30), || {
             ensure_running(&mut process, "hello")?;
@@ -144,10 +148,41 @@ fn run_hello(binary: &Path, ports: &SmokePorts) -> Result<()> {
             );
             Ok(())
         })?;
+        // hello 没有 Task 声明，不打开 Task 存储：`down` 与 `up` 经工作目录下的维护文件到达服务进程。
+        maintenance_command(binary, temporary.path(), &["down", "--force"])?;
+        ensure!(
+            temporary.path().join("kxed-maintenance").is_file(),
+            "down did not write the maintenance file"
+        );
+        protocol::retry("hello maintenance", Duration::from_secs(30), || {
+            ensure!(status()? == 503, "hello still serves during maintenance");
+            Ok(())
+        })?;
+        maintenance_command(binary, temporary.path(), &["up"])?;
+        protocol::retry("hello after up", Duration::from_secs(30), || {
+            ensure!(status()? == 200, "hello still in maintenance after up");
+            Ok(())
+        })?;
         stop_cleanly(&mut process, Duration::from_secs(20))
     })();
     finish_process_result(&mut process, &log, result)?;
-    println!("PASS: hello default HTTP and SIGTERM exit 0");
+    println!("PASS: hello default HTTP, down and up through the working-directory maintenance file, and SIGTERM exit 0");
+    Ok(())
+}
+
+fn maintenance_command(binary: &Path, directory: &Path, args: &[&str]) -> Result<()> {
+    let output = Command::new(binary)
+        .current_dir(directory)
+        .env_clear()
+        .args(args)
+        .stdin(Stdio::null())
+        .output()?;
+    ensure!(
+        output.status.success(),
+        "hello {args:?} exited with {}: {}",
+        output.status,
+        String::from_utf8_lossy(&output.stderr)
+    );
     Ok(())
 }
 

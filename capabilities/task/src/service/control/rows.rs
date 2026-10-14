@@ -4,7 +4,8 @@ use super::super::TaskService;
 use super::maintenance::MaintenanceSnapshot;
 use crate::storage::{ControlKind, ControlRow, TaskStoreError};
 use std::future::Future;
-use std::sync::{Mutex, MutexGuard};
+use std::path::PathBuf;
+use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::sync::watch;
 use tokio::time::Instant;
@@ -16,10 +17,11 @@ pub(in crate::service) enum ControlFault {
     Storage(TaskStoreError),
 }
 
-/// 控制面在本进程的部分：显式内存模式的控制行，与刷新循环发布的维护快照。
+/// 控制面在本进程的部分：显式内存模式的控制行、刷新循环发布的维护快照，与没有持久存储时的本地维护文件。
 pub(in crate::service) struct ControlState {
     local: LocalRows,
     pub(super) maintenance: watch::Sender<MaintenanceSnapshot>,
+    pub(super) maintenance_file: OnceLock<PathBuf>,
 }
 
 impl Default for ControlState {
@@ -27,6 +29,7 @@ impl Default for ControlState {
         Self {
             local: LocalRows::default(),
             maintenance: watch::Sender::new(MaintenanceSnapshot::Unloaded),
+            maintenance_file: OnceLock::new(),
         }
     }
 }
