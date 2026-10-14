@@ -88,6 +88,7 @@ macro_rules! contract_cases {
             unique::an_until_started_key_frees_once_the_holder_runs,
             unique::concurrent_duplicates_converge_on_one_record,
             limits::global_concurrency_caps_running_tasks_across_connections,
+            limits::concurrent_claims_never_exceed_the_global_concurrency,
             limits::a_global_slot_follows_the_lease_of_its_holder,
             limits::a_rate_window_caps_starts_across_connections,
             limits::a_rate_window_moves_on_with_the_store_clock,

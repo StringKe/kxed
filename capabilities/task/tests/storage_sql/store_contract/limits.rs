@@ -64,6 +64,38 @@ pub async fn global_concurrency_caps_running_tasks_across_connections(store: Sto
     );
 }
 
+/// 全局并发 1，两条连接同时领取：每轮合计至多领出 1 条，没领到名额的记录仍是 `Queued` 且没有租约（抢名额落败时交还了租约），
+/// 结束持有者后下一轮照常领出，全部记录最终各执行一次。
+pub async fn concurrent_claims_never_exceed_the_global_concurrency(store: Store, other: Store) {
+    const TASKS: usize = 6;
+    let ids = admit(&store, TASKS).await;
+    let mut finished = 0;
+    for _ in 0..TASKS * 4 {
+        if finished == TASKS {
+            break;
+        }
+        let (left, right) = tokio::join!(
+            store.claim(limited(1, None, Some(1))),
+            other.claim(limited(2, None, Some(1))),
+        );
+        let mut running = left.unwrap();
+        running.extend(right.unwrap());
+        assert!(running.len() <= 1, "{} Tasks hold one slot", running.len());
+        for id in &ids {
+            let record = other.get(*id).await.unwrap().unwrap();
+            let holder = running.iter().any(|task| task.admission.id == *id);
+            if !holder && record.status != TaskStatus::Succeeded {
+                assert_eq!((record.status, record.lease), (TaskStatus::Queued, None));
+            }
+        }
+        if let Some(task) = running.first() {
+            finish(&store, task).await;
+            finished += 1;
+        }
+    }
+    assert_eq!(finished, TASKS, "every Task runs once the slot frees");
+}
+
 /// 名额跟着租约走：持有者不再续租后按存储时钟到期让出，另一条连接随后领到。
 pub async fn a_global_slot_follows_the_lease_of_its_holder(store: Store, other: Store) {
     admit(&store, 2).await;
