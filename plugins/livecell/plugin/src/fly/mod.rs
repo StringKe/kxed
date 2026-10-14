@@ -115,13 +115,10 @@ impl Plugin for FlyAccountPlugin {
                 "Fly accounts require AuthPlugin session authentication on guard `{guard}`"
             )));
         };
-        let state = context.app_state();
-        let trusts_forwarded = config.trusted_proxy.resolve(&state);
-        proxy_notice::warn_if_login_source_is_undeclared(config.trusted_proxy, &state);
+        proxy_notice::warn_if_login_source_is_undeclared(&context.app_state());
         let livecell = context.config::<crate::LivecellSection>()?;
         let csp = crate::hardening::csp_layer(&livecell)?;
-        self.accounts
-            .install(sessions, config.clone(), trusts_forwarded)?;
+        self.accounts.install(sessions, config.clone())?;
         if let Err(error) = context.provide(self.accounts.as_ref().clone()) {
             self.accounts
                 .uninstall()

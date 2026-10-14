@@ -17,7 +17,7 @@ mod page;
 mod reply;
 pub(crate) mod upload;
 
-pub(super) use admit::{admit, peer_addr, rejection_response, Caller, LocalGate};
+pub(super) use admit::{admit, peer_addr, proxied_client, rejection_response, Caller, LocalGate};
 pub(super) use command::raw_message_payload;
 use command::{command, Target};
 pub(super) use reply::{

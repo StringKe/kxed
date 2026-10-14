@@ -107,7 +107,7 @@ start 时在 `SeaOrmPlugin` 的库上建认证记录（`kxed_auth_subjects`、`k
 
 `authorization.public_paths` 是前缀规则，写 `{base}` 前缀也能通过，但它同时让 `{base}` 下全部应用路由跳过授权策略，`base` 下另挂应用路由时逐条列出账户路由，此时账户路由之下的子路径同样公开，不要在账户路由之下挂需要授权的应用路由。
 
-接线见 [`examples/fly-tenant/src/main.rs`](../examples/fly-tenant/src/main.rs)。对外提供服务的后台同时注册 `SecurityPlugin` 并写明 `security.trusted_proxy.policy`，登录来源默认跟随这个策略。
+接线见 [`examples/fly-tenant/src/main.rs`](../examples/fly-tenant/src/main.rs)。对外提供服务的后台同时注册 `SecurityPlugin` 并写明 `security.trusted_proxy.policy`，登录来源是 Security 按这个策略还原的 `ClientIp`。
 
 账户默认属于 `auth.default_guard`；`FlyAccounts::with_guard(guard)` 把账户放进另一个 guard（接线用上文自己构造 service 的写法），`FlyAccountPlugin::database` 随之把存储与 cookie 登录配在这个 guard 上，自行注册 `AuthPlugin` 时把 `with_store(store, accounts)` 与 `with_sessions()` 配在 `AuthGuard::new(guard)` 上，两种接线都要用 `auth.guard_paths` 把账户路由与 Panel 路径映射到该 guard。该 guard 没有启用 cookie 登录时启动失败。Panel 只接受该 guard 的页面 viewer，同一浏览器里其他 guard 的登录不受账户登录、挑战与登出影响。
 
@@ -141,9 +141,9 @@ HTTP 每次通过 AuthSessions 读取认证记录并调用 `session_valid`。Pan
 
 service 必须承担以下持久化与并发合同：
 
-- `login` 使用成熟的密码哈希与验证实现，失败不透露用户名是否存在。它收到 host 解析的请求来源 `Option<IpAddr>`：`fly.accounts.trusted_proxy` 取 `inherit`（默认，start 期跟随 `security.trusted_proxy.policy`，本进程没有装载 Security 时按连接对端）、`peer` 或 `forwarded_headers`；生效值是 `peer` 时取连接对端，是 `forwarded_headers` 时由 `kxed_core::forwarded_client` 给出：`X-Forwarded-For` 的最右一项，没有时依次取 `X-Real-IP` 与 `Forwarded` 的 `for=`，三个 header 合计超过 2048 bytes 或解析不出 IP 时回落到连接对端（只支持单层可信代理）。
+- `login` 使用成熟的密码哈希与验证实现，失败不透露用户名是否存在。它收到请求来源 `Option<IpAddr>`，与 handler 的 `ClientIp` 是同一个地址：SecurityPlugin 在 `security.trusted_proxy.policy = "forwarded_headers"` 下按 `security.trusted_proxy.cidrs` 跳过各层可信代理还原出的客户端，其余情况（没有注册 Security、策略是 `peer` 或 `unset`、转发头取不到）是连接对端。Fly 没有自己的代理配置，多层代理与伪造转发头的规则见 [SECURITY.md](../SECURITY.md)。
 
-  取值保持 `inherit`，而本进程没有注册 SecurityPlugin 或 `security.trusted_proxy.policy` 是 `unset` 时，`FlyAccountPlugin` 在 start 期写一条 `target = "kxed::runtime"`、`category = "security"` 的 warn：同机反向代理之后所有连接的对端都是代理地址，来源维度塌成一个计数，任何人连错几次就让全部用户被拒绝登录；显式的 `peer` 或 Security 的显式策略表示部署者已经确认来源，不告警。部署写法见 [Fly 教程的部署到反向代理之后](FLY-GUIDE.md#部署到反向代理之后)。
+  本进程没有注册 SecurityPlugin 或 `security.trusted_proxy.policy` 是 `unset` 时，`FlyAccountPlugin` 在 start 期写一条 `target = "kxed::runtime"`、`category = "security"` 的 warn：同机反向代理之后所有连接的对端都是代理地址，来源维度塌成一个计数，任何人连错几次就让全部用户被拒绝登录；Security 写了 `peer` 或 `forwarded_headers` 表示部署者已经确认来源，不告警。部署写法见 [Fly 教程的部署到反向代理之后](FLY-GUIDE.md#部署到反向代理之后)。
 
   失败必须同时按（用户名, 来源）、来源与账户三个维度计数，账户维度的上限要远高于前两者，而且账户维度满额时不能整体拒绝这个账户：硬锁只落在出过错的来源上，否则攻击者用约「账户上限 ÷（用户名, 来源）上限」个来源就能让已知用户名一直登录不上。参考实现在账户满额后只放行窗口内第一次尝试这个账户的来源。不存在的用户名也要走同一串计数与同成本的密码校验，否则「同一来源连错几次后返回 429 还是 401」就能判断用户名是否存在：参考实现的（用户名, 来源）桶因此按用户名小写后的 SHA-256 摘要而不是账户 id 计，不存在的用户名另有一份同上限的账户维度桶，两种情况的响应序列与耗时一致。
 

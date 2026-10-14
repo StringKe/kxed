@@ -1,4 +1,4 @@
-//! 登录来源：默认跟随 Security 的代理策略，未装载时取连接对端；声明可信代理才读转发头，取不到时退回对端。
+//! 登录来源与 handler 的 `ClientIp` 同一个地址：没有 Security 时是连接对端，Security 按 `security.trusted_proxy` 还原。
 
 use super::service::Directory;
 use super::support::Reply;
@@ -18,17 +18,14 @@ use tower::ServiceExt;
 
 const PEER: &str = "10.0.0.7:5000";
 const FORWARDED: &str = "203.0.113.9, 198.51.100.4";
+#[cfg(feature = "security")]
+const SINGLE_HOP: &[&str] = &[];
+#[cfg(feature = "security")]
+const PROXY_NETWORKS: &[&str] = &["10.0.0.0/8"];
 
+/// `security` 为 `None` 时不注册 SecurityPlugin；否则是它的 `trusted_proxy.policy` 与 `cidrs`。
 async fn boot(
-    trusted_proxy: Option<&str>,
-) -> Result<(RunningPluginHarness, Arc<Directory>), String> {
-    boot_with(trusted_proxy, None, false).await
-}
-
-async fn boot_with(
-    trusted_proxy: Option<&str>,
-    security_policy: Option<&str>,
-    register_security: bool,
+    security: Option<(&str, &[&str])>,
 ) -> Result<(RunningPluginHarness, Arc<Directory>), String> {
     let directory = Arc::new(Directory::default());
     let accounts =
@@ -36,23 +33,9 @@ async fn boot_with(
     let mut harness = PluginHarness::new()
         .config_override("audit.actor_id_type", "varchar")
         .config_override("auth.anonymous_paths", ["/account/login"]);
-    if let Some(mode) = trusted_proxy {
-        harness = harness.config_override("fly.accounts.trusted_proxy", mode);
+    if let Some((policy, cidrs)) = security {
+        harness = with_security(harness, policy, cidrs);
     }
-    if let Some(policy) = security_policy {
-        harness = harness
-            .config_override("security.trusted_proxy.policy", policy)
-            .config_override("security.body_limit_bytes", 4 * 1024 * 1024);
-    }
-    #[cfg(feature = "security")]
-    if register_security {
-        harness = harness.plugin(kxed_plugin_security::SecurityPlugin::new());
-    }
-    #[cfg(not(feature = "security"))]
-    assert!(
-        !register_security,
-        "SecurityPlugin needs the security feature"
-    );
     let running = harness
         .plugin(SessionPlugin::new())
         .plugin(
@@ -68,17 +51,28 @@ async fn boot_with(
     Ok((running, directory))
 }
 
-/// 带对端地址与 X-Forwarded-For 提交一次登录，返回 service 收到的来源。
-async fn login_source(running: &RunningPluginHarness, directory: &Directory) -> Option<IpAddr> {
-    login_source_with(running, directory, &[("x-forwarded-for", FORWARDED)]).await
+#[cfg(feature = "security")]
+fn with_security(harness: PluginHarness, policy: &str, cidrs: &[&str]) -> PluginHarness {
+    harness
+        .config_override("security.trusted_proxy.policy", policy)
+        .config_override("security.trusted_proxy.cidrs", cidrs)
+        .config_override("security.body_limit_bytes", 4 * 1024 * 1024)
+        .plugin(kxed_plugin_security::SecurityPlugin::new())
 }
 
-async fn login_source_with(
+#[cfg(not(feature = "security"))]
+fn with_security(_harness: PluginHarness, _policy: &str, _cidrs: &[&str]) -> PluginHarness {
+    panic!("SecurityPlugin needs the security feature")
+}
+
+/// 从 `peer` 带一组转发头提交一次登录，返回 service 收到的来源。
+async fn login_source(
     running: &RunningPluginHarness,
     directory: &Directory,
+    peer: &str,
     forwarded: &[(&str, &str)],
 ) -> Option<IpAddr> {
-    let peer: SocketAddr = PEER.parse().unwrap();
+    let peer: SocketAddr = peer.parse().unwrap();
     // SecurityPlugin 的限流对每个请求都要来源：取登录页的 GET 与登录 POST 带同一组对端地址与转发头。
     let router = running
         .http()
@@ -130,131 +124,87 @@ async fn login_source_with(
     directory.last_source()
 }
 
+fn ip(value: &str) -> Option<IpAddr> {
+    Some(value.parse().unwrap())
+}
+
 #[tokio::test]
-async fn the_connection_peer_is_the_source_and_forwarded_headers_are_ignored_by_default() {
+async fn without_security_the_connection_peer_is_the_source_and_forwarded_headers_are_ignored() {
     let (mut running, directory) = boot(None).await.unwrap();
+    let forwarded = [("x-forwarded-for", FORWARDED)];
     assert_eq!(
-        login_source(&running, &directory).await,
-        Some("10.0.0.7".parse().unwrap())
+        login_source(&running, &directory, PEER, &forwarded).await,
+        ip("10.0.0.7")
     );
     running.shutdown().await.unwrap();
 }
 
+#[cfg(feature = "security")]
 #[tokio::test]
-async fn a_trusted_proxy_hands_over_the_rightmost_forwarded_address() {
-    let (mut running, directory) = boot(Some("forwarded_headers")).await.unwrap();
+async fn a_single_trusted_proxy_hands_over_the_rightmost_forwarded_address() {
+    let (mut running, directory) = boot(Some(("forwarded_headers", SINGLE_HOP))).await.unwrap();
+    let forwarded = [("x-forwarded-for", FORWARDED)];
     assert_eq!(
-        login_source(&running, &directory).await,
-        Some("198.51.100.4".parse().unwrap())
+        login_source(&running, &directory, PEER, &forwarded).await,
+        ip("198.51.100.4")
     );
-    running.shutdown().await.unwrap();
-}
-
-#[tokio::test]
-async fn a_trusted_proxy_reads_real_ip_and_falls_back_to_the_peer_over_budget() {
-    let (mut running, directory) = boot(Some("forwarded_headers")).await.unwrap();
     let real_ip = [("x-real-ip", "198.51.100.5")];
     assert_eq!(
-        login_source_with(&running, &directory, &real_ip).await,
-        Some("198.51.100.5".parse().unwrap())
+        login_source(&running, &directory, PEER, &real_ip).await,
+        ip("198.51.100.5")
     );
-    let padding = format!(
-        "{FORWARDED},{}",
-        " ".repeat(kxed_core::MAX_FORWARDED_HEADER_BYTES)
-    );
-    let oversized = [("x-forwarded-for", padding.as_str())];
+    running.shutdown().await.unwrap();
+    let (mut running, directory) = boot(Some(("peer", SINGLE_HOP))).await.unwrap();
     assert_eq!(
-        login_source_with(&running, &directory, &oversized).await,
-        Some("10.0.0.7".parse().unwrap())
+        login_source(&running, &directory, PEER, &forwarded).await,
+        ip("10.0.0.7")
     );
     running.shutdown().await.unwrap();
 }
 
+/// 两跳部署按 `cidrs` 跳过各层代理；能直连 listener 的客户端自写转发头时，来源仍是它自己的对端地址。
+#[cfg(feature = "security")]
 #[tokio::test]
-async fn an_unknown_trusted_proxy_mode_fails_the_boot() {
-    assert!(boot(Some("first_hop")).await.is_err());
-    assert!(boot(Some("disabled")).await.is_err());
-}
-
-#[tokio::test]
-async fn a_security_section_without_the_security_plugin_leaves_the_peer() {
-    let (mut running, directory) = boot_with(None, Some("forwarded_headers"), false)
+async fn multi_hop_proxies_resolve_the_client_and_a_direct_peer_cannot_spoof_its_source() {
+    let (mut running, directory) = boot(Some(("forwarded_headers", PROXY_NETWORKS)))
         .await
         .unwrap();
+    let two_hops = [("x-forwarded-for", "6.6.6.6, 203.0.113.9, 10.1.1.1")];
     assert_eq!(
-        login_source(&running, &directory).await,
-        Some("10.0.0.7".parse().unwrap())
+        login_source(&running, &directory, PEER, &two_hops).await,
+        ip("203.0.113.9")
+    );
+    let spoofed = [("x-forwarded-for", "198.51.100.77")];
+    assert_eq!(
+        login_source(&running, &directory, "192.0.2.5:4000", &spoofed).await,
+        ip("192.0.2.5")
     );
     running.shutdown().await.unwrap();
 }
 
-async fn boot_warnings(
-    trusted_proxy: Option<&str>,
-    security_policy: Option<&str>,
-    register_security: bool,
-) -> usize {
+#[cfg(feature = "security")]
+async fn boot_warnings(security: Option<(&str, &[&str])>) -> usize {
     let (warnings, guard) = crate::warn_count::WarnCount::install();
-    let (mut running, _) = boot_with(trusted_proxy, security_policy, register_security)
-        .await
-        .unwrap();
+    let (mut running, _) = boot(security).await.unwrap();
     running.shutdown().await.unwrap();
     drop(guard);
     warnings.count()
 }
 
-/// 同机反向代理之后，未声明的来源会让全站共用一个登录失败计数；启动期要说出来，显式选择则不再提示。
-#[tokio::test]
-async fn an_undeclared_peer_source_warns_at_start_and_an_explicit_choice_does_not() {
-    let peer = boot_warnings(Some("peer"), None, false).await;
-    assert_eq!(boot_warnings(None, None, false).await, peer + 1);
-    assert_eq!(boot_warnings(Some("inherit"), None, false).await, peer + 1);
-    assert_eq!(
-        boot_warnings(Some("forwarded_headers"), None, false).await,
-        peer
-    );
-}
-
+/// 同机反向代理之后，未声明的来源会让全站共用一个登录失败计数；启动期要说出来，声明了 Security 策略则不再提示。
 #[cfg(feature = "security")]
 #[tokio::test]
-async fn a_declared_security_policy_silences_the_login_source_warning() {
+async fn an_undeclared_proxy_policy_warns_at_start_and_a_declared_one_does_not() {
     // SecurityPlugin 有每进程只写一次的 warn，先启动一轮让它落在比较之外。
-    boot_warnings(Some("peer"), Some("peer"), true).await;
-    for policy in ["peer", "forwarded_headers"] {
-        let explicit = boot_warnings(Some(policy), Some(policy), true).await;
-        assert_eq!(
-            boot_warnings(None, Some(policy), true).await,
-            explicit,
-            "{policy}"
-        );
-    }
-}
-
-#[cfg(feature = "security")]
-#[tokio::test]
-async fn the_default_inherits_the_security_policy_and_peer_overrides_it() {
-    let (mut running, directory) = boot_with(None, Some("forwarded_headers"), true)
-        .await
-        .unwrap();
+    boot_warnings(Some(("peer", SINGLE_HOP))).await;
+    let declared = boot_warnings(Some(("peer", SINGLE_HOP))).await;
     assert_eq!(
-        login_source(&running, &directory).await,
-        Some("198.51.100.4".parse().unwrap()),
-        "inherit follows security.trusted_proxy.policy"
+        boot_warnings(Some(("unset", SINGLE_HOP))).await,
+        declared + 1
     );
-    running.shutdown().await.unwrap();
-    let (mut running, directory) = boot_with(Some("peer"), Some("forwarded_headers"), true)
-        .await
-        .unwrap();
     assert_eq!(
-        login_source(&running, &directory).await,
-        Some("10.0.0.7".parse().unwrap())
+        boot_warnings(Some(("forwarded_headers", SINGLE_HOP))).await,
+        declared
     );
-    running.shutdown().await.unwrap();
-    let (mut running, directory) = boot_with(Some("inherit"), Some("peer"), true)
-        .await
-        .unwrap();
-    assert_eq!(
-        login_source(&running, &directory).await,
-        Some("10.0.0.7".parse().unwrap())
-    );
-    running.shutdown().await.unwrap();
+    assert!(boot_warnings(None).await >= 1);
 }

@@ -20,8 +20,6 @@ pub(crate) struct ClusterInputs<'a> {
     pub section: &'a LivecellSection,
     pub slot: Arc<ForwardSlot>,
     pub tasks: &'a PluginTasks,
-    /// `livecell.forward.trusted_proxy` 在 start 期解析出的结论。
-    pub trusts_forwarded: bool,
 }
 
 /// 命令进程不接公开连接、不加入集群，没有 page 会被转发进来：服务进程配置里显式的 `true` 在这里按 `false` 处理，
@@ -42,7 +40,6 @@ pub(crate) fn assemble(ctx: &PluginRun, inputs: ClusterInputs<'_>) -> PluginResu
         section,
         slot,
         tasks,
-        trusts_forwarded,
     } = inputs;
     let configured = mesh.cluster_configured();
     let forward_mode = forward_mode(section, &ctx.app_state());
@@ -61,11 +58,11 @@ pub(crate) fn assemble(ctx: &PluginRun, inputs: ClusterInputs<'_>) -> PluginResu
         return spawn_recovery(ctx, runtime, mesh, recovery_pending);
     }
     let settings = section.forward();
-    if configured && settings.trusted_proxy.undeclared(&ctx.app_state()) {
+    if configured && crate::hardening::proxy_undeclared(&ctx.app_state()) {
         tracing::warn!(
             target: "kxed::runtime",
             category = "security",
-            "Livecell forward admission is rate-limited per source, and livecell.forward.trusted_proxy = \"inherit\" resolves to the connection peer because SecurityPlugin is not registered or security.trusted_proxy.policy is unset: behind a reverse proxy on this host every anonymous visitor shares the proxy IP and one forward.source_rps budget; register SecurityPlugin with security.trusted_proxy.policy, or set livecell.forward.trusted_proxy to \"forwarded_headers\" when the proxy sets X-Forwarded-For or \"peer\" when clients connect directly"
+            "Livecell forward admission is rate-limited per source, and the source is the connection peer because SecurityPlugin is not registered or security.trusted_proxy.policy is unset: behind a reverse proxy on this host every anonymous visitor shares the proxy IP and one forward.source_rps budget; register SecurityPlugin and set security.trusted_proxy.policy to \"forwarded_headers\" (with security.trusted_proxy.cidrs for multi-hop proxies) or to \"peer\" when clients connect directly"
         );
     }
     let forwarder = LivecellForward::new(
@@ -82,7 +79,6 @@ pub(crate) fn assemble(ctx: &PluginRun, inputs: ClusterInputs<'_>) -> PluginResu
         settings.max_channels,
         settings.max_attachments,
         settings.connection_ttl,
-        trusts_forwarded,
     );
     forwarder.install_commands(tasks.clone());
     let inbound = forwarder.inbound();

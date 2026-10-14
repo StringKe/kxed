@@ -27,7 +27,6 @@ fn forward(max_channels: usize) -> LivecellForward {
         max_channels,
         8,
         Duration::from_secs(30),
-        false,
     )
 }
 

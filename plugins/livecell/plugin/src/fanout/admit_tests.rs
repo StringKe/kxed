@@ -29,7 +29,6 @@ fn forward() -> Arc<LivecellForward> {
         64,
         8,
         Duration::from_secs(30),
-        false,
     ))
 }
 

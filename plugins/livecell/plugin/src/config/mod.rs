@@ -5,12 +5,10 @@ use std::time::Duration;
 
 mod assets;
 mod i18n;
-mod proxy;
 mod recovery;
 
 pub use assets::AssetSettings;
 pub use i18n::I18nSettings;
-pub use proxy::TrustedProxyMode;
 pub use recovery::{RecoverySettings, SwitchMode};
 
 const LIVECELL_SECTION_NAMESPACE: &str = "livecell";
@@ -65,8 +63,6 @@ pub struct ForwardSettings {
     #[serde(with = "humantime_serde")]
     pub connection_ttl: Duration,
     pub max_pending_uploads: usize,
-    #[serde(default)]
-    pub trusted_proxy: TrustedProxyMode,
 }
 
 impl Default for ForwardSettings {
@@ -83,7 +79,6 @@ impl Default for ForwardSettings {
             max_attachments: 4096,
             connection_ttl: Duration::from_secs(30),
             max_pending_uploads: 256,
-            trusted_proxy: TrustedProxyMode::Inherit,
         }
     }
 }
@@ -233,8 +228,7 @@ impl ConfigSection for LivecellSection {
                 "max_channels": 4096,
                 "max_attachments": 4096,
                 "connection_ttl": "30s",
-                "max_pending_uploads": 256,
-                "trusted_proxy": TrustedProxyMode::DEFAULT
+                "max_pending_uploads": 256
             },
             "assets": {
                 "local_dir": "",

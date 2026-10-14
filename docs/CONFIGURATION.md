@@ -209,7 +209,6 @@ plugin 配置错误按能否脱离实例判定分三处：
 | `server.connections.max_per_source` | min(256, `server.connections.max`) | 不超过 `connections.max` |
 | `server.http.max_in_flight_body_bytes` | max(64MiB, `server.http.max_body_bytes`, `server.http.grpc.max_message_bytes`) | 不小于 `max_body_bytes` 与 `grpc.max_message_bytes` |
 | `server.tcp.listeners.<name>.bind` | `server.tcp.bind` | 名字必须有同名 `App::tcp` 注册；UDP 同理 |
-| `livecell.forward.trusted_proxy`、`fly.accounts.trusted_proxy` | `inherit`，跟随 `security.trusted_proxy.policy` | 写 `disabled` 启动失败 |
 
 托管 Resident 依赖 Task 执行面：binary 编入了 `#[resident]` 声明时，`residents.hosting.enabled = true`（缺省）的进程要求 `tasks.execution.enabled = true`，否则预检与 `ResidentPlugin` 的 start 用同一判定失败，报错以 `residents.hosting.enabled requires tasks.execution.enabled` 开头。只调用 Resident、不托管的进程（例如关了 Task 执行面的接入进程）显式写 `residents.hosting.enabled = false`。
 
@@ -344,7 +343,7 @@ ConfigLoader::with_default
 | `server.udp.max_bindings` | `KXED__SERVER__UDP__MAX_BINDINGS` | `4096`，范围 1..=262144；UDP Presence binding 上限，当前值见 `kxed_udp_binding_limit` 与 `kxed_udp_bindings`，超限拒绝计入 `kxed_udp_binding_admission_reject_total{reason}` |
 | `server.connections.max` | `KXED__SERVER__CONNECTIONS__MAX` | `4096`，范围 1..=262144；WebSocket、业务 TCP、SSE 与流式 gRPC 共用的全进程连接上限，满时 upgrade 与 SSE 返回 503、流式 gRPC 返回 `grpc-status: 14`，见 `kxed_connection_limit` 与 `kxed_connections_open`。它不调整 Presence 的单进程 route 上限 `presence.max_owner_routes`，调大连接数时按需一并调大。topic membership 的进程总上限是它的 16 倍（默认 65536，与 [BENCH 第 2.1 节](BENCH.md#21-有界资源) 一致；每条连接另有 256 个上限），超限时订阅返回 `Reject::Busy` |
 | `server.connections.max_per_source` | `KXED__SERVER__CONNECTIONS__MAX_PER_SOURCE` | 未设置时取 `min(256, connections.max)`；显式设置时范围 1..=`connections.max`。IPv4 按单个地址、IPv6 按 /64 计数；超额时 WebSocket upgrade 与 SSE 返回 429（code `source_busy`），流式 gRPC 返回 RESOURCE_EXHAUSTED（`grpc-status: 8`），业务 TCP 直接关闭连接，计入 `kxed_connection_admission_reject_total{reason="source_busy"}` |
-| `server.connections.exempt_sources` | `KXED__SERVER__CONNECTIONS__EXEMPT_SOURCES` | `["127.0.0.0/8", "::1/128"]`；IP 或 CIDR 列表，来自这些网段的连接不受按来源配额约束。经反向代理或 L4 负载均衡接入时，所有连接都来自代理地址，必须把代理网段写进来；错误只报键名与下标，不回显取值 |
+| `server.connections.exempt_sources` | `KXED__SERVER__CONNECTIONS__EXEMPT_SOURCES` | `["127.0.0.0/8", "::1/128"]`；IP 或 CIDR 列表，来自这些网段的连接不受按来源配额约束。WebSocket 按握手请求的 `ClientIp` 判定，TCP、SSE 与流式 gRPC 按连接对端判定；经反向代理或 L4 负载均衡接入时这三类连接都来自代理地址，必须把代理网段写进来；错误只报键名与下标，不回显取值 |
 | `server.management.bind` | `KXED__SERVER__MANAGEMENT__BIND` | 空，配置时独立绑定运维端口，`/healthz`、`/readyz`、`/metrics` 只在这里应答，业务端口对它们返回 404，`stat --remote` 读的 `GET /stat` 也只挂在这里；公开连接进程的 HTTP 或 WebSocket 绑定不是回环地址时必填，缺失时启动失败，没有承认键。运维端口不带认证，绑到明确的公网地址时启动写一条 `category=security` 的 warn，通配与私网地址不写。参考部署的取值见 [运维端口](../deploy/README.md#运维端口) |
 | `dispatch.timeout` | `KXED__DISPATCH__TIMEOUT` | `5s`，范围 `100ms`..=`10m`；`#[dispatch]` 调用方的期限，执行侧按本机同一配置截断，所以集群内各进程必须一致；收到解不开或名字、version 与本机不符的调用时按 schema mismatch 返回 503（确定未执行），计入 `kxed_dispatch_schema_mismatch_total{reason="decode"\|"name"\|"version"}` |
 | `config.strict` | `KXED__CONFIG__STRICT` | `true`；未认领的 namespace 让启动失败、让 `config check` 预检以 78 退出，`false` 时只写 warn、预检只列 `unclaimed:` 行，见[来源与优先级](#来源与优先级) |
@@ -453,7 +452,6 @@ ConfigLoader::with_default
 | `fly.accounts.challenge_ttl` | `KXED__FLY__ACCOUNTS__CHALLENGE_TTL` | `5m`；第二因素挑战有效期，范围 `30s`..=`15m` |
 | `fly.accounts.max_form_bytes` | `KXED__FLY__ACCOUNTS__MAX_FORM_BYTES` | `16384`；原生账户 POST body 上限，范围 1024..=65536 bytes |
 | `fly.accounts.max_credential_bytes` | `KXED__FLY__ACCOUNTS__MAX_CREDENTIAL_BYTES` | `1024`；单项凭据上限，范围 64..=4096 bytes，且不得超过 `max_form_bytes / 10` |
-| `fly.accounts.trusted_proxy` | `KXED__FLY__ACCOUNTS__TRUSTED_PROXY` | `inherit`，可选 `peer`、`forwarded_headers`；Fly 登录限流的来源判定。`inherit` 在 start 期解析一次，只跟随已注册的 `SecurityPlugin` 发布的取值，取值为 `forwarded_headers` 时按转发头；本进程没有注册 `SecurityPlugin` 时按连接对端，配置里残留的 `security` 段不参与判定。`peer` 只用连接对端地址；`forwarded_headers` 按 `kxed_core::forwarded_client` 取来源（`X-Forwarded-For` 最右一项，其次 `X-Real-IP` 与 `Forwarded` 的 `for=`，三个 header 合计 2048 bytes 预算），取不到时回落到连接对端；来源按 IPv4 地址或 IPv6 /64 计数。写 `disabled` 或其他取值启动失败 |
 | `livecell.content_security_policy` | `KXED__LIVECELL__CONTENT_SECURITY_POLICY` | `REQUIRED_CSP`（`default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`）；Livecell 与 Fly 账户路由的响应在没有 CSP 时带上它，`security.headers.content_security_policy` 不覆盖它。必须是非空合法 header 值；封死 Livecell runtime 时启动失败；过宽时启动失败：script 的生效值（`script-src-elem` 或 `script-src-attr`，回落 `script-src`，再回落 `default-src`）含 `'unsafe-eval'`、`'unsafe-inline'`、`*`、`data:`、`blob:`、`http:`、`https:` 或 host 为 `*` 的来源（如 `https://*`、`*:443`），或缺 `base-uri`、`frame-ancestors`；`img-src` 的 `data:` 不算过宽；`https://*.example.com` 这类子域通配不算过宽；自定义策略缺 `form-action` 不判过宽 |
 | `livecell.i18n.default_locale` | `KXED__LIVECELL__I18N__DEFAULT_LOCALE` | `en`；必须列在 `supported` 里；也是应用目录缺 key 时的第一个回退语言，之后查 `en`，与 `i18n.default_locale` 同一规则 |
 | `livecell.i18n.supported` | `KXED__LIVECELL__I18N__SUPPORTED` | `["en"]`，列表或逗号文本；每项是规范写法稳定的合法 BCP 47 标签，装了非空目录时每项都要有目录，否则启动失败（`I18nError::MissingCatalog`），注册了 `LivecellPlugin` 实例时预检同样以 78 退出。缺省点名 `en` 而不是像 `i18n.supported` 那样留空：应用目录由代码经 `LivecellPlugin::catalog` 交入，可以不装目录只用组件库内置文案，没有目录可列举时要点名一种语言 |
@@ -474,7 +472,6 @@ ConfigLoader::with_default
 | `livecell.forward.max_attachments` | `KXED__LIVECELL__FORWARD__MAX_ATTACHMENTS` | `4096`，范围 1..=65536 |
 | `livecell.forward.connection_ttl` | `KXED__LIVECELL__FORWARD__CONNECTION_TTL` | `30s`，范围 `5s`..=`300s` |
 | `livecell.forward.max_pending_uploads` | `KXED__LIVECELL__FORWARD__MAX_PENDING_UPLOADS` | `256`，范围 1..=4096 |
-| `livecell.forward.trusted_proxy` | `KXED__LIVECELL__FORWARD__TRUSTED_PROXY` | `inherit`，可选 `peer`、`forwarded_headers`；`inherit` 的解析同 `fly.accounts.trusted_proxy`，`forwarded_headers` 取不到来源时回落到 viewer 身份或连接对端；写 `disabled` 启动失败。设了 `security.trusted_proxy.policy` 的部署不必再写这个键 |
 | `livecell.uploads.prefix` | `KXED__LIVECELL__UPLOADS__PREFIX` | `uploads`，不含 `.` 或 `..` 段，集群内必须一致；对象 key 为 `<prefix>/<page>/<uuid>-<清洗后的文件名>`，返回给浏览器的 token 是 `<对象 key>/<64 位 hex MAC>`；只在 `LivecellPlugin::object_store_uploads()` 读取，需要 facade feature `livecell-object-store` 并注册 `ObjectStorePlugin`；没编入 feature 却写了 `livecell.uploads.*` 时启动失败 |
 | `livecell.uploads.timeout` | `KXED__LIVECELL__UPLOADS__TIMEOUT` | `10s`，范围 `1s`..=`300s`；超时与存储 5xx 让 host 回 503 加 `Retry-After` |
 | `livecell.uploads.token_key_base64` | `KXED__LIVECELL__UPLOADS__TOKEN_KEY_BASE64` | 可选；签发与校验上传 token 的 MAC 密钥，base64 解码后至少 32 字节；不写时从 `app.key` 按用途 `livecell upload token` 派生，随 `app.previous_keys` 轮换，旧 key 签发的 token 在它留在 `app.previous_keys` 期间仍然有效；两者都没有或过短时预检（注册了开启 `object_store_uploads()` 的实例时）与启动都失败，错误不回显取值；集群内必须一致且跨重启不变；secret |
@@ -588,7 +585,7 @@ OpenTelemetry（facade feature `otel`），namespace `telemetry`：
 
 `livecell.assets` 的三个键在 plugin build 期解析一次，优先级是 local path > binary。资产 hash 按覆盖之后实际生效的内容重算，因此换了本地文件页面里的 URL 就变，`immutable` 缓存头仍然安全。读盘只发生一次，改了本地文件要重启进程；本地覆盖目录内容必须全集群一致，否则各节点算出的 hash 不同。只有已注册资产的 logical path 参与磁盘拼接，浏览器请求路径从头到尾不参与。
 
-`livecell.forward.max_inflight`、`source_rps` 与 `trusted_proxy` 组成的准入闸覆盖范围、限流 key 的取值顺序与令牌桶结构见 [LIVECELL.md](LIVECELL.md#82-跨节点透明代理与集群扇出)。
+`livecell.forward.max_inflight` 与 `source_rps` 组成的准入闸覆盖范围、限流 key 的取值顺序与令牌桶结构见 [LIVECELL.md](LIVECELL.md#82-跨节点透明代理与集群扇出)。
 
 ## 校验与错误
 
@@ -622,8 +619,8 @@ seed 启动期只校验 hostname/IP、括号 IPv6 与非零端口，boot 也不�
 | `security.rate_limit.routes` | `[]` | 最多 32 档 `{ path_prefix, <速率>, burst }`，速率在 `requests_per_second`、`requests_per_minute`、`requests_per_hour` 中恰好写一个，取最长前缀的一档，叠加在全局限流之上；进程内后端按进程计数，Redis 后端全集群共用；按解码后的路径（`kxed_core::canonical_path`）匹配，`path_prefix` 不得含 `%XX` 百分号转义 | [Security](../plugins/security/README.md) |
 | 限流 key 的来源 | 来源 IP | 应用可用 `SecurityPlugin::rate_limit_key` 把来源换成自己从请求 header 取出的 key，返回 `None` 时仍按来源 IP；闭包写在代码里，没有配置键 | [Security](../plugins/security/README.md#来源-key-与限流) |
 | `security.rate_limit.redis_timeout` | `"100ms"` | `1ms..=5s`，Redis 限流后端每次判定等待 Redis 的上限，超时返回 503 | [Security](../plugins/security/README.md#集群共享限流) |
-| `security.trusted_proxy.policy` | `unset` | 取 `unset`、`peer`、`forwarded_headers`。`unset` 与 `peer` 按连接对端 IP 分限流 key，带转发头的请求计入 `kxed_security_forwarded_header_ignored_total`；`forwarded_headers` 按 `security.trusted_proxy.cidrs` 从 `X-Forwarded-For` 右侧跳过可信代理取客户端地址，其次 `X-Real-IP` 与 `Forwarded` 的 `for=`，取不到时返回 503，handler 的 `ClientIp` 读到同一个地址。注册了 SecurityPlugin 且业务端口绑定在回环之外时必须显式写 `peer` 或 `forwarded_headers`，否则启动失败；业务端口全在回环时保持 `unset` 照常启动，但写一条 `target: "kxed::runtime"` 的 warn：同机反向代理对外服务时全部客户端共用代理 IP 的一个限流桶；写 `disabled` 启动失败 | [Security](../plugins/security/README.md) |
-| `security.trusted_proxy.cidrs` | `[]` | 可信代理的 IP 或 CIDR，最多 64 项，环境变量写逗号分隔；为空时连接对端是唯一一层代理，取 `X-Forwarded-For` 最右一项；非空时连接对端不在其中的请求忽略转发头，在其中时从右向左跳过这些网段，第一个不可信地址是客户端。只能与 `policy = "forwarded_headers"` 同时写，否则预检与启动都失败；Livecell 准入与 Fly 登录来源不读它 | [SECURITY.md](../SECURITY.md) |
+| `security.trusted_proxy.policy` | `unset` | 取 `unset`、`peer`、`forwarded_headers`。`unset` 与 `peer` 按连接对端 IP 分限流 key，带转发头的请求计入 `kxed_security_forwarded_header_ignored_total`；`forwarded_headers` 按 `security.trusted_proxy.cidrs` 从 `X-Forwarded-For` 右侧跳过可信代理取客户端地址，其次 `X-Real-IP` 与 `Forwarded` 的 `for=`，取不到时返回 503，handler 的 `ClientIp`、Fly 登录来源、Livecell 准入与 WebSocket 来源配额读到同一个地址。注册了 SecurityPlugin 且业务端口绑定在回环之外时必须显式写 `peer` 或 `forwarded_headers`，否则启动失败；业务端口全在回环时保持 `unset` 照常启动，但写一条 `target: "kxed::runtime"` 的 warn：同机反向代理对外服务时全部客户端共用代理 IP 的一个限流桶；写 `disabled` 启动失败 | [Security](../plugins/security/README.md) |
+| `security.trusted_proxy.cidrs` | `[]` | 可信代理的 IP 或 CIDR，最多 64 项，环境变量写逗号分隔；为空时连接对端是唯一一层代理，取 `X-Forwarded-For` 最右一项；非空时连接对端不在其中的请求忽略转发头，在其中时从右向左跳过这些网段，第一个不可信地址是客户端。只能与 `policy = "forwarded_headers"` 同时写，否则预检与启动都失败；这是唯一的可信代理配置，`ClientIp` 及读它的 Fly 登录来源、Livecell 准入与 WebSocket 来源配额都按它还原 | [SECURITY.md](../SECURITY.md) |
 | `security.headers.content_security_policy` | 见 README | 只在响应没有 `Content-Security-Policy` 时补上，路由自带的值优先，与 `referrer_policy` 相同 | [Security](../plugins/security/README.md) |
 | `database.statement_timeout` | `30s` | PostgreSQL 为 `statement_timeout`，MySQL 与 TiDB 为每条新连接的 `max_execution_time`（MySQL 只约束只读 `SELECT`），SQLite 不生效；`null` 关闭 | [SeaORM](../plugins/seaorm/README.md) |
 | `database.slow_statement_threshold` | `0s` | `0s` 关闭，或 `1ms..=1m`；执行不短于它的语句写一条慢语句日志（target `sqlx::query`，带 SQL 文本，不带绑定参数） | [SeaORM](../plugins/seaorm/README.md#慢语句与数据库指标) |

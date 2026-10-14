@@ -135,6 +135,7 @@ Without `server.websocket.bind`, WebSocket upgrades on the HTTP port; once it is
 | `join_with(&str, &meta)` | Joins a topic and tracks the connection as a member under its bound uid with JSON metadata; presence subscribers of the topic receive joins and leaves, see [presence channel](#presence-channel) below |
 | `subscribe(&str).await?` | Joins the topic after checking the `App::channel` rules, see [Channels and the browser client](#channels-and-the-browser-client) below |
 | `conn_id()` | The connection's identifier within this process, passed to `broadcast(..).except(..)` |
+| `client_ip() -> Option<IpAddr>` | The `ClientIp` of the handshake request, the same answer an HTTP handler gets, see [Client IP](15-tls-grpc.md#client-ip) |
 | `close()` | Requests that the connection close |
 | `send(event)` | Sends one typed Event to this connection only |
 | `sink() -> &Arc<dyn ConnectionSink>` | The underlying write surface, which can be cloned and held across tasks |

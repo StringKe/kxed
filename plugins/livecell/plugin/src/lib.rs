@@ -103,7 +103,7 @@ mod warn_count;
 pub use app_ctx::{LivecellAppCtx, PageCallError};
 pub use config::{
     AssetSettings, ForwardSettings, I18nSettings, LivecellSection, RecoverySettings,
-    SessionCookieSettings, SwitchMode, TrustedProxyMode,
+    SessionCookieSettings, SwitchMode,
 };
 pub use ctx::AppCtxLivecell;
 pub use forward::{InboxFuture, LivecellForward, LivecellInbound};
@@ -127,7 +127,7 @@ pub struct LivecellPlugin {
 }
 
 impl Plugin for LivecellPlugin {
-    /// Livecell 的 start 读 SecurityPlugin 发布的策略（转发头信任），必须排在它之后。
+    /// Livecell 的 start 读 SecurityPlugin 发布的策略（加固校验与代理声明），必须排在它之后。
     fn declare(&self, dependencies: &mut PluginDeclaration) {
         #[cfg(feature = "security")]
         dependencies.after::<kxed_plugin_security::SecurityPlugin>();
@@ -267,7 +267,6 @@ impl Plugin for LivecellPlugin {
         );
         let slot = ctx.require_state::<socket::ForwardSlot>()?;
         slot.install_commands(tasks.clone());
-        let trusts_forwarded = section.forward().trusted_proxy.resolve(&ctx.app_state());
         cluster::assemble(
             &ctx,
             cluster::ClusterInputs {
@@ -277,10 +276,9 @@ impl Plugin for LivecellPlugin {
                 section: &section,
                 slot: slot.clone(),
                 tasks: &tasks,
-                trusts_forwarded,
             },
         )?;
-        let local_gate = Arc::new(http::LocalGate::new(&section.forward(), trusts_forwarded));
+        let local_gate = Arc::new(http::LocalGate::new(&section.forward()));
         let csp = hardening::csp_layer(&section)?;
         let endpoint = self.endpoint.clone();
         let layout = self.layout.clone();

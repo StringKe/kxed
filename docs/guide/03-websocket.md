@@ -135,6 +135,7 @@ joined lobby
 | `join_with(&str, &meta)` | 加入 topic 并以已绑定的 uid 和 JSON 元数据登记为成员，同 topic 的 presence 订阅者收到加入与离开，见下文 [presence channel](#presence-channel) |
 | `subscribe(&str).await?` | 按 `App::channel` 的规则判定后加入 topic，见下文 [频道与浏览器客户端](#频道与浏览器客户端) |
 | `conn_id()` | 本进程内的连接标识，传给 `broadcast(..).except(..)` |
+| `client_ip() -> Option<IpAddr>` | 握手请求的 `ClientIp`，与 HTTP handler 同一结论，见 [客户端 IP](15-tls-grpc.md#客户端-ip) |
 | `close()` | 请求关闭连接 |
 | `send(event)` | 把一个 typed Event 只发给这条连接 |
 | `sink() -> &Arc<dyn ConnectionSink>` | 底层写入面，可 clone 后跨 task 持有 |

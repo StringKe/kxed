@@ -4,8 +4,8 @@ use super::super::forward::{Admission, AdmissionGate, AdmissionRejected, Livecel
 use super::retry_after;
 use crate::ForwardSettings;
 use axum::extract::ConnectInfo;
-use axum::http::{Extensions, HeaderMap, StatusCode};
-use kxed_core::{forwarded_client, source_prefix};
+use axum::http::{Extensions, StatusCode};
+use kxed_core::{source_prefix, ClientIp};
 use kxed_livecell::Viewer;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
@@ -13,18 +13,19 @@ use std::sync::Arc;
 /// 一次请求里可以参与分桶的事实。请求自带的 page/session token 不在其中：
 /// 它们完全由客户端决定，轮换一个 header 就能换到另一个桶。
 pub(crate) struct Caller<'a> {
-    pub headers: &'a HeaderMap,
+    /// SecurityPlugin 按 `security.trusted_proxy` 还原后写进请求扩展的 `ClientIp`，见 [`proxied_client`]。
+    pub client: Option<IpAddr>,
     pub viewer: &'a Viewer,
     pub peer: Option<SocketAddr>,
 }
 
-/// 限流 key 的来源顺序：运维显式声明 forwarded 可信时才读 X-Forwarded-For，
-/// 其次是已认证身份的 guard 与 subject，最后是连接对端地址。三者都没有时退回单一桶。
+/// 限流 key 的来源顺序：Security 按可信代理还原的客户端地址，其次是已认证身份的 guard 与 subject，
+/// 最后是连接对端地址。三者都没有时退回单一桶。
 pub(crate) async fn admit(
     forward: &Arc<LivecellForward>,
     caller: Caller<'_>,
 ) -> Result<Admission, AdmissionRejected> {
-    let source = admission_source(forward.trusts_forwarded(), &caller);
+    let source = admission_source(&caller);
     forward.admit(source.as_deref()).await
 }
 
@@ -46,33 +47,29 @@ pub(crate) async fn admit_command(
 /// 没有它，不带 cookie 的 GET 与重挂 POST 不限速地各占一个 page 名额。
 pub(crate) struct LocalGate {
     gate: Arc<AdmissionGate>,
-    trusts_forwarded: bool,
 }
 
 impl LocalGate {
-    pub(crate) fn new(settings: &ForwardSettings, trusts_forwarded: bool) -> Self {
+    pub(crate) fn new(settings: &ForwardSettings) -> Self {
         Self {
             gate: Arc::new(AdmissionGate::new(
                 settings.max_inflight,
                 settings.source_rps,
             )),
-            trusts_forwarded,
         }
     }
 
     pub(crate) async fn admit(&self, caller: Caller<'_>) -> Result<Admission, AdmissionRejected> {
-        let source = admission_source(self.trusts_forwarded, &caller);
+        let source = admission_source(&caller);
         self.gate.admit(source.as_deref()).await
     }
 }
 
 /// 同名 subject 在不同 guard 下是不同身份，key 带 guard；地址与身份分属不同前缀，subject 不能冒用某个 IP 的桶。
-/// 转发来源按 `kxed_core::forwarded_client` 只信任单层代理，取不到时落到身份或对端。
-fn admission_source(trusts_forwarded: bool, caller: &Caller<'_>) -> Option<String> {
-    if trusts_forwarded {
-        if let Some(client) = forwarded_client(caller.headers) {
-            return Some(address_key(client));
-        }
+/// 没有 Security 还原的地址时，身份比对端更可靠：未声明的反向代理之后对端是代理自己。
+fn admission_source(caller: &Caller<'_>) -> Option<String> {
+    if let Some(client) = caller.client {
+        return Some(address_key(client));
     }
     if let Some(subject) = caller.viewer.subject().filter(|value| !value.is_empty()) {
         let guard = caller.viewer.guard().unwrap_or_default();
@@ -96,6 +93,12 @@ pub(crate) fn peer_addr(extensions: &Extensions) -> Option<SocketAddr> {
         .map(|ConnectInfo(peer)| *peer)
 }
 
+/// 只在 `security.trusted_proxy.policy = "forwarded_headers"` 时存在：Security 已按 `cidrs` 跳过可信代理、
+/// 忽略不可信对端写的转发头，这里不再自己解析 header。
+pub(crate) fn proxied_client(extensions: &Extensions) -> Option<IpAddr> {
+    extensions.get::<ClientIp>().map(|ClientIp(client)| *client)
+}
+
 pub(crate) fn rejection_response(rejected: &AdmissionRejected) -> axum::response::Response {
     match rejected {
         AdmissionRejected::Inflight => retry_after(StatusCode::SERVICE_UNAVAILABLE),
@@ -108,13 +111,16 @@ mod tests {
     use super::*;
 
     fn source(viewer: &Viewer, peer: Option<&str>) -> Option<String> {
-        let headers = HeaderMap::new();
+        sourced(None, viewer, peer)
+    }
+
+    fn sourced(client: Option<&str>, viewer: &Viewer, peer: Option<&str>) -> Option<String> {
         let caller = Caller {
-            headers: &headers,
+            client: client.map(|client| client.parse().unwrap()),
             viewer,
             peer: peer.map(|peer| peer.parse().unwrap()),
         };
-        admission_source(false, &caller)
+        admission_source(&caller)
     }
 
     /// guard 名只含小写字母、数字与下划线，`identity:<guard>:` 前缀让 guard 与 subject 的切分唯一。
@@ -130,49 +136,25 @@ mod tests {
     }
 
     #[test]
-    fn a_trusted_forwarded_for_uses_the_address_the_proxy_appended() {
-        let mut headers = HeaderMap::new();
-        headers.append("x-forwarded-for", "1.1.1.1".parse().unwrap());
-        headers.append("x-forwarded-for", "6.6.6.6, 10.0.0.9".parse().unwrap());
-        let viewer = Viewer::anonymous();
-        let caller = Caller {
-            headers: &headers,
-            viewer: &viewer,
-            peer: None,
-        };
+    fn the_address_security_restored_wins_over_identity_and_peer() {
+        let user = Viewer::authenticated("alice").with_guard("user");
         assert_eq!(
-            admission_source(true, &caller).as_deref(),
-            Some("ip:10.0.0.9")
+            sourced(Some("203.0.113.9"), &user, Some("10.0.0.1:80")).as_deref(),
+            Some("ip:203.0.113.9")
         );
-        assert_eq!(admission_source(false, &caller), None);
+        assert_eq!(
+            sourced(None, &user, Some("10.0.0.1:80")).as_deref(),
+            Some("identity:user:alice")
+        );
     }
 
-    /// 不能解析为 IP 的转发值不进 key：否则客户端在可信代理前写任意字符串就能换桶。
     #[test]
-    fn an_unparsable_forwarded_value_falls_back_to_the_peer() {
-        let mut headers = HeaderMap::new();
-        headers.append("x-forwarded-for", "10.0.0.9, rotate-me-1".parse().unwrap());
-        let viewer = Viewer::anonymous();
-        let caller = Caller {
-            headers: &headers,
-            viewer: &viewer,
-            peer: Some("10.0.0.1:80".parse().unwrap()),
-        };
-        assert_eq!(
-            admission_source(true, &caller).as_deref(),
-            Some("ip:10.0.0.1")
-        );
-        headers.clear();
-        headers.append("x-real-ip", "198.51.100.5".parse().unwrap());
-        let caller = Caller {
-            headers: &headers,
-            viewer: &viewer,
-            peer: None,
-        };
-        assert_eq!(
-            admission_source(true, &caller).as_deref(),
-            Some("ip:198.51.100.5")
-        );
+    fn the_proxied_client_is_read_from_the_security_extension_only() {
+        let mut extensions = Extensions::new();
+        extensions.insert(ConnectInfo::<SocketAddr>("10.0.0.1:80".parse().unwrap()));
+        assert_eq!(proxied_client(&extensions), None);
+        extensions.insert(ClientIp("203.0.113.9".parse().unwrap()));
+        assert_eq!(proxied_client(&extensions), "203.0.113.9".parse().ok());
     }
 
     #[test]

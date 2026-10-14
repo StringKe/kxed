@@ -21,6 +21,7 @@ use bytes::Bytes;
 use futures_util::stream::SplitStream;
 use futures_util::{Stream, StreamExt};
 use std::future::Future;
+use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::watch;
@@ -111,6 +112,17 @@ impl Ws {
     /// 握手协商出的子协议；路由没有声明子协议或客户端没有请求其中任何一个时为 `None`。
     pub fn protocol(&self) -> Option<&str> {
         self.protocol.as_deref()
+    }
+
+    /// host 记下握手请求的 [`ClientIp`](crate::ClientIp)，[`Ws::client_ip`] 与连接上的 `AppCtx::client_ip` 都返回它。
+    pub fn with_client_ip(mut self, client_ip: Option<IpAddr>) -> Self {
+        self.app.client_ip = client_ip;
+        self
+    }
+
+    /// 握手请求的客户端 IP，与 HTTP handler 的 `ClientIp` 同一结论；host 没有连接信息时为 `None`。
+    pub fn client_ip(&self) -> Option<IpAddr> {
+        self.app.client_ip()
     }
 
     pub fn sink(&self) -> &Arc<dyn ConnectionSink> {

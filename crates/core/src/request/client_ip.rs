@@ -1,5 +1,5 @@
-//! handler 取客户端地址的统一写法。SecurityPlugin 按 `security.trusted_proxy` 还原后写进请求扩展，
-//! 没有它时就是连接对端；审计、登录记录与按 IP 的业务判断都读这一个值，不自己解析转发头。
+//! 客户端地址的唯一来源。SecurityPlugin 按 `security.trusted_proxy` 还原后写进请求扩展，没有它时就是连接对端；
+//! 限流、Fly 登录来源、Livecell 准入、WebSocket 来源配额与业务代码都读这一个值，不自己解析转发头。
 
 use axum::extract::{ConnectInfo, FromRequestParts, OptionalFromRequestParts};
 use axum::http::request::Parts;

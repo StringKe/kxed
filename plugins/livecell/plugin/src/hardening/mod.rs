@@ -8,9 +8,7 @@ pub(super) use csp::validate_policy;
 
 use axum::http::header::CONTENT_SECURITY_POLICY;
 use axum::http::HeaderValue;
-#[cfg(feature = "security")]
-use kxed_core::plugin::AppState;
-use kxed_core::plugin::{PluginResult, ProcessLocalProbe};
+use kxed_core::plugin::{AppState, PluginResult, ProcessLocalProbe};
 use kxed_livecell::LivecellLimits;
 use tower_http::set_header::SetResponseHeaderLayer;
 
@@ -61,12 +59,26 @@ fn validate_security_body_limit(
 }
 
 /// 只认 SecurityPlugin 在 start 时发布到 AppState 的策略：配置里残留的 `security` 段
-/// 不等于装载了 Security，不能据此采信转发头。调用方必须 `after::<SecurityPlugin>()`。
+/// 不等于装载了 Security。调用方必须 `after::<SecurityPlugin>()`。
 #[cfg(feature = "security")]
 pub(crate) fn security_policy(
     state: &AppState,
 ) -> Option<std::sync::Arc<kxed_plugin_security::SecurityConfig>> {
     state.get::<kxed_plugin_security::SecurityConfig>()
+}
+
+/// 没有注册 SecurityPlugin，或它的 `trusted_proxy.policy` 仍是 `unset`：Livecell 准入与 Fly 登录来源
+/// 都读 Security 写入的 `ClientIp`，此时只剩连接对端，同机反向代理之后全部访客共用一个来源。
+#[cfg(feature = "security")]
+pub(crate) fn proxy_undeclared(state: &AppState) -> bool {
+    security_policy(state).is_none_or(|config| {
+        config.trusted_proxy.policy == kxed_plugin_security::TrustedProxyPolicy::Unset
+    })
+}
+
+#[cfg(not(feature = "security"))]
+pub(crate) fn proxy_undeclared(_state: &AppState) -> bool {
+    true
 }
 
 /// SecurityPlugin 未编译进本 binary 时没有可校验的加固策略。

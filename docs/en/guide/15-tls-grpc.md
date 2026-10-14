@@ -87,7 +87,7 @@ Terminating TLS at a reverse proxy or load balancer works as well, see [`deploy/
 
 ## Client IP
 
-Audit logs, sign-in records and IP-based business checks need the address of the client that sent the request. Take a `ClientIp` handler parameter (it is in the prelude), or call `ctx.client_ip()` on the `ctx` you already have; both give the same value, so do not read `X-Forwarded-For` yourself:
+Audit logs, sign-in records and IP-based business checks need the address of the client that sent the request. Take a `ClientIp` handler parameter (it is in the prelude) and do not read `X-Forwarded-For` yourself. With a `ctx` at hand you can also call `ctx.client_ip()`, which returns `Option<IpAddr>`: inside an HTTP request it is the same address as `ClientIp`, on a WebSocket connection it is the address of the handshake request (the same as `ws.client_ip()`), and Task, Cron and business TCP/UDP have no HTTP request, so they get `None`:
 
 <!-- not compiled: a fragment; the complete sign-in rate limit is in the Security README -->
 ```rust,ignore
@@ -107,7 +107,9 @@ policy = "forwarded_headers"
 cidrs = ["10.0.0.0/16", "172.16.0.0/12"]
 ```
 
-The framework walks `X-Forwarded-For` (or `Forwarded`) from the rightmost entry to the left, skipping addresses in these networks, and the first address outside them is the client; spoofed entries the client writes on the left are never read. A request whose connection peer is not in `cidrs` has its forwarded headers ignored and counts as the peer. With `cidrs` empty, only one proxy hop is trusted and the rightmost entry is taken. Security rate limits count by the same address. The rules and the deployment requirements for several proxy hops are in [SECURITY.md](../../../SECURITY.md).
+The framework walks `X-Forwarded-For` (or `Forwarded`) from the rightmost entry to the left, skipping addresses in these networks, and the first address outside them is the client; spoofed entries the client writes on the left are never read. A request whose connection peer is not in `cidrs` has its forwarded headers ignored and counts as the peer. With `cidrs` empty, only one proxy hop is trusted and the rightmost entry is taken. The rules and the deployment requirements for several proxy hops are in [SECURITY.md](../../../SECURITY.md).
+
+`security.trusted_proxy` is the only proxy configuration to write. Security rate limits, the source count of failed Fly sign-ins, Livecell forward admission and the per-source WebSocket connection quota all read the same `ClientIp`; the deployment steps for a Fly admin are in [Deploying behind a reverse proxy in the Fly tutorial](../../FLY-GUIDE.md#部署到反向代理之后). The per-source connection quota of SSE, streaming gRPC and business TCP is decided before Security runs and still counts the connection peer, so behind a proxy add the proxy networks to `server.connections.exempt_sources`.
 
 ## gRPC
 

@@ -586,7 +586,7 @@ kxed = { git = "https://github.com/StringKe/kxed.git", features = ["livecell-fly
 
 账户路由由 `FlyAccountPlugin` 自动登记为匿名，其他路由默认要求登录，不用写 `auth.anonymous_paths`。路径冲突、与 `AuthorizationPlugin` 同用时的配置和预检范围见 [Fly 账户与会话](FLY.md#账户与会话)。
 
-登录失败按账户和来源分别计数，来源是哪个地址由 `security.trusted_proxy.policy` 决定，账户路由默认跟随它（`fly.accounts.trusted_proxy = "inherit"`）。`peer` 取连接对端，适合客户端直连本进程；进程前面有同机反向代理时要改成 `forwarded_headers`，见本节末尾的[部署到反向代理之后](#部署到反向代理之后)。`security.body_limit_bytes`、`server.http.max_body_bytes` 与 Livecell 上传上限的默认值都是 2 MiB，本教程不用改；调大上传上限时同时调大另外两项，否则 `LivecellPlugin` 拒绝启动。上传上限是 `LivecellPlugin` 实例的构造参数；本教程直接注册 `LivecellPlugin` 实例（见[接线](#接线)），`config check` 预检与启动同样以这条错误失败。
+登录失败按账户和来源分别计数，来源是 Security 按 `security.trusted_proxy.policy` 还原的 `ClientIp`。`peer` 取连接对端，适合客户端直连本进程；进程前面有同机反向代理时要改成 `forwarded_headers`，见本节末尾的[部署到反向代理之后](#部署到反向代理之后)。`security.body_limit_bytes`、`server.http.max_body_bytes` 与 Livecell 上传上限的默认值都是 2 MiB，本教程不用改；调大上传上限时同时调大另外两项，否则 `LivecellPlugin` 拒绝启动。上传上限是 `LivecellPlugin` 实例的构造参数；本教程直接注册 `LivecellPlugin` 实例（见[接线](#接线)），`config check` 预检与启动同样以这条错误失败。
 
 本机开发按 `peer` 运行，写在 local 环境目录里。部署时由清单按拓扑写这个键，不放进 `config/` 的基础配置：基础配置会随 `COPY config` 进入镜像，代理后的部署漏写时就会静默按 `peer` 运行；不写时绑在回环之外的进程预检与启动都失败，见[打包自有应用](../deploy/README.md#打包自有应用)。
 
@@ -1021,16 +1021,16 @@ Ship the admin panel
 
 常见部署是进程绑 `127.0.0.1:8080`，同一台机器上的 Caddy 或 NGINX 终止 TLS 后转发过来。这时每个请求的连接对端都是代理的 `127.0.0.1`。如果仍按 `peer` 取来源，全站只有一个来源失败计数：任何人在限流窗口内连续输错密码，所有用户（包括密码正确的）都会被拒绝登录。Security 的按来源限流和 Livecell 转发准入的按来源限速也会塌成同一个桶。
 
-代理必须用客户端真实地址覆盖 `X-Forwarded-For`（不是追加到客户端自带的值后面）。然后在部署环境里把策略设成 `forwarded_headers`，不用改代码：部署清单写环境变量 `KXED__SECURITY__TRUSTED_PROXY__POLICY=forwarded_headers`，或写进该环境的 `config/environments/<KXED_ENV>/security.toml`：
+在部署环境里把策略设成 `forwarded_headers`，不用改代码：部署清单写环境变量 `KXED__SECURITY__TRUSTED_PROXY__POLICY=forwarded_headers`，或写进该环境的 `config/environments/<KXED_ENV>/security.toml`：
 
 ```toml
 [trusted_proxy]
 policy = "forwarded_headers"
 ```
 
-只有当 HTTP 端口只能经这个代理访问时才能这样设置，否则客户端可以自己写转发头冒充别的来源。账户路由默认跟随 Security 的策略；需要单独设置时用 `fly.accounts.trusted_proxy`（`inherit`、`peer`、`forwarded_headers`），规则见 [Fly 合同的账户与会话](FLY.md#账户与会话)。
+不写 `cidrs` 时只信任一层代理，取 `X-Forwarded-For` 的最右一项，所以代理要用客户端真实地址覆盖它，并且 HTTP 端口只能经这个代理访问，否则客户端可以自己写转发头冒充别的来源。有多层代理（CDN 加负载均衡、ALB 加 NGINX），或 HTTP 端口还能被代理之外的地址访问时，在同一节写 `cidrs` 列出各层代理的网段：对端不在其中的请求按对端计，伪造的转发头不起作用。写法与跳过规则见 [客户端 IP](guide/15-tls-grpc.md#客户端-ip)。
 
-没有注册 `SecurityPlugin`，或者注册了但没有设置 `security.trusted_proxy.policy`，而 `fly.accounts.trusted_proxy` 又保持 `inherit` 时，`FlyAccountPlugin` 启动时会写一条 `category = "security"` 的 warn，说明登录来源只能取连接对端。
+登录失败的来源计数、Livecell 的转发准入和 handler 的 `ClientIp` 读的是 Security 还原出的同一个地址，Fly 与 Livecell 没有自己的代理配置，规则见 [Fly 合同的账户与会话](FLY.md#账户与会话)。没有注册 `SecurityPlugin`，或者注册了但没有设置 `security.trusted_proxy.policy` 时，来源只能取连接对端，`FlyAccountPlugin` 启动时会写一条 `category = "security"` 的 warn。
 
 ## 下一步
 

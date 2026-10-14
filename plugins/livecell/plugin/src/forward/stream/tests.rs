@@ -86,7 +86,6 @@ fn forward(mesh: Arc<dyn LivecellMesh>) -> LivecellForward {
         8,
         8,
         Duration::from_secs(30),
-        false,
     )
 }
 

@@ -125,7 +125,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | seeds | `fabric.seeds`：其他进程的 gossip 地址列表，gossip 端口缺省是 cluster 端口加 1。非空时进程按集群成员启动，要求给出 `expected_nodes`，并对进程内数据面做集群判定 | [上手教程的跑多进程](guide/10-cluster.md) |
 | takeover settled | 接管门控已放行，`kxed_placement_takeover_settled` 为 1。承载 Resident 的进程在它第一次为 1 之前 `/readyz` 返回 503（`resident takeover pending`），之后锁存 | [RESIDENT 第 5.3 节](RESIDENT.md#53-租约与-degraded) |
 | tasks.cron.generation | `App::cron` 声明代次的覆盖值（`KXED__TASKS__CRON__GENERATION`，缺省 0 表示取构建时刻）。日常发布不用设：代次缺省是 `#[kxed::main]` 记下的构建时刻，旧构建不改写、不取消新构建的计划；只在回退后要让旧声明重新生效时配成回退时刻的 unix 秒，再次发布前删掉。它与 Fabric 的 generation 同词不同义，见[多义词](#generation-与代次) | [上手教程的更换或取消计划](guide/05-cron.md#更换或取消计划) |
-| trusted_proxy | 请求来源的采信策略。`security.trusted_proxy.policy` 取 `unset`、`peer` 或 `forwarded_headers`，业务端口离开回环时必须显式写；Livecell 与 Fly 的同名键缺省 `inherit`，跟随 Security | [SECURITY](../SECURITY.md) |
+| trusted_proxy | 请求来源的采信策略。`security.trusted_proxy.policy` 取 `unset`、`peer` 或 `forwarded_headers`，业务端口离开回环时必须显式写；`security.trusted_proxy.cidrs` 列出多层代理的网段。Security 据此还原的 `ClientIp` 是唯一的客户端地址，Livecell、Fly 与 WebSocket 都读它 | [SECURITY](../SECURITY.md) |
 | 代次（多义） | 三个不同的概念：进程身份的 generation（Fabric，见框架内部机制一节）、Cron 计划的 incarnation（同内容重建复用 id 时取得的新代次）与 `App::cron` 声明的代次（缺省是构建时刻，`tasks.cron.generation` 可覆盖，业务开发不用理会）。日志与配置里的 `generation` 按出处区分，分条见[多义词](#generation-与代次) | [上手教程的更换或取消计划](guide/05-cron.md#更换或取消计划) |
 | 离线命令 | 只读编进 binary 的声明与配置、不启动 plugin 的运维命令，例如 `about`、`routes`、`config check`、`event list` | [SPEC 第 2 节](SPEC.md#2-应用依赖和入口) |
 | 启动档命令 | 没写 `#[command(offline)]` 的运维命令，缺省就是这一档，例如 `task dead list`、`migrate up`：在服务进程的同一份配置上关掉执行面，启动全部 plugin 后执行命令体，再停机。与离线命令相对，执行它的进程是命令进程 | [SPEC 第 2.1 节](SPEC.md#21-命令进程) |

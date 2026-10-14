@@ -2,7 +2,7 @@ use crate::client_ip::ForwardedClient;
 use crate::{TrustedProxyConfig, TrustedProxyPolicy};
 use axum::extract::ConnectInfo;
 use axum::http::{HeaderMap, Request, StatusCode};
-use kxed_core::source_prefix;
+use kxed_core::{source_prefix, ClientIp};
 use std::collections::hash_map::RandomState;
 use std::hash::{BuildHasher, Hash};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
@@ -80,11 +80,17 @@ impl ClientKey {
                 .extensions()
                 .get::<ConnectInfo<SocketAddr>>()
                 .map(|ConnectInfo(peer)| peer.ip()),
-            TrustedProxyPolicy::ForwardedHeaders => {
-                Some(self.forwarded.resolve(request).ok_or(NoClient)?)
-            }
+            TrustedProxyPolicy::ForwardedHeaders => Some(self.forwarded_client(request)?),
         };
         Ok(Client::Address(address.map(source_prefix)))
+    }
+
+    /// 外层的 `client_ip::attach` 已把结论写进扩展，全局与分档限流直接读它，同一请求只解析一次转发头。
+    fn forwarded_client<T>(&self, request: &Request<T>) -> Result<IpAddr, NoClient> {
+        match request.extensions().get::<ClientIp>() {
+            Some(ClientIp(address)) => Ok(*address),
+            None => self.forwarded.resolve(request).ok_or(NoClient),
+        }
     }
 }
 

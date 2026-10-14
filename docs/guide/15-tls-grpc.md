@@ -87,7 +87,7 @@ curl --cacert /tmp/chat-tls.crt --write-out '%{http_version}\n' https://localhos
 
 ## 客户端 IP
 
-审计日志、登录记录和按 IP 的业务判断要取发起请求的客户端地址。handler 参数写 `ClientIp`（prelude 已引入），或在已有的 `ctx` 上调用 `ctx.client_ip()`，两者得到同一个值，不要自己读 `X-Forwarded-For`：
+审计日志、登录记录和按 IP 的业务判断要取发起请求的客户端地址。handler 参数写 `ClientIp`（prelude 已引入），不要自己读 `X-Forwarded-For`。已有 `ctx` 时也可以调用 `ctx.client_ip()`，它返回 `Option<IpAddr>`：HTTP 请求里与 `ClientIp` 是同一个地址，WebSocket 连接上是握手请求的地址（与 `ws.client_ip()` 相同），Task、Cron 与业务 TCP/UDP 没有 HTTP 请求，得到 `None`：
 
 <!-- 不编译：片段，完整的登录限流写法见 Security README -->
 ```rust,ignore
@@ -107,7 +107,9 @@ policy = "forwarded_headers"
 cidrs = ["10.0.0.0/16", "172.16.0.0/12"]
 ```
 
-框架从 `X-Forwarded-For`（或 `Forwarded`）的最右一项向左跳过这些网段里的地址，第一个不在其中的地址就是客户端；客户端自己写在左侧的伪造项不会被读到。连接对端不在 `cidrs` 里的请求忽略转发头，按对端计。`cidrs` 留空时只信任一层代理，取最右一项。Security 的限流按同一个地址计数。规则与多层代理的部署要求见 [SECURITY.md](../../SECURITY.md)。
+框架从 `X-Forwarded-For`（或 `Forwarded`）的最右一项向左跳过这些网段里的地址，第一个不在其中的地址就是客户端；客户端自己写在左侧的伪造项不会被读到。连接对端不在 `cidrs` 里的请求忽略转发头，按对端计。`cidrs` 留空时只信任一层代理，取最右一项。规则与多层代理的部署要求见 [SECURITY.md](../../SECURITY.md)。
+
+`security.trusted_proxy` 是唯一要写的代理配置。Security 的限流、Fly 登录失败的来源计数、Livecell 的转发准入和 WebSocket 的按来源连接配额都读同一个 `ClientIp`，Fly 后台的部署步骤见 [Fly 教程的部署到反向代理之后](../FLY-GUIDE.md#部署到反向代理之后)。SSE、流式 gRPC 与业务 TCP 的按来源连接配额在 Security 之前判定，仍按连接对端计，经代理接入时把代理网段写进 `server.connections.exempt_sources`。
 
 ## gRPC
 

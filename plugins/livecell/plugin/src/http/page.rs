@@ -3,8 +3,8 @@ use super::super::placement::Locality;
 use super::super::socket::ForwardSlot;
 use super::super::{guard_viewer, page_guard, session_cookie};
 use super::{
-    admit, failure_response, peer_addr, rejection_response, retry_after, status_with_cookie,
-    Caller, LocalGate,
+    admit, failure_response, peer_addr, proxied_client, rejection_response, retry_after,
+    status_with_cookie, Caller, LocalGate,
 };
 use crate::mesh::OwnerId;
 use axum::extract::OriginalUri;
@@ -14,12 +14,13 @@ use axum::routing::get;
 use axum::Router;
 use kxed_core::AppCtx;
 use kxed_livecell::{Layout, LivecellRuntime, Viewer};
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 
-/// 首屏渲染的入口事实：限流 key 要用连接对端地址，它只在 extensions 里。
+/// 首屏渲染的入口事实：限流 key 要用 Security 还原的客户端地址与连接对端，它们只在 extensions 里。
 pub(super) struct Ingress {
     headers: HeaderMap,
+    client: Option<IpAddr>,
     peer: Option<SocketAddr>,
     local_gate: Option<Arc<LocalGate>>,
 }
@@ -56,6 +57,7 @@ pub(super) fn page_route(
                         Err(error) => return error.into_response(),
                     };
                     let ingress = Ingress {
+                        client: proxied_client(&extensions),
                         peer: peer_addr(&extensions),
                         headers,
                         local_gate,
@@ -90,7 +92,7 @@ async fn render_page(
         let _admission = match &ingress.local_gate {
             Some(gate) => {
                 let caller = Caller {
-                    headers,
+                    client: ingress.client,
                     viewer,
                     peer: ingress.peer,
                 };
@@ -105,7 +107,7 @@ async fn render_page(
     };
     // 本机首屏同样在 mount 之前准入：cookie 由客户端决定，缺省或伪造成 Gone/Unsettled 都落到本机建 page。
     let caller = Caller {
-        headers,
+        client: ingress.client,
         viewer,
         peer: ingress.peer,
     };

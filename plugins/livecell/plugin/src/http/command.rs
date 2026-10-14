@@ -3,8 +3,8 @@
 use super::admit::admit_command;
 use super::reply::{decode_error_response, draining_reply, remount_reply};
 use super::{
-    failure_response, json_bytes, peer_addr, protocol_error_response, rejection_response,
-    retry_after, status_with_cookie, Caller, LocalGate,
+    failure_response, json_bytes, peer_addr, protocol_error_response, proxied_client,
+    rejection_response, retry_after, status_with_cookie, Caller, LocalGate,
 };
 use crate::forward::{gone_response_body, LcMessage, LcOp, LcReply, LivecellForward};
 use crate::mesh::{OwnerId, MAX_MESH_PAYLOAD};
@@ -46,7 +46,7 @@ pub(super) async fn command(
     // 此时还没有消息里的 guard，来源取请求的 primary 身份。
     let viewer = guard_viewer(ctx.request_context(), None).unwrap_or_default();
     let caller = Caller {
-        headers: &headers,
+        client: proxied_client(request.extensions()),
         viewer: &viewer,
         peer,
     };

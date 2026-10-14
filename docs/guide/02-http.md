@@ -100,7 +100,7 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-handler 是普通的 axum handler，返回任何 `IntoResponse`；prelude 的 `Json`、`Form`、`Query`、`Path` 是 kxed 的 extractor，用法与 axum 相同，解析失败时返回带 `error` 码的 JSON（见下文「返回错误」）。kxed 另给两样东西：`AppCtx` 取 typed state 与 typed config，`AppErr` 表达带状态码的错误。`AppCtx` 是 extractor，可以放在参数表任意位置，消费 body 的 `Json` 放最后。
+handler 是普通的 axum handler，返回任何 `IntoResponse`；prelude 的 `Json`、`Form`、`Query`、`Path` 是 kxed 的 extractor，用法与 axum 相同，解析失败时返回带 `error` 码的 JSON（见下文「返回错误」）。kxed 另给两样东西：`AppCtx` 取 typed state 与 typed config，`AppErr` 表达带状态码的错误。`AppCtx` 是 extractor，可以放在参数表任意位置，消费 body 的 `Json` 放最后。取发起请求的客户端地址写 `ClientIp` 参数，反向代理之后的配置见 [客户端 IP](15-tls-grpc.md#客户端-ip)。
 
 `#[derive(ConfigSection)]` 把这个 struct 登记成配置的一段。namespace 取类型名去掉 `Config` 后缀的 snake_case，本例是 `chat`，要改时写 `#[config(namespace = "..")]`。
 

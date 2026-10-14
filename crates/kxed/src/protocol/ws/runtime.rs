@@ -9,17 +9,15 @@ use crate::protocol::read_timeout::{record_read_timeout, ReadTimeout};
 use crate::protocol::Ws;
 use crate::runtime::{wait_for_watch, ConnectionProtocol, ConnectionReject, Runtime, WsRoute};
 use crate::AppErr;
-use axum::extract::{ConnectInfo, WebSocketUpgrade};
+use axum::extract::WebSocketUpgrade;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get as axum_get;
-use axum::Extension;
 use axum::Router as AxumRouter;
 use futures_util::{FutureExt, StreamExt};
 use kxed_core::RequestContext;
-use kxed_core::{ConnectionSink, ReadPumpExit};
+use kxed_core::{ClientIp, ConnectionSink, ReadPumpExit};
 use std::future::Future;
-use std::net::SocketAddr;
 use std::sync::Arc;
 use std::task::Poll;
 use std::time::Duration;
@@ -41,7 +39,7 @@ pub(crate) fn mount_ws_routes(
                     WebSocketUpgrade,
                     axum::extract::ws::rejection::WebSocketUpgradeRejection,
                 >,
-                      peer: Option<Extension<ConnectInfo<SocketAddr>>>,
+                      client: Option<ClientIp>,
                       request: RequestContext,
                       headers: axum::http::HeaderMap| {
                     let handler = handler.clone();
@@ -66,7 +64,8 @@ pub(crate) fn mount_ws_routes(
                             .selected_protocol()
                             .and_then(|value| value.to_str().ok())
                             .map(Arc::<str>::from);
-                        let source = peer.map(|Extension(ConnectInfo(peer))| peer.ip());
+                        // 来源配额与 handler 的 `ws.client_ip()` 都按 Security 还原的客户端地址，而不是反向代理自己。
+                        let source = client.map(|ClientIp(ip)| ip);
                         let admission = match runtime
                             .try_admit_connection(ConnectionProtocol::WebSocket, source)
                         {
@@ -108,9 +107,12 @@ pub(crate) fn mount_ws_routes(
                                         shutdown,
                                         Some(read_idle),
                                     );
-                                    let ws = ws.with_protocol(protocol).with_conn_id(
-                                        kxed_core::ConnectionId::new(ctx.inner.id().0),
-                                    );
+                                    let ws = ws
+                                        .with_protocol(protocol)
+                                        .with_client_ip(source)
+                                        .with_conn_id(kxed_core::ConnectionId::new(
+                                            ctx.inner.id().0,
+                                        ));
                                     // handler 的同步段推迟到首次 poll，才落在 panic 作用域与请求作用域内。
                                     let invocation = async move { handler(ws).await };
                                     let invocation = kxed_core::within_handler_future(

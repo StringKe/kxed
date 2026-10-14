@@ -41,9 +41,9 @@ Security 在 `security.trusted_proxy.policy = "forwarded_headers"` 时用它算�
 - 非空时连接对端不在其中的请求忽略全部转发头、按连接对端计，带转发头的计入 `kxed_security_forwarded_header_ignored_total` 并每进程每 60 秒至多一条 warn，漏写某一层代理的网段由此可见；对端在其中时从右向左跳过网段内的地址，ALB 加 nginx、CDN 加负载均衡这类多跳部署把各层代理的网段都写进来。
 - 只能与 `forwarded_headers` 同时写，其他取值下写了 `cidrs` 预检与启动都失败；条目既不是 IP 也不是 CIDR 时报出下标，不回显原值。
 
-取不到来源时 Security 的限流返回 503，handler 的 `ClientIp` 回落到连接对端。Livecell 的转发准入（`livecell.forward.trusted_proxy`）与 Fly 的登录限流来源（`fly.accounts.trusted_proxy`）采信转发头时用 `kxed_core::forwarded_client` 取最右一项，不读 `cidrs`，取不到来源时 Livecell 回落到 viewer 身份或连接对端，Fly 回落到连接对端；多跳部署下这两处只看到最内层代理的地址。
+取不到来源时 Security 的限流返回 503，handler 的 `ClientIp` 回落到连接对端。`security.trusted_proxy` 是唯一的可信代理配置，`ClientIp` 是唯一的客户端地址：Security 的限流 key 读外层写入的同一个扩展，同一请求只解析一次转发头；Livecell 的转发准入与本机首屏闸、Fly 的登录限流来源、WebSocket 的按来源连接配额与 `ws.client_ip()` 都读它。没有 Security 写入的地址时，Livecell 依次回落到 viewer 身份与连接对端，Fly 与 WebSocket 回落到连接对端，转发头一概不读。SSE、流式 gRPC 与业务 TCP 的按来源配额在 Security 之前判定，按连接对端计。
 
-Security 的键取 `unset`（默认）、`peer` 或 `forwarded_headers`；Livecell 与 Fly 的两个键取 `inherit`（默认）、`peer` 或 `forwarded_headers`，`inherit` 在 start 期跟随已注册的 `SecurityPlugin` 发布的取值；本进程没有注册 `SecurityPlugin` 时只认连接对端，配置里残留的 `security` 段不参与判定，所以设了 `security.trusted_proxy.policy` 的部署不必再单独写这两个键。`security.trusted_proxy.policy`、`livecell.forward.trusted_proxy` 与 `fly.accounts.trusted_proxy` 三个键写 `disabled` 都启动失败。只有入口代理删除或改写客户端写入的 `X-Forwarded-For`、`X-Real-IP` 与 `Forwarded`，或 `cidrs` 列全了各层代理时才选 `forwarded_headers`。
+`policy` 取 `unset`（默认）、`peer` 或 `forwarded_headers`，写 `disabled` 启动失败。只在 `SecurityPlugin` 注册时生效，配置里残留的 `security` 段不参与判定。只有入口代理删除或改写客户端写入的 `X-Forwarded-For`、`X-Real-IP` 与 `Forwarded`，或 `cidrs` 列全了各层代理时才选 `forwarded_headers`。
 
 按来源地址计数的地方一律按同一口径聚合：IPv4 按单个地址，IPv6 按 /64 前缀，IPv4-mapped IPv6（`::ffff:a.b.c.d`）按其 IPv4 地址。覆盖 Security 的全局与分档限流（进程内与 Redis 后端）、Livecell 的转发准入、Fly 的登录失败计数，以及下文的连接限额。一台主机通常独占一个 /64，按完整 IPv6 地址计数时每换一个后缀就得到一份新额度；代价是同一 /64 后面的多台设备共用一份额度。
 
@@ -133,7 +133,9 @@ Security 的键取 `unset`（默认）、`peer` 或 `forwarded_headers`；Livece
 
 ### 连接与 UDP
 
-业务 WebSocket 与 TCP 连接按来源限额：同一 IPv4 地址或同一 IPv6 /64 最多 `server.connections.max_per_source` 条（默认 `min(256, server.connections.max)`），超额时 WebSocket upgrade 返回 429、TCP 直接关闭；TCP 另有首帧与读空闲期限，WebSocket 有读空闲期限与固定节奏 Ping，慢速连接占不住连接槽。经反向代理或 L4 负载均衡接入时，全部连接的来源都是代理地址，必须把代理网段写进 `server.connections.exempt_sources`，否则代理后的全部客户端共享一份配额。`exempt_sources` 默认是 `["127.0.0.0/8", "::1/128"]`：同机反向代理默认不受来源配额约束，框架层对代理后的单个客户端没有连接数上限，单客户端可以占满 `server.connections.max`，单客户端上限必须在代理上配置（NGINX `limit_conn`）；同机 Caddy 没有按客户端的连接数上限，要另加入口限流。参考部署的 Compose、EC2 与 Kubernetes 代理拓扑都已豁免代理网段，并在 NGINX 与 ingress-nginx 上按客户端限制 256 条并发连接；Caddy 与 Envoy Gateway 没有按客户端的连接数上限，取值与缺口见 [deploy 的来源地址与限流](deploy/README.md#来源地址与限流)。
+业务 WebSocket 与 TCP 连接按来源限额：同一 IPv4 地址或同一 IPv6 /64 最多 `server.connections.max_per_source` 条（默认 `min(256, server.connections.max)`），超额时 WebSocket upgrade 返回 429、TCP 直接关闭；TCP 另有首帧与读空闲期限，WebSocket 有读空闲期限与固定节奏 Ping，慢速连接占不住连接槽。
+
+WebSocket 的来源是握手请求的 `ClientIp`，Security 按 `forwarded_headers` 还原出客户端时代理后的每个客户端各占一份配额。TCP、SSE 与流式 gRPC 的来源是连接对端：经反向代理或 L4 负载均衡接入时，全部连接的来源都是代理地址，必须把代理网段写进 `server.connections.exempt_sources`，否则代理后的全部客户端共享一份配额。`exempt_sources` 默认是 `["127.0.0.0/8", "::1/128"]`：同机反向代理默认不受来源配额约束，框架层对代理后的单个客户端没有连接数上限，单客户端可以占满 `server.connections.max`，单客户端上限必须在代理上配置（NGINX `limit_conn`）；同机 Caddy 没有按客户端的连接数上限，要另加入口限流。参考部署的 Compose、EC2 与 Kubernetes 代理拓扑都已豁免代理网段，并在 NGINX 与 ingress-nginx 上按客户端限制 256 条并发连接；Caddy 与 Envoy Gateway 没有按客户端的连接数上限，取值与缺口见 [deploy 的来源地址与限流](deploy/README.md#来源地址与限流)。
 
 SSE 与流式 gRPC 不受 `handler_timeout` 约束，request permit 一直持有到流结束，因此与 WebSocket 共用同一份来源配额和 `server.connections.max`：同一来源超额的 SSE 返回 429（code `source_busy`），流式 gRPC 返回 RESOURCE_EXHAUSTED。单个来源至多持有 `max_per_source` 条长响应，靠不断开流占不满 `server.http.max_in_flight`，其余客户端的请求照常准入。豁免网段不计来源配额，代理后的长响应只受全局名额约束，单客户端的限制要在代理上做。普通 HTTP 请求不按来源计数，由 `max_in_flight`、SecurityPlugin 限流与 handler、请求体、写出期限约束。
 
@@ -184,7 +186,7 @@ navigate、remount、已打开页面上的 event、query 与上传都按页面�
 | 项 | 合同 | 参考实现 `SeaOrmAccountService` |
 |---|---|---|
 | 登录失败计数 | 按（用户名, 来源）、来源、账户三个维度计数。不存在的用户名走同一串计数与同成本的占位哈希校验，第 6 次同样返回限流，响应序列与耗时不透露用户名是否存在。硬锁只落在出过错的来源上：账户维度满额后不整体锁账户，只放行窗口内第一次尝试这个账户的来源，否则任何人用分散来源连错几次就能把已知用户名锁住。剩余风险：控制 K 个来源的攻击者每个窗口能对一个账户猜约 `账户上限 + K` 次，密码哈希成本是另一层约束；运维在入口按 IPv4 地址段与 IPv6 /48 限流，并监控账户维度满额的 warn | 同一来源对同一用户名 5 次、同一来源 20 次、同一账户 50 次，窗口 300 s；来源按 IPv4 地址或 IPv6 /64 计。账户满额时写 `account-wide login failures reached the limit` warn（带 `bucket`、`limit` 与 `suppressed`），每进程每 60 秒至多一条，其余计入下一条的 `suppressed`，日志量不随攻击来源数增长；每次满额计入 `kxed_fly_login_limit_saturated_total{limit="account"}`，由告警 `KxedFlyLoginLimitSaturated` 报出；要逐个账户排查时查 `fly_login_limits` 表里 `failures` 达到上限的 `account:` 行；真实用户在满额期间从同一来源输错一次后，要等这个窗口过去 |
-| 登录来源 | `fly.accounts.trusted_proxy` 默认 `inherit`，跟随 `security.trusted_proxy.policy`；取 `forwarded_headers` 时由 `kxed_core::forwarded_client` 取来源，取不到时回落到连接对端 | 同左 |
+| 登录来源 | 与 handler 的 `ClientIp` 同一个地址：Security 按 `security.trusted_proxy` 还原的客户端，没有注册 Security、策略不是 `forwarded_headers` 或取不到来源时是连接对端 | 同左 |
 | 第二因素失败计数 | 计数在账户上，不按来源：触发第二因素要先通过密码，按来源计会被换来源绕过。固定窗口，没有递增锁定；第二因素成功后清零，重新用密码登录不清零。剩余风险：已知密码的攻击者每个窗口能猜 5 次，6 位码前后各容忍一步，每次命中概率约百万分之三，持续一天约 1,440 次，30 天累计命中约 12%；运维监控满额 warn，同一账户反复满额时视为密码已泄露，强制改密码 | 每账户 5 次，窗口 300 s，从上一个窗口过去后的第一次尝试起算；满额时写 `second-factor failures reached the limit` warn（带 `user`、`limit` 与 `suppressed`），每进程每 60 秒至多一条，其余计入下一条的 `suppressed`，每次满额计入 `kxed_fly_login_limit_saturated_total{limit="second_factor"}`；同一账户是否反复满额查 `fly_users` 的 `challenge_failures` |
 | 待启用的 TOTP | 有期限，过期后确认被拒，待启用状态与对应恢复码一并清除；确认码、停用 TOTP 时复核的验证码与第二因素共用每账户失败计数 | 600 s |
 | TOTP 密钥落库 | 加密保存，数据库泄露时第二因素不随之泄露 | AES-256-GCM，AAD 绑定用户 id；32 字节密钥由应用经 `TotpKey` 传入，全部进程用同一把；`FlyAccountPlugin::seaorm` 取自 `fly.accounts.totp_key`（环境变量 `KXED__FLY__ACCOUNTS__TOTP_KEY`），未写时从 `app.key` 按用途 `fly totp` 派生 |

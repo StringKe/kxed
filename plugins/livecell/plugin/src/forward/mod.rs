@@ -68,7 +68,6 @@ pub struct LivecellForward {
     stream_window: usize,
     connection_ttl: Duration,
     viewers: Arc<ViewerCheck>,
-    trusted_forwarded: bool,
     max_inflight: usize,
     relay_tx: mpsc::Sender<RelayInbound>,
     relay_rx: Mutex<Option<mpsc::Receiver<RelayInbound>>>,
@@ -93,7 +92,6 @@ impl LivecellForward {
         max_channels: usize,
         max_attachments: usize,
         connection_ttl: Duration,
-        trusted_forwarded: bool,
     ) -> Self {
         let metrics = Arc::new(LivecellMetrics::new());
         let addressing = Arc::new(MeshAddressing::new(mesh.clone()));
@@ -131,7 +129,6 @@ impl LivecellForward {
             stream_window,
             connection_ttl,
             viewers,
-            trusted_forwarded,
             max_inflight,
             relay_tx,
             relay_rx: Mutex::new(Some(relay_rx)),
@@ -276,12 +273,6 @@ impl LivecellForward {
             .admit_wait(&session_key(channel), self.timeout)
             .await;
         self.record_admission(outcome)
-    }
-
-    /// 客户端可控 header 只有在运维显式声明 forwarded 可信时才参与分桶，
-    /// 语义与 SecurityPlugin 的 trusted proxy 策略一致。
-    pub(crate) fn trusts_forwarded(&self) -> bool {
-        self.trusted_forwarded
     }
 
     fn record_admission(

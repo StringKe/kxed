@@ -1,4 +1,4 @@
-//! 可信代理写入的来源地址。Security 限流与 `ClientIp`、Livecell 准入与 Fly 登录来源共用这一份解析。
+//! 可信代理写入的来源地址。SecurityPlugin 用它还原 `ClientIp`，handler 与其他 plugin 读 `ClientIp`，不直接调用这里。
 
 use axum::http::{HeaderMap, HeaderValue};
 use std::net::{IpAddr, Ipv6Addr, SocketAddr};

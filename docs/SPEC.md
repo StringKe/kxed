@@ -644,7 +644,7 @@ HTTP 表面直接复用 axum。
 
 `MethodRoute::layer` 与组的 `layer` 同一语义：包住这条路由的全部方法，与写在链上的位置无关，`get(a).layer(x).post(b)` 的 GET 与 POST 都经过 `x`；多个 `layer` 按书写顺序执行；未登记的方法不经过它，405 不变。`any(..)` 与 `MethodRoute::from_axum(..)` 的路由没有方法表，中间件包住整条路由。
 
-prelude 重导出 `Path`、`Query`、`Json`、`Form`、`PageQuery`、`CursorQuery`、`ClientIp`、`Collection`、`StatusCode` 及常用 method routing function，`ClientIp` 是客户端 IP（SecurityPlugin 按可信代理还原，否则为连接对端），`AppCtx::client_ip()` 给出同一个值，`kxed::http::extract` 再导出同一组 extractor 与读 `Idempotency-Key` 请求头的 `IdempotencyKeyHeader`（按调用方加作用域前缀，见第 7.4 节），解析失败的响应见下文的拒绝表；直接写 `kxed::axum::Json` 等 axum 原生 extractor 时得到 axum 的 text/plain 拒绝；打开 `multipart` feature 时另有 `Multipart`、`FileRule`、`FormPart`、`FilePart` 与 `MultipartError`。
+prelude 重导出 `Path`、`Query`、`Json`、`Form`、`PageQuery`、`CursorQuery`、`ClientIp`、`Collection`、`StatusCode` 及常用 method routing function，`ClientIp` 是客户端 IP（SecurityPlugin 按可信代理还原，否则为连接对端），`AppCtx::client_ip()` 返回 `Option<IpAddr>`：HTTP 请求里与 `ClientIp` 同值，WebSocket 连接上是握手请求的地址（同 `Ws::client_ip()`），Task、Cron、Event 与业务 TCP/UDP 上为 `None`，`kxed::http::extract` 再导出同一组 extractor 与读 `Idempotency-Key` 请求头的 `IdempotencyKeyHeader`（按调用方加作用域前缀，见第 7.4 节），解析失败的响应见下文的拒绝表；直接写 `kxed::axum::Json` 等 axum 原生 extractor 时得到 axum 的 text/plain 拒绝；打开 `multipart` feature 时另有 `Multipart`、`FileRule`、`FormPart`、`FilePart` 与 `MultipartError`。
 
 `App::routes` 的路由表不带 axum state，两处都不导出 axum 的 `State`：业务依赖用 `App::provide` 放入，handler 用 `ctx.state::<T>()` 或 `ctx.require_state::<T>()?` 读取；自带 `with_state` 的 axum Router 经 `merge_axum` 挂进来时，在自己的模块里写 `kxed::axum::extract::State`。
 
@@ -975,6 +975,7 @@ handler 签名是 `async fn(Ws) -> Result<(), AppErr>`，facade 的 `App::ws` �
 - `join(topic)`、`leave(topic)`：维护本机 topic membership，`join` 不经频道规则。
 - `subscribe(topic).await`：按 `App::channel` 的规则判定后 `join`，结论见下文「频道规则」。
 - `conn_id()`：本进程内的 `ConnectionId`，供 `broadcast(..).except(..)` 使用，不发给客户端；host 没有登记时为 `None`。
+- `client_ip()`：握手请求的 `ClientIp`，连接上的 `AppCtx::client_ip()` 返回同一个值；按来源的连接配额也按它计，host 没有连接信息时为 `None`。
 - `close()`：幂等请求关闭；不占 outbound data queue 槽，uid 与 topic 在有界物理 drain 结束后清理。
 - `sink()`：可 clone、可跨 task 持有的 `ConnectionSink` 写入面。
 - `identity()`、`identity_for(guard)`、`request_context()`：upgrade 请求上的身份与上下文，`identity()` 在连接上不复查。`require_identity().await`、`require_identity_for(guard).await`、`grants()`、`require_role`、`require_permission` 来自 `AppCtxAccess`，与其他上下文同一判定，连接上的身份与权限方法会复查认证记录，复查间隔由 `Ws::revalidate_every(interval)` 设置，见 [AUTH 撤销与活动](AUTH.md#撤销与活动)。`identity_unavailable()` 是 `Ws` 的固有方法。`Ws` 实现 `AsRef<AppCtx>`，`app()`、`state()`、`config()` 与 `push`、`broadcast`、`emit`、`submit` 直接在它上面调用（第 5.1 节）。
@@ -1023,7 +1024,7 @@ Presence unbind、topic leave、Runtime connection removal、`kxed_connections` 
 | 同一来源（IPv4 单个地址、IPv6 的 /64）已占 `server.connections.max_per_source` 条（未配置时取 `min(256, server.connections.max)`） | upgrade 返回 429 | 立即关闭 socket | `kxed_connection_admission_reject_total{reason="source_busy"}` |
 | 来源落在 `server.connections.exempt_sources`（默认 `127.0.0.0/8` 与 `::1/128`） | 不受按来源配额约束 | 同左 | 无 |
 
-代理后接入时 `exempt_sources` 的写法与缺口见 [SECURITY 的连接与 UDP](../SECURITY.md#连接与-udp)。
+WebSocket 的来源是握手请求的 `ClientIp`（SecurityPlugin 按 `security.trusted_proxy` 还原，否则为连接对端），业务 TCP 的来源是连接对端。代理后接入时 `exempt_sources` 的写法与缺口见 [SECURITY 的连接与 UDP](../SECURITY.md#连接与-udp)。
 
 带 `Upgrade: websocket` 的请求在最外层取得 request permit 后、进入 custom middleware 与 Session/Auth 之前先看 slot 余量，余量为 0 时直接返回同一个 503 并计入 `kxed_connection_admission_reject_total{protocol="websocket",reason="busy"}`，不为注定被拒的 upgrade 跑认证存储往返；余量非零时仍以 upgrade response 前的 `try_acquire` 为准。
 

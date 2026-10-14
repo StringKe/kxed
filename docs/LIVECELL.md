@@ -736,7 +736,7 @@ Pinned 放置按精确 `(NodeId, generation)` 查找，不受 `fabric.placement.
 | 模式 | 准入闸 | 覆盖范围 |
 | --- | --- | --- |
 | forward 开启 | 接入节点的准入闸 | `/_livecell` 的全部 POST 与 QUERY 命令（在读取与解析 body、归址判定之前，本机 page 的命令同样计入，来源取请求的 primary 身份）；首屏渲染（在按 cookie 归址之前，不带 cookie 或 cookie 落入 Gone/Unsettled 而在本机 mount 的首屏同样计入）；WebSocket 中继；`POST /_livecell/upload`，名额在字节预留成功后即释放，读 body 与 handler 期间不再计入（见第 4 节上传） |
-| forward 关闭 | 一只同参数（`max_inflight`、`source_rps`、`trusted_proxy`）的本机独立闸 | 首屏 GET 只在本机建 page，在 mount 之前经这只闸准入，不带 cookie 的 GET 因此不能不限速地占 page 名额 |
+| forward 关闭 | 一只同参数（`max_inflight`、`source_rps`）、同一限流 key 的本机独立闸 | 首屏 GET 只在本机建 page，在 mount 之前经这只闸准入，不带 cookie 的 GET 因此不能不限速地占 page 名额 |
 | forward 关闭、recovery 开启 | 同一只本机闸 | 在上一行之外，不带 cookie 的重挂 POST 同样在本机建 page，`/_livecell` 的 POST 命令在读取 body 之前经这只闸准入；QUERY 不计入 |
 
 HTTP 面的并发闸 `try_acquire` 失败直接 503 不排队。WebSocket 中继使用独立的并发额度，取 `max_inflight` 的一半且至少 1；握手即时判定，逐帧转发时等待并发额度与令牌，等满 `livecell.forward.timeout` 仍拿不到才断开。
@@ -747,16 +747,16 @@ HTTP 面的限流 key 依次取：
 
 | 顺序 | 限流 key |
 | --- | --- |
-| 1 | `livecell.forward.trusted_proxy` 的生效值是 `forwarded_headers` 时 `kxed_core::forwarded_client` 给出的来源 IP；缺省 `inherit` 在 start 期跟随 `security.trusted_proxy.policy`，本进程没有装载 Security 时按 `peer`。来源 IP 取：`X-Forwarded-For` 的最右一项（只信单层可信代理亲自追加的地址，左侧各项客户端可伪造），没有时依次取 `X-Real-IP` 与 `Forwarded` 最后一个元素的 `for=`；三个 header 合计超过 2048 bytes 或解析不出 IP 时跳过这一项 |
+| 1 | SecurityPlugin 在 `security.trusted_proxy.policy = "forwarded_headers"` 下写入请求扩展的 `ClientIp`：按 `security.trusted_proxy.cidrs` 从 `X-Forwarded-For` 右侧跳过各层可信代理，连接对端不在 `cidrs` 里时就是对端，规则见 [SECURITY.md](../SECURITY.md)。没有注册 Security、策略不是 `forwarded_headers` 或转发头取不到时没有这一项，Livecell 不自己读转发头 |
 | 2 | 已认证 viewer 的 guard 加 subject |
 | 3 | 连接对端 IP |
 | 都没有 | 共用一个桶 |
 
 第 1 项与第 3 项的 IP 按同一口径聚合：IPv4 按单个地址，IPv6 按 /64 前缀，IPv4-mapped IPv6 按其 IPv4 地址，同一 /64 换后缀仍落进同一个桶。
 
-配置了集群（N>1）且建好转发器的进程在 `livecell.forward.trusted_proxy = "inherit"` 且本进程没有注册 SecurityPlugin 或 `security.trusted_proxy.policy = "unset"` 时，start 期写一条 `category=security` 的 warn：同机反向代理之后所有匿名访客共用代理 IP 与同一份 `source_rps`。显式写 `peer` 或 `forwarded_headers`，或给 Security 写明策略，都不再告警。单进程没有跨节点转发，按来源的转发准入不起作用，不写这条 warn。
+配置了集群（N>1）且建好转发器的进程在本进程没有注册 SecurityPlugin 或 `security.trusted_proxy.policy = "unset"` 时，start 期写一条 `category=security` 的 warn：同机反向代理之后所有匿名访客共用代理 IP 与同一份 `source_rps`。给 Security 写明 `peer` 或 `forwarded_headers` 后不再告警。单进程没有跨节点转发，按来源的转发准入不起作用，不写这条 warn。
 
-身份 key 按 [`AUTH.md`](AUTH.md) 的身份合同带 guard，不同 guard 下的同名 subject 不共用桶；地址与身份使用不同前缀，subject 取值与某个 IP 相同时也不落进该 IP 的桶。请求自带的 page 或 session token 由客户端决定，不参与分桶。部署在 L7 代理之后而生效值是 `peer` 时，匿名请求共享代理 IP 的同一个桶。WebSocket 中继按本机通道号分桶。
+身份 key 按 [`AUTH.md`](AUTH.md) 的身份合同带 guard，不同 guard 下的同名 subject 不共用桶；地址与身份使用不同前缀，subject 取值与某个 IP 相同时也不落进该 IP 的桶。请求自带的 page 或 session token 由客户端决定，不参与分桶。部署在 L7 代理之后而 Security 策略不是 `forwarded_headers` 时，匿名请求共享代理 IP 的同一个桶。WebSocket 中继按本机通道号分桶。
 
 命令执行的公平边界：会写状态的命令在 owner 上作为 `livecell-command` 与其他 plugin task 共用 task group 的 1024 个名额（见第 5 节）。本机 POST、本机 WebSocket 连接上的命令帧与经 mesh 转发进来的命令走同一个执行入口，在等页锁之前依次判定每 page 的 `max_queued_commands_per_page` 与每 session 的 `max_queued_commands_per_session`，超出回 Busy、计入 `kxed_livecell_command_busy_rejected_total`，被拒命令占用的 task 名额随即归还；QUERY 同样计入这两级队列，但不占 task 名额。这一层在 forward 与 recovery 的四种组合下都生效，保证单个 session 的这些命令占不满 task group，同进程其他 session 的命令仍被接纳。
 

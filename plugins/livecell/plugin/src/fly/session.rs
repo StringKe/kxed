@@ -17,8 +17,6 @@ pub(super) const NOTICE_KEY: &str = "fly.notice";
 pub(super) struct Installed {
     pub auth: Arc<AuthSessions>,
     pub config: Arc<FlyAccountConfig>,
-    /// `fly.accounts.trusted_proxy` 在 start 期解析出的结论，登录请求不再逐次查 Security 策略。
-    pub trusts_forwarded: bool,
 }
 
 /// 账户句柄：账户路由的前缀与登录后的落点、所属 guard 与账户 service。克隆共享同一份状态。
@@ -100,7 +98,6 @@ impl FlyAccounts {
         &self,
         auth: Arc<AuthSessions>,
         config: Arc<FlyAccountConfig>,
-        trusts_forwarded: bool,
     ) -> Result<(), String> {
         let mut installed = self
             .installed
@@ -109,11 +106,7 @@ impl FlyAccounts {
         if installed.is_some() {
             return Err("Fly accounts are already installed".to_string());
         }
-        *installed = Some(Arc::new(Installed {
-            auth,
-            config,
-            trusts_forwarded,
-        }));
+        *installed = Some(Arc::new(Installed { auth, config }));
         Ok(())
     }
 

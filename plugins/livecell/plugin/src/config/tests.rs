@@ -140,32 +140,6 @@ fn the_page_policy_defaults_to_the_required_csp_and_rejects_bad_header_values() 
 }
 
 #[test]
-fn trusted_proxy_defaults_to_inherit_and_accepts_three_modes() {
-    use super::TrustedProxyMode;
-    let defaults = section(&[], &[]).expect("section");
-    assert_eq!(defaults.forward().trusted_proxy, TrustedProxyMode::Inherit);
-    for (value, mode) in [
-        ("inherit", TrustedProxyMode::Inherit),
-        ("peer", TrustedProxyMode::Peer),
-        ("forwarded_headers", TrustedProxyMode::ForwardedHeaders),
-    ] {
-        let section =
-            section(&[], &[("livecell.forward.trusted_proxy", json!(value))]).expect("section");
-        assert_eq!(section.forward().trusted_proxy, mode, "{value}");
-    }
-    assert!(section(
-        &[],
-        &[("livecell.forward.trusted_proxy", json!("disabled"))]
-    )
-    .is_err());
-    assert!(TrustedProxyMode::Inherit.trusts_forwarded(Some(true)));
-    assert!(!TrustedProxyMode::Inherit.trusts_forwarded(Some(false)));
-    assert!(!TrustedProxyMode::Inherit.trusts_forwarded(None));
-    assert!(!TrustedProxyMode::Peer.trusts_forwarded(Some(true)));
-    assert!(TrustedProxyMode::ForwardedHeaders.trusts_forwarded(None));
-}
-
-#[test]
 fn session_cookie_is_secure_unless_a_higher_source_turns_it_off() {
     assert!(section(&[], &[]).expect("section").session_cookie().secure);
     let overridden = section(

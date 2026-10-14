@@ -261,6 +261,7 @@
 - webhook：`webhooks.<name>.signature_header` 与 `timestamp_header` 删除，改由 `scheme` 选签名格式；kxed 格式的头名改为 `Kxed-Signature`、`Kxed-Timestamp`；第三方格式缺 `secret` 时预检与启动失败；`Webhook::new` 改为 `Webhook::new(scheme, secret)` 并返回 `Result`。见 [webhook-schemes](docs/UPGRADING.md#webhook-schemes)。
 - `down` 与 `up`：没有打开 Task 存储、维护状态只能写本机 `kxed-maintenance` 文件时，配置按多进程写（`fabric.seeds` 非空，或 `fabric.placement.expected_nodes`、`quorum` 大于 1）就以 69 拒绝执行，此前照常成功、其余进程不跟随；输出新增 `scope`（`shared` 或 `local`）与 `file`；没有 Task 声明时显式写成 Redis 或 Valkey 的 `tasks.storage.url` 也打开存储；维护文件读写失败的 code 由 `task_storage_unavailable` 改为 `maintenance_unavailable`，`MaintenanceError` 实现 `CallFailure`。见 [maintenance-scope](docs/UPGRADING.md#maintenance-scope)。
 - presence channel 的 `presence_joined`、`presence_left` 合并为 `presence_diff`（`joins`、`leaves` 两个数组，每个 topic 每次操作一帧，进程离开时几千条离开只发一帧）；发送队列满、收不下 diff 的连接被关闭，重连后由 `presence_state` 纠正，不再留下已离开的成员；`TopicPresenceListener::presence_changed` 改收 `&PresenceDiff`，在跟踪锁外串行调用，`PresenceChange` 不再公开。`KxedChannels` 的 `here`、`joining`、`leaving` 不变。见 [presence-diff](docs/UPGRADING.md#presence-diff)。
+- 删除 `livecell.forward.trusted_proxy`、`fly.accounts.trusted_proxy` 与 `TrustedProxyMode`：`security.trusted_proxy` 是唯一的可信代理配置，Livecell 转发准入、Fly 登录来源与 WebSocket 按来源连接配额改读 Security 写入的 `ClientIp`，跟随 `cidrs` 识别多层代理并忽略不可信对端伪造的转发头；新增 `Ws::client_ip()`，WebSocket 连接上的 `AppCtx::client_ip()` 是握手地址。见 [client-ip-source](docs/UPGRADING.md#client-ip-source)。
 
 ### 新增
 

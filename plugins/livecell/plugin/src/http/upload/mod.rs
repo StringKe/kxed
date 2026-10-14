@@ -10,7 +10,8 @@ use super::super::forward::{
 use super::super::placement::Locality;
 use super::super::{as_viewer, guard_viewer, runtime_error_response};
 use super::{
-    admit, failure_response, peer_addr, rejection_response, retry_after, status_with_cookie, Caller,
+    admit, failure_response, peer_addr, proxied_client, rejection_response, retry_after,
+    status_with_cookie, Caller,
 };
 use crate::mesh::OwnerId;
 use axum::extract::Request;
@@ -49,7 +50,7 @@ pub(super) async fn upload(
     let admission = match forward.as_ref() {
         Some(forward) => {
             let caller = Caller {
-                headers: &headers,
+                client: proxied_client(request.extensions()),
                 viewer: &request_viewer,
                 peer,
             };

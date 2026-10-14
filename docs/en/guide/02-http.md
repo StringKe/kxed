@@ -100,7 +100,7 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-Handlers are plain axum handlers and return anything that implements `IntoResponse`; the prelude's `Json`, `Form`, `Query` and `Path` are kxed extractors used the same way as axum's, and a parse failure returns JSON with an `error` code (see "Returning errors" below). kxed adds two things: `AppCtx` for typed state and typed config, and `AppErr` for errors that carry a status code. `AppCtx` is an extractor and can appear anywhere in the parameter list; `Json`, which consumes the body, goes last.
+Handlers are plain axum handlers and return anything that implements `IntoResponse`; the prelude's `Json`, `Form`, `Query` and `Path` are kxed extractors used the same way as axum's, and a parse failure returns JSON with an `error` code (see "Returning errors" below). kxed adds two things: `AppCtx` for typed state and typed config, and `AppErr` for errors that carry a status code. `AppCtx` is an extractor and can appear anywhere in the parameter list; `Json`, which consumes the body, goes last. For the address of the client that sent the request take a `ClientIp` parameter; the configuration behind a reverse proxy is in [Client IP](15-tls-grpc.md#client-ip).
 
 `#[derive(ConfigSection)]` registers this struct as one section of the configuration. The namespace is the snake_case type name without the `Config` suffix, `chat` here; to change it write `#[config(namespace = "..")]`.
 

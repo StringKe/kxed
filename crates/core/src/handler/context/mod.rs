@@ -30,7 +30,7 @@ pub struct AppCtx {
     /// 长连接的上下文才有：这条连接上身份复查的节奏与上次复查的结果。
     connection: Option<Arc<ConnectionChecks>>,
     deadline: Option<Instant>,
-    client_ip: Option<IpAddr>,
+    pub(crate) client_ip: Option<IpAddr>,
 }
 
 impl AppCtx {
@@ -106,7 +106,8 @@ impl AppCtx {
         Ok(ctx)
     }
 
-    /// 本次 HTTP 请求的客户端 IP，与 handler 参数 [`ClientIp`] 同一结论；后台任务与长连接上的上下文为 `None`。
+    /// 发起请求的客户端 IP。HTTP 请求里与 handler 参数 [`ClientIp`] 同一个地址，WebSocket 连接上是握手请求的地址；
+    /// Task、Cron、Event 与业务 TCP/UDP 的上下文没有 HTTP 请求，为 `None`。
     pub fn client_ip(&self) -> Option<IpAddr> {
         self.client_ip
     }

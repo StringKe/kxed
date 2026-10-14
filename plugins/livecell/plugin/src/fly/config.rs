@@ -1,4 +1,3 @@
-use crate::TrustedProxyMode;
 use kxed_core::plugin::{PluginResult, ProcessLocalProbe};
 use kxed_core::{ConfigError, ConfigSection, ExposeSecret, SecretString};
 use serde::Deserialize;
@@ -12,9 +11,6 @@ pub struct FlyAccountConfig {
     pub challenge_ttl: Duration,
     pub max_form_bytes: usize,
     pub max_credential_bytes: usize,
-    /// 登录限流的来源判定，默认 `inherit` 跟随 `security.trusted_proxy.policy`。只有入口代理改写
-    /// X-Forwarded-For 时才采信它，否则客户端能自报来源绕开按来源计数。
-    pub trusted_proxy: TrustedProxyMode,
     /// `FlyAccountPlugin::seaorm` 加密 TOTP 密钥用的 32 字节密钥，64 个十六进制字符。不写时从 `app.key` 派生，
     /// 随 `app.previous_keys` 轮换；写了就只用它，轮换前的旧值写进 `totp_previous_keys`。
     pub totp_key: Option<SecretString>,
@@ -46,7 +42,6 @@ impl ConfigSection for FlyAccountConfig {
             "challenge_ttl": "5m",
             "max_form_bytes": 16384,
             "max_credential_bytes": 1024,
-            "trusted_proxy": TrustedProxyMode::DEFAULT,
             "totp_issuer": "kxed"
         })
     }

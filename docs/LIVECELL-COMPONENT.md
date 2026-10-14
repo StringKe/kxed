@@ -155,7 +155,7 @@ cargo run
 
 入口写法与 [上手教程](guide/README.md) 相同，打开的地址是 `http://127.0.0.1:8080/`；要换端口时设 `KXED__SERVER__HTTP__BIND`，配置来源见 [配置参考](CONFIGURATION.md#来源与优先级)。
 
-启动日志里有一条 `category=security` 的 warn，说 Livecell 转发准入按来源限速、`livecell.forward.trusted_proxy = "inherit"` 回落到连接对端。这个工程没有注册 SecurityPlugin，本机直连时这条 warn 不影响运行；直连部署在 `config/livecell.toml` 的 `[forward]` 下写 `trusted_proxy = "peer"`，或设 `KXED__LIVECELL__FORWARD__TRUSTED_PROXY=peer`，即可消除。部署到反向代理之后的处理见 [LIVECELL 第 8.2 节](LIVECELL.md#82-跨节点透明代理与集群扇出)。
+这个工程没有注册 SecurityPlugin，Livecell 按来源限速时只能取连接对端，本机直连不受影响；配置成集群时启动日志会有一条 `category=security` 的 warn 说明这一点。部署到反向代理之后注册 SecurityPlugin 并设 `security.trusted_proxy.policy`，限速改按它还原的客户端地址计，见 [LIVECELL 第 8.2 节](LIVECELL.md#82-跨节点透明代理与集群扇出)。
 
 打开 `http://127.0.0.1:8080/`。字段拿到的 label、必填星号、helper 文本、错误提示、无障碍关联、`data-livecell-model` 绑定与 `.class()`、`.disabled()`、`.column_span()` 这类链式 builder，全部来自 `Field` 与 `field_builders!`，没有一行是手写的。
 

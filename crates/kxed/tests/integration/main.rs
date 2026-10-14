@@ -186,5 +186,7 @@ mod undispatched_command;
 mod validate;
 #[cfg(all(feature = "seaorm-sqlite", feature = "testing"))]
 mod within_memory_business_database;
+#[cfg(feature = "security")]
+mod ws_client_ip;
 #[cfg(feature = "auth")]
 mod ws_revalidation;

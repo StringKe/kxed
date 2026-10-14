@@ -43,8 +43,8 @@ impl LiveComponent for Tick {
     }
 }
 
-/// 首屏准入闸按 `X-Forwarded-For` 分桶，驱动的每个请求换一个来源，负载因此打到 page 预算而不是单一来源的限速。
-/// 转发通道与附着数默认 4096，build 要求不超过 `max_pages`，随 page 上限一起压到 512。
+/// 首屏准入闸按 SecurityPlugin 从 `X-Forwarded-For` 还原的来源分桶，驱动的每个请求换一个来源，负载因此打到
+/// page 预算而不是单一来源的限速。转发通道与附着数默认 4096，build 要求不超过 `max_pages`，随 page 上限一起压到 512。
 fn behind_trusted_proxy() -> Result<ConfigLoader, String> {
     let mut loader = ConfigLoader::testing();
     let max_pages = MAX_PAGES.to_string();
@@ -57,7 +57,9 @@ fn behind_trusted_proxy() -> Result<ConfigLoader, String> {
         ("server.tcp.bind", "127.0.0.1:0"),
         ("server.udp.bind", "127.0.0.1:0"),
         ("tasks.storage.url", "sqlite::memory:"),
-        ("livecell.forward.trusted_proxy", "forwarded_headers"),
+        ("security.trusted_proxy.policy", "forwarded_headers"),
+        ("security.trusted_proxy.rate_key_buckets", "65536"),
+        ("security.body_limit_bytes", "67108864"),
     ] {
         loader = loader
             .with_override(path, value)
@@ -80,6 +82,7 @@ pub(super) async fn pages(window: Duration) -> Result<Report, String> {
     let running = App::new()
         .config(behind_trusted_proxy()?)
         .http_bind(([127, 0, 0, 1], 0).into())
+        .plugin(kxed::plugins::security::SecurityPlugin::new())
         .plugin(plugin)
         .start()
         .await

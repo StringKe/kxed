@@ -375,7 +375,7 @@ Livecell 应用在 N>1 下部署前逐项确认下列动作，合同与原因见
 - session 用共享存储：设 `redis.url` 并写 `session.backend = "redis"`，或设 `session.backend = "database"`（feature `session` 加任一 `seaorm-*`，注册 `SeaOrmPlugin`）存进它连接的共享库；认证记录用 `AuthPlugin::new().with_database(accounts)` 存进同一个共享库，Fly 应用用 `FlyAccountPlugin::seaorm(base, home)` 同时覆盖账户、认证记录与 session，见 [AUTH.md](../docs/AUTH.md)。
 - `UploadHandler` 写全集群可读的共享存储；`livecell.assets.local_dir` 的内容在全部实例上一致，或用 `livecell.assets.publish_dir` 加 `livecell.assets.base_url` 发布到共享位置，见 [8.4](../docs/LIVECELL.md#84-部署硬约束)。
 - 负载均衡不需要会话粘性，但要透传 WebSocket upgrade。
-- `livecell.forward.trusted_proxy` 与 `fly.accounts.trusted_proxy` 保持缺省 `inherit`，跟随上文的 `security.trusted_proxy.policy`；本进程没有装载 SecurityPlugin 时再单独设，键说明见 [配置参考](../docs/CONFIGURATION.md)。
+- Livecell 转发准入与 Fly 登录来源读 SecurityPlugin 按上文 `security.trusted_proxy` 还原的客户端地址，没有单独的代理配置；本进程没有注册 SecurityPlugin 时两处只能取连接对端，见 [SECURITY.md](../SECURITY.md)。
 - 完整的两进程示例见 [examples/livecell-cluster](../examples/livecell-cluster/README.md)。
 
 ## 内存分配器
