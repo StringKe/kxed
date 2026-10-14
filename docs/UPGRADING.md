@@ -21,7 +21,7 @@
 | Event | [events](#events)、[event-on-default](#event-on-default)、[emit-local-busy](#emit-local-busy)、[durable-handler-missing](#durable-handler-missing)；已并入 events 的 [durable-emit](#durable-emit)、[durable-payload-limit](#durable-payload-limit)、[emit-durable-fanout](#emit-durable-fanout)、[emit-unified](#emit-unified)、[command-process-emit](#command-process-emit)；分别并入 events 与 broadcast-error 的 [event-publishing](#event-publishing) |
 | dispatch、push 与 broadcast | [dispatch-no-executor](#dispatch-no-executor)、[call-retry-run](#call-retry-run)、[push](#push)、[broadcast-error](#broadcast-error)；已并入 push 的 [push-offline](#push-offline) |
 | Resident | [resident-ref](#resident-ref)、[resident-call-future](#resident-call-future)、[resident-not-registered](#resident-not-registered)、[resident-activate-class](#resident-activate-class)、[resident-error-inherent-methods](#resident-error-inherent-methods)、[resident-not-declared](#resident-not-declared)、[resident-deactivate-ctx](#resident-deactivate-ctx)、[resident-result-alias](#resident-result-alias)、[resident-interrupted](#resident-interrupted) |
-| Presence | [topic-members-busy](#topic-members-busy)、[channel-rules](#channel-rules) |
+| Presence | [topic-members-busy](#topic-members-busy)、[channel-rules](#channel-rules)、[presence-tracking](#presence-tracking) |
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind)、[fabric-standalone-key](#fabric-standalone-key)、[node-stat-kind](#node-stat-kind) |
 | Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result)、[guard-access-async](#guard-access-async)、[require-identity-async](#require-identity-async)、[auth-store-async](#auth-store-async)、[session-backend-async](#session-backend-async)、[backend-explicit](#backend-explicit)、[session-database-one-way](#session-database-one-way)、[session-key-digest](#session-key-digest)、[auth-token-default-abilities](#auth-token-default-abilities)、[authz-path-methods](#authz-path-methods)；已并入 require-identity-async 的 [ws-identity-revalidation](#ws-identity-revalidation)、[identity-revalidation-initiator](#identity-revalidation-initiator)；已并入 session-database-one-way 的 [session-backend-database](#session-backend-database) |
@@ -1009,7 +1009,7 @@ match ctx.broadcast("room", event).await {
 
 引入提交：`5e8be394`（2026-10-03）、`c37450f1`（2026-10-04）、`05399df0`（2026-10-04）、`a2a0321f`（2026-10-05）、`205a0f40`（2026-10-06）、`9d8d7479`（2026-10-08）
 
-Fabric wire 不兼容旧版本，N>1 必须整批替换 binary。本节引入时 `HELLO_VERSION` 为 10（当前为 14，见 [app-err-violations](#app-err-violations) 与 [channel-rules](#channel-rules)），旧版本进程在 preamble 阶段被拒并触发 `KxedFabricHelloVersionMismatch` 告警。版本 10 对应 `effb70f4` 把 `AppErr` 的 wire 布局从 6 元组改为 7 元组：那之后到版本 10 之前的 binary 仍自称 9，与 `effb70f4` 之前的 9 互相握手成功却解不开对方的 `AppErr`，这两段 rev 之间同样只能整批替换。TCP 先交换 5 字节明文 preamble，再做 `Noise_NNpsk0_25519_AESGCM_SHA256` 握手，gossip 每个 datagram 用 AES-256-GCM 封装加重放窗口；Tell 与 Ask 帧可带 25 字节 trace context，`kxed_fabric::Envelope` 新增 `trace: Option<[u8; 25]>`。
+Fabric wire 不兼容旧版本，N>1 必须整批替换 binary。本节引入时 `HELLO_VERSION` 为 10（当前为 15，见 [app-err-violations](#app-err-violations)、[channel-rules](#channel-rules) 与 [presence-tracking](#presence-tracking)），旧版本进程在 preamble 阶段被拒并触发 `KxedFabricHelloVersionMismatch` 告警。版本 10 对应 `effb70f4` 把 `AppErr` 的 wire 布局从 6 元组改为 7 元组：那之后到版本 10 之前的 binary 仍自称 9，与 `effb70f4` 之前的 9 互相握手成功却解不开对方的 `AppErr`，这两段 rev 之间同样只能整批替换。TCP 先交换 5 字节明文 preamble，再做 `Noise_NNpsk0_25519_AESGCM_SHA256` 握手，gossip 每个 datagram 用 AES-256-GCM 封装加重放窗口；Tell 与 Ask 帧可带 25 字节 trace context，`kxed_fabric::Envelope` 新增 `trace: Option<[u8; 25]>`。
 
 | 改动 | 迁移 |
 |---|---|
@@ -5657,4 +5657,16 @@ async fn run(self, ctx: &TaskCtx) -> Result<(), AppErr> {
 
 ```rust
 ctx.submit(ImportOrders { batch }).then(RebuildReport { batch }).catch(NotifyOperator { batch }).await?;
+```
+
+## presence-tracking
+
+引入提交：Unreleased
+
+Presence 新增成员跟踪，同步帧 `SyncFrame` 追加变体 `Topic`，经 `KIND_PRESENCE_SYNC` 传输，Fabric `HELLO_VERSION` 由 14 升到 15。版本 14 与 15 的进程在握手处互相拒绝，N>1 升级必须整批替换 binary。
+
+应用代码不需要改动：不调用 `Ws::join_with`、不订阅 `presence.` 开头的 topic 时不产生任何跟踪帧。自建 assembly 若直接组装 `PresenceRuntime`，要在接受连接之前调用 `set_presence_listener` 登记自己的 `TopicPresenceListener`，并在连接关闭时调用 `untrack_connection`。原来就用 `presence.` 开头命名普通 topic 的应用，经 `kxed::net::channels()` 订阅后会开始收到 `presence_state` 帧并登记带身份的连接；不想要时改名。
+
+```bash
+rg -n 'presence\.' -g '*.rs' -g '*.js'
 ```

@@ -26,6 +26,12 @@ pub trait ConnectionSink: Send + Sync + 'static {
 
     fn leave(&self, topic: &str) -> Result<(), Reject>;
 
+    /// 加入 topic 并把连接以已绑定的 uid 和 JSON 元数据登记为成员；不支持成员跟踪的实现返回 `NoRoute`。
+    fn join_with(&self, topic: &str, meta: Bytes) -> Result<(), Reject> {
+        let _ = (topic, meta);
+        Err(Reject::NoRoute)
+    }
+
     fn close(&self) -> Result<(), Reject>;
 
     /// 请求终止连接，实现必须幂等。

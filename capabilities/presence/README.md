@@ -2,7 +2,7 @@
 
 `kxed-presence` 是可独立依赖的 connection presence runtime，提供 uid route、connection binding、canonical owner 收敛与 bounded outbound sink 合同。
 
-topic membership、`push` 与 `broadcast` 不属于本 crate：它们由上层 assembly 在 uid route 与 `FrameSink` 之上实现。本 crate 的公开面是 `ConnMap`、`PresenceRuntime`、`PresencePlugin`、`PresenceService`、`PresenceConfig`、`PresenceHandler`、`ClientFrame`、`FrameSink`、`FrameValidator`，以及集群级 topic 成员查询用的 `TopicMemberSource` 与 `TopicMembers`。`ConnMap` 对外只提供 `alloc`、投递与只读查询；绑定和解绑只经 `PresenceRuntime` 的 `bind_user` 系列与 `unbind_user` 完成，它们负责关闭检查、uid 长度上限、canonical route 发布与单登录抢占。
+topic membership、`push` 与 `broadcast` 不属于本 crate：它们由上层 assembly 在 uid route 与 `FrameSink` 之上实现。本 crate 的公开面是 `ConnMap`、`PresenceRuntime`、`PresencePlugin`、`PresenceService`、`PresenceConfig`、`PresenceHandler`、`ClientFrame`、`FrameSink`、`FrameValidator`，集群级 topic 成员查询用的 `TopicMemberSource` 与 `TopicMembers`，以及成员跟踪用的 `TopicPresenceListener`、`TopicPresence`、`PresenceMember` 与 `PresenceChange`。`ConnMap` 对外只提供 `alloc`、投递与只读查询；绑定和解绑只经 `PresenceRuntime` 的 `bind_user` 系列与 `unbind_user` 完成，它们负责关闭检查、uid 长度上限、canonical route 发布与单登录抢占。
 
 ```toml
 [dependencies]
@@ -94,6 +94,37 @@ topic membership 由上层 assembly 维护，每个进程只知道本机连接�
 成员数超过 `limit`，或某个进程的应答撞到单帧字节上限时，`truncated` 为 true，`uids` 只是其中一部分。期限内没有有效应答的 live 成员计入 `unreachable`，不重试。两者都为零时 `is_complete()` 为 true。runtime 关闭后返回空结果。
 
 每次查询向每个 live 成员发一次 ask，开销随进程数线性增长。它适合打开房间时显示成员列表这类低频读取，不适合每条消息都调用；只需要人数时，展示层可以缓存结果。
+
+## 成员跟踪
+
+`topic_members` 回答「哪些 uid 有连接加入了这个 topic」，每次都要问一遍各进程。成员跟踪是另一件事：宿主把连接以 uid 和一段 JSON 元数据登记为 topic 的成员，每个进程持有全集群登记的副本，随时读出带元数据的成员表，并在成员加入或离开时收到通知。它对应 Phoenix Presence 的 track、list 与 diff，以及 Laravel presence channel 的 here、joining 与 leaving。kxed 应用经 `kxed::net::channels()` 的 presence channel（第一段是 `presence` 的 topic）使用它，写法见 [WebSocket 教程](../../docs/guide/03-websocket.md)。
+
+| 方法 | 作用 |
+|---|---|
+| `track(topic, conn, uid, meta)` | 把连接登记为 topic 的成员，`meta` 是 JSON 文本；同一 (topic, conn) 再次调用时更新元数据 |
+| `untrack(topic, conn)`、`untrack_connection(conn)` | 撤销一条登记，或连接关闭时撤销它的全部登记 |
+| `topic_presence(topic, limit)` | 读本进程副本，不发网络请求；`TopicPresence` 的 `members` 每个 uid 一项、按 uid 字节序，超过 `limit` 时 `truncated` |
+| `set_presence_listener(listener)` | 宿主在接受连接之前登记一次 `TopicPresenceListener`，接收 `PresenceChange::Joined` 与 `Left` |
+
+变化按 uid 计：同一 uid 在 topic 里的第一条连接登记时（不论在哪个进程）产生 `Joined`，最后一条撤销时产生 `Left`；其余连接的加入、离开与元数据更新都不产生变化。成员的 `meta` 取按 (node, generation, 连接号) 排序最小的那条连接，各进程结论一致。listener 在跟踪锁内按发生顺序调用，实现只能非阻塞入队，不能回调 `track` 或 `untrack`。`track` 的错误：空 topic 或空 uid 是 `NoRoute`，超出下表上限是 `TooLarge`，`meta` 不是 JSON 是 `Encode`，本进程条目已满是 `Busy`，runtime 已关闭是 `Closed`。
+
+多进程（N>1）语义：
+
+- 每个进程把本机登记的变更按序号经 Presence 控制 topic 发给全部 live 成员，接收方只接纳紧接着的下一个序号，变更通常在毫秒级可见。每个进程都持有全集群副本，宿主只需把变化投给本机连接；再跨进程广播一次会让远端客户端收到两份。
+- 漏投的修复：接收方看到序号缺口，或每秒一次的摘要序号与本机副本不一致时，缓冲后续变更并向发送方要一份整表快照，快照之后按序重放缓冲；发送端发现某个对端没有入队时，在下一个 reconcile 周期（250ms）直接补发快照。漏投因此在约 1 秒到数秒内修复，每次只为缺失的那个对端发一份快照。
+- 进程崩溃、被 membership 移出或换代后，其余进程在下一个 reconcile 周期丢弃它名下的条目，只在那里有连接的 uid 各产生一次 `Left`。离开延迟的上界是 membership 判死的时间（phi accrual，由 `fabric.detector.phi_threshold` 与 `fabric.detector.gossip_interval` 决定，默认配置下为数秒）加 250ms。drain 退出的进程不逐条撤销，同样在离开 membership 时由其余进程清理。
+- 网络分区期间各侧只看到本侧可达进程的登记，恢复后经摘要与快照收敛；跨分区的同一 uid 可能先 `Left` 再 `Joined`。
+
+| 项 | 值 |
+|---|---|
+| 元数据 | 至多 `MAX_PRESENCE_META_BYTES`（512）字节的 JSON 文本 |
+| uid | 1..=`MAX_TRACKED_UID_BYTES`（1024）字节 |
+| topic 名 | 1..=`MAX_TOPIC_NAME_BYTES`（1024）字节 |
+| 每进程登记条目 | `MAX_TRACKED_PRESENCES`（16384）个 (topic, 连接)，接收方用同一个值校验对端快照 |
+| `topic_presence` 的 `limit` | 1..=`MAX_TOPIC_MEMBERS`（1024），越界返回 `TopicMembersError` |
+| 失去同步时缓冲的增量 | 4096 条，满了丢最旧的 |
+
+每个进程持有全集群的登记，内存上界约为进程数 × 16384 × (topic + uid + 元数据) 字节。跟踪帧经 `SyncFrame::Topic` 走 `KIND_PRESENCE_SYNC`，与路由快照各自维护序号，字节钉在 `capabilities/presence/src/tests/tracking_wire.rs`。
 
 ## Metrics
 

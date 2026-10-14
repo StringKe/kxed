@@ -1,13 +1,12 @@
+use super::tracking::Tracking;
 use super::{reconcile_loop, OwnerVersion, Preempted, Publication, SyncHealth};
 use crate::connections::ConnMap;
 use crate::frame::{ClientFrame, FrameDeliveryError, FrameSink, FrameValidator};
-use crate::types::{
-    Evict, PendingSync, PresenceStartError, Put, DEFAULT_OWNER_ROUTES, MAX_UID_BYTES,
-    PRESENCE_TOPIC,
-};
+use crate::tracking::TopicPresenceListener;
+use crate::types::{Evict, PendingSync, PresenceStartError, DEFAULT_OWNER_ROUTES, MAX_UID_BYTES};
 use bytes::Bytes;
 use kxed_fabric::{
-    ConnId, FabricHandle, NodeId, Reject, TopicId, Uid, KIND_CONNECTION_PUSH, KIND_PRESENCE_EVICT,
+    ConnId, FabricHandle, NodeId, Reject, Uid, KIND_CONNECTION_PUSH, KIND_PRESENCE_EVICT,
     KIND_PRESENCE_PUT, MAX_PAYLOAD,
 };
 use parking_lot::{Mutex, MutexGuard};
@@ -40,6 +39,8 @@ pub struct PresenceRuntime {
     pub(crate) displaced: Mutex<HashSet<Uid>>,
     pub(super) displaced_overflow: AtomicBool,
     pub(crate) member_queries: tokio::sync::Semaphore,
+    pub(super) tracking: Mutex<Tracking>,
+    pub(super) presence_listener: OnceLock<Arc<dyn TopicPresenceListener>>,
     #[cfg(test)]
     pub(crate) after_local_bind: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     #[cfg(test)]
@@ -99,6 +100,8 @@ impl PresenceRuntime {
             member_queries: tokio::sync::Semaphore::new(
                 crate::members::MAX_CONCURRENT_TOPIC_MEMBER_QUERIES,
             ),
+            tracking: Mutex::new(Tracking::default()),
+            presence_listener: OnceLock::new(),
             #[cfg(test)]
             after_local_bind: Mutex::new(None),
             #[cfg(test)]
@@ -315,34 +318,5 @@ impl PresenceRuntime {
         let payload = postcard::to_allocvec(&evict).map_err(|_| Reject::TooLarge)?;
         self.apply_evict_value(evict)?;
         Ok(self.publish_presence(mutation, KIND_PRESENCE_EVICT, Bytes::from(payload)))
-    }
-
-    pub(super) fn local_put(&self, uid: Uid) -> Put {
-        Put {
-            uid,
-            node: self.fabric.local_id().0,
-            generation: self.fabric.local_generation(),
-            seq: self.next_sequence(),
-        }
-    }
-
-    /// 接收端按节点丢弃不大于已见 revision 的 seq，所以发布与 seq 分配必须在同一次 mutation 锁内：
-    /// 锁外发布时先分配的 seq 可能晚入出站队列，被对端静默丢弃到下一轮全量快照。
-    /// 只有部分对端没入队时 topic tell 仍是 Ok，结局交给调用方在释放锁后只为漏投的对端请求权威快照。
-    pub(super) fn publish_presence(
-        &self,
-        _mutation: &MutexGuard<'_, ()>,
-        kind: u16,
-        payload: Bytes,
-    ) -> Publication {
-        match self.fabric.tell_topic_missed(
-            TopicId(Bytes::from_static(PRESENCE_TOPIC)),
-            kind,
-            payload,
-        ) {
-            Ok(missed) if missed.is_empty() => Publication::Delivered,
-            Ok(missed) => Publication::Missed { kind, missed },
-            Err(reject) => Publication::Rejected { kind, reject },
-        }
     }
 }

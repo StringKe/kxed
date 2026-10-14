@@ -16,13 +16,14 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Weak};
 use std::time::Duration;
-use tokio::sync::watch;
 
 mod create;
 mod public_context;
 mod sink;
+mod termination;
 pub(crate) use create::create_connection;
 pub(crate) use public_context::ConnCtx;
+pub(crate) use termination::ConnectionTermination;
 
 pub(crate) struct ConnInner {
     id: ConnId,
@@ -128,6 +129,7 @@ impl ConnInner {
         )?;
         let previous = current.replace(uid);
         if let Some(previous) = previous {
+            self.presence.untrack_connection(self.id);
             if let Err(error) = self.presence.unbind_user(&previous, self.id) {
                 tracing::warn!(?error, "connection rebind presence eviction was partial");
             }
@@ -145,6 +147,7 @@ impl ConnInner {
 
     fn unbind(&self) -> std::result::Result<(), Reject> {
         if let Some(uid) = self.uid.lock().take() {
+            self.presence.untrack_connection(self.id);
             self.presence.unbind_user(&uid, self.id)?;
         }
         Ok(())
@@ -181,9 +184,18 @@ impl ConnInner {
         Ok(())
     }
 
+    fn join_with(&self, topic: &str, meta: bytes::Bytes) -> std::result::Result<(), Reject> {
+        let uid = self.uid().ok_or(Reject::NoRoute)?;
+        self.join(topic)?;
+        self.presence
+            .track(topic, self.id, uid, meta)
+            .inspect_err(|_| self.leave(topic))
+    }
+
     fn leave(&self, topic: &str) {
         let mut joined = self.joined.lock();
         if let Some((topic, permit)) = joined.remove_entry(topic) {
+            self.presence.untrack(&topic, self.id);
             self.topics.leave(&topic, self.id.0);
             drop(permit);
         }
@@ -196,6 +208,7 @@ impl ConnInner {
         if let Some(request) = &self.request {
             request.cancel();
         }
+        self.presence.untrack_connection(self.id);
         if let Err(error) = self.unbind() {
             tracing::warn!(?error, "connection presence eviction was partial");
         }
@@ -223,46 +236,6 @@ impl ConnInner {
     pub(crate) fn close(&self) -> std::result::Result<(), Reject> {
         self.terminate();
         Ok(())
-    }
-}
-
-pub(crate) struct ConnectionTermination {
-    requested: AtomicBool,
-    signal: watch::Sender<bool>,
-    close: Mutex<Option<kxed_core::CloseReason>>,
-}
-
-impl ConnectionTermination {
-    pub(crate) fn new() -> Arc<Self> {
-        let (signal, _) = watch::channel(false);
-        Arc::new(Self {
-            requested: AtomicBool::new(false),
-            signal,
-            close: Mutex::new(None),
-        })
-    }
-
-    pub(crate) fn request_with(&self, reason: kxed_core::CloseReason) {
-        self.close.lock().get_or_insert(reason);
-        self.request();
-    }
-
-    pub(crate) fn close_reason(&self) -> Option<kxed_core::CloseReason> {
-        *self.close.lock()
-    }
-
-    pub(crate) fn is_requested(&self) -> bool {
-        self.requested.load(Ordering::Acquire)
-    }
-
-    pub(crate) fn request(&self) {
-        if !self.requested.swap(true, Ordering::AcqRel) {
-            self.signal.send_replace(true);
-        }
-    }
-
-    pub(crate) fn subscribe(&self) -> watch::Receiver<bool> {
-        self.signal.subscribe()
     }
 }
 

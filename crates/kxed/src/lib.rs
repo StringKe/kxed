@@ -204,7 +204,9 @@ pub mod dispatch {
 pub mod presence {
     pub use crate::context::{AppCtxPresence, AppCtxPush, Broadcast};
     pub use kxed_core::PushError;
-    pub use kxed_presence::{BroadcastError, TopicMembers, TopicMembersError};
+    pub use kxed_presence::{
+        BroadcastError, PresenceMember, TopicMembers, TopicMembersError, TopicPresence,
+    };
 }
 
 /// Event 能力：发布只有 `ctx.emit(event).await` 一个入口，这里是它的 future 与错误。
@@ -223,8 +225,7 @@ pub mod resident {
     };
 }
 
-/// Task 与 Cron 能力：`ctx.submit(task)` 返回 `Submit`，`.await` 失败为 `TaskSubmitError`；
-/// `TaskHandle::output` 失败为 `TaskOutputError`，`TaskService` 的查询与控制返回 `TaskLookupError`、`TaskControlError`。
+/// Task 与 Cron 能力：`ctx.submit(task)` 返回 `Submit`，`.await` 失败为 `TaskSubmitError`；`TaskHandle::output` 失败为 `TaskOutputError`，`TaskService` 的查询与控制返回 `TaskLookupError`、`TaskControlError`。
 pub mod task {
     pub use kxed_task::storage;
     pub use kxed_task::{AfterTrigger, AtTrigger, InstanceTrigger, TriggerError};
@@ -295,8 +296,7 @@ pub use kxed_macros::dispatch;
 pub use kxed_macros::CallFailure;
 pub use kxed_macros::{event, handles, on, resident, task};
 
-/// 宏展开的实现入口，不属于公开 API，任何版本都可能变化。与 capability crate 根路径同名的项
-/// 让同一份宏展开既能落在 `kxed::__private`，也能落在直接依赖的 capability crate 上。
+/// 宏展开的实现入口，不属于公开 API，任何版本都可能变化。与 capability crate 根路径同名的项让同一份宏展开既能落在 `kxed::__private`，也能落在直接依赖的 capability crate 上。
 #[doc(hidden)]
 pub mod __private {
     pub use crate::app::cli::{exit_code, record_argv};

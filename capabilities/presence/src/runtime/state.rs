@@ -186,6 +186,8 @@ pub(super) fn sync_frame_sequence(frame: &SyncFrame) -> u64 {
         | SyncFrame::Empty { revision, .. } => *revision,
         SyncFrame::Entry { revision, seq, .. } => (*revision).max(*seq),
         SyncFrame::Disconnect { seq, .. } => *seq,
+        // 跟踪帧的 version 是发送方本代的变更序号，不取自混合时钟。
+        SyncFrame::Topic(_) => 0,
     }
 }
 

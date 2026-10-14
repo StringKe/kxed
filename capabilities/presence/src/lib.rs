@@ -11,6 +11,7 @@ mod handler;
 mod members;
 mod plugin;
 mod runtime;
+mod tracking;
 mod types;
 
 pub use broadcast::BroadcastError;
@@ -28,6 +29,10 @@ pub use members::{
 };
 pub use plugin::{PresencePlugin, PresenceService};
 pub use runtime::PresenceRuntime;
+pub use tracking::{
+    PresenceChange, PresenceMember, TopicPresence, TopicPresenceListener, MAX_PRESENCE_META_BYTES,
+    MAX_TRACKED_PRESENCES, MAX_TRACKED_UID_BYTES,
+};
 pub use types::{
     PresenceShutdownError, PresenceStartError, CONNECTION_OUTBOUND_CAPACITY, MAX_UID_BYTES,
 };

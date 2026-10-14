@@ -1,7 +1,8 @@
-//! `fuzz/` 的入口：对端发来的 put、evict 与 sync 帧走生产解码路径，违反不变式时 panic 交给 libFuzzer 记录。
+//! `fuzz/` 的入口：对端发来的 put、evict 与 sync 帧（含成员跟踪帧）走生产解码路径，违反不变式时 panic 交给 libFuzzer 记录。
 //! postcard 接受冗长 varint，同一个值有多种字节形式，所以不变式是「重编码后解回同一个值」。
 
 use crate::runtime::{decode_evict, decode_put, decode_sync};
+use crate::tracking::{TopicFrame, Tracked};
 use crate::types::{Evict, Put, SyncFrame, MAX_UID_BYTES};
 use bytes::Bytes;
 use kxed_fabric::Uid;
@@ -99,7 +100,60 @@ pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
     ];
     let mut seeds = vec![seed(0, &put), seed(1, &evict)];
     seeds.extend(frames.iter().map(|frame| seed(2, frame)));
+    seeds.extend(topic_frames().iter().map(|frame| seed(2, frame)));
     seeds
+}
+
+fn topic_frames() -> Vec<SyncFrame> {
+    let item = Tracked {
+        topic: "presence.room".to_owned(),
+        conn: 3,
+        uid: Uid::from("alice"),
+        meta: Bytes::from_static(br#"{"name":"Alice"}"#),
+    };
+    let (node, generation, version) = (7, 1, 2);
+    [
+        TopicFrame::Track {
+            node,
+            generation,
+            version,
+            item: item.clone(),
+        },
+        TopicFrame::Untrack {
+            node,
+            generation,
+            version,
+            topic: item.topic.clone(),
+            conn: item.conn,
+        },
+        TopicFrame::Digest {
+            node,
+            generation,
+            version,
+        },
+        TopicFrame::Request { node, generation },
+        TopicFrame::Begin {
+            node,
+            generation,
+            version,
+            count: 1,
+        },
+        TopicFrame::Entries {
+            node,
+            generation,
+            version,
+            items: vec![item],
+        },
+        TopicFrame::End {
+            node,
+            generation,
+            version,
+            count: 1,
+        },
+    ]
+    .into_iter()
+    .map(SyncFrame::Topic)
+    .collect()
 }
 
 fn seed<T: Serialize>(selector: u8, value: &T) -> (&'static str, Vec<u8>) {

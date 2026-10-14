@@ -63,6 +63,11 @@ pub(crate) fn compose_runtime(parts: RuntimeComponents, settings: RuntimeSetting
     let limits = settings.transport;
     let request_ids =
         RequestIdPrefix::new(parts.fabric.local_id().0, parts.fabric.local_generation());
+    let _ = parts
+        .presence
+        .set_presence_listener(Arc::new(crate::protocol::PresenceFrames::new(
+            parts.topics.clone(),
+        )));
     Arc::new(Runtime {
         plugin_state: settings.plugin_state,
         plugin_readiness: settings.plugin_readiness,

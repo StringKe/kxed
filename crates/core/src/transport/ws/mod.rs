@@ -190,6 +190,18 @@ impl Ws {
         self.sink.join(topic)
     }
 
+    /// 加入 topic 并以已 `bind` 的 uid 和 `meta` 登记为成员，同 topic 订阅者收到加入与离开；换绑 uid 后要重新调用。
+    /// # Errors
+    /// 没有先 `bind` 是 `NoRoute`，`meta` 序列化后超过 512 字节是 `TooLarge`，本进程登记已满 `Busy`，其余同 [`Ws::join`]。
+    pub fn join_with(
+        &self,
+        topic: &str,
+        meta: &impl serde::Serialize,
+    ) -> std::result::Result<(), Reject> {
+        let meta = serde_json::to_vec(meta).map_err(|_| Reject::Encode)?;
+        self.sink.join_with(topic, Bytes::from(meta))
+    }
+
     /// 按 `App::channel` 的规则判定后加入 topic，与 `Sse::from_topic` 同一张规则表。
     /// # Errors
     /// 规则拒绝 403 `channel_denied`，身份失效 401，规则故障 503 `channel_unavailable`，topic 数超限 429 `topic_limit`。

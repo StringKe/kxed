@@ -32,6 +32,14 @@ impl PresenceService {
     pub fn local_online_count(&self) -> usize {
         self.runtime.local_online_count()
     }
+
+    pub fn topic_presence(
+        &self,
+        topic: &str,
+        limit: usize,
+    ) -> Result<crate::TopicPresence, crate::TopicMembersError> {
+        self.runtime.topic_presence(topic, limit)
+    }
 }
 
 #[derive(Default)]

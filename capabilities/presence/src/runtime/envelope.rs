@@ -97,5 +97,10 @@ fn sync_identity(frame: &SyncFrame) -> (u128, u64, Option<u64>) {
         | SyncFrame::Disconnect {
             node, generation, ..
         } => (*node, *generation, None),
+        // 跟踪快照的条数上限在解码时已按 `MAX_TRACKED_PRESENCES` 校验，与路由上限无关。
+        SyncFrame::Topic(frame) => {
+            let (node, generation) = frame.identity();
+            (node, generation, None)
+        }
     }
 }

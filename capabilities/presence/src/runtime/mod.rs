@@ -15,6 +15,7 @@ mod state;
 mod sync;
 mod sync_backoff;
 mod sync_health;
+mod tracking;
 
 pub use lifecycle::PresenceRuntime;
 

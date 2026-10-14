@@ -132,6 +132,7 @@ Without `server.websocket.bind`, WebSocket upgrades on the HTTP port; once it is
 | `send_text_wait(..).await -> Result<(), Reject>` | The only waiting send; waits up to 1 second and is cut short when the connection ends |
 | `bind(uid)` / `unbind()` | Registers the connection in Presence so that `push(uid, event)` can find it; `uid` can be `&str`, `String` or `Uid` |
 | `join(&str)` / `leave(&str)` | In-process topic membership, the delivery surface of `broadcast(topic, event)`; `join` adds the connection directly on the server side without checking channel rules |
+| `join_with(&str, &meta)` | Joins a topic and tracks the connection as a member under its bound uid with JSON metadata; presence subscribers of the topic receive joins and leaves, see [presence channel](#presence-channel) below |
 | `subscribe(&str).await?` | Joins the topic after checking the `App::channel` rules, see [Channels and the browser client](#channels-and-the-browser-client) below |
 | `conn_id()` | The connection's identifier within this process, passed to `broadcast(..).except(..)` |
 | `close()` | Requests that the connection close |
@@ -272,6 +273,47 @@ Topic broadcasts have no replay buffer and events sent while the client was disc
 A channels connection that carries a login identity is registered by the framework under the primary guard's subject as its uid, so you do not `bind` it yourself: `ctx.push(uid, ..)` reaches it, and revoking all of that user's credentials or calling `disconnect_user` closes it at once, with `onClosed` receiving 4001. A stream from `Sse::from_topic` is registered the same way and ends with a `kxed.unauthorized` frame when revoked.
 
 Browsers attach cookies to a WebSocket handshake automatically, so channels authenticated by cookie need protection against cross-site connections: register `SecurityPlugin` and keep the default of `security.cors.enforce_websocket_origin`, which rejects upgrade requests started by a cross-site page. Without `SecurityPlugin`, check `Origin` yourself in addition to the channel rules, or authenticate with the `Authorization` header.
+
+## presence channel
+
+A topic whose first segment is `presence` is a presence channel, the counterpart of a Laravel presence channel: once a connection with a login identity subscribes, it is tracked as a member under its subject, subscribers get the list of online members, and they are notified when members join and leave. `App::presence_info` provides each member's `info`; without it `info` is `null`:
+
+<!-- not compiled: shows the wiring only; User and db are defined by the application -->
+```rust,ignore
+App::new()
+    .channel("presence.room.{id}", |ctx: ChannelCtx, _| async move {
+        Ok(ctx.require_identity().await.is_ok())
+    })
+    .presence_info(|ctx: ChannelCtx| async move {
+        let user = User::find(ctx.db()?.as_ref(), ctx.require_identity().await?.subject()).await?;
+        Ok(serde_json::json!({ "name": user.name }))
+    })
+    .ws("/ws", kxed::net::channels())
+```
+
+```html
+<script>
+  const room = channels
+    .join("presence.room.42")
+    .here((members) => renderMembers(members))
+    .joining((member) => addMember(member.id, member.info.name))
+    .leaving((member) => removeMember(member.id));
+</script>
+```
+
+| Frame | When |
+| --- | --- |
+| `{"type":"presence_state","topic":"presence.room.42","members":[{"id":"alice","info":{"name":"Alice"}}],"truncated":false}` | Sent to this connection after every successful subscription; `here` receives `members` |
+| `{"type":"presence_joined","topic":"presence.room.42","member":{"id":"bob","info":{"name":"Bob"}}}` | The uid's first connection anywhere in the cluster joins; `joining` receives `member` |
+| `{"type":"presence_left","topic":"presence.room.42","member":{"id":"bob","info":{"name":"Bob"}}}` | The uid's last connection leaves, or its process crashed and was removed from the cluster; `leaving` receives `member` |
+
+- One user with several tabs, or connected to different processes, produces one join, and one leave after all of them close.
+- Anonymous connections can subscribe and see the member list but are not tracked as members.
+- `info` is at most 512 bytes once serialized, and each process tracks at most 16384 entries.
+- In a handler, read the member list with `ctx.topic_presence(topic, limit)?`; it reads the cluster-wide copy held by this process and sends no network request. Use `topic_members` when you only need the uids that joined a topic.
+- In your own `Ws` handler, track a member with `socket.join_with(&topic, &json!({ "name": name }))?` after `bind`.
+
+With several processes, member changes are usually visible within milliseconds; members of a crashed process leave only after the cluster decides it is gone (a few seconds by default). See [member tracking in kxed-presence](../../../capabilities/presence/README.md#成员跟踪).
 
 ## Disconnecting a user
 

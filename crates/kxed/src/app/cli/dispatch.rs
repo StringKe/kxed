@@ -129,7 +129,7 @@ pub(crate) fn note_presence_query() {
 /// 在线查询不报错，只是看不到任何连接：返回值照常，note 说明原因与改法。
 fn presence_note(entry: Entry) -> String {
     format!(
-        "\"{}\" ran online queries in a command process, which has no client connections: is_online, online_count and topic_members see only this process and report nobody online; read presence in a serving process, for example in the run of a Task",
+        "\"{}\" ran online queries in a command process, which has no client connections: is_online, online_count, topic_members and topic_presence see only this process and report nobody online; read presence in a serving process, for example in the run of a Task",
         entry.name()
     )
 }

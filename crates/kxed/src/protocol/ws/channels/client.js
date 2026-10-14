@@ -1,4 +1,4 @@
-// kxed channels 浏览器客户端：订阅 topic、按 Event kind 分发、断线后 full-jitter 重连并带 resume 重新订阅。
+// kxed channels 浏览器客户端：订阅 topic、按 Event kind 分发、维护 presence channel 成员表、断线后 full-jitter 重连并带 resume 重新订阅。
 // 4001（凭据失效）与 1008（策略断开）不重连，重连只会被同样拒绝。
 (() => {
   "use strict";
@@ -6,12 +6,84 @@
   const NO_RECONNECT = new Set([4001, 1008]);
   const BASE_DELAY_MS = 500;
   const MAX_DELAY_MS = 30000;
+  const PRESENCE_FRAMES = new Set(["presence_state", "presence_joined", "presence_left"]);
+
+  // presence channel 的成员表：here 在每次订阅成功后给出全量，joining、leaving 只在成员第一次出现与最后一次消失时触发。
+  // 全量到达之前的增量先缓存，全量之后按序重放，重复的加入与离开在这里被吸收。
+  class PresenceChannel {
+    constructor(topic) {
+      this.topic = topic;
+      this.byId = new Map();
+      this.synced = false;
+      this.pending = [];
+      this.callbacks = { here: new Set(), joining: new Set(), leaving: new Set() };
+    }
+
+    get members() {
+      return [...this.byId.values()];
+    }
+
+    here(callback) {
+      this.callbacks.here.add(callback);
+      if (this.synced) {
+        callback(this.members);
+      }
+      return this;
+    }
+
+    joining(callback) {
+      this.callbacks.joining.add(callback);
+      return this;
+    }
+
+    leaving(callback) {
+      this.callbacks.leaving.add(callback);
+      return this;
+    }
+
+    reset() {
+      this.synced = false;
+      this.pending = [];
+    }
+
+    state(members) {
+      this.byId = new Map(members.map((member) => [member.id, member]));
+      this.synced = true;
+      this.emit("here", this.members);
+      const pending = this.pending;
+      this.pending = [];
+      for (const message of pending) {
+        this.change(message);
+      }
+    }
+
+    change(message) {
+      if (!this.synced) {
+        this.pending.push(message);
+        return;
+      }
+      const { member } = message;
+      if (message.type === "presence_joined" && !this.byId.has(member.id)) {
+        this.byId.set(member.id, member);
+        this.emit("joining", member);
+      } else if (message.type === "presence_left" && this.byId.delete(member.id)) {
+        this.emit("leaving", member);
+      }
+    }
+
+    emit(kind, value) {
+      for (const callback of this.callbacks[kind]) {
+        callback(value);
+      }
+    }
+  }
 
   class KxedChannels {
     constructor(url, options = {}) {
       this.url = url;
       this.options = options;
       this.topics = new Map();
+      this.presence = new Map();
       this.listeners = new Map();
       this.retries = new Map();
       this.socket = null;
@@ -32,11 +104,21 @@
     }
 
     unsubscribe(topic) {
+      this.presence.delete(topic);
       if (this.topics.delete(topic)) {
         this.retries.delete(topic);
         this.send({ type: "unsubscribe", topic });
       }
       return this;
+    }
+
+    // presence channel：topic 第一段是 presence，返回的对象可链式登记 here、joining、leaving。
+    join(topic) {
+      if (!this.presence.has(topic)) {
+        this.presence.set(topic, new PresenceChannel(topic));
+      }
+      this.subscribe(topic);
+      return this.presence.get(topic);
     }
 
     // listener(body, envelope)：envelope.topic 是这条 Event 广播到的 topic。
@@ -70,6 +152,7 @@
       this.attempt = 0;
       for (const topic of this.topics.keys()) {
         this.topics.set(topic, "pending");
+        this.presence.get(topic)?.reset();
         this.send({ type: "subscribe", topic, resume: this.reconnecting });
       }
       this.options.onOpen?.({ reconnected: this.reconnecting });
@@ -93,7 +176,9 @@
 
     control(message) {
       const { type, topic } = message;
-      if (type === "subscribed" || type === "resumed") {
+      if (PRESENCE_FRAMES.has(type)) {
+        this.presenceFrame(message);
+      } else if (type === "subscribed" || type === "resumed") {
         this.retries.delete(topic);
         if (this.topics.has(topic)) {
           this.topics.set(topic, "subscribed");
@@ -107,6 +192,19 @@
         this.options.onError?.(message.error);
       } else if (type === "unauthorized") {
         this.unauthorized = true;
+      }
+    }
+
+    // 用 subscribe 而不是 join 订阅的 presence topic 没有成员表，帧直接丢弃。
+    presenceFrame(message) {
+      const channel = this.presence.get(message.topic);
+      if (!channel) {
+        return;
+      }
+      if (message.type === "presence_state") {
+        channel.state(message.members);
+      } else {
+        channel.change(message);
       }
     }
 
@@ -128,6 +226,7 @@
       }
       this.retries.delete(topic);
       this.topics.delete(topic);
+      this.presence.delete(topic);
       this.options.onDenied?.(topic, status, error);
     }
 
@@ -137,6 +236,7 @@
       }
       for (const topic of this.topics.keys()) {
         this.topics.set(topic, "pending");
+        this.presence.get(topic)?.reset();
       }
       // 复查发现身份失效时服务端先发 unauthorized 帧再关闭，与撤销全部凭据的 4001 同样交给应用转去登录。
       if (this.unauthorized) {

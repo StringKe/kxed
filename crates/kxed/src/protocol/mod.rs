@@ -38,4 +38,5 @@ pub(crate) use udp::{spawn_udp_expirer, spawn_udp_receive, spawn_udp_writer};
 pub(crate) use write_timeout::render_write_timeout_metrics;
 #[cfg(feature = "fuzz")]
 pub(crate) use ws::channels::fuzz_request as fuzz_channel_request;
+pub(crate) use ws::channels::PresenceFrames;
 pub(crate) use ws::{mount_ws_routes, MAX_WEBSOCKET_PAYLOAD};

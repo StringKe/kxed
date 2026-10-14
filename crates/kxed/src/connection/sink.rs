@@ -37,6 +37,10 @@ impl ConnectionSink for ConnInner {
         ConnInner::join(self, topic)
     }
 
+    fn join_with(&self, topic: &str, meta: Bytes) -> std::result::Result<(), Reject> {
+        ConnInner::join_with(self, topic, meta)
+    }
+
     fn leave(&self, topic: &str) -> std::result::Result<(), Reject> {
         ConnInner::leave(self, topic);
         Ok(())

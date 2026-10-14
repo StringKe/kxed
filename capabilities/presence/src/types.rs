@@ -1,4 +1,5 @@
 use crate::frame::{FrameSink, FrameValidator};
+use crate::tracking::TopicFrame;
 use kxed_fabric::{ConnId, Uid, MAX_PAYLOAD};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -103,6 +104,8 @@ pub(crate) enum SyncFrame {
         uid: Uid,
         code: u16,
     },
+    /// 成员跟踪的同步帧，与路由快照各自维护序号，见 `tracking.rs`。
+    Topic(TopicFrame),
 }
 
 #[derive(Clone, Copy)]

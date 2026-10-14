@@ -42,6 +42,10 @@ impl PresenceRuntime {
             self.observe_sequence(seq);
             return self.apply_disconnect(NodeId(node), generation, &uid, code);
         }
+        if let SyncFrame::Topic(frame) = frame {
+            self.apply_topic_frame(frame);
+            return Ok(());
+        }
         let mut preempted = Preempted::default();
         let applied = self.apply_sync_locked(frame, &mut preempted);
         preempted.close();
@@ -194,7 +198,7 @@ impl PresenceRuntime {
                 drop(versions);
                 self.fabric.presence().defer_owner_sync(node, revision);
             }
-            SyncFrame::Disconnect { .. } => {
+            SyncFrame::Disconnect { .. } | SyncFrame::Topic(_) => {
                 unreachable!("handled before the snapshot state machine")
             }
         }

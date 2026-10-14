@@ -212,7 +212,7 @@ fn golden_bytes() -> Vec<(&'static str, String)> {
     let node_tell = |flags: &str| [header("3c000000", flags, "2800", &id(0x10), Z), "0000".into(), "1000".into(), "0000".into(), NODE.into(), "6869".into()].concat();
     let trace = const_hex::encode(trace());
     vec![
-        ("preamble", "4b58454e0e".into()),
+        ("preamble", "4b58454e0f".into()),
         ("frame tell trace", [header("55000000", "10", "2800", &id(0x10), Z), "0000".into(), "1000".into(), "0000".into(), trace.clone(), NODE.into(), "6869".into()].concat()),
         ("frame ask trace", [header("55000000", "11", "2800", &id(0x11), &id(0x11)), "0000".into(), "1000".into(), "0000".into(), trace, NODE.into(), "6869".into()].concat()),
         ("hello", hello),
@@ -250,7 +250,7 @@ fn hello_and_frame_bytes_match_the_golden() {
     let encoded = encode_hello(local, &shapes);
     assert_eq!(decode_hello(&encoded).unwrap(), (local, shapes));
     let header = gossip_header();
-    assert_eq!(&header[..4], b"KXG\x0e");
+    assert_eq!(&header[..4], b"KXG\x0f");
     assert_eq!(&header[20..36], &[0x11; 16]);
     assert_eq!(&header[36..], &5u64.to_be_bytes());
     for (name, frame) in frames() {

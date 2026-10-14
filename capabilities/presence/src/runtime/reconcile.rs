@@ -64,6 +64,7 @@ impl PresenceRuntime {
         self.sweep_owner_routes().await;
         let live: HashMap<_, _> = self.fabric.live_node_generations().into_iter().collect();
         self.prune_remote_state(&live);
+        self.prune_tracking(&live);
         self.reclaim_orphaned_routes();
         live
     }
@@ -99,6 +100,7 @@ impl PresenceRuntime {
             *backoff = SyncBackoff::default();
         }
         let live = self.maintain().await;
+        self.sync_tracking(&live).await;
         synced.retain(|node, state| {
             live.get(node)
                 .is_some_and(|generation| *generation == state.generation)

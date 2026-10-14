@@ -14,13 +14,15 @@ use serde::Serialize;
 const NODE: u128 = 1 << 64;
 
 /// 每个 Hello 版本记录当时的字节，新版本追加在末尾；最后一项必须是当前的 `HELLO_VERSION`。
-/// 版本 11 只改了 Event payload 编码，Presence 帧字节与版本 10 相同；版本 13 只改了 `AppErr`；版本 14 追加按 uid 断开的 `SyncFrame::Disconnect`。
+/// 版本 11 只改了 Event payload 编码，Presence 帧字节与版本 10 相同；版本 13 只改了 `AppErr`；版本 14 追加按 uid 断开的 `SyncFrame::Disconnect`；
+/// 版本 15 追加成员跟踪的 `SyncFrame::Topic`，这些帧的字节钉在 `tracking_wire.rs`，下表各帧不变。
 const PINNED: &[(u8, &[(&str, &str)])] = &[
     (10, SINCE_10),
     (11, SINCE_10),
     (12, SINCE_10),
     (13, SINCE_10),
     (14, SINCE_14),
+    (15, SINCE_14),
 ];
 
 const SINCE_14: &[(&str, &str)] = &[

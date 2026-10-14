@@ -3,6 +3,9 @@
 
 mod app;
 mod frames;
+mod presence;
+
+pub(crate) use presence::PresenceFrames;
 
 #[cfg(feature = "fuzz")]
 pub(crate) use frames::fuzz_request;
@@ -91,7 +94,7 @@ async fn farewell(ws: &Ws, topics: &HashSet<String>, error: &AppErr) -> Result<(
 
 async fn handle(ws: &Ws, topics: &mut HashSet<String>, request: Request) -> Reply {
     match request {
-        Request::Subscribe { topic, resume } => match ws.subscribe(&topic).await {
+        Request::Subscribe { topic, resume } => match presence::subscribe(ws, &topic).await {
             Ok(()) => {
                 topics.insert(topic.clone());
                 if resume {

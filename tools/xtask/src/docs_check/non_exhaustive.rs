@@ -24,6 +24,7 @@ pub const EXEMPT: &[&str] = &[
     "LogFormat",
     "MountReason",
     "Output",
+    "PresenceChange",
     "RelayTarget",
     "RemountReason",
     "ResidentSettingRule",

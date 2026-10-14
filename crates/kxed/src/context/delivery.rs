@@ -6,7 +6,7 @@ use kxed_core::command::CommandProcess;
 use kxed_core::{CloseReason, ConnectionId, PushError};
 use kxed_event::Event;
 use kxed_fabric::{Reject, Uid};
-use kxed_presence::{BroadcastError, TopicMembers, TopicMembersError};
+use kxed_presence::{BroadcastError, TopicMembers, TopicMembersError, TopicPresence};
 use std::future::{Future, IntoFuture};
 use std::sync::Arc;
 
@@ -101,6 +101,10 @@ pub trait AppCtxPresence {
         limit: usize,
     ) -> impl Future<Output = Result<TopicMembers, TopicMembersError>> + Send;
 
+    /// 被跟踪的成员及其元数据（`Ws::join_with` 或 presence channel 登记），读本进程持有的全集群副本，不发网络请求；`limit` 取 1..=1024。
+    fn topic_presence(&self, topic: &str, limit: usize)
+        -> Result<TopicPresence, TopicMembersError>;
+
     /// 关闭全集群绑定到 `uid` 的连接，客户端收到 `reason` 的 close code（4001 或 1008）后不再重连；返回本进程关闭的条数。
     /// # Errors
     /// 投递面已停止 `Closed`（运维命令进程同样如此）；有存活进程没收到通知 `Busy`，本进程的连接已关闭，重试是幂等的。
@@ -149,6 +153,16 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxPresence for C {
                 .topic_members(topic, &*runtime, limit, deadline)
                 .await
         }
+    }
+
+    fn topic_presence(
+        &self,
+        topic: &str,
+        limit: usize,
+    ) -> Result<TopicPresence, TopicMembersError> {
+        presence_runtime(self.as_ref()).map_or(Ok(TopicPresence::default()), |runtime| {
+            runtime.presence.topic_presence(topic, limit)
+        })
     }
 
     fn disconnect_user(&self, uid: impl Into<Uid>, reason: CloseReason) -> Result<usize, Reject> {

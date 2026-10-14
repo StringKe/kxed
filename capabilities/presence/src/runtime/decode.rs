@@ -1,3 +1,4 @@
+use crate::tracking::TopicFrame;
 use crate::types::{Evict, Put, SyncFrame, MAX_UID_BYTES};
 use bytes::Bytes;
 use kxed_fabric::Uid;
@@ -59,6 +60,7 @@ enum BorrowedSyncFrame<'a> {
         uid: BorrowedUid<'a>,
         code: u16,
     },
+    Topic(TopicFrame),
 }
 
 /// 对端帧整段必须恰好是一个值，尾随字节说明发送方与本机的帧格式不一致。
@@ -150,6 +152,12 @@ pub(crate) fn decode_sync(payload: &Bytes) -> Option<SyncFrame> {
                 uid: shared_uid(payload, uid.0)?,
                 code,
             }
+        }
+        BorrowedSyncFrame::Topic(frame) => {
+            if !frame.valid() {
+                return None;
+            }
+            SyncFrame::Topic(frame)
         }
     })
 }

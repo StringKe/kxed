@@ -132,6 +132,7 @@ joined lobby
 | `send_text_wait(..).await -> Result<(), Reject>` | 唯一的等待型发送，等待窗口 1 秒并受连接终止收口 |
 | `bind(uid)` / `unbind()` | 把连接登记进 Presence，`push(uid, event)` 才找得到它；`uid` 可以是 `&str`、`String` 或 `Uid` |
 | `join(&str)` / `leave(&str)` | 进程内 topic 成员，`broadcast(topic, event)` 的投递面；`join` 是服务端直接加入，不经频道规则 |
+| `join_with(&str, &meta)` | 加入 topic 并以已绑定的 uid 和 JSON 元数据登记为成员，同 topic 的 presence 订阅者收到加入与离开，见下文 [presence channel](#presence-channel) |
 | `subscribe(&str).await?` | 按 `App::channel` 的规则判定后加入 topic，见下文 [频道与浏览器客户端](#频道与浏览器客户端) |
 | `conn_id()` | 本进程内的连接标识，传给 `broadcast(..).except(..)` |
 | `close()` | 请求关闭连接 |
@@ -272,6 +273,47 @@ topic 广播没有回放缓冲，断线期间的事件已经丢失，所以 `res
 带登录身份的 channels 连接由框架按 primary guard 的 subject 登记为 uid，不用自己 `bind`：`ctx.push(uid, ..)` 能送达它，撤销该用户的全部凭据或 `disconnect_user` 会立即关闭它，`onClosed` 收到 4001。`Sse::from_topic` 的流同样登记，被撤销时最后一帧是 `kxed.unauthorized`。
 
 浏览器建立 WebSocket 时会自动带上 cookie，按 cookie 认证的频道要防跨站连接：注册 `SecurityPlugin` 并保持 `security.cors.enforce_websocket_origin` 的缺省值，跨站页面发起的升级请求会被拒绝。不注册 `SecurityPlugin` 时，在频道规则之外自己检查 `Origin`，或改用 `Authorization` 头认证。
+
+## presence channel
+
+第一段是 `presence` 的 topic 是 presence channel，对应 Laravel 的 presence channel：带登录身份的连接订阅成功后按 subject 登记为成员，订阅者能拿到在线成员表，并在成员加入与离开时收到通知。成员的 `info` 由 `App::presence_info` 给出，没有登记时是 `null`：
+
+<!-- 不编译：只示意装配，User 与 db 由应用定义 -->
+```rust,ignore
+App::new()
+    .channel("presence.room.{id}", |ctx: ChannelCtx, _| async move {
+        Ok(ctx.require_identity().await.is_ok())
+    })
+    .presence_info(|ctx: ChannelCtx| async move {
+        let user = User::find(ctx.db()?.as_ref(), ctx.require_identity().await?.subject()).await?;
+        Ok(serde_json::json!({ "name": user.name }))
+    })
+    .ws("/ws", kxed::net::channels())
+```
+
+```html
+<script>
+  const room = channels
+    .join("presence.room.42")
+    .here((members) => renderMembers(members))
+    .joining((member) => addMember(member.id, member.info.name))
+    .leaving((member) => removeMember(member.id));
+</script>
+```
+
+| 帧 | 时机 |
+| --- | --- |
+| `{"type":"presence_state","topic":"presence.room.42","members":[{"id":"alice","info":{"name":"Alice"}}],"truncated":false}` | 每次订阅成功后发给这条连接，`here` 收到 `members` |
+| `{"type":"presence_joined","topic":"presence.room.42","member":{"id":"bob","info":{"name":"Bob"}}}` | 这个 uid 在全集群的第一条连接加入，`joining` 收到 `member` |
+| `{"type":"presence_left","topic":"presence.room.42","member":{"id":"bob","info":{"name":"Bob"}}}` | 这个 uid 的最后一条连接离开，或它所在的进程崩溃后被移出集群，`leaving` 收到 `member` |
+
+- 同一用户开多个标签页或连到不同进程，只产生一次加入，全部关闭后产生一次离开。
+- 匿名连接可以订阅并看到成员表，不会被登记为成员。
+- `info` 序列化后至多 512 字节，每个进程至多登记 16384 条。
+- handler 里读成员表用 `ctx.topic_presence(topic, limit)?`，它读本进程持有的全集群副本，不发网络请求；只需要加入了 topic 的 uid 时用 `topic_members`。
+- 自己写的 `Ws` handler 用 `socket.join_with(&topic, &json!({ "name": name }))?` 登记成员，要先 `bind`。
+
+多进程下成员变化通常毫秒级可见；进程崩溃后它名下的成员在集群判定它离开之后（默认数秒）才产生离开，语义见 [kxed-presence 的成员跟踪](../../capabilities/presence/README.md#成员跟踪)。
 
 ## 断开用户
 

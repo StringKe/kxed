@@ -1,4 +1,5 @@
 use super::*;
+use crate::tracking::TopicFrame;
 use parking_lot::RwLock;
 use std::collections::HashMap;
 
@@ -6,6 +7,8 @@ pub(super) struct NetworkMailbox {
     presence: RwLock<Weak<PresenceRuntime>>,
     drop_evict: AtomicBool,
     drop_entry: parking_lot::Mutex<Option<Uid>>,
+    drop_topic_track: AtomicBool,
+    topic_track_dropped: AtomicBool,
     sync_begins: AtomicU64,
     sync_begins_from: parking_lot::Mutex<HashMap<u128, u64>>,
     members: RwLock<Option<Arc<dyn TopicMemberSource>>>,
@@ -18,6 +21,8 @@ impl NetworkMailbox {
             presence: RwLock::new(Weak::new()),
             drop_evict: AtomicBool::new(false),
             drop_entry: parking_lot::Mutex::new(None),
+            drop_topic_track: AtomicBool::new(false),
+            topic_track_dropped: AtomicBool::new(false),
             sync_begins: AtomicU64::new(0),
             sync_begins_from: parking_lot::Mutex::new(HashMap::new()),
         })
@@ -41,6 +46,15 @@ impl NetworkMailbox {
 
     pub(super) fn sync_entry_dropped(&self) -> bool {
         self.drop_entry.lock().is_none()
+    }
+
+    /// 丢掉下一帧成员跟踪的增量 Track，模拟它没有送达。
+    pub(super) fn drop_next_topic_track(&self) {
+        self.drop_topic_track.store(true, Ordering::Release);
+    }
+
+    pub(super) fn topic_track_dropped(&self) -> bool {
+        self.topic_track_dropped.load(Ordering::Acquire)
     }
 
     pub(super) fn sync_begins(&self) -> u64 {
@@ -90,6 +104,12 @@ impl NetworkMailbox {
                             *target = None;
                             return Ok(());
                         }
+                    }
+                    Ok(SyncFrame::Topic(TopicFrame::Track { .. }))
+                        if self.drop_topic_track.swap(false, Ordering::AcqRel) =>
+                    {
+                        self.topic_track_dropped.store(true, Ordering::Release);
+                        return Ok(());
                     }
                     _ => {}
                 }
