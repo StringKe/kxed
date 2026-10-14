@@ -40,7 +40,7 @@ impl Limiters {
         Self {
             quotas: Mutex::default(),
             hash: RandomState::new(),
-            origin: Instant::now(),
+            origin: kxed_core::clock::instant(),
             capacity,
         }
     }
@@ -87,7 +87,8 @@ impl Limiters {
     }
 
     fn now(&self) -> u64 {
-        u64::try_from(self.origin.elapsed().as_micros()).unwrap_or(u64::MAX)
+        let elapsed = kxed_core::clock::instant().saturating_duration_since(self.origin);
+        u64::try_from(elapsed.as_micros()).unwrap_or(u64::MAX)
     }
 
     fn table(&self, quota: &RateQuota) -> Result<Arc<Mutex<Table>>, RateLimitError> {

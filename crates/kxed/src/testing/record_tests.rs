@@ -70,8 +70,7 @@ fn app() -> App {
 }
 
 async fn post(app: &TestApp, path: &str) {
-    let response = app.post(path).send().await.unwrap();
-    assert_eq!(response.status().as_u16(), 204, "{path}");
+    app.post(path).await.assert_status(204);
 }
 
 /// 记录按提交与发布顺序保存，按类型取出；被拒的提交与发布不在记录里。

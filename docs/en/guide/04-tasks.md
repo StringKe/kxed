@@ -389,7 +389,7 @@ Submissions with `.within` reach the record asynchronously; before asserting, wr
 
 Each entry of `submissions::<T>()` is a `Submission<T>` carrying the decoded input and the submit options (`input`, `priority`, `run_at`, `key`, `deadline`, `exclusive`). `assert_submitted::<T>(|submission| ..)`, `assert_submitted_times::<T>(n)` and `assert_nothing_submitted()` list the recorded submissions as JSON when they fail.
 
-`app.tasks()` returns this process's `TaskService`: trigger a schedule with `app.tasks().trigger_cron(schedule.id()).await?` and wait for the result with `app.app().lookup_task::<T>(id).await?.output().await?`.
+`app.tasks()` returns this process's `TaskService`: trigger a schedule with `app.tasks().trigger_cron(schedule.id()).await?` and wait for the result with `app.app().lookup_task::<T>(id).await?.output().await?`. `app.drain_tasks().await` waits until the queued and running Tasks in the backlog have run, bounded by `EVENT_LIMIT`, without waiting for delayed submissions that are not yet due or for Cron; `app.perform(task).await` submits one Task and returns its outcome.
 
 ## Reference
 

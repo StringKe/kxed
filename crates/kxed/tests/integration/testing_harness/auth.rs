@@ -2,7 +2,7 @@
 
 use kxed::plugins::auth::{
     AuthError, AuthGuard, AuthGuards, AuthPlugin, AuthPrincipal, AuthSessionValidator,
-    MemoryAuthStore, RevokeScope, StoredAuthSession,
+    LoginOptions, MemoryAuthStore, RevokeScope, StoredAuthSession,
 };
 use kxed::prelude::*;
 use kxed::serde_json::json;
@@ -46,7 +46,7 @@ async fn started() -> TestApp {
 async fn acting_as_passes_authentication_until_the_token_is_revoked() {
     let app = started().await;
     let anonymous = app.get_json("/me").await;
-    let user = app.acting_as(AuthPrincipal::new("7")).await.unwrap();
+    let user = app.acting_as(AuthPrincipal::new("7")).await;
     let signed_in = user.get("/me").await;
     let forged = app.with_token("kxt2_user_forged").get("/me").await;
     let sessions = app
@@ -57,7 +57,10 @@ async fn acting_as_passes_authentication_until_the_token_is_revoked() {
         .clone();
     sessions.revoke("7", RevokeScope::All).await.unwrap();
     let revoked = user.get("/me").await;
-    let rejected = app.acting_as(AuthPrincipal::new("13")).await.err();
+    let rejected = sessions
+        .issue_token(AuthPrincipal::new("13"), LoginOptions::default())
+        .await
+        .err();
     app.shutdown().await.unwrap();
     anonymous.assert_status(401);
     signed_in.assert_status(200);
@@ -71,10 +74,7 @@ async fn acting_as_passes_authentication_until_the_token_is_revoked() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn acting_as_on_signs_in_on_the_named_guard() {
     let app = started().await;
-    let admin = app
-        .acting_as_on("admin", AuthPrincipal::new("8"))
-        .await
-        .unwrap();
+    let admin = app.acting_as_on("admin", AuthPrincipal::new("8")).await;
     let on_admin = admin.get("/admin/me").await;
     let on_user = admin.get("/me").await;
     app.shutdown().await.unwrap();

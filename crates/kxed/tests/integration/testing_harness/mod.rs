@@ -101,17 +101,11 @@ async fn a_test_app_drives_http_websocket_and_tcp_clients() {
             }),
         );
     let running = kxed::testing::TestApp::start(app).await.unwrap();
-    let pong = running.get("/ping").send().await.unwrap();
-    let pong = (pong.status(), pong.text().await.unwrap());
-    let echoed: kxed::serde_json::Value = running
+    let pong = running.get("/ping").await;
+    let echoed = running
         .post("/echo")
         .json(&kxed::serde_json::json!({ "n": 7 }))
-        .send()
-        .await
-        .unwrap()
-        .json()
-        .await
-        .unwrap();
+        .await;
     let mut socket = running.ws("/ws").await.unwrap();
     socket.send_text("hello").await.unwrap();
     let reply = socket.recv_text().await.unwrap();
@@ -127,9 +121,9 @@ async fn a_test_app_drives_http_websocket_and_tcp_clients() {
     running.shutdown().await.unwrap();
     assert_eq!(missing.kind(), std::io::ErrorKind::NotConnected);
     assert_eq!(datagram.as_ref(), b"ping");
-    assert_eq!(pong.0, 200);
-    assert_eq!(pong.1, "pong");
-    assert_eq!(echoed["n"], 7);
+    pong.assert_status(200);
+    assert_eq!(pong.text(), "pong");
+    echoed.assert_json(kxed::serde_json::json!({ "n": 7 }));
     assert_eq!(reply, "hello");
     assert_eq!(
         rejected.status().map(|status| status.as_u16()),
@@ -175,13 +169,12 @@ async fn a_test_app_keeps_the_loopback_defaults_when_a_key_is_overridden() {
             });
         });
     let running = kxed::testing::TestApp::start(app).await.unwrap();
-    let settings = running.get("/settings").send().await.unwrap();
-    let settings = (settings.status(), settings.text().await.unwrap());
+    let settings = running.get("/settings").await;
     let http = running.http_addr();
     running.shutdown().await.unwrap();
     assert!(http.ip().is_loopback(), "{http}");
-    assert_eq!(settings.0, 200, "{}", settings.1);
-    assert_eq!(settings.1, "from override | 127.0.0.1:0");
+    settings.assert_status(200);
+    assert_eq!(settings.text(), "from override | 127.0.0.1:0");
 }
 
 /// 读配置目录的 loader 叠加 `ephemeral` 后，目录里的键（含 Task 存储）保留，监听换成回环。

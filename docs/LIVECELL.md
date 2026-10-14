@@ -983,3 +983,14 @@ Fly Resource service 里 `?` 把 `call` 的失败按 `resource_error_of(error)`�
 cluster smoke 包含跨进程 push 到目标节点本地 WebSocket 的断言。落在非 owner 节点上的 WebSocket 双向代理另由 `cargo xtask fly-cluster`（[BENCH 第 3.5 节](BENCH.md#35-resident-多进程门禁) C3）在真实多进程下验证：WebSocket 连在节点 2、page 归节点 0，经代理发出的命令得到保存结果；SIGKILL 节点 0 后，同一条代理连接收到 gone 信号；page 归节点 1 时 SIGTERM 节点 1，同一条代理连接上的下一条命令收到 `unavailable` 信号。最近的运行记录见 [`d12a3841` Linux reliability](verification/2026-10-08-d12a3841-linux-reliability.md)。owner 产生的 push 经非 owner 代理送达浏览器这一项没有跨进程断言，状态 `UNKNOWN`，登记在 [已知问题](KNOWN-ISSUES.md#缺少验证证据)。
 
 Fly 的页面组装、授权、校验、保存、动作与 URL 行为由框架测试验证。具体 service 的业务权限、租户条件、事务和副作用由应用验证，详见 [Fly 合同](FLY.md)。
+
+### 组件测试驱动
+
+`runtime.test(path, viewer).await` mount 一张页面并返回 `LiveTest`，`path` 可以带 `?query`；mount 被拒时返回 `MountError`。`LiveTest` 走浏览器同一条 `$batch` 命令路径：`set(path, value)` 先攒字段更新，`call(method, params)` 连同这些更新调用动作，`sync()` 只发更新。revision、csrf 与事件 id 由驱动维护，协议与授权失败返回 `RuntimeError`，组件返回的业务错误在 `response().error`。`html()` 是首屏 HTML 或最近一次整页重渲染的结果；导航后驱动换到新页面。断言有 `assert_see`、`assert_dont_see`、`assert_redirect(url)`、`assert_has_errors`、`assert_no_errors`、`assert_dispatched(name)`，失败时 panic 并带上 HTML 或 Effect。驱动只比较文本与 Effect，不做 DOM 选择器。
+
+<!-- 不编译：片段，runtime 是测试里构建的 LivecellRuntime，ACTION_SAVE 来自 Fly Resource -->
+```rust,ignore
+let mut page = runtime.test("/notes/create", Viewer::anonymous()).await?;
+page.set("field:title", "Third note").call(ACTION_SAVE, []).await?;
+page.assert_no_errors();
+```

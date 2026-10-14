@@ -91,7 +91,7 @@ fn identity(socket: &Ws, viewer: &Viewer) -> Option<Arc<Identity>> {
 }
 
 fn ensure_unexpired(identity: Option<&Identity>) -> Result<(), AppErr> {
-    if identity.is_some_and(|identity| identity.is_expired_at(std::time::SystemTime::now())) {
+    if identity.is_some_and(|identity| identity.is_expired_at(kxed_core::clock::now())) {
         return Err(AppErr::new(
             axum::http::StatusCode::UNAUTHORIZED,
             "Authentication expired",

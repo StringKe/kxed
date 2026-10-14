@@ -7,6 +7,7 @@
 pub mod access;
 pub mod audit;
 mod capability;
+pub mod clock;
 pub mod command;
 mod config;
 pub mod crypto;

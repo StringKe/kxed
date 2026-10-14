@@ -191,9 +191,10 @@ crates/core/src/
   plugin/                  Plugin SPI、dependency/capability graph、manager、lifecycle、health、rollback、state 与 managed task group
   report/                  ErrorReporter 与 ErrorEvent 错误上报合同、ctx.report 业务上报入口、有界队列与上报线程
   request/                 sealed pipeline、RequestContext、GuardName、Identity、IdentitySet、hooks，以及 tenant/ 的 TenantId、CurrentTenant 与 tenant_route layer
-  testing/                 feature-gated Plugin、request 与 WebSocket 路由 harness，以及共享测试期限常量（limits.rs）
+  testing/                 feature-gated Plugin、request 与 WebSocket 路由 harness，共享测试期限常量（limits.rs）与 TestClock（clock.rs）
   transport/               ConnectionSink 写入面 SPI、Ws/WsFrame handler 句柄与 WsRoutes 路由表
   capability.rs            ProcessCapabilities 进程 capability 开关
+  clock.rs                 应用读到的当前时间 now() 与 instant()，测试的 TestClock 在进程内前移或冻结它
   execution.rs             ExecutionOrigin 执行来源标记
   http_limit.rs            HttpBodyLimit：facade 注入的核心 HTTP 请求体上限，供 plugin 做启动期校验
   kind.rs                  跨 crate kind 识别 helper
@@ -361,7 +362,7 @@ crates/kxed/src/
   protocol/                HTTP、WebSocket、TCP、UDP codec 与 connection runtime
   runtime/                 crate 内部的 RuntimeConfig、runtime kernel、连接配额、request id、HTTP 指标、admission 与 lifecycle owner
   telemetry/               `telemetry` 配置段与 `otel` feature 下的 OTLP traces、HTTP semconv 指标导出
-  testing/                 PluginHarness 再导出与在临时端口启动整个应用的 TestApp：HTTP（client.rs 的 TestClient 与 TestRequest、response.rs 的 TestResponse 断言、auth.rs 的 acting_as）、WebSocket、TCP 客户端，Task 提交与 Event 发布记录（record.rs）与提交断言、tasks()（tasks.rs）
+  testing/                 PluginHarness 再导出与在临时端口启动整个应用的 TestApp：HTTP（http.rs 的匿名请求、client.rs 的 TestClient 与 TestRequest、response.rs 的 TestResponse 断言、auth.rs 的 acting_as）、WebSocket（ws.rs 的 JSON 收发与断言）、TCP 客户端，Task 提交与 Event 发布记录（record.rs）与提交断言、tasks()、drain_tasks()、perform()（tasks.rs），clock()
   tests/                   facade 行为测试
   topic/                   connection topic membership 与 fanout snapshot；`channels.rs` 是 `App::channel` 的频道规则表
   api.rs                   framework Result 与 kxed-core AppErr re-export
@@ -383,7 +384,7 @@ HTTP、WebSocket、TCP 和 UDP 不各自成为独立 package。`protocol/http/`�
 
 `protocol/tls/` 负责进程内 TLS：`mod.rs` 是 listener 级握手入口与指标，`reload.rs` 是证书加载与按内容热加载，`tcp_io.rs` 是业务 TCP 的明文与 TLS 读写半边。`protocol/http/` 下 `drive.rs` 驱动 HTTP/1 与 HTTP/2 连接，`negotiate.rs` 做 h2c 前言探测与 h2 builder，`executor.rs` 是 h2 stream 的 tracker executor 与空闲判定，`compression.rs` 与 `static_files.rs` 是响应压缩与静态挂载的接入点，`maintenance/` 是维护模式的 HTTP stage 与放行 cookie。
 
-`assembly/transport/` 负责启动与监督，其中 `bind.rs` 负责监听绑定与 TLS 加载，`exposure/` 负责公网暴露检查与启动期暴露日志，`conflicts.rs` 是预检与 start 共用的监听地址去重，`registrations.rs` 是两者共用的路由与监听登记检查；`runtime/config/server/` 按 `mod`、`http`、`tls`、`h2`、`compression` 拆分 server 配置段；`runtime/lifecycle/` 负责停机，`runtime/udp/` 负责 UDP binding 生命周期。`telemetry/` 是 `otel` feature 的 OTLP 导出与 `telemetry` 配置段，`testing/` 是 `TestApp`、它的 HTTP 请求与响应断言、身份客户端、WebSocket 客户端与提交、发布记录。
+`assembly/transport/` 负责启动与监督，其中 `bind.rs` 负责监听绑定与 TLS 加载，`exposure/` 负责公网暴露检查与启动期暴露日志，`conflicts.rs` 是预检与 start 共用的监听地址去重，`registrations.rs` 是两者共用的路由与监听登记检查；`runtime/config/server/` 按 `mod`、`http`、`tls`、`h2`、`compression` 拆分 server 配置段；`runtime/lifecycle/` 负责停机，`runtime/udp/` 负责 UDP binding 生命周期。`telemetry/` 是 `otel` feature 的 OTLP 导出与 `telemetry` 配置段，`testing/` 是 `TestApp`、它的 HTTP 请求与响应断言、身份客户端、WebSocket 客户端与提交、发布记录、应用时钟与 Task 执行等待。
 
 根路径只有 `App`、`AppCtx`、`AppErr`、`Result`、`CallFailure` 与宏，其余名字按主题收在 `kxed::app`、`kxed::config`、`kxed::http`、`kxed::net`、`kxed::error`、`kxed::task`、`kxed::event`、`kxed::resident` 等模块，每个名字只有一条路径；完整模块表见 [SPEC 第 2 节](SPEC.md#2-应用依赖和入口)。`kxed::prelude` 导出日常写法用到的 `App`、`AppCtx`、`AppErr`、`ConfigLoader`、`ConfigSection`（trait 与 derive）、`DispatchError`、`TaskCtx`、`NormalTask`、`CronSchedule`、`CronMisfire`、`CronOverlap`、`Resident`、`Handles`、`ResidentCtx`、`Ws`、`WsFrame`，并匿名引入上下文与错误的扩展 trait，清单只在 [SPEC 第 2 节](SPEC.md#2-应用依赖和入口) 维护；不暴露 Fabric identity、membership、session、route、steal、tell 或 ask。需要 low-level substrate 的 direct assembly 显式依赖 `kxed-fabric`，避免把内部控制面混入普通应用 API。
 
@@ -417,7 +418,7 @@ HTTP、WebSocket、TCP 和 UDP 不各自成为独立 package。`protocol/http/`�
 
 facade feature `livecell` 选择 host adapter 与 runtime，`livecell-sdui` 隐含 `livecell` 并追加基础组件，`livecell-fly` 隐含 `livecell-sdui` 并选入应用层。`livecell-fly-seaorm` 增加数据服务，驱动由已有 `seaorm-*` feature 选择，连接由调用方提供。`kxed::plugins::livecell` re-export adapter，`kxed::plugins::livecell::fly` re-export Fly；跨进程投递由 facade 私有 assembly 在 `crates/kxed/src/assembly/livecell_mesh/mod.rs` 实现 plugin 的 `mesh` SPI 后注入。设计合同见 [`LIVECELL.md`](LIVECELL.md)。
 
-`engine/src/runtime/` 按 mount、dispatch、session 和输出渲染组织组件生命周期，`publish/` 拥有服务端消息到订阅页 `info` 的排队与渲染。`plugin/src/forward/` 中 `wire/` 拥有转发编码，`stream/` 拥有流式响应，`socket/` 拥有 WebSocket 转发与消息序列；`plugin/src/fly/` 拥有账户 HTTP、session 与身份接线。SDUI 的 `schema/theme/fields/` 和 `schema/theme/table/` 分别归集字段与表格主题，`account/` 只包含呈现组件。Fly 的 `panel/` 负责应用注册与入口权限，`account/` 定义 service 契约，`assets/` 拥有后台主题；`resource/pages/` 拥有 CRUD 页面，`plugins/livecell/fly/src/resource/contract.rs` 拥有 Resource 与 service 合同，`seaorm/` 提供可选数据服务适配，`seaorm/account/` 是 `AccountService` 的参考实现。
+`engine/src/runtime/` 按 mount、dispatch、session 和输出渲染组织组件生命周期，`publish/` 拥有服务端消息到订阅页 `info` 的排队与渲染，`plugins/livecell/engine/src/testing.rs` 的 `LiveTest` 不经浏览器按 wire 路径驱动页面并断言 HTML、Effect 与派发。`plugin/src/forward/` 中 `wire/` 拥有转发编码，`stream/` 拥有流式响应，`socket/` 拥有 WebSocket 转发与消息序列；`plugin/src/fly/` 拥有账户 HTTP、session 与身份接线。SDUI 的 `schema/theme/fields/` 和 `schema/theme/table/` 分别归集字段与表格主题，`account/` 只包含呈现组件。Fly 的 `panel/` 负责应用注册与入口权限，`account/` 定义 service 契约，`assets/` 拥有后台主题；`resource/pages/` 拥有 CRUD 页面，`plugins/livecell/fly/src/resource/contract.rs` 拥有 Resource 与 service 合同，`seaorm/` 提供可选数据服务适配，`seaorm/account/` 是 `AccountService` 的参考实现。
 
 运维命令放在各 owner crate 里，用 `#[derive(Command)]` 加 `#[command(plugin = P)]` 登记：`plugins/seaorm/src/commands.rs`（`migrate status/up/down/reset/refresh/fresh`，迁移锁、擦除层与 `fresh` 的删表在 `plugins/seaorm/src/migration/`）、`plugins/seaorm/src/seed/command.rs`（`db seed`）、`plugins/search/src/commands.rs`、`plugins/notify/src/commands.rs`、`plugins/auth/src/commands.rs`、`plugins/session/src/commands.rs`、`capabilities/resident/src/commands.rs` 与 `plugins/livecell/plugin/src/fly/commands/`。derive 的展开在 `crates/macros/src/expand/command/`。
 

@@ -96,7 +96,7 @@ pub mod livecell {
         ComponentFuture, ComponentOperation, ComponentUpdate, ConnectOutcome, ConnectedPage,
         Dispatch, Document, DocumentError, Effect, EventContext, ForwardSettings, HeadTag, Html,
         I18nError, I18nSettings, InboxFuture, Layout, LiveComponent, LiveError, LiveErrorKind,
-        LiveResult, LiveResultExt, LivecellAppCtx, LivecellFanout, LivecellForward,
+        LiveResult, LiveResultExt, LiveTest, LivecellAppCtx, LivecellFanout, LivecellForward,
         LivecellInbound, LivecellLimits, LivecellPlugin, LivecellRuntime, LivecellSection,
         LivecellStats, LocalAddressing, Locale, LocaleInputs, MessageArg, MountContext, MountError,
         MountReason, MountedPage, NotificationRecord, NotificationRenderer, PageAddressing,

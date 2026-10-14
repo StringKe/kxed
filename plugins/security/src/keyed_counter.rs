@@ -1,6 +1,7 @@
 //! 进程内按 64 位 key hash 计数的 GCRA 表，供 HTTP 分档限流使用，不同主体不共用额度。
 
-use governor::clock::{Clock, DefaultClock};
+use governor::clock::Clock;
+use governor::middleware::NoOpMiddleware;
 use governor::nanos::Nanos;
 use governor::state::keyed::{DashMapStateStore, ShrinkableKeyedStateStore};
 use governor::state::StateStore;
@@ -46,6 +47,18 @@ impl ShrinkableKeyedStateStore<u64> for SharedKeys {
     }
 }
 
+/// 读 `kxed_core::clock::instant`，测试里前移的时钟让分档限流的额度照常回补。
+#[derive(Clone, Copy, Debug, Default)]
+struct AppClock;
+
+impl Clock for AppClock {
+    type Instant = Instant;
+
+    fn now(&self) -> Instant {
+        kxed_core::clock::instant()
+    }
+}
+
 /// 一次判定没有放行的原因。
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum CounterReject {
@@ -55,7 +68,7 @@ pub(crate) enum CounterReject {
 }
 
 pub(crate) struct KeyedCounter {
-    limiter: RateLimiter<u64, SharedKeys, DefaultClock>,
+    limiter: RateLimiter<u64, SharedKeys, AppClock, NoOpMiddleware<Instant>>,
     keys: SharedKeys,
     swept: Mutex<Option<Instant>>,
     capacity: usize,
@@ -65,7 +78,7 @@ impl KeyedCounter {
     pub(crate) fn new(quota: Quota, capacity: usize) -> Self {
         let keys = SharedKeys::default();
         Self {
-            limiter: RateLimiter::new(quota, keys.clone(), DefaultClock::default()),
+            limiter: RateLimiter::new(quota, keys.clone(), AppClock),
             keys,
             swept: Mutex::new(None),
             capacity,

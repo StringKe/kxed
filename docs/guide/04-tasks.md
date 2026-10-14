@@ -389,7 +389,7 @@ Task 照常执行。只想断言提交、不想执行 handler 时，在 `kxed::t
 
 `submissions::<T>()` 的每条是 `Submission<T>`，解回的输入在 `input`，提交选项一起返回，字段为 `input`、`priority`、`run_at`、`key`、`deadline`、`exclusive`。`assert_submitted::<T>(|submission| ..)` 要求至少一条满足条件，`assert_submitted_times::<T>(n)` 核对次数，`assert_nothing_submitted()` 要求什么都没提交。断言失败时按 JSON 列出实际记录。
 
-`app.tasks()` 返回本进程的 `TaskService`，测试可以立即触发计划，再按返回的 id 等结果：`let id = app.tasks().trigger_cron(schedule.id()).await?;`，然后 `app.app().lookup_task::<T>(id).await?.output().await?`。
+`app.tasks()` 返回本进程的 `TaskService`：`let id = app.tasks().trigger_cron(schedule.id()).await?;` 立即触发计划，再用 `app.app().lookup_task::<T>(id).await?.output().await?` 等结果。`app.drain_tasks().await` 等积压里排队与执行中的 Task 跑完，上限 `EVENT_LIMIT`，不等未到期的延迟提交与 Cron；`app.perform(task).await` 提交一个 Task 并返回结局。
 
 ## 参考
 

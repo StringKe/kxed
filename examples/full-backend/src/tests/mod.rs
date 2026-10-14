@@ -9,7 +9,7 @@ use super::{build_app, resources};
 use kxed::prelude::*;
 use kxed::testing::reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION, CONTENT_TYPE};
 use kxed::testing::reqwest::Method;
-use kxed::testing::TestApp;
+use kxed::testing::{TestApp, TestRequest};
 use std::future::Future;
 use std::time::Duration;
 
@@ -43,21 +43,18 @@ async fn get(app: &TestApp, path: &str, token: Option<&str>) -> Response {
     send(authorized(app.get(path), token)).await
 }
 
-fn authorized(
-    request: kxed::testing::reqwest::RequestBuilder,
-    token: Option<&str>,
-) -> kxed::testing::reqwest::RequestBuilder {
+fn authorized(request: TestRequest, token: Option<&str>) -> TestRequest {
     match token {
         Some(token) => request.bearer_auth(token),
         None => request,
     }
 }
 
-async fn send(request: kxed::testing::reqwest::RequestBuilder) -> Response {
-    let response = request.send().await.unwrap();
+async fn send(request: TestRequest) -> Response {
+    let response = request.await;
     Response {
-        status: response.status().as_u16(),
-        body: response.text().await.unwrap(),
+        status: response.status(),
+        body: response.text(),
     }
 }
 

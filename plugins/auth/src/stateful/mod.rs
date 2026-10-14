@@ -23,10 +23,7 @@ pub use unavailable::UnavailableCause;
 
 use kxed_core::audit::{current_actor, Actor, ActorIdKind};
 use kxed_core::{GuardName, Identity};
-use std::{
-    sync::Arc,
-    time::{SystemTime, UNIX_EPOCH},
-};
+use std::{sync::Arc, time::UNIX_EPOCH};
 
 /// 一个 guard 的认证记录管理：签发、验证、撤销都只作用于本 guard 的存储与 cookie key。
 #[derive(Clone)]
@@ -124,7 +121,7 @@ impl AuthSessions {
     async fn check_identity(&self, identity: &Identity, touch: bool) -> Result<bool, AuthError> {
         let Some(id) = identity.auth_session() else {
             return Ok(
-                identity.expires_at().is_some() && !identity.is_expired_at(SystemTime::now())
+                identity.expires_at().is_some() && !identity.is_expired_at(kxed_core::clock::now())
             );
         };
         if identity.guard() != &self.guard {
@@ -285,7 +282,7 @@ impl AuthSessions {
 }
 
 fn now() -> Result<i64, AuthError> {
-    SystemTime::now()
+    kxed_core::clock::now()
         .duration_since(UNIX_EPOCH)
         .ok()
         .and_then(|time| i64::try_from(time.as_secs()).ok())

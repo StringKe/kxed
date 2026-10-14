@@ -15,7 +15,7 @@ pub struct TestResponse {
 }
 
 impl TestResponse {
-    /// 读完 `reqwest` 响应的响应体，`app.get(..).send()` 的结果由此进入同一组断言。
+    /// 读完 `reqwest` 响应的响应体：`TestRequest::send` 拿到的流式响应读完后由此进入同一组断言。
     pub async fn read(response: reqwest::Response) -> Self {
         let status = response.status().as_u16();
         let headers = response.headers().clone();
@@ -147,7 +147,7 @@ impl TestResponse {
 }
 
 #[track_caller]
-fn to_value(expected: impl Serialize) -> Value {
+pub(super) fn to_value(expected: impl Serialize) -> Value {
     match serde_json::to_value(expected) {
         Ok(value) => value,
         Err(error) => panic!("the expected value is not JSON: {error}"),
@@ -155,7 +155,7 @@ fn to_value(expected: impl Serialize) -> Value {
 }
 
 /// 第一个不符的位置，按 JSON Pointer 写；完全包含时为 `None`。
-fn mismatch(actual: &Value, expected: &Value, at: String) -> Option<String> {
+pub(super) fn mismatch(actual: &Value, expected: &Value, at: String) -> Option<String> {
     match (actual, expected) {
         (Value::Object(actual), Value::Object(expected)) => {
             expected.iter().find_map(|(key, value)| {
@@ -176,7 +176,7 @@ fn mismatch(actual: &Value, expected: &Value, at: String) -> Option<String> {
     }
 }
 
-fn display(path: &str) -> &str {
+pub(super) fn display(path: &str) -> &str {
     if path.is_empty() {
         "the root"
     } else {

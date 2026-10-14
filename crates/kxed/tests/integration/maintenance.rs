@@ -50,7 +50,7 @@ async fn call(config: ConfigLoader, argv: &[&str]) -> kxed::testing::CommandOutc
 /// 服务进程每个 `tasks.storage.poll_interval` 读一次控制行，写入之后在 `EVENT_LIMIT` 内跟上。
 async fn until_status(running: &TestApp, path: &str, expected: u16) {
     let settled = tokio::time::timeout(EVENT_LIMIT, async {
-        while running.get(path).send().await.unwrap().status() != expected {
+        while running.get(path).await.status() != expected {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
     });
@@ -61,8 +61,7 @@ async fn until_status(running: &TestApp, path: &str, expected: u16) {
 
 async fn assert_operations_answer(running: &TestApp) {
     for path in ["/healthz", "/readyz", "/metrics"] {
-        let status = running.get(path).send().await.unwrap().status();
-        assert_eq!(status, 200, "{path}");
+        assert_eq!(running.get(path).await.status(), 200, "{path}");
     }
 }
 
@@ -97,12 +96,12 @@ async fn down_and_up_switch_another_app_sharing_the_task_storage() {
     );
 
     let running = TestApp::start(app(config())).await.unwrap();
-    let refused = running.get("/hello").send().await.unwrap();
-    assert_eq!(refused.status(), 503);
-    assert_eq!(refused.headers()["retry-after"], "30");
-    let refused: serde_json::Value = refused.json().await.unwrap();
-    assert_eq!(refused["error"], "maintenance");
-    assert_eq!(refused["message"], "Back at noon");
+    running
+        .get("/hello")
+        .await
+        .assert_status(503)
+        .assert_header("retry-after", "30")
+        .assert_json(serde_json::json!({ "error": "maintenance", "message": "Back at noon" }));
     let upgrade = running.ws("/echo").await.err().unwrap();
     assert_eq!(
         upgrade.status().map(|status| status.as_u16()),
@@ -115,9 +114,9 @@ async fn down_and_up_switch_another_app_sharing_the_task_storage() {
     let up = call(config(), &["up"]).await;
     assert_eq!(up.code, 0, "{}\n{}", up.stdout, up.stderr);
     let running = TestApp::start(app(config())).await.unwrap();
-    let served = running.get("/hello").send().await.unwrap();
-    assert_eq!(served.status(), 200);
-    assert_eq!(served.text().await.unwrap(), "hello");
+    let served = running.get("/hello").await;
+    served.assert_status(200);
+    assert_eq!(served.text(), "hello");
     running.shutdown().await.unwrap();
 }
 
@@ -164,10 +163,10 @@ async fn a_running_app_follows_the_state_and_keeps_established_sockets() {
     let service = running.state::<TaskService>().unwrap();
     service.set_maintenance(Some(with_secret())).await.unwrap();
     until_status(&running, "/hello", 503).await;
-    assert_eq!(
-        running.get("/hello").send().await.unwrap().headers()["retry-after"],
-        "60"
-    );
+    running
+        .get("/hello")
+        .await
+        .assert_header("retry-after", "60");
     assert_operations_answer(&running).await;
     established.send_text("still here").await.unwrap();
     assert_eq!(established.recv_text().await.unwrap(), "still here");
@@ -248,11 +247,11 @@ async fn a_maintenance_page_renders_the_message_with_503() {
         .with_message("Upgrading");
     service.set_maintenance(Some(maintenance)).await.unwrap();
     until_status(&running, "/hello", 503).await;
-    let page = running.get("/hello").send().await.unwrap();
-    assert_eq!(page.headers()["retry-after"], "90");
+    let page = running.get("/hello").await;
+    page.assert_header("retry-after", "90");
     let content_type = page.headers()["content-type"].to_str().unwrap().to_owned();
     assert!(content_type.starts_with("text/html"), "{content_type}");
-    assert_eq!(page.text().await.unwrap(), "<p>Upgrading</p>");
+    assert_eq!(page.text(), "<p>Upgrading</p>");
     service.set_maintenance(None).await.unwrap();
     running.shutdown().await.unwrap();
 }

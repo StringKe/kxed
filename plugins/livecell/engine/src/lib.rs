@@ -14,6 +14,9 @@ mod protocol;
 mod render;
 mod runtime;
 pub mod store;
+mod testing;
+#[cfg(test)]
+mod testing_tests;
 mod upload;
 pub mod url;
 mod warn_window;
@@ -70,6 +73,7 @@ pub use store::{
     FIELD_ADD, FIELD_APPEND, FIELD_DATE, FIELD_DUPLICATE, FIELD_LOAD_MORE, FIELD_NEXT, FIELD_PREV,
     FIELD_REMOVE, FIELD_REORDER, FIELD_SELECT, FIELD_TOGGLE,
 };
+pub use testing::LiveTest;
 pub use upload::{UploadHandler, UploadLocality, UploadRequest, UploadedFile};
 #[doc(hidden)]
 pub use warn_window::WarnWindow;

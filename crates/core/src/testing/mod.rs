@@ -1,3 +1,6 @@
+mod clock;
+#[cfg(test)]
+mod clock_tests;
 mod error;
 mod limits;
 mod log_capture;
@@ -5,6 +8,7 @@ mod request_scope;
 mod running;
 mod ws_mount;
 
+pub use clock::TestClock;
 pub use error::PluginHarnessError;
 pub use limits::{
     geometric_midpoint, EVENT_LIMIT, STORAGE_SETTLE, UNTESTED_DEADLINE, UNTESTED_LEASE,

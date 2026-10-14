@@ -374,11 +374,11 @@ async fn main() -> kxed::Result<()> {
 |---|---|
 | `start(app)` | 没有调用 `App::config` 时使用 `kxed::testing::config()`：全部 listener 绑 `127.0.0.1:0`，不读工作目录的配置文件与环境变量，Task 存储在 `tasks.storage.url` 与业务库都没写时是内存 SQLite；调用过时按传入的 loader 原样启动 |
 | `url(path)` | 完整 URL |
-| `get(path)`、`post(path)`、`request(method, path)` | 返回 `reqwest::RequestBuilder`，`kxed::testing::reqwest` 是同一个 crate |
-| `get_json(path)`、`post_json(path, &body)`、`put_json`、`patch_json`、`delete_json` | 返回 `TestRequest`，`.await` 后得到 `TestResponse`；断言 `assert_status`、`assert_json`（子集）、`assert_json_path`（JSON Pointer）、`assert_error_code`、`assert_header`，失败消息带状态码与响应体 |
-| `acting_as(principal)`、`acting_as_on(guard, principal)`、`with_token(token)`、`session_client()` | 返回 `TestClient`：前两个签发真实 token（`auth` feature），`session_client` 保存 cookie 并补同源 `Origin` |
-| `tasks()` | 本进程的 `TaskService`，见 [Task 的测试](04-tasks.md#测试) |
-| `ws(path)`、`ws_with(path, headers)`、`tcp(name)`、`udp(name)` | WebSocket 握手返回 `TestWs`，被拒时返回 `TestWsError::Rejected`；`tcp`、`udp` 连到具名的业务 TCP、UDP 监听 |
+| `get(path)`、`post`、`put`、`patch`、`delete`、`request(method, path)`、`get_json(path)`、`post_json(path, &body)`、`put_json`、`patch_json`、`delete_json` | 返回 `TestRequest`，`.await` 后得到 `TestResponse`。断言有 `assert_status`、`assert_json`（子集）、`assert_json_path`（JSON Pointer）、`assert_error_code`、`assert_header`，失败消息带状态码与响应体。`*_json` 带 `Accept: application/json`；流式响应用 `send()` 拿 `reqwest::Response` |
+| `client()`、`acting_as(principal).await`、`acting_as_on(guard, principal).await`、`with_token(token)`、`session_client()` | 返回 `TestClient`，请求写法与 `TestApp` 相同。`client()` 是匿名客户端；`acting_as` 两个签发真实 token（`auth` feature），被拒时 panic；`session_client` 保存 cookie 并补同源 `Origin` |
+| `tasks()`、`drain_tasks()`、`perform(task)` | 本进程的 `TaskService`；等积压里的 Task 执行完；提交一个 Task 并返回结局。见 [Task 的测试](04-tasks.md#测试) |
+| `clock()` | `TestClock`：`freeze()`、`travel(duration)`、`travel_to(time)`、`travel_back()`。签名、认证记录与身份的过期以及进程内限流按它判断，handler 里用 `ctx.now()` 读同一时间；Task 存储的到期与 Cron 不受影响，见 [crates/kxed/src/testing/README.md](../../crates/kxed/src/testing/README.md) |
+| `ws(path)`、`ws_with(path, headers)`、`tcp(name)`、`udp(name)` | WebSocket 握手返回 `TestWs`，被拒时返回 `TestWsError::Rejected`；`tcp`、`udp` 连到具名的业务 TCP、UDP 监听。`TestWs` 有 `send_json`、`recv_json::<T>()`、`assert_receive_json(value)` 与 `assert_no_frame()` |
 | `submissions::<T>()` | `start` 之后本进程准入成功的 Task `T` 提交，按提交顺序，每条带解回的 `input` 与提交选项；`.within(&txn)` 的提交在事务提交、本进程领取时才出现，按领取顺序排，回滚或关掉 `tasks.execution.enabled` 时不出现，见 [Task 的测试](04-tasks.md#测试) |
 | `emitted::<E>()` | `start` 之后本进程经 `emit` 发布成功的 Event `E`，按发布顺序；`.within(&txn)` 的发布在事务提交、本进程执行提交后派发时才出现，回滚或关掉 `tasks.execution.enabled` 时不出现，见 [Event 的测试](07-events.md#测试) |
 | `shutdown()` | 走完整停机路径 |

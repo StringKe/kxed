@@ -80,13 +80,7 @@ fn every_documented_operation_is_routed() {
                 .replace("{uid}", "1001")
                 .replace("{room}", "alpha");
             let method = Method::from_bytes(method.to_ascii_uppercase().as_bytes()).unwrap();
-            let status = running
-                .request(method.clone(), &concrete)
-                .send()
-                .await
-                .unwrap()
-                .status()
-                .as_u16();
+            let status = running.request(method.clone(), &concrete).await.status();
             assert!(![404, 405].contains(&status), "{method} {path}: {status}");
         }
         running.shutdown().await.unwrap();

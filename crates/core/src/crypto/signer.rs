@@ -6,7 +6,7 @@ use serde::de::DeserializeOwned;
 use serde::Serialize;
 use std::fmt;
 use std::sync::Arc;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, UNIX_EPOCH};
 
 const TOKEN_VERSION: u8 = 1;
 const TOKEN_HEADER_BYTES: usize = 1 + 8;
@@ -191,7 +191,7 @@ pub(super) fn expires_after(ttl: Duration) -> u64 {
 }
 
 pub(super) fn unix_now() -> u64 {
-    SystemTime::now()
+    crate::clock::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_secs())
 }

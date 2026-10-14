@@ -177,13 +177,8 @@ async fn a_paid_order_mails_the_receipt_through_the_durable_subscriber() {
     let (address, inbox) = smtp_server(ACCEPT).await;
     let app = start(address).await;
     let token = access::sign(JWT_KEY, "5", "ada@example.com").unwrap();
-    let response = app
-        .post("/orders/42/paid")
-        .header("authorization", format!("Bearer {token}"))
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(response.status().as_u16(), 202);
+    let customer = app.with_token(&token);
+    customer.post("/orders/42/paid").await.assert_status(202);
     let delivered = first_mail(&inbox).await;
     assert!(delivered.contains("Receipt for order 42"), "{delivered}");
     assert!(delivered.contains("ada@example.com"), "{delivered}");
@@ -197,17 +192,7 @@ async fn a_paid_order_mails_the_receipt_through_the_durable_subscriber() {
         key.len() == 64 && key.bytes().all(|byte| byte.is_ascii_hexdigit()),
         "{delivered}"
     );
-    let resent = app
-        .post("/orders/42/paid")
-        .header("authorization", format!("Bearer {token}"))
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(
-        resent.status().as_u16(),
-        202,
-        "the same key and content is accepted again"
-    );
+    customer.post("/orders/42/paid").await.assert_status(202);
     app.shutdown().await.unwrap();
 }
 
@@ -217,15 +202,12 @@ async fn a_receipt_goes_to_the_requesters_own_address() {
     let app = start(address).await;
     let token = access::sign(JWT_KEY, "5", "ada@example.com").unwrap();
     let response = app
+        .with_token(&token)
         .post("/orders/42/receipt")
-        .header("authorization", format!("Bearer {token}"))
-        .header("content-type", "application/json")
-        .body(json!({ "email": "victim@example.com" }).to_string())
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(response.status().as_u16(), 202);
-    let body: Value = kxed::serde_json::from_str(&response.text().await.unwrap()).unwrap();
+        .json(&json!({ "email": "victim@example.com" }))
+        .await;
+    response.assert_status(202);
+    let body: Value = response.json();
     let handle = app
         .lookup_task::<SendReceipt>(body["task_id"].as_str().unwrap())
         .await
@@ -252,13 +234,10 @@ async fn the_token_command_signs_with_the_configured_secret() {
     assert_eq!(issued.code, 0, "{}", issued.stderr);
     let token = issued.stdout.trim();
     let app = start(address).await;
-    let response = app
+    app.with_token(token)
         .post("/orders/42/paid")
-        .header("authorization", format!("Bearer {token}"))
-        .send()
         .await
-        .unwrap();
-    assert_eq!(response.status().as_u16(), 202);
+        .assert_status(202);
     assert!(first_mail(&inbox).await.contains("ada@example.com"));
     app.shutdown().await.unwrap();
 
@@ -275,8 +254,7 @@ async fn the_token_command_signs_with_the_configured_secret() {
 async fn a_request_without_an_email_bearing_token_sends_nothing() {
     let (address, inbox) = smtp_server(ACCEPT).await;
     let app = start(address).await;
-    let anonymous = app.post("/orders/42/receipt").send().await.unwrap();
-    assert_eq!(anonymous.status().as_u16(), 401);
+    app.post("/orders/42/receipt").await.assert_status(401);
 
     let expires = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -288,13 +266,10 @@ async fn a_request_without_an_email_bearing_token_sends_nothing() {
     install_crypto_provider();
     let key = EncodingKey::from_base64_secret(JWT_KEY).unwrap();
     let without_email = encode(&Header::new(Algorithm::HS256), &claims, &key).unwrap();
-    let response = app
+    app.with_token(without_email)
         .post("/orders/42/receipt")
-        .header("authorization", format!("Bearer {without_email}"))
-        .send()
         .await
-        .unwrap();
-    assert_eq!(response.status().as_u16(), 401);
+        .assert_status(401);
     assert!(inbox.lock().unwrap().is_empty());
     app.shutdown().await.unwrap();
 }

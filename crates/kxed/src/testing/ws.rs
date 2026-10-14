@@ -1,7 +1,11 @@
+use super::response::{display, mismatch, to_value};
 use super::TestApp;
 use futures_util::{SinkExt, StreamExt};
 use reqwest::header::{HeaderMap, HeaderValue, ORIGIN};
 use reqwest::StatusCode;
+use serde::de::DeserializeOwned;
+use serde::Serialize;
+use serde_json::Value;
 use std::time::Duration;
 use tokio::net::TcpStream;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
@@ -9,6 +13,8 @@ use tokio_tungstenite::tungstenite::{self, Message};
 use tokio_tungstenite::WebSocketStream;
 
 const RECEIVE_TIMEOUT: Duration = Duration::from_secs(5);
+/// 断言「没有推送」时等的时长：回环上一帧在毫秒内到达，这段足以看到漏发的帧又不拖慢测试。
+const QUIET_WINDOW: Duration = Duration::from_millis(200);
 
 impl TestApp {
     /// 以同源 `Origin` 握手；被拒时返回 [`TestWsError::Rejected`] 并带上 HTTP 状态码。
@@ -75,6 +81,51 @@ impl TestWs {
         match self.recv().await? {
             Message::Binary(bytes) => Ok(bytes),
             other => Err(TestWsError::UnexpectedFrame(format!("{other:?}"))),
+        }
+    }
+
+    /// 把 `value` 编成 JSON 文本帧发出。
+    pub async fn send_json(&mut self, value: &impl Serialize) -> Result<(), TestWsError> {
+        let text = serde_json::to_string(value)
+            .unwrap_or_else(|error| panic!("the WebSocket payload is not JSON: {error}"));
+        self.send_text(text).await
+    }
+
+    /// 下一帧文本按 JSON 解成 `T`；解不开时返回 [`TestWsError::UnexpectedFrame`] 并带上原文。
+    pub async fn recv_json<T: DeserializeOwned>(&mut self) -> Result<T, TestWsError> {
+        let text = self.recv_text().await?;
+        serde_json::from_str(&text)
+            .map_err(|error| TestWsError::UnexpectedFrame(format!("{text} ({error})")))
+    }
+
+    /// 下一帧文本是包含 `expected` 的 JSON，比较规则同 `TestResponse::assert_json`；不符、超时或断开时 panic。
+    pub async fn assert_receive_json(&mut self, expected: impl Serialize) -> Value {
+        let expected = to_value(expected);
+        let actual: Value = match self.recv_json().await {
+            Ok(actual) => actual,
+            Err(error) => panic!("expected the WebSocket frame {expected}: {error}"),
+        };
+        if let Some(path) = mismatch(&actual, &expected, String::new()) {
+            panic!(
+                "the WebSocket frame {actual} differs from {expected} at {}",
+                display(&path)
+            );
+        }
+        actual
+    }
+
+    /// 在 `QUIET_WINDOW` 内没有收到数据帧，用来断言服务端没有推送；ping 与 pong 不算。
+    pub async fn assert_no_frame(&mut self) {
+        let quiet = tokio::time::timeout(QUIET_WINDOW, async {
+            loop {
+                match self.socket.next().await {
+                    Some(Ok(Message::Ping(_) | Message::Pong(_))) => continue,
+                    other => return other,
+                }
+            }
+        });
+        if let Ok(frame) = quiet.await {
+            panic!("expected no WebSocket frame within {QUIET_WINDOW:?}, received {frame:?}");
         }
     }
 

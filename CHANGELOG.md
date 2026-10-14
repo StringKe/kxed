@@ -252,8 +252,14 @@
 - session cookie 的 `signed` 与 `private` 保护缺省从 `app.key` 派生密钥：`CookieProtection::Signed`、`Private` 的 `key_base64` 改为 `Option<SecretString>`，新增 `previous_keys_base64`，旧 key 签发的 cookie 在同一响应里按当前 key 重签；mode 为 signed 或 private 而 `key_base64` 与 `app.key` 都没配时预检与启动失败。见 [session-cookie-app-key](docs/UPGRADING.md#session-cookie-app-key)。
 - `LoginOptions` 新增 `remember`，`StatefulAuthConfig` 新增 `remember_lifetime`（缺省 30d，须不小于 `session_lifetime`），`PasswordConfig` 新增 `hash_memory_kib`、`hash_iterations`、`hash_parallelism`（须不超过对应 `max_*`）；不带 `..Default` 的结构体字面量要补字段，`max_memory_kib` 低于 19456 的配置要同时调低 `hash_memory_kib`。见 [auth-remember-hash](docs/UPGRADING.md#auth-remember-hash)。
 - Fly：`fly.accounts.totp_key` 改为可选，缺省从 `app.key` 派生，新增 `fly.accounts.totp_previous_keys`；`TotpKey` 新增 `with_previous`；登录表单接受 `remember` 字段。见 [fly-totp-app-key](docs/UPGRADING.md#fly-totp-app-key)。
+- `kxed::testing`：`TestApp` 的 `get`、`post`、`request` 与新增的 `put`、`patch`、`delete` 都返回带断言的 `TestRequest`，与 `TestClient` 同一写法；要逐块读流式响应时用 `TestRequest::send()`，它返回 `reqwest::Response`。`acting_as`、`acting_as_on` 直接返回 `TestClient`，签发失败时 panic。见 [testing-requests](docs/UPGRADING.md#testing-requests)。
 
 ### 新增
+
+- `kxed_core::clock::now()`、`clock::instant()` 与 `ctx.now()`：应用读到的当前时间。签名 token 与签名 URL 的过期、认证记录与身份的过期（HTTP、长连接、SSE、Livecell 连接）、进程内限流（handler 的 `RateLimiter` 与分档限流）都按它判断；Task 提交的 `.at(..)`、`.deadline(..)` 也按它换算成相对时长。
+- `kxed::testing::TestClock` 与 `TestApp::clock()` 提供 `freeze`、`travel`、`travel_to`、`travel_back`、`now`。时钟是进程级的，`TestApp` 停机或 `TestClock` 被丢弃时回到系统时钟。Task 存储的到期判断、Cron occurrence、Redis 限流、全局限流、JWT `exp` 与 `SessionPlugin` 会话过期仍按各自的时钟。
+- `TestApp::drain_tasks()` 等积压里排队与执行中的 Task 全部执行完；`TestApp::perform(task)` 提交并返回结局；`TestApp::client()` 是公开的匿名客户端；`TestWs` 新增 `send_json`、`recv_json`、`assert_receive_json`、`assert_no_frame`。
+- `LivecellRuntime::test(path, viewer)` 返回 `LiveTest`，按浏览器同一条 wire 路径驱动页面：`set`、`call`、`sync`、`html`、`effects`、`response`，断言 `assert_see`、`assert_dont_see`、`assert_redirect`、`assert_has_errors`、`assert_no_errors`、`assert_dispatched`。
 
 - `PasswordVerifier::hash` 生成 Argon2id 哈希；`TotpSecret`、`recovery_codes`、`hash_recovery_code`、`verify_recovery_code` 给非 Fly 应用做 TOTP 第二因素；`AppKey::derive` 与 `AppConfig::keys` 供组件从 `app.key` 派生子密钥；`kxed_plugin_session::persist_until`；`AccountInput::checkbox`；Fly 与 SDUI 登录页的「记住我」生效。
 

@@ -7,9 +7,13 @@ pub use reqwest;
 #[cfg(feature = "auth")]
 mod auth;
 mod client;
+#[cfg(test)]
+mod clock_tests;
 #[cfg(unix)]
 mod cluster;
 mod command;
+#[cfg(test)]
+mod drain_tests;
 #[cfg(unix)]
 mod freeze;
 #[cfg(all(test, unix))]
@@ -56,8 +60,9 @@ pub fn ephemeral(loader: ConfigLoader) -> ConfigLoader {
 /// 同一进程同一时刻只运行一个 App：`App::start` 由进程级的槽串行化，并行测试排队到前一个停机或被丢弃；
 /// 需要多个进程协作的场景用独立进程。
 pub struct TestApp {
-    // 先于 `running` 卸下：`running` 释放进程槽后，下一个 TestApp 装上的记录器不能被这里清掉。
+    // 先于 `running` 卸下：`running` 释放进程槽后，下一个 TestApp 装上的记录器与时钟不能被这里清掉。
     record: record::Record,
+    clock: TestClock,
     running: Running,
     client: reqwest::Client,
 }
@@ -74,9 +79,16 @@ impl TestApp {
         let running = app.start().await?;
         Ok(Self {
             record: record::Record::install(),
+            clock: TestClock::new(),
             running,
             client,
         })
+    }
+
+    /// 应用读到的时间：`app.clock().travel(..)`、`freeze()` 让签名、认证记录与身份的过期以及进程内限流按前移后的时间判断，
+    /// `shutdown` 时回到系统时钟。Task 存储按自己的时钟判断到期，延迟提交不会因前移而提前执行。
+    pub fn clock(&self) -> &TestClock {
+        &self.clock
     }
 
     /// `start` 返回之后本进程经 `ctx.emit(..)` 发布成功的 `E`，按发布顺序；被拒的发布不在内。
@@ -99,6 +111,7 @@ impl TestApp {
 
     pub async fn shutdown(self) -> Result<()> {
         drop(self.record);
+        drop(self.clock);
         self.running.shutdown().await
     }
 }

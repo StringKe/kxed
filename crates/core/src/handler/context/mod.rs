@@ -68,6 +68,11 @@ impl AppCtx {
         }
     }
 
+    /// 应用的当前时间，业务判断过期与时间窗时用它，测试里的 `TestClock` 能前移或冻结它。
+    pub fn now(&self) -> SystemTime {
+        crate::clock::now()
+    }
+
     /// host 为长连接构造上下文时调用：连接存续期间每次 `require_identity`、`grants` 与 `require_*` 都按认证记录复查身份并记录活动，
     /// 升级之后的登出、撤销与过期在下一次检查时返回 401，认证存储不可用返回 503。复查的间隔用 [`AppCtx::revalidate_every`] 调。
     pub fn on_connection(mut self) -> Self {
@@ -177,7 +182,7 @@ impl AppCtx {
 
     /// HTTP 请求的身份在准入时已查过到期，长连接上的身份可能在升级之后到期。
     fn unexpired(&self, identity: Arc<Identity>) -> Result<Arc<Identity>, AppErr> {
-        if self.connection.is_some() && identity.is_expired_at(SystemTime::now()) {
+        if self.connection.is_some() && identity.is_expired_at(crate::clock::now()) {
             return Err(AppErr::unauthorized());
         }
         Ok(identity)

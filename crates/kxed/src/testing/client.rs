@@ -14,6 +14,14 @@ pub struct TestClient {
 }
 
 impl TestClient {
+    pub(super) fn new(client: reqwest::Client, base: String, token: Option<String>) -> Self {
+        Self {
+            client,
+            base,
+            token,
+        }
+    }
+
     pub fn get(&self, path: &str) -> TestRequest {
         self.request(Method::GET, path)
     }
@@ -96,6 +104,12 @@ impl TestRequest {
         }
     }
 
+    /// 发出请求但不读响应体，SSE 这类流式响应用它逐块读；普通请求直接 `.await`。
+    pub async fn send(self) -> reqwest::Response {
+        let response = self.builder.send().await;
+        response.unwrap_or_else(|error| panic!("the test request got no response: {error}"))
+    }
+
     fn accept_json(self) -> Self {
         self.header(ACCEPT.as_str(), "application/json")
     }
@@ -106,41 +120,16 @@ impl IntoFuture for TestRequest {
     type IntoFuture = Pin<Box<dyn Future<Output = TestResponse> + Send>>;
 
     fn into_future(self) -> Self::IntoFuture {
-        Box::pin(async move {
-            let response = self.builder.send().await;
-            let response = response
-                .unwrap_or_else(|error| panic!("the test request got no response: {error}"));
-            TestResponse::read(response).await
-        })
+        Box::pin(async move { TestResponse::read(self.send().await).await })
     }
 }
 
 impl TestApp {
-    pub fn get_json(&self, path: &str) -> TestRequest {
-        self.anonymous().get_json(path)
-    }
-
-    pub fn post_json(&self, path: &str, body: &impl Serialize) -> TestRequest {
-        self.anonymous().post_json(path, body)
-    }
-
-    pub fn put_json(&self, path: &str, body: &impl Serialize) -> TestRequest {
-        self.anonymous().put_json(path, body)
-    }
-
-    pub fn patch_json(&self, path: &str, body: &impl Serialize) -> TestRequest {
-        self.anonymous().patch_json(path, body)
-    }
-
-    pub fn delete_json(&self, path: &str) -> TestRequest {
-        self.anonymous().delete_json(path)
-    }
-
     /// 每个请求都带 `Authorization: Bearer <token>`，token 由测试自己签发或故意写错。
     pub fn with_token(&self, token: impl Into<String>) -> TestClient {
         TestClient {
             token: Some(token.into()),
-            ..self.anonymous()
+            ..self.client()
         }
     }
 
@@ -157,17 +146,6 @@ impl TestApp {
             .default_headers(headers)
             .build()
             .expect("the test HTTP client builds");
-        TestClient {
-            client,
-            ..self.anonymous()
-        }
-    }
-
-    pub(super) fn anonymous(&self) -> TestClient {
-        TestClient {
-            client: self.client.clone(),
-            base: self.url(""),
-            token: None,
-        }
+        TestClient::new(client, self.url(""), None)
     }
 }

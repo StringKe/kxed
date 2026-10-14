@@ -5,7 +5,7 @@ use crate::{AppCtx, AppErr};
 use kxed_core::access::{IdentityRevalidation, Initiator};
 use kxed_core::Identity;
 use std::sync::Arc;
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant};
 use tokio::time::{Interval, MissedTickBehavior};
 
 /// 与 Livecell 服务端推送同一节流：高频推送不把认证存储压成热点，登出与撤销最迟在下一个间隔生效。
@@ -60,7 +60,7 @@ impl Credential {
     }
 
     fn unexpired(&self) -> Result<(), AppErr> {
-        if self.identity.is_expired_at(SystemTime::now()) {
+        if self.identity.is_expired_at(kxed_core::clock::now()) {
             return Err(AppErr::unauthorized());
         }
         Ok(())

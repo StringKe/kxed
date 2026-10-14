@@ -70,10 +70,9 @@ fn task_id(value: &Value) -> TaskId {
 }
 
 async fn submitted(app: &TestApp, path: &str) -> TaskId {
-    let response = app.post(path).send().await.unwrap();
-    assert_eq!(response.status().as_u16(), 202);
-    let body: Value = kxed::serde_json::from_str(&response.text().await.unwrap()).unwrap();
-    task_id(&body["task_id"])
+    let response = app.post(path).await;
+    response.assert_status(202);
+    task_id(&response.json::<Value>()["task_id"])
 }
 
 async fn settle<T: TaskSpec>(app: &TestApp, id: TaskId) -> TaskStatus {
@@ -86,8 +85,9 @@ async fn settle<T: TaskSpec>(app: &TestApp, id: TaskId) -> TaskStatus {
 }
 
 async fn gateway(app: &TestApp, state: &str) {
-    let response = app.post(&format!("/gateway/{state}")).send().await.unwrap();
-    assert_eq!(response.status().as_u16(), 204);
+    app.post(&format!("/gateway/{state}"))
+        .await
+        .assert_status(204);
 }
 
 /// 服务进程停机期间，内建命令在共享存储上列出、重放与清理扣款死信；服务进程重启后执行重放出的新 Task。
@@ -171,16 +171,9 @@ async fn dead_charges_are_listed_retried_and_purged_with_the_builtin_commands() 
     for id in [replacement, last] {
         assert_eq!(settle::<ChargeCard>(&app, id).await, TaskStatus::Succeeded);
     }
-    let old = app
-        .get(&format!("/charges/{}/status", dead[0]))
-        .send()
+    app.get(&format!("/charges/{}/status", dead[0]))
         .await
-        .unwrap();
-    assert_eq!(
-        old.status().as_u16(),
-        404,
-        "a retried dead letter is gone under its old id"
-    );
+        .assert_status(404);
     app.shutdown().await.unwrap();
 }
 
@@ -274,10 +267,9 @@ async fn a_charge_request_submits_one_charge_card() {
 async fn an_order_commits_its_charge_and_event_together() {
     let storage = Storage::new("orders");
     let app = start_on(&storage.url()).await;
-    let response = app.post("/orders/42").send().await.unwrap();
-    assert_eq!(response.status().as_u16(), 201);
-    let body: Value = kxed::serde_json::from_str(&response.text().await.unwrap()).unwrap();
-    let charge = task_id(&body["task_id"]);
+    let response = app.post("/orders/42").await;
+    response.assert_status(201);
+    let charge = task_id(&response.json::<Value>()["task_id"]);
     assert_eq!(
         settle::<ChargeCard>(&app, charge).await,
         TaskStatus::Succeeded

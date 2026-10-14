@@ -564,7 +564,21 @@ CSRF 有两层：SecurityPlugin 的无状态判定（上表）覆盖全部非安
 
 整个应用用 `kxed::testing::TestApp::start(app)` 启动。`kxed::testing::config()` 返回测试配置：Fabric、HTTP、TCP、UDP 绑 `127.0.0.1:0`，不读配置文件与环境变量；Task 存储与部署同一规则，只把 `tasks.storage.url` 与业务库都没写时的缺省文件换成内存 SQLite，所以应用有 Task 声明或 durable 订阅者时，只覆盖 `database.url`（不是 `sqlite::memory:`）的测试沿用业务库，`.within(&txn)` 直接可用；条件见第 7.9 节的「存储何时打开」。`.within(&txn)` 的提交与发布异步进入 `submissions`、`emitted` 记录，`TestApp::wait_until(what, f)` 以 `EVENT_LIMIT` 为上限等到 `f` 成立，超时 panic 并写出 `what`。没有调用 `App::config` 时 `TestApp` 使用它；测试要给某个键赋值时在它上面 `with_override` 再交给 `App::config`，传入的 loader 原样生效。`kxed::testing::ephemeral(loader)` 在任意 loader 上叠加同一组绑定覆盖与 Task 存储缺省值，读配置目录的测试用它保留目录里的键；`config()` 等于 `ephemeral(ConfigLoader::testing())`。
 
-`TestApp` 的 `get_json`、`post_json`、`put_json`、`patch_json`、`delete_json` 返回 `TestRequest`，`.await` 后得到读完响应体的 `TestResponse`。`TestResponse` 的断言是同步方法，失败时 panic，消息带状态码与截断到 2048 字节的响应体：`assert_status`、`assert_json`（子集匹配，数组按位置且长度相同）、`assert_json_path`（RFC 6901 pointer）、`assert_error_code`（响应体 `error` 字段）、`assert_header`。`acting_as(principal)` 与 `acting_as_on(guard, principal)`（feature `auth`）经 `AuthSessions::issue_token` 签发真实 token，`with_token(token)` 带给定 bearer，`session_client()` 保存 cookie 并给每个请求补同源 `Origin`；这四者都返回 `TestClient`。`submissions::<T>()` 返回带 `priority`、`run_at`、`key`、`deadline`、`exclusive` 的 `Submission<T>`，`assert_submitted`、`assert_submitted_times`、`assert_nothing_submitted` 失败时按 JSON 列出实际记录。`tasks()` 返回本进程的 `TaskService`。
+`TestApp` 的 `get`、`post`、`put`、`patch`、`delete`、`request` 与 `get_json`、`post_json`、`put_json`、`patch_json`、`delete_json` 返回 `TestRequest`，`.await` 后得到读完响应体的 `TestResponse`；`TestRequest::send()` 返回未读响应体的 `reqwest::Response`。`TestResponse` 的断言是同步方法，失败时 panic，消息带状态码与截断到 2048 字节的响应体：`assert_status`、`assert_json`（子集匹配，数组按位置且长度相同）、`assert_json_path`（RFC 6901 pointer）、`assert_error_code`（响应体 `error` 字段）、`assert_header`。以下五者都返回 `TestClient`：
+
+- `client()`：匿名客户端。
+- `acting_as(principal)` 与 `acting_as_on(guard, principal)`（feature `auth`）：经 `AuthSessions::issue_token` 签发真实 token，被拒时 panic。
+- `with_token(token)`：带给定 bearer。
+- `session_client()`：保存 cookie，并给每个请求补同源 `Origin`。
+
+`submissions::<T>()` 返回带 `priority`、`run_at`、`key`、`deadline`、`exclusive` 的 `Submission<T>`，其中 `run_at` 按应用时间记录。`assert_submitted`、`assert_submitted_times`、`assert_nothing_submitted` 失败时按 JSON 列出实际记录。`tasks()` 返回本进程的 `TaskService`。`drain_tasks()` 等到积压里没有排队与执行中的记录；`perform(task)` 提交一个 Task 并返回结局，两者上限都是 `EVENT_LIMIT`。`clock()` 返回 `TestClock`。
+
+`TestClock` 控制 `kxed_core::clock::now()`（handler 里是 `ctx.now()`）：
+
+- 按它判断：签名过期，认证记录与身份过期，进程内限流（handler 的 `RateLimiter` 与分档限流），Task 提交的 `.at`/`.deadline` 换算。
+- 仍按各自时钟判断：Task 存储的到期，Cron occurrence，Redis 与全局限流，JWT `exp`，`SessionPlugin` 会话过期，tokio 定时器。
+
+`TestWs` 有 `send_json`、`recv_json`、`assert_receive_json`、`assert_no_frame`。
 
 Fly 的 `AccountError` 不实现到 `AppErr` 的转换：`kxed-livecell-fly` 不依赖 `kxed-core`，两个 crate 之间写不出这个 `From`。host adapter 的 `FlyAccounts::require_admin()` 返回 `FlyAdmin`，它的方法已经返回带状态码的 `AppErr`，状态码表见 [Fly 的账户运维命令](FLY.md#账户运维命令)。
 

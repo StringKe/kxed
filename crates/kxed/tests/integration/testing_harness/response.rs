@@ -3,7 +3,7 @@
 use super::panic_message;
 use kxed::prelude::*;
 use kxed::serde_json::{json, Value};
-use kxed::testing::{TestApp, TestResponse};
+use kxed::testing::TestApp;
 
 async fn create(Json(body): Json<Value>) -> Result<(StatusCode, Json<Value>), AppErr> {
     if body["name"] == "taken" {
@@ -44,7 +44,7 @@ async fn passing_assertions_chain_and_read_the_cached_body() {
     let decoded: Created = created.json();
     let redacted = created.json_redacted(&["/data/id"]);
     let conflict = app.post_json("/orders", &json!({ "name": "taken" })).await;
-    let plain = TestResponse::read(app.get("/plain").send().await.unwrap()).await;
+    let plain = app.get("/plain").await;
     app.shutdown().await.unwrap();
     let order = Order {
         id: 1,
