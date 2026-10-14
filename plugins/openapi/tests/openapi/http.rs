@@ -44,7 +44,10 @@ async fn the_document_lists_registered_routes_with_framework_schemas() {
     assert_eq!(names, ["page", "per_page"]);
     assert_eq!(notes["parameters"][1]["schema"]["maximum"], 100);
     let listed = &notes["responses"]["200"]["content"]["application/json"]["schema"]["$ref"];
-    let listed = listed.as_str().unwrap().trim_start_matches("#/components/schemas/");
+    let listed = listed
+        .as_str()
+        .unwrap()
+        .trim_start_matches("#/components/schemas/");
     let collection = &document["components"]["schemas"][listed]["properties"];
     assert!(collection["data"].is_object(), "{listed}: {collection}");
     let failed = &notes["responses"]["400"]["content"]["application/json"]["schema"]["$ref"];
