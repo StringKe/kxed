@@ -290,13 +290,13 @@ impl Plugin for SeaOrmPlugin {
         let deadline = Instant::now() + close_budget(&ctx, release);
         let left = || deadline.saturating_duration_since(Instant::now());
         let probe = match self.probe.take() {
-            Some(probe) => close_connection(&probe, left()).await,
+            Some(probe) => close_connection(&probe, "probe", left()).await,
             None => Ok(()),
         };
         let Some(connection) = self.connection.take() else {
             return probe;
         };
-        let closed = close_connection(&connection, left()).await;
+        let closed = close_connection(&connection, "business", left()).await;
         self.keepalive = None;
         closed.and(probe)
     }
@@ -307,7 +307,7 @@ pub(crate) async fn abandon_start(
     duration: std::time::Duration,
     primary: PluginError,
 ) -> PluginError {
-    match close_connection(connection, duration).await {
+    match close_connection(connection, "business", duration).await {
         Ok(()) => primary,
         Err(error) => PluginError::Rollback {
             primary: Box::new(primary),
@@ -318,12 +318,16 @@ pub(crate) async fn abandon_start(
 
 async fn close_connection(
     connection: &DatabaseConnection,
+    pool: &'static str,
     duration: std::time::Duration,
 ) -> PluginResult {
     timeout(duration, connection.close_by_ref())
         .await
         .map_err(|_| {
-            tracing::warn!(kind = "timeout", "database close timed out");
+            // 关闭要等借出的连接还回来；借出数说明是谁还占着池。
+            let (size, idle, _) = crate::health::pool_counts(connection).unwrap_or_default();
+            let in_use = size.saturating_sub(idle);
+            tracing::warn!(kind = "timeout", pool, in_use, "database close timed out");
             database_error("database close timed out")
         })?
         .map_err(|error| {

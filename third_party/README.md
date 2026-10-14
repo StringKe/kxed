@@ -95,7 +95,7 @@
 
 ## sqlx-core 0.9.0
 
-副本来自 crates.io 发布包 `sqlx-core-0.9.0`，修改在 `src/net/tls/tls_rustls.rs` 的 `RustlsSocket::poll_flush` 与 `poll_shutdown`（新增 `poll_write_tls`），`src/pool/connection.rs` 的 `return_to_pool` 与两个 `Floating::close_hard`，以及 `src/pool/inner.rs` 中 `after_connect` 失败后的关闭。
+副本来自 crates.io 发布包 `sqlx-core-0.9.0`，修改在 `src/net/tls/tls_rustls.rs` 的 `RustlsSocket::poll_flush` 与 `poll_shutdown`（新增 `poll_write_tls`），`src/pool/connection.rs` 的 `return_to_pool` 与两个 `Floating::close_hard`，以及 `src/pool/inner.rs` 的 `connect`（建连与退避随关池放弃、`after_connect` 失败后的关闭）。
 
 ### TLS 连接断开等服务端回包
 
@@ -120,6 +120,14 @@
 **补丁。** 三处关闭都改为直接丢弃连接（`close_hard`），由内核关闭 socket；探测通过时直接回池，不再追加 ping：探测本身是一次往返，已经排空被放弃语句的回复并证明连接可用。
 
 **回归测试。** `capabilities/task/tests/storage_sql/faults/blackhole_release.rs` 的 `an_abandoned_write_on_a_blackholed_connection_frees_the_pool_slot` 与 `an_overage_connection_with_an_abandoned_write_frees_the_pool_slot`，由 `cargo xtask services rounds --only task-sql-blackhole` 在 PostgreSQL 与 MySQL 上运行，需要 `kxed-test-netfilter:local` 镜像。去掉补丁的原版 sqlx-core 在 MySQL 上 2/2 FAIL，PostgreSQL 上本机构造不出写缓冲残留而 2/2 PASS，记录见 [2026-10-06 本机 3d7190e5](../docs/verification/2026-10-06-d841b260-perf-local.md)。
+
+### 关池等 `min_connections` 维护的建连重试跑完
+
+**上游缺陷。** 连接池没有 `idle_timeout` 与 `max_lifetime` 时，`min_connections` 维护以 300 s 期限在后台建连，连接被拒绝时按指数退避重试，退避封顶为期限的五分之一（60 s）。这段重试先占了池的一个 size，循环里只在开头检查一次池是否已关闭。数据库停机时维护进入重试，库恢复之后它仍可能睡在一次长退避里；`close()` 等全部 size 归还，于是要等这次退避与下一次建连结束，业务进程的停机因此在 `database close timed out` 上失败。`db-outage` 的 fly-tenant 格子在 PostgreSQL stop 之后停机时以 1 退出，由此发现。
+
+**补丁。** `connect` 的每次建连与每次退避都和关池事件竞争，关池后立即以 `PoolClosed` 放弃，归还占用的 size。
+
+**回归测试。** `plugins/seaorm/tests/pool_close.rs` 的 `closing_a_pool_abandons_the_min_connections_retry_against_a_refused_server`（进 gate）：`min_connections = 1` 的懒连接池连向拒绝连接的端口，等维护占住 size 后关池，必须在 `EVENT_LIMIT` 内返回。去掉补丁的原版在 2026-10-14 本机运行为 FAIL（等满 `EVENT_LIMIT` 55 s 超时），加上补丁 PASS。
 
 **删除条件。** 上游发布包含同一修复的版本后按下面的步骤退场。各处修复分别核对，只修了一部分时保留副本与其余补丁。sqlx-core 是根 `Cargo.toml` 唯一的 `[patch.crates-io]` 条目，删除时还要按下一节改 xtask。
 

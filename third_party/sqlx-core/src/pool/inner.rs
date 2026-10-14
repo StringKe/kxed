@@ -333,6 +333,9 @@ impl<DB: Database> PoolInner<DB> {
 
         let mut backoff = Duration::from_millis(10);
         let max_backoff = deadline_as_timeout(deadline)? / 5;
+        // kxed patch: 建连与退避都随关闭事件放弃。`min_connections` 维护的建连期限是 300 s、退避封顶 60 s，
+        // 数据库停机后这段重试一直占着池的 size，`close()` 要等它跑完才返回。
+        let mut close_event = self.close_event();
 
         loop {
             let timeout = deadline_as_timeout(deadline)?;
@@ -347,7 +350,8 @@ impl<DB: Database> PoolInner<DB> {
 
             // result here is `Result<Result<C, Error>, TimeoutError>`
             // if this block does not return, sleep for the backoff timeout and try again
-            match crate::rt::timeout(timeout, connect_options.connect()).await {
+            let attempt = crate::rt::timeout(timeout, connect_options.connect());
+            match close_event.do_until(attempt).await? {
                 // successfully established connection
                 Ok(Ok(mut raw)) => {
                     // See comment on `PoolOptions::after_connect`
@@ -392,7 +396,7 @@ impl<DB: Database> PoolInner<DB> {
             // If the connection is refused, wait in exponentially
             // increasing steps for the server to come up,
             // capped by a factor of the remaining time until the deadline
-            crate::rt::sleep(backoff).await;
+            close_event.do_until(crate::rt::sleep(backoff)).await?;
             backoff = cmp::min(backoff * 2, max_backoff);
         }
     }

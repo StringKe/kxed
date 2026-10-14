@@ -99,7 +99,7 @@ fn export_pool(connection: &DatabaseConnection) {
 }
 
 /// mock 与 proxy 连接没有池，不导出。
-fn pool_counts(connection: &DatabaseConnection) -> Option<(u32, u32, u32)> {
+pub(crate) fn pool_counts(connection: &DatabaseConnection) -> Option<(u32, u32, u32)> {
     match &connection.inner {
         #[cfg(feature = "postgres")]
         sea_orm::DatabaseConnectionType::SqlxPostgresPoolConnection(_) => {
