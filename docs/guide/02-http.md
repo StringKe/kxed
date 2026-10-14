@@ -256,6 +256,7 @@ App::new().routes(|router| {
 | `config::<T>()` | `Result<Arc<T>, ConfigError>` | 读一个 `ConfigSection`，结果按类型缓存 |
 | `environment()` | `Result<String, ConfigError>` | 本进程的配置环境（`KXED_ENV`），例如 `local`、`production` |
 | `app()` | `&AppCtx` | 业务辅助函数统一收 `&AppCtx`，调用处写 `ctx.app()` |
+| `client_ip()` | `Option<IpAddr>` | 发起请求的客户端地址，部署在反向代理之后时按 `security.trusted_proxy.*` 还原；HTTP handler 与 WebSocket 连接的 `AppCtx` 上有值（WebSocket 取握手请求的地址），业务 TCP 与 UDP、Task、Resident 的上下文里是 `None`；handler 参数写 `ClientIp`（prelude 已引入）直接得到地址，不要自己读 `X-Forwarded-For`，见 [TLS 与 gRPC 的客户端 IP](15-tls-grpc.md#客户端-ip) |
 | `require_identity().await` / `require_identity_for(guard).await` | `Result<Arc<Identity>, AppErr>` | 必须已登录：没有身份 401，认证存储暂时不可用 503 |
 | `grants().await` / `grants_for(guard).await` | `Result<Grants, AppErr>` | 当前身份的角色与权限，失败时与 `require_identity` 同一判定 |
 | `require_role(role).await` / `require_permission(permission).await` | `Result<(), AppErr>` | 缺少角色或权限 403 `forbidden`，没有身份 401 |
@@ -309,12 +310,6 @@ async fn place_order(
 列表接口的参数写 `PageQuery`（`?page=2&per_page=20`），返回 `Collection::paged(rows, total, &page)`，查询的偏移取 `page.offset()`。`per_page` 缺省 15、上限 100，越界或不是整数是 400 `invalid_page`，响应的 `parameter` 指出哪个参数；超过最后一页返回空 `data`。
 
 响应是 `{data, meta, links}`，翻页链接保留请求里的其余查询参数。大表或无限滚动用 `CursorQuery`（`?after=<游标>&limit=20`）与 `Collection::cursored`。字段与游标格式见 [SPEC 能力边界的 JSON 列表分页](../SPEC.md#11-能力边界)；查库取一页见 [关系数据库](16-database.md#增删改查与分页) 的 `index`，以 `.paginate_json(&*db, &page)` 收尾，先数总数再取本页；数据不在 SQL 里时手写 `Collection::paged`，见 [full-backend](../../examples/full-backend/README.md#分页列表对象级授权与出站-http) 的 `GET /reports`。
-
-## 关系数据库
-
-关系数据库用官方的 `SeaOrmPlugin`：打开 facade feature `seaorm-sqlite`（PostgreSQL、MySQL 分别是 `seaorm-postgres`、`seaorm-mysql`），建表要迁移时再加 `seaorm-migration`，在 `config/database.toml` 写 `url`。handler 用 `ctx.db()?` 取连接，SeaORM 的 `DbErr` 直接 `?`。`SeaOrmPlugin::new().migrate::<Migrator>(lock)` 在发布连接之前执行迁移，多个进程同时启动时只有取得迁移锁的进程执行。
-
-实体、迁移、分页、增删改查与按角色保护写操作的完整工程见 [关系数据库](16-database.md)，连接池与健康探测见 [SeaORM plugin](../../plugins/seaorm/README.md#state-与-lifecycle)。
 
 ## 自动化测试
 

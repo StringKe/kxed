@@ -254,6 +254,7 @@ Every context is written the same way: `AppCtx`, `Ws`, `Tcp`, `Udp`, `TaskCtx`, 
 | `config::<T>()` | `Result<Arc<T>, ConfigError>` | Reads one `ConfigSection`; the result is cached by type |
 | `environment()` | `Result<String, ConfigError>` | The configuration environment this process selected (`KXED_ENV`), such as `local` or `production` |
 | `app()` | `&AppCtx` | Business helper functions take `&AppCtx`, and the call site writes `ctx.app()` |
+| `client_ip()` | `Option<IpAddr>` | The address of the client that sent the request, restored by `security.trusted_proxy.*` behind a reverse proxy; it has a value on the `AppCtx` of an HTTP handler and of a WebSocket connection (the WebSocket takes the handshake request's address) and is `None` in business TCP and UDP, Task and Resident contexts; a handler parameter `ClientIp` (in the prelude) gives the address directly, so do not read `X-Forwarded-For` yourself, see [TLS and gRPC's client IP](15-tls-grpc.md#client-ip) |
 | `require_identity().await` / `require_identity_for(guard).await` | `Result<Arc<Identity>, AppErr>` | Requires a signed-in user: 401 without an identity, 503 when the authentication store is temporarily unavailable |
 | `grants().await` / `grants_for(guard).await` | `Result<Grants, AppErr>` | Roles and permissions of the current identity; failures are decided like `require_identity` |
 | `require_role(role).await` / `require_permission(permission).await` | `Result<(), AppErr>` | 403 `forbidden` when the role or permission is missing, 401 without an identity |
@@ -307,12 +308,6 @@ It reads the `Idempotency-Key` request header: without the header it is `None`, 
 A list endpoint takes `PageQuery` (`?page=2&per_page=20`) and returns `Collection::paged(rows, total, &page)`; the query offset is `page.offset()`. `per_page` defaults to 15 with a maximum of 100; out-of-range or non-integer values are 400 `invalid_page`, with the response field `parameter` naming the parameter. A page past the last one returns empty `data`.
 
 The response is `{data, meta, links}`, and the page links keep the other query parameters of the request. For large tables or infinite scroll use `CursorQuery` (`?after=<cursor>&limit=20`) with `Collection::cursored`. Fields and the cursor format are in [JSON list pagination in the SPEC scope](../../SPEC.md#11-能力边界); querying one page from a database is `index` in [Relational database](16-database.md#crud-and-pagination), which ends with `.paginate_json(&*db, &page)` to count the total and then fetch the page; when the data is not in SQL, write `Collection::paged` by hand, as `GET /reports` in [full-backend](../../../examples/full-backend/README.md#分页列表对象级授权与出站-http) does.
-
-## Relational database
-
-For a relational database use the official `SeaOrmPlugin`: turn on the facade feature `seaorm-sqlite` (`seaorm-postgres` or `seaorm-mysql` for PostgreSQL or MySQL), add `seaorm-migration` when tables are created by migrations, and write `url` in `config/database.toml`. A handler takes the connection with `ctx.db()?`, and SeaORM's `DbErr` works with `?` directly. `SeaOrmPlugin::new().migrate::<Migrator>(lock)` runs the migrations before the connection is published, and when several processes start together only the one holding the migration lock runs them.
-
-A complete project with entities, migrations, pagination, CRUD and role-protected writes is in [Relational database](16-database.md); the connection pool and health probe are in the [SeaORM plugin](../../../plugins/seaorm/README.md#state-与-lifecycle).
 
 ## Automated tests
 

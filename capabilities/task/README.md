@@ -218,6 +218,31 @@ async fn import(ctx: &AppCtx, batch: u64) -> Result<(), AppErr> {
 
 设了重试的 Normal Task 在 `config check` 预检与启动时各检查一次，结论只取决于声明与是否有持久存储：没写 `dead_letter` 的列进一条 warn，重试耗尽后的失败只按 `tasks.results.ttl` 留存；重试策略不是 `idempotent()` 档的列进另一条 warn，结果未知的失败不会重试。`Tasks::retention_warnings` 返回同一份清单。
 
+## 在自己的路由里处理死信
+
+日常处理用内建的 `task dead list/retry/purge` 命令。要在应用自己的 HTTP 路由里做同样的事时，经 facade 的 `ctx.tasks()?` 取 `TaskService`，一次请求重放一页：
+
+<!-- 不编译：facade 写法，AppCtx 的 tasks() 与 kxed::task 路径由 kxed facade 提供 -->
+```rust,ignore
+async fn replay_dead(
+    ctx: AppCtx,
+    Query(query): Query<kxed::task::DeadLetterQuery>,
+) -> Result<Json<kxed::task::DeadLetterReplay>, AppErr> {
+    let service = ctx.tasks()?;
+    Ok(Json(service.requeue_dead_letters(query).await?))
+}
+```
+
+`requeue_dead_letters(query)` 一次重放一页死信（`?name=` 填 `T::NAME`，省略为全部，`limit` 缺省 64），返回已重放的 `(旧 id, 新 TaskId)`、记录解不开而没能重放的条目（`failed`，它们仍是死信，不影响同页其余条目），以及下一页的起点 `next`。调用方把 `next` 作为下一次请求的 `?after=`，为 `null` 时这一轮已处理完。第一页不带 `after`，由框架按存储时钟定下这一轮：重放后再次失败的记录不算进这一轮。每次调用至多处理 `limit` 条，耗时上界为数个 `tasks.control_timeout`，所以能放进 HTTP handler。
+
+存储不可用、超时这类整库错误发生在第一条之前时这次调用返回错误；重放过部分条目之后才发生时返回已重放的部分，错误放在 `interrupted`，`next` 指向第一条没处理的死信，带它接着请求不会重复重放。上面的 handler 原样返回这一页，这时状态码仍是 200：调用方不能只看状态码，`interrupted` 不为 `null` 时按存储故障退避，再带 `next` 接着请求。全量重放用 `task dead retry --all`，不在 HTTP 路由里循环。
+
+`T::NAME` 来自 `TaskSpec`，facade 的 prelude 不带它，用到 `NAME` 的文件先写 `use kxed::task::TaskSpec;`。`DeadLetterCursor` 在 `Query` 与 `Json` 里是一个不透明字符串，原样往返。只重放一条时用 `requeue_dead(id)`，`id` 与 `lookup_task` 一样可以是 `TaskId` 或它的文本，文本不合法返回 400 `task_invalid_id`。
+
+要先看原因再决定时用 `dead_letters(query)` 分页列出：每页至多 `limit` 条（默认 64，最大 256），`page.next` 为 `Some` 时从它接着翻，翻页同样停在第一页定下的这一轮。每条死信的 `failure` 给出最后一次失败的 code 与文本；整页读取超过 `tasks.control_timeout` 时没读完的条目是 `None`，重读这一页即可。durable 订阅的投递名字都是 `kxed.event.durable`，文本里写明订阅者与 Event，先按它判断原因修好了再重放。
+
+`purge_dead(ids)` 让死信立即过期，一次至多 256 个 id，同样收 `TaskId` 或文本。`limit` 或 id 数越界返回 400 `task_invalid_page`，上限常量是 `kxed::limits::MAX_DEAD_LETTER_PAGE`。`backlog()` 统计共享存储里未结束的记录数，每项的 `name` 同样是 `T::NAME`，死信条目的 `name` 也一样，按声明过滤时与它比较。`DeadLetterPage`、`DeadLetterReplay` 与 `TaskBacklog` 都实现 `Serialize`，运维路由直接返回 `Json(page)`：id 是文本，死信时刻是 `dead_at_ms` 毫秒。
+
 ## 运行期队列控制与互斥键
 
 `TaskService::pause_queue(name)`、`pause_queue_for(name, duration)`、`resume_queue(name)` 与 `set_queue_concurrency(name, Some(n) | None)` 在运行中暂停、恢复队列或覆盖它的并发，`queue_states()` 列出每个队列的状态；运维命令是 `task queue pause <name> [--for 10m]`、`task queue resume <name>` 与 `task queue list`。暂停的队列不再领取、不再开始执行，在执行的照常完成。`maintenance()` 与 `set_maintenance(..)` 读写应用的维护状态，供 HTTP 维护 stage 使用，不影响 Task 与 Cron。

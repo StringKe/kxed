@@ -396,4 +396,4 @@ Each attempt is bounded by the time the handler has left under `server.http.hand
 
 - [SPEC section 5.1](../../SPEC.md#51-http): the contract of SSE, uploads and static files
 - [http-features example](../../../examples/http-features/README.md): a standalone runnable version with tests
-- [TLS and gRPC](15-tls-grpc.md): HTTP/2, in-process TLS and gRPC
+- [TLS and gRPC](15-tls-grpc.md): HTTP/2, in-process TLS, the client IP behind reverse proxies and gRPC

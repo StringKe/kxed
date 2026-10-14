@@ -119,6 +119,8 @@ use std::time::Duration;
 |---|---|
 | `.at(when)`, `.after(delay)` | Run at an absolute time or after a delay |
 | `.key(k)`, `.maybe_key(option)` | Idempotency key: resubmitting with the same key gets back the same Task; needed only when clients resend requests. Use `maybe_key` when the key comes from an optional request header; `None` sets no key |
+| `.unique(k, policy)` | Unique key: while the Task with the same key is still in the stage `policy` names, submitting again returns it instead of queueing another; `UniquePolicy::UntilFinished` blocks until it finishes, `UntilStarted` until it starts running. Overrides the declared `unique`, see [Deduplication and concurrency limits](#deduplication-and-concurrency-limits) below |
+| `.exclusive(k, mode)` | Exclusive key: one Task per key runs at a time; with `ExclusiveMode::Queue` later ones wait, with `Skip` they end as `Cancelled`. Overrides the declared `exclusive` |
 | `.retry(policy)` | Overrides the declared retry policy; `RetryPolicy::none()` turns retries off |
 | `.timeout(d)`, `.deadline(at)` | Total execution time limit; pick one of the two |
 | `.priority(p)`, `.affinity(a)`, `.cancellation(token)` | Priority, placement affinity and cancellation token of this submission |
@@ -234,41 +236,43 @@ ctx.submit(ImportOrders { batch })
 
 Several `.then` calls run in order; when one fails the rest are not submitted, and `.catch` takes the failure of any Task in the chain. Map and MapReduce accept the same calls, so `.then` is the completion callback of a whole batch of children; read the progress with `handle.progress().await?`. A follower is stored in the same storage write as the terminal state of the Task before it, so a crash neither loses it nor adds a second one. The follower itself runs at least once, so deduplicate external side effects with `ctx.delivery_key()`. Failed hooks and chains both need durable Task storage.
 
-To keep a single pending Task for one piece of work, use `.unique(key, UniquePolicy::UntilFinished)` or declare `#[task(unique = "order:{order_id}")]`: until that Task finishes, submitting the same key returns it instead of queueing another. `.key(k)` is an idempotency key and only recognizes a client resending the same request. To drop a Task that meets another one with the same key at run time, write `.exclusive(key, ExclusiveMode::Skip)` at the submit site; see the exclusive keys in the next section.
+## Deduplication and concurrency limits
+
+There are three ways to deduplicate, and the concurrency limits range from one process to the whole cluster. Pick by what you need:
+
+| You want | Write | Laravel counterpart |
+|---|---|---|
+| A client resending the same request does not submit twice | `.key(k)` idempotency key; the same key with the same content returns the same Task | No built-in counterpart |
+| Keep a single pending Task for one piece of work; submitting again before it finishes returns it | Declare `#[task(unique = "order:{order_id}")]` or submit with `.unique(k, UniquePolicy::UntilFinished)` | `ShouldBeUnique` |
+| The same, but allow another one once it starts running | `.unique(k, UniquePolicy::UntilStarted)` | `ShouldBeUniqueUntilProcessing` |
+| Tasks with the same key never run at once; later ones wait | Declare `#[task(exclusive = "account:{account_id}")]`, or submit with `.exclusive(k, ExclusiveMode::Queue)` | `WithoutOverlapping` |
+| Tasks with the same key never run at once; later ones are dropped | `.exclusive(k, ExclusiveMode::Skip)` | `WithoutOverlapping` with `dontRelease()` |
+| A rate and a running limit summed over all processes | Declare `rate = "60/1m"`, `global_concurrency = 2` | `RateLimited`, `Redis::funnel` |
+| Concurrency of one kind of Task in this process | `#[task(queue = "reports")]` plus `tasks.queues.<name>.concurrency`; change it at run time with `set_queue_concurrency` | Worker count of the queue |
+| Concurrency of every Task in this process | `tasks.concurrency` | Number of worker processes |
+
+When charges for the same account must not run in parallel, declare an exclusive key on the Task; `{account_id}` in the template takes the Task's own field:
+
+```rust
+#[derive(Serialize, Deserialize)]
+struct Charge { account_id: u64, cents: u64 }
+#[task(exclusive = "account:{account_id}")]
+impl NormalTask for Charge {
+    async fn run(self, _: &TaskCtx) -> Result<(), AppErr> {
+        Ok(())
+    }
+}
+```
+
+Tasks with the same key run one at a time across all processes, and a later one waits until the earlier one finishes; with `Skip` it ends as `Cancelled` when its turn comes and the handler does not run. The children of Map and MapReduce do not inherit the root's exclusive key. When a Task that calls a third-party API declares `rate = "60/1m"` and `global_concurrency = 2`, at most 60 start per minute and at most 2 run at once across all processes, and the excess stays in the queue without using up retries. Limits written together each apply, and the tightest one wins. Unique keys, exclusive keys and both cluster-wide limits need durable Task storage; the contract is in [SPEC section 7.11](../../SPEC.md#711-死信优先级与队列分组).
 
 ## Dead letters, priorities and queues
 
 A Task whose failures need manual handling declares `dead_letter`; exhausted retries or non-retryable failures put it into `Dead`, kept for `tasks.dead_letter_retention`. Day to day, handle them with the [operations commands](09-commands.md) built into the binary: `./app task dead list` lists the dead letters and why they failed, `./app task dead retry <id>` replays one, `./app task dead retry --all --name <task>` replays the dead letters of one declaration, and `./app task dead purge <id>` removes one (it asks for confirmation on a terminal; scripts pass `--force`).
 
-`--all` handles at most 10000 letters per run; when letters remain the result carries `next`, and `--all --after <next>` continues from it, see [the built-in command table](09-commands.md#built-in-commands).
+Replay everything with `--all` instead of looping in an HTTP route: it runs in the command process, which `server.http.handler_timeout` (30s by default) does not bound; one run handles at most 10000 letters, and when letters remain the result carries `next` and `--all --after <next>` continues from it, so exiting 0 does not mean every letter was replayed, see [the built-in command table](09-commands.md#built-in-commands). The alert `KxedTaskDeadLettered` reports records entering the dead letters, and the full flow with the built-in commands is in the [task-queues example](../../../examples/task-queues/README.md#死信运维).
 
-To do the same from your own routes, the entry points are on the `kxed::task::TaskService` that `ctx.tasks()?` returns, one page per request:
-
-```rust
-async fn replay_dead(
-    ctx: AppCtx,
-    Query(query): Query<kxed::task::DeadLetterQuery>,
-) -> Result<Json<kxed::task::DeadLetterReplay>, AppErr> {
-    let service = ctx.tasks()?;
-    Ok(Json(service.requeue_dead_letters(query).await?))
-}
-```
-
-`requeue_dead_letters(query)` replays one page of dead letters at a time (`?name=` takes `T::NAME`, omitted for every declaration, and `limit` defaults to 64) and returns the replayed `(old id, new TaskId)` pairs, the letters whose records do not decode (`failed`; they stay dead letters and do not stop the rest of the page), and `next`, where the following page starts. The caller passes `next` as `?after=` of the following request; `null` means the round is done. The first page has no `after`, and the framework fixes the round by the storage clock, so a replayed Task that fails again is not counted in this round. Each call handles at most `limit` letters within a few `tasks.control_timeout`, so it fits in an HTTP handler.
-
-A storage-wide error such as an unavailable store or a timeout fails the call when it comes before the first letter; when it comes after some letters were replayed, the call returns the replayed part with the error in `interrupted` and `next` at the first letter not handled, and continuing from it replays nothing twice. The handler above returns that page as it is, with status 200: the caller cannot rely on the status alone, and when `interrupted` is not `null` it backs off as for a storage failure and then continues from `next`.
-
-`T::NAME` comes from `kxed::task::TaskSpec`, which is not in the prelude, so a file that uses `NAME` first writes `use kxed::task::TaskSpec;`.
-
-Replay everything with the built-in `task dead retry --all` instead of looping in an HTTP route: it runs in the command process, which `server.http.handler_timeout` (30s by default) does not bound, one run stops at 10000 letters and prints `next`, and the following run continues with `--after <next>`; exiting 0 does not mean every letter was replayed.
-
-`DeadLetterCursor` is one opaque string in `Query` and `Json` and round-trips as is. To replay a single letter use `requeue_dead(id)`; like `lookup_task`, `id` is a `TaskId` or its text, and malformed text returns 400 `task_invalid_id`.
-
-To look at the causes before deciding, page through `dead_letters(query)`: each page holds at most `limit` letters (64 by default, at most 256), and while `page.next` is `Some` the next page starts from it; paging stops at the round fixed by the first page as well. The `failure` of each dead letter gives the code and text of the last failure; when reading the page outlasts `tasks.control_timeout`, the letters not yet read have `None`, and reading the page again fills them in. Deliveries of durable subscribers are all named `kxed.event.durable` and their text names the subscriber and the Event, so read it to find and fix the cause before replaying. The alert `KxedTaskDeadLettered` reports records entering the dead letters.
-
-`purge_dead(ids)` expires dead letters immediately, at most 256 ids at a time, and also takes `TaskId` values or their text. A `limit` or id count out of range returns 400 `task_invalid_page`; the bound is `kxed::limits::MAX_DEAD_LETTER_PAGE`. `backlog()` counts the unfinished records in the shared storage; the `name` of each entry is `T::NAME` as well, like the `name` of a dead letter, so compare against it to filter by declaration.
-
-`DeadLetterPage`, `DeadLetterReplay` and `TaskBacklog` implement `Serialize`, so an operations route returns `Json(page)` directly: ids are text and the dead-letter time is `dead_at_ms` in milliseconds. The full flow with the built-in commands is in the [task-queues example](../../../examples/task-queues/README.md#死信运维), and writing your own command in [Operations commands](09-commands.md#write-a-command).
+To list, replay or purge dead letters page by page from your own routes, the entry points are `dead_letters`, `requeue_dead_letters`, `requeue_dead` and `purge_dead` on the `kxed::task::TaskService` that `ctx.tasks()?` returns, one page per request; the handler, the paging cursor and the result of a call interrupted halfway are in [kxed-task's dead letters from your own routes](../../../capabilities/task/README.md#在自己的路由里处理死信), and writing your own command in [Operations commands](09-commands.md#write-a-command).
 
 Priority is declared with `#[task(priority = "high")]` and overridden per submission with `.priority(kxed::task::TaskPriority::Low)`. Within one queue higher priority runs first, and sustained high-priority traffic keeps low priority waiting; use queues when isolation is needed.
 
@@ -285,22 +289,7 @@ impl NormalTask for ExportReport {
 
 A declared queue exists automatically with the concurrency of `tasks.queues.default_concurrency`. To limit one queue on its own, write `[queues.reports]` and `concurrency = 2` in `config/tasks.toml`. A configured queue name that no declaration uses fails startup, which catches spelling mistakes; the key forms are in the [configuration reference](../../CONFIGURATION.md).
 
-A queue can be paused while running: `./app task queue pause reports --for 10m` pauses the reports queue for ten minutes, `./app task queue resume reports` resumes it early, and `./app task queue list` shows the state. In code, write `ctx.tasks()?.pause_queue("reports").await?`, `pause_queue_for` (the `--for` of the command), `resume_queue` and `set_queue_concurrency("reports", Some(2))`. A pause reaches every process sharing the Task storage within one poll interval; Tasks already running finish.
-
-When charges for the same account must not run in parallel, declare an exclusive key on the Task; `{account_id}` in the template takes the Task's own field:
-
-```rust
-#[derive(Serialize, Deserialize)]
-struct Charge { account_id: u64, cents: u64 }
-#[task(exclusive = "account:{account_id}")]
-impl NormalTask for Charge {
-    async fn run(self, _: &TaskCtx) -> Result<(), AppErr> {
-        Ok(())
-    }
-}
-```
-
-Tasks with the same key run one at a time across all processes; a later one waits until the earlier one finishes. To drop the duplicate instead, write `ctx.submit(task).exclusive("report:daily", ExclusiveMode::Skip)` at the submit site; it ends as `Cancelled` when its turn comes and the handler does not run. Exclusive keys need durable Task storage. The children of Map and MapReduce do not inherit the root's exclusive key. A Task that calls a third-party API can also declare `rate = "60/1m"` and `global_concurrency = 2`: across all processes at most 60 start per minute and at most 2 run at once, and the excess stays in the queue without using up retries.
+A queue can be paused while running: `./app task queue pause reports --for 10m` pauses the reports queue for ten minutes, `./app task queue resume reports` resumes it early, and `./app task queue list` shows the state. In code, write `ctx.tasks()?.pause_queue("reports").await?`, `pause_queue_for` (the `--for` of the command), `resume_queue` and `set_queue_concurrency("reports", Some(2))`. A pause reaches every process sharing the Task storage within one poll interval; Tasks already running finish. Exclusive keys and cluster-wide limits are in the previous section, [Deduplication and concurrency limits](#deduplication-and-concurrency-limits).
 
 A Task that declares retries without `dead_letter` keeps its last failure only for `tasks.results.ttl`; one whose retry policy is not `idempotent()` stops at a failure with an unknown outcome instead of retrying. `config check` and startup each write a warn naming such declarations.
 

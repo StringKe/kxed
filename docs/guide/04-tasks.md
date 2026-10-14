@@ -119,6 +119,8 @@ use std::time::Duration;
 |---|---|
 | `.at(when)`、`.after(delay)` | 在绝对时刻或一段延时后执行 |
 | `.key(k)`、`.maybe_key(option)` | 幂等键：同键重提拿回同一个 Task，客户端会重发请求时才需要；键来自可选的请求头时用 `maybe_key`，`None` 等于不设键 |
+| `.unique(k, policy)` | 唯一键：同一个 Task 同键的那一条还在 `policy` 的阶段内时，再提交拿回它、不重复入队；`UniquePolicy::UntilFinished` 挡到它结束，`UntilStarted` 挡到它开始执行。覆盖声明里的 `unique`，见下文[去重与并发限制](#去重与并发限制) |
+| `.exclusive(k, mode)` | 互斥键：同键同一时刻只执行一条，`ExclusiveMode::Queue` 的后来者排队，`Skip` 的后来者以 `Cancelled` 结束；覆盖声明里的 `exclusive` |
 | `.retry(policy)` | 覆盖声明的重试策略，`RetryPolicy::none()` 关闭重试 |
 | `.timeout(d)`、`.deadline(at)` | 总执行时限，两者二选一 |
 | `.priority(p)`、`.affinity(a)`、`.cancellation(token)` | 本次提交的优先级、放置亲和与取消令牌 |
@@ -234,41 +236,43 @@ ctx.submit(ImportOrders { batch })
 
 多次 `.then` 依次执行，前一条失败时后面的不再提交，`.catch` 接住链上任一条的失败。Map 与 MapReduce 也能这样写，`.then` 就是整批子任务完成后的回调，进度用 `handle.progress().await?` 读。后继与前一条的终态在同一次存储写入里落库，进程崩溃不会丢，也不会多出一条。后继本身按至少一次执行，外部副作用用 `ctx.delivery_key()` 去重。钩子与任务链都需要持久 Task 存储。
 
-同一件事只保留一条待执行时用 `.unique(key, UniquePolicy::UntilFinished)` 或声明 `#[task(unique = "order:{order_id}")]`：同键那一条结束前再提交拿回它，不重复入队。`.key(k)` 是幂等键，只认客户端重发的同一请求。执行时撞上同键的另一条就丢掉时写 `.exclusive(key, ExclusiveMode::Skip)`，见下一节的互斥键。
+## 去重与并发限制
+
+去重有三种写法，并发限制按范围从本进程到全集群。按要做的事选：
+
+| 要做的事 | 写法 | Laravel 对应 |
+|---|---|---|
+| 客户端重发同一个请求时不重复提交 | `.key(k)` 幂等键，同键同内容拿回同一个 Task | 无内置对应 |
+| 同一件事只保留一条待执行，结束前再提交拿回它 | 声明 `#[task(unique = "order:{order_id}")]` 或提交处 `.unique(k, UniquePolicy::UntilFinished)` | `ShouldBeUnique` |
+| 同上，但开始执行后就允许再排一条 | `.unique(k, UniquePolicy::UntilStarted)` | `ShouldBeUniqueUntilProcessing` |
+| 同键不并发执行，后到的排队 | 声明 `#[task(exclusive = "account:{account_id}")]`，提交处 `.exclusive(k, ExclusiveMode::Queue)` | `WithoutOverlapping` |
+| 同键不并发执行，后到的直接丢掉 | `.exclusive(k, ExclusiveMode::Skip)` | `WithoutOverlapping` 加 `dontRelease()` |
+| 全部进程合计限速、限同时执行数 | 声明 `rate = "60/1m"`、`global_concurrency = 2` | `RateLimited`、`Redis::funnel` |
+| 本进程一类 Task 的并发 | `#[task(queue = "reports")]` 加 `tasks.queues.<name>.concurrency`，运行中用 `set_queue_concurrency` 改 | 队列 worker 数 |
+| 本进程全部 Task 的并发 | `tasks.concurrency` | worker 进程数 |
+
+同一个账户的扣款不能并行时，给 Task 声明互斥键，模板里的 `{account_id}` 取 Task 自己的字段：
+
+```rust
+#[derive(Serialize, Deserialize)]
+struct Charge { account_id: u64, cents: u64 }
+#[task(exclusive = "account:{account_id}")]
+impl NormalTask for Charge {
+    async fn run(self, _: &TaskCtx) -> Result<(), AppErr> {
+        Ok(())
+    }
+}
+```
+
+同键的 Task 在所有进程上同一时刻只执行一条，后到的排队等前一条结束；`Skip` 的那一条在轮到执行时以 `Cancelled` 结束，handler 不运行。Map 与 MapReduce 的子任务不继承 root 的互斥键。调第三方接口的 Task 写 `rate = "60/1m"` 与 `global_concurrency = 2` 时，全部进程合计每分钟至多开始 60 条、同时至多 2 条，超限的留在队列里，不计重试。几项限制同时写时各自生效，取最紧的一个。唯一键、互斥键与两项全局限额都需要持久 Task 存储，合同见 [SPEC 第 7.11 节](../SPEC.md#711-死信优先级与队列分组)。
 
 ## 死信、优先级与队列
 
 失败后要人工处理的 Task 声明 `dead_letter`，重试用尽或不可重试的失败让它进入 `Dead`，按 `tasks.dead_letter_retention` 保留。日常处理用 binary 自带的[运维命令](09-commands.md)：`./app task dead list` 列出死信与失败原因，`./app task dead retry <id>` 重放一条，`./app task dead retry --all --name <task>` 重放一个声明的死信，`./app task dead purge <id>` 清理（终端上要确认，脚本里带 `--force`）。
 
-`--all` 一次至多 10000 条，没处理完时结果带 `next`，用 `--all --after <next>` 续接，见[内建命令表](09-commands.md#内建命令)。
+全量重放用 `--all`，不在 HTTP 路由里循环：它在命令进程里执行，不受 `server.http.handler_timeout`（默认 30s）约束；一次至多 10000 条，没处理完时结果带 `next`，用 `--all --after <next>` 续接，以 0 退出不代表全部重放完，见[内建命令表](09-commands.md#内建命令)。有记录进入死信时告警 `KxedTaskDeadLettered` 报出，内建命令的完整流程见 [task-queues 示例](../../examples/task-queues/README.md#死信运维)。
 
-要在自己的路由里做同样的事时，入口在 `ctx.tasks()?` 返回的 `kxed::task::TaskService` 上，一次请求重放一页：
-
-```rust
-async fn replay_dead(
-    ctx: AppCtx,
-    Query(query): Query<kxed::task::DeadLetterQuery>,
-) -> Result<Json<kxed::task::DeadLetterReplay>, AppErr> {
-    let service = ctx.tasks()?;
-    Ok(Json(service.requeue_dead_letters(query).await?))
-}
-```
-
-`requeue_dead_letters(query)` 一次重放一页死信（`?name=` 填 `T::NAME`，省略为全部，`limit` 缺省 64），返回已重放的 `(旧 id, 新 TaskId)`、记录解不开而没能重放的条目（`failed`，它们仍是死信，不影响同页其余条目），以及下一页的起点 `next`。调用方把 `next` 作为下一次请求的 `?after=`，为 `null` 时这一轮已处理完。第一页不带 `after`，由框架按存储时钟定下这一轮：重放后再次失败的记录不算进这一轮。每次调用至多处理 `limit` 条，耗时上界为数个 `tasks.control_timeout`，所以能放进 HTTP handler。
-
-存储不可用、超时这类整库错误发生在第一条之前时这次调用返回错误；重放过部分条目之后才发生时返回已重放的部分，错误放在 `interrupted`，`next` 指向第一条没处理的死信，带它接着请求不会重复重放。上面的 handler 原样返回这一页，这时状态码仍是 200：调用方不能只看状态码，`interrupted` 不为 `null` 时按存储故障退避，再带 `next` 接着请求。
-
-`T::NAME` 来自 `kxed::task::TaskSpec`，它不在 prelude 里，用到 `NAME` 的文件先写 `use kxed::task::TaskSpec;`。
-
-全量重放用内建的 `task dead retry --all`，不在 HTTP 路由里循环：它在命令进程里执行，不受 `server.http.handler_timeout`（默认 30s）约束，一次执行在 10000 条处停下并输出 `next`，下一次带 `--after <next>` 接着跑，以 0 退出不代表全部重放完。
-
-`DeadLetterCursor` 在 `Query` 与 `Json` 里是一个不透明字符串，原样往返。只重放一条时用 `requeue_dead(id)`，`id` 与 `lookup_task` 一样可以是 `TaskId` 或它的文本，文本不合法返回 400 `task_invalid_id`。
-
-要先看原因再决定时用 `dead_letters(query)` 分页列出：每页至多 `limit` 条（默认 64，最大 256），`page.next` 为 `Some` 时从它接着翻，翻页同样停在第一页定下的这一轮。每条死信的 `failure` 给出最后一次失败的 code 与文本；整页读取超过 `tasks.control_timeout` 时没读完的条目是 `None`，重读这一页即可。durable 订阅的投递名字都是 `kxed.event.durable`，文本里写明订阅者与 Event，先按它判断原因修好了再重放。有记录进入死信时告警 `KxedTaskDeadLettered` 报出。
-
-`purge_dead(ids)` 让死信立即过期，一次至多 256 个 id，同样收 `TaskId` 或文本。`limit` 或 id 数越界返回 400 `task_invalid_page`，上限常量是 `kxed::limits::MAX_DEAD_LETTER_PAGE`。`backlog()` 统计共享存储里未结束的记录数，每项的 `name` 同样是 `T::NAME`，死信条目的 `name` 也一样，按声明过滤时与它比较。
-
-`DeadLetterPage`、`DeadLetterReplay` 与 `TaskBacklog` 都实现 `Serialize`，运维路由直接返回 `Json(page)`：id 是文本，死信时刻是 `dead_at_ms` 毫秒。内建命令的完整流程见 [task-queues 示例](../../examples/task-queues/README.md#死信运维)，自己写命令的写法见[运维命令](09-commands.md#写一条命令)。
+要在自己的路由里分页查看、重放或清理死信时，入口是 `ctx.tasks()?` 返回的 `kxed::task::TaskService` 上的 `dead_letters`、`requeue_dead_letters`、`requeue_dead` 与 `purge_dead`，每次请求处理一页；handler 写法、翻页游标与中途出错时的结果见 [kxed-task 的在自己的路由里处理死信](../../capabilities/task/README.md#在自己的路由里处理死信)，自己写命令见[运维命令](09-commands.md#写一条命令)。
 
 优先级用 `#[task(priority = "high")]` 声明，单次提交用 `.priority(kxed::task::TaskPriority::Low)` 覆盖。同一队列内先执行高优先级，持续的高优先级流量会让低优先级一直等待，需要隔离时用队列。
 
@@ -285,22 +289,7 @@ impl NormalTask for ExportReport {
 
 声明过的队列自动存在，并发取 `tasks.queues.default_concurrency`。要单独限制某个队列时在 `config/tasks.toml` 写 `[queues.reports]` 与 `concurrency = 2`。配置了却没有任何声明的队列名会让启动失败，用来拦住拼写错误，键的写法见[配置参考](../CONFIGURATION.md)。
 
-队列可以在运行中暂停：`./app task queue pause reports --for 10m` 暂停 reports 队列十分钟，`./app task queue resume reports` 提前恢复，`./app task queue list` 查看状态。代码里写 `ctx.tasks()?.pause_queue("reports").await?`、`pause_queue_for`（对应 `--for`）、`resume_queue`、`set_queue_concurrency("reports", Some(2))`。暂停在一个轮询间隔内对共用 Task 存储的全部进程生效，正在执行的照常完成。
-
-同一个账户的扣款不能并行时，给 Task 声明互斥键，模板里的 `{account_id}` 取 Task 自己的字段：
-
-```rust
-#[derive(Serialize, Deserialize)]
-struct Charge { account_id: u64, cents: u64 }
-#[task(exclusive = "account:{account_id}")]
-impl NormalTask for Charge {
-    async fn run(self, _: &TaskCtx) -> Result<(), AppErr> {
-        Ok(())
-    }
-}
-```
-
-同键的 Task 在所有进程上同一时刻只执行一条，后到的排队等前一条结束。只想丢掉重复的那一条时在提交处写 `ctx.submit(task).exclusive("report:daily", ExclusiveMode::Skip)`，它在轮到执行时以 `Cancelled` 结束，handler 不运行。互斥需要持久 Task 存储。Map 与 MapReduce 的子任务不继承 root 的互斥键。调第三方接口的 Task 再写 `rate = "60/1m"` 与 `global_concurrency = 2`：全部进程合计每分钟至多开始 60 条、同时至多 2 条，超限的留在队列里，不计重试。
+队列可以在运行中暂停：`./app task queue pause reports --for 10m` 暂停 reports 队列十分钟，`./app task queue resume reports` 提前恢复，`./app task queue list` 查看状态。代码里写 `ctx.tasks()?.pause_queue("reports").await?`、`pause_queue_for`（对应 `--for`）、`resume_queue`、`set_queue_concurrency("reports", Some(2))`。暂停在一个轮询间隔内对共用 Task 存储的全部进程生效，正在执行的照常完成。互斥键与全局限额见上一节[去重与并发限制](#去重与并发限制)。
 
 声明了重试却没写 `dead_letter` 的 Task，最后一次失败只在 `tasks.results.ttl` 内可查；重试策略不是 `idempotent()` 档的，结局不明的失败不再重试。这两种声明在 `config check` 与启动时各写一条 warn 列出名字。
 

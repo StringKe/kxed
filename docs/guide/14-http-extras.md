@@ -396,4 +396,4 @@ let app = App::new().plugin(HttpClientPlugin::new()).routes(|router| {
 
 - [SPEC 第 5.1 节](../SPEC.md#51-http)：SSE、上传与静态文件的合同
 - [http-features 示例](../../examples/http-features/README.md)：独立可运行的版本与测试
-- [TLS 与 gRPC](15-tls-grpc.md)：HTTP/2、进程内 TLS 与 gRPC
+- [TLS 与 gRPC](15-tls-grpc.md)：HTTP/2、进程内 TLS、反向代理之后的客户端 IP 与 gRPC
