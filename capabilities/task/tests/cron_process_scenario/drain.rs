@@ -36,19 +36,22 @@ pub async fn drained_executor_settles_once(backend: &impl Backend, window_expire
         .unwrap();
     let exited = first.exited().await;
     let finished = format!("finished:{}", task.id());
+    let (first_log, second_log) = (first.log(), second.log());
+    let context =
+        format!("first exited {exited}\nfirst log:\n{first_log}second log:\n{second_log}");
     if window_expires {
-        assert_eq!(result.as_ref(), &TaskOutcome::Succeeded(2));
+        assert_eq!(result.as_ref(), &TaskOutcome::Succeeded(2), "{context}");
         assert!(
             exited.starts_with("err:"),
-            "drain past its window must report: {exited}"
+            "drain past its window must report: {context}"
         );
-        assert!(!first.log().contains("finished:"));
-        assert_eq!(second.log().matches(&finished).count(), 1);
+        assert!(!first_log.contains("finished:"), "{context}");
+        assert_eq!(second_log.matches(&finished).count(), 1, "{context}");
     } else {
-        assert_eq!(result.as_ref(), &TaskOutcome::Succeeded(1));
-        assert_eq!(exited, "ok");
-        assert_eq!(first.log().matches(&finished).count(), 1);
-        assert!(!second.log().contains("started:"));
+        assert_eq!(result.as_ref(), &TaskOutcome::Succeeded(1), "{context}");
+        assert_eq!(exited, "ok", "{context}");
+        assert_eq!(first_log.matches(&finished).count(), 1, "{context}");
+        assert!(!second_log.contains("started:"), "{context}");
     }
     advanced_once(&store, &plan).await;
 }

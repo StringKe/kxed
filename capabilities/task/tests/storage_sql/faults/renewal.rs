@@ -1,6 +1,7 @@
 use super::super::service_support::{settings, settled, until, Host, Probe};
 use super::super::support::DatabaseFixture;
 use super::FaultStore;
+use kxed_core::testing::EVENT_LIMIT;
 use kxed_task::storage::TaskStore;
 use kxed_task::{TaskOutcome, TaskStatus};
 use std::sync::atomic::Ordering;
@@ -114,6 +115,45 @@ async fn a_pending_handler_is_revoked_when_its_unconfirmed_lease_expires() {
         host.state.dropped.load(Ordering::Acquire) >= 1,
         "the revoked handler was still running when the task was claimed again"
     );
+    taker.service.shutdown().await.unwrap();
+    host.service.shutdown().await.unwrap();
+}
+
+/// drain 不延长租约：续租一直未确认时，正在 drain 的 owner 照样在本地租期到点撤销 handler 并交还，
+/// 另一进程按接管重跑这次 attempt，drain 随之返回；执行是至少一次，结算只有接管方的一次。
+#[tokio::test]
+async fn a_draining_owner_whose_renewals_stay_unconfirmed_hands_the_attempt_over() {
+    let fixture = DatabaseFixture::new().await;
+    let store = FaultStore::new(fixture.store.clone());
+    store.fail_renewals.store(usize::MAX, Ordering::Release);
+    let mut config = settings();
+    config.storage_lease_duration = Duration::from_millis(1000);
+    config.control_deadline = Some(Duration::from_millis(300));
+    let host = Host::with_settings(store.clone(), 1, config).await;
+    let task = host
+        .service
+        .submit(Probe {
+            wait: true,
+            failures: 0,
+        })
+        .max_result(128)
+        .await
+        .unwrap();
+    until(|| host.state.attempts.lock().unwrap().len() == 1).await;
+    let service = host.service.clone();
+    let drain = tokio::spawn(async move { service.drain_for(EVENT_LIMIT).await });
+    let taker = Host::new(std::sync::Arc::new(fixture.store.clone()), 2).await;
+    taker.state.gate.add_permits(1);
+    let outcome = tokio::time::timeout(EVENT_LIMIT, settled(&task))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(outcome.as_ref(), &TaskOutcome::Succeeded((2, 1)));
+    assert_eq!(drain.await.unwrap(), Ok(()));
+    assert_eq!(*host.state.attempts.lock().unwrap(), vec![0]);
+    assert_eq!(host.state.finished.load(Ordering::Acquire), 0);
+    assert_eq!(host.state.dropped.load(Ordering::Acquire), 1);
+    assert_eq!(*taker.state.attempts.lock().unwrap(), vec![1]);
     taker.service.shutdown().await.unwrap();
     host.service.shutdown().await.unwrap();
 }

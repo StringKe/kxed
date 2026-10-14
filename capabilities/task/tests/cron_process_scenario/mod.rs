@@ -63,10 +63,11 @@ impl NormalTask for CronProcessTask {
     }
 }
 
-/// 从存储时钟两秒后起每秒一次、共 `count` 次的计划，与首次到期时刻；区间跨分钟时整体移到下一分钟开头。
+/// 从存储时钟三秒后起每秒一次、共 `count` 次的计划，与首次到期时刻；区间跨分钟时整体移到下一分钟开头。
+/// 登记在慢库上可能耗时一秒以上，余量不足时首个时刻在登记前就已过去，计划被拒为没有未来时刻。
 async fn window(store: &dyn TaskStore, count: i64) -> (CronSchedule, i64) {
     let now = store.clock_unix_millis().await.unwrap();
-    let mut start = now / 1_000 + 2;
+    let mut start = now / 1_000 + 3;
     if start % 60 + count > 60 {
         start = (start / 60 + 1) * 60;
     }

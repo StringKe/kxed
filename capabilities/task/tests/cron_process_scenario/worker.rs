@@ -13,6 +13,9 @@ use std::time::Duration;
 const HOST: &str = "KXED_TEST_TASK_WORKER_HOST";
 const DIRECTORY: &str = "KXED_TEST_TASK_WORKER_DIRECTORY";
 const SHUTDOWN_WINDOW: &str = "KXED_TEST_TASK_WORKER_SHUTDOWN_MILLIS";
+/// 场景断言每个 occurrence 只执行一次，前提是在跑的租约不丢：共享 TiDB 在并发 DDL 下单条续租可编译 0.5s 以上，
+/// 超过 400ms 的 control_deadline；1.5s 租期只容得下约 1s 的连续未确认，这里留出约 3s。
+const WORKER_LEASE: Duration = Duration::from_millis(4500);
 
 pub struct CronHost {
     pub host: u32,
@@ -45,6 +48,7 @@ pub async fn serve(store: Arc<dyn TaskStore>) {
         })
         .unwrap();
     let mut settings = settings();
+    settings.storage_lease_duration = WORKER_LEASE;
     settings.running_concurrency = 2;
     settings.graph_per_root_in_flight = 2;
     manager
