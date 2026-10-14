@@ -1,3 +1,4 @@
+mod cdylib;
 mod lock;
 mod run;
 mod stats;
@@ -29,10 +30,11 @@ pub fn run(args: Vec<String>) -> Result<()> {
     }
 }
 
-/// gate 的 `fuzz-check`：核对派生锁后用 nightly `cargo check` 编译全部 target 与种子、回归测试，不跑 libFuzzer。
+/// gate 的 `fuzz-check`：核对派生锁与依赖图里的 cdylib，再用 nightly `cargo check` 编译全部 target 与种子、回归测试，不链接、不跑 libFuzzer。
 pub fn check() -> Result<()> {
     lock::check()?;
     let root = support::workspace_root();
+    cdylib::check(&root)?;
     support::run(&mut check_command(&root, &run::channel(&root)?))
 }
 

@@ -29,7 +29,7 @@ pub fn candidates(source: &str) -> Vec<(usize, String)> {
         .collect()
 }
 
-fn is_hash(text: &str) -> bool {
+pub fn is_hash(text: &str) -> bool {
     (7..=12).contains(&text.len())
         && text
             .bytes()

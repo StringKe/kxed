@@ -30,6 +30,21 @@ slow-timeout = { period = "60s", terminate-after = 3 }
 filter = 'package(kxed) & binary(integration) & test(/^durable_event::backends::/)'
 slow-timeout = { period = "30s", terminate-after = 3 }
 
+# 报过 LEAK 的这些用例不启动子进程（kxed-smoke 的子进程输出写文件），退出时内核关闭全部描述符，
+# LEAK 只能是满载时 nextest 在缺省判定窗口内没读完输出；依据见 docs/KNOWN-ISSUES.md 的 nextest-leak 行。
+[[profile.default.overrides]]
+filter = '''
+(package(kxed) & kind(lib) & test(an_affine_retry_recomputes_the_owner))
+| (package(kxed-example-full-backend) & test(compute_serves))
+| (package(kxed) & binary(residents) & (test(/^resident_shutdown_result::/) | test(/^shutdown_budget_matrix::/)))
+| (package(kxed) & binary(integration) & (test(/^livecell_socket_detach::/) | test(/^runtime_surface::peer_departure::/)))
+| (package(kxed) & binary(integration) & test(/^durable_event::backends::sql::/) & !test(/::outage_/))
+| (package(kxed-task) & binary(integration) & test(/^remote_control::/))
+| (package(kxed-presence) & kind(lib) & test(snapshot_frames_stay_within_one_fabric_frame))
+| (package(kxed-smoke) & binary(cli) & test(/^control::/))
+'''
+leak-timeout = "1s"
+
 # 连真实 SQL 服务器的轮次用 `--profile sql`：nextest 每个用例一个进程，同库并发由 task-sql 组限制。
 # gate 的 SQLite 运行每个用例一个临时文件，不限并发。
 [profile.sql]
@@ -37,6 +52,14 @@ slow-timeout = { period = "30s", terminate-after = 3 }
 [[profile.sql.overrides]]
 filter = 'package(kxed-task) & binary(storage_sql)'
 test-group = "task-sql"
+
+# 同上，task-sql 轮次报过 LEAK 的用例都只在进程内连数据库。
+[[profile.sql.overrides]]
+filter = '''
+(package(kxed-task) & binary(storage_sql) & (test(/^activation::/) | test(/^admission::/) | test(/^faults::blackhole_release::/)))
+| (package(kxed-task) & kind(lib) & test(/^storage::sql::transaction::/))
+'''
+leak-timeout = "1s"
 
 [test-groups]
 task-sql = { max-threads = 6 }

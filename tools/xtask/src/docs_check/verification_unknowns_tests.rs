@@ -83,11 +83,30 @@ fn unsettled_rows_outside_the_not_run_table_link_a_row_anchor() {
 
 #[test]
 fn a_fixed_failure_or_one_fixed_by_a_later_record_is_accepted() {
-    let fixed = "| docs-check | FAIL -> PASS | 拆段后 PASS |\n";
-    assert_eq!(found_in_results(fixed), Vec::<String>::new());
+    for fixed in [
+        "| docs-check | FAIL -> PASS | `fc272f66` 拆段后 PASS |\n",
+        "| redis-sentinel | FAIL -> PASS | 复跑 PASS，下一次运行见 [第 52 轮记录](2026-10-16-cccc3333-r52.md) |\n",
+        "| autoreload | FAIL -> PASS | 复跑 PASS，登记在 [KNOWN-ISSUES](../KNOWN-ISSUES.md#first-backend-rounds) |\n",
+    ] {
+        assert_eq!(found_in_results(fixed), Vec::<String>::new(), "{fixed}");
+    }
     let later =
         "| redis-sentinel | FAIL | 修复与复跑见 [第 52 轮记录](2026-10-16-cccc3333-r52.md) |\n";
     assert_eq!(found_in_results(later), Vec::<String>::new());
+}
+
+/// 只写归因、不给修复提交或登记的 `FAIL -> PASS` 与没写结论的 FAIL 一样要求链接；汇总格不以 FAIL 开头，不在此列。
+#[test]
+fn a_fail_then_pass_row_without_a_fix_or_registration_is_reported() {
+    let attributed = "| autoreload | FAIL -> PASS | 首跑时本机负载高，复跑 PASS |\n";
+    let failures = found_in_results(attributed);
+    assert_eq!(failures.len(), 1, "{failures:?}");
+    assert!(
+        failures[0].starts_with(&format!("{DOCUMENT}:7: a `FAIL -> PASS` row")),
+        "{failures:?}"
+    );
+    let summary = "| gate 全部步骤 | clippy FAIL -> PASS，其余 PASS |\n";
+    assert_eq!(found_in_results(summary), Vec::<String>::new());
 }
 
 #[test]

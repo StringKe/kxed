@@ -1,5 +1,5 @@
 //! `Cache::once` 按签名覆盖的字节去重：原样重放与改写未签名的 `X-GitHub-Delivery` 都被认出；处理返回 `Err` 或 panic 后
-//! 撤销处理中标记，处理途中进程崩溃留下的标记过了 `WEBHOOK_PROCESSING_TTL` 失效，两种情况下重投都会再处理，成功后的重投按重放返回。
+//! 撤销处理中标记；崩溃残留的标记用卡住的处理加应用时钟前移模拟，过了 `WEBHOOK_PROCESSING_TTL` 失效。两种情况下重投都会再处理，成功后的重投按重放返回。
 
 use kxed::crypto::Webhook;
 use kxed::plugins::cache::{AppCtxCache, CachePlugin, WEBHOOK_PROCESSING_TTL};

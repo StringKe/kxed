@@ -229,6 +229,7 @@ async fn plugin_owned_sql_connections_close_on_shutdown_and_readiness_rollback()
             Err(kxed_task::TaskLookupError::Storage(_))
         ));
         fixture.store.health().await.unwrap();
+        fixture.database.close().await.unwrap();
     }
 }
 

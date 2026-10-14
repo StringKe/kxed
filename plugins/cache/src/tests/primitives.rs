@@ -102,6 +102,29 @@ async fn insert_if_absent_admits_exactly_one_writer_until_the_lease_ends() {
     assert_eq!(winners, 1);
 }
 
+/// 处理中标记被后来者换掉之后，按旧值的比较删除不动新值。
+#[tokio::test]
+async fn remove_if_equal_leaves_a_value_that_was_replaced() {
+    let cache = cache_with(&[]);
+    cache.insert("marker", &b"processing:1"[..]).await.unwrap();
+    cache.insert("marker", &b"processing:2"[..]).await.unwrap();
+    assert!(!cache
+        .remove_if_equal("marker", "processing:1")
+        .await
+        .unwrap());
+    let kept = cache.get("marker").await.unwrap();
+    assert_eq!(kept.as_deref(), Some(&b"processing:2"[..]));
+    assert!(cache
+        .remove_if_equal("marker", "processing:2")
+        .await
+        .unwrap());
+    assert!(cache.get("marker").await.unwrap().is_none());
+    assert!(!cache
+        .remove_if_equal("marker", "processing:2")
+        .await
+        .unwrap());
+}
+
 #[tokio::test]
 async fn an_oversized_conditional_write_leaves_the_current_value() {
     let cache = handle(

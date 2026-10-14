@@ -3,7 +3,8 @@
 
 use crate::{CacheError, CacheValue};
 use kxed_plugin_redis::fred::prelude::{
-    Error, ErrorKind, Expiration, KeysInterface, SetOptions, TransactionInterface, Value,
+    Error, ErrorKind, Expiration, KeysInterface, LuaInterface, SetOptions, TransactionInterface,
+    Value,
 };
 use kxed_plugin_redis::RedisPool;
 use std::sync::{Arc, Mutex};
@@ -14,6 +15,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 const MARKER: u8 = 1;
 const HEADER: usize = 9;
 const WARN_INTERVAL: Duration = Duration::from_secs(10);
+/// 跳过值前的头再比较；不看头里的期限，已到期的值删掉也不改变结论。
+const REMOVE_IF_EQUAL: &str = "local stored = redis.call('GET', KEYS[1]) if stored and string.byte(stored, 1) == 1 and string.sub(stored, 10) == ARGV[1] then return redis.call('DEL', KEYS[1]) end return 0";
 
 #[derive(Clone)]
 pub(crate) struct RedisCache {
@@ -218,6 +221,21 @@ impl RedisCache {
             .await
             .map_err(|error| self.unavailable(error))?;
         Ok(())
+    }
+
+    pub(crate) async fn remove_if_equal(
+        &self,
+        key: &str,
+        expected: &str,
+    ) -> Result<bool, CacheError> {
+        let key = self.value_key(key).await?;
+        let removed: i64 = self
+            .inner
+            .pool
+            .eval(REMOVE_IF_EQUAL, vec![key], vec![expected.to_owned()])
+            .await
+            .map_err(|error| self.unavailable(error))?;
+        Ok(removed == 1)
     }
 
     pub(crate) async fn invalidate_all(&self) -> Result<(), CacheError> {

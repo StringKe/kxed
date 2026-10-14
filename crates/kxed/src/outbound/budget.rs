@@ -148,3 +148,38 @@ fn reserve_from(
         .map(Some)
         .map_err(|_| FrameSendError::Full)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kxed_core::testing::EVENT_LIMIT;
+
+    /// 许可绕过 `ProcessPermit` 直接归还，等同漏掉的唤醒：等待者只能靠复查间隔拿到预算。
+    #[tokio::test]
+    async fn a_waiter_whose_wakeup_was_missed_acquires_on_the_recheck() {
+        let connection = Arc::new(Semaphore::new(64));
+        let process = Arc::new(Semaphore::new(0));
+        let others = PROCESS_BUDGET_WAITERS.load(Ordering::SeqCst);
+        let waiter = tokio::spawn({
+            let (connection, process) = (connection.clone(), process.clone());
+            async move {
+                BytePermits::reserve_wait(&connection, &process, 16)
+                    .await
+                    .map(drop)
+            }
+        });
+        tokio::time::timeout(EVENT_LIMIT, async {
+            while PROCESS_BUDGET_WAITERS.load(Ordering::SeqCst) <= others {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("the sender waits for the process budget");
+        process.add_permits(16);
+        let reserved = tokio::time::timeout(EVENT_LIMIT, waiter)
+            .await
+            .expect("the recheck picks up budget released without a wakeup");
+        assert!(reserved.unwrap().is_ok());
+        assert_eq!(process.available_permits(), 16);
+    }
+}

@@ -211,3 +211,53 @@ fn fuzz_check_compiles_every_harness_and_test_on_the_pinned_nightly() {
     assert!(envs.contains(&(name("CARGO_TARGET_DIR"), None)));
     assert_eq!(command.get_current_dir(), Some(root.as_path()));
 }
+
+fn graph(edges: Value) -> Value {
+    let package = |name: &str, kinds: &[&str]| json!({"id": name, "name": name, "version": "1.0.0", "targets": [{"name": name, "kind": kinds}]});
+    json!({
+        "packages": [
+            package("kxed-fuzz", &["bin"]),
+            package("crc-fast", &["lib", "cdylib"]),
+            package("plain", &["lib"]),
+            package("built-tool", &["cdylib"]),
+        ],
+        "resolve": { "nodes": edges },
+    })
+}
+
+fn node(id: &str, deps: &[(&str, Value)]) -> Value {
+    let deps: Vec<Value> = deps
+        .iter()
+        .map(|(pkg, kind)| json!({"pkg": pkg, "dep_kinds": [{"kind": kind}]}))
+        .collect();
+    json!({"id": id, "deps": deps})
+}
+
+/// 只有沿普通依赖边到达的 cdylib 会被插桩链接；构建依赖里的 cdylib 与 fuzz 包自己的 bin 不算。
+#[test]
+fn a_normal_dependency_that_builds_a_cdylib_is_reported() {
+    let reached = graph(json!([
+        node(
+            "kxed-fuzz",
+            &[("plain", Value::Null), ("built-tool", json!("build"))]
+        ),
+        node("plain", &[("crc-fast", Value::Null)]),
+        node("crc-fast", &[]),
+        node("built-tool", &[]),
+    ]));
+    assert_eq!(
+        super::cdylib::cdylib_dependencies(&reached).unwrap(),
+        ["crc-fast 1.0.0"]
+    );
+    let clean = graph(json!([
+        node(
+            "kxed-fuzz",
+            &[("plain", Value::Null), ("built-tool", json!("build"))]
+        ),
+        node("plain", &[]),
+        node("built-tool", &[]),
+    ]));
+    assert!(super::cdylib::cdylib_dependencies(&clean)
+        .unwrap()
+        .is_empty());
+}

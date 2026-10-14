@@ -139,6 +139,20 @@ impl Cache {
         }
     }
 
+    /// key 上的值仍等于 `expected` 时删除并返回 `true`；比较与删除是一步，读到的值不会在删除前被换成别人的。
+    pub(crate) async fn remove_if_equal(
+        &self,
+        key: &str,
+        expected: &str,
+    ) -> Result<bool, CacheError> {
+        check_key(key)?;
+        match &self.backend {
+            Backend::Local(local) => Ok(local.remove_if_equal(key, expected.as_bytes()).await),
+            #[cfg(feature = "redis")]
+            Backend::Redis(redis) => redis.remove_if_equal(key, expected).await,
+        }
+    }
+
     /// Redis 后端对其他进程的可见延迟上界是 `cache.redis.generation_refresh`。
     pub async fn invalidate_all(&self) -> Result<(), CacheError> {
         match &self.backend {

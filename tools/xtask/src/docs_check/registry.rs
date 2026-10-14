@@ -141,7 +141,7 @@ pub const RULES: &[Rule] = &[
     },
     Rule {
         modules: &["verification_unknowns.rs"],
-        text: "in verification records since round 50 the 未运行 table has a 状态 column, and every table row with an UNKNOWN, LEAK or 来源未定 cell links a docs/KNOWN-ISSUES.md row anchor, an unfixed FAIL row a row anchor or the record that fixed it",
+        text: "in verification records since round 50 the 未运行 table has a 状态 column, and every table row with an UNKNOWN, LEAK or 来源未定 cell links a docs/KNOWN-ISSUES.md row anchor, an unfixed FAIL row a row anchor or the record that fixed it, and a FAIL -> PASS row names the fixing commit or links a later record or a row anchor",
     },
     Rule {
         modules: &["known_issues.rs"],

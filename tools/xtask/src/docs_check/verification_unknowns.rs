@@ -1,7 +1,8 @@
-//! 验收记录里没有结论的行必须链到 KNOWN-ISSUES 的行锚点，缺口只靠记录本身会在下一轮被漏掉：任何表格里的 UNKNOWN、LEAK、
-//! 「来源未定」，以及没有 `-> PASS` 的 FAIL（也可链到修好它的后续记录）。之后补跑通过的项写成 `UNKNOWN -> PASS` 并链到补跑的记录。
+//! 验收记录里没有结论的行必须链到 KNOWN-ISSUES 的行锚点：任何表格里的 UNKNOWN、LEAK、「来源未定」与没有 `-> PASS` 的 FAIL（也可链后续记录）。
+//! `FAIL -> PASS` 要写出修复提交、链后续记录或行锚点，否则换个归因措辞就绕过登记；补跑通过的 `UNKNOWN -> PASS` 链补跑的记录。
 //! 第 50 轮之前的记录是历史，按日期与 EXEMPT 豁免。
 
+use super::commits::is_hash;
 use super::fault_matrix::{links_a_row, row_anchors, KNOWN_ISSUES};
 use super::markdown::{outline, Row};
 use super::{read, Tracked};
@@ -107,11 +108,24 @@ fn verdict(
     {
         return Some("a row naming a LEAK or a source that is `来源未定` must link its row anchor in docs/KNOWN-ISSUES.md");
     }
-    let open = texts
+    if reran {
+        return None;
+    }
+    let failed = |fixed: bool| {
+        texts
+            .iter()
+            .any(|text| text.starts_with(FAIL) && text.contains(FIXED) == fixed)
+    };
+    if failed(false) {
+        return Some("a FAIL row without `-> PASS` must link its row anchor in docs/KNOWN-ISSUES.md or the later record that fixed it");
+    }
+    let names_a_commit = row
+        .cells
         .iter()
-        .any(|text| text.starts_with(FAIL) && !text.contains(FIXED));
-    (open && !reran).then_some(
-        "a FAIL row without `-> PASS` must link its row anchor in docs/KNOWN-ISSUES.md or the later record that fixed it",
+        .flat_map(|cell| &cell.code)
+        .any(|code| is_hash(code));
+    (failed(true) && !names_a_commit).then_some(
+        "a `FAIL -> PASS` row must name the fixing commit (`<hash>`), link the later record or link its row anchor in docs/KNOWN-ISSUES.md",
     )
 }
 

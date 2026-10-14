@@ -37,7 +37,7 @@ let plugin = TemplatesPlugin::new().with_env(|env| {
 | `xml` | HTML | `application/xml; charset=utf-8` |
 | 其他（`txt`、`json` 等） | 不转义 | `text/plain; charset=utf-8` |
 
-`with_env` 注册过滤器、函数与全局变量。转义回调在 `with_env` 之后设置，`set_auto_escape_callback` 在这里不生效，否则转义会和响应类型不一致；模板里仍可用 `{% autoescape %}` 块或 `|safe` 显式改变转义。`templates.autoreload` 开启时，每次重建 `Environment` 都会再调用一次 `with_env`。
+`with_env` 注册过滤器、函数与全局变量。转义回调在 `with_env` 之后设置，`set_auto_escape_callback` 在这里不生效，否则转义会和响应类型不一致；模板里仍可用 `{% autoescape %}` 块或 `|safe` 显式改变转义。`templates.autoreload` 开启时，start 先建一次 `Environment` 并开始监听模板目录，之后每次重建都会再调用一次 `with_env`；macOS 上文件变化经 FSEvents 送达，主机负载高时可能延迟，见 [KNOWN-ISSUES](../../docs/KNOWN-ISSUES.md#templates-autoreload-macos)。
 
 ## Config
 

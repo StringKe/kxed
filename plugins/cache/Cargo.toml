@@ -9,9 +9,10 @@ documentation = "https://github.com/StringKE/kxed/blob/main/docs/README.md"
 readme = "README.md"
 
 [features]
-redis = ["dep:kxed-plugin-redis"]
+redis = ["dep:kxed-plugin-redis", "dep:fred"]
 
 [dependencies]
+fred = { workspace = true, optional = true, default-features = true, features = ["i-scripts"] }
 humantime-serde = { workspace = true, default-features = true }
 kxed-core.workspace = true
 kxed-plugin-redis = { workspace = true, optional = true }

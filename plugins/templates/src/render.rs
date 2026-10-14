@@ -28,15 +28,20 @@ impl Templates {
         }
     }
 
+    /// 首次 `acquire_env` 才注册 watcher，所以在这里先建一次：start 返回时目录已在监听，`with_env` 已执行过一次。
     #[cfg(feature = "autoreload")]
-    pub(crate) fn reloading(dir: std::path::PathBuf, setup: Option<EnvSetup>) -> Self {
+    pub(crate) fn reloading(
+        dir: std::path::PathBuf,
+        setup: Option<EnvSetup>,
+    ) -> Result<Self, minijinja::Error> {
         let reloader = minijinja_autoreload::AutoReloader::new(move |notifier| {
             notifier.watch_path(&dir, true);
             Ok(environment(&dir, setup.as_ref()))
         });
-        Self {
+        drop(reloader.acquire_env()?);
+        Ok(Self {
             source: Source::Reloading(reloader),
-        }
+        })
     }
 
     /// 模板缺失、语法或渲染错误都返回 500，响应体固定为 `internal error`，模板名与错误细节只写日志。

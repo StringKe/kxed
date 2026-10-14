@@ -1,7 +1,7 @@
 //! 进程内后端：每条记录带写入时定下的绝对期限，`time_to_idle` 只在读取时续期且不越过它，与 Redis 后端同一语义。
 
 use crate::{CacheError, CacheKey, CacheValue};
-use moka::ops::compute::Op;
+use moka::ops::compute::{CompResult, Op};
 use moka::Expiry;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -198,5 +198,19 @@ impl LocalBackend {
 
     pub(crate) async fn invalidate(&self, key: &str) {
         self.cache.invalidate(key).await;
+    }
+
+    pub(crate) async fn remove_if_equal(&self, key: &str, expected: &[u8]) -> bool {
+        let removed = self
+            .cache
+            .entry(CacheKey::from(key))
+            .and_compute_with(|current| {
+                let same = current.map(moka::Entry::into_value).is_some_and(
+                    |entry| matches!(entry.slot, Slot::Value(ref value) if **value == *expected),
+                );
+                std::future::ready(if same { Op::Remove } else { Op::Nop })
+            })
+            .await;
+        matches!(removed, CompResult::Removed(_))
     }
 }

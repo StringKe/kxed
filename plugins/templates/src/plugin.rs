@@ -81,7 +81,9 @@ const AUTORELOAD_FEATURE: &str = "templates: templates.autoreload = true needs t
 
 #[cfg(feature = "autoreload")]
 fn reloading(dir: PathBuf, setup: Option<EnvSetup>) -> PluginResult<Templates> {
-    Ok(Templates::reloading(dir, setup))
+    Templates::reloading(dir, setup).map_err(|error| {
+        PluginError::message(format!("templates: autoreload environment: {error:#}"))
+    })
 }
 
 #[cfg(not(feature = "autoreload"))]

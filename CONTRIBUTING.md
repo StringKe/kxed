@@ -90,7 +90,7 @@
 | 教程分篇 | `guide_pages.rs` | `docs/guide/` 下的分篇命名为 `NN-<小写主题>.md`，编号从 01 连续；`docs/guide/README.md` 按顺序链接全部分篇与 `troubleshooting.md`；每篇 H1 之后的首段不超过 2 句、120 字，其他散文段不超过 300 字；第一个代码块在第二个 `##` 标题之前，语言是 `toml` 或 `rust`；恰好一个 `## 验证`，其中至少一个 `bash exec` 块；单篇不超过 400 行 |
 | 运维命令名 | `command_names.rs` | 命令清单从代码静态提取，不运行应用 binary：`crates/`（`crates/smoke` 除外）、`capabilities/`、`plugins/` 生产代码里 `#[command(name = "..")]` 的路径与 `destructive` 标记，`crates/kxed/src/app/cli/` 里内建命令的 `path: &[..]`，以及常量 `RESERVED_ROOTS`（`serve`、`help`）与 `CONFIG_CHECK`。`CHANGELOG.md`、`docs/UPGRADING.md` 与 `docs/verification/` 以外的 Markdown 里，行内代码与 `bash`、`sh`、`console` 代码块中 `./app ` 或 `cargo run -- ` 之后连续的小写 kebab-case 词必须以一条命令开头（其后的词是位置参数），或整体是某条命令的前缀（命令组）；`examples/` 声明的命令与文档自己 `rust` 代码块里声明的命令也算存在，后面直接是选项或 `<占位符>` 的调用不检查。`docs/guide/09-commands.md` 与英文版里表头首格是「命令」或 `Command` 的表，第一列的行内代码合起来与编进 binary 的命令逐条相同，多写、漏写、写错都失败。`docs/SPEC.md`「破坏性命令（..）」括号里的行内代码与带 `destructive` 标记的命令逐条相同 |
 | 故障矩阵 | `fault_matrix.rs` | `docs/FAULT-MATRIX.md` 每张证据表里，表头不以「能力」「故障」「放置」开头的列是证据格（表头含「做法」的表不算证据表）。证据格只能是三种写法：以 PASS 为链接文字、链到 `docs/verification/` 下一份存在的记录；以 UNKNOWN 为链接文字、链到 `docs/KNOWN-ISSUES.md` 的行锚点；或「不适用」。行锚点是 KNOWN-ISSUES 表格单元开头的 `<a id="..."></a>`，节标题锚点不算 |
-| 验收记录的 UNKNOWN 登记 | `verification_unknowns.rs` | `docs/verification/` 下第 50 轮起的记录（日期早于 2026-10-14 的与该模块 `EXEMPT` 列出的同日旧记录豁免），节名含「未运行」的表格要有「状态」列。任何表格里，有单元以 `UNKNOWN` 开头、含 `LEAK` 或「来源未定」的行要链到 `docs/KNOWN-ISSUES.md` 的行锚点；有单元以 `FAIL` 开头且不含 `-> PASS` 的行链到行锚点或修好它的后续记录。之后补跑通过的项写成 `UNKNOWN -> PASS`，并链到补跑的那份记录 |
+| 验收记录的 UNKNOWN 登记 | `verification_unknowns.rs` | `docs/verification/` 下第 50 轮起的记录（日期早于 2026-10-14 的与该模块 `EXEMPT` 列出的同日旧记录豁免），节名含「未运行」的表格要有「状态」列。任何表格里，有单元以 `UNKNOWN` 开头、含 `LEAK` 或「来源未定」的行要链到 `docs/KNOWN-ISSUES.md` 的行锚点；有单元以 `FAIL` 开头且不含 `-> PASS` 的行链到行锚点或修好它的后续记录；以 `FAIL` 开头、含 `-> PASS` 的行要在反引号里写出修复提交的短哈希，或链到后续记录、行锚点，只写归因的行不放行。之后补跑通过的项写成 `UNKNOWN -> PASS`，并链到补跑的那份记录 |
 | 已知问题行锚点 | `known_issues.rs` | `docs/KNOWN-ISSUES.md` 的每个表格行都要有 `<a id="..."></a>` 行锚点，同一个 id 不能出现在两行，也不能与标题锚点重名；故障矩阵与验收记录只认行锚点 |
 | 规则表 | `rule_tables.rs` | 本表的「规则模块」列、`docs/README.md` 规则定位表的「源文件」列与 `registry.rs` 的 `RULES` 清单，各自列出的文件名合起来必须等于 `tools/xtask/src/docs_check/` 下的规则模块，缺一个或多一个都失败；`mod.rs`、`tests.rs`、以 `_tests.rs` 结尾的用例与下一段的共用工具不算规则模块 |
 
@@ -267,22 +267,22 @@ example check、`guide-check`、`smoke-build` 与三个 smoke 都用 default fea
 
 门禁里最贵的是 `--all-features` 的 clippy、test-build 与 test，以及 default features 的 example check 与 `guide-check`。同一轮工作里它们只跑一次：接线阶段只跑 `cargo check`，完整门禁放在最后一次性执行，中间不要提前跑一遍再被后续改动作废。失败后用 `cargo xtask gate --from <step>` 续跑，不要重新执行整条。
 
-下表是各步的典型耗时，取自 2026-10-03 在 Apple M5 Max（18 核）上三次 gate 的 `--- gate summary ---` 行。三次都是增量构建：`target/` 里已有上一轮的产物，只重编改动过的 crate。新克隆或依赖升级后的首次构建要慢得多，不适用这张表。`fuzz-check` 与 `manifest-check` 在这三次运行之后才加入 gate，没有 summary 计时：`fuzz-check` 的锁核对约 0.5 秒，之后的 nightly `cargo check` 首次要编译整个 fuzz 依赖图，增量耗时未计时；`manifest-check` 只读一次 `cargo metadata`，与锁核对同一量级；`clippy-default` 也是之后加入的，尚无计时。
+下表是各步的典型耗时，都是 Apple M5 Max（18 核）上的增量构建：`target/` 里已有上一轮的产物，只重编改动过的 crate。新克隆或依赖升级后的首次构建要慢得多，不适用这张表。标「第 54 轮」的取自 [第 54 轮记录](docs/verification/2026-10-15-be9c220c-r54.md#结果)（`608d507a` 与 `be9c220c` 上的运行，同一步两次计时时取较长的一次），`examples` 取自 [2026-10-09 `2e23ac7e` 的 gate](docs/verification/2026-10-09-2e23ac7e-refactor-gate-rounds.md#门禁)，其余取自 2026-10-03 三次 gate 的 `--- gate summary ---` 行。`manifest-check` 只读一次 `cargo metadata`，没有单独计时。
 
 | 步骤 | 耗时 | 步骤 | 耗时 |
 |---|---:|---|---:|
-| `msrv` | 1s 以内 | `doctest` | 9s |
-| `fmt` | 2s | `examples-and-guides` | 244s（`examples` 28s，`guide-check` 244s，取自 [2026-10-09 `2e23ac7e` 的 gate](docs/verification/2026-10-09-2e23ac7e-refactor-gate-rounds.md#门禁)） |
+| `msrv` | 1s 以内 | `doctest` | 48s（第 54 轮） |
+| `fmt` | 2s | `examples-and-guides` | 251s（`examples` 28s，`guide-check` 251s，第 54 轮） |
 | `xtask-test` | 6s | `browser-check` | 1s |
 | `code-shape` | 1s 以内 | `browser-test` | 1s |
 | `manifest-check` | 1s 以内 | `browser-bundle` | 1s 以内 |
-| `docs-check` | 42s（取自 [2026-10-12 `d6784d5e` 的 gate](docs/verification/2026-10-12-d6784d5e-verify-all.md)） | `browser-assets-clean` | 1s 以内 |
-| `advisory` | 5s | `smoke-build` | 62s |
-| `fuzz-check` | 未计时 | `cluster-smokes` | 18-19s（`task-cluster-smoke` 最长） |
-| `clippy` | 20s | `browser-regression` | 14s |
-| `clippy-default` | 未计时 | 合计 | 约 8 分半（不含 `clippy-default`） |
+| `docs-check` | 50s（第 54 轮） | `browser-assets-clean` | 1s 以内 |
+| `advisory` | 9s（第 54 轮） | `smoke-build` | 100s（第 54 轮） |
+| `fuzz-check` | 15s（第 54 轮） | `cluster-smokes` | 26s（`task-cluster-smoke` 最长，第 54 轮） |
+| `clippy` | 20s | `browser-regression` | 26s（第 54 轮） |
+| `clippy-default` | 21s（第 54 轮） | 合计 | 约 12 分钟 |
 | `test-build` | 44s | | |
-| `test` | 56-64s | | |
+| `test` | 93s（第 54 轮） | | |
 
 `target/` 是可重建缓存。仓库只用一个 `target/`，另有 `target/guide-check/cargo-target`、`target/package-consumers/target` 两个独立 workspace 的构建目录与 nightly 的 `fuzz/target`；guide-check、package-consumers 与 `readme-consumer` 以 `CARGO_INCREMENTAL=0` 构建，不积累 incremental 缓存。cargo 不回收旧产物，升级 `rust-toolchain.toml` 后或占用过大时直接 `cargo clean`（或只删 `target/debug/incremental`），接受一次全量重编。临时实验与 worktree 不新建 `CARGO_TARGET_DIR`：每个 worktree 用自己的默认 `target/`，删除 worktree 时一并删除。
 
@@ -296,7 +296,13 @@ cargo audit --deny warnings --file <target>/advisory/third-party.lock
 
 第三条审计 `third_party/` 的补丁副本：它们以 path 包进入依赖图，lockfile 里没有 registry source，`cargo audit` 会跳过，所以 xtask 按补丁的上游名与版本合成一份只含 crates.io source 的 lockfile 写到 `target/advisory/third-party.lock`。三次审计都不带 `--ignore`；`--deny warnings` 让 unmaintained、unsound 与 yanked 和 vulnerability 一样判 `FAIL`。依据与处置清单见 [`SECURITY.md`](SECURITY.md)。
 
-`fuzz-check` 紧跟 `advisory`，运行 `cargo xtask fuzz check`，分两部分。第一部分核对锁：根锁与 fuzz 锁各跑一次 `cargo metadata --locked --all-features` 并做子集比对，耗时约 0.5 秒。同名包落在同一 semver 兼容段（1.x 看 major，0.y 看 minor，0.0.z 看 patch）时，版本与 source 都必须与根锁一致；根锁里没有同兼容段的包算 fuzz 独有，放行。第二部分在 `fuzz/rust-toolchain.toml` 的 nightly 上运行 `cargo check --locked --manifest-path fuzz/Cargo.toml --bins --tests`，产物在 `fuzz/target`，编译全部 fuzz target 与 `fuzz/tests` 的种子、回归测试，被测 crate 改了解码入口而 harness 没跟上时在这一步失败；它不运行 libFuzzer，也不执行种子与回归样本，这两项由 `cargo xtask fuzz run` 与 `replay` 完成。这个 nightly 由 gate 的前置工具检查核对，缺失时按 [前置工具](#前置工具) 表的安装命令补装。gate 的 `fmt` 步是 `cargo fmt --all`，不覆盖被 exclude 的 `fuzz/`，改 fuzz crate 时另跑 `cargo fmt --manifest-path fuzz/Cargo.toml -- --check`。
+`fuzz-check` 紧跟 `advisory`，运行 `cargo xtask fuzz check`，分三部分。第一部分核对锁：根锁与 fuzz 锁各跑一次 `cargo metadata --locked --all-features` 并做子集比对，耗时约 0.5 秒。同名包落在同一 semver 兼容段（1.x 看 major，0.y 看 minor，0.0.z 看 patch）时，版本与 source 都必须与根锁一致；根锁里没有同兼容段的包算 fuzz 独有，放行。
+
+第二部分按本机平台读 fuzz workspace 的依赖图（`cargo metadata --filter-platform <host>`），从 `kxed-fuzz` 沿普通依赖边走到的包里，lib 声明了 cdylib 的报 FAIL：`cargo fuzz` 给依赖也加 sancov 插桩，cdylib 链接时缺 libFuzzer 运行时符号，全部 target 都编译失败，`be9c220c` 之前 `object_store` 的 `aws` feature 带进的 `crc-fast` 就是这样。
+
+第三部分在 `fuzz/rust-toolchain.toml` 的 nightly 上运行 `cargo check --locked --manifest-path fuzz/Cargo.toml --bins --tests`，产物在 `fuzz/target`，类型检查全部 fuzz target 与 `fuzz/tests` 的种子、回归测试，被测 crate 改了解码入口而 harness 没跟上时在这一步失败。`cargo check` 不链接，cdylib 之外的链接失败（例如缺系统库）要到 `cargo xtask fuzz replay` 或 `run` 才暴露；它也不运行 libFuzzer、不执行种子与回归样本，这两项由 `cargo xtask fuzz run` 与 `replay` 完成。
+
+这个 nightly 由 gate 的前置工具检查核对，缺失时按 [前置工具](#前置工具) 表的安装命令补装。gate 的 `fmt` 步是 `cargo fmt --all`，不覆盖被 exclude 的 `fuzz/`，改 fuzz crate 时另跑 `cargo fmt --manifest-path fuzz/Cargo.toml -- --check`。
 
 ### Fuzz
 
