@@ -17,6 +17,7 @@ pub(super) struct Arguments {
     pub retry: Option<Retry>,
     pub exclusive: Option<Exclusive>,
     pub unique: Option<Exclusive>,
+    pub unique_until: Option<UniqueUntil>,
     pub rate: Option<Rate>,
     pub global_concurrency: Option<u32>,
 }
@@ -45,6 +46,21 @@ impl Retry {
         match self {
             Self::None => "none",
             Self::AtLeastOnce => "at_least_once",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum UniqueUntil {
+    Started,
+    Finished,
+}
+
+impl UniqueUntil {
+    pub(super) fn variant(self) -> &'static str {
+        match self {
+            Self::Started => "UntilStarted",
+            Self::Finished => "UntilFinished",
         }
     }
 }
@@ -101,6 +117,9 @@ pub(super) fn parse_arguments(attr: TokenStream) -> syn::Result<Arguments> {
         } else if meta.path.is_ident("unique") {
             let value = parse_template(meta.value()?.parse()?, UNIQUE_FORM)?;
             set_once("task", &mut arguments.unique, value, &meta)
+        } else if meta.path.is_ident("unique_until") {
+            let value = parse_unique_until(meta.value()?.parse()?)?;
+            set_once("task", &mut arguments.unique_until, value, &meta)
         } else if meta.path.is_ident("rate") {
             let value = parse_rate(meta.value()?.parse()?)?;
             set_once("task", &mut arguments.rate, value, &meta)
@@ -120,11 +139,29 @@ pub(super) fn parse_arguments(attr: TokenStream) -> syn::Result<Arguments> {
         } else if is_removed_argument(&meta) {
             Err(removed_argument("task", &meta))
         } else {
-            Err(meta.error("unsupported #[task] argument; expected name, aliases, max_input, max_result, dead_letter, priority, queue, retry, exclusive, unique, rate or global_concurrency"))
+            Err(meta.error("unsupported #[task] argument; expected name, aliases, max_input, max_result, dead_letter, priority, queue, retry, exclusive, unique, unique_until, rate or global_concurrency"))
         }
     });
     syn::parse::Parser::parse(parser, attr)?;
+    if arguments.unique_until.is_some() && arguments.unique.is_none() {
+        return Err(syn::Error::new(
+            proc_macro2::Span::call_site(),
+            "#[task] unique_until applies to the declared unique key; write unique = \"order:{order_id}\", unique_until = \"started\", or use .unique_until_started(..) at the submit site",
+        ));
+    }
     Ok(arguments)
+}
+
+/// 只给两档；缺省 `finished` 与 Laravel 的 `ShouldBeUnique` 一致，`started` 对应 `ShouldBeUniqueUntilProcessing`。
+pub(super) fn parse_unique_until(value: LitStr) -> syn::Result<UniqueUntil> {
+    match value.value().as_str() {
+        "started" => Ok(UniqueUntil::Started),
+        "finished" => Ok(UniqueUntil::Finished),
+        _ => Err(syn::Error::new_spanned(
+            value,
+            "task unique_until must be started or finished; write unique_until = \"started\"",
+        )),
+    }
 }
 
 /// 开关参数只写名字，不带 `= value`。

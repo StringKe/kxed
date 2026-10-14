@@ -90,15 +90,28 @@ impl TestRequest {
         self.with(|builder| builder.bearer_auth(token))
     }
 
+    pub fn with_basic_auth(self, username: &str, password: &str) -> Self {
+        self.with(|builder| builder.basic_auth(username, Some(password)))
+    }
+
+    pub fn query<T: Serialize + ?Sized>(self, query: &T) -> Self {
+        self.with(|builder| builder.query(query))
+    }
+
     pub fn json(self, body: &impl Serialize) -> Self {
         self.with(|builder| builder.json(body))
+    }
+
+    /// 表单请求体，`Content-Type: application/x-www-form-urlencoded`。
+    pub fn form<T: Serialize + ?Sized>(self, body: &T) -> Self {
+        self.with(|builder| builder.form(body))
     }
 
     pub fn body(self, body: impl Into<reqwest::Body>) -> Self {
         self.with(|builder| builder.body(body))
     }
 
-    /// 上面没有列出的 `reqwest` 选项（单请求超时、basic auth 等）在这里直接改底层 builder；查询串直接写进 path。
+    /// 上面没有列出的 `reqwest` 选项（如单请求超时）在这里直接改底层 builder。
     pub fn with(self, change: impl FnOnce(RequestBuilder) -> RequestBuilder) -> Self {
         Self {
             builder: change(self.builder),

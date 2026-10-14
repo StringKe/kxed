@@ -13,7 +13,7 @@ use kxed::prelude::*;
 mod note {
     use kxed::plugins::seaorm::sea_orm::{self, entity::prelude::*};
 
-    #[kxed::tenant(column = "tenant_id")]
+    #[kxed::tenant]
     #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
     #[sea_orm(table_name = "tenant_notes")]
     pub struct Model {

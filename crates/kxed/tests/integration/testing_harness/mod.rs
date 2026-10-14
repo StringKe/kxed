@@ -1,5 +1,6 @@
 #[cfg(feature = "auth")]
 mod auth;
+mod request;
 mod response;
 #[cfg(all(feature = "auth-session", feature = "security"))]
 mod session;

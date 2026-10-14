@@ -274,6 +274,7 @@
 - webhook 去重：`Cache::first_delivery(&hook)` 删除，改为 `Cache::once(&hook, future)`，处理成功才保留去重键，`future` 返回 `Err`、panic 或请求被取消时自动撤销，对方原样重投会再处理；webhook 签名格式改由 `WebhookSource::SCHEME` 声明（缺省 `Kxed`），配置 `webhooks.<name>.scheme` 变为可选，写了与 `SCHEME` 不同时请求返回 500 `webhook_scheme_mismatch`。见 [webhook-once](docs/UPGRADING.md#webhook-once)。
 - `TaskIdentity` 只在框架解 Task 与 Resident payload 时能反序列化，请求体、Event payload 与应用自己的解码里出现它都解码失败，兼作 `Json<..>` 请求体的 Task 结构体不再能让客户端自报身份。见 [task-identity-payload-only](docs/UPGRADING.md#task-identity-payload-only)。
 - JSON 两步登录：challenge 绑定签发时的安全戳，`verify` 发现账户改过密码、停用或删除时返回 401 `login_challenge_invalid`，`into_principal()` 带回这个戳；第二步失败按 `SECOND_FACTOR_QUOTA` 自动计数（满额 429 `rate_limited`）；`SecondFactorAccounts` 新增必需方法 `security_stamp`，`TwoFactorLogin::new` 增加 `RateLimiter` 参数，`kxed-plugin-auth` 依赖 `kxed-plugin-security`。见 [second-factor-security-stamp](docs/UPGRADING.md#second-factor-security-stamp)。
+- Task 提交处的唯一键改为 `.unique(key)`（挡到结束）与 `.unique_until_started(key)`（挡到开始执行），双参数的 `.unique(key, UniquePolicy)` 删除；声明处新增 `#[task(unique = "..", unique_until = "started")]`，`TaskSpec` 新增带缺省值的常量 `UNIQUE_POLICY`。见 [task-unique-method](docs/UPGRADING.md#task-unique-method)。
 
 ### 新增
 
@@ -538,6 +539,8 @@
 - 服务进程启动后扫描 `kxed.event.durable` 死信，本 binary 找不回订阅者时按（订阅者, Event）分组告警，新增 gauge `kxed_event_durable_handler_missing`，见 [SPEC 的 durable 投递记录](docs/SPEC.md)。
 - `ctx.tasks()?`（`AppCtxTasks`）、`ctx.livecell()?`（`AppCtxLivecell`）与 `ctx.authorization()?`（`AppCtxAuthorization`）访问器，取代 `ctx.require_state::<TaskService | LivecellRuntime | AuthorizationService>()`；`TaskService::maintenance_updates()`。
 - notify 死信保留期 `notify.dead_letter_retention`（缺省 7d，`1m..=365d`），服务进程的 relay 每分钟分批删除到期死信；破坏性命令 `notify dead purge <id>... | --all [--channel]`；`NotifyStore::{purge_dead_letters, prune_dead_letters}` 与 `MAX_PURGE_IDS`。见 [Notify README](plugins/notify/README.md#命令)。
+- `#[tenant]` 不写 `column` 时取 `tenant_id` 列，`#[kxed::tenant]` 即可声明常见的租户列。
+- `kxed::testing::TestRequest` 新增 `with_basic_auth`、`query`、`form`，与出站 `HttpRequest` 同名同参。
 
 ### 变更
 

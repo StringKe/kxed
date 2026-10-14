@@ -100,7 +100,7 @@ Expected output:
 
 ## Declaration parameters and renames
 
-Every parameter of `#[task]` (`name`, `aliases`, `dead_letter`, `priority`, `queue`, `retry`, `exclusive`, `unique`, `rate`, `global_concurrency`, the limits) can be omitted; values and defaults are in [SPEC's closed types and declarations](../../SPEC.md#71-封闭类型和声明). The input and result limits default to the protocol limits, so write them only to tighten them.
+Every parameter of `#[task]` (`name`, `aliases`, `dead_letter`, `priority`, `queue`, `retry`, `exclusive`, `unique`, `unique_until`, `rate`, `global_concurrency`, the limits) can be omitted; values and defaults are in [SPEC's closed types and declarations](../../SPEC.md#71-封闭类型和声明). The input and result limits default to the protocol limits, so write them only to tighten them.
 
 Durable records find their handler by the declared `name`, which defaults to the type name. When renaming the type of a Task already in production, write `#[task(name = "WordCount")]` to pin the old name; or keep the new name and put the old one in `aliases`. The rules and the check report are in [SPEC's cross-process names and renames](../../SPEC.md#712-跨进程名字与改名).
 
@@ -119,7 +119,7 @@ use std::time::Duration;
 |---|---|
 | `.at(when)`, `.after(delay)` | Run at an absolute time or after a delay |
 | `.key(k)`, `.maybe_key(option)` | Idempotency key: resubmitting with the same key gets back the same Task; needed only when clients resend requests. Use `maybe_key` when the key comes from an optional request header; `None` sets no key |
-| `.unique(k, policy)` | Unique key: while the Task with the same key is still in the stage `policy` names, submitting again returns it instead of queueing another; `UniquePolicy::UntilFinished` blocks until it finishes, `UntilStarted` until it starts running. Overrides the declared `unique`, see [Deduplication and concurrency limits](#deduplication-and-concurrency-limits) below |
+| `.unique(k)`, `.unique_until_started(k)` | Unique key: until the Task with the same key finishes (or, with `unique_until_started`, starts running), submitting again returns it instead of queueing another. Overrides the declared `unique` and `unique_until`, see [Deduplication and concurrency limits](#deduplication-and-concurrency-limits) below |
 | `.exclusive(k, mode)` | Exclusive key: one Task per key runs at a time; with `ExclusiveMode::Queue` later ones wait, with `Skip` they end as `Cancelled`. Overrides the declared `exclusive` |
 | `.retry(policy)` | Overrides the declared retry policy; `RetryPolicy::none()` turns retries off |
 | `.timeout(d)`, `.deadline(at)` | Total execution time limit; pick one of the two |
@@ -243,8 +243,8 @@ There are three ways to deduplicate, and the concurrency limits range from one p
 | You want | Write | Laravel counterpart |
 |---|---|---|
 | A client resending the same request does not submit twice | `.key(k)` idempotency key; the same key with the same content returns the same Task | No built-in counterpart |
-| Keep a single pending Task for one piece of work; submitting again before it finishes returns it | Declare `#[task(unique = "order:{order_id}")]` or submit with `.unique(k, UniquePolicy::UntilFinished)` | `ShouldBeUnique` |
-| The same, but allow another one once it starts running | `.unique(k, UniquePolicy::UntilStarted)` | `ShouldBeUniqueUntilProcessing` |
+| Keep a single pending Task for one piece of work; submitting again before it finishes returns it | Declare `#[task(unique = "order:{order_id}")]` or submit with `.unique(k)` | `ShouldBeUnique` |
+| The same, but allow another one once it starts running | Add `unique_until = "started"` to the declaration, or submit with `.unique_until_started(k)` | `ShouldBeUniqueUntilProcessing` |
 | Tasks with the same key never run at once; later ones wait | Declare `#[task(exclusive = "account:{account_id}")]`, or submit with `.exclusive(k, ExclusiveMode::Queue)` | `WithoutOverlapping` |
 | Tasks with the same key never run at once; later ones are dropped | `.exclusive(k, ExclusiveMode::Skip)` | `WithoutOverlapping` with `dontRelease()` |
 | A rate and a running limit summed over all processes | Declare `rate = "60/1m"`, `global_concurrency = 2` | `RateLimited`, `Redis::funnel` |

@@ -3,12 +3,8 @@ use quote::ToTokens;
 use syn::parse::Parser;
 use syn::{Field, Fields, Ident, ItemStruct, LitStr, Type};
 
-/// 解析 `#[name(column = "..")]`；`default` 为 `None` 时 `column` 必填。
-pub(crate) fn argument(
-    attr: TokenStream,
-    name: &str,
-    default: Option<&str>,
-) -> syn::Result<LitStr> {
+/// 解析 `#[name(column = "..")]`，不写时取 `default`。
+pub(crate) fn argument(attr: TokenStream, name: &str, default: &str) -> syn::Result<LitStr> {
     let mut column = None;
     let parser = syn::meta::parser(|meta| {
         if !meta.path.is_ident("column") {
@@ -26,14 +22,7 @@ pub(crate) fn argument(
         Ok(())
     });
     parser.parse2(attr)?;
-    match (column, default) {
-        (Some(column), _) => Ok(column),
-        (None, Some(default)) => Ok(LitStr::new(default, Span::call_site())),
-        (None, None) => Err(syn::Error::new(
-            Span::call_site(),
-            format!("#[{name}] requires `column = \"<model field>\"`"),
-        )),
-    }
+    Ok(column.unwrap_or_else(|| LitStr::new(default, Span::call_site())))
 }
 
 pub(crate) fn field<'a>(
@@ -55,7 +44,7 @@ pub(crate) fn field<'a>(
         .ok_or_else(|| {
             syn::Error::new(
                 column.span(),
-                format!("#[{name}] column `{wanted}` is not a field of this model"),
+                format!("#[{name}] column `{wanted}` is not a field of this model; name the field with #[{name}(column = \"<model field>\")]"),
             )
         })
 }

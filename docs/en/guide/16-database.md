@@ -332,7 +332,7 @@ Expected output:
 | `$request->validate([...])` | `#[garde(..)]` rules on the request body type, with the parameter written as `Valid<Json<T>>` |
 | API Resource | a `#[derive(Serialize)]` struct such as `NoteView` that outputs only the fields meant to be public |
 | `Route::prefix('admin')->middleware(..)->group(..)` | `group("/admin", \|admin\| { admin.layer(require_role("editor")) .. })` |
-| A global scope on `tenant_id` (such as a `BelongsToTenant` trait) | `#[kxed::tenant(column = "tenant_id")]` on the entity; read with `Entity::find(&ctx)?`, write with `model.insert(&ctx, &*db)`, `update`, `delete`; leaving out the tenant does not compile |
+| A global scope on `tenant_id` (such as a `BelongsToTenant` trait) | `#[kxed::tenant]` on the entity (the tenant column defaults to `tenant_id`); read with `Entity::find(&ctx)?`, write with `model.insert(&ctx, &*db)`, `update`, `delete`; leaving out the tenant does not compile |
 | `DB::transaction(fn, 3)` | `ctx.transaction(3, \|txn\| async move { .. })`, replayed as a whole on conflict |
 | `DB::connection('analytics')` | `ctx.db_of("analytics")?` |
 | Optimistic locking (a version column, so concurrent edits do not overwrite each other) | `#[kxed::lock_version]` on the entity and `model.update_checked(&*db)` for the update, `model.update_checked(&ctx, &*db)` on a tenant entity; a stale version returns 409 `stale_record`; these three rows are in [Transactions, a second database and optimistic locking](#transactions-a-second-database-and-optimistic-locking) |
@@ -369,7 +369,7 @@ The roles come from `Roles` in `src/auth.rs`: it implements `GuardAccess`, retur
 
 ## Isolating data by tenant
 
-When several tenants share the `notes` table, put `#[kxed::tenant(column = "tenant_id")]` on the entity. From then on every query and write on it takes the tenant first: `note::Entity::find(&ctx)?`, `note::Entity::find_by_id(&ctx, id)?`, `model.insert(&ctx, &*db)`, `model.update(&ctx, &*db)`, `model.delete(&ctx, &*db)`; forgetting it does not compile. The tenant comes from `Identity::tenant()` of the signed-in identity, so a `tenant_id` in the request body is overwritten; rows of another tenant are not found, and updating or deleting them is 404.
+When several tenants share the `notes` table, put `#[kxed::tenant]` on the entity (it takes the `tenant_id` column). From then on every query and write on it takes the tenant first: `note::Entity::find(&ctx)?`, `note::Entity::find_by_id(&ctx, id)?`, `model.insert(&ctx, &*db)`, `model.update(&ctx, &*db)`, `model.delete(&ctx, &*db)`; forgetting it does not compile. The tenant comes from `Identity::tenant()` of the signed-in identity, so a `tenant_id` in the request body is overwritten; rows of another tenant are not found, and updating or deleting them is 404.
 
 A route group shaped like `/tenants/{tenant}/notes` also takes `tenant_route("tenant")`: a tenant in the path that differs from the identity is 403 `tenant_mismatch`. The list of calls that carry no tenant condition, and the usage inside a Task, are in the [SeaORM plugin](../../../plugins/seaorm/README.md#多租户作用域).
 
@@ -380,6 +380,8 @@ A route group shaped like `/tenants/{tenant}/notes` also takes `tenant_route("te
 A second database, such as a reporting database, goes under `database.connections.<name>`; a handler takes its pool with `ctx.db_of("analytics")?`, and a name that is not configured is 500 `database_connection_unknown`. A replayed transaction on it is `kxed::plugins::seaorm::transaction(&*ctx.db_of("analytics")?, 3, work)`; see [具名连接](../../../plugins/seaorm/README.md#具名连接).
 
 For concurrent edits of one record, add `#[kxed::lock_version]` and a `lock_version: i64` column to the entity, send the read version along with the form, and update with the generated `model.update_checked(&*db)` on submit: a stale version returns 409 `stale_record` and writes nothing, and the client reads the record again and resubmits. When the entity also has `#[kxed::tenant]`, the method is `model.update_checked(&ctx, &*db)`; like `insert` and `update`, leaving out the tenant does not compile, and a row of another tenant gets 409 as well. The rules are in [乐观锁](../../../plugins/seaorm/README.md#乐观锁), and the three calls of this section run with tests in the [plugin-stack example](../../../examples/plugin-stack/README.md#审计业务表).
+
+The plugin-stack example depends on each plugin crate directly, so it writes `#[kxed_plugin_seaorm::lock_version]` and `kxed_plugin_seaorm::AppCtxDatabase`; an application that depends only on the facade writes `#[kxed::lock_version]` and `kxed::plugins::seaorm::AppCtxDatabase`, the same implementation.
 
 ## Demo data and test data
 

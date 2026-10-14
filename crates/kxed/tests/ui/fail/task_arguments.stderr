@@ -32,7 +32,7 @@ error: duplicate #[task] argument `max_input`; keep a single `max_input = ..`
 51 | #[task(max_input = 64, max_input = 128)]
    |                        ^^^^^^^^^^^^^^^
 
-error: unsupported #[task] argument; expected name, aliases, max_input, max_result, dead_letter, priority, queue, retry, exclusive, unique, rate or global_concurrency
+error: unsupported #[task] argument; expected name, aliases, max_input, max_result, dead_letter, priority, queue, retry, exclusive, unique, unique_until, rate or global_concurrency
   --> tests/ui/fail/task_arguments.rs:61:8
    |
 61 | #[task(retries = 3)]

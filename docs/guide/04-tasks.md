@@ -100,7 +100,7 @@ curl --fail -H 'content-type: application/json' -d '{"text":"one two three"}' ht
 
 ## 声明参数与改名
 
-`#[task]` 的参数（`name`、`aliases`、`dead_letter`、`priority`、`queue`、`retry`、`exclusive`、`unique`、`rate`、`global_concurrency`、上限）全部可以省略，取值与缺省见 [SPEC 的封闭类型和声明](../SPEC.md#71-封闭类型和声明)。输入与结果上限缺省取协议上限，只在要收紧时才写。
+`#[task]` 的参数（`name`、`aliases`、`dead_letter`、`priority`、`queue`、`retry`、`exclusive`、`unique`、`unique_until`、`rate`、`global_concurrency`、上限）全部可以省略，取值与缺省见 [SPEC 的封闭类型和声明](../SPEC.md#71-封闭类型和声明)。输入与结果上限缺省取协议上限，只在要收紧时才写。
 
 持久记录按声明的 `name` 找回 handler，缺省是类型名。改已上线 Task 的类型名时写 `#[task(name = "WordCount")]` 固定旧名；也可以保留新名，把旧名写进 `aliases`。规则与预检报告见 [SPEC 的跨进程名字与改名](../SPEC.md#712-跨进程名字与改名)。
 
@@ -119,7 +119,7 @@ use std::time::Duration;
 |---|---|
 | `.at(when)`、`.after(delay)` | 在绝对时刻或一段延时后执行 |
 | `.key(k)`、`.maybe_key(option)` | 幂等键：同键重提拿回同一个 Task，客户端会重发请求时才需要；键来自可选的请求头时用 `maybe_key`，`None` 等于不设键 |
-| `.unique(k, policy)` | 唯一键：同一个 Task 同键的那一条还在 `policy` 的阶段内时，再提交拿回它、不重复入队；`UniquePolicy::UntilFinished` 挡到它结束，`UntilStarted` 挡到它开始执行。覆盖声明里的 `unique`，见下文[去重与并发限制](#去重与并发限制) |
+| `.unique(k)`、`.unique_until_started(k)` | 唯一键：同一个 Task 同键的那一条结束前（`unique_until_started` 是开始执行前）再提交拿回它、不重复入队。覆盖声明里的 `unique` 与 `unique_until`，见下文[去重与并发限制](#去重与并发限制) |
 | `.exclusive(k, mode)` | 互斥键：同键同一时刻只执行一条，`ExclusiveMode::Queue` 的后来者排队，`Skip` 的后来者以 `Cancelled` 结束；覆盖声明里的 `exclusive` |
 | `.retry(policy)` | 覆盖声明的重试策略，`RetryPolicy::none()` 关闭重试 |
 | `.timeout(d)`、`.deadline(at)` | 总执行时限，两者二选一 |
@@ -243,8 +243,8 @@ ctx.submit(ImportOrders { batch })
 | 要做的事 | 写法 | Laravel 对应 |
 |---|---|---|
 | 客户端重发同一个请求时不重复提交 | `.key(k)` 幂等键，同键同内容拿回同一个 Task | 无内置对应 |
-| 同一件事只保留一条待执行，结束前再提交拿回它 | 声明 `#[task(unique = "order:{order_id}")]` 或提交处 `.unique(k, UniquePolicy::UntilFinished)` | `ShouldBeUnique` |
-| 同上，但开始执行后就允许再排一条 | `.unique(k, UniquePolicy::UntilStarted)` | `ShouldBeUniqueUntilProcessing` |
+| 同一件事只保留一条待执行，结束前再提交拿回它 | 声明 `#[task(unique = "order:{order_id}")]` 或提交处 `.unique(k)` | `ShouldBeUnique` |
+| 同上，但开始执行后就允许再排一条 | 声明再加 `unique_until = "started"`，或提交处 `.unique_until_started(k)` | `ShouldBeUniqueUntilProcessing` |
 | 同键不并发执行，后到的排队 | 声明 `#[task(exclusive = "account:{account_id}")]`，提交处 `.exclusive(k, ExclusiveMode::Queue)` | `WithoutOverlapping` |
 | 同键不并发执行，后到的直接丢掉 | `.exclusive(k, ExclusiveMode::Skip)` | `WithoutOverlapping` 加 `dontRelease()` |
 | 全部进程合计限速、限同时执行数 | 声明 `rate = "60/1m"`、`global_concurrency = 2` | `RateLimited`、`Redis::funnel` |

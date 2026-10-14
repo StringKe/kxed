@@ -50,7 +50,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | kind（Event） | WebSocket JSON 信封的 `kind` 字段，取 Event 的 `name`；同一个名字也是跨进程投递的身份。`kind` 的其他含义见[多义词](#kind) | [SPEC 第 7.9 节](SPEC.md#79-event) |
 | kind（wire 与 Task 存储） | 除 Event 的 `kind` 外还有两种：Fabric 帧头的 wire kind，`0..=32` 是框架保留段，全部 `#[dispatch]` 共用 33；Task 存储记录的 `kind` 列，存的是声明的 64 位 wire 键（见第三节「wire 键」），必须大于 31。两者都不由业务填写 | [Fabric 传输](FABRIC-TRANSPORT.md#哪些流量跨执行面)、[Task 存储协议](../capabilities/task/STORAGE.md) |
 | layer（中间件） | `Router::layer(..)` 挂上的 tower 或 axum 中间件，包住所在的整个范围，与写在哪一行无关。范围有三种：顶层包住全部业务 HTTP 路由，`group` 里包住这一组（含嵌套组），`get(h).layer(..)` 只包这一条路由；都不经过未匹配的请求、`fallback`、plugin 注册的路由与 WebSocket。`require_role(role)` 与 `require_permission(permission)` 是按角色、权限放行的 layer | [上手教程的路由分组与局部中间件](guide/02-http.md#路由分组与局部中间件) |
-| lock_version、stale_record | 乐观锁：实体写 `#[kxed::lock_version]` 并带 `lock_version: i64` 列，更新用 `kxed::lock_version::update_checked(&*db, model)`，提交的版本与库里不符或行已删除时 409 `stale_record`、不写入，客户端重新读取再提交。Laravel 没有内置对应 | [关系数据库的事务、第二个数据库与乐观锁](guide/16-database.md#事务第二个数据库与乐观锁)，合同见 [SeaORM plugin 的乐观锁](../plugins/seaorm/README.md#乐观锁) |
+| lock_version、stale_record | 乐观锁：实体写 `#[kxed::lock_version]` 并带 `lock_version: i64` 列，更新用宏生成的 `model.update_checked(&*db)`，`#[kxed::tenant]` 实体写 `model.update_checked(&ctx, &*db)`；提交的版本与库里不符或行已删除时 409 `stale_record`、不写入，客户端重新读取再提交。泛型函数 `kxed::lock_version::update_checked(db, model)` 不带租户条件，租户实体的泛型版本是 `kxed::tenant::update_checked_in(&ctx, db, model)`。Laravel 没有内置对应 | [关系数据库的事务、第二个数据库与乐观锁](guide/16-database.md#事务第二个数据库与乐观锁)，合同见 [SeaORM plugin 的乐观锁](../plugins/seaorm/README.md#乐观锁) |
 | Lost | Task 终态之一：执行者消失且无法恢复，或接管次数超过上限 | [SPEC 第 7.2 节](SPEC.md#72-taskidhandle状态和结果) |
 | Maintenance（维护模式） | `./app down` 写进 Task 存储共享控制行的状态：共用这份存储的全部服务进程在一个 `tasks.storage.poll_interval`（缺省 100ms）内对业务路由与 WebSocket upgrade 回 503 `maintenance`，运维端点、Task 与 Cron 照常。命令输出的 `scope` 是 `shared` 时写进共享控制行，没有打开 Task 存储时这一行在 SQL 业务库 `database.url` 的共享控制表里；两者都没有时是 `local`，状态写在工作目录的 `kxed-maintenance` 文件里，只有同一台机器、同一工作目录的进程读到，文件读写失败时 503 `maintenance_unavailable`；部署配置按多进程写（`fabric.seeds` 非空，或 `fabric.placement.expected_nodes`、`quorum` 大于 1）而没有共享存储时，`down` 与 `up` 以 69 拒绝执行，code `task_process_local`。`--secret` 给出浏览器放行口令，`./app up` 结束，对应 Laravel 的 `php artisan down`。代码里写 `ctx.tasks()?.set_maintenance(Maintenance::new()..)`，类型在 `kxed::maintenance` | [维护模式](../crates/kxed/src/protocol/http/maintenance/README.md)，命令见 [内建命令](guide/09-commands.md#内建命令) |
 | name（跨进程名字） | `#[task]`、`#[event]`、`#[dispatch]`、`#[resident]`、`#[handles]` 与 `#[on(E, durable)]` 共用的参数，进程之间与存储里按它认出声明；缺省值、重名与改名规则只在主文档维护 | [SPEC 第 7.12 节](SPEC.md#712-跨进程名字与改名) |
@@ -74,8 +74,8 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | topic | `Ws::join(topic)` 加入的命名连接组，成员只登记在连接所在进程；`broadcast(topic, event)` 投递到全部进程上加入了该 topic 的连接，尽力投递、不保证顺序 | [SPEC 第 8 节](SPEC.md#8-presencepush-和-broadcast) |
 | Uid | `kxed::net::Uid(Bytes)`：业务自定的用户标识，`Ws::bind` 绑定、`push` 寻址，`&str` 与 `String` 可直接传入；同一 uid 可以同时绑定多条连接 | [SPEC 第 8 节](SPEC.md#8-presencepush-和-broadcast) |
 | Unconfirmed（push） | `push` 的结局之一：推送已交出但没有拿到投递确认，可能已送达也可能没有，错误码 `push_unconfirmed`，HTTP 504 | [SPEC 第 8 节](SPEC.md#8-presencepush-和-broadcast) |
-| unique（唯一键）、UniquePolicy | `#[task(unique = "order:{order_id}")]` 或提交处 `.unique(key, policy)`：同一个 Task 同键的那一条还在 `policy` 的阶段内时，再提交拿回它、不重复入队。`UniquePolicy::UntilFinished`（缺省）挡到它结束，对应 Laravel 的 `ShouldBeUnique`；`UntilStarted` 挡到它开始执行，对应 `ShouldBeUniqueUntilProcessing`。与只认客户端重发的幂等键 `.key` 不同，需要持久 Task 存储 | [后台任务的去重与并发限制](guide/04-tasks.md#去重与并发限制)，合同见 [SPEC 第 7.11 节](SPEC.md#711-死信优先级与队列分组) |
 | VerifiedWebhook、WebhookSource、WebhookScheme | 入站 webhook 验签：为每个来源写一个实现 `WebhookSource` 的类型，`NAME` 选配置 `webhooks.<name>`，handler 参数写 `VerifiedWebhook<来源>`，按原始 body 校验 HMAC-SHA256 签名与时间戳，失败 403 `invalid_signature`。`WebhookSource::SCHEME` 取 `WebhookScheme`：`Stripe`、`Github`、`StandardWebhooks` 或缺省 `Kxed`。与 Identity 的 scheme 同词不同义，见[多义词](#scheme) | [认证的接收 webhook](guide/13-auth.md#接收-webhook)，格式见 [SPEC 的加密与签名](SPEC.md#加密与签名) |
+| unique（唯一键）、UniquePolicy | `#[task(unique = "order:{order_id}")]` 或提交处 `.unique(key)`：同一个 Task 同键的那一条结束前再提交拿回它、不重复入队，对应 Laravel 的 `ShouldBeUnique`。声明加 `unique_until = "started"` 或提交处写 `.unique_until_started(key)` 时只挡到它开始执行，对应 `ShouldBeUniqueUntilProcessing`；两档即 `UniquePolicy::UntilFinished` 与 `UntilStarted`。与只认客户端重发的幂等键 `.key` 不同，需要持久 Task 存储 | [后台任务的去重与并发限制](guide/04-tasks.md#去重与并发限制)，合同见 [SPEC 第 7.11 节](SPEC.md#711-死信优先级与队列分组) |
 | 持久模式 | Task 安装了共享 TaskStore 的模式：任务、计划、图与结果存在存储里，进程失效后由其他进程按租约接管 | [Task 存储协议](../capabilities/task/STORAGE.md) |
 | 持久订阅 | `#[on(E, durable)]` 的订阅者：`ctx.emit(event)` 为每个持久订阅者提交一个持久 Task，至少执行一次，再投递同一事件的其余订阅者，发布写法不用区分订阅者的种类。订阅者首参写 `&TaskCtx` 时用 `ctx.delivery_key()` 对副作用去重，发布方写 `.key(k)` 让重发不重复投递。投递记录按订阅者的 `name` 找回它 | [SPEC 第 7.9 节](SPEC.md#79-event) |
 | 投递键（delivery key） | `TaskCtx::delivery_key()`：同一条 Task 记录每次 attempt 都相同的 `IdempotencyKey`，提交时带了幂等键就取它，否则由 TaskId 派生；handler 用它对外部副作用去重 | [SPEC 第 7.4 节](SPEC.md#74-deadlineretry-和幂等) |
@@ -204,7 +204,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 前四种由调用方给出，投递键由框架按幂等键或 TaskId 给出，wire 键由声明的 `name` 派生。前三种都用来防重复，挡住的东西不同，对照表见 [后台任务的去重与并发限制](guide/04-tasks.md#去重与并发限制)。
 
 - 幂等键：提交 Task 或发布 Event 时写的 `.key(k)`，同键重提拿回同一个 Task，只认客户端重发的同一请求。条目是 `idempotency key`。
-- 唯一键：`#[task(unique = "..")]` 或 `.unique(k, policy)`，同键那一条结束（或开始执行）前再提交拿回它，不重复入队。条目是「unique（唯一键）」。
+- 唯一键：`#[task(unique = "..")]` 或 `.unique(k)`，同键那一条结束（或开始执行）前再提交拿回它，不重复入队。条目是「unique（唯一键）」。
 - 互斥键：`#[task(exclusive = "..")]` 或 `.exclusive(k, mode)`，同键同一时刻只执行一条，不挡提交。条目是「exclusive（互斥键）」。
 - 子任务键与亲和 key：`MapCtx` 提交 child 时的 `ChildKey` 与提交时的亲和 key，都是调用方的字符串，越界时各有自己的错误。条目是「key（Task）」。
 - 投递键：`TaskCtx::delivery_key()`，同一条 Task 记录每次 attempt 都相同，handler 用它对外部副作用去重。条目是「投递键（delivery key）」。
@@ -244,7 +244,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 
 - 身份的租户：`Identity::tenant()`，认证方写进身份，JWT 由 `auth.jwt.tenant_claim` 指定从哪个 claim 取。条目是「Identity（认证身份）」。
 - `CurrentTenant` 与 `tenant_route`：从身份取出租户并核对路径参数。条目是「CurrentTenant、tenant_route」。
-- `#[tenant(column = "tenant_id")]`：SeaORM 实体上的租户列声明，此后 `Entity::find(&ctx)?`、`model.insert(&ctx, &*db)` 这类读写都先传租户，自动加当前租户的条件，不带租户的 `Entity::find()` 编译失败。它是查询构造时加的条件，不是数据库的行级安全。见 [SeaORM plugin 的多租户作用域](../plugins/seaorm/README.md#多租户作用域)。
+- `#[tenant]`：SeaORM 实体上的租户列声明，列名缺省 `tenant_id`，此后 `Entity::find(&ctx)?`、`model.insert(&ctx, &*db)` 这类读写都先传租户，自动加当前租户的条件，不带租户的 `Entity::find()` 编译失败。它是查询构造时加的条件，不是数据库的行级安全。见 [SeaORM plugin 的多租户作用域](../plugins/seaorm/README.md#多租户作用域)。
 
 ### push、broadcast 与 notify
 

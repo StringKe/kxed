@@ -56,13 +56,13 @@ mod note {
     }
 }
 
-/// `#[lock_version]` 写在 `#[tenant]` 之上时同样生成带租户参数的 `update_checked`。
+/// `#[lock_version]` 写在 `#[tenant]` 之上时同样生成带租户参数的 `update_checked`；不写 `column` 的 `#[tenant]` 取 `tenant_id` 列。
 mod revision {
     use kxed_plugin_seaorm::sea_orm::{self, entity::prelude::*};
     use kxed_plugin_seaorm::tenant::TenantId;
 
     #[kxed_plugin_seaorm::lock_version(column = "revision")]
-    #[kxed_plugin_seaorm::tenant(column = "tenant_id")]
+    #[kxed_plugin_seaorm::tenant]
     #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
     #[sea_orm(table_name = "revisions")]
     pub struct Model {

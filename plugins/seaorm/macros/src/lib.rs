@@ -21,7 +21,7 @@ pub fn audit(attr: TokenStream, item: TokenStream) -> TokenStream {
         .into()
 }
 
-/// 放在 `#[derive(DeriveEntityModel)]` 之前，声明租户列（`column = "tenant_id"`，类型 `i64`、`Uuid` 或 `String`）并生成 `TenantScoped`。
+/// 放在 `#[derive(DeriveEntityModel)]` 之前，声明租户列（类型 `i64`、`Uuid` 或 `String`，`column` 缺省 `"tenant_id"`）并生成 `TenantScoped`。
 /// 另生成第一个参数是租户来源的 `Entity::find`、`find_by_id`、`ActiveModel::insert` 等同名固有方法，不带租户的写法因此编译失败；
 /// 跨租户的读写显式写 `<Entity as EntityTrait>::find()`。可以与 `#[audit]` 叠加，先后不限。
 #[proc_macro_attribute]

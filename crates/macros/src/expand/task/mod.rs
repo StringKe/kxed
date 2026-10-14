@@ -123,6 +123,10 @@ fn render(
         let method = key_method(template, quote!(unique_key));
         quote!(const UNIQUE: bool = true; #method)
     });
+    let unique_policy = arguments.unique_until.map(|until| {
+        let variant = syn::Ident::new(until.variant(), proc_macro2::Span::call_site());
+        quote!(const UNIQUE_POLICY: #private::UniquePolicy = #private::UniquePolicy::#variant;)
+    });
     let rate = arguments.rate.as_ref().map(|args::Rate { limit, window_millis }| {
         quote!(const RATE: ::core::option::Option<#private::TaskRate> = ::core::option::Option::Some(#private::TaskRate::new(#limit, ::core::time::Duration::from_millis(#window_millis)));)
     });
@@ -182,6 +186,7 @@ fn render(
             #retry
             #exclusive
             #unique
+            #unique_policy
             #rate
             #global_concurrency
             #failed_hook

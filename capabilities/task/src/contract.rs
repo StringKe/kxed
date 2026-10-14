@@ -48,6 +48,8 @@ pub trait TaskSpec: Serialize + DeserializeOwned + Send + Sync + 'static {
     /// `#[task(unique = ..)]` 与 `#[task(exclusive = ..)]` 置为 true，显式内存模式据此在注册时拒绝；手写 `TaskSpec` 时自己设置。
     #[doc(hidden)]
     const UNIQUE: bool = false;
+    /// 声明的唯一键挡到哪个阶段，`#[task(unique = "..", unique_until = "started")]` 改为 `UntilStarted`。
+    const UNIQUE_POLICY: crate::UniquePolicy = crate::UniquePolicy::UntilFinished;
     #[doc(hidden)]
     const EXCLUSIVE: bool = false;
 
@@ -72,7 +74,7 @@ pub trait TaskSpec: Serialize + DeserializeOwned + Send + Sync + 'static {
     }
 
     /// 这个实例的唯一键：同名 Task 同键的记录还没结束时再次提交不入队，`.await` 返回那一条的 handle。
-    /// `#[task(unique = "order:{order_id}")]` 生成它，提交处的 `.unique(..)` 覆盖它并可改为 `UniquePolicy::UntilStarted`；需要持久 Task 存储。
+    /// `#[task(unique = "order:{order_id}")]` 生成它，提交处的 `.unique(..)` 与 `.unique_until_started(..)` 覆盖它；需要持久 Task 存储。
     fn unique_key(&self) -> Option<String> {
         None
     }

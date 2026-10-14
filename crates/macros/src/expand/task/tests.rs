@@ -1,4 +1,7 @@
-use super::args::{parse_exclusive, parse_template, Exclusive, EXCLUSIVE_FORM, UNIQUE_FORM};
+use super::args::{
+    parse_exclusive, parse_template, parse_unique_until, Exclusive, UniqueUntil, EXCLUSIVE_FORM,
+    UNIQUE_FORM,
+};
 use super::signature::inspect;
 use proc_macro2::Span;
 use syn::{parse_quote, ItemImpl, LitStr};
@@ -52,6 +55,15 @@ fn unique_templates_share_the_key_rules_and_name_their_own_form() {
     let error = template("order: {order_id}").err().unwrap().to_string();
     assert_eq!(error, UNIQUE_FORM);
     assert!(error.contains("unique = \"order:{order_id}\""));
+}
+
+#[test]
+fn unique_until_takes_started_or_finished() {
+    let until = |text: &str| parse_unique_until(LitStr::new(text, Span::call_site()));
+    assert_eq!(until("started").unwrap(), UniqueUntil::Started);
+    assert_eq!(until("finished").unwrap().variant(), "UntilFinished");
+    let error = until("processing").err().unwrap().to_string();
+    assert!(error.contains("unique_until = \"started\""), "{error}");
 }
 
 #[test]

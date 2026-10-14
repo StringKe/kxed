@@ -1,4 +1,4 @@
-error: #[tenant] column `team_id` is not a field of this model
+error: #[tenant] column `team_id` is not a field of this model; name the field with #[tenant(column = "<model field>")]
  --> tests/ui/fail/tenant_unknown_field.rs:1:39
   |
 1 | #[kxed_plugin_seaorm::tenant(column = "team_id")]

@@ -21,7 +21,7 @@ pub(crate) fn impls(
     model: &ItemStruct,
     tenant: bool,
 ) -> syn::Result<TokenStream> {
-    let column = column::argument(attr, "lock_version", Some("lock_version"))?;
+    let column = column::argument(attr, "lock_version", "lock_version")?;
     entity::require_entity_model(model, "lock_version")?;
     let field = column::field(model, &column, "lock_version")?;
     if column::type_name(field).as_deref() != Some("i64") {

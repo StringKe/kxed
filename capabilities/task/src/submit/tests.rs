@@ -175,7 +175,7 @@ async fn chains_and_failed_hooks_need_task_storage() {
 #[tokio::test]
 async fn unique_keys_and_limits_need_task_storage() {
     use crate::{CancellationToken, TaskOptionsError, TaskRate, TaskRegistrationError};
-    use crate::{TaskService, TaskSettings, UniquePolicy};
+    use crate::{TaskService, TaskSettings};
     use std::time::Duration;
 
     #[derive(Serialize, Deserialize)]
@@ -210,11 +210,7 @@ async fn unique_keys_and_limits_need_task_storage() {
         Err(TaskSubmitError::InvalidOptions(error)) => Some(error),
         _ => None,
     };
-    let unique = |key: &str| {
-        service
-            .submit(Unawaited)
-            .unique(key, UniquePolicy::UntilStarted)
-    };
+    let unique = |key: &str| service.submit(Unawaited).unique_until_started(key);
     let needs_storage = Some(TaskOptionsError::UniqueNeedsStorage);
     assert_eq!(options(unique("order:1").await), needs_storage);
     let empty = Some(TaskOptionsError::InvalidUniqueKey);
@@ -225,6 +221,27 @@ async fn unique_keys_and_limits_need_task_storage() {
     assert_eq!(
         options(linked),
         Some(TaskOptionsError::UniqueLinkedCancellation)
+    );
+    service.shutdown().await.unwrap();
+}
+
+/// 提交处的 `.unique` 挡到结束，`.unique_until_started` 挡到开始执行，后写的覆盖先写的。
+#[tokio::test]
+async fn the_submit_site_names_the_unique_stage_with_the_method() {
+    use crate::{TaskService, TaskSettings, UniquePolicy};
+    let service = TaskService::new(TaskSettings::default()).unwrap();
+    let mut finished = service.submit(Unawaited).unique("order:1");
+    let started = service.submit(Unawaited).unique("order:1");
+    let mut started = started.unique_until_started("order:2");
+    let finished = finished.unique.take();
+    assert_eq!(
+        finished,
+        Some(("order:1".into(), UniquePolicy::UntilFinished))
+    );
+    let started = started.unique.take();
+    assert_eq!(
+        started,
+        Some(("order:2".into(), UniquePolicy::UntilStarted))
     );
     service.shutdown().await.unwrap();
 }

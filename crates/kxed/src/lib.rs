@@ -324,7 +324,8 @@ pub mod __private {
     };
     pub use kxed_task::{
         __TaskResult, MapReduceTask, MapReport, MapTask, RetryPolicy, TaskDeclaration, TaskMode,
-        TaskPriority, TaskRate, TaskSpec, DEFAULT_TASK_INPUT_BYTES, DEFAULT_TASK_RESULT_BYTES,
+        TaskPriority, TaskRate, TaskSpec, UniquePolicy, DEFAULT_TASK_INPUT_BYTES,
+        DEFAULT_TASK_RESULT_BYTES,
     };
     pub use serde as __serde;
     pub use serde_json as __serde_json;

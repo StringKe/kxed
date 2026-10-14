@@ -507,14 +507,14 @@ pub enum Relation {}
 
 ## 多租户作用域
 
-多个租户共用一张表、靠租户列区分时，用 `#[kxed_plugin_seaorm::tenant(column = "tenant_id")]` 声明租户列。实体上与 SeaORM 同名的默认写法从此都要先给租户：`Entity::find(&ctx)?`、`draft.insert(&ctx, db)`，不带租户的 `Entity::find()` 编译失败。开启任一 `seaorm-*` facade feature 时也可以写 `#[kxed::tenant(..)]`，泛型代码用的 `insert_in`、`update_in`、`delete_in` 写 `use kxed::tenant::{delete_in, insert_in, update_in};`，`E::scoped` 所在的 `TenantScoped` 随 `kxed::prelude::*` 引入。
+多个租户共用一张表、靠租户列区分时，用 `#[kxed_plugin_seaorm::tenant]` 声明租户列，列名缺省 `tenant_id`，别的列名写 `#[kxed_plugin_seaorm::tenant(column = "team_id")]`。实体上与 SeaORM 同名的默认写法从此都要先给租户：`Entity::find(&ctx)?`、`draft.insert(&ctx, db)`，不带租户的 `Entity::find()` 编译失败。开启任一 `seaorm-*` facade feature 时也可以写 `#[kxed::tenant]`，泛型代码用的 `insert_in`、`update_in`、`delete_in` 写 `use kxed::tenant::{delete_in, insert_in, update_in};`，`E::scoped` 所在的 `TenantScoped` 随 `kxed::prelude::*` 引入。
 
 ```rust
 use kxed_core::{AppCtx, AppErr};
 use kxed_plugin_seaorm::sea_orm::{self, entity::prelude::*, ActiveValue::Set};
 use kxed_plugin_seaorm::AppCtxDatabase;
 
-#[kxed_plugin_seaorm::tenant(column = "tenant_id")]
+#[kxed_plugin_seaorm::tenant]
 #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
 #[sea_orm(table_name = "orders")]
 pub struct Model {
@@ -569,7 +569,7 @@ async fn rename(ctx: AppCtx, id: i64) -> Result<(), AppErr> {
 ```rust,compile_fail,E0061
 use kxed_plugin_seaorm::sea_orm::{self, entity::prelude::*, DatabaseConnection};
 
-#[kxed_plugin_seaorm::tenant(column = "tenant_id")]
+#[kxed_plugin_seaorm::tenant]
 #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
 #[sea_orm(table_name = "orders")]
 pub struct Model {

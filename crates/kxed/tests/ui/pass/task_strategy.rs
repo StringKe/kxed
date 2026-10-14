@@ -212,14 +212,19 @@ struct Throttled {
     order_id: u64,
 }
 
-#[task(rate = "60/1m", global_concurrency = 2, unique = "order:{order_id}")]
+#[task(
+    rate = "60/1m",
+    global_concurrency = 2,
+    unique = "order:{order_id}",
+    unique_until = "started"
+)]
 impl NormalTask for Throttled {
     async fn run(self, _ctx: &TaskCtx) -> Result<(), AppErr> {
         Ok(())
     }
 }
 
-/// 限速与全局并发写成声明常量，唯一键模板按字段展开；三者都是执行策略，不进入形状指纹。
+/// 限速与全局并发写成声明常量，唯一键模板按字段展开，`unique_until` 缺省挡到结束；它们都是执行策略，不进入形状指纹。
 #[test]
 fn limit_and_unique_arguments_set_declaration_constants() {
     use kxed::task::TaskRate;
@@ -231,6 +236,10 @@ fn limit_and_unique_arguments_set_declaration_constants() {
     assert_eq!(order.as_deref(), Some("order:7"));
     assert_eq!(<Ordinary as TaskSpec>::RATE, None);
     assert_eq!(Ordinary.unique_key(), None);
+    let started = <Throttled as TaskSpec>::UNIQUE_POLICY;
+    assert_eq!(started, UniquePolicy::UntilStarted);
+    let finished = <Ordinary as TaskSpec>::UNIQUE_POLICY;
+    assert_eq!(finished, UniquePolicy::UntilFinished);
     assert_eq!(
         Throttled::__KXED_TASK_SHAPE,
         DefaultError::__KXED_TASK_SHAPE

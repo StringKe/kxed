@@ -191,7 +191,7 @@ async fn import(ctx: &AppCtx, batch: u64) -> Result<(), AppErr> {
 - 钩子记录与后继在提交时编码好，随前一环的信封持久化，前一环结算时与终态在同一次存储写入里接纳：内置 SQL 存储在同一个事务里，Redis/Valkey 在同一个脚本里。结算没有赢下（租约已失效）时一条也不写，因此每次最终失败只接纳一条钩子记录，后继不会重复也不会丢；接纳之后的执行是至少一次，handler 的外部副作用用 `TaskCtx::delivery_key()` 去重。
 - `N>1` 时钩子记录与后继是共享存储里的普通记录，由任一有执行资格的进程领取，与提交方、前一环在哪个进程执行无关；结算方崩溃时前一环由下一个 owner 接管重跑，后继随那一次结算接纳。
 - 需要持久 Task 存储：显式内存模式下注册写了 `failed` 的类型返回 `TaskRegistrationError::FailedHookRequiresDurable`，带 `.then` 或 `.catch` 的提交返回 `TaskOptionsError::ChainNeedsStorage`。后继类型要在执行进程上注册，提交时按声明校验输入上限与互斥键；自定义 `TaskStore` 要覆盖 `finish_with` 才有同一写入的保证，缺省实现先结算再逐条接纳。
-- 同一件事只保留一条待执行用唯一键 `.unique(key, UniquePolicy::UntilFinished)` 或 `#[task(unique = "..")]`：同键那一条结束前（`UntilStarted` 是开始执行前）再提交拿回它；客户端重发同一请求用幂等键 `.key(k)`，同键在保留期内一直拿回第一次的 Task；同一时刻只执行一条用 `#[task(exclusive = "..")]`，`ExclusiveMode::Skip` 丢掉执行时撞上的重复。
+- 同一件事只保留一条待执行用唯一键 `.unique(key)` 或 `#[task(unique = "..")]`：同键那一条结束前（`.unique_until_started(key)` 与 `unique_until = "started"` 是开始执行前）再提交拿回它；客户端重发同一请求用幂等键 `.key(k)`，同键在保留期内一直拿回第一次的 Task；同一时刻只执行一条用 `#[task(exclusive = "..")]`，`ExclusiveMode::Skip` 丢掉执行时撞上的重复。
 - Map 与 MapReduce root 的 `TaskHandle::progress()` 按 root id 读批次进度 `BatchProgress`（总数、是否已 seal、成功、失败、取消），任一进程读到同一份。
 
 ## 多进程下的存储位置

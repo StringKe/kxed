@@ -19,7 +19,7 @@ pub(crate) fn tenant(attr: TokenStream, item: TokenStream) -> syn::Result<TokenS
 }
 
 pub(crate) fn impls(attr: TokenStream, model: &ItemStruct) -> syn::Result<TokenStream> {
-    let column = column::argument(attr, "tenant", None)?;
+    let column = column::argument(attr, "tenant", "tenant_id")?;
     entity::require_entity_model(model, "tenant")?;
     if let Some(attr) = model.attrs.iter().find(|attr| model_ex(attr)) {
         return Err(syn::Error::new_spanned(

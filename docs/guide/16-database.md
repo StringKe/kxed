@@ -332,7 +332,7 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' -X DELETE -H "auth
 | `$request->validate([...])` | 请求体类型上写 `#[garde(..)]` 规则，参数写 `Valid<Json<T>>` |
 | API Resource | `NoteView` 这类 `#[derive(Serialize)]` struct，只输出想公开的字段 |
 | `Route::prefix('admin')->middleware(..)->group(..)` | `group("/admin", \|admin\| { admin.layer(require_role("editor")) .. })` |
-| 全局 scope 加 `tenant_id`（如 `BelongsToTenant` trait） | 实体写 `#[kxed::tenant(column = "tenant_id")]`，读 `Entity::find(&ctx)?`，写 `model.insert(&ctx, &*db)`、`update`、`delete`；漏写租户编译不过 |
+| 全局 scope 加 `tenant_id`（如 `BelongsToTenant` trait） | 实体写 `#[kxed::tenant]`（租户列缺省 `tenant_id`），读 `Entity::find(&ctx)?`，写 `model.insert(&ctx, &*db)`、`update`、`delete`；漏写租户编译不过 |
 | `DB::transaction(fn, 3)` | `ctx.transaction(3, \|txn\| async move { .. })`，冲突时整段重放 |
 | `DB::connection('analytics')` | `ctx.db_of("analytics")?` |
 | 乐观锁（版本列，并发编辑不互相覆盖） | 实体写 `#[kxed::lock_version]`，更新用 `model.update_checked(&*db)`，租户实体是 `model.update_checked(&ctx, &*db)`，版本不符返回 409 `stale_record`；这三行见 [事务、第二个数据库与乐观锁](#事务第二个数据库与乐观锁) |
@@ -369,7 +369,7 @@ handler 用 `ctx.db()?` 取连接，SeaORM 返回的 `DbErr` 直接用 `?` 转�
 
 ## 按租户隔离数据
 
-多个租户共用 `notes` 表时，在实体上写 `#[kxed::tenant(column = "tenant_id")]`。这个实体的查询和写入从此都先传租户：`note::Entity::find(&ctx)?`、`note::Entity::find_by_id(&ctx, id)?`、`model.insert(&ctx, &*db)`、`model.update(&ctx, &*db)`、`model.delete(&ctx, &*db)`，忘了传就编译不过。租户取登录身份的 `Identity::tenant()`，请求体里的 `tenant_id` 会被覆盖；别的租户的行查不到，改和删都是 404。
+多个租户共用 `notes` 表时，在实体上写 `#[kxed::tenant]`（取 `tenant_id` 列）。这个实体的查询和写入从此都先传租户：`note::Entity::find(&ctx)?`、`note::Entity::find_by_id(&ctx, id)?`、`model.insert(&ctx, &*db)`、`model.update(&ctx, &*db)`、`model.delete(&ctx, &*db)`，忘了传就编译不过。租户取登录身份的 `Identity::tenant()`，请求体里的 `tenant_id` 会被覆盖；别的租户的行查不到，改和删都是 404。
 
 路径形如 `/tenants/{tenant}/notes` 的路由组再加 `tenant_route("tenant")`，路径里的租户与身份不符时 403 `tenant_mismatch`。不带租户条件的写法清单与 Task 里的用法见 [SeaORM plugin](../../plugins/seaorm/README.md#多租户作用域)。
 
@@ -380,6 +380,8 @@ handler 用 `ctx.db()?` 取连接，SeaORM 返回的 `DbErr` 直接用 `?` 转�
 报表库这类第二个数据库写在 `database.connections.<name>` 下，handler 用 `ctx.db_of("analytics")?` 取连接池，名字没配置时是 500 `database_connection_unknown`。在它上面开重放事务写 `kxed::plugins::seaorm::transaction(&*ctx.db_of("analytics")?, 3, work)`，见 [具名连接](../../plugins/seaorm/README.md#具名连接)。
 
 并发编辑同一条记录时，实体加 `#[kxed::lock_version]` 与 `lock_version: i64` 列，表单带上读出的版本，提交时用宏生成的 `model.update_checked(&*db)`：版本不符返回 409 `stale_record`，不写入，客户端重新读取后再提交。实体同时写了 `#[kxed::tenant]` 时这个方法是 `model.update_checked(&ctx, &*db)`，与 `insert`、`update` 一样漏传租户编译不过，别的租户的行同样得到 409。规则见 [乐观锁](../../plugins/seaorm/README.md#乐观锁)，这一节的三种写法连同测试在 [plugin-stack 示例](../../examples/plugin-stack/README.md#审计业务表) 里可以直接运行。
+
+plugin-stack 示例直接依赖各个 plugin crate，写的是 `#[kxed_plugin_seaorm::lock_version]` 与 `kxed_plugin_seaorm::AppCtxDatabase`；只依赖 facade 的应用对应写 `#[kxed::lock_version]` 与 `kxed::plugins::seaorm::AppCtxDatabase`，两者是同一个实现。
 
 ## 演示数据与测试数据
 

@@ -57,7 +57,7 @@ kxed 不是以下产品：
 | 错误上报 | 内置：`App::report_errors(reporter)` 把 HTTP 5xx、被兜住的 panic、最终失败的 Task 与失败的 Event 订阅者各交成一条 `ErrorEvent`，`dont_report` 按 code 过滤，`report_sample` 抽样 | reporter 里转发到 Sentry 或告警系统；事件只带来源、code、源码位置与请求 id，不带业务 message，见 [错误上报合同](../crates/core/src/report/README.md) |
 | 测试工具 | 可选 feature 内置：facade feature `testing` 提供 `TestApp`（整个 App 跑在回环临时端口上）、`TestResponse` 断言、`acting_as` 与 `session_client` 身份、Task 提交与 Event 发布记录；同时开 `seaorm-*` 时带 `Factory` 与 `TestDatabase`，开 `http-client` 时带 `HttpFake` | 写法见 [HTTP 路由教程的自动化测试](guide/02-http.md#自动化测试) 与 [testing README](../crates/kxed/src/testing/README.md)，可运行的测试见 [full-backend](../examples/full-backend/README.md) 的 `src/tests/` |
 | 共享 cache | `CachePlugin::new()` 按 `cache.backend` 选择后端：缺省 `memory` 是进程内 Moka，`redis` 用 `RedisPlugin` 连接池上的共享 Redis（第 3.2 节）。`Cache` 句柄有 `get`、`insert`、逐 key 期限的 `insert_with_ttl`、条件写 `insert_if_absent`（Redis 为 `SET NX PX`）、原子计数 `increment`（计数不是缓存值，`get` 读不到）、`get_or_compute` 与按 JSON 编解码的 `get_or_compute_json`；读穿不做单飞，并发未命中各算一次，条件写落败的读回先写入的值，读回不到时返回自己算出的值；后端 `Unavailable` 或 `Indeterminate` 时返回算出的值、不报错 | 多进程部署设 `cache.backend = "redis"`，注册 `RedisPlugin` 并设 `redis.url`，Cache 后端对照见 [扩容指南](SCALING.md)，方法语义见 [cache README](../plugins/cache/README.md#cache-句柄) |
-| 分布式锁与跨进程互斥 | 不提供带持有者校验或 fencing token 的锁；Task 自带全集群互斥与去重 | 同一件事的 Task 同时只跑一份用互斥键 `#[task(exclusive = "..")]` 或提交处 `.exclusive(key, ExclusiveMode)`，只保留一条待执行用唯一键 `#[task(unique = "..")]` 或 `.unique(key, policy)`，两者都需要持久 Task 存储，见 [去重与并发限制](guide/04-tasks.md#去重与并发限制)；Task 之外偶发重复可以接受的场合（HTTP 防重复提交）用 Redis 后端的 `insert_if_absent(key, owner, ttl)` 作租约，租约只靠期限结束，`invalidate` 不核对持有者；正确性依赖互斥的场合用 Resident 单 owner 串行（第 9 节），或数据库唯一约束与行锁 |
+| 分布式锁与跨进程互斥 | 不提供带持有者校验或 fencing token 的锁；Task 自带全集群互斥与去重 | 同一件事的 Task 同时只跑一份用互斥键 `#[task(exclusive = "..")]` 或提交处 `.exclusive(key, ExclusiveMode)`，只保留一条待执行用唯一键 `#[task(unique = "..")]` 或 `.unique(key)`，两者都需要持久 Task 存储，见 [去重与并发限制](guide/04-tasks.md#去重与并发限制)；Task 之外偶发重复可以接受的场合（HTTP 防重复提交）用 Redis 后端的 `insert_if_absent(key, owner, ttl)` 作租约，租约只靠期限结束，`invalidate` 不核对持有者；正确性依赖互斥的场合用 Resident 单 owner 串行（第 9 节），或数据库唯一约束与行锁 |
 | 数据库连接与 ORM | 可选 feature 内置：facade feature `seaorm-postgres`、`seaorm-mysql`（同时覆盖 TiDB）或 `seaorm-sqlite` 提供 `SeaOrmPlugin`，按 `database.*` 建 SeaORM 连接池，带健康探测、只读节点检测与停机关池，`DbErr` 经 `?` 按连接、锁、冲突分类转成 `AppErr`；ORM 固定为 SeaORM，再导出为 `kxed::plugins::seaorm::sea_orm`；同时开了 `auth` 或 `session` 时，驱动 feature 一并打开认证与 session 的同名 SQL 存储；`seaorm-postgres`、`seaorm-mysql` 还打开 Task 的同名 SQL 存储（即 `task-postgres`、`task-mysql`）；没写 `tasks.storage.url` 时 Task 存储沿用这个业务库（内存 SQLite 除外），规则见 [配置参考](CONFIGURATION.md) 的 `tasks.storage.url` 行 | 注册 `SeaOrmPlugin::new()`，handler 用 `ctx.db()?` 取连接池；另有具名连接 `database.connections.<name>`（`ctx.db_of(name)?`）、冲突重放事务 `ctx.transaction(attempts, work)` 与乐观锁 `#[kxed::lock_version]`，见 [具名连接](../plugins/seaorm/README.md#具名连接)、[事务与冲突重试](../plugins/seaorm/README.md#事务与冲突重试) 与 [乐观锁](../plugins/seaorm/README.md#乐观锁)；连接串、池大小与错误分类见 [SeaORM plugin](../plugins/seaorm/README.md)，多进程的连接总数估算见同一文档 |
 | 业务表迁移 | 可选 feature 内置：facade feature `seaorm-migration` 再导出 `kxed::plugins::seaorm::sea_orm_migration`，并提供串行迁移：PostgreSQL 取事务级 advisory lock，MySQL 与 TiDB 在同一连接上 `GET_LOCK`，SQLite 用 IMMEDIATE 事务，N 个进程同时启动时只有一个执行迁移 | 注册时写 `SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new("app.migrations"))`，`start` 在发布 `DatabaseConnection` 之前迁移，失败即启动失败；不经 plugin 时对连接池调用 `migrate_serialized::<Migrator>(&db, lock)`。Fly 账户表等其他 package 提供的迁移（`SeaOrmAccountService::migrations()`）并进应用自己的 `Migrator::migrations()` 最前面，与业务表在同一把锁下执行。只有迁移前要在同一事务里执行不属于任何迁移的步骤时，才用进阶的 `SerializedMigration` 加 `SeaOrmPlugin::from_connection`：PostgreSQL 与 SQLite 上前置步骤与迁移在同一事务里原子提交，MySQL 与 TiDB 的 DDL 隐式提交，只串行、不原子，迁移要写成失败后可以重跑。各后端的边界见 [SeaORM plugin 的业务表迁移](../plugins/seaorm/README.md#业务表迁移) |
 | 审计列 | 可选 feature 内置：打开 `seaorm-postgres`、`seaorm-mysql` 或 `seaorm-sqlite` feature 后，业务表的 SeaORM 实体加 `#[audit]` 注入创建、修改与软删除的 9 个审计字段，操作者取当前请求的认证身份或 `kxed::audit::Actor`；Task、Cron、Fly 资源与认证记录的存储层按同一组列写入 | actor id 类型由 `audit.actor_id_type` 配置，列定义、操作者来源与写入规则见 [`AUDIT.md`](AUDIT.md) |
@@ -667,6 +667,7 @@ HTTP handler 需要运行时通知能力时提取 `AppCtx`；因为 axum 的 bod
 |---|---|---|
 | `AppCtx` | HTTP extractor、`#[on]` 与 `#[dispatch]` 的首参 | 带当前请求的 `RequestContext`；`#[on]` 与 `#[dispatch]` 函数体内没有请求 |
 | `Ws` | WebSocket handler 参数 | `identity()` 来自 upgrade 请求 |
+| `ChannelCtx` | 频道规则 `.channel(..)` 与 `.presence_info(..)` 回调的首参 | 订阅方连接或请求上的身份，长连接按认证记录复查 |
 | `Tcp`、`Udp` | 业务 TCP、UDP handler 参数 | 无，身份由业务协议建立 |
 | `ResidentCtx` | `activate`、`handle`、`tick`、`deactivate` 的 `&ResidentCtx` | 无 |
 | `TaskCtx`、`MapCtx`、`ReduceCtx` | Task handler 的引用参数，`#[on(E, durable)]` 订阅者可以写 `&TaskCtx` 首参 | 无，审计操作者随任务传递 |
@@ -1204,7 +1205,8 @@ pub struct CronSchedule { /* validated expression, UTC or CRON_TZ=<IANA name> */
 | `queue = "name"` | 只接受 normal（`QueueNotNormal`）；名字为 1..=64 字节的 ASCII 字母、数字、`-`、`_` 或 `.`；声明过的队列自动存在，并发取 `tasks.queues.default_concurrency`，`default` 队列除外（第 7.11 节） | `default` |
 | `retry = "at_least_once" \| "none"` | 设置 `TaskSpec::RETRY`，其他策略在提交点写 `.retry(RetryPolicy::..)`；`at_least_once` 要求错误类型实现 `CallFailure`（第 7.4 节） | `none` |
 | `exclusive = "account:{account_id}"` | 互斥键模板：非空可见 ASCII、不含空白，`{field}` 取 Task 自己的字段，`{{`、`}}` 是字面括号；模板写错时编译失败并给出改法，引用不存在的字段由 rustc 报错；提交处 `.exclusive(..)` 覆盖它，需要持久存储，语义见第 7.11 节 | 无 |
-| `unique = "order:{order_id}"` | 唯一键模板，写法与 `exclusive` 相同，生成 `TaskSpec::unique_key`，策略为 `UniquePolicy::UntilFinished`；提交处 `.unique(..)` 覆盖它，需要持久存储，语义见第 7.11 节 | 无 |
+| `unique = "order:{order_id}"` | 唯一键模板，写法与 `exclusive` 相同，生成 `TaskSpec::unique_key`；提交处 `.unique(..)` 与 `.unique_until_started(..)` 覆盖它，需要持久存储，语义见第 7.11 节 | 无 |
+| `unique_until = "started" \| "finished"` | 声明的唯一键挡到哪个阶段，设置 `TaskSpec::UNIQUE_POLICY`；必须与 `unique` 一起写 | `finished`（`UniquePolicy::UntilFinished`） |
 | `rate = "60/1m"` | 只接受 normal；`条数/窗口`，条数至少 1，窗口 1ms..=24h 的整毫秒，只写单位时按 1 个单位（`"10/s"`）；写错时编译失败并给出改法；设置 `TaskSpec::RATE`，需要持久存储，语义见第 7.11 节 | 不限速 |
 | `global_concurrency = 2` | 只接受 normal；1..=1024（`MAX_GLOBAL_CONCURRENCY`），设置 `TaskSpec::GLOBAL_CONCURRENCY`，需要持久存储，语义见第 7.11 节 | 只受本进程并发约束 |
 
@@ -1224,7 +1226,7 @@ Task trigger family 恰好包含 Now、At、After 和 Cron，但 public 类型�
 |---|---|
 | `.at(SystemTime)`、`.after(Duration)` | 延迟触发，缺省立即（Now） |
 | `.key(impl Into<String>)` | 幂等键，合法性在 `.await` 时判定（第 7.4 节） |
-| `.unique(key, UniquePolicy)` | 唯一键：同名 Task 同键的记录还挡着时不入队，`.await` 返回那一条的 handle（第 7.11 节） |
+| `.unique(key)`、`.unique_until_started(key)` | 唯一键：同名 Task 同键的记录结束前（后者是开始执行前）不入队，`.await` 返回那一条的 handle（第 7.11 节） |
 | `.retry(RetryPolicy)` | 覆盖声明的重试策略，`RetryPolicy::none()` 关闭 |
 | `.timeout(Duration)`、`.deadline(SystemTime)` | 相对执行时限或绝对 deadline，二选一；相对时限与单 attempt 期限的上限都是 24h |
 | `.priority(TaskPriority)` | 覆盖声明的优先级，不进入幂等指纹 |
@@ -1745,7 +1747,7 @@ Task 的公开错误（`TaskSubmitError`、`TaskControlError`、`ResultReadError
 
 远端信封携带调用时的 `current_actor()`，执行侧在该操作者作用域内运行函数；本机执行在同一个操作者的作用域内运行，两者写出的审计操作者相同，见 [`AUDIT.md`](AUDIT.md)。操作者是信封的固定字段，值为空时函数以 `system` 执行。信封解不开或函数名与本机注册不符时一律在 handler 前拒绝，按 `reason="decode|name|version"` 计入 `kxed_dispatch_schema_mismatch_total`，调用方得到 503 `dispatch_unavailable`（确定未执行）。参数兼容按第 7.10 节的 serde 规则判断；信封形状变化须整批替换。
 
-`#[dispatch]` 函数的首参必须是上下文 `ctx: &AppCtx`（参数名任意，函数体不读它时可写 `_`，类型路径可带前缀如 `&kxed::AppCtx`，末段必须是 `AppCtx`，类型别名不被接受）。生成的公开函数只改首参类型：它接受任何 `&impl AsRef<AppCtx>`（`AppCtx`、`Ws`、`Tcp`、`Udp`、`TaskCtx`、`MapCtx`、`ReduceCtx`、`ResidentCtx` 都可以直接传），其余参数与返回类型与声明一致，调用写 `f(&ctx, a, b)`；首参是 `impl Trait`，因此不能把函数取成 fn 指针，也不能写 turbofish。
+`#[dispatch]` 函数的首参必须是上下文 `ctx: &AppCtx`（参数名任意，函数体不读它时可写 `_`，类型路径可带前缀如 `&kxed::AppCtx`，末段必须是 `AppCtx`，类型别名不被接受）。生成的公开函数只改首参类型：它接受任何 `&impl AsRef<AppCtx>`（`AppCtx`、`Ws`、`ChannelCtx`、`Tcp`、`Udp`、`TaskCtx`、`MapCtx`、`ReduceCtx`、`ResidentCtx` 都可以直接传），其余参数与返回类型与声明一致，调用写 `f(&ctx, a, b)`；首参是 `impl Trait`，因此不能把函数取成 fn 指针，也不能写 turbofish。
 
 首参不合要求时编译失败：
 
@@ -1997,7 +1999,7 @@ dispatch 参数与 Resident 消息解不开是例外：handler 没有运行，�
 
 按键互斥：`ctx.submit(t).exclusive(key, ExclusiveMode::Queue | ExclusiveMode::Skip)`，或在声明处写 `#[task(exclusive = "account:{account_id}")]` 生成 `TaskSpec::exclusive_key`（模板只引用 Task 自己的字段，`{{`、`}}` 是字面括号），提交处的 `.exclusive(..)` 覆盖声明。同一 namespace 内同键的 Task 同一时刻至多一条持有租约在执行；`Queue` 的后来者等前一条结束，`Skip` 的后来者在轮到执行时以 `TaskStatus::Cancelled` 结束，handler 不运行。持有者崩溃后占用随租约到期让出。键是 1..=128 字节（`MAX_EXCLUSIVE_KEY_BYTES`）的可见 ASCII，不合规返回 `TaskOptionsError::InvalidExclusiveKey`（400 `task_invalid_exclusive_key`）；显式内存模式看不到其他进程在执行什么：声明了 `exclusive` 的 Task 在注册与 `config check` 预检时返回 `TaskRegistrationError::ExclusiveRequiresDurable`，提交处的 `.exclusive(..)` 返回 `TaskOptionsError::ExclusiveNeedsStorage`（500 `task_internal`）。Cron occurrence 不带互斥键，键不进入幂等指纹。
 
-唯一任务：`ctx.submit(t).unique(key, UniquePolicy::UntilFinished | UniquePolicy::UntilStarted)`，或在声明处写 `#[task(unique = "order:{order_id}")]` 生成 `TaskSpec::unique_key`（策略 `UntilFinished`），提交处的 `.unique(..)` 覆盖声明。同一 namespace 内同名 Task 同键已有记录处在挡住新提交的阶段时，这次提交不写入，`.await` 返回那一条的 `TaskHandle`；`UntilFinished` 挡到它进入终态，`UntilStarted` 只挡 `Scheduled` 与 `Queued`（含等待重试），它开始执行后可以再入队一条。判定看那一条此刻的状态，结算、取消与清理不需要另外解锁；并发的同键提交在存储里收敛到同一条，SQL 与唯一键行在同一个事务里写入，Redis/Valkey 在同一个接纳脚本里判定。
+唯一任务：`ctx.submit(t).unique(key)`（策略 `UniquePolicy::UntilFinished`）或 `.unique_until_started(key)`（`UntilStarted`），或在声明处写 `#[task(unique = "order:{order_id}")]` 生成 `TaskSpec::unique_key`，策略取 `unique_until`（缺省 `UntilFinished`），提交处的两个方法覆盖声明的键与策略。同一 namespace 内同名 Task 同键已有记录处在挡住新提交的阶段时，这次提交不写入，`.await` 返回那一条的 `TaskHandle`；`UntilFinished` 挡到它进入终态，`UntilStarted` 只挡 `Scheduled` 与 `Queued`（含等待重试），它开始执行后可以再入队一条。判定看那一条此刻的状态，结算、取消与清理不需要另外解锁；并发的同键提交在存储里收敛到同一条，SQL 与唯一键行在同一个事务里写入，Redis/Valkey 在同一个接纳脚本里判定。
 
 唯一键与幂等键 `.key(..)` 互不影响：幂等键认同一请求的重发，同键在保留期内一直返回第一次的记录；唯一键认同一件事，那一条结束后同键再提交会入队新的一条。键是 1..=256 字节（`MAX_UNIQUE_KEY_BYTES`），存储只保存它与 Task 名字派生的摘要，不合规返回 `TaskOptionsError::InvalidUniqueKey`（400 `task_invalid_unique_key`）；显式内存模式下声明了 `unique` 的 Task 在注册与 `config check` 预检时返回 `TaskRegistrationError::UniqueRequiresDurable`，提交处的 `.unique(..)` 返回 `UniqueNeedsStorage`，同时写 `.cancellation(..)` 返回 `UniqueLinkedCancellation`（都是 500 `task_internal`），因为重复提交拿回的那一条不能被这个令牌取消。`.then` 的后继、失败钩子与 Cron occurrence 不带唯一键，键不进入幂等指纹。
 

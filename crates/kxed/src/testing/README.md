@@ -30,7 +30,7 @@ app.post_json("/orders", &json!({ "name": "lamp" }))
 
 断言方法返回 `&Self`，可以连续写。断言失败时 panic，消息里有期望值、状态码和截断到 2048 字节的响应体，位置指向测试里的调用行。测试客户端不跟随重定向，3xx 原样交给断言；要看跳转后的页面，再按 `Location` 发一次请求。
 
-`TestRequest` 上有 `header`、`with_token`、`json`、`body`，与出站请求 `HttpRequest` 同名；其他 reqwest 选项（单请求超时、basic auth）用 `with(|builder| ..)` 改底层 builder。查询串直接写进 path。SSE 这类流式响应用 `send().await` 拿到未读响应体的 `reqwest::Response` 逐块读，读完后可交给 `TestResponse::read(response).await` 走同一组断言。
+`TestRequest` 上有 `header`、`with_token`、`with_basic_auth`、`query`、`json`、`form`、`body`，与出站请求 `HttpRequest` 同名同参；其他 reqwest 选项（如单请求超时）用 `with(|builder| ..)` 改底层 builder。SSE 这类流式响应用 `send().await` 拿到未读响应体的 `reqwest::Response` 逐块读，读完后可交给 `TestResponse::read(response).await` 走同一组断言。
 
 ## 以用户身份发请求
 

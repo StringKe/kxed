@@ -56,7 +56,7 @@ facade 的 `livecell` 同时选入 runtime 与 host adapter，`livecell-sdui` �
 | package README 里的写法 | 只依赖 `kxed` 时 |
 | --- | --- |
 | `kxed_plugin_<name>::X`，`<name>` 是本目录下的子目录名 | `kxed::plugins::<name>::X`，连字符换成下划线：`kxed::plugins::http_client::HttpClientPlugin`、`kxed::plugins::object_store::ObjectStorePlugin`、`kxed::plugins::notify::Notification` |
-| `kxed_plugin_seaorm::tenant`、`kxed_plugin_seaorm::audit`（模块与同名属性宏） | `kxed::tenant`、`kxed::audit`，例如 `#[kxed::tenant(column = "tenant_id")]` 与泛型代码的 `use kxed::tenant::{insert_in, update_in, delete_in};`；也可写 `kxed::plugins::seaorm::tenant` |
+| `kxed_plugin_seaorm::tenant`、`kxed_plugin_seaorm::audit`（模块与同名属性宏） | `kxed::tenant`、`kxed::audit`，例如 `#[kxed::tenant]` 与泛型代码的 `use kxed::tenant::{insert_in, update_in, delete_in};`；也可写 `kxed::plugins::seaorm::tenant` |
 | `kxed_plugin_seaorm::sea_orm` | `kxed::plugins::seaorm::sea_orm`；派生宏展开要用 `sea_orm` 这个名字，写 `use kxed::plugins::seaorm::sea_orm::{self, ..};` |
 | `AppCtxDatabase`、`AppCtxHttp`、`AppCtxNotify`、`AppCtxCache`、`PaginateJson`、`TenantScoped` 这类给 `ctx` 或查询加方法的 trait | `use kxed::prelude::*;` 已匿名引入，不单独 use |
 | `kxed_core::{AppCtx, AppErr, Collection, CursorQuery, PageQuery, ConfigLoader}` | `use kxed::prelude::*;` |

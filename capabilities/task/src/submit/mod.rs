@@ -78,7 +78,7 @@ impl<'a, T: TaskSpec> Submit<'a, T> {
         Self {
             service,
             exclusive: exclusive.map(|key| (key, ExclusiveMode::Queue)),
-            unique: unique.map(|key| (key, UniquePolicy::UntilFinished)),
+            unique: unique.map(|key| (key, T::UNIQUE_POLICY)),
             pending: Pending {
                 task: T::NAME,
                 admission: Some(Admission {
@@ -176,10 +176,16 @@ impl<T> Submit<'_, T> {
         self
     }
 
-    /// 同名 Task 同键的记录还挡着时不再入队，`.await` 返回那一条的 handle；覆盖 `#[task(unique = ..)]` 声明的键。需要持久 Task 存储。
-    /// `UntilFinished` 挡到那一条结束，`UntilStarted` 只挡到它开始执行。与 `.key` 无关：幂等键认同一请求的重发，唯一键认同一件事。
-    pub fn unique(mut self, key: impl Into<String>, policy: UniquePolicy) -> Self {
-        self.unique = Some((key.into(), policy));
+    /// 同名 Task 同键的那一条结束前不再入队，`.await` 返回那一条的 handle；覆盖 `#[task(unique = ..)]` 声明的键与阶段。需要持久 Task 存储。
+    /// 与 `.key` 无关：幂等键认同一请求的重发，唯一键认同一件事。
+    pub fn unique(mut self, key: impl Into<String>) -> Self {
+        self.unique = Some((key.into(), UniquePolicy::UntilFinished));
+        self
+    }
+
+    /// 与 `.unique` 相同，但只挡到同键的那一条开始执行，对应 Laravel 的 `ShouldBeUniqueUntilProcessing`。
+    pub fn unique_until_started(mut self, key: impl Into<String>) -> Self {
+        self.unique = Some((key.into(), UniquePolicy::UntilStarted));
         self
     }
 
