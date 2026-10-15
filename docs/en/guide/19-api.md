@@ -124,7 +124,9 @@ let app = App::new().plugin(HttpClientPlugin::new()).routes(|router| {
 });
 ```
 
-Each attempt is bounded by the time the handler has left under `server.http.handler_timeout`, and inside a Task by the Task deadline. A failure converts into `AppErr` through `?`: a failed connection or an upstream 503 or 429 becomes 503, a timeout becomes 504, other upstream 5xx and 4xx become 502; `retry` resends only what [retries and error classes](04-tasks.md#retries-and-error-classes) allows. Tests hand `HttpFake::new().route(..)` to the app through `App::provide`; the classes, `Retry-After`, config keys and assertions are in the [http-client README](../../../plugins/http-client/README.md). Redirects are followed only within the same origin; send URLs that come from user input through `ctx.http()?.only_public_targets()`, which rejects loopback, private and cloud metadata addresses before connecting, see "重定向与 SSRF" in the http-client README.
+Each attempt is bounded by the time the handler has left under `server.http.handler_timeout`, and inside a Task by the Task deadline. A failure converts into `AppErr` through `?`: a failed connection or an upstream 503 or 429 becomes 503, a timeout becomes 504, other upstream 5xx and 4xx become 502; `retry` resends only what [retries and error classes](04-tasks.md#retries-and-error-classes) allows. Tests hand `HttpFake::new().route(..)` to the app through `App::provide`; the classes, `Retry-After`, config keys and assertions are in the [http-client README](../../../plugins/http-client/README.md).
+
+Redirects are followed only within the same origin; send URLs that come from user input through `ctx.http()?.only_public_targets()`, which rejects loopback, private and cloud metadata addresses before connecting, see "重定向与 SSRF" in the http-client README.
 
 ## User accounts and sign-in
 

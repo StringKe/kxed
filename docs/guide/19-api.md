@@ -124,7 +124,9 @@ let app = App::new().plugin(HttpClientPlugin::new()).routes(|router| {
 });
 ```
 
-每次尝试的期限不超过 handler 剩余的 `server.http.handler_timeout`，Task 里不超过 Task 的期限。失败经 `?` 转成 `AppErr`，连接失败与上游 503、429 转 503，超时转 504，上游其余 5xx、4xx 转 502；`retry` 按 [重试与错误分类](04-tasks.md#重试与错误分类) 只重发可重发的结局。测试把 `HttpFake::new().route(..)` 经 `App::provide` 交给应用，分类表、`Retry-After`、配置键与断言见 [http-client README](../../plugins/http-client/README.md)。重定向只在同一 origin 内跟随；URL 来自用户输入时用 `ctx.http()?.only_public_targets()` 发出，回环、私网与云元数据地址在建连前被拒，见 http-client README「重定向与 SSRF」。
+每次尝试的期限不超过 handler 剩余的 `server.http.handler_timeout`，Task 里不超过 Task 的期限。失败经 `?` 转成 `AppErr`，连接失败与上游 503、429 转 503，超时转 504，上游其余 5xx、4xx 转 502；`retry` 按 [重试与错误分类](04-tasks.md#重试与错误分类) 只重发可重发的结局。测试把 `HttpFake::new().route(..)` 经 `App::provide` 交给应用，分类表、`Retry-After`、配置键与断言见 [http-client README](../../plugins/http-client/README.md)。
+
+重定向只在同一 origin 内跟随；URL 来自用户输入时用 `ctx.http()?.only_public_targets()` 发出，回环、私网与云元数据地址在建连前被拒，见 http-client README「重定向与 SSRF」。
 
 ## 用户账户与登录
 
