@@ -1,7 +1,7 @@
 use super::{record, SqlTaskStore, TaskAdmission, TaskId, TaskStoreError, TABLE};
-use kxed_core::database::ErrorCause;
+use kxed_core::database::{same_table, table_identity, ErrorCause};
 use sea_orm::sea_query::{Cond, Expr, ExprTrait};
-use sea_orm::{ConnectionTrait, DbBackend, DbErr, Statement};
+use sea_orm::{ConnectionTrait, DbErr};
 use std::cell::Cell;
 use std::future::Future;
 use std::sync::Arc;
@@ -28,26 +28,9 @@ pub async fn within_one_transaction<F: Future>(fresh_keys: bool, future: F) -> F
 }
 
 /// 表名不带库与 schema 限定，接纳写进连接按自己的当前库（PostgreSQL 按 search_path）解析到的那张表；
-/// 另一个库里残留同名表时插入照样成功，只能比较身份。内存 SQLite 没有文件名，返回 `None`，只靠错误码判定。
+/// 另一个库里残留同名表时插入照样成功，只能比较身份。内存 SQLite 没有文件名，返回 `None`；两侧都是内存库时只靠错误码判定。
 async fn identity<C: ConnectionTrait>(connection: &C) -> Result<Option<Arc<str>>, DbErr> {
-    let backend = connection.get_database_backend();
-    let sql = match backend {
-        DbBackend::Postgres => {
-            format!("SELECT concat(current_database(), '/', to_regclass('{TABLE}')::oid)")
-        }
-        DbBackend::MySql => "SELECT DATABASE()".to_owned(),
-        _ => "SELECT file FROM pragma_database_list WHERE name = 'main'".to_owned(),
-    };
-    let row = connection
-        .query_one_raw(Statement::from_string(backend, sql))
-        .await?;
-    let identity = match row {
-        Some(row) => row.try_get_by_index::<Option<String>>(0)?,
-        None => None,
-    };
-    Ok(identity
-        .filter(|identity| !identity.is_empty())
-        .map(Arc::from))
+    Ok(table_identity(connection, TABLE).await?.map(Arc::from))
 }
 
 /// 接纳语句在谁的连接上执行：只有调用方事务里被拒的语句说明事务开在别的库上。
@@ -91,7 +74,7 @@ fn wrong_database(error: &DbErr) -> bool {
 
 impl SqlTaskStore {
     /// 在调用方的连接或事务里写入一条接纳记录，提交权在调用方：回滚则记录不存在，提交后才可领取。
-    /// 方言不同、连接落在别的库上（PostgreSQL 比较库名与表 OID，MySQL 比较当前库，SQLite 比较主库文件），
+    /// 方言不同、连接落在别的库上（比法见 `kxed_core::database::table_identity`，一侧取不到身份同样算，两侧都是内存 SQLite 不比对），
     /// 或语句因缺表、缺 schema、无权限被拒时返回 `TransactionWrongDatabase`；其余失败报 `Unavailable`。
     pub async fn admit_in<C: ConnectionTrait>(
         &self,
@@ -134,16 +117,16 @@ impl SqlTaskStore {
         connection: &C,
     ) -> Result<(), TaskStoreError> {
         let store = self.store_identity().await?;
-        let caller = identity(connection).await.map_err(|error| {
-            On::Caller.failed(error, |error| self.acquire_or_unavailable(error))
-        })?;
-        if let (Some(store), Some(caller)) = (store, &caller) {
-            if store != caller {
-                tracing::warn!(
-                    "Task admission inside the caller's transaction was refused; the transaction is on another database or schema than the Task storage"
-                );
-                return Err(TaskStoreError::TransactionWrongDatabase);
-            }
+        let same = same_table(connection, TABLE, store.as_deref())
+            .await
+            .map_err(|error| {
+                On::Caller.failed(error, |error| self.acquire_or_unavailable(error))
+            })?;
+        if !same {
+            tracing::warn!(
+                "Task admission inside the caller's transaction was refused; the transaction is on another database or schema than the Task storage"
+            );
+            return Err(TaskStoreError::TransactionWrongDatabase);
         }
         Ok(())
     }

@@ -56,6 +56,49 @@ async fn minute_and_hour_quotas_refill_over_their_period() {
     spend(&limiter, &per_second, "phone-1", 1).await;
 }
 
+/// 退回最多回到满额，没扣过的 key 退回后仍是 burst；并发的扣一次加退一次互不覆盖，结束时额度回满。
+async fn refund_contract(limiter: &RateLimiter, account: &str) {
+    let login = RateQuota::per_minute("login", 1, 3);
+    spend(limiter, &login, account, 3).await;
+    let refunded = limiter.refund(&login, account, 1).await.unwrap();
+    assert_eq!(refunded.remaining(), 1);
+    spend(limiter, &login, account, 1).await;
+    assert!(matches!(
+        limiter.check(&login, account).await,
+        Err(RateLimitError::Limited { .. })
+    ));
+    let untouched = format!("{account}-untouched");
+    let full = limiter.refund(&login, &untouched, 10).await.unwrap();
+    assert_eq!(full.remaining(), 3);
+    assert_eq!(
+        limiter
+            .refund(&login, account, 10)
+            .await
+            .unwrap()
+            .remaining(),
+        3
+    );
+
+    const SOURCE: RateQuota = RateQuota::per_minute("source", 1, 50);
+    let mut pairs = tokio::task::JoinSet::new();
+    for _ in 0..40 {
+        let limiter = limiter.clone();
+        let account = account.to_owned();
+        pairs.spawn(async move {
+            limiter.check(&SOURCE, &account).await.unwrap();
+            limiter.refund(&SOURCE, &account, 1).await.unwrap();
+        });
+    }
+    pairs.join_all().await;
+    let left = limiter.peek(&SOURCE, account).await.unwrap().remaining();
+    assert_eq!(left, SOURCE.burst(), "every attempt was given back once");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn refunds_are_atomic_and_capped_at_the_burst() {
+    refund_contract(&RateLimiter::process_local(), "account-1").await;
+}
+
 #[tokio::test]
 async fn keys_and_quotas_count_separately() {
     let limiter = RateLimiter::process_local();
@@ -211,32 +254,15 @@ async fn the_plugin_publishes_a_limiter_for_handlers() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "requires KXED_TEST_REDIS_URL pointing to a dedicated Redis or Valkey"]
 async fn processes_share_one_handler_counter_in_redis() {
-    use kxed_plugin_redis::RedisPlugin;
-    use std::time::{SystemTime, UNIX_EPOCH};
-    let url = std::env::var("KXED_TEST_REDIS_URL")
-        .expect("set KXED_TEST_REDIS_URL to a dedicated Redis or Valkey");
-    let boot = || {
-        PluginHarness::new()
-            .config_override("redis.url", url.as_str())
-            .config_override("security.rate_limit.backend", "redis")
-            .config_override("security.rate_limit.redis_timeout", "2s")
-            .plugin(RedisPlugin::new())
-            .plugin(SecurityPlugin::new())
-            .boot()
-    };
-    let mut first = boot().await.unwrap();
-    let mut second = boot().await.unwrap();
+    let mut first = redis_harness().await;
+    let mut second = redis_harness().await;
     let first_limiter = first.require_state::<RateLimiter>().unwrap();
     let second_limiter = second.require_state::<RateLimiter>().unwrap();
     assert_eq!(
         format!("{first_limiter:?}"),
         "RateLimiter { backend: \"redis\" }"
     );
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap()
-        .as_nanos();
-    let account = format!("account-{nanos}");
+    let account = fresh_account();
 
     let export = quota("export", 2);
     spend(&first_limiter, &export, &account, 2).await;
@@ -253,4 +279,41 @@ async fn processes_share_one_handler_counter_in_redis() {
     ));
     first.shutdown().await.unwrap();
     second.shutdown().await.unwrap();
+}
+
+/// Redis 后端的退回是一段 Lua 脚本，与进程内后端同一份合同；名字含 `shared`，由 `security-shared` 轮次选中。
+#[cfg(feature = "redis")]
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "requires KXED_TEST_REDIS_URL pointing to a dedicated Redis or Valkey"]
+async fn shared_redis_refunds_are_atomic_and_capped_at_the_burst() {
+    let mut running = redis_harness().await;
+    let limiter = running.require_state::<RateLimiter>().unwrap();
+    refund_contract(&limiter, &fresh_account()).await;
+    running.shutdown().await.unwrap();
+}
+
+#[cfg(feature = "redis")]
+async fn redis_harness() -> kxed_core::testing::RunningPluginHarness {
+    let url = std::env::var("KXED_TEST_REDIS_URL")
+        .expect("set KXED_TEST_REDIS_URL to a dedicated Redis or Valkey");
+    PluginHarness::new()
+        .config_override("redis.url", url.as_str())
+        .config_override("security.rate_limit.backend", "redis")
+        .config_override("security.rate_limit.redis_timeout", "2s")
+        .plugin(kxed_plugin_redis::RedisPlugin::new())
+        .plugin(SecurityPlugin::new())
+        .boot()
+        .await
+        .unwrap()
+}
+
+/// 共享库上多次运行互不冲突。
+#[cfg(feature = "redis")]
+fn fresh_account() -> String {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    format!("account-{nanos}")
 }

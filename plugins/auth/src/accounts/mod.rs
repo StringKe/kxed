@@ -97,13 +97,21 @@ impl SeaOrmAccounts {
         Ok(self.table.find(subject).await?)
     }
 
-    /// 当前登录者的账户行，对应 Laravel 的 `$request->user()`；账户已删除或停用时 401。
+    /// 当前登录者的账户行，对应 Laravel 的 `$request->user()`；账户已删除或停用、身份属于别的 guard 时 401。
     /// `identity` 收 `&Identity` 与 `&ctx.require_identity().await?` 返回的 `Arc`，handler 里一行写完。
     pub async fn current(&self, identity: impl AsRef<Identity>) -> Result<users::Model, AppErr> {
-        self.find(identity.as_ref().subject())
+        self.find(self.subject(identity.as_ref())?)
             .await?
             .filter(|user| !user.disabled)
             .ok_or_else(AppErr::unauthorized)
+    }
+
+    /// 账户只挂在缺省 guard 上，别的 guard 的身份按未登录处理，与 `TotpSetup` 同一判定。
+    pub(crate) fn subject<'a>(&self, identity: &'a Identity) -> Result<&'a str, AppErr> {
+        if identity.guard().as_str() != self.guard {
+            return Err(AppErr::unauthorized());
+        }
+        Ok(identity.subject())
     }
 
     /// 密钥与账户 id 一起加密，密文被挪到别的账户行时解出的 id 对不上。

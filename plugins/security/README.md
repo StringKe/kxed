@@ -99,6 +99,7 @@ Security 层在认证之前运行，只能按来源或 `rate_limit_key` 计数�
 |---|---|
 | `peek(&quota, key)` | 只查不扣，返回 `RateStatus`：`remaining()` 是现在还能扣的次数，`retry_after()` 是下一次能扣到前要等的时间；`ensure_remaining()` 在额度用完时转成 `Limited`，`?` 之后即 429 |
 | `hit(&quota, key, cost)` | 扣 `cost` 次并返回扣后的 `RateStatus`；放不下时整笔不扣，返回 `Limited`。`cost` 为 0 等同 `peek`，大于 `burst` 时直接返回 `Limited` |
+| `refund(&quota, key, count)` | 原子地退回 `count` 次并返回退回后的 `RateStatus`，最多回到满额，例如查库前先 `check` 占一次、成功后退回这一次。读、回拨与写回不分步：进程内后端在同一把锁里完成，Redis 后端是同一段 Lua 脚本，与同一 key 的并发扣减不互相覆盖；`count` 为 0 等同 `peek` |
 | `clear(&quota, key)` | 删掉这个 key 的计数，之后立即回到满额：Redis 后端执行 `DEL`，进程内后端移除表项 |
 
 登录按「先 peek，失败 hit，成功 clear」写，失败满 5 次后每 12 秒补回一次机会，成功一次即清零：
@@ -144,7 +145,7 @@ key 由用户名与来源组成，攻击者换用户名时仍受来源维度约�
 | 算法 | GCRA，计数器只存理论到达时刻，按微秒计时。Redis 后端用一个 Lua 脚本完成读、判定与写回，存储格式与 HTTP 层相同；进程内后端用同一套换算自己存理论到达时刻，因为 governor 不提供只读查询与按 key 删除 |
 | 进程内容量 | 容量规则与 HTTP 分档限流相同：key 按 64 位 hash 计数，不并入 `rate_key_buckets` 个 bucket，不同账户不共用额度；每个计数器最多跟踪 65536 个 key；满表时已在表中的 key 照常计数，新 key 触发一次回收已回满的 key，回收后仍满则新 key 返回 `Unavailable`，两次回收至少间隔 1 秒，间隔内满表直接拒绝新 key 而不扫表。`key` 若由未认证请求决定（例如登录表单里的用户名），攻击者在额度回满前用大量不同取值填满计数表后，所有新主体都会收到 `Unavailable`，这类入口应按来源限流或改用认证后的身份作 key；不同计数器最多 64 个，超出同样返回 `Unavailable`，计数器定义应是代码里的常量 |
 | 超限 | `RateLimitError::Limited { retry_after }`，转成 `AppErr` 时为 429、code `rate_limited`，`Retry-After` 按整秒向上取整 |
-| 后端不可用 | Redis 出错或超过 `redis_timeout`、进程内容量用尽：`check`、`peek`、`hit`、`clear` 都返回 `RateLimitError::Unavailable`，转成 `AppErr` 时为 503、code `rate_limit_unavailable`、`Retry-After: 1`；拒绝而不是放行，与 HTTP 层同一原则。超时的 `hit` 可能在 Redis 恢复后才执行，计数只会偏多，不会少扣；Redis 恢复后不需要重启进程 |
+| 后端不可用 | Redis 出错或超过 `redis_timeout`、进程内容量用尽：`check`、`peek`、`hit`、`refund`、`clear` 都返回 `RateLimitError::Unavailable`，转成 `AppErr` 时为 503、code `rate_limit_unavailable`、`Retry-After: 1`；拒绝而不是放行，与 HTTP 层同一原则。超时的 `hit` 可能在 Redis 恢复后才执行，计数只会偏多，不会少扣；Redis 恢复后不需要重启进程 |
 
 `RateLimiter` 的方法只计数，不记 `kxed_security_reject_total`：这组 metric 统计的是 Security 层拒绝的请求，handler 的结局由 handler 自己的响应与业务 metric 表达。没有注册 `SecurityPlugin` 的自建 host 可以用 `RateLimiter::process_local()` 得到一个进程内计数器。
 

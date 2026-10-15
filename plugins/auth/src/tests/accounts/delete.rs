@@ -1,4 +1,4 @@
-//! 删除账户：旧 token 随即失效、恢复码一并删掉、同名可以重新注册；`auth user delete` 经同一个方法写入，
+//! 删除账户：旧 token 随即失效、恢复码一并删掉、同名可以重新注册；`auth user delete` 同样经 `delete_of` 写入，
 //! 外键引用时 409，`delete_within` 跟随调用方的事务，事务开在别的库上时 500。
 
 use super::commands::{run, username};
@@ -36,7 +36,7 @@ pub(super) async fn contract(running: &RunningPluginHarness, database: &Database
         .await
         .unwrap());
 
-    assert!(accounts.delete(&principal.subject).await.unwrap());
+    assert!(accounts.delete_of(&principal.subject).await.unwrap());
     assert!(
         auth.authenticate_token(&token).await.is_err(),
         "the deleted account's tokens end"
@@ -48,8 +48,8 @@ pub(super) async fn contract(running: &RunningPluginHarness, database: &Database
         .await
         .unwrap();
     assert_eq!(left, 0, "recovery codes go with the account");
-    assert!(!accounts.delete(&principal.subject).await.unwrap());
-    assert!(!accounts.delete("not-an-id").await.unwrap());
+    assert!(!accounts.delete_of(&principal.subject).await.unwrap());
+    assert!(!accounts.delete_of("not-an-id").await.unwrap());
     let again = accounts.register(&grace, password()).await.unwrap();
     assert_ne!(again.subject, principal.subject);
 
@@ -118,7 +118,7 @@ async fn referenced(running: &RunningPluginHarness, database: &DatabaseConnectio
     );
     database.execute_unprepared(&insert).await.unwrap();
     assert_eq!(
-        refused(accounts.delete(&ida.subject).await),
+        refused(accounts.delete_of(&ida.subject).await),
         (409, "account_referenced".to_owned())
     );
     assert!(accounts.find(&ida.subject).await.unwrap().is_some());

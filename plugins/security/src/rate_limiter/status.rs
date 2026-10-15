@@ -61,6 +61,12 @@ pub(super) fn status(quota: &RateQuota, lead: u64) -> RateStatus {
     }
 }
 
+/// 退回 `count` 次后的 lead，最少为 0，即额度回满。
+pub(super) fn refunded(quota: &RateQuota, lead: u64, count: u32) -> u64 {
+    let (emission, _) = bounds(quota);
+    lead.saturating_sub(emission.saturating_mul(u64::from(count)))
+}
+
 /// 扣 `cost` 次放得下时返回扣后的 lead，放不下时返回要等的时间且不扣；`cost` 为 0 只读。
 pub(super) fn admit(quota: &RateQuota, lead: u64, cost: u32) -> Result<u64, Duration> {
     let (emission, tolerance) = bounds(quota);

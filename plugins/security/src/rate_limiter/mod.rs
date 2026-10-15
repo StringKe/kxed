@@ -266,6 +266,24 @@ impl RateLimiter {
         }
     }
 
+    /// 原子地退回 `count` 次并返回退回后的额度，最多回到满额，例如登录成功后退回查库前占的一次。
+    /// 读、回拨与写回不分步，与同一 key 的并发扣减不会互相覆盖；`count` 为 0 等同 `peek`。
+    pub async fn refund(
+        &self,
+        quota: &RateQuota,
+        key: &str,
+        count: u32,
+    ) -> Result<RateStatus, RateLimitError> {
+        if count == 0 {
+            return self.peek(quota, key).await;
+        }
+        match self.backend.as_ref() {
+            Backend::Process(limiters) => limiters.refund(quota, key, count),
+            #[cfg(feature = "redis")]
+            Backend::Shared(counter) => counter.refund(quota, key, count).await,
+        }
+    }
+
     /// 清掉 `key` 在 `quota` 下的计数，之后立即回到满额，例如登录成功后清掉失败次数。
     pub async fn clear(&self, quota: &RateQuota, key: &str) -> Result<(), RateLimitError> {
         match self.backend.as_ref() {

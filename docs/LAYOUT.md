@@ -188,7 +188,7 @@ crates/core/src/
   command/                 运维命令合同：Command trait、CommandDecl 登记、ArgSpec 与 ParsedArgs、Output 表格与记录、CommandProcess 标记、RouteInfo 与 /stat 的 StatSections
   config/                  ConfigSection schema、source precedence、repository、secret 与 validation
   crypto/                  app.key 应用密钥、Crypto 加解密、Signer 签名 URL 与 token、require_signature layer、Cookies 与 CookieLayer、webhook/ 的 VerifiedWebhook 入站验签、四种签名格式与 webhooks 配置
-  handler/                 AppCtx 与全部上下文共用的 AppCtxAccess、Authenticated<G> guard extractor、AppErr HTTP 错误域、CallFailure 失败分类、PageQuery/CursorQuery 分页 extractor 与 Collection 响应、`multipart` feature 下的 Multipart 与 FileRule，以及 `sea-orm` feature 下的数据库错误分类与库身份查询（`database_identity`）
+  handler/                 AppCtx 与全部上下文共用的 AppCtxAccess、Authenticated<G> guard extractor、AppErr HTTP 错误域、CallFailure 失败分类、PageQuery/CursorQuery 分页 extractor 与 Collection 响应、`multipart` feature 下的 Multipart 与 FileRule，以及 `sea-orm` feature 下的数据库错误分类与库身份查询（`database_identity`，以及按表比对调用方事务的 `table_identity` 与 `same_table`）
   plugin/                  Plugin SPI、dependency/capability graph、manager、lifecycle、health、rollback、state 与 managed task group
   report/                  ErrorReporter 与 ErrorEvent 错误上报合同、ctx.report 业务上报入口、有界队列与上报线程
   request/                 sealed pipeline、RequestContext、GuardName、Identity、IdentitySet、hooks、转发头解析与 ClientIp extractor，以及 tenant/ 的 TenantId、CurrentTenant 与 tenant_route layer

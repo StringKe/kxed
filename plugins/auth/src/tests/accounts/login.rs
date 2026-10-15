@@ -167,88 +167,6 @@ async fn account_saturation(running: &RunningPluginHarness) {
         .is_ok());
 }
 
-/// 每次尝试先占来源的跨用户名额度；用满后查库之前就 429：账户表删掉后这个来源仍得到 429，另一个来源才看到存储不可用。
-#[cfg(feature = "storage-sqlite")]
-#[tokio::test]
-async fn sqlite_a_refused_source_is_turned_away_before_the_lookup() {
-    use crate::accounts::{drop_tables, SOURCE_QUOTA};
-    let path = std::env::temp_dir().join(format!("kxed-{}.sqlite", unique("source")));
-    let url = format!("sqlite://{}?mode=rwc", path.display());
-    let mut running = super::harness(&url).boot().await.unwrap();
-    let hank = unique("hank");
-    from(&running, "192.0.2.20")
-        .register(&hank, password())
-        .await
-        .unwrap();
-    let source = from(&running, "192.0.2.21");
-    for index in 0..LOGIN_QUOTA.burst() + 1 {
-        let ghost = unique(&format!("ghost{index}"));
-        let status = refused(source.login(&ghost, wrong()).await).0;
-        assert!(status == 401 || status == 429, "{status}");
-    }
-    let guard = running.require_state::<crate::AuthSessions>().unwrap();
-    let key = format!("{}|192.0.2.21", guard.guard().as_str());
-    let limiter = running
-        .require_state::<crate::ctx::ProcessSecondFactors>()
-        .unwrap()
-        .0
-        .clone();
-    let left = limiter.peek(&SOURCE_QUOTA, &key).await.unwrap().remaining();
-    assert!(
-        left < SOURCE_QUOTA.burst(),
-        "refused attempts are counted per source"
-    );
-    limiter.hit(&SOURCE_QUOTA, &key, left).await.unwrap();
-    let database = running.require_state::<DatabaseConnection>().unwrap();
-    drop_tables(&database).await.unwrap();
-    assert_eq!(
-        refused(source.login(&hank, password()).await),
-        (429, "rate_limited".to_owned())
-    );
-    let other = from(&running, "192.0.2.22").login(&hank, password()).await;
-    assert_eq!(
-        refused(other).0,
-        503,
-        "the table is gone, so the 429 came before the lookup"
-    );
-    running.shutdown().await.unwrap();
-    std::fs::remove_file(path).unwrap();
-}
-
-/// 同一来源的一批并发登录在查库之前原子地占来源额度：走到查库（401）的不超过 `SOURCE_QUOTA`，其余查库之前就 429。
-/// 用户名各不相同且都存在，按用户名与账户的额度都只用一次；401 与哈希并发满额的 503 `password_busy` 都来自查过账户表的请求。
-#[cfg(feature = "storage-sqlite")]
-#[tokio::test]
-async fn sqlite_concurrent_attempts_from_one_source_stay_within_its_quota() {
-    use crate::SOURCE_QUOTA;
-    let path = std::env::temp_dir().join(format!("kxed-{}.sqlite", unique("concurrent")));
-    let url = format!("sqlite://{}?mode=rwc", path.display());
-    let mut running = super::harness(&url).boot().await.unwrap();
-    let source = from(&running, "192.0.2.30");
-    let mut names = Vec::new();
-    for index in 0..SOURCE_QUOTA.burst() * 2 {
-        let name = unique(&format!("ivy{index}"));
-        source.register(&name, password()).await.unwrap();
-        names.push(name);
-    }
-    let mut attempts = tokio::task::JoinSet::new();
-    for name in names {
-        let source = source.clone();
-        attempts.spawn(async move { refused(source.login(&name, wrong()).await) });
-    }
-    let refusals = attempts.join_all().await;
-    let count = |code: &str| refusals.iter().filter(|(_, got)| got == code).count();
-    let looked_up = count("invalid_credentials") + count("password_busy");
-    let turned_away = count("rate_limited");
-    assert_eq!(looked_up + turned_away, refusals.len(), "{refusals:?}");
-    assert!(
-        looked_up <= SOURCE_QUOTA.burst() as usize,
-        "{looked_up} concurrent attempts reached the account table"
-    );
-    running.shutdown().await.unwrap();
-    std::fs::remove_file(path).unwrap();
-}
-
 /// harness 的参数是 m=8；m=16 的哈希算过时，登录成功后以旧哈希为条件写回当前参数的哈希。
 fn stale_hash(password: &str) -> String {
     let params = Params::new(16, 1, 1, Some(Params::DEFAULT_OUTPUT_LEN)).unwrap();
@@ -286,7 +204,7 @@ async fn rehash(accounts: &SeaOrmAccounts, database: &DatabaseConnection) {
     let changed = SecretString::from("battery staple horse");
     let (signed_in, renewed) = tokio::join!(
         accounts.login(&erin, password()),
-        accounts.change_password(&created.subject, changed.clone()),
+        accounts.change_password_of(&created.subject, changed.clone()),
     );
     renewed.unwrap();
     let _ = signed_in;

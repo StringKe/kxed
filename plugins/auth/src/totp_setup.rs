@@ -77,11 +77,11 @@ impl TotpSetup {
     pub async fn begin(
         &self,
         accounts: &impl TotpAccounts,
-        identity: &Identity,
+        identity: impl AsRef<Identity>,
         issuer: &str,
         account: &str,
     ) -> Result<TotpEnrollment, AppErr> {
-        let subject = self.subject(identity)?;
+        let subject = self.subject(identity.as_ref())?;
         if accounts.totp(subject).await?.is_some() {
             return Err(already_enabled());
         }
@@ -105,11 +105,11 @@ impl TotpSetup {
     pub async fn confirm(
         &self,
         accounts: &impl TotpAccounts,
-        identity: &Identity,
+        identity: impl AsRef<Identity>,
         setup: &str,
         code: &str,
     ) -> Result<Vec<String>, AppErr> {
-        let subject = self.subject(identity)?;
+        let subject = self.subject(identity.as_ref())?;
         let setup: Setup = self
             .signer
             .verify_token(&self.purpose, setup)
@@ -137,9 +137,11 @@ impl TotpSetup {
     pub async fn disable(
         &self,
         accounts: &impl TotpAccounts,
-        identity: &Identity,
+        identity: impl AsRef<Identity>,
     ) -> Result<(), AppErr> {
-        Ok(accounts.disable_totp(self.subject(identity)?).await?)
+        Ok(accounts
+            .disable_totp(self.subject(identity.as_ref())?)
+            .await?)
     }
 
     /// 旧恢复码全部作废，返回新的一组明文；账户没启用 TOTP 时 409 `two_factor_not_enabled`。
@@ -147,9 +149,9 @@ impl TotpSetup {
     pub async fn regenerate_recovery_codes(
         &self,
         accounts: &impl TotpAccounts,
-        identity: &Identity,
+        identity: impl AsRef<Identity>,
     ) -> Result<Vec<String>, AppErr> {
-        let subject = self.subject(identity)?;
+        let subject = self.subject(identity.as_ref())?;
         let (codes, hashes) = fresh_recovery_codes()?;
         if !accounts.replace_recovery_codes(subject, hashes).await? {
             return Err(AppErr::new(

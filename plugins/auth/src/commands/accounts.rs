@@ -137,7 +137,9 @@ impl Command for UserPassword {
         let user = require_user(ctx, self.username.as_deref(), self.id).await?;
         let password = prompt_password(MIN_PASSWORD_CHARS).await?;
         let subject = user.id.to_string();
-        accounts(ctx)?.change_password(&subject, password).await?;
+        accounts(ctx)?
+            .change_password_of(&subject, password)
+            .await?;
         Ok(Record::new()
             .field("user", user.id)
             .field("reset", true)
@@ -307,7 +309,7 @@ impl Command for UserDelete {
 
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let user = require_user(ctx, self.username.as_deref(), self.id).await?;
-        let deleted = accounts(ctx)?.delete(&user.id.to_string()).await?;
+        let deleted = accounts(ctx)?.delete_of(&user.id.to_string()).await?;
         Ok(Record::new()
             .field("user", user.id)
             .field("deleted", deleted)

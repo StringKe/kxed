@@ -9,6 +9,8 @@ mod migration;
 mod preflight;
 mod rekey;
 mod second_factor;
+#[cfg(feature = "storage-sqlite")]
+mod source;
 
 use crate::{
     AccountLogin, AppCtxAuth, AuthPlugin, AuthSessions, LoginOptions, SeaOrmAccounts, LOGIN_QUOTA,
@@ -131,7 +133,7 @@ async fn basics(running: &RunningPluginHarness, alice: &str) -> SecretString {
 
     let changed = SecretString::from("battery staple horse");
     let renewed = accounts
-        .change_password(&subject, changed.clone())
+        .change_password_of(&subject, changed.clone())
         .await
         .unwrap();
     assert!(

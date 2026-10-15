@@ -135,6 +135,11 @@ async fn scenario(fault: Fault) {
     assert_eq!(identity.subject(), kept_subject);
     let fresh = accounts.register("after", password()).await.unwrap();
     let fresh_token = sign_in(&auth, fresh).await;
-    assert!(auth.authenticate_token(&fresh_token).await.is_ok());
+    let fresh = auth.authenticate_token(&fresh_token).await;
+    assert_eq!(
+        fresh.err(),
+        None,
+        "a token issued after recovery must authenticate"
+    );
     running.shutdown().await.unwrap();
 }

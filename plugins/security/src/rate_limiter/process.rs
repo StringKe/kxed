@@ -1,7 +1,7 @@
 //! 进程内 GCRA 计数表。governor 的 keyed state 不提供只读查询与按 key 删除，`peek` 与 `clear` 做不到，
 //! 所以 handler 内计数自己存理论到达时刻，算法与 Redis 的 Lua 脚本逐项一致。
 
-use super::status::{admit, status, RateStatus};
+use super::status::{admit, refunded, status, RateStatus};
 use super::{RateLimitError, RateQuota};
 use crate::keyed_counter::MAX_KEYS;
 use std::collections::hash_map::RandomState;
@@ -74,6 +74,26 @@ impl Limiters {
         let lead = admit(quota, table.lead(key, now), cost)
             .map_err(|retry_after| RateLimitError::Limited { retry_after })?;
         table.arrivals.insert(key, now.saturating_add(lead));
+        Ok(status(quota, lead))
+    }
+
+    /// 在同一把锁里把理论到达时刻往回拨 `count` 个发放间隔，最多回到满额；不在表里的 key 已是满额，不新增。
+    pub(super) fn refund(
+        &self,
+        quota: &RateQuota,
+        key: &str,
+        count: u32,
+    ) -> Result<RateStatus, RateLimitError> {
+        let key = self.hash.hash_one(key);
+        let table = self.table(quota)?;
+        let now = self.now();
+        let mut table = lock(&table);
+        let lead = refunded(quota, table.lead(key, now), count);
+        if lead == 0 {
+            table.arrivals.remove(&key);
+        } else {
+            table.arrivals.insert(key, now.saturating_add(lead));
+        }
         Ok(status(quota, lead))
     }
 

@@ -2,11 +2,12 @@
 
 use super::entity::{user_recovery_codes, users};
 use super::login::normalized;
-use super::schema::identity;
+use super::schema::ACCOUNT_TABLE;
 use super::{new_stamp, unavailable, user_id, SeaOrmAccounts};
 use crate::stateful::store::begin_detached;
 use crate::{AuthError, RevokeScope};
-use kxed_core::{AppErr, StatusCode};
+use kxed_core::database::same_table;
+use kxed_core::{AppErr, Identity, StatusCode};
 use sea_orm::sea_query::Expr;
 use sea_orm::{
     ColumnTrait, ConnectionTrait, DatabaseTransaction, DbErr, EntityTrait, QueryFilter, QueryOrder,
@@ -83,10 +84,15 @@ impl SeaOrmAccounts {
         Ok(reset.await?)
     }
 
+    /// 当前登录者注销自己的账户，身份属于别的 guard 时 401；删除与撤销同 [`Self::delete_of`]。
+    pub async fn delete(&self, identity: impl AsRef<Identity>) -> Result<bool, AppErr> {
+        self.delete_of(self.subject(identity.as_ref())?).await
+    }
+
     /// 一个事务删掉账户行与它的恢复码，用户名随即可以重新注册；之后撤销这个账户的全部认证记录。账户不存在返回 `false`。
     /// 业务表经外键引用这个账户时 409 `account_referenced`，账户不动：先删引用行，或改用 [`Self::delete_within`] 放进同一事务。
-    /// 撤销失败只记 warn：账户行已经没了，validator 查不到账户照样让它的 token 与 session 失效。
-    pub async fn delete(&self, subject: &str) -> Result<bool, AppErr> {
+    /// 撤销失败只记 warn：账户行已经没了，validator 查不到账户照样让它的 token 与 session 失效。运维按账户 id 删除用它。
+    pub async fn delete_of(&self, subject: &str) -> Result<bool, AppErr> {
         let Some(id) = user_id(subject) else {
             return Ok(false);
         };
@@ -113,8 +119,8 @@ impl SeaOrmAccounts {
     }
 
     /// 在应用自己的事务里删账户行与恢复码，与业务表的删除一起提交或回滚；事务与 Task 的 `.within` 同一写法 `ctx.db()?.begin_write().await?`，
-    /// 开在别的库上 500 `account_transaction_wrong_database`，其余错误码同 [`Self::delete`]。不撤销认证记录：提交后 validator 查不到账户，
-    /// 它的 token 与 session 在下一次认证时失效。
+    /// 开在别的库上 500 `account_transaction_wrong_database`，比法见 `kxed_core::database::table_identity`：一侧取不到身份（如 MySQL 连接没选库）同样拒绝，
+    /// 两侧都是内存 SQLite 时不比对；其余错误码同 [`Self::delete_of`]。不撤销认证记录：提交后 validator 查不到账户，它的 token 与 session 在下一次认证时失效。
     pub async fn delete_within(
         &self,
         transaction: &DatabaseTransaction,
@@ -132,15 +138,12 @@ impl SeaOrmAccounts {
 
     /// 别的库里没有账户表时删除报存储不可用，有同名表时会静默删错行；两种都是配置错误，重试不会成功。
     async fn same_database(&self, transaction: &DatabaseTransaction) -> Result<(), AppErr> {
-        if transaction.get_database_backend() == self.db().get_database_backend() {
-            let caller = identity(transaction).await.map_err(unavailable)?;
-            let same = match (&self.table.identity, &caller) {
-                (Some(table), Some(caller)) => table == caller,
-                _ => true,
-            };
-            if same {
-                return Ok(());
-            }
+        if transaction.get_database_backend() == self.db().get_database_backend()
+            && same_table(transaction, ACCOUNT_TABLE, self.table.identity.as_deref())
+                .await
+                .map_err(unavailable)?
+        {
+            return Ok(());
         }
         tracing::warn!("account deletion inside the caller's transaction was refused; the transaction is on another database than the account table");
         Err(

@@ -180,7 +180,8 @@ impl AuthSessions {
         Ok(revoked)
     }
 
-    pub async fn revoke_current(&self, identity: &Identity) -> Result<bool, AuthError> {
+    pub async fn revoke_current(&self, identity: impl AsRef<Identity>) -> Result<bool, AuthError> {
+        let identity = identity.as_ref();
         let id = identity.auth_session().ok_or(AuthError::Invalid)?;
         if identity.guard() != &self.guard {
             return Err(AuthError::Invalid);

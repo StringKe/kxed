@@ -127,9 +127,19 @@ impl SeaOrmAccounts {
         })
     }
 
-    /// 换哈希的同时换安全戳：这个账户签出的全部 token 与 session 随即失效，返回带新戳的 principal 供重新签发。
-    /// 账户不存在 401；密码短于 [`MIN_PASSWORD_CHARS`] 422 `password_too_short`。
+    /// 当前登录者改密：换哈希的同时换安全戳，这个账户签出的全部 token 与 session 随即失效，返回带新戳的 principal 供重新签发。
+    /// 账户不存在、身份属于别的 guard 时 401；密码短于 [`MIN_PASSWORD_CHARS`] 422 `password_too_short`。
     pub async fn change_password(
+        &self,
+        identity: impl AsRef<Identity>,
+        password: SecretString,
+    ) -> Result<AuthPrincipal, AppErr> {
+        self.change_password_of(self.subject(identity.as_ref())?, password)
+            .await
+    }
+
+    /// 运维与 seeder 按账户 id 改密，`auth user password` 经它写入；结果与错误同 [`Self::change_password`]。
+    pub async fn change_password_of(
         &self,
         subject: &str,
         password: SecretString,
@@ -153,7 +163,7 @@ impl SeaOrmAccounts {
     }
 
     /// 当前登录者重新输入密码，通过后返回确认 token，对应 Laravel 的 `password.confirm`：账户行的哈希由这里取，
-    /// 账户已删除或停用 401，其余错误码与额度同 [`RecentAuth::confirm`]。
+    /// 账户已删除或停用、身份属于别的 guard 时 401，其余错误码与额度同 [`RecentAuth::confirm`]。
     pub async fn confirm_password(
         &self,
         identity: impl AsRef<Identity>,

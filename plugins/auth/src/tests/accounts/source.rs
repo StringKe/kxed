@@ -1,0 +1,170 @@
+//! 来源额度 `SOURCE_QUOTA`：查库之前原子地占一次，成功的登录原子地退回这一次，失败尝试并发也越不过上限。
+
+use super::login::{from, wrong};
+use super::{harness, password, refused, unique};
+use crate::{AuthSessions, LOGIN_QUOTA, SOURCE_QUOTA};
+use kxed_core::testing::RunningPluginHarness;
+use kxed_plugin_security::RateLimiter;
+use sea_orm::DatabaseConnection;
+
+/// 没注册 `SecurityPlugin` 时账户表用 `AuthPlugin` 发布的进程内计数。
+fn limiter(running: &RunningPluginHarness) -> RateLimiter {
+    running
+        .require_state::<crate::ctx::ProcessSecondFactors>()
+        .unwrap()
+        .0
+        .clone()
+}
+
+fn source_key(running: &RunningPluginHarness, ip: &str) -> String {
+    let sessions = running.require_state::<AuthSessions>().unwrap();
+    format!("{}|{ip}", sessions.guard().as_str())
+}
+
+/// 每次尝试先占来源的跨用户名额度；用满后查库之前就 429：账户表删掉后这个来源仍得到 429，另一个来源才看到存储不可用。
+#[tokio::test]
+async fn sqlite_a_refused_source_is_turned_away_before_the_lookup() {
+    use crate::accounts::drop_tables;
+    let path = std::env::temp_dir().join(format!("kxed-{}.sqlite", unique("source")));
+    let url = format!("sqlite://{}?mode=rwc", path.display());
+    let mut running = harness(&url).boot().await.unwrap();
+    let hank = unique("hank");
+    from(&running, "192.0.2.20")
+        .register(&hank, password())
+        .await
+        .unwrap();
+    let source = from(&running, "192.0.2.21");
+    for index in 0..LOGIN_QUOTA.burst() + 1 {
+        let ghost = unique(&format!("ghost{index}"));
+        let status = refused(source.login(&ghost, wrong()).await).0;
+        assert!(status == 401 || status == 429, "{status}");
+    }
+    let key = source_key(&running, "192.0.2.21");
+    let limiter = limiter(&running);
+    let left = limiter.peek(&SOURCE_QUOTA, &key).await.unwrap().remaining();
+    assert!(
+        left < SOURCE_QUOTA.burst(),
+        "refused attempts are counted per source"
+    );
+    limiter.hit(&SOURCE_QUOTA, &key, left).await.unwrap();
+    let database = running.require_state::<DatabaseConnection>().unwrap();
+    drop_tables(&database).await.unwrap();
+    assert_eq!(
+        refused(source.login(&hank, password()).await),
+        (429, "rate_limited".to_owned())
+    );
+    let other = from(&running, "192.0.2.22").login(&hank, password()).await;
+    assert_eq!(
+        refused(other).0,
+        503,
+        "the table is gone, so the 429 came before the lookup"
+    );
+    running.shutdown().await.unwrap();
+    std::fs::remove_file(path).unwrap();
+}
+
+/// 成功的登录恰好退回自己占的一次：失败一次后剩余少一，再成功一次剩余不变，既不多扣也不把失败的那次一起退掉。
+#[tokio::test]
+async fn sqlite_a_successful_login_gives_back_exactly_its_own_attempt() {
+    let path = std::env::temp_dir().join(format!("kxed-{}.sqlite", unique("refund")));
+    let url = format!("sqlite://{}?mode=rwc", path.display());
+    let mut running = harness(&url).boot().await.unwrap();
+    let iris = unique("iris");
+    let source = from(&running, "192.0.2.40");
+    source.register(&iris, password()).await.unwrap();
+    let key = source_key(&running, "192.0.2.40");
+    let limiter = limiter(&running);
+    assert_eq!(
+        refused(source.login(&unique("ghost"), wrong()).await),
+        (401, "invalid_credentials".to_owned())
+    );
+    let before = limiter.peek(&SOURCE_QUOTA, &key).await.unwrap().remaining();
+    assert_eq!(before, SOURCE_QUOTA.burst() - 1, "the failure is counted");
+    assert!(source.login(&iris, password()).await.is_ok());
+    let after = limiter.peek(&SOURCE_QUOTA, &key).await.unwrap().remaining();
+    assert_eq!(after, before, "the success gives back only its own attempt");
+    running.shutdown().await.unwrap();
+    std::fs::remove_file(path).unwrap();
+}
+
+/// 同一来源的一批并发登录在查库之前原子地占来源额度：走到查库（401）的不超过 `SOURCE_QUOTA`，其余查库之前就 429。
+/// 用户名各不相同且都存在，按用户名与账户的额度都只用一次；401 与哈希并发满额的 503 `password_busy` 都来自查过账户表的请求。
+#[tokio::test]
+async fn sqlite_concurrent_attempts_from_one_source_stay_within_its_quota() {
+    let path = std::env::temp_dir().join(format!("kxed-{}.sqlite", unique("concurrent")));
+    let url = format!("sqlite://{}?mode=rwc", path.display());
+    let mut running = harness(&url).boot().await.unwrap();
+    let source = from(&running, "192.0.2.30");
+    let mut names = Vec::new();
+    for index in 0..SOURCE_QUOTA.burst() * 2 {
+        let name = unique(&format!("ivy{index}"));
+        source.register(&name, password()).await.unwrap();
+        names.push(name);
+    }
+    let mut attempts = tokio::task::JoinSet::new();
+    for name in names {
+        let source = source.clone();
+        attempts.spawn(async move { refused(source.login(&name, wrong()).await) });
+    }
+    let refusals = attempts.join_all().await;
+    let looked_up = reached_table(&refusals);
+    let turned_away = refusals
+        .iter()
+        .filter(|(_, code)| code == "rate_limited")
+        .count();
+    assert_eq!(looked_up + turned_away, refusals.len(), "{refusals:?}");
+    assert!(
+        looked_up <= SOURCE_QUOTA.burst() as usize,
+        "{looked_up} concurrent attempts reached the account table"
+    );
+    running.shutdown().await.unwrap();
+    std::fs::remove_file(path).unwrap();
+}
+
+/// 成功登录的退回与同一来源并发的失败尝试交错时，退回不抹掉别人占的次数：走到查库的失败尝试仍不超过 `SOURCE_QUOTA`。
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn sqlite_successes_interleaved_with_failures_keep_the_source_quota() {
+    let path = std::env::temp_dir().join(format!("kxed-{}.sqlite", unique("interleaved")));
+    let url = format!("sqlite://{}?mode=rwc", path.display());
+    let mut running = harness(&url).boot().await.unwrap();
+    let source = from(&running, "192.0.2.50");
+    let mut attempts = Vec::new();
+    for index in 0..SOURCE_QUOTA.burst() * 2 {
+        attempts.push((unique(&format!("jay{index}")), false));
+    }
+    for index in 0..10 {
+        attempts.push((unique(&format!("kim{index}")), true));
+    }
+    for (name, _) in &attempts {
+        source.register(name, password()).await.unwrap();
+    }
+    let mut running_attempts = tokio::task::JoinSet::new();
+    for (name, correct) in attempts {
+        let source = source.clone();
+        running_attempts.spawn(async move {
+            let secret = if correct { password() } else { wrong() };
+            (correct, source.login(&name, secret).await.map(drop))
+        });
+    }
+    let outcomes = running_attempts.join_all().await;
+    let failures: Vec<_> = outcomes
+        .into_iter()
+        .filter(|(correct, _)| !correct)
+        .map(|(_, outcome)| refused(outcome))
+        .collect();
+    let looked_up = reached_table(&failures);
+    assert!(
+        looked_up <= SOURCE_QUOTA.burst() as usize,
+        "{looked_up} failed attempts reached the account table: {failures:?}"
+    );
+    running.shutdown().await.unwrap();
+    std::fs::remove_file(path).unwrap();
+}
+
+/// 401 与哈希并发满额的 503 `password_busy` 都说明这次尝试查过账户表。
+fn reached_table(refusals: &[(u16, String)]) -> usize {
+    refusals
+        .iter()
+        .filter(|(_, code)| code == "invalid_credentials" || code == "password_busy")
+        .count()
+}

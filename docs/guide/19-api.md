@@ -237,8 +237,7 @@ pub(crate) async fn confirm_password(ctx: AppCtx, Json(form): Json<Password>) ->
 
 /// 改密同时换安全戳，这个账户的旧 token 全部失效，返回给当前客户端的新 token。
 pub(crate) async fn change_password(ctx: AppCtx, Json(form): Json<Password>) -> Result<Json<Value>, AppErr> {
-    let identity = ctx.require_identity().await?;
-    let principal = ctx.accounts()?.change_password(identity.subject(), form.password).await?;
+    let principal = ctx.accounts()?.change_password(&ctx.require_identity().await?, form.password).await?;
     token(&ctx, principal).await
 }
 
@@ -274,8 +273,7 @@ pub(crate) async fn logout(ctx: AppCtx) -> Result<(), AppErr> {
 }
 
 pub(crate) async fn delete_me(ctx: AppCtx) -> Result<StatusCode, AppErr> {
-    let identity = ctx.require_identity().await?;
-    ctx.accounts()?.delete(identity.subject()).await?;
+    ctx.accounts()?.delete(&ctx.require_identity().await?).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 ```

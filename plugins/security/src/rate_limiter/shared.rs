@@ -32,12 +32,25 @@ impl SharedCounter {
         key: &str,
         cost: u32,
     ) -> Result<RateStatus, RateLimitError> {
-        let (wait, lead) = self.bounded(self.run(quota, key, cost)).await?;
+        let (wait, lead) = self.bounded(self.run(quota, key, i64::from(cost))).await?;
         if wait > 0 {
             return Err(RateLimitError::Limited {
                 retry_after: Duration::from_micros(wait),
             });
         }
+        Ok(status(quota, lead))
+    }
+
+    /// 读、回拨与写回在同一段脚本里完成，与同一 key 的并发扣减不交错。
+    pub(super) async fn refund(
+        &self,
+        quota: &RateQuota,
+        key: &str,
+        count: u32,
+    ) -> Result<RateStatus, RateLimitError> {
+        let (_, lead) = self
+            .bounded(self.run(quota, key, -i64::from(count)))
+            .await?;
         Ok(status(quota, lead))
     }
 
@@ -64,7 +77,7 @@ impl SharedCounter {
     }
 
     /// 返回（需要等待的微秒数, 理论到达时刻领先 Redis 当前时刻的微秒数）。
-    async fn run(&self, quota: &RateQuota, key: &str, cost: u32) -> Result<(u64, u64), Error> {
+    async fn run(&self, quota: &RateQuota, key: &str, cost: i64) -> Result<(u64, u64), Error> {
         let keys = vec![counter_key(quota, key)];
         let emission = emission_micros(quota.emission());
         let args = vec![

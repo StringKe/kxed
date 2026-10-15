@@ -9,7 +9,7 @@ pub use cause::{
     connection_number, connection_sqlstate, transient_number, transient_sqlite, transient_sqlstate,
     ErrorCause,
 };
-pub use identity::database_identity;
+pub use identity::{database_identity, same_table, table_identity};
 
 use crate::{app_err_of, AppErr, CallFailure, FailureClass, StatusCode};
 use sea_orm::sqlx::error::{DatabaseError, ErrorKind};
