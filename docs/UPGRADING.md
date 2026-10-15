@@ -6705,7 +6705,7 @@ let plugin = ObjectStorePlugin::stores(ObjectStores::new(store)).read_buffer_byt
 
 ## auth-accounts-identity
 
-引入提交：`582b7d53`（2026-10-15）、Unreleased
+引入提交：`582b7d53`（2026-10-15）、`3f22a553`（2026-10-15）
 
 `SeaOrmAccounts` 上面向当前登录者的方法原来有三种参数形状：`current` 与 `confirm_password` 收 `impl AsRef<Identity>`，`TotpSetup` 与 `revoke_current` 收 `&Identity`，`change_password` 与 `delete` 收 subject 字符串。收 subject 的两个入口与 `current` 都不看身份的 guard，账户只挂在缺省 guard 上，别的 guard 上同一个 subject 的身份能读到并改动这个账户；`TotpSetup` 却按 guard 拒绝。现在这些方法统一收 `impl AsRef<Identity>` 并按 guard 判定，按 subject 操作的入口改名，只留给运维命令与 seeder。事务内删除 `delete_within` 原来也收 subject、不看 guard，教程却在 handler 里用它删除当前登录者；它同样改收身份。收账户 id 的方法原来只有 `change_password_of` 与 `delete_of` 带 `_of`，`find`、`set_disabled`、`reset_totp` 同样收 subject 却不带，现在一律以 `_of` 结尾，名字就能看出收的是身份还是 id。
 
@@ -6762,7 +6762,7 @@ txn.commit().await?;
 
 ## command-target-write-back
 
-引入提交：`173f2b36`（2026-10-15）、Unreleased
+引入提交：`173f2b36`（2026-10-15）、`590ff5cb`（2026-10-15）
 
 `Command::target` 的接收者由 `&self` 改为 `&mut self`。原来破坏性命令在 `target` 里按用户名解析出账户 id 写进确认提示，`run` 再按用户名解析一次：提示停留期间账户被删、同名账户重新注册时，回车后改的是另一行。现在 `target` 把解析到的 id 写回自己的参数，`run` 按它执行；`auth user`、`auth totp reset`、`fly user`、`fly member remove` 与 `fly totp` 的破坏性命令都这样做，按名字只解析一次，原来与 `target` 重复的 `check` 一并删掉。
 
@@ -6800,7 +6800,7 @@ Task 的 `.within(&txn)`、`SqlTaskStore::admit_in` 与账户表的 `delete_with
 
 ## fly-admin-delete-within
 
-引入提交：Unreleased
+引入提交：`590ff5cb`（2026-10-15）
 
 Fly 事务内删账户的 handler 入口原来挂在 `FlySecondFactors` 上：类型名指向两步登录，管理面 `FlyAdmin` 上找不到，而且只有 `FlyAccountPlugin::seaorm` 入口发布它。现在它与 `delete_user` 在同一个句柄上，`seaorm`、`database` 与 `new` 三个入口都能取；`FlySecondFactors` 只做 JSON 两步登录。
 
@@ -6827,7 +6827,7 @@ ctx.require_state::<FlyAccounts>()?.require_admin()?.delete_user_within(&txn, us
 
 ## seaorm-server-identity
 
-引入提交：Unreleased
+引入提交：`590ff5cb`（2026-10-15）
 
 `SeaOrmPlugin` 在 ready 时比对业务池与按 `database.url` 新建的复查池，原来 PostgreSQL、MySQL 与 TiDB 只比库名，另一台服务器上的同名库会通过，健康探测与 `require_writable` 随之作用在另一台服务器上。现在比较服务器与库，MySQL 的取法与 Task 的 `.within` 相同，都是 `@@server_uuid` 与库名。
 
