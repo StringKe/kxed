@@ -1,5 +1,5 @@
 //! `auth user` 与 `auth totp` 命令经分发器的同一次序（先 `check` 再命令体）作用于账户表；
-//! `auth user password` 在子进程里读 stdin 的第一行，与运维在脚本里的用法相同；`auth user create` 只跑它的 `check`。
+//! `auth user password` 与 `auth user create` 在子进程里读 stdin 的第一行，与运维在脚本里的用法相同。
 
 use super::{accounts, password, unique};
 use crate::{
@@ -13,8 +13,9 @@ use serde_json::json;
 use std::io::Write;
 use std::process::{Command, Stdio};
 
-/// 设了它的 `shared_database_accounts_contract` 是 `auth user password` 的子进程入口，值是用户名。
+/// 设了它们的 `shared_database_accounts_contract` 是 `auth user password` 与 `auth user create` 的子进程入口，值是用户名。
 pub(super) const PASSWORD_CHILD: &str = "KXED_AUTH_PASSWORD_CHILD_USER";
+pub(super) const CREATE_CHILD: &str = "KXED_AUTH_CREATE_CHILD_USER";
 const RENEWED: &str = "staple battery horse correct";
 
 pub(super) async fn run(ctx: &AppCtx, path: &[&str], args: &ParsedArgs) -> Result<Output, AppErr> {
@@ -33,12 +34,41 @@ pub(super) fn username(name: &str) -> ParsedArgs {
     args
 }
 
-pub(super) async fn reset_password_from_stdin(url: &str, user: &str) {
+/// 子进程入口：`command` 是 `password` 或 `create`，新密码来自 stdin。
+pub(super) async fn run_child(url: &str, command: &str, user: &str) {
     let mut running = super::harness(url).boot().await.unwrap();
-    let path = ["auth", "user", "password"];
-    let reset = run(running.app(), &path, &username(user)).await.unwrap();
-    assert_eq!(reset.to_json()["reset"], json!(true));
+    let path = ["auth", "user", command];
+    let output = run(running.app(), &path, &username(user)).await.unwrap();
+    assert!(output.to_json()["user"].is_i64(), "{}", output.to_json());
     running.shutdown().await.unwrap();
+}
+
+fn spawn_with_stdin(url: &str, child: &str, user: &str, line: &str) {
+    let mut process = Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "tests::accounts::shared_database_accounts_contract",
+            "--ignored",
+        ])
+        .env("KXED_AUTH_TEST_DATABASE_URL", url)
+        .env(child, user)
+        .stdin(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut stdin = process.stdin.take().unwrap();
+    stdin.write_all(format!("{line}\n").as_bytes()).unwrap();
+    drop(stdin);
+    assert!(process.wait().unwrap().success(), "{child} failed");
+}
+
+/// 运维在脚本里建账户：密码来自 stdin，新账户随即能用它登录。
+async fn create_from_stdin(running: &RunningPluginHarness, url: &str) {
+    let ivan = unique("ivan");
+    spawn_with_stdin(url, CREATE_CHILD, &ivan, RENEWED);
+    let created = accounts(running)
+        .login(&ivan, SecretString::from(RENEWED))
+        .await;
+    assert!(matches!(created, Ok(AccountLogin::Authenticated(_))));
 }
 
 /// 子进程重置密码后，本进程签出的 token 失效，旧密码 401，新密码可以登录。
@@ -54,21 +84,7 @@ async fn password_from_stdin(running: &RunningPluginHarness, url: &str, user: &s
         .await
         .unwrap();
     let token = issued.token.expose_secret().to_owned();
-    let mut child = Command::new(std::env::current_exe().unwrap())
-        .args([
-            "--exact",
-            "tests::accounts::shared_database_accounts_contract",
-            "--ignored",
-        ])
-        .env("KXED_AUTH_TEST_DATABASE_URL", url)
-        .env(PASSWORD_CHILD, user)
-        .stdin(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let mut stdin = child.stdin.take().unwrap();
-    stdin.write_all(format!("{RENEWED}\n").as_bytes()).unwrap();
-    drop(stdin);
-    assert!(child.wait().unwrap().success(), "auth user password failed");
+    spawn_with_stdin(url, PASSWORD_CHILD, user, RENEWED);
     assert!(auth.authenticate_token(&token).await.is_err());
     let old = accounts.login(user, password()).await;
     assert_eq!(old.err().map(|error| error.status().as_u16()), Some(401));
@@ -168,4 +184,5 @@ pub(super) async fn contract(running: &RunningPluginHarness, url: &str) {
         "a taken username is refused before the password prompt"
     );
     password_from_stdin(running, url, &frank).await;
+    create_from_stdin(running, url).await;
 }

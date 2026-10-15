@@ -10,6 +10,8 @@ mod schema;
 mod second_factor;
 
 pub use entity::{user_recovery_codes, users};
+#[cfg(test)]
+pub(crate) use limits::SOURCE_QUOTA;
 pub use limits::{ACCOUNT_LOGIN_QUOTA, LOGIN_QUOTA};
 pub use login::{AccountLogin, MIN_PASSWORD_CHARS};
 pub use rekey::TotpRekey;
@@ -21,7 +23,7 @@ use crate::{
     AuthConfig, AuthError, AuthGuard, AuthPlugin, AuthSessionValidator, AuthSessions,
     PasswordVerifier, StoredAuthSession, UnavailableCause,
 };
-use kxed_core::crypto::{AppConfig, Crypto};
+use kxed_core::crypto::{AppConfig, Crypto, Signer};
 use kxed_core::plugin::{PluginError, PluginResult, PluginRun, ProcessLocalProbe};
 use kxed_core::{AppErr, GuardName, Identity};
 use kxed_plugin_security::RateLimiter;
@@ -33,13 +35,14 @@ use std::time::Duration;
 use subtle::ConstantTimeEq;
 
 /// SeaORM 账户表：`ctx.accounts()?` 每次取一份，带着缺省 guard、`PasswordVerifier`、登录失败计数用的限流器与请求来源。
-/// 它同时是两步登录第二步的 `SecondFactorAccounts` 与 `ctx.totp_setup()?` 的 `TotpAccounts`。
+/// 它同时是两步登录第二步的 `SecondFactorAccounts` 与 `ctx.totp_setup()?` 的 `TotpAccounts`；公开方法的错误都是 `AppErr`。
 #[derive(Clone)]
 pub struct SeaOrmAccounts {
     table: Arc<AccountTable>,
     passwords: Arc<PasswordVerifier>,
     limiter: RateLimiter,
     sessions: Arc<AuthSessions>,
+    signer: Signer,
     guard: String,
     source: Option<IpAddr>,
 }
@@ -59,6 +62,7 @@ impl SeaOrmAccounts {
         passwords: Arc<PasswordVerifier>,
         limiter: RateLimiter,
         sessions: Arc<AuthSessions>,
+        signer: Signer,
     ) -> Self {
         let guard = sessions.guard().as_str().to_owned();
         Self {
@@ -66,6 +70,7 @@ impl SeaOrmAccounts {
             passwords,
             limiter,
             sessions,
+            signer,
             guard,
             source: None,
         }
@@ -89,8 +94,8 @@ impl SeaOrmAccounts {
     }
 
     /// 账户不存在时返回 `None`；停用的账户照常返回，由调用方看 `disabled`。
-    pub async fn find(&self, subject: &str) -> Result<Option<users::Model>, AuthError> {
-        self.table.find(subject).await
+    pub async fn find(&self, subject: &str) -> Result<Option<users::Model>, AppErr> {
+        Ok(self.table.find(subject).await?)
     }
 
     /// 当前登录者的账户行，对应 Laravel 的 `$request->user()`；账户已删除或停用时 401。

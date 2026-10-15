@@ -5,39 +5,38 @@ use super::login::normalized;
 use super::{new_stamp, unavailable, user_id, SeaOrmAccounts};
 use crate::stateful::store::begin_detached;
 use crate::{AuthError, RevokeScope};
+use kxed_core::{AppErr, StatusCode};
 use sea_orm::sea_query::Expr;
-use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder, QuerySelect, TransactionOptions};
+use sea_orm::{
+    ColumnTrait, ConnectionTrait, DatabaseTransaction, DbErr, EntityTrait, QueryFilter, QueryOrder,
+    QuerySelect, SqlErr, TransactionOptions,
+};
 
 impl SeaOrmAccounts {
     /// 按规整后的用户名查找，全角半角、大小写与首尾空白不影响结果；停用的账户照常返回。
-    pub async fn find_by_username(
-        &self,
-        username: &str,
-    ) -> Result<Option<users::Model>, AuthError> {
+    pub async fn find_by_username(&self, username: &str) -> Result<Option<users::Model>, AppErr> {
         let query = users::Entity::find()
             .filter(users::Column::Username.eq(normalized(username)))
             .one(self.db());
-        self.bounded(async { query.await.map_err(unavailable) })
-            .await
+        Ok(self
+            .bounded(async { query.await.map_err(unavailable) })
+            .await?)
     }
 
     /// 按 id 升序取 id 大于 `after` 的至多 `limit` 个账户。
-    pub async fn list(
-        &self,
-        after: Option<i64>,
-        limit: u64,
-    ) -> Result<Vec<users::Model>, AuthError> {
+    pub async fn list(&self, after: Option<i64>, limit: u64) -> Result<Vec<users::Model>, AppErr> {
         let mut query = users::Entity::find().order_by_asc(users::Column::Id);
         if let Some(after) = after {
             query = query.filter(users::Column::Id.gt(after));
         }
         let query = query.limit(limit).all(self.db());
-        self.bounded(async { query.await.map_err(unavailable) })
-            .await
+        Ok(self
+            .bounded(async { query.await.map_err(unavailable) })
+            .await?)
     }
 
     /// 停用与恢复都换安全戳，已签出的 token 在下一次认证时失效，停用期间登录 401；账户不存在返回 `false`。
-    pub async fn set_disabled(&self, subject: &str, disabled: bool) -> Result<bool, AuthError> {
+    pub async fn set_disabled(&self, subject: &str, disabled: bool) -> Result<bool, AppErr> {
         let Some(id) = user_id(subject) else {
             return Ok(false);
         };
@@ -54,12 +53,12 @@ impl SeaOrmAccounts {
 
     /// 丢了验证器又用完恢复码的账户由运维清除第二因素：清密钥、恢复码并换安全戳，已签出的 token 与进行中的两步登录随之失效。
     /// 账户不存在返回 `false`。
-    pub async fn reset_totp(&self, subject: &str) -> Result<bool, AuthError> {
+    pub async fn reset_totp(&self, subject: &str) -> Result<bool, AppErr> {
         let Some(id) = user_id(subject) else {
             return Ok(false);
         };
         let stamp = new_stamp()?;
-        self.bounded(async {
+        let reset = self.bounded(async {
             let transaction = begin_detached(self.db(), TransactionOptions::default()).await?;
             let reset = users::Entity::update_many()
                 .col_expr(users::Column::TotpSecret, Expr::val(Option::<String>::None))
@@ -79,33 +78,28 @@ impl SeaOrmAccounts {
                 .map_err(unavailable)?;
             transaction.commit().await.map_err(unavailable)?;
             Ok::<_, AuthError>(true)
-        })
-        .await
+        });
+        Ok(reset.await?)
     }
 
     /// 一个事务删掉账户行与它的恢复码，用户名随即可以重新注册；之后撤销这个账户的全部认证记录。账户不存在返回 `false`。
+    /// 业务表经外键引用这个账户时 409 `account_referenced`，账户不动：先删引用行，或改用 [`Self::delete_within`] 放进同一事务。
     /// 撤销失败只记 warn：账户行已经没了，validator 查不到账户照样让它的 token 与 session 失效。
-    pub async fn delete(&self, subject: &str) -> Result<bool, AuthError> {
+    pub async fn delete(&self, subject: &str) -> Result<bool, AppErr> {
         let Some(id) = user_id(subject) else {
             return Ok(false);
         };
         let deleted = self
             .bounded(async {
                 let transaction = begin_detached(self.db(), TransactionOptions::default()).await?;
-                let deleted = users::Entity::delete_by_id(id)
-                    .exec(&transaction)
-                    .await
-                    .map_err(unavailable)?;
-                if deleted.rows_affected != 1 {
+                if !remove(&transaction, id).await? {
                     return Ok(false);
                 }
-                user_recovery_codes::Entity::delete_many()
-                    .filter(user_recovery_codes::Column::UserId.eq(id))
-                    .exec(&transaction)
+                transaction
+                    .commit()
                     .await
-                    .map_err(unavailable)?;
-                transaction.commit().await.map_err(unavailable)?;
-                Ok::<_, AuthError>(true)
+                    .map_err(referenced_or_unavailable)?;
+                Ok::<_, AppErr>(true)
             })
             .await?;
         if !deleted {
@@ -115,5 +109,50 @@ impl SeaOrmAccounts {
             tracing::warn!(%error, "auth records of the deleted account end at their next check");
         }
         Ok(true)
+    }
+
+    /// 在应用自己的事务里删账户行与恢复码，与业务表的删除一起提交或回滚；`transaction` 要开在同一个库上（`ctx.db()?.begin()`）。
+    /// 不撤销认证记录：提交后 validator 查不到账户，它的 token 与 session 在下一次认证时失效。错误码同 [`Self::delete`]。
+    pub async fn delete_within(
+        &self,
+        transaction: &DatabaseTransaction,
+        subject: &str,
+    ) -> Result<bool, AppErr> {
+        let Some(id) = user_id(subject) else {
+            return Ok(false);
+        };
+        self.bounded(remove(transaction, id)).await
+    }
+}
+
+async fn remove<C: ConnectionTrait>(db: &C, id: i64) -> Result<bool, AppErr> {
+    let deleted = users::Entity::delete_by_id(id)
+        .exec(db)
+        .await
+        .map_err(referenced_or_unavailable)?;
+    if deleted.rows_affected != 1 {
+        return Ok(false);
+    }
+    user_recovery_codes::Entity::delete_many()
+        .filter(user_recovery_codes::Column::UserId.eq(id))
+        .exec(db)
+        .await
+        .map_err(unavailable)?;
+    Ok(true)
+}
+
+/// 外键冲突说明业务表还有行引用这个账户，重试不会成功，按冲突而不是存储故障报出。
+fn referenced_or_unavailable(error: DbErr) -> AppErr {
+    if matches!(
+        error.sql_err(),
+        Some(SqlErr::ForeignKeyConstraintViolation(_))
+    ) {
+        AppErr::new(
+            StatusCode::CONFLICT,
+            "the account is still referenced by other rows; delete them first",
+        )
+        .with_code("account_referenced")
+    } else {
+        unavailable(error).into()
     }
 }

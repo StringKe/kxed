@@ -2,8 +2,8 @@ use super::entity::users;
 use super::limits::{ACCOUNT_LOGIN_QUOTA, LOGIN_QUOTA};
 use super::{new_stamp, unavailable, user_id, SeaOrmAccounts};
 use crate::stateful::store::db_error_cause;
-use crate::{AuthError, AuthPrincipal, PasswordCheck};
-use kxed_core::{AppErr, ExposeSecret, SecretString, StatusCode};
+use crate::{AuthError, AuthPrincipal, PasswordCheck, RecentAuth};
+use kxed_core::{AppErr, ExposeSecret, Identity, SecretString, StatusCode};
 use sea_orm::sea_query::Expr;
 use sea_orm::{ColumnTrait, DbErr, EntityTrait, QueryFilter, Set, SqlErr};
 use unicode_normalization::UnicodeNormalization;
@@ -30,8 +30,9 @@ pub(crate) fn normalized(username: &str) -> String {
 }
 
 impl SeaOrmAccounts {
-    /// 用户名规整后为空、超过 191 个字符或含控制字符时 422 `username_invalid`，已被占用 409 `username_taken`；
-    /// 密码短于 [`MIN_PASSWORD_CHARS`] 422 `password_too_short`。返回新账户的 principal，可直接签发 token。
+    /// 用户名规整后为空、超过 191 个字符、含控制字符、双向控制符或零宽等不显示的字符（Unicode `Default_Ignorable_Code_Point`）时
+    /// 422 `username_invalid`，已被占用 409 `username_taken`；密码短于 [`MIN_PASSWORD_CHARS`] 422 `password_too_short`。
+    /// 返回新账户的 principal，可直接签发 token。
     pub async fn register(
         &self,
         username: &str,
@@ -40,11 +41,11 @@ impl SeaOrmAccounts {
         let username = normalized(username);
         if username.is_empty()
             || username.chars().count() > MAX_USERNAME_CHARS
-            || username.chars().any(char::is_control)
+            || username.chars().any(|ch| ch.is_control() || invisible(ch))
         {
             return Err(AppErr::new(
                 StatusCode::UNPROCESSABLE_ENTITY,
-                "username is empty, too long or contains control characters",
+                "username is empty, too long or contains control or invisible characters",
             )
             .with_code("username_invalid"));
         }
@@ -67,10 +68,26 @@ impl SeaOrmAccounts {
         Ok(AuthPrincipal::new(inserted.last_insert_id.to_string()).with_security_stamp(stamp))
     }
 
-    /// 校验密码前先计额度，来源是 `ctx.accounts()` 时请求的 `ClientIp`（IPv6 按 /64）：已存在的用户名按 [`LOGIN_QUOTA`]
-    /// 与 [`ACCOUNT_LOGIN_QUOTA`] 计，不存在的只计这个来源共用的额度。用户名不存在、密码不符与账户停用都是 401 `invalid_credentials`，
-    /// 照样做一次同成本的 Argon2id 运算；存储哈希的参数过时时以旧哈希为条件写回新哈希，写回失败只记 warn。
+    /// 校验密码前先计额度，来源是 `ctx.accounts()` 时请求的 `ClientIp`（IPv6 按 /64）：这个来源 60 秒内已有 20 次 401 或 429 时查库之前就 429；
+    /// 已存在的用户名按 [`LOGIN_QUOTA`] 与 [`ACCOUNT_LOGIN_QUOTA`] 计，不存在的只计这个来源共用的额度。用户名不存在、密码不符与账户停用
+    /// 都是 401 `invalid_credentials`，照样做一次同成本的 Argon2id 运算；存储哈希的参数过时时以旧哈希为条件写回新哈希，写回失败只记 warn。
     pub async fn login(
+        &self,
+        username: &str,
+        password: SecretString,
+    ) -> Result<AccountLogin, AppErr> {
+        self.admit_source().await?;
+        let attempt = self.attempt(username, password).await;
+        if let Err(error) = &attempt {
+            let status = error.status();
+            if status == StatusCode::UNAUTHORIZED || status == StatusCode::TOO_MANY_REQUESTS {
+                self.count_source().await;
+            }
+        }
+        attempt
+    }
+
+    async fn attempt(
         &self,
         username: &str,
         password: SecretString,
@@ -151,6 +168,33 @@ impl SeaOrmAccounts {
         }
         Ok(AuthPrincipal::new(subject).with_security_stamp(stamp))
     }
+
+    /// 当前登录者重新输入密码，通过后返回确认 token，对应 Laravel 的 `password.confirm`：账户行的哈希由这里取，
+    /// 账户已删除或停用 401，其余错误码与额度同 [`RecentAuth::confirm`]。
+    pub async fn confirm_password(
+        &self,
+        identity: &Identity,
+        password: SecretString,
+    ) -> Result<String, AppErr> {
+        let user = self.current(identity).await?;
+        RecentAuth::new(
+            self.signer.clone(),
+            self.limiter.clone(),
+            self.passwords.clone(),
+        )
+        .confirm(identity, password, user.password_hash)
+        .await
+    }
+}
+
+/// 双向控制符能翻转显示方向，零宽与其他不显示的字符让两个名字在页面上看起来相同；与 Fly 的 `valid_account_name` 一同拒绝。
+fn invisible(ch: char) -> bool {
+    matches!(ch,
+        '\u{00AD}' | '\u{034F}' | '\u{061C}' | '\u{115F}' | '\u{1160}' | '\u{17B4}' | '\u{17B5}'
+        | '\u{180B}'..='\u{180F}' | '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}'
+        | '\u{2060}'..='\u{206F}' | '\u{3164}' | '\u{FE00}'..='\u{FE0F}' | '\u{FEFF}' | '\u{FFA0}'
+        | '\u{FFF0}'..='\u{FFF8}' | '\u{1BCA0}'..='\u{1BCA3}' | '\u{1D173}'..='\u{1D17A}'
+        | '\u{E0000}'..='\u{E0FFF}')
 }
 
 fn long_enough(password: &SecretString) -> Result<(), AppErr> {

@@ -158,7 +158,7 @@ impl Plugin for AuthPlugin {
         #[cfg(feature = "storage-sql")]
         if self.uses_database() && !probe.registered::<kxed_plugin_seaorm::SeaOrmPlugin>() {
             return Err(PluginError::message(
-                "AuthPlugin::with_database requires SeaOrmPlugin: register SeaOrmPlugin and set database.url; through kxed this needs any `seaorm-*` feature, because `auth-sqlite`, `auth-postgres` and `auth-mysql` alone do not export kxed::plugins::seaorm",
+                "AuthPlugin::with_database or with_accounts requires SeaOrmPlugin: register SeaOrmPlugin and set database.url; through kxed this needs any `seaorm-*` feature, because `auth-sqlite`, `auth-postgres` and `auth-mysql` alone do not export kxed::plugins::seaorm",
             ));
         }
         #[cfg(feature = "storage-sql")]

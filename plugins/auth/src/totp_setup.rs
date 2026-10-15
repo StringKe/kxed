@@ -2,6 +2,7 @@
 //! 待确认的密钥放进 `app.key` 签名的 setup token 交给客户端，确认之前不写账户行。
 
 use crate::totp::{hash_recovery_code, recovery_codes, TotpSecret};
+use crate::two_factor::admit_second_factor;
 use crate::{AuthError, SecondFactorAccounts, UnavailableCause, SECOND_FACTOR_QUOTA};
 use kxed_core::crypto::Signer;
 use kxed_core::{AppErr, GuardName, Identity, StatusCode};
@@ -118,7 +119,7 @@ impl TotpSetup {
         }
         let secret = TotpSecret::from_base32(&setup.secret)?;
         let limit_key = format!("{}:{subject}", self.guard);
-        self.limiter.check(&SECOND_FACTOR_QUOTA, &limit_key).await?;
+        admit_second_factor(&self.limiter, &limit_key).await?;
         let Some(step) = secret.verify(code, unix_seconds()?, None) else {
             return Err(code_invalid());
         };

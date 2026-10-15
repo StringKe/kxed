@@ -219,23 +219,19 @@ pub(crate) async fn login(ctx: AppCtx, Json(form): Json<Credentials>) -> Result<
 }
 
 pub(crate) async fn two_factor(ctx: AppCtx, Json(form): Json<SecondFactor>) -> Result<Json<Value>, AppErr> {
-    let accounts = ctx.accounts()?;
-    let pending = ctx.two_factor_login()?.open(&form.challenge)?;
-    let principal = pending.verify(&accounts, &form.code).await?;
+    let principal = ctx.two_factor_login()?.open(&form.challenge)?.verify(&ctx.accounts()?, &form.code).await?;
     token(&ctx, principal).await
 }
 
-pub(crate) async fn me(ctx: AppCtx) -> Result<String, AppErr> {
-    let identity = ctx.require_identity().await?;
-    let user = ctx.accounts()?.current(&identity).await?;
-    Ok(format!("{}\n", user.username))
+pub(crate) async fn me(ctx: AppCtx) -> Result<Json<Value>, AppErr> {
+    let user = ctx.accounts()?.current(&ctx.require_identity().await?).await?;
+    Ok(Json(json!({ "id": user.id, "username": user.username, "two_factor": user.totp_secret.is_some() })))
 }
 
 /// Re-enter the password before a password change or TOTP management; returns `{"confirmation": ..}`, which the client puts in the `x-password-confirmation` header.
 pub(crate) async fn confirm_password(ctx: AppCtx, Json(form): Json<Password>) -> Result<Json<Value>, AppErr> {
     let identity = ctx.require_identity().await?;
-    let user = ctx.accounts()?.current(&identity).await?;
-    let confirmation = ctx.recent_auth()?.confirm(&identity, form.password, user.password_hash).await?;
+    let confirmation = ctx.accounts()?.confirm_password(&identity, form.password).await?;
     Ok(Json(json!({ "confirmation": confirmation })))
 }
 
@@ -277,10 +273,10 @@ pub(crate) async fn logout(ctx: AppCtx) -> Result<(), AppErr> {
     Ok(())
 }
 
-pub(crate) async fn delete_me(ctx: AppCtx) -> Result<(), AppErr> {
+pub(crate) async fn delete_me(ctx: AppCtx) -> Result<StatusCode, AppErr> {
     let identity = ctx.require_identity().await?;
     ctx.accounts()?.delete(identity.subject()).await?;
-    Ok(())
+    Ok(StatusCode::NO_CONTENT)
 }
 ```
 
@@ -345,17 +341,17 @@ At startup `with_accounts()` creates `kxed_users` and the recovery code table; h
 
 Password changes and TOTP management run like this: `POST /me/confirm-password` returns a confirmation token, then `PUT /me/password` with the `x-password-confirmation` header returns a new token. To enable TOTP, `POST /me/two-factor` returns the QR code data and `POST /me/two-factor/confirm` takes the first code of the authenticator app; after that sign-in returns `two_factor`, and the second step calls `/login/two-factor`. `POST /logout` revokes only the current token; deleting the account, turning TOTP off and replacing the recovery codes need a confirmation token first as well.
 
+When your tables reference the account through a foreign key, the delete returns 409 `account_referenced` and the account stays: delete the referencing rows first, or in your own transaction delete the business rows and then call `ctx.accounts()?.delete_within(&txn, identity.subject())`, so both commit together.
+
 Why a password change needs a confirmation token first and how long it lasts are in [Password confirmation and two-factor setup](13-auth.md#password-confirmation-and-two-factor-setup); the challenge lifetime and when it becomes invalid are in [JSON 两步登录 in the auth README](../../../plugins/auth/README.md#json-两步登录); disabling TOTP and regenerating recovery codes are in [JSON 应用的 TOTP 管理 in the auth README](../../../plugins/auth/README.md#json-应用的-totp-管理).
 
 ## Verify the accounts
 
-The two-factor challenge, the confirmation token and the stored TOTP secrets all use `app.key`, and startup fails without it. Generate one into the `app` config first:
+The two-factor challenge, the confirmation token and the stored TOTP secrets all use `app.key`, and startup fails without it. Generate one into the `app` config first, then start the process:
 
 ```bash exec
 printf 'key = "%s"\n' "$(openssl rand 64 | base64 | tr -d '\n')" > config/app.toml
 ```
-
-Start the process:
 
 ```bash run
 cargo run
@@ -367,26 +363,32 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' -H 'content-type: 
 curl --silent --output /dev/null --write-out '%{http_code}\n' -H 'content-type: application/json' -d '{"username":"bob","password":"short"}' http://127.0.0.1:8080/register
 curl --silent --output /dev/null --write-out '%{http_code}\n' -H 'content-type: application/json' -d '{"username":"alice","password":"wrong horse battery"}' http://127.0.0.1:8080/login
 TOKEN=$(curl --fail --silent -H 'content-type: application/json' -d '{"username":"ALICE","password":"correct horse battery"}' http://127.0.0.1:8080/login | grep -o '"token":"[^"]*"' | cut -d '"' -f 4)
-curl --fail --silent -H "authorization: Bearer $TOKEN" http://127.0.0.1:8080/me
+curl --fail --silent -H "authorization: Bearer $TOKEN" http://127.0.0.1:8080/me | grep -o '"username":"[^"]*"'
 curl --silent --output /dev/null --write-out '%{http_code}\n' -X POST -H "authorization: Bearer $TOKEN" http://127.0.0.1:8080/logout
+curl --silent --output /dev/null --write-out '%{http_code}\n' -H "authorization: Bearer $TOKEN" http://127.0.0.1:8080/me
+TOKEN=$(curl --fail --silent -H 'content-type: application/json' -d '{"username":"alice","password":"correct horse battery"}' http://127.0.0.1:8080/login | grep -o '"token":"[^"]*"' | cut -d '"' -f 4)
+CONFIRMED=$(curl --fail --silent -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' -d '{"password":"correct horse battery"}' http://127.0.0.1:8080/me/confirm-password | grep -o '"confirmation":"[^"]*"' | cut -d '"' -f 4)
+curl --silent --output /dev/null --write-out '%{http_code}\n' -X DELETE -H "authorization: Bearer $TOKEN" -H "x-password-confirmation: $CONFIRMED" http://127.0.0.1:8080/me
 curl --silent --output /dev/null --write-out '%{http_code}\n' -H "authorization: Bearer $TOKEN" http://127.0.0.1:8080/me
 ```
 
-Expected output: a successful registration, a duplicate username that differs only in case, a short password, a wrong password, the username, normalized to lowercase, read after signing in with the right password, and finally a sign-out after which the same token gets 401 on `/me`:
+Expected output, in order: a successful registration, a duplicate username that differs only in case, a short password and a wrong password; after signing in with the right password `/me` reads the username normalized to lowercase; after a sign-out the same token gets 401 on `/me`; after signing in again and confirming the password, deleting the account returns 204 and that token gets 401 at once:
 
 ```text output
 200
 409
 422
 401
-alice
+"username":"alice"
 200
+401
+204
 401
 ```
 
-Usernames are NFKC-normalized, lowercased and trimmed before they are stored and compared: names that differ only in case or in full-width and half-width forms are one account, names that differ in accents are two; an empty one, one longer than 191 characters or one with control characters returns 422 `username_invalid`. Passwords need at least 12 characters (`MIN_PASSWORD_CHARS`); a shorter one returns 422 `password_too_short`.
+Usernames are NFKC-normalized, lowercased and trimmed before they are stored and compared: names that differ only in case or in full-width and half-width forms are one account, names that differ in accents are two; an empty one, one longer than 191 characters or one with control characters, bidirectional controls or zero-width characters returns 422 `username_invalid`. Passwords need at least 12 characters (`MIN_PASSWORD_CHARS`); a shorter one returns 422 `password_too_short`.
 
-On sign-in an unknown username, a wrong password and a disabled account all return 401 `invalid_credentials`. Attempts are also counted per username and source address under `LOGIN_QUOTA`, which regains 5 attempts per minute with at most 5 in a row, returns 429 `rate_limited` beyond that and resets on a successful sign-in, on top of the tiers in `security.toml`. Mistakes from one address do not lock the account: the user can still sign in from another address. Attempts on unknown usernames share one such quota per address; the account-wide count and the remaining risks are in [SeaORM 账户表 in the auth README](../../../plugins/auth/README.md#seaorm-账户表).
+On sign-in an unknown username, a wrong password and a disabled account all return 401 `invalid_credentials`. Attempts are also counted per username and source address under `LOGIN_QUOTA`, which regains 5 attempts per minute with at most 5 in a row, returns 429 `rate_limited` beyond that and resets on a successful sign-in, on top of the tiers in `security.toml`. Mistakes from one address do not lock the account: the user can still sign in from another address. Attempts on unknown usernames share one such quota per address, and an address with 20 responses of 401 or 429 within 60 seconds gets 429 before the lookup. The account-wide count and the remaining risks are in [SeaORM 账户表 in the auth README](../../../plugins/auth/README.md#seaorm-账户表).
 
 When a user forgets the password or loses the authenticator, an operator recovers the account with `./app auth user password <username>` and `./app auth totp reset <username>`; with registration closed, `./app auth user create <username>` creates an account, see [commands](09-commands.md#built-in-commands); creating accounts in tests and the remaining details of password changes and TOTP are in [SeaORM 账户表 in the auth README](../../../plugins/auth/README.md#seaorm-账户表).
 

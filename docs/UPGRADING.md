@@ -24,7 +24,7 @@
 | Presence | [topic-members-busy](#topic-members-busy)、[channel-rules](#channel-rules)、[presence-tracking](#presence-tracking)、[presence-diff](#presence-diff)、[presence-resync](#presence-resync) |
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind)、[fabric-standalone-key](#fabric-standalone-key)、[node-stat-kind](#node-stat-kind) |
-| Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result)、[guard-access-async](#guard-access-async)、[require-identity-async](#require-identity-async)、[auth-store-async](#auth-store-async)、[session-backend-async](#session-backend-async)、[backend-explicit](#backend-explicit)、[session-database-one-way](#session-database-one-way)、[session-key-digest](#session-key-digest)、[auth-token-default-abilities](#auth-token-default-abilities)、[authz-path-methods](#authz-path-methods)、[session-cookie-app-key](#session-cookie-app-key)、[auth-remember-hash](#auth-remember-hash)、[webhook-schemes](#webhook-schemes)、[task-identity](#task-identity)、[totp-verify-last-step](#totp-verify-last-step)、[webhook-once](#webhook-once)、[webhook-scheme-registration](#webhook-scheme-registration)、[task-identity-payload-only](#task-identity-payload-only)、[second-factor-security-stamp](#second-factor-security-stamp)、[pending-login-verify](#pending-login-verify)、[object-store-list-download](#object-store-list-download)、[login-verify-and-upgrade](#login-verify-and-upgrade)、[recent-auth-confirm-password](#recent-auth-confirm-password)、[auth-accounts-handle](#auth-accounts-handle)、[auth-accounts-login-source](#auth-accounts-login-source)；已并入 require-identity-async 的 [ws-identity-revalidation](#ws-identity-revalidation)、[identity-revalidation-initiator](#identity-revalidation-initiator)；已并入 session-database-one-way 的 [session-backend-database](#session-backend-database) |
+| Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result)、[guard-access-async](#guard-access-async)、[require-identity-async](#require-identity-async)、[auth-store-async](#auth-store-async)、[session-backend-async](#session-backend-async)、[backend-explicit](#backend-explicit)、[session-database-one-way](#session-database-one-way)、[session-key-digest](#session-key-digest)、[auth-token-default-abilities](#auth-token-default-abilities)、[authz-path-methods](#authz-path-methods)、[session-cookie-app-key](#session-cookie-app-key)、[auth-remember-hash](#auth-remember-hash)、[webhook-schemes](#webhook-schemes)、[task-identity](#task-identity)、[totp-verify-last-step](#totp-verify-last-step)、[webhook-once](#webhook-once)、[webhook-scheme-registration](#webhook-scheme-registration)、[task-identity-payload-only](#task-identity-payload-only)、[second-factor-security-stamp](#second-factor-security-stamp)、[pending-login-verify](#pending-login-verify)、[object-store-list-download](#object-store-list-download)、[login-verify-and-upgrade](#login-verify-and-upgrade)、[recent-auth-confirm-password](#recent-auth-confirm-password)、[auth-accounts-handle](#auth-accounts-handle)、[auth-accounts-login-source](#auth-accounts-login-source)、[auth-accounts-app-err](#auth-accounts-app-err)；已并入 require-identity-async 的 [ws-identity-revalidation](#ws-identity-revalidation)、[identity-revalidation-initiator](#identity-revalidation-initiator)；已并入 session-database-one-way 的 [session-backend-database](#session-backend-database) |
 | Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-upload-detected-type](#livecell-upload-detected-type)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async)、[fly-new-account-path](#fly-new-account-path)、[fly-terminal-prompt](#fly-terminal-prompt)、[livecell-forward-command-process](#livecell-forward-command-process)、[account-admin-async](#account-admin-async)、[fly-admin](#fly-admin)、[account-error-variants](#account-error-variants)、[fly-seaorm-entry](#fly-seaorm-entry)、[livecell-one-way](#livecell-one-way)、[fly-totp-app-key](#fly-totp-app-key)、[livecell-upload-token-app-key](#livecell-upload-token-app-key)、[account-admin-rekey-totp](#account-admin-rekey-totp)；已并入 account-admin-async 的 [account-admin-set-password](#account-admin-set-password)、[account-admin-roster](#account-admin-roster)；已并入 fly-admin 的 [fly-member-role](#fly-member-role)、[fly-admin-outcomes](#fly-admin-outcomes)、[fly-admin-name-rules](#fly-admin-name-rules)、[fly-require-admin](#fly-require-admin) |
 
 ## dependency-patches
@@ -6494,7 +6494,7 @@ let token = ctx.recent_auth()?.confirm(&identity, password, stored).await?;
 
 引入提交：`3d604fc0`（2026-10-15）
 
-`AuthPlugin::with_accounts()` 的账户表只有一种取法与一种写法：handler、seeder 与命令用 `ctx.accounts()?`，句柄自己带着 `PasswordVerifier` 与限流器，不再逐次传入。登录按用户名计数，用户名按小写规整，最短密码与 Fly 统一，没配 `app.key` 时启动失败而不是到启用 TOTP 时才 503。
+`AuthPlugin::with_accounts()` 的账户表只有一种取法与一种写法：handler、seeder 与命令用 `ctx.accounts()?`，句柄自己带着 `PasswordVerifier` 与限流器，不再逐次传入。登录按用户名计数，用户名按小写规整，最短密码与 Fly 统一，没配 `app.key` 时启动失败而不是到启用 TOTP 时才 503。登录计数的键与用户名规整后来改为按来源计数并加 NFKC，见 [auth-accounts-login-source](#auth-accounts-login-source)。
 
 | 改动 | 迁移 |
 |---|---|
@@ -6563,20 +6563,21 @@ assert_eq!(submission.unique, Some(Unique::new("order:7", UniquePolicy::UntilSta
 
 引入提交：`c5ada26c`（2026-10-15）
 
-`with_accounts()` 账户表的登录计数改成 Fly 的（用户名, 来源）加账户两维做法：原来只按用户名计且在校验密码之前扣额度，任何人从一个来源每 12 秒提交一次错误密码，就能让一个已知用户名一直 429。现在硬性额度按（用户名, 来源）计，外人连错只锁住自己的来源；账户维度另有一份额度，满额时每个来源每个窗口仍放行一次。用户名规整加上 NFKC，MySQL 与 TiDB 上账户表建成 `utf8mb4_bin`，重音或全角变体不再命中别人的账户，也不再各得一份额度。
+`with_accounts()` 账户表的登录计数改成 Fly 的（用户名, 来源）加账户两维做法：原来只按用户名计且在校验密码之前扣额度，任何人从一个来源每 12 秒提交一次错误密码，就能让一个已知用户名一直 429。现在硬性额度按（用户名, 来源）计，外人连错只锁住自己的来源；账户维度另有一份额度，满额时每个来源每个窗口仍放行一次。用户名规整加上 NFKC，MySQL 与 TiDB 上账户表建成 `utf8mb4_bin`，重音或全角变体不再命中别人的账户，也不再各得一份额度。公开方法的错误类型、删除的外键冲突与来源维度后来又改，见 [auth-accounts-app-err](#auth-accounts-app-err)。
 
 | 改动 | 迁移 |
 |---|---|
 | `LOGIN_QUOTA` 的键由 guard 加用户名改为 guard、用户名加 `ClientIp` 来源（IPv6 按 /64）；不存在的用户名只计入来源共用的一份额度 | `ctx.accounts()` 在 HTTP handler 里自动带上来源，handler 不用改；Task 与命令里调 `login` 时共用一个来源 |
-| 新增 `ACCOUNT_LOGIN_QUOTA`（每账户 300 秒 50 次），满额时写 `account-wide login failures reached the limit` warn 并计入 `kxed_auth_login_limit_saturated_total` | 给这个指标配告警；同一账户反复满额时按分散来源猜密码处理 |
-| 用户名先 NFKC 再转小写：全角 `Ａlice` 与 `alice` 是同一个账户 | 已有行里不是 NFKC 形式的用户名（全角字母、兼容字符）登录查不到，用 `auth user list` 找出后改名或重新注册 |
-| MySQL 与 TiDB 上 `kxed_users` 建成 `utf8mb4_bin`，`migrate` 发现旧表的用户名列不是 `utf8mb4_bin` 时执行 `ALTER TABLE kxed_users CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_bin` | 不用手工处理，转换不改写已存的用户名；只差重音的用户名（`jose` 与 `josé`）此后能各自注册。TiDB 的 utf8mb4 缺省排序规则就是 `utf8mb4_bin`，通常不触发转换 |
+| 新增 `ACCOUNT_LOGIN_QUOTA`（每账户 300 秒 50 次），满额时写 `account-wide login failures reached the limit` warn 并计入 `kxed_auth_login_limit_saturated_total`（后来加了 `limit` 标签，见 [auth-accounts-app-err](#auth-accounts-app-err)） | 给这个指标配告警；同一账户反复满额时按分散来源猜密码处理 |
+| 用户名先 NFKC 再转小写：全角 `Ａlice` 与 `alice` 是同一个账户 | 已有行里不是 NFKC 形式的用户名（全角字母、兼容字符）按用户名查不到。运行 `./app auth user list`，找出 `username` 含全角或兼容字符的行，记下它的 `user`；让用户按规整后的名字重新注册，再用 `./app auth user delete --id <user>` 删掉旧行。要保留账户 id 时改名：`UPDATE kxed_users SET username = '<规整后的名字>' WHERE id = <user>` |
+| MySQL 与 TiDB 上 `kxed_users` 建成 `utf8mb4_bin`，`migrate` 发现旧表的用户名列不是 `utf8mb4_bin` 时执行 `ALTER TABLE kxed_users CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_bin` | 转换不改写已存的用户名；只差重音的用户名（`jose` 与 `josé`）此后能各自注册。转换期间账户表的写入受阻，等锁超过 5 秒时启动失败，大表在低峰期先手工执行这条 ALTER。TiDB 的 utf8mb4 缺省排序规则就是 `utf8mb4_bin`，通常不触发转换 |
 | 新增 `SeaOrmAccounts::current(&identity)`，账户已删除或停用时 401 | `find(identity.subject()).await?.ok_or_else(AppErr::unauthorized)?` 改为 `current(&identity).await?` |
-| 表单结构体的密码字段可以直接声明成 `SecretString` | 删掉 handler 里的 `SecretString::from(form.password)` |
 
 ```bash
-rg -n 'LOGIN_QUOTA|find\(identity\.subject\(\)\)|SecretString::from\(form' -g '*.rs'
+rg -n 'LOGIN_QUOTA|find\(identity\.subject\(\)\)' -g '*.rs'
 ```
+
+改后的写法顺带把表单的密码字段声明成 `SecretString`，省掉 `SecretString::from`；这不是本次改动的要求。
 
 改前：
 
@@ -6591,4 +6592,37 @@ let token = ctx.recent_auth()?.confirm(&identity, password, user.password_hash).
 ```rust
 let user = ctx.accounts()?.current(&identity).await?;
 let token = ctx.recent_auth()?.confirm(&identity, form.password, user.password_hash).await?;
+```
+
+## auth-accounts-app-err
+
+引入提交：Unreleased
+
+`SeaOrmAccounts` 的公开方法统一返回 `AppErr`：原来登录类返回 `AppErr`、管理类返回 `AuthError`，在 Task、seeder 与命令里组合两组方法要分别处理两种错误。删除被业务表外键引用的账户原来按存储不可用 503，客户端照重试也永远失败，现在是 409。登录在查库之前先看来源维度，已被拒的来源不再每次占一条连接查账户表。注册另拒绝双向控制符与零宽字符，与 Fly 的账户名规则一致。
+
+| 改动 | 迁移 |
+|---|---|
+| `find`、`find_by_username`、`list`、`set_disabled`、`reset_totp`、`delete` 与 `rekey_totp` 的错误类型由 `AuthError` 改为 `AppErr` | 在 handler 里 `?` 照旧；`match` 了 `AuthError` 的代码改看 `AppErr::status()` 与 `code()` |
+| 业务表经外键引用账户时 `delete` 与 `auth user delete` 返回 409 `account_referenced`，账户不动 | 先删引用行；要与业务行同一事务提交时改用新增的 `delete_within(&txn, subject)` |
+| 同一来源 60 秒内累计 20 次 401 或 429 后，`login` 在查库之前就 429 `rate_limited`；成功的登录不计入 | 客户端按 429 与 `Retry-After` 提示稍后再试 |
+| `register` 拒绝含双向控制符与 Unicode `Default_Ignorable_Code_Point`（U+200B..U+200D、U+2060、U+FEFF 等）的用户名，422 `username_invalid` | 已有行不受影响；用 `./app auth user list` 查出含这些字符的账户，按需用 `--id` 停用或删除 |
+| `kxed_auth_login_limit_saturated_total` 加 `limit` 标签：`account` 是原来的账户维度，新增 `second_factor`（第二步与 TOTP 确认撞上 `SECOND_FACTOR_QUOTA`，同时写 `second-factor failures reached the limit` warn）；`AuthMetrics::second_factor_limit_saturated()` 读后者 | 按指标名聚合的告警不用改；只要账户维度时加 `{limit="account"}` |
+| 漏注册 `SeaOrmPlugin` 时报错由 `AuthPlugin::with_database requires SeaOrmPlugin` 改为 `AuthPlugin::with_database or with_accounts requires SeaOrmPlugin` | 按报错文本匹配的脚本改用新文本 |
+| 新增 `confirm_password(&identity, password)`、`delete_within(&txn, subject)`，`auth user` 各命令与 `auth totp reset` 新增 `--id <ID>` | 确认密码不再手递 `password_hash`，见下 |
+
+```bash
+rg -n 'AuthError|recent_auth\(\)\?\.confirm|with_database requires SeaOrmPlugin' -g '*.rs'
+```
+
+改前：
+
+```rust
+let user = ctx.accounts()?.current(&identity).await?;
+let token = ctx.recent_auth()?.confirm(&identity, form.password, user.password_hash).await?;
+```
+
+改后：
+
+```rust
+let token = ctx.accounts()?.confirm_password(&identity, form.password).await?;
 ```

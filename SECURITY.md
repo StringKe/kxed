@@ -116,12 +116,12 @@ Security 在 `security.trusted_proxy.policy = "forwarded_headers"` 时用它算�
 
 | 项 | 边界 |
 |---|---|
-| 账户与认证记录 | `fly user create`、`fly user password`、`fly user disable`、`fly member add`、`fly member role`、`fly totp import` 与 `fly totp reset` 不校验任何现有凭据，就能开户、重置密码、停用账户、把账户加进租户并指定或改掉角色、替换第二因素；`fly totp import` 与 `fly totp reset` 都是破坏性命令，`fly totp reset` 等于无凭据移除一个账户的第二因素，之后只凭密码就能登录；`AuthPlugin::with_accounts()` 的 `auth user password`、`auth user disable` 与 `auth totp reset` 对 `kxed_users` 账户同样无凭据生效；`auth revoke` 撤销一个主体的全部 token 与 session。密码与 TOTP 密钥在终端上不回显地提示输入，没有终端时从 stdin 读，都不进 argv，见 [账户运维命令](docs/FLY.md#账户运维命令) |
+| 账户与认证记录 | `fly user create`、`fly user password`、`fly user disable`、`fly member add`、`fly member role`、`fly totp import` 与 `fly totp reset` 不校验任何现有凭据，就能开户、重置密码、停用账户、把账户加进租户并指定或改掉角色、替换第二因素；`fly totp import` 与 `fly totp reset` 都是破坏性命令，`fly totp reset` 等于无凭据移除一个账户的第二因素，之后只凭密码就能登录；`AuthPlugin::with_accounts()` 的 `auth user create`、`auth user password`、`auth user disable`、`auth user delete` 与 `auth totp reset` 对 `kxed_users` 账户同样无凭据生效，`auth user delete` 删掉账户与恢复码，是破坏性命令；`auth totp rekey` 用 `app.previous_keys` 里仍在的旧 key 解开密钥后按当前 key 重写，不改变任何账户能否登录；`auth revoke` 撤销一个主体的全部 token 与 session。密码与 TOTP 密钥在终端上不回显地提示输入，没有终端时从 stdin 读，都不进 argv，见 [账户运维命令](docs/FLY.md#账户运维命令) |
 | 数据 | `migrate down` 回滚迁移，`task dead purge` 删除死信，`task cancel`、`task dead retry` 与 `cron run` 改变 Task 的执行；应用自己写的命令能做命令体里的任何事 |
 | 能读到的内容 | `config show` 输出生效的配置：登记为 secret 的键显示 `<redacted>`，没登记的键只按键名与取值形状兜底，未认领的 namespace 只列键名。输出会留在终端与 CI 日志里，应用自定义 section 的 secret 必须登记，规则见 [配置预检](docs/CONFIGURATION.md#配置预检)。`auth sessions` 列出认证记录的 id，不是 token 或 cookie 的值。`stat --remote` 读上文不带认证的 `/stat`，只能从够得着 management 端口的网络执行 |
 | 破坏性命令的确认 | 终端上确认一次，提示带环境名与完整命令行；没有终端时必须带 `--force`。确认只防误操作，不是第二道授权，脚本带上 `--force` 就直接执行。哪些命令属于这一类见 [SPEC 第 2 节](docs/SPEC.md#2-应用依赖和入口) |
 | 命令进程 | 不领取 Task、不接公开连接、不加入集群，别的进程连不进它的 Fabric，部署配置里的集群 PSK 与 advertise 在命令进程里被拿掉，监听与 key 见上文后台进程一段和 [`fabric.psk` 的安全属性](#fabricpsk-的安全属性)。EC2 的包装脚本让它带着 `kxed.service` 的沙箱属性运行，容器与 Pod 里的命令继承所在容器的限制 |
-| 终端输出 | 全部文本结果（含文本模式下 `Output::Value` 的键与字符串值）里的控制字符与 Unicode 双向控制符换成 U+FFFD，存储与远端节点返回的内容不能向终端注入转义序列或翻转显示方向。表格与键值结果的单元格连换行与制表符也换掉，账户自己能改的显示名伪造不出另一行记录；`--json` 的文档不清理，靠 JSON 转义；`SeaOrmAccountService` 在写入时拒绝含这些字符的用户名与显示名 |
+| 终端输出 | 全部文本结果（含文本模式下 `Output::Value` 的键与字符串值）里的控制字符与 Unicode 双向控制符换成 U+FFFD，存储与远端节点返回的内容不能向终端注入转义序列或翻转显示方向。表格与键值结果的单元格连换行与制表符也换掉，账户自己能改的显示名伪造不出另一行记录；`--json` 的文档不清理，靠 JSON 转义；`SeaOrmAccountService` 与 `with_accounts()` 的账户表在写入时都拒绝含这些字符的用户名，前者同样拒绝这样的显示名，后者另拒绝零宽等不显示的字符 |
 
 ### 出站请求
 
@@ -184,6 +184,17 @@ morph HTML 再过一遍结构检查：出现 `script`、`base`、`meta`、`link`
 跨节点富通知（`LivecellFanout::notify`）的图标与动作是原样 HTML：发送节点剥掉本进程封印验不过的片段，owner 对其余片段做同一结构检查后用本进程封印重新封装，没通过的片段丢弃并告警；plugin 未开 `sdui` feature 时不做这一步，富通知到 owner 只剩标题与正文。owner 对转发来的已认证 viewer 重新按本机认证配置复核，规则见 [Livecell 安全合同](docs/LIVECELL.md#9-安全合同)。Livecell 的 connection token 与 csrf token、Fly 账户表单的 csrf token 都用 `subtle` 做常量时间比较。
 
 navigate、remount、已打开页面上的 event、query 与上传都按页面路径重新裁决 `auth.guard_paths`、`auth.required_paths` 与 AuthorizationPlugin 策略；只装 AuthPlugin 时匿名 viewer 也进不了 required 路径。规则见 [Livecell 合同](docs/LIVECELL.md#9-安全合同)。
+
+### 账户表（with_accounts）
+
+不用 Fly 的 JSON 应用经 `AuthPlugin::new().with_accounts()` 使用的 `kxed_users` 账户表，键的构成、额度与错误码见 [auth README 的 SeaORM 账户表](plugins/auth/README.md#seaorm-账户表)。
+
+| 项 | 边界 |
+|---|---|
+| 登录失败计数 | 查库之前先看来源维度，同一来源用满后不再查库；之后按（用户名, 来源）与账户两维计数，账户维度满额后只放行窗口内第一次尝试这个账户的来源，分散来源连错锁不住真实用户；满额计入 `kxed_auth_login_limit_saturated_total{limit="account"}` |
+| 第二因素失败计数 | 计数在账户上，第二步与 TOTP 确认共用；满额写 warn 并计入 `kxed_auth_login_limit_saturated_total{limit="second_factor"}`，同一账户反复满额时视为密码已泄露，强制改密码 |
+| 用户名枚举 | 不存在的用户名走同成本的占位哈希校验，但只计入来源共用的额度：没在入口按来源给 `/login` 配分档时，同一来源对不存在的用户名先拿到 429，能据此区分用户名是否存在；注册的 409 `username_taken` 同样透露这一点 |
+| 进程内计数表 | 每个额度至多 65,536 个键，满表时需要新键的登录 503 而不是放行。来源按 IPv6 /64 计，一个 /48 含 65,536 个 /64，控制一个 /48 的攻击者能让表持续是满的；在入口的反向代理按 /48 限流，或设 `security.rate_limit.backend = "redis"` |
 
 ### Fly 账户
 

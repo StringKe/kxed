@@ -167,6 +167,8 @@ pub(crate) async fn change_password(
 }
 ```
 
+密码字段用 `SecretString`：它能直接从 JSON 反序列化，`Debug` 输出与报错里只显示 `<redacted>`，日志不会带出明文；取值用 `expose_secret()`，`ExposeSecret` 经 `kxed::prelude` 引入。它放在 `kxed::config`，因为配置里的密钥用的是同一个类型。
+
 `src/main.rs`：
 
 ```rust

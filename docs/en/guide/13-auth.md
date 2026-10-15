@@ -167,6 +167,8 @@ pub(crate) async fn change_password(
 }
 ```
 
+The password fields are `SecretString`: it deserializes straight from JSON, and `Debug` output and errors show only `<redacted>`, so logs never carry the plain text; read the value with `expose_secret()`, whose `ExposeSecret` comes in through `kxed::prelude`. It lives in `kxed::config` because secrets in the configuration use the same type.
+
 `src/main.rs`:
 
 ```rust

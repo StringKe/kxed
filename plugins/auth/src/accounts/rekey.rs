@@ -3,6 +3,7 @@
 use super::entity::users;
 use super::{unavailable, SeaOrmAccounts};
 use crate::AuthError;
+use kxed_core::AppErr;
 use sea_orm::sea_query::Expr;
 use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder, QuerySelect};
 
@@ -10,6 +11,7 @@ use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder, QuerySelect};
 const PAGE_ROWS: u64 = 500;
 
 /// [`SeaOrmAccounts::rekey_totp`] 的结果：`unreadable` 为 0 时，库里已没有只靠旧 key 才解得开的密文。
+/// Fly 的 `AccountAdmin::rekey_totp` 返回同名同字段的另一个类型 `kxed::plugins::fly::account::TotpRekey`。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct TotpRekey {
     /// 这次按当前 key 重新加密写回的行数。
@@ -21,7 +23,7 @@ pub struct TotpRekey {
 impl SeaOrmAccounts {
     /// 把只有 `app.previous_keys` 解得开的 TOTP 密钥按当前 `app.key` 重新加密，幂等。只在库里仍是读到的那份密文时写回，
     /// 并发的启用、清除或登录时的写回不被覆盖；解不开的计入 `unreadable`，行不动。
-    pub async fn rekey_totp(&self) -> Result<TotpRekey, AuthError> {
+    pub async fn rekey_totp(&self) -> Result<TotpRekey, AppErr> {
         let mut report = TotpRekey::default();
         let mut after = None;
         loop {

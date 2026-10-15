@@ -12,7 +12,7 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 
 `AuthPlugin` 在 `HttpStage::Authentication` 安装 middleware，在 `AppState` 发布 `PasswordVerifier`，配置 store 时同时发布 `AuthSessions`。handler、Task 与命令里用 `AppCtxAuth`（经 `kxed::prelude` 匿名引入）取它们：`ctx.passwords()?` 与 `ctx.auth_sessions()?`，没有注册 `AuthPlugin` 时返回 500 `state_missing`。`kxed::plugins::auth` 是同一 package 的 re-export。
 
-全部名字平铺在 crate 根，`use` 只有一条路径。按用途分组如下，写 handler 只用到前两行，其余在自实现存储、账户或两步验证时才用：
+全部名字平铺在 crate 根，`use` 只有一条路径。按用途分组如下：接入登录用前两行，账户表、确认密码与 TOTP 管理在 handler 用到时引入，账户校验与存储只在自实现存储时用：
 
 | 用途 | 名字 |
 |---|---|
@@ -20,9 +20,9 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 | 密码 | `PasswordVerifier`、`PasswordCheck`、`PasswordVerifyError` |
 | 账户校验与存储 | `AuthSessionValidator`、`StoredAuthSession`、`AuthSessionInfo`、`TokenScope`、`AuthStore`、`SharedAuthStore`、`MemoryAuthStore`，SQL feature 下的 `SqlAuthStore` |
 | 账户表（SQL feature） | `SeaOrmAccounts`、`AccountLogin`、`TotpRekey`、`users`、`user_recovery_codes`、`MIN_PASSWORD_CHARS`、`LOGIN_QUOTA`、`ACCOUNT_LOGIN_QUOTA` |
-| 确认密码 | `RecentAuth`、`require_recent_auth`、`RequireRecentAuth`、`RECENT_AUTH_HEADER`、`RECENT_AUTH_SESSION_KEY`、`RECENT_AUTH_TTL`、`PASSWORD_CONFIRMATION_QUOTA` |
+| 确认密码 | `RecentAuth`、`require_recent_auth`、`RequireRecentAuth`、`RequireRecentAuthService`、`RECENT_AUTH_HEADER`、`RECENT_AUTH_SESSION_KEY`、`RECENT_AUTH_TTL`、`PASSWORD_CONFIRMATION_QUOTA` |
 | TOTP 管理 | `TotpSetup`、`TotpAccounts`、`TotpEnrollment`、`TOTP_SETUP_TTL`、`RECOVERY_CODE_COUNT` |
-| 两步登录 | `TwoFactorLogin`、`PendingLogin`、`SecondFactorAccounts`、`StoredTotp`、`TotpSecret`、`TotpError`、`recovery_codes`、`hash_recovery_code`、`verify_recovery_code` |
+| 两步登录 | `TwoFactorLogin`、`PendingLogin`、`SecondFactorAccounts`、`StoredTotp`、`TotpSecret`、`TotpError`、`recovery_codes`、`hash_recovery_code`、`verify_recovery_code`、`LOGIN_CHALLENGE_TTL`、`SECOND_FACTOR_QUOTA`、`TOTP_STEP_SECONDS` |
 | 配置与观测 | `AuthConfig`、`AuthGuardConfig`、`PasswordConfig`、`JwtConfig`、`AuthPolicy`、`AuthMetrics`、`AuthAudit` 等，完整清单见 [SPEC 模块表](../../docs/SPEC.md) |
 
 ## 接入业务认证
@@ -386,6 +386,12 @@ async fn change_password(ctx: &AppCtx, password: SecretString) -> Result<String,
     Ok(issued.token.expose_secret().to_owned())
 }
 
+/// `POST /account/confirm-password`：返回交给 `require_recent_auth` 的确认 token。
+async fn confirm_password(ctx: &AppCtx, password: SecretString) -> Result<String, AppErr> {
+    let identity = ctx.require_identity().await?;
+    ctx.accounts()?.confirm_password(&identity, password).await
+}
+
 /// `DELETE /me`，挂在 `require_recent_auth` 之后：账户行、恢复码与这个账户的全部 token 一起删掉。
 async fn delete_me(ctx: &AppCtx) -> Result<(), AppErr> {
     let identity = ctx.require_identity().await?;
@@ -394,23 +400,27 @@ async fn delete_me(ctx: &AppCtx) -> Result<(), AppErr> {
 }
 ```
 
-`with_accounts()` 在 start 时先照 `with_database` 建认证记录表，再执行 `SeaOrmAccounts::migrate` 建 `kxed_users`（`id` 的十进制文本就是 subject，用户名唯一，Argon2id 哈希、安全戳、`disabled`、加密的 TOTP 密钥与最近一次成功的 step）与 `kxed_user_recovery_codes`，结构完整时只读目录、不执行 DDL；缺表或缺索引时 PostgreSQL 在带 5s `lock_timeout` 的事务里建，用 advisory lock 串行多个进程的建表，写事务持锁超过上限时启动失败而不是排队。
+`with_accounts()` 在 start 时先照 `with_database` 建认证记录表，再执行 `SeaOrmAccounts::migrate` 建 `kxed_users`（`id` 的十进制文本就是 subject，用户名唯一，Argon2id 哈希、安全戳、`disabled`、加密的 TOTP 密钥与最近一次成功的 step）与 `kxed_user_recovery_codes`，结构完整时只读目录、不执行 DDL；缺表或缺索引时 PostgreSQL 在带 5s `lock_timeout` 的事务里建，用 advisory lock 串行多个进程的建表；MySQL 与 TiDB 在同一会话里设 `lock_wait_timeout = 5` 并用 `GET_LOCK('kxed_accounts_ddl', 5)` 串行，拿到锁后重新判定排序规则。写事务持锁超过上限时启动失败而不是排队。
 
-建表之后发布账户表并用它作缺省 guard 的账户 validator；handler、seeder 与命令用 `ctx.accounts()?` 取 `SeaOrmAccounts`，没用 `with_accounts()` 时 500 `state_missing`。实体在 `kxed_plugin_auth::users` 与 `user_recovery_codes`，业务表可以按 `users::Column::Id` 关联。缺 `SeaOrmPlugin` 时预检与启动报出与 `with_database` 相同的错误；没配 `app.key` 时同样在预检与启动报配置错误，TOTP 密钥要用它加密。
+建表之后发布账户表并用它作缺省 guard 的账户 validator；handler、seeder 与命令用 `ctx.accounts()?` 取 `SeaOrmAccounts`，没用 `with_accounts()` 时 500 `state_missing`。实体在 `kxed_plugin_auth::users` 与 `user_recovery_codes`，业务表可以按 `users::Column::Id` 关联。缺 `SeaOrmPlugin` 时预检与启动报 `AuthPlugin::with_database or with_accounts requires SeaOrmPlugin`；没配 `app.key` 时同样在预检与启动报配置错误，TOTP 密钥与确认 token 要用它。`SeaOrmAccounts` 的公开方法都返回 `AppErr`，handler、Task 与命令里都直接用 `?`；它实现的 `SecondFactorAccounts` 与 `TotpAccounts` 是 trait 合同，仍返回 `AuthError`。
 
-用户名先做 Unicode NFKC 规整，再转小写、去掉首尾空白，按这个结果存储与比较：只差大小写或全角半角的名字（`Alice`、`Ａlice`）是同一个账户，只差重音的（`jose`、`josé`）是两个账户。MySQL 与 TiDB 上 `kxed_users` 建成 `utf8mb4_bin`，比较只看规整后的字节，结论在 PostgreSQL、MySQL、TiDB 与 SQLite 上相同；`migrate` 遇到排序规则不是 `utf8mb4_bin` 的旧账户表时执行 `ALTER TABLE kxed_users CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_bin`，已存的用户名不改写。`register` 在规整后的用户名为空、超过 191 个字符或含控制字符时 422 `username_invalid`，已被占用 409 `username_taken`，密码短于 12 个字符（`MIN_PASSWORD_CHARS`，与 Fly 相同）422 `password_too_short`；成功时返回带安全戳的 principal。`login` 对用户名不存在、密码不符与账户已停用都返回 401 `invalid_credentials`，账户不存在时照样做一次同成本的 Argon2id 运算；存储哈希的参数过时时按 [登录时升级哈希](#登录时升级哈希) 以旧哈希为条件写回，登录期间改过的密码不被覆盖。
+用户名先做 Unicode NFKC 规整，再转小写、去掉首尾空白，按这个结果存储与比较：只差大小写或全角半角的名字（`Alice`、`Ａlice`）是同一个账户，只差重音的（`jose`、`josé`）是两个账户。MySQL 与 TiDB 上 `kxed_users` 建成 `utf8mb4_bin`，比较只看规整后的字节，结论在 PostgreSQL、MySQL、TiDB 与 SQLite 上相同；`migrate` 遇到排序规则不是 `utf8mb4_bin` 的旧账户表时执行 `ALTER TABLE kxed_users CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_bin`，已存的用户名不改写；转换期间账户表的写入受阻，大表在低峰期先手工执行这条 ALTER。`register` 在规整后的用户名为空、超过 191 个字符、含控制字符、双向控制符或零宽等不显示的字符（Unicode `Default_Ignorable_Code_Point`，规则与 Fly 的账户名一致）时 422 `username_invalid`，已被占用 409 `username_taken`，密码短于 12 个字符（`MIN_PASSWORD_CHARS`，与 Fly 相同）422 `password_too_short`；成功时返回带安全戳的 principal。
 
-`login` 在校验密码之前计额度，按 Fly 登录限流的（用户名, 来源）加账户两维做法；Fly 另有的「同一来源对全部账户」一维在这里交给 `security.rate_limit.routes`。来源是 `ctx.accounts()` 取句柄时请求的 `ClientIp`，按 `source_prefix` 规整（IPv4 取地址，IPv6 取 /64）；没有 HTTP 请求的上下文共用一个来源。已存在的用户名按 guard、规整后的用户名与来源计 `LOGIN_QUOTA`（每分钟补 5 次、最多连续 5 次），满额 429 `rate_limited` 且不再校验密码；另按账户计 `ACCOUNT_LOGIN_QUOTA`（300 秒 50 次），满额时不整体拒绝，每个来源每 300 秒仍放行一次，同时写 `account-wide login failures reached the limit` warn（每进程每 60 秒至多一条，其余计入 `suppressed`）并计入 `kxed_auth_login_limit_saturated_total`。登录成功清零这个（用户名, 来源）与账户的计数。外人从一个来源连错只锁住自己，真实用户换个来源照常登录。
+`login` 对用户名不存在、密码不符与账户已停用都返回 401 `invalid_credentials`，账户不存在时照样做一次同成本的 Argon2id 运算；存储哈希的参数过时时按 [登录时升级哈希](#登录时升级哈希) 以旧哈希为条件写回，登录期间改过的密码不被覆盖。
 
-不存在的用户名不按用户名计，只计入这个来源共用的一份同样 5 次的额度，随机用户名因此撑不大进程内计数表。计数表（每个额度 65,536 个键）满了以后，需要新键的登录 503 `rate_limit_unavailable`，不在不计数的情况下放行；已在表里的来源照常计数。剩余风险：没配按来源分档时，同一来源对不存在的用户名先拿到 429，能据此区分用户名是否存在，注册的 409 `username_taken` 同样透露这一点；控制 K 个来源的攻击者每 300 秒能对一个账户猜约 50 + K 次，密码哈希成本是另一层约束。
+`login` 在校验密码之前计额度，按 Fly 登录限流的（用户名, 来源）、来源、账户三维做法。来源是 `ctx.accounts()` 取句柄时请求的 `ClientIp`，按 `source_prefix` 规整（IPv4 取地址，IPv6 取 /64）；没有 HTTP 请求的上下文共用一个来源。查库之前先看来源维度：同一来源 60 秒内已有 20 次 401 或 429 时直接 429 `rate_limited`，不再占用连接池；成功的登录不计入，同一出口地址后面的多个真实用户不互相挤占。
+
+已存在的用户名按 guard、规整后的用户名与来源计 `LOGIN_QUOTA`（每分钟补 5 次、最多连续 5 次），满额 429 `rate_limited` 且不再校验密码；另按账户计 `ACCOUNT_LOGIN_QUOTA`（300 秒 50 次），满额时不整体拒绝，每个来源每 300 秒仍放行一次，同时写 `account-wide login failures reached the limit` warn（每进程每 60 秒至多一条，其余计入 `suppressed`）并计入 `kxed_auth_login_limit_saturated_total{limit="account"}`。登录成功清零这个（用户名, 来源）与账户的计数。外人从一个来源连错只锁住自己，真实用户换个来源照常登录。
+
+不存在的用户名不按用户名计，只计入这个来源共用的一份同样 5 次的额度，随机用户名因此撑不大进程内计数表。计数表（每个额度 65,536 个键）满了以后，需要新键的登录 503 `rate_limit_unavailable`，不在不计数的情况下放行；已在表里的来源照常计数。来源按 /64 计，一个 IPv6 /48 含 65,536 个 /64，控制一个 /48 的攻击者轮换 /64 就能让表持续是满的，期间真实用户第一次登录得到 503；缓解是在入口的反向代理按 IPv6 /48 限流，或用 `security.rate_limit.backend = "redis"` 让计数不受进程内表容量限制。剩余风险：没配按来源分档时，同一来源对不存在的用户名先拿到 429，能据此区分用户名是否存在，注册的 409 `username_taken` 同样透露这一点；控制 K 个来源的攻击者每 300 秒能对一个账户猜约 50 + K 次，密码哈希成本是另一层约束。
 
 计数与两步登录用同一个限流器：注册了 `SecurityPlugin` 时用它的后端，没注册时按进程计数，集群里按进程内数据面 `rate_limit` 判定。`security.rate_limit.routes` 的缺省是空表，登录与注册入口按来源与路径的分档要应用自己配，写法见 [JSON API 的用户账户与登录](../../docs/guide/19-api.md#用户账户与登录)。
 
 账户表的每次读写受缺省 guard 的 `auth.stateful.operation_timeout`（缺省 5s）约束：库冻结或连接黑洞时，登录、注册、改密、停用、删除、第二因素与 TOTP 重新加密的读写在这个期限后按存储不可用返回 503 `unavailable`，不会挂到 handler 期限。超时的写入可能已经提交，`register` 得到 503 后再注册同名可能得到 409 `username_taken`。
 
-token 与 session 记下签发时的安全戳。`change_password(subject, password)` 与 `set_disabled(subject, disabled)` 都换新戳，这个账户已签出的 token 与 session 在下一次认证时失效；`change_password` 返回带新戳的 principal，供当前客户端重新签发。`current(&identity)` 读当前登录者的账户行，对应 Laravel 的 `$request->user()`，账户已删除或停用时 401。改密路由挂在 [确认密码](#确认密码) 的 `require_recent_auth` 之后，确认入口把 `current(&identity)` 读到的 `password_hash` 交给 `ctx.recent_auth()?.confirm(..)`。`find_by_username` 按规整后的用户名读账户行，`list(after, limit)` 按 id 分页。
+token 与 session 记下签发时的安全戳。`change_password(subject, password)` 与 `set_disabled(subject, disabled)` 都换新戳，这个账户已签出的 token 与 session 在下一次认证时失效；`change_password` 返回带新戳的 principal，供当前客户端重新签发。`current(&identity)` 读当前登录者的账户行，对应 Laravel 的 `$request->user()`，账户已删除或停用时 401。改密路由挂在 [确认密码](#确认密码) 的 `require_recent_auth` 之后，确认入口调 `confirm_password(&identity, password)`：它读当前账户行的哈希交给 `RecentAuth::confirm`，账户已删除或停用时 401，其余错误码与额度同 `RecentAuth::confirm`。`find_by_username` 按规整后的用户名读账户行，`list(after, limit)` 按 id 分页。
 
-`delete(subject)` 在一个事务里删掉账户行与它的恢复码，提交后按 `RevokeScope::All` 撤销这个账户的认证记录，用户名随即可以重新注册；账户不存在返回 `false`。业务表里按 `users::Column::Id` 关联的行由应用在同一个 handler 里删。删除账户的路由同样挂在 `require_recent_auth` 之后，写法见上面的 `delete_me`。
+`delete(subject)` 在一个事务里删掉账户行与它的恢复码，提交后按 `RevokeScope::All` 撤销这个账户的认证记录，用户名随即可以重新注册；账户不存在返回 `false`。业务表经外键引用这个账户时返回 409 `account_referenced`，账户不动：先删业务表里按 `users::Column::Id` 引用它的行，再删账户。要让两边一起提交，用 `delete_within(&txn, subject)`：在应用自己开的事务（`ctx.db()?.begin()`）里删账户行与恢复码，事务回滚时账户仍在；它不撤销认证记录，提交后 validator 查不到账户，这些 token 与 session 在下一次认证时失效。删除账户的路由同样挂在 `require_recent_auth` 之后，写法见上面的 `delete_me`。
 
 `SeaOrmAccounts` 实现 `SecondFactorAccounts` 与 `TotpAccounts`，两步登录的第二步与 [JSON 应用的 TOTP 管理](#json-应用的-totp-管理) 的四个入口都直接收 `&ctx.accounts()?`。TOTP 密钥用 `app.key` 加密并与账户 id 绑定，复制到别的账户行后解不开，按存储损坏返回 503；`app.previous_keys` 里的旧密钥照常解开，本人通过第二因素时密钥按当前 `app.key` 重新加密写回。轮换 `app.key` 后从 `previous_keys` 删旧 key 之前，运行 `auth totp rekey`（`SeaOrmAccounts::rekey_totp`）把其余账户一并重新加密，输出 `unreadable 0` 后再删，步骤见 [crypto 的轮换](../../crates/core/src/crypto/README.md#轮换)。step 按「已存 step 早于它」条件更新，恢复码按 id 删除，同一个码并发提交只有一个成立；停用 TOTP 后恢复码一律不认。
 
@@ -443,7 +453,7 @@ start 发布 `AuthMetrics`，把 HTTP authentication stage 的每个请求计为
 | `kxed_auth_store_timeouts_total{guard,path}` | 每个带 AuthStore 的 guard，按 `path="request"` 与 `path="background"` 区分 |
 | `kxed_auth_renew_failures_total` | 续期写入失败但认证仍成功 |
 | `kxed_auth_store_pool_exhausted_total` | `SqlAuthStore` 健康探测取不到业务池连接、由探测连接应答 |
-| `kxed_auth_login_limit_saturated_total` | `with_accounts()` 账户表登录撞上账户维度额度 `ACCOUNT_LOGIN_QUOTA`，每个请求计 1 |
+| `kxed_auth_login_limit_saturated_total{limit}` | `limit="account"`：`with_accounts()` 账户表登录撞上账户维度额度 `ACCOUNT_LOGIN_QUOTA`；`limit="second_factor"`：两步登录第二步或 TOTP 确认撞上 `SECOND_FACTOR_QUOTA`，同时写 `second-factor failures reached the limit` warn（带 `user`、`limit` 与 `suppressed`，每进程每 60 秒至多一条）。每个请求计 1 |
 
 请求热路径借用 `RequestContext`，并用 `has_identity()` 检查身份存在性，不 clone context 或 identity。JWT payload 大小先受 `max_bearer_bytes` 限制；claim 字符串随后受 framework `Identity` 的 subject、tenant 与 metadata 上限约束。
 
@@ -524,7 +534,7 @@ jsonwebtoken 的后端是进程级设置，第一次签名或验签时确定，�
 
 应用 binary 带三条命令，`--guard <name>` 选 guard，缺省是 `auth.default_guard`：`auth sessions <subject>` 列出仍有效的 token 与 session，`auth revoke <subject>` 撤销全部或用 `--session`、`--device`、`--except` 缩小范围（破坏性命令，非 TTY 下要带 `--force`），`auth prune` 清理过期与保留期已过的记录，一次至多 10000 条，按该 guard 的 `cleanup_batch_size` 分块删除，每块一个事务、各自计 `operation_timeout`，某块不满时停下，输出 `pruned` 与 `more`，`more` 为 true 表示停在上界、可能还有，重跑同一条命令接着清。命令只作用于共享 `AuthStore`（如 `with_database`）；`MemoryAuthStore` 的记录只在服务进程内存里，命令按服务不可用拒绝执行。
 
-用了 `with_accounts()` 时另有与 Fly 的 `fly user`、`fly totp` 同形的账户命令：`auth user create/show/list/password/disable/enable/delete` 与 `auth totp reset/rekey`，逐条语义见 [运维命令](../../docs/guide/09-commands.md#内建命令)。
+用了 `with_accounts()` 时另有账户命令：`auth user create/show/list/password/disable/enable/delete` 与 `auth totp reset/rekey`，指定账户用用户名或 `auth user list` 给出的 `--id <ID>`，逐条语义见 [运维命令](../../docs/guide/09-commands.md#内建命令)。写法与 Fly 的 `fly user`、`fly totp` 相近，覆盖面不同：这里有 `auth user delete`，没有 TOTP 导入与租户成员；Fly 有 `fly totp import` 与 `fly member`，没有删除账户。
 
 ## 默认值的取舍
 

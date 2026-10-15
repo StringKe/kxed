@@ -435,7 +435,7 @@ cookie 登录要求 `HttpOnly` 和 path `/`，生产环境启用 `Secure`。使�
 
 凭据验证、来源及账户限流、持久化 TOTP 与恢复码原子消费由业务和入口安全层负责；凡是校验 TOTP 码或恢复码的入口（登录第二因素、启用确认、停用）都要计入同一份每账户失败计数，密码复核成功不能清零它。密码登录的账户维度计数不能做成整账户硬锁：外人从分散来源连错就能触发它，硬锁只落在出过错的来源或已通过密码的二次验证上。Fly 参考实现的口径与剩余风险见 [Fly 账户合同](FLY.md#账户与会话)。
 
-`with_accounts()` 账户表的 `login` 按 Fly 的（用户名, 来源）加账户两维做法自带计数，与两步登录用同一个限流器；同一来源对全部账户的一维交给 `security.rate_limit.routes`。硬性额度是 `LOGIN_QUOTA`，按 guard、规整后的用户名与 `ClientIp` 来源（IPv6 按 /64）计，每分钟补 5 次、最多连续 5 次，满额 429 `rate_limited`；账户维度的 `ACCOUNT_LOGIN_QUOTA`（300 秒 50 次）满额后每个来源每 300 秒仍放行一次，并计入 `kxed_auth_login_limit_saturated_total`；成功清零这两份计数。不存在的用户名只计入来源共用的一份 5 次额度。来源与路径的分档仍由应用在 `security.rate_limit.routes` 给登录与注册入口配，键的构成与剩余风险见 [auth README 的 SeaORM 账户表](../plugins/auth/README.md#seaorm-账户表)。
+`with_accounts()` 账户表的 `login` 按 Fly 的（用户名, 来源）、来源、账户三维做法自带计数，与两步登录用同一个限流器；同一来源 60 秒内累计 20 次 401 或 429 后，查库之前就 429，成功的登录不计入。硬性额度是 `LOGIN_QUOTA`，按 guard、规整后的用户名与 `ClientIp` 来源（IPv6 按 /64）计，每分钟补 5 次、最多连续 5 次，满额 429 `rate_limited`；账户维度的 `ACCOUNT_LOGIN_QUOTA`（300 秒 50 次）满额后每个来源每 300 秒仍放行一次，并计入 `kxed_auth_login_limit_saturated_total{limit="account"}`；成功清零这两份计数。不存在的用户名只计入来源共用的一份 5 次额度。来源与路径的分档仍由应用在 `security.rate_limit.routes` 给登录与注册入口配，键的构成与剩余风险见 [auth README 的 SeaORM 账户表](../plugins/auth/README.md#seaorm-账户表)。
 
 非 Fly 应用用 `TotpSecret`（RFC 6238，HMAC-SHA1、30 秒、6 位，`verify(code, now, last_step)` 前后各容忍一步，只接受晚于上次成功 step 的码）与 `recovery_codes`、`hash_recovery_code`、`verify_recovery_code` 做第二因素。JSON 两步登录用 `ctx.two_factor_login()?`：密码通过后 `challenge` 给出 `app.key` 签名的 5 分钟 challenge（不进认证存储，bearer 认证不认它），第二步 `open` 还原待验证的登录，`verify(&accounts, code)` 验过才交出要签发的 `AuthPrincipal`，写法见 [auth README](../plugins/auth/README.md#json-两步登录)。
 

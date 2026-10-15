@@ -219,7 +219,10 @@ async fn shared_database_accounts_contract() {
     let url =
         std::env::var("KXED_AUTH_TEST_DATABASE_URL").expect("set KXED_AUTH_TEST_DATABASE_URL");
     if let Ok(user) = std::env::var(commands::PASSWORD_CHILD) {
-        return commands::reset_password_from_stdin(&url, &user).await;
+        return commands::run_child(&url, "password", &user).await;
+    }
+    if let Ok(user) = std::env::var(commands::CREATE_CHILD) {
+        return commands::run_child(&url, "create", &user).await;
     }
     migrate_skips_ddl_while_a_writer_holds_the_table(&url).await;
     blocked_migration_fails_closed(&url).await;
@@ -227,10 +230,11 @@ async fn shared_database_accounts_contract() {
     contract(&url).await;
 }
 
-/// MySQL 上排序规则不对的旧账户表由 migrate 就地转成 `utf8mb4_bin`，随后 contract 里只差重音的两个用户名各自注册成功。
-/// PostgreSQL 与 SQLite 没有可选的排序规则；TiDB 的非二进制排序规则依赖集群开关，这一步只在 MySQL 上做。
+/// MySQL 上排序规则不对的旧账户表由 migrate 就地转成 `utf8mb4_bin`，随后 contract 里只差重音的两个用户名各自注册成功；
+/// 写事务持表时转换在 `lock_wait_timeout` 后失败而不是排队。PostgreSQL 与 SQLite 没有可选的排序规则；
+/// TiDB 的非二进制排序规则依赖集群开关，这一步只在 MySQL 上做。
 async fn migrate_converts_a_non_binary_username_column(url: &str) {
-    use sea_orm::{ConnectionTrait, DbBackend, Statement};
+    use sea_orm::{ConnectionTrait, DbBackend, Statement, TransactionTrait};
     let database = sea_orm::Database::connect(url).await.unwrap();
     let backend = database.get_database_backend();
     let version = Statement::from_string(backend, "SELECT VERSION()");
@@ -251,6 +255,17 @@ async fn migrate_converts_a_non_binary_username_column(url: &str) {
             )
             .await
             .unwrap();
+        let writer = database.begin().await.unwrap();
+        writer
+            .execute_unprepared("UPDATE kxed_users SET username = username WHERE 1 = 0")
+            .await
+            .unwrap();
+        let limit = kxed_core::testing::EVENT_LIMIT;
+        let blocked = tokio::time::timeout(limit, SeaOrmAccounts::migrate(&database))
+            .await
+            .expect("the conversion must not wait for writers indefinitely");
+        assert!(blocked.is_err(), "{blocked:?}");
+        writer.rollback().await.unwrap();
         SeaOrmAccounts::migrate(&database).await.unwrap();
     }
     database.close().await.unwrap();

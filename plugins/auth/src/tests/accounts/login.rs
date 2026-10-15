@@ -51,6 +51,18 @@ async fn normalized_names(accounts: &SeaOrmAccounts) {
         assert_eq!(found.id.to_string(), created.subject);
     }
 
+    for spoof in [
+        format!("{name}\u{200B}"),
+        format!("\u{202E}{name}"),
+        format!("{name}\u{FEFF}x"),
+    ] {
+        assert_eq!(
+            refused(accounts.register(&spoof, password()).await),
+            (422, "username_invalid".to_owned()),
+            "bidi controls and zero-width characters are refused like Fly's account names"
+        );
+    }
+
     let plain = unique("jose");
     let accented = plain.replacen("jose", "jos\u{e9}", 1);
     let first = accounts.register(&plain, password()).await.unwrap();
@@ -153,6 +165,54 @@ async fn account_saturation(running: &RunningPluginHarness) {
         .login(&frank, password())
         .await
         .is_ok());
+}
+
+/// 401 与 429 计入来源的跨用户名额度；用满后查库之前就 429：账户表删掉后这个来源仍得到 429，另一个来源才看到存储不可用。
+#[cfg(feature = "storage-sqlite")]
+#[tokio::test]
+async fn sqlite_a_refused_source_is_turned_away_before_the_lookup() {
+    use crate::accounts::{drop_tables, SOURCE_QUOTA};
+    let path = std::env::temp_dir().join(format!("kxed-{}.sqlite", unique("source")));
+    let url = format!("sqlite://{}?mode=rwc", path.display());
+    let mut running = super::harness(&url).boot().await.unwrap();
+    let hank = unique("hank");
+    from(&running, "192.0.2.20")
+        .register(&hank, password())
+        .await
+        .unwrap();
+    let source = from(&running, "192.0.2.21");
+    for index in 0..LOGIN_QUOTA.burst() + 1 {
+        let ghost = unique(&format!("ghost{index}"));
+        let status = refused(source.login(&ghost, wrong()).await).0;
+        assert!(status == 401 || status == 429, "{status}");
+    }
+    let guard = running.require_state::<crate::AuthSessions>().unwrap();
+    let key = format!("{}|192.0.2.21", guard.guard().as_str());
+    let limiter = running
+        .require_state::<crate::ctx::ProcessSecondFactors>()
+        .unwrap()
+        .0
+        .clone();
+    let left = limiter.peek(&SOURCE_QUOTA, &key).await.unwrap().remaining();
+    assert!(
+        left < SOURCE_QUOTA.burst(),
+        "refused attempts are counted per source"
+    );
+    limiter.hit(&SOURCE_QUOTA, &key, left).await.unwrap();
+    let database = running.require_state::<DatabaseConnection>().unwrap();
+    drop_tables(&database).await.unwrap();
+    assert_eq!(
+        refused(source.login(&hank, password()).await),
+        (429, "rate_limited".to_owned())
+    );
+    let other = from(&running, "192.0.2.22").login(&hank, password()).await;
+    assert_eq!(
+        refused(other).0,
+        503,
+        "the table is gone, so the 429 came before the lookup"
+    );
+    running.shutdown().await.unwrap();
+    std::fs::remove_file(path).unwrap();
 }
 
 /// harness 的参数是 m=8；m=16 的哈希算过时，登录成功后以旧哈希为条件写回当前参数的哈希。

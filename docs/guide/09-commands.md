@@ -160,10 +160,10 @@ order  7
 | `notify status` | `NotifyPlugin` | 各通道的待推送行数、最早一条的等待秒数与死信数 |
 | `notify dead list`、`notify dead retry`、`notify dead purge` | `NotifyPlugin` | 按 id 分页列出放弃自动重试的推送（`--channel`、`--limit`、`--after`）；`notify dead retry [--after <id>]` 把它们放回 outbox 重新投递，通知 id 不变，一次至多 10000 条，结果带 `next` 时用 `--after <next>` 续接；`notify dead purge <id>...` 或 `--all [--channel <name>]` 删除死信（破坏性），输出 `{purged, more}`，`more` 为 true 时重跑同一条命令；到期死信由 relay 按 `notify.dead_letter_retention` 自动删除 |
 | `auth sessions`、`auth revoke`、`auth prune` | `AuthPlugin` | 列出一个主体仍有效的 token 与 session，撤销它们，删除过期记录；`auth revoke` 是破坏性命令；`auth prune` 一次至多清 10000 条，输出 `pruned` 与 `more`，`more` 为 `true` 表示停在上界、可能还有，重跑同一条命令接着清 |
-| `auth user show`、`auth user list` | `AuthPlugin::with_accounts()` | 按用户名（不区分大小写）查看 `kxed_users` 账户，按 id 分页列出账户；输出的 `user` 是 `auth sessions`、`auth revoke` 的 subject |
+| `auth user show`、`auth user list` | `AuthPlugin::with_accounts()` | 按规整后的用户名（NFKC、大小写与首尾空白不影响）或 `--id <ID>` 查看 `kxed_users` 账户，按 id 分页列出账户；输出的 `user` 是 `auth sessions`、`auth revoke` 的 subject，也是其余 `auth user`、`auth totp reset` 命令 `--id` 的值，按用户名查不到的旧行用它定位 |
 | `auth user create` | `AuthPlugin::with_accounts()` | 建账户，关了注册入口的应用用它建第一个账户；用户名被占用时在提示密码之前以 409 拒绝，密码在终端上不回显地输入两次，没有终端时取 stdin 的第一行 |
-| `auth user password`、`auth user disable`、`auth user enable`、`auth user delete` | `AuthPlugin::with_accounts()` | 不校验当前密码重置密码（终端上先确认，输入方式同 `auth user create`，脚本里带 `--force`），停用账户，重新启用，删除账户与它的恢复码（用户名随即可以重新注册，应用自己表里引用账户 id 的行不动）；除 `enable` 外都是破坏性命令，账户已签出的 token 与 session 随之失效 |
-| `auth totp reset` | `AuthPlugin::with_accounts()` | 清除丢失的第二因素：删 TOTP 密钥与恢复码并换安全戳；破坏性命令 |
+| `auth user password`、`auth user disable`、`auth user enable`、`auth user delete` | `AuthPlugin::with_accounts()` | 不校验当前密码重置密码（终端上先确认，输入方式同 `auth user create`，脚本里带 `--force`），停用账户，重新启用，删除账户与它的恢复码（用户名随即可以重新注册；应用自己的表经外键引用这个账户时以 409 `account_referenced` 拒绝，先删那些行）；账户用用户名或 `--id <ID>` 指定，除 `enable` 外都是破坏性命令，账户已签出的 token 与 session 随之失效 |
+| `auth totp reset` | `AuthPlugin::with_accounts()` | 清除丢失的第二因素：删 TOTP 密钥与恢复码并换安全戳，账户用用户名或 `--id <ID>` 指定；破坏性命令 |
 | `auth totp rekey` | `AuthPlugin::with_accounts()` | 换 `app.key` 后把旧 key 加密的 TOTP 密钥按当前 key 重新加密，可重复运行；删旧 key 前运行，输出 `unreadable 0` 后再删，`unreadable` 计到的账户用 `auth totp reset` 清除 |
 | `session stat` | `SessionPlugin` | session 后端与未过期的 session 数 |
 | `fly tenant create`、`fly user create` | `FlyAccountPlugin` | 建租户，建账户（密码在终端上不回显地提示输入，没有终端时取 stdin 的第一行；提示读 stdin、写 stderr，不要求控制终端） |

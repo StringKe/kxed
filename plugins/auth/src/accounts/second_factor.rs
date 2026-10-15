@@ -38,7 +38,7 @@ async fn replace_codes<C: ConnectionTrait>(
 impl SeaOrmAccounts {
     /// 本人通过第二因素（TOTP 码或恢复码）时把旧 key 加密的密钥换成当前 key；写回失败不影响这次登录，下次通过或 `auth totp rekey` 时再写。
     async fn reseal_after_login(&self, id: i64) {
-        let written = match self.find(&id.to_string()).await {
+        let written = match self.table.find(&id.to_string()).await {
             Ok(Some(users::Model {
                 totp_secret: Some(sealed),
                 ..
@@ -55,6 +55,7 @@ impl SeaOrmAccounts {
 impl SecondFactorAccounts for SeaOrmAccounts {
     async fn security_stamp(&self, subject: &str) -> Result<Option<String>, AuthError> {
         Ok(self
+            .table
             .find(subject)
             .await?
             .filter(|user| !user.disabled)
@@ -62,7 +63,7 @@ impl SecondFactorAccounts for SeaOrmAccounts {
     }
 
     async fn totp(&self, subject: &str) -> Result<Option<StoredTotp>, AuthError> {
-        let Some(user) = self.find(subject).await? else {
+        let Some(user) = self.table.find(subject).await? else {
             return Ok(None);
         };
         let Some(sealed) = user.totp_secret else {
@@ -98,7 +99,7 @@ impl SecondFactorAccounts for SeaOrmAccounts {
 
     /// 按 id 删除，只有删到那一行的请求得到 `true`，同一个码并发提交只成立一次；停用 TOTP 后恢复码一律不认。
     async fn consume_recovery_code(&self, subject: &str, code: &str) -> Result<bool, AuthError> {
-        let Some(user) = self.find(subject).await? else {
+        let Some(user) = self.table.find(subject).await? else {
             return Ok(false);
         };
         if user.totp_secret.is_none() {

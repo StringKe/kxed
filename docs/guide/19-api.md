@@ -219,23 +219,19 @@ pub(crate) async fn login(ctx: AppCtx, Json(form): Json<Credentials>) -> Result<
 }
 
 pub(crate) async fn two_factor(ctx: AppCtx, Json(form): Json<SecondFactor>) -> Result<Json<Value>, AppErr> {
-    let accounts = ctx.accounts()?;
-    let pending = ctx.two_factor_login()?.open(&form.challenge)?;
-    let principal = pending.verify(&accounts, &form.code).await?;
+    let principal = ctx.two_factor_login()?.open(&form.challenge)?.verify(&ctx.accounts()?, &form.code).await?;
     token(&ctx, principal).await
 }
 
-pub(crate) async fn me(ctx: AppCtx) -> Result<String, AppErr> {
-    let identity = ctx.require_identity().await?;
-    let user = ctx.accounts()?.current(&identity).await?;
-    Ok(format!("{}\n", user.username))
+pub(crate) async fn me(ctx: AppCtx) -> Result<Json<Value>, AppErr> {
+    let user = ctx.accounts()?.current(&ctx.require_identity().await?).await?;
+    Ok(Json(json!({ "id": user.id, "username": user.username, "two_factor": user.totp_secret.is_some() })))
 }
 
 /// 改密与 TOTP 管理之前重新输入密码，返回 `{"confirmation": ..}`，客户端把它放进请求头 `x-password-confirmation`。
 pub(crate) async fn confirm_password(ctx: AppCtx, Json(form): Json<Password>) -> Result<Json<Value>, AppErr> {
     let identity = ctx.require_identity().await?;
-    let user = ctx.accounts()?.current(&identity).await?;
-    let confirmation = ctx.recent_auth()?.confirm(&identity, form.password, user.password_hash).await?;
+    let confirmation = ctx.accounts()?.confirm_password(&identity, form.password).await?;
     Ok(Json(json!({ "confirmation": confirmation })))
 }
 
@@ -277,10 +273,10 @@ pub(crate) async fn logout(ctx: AppCtx) -> Result<(), AppErr> {
     Ok(())
 }
 
-pub(crate) async fn delete_me(ctx: AppCtx) -> Result<(), AppErr> {
+pub(crate) async fn delete_me(ctx: AppCtx) -> Result<StatusCode, AppErr> {
     let identity = ctx.require_identity().await?;
     ctx.accounts()?.delete(identity.subject()).await?;
-    Ok(())
+    Ok(StatusCode::NO_CONTENT)
 }
 ```
 
@@ -345,17 +341,17 @@ async fn main() -> kxed::Result<()> {
 
 改密与 TOTP 管理的流程是：`POST /me/confirm-password` 拿确认 token，再带着请求头 `x-password-confirmation` 调 `PUT /me/password`，响应里是新 token；启用 TOTP 先 `POST /me/two-factor` 取二维码，再把验证器 App 的第一个码交给 `POST /me/two-factor/confirm`，之后登录得到 `two_factor`，第二步调 `/login/two-factor`。`POST /logout` 只撤销当前 token；删除账户、停用 TOTP 与换恢复码同样先拿确认 token。
 
+业务表经外键引用账户时，删除返回 409 `account_referenced` 且账户不动：先删引用它的行，或在自己的事务里依次删业务行与 `ctx.accounts()?.delete_within(&txn, identity.subject())`，两边一起提交。
+
 改密为什么要先拿确认 token、它多久有效见 [确认密码与两步验证设置](13-auth.md#确认密码与两步验证设置)；challenge 的有效期与失效条件见 [auth README 的 JSON 两步登录](../../plugins/auth/README.md#json-两步登录)；停用 TOTP 与重新生成恢复码见 [auth README 的 JSON 应用的 TOTP 管理](../../plugins/auth/README.md#json-应用的-totp-管理)。
 
 ## 验证账户
 
-两步登录的 challenge、确认 token 与落库的 TOTP 密钥都用 `app.key`，没配时启动失败。先生成一把写进 `app` 配置：
+两步登录的 challenge、确认 token 与落库的 TOTP 密钥都用 `app.key`，没配时启动失败。先生成一把写进 `app` 配置，再启动进程：
 
 ```bash exec
 printf 'key = "%s"\n' "$(openssl rand 64 | base64 | tr -d '\n')" > config/app.toml
 ```
-
-启动进程：
 
 ```bash run
 cargo run
@@ -367,26 +363,32 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' -H 'content-type: 
 curl --silent --output /dev/null --write-out '%{http_code}\n' -H 'content-type: application/json' -d '{"username":"bob","password":"short"}' http://127.0.0.1:8080/register
 curl --silent --output /dev/null --write-out '%{http_code}\n' -H 'content-type: application/json' -d '{"username":"alice","password":"wrong horse battery"}' http://127.0.0.1:8080/login
 TOKEN=$(curl --fail --silent -H 'content-type: application/json' -d '{"username":"ALICE","password":"correct horse battery"}' http://127.0.0.1:8080/login | grep -o '"token":"[^"]*"' | cut -d '"' -f 4)
-curl --fail --silent -H "authorization: Bearer $TOKEN" http://127.0.0.1:8080/me
+curl --fail --silent -H "authorization: Bearer $TOKEN" http://127.0.0.1:8080/me | grep -o '"username":"[^"]*"'
 curl --silent --output /dev/null --write-out '%{http_code}\n' -X POST -H "authorization: Bearer $TOKEN" http://127.0.0.1:8080/logout
+curl --silent --output /dev/null --write-out '%{http_code}\n' -H "authorization: Bearer $TOKEN" http://127.0.0.1:8080/me
+TOKEN=$(curl --fail --silent -H 'content-type: application/json' -d '{"username":"alice","password":"correct horse battery"}' http://127.0.0.1:8080/login | grep -o '"token":"[^"]*"' | cut -d '"' -f 4)
+CONFIRMED=$(curl --fail --silent -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' -d '{"password":"correct horse battery"}' http://127.0.0.1:8080/me/confirm-password | grep -o '"confirmation":"[^"]*"' | cut -d '"' -f 4)
+curl --silent --output /dev/null --write-out '%{http_code}\n' -X DELETE -H "authorization: Bearer $TOKEN" -H "x-password-confirmation: $CONFIRMED" http://127.0.0.1:8080/me
 curl --silent --output /dev/null --write-out '%{http_code}\n' -H "authorization: Bearer $TOKEN" http://127.0.0.1:8080/me
 ```
 
-预期输出，依次是注册成功、只差大小写的重复用户名、过短的密码、错误密码，用正确密码登录后读到规整成小写的用户名，最后退出登录，同一个 token 再读 `/me` 得到 401：
+预期输出依次是：注册成功、只差大小写的重复用户名、过短的密码、错误密码；正确密码登录后 `/me` 读到规整成小写的用户名；退出登录后同一个 token 读 `/me` 得到 401；重新登录、确认密码后删除账户得到 204，这个 token 随即 401：
 
 ```text output
 200
 409
 422
 401
-alice
+"username":"alice"
 200
+401
+204
 401
 ```
 
-用户名做 NFKC 规整、转小写并去掉首尾空白后存储与比较：只差大小写或全角半角的名字是同一个账户，只差重音的是两个账户；为空、超过 191 个字符或含控制字符时 422 `username_invalid`。密码至少 12 个字符（`MIN_PASSWORD_CHARS`），过短 422 `password_too_short`。
+用户名做 NFKC 规整、转小写并去掉首尾空白后存储与比较：只差大小写或全角半角的名字是同一个账户，只差重音的是两个账户；为空、超过 191 个字符、含控制字符、双向控制符或零宽字符时 422 `username_invalid`。密码至少 12 个字符（`MIN_PASSWORD_CHARS`），过短 422 `password_too_short`。
 
-登录的用户名不存在、密码错误与账户停用都返回 401 `invalid_credentials`。尝试另按用户名加来源地址计 `LOGIN_QUOTA`，每分钟补 5 次、最多连续 5 次，超出 429 `rate_limited`，登录成功清零，与 `security.toml` 的分档叠加。一个地址连错锁不住账户，用户换个地址照常登录；不存在的用户名在每个地址共用一份这样的额度，账户维度的计数与剩余风险见 [auth README 的 SeaORM 账户表](../../plugins/auth/README.md#seaorm-账户表)。
+登录的用户名不存在、密码错误与账户停用都返回 401 `invalid_credentials`。尝试另按用户名加来源地址计 `LOGIN_QUOTA`，每分钟补 5 次、最多连续 5 次，超出 429 `rate_limited`，登录成功清零，与 `security.toml` 的分档叠加。一个地址连错锁不住账户，用户换个地址照常登录；不存在的用户名在每个地址共用一份这样的额度，一个地址 60 秒内累计 20 次 401 或 429 后在查库之前就 429。账户维度的计数与剩余风险见 [auth README 的 SeaORM 账户表](../../plugins/auth/README.md#seaorm-账户表)。
 
 用户忘记密码或丢了验证器时，运维用 `./app auth user password <username>` 与 `./app auth totp reset <username>` 恢复；关了注册入口时用 `./app auth user create <username>` 建账户，见 [运维命令](09-commands.md#内建命令)；测试里造账户与改密、TOTP 的其余细节见 [auth README 的 SeaORM 账户表](../../plugins/auth/README.md#seaorm-账户表)。
 

@@ -13,13 +13,6 @@ const RENEW_FAMILY: &str = "kxed_auth_renew_failures_total";
 const EXHAUSTED_FAMILY: &str = "kxed_auth_store_pool_exhausted_total";
 const SATURATED_FAMILY: &str = "kxed_auth_login_limit_saturated_total";
 
-static LOGIN_LIMIT_SATURATED: AtomicU64 = AtomicU64::new(0);
-
-#[cfg(feature = "storage-sql")]
-pub(crate) fn record_login_limit_saturated() {
-    LOGIN_LIMIT_SATURATED.fetch_add(1, Ordering::Relaxed);
-}
-
 /// HTTP authentication stage 对一次请求给出的结果。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AuthOutcome {
@@ -152,17 +145,23 @@ impl AuthMetrics {
             Self::store_pool_exhausted()
         );
         header(&mut output, SATURATED_FAMILY);
-        let _ = writeln!(
-            output,
-            "{SATURATED_FAMILY} {}",
-            Self::login_limit_saturated()
-        );
+        for (limit, value) in [
+            ("account", Self::login_limit_saturated()),
+            ("second_factor", Self::second_factor_limit_saturated()),
+        ] {
+            let _ = writeln!(output, "{SATURATED_FAMILY}{{limit=\"{limit}\"}} {value}");
+        }
         output
     }
 
-    /// 进程内 `with_accounts()` 账户表登录撞上账户维度额度（`ACCOUNT_LOGIN_QUOTA`）的请求数。
+    /// 进程内 `with_accounts()` 账户表登录撞上账户维度额度（`ACCOUNT_LOGIN_QUOTA`）的请求数，指标的 `limit="account"`。
     pub fn login_limit_saturated() -> u64 {
-        LOGIN_LIMIT_SATURATED.load(Ordering::Relaxed)
+        crate::saturation::ACCOUNT.count()
+    }
+
+    /// 进程内两步登录第二步与 TOTP 确认撞上 `SECOND_FACTOR_QUOTA` 的请求数，指标的 `limit="second_factor"`。
+    pub fn second_factor_limit_saturated() -> u64 {
+        crate::saturation::SECOND_FACTOR.count()
     }
 
     /// 进程内续期写入失败或超出预算、认证仍然成功的次数。
@@ -198,7 +197,7 @@ fn header(output: &mut String, family: &str) {
         UNAVAILABLE_FAMILY => "Authentication unavailable results by cause.",
         TIMEOUT_FAMILY => "Authentication store operations that exceeded their timeout.",
         RENEW_FAMILY => "Authentication record renewals that failed while the request still succeeded.",
-        SATURATED_FAMILY => "Account table sign-ins that hit the account-wide failure limit.",
+        SATURATED_FAMILY => "Sign-ins that hit the account-wide or second-factor failure limit, by limit.",
         _ => "SqlAuthStore health probes answered by the probe connection because the pool was exhausted.",
     };
     let _ = writeln!(output, "# HELP {family} {help}");

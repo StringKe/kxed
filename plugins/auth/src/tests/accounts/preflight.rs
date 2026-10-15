@@ -24,13 +24,13 @@ async fn started(harness: PluginHarness) -> String {
     started.to_string()
 }
 
-/// 缺 `SeaOrmPlugin` 时与 `with_database` 报同一条错误。
+/// 缺 `SeaOrmPlugin` 时报错点名 `with_accounts`，预检与启动结论相同。
 #[tokio::test]
 async fn with_accounts_without_seaorm_names_the_facade_features() {
     let checked = checked(Vec::new());
     let started = started(PluginHarness::new()).await;
     assert!(
-        checked.contains("AuthPlugin::with_database requires SeaOrmPlugin"),
+        checked.contains("AuthPlugin::with_database or with_accounts requires SeaOrmPlugin"),
         "{checked}"
     );
     assert!(started.contains(&checked), "{started}\n{checked}");

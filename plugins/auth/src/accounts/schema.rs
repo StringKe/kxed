@@ -4,8 +4,8 @@ use crate::stateful::store::begin_detached;
 use crate::AuthError;
 use kxed_plugin_seaorm::{lock_for_ddl, schema_current};
 use sea_orm::{
-    ConnectionTrait, DatabaseConnection, DbBackend, DbErr, EntityTrait, Schema, Statement,
-    TransactionOptions,
+    ConnectionTrait, DatabaseConnection, DatabaseTransaction, DbBackend, DbErr, EntityTrait,
+    Schema, Statement, TransactionOptions,
 };
 
 /// MySQL 不支持 `CREATE INDEX IF NOT EXISTS`，索引随建表语句内联；其他后端单独建索引。
@@ -72,7 +72,7 @@ async fn current(database: &DatabaseConnection) -> Result<bool, DbErr> {
 }
 
 /// 只有 MySQL 与 TiDB 的用户名列有排序规则可选，其他后端按字节比较。
-async fn binary_usernames(database: &DatabaseConnection) -> Result<bool, DbErr> {
+async fn binary_usernames(database: &impl ConnectionTrait) -> Result<bool, DbErr> {
     let backend = database.get_database_backend();
     if backend != DbBackend::MySql {
         return Ok(true);
@@ -89,27 +89,68 @@ async fn binary_usernames(database: &DatabaseConnection) -> Result<bool, DbErr> 
     Ok(found == 1)
 }
 
+/// MySQL 与 TiDB 的 DDL 在同一会话里做：`lock_wait_timeout` 让排在业务事务后面的建表与转换 5 秒后失败，
+/// `GET_LOCK` 串行同时启动的进程，拿到锁后重新判定排序规则，转换只做一次。
+async fn mysql_ddl(transaction: &DatabaseTransaction) -> Result<(), DbErr> {
+    transaction
+        .execute_unprepared("SET SESSION lock_wait_timeout = 5")
+        .await?;
+    let acquire = Statement::from_string(
+        DbBackend::MySql,
+        "SELECT CAST(COALESCE(GET_LOCK('kxed_accounts_ddl', 5), 0) AS SIGNED)",
+    );
+    let locked = match transaction.query_one_raw(acquire).await? {
+        Some(row) => row.try_get_by_index::<i64>(0)?,
+        None => 0,
+    };
+    if locked != 1 {
+        return Err(DbErr::Custom(
+            "account table DDL lock kxed_accounts_ddl was not acquired within 5s".to_owned(),
+        ));
+    }
+    let migrated = convert(transaction).await;
+    let released = transaction
+        .execute_unprepared("SELECT RELEASE_LOCK('kxed_accounts_ddl')")
+        .await
+        .map(drop);
+    migrated.and(released)
+}
+
+async fn convert(transaction: &DatabaseTransaction) -> Result<(), DbErr> {
+    create_all(transaction).await?;
+    if !binary_usernames(transaction).await? {
+        transaction
+            .execute_unprepared(
+                "ALTER TABLE kxed_users CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_bin",
+            )
+            .await?;
+    }
+    Ok(())
+}
+
 impl SeaOrmAccounts {
     /// 建 `kxed_users` 与 `kxed_user_recovery_codes`，可在每次启动时执行：结构完整时只读目录，不执行 DDL。
     /// PostgreSQL 上缺结构时在带 `lock_timeout` 的事务里建，用事务级 advisory lock 串行同时启动的进程；
-    /// MySQL 与 TiDB 上已有的账户表不是 `utf8mb4_bin` 时就地转换，转换不改动已存的用户名。
+    /// MySQL 与 TiDB 上同样设 5 秒等锁上限并用 `GET_LOCK` 串行，已有的账户表不是 `utf8mb4_bin` 时就地转换，转换不改动已存的用户名。
     pub async fn migrate(database: &DatabaseConnection) -> Result<(), AuthError> {
         if current(database).await.map_err(unavailable)? {
             return Ok(());
         }
-        if database.get_database_backend() != DbBackend::Postgres {
-            create_all(database).await.map_err(unavailable)?;
-            if !binary_usernames(database).await.map_err(unavailable)? {
-                database
-                    .execute_unprepared(
-                        "ALTER TABLE kxed_users CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_bin",
-                    )
-                    .await
-                    .map_err(unavailable)?;
-            }
-            return Ok(());
+        let backend = database.get_database_backend();
+        if backend == DbBackend::Sqlite {
+            return create_all(database).await.map_err(unavailable);
         }
         let transaction = begin_detached(database, TransactionOptions::default()).await?;
+        if backend == DbBackend::MySql {
+            // 会话设置与 `GET_LOCK` 都属于连接，交还池之前还原；ALTER 已隐式提交，回滚只为交还连接。
+            let migrated = mysql_ddl(&transaction).await;
+            let restored = transaction
+                .execute_unprepared("SET SESSION lock_wait_timeout = DEFAULT")
+                .await
+                .map(drop);
+            let handed = transaction.rollback().await;
+            return migrated.and(restored).and(handed).map_err(unavailable);
+        }
         lock_for_ddl(&transaction, (1803052388, 1970496882))
             .await
             .map_err(unavailable)?;

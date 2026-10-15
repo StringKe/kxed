@@ -88,6 +88,7 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxAuth for C {
             self.passwords()?,
             limiter(ctx)?,
             self.auth_sessions()?,
+            ctx.signer()?,
         )
         .with_source(ctx.client_ip()))
     }

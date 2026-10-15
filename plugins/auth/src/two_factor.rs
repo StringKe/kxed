@@ -5,7 +5,7 @@ use crate::totp::{is_totp_code, TotpSecret};
 use crate::{AuthError, AuthPrincipal, UnavailableCause};
 use kxed_core::crypto::Signer;
 use kxed_core::{AppErr, GuardName, StatusCode};
-use kxed_plugin_security::{RateLimiter, RateQuota};
+use kxed_plugin_security::{RateLimitError, RateLimiter, RateQuota};
 use serde::{Deserialize, Serialize};
 use std::future::Future;
 use std::time::{Duration, UNIX_EPOCH};
@@ -14,7 +14,8 @@ use subtle::ConstantTimeEq;
 /// 密码通过到提交第二因素之间允许的时长，过期后要重新输入密码。
 pub const LOGIN_CHALLENGE_TTL: Duration = Duration::from_secs(300);
 
-/// 第二步按账户计数的额度：300 秒内 5 次，与 Fly 的二次验证相同；验过即清零，满额返回 429 `rate_limited`。
+/// 第二步按账户计数的额度：300 秒内 5 次，与 Fly 的二次验证相同；验过即清零，满额返回 429 `rate_limited`，
+/// 同时写 `second-factor failures reached the limit` warn 并计入 `kxed_auth_login_limit_saturated_total{limit="second_factor"}`。
 pub const SECOND_FACTOR_QUOTA: RateQuota =
     RateQuota::per("auth-second-factor", 5, Duration::from_secs(300), 5);
 
@@ -140,9 +141,7 @@ impl PendingLogin {
         if !same_stamp(current.as_deref(), self.security_stamp.as_deref()) {
             return Err(challenge_invalid());
         }
-        self.limiter
-            .check(&SECOND_FACTOR_QUOTA, &self.limit_key)
-            .await?;
+        admit_second_factor(&self.limiter, &self.limit_key).await?;
         let code = code.trim();
         let accepted = if is_totp_code(code) {
             match accounts.totp(&self.subject).await? {
@@ -178,6 +177,22 @@ impl PendingLogin {
             security_stamp: self.security_stamp,
         })
     }
+}
+
+/// 按 [`SECOND_FACTOR_QUOTA`] 计一次；满额时计入 `kxed_auth_login_limit_saturated_total{limit="second_factor"}` 并限频写 warn。
+pub(crate) async fn admit_second_factor(limiter: &RateLimiter, key: &str) -> Result<(), AppErr> {
+    let admitted = limiter.check(&SECOND_FACTOR_QUOTA, key).await;
+    if matches!(admitted, Err(RateLimitError::Limited { .. })) {
+        if let Some(suppressed) = crate::saturation::SECOND_FACTOR.hit() {
+            tracing::warn!(
+                user = key,
+                limit = SECOND_FACTOR_QUOTA.burst(),
+                suppressed,
+                "second-factor failures reached the limit"
+            );
+        }
+    }
+    Ok(admitted?)
 }
 
 fn same_stamp(current: Option<&str>, signed: Option<&str>) -> bool {

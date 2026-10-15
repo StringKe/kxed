@@ -2,7 +2,7 @@
 
 kxed 文档里反复出现的术语在这里各给一句定义和主文档位置。定义只说明是什么，行为细节以主文档为准。
 
-`AccountLogin`、`generation`、`kind`、`key`、`notify`、`Notification`、`policy`、`routes`、`scheme`、`tenant` 与 `webhook` 各有几个含义，文末的[多义词](#多义词)逐条分开，并说明 `push`、`broadcast` 与 `notify` 怎么选。术语按读者分三节：写业务代码的人读第一节；部署和值班的人再读第二节；第三节是框架内部机制，排查 Fabric 与放置问题或改框架时才需要。第一节又分两部分：只写 HTTP、WebSocket、Task、Event 与 Resident 的后端读「后端能力」，用 Livecell、SDUI 或 Fly 写页面时再读「Livecell、SDUI 与 Fly」。每张表里英文术语按字母序在前，中文术语按拼音序在后。
+`AccountLogin`、`generation`、`kind`、`key`、`notify`、`Notification`、`policy`、`routes`、`scheme`、`tenant`、`TotpRekey` 与 `webhook` 各有几个含义，文末的[多义词](#多义词)逐条分开，并说明 `push`、`broadcast` 与 `notify` 怎么选。术语按读者分三节：写业务代码的人读第一节；部署和值班的人再读第二节；第三节是框架内部机制，排查 Fabric 与放置问题或改框架时才需要。第一节又分两部分：只写 HTTP、WebSocket、Task、Event 与 Resident 的后端读「后端能力」，用 Livecell、SDUI 或 Fly 写页面时再读「Livecell、SDUI 与 Fly」。每张表里英文术语按字母序在前，中文术语按拼音序在后。
 
 第一次用 kxed、跟着 [上手教程](guide/README.md) 写单进程应用时，先读这 9 条就够：facade、Reject、CallFailure、[失败分类](#失败分类)（NotExecuted、Indeterminate、Settled）、Resident、topic、Uid、name（跨进程名字）、持久模式。其余条目在用到对应能力或排查时再查；跑多进程前再读第二节的 seeds、expected_nodes、quorum、degraded、readiness、takeover settled 与进程内承认。
 
@@ -71,7 +71,8 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | Resident | 进程集合上的有状态长期实体：每个 `(NAME, ResidentId)` 至多在一个进程上激活，调用严格串行；每种消息写一个带 `#[handles]` 的 `impl Handles<M>` | [RESIDENT](RESIDENT.md) |
 | Result dispatch | `#[dispatch]` 标注的一次请求响应函数，在具备执行资格的进程上执行并等待结果，不创建 TaskId | [SPEC 第 7.8 节](SPEC.md#78-result-dispatch) |
 | RouteGroup | `kxed::http::RouteGroup`：`router.group(prefix, \|group\| ..)` 的闭包拿到的路由表，登记路由的写法与顶层 `Router` 相同，路径接在前缀之后，`layer` 只包这一组；`map_axum`、`merge_axum` 与 `fallback` 只在顶层 | [上手教程的路由分组与局部中间件](guide/02-http.md#路由分组与局部中间件) |
-| SeaOrmAccounts、with_accounts（账户表） | `auth` 加任一 `seaorm-*` 时 `AuthPlugin::new().with_accounts()` 在 `SeaOrmPlugin` 的库上建 `kxed_users` 与恢复码表，对应 Laravel Fortify 的 users 表与注册、登录 action；handler、seeder 与命令用 `ctx.accounts()?` 取 `SeaOrmAccounts`：`register`、`login`（返回 `AccountLogin` 的 `Authenticated` 或 `Challenge`，按用户名加来源计 `LOGIN_QUOTA`、按账户计 `ACCOUNT_LOGIN_QUOTA`）、`current`（当前登录者的账户行，停用或已删除 401）、`change_password`、`set_disabled`；用户名按 NFKC 加小写规整，它也是两步登录与 TOTP 管理的持久化；运维命令是 `auth user` 与 `auth totp`，测试用 `TestApp::create_account`。Fly 后台的账户是另一张表，由 `SeaOrmAccountService` 管理 | [JSON API 教程的用户账户与登录](guide/19-api.md#用户账户与登录)，合同见 [auth README 的 SeaORM 账户表](../plugins/auth/README.md#seaorm-账户表) |
+| SeaOrmAccounts、with_accounts（账户表） | `auth` 加任一 `seaorm-*` 时 `AuthPlugin::new().with_accounts()` 在 `SeaOrmPlugin` 的库上建 `kxed_users` 与恢复码表，对应 Laravel Fortify 的 users 表与注册、登录 action；handler、seeder 与命令用 `ctx.accounts()?` 取 `SeaOrmAccounts`：`register`、`login`（返回 `AccountLogin` 的 `Authenticated` 或 `Challenge`，按用户名加来源计 `LOGIN_QUOTA`、按账户计 `ACCOUNT_LOGIN_QUOTA`）、`current`（当前登录者的账户行，停用或已删除 401）、`confirm_password`、`change_password`、`set_disabled`、`delete`（外键引用时 409）与 `delete_within`、`rekey_totp`（返回 `TotpRekey`，见多义词）；用户名按 NFKC 加小写规整，它也是两步登录与 TOTP 管理的持久化；运维命令是 `auth user` 与 `auth totp`，测试用 `TestApp::create_account`。Fly 后台的账户是另一张表，由 `SeaOrmAccountService` 管理 | [JSON API 教程的用户账户与登录](guide/19-api.md#用户账户与登录)，合同见 [auth README 的 SeaORM 账户表](../plugins/auth/README.md#seaorm-账户表) |
+| SecretString、ExposeSecret | 密码、token 与密钥的类型，从 `kxed::config` 引入：能直接从 JSON 与配置反序列化，`Debug` 与报错只显示 `<redacted>`；取值调用 `expose_secret()`，`ExposeSecret` 经 `kxed::prelude` 引入。请求体的密码字段与配置里的密钥用同一个类型 | [认证与授权教程](guide/13-auth.md)，配置里的脱敏见 [配置预检](CONFIGURATION.md#配置预检) |
 | Seeder | 演示与开发数据：实现 `Seeder::run(seed)`，用 `seed.db().await?` 取本次运行的写事务，注册时写 `SeaOrmPlugin::new().seed::<DemoSeeder>()`；`./app db seed` 按登记顺序执行，任一失败整体回滚。服务进程启动时不执行 | [迁移与演示数据教程的演示数据](guide/20-migrations.md#演示数据)，规则见 [SeaORM plugin 的 Seeder](../plugins/seaorm/README.md#seeder) |
 | Settled | 结局已定，原样重发得到同样结果，例如 4xx 业务拒绝、`resident_invalid_id`、结果编解码失败。任何重试都不重发 | [失败分类](#失败分类) |
 | TaskIdentity | `kxed::identity::TaskIdentity`：handler 用 `identity.for_task()` 得到的发起人身份，去掉认证会话、凭据标识与到期时刻，可以序列化，作为字段放进 Task 与 Resident 的 payload，执行时写 `ctx.authorize_as(&self.who, ..)` 代发起人判定；判定不复查登出与撤销。对应 Laravel 队列任务里序列化的 `$user` 加 `Gate::forUser($user)` | [认证教程的对象级授权](guide/13-auth.md#对象级授权) |
@@ -193,7 +194,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 
 ## 多义词
 
-`AccountLogin`、`generation`、`kind`、`key`、`notify`、`Notification`、`policy`、`routes`、`scheme`、`tenant` 与 `webhook` 各有几个互不相关的含义。下面每个词一小节，每个含义一条，写明它出现在哪里；遇到时先按出处认出是哪一个，再查上面表里的对应条目。
+`AccountLogin`、`generation`、`kind`、`key`、`notify`、`Notification`、`policy`、`routes`、`scheme`、`tenant`、`TotpRekey` 与 `webhook` 各有几个互不相关的含义。下面每个词一小节，每个含义一条，写明它出现在哪里；遇到时先按出处认出是哪一个，再查上面表里的对应条目。
 
 ### AccountLogin
 
@@ -273,6 +274,13 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 - 身份的租户：`Identity::tenant()`，认证方写进身份，JWT 由 `auth.jwt.tenant_claim` 指定从哪个 claim 取。条目是「Identity（认证身份）」。
 - `CurrentTenant` 与 `tenant_route`：从身份取出租户并核对路径参数。条目是「CurrentTenant、tenant_route」。
 - `#[tenant]`：SeaORM 实体上的租户列声明，列名缺省 `tenant_id`，此后 `Entity::find(&ctx)?`、`model.insert(&ctx, &*db)` 这类读写都先传租户，自动加当前租户的条件，不带租户的 `Entity::find()` 编译失败。它是查询构造时加的条件，不是数据库的行级安全。见 [SeaORM plugin 的多租户作用域](../plugins/seaorm/README.md#多租户作用域)。
+
+### TotpRekey
+
+两个结构体的字段同为 `resealed` 与 `unreadable`，属于两个类型，按产生它的账户表区分；同时 glob 导入时按路径写。
+
+- `kxed::plugins::auth::TotpRekey`：`with_accounts()` 账户表 `SeaOrmAccounts::rekey_totp` 的结果，`auth totp rekey` 输出它。条目是「SeaOrmAccounts、with_accounts（账户表）」。
+- `kxed::plugins::fly::account::TotpRekey`：Fly 的 `AccountAdmin::rekey_totp` 的结果，`fly totp rekey` 输出它。见 [Fly 的账户与会话](FLY.md#账户与会话)。
 
 ### webhook
 

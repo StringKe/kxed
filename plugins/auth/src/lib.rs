@@ -23,6 +23,7 @@ mod password;
 mod password_upgrade;
 mod plugin;
 mod recent_auth;
+mod saturation;
 mod scope;
 mod stateful;
 mod topology;

@@ -147,7 +147,7 @@ async fn with_database_without_seaorm_names_the_facade_features() {
     let started = started.to_string();
     for message in [&checked, &started] {
         assert!(
-            message.contains("AuthPlugin::with_database requires SeaOrmPlugin"),
+            message.contains("AuthPlugin::with_database or with_accounts requires SeaOrmPlugin"),
             "{message}"
         );
         assert!(message.contains("`seaorm-*`"), "{message}");

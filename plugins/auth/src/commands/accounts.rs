@@ -1,10 +1,11 @@
-//! `with_accounts()` 账户表的运维命令，与 Fly 的 `fly user`、`fly totp` 同形：认证不做邮件，忘记密码与丢失第二因素都由运维在这里恢复。
-//! 密码不出现在 argv 与进程列表里，读法见 `kxed_core::command::prompt_password`。
+//! `with_accounts()` 账户表的运维命令，写法与 Fly 的 `fly user`、`fly totp` 相近：认证不做邮件，忘记密码与丢失第二因素都由运维在这里恢复。
+//! 指定账户可以用用户名，也可以用 `auth user list` 给出的 `--id`；密码不出现在 argv 与进程列表里，读法见 `kxed_core::command::prompt_password`。
 
 use crate::accounts::AccountTable;
 use crate::{users, AppCtxAuth, AuthPlugin, SeaOrmAccounts, MIN_PASSWORD_CHARS};
 use kxed_core::command::{
-    assert_page_limits, empty_page, page_of, prompt_password, Command, Output, Record, Table,
+    assert_page_limits, empty_page, page_of, prompt_password, usage_error, Command, Output, Record,
+    Table,
 };
 use kxed_core::{AppCtx, AppErr, StatusCode};
 use kxed_plugin_seaorm::DatabaseCapability;
@@ -13,15 +14,11 @@ kxed_core::command_group!(
     "auth user",
     "Manage the accounts of AuthPlugin::with_accounts()"
 );
-kxed_core::command_group!(
-    "auth totp",
-    "Manage the TOTP of AuthPlugin::with_accounts() accounts"
-);
 
 const ACCOUNTS_NOT_REGISTERED: &str = "auth_accounts_not_registered";
 
 /// 库只在进程内时命令进程看不到服务进程的账户，先以 503 拒绝；没用 `with_accounts()` 时没有账户表可管。
-fn accounts(ctx: &AppCtx) -> Result<SeaOrmAccounts, AppErr> {
+pub(super) fn accounts(ctx: &AppCtx) -> Result<SeaOrmAccounts, AppErr> {
     DatabaseCapability::require_shared(ctx)?;
     if ctx.state::<AccountTable>().is_none() {
         return Err(AppErr::unprocessable(
@@ -32,16 +29,24 @@ fn accounts(ctx: &AppCtx) -> Result<SeaOrmAccounts, AppErr> {
     ctx.accounts()
 }
 
-async fn require_user(ctx: &AppCtx, username: &str) -> Result<users::Model, AppErr> {
-    accounts(ctx)?
-        .find_by_username(username)
-        .await?
-        .ok_or_else(|| {
-            AppErr::new(
-                StatusCode::NOT_FOUND,
-                format!("user {username} does not exist"),
-            )
-        })
+/// 用户名按规整后的形式查；规整规则加入之前写入的行按用户名查不到，用 `--id` 指定。
+pub(super) async fn require_user(
+    ctx: &AppCtx,
+    username: Option<&str>,
+    id: Option<i64>,
+) -> Result<users::Model, AppErr> {
+    let accounts = accounts(ctx)?;
+    let (found, named) = match (id, username) {
+        (Some(id), _) => (accounts.find(&id.to_string()).await?, format!("id {id}")),
+        (None, Some(name)) => (accounts.find_by_username(name).await?, name.to_owned()),
+        (None, None) => return Err(usage_error("pass a username or --id")),
+    };
+    found.ok_or_else(|| {
+        AppErr::new(
+            StatusCode::NOT_FOUND,
+            format!("user {named} does not exist"),
+        )
+    })
 }
 
 /// 关闭注册入口的应用由运维建第一个账户；用户名占用在提示密码之前报出。
@@ -96,17 +101,26 @@ impl Command for UserCreate {
     long_about = "The tokens and sessions of the account end at their next check. On a terminal the command asks for confirmation, then prompts for the new password twice without echo; the prompt states the minimum length. In a script the new password is the first line of stdin and --force is required: app auth user password alice --force < password.txt."
 )]
 struct UserPassword {
-    #[arg(help = "Login username")]
-    username: String,
+    #[arg(required_unless = "id", help = "Login username")]
+    username: Option<String>,
+    #[arg(
+        long,
+        value_name = "ID",
+        conflicts_with = "username",
+        help = "Account id from auth user list; reaches rows whose stored username no longer matches by name"
+    )]
+    id: Option<i64>,
 }
 
 impl Command for UserPassword {
     async fn check(&self, ctx: &AppCtx) -> Result<(), AppErr> {
-        require_user(ctx, &self.username).await.map(drop)
+        require_user(ctx, self.username.as_deref(), self.id)
+            .await
+            .map(drop)
     }
 
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
-        let user = require_user(ctx, &self.username).await?;
+        let user = require_user(ctx, self.username.as_deref(), self.id).await?;
         let password = prompt_password(MIN_PASSWORD_CHARS).await?;
         let subject = user.id.to_string();
         accounts(ctx)?.change_password(&subject, password).await?;
@@ -121,16 +135,23 @@ impl Command for UserPassword {
 #[command(
     name = "auth user show",
     plugin = AuthPlugin,
-    about = "Show an account by username; `user` is the account id that auth sessions and auth revoke take as the subject"
+    about = "Show an account by username or --id; `user` is the account id that auth sessions and auth revoke take as the subject"
 )]
 struct UserShow {
-    #[arg(help = "Login username")]
-    username: String,
+    #[arg(required_unless = "id", help = "Login username")]
+    username: Option<String>,
+    #[arg(
+        long,
+        value_name = "ID",
+        conflicts_with = "username",
+        help = "Account id from auth user list; reaches rows whose stored username no longer matches by name"
+    )]
+    id: Option<i64>,
 }
 
 impl Command for UserShow {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
-        let user = require_user(ctx, &self.username).await?;
+        let user = require_user(ctx, self.username.as_deref(), self.id).await?;
         Ok(Record::new()
             .field("user", user.id)
             .field("username", user.username)
@@ -187,17 +208,26 @@ impl Command for UserList {
     about = "Disable an account: it can no longer sign in and its tokens and sessions end at their next check; its data stays"
 )]
 struct UserDisable {
-    #[arg(help = "Login username")]
-    username: String,
+    #[arg(required_unless = "id", help = "Login username")]
+    username: Option<String>,
+    #[arg(
+        long,
+        value_name = "ID",
+        conflicts_with = "username",
+        help = "Account id from auth user list; reaches rows whose stored username no longer matches by name"
+    )]
+    id: Option<i64>,
 }
 
 impl Command for UserDisable {
     async fn check(&self, ctx: &AppCtx) -> Result<(), AppErr> {
-        require_user(ctx, &self.username).await.map(drop)
+        require_user(ctx, self.username.as_deref(), self.id)
+            .await
+            .map(drop)
     }
 
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
-        set_disabled(ctx, &self.username, true).await
+        set_disabled(ctx, self.username.as_deref(), self.id, true).await
     }
 }
 
@@ -208,13 +238,20 @@ impl Command for UserDisable {
     about = "Let a disabled account sign in again; tokens and sessions from before it was disabled stay ended"
 )]
 struct UserEnable {
-    #[arg(help = "Login username")]
-    username: String,
+    #[arg(required_unless = "id", help = "Login username")]
+    username: Option<String>,
+    #[arg(
+        long,
+        value_name = "ID",
+        conflicts_with = "username",
+        help = "Account id from auth user list; reaches rows whose stored username no longer matches by name"
+    )]
+    id: Option<i64>,
 }
 
 impl Command for UserEnable {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
-        set_disabled(ctx, &self.username, false).await
+        set_disabled(ctx, self.username.as_deref(), self.id, false).await
     }
 }
 
@@ -225,20 +262,29 @@ impl Command for UserEnable {
     destructive,
     plugin = AuthPlugin,
     about = "Delete an account with its recovery codes and end its tokens and sessions; the username can be registered again",
-    long_about = "Rows of your own tables that reference the account id are not touched; delete them in the same maintenance window."
+    long_about = "When rows of your own tables still reference the account id through a foreign key, the command fails with account_referenced and changes nothing; delete those rows first."
 )]
 struct UserDelete {
-    #[arg(help = "Login username")]
-    username: String,
+    #[arg(required_unless = "id", help = "Login username")]
+    username: Option<String>,
+    #[arg(
+        long,
+        value_name = "ID",
+        conflicts_with = "username",
+        help = "Account id from auth user list; reaches rows whose stored username no longer matches by name"
+    )]
+    id: Option<i64>,
 }
 
 impl Command for UserDelete {
     async fn check(&self, ctx: &AppCtx) -> Result<(), AppErr> {
-        require_user(ctx, &self.username).await.map(drop)
+        require_user(ctx, self.username.as_deref(), self.id)
+            .await
+            .map(drop)
     }
 
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
-        let user = require_user(ctx, &self.username).await?;
+        let user = require_user(ctx, self.username.as_deref(), self.id).await?;
         let deleted = accounts(ctx)?.delete(&user.id.to_string()).await?;
         Ok(Record::new()
             .field("user", user.id)
@@ -247,8 +293,13 @@ impl Command for UserDelete {
     }
 }
 
-async fn set_disabled(ctx: &AppCtx, username: &str, disabled: bool) -> Result<Output, AppErr> {
-    let user = require_user(ctx, username).await?;
+async fn set_disabled(
+    ctx: &AppCtx,
+    username: Option<&str>,
+    id: Option<i64>,
+    disabled: bool,
+) -> Result<Output, AppErr> {
+    let user = require_user(ctx, username, id).await?;
     accounts(ctx)?
         .set_disabled(&user.id.to_string(), disabled)
         .await?;
@@ -256,53 +307,4 @@ async fn set_disabled(ctx: &AppCtx, username: &str, disabled: bool) -> Result<Ou
         .field("user", user.id)
         .field("disabled", disabled)
         .into())
-}
-
-/// 认证不做邮件：用户丢了验证器又用完恢复码时，运维清除第二因素是唯一的恢复通道。清除后账户只凭密码登录，所以是 `destructive`。
-#[derive(Command)]
-#[command(
-    name = "auth totp reset",
-    destructive,
-    plugin = AuthPlugin,
-    about = "Clear the TOTP secret and recovery codes of an account that lost its second factor; its tokens and sessions end at their next check",
-    long_about = "After the reset the account signs in with its password alone and can enable TOTP again. Verify who is asking before you run it."
-)]
-struct TotpReset {
-    #[arg(help = "Login username")]
-    username: String,
-}
-
-impl Command for TotpReset {
-    async fn check(&self, ctx: &AppCtx) -> Result<(), AppErr> {
-        require_user(ctx, &self.username).await.map(drop)
-    }
-
-    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
-        let user = require_user(ctx, &self.username).await?;
-        let reset = accounts(ctx)?.reset_totp(&user.id.to_string()).await?;
-        Ok(Record::new()
-            .field("user", user.id)
-            .field("reset", reset)
-            .into())
-    }
-}
-
-/// 只改写密文、不改变任何账户能否登录，可重复执行，所以不是 `destructive`。
-#[derive(Command)]
-#[command(
-    name = "auth totp rekey",
-    plugin = AuthPlugin,
-    about = "Re-encrypt stored TOTP secrets under the current app.key after a key rotation",
-    long_about = "Run it after every process has restarted with the new app.key and still has the old key in app.previous_keys. Secrets only an old key could open are re-encrypted under the current key; running it again changes nothing. Once it reports unreadable 0, no stored secret depends on the old key and the old key can be removed. Accounts counted as unreadable could not be opened by any configured key; reset them with auth totp reset."
-)]
-struct TotpRekey;
-
-impl Command for TotpRekey {
-    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
-        let report = accounts(ctx)?.rekey_totp().await?;
-        Ok(Record::new()
-            .field("resealed", report.resealed)
-            .field("unreadable", report.unreadable)
-            .into())
-    }
 }
