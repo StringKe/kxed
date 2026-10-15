@@ -46,6 +46,7 @@ fn account_errors_have_a_translated_message_matching_their_english_display() {
         AccountError::InvalidName,
         AccountError::RateLimited,
         AccountError::Unavailable,
+        AccountError::Referenced,
     ] {
         assert_eq!(
             text(&Locale::en(), error.message_key(), &[]),

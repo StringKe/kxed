@@ -1,5 +1,4 @@
-use super::{accounts, require_user};
-use crate::fly::admin::unknown_user;
+use super::{account_target, accounts, require_user};
 use crate::fly::{account_error_of, FlyAccountPlugin};
 use kxed_core::command::{
     assert_page_limits, empty_page, page_of, prompt_password, Command, Output, Record, Table,
@@ -61,19 +60,34 @@ impl Command for UserCreate {
     long_about = "The sessions of the account end at their next check. On a terminal the command asks for confirmation, then prompts for the new password twice without echo; the prompt states the minimum length. In a script the new password is the first line of stdin and --force is required: app fly user password alice --force < password.txt."
 )]
 struct UserPassword {
-    #[arg(help = "Login username")]
-    username: String,
+    #[arg(required_unless = "id", help = "Login username")]
+    username: Option<String>,
+    #[arg(
+        long,
+        value_name = "ID",
+        conflicts_with = "username",
+        help = "Account id from fly user list; reaches rows whose stored username no longer matches by name"
+    )]
+    id: Option<i64>,
 }
 
 impl Command for UserPassword {
+    async fn target(&self, ctx: &AppCtx) -> Result<Option<String>, AppErr> {
+        account_target(ctx, self.username.as_deref(), self.id).await
+    }
+
     async fn check(&self, ctx: &AppCtx) -> Result<(), AppErr> {
-        require_user(ctx, &self.username).await
+        require_user(ctx, self.username.as_deref(), self.id)
+            .await
+            .map(drop)
     }
 
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
+        let user = require_user(ctx, self.username.as_deref(), self.id)
+            .await?
+            .id;
         let accounts = accounts(ctx)?;
         let admin = accounts.require_admin()?;
-        let user = admin.require_user(&self.username).await?;
         let password = prompt_password(admin.min_password_chars()).await?;
         admin.set_password(user, password.expose_secret()).await?;
         Ok(Record::new()
@@ -87,21 +101,23 @@ impl Command for UserPassword {
 #[command(
     name = "fly user show",
     plugin = FlyAccountPlugin,
-    about = "Show an account by username; `user` is the account id that auth sessions and auth revoke take as the subject"
+    about = "Show an account by username or --id; `user` is the account id that auth sessions and auth revoke take as the subject"
 )]
 struct UserShow {
-    #[arg(help = "Login username")]
-    username: String,
+    #[arg(required_unless = "id", help = "Login username")]
+    username: Option<String>,
+    #[arg(
+        long,
+        value_name = "ID",
+        conflicts_with = "username",
+        help = "Account id from fly user list; reaches rows whose stored username no longer matches by name"
+    )]
+    id: Option<i64>,
 }
 
 impl Command for UserShow {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
-        let accounts = accounts(ctx)?;
-        let found = accounts
-            .require_admin()?
-            .show_user(&self.username)
-            .await?
-            .ok_or_else(|| unknown_user(&self.username))?;
+        let found = require_user(ctx, self.username.as_deref(), self.id).await?;
         Ok(Record::new()
             .field("user", found.id)
             .field("username", found.username)
@@ -165,17 +181,30 @@ impl Command for UserList {
     about = "Disable an account: it can no longer sign in and its sessions end at their next check; memberships and data stay"
 )]
 struct UserDisable {
-    #[arg(help = "Login username")]
-    username: String,
+    #[arg(required_unless = "id", help = "Login username")]
+    username: Option<String>,
+    #[arg(
+        long,
+        value_name = "ID",
+        conflicts_with = "username",
+        help = "Account id from fly user list; reaches rows whose stored username no longer matches by name"
+    )]
+    id: Option<i64>,
 }
 
 impl Command for UserDisable {
+    async fn target(&self, ctx: &AppCtx) -> Result<Option<String>, AppErr> {
+        account_target(ctx, self.username.as_deref(), self.id).await
+    }
+
     async fn check(&self, ctx: &AppCtx) -> Result<(), AppErr> {
-        require_user(ctx, &self.username).await
+        require_user(ctx, self.username.as_deref(), self.id)
+            .await
+            .map(drop)
     }
 
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
-        set_disabled(ctx, &self.username, true).await
+        set_disabled(ctx, self.username.as_deref(), self.id, true).await
     }
 }
 
@@ -186,13 +215,20 @@ impl Command for UserDisable {
     about = "Let a disabled account sign in again; sessions from before it was disabled stay ended"
 )]
 struct UserEnable {
-    #[arg(help = "Login username")]
-    username: String,
+    #[arg(required_unless = "id", help = "Login username")]
+    username: Option<String>,
+    #[arg(
+        long,
+        value_name = "ID",
+        conflicts_with = "username",
+        help = "Account id from fly user list; reaches rows whose stored username no longer matches by name"
+    )]
+    id: Option<i64>,
 }
 
 impl Command for UserEnable {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
-        set_disabled(ctx, &self.username, false).await
+        set_disabled(ctx, self.username.as_deref(), self.id, false).await
     }
 }
 
@@ -203,23 +239,37 @@ impl Command for UserEnable {
     destructive,
     plugin = FlyAccountPlugin,
     about = "Delete an account with its memberships and second factor; its sessions are revoked and the username can be used again",
-    long_about = "Rows that the application keeps for this account id (orders, audit entries) stay; remove or reassign them first if they must not outlive the account. To keep the account but stop sign-ins, use fly user disable."
+    long_about = "Rows that the application keeps for this account id (orders, audit entries) stay. When such rows reference the account through a foreign key, the command fails with account_referenced and changes nothing; delete or reassign those rows first. To keep the account but stop sign-ins, use fly user disable."
 )]
 struct UserDelete {
-    #[arg(help = "Login username")]
-    username: String,
+    #[arg(required_unless = "id", help = "Login username")]
+    username: Option<String>,
+    #[arg(
+        long,
+        value_name = "ID",
+        conflicts_with = "username",
+        help = "Account id from fly user list; reaches rows whose stored username no longer matches by name"
+    )]
+    id: Option<i64>,
 }
 
 impl Command for UserDelete {
+    async fn target(&self, ctx: &AppCtx) -> Result<Option<String>, AppErr> {
+        account_target(ctx, self.username.as_deref(), self.id).await
+    }
+
     async fn check(&self, ctx: &AppCtx) -> Result<(), AppErr> {
-        require_user(ctx, &self.username).await
+        require_user(ctx, self.username.as_deref(), self.id)
+            .await
+            .map(drop)
     }
 
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
+        let user = require_user(ctx, self.username.as_deref(), self.id)
+            .await?
+            .id;
         let accounts = accounts(ctx)?;
-        let admin = accounts.require_admin()?;
-        let user = admin.require_user(&self.username).await?;
-        admin.delete_user(user).await?;
+        accounts.require_admin()?.delete_user(user).await?;
         // 账户行已删，validator 查不到账户照样让 session 失效；撤销只是立即清掉认证记录，失败记 warn 不改结论。
         let revoked = match accounts.installed() {
             Ok(installed) => installed
@@ -239,11 +289,18 @@ impl Command for UserDelete {
     }
 }
 
-async fn set_disabled(ctx: &AppCtx, username: &str, disabled: bool) -> Result<Output, AppErr> {
+async fn set_disabled(
+    ctx: &AppCtx,
+    username: Option<&str>,
+    id: Option<i64>,
+    disabled: bool,
+) -> Result<Output, AppErr> {
+    let user = require_user(ctx, username, id).await?.id;
     let accounts = accounts(ctx)?;
-    let admin = accounts.require_admin()?;
-    let user = admin.require_user(username).await?;
-    admin.set_disabled(user, disabled).await?;
+    accounts
+        .require_admin()?
+        .set_disabled(user, disabled)
+        .await?;
     Ok(Record::new()
         .field("user", user)
         .field("disabled", disabled)

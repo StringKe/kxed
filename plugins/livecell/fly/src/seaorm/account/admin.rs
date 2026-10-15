@@ -158,6 +158,10 @@ impl AccountAdmin for SeaOrmAccountService {
         Self::show_user(self, username).await
     }
 
+    async fn show_user_by_id(&self, user: i64) -> Result<Option<AccountRecord>, AccountError> {
+        Self::show_user_by_id(self, user).await
+    }
+
     async fn list_users(
         &self,
         after: Option<i64>,

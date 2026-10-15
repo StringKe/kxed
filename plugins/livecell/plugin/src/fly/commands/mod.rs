@@ -6,8 +6,11 @@ mod tenant;
 mod totp;
 mod user;
 
+use super::admin::unknown_user;
 use super::FlyAccounts;
+use kxed_core::command::usage_error;
 use kxed_core::{AppCtx, AppErr};
+use kxed_livecell_fly::account::AccountRecord;
 use std::sync::Arc;
 
 kxed_core::command_group!("fly", "Manage Fly accounts");
@@ -27,9 +30,29 @@ fn accounts(ctx: &AppCtx) -> Result<Arc<FlyAccounts>, AppErr> {
     })
 }
 
-/// 破坏性命令的 `check`：目标账户不存在时在确认提示之前以 404 结束。
-async fn require_user(ctx: &AppCtx, username: &str) -> Result<(), AppErr> {
+/// 用户名按规整后的形式查；规整迁移之前写入、与别的账户冲突的旧行按用户名查不到，用 `fly user list` 给出的 `--id` 指定。
+/// 破坏性命令在 `check` 里先调一次，目标账户不存在时在确认提示之前以 404 结束。
+async fn require_user(
+    ctx: &AppCtx,
+    username: Option<&str>,
+    id: Option<i64>,
+) -> Result<AccountRecord, AppErr> {
     let accounts = accounts(ctx)?;
     let admin = accounts.require_admin()?;
-    admin.require_user(username).await.map(drop)
+    let (found, named) = match (id, username) {
+        (Some(id), _) => (admin.show_user_by_id(id).await?, format!("id {id}")),
+        (None, Some(name)) => (admin.show_user(name).await?, name.to_owned()),
+        (None, None) => return Err(usage_error("pass a username or --id")),
+    };
+    found.ok_or_else(|| unknown_user(&named))
+}
+
+/// 破坏性命令确认提示里的目标：解析到的账户 id 与库里存的用户名，运维回车前能核对改的是不是要改的那一行。
+async fn account_target(
+    ctx: &AppCtx,
+    username: Option<&str>,
+    id: Option<i64>,
+) -> Result<Option<String>, AppErr> {
+    let user = require_user(ctx, username, id).await?;
+    Ok(Some(format!("user {} {:?}", user.id, user.username)))
 }

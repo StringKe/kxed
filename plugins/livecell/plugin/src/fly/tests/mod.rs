@@ -1,5 +1,7 @@
 mod audit;
 #[cfg(feature = "fly-database")]
+mod commands;
+#[cfg(feature = "fly-database")]
 mod database;
 #[cfg(feature = "fly-database")]
 mod database_lifecycle;

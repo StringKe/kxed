@@ -6,7 +6,10 @@ use super::username::normalized;
 use super::{new_stamp, unavailable, SeaOrmAccountService};
 use crate::account::{AccountError, AccountRecord};
 use sea_orm::sea_query::Expr;
-use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder, QuerySelect, TransactionTrait};
+use sea_orm::{
+    ColumnTrait, ConnectionTrait, DatabaseTransaction, DbErr, EntityTrait, QueryFilter, QueryOrder,
+    QuerySelect, SqlErr, TransactionTrait,
+};
 
 fn record(row: user::Model) -> AccountRecord {
     AccountRecord {
@@ -23,6 +26,15 @@ impl SeaOrmAccountService {
     pub async fn show_user(&self, username: &str) -> Result<Option<AccountRecord>, AccountError> {
         let found = user::Entity::find()
             .filter(user::Column::Username.eq(normalized(username)))
+            .one(&self.db)
+            .await
+            .map_err(unavailable)?;
+        Ok(found.map(record))
+    }
+
+    /// 按账户 id 读，不经用户名规整。
+    pub async fn show_user_by_id(&self, user: i64) -> Result<Option<AccountRecord>, AccountError> {
+        let found = user::Entity::find_by_id(user)
             .one(&self.db)
             .await
             .map_err(unavailable)?;
@@ -62,32 +74,59 @@ impl SeaOrmAccountService {
         update.exec(&self.db).await.map(drop).map_err(unavailable)
     }
 
-    /// 账户行、成员关系、恢复码与这个账户的失败计数在一个事务里删除，用户名随即可以重新开户。账户不存在返回 `Denied`。
-    /// 认证记录不在这几张表里：账户行没了，validator 在下一次校验时让它们失效，`fly user delete` 另外按 `RevokeScope::All` 立即撤销。
+    /// 账户行、成员关系、恢复码与这个账户的失败计数在一个事务里删除，用户名随即可以重新开户。账户不存在返回 `Denied`，
+    /// 业务表经外键引用它时返回 `Referenced`、什么都不删。认证记录不在这几张表里：账户行没了，validator 在下一次校验时让它们失效，
+    /// `fly user delete` 另外按 `RevokeScope::All` 立即撤销。
     pub async fn delete_user(&self, user: i64) -> Result<(), AccountError> {
         let txn = self.db.begin().await.map_err(unavailable)?;
-        let deleted = user::Entity::delete_by_id(user)
-            .exec(&txn)
-            .await
-            .map_err(unavailable)?;
-        if deleted.rows_affected != 1 {
-            return Err(AccountError::Denied);
-        }
-        membership::Entity::delete_many()
-            .filter(membership::Column::UserId.eq(user))
-            .exec(&txn)
-            .await
-            .map_err(unavailable)?;
-        recovery_code::Entity::delete_many()
-            .filter(recovery_code::Column::UserId.eq(user))
-            .exec(&txn)
-            .await
-            .map_err(unavailable)?;
-        login_limit::Entity::delete_many()
-            .filter(login_limit::Column::Bucket.is_in([account_bucket(user), reauth_bucket(user)]))
-            .exec(&txn)
-            .await
-            .map_err(unavailable)?;
+        remove(&txn, user).await?;
         txn.commit().await.map_err(unavailable)
+    }
+
+    /// 在应用自己的事务里删账户，与业务行的删除一起提交或回滚；`txn` 要开在账户表所在的库上。结局同 [`Self::delete_user`]，不撤销认证记录。
+    pub async fn delete_user_within(
+        &self,
+        txn: &DatabaseTransaction,
+        user: i64,
+    ) -> Result<(), AccountError> {
+        remove(txn, user).await
+    }
+}
+
+async fn remove<C: ConnectionTrait>(db: &C, user: i64) -> Result<(), AccountError> {
+    let deleted = user::Entity::delete_by_id(user)
+        .exec(db)
+        .await
+        .map_err(referenced_or_unavailable)?;
+    if deleted.rows_affected != 1 {
+        return Err(AccountError::Denied);
+    }
+    membership::Entity::delete_many()
+        .filter(membership::Column::UserId.eq(user))
+        .exec(db)
+        .await
+        .map_err(unavailable)?;
+    recovery_code::Entity::delete_many()
+        .filter(recovery_code::Column::UserId.eq(user))
+        .exec(db)
+        .await
+        .map_err(unavailable)?;
+    login_limit::Entity::delete_many()
+        .filter(login_limit::Column::Bucket.is_in([account_bucket(user), reauth_bucket(user)]))
+        .exec(db)
+        .await
+        .map(drop)
+        .map_err(unavailable)
+}
+
+/// 外键冲突说明业务表还有行引用这个账户，重试不会成功，按冲突而不是存储故障报出。
+fn referenced_or_unavailable(error: DbErr) -> AccountError {
+    if matches!(
+        error.sql_err(),
+        Some(SqlErr::ForeignKeyConstraintViolation(_))
+    ) {
+        AccountError::Referenced
+    } else {
+        unavailable(error)
     }
 }

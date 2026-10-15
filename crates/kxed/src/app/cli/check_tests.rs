@@ -1,5 +1,5 @@
 //! `Command::check` 在分发里的次序：先于破坏性命令的确认提示，失败时不提示也不执行命令体；没有终端又缺 `--force` 时连它也不执行。
-//! 离线档与启动档（经 `App::run_booted` 启动全部 plugin）是同一次序。
+//! `Command::target` 解析到的目标写进提示。离线档与启动档（经 `App::run_booted` 启动全部 plugin）是同一次序。
 
 use super::dispatch::{run, Invocation};
 use super::exit;
@@ -34,6 +34,10 @@ impl Command for DropTarget {
         }
     }
 
+    async fn target(&self, _: &AppCtx) -> Result<Option<String>, AppErr> {
+        Ok(Some("target 7 \"stored\"".to_owned()))
+    }
+
     async fn run(self, _: &AppCtx) -> Result<Output, AppErr> {
         RAN.fetch_add(1, Ordering::SeqCst);
         Ok(Output::None)
@@ -59,6 +63,7 @@ const fn drop_decl(path: &'static [&'static str], tier: CommandTier) -> CommandD
         source: "kxed::app::cli::check_tests::DropTarget",
         parse,
         check: ERASED.check,
+        target: ERASED.target,
         run: ERASED.run,
     }
 }
@@ -127,6 +132,8 @@ async fn check_runs_before_the_prompt_and_the_prompt_before_the_command() {
         let confirmed = dropped(decl, Console::on_terminal("y\n"), false).await;
         assert!(confirmed.outcome.is_ok(), "{name}");
         assert!(confirmed.prompt.contains(&name), "{}", confirmed.prompt);
+        let resolved = format!("\"{name}\" (target 7 \"stored\") in environment");
+        assert!(confirmed.prompt.contains(&resolved), "{}", confirmed.prompt);
         assert_eq!((confirmed.checked, confirmed.ran), (1, 1), "{name}");
 
         let forced = dropped(decl, Console::buffered(), true).await;

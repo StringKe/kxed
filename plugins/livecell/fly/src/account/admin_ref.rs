@@ -11,6 +11,7 @@ trait ErasedAccountAdmin: Send + Sync {
     fn create_user<'a>(&'a self, account: NewAccount<'a>) -> AdminFuture<'a, i64>;
     fn find_user<'a>(&'a self, username: &'a str) -> AdminFuture<'a, Option<i64>>;
     fn show_user<'a>(&'a self, username: &'a str) -> AdminFuture<'a, Option<AccountRecord>>;
+    fn show_user_by_id(&self, user: i64) -> AdminFuture<'_, Option<AccountRecord>>;
     fn list_users(&self, after: Option<i64>, limit: u64) -> AdminFuture<'_, Vec<AccountRecord>>;
     fn set_disabled(&self, user: i64, disabled: bool) -> AdminFuture<'_, ()>;
     fn set_password<'a>(&'a self, user: i64, password: &'a str) -> AdminFuture<'a, ()>;
@@ -47,6 +48,10 @@ impl<A: AccountAdmin> ErasedAccountAdmin for A {
 
     fn show_user<'a>(&'a self, username: &'a str) -> AdminFuture<'a, Option<AccountRecord>> {
         Box::pin(AccountAdmin::show_user(self, username))
+    }
+
+    fn show_user_by_id(&self, user: i64) -> AdminFuture<'_, Option<AccountRecord>> {
+        Box::pin(AccountAdmin::show_user_by_id(self, user))
     }
 
     fn list_users(&self, after: Option<i64>, limit: u64) -> AdminFuture<'_, Vec<AccountRecord>> {
@@ -125,6 +130,10 @@ impl<'a> AccountAdminRef<'a> {
 
     pub async fn show_user(&self, username: &str) -> Result<Option<AccountRecord>, AccountError> {
         self.0.show_user(username).await
+    }
+
+    pub async fn show_user_by_id(&self, user: i64) -> Result<Option<AccountRecord>, AccountError> {
+        self.0.show_user_by_id(user).await
     }
 
     pub async fn list_users(

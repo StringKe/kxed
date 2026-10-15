@@ -116,12 +116,12 @@ Security 在 `security.trusted_proxy.policy = "forwarded_headers"` 时用它算�
 
 | 项 | 边界 |
 |---|---|
-| 账户与认证记录 | `fly user create`、`fly user password`、`fly user disable`、`fly member add`、`fly member role`、`fly totp import` 与 `fly totp reset` 不校验任何现有凭据，就能开户、重置密码、停用账户、把账户加进租户并指定或改掉角色、替换第二因素；`fly totp import` 与 `fly totp reset` 都是破坏性命令，`fly totp reset` 等于无凭据移除一个账户的第二因素，之后只凭密码就能登录；`AuthPlugin::with_accounts()` 的 `auth user create`、`auth user password`、`auth user disable`、`auth user delete` 与 `auth totp reset` 对 `kxed_users` 账户同样无凭据生效，`auth user delete` 删掉账户与恢复码，是破坏性命令；`auth totp rekey` 用 `app.previous_keys` 里仍在的旧 key 解开密钥后按当前 key 重写，不改变任何账户能否登录；`auth revoke` 撤销一个主体的全部 token 与 session。密码与 TOTP 密钥在终端上不回显地提示输入，没有终端时从 stdin 读，都不进 argv，见 [账户运维命令](docs/FLY.md#账户运维命令) |
+| 账户与认证记录 | `fly user create`、`fly user password`、`fly user disable`、`fly user delete`、`fly member add`、`fly member role`、`fly totp import` 与 `fly totp reset` 不校验任何现有凭据，就能开户、重置密码、停用或删除账户、把账户加进租户并指定或改掉角色、替换第二因素；`fly user delete` 删掉账户、成员关系与第二因素并撤销它的认证记录，与 `fly totp import`、`fly totp reset` 一样是破坏性命令，`fly totp reset` 等于无凭据移除一个账户的第二因素，之后只凭密码就能登录；`AuthPlugin::with_accounts()` 的 `auth user create`、`auth user password`、`auth user disable`、`auth user delete` 与 `auth totp reset` 对 `kxed_users` 账户同样无凭据生效，`auth user delete` 删掉账户与恢复码，是破坏性命令；`auth totp rekey` 用 `app.previous_keys` 里仍在的旧 key 解开密钥后按当前 key 重写，不改变任何账户能否登录；`auth revoke` 撤销一个主体的全部 token 与 session。密码与 TOTP 密钥在终端上不回显地提示输入，没有终端时从 stdin 读，都不进 argv，见 [账户运维命令](docs/FLY.md#账户运维命令) |
 | 数据 | `migrate down` 回滚迁移，`task dead purge` 删除死信，`task cancel`、`task dead retry` 与 `cron run` 改变 Task 的执行；应用自己写的命令能做命令体里的任何事 |
 | 能读到的内容 | `config show` 输出生效的配置：登记为 secret 的键显示 `<redacted>`，没登记的键只按键名与取值形状兜底，未认领的 namespace 只列键名。输出会留在终端与 CI 日志里，应用自定义 section 的 secret 必须登记，规则见 [配置预检](docs/CONFIGURATION.md#配置预检)。`auth sessions` 列出认证记录的 id，不是 token 或 cookie 的值。`stat --remote` 读上文不带认证的 `/stat`，只能从够得着 management 端口的网络执行 |
-| 破坏性命令的确认 | 终端上确认一次，提示带环境名与完整命令行；没有终端时必须带 `--force`。确认只防误操作，不是第二道授权，脚本带上 `--force` 就直接执行。哪些命令属于这一类见 [SPEC 第 2 节](docs/SPEC.md#2-应用依赖和入口) |
+| 破坏性命令的确认 | 终端上确认一次，提示带环境名、完整命令行与命令解析到的目标（账户命令写账户 id 与库里存的用户名，按表格单元格清理控制字符）；没有终端时必须带 `--force`。确认只防误操作，不是第二道授权，脚本带上 `--force` 就直接执行。哪些命令属于这一类见 [SPEC 第 2 节](docs/SPEC.md#2-应用依赖和入口) |
 | 命令进程 | 不领取 Task、不接公开连接、不加入集群，别的进程连不进它的 Fabric，部署配置里的集群 PSK 与 advertise 在命令进程里被拿掉，监听与 key 见上文后台进程一段和 [`fabric.psk` 的安全属性](#fabricpsk-的安全属性)。EC2 的包装脚本让它带着 `kxed.service` 的沙箱属性运行，容器与 Pod 里的命令继承所在容器的限制 |
-| 终端输出 | 全部文本结果（含文本模式下 `Output::Value` 的键与字符串值）里的控制字符与 Unicode 双向控制符换成 U+FFFD，存储与远端节点返回的内容不能向终端注入转义序列或翻转显示方向。表格与键值结果的单元格连换行与制表符也换掉，账户自己能改的显示名伪造不出另一行记录；`--json` 的文档不清理，靠 JSON 转义；`SeaOrmAccountService` 与 `with_accounts()` 的账户表在写入时都拒绝含这些字符的用户名，前者同样拒绝这样的显示名，后者另拒绝零宽等不显示的字符 |
+| 终端输出 | 全部文本结果（含文本模式下 `Output::Value` 的键与字符串值）里的控制字符与 Unicode 双向控制符换成 U+FFFD，存储与远端节点返回的内容不能向终端注入转义序列或翻转显示方向。表格与键值结果的单元格连换行与制表符也换掉，账户自己能改的显示名伪造不出另一行记录；`--json` 的文档不清理，靠 JSON 转义；`SeaOrmAccountService` 与 `with_accounts()` 的账户表在写入时都拒绝含这些字符与零宽等不显示字符的用户名，前者同样拒绝这样的显示名、租户名与角色 |
 
 ### 出站请求
 

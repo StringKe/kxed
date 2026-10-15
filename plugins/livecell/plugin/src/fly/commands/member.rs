@@ -1,4 +1,4 @@
-use super::accounts;
+use super::{account_target, accounts};
 use crate::fly::admin::{check_names, check_tenant_id};
 use crate::fly::FlyAccountPlugin;
 use kxed_core::command::{Command, Output, Record};
@@ -124,6 +124,10 @@ impl Command for MemberRemove {
         let role = admin.role(user, &self.tenant).await?;
         role.map(drop)
             .ok_or_else(|| not_a_member(&self.username, &self.tenant))
+    }
+
+    async fn target(&self, ctx: &AppCtx) -> Result<Option<String>, AppErr> {
+        account_target(ctx, Some(&self.username), None).await
     }
 
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {

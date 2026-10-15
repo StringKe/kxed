@@ -55,10 +55,12 @@ pub enum AccountError {
     UsernameTaken,
     /// 新密码不合所用 service 的长度要求。
     PasswordRejected,
-    /// 用户名或显示名为空、过长，或含控制字符与双向控制符。
+    /// 用户名或显示名为空、过长，或含控制字符、双向控制符与零宽等不显示的字符。
     InvalidName,
     RateLimited,
     Unavailable,
+    /// 业务表还有行经外键引用这个账户，删除没有生效；先删掉或改掉引用行。
+    Referenced,
 }
 
 impl AccountError {
@@ -74,6 +76,7 @@ impl AccountError {
             Self::InvalidName => "fly-account-invalid-name",
             Self::RateLimited => "fly-account-rate-limited",
             Self::Unavailable => "fly-account-unavailable",
+            Self::Referenced => "fly-account-referenced",
         }
     }
 }
@@ -86,9 +89,12 @@ impl std::fmt::Display for AccountError {
             Self::Conflict => "Account has changed; reload and retry",
             Self::UsernameTaken => "Username is already taken",
             Self::PasswordRejected => "Password does not meet the length requirement",
-            Self::InvalidName => "Name is empty, too long or contains control characters",
+            Self::InvalidName => {
+                "Name is empty, too long or contains control or invisible characters"
+            }
             Self::RateLimited => "Too many attempts; try again later",
             Self::Unavailable => "Account service unavailable",
+            Self::Referenced => "Other records still reference this account; delete them first",
         })
     }
 }
@@ -102,7 +108,9 @@ impl From<AccountError> for crate::ResourceError {
         use crate::ResourceErrorKind as Kind;
         Self::operation(match error {
             AccountError::InvalidCredentials | AccountError::Denied => Kind::Denied,
-            AccountError::Conflict | AccountError::UsernameTaken => Kind::Conflict,
+            AccountError::Conflict | AccountError::UsernameTaken | AccountError::Referenced => {
+                Kind::Conflict
+            }
             AccountError::PasswordRejected | AccountError::InvalidName => Kind::Invalid,
             AccountError::RateLimited | AccountError::Unavailable => Kind::Failed,
         })

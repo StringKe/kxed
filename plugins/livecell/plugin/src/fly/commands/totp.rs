@@ -1,4 +1,4 @@
-use super::{accounts, require_user};
+use super::{account_target, accounts, require_user};
 use crate::fly::FlyAccountPlugin;
 use kxed_core::command::{prompt_secret, usage_error, Command, Output, Record};
 use kxed_core::{AppCtx, AppErr, ExposeSecret};
@@ -14,19 +14,34 @@ use kxed_livecell_fly::account::decode_totp_secret;
     long_about = "The import replaces the TOTP secret the account already has, clears its recovery codes and ends its sessions. On a terminal the command asks for confirmation, then prompts for the secret without echo. In a script the secret is the first line of stdin and --force is required; redirect it from a file or a password manager: app fly totp import alice --force < secret.txt. Do not echo a literal secret; it would stay in the shell history."
 )]
 struct TotpImport {
-    #[arg(help = "Login username")]
-    username: String,
+    #[arg(required_unless = "id", help = "Login username")]
+    username: Option<String>,
+    #[arg(
+        long,
+        value_name = "ID",
+        conflicts_with = "username",
+        help = "Account id from fly user list; reaches rows whose stored username no longer matches by name"
+    )]
+    id: Option<i64>,
 }
 
 impl Command for TotpImport {
+    async fn target(&self, ctx: &AppCtx) -> Result<Option<String>, AppErr> {
+        account_target(ctx, self.username.as_deref(), self.id).await
+    }
+
     async fn check(&self, ctx: &AppCtx) -> Result<(), AppErr> {
-        require_user(ctx, &self.username).await
+        require_user(ctx, self.username.as_deref(), self.id)
+            .await
+            .map(drop)
     }
 
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
+        let user = require_user(ctx, self.username.as_deref(), self.id)
+            .await?
+            .id;
         let accounts = accounts(ctx)?;
         let admin = accounts.require_admin()?;
-        let user = admin.require_user(&self.username).await?;
         let text = prompt_secret("base32 TOTP secret", "Base32 TOTP secret: ").await?;
         let secret = decode_totp_secret(text.expose_secret())
             .ok_or_else(|| usage_error("the input is not a base32 TOTP secret"))?;
@@ -48,20 +63,34 @@ impl Command for TotpImport {
     long_about = "After the reset the account signs in with its password alone and can enable TOTP again on its account page. Verify who is asking before you run it."
 )]
 struct TotpReset {
-    #[arg(help = "Login username")]
-    username: String,
+    #[arg(required_unless = "id", help = "Login username")]
+    username: Option<String>,
+    #[arg(
+        long,
+        value_name = "ID",
+        conflicts_with = "username",
+        help = "Account id from fly user list; reaches rows whose stored username no longer matches by name"
+    )]
+    id: Option<i64>,
 }
 
 impl Command for TotpReset {
+    async fn target(&self, ctx: &AppCtx) -> Result<Option<String>, AppErr> {
+        account_target(ctx, self.username.as_deref(), self.id).await
+    }
+
     async fn check(&self, ctx: &AppCtx) -> Result<(), AppErr> {
-        require_user(ctx, &self.username).await
+        require_user(ctx, self.username.as_deref(), self.id)
+            .await
+            .map(drop)
     }
 
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
+        let user = require_user(ctx, self.username.as_deref(), self.id)
+            .await?
+            .id;
         let accounts = accounts(ctx)?;
-        let admin = accounts.require_admin()?;
-        let user = admin.require_user(&self.username).await?;
-        admin.reset_totp(user).await?;
+        accounts.require_admin()?.reset_totp(user).await?;
         Ok(Record::new()
             .field("user", user)
             .field("reset", true)

@@ -14,6 +14,7 @@ fn account_errors_become_builtin_resource_failures() {
         (AccountError::InvalidName, ResourceErrorKind::Invalid),
         (AccountError::RateLimited, ResourceErrorKind::Failed),
         (AccountError::Unavailable, ResourceErrorKind::Failed),
+        (AccountError::Referenced, ResourceErrorKind::Conflict),
     ] {
         let converted = ResourceError::from(error);
         assert_eq!(converted.kind(), kind, "{error:?}");

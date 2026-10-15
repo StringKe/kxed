@@ -2,7 +2,7 @@
 
 kxed 文档里反复出现的术语在这里各给一句定义和主文档位置。定义只说明是什么，行为细节以主文档为准。
 
-`AccountLogin`、`generation`、`kind`、`key`、`notify`、`Notification`、`policy`、`routes`、`scheme`、`tenant`、`TotpRekey` 与 `webhook` 各有几个含义，文末的[多义词](#多义词)逐条分开，并说明 `push`、`broadcast` 与 `notify` 怎么选。术语按读者分三节：写业务代码的人读第一节；部署和值班的人再读第二节；第三节是框架内部机制，排查 Fabric 与放置问题或改框架时才需要。第一节又分两部分：只写 HTTP、WebSocket、Task、Event 与 Resident 的后端读「后端能力」，用 Livecell、SDUI 或 Fly 写页面时再读「Livecell、SDUI 与 Fly」。每张表里英文术语按字母序在前，中文术语按拼音序在后。
+`AccountLogin`、`generation`、`kind`、`key`、`notify`、`Notification`、`policy`、`routes`、`scheme`、`tenant`、`TotpRekey`、`webhook` 与「删除账户」各有几个含义，文末的[多义词](#多义词)逐条分开，并说明 `push`、`broadcast` 与 `notify` 怎么选。术语按读者分三节：写业务代码的人读第一节；部署和值班的人再读第二节；第三节是框架内部机制，排查 Fabric 与放置问题或改框架时才需要。第一节又分两部分：只写 HTTP、WebSocket、Task、Event 与 Resident 的后端读「后端能力」，用 Livecell、SDUI 或 Fly 写页面时再读「Livecell、SDUI 与 Fly」。每张表里英文术语按字母序在前，中文术语按拼音序在后。
 
 第一次用 kxed、跟着 [上手教程](guide/README.md) 写单进程应用时，先读这 9 条就够：facade、Reject、CallFailure、[失败分类](#失败分类)（NotExecuted、Indeterminate、Settled）、Resident、topic、Uid、name（跨进程名字）、持久模式。其余条目在用到对应能力或排查时再查；跑多进程前再读第二节的 seeds、expected_nodes、quorum、degraded、readiness、takeover settled 与进程内承认。
 
@@ -194,7 +194,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 
 ## 多义词
 
-`AccountLogin`、`generation`、`kind`、`key`、`notify`、`Notification`、`policy`、`routes`、`scheme`、`tenant`、`TotpRekey` 与 `webhook` 各有几个互不相关的含义。下面每个词一小节，每个含义一条，写明它出现在哪里；遇到时先按出处认出是哪一个，再查上面表里的对应条目。
+`AccountLogin`、`generation`、`kind`、`key`、`notify`、`Notification`、`policy`、`routes`、`scheme`、`tenant`、`TotpRekey`、`webhook` 与「删除账户」各有几个互不相关的含义。下面每个词一小节，每个含义一条，写明它出现在哪里；遇到时先按出处认出是哪一个，再查上面表里的对应条目。
 
 ### AccountLogin
 
@@ -289,6 +289,13 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 - `App::webhook::<S>()`：把来源登记进预检，`config check` 与启动按 `S::SCHEME` 检查 `webhooks.<name>` 的密钥。登记不是使用的前提，漏写时下面两种照常工作，只是缺密钥要到请求时才 500，首次用到时写一条 warn。见 [签名与 webhook 教程的接收 webhook](guide/18-signing-webhooks.md#接收-webhook)。
 - `ctx.webhook::<S>()?`：取来源的 `Webhook` 句柄，`sign(body)` 为出站请求生成签名头，`verify(headers, body)` 手动验签。
 - `VerifiedWebhook<S>`：handler 参数位置的 extractor，按原始 body 验签，验过才进 handler，失败 403 `invalid_signature`。条目是「VerifiedWebhook、WebhookSource、WebhookScheme」。
+
+### 删除账户
+
+两套账户表各有删除入口，方法名与结局不同，按账户表区分；外键引用时两边都是 409 `account_referenced`，完整对照见 [LAYOUT 的两套账户表对照](LAYOUT.md#两套账户表对照)。
+
+- `with_accounts()` 账户表的 `SeaOrmAccounts::delete(subject)` 与 `delete_within(&txn, subject)`：账户不存在返回 `Ok(false)`，`delete` 在方法内撤销这个 subject 的认证记录，`delete_within` 随应用事务提交、不撤销。运维命令是 `auth user delete`。条目是「SeaOrmAccounts、with_accounts（账户表）」。
+- Fly 的 `AccountAdmin::delete_user(user)` 与 `SeaOrmAccountService::delete_user_within(&txn, user)`：账户不存在返回 `Denied`，方法只删账户、成员关系与第二因素，认证记录在下一次校验时失效；运维命令 `fly user delete` 在提交后另外撤销认证记录。见 [Fly 的参考实现](FLY.md#参考实现-seaormaccountservice)。
 
 ### push、broadcast 与 notify
 

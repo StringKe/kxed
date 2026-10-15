@@ -1,4 +1,6 @@
-use super::{ArgError, ArgSpec, CommandCheck, CommandFuture, ParsedArgs, ParsedCommand};
+use super::{
+    ArgError, ArgSpec, CommandCheck, CommandFuture, CommandTarget, ParsedArgs, ParsedCommand,
+};
 use crate::plugin::PluginId;
 use crate::AppCtx;
 use std::any::Any;
@@ -32,6 +34,8 @@ pub struct CommandDecl {
     pub parse: fn(&ParsedArgs) -> Result<ParsedCommand, ArgError>,
     /// [`Command::check`](super::Command::check)：facade 在 `run` 之前、破坏性命令的确认提示之前调用。
     pub check: for<'a> fn(&'a (dyn Any + Send + Sync), &'a AppCtx) -> CommandCheck<'a>,
+    /// [`Command::target`](super::Command::target)：破坏性命令在 `check` 之后、确认提示之前调用，结果写进提示。
+    pub target: for<'a> fn(&'a (dyn Any + Send + Sync), &'a AppCtx) -> CommandTarget<'a>,
     pub run: fn(ParsedCommand, AppCtx) -> CommandFuture,
 }
 

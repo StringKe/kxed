@@ -1,6 +1,6 @@
 //! `with_accounts()` 账户的 TOTP 运维：丢失第二因素时清除，轮换 `app.key` 后重新加密密钥。
 
-use super::accounts::{accounts, require_user};
+use super::accounts::{account_target, accounts, require_user};
 use crate::AuthPlugin;
 use kxed_core::command::{Command, Output, Record};
 use kxed_core::{AppCtx, AppErr};
@@ -32,6 +32,10 @@ struct TotpReset {
 }
 
 impl Command for TotpReset {
+    async fn target(&self, ctx: &AppCtx) -> Result<Option<String>, AppErr> {
+        account_target(ctx, self.username.as_deref(), self.id).await
+    }
+
     async fn check(&self, ctx: &AppCtx) -> Result<(), AppErr> {
         require_user(ctx, self.username.as_deref(), self.id)
             .await

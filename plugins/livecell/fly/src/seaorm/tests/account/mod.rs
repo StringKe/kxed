@@ -48,6 +48,7 @@ pub(super) async fn run(db: &DatabaseConnection) {
     roster::accounts_are_shown_and_listed_in_pages(db).await;
     roster::a_disabled_account_cannot_sign_in(db).await;
     roster::a_deleted_account_frees_its_username(db).await;
+    roster::a_referenced_account_is_kept(db).await;
     roster::an_administrator_clears_a_lost_second_factor(db).await;
     roster::a_failed_import_keeps_the_previous_second_factor(db).await;
     rekey::rekey_moves_old_secrets_to_the_new_key(db).await;
@@ -79,7 +80,12 @@ async fn drop_table<E: EntityTrait>(db: &DatabaseConnection, entity: E) {
         .unwrap();
 }
 
+/// 外键用例建的业务表引用 `fly_users`；它中途失败留下这张表时，先删掉才删得动账户表。
+const REFERENCES_TABLE: &str = "fly_test_account_refs";
+
 async fn drop_tables(db: &DatabaseConnection) {
+    let references = format!("DROP TABLE IF EXISTS {REFERENCES_TABLE}");
+    db.execute_unprepared(&references).await.unwrap();
     drop_table(db, recovery_code::Entity).await;
     drop_table(db, login_limit::Entity).await;
     drop_table(db, membership::Entity).await;

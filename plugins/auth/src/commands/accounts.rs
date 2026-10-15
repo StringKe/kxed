@@ -49,6 +49,16 @@ pub(super) async fn require_user(
     })
 }
 
+/// 破坏性命令确认提示里的目标：解析到的账户 id 与库里存的用户名，与 Fly 的 `fly user` 命令同一写法。
+pub(super) async fn account_target(
+    ctx: &AppCtx,
+    username: Option<&str>,
+    id: Option<i64>,
+) -> Result<Option<String>, AppErr> {
+    let user = require_user(ctx, username, id).await?;
+    Ok(Some(format!("user {} {:?}", user.id, user.username)))
+}
+
 /// 关闭注册入口的应用由运维建第一个账户；用户名占用在提示密码之前报出。
 #[derive(Command)]
 #[command(
@@ -113,6 +123,10 @@ struct UserPassword {
 }
 
 impl Command for UserPassword {
+    async fn target(&self, ctx: &AppCtx) -> Result<Option<String>, AppErr> {
+        account_target(ctx, self.username.as_deref(), self.id).await
+    }
+
     async fn check(&self, ctx: &AppCtx) -> Result<(), AppErr> {
         require_user(ctx, self.username.as_deref(), self.id)
             .await
@@ -220,6 +234,10 @@ struct UserDisable {
 }
 
 impl Command for UserDisable {
+    async fn target(&self, ctx: &AppCtx) -> Result<Option<String>, AppErr> {
+        account_target(ctx, self.username.as_deref(), self.id).await
+    }
+
     async fn check(&self, ctx: &AppCtx) -> Result<(), AppErr> {
         require_user(ctx, self.username.as_deref(), self.id)
             .await
@@ -277,6 +295,10 @@ struct UserDelete {
 }
 
 impl Command for UserDelete {
+    async fn target(&self, ctx: &AppCtx) -> Result<Option<String>, AppErr> {
+        account_target(ctx, self.username.as_deref(), self.id).await
+    }
+
     async fn check(&self, ctx: &AppCtx) -> Result<(), AppErr> {
         require_user(ctx, self.username.as_deref(), self.id)
             .await

@@ -105,7 +105,9 @@ impl Failure {
         match self.0 {
             AccountError::InvalidCredentials => StatusCode::UNAUTHORIZED,
             AccountError::Denied => StatusCode::FORBIDDEN,
-            AccountError::Conflict | AccountError::UsernameTaken => StatusCode::CONFLICT,
+            AccountError::Conflict | AccountError::UsernameTaken | AccountError::Referenced => {
+                StatusCode::CONFLICT
+            }
             AccountError::PasswordRejected | AccountError::InvalidName => {
                 StatusCode::UNPROCESSABLE_ENTITY
             }

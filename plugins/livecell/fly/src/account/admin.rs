@@ -67,6 +67,12 @@ pub trait AccountAdmin: Send + Sync + 'static {
         username: &str,
     ) -> impl Future<Output = Result<Option<AccountRecord>, AccountError>> + Send;
 
+    /// 按账户 id 读，不经用户名规整：存下的用户名已不是规整形式的旧行（规整迁移冲突时的两行）按用户名定位不到。
+    fn show_user_by_id(
+        &self,
+        user: i64,
+    ) -> impl Future<Output = Result<Option<AccountRecord>, AccountError>> + Send;
+
     /// 按 id 升序列出 id 大于 `after` 的账户，至多 `limit` 个；下一页把上一页最后一个 id 传回 `after`。
     fn list_users(
         &self,
@@ -89,7 +95,7 @@ pub trait AccountAdmin: Send + Sync + 'static {
         password: &str,
     ) -> impl Future<Output = Result<(), AccountError>> + Send;
 
-    /// 删除账户连同它的成员关系与第二因素，用户名随即可以重新开户；账户不存在返回 `Denied`。
+    /// 删除账户连同它的成员关系与第二因素，用户名随即可以重新开户；账户不存在返回 `Denied`，业务表经外键引用它时返回 `Referenced` 且什么都不删。
     /// 账户的 session 在下一次校验时失效；`fly user delete` 提交后另外撤销这个 subject 的全部认证记录。
     fn delete_user(&self, user: i64) -> impl Future<Output = Result<(), AccountError>> + Send;
 
@@ -139,15 +145,14 @@ pub trait AccountAdmin: Send + Sync + 'static {
     fn rekey_totp(&self) -> impl Future<Output = Result<TotpRekey, AccountError>> + Send;
 }
 
-/// 用户名、显示名、租户 id、租户名与成员角色的共同规则：非空、首尾没有空白、不超过 [`MAX_ACCOUNT_NAME_CHARS`] 个字符，不含控制字符与双向控制符。
-/// 这些值会出现在别人的页面与运维终端上，换行与方向控制符能伪造出另一行内容。
+/// 用户名、显示名、租户 id、租户名与成员角色的共同规则：非空、首尾没有空白、不超过 [`MAX_ACCOUNT_NAME_CHARS`] 个字符，
+/// 不含控制字符、双向控制符与 `Default_Ignorable_Code_Point`。这些值会出现在别人的页面与运维终端上：换行与方向控制符能伪造出另一行内容，
+/// 零宽字符让 `admin\u{200B}` 看起来与 `admin` 相同。
 pub fn valid_account_name(name: &str) -> bool {
     !name.is_empty()
         && name.trim() == name
         && name.chars().count() <= MAX_ACCOUNT_NAME_CHARS
-        && !name
-            .chars()
-            .any(|ch| ch.is_control() || is_bidi_control(ch))
+        && !name.chars().any(|ch| ch.is_control() || invisible(ch))
 }
 
 /// 租户 id 另要能作一个路径段：它替换账户 home 里的 `{tenant}`，含 `/` 或等于点段的 id 入库后没有可达的地址。
@@ -155,8 +160,14 @@ pub fn valid_tenant_id(id: &str) -> bool {
     valid_account_name(id) && !id.contains('/') && !matches!(id, "." | "..")
 }
 
-fn is_bidi_control(ch: char) -> bool {
-    matches!(ch, '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
+/// 双向控制符加 Unicode `Default_Ignorable_Code_Point`，与 auth `with_accounts()` 的 `invisible` 同一份集合，改一侧时同步另一侧。
+fn invisible(ch: char) -> bool {
+    matches!(ch,
+        '\u{00AD}' | '\u{034F}' | '\u{061C}' | '\u{115F}' | '\u{1160}' | '\u{17B4}' | '\u{17B5}'
+        | '\u{180B}'..='\u{180F}' | '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}'
+        | '\u{2060}'..='\u{206F}' | '\u{3164}' | '\u{FE00}'..='\u{FE0F}' | '\u{FEFF}' | '\u{FFA0}'
+        | '\u{FFF0}'..='\u{FFF8}' | '\u{1BCA0}'..='\u{1BCA3}' | '\u{1D173}'..='\u{1D17A}'
+        | '\u{E0000}'..='\u{E0FFF}')
 }
 
 /// 验证器 App 与旧系统导出的 TOTP 密钥是 RFC 4648 base32 文本；忽略大小写、空白与 `=` 填充。
@@ -177,7 +188,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn account_names_reject_control_and_direction_characters() {
+    fn account_names_reject_control_direction_and_invisible_characters() {
         for name in ["alice", "Alice Admin", "张伟", "a".repeat(80).as_str()] {
             assert!(valid_account_name(name), "{name:?}");
         }
@@ -192,6 +203,10 @@ mod tests {
             "rtl\u{202E}txt",
             "mark\u{200F}",
             "isolate\u{2067}",
+            "admin\u{200B}",
+            "ad\u{00AD}min",
+            "join\u{2060}er",
+            "\u{FEFF}bom",
             too_long.as_str(),
         ] {
             assert!(!valid_account_name(name), "{name:?}");

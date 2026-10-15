@@ -4,10 +4,11 @@ use super::SeaOrmAccountService;
 use sea_orm::sea_query::{ColumnDef, Expr, Table};
 use sea_orm::{
     ColumnTrait, ConnectionTrait, DbBackend, DbErr, EntityTrait, QueryFilter, QueryOrder,
-    QuerySelect, SqlErr, Statement, TryGetable,
+    QuerySelect, Statement, TryGetable,
 };
 use sea_orm_migration::async_trait::async_trait;
 use sea_orm_migration::{MigrationName, MigrationTrait, SchemaManager};
+use std::collections::HashMap;
 
 impl SeaOrmAccountService {
     /// 参考实现五张表的迁移，后加的列与用户名规整各占一条：已有的库执行 `migrate up` 或服务启动的自动迁移就能跟上。
@@ -141,11 +142,13 @@ async fn binary_usernames<C: ConnectionTrait>(db: &C) -> Result<(), DbErr> {
     converted.and(restored)
 }
 
-/// 按 id 分页改写不是规整形式的用户名。两个旧用户名规整后相同（例如 PostgreSQL 上的 `Alice` 与 `alice`）时迁移失败，
-/// 报错写明两个写法，运维删掉或停用其中一个后重跑。
+/// 先按 id 分页读完全表再改写：两个旧用户名规整后相同（例如 PostgreSQL 上的 `Alice` 与 `alice`）时，在改写任何一行之前失败，
+/// 报错写出两行的 id 与原写法，运维按 id 删掉或改名其中一行后重跑。
 async fn normalize_rows<C: ConnectionTrait>(db: &C) -> Result<(), DbErr> {
     const PAGE: u64 = 500;
     let mut after = i64::MIN;
+    let mut seen: HashMap<String, (i64, String)> = HashMap::new();
+    let mut rewrites = Vec::new();
     loop {
         let rows: Vec<(i64, String)> = user::Entity::find()
             .select_only()
@@ -157,27 +160,36 @@ async fn normalize_rows<C: ConnectionTrait>(db: &C) -> Result<(), DbErr> {
             .all(db)
             .await?;
         let Some(&(last, _)) = rows.last() else {
-            return Ok(());
+            break;
         };
         for (id, username) in rows {
             let folded = normalized(&username);
-            if folded == username {
-                continue;
-            }
-            let rewrite = user::Entity::update_many()
-                .col_expr(user::Column::Username, Expr::val(folded.clone()))
-                .filter(user::Column::Id.eq(id))
-                .exec(db)
-                .await;
-            if let Err(error) = rewrite {
-                if !matches!(error.sql_err(), Some(SqlErr::UniqueConstraintViolation(_))) {
-                    return Err(error);
-                }
-                return Err(DbErr::Custom(format!(
-                    "fly_users id {id}: the username {username:?} normalizes to {folded:?}, which another account already uses; delete or rename one of the two accounts and run the migration again"
+            if let Some((other, original)) = seen.get(&folded) {
+                return Err(DbErr::Custom(collision(
+                    *other, original, id, &username, &folded,
                 )));
             }
+            if folded != username {
+                rewrites.push((id, folded.clone()));
+            }
+            seen.insert(folded, (id, username));
         }
         after = last;
     }
+    for (id, folded) in rewrites {
+        user::Entity::update_many()
+            .col_expr(user::Column::Username, Expr::val(folded))
+            .filter(user::Column::Id.eq(id))
+            .exec(db)
+            .await?;
+    }
+    Ok(())
+}
+
+fn collision(first: i64, first_name: &str, second: i64, second_name: &str, folded: &str) -> String {
+    format!(
+        "fly_users id {first} {first_name:?} and id {second} {second_name:?} both normalize to {folded:?}; \
+         keep one of them: delete the other with `fly user delete --id <ID>`, or rename it with \
+         UPDATE fly_users SET username = '<new name>' WHERE id = <ID>, then run the migration again"
+    )
 }

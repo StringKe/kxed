@@ -1,20 +1,24 @@
 use super::exit;
 use super::render::Console;
+use super::text::cell;
 use crate::AppErr;
 use kxed_core::command::usage_error;
 
 /// 破坏性命令执行前的确认：终端上问一次 `[y/N]`，只有 `y` 或 `yes` 放行；没有终端时必须带 `--force`。
-/// 提示带上环境与完整命令行，运维在回车前能看到自己要对哪个环境做什么；`environment` 只在要提示时才求值。
+/// 提示带上环境、完整命令行与 `Command::target` 解析到的目标，运维在回车前能看到自己要对哪个环境的哪一条做什么；
+/// `environment` 只在要提示时才求值。目标可能来自存储，按表格单元格清理后写出。
 pub(super) async fn confirm(
     console: &mut Console,
     name: &str,
     line: &str,
+    target: Option<String>,
     environment: impl FnOnce() -> Result<String, AppErr>,
 ) -> Result<(), AppErr> {
     require_terminal(console, name)?;
     let environment = environment()?;
+    let target = target.map_or_else(String::new, |target| format!(" ({})", cell(&target)));
     console.prompt(&format!(
-        "Run \"{line}\" in environment \"{environment}\"? [y/N] (input is not shown) "
+        "Run \"{line}\"{target} in environment \"{environment}\"? [y/N] (input is not shown) "
     ));
     let answer = console.answer().await.map_err(exit::failure)?;
     if matches!(answer.trim().to_ascii_lowercase().as_str(), "y" | "yes") {
@@ -45,6 +49,7 @@ mod tests {
             &mut console,
             "task dead purge",
             "task dead purge --all",
+            None,
             environment,
         )
         .await;
@@ -87,6 +92,7 @@ mod tests {
             &mut console,
             "task dead purge",
             "task dead purge",
+            None,
             unreachable,
         )
         .await
@@ -97,10 +103,27 @@ mod tests {
 
         let (mut console, captured) = Console::on_terminal("y\n");
         let broken = || Err(exit::config_failure("server.http.bind is not an address"));
-        let failed = confirm(&mut console, "task dead purge", "task dead purge", broken)
+        let line = "task dead purge";
+        let failed = confirm(&mut console, line, line, None, broken)
             .await
             .expect_err("the environment cannot be read");
         assert_eq!(exit::code_of(&failed), exit::CONFIG);
         assert_eq!(captured.stderr(), "", "nothing was asked");
+    }
+
+    /// 解析到的目标写在命令行之后；它可能来自存储，换行与控制字符换成 U+FFFD，伪造不出另一行提示。
+    #[tokio::test]
+    async fn the_resolved_target_is_shown_and_cleaned() {
+        let (mut console, captured) = Console::on_terminal("y\n");
+        let environment = || Ok("production".to_owned());
+        let target = Some("user 2 \"ali\nce\u{1b}[2J\"".to_owned());
+        let line = "fly user delete Alice";
+        confirm(&mut console, "fly user delete", line, target, environment)
+            .await
+            .expect("confirmed");
+        assert_eq!(
+            captured.stderr(),
+            "Run \"fly user delete Alice\" (user 2 \"ali\u{fffd}ce\u{fffd}[2J\") in environment \"production\"? [y/N] (input is not shown) "
+        );
     }
 }

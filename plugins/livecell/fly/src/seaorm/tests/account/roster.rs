@@ -1,9 +1,15 @@
 //! 管理面的账户查询、停用、删除与第二因素的迁入和清除。
 
-use super::{challenge, current_code, drop_table, fixture, source, Fixture, DAVE_SECRET, PASSWORD};
+use super::{
+    challenge, current_code, drop_table, fixture, source, Fixture, DAVE_SECRET, PASSWORD,
+    REFERENCES_TABLE,
+};
 use crate::account::{AccountError, AccountLogin, AccountRecord, AccountService, NewAccount};
 use crate::seaorm::account::tables::{recovery_code, user};
-use sea_orm::{ColumnTrait, DatabaseConnection, EntityTrait, PaginatorTrait, QueryFilter, Set};
+use sea_orm::{
+    ColumnTrait, ConnectionTrait, DatabaseConnection, EntityTrait, PaginatorTrait, QueryFilter,
+    Set, TransactionTrait,
+};
 
 fn ids(page: &[AccountRecord]) -> Vec<i64> {
     page.iter().map(|record| record.id).collect()
@@ -170,6 +176,56 @@ pub(super) async fn a_deleted_account_frees_its_username(db: &DatabaseConnection
     let fresh = accounts.create_user(again).await.unwrap();
     assert_ne!(fresh, fixture.dave);
     assert_eq!(accounts.role(fresh, "acme").await.unwrap(), None);
+}
+
+/// 业务表经外键引用账户时 `delete_user` 返回 `Referenced`，账户与成员关系不动；`delete_user_within` 与业务行同一事务提交或回滚。
+pub(super) async fn a_referenced_account_is_kept(db: &DatabaseConnection) {
+    let fixture = fixture(db).await;
+    let accounts = &fixture.accounts;
+    let table = REFERENCES_TABLE;
+    let run = |sql: String| async move {
+        db.execute_unprepared(&sql).await.unwrap();
+    };
+    run(format!("CREATE TABLE {table} (id BIGINT NOT NULL PRIMARY KEY, user_id BIGINT NOT NULL, FOREIGN KEY (user_id) REFERENCES fly_users (id))")).await;
+    run(format!(
+        "INSERT INTO {table} (id, user_id) VALUES (1, {})",
+        fixture.bob
+    ))
+    .await;
+
+    assert_eq!(
+        accounts.delete_user(fixture.bob).await,
+        Err(AccountError::Referenced)
+    );
+    assert_eq!(accounts.find_user("bob").await.unwrap(), Some(fixture.bob));
+    assert_eq!(
+        accounts.role(fixture.bob, "acme").await.unwrap().as_deref(),
+        Some("member")
+    );
+
+    let txn = db.begin().await.unwrap();
+    let unlink = format!("DELETE FROM {table} WHERE id = 1");
+    txn.execute_unprepared(&unlink).await.unwrap();
+    accounts
+        .delete_user_within(&txn, fixture.bob)
+        .await
+        .unwrap();
+    txn.commit().await.unwrap();
+    assert_eq!(accounts.find_user("bob").await.unwrap(), None);
+    assert_eq!(accounts.role(fixture.bob, "acme").await.unwrap(), None);
+
+    let txn = db.begin().await.unwrap();
+    accounts
+        .delete_user_within(&txn, fixture.carol)
+        .await
+        .unwrap();
+    txn.rollback().await.unwrap();
+    assert_eq!(
+        accounts.find_user("carol").await.unwrap(),
+        Some(fixture.carol),
+        "a rolled back transaction keeps the account"
+    );
+    run(format!("DROP TABLE {table}")).await;
 }
 
 /// 清恢复码失败时新密钥与新安全戳一并回滚：旧密钥、旧 session 与旧恢复码保持原样，重跑命令才整体生效。

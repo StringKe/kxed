@@ -474,6 +474,25 @@ kxed-plugin-seaorm = { git = "https://github.com/StringKe/kxed.git", features = 
 
 feature 只选择依赖和 re-export，不绕过 lifecycle，不隐式创建外部连接。每个 integration 拥有自己的 `ConfigSection`、typed state、health、request hook、drain 和 shutdown。应用可以使用 facade 类型，也可以 direct depend、替换或不组合某个 integration。
 
+### 两套账户表对照
+
+auth `with_accounts()` 的 `kxed_users`（`plugins/auth/src/accounts/`，命令在 `plugins/auth/src/commands/`）与 Fly `SeaOrmAccountService` 的 `fly_users`（`plugins/livecell/fly/src/seaorm/account/`，命令在 `plugins/livecell/plugin/src/fly/commands/`）面向同一类运维，合同按下表对照。改任一行涉及的一侧时，同一提交改另一侧，或者把差异与理由写进这一行。
+
+| 合同 | auth `with_accounts()` | Fly `SeaOrmAccountService` | 差异理由 |
+|---|---|---|---|
+| 用户名规整 | NFKC、转小写、去首尾空白，写入、查找与限流键只用规整值 | 相同 | 无差异 |
+| 拒绝字符 | 用户名拒绝控制字符、双向控制符与 `Default_Ignorable_Code_Point`（`plugins/auth/src/accounts/login.rs` 的 `invisible`） | 用户名、显示名、租户 id、租户名与角色同一条规则，字符集合与 auth 相同（`plugins/livecell/fly/src/account/admin.rs` 的 `invisible`） | auth 没有显示名、租户与角色 |
+| 登录计数 | 查库前按来源的 `SOURCE_QUOTA`、按（用户名, 来源）的 `LOGIN_QUOTA`、按账户的 `ACCOUNT_LOGIN_QUOTA`，计数在 Security 限流器里 | 按（用户名, 来源）、来源与账户三维，`MAX_PAIR_FAILURES`、`MAX_SOURCE_FAILURES`、`MAX_ACCOUNT_FAILURES`，窗口 300 秒，计数在 `fly_login_limits` 表里 | Fly 不依赖 `kxed-core` 与 Security，计数只能落在自己的表里；两边的次数与窗口没有统一，改任一边的额度时在这一行写明是否对齐 |
+| 删除与外键 | `delete` 与 `delete_within(&txn, subject)`，外键引用时 409 `account_referenced`，账户不动 | `delete_user` 与 `delete_user_within(&txn, user)`，外键引用时 `AccountError::Referenced`，`FlyAdmin` 与命令报 409 `account_referenced` | 无差异 |
+| 账户不存在 | `delete` 与 `set_disabled` 返回 `Ok(false)` | `delete_user` 与 `set_disabled` 返回 `Denied`，`FlyAdmin` 报 404 | Fly 的管理面是 `AccountAdmin` trait，错误类型只有 `AccountError`；两边的命令都在确认提示之前以 404 结束 |
+| 删除时撤销认证记录 | `delete` 方法内按 `RevokeScope::All` 撤销，`delete_within` 不撤销 | `delete_user` 不撤销，`fly user delete` 提交后撤销 | Fly 不依赖 auth plugin，撤销只能在 host adapter 的命令里做 |
+| 按 id 指定账户 | `auth user` 各命令与 `auth totp reset` 带 `--id <ID>` | `fly user show/password/disable/enable/delete` 与 `fly totp import/reset` 带 `--id <ID>`，管理面另有 `show_user_by_id` | 无差异 |
+| 确认提示里的目标 | `auth user` 的破坏性命令与 `auth totp reset` 经 `Command::target` 写出 `user <id> "<库里存的用户名>"` | `fly user`、`fly totp` 的破坏性命令与 `fly member remove` 同一写法 | 无差异 |
+| TOTP 迁入 | 没有命令，seeder 或迁移里对 `ctx.accounts()?` 调 `TotpAccounts::enable_totp` | `fly totp import` | auth 一侧的迁入经公开的 `TotpAccounts::enable_totp` 在应用的迁移或 seeder 里批量写，不另设逐个账户的命令 |
+| 换 TOTP 加密密钥 | `rekey_totp` 与 `auth totp rekey`，旧 key 在 `app.previous_keys` | `rekey_totp` 与 `fly totp rekey`，旧 key 在 `app.previous_keys` 或 `fly.accounts.totp_previous_keys` | Fly 另可显式配置 `fly.accounts.totp_key` |
+| 建表与等锁上限 | 启动时 `migrate`：PostgreSQL 在事务里设 5 秒 `lock_timeout` 并用 advisory lock 串行，MySQL 与 TiDB 设 5 秒 `lock_wait_timeout` 并用 `GET_LOCK` 串行 | 并进应用 `Migrator`，在 kxed 迁移锁下执行；MySQL 上规整迁移设 5 秒 `lock_wait_timeout` | auth 不要求应用写 `Migrator`，自带串行与等锁；Fly 的表随应用迁移，串行由迁移锁负责 |
+| 错误码 | `username_taken`、`username_invalid`、`password_too_short`、`account_referenced` | `fly_username_taken`、`fly_invalid_name`、`fly_password_rejected`、`account_referenced` | Fly 的码在命令与 `FlyAdmin` 一层定义，带 `fly_` 前缀区分来源；删除被引用两边同码，清理脚本按同一个 code 判断 |
+
 ## 9. Examples、benchmark 与部署示例
 
 `examples/` 是普通 consumer，不使用 crate-private API：

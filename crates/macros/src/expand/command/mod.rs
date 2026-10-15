@@ -136,6 +136,7 @@ fn generate(input: &DeriveInput, private: &TokenStream2) -> syn::Result<TokenStr
                     source: ::core::concat!(::core::module_path!(), "::", #source),
                     parse: __kxed_parse,
                     check: __KXED_ENTRY.check,
+                    target: __KXED_ENTRY.target,
                     run: __KXED_ENTRY.run,
                 }
             }

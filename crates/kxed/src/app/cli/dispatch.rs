@@ -203,11 +203,12 @@ pub(super) async fn run(
     let body = move |context: AppCtx| async move {
         (decl.check)(&*command, &context).await?;
         if confirming {
+            let target = (decl.target)(&*command, &context).await?;
             let environment = || {
                 let repository = loader.load().map_err(exit::config_failure)?;
                 Ok(repository.environment().to_owned())
             };
-            confirm(console, &prompted, &line, environment).await?;
+            confirm(console, &prompted, &line, target, environment).await?;
         }
         (decl.run)(command, context).await
     };

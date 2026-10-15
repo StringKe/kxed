@@ -11,9 +11,11 @@ use kxed_livecell_fly::account::{
 pub const USERNAME_TAKEN_CODE: &str = "fly_username_taken";
 const PASSWORD_REJECTED_CODE: &str = "fly_password_rejected";
 const INVALID_NAME_CODE: &str = "fly_invalid_name";
+/// 与 auth `with_accounts()` 的删除同码，两套账户表的清理脚本按同一个 code 判断。
+const ACCOUNT_REFERENCED_CODE: &str = "account_referenced";
 
 /// 账户 service 的管理面，方法与 `AccountAdmin` 一一对应，命令与 handler 里直接 `?`：
-/// 目标账户不存在是 404，用户名占用是 409，密码与名字不合规是 422，存储不可用是 503（命令以 69 退出）。
+/// 目标账户不存在是 404，用户名占用与删除时仍被外键引用是 409，密码与名字不合规是 422，存储不可用是 503（命令以 69 退出）。
 #[derive(Clone, Copy)]
 pub struct FlyAdmin<'a>(AccountAdminRef<'a>);
 
@@ -81,6 +83,12 @@ impl FlyAdmin<'_> {
         found.map_err(|error| self.failure(error))
     }
 
+    /// 按账户 id 读，不经用户名规整，见 `AccountAdmin::show_user_by_id`。
+    pub async fn show_user_by_id(&self, user: i64) -> Result<Option<AccountRecord>, AppErr> {
+        let found = self.0.show_user_by_id(user).await;
+        found.map_err(|error| self.failure(error))
+    }
+
     /// 按 id 升序列出 id 大于 `after` 的账户，至多 `limit` 个。
     pub async fn list_users(
         &self,
@@ -101,7 +109,7 @@ impl FlyAdmin<'_> {
         updated.map_err(|error| self.failure(error))
     }
 
-    /// 删除账户连同成员关系与第二因素，见 `AccountAdmin::delete_user`；账户不存在是 404。
+    /// 删除账户连同成员关系与第二因素，见 `AccountAdmin::delete_user`；账户不存在是 404，业务表经外键引用它时是 409 `account_referenced`。
     pub async fn delete_user(&self, user: i64) -> Result<(), AppErr> {
         let deleted = self.0.delete_user(user).await;
         deleted.map_err(|error| self.failure(error))
@@ -185,9 +193,13 @@ pub(crate) fn account_error_of(error: AccountError) -> AppErr {
                 .with_code(PASSWORD_REJECTED_CODE)
         }
         AccountError::InvalidName => AppErr::unprocessable(format!(
-            "the username, display name, tenant id, tenant name or member role is empty, starts or ends with a space, is longer than {MAX_ACCOUNT_NAME_CHARS} characters, or contains control characters; a tenant id also cannot contain a slash or be . or .."
+            "the username, display name, tenant id, tenant name or member role is empty, starts or ends with a space, is longer than {MAX_ACCOUNT_NAME_CHARS} characters, or contains control or invisible characters; a tenant id also cannot contain a slash or be . or .."
         ))
         .with_code(INVALID_NAME_CODE),
+        AccountError::Referenced => AppErr::conflict(
+            "other rows still reference the account through a foreign key; delete them first, nothing was changed",
+        )
+        .with_code(ACCOUNT_REFERENCED_CODE),
         AccountError::Unavailable => AppErr::new(
             StatusCode::SERVICE_UNAVAILABLE,
             format!("{error}; the warn log names the cause, and a missing table or column means the migrations have not run (migrate up)"),
@@ -215,6 +227,7 @@ mod tests {
             (AccountError::InvalidName, StatusCode::UNPROCESSABLE_ENTITY),
             (AccountError::Unavailable, StatusCode::SERVICE_UNAVAILABLE),
             (AccountError::RateLimited, StatusCode::TOO_MANY_REQUESTS),
+            (AccountError::Referenced, StatusCode::CONFLICT),
             (
                 AccountError::InvalidCredentials,
                 StatusCode::UNPROCESSABLE_ENTITY,
@@ -233,9 +246,11 @@ mod tests {
         assert!(taken.to_string().contains("already taken"), "{taken}");
         assert_ne!(rejected.code(), taken.code());
         assert!(!rejected.to_string().contains("username"), "{rejected}");
+        let referenced = account_error_of(AccountError::Referenced);
+        assert_eq!(referenced.code(), Some(ACCOUNT_REFERENCED_CODE));
     }
 
-    /// 租户 id、租户名与成员角色和账户名同一口径：空串、超长、控制字符与方向控制符都在写库之前以 422 拒绝。
+    /// 租户 id、租户名与成员角色和账户名同一口径：空串、超长、控制字符、方向控制符与零宽字符都在写库之前以 422 拒绝。
     #[test]
     fn names_written_by_the_commands_follow_the_account_name_rule() {
         check_names(&["acme", "Acme Inc.", "admin"]).expect("ordinary names pass");
@@ -245,6 +260,7 @@ mod tests {
             too_long.as_str(),
             "x\n1  root",
             "rtl\u{202E}txt",
+            "admin\u{200B}",
             " acme",
         ] {
             let error = check_names(&["acme", rejected]).unwrap_err();

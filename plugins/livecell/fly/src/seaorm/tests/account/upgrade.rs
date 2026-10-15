@@ -6,9 +6,10 @@ use crate::seaorm::account::tables::user;
 use crate::seaorm::account::{PasswordParams, SeaOrmAccountService, TotpKey};
 use sea_orm::sea_query::Table;
 use sea_orm::{
-    ConnectionTrait, DatabaseConnection, DbBackend, EntityTrait, Set, Statement, TryGetable,
+    ConnectionTrait, DatabaseConnection, DbBackend, EntityTrait, Set, Statement, TransactionTrait,
+    TryGetable,
 };
-use sea_orm_migration::SchemaManager;
+use sea_orm_migration::{MigrationTrait, SchemaManager};
 
 /// 去掉 `disabled` 列得到旧版表结构，再把全部迁移执行两遍：第一遍补列，第二遍不改动，账户读写随后可用。
 pub(super) async fn an_older_users_table_gains_the_disabled_column(db: &DatabaseConnection) {
@@ -107,14 +108,32 @@ async fn older_row(db: &DatabaseConnection, username: &str) -> i64 {
         .last_insert_id
 }
 
+/// 业务事务持有表的元数据锁时，转换按 `lock_wait_timeout` 5 秒后失败，不让此后的写入排在 DDL 后面；写者结束后转换照常完成。
+/// 迁移与 kxed 的迁移锁一样跑在一个事务里，会话设置与 ALTER 落在同一条连接上。
+async fn a_writer_holding_the_table_fails_the_conversion(
+    db: &DatabaseConnection,
+    normalize: &dyn MigrationTrait,
+) {
+    let writer = db.begin().await.unwrap();
+    writer
+        .execute_unprepared("UPDATE fly_users SET username = username WHERE 1 = 0")
+        .await
+        .unwrap();
+    let migration = db.begin().await.unwrap();
+    let blocked = normalize.up(&SchemaManager::new(&migration)).await;
+    assert!(blocked.is_err(), "{blocked:?}");
+    migration.rollback().await.unwrap();
+    writer.rollback().await.unwrap();
+}
+
 async fn scalar<T: TryGetable>(db: &DatabaseConnection, sql: &str) -> T {
     let statement = Statement::from_string(db.get_database_backend(), sql);
     let row = db.query_one_raw(statement).await.unwrap().unwrap();
     row.try_get_by_index::<T>(0).unwrap()
 }
 
-/// 旧行的用户名由规整迁移改写，之后按任何变体都查得到。MySQL 上缺省排序规则建出的旧表先转成 `utf8mb4_bin`；
-/// 其余后端上两个旧用户名规整后相同时迁移失败并写明两种写法，删掉其中一个后重跑成功。
+/// 旧行的用户名由规整迁移改写，之后按任何变体都查得到。MySQL 上缺省排序规则建出的旧表先转成 `utf8mb4_bin`，写事务占着表时转换 5 秒后失败；
+/// 其余后端上两个旧用户名规整后相同时迁移在改写之前失败，写出两行的 id 与原写法，按 id 删掉其中一行后重跑成功。
 pub(super) async fn older_usernames_are_normalized(db: &DatabaseConnection) {
     drop_tables(db).await;
     let manager = SchemaManager::new(db);
@@ -131,17 +150,27 @@ pub(super) async fn older_usernames_are_normalized(db: &DatabaseConnection) {
         let older =
             "ALTER TABLE fly_users CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci";
         db.execute_unprepared(older).await.unwrap();
+        a_writer_holding_the_table_fails_the_conversion(db, &**normalize).await;
     }
+    let key = TotpKey::from_hex(TOTP_KEY).unwrap();
+    let accounts = SeaOrmAccountService::new(db.clone(), key, "kxed-fly-test").unwrap();
     let erin = older_row(db, " \u{ff25}rin").await;
     if !mysql {
         let frank = older_row(db, "Frank").await;
-        older_row(db, "frank").await;
+        let lower = older_row(db, "frank").await;
         let error = normalize.up(&manager).await.unwrap_err().to_string();
-        assert!(
-            error.contains("\"Frank\"") && error.contains("\"frank\""),
-            "{error}"
-        );
-        user::Entity::delete_by_id(frank).exec(db).await.unwrap();
+        for part in [
+            format!("id {frank} \"Frank\""),
+            format!("id {lower} \"frank\""),
+            "fly user delete --id".to_owned(),
+        ] {
+            assert!(error.contains(&part), "{part}: {error}");
+        }
+        // 按用户名定位到的是规整形式的那一行，没规整的旧行只能按 id 选中。
+        assert_eq!(accounts.find_user("Frank").await.unwrap(), Some(lower));
+        let shown = accounts.show_user_by_id(frank).await.unwrap().unwrap();
+        assert_eq!(shown.username, "Frank");
+        accounts.delete_user(frank).await.unwrap();
     }
     for _ in 0..2 {
         normalize.up(&manager).await.unwrap();
@@ -151,8 +180,6 @@ pub(super) async fn older_usernames_are_normalized(db: &DatabaseConnection) {
                       AND table_name = 'fly_users' AND column_name = 'username' AND collation_name = 'utf8mb4_bin'";
         assert_eq!(scalar::<i64>(db, binary).await, 1);
     }
-    let key = TotpKey::from_hex(TOTP_KEY).unwrap();
-    let accounts = SeaOrmAccountService::new(db.clone(), key, "kxed-fly-test").unwrap();
     assert_eq!(accounts.find_user("ERIN").await.unwrap(), Some(erin));
     let shown = accounts.show_user("erin").await.unwrap().unwrap();
     assert_eq!(shown.username, "erin");

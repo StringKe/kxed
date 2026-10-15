@@ -534,7 +534,7 @@ jsonwebtoken 的后端是进程级设置，第一次签名或验签时确定，�
 
 应用 binary 带三条命令，`--guard <name>` 选 guard，缺省是 `auth.default_guard`：`auth sessions <subject>` 列出仍有效的 token 与 session，`auth revoke <subject>` 撤销全部或用 `--session`、`--device`、`--except` 缩小范围（破坏性命令，非 TTY 下要带 `--force`），`auth prune` 清理过期与保留期已过的记录，一次至多 10000 条，按该 guard 的 `cleanup_batch_size` 分块删除，每块一个事务、各自计 `operation_timeout`，某块不满时停下，输出 `pruned` 与 `more`，`more` 为 true 表示停在上界、可能还有，重跑同一条命令接着清。命令只作用于共享 `AuthStore`（如 `with_database`）；`MemoryAuthStore` 的记录只在服务进程内存里，命令按服务不可用拒绝执行。
 
-用了 `with_accounts()` 时另有账户命令：`auth user create/show/list/password/disable/enable/delete` 与 `auth totp reset/rekey`，指定账户用用户名或 `auth user list` 给出的 `--id <ID>`，逐条语义见 [运维命令](../../docs/guide/09-commands.md#内建命令)。写法与 Fly 的 `fly user`、`fly totp` 相近，覆盖面不同：这里有 `auth user delete`，没有 TOTP 导入与租户成员；Fly 有 `fly totp import` 与 `fly member`，没有删除账户。
+用了 `with_accounts()` 时另有账户命令：`auth user create/show/list/password/disable/enable/delete` 与 `auth totp reset/rekey`，指定账户用用户名或 `auth user list` 给出的 `--id <ID>`，逐条语义见 [运维命令](../../docs/guide/09-commands.md#内建命令)。写法与 Fly 的 `fly user`、`fly totp` 相近，两边都能按用户名或 `--id` 删除账户，外键引用时都报 409 `account_referenced`，破坏性命令的确认提示都写出解析到的账户 id 与库里存的用户名。差异有三处：这里没有租户，所以没有 `member` 命令；`delete` 在方法内撤销认证记录、账户不存在时返回 `Ok(false)`，Fly 的 `delete_user` 只删表、不存在时返回 `Denied`，撤销由 `fly user delete` 在提交后做；这里没有 `totp import` 命令。从旧系统迁入已绑定的 TOTP 密钥时，在应用自己的迁移或 seeder 里对 `ctx.accounts()?` 调 `TotpAccounts::enable_totp`，密钥用 `TotpSecret::from_base32` 读入：迁入是一次性的批量数据迁移，经公开 API 一次写完，不另设逐个账户的命令。完整对照见 [LAYOUT 的两套账户表对照](../../docs/LAYOUT.md#两套账户表对照)。
 
 ## 默认值的取舍
 

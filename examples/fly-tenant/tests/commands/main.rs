@@ -209,15 +209,20 @@ fn an_account_is_disabled_and_enabled_again() {
     refused(&run(&["fly", "user", "enable", "nobody"]), 1, "nobody");
 }
 
-/// 删除是破坏性命令：账户连同成员关系一起删掉，用户名可以重新开户；全角大写的写法查到同一个账户。
+/// 删除是破坏性命令：账户连同成员关系一起删掉，用户名可以重新开户；全角大写的写法与 `--id` 查到同一个账户，两者不能同时给。
 #[test]
 fn a_deleted_account_frees_its_username() {
     let directory = seeded();
     let run = |args: &[&str], stdin: &str| app(directory.path(), args, stdin);
     refused(&run(&["fly", "user", "delete", "bob"], ""), 64, "--force");
     let bob = json(&run(&["fly", "user", "show", "\u{ff22}OB", "--json"], ""));
+    let id = bob["user"].to_string();
+    let by_id = json(&run(&["fly", "user", "show", "--id", &id, "--json"], ""));
+    assert_eq!(by_id, bob);
+    let both = ["fly", "user", "show", "bob", "--id", id.as_str()];
+    assert_eq!(run(&both, "").status.code(), Some(64));
     let deleted = json(&run(
-        &["fly", "user", "delete", "bob", "--force", "--json"],
+        &["fly", "user", "delete", "--id", &id, "--force", "--json"],
         "",
     ));
     assert_eq!(deleted["user"], bob["user"], "{deleted}");

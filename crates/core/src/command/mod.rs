@@ -64,6 +64,13 @@ pub trait Command: Sized + Send + Sync + 'static {
         std::future::ready(Ok(()))
     }
 
+    /// 破坏性命令的确认提示里写在命令行之后的目标，例如按用户名解析到的账户 id 与库里存的写法，运维回车前能核对改的是哪一条；
+    /// 在 `check` 之后、只在要提示时求值，缺省不写。
+    fn target(&self, ctx: &AppCtx) -> impl Future<Output = Result<Option<String>, AppErr>> + Send {
+        let _ = ctx;
+        std::future::ready(Ok(None))
+    }
+
     /// 上下文与 `check`、Task、Resident 和 `#[dispatch]` 一样按引用给出；要带进 `tokio::spawn` 时 `ctx.clone()`。
     fn run(self, ctx: &AppCtx) -> impl Future<Output = Result<Output, AppErr>> + Send;
 }
@@ -74,6 +81,10 @@ pub type ParsedCommand = Box<dyn Any + Send + Sync>;
 /// 类型擦除后的 [`Command::check`] future，[`CommandDecl::check`] 返回它。
 pub type CommandCheck<'a> = Pin<Box<dyn Future<Output = Result<(), AppErr>> + Send + 'a>>;
 
+/// 类型擦除后的 [`Command::target`] future，[`CommandDecl::target`] 返回它。
+pub type CommandTarget<'a> =
+    Pin<Box<dyn Future<Output = Result<Option<String>, AppErr>> + Send + 'a>>;
+
 fn not_parsed<T>() -> AppErr {
     AppErr::internal(format_args!(
         "command arguments are not {}",
@@ -81,10 +92,11 @@ fn not_parsed<T>() -> AppErr {
     ))
 }
 
-/// derive 给 [`CommandDecl::check`] 与 [`CommandDecl::run`] 的一对函数指针。
+/// derive 给 [`CommandDecl::check`]、[`CommandDecl::target`] 与 [`CommandDecl::run`] 的函数指针。
 #[doc(hidden)]
 pub struct ErasedCommand {
     pub check: for<'a> fn(&'a (dyn Any + Send + Sync), &'a AppCtx) -> CommandCheck<'a>,
+    pub target: for<'a> fn(&'a (dyn Any + Send + Sync), &'a AppCtx) -> CommandTarget<'a>,
     pub run: fn(ParsedCommand, AppCtx) -> CommandFuture,
 }
 
@@ -93,8 +105,19 @@ pub struct ErasedCommand {
 pub const fn erased_entry<T: Command>() -> ErasedCommand {
     ErasedCommand {
         check: erased_check::<T>,
+        target: erased_target::<T>,
         run: erased_run::<T>,
     }
+}
+
+fn erased_target<'a, T: Command>(
+    parsed: &'a (dyn Any + Send + Sync),
+    ctx: &'a AppCtx,
+) -> CommandTarget<'a> {
+    Box::pin(async move {
+        let command = parsed.downcast_ref::<T>().ok_or_else(not_parsed::<T>)?;
+        command.target(ctx).await
+    })
 }
 
 fn erased_check<'a, T: Command>(
