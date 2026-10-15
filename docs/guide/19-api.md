@@ -224,7 +224,7 @@ pub(crate) async fn two_factor(ctx: AppCtx, Json(form): Json<SecondFactor>) -> R
 }
 
 pub(crate) async fn me(ctx: AppCtx) -> Result<Json<Value>, AppErr> {
-    let user = ctx.accounts()?.current(&ctx.require_identity().await?).await?;
+    let user = ctx.accounts()?.current(&*ctx.require_identity().await?).await?;
     Ok(Json(json!({ "id": user.id, "username": user.username, "two_factor": user.totp_secret.is_some() })))
 }
 
