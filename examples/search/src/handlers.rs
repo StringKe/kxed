@@ -1,7 +1,5 @@
 use crate::article::{entity, Article};
-use kxed::plugins::seaorm::sea_orm::{
-    ActiveModelTrait, ActiveValue::Set, EntityTrait, ModelTrait, TransactionTrait,
-};
+use kxed::plugins::seaorm::sea_orm::{ActiveModelTrait, ActiveValue::Set, EntityTrait, ModelTrait};
 use kxed::plugins::search::{Filter, Scope, SearchRequest, Searchable, Total};
 use kxed::prelude::*;
 
@@ -45,7 +43,7 @@ pub(crate) async fn create(
 ) -> Result<(StatusCode, Json<Created>), AppErr> {
     let db = ctx.db()?;
     let search = ctx.search()?;
-    let txn = db.begin().await?;
+    let txn = db.begin_write().await?;
     let row = entity::ActiveModel {
         title: Set(input.title),
         body: Set(input.body),
@@ -62,7 +60,7 @@ pub(crate) async fn create(
 pub(crate) async fn remove(ctx: AppCtx, Path(id): Path<i64>) -> Result<StatusCode, AppErr> {
     let db = ctx.db()?;
     let search = ctx.search()?;
-    let txn = db.begin().await?;
+    let txn = db.begin_write().await?;
     let Some(model) = Article::find_by_id(id).one(&txn).await? else {
         return Err(
             AppErr::new(StatusCode::NOT_FOUND, "article not found").with_code("article_not_found")

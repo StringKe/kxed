@@ -372,7 +372,7 @@ async fn main() -> kxed::Result<()> {
 | `ws(path)`、`ws_with(path, headers)`、`tcp(name)`、`udp(name)` | WebSocket 握手返回 `TestWs`，被拒时返回 `TestWsError::Rejected`；`tcp`、`udp` 连到具名的业务 TCP、UDP 监听。`TestWs` 有 `send_json`、`recv_json::<T>()`、`assert_receive_json(value)` 与 `assert_no_frame()` |
 | `submissions::<T>()` | `start` 之后本进程准入成功的 Task `T` 提交，按提交顺序，每条带解回的 `input` 与提交选项；`.within(&txn)` 的提交在事务提交、本进程领取时才出现，按领取顺序排，回滚或关掉 `tasks.execution.enabled` 时不出现，见 [Task 的测试](04-tasks.md#测试) |
 | `emitted::<E>()` | `start` 之后本进程经 `emit` 发布成功的 Event `E`，按发布顺序；`.within(&txn)` 的发布在事务提交、本进程执行提交后派发时才出现，回滚或关掉 `tasks.execution.enabled` 时不出现，见 [Event 的测试](07-events.md#测试) |
-| `broadcasts::<E>(topic)`、`pushes::<E>(uid)` | `start` 之后本进程经 `ctx.broadcast`、`ctx.push` 投递成功的 `E`，按投递顺序；没有连接加入 topic、对方离线时照常记录，被拒的不在内 |
+| `broadcasts::<E>(topic)`、`pushes::<E>(uid)` | `start` 之后本进程 `ctx.broadcast`、`ctx.push` 返回 `Ok` 的 `E`，按投递顺序；没有连接加入 topic、对方离线（`Ok(false)`）也算，返回错误的不在内 |
 
 测试要给某个配置键赋值时，写 `kxed::testing::config().with_override("auth.jwt.secret", SECRET)?` 再交给 `App::config`，回环绑定照样保留；只覆盖 `database.url` 就能测 `.within(&txn)` 的条件见 [Task 的测试](04-tasks.md#测试)，它的记录异步出现，断言前用 `wait_until(what, |app| ..)` 以 `EVENT_LIMIT` 为上限等待。要读应用自己的配置目录时，把读目录的 loader 交给 `kxed::testing::ephemeral(loader)`：目录里的键保留，监听同样改绑回环临时端口。
 

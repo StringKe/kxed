@@ -41,6 +41,10 @@
 | notify outbox | 业务库停机、冻结、黑洞 | 不适用 | [UNKNOWN](KNOWN-ISSUES.md#notify-database-outage) | [UNKNOWN](KNOWN-ISSUES.md#notify-database-outage) | [UNKNOWN](KNOWN-ISSUES.md#notify-database-outage) | 不适用 | 不适用 |
 | webhook 去重（`Cache::once`，`crates/kxed/tests/integration/webhook_replay.rs`，进程内 cache 由 gate 的 test 步运行） | 处理返回错误、panic、处理中标记残留（stall 加时钟前移） | 不适用 | 不适用 | 不适用 | 不适用 | [PASS](verification/2026-10-15-decd6d44-r55.md#结果)（`cache` 轮次） | [PASS](verification/2026-10-15-decd6d44-r55.md#结果)（`cache` 轮次） |
 | notify outbox（`relays_survive_kill_and_stop`） | relay 进程 SIGKILL 与 SIGSTOP | [PASS](verification/2026-10-13-071d8120-r49-wave-b.md) | [UNKNOWN](KNOWN-ISSUES.md#notify-process-faults) | [UNKNOWN](KNOWN-ISSUES.md#notify-process-faults) | [UNKNOWN](KNOWN-ISSUES.md#notify-process-faults) | 不适用 | 不适用 |
+| Security 限流共享后端（`security-shared` 轮次的 `shared_backend_outage_fails_closed_and_recovers_without_restart`） | 冻结（代理停止转发） | 不适用 | 不适用 | 不适用 | 不适用 | [PASS](verification/2026-10-15-68e31903-r62.md#结果) | [UNKNOWN](KNOWN-ISSUES.md#security-rate-valkey-freeze) |
+| Cache Redis 后端（`cache` 轮次的 `a_lost_server_surfaces_as_unavailable`） | 连接断开 | 不适用 | 不适用 | 不适用 | 不适用 | [PASS](verification/2026-10-15-68e31903-r62.md#结果) | [PASS](verification/2026-10-15-decd6d44-r55.md#结果)（`decd6d44`，见 [first-backend-rounds](KNOWN-ISSUES.md#first-backend-rounds)） |
+| Redis plugin 连接（`blackholed_connections_are_replaced_by_unresponsive_detection`，只在进程内 `FakeRedis` 上由 gate 的 test 步运行） | 黑洞 | 不适用 | 不适用 | 不适用 | 不适用 | [UNKNOWN](KNOWN-ISSUES.md#redis-plugin-blackhole-real) | [UNKNOWN](KNOWN-ISSUES.md#redis-plugin-blackhole-real) |
+| SeaORM 业务库启动（`seaorm` 轮次的 `a_start_cancelled_during_dialect_detection_closes_its_pool_on_shutdown`） | 启动期连接挂起（代理扣住方言检测的回包）后取消 start | 不适用 | 不适用 | [PASS](verification/2026-10-15-68e31903-r62.md#结果) | [PASS](verification/2026-10-15-68e31903-r62.md#结果) | 不适用 | 不适用 |
 
 SQLite 是本机文件，没有连接可停、可冻结或可断，停机、冻结、黑洞、时钟跳变与数据源分区对它不适用；它的故障由慢盘、写满与进程冻结覆盖。Redis 与 Valkey 上 Task 存储的黑洞不设存储层轮次，由第一行 db-outage 的应用层判据覆盖，所以存储层黑洞一行写不适用。
 
@@ -63,6 +67,7 @@ SQLite 是本机文件，没有连接可停、可冻结或可断，停机、冻�
 | Presence 成员跟踪（`presence_crash`） | 跟踪成员的进程被 SIGKILL，两个进程 | 本机真实进程 | [PASS](verification/2026-10-14-58aaa161-r50-fix.md#结果) |
 | Presence 成员跟踪 | 同上，三个及以上进程与离开延迟上界 | 本机真实进程 | [UNKNOWN](KNOWN-ISSUES.md#presence-crash-three-processes) |
 | Task 全局并发与限速 | 多个服务进程共用 Task 存储同时领取 | 本机真实进程 | [UNKNOWN](KNOWN-ISSUES.md#task-limits-multiprocess) |
+| Auth 多 guard 共用 session cookie（`stateful::outage` 的 `one_guard_outage_does_not_fail_anonymous_paths_of_the_shared_cookie`） | 一个 guard 的认证存储中断：匿名路径照常，要求该 guard 身份的路径 503 | 进程内注入（gate 的 test 步） | [PASS](verification/2026-10-15-68e31903-r62.md#结果) |
 | Search 同步 relay（`search-engines` 轮次的 `sync_processes`，业务库 PostgreSQL） | relay SIGKILL 与 SIGSTOP、relay 与业务库或 Elasticsearch 分区、业务库停机与冻结 | 单机 docker | [PASS](verification/2026-10-13-41876327-r49-r3.md) |
 | Search 同步 relay（`sync_processes`，业务库 MySQL 与 TiDB） | 同上 | 单机 docker | [UNKNOWN](KNOWN-ISSUES.md#search-relay-mysql-tidb) |
 | Cache 与 Security 限流（`redis-cluster`、`redis-sentinel` 轮次的 `topology` 用例） | 两个进程共享读写与计数时 kill 主节点，故障切换期间有界失败、之后恢复 | 单机 docker | [PASS](verification/2026-10-14-b373b681-r52.md#结果) |

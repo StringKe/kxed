@@ -54,7 +54,7 @@ async fn pay(ctx: AppCtx, user_id: &str, invoice: u64) -> Result<(), AppErr> {
 }
 ```
 
-`ctx.notify(&to, n).await?` 不带 `.within` 时自行开事务并提交。带 `.within(&txn)` 时通知随业务事务提交或回滚：回滚后没有站内信，也不会推送。事务要开在 `SeaOrmPlugin` 的库上。
+`ctx.notify(&to, n).await?` 不带 `.within` 时自行开事务并提交。带 `.within(&txn)` 时通知随业务事务提交或回滚：回滚后没有站内信，也不会推送。事务要开在 `SeaOrmPlugin` 的库上；经 facade 时用 `ctx.db()?.begin_write().await?` 开（`BeginWrite` 随 prelude 引入），与 Task、Event 的 `.within` 同一写法，SQLite 上先读后写的业务事务因此不会在升级写锁时失败，见[通知教程](../../docs/guide/17-notifications.md)。
 
 返回值 `Sent` 带通知 id（32 位十六进制的 UUIDv7）与这次实际走的通道。`via` 返回 `Channels::new()` 时不写任何东西，适合「收件人关闭了这类通知」的场景。
 

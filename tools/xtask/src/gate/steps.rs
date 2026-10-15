@@ -126,6 +126,7 @@ pub fn all() -> Vec<Step> {
             None,
             NO_ENV,
         ),
+        in_process("clippy-backends", super::backend_clippy::run),
         // 构建与运行分两步计时，`test` 复用 `test-build` 的产物。
         spawn(
             "test-build",

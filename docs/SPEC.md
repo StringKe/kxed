@@ -124,7 +124,7 @@ kxed 不是以下产品：
 | Livecell 表单直传对象存储（Phoenix external uploads、Rails direct upload） | 不做。Livecell 上传的字节经过服务端 `UploadHandler` | 大文件走普通 HTTP：handler 用 `signed_url(Method::PUT, &path, ttl)` 签出直传 URL，浏览器传完后把对象 key 交回服务端登记，见 [签名 URL](../plugins/object-store/README.md#签名-url) |
 | Fly 跨 Resource 全局搜索（Filament global search） | 不做。Fly 只有表格内搜索 | 在自定义页面里放 SDUI `GlobalSearch`，实现 `GlobalSearchSource::search` 时逐个查询应用自己的 service，并按 viewer 过滤结果，见 [SDUI](SDUI.md) |
 | Fly 通知中心（Filament database notifications） | 不做铃铛与抽屉 | 站内信用 `notify` 的 `ctx.notifications(&to)` 分页、计未读、标已读，在 Fly 自定义页面的 `mount` 里取数渲染，见 [Notify 的站内信](../plugins/notify/README.md#站内信) |
-| Fly 账户与成员管理页（Filament 用户 Resource） | 不做内置 Resource，账户运维走 `fly user`、`fly member` 命令 | 需要后台页面时自己写 Resource，数据服务经 `require_admin()?` 调用 `list_users`、`set_disabled`、`set_password`、`add_member`，与命令同一组方法，见 [账户运维命令](FLY.md#账户运维命令) |
+| Fly 账户与成员管理页（Filament 用户 Resource） | 不做内置 Resource，账户运维走 `fly user`、`fly member` 命令 | 需要后台页面时自己写 Resource，数据服务经 `require_admin()?` 调用 `list_users`、`set_disabled`、`set_password`、`add_member`，与命令同一组方法，见 [账户运维命令](FLY.md#账户运维命令)；`require_admin()` 只取句柄、不检查调用者，Resource 的 `access` 或 `require_role` 先判定权限，见 [参考实现 SeaOrmAccountService](FLY.md#参考实现-seaormaccountservice) |
 | Fly 回收站与恢复（Filament `RestoreAction`） | 不做 | 恢复写成 [自定义动作](FLY.md#自定义动作)，service 里调用 `audit::restore::<E>(&*ctx.db()?, Column::Id.eq(id))`；已删行由另一个用 `audit::find_deleted::<E>()` 取数的 Resource 列出 |
 | 交互式控制台（Laravel `tinker`） | 不做 REPL | 一次性的数据修补或排查写成启动档命令（`#[derive(Command)]`，不写 `offline`），命令体拿到与服务进程同一份配置和 plugin，`./app <命令>` 执行完即退出，见 [写一条命令](guide/09-commands.md#写一条命令) |
 | 逐请求访问日志（Rails、Phoenix `Plug.Logger` 的 `GET /x 200 3ms` 行） | 不做。每个请求只有一个 info 级 span（`request_id`、`method`、`route`），请求完成时不写事件；4xx 不写日志，5xx 每个路由模板每 10 秒一条 WARN（第 14 节） | 要逐条访问日志时在路由上加 `router.layer(kxed::tower_http::trace::TraceLayer::new_for_http().on_response(DefaultOnResponse::new().level(kxed::tracing::Level::INFO)))`（`DefaultOnResponse` 在 `kxed::tower_http::trace`），每个响应写一条带状态码与耗时的事件；按路由看耗时分布用 `kxed_http_request_duration_seconds{method,route,class}`，追单个慢请求用 `otel` 的入站 trace |
@@ -155,6 +155,9 @@ kxed 不是以下产品：
 | 向量检索（pgvector） | 不做。`search` 只做全文检索与聚合 | 向量列与相似度查询写 SeaORM 的原生 SQL，或用 Search 的只读原生 SQL |
 | 多个具名对象存储（Laravel `Storage::disk`） | 不做。一个应用只有一份 `ObjectStores`，不分具名 disk | 公开与私有对象用 key 前缀区分（`public/..`、`private/..`），私有对象的路由先授权再 `download` 或签 `signed_url`；需要独立 bucket 时另建 `ObjectStores` 放进自己的 AppState 类型，见 [公开与私有对象](../plugins/object-store/README.md#公开与私有对象) |
 | 缓存按标签批量失效（Laravel `Cache::tags`） | 不做。`Cache` 句柄按 key 读写，没有标签索引 | 组的代次写进 key 前缀：`increment("gen:account:7", 0, ttl)` 读出代次，整组失效时 `increment("gen:account:7", 1, ttl)`，旧代 key 按各自期限过期，见 [`Cache` 句柄](../plugins/cache/README.md#cache-句柄) |
+| 自定义 HTML 错误页（Laravel `resources/views/errors/404.blade.php`、Rails 的 public/500.html） | 不做。`AppErr` 带 code 时渲染成 JSON，不带时是纯文本，不按 `Accept` 或模板渲染 HTML | 未匹配的路由用 `router.fallback(handler)` 返回模板页面；handler 返回的 4xx、5xx 在顶层 `router.layer(kxed::axum::middleware::from_fn(..))` 里按请求的 `Accept` 与响应状态码换成模板渲染的页面，见 [templates README](../plugins/templates/README.md) |
+| 资源路由（Laravel `Route::resource`、Rails `resources`） | 不做。没有按约定一次登记七条 CRUD 路由的入口 | 在一个 `router.group("/posts", \|g\| ..)` 里逐条写：`route("/", get(index).post(store))`、`route("/{id}", get(show).put(update).delete(destroy))`，`./app routes` 照常列出 |
+| API resource 与 transformer、FormRequest（Laravel `JsonResource`、`FormRequest`） | 不做。没有响应转换层与带授权钩子的请求类型 | 响应形状由 serde 结构体决定，模型到响应写 `From<Model>`，字段用 `#[serde(skip)]`、`#[serde(rename = "..")]` 调整；请求校验用 `Valid<..>`，授权在 handler 开头写 `ctx.authorize(..)`，两者分开 |
 | 多存储复制（Rails Active Storage mirror） | 不做。`ObjectStorePlugin` 只连一个存储 | 写入后提交一个带死信的 Task，从主存储读出写进备份存储；或用存储服务自带的跨区域复制 |
 | 浏览器端到端测试（Laravel Dusk） | 不做。仓库的 Livecell 浏览器回归只在 gate 内部运行，不作为应用的测试工具 | HTTP 与 JSON 行为用 `testing` feature 的 `TestApp`，页面流程用 Playwright 等工具对起好的应用运行 |
 | HTTP Basic 认证 | 不做。`auth` 不把 `Basic` 头当凭据 | 内部工具要 Basic 时在路由组上加 `kxed::axum::middleware::from_fn`，用常量时间比较（`subtle` crate）核对用户名与密码，不符时返回 401 并带 `WWW-Authenticate: Basic` |
@@ -670,7 +673,7 @@ CSRF 有两层：SecurityPlugin 的无状态判定（上表）覆盖全部非安
 - `with_token(token)`：带给定 bearer。
 - `session_client()`：保存 cookie，并给每个请求补同源 `Origin`。
 
-`submissions::<T>()` 返回带 `priority`、`run_at`、`key`、`deadline`、`exclusive`、`unique` 的 `Submission<T>`，其中 `run_at` 按应用时间记录。`assert_submitted`、`assert_submitted_times`、`assert_nothing_submitted` 失败时按 JSON 列出实际记录。`tasks()?` 返回本进程的 `TaskService`，与 handler 里的 `ctx.tasks()?` 是同一个方法。`drain_tasks()` 等到积压里没有排队与执行中的记录；`perform(task)` 提交一个 Task 并返回结局，两者上限都是 `EVENT_LIMIT`。`broadcasts::<E>(topic)` 与 `pushes::<E>(uid)` 返回 `start` 之后本进程经 `ctx.broadcast`、`ctx.push` 投递成功的 `E`，按投递顺序；没有连接加入 topic、对方离线时照常记录，被拒的不在内。`clock()` 返回 `TestClock`。
+`submissions::<T>()` 返回带 `priority`、`run_at`、`key`、`deadline`、`exclusive`、`unique` 的 `Submission<T>`，其中 `run_at` 按应用时间记录。`assert_submitted`、`assert_submitted_times`、`assert_nothing_submitted` 失败时按 JSON 列出实际记录。`tasks()?` 返回本进程的 `TaskService`，与 handler 里的 `ctx.tasks()?` 是同一个方法。`drain_tasks()` 等到积压里没有排队与执行中的记录；`perform(task)` 提交一个 Task 并返回结局，两者上限都是 `EVENT_LIMIT`。`broadcasts::<E>(topic)` 与 `pushes::<E>(uid)` 返回 `start` 之后本进程 `ctx.broadcast`、`ctx.push` 返回 `Ok` 的 `E`，按投递顺序；没有连接加入 topic、对方离线（`Ok(false)`）也算，返回错误的不在内。`clock()` 返回 `TestClock`。
 
 `TestClock` 控制 `kxed_core::clock::now()`（handler 里是 `ctx.now()`）：
 
@@ -680,7 +683,7 @@ CSRF 有两层：SecurityPlugin 的无状态判定（上表）覆盖全部非安
 
 `TestWs` 有 `send_json`、`recv_json`、`assert_receive_json`、`assert_no_frame`。
 
-Fly 的 `AccountError` 不实现到 `AppErr` 的转换：`kxed-livecell-fly` 不依赖 `kxed-core`，两个 crate 之间写不出这个 `From`。host adapter 的 `FlyAccounts::require_admin()` 返回 `FlyAdmin`，它的方法已经返回带状态码的 `AppErr`，状态码表见 [Fly 的账户运维命令](FLY.md#账户运维命令)。
+Fly 的 `AccountError` 不实现到 `AppErr` 的转换：`kxed-livecell-fly` 不依赖 `kxed-core`，两个 crate 之间写不出这个 `From`。host adapter 的 `FlyAccounts::require_admin()` 返回 `FlyAdmin`，只取句柄、不检查调用者，权限由 Resource 的 `access` 或 `require_role` 先判定；它的方法已经返回带状态码的 `AppErr`，状态码表见 [Fly 的账户运维命令](FLY.md#账户运维命令)。
 
 框架保留以下 HTTP 路径：
 
@@ -1529,7 +1532,7 @@ TaskId 和 child key 在 retry 间稳定，attempt 严格递增；每次重试�
 | 条件 | 行为 |
 |---|---|
 | 连接与 Task 存储在同一数据库与 schema，sea-orm 版本与框架一致 | 接纳随调用方事务提交或回滚 |
-| 事务开在另一个库上：方言不同，连接落在别的库或 schema 上（PostgreSQL 比较库名、`system_identifier` 与连接解析到的 Task 表，MySQL 比较 `@@server_uuid` 与当前库，TiDB 比较当前库与 `TIDB_TABLE_ID`，SQLite 比较主库文件；同一服务器上另一个库里残留同名 Task 表也判为异库；只有一侧取到身份时同样判为异库，两侧都是内存 SQLite 时不比对；TiDB 没有集群标识，另一个 TiDB 集群上的同名库判不出来），或语句因缺 Task 表、缺 schema、无权写入被拒 | 返回 `TaskSubmitError::Storage(TaskStoreError::TransactionWrongDatabase)`（500、`Settled`，code `task_transaction_wrong_database`），记录确定没有写入，重试同一个库不会成功；判定依据见 [STORAGE.md 的事务内接纳](../capabilities/task/STORAGE.md#事务内接纳) |
+| 事务开在另一个库上：方言不同，连接落在别的库或 schema 上（按 Task 表的[库身份](GLOSSARY.md#db-identity)判定；同一服务器上另一个库里残留同名 Task 表也判为异库；TiDB 没有集群标识，另一个 TiDB 集群上的同名库判不出来；经代理按连接分发到多台 MySQL 时随机判为异库），或语句因缺 Task 表、缺 schema、无权写入被拒 | 返回 `TaskSubmitError::Storage(TaskStoreError::TransactionWrongDatabase)`（500、`Settled`，code `task_transaction_wrong_database`），记录确定没有写入，连接固定在同一台服务器时重试同一个库不会成功；判定依据见 [STORAGE.md 的事务内接纳](../capabilities/task/STORAGE.md#事务内接纳) |
 | 调用方连接断开、传输失败，或语句因锁等待、死锁被拒 | 返回 `TaskStoreError::Unavailable`（503、`NotExecuted`），调用方事务随之回滚，整个请求可以重试 |
 | Task 存储是 Redis，或显式内存模式 | 返回 `TaskSubmitError::TransactionUnsupported`（500、`Settled`，code `task_transaction_unsupported`，文案写明改法） |
 | SQL 存储经 `App::task_store` 或 `TaskService::with_storage` 注入 | 与按 `tasks.storage.url` 自建相同，能加入事务；包装 `SqlTaskStore` 的自定义存储转发 `TaskStore::sql_store()` 才能加入 |

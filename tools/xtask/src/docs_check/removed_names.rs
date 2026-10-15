@@ -192,6 +192,7 @@ pub(super) const REMOVED: &[(&str, &str)] = &[
     ("ObjectStores::with_read_buffer_bytes", "ObjectStorePlugin::read_buffer_bytes"),
     ("FlySecondFactors::delete_user_within", "FlyAdmin::delete_user_within"),
     ("deny_private_targets", "http_client.only_public_targets"),
+    ("ctx.totp_setup()?", "ctx.accounts()?.totp_setup() or ctx.totp_setup(accounts)?"),
 ];
 
 pub(super) fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {

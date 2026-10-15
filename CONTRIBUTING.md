@@ -166,6 +166,7 @@ cargo audit --deny warnings --file Cargo.lock && cargo audit --deny warnings --f
 cargo xtask fuzz check
 cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo clippy --locked -p <package> --no-default-features --features <backend> -- -D warnings
 cargo nextest run --no-run --locked --workspace --exclude xtask --all-targets --all-features
 cargo nextest run --locked --no-fail-fast --workspace --exclude xtask --all-targets --all-features
 cargo test --locked --all-features --doc -p <rustdoc 含代码块的 package>...
@@ -224,6 +225,10 @@ all-features 与 default features 共用默认 `target/`：feature 组合、prof
 
 `clippy-default` 紧跟 all-features 的 `clippy`，以 default features 对全部 target 再跑一次 clippy：只在某个 feature 下使用的代码，在 default features 下会变成未用告警或缺少符号的编译错误，all-features 的构建看不到这类问题。clippy 不链接最终二进制，插在两个 all-features 步骤之间不影响后面的 smoke。
 
+`clippy-backends` 紧随其后，对带后端 feature 的包逐个后端单独跑 library 的 clippy（`--no-default-features --features <backend>`，`-D warnings`）：`kxed-plugin-seaorm` 的 `postgres`、`mysql`、`sqlite`，`kxed-plugin-auth` 与 `kxed-plugin-session` 的 `storage-postgres`、`storage-mysql`、`storage-sqlite`（session 另有 `redis`），`kxed-task` 的 `storage-postgres`、`storage-mysql`、`storage-sqlite`、`storage-redis`，facade 的 `seaorm-postgres`、`seaorm-mysql`、`seaorm-sqlite`。workspace 里别的成员会打开 sqlite 等后端，前两步 clippy 里 feature 合并之后，只在单后端下出现的 cfg 告警（如只开 `mysql` 的 seaorm）看不到。
+
+清单在 `tools/xtask/src/gate/backend_clippy.rs`，全部组合跑完再汇总失败；它与前两步共用 `target/`，各组合的中间产物按哈希并存。
+
 测试分两步：`test-build` 用 `--no-run` 只构建全部测试 binary，`test` 用同一组参数运行，cargo 判定产物已是最新后直接进入执行，两段分别计时。`kxed-smoke` 以 all-features 构建时编入 `task-postgres`、`task-mysql`、`task-redis` 三个驱动，`crates/smoke/tests/cli/storage_outage.rs` 随之运行，它只用回环端口，不需要真实库；单独运行的命令见 [kxed-smoke README](crates/smoke/README.md)。
 
 example check、`guide-check`、`smoke-build` 与三个 smoke 都用 default features，中间不插入 all-features 命令。`smoke-build` 在 `browser-assets-clean` 之后一次构建三个 smoke 用的 example（livecell 引擎经 `include_str!` 内嵌 `assets/`，所以排在 bundle 之后）；`cluster-smokes` 步随后并发运行 `default-process-smoke`、`livecell-cluster-smoke` 与 `task-cluster-smoke`，三者端口、进程与临时目录互不重叠，全部结束后汇总失败。`default-process-smoke` 在两个进程 smoke 之后对 fly-tenant 运行一次 `config check` 预检，要求按 [Fly 教程的接线](docs/FLY-GUIDE.md#接线) 写的应用预检以 0 退出。三个原步名仍可用 `--only` 单独运行。
@@ -281,7 +286,8 @@ example check、`guide-check`、`smoke-build` 与三个 smoke 都用 default fea
 | `advisory` | 9s（第 54 轮） | `smoke-build` | 100s（第 54 轮） |
 | `fuzz-check` | 15s（第 54 轮） | `cluster-smokes` | 26s（`task-cluster-smoke` 最长，第 54 轮） |
 | `clippy` | 20s | `browser-regression` | 26s（第 54 轮） |
-| `clippy-default` | 21s（第 54 轮） | 合计 | 约 12 分钟 |
+| `clippy-default` | 21s（第 54 轮） | 合计 | 约 14 分钟 |
+| `clippy-backends` | 135s（含首次编译各组合，第 63 轮） | | |
 | `test-build` | 44s | | |
 | `test` | 93s（第 54 轮） | | |
 

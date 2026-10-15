@@ -426,7 +426,7 @@ token 与 session 记下签发时的安全戳。`change_password(&identity, pass
 
 要让两边一起提交，handler 用 `delete_within(&txn, &identity)`，运维与 seeder 按 id 用 `delete_within_of(&txn, id)`：在应用自己开的事务里删账户行与恢复码，事务回滚时账户仍在，账户不存在返回 `false`。事务与 Task 的 `.within` 同一写法，用 `ctx.db()?.begin_write().await?` 开；事务开在别的库上时返回 500 `account_transaction_wrong_database`。这两个方法不撤销认证记录，提交后 validator 查不到账户，这些 token 与 session 在下一次认证时失效。
 
-同库的比法与 Task 的 `.within` 相同：PostgreSQL 比库名、`pg_control_system()` 的 `system_identifier` 与 `kxed_users` 的 OID，MySQL 比 `@@server_uuid` 与当前库，TiDB 的 `server_uuid` 是固定全零值，改比当前库与集群内唯一的 `TIDB_TABLE_ID`，SQLite 比主库文件。一侧取不到身份（如 MySQL 连接没选库，或 PostgreSQL 的连接角色被收回 `pg_control_system()` 的执行权限）同样拒绝，只有两侧都是内存 SQLite 时不比对。经代理把同一个连接池分到多台 MySQL 主库时两侧的 `server_uuid` 可能不同，按别的库拒绝。
+同库按 `kxed_users` 表的[库身份](../../docs/GLOSSARY.md#db-identity)判定，与 Task 的 `.within` 同一比法：MySQL 连接没选库时按别的库拒绝；经代理把同一个连接池分到多台 MySQL 主库时两侧的 `server_uuid` 可能不同，随机按别的库拒绝，要固定连到同一台主库。PostgreSQL 的连接角色被收回 `pg_control_system()` 的执行权限时，取身份的查询报错：启动时 auth 账户表启动失败（`account table database identity`），运行期 `delete_within` 返回 503，修法见 [排查表](../../docs/guide/troubleshooting.md)。
 
 TiDB 没有可查的集群标识，两个 TiDB 集群上的同名库按同样迁移顺序建表时 `TIDB_TABLE_ID` 可能相同、无法区分，删除会落在事务所在的那个集群上，这一点由部署保证：业务事务与账户表连着同一个集群。
 

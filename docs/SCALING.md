@@ -132,7 +132,7 @@ dispatch 与 Resident 的 `ReplyUndeliverable`（`dispatch_reply_undeliverable`�
 ## 扩容步骤
 
 1. 给每个进程配置 Fabric 地址、seeds、`fabric.psk` 与 `fabric.placement.expected_nodes`。
-2. 把 Task 存储换成共享数据源，构建时打开对应的 `task-postgres`、`task-mysql` 或 `task-redis` feature；业务库已是共享的 PostgreSQL 或 MySQL 且没写 `tasks.storage.url` 时，Task 存储已经沿用它，`seaorm-postgres`、`seaorm-mysql` 也已打开同名 Task 存储。
+2. 把 Task 存储换成共享数据源，构建时打开对应的 `task-postgres`、`task-mysql` 或 `task-redis` feature；业务库已是共享的 PostgreSQL 或 MySQL 且没写 `tasks.storage.url` 时，Task 存储已经沿用它，`seaorm-postgres`、`seaorm-mysql` 也已打开同名 Task 存储。共享 MySQL 时全部进程固定连同一台主库：`database.url` 经代理按连接分发到多台 MySQL（Galera、PXC、组复制多主）时，`.within(&txn)` 与账户表的 `delete_within` 按事务落到的节点随机返回 500 `task_transaction_wrong_database` 或 `account_transaction_wrong_database`，见 [库身份](GLOSSARY.md#db-identity)。
 3. 注册 `RedisPlugin` 并设 `redis.url`，再把 `session.backend`、`cache.backend`、`security.rate_limit.backend` 写成 `redis`（facade feature `cluster-backends` 一次编入 Session、Cache、限流与 Task 的 Redis 后端），或按上表逐项换成共享做法；确实要按进程分裂的项写进 `fabric.allow_process_local`。
 4. Livecell 应用另按 [Livecell 多进程](../deploy/README.md#livecell-多进程) 核对上传与资产。
 5. 按 [代码要核对的两处](#代码要核对的两处) 检查每个 `every_process` 订阅者的副作用，以及调用方对跨进程结局的处理。

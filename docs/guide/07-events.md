@@ -328,7 +328,7 @@ async fn main() -> kxed::Result<()> {
 
 订阅者照常执行。被拒的发布不在记录里。带 `.within(&txn)` 的发布在事务提交、本进程执行提交后派发时才出现在记录里，事务回滚则不出现，与订阅者是否执行一致；覆盖了 `tasks.execution.enabled = false` 时它也不出现。这类记录异步出现，断言前用 `app.wait_until("OrderPlaced is published", |app| !app.emitted::<OrderPlaced>().is_empty()).await` 等。
 
-`push` 与 `broadcast` 也有记录：`app.broadcasts::<E>("room:lobby")` 按 topic、`app.pushes::<E>(uid)` 按用户取出投递成功的 `E`，没有连接加入 topic、对方离线时照常记录，测试不必先建 WebSocket。
+`push` 与 `broadcast` 也有记录：`app.broadcasts::<E>("room:lobby")` 按 topic、`app.pushes::<E>(uid)` 按用户取出 `ctx.broadcast`、`ctx.push` 返回 `Ok` 的 `E`，没有连接加入 topic、对方离线（`Ok(false)`）也算，测试不必先建 WebSocket。
 
 应用有 Task 声明或 durable 订阅者、测试配置只覆盖 `database.url`（不是 `sqlite::memory:`）时 Task 存储沿用这个业务库，`.within(&txn)` 不用再写 `tasks.storage.url`；只有缺省订阅者的应用照 [与业务写入同提交](#与业务写入同提交) 显式写 `tasks.storage.url`，否则 `.within` 返回 500 `event_transaction_unsupported`。
 

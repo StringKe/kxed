@@ -27,7 +27,6 @@ Create `src/inbox.rs` with four parts: the notification type, payment, the inbox
 
 ```rust
 use kxed::plugins::notify::{Channels, DatabaseNotification, Notification, Recipient};
-use kxed::plugins::seaorm::sea_orm::TransactionTrait;
 use kxed::prelude::*;
 use kxed::serde_json::{json, Value};
 
@@ -48,7 +47,7 @@ impl Notification for InvoicePaid {
 }
 
 pub(crate) async fn pay(ctx: AppCtx, Path((user, invoice)): Path<(String, u64)>) -> Result<StatusCode, AppErr> {
-    let transaction = ctx.db()?.begin().await?;
+    let transaction = ctx.db()?.begin_write().await?;
     // 把发票标成已付的业务写入用同一个 transaction。
     ctx.notify(&Recipient::user(user), InvoicePaid { invoice }).within(&transaction).await?;
     transaction.commit().await?;

@@ -41,7 +41,7 @@ use kxed::plugins::search::{Filter, IndexSchema, Scope, SearchRequest, Searchabl
 use kxed::plugins::seaorm::async_trait;
 use kxed::plugins::seaorm::sea_orm::sea_query::Table;
 use kxed::plugins::seaorm::sea_orm::{
-    ActiveModelTrait, ActiveValue::Set, DbErr, EntityTrait, Schema, Select, TransactionTrait,
+    ActiveModelTrait, ActiveValue::Set, DbErr, EntityTrait, Schema, Select,
 };
 use kxed::plugins::seaorm::sea_orm_migration::{
     MigrationName, MigrationTrait, MigratorTrait, SchemaManager,
@@ -147,7 +147,7 @@ pub(crate) async fn archive(
 ) -> Result<(StatusCode, Json<Archived>), AppErr> {
     let db = ctx.db()?;
     let search = ctx.search()?;
-    let txn = db.begin().await?;
+    let txn = db.begin_write().await?;
     let model = entity::ActiveModel {
         room: Set(input.room),
         author: Set(input.author),

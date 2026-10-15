@@ -90,7 +90,7 @@ const REMEDY: &str = "Use SqlAuthStore on a shared PostgreSQL, MySQL or TiDB dat
      authentication records are intended.";
 
 const SECOND_FACTORS: &str = "without SecurityPlugin the failure counts of account-table login, JSON \
-     two-factor login, TOTP setup and password confirmation (ctx.accounts(), ctx.two_factor_login(), ctx.totp_setup(), \
+     two-factor login, TOTP setup and password confirmation (ctx.accounts(), ctx.two_factor_login(), ctx.totp_setup(..), \
      ctx.recent_auth()) are kept in process memory, so each process allows LOGIN_QUOTA, ACCOUNT_LOGIN_QUOTA, \
      SECOND_FACTOR_QUOTA and PASSWORD_CONFIRMATION_QUOTA on its own.";
 

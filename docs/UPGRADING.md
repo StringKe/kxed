@@ -2246,15 +2246,7 @@ rg -n 'markdown_to_html|markdown_body|#fn|footnote' -g '*.rs' -g '*.css' -g '*.j
 
 引入提交：`8dcb6060`（2026-10-09）
 
-本节的环境变量取值规则已随变量一起删除，预检现在是 `./app config check`，见 [commands](#commands)。
-
-`KXED_CONFIG_CHECK` 只接受两组取值，不分大小写：`1`、`true`、`yes` 运行预检；未设、空值、`0`、`false`、`no` 正常启动。原来 `KXED_CONFIG_CHECK=on` 这类取值按未设处理，进程正式启动，构建期的 `RUN KXED_CONFIG_CHECK=..` 挂在监听上；现在以 78 退出，报告的第一条 `error:` 行是 `error: KXED_CONFIG_CHECK must be 1, true or yes to run the config check, or empty, 0, false or no to start normally`。
-
-```bash
-rg -n 'KXED_CONFIG_CHECK=' -g '*Dockerfile*' -g '*.yaml' -g '*.yml' -g '*.env' -g '*.service' -g '*.sh'
-```
-
-迁移：开启预检的写法改成 `1`，想正常启动的写法改成 `0` 或删掉这个变量。
+已并入 [commands](#commands)：本节的 `KXED_CONFIG_CHECK` 取值规则已随变量一起删除，预检改为 `./app config check`，按该节改。
 
 ## task-limit-errors
 
@@ -6470,7 +6462,7 @@ let matched = match ctx.passwords()?.verify_and_upgrade(password, stored.clone()
 | 新的每账户计数 `PASSWORD_CONFIRMATION_QUOTA`（300 秒 5 次） | 满额 429 `rate_limited`；与两步登录用同一个限流器，集群里照 [second-factor-process-local](#second-factor-process-local) 注册 `SecurityPlugin` |
 | 认证记录、`jti` 与到期时刻都没有的身份（关掉 `auth.jwt.require_expiration` 后不带 `exp` 与 `jti` 的 JWT）`confirm` 返回 500 `password_confirmation_unbound` | 给 JWT 带上 `exp` 或 `jti`，或改用 token 与 cookie session 登录 |
 | `RecentAuth::new(signer)` 改为 `RecentAuth::new(signer, limiter, passwords)` | 改用 `ctx.recent_auth()?` |
-| `ctx.totp_setup()?.confirm` 码不符由 422 `second_factor_invalid` 改为 422 `totp_code_invalid` | 客户端按 code 分支时改认新 code；登录第二步仍是 401 `second_factor_invalid` |
+| `ctx.totp_setup()?.confirm` 码不符由 422 `second_factor_invalid` 改为 422 `totp_code_invalid` | 客户端按 code 分支时改认新 code，取 `TotpSetup` 的现行写法见 [account-by-id](#account-by-id)；登录第二步仍是 401 `second_factor_invalid` |
 | 表单应用 | 新常量 `RECENT_AUTH_SESSION_KEY`：确认入口把 token 存进 session，layer 在请求头缺失时读它 |
 
 ```bash

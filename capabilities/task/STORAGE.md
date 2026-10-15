@@ -648,13 +648,13 @@ Map 汇总和 Reduce 按 ordinal 读取最多 64 条子结果。预取先从同�
 
 ## 事务内接纳
 
-`SqlTaskStore::admit_in(&connection, admission)` 在调用方的 sea-orm 连接或事务里执行与 `admit` 相同的插入与幂等比对，提交权在调用方。表名不带库与 schema 限定，插入落在调用方连接自己解析到的那张表上，所以写入前先比较一次库身份：PostgreSQL 比库名、集群标识与表 OID，MySQL 比 `@@server_uuid` 与库名，TiDB 比库名与 `TIDB_TABLE_ID`，SQLite 比主库文件，与账户表的 `delete_within` 同一比法。
+`SqlTaskStore::admit_in(&connection, admission)` 在调用方的 sea-orm 连接或事务里执行与 `admit` 相同的插入与幂等比对，提交权在调用方。表名不带库与 schema 限定，插入落在调用方连接自己解析到的那张表上，所以写入前先比较一次[库身份](../../docs/GLOSSARY.md#db-identity)，与账户表的 `delete_within` 同一比法。
 
 库身份的取法：PostgreSQL 取 `current_database()`、`pg_control_system()` 的 `system_identifier` 与 `to_regclass('kxed_task_records')` 的 OID（按连接的 search_path 解析），MySQL 取 `@@server_uuid` 与 `DATABASE()`，TiDB 的 `server_uuid` 是固定全零值，改取 `DATABASE()` 与 `information_schema.TABLES` 里集群内唯一的 `TIDB_TABLE_ID`，SQLite 取 `pragma_database_list` 里主库的文件路径；一侧取不到身份（MySQL 连接没选库）按别的库拒绝，只有两侧都是内存 SQLite 时不比对、只靠错误码判定。本 store 一侧在健康检查（`connect` 建表之后、注入的存储在 start 时）取一次并缓存，MySQL 协议的连接这时多查一次 `VERSION()` 区分 TiDB；调用方一侧每次接纳多一条查询；同一次 `emit(..).within(..)` 的全部投递记录写进同一个事务，只在第一条前查询一次。
 
-连接的后端与本 store 不同、库身份不同（另一个库里残留同名 Task 表时插入本会成功，也在这里拦下），或语句在调用方连接上因缺表、缺 schema、无权限被拒（SQLite 码 1，SQLSTATE 类 `42` 与 `3F000`）时返回 `TransactionWrongDatabase`：连接不在本 store 的库上，语句确定没有执行，重试也不会成功。
+连接的后端与本 store 不同、库身份不同（另一个库里残留同名 Task 表时插入本会成功，也在这里拦下），或语句在调用方连接上因缺表、缺 schema、无权限被拒（SQLite 码 1，SQLSTATE 类 `42` 与 `3F000`）时返回 `TransactionWrongDatabase`：连接不在本 store 的库上，语句确定没有执行；业务连接与 store 都固定连在同一台服务器时，重试也不会成功。
 
-PostgreSQL 的 `system_identifier` 与 MySQL 的 `@@server_uuid` 区分服务器，另一台服务器上的同名库按别的库拒绝；PostgreSQL 流复制的各节点共用同一个 `system_identifier`，连接角色被收回 `pg_control_system()` 的执行权限（缺省对所有角色开放）时取不到身份，store 一侧的健康检查随之失败。TiDB 没有可查的集群标识：两个 TiDB 集群上同名的库按同样迁移顺序建了 Task 表时 `TIDB_TABLE_ID` 可能相同，两边身份一致，接纳写进调用方连接所在的那个集群，没有进程领取。这种情况由部署保证：业务库连接与 `tasks.storage.url` 指向同一个集群。内存 SQLite 没有文件路径，只按被拒语句的错误码判定。身份查询让接纳在调用方事务里先读后写，SQLite 上 deferred 事务因此可能在升级写锁时 BUSY，调用方用 `BeginWrite::begin_write` 以 IMMEDIATE 开始事务。
+PostgreSQL 的 `system_identifier` 与 MySQL 的 `@@server_uuid` 区分服务器，另一台服务器上的同名库按别的库拒绝。所以事务内接纳要求业务事务与 Task 表固定连在同一台 MySQL 服务器上：`database.url` 经代理（ProxySQL、HAProxy 前置的 Galera 或 PXC、组复制多主）按连接分发到多台服务器时，事务落在与缓存身份不同的节点就返回 `TransactionWrongDatabase`，结果随连接分配随机出现，改为直连同一台主库。PostgreSQL 流复制的各节点共用同一个 `system_identifier`，连接角色被收回 `pg_control_system()` 的执行权限（缺省对所有角色开放）时取不到身份，store 一侧的健康检查随之失败。TiDB 没有可查的集群标识：两个 TiDB 集群上同名的库按同样迁移顺序建了 Task 表时 `TIDB_TABLE_ID` 可能相同，两边身份一致，接纳写进调用方连接所在的那个集群，没有进程领取。这种情况由部署保证：业务库连接与 `tasks.storage.url` 指向同一个集群。内存 SQLite 没有文件路径，只按被拒语句的错误码判定。身份查询让接纳在调用方事务里先读后写，SQLite 上 deferred 事务因此可能在升级写锁时 BUSY，调用方用 `BeginWrite::begin_write` 以 IMMEDIATE 开始事务。
 
 其余语句失败（断连、传输错误、锁等待与死锁）报 `Unavailable`，不报 `CommitUnknown`，因为调用方的提交或回滚才决定结局。调用方给出幂等键时（`.key(..)`，含 `emit(..).key(..).within(..)`），同一事务里可能重复提交同一键，所以每条记录先在事务内读回同键的已有行，读到就不再插入，避免唯一索引冲突让 PostgreSQL 中止调用方的事务；不带 `.key` 的 `emit(..).within(..)` 的幂等键由新事件 id 派生，库里不存在同键记录，跳过这次读。
 

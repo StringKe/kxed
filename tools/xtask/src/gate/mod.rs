@@ -1,5 +1,8 @@
 mod advisory;
 mod assets;
+mod backend_clippy;
+#[cfg(test)]
+mod backend_clippy_tests;
 mod browser;
 mod deploy_static;
 pub(crate) mod deploy_template;

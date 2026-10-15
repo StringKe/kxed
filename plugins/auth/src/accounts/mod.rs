@@ -33,7 +33,7 @@ use std::time::Duration;
 use subtle::ConstantTimeEq;
 
 /// SeaORM 账户表：`ctx.accounts()?` 每次取一份，带着缺省 guard、`PasswordVerifier`、登录失败计数用的限流器与请求来源。
-/// 它同时是两步登录第二步的 `SecondFactorAccounts` 与 `ctx.totp_setup()?` 的 `TotpAccounts`；除启动时调用的 `migrate` 返回 `AuthError` 外，公开方法的错误都是 `AppErr`。
+/// 它同时是两步登录第二步的 `SecondFactorAccounts` 与 `ctx.accounts()?.totp_setup()` 绑定的 `TotpAccounts`；除启动时调用的 `migrate` 返回 `AuthError` 外，公开方法的错误都是 `AppErr`。
 /// 方法命名：收 `impl AsRef<Identity>` 的作用于当前登录者并按 guard 判定，收 `i64` 账户 id 的一律以 `_of` 结尾、账户不存在时返回 `None` 或 `false`。
 #[derive(Clone)]
 pub struct SeaOrmAccounts {
