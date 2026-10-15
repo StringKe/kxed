@@ -6423,7 +6423,7 @@ use kxed_plugin_openapi::RouteDocs;
 
 ## login-verify-and-upgrade
 
-引入提交：Unreleased
+引入提交：`1bbfd2d9`（2026-10-15）
 
 登录只有一种写法：`PasswordVerifier::verify_or_placeholder` 不再公开，改用 `verify_and_upgrade`。两者的占位运算、名额与报错相同，后者在密码正确而存储哈希的参数过时时多返回一份新哈希；原来照教程写的登录在调整 `auth.password.hash_*` 之后从不升级旧哈希。Fly 的 `SeaOrmAccountService` 登录成功时自己写回新参数的哈希，应用不用改代码。
 
@@ -6454,7 +6454,7 @@ let matched = check.is_valid();
 
 ## recent-auth-confirm-password
 
-引入提交：Unreleased
+引入提交：`1bbfd2d9`（2026-10-15）
 
 确认密码由 `RecentAuth::confirm` 自己校验密码并计数：原来 handler 先用 `verify` 校验、再调同步的 `confirm(&identity)`，校验与签发之间没有每账户失败计数，持有被盗会话的一方换来源就能继续猜密码。JWT 身份没有认证记录，原来的确认 token 只绑 guard 与 subject，同一账户的另一张 JWT 也能用；现在绑定 JWT 的到期时刻。
 
