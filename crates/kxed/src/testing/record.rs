@@ -1,23 +1,42 @@
 use kxed_event::{Bytes, Event};
+use kxed_fabric::Uid;
 use kxed_task::testing::Submitted;
 use serde::de::DeserializeOwned;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
 
 type Entries<E> = Arc<Mutex<Vec<E>>>;
 
-/// 本进程准入成功的 Task 提交与已发布的 Event，按发生顺序保存编码后的字节；Drop 时卸下记录器。
+/// `ctx.broadcast` 与 `ctx.push` 的投递对象，与 Event 名和编码后的 payload 一起记下。
+#[derive(Clone, PartialEq)]
+enum Target {
+    Topic(String),
+    User(Uid),
+}
+
+type Delivered = (Target, &'static str, Bytes);
+
+static DELIVERIES: RwLock<Option<Entries<Delivered>>> = RwLock::new(None);
+
+/// 本进程准入成功的 Task 提交、已发布的 Event 与已投递的 broadcast、push，按发生顺序保存编码后的字节；Drop 时卸下记录器。
 pub(super) struct Record {
     submitted: Entries<Submitted>,
     emitted: Entries<(&'static str, Bytes)>,
+    delivered: Entries<Delivered>,
 }
 
 impl Record {
     pub(super) fn install() -> Self {
         let submitted = Entries::default();
         let emitted = Entries::default();
+        let delivered = Entries::default();
         kxed_task::testing::record_submissions(Some(submission_recorder(&submitted)));
         kxed_event::testing::record_emissions(Some(recorder(&emitted)));
-        Self { submitted, emitted }
+        *write_deliveries() = Some(delivered.clone());
+        Self {
+            submitted,
+            emitted,
+            delivered,
+        }
     }
 
     pub(super) fn submissions(&self) -> Vec<Submitted> {
@@ -31,13 +50,54 @@ impl Record {
             .map(|(_, payload)| decoded(E::NAME, kxed_event::decode_payload::<E>(&payload[..])))
             .collect()
     }
+
+    pub(super) fn broadcasts<E: Event + DeserializeOwned>(&self, topic: &str) -> Vec<E> {
+        self.delivered_to::<E>(&Target::Topic(topic.to_owned()))
+    }
+
+    pub(super) fn pushes<E: Event + DeserializeOwned>(&self, uid: Uid) -> Vec<E> {
+        self.delivered_to::<E>(&Target::User(uid))
+    }
+
+    fn delivered_to<E: Event + DeserializeOwned>(&self, target: &Target) -> Vec<E> {
+        lock(&self.delivered)
+            .iter()
+            .filter(|(to, name, _)| to == target && *name == E::NAME)
+            .map(|(_, _, payload)| decoded(E::NAME, kxed_event::decode_payload::<E>(&payload[..])))
+            .collect()
+    }
 }
 
 impl Drop for Record {
     fn drop(&mut self) {
         kxed_task::testing::record_submissions(None);
         kxed_event::testing::record_emissions(None);
+        *write_deliveries() = None;
     }
+}
+
+/// `ctx.broadcast` 投递成功后调用，没有成员加入 topic 时同样记录。
+pub(crate) fn record_broadcast(topic: &str, name: &'static str, payload: &Bytes) {
+    deliver(|| (Target::Topic(topic.to_owned()), name, payload.clone()));
+}
+
+/// `ctx.push` 成功后调用，对方离线的 `Ok(false)` 同样记录。
+pub(crate) fn record_push(uid: &Uid, name: &'static str, payload: &Bytes) {
+    deliver(|| (Target::User(uid.clone()), name, payload.clone()));
+}
+
+fn deliver(entry: impl FnOnce() -> Delivered) {
+    let entries = DELIVERIES
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone();
+    if let Some(entries) = entries {
+        lock(&entries).push(entry());
+    }
+}
+
+fn write_deliveries() -> std::sync::RwLockWriteGuard<'static, Option<Entries<Delivered>>> {
+    DELIVERIES.write().unwrap_or_else(PoisonError::into_inner)
 }
 
 fn recorder(entries: &Entries<(&'static str, Bytes)>) -> kxed_event::testing::EmissionRecorder {

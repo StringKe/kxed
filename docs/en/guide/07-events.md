@@ -328,6 +328,8 @@ Then run `cargo test`. The test lives in the binary's own modules, not under `te
 
 Subscribers still run. Refused publications are not recorded. A publication with `.within(&txn)` appears in the record when the transaction has committed and this process runs the post-commit dispatch, and never after a rollback, matching whether the subscribers run; with `tasks.execution.enabled = false` it does not appear either. Such records appear asynchronously; wait with `app.wait_until("OrderPlaced is published", |app| !app.emitted::<OrderPlaced>().is_empty()).await` before asserting.
 
+`push` and `broadcast` are recorded too: `app.broadcasts::<E>("room:lobby")` by topic and `app.pushes::<E>(uid)` by user return the `E` values delivered successfully, recorded even when no connection has joined the topic or the user is offline, so the test does not need a WebSocket first.
+
 When the application has a Task declaration or durable subscriber and the test configuration overrides only `database.url` (not `sqlite::memory:`), Task storage stays in that business database, so `.within(&txn)` needs no `tasks.storage.url`; an application with only default subscribers sets `tasks.storage.url` explicitly as in [Committing with a business write](#committing-with-a-business-write), otherwise `.within` returns 500 `event_transaction_unsupported`.
 
 ## Reference

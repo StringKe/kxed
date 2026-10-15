@@ -581,7 +581,7 @@ OpenTelemetry（facade feature `otel`），namespace `telemetry`：
 | Config key | 默认值或合同 |
 |---|---|
 | `templates.dir` | `templates`；相对路径按进程工作目录解析，start 时规范化；空串让配置检查失败，目录不存在或不是目录时 start 失败；集群内必须一致，框架不同步模板文件 |
-| `templates.autoreload` | `false`；`true` 要求 crate feature `autoreload`（facade `templates-autoreload`），否则 start 失败；只用于开发：每次渲染前对目录内每个文件取一次元数据，刚改过的文件读内容，渲染串行 |
+| `templates.autoreload` | `false`；`true` 要求 crate feature `autoreload`（facade `templates-autoreload`），否则 start 失败；只用于开发：后台线程每 250ms 对目录内每个文件取一次元数据，刚改过的文件读内容，渲染串行，start 时写一条 warn |
 
 OpenAPI 文档（facade feature `openapi`），namespace `openapi`，由 `OpenApiPlugin` 读取。写法见 [`plugins/openapi/README.md`](../plugins/openapi/README.md)：
 

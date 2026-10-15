@@ -119,18 +119,25 @@ pub(crate) fn push_with_runtime<E: Event>(
         };
         Ok((runtime, codec, body))
     });
+    #[cfg(feature = "testing")]
+    let name = E::NAME;
     async move {
         let (runtime, codec, body) = prepared?;
-        match runtime
+        #[cfg(feature = "testing")]
+        let recorded = (uid.clone(), body.clone());
+        let online = match runtime
             .fabric
             .push_user(uid, KIND_CONNECTION_EVENT, codec, body)
             .await
             .map_err(kxed_presence::push_error)
         {
-            Ok(()) => Ok(true),
-            Err(PushError::Rejected(Reject::NoRoute)) => Ok(false),
-            Err(error) => Err(error),
-        }
+            Ok(()) => true,
+            Err(PushError::Rejected(Reject::NoRoute)) => false,
+            Err(error) => return Err(error),
+        };
+        #[cfg(feature = "testing")]
+        crate::testing::record_push(&recorded.0, name, &recorded.1);
+        Ok(online)
     }
 }
 
@@ -169,6 +176,8 @@ pub(crate) fn broadcast_except_with_runtime<E: Event>(
     let ClientFrame::Event { codec, body, .. } = frame else {
         unreachable!();
     };
+    #[cfg(feature = "testing")]
+    let recorded = body.clone();
     let (remote_delivered, remote_missed, remote_rejected) = match runtime
         .fabric
         .tell_topic_counted(destination, KIND_BROADCAST_EVENT, codec, body)
@@ -178,7 +187,7 @@ pub(crate) fn broadcast_except_with_runtime<E: Event>(
     };
     let failure = remote_rejected.or(local.err()).or(remote_missed);
     match failure {
-        None => Ok(()),
+        None => {}
         Some(reject) if local_delivered + remote_delivered > 0 => {
             // 远端有 peer 没入队时 Fabric 已经计过一次，这里只补本机连接被拒的部分投递。
             if remote_rejected.is_none() && remote_missed.is_none() {
@@ -192,10 +201,12 @@ pub(crate) fn broadcast_except_with_runtime<E: Event>(
                     "broadcast was partially delivered; members whose send queue was full or whose process was unreachable missed this event"
                 );
             }
-            Ok(())
         }
-        Some(reject) => Err(BroadcastError::Rejected(reject)),
+        Some(reject) => return Err(BroadcastError::Rejected(reject)),
     }
+    #[cfg(feature = "testing")]
+    crate::testing::record_broadcast(topic, E::NAME, &recorded);
+    Ok(())
 }
 
 /// 一条慢连接会让之后每次广播都部分投递，全进程每 10 秒只写一条 warn，次数看 `kxed_topic_partial_busy_total`。

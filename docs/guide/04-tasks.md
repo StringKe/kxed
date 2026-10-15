@@ -384,7 +384,7 @@ Task 照常执行。只想断言提交、不想执行 handler 时，在 `kxed::t
 
 `app.tasks()?` 与 `ctx.tasks()?` 同一个方法：`let id = app.tasks()?.trigger_cron(schedule.id()).await?;` 立即触发计划，再用 `app.app().lookup_task::<T>(id).await?.output().await?` 等结果。`app.drain_tasks().await` 等积压里排队与执行中的 Task 跑完，上限 `EVENT_LIMIT`，不等未到期的延迟提交与 Cron；`app.perform(task).await` 提交一个 Task 并返回结局。
 
-`app.clock()` 的 `TestClock` 不改变 Task 与 Cron 的执行时刻：到期由 Task 存储按自己的时钟判断（SQLite 是 SQL 里的 `unixepoch`，PostgreSQL 与 MySQL 是数据库服务器时间），前移时钟后延迟提交不会提前执行，Cron 也不会补出 occurrence。
+`app.clock()` 的 `TestClock` 不改变 Task 与 Cron 的执行时刻：到期由 Task 存储按自己的时钟判断（SQLite 是 SQL 里的 `unixepoch`，PostgreSQL 与 MySQL 是数据库服务器时间），前移时钟后延迟提交不会提前执行，Cron 也不会补出 occurrence。框架不让存储跟随 `TestClock`：到期、租约与保留期在同一个存储时钟上判断，跟随前移会让执行中记录的租约一起过期、被重新领取，测试结果与部署不同。
 
 要测定时清理这类 Cron，用 `trigger_cron` 立即触发；要测延迟 Task 做了什么，用 `app.perform(task)` 直接执行，执行时刻断言 `submissions::<T>()` 的 `run_at`，它按应用时间记录，冻结并前移一天后，handler 用 `ctx.now()` 算出的 `.at(..)` 与 `.after(..)` 都从前移后的时刻起算。
 

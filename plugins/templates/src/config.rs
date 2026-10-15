@@ -7,7 +7,7 @@ use std::path::PathBuf;
 pub struct TemplatesConfig {
     /// 相对路径按进程工作目录解析，start 时规范化为绝对路径。
     pub dir: PathBuf,
-    /// 每次渲染前检查目录变化并重建 `Environment`，需要 crate feature `autoreload`。
+    /// 后台线程按间隔检查目录变化，有变化时下一次渲染重建 `Environment`，需要 crate feature `autoreload`。
     pub autoreload: bool,
 }
 

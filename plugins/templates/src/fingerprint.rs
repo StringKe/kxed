@@ -1,4 +1,4 @@
-//! autoreload 在每次渲染前复查模板目录：macOS 的 FSEvents 在主机负载高时会延迟或丢事件，所以不依赖文件系统事件。
+//! autoreload 由后台线程按 `RECHECK` 间隔复查模板目录：macOS 的 FSEvents 在主机负载高时会延迟或丢事件，所以不依赖文件系统事件。
 //! 指纹只由路径与内容决定；同一时间戳刻度内的改写长度与修改时间可能都不变，所以读内容时文件刚改过不到
 //! `SETTLE`，这份内容就不沿用，下次复查再读，直到某次读取时它已经静止 `SETTLE` 以上，之后只比对元数据。
 
@@ -6,11 +6,57 @@ use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, PoisonError};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::time::{Duration, SystemTime};
 
 /// 大于常见文件系统的时间戳刻度（含秒级）：之后的改写一定得到更晚的修改时间。
 const SETTLE: Duration = Duration::from_secs(2);
+
+/// 保存模板到下一次渲染看到改动的最长间隔，也是遍历目录的频率上限。
+pub(crate) const RECHECK: Duration = Duration::from_millis(250);
+
+/// 遍历与 stat 在专用线程上做，渲染路径只读最近一次指纹：不占 tokio worker，也不在 reloader 的锁里。
+pub(crate) struct Watch {
+    dir: PathBuf,
+    scanner: Scanner,
+    latest: AtomicU64,
+}
+
+impl Watch {
+    /// 线程只持有 `Weak`，`Templates` 释放后在下一个间隔退出。
+    pub(crate) fn start(dir: PathBuf) -> io::Result<Arc<Self>> {
+        let scanner = Scanner::default();
+        let initial = scanner.fingerprint(&dir).unwrap_or_default();
+        let watch = Arc::new(Self {
+            dir,
+            scanner,
+            latest: AtomicU64::new(initial),
+        });
+        let weak = Arc::downgrade(&watch);
+        std::thread::Builder::new()
+            .name("kxed-templates-watch".to_owned())
+            .spawn(move || poll(&weak))?;
+        Ok(watch)
+    }
+
+    pub(crate) fn current(&self) -> u64 {
+        self.latest.load(Ordering::Acquire)
+    }
+}
+
+/// 目录读不出时保留上一次的指纹，否则目录被删后每次渲染都重建。
+fn poll(watch: &Weak<Watch>) {
+    loop {
+        std::thread::sleep(RECHECK);
+        let Some(watch) = watch.upgrade() else {
+            return;
+        };
+        if let Some(now) = watch.scanner.fingerprint(&watch.dir) {
+            watch.latest.store(now, Ordering::Release);
+        }
+    }
+}
 
 /// 跨复查保留每个文件上次读到的内容哈希，元数据没变且已静止的文件不再读内容。
 #[derive(Default)]
@@ -32,7 +78,6 @@ struct Seen {
 }
 
 impl Scanner {
-    /// 目录读不出时返回 `None`，调用方不把它当成变化，否则目录被删后每次渲染都重建。
     pub(crate) fn fingerprint(&self, dir: &Path) -> Option<u64> {
         let mut seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
         let mut walk = Walk {
@@ -114,7 +159,24 @@ fn hash_of(value: impl Hash) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use super::Scanner;
+    use super::{Scanner, Watch, RECHECK};
+    use kxed_core::testing::EVENT_LIMIT;
+
+    /// 没有渲染时后台线程照样复查，改动在若干个间隔内反映到指纹上。
+    #[test]
+    fn the_watch_thread_sees_an_edit_without_a_render() {
+        let dir = tempfile::tempdir().expect("temporary directory");
+        let page = dir.path().join("page.html");
+        std::fs::write(&page, "v1").unwrap();
+        let watch = Watch::start(dir.path().to_path_buf()).expect("watch thread");
+        let before = watch.current();
+        std::fs::write(&page, "v2 longer").unwrap();
+        let started = std::time::Instant::now();
+        while watch.current() == before {
+            assert!(started.elapsed() < EVENT_LIMIT, "the edit was not seen");
+            std::thread::sleep(RECHECK);
+        }
+    }
 
     /// 紧接着的同长度改写可能落在同一时间戳刻度内，元数据不变时仍要看出内容变了。
     #[test]

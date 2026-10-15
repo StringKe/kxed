@@ -77,7 +77,7 @@ app.clock().travel(Duration::from_secs(8 * 86_400));
 user.get("/me").await.assert_status(401);
 ```
 
-按应用时间判断的有：签名 token 与签名 URL 的过期，认证记录与身份的过期（HTTP、长连接、SSE、Livecell 连接），进程内限流（handler 的 `RateLimiter` 与分档限流），Task 提交的 `.at(..)` 与 `.deadline(..)` 换算，以及 `Submission::run_at`。下列仍按各自的时钟：Task 存储判断到期与 Cron 产生 occurrence（存储服务端时钟，SQLite 也在 SQL 里取时间，延迟提交不会因前移而提前执行，Cron 不会补出 occurrence；Cron 用 `tasks()?.trigger_cron(..)` 立即触发，延迟 Task 的逻辑用 `perform(task)` 直接执行，执行时刻断言 `Submission::run_at`）、Redis 限流（Redis 服务器时间）、全局限流（tower_governor）、JWT 的 `exp`（jsonwebtoken）、`SessionPlugin` 的会话过期与 tokio 定时器。
+按应用时间判断的有：签名 token 与签名 URL 的过期，认证记录与身份的过期（HTTP、长连接、SSE、Livecell 连接），进程内限流（handler 的 `RateLimiter` 与分档限流），Task 提交的 `.at(..)` 与 `.deadline(..)` 换算，以及 `Submission::run_at`。下列仍按各自的时钟：Task 存储判断到期与 Cron 产生 occurrence（存储服务端时钟，SQLite 也在 SQL 里取时间，延迟提交不会因前移而提前执行，Cron 不会补出 occurrence；Cron 用 `tasks()?.trigger_cron(..)` 立即触发，延迟 Task 的逻辑用 `perform(task)` 直接执行，执行时刻断言 `Submission::run_at`。不让存储跟随 `TestClock` 是因为到期、租约与保留期在同一个 SQL 时间表达式上判断，前移会让执行中记录的租约一起过期、被重新领取，与部署行为不同）、Redis 限流（Redis 服务器时间）、全局限流（tower_governor）、JWT 的 `exp`（jsonwebtoken）、`SessionPlugin` 的会话过期与 tokio 定时器。
 
 时钟是进程级的。`TestApp` 停机时回到系统时钟；`PluginHarness` 测试用 `TestClock::new()` 自己持有一个，丢弃时回到系统时钟。同一进程同一时刻只用一个 `TestClock`。
 
@@ -92,6 +92,17 @@ user.get("/me").await.assert_status(401);
 | `assert_nothing_submitted()` | 任何类型都没有提交 |
 
 断言失败时消息列出实际记录：输入按 JSON 写出，`T` 不必实现 `Debug`。被拒的提交不进记录。`.within(..)` 的提交在事务提交、本进程领取之后才进记录，断言前用 `app.wait_until(..)` 等。只断言提交、不想执行 handler 时，测试配置覆盖 `tasks.execution.enabled = false`。
+
+## broadcast 与 push 断言
+
+`app.broadcasts::<E>(topic)` 返回 `start` 之后本进程经 `ctx.broadcast(topic, ..)` 投出的 `E`，`app.pushes::<E>(uid)` 返回经 `ctx.push(uid, ..)` 推给这个 uid 的 `E`，都按投递顺序。没有连接加入 topic、对方离线（`Ok(false)`）时照常记录，测试不必先建 WebSocket；被拒的投递不在记录里。要断言客户端真的收到帧和信封格式时，用下面的 `app.ws(path)` 订阅后 `recv_json`。
+
+<!-- 不编译：片段依赖测试里启动的 app 与 OrderShipped 声明 -->
+```rust,ignore
+app.post("/orders/7/ship").await.assert_status(204);
+assert_eq!(app.broadcasts::<OrderShipped>("orders:7").len(), 1);
+assert_eq!(app.pushes::<OrderShipped>("buyer-7").len(), 1);
+```
 
 ## 执行 Task
 
@@ -125,4 +136,4 @@ let outcome = app.app().lookup_task::<Report>(id).await?.outcome().await?;
 
 ## 并行与多进程
 
-同一进程同一时刻只运行一个 `App`，同一测试 binary 里的 `TestApp` 按启动顺序排队。`cargo nextest` 每个测试一个进程，测试之间互不排队。提交与发布记录、`TestClock` 只覆盖本进程：`TestCluster` 子进程里的提交、N>1 部署里其他进程领取的 `.within(..)` 提交都不在记录里，子进程的时间也不受 `TestClock` 影响。
+同一进程同一时刻只运行一个 `App`，同一测试 binary 里的 `TestApp` 按启动顺序排队。`cargo nextest` 每个测试一个进程，测试之间互不排队。提交、发布与投递记录、`TestClock` 只覆盖本进程：`TestCluster` 子进程里的提交、N>1 部署里其他进程领取的 `.within(..)` 提交都不在记录里，子进程的时间也不受 `TestClock` 影响。

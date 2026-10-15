@@ -62,10 +62,24 @@ async fn refused(ctx: AppCtx) -> StatusCode {
     }
 }
 
+/// 没有连接加入 topic、买家也不在线，投递照常成功；超过 Fabric 上限的广播被拒。
+async fn notify(ctx: AppCtx, Path(order): Path<u64>) -> Result<StatusCode, AppErr> {
+    ctx.broadcast(&format!("orders:{order}"), Shipped { order })
+        .await?;
+    let online = ctx.push("buyer", Shipped { order }).await?;
+    let body = "x".repeat(kxed_fabric::MAX_PAYLOAD + 1);
+    let oversized = ctx.broadcast("orders:big", Oversized { body }).await;
+    if online || oversized.is_ok() {
+        return Ok(StatusCode::INTERNAL_SERVER_ERROR);
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
 fn app() -> App {
     App::new().routes(|router| {
         router.post("/ship/{order}", ship);
         router.post("/refused", refused);
+        router.post("/notify/{order}", notify);
     })
 }
 
@@ -90,6 +104,25 @@ async fn submissions_and_emits_are_recorded_in_order_by_type() {
     assert_eq!(notes, ["shipped 1", "shipped 2"]);
     assert_eq!(shipped, [Shipped { order: 1 }, Shipped { order: 2 }]);
     assert!(oversized.is_empty());
+}
+
+/// broadcast 按 topic、push 按 uid 取出，按投递顺序；离线的 push 也记录，被拒的广播不在内。
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn broadcasts_and_pushes_are_recorded_by_target() {
+    let app = TestApp::start(app()).await.unwrap();
+    post(&app, "/notify/1").await;
+    post(&app, "/notify/2").await;
+    let first = app.broadcasts::<Shipped>("orders:1");
+    let other = app.broadcasts::<Shipped>("orders:3");
+    let oversized = app.broadcasts::<Oversized>("orders:big");
+    let pushed = app.pushes::<Shipped>("buyer");
+    let stranger = app.pushes::<Shipped>("seller");
+    app.shutdown().await.unwrap();
+    assert_eq!(first, [Shipped { order: 1 }]);
+    assert!(other.is_empty());
+    assert!(oversized.is_empty());
+    assert_eq!(pushed, [Shipped { order: 1 }, Shipped { order: 2 }]);
+    assert!(stranger.is_empty());
 }
 
 /// 关掉本进程的 Task 执行面时提交照常接纳并记录，测试只断言提交而不执行 handler。

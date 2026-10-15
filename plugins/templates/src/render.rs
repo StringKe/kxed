@@ -29,25 +29,25 @@ impl Templates {
     }
 
     /// 在这里先建一次，start 返回时 `with_env` 已执行过一次。指纹在建 `Environment` 之前取，
-    /// 之后的改动都会让下一次渲染前的复查返回 true；不注册文件事件，重建只由这次复查决定。
+    /// 之后后台线程看到的改动都会让下一次渲染重建；渲染时只比较两个数，不遍历目录。
     #[cfg(feature = "autoreload")]
     pub(crate) fn reloading(
         dir: std::path::PathBuf,
         setup: Option<EnvSetup>,
-    ) -> Result<Self, minijinja::Error> {
-        let scanner = Arc::new(crate::fingerprint::Scanner::default());
+    ) -> Result<Self, String> {
+        let watch = crate::fingerprint::Watch::start(dir.clone())
+            .map_err(|error| format!("starting the directory watch thread: {error}"))?;
         let reloader = minijinja_autoreload::AutoReloader::new(move |notifier| {
-            let built = scanner.fingerprint(&dir);
-            let watched = dir.clone();
-            let checker = scanner.clone();
-            notifier.set_callback(move || {
-                checker
-                    .fingerprint(&watched)
-                    .is_some_and(|now| Some(now) != built)
-            });
+            let built = watch.current();
+            let checker = watch.clone();
+            notifier.set_callback(move || checker.current() != built);
             Ok(environment(&dir, setup.as_ref()))
         });
-        drop(reloader.acquire_env()?);
+        drop(
+            reloader
+                .acquire_env()
+                .map_err(|error| format!("{error:#}"))?,
+        );
         Ok(Self {
             source: Source::Reloading(reloader),
         })

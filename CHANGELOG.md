@@ -583,6 +583,7 @@
 - `kxed_core::database::database_identity` 返回连接当前所在库的身份（PostgreSQL 库名、MySQL 与 TiDB 库名、SQLite 主库文件），SeaORM plugin 的池身份校验、Session 与 Auth 的内存库判定共用这一种查询。
 - `kxed::testing::TestApp::submissions::<T>()` 与 `emitted::<E>()` 按顺序返回 `start` 之后本进程准入成功的 Task 提交与发布成功的 Event，被拒的提交与发布不在记录里；`.within(&txn)` 的提交与发布在事务提交、本进程领取执行之后才出现，回滚的不出现；Task 与订阅者照常执行，只断言提交时覆盖 `tasks.execution.enabled = false`。`kxed-task` 与 `kxed-event` 的 `testing` feature 提供对应的记录钩子，facade 的 `testing` feature 打开它们。
 - `TestApp::wait_until(what, f)`：以 `EVENT_LIMIT` 为上限等待 `submissions`、`emitted` 等记录满足条件。
+- `TestApp::broadcasts::<E>(topic)` 与 `pushes::<E>(uid)` 按投递顺序返回 `start` 之后本进程经 `ctx.broadcast`、`ctx.push` 投递成功的 `E`；没有连接加入 topic、对方离线时照常记录，被拒的不在内，测试不必先建 WebSocket。
 - `kxed::testing`：`TestApp::post_json` 等 JSON 请求返回带断言的 `TestResponse`（`assert_status`、`assert_json`、`assert_json_path`、`assert_error_code`、`assert_header`、`json_redacted`）；`acting_as`、`acting_as_on`、`with_token`、`session_client` 返回带身份的 `TestClient`；`submissions::<T>()` 记录优先级、执行时刻、幂等键、截止、互斥键与唯一键，配套 `assert_submitted`、`assert_submitted_times`、`assert_nothing_submitted`；`tasks()` 返回运行中应用的 `TaskService`。
 - 服务进程启动后扫描 `kxed.event.durable` 死信，本 binary 找不回订阅者时按（订阅者, Event）分组告警，新增 gauge `kxed_event_durable_handler_missing`，见 [SPEC 的 durable 投递记录](docs/SPEC.md)。
 - `ctx.tasks()?`（`AppCtxTasks`）、`ctx.livecell()?`（`AppCtxLivecell`）与 `ctx.authorization()?`（`AppCtxAuthorization`）访问器，取代 `ctx.require_state::<TaskService | LivecellRuntime | AuthorizationService>()`；`TaskService::maintenance_updates()`。
@@ -748,7 +749,7 @@
 
 ### 修复
 
-- `templates.autoreload` 改为每次渲染前复查模板目录，不再依赖文件系统事件：macOS 上主机负载高时 FSEvents 延迟送达，保存的模板曾要等几十秒才生效，现在下一次渲染就生效。复查对每个文件取一次元数据，长度与修改时间都没变、上次读内容时已静止 2 秒以上的文件不再读内容，同一时间戳刻度内的同长度改写仍看得出来。见 [templates README](plugins/templates/README.md#config)。
+- `templates.autoreload` 改为由后台线程每 250ms 复查模板目录，不再依赖文件系统事件：macOS 上主机负载高时 FSEvents 延迟送达，保存的模板曾要等几十秒才生效，现在至多一个复查间隔后的渲染就生效。复查不在 tokio worker 上、不占渲染锁，渲染只比较指纹；start 先建一次 `Environment`（`with_env` 在 start 里执行第一次）并写一条 warn 提示只用于开发。复查对每个文件取一次元数据，长度与修改时间都没变、上次读内容时已静止 2 秒以上的文件不再读内容，同一时间戳刻度内的同长度改写仍看得出来。见 [templates README](plugins/templates/README.md#config)。
 - `with_accounts()` 账户表的 TOTP 密钥直接用 `app.key` 加密，却没有重新加密的入口：照 crypto 的轮换步骤删掉旧 key 后，启用了 TOTP 的账户在登录第二步一律 503，只能逐个 `auth totp reset`。现在本人通过第二因素时密钥按当前 key 写回，新增 `auth totp rekey`（`SeaOrmAccounts::rekey_totp`，返回 `TotpRekey`）把其余账户一并重新加密，输出 `unreadable 0` 后再删旧 key。见 [crypto 的轮换](crates/core/src/crypto/README.md#轮换)。
 - 部署文档的备份范围表补上 `with_accounts()` 的 `kxed_users`、`kxed_user_recovery_codes` 与 `NotifyPlugin` 的三张表。见 [备份范围](deploy/README.md#备份范围)。
 - `AuthPlugin::with_accounts()` 的账户表：库冻结或连接黑洞时池里的空闲连接不报错，登录、注册、改密、停用与第二因素的读写一直等回包，HTTP 请求只能等到 handler 期限的 504。现在每次读写受缺省 guard 的 `auth.stateful.operation_timeout` 约束，超时按存储不可用返回 503，计入 `kxed_auth_unavailable_total{cause="store_timeout"}`。见 [AUTH 配置](docs/AUTH.md)。
@@ -817,7 +818,6 @@
 - Livecell：owner 在 drain 中回收远端 attachment 后，经非 owner 代理的 WebSocket 在 recovery 开启时不再直接断开，而是推一条 `unavailable` remount 信号并保持连接，之后的帧不再转发、回显 `event_id` 的 `unavailable` 信号，与 [LIVECELL 第 8.3 节](docs/LIVECELL.md) 的优雅下线合同一致；recovery 关闭时仍断开。由 `cargo xtask fly-cluster` 的 owner SIGTERM 场景发现。
 - 依赖：rustls 从 0.23.45 升到 0.23.46，修复 RUSTSEC-2026-0346 至 RUSTSEC-2026-0349，根 `Cargo.lock` 与 `fuzz/Cargo.lock` 同步。应用自己的 `Cargo.lock` 不随 kxed 的锁更新：经 git 依赖使用 kxed 的应用运行 `cargo update -p rustls` 后用 `cargo audit` 核对，步骤见 [SECURITY.md](SECURITY.md)。
 - `Cache::once`：撤销处理中标记与清掉过期残留原来先读再删，两步之间键若换成另一个进程刚写的标记，会被一并删掉，同一份投递可能处理两次。现在两处都按读到的值比较后删除，Redis 后端用一个 Lua 脚本完成，进程内后端用 Moka 的按 key 计算。
-- Templates：`templates.autoreload = true` 时，模板目录的监听原来在第一次渲染时才注册，start 返回 ready 时目录还没有被监听。现在 start 先建一次 `Environment` 并注册监听，`with_env` 在 start 里执行第一次。
 
 ### 仓库
 

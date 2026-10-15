@@ -81,9 +81,14 @@ const AUTORELOAD_FEATURE: &str = "templates: templates.autoreload = true needs t
 
 #[cfg(feature = "autoreload")]
 fn reloading(dir: PathBuf, setup: Option<EnvSetup>) -> PluginResult<Templates> {
-    Templates::reloading(dir, setup).map_err(|error| {
-        PluginError::message(format!("templates: autoreload environment: {error:#}"))
-    })
+    let templates = Templates::reloading(dir, setup).map_err(|error| {
+        PluginError::message(format!("templates: autoreload environment: {error}"))
+    })?;
+    tracing::warn!(
+        recheck = ?crate::fingerprint::RECHECK,
+        "templates.autoreload is on: a background thread rescans the template directory at every recheck interval and renders run one at a time; use it only in development"
+    );
+    Ok(templates)
 }
 
 #[cfg(not(feature = "autoreload"))]

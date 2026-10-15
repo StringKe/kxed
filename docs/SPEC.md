@@ -144,7 +144,8 @@ kxed 不是以下产品：
 | PostgreSQL `LISTEN`/`NOTIFY` | 不做集成 | kxed 进程之间的通知用 Event，需要可靠处理时写 `durable`；要收库外程序发出的 `NOTIFY` 时自写 Plugin，在 `start` 里用 sqlx 的 `PgListener` 连库并 `listen` 频道，后台循环在 `drain` 时退出，`sqlx` 取与 `Cargo.lock` 同版本 |
 | 响应后执行（Laravel `defer`） | 不做 | handler 里 `ctx.submit(task).await?` 后直接返回，Task 在响应之外执行，持久存储下进程退出也不丢 |
 | 快照测试（insta） | 不内置 | 测试直接依赖 `insta` 并打开它的 json 支持，`TestResponse::json_redacted(&["/id"])` 把每次不同的字段换成 `"[redacted]"` 后交给 `insta::assert_json_snapshot!` |
-| 通用替身（Laravel `Mail::fake`、`Bus::fake`） | 不做。框架没有 Mail 与 Bus 抽象，出站 HTTP 另有 `HttpFake`，Task 提交与 Event 发布在 `TestApp` 里另有记录 | 外部依赖写成 trait，生产与测试分别 `App::provide` 真实实现与记录调用的替身（`Arc<dyn Mailer>`），handler 用 `ctx.require_state::<Arc<dyn Mailer>>()?` 取 |
+| 通用替身（Laravel `Mail::fake`、`Bus::fake`） | 不做。框架没有 Mail 与 Bus 抽象，出站 HTTP 另有 `HttpFake`，Task 提交、Event 发布与 broadcast、push 在 `TestApp` 里另有记录（`submissions`、`emitted`、`broadcasts`、`pushes`） | 外部依赖写成 trait，生产与测试分别 `App::provide` 真实实现与记录调用的替身（`Arc<dyn Mailer>`），handler 用 `ctx.require_state::<Arc<dyn Mailer>>()?` 取 |
+| 拨动测试时钟触发延迟 Task 与 Cron（Laravel `travel`） | 不做。`TestClock` 只改进程内的应用时间，Task 存储在 SQL 里用同一个时间表达式判断到期与租约，跟随前移会让执行中记录的租约一起过期 | Cron 用 `app.tasks()?.trigger_cron(id)` 立即触发；延迟 Task 用 `app.perform(task)` 执行，执行时刻断言 `Submission::run_at`，见 [Task 的测试](guide/04-tasks.md#测试) |
 | session 闪存（Laravel `session()->flash`） | 不做 | 写入时 `session.insert("flash", message).await?`，下一次请求用 `session.remove::<String>("flash").await?` 读出即删除 |
 | 开发期改代码自动重启 | 不做 | 用 bacon 或 watchexec 监听源码变化，变化后重新执行 `cargo run` |
 | 提交处按配置改队列（Laravel `Queue::route`） | 不做。队列只由声明决定 | 队列写在声明上 `#[task(queue = "..")]`；同一份工作要进不同队列时声明两个 Task 类型，`run` 调用同一个函数 |
@@ -153,6 +154,7 @@ kxed 不是以下产品：
 | 加密配置文件（Rails credentials、Laravel `env:encrypt`） | 不做 | 密钥经 `KXED__*` 环境变量或部署平台的 secret 注入，不进仓库；需要加密存放时用 Kubernetes Secret、SOPS 等在部署时解密 |
 | 向量检索（pgvector） | 不做。`search` 只做全文检索与聚合 | 向量列与相似度查询写 SeaORM 的原生 SQL，或用 Search 的只读原生 SQL |
 | 多个具名对象存储（Laravel `Storage::disk`） | 不做。一个应用只有一份 `ObjectStores`，不分具名 disk | 公开与私有对象用 key 前缀区分（`public/..`、`private/..`），私有对象的路由先授权再 `download` 或签 `signed_url`；需要独立 bucket 时另建 `ObjectStores` 放进自己的 AppState 类型，见 [公开与私有对象](../plugins/object-store/README.md#公开与私有对象) |
+| 缓存按标签批量失效（Laravel `Cache::tags`） | 不做。`Cache` 句柄按 key 读写，没有标签索引 | 组的代次写进 key 前缀：`increment("gen:account:7", 0, ttl)` 读出代次，整组失效时 `increment("gen:account:7", 1, ttl)`，旧代 key 按各自期限过期，见 [`Cache` 句柄](../plugins/cache/README.md#cache-句柄) |
 | 多存储复制（Rails Active Storage mirror） | 不做。`ObjectStorePlugin` 只连一个存储 | 写入后提交一个带死信的 Task，从主存储读出写进备份存储；或用存储服务自带的跨区域复制 |
 | 浏览器端到端测试（Laravel Dusk） | 不做。仓库的 Livecell 浏览器回归只在 gate 内部运行，不作为应用的测试工具 | HTTP 与 JSON 行为用 `testing` feature 的 `TestApp`，页面流程用 Playwright 等工具对起好的应用运行 |
 | HTTP Basic 认证 | 不做。`auth` 不把 `Basic` 头当凭据 | 内部工具要 Basic 时在路由组上加 `kxed::axum::middleware::from_fn`，用常量时间比较（`subtle` crate）核对用户名与密码，不符时返回 401 并带 `WWW-Authenticate: Basic` |
@@ -668,12 +670,13 @@ CSRF 有两层：SecurityPlugin 的无状态判定（上表）覆盖全部非安
 - `with_token(token)`：带给定 bearer。
 - `session_client()`：保存 cookie，并给每个请求补同源 `Origin`。
 
-`submissions::<T>()` 返回带 `priority`、`run_at`、`key`、`deadline`、`exclusive`、`unique` 的 `Submission<T>`，其中 `run_at` 按应用时间记录。`assert_submitted`、`assert_submitted_times`、`assert_nothing_submitted` 失败时按 JSON 列出实际记录。`tasks()?` 返回本进程的 `TaskService`，与 handler 里的 `ctx.tasks()?` 是同一个方法。`drain_tasks()` 等到积压里没有排队与执行中的记录；`perform(task)` 提交一个 Task 并返回结局，两者上限都是 `EVENT_LIMIT`。`clock()` 返回 `TestClock`。
+`submissions::<T>()` 返回带 `priority`、`run_at`、`key`、`deadline`、`exclusive`、`unique` 的 `Submission<T>`，其中 `run_at` 按应用时间记录。`assert_submitted`、`assert_submitted_times`、`assert_nothing_submitted` 失败时按 JSON 列出实际记录。`tasks()?` 返回本进程的 `TaskService`，与 handler 里的 `ctx.tasks()?` 是同一个方法。`drain_tasks()` 等到积压里没有排队与执行中的记录；`perform(task)` 提交一个 Task 并返回结局，两者上限都是 `EVENT_LIMIT`。`broadcasts::<E>(topic)` 与 `pushes::<E>(uid)` 返回 `start` 之后本进程经 `ctx.broadcast`、`ctx.push` 投递成功的 `E`，按投递顺序；没有连接加入 topic、对方离线时照常记录，被拒的不在内。`clock()` 返回 `TestClock`。
 
 `TestClock` 控制 `kxed_core::clock::now()`（handler 里是 `ctx.now()`）：
 
 - 按它判断：签名过期，认证记录与身份过期，进程内限流（handler 的 `RateLimiter` 与分档限流），Task 提交的 `.at`/`.deadline` 换算。
 - 仍按各自时钟判断：Task 存储的到期，Cron occurrence，Redis 与全局限流，JWT `exp`，`SessionPlugin` 会话过期，tokio 定时器。
+- Task 与 Cron 不跟随 `TestClock`：SQL 存储在同一个 SQL 时间表达式（SQLite 的 `unixepoch('subsec')`）上同时判断到期、租约与保留期，让它跟随前移会把执行中记录的租约一起判为过期，测试里的接管与部署不同。Cron 用 `tasks()?.trigger_cron(id)` 立即触发，延迟 Task 用 `perform(task)` 执行逻辑、用 `Submission::run_at` 断言执行时刻。
 
 `TestWs` 有 `send_json`、`recv_json`、`assert_receive_json`、`assert_no_frame`。
 

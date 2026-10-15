@@ -38,6 +38,8 @@ pub use socket::{TestTcp, TestUdp};
 pub use tasks::Submission;
 pub use ws::{TestWs, TestWsError};
 
+pub(crate) use record::{record_broadcast, record_push};
+
 use crate::app::Running;
 use crate::runtime::RuntimeConfig;
 use crate::{App, Result};
@@ -95,6 +97,22 @@ impl TestApp {
     /// 带 `.within(..)` 的发布在事务提交、本进程执行提交后派发之后才出现；回滚的与关掉 `tasks.execution.enabled` 时都不出现。
     pub fn emitted<E: kxed_event::Event + serde::de::DeserializeOwned>(&self) -> Vec<E> {
         self.record.emitted::<E>()
+    }
+
+    /// `start` 返回之后本进程经 `ctx.broadcast(topic, ..)` 投出的 `E`，按投递顺序；没有连接加入 topic 时照常记录，被拒的不在内。
+    pub fn broadcasts<E: kxed_event::Event + serde::de::DeserializeOwned>(
+        &self,
+        topic: &str,
+    ) -> Vec<E> {
+        self.record.broadcasts::<E>(topic)
+    }
+
+    /// `start` 返回之后本进程经 `ctx.push(uid, ..)` 推给这个 uid 的 `E`，按推送顺序；对方离线（`Ok(false)`）也记录，被拒的不在内。
+    pub fn pushes<E: kxed_event::Event + serde::de::DeserializeOwned>(
+        &self,
+        uid: impl Into<kxed_fabric::Uid>,
+    ) -> Vec<E> {
+        self.record.pushes::<E>(uid.into())
     }
 
     /// 等到 `done` 返回 true，上限 `EVENT_LIMIT`，超时 panic 并写出 `what`；`.within(..)` 的记录在提交与领取之后才出现，断言前用它等。
