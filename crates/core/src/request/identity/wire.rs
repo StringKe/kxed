@@ -1,5 +1,5 @@
-//! `Identity` 的序列化形状。认证会话是凭据，写进 Task 存储会让读到存储的人冒用登录；到期时刻只服务长连接复查，
-//! 两者都不序列化。读回只经 [`TaskIdentity`]，且只在 Task 与 Resident 的 payload 解码里成立：请求体里的身份是
+//! `Identity` 的序列化形状。认证会话是凭据，写进 Task 存储会让读到存储的人冒用登录；凭据标识与到期时刻只服务
+//! 进程内的确认绑定与长连接复查，三者都不序列化。读回只经 [`TaskIdentity`]，且只在 Task 与 Resident 的 payload 解码里成立：请求体里的身份是
 //! 客户端自报的，含它的 `Json<..>`、`Form<..>` 在解码时失败，不会被交给 `authorize_as`。
 
 use super::{GuardName, Identity, IdentityError};
@@ -70,10 +70,11 @@ impl Serialize for Identity {
 pub struct TaskIdentity(Identity);
 
 impl Identity {
-    /// 去掉认证会话与到期时刻，得到可写进 Task payload 的身份。
+    /// 去掉认证会话、凭据标识与到期时刻，得到可写进 Task payload 的身份。
     pub fn for_task(&self) -> TaskIdentity {
         let mut identity = self.clone();
         identity.auth_session = None;
+        identity.credential_id = None;
         identity.expires_at = None;
         TaskIdentity(identity)
     }
@@ -132,6 +133,8 @@ mod tests {
         let request = signed_in()
             .with_auth_session("confidential-session-token")
             .unwrap()
+            .with_credential_id("jwt-7")
+            .unwrap()
             .with_expires_at(SystemTime::UNIX_EPOCH + Duration::from_secs(60));
         let payload = serde_json::to_string(&request.for_task()).unwrap();
         assert!(!payload.contains("confidential-session-token"), "{payload}");
@@ -141,6 +144,7 @@ mod tests {
         assert_eq!(*restored, signed_in());
         assert_eq!(restored.metadata("region"), Some("eu"));
         assert_eq!(restored.auth_session(), None);
+        assert_eq!(restored.credential_id(), None);
         assert_eq!(restored.expires_at(), None);
         assert_eq!(request.for_task(), restored);
     }

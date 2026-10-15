@@ -114,7 +114,16 @@ impl JwtVerifier {
             }
             None => None,
         };
-        let identity = self.identity.build_identity(&key.guard, data.claims)?;
+        let jti = data
+            .claims
+            .get("jti")
+            .and_then(Value::as_str)
+            .map(str::to_owned);
+        let mut identity = self.identity.build_identity(&key.guard, data.claims)?;
+        // 非字符串、空或超长的 jti 不拒绝这张 JWT，确认密码退回按到期时刻绑定。
+        if let Some(bound) = jti.and_then(|jti| identity.clone().with_credential_id(jti).ok()) {
+            identity = bound;
+        }
         Ok(Arc::new(match expires_at {
             Some(expires_at) => identity.with_expires_at(expires_at),
             None => identity,

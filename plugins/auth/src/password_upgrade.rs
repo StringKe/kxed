@@ -17,6 +17,7 @@ pub enum PasswordCheck {
 }
 
 impl PasswordCheck {
+    /// 只回答密码对不对，丢掉 `Rehashed` 的新哈希；账户存在表里时 match 三种结果，以旧哈希为条件写回新哈希。
     pub fn is_valid(&self) -> bool {
         !matches!(self, Self::Invalid)
     }

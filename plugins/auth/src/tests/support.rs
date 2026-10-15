@@ -131,6 +131,7 @@ pub(super) async fn boot_with(
         .route("/identities", get(identities))
         .route("/private/login", get(who))
         .route("/private/expiry", get(expiry))
+        .route("/private/credential", get(credential))
         .route("/files/{name}", get(file));
     let (router, websocket) = sealed
         .apply(PublicHttpGraphs::new(routes, None))
@@ -226,6 +227,13 @@ async fn expiry(context: RequestContext) -> String {
             let since = expires_at.duration_since(std::time::UNIX_EPOCH).unwrap();
             since.as_secs().to_string()
         })
+}
+
+async fn credential(context: RequestContext) -> String {
+    context
+        .identity()
+        .and_then(|identity| identity.credential_id().map(str::to_owned))
+        .unwrap_or_default()
 }
 
 async fn file(Path(name): Path<String>, context: RequestContext) -> String {

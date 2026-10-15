@@ -169,7 +169,7 @@ App::new()
 
 判定在 `AppCtxAccess` 上，`AppCtx`、`Ws`、`TaskCtx` 与 `ResidentCtx` 写法相同：WebSocket 连接上每次判定都按认证记录复查身份，撤销之后返回 401。Task 与 Resident 不带发起方的请求，`authorize` 返回 401、`can` 返回 false；要在后台判定时，发起方把 `identity.for_task()` 得到的 `TaskIdentity` 作为字段放进 Task payload，Task 里写 `ctx.authorize_as(&self.who, action, &resource)`、`can_as`、`inspect_as`（`TaskIdentity` 按 `&Identity` 解引用，对应 Laravel 的 `Gate::forUser`），角色与权限向该身份所属 guard 的 `GuardAccess` 读取，不复查登出与撤销。
 
-`Identity` 只实现 `Serialize`，读回只经 `TaskIdentity`：两者都序列化 guard、subject、tenant、scheme 与 metadata，认证会话是凭据、到期时刻只用于长连接复查，两者都不写进 payload；`TaskIdentity` 反序列化按构造时的长度与数量上限校验，超限或带未知字段时失败。请求体里的身份是客户端自报的，`Json<..>` 里写 `Identity` 编译不过；`TaskIdentity` 只在框架解 Task 与 Resident 的 payload（Task 输入、Resident 消息与调用）时能反序列化，请求体、Event payload 与应用自己的解码里遇到它都解码失败，兼作请求体的 Task 结构体因此在第一个请求上就被拒绝，不会把自报身份交给 `authorize_as`。完整片段见 [对象级授权教程](guide/13-auth.md#对象级授权)。Livecell 页面与 Fly 用 `LivecellAppCtx::authorize(viewer, action, &resource)`、`can` 与 `record_access(viewer, &record)`，viewer 换回身份后走同一个 Policy。Policy 只判定已经取出的对象，列表与总数的租户和行级条件仍写在查询里。
+`Identity` 只实现 `Serialize`，读回只经 `TaskIdentity`：两者都序列化 guard、subject、tenant、scheme 与 metadata，认证会话是凭据，凭据标识（JWT 的 `jti`）只用于确认密码的绑定，到期时刻只用于长连接复查，三者都不写进 payload；`TaskIdentity` 反序列化按构造时的长度与数量上限校验，超限或带未知字段时失败。请求体里的身份是客户端自报的，`Json<..>` 里写 `Identity` 编译不过；`TaskIdentity` 只在框架解 Task 与 Resident 的 payload（Task 输入、Resident 消息与调用）时能反序列化，请求体、Event payload 与应用自己的解码里遇到它都解码失败，兼作请求体的 Task 结构体因此在第一个请求上就被拒绝，不会把自报身份交给 `authorize_as`。完整片段见 [对象级授权教程](guide/13-auth.md#对象级授权)。Livecell 页面与 Fly 用 `LivecellAppCtx::authorize(viewer, action, &resource)`、`can` 与 `record_access(viewer, &record)`，viewer 换回身份后走同一个 Policy。Policy 只判定已经取出的对象，列表与总数的租户和行级条件仍写在查询里。
 
 ### 授权入口对照
 
@@ -441,7 +441,7 @@ challenge 带签发时的安全戳，`verify` 先与账户当前的戳比对，�
 
 非 Fly 应用的 TOTP 启用确认经 `ctx.totp_setup()?.confirm`，与登录第二步按同一个 guard 加 subject 计 `SECOND_FACTOR_QUOTA`，满足上面「同一份每账户失败计数」。改密、停用两步验证与重新生成恢复码要先确认密码：路由挂 `require_recent_auth(max_age)`，确认入口经 `ctx.recent_auth()?.confirm(&identity, password, stored)` 重新校验密码，按 guard 加 subject 计 `PASSWORD_CONFIRMATION_QUOTA`（每账户 300 秒 5 次，与第二因素的计数分开，确认成功只清零它自己）。
 
-确认 token 由 `app.key` 签名、不进认证存储，绑定 guard、subject 与这次登录。token 与 cookie session 身份绑的是认证记录，撤销认证记录后身份先失效，token 随之没用；JWT 身份绑定 JWT 的到期时刻，换一张到期时刻不同的 JWT 就过不了校验，JWT 本身不可撤销，所以确认要到 JWT 过期或超过 `max_age` 才失效；两者都没有的身份 `confirm` 返回 500 `password_confirmation_unbound`。layer 先读请求头 `x-password-confirmation`，没有时读 session 的 `RECENT_AUTH_SESSION_KEY`，写法见 [auth README](../plugins/auth/README.md#确认密码)。
+确认 token 由 `app.key` 签名、不进认证存储，绑定 guard、subject 与这次登录。token 与 cookie session 身份绑的是认证记录，撤销认证记录后身份先失效，token 随之没用；JWT 身份带非空字符串 `jti`（不超过 256 字节）时绑定 `jti`，否则绑定 JWT 的到期时刻（整秒），换一张 `jti` 或到期时刻不同的 JWT 就过不了校验；没有 `jti` 时同一账户同一秒签发、TTL 相同的两张 JWT 无法区分。JWT 本身不可撤销，所以确认要到 JWT 过期或超过 `max_age` 才失效；认证记录、`jti` 与到期时刻都没有的身份 `confirm` 返回 500 `password_confirmation_unbound`。layer 先读请求头 `x-password-confirmation`，没有时读 session 的 `RECENT_AUTH_SESSION_KEY`，写法见 [auth README](../plugins/auth/README.md#确认密码)。
 
 登录用 `PasswordVerifier::verify_and_upgrade`，返回 `Rehashed` 时应用以旧哈希为条件写回新哈希，写法见 [auth README](../plugins/auth/README.md#登录时升级哈希)；Fly 的 `SeaOrmAccountService` 在登录成功时自己写回。
 

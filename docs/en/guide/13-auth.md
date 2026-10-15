@@ -264,7 +264,7 @@ reports
 
 On sign-up and password change, generate the password hash with `PasswordVerifier::hash`: `ctx.passwords()?.hash(SecretString::from(password)).await?` returns the PHC string with the `auth.password.hash_*` parameters, computed on a managed blocking task. With cookie login (`AuthSessions::login`), pass the login form's "remember me" checkbox as `LoginOptions { remember, ..LoginOptions::default() }`; the auth record and the cookie then last `auth.stateful.remember_lifetime`. Token issuance does not accept it.
 
-When the password is right but the stored hash uses parameters other than `auth.password.hash_*`, `verify_and_upgrade` returns `PasswordCheck::Rehashed(new_hash)`: a real application writes it back to the account row on the condition that the old hash is still stored, so after a change of hash parameters old accounts move to the new ones at their next login. The accounts in this chapter are constants, so `login` only looks at `is_valid()`.
+When the password is right but the stored hash uses parameters other than `auth.password.hash_*`, `verify_and_upgrade` returns `PasswordCheck::Rehashed(new_hash)`: a real application writes it back to the account row on the condition that the old hash is still stored, so after a change of hash parameters old accounts move to the new ones at their next login. The accounts in this chapter are constants, so `login` only looks at `is_valid()`; `is_valid()` drops the new hash, so when accounts live in a table, match `Rehashed` and write it back as shown in [upgrading hashes at login in the auth README](../../../plugins/auth/README.md#登录时升级哈希).
 
 ## Password confirmation and two-factor setup
 

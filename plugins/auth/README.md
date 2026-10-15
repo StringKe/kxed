@@ -12,6 +12,19 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 
 `AuthPlugin` 在 `HttpStage::Authentication` 安装 middleware，在 `AppState` 发布 `PasswordVerifier`，配置 store 时同时发布 `AuthSessions`。handler、Task 与命令里用 `AppCtxAuth`（经 `kxed::prelude` 匿名引入）取它们：`ctx.passwords()?` 与 `ctx.auth_sessions()?`，没有注册 `AuthPlugin` 时返回 500 `state_missing`。`kxed::plugins::auth` 是同一 package 的 re-export。
 
+全部名字平铺在 crate 根，`use` 只有一条路径。按用途分组如下，写 handler 只用到前两行，其余在自实现存储、账户或两步验证时才用：
+
+| 用途 | 名字 |
+|---|---|
+| 接入与登录 | `AuthPlugin`、`AppCtxAuth`、`AuthSessions`、`AuthPrincipal`、`LoginOptions`、`RevokeScope`、`IssuedToken`、`AuthError` |
+| 密码 | `PasswordVerifier`、`PasswordCheck`、`PasswordVerifyError` |
+| 账户校验与存储 | `AuthSessionValidator`、`StoredAuthSession`、`AuthSessionInfo`、`TokenScope`、`AuthStore`、`SharedAuthStore`、`MemoryAuthStore`，SQL feature 下的 `SqlAuthStore` |
+| 账户表（SQL feature） | `SeaOrmAccounts`、`AccountLogin`、`users`、`user_recovery_codes`、`MIN_PASSWORD_CHARS` |
+| 确认密码 | `RecentAuth`、`require_recent_auth`、`RequireRecentAuth`、`RECENT_AUTH_HEADER`、`RECENT_AUTH_SESSION_KEY`、`RECENT_AUTH_TTL`、`PASSWORD_CONFIRMATION_QUOTA` |
+| TOTP 管理 | `TotpSetup`、`TotpAccounts`、`TotpEnrollment`、`TOTP_SETUP_TTL`、`RECOVERY_CODE_COUNT` |
+| 两步登录 | `TwoFactorLogin`、`PendingLogin`、`SecondFactorAccounts`、`StoredTotp`、`TotpSecret`、`TotpError`、`recovery_codes`、`hash_recovery_code`、`verify_recovery_code` |
+| 配置与观测 | `AuthConfig`、`AuthGuardConfig`、`PasswordConfig`、`JwtConfig`、`AuthPolicy`、`AuthMetrics`、`AuthAudit` 等，完整清单见 [SPEC 模块表](../../docs/SPEC.md) |
+
 ## 接入业务认证
 
 框架不根据进程数量切换存储，各实例连同一个共享数据库就共享登录态。SQL 存储支持 PostgreSQL、MySQL、TiDB（自建；TiDB Cloud 已实现，真实环境验证 UNKNOWN，见 [已知问题](../../docs/KNOWN-ISSUES.md#缺少验证证据)）与 SQLite；SQLite 开启 `storage-sqlite`，MySQL 与 TiDB 都开启 `storage-mysql`。TiDB Cloud 连接串需带 `ssl-mode=VERIFY_IDENTITY`。
@@ -201,7 +214,7 @@ fn account_routes() -> Router {
 
 客户端把确认 token 放进请求头 `x-password-confirmation`（`RECENT_AUTH_HEADER`）。layer 在确认时刻距今不到 `max_age` 时放行，token 自身最长 3 小时（`RECENT_AUTH_TTL`，与 Laravel 缺省的 `password_timeout` 相同）。没有身份 401，确认缺失、被改、过期或属于别的登录 403 `reauthentication_required`，客户端据此弹出密码确认。token 由 `app.key` 签名，不写认证存储，多进程配同一把 `app.key` 即可。
 
-token 绑定 guard、subject 与这次登录：token 与 cookie session 身份绑定认证记录，同一账户的另一次登录、别的账户与别的 guard 都用不了它，登出或撤销后身份本身失效，token 随之没用。JWT 没有认证记录，绑定这张 JWT 的到期时刻：到期时刻不同的另一张 JWT 用不了它，但 JWT 不能撤销，token 在 JWT 到期或 `max_age` 之前一直有效。身份既没有认证记录也没有到期时刻（例如关掉 `auth.jwt.require_expiration` 后不带 `exp` 的 JWT）时 `confirm` 返回 500 `password_confirmation_unbound`，不签发只绑 subject 的 token。
+token 绑定 guard、subject 与这次登录：token 与 cookie session 身份绑定认证记录，同一账户的另一次登录、别的账户与别的 guard 都用不了它，登出或撤销后身份本身失效，token 随之没用。JWT 没有认证记录，带非空字符串 `jti`（不超过 256 字节）时绑定 `jti`，否则绑定这张 JWT 的到期时刻（整秒）：`jti` 或到期时刻不同的另一张 JWT 用不了它；没有 `jti` 时，同一账户在同一秒签发、TTL 相同的两张 JWT 无法区分，需要区分多端登录的发行方应签发 `jti`。JWT 不能撤销，token 在 JWT 到期或 `max_age` 之前一直有效。身份既没有认证记录也没有 `jti` 与到期时刻（例如关掉 `auth.jwt.require_expiration` 后不带 `exp` 与 `jti` 的 JWT）时 `confirm` 返回 500 `password_confirmation_unbound`，不签发只绑 subject 的 token。
 
 服务端渲染的表单应用发不了自定义请求头：注册了 `SessionPlugin`（auth 的 `session` feature）时，layer 在请求头缺失时读 session 里 `RECENT_AUTH_SESSION_KEY` 的值，确认入口把 token 存进去即可：
 

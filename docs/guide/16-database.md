@@ -252,6 +252,8 @@ async fn main() -> kxed::Result<()> {
 
 `SeaOrmPlugin::migrate` 在发布连接之前执行 `Migrator`，迁移失败即启动失败。`/admin` 组里的三条写路由都经过 `require_role("editor")`，公开的读路由不经过它。工作目录里的 `notes.sqlite` 及其 `-wal`、`-shm` 文件加进 `.gitignore`。
 
+演示账户是常量，`login` 只取 `is_valid()`，这会丢掉 `Rehashed` 带回的新哈希；账户存在表里时 match `Rehashed` 写回，见 [auth README 的登录时升级哈希](../../plugins/auth/README.md#登录时升级哈希)。
+
 ## 验证
 
 从一个新的 `notes.sqlite` 开始。先确认写接口的三道关：没登录、登录了但不是编辑、请求体不合规，再由 alice 新建三条笔记：

@@ -136,6 +136,31 @@ async fn a_jwt_confirmation_is_bound_to_that_jwt_and_an_unbound_identity_is_refu
     manager.shutdown().await.unwrap();
 }
 
+/// 同一秒签发、TTL 相同的两张 JWT 到期时刻相同，带 `jti` 时仍各自需要确认。
+#[tokio::test]
+async fn a_jwt_with_a_jti_is_bound_to_its_jti_rather_than_its_expiry() {
+    let (mut manager, stored) = boot().await;
+    let auth = recent_auth(&manager);
+    let with_id = |jti: &str| jwt(4_000_000_000).with_credential_id(jti).unwrap();
+    let phone = with_id("phone");
+    let token = auth.confirm(&phone, password(), stored).await.unwrap();
+    auth.check(&phone, Some(&token), WINDOW).unwrap();
+    for other in [with_id("laptop"), jwt(4_000_000_000)] {
+        assert_eq!(
+            code_of(auth.check(&other, Some(&token), WINDOW)),
+            required(),
+            "{other:?}"
+        );
+    }
+    let session = identity("user", "7", "phone");
+    assert_eq!(
+        code_of(auth.check(&session, Some(&token), WINDOW)),
+        required(),
+        "a jti never matches an authentication record with the same text"
+    );
+    manager.shutdown().await.unwrap();
+}
+
 #[tokio::test]
 async fn wrong_passwords_count_per_account_and_a_confirmation_clears_them() {
     let (mut manager, stored) = boot().await;

@@ -252,6 +252,8 @@ async fn main() -> kxed::Result<()> {
 
 `SeaOrmPlugin::migrate` runs `Migrator` before publishing the connection, and a failed migration fails startup. The three write routes in the `/admin` group all pass through `require_role("editor")`; the public read routes do not. Add `notes.sqlite` in the working directory and its `-wal` and `-shm` files to `.gitignore`.
 
+The demo accounts are constants, so `login` only takes `is_valid()`, which drops the new hash a `Rehashed` carries; when accounts live in a table, match `Rehashed` and write it back, see [upgrading hashes at login in the auth README](../../../plugins/auth/README.md#登录时升级哈希).
+
 ## Verification
 
 Start from a fresh `notes.sqlite`. First check the three gates of the write endpoints: not signed in, signed in without the editor role, and an invalid request body. Then alice creates three notes:

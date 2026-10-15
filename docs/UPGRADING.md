@@ -6429,7 +6429,7 @@ use kxed_plugin_openapi::RouteDocs;
 
 | 改动 | 迁移 |
 |---|---|
-| `verify_or_placeholder(password, hash).await?` 返回 `bool` | 改为 `verify_and_upgrade(password, hash).await?`，返回 `PasswordCheck`；只要真假时取 `.is_valid()` |
+| `verify_or_placeholder(password, hash).await?` 返回 `bool` | 改为 `verify_and_upgrade(password, hash).await?`，返回 `PasswordCheck`；账户存在表里时 match 三种结果并写回 `Rehashed`（下一行），`.is_valid()` 丢掉新哈希，只用于不持久化的账户 |
 | 返回 `PasswordCheck::Rehashed(new_hash)` | 以旧哈希为条件写回：`UPDATE users SET password_hash = :new WHERE id = :id AND password_hash = :old` |
 
 ```bash
@@ -6445,24 +6445,27 @@ let matched = ctx.passwords()?.verify_or_placeholder(password, stored).await?;
 改后：
 
 ```rust
-let check = ctx.passwords()?.verify_and_upgrade(password, stored.clone()).await?;
-if let PasswordCheck::Rehashed(new_hash) = &check {
-    // 以 stored 为条件把 new_hash 写回账户行
-}
-let matched = check.is_valid();
+let matched = match ctx.passwords()?.verify_and_upgrade(password, stored.clone()).await? {
+    PasswordCheck::Invalid => false,
+    PasswordCheck::Valid => true,
+    PasswordCheck::Rehashed(new_hash) => {
+        // 以 stored 为条件把 new_hash 写回账户行
+        true
+    }
+};
 ```
 
 ## recent-auth-confirm-password
 
 引入提交：`1bbfd2d9`（2026-10-15）
 
-确认密码由 `RecentAuth::confirm` 自己校验密码并计数：原来 handler 先用 `verify` 校验、再调同步的 `confirm(&identity)`，校验与签发之间没有每账户失败计数，持有被盗会话的一方换来源就能继续猜密码。JWT 身份没有认证记录，原来的确认 token 只绑 guard 与 subject，同一账户的另一张 JWT 也能用；现在绑定 JWT 的到期时刻。
+确认密码由 `RecentAuth::confirm` 自己校验密码并计数：原来 handler 先用 `verify` 校验、再调同步的 `confirm(&identity)`，校验与签发之间没有每账户失败计数，持有被盗会话的一方换来源就能继续猜密码。JWT 身份没有认证记录，原来的确认 token 只绑 guard 与 subject，同一账户的另一张 JWT 也能用；现在绑定 JWT 的 `jti`，没有 `jti` 时绑定到期时刻（整秒），这时同一秒签发、TTL 相同的两张 JWT 无法区分。
 
 | 改动 | 迁移 |
 |---|---|
 | `confirm(&identity) -> Result<String, AppErr>` | 改为 `confirm(&identity, password, stored).await?`，`stored` 是账户行的密码哈希；删掉 handler 里自己的 `verify` 与 422 分支，密码不符由它返回 422 `password_invalid` |
 | 新的每账户计数 `PASSWORD_CONFIRMATION_QUOTA`（300 秒 5 次） | 满额 429 `rate_limited`；与两步登录用同一个限流器，集群里照 [second-factor-process-local](#second-factor-process-local) 注册 `SecurityPlugin` |
-| 既无认证记录也无到期时刻的身份（关掉 `auth.jwt.require_expiration` 后不带 `exp` 的 JWT）`confirm` 返回 500 `password_confirmation_unbound` | 给 JWT 带上 `exp`，或改用 token 与 cookie session 登录 |
+| 认证记录、`jti` 与到期时刻都没有的身份（关掉 `auth.jwt.require_expiration` 后不带 `exp` 与 `jti` 的 JWT）`confirm` 返回 500 `password_confirmation_unbound` | 给 JWT 带上 `exp` 或 `jti`，或改用 token 与 cookie session 登录 |
 | `RecentAuth::new(signer)` 改为 `RecentAuth::new(signer, limiter, passwords)` | 改用 `ctx.recent_auth()?` |
 | `ctx.totp_setup()?.confirm` 码不符由 422 `second_factor_invalid` 改为 422 `totp_code_invalid` | 客户端按 code 分支时改认新 code；登录第二步仍是 401 `second_factor_invalid` |
 | 表单应用 | 新常量 `RECENT_AUTH_SESSION_KEY`：确认入口把 token 存进 session，layer 在请求头缺失时读它 |

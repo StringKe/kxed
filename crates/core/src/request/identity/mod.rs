@@ -18,7 +18,7 @@ const MAX_SCHEME_BYTES: usize = 64;
 type MetadataEntry = (Arc<str>, Arc<str>);
 
 /// 认证身份。发起方用 [`Identity::for_task`] 把它放进 Task payload，Task 里交给 `ctx.authorize_as`；
-/// 序列化只带 guard、subject、tenant、scheme 与 metadata，认证会话与到期时刻不出进程，规则见 `wire` 模块。
+/// 序列化只带 guard、subject、tenant、scheme 与 metadata，认证会话、凭据标识与到期时刻不出进程，规则见 `wire` 模块。
 #[derive(Clone, PartialEq, Eq)]
 pub struct Identity {
     guard: GuardName,
@@ -27,6 +27,7 @@ pub struct Identity {
     scheme: Arc<str>,
     metadata: Arc<[MetadataEntry]>,
     auth_session: Option<Arc<str>>,
+    credential_id: Option<Arc<str>>,
     expires_at: Option<SystemTime>,
 }
 
@@ -47,6 +48,7 @@ impl Identity {
             scheme,
             metadata: Arc::from([]),
             auth_session: None,
+            credential_id: None,
             expires_at: None,
         })
     }
@@ -113,6 +115,18 @@ impl Identity {
         self.auth_session.as_deref()
     }
 
+    /// 自包含凭据自身的标识（如 JWT 的 `jti`），用来区分同一账户的两张凭据；它不是服务端记录，不触发存储复查。
+    pub fn with_credential_id(mut self, id: impl Into<Arc<str>>) -> Result<Self, IdentityError> {
+        let id = id.into();
+        validate_field("credential id", &id, MAX_IDENTITY_METADATA_VALUE_BYTES)?;
+        self.credential_id = Some(id);
+        Ok(self)
+    }
+
+    pub fn credential_id(&self) -> Option<&str> {
+        self.credential_id.as_deref()
+    }
+
     /// 自包含凭据（如 JWT）没有服务端认证记录，长连接只能按凭据自身的到期时刻复查。
     pub fn with_expires_at(mut self, expires_at: SystemTime) -> Self {
         self.expires_at = Some(expires_at);
@@ -155,6 +169,7 @@ impl std::fmt::Debug for Identity {
                 "auth_session",
                 &self.auth_session.as_ref().map(|_| "[REDACTED]"),
             )
+            .field("credential_id", &self.credential_id)
             .field("expires_at", &self.expires_at)
             .finish()
     }

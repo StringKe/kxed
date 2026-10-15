@@ -264,7 +264,7 @@ reports
 
 注册与改密时用 `PasswordVerifier::hash` 生成密码哈希：`ctx.passwords()?.hash(SecretString::from(password)).await?` 返回 PHC 字符串，参数取 `auth.password.hash_*`，运算在受管阻塞 task 里进行。改用 cookie 登录（`AuthSessions::login`）时，登录表单的「记住我」勾选传给 `LoginOptions { remember, ..LoginOptions::default() }`，认证记录与 cookie 的期限改取 `auth.stateful.remember_lifetime`；token 签发不接受它。
 
-密码正确而存储哈希的参数与 `auth.password.hash_*` 不同时，`verify_and_upgrade` 返回 `PasswordCheck::Rehashed(new_hash)`：真实应用以旧哈希为条件把它写回账户行，改过哈希参数后旧账户在下一次登录时升级。本篇的账户是常量，`login` 只看 `is_valid()`。
+密码正确而存储哈希的参数与 `auth.password.hash_*` 不同时，`verify_and_upgrade` 返回 `PasswordCheck::Rehashed(new_hash)`：真实应用以旧哈希为条件把它写回账户行，改过哈希参数后旧账户在下一次登录时升级。本篇的账户是常量，`login` 只看 `is_valid()`；`is_valid()` 丢掉新哈希，账户存在表里时要 match `Rehashed` 写回，写法见 [auth README 的登录时升级哈希](../../plugins/auth/README.md#登录时升级哈希)。
 
 ## 确认密码与两步验证设置
 

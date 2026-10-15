@@ -1,5 +1,5 @@
 //! 敏感操作前要求最近确认过密码，对应 Laravel 的 `password.confirm`。确认结果是 `app.key` 签名的 token，
-//! 绑定 guard、subject 与这次登录（认证记录，JWT 是到期时刻）；不写认证存储，各进程配同一把 `app.key` 即可。
+//! 绑定 guard、subject 与这次登录（认证记录，JWT 是 `jti` 或到期时刻）；不写认证存储，各进程配同一把 `app.key` 即可。
 
 use crate::PasswordVerifier;
 use axum::extract::Request;
@@ -39,17 +39,21 @@ struct Confirmation {
     confirmed_at: u64,
 }
 
-/// 区分同一账户两次登录的凭据：有认证记录时是记录 id；JWT 没有记录，取它的到期时刻。
+/// 区分同一账户两次登录的凭据：有认证记录时是记录 id；JWT 没有记录，取 `jti`，没有 `jti` 时取到期时刻（整秒）。
 #[derive(PartialEq, Serialize, Deserialize)]
 enum Credential {
     Session(String),
     Expires(u64),
+    Token(String),
 }
 
 impl Credential {
     fn of(identity: &Identity) -> Option<Self> {
         if let Some(session) = identity.auth_session() {
             return Some(Self::Session(session.to_owned()));
+        }
+        if let Some(id) = identity.credential_id() {
+            return Some(Self::Token(id.to_owned()));
         }
         let expires = identity.expires_at()?.duration_since(UNIX_EPOCH).ok()?;
         Some(Self::Expires(expires.as_secs()))
@@ -74,8 +78,8 @@ impl RecentAuth {
     }
 
     /// 重新校验当前账户的密码（`stored` 是账户行的哈希），通过后返回交给客户端的确认 token。按 guard 加 subject
-    /// 计 [`PASSWORD_CONFIRMATION_QUOTA`]，满额 429 `rate_limited`；密码不符 422 `password_invalid`。身份既没有认证记录
-    /// 也没有到期时刻时 500 `password_confirmation_unbound`，这样的 token 分不出同一账户的另一次登录。
+    /// 计 [`PASSWORD_CONFIRMATION_QUOTA`]，满额 429 `rate_limited`；密码不符 422 `password_invalid`。身份没有认证记录、
+    /// 凭据标识与到期时刻时 500 `password_confirmation_unbound`，这样的 token 分不出同一账户的另一次登录。
     pub async fn confirm(
         &self,
         identity: &Identity,
@@ -263,7 +267,7 @@ fn reauthentication_required() -> AppErr {
 }
 
 fn unbound() -> AppErr {
-    AppErr::internal("identity has neither an authentication record nor an expiry to bind a password confirmation to")
+    AppErr::internal("identity has no authentication record, credential id or expiry to bind a password confirmation to")
         .with_code("password_confirmation_unbound")
 }
 
