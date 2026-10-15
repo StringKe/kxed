@@ -4,14 +4,12 @@ use crate::TaskSpec;
 use std::time::{Duration, SystemTime};
 
 mod cron_identity;
-#[cfg(test)]
-mod declared_retry_tests;
 mod error;
 mod idempotency_key;
 mod priority;
 mod retry;
 #[cfg(test)]
-mod retry_delay_tests;
+mod tests;
 
 pub use error::TaskOptionsError;
 pub use idempotency_key::IdempotencyKey;

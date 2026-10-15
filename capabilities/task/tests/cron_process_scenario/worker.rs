@@ -12,7 +12,7 @@ use std::time::Duration;
 
 const HOST: &str = "KXED_TEST_TASK_WORKER_HOST";
 const DIRECTORY: &str = "KXED_TEST_TASK_WORKER_DIRECTORY";
-const SHUTDOWN_WINDOW: &str = "KXED_TEST_TASK_WORKER_SHUTDOWN_MILLIS";
+const SHUTDOWN_WINDOW: &str = "KXED_TEST_TASK_WORKER_SHUTDOWN_MS";
 /// 场景断言每个 occurrence 只执行一次，前提是在跑的租约不丢：共享 TiDB 在并发 DDL 下单条续租可编译 0.5s 以上，
 /// 超过 400ms 的 control_deadline；1.5s 租期只容得下约 1s 的连续未确认，这里留出约 3s。
 const WORKER_LEASE: Duration = Duration::from_millis(4500);

@@ -7,9 +7,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 #[cfg(all(feature = "storage-postgres", feature = "storage-mysql"))]
-mod blackhole_release;
-#[cfg(all(feature = "storage-postgres", feature = "storage-mysql"))]
 mod blackhole_server;
+#[cfg(all(feature = "storage-postgres", feature = "storage-mysql"))]
+mod blackholed;
 mod checkpoint;
 mod claim_admission;
 mod clock;

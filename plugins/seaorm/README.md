@@ -608,9 +608,9 @@ pub enum Relation {}
 ### 本地验证
 
 - SQLite 场景用 `cargo test --locked -p kxed-plugin-seaorm --features sqlite,migration,testing` 运行，其中 `tests/migrate_command/` 是 `migrate` 与 `db seed` 命令，`tests/dev_data/` 是分页与 `Factory`。
-- PostgreSQL、MySQL 与 TiDB 场景是 ignored 测试：把 `KXED_SEAORM_TEST_DATABASE_URL` 指向隔离测试库（本机测试库与变量见 [贡献指南](../../CONTRIBUTING.md#本地测试服务)），MySQL 与 TiDB 运行 `cargo test --locked -p kxed-plugin-seaorm --no-default-features --features mysql,migration,testing --lib --test audit -- --ignored`，PostgreSQL 把 feature 参数换成 `--features postgres,migration,testing`。`postgres` 是默认 feature，MySQL 系不关掉它时 PostgreSQL 专属用例会拿 MySQL URL 运行。
+- PostgreSQL、MySQL 与 TiDB 场景是 ignored 测试：把 `KXED_TEST_SEAORM_DATABASE_URL` 指向隔离测试库（本机测试库与变量见 [贡献指南](../../CONTRIBUTING.md#本地测试服务)），MySQL 与 TiDB 运行 `cargo test --locked -p kxed-plugin-seaorm --no-default-features --features mysql,migration,testing --lib --test audit -- --ignored`，PostgreSQL 把 feature 参数换成 `--features postgres,migration,testing`。`postgres` 是默认 feature，MySQL 系不关掉它时 PostgreSQL 专属用例会拿 MySQL URL 运行。
 - `--lib` 带上归还检查、探测、启动取消、语句期限与并发迁移的真实库用例；`testing` feature 带上 `src/testing/` 里 `TestDatabase` 的隔离与删除、独立库上的 keyset 翻页与 `fresh`，这时 URL 的用户要有建库权限。
-- 设置 `KXED_SEAORM_TEST_DIALECT`（`Postgres`、`MySql` 或 `TiDb`）时测试先断言 `dialect` 检测结果与之相同。测试会删除并重建 `kxed_audit_posts`、`kxed_audit_tickets`、`kxed_audit_notes` 与 `kxed_audit_legacy`。
+- 设置 `KXED_TEST_SEAORM_DIALECT`（`Postgres`、`MySql` 或 `TiDb`）时测试先断言 `dialect` 检测结果与之相同。测试会删除并重建 `kxed_audit_posts`、`kxed_audit_tickets`、`kxed_audit_notes` 与 `kxed_audit_legacy`。
 
 ## 多租户作用域
 

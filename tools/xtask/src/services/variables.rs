@@ -137,13 +137,13 @@ pub(super) fn variables(round: &Round, secrets: &Secrets) -> Vec<(&'static str, 
     let clickhouse = format!("http://default:{}@127.0.0.1:25123", secrets.clickhouse);
     // session 的 SQL store 只写自己的 `kxed_session_records` 表，与 Fly 一样共用 Task 测试库。
     out.extend([
-        ("KXED_FLY_TEST_DATABASE_URL", sql("kxed_task_test")),
-        ("KXED_SESSION_TEST_DATABASE_URL", sql("kxed_task_test")),
+        ("KXED_TEST_FLY_DATABASE_URL", sql("kxed_task_test")),
+        ("KXED_TEST_SESSION_DATABASE_URL", sql("kxed_task_test")),
         ("KXED_TEST_SEARCH_DATABASE_URL", sql("kxed_search_test")),
         ("KXED_TEST_NOTIFY_DATABASE_URL", sql("kxed_task_test")),
-        ("KXED_SEAORM_TEST_DATABASE_URL", sql("kxed_seaorm_test")),
-        ("KXED_SEAORM_TEST_DIALECT", dialect.into()),
-        ("KXED_AUTH_TEST_DATABASE_URL", sql("kxed_auth_test")),
+        ("KXED_TEST_SEAORM_DATABASE_URL", sql("kxed_seaorm_test")),
+        ("KXED_TEST_SEAORM_DIALECT", dialect.into()),
+        ("KXED_TEST_AUTH_DATABASE_URL", sql("kxed_auth_test")),
         (
             "KXED_TEST_PLUGIN_STACK_DATABASE_URL",
             sql("kxed_plugin_stack_test"),

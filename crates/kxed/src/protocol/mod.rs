@@ -5,9 +5,9 @@ mod linger;
 mod methods;
 mod read_timeout;
 mod router;
-mod tcp;
 #[cfg(test)]
-pub(crate) mod test_support;
+pub(crate) mod support;
+mod tcp;
 pub(crate) mod tls;
 mod udp;
 mod write_timeout;

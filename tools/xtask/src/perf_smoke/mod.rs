@@ -7,8 +7,6 @@ mod judge;
 mod judge_tests;
 mod launcher;
 mod profile;
-#[cfg(test)]
-mod ratio_tests;
 mod report;
 #[cfg(test)]
 mod report_tests;

@@ -4,6 +4,8 @@ use bytes::BytesMut;
 
 mod control;
 mod envelope;
+mod property;
+mod segmented;
 mod trace;
 
 fn plain(envelope: Envelope) -> EnvelopeParts {

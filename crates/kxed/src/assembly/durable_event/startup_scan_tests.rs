@@ -1,8 +1,8 @@
 //! 启动扫描只报告本 binary 找不回订阅者的死信，并按（订阅者, Event）分组计数。
 
-use super::keyed_tests::runtime;
 use super::startup_scan::{candidate, scan, unresolvable};
 use super::task::{DurableDeliveryError, DurableEventDelivery, DURABLE_EVENT_NAME};
+use super::tests::keyed::runtime;
 use crate::{event, on, App, AppCtx, AppErr};
 use kxed_core::testing::EVENT_LIMIT;
 use kxed_event::Event;

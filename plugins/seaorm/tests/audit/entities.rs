@@ -134,14 +134,14 @@ pub async fn sqlite() -> DatabaseConnection {
 #[cfg(any(feature = "postgres", feature = "mysql"))]
 pub async fn shared() -> DatabaseConnection {
     let url =
-        std::env::var("KXED_SEAORM_TEST_DATABASE_URL").expect("set KXED_SEAORM_TEST_DATABASE_URL");
+        std::env::var("KXED_TEST_SEAORM_DATABASE_URL").expect("set KXED_TEST_SEAORM_DATABASE_URL");
     assert!(
         url.starts_with("postgres://")
             || url.starts_with("postgresql://")
             || url.starts_with("mysql://")
     );
     let db = Database::connect(url).await.unwrap();
-    if let Ok(expected) = std::env::var("KXED_SEAORM_TEST_DIALECT") {
+    if let Ok(expected) = std::env::var("KXED_TEST_SEAORM_DIALECT") {
         let dialect = kxed_plugin_seaorm::dialect(&db).await.unwrap();
         assert_eq!(format!("{dialect:?}"), expected);
     }

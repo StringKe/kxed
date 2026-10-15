@@ -14,8 +14,6 @@ mod sections;
 mod tables;
 
 #[cfg(test)]
-mod event_tests;
-#[cfg(test)]
 mod tests;
 
 pub(crate) use attributes::validate_name;

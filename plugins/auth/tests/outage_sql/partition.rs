@@ -19,9 +19,7 @@ async fn instance(database: DatabaseConnection) -> AuthSessions {
     AuthSessions::new(guard, store, Accepting, config, ACTOR_IDS).unwrap()
 }
 
-#[tokio::test]
-#[ignore = "requires KXED_AUTH_TEST_DATABASE_URL, KXED_TEST_TASK_DATABASE_CONTAINER and KXED_TEST_NETFILTER_IMAGE of a PostgreSQL or MySQL round"]
-async fn blackholed_link_of_one_instance_keeps_a_revocation_made_by_another() {
+pub(super) async fn scenario() {
     let mut server = Server::start(Engine::of_round());
     let isolated_path = server.address.clone();
     let healthy_path = server.second_address();

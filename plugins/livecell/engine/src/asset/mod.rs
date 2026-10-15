@@ -289,6 +289,3 @@ pub fn content_hash(content: &str) -> u64 {
 
 #[cfg(test)]
 mod tests;
-
-#[cfg(test)]
-mod delivery_tests;

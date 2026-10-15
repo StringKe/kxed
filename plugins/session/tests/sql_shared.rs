@@ -48,10 +48,10 @@ async fn exists(database: &DatabaseConnection, id: impl ToString) -> bool {
 
 /// 两个连接池指向同一个 PostgreSQL、MySQL 或 TiDB 测试库，验证与 SQLite 相同的 store 合同；只写本用例新建的 id。
 #[tokio::test]
-#[ignore = "requires KXED_SESSION_TEST_DATABASE_URL pointing to an isolated PostgreSQL, MySQL or TiDB test database"]
+#[ignore = "requires KXED_TEST_SESSION_DATABASE_URL pointing to an isolated PostgreSQL, MySQL or TiDB test database"]
 async fn shared_database_session_contract() {
-    let url = std::env::var("KXED_SESSION_TEST_DATABASE_URL")
-        .expect("set KXED_SESSION_TEST_DATABASE_URL to an isolated test database");
+    let url = std::env::var("KXED_TEST_SESSION_DATABASE_URL")
+        .expect("set KXED_TEST_SESSION_DATABASE_URL to an isolated test database");
     let _schema = SCHEMA.read().await;
     let first = Database::connect(&url).await.unwrap();
     let second = Database::connect(&url).await.unwrap();
@@ -102,10 +102,10 @@ async fn shared_database_session_contract() {
 /// 结构完整时 migrate 只读目录：写事务持有表锁期间启动的进程不排队，也不让后续写入排在它的 DDL 后面。
 /// PostgreSQL 上缺索引时 DDL 在 `lock_timeout` 后失败而不是排队，锁释放后再次迁移补齐。
 #[tokio::test]
-#[ignore = "requires KXED_SESSION_TEST_DATABASE_URL pointing to an isolated PostgreSQL, MySQL or TiDB test database"]
+#[ignore = "requires KXED_TEST_SESSION_DATABASE_URL pointing to an isolated PostgreSQL, MySQL or TiDB test database"]
 async fn migrate_skips_ddl_while_a_writer_holds_the_table() {
-    let url = std::env::var("KXED_SESSION_TEST_DATABASE_URL")
-        .expect("set KXED_SESSION_TEST_DATABASE_URL to an isolated test database");
+    let url = std::env::var("KXED_TEST_SESSION_DATABASE_URL")
+        .expect("set KXED_TEST_SESSION_DATABASE_URL to an isolated test database");
     let _schema = SCHEMA.write().await;
     let database = Database::connect(&url).await.unwrap();
     SqlSessionStore::migrate(&database).await.unwrap();
@@ -196,10 +196,10 @@ async fn visit(node: &RunningPluginHarness, cookie: Option<&str>) -> (String, Op
 /// 只改配置的入口：两个集群进程经 `SessionPlugin::new()` 与 `session.backend = "database"` 连同一个库，
 /// 判为共享 store 且不降级，一个进程写入的 session 在另一个进程读到；库里只有 cookie id 的摘要。
 #[tokio::test]
-#[ignore = "requires KXED_SESSION_TEST_DATABASE_URL pointing to an isolated PostgreSQL, MySQL or TiDB test database"]
+#[ignore = "requires KXED_TEST_SESSION_DATABASE_URL pointing to an isolated PostgreSQL, MySQL or TiDB test database"]
 async fn the_configured_database_backend_shares_sessions_across_cluster_processes() {
-    let url = std::env::var("KXED_SESSION_TEST_DATABASE_URL")
-        .expect("set KXED_SESSION_TEST_DATABASE_URL to an isolated test database");
+    let url = std::env::var("KXED_TEST_SESSION_DATABASE_URL")
+        .expect("set KXED_TEST_SESSION_DATABASE_URL to an isolated test database");
     let _schema = SCHEMA.read().await;
     let mut one = configured_node(&url).await;
     let mut two = configured_node(&url).await;

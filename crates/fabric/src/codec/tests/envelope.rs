@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn roundtrip_tell() {
+fn tell_frames_round_trip_with_ack_and_payload() {
     let env = Envelope {
         want_ack: true,
         ..envelope(7, 0, 99, Dest::Node(NodeId(42)), Bytes::from_static(b"hi"))
@@ -17,7 +17,7 @@ fn roundtrip_tell() {
 }
 
 #[test]
-fn roundtrip_topic() {
+fn topic_tells_round_trip_their_destination() {
     let env = envelope(
         3,
         0,
@@ -36,7 +36,7 @@ fn roundtrip_topic() {
 }
 
 #[test]
-fn reserved_framework_kinds_roundtrip_as_application_tells() {
+fn reserved_framework_kinds_round_trip_as_application_tells() {
     for kind in [
         crate::types::KIND_CONNECTION_PUSH,
         crate::types::KIND_PRESENCE_SYNC,

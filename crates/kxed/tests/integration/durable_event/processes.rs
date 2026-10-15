@@ -20,11 +20,11 @@ const LOG_ENV: &str = "KXED_TEST_DURABLE_LOG";
 const ADDR_ENV: &str = "KXED_TEST_DURABLE_ADDR";
 const PARK_ENV: &str = "KXED_TEST_DURABLE_PARK";
 const SEEDS_ENV: &str = "KXED_TEST_DURABLE_SEEDS";
-const NODE: &str = "durable_event::processes::node";
+const NODE: &str = "durable_event::processes::node_entry";
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "child process entry of the durable_event process tests"]
-async fn node() {
+async fn node_entry() {
     let env = |name| std::env::var_os(name).unwrap_or_else(|| panic!("{name:?} must be set"));
     use_log(PathBuf::from(env(LOG_ENV)));
     if env(PARK_ENV) == "1" {

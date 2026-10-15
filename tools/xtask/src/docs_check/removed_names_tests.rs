@@ -118,7 +118,8 @@ fn only_production_rust_files_are_scanned() {
     for path in [
         "crates/kxed/tests/integration/main.rs",
         "tests/runtime/src/lib.rs",
-        "plugins/seaorm/src/log_tests.rs",
+        "plugins/seaorm/src/release_tests.rs",
+        "plugins/seaorm/src/tests/log.rs",
         "crates/core/src/handler/error/tests.rs",
         "third_party/fred/src/lib.rs",
         "tools/xtask/src/docs_check/removed_names.rs",

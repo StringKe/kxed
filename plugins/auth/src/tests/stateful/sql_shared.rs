@@ -1,4 +1,4 @@
-//! PostgreSQL、MySQL 与 TiDB 上的认证记录合同：与 `sql.rs` 共用 `KXED_AUTH_TEST_DATABASE_URL`
+//! PostgreSQL、MySQL 与 TiDB 上的认证记录合同：与 `sql.rs` 共用 `KXED_TEST_AUTH_DATABASE_URL`
 //! 轮次，覆盖启动迁移不与写事务排队、abilities 的持久化与授权上限、损坏记录的隔离；连接与清理辅助函数供 `sql_lifecycle` 共用。
 
 use crate::{
@@ -16,7 +16,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 pub(super) async fn connect() -> DatabaseConnection {
     let url =
-        std::env::var("KXED_AUTH_TEST_DATABASE_URL").expect("set KXED_AUTH_TEST_DATABASE_URL");
+        std::env::var("KXED_TEST_AUTH_DATABASE_URL").expect("set KXED_TEST_AUTH_DATABASE_URL");
     assert!(
         url.starts_with("postgres://")
             || url.starts_with("postgresql://")
@@ -57,7 +57,7 @@ pub(super) async fn cleanup(database: &DatabaseConnection, namespace: &str) {
 
 /// 结构完整时 migrate 只读目录：写事务持有记录表锁期间启动的进程不排队，也不让后续认证写入排在它的 DDL 后面。
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[ignore = "requires KXED_AUTH_TEST_DATABASE_URL pointing to an isolated PostgreSQL, MySQL or TiDB test database"]
+#[ignore = "requires KXED_TEST_AUTH_DATABASE_URL pointing to an isolated PostgreSQL, MySQL or TiDB test database"]
 async fn shared_database_migrate_skips_ddl_while_a_writer_holds_the_table() {
     let database = connect().await;
     let writer = database.begin().await.unwrap();
@@ -84,7 +84,7 @@ impl GuardAccess for ReportAccess {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[ignore = "requires KXED_AUTH_TEST_DATABASE_URL pointing to an isolated PostgreSQL, MySQL or TiDB test database"]
+#[ignore = "requires KXED_TEST_AUTH_DATABASE_URL pointing to an isolated PostgreSQL, MySQL or TiDB test database"]
 async fn shared_database_abilities_cap_grants() {
     let database = connect().await;
     let namespace = namespace("abilities");
@@ -141,7 +141,7 @@ async fn shared_database_abilities_cap_grants() {
 
 /// 一条 body 损坏的记录只让读它的认证按 store_corrupt 失败，存储健康探测与其他记录不受影响。
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[ignore = "requires KXED_AUTH_TEST_DATABASE_URL pointing to an isolated PostgreSQL, MySQL or TiDB test database"]
+#[ignore = "requires KXED_TEST_AUTH_DATABASE_URL pointing to an isolated PostgreSQL, MySQL or TiDB test database"]
 async fn shared_database_corrupt_record_is_isolated() {
     let database = connect().await;
     let namespace = namespace("corrupt");

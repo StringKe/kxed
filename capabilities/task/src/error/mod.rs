@@ -7,15 +7,13 @@ mod class_tests;
 mod failure;
 mod http;
 #[cfg(test)]
-mod http_class_tests;
-#[cfg(test)]
 mod http_tests;
 mod input;
 #[cfg(test)]
 mod input_tests;
-#[cfg(test)]
-mod side_effect_tests;
 mod store;
+#[cfg(test)]
+mod tests;
 
 #[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]

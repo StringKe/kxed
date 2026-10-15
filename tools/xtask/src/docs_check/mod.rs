@@ -68,8 +68,6 @@ mod prelude_tests;
 mod process_local;
 #[cfg(test)]
 mod process_local_tests;
-#[cfg(test)]
-mod references_tests;
 mod registry;
 mod releasing;
 #[cfg(test)]

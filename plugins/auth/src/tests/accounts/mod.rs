@@ -1,5 +1,5 @@
 //! `AuthPlugin::with_accounts()` 的账户表：经 `SeaOrmPlugin` 启动、注册、登录、改密、停用、第二因素持久化与运维命令。
-//! 同一份合同在 SQLite 与 `KXED_AUTH_TEST_DATABASE_URL` 指向的 PostgreSQL、MySQL、TiDB 上运行。
+//! 同一份合同在 SQLite 与 `KXED_TEST_AUTH_DATABASE_URL` 指向的 PostgreSQL、MySQL、TiDB 上运行。
 
 mod commands;
 mod confirm;
@@ -239,10 +239,10 @@ async fn sqlite_a_full_login_table_refuses_new_sources() {
 }
 
 #[tokio::test]
-#[ignore = "requires KXED_AUTH_TEST_DATABASE_URL pointing to an isolated PostgreSQL, MySQL or TiDB test database"]
+#[ignore = "requires KXED_TEST_AUTH_DATABASE_URL pointing to an isolated PostgreSQL, MySQL or TiDB test database"]
 async fn shared_database_accounts_contract() {
     let url =
-        std::env::var("KXED_AUTH_TEST_DATABASE_URL").expect("set KXED_AUTH_TEST_DATABASE_URL");
+        std::env::var("KXED_TEST_AUTH_DATABASE_URL").expect("set KXED_TEST_AUTH_DATABASE_URL");
     if let Ok(user) = std::env::var(commands::PASSWORD_CHILD) {
         return commands::run_child(&url, "password", &user).await;
     }

@@ -205,7 +205,7 @@ pub(super) fn log_connection_drain_timeout(protocol: &'static str) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::protocol::test_support::EventCount;
+    use crate::protocol::support::EventCount;
 
     fn busy() -> AppErr {
         AppErr::from(Reject::Busy)

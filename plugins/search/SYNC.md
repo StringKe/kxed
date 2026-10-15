@@ -262,7 +262,7 @@ outbox 行本身就是持久队列：租约提供互斥与崩溃接管，`attemp
 
 ## 测试
 
-`cargo test --locked -p kxed-plugin-search --test search sync::` 在 SQLite 上运行全部场景。
+`cargo test --locked -p kxed-plugin-search --test integration sync::` 在 SQLite 上运行全部场景。
 
 - 变更与重试：事务回滚、同 key 合并、删除、退避重试、dead letter 与重放、批次切分、回读时应用实现 panic 与单行解码失败只让该 key 失败。
 - 引擎不可达：引擎不可达、条目过载不计 attempts、整批不可达后同索引余下的批次不发送、不可达退避按索引计数、引擎不可达时托管循环减速、索引被删除后重新 ensure。
@@ -271,7 +271,7 @@ outbox 行本身就是持久队列：租约提供互斥与崩溃接管，`attemp
 - 重建与迁移：重建缺口期不建别名名下的索引且继续双写、迁移不阻塞写入、重建期间写入与别名切换、重建导入整批不可达时不切换、重建目标拒绝写入与放弃重建、切换中拒绝放弃且不漏写、并发重建共用一个物理索引、切换后 flush 失败仍删除旧索引、建索引前后中断续传同一目标、建重建目标期间的变更不放弃重建。
 - 指标与托管：积压指标节流与统计失败节流、轮次失败指标、连续失败轮退避与 plugin 托管。
 
-启动建索引的两条失败路径（引擎不可达时照常启动并在首次写入前补建，并发的首次写入只补建一次；mapping 冲突时启动失败）用本地 Elasticsearch stub 验证：`cargo test --locked -p kxed-plugin-search --features elasticsearch --test search startup_index::`。
+启动建索引的两条失败路径（引擎不可达时照常启动并在首次写入前补建，并发的首次写入只补建一次；mapping 冲突时启动失败）用本地 Elasticsearch stub 验证：`cargo test --locked -p kxed-plugin-search --features elasticsearch --test integration startup_index::`。
 
 下列场景只在一种数据库上执行：
 
@@ -283,11 +283,11 @@ outbox 行本身就是持久队列：租约提供互斥与崩溃接管，`attemp
 | 写 `done` 与放弃重建的回执丢失 | SQLite | 用触发器让已生效的进度更新报错 |
 | 回表遇到 `SQLITE_BUSY` 不计 attempts、追平阶段数据库忙时退避后仍切换 | SQLite | 另一连接持锁，relay 连接限定等锁时长 |
 
-PostgreSQL、MySQL 与 TiDB 需要把 `KXED_TEST_SEARCH_DATABASE_URL` 指向隔离测试库（本机测试库与变量见 [贡献指南](../../CONTRIBUTING.md#本地测试服务)），再运行 `cargo test --locked -p kxed-plugin-search --test search sync::shared_database_sync -- --ignored`；每个场景会重建同步表与 `kxed_search_sync_items`。
+PostgreSQL、MySQL 与 TiDB 需要把 `KXED_TEST_SEARCH_DATABASE_URL` 指向隔离测试库（本机测试库与变量见 [贡献指南](../../CONTRIBUTING.md#本地测试服务)），再运行 `cargo test --locked -p kxed-plugin-search --test integration sync::shared_database_sync -- --ignored`；每个场景会重建同步表与 `kxed_search_sync_items`。
 
-`tests/search/reindex_engines.rs` 在 Elasticsearch、OpenSearch、ClickHouse、Meilisearch 与 Typesense 的真实服务上各跑一遍完整链路：outbox 投递、并发写入与隐藏行下的第一次重建、从别名状态出发的第二次重建，结束时索引与业务表逐行一致且没有 dead letter。环境变量与各引擎测试相同，见 README「测试」。
+`tests/integration/reindex_engines.rs` 在 Elasticsearch、OpenSearch、ClickHouse、Meilisearch 与 Typesense 的真实服务上各跑一遍完整链路：outbox 投递、并发写入与隐藏行下的第一次重建、从别名状态出发的第二次重建，结束时索引与业务表逐行一致且没有 dead letter。环境变量与各引擎测试相同，见 README「测试」。
 
-`--features elasticsearch --test search sync_processes:: -- --ignored --skip sync_processes::child_relay` 用真实进程验证故障下的接管与恢复。relay 是同一测试二进制以 `sync_processes::child_relay` 重新执行的子进程，以托管循环运行，引擎写入期限 1 秒（短于四分之三租约），每 100ms 把自己的指标写到父进程指定的文件。父进程持续提交变更，三个场景结束时都要求排空、没有 dead letter、索引文档数等于可见行数，且每个可见行按 (id, rev) 精确命中当前版本：
+`--features elasticsearch --test integration sync_processes:: -- --ignored --skip sync_processes::relay_entry` 用真实进程验证故障下的接管与恢复。relay 是同一测试二进制以 `sync_processes::relay_entry` 重新执行的子进程，以托管循环运行，引擎写入期限 1 秒（短于四分之三租约），每 100ms 把自己的指标写到父进程指定的文件。父进程持续提交变更，三个场景结束时都要求排空、没有 dead letter、索引文档数等于可见行数，且每个可见行按 (id, rev) 精确命中当前版本：
 
 | 场景 | 故障 | 另外断言 |
 |---|---|---|
@@ -301,4 +301,4 @@ PostgreSQL、MySQL 与 TiDB 需要把 `KXED_TEST_SEARCH_DATABASE_URL` 指向隔�
 
 业务库中断场景按 `KXED_TEST_TASK_DATABASE_CONTAINER` 所指轮次库容器的镜像另起一个容器，固定发布到本机的一个空闲端口，`docker start` 后地址不变；轮次共享的库容器不受影响，结束时连同数据卷删除。父进程在中断期间不访问数据库，冻结的库上没有客户端期限的语句会一直等待。
 
-需要设置 `KXED_TEST_SEARCH_DATABASE_URL` 与 `KXED_TEST_SEARCH_ELASTICSEARCH_URL`，业务库中断场景另需 `KXED_TEST_TASK_DATABASE_CONTAINER` 与本机 docker；本机服务由根 `compose.yaml` 的默认服务与 `search` profile 提供，变量由 `cargo xtask services env` 生成，`search-engines` 轮次运行这三个场景。前两个场景分别在 `kxed_search_proc` 与 `kxed_search_part` schema（PostgreSQL）或同名库（MySQL、TiDB）里建 outbox、dead letter、进度表与业务表，开始时删除重建，结束时删除；它们因此不与在测试库默认 schema 上删表重建的 `shared_database_sync` 场景冲突，可在同一 `--test search -- --ignored` 进程内并发运行。测试账户需要建 schema 或库的权限，根 `compose.yaml` 的 PostgreSQL `kxed` 与 MySQL `root` 账户满足。
+需要设置 `KXED_TEST_SEARCH_DATABASE_URL` 与 `KXED_TEST_SEARCH_ELASTICSEARCH_URL`，业务库中断场景另需 `KXED_TEST_TASK_DATABASE_CONTAINER` 与本机 docker；本机服务由根 `compose.yaml` 的默认服务与 `search` profile 提供，变量由 `cargo xtask services env` 生成，`search-engines` 轮次运行这三个场景。前两个场景分别在 `kxed_search_proc` 与 `kxed_search_part` schema（PostgreSQL）或同名库（MySQL、TiDB）里建 outbox、dead letter、进度表与业务表，开始时删除重建，结束时删除；它们因此不与在测试库默认 schema 上删表重建的 `shared_database_sync` 场景冲突，可在同一 `--test integration -- --ignored` 进程内并发运行。测试账户需要建 schema 或库的权限，根 `compose.yaml` 的 PostgreSQL `kxed` 与 MySQL `root` 账户满足。

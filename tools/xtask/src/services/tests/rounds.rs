@@ -212,7 +212,7 @@ fn clock_and_blackhole_rounds_run_only_their_own_cases() {
         filter("task-sql-clock", Sql::Mysql),
         "binary(storage_sql) & test(/^server_clock::mysql::/)"
     );
-    assert!(filter("task-sql-blackhole", Sql::Mysql).contains("faults::blackhole_release::"));
+    assert!(filter("task-sql-blackhole", Sql::Mysql).contains("faults::blackholed::"));
     let error = planned(&["--only", "task-sql-clock", "--sql", "tidb"])
         .unwrap_err()
         .to_string();
@@ -232,7 +232,7 @@ fn session_sql_rounds_enable_only_the_driver_of_their_backend() {
         .into_iter()
         .collect();
     assert_eq!(
-        env["KXED_SESSION_TEST_DATABASE_URL"],
+        env["KXED_TEST_SESSION_DATABASE_URL"],
         "mysql://root@127.0.0.1:25400/kxed_task_test"
     );
 }
@@ -280,10 +280,10 @@ fn task_sql_rounds_leave_out_cases_of_other_backends() {
     for filter in [&pg, &mysql, &tidb] {
         assert!(filter.contains("& !(test(/::sqlite_/)"), "{filter}");
     }
-    let mysql_only = "connection::mysql_connections_from_connect";
+    let mysql_only = "test(/::mysql_/)";
     let pg_only = [
         "concurrent_index::",
-        "released_connection_never_carries",
+        "test(/::postgres_/)",
         "activation::owned_and_injected",
     ];
     assert!(pg.contains(mysql_only) && !mysql.contains(mysql_only) && !tidb.contains(mysql_only));
@@ -308,8 +308,9 @@ fn task_sql_rounds_leave_out_cases_of_other_backends() {
         "{not_tidb}"
     );
     for own_round in [
+        "!test(/^paused::/)",
         "!test(/^server_clock::/)",
-        "!test(/^faults::blackhole_release::/)",
+        "!test(/^faults::blackholed::/)",
         "!test(=process::worker::worker_entry)",
     ] {
         for filter in [&pg, &mysql, &tidb] {

@@ -7,8 +7,6 @@ mod calendar;
 mod civil;
 mod color;
 mod level;
-#[cfg(test)]
-mod panel_tests;
 mod pickers;
 mod range;
 #[cfg(test)]

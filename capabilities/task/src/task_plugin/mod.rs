@@ -8,10 +8,10 @@ use budget::{STORE_CLOSE_FLOOR, STORE_CLOSE_FRACTION};
 use std::sync::Arc;
 
 mod budget;
-#[cfg(all(test, feature = "storage-sqlite"))]
-mod command_tests;
 mod maintenance;
 mod scope;
+#[cfg(all(test, feature = "storage-sqlite"))]
+mod tests;
 
 pub struct TaskPlugin {
     settings: TaskSettings,

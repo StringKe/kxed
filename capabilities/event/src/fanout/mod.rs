@@ -291,6 +291,4 @@ impl EventFanout {
 }
 
 #[cfg(test)]
-mod once_tests;
-#[cfg(test)]
 mod tests;

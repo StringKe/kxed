@@ -425,7 +425,7 @@ PostgreSQL 的 session 级设置让外部事务持有行锁时，事务外语句
 | 探测判定关闭，或探测超时、出错 | 同上 |
 | 探测通过 | 直接回池，不再追加 ping：探测本身已排空被放弃语句的回复并证明连接可用 |
 
-每次回池因此只多一次有期限的往返，名额最晚在一个 `connect_timeout` 后放出。补丁的回归用例是 `faults::blackhole_release` 的两条黑洞用例，由 `cargo xtask services rounds --only task-sql-blackhole` 运行；补丁内容与删除条件见 [`third_party/README.md`](../../third_party/README.md#sqlx-core-090)。
+每次回池因此只多一次有期限的往返，名额最晚在一个 `connect_timeout` 后放出。补丁的回归用例是 `faults::blackholed` 的两条黑洞用例，由 `cargo xtask services rounds --only task-sql-blackhole` 运行；补丁内容与删除条件见 [`third_party/README.md`](../../third_party/README.md#sqlx-core-090)。
 
 TLS 连接的优雅关闭在没有待写数据时立即返回。sqlx-core 0.9.0 的 rustls 套接字在 flush 时即使没有待写数据也会等服务端回包，被放弃的语句仍在执行或连接黑洞时关闭永远不返回、名额放不出；仓库因此在 `third_party/sqlx-core` 中打了补丁，flush 与 shutdown 只写出待发送的 TLS 记录。
 
@@ -721,11 +721,11 @@ Redis/Valkey 独立后端测试使用 `cargo test --locked -p kxed-task --featur
 
 只在真实数据库上有意义的用例（行锁、会话等待上限、连接池耗尽、PostgreSQL 并发建索引、MySQL 锁等待上限）标为 `#[ignore]`，默认 SQLite 运行里计为 ignored，不再以打印 SKIP 后返回的方式计为通过；这些用例在变量缺失或落到 SQLite 时直接失败，只适用于部分后端的用例在其他后端上同样 panic，由 `services rounds` 按后端排除。
 
-持久化改动分别对专用 PostgreSQL 与 MySQL 测试库执行 `cargo nextest run --profile sql --locked -p kxed-task --all-features --run-ignored all --lib --test storage_sql -E '(binary(storage_sql) & !test(/pause_consistency/) & !test(/^server_clock::/) & !test(/^faults::blackhole_release::/) & !test(=process::worker::worker_entry)) | (kind(lib) & test(/^storage::sql::transaction::(tests|cancel_tests|settlement_tests|admission_tests)::/))'`，同时覆盖服务端回收失联客户端事务锁的行为。两种后端分别报告结果，一种失败仍要运行另一种。
+持久化改动分别对专用 PostgreSQL 与 MySQL 测试库执行 `cargo nextest run --profile sql --locked -p kxed-task --all-features --run-ignored all --lib --test storage_sql -E '(binary(storage_sql) & !test(/^paused::/) & !test(/^server_clock::/) & !test(/^faults::blackholed::/) & !test(=process::worker::worker_entry)) | (kind(lib) & test(/^storage::sql::transaction::tests::/))'`，同时覆盖服务端回收失联客户端事务锁的行为。两种后端分别报告结果，一种失败仍要运行另一种。
 
 统一入口是 `cargo xtask services rounds --sql <pg|mysql> --only task-sql`，它另外按后端排除只适用于其他后端的用例；存储时钟跳变与连接回池黑洞各自成轮（`task-sql-clock`、`task-sql-blackhole`），见上文「连接回池」与租约一节。
 
-冻结测试另外设置可暂停的专用容器 `KXED_TEST_TASK_DATABASE_CONTAINER`（名字以 `kxed-` 开头，本机是 `kxed-test-pg` 或 `kxed-test-mysql`，`services env` 随 `--sql` 一并输出），再单独执行 `cargo test --locked -p kxed-task --all-features --test storage_sql pause_consistency -- --include-ignored`；Redis/Valkey 的同名用例随上面的串行命令运行。用例在冻结期间用短期限取消 BEGIN、读取和批量查询，恢复后要求受冲击的连接池读回另一连接池新提交的记录。sqlx 在 BEGIN 回复前被取消时不计事务深度，所以 SQL 存储在独立任务中开启事务，否则连接会带着服务器端事务回池：MySQL 之后的读停在旧快照，写不提交；冻结超过 `connect_timeout` 时独立任务放弃 BEGIN，连接由回池探测关闭或清理。设置 `KXED_TEST_TASK_DATABASE_URL` 指向 PostgreSQL 时，单元测试 `released_connection_never_carries_an_uncounted_transaction` 验证回池探测关闭带着事务的连接。冻结会让同库其他用例超时，不与完整测试并行运行。
+冻结测试另外设置可暂停的专用容器 `KXED_TEST_TASK_DATABASE_CONTAINER`（名字以 `kxed-` 开头，本机是 `kxed-test-pg` 或 `kxed-test-mysql`，`services env` 随 `--sql` 一并输出），再单独执行 `cargo test --locked -p kxed-task --all-features --test storage_sql paused:: -- --include-ignored`；Redis/Valkey 的同名用例随上面的串行命令运行。用例在冻结期间用短期限取消 BEGIN、读取和批量查询，恢复后要求受冲击的连接池读回另一连接池新提交的记录。sqlx 在 BEGIN 回复前被取消时不计事务深度，所以 SQL 存储在独立任务中开启事务，否则连接会带着服务器端事务回池：MySQL 之后的读停在旧快照，写不提交；冻结超过 `connect_timeout` 时独立任务放弃 BEGIN，连接由回池探测关闭或清理。设置 `KXED_TEST_TASK_DATABASE_URL` 指向 PostgreSQL 时，单元测试 `postgres_released_connection_never_carries_an_uncounted_transaction` 验证回池探测关闭带着事务的连接。冻结会让同库其他用例超时，不与完整测试并行运行。
 
 共享数据源的 N=1/2/4/8/10 完成吞吐和资源验证由 `benchmark/` 中的 `kxed-task-orchestrator` 承担。
 

@@ -1,9 +1,9 @@
 mod census;
 mod cursor;
 mod failure;
-#[cfg(test)]
-mod json_tests;
 mod replay;
+#[cfg(test)]
+mod tests;
 
 pub use census::DeadCensus;
 pub(in crate::service) use failure::describe;

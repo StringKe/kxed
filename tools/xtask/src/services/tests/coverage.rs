@@ -76,15 +76,15 @@ fn the_sqlx_tls_regression_cases_run_in_the_mysql_blackhole_round() {
         .and_then(|rest| rest.strip_suffix("/)"))
         .unwrap_or_else(|| panic!("unexpected blackhole filter {filter}"));
     for case in [
-        "faults::blackhole_release::an_idle_connection_reaped_on_a_blackholed_server_frees_the_pool_slot",
-        "faults::blackhole_release::closing_a_pool_whose_idle_connection_is_blackholed_completes",
+        "faults::blackholed::an_idle_connection_reaped_on_a_blackholed_server_frees_the_pool_slot",
+        "faults::blackholed::closing_a_pool_whose_idle_connection_is_blackholed_completes",
     ] {
         assert!(case.starts_with(prefix), "{case} is outside {filter}");
     }
     let task_sql = args("task-sql", Target::Sql(Sql::Mysql));
     let task_sql = task_sql.last().unwrap();
     assert!(
-        task_sql.contains("& !test(/^faults::blackhole_release::/)"),
+        task_sql.contains("& !test(/^faults::blackholed::/)"),
         "{task_sql}"
     );
 }

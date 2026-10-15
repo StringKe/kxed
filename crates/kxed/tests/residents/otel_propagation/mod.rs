@@ -121,7 +121,7 @@ fn node_config() -> ConfigLoader {
 /// 子进程入口：`run` 安装带 OTLP 导出的日志，收到 SIGTERM 正常退出时刷出 batch。
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "child process entry of the otel_propagation test"]
-async fn node() {
+async fn node_entry() {
     let config = node_config();
     let logging = kxed::logging::Logging::new()
         .telemetry(&config.clone().load().expect("load"))

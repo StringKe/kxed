@@ -1,8 +1,6 @@
 //! `Multipart` 与其余 kxed extractor 同一种拒绝形状：请求不是合法的 multipart 时返回带 `error` 码的 JSON，
 //! 读字段的 `MultipartError` 经 `?` 转成同样的 `AppErr`。`next_part` 按 [`FileRule`] 限制大小、个数与类型。
 
-#[cfg(test)]
-mod field_tests;
 mod file;
 mod rule;
 #[cfg(test)]

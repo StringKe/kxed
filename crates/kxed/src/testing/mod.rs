@@ -7,13 +7,9 @@ pub use reqwest;
 #[cfg(feature = "auth")]
 mod auth;
 mod client;
-#[cfg(test)]
-mod clock_tests;
 #[cfg(unix)]
 mod cluster;
 mod command;
-#[cfg(test)]
-mod drain_tests;
 mod events;
 #[cfg(unix)]
 mod freeze;
@@ -28,6 +24,8 @@ mod socket;
 mod tasks;
 #[cfg(test)]
 mod tasks_tests;
+#[cfg(test)]
+mod tests;
 mod ws;
 
 pub use client::{TestClient, TestRequest};

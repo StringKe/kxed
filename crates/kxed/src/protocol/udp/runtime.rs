@@ -241,7 +241,7 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn send_failures_warn_only_for_local_errors_and_at_most_once_per_window() {
-        use crate::protocol::test_support::EventCount;
+        use crate::protocol::support::EventCount;
         use std::io::ErrorKind;
         let (subscriber, warnings) = EventCount::at(tracing::Level::WARN);
         let _subscriber = tracing::subscriber::set_default(subscriber);

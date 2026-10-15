@@ -152,7 +152,7 @@ Livecell 跨节点转发经 `LivecellMesh` SPI 收发自己的头与正文，版
 |---|---|
 | `plugins/livecell/plugin/src/forward/wire/tests.rs` | `LcHeader` 的 Connect 与 Fetch 两种 op，`LcRelayBody` 的 Inline Topic、Inline All、Stream 与 Retire 四种形态 |
 
-每处 golden 都把固定字节经生产解码路径解回原值。结算唤醒帧只携带唤醒提示，丢失或解不开时 `storage_poll_interval` 轮询照常发现工作与结果，不改变 Task 结局。durable Event 的投递记录与它的失败结果不是 Fabric 帧，而是存进 Task 存储、由新旧进程互相领取的 CBOR 载荷，字节钉在 `crates/kxed/src/assembly/durable_event/golden_tests.rs`，变化时按 [UPGRADING](UPGRADING.md) 先排空 durable 积压。
+每处 golden 都把固定字节经生产解码路径解回原值。结算唤醒帧只携带唤醒提示，丢失或解不开时 `storage_poll_interval` 轮询照常发现工作与结果，不改变 Task 结局。durable Event 的投递记录与它的失败结果不是 Fabric 帧，而是存进 Task 存储、由新旧进程互相领取的 CBOR 载荷，字节钉在 `crates/kxed/src/assembly/durable_event/tests/golden.rs`，变化时按 [UPGRADING](UPGRADING.md) 先排空 durable 积压。
 
 ### trace context
 

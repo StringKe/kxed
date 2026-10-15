@@ -2,8 +2,6 @@
 //! Task、Resident 与 Livecell 页面没有请求身份，用 `ctx.authorize_as(&identity, action, &resource)` 代发起方判定。
 //! 角色与权限只看身份，Policy 再看具体对象（例如是否作者本人），两者都在服务端判定，隐藏按钮不能代替它。
 
-#[cfg(test)]
-mod as_tests;
 mod context;
 mod registry;
 #[cfg(test)]

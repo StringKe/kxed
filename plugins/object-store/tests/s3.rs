@@ -159,7 +159,7 @@ async fn multipart_writes_ranged_reads_and_signed_urls_work_against_s3() {
     running.shutdown().await.unwrap();
 }
 
-/// 与 `tests/object_store/paging.rs`、`download.rs` 的内存与本机目录用例同一结论：S3 按 key 序翻页，复制、改名与单段 Range。
+/// 与 `tests/integration/paging.rs`、`download.rs` 的内存与本机目录用例同一结论：S3 按 key 序翻页，复制、改名与单段 Range。
 #[tokio::test]
 #[ignore = "needs an S3-compatible endpoint: set KXED_TEST_S3_ENDPOINT and its credentials"]
 async fn pages_copies_renames_and_ranges_agree_with_the_local_backends() {

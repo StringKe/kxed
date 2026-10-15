@@ -5,11 +5,9 @@ mod dispatch_guard;
 mod dispatch_load;
 mod dispatch_local;
 mod dispatch_wire;
-#[cfg(test)]
-mod reject_log_tests;
 mod slot;
 #[cfg(test)]
-mod slot_parts_tests;
+mod tests;
 
 #[cfg(test)]
 pub(crate) use dispatch::dispatch_error_from_ask;

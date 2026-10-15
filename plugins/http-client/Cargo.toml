@@ -31,8 +31,8 @@ tempfile = { workspace = true, default-features = true }
 tokio = { workspace = true, default-features = true, features = ["io-util", "macros", "net", "rt-multi-thread", "time"] }
 
 [[test]]
-name = "http_client"
-path = "tests/http_client/main.rs"
+name = "integration"
+path = "tests/integration/main.rs"
 required-features = ["testing"]
 
 [package.metadata.docs.rs]

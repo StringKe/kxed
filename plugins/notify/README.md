@@ -245,4 +245,4 @@ fn database() -> SeaOrmPlugin {
 
 `cargo nextest run --locked -p kxed-plugin-notify --all-features` 在 SQLite 文件库上运行配置、lifecycle、发送、站内信、relay 结算与命令的合同。在线推送由测试注入的 `InstalledUserPush` 记录并按脚本回应。`processes::relays_survive_kill_and_stop` 是真实多进程用例：三个服务子进程的 relay 共用一个 SQLite 文件库，父进程持续发送期间 SIGKILL 一个、SIGSTOP 另一个超过三倍租约再恢复，排空后每条通知至少推送一次、没有死信。
 
-`shared_database_contract` 标为 ignored，把同一条主线放到真实库上：`KXED_TEST_NOTIFY_DATABASE_URL` 指向可丢弃的 PostgreSQL、MySQL 或 TiDB 测试库，开头回滚并重建三张表。运行方式是 `cargo test --locked -p kxed-plugin-notify --test notify shared_database_contract -- --ignored`，或经 `cargo xtask services rounds --sql <pg|mysql|tidb> --only notify`。
+`shared_database_contract` 标为 ignored，把同一条主线放到真实库上：`KXED_TEST_NOTIFY_DATABASE_URL` 指向可丢弃的 PostgreSQL、MySQL 或 TiDB 测试库，开头回滚并重建三张表。运行方式是 `cargo test --locked -p kxed-plugin-notify --test integration shared_database_contract -- --ignored`，或经 `cargo xtask services rounds --sql <pg|mysql|tidb> --only notify`。

@@ -27,9 +27,9 @@ description: kxed 门禁顺序、依赖 advisory 成立条件和证据词汇
 
 Task 持久化变化还要分别使用专用 PostgreSQL 和 MySQL 测试库：运行 `cargo xtask services rounds --sql pg --only task-sql` 与 `--sql mysql --only task-sql`，冻结用例另跑 `--only task-sql-pause`，服务器时钟跳变另跑 `--only task-sql-clock`（faketime 库镜像），连接回池黑洞另跑 `--only task-sql-blackhole`（netfilter 镜像）；这三轮只在 pg 与 mysql 上运行，镜像先用 `docker compose --profile tools build netfilter valkey-faketime postgres-faketime mysql-faketime` 构建。
 
-`task-sql` 轮次的命令是 `cargo nextest run --profile sql --locked -p kxed-task --all-features --run-ignored all --lib --test storage_sql -E '(<基础筛选>) & !(<本后端排除项>)'`，基础筛选是 `(binary(storage_sql) & !test(/pause_consistency/) & !test(/^server_clock::/) & !test(/^faults::blackhole_release::/) & !test(=process::worker::worker_entry)) | (kind(lib) & test(/^storage::sql::transaction::(tests|cancel_tests|settlement_tests|admission_tests)::/))`。
+`task-sql` 轮次的命令是 `cargo nextest run --profile sql --locked -p kxed-task --all-features --run-ignored all --lib --test storage_sql -E '(<基础筛选>) & !(<本后端排除项>)'`，基础筛选是 `(binary(storage_sql) & !test(/^paused::/) & !test(/^server_clock::/) & !test(/^faults::blackholed::/) & !test(=process::worker::worker_entry)) | (kind(lib) & test(/^storage::sql::transaction::tests::/))`。
 
-只适用于部分后端的用例在其他后端上 panic，不打印 SKIP 后通过；各后端的排除项由 `commands.rs` 的 `task_sql_filter` 生成，清单见 `CONTRIBUTING.md`。本文与 `CONTRIBUTING.md` 里的 `task-sql`、`task-kv` 命令是 `commands.rs` 的副本，由 `docs-check` 逐字核对，改命令只改 `commands.rs`。SQLite 专属用例以 `sqlite_` 开头。workspace 默认只覆盖 SQLite，缺少后端时该项记 UNKNOWN。
+只适用于部分后端的用例在其他后端上 panic，不打印 SKIP 后通过；各后端的排除项由 `commands.rs` 的 `task_sql_filter` 生成，清单见 `CONTRIBUTING.md`。本文与 `CONTRIBUTING.md` 里的 `task-sql`、`task-kv` 命令是 `commands.rs` 的副本，由 `docs-check` 逐字核对，改命令只改 `commands.rs`。只在一种后端上成立的用例以后端名开头（`sqlite_`、`postgres_`、`mysql_`），轮次按前缀排除。workspace 默认只覆盖 SQLite，缺少后端时该项记 UNKNOWN。
 
 Redis/Valkey 适配器变化还要分别运行两个专用后端：`cargo xtask services rounds --kv redis` 与 `--kv valkey`。`task-kv` 轮次先用 `docker compose --profile task up --detach --wait --force-recreate --renew-anon-volumes task-redis task-valkey` 重建容器，再运行 `cargo test --locked -p kxed-task --features storage-redis --test storage_redis -- --include-ignored --test-threads=1 --skip process::worker_entry`。容器需使用 AOF `always` 和 `noeviction`；套件包含服务器重启，只允许使用本轮创建的专用容器。
 

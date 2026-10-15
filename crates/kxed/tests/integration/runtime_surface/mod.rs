@@ -3,17 +3,16 @@ mod config;
 mod connection_drain;
 mod connections;
 mod default_assembly;
-mod helpers;
 mod http_pipeline;
 mod lifecycle;
 mod management;
 mod peer_departure;
 mod protocols;
+mod support;
 mod udp;
 mod ws_read_ahead;
 
 use futures_util::StreamExt;
-use helpers::*;
 use kxed::bytes::BytesMut;
 use kxed::config::ConfigRepository;
 use kxed::error::Reject;
@@ -25,6 +24,7 @@ use kxed::prelude::*;
 use kxed::task::TaskService;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
+use support::*;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 const WS_UID: &[u8] = b"runtime-ws";

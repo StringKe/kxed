@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn credit_frame() {
+fn credit_frames_round_trip_their_amount() {
     match decode(&encode(&Frame::Credit(256))).unwrap() {
         Frame::Credit(n) => assert_eq!(n, 256),
         _ => panic!("not credit"),
@@ -95,7 +95,7 @@ fn too_large_reply_status_has_no_payload() {
 }
 
 #[test]
-fn departing_control_frame_roundtrips_and_rejects_extra_fields() {
+fn departing_control_frame_round_trips_and_rejects_extra_fields() {
     let frame = encode(&Frame::Departing);
     assert!(matches!(decode(&frame).unwrap(), Frame::Departing));
     let mut extra = BytesMut::from(&frame[4..]);

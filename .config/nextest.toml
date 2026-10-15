@@ -55,7 +55,7 @@ test-group = "task-sql"
 # task-sql 轮次报过 LEAK 的用例都只在进程内连数据库；macOS 上的成因见 docs/KNOWN-ISSUES.md 的 nextest-leak 行，1s 窗口对它无效，Linux 复核后决定删除。
 [[profile.sql.overrides]]
 filter = '''
-(package(kxed-task) & binary(storage_sql) & (test(/^activation::/) | test(/^admission::/) | test(/^faults::blackhole_release::/)))
+(package(kxed-task) & binary(storage_sql) & (test(/^activation::/) | test(/^admission::/) | test(/^faults::blackholed::/)))
 | (package(kxed-task) & kind(lib) & test(/^storage::sql::transaction::/))
 '''
 leak-timeout = "1s"

@@ -1,4 +1,4 @@
-//! `PaginateJson` 与 `testing::Factory` 的公开合同，在 SQLite 内存库上运行；真实库上的翻页见 `src/testing/backend_tests.rs`。
+//! `PaginateJson` 与 `testing::Factory` 的公开合同，在 SQLite 内存库上运行；真实库上的翻页见 `src/testing/tests.rs`。
 #![cfg(feature = "sqlite")]
 
 #[cfg(feature = "testing")]

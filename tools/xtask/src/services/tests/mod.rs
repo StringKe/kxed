@@ -26,10 +26,10 @@ fn default_round_targets_postgres_and_the_dedicated_redis() {
     );
     assert_eq!(vars["KXED_TEST_TASK_DATABASE_CONTAINER"], "kxed-test-pg");
     assert_eq!(
-        vars["KXED_FLY_TEST_DATABASE_URL"],
+        vars["KXED_TEST_FLY_DATABASE_URL"],
         vars["KXED_TEST_TASK_DATABASE_URL"]
     );
-    assert_eq!(vars["KXED_SEAORM_TEST_DIALECT"], "Postgres");
+    assert_eq!(vars["KXED_TEST_SEAORM_DIALECT"], "Postgres");
     assert_eq!(
         vars["KXED_TEST_TASK_REDIS_URL"],
         "redis://:kvsecret@127.0.0.1:25380/0"
@@ -53,7 +53,7 @@ fn mysql_and_valkey_round_uses_separate_databases_and_the_valkey_container() {
         "mysql://root:mysecret@127.0.0.1:25306/kxed_search_test"
     );
     assert_eq!(vars["KXED_TEST_TASK_DATABASE_CONTAINER"], "kxed-test-mysql");
-    assert_eq!(vars["KXED_SEAORM_TEST_DIALECT"], "MySql");
+    assert_eq!(vars["KXED_TEST_SEAORM_DIALECT"], "MySql");
     assert_eq!(
         vars["KXED_TEST_TASK_REDIS_URL"],
         "valkey://:kvsecret@127.0.0.1:25381/0"
@@ -68,10 +68,10 @@ fn mysql_and_valkey_round_uses_separate_databases_and_the_valkey_container() {
 fn tidb_round_has_no_pausable_container() {
     let vars = lookup(&round(&["--sql", "tidb"]));
     assert_eq!(
-        vars["KXED_AUTH_TEST_DATABASE_URL"],
+        vars["KXED_TEST_AUTH_DATABASE_URL"],
         "mysql://root@127.0.0.1:25400/kxed_auth_test"
     );
-    assert_eq!(vars["KXED_SEAORM_TEST_DIALECT"], "TiDb");
+    assert_eq!(vars["KXED_TEST_SEAORM_DIALECT"], "TiDb");
     assert!(!vars.contains_key("KXED_TEST_TASK_DATABASE_CONTAINER"));
 }
 

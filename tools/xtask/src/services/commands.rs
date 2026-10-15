@@ -2,15 +2,16 @@ use super::rounds::{Spec, Target};
 use super::{Kv, Sql, FAKETIME_IMAGE, MYSQL_FAKETIME_IMAGE, NETFILTER_IMAGE, PG_FAKETIME_IMAGE};
 
 /// 冻结、墙钟跳变与黑洞回池用例各自起停或暂停数据库容器，单独成轮；lib 里只有这几组用例读真实库变量。
-const TASK_SQL_FILTER: &str = "(binary(storage_sql) & !test(/pause_consistency/) & !test(/^server_clock::/) & !test(/^faults::blackhole_release::/) & !test(=process::worker::worker_entry)) | (kind(lib) & test(/^storage::sql::transaction::(tests|cancel_tests|settlement_tests|admission_tests)::/))";
+const TASK_SQL_FILTER: &str = "(binary(storage_sql) & !test(/^paused::/) & !test(/^server_clock::/) & !test(/^faults::blackholed::/) & !test(=process::worker::worker_entry)) | (kind(lib) & test(/^storage::sql::transaction::tests::/))";
 const TASK_SQL_NEXTEST: &str = "nextest run --profile sql --locked -p kxed-task --all-features --run-ignored all --lib --test storage_sql -E";
 const STORAGE_SQL_NEXTEST: &str = "nextest run --profile sql --locked -p kxed-task --all-features --run-ignored all --test storage_sql -E";
 /// 只适用于部分后端的用例在其他后端上 panic，各轮按后端把它们排除，不靠打印 SKIP 计为通过。
 const SQLITE_ONLY: &str = "test(/::sqlite_/)";
-const PG_ONLY: &str = "test(/^concurrent_index::/) | test(=storage::sql::transaction::tests::released_connection_never_carries_an_uncounted_transaction) | test(=activation::owned_and_injected_stores_start_when_the_health_scan_outlasts_the_control_deadline)";
-const MYSQL_PROTOCOL_ONLY: &str = "test(=connection::mysql_connections_from_connect_keep_the_lock_wait_limit_without_per_transaction_setup)";
+/// 这条 activation 用例在 SQLite 与 PostgreSQL 上都成立，不加后端前缀，按全名排除。
+const PG_ONLY: &str = "test(/^concurrent_index::/) | test(/::postgres_/) | test(=activation::owned_and_injected_stores_start_when_the_health_scan_outlasts_the_control_deadline)";
+const MYSQL_PROTOCOL_ONLY: &str = "test(/::mysql_/)";
 /// MySQL 的接纳与结算走 group commit，不经逐项提交的接纳许可与放弃续跑。
-const NOT_GROUPED: &str = "test(=storage::sql::transaction::admission_tests::an_admission_abandoned_inside_its_transaction_returns_the_admission_permit) | test(=storage::sql::transaction::settlement_tests::an_abandoned_finish_frees_its_connection_after_one_continuation_and_one_release_probe)";
+const NOT_GROUPED: &str = "test(=storage::sql::transaction::tests::admission::an_admission_abandoned_inside_its_transaction_returns_the_admission_permit) | test(=storage::sql::transaction::tests::settlement::an_abandoned_finish_frees_its_connection_after_one_continuation_and_one_release_probe)";
 const NOT_TIDB: &str = "test(=storage::sql::transaction::tests::statements_outside_transactions_carry_session_wait_limits)";
 const TASK_KV_COMPOSE: &str = "compose --profile task up --detach --wait --force-recreate --renew-anon-volumes task-redis task-valkey";
 const TASK_KV_TEST: &str = "test --locked -p kxed-task --features storage-redis --test storage_redis -- --include-ignored --test-threads=1 --skip process::worker_entry";
@@ -58,7 +59,7 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
             step.args.push(task_sql_filter(sql));
             vec![step]
         }
-        ("task-sql-pause", _) => vec![cargo("test --locked -p kxed-task --all-features --test storage_sql pause_consistency -- --include-ignored")],
+        ("task-sql-pause", _) => vec![cargo("test --locked -p kxed-task --all-features --test storage_sql paused:: -- --include-ignored")],
         // 用例按引擎自起 libfaketime 库容器，不读轮次的共享库；只跑与本轮后端同引擎的一组。
         ("task-sql-clock", Target::Sql(sql)) => {
             let engine = if sql == Sql::Pg { "postgres" } else { "mysql" };
@@ -69,7 +70,7 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
         // 用例按轮次库容器的镜像自起专用库再加 iptables 黑洞，TiDB 轮次没有对应的数据库容器。
         ("task-sql-blackhole", _) => {
             let mut step = cargo(STORAGE_SQL_NEXTEST);
-            step.args.push("binary(storage_sql) & test(/^faults::blackhole_release::/)".into());
+            step.args.push("binary(storage_sql) & test(/^faults::blackholed::/)".into());
             vec![step]
         }
         // 用例按轮次库容器的镜像自起专用库，再停机、冻结或加 iptables 黑洞，不碰轮次共享库；同一进程同一时刻只跑一个 App。
@@ -92,12 +93,12 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
             let features = if sql == Sql::Pg { "--features postgres,migration,testing" } else { "--no-default-features --features mysql,migration,testing" };
             vec![cargo(&format!("test --locked -p kxed-plugin-seaorm {features} --lib --test audit --test tenant -- --ignored"))]
         }
-        ("auth-sql-pause", _) => vec![cargo("test --locked -p kxed-plugin-auth --all-features --test outage_sql paused_ -- --ignored")],
-        ("auth-sql-blackhole", _) => vec![cargo("test --locked -p kxed-plugin-auth --all-features --test outage_sql blackholed_ -- --ignored")],
+        ("auth-sql-pause", _) => vec![cargo("test --locked -p kxed-plugin-auth --all-features --test outage_sql paused:: -- --ignored")],
+        ("auth-sql-blackhole", _) => vec![cargo("test --locked -p kxed-plugin-auth --all-features --test outage_sql blackholed:: -- --ignored")],
         ("auth", _) => vec![cargo("test --locked -p kxed-plugin-auth --all-features --lib -- --ignored")],
         ("fly", _) => vec![cargo("test --locked -p kxed-livecell-fly --all-features --lib seaorm::tests:: -- --ignored")],
         ("search-db", Target::Sql(sql)) => {
-            let mut steps = vec![cargo("test --locked -p kxed-plugin-search --test search shared_database_contract -- --ignored")];
+            let mut steps = vec![cargo("test --locked -p kxed-plugin-search --test integration shared_database_contract -- --ignored")];
             let fts = match sql {
                 Sql::Pg => None,
                 Sql::Mysql => Some("full_text_hits_rank_and_bind_through_fts_match_word"),
@@ -109,9 +110,9 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
             steps
         }
         // TiDB 不支持触发器，跳过靠触发器制造存储错误的场景；pg 与 mysql 按子串匹配连带运行它。
-        ("search-sync", Target::Sql(Sql::Tidb)) => vec![cargo("test --locked -p kxed-plugin-search --test search shared_database_sync -- --ignored --skip shared_database_sync_triggers")],
-        ("search-sync", _) => vec![cargo("test --locked -p kxed-plugin-search --test search shared_database_sync -- --ignored")],
-        ("notify", _) => vec![cargo("test --locked -p kxed-plugin-notify --test notify shared_database_contract -- --ignored")],
+        ("search-sync", Target::Sql(Sql::Tidb)) => vec![cargo("test --locked -p kxed-plugin-search --test integration shared_database_sync -- --ignored --skip shared_database_sync_triggers")],
+        ("search-sync", _) => vec![cargo("test --locked -p kxed-plugin-search --test integration shared_database_sync -- --ignored")],
+        ("notify", _) => vec![cargo("test --locked -p kxed-plugin-notify --test integration shared_database_contract -- --ignored")],
         // lib 里有读同一变量的 ignored 用例（显式 backend = redis 时用共享后端），与 integration binary 一起跑。
         ("cache", _) => vec![
             step("docker", TASK_KV_UP),
@@ -149,7 +150,7 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
             cargo(&format!("{CACHE_TOPOLOGY_TEST} sentinel::")),
             cargo(&format!("{SECURITY_TOPOLOGY_TEST} sentinel::")),
         ],
-        ("search-engines", _) => vec![cargo("test --locked -p kxed-plugin-search --features elasticsearch,opensearch,clickhouse,meilisearch,typesense --test search -- --include-ignored --skip shared_database_contract --skip shared_database_sync --skip sync_processes::child_relay")],
+        ("search-engines", _) => vec![cargo("test --locked -p kxed-plugin-search --features elasticsearch,opensearch,clickhouse,meilisearch,typesense --test integration -- --include-ignored --skip shared_database_contract --skip shared_database_sync --skip sync_processes::relay_entry")],
         (other, target) => unreachable!("round {other} has no command for {}", target.label()),
     }
 }
@@ -208,7 +209,7 @@ pub(super) fn planned_images(plan: &[(&'static Spec, Target)]) -> Vec<&'static s
 /// 文档里抄写的轮次命令片段，键是识别副本的标志串：含标志串的文档代码必须包含对应的完整片段。
 pub(crate) fn documented() -> [(&'static str, String); 4] {
     [
-        ("!test(/pause_consistency/)", TASK_SQL_FILTER.to_owned()),
+        ("!test(/^paused::/)", TASK_SQL_FILTER.to_owned()),
         (
             "--lib --test storage_sql -E",
             format!("cargo {TASK_SQL_NEXTEST}"),

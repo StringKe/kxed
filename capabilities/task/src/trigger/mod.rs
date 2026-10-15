@@ -5,11 +5,11 @@ use std::str::FromStr;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
-#[cfg(test)]
-mod catch_up_tests;
 mod compiled;
 mod crontab;
 mod policy;
+#[cfg(test)]
+mod tests;
 mod zone;
 
 pub(crate) use compiled::CompiledCron;

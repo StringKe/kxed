@@ -37,7 +37,7 @@ fn cookie(cookies: &MokaStore, session: &Session) -> Session {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[ignore = "requires KXED_AUTH_TEST_DATABASE_URL pointing to an isolated PostgreSQL, MySQL or TiDB test database"]
+#[ignore = "requires KXED_TEST_AUTH_DATABASE_URL pointing to an isolated PostgreSQL, MySQL or TiDB test database"]
 async fn shared_database_cookie_rotation_tenant_switch_and_logout_are_seen_by_every_process() {
     let (one, two) = (connect().await, connect().await);
     let namespace = namespace("cookies");

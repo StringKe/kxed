@@ -1,5 +1,3 @@
-#[cfg(all(test, feature = "storage-sqlite"))]
-mod exclusive_tests;
 #[cfg(test)]
 mod golden;
 pub(super) mod maintenance;
@@ -8,8 +6,6 @@ mod maintenance_file;
 mod maintenance_file_tests;
 #[cfg(test)]
 mod maintenance_tests;
-#[cfg(test)]
-mod queue_tests;
 pub(super) mod queues;
 mod remote;
 pub(super) mod rows;

@@ -325,8 +325,4 @@ fn unready_reason(health: &PluginHealth) -> PluginError {
 }
 
 #[cfg(test)]
-mod phase_tests;
-#[cfg(test)]
-mod preflight_tests;
-#[cfg(test)]
 mod tests;

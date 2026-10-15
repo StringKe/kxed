@@ -9,8 +9,6 @@ mod code_editor;
 mod file_upload;
 mod hidden;
 mod key_value;
-#[cfg(test)]
-mod live_tests;
 mod markdown;
 mod mask_input;
 mod mentions;
@@ -26,8 +24,6 @@ mod segmented;
 mod select;
 mod select_panel;
 mod slider;
-#[cfg(test)]
-mod stored_tests;
 mod tags_input;
 #[cfg(test)]
 mod tests;

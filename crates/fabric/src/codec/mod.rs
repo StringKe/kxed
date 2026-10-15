@@ -132,9 +132,3 @@ use validation::dest_len;
 
 #[cfg(test)]
 mod tests;
-
-#[cfg(test)]
-mod segmented_tests;
-
-#[cfg(test)]
-mod property_tests;

@@ -3,8 +3,6 @@
 
 mod args;
 pub(crate) mod builtin;
-#[cfg(test)]
-mod check_tests;
 mod confirm;
 mod dispatch;
 pub(crate) mod exit;

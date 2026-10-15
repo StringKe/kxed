@@ -56,7 +56,7 @@ async fn spawn_with_stdin(url: &str, child: &str, user: &str, line: &str) {
             "tests::accounts::shared_database_accounts_contract",
             "--ignored",
         ])
-        .env("KXED_AUTH_TEST_DATABASE_URL", url)
+        .env("KXED_TEST_AUTH_DATABASE_URL", url)
         .env(child, user)
         .stdin(Stdio::piped())
         .stderr(Stdio::piped())

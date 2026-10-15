@@ -70,7 +70,7 @@ async fn contract(url: &str) {
             "tests::stateful::sql::shared_database_auth_contract",
             "--ignored",
         ])
-        .env("KXED_AUTH_TEST_DATABASE_URL", url)
+        .env("KXED_TEST_AUTH_DATABASE_URL", url)
         .env("KXED_AUTH_CHILD_NAMESPACE", &namespace)
         .env("KXED_AUTH_CHILD_TOKEN", token.token.expose_secret())
         .status()
@@ -94,10 +94,10 @@ async fn sqlite_connections_share_revocation_and_survive_reopen() {
 }
 
 #[tokio::test]
-#[ignore = "requires KXED_AUTH_TEST_DATABASE_URL pointing to an isolated PostgreSQL, MySQL or TiDB test database"]
+#[ignore = "requires KXED_TEST_AUTH_DATABASE_URL pointing to an isolated PostgreSQL, MySQL or TiDB test database"]
 async fn shared_database_auth_contract() {
     let url =
-        std::env::var("KXED_AUTH_TEST_DATABASE_URL").expect("set KXED_AUTH_TEST_DATABASE_URL");
+        std::env::var("KXED_TEST_AUTH_DATABASE_URL").expect("set KXED_TEST_AUTH_DATABASE_URL");
     if let Ok(namespace) = std::env::var("KXED_AUTH_CHILD_NAMESPACE") {
         let token = std::env::var("KXED_AUTH_CHILD_TOKEN").unwrap();
         let database = Database::connect(options(&url)).await.unwrap();

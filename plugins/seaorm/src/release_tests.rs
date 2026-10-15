@@ -1,6 +1,6 @@
 use super::*;
+use crate::metrics_support::Counters;
 use crate::release::{bounded_release, Released};
-use crate::test_metrics::Counters;
 use kxed_core::ConfigLoader;
 use std::sync::Arc;
 use std::time::Duration;

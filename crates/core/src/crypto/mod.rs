@@ -18,11 +18,11 @@ mod cipher_tests;
 #[cfg(test)]
 mod config_tests;
 #[cfg(test)]
-mod cookie_tests;
-#[cfg(test)]
 mod layer_tests;
 #[cfg(test)]
 mod signer_tests;
+#[cfg(test)]
+mod tests;
 
 pub use cipher::{Crypto, CryptoError};
 pub use config::AppConfig;

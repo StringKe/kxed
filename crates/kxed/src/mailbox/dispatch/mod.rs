@@ -268,4 +268,4 @@ async fn dispatch_local(app: AppCtx, frame: Bytes) -> std::result::Result<Bytes,
 }
 
 #[cfg(test)]
-mod reroute_tests;
+mod tests;

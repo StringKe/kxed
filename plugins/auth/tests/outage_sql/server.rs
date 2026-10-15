@@ -19,8 +19,8 @@ pub enum Engine {
 impl Engine {
     /// 引擎跟随轮次的认证测试库；TiDB 轮次没有可冻结或加黑洞的库容器。
     pub fn of_round() -> Self {
-        let url = std::env::var("KXED_AUTH_TEST_DATABASE_URL")
-            .expect("KXED_AUTH_TEST_DATABASE_URL must name the PostgreSQL or MySQL round");
+        let url = std::env::var("KXED_TEST_AUTH_DATABASE_URL")
+            .expect("KXED_TEST_AUTH_DATABASE_URL must name the PostgreSQL or MySQL round");
         match url.split(':').next() {
             Some("postgres" | "postgresql") => Self::Postgres,
             Some("mysql") => Self::MySql,

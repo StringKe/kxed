@@ -237,7 +237,7 @@ mod tests {
             .prop_map(|(outcome, fence)| ResidentReleaseReply::new(outcome, fence))
     }
 
-    fn roundtrips<T: Serialize + DeserializeOwned + PartialEq + Debug>(
+    fn round_trips<T: Serialize + DeserializeOwned + PartialEq + Debug>(
         value: &T,
     ) -> Result<(), TestCaseError> {
         let encoded = encode_bounded(value, MAX_PAYLOAD)
@@ -255,17 +255,17 @@ mod tests {
 
     proptest! {
         #[test]
-        fn frames_and_replies_roundtrip_and_reject_trailing_bytes(
+        fn frames_and_replies_round_trip_and_reject_trailing_bytes(
             call in call_frame(),
             reply in call_reply(),
             id in "\\PC{1,64}",
             kind in any::<u64>(),
             release in release_reply(),
         ) {
-            roundtrips(&call)?;
-            roundtrips(&reply)?;
-            roundtrips(&ResidentReleaseFrame { kind, id: ResidentId::new(id).unwrap() })?;
-            roundtrips(&release)?;
+            round_trips(&call)?;
+            round_trips(&reply)?;
+            round_trips(&ResidentReleaseFrame { kind, id: ResidentId::new(id).unwrap() })?;
+            round_trips(&release)?;
         }
 
         #[test]

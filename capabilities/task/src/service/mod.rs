@@ -27,7 +27,7 @@ mod outbox;
 mod persistence;
 mod remote;
 #[cfg(test)]
-mod supervise_tests;
+mod tests;
 pub use backlog::TaskBacklog;
 pub(crate) use control::decode_typed;
 pub use control::maintenance::{Maintenance, MaintenanceError, MaintenanceSnapshot};

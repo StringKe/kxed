@@ -22,7 +22,7 @@ const STORAGE_ENV: &str = "KXED_TEST_PRESENCE_CRASH_STORAGE";
 const ADDR_ENV: &str = "KXED_TEST_PRESENCE_CRASH_ADDR";
 const NAME_ENV: &str = "KXED_TEST_PRESENCE_CRASH_NAME";
 const SEED_ENV: &str = "KXED_TEST_PRESENCE_CRASH_SEED";
-const NODE: &str = "presence_crash::node";
+const NODE: &str = "presence_crash::node_entry";
 
 /// 以本进程名作 uid 登记进 `ROOM`，之后只等对端。
 async fn track(mut socket: Ws) -> Result<(), AppErr> {
@@ -79,7 +79,7 @@ fn node_config(storage: String, addr_file: &Path, seed: Option<String>) -> Confi
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "child process entry of the presence crash test"]
-async fn node() {
+async fn node_entry() {
     let env = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("{name:?} must be set"));
     let addr_file = PathBuf::from(env(ADDR_ENV));
     let loader = node_config(env(STORAGE_ENV), &addr_file, std::env::var(SEED_ENV).ok());

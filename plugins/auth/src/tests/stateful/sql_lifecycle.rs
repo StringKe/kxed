@@ -1,5 +1,5 @@
 //! PostgreSQL、MySQL 与 TiDB 上的签发、撤销、过期、容量与 cookie 轮换：两条独立连接代表两个进程，
-//! 一方写入的结果必须立即被另一方看到。与 `sql.rs` 共用 `KXED_AUTH_TEST_DATABASE_URL` 轮次。
+//! 一方写入的结果必须立即被另一方看到。与 `sql.rs` 共用 `KXED_TEST_AUTH_DATABASE_URL` 轮次。
 
 use super::sql_shared::{cleanup, connect, namespace};
 use crate::{
@@ -23,7 +23,7 @@ async fn sessions(
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[ignore = "requires KXED_AUTH_TEST_DATABASE_URL pointing to an isolated PostgreSQL, MySQL or TiDB test database"]
+#[ignore = "requires KXED_TEST_AUTH_DATABASE_URL pointing to an isolated PostgreSQL, MySQL or TiDB test database"]
 async fn shared_database_tokens_are_issued_revoked_and_expired_across_connections() {
     let (one, two) = (connect().await, connect().await);
     let namespace = namespace("tokens");
@@ -88,7 +88,7 @@ async fn shared_database_tokens_are_issued_revoked_and_expired_across_connection
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-#[ignore = "requires KXED_AUTH_TEST_DATABASE_URL pointing to an isolated PostgreSQL, MySQL or TiDB test database"]
+#[ignore = "requires KXED_TEST_AUTH_DATABASE_URL pointing to an isolated PostgreSQL, MySQL or TiDB test database"]
 async fn shared_database_subject_capacity_and_replacement_hold_across_connections() {
     let (one, two) = (connect().await, connect().await);
     let namespace = namespace("capacity");

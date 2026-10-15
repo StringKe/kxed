@@ -235,7 +235,7 @@ async fn webhook_sources_are_checked_by_their_scheme_in_the_check_and_in_start()
 /// 已登记来源之外的 `webhooks.<name>` 段（来源名拼错）在预检里告警而不失败，登记过的来源不告警。
 #[tokio::test]
 async fn config_check_warns_about_webhook_sections_no_registered_source_reads() {
-    let (capture, events) = crate::protocol::test_support::Capture::new();
+    let (capture, events) = crate::protocol::support::Capture::new();
     let report = tracing::subscriber::with_default(capture, || {
         kxed_core::testing::pin_callsite_interest();
         App::new()

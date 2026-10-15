@@ -206,7 +206,7 @@ Elasticsearch 与 OpenSearch 的 cursor 翻页每页 `min(1000, limit + 1)` 行�
 
 ## 测试
 
-`cargo test --locked -p kxed-plugin-search` 运行内存引擎与 SQLite 数据库引擎的检索、分析与写入合同，以及 plugin 的依赖、配置与 readiness 合同。PostgreSQL、MySQL 与 TiDB 需要把 `KXED_TEST_SEARCH_DATABASE_URL` 指向隔离测试库，再运行 `cargo test --locked -p kxed-plugin-search --test search contract::shared_database_contract -- --ignored`；每个场景会重建 `kxed_search_articles` 表，PostgreSQL 与 MySQL 上还会临时创建并删除写库函数 `kxed_search_bump_views`，MySQL 账号需要 `CREATE ROUTINE` 权限，开启 binlog 时还需要 SUPER 权限或 `log_bin_trust_function_creators = 1`。同步链路见 SYNC.md「测试」。
+`cargo test --locked -p kxed-plugin-search` 运行内存引擎与 SQLite 数据库引擎的检索、分析与写入合同，以及 plugin 的依赖、配置与 readiness 合同。PostgreSQL、MySQL 与 TiDB 需要把 `KXED_TEST_SEARCH_DATABASE_URL` 指向隔离测试库，再运行 `cargo test --locked -p kxed-plugin-search --test integration contract::shared_database_contract -- --ignored`；每个场景会重建 `kxed_search_articles` 表，PostgreSQL 与 MySQL 上还会临时创建并删除写库函数 `kxed_search_bump_views`，MySQL 账号需要 `CREATE ROUTINE` 权限，开启 binlog 时还需要 SUPER 权限或 `log_bin_trust_function_creators = 1`。同步链路见 SYNC.md「测试」。
 
 TiDB 全文检索的语句路径用 MySQL 测试库验证：`cargo test --locked -p kxed-plugin-search --all-features --lib database::tidb_fts::tests::full_text_hits_rank_and_bind_through_fts_match_word -- --ignored --exact` 临时创建同名存储函数 `fts_match_word`（返回出现次数）与表 `kxed_search_fts_hits`，以 TiDB 方言执行检索，验证生成语句、参数绑定、多列 OR 与相关度排序，权限前提同上；TiDB Cloud 的真实分词与 BM25 语义 UNKNOWN。指向自建 TiDB 时运行同路径下的 `tidb_without_full_text_falls_back_to_like`，验证探测失败后回退 `LIKE`。
 
@@ -227,6 +227,6 @@ TiDB 全文检索的语句路径用 MySQL 测试库验证：`cargo test --locked
 | `reindex_engines` | `elasticsearch,opensearch,clickhouse,meilisearch,typesense` | 上述各引擎变量 |
 | `sync_processes` | `elasticsearch` | `KXED_TEST_SEARCH_DATABASE_URL`、`KXED_TEST_SEARCH_ELASTICSEARCH_URL`，业务库中断场景另需 `KXED_TEST_TASK_DATABASE_CONTAINER` 与本机 docker；relay 子进程共享业务库与 Elasticsearch，分别经受 SIGKILL 与 SIGSTOP、一个 relay 与业务库或引擎分区、业务库 stop 与 pause，排空后索引与业务表逐行一致且没有 dead letter，见 SYNC.md「测试」 |
 
-全部测试编进一个测试二进制 `search`（`tests/search/main.rs`），上表每一行是其中一个模块，按 features 条件编译。`clickhouse` 与 `external_contract` 复用 `tests/search/contract` 的检索场景与各引擎支持的分析场景。运行方式：`cargo test --locked -p kxed-plugin-search --features=<features> --test search <模块>:: -- --include-ignored`；过滤串按测试路径的子串匹配，`meilisearch::` 与 `typesense::` 也会选中 `external_contract` 下的同名场景。
+全部测试编进一个测试二进制 `integration`（`tests/integration/main.rs`），上表每一行是其中一个模块，按 features 条件编译。`clickhouse` 与 `external_contract` 复用 `tests/integration/contract` 的检索场景与各引擎支持的分析场景。运行方式：`cargo test --locked -p kxed-plugin-search --features=<features> --test integration <模块>:: -- --include-ignored`；过滤串按测试路径的子串匹配，`meilisearch::` 与 `typesense::` 也会选中 `external_contract` 下的同名场景。
 
 API 文档在本地用 `cargo doc --locked -p kxed-plugin-search --open` 生成。

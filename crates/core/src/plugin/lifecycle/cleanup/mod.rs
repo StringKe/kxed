@@ -191,8 +191,4 @@ fn aggregate(errors: Vec<PluginError>) -> PluginResult {
 }
 
 #[cfg(test)]
-mod abandon_tests;
-#[cfg(test)]
-mod rerun_tests;
-#[cfg(test)]
 mod tests;

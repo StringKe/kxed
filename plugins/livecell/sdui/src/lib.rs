@@ -40,7 +40,7 @@ pub mod widgets;
 #[cfg(test)]
 mod csp_subset;
 #[cfg(test)]
-mod product_tests;
+mod tests;
 
 pub use kxed_livecell::*;
 

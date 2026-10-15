@@ -74,7 +74,7 @@ kxed 由单人维护。接手维护或做较大改动前，按下表取得上下
 | 某个 revision 实际跑过哪些验证 | [验收记录](verification/README.md) |
 | 上游依赖补丁与删除条件 | [`third_party/README.md`](../third_party/README.md) |
 
-`docs-check` 失败时按下表找对应规则的实现，规则清单以 `tools/xtask/src/docs_check/registry.rs` 的 `RULES` 为准，通过时逐条打印并注明规则模块，用例在同名 `_tests.rs`，没有时在 `tests.rs` 或 `references_tests.rs`。表里的源文件与该目录下的规则模块一一对应，新增规则漏登记时 `docs-check` 失败：
+`docs-check` 失败时按下表找对应规则的实现，规则清单以 `tools/xtask/src/docs_check/registry.rs` 的 `RULES` 为准，通过时逐条打印并注明规则模块，用例在同名 `_tests.rs`，没有时在 `tests/` 目录。表里的源文件与该目录下的规则模块一一对应，新增规则漏登记时 `docs-check` 失败：
 
 | 规则 | 源文件（`tools/xtask/src/docs_check/` 下） |
 | --- | --- |

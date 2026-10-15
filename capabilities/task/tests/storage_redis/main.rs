@@ -19,7 +19,7 @@ mod integrity;
 mod late_writes;
 mod lifecycle;
 mod name_census;
-mod pause_consistency;
+mod paused;
 mod persistence;
 mod process;
 mod reply_integrity;

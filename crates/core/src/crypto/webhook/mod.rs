@@ -9,8 +9,6 @@ mod scheme;
 #[cfg(test)]
 mod registry_tests;
 #[cfg(test)]
-mod replay_tests;
-#[cfg(test)]
 mod scheme_tests;
 #[cfg(test)]
 mod tests;

@@ -1,6 +1,6 @@
 use super::http_shutdown::{http_shutdown_runtime, read_until, serve_probe_http};
 use super::*;
-use crate::protocol::test_support::{Capture, CapturedEvent};
+use crate::protocol::support::{Capture, CapturedEvent};
 
 const TRACE_ID: &str = "4bf92f3577b34da6a3ce929d0e0e4736";
 

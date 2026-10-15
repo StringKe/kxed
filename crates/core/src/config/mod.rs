@@ -24,19 +24,9 @@ pub use secret::{ExposeSecret, Secret, SecretString};
 pub use sources::{ConfigSources, EnvironmentSource};
 
 #[cfg(test)]
-mod cache_tests;
-#[cfg(test)]
 mod check_tests;
 #[cfg(test)]
-mod env_tests;
-#[cfg(test)]
-mod environment_tests;
-#[cfg(test)]
 mod layer_tests;
-#[cfg(test)]
-mod list_tests;
-#[cfg(test)]
-mod section_tests;
 #[cfg(all(test, unix))]
 mod source_tests;
 #[cfg(test)]

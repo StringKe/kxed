@@ -218,7 +218,7 @@ mod tests {
     use crate::connection::ConnectionTermination;
     use crate::outbound::ClientFrameSender;
     use crate::protocol::accept::PEER_UNRESPONSIVE_TIMEOUT;
-    use crate::protocol::test_support::EventCount;
+    use crate::protocol::support::EventCount;
     use kxed_presence::ClientFrame;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Arc;

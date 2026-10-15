@@ -72,34 +72,20 @@ pub use transaction::transaction;
 
 pub type DatabasePool = DatabaseConnection;
 
-#[cfg(all(test, any(feature = "postgres", feature = "mysql")))]
-mod backend_tests;
 #[cfg(all(test, feature = "sqlite"))]
 mod cause_tests;
 #[cfg(all(test, any(feature = "postgres", feature = "mysql", feature = "sqlite")))]
 mod config_tests;
 #[cfg(all(test, feature = "sqlite"))]
-mod error_tests;
-#[cfg(all(test, feature = "sqlite"))]
 mod fence_tests;
-#[cfg(all(test, feature = "sqlite"))]
-mod journal_tests;
-#[cfg(all(test, feature = "sqlite"))]
-mod limit_tests;
-#[cfg(all(test, feature = "sqlite"))]
-mod log_tests;
+#[cfg(all(test, any(feature = "postgres", feature = "mysql", feature = "sqlite")))]
+mod metrics_support;
 #[cfg(all(test, feature = "sqlite", feature = "migration"))]
 mod migration_tests;
 #[cfg(all(test, feature = "sqlite"))]
 mod query_metrics_tests;
 #[cfg(all(test, feature = "sqlite"))]
 mod release_tests;
-#[cfg(all(test, feature = "sqlite"))]
-mod slow_statement_tests;
-#[cfg(all(test, feature = "sqlite"))]
-mod sqlite_tests;
-#[cfg(all(test, any(feature = "postgres", feature = "mysql", feature = "sqlite")))]
-mod test_metrics;
 #[cfg(test)]
 mod tests;
 

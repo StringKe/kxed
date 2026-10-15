@@ -3,7 +3,9 @@
 #![cfg(feature = "storage-sql")]
 
 mod accounts;
+mod blackholed;
 mod partition;
+mod paused;
 mod server;
 
 use kxed_core::audit::ActorIdKind;
@@ -50,18 +52,6 @@ impl Fault {
             Self::Blackhole => server.unblackhole(),
         }
     }
-}
-
-#[tokio::test]
-#[ignore = "requires KXED_AUTH_TEST_DATABASE_URL and KXED_TEST_TASK_DATABASE_CONTAINER of a PostgreSQL or MySQL round"]
-async fn paused_auth_database_fails_closed_and_recovers_without_reopening() {
-    scenario(Fault::Pause).await;
-}
-
-#[tokio::test]
-#[ignore = "requires KXED_AUTH_TEST_DATABASE_URL, KXED_TEST_TASK_DATABASE_CONTAINER and KXED_TEST_NETFILTER_IMAGE of a PostgreSQL or MySQL round"]
-async fn blackholed_auth_database_fails_closed_and_recovers_without_reopening() {
-    scenario(Fault::Blackhole).await;
 }
 
 async fn scenario(fault: Fault) {

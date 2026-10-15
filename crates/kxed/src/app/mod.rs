@@ -11,29 +11,18 @@ mod config_check_tests;
 mod config_report;
 mod cron;
 mod deferred;
-#[cfg(test)]
-mod graph_check_tests;
 pub(crate) mod health_check;
 mod listeners;
 mod log_setup;
-#[cfg(test)]
-mod plugin_config_tests;
 mod policy;
 mod provide;
 #[cfg(test)]
 mod provide_tests;
 mod running;
-#[cfg(all(
-    test,
-    any(feature = "static-files", feature = "tls", feature = "tls-ring")
-))]
-mod serve_check_tests;
 mod start;
 pub(crate) mod supervised;
 #[cfg(test)]
 mod tests;
-#[cfg(test)]
-mod unregistered_owner_tests;
 
 pub use addr_file::AddrFile;
 pub(crate) use builder::App;

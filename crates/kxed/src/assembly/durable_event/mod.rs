@@ -1,32 +1,16 @@
 //! `#[on(E, durable)]` 的投递：每个 durable 订阅者一条持久 NormalTask（名字 `kxed.event.durable`），
 //! 至少一次执行、重试与死信都由 Task 存储承担；带 `.within` 的发布另有一条提交后派发其余订阅者的记录。
 
-#[cfg(test)]
-mod after_commit_tests;
 mod emit;
 mod error;
-#[cfg(test)]
-mod golden_tests;
 mod key;
-#[cfg(test)]
-mod keyed_tests;
-#[cfg(test)]
-mod outcome_tests;
 mod publication;
-#[cfg(test)]
-mod rename_tests;
-#[cfg(test)]
-mod resend_tests;
 pub(super) mod startup_scan;
 #[cfg(test)]
 mod startup_scan_tests;
 mod task;
 #[cfg(test)]
 mod tests;
-#[cfg(test)]
-mod unawaited_tests;
-#[cfg(test)]
-mod within_tests;
 
 pub use emit::{AppCtxEvents, Emit};
 pub use error::EmitError;

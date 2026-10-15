@@ -1,6 +1,6 @@
 use super::*;
 use crate::protocol::connection::new_connection;
-use crate::protocol::test_support::EventCount;
+use crate::protocol::support::EventCount;
 use crate::runtime::{boot_runtime, ConnectionProtocol, Runtime, TcpFn};
 use kxed_fabric::{FabricConfig as InternalFabricConfig, NodeCapabilities};
 use std::io::ErrorKind;

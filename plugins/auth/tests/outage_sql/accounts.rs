@@ -13,18 +13,6 @@ use kxed_plugin_auth::{
 };
 use kxed_plugin_seaorm::SeaOrmPlugin;
 
-#[tokio::test]
-#[ignore = "requires KXED_AUTH_TEST_DATABASE_URL and KXED_TEST_TASK_DATABASE_CONTAINER of a PostgreSQL or MySQL round"]
-async fn paused_accounts_fail_closed_and_recover_without_restart() {
-    scenario(Fault::Pause).await;
-}
-
-#[tokio::test]
-#[ignore = "requires KXED_AUTH_TEST_DATABASE_URL, KXED_TEST_TASK_DATABASE_CONTAINER and KXED_TEST_NETFILTER_IMAGE of a PostgreSQL or MySQL round"]
-async fn blackholed_accounts_fail_closed_and_recover_without_restart() {
-    scenario(Fault::Blackhole).await;
-}
-
 fn harness(url: &str) -> PluginHarness {
     let limit = format!("{}ms", OPERATION_TIMEOUT.as_millis());
     PluginHarness::new()
@@ -57,7 +45,7 @@ async fn sign_in(auth: &AuthSessions, principal: AuthPrincipal) -> String {
     issued.token.expose_secret().to_owned()
 }
 
-async fn scenario(fault: Fault) {
+pub(super) async fn scenario(fault: Fault) {
     let mut server = Server::start(Engine::of_round());
     // 先等库容器接受连接；新起的 MySQL 头几次建连仍可能超过启动迁移的取连接期限，启动失败会回滚，重试到成功。
     server.connect().await.close().await.unwrap();

@@ -194,10 +194,6 @@ impl Default for PluginHarness {
 #[cfg(test)]
 mod request_scope_tests;
 #[cfg(test)]
-mod reserved_path_tests;
-#[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod ws_mount_tests;
-#[cfg(test)]
-mod ws_route_tests;
