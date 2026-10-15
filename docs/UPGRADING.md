@@ -6561,7 +6561,7 @@ assert_eq!(submission.unique, Some(Unique::new("order:7", UniquePolicy::UntilSta
 
 ## auth-accounts-login-source
 
-引入提交：Unreleased
+引入提交：`c5ada26c`（2026-10-15）
 
 `with_accounts()` 账户表的登录计数改成 Fly 的（用户名, 来源）加账户两维做法：原来只按用户名计且在校验密码之前扣额度，任何人从一个来源每 12 秒提交一次错误密码，就能让一个已知用户名一直 429。现在硬性额度按（用户名, 来源）计，外人连错只锁住自己的来源；账户维度另有一份额度，满额时每个来源每个窗口仍放行一次。用户名规整加上 NFKC，MySQL 与 TiDB 上账户表建成 `utf8mb4_bin`，重音或全角变体不再命中别人的账户，也不再各得一份额度。
 
