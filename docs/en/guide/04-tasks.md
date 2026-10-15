@@ -264,7 +264,9 @@ impl NormalTask for Charge {
 }
 ```
 
-Tasks with the same key run one at a time across all processes, and a later one waits until the earlier one finishes; one declared with `exclusive_mode = "skip"` or submitted with `.exclusive_or_skip(k)` ends as `Cancelled` when its turn comes and the handler does not run; when a Task declared with `exclusive_mode = "skip"` or `unique_until = "started"` must queue or block until finished at one submit site, write `.exclusive_queued(k)` or `.unique_until_finished(k)` there instead of declaring a second Task. The children of Map and MapReduce do not inherit the root's exclusive key. When a Task that calls a third-party API declares `rate = "60/1m"` and `global_concurrency = 2`, at most 60 start per minute and at most 2 run at once across all processes, and the excess stays in the queue without using up retries. Limits written together each apply, and the tightest one wins. Unique keys, exclusive keys and both cluster-wide limits need durable Task storage; the contract is in [SPEC section 7.11](../../SPEC.md#711-死信优先级与队列分组).
+Tasks with the same key run one at a time across all processes, and a later one waits until the earlier one finishes; one declared with `exclusive_mode = "skip"` or submitted with `.exclusive_or_skip(k)` ends as `Cancelled` when its turn comes and the handler does not run; when a Task declared with `exclusive_mode = "skip"` or `unique_until = "started"` must queue or block until finished at one submit site, write `.exclusive_queued(k)` or `.unique_until_finished(k)` there instead of declaring a second Task. The children of Map and MapReduce do not inherit the root's exclusive key.
+
+When a Task that calls a third-party API declares `rate = "60/1m"` and `global_concurrency = 2`, at most 60 start per minute and at most 2 run at once across all processes, and the excess stays in the queue without using up retries. Limits written together each apply, and the tightest one wins. Unique keys, exclusive keys and both cluster-wide limits need durable Task storage; the contract is in [SPEC section 7.11](../../SPEC.md#711-死信优先级与队列分组).
 
 ## Dead letters, priorities and queues
 
