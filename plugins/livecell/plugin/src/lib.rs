@@ -62,8 +62,8 @@ mod fly;
 #[cfg(feature = "fly")]
 #[cfg_attr(docsrs, doc(cfg(feature = "fly")))]
 pub use fly::{
-    resource_error_of, FlyAccountConfig, FlyAccountPlugin, FlyAccounts, FlyAdmin, FlyRecordAudit,
-    USERNAME_TAKEN_CODE,
+    account_error_of, resource_error_of, FlyAccountConfig, FlyAccountPlugin, FlyAccounts, FlyAdmin,
+    FlyRecordAudit, USERNAME_TAKEN_CODE,
 };
 #[cfg(feature = "fly-database")]
 #[cfg_attr(docsrs, doc(cfg(feature = "fly-database")))]

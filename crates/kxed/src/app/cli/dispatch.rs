@@ -201,9 +201,10 @@ pub(super) async fn run(
     let prompted = name.clone();
     // `Command::check` 先于确认：目标不存在这类错误在提示之前返回。确认先于命令体：答 n 时什么都没有改。
     let body = move |context: AppCtx| async move {
+        let mut command = command;
         (decl.check)(&*command, &context).await?;
         if confirming {
-            let target = (decl.target)(&*command, &context).await?;
+            let target = (decl.target)(&mut *command, &context).await?;
             let environment = || {
                 let repository = loader.load().map_err(exit::config_failure)?;
                 Ok(repository.environment().to_owned())

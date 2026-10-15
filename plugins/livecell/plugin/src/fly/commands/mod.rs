@@ -31,7 +31,7 @@ fn accounts(ctx: &AppCtx) -> Result<Arc<FlyAccounts>, AppErr> {
 }
 
 /// 用户名按规整后的形式查；规整迁移之前写入、与别的账户冲突的旧行按用户名查不到，用 `fly user list` 给出的 `--id` 指定。
-/// 破坏性命令在 `check` 里先调一次，目标账户不存在时在确认提示之前以 404 结束。
+/// 破坏性命令经 [`account_target`] 在确认提示之前调它，目标账户不存在时不提示、直接以 404 结束。
 async fn require_user(
     ctx: &AppCtx,
     username: Option<&str>,
@@ -48,11 +48,33 @@ async fn require_user(
 }
 
 /// 破坏性命令确认提示里的目标：解析到的账户 id 与库里存的用户名，运维回车前能核对改的是不是要改的那一行。
+/// 解析到的 id 写回 `id`：`require_user` 先按 id 查，`run` 改的就是提示里那一行，按名字只解析这一次。
 async fn account_target(
     ctx: &AppCtx,
     username: Option<&str>,
-    id: Option<i64>,
+    id: &mut Option<i64>,
 ) -> Result<Option<String>, AppErr> {
-    let user = require_user(ctx, username, id).await?;
+    let user = require_user(ctx, username, *id).await?;
+    *id = Some(user.id);
     Ok(Some(format!("user {} {:?}", user.id, user.username)))
 }
+
+/// 按用户名或 `--id` 指定一个账户的命令共用这两个参数。
+macro_rules! account_command {
+    ($(#[$meta:meta])* struct $name:ident;) => {
+        #[derive(Command)]
+        $(#[$meta])*
+        struct $name {
+            #[arg(required_unless = "id", help = "Login username")]
+            username: Option<String>,
+            #[arg(
+                long,
+                value_name = "ID",
+                conflicts_with = "username",
+                help = "Account id from fly user list; reaches rows whose stored username no longer matches by name"
+            )]
+            id: Option<i64>,
+        }
+    };
+}
+pub(crate) use account_command;

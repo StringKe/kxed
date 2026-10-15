@@ -126,8 +126,8 @@ impl Command for MemberRemove {
             .ok_or_else(|| not_a_member(&self.username, &self.tenant))
     }
 
-    async fn target(&self, ctx: &AppCtx) -> Result<Option<String>, AppErr> {
-        account_target(ctx, Some(&self.username), None).await
+    async fn target(&mut self, ctx: &AppCtx) -> Result<Option<String>, AppErr> {
+        account_target(ctx, Some(&self.username), &mut None).await
     }
 
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {

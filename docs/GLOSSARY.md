@@ -295,7 +295,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 两套账户表各有删除入口，方法名与结局不同，按账户表区分；外键引用时两边都是 409 `account_referenced`，完整对照见 [LAYOUT 的两套账户表对照](LAYOUT.md#两套账户表对照)。
 
 - `with_accounts()` 账户表的 `SeaOrmAccounts::delete(subject)` 与 `delete_within(&txn, subject)`：账户不存在返回 `Ok(false)`，`delete` 在方法内撤销这个 subject 的认证记录，`delete_within` 随应用事务提交、不撤销。运维命令是 `auth user delete`。条目是「SeaOrmAccounts、with_accounts（账户表）」。
-- Fly 的 `AccountAdmin::delete_user(user)` 与 `SeaOrmAccountService::delete_user_within(&txn, user)`：账户不存在返回 `Denied`，方法只删账户、成员关系与第二因素，认证记录在下一次校验时失效；运维命令 `fly user delete` 在提交后另外撤销认证记录。见 [Fly 的参考实现](FLY.md#参考实现-seaormaccountservice)。
+- Fly 的 `AccountAdmin::delete_user(user)` 与 `SeaOrmAccountService::delete_user_within(&txn, user)`：账户不存在返回 `Denied`，方法只删账户、成员关系与第二因素，认证记录在下一次校验时失效；`delete_user_within` 的事务开在别的库上时返回 `WrongDatabase`（500 `account_transaction_wrong_database`），与 auth 的 `delete_within` 同一比法。运维命令 `fly user delete` 在提交后另外撤销认证记录。见 [Fly 的参考实现](FLY.md#参考实现-seaormaccountservice)。
 
 ### push、broadcast 与 notify
 

@@ -8,7 +8,9 @@ use sea_orm::{
 };
 use sea_orm_migration::async_trait::async_trait;
 use sea_orm_migration::{MigrationName, MigrationTrait, SchemaManager};
+use std::collections::hash_map::Entry;
 use std::collections::HashMap;
+use std::hash::{DefaultHasher, Hash, Hasher};
 
 impl SeaOrmAccountService {
     /// 参考实现五张表的迁移，后加的列与用户名规整各占一条：已有的库执行 `migrate up` 或服务启动的自动迁移就能跟上。
@@ -142,46 +144,78 @@ async fn binary_usernames<C: ConnectionTrait>(db: &C) -> Result<(), DbErr> {
     converted.and(restored)
 }
 
-/// 先按 id 分页读完全表再改写：两个旧用户名规整后相同（例如 PostgreSQL 上的 `Alice` 与 `alice`）时，在改写任何一行之前失败，
-/// 报错写出两行的 id 与原写法，运维按 id 删掉或改名其中一行后重跑。
+const PAGE: u64 = 500;
+
+async fn page<C: ConnectionTrait>(db: &C, after: i64) -> Result<Vec<(i64, String)>, DbErr> {
+    user::Entity::find()
+        .select_only()
+        .columns([user::Column::Id, user::Column::Username])
+        .filter(user::Column::Id.gt(after))
+        .order_by_asc(user::Column::Id)
+        .limit(PAGE)
+        .into_tuple()
+        .all(db)
+        .await
+}
+
+fn fingerprint(folded: &str) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    folded.hash(&mut hasher);
+    hasher.finish()
+}
+
+/// 两遍分页：第一遍查冲突，第二遍逐页改写。两个旧用户名规整后相同（例如 PostgreSQL 上的 `Alice` 与 `alice`）时，在改写任何一行之前失败，
+/// 报错写出两行的 id 与原写法，运维按 id 删掉或改名其中一行后重跑。第一遍每行只留规整名的 64 位指纹与 id（约 16 字节），指纹相同时回表核对。
 async fn normalize_rows<C: ConnectionTrait>(db: &C) -> Result<(), DbErr> {
-    const PAGE: u64 = 500;
+    let mut seen: HashMap<u64, i64> = HashMap::new();
     let mut after = i64::MIN;
-    let mut seen: HashMap<String, (i64, String)> = HashMap::new();
-    let mut rewrites = Vec::new();
     loop {
-        let rows: Vec<(i64, String)> = user::Entity::find()
-            .select_only()
-            .columns([user::Column::Id, user::Column::Username])
-            .filter(user::Column::Id.gt(after))
-            .order_by_asc(user::Column::Id)
-            .limit(PAGE)
-            .into_tuple()
-            .all(db)
-            .await?;
+        let rows = page(db, after).await?;
         let Some(&(last, _)) = rows.last() else {
             break;
         };
         for (id, username) in rows {
             let folded = normalized(&username);
-            if let Some((other, original)) = seen.get(&folded) {
-                return Err(DbErr::Custom(collision(
-                    *other, original, id, &username, &folded,
-                )));
+            match seen.entry(fingerprint(&folded)) {
+                Entry::Vacant(slot) => {
+                    slot.insert(id);
+                }
+                Entry::Occupied(slot) => {
+                    let other = *slot.get();
+                    let original = user::Entity::find_by_id(other)
+                        .select_only()
+                        .column(user::Column::Username)
+                        .into_tuple::<String>()
+                        .one(db)
+                        .await?
+                        .unwrap_or_default();
+                    if normalized(&original) == folded {
+                        let message = collision(other, &original, id, &username, &folded);
+                        return Err(DbErr::Custom(message));
+                    }
+                }
             }
-            if folded != username {
-                rewrites.push((id, folded.clone()));
-            }
-            seen.insert(folded, (id, username));
         }
         after = last;
     }
-    for (id, folded) in rewrites {
-        user::Entity::update_many()
-            .col_expr(user::Column::Username, Expr::val(folded))
-            .filter(user::Column::Id.eq(id))
-            .exec(db)
-            .await?;
+    drop(seen);
+    let mut after = i64::MIN;
+    loop {
+        let rows = page(db, after).await?;
+        let Some(&(last, _)) = rows.last() else {
+            break;
+        };
+        for (id, username) in rows {
+            let folded = normalized(&username);
+            if folded != username {
+                user::Entity::update_many()
+                    .col_expr(user::Column::Username, Expr::val(folded))
+                    .filter(user::Column::Id.eq(id))
+                    .exec(db)
+                    .await?;
+            }
+        }
+        after = last;
     }
     Ok(())
 }

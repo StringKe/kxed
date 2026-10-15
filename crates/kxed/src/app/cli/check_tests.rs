@@ -1,5 +1,5 @@
 //! `Command::check` 在分发里的次序：先于破坏性命令的确认提示，失败时不提示也不执行命令体；没有终端又缺 `--force` 时连它也不执行。
-//! `Command::target` 解析到的目标写进提示。离线档与启动档（经 `App::run_booted` 启动全部 plugin）是同一次序。
+//! `Command::target` 解析到的目标写进提示，写回参数的结果带到 `run`。离线档与启动档（经 `App::run_booted` 启动全部 plugin）是同一次序。
 
 use super::dispatch::{run, Invocation};
 use super::exit;
@@ -17,9 +17,12 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 static TARGET_EXISTS: AtomicBool = AtomicBool::new(false);
 static CHECKED: AtomicU32 = AtomicU32::new(0);
 static RAN: AtomicU32 = AtomicU32::new(0);
+static RAN_ON: AtomicU32 = AtomicU32::new(0);
 
-/// 目标不存在时 `check` 以 404 失败。
-struct DropTarget;
+/// 目标不存在时 `check` 以 404 失败；`target` 把解析到的 id 写回 `resolved`，`run` 记下它执行的是哪一条。
+struct DropTarget {
+    resolved: Option<u32>,
+}
 
 impl Command for DropTarget {
     async fn check(&self, _: &AppCtx) -> Result<(), AppErr> {
@@ -34,18 +37,20 @@ impl Command for DropTarget {
         }
     }
 
-    async fn target(&self, _: &AppCtx) -> Result<Option<String>, AppErr> {
+    async fn target(&mut self, _: &AppCtx) -> Result<Option<String>, AppErr> {
+        self.resolved = Some(7);
         Ok(Some("target 7 \"stored\"".to_owned()))
     }
 
     async fn run(self, _: &AppCtx) -> Result<Output, AppErr> {
         RAN.fetch_add(1, Ordering::SeqCst);
+        RAN_ON.store(self.resolved.unwrap_or(0), Ordering::SeqCst);
         Ok(Output::None)
     }
 }
 
 fn parse(_: &ParsedArgs) -> Result<ParsedCommand, ArgError> {
-    Ok(Box::new(DropTarget))
+    Ok(Box::new(DropTarget { resolved: None }))
 }
 
 const ERASED: ErasedCommand = erased_entry::<DropTarget>();
@@ -135,11 +140,21 @@ async fn check_runs_before_the_prompt_and_the_prompt_before_the_command() {
         let resolved = format!("\"{name}\" (target 7 \"stored\") in environment");
         assert!(confirmed.prompt.contains(&resolved), "{}", confirmed.prompt);
         assert_eq!((confirmed.checked, confirmed.ran), (1, 1), "{name}");
+        assert_eq!(
+            RAN_ON.load(Ordering::SeqCst),
+            7,
+            "{name}: run acts on the confirmed target"
+        );
 
         let forced = dropped(decl, Console::buffered(), true).await;
         assert!(forced.outcome.is_ok(), "{name}");
         assert_eq!(forced.prompt, "", "{name}: --force does not ask");
         assert_eq!((forced.checked, forced.ran), (1, 1), "{name}");
+        assert_eq!(
+            RAN_ON.load(Ordering::SeqCst),
+            0,
+            "{name}: target only runs before a prompt"
+        );
 
         // 没有终端又缺 --force 是用法错误，在校验之前返回；启动档连 plugin 都没有启动。
         let refused = dropped(decl, Console::buffered(), false).await;

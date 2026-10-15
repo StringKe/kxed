@@ -61,6 +61,8 @@ pub enum AccountError {
     Unavailable,
     /// 业务表还有行经外键引用这个账户，删除没有生效；先删掉或改掉引用行。
     Referenced,
+    /// 传入的事务开在账户表以外的库上，删除没有执行；在账户表所在的库上开事务，重试不会成功。
+    WrongDatabase,
 }
 
 impl AccountError {
@@ -77,6 +79,7 @@ impl AccountError {
             Self::RateLimited => "fly-account-rate-limited",
             Self::Unavailable => "fly-account-unavailable",
             Self::Referenced => "fly-account-referenced",
+            Self::WrongDatabase => "fly-account-wrong-database",
         }
     }
 }
@@ -95,6 +98,7 @@ impl std::fmt::Display for AccountError {
             Self::RateLimited => "Too many attempts; try again later",
             Self::Unavailable => "Account service unavailable",
             Self::Referenced => "Other records still reference this account; delete them first",
+            Self::WrongDatabase => "The transaction is not on the database of the account table",
         })
     }
 }
@@ -112,7 +116,9 @@ impl From<AccountError> for crate::ResourceError {
                 Kind::Conflict
             }
             AccountError::PasswordRejected | AccountError::InvalidName => Kind::Invalid,
-            AccountError::RateLimited | AccountError::Unavailable => Kind::Failed,
+            AccountError::RateLimited | AccountError::Unavailable | AccountError::WrongDatabase => {
+                Kind::Failed
+            }
         })
     }
 }

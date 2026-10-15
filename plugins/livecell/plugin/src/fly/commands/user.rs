@@ -1,4 +1,4 @@
-use super::{account_target, accounts, require_user};
+use super::{account_command, account_target, accounts, require_user};
 use crate::fly::{account_error_of, FlyAccountPlugin};
 use kxed_core::command::{
     assert_page_limits, empty_page, page_of, prompt_password, Command, Output, Record, Table,
@@ -50,36 +50,21 @@ impl Command for UserCreate {
     }
 }
 
-/// 原密码作废后无法撤回，所以是 `destructive`：终端上先确认再提示新密码，管道下新密码占用 stdin，要带 `--force`。
-#[derive(Command)]
-#[command(
-    name = "fly user password",
-    destructive,
-    plugin = FlyAccountPlugin,
-    about = "Reset the password of an account without its current password",
-    long_about = "The sessions of the account end at their next check. On a terminal the command asks for confirmation, then prompts for the new password twice without echo; the prompt states the minimum length. In a script the new password is the first line of stdin and --force is required: app fly user password alice --force < password.txt."
-)]
-struct UserPassword {
-    #[arg(required_unless = "id", help = "Login username")]
-    username: Option<String>,
-    #[arg(
-        long,
-        value_name = "ID",
-        conflicts_with = "username",
-        help = "Account id from fly user list; reaches rows whose stored username no longer matches by name"
+account_command! {
+    /// 原密码作废后无法撤回，所以是 `destructive`：终端上先确认再提示新密码，管道下新密码占用 stdin，要带 `--force`。
+    #[command(
+        name = "fly user password",
+        destructive,
+        plugin = FlyAccountPlugin,
+        about = "Reset the password of an account without its current password",
+        long_about = "The sessions of the account end at their next check. On a terminal the command asks for confirmation, then prompts for the new password twice without echo; the prompt states the minimum length. In a script the new password is the first line of stdin and --force is required: app fly user password alice --force < password.txt."
     )]
-    id: Option<i64>,
+    struct UserPassword;
 }
 
 impl Command for UserPassword {
-    async fn target(&self, ctx: &AppCtx) -> Result<Option<String>, AppErr> {
-        account_target(ctx, self.username.as_deref(), self.id).await
-    }
-
-    async fn check(&self, ctx: &AppCtx) -> Result<(), AppErr> {
-        require_user(ctx, self.username.as_deref(), self.id)
-            .await
-            .map(drop)
+    async fn target(&mut self, ctx: &AppCtx) -> Result<Option<String>, AppErr> {
+        account_target(ctx, self.username.as_deref(), &mut self.id).await
     }
 
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
@@ -97,22 +82,13 @@ impl Command for UserPassword {
     }
 }
 
-#[derive(Command)]
-#[command(
-    name = "fly user show",
-    plugin = FlyAccountPlugin,
-    about = "Show an account by username or --id; `user` is the account id that auth sessions and auth revoke take as the subject"
-)]
-struct UserShow {
-    #[arg(required_unless = "id", help = "Login username")]
-    username: Option<String>,
-    #[arg(
-        long,
-        value_name = "ID",
-        conflicts_with = "username",
-        help = "Account id from fly user list; reaches rows whose stored username no longer matches by name"
+account_command! {
+    #[command(
+        name = "fly user show",
+        plugin = FlyAccountPlugin,
+        about = "Show an account by username or --id; `user` is the account id that auth sessions and auth revoke take as the subject"
     )]
-    id: Option<i64>,
+    struct UserShow;
 }
 
 impl Command for UserShow {
@@ -172,35 +148,20 @@ impl Command for UserList {
     }
 }
 
-/// 停用后已有的会话随安全戳一起失效，对正在使用的人是立即登出，所以是 `destructive`。
-#[derive(Command)]
-#[command(
-    name = "fly user disable",
-    destructive,
-    plugin = FlyAccountPlugin,
-    about = "Disable an account: it can no longer sign in and its sessions end at their next check; memberships and data stay"
-)]
-struct UserDisable {
-    #[arg(required_unless = "id", help = "Login username")]
-    username: Option<String>,
-    #[arg(
-        long,
-        value_name = "ID",
-        conflicts_with = "username",
-        help = "Account id from fly user list; reaches rows whose stored username no longer matches by name"
+account_command! {
+    /// 停用后已有的会话随安全戳一起失效，对正在使用的人是立即登出，所以是 `destructive`。
+    #[command(
+        name = "fly user disable",
+        destructive,
+        plugin = FlyAccountPlugin,
+        about = "Disable an account: it can no longer sign in and its sessions end at their next check; memberships and data stay"
     )]
-    id: Option<i64>,
+    struct UserDisable;
 }
 
 impl Command for UserDisable {
-    async fn target(&self, ctx: &AppCtx) -> Result<Option<String>, AppErr> {
-        account_target(ctx, self.username.as_deref(), self.id).await
-    }
-
-    async fn check(&self, ctx: &AppCtx) -> Result<(), AppErr> {
-        require_user(ctx, self.username.as_deref(), self.id)
-            .await
-            .map(drop)
+    async fn target(&mut self, ctx: &AppCtx) -> Result<Option<String>, AppErr> {
+        account_target(ctx, self.username.as_deref(), &mut self.id).await
     }
 
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
@@ -208,22 +169,13 @@ impl Command for UserDisable {
     }
 }
 
-#[derive(Command)]
-#[command(
-    name = "fly user enable",
-    plugin = FlyAccountPlugin,
-    about = "Let a disabled account sign in again; sessions from before it was disabled stay ended"
-)]
-struct UserEnable {
-    #[arg(required_unless = "id", help = "Login username")]
-    username: Option<String>,
-    #[arg(
-        long,
-        value_name = "ID",
-        conflicts_with = "username",
-        help = "Account id from fly user list; reaches rows whose stored username no longer matches by name"
+account_command! {
+    #[command(
+        name = "fly user enable",
+        plugin = FlyAccountPlugin,
+        about = "Let a disabled account sign in again; sessions from before it was disabled stay ended"
     )]
-    id: Option<i64>,
+    struct UserEnable;
 }
 
 impl Command for UserEnable {
@@ -232,36 +184,21 @@ impl Command for UserEnable {
     }
 }
 
-/// 账户行、成员关系与第二因素一起删除，无法撤回，所以是 `destructive`；只想让人登录不上用 `fly user disable`。
-#[derive(Command)]
-#[command(
-    name = "fly user delete",
-    destructive,
-    plugin = FlyAccountPlugin,
-    about = "Delete an account with its memberships and second factor; its sessions are revoked and the username can be used again",
-    long_about = "Rows that the application keeps for this account id (orders, audit entries) stay. When such rows reference the account through a foreign key, the command fails with account_referenced and changes nothing; delete or reassign those rows first. To keep the account but stop sign-ins, use fly user disable."
-)]
-struct UserDelete {
-    #[arg(required_unless = "id", help = "Login username")]
-    username: Option<String>,
-    #[arg(
-        long,
-        value_name = "ID",
-        conflicts_with = "username",
-        help = "Account id from fly user list; reaches rows whose stored username no longer matches by name"
+account_command! {
+    /// 账户行、成员关系与第二因素一起删除，无法撤回，所以是 `destructive`；只想让人登录不上用 `fly user disable`。
+    #[command(
+        name = "fly user delete",
+        destructive,
+        plugin = FlyAccountPlugin,
+        about = "Delete an account with its memberships and second factor; its sessions are revoked and the username can be used again",
+        long_about = "Rows that the application keeps for this account id (orders, audit entries) stay. When such rows reference the account through a foreign key, the command fails with account_referenced and changes nothing; delete or reassign those rows first. To keep the account but stop sign-ins, use fly user disable."
     )]
-    id: Option<i64>,
+    struct UserDelete;
 }
 
 impl Command for UserDelete {
-    async fn target(&self, ctx: &AppCtx) -> Result<Option<String>, AppErr> {
-        account_target(ctx, self.username.as_deref(), self.id).await
-    }
-
-    async fn check(&self, ctx: &AppCtx) -> Result<(), AppErr> {
-        require_user(ctx, self.username.as_deref(), self.id)
-            .await
-            .map(drop)
+    async fn target(&mut self, ctx: &AppCtx) -> Result<Option<String>, AppErr> {
+        account_target(ctx, self.username.as_deref(), &mut self.id).await
     }
 
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {

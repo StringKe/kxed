@@ -47,6 +47,7 @@ fn account_errors_have_a_translated_message_matching_their_english_display() {
         AccountError::RateLimited,
         AccountError::Unavailable,
         AccountError::Referenced,
+        AccountError::WrongDatabase,
     ] {
         assert_eq!(
             text(&Locale::en(), error.message_key(), &[]),

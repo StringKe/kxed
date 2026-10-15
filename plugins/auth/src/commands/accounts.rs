@@ -50,12 +50,14 @@ pub(super) async fn require_user(
 }
 
 /// 破坏性命令确认提示里的目标：解析到的账户 id 与库里存的用户名，与 Fly 的 `fly user` 命令同一写法。
+/// 解析到的 id 写回 `id`：`require_user` 先按 id 查，`run` 改的就是提示里那一行，按名字只解析这一次。
 pub(super) async fn account_target(
     ctx: &AppCtx,
     username: Option<&str>,
-    id: Option<i64>,
+    id: &mut Option<i64>,
 ) -> Result<Option<String>, AppErr> {
-    let user = require_user(ctx, username, id).await?;
+    let user = require_user(ctx, username, *id).await?;
+    *id = Some(user.id);
     Ok(Some(format!("user {} {:?}", user.id, user.username)))
 }
 
@@ -123,14 +125,8 @@ struct UserPassword {
 }
 
 impl Command for UserPassword {
-    async fn target(&self, ctx: &AppCtx) -> Result<Option<String>, AppErr> {
-        account_target(ctx, self.username.as_deref(), self.id).await
-    }
-
-    async fn check(&self, ctx: &AppCtx) -> Result<(), AppErr> {
-        require_user(ctx, self.username.as_deref(), self.id)
-            .await
-            .map(drop)
+    async fn target(&mut self, ctx: &AppCtx) -> Result<Option<String>, AppErr> {
+        account_target(ctx, self.username.as_deref(), &mut self.id).await
     }
 
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
@@ -236,14 +232,8 @@ struct UserDisable {
 }
 
 impl Command for UserDisable {
-    async fn target(&self, ctx: &AppCtx) -> Result<Option<String>, AppErr> {
-        account_target(ctx, self.username.as_deref(), self.id).await
-    }
-
-    async fn check(&self, ctx: &AppCtx) -> Result<(), AppErr> {
-        require_user(ctx, self.username.as_deref(), self.id)
-            .await
-            .map(drop)
+    async fn target(&mut self, ctx: &AppCtx) -> Result<Option<String>, AppErr> {
+        account_target(ctx, self.username.as_deref(), &mut self.id).await
     }
 
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
@@ -297,14 +287,8 @@ struct UserDelete {
 }
 
 impl Command for UserDelete {
-    async fn target(&self, ctx: &AppCtx) -> Result<Option<String>, AppErr> {
-        account_target(ctx, self.username.as_deref(), self.id).await
-    }
-
-    async fn check(&self, ctx: &AppCtx) -> Result<(), AppErr> {
-        require_user(ctx, self.username.as_deref(), self.id)
-            .await
-            .map(drop)
+    async fn target(&mut self, ctx: &AppCtx) -> Result<Option<String>, AppErr> {
+        account_target(ctx, self.username.as_deref(), &mut self.id).await
     }
 
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {

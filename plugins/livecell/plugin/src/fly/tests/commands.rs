@@ -42,8 +42,8 @@ async fn run(ctx: &AppCtx, path: &[&str], args: &ParsedArgs) -> Result<Output, A
 /// 确认提示里写出的目标，分发器在 `check` 之后、提示之前求值。
 async fn target(ctx: &AppCtx, path: &[&str], args: &ParsedArgs) -> Option<String> {
     let decl = decl(path);
-    let parsed = (decl.parse)(args).unwrap();
-    (decl.target)(&*parsed, ctx).await.unwrap()
+    let mut parsed = (decl.parse)(args).unwrap();
+    (decl.target)(&mut *parsed, ctx).await.unwrap()
 }
 
 /// 命令拒绝进程内的内存库，用例在一个新建的临时目录里用 SQLite 文件，结束时整个目录删掉。

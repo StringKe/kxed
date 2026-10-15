@@ -77,3 +77,4 @@ fly-account-invalid-name = Name is empty, too long or contains control or invisi
 fly-account-rate-limited = Too many attempts; try again later
 fly-account-unavailable = Account service unavailable
 fly-account-referenced = Other records still reference this account; delete them first
+fly-account-wrong-database = The transaction is not on the database of the account table

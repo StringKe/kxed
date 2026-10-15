@@ -35,7 +35,7 @@ pub struct CommandDecl {
     /// [`Command::check`](super::Command::check)：facade 在 `run` 之前、破坏性命令的确认提示之前调用。
     pub check: for<'a> fn(&'a (dyn Any + Send + Sync), &'a AppCtx) -> CommandCheck<'a>,
     /// [`Command::target`](super::Command::target)：破坏性命令在 `check` 之后、确认提示之前调用，结果写进提示。
-    pub target: for<'a> fn(&'a (dyn Any + Send + Sync), &'a AppCtx) -> CommandTarget<'a>,
+    pub target: for<'a> fn(&'a mut (dyn Any + Send + Sync), &'a AppCtx) -> CommandTarget<'a>,
     pub run: fn(ParsedCommand, AppCtx) -> CommandFuture,
 }
 

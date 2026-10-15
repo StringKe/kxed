@@ -2,15 +2,19 @@
 //! 每个用例从空表开始，SQLite 用例与共享库用例跑同一组断言。
 
 mod admin;
+mod administration;
 mod limits;
+mod members;
 mod rehash;
 mod rekey;
 mod roster;
 mod second_factor;
 mod totp;
 mod upgrade;
+#[cfg(feature = "seaorm-sqlite")]
+mod within;
 
-use crate::account::{AccountChallenge, AccountError, AccountLogin, AccountService, NewAccount};
+use crate::account::{AccountChallenge, AccountLogin, AccountService, NewAccount};
 use crate::seaorm::account::tables::{login_limit, membership, recovery_code, tenant, user};
 use crate::seaorm::account::{
     totp_code, PasswordParams, SeaOrmAccountService, TotpKey, STEP_SECONDS,
@@ -42,8 +46,8 @@ pub(super) async fn run(db: &DatabaseConnection) {
     limits::concurrent_guesses(db).await;
     limits::unknown_username_is_indistinguishable(db).await;
     limits::username_variants_share_one_quota(db).await;
-    memberships(db).await;
-    administration(db).await;
+    members::memberships(db).await;
+    administration::administration(db).await;
     admin::through_the_shared_service(db).await;
     roster::accounts_are_shown_and_listed_in_pages(db).await;
     roster::a_disabled_account_cannot_sign_in(db).await;
@@ -160,191 +164,4 @@ async fn challenge(accounts: &SeaOrmAccountService, username: &str) -> AccountCh
             panic!("{username} must be challenged for a second factor")
         }
     }
-}
-
-async fn memberships(db: &DatabaseConnection) {
-    let fixture = fixture(db).await;
-    let accounts = &fixture.accounts;
-    let carol = Fixture::viewer(fixture.carol);
-    assert_eq!(
-        accounts.select_tenant(&carol, "acme").await.unwrap_err(),
-        AccountError::Denied
-    );
-    accounts.select_tenant(&carol, "globex").await.unwrap();
-    let tenants = accounts.tenants(&carol).await.unwrap();
-    assert_eq!(
-        tenants
-            .iter()
-            .map(|tenant| (tenant.id.as_str(), tenant.name.as_str()))
-            .collect::<Vec<_>>(),
-        [("globex", "Globex Inc")]
-    );
-    assert!(!accounts
-        .allows("admin", &carol.clone().with_tenant("acme"), "/t/acme")
-        .await
-        .unwrap());
-    assert!(accounts
-        .allows("admin", &carol.clone().with_tenant("globex"), "/t/globex")
-        .await
-        .unwrap());
-    assert!(!accounts
-        .allows("admin", &Fixture::viewer(fixture.bob), "/t/acme")
-        .await
-        .unwrap());
-    assert_eq!(
-        accounts
-            .role(fixture.alice, "acme")
-            .await
-            .unwrap()
-            .as_deref(),
-        Some("admin")
-    );
-
-    let AccountLogin::Authenticated(principal) =
-        accounts.login("carol", PASSWORD, source(1)).await.unwrap()
-    else {
-        panic!("carol has no second factor");
-    };
-    let session = carol.with_tenant("globex");
-    assert!(accounts
-        .session_valid(&session, &principal.security_stamp)
-        .await
-        .unwrap());
-    accounts
-        .remove_member(fixture.carol, "globex")
-        .await
-        .unwrap();
-    assert!(!accounts
-        .session_valid(&session, &principal.security_stamp)
-        .await
-        .unwrap());
-    assert!(accounts
-        .tenants(&Fixture::viewer(fixture.carol))
-        .await
-        .unwrap()
-        .is_empty());
-}
-
-async fn administration(db: &DatabaseConnection) {
-    let fixture = fixture(db).await;
-    let accounts = &fixture.accounts;
-    let duplicate = NewAccount {
-        username: "alice",
-        display_name: "Another Alice",
-        password: PASSWORD,
-    };
-    assert_eq!(
-        accounts.create_user(duplicate).await.unwrap_err(),
-        AccountError::UsernameTaken
-    );
-    let short = NewAccount {
-        username: "erin",
-        display_name: "Erin",
-        password: "short",
-    };
-    assert_eq!(
-        accounts.create_user(short).await.unwrap_err(),
-        AccountError::PasswordRejected
-    );
-    for (username, display_name) in [("erin\nroot", "Erin"), ("erin", "Erin\u{202E}")] {
-        let forged = NewAccount {
-            username,
-            display_name,
-            password: PASSWORD,
-        };
-        assert_eq!(
-            accounts.create_user(forged).await.unwrap_err(),
-            AccountError::InvalidName
-        );
-    }
-    assert_eq!(
-        accounts.find_user("alice").await.unwrap(),
-        Some(fixture.alice)
-    );
-    assert_eq!(accounts.find_user("erin").await.unwrap(), None);
-    accounts
-        .add_member(fixture.alice, "acme", "member")
-        .await
-        .unwrap();
-    assert_eq!(
-        accounts
-            .role(fixture.alice, "acme")
-            .await
-            .unwrap()
-            .as_deref(),
-        Some("admin")
-    );
-
-    let alice = Fixture::viewer(fixture.alice);
-    accounts
-        .update_profile(&alice, "  Alice Admin ")
-        .await
-        .unwrap();
-    for rejected in ["  ", "Alice\nAdmin"] {
-        assert_eq!(
-            accounts.update_profile(&alice, rejected).await.unwrap_err(),
-            AccountError::InvalidName
-        );
-    }
-    let profile = accounts.profile(&alice).await.unwrap();
-    assert_eq!(
-        (
-            profile.username.as_str(),
-            profile.display_name.as_str(),
-            profile.totp_enabled
-        ),
-        ("alice", "Alice Admin", false)
-    );
-    assert!(
-        accounts
-            .profile(&Fixture::viewer(fixture.dave))
-            .await
-            .unwrap()
-            .totp_enabled
-    );
-
-    let AccountLogin::Authenticated(before) =
-        accounts.login("alice", PASSWORD, source(1)).await.unwrap()
-    else {
-        panic!("alice has no second factor");
-    };
-    let replaced = "replaced-password-for-tests";
-    assert_eq!(
-        accounts
-            .change_password(&alice, "wrong-current-password", replaced)
-            .await
-            .unwrap_err(),
-        AccountError::InvalidCredentials
-    );
-    assert_eq!(
-        accounts
-            .change_password(&alice, PASSWORD, "short")
-            .await
-            .unwrap_err(),
-        AccountError::PasswordRejected
-    );
-    accounts
-        .change_password(&alice, PASSWORD, replaced)
-        .await
-        .unwrap();
-    assert!(!accounts
-        .session_valid(&alice, &before.security_stamp)
-        .await
-        .unwrap());
-    assert_eq!(
-        accounts
-            .login("alice", PASSWORD, source(1))
-            .await
-            .unwrap_err(),
-        AccountError::InvalidCredentials
-    );
-    assert!(matches!(
-        accounts.login("alice", replaced, source(1)).await,
-        Ok(AccountLogin::Authenticated(_))
-    ));
-    let rows = user::Entity::find().all(&fixture.db).await.unwrap();
-    assert!(rows
-        .iter()
-        .all(|row| row.password_hash.starts_with("$argon2id$")
-            && !row.password_hash.contains(PASSWORD)));
 }

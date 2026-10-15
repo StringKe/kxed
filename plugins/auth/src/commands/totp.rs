@@ -32,14 +32,8 @@ struct TotpReset {
 }
 
 impl Command for TotpReset {
-    async fn target(&self, ctx: &AppCtx) -> Result<Option<String>, AppErr> {
-        account_target(ctx, self.username.as_deref(), self.id).await
-    }
-
-    async fn check(&self, ctx: &AppCtx) -> Result<(), AppErr> {
-        require_user(ctx, self.username.as_deref(), self.id)
-            .await
-            .map(drop)
+    async fn target(&mut self, ctx: &AppCtx) -> Result<Option<String>, AppErr> {
+        account_target(ctx, self.username.as_deref(), &mut self.id).await
     }
 
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {

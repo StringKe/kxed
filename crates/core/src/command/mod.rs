@@ -65,8 +65,11 @@ pub trait Command: Sized + Send + Sync + 'static {
     }
 
     /// 破坏性命令的确认提示里写在命令行之后的目标，例如按用户名解析到的账户 id 与库里存的写法，运维回车前能核对改的是哪一条；
-    /// 在 `check` 之后、只在要提示时求值，缺省不写。
-    fn target(&self, ctx: &AppCtx) -> impl Future<Output = Result<Option<String>, AppErr>> + Send {
+    /// 在 `check` 之后、只在要提示时求值，缺省不写。解析结果写回自己的参数（如 `--id` 字段），`run` 改的就是提示里核对过的那一条。
+    fn target(
+        &mut self,
+        ctx: &AppCtx,
+    ) -> impl Future<Output = Result<Option<String>, AppErr>> + Send {
         let _ = ctx;
         std::future::ready(Ok(None))
     }
@@ -96,7 +99,7 @@ fn not_parsed<T>() -> AppErr {
 #[doc(hidden)]
 pub struct ErasedCommand {
     pub check: for<'a> fn(&'a (dyn Any + Send + Sync), &'a AppCtx) -> CommandCheck<'a>,
-    pub target: for<'a> fn(&'a (dyn Any + Send + Sync), &'a AppCtx) -> CommandTarget<'a>,
+    pub target: for<'a> fn(&'a mut (dyn Any + Send + Sync), &'a AppCtx) -> CommandTarget<'a>,
     pub run: fn(ParsedCommand, AppCtx) -> CommandFuture,
 }
 
@@ -111,11 +114,11 @@ pub const fn erased_entry<T: Command>() -> ErasedCommand {
 }
 
 fn erased_target<'a, T: Command>(
-    parsed: &'a (dyn Any + Send + Sync),
+    parsed: &'a mut (dyn Any + Send + Sync),
     ctx: &'a AppCtx,
 ) -> CommandTarget<'a> {
     Box::pin(async move {
-        let command = parsed.downcast_ref::<T>().ok_or_else(not_parsed::<T>)?;
+        let command = parsed.downcast_mut::<T>().ok_or_else(not_parsed::<T>)?;
         command.target(ctx).await
     })
 }

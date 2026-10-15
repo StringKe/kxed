@@ -182,6 +182,7 @@ impl SeaOrmAccounts {
 }
 
 /// 双向控制符能翻转显示方向，零宽与其他不显示的字符让两个名字在页面上看起来相同；与 Fly 的 `valid_account_name` 一同拒绝。
+/// 集合的来源是 `plugins/livecell/fly/src/account/invisible.txt`，两侧的用例逐码位核对它。
 fn invisible(ch: char) -> bool {
     matches!(ch,
         '\u{00AD}' | '\u{034F}' | '\u{061C}' | '\u{115F}' | '\u{1160}' | '\u{17B4}' | '\u{17B5}'
@@ -208,5 +209,30 @@ fn taken_or_unavailable(error: DbErr) -> AppErr {
         AppErr::new(StatusCode::CONFLICT, "username is already taken").with_code("username_taken")
     } else {
         unavailable(error).into()
+    }
+}
+
+#[cfg(test)]
+mod invisible_tests {
+    use super::invisible;
+
+    #[test]
+    fn invisible_characters_match_the_list_shared_with_fly() {
+        let list = include_str!("../../../livecell/fly/src/account/invisible.txt");
+        let listed: Vec<std::ops::RangeInclusive<u32>> = list
+            .lines()
+            .filter(|line| !line.is_empty() && !line.starts_with('#'))
+            .map(|line| {
+                let (start, end) = line.split_once("..").unwrap_or((line, line));
+                let hex = |value: &str| u32::from_str_radix(value, 16).unwrap();
+                hex(start)..=hex(end)
+            })
+            .collect();
+        for code in 0..=0x10FFFF_u32 {
+            if let Some(ch) = char::from_u32(code) {
+                let expected = listed.iter().any(|range| range.contains(&code));
+                assert_eq!(invisible(ch), expected, "U+{code:04X}");
+            }
+        }
     }
 }

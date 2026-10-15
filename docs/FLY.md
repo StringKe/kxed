@@ -193,7 +193,9 @@ service 必须承担以下持久化与并发合同：
 
 `show_user` 与 `list_users` 返回 `AccountRecord`（id、用户名、显示名、是否停用、是否启用 TOTP），`list_users(after, limit)` 按 id 升序分页。`set_disabled(user, true)` 让账户不能登录：密码正确时登录返回 `Denied`，停用与换安全戳是同一条 `UPDATE`，已有会话与还没交验证码的挑战在下一次校验时失效；`set_disabled(user, false)` 只恢复登录，不换安全戳。`import_totp` 与 `reset_totp` 把写密钥、清待启用状态、删恢复码与换安全戳放在一个事务里，任何一步失败都整体回滚；两者与 `set_disabled` 在账户不存在时返回 `Denied`。`delete_user` 在一个事务里删账户行、成员关系、恢复码与这个账户的失败计数，用户名随即可以重新开户，账户不存在返回 `Denied`；账户行没了，它的会话在下一次校验时失效，`fly user delete` 提交后另外按 `RevokeScope::All` 撤销这个 subject 的认证记录。
 
-应用业务表里按账户 id 记下的数据不在删除范围内。业务表经外键（`REFERENCES fly_users (id)`，缺省 `RESTRICT`）引用这个账户时，`delete_user` 返回 `Referenced`，账户、成员关系与认证记录都不动，`FlyAdmin` 与 `fly user delete` 报 409 `account_referenced`（命令以 1 退出），与 auth `with_accounts()` 的删除同码；先删掉或改掉引用行再删账户。要与业务行的删除一起提交时用 `SeaOrmAccountService::delete_user_within(&txn, user)`：`txn` 开在账户表所在的库上，回滚时账户也不删，它不撤销认证记录，提交后会话在下一次校验时失效。
+应用业务表里按账户 id 记下的数据不在删除范围内。业务表经外键（`REFERENCES fly_users (id)`，缺省 `RESTRICT`）引用这个账户时，`delete_user` 返回 `Referenced`，账户、成员关系与认证记录都不动，`FlyAdmin` 与 `fly user delete` 报 409 `account_referenced`（命令以 1 退出），与 auth `with_accounts()` 的删除同码；先删掉或改掉引用行再删账户。
+
+要与业务行的删除一起提交时用 `SeaOrmAccountService::delete_user_within(&txn, user)`，事务与 Task 的 `.within` 同一写法，用 `ctx.db()?.begin_write().await?` 开；handler 里经 `FlyAccountPlugin::seaorm` 发布的 `FlySecondFactors` 取到这个 service，`account_error_of` 把 `AccountError` 转成与 `FlyAdmin` 相同的 `AppErr`：`ctx.require_state::<FlySecondFactors>()?.service().delete_user_within(&txn, user).await.map_err(account_error_of)?`。事务开在账户表以外的库上时返回 `WrongDatabase`、什么都不删，映射为 500 `account_transaction_wrong_database`；比法同 auth：PostgreSQL 比库名与 `fly_users` 的 OID，MySQL 比 `@@server_uuid` 与当前库，TiDB 比当前库与 `TIDB_TABLE_ID`，SQLite 比主库文件；两侧都是内存 SQLite 时不比对，只有一侧取到库身份时按别的库拒绝。回滚时账户也不删；它不撤销认证记录，提交后会话在下一次校验时失效。
 
 | 机制 | 规则 |
 | --- | --- |
@@ -260,8 +262,8 @@ pass show app/alice | ./app fly user create alice
 | 情形 | 报错 | 退出码 |
 | --- | --- | --- |
 | `AccountService::admin()` 返回 `None`（trait 的缺省实现） | `the AccountService in use has no admin operations` | 1 |
-| 用户名已被占用 | `the username is already taken`（`--json` 的 code 是 `fly_username_taken`） | 1 |
-| 密码不合长度要求 | `the password must have at least 12 characters`（数字取所用 service 的 `min_password_chars`） | 1 |
+| 用户名已被占用 | `the username is already taken`（`--json` 的 code 是 `username_taken`，与 auth `with_accounts()` 同码） | 1 |
+| 密码不合长度要求 | `the password must have at least 12 characters`（数字取所用 service 的 `min_password_chars`，code `password_too_short`） | 1 |
 | 用户名、显示名、租户 id、租户名或成员角色为空、首尾有空白、超过 80 个字符或含控制字符与不显示的字符，或租户 id 含 `/`、等于 `.` 或 `..` | `the username, display name, tenant id, tenant name or member role is empty, starts or ends with a space, is longer than 80 characters, or contains control or invisible characters; a tenant id also cannot contain a slash or be . or ..`（code `fly_invalid_name`） | 1 |
 | `fly user delete` 的账户仍被业务表经外键引用 | `other rows still reference the account through a foreign key; delete them first, nothing was changed`（code `account_referenced`） | 1 |
 | `fly member add` 的账户已是成员而角色不同 | `user <name> is already a member of tenant <tenant> with role <role>; nothing was changed`，后接改角色的 `fly member role` 命令（code `fly_role_differs`） | 1 |
@@ -279,7 +281,11 @@ pass show app/alice | ./app fly user create alice
 | `AccountAdminRef` | 同一个实现方 | `AccountService::admin` 返回 `Some(AccountAdminRef::new(self))`，框架经它调用实现 |
 | `FlyAdmin` | 写自己的账户命令的应用 | 用 `FlyAccounts::require_admin()` 取得，方法直接返回 `AppErr` |
 
-应用自己的账户命令在命令体里逐步写 `?`：`accounts.require_admin()?.create_user(account).await?`。`FlyAdmin` 返回的 `AppErr` 与这组命令用同一份映射，退出码因此相同：`Unavailable` 退出 69，`Denied`、`Conflict`、`UsernameTaken`、`Referenced`、`PasswordRejected`、`InvalidName` 与 `RateLimited` 退出 1，需要区分原因时读 `--json` 的 code；同一批错误在 HTTP handler 里的状态码是 `Denied` 404，`Conflict`、`UsernameTaken` 与 `Referenced` 409，`PasswordRejected` 与 `InvalidName` 422，`RateLimited` 429，`Unavailable` 503。直接持有 `AccountService` 的调用方写 `FlyAdmin::from(service.admin().ok_or(..)?)`，密码被拒时报错同样写出最短长度。目标账户是否存在这类校验写在 `Command::check` 里，以用户名或 `--id` 为目标的破坏性 `fly user` 与 `fly totp` 命令因此先报账户不存在，再要求确认；`fly member remove` 的 `check` 先报账户不存在或不是成员。`fly totp import` 在脚本里写 `./app fly totp import alice --force < secret.txt`。命令进程不自动迁移：新库先运行 `./app migrate up`，或先启动一次服务，再开户。
+应用自己的账户命令在命令体里逐步写 `?`：`accounts.require_admin()?.create_user(account).await?`。`FlyAdmin` 返回的 `AppErr` 与这组命令用同一份映射，退出码因此相同：`Unavailable` 退出 69，`Denied`、`Conflict`、`UsernameTaken`、`Referenced`、`PasswordRejected`、`InvalidName`、`RateLimited` 与 `WrongDatabase` 退出 1，需要区分原因时读 `--json` 的 code；同一批错误在 HTTP handler 里的状态码是 `Denied` 404，`Conflict`、`UsernameTaken` 与 `Referenced` 409，`PasswordRejected` 与 `InvalidName` 422，`RateLimited` 429，`WrongDatabase` 500，`Unavailable` 503。
+
+code 的规则：与 auth `with_accounts()` 同一种失败用 auth 的 code（`username_taken`、`password_too_short`、`account_referenced`、`account_transaction_wrong_database`），只有 Fly 有的失败带 `fly_` 前缀（名字规则还管显示名、租户与角色，所以是 `fly_invalid_name`）。直接持有 `AccountService` 的调用方写 `FlyAdmin::from(service.admin().ok_or(..)?)`，密码被拒时报错同样写出最短长度。
+
+以用户名或 `--id` 为目标的破坏性 `fly user` 与 `fly totp` 命令在 `Command::target` 里按用户名解析一次，账户不存在时在确认提示之前报出；解析到的 id 写回 `--id`，命令体改的就是提示里那一行。`fly member remove` 的 `check` 先报账户不存在或不是成员。`fly totp import` 在脚本里写 `./app fly totp import alice --force < secret.txt`。命令进程不自动迁移：新库先运行 `./app migrate up`，或先启动一次服务，再开户。
 
 ## Resource 与页面
 

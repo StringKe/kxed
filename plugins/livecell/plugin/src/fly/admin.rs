@@ -8,11 +8,13 @@ use kxed_livecell_fly::account::{
 };
 
 /// 用户名已被占用时 `AppErr` 的 code，并发开户的调用方据此改为取已有账户。
-pub const USERNAME_TAKEN_CODE: &str = "fly_username_taken";
-const PASSWORD_REJECTED_CODE: &str = "fly_password_rejected";
+/// 与 auth `with_accounts()` 同一种失败用 auth 的 code，管两套账户表的脚本按一个 code 判断；只有 Fly 有的失败带 `fly_` 前缀，
+/// 名字规则还管显示名、租户与角色，不同于 auth 的 `username_invalid`。
+pub const USERNAME_TAKEN_CODE: &str = "username_taken";
+const PASSWORD_REJECTED_CODE: &str = "password_too_short";
 const INVALID_NAME_CODE: &str = "fly_invalid_name";
-/// 与 auth `with_accounts()` 的删除同码，两套账户表的清理脚本按同一个 code 判断。
 const ACCOUNT_REFERENCED_CODE: &str = "account_referenced";
+const WRONG_DATABASE_CODE: &str = "account_transaction_wrong_database";
 
 /// 账户 service 的管理面，方法与 `AccountAdmin` 一一对应，命令与 handler 里直接 `?`：
 /// 目标账户不存在是 404，用户名占用与删除时仍被外键引用是 409，密码与名字不合规是 422，存储不可用是 503（命令以 69 退出）。
@@ -177,9 +179,9 @@ pub(super) fn check_tenant_id(id: &str) -> Result<(), AppErr> {
     Err(account_error_of(AccountError::InvalidName))
 }
 
-/// [`FlyAdmin`] 与 `fly` 命令共用的 `AccountError` 到 `AppErr` 的表；`AccountError` 自己的文案面向登录页，这里换成管理面的说法。
-/// 密码被拒的最短长度只有 `FlyAdmin` 知道，所以它不对外公开。
-pub(crate) fn account_error_of(error: AccountError) -> AppErr {
+/// [`FlyAdmin`] 与 `fly` 命令共用的 `AccountError` 到 `AppErr` 的表，直接调 `SeaOrmAccountService`（如 `delete_user_within`）时用它得到同一组状态码与 code；
+/// `AccountError` 自己的文案面向登录页，这里换成管理面的说法。密码被拒的最短长度只有 `FlyAdmin` 知道，这里的文案不带它。
+pub fn account_error_of(error: AccountError) -> AppErr {
     match error {
         AccountError::Denied => AppErr::new(StatusCode::NOT_FOUND, "the account does not exist"),
         AccountError::Conflict => {
@@ -200,6 +202,10 @@ pub(crate) fn account_error_of(error: AccountError) -> AppErr {
             "other rows still reference the account through a foreign key; delete them first, nothing was changed",
         )
         .with_code(ACCOUNT_REFERENCED_CODE),
+        AccountError::WrongDatabase => AppErr::internal(
+            "the transaction is not on the database of the account table; open it with ctx.db()?.begin_write(), nothing was changed",
+        )
+        .with_code(WRONG_DATABASE_CODE),
         AccountError::Unavailable => AppErr::new(
             StatusCode::SERVICE_UNAVAILABLE,
             format!("{error}; the warn log names the cause, and a missing table or column means the migrations have not run (migrate up)"),
@@ -229,6 +235,10 @@ mod tests {
             (AccountError::RateLimited, StatusCode::TOO_MANY_REQUESTS),
             (AccountError::Referenced, StatusCode::CONFLICT),
             (
+                AccountError::WrongDatabase,
+                StatusCode::INTERNAL_SERVER_ERROR,
+            ),
+            (
                 AccountError::InvalidCredentials,
                 StatusCode::UNPROCESSABLE_ENTITY,
             ),
@@ -248,6 +258,8 @@ mod tests {
         assert!(!rejected.to_string().contains("username"), "{rejected}");
         let referenced = account_error_of(AccountError::Referenced);
         assert_eq!(referenced.code(), Some(ACCOUNT_REFERENCED_CODE));
+        let elsewhere = account_error_of(AccountError::WrongDatabase);
+        assert_eq!(elsewhere.code(), Some(WRONG_DATABASE_CODE));
     }
 
     /// 租户 id、租户名与成员角色和账户名同一口径：空串、超长、控制字符、方向控制符与零宽字符都在写库之前以 422 拒绝。

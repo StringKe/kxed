@@ -160,7 +160,8 @@ pub fn valid_tenant_id(id: &str) -> bool {
     valid_account_name(id) && !id.contains('/') && !matches!(id, "." | "..")
 }
 
-/// 双向控制符加 Unicode `Default_Ignorable_Code_Point`，与 auth `with_accounts()` 的 `invisible` 同一份集合，改一侧时同步另一侧。
+/// 双向控制符加 Unicode `Default_Ignorable_Code_Point`，与 auth `with_accounts()` 的 `invisible` 同一份集合；
+/// 两侧的用例都逐码位核对同目录的 `invisible.txt`，改集合时先改这份清单。
 fn invisible(ch: char) -> bool {
     matches!(ch,
         '\u{00AD}' | '\u{034F}' | '\u{061C}' | '\u{115F}' | '\u{1160}' | '\u{17B4}' | '\u{17B5}'
@@ -210,6 +211,25 @@ mod tests {
             too_long.as_str(),
         ] {
             assert!(!valid_account_name(name), "{name:?}");
+        }
+    }
+
+    #[test]
+    fn invisible_characters_match_the_shared_list() {
+        let listed: Vec<std::ops::RangeInclusive<u32>> = include_str!("invisible.txt")
+            .lines()
+            .filter(|line| !line.is_empty() && !line.starts_with('#'))
+            .map(|line| {
+                let (start, end) = line.split_once("..").unwrap_or((line, line));
+                let hex = |value: &str| u32::from_str_radix(value, 16).unwrap();
+                hex(start)..=hex(end)
+            })
+            .collect();
+        for code in 0..=0x10FFFF_u32 {
+            if let Some(ch) = char::from_u32(code) {
+                let expected = listed.iter().any(|range| range.contains(&code));
+                assert_eq!(invisible(ch), expected, "U+{code:04X}");
+            }
         }
     }
 

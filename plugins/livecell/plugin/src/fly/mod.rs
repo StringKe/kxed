@@ -18,8 +18,7 @@ mod session;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use admin::account_error_of;
-pub use admin::{FlyAdmin, USERNAME_TAKEN_CODE};
+pub use admin::{account_error_of, FlyAdmin, USERNAME_TAKEN_CODE};
 pub use audit::FlyRecordAudit;
 pub use call_failure::resource_error_of;
 pub use config::FlyAccountConfig;

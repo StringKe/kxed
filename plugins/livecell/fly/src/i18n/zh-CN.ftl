@@ -77,3 +77,4 @@ fly-account-invalid-name = 名称为空、过长或含有控制字符与不显�
 fly-account-rate-limited = 尝试次数过多，请稍后再试
 fly-account-unavailable = 账户服务暂不可用
 fly-account-referenced = 还有其他记录引用这个账户，请先删除这些记录
+fly-account-wrong-database = 事务不在账户表所在的库上
