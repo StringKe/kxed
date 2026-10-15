@@ -268,6 +268,18 @@ async fn migrate_converts_a_non_binary_username_column(url: &str) {
         writer.rollback().await.unwrap();
         SeaOrmAccounts::migrate(&database).await.unwrap();
     }
+    if backend == DbBackend::MySql {
+        // 建表后锁要立刻空出：留在池里某条连接上时，下一个用到别的连接的进程会等满 5 秒后失败。
+        crate::accounts::drop_tables(&database).await.unwrap();
+        SeaOrmAccounts::migrate(&database).await.unwrap();
+        let free = "SELECT CAST(IS_FREE_LOCK('kxed_accounts_ddl') AS SIGNED)";
+        let row = database
+            .query_one_raw(Statement::from_string(backend, free))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(row.try_get_by_index::<i64>(0).unwrap(), 1);
+    }
     database.close().await.unwrap();
 }
 

@@ -109,10 +109,10 @@ async fn mysql_ddl(transaction: &DatabaseTransaction) -> Result<(), DbErr> {
         ));
     }
     let migrated = convert(transaction).await;
-    let released = transaction
-        .execute_unprepared("SELECT RELEASE_LOCK('kxed_accounts_ddl')")
-        .await
-        .map(drop);
+    // TiDB 上经 `execute_unprepared` 发出的 `SELECT RELEASE_LOCK` 不释放锁，要按查询取回结果行。
+    let release =
+        Statement::from_string(DbBackend::MySql, "SELECT RELEASE_LOCK('kxed_accounts_ddl')");
+    let released = transaction.query_one_raw(release).await.map(drop);
     migrated.and(released)
 }
 
