@@ -26,4 +26,4 @@ exec systemd-run --quiet --pty --pipe --wait \
   --property=RestrictRealtime=true \
   --property=SystemCallArchitectures=native \
   --property=UMask=0027 \
-  /opt/kxed/bin/kxed-full-backend "$@"
+  /opt/kxed/bin/kxed-example-full-backend "$@"

@@ -3,14 +3,14 @@ kind: Service
 metadata:
   name: kxed-mesh
   labels:
-    app.kubernetes.io/name: kxed-full-backend
+    app.kubernetes.io/name: kxed-example-full-backend
     app.kubernetes.io/component: mesh
 spec:
   clusterIP: None
   # 承载放置的 Pod 在首次收敛前不 ready，seed 发现不能依赖 readiness。
   publishNotReadyAddresses: true
   selector:
-    app.kubernetes.io/name: kxed-full-backend
+    app.kubernetes.io/name: kxed-example-full-backend
   ports:
     - name: fabric
       port: 7900

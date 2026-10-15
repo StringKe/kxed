@@ -29,7 +29,7 @@
 ```bash
 cargo build --locked --release -p kxed-bench --bins
 ./target/release/kxed-gates
-KXED_N=10 ./target/release/kxed-orchestrator
+KXED_N=10 ./target/release/kxed-fabric-orchestrator
 KXED_RESIDENT_READYZ=1 ./target/release/kxed-resident-orchestrator
 ./target/release/kxed-resident-orchestrator account
 ./target/release/kxed-resident-orchestrator rolling
@@ -45,14 +45,14 @@ HTTP、网络与通道对照单独运行，不与其他性能命令并行：
 ./target/release/kxed-dispatch-orchestrator
 ```
 
-多机运行把同一构建的 binary 复制到每台机器的同一目录，控制进程从另一目录启动，并在每次运行前为各机器设置不重叠的 PID 起点。ssh launcher 启动前逐台核对目录存在且承载被测进程的实例位硬件画像（`nproc`、`uname -m`、机型）一致；`kxed-orchestrator` 的第 N+1 个实例位只放 late process，它的画像可以不同，单独写进 `ORCH_CONFIG` 的 `launcher_settings.late_hosts_profile`。首次在某台机器上启动某个 binary 时，launcher 还核对其 SHA-256 与控制进程本地文件一致，不一致拒绝启动。变量与前提见 [实例放置](../docs/BENCH.md#38-实例放置与单实例基线)：
+多机运行把同一构建的 binary 复制到每台机器的同一目录，控制进程从另一目录启动，并在每次运行前为各机器设置不重叠的 PID 起点。ssh launcher 启动前逐台核对目录存在且承载被测进程的实例位硬件画像（`nproc`、`uname -m`、机型）一致；`kxed-fabric-orchestrator` 的第 N+1 个实例位只放 late process，它的画像可以不同，单独写进 `ORCH_CONFIG` 的 `launcher_settings.late_hosts_profile`。首次在某台机器上启动某个 binary 时，launcher 还核对其 SHA-256 与控制进程本地文件一致，不一致拒绝启动。变量与前提见 [实例放置](../docs/BENCH.md#38-实例放置与单实例基线)：
 
 ```bash
 export KXED_BENCH_LAUNCHER=ssh
 export KXED_BENCH_SSH_HOSTS=10.50.0.11,10.50.0.12,10.50.0.13,10.50.0.14,10.50.0.15,10.50.0.16,10.50.0.17,10.50.0.18,10.50.0.19,10.50.0.20
 export KXED_BENCH_SSH_USER=ec2-user KXED_BENCH_SSH_BINARY_DIR=/data/kxed-bin KXED_BENCH_SHARED_DIR=/data/kxed-shared
 /data/kxed-ctl/kxed-gates
-KXED_N=10 KXED_BENCH_SSH_HOSTS=$KXED_BENCH_SSH_HOSTS,10.50.0.10 /data/kxed-ctl/kxed-orchestrator
+KXED_N=10 KXED_BENCH_SSH_HOSTS=$KXED_BENCH_SSH_HOSTS,10.50.0.10 /data/kxed-ctl/kxed-fabric-orchestrator
 ```
 
 单实例基线在每台测试机上同时运行 `kxed-gates --single-process`，SQLite 临时目录用 `TMPDIR` 指向本地磁盘。
@@ -62,14 +62,14 @@ KXED_N=10 KXED_BENCH_SSH_HOSTS=$KXED_BENCH_SSH_HOSTS,10.50.0.10 /data/kxed-ctl/k
 | 入口 | 用途 | 验收方法 |
 |---|---|---|
 | `kxed-gates` | 单进程、双端、framework 与 N=1/2/4/8/10 容量验证 | [B/F/C 门禁](../docs/BENCH.md#3-release-性能门禁) |
-| `kxed-orchestrator` | 编排 `kxed-node`，验证 Fabric 的真实多进程行为 | [O 门禁](../docs/BENCH.md#34-多进程-fabric-门禁) |
+| `kxed-fabric-orchestrator` | 编排 `kxed-fabric-node`，验证 Fabric 的真实多进程行为 | [O 门禁](../docs/BENCH.md#34-多进程-fabric-门禁) |
 | `kxed-resident-orchestrator` | 编排 `kxed-resident-node`，验证租约、接管、fence 和退出 | [R 门禁](../docs/BENCH.md#35-resident-多进程门禁) |
 | `kxed-task-orchestrator` | 验证共享数据源下 Task 与 MapReduce 的完成吞吐和实例分担 | [D 门禁](../docs/BENCH.md#36-共享数据源的持久-task-门禁) |
 | `kxed-event-orchestrator` | 验证本机与跨进程的实际监听回调、过载、崩溃重入和排空 | [E 门禁](../docs/BENCH.md#37-event-分发传播与监听者性能) |
 | `kxed-dispatch-orchestrator` | 对照原生 Tokio、dispatch、本机与指定 peer Ask 的计算、实例分担和线程利用；`--local-breakdown` 拆分本机轻量调用的每次调用成本 | 诊断入口；不替代 B/F/O/D/E 门禁 |
 | `kxed-saturate` | 有界资源在超限负载下持续 60s 的拒绝、内存、描述符与恢复 | [有界资源](../docs/BENCH.md#21-有界资源) |
 | `kxed-surfaces` | 协议、Presence、Resident、Livecell 与插件各面的吞吐、分位延迟、外部对照、N 倍率与 2 倍过载，以及进程启动与空闲成本 | [性能面](../docs/BENCH.md#39-性能面) |
-| `kxed-browser` | headless Chrome 中 Livecell 首连、runtime.js 体积、点击到 DOM 的延迟与 morph 耗时，WebSocket echo 对照 | [性能面](../docs/BENCH.md#39-性能面) |
+| `kxed-livecell-browser` | headless Chrome 中 Livecell 首连、runtime.js 体积、点击到 DOM 的延迟与 morph 耗时，WebSocket echo 对照 | [性能面](../docs/BENCH.md#39-性能面) |
 
 下面三段用到的专用数据源（`KXED_SURFACES_*`、`KXED_SATURATE_REDIS_URL`、`KXED_TASK_BENCH_DATABASE_URL`）在本机诊断时由仓库根 `compose.yaml` 提供，变量由 `cargo xtask services env [--bench <pg|mysql|redis|valkey>]` 输出，见 [贡献指南](../CONTRIBUTING.md#本地测试服务)；正式验收仍使用上面的 AWS 参考环境。
 
@@ -143,7 +143,7 @@ cargo xtask bench-compare old.json new.json --tolerance 0.2
 | 环境变量 | 用途 |
 |---|---|
 | `KXED_N` | Fabric 编排的进程数，正式容量验收使用 10 |
-| `KXED_NODE_BIN` | 覆盖 Fabric 节点 binary 路径，默认与 orchestrator 同目录 |
+| `KXED_FABRIC_NODE_BIN` | 覆盖 Fabric 节点 binary 路径，默认与 orchestrator 同目录 |
 | `KXED_RESIDENT_NODE_BIN` | 覆盖 Resident 节点 binary 路径，默认与 orchestrator 同目录 |
 | `KXED_RESIDENT_READYZ` | 设为 `1` 时增加 quorum 降级后的 readiness 检查 |
 | `KXED_TASK_BENCH_DATABASE_URL` | 持久 Task 专用测试库连接串 |

@@ -92,8 +92,7 @@ pub(crate) fn parse(args: &[String]) -> Result<(String, Option<String>)> {
     }
 }
 
-/// package 名与 bin 名不一定相同（`kxed-example-full-backend` 的 bin 是 `kxed-full-backend`），
-/// 从 cargo metadata 取唯一的 bin target；运行目录是 package 根，示例按相对路径读 `config/`。
+/// bin 名等于 package 名；运行目录是 package 根，示例按相对路径读 `config/`。
 pub(crate) fn binary(metadata: &Value, package: &str) -> Result<(PathBuf, PathBuf)> {
     let entry = metadata["packages"]
         .as_array()
@@ -101,23 +100,6 @@ pub(crate) fn binary(metadata: &Value, package: &str) -> Result<(PathBuf, PathBu
         .iter()
         .find(|entry| entry["name"] == package)
         .with_context(|| format!("no workspace package named {package}"))?;
-    let bins: Vec<&str> = entry["targets"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|target| {
-            target["kind"]
-                .as_array()
-                .is_some_and(|kinds| kinds.iter().any(|kind| kind == "bin"))
-        })
-        .filter_map(|target| target["name"].as_str())
-        .collect();
-    let [bin] = bins.as_slice() else {
-        bail!(
-            "{package} must have exactly one bin target, found {}",
-            bins.len()
-        );
-    };
     let manifest = PathBuf::from(
         entry["manifest_path"]
             .as_str()
@@ -128,7 +110,7 @@ pub(crate) fn binary(metadata: &Value, package: &str) -> Result<(PathBuf, PathBu
         .context("manifest has no directory")?
         .to_path_buf();
     let target = support::metadata_target_directory(metadata)?;
-    Ok((target.join("debug").join(bin), directory))
+    Ok((target.join("debug").join(package), directory))
 }
 
 #[cfg(test)]
@@ -156,24 +138,25 @@ mod tests {
     }
 
     #[test]
-    fn the_single_bin_target_names_the_binary_and_the_package_root_is_the_working_directory() {
+    fn the_binary_is_named_after_the_package_and_the_package_root_is_the_working_directory() {
         let metadata = json!({
             "target_directory": "/work/target",
             "packages": [{
                 "name": "kxed-example-full-backend",
                 "manifest_path": "/work/examples/full-backend/Cargo.toml",
-                "targets": [{"name": "kxed-full-backend", "kind": ["bin"]}, {"name": "integration", "kind": ["test"]}]
-            }, {
-                "name": "kxed-core",
-                "manifest_path": "/work/crates/core/Cargo.toml",
-                "targets": [{"name": "kxed_core", "kind": ["lib"]}]
+                "targets": [{"name": "kxed-example-full-backend", "kind": ["bin"]}]
             }]
         });
         let (path, directory) = binary(&metadata, "kxed-example-full-backend").unwrap();
-        assert_eq!(path, Path::new("/work/target/debug/kxed-full-backend"));
+        assert_eq!(
+            path,
+            Path::new("/work/target/debug/kxed-example-full-backend")
+        );
         assert_eq!(directory, Path::new("/work/examples/full-backend"));
-        let error = binary(&metadata, "kxed-core").unwrap_err().to_string();
-        assert!(error.contains("exactly one bin target"), "{error}");
-        assert!(binary(&metadata, "missing").is_err());
+        let error = binary(&metadata, "missing").unwrap_err().to_string();
+        assert!(
+            error.contains("no workspace package named missing"),
+            "{error}"
+        );
     }
 }

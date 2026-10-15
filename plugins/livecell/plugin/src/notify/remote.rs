@@ -16,13 +16,13 @@ pub(super) fn owner_failure(error: RuntimeError) -> Result<(LcReply, Bytes), Inb
         return Err(InboundFailure::Runtime(error));
     };
     let body = serde_json::json!({
-        "error": crate::errors::public_runtime_message(&error),
+        "error": crate::error_response::public_runtime_message(&error),
         "failure": failure,
     });
     let body = serde_json::to_vec(&body).map_err(|_| InboundFailure::Payload)?;
     Ok((
         LcReply::Inline {
-            http_status: crate::errors::runtime_status(&error).as_u16(),
+            http_status: crate::error_response::runtime_status(&error).as_u16(),
             session: None,
         },
         Bytes::from(body),

@@ -1,4 +1,4 @@
-use super::helpers::{contract, integer, text};
+use super::json_path::{contract, integer, text};
 use anyhow::Result;
 use serde_norway::Value;
 use std::collections::HashMap;
@@ -74,7 +74,7 @@ fn validate_task_storage(env: &HashMap<&str, &Value>, name: &str) -> Result<()> 
         entry.get("value").is_none()
             && text(entry, &["valueFrom", "secretKeyRef", "name"]) == Some("kxed-task-storage")
             && text(entry, &["valueFrom", "secretKeyRef", "key"]) == Some("url")
-            && super::helpers::at(entry, &["valueFrom", "secretKeyRef", "optional"]).and_then(Value::as_bool) != Some(true),
+            && super::json_path::at(entry, &["valueFrom", "secretKeyRef", "optional"]).and_then(Value::as_bool) != Some(true),
         format!("Deployment/{name} must read the shared Task database URL from the required kxed-task-storage Secret"),
     )?;
     contract(

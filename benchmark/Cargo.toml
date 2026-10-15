@@ -10,12 +10,12 @@ name = "kxed-gates"
 path = "src/bin/gates/main.rs"
 
 [[bin]]
-name = "kxed-node"
-path = "src/bin/node/main.rs"
+name = "kxed-fabric-node"
+path = "src/bin/fabric_node/main.rs"
 
 [[bin]]
-name = "kxed-orchestrator"
-path = "src/bin/orchestrator/main.rs"
+name = "kxed-fabric-orchestrator"
+path = "src/bin/fabric_orchestrator/main.rs"
 
 [[bin]]
 name = "kxed-resident-node"
@@ -42,8 +42,8 @@ name = "kxed-surfaces"
 path = "src/bin/surfaces/main.rs"
 
 [[bin]]
-name = "kxed-browser"
-path = "src/bin/browser/main.rs"
+name = "kxed-livecell-browser"
+path = "src/bin/livecell_browser/main.rs"
 
 [[bin]]
 name = "kxed-dispatch-orchestrator"
@@ -51,7 +51,7 @@ path = "src/bin/dispatch_orchestrator/main.rs"
 
 [[bin]]
 name = "kxed-bench-compare"
-path = "src/bin/compare/main.rs"
+path = "src/bin/bench_compare/main.rs"
 
 [dependencies]
 bytes = { workspace = true, default-features = true, features = ["serde"] }

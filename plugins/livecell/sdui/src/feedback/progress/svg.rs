@@ -1,7 +1,7 @@
 //! 环形进度的 inline SVG。圆弧用 `stroke-dasharray` 截一段周长画出，坐标与长度全部经
 //! `svg_number` 写成有限小数；viewBox 固定 100×100，尺寸交给 CSS。
 
-use crate::widget::svg_number;
+use crate::widgets::svg_number;
 use crate::{Html, HtmlElement, ToHtml};
 use std::f64::consts::PI;
 

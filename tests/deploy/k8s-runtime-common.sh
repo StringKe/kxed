@@ -33,7 +33,7 @@ runtime_require_environment() {
 runtime_wait_rollouts() {
   local deployment
   for deployment in $(runtime_kube -n kxed get deployment \
-    -l app.kubernetes.io/name=kxed-full-backend \
+    -l app.kubernetes.io/name=kxed-example-full-backend \
     -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}'); do
     runtime_kube -n kxed rollout status "deployment/$deployment" --timeout=180s
   done
@@ -43,7 +43,7 @@ runtime_fabric_topology_ready() {
   local expected_nodes expected_sessions replicas pods actual_nodes metrics pod ready deleting
   expected_nodes=0
   replicas="$(runtime_kube -n kxed get deployment \
-    -l app.kubernetes.io/name=kxed-full-backend \
+    -l app.kubernetes.io/name=kxed-example-full-backend \
     -o jsonpath='{range .items[*]}{.spec.replicas}{"\n"}{end}')" || return 1
   while IFS= read -r replica_count; do
     [[ -n "$replica_count" ]] || continue
@@ -52,7 +52,7 @@ runtime_fabric_topology_ready() {
   [[ "$expected_nodes" -gt 0 ]] || return 1
   expected_sessions=$((expected_nodes - 1))
   pods="$(runtime_kube -n kxed get pod \
-    -l app.kubernetes.io/name=kxed-full-backend \
+    -l app.kubernetes.io/name=kxed-example-full-backend \
     -o jsonpath='{range .items[*]}{.metadata.name}{"|"}{.metadata.deletionTimestamp}{"|"}{range .status.conditions[?(@.type=="Ready")]}{.status}{end}{"\n"}{end}')" || return 1
   actual_nodes=0
   while IFS='|' read -r pod deleting ready; do
@@ -70,7 +70,7 @@ runtime_fabric_topology_ready() {
 runtime_dump_fabric_diagnostics() {
   local pod
   for pod in $(runtime_kube -n kxed get pod \
-    -l app.kubernetes.io/name=kxed-full-backend -o name); do
+    -l app.kubernetes.io/name=kxed-example-full-backend -o name); do
     echo "DIAGNOSTICS: $pod Fabric metrics" >&2
     runtime_kube -n kxed exec "$pod" -- \
       curl --fail --silent "http://127.0.0.1:$runtime_metrics_port/metrics" 2>&1 | \
@@ -237,7 +237,7 @@ runtime_assert_private_metrics() {
 runtime_ready_app_pod() {
   local pods pod deleting ready selected count
   pods="$(runtime_kube -n kxed get pod \
-    -l app.kubernetes.io/name=kxed-full-backend,app.kubernetes.io/component=app \
+    -l app.kubernetes.io/name=kxed-example-full-backend,app.kubernetes.io/component=app \
     -o jsonpath='{range .items[*]}{.metadata.name}{"|"}{.metadata.deletionTimestamp}{"|"}{range .status.conditions[?(@.type=="Ready")]}{.status}{end}{"\n"}{end}')" || return 1
   selected=""
   count=0

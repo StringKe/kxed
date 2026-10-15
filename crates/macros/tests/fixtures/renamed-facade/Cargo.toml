@@ -1,5 +1,5 @@
 [package]
-name = "renamed-facade-consumer"
+name = "kxed-renamed-facade"
 version = "0.0.0"
 edition = "2021"
 rust-version.workspace = true

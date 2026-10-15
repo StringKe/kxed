@@ -1,5 +1,5 @@
 use crate::{
-    code_shape, default_smoke, docs_check, fuzz, guide_check, livecell_cluster_smoke,
+    code_shape, default_process_smoke, docs_check, fuzz, guide_check, livecell_cluster_smoke,
     manifest_check, package, perf_smoke, task_cluster_smoke,
 };
 use anyhow::Result;
@@ -62,7 +62,7 @@ fn concurrent(name: &'static str, parts: Vec<Step>) -> Step {
 /// 每个 example 单独一次 cargo 调用，与各 smoke 自己的构建命令相同：
 /// 合成一次调用会统一 feature，产出与 smoke 实际运行的不同的二进制。
 fn smoke_build() -> Result<()> {
-    default_smoke::build_examples()?;
+    default_process_smoke::build_examples()?;
     task_cluster_smoke::spawn::build_example()?;
     livecell_cluster_smoke::build_example()?;
     super::browser::build()?;
@@ -178,18 +178,18 @@ pub fn all() -> Vec<Step> {
                         "-p",
                         "kxed-example-*",
                         "-p",
-                        "renamed-event-consumer",
+                        "kxed-renamed-event",
                         "-p",
-                        "renamed-facade-consumer",
+                        "kxed-renamed-facade",
                         "-p",
-                        "renamed-resident-consumer",
+                        "kxed-renamed-resident",
                         "-p",
-                        "renamed-task-consumer",
+                        "kxed-renamed-task",
                     ],
                     None,
                     NO_ENV,
                 ),
-                in_process("guide-check", guide_check::run),
+                in_process("guide-check", guide_check::run_all),
             ],
         ),
         spawn("browser-check", "vp", &["check"], ENGINE, NO_ENV),
@@ -201,7 +201,7 @@ pub fn all() -> Vec<Step> {
         concurrent(
             "cluster-smokes",
             vec![
-                in_process("default-process-smoke", default_smoke::run),
+                in_process("default-process-smoke", default_process_smoke::run),
                 in_process("livecell-cluster-smoke", livecell_cluster_smoke::run),
                 in_process("task-cluster-smoke", task_cluster_smoke::run),
             ],
@@ -240,6 +240,6 @@ pub fn release() -> Vec<Step> {
         spawn("compose", "deploy/compose/validate.sh", &[], None, NO_ENV),
         in_process("deploy-static", super::deploy_static::run),
         in_process("deploy-template", super::deploy_template::run),
-        in_process("perf-smoke", perf_smoke::run),
+        in_process("perf-smoke", perf_smoke::run_host),
     ]
 }

@@ -1,4 +1,4 @@
-/* AutoComplete、Mentions、Cascader 与 Transfer。输入框与下拉面板取 Mantine Input 与 Combobox：
+/* Autocomplete、Mentions、Cascader 与 Transfer。输入框与下拉面板取 Mantine Input 与 Combobox：
    36px 高、默认边框、聚焦只换主色边框，面板 md 阴影；尺寸由 data-kxed-size 切换 30/36/42px。 */
 
 .kxed-picker-root {

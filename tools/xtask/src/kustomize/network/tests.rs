@@ -8,7 +8,7 @@ fn port(number: i64, protocol: &str) -> JsonValue {
 
 fn fabric_rule() -> JsonValue {
     json!({
-        "from": [{"podSelector": {"matchLabels": {"app.kubernetes.io/name": "kxed-full-backend"}}}],
+        "from": [{"podSelector": {"matchLabels": {"app.kubernetes.io/name": "kxed-example-full-backend"}}}],
         "ports": [port(7900, "TCP"), port(7901, "UDP")]
     })
 }
@@ -33,7 +33,7 @@ fn dns_egress() -> JsonValue {
 
 fn fabric_egress() -> JsonValue {
     json!({
-        "to": [{"podSelector": {"matchLabels": {"app.kubernetes.io/name": "kxed-full-backend"}}}],
+        "to": [{"podSelector": {"matchLabels": {"app.kubernetes.io/name": "kxed-example-full-backend"}}}],
         "ports": [port(7900, "TCP"), port(7901, "UDP")]
     })
 }
@@ -43,7 +43,7 @@ fn data_egress() -> JsonValue {
 }
 
 fn documents(ingress: Vec<JsonValue>, egress: Vec<JsonValue>) -> Vec<Value> {
-    let selector = json!({"matchLabels": {"app.kubernetes.io/name": "kxed-full-backend"}});
+    let selector = json!({"matchLabels": {"app.kubernetes.io/name": "kxed-example-full-backend"}});
     [
         json!({
             "apiVersion": "networking.k8s.io/v1",

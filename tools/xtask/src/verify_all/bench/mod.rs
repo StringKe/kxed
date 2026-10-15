@@ -68,8 +68,8 @@ pub(super) fn plan() -> Vec<Bench> {
             undecided: None,
         },
         Bench {
-            name: "kxed-orchestrator N=10".into(),
-            binary: "kxed-orchestrator",
+            name: "kxed-fabric-orchestrator N=10".into(),
+            binary: "kxed-fabric-orchestrator",
             args: Vec::new(),
             env: vec![("KXED_N", "10")],
             marker: "ORCH PASS",

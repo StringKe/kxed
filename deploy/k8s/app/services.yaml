@@ -4,7 +4,7 @@ metadata:
   name: kxed-tcp
 spec:
   selector:
-    app.kubernetes.io/name: kxed-full-backend
+    app.kubernetes.io/name: kxed-example-full-backend
     app.kubernetes.io/component: app
   ports:
     - name: business-tcp
@@ -18,7 +18,7 @@ metadata:
   name: kxed-udp
 spec:
   selector:
-    app.kubernetes.io/name: kxed-full-backend
+    app.kubernetes.io/name: kxed-example-full-backend
     app.kubernetes.io/component: app
   ports:
     - name: business-udp

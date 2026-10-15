@@ -5,7 +5,7 @@ use super::size_token;
 use super::svg::{root, Ring};
 use crate::feedback::{clamp_percent, progress_style};
 use crate::schema::{Closure, ClosureCtx, Color, IntoClosure, SchemaComponent, Size};
-use crate::widget::svg_number;
+use crate::widgets::svg_number;
 use crate::{Html, HtmlDiv, ToHtml};
 
 /// 线宽上限（viewBox 单位）。超过半径的一半，环心就没有地方放标签了。

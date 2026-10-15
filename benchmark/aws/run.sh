@@ -260,7 +260,7 @@ cmd_multi() {
   shift 2
   case "$step" in
   gates) cmd=("$ctl/kxed-gates" "$@") ;;
-  orch) cmd=(env "KXED_N=${KXED_N:-${#hosts[@]}}" "KXED_BENCH_SSH_HOSTS=$KXED_BENCH_SSH_HOSTS,$KXED_AWS_CTL_HOST" "$ctl/kxed-orchestrator" "$@") ;;
+  orch) cmd=(env "KXED_N=${KXED_N:-${#hosts[@]}}" "KXED_BENCH_SSH_HOSTS=$KXED_BENCH_SSH_HOSTS,$KXED_AWS_CTL_HOST" "$ctl/kxed-fabric-orchestrator" "$@") ;;
   resident) cmd=(env KXED_RESIDENT_READYZ=1 "$ctl/kxed-resident-orchestrator" "$@") ;;
   event) cmd=("$ctl/kxed-event-orchestrator" "$@") ;;
   dispatch) cmd=("$ctl/kxed-dispatch-orchestrator" "$@") ;;

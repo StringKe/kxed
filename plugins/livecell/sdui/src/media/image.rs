@@ -3,7 +3,7 @@
 
 use super::media_style;
 use crate::schema::{Closure, ClosureCtx, ElementKind, IntoClosure, SchemaComponent};
-use crate::widget::css_length;
+use crate::widgets::css_length;
 use crate::{Html, HtmlElement, HtmlFigcaption, HtmlFigure, HtmlImg, HtmlSpan, ToHtml};
 
 const IMAGE: ElementKind = ElementKind::new("kxed-image");

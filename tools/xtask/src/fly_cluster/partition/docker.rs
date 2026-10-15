@@ -12,7 +12,7 @@ const PREFIX: &str = "kxed-fly-partition-";
 /// macOS 主机的构建产物不能进 Linux 容器，容器内构建到独立 volume，不碰本机 `target/`。
 const TARGET_VOLUME: &str = "kxed-fly-cluster-target";
 const CARGO_VOLUME: &str = "kxed-fly-cluster-cargo";
-const BINARY: &str = "/target/debug/kxed-fly-tenant";
+const BINARY: &str = "/target/debug/kxed-example-fly-tenant";
 pub const RUST_IMAGE_VARIABLE: &str = "KXED_FLY_CLUSTER_RUST_IMAGE";
 const FIRST_HOST: u8 = 10;
 

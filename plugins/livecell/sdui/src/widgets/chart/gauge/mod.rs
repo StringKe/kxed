@@ -4,7 +4,7 @@
 mod dial;
 
 use crate::schema::{Closure, ClosureCtx, Color, IntoClosure, SchemaComponent};
-use crate::widget::{render_widget, Widget, WidgetChrome};
+use crate::widgets::{render_widget, Widget, WidgetChrome};
 use crate::Html;
 
 /// 表盘张角。`Half` 是 180° 半圆，`ThreeQuarter` 是底部留 90° 缺口的 270° 表盘。

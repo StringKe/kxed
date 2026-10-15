@@ -24,15 +24,15 @@ pub struct Options {
     pub wait_for_cron: bool,
 }
 
-pub fn run_cli(args: Vec<String>) -> Result<()> {
+pub fn run(args: Vec<String>) -> Result<()> {
     let Some(options) = Options::parse(args)? else {
         print_help();
         return Ok(());
     };
-    run(&options)
+    check(&options)
 }
 
-pub fn run(options: &Options) -> Result<()> {
+pub fn check(options: &Options) -> Result<()> {
     http::check(options).context("HTTP and MapReduce")?;
     access::check(options).context("anonymous and non-operator rejection")?;
     websocket::check(options).context("WebSocket, Task and Event")?;

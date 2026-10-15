@@ -47,7 +47,7 @@ Fabric 是 plugin 系统下方的执行底座，不是 plugin。这里直接测�
 | 命令进程判定与 WebSocket 身份复查之后的调用路径 | `518e3ffb` 上 perf-smoke PASS，归属 UNKNOWN；`2ec097eb` 之后 UNKNOWN | `94bfab76`、`5728638a`、`204fda5e` 给 `push`、`broadcast`、Resident 调用、`#[dispatch]` 与 `ctx.emit` 加了命令进程判定，`46738a3e` 给 WebSocket 身份检查加了间隔判断。`2ec097eb` 又改了 `ctx.emit` 的发布路径（`crates/kxed/src/assembly/durable_event/publication.rs`）、`broadcast` 改为返回 future（`crates/kxed/src/context/delivery.rs`），并新增路由级 `require_role`、`require_permission` layer（`crates/core/src/access/layer.rs`，每个受保护请求多一次 `Box::pin` 与一次授权读取），`0b7150fe` 改了 session 读写路径（见表后的说明）。第 49 轮又给每个公网 HTTP 请求加了 `c62bb314` 的 `CookieLayer` 与 `071d8120` 的维护 stage，见表后 S4 候选。第 51 轮的 `ClientIp` 层见 S4 候选，第 52、53 轮的热路径改动见表后。这些提交之后没有运行 perf-smoke，下一次收尾运行 perf-smoke 时一起解除。干净的 `518e3ffb` 上 perf-smoke PASS，17 项比值与 S16 预算都在上限内，见 [记录](verification/2026-10-12-518e3ffb-perf-smoke.md)；这只证明没有超过第 3.10 节放过 30% 至 50% 变化的上限。同一次运行的 S9、S10 比值与 S16 每操作 CPU 比 `6be24bc7` 那次高约两成，只运行了一次，主机负载更高，没有锚点交替，升高来自这四个提交还是来自负载不能区分。数字与解除条件见表后的说明 |
 | 1 vCPU 容器冒烟（`perf-smoke --one-vcpu`）的比值上限 | UNKNOWN | [`82389240` 首批 3 次](verification/2026-10-09-82389240-perf-1vcpu-container.md)在工作区上跑完全部测量，比值都打出 `INFO`；`kxed-gates --single-process` 按多核主机定的绝对速率门槛在 1 vCPU 里 3 轮中有 2 轮不过（延时 Task admit 与 cancel 低于 1,000/s，一轮 F3 低于 200/s）。`--one-vcpu` 下 `kxed-gates` 的 `FAIL_RATE` 记 `INFO`，`FAIL_CONTRACT` 照常判 FAIL；`ONE_VCPU_CEILINGS` 为空时结论是 `PERF_SMOKE UNKNOWN`。在上限填入之前，只在 AWS 1 vCPU 上出现的回退仍只能靠 AWS 复测发现，`dispatch-1vcpu-regression` 与 `http-1vcpu-fixed-cost` 这一级本机多核冒烟拦不住。解除条件：在干净 HEAD 上按第 3.10 节连续 3 次运行 `KXED_BENCH_DOCKER_IMAGE=<镜像> cargo xtask perf-smoke --one-vcpu`，按中位数乘 1.25 填入上限，校准记录写明输出里 `machine profile` 一行的容器画像与宿主机型 |
 | Resident 多进程 crash、SIGSTOP 与 R10 网络分区（docker 放置） | `d12a3841` 记录 PASS | [`d12a3841` Linux reliability](verification/2026-10-08-d12a3841-linux-reliability.md) 在 OrbStack Linux 特权容器里跑了 `resident-orchestrator` 3 次，R0-R11 全部 PASS，R10 五种分区与 R11 都没有 `partition=SKIP`；该 revision 含 `1b2a8ae1` 之后的 Resident 本机调用改动与 `ResidentCallError::Activate` 的分类修改。多机 ssh 放置的 R10 与 R11 见下面「R10 与 R11 多机网络分区」一行 |
-| 本机完整 release 门禁：第 3.1 至 3.7 节、性能面、S20、S22 与全量 `kxed-saturate all` | 最近完整记录 [2026-10-04 `43b2dbe8`](verification/2026-10-04-43b2dbe8-local.md) | 之后的 `6050e0b5` 与 `29290e3b` 只跑了定向子集。`cargo xtask verify-all` 的 `bench` 阶段在约 20 分钟内刷新其中最有代表性的一组：完整 `kxed-gates`（第 3.1 至 3.3 节）、N=10 `kxed-orchestrator`（第 3.4 节）、N=1 的 S4、S6、S8、S9、S11、S13、S17、S19、S20、S24 与 3 次 `kxed-saturate L17 L49-search`，结果写进该 revision 的 verify-all 记录；第 3.5 至 3.7 节、需要测试服务的面（S12、S12b、S18、S23）、S22 与其余饱和边界不在其中。本机放置下 `kxed-surfaces` 打印 `SURFACES THRESHOLDS UNKNOWN` 时，记录把这一步拆成两行：`kxed-surfaces N=1` 的 PASS 只覆盖正确性、过载恢复与预算，`kxed-surfaces N=1 floors` 记 UNKNOWN，verify-all 因此以非零退出。全量的解除条件是按 bench-gate skill 在本机跑 `kxed-gates`、N=10 `kxed-orchestrator`、`kxed-saturate all` 与 `kxed-surfaces all`，并写一份以该 revision 命名的记录 |
+| 本机完整 release 门禁：第 3.1 至 3.7 节、性能面、S20、S22 与全量 `kxed-saturate all` | 最近完整记录 [2026-10-04 `43b2dbe8`](verification/2026-10-04-43b2dbe8-local.md) | 之后的 `6050e0b5` 与 `29290e3b` 只跑了定向子集。`cargo xtask verify-all` 的 `bench` 阶段在约 20 分钟内刷新其中最有代表性的一组：完整 `kxed-gates`（第 3.1 至 3.3 节）、N=10 `kxed-fabric-orchestrator`（第 3.4 节）、N=1 的 S4、S6、S8、S9、S11、S13、S17、S19、S20、S24 与 3 次 `kxed-saturate L17 L49-search`，结果写进该 revision 的 verify-all 记录；第 3.5 至 3.7 节、需要测试服务的面（S12、S12b、S18、S23）、S22 与其余饱和边界不在其中。本机放置下 `kxed-surfaces` 打印 `SURFACES THRESHOLDS UNKNOWN` 时，记录把这一步拆成两行：`kxed-surfaces N=1` 的 PASS 只覆盖正确性、过载恢复与预算，`kxed-surfaces N=1 floors` 记 UNKNOWN，verify-all 因此以非零退出。全量的解除条件是按 bench-gate skill 在本机跑 `kxed-gates`、N=10 `kxed-fabric-orchestrator`、`kxed-saturate all` 与 `kxed-surfaces all`，并写一份以该 revision 命名的记录 |
 | L17 与 L49-search 的内存稳定性 | PASS | 四分位判据与新驱动口径（第 2.1 节）下，[2026-10-08 `ca70bcb7` verify-all](verification/2026-10-08-ca70bcb7-verify-all-gate-release-bench-deploy-services-up-rounds-fuzz.md) 的 3 次运行都 PASS；Linux RSS 下 [AWS `e3868034`](verification/2026-10-07-aws-e386.md#有界资源超限) 两者各 1 次 PASS。旧的前后半窗判据下 `43b2dbe8` 的两次间歇 FAIL 不再复现。60s 窗口的判据有检出下限（第 2.1 节），这一行只证明窗口内没有每秒 0.5 MiB 以上的增长，更慢的泄漏见下面 S21 一行 |
 | S21 两小时混合负载 soak（长时间的内存、描述符与 p99 漂移） | `cb9cede9` 记录 PASS，之后 UNKNOWN | 最近一次运行是 [2026-10-02 `cb9cede9`](verification/2026-10-02-aws-cb9c.md#s21-混合负载-soak)，之后的 Fabric 加密、MySQL group commit、session、auth、authz 中间件改写与 HTTP 公共路径重写都没有 soak 证据，`e3868034`、`ca70bcb7`、`5acc4b23`、`d12a3841` 与 `c0474457` 的 AWS 记录都不含 S21。S21 按 2 小时内 10% 的 RSS 增长判定（第 3.9 节），是唯一能发现慢泄漏的门禁。解除条件：下一次 AWS 参考环境复测附带运行 `KXED_SOAK_HOSTS=10 run.sh multi <label> surfaces soak`（约 2 小时），结果写进该次以 revision 命名的记录 |
 | L14 的 Linux RSS | `e3868034` 记录 PASS | AWS 控制机上 `MALLOC_ARENA_MAX=2` 下四分位内存为 220/220/220/220 MiB，见 [记录](verification/2026-10-07-aws-e386.md#有界资源超限) |
@@ -363,7 +363,7 @@ HTTP 阶段启动完整 `kxed::App`，通过同一条 keep-alive TCP connection 
 
 ### 3.4 多进程 Fabric 门禁
 
-`kxed-orchestrator` 默认启动 10 个真实 OS 进程，允许 `KXED_N=10..31`，并在过程中追加一个 late process，始终不超过 Fabric 的 32 进程上限。O4 的 late process 被 SIGKILL 并回收后，O4b 的新进程复用它的实例位，因此隔离放置需要 N+1 个实例位。ssh 放置的画像预检只要求实例位 0 至 N-1 同画像，late process 的实例位可以是不同机型（AWS 参考环境上是控制机），它的画像单独写进 `ORCH_CONFIG` 的 `launcher_settings.late_hosts_profile`。
+`kxed-fabric-orchestrator` 默认启动 10 个真实 OS 进程，允许 `KXED_N=10..31`，并在过程中追加一个 late process，始终不超过 Fabric 的 32 进程上限。O4 的 late process 被 SIGKILL 并回收后，O4b 的新进程复用它的实例位，因此隔离放置需要 N+1 个实例位。ssh 放置的画像预检只要求实例位 0 至 N-1 同画像，late process 的实例位可以是不同机型（AWS 参考环境上是控制机），它的画像单独写进 `ORCH_CONFIG` 的 `launcher_settings.late_hosts_profile`。
 
 | ID | 行为 | PASS 条件 |
 |---|---|---|
@@ -436,7 +436,7 @@ C2 游戏房间由 `cargo xtask rooms-cluster` 运行，对象是真实 full-bac
 - 首个窗口和 SIGCONT 后的稳态窗口里，`kxed_task_remote_execute_total` 除 `executed` 以外的结局都不增加。
 - SIGSTOP 与 SIGKILL 都至少有一个房间换到新激活。
 
-C3 Fly 多租户后台的本机段由 `cargo xtask fly-cluster host` 运行，对象是真实 `examples/fly-tenant` 进程；不带参数的 `cargo xtask fly-cluster` 依次运行本机段与下文的分区段。所有进程共用一个 SQLite 文件，其中保存账户、登录限流计数、TOTP 与恢复码、cookie session、认证记录和订单。种子账户密码每轮随机生成，经 `KXED__FLY_TENANT__SEED_PASSWORD` 传给进程；起集群前先运行 `kxed-fly-tenant migrate up`，再由 `kxed-fly-tenant db seed --force` 写入种子账户，服务进程启动只迁移。N=1 与 N=3 先执行同一组流程，账户轮流落在不同进程上：
+C3 Fly 多租户后台的本机段由 `cargo xtask fly-cluster host` 运行，对象是真实 `examples/fly-tenant` 进程；不带参数的 `cargo xtask fly-cluster` 依次运行本机段与下文的分区段。所有进程共用一个 SQLite 文件，其中保存账户、登录限流计数、TOTP 与恢复码、cookie session、认证记录和订单。种子账户密码每轮随机生成，经 `KXED__FLY_TENANT__SEED_PASSWORD` 传给进程；起集群前先运行 `kxed-example-fly-tenant migrate up`，再由 `kxed-example-fly-tenant db seed --force` 写入种子账户，服务进程启动只迁移。N=1 与 N=3 先执行同一组流程，账户轮流落在不同进程上：
 
 1. alice、bob、carol 用真实表单登录，每一步都先取 CSRF。
 2. dave 用 TOTP 完成二次验证。
@@ -642,7 +642,7 @@ E7 与 D1/D2 复用 `benchmark/src/cpu.rs` 的计算内核，每次计算分 64 
 ssh 模式的前提：
 
 - 每台机器的 `KXED_BENCH_SSH_BINARY_DIR` 存放与控制进程同一构建的 binary。启动前逐台检查该目录与共享目录。
-- 主机数不少于编排的实例位数：`kxed-orchestrator` 需要 N+1 台，其余编排需要各自的最大 N。
+- 主机数不少于编排的实例位数：`kxed-fabric-orchestrator` 需要 N+1 台，其余编排需要各自的最大 N。
 - 启动时按 binary 目录清理上次中断遗留的 worker。控制进程从该目录运行在任一目标机上时直接报错，否则会先杀掉自己。
 - 信号按 worker 自报的 PID 发送。不同机器报告相同 PID 时直接失败，因此每次运行前给各机器设置不重叠的 PID 起点，Linux 上写 `kernel.ns_last_pid`。
 - 跨机器延迟用各机器的墙钟计算，包含 NTP 偏差。接收端时钟慢于发送端时该次延迟记为 0，投递正确性只看 run、sequence 与 payload。
@@ -790,7 +790,7 @@ S21 是混合负载 soak，命令为 `kxed-surfaces soak`。`KXED_SOAK_HOSTS` �
 
 构建成本不属于该命令：在独立的 `CARGO_TARGET_DIR` 中冷编译 `kxed-example-hello` 的 release，再 touch 入口重编一次，报告两次墙钟耗时与二进制大小。
 
-S22 测 browser runtime，命令为 `kxed-browser`。它启动 headless Chrome，经 DevTools 协议打开一个 Livecell 计数器页，同一 profile 连续加载 3 次，第一次是冷缓存。每次加载报告 `livecell:connected` 与 DOMContentLoaded 相对导航起点的时间，以及 Resource Timing 给出的 runtime.js 传输与解码字节。随后在页面里执行 50 次预热和 1000 次点击。每次点击前随机等待 0 至 17ms，使点击均匀落在帧内各相位。报告点击到计数文本在 DOM 中变为预期值的延迟，以及 `kxed:morph.updating` 到 `kxed:morph.updated` 的 morph 耗时。runtime 在下一个动画帧提交 morph，所以 DOM 延迟包含最多一帧的对齐等待；有 vsync 时浏览器只在帧边界绘制，立即写入 DOM 也要等到同一帧才可见。对照是同一页面对 axum WebSocket echo 的 64B 往返。每次点击都得到预期值、没有 `livecell:error` 且浏览器正常退出，判定 PASS；延迟与体积只报告。`KXED_BROWSER_CHROME` 指定浏览器可执行文件。
+S22 测 browser runtime，命令为 `kxed-livecell-browser`。它启动 headless Chrome，经 DevTools 协议打开一个 Livecell 计数器页，同一 profile 连续加载 3 次，第一次是冷缓存。每次加载报告 `livecell:connected` 与 DOMContentLoaded 相对导航起点的时间，以及 Resource Timing 给出的 runtime.js 传输与解码字节。随后在页面里执行 50 次预热和 1000 次点击。每次点击前随机等待 0 至 17ms，使点击均匀落在帧内各相位。报告点击到计数文本在 DOM 中变为预期值的延迟，以及 `kxed:morph.updating` 到 `kxed:morph.updated` 的 morph 耗时。runtime 在下一个动画帧提交 morph，所以 DOM 延迟包含最多一帧的对齐等待；有 vsync 时浏览器只在帧边界绘制，立即写入 DOM 也要等到同一帧才可见。对照是同一页面对 axum WebSocket echo 的 64B 往返。每次点击都得到预期值、没有 `livecell:error` 且浏览器正常退出，判定 PASS；延迟与体积只报告。`KXED_BROWSER_CHROME` 指定浏览器可执行文件。
 
 S22 的体积与 morph 耗时在功能门禁 `browser-regression`（`plugins/livecell/engine/e2e/interactions.test.mjs`）里有固定预算：未压缩 `plugins/livecell/engine/assets/runtime.js` 不超过 118,784 B（116 KiB），计数页 200 次点击的 morph p99 不超过 4ms。页面另加载 vendor 的 Alpine CSP 构建与 Morph，两者是上游发布物，不计入 runtime 预算。Alpine CSP 构建每次求值都重新解析表达式，morph 预算的余量以 `browser-regression` 的实测为准。体积是产物文件的字节数，可用 `wc -c plugins/livecell/engine/assets/runtime.js` 取得，与测试里 `readFileSync(...).length` 一致。实测字节数与 morph p99 属于运行结果，保存在验收记录（首次基线见[记录](verification/2026-09-29-browser-local.md)），本文不维护。体积预算是产物的回归线，逼近时先检查 runtime 的改动，有产品依据才调整预算；morph 预算覆盖 debug 构建与不同机器的抖动，远低于一帧 16.7ms。
 
@@ -882,7 +882,7 @@ KXED_BENCH_DOCKER_IMAGE=<本地 Linux 镜像> cargo xtask perf-smoke --one-vcpu
 | 带负载的 SIGTERM 停机 | N=1 full-backend 在 2 路每 40 ms 一次的 `GET /`、2 条持续回显的 WebSocket、一个执行中的 2.5 s 持久 Task 与一个在途的 `/tasks/{id}/result` 长轮询下收到 SIGTERM：20 s 内退出码 0；长轮询以 200 拿到 `succeeded`；WebSocket 收到服务端 Close 帧而不是 reset；SIGTERM 之前发出的 HTTP 请求只见 200 或 503，之后发出的还允许连不上或零字节关闭，任何时刻出现其他状态码或被截断的响应即 FAIL；同一 SQLite 库上重启的进程读到两个 Task 均为 `succeeded`，执行中那个的结果值正确 | `cargo xtask shutdown-load` |
 | 本地滚动替换 | 按 `deploy/k8s/app`（3 副本、quorum 2、`maxUnavailable: 1`、`maxSurge: 0`）逐个副本：先从进程内负载均衡池摘除，停 1 s 代替 preStop，SIGTERM 后 20 s 内退出码 0，同端口拉起替换进程，三节点收敛且放置面不 degraded 后加回池；全程 2 路负载只见 200，相邻成功响应间隔不超过 2 s，每轮替换前提交的持久 Task 全部 `succeeded` | `cargo xtask shutdown-load` |
 | 新旧版本混跑 | 基线 revision 与 HEAD 各一个 full-backend image，三个容器共用同一 named volume 里的 SQLite Task 库与业务库，以及一个 Fabric 集群（quorum 2）。两个 revision 的 `HELLO_VERSION` 与 Task `ENVELOPE_FORMAT` 都相同：逐台 SIGTERM 后换成 HEAD，HEAD 进程加入且全集群 `kxed_fabric_hello_version_mismatch_total` 为 0。`HELLO_VERSION` 不同：第一个 HEAD 进程自身的 mismatch 计数增长且 `/readyz` 持续 503，随后整批替换；基线 revision 已含 gossip 版本诊断时，其余进程的计数同样增长。版本相同却互相拒绝，或版本不同却组成集群，都判 FAIL。只有 `ENVELOPE_FORMAT` 不同：不先换一台观察，先核对一轮让在途 Task 跑完，再停掉全部基线进程、整批换成 HEAD；Hello 与信封格式都不同时，Hello 拒绝确认之后同样先排空再替换其余进程。每个稳定状态的判据见表后的说明 | `cargo xtask upgrade-mix run --base <rev>` |
-| kind 滚动发布 | 单节点 kind 集群按 `deploy/k8s/app` 原清单（3 副本、quorum 2、`maxUnavailable: 1`、`maxSurge: 0`、preStop `sleep 5`、宽限 25 s）部署，PostgreSQL Task 存储与 Redis 由 `k8s-runtime-prepare` 提供；宿主经 kind 端口映射与 NodePort（kube-proxy 按连接选 endpoint）持续 2 路每 40 ms 一次 `GET /`，并每 700 ms 提交一个 3 s 持久 Task，执行 `rollout restart` 直到旧 Pod 全部退出：全部请求与提交只见 200，出现其他结局时报告失败数、时间窗及相对 restart 的位置后 FAIL，相邻成功响应间隔不超过 2 s；每个旧 Pod 由 kubelet 记录退出码 0，从删除请求到容器结束不短于 preStop、不长于宽限期，没有 `FailedPreStopHook` 事件；每个旧 Pod 在 EndpointSlice 中失去 ready 的时刻距 watch 看到其删除不超过 preStop；三个 Pod 全部换新，滚动期间提交的持久 Task 在 90 s 内全部 `succeeded` 且结果值正确 | `cargo xtask k8s-rolling` |
+| kind 滚动发布 | 单节点 kind 集群按 `deploy/k8s/app` 原清单（3 副本、quorum 2、`maxUnavailable: 1`、`maxSurge: 0`、preStop `sleep 5`、宽限 25 s）部署，PostgreSQL Task 存储与 Redis 由 `kustomize-prepare` 提供；宿主经 kind 端口映射与 NodePort（kube-proxy 按连接选 endpoint）持续 2 路每 40 ms 一次 `GET /`，并每 700 ms 提交一个 3 s 持久 Task，执行 `rollout restart` 直到旧 Pod 全部退出：全部请求与提交只见 200，出现其他结局时报告失败数、时间窗及相对 restart 的位置后 FAIL，相邻成功响应间隔不超过 2 s；每个旧 Pod 由 kubelet 记录退出码 0，从删除请求到容器结束不短于 preStop、不长于宽限期，没有 `FailedPreStopHook` 事件；每个旧 Pod 在 EndpointSlice 中失去 ready 的时刻距 watch 看到其删除不超过 preStop；三个 Pod 全部换新，滚动期间提交的持久 Task 在 90 s 内全部 `succeeded` 且结果值正确 | `cargo xtask k8s-rolling` |
 | Fabric task 终局失败的进程退出 | 正式 `kxed-smoke` binary 以 `fabric-failure` feature 构建，ready 后注入一次 Fabric 自有 task 失败：进程不等信号自行停机，以非零码退出，日志含 `plugin failed terminally` 与 `fabric: <原因>` | `cargo xtask fabric-failure-smoke`、`cargo xtask gate --only test` |
 | 游戏房间集群结算 | full-backend `GameRoom` 在 N=1 冻结与重启、N=3 SIGSTOP 与 SIGKILL 下每分只落账一次，每个回合只有一个结算 Task 且亲和转发全部执行成功，判据见第 3.5 节 C2 | `cargo xtask rooms-cluster` |
 | Fly 多租户后台 | `examples/fly-tenant` 在 N=1 与 N=3 下经真实表单与 CSRF 登录，TOTP 码只能使用一次，同一账户按失败次数限流；订单按租户与行级规则读写，总数只统计本租户；SIGKILL 后 session 仍有效，重挂带回表单快照且重放幂等，WebSocket 可经非 owner 进程代理，SIGSTOP 期间重提同一订单只落一行；SIGTERM 的 owner 以 0 退出，代理 WebSocket 收到 remount 信号，重挂后保存只一行；owner 与其他进程 Fabric 分区时重提同一订单只一行，旧 page 在 `resume_ttl` 内回收，判据见第 3.5 节 C3 | `cargo xtask fly-cluster host`、`cargo xtask fly-cluster partition` |
@@ -927,7 +927,7 @@ KXED_BENCH_DOCKER_IMAGE=<本地 Linux 镜像> cargo xtask perf-smoke --one-vcpu
 cargo build --locked --release -p kxed-bench --bins
 export MALLOC_ARENA_MAX=2
 ./target/release/kxed-gates
-KXED_N=10 ./target/release/kxed-orchestrator
+KXED_N=10 ./target/release/kxed-fabric-orchestrator
 KXED_RESIDENT_READYZ=1 ./target/release/kxed-resident-orchestrator
 ./target/release/kxed-resident-orchestrator rolling
 ./target/release/kxed-event-orchestrator
@@ -935,20 +935,20 @@ KXED_RESIDENT_READYZ=1 ./target/release/kxed-resident-orchestrator
 ./target/release/kxed-saturate all
 ./target/release/kxed-surfaces all
 ./target/release/kxed-surfaces soak
-./target/release/kxed-browser
+./target/release/kxed-livecell-browser
 ```
 
 | binary | 覆盖 | 成功标记 |
 | --- | --- | --- |
 | `kxed-gates` | 第 3.1、3.2 节单进程与 framework 门禁 | `GATES PASS` |
-| `kxed-orchestrator` | 第 3.3、3.4 节容量与多进程 Fabric 门禁 | `ORCH PASS` |
+| `kxed-fabric-orchestrator` | 第 3.3、3.4 节容量与多进程 Fabric 门禁 | `ORCH PASS` |
 | `kxed-resident-orchestrator` | 第 3.5 节 R0-R10（R10 只在 docker 放置设置 `KXED_BENCH_DOCKER_NETFILTER_IMAGE`，或 ssh 放置设置 `KXED_BENCH_SSH_NETFILTER=1` 时运行）；`rolling` 子命令跑 R12 | `RESIDENT PASS` |
 | `kxed-event-orchestrator` | 第 3.7 节 Event 门禁 | `EVENTS PASS` |
 | `kxed-task-orchestrator` | 第 3.6 节持久 Task，PostgreSQL、MySQL、Redis、Valkey 各跑一次 | `DURABLE_TASKS PASS` |
 | `kxed-saturate` | 第 2.1 节有界资源的超限 60s 稳定性 | `SATURATE PASS` |
 | `kxed-surfaces` | 第 3.9 节 S1-S13、S15-S20、S23-S25（S14 由 `kxed-resident-orchestrator` 承担）；`all` 含只接受本机放置的 S20，ssh 放置下按编号列出 S20 以外的面；S12、S12b、S18 与 S23 需要的连接串见对应行与 [benchmark README](../benchmark/README.md) | `SURFACES PASS` |
 | `kxed-surfaces soak` | 第 3.9 节 S21 两小时混合负载，主机由 `KXED_SOAK_HOSTS` 给出 | `SURFACES PASS` |
-| `kxed-browser` | 第 3.9 节 S22 browser runtime | `BROWSER PASS` |
+| `kxed-livecell-browser` | 第 3.9 节 S22 browser runtime | `BROWSER PASS` |
 
 `kxed-dispatch-orchestrator` 是 dispatch 与 Tokio 对照的诊断入口，输出 `DISPATCH PASS`，不替代上表任何门禁。
 
@@ -961,7 +961,7 @@ export KXED_BENCH_LAUNCHER=ssh
 export KXED_BENCH_SSH_HOSTS=10.50.0.11,10.50.0.12,10.50.0.13,10.50.0.14,10.50.0.15,10.50.0.16,10.50.0.17,10.50.0.18,10.50.0.19,10.50.0.20
 export KXED_BENCH_SSH_USER=ec2-user KXED_BENCH_SSH_BINARY_DIR=/data/kxed-bin KXED_BENCH_SHARED_DIR=/data/kxed-shared
 /data/kxed-ctl/kxed-gates
-KXED_N=10 KXED_BENCH_SSH_HOSTS=$KXED_BENCH_SSH_HOSTS,10.50.0.10 /data/kxed-ctl/kxed-orchestrator
+KXED_N=10 KXED_BENCH_SSH_HOSTS=$KXED_BENCH_SSH_HOSTS,10.50.0.10 /data/kxed-ctl/kxed-fabric-orchestrator
 ```
 
 AWS 参考环境上的 ssh 授权、NFS 共享目录、binary 分发与摘要核对、PID 起点、数据库启停、ENA 采集与清理由 [benchmark/aws](../benchmark/aws/README.md) 的脚本完成，该文档列出每个子命令对应的门禁。
@@ -982,7 +982,7 @@ AWS 参考环境上的 ssh 授权、NFS 共享目录、binary 分发与摘要核
 
 Redis 与 Valkey 分别设置同一变量为 `redis://`、`valkey://` 专用端点并运行相同 binary，端点使用 AOF `always`、512 MiB `maxmemory` 与 `noeviction`。四种数据源均须输出 `DURABLE_TASKS PASS` 并返回 0，分别统计配置、全部 N 与测量轮次、资源和清理结果。
 
-`kxed-orchestrator` 默认从同目录解析 `kxed-node`，`kxed-resident-orchestrator` 默认从同目录解析 `kxed-resident-node`。需要指定已构建 binary 时分别设置 `KXED_NODE_BIN` 或 `KXED_RESIDENT_NODE_BIN` 为真实文件路径。`kxed-resident-orchestrator` 失败时保留临时目录并打印路径，其中 `node-*.log` 是进程侧 stderr，`store/` 是 Resident 的文件存储。任何非零退出码都必须报告失败原因，不得只复制通过的指标。
+`kxed-fabric-orchestrator` 默认从同目录解析 `kxed-fabric-node`，`kxed-resident-orchestrator` 默认从同目录解析 `kxed-resident-node`。需要指定已构建 binary 时分别设置 `KXED_FABRIC_NODE_BIN` 或 `KXED_RESIDENT_NODE_BIN` 为真实文件路径。`kxed-resident-orchestrator` 失败时保留临时目录并打印路径，其中 `node-*.log` 是进程侧 stderr，`store/` 是 Resident 的文件存储。任何非零退出码都必须报告失败原因，不得只复制通过的指标。
 
 ## 6. 验收记录
 

@@ -3,7 +3,7 @@
 # 运维命令与 --help、--version 不预检，stdout 只有命令结果，配置有误时离线命令仍可用；exec 让 kxed 进程成为 PID 1，直接收到 SIGTERM。
 set -eu
 
-app=/usr/local/bin/kxed-full-backend
+app=/usr/local/bin/kxed-example-full-backend
 
 # 与 binary 的分发同一判定：跳过全局选项及其取值，第一个词是命令词；没有命令词或命令词是 serve 时启动服务。
 word=

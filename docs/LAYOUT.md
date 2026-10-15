@@ -137,13 +137,13 @@ benchmark/                 唯一性能、容量和多进程行为资产
     baseline/              基线记录与比较：KXED_BENCH_RECORD、KXED_BENCH_BASELINE
     launch/                本机与 ssh 放置的进程启动、硬件画像与 SHA-256 预检
     bin/                   每个 binary 一个目录，入口是 main.rs
-      browser/             Livecell 真实浏览器负载
-      compare/             两份基线记录的离线比较（cargo xtask bench-compare）
+      bench_compare/       两份基线记录的离线比较（cargo xtask bench-compare）
       dispatch_orchestrator/ 原生 Tokio、dispatch、本机与指定 peer Ask 的计算与线程利用对照（诊断入口）
       event_orchestrator/  本机与跨进程的 Event 监听回调、过载、崩溃重入和排空门禁
+      fabric_node/         Fabric 多进程被测 backend
+      fabric_orchestrator/ Fabric 的 N=1 与 N>1 编排
       gates/               单进程功能与性能 gate（host、capacity、framework 子模块）
-      node/                多进程被测 backend
-      orchestrator/        N=1 与 N>1 编排
+      livecell_browser/    Livecell 真实浏览器负载
       resident_node/       Resident 接管被测 backend：存储重建与计数延续
       resident_orchestrator/ Resident 稳态、owner 冻结、crash 接管与网络分区门禁（R0-R11）
       saturate/            各能力面的饱和压测 driver

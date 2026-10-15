@@ -5,7 +5,7 @@ mod display;
 mod geometry;
 mod stat;
 
-use crate::widget::{ChartKind, ChartWidget, Stat, StatWidget, Widget, Widgets};
+use crate::widgets::{ChartKind, ChartWidget, Stat, StatWidget, Widget, Widgets};
 use crate::{ClosureCtx, SchemaComponent};
 
 #[test]
@@ -99,10 +99,10 @@ fn widgets_mix_boxed_widgets_and_report_their_count() {
 
 #[test]
 fn a_third_party_widget_reuses_the_same_card_shell() {
-    struct Panel(crate::widget::WidgetChrome);
+    struct Panel(crate::widgets::WidgetChrome);
 
     impl Widget for Panel {
-        fn chrome(&self) -> &crate::widget::WidgetChrome {
+        fn chrome(&self) -> &crate::widgets::WidgetChrome {
             &self.0
         }
 
@@ -112,7 +112,7 @@ fn a_third_party_widget_reuses_the_same_card_shell() {
     }
 
     let markup = Widgets::new()
-        .widget(Panel(crate::widget::WidgetChrome::new().heading("Panel")))
+        .widget(Panel(crate::widgets::WidgetChrome::new().heading("Panel")))
         .render()
         .into_string();
 

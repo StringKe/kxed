@@ -1,19 +1,19 @@
-pub(crate) mod fixtures;
 mod hardening;
-mod helpers;
+mod json_path;
 mod network;
 mod operations;
+pub(crate) mod parse;
+pub(crate) mod prepare;
 pub(crate) mod rollout;
 mod routes;
 mod services;
 mod workloads;
 
-use anyhow::{bail, Context, Result};
-use helpers::{boolean, contract, display_name, integer, one, sequence, text};
+use anyhow::{Context, Result};
+use json_path::{boolean, contract, display_name, integer, one, sequence, text};
 use serde::Deserialize;
 use serde_norway::Value;
 use std::collections::BTreeMap;
-use std::fs;
 use std::io::{self, Read};
 
 pub fn run(overlay: &str) -> Result<()> {
@@ -34,18 +34,6 @@ pub fn run(overlay: &str) -> Result<()> {
     Ok(())
 }
 
-pub fn parse_files(paths: &[String]) -> Result<()> {
-    if paths.is_empty() {
-        bail!("yaml-parse requires at least one path");
-    }
-    for path in paths {
-        let source =
-            fs::read_to_string(path).with_context(|| format!("could not read YAML file {path}"))?;
-        parse_documents(&source, path)?;
-    }
-    Ok(())
-}
-
 fn parse_documents(source: &str, label: &str) -> Result<Vec<Value>> {
     let mut documents = Vec::new();
     for document in serde_norway::Deserializer::from_str(source) {
@@ -62,7 +50,7 @@ fn validate_namespaces(documents: &[Value]) -> Result<()> {
     for document in documents {
         let kind = text(document, &["kind"])
             .ok_or_else(|| anyhow::anyhow!("document kind must be a string"))?;
-        let namespace = helpers::at(document, &["metadata", "namespace"]);
+        let namespace = json_path::at(document, &["metadata", "namespace"]);
         if matches!(kind, "GatewayClass" | "Namespace") {
             contract(
                 namespace.is_none_or(Value::is_null),

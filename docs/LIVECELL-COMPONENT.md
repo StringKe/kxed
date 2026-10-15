@@ -595,7 +595,7 @@ column_builders!(InitialsColumn);
 
 ```rust
 use kxed::plugins::livecell::sdui::elements::{HtmlP, ToHtml};
-use kxed::plugins::livecell::sdui::widget::widget_chrome_builders;
+use kxed::plugins::livecell::sdui::widgets::widget_chrome_builders;
 use kxed::plugins::livecell::sdui::{ClosureCtx, Html, Widget, WidgetChrome};
 
 pub struct NoteWidget {

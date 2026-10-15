@@ -43,11 +43,11 @@ struct Check {
     steps: Vec<Step>,
 }
 
-pub fn run() -> Result<()> {
-    run_cli(Vec::new())
+pub fn run_all() -> Result<()> {
+    run(Vec::new())
 }
 
-pub fn run_cli(args: Vec<String>) -> Result<()> {
+pub fn run(args: Vec<String>) -> Result<()> {
     let root = support::workspace_root();
     let base = support::target_directory(&root)?.join("guide-check");
     let root_manifest = read(&root.join("Cargo.toml"))?;

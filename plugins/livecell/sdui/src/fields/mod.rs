@@ -5,8 +5,8 @@ mod checkbox;
 mod checkbox_list;
 mod chip;
 mod choice;
-mod codeeditor;
-mod fileupload;
+mod code_editor;
+mod file_upload;
 mod hidden;
 mod key_value;
 #[cfg(test)]
@@ -21,7 +21,7 @@ mod placeholder;
 mod radio;
 mod rating;
 mod repeater;
-mod richtext;
+mod rich_text;
 mod segmented;
 mod select;
 mod select_panel;
@@ -38,15 +38,15 @@ mod toggle_buttons;
 mod transfer;
 mod tree_select;
 
-pub use autocomplete::{AutoComplete, AutoCompleteOption};
+pub use autocomplete::{Autocomplete, AutocompleteOption};
 pub use builder::{Builder, BuilderBlock, BuilderType};
 pub use cascader::{Cascader, CascaderOption};
 pub use checkbox::Checkbox;
 pub use checkbox_list::{CheckboxList, CheckboxOption};
 pub use chip::{Chip, ChipGroup, ChipOption};
 pub use choice::GridDirection;
-pub use codeeditor::{CodeEditor, CodeLanguage};
-pub use fileupload::{FilePanelLayout, FileUpload};
+pub use code_editor::{CodeEditor, CodeLanguage};
+pub use file_upload::{FilePanelLayout, FileUpload};
 pub use hidden::Hidden;
 pub use key_value::{KeyValue, KeyValueEntry};
 pub use markdown::{MarkdownButton, MarkdownEditor};
@@ -61,7 +61,7 @@ pub use placeholder::Placeholder;
 pub use radio::{Radio, RadioOption};
 pub use rating::Rating;
 pub use repeater::{Repeater, RepeaterColumn, RepeaterItem};
-pub use richtext::{RichText, RichTextTool, RichTextToolGroup};
+pub use rich_text::{RichText, RichTextTool, RichTextToolGroup};
 pub use segmented::{SegmentedControl, SegmentedOption};
 pub use select::{Select, SelectOption};
 pub use slider::Slider;
@@ -95,7 +95,7 @@ macro_rules! schema_field {
 }
 
 schema_field!(
-    AutoComplete,
+    Autocomplete,
     Builder,
     Cascader,
     Checkbox,

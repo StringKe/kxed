@@ -44,7 +44,7 @@ pub fn run() -> Result<()> {
     ]))?;
     let binary = support::target_directory(&root)?
         .join("debug")
-        .join("kxed-full-backend");
+        .join("kxed-example-full-backend");
     for count in [1, 3] {
         let temporary = tempfile::Builder::new()
             .prefix("kxed-mixed-cluster-")

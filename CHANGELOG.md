@@ -6,6 +6,9 @@
 
 ### 破坏性变化
 
+- 示例二进制统一等于 package 名 `kxed-example-<目录>`，删去 11 个示例改名用的 `[[bin]]`；image 内路径、EC2 的 `/opt/kxed/bin/` 链接、`kxed.service`、`kxed-command.sh` 与 Kubernetes 标签 `app.kubernetes.io/name` 随之改为 `kxed-example-full-backend`，image 名、JWT issuer 与 `fabric.cluster_id` 不变。见 [example-binary-names](docs/UPGRADING.md#example-binary-names)。
+- benchmark 二进制 `kxed-node`、`kxed-orchestrator`、`kxed-browser` 改为 `kxed-fabric-node`、`kxed-fabric-orchestrator`、`kxed-livecell-browser`，`KXED_NODE_BIN` 改为 `KXED_FABRIC_NODE_BIN`；`cargo xtask k8s-runtime-prepare`、`yaml-parse` 改为 `kustomize-prepare`、`kustomize-parse`，`db-outage postgres` 改为 `db-outage pg`；宏测试 fixture 改名 `kxed-renamed-<x>`。见 [benchmark-and-xtask-names](docs/UPGRADING.md#benchmark-and-xtask-names)。
+- SDUI 字段 `AutoComplete` 与 `AutoCompleteOption` 改名 `Autocomplete` 与 `AutocompleteOption`；仪表盘卡片模块 `kxed_livecell_sdui::widget` 改名 `widgets`，模块里的类型仍从 crate 根导出，只有写了模块路径的 `use` 要改。见 [sdui-module-names](docs/UPGRADING.md#sdui-module-names)。
 - `fly member add` 与 `fly member role` 的角色改为必填选项 `--role <ROLE>`，位置参数只留租户与账户，按位置写角色的旧命令以 64 退出，不再被静默解析成另一组参数。见 [fly-member-role-option](docs/UPGRADING.md#fly-member-role-option)。
 - 出站地址过滤的配置键 `http_client.deny_private_targets` 改名 `http_client.only_public_targets`，与 `HttpClient::only_public_targets()` 同名；只由全局开关拒绝、调用没有显式 `only_public_targets()` 的请求改为返回新变体 `OutboundErr::PrivateUpstream`（500 `outbound_private_upstream`），显式调用被拒仍是 422 `outbound_private_target`，客户端能区分提交的 URL 不可用与配置的上游解析到内网。见 [outbound-public-targets](docs/UPGRADING.md#outbound-public-targets)。
 - `SeaOrmAccounts` 的 `_of` 一族改收 `i64` 账户 id，`change_password_of` 改返回 `Option<AuthPrincipal>`，账户不存在时与同族一样不报错；`TotpSetup` 改为 `TotpSetup<A>`，经 `ctx.accounts()?.totp_setup()` 或 `ctx.totp_setup(accounts)?` 在取得时绑定账户表，四个方法去掉账户表参数；`fly member add`、`role`、`show` 新增 `--id <ID>`；`FlyAccounts::require_admin()` 没有管理面与 `FlyAdmin::delete_user_within` 遇到别的 service 由 422 改为 500 `fly_admin_unavailable`、`fly_account_service_mismatch`；`username_or_id_command!` 支持位置参数说明与前置位置参数，Fly 命令改用它。见 [account-by-id](docs/UPGRADING.md#account-by-id)。
@@ -826,6 +829,7 @@
 
 ### 仓库
 
+- xtask 的实现模块与命令名对齐：`default_smoke` 改 `default_process_smoke`，`full-backend-token` 的实现移到 `full_backend_token`，kustomize 的 `helpers` 改 `json_path`、`fixtures` 改 `prepare`，`kustomize-parse` 的实现移到 `kustomize::parse`，各命令的入口函数统一叫 `run`；`config-check` 不再按 package 反查 bin target，二进制即 `target/debug/<package>`。benchmark 的 `src/bin/compare` 改为 `src/bin/bench_compare`。
 - `cargo xtask gate` 在 `clippy-default` 之后新增 `clippy-backends` 步，对 `kxed-plugin-seaorm`、`kxed-plugin-auth`、`kxed-plugin-session`、`kxed-task` 与 facade 的每个后端 feature 单独以 `--no-default-features --features <backend>` 跑 clippy，拦住 feature 合并后看不到的单后端告警，见 [CONTRIBUTING 的本地门禁](CONTRIBUTING.md#本地门禁)。`docs-check` 的已删名单加入 `ctx.totp_setup()?`。SPEC 能力边界补自定义 HTML 错误页、资源路由、API resource 与 FormRequest 的不做结论与替代写法；术语表新增「库身份」，auth、Fly、SPEC 与 Task 存储合同改为链到这一条；故障矩阵补 Security 限流共享后端冻结、Cache Redis 连接断开、Redis plugin 黑洞、SeaORM 启动期挂起与 auth 多 guard 存储中断几行。
 - `verification_unknowns` 的受检范围退到 2026-10-13 起的记录，作为补跑或修复证据链到的其他记录，文件名里的日期不能早于本记录；2026-10-13 的 14 份记录照同一写法回填：已解除的 UNKNOWN 改写成 `UNKNOWN -> PASS` 并链到解除记录，`FAIL -> PASS` 补修复提交，其余 UNKNOWN 与 LEAK 链 KNOWN-ISSUES 行锚点，第 47、48 轮中间提交的单独检出登记为 KNOWN-ISSUES 新行。
 - `cargo xtask docs-check` 的 `verification_unknowns` 删除同日旧记录豁免名单，2026-10-14 起的记录全部受检；第 49 轮 R6 到 R9 与第 50 轮 G8 的记录里已被后续运行解除的 UNKNOWN 改写成 `UNKNOWN -> PASS` 并链到解除记录，`FAIL -> PASS` 补修复提交，其余 UNKNOWN 与 LEAK 链 KNOWN-ISSUES 行锚点。`UNKNOWN -> PASS` 链本记录的节时，只接受标题含「复跑」或「补跑」的节，或在那一格写出补跑提交的短哈希，链到其他节不再放行。

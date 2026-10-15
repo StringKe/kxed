@@ -5,14 +5,14 @@ metadata:
 spec:
   podSelector:
     matchLabels:
-      app.kubernetes.io/name: kxed-full-backend
+      app.kubernetes.io/name: kxed-example-full-backend
   policyTypes:
     - Ingress
   ingress:
     - from:
         - podSelector:
             matchLabels:
-              app.kubernetes.io/name: kxed-full-backend
+              app.kubernetes.io/name: kxed-example-full-backend
       ports:
         - port: 7900
           protocol: TCP
@@ -38,7 +38,7 @@ metadata:
 spec:
   podSelector:
     matchLabels:
-      app.kubernetes.io/name: kxed-full-backend
+      app.kubernetes.io/name: kxed-example-full-backend
   policyTypes:
     - Egress
   egress:
@@ -54,7 +54,7 @@ spec:
     - to:
         - podSelector:
             matchLabels:
-              app.kubernetes.io/name: kxed-full-backend
+              app.kubernetes.io/name: kxed-example-full-backend
       ports:
         - port: 7900
           protocol: TCP

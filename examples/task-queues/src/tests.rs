@@ -51,7 +51,7 @@ async fn start_on(storage_url: &str) -> TestApp {
         .unwrap()
 }
 
-/// 与 `./kxed-task-queues <args>` 相同的分发，stdout 与 stderr 收进内存。
+/// 与 `./kxed-example-task-queues <args>` 相同的分发，stdout 与 stderr 收进内存。
 async fn command(storage_url: &str, args: &[&str]) -> CommandOutcome {
     super::app()
         .config(loader(storage_url))

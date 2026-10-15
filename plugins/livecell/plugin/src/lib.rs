@@ -56,7 +56,7 @@ mod cluster;
 mod commands;
 mod config;
 mod ctx;
-mod errors;
+mod error_response;
 #[cfg(feature = "fly")]
 mod fly;
 #[cfg(feature = "fly")]
@@ -114,7 +114,9 @@ pub use notify::LivecellFanout;
 pub(crate) use assembly::{as_viewer, guard_viewer, identity_unavailable, page_guard};
 use assembly::{guard_mesh_topology, installed_mesh, validate_cross_limits, validate_endpoint};
 pub(crate) use commands::{handle_detached, remount_detached, CommandTasks};
-use errors::{mount_error_response, reject_app_error, runtime_app_error, runtime_error_response};
+use error_response::{
+    mount_error_response, reject_app_error, runtime_app_error, runtime_error_response,
+};
 
 pub struct LivecellPlugin {
     endpoint: String,

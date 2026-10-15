@@ -140,7 +140,7 @@ dispatch 与 Resident 的 `ReplyUndeliverable`（`dispatch_reply_undeliverable`�
 
    ```bash
    # 按 full-backend 书写；自己的应用把 app 换成自己的 binary 名与 Pod label，只有 Kubernetes 一段用到它
-   app=kxed-full-backend
+   app=kxed-example-full-backend
    # EC2：包装脚本带上 unit 的环境文件、运行用户与工作目录，自己的应用用复制并改好的那一份
    for host in app-1 app-2 app-3; do
      ssh "$host" sudo /opt/kxed/bin/kxed-command.sh config check | grep '^cluster_consistent:' > "fingerprint-$host.txt"

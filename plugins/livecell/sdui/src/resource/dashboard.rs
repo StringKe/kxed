@@ -3,7 +3,7 @@
 
 use super::ResourcePage;
 use crate::schema::{ClosureCtx, ElementKind, SchemaComponent};
-use crate::widget::{render_widget, Widget};
+use crate::widgets::{render_widget, Widget};
 use crate::{Html, HtmlDiv, LiveComponent, RenderContext, Style, ToHtml};
 use serde_json::Value;
 

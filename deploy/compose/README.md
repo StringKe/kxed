@@ -159,9 +159,9 @@ docker compose -f deploy/compose/nginx/compose.yaml down
 用 `docker compose exec` 在运行中的应用容器里执行，命令进程继承容器的环境变量、secrets、命名卷与工作目录。服务名在 `n1`、`nginx`、`caddy` 与 `full-stack` 里是 `app`，在 `split` 里是 `public` 与 `background`：
 
 ```bash
-docker compose -f deploy/compose/n1/compose.yaml exec app /usr/local/bin/kxed-full-backend about
-docker compose -f deploy/compose/n1/compose.yaml exec app /usr/local/bin/kxed-full-backend task dead list --json
-docker compose -f deploy/compose/split/compose.yaml exec background /usr/local/bin/kxed-full-backend cron list
+docker compose -f deploy/compose/n1/compose.yaml exec app /usr/local/bin/kxed-example-full-backend about
+docker compose -f deploy/compose/n1/compose.yaml exec app /usr/local/bin/kxed-example-full-backend task dead list --json
+docker compose -f deploy/compose/split/compose.yaml exec background /usr/local/bin/kxed-example-full-backend cron list
 ```
 
 `exec` 不经 image 的 `ENTRYPOINT`，不跑预检。脚本里加 `-T` 关掉伪终端，这时破坏性命令要带 `--force`。应用容器没在运行时用 `docker compose run --rm app task list` 起一次性容器，它带同一份环境与卷，经过 `ENTRYPOINT` 但对命令不预检。命令清单见 [运维命令](../../docs/guide/09-commands.md#内建命令)。

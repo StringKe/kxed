@@ -4,7 +4,7 @@
 use super::shapes::series_element;
 use super::{ChartKind, ChartSeries, ChartWidget, SliceLabels};
 use crate::schema::ElementKind;
-use crate::widget::svg;
+use crate::widgets::svg;
 use crate::{Html, HtmlElement, ToHtml};
 use std::f64::consts::{FRAC_PI_2, TAU};
 

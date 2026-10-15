@@ -32,7 +32,7 @@ else
   skip_check "promtool validation requires promtool or KXED_DEPLOY_DOCKER=1"
 fi
 
-cargo xtask yaml-parse deploy/observability/grafana-kxed.json
+cargo xtask kustomize-parse deploy/observability/grafana-kxed.json
 if rg -n '"uid": "[^$]' deploy/observability/grafana-kxed.json | rg -v '"uid": "kxed-overview"'; then
   echo "FAIL: dashboard panels must select the datasource through \${DS_PROMETHEUS}" >&2
   exit 1

@@ -5,10 +5,6 @@ edition.workspace = true
 rust-version.workspace = true
 publish = false
 
-[[bin]]
-name = "kxed-grpc"
-path = "src/main.rs"
-
 [dependencies]
 futures-util.workspace = true
 kxed = { workspace = true, features = ["grpc"] }

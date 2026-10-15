@@ -1,4 +1,4 @@
-use super::helpers::{
+use super::json_path::{
     contract, display_name, integer, one, resource_names, resources, sequence, text,
 };
 use super::operations::MANAGEMENT_PORT;

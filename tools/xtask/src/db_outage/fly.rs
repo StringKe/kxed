@@ -31,7 +31,7 @@ pub fn build() -> Result<PathBuf> {
     ]))?;
     Ok(support::target_directory(&root)?
         .join("debug")
-        .join("kxed-fly-tenant"))
+        .join("kxed-example-fly-tenant"))
 }
 
 pub fn run(

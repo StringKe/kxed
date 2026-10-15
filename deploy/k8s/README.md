@@ -78,7 +78,7 @@ kubectl -n kxed create secret generic kxed-resources \
   --from-file=auth.toml="$KXED_RESOURCE_CONFIG_DIR/auth.toml"
 ```
 
-仓库的本地运行验证可用 `cargo xtask k8s-runtime-prepare <context>` 准备 PostgreSQL、Redis 和随机 Secret。该命令只接受仓库的三个 kind 测试 context（`kind-kxed-runtime`、`kind-kxed-ingress-runtime` 与 `cargo xtask k8s-rolling` 独占的 `kind-kxed-rolling`），与 `tests/deploy` 运行脚本的 context 要求一致，要求 `kxed` namespace 尚不存在，并拒绝覆盖已有资源。PostgreSQL 使用 PVC，应用 Pod 重建后 Task 数据保留；删除测试 namespace 会清理该 fixture。该命令不用于生产配置。
+仓库的本地运行验证可用 `cargo xtask kustomize-prepare <context>` 准备 PostgreSQL、Redis 和随机 Secret。该命令只接受仓库的三个 kind 测试 context（`kind-kxed-runtime`、`kind-kxed-ingress-runtime` 与 `cargo xtask k8s-rolling` 独占的 `kind-kxed-rolling`），与 `tests/deploy` 运行脚本的 context 要求一致，要求 `kxed` namespace 尚不存在，并拒绝覆盖已有资源。PostgreSQL 使用 PVC，应用 Pod 重建后 Task 数据保留；删除测试 namespace 会清理该 fixture。该命令不用于生产配置。
 
 `app` 与 `split` 的 workload 写 `KXED__SECURITY__TRUSTED_PROXY__POLICY=peer`（`app` 的这一项由 `full-backend` component 追加；`template` 不写，自有应用在自己的 component 里写），限流按连接对端计 key。`ingress/*`、`gateway-api/*` 与对应的 `rollback` overlay 引入 `forwarded-headers` component，把 `app` 与 `public` workload 改成 `forwarded_headers`：公网 HTTP 只经 controller 进入，按连接对端计 key 会把全部客户端算成 controller Pod 的少数地址，而 controller 追加在 `X-Forwarded-For` 最右侧的是它看到的客户端地址。
 
@@ -122,7 +122,7 @@ kubectl apply -k deploy/k8s/ingress/split
 
 从第一天就以 N=1 运行时，直接选择后文与入口匹配的最终 rollback overlay。它不是另一套 runtime，只是把同一个默认 `app` Deployment 固定为一个 replica 和空 seeds；扩到 N>1 时 apply 普通 `app` 或 `split` overlay。
 
-Pod 用 downward API 的 `status.podIP` 注入 `KXED__FABRIC__POD_IP`，框架据此生成 Fabric 和 gossip advertise 地址，并用 headless `kxed-mesh` 发现 seed。`kxed-mesh` 设 `publishNotReadyAddresses: true`，DNS seed 同时返回未 ready 的 Pod。承载 Resident 放置的 Pod 在放置面第一次收敛前 `/readyz` 返回 503；如果 seed 只返回 ready Pod，空 namespace 首次部署或全部 Pod 同时重建时，各 Pod 都等对方 ready，gossip 永远无法汇合。发布未 ready 地址后，同时启动的 Pod 先经 DNS seed 汇合，放置面达到 quorum 后再各自 ready。该 Service 只承载 Fabric 与 gossip，不接业务流量，未 ready 的地址不会收到用户请求。Fabric TCP `7900` 和 gossip UDP `7901` 只由同 namespace、带 `app.kubernetes.io/name=kxed-full-backend` 标签的 Pod 访问，不经过 Gateway、Ingress 或公网 LoadBalancer。
+Pod 用 downward API 的 `status.podIP` 注入 `KXED__FABRIC__POD_IP`，框架据此生成 Fabric 和 gossip advertise 地址，并用 headless `kxed-mesh` 发现 seed。`kxed-mesh` 设 `publishNotReadyAddresses: true`，DNS seed 同时返回未 ready 的 Pod。承载 Resident 放置的 Pod 在放置面第一次收敛前 `/readyz` 返回 503；如果 seed 只返回 ready Pod，空 namespace 首次部署或全部 Pod 同时重建时，各 Pod 都等对方 ready，gossip 永远无法汇合。发布未 ready 地址后，同时启动的 Pod 先经 DNS seed 汇合，放置面达到 quorum 后再各自 ready。该 Service 只承载 Fabric 与 gossip，不接业务流量，未 ready 的地址不会收到用户请求。Fabric TCP `7900` 和 gossip UDP `7901` 只由同 namespace、带 `app.kubernetes.io/name=kxed-example-full-backend` 标签的 Pod 访问，不经过 Gateway、Ingress 或公网 LoadBalancer。
 
 Fabric TCP 用 `fabric.psk` 做 Noise 握手并加密全部帧，gossip datagram 同样经 PSK 派生的密钥加密；各 overlay 必须从 Secret 注入同一个 PSK，Pod 的 Fabric 端点不是 loopback，缺 PSK 时进程启动即失败。持有 PSK 的任一进程都能加入 mesh，端口暴露面仍要限制在受控私网，跨 namespace 或跨信任域部署必须先提供等价的边界。
 
@@ -135,7 +135,7 @@ base 里有两条 NetworkPolicy。`kxed-ingress` 限制入站，规则见上文�
 | 目的 | 端口 | 放行范围 | 缺少时的现象 |
 |---|---|---|---|
 | 集群 DNS | UDP 与 TCP `53` | `kube-system` namespace | seed 解析失败，mesh 不收敛 |
-| Fabric | TCP `7900`、UDP `7901` | 同一 namespace 内带 `app.kubernetes.io/name=kxed-full-backend` 标签的 Pod | mesh 不收敛，放置面 degraded |
+| Fabric | TCP `7900`、UDP `7901` | 同一 namespace 内带 `app.kubernetes.io/name=kxed-example-full-backend` 标签的 Pod | mesh 不收敛，放置面 degraded |
 | Task 数据库、业务数据库与 Redis | TCP `5432`（PostgreSQL）、`3306`（MySQL）、`4000`（TiDB）、`6379`（Redis 与 Valkey） | 任意地址 | 启动期存储连接超时 |
 
 数据存储的地址来自 `kxed-task-storage` 与 `kxed-resources` 里的 URL，base 不知道，所以第三条只按端口放行。部署方应在自己的 overlay 里给这条规则加上 `to`，收窄到实际的数据库与 Redis 地址；存储用了其他端口时改这条规则的端口。集群用 node-local DNS 这类不在 `kube-system` Pod 上的解析地址时，DNS 规则改成对应的 `ipBlock`。应用还要访问外部检索引擎、对象存储或 OTLP collector 时，为每个目的地补一条带 `to` 与端口的规则。`cargo xtask kustomize-contract` 要求 `kxed-egress` 存在、每条规则写出端口、DNS 只到 `kube-system`、Fabric 只到同 namespace 的应用 Pod，其余规则只开上表的数据存储端口。
@@ -218,7 +218,7 @@ echo '2a3ae008c8786431115502644e77ab398fdebfb721a5d1195ed3089cde3299df  ingress-
 kubectl --context kind-kxed-ingress-runtime apply -f ingress-nginx-v1.15.1.yaml
 kubectl --context kind-kxed-ingress-runtime -n ingress-nginx rollout status deployment/ingress-nginx-controller --timeout=180s
 kubectl --context kind-kxed-ingress-runtime label namespace ingress-nginx kxed.io/http-ingress=true
-cargo run --locked --quiet -p xtask -- k8s-runtime-prepare kind-kxed-ingress-runtime
+cargo run --locked --quiet -p xtask -- kustomize-prepare kind-kxed-ingress-runtime
 kubectl --context kind-kxed-ingress-runtime apply -k deploy/k8s/ingress/app
 KXED_RUNTIME_CONTEXT=kind-kxed-ingress-runtime \
   tests/deploy/ingress-runtime.sh
@@ -331,7 +331,7 @@ PodDisruptionBudget 约束 node drain 这类自愿驱逐，滚动更新不受它
 
 该不变量不计入已收到 SIGTERM 但仍在 gossip 里的 Terminating Pod，因为 Deployment controller 只保证非 Terminating 的 Pod 数不超过 `replicas + maxSurge`。这一段尾项由运行期的 `kxed_fabric_placement_quorum_undersized` 与 `KxedPlacementQuorumUndersized` 告警兜底。Terminating Pod 收到 SIGTERM 后广播 Departing，各成员见过的活节点高水位随之回落，正常滚动结束后告警自行熄灭；被 SIGKILL 或 OOMKill 的 Pod 不发 Departing，rollout 完成后由应用调用一次 `Running::reset_fabric_peak_live_nodes()`，或逐个重启 Pod，见 [`deploy/observability`](../observability/README.md)。
 
-`app` 这套滚动顺序（逐个副本先摘除再 SIGTERM，退出后同位替换）的进程侧行为由 `cargo xtask shutdown-load` 在本机三个 full-backend 进程上运行：全程负载只见 200，被替换进程 20 秒内以 0 退出，替换前提交的持久 Task 全部成功。它用进程内列表代替 Service endpoint，不覆盖 kube-proxy 与 Ingress 的摘除传播、探针周期和调度。真实集群上的同一顺序由 `cargo xtask k8s-rolling` 运行：它构建 image，创建独占的单节点 kind 集群 `kxed-rolling`（宿主端口映射到 NodePort，不改动默认 kubeconfig），用 `k8s-runtime-prepare` 准备 PostgreSQL、Redis 与 Secret 后原样 apply 本目录的 `app`，宿主经 NodePort 持续请求并提交持久 Task 时执行 `kubectl rollout restart deployment/kxed`；要求全部请求为 200、持久 Task 全部成功、旧 Pod 退出码 0 且从删除请求到退出落在 preStop 与 `terminationGracePeriodSeconds` 之间、EndpointSlice 摘除早于 preStop 结束，结束或失败都删除集群。两者的代表范围见 [`docs/BENCH.md`](../../docs/BENCH.md) 第 4 节。
+`app` 这套滚动顺序（逐个副本先摘除再 SIGTERM，退出后同位替换）的进程侧行为由 `cargo xtask shutdown-load` 在本机三个 full-backend 进程上运行：全程负载只见 200，被替换进程 20 秒内以 0 退出，替换前提交的持久 Task 全部成功。它用进程内列表代替 Service endpoint，不覆盖 kube-proxy 与 Ingress 的摘除传播、探针周期和调度。真实集群上的同一顺序由 `cargo xtask k8s-rolling` 运行：它构建 image，创建独占的单节点 kind 集群 `kxed-rolling`（宿主端口映射到 NodePort，不改动默认 kubeconfig），用 `kustomize-prepare` 准备 PostgreSQL、Redis 与 Secret 后原样 apply 本目录的 `app`，宿主经 NodePort 持续请求并提交持久 Task 时执行 `kubectl rollout restart deployment/kxed`；要求全部请求为 200、持久 Task 全部成功、旧 Pod 退出码 0 且从删除请求到退出落在 preStop 与 `terminationGracePeriodSeconds` 之间、EndpointSlice 摘除早于 preStop 结束，结束或失败都删除集群。两者的代表范围见 [`docs/BENCH.md`](../../docs/BENCH.md) 第 4 节。
 
 滚动更新只适用于 wire 兼容的 release。跨越 Fabric Hello version（见 [Fabric 传输](../../docs/FABRIC-TRANSPORT.md)）或其他不兼容 wire 变更时，新旧 Pod 之间建不成 session：第一个新 Pod 连不上任何旧 Pod，冷启动时放置面从未收敛，`/readyz` 一直返回 503，rollout 停在第一个 Pod 直到 `progressDeadlineSeconds`。这类 release 必须整批替换：在停服窗口内先把 overlay 内全部 Deployment 缩到 0，等旧 Pod 全部退出，再 apply 新 overlay，由它恢复副本数。版本不一致时两侧都写 warn 日志并累加 `kxed_fabric_hello_version_mismatch_total`，rollout 卡住时先查这个计数。
 
@@ -340,8 +340,8 @@ Task 执行信封格式（`ENVELOPE_FORMAT`）变化同样必须整批替换，�
 新旧版本混跑由 `cargo xtask upgrade-mix` 在本机 docker 上验证：上一份收口 revision 与 HEAD 的 full-backend image 共用一份 SQLite Task 库，`HELLO_VERSION` 与 `ENVELOPE_FORMAT` 都相同时逐台替换；Hello 不同时确认新进程报出版本不一致且一直不就绪后整批替换；只有信封格式不同时先让在途 Task 跑完再整批替换。判据与代表范围见 [`docs/BENCH.md`](../../docs/BENCH.md) 第 4 节。
 
 ```bash
-kubectl -n kxed scale deployment -l app.kubernetes.io/name=kxed-full-backend --replicas=0
-kubectl -n kxed wait --for=delete pod -l app.kubernetes.io/name=kxed-full-backend --timeout=60s
+kubectl -n kxed scale deployment -l app.kubernetes.io/name=kxed-example-full-backend --replicas=0
+kubectl -n kxed wait --for=delete pod -l app.kubernetes.io/name=kxed-example-full-backend --timeout=60s
 kubectl apply -k "$selected_overlay"
 ```
 
@@ -405,10 +405,10 @@ kubectl -n kxed delete deployment --all --cascade=foreground --wait=true
 kubectl -n kxed delete poddisruptionbudget --all --ignore-not-found --wait=true
 kubectl -n kxed wait \
   --for=delete pod \
-  -l app.kubernetes.io/name=kxed-full-backend \
+  -l app.kubernetes.io/name=kxed-example-full-backend \
   --timeout=120s
 test -z "$(kubectl -n kxed get pod \
-  -l app.kubernetes.io/name=kxed-full-backend \
+  -l app.kubernetes.io/name=kxed-example-full-backend \
   -o name)"
 ```
 
@@ -442,10 +442,10 @@ kubectl delete namespace kxed --wait=true
 在一个运行中的 Pod 里用 `kubectl exec` 执行，命令进程继承这个 Pod 的环境变量、Secret 挂载与工作目录，读到的配置与存储就是它的：
 
 ```bash
-pod_name="$(kubectl -n kxed get pod -l app.kubernetes.io/name=kxed-full-backend --field-selector=status.phase=Running -o jsonpath='{.items[0].metadata.name}')"
-kubectl -n kxed exec "$pod_name" -- /usr/local/bin/kxed-full-backend about
-kubectl -n kxed exec "$pod_name" -- /usr/local/bin/kxed-full-backend task dead list --json
-kubectl -n kxed exec "$pod_name" -- /usr/local/bin/kxed-full-backend stat --remote 127.0.0.1:9090 --cluster
+pod_name="$(kubectl -n kxed get pod -l app.kubernetes.io/name=kxed-example-full-backend --field-selector=status.phase=Running -o jsonpath='{.items[0].metadata.name}')"
+kubectl -n kxed exec "$pod_name" -- /usr/local/bin/kxed-example-full-backend about
+kubectl -n kxed exec "$pod_name" -- /usr/local/bin/kxed-example-full-backend task dead list --json
+kubectl -n kxed exec "$pod_name" -- /usr/local/bin/kxed-example-full-backend stat --remote 127.0.0.1:9090 --cluster
 ```
 
 `kubectl exec` 不经 image 的 `ENTRYPOINT`，不跑预检。命令进程算在这个容器的内存 limit 里，启动档命令会再启动一遍全部 plugin，limit 紧时选负载低的 Pod。不带 `-it` 时没有终端，破坏性命令要带 `--force`；要看确认提示就写 `kubectl exec -it`。split 拓扑下 Task 与 Cron 的命令在任一组的 Pod 里执行都读同一份共享存储。命令清单见 [运维命令](../../docs/guide/09-commands.md#内建命令)。
@@ -475,7 +475,7 @@ kubectl -n kxed get events --sort-by=.lastTimestamp
 ```bash
 kubectl -n kxed get deployment \
   -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.spec.template.spec.containers[0].image}{"\n"}{end}'
-pod_name="$(kubectl -n kxed get pod -l app.kubernetes.io/name=kxed-full-backend --field-selector=status.phase=Running -o jsonpath='{.items[0].metadata.name}')"
+pod_name="$(kubectl -n kxed get pod -l app.kubernetes.io/name=kxed-example-full-backend --field-selector=status.phase=Running -o jsonpath='{.items[0].metadata.name}')"
 kubectl -n kxed exec "$pod_name" -- curl --fail --silent http://127.0.0.1:9090/healthz
 kubectl -n kxed exec "$pod_name" -- curl --fail --silent http://127.0.0.1:9090/readyz
 kubectl -n kxed exec "$pod_name" -- curl --fail --silent http://127.0.0.1:9090/metrics | grep '^kxed_ready '

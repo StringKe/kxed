@@ -5,16 +5,19 @@ use std::process::{ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
 pub(super) fn node_bin() -> Result<PathBuf, String> {
-    if let Some(path) = std::env::var_os("KXED_NODE_BIN") {
+    if let Some(path) = std::env::var_os("KXED_FABRIC_NODE_BIN") {
         let path = PathBuf::from(path);
         if path.is_file() {
             return Ok(path);
         }
-        return Err(format!("KXED_NODE_BIN does not exist: {}", path.display()));
+        return Err(format!(
+            "KXED_FABRIC_NODE_BIN does not exist: {}",
+            path.display()
+        ));
     }
     let mut path = std::env::current_exe().map_err(|error| error.to_string())?;
     path.pop();
-    path.push("kxed-node");
+    path.push("kxed-fabric-node");
     if path.is_file() {
         Ok(path)
     } else {
@@ -32,7 +35,7 @@ pub(super) struct TempWorkspace {
 impl TempWorkspace {
     pub(super) fn new(root: &Path) -> Result<Self, String> {
         let path = root.join(format!(
-            "kxed-orchestrator-{}-{}",
+            "kxed-fabric-orchestrator-{}-{}",
             std::process::id(),
             epoch_ms()
         ));

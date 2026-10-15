@@ -4,7 +4,7 @@
 entrypoint=examples/full-backend/entrypoint.sh
 require_match '^COPY --chmod=0755 examples/full-backend/entrypoint\.sh /usr/local/bin/kxed-entrypoint$' examples/full-backend/Dockerfile
 require_match '^ENTRYPOINT \["/usr/local/bin/kxed-entrypoint"\]$' examples/full-backend/Dockerfile
-require_match '^app=/usr/local/bin/kxed-full-backend$' "$entrypoint"
+require_match '^app=/usr/local/bin/kxed-example-full-backend$' "$entrypoint"
 
 entrypoint_dir="$(mktemp -d "${TMPDIR:-/tmp}/kxed-entrypoint.XXXXXX")"
 sed "s|^app=.*|app=$entrypoint_dir/app|" "$entrypoint" >"$entrypoint_dir/entrypoint.sh"

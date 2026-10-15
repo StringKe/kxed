@@ -1,4 +1,4 @@
-//! AutoComplete、Mentions 与 Cascader 共用的弹出列表件。焦点始终留在 combobox 控件上，
+//! Autocomplete、Mentions 与 Cascader 共用的弹出列表件。焦点始终留在 combobox 控件上，
 //! 选项经 aria-activedescendant 指向，方向键与 Enter 由 browser runtime 的 combobox 插件处理。
 
 use crate::schema::{ClosureCtx, ElementKind};

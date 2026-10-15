@@ -1,7 +1,7 @@
 //! 入站失败的 reply 映射：owner 侧错误到 LcReply 信号的唯一换算点。
 
 use super::wire::{ForwardWireError, LcMessage, LcOp, LcReply};
-use crate::errors;
+use crate::error_response;
 use crate::mesh::MeshAskError;
 use crate::metrics::ForwardOutcome;
 use bytes::Bytes;
@@ -162,15 +162,17 @@ impl From<&InboundFailure> for LcReply {
 /// owner 侧失败的 JSON body：与本地 runtime_error_response 同形，文案同样经过
 /// 脱敏，接入节点原样透传即可给浏览器一个可解析的响应。
 pub(crate) fn error_body(error: &InboundFailure) -> Bytes {
-    error_body_in(errors::redaction_window(), error)
+    error_body_in(error_response::redaction_window(), error)
 }
 
 fn error_body_in(warnings: &kxed_livecell::WarnWindow, error: &InboundFailure) -> Bytes {
     let message = match error {
-        InboundFailure::Mount(mount) => errors::public_mount_message_in(warnings, mount),
-        InboundFailure::Runtime(runtime) => errors::public_runtime_message_in(warnings, runtime),
+        InboundFailure::Mount(mount) => error_response::public_mount_message_in(warnings, mount),
+        InboundFailure::Runtime(runtime) => {
+            error_response::public_runtime_message_in(warnings, runtime)
+        }
         InboundFailure::Document(document) => {
-            errors::public_document_message_in(warnings, document)
+            error_response::public_document_message_in(warnings, document)
         }
         InboundFailure::Payload => "livecell payload invalid".to_string(),
         InboundFailure::Wire => ForwardWireError::Payload.message().to_string(),
@@ -180,11 +182,11 @@ fn error_body_in(warnings: &kxed_livecell::WarnWindow, error: &InboundFailure) -
     let mut body = serde_json::json!({ "error": message });
     let live = match error {
         InboundFailure::Mount(MountError::Component(live)) => Some(live),
-        InboundFailure::Runtime(runtime) => errors::runtime_live_error(runtime),
+        InboundFailure::Runtime(runtime) => error_response::runtime_live_error(runtime),
         _ => None,
     };
     if let Some(live) = live {
-        errors::describe_live_error(&mut body, live);
+        error_response::describe_live_error(&mut body, live);
     }
     Bytes::from(serde_json::to_vec(&body).expect("Livecell inbound error JSON"))
 }
@@ -195,7 +197,7 @@ fn mount_reply(error: &MountError) -> LcReply {
         MountError::Component(live) if live.kind().is_retryable() => LcReply::Busy,
         MountError::Draining => LcReply::Draining,
         _ => LcReply::Inline {
-            http_status: errors::mount_status(error).as_u16(),
+            http_status: error_response::mount_status(error).as_u16(),
             session: None,
         },
     }
@@ -221,7 +223,7 @@ fn runtime_reply(error: &RuntimeError) -> LcReply {
         // 组件的依赖故障只来自只读 query 与授权：重发安全，与 mount 一样按 Busy 退避。
         RuntimeError::Component(live) if live.kind().is_retryable() => LcReply::Busy,
         _ => LcReply::Inline {
-            http_status: errors::runtime_status(error).as_u16(),
+            http_status: error_response::runtime_status(error).as_u16(),
             session: None,
         },
     }

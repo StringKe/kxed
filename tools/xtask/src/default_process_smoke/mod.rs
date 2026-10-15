@@ -34,7 +34,7 @@ pub fn run() -> Result<()> {
     let ports = ports()?;
     ports.require_available()?;
     let target = build_examples()?;
-    run_full_backend(&target.join("kxed-full-backend"), &ports)?;
+    run_full_backend(&target.join("kxed-example-full-backend"), &ports)?;
     ports.require_available()?;
     run_hello(&target.join("kxed-example-hello"), &ports)?;
     ports.require_available()?;
@@ -108,7 +108,7 @@ fn run_full_backend(binary: &Path, ports: &SmokePorts) -> Result<()> {
         wait_for_cron: false,
     };
     let result = (|| {
-        protocol::run(&options)?;
+        protocol::check(&options)?;
         // 示例启动时注册的心跳是 0/30，首次触发要等到墙钟 :00/:30；改用每秒一次的计划证明 Cron 触发。
         protocol::retry("cron tick schedule", Duration::from_secs(10), || {
             http::ok(&options, "POST", "/cron/tick", None)

@@ -1367,7 +1367,7 @@ HTTP 固定 pipeline 由 Security、Session、Auth 和 Authz Plugin 提供 body 
 
 ### 21.2 EC2
 
-同一个 `kxed-full-backend` binary 由 systemd 运行：
+同一个 `kxed-example-full-backend` binary 由 systemd 运行：
 
 - N=1 使用默认 capability、loopback Fabric 和空 seeds，不需要开放 mesh Security Group rule。
 - NGINX `http` 代理 HTTP/WS，`stream` 代理业务 TCP/UDP。

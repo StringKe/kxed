@@ -10,7 +10,7 @@ RUN --mount=type=cache,target=/src/target,sharing=locked \
     --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,target=/usr/local/cargo/git,sharing=locked \
     cargo build --locked --release -p kxed-example-fly-tenant \
-    && install -D -m 0755 target/release/kxed-fly-tenant /out/kxed-fly-tenant
+    && install -D -m 0755 target/release/kxed-example-fly-tenant /out/kxed-example-fly-tenant
 
 FROM debian:bookworm-slim@sha256:3783cc01769c7b2b1b83a5c5ad96c815348e28ed7da68e2e3687004faa906251
 
@@ -30,7 +30,7 @@ RUN apt-get update \
     && install -d -o 10001 -g 10001 -m 0700 /var/lib/kxed \
     && find /var/lib/apt/lists -mindepth 1 -delete
 
-COPY --from=builder /out/kxed-fly-tenant /usr/local/bin/kxed-fly-tenant
+COPY --from=builder /out/kxed-example-fly-tenant /usr/local/bin/kxed-example-fly-tenant
 COPY examples/fly-tenant/config /etc/kxed
 
 WORKDIR /var/lib/kxed
@@ -47,4 +47,4 @@ EXPOSE 8080/tcp
 USER 10001:10001
 HEALTHCHECK --interval=10s --timeout=2s --start-period=5s --retries=3 \
     CMD ["curl", "--fail", "--silent", "http://127.0.0.1:9090/healthz"]
-ENTRYPOINT ["/usr/local/bin/kxed-fly-tenant"]
+ENTRYPOINT ["/usr/local/bin/kxed-example-fly-tenant"]

@@ -40,7 +40,7 @@ fn spawn(dir: &Path, name: &str, gossip: SocketAddr, seed: SocketAddr, executes:
     let addr_file = dir.join(format!("{name}.addr.json"));
     let stdout = std::fs::File::create(&log).expect("create process log");
     let stderr = stdout.try_clone().expect("share process log");
-    let child = Command::new(env!("CARGO_BIN_EXE_kxed-result-dispatch"))
+    let child = Command::new(env!("CARGO_BIN_EXE_kxed-example-result-dispatch"))
         .env_clear()
         .current_dir(dir)
         .env("KXED__SERVER__HTTP__BIND", "127.0.0.1:0")
@@ -53,7 +53,7 @@ fn spawn(dir: &Path, name: &str, gossip: SocketAddr, seed: SocketAddr, executes:
         .stdout(Stdio::from(stdout))
         .stderr(Stdio::from(stderr))
         .spawn()
-        .expect("spawn kxed-result-dispatch");
+        .expect("spawn kxed-example-result-dispatch");
     let mut node = Node {
         child,
         http: SocketAddr::from((Ipv4Addr::LOCALHOST, 0)),

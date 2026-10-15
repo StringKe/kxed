@@ -4,7 +4,7 @@ use serde_norway::Value;
 
 fn deployment(name: &str, replicas: i64, surge: i64, unavailable: i64, quorum: i64) -> Value {
     serde_norway::from_str(&format!(
-        "metadata:\n  name: {name}\nspec:\n  replicas: {replicas}\n  strategy:\n    type: RollingUpdate\n    rollingUpdate:\n      maxSurge: {surge}\n      maxUnavailable: {unavailable}\n  template:\n    metadata:\n      labels:\n        app.kubernetes.io/name: kxed-full-backend\n        app.kubernetes.io/component: {name}\n    spec:\n      containers:\n        - env:\n            - name: KXED__FABRIC__PLACEMENT__QUORUM\n              value: \"{quorum}\"\n"
+        "metadata:\n  name: {name}\nspec:\n  replicas: {replicas}\n  strategy:\n    type: RollingUpdate\n    rollingUpdate:\n      maxSurge: {surge}\n      maxUnavailable: {unavailable}\n  template:\n    metadata:\n      labels:\n        app.kubernetes.io/name: kxed-example-full-backend\n        app.kubernetes.io/component: {name}\n    spec:\n      containers:\n        - env:\n            - name: KXED__FABRIC__PLACEMENT__QUORUM\n              value: \"{quorum}\"\n"
     ))
     .expect("fixture is valid YAML")
 }
@@ -31,7 +31,7 @@ fn hostname_spread(component: &str) -> serde_json::Value {
         "maxSkew": 1,
         "topologyKey": "kubernetes.io/hostname",
         "whenUnsatisfiable": "DoNotSchedule",
-        "labelSelector": {"matchLabels": {"app.kubernetes.io/name": "kxed-full-backend", "app.kubernetes.io/component": component}},
+        "labelSelector": {"matchLabels": {"app.kubernetes.io/name": "kxed-example-full-backend", "app.kubernetes.io/component": component}},
         "matchLabelKeys": ["pod-template-hash"]
     })
 }
@@ -176,7 +176,7 @@ fn replicated_workloads_spread_across_nodes() {
 /// 只写 seeds 与 EXPECTED_NODES 时按 `expected / 2 + 1` 推出 quorum，滚动不变量按推出值检验。
 fn seeded(name: &str, replicas: i64, surge: i64, unavailable: i64) -> Value {
     serde_norway::from_str(&format!(
-        "metadata:\n  name: {name}\nspec:\n  replicas: {replicas}\n  strategy:\n    type: RollingUpdate\n    rollingUpdate:\n      maxSurge: {surge}\n      maxUnavailable: {unavailable}\n  template:\n    metadata:\n      labels:\n        app.kubernetes.io/name: kxed-full-backend\n        app.kubernetes.io/component: {name}\n    spec:\n      containers:\n        - env:\n            - name: KXED__FABRIC__SEEDS\n              value: kxed-mesh:7901\n"
+        "metadata:\n  name: {name}\nspec:\n  replicas: {replicas}\n  strategy:\n    type: RollingUpdate\n    rollingUpdate:\n      maxSurge: {surge}\n      maxUnavailable: {unavailable}\n  template:\n    metadata:\n      labels:\n        app.kubernetes.io/name: kxed-example-full-backend\n        app.kubernetes.io/component: {name}\n    spec:\n      containers:\n        - env:\n            - name: KXED__FABRIC__SEEDS\n              value: kxed-mesh:7901\n"
     ))
     .expect("fixture is valid YAML")
 }

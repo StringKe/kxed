@@ -13,7 +13,7 @@ fn the_bench_phase_runs_the_absolute_gates_and_three_saturate_rounds() {
         names,
         [
             "kxed-gates",
-            "kxed-orchestrator N=10",
+            "kxed-fabric-orchestrator N=10",
             "kxed-surfaces N=1",
             "kxed-saturate run 1",
             "kxed-saturate run 2",
@@ -22,7 +22,7 @@ fn the_bench_phase_runs_the_absolute_gates_and_three_saturate_rounds() {
     );
     assert_eq!(
         plan[1].replay(),
-        "KXED_N=10 ./target/release/kxed-orchestrator"
+        "KXED_N=10 ./target/release/kxed-fabric-orchestrator"
     );
     assert_eq!(
         plan[3].replay(),

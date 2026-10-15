@@ -3,7 +3,7 @@
 
 use crate::feedback::{clamp_percent, progress_style};
 use crate::schema::{Closure, ClosureCtx, Color, IntoClosure, SchemaComponent};
-use crate::widget::svg_number;
+use crate::widgets::svg_number;
 use crate::{Html, HtmlDiv, HtmlElement, ToHtml};
 use std::f64::consts::PI;
 

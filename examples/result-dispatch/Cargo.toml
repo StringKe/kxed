@@ -5,10 +5,6 @@ edition.workspace = true
 rust-version.workspace = true
 publish = false
 
-[[bin]]
-name = "kxed-result-dispatch"
-path = "src/main.rs"
-
 [dependencies]
 kxed.workspace = true
 

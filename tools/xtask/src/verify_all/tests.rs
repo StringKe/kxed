@@ -252,7 +252,7 @@ fn the_record_lists_every_perf_smoke_ratio_and_the_bench_verdict_lines() {
     let failures = vec!["S16 budget cpu_us_per_op is FAIL".into()];
     finished.perf_smoke = Some(crate::perf_smoke::Report { checks, failures });
     finished.bench = vec![(
-        "kxed-orchestrator N=10".into(),
+        "kxed-fabric-orchestrator N=10".into(),
         vec!["O6 22ms".into(), "ORCH PASS".into()],
     )];
     let rendered = render(&finished);
@@ -267,7 +267,7 @@ fn the_record_lists_every_perf_smoke_ratio_and_the_bench_verdict_lines() {
     );
     assert!(
         rendered.contains(
-            "\n## bench 明细：kxed-orchestrator N=10\n\n```text\nO6 22ms\nORCH PASS\n```\n"
+            "\n## bench 明细：kxed-fabric-orchestrator N=10\n\n```text\nO6 22ms\nORCH PASS\n```\n"
         ),
         "{rendered}"
     );

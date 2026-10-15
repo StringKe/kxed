@@ -1,5 +1,5 @@
 [package]
-name = "renamed-task-consumer"
+name = "kxed-renamed-task"
 version = "0.0.0"
 edition = "2021"
 rust-version.workspace = true

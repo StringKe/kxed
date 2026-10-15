@@ -1,6 +1,6 @@
 //! 图表：四种图形的坐标、坐标轴、图例、空态与非有限取值。
 
-use crate::widget::{ChartKind, ChartSeries, ChartWidget};
+use crate::widgets::{ChartKind, ChartSeries, ChartWidget};
 use crate::Color;
 
 fn render(chart: ChartWidget) -> String {

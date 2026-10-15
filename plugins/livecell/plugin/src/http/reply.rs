@@ -48,7 +48,7 @@ pub(crate) fn failure_response(
 ) -> axum::response::Response {
     forward.record_failure(op, failure);
     if matches!(failure, ForwardFailure::Unsettled(_)) {
-        return crate::errors::runtime_error_response(failure.runtime_error());
+        return crate::error_response::runtime_error_response(failure.runtime_error());
     }
     let status =
         StatusCode::from_u16(failure.http_status()).unwrap_or(StatusCode::SERVICE_UNAVAILABLE);

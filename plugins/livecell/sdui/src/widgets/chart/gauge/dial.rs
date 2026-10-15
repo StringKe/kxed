@@ -3,7 +3,7 @@
 
 use super::{GaugeIndicator, GaugeSweep, Scale, Segment};
 use crate::schema::{Color, ElementKind};
-use crate::widget::svg;
+use crate::widgets::svg;
 use crate::{Html, HtmlDiv, HtmlElement, ToHtml};
 
 const WIDTH: f64 = 200.0;

@@ -4,7 +4,7 @@ use crate::resource::{Dashboard, FormState};
 use crate::schema::ClosureCtx;
 use crate::store::rendered::{RenderedCollection, RenderedCollections};
 use crate::store::FieldView;
-use crate::widget::{Stat, StatWidget};
+use crate::widgets::{Stat, StatWidget};
 use crate::{ComponentEvent, ComponentOperation};
 use serde_json::{json, Value};
 

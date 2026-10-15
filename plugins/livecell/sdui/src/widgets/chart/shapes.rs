@@ -3,9 +3,9 @@
 
 use super::ChartSeries;
 use crate::schema::ElementKind;
-use crate::widget::color::with_color;
-use crate::widget::geometry::Plot;
-use crate::widget::svg;
+use crate::widgets::color::with_color;
+use crate::widgets::geometry::Plot;
+use crate::widgets::svg;
 use crate::{Html, HtmlElement, ToHtml};
 
 /// 调色板容量，与 `widget.css` 的 12 个 Mantine 命名色序号一致，超出后循环取色。

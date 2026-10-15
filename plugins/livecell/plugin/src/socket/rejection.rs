@@ -52,7 +52,7 @@ impl<'a> Echo<'a> {
             }
             _ => return None,
         };
-        let message = crate::errors::public_runtime_message(error);
+        let message = crate::error_response::public_runtime_message(error);
         Some(command_error_body(
             self.page,
             self.revision,

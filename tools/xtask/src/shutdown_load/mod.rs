@@ -36,7 +36,7 @@ pub fn run() -> Result<()> {
     ]))?;
     let binary = support::target_directory(&root)?
         .join("debug")
-        .join("kxed-full-backend");
+        .join("kxed-example-full-backend");
     let scenarios: [(usize, ScenarioFn); 2] = [(1, single::run), (3, rolling::run)];
     for (count, scenario) in scenarios {
         let temporary = tempfile::Builder::new()

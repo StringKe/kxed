@@ -1,10 +1,10 @@
-use super::{AutoComplete, AutoCompleteOption};
+use super::{Autocomplete, AutocompleteOption};
 use crate::schema::ClosureCtx;
 use crate::{RenderOperation, Size, Viewer};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
-fn render_with(field: &AutoComplete, state: Value) -> String {
+fn render_with(field: &Autocomplete, state: Value) -> String {
     let errors = BTreeMap::new();
     let viewer = Viewer::anonymous();
     let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, false);
@@ -13,12 +13,12 @@ fn render_with(field: &AutoComplete, state: Value) -> String {
     html
 }
 
-fn cities() -> AutoComplete {
-    AutoComplete::make("city").suggestions([
-        AutoCompleteOption::new("Hangzhou"),
-        AutoCompleteOption::new("Harbin"),
-        AutoCompleteOption::new("Shanghai"),
-        AutoCompleteOption::new("Haikou").disabled(),
+fn cities() -> Autocomplete {
+    Autocomplete::make("city").suggestions([
+        AutocompleteOption::new("Hangzhou"),
+        AutocompleteOption::new("Harbin"),
+        AutocompleteOption::new("Shanghai"),
+        AutocompleteOption::new("Haikou").disabled(),
     ])
 }
 
@@ -70,9 +70,9 @@ fn static_suggestions_are_filtered_by_the_stored_text_and_pick_through_field_sel
 
 #[test]
 fn remote_options_are_rendered_as_returned_and_empty_results_announce_status() {
-    let field = AutoComplete::make("q").options_with(|ctx| {
+    let field = Autocomplete::make("q").options_with(|ctx| {
         let text = ctx.state().unwrap_or_default().to_string();
-        vec![AutoCompleteOption::new(format!("{text}-remote")).label("Remote hit")]
+        vec![AutocompleteOption::new(format!("{text}-remote")).label("Remote hit")]
     });
     let html = render_with(&field, json!({"q": "abc"}));
     assert!(html.contains(">Remote hit<"), "{html}");

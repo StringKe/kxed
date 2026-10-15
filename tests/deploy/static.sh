@@ -73,7 +73,7 @@ yaml_files=()
 while IFS= read -r file; do
   yaml_files+=("$file")
 done < <(rg --files deploy .github -g '*.yaml' -g '*.yml')
-cargo xtask yaml-parse "${yaml_files[@]}"
+cargo xtask kustomize-parse "${yaml_files[@]}"
 echo "PASS: YAML parses"
 
 for overlay in "${overlays[@]}"; do
@@ -162,7 +162,7 @@ require_match '^ENV MALLOC_ARENA_MAX=2 \\$' examples/full-backend/Dockerfile
 # shellcheck source=tests/deploy/static-entrypoint.sh
 source tests/deploy/static-entrypoint.sh
 # 预检在主进程里、78 不重启：预检写成 ExecStartPre 时 RestartPreventExitStatus 管不到它，配置错误会每 2 秒重跑。
-require_match "^ExecStart=/bin/sh -c '/opt/kxed/bin/kxed-full-backend config check && exec /opt/kxed/bin/kxed-full-backend'$" deploy/ec2/kxed.service
+require_match "^ExecStart=/bin/sh -c '/opt/kxed/bin/kxed-example-full-backend config check && exec /opt/kxed/bin/kxed-example-full-backend'$" deploy/ec2/kxed.service
 require_match '^Restart=on-failure$' deploy/ec2/kxed.service
 require_match '^RestartPreventExitStatus=78$' deploy/ec2/kxed.service
 if rg -n '^ExecStartPre=.*config check' deploy/ec2/kxed.service; then
@@ -179,7 +179,7 @@ if [[ "$unit_properties" != "$command_properties" ]]; then
   echo "FAIL: deploy/ec2/kxed-command.sh must pass the same properties as deploy/ec2/kxed.service, in the same order" >&2
   exit 1
 fi
-require_match '^  /opt/kxed/bin/kxed-full-backend "[$]@"$' deploy/ec2/kxed-command.sh
+require_match '^  /opt/kxed/bin/kxed-example-full-backend "[$]@"$' deploy/ec2/kxed-command.sh
 # 两个开关都要在：--pty 让终端上的命令有自己的伪终端，--pipe 让管道与重定向原样继承、--json 输出不经过伪终端。依据是 systemd-run 手册，没有在 systemd 主机上实测。
 require_match '^exec systemd-run --quiet --pty --pipe --wait \\$' deploy/ec2/kxed-command.sh
 # 跳过 `--platform=...` 等 flag 取 image 引用；引用前面已声明的 stage 名不需要 digest。

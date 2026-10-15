@@ -59,7 +59,7 @@ kind delete cluster --name kxed-schema
 
 ```bash
 export KXED_RUNTIME_CONTEXT=kind-kxed-runtime
-cargo run --locked --quiet -p xtask -- k8s-runtime-prepare "$KXED_RUNTIME_CONTEXT"
+cargo run --locked --quiet -p xtask -- kustomize-prepare "$KXED_RUNTIME_CONTEXT"
 kubectl --context "$KXED_RUNTIME_CONTEXT" apply -k deploy/k8s/gateway-api/app
 tests/deploy/gateway-api-runtime.sh
 kubectl --context "$KXED_RUNTIME_CONTEXT" -n kxed delete deployment/kxed poddisruptionbudget/kxed --cascade=foreground --wait=true

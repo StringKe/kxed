@@ -4,7 +4,7 @@ mod choice;
 mod collection;
 mod datetime;
 mod editor;
-mod fileupload;
+mod file_upload;
 
 use super::kind::ElementKind;
 

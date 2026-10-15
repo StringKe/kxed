@@ -45,7 +45,7 @@ struct Cell {
 
 const CELLS: [Cell; 5] = [
     Cell {
-        name: "postgres",
+        name: "pg",
         sql: Kind::Postgres,
         kv: Kind::Redis,
         tasks_on_sql: true,
@@ -113,7 +113,7 @@ pub fn evidence(names: &[String]) -> Result<Evidence> {
     ]))?;
     let binary = support::target_directory(&root)?
         .join("debug")
-        .join("kxed-full-backend");
+        .join("kxed-example-full-backend");
     let fly_binary = match selected.iter().any(|cell| cell.fly) {
         true => Some(fly::build()?),
         false => None,

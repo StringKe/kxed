@@ -38,7 +38,7 @@ pub(crate) fn expired_response_body(page: &str, revision: u64, event_id: &str) -
         page,
         revision,
         event_id,
-        crate::errors::PAGE_GONE_CODE,
+        crate::error_response::PAGE_GONE_CODE,
         "the livecell page is no longer live",
     )
 }

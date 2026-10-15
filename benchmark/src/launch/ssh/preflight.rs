@@ -60,7 +60,7 @@ pub(super) fn probe_hosts(
     Ok(profiles)
 }
 
-/// 前 `measured` 个实例位承载被测进程，必须同画像；之后的 late 实例位（如 `kxed-orchestrator` 的 O4/O4b 进程）
+/// 前 `measured` 个实例位承载被测进程，必须同画像；之后的 late 实例位（如 `kxed-fabric-orchestrator` 的 O4/O4b 进程）
 /// 不参与倍率与绝对吞吐，画像单独返回供运行配置报告。`None` 表示全部主机都是被测实例位。
 pub(super) fn split_profiles(
     mut profiles: Vec<(String, HostProfile)>,
@@ -257,14 +257,16 @@ mod tests {
     #[test]
     fn remote_digests_must_match_the_controller_build() {
         let local = "a".repeat(64);
-        let listing = format!("{local}  /opt/kxed/kxed-node\n");
-        assert!(compare_digest("h", "kxed-node", true, &listing, "", &local).is_ok());
-        let other = format!("{}  /opt/kxed/kxed-node\n", "b".repeat(64));
-        assert!(compare_digest("h", "kxed-node", true, &other, "", &local)
-            .unwrap_err()
-            .contains("different build"));
+        let listing = format!("{local}  /opt/kxed/kxed-fabric-node\n");
+        assert!(compare_digest("h", "kxed-fabric-node", true, &listing, "", &local).is_ok());
+        let other = format!("{}  /opt/kxed/kxed-fabric-node\n", "b".repeat(64));
         assert!(
-            compare_digest("h", "kxed-node", false, "", "No such file", &local)
+            compare_digest("h", "kxed-fabric-node", true, &other, "", &local)
+                .unwrap_err()
+                .contains("different build")
+        );
+        assert!(
+            compare_digest("h", "kxed-fabric-node", false, "", "No such file", &local)
                 .unwrap_err()
                 .contains("cannot hash")
         );

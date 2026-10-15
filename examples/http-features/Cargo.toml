@@ -5,10 +5,6 @@ edition.workspace = true
 rust-version.workspace = true
 publish = false
 
-[[bin]]
-name = "kxed-http-features"
-path = "src/main.rs"
-
 [dependencies]
 garde.workspace = true
 kxed = { workspace = true, features = ["multipart", "static-files", "tls", "http2", "i18n", "validate", "templates"] }

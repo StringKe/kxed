@@ -1,4 +1,4 @@
-//! C3 Fly 多租户后台：真实 `kxed-fly-tenant` 进程上的登录、TOTP、订单 CRUD、行级授权、
+//! C3 Fly 多租户后台：真实 `kxed-example-fly-tenant` 进程上的登录、TOTP、订单 CRUD、行级授权、
 //! 租户隔离、跨节点 WebSocket 重挂、owner 正常停机与 owner 分区。判据只看 HTTP 响应、Livecell 回执、列表页内容与指标。
 
 pub(crate) mod browser;
@@ -20,7 +20,7 @@ use std::time::Duration;
 pub const USAGE: &str = "fly-cluster [host|partition|linux-build]";
 
 /// 不带参数跑本机进程与容器分区两段；分区缺 netfilter 镜像时记 UNKNOWN，整体不算 PASS 但不失败，与 db-outage 的黑洞一致。
-pub fn run_args(args: &[String]) -> Result<()> {
+pub fn run(args: &[String]) -> Result<()> {
     match args {
         [] => match evidence()? {
             Evidence::Pass => println!("PASS: fly-cluster"),
@@ -57,7 +57,7 @@ fn host() -> Result<()> {
     ]))?;
     let binary = support::target_directory(&root)?
         .join("debug")
-        .join("kxed-fly-tenant");
+        .join("kxed-example-fly-tenant");
     for count in [1, 3] {
         let temporary = tempfile::Builder::new()
             .prefix("kxed-fly-cluster-")

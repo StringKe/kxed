@@ -1,4 +1,4 @@
-//! AutoComplete 字段：自由文本输入加服务端建议浮层。与 `TextInput::datalist` 的区别是
+//! Autocomplete 字段：自由文本输入加服务端建议浮层。与 `TextInput::datalist` 的区别是
 //! 浮层由服务端渲染成 listbox，选项样式、加载态与键盘导航都在框架控制内，不依赖浏览器原生补全。
 
 pub(super) mod listbox;
@@ -16,13 +16,13 @@ use listbox::{ListOption, CLOSE_ON_PICK, OPEN_SCOPE, POPUP, ROOT};
 const AUTOCOMPLETE: ElementKind = ElementKind::input_control("kxed-autocomplete");
 
 #[derive(Clone)]
-pub struct AutoCompleteOption {
+pub struct AutocompleteOption {
     value: Closure<String>,
     label: Option<Closure<String>>,
     disabled: Closure<bool>,
 }
 
-impl AutoCompleteOption {
+impl AutocompleteOption {
     pub fn new(value: impl IntoClosure<String>) -> Self {
         Self {
             value: value.into_closure(),
@@ -53,11 +53,11 @@ struct Resolved {
     disabled: bool,
 }
 
-pub struct AutoComplete {
+pub struct Autocomplete {
     pub(super) field: Field,
     value: Closure<String>,
-    suggestions: Vec<AutoCompleteOption>,
-    options_resolver: Option<Closure<Vec<AutoCompleteOption>>>,
+    suggestions: Vec<AutocompleteOption>,
+    options_resolver: Option<Closure<Vec<AutocompleteOption>>>,
     limit: Closure<usize>,
     min_chars: Closure<usize>,
     loading: Closure<bool>,
@@ -67,7 +67,7 @@ pub struct AutoComplete {
     size: Option<Size>,
 }
 
-impl AutoComplete {
+impl Autocomplete {
     pub fn make(name: impl IntoClosure<String>) -> Self {
         let mut field = Field::new(name, AUTOCOMPLETE);
         // 建议由服务端按当前文本计算，没有 input 绑定浮层就永远停在 mount 时那一版。
@@ -97,7 +97,7 @@ impl AutoComplete {
     /// 静态建议。服务端按当前文本做大小写无关的子串过滤，再按 `limit` 截断。
     pub fn suggestions(
         mut self,
-        suggestions: impl IntoIterator<Item = AutoCompleteOption>,
+        suggestions: impl IntoIterator<Item = AutocompleteOption>,
     ) -> Self {
         self.suggestions.extend(suggestions);
         self
@@ -107,7 +107,7 @@ impl AutoComplete {
     /// 异步取数在组件的 event 里完成，闭包只读取取回的结果。
     pub fn options_with(
         mut self,
-        options: impl Fn(&ClosureCtx<'_>) -> Vec<AutoCompleteOption> + Send + Sync + 'static,
+        options: impl Fn(&ClosureCtx<'_>) -> Vec<AutocompleteOption> + Send + Sync + 'static,
     ) -> Self {
         self.options_resolver = Some(Closure::new(options));
         self
@@ -226,7 +226,7 @@ impl AutoComplete {
     }
 
     fn resolved(&self, ctx: &ClosureCtx<'_>, text: &str) -> Vec<Resolved> {
-        let resolve = |option: &AutoCompleteOption| {
+        let resolve = |option: &AutocompleteOption| {
             let value = option.value.get(ctx);
             let label = option
                 .label
@@ -254,4 +254,4 @@ impl AutoComplete {
     }
 }
 
-field_builders!(AutoComplete);
+field_builders!(Autocomplete);

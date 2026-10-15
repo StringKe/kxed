@@ -1,11 +1,11 @@
 use crate::support::smoke_ports::{SmokePorts, BASE_VARIABLE};
-use crate::{default_smoke, livecell_cluster_smoke, task_cluster_smoke};
+use crate::{default_process_smoke, livecell_cluster_smoke, task_cluster_smoke};
 use anyhow::Result;
 use std::net::{TcpListener, UdpSocket};
 use std::process::{Command, Stdio};
 
 fn smoke_ports() -> Result<Vec<SmokePorts>> {
-    let mut ports = vec![default_smoke::ports()?];
+    let mut ports = vec![default_process_smoke::ports()?];
     ports.extend(livecell_cluster_smoke::ports()?);
     ports.extend(task_cluster_smoke::spawn::ports()?);
     Ok(ports)

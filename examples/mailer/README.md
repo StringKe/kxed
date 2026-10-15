@@ -17,7 +17,7 @@
 
 ## 配置
 
-`mail` 段用 `#[derive(ConfigSection)]` 声明，SMTP 客户端经 `App::provide_with` 由它构造；JWT 密钥直接用 AuthPlugin 的 `auth.jwt.secret`。`kxed-mailer config check` 预检会校验这些键，取值与框架配置一样来自配置文件、`.env` 与 `KXED__*` 环境变量：
+`mail` 段用 `#[derive(ConfigSection)]` 声明，SMTP 客户端经 `App::provide_with` 由它构造；JWT 密钥直接用 AuthPlugin 的 `auth.jwt.secret`。`kxed-example-mailer config check` 预检会校验这些键，取值与框架配置一样来自配置文件、`.env` 与 `KXED__*` 环境变量：
 
 | 键 | 环境变量 | 默认 | 说明 |
 |---|---|---|---|
@@ -35,7 +35,7 @@
 docker run --rm --name mailer-mailpit -p 2525:1025 -p 8025:8025 axllent/mailpit
 ```
 
-未设置 `KXED__AUTH__JWT__SECRET` 时拒绝启动。`kxed-mailer token <uid> <email>` 用同一把密钥签发 10 分钟有效的本机演示 token，生产环境由账户服务签发。它是 `src/access.rs` 里用 `#[derive(Command)]` 声明的离线命令，只读配置，不启动 plugin、不连 SMTP：
+未设置 `KXED__AUTH__JWT__SECRET` 时拒绝启动。`kxed-example-mailer token <uid> <email>` 用同一把密钥签发 10 分钟有效的本机演示 token，生产环境由账户服务签发。它是 `src/access.rs` 里用 `#[derive(Command)]` 声明的离线命令，只读配置，不启动 plugin、不连 SMTP：
 
 ```bash
 export KXED__AUTH__JWT__SECRET="$(openssl rand -base64 32)"

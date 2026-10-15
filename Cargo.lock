@@ -3548,6 +3548,38 @@ dependencies = [
 ]
 
 [[package]]
+name = "kxed-renamed-event"
+version = "0.0.0"
+dependencies = [
+ "kxed-event",
+]
+
+[[package]]
+name = "kxed-renamed-facade"
+version = "0.0.0"
+dependencies = [
+ "kxed",
+]
+
+[[package]]
+name = "kxed-renamed-resident"
+version = "0.0.0"
+dependencies = [
+ "kxed-resident",
+ "kxed-task",
+ "serde",
+ "tokio",
+]
+
+[[package]]
+name = "kxed-renamed-task"
+version = "0.0.0"
+dependencies = [
+ "kxed-task",
+ "serde",
+]
+
+[[package]]
 name = "kxed-resident"
 version = "0.1.0"
 dependencies = [
@@ -5222,38 +5254,6 @@ name = "regex-syntax"
 version = "0.8.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
-
-[[package]]
-name = "renamed-event-consumer"
-version = "0.0.0"
-dependencies = [
- "kxed-event",
-]
-
-[[package]]
-name = "renamed-facade-consumer"
-version = "0.0.0"
-dependencies = [
- "kxed",
-]
-
-[[package]]
-name = "renamed-resident-consumer"
-version = "0.0.0"
-dependencies = [
- "kxed-resident",
- "kxed-task",
- "serde",
- "tokio",
-]
-
-[[package]]
-name = "renamed-task-consumer"
-version = "0.0.0"
-dependencies = [
- "kxed-task",
- "serde",
-]
 
 [[package]]
 name = "reqwest"

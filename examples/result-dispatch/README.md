@@ -112,7 +112,7 @@ KXED__FABRIC__CLUSTER__BIND=127.0.0.1:7900 \
 KXED__FABRIC__SEEDS=127.0.0.1:7911 \
 KXED__FABRIC__PLACEMENT__QUORUM=2 \
 KXED__TASKS__EXECUTION__ENABLED=false \
-  ./target/debug/kxed-result-dispatch
+  ./target/debug/kxed-example-result-dispatch
 ```
 
 worker 没起来时请求网关：
@@ -134,7 +134,7 @@ KXED__SERVER__HTTP__BIND=127.0.0.1:8081 \
 KXED__FABRIC__CLUSTER__BIND=127.0.0.1:7910 \
 KXED__FABRIC__SEEDS=127.0.0.1:7901 \
 KXED__FABRIC__PLACEMENT__QUORUM=2 \
-  ./target/debug/kxed-result-dispatch
+  ./target/debug/kxed-example-result-dispatch
 ```
 
 再请求网关，`executed_by` 是 worker 的 pid：

@@ -1,5 +1,5 @@
 //! S22 browser runtime：headless Chrome 经 DevTools 打开 Livecell 计数器页，测首连耗时、runtime.js 体积、click 到 morph 落到 DOM 的延迟与 morph 本身耗时，
-//! 同一页面内对 axum WebSocket echo 的 64B 往返作传输对照。用法 `kxed-browser`；`KXED_BROWSER_CHROME` 指定浏览器可执行文件。
+//! 同一页面内对 axum WebSocket echo 的 64B 往返作传输对照。用法 `kxed-livecell-browser`；`KXED_BROWSER_CHROME` 指定浏览器可执行文件。
 
 mod cdp;
 mod server;
@@ -22,7 +22,7 @@ fn main() {
     {
         Ok(runtime) => runtime,
         Err(error) => {
-            eprintln!("kxed-browser runtime: {error}");
+            eprintln!("kxed-livecell-browser runtime: {error}");
             std::process::exit(2);
         }
     };

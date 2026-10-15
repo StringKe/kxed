@@ -4,7 +4,7 @@
 use super::component::Infolist;
 use crate::layouts::GridColumns;
 use crate::schema::{Closure, ClosureCtx, IntoClosure, Size};
-use crate::widget::css_length;
+use crate::widgets::css_length;
 use crate::HtmlDl;
 
 /// label 与值的相对位置。`Vertical` 是 label 在值上方，也是 Infolist 的默认排版。

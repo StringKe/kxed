@@ -1,4 +1,4 @@
-use crate::widget::{ChartKind, ChartSeries, ChartWidget, SliceLabels};
+use crate::widgets::{ChartKind, ChartSeries, ChartWidget, SliceLabels};
 use crate::Color;
 
 fn render(chart: ChartWidget) -> String {

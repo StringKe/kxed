@@ -94,7 +94,7 @@ Task 存储的表结构、索引与格式标记见 [Task 存储合同](../capabi
 
 产物按 revision 保留，回退时切换到上一份产物，需要覆盖代次时在部署配置里加：
 
-- EC2：每个 release 放在 `/opt/kxed/releases/<revision>/`，含 binary 与它的 `kxed.sha256`；`/opt/kxed/bin/kxed-full-backend` 是指向当前 release binary 的符号链接，`kxed.service` 始终执行这个路径。回退时把链接指回上一个 revision、把该 revision 的 `kxed.sha256` 装到 `/etc/kxed/kxed.sha256`，再 `systemctl restart kxed`。安装步骤见 [EC2](ec2/README.md#安装应用)。
+- EC2：每个 release 放在 `/opt/kxed/releases/<revision>/`，含 binary 与它的 `kxed.sha256`；`/opt/kxed/bin/kxed-example-full-backend` 是指向当前 release binary 的符号链接，`kxed.service` 始终执行这个路径。回退时把链接指回上一个 revision、把该 revision 的 `kxed.sha256` 装到 `/etc/kxed/kxed.sha256`，再 `systemctl restart kxed`。安装步骤见 [EC2](ec2/README.md#安装应用)。
 - Kubernetes：overlay 固定在 registry digest 上，回退就是用上一版的 digest 重新 apply，或 `kubectl -n kxed rollout undo deployment/<name>`；跨上表中需要整批替换的变化时按 [Kubernetes](k8s/README.md) 滚动策略一节的整批替换执行。
 
 安全约束：运维端口只走私网；`fabric.psk` 与 `fabric.psk_accept` 只经 Secret 或配置目录引用，deploy 下任何资产都不得出现带取值的 `KXED__FABRIC__PSK`。
@@ -145,9 +145,9 @@ image 默认 `KXED__SERVER__MANAGEMENT__BIND=0.0.0.0:9090`。Compose、EC2 与 K
 
 ```bash
 # Compose：在运行中的 app 容器里执行，继承它的环境、挂载与工作目录
-docker compose -f deploy/compose/n1/compose.yaml exec app /usr/local/bin/kxed-full-backend task dead list
+docker compose -f deploy/compose/n1/compose.yaml exec app /usr/local/bin/kxed-example-full-backend task dead list
 # Kubernetes：在运行中的 Pod 里执行
-kubectl -n kxed exec "$pod_name" -- /usr/local/bin/kxed-full-backend task dead list
+kubectl -n kxed exec "$pod_name" -- /usr/local/bin/kxed-example-full-backend task dead list
 # EC2：包装脚本带上 unit 的运行用户、工作目录与环境文件
 sudo /opt/kxed/bin/kxed-command.sh task dead list
 # 没有运行中的容器时起一次性容器，环境变量与挂载照服务容器写
@@ -157,8 +157,8 @@ docker run --rm --env-file my-app.env my-app:local task list
 发布前执行 `down` 让全部进程进入维护模式，完成后执行 `up`。维护状态写在共享 Task 存储里，应用没有 Task 声明时写在业务库 `database.url` 的共享控制表里，只需在任一容器、Pod 或 EC2 主机执行一次，输出的 `scope` 为 `shared`；两者都没有时多进程配置下 `down` 拒绝执行，见 [运维命令](../docs/guide/09-commands.md#内建命令)；`/readyz` 维护期间保持 200，负载均衡与 Kubernetes 不会摘除实例。
 
 ```bash
-docker compose -f deploy/compose/n1/compose.yaml exec app /usr/local/bin/kxed-full-backend down --force --retry 60 --secret "$MAINTENANCE_SECRET"
-kubectl -n kxed exec "$pod_name" -- /usr/local/bin/kxed-full-backend down --force --retry 60 --secret "$MAINTENANCE_SECRET"
+docker compose -f deploy/compose/n1/compose.yaml exec app /usr/local/bin/kxed-example-full-backend down --force --retry 60 --secret "$MAINTENANCE_SECRET"
+kubectl -n kxed exec "$pod_name" -- /usr/local/bin/kxed-example-full-backend down --force --retry 60 --secret "$MAINTENANCE_SECRET"
 sudo /opt/kxed/bin/kxed-command.sh down --force --retry 60 --secret "$MAINTENANCE_SECRET"
 # 发布完成后
 sudo /opt/kxed/bin/kxed-command.sh up
@@ -319,7 +319,7 @@ Compose 与 Kubernetes 的通用模板要逐行核对下表，只追加，不删
 模板只带框架自己的 section，不带任何 plugin 的取值；应用编入的 plugin 要的配置（`auth`、`database`、`session` 等）由自己的 override、component 或 Secret 文件追加，没编入 feature 却写了它的取值时预检报 `config namespaces have no ConfigSection`。Kubernetes 的 `kxed-resources`、`kxed-task-storage`、`kxed-fabric` 三个 Secret 按 [k8s README](k8s/README.md) 的 `kubectl create secret` 命令创建，`kxed-resources` 只放应用实际用到的文件。
 
 - Compose：`docker compose --project-name my-app -f deploy/compose/n1/compose.yaml -f compose.my-app.yaml up`。full-backend 自己就是这样叠加 `compose/n1/full-backend.yaml` 运行的；nginx、caddy、split、full-stack 四个拓扑仍按 full-backend 写成，用作代理与多进程的参考。
-- Kubernetes：在自己的 overlay 里引用 `k8s/template`（kxed 的本地克隆或 git 子模块）。`app.kubernetes.io/name: kxed-full-backend` 只用于 selector，保持不变即可；mesh Service 的 DNS 名随 `namespace` 与 `namePrefix` 变化，`KXED__FABRIC__SEEDS` 要按名字替换成新地址，Task 存储 namespace 与 cluster id 同时换成应用自己的名字：
+- Kubernetes：在自己的 overlay 里引用 `k8s/template`（kxed 的本地克隆或 git 子模块）。`app.kubernetes.io/name: kxed-example-full-backend` 只用于 selector，保持不变即可；mesh Service 的 DNS 名随 `namespace` 与 `namePrefix` 变化，`KXED__FABRIC__SEEDS` 要按名字替换成新地址，Task 存储 namespace 与 cluster id 同时换成应用自己的名字：
 
   ```yaml
   apiVersion: kustomize.config.k8s.io/v1beta1

@@ -5,10 +5,6 @@ edition.workspace = true
 rust-version.workspace = true
 publish = false
 
-[[bin]]
-name = "kxed-fly-tenant"
-path = "src/main.rs"
-
 [dependencies]
 kxed = { workspace = true, features = ["livecell-fly-seaorm", "seaorm-sqlite", "seaorm-postgres", "seaorm-mysql", "seaorm-migration", "security"] }
 

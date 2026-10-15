@@ -37,7 +37,7 @@ impl LivecellAppCtx {
             .map_err(|error| PageCallError(PageCallFailure::NotStarted(error)))?;
         call(app).await.map_err(|error| {
             let error = error.into();
-            log_call_failure(crate::errors::redaction_window(), &error);
+            log_call_failure(crate::error_response::redaction_window(), &error);
             PageCallError(PageCallFailure::Failed(error))
         })
     }

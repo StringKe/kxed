@@ -45,7 +45,7 @@ pub fn build_example() -> Result<PathBuf> {
     ]))?;
     Ok(support::target_directory(&root)?
         .join("debug")
-        .join("kxed-full-backend"))
+        .join("kxed-example-full-backend"))
 }
 
 /// 两个节点在 `KXED_SMOKE_PORT_BASE` 下占第 3、4 个槽位。

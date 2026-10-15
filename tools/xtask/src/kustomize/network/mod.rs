@@ -1,4 +1,4 @@
-use super::helpers::{self, contract, integer, one, sequence, text};
+use super::json_path::{self, contract, integer, one, sequence, text};
 use super::operations::MANAGEMENT_PORT;
 use anyhow::Result;
 use serde_norway::Value;
@@ -11,7 +11,7 @@ const FABRIC_PORTS: [i64; 2] = [7900, 7901];
 const HTTP_PORT: i64 = 8080;
 const SCRAPER_LABEL: &str = "kxed.io/metrics-scraper";
 const HTTP_INGRESS_LABEL: &str = "kxed.io/http-ingress";
-const APP_NAME: &str = "kxed-full-backend";
+const APP_NAME: &str = "kxed-example-full-backend";
 const TRUSTED_PROXY_KEY: &str = "KXED__SECURITY__TRUSTED_PROXY__POLICY";
 
 pub(super) fn validate(documents: &[Value]) -> Result<()> {
@@ -40,7 +40,7 @@ fn validate_ingress(documents: &[Value]) -> Result<()> {
                 .any(|(start, end)| (*start..=*end).contains(&port))
         };
         let peers =
-            helpers::sequence_or_empty(rule, "from", "NetworkPolicy/kxed-ingress rule peers")?;
+            json_path::sequence_or_empty(rule, "from", "NetworkPolicy/kxed-ingress rule peers")?;
         if ports == FABRIC_PORTS.map(|port| (port, port)) {
             contract(
                 peers.len() == 1,
@@ -86,12 +86,12 @@ fn validate_ingress(documents: &[Value]) -> Result<()> {
 
 fn rule_ports(rule: &Value, policy: &str) -> Result<Vec<(i64, i64)>> {
     let label = format!("NetworkPolicy/{policy} rule ports");
-    let mut ports = helpers::sequence_or_empty(rule, "ports", &label)?
+    let mut ports = json_path::sequence_or_empty(rule, "ports", &label)?
         .iter()
         .map(|port| {
             let start = integer(port, &["port"])
                 .ok_or_else(|| anyhow::anyhow!("NetworkPolicy/{policy} port must be an integer"))?;
-            match helpers::at(port, &["endPort"]) {
+            match json_path::at(port, &["endPort"]) {
                 None => Ok((start, start)),
                 Some(end) => end.as_i64().map(|end| (start, end)).ok_or_else(|| {
                     anyhow::anyhow!("NetworkPolicy/{policy} endPort must be an integer")
@@ -129,10 +129,10 @@ fn labeled_namespace(peer: &Value, label: &str) -> bool {
 }
 
 fn trusts_forwarded_headers(documents: &[Value]) -> bool {
-    helpers::resources(documents, "Deployment")
+    json_path::resources(documents, "Deployment")
         .into_iter()
         .filter_map(|deployment| {
-            helpers::at(deployment, &["spec", "template", "spec", "containers"])
+            json_path::at(deployment, &["spec", "template", "spec", "containers"])
         })
         .filter_map(Value::as_sequence)
         .flatten()

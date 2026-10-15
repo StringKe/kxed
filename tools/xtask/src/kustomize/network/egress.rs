@@ -1,4 +1,4 @@
-use super::super::helpers::{contract, one, sequence, text};
+use super::super::json_path::{contract, one, sequence, text};
 use super::{rule_ports, same_app, FABRIC_PORTS};
 use anyhow::Result;
 use serde_norway::Value;
@@ -48,7 +48,7 @@ pub(super) fn validate(documents: &[Value]) -> Result<()> {
                 .iter()
                 .any(|(start, end)| (*start..=*end).contains(&port))
         };
-        let peers = super::super::helpers::sequence_or_empty(
+        let peers = super::super::json_path::sequence_or_empty(
             rule,
             "to",
             "NetworkPolicy/kxed-egress rule peers",

@@ -13,7 +13,7 @@ pub use semi_circle::{SemiCircleLabelPosition, SemiCircleOrientation, SemiCircle
 
 use super::{clamp_percent, progress_style};
 use crate::schema::{Closure, ClosureCtx, Color, IntoClosure, SchemaComponent, Size};
-use crate::widget::svg_number;
+use crate::widgets::svg_number;
 use crate::{Html, HtmlDiv, HtmlSpan, ToHtml};
 
 /// 分段条最多段数，再多就退化成看不清的细线。

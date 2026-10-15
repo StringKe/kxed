@@ -1,4 +1,4 @@
-use super::helpers::{
+use super::json_path::{
     contract, display_name, first, integer, keyed_by, resource_names, resources, sequence, text,
 };
 use super::rollout::{effective_quorum, EXPECTED_KEY, QUORUM_KEY};
@@ -74,8 +74,8 @@ fn validate_deployment(
         deployment,
         &["metadata", "labels", "app.kubernetes.io/component"],
     );
-    let template = super::helpers::at(deployment, &["spec", "template"]).unwrap_or(&Value::Null);
-    let pod = super::helpers::at(template, &["spec"]).unwrap_or(&Value::Null);
+    let template = super::json_path::at(deployment, &["spec", "template"]).unwrap_or(&Value::Null);
+    let pod = super::json_path::at(template, &["spec"]).unwrap_or(&Value::Null);
     let container = first(
         pod,
         &["containers"],
@@ -159,12 +159,12 @@ fn validate_config_layer(
     name: &str,
 ) -> Result<()> {
     contract(
-        super::helpers::at(container, &["envFrom"]).is_none(),
+        super::json_path::at(container, &["envFrom"]).is_none(),
         format!(
             "Deployment/{name} must declare every environment variable in env instead of envFrom"
         ),
     )?;
-    let mounts = super::helpers::sequence_or_empty(container, "volumeMounts", name)?;
+    let mounts = super::json_path::sequence_or_empty(container, "volumeMounts", name)?;
     let shadows_base = mounts
         .iter()
         .any(|mount| text(mount, &["mountPath"]).is_some_and(shadows_config_base));
@@ -173,7 +173,7 @@ fn validate_config_layer(
         .filter(|mount| text(mount, &["mountPath"]) == Some(SECRET_DIR))
         .map(|mount| text(mount, &["name"]))
         .collect::<Vec<_>>();
-    let volumes = super::helpers::sequence_or_empty(pod, "volumes", name)?;
+    let volumes = super::json_path::sequence_or_empty(pod, "volumes", name)?;
     let from_secret = matches!(secret_volumes.as_slice(), [Some(volume)] if volumes.iter().any(|entry| {
         text(entry, &["name"]) == Some(volume) && text(entry, &["secret", "secretName"]) == Some(SECRET_NAME)
     }));

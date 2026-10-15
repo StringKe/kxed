@@ -1,5 +1,5 @@
 use super::{APP_SELECTOR, CLUSTER, CONTEXT, IMAGE, NAMESPACE, NODE_PORT};
-use crate::kustomize::fixtures;
+use crate::kustomize::prepare;
 use crate::shutdown_load::load::{exchange, Outcome};
 use crate::support::{self, jwt::Signer};
 use anyhow::{bail, ensure, Context, Result};
@@ -77,7 +77,7 @@ impl Kind {
             "--name",
             CLUSTER,
         ]))?;
-        fixtures::prepare(CONTEXT)?;
+        prepare::run(CONTEXT)?;
         let root = support::workspace_root();
         support::run(
             Command::new("kubectl")
@@ -111,7 +111,7 @@ fn create_node_port_service() -> Result<()> {
     let manifest = json!({"apiVersion": "v1", "kind": "Service",
         "metadata": {"name": super::SERVICE, "namespace": NAMESPACE},
         "spec": {"type": "NodePort",
-            "selector": {"app.kubernetes.io/name": "kxed-full-backend", "app.kubernetes.io/component": "app"},
+            "selector": {"app.kubernetes.io/name": "kxed-example-full-backend", "app.kubernetes.io/component": "app"},
             "ports": [{"name": "http", "port": 8080, "targetPort": "http", "protocol": "TCP", "nodePort": NODE_PORT}]}});
     let mut file = tempfile::NamedTempFile::new()?;
     serde_json::to_writer(&mut file, &manifest)?;

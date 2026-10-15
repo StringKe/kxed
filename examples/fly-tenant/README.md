@@ -44,9 +44,9 @@ test -f /tmp/kxed-fly-tenant.app-key || openssl rand 64 | base64 | tr -d '\n' > 
 cargo build --locked -p kxed-example-fly-tenant
 export KXED__DATABASE__URL='sqlite:///tmp/kxed-fly-tenant.sqlite?mode=rwc'
 export KXED__APP__KEY="$(cat /tmp/kxed-fly-tenant.app-key)"
-target/debug/kxed-fly-tenant migrate up
-KXED__FLY_TENANT__SEED_PASSWORD='<至少 12 个字符的本地密码>' target/debug/kxed-fly-tenant db seed
-target/debug/kxed-fly-tenant
+target/debug/kxed-example-fly-tenant migrate up
+KXED__FLY_TENANT__SEED_PASSWORD='<至少 12 个字符的本地密码>' target/debug/kxed-example-fly-tenant db seed
+target/debug/kxed-example-fly-tenant
 ```
 
 `migrate up` 建表，`db seed` 确认后写入种子账户，两条只在新库上需要运行一次，种子密码只给 `db seed`；最后一条启动服务。配置的来源与多进程写法见下文 [配置](#配置)。
@@ -56,14 +56,14 @@ target/debug/kxed-fly-tenant
 注册了 `FlyAccountPlugin`，binary 就带 `fly` 命令，真实后台用它们开户，不需要自己写 seeder。下面的命令在另一个终端运行，先照上一节构建 binary 并 `export` 同样的 `KXED__DATABASE__URL` 与 `KXED__APP__KEY`。`fly tenant create` 遇到已存在且名字相同的租户时输出 `changed: false`；名字不同以 1 退出，不改名：
 
 ```bash
-target/debug/kxed-fly-tenant fly tenant create initech "Initech"
-target/debug/kxed-fly-tenant fly user create erin
-target/debug/kxed-fly-tenant fly member add initech erin --role admin
-target/debug/kxed-fly-tenant fly member role initech erin --role member
-target/debug/kxed-fly-tenant fly user list
-target/debug/kxed-fly-tenant fly user password erin
-target/debug/kxed-fly-tenant fly totp reset dave
-target/debug/kxed-fly-tenant fly user disable bob
+target/debug/kxed-example-fly-tenant fly tenant create initech "Initech"
+target/debug/kxed-example-fly-tenant fly user create erin
+target/debug/kxed-example-fly-tenant fly member add initech erin --role admin
+target/debug/kxed-example-fly-tenant fly member role initech erin --role member
+target/debug/kxed-example-fly-tenant fly user list
+target/debug/kxed-example-fly-tenant fly user password erin
+target/debug/kxed-example-fly-tenant fly totp reset dave
+target/debug/kxed-example-fly-tenant fly user disable bob
 ```
 
 密码与 TOTP 密钥在终端上不回显地提示输入；脚本里从 stdin 传入（`fly user create erin < password.txt`），破坏性命令另带 `--force`。`fly user list` 的结果带 `next` 时把它传给 `--after` 取下一页。全部命令、输入约定与报错见 [Fly 合同的账户运维命令](../../docs/FLY.md#账户运维命令)。`migrate status`、`migrate up` 与 `migrate down` 管迁移，命令进程不自动迁移，规则见 [SeaORM plugin 的业务表迁移](../../plugins/seaorm/README.md#业务表迁移)。这些命令与服务进程读同一组 `KXED__` 变量。`tests/commands/` 用真实进程覆盖它们。
@@ -103,7 +103,7 @@ KXED_FLY_CLUSTER_NETFILTER_IMAGE=kxed-test-netfilter:local cargo xtask fly-clust
 
 ## 配置
 
-配置全部经 `ConfigLoader` 的 typed section 读取：`database` 是 `kxed-plugin-seaorm` 的 `DatabaseConfig`，`config/database.toml` 写了连接池大小，`sqlite_journal_mode = "wal"` 只接受 `sqlite:` 地址，写在 `config/environments/local/database.toml`；`fly.accounts` 是 Fly 账户入口的配置；`fly_tenant` 是本示例的 `FlyTenantConfig`（`src/config.rs`），只有种子密码。已保存的 TOTP 密钥按当前 key 加密，换 `app.key` 时把旧 key 移进 `app.previous_keys`（显式的 `totp_key` 移进 `fly.accounts.totp_previous_keys`），删旧 key 之前运行一次 `target/debug/kxed-fly-tenant fly totp rekey`，步骤见 [Fly 合同的账户运维命令](../../docs/FLY.md#账户运维命令)；直接换掉而不保留旧 key 时，相关账户的二次验证返回服务不可用。
+配置全部经 `ConfigLoader` 的 typed section 读取：`database` 是 `kxed-plugin-seaorm` 的 `DatabaseConfig`，`config/database.toml` 写了连接池大小，`sqlite_journal_mode = "wal"` 只接受 `sqlite:` 地址，写在 `config/environments/local/database.toml`；`fly.accounts` 是 Fly 账户入口的配置；`fly_tenant` 是本示例的 `FlyTenantConfig`（`src/config.rs`），只有种子密码。已保存的 TOTP 密钥按当前 key 加密，换 `app.key` 时把旧 key 移进 `app.previous_keys`（显式的 `totp_key` 移进 `fly.accounts.totp_previous_keys`），删旧 key 之前运行一次 `target/debug/kxed-example-fly-tenant fly totp rekey`，步骤见 [Fly 合同的账户运维命令](../../docs/FLY.md#账户运维命令)；直接换掉而不保留旧 key 时，相关账户的二次验证返回服务不可用。
 
 `security` 是 `SecurityPlugin` 的配置，只有 local 环境的 `config/environments/local/security.toml` 把 `trusted_proxy.policy` 设为 `peer`，部署环境由清单按拓扑写这个键；`body_limit_bytes` 的默认值与 Livecell 上传上限同为 2 MiB，不用写。登录限流的来源是 Security 按这个策略还原的客户端地址（与 handler 的 `ClientIp` 相同）。`peer` 适合客户端直连本进程。前面放同机 Caddy 或 NGINX 时，所有连接的对端都是代理 IP，任何人连续输错密码都会让全部用户一起被拒绝登录；这时把策略改成 `forwarded_headers`（`KXED__SECURITY__TRUSTED_PROXY__POLICY=forwarded_headers`），并让代理改写 `X-Forwarded-For`，见 [Fly 教程的部署到反向代理之后](../../docs/FLY-GUIDE.md#部署到反向代理之后)。
 

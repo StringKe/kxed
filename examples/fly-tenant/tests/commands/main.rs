@@ -22,7 +22,7 @@ fn app(directory: &Path, args: &[&str], stdin: &str) -> Output {
 
 fn spawn(directory: &Path, args: &[&str], stdin: &str, extra: &[(&str, &str)]) -> Output {
     let sqlite = |name: &str| format!("sqlite://{}/{name}?mode=rwc", directory.display());
-    let mut child = Command::new(env!("CARGO_BIN_EXE_kxed-fly-tenant"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_kxed-example-fly-tenant"))
         .args(args)
         .current_dir(directory)
         .env("KXED__DATABASE__URL", sqlite("fly.sqlite"))
@@ -34,7 +34,7 @@ fn spawn(directory: &Path, args: &[&str], stdin: &str, extra: &[(&str, &str)]) -
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .expect("spawn kxed-fly-tenant");
+        .expect("spawn kxed-example-fly-tenant");
     let mut pipe = child.stdin.take().expect("piped stdin");
     pipe.write_all(stdin.as_bytes()).expect("write stdin");
     drop(pipe);

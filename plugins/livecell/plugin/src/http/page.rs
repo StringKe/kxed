@@ -245,7 +245,7 @@ async fn local_render(
                     Ok(()) => return session_cookie::page_response(html, Some(&mounted.session)),
                     Err(error) => super::super::runtime_error_response(error),
                 },
-                Err(error) => crate::errors::document_error_response(&error),
+                Err(error) => crate::error_response::document_error_response(&error),
             };
             let _ = runtime.drop_page(&mounted.page).await;
             failure

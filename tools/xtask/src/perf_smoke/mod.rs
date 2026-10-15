@@ -54,11 +54,11 @@ fn keep_report(report: Report) {
     }
 }
 
-pub fn run() -> Result<()> {
+pub fn run_host() -> Result<()> {
     run_in(&Mode::Host)
 }
 
-pub fn run_cli(args: Vec<String>) -> Result<()> {
+pub fn run(args: Vec<String>) -> Result<()> {
     run_in(&launcher::parse(&args)?)
 }
 

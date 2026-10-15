@@ -713,30 +713,30 @@ MarkdownEditor::make("readme").label("Readme").rows(16u16);
 
 ## 选择器字段
 
-`Transfer`、`Cascader`、`Mentions` 与 `AutoComplete` 的候选全部由服务端求值和过滤，浏览器只做键盘导航、浮层开合与把渲染时算好的新值写回。四者共用 `plugins/livecell/sdui/assets/pickers.css` 与 `.kxed-picker-root` 容器，外观只读 `--kxed-*` 主题变量，`size(Size)` 输出 `data-kxed-size`，`disabled` 与 `readonly` 下不渲染浮层也不挂浏览器插件属性。
+`Transfer`、`Cascader`、`Mentions` 与 `Autocomplete` 的候选全部由服务端求值和过滤，浏览器只做键盘导航、浮层开合与把渲染时算好的新值写回。四者共用 `plugins/livecell/sdui/assets/pickers.css` 与 `.kxed-picker-root` 容器，外观只读 `--kxed-*` 主题变量，`size(Size)` 输出 `data-kxed-size`，`disabled` 与 `readonly` 下不渲染浮层也不挂浏览器插件属性。
 
 | 字段 | 字段值 | 辅助 store 键 | 服务端校验 |
 | --- | --- | --- | --- |
 | `Transfer` | 目标侧 id 数组 | `{name}:search`、`{name}:page` | 只接受数据源里存在的 id；远程源用 `contains_with` |
 | `Cascader` | 单选是路径数组，多选是路径数组的数组 | `{name}:active`、`{name}:search` | 路径必须沿当前树存在且未禁用；懒加载树用 `validate_path_with` |
 | `Mentions` | 纯文本 | `{name}:mention` | 无额外规则 |
-| `AutoComplete` | 自由文本 | 无 | 无额外规则 |
+| `Autocomplete` | 自由文本 | 无 | 无额外规则 |
 
 ```rust
-use kxed_livecell_sdui::{AutoComplete, Cascader, CascaderOption, Mentions, ShowChecked, Transfer, TransferItem};
-# use kxed_livecell_sdui::{AutoCompleteOption, ClosureCtx, MentionOption};
+use kxed_livecell_sdui::{Autocomplete, Cascader, CascaderOption, Mentions, ShowChecked, Transfer, TransferItem};
+# use kxed_livecell_sdui::{AutocompleteOption, ClosureCtx, MentionOption};
 # fn load_page(_: &ClosureCtx<'_>) -> Vec<TransferItem> { Vec::new() }
 # fn member_exists(_: &str, _: &ClosureCtx<'_>) -> bool { false }
 # fn loaded_tree(_: &ClosureCtx<'_>) -> Vec<CascaderOption> { Vec::new() }
 # fn region_exists(_: &[String], _: &ClosureCtx<'_>) -> bool { false }
 # fn search_people(_: &ClosureCtx<'_>) -> Vec<MentionOption> { Vec::new() }
-# fn suggest_cities(_: &ClosureCtx<'_>) -> Vec<AutoCompleteOption> { Vec::new() }
+# fn suggest_cities(_: &ClosureCtx<'_>) -> Vec<AutocompleteOption> { Vec::new() }
 
 # fn pickers() {
 Transfer::make("members").items_with(|ctx| load_page(ctx)).contains_with(|id, ctx| member_exists(id, ctx)).searchable().has_more(true);
 Cascader::make("region").options_with(|ctx| loaded_tree(ctx)).validate_path_with(|path, ctx| region_exists(path, ctx)).multiple().show_checked_strategy(ShowChecked::Child);
 Mentions::make("comment").prefixes(['@', '#']).options_with(|ctx| search_people(ctx));
-AutoComplete::make("city").options_with(|ctx| suggest_cities(ctx)).min_chars(2usize);
+Autocomplete::make("city").options_with(|ctx| suggest_cities(ctx)).min_chars(2usize);
 # }
 ```
 
@@ -746,7 +746,7 @@ AutoComplete::make("city").options_with(|ctx| suggest_cities(ctx)).min_chars(2us
 
 `Mentions` 在输入前缀字符（默认 `@`）后把前缀和查询词写入 `{name}:mention`，服务端据此求值候选；选中后浏览器在光标处替换查询词并清空查询。`MentionQuery::read` 供 `options_with` 解析当前前缀与查询词。
 
-`AutoComplete` 与 `TextInput::datalist` 的区别是候选由服务端渲染成自定义 listbox，支持键盘导航、加载与空状态。静态候选按标签大小写不敏感过滤，`options_with` 的结果原样使用。
+`Autocomplete` 与 `TextInput::datalist` 的区别是候选由服务端渲染成自定义 listbox，支持键盘导航、加载与空状态。静态候选按标签大小写不敏感过滤，`options_with` 的结果原样使用。
 
 `ColorPicker::make(name)` 是原生 `<input type="color">`，字段值是浏览器给出的 `#rrggbb` 文本，`value(..)` 给初始值，标签、说明、校验与可见性等字段 builder 与其他字段相同；它不走上面四个选择器的浮层与服务端候选。
 

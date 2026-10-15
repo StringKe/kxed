@@ -1,4 +1,4 @@
-use super::helpers::{at, contract, display_name, integer, sequence_or_empty, text};
+use super::json_path::{at, contract, display_name, integer, sequence_or_empty, text};
 use anyhow::Result;
 use serde_norway::{Mapping, Value};
 
@@ -181,12 +181,12 @@ fn env_integer(deployment: &Value, name: &str, key: &str) -> Result<i64> {
 }
 
 fn env_value<'a>(deployment: &'a Value, name: &str, key: &str) -> Result<Option<&'a str>> {
-    let containers = super::helpers::first(
+    let containers = super::json_path::first(
         deployment,
         &["spec", "template", "spec", "containers"],
         &format!("Deployment/{name} containers"),
     )?;
-    let env = super::helpers::sequence(containers, &["env"], &format!("Deployment/{name} env"))?;
+    let env = super::json_path::sequence(containers, &["env"], &format!("Deployment/{name} env"))?;
     Ok(env
         .iter()
         .find(|entry| text(entry, &["name"]) == Some(key))

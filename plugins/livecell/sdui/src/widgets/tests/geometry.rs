@@ -1,6 +1,6 @@
 //! 坐标计算与数值格式化：定界、归一化与写进属性的最终字符串。
 
-use crate::widget::{svg_number, tick_label, Bounds, Plot};
+use crate::widgets::{svg_number, tick_label, Bounds, Plot};
 
 #[test]
 fn bounds_skip_non_finite_values_and_report_nothing_without_data() {

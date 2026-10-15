@@ -1,4 +1,4 @@
-use super::helpers::{boolean, contract, integer, sequence, text};
+use super::json_path::{boolean, contract, integer, sequence, text};
 use anyhow::{bail, Result};
 use serde_norway::Value;
 

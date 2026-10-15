@@ -1,5 +1,5 @@
 [package]
-name = "renamed-resident-consumer"
+name = "kxed-renamed-resident"
 version = "0.0.0"
 edition = "2021"
 rust-version.workspace = true

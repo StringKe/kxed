@@ -4,9 +4,9 @@
 use super::shapes::{self, PALETTE};
 use super::{ChartKind, ChartSeries, ChartWidget};
 use crate::schema::{ClosureCtx, ElementKind};
-use crate::widget::color::with_color;
-use crate::widget::geometry::{Bounds, Plot};
-use crate::widget::svg;
+use crate::widgets::color::with_color;
+use crate::widgets::geometry::{Bounds, Plot};
+use crate::widgets::svg;
 use crate::{Html, HtmlDiv, HtmlElement, HtmlLi, HtmlP, HtmlSpan, HtmlUl, ToHtml};
 
 const VIEW_WIDTH: f64 = 640.0;

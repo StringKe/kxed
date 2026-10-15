@@ -1,5 +1,5 @@
 use super::attribute;
-use crate::widget::{GaugeChart, GaugeIndicator, GaugeSweep, Widgets};
+use crate::widgets::{GaugeChart, GaugeIndicator, GaugeSweep, Widgets};
 use crate::{ClosureCtx, Color, SchemaComponent};
 
 const HALF_RAIL: &str = "d=\"M 16 100 A 84 84 0 0 1 184 100\"";

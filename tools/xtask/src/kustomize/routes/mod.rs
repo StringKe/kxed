@@ -1,7 +1,7 @@
 #[cfg(test)]
 mod tests;
 
-use super::helpers::{contract, integer, keyed_by, one, sequence, sequence_or_empty, text};
+use super::json_path::{contract, integer, keyed_by, one, sequence, sequence_or_empty, text};
 use anyhow::Result;
 use serde_norway::Value;
 use std::collections::HashMap;
@@ -23,7 +23,7 @@ pub(crate) fn validate(documents: &[Value], overlay: &str) -> Result<()> {
 fn validate_gateway_api(documents: &[Value]) -> Result<()> {
     let gateway_class = one(documents, "GatewayClass", "kxed-envoy")?;
     contract(
-        super::helpers::at(gateway_class, &["metadata", "namespace"]).is_none_or(Value::is_null),
+        super::json_path::at(gateway_class, &["metadata", "namespace"]).is_none_or(Value::is_null),
         "GatewayClass/kxed-envoy must remain cluster-scoped",
     )?;
 
@@ -213,7 +213,7 @@ fn validate_ingress(documents: &[Value]) -> Result<()> {
         "Ingress/kxed-http must select the nginx IngressClass",
     )?;
     contract(
-        super::helpers::at(ingress, &["spec", "defaultBackend"]).is_none_or(Value::is_null),
+        super::json_path::at(ingress, &["spec", "defaultBackend"]).is_none_or(Value::is_null),
         "Ingress/kxed-http must not expose a default backend",
     )?;
     contract(
@@ -227,7 +227,7 @@ fn validate_ingress(documents: &[Value]) -> Result<()> {
     )?;
     let rule = &rules[0];
     contract(
-        super::helpers::at(rule, &["host"]).is_none_or(Value::is_null),
+        super::json_path::at(rule, &["host"]).is_none_or(Value::is_null),
         "Ingress/kxed-http must remain hostless",
     )?;
     let public_paths = sequence(rule, &["http", "paths"], "Ingress/kxed-http paths")?;

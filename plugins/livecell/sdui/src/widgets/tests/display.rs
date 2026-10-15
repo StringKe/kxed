@@ -1,6 +1,6 @@
 //! 统计块扩展形态与行内小组件：数字格式、趋势色、加载态、倒计时截止时间下发、Kbd、Highlight、Spoiler。
 
-use crate::widget::{
+use crate::widgets::{
     css_length, format_remaining, highlight, iso_utc, Highlight, Kbd, Spoiler, Stat, StatTrend,
     StatWidget,
 };

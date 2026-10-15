@@ -1,6 +1,6 @@
 //! 统计卡片：语义色、图标与 sparkline 的边界取值。
 
-use crate::widget::{Stat, StatWidget};
+use crate::widgets::{Stat, StatWidget};
 use crate::{Color, Html};
 
 fn markup(stat: Stat) -> String {

@@ -1,6 +1,6 @@
 # EC2 部署
 
-这里部署同一个 `kxed-full-backend` 二进制。N=1 和 N>1 的业务代码、API 与 artifact 相同，环境文件只声明监听和私网成员拓扑；新增 EC2 只是在负载均衡器后增加执行面。示例假定 Debian 或 Ubuntu、systemd，以及私有 VPC DNS。自有应用复用这些文件前按 [改造清单](../README.md#改造清单) 改掉 binary 路径、配置目录与具名监听。
+这里部署同一个 `kxed-example-full-backend` 二进制。N=1 和 N>1 的业务代码、API 与 artifact 相同，环境文件只声明监听和私网成员拓扑；新增 EC2 只是在负载均衡器后增加执行面。示例假定 Debian 或 Ubuntu、systemd，以及私有 VPC DNS。自有应用复用这些文件前按 [改造清单](../README.md#改造清单) 改掉 binary 路径、配置目录与具名监听。
 
 ## 安装应用
 
@@ -8,21 +8,21 @@
 
 ```bash
 KXED_BUILD_REVISION="$(git rev-parse HEAD)" cargo build --locked --release -p kxed-example-full-backend
-binary_sha256="$(sha256sum target/release/kxed-full-backend | awk '{print $1}')"
-printf '%s  /opt/kxed/bin/kxed-full-backend\n' "$binary_sha256" > kxed.sha256
+binary_sha256="$(sha256sum target/release/kxed-example-full-backend | awk '{print $1}')"
+printf '%s  /opt/kxed/bin/kxed-example-full-backend\n' "$binary_sha256" > kxed.sha256
 ```
 
 `KXED_BUILD_REVISION` 在编译期写进 `kxed_build_info` 的 `revision` label，同一 job 的实例跑着不同 revision 时 `KxedBuildSkew` 据此告警。把 `kxed.sha256` 与 binary 一起作为同一 release artifact 发布。systemd 在每次启动前执行 `sha256sum --check`，checksum 不一致或文件缺失时拒绝启动；不要从实例本地重新编译不同产物。
 
-在每台 EC2 创建系统用户，把产物装进按 revision 分开的目录，再让 `/opt/kxed/bin/kxed-full-backend` 指向它。checksum 文件里写的是这个链接路径，`sha256sum --check` 跟随链接校验当前 release 的 binary；上一版的目录保留在原处，回退时把链接指回去，见 [`deploy/README.md`](../README.md#数据层运维)：
+在每台 EC2 创建系统用户，把产物装进按 revision 分开的目录，再让 `/opt/kxed/bin/kxed-example-full-backend` 指向它。checksum 文件里写的是这个链接路径，`sha256sum --check` 跟随链接校验当前 release 的 binary；上一版的目录保留在原处，回退时把链接指回去，见 [`deploy/README.md`](../README.md#数据层运维)：
 
 ```bash
 revision="$(git rev-parse HEAD)"
 sudo useradd --system --home /nonexistent --shell /usr/sbin/nologin kxed
 sudo install -d -o root -g root -m 0755 /opt/kxed/bin /etc/kxed "/opt/kxed/releases/$revision"
-sudo install -o root -g root -m 0755 target/release/kxed-full-backend "/opt/kxed/releases/$revision/"
+sudo install -o root -g root -m 0755 target/release/kxed-example-full-backend "/opt/kxed/releases/$revision/"
 sudo install -o root -g root -m 0644 kxed.sha256 "/opt/kxed/releases/$revision/"
-sudo ln -sfn "/opt/kxed/releases/$revision/kxed-full-backend" /opt/kxed/bin/kxed-full-backend
+sudo ln -sfn "/opt/kxed/releases/$revision/kxed-example-full-backend" /opt/kxed/bin/kxed-example-full-backend
 sudo install -o root -g root -m 0644 "/opt/kxed/releases/$revision/kxed.sha256" /etc/kxed/kxed.sha256
 sudo sha256sum --check /etc/kxed/kxed.sha256
 sudo install -o root -g root -m 0644 deploy/ec2/kxed.service /etc/systemd/system/
@@ -31,7 +31,7 @@ sudo install -o root -g root -m 0644 deploy/ec2/kxed.service /etc/systemd/system
 回退到已安装的上一版时，把 `previous` 设为它的 revision：
 
 ```bash
-sudo ln -sfn "/opt/kxed/releases/$previous/kxed-full-backend" /opt/kxed/bin/kxed-full-backend
+sudo ln -sfn "/opt/kxed/releases/$previous/kxed-example-full-backend" /opt/kxed/bin/kxed-example-full-backend
 sudo install -o root -g root -m 0644 "/opt/kxed/releases/$previous/kxed.sha256" /etc/kxed/kxed.sha256
 sudo systemctl restart kxed
 ```
@@ -271,7 +271,7 @@ journalctl -u kxed-liveness --since "10 minutes ago"
 
 ## 执行运维命令
 
-`kxed.service` 的环境来自 `EnvironmentFile=/etc/kxed/kxed.env`，工作目录是 `/var/lib/kxed`，运行用户是 `kxed`。ssh 登录后直接执行 `/opt/kxed/bin/kxed-full-backend task dead list` 时这三项都没有：`KXED_ENV` 与 `KXED_CONFIG_DIR` 没设，命令按缺省环境在当前目录找配置，读不到 unit 用的配置与 Task 存储。[`kxed-command.sh`](kxed-command.sh) 用 `systemd-run` 带上这三项再执行命令。命令进程用服务的凭据连接同一批存储，脚本因此把 unit 的沙箱属性（`NoNewPrivileges`、`ProtectSystem=strict`、`UMask=0027` 等）与 `StateDirectory` 一并带上，`deploy-static` 核对两处逐项相同。随 binary 安装一次：
+`kxed.service` 的环境来自 `EnvironmentFile=/etc/kxed/kxed.env`，工作目录是 `/var/lib/kxed`，运行用户是 `kxed`。ssh 登录后直接执行 `/opt/kxed/bin/kxed-example-full-backend task dead list` 时这三项都没有：`KXED_ENV` 与 `KXED_CONFIG_DIR` 没设，命令按缺省环境在当前目录找配置，读不到 unit 用的配置与 Task 存储。[`kxed-command.sh`](kxed-command.sh) 用 `systemd-run` 带上这三项再执行命令。命令进程用服务的凭据连接同一批存储，脚本因此把 unit 的沙箱属性（`NoNewPrivileges`、`ProtectSystem=strict`、`UMask=0027` 等）与 `StateDirectory` 一并带上，`deploy-static` 核对两处逐项相同。随 binary 安装一次：
 
 ```bash
 sudo install -o root -g root -m 0755 deploy/ec2/kxed-command.sh /opt/kxed/bin/

@@ -3,7 +3,7 @@ mod code_shape;
 mod compose;
 mod config_check;
 mod db_outage;
-mod default_smoke;
+mod default_process_smoke;
 #[cfg(unix)]
 mod disk_full;
 mod docs_check;
@@ -11,6 +11,7 @@ mod doctor;
 mod ec2_env;
 mod fabric_failure_smoke;
 mod fly_cluster;
+mod full_backend_token;
 mod fuzz;
 mod gate;
 mod guide_check;
@@ -55,7 +56,7 @@ fn dispatch(mut args: Vec<String>) -> Result<()> {
         "docs-check" => no_arguments(&command, args, docs_check::run),
         "upgrading" => upgrading::run(args),
         "manifest-check" => no_arguments(&command, args, manifest_check::run),
-        "perf-smoke" => perf_smoke::run_cli(args),
+        "perf-smoke" => perf_smoke::run(args),
         "verify-all" => verify_all::run(args),
         "fuzz" => fuzz::run(args),
         "reliability" => reliability::run(args),
@@ -68,18 +69,18 @@ fn dispatch(mut args: Vec<String>) -> Result<()> {
         "services" => services::run(args),
         "bench-compare" => bench_compare::run(args),
         "package" => no_arguments(&command, args, package::run),
-        "guide-check" => guide_check::run_cli(args),
+        "guide-check" => guide_check::run(args),
         "readme-consumer" => readme_consumer::run(args),
-        "protocol-smoke" => protocol::run_cli(args),
-        "full-backend-token" => support::jwt::run_cli(args),
-        "default-process-smoke" => no_arguments(&command, args, default_smoke::run),
+        "protocol-smoke" => protocol::run(args),
+        "full-backend-token" => full_backend_token::run(args),
+        "default-process-smoke" => no_arguments(&command, args, default_process_smoke::run),
         "livecell-cluster-smoke" => no_arguments(&command, args, livecell_cluster_smoke::run),
         "task-cluster-smoke" => no_arguments(&command, args, task_cluster_smoke::run),
         "fabric-failure-smoke" => no_arguments(&command, args, fabric_failure_smoke::run),
         "shutdown-load" => no_arguments(&command, args, shutdown_load::run),
         "rooms-cluster" => no_arguments(&command, args, rooms_cluster::run),
         "mixed-cluster" => no_arguments(&command, args, mixed_cluster::run),
-        "fly-cluster" => fly_cluster::run_args(&args),
+        "fly-cluster" => fly_cluster::run(&args),
         "db-outage" => db_outage::run(&args),
         #[cfg(unix)]
         "disk-full" => no_arguments(&command, args, disk_full::run),
@@ -90,10 +91,10 @@ fn dispatch(mut args: Vec<String>) -> Result<()> {
             let overlay = one_argument(&command, args)?;
             kustomize::run(&overlay)
         }
-        "k8s-runtime-prepare" => kustomize::fixtures::prepare(&one_argument(&command, args)?),
+        "kustomize-prepare" => kustomize::prepare::run(&one_argument(&command, args)?),
         "upgrade-mix" => upgrade_mix::run(args),
         "k8s-rolling" => no_arguments(&command, args, k8s_rolling::run),
-        "yaml-parse" => kustomize::parse_files(&args),
+        "kustomize-parse" => kustomize::parse::run(&args),
         "help" | "--help" | "-h" => {
             print_help();
             Ok(())
@@ -150,15 +151,15 @@ fn print_help() {
            rooms-cluster\n\
            mixed-cluster\n\
            {fly_cluster}\n\
-           db-outage [postgres|mysql|tidb|redis|valkey]...\n\
+           db-outage [pg|mysql|tidb|redis|valkey]...\n\
            disk-full\n\
            slow-disk\n\
            ec2-env-contract\n\
            kustomize-contract <overlay>\n\
-           k8s-runtime-prepare <context>\n\
+           kustomize-prepare <context>\n\
            k8s-rolling\n\
            {upgrade_mix}\n\
-           yaml-parse <path>...",
+           kustomize-parse <path>...",
         fuzz = fuzz::USAGE,
         perf_smoke = perf_smoke::USAGE,
         doctor = doctor::USAGE,

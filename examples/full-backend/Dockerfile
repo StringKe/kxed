@@ -11,7 +11,7 @@ RUN --mount=type=cache,target=/src/target,sharing=locked \
     --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,target=/usr/local/cargo/git,sharing=locked \
     cargo build --locked --release -p kxed-example-full-backend \
-    && install -D -m 0755 target/release/kxed-full-backend /out/kxed-full-backend
+    && install -D -m 0755 target/release/kxed-example-full-backend /out/kxed-example-full-backend
 
 FROM debian:bookworm-slim@sha256:3783cc01769c7b2b1b83a5c5ad96c815348e28ed7da68e2e3687004faa906251
 
@@ -32,7 +32,7 @@ RUN apt-get update \
     && install -d -o 10001 -g 10001 -m 0700 /var/lib/kxed \
     && find /var/lib/apt/lists -mindepth 1 -delete
 
-COPY --from=builder /out/kxed-full-backend /usr/local/bin/kxed-full-backend
+COPY --from=builder /out/kxed-example-full-backend /usr/local/bin/kxed-example-full-backend
 COPY --chmod=0755 examples/full-backend/entrypoint.sh /usr/local/bin/kxed-entrypoint
 COPY examples/full-backend/config /etc/kxed
 

@@ -22,7 +22,7 @@ const IMAGE: &str = "kxed-full-backend:local";
 const SERVICE: &str = "kxed-rolling-http";
 const NODE_PORT: u16 = 30080;
 const APP_SELECTOR: &str =
-    "app.kubernetes.io/name=kxed-full-backend,app.kubernetes.io/component=app";
+    "app.kubernetes.io/name=kxed-example-full-backend,app.kubernetes.io/component=app";
 const REPLICAS: usize = 3;
 const WARM_UP: Duration = Duration::from_secs(2);
 const TASK_MS: u64 = 3_000;
