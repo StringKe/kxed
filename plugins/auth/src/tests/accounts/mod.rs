@@ -2,8 +2,10 @@
 //! 同一份合同在 SQLite 与 `KXED_AUTH_TEST_DATABASE_URL` 指向的 PostgreSQL、MySQL、TiDB 上运行。
 
 mod commands;
+mod delete;
 mod login;
 mod preflight;
+mod rekey;
 mod second_factor;
 
 use crate::{
@@ -21,9 +23,19 @@ use std::time::{SystemTime, UNIX_EPOCH};
 const KEY: u8 = 7;
 
 fn harness(url: &str) -> PluginHarness {
+    keyed(url, KEY, &[])
+}
+
+/// `app.key` 取 `current` 填满的字节，`app.previous_keys` 依次取 `previous` 里的字节。
+fn keyed(url: &str, current: u8, previous: &[u8]) -> PluginHarness {
+    let previous: Vec<String> = previous
+        .iter()
+        .map(|byte| STANDARD.encode([*byte; MIN_APP_KEY_BYTES]))
+        .collect();
     PluginHarness::new()
         .config_override("database.url", url)
-        .config_override("app.key", STANDARD.encode([KEY; MIN_APP_KEY_BYTES]))
+        .config_override("app.key", STANDARD.encode([current; MIN_APP_KEY_BYTES]))
+        .config_override("app.previous_keys", previous)
         .config_override("auth.password.hash_memory_kib", 8)
         .config_override("auth.password.hash_iterations", 1)
         .config_override("auth.password.hash_parallelism", 1)
@@ -64,8 +76,10 @@ async fn contract(url: &str) {
     second_factor::contract(&accounts(&running), &database, &alice, changed).await;
     login::contract(&running, &database).await;
     commands::contract(&running).await;
+    delete::contract(&running, &database).await;
     crate::accounts::drop_tables(&database).await.unwrap();
     running.shutdown().await.unwrap();
+    rekey::contract(url).await;
 }
 
 /// 注册、登录、改密与停用；返回改过的密码。

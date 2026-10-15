@@ -60,6 +60,8 @@ docker build -f examples/full-backend/Dockerfile \
 | SQL session（`session.backend = "database"`、`SessionPlugin::sql`、`FlyAccountPlugin::seaorm` 与 `FlyAccountPlugin::database`） | 业务库的 `kxed_session_records` | 不需要 | 用户重新登录 |
 | Fly 账户（`SeaOrmAccountService`） | 迁移 `m20261011_000001_fly_account_tables` 建出的 `fly_users`、`fly_tenants`、`fly_memberships`、`fly_login_limits`、`fly_recovery_codes` | 必须，与认证记录取同一时间点 | 账户、租户成员关系、TOTP 与恢复码丢失，用户无法登录 |
 | Fly 账户（应用自己实现的 `AccountService`） | 应用自己的表 | 由应用决定 | 由应用决定 |
+| 认证账户（`AuthPlugin::with_accounts`） | 业务库的 `kxed_users`、`kxed_user_recovery_codes` | 必须，与认证记录取同一时间点 | 账户、TOTP 与恢复码丢失，用户无法登录；与认证记录取自不同时间点时安全戳对不上，已签发的 token 全部失效 |
+| 站内信与推送（`NotifyPlugin`） | 业务库的 `kxed_notifications`、`kxed_notify_outbox`、`kxed_notify_dead_letter` | 必须，与业务表取同一时间点 | 站内信丢失，未投递的推送与死信丢失 |
 | 业务数据 | 应用的业务库 | 由应用决定 | 由应用决定 |
 | Redis 上的 HTTP session 与 cache | `SessionPlugin`、`CachePlugin` 的 Redis key | 不需要 | 用户重新登录，cache 冷启动 |
 

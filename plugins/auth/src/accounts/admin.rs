@@ -1,10 +1,10 @@
-//! 运维与 seeder 用的账户查询、停用与第二因素清除；`auth user` 与 `auth totp` 命令经它们写入。
+//! 运维与 seeder 用的账户查询、停用、删除与第二因素清除；`auth user` 与 `auth totp` 命令经它们写入。
 
 use super::entity::{user_recovery_codes, users};
 use super::login::normalized;
 use super::{new_stamp, unavailable, user_id, SeaOrmAccounts};
 use crate::stateful::store::begin_detached;
-use crate::AuthError;
+use crate::{AuthError, RevokeScope};
 use sea_orm::sea_query::Expr;
 use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder, QuerySelect, TransactionOptions};
 
@@ -73,6 +73,32 @@ impl SeaOrmAccounts {
             .await
             .map_err(unavailable)?;
         transaction.commit().await.map_err(unavailable)?;
+        Ok(true)
+    }
+
+    /// 一个事务删掉账户行与它的恢复码，用户名随即可以重新注册；之后撤销这个账户的全部认证记录。账户不存在返回 `false`。
+    /// 撤销失败只记 warn：账户行已经没了，validator 查不到账户照样让它的 token 与 session 失效。
+    pub async fn delete(&self, subject: &str) -> Result<bool, AuthError> {
+        let Some(id) = user_id(subject) else {
+            return Ok(false);
+        };
+        let transaction = begin_detached(self.db(), TransactionOptions::default()).await?;
+        let deleted = users::Entity::delete_by_id(id)
+            .exec(&transaction)
+            .await
+            .map_err(unavailable)?;
+        if deleted.rows_affected != 1 {
+            return Ok(false);
+        }
+        user_recovery_codes::Entity::delete_many()
+            .filter(user_recovery_codes::Column::UserId.eq(id))
+            .exec(&transaction)
+            .await
+            .map_err(unavailable)?;
+        transaction.commit().await.map_err(unavailable)?;
+        if let Err(error) = self.sessions.revoke(subject, RevokeScope::All).await {
+            tracing::warn!(%error, "auth records of the deleted account end at their next check");
+        }
         Ok(true)
     }
 }

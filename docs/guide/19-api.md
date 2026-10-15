@@ -147,11 +147,11 @@ kxed = { git = "https://github.com/StringKe/kxed.git", features = ["openapi", "a
 url = "sqlite://accounts.sqlite?mode=rwc"
 ```
 
-新建 `config/auth.toml`，图书列表与文档保持公开，只有 `/me` 要求登录：
+新建 `config/auth.toml`，图书列表与文档保持公开，只有 `/me` 与 `/logout` 要求登录：
 
 ```toml
 default_policy = "anonymous"
-required_paths = ["/me"]
+required_paths = ["/me", "/logout"]
 ```
 
 `/login` 与 `/register` 不需要身份，按来源限速：每个来源每分钟补 5 次、最多连续 5 次。分档按最长前缀匹配，两步登录的 `/login/two-factor` 也归入 `/login` 这一档，启用了 TOTP 的用户一次完整登录用掉 2 次；要分开计时给 `/login/two-factor` 另配一档。新建 `config/security.toml`：
@@ -260,6 +260,28 @@ pub(crate) async fn confirm_totp(ctx: AppCtx, Json(form): Json<EnableTotp>) -> R
     let codes = ctx.totp_setup()?.confirm(&ctx.accounts()?, &identity, &form.setup, &form.code).await?;
     Ok(Json(codes))
 }
+
+pub(crate) async fn recovery_codes(ctx: AppCtx) -> Result<Json<Vec<String>>, AppErr> {
+    let identity = ctx.require_identity().await?;
+    Ok(Json(ctx.totp_setup()?.regenerate_recovery_codes(&ctx.accounts()?, &identity).await?))
+}
+
+pub(crate) async fn disable_totp(ctx: AppCtx) -> Result<(), AppErr> {
+    let identity = ctx.require_identity().await?;
+    ctx.totp_setup()?.disable(&ctx.accounts()?, &identity).await
+}
+
+pub(crate) async fn logout(ctx: AppCtx) -> Result<(), AppErr> {
+    let identity = ctx.require_identity().await?;
+    ctx.auth_sessions()?.revoke_current(&identity).await?;
+    Ok(())
+}
+
+pub(crate) async fn delete_me(ctx: AppCtx) -> Result<(), AppErr> {
+    let identity = ctx.require_identity().await?;
+    ctx.accounts()?.delete(identity.subject()).await?;
+    Ok(())
+}
 ```
 
 `src/main.rs` 完整内容是：
@@ -305,11 +327,14 @@ async fn main() -> kxed::Result<()> {
                 .route("/register", post(accounts::register))
                 .route("/login", post(accounts::login))
                 .route("/login/two-factor", post(accounts::two_factor))
+                .route("/logout", post(accounts::logout))
                 .route("/me", get(accounts::me))
+                .route("/me", delete(accounts::delete_me).layer(confirmed))
                 .route("/me/confirm-password", post(accounts::confirm_password))
                 .route("/me/password", put(accounts::change_password).layer(confirmed))
-                .route("/me/two-factor", post(accounts::begin_totp).layer(confirmed))
-                .route("/me/two-factor/confirm", post(accounts::confirm_totp).layer(confirmed));
+                .route("/me/two-factor", post(accounts::begin_totp).delete(accounts::disable_totp).layer(confirmed))
+                .route("/me/two-factor/confirm", post(accounts::confirm_totp).layer(confirmed))
+                .route("/me/two-factor/recovery-codes", post(accounts::recovery_codes).layer(confirmed));
         })
         .run()
         .await
@@ -318,7 +343,7 @@ async fn main() -> kxed::Result<()> {
 
 `with_accounts()` 在启动时建 `kxed_users` 与恢复码表，handler 用 `ctx.accounts()?` 取账户表，每次认证都核对账户：改密或停用后，旧 token 立即失效。`accounts.sqlite` 及其 `-wal`、`-shm` 文件加进 `.gitignore`。
 
-改密与 TOTP 管理的流程是：`POST /me/confirm-password` 拿确认 token，再带着请求头 `x-password-confirmation` 调 `PUT /me/password`，响应里是新 token；启用 TOTP 先 `POST /me/two-factor` 取二维码，再把验证器 App 的第一个码交给 `POST /me/two-factor/confirm`，之后登录得到 `two_factor`，第二步调 `/login/two-factor`。
+改密与 TOTP 管理的流程是：`POST /me/confirm-password` 拿确认 token，再带着请求头 `x-password-confirmation` 调 `PUT /me/password`，响应里是新 token；启用 TOTP 先 `POST /me/two-factor` 取二维码，再把验证器 App 的第一个码交给 `POST /me/two-factor/confirm`，之后登录得到 `two_factor`，第二步调 `/login/two-factor`。`POST /logout` 只撤销当前 token；删除账户、停用 TOTP 与换恢复码同样先拿确认 token。
 
 改密为什么要先拿确认 token、它多久有效见 [确认密码与两步验证设置](13-auth.md#确认密码与两步验证设置)；challenge 的有效期与失效条件见 [auth README 的 JSON 两步登录](../../plugins/auth/README.md#json-两步登录)；停用 TOTP 与重新生成恢复码见 [auth README 的 JSON 应用的 TOTP 管理](../../plugins/auth/README.md#json-应用的-totp-管理)。
 
@@ -343,9 +368,11 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' -H 'content-type: 
 curl --silent --output /dev/null --write-out '%{http_code}\n' -H 'content-type: application/json' -d '{"username":"alice","password":"wrong horse battery"}' http://127.0.0.1:8080/login
 TOKEN=$(curl --fail --silent -H 'content-type: application/json' -d '{"username":"ALICE","password":"correct horse battery"}' http://127.0.0.1:8080/login | grep -o '"token":"[^"]*"' | cut -d '"' -f 4)
 curl --fail --silent -H "authorization: Bearer $TOKEN" http://127.0.0.1:8080/me
+curl --silent --output /dev/null --write-out '%{http_code}\n' -X POST -H "authorization: Bearer $TOKEN" http://127.0.0.1:8080/logout
+curl --silent --output /dev/null --write-out '%{http_code}\n' -H "authorization: Bearer $TOKEN" http://127.0.0.1:8080/me
 ```
 
-预期输出，依次是注册成功、只差大小写的重复用户名、过短的密码、错误密码，最后用正确密码登录后读到规整成小写的用户名：
+预期输出，依次是注册成功、只差大小写的重复用户名、过短的密码、错误密码，用正确密码登录后读到规整成小写的用户名，最后退出登录，同一个 token 再读 `/me` 得到 401：
 
 ```text output
 200
@@ -353,13 +380,15 @@ curl --fail --silent -H "authorization: Bearer $TOKEN" http://127.0.0.1:8080/me
 422
 401
 alice
+200
+401
 ```
 
 用户名做 NFKC 规整、转小写并去掉首尾空白后存储与比较：只差大小写或全角半角的名字是同一个账户，只差重音的是两个账户；为空、超过 191 个字符或含控制字符时 422 `username_invalid`。密码至少 12 个字符（`MIN_PASSWORD_CHARS`），过短 422 `password_too_short`。
 
 登录的用户名不存在、密码错误与账户停用都返回 401 `invalid_credentials`。尝试另按用户名加来源地址计 `LOGIN_QUOTA`，每分钟补 5 次、最多连续 5 次，超出 429 `rate_limited`，登录成功清零，与 `security.toml` 的分档叠加。一个地址连错锁不住账户，用户换个地址照常登录；不存在的用户名在每个地址共用一份这样的额度，账户维度的计数与剩余风险见 [auth README 的 SeaORM 账户表](../../plugins/auth/README.md#seaorm-账户表)。
 
-用户忘记密码或丢了验证器时，运维用 `./app auth user password <username>` 与 `./app auth totp reset <username>` 恢复，见 [运维命令](09-commands.md#内建命令)；测试里造账户与改密、TOTP 的其余细节见 [auth README 的 SeaORM 账户表](../../plugins/auth/README.md#seaorm-账户表)。
+用户忘记密码或丢了验证器时，运维用 `./app auth user password <username>` 与 `./app auth totp reset <username>` 恢复；关了注册入口时用 `./app auth user create <username>` 建账户，见 [运维命令](09-commands.md#内建命令)；测试里造账户与改密、TOTP 的其余细节见 [auth README 的 SeaORM 账户表](../../plugins/auth/README.md#seaorm-账户表)。
 
 ## 参考
 

@@ -83,12 +83,11 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxAuth for C {
             )
             .with_code("state_missing")
         })?;
-        let sessions = self.auth_sessions()?;
         Ok(SeaOrmAccounts::new(
             table,
             self.passwords()?,
             limiter(ctx)?,
-            sessions.guard().as_str(),
+            self.auth_sessions()?,
         )
         .with_source(ctx.client_ip()))
     }

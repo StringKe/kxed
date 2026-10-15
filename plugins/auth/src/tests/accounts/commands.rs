@@ -1,4 +1,4 @@
-//! `auth user` 与 `auth totp` 命令经分发器的同一次序（先 `check` 再命令体）作用于账户表；`auth user password` 读 stdin，由 `prompt_password` 的单测覆盖读法。
+//! `auth user` 与 `auth totp` 命令经分发器的同一次序（先 `check` 再命令体）作用于账户表；`auth user create` 与 `auth user password` 的命令体读 stdin，这里只跑前者的 `check`，读法由 `prompt_password` 的单测覆盖读法。
 
 use super::{accounts, password, unique};
 use crate::{
@@ -10,7 +10,7 @@ use kxed_core::testing::RunningPluginHarness;
 use kxed_core::{AppCtx, AppErr, ExposeSecret};
 use serde_json::json;
 
-async fn run(ctx: &AppCtx, path: &[&str], args: &ParsedArgs) -> Result<Output, AppErr> {
+pub(super) async fn run(ctx: &AppCtx, path: &[&str], args: &ParsedArgs) -> Result<Output, AppErr> {
     let decl = command_decls()
         .into_iter()
         .find(|decl| decl.path == path)
@@ -20,7 +20,7 @@ async fn run(ctx: &AppCtx, path: &[&str], args: &ParsedArgs) -> Result<Output, A
     (decl.run)(parsed, ctx.clone()).await
 }
 
-fn username(name: &str) -> ParsedArgs {
+pub(super) fn username(name: &str) -> ParsedArgs {
     let mut args = ParsedArgs::new();
     args.push("username", name);
     args
@@ -104,4 +104,17 @@ pub(super) async fn contract(running: &RunningPluginHarness) {
         accounts.login(&frank, password()).await.unwrap(),
         AccountLogin::Authenticated(_)
     ));
+
+    let taken = run(
+        &ctx,
+        &["auth", "user", "create"],
+        &username(&frank.to_uppercase()),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(
+        (taken.status().as_u16(), taken.code()),
+        (409, Some("username_taken")),
+        "a taken username is refused before the password prompt"
+    );
 }

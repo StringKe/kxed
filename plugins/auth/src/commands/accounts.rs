@@ -44,6 +44,48 @@ async fn require_user(ctx: &AppCtx, username: &str) -> Result<users::Model, AppE
         })
 }
 
+/// 关闭注册入口的应用由运维建第一个账户；用户名占用在提示密码之前报出。
+#[derive(Command)]
+#[command(
+    name = "auth user create",
+    plugin = AuthPlugin,
+    about = "Create an account; the password is prompted on a terminal, otherwise read from the first line of stdin",
+    long_about = "On a terminal the password is prompted for twice without echo; the prompt states the minimum length. In a script, redirect it from a file or a password manager: app auth user create alice < password.txt. Do not echo a literal password; it would stay in the shell history."
+)]
+struct UserCreate {
+    #[arg(help = "Login username")]
+    username: String,
+}
+
+impl Command for UserCreate {
+    async fn check(&self, ctx: &AppCtx) -> Result<(), AppErr> {
+        if accounts(ctx)?
+            .find_by_username(&self.username)
+            .await?
+            .is_some()
+        {
+            return Err(
+                AppErr::new(StatusCode::CONFLICT, "username is already taken")
+                    .with_code("username_taken"),
+            );
+        }
+        Ok(())
+    }
+
+    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
+        let password = prompt_password(MIN_PASSWORD_CHARS).await?;
+        let principal = accounts(ctx)?.register(&self.username, password).await?;
+        let user = accounts(ctx)?
+            .find(&principal.subject)
+            .await?
+            .ok_or_else(|| AppErr::internal("the created account is gone"))?;
+        Ok(Record::new()
+            .field("user", user.id)
+            .field("username", user.username)
+            .into())
+    }
+}
+
 /// 原密码作废后无法撤回，所以是 `destructive`：终端上先确认再提示新密码，管道下新密码占用 stdin，要带 `--force`。
 #[derive(Command)]
 #[command(
@@ -176,6 +218,35 @@ impl Command for UserEnable {
     }
 }
 
+/// 账户行、恢复码与认证记录一起删掉，无法撤回，所以是 `destructive`。
+#[derive(Command)]
+#[command(
+    name = "auth user delete",
+    destructive,
+    plugin = AuthPlugin,
+    about = "Delete an account with its recovery codes and end its tokens and sessions; the username can be registered again",
+    long_about = "Rows of your own tables that reference the account id are not touched; delete them in the same maintenance window."
+)]
+struct UserDelete {
+    #[arg(help = "Login username")]
+    username: String,
+}
+
+impl Command for UserDelete {
+    async fn check(&self, ctx: &AppCtx) -> Result<(), AppErr> {
+        require_user(ctx, &self.username).await.map(drop)
+    }
+
+    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
+        let user = require_user(ctx, &self.username).await?;
+        let deleted = accounts(ctx)?.delete(&user.id.to_string()).await?;
+        Ok(Record::new()
+            .field("user", user.id)
+            .field("deleted", deleted)
+            .into())
+    }
+}
+
 async fn set_disabled(ctx: &AppCtx, username: &str, disabled: bool) -> Result<Output, AppErr> {
     let user = require_user(ctx, username).await?;
     accounts(ctx)?
@@ -212,6 +283,26 @@ impl Command for TotpReset {
         Ok(Record::new()
             .field("user", user.id)
             .field("reset", reset)
+            .into())
+    }
+}
+
+/// 只改写密文、不改变任何账户能否登录，可重复执行，所以不是 `destructive`。
+#[derive(Command)]
+#[command(
+    name = "auth totp rekey",
+    plugin = AuthPlugin,
+    about = "Re-encrypt stored TOTP secrets under the current app.key after a key rotation",
+    long_about = "Run it after every process has restarted with the new app.key and still has the old key in app.previous_keys. Secrets only an old key could open are re-encrypted under the current key; running it again changes nothing. Once it reports unreadable 0, no stored secret depends on the old key and the old key can be removed. Accounts counted as unreadable could not be opened by any configured key; reset them with auth totp reset."
+)]
+struct TotpRekey;
+
+impl Command for TotpRekey {
+    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
+        let report = accounts(ctx)?.rekey_totp().await?;
+        Ok(Record::new()
+            .field("resealed", report.resealed)
+            .field("unreadable", report.unreadable)
             .into())
     }
 }

@@ -147,11 +147,11 @@ Create `config/database.toml`; the accounts live in this database:
 url = "sqlite://accounts.sqlite?mode=rwc"
 ```
 
-Create `config/auth.toml`; the book list and the document stay public and only `/me` requires sign-in:
+Create `config/auth.toml`; the book list and the document stay public and only `/me` and `/logout` require sign-in:
 
 ```toml
 default_policy = "anonymous"
-required_paths = ["/me"]
+required_paths = ["/me", "/logout"]
 ```
 
 `/login` and `/register` need no identity and are rate limited by source: each source regains 5 attempts per minute, at most 5 in a row. Tiers match the longest prefix, so the second step `/login/two-factor` also falls under the `/login` tier, and a complete sign-in of a user with TOTP uses 2 attempts; give `/login/two-factor` its own tier to count it separately. Create `config/security.toml`:
@@ -260,6 +260,28 @@ pub(crate) async fn confirm_totp(ctx: AppCtx, Json(form): Json<EnableTotp>) -> R
     let codes = ctx.totp_setup()?.confirm(&ctx.accounts()?, &identity, &form.setup, &form.code).await?;
     Ok(Json(codes))
 }
+
+pub(crate) async fn recovery_codes(ctx: AppCtx) -> Result<Json<Vec<String>>, AppErr> {
+    let identity = ctx.require_identity().await?;
+    Ok(Json(ctx.totp_setup()?.regenerate_recovery_codes(&ctx.accounts()?, &identity).await?))
+}
+
+pub(crate) async fn disable_totp(ctx: AppCtx) -> Result<(), AppErr> {
+    let identity = ctx.require_identity().await?;
+    ctx.totp_setup()?.disable(&ctx.accounts()?, &identity).await
+}
+
+pub(crate) async fn logout(ctx: AppCtx) -> Result<(), AppErr> {
+    let identity = ctx.require_identity().await?;
+    ctx.auth_sessions()?.revoke_current(&identity).await?;
+    Ok(())
+}
+
+pub(crate) async fn delete_me(ctx: AppCtx) -> Result<(), AppErr> {
+    let identity = ctx.require_identity().await?;
+    ctx.accounts()?.delete(identity.subject()).await?;
+    Ok(())
+}
 ```
 
 The complete `src/main.rs` is:
@@ -305,11 +327,14 @@ async fn main() -> kxed::Result<()> {
                 .route("/register", post(accounts::register))
                 .route("/login", post(accounts::login))
                 .route("/login/two-factor", post(accounts::two_factor))
+                .route("/logout", post(accounts::logout))
                 .route("/me", get(accounts::me))
+                .route("/me", delete(accounts::delete_me).layer(confirmed))
                 .route("/me/confirm-password", post(accounts::confirm_password))
                 .route("/me/password", put(accounts::change_password).layer(confirmed))
-                .route("/me/two-factor", post(accounts::begin_totp).layer(confirmed))
-                .route("/me/two-factor/confirm", post(accounts::confirm_totp).layer(confirmed));
+                .route("/me/two-factor", post(accounts::begin_totp).delete(accounts::disable_totp).layer(confirmed))
+                .route("/me/two-factor/confirm", post(accounts::confirm_totp).layer(confirmed))
+                .route("/me/two-factor/recovery-codes", post(accounts::recovery_codes).layer(confirmed));
         })
         .run()
         .await
@@ -318,7 +343,7 @@ async fn main() -> kxed::Result<()> {
 
 At startup `with_accounts()` creates `kxed_users` and the recovery code table; handlers take the accounts table with `ctx.accounts()?`, and every authentication checks the account: after a password change or a disable, old tokens stop working. Add `accounts.sqlite` and its `-wal` and `-shm` files to `.gitignore`.
 
-Password changes and TOTP management run like this: `POST /me/confirm-password` returns a confirmation token, then `PUT /me/password` with the `x-password-confirmation` header returns a new token. To enable TOTP, `POST /me/two-factor` returns the QR code data and `POST /me/two-factor/confirm` takes the first code of the authenticator app; after that sign-in returns `two_factor`, and the second step calls `/login/two-factor`.
+Password changes and TOTP management run like this: `POST /me/confirm-password` returns a confirmation token, then `PUT /me/password` with the `x-password-confirmation` header returns a new token. To enable TOTP, `POST /me/two-factor` returns the QR code data and `POST /me/two-factor/confirm` takes the first code of the authenticator app; after that sign-in returns `two_factor`, and the second step calls `/login/two-factor`. `POST /logout` revokes only the current token; deleting the account, turning TOTP off and replacing the recovery codes need a confirmation token first as well.
 
 Why a password change needs a confirmation token first and how long it lasts are in [Password confirmation and two-factor setup](13-auth.md#password-confirmation-and-two-factor-setup); the challenge lifetime and when it becomes invalid are in [JSON 两步登录 in the auth README](../../../plugins/auth/README.md#json-两步登录); disabling TOTP and regenerating recovery codes are in [JSON 应用的 TOTP 管理 in the auth README](../../../plugins/auth/README.md#json-应用的-totp-管理).
 
@@ -343,9 +368,11 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' -H 'content-type: 
 curl --silent --output /dev/null --write-out '%{http_code}\n' -H 'content-type: application/json' -d '{"username":"alice","password":"wrong horse battery"}' http://127.0.0.1:8080/login
 TOKEN=$(curl --fail --silent -H 'content-type: application/json' -d '{"username":"ALICE","password":"correct horse battery"}' http://127.0.0.1:8080/login | grep -o '"token":"[^"]*"' | cut -d '"' -f 4)
 curl --fail --silent -H "authorization: Bearer $TOKEN" http://127.0.0.1:8080/me
+curl --silent --output /dev/null --write-out '%{http_code}\n' -X POST -H "authorization: Bearer $TOKEN" http://127.0.0.1:8080/logout
+curl --silent --output /dev/null --write-out '%{http_code}\n' -H "authorization: Bearer $TOKEN" http://127.0.0.1:8080/me
 ```
 
-Expected output: a successful registration, a duplicate username that differs only in case, a short password, a wrong password, and finally the username, normalized to lowercase, read after signing in with the right password:
+Expected output: a successful registration, a duplicate username that differs only in case, a short password, a wrong password, the username, normalized to lowercase, read after signing in with the right password, and finally a sign-out after which the same token gets 401 on `/me`:
 
 ```text output
 200
@@ -353,13 +380,15 @@ Expected output: a successful registration, a duplicate username that differs on
 422
 401
 alice
+200
+401
 ```
 
 Usernames are NFKC-normalized, lowercased and trimmed before they are stored and compared: names that differ only in case or in full-width and half-width forms are one account, names that differ in accents are two; an empty one, one longer than 191 characters or one with control characters returns 422 `username_invalid`. Passwords need at least 12 characters (`MIN_PASSWORD_CHARS`); a shorter one returns 422 `password_too_short`.
 
 On sign-in an unknown username, a wrong password and a disabled account all return 401 `invalid_credentials`. Attempts are also counted per username and source address under `LOGIN_QUOTA`, which regains 5 attempts per minute with at most 5 in a row, returns 429 `rate_limited` beyond that and resets on a successful sign-in, on top of the tiers in `security.toml`. Mistakes from one address do not lock the account: the user can still sign in from another address. Attempts on unknown usernames share one such quota per address; the account-wide count and the remaining risks are in [SeaORM 账户表 in the auth README](../../../plugins/auth/README.md#seaorm-账户表).
 
-When a user forgets the password or loses the authenticator, an operator recovers the account with `./app auth user password <username>` and `./app auth totp reset <username>`, see [commands](09-commands.md#built-in-commands); creating accounts in tests and the remaining details of password changes and TOTP are in [SeaORM 账户表 in the auth README](../../../plugins/auth/README.md#seaorm-账户表).
+When a user forgets the password or loses the authenticator, an operator recovers the account with `./app auth user password <username>` and `./app auth totp reset <username>`; with registration closed, `./app auth user create <username>` creates an account, see [commands](09-commands.md#built-in-commands); creating accounts in tests and the remaining details of password changes and TOTP are in [SeaORM 账户表 in the auth README](../../../plugins/auth/README.md#seaorm-账户表).
 
 ## Reference
 

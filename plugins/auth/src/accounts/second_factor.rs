@@ -35,6 +35,23 @@ async fn replace_codes<C: ConnectionTrait>(
     Ok(())
 }
 
+impl SeaOrmAccounts {
+    /// 本人通过第二因素（TOTP 码或恢复码）时把旧 key 加密的密钥换成当前 key；写回失败不影响这次登录，下次通过或 `auth totp rekey` 时再写。
+    async fn reseal_after_login(&self, id: i64) {
+        let written = match self.find(&id.to_string()).await {
+            Ok(Some(users::Model {
+                totp_secret: Some(sealed),
+                ..
+            })) => self.reseal_row(id, &sealed).await,
+            Ok(_) => Ok(0),
+            Err(error) => Err(error),
+        };
+        if let Err(error) = written {
+            tracing::warn!(%error, "totp secret re-encryption is deferred to the next sign-in");
+        }
+    }
+}
+
 impl SecondFactorAccounts for SeaOrmAccounts {
     async fn security_stamp(&self, subject: &str) -> Result<Option<String>, AuthError> {
         Ok(self
@@ -71,7 +88,11 @@ impl SecondFactorAccounts for SeaOrmAccounts {
             .exec(self.db())
             .await
             .map_err(unavailable)?;
-        Ok(advanced.rows_affected == 1)
+        if advanced.rows_affected != 1 {
+            return Ok(false);
+        }
+        self.reseal_after_login(id).await;
+        Ok(true)
     }
 
     /// 按 id 删除，只有删到那一行的请求得到 `true`，同一个码并发提交只成立一次；停用 TOTP 后恢复码一律不认。
@@ -98,7 +119,11 @@ impl SecondFactorAccounts for SeaOrmAccounts {
             .exec(self.db())
             .await
             .map_err(unavailable)?;
-        Ok(removed.rows_affected == 1)
+        if removed.rows_affected != 1 {
+            return Ok(false);
+        }
+        self.reseal_after_login(user.id).await;
+        Ok(true)
     }
 }
 

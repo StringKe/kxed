@@ -5,19 +5,21 @@ mod admin;
 mod entity;
 mod limits;
 mod login;
+mod rekey;
 mod schema;
 mod second_factor;
 
 pub use entity::{user_recovery_codes, users};
 pub use limits::{ACCOUNT_LOGIN_QUOTA, LOGIN_QUOTA};
 pub use login::{AccountLogin, MIN_PASSWORD_CHARS};
+pub use rekey::TotpRekey;
 #[cfg(test)]
 pub(crate) use schema::drop_tables;
 
 use crate::stateful::store::db_error_cause;
 use crate::{
-    AuthError, AuthGuard, AuthPlugin, AuthSessionValidator, PasswordVerifier, StoredAuthSession,
-    UnavailableCause,
+    AuthError, AuthGuard, AuthPlugin, AuthSessionValidator, AuthSessions, PasswordVerifier,
+    StoredAuthSession, UnavailableCause,
 };
 use kxed_core::crypto::{AppConfig, Crypto};
 use kxed_core::plugin::{PluginError, PluginResult, PluginRun, ProcessLocalProbe};
@@ -35,14 +37,17 @@ pub struct SeaOrmAccounts {
     table: Arc<AccountTable>,
     passwords: Arc<PasswordVerifier>,
     limiter: RateLimiter,
+    sessions: Arc<AuthSessions>,
     guard: String,
     source: Option<IpAddr>,
 }
 
 /// start 时建好并发布的连接与 TOTP 密钥加密；校验认证记录只用它。
+/// `current` 只含 `app.key`，它解不开而 `crypto` 解得开的密文要按当前 key 重新加密。
 pub(crate) struct AccountTable {
     db: DatabaseConnection,
     crypto: Crypto,
+    current: Crypto,
 }
 
 impl SeaOrmAccounts {
@@ -50,13 +55,15 @@ impl SeaOrmAccounts {
         table: Arc<AccountTable>,
         passwords: Arc<PasswordVerifier>,
         limiter: RateLimiter,
-        guard: &str,
+        sessions: Arc<AuthSessions>,
     ) -> Self {
+        let guard = sessions.guard().as_str().to_owned();
         Self {
             table,
             passwords,
             limiter,
-            guard: guard.to_owned(),
+            sessions,
+            guard,
             source: None,
         }
     }
@@ -93,19 +100,33 @@ impl SeaOrmAccounts {
     }
 
     pub(crate) fn open(&self, id: i64, sealed: &str) -> Result<String, AuthError> {
-        let corrupt = |reason: &dyn std::fmt::Display| {
-            AuthError::unavailable_by(UnavailableCause::StoreCorrupt, reason)
-        };
-        let (owner, secret): (i64, String) = self
-            .table
-            .crypto
-            .decrypt_json(sealed)
-            .map_err(|error| corrupt(&error))?;
-        if owner != id {
-            return Err(corrupt(&"totp secret belongs to another account"));
-        }
-        Ok(secret)
+        opened_by(&self.table.crypto, id, sealed)
+            .map_err(|reason| AuthError::unavailable_by(UnavailableCause::StoreCorrupt, reason))
     }
+
+    /// 已配置的 key 都解不开时为 `false`；只做判定，不计存储损坏。
+    pub(crate) fn readable(&self, id: i64, sealed: &str) -> bool {
+        opened_by(&self.table.crypto, id, sealed).is_ok()
+    }
+
+    /// 只有 `app.previous_keys` 里的旧 key 解得开时返回按当前 key 重新加密的密文；已是当前 key 返回 `None`。
+    pub(crate) fn reseal(&self, id: i64, sealed: &str) -> Result<Option<String>, AuthError> {
+        if opened_by(&self.table.current, id, sealed).is_ok() {
+            return Ok(None);
+        }
+        let secret = self.open(id, sealed)?;
+        self.seal(id, &secret).map(Some)
+    }
+}
+
+fn opened_by(crypto: &Crypto, id: i64, sealed: &str) -> Result<String, String> {
+    let (owner, secret): (i64, String) = crypto
+        .decrypt_json(sealed)
+        .map_err(|error| error.to_string())?;
+    if owner != id {
+        return Err("totp secret belongs to another account".to_owned());
+    }
+    Ok(secret)
 }
 
 impl AccountTable {
@@ -156,12 +177,17 @@ pub(crate) fn require_app_key(default: &AuthGuard, probe: &ProcessLocalProbe) ->
     Ok(())
 }
 
-fn crypto_of(app: &AppConfig) -> PluginResult<Crypto> {
+/// 返回全部 key 与只含当前 key 的两份 `Crypto`。
+fn crypto_of(app: &AppConfig) -> PluginResult<(Crypto, Crypto)> {
     let mut keys = app.keys().cloned();
     let current = keys
         .next()
         .ok_or_else(|| PluginError::config(APP_KEY_MISSING))?;
-    Ok(keys.fold(Crypto::new(current), Crypto::with_previous))
+    let only_current = Crypto::new(current.clone());
+    Ok((
+        keys.fold(Crypto::new(current), Crypto::with_previous),
+        only_current,
+    ))
 }
 
 /// `with_accounts` 的 validator：start 填入账户表，认证总在 start 之后，未填入按存储不可用处理。
@@ -171,13 +197,14 @@ pub(crate) struct AccountSlot(Arc<OnceLock<Arc<AccountTable>>>);
 impl AccountSlot {
     pub(crate) async fn install(&self, ctx: &PluginRun) -> PluginResult {
         let database = ctx.require_state::<DatabaseConnection>()?;
-        let crypto = crypto_of(&*ctx.config::<AppConfig>()?)?;
+        let (crypto, current) = crypto_of(&*ctx.config::<AppConfig>()?)?;
         SeaOrmAccounts::migrate(&database)
             .await
             .map_err(|error| PluginError::context("account table migration", error))?;
         let table = ctx.provide(AccountTable {
             db: (*database).clone(),
             crypto,
+            current,
         })?;
         self.0
             .set(table)

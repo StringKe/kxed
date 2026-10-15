@@ -294,6 +294,7 @@
 ### 新增
 
 - `with_accounts()` 的账户有了运维恢复入口：`auth user show/list/password/disable/enable` 与 `auth totp reset`，与 `fly user`、`fly totp` 同形，重置密码、停用与清除第二因素是破坏性命令并换安全戳；`SeaOrmAccounts` 新增 `find_by_username`、`list` 与 `reset_totp`。测试用 `TestApp::create_account(username, password)` 造带安全戳的账户交给 `acting_as`。命令读密码与密钥的提示移到 `kxed::command::prompt_password` 与 `prompt_secret`，应用自建账户表的命令可以直接用。见 [运维命令](docs/guide/09-commands.md#内建命令) 与 [testing README](crates/kxed/src/testing/README.md#以用户身份发请求)。
+- `with_accounts()` 的账户可以删除与由运维新建：`SeaOrmAccounts::delete(subject)` 在一个事务里删账户行与恢复码，再撤销这个账户的全部认证记录，用户名随即可以重新注册；命令 `auth user delete`（破坏性）与 `auth user create`（关了注册入口的应用用它建第一个账户，用户名占用在提示密码之前报出）。JSON API 教程补上 `POST /logout`、`DELETE /me`、`DELETE /me/two-factor` 与重新生成恢复码的路由。见 [运维命令](docs/guide/09-commands.md#内建命令) 与 [JSON API 的用户账户与登录](docs/guide/19-api.md#用户账户与登录)。
 - kxed-plugin-auth 新增 SeaORM 账户表：`AuthPlugin::new().with_accounts()` 在 `SeaOrmPlugin` 的库上建认证记录表、`kxed_users` 与 `kxed_user_recovery_codes`，发布 `SeaOrmAccounts` 并用它作缺省 guard 的账户 validator。`register`、`login`（返回 `AccountLogin::Authenticated` 或 `TwoFactor`）、`change_password` 与 `set_disabled`，改密与停用换安全戳；它同时实现 `SecondFactorAccounts` 与 `TotpAccounts`，TOTP 密钥用 `app.key` 加密并绑定账户 id。不用 Fly 的 JSON 应用不必再自写用户表与第二因素持久化。见 [SeaORM 账户表](plugins/auth/README.md#seaorm-账户表) 与 [JSON API 的用户账户与登录](docs/guide/19-api.md#用户账户与登录)。
 - SPEC 1.1 能力边界补上 Host 白名单、依赖自检命令、慢请求与请求调试面板、软删除定期清理、按名字批量取消 Task、积压阈值命令、Accept 协商、动态 ETag、HTTPS 跳转、服务端订阅 topic、加密列、读写分离、Task 的 snooze、批量提交与业务检查点、逐次退避与 Cron 便捷构造、缓存过期后先返回旧值、会话锁、附件模型、Livecell 直传、Fly 的全局搜索、通知中心、账户管理页与回收站、交互式控制台的「不做」结论与替代写法；`docs/AUDIT.md` 新增 [定期清理软删除行](docs/AUDIT.md#定期清理软删除行)。
 
@@ -726,6 +727,8 @@
 
 ### 修复
 
+- `with_accounts()` 账户表的 TOTP 密钥直接用 `app.key` 加密，却没有重新加密的入口：照 crypto 的轮换步骤删掉旧 key 后，启用了 TOTP 的账户在登录第二步一律 503，只能逐个 `auth totp reset`。现在本人通过第二因素时密钥按当前 key 写回，新增 `auth totp rekey`（`SeaOrmAccounts::rekey_totp`，返回 `TotpRekey`）把其余账户一并重新加密，输出 `unreadable 0` 后再删旧 key。见 [crypto 的轮换](crates/core/src/crypto/README.md#轮换)。
+- 部署文档的备份范围表补上 `with_accounts()` 的 `kxed_users`、`kxed_user_recovery_codes` 与 `NotifyPlugin` 的三张表。见 [备份范围](deploy/README.md#备份范围)。
 - Auth 记录表、`SeaOrmAccounts` 账户表与 Session 表的启动建表：每次启动都执行 `CREATE ... IF NOT EXISTS`，PostgreSQL 上建索引先拿表锁，遇到持有写锁的长事务时 start 一直排队，排在它后面的登录与 session 写入一起停住。现在与 Search 同步表共用 `kxed_plugin_seaorm::schema_current` 先只读目录，结构完整时不执行 DDL；缺结构时 PostgreSQL 经 `lock_for_ddl` 在带 5s `lock_timeout` 的事务里建，超时则启动失败。见 [SeaORM plugin](plugins/seaorm/README.md)。
 - 持久 Task：drain 开始时仍在途的领取在答复到达后交还租约，`drain_for` 却可能在交还写入之前就返回 Ok，紧接着停机或检查存储会看到仍被持有的记录，要等一个租期才被接管。现在交还完成前计入在途，`drain_for` 返回时这些租约已经交还。由 `task-sql` 轮次的 TiDB 运行发现。
 - SQL 连接池：数据库停机又恢复之后进程停机，关池要等 `min_connections` 维护在后台的建连退避（最长 60 s）跑完，`SeaOrmPlugin` 的 shutdown 以 `database close timed out` 失败、进程以 1 退出。sqlx-core 副本让建连与退避随关池立即放弃，SeaORM、认证、session 与 Task 的 SQL 存储共用这个修正，见 [third_party](third_party/README.md#关池等-min_connections-维护的建连重试跑完)；`database close timed out` 的 warn 增加 `pool` 与 `in_use` 字段。由 `db-outage` 的 fly-tenant 格子在 PostgreSQL stop 之后发现。
