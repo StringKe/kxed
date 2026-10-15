@@ -48,7 +48,7 @@ impl GuardStore {
             #[cfg(feature = "storage-sql")]
             Self::Accounts(slot) => {
                 let store = database_store(ctx, guard, actor_id).await?;
-                slot.install(ctx).await?;
+                slot.install(ctx, guard).await?;
                 Ok(store)
             }
         }

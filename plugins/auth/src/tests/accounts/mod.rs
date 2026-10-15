@@ -75,7 +75,7 @@ async fn contract(url: &str) {
     let database = running.require_state::<DatabaseConnection>().unwrap();
     second_factor::contract(&accounts(&running), &database, &alice, changed).await;
     login::contract(&running, &database).await;
-    commands::contract(&running).await;
+    commands::contract(&running, url).await;
     delete::contract(&running, &database).await;
     crate::accounts::drop_tables(&database).await.unwrap();
     running.shutdown().await.unwrap();
@@ -218,7 +218,11 @@ async fn sqlite_a_full_login_table_refuses_new_sources() {
 async fn shared_database_accounts_contract() {
     let url =
         std::env::var("KXED_AUTH_TEST_DATABASE_URL").expect("set KXED_AUTH_TEST_DATABASE_URL");
+    if let Ok(user) = std::env::var(commands::PASSWORD_CHILD) {
+        return commands::reset_password_from_stdin(&url, &user).await;
+    }
     migrate_skips_ddl_while_a_writer_holds_the_table(&url).await;
+    blocked_migration_fails_closed(&url).await;
     migrate_converts_a_non_binary_username_column(&url).await;
     contract(&url).await;
 }
@@ -266,5 +270,45 @@ async fn migrate_skips_ddl_while_a_writer_holds_the_table(url: &str) {
     let migrated = tokio::time::timeout(limit, SeaOrmAccounts::migrate(&database)).await;
     assert!(matches!(migrated, Ok(Ok(()))), "{migrated:?}");
     writer.rollback().await.unwrap();
+    database.close().await.unwrap();
+}
+
+/// PostgreSQL 上缺索引时 migrate 要执行 DDL：写事务持锁时它在 `lock_timeout` 后失败而不是排队，锁释放后再次迁移补齐。
+async fn blocked_migration_fails_closed(url: &str) {
+    use sea_orm::{ConnectionTrait, DbBackend, Statement, TransactionTrait};
+    let database = sea_orm::Database::connect(url).await.unwrap();
+    if database.get_database_backend() != DbBackend::Postgres {
+        return database.close().await.unwrap();
+    }
+    SeaOrmAccounts::migrate(&database).await.unwrap();
+    let index = |sql: &str| Statement::from_string(DbBackend::Postgres, sql);
+    let found = "SELECT indexname FROM pg_indexes WHERE schemaname = current_schema() \
+                 AND tablename = 'kxed_user_recovery_codes' AND indexname <> 'kxed_user_recovery_codes_pkey'";
+    let name: String = database
+        .query_one_raw(index(found))
+        .await
+        .unwrap()
+        .expect("the recovery code table has a secondary index")
+        .try_get_by_index(0)
+        .unwrap();
+    database
+        .execute_unprepared(&format!("DROP INDEX \"{name}\""))
+        .await
+        .unwrap();
+    let writer = database.begin().await.unwrap();
+    writer
+        .execute_unprepared("UPDATE kxed_user_recovery_codes SET code_hash = code_hash WHERE 1 = 0")
+        .await
+        .unwrap();
+    let limit = kxed_core::testing::EVENT_LIMIT;
+    let migrated = tokio::time::timeout(limit, SeaOrmAccounts::migrate(&database))
+        .await
+        .expect("the migration must not wait for writers indefinitely");
+    assert!(migrated.is_err(), "{migrated:?}");
+    writer.rollback().await.unwrap();
+    SeaOrmAccounts::migrate(&database).await.unwrap();
+    let restored = format!("SELECT to_regclass('\"{name}\"') IS NOT NULL");
+    let row = database.query_one_raw(index(&restored)).await.unwrap();
+    assert!(row.unwrap().try_get_by_index::<bool>(0).unwrap());
     database.close().await.unwrap();
 }

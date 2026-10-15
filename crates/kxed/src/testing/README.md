@@ -34,13 +34,15 @@ app.post_json("/orders", &json!({ "name": "lamp" }))
 
 ## 以用户身份发请求
 
-`app.client()` 是匿名客户端，与 `TestApp` 上直接发的请求共用连接池。四种客户端都是 `TestClient`，请求写法与 `TestApp` 相同。
+`app.client()` 是匿名客户端，与 `TestApp` 上直接发的请求共用连接池。下表前四种构造返回的都是 `TestClient`，请求写法与 `TestApp` 相同；`create_account` 造出交给 `acting_as` 的 principal。
 
 | 构造 | 认证方式 | 需要的 feature |
 | --- | --- | --- |
 | `app.acting_as(principal).await` | 在默认 guard 上签发真实 token | `auth` |
-| `app.acting_as_on(guard, principal).await` | 在指定 guard 上签发真实 token | `auth` || `app.with_token(token)` | 每个请求带 `Authorization: Bearer <token>` | 无 |
+| `app.acting_as_on(guard, principal).await` | 在指定 guard 上签发真实 token | `auth` |
+| `app.with_token(token)` | 每个请求带 `Authorization: Bearer <token>` | 无 |
 | `app.session_client()` | 保存响应设置的 cookie，每个请求带同源 `Origin` | 无 |
+| `app.create_account(username, password).await` | 在 `with_accounts()` 账户表注册账户，返回带安全戳的 principal | `auth` 加任一 `seaorm-*` |
 
 `acting_as` 经 `AuthSessions::issue_token` 签发，撤销、账户停用与过期对它照常生效。账户 validator 拒绝、没有注册 `AuthPlugin` 或默认 guard 没有认证记录存储时 panic；要断言签发被拒，直接调用 `AuthSessions::issue_token`。`AuthPrincipal` 的 subject 要能按 `audit.actor_id_type` 解析，缺省类型下写数字，例如 `AuthPrincipal::new("7")`。
 

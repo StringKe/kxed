@@ -80,14 +80,15 @@ impl SecondFactorAccounts for SeaOrmAccounts {
         let Some(id) = user_id(subject) else {
             return Ok(false);
         };
-        let advanced = users::Entity::update_many()
+        let advance = users::Entity::update_many()
             .col_expr(users::Column::TotpLastStep, Expr::val(step))
             .filter(users::Column::Id.eq(id))
             .filter(users::Column::TotpSecret.is_not_null())
             .filter(users::Column::TotpLastStep.lt(step))
-            .exec(self.db())
-            .await
-            .map_err(unavailable)?;
+            .exec(self.db());
+        let advanced = self
+            .bounded(async { advance.await.map_err(unavailable) })
+            .await?;
         if advanced.rows_affected != 1 {
             return Ok(false);
         }
@@ -103,22 +104,24 @@ impl SecondFactorAccounts for SeaOrmAccounts {
         if user.totp_secret.is_none() {
             return Ok(false);
         }
-        let rows = user_recovery_codes::Entity::find()
+        let query = user_recovery_codes::Entity::find()
             .filter(user_recovery_codes::Column::UserId.eq(user.id))
-            .all(self.db())
-            .await
-            .map_err(unavailable)?;
+            .all(self.db());
+        let rows = self
+            .bounded(async { query.await.map_err(unavailable) })
+            .await?;
         let Some(matched) = rows
             .into_iter()
             .find(|row| verify_recovery_code(code, &row.code_hash))
         else {
             return Ok(false);
         };
-        let removed = user_recovery_codes::Entity::delete_many()
+        let remove = user_recovery_codes::Entity::delete_many()
             .filter(user_recovery_codes::Column::Id.eq(matched.id))
-            .exec(self.db())
-            .await
-            .map_err(unavailable)?;
+            .exec(self.db());
+        let removed = self
+            .bounded(async { remove.await.map_err(unavailable) })
+            .await?;
         if removed.rows_affected != 1 {
             return Ok(false);
         }
@@ -140,37 +143,43 @@ impl TotpAccounts for SeaOrmAccounts {
             return Ok(false);
         };
         let sealed = self.seal(id, &secret.base32())?;
-        let transaction = begin_detached(self.db(), TransactionOptions::default()).await?;
-        let enabled = users::Entity::update_many()
-            .col_expr(users::Column::TotpSecret, Expr::val(sealed))
-            .col_expr(users::Column::TotpLastStep, Expr::val(step))
-            .filter(users::Column::Id.eq(id))
-            .filter(users::Column::TotpSecret.is_null())
-            .exec(&transaction)
-            .await
-            .map_err(unavailable)?;
-        if enabled.rows_affected != 1 {
-            return Ok(false);
-        }
-        replace_codes(&transaction, id, recovery_hashes).await?;
-        transaction.commit().await.map_err(unavailable)?;
-        Ok(true)
+        self.bounded(async {
+            let transaction = begin_detached(self.db(), TransactionOptions::default()).await?;
+            let enabled = users::Entity::update_many()
+                .col_expr(users::Column::TotpSecret, Expr::val(sealed))
+                .col_expr(users::Column::TotpLastStep, Expr::val(step))
+                .filter(users::Column::Id.eq(id))
+                .filter(users::Column::TotpSecret.is_null())
+                .exec(&transaction)
+                .await
+                .map_err(unavailable)?;
+            if enabled.rows_affected != 1 {
+                return Ok(false);
+            }
+            replace_codes(&transaction, id, recovery_hashes).await?;
+            transaction.commit().await.map_err(unavailable)?;
+            Ok::<_, AuthError>(true)
+        })
+        .await
     }
 
     async fn disable_totp(&self, subject: &str) -> Result<(), AuthError> {
         let Some(id) = user_id(subject) else {
             return Ok(());
         };
-        let transaction = begin_detached(self.db(), TransactionOptions::default()).await?;
-        users::Entity::update_many()
-            .col_expr(users::Column::TotpSecret, Expr::val(Option::<String>::None))
-            .col_expr(users::Column::TotpLastStep, Expr::val(0_i64))
-            .filter(users::Column::Id.eq(id))
-            .exec(&transaction)
-            .await
-            .map_err(unavailable)?;
-        replace_codes(&transaction, id, Vec::new()).await?;
-        transaction.commit().await.map_err(unavailable)
+        self.bounded(async {
+            let transaction = begin_detached(self.db(), TransactionOptions::default()).await?;
+            users::Entity::update_many()
+                .col_expr(users::Column::TotpSecret, Expr::val(Option::<String>::None))
+                .col_expr(users::Column::TotpLastStep, Expr::val(0_i64))
+                .filter(users::Column::Id.eq(id))
+                .exec(&transaction)
+                .await
+                .map_err(unavailable)?;
+            replace_codes(&transaction, id, Vec::new()).await?;
+            transaction.commit().await.map_err(unavailable)
+        })
+        .await
     }
 
     async fn replace_recovery_codes(
@@ -181,18 +190,21 @@ impl TotpAccounts for SeaOrmAccounts {
         let Some(id) = user_id(subject) else {
             return Ok(false);
         };
-        let transaction = begin_detached(self.db(), TransactionOptions::default()).await?;
-        let enabled = users::Entity::find_by_id(id)
-            .filter(users::Column::TotpSecret.is_not_null())
-            .one(&transaction)
-            .await
-            .map_err(unavailable)?
-            .is_some();
-        if !enabled {
-            return Ok(false);
-        }
-        replace_codes(&transaction, id, recovery_hashes).await?;
-        transaction.commit().await.map_err(unavailable)?;
-        Ok(true)
+        self.bounded(async {
+            let transaction = begin_detached(self.db(), TransactionOptions::default()).await?;
+            let enabled = users::Entity::find_by_id(id)
+                .filter(users::Column::TotpSecret.is_not_null())
+                .one(&transaction)
+                .await
+                .map_err(unavailable)?
+                .is_some();
+            if !enabled {
+                return Ok(false);
+            }
+            replace_codes(&transaction, id, recovery_hashes).await?;
+            transaction.commit().await.map_err(unavailable)?;
+            Ok::<_, AuthError>(true)
+        })
+        .await
     }
 }

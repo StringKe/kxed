@@ -223,6 +223,10 @@ Write demo and development data as a `Seeder`: implement `async fn run(seed: &Se
 The `AuthPlugin::with_accounts()` accounts table `kxed_users` carries the `kxed_` prefix, so `migrate fresh` keeps it, and rerunning a seeder that registers accounts with `fresh --seed` gets 409 `username_taken`. Accounts are written through `ctx.accounts()?`, outside the `seed.db()` transaction; look the username up first and register only when it is missing:
 
 ```rust
+use kxed::config::SecretString;
+use kxed::plugins::seaorm::{Seed, Seeder};
+use kxed::prelude::*;
+
 pub(crate) struct AdminSeeder;
 
 impl Seeder for AdminSeeder {

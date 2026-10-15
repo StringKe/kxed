@@ -14,11 +14,11 @@ impl SeaOrmAccounts {
         &self,
         username: &str,
     ) -> Result<Option<users::Model>, AuthError> {
-        users::Entity::find()
+        let query = users::Entity::find()
             .filter(users::Column::Username.eq(normalized(username)))
-            .one(self.db())
+            .one(self.db());
+        self.bounded(async { query.await.map_err(unavailable) })
             .await
-            .map_err(unavailable)
     }
 
     /// 按 id 升序取 id 大于 `after` 的至多 `limit` 个账户。
@@ -31,7 +31,9 @@ impl SeaOrmAccounts {
         if let Some(after) = after {
             query = query.filter(users::Column::Id.gt(after));
         }
-        query.limit(limit).all(self.db()).await.map_err(unavailable)
+        let query = query.limit(limit).all(self.db());
+        self.bounded(async { query.await.map_err(unavailable) })
+            .await
     }
 
     /// 停用与恢复都换安全戳，已签出的 token 在下一次认证时失效，停用期间登录 401；账户不存在返回 `false`。
@@ -39,13 +41,14 @@ impl SeaOrmAccounts {
         let Some(id) = user_id(subject) else {
             return Ok(false);
         };
-        let updated = users::Entity::update_many()
+        let update = users::Entity::update_many()
             .col_expr(users::Column::Disabled, Expr::val(disabled))
             .col_expr(users::Column::SecurityStamp, Expr::val(new_stamp()?))
             .filter(users::Column::Id.eq(id))
-            .exec(self.db())
-            .await
-            .map_err(unavailable)?;
+            .exec(self.db());
+        let updated = self
+            .bounded(async { update.await.map_err(unavailable) })
+            .await?;
         Ok(updated.rows_affected == 1)
     }
 
@@ -55,25 +58,29 @@ impl SeaOrmAccounts {
         let Some(id) = user_id(subject) else {
             return Ok(false);
         };
-        let transaction = begin_detached(self.db(), TransactionOptions::default()).await?;
-        let reset = users::Entity::update_many()
-            .col_expr(users::Column::TotpSecret, Expr::val(Option::<String>::None))
-            .col_expr(users::Column::TotpLastStep, Expr::val(0_i64))
-            .col_expr(users::Column::SecurityStamp, Expr::val(new_stamp()?))
-            .filter(users::Column::Id.eq(id))
-            .exec(&transaction)
-            .await
-            .map_err(unavailable)?;
-        if reset.rows_affected != 1 {
-            return Ok(false);
-        }
-        user_recovery_codes::Entity::delete_many()
-            .filter(user_recovery_codes::Column::UserId.eq(id))
-            .exec(&transaction)
-            .await
-            .map_err(unavailable)?;
-        transaction.commit().await.map_err(unavailable)?;
-        Ok(true)
+        let stamp = new_stamp()?;
+        self.bounded(async {
+            let transaction = begin_detached(self.db(), TransactionOptions::default()).await?;
+            let reset = users::Entity::update_many()
+                .col_expr(users::Column::TotpSecret, Expr::val(Option::<String>::None))
+                .col_expr(users::Column::TotpLastStep, Expr::val(0_i64))
+                .col_expr(users::Column::SecurityStamp, Expr::val(stamp))
+                .filter(users::Column::Id.eq(id))
+                .exec(&transaction)
+                .await
+                .map_err(unavailable)?;
+            if reset.rows_affected != 1 {
+                return Ok(false);
+            }
+            user_recovery_codes::Entity::delete_many()
+                .filter(user_recovery_codes::Column::UserId.eq(id))
+                .exec(&transaction)
+                .await
+                .map_err(unavailable)?;
+            transaction.commit().await.map_err(unavailable)?;
+            Ok::<_, AuthError>(true)
+        })
+        .await
     }
 
     /// 一个事务删掉账户行与它的恢复码，用户名随即可以重新注册；之后撤销这个账户的全部认证记录。账户不存在返回 `false`。
@@ -82,20 +89,28 @@ impl SeaOrmAccounts {
         let Some(id) = user_id(subject) else {
             return Ok(false);
         };
-        let transaction = begin_detached(self.db(), TransactionOptions::default()).await?;
-        let deleted = users::Entity::delete_by_id(id)
-            .exec(&transaction)
-            .await
-            .map_err(unavailable)?;
-        if deleted.rows_affected != 1 {
+        let deleted = self
+            .bounded(async {
+                let transaction = begin_detached(self.db(), TransactionOptions::default()).await?;
+                let deleted = users::Entity::delete_by_id(id)
+                    .exec(&transaction)
+                    .await
+                    .map_err(unavailable)?;
+                if deleted.rows_affected != 1 {
+                    return Ok(false);
+                }
+                user_recovery_codes::Entity::delete_many()
+                    .filter(user_recovery_codes::Column::UserId.eq(id))
+                    .exec(&transaction)
+                    .await
+                    .map_err(unavailable)?;
+                transaction.commit().await.map_err(unavailable)?;
+                Ok::<_, AuthError>(true)
+            })
+            .await?;
+        if !deleted {
             return Ok(false);
         }
-        user_recovery_codes::Entity::delete_many()
-            .filter(user_recovery_codes::Column::UserId.eq(id))
-            .exec(&transaction)
-            .await
-            .map_err(unavailable)?;
-        transaction.commit().await.map_err(unavailable)?;
         if let Err(error) = self.sessions.revoke(subject, RevokeScope::All).await {
             tracing::warn!(%error, "auth records of the deleted account end at their next check");
         }

@@ -32,7 +32,10 @@ impl SeaOrmAccounts {
             if let Some(after) = after {
                 query = query.filter(users::Column::Id.gt(after));
             }
-            let rows = query.all(self.db()).await.map_err(unavailable)?;
+            let page = query.all(self.db());
+            let rows = self
+                .bounded(async { page.await.map_err(unavailable) })
+                .await?;
             let Some(last) = rows.last() else {
                 return Ok(report);
             };
@@ -55,13 +58,14 @@ impl SeaOrmAccounts {
         let Some(fresh) = self.reseal(id, sealed)? else {
             return Ok(0);
         };
-        let written = users::Entity::update_many()
+        let write = users::Entity::update_many()
             .col_expr(users::Column::TotpSecret, Expr::val(fresh))
             .filter(users::Column::Id.eq(id))
             .filter(users::Column::TotpSecret.eq(sealed))
-            .exec(self.db())
-            .await
-            .map_err(unavailable)?;
+            .exec(self.db());
+        let written = self
+            .bounded(async { write.await.map_err(unavailable) })
+            .await?;
         Ok(written.rows_affected)
     }
 }

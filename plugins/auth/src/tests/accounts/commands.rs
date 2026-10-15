@@ -1,4 +1,5 @@
-//! `auth user` 与 `auth totp` 命令经分发器的同一次序（先 `check` 再命令体）作用于账户表；`auth user create` 与 `auth user password` 的命令体读 stdin，这里只跑前者的 `check`，读法由 `prompt_password` 的单测覆盖读法。
+//! `auth user` 与 `auth totp` 命令经分发器的同一次序（先 `check` 再命令体）作用于账户表；
+//! `auth user password` 在子进程里读 stdin 的第一行，与运维在脚本里的用法相同；`auth user create` 只跑它的 `check`。
 
 use super::{accounts, password, unique};
 use crate::{
@@ -7,8 +8,14 @@ use crate::{
 };
 use kxed_core::command::{command_decls, Output, ParsedArgs};
 use kxed_core::testing::RunningPluginHarness;
-use kxed_core::{AppCtx, AppErr, ExposeSecret};
+use kxed_core::{AppCtx, AppErr, ExposeSecret, SecretString};
 use serde_json::json;
+use std::io::Write;
+use std::process::{Command, Stdio};
+
+/// 设了它的 `shared_database_accounts_contract` 是 `auth user password` 的子进程入口，值是用户名。
+pub(super) const PASSWORD_CHILD: &str = "KXED_AUTH_PASSWORD_CHILD_USER";
+const RENEWED: &str = "staple battery horse correct";
 
 pub(super) async fn run(ctx: &AppCtx, path: &[&str], args: &ParsedArgs) -> Result<Output, AppErr> {
     let decl = command_decls()
@@ -26,7 +33,50 @@ pub(super) fn username(name: &str) -> ParsedArgs {
     args
 }
 
-pub(super) async fn contract(running: &RunningPluginHarness) {
+pub(super) async fn reset_password_from_stdin(url: &str, user: &str) {
+    let mut running = super::harness(url).boot().await.unwrap();
+    let path = ["auth", "user", "password"];
+    let reset = run(running.app(), &path, &username(user)).await.unwrap();
+    assert_eq!(reset.to_json()["reset"], json!(true));
+    running.shutdown().await.unwrap();
+}
+
+/// 子进程重置密码后，本进程签出的 token 失效，旧密码 401，新密码可以登录。
+async fn password_from_stdin(running: &RunningPluginHarness, url: &str, user: &str) {
+    let accounts = accounts(running);
+    let auth = running.require_state::<AuthSessions>().unwrap();
+    let AccountLogin::Authenticated(principal) = accounts.login(user, password()).await.unwrap()
+    else {
+        panic!("an account without TOTP signs in with the password alone");
+    };
+    let issued = auth
+        .issue_token(principal, LoginOptions::default())
+        .await
+        .unwrap();
+    let token = issued.token.expose_secret().to_owned();
+    let mut child = Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "tests::accounts::shared_database_accounts_contract",
+            "--ignored",
+        ])
+        .env("KXED_AUTH_TEST_DATABASE_URL", url)
+        .env(PASSWORD_CHILD, user)
+        .stdin(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    stdin.write_all(format!("{RENEWED}\n").as_bytes()).unwrap();
+    drop(stdin);
+    assert!(child.wait().unwrap().success(), "auth user password failed");
+    assert!(auth.authenticate_token(&token).await.is_err());
+    let old = accounts.login(user, password()).await;
+    assert_eq!(old.err().map(|error| error.status().as_u16()), Some(401));
+    let renewed = accounts.login(user, SecretString::from(RENEWED)).await;
+    assert!(matches!(renewed, Ok(AccountLogin::Authenticated(_))));
+}
+
+pub(super) async fn contract(running: &RunningPluginHarness, url: &str) {
     let ctx = running.app().clone();
     let accounts = accounts(running);
     let auth = running.require_state::<AuthSessions>().unwrap();
@@ -117,4 +167,5 @@ pub(super) async fn contract(running: &RunningPluginHarness) {
         (409, Some("username_taken")),
         "a taken username is refused before the password prompt"
     );
+    password_from_stdin(running, url, &frank).await;
 }

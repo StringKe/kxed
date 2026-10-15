@@ -2,7 +2,7 @@ use super::entity::users;
 use super::limits::{ACCOUNT_LOGIN_QUOTA, LOGIN_QUOTA};
 use super::{new_stamp, unavailable, user_id, SeaOrmAccounts};
 use crate::stateful::store::db_error_cause;
-use crate::{AuthPrincipal, PasswordCheck};
+use crate::{AuthError, AuthPrincipal, PasswordCheck};
 use kxed_core::{AppErr, ExposeSecret, SecretString, StatusCode};
 use sea_orm::sea_query::Expr;
 use sea_orm::{ColumnTrait, DbErr, EntityTrait, QueryFilter, Set, SqlErr};
@@ -60,10 +60,10 @@ impl SeaOrmAccounts {
             totp_last_step: Set(0),
             ..Default::default()
         };
-        let inserted = users::Entity::insert(row)
-            .exec(self.db())
-            .await
-            .map_err(taken_or_unavailable)?;
+        let insert = users::Entity::insert(row).exec(self.db());
+        let inserted = self
+            .bounded(async { insert.await.map_err(taken_or_unavailable) })
+            .await?;
         Ok(AuthPrincipal::new(inserted.last_insert_id.to_string()).with_security_stamp(stamp))
     }
 
@@ -93,14 +93,22 @@ impl SeaOrmAccounts {
                 .with_code("invalid_credentials"));
         };
         if let PasswordCheck::Rehashed(hash) = check {
-            let upgraded = users::Entity::update_many()
+            let upgrade = users::Entity::update_many()
                 .col_expr(users::Column::PasswordHash, Expr::val(hash))
                 .filter(users::Column::Id.eq(user.id))
                 .filter(users::Column::PasswordHash.eq(user.password_hash.as_str()))
-                .exec(self.db())
-                .await;
-            if let Err(error) = upgraded {
-                tracing::warn!(cause = %db_error_cause(&error), "password hash upgrade is deferred to the next login");
+                .exec(self.db());
+            match self
+                .bounded(async { Ok::<_, AuthError>(upgrade.await) })
+                .await
+            {
+                Ok(Ok(_)) => {}
+                Ok(Err(error)) => {
+                    tracing::warn!(cause = %db_error_cause(&error), "password hash upgrade is deferred to the next login");
+                }
+                Err(_) => tracing::warn!(
+                    "password hash upgrade timed out and is deferred to the next login"
+                ),
             }
         }
         if let Some((name, account)) = &keys {
@@ -130,13 +138,14 @@ impl SeaOrmAccounts {
         let id = user_id(subject).ok_or_else(AppErr::unauthorized)?;
         let hash = self.passwords.hash(password).await?;
         let stamp = new_stamp()?;
-        let changed = users::Entity::update_many()
+        let change = users::Entity::update_many()
             .col_expr(users::Column::PasswordHash, Expr::val(hash))
             .col_expr(users::Column::SecurityStamp, Expr::val(stamp.clone()))
             .filter(users::Column::Id.eq(id))
-            .exec(self.db())
-            .await
-            .map_err(unavailable)?;
+            .exec(self.db());
+        let changed = self
+            .bounded(async { change.await.map_err(unavailable) })
+            .await?;
         if changed.rows_affected != 1 {
             return Err(AppErr::unauthorized());
         }

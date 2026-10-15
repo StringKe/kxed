@@ -2,6 +2,7 @@
 //! `operation_timeout` 附近以 `Unavailable` 失败，已撤销的 token 不会因存储不可达而放行；故障解除后不重开连接池即恢复。
 #![cfg(feature = "storage-sql")]
 
+mod accounts;
 mod partition;
 mod server;
 
@@ -33,6 +34,22 @@ impl AuthSessionValidator for Accepting {
 enum Fault {
     Pause,
     Blackhole,
+}
+
+impl Fault {
+    fn inject(self, server: &mut Server) {
+        match self {
+            Self::Pause => server.pause(),
+            Self::Blackhole => server.blackhole(),
+        }
+    }
+
+    fn heal(self, server: &mut Server) {
+        match self {
+            Self::Pause => server.unpause(),
+            Self::Blackhole => server.unblackhole(),
+        }
+    }
 }
 
 #[tokio::test]
@@ -73,10 +90,7 @@ async fn scenario(fault: Fault) {
         .await
         .unwrap();
 
-    match fault {
-        Fault::Pause => server.pause(),
-        Fault::Blackhole => server.blackhole(),
-    }
+    fault.inject(&mut server);
     for token in [&kept, &revoked] {
         let outcome = bounded(auth.authenticate_token(token.token.expose_secret())).await;
         assert_eq!(
@@ -96,10 +110,7 @@ async fn scenario(fault: Fault) {
     );
     assert_eq!(bounded(auth.health()).await, Err(AuthError::Unavailable));
 
-    match fault {
-        Fault::Pause => server.unpause(),
-        Fault::Blackhole => server.unblackhole(),
-    }
+    fault.heal(&mut server);
     until_async("authentication after the outage", async || {
         auth.authenticate_token(kept.token.expose_secret())
             .await

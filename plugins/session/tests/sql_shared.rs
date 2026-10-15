@@ -15,9 +15,15 @@ use kxed_plugin_session::{
     SessionStoreLocality, SessionStoreScope, SqlSessionStore, StoredRecord,
 };
 use sea_orm::sea_query::{Expr, ExprTrait, Query};
-use sea_orm::{ConnectionTrait, Database, DatabaseConnection, TransactionTrait};
+use sea_orm::{
+    ConnectionTrait, Database, DatabaseConnection, DbBackend, Statement, TransactionTrait,
+};
 use time::{Duration, OffsetDateTime};
+use tokio::sync::RwLock;
 use tower::ServiceExt;
+
+/// 删索引的用例独占，其余用例共享：缺索引期间别的用例启动时的 migrate 会走 DDL，撞上那里持锁的写事务。
+static SCHEMA: RwLock<()> = RwLock::const_new(());
 
 fn record(bytes: &[u8], expiry: OffsetDateTime) -> StoredRecord {
     StoredRecord {
@@ -46,6 +52,7 @@ async fn exists(database: &DatabaseConnection, id: impl ToString) -> bool {
 async fn shared_database_session_contract() {
     let url = std::env::var("KXED_SESSION_TEST_DATABASE_URL")
         .expect("set KXED_SESSION_TEST_DATABASE_URL to an isolated test database");
+    let _schema = SCHEMA.read().await;
     let first = Database::connect(&url).await.unwrap();
     let second = Database::connect(&url).await.unwrap();
     let (migrate_first, migrate_second) = tokio::join!(
@@ -93,11 +100,13 @@ async fn shared_database_session_contract() {
 }
 
 /// 结构完整时 migrate 只读目录：写事务持有表锁期间启动的进程不排队，也不让后续写入排在它的 DDL 后面。
+/// PostgreSQL 上缺索引时 DDL 在 `lock_timeout` 后失败而不是排队，锁释放后再次迁移补齐。
 #[tokio::test]
 #[ignore = "requires KXED_SESSION_TEST_DATABASE_URL pointing to an isolated PostgreSQL, MySQL or TiDB test database"]
 async fn migrate_skips_ddl_while_a_writer_holds_the_table() {
     let url = std::env::var("KXED_SESSION_TEST_DATABASE_URL")
         .expect("set KXED_SESSION_TEST_DATABASE_URL to an isolated test database");
+    let _schema = SCHEMA.write().await;
     let database = Database::connect(&url).await.unwrap();
     SqlSessionStore::migrate(&database).await.unwrap();
     let writer = database.begin().await.unwrap();
@@ -108,7 +117,38 @@ async fn migrate_skips_ddl_while_a_writer_holds_the_table() {
     let migrated = tokio::time::timeout(EVENT_LIMIT, SqlSessionStore::migrate(&database)).await;
     assert!(matches!(migrated, Ok(Ok(()))), "{migrated:?}");
     writer.rollback().await.unwrap();
+    blocked_migration_fails_closed(&database).await;
     database.close().await.unwrap();
+}
+
+async fn blocked_migration_fails_closed(database: &DatabaseConnection) {
+    if database.get_database_backend() != DbBackend::Postgres {
+        return;
+    }
+    database
+        .execute_unprepared("DROP INDEX kxed_session_record_expiry")
+        .await
+        .unwrap();
+    let writer = database.begin().await.unwrap();
+    writer
+        .execute_unprepared("UPDATE kxed_session_records SET expires_at = expires_at WHERE 1 = 0")
+        .await
+        .unwrap();
+    let migrated = tokio::time::timeout(EVENT_LIMIT, SqlSessionStore::migrate(database))
+        .await
+        .expect("the migration must not wait for writers indefinitely");
+    assert!(migrated.is_err(), "{migrated:?}");
+    writer.rollback().await.unwrap();
+    SqlSessionStore::migrate(database).await.unwrap();
+    let restored = database
+        .query_one_raw(Statement::from_string(
+            DbBackend::Postgres,
+            "SELECT to_regclass('kxed_session_record_expiry') IS NOT NULL",
+        ))
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(restored.try_get_by_index::<bool>(0).unwrap());
 }
 
 async fn counter(session: Session) -> String {
@@ -160,6 +200,7 @@ async fn visit(node: &RunningPluginHarness, cookie: Option<&str>) -> (String, Op
 async fn the_configured_database_backend_shares_sessions_across_cluster_processes() {
     let url = std::env::var("KXED_SESSION_TEST_DATABASE_URL")
         .expect("set KXED_SESSION_TEST_DATABASE_URL to an isolated test database");
+    let _schema = SCHEMA.read().await;
     let mut one = configured_node(&url).await;
     let mut two = configured_node(&url).await;
     for node in [&one, &two] {

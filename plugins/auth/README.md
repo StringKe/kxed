@@ -406,6 +406,8 @@ async fn delete_me(ctx: &AppCtx) -> Result<(), AppErr> {
 
 计数与两步登录用同一个限流器：注册了 `SecurityPlugin` 时用它的后端，没注册时按进程计数，集群里按进程内数据面 `rate_limit` 判定。`security.rate_limit.routes` 的缺省是空表，登录与注册入口按来源与路径的分档要应用自己配，写法见 [JSON API 的用户账户与登录](../../docs/guide/19-api.md#用户账户与登录)。
 
+账户表的每次读写受缺省 guard 的 `auth.stateful.operation_timeout`（缺省 5s）约束：库冻结或连接黑洞时，登录、注册、改密、停用、删除、第二因素与 TOTP 重新加密的读写在这个期限后按存储不可用返回 503 `unavailable`，不会挂到 handler 期限。超时的写入可能已经提交，`register` 得到 503 后再注册同名可能得到 409 `username_taken`。
+
 token 与 session 记下签发时的安全戳。`change_password(subject, password)` 与 `set_disabled(subject, disabled)` 都换新戳，这个账户已签出的 token 与 session 在下一次认证时失效；`change_password` 返回带新戳的 principal，供当前客户端重新签发。`current(&identity)` 读当前登录者的账户行，对应 Laravel 的 `$request->user()`，账户已删除或停用时 401。改密路由挂在 [确认密码](#确认密码) 的 `require_recent_auth` 之后，确认入口把 `current(&identity)` 读到的 `password_hash` 交给 `ctx.recent_auth()?.confirm(..)`。`find_by_username` 按规整后的用户名读账户行，`list(after, limit)` 按 id 分页。
 
 `delete(subject)` 在一个事务里删掉账户行与它的恢复码，提交后按 `RevokeScope::All` 撤销这个账户的认证记录，用户名随即可以重新注册；账户不存在返回 `false`。业务表里按 `users::Column::Id` 关联的行由应用在同一个 handler 里删。删除账户的路由同样挂在 `require_recent_auth` 之后，写法见上面的 `delete_me`。

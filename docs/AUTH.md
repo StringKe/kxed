@@ -349,7 +349,7 @@ plugin 所有的后台任务每个 `cleanup_interval` 分批删除过期认证�
 | `cause` | 含义 |
 | --- | --- |
 | `store_query` | 存储查询失败 |
-| `store_timeout` | 存储调用超过 `operation_timeout`；按来源另计 `kxed_auth_store_timeouts_total{guard,path}` |
+| `store_timeout` | 存储调用或 `with_accounts()` 账户表的读写超过 `operation_timeout`；AuthStore 的超时按来源另计 `kxed_auth_store_timeouts_total{guard,path}` |
 | `store_poisoned` | `MemoryAuthStore` 的锁已中毒 |
 | `store_corrupt` | 存储交回的记录无法解析、与所在行不一致或组不成身份 |
 | `foreign_guard` | 存储交回了另一个 guard 的记录 |
@@ -385,7 +385,7 @@ plugin 所有的后台任务每个 `cleanup_interval` 分批删除过期认证�
 | `session_idle` | `30m` | `0s..=`session 有效期，`0s` 关闭闲置限制；token 默认无闲置限制 |
 | `remember_lifetime` | `30d` | `session_lifetime..=365d`，「记住我」登录的 cookie 认证记录有效期，期间不按 `session_idle` 闲置过期 |
 | `max_sessions_per_subject` | 64 | 1..=1024，token 与 session 合计 |
-| `operation_timeout` | `5s` | `1s..=60s`，单次 AuthStore、账户 validator、cookie 有效性复查或 `GuardAccess` 调用的期限，`AppCtx` 与 `AuthorizationPlugin` 共用 |
+| `operation_timeout` | `5s` | `1s..=60s`，单次 AuthStore、账户 validator、cookie 有效性复查或 `GuardAccess` 调用的期限，`AppCtx` 与 `AuthorizationPlugin` 共用；缺省 guard 的值也是 `with_accounts()` 账户表每次读写的期限 |
 | `cleanup_interval` | `5m` | `1s..=1h`，后台清理间隔 |
 | `cleanup_batch_size` | 1000 | 1..=10000，每批最多删除记录数；删满一批时立即清理下一批 |
 | `health_failure_threshold` | 3 | 1..=100，清理失败后的存储健康探测连续失败达到该次数才让 readiness 转为 NotReady |

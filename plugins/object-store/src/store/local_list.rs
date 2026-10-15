@@ -37,15 +37,8 @@ impl ObjectStores {
             },
         );
         let after = after.cloned();
-        let abandon = Abandon(Arc::new(AtomicBool::new(false)));
-        let stop = Arc::clone(&abandon.0);
         let found = self
-            .bounded(async move {
-                tokio::task::spawn_blocking(move || {
-                    first_objects(&root, &start, after.as_ref(), limit + 1, &stop)
-                })
-                .await?
-            })
+            .abandonable(move |stop| first_objects(&root, &start, after.as_ref(), limit + 1, stop))
             .await?;
         // 遍历到条目与读元数据之间被删的对象不出现在页里，`next` 仍按遍历到的 key 给，下一页不漏。
         let next = found
@@ -58,6 +51,17 @@ impl ObjectStores {
             .filter_map(|(_, meta)| meta)
             .collect();
         Ok(ObjectPage { objects, next })
+    }
+
+    /// `walk` 在 blocking 线程上运行，整体受一次 `timeout` 约束；调用方超时或被取消时 `stop` 置位。
+    async fn abandonable<T: Send + 'static>(
+        &self,
+        walk: impl FnOnce(&AtomicBool) -> object_store::Result<T> + Send + 'static,
+    ) -> Result<T, ObjectStoreError> {
+        let abandon = Abandon(Arc::new(AtomicBool::new(false)));
+        let stop = Arc::clone(&abandon.0);
+        self.bounded(async move { tokio::task::spawn_blocking(move || walk(&stop)).await? })
+            .await
     }
 }
 
@@ -201,5 +205,31 @@ mod tests {
             |stop: bool| first_objects(root.path(), root.path(), None, 10, &AtomicBool::new(stop));
         assert_eq!(walk(false).unwrap().len(), 1);
         assert!(walk(true).is_err());
+    }
+
+    /// 列举超时后调用方立即得到 `TimedOut`，blocking 线程上的遍历随后看到置位并停下，不再占着 blocking 池。
+    #[tokio::test]
+    async fn a_timed_out_listing_stops_its_walk() {
+        let root = tempfile::tempdir().unwrap();
+        let stores = ObjectStores::local(root.path())
+            .unwrap()
+            .with_timeout(std::time::Duration::from_millis(50));
+        let (stopped, observed) = std::sync::mpsc::channel();
+        let outcome = stores
+            .abandonable(move |stop| {
+                while !stop.load(atomic::Ordering::Relaxed) {
+                    std::thread::sleep(std::time::Duration::from_millis(1));
+                }
+                stopped.send(()).unwrap();
+                Ok(())
+            })
+            .await;
+        assert!(
+            matches!(outcome, Err(ObjectStoreError::TimedOut)),
+            "{outcome:?}"
+        );
+        observed
+            .recv_timeout(kxed_core::testing::EVENT_LIMIT)
+            .expect("the walk must stop once the listing timed out");
     }
 }

@@ -18,16 +18,18 @@ pub(crate) use schema::drop_tables;
 
 use crate::stateful::store::db_error_cause;
 use crate::{
-    AuthError, AuthGuard, AuthPlugin, AuthSessionValidator, AuthSessions, PasswordVerifier,
-    StoredAuthSession, UnavailableCause,
+    AuthConfig, AuthError, AuthGuard, AuthPlugin, AuthSessionValidator, AuthSessions,
+    PasswordVerifier, StoredAuthSession, UnavailableCause,
 };
 use kxed_core::crypto::{AppConfig, Crypto};
 use kxed_core::plugin::{PluginError, PluginResult, PluginRun, ProcessLocalProbe};
-use kxed_core::{AppErr, Identity};
+use kxed_core::{AppErr, GuardName, Identity};
 use kxed_plugin_security::RateLimiter;
 use sea_orm::{DatabaseConnection, EntityTrait};
+use std::future::Future;
 use std::net::IpAddr;
 use std::sync::{Arc, OnceLock};
+use std::time::Duration;
 use subtle::ConstantTimeEq;
 
 /// SeaORM 账户表：`ctx.accounts()?` 每次取一份，带着缺省 guard、`PasswordVerifier`、登录失败计数用的限流器与请求来源。
@@ -48,6 +50,7 @@ pub(crate) struct AccountTable {
     db: DatabaseConnection,
     crypto: Crypto,
     current: Crypto,
+    timeout: Duration,
 }
 
 impl SeaOrmAccounts {
@@ -76,6 +79,13 @@ impl SeaOrmAccounts {
 
     fn db(&self) -> &DatabaseConnection {
         &self.table.db
+    }
+
+    pub(crate) async fn bounded<T, E: From<AuthError>>(
+        &self,
+        call: impl Future<Output = Result<T, E>>,
+    ) -> Result<T, E> {
+        self.table.bounded(call).await
     }
 
     /// 账户不存在时返回 `None`；停用的账户照常返回，由调用方看 `disabled`。
@@ -130,14 +140,26 @@ fn opened_by(crypto: &Crypto, id: i64, sealed: &str) -> Result<String, String> {
 }
 
 impl AccountTable {
+    /// 库冻结或黑洞时池里的空闲连接不报错，语句一直等回包；账户表的读写因此与认证记录同受 `operation_timeout` 约束。
+    async fn bounded<T, E: From<AuthError>>(
+        &self,
+        call: impl Future<Output = Result<T, E>>,
+    ) -> Result<T, E> {
+        tokio::time::timeout(self.timeout, call)
+            .await
+            .unwrap_or_else(|_| {
+                let detail = format!("{:?}", self.timeout);
+                Err(AuthError::unavailable_by(UnavailableCause::StoreTimeout, detail).into())
+            })
+    }
+
     async fn find(&self, subject: &str) -> Result<Option<users::Model>, AuthError> {
         let Some(id) = user_id(subject) else {
             return Ok(None);
         };
-        users::Entity::find_by_id(id)
-            .one(&self.db)
+        let query = users::Entity::find_by_id(id).one(&self.db);
+        self.bounded(async { query.await.map_err(unavailable) })
             .await
-            .map_err(unavailable)
     }
 }
 
@@ -195,9 +217,13 @@ fn crypto_of(app: &AppConfig) -> PluginResult<(Crypto, Crypto)> {
 pub(crate) struct AccountSlot(Arc<OnceLock<Arc<AccountTable>>>);
 
 impl AccountSlot {
-    pub(crate) async fn install(&self, ctx: &PluginRun) -> PluginResult {
+    pub(crate) async fn install(&self, ctx: &PluginRun, guard: &GuardName) -> PluginResult {
         let database = ctx.require_state::<DatabaseConnection>()?;
         let (crypto, current) = crypto_of(&*ctx.config::<AppConfig>()?)?;
+        let timeout = ctx
+            .config::<AuthConfig>()?
+            .stateful_for(guard.as_str())
+            .operation_timeout;
         SeaOrmAccounts::migrate(&database)
             .await
             .map_err(|error| PluginError::context("account table migration", error))?;
@@ -205,6 +231,7 @@ impl AccountSlot {
             db: (*database).clone(),
             crypto,
             current,
+            timeout,
         })?;
         self.0
             .set(table)

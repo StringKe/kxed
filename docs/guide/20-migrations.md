@@ -223,6 +223,10 @@ curl --fail --silent http://127.0.0.1:8080/notes; echo
 `AuthPlugin::with_accounts()` 的账户表 `kxed_users` 带 `kxed_` 前缀，`migrate fresh` 不清空它，`fresh --seed` 重跑注册账户的 seeder 会得到 409 `username_taken`。账户经 `ctx.accounts()?` 写入，不在 `seed.db()` 的事务里，先按用户名查找，没有时再注册：
 
 ```rust
+use kxed::config::SecretString;
+use kxed::plugins::seaorm::{Seed, Seeder};
+use kxed::prelude::*;
+
 pub(crate) struct AdminSeeder;
 
 impl Seeder for AdminSeeder {

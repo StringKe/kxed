@@ -6186,7 +6186,7 @@ rg -n 'SecondFactorAccounts|TwoFactorLogin::new|into_principal\(\)' -g '*.rs'
 
 引入提交：`cd5c8688`（2026-10-14）
 
-提交处的唯一键按阶段分成两个方法：`.unique(key)` 挡到同键的那一条结束，`.unique_until_started(key)` 只挡到它开始执行，双参数的 `.unique(key, UniquePolicy)` 删除。声明处新增 `unique_until = "started"`，写在 `unique = ".."` 旁边，`TaskSpec` 随之新增带缺省值 `UntilFinished` 的常量 `UNIQUE_POLICY`，手写 `TaskSpec` 无需改动。存储与 wire 不变。
+提交处的唯一键按阶段分成两个方法：`.unique(key)` 挡到同键的那一条结束，`.unique_until_started(key)` 只挡到它开始执行，双参数的 `.unique(key, UniquePolicy)` 删除。声明处新增 `unique_until = "started"`，写在 `unique = ".."` 旁边，`TaskSpec` 随之新增带缺省值 `UntilFinished` 的常量 `UNIQUE_POLICY`，手写 `TaskSpec` 无需改动。存储与 wire 不变。提交处的 `.unique(key)` 后来改为只换键、阶段沿用声明的 `unique_until`，见 [task-submit-key-only](#task-submit-key-only)。
 
 ```bash
 rg -n '\.unique\(' -g '*.rs'
@@ -6340,7 +6340,7 @@ async fn show(Found(team): Found<team::Entity>, Found(note): Found<note::Entity>
 
 引入提交：`6588845b`（2026-10-15）
 
-提交处的互斥键与唯一键同形：`.exclusive(key)` 让后到的排队，对应 Laravel 的 `WithoutOverlapping`；`.exclusive_or_skip(key)` 让后到的在轮到执行时以 `Cancelled` 结束，对应加 `dontRelease()`。双参数的 `.exclusive(key, ExclusiveMode)` 删除。声明处新增 `exclusive_mode = "skip"`，写在 `exclusive = ".."` 旁边，`TaskSpec` 随之新增带缺省值 `Queue` 的常量 `EXCLUSIVE_MODE`，手写 `TaskSpec` 无需改动。存储与 wire 不变。
+提交处的互斥键与唯一键同形：`.exclusive(key)` 让后到的排队，对应 Laravel 的 `WithoutOverlapping`；`.exclusive_or_skip(key)` 让后到的在轮到执行时以 `Cancelled` 结束，对应加 `dontRelease()`。双参数的 `.exclusive(key, ExclusiveMode)` 删除。声明处新增 `exclusive_mode = "skip"`，写在 `exclusive = ".."` 旁边，`TaskSpec` 随之新增带缺省值 `Queue` 的常量 `EXCLUSIVE_MODE`，手写 `TaskSpec` 无需改动。存储与 wire 不变。提交处的 `.exclusive(key)` 后来改为只换键、处置沿用声明的 `exclusive_mode`，见 [task-submit-key-only](#task-submit-key-only)。
 
 | 改动 | 迁移 |
 |---|---|

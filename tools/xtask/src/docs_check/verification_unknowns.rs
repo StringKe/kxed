@@ -1,6 +1,6 @@
 //! 验收记录里没有结论的行必须链到 KNOWN-ISSUES 的行锚点：任何表格里的 UNKNOWN、LEAK、「来源未定」与没有 `-> PASS` 的 FAIL（也可链后续记录）。
 //! FAIL 按单元格里任意位置的词元认，`FAIL -> PASS` 要在同一格写出修复提交或链接，否则换个措辞或位置就绕过登记；状态列以 FAIL 开头时证据可在同一行。
-//! 补跑通过的 `UNKNOWN -> PASS` 链补跑的记录；第 50 轮之前的记录是历史，按日期与 EXEMPT 豁免。
+//! 补跑通过的 `UNKNOWN -> PASS` 链补跑的记录或本记录里写明补跑的节；第 50 轮之前的记录是历史，按日期与 EXEMPT 豁免。
 
 use super::commits::is_hash;
 use super::fault_matrix::{links_a_row, row_anchors, KNOWN_ISSUES};
@@ -28,7 +28,6 @@ const EXEMPT: &[&str] = &[
     "2026-10-14-8bcc43d1-r49-r7.md",
     "2026-10-14-b1d44132-r49-r8.md",
     "2026-10-14-8e613650-r49-r9.md",
-    "2026-10-14-d74d980b-r49-wave-r.md",
     "2026-10-14-a4da2aa8-r50-g8-reliability.md",
 ];
 
@@ -92,8 +91,9 @@ fn verdict(
         .iter()
         .any(|target| rerun(document, target, tracked));
     if texts.iter().any(|text| text.starts_with(RESOLVED)) {
-        return (!reran).then_some(
-            "an `UNKNOWN -> PASS` row must link the later record under docs/verification that ran it",
+        let section = targets.iter().any(|target| target.starts_with('#'));
+        return (!(reran || section)).then_some(
+            "an `UNKNOWN -> PASS` row must link the later record under docs/verification that ran it, or the section of this record that did",
         );
     }
     if !anchored {

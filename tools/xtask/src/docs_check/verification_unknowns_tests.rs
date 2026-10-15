@@ -55,6 +55,9 @@ fn an_unknown_row_without_a_row_anchor_is_reported() {
 fn a_resolved_row_links_the_record_that_ran_it() {
     let resolved = "| 事务重放 | UNKNOWN -> PASS | 之后补了用例，见 [第 52 轮记录](2026-10-16-cccc3333-r52.md#结果) |\n";
     assert_eq!(found(resolved), Vec::<String>::new());
+    let section =
+        "| 事务重放 | UNKNOWN -> PASS（`aaaa1111`） | 复核时补跑，见 [复跑结果](#复跑结果) |\n";
+    assert_eq!(found(section), Vec::<String>::new());
     let unlinked = "| 事务重放 | UNKNOWN -> PASS | 之后补了用例 |\n";
     let failures = found(unlinked);
     assert_eq!(failures.len(), 1, "{failures:?}");
@@ -161,7 +164,8 @@ fn every_not_run_table_needs_a_status_column() {
 fn records_before_round_50_and_the_index_are_exempt() {
     assert!(applies("2026-10-14-8fd2a6ca-r50.md"));
     assert!(applies("2026-10-15-bbbb2222-r51.md"));
-    assert!(!applies("2026-10-14-d74d980b-r49-wave-r.md"));
+    assert!(applies("2026-10-14-d74d980b-r49-wave-r.md"));
+    assert!(!applies("2026-10-14-8e613650-r49-r9.md"));
     assert!(!applies("2026-10-13-071d8120-r49-wave-b.md"));
     assert!(!applies("README.md"));
 }
