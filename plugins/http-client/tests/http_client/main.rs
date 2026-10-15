@@ -7,6 +7,7 @@ mod lifecycle;
 mod propagation;
 mod redirect;
 mod retry;
+mod targets;
 
 use axum::http::StatusCode;
 use axum::Router;

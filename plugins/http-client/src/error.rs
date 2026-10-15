@@ -12,6 +12,9 @@ pub enum OutboundErr {
     /// DNS 解析、建连或 TLS 握手失败，请求没有发出。
     #[error("outbound request {target} could not connect")]
     Connect { target: String },
+    /// 开启了 `only_public_targets()` 或 `http_client.deny_private_targets`，目标地址不是公网地址，请求没有发出。
+    #[error("outbound request {target} was not sent: the target address is not public")]
+    PrivateTarget { target: String },
     /// 调用方的剩余期限在发出前已经用完。
     #[error("outbound request {target} was not sent: the caller's deadline has passed")]
     DeadlineExceeded { target: String },
@@ -63,6 +66,7 @@ impl OutboundErr {
         match self {
             Self::InvalidRequest { target, .. }
             | Self::Connect { target }
+            | Self::PrivateTarget { target }
             | Self::DeadlineExceeded { target }
             | Self::Busy { target }
             | Self::Timeout { target }
@@ -76,8 +80,10 @@ impl OutboundErr {
 
     /// 转成 `AppErr` 时的状态码：`NotExecuted` 由 `app_err_of` 固定为 503，这里给出其余结局的状态。
     /// 上游的 4xx 是本服务调用失败，不是调用方的请求有错，统一 502，原状态码转出会被前端当成自己未登录或资源不存在。
+    /// 非公网目标只在过滤用户提交的 URL 时出现，是提交的值不可用，所以是 422。
     fn http_status(&self) -> StatusCode {
         match self {
+            Self::PrivateTarget { .. } => StatusCode::UNPROCESSABLE_ENTITY,
             Self::InvalidRequest { .. } | Self::Stray { .. } => StatusCode::INTERNAL_SERVER_ERROR,
             Self::Timeout { .. } => StatusCode::GATEWAY_TIMEOUT,
             _ => StatusCode::BAD_GATEWAY,
@@ -99,6 +105,7 @@ impl OutboundErr {
                 "upstream service returned an invalid response"
             }
             Self::InvalidRequest { .. } | Self::Stray { .. } => "internal error",
+            Self::PrivateTarget { .. } => "the target address is not allowed",
         }
     }
 }
@@ -120,6 +127,7 @@ impl CallFailure for OutboundErr {
         match self {
             Self::InvalidRequest { .. } => "outbound_invalid_request",
             Self::Connect { .. } => "outbound_unavailable",
+            Self::PrivateTarget { .. } => "outbound_private_target",
             Self::DeadlineExceeded { .. } => "outbound_deadline_exceeded",
             Self::Busy { .. } => "outbound_busy",
             Self::Timeout { .. } => "outbound_timeout",
@@ -148,6 +156,7 @@ impl CallFailure for OutboundErr {
                 status_class(response.status()).unwrap_or(FailureClass::Settled)
             }
             Self::InvalidRequest { .. }
+            | Self::PrivateTarget { .. }
             | Self::TooLarge { .. }
             | Self::Decode { .. }
             | Self::Stray { .. } => FailureClass::Settled,

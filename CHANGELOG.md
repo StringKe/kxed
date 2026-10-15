@@ -301,6 +301,7 @@
 
 ### 新增
 
+- 出站 HTTP 的 SSRF 防护：`HttpClient::only_public_targets()` 与配置 `http_client.deny_private_targets`（缺省 `false`）在建连用的 DNS resolver 里拒绝回环、私网、链路本地（含云元数据地址）、ULA、IPv4 映射与 CGNAT 地址，解析与连接用同一个结果，IP 字面量在发出前判定，被拒时返回 `OutboundErr::PrivateTarget`（422 `outbound_private_target`，未发出，不重试）；这类请求不经过环境变量代理。原先「先解析再用解析出的地址发出」的指引在 `https` 下走不通，README 与 SECURITY.md 改为这个写法。见 [http-client README 的重定向与 SSRF](plugins/http-client/README.md#重定向与-ssrf)。
 - `prometheus-overload.yaml` 新增告警 `KxedAuthLoginLimitSaturated`：`kxed_auth_login_limit_saturated_total` 的两个 `limit` 取值都会报出，`account` 是 `with_accounts()` 账户表的账户维度登录额度满额，`second_factor` 是两步登录第二步或 TOTP 确认撞上 `SECOND_FACTOR_QUOTA`，说明分别给出对应的 warn 文本与处置，写法同 `KxedFlyLoginLimitSaturated`。见 [Prometheus 监控](deploy/observability/README.md)。
 - `SeaOrmAccounts::current` 与 `confirm_password` 的身份参数改收 `impl AsRef<Identity>`，`Identity` 实现 `AsRef<Identity>`：`current(&ctx.require_identity().await?)` 一行写完，原来传 `&Identity` 的写法不变。`SOURCE_QUOTA`（同一来源 60 秒 20 次）改为公开并从 `kxed::plugins::auth` 再导出，与 `LOGIN_QUOTA`、`ACCOUNT_LOGIN_QUOTA` 同级。见 [JSON API 的用户账户与登录](docs/guide/19-api.md#用户账户与登录)。
 - Task 提交处新增 `.unique_until_finished(key)` 与 `.exclusive_or_queue(key)`，分别与 `.unique_until_started(key)`、`.exclusive_or_skip(key)` 成对，固定阶段与处置、不看声明：声明了 `unique_until = "started"` 或 `exclusive_mode = "skip"` 的 Task 在个别提交点要挡到结束或排队时不必再拆出第二个 Task。见 [去重与并发限制](docs/guide/04-tasks.md#去重与并发限制)。

@@ -25,15 +25,18 @@ fn defaults_give_ten_seconds_per_attempt_and_a_kxed_user_agent() {
     assert_eq!(settings.connect_timeout, Duration::from_secs(3));
     assert_eq!(settings.max_in_flight, 128);
     assert_eq!(settings.max_in_flight_response_bytes, 256 * 1024 * 1024);
+    assert!(!settings.deny_private_targets);
     let fallback = HttpClientSettings::default();
     assert_eq!(
         (
             fallback.max_in_flight,
-            fallback.max_in_flight_response_bytes
+            fallback.max_in_flight_response_bytes,
+            fallback.deny_private_targets
         ),
         (
             settings.max_in_flight,
-            settings.max_in_flight_response_bytes
+            settings.max_in_flight_response_bytes,
+            settings.deny_private_targets
         )
     );
     assert!(
@@ -63,12 +66,12 @@ fn environment_values_override_the_file_and_defaults() {
     std::fs::create_dir_all(root.path().join("config")).unwrap();
     std::fs::write(
         root.path().join("config/http_client.toml"),
-        "timeout = \"20s\"\nuser_agent = \"billing/2.1\"\nmax_in_flight = 32\nmax_in_flight_response_bytes = 33554432\n",
+        "timeout = \"20s\"\nuser_agent = \"billing/2.1\"\nmax_in_flight = 32\nmax_in_flight_response_bytes = 33554432\ndeny_private_targets = true\n",
     )
     .unwrap();
     std::fs::write(
         root.path().join(".env"),
-        "KXED__HTTP_CLIENT__TIMEOUT=5s\nKXED__HTTP_CLIENT__MAX_IN_FLIGHT=8\nKXED__HTTP_CLIENT__MAX_IN_FLIGHT_RESPONSE_BYTES=67108864\n",
+        "KXED__HTTP_CLIENT__TIMEOUT=5s\nKXED__HTTP_CLIENT__MAX_IN_FLIGHT=8\nKXED__HTTP_CLIENT__MAX_IN_FLIGHT_RESPONSE_BYTES=67108864\nKXED__HTTP_CLIENT__DENY_PRIVATE_TARGETS=false\n",
     )
     .unwrap();
     let loader = || ConfigLoader::testing().root(root.path()).read_files(true);
@@ -82,6 +85,7 @@ fn environment_values_override_the_file_and_defaults() {
         (Duration::from_secs(20), "billing/2.1", 32)
     );
     assert_eq!(file.max_in_flight_response_bytes, 32 * 1024 * 1024);
+    assert!(file.deny_private_targets);
     let env = loader()
         .read_dotenv(true)
         .load()
@@ -93,6 +97,42 @@ fn environment_values_override_the_file_and_defaults() {
         (Duration::from_secs(5), "billing/2.1", 8)
     );
     assert_eq!(env.max_in_flight_response_bytes, 64 * 1024 * 1024);
+    assert!(!env.deny_private_targets);
+}
+
+/// 不是 bool 的取值整段失败，错误里不回显原值。
+#[tokio::test]
+async fn a_non_boolean_deny_private_targets_fails_the_check_and_the_start_alike() {
+    let loader = || {
+        ConfigLoader::testing()
+            .with_override("http_client.deny_private_targets", "sometimes")
+            .unwrap()
+    };
+    let probe = ProcessLocalProbe::new(loader().load().unwrap(), Vec::new());
+    let checked = HttpClientPlugin::new()
+        .check_config(&probe)
+        .expect_err("the config check rejects a non-boolean")
+        .to_string();
+    assert!(
+        checked.contains("http_client.deny_private_targets"),
+        "{checked}"
+    );
+    assert!(!checked.contains("sometimes"), "{checked}");
+    let error = PluginHarness::new()
+        .config_override("http_client.deny_private_targets", "sometimes")
+        .plugin(HttpClientPlugin::new())
+        .boot()
+        .await
+        .err()
+        .expect("a non-boolean fails closed");
+    assert!(error.is_configuration(), "{error}");
+    assert!(
+        error
+            .to_string()
+            .contains("http_client.deny_private_targets"),
+        "{error}"
+    );
+    assert!(!error.to_string().contains("sometimes"), "{error}");
 }
 
 #[test]

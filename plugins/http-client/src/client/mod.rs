@@ -1,5 +1,6 @@
 mod request;
 mod response;
+mod targets;
 
 pub use request::HttpRequest;
 pub use response::{HttpResponse, MAX_RESPONSE_BYTES};
@@ -20,10 +21,12 @@ pub struct HttpClient {
     shared: Arc<Shared>,
     scope: Option<RequestContext>,
     deadline: Option<Instant>,
+    public_only: bool,
 }
 
 struct Shared {
     client: reqwest::Client,
+    public_client: reqwest::Client,
     timeout: Duration,
     in_flight: Arc<Semaphore>,
     response_bytes: Arc<Semaphore>,
@@ -37,17 +40,23 @@ const MAX_REDIRECTS: usize = 10;
 impl HttpClient {
     /// 按 `settings` 建连接池；`HttpClientPlugin::new()` 在 start 时用 `http_client.*` 调用它，失败让 start 失败。
     pub fn new(settings: &HttpClientSettings) -> PluginResult<Self> {
-        let client = reqwest::Client::builder()
-            .connect_timeout(settings.connect_timeout)
-            .user_agent(settings.user_agent.as_str())
-            .redirect(Policy::custom(same_origin))
-            .build()
-            .map_err(|error| {
+        let builder = || {
+            reqwest::Client::builder()
+                .connect_timeout(settings.connect_timeout)
+                .user_agent(settings.user_agent.as_str())
+                .redirect(Policy::custom(same_origin))
+        };
+        // 经代理时 resolver 只看到代理地址，判定不了目标，所以只放行公网的连接池直连。
+        let public = builder().dns_resolver(targets::PublicOnly).no_proxy();
+        let built = |result: reqwest::Result<reqwest::Client>| {
+            result.map_err(|error| {
                 PluginError::from(format!("http_client could not be built: {error}"))
-            })?;
+            })
+        };
         Ok(Self {
             shared: Arc::new(Shared {
-                client,
+                client: built(builder().build())?,
+                public_client: built(public.build())?,
                 timeout: settings.timeout,
                 in_flight: Arc::new(Semaphore::new(settings.max_in_flight.max(1))),
                 response_bytes: Arc::new(Semaphore::new(
@@ -60,6 +69,7 @@ impl HttpClient {
             }),
             scope: None,
             deadline: None,
+            public_only: settings.deny_private_targets,
         })
     }
 
@@ -79,6 +89,7 @@ impl HttpClient {
         Self {
             shared: Arc::new(Shared {
                 client: self.shared.client.clone(),
+                public_client: self.shared.public_client.clone(),
                 timeout: self.shared.timeout,
                 in_flight: self.shared.in_flight.clone(),
                 response_bytes: self.shared.response_bytes.clone(),
@@ -86,6 +97,7 @@ impl HttpClient {
             }),
             scope: self.scope,
             deadline: self.deadline,
+            public_only: self.public_only,
         }
     }
 
@@ -95,6 +107,16 @@ impl HttpClient {
             shared: self.shared.clone(),
             scope: ctx.request_context().cloned(),
             deadline: ctx.deadline(),
+            public_only: self.public_only,
+        }
+    }
+
+    /// 之后的请求只发往公网地址：目标是回环、私网、链路本地、ULA、CGNAT 或云元数据地址时返回
+    /// [`OutboundErr::PrivateTarget`]，请求不发出。URL 来自用户输入（webhook 回调、链接预览）时使用。
+    pub fn only_public_targets(&self) -> Self {
+        Self {
+            public_only: true,
+            ..self.clone()
         }
     }
 
@@ -170,6 +192,11 @@ impl HttpClient {
         {
             return answer;
         }
+        if self.public_only && !targets::literal_is_public(request.url()) {
+            return Err(OutboundErr::PrivateTarget {
+                target: target.to_owned(),
+            });
+        }
         // 等名额的时间算在这次尝试的期限里，回包读完才归还名额。
         let started = Instant::now();
         let permit = tokio::time::timeout(timeout, self.shared.in_flight.clone().acquire_owned())
@@ -186,9 +213,12 @@ impl HttpClient {
             });
         }
         *request.timeout_mut() = Some(remaining);
-        let response = self
-            .shared
-            .client
+        let client = if self.public_only {
+            &self.shared.public_client
+        } else {
+            &self.shared.client
+        };
+        let response = client
             .execute(request)
             .await
             .map_err(|error| sent_failure(target, &error))?;
@@ -220,7 +250,9 @@ fn same_origin(attempt: Attempt<'_>) -> Action {
 /// 建连阶段（含 DNS、TLS）失败时请求确定没有发出；之后的失败都可能已被对方执行。
 fn sent_failure(target: &str, error: &reqwest::Error) -> OutboundErr {
     let target = target.to_owned();
-    if error.is_connect() {
+    if targets::rejected(error) {
+        OutboundErr::PrivateTarget { target }
+    } else if error.is_connect() {
         OutboundErr::Connect { target }
     } else if error.is_timeout() {
         OutboundErr::Timeout { target }
@@ -235,6 +267,7 @@ impl std::fmt::Debug for HttpClient {
             .field("timeout", &self.shared.timeout)
             .field("request_scoped", &self.scope.is_some())
             .field("deadline", &self.deadline)
+            .field("public_only", &self.public_only)
             .finish_non_exhaustive()
     }
 }

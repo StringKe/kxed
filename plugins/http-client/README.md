@@ -68,12 +68,29 @@ async fn charge(ctx: AppCtx, order_id: &str) -> Result<String, AppErr> {
 
 客户端只在同一 origin（scheme、host、port 都相同）内跟随重定向，另外放行同一 host 从 `http` 升到 `https` 默认端口，一条链至多跟随 10 次。跨 origin 的 3xx 不跟随，`send()` 原样返回它（`header("location")` 读目标），`receive_json` 与 `receive_text` 返回 `OutboundErr::Status`。上游因此不能先回一个公网地址、再 302 到内网或云元数据地址。
 
-框架不检查目标地址本身。URL 来自用户输入时（webhook 回调地址、头像或链接预览抓取），攻击者可以直接填 `http://169.254.169.254/` 或内网管理端口，应用要在发出前自己把关：
+缺省不检查目标地址：本地开发常连 `localhost`，服务之间也常走内网地址，这与 Laravel `Http` 的缺省一致。URL 来自用户输入时（webhook 回调地址、头像或链接预览抓取），攻击者可以直接填 `http://169.254.169.254/`、内网管理端口，或一个解析到内网的域名，这时用 `only_public_targets()` 发出：
 
-- 只接受 `https`，host 按业务白名单或可信域名后缀比较，不按黑名单排除。
-- 需要抓取任意公网地址时，先解析 host，拒绝回环、私网、链路本地、ULA 与 IPv4 映射地址，再用解析出的地址发出；只检查 host 字符串挡不住指向内网的 DNS 记录。
+```rust
+use kxed_core::{AppCtx, AppErr};
+use kxed_plugin_http_client::AppCtxHttp;
+
+async fn preview(ctx: AppCtx, url: &str) -> Result<String, AppErr> {
+    Ok(ctx.http()?.only_public_targets().get(url).receive_text().await?)
+}
+```
+
+- 域名在建连用的 DNS resolver 里判定，解析结果就是连接用的地址，两次解析之间改指内网的 DNS 记录（DNS rebinding）无效；`https` 仍按域名校验证书。解析结果里有一个地址不是公网就整体拒绝。
+- IP 字面量（含 `http://2130706433/` 这类整数写法与 `[::ffff:127.0.0.1]`）在发出前判定。
+- 拒绝回环、私网、链路本地（含 `169.254.169.254` 元数据地址）、ULA、IPv4 映射、CGNAT `100.64.0.0/10`（含阿里云元数据 `100.100.100.200`）、`0.0.0.0/8`、`192.0.0.0/24`、广播与多播；NAT64 与 6to4 地址按内嵌的 IPv4 判定。
+- 被拒时返回 `OutboundErr::PrivateTarget`，请求没有发出，不重试，转 422 `outbound_private_target`。
+- 只放行公网的请求不经过 `HTTP_PROXY` 等环境变量代理，直接连接目标：经代理时 resolver 只看到代理地址，判定不了目标。
+- 重定向仍只在同一 origin 内跟随，每一跳新建的连接重新解析并判定。
+
+整个进程只调用第三方公网 API 时，设 `http_client.deny_private_targets = true`，`ctx.http()` 的全部请求都按 `only_public_targets()` 发出。另外：
+
+- host 能按业务白名单或可信域名后缀比较时（支付、短信回调），先比较 host 再发出，比地址过滤更严。
 - 抓取放到 Task 里执行，用 `.timeout(..)` 缩短期限，回包上限沿用 16 MiB 或在应用侧更早截断。
-- 跨 origin 的跳转需要继续时，对 `location` 重复上面的检查后再发一次请求。
+- 跨 origin 的跳转需要继续时，对 `location` 重复上面的检查，再用 `only_public_targets()` 发一次请求。
 
 ## 失败分类与状态码
 
@@ -93,9 +110,10 @@ async fn charge(ctx: AppCtx, order_id: &str) -> Result<String, AppErr> {
 | 2xx 回包超过上限 | `TooLarge` | `Settled`，已执行 | 502 | `outbound_response_too_large` |
 | 2xx 回包不是期望的 JSON | `Decode` | `Settled`，已执行 | 502 | `outbound_invalid_response` |
 | URL、header 或请求体不合法 | `InvalidRequest` | `Settled` | 500 | `outbound_invalid_request` |
+| 开启地址过滤时目标不是公网地址 | `PrivateTarget` | `Settled`，未发出 | 422 | `outbound_private_target` |
 | 测试里 `HttpFake` 没有路由匹配 | `Stray` | `Settled` | 500 | `outbound_stray_request` |
 
-上游的 4xx 是本服务调用第三方失败，不是调用方的请求有错，所以统一转 502，前端不会把上游的 401 当成自己未登录。`OutboundErr::status()` 与 `response()` 取回上游的状态码与回包，要按上游的错误体分支（例如把 422 转成自己的字段错误）时在 `?` 之前处理。`Decode` 的原因只有错误类别与行列，不带上游字段值。调用放进带死信的 Task 或 durable 订阅时，同一个分类决定是否重试和是否进死信。
+`PrivateTarget` 只在过滤用户提交的 URL 时出现，是提交的值不可用，所以转 422。上游的 4xx 是本服务调用第三方失败，不是调用方的请求有错，所以统一转 502，前端不会把上游的 401 当成自己未登录。`OutboundErr::status()` 与 `response()` 取回上游的状态码与回包，要按上游的错误体分支（例如把 422 转成自己的字段错误）时在 `?` 之前处理。`Decode` 的原因只有错误类别与行列，不带上游字段值。调用放进带死信的 Task 或 durable 订阅时，同一个分类决定是否重试和是否进死信。
 
 ## 重试
 
@@ -116,12 +134,13 @@ async fn charge(ctx: AppCtx, order_id: &str) -> Result<String, AppErr> {
 | `http_client.user_agent` | `kxed/` 加 crate 版本 | 非空的合法 header 文本 |
 | `http_client.max_in_flight` | `128` | `1` 到 `65536`；本进程同时在途的出站请求上限，含读回包的时间 |
 | `http_client.max_in_flight_response_bytes` | `268435456`（256MiB） | `16777216`（16MiB）到 `68719476736`（64GiB）；本进程正在读入的回包字节合计上限 |
+| `http_client.deny_private_targets` | `false` | `true` 时全部请求按 `only_public_targets()` 发出，见[重定向与 SSRF](#重定向与-ssrf) |
 
-环境变量写作 `KXED__HTTP_CLIENT__TIMEOUT=5s`。取值越界、键名拼错或 `user_agent` 不是合法 header 文本时，`config check` 与启动给出同一个配置错误。
+环境变量写作 `KXED__HTTP_CLIENT__TIMEOUT=5s`。取值越界、键名拼错、`deny_private_targets` 不是 bool 或 `user_agent` 不是合法 header 文本时，`config check` 与启动给出同一个配置错误。
 
 ## 测试
 
-启用 `testing` feature 后，`HttpFake` 按方法与 URL 模式回固定回包，并记录每一次发出（重试的每一次各一条）。URL 模式与完整 URL（含 query）比较，`*` 匹配任意字符。没有路由匹配的请求返回 `OutboundErr::Stray`，测试不会碰到真实网络；只替换部分上游、其余要连本机测试服务时调用 `allow_stray()`。
+启用 `testing` feature 后，`HttpFake` 按方法与 URL 模式回固定回包，并记录每一次发出（重试的每一次各一条）。URL 模式与完整 URL（含 query）比较，`*` 匹配任意字符。没有路由匹配的请求返回 `OutboundErr::Stray`，测试不会碰到真实网络；只替换部分上游、其余要连本机测试服务时调用 `allow_stray()`。`only_public_targets()` 与 `deny_private_targets` 下，命中路由的请求直接拿到 fake 回包，不判定地址；`allow_stray()` 放出去的请求照常判定，指向本机测试服务的会返回 `OutboundErr::PrivateTarget`。
 
 直接接收 `HttpClient` 的 service 用 `HttpClient::fake(&fake)` 构造：
 

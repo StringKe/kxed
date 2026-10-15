@@ -21,7 +21,7 @@ reqwest = { workspace = true, features = ["rustls", "http2", "query", "form"] }
 serde = { workspace = true, default-features = true, features = ["derive"] }
 serde_json = { workspace = true, default-features = true }
 thiserror = { workspace = true, default-features = true }
-tokio = { workspace = true, default-features = true, features = ["sync", "time"] }
+tokio = { workspace = true, default-features = true, features = ["net", "sync", "time"] }
 tracing = { workspace = true, default-features = true }
 
 [dev-dependencies]

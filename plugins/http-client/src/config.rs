@@ -1,4 +1,4 @@
-//! `http_client.*`：出站请求的缺省期限、User-Agent 与在途上限。单次调用用 `.timeout(..)` 改期限，
+//! `http_client.*`：出站请求的缺省期限、User-Agent、在途上限与目标地址过滤。单次调用用 `.timeout(..)` 改期限，
 //! 请求带调用方期限时再取两者中较短的一个。
 
 use kxed_core::{ConfigError, ConfigSection};
@@ -21,6 +21,8 @@ pub struct HttpClientSettings {
     pub max_in_flight: usize,
     /// 本进程正在读入的回包字节合计上限；回包整读进内存，单个回包另受 `MAX_RESPONSE_BYTES` 约束。
     pub max_in_flight_response_bytes: usize,
+    /// 全部请求都按 `HttpClient::only_public_targets()` 发出；缺省关闭，本地开发与内网服务调用常连回环和私网地址。
+    pub deny_private_targets: bool,
 }
 
 const DEFAULT_MAX_IN_FLIGHT: usize = 128;
@@ -41,6 +43,7 @@ impl ConfigSection for HttpClientSettings {
             "user_agent": concat!("kxed/", env!("CARGO_PKG_VERSION")),
             "max_in_flight": DEFAULT_MAX_IN_FLIGHT,
             "max_in_flight_response_bytes": DEFAULT_MAX_IN_FLIGHT_RESPONSE_BYTES,
+            "deny_private_targets": false,
         })
     }
 
@@ -92,6 +95,7 @@ impl Default for HttpClientSettings {
             user_agent: concat!("kxed/", env!("CARGO_PKG_VERSION")).to_string(),
             max_in_flight: DEFAULT_MAX_IN_FLIGHT,
             max_in_flight_response_bytes: DEFAULT_MAX_IN_FLIGHT_RESPONSE_BYTES,
+            deny_private_targets: false,
         }
     }
 }
