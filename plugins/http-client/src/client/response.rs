@@ -1,4 +1,4 @@
-use crate::OutboundErr;
+use crate::HttpClientError;
 use bytes::{Bytes, BytesMut};
 use reqwest::header::HeaderMap;
 use reqwest::StatusCode;
@@ -10,7 +10,7 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 /// 回包整读进内存的上限。更大的下载放到对象存储签名 URL 这类不经本进程的通道。
 pub const MAX_RESPONSE_BYTES: usize = 16 * 1024 * 1024;
 
-/// 已读完的回包。`send` 对任何状态码都返回它，`error_for_status` 再把 4xx 与 5xx 转成 [`OutboundErr::Status`]。
+/// 已读完的回包。`send` 对任何状态码都返回它，`error_for_status` 再把 4xx 与 5xx 转成 [`HttpClientError::Status`]。
 #[derive(Debug, Clone)]
 pub struct HttpResponse {
     status: StatusCode,
@@ -36,8 +36,8 @@ impl HttpResponse {
         target: &str,
         budget: &Arc<Semaphore>,
         deadline: Instant,
-    ) -> Result<Self, OutboundErr> {
-        let too_large = || OutboundErr::TooLarge {
+    ) -> Result<Self, HttpClientError> {
+        let too_large = || HttpClientError::TooLarge {
             target: target.to_owned(),
             limit: MAX_RESPONSE_BYTES,
         };
@@ -53,9 +53,9 @@ impl HttpResponse {
             let chunk = response.chunk().await.map_err(|error| {
                 let target = target.to_owned();
                 if error.is_timeout() {
-                    OutboundErr::Timeout { target }
+                    HttpClientError::Timeout { target }
                 } else {
-                    OutboundErr::Transfer { target }
+                    HttpClientError::Transfer { target }
                 }
             })?;
             let Some(chunk) = chunk else { break };
@@ -109,10 +109,10 @@ impl HttpResponse {
         Some(at.duration_since(SystemTime::now()).unwrap_or_default())
     }
 
-    /// 按 JSON 解析回包；结构不符返回 [`OutboundErr::Decode`]，转成 `AppErr` 是 502。
+    /// 按 JSON 解析回包；结构不符返回 [`HttpClientError::Decode`]，转成 `AppErr` 是 502。
     /// 原因只记错误类别与行列：serde_json 的原文会带上游字段值，可能是令牌或个人信息。
-    pub fn json<T: DeserializeOwned>(&self) -> Result<T, OutboundErr> {
-        serde_json::from_slice(&self.body).map_err(|error| OutboundErr::Decode {
+    pub fn json<T: DeserializeOwned>(&self) -> Result<T, HttpClientError> {
+        serde_json::from_slice(&self.body).map_err(|error| HttpClientError::Decode {
             target: self.target.clone(),
             reason: format!(
                 "{:?} error at line {} column {}",
@@ -123,8 +123,8 @@ impl HttpResponse {
         })
     }
 
-    /// 4xx 与 5xx 转成 [`OutboundErr::Status`]，回包留在错误里；其他状态原样返回。
-    pub fn error_for_status(self) -> Result<Self, OutboundErr> {
+    /// 4xx 与 5xx 转成 [`HttpClientError::Status`]，回包留在错误里；其他状态原样返回。
+    pub fn error_for_status(self) -> Result<Self, HttpClientError> {
         if self.status.is_client_error() || self.status.is_server_error() {
             return Err(self.into_status_error());
         }
@@ -132,15 +132,15 @@ impl HttpResponse {
     }
 
     /// `receive_json` 与 `receive_text` 的判定：没有跟随的 3xx 也不是期望的回包。
-    pub(crate) fn require_success(self) -> Result<Self, OutboundErr> {
+    pub(crate) fn require_success(self) -> Result<Self, HttpClientError> {
         if self.status.is_success() {
             return Ok(self);
         }
         Err(self.into_status_error())
     }
 
-    fn into_status_error(self) -> OutboundErr {
-        OutboundErr::Status {
+    fn into_status_error(self) -> HttpClientError {
+        HttpClientError::Status {
             target: self.target.clone(),
             response: Box::new(self),
         }
@@ -152,8 +152,8 @@ async fn reserve(
     bytes: usize,
     deadline: Instant,
     target: &str,
-) -> Result<OwnedSemaphorePermit, OutboundErr> {
-    let timeout = || OutboundErr::Timeout {
+) -> Result<OwnedSemaphorePermit, HttpClientError> {
+    let timeout = || HttpClientError::Timeout {
         target: target.to_owned(),
     };
     let bytes = u32::try_from(bytes).map_err(|_| timeout())?;

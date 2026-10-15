@@ -181,6 +181,6 @@ fn redis_backend(
         &redis.prefix,
         expire,
         redis.max_value_bytes,
-        redis.generation_refresh,
+        redis.generation_refresh_interval,
     )
 }

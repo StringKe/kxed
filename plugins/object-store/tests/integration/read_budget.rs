@@ -7,7 +7,7 @@ use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::{AppErr, CallFailure, ConfigLoader};
 use kxed_plugin_object_store::object_store::path::Path;
 use kxed_plugin_object_store::{
-    ObjectStoreError, ObjectStorePlugin, ObjectStoreSettings, ObjectStores, S3Settings,
+    ObjectStoreClient, ObjectStoreConfig, ObjectStoreError, ObjectStorePlugin, S3Config,
 };
 use std::sync::Arc;
 
@@ -18,14 +18,14 @@ fn content(len: usize) -> Vec<u8> {
     (0..len).map(|index| (index % 251) as u8).collect()
 }
 
-/// `ObjectStorePlugin::memory().read_buffer_bytes(..)` 发布的句柄。
-async fn published(read_buffer: usize) -> (RunningPluginHarness, Arc<ObjectStores>) {
+/// `ObjectStorePlugin::memory().with_read_buffer_bytes(..)` 发布的句柄。
+async fn published(read_buffer: usize) -> (RunningPluginHarness, Arc<ObjectStoreClient>) {
     let running = PluginHarness::new()
-        .plugin(ObjectStorePlugin::memory().read_buffer_bytes(read_buffer as u64))
+        .plugin(ObjectStorePlugin::memory().with_read_buffer_bytes(read_buffer as u64))
         .boot()
         .await
         .unwrap();
-    let stores = running.state::<ObjectStores>().unwrap();
+    let stores = running.state::<ObjectStoreClient>().unwrap();
     (running, stores)
 }
 
@@ -121,7 +121,7 @@ async fn a_large_download_is_admitted_only_with_budget_for_a_full_chunk() {
     running.shutdown().await.unwrap();
 }
 
-/// `read_buffer_bytes(..)` 与配置键同一范围：三个构造器上越界都在预检与 start 给出同一条配置错误。
+/// `with_read_buffer_bytes(..)` 与配置键同一范围：三个构造器上越界都在预检与 start 给出同一条配置错误。
 #[tokio::test]
 async fn the_read_buffer_builder_fails_the_config_check_and_the_start_alike() {
     let directory = tempfile::tempdir().unwrap();
@@ -130,18 +130,18 @@ async fn the_read_buffer_builder_fails_the_config_check_and_the_start_alike() {
     type Case = (fn() -> ObjectStorePlugin, &'static str);
     let cases: [Case; 3] = [
         (
-            || ObjectStorePlugin::memory().read_buffer_bytes(MIB as u64 - 1),
+            || ObjectStorePlugin::memory().with_read_buffer_bytes(MIB as u64 - 1),
             "read_buffer_bytes must be between",
         ),
         (
             || {
-                ObjectStorePlugin::stores(ObjectStores::memory())
-                    .read_buffer_bytes(4096 * MIB as u64 + 1)
+                ObjectStorePlugin::with_stores(ObjectStoreClient::memory())
+                    .with_read_buffer_bytes(4096 * MIB as u64 + 1)
             },
             "read_buffer_bytes must be between",
         ),
         (
-            || ObjectStorePlugin::new().read_buffer_bytes(MIB as u64 - 1),
+            || ObjectStorePlugin::new().with_read_buffer_bytes(MIB as u64 - 1),
             "read_buffer_bytes must be between",
         ),
     ];
@@ -173,10 +173,10 @@ fn loaded(overrides: &[(&str, serde_json::Value)]) -> kxed_core::ConfigRepositor
     loader.load().unwrap()
 }
 
-/// 缺省 256 MiB；`.env` 的 `KXED__OBJECT_STORE__READ_BUFFER_BYTES` 覆盖 `config/object_store.toml`，同一文件里的 `[s3]` 照常归 `S3Settings`。
+/// 缺省 256 MiB；`.env` 的 `KXED__OBJECT_STORE__READ_BUFFER_BYTES` 覆盖 `config/object_store.toml`，同一文件里的 `[s3]` 照常归 `S3Config`。
 #[test]
 fn the_read_buffer_key_defaults_to_256_mib_and_the_environment_overrides_the_file() {
-    let defaults = loaded(&[]).config::<ObjectStoreSettings>().unwrap();
+    let defaults = loaded(&[]).config::<ObjectStoreConfig>().unwrap();
     assert_eq!(defaults.read_buffer_bytes, 256 * MIB as u64);
     let root = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(root.path().join("config")).unwrap();
@@ -192,11 +192,11 @@ fn the_read_buffer_key_defaults_to_256_mib_and_the_environment_overrides_the_fil
     .unwrap();
     let loader = || ConfigLoader::testing().root(root.path()).read_files(true);
     let file = loader().load().unwrap();
-    let settings = file.config::<ObjectStoreSettings>().unwrap();
+    let settings = file.config::<ObjectStoreConfig>().unwrap();
     assert_eq!(settings.read_buffer_bytes, 2 * MIB as u64);
-    assert_eq!(file.config::<S3Settings>().unwrap().bucket, "media");
+    assert_eq!(file.config::<S3Config>().unwrap().bucket, "media");
     let env = loader().read_dotenv(true).load().unwrap();
-    let settings = env.config::<ObjectStoreSettings>().unwrap();
+    let settings = env.config::<ObjectStoreConfig>().unwrap();
     assert_eq!(settings.read_buffer_bytes, 4 * MIB as u64);
 }
 
@@ -262,7 +262,7 @@ async fn second_download_is_busy(plugin: ObjectStorePlugin, read_buffer: usize) 
         .boot()
         .await
         .unwrap();
-    let stores = running.state::<ObjectStores>().unwrap();
+    let stores = running.state::<ObjectStoreClient>().unwrap();
     let path = Path::from("exports/report.bin");
     stores.put(&path, content(2 * MIB)).await.unwrap();
     let request = HeaderMap::new();
@@ -277,7 +277,7 @@ async fn second_download_is_busy(plugin: ObjectStorePlugin, read_buffer: usize) 
     busy
 }
 
-/// 三个构造器同一规则：额度缺省取配置键，1 MiB 时一个 2 MiB 对象的下载占满额度；代码里的 `read_buffer_bytes(..)` 覆盖配置键。
+/// 三个构造器同一规则：额度缺省取配置键，1 MiB 时一个 2 MiB 对象的下载占满额度；代码里的 `with_read_buffer_bytes(..)` 覆盖配置键。
 #[tokio::test]
 async fn the_read_buffer_key_is_the_default_and_the_builder_overrides_it() {
     assert!(
@@ -290,7 +290,7 @@ async fn the_read_buffer_key_is_the_default_and_the_builder_overrides_it() {
     );
     assert!(
         second_download_is_busy(
-            ObjectStorePlugin::new().read_buffer_bytes(MIB as u64),
+            ObjectStorePlugin::new().with_read_buffer_bytes(MIB as u64),
             64 * MIB
         )
         .await,
@@ -298,7 +298,7 @@ async fn the_read_buffer_key_is_the_default_and_the_builder_overrides_it() {
     );
     assert!(
         !second_download_is_busy(
-            ObjectStorePlugin::memory().read_buffer_bytes(64 * MIB as u64),
+            ObjectStorePlugin::memory().with_read_buffer_bytes(64 * MIB as u64),
             MIB
         )
         .await,

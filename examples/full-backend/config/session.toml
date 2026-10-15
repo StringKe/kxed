@@ -2,8 +2,8 @@ always_save = false
 max_record_bytes = 16384
 
 [memory]
-max_capacity = 12288
-anonymous_max_capacity = 4096
+max_entries = 12288
+max_anonymous_entries = 4096
 
 [anonymous]
 ttl = "30m"

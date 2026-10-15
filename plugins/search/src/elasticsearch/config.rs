@@ -118,24 +118,24 @@ impl ClusterConfig {
 
     pub fn options(&self) -> ElasticsearchOptions {
         let mut options = ElasticsearchOptions::new()
-            .index_prefix(self.index_prefix.clone())
-            .analyzer(self.analyzer.clone())
-            .refresh(match self.refresh {
+            .with_index_prefix(self.index_prefix.clone())
+            .with_analyzer(self.analyzer.clone())
+            .with_refresh(match self.refresh {
                 RefreshSetting::None => Refresh::None,
                 RefreshSetting::WaitFor => Refresh::WaitFor,
                 RefreshSetting::Immediate => Refresh::Immediate,
             })
-            .timeout(self.timeout)
-            .max_batch(self.max_batch_docs, self.max_batch_bytes);
+            .with_timeout(self.timeout)
+            .with_max_batch(self.max_batch_docs, self.max_batch_bytes);
         if !self.search_analyzer.is_empty() {
-            options = options.search_analyzer(self.search_analyzer.clone());
+            options = options.with_search_analyzer(self.search_analyzer.clone());
         }
         let api_key = self.api_key.expose_secret();
         if !api_key.is_empty() {
-            options = options.auth(ClusterAuth::ApiKey(api_key.to_owned()));
+            options = options.with_auth(ClusterAuth::ApiKey(api_key.to_owned()));
         } else if !self.user.is_empty() {
             let password = self.password.expose_secret().to_owned();
-            options = options.auth(ClusterAuth::Basic {
+            options = options.with_auth(ClusterAuth::Basic {
                 user: self.user.clone(),
                 password,
             });

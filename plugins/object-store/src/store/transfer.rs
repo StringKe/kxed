@@ -2,7 +2,7 @@
 //! 拆成多次请求后每段单独计时，对象大小不再受单次请求上限约束。读至多 2 段在内存（当前段与预取段），约 16 MiB，
 //! 两段都占句柄的读缓冲额度，额度不够时不预取；写至多 4 片在途加 1 片缓冲，约 40 MiB。取舍见 docs/BENCH.md 第 1.1 节。
 
-use super::{ObjectStoreError, ObjectStores};
+use super::{ObjectStoreClient, ObjectStoreError};
 use bytes::Bytes;
 use object_store::{
     GetOptions, MultipartUpload, ObjectMeta, ObjectStore, PutResult, WriteMultipart,
@@ -20,7 +20,7 @@ const PARTS_IN_FLIGHT: usize = 4;
 
 #[derive(Debug)]
 pub struct ObjectReader {
-    stores: ObjectStores,
+    stores: ObjectStoreClient,
     meta: ObjectMeta,
     offset: u64,
     end: u64,
@@ -48,7 +48,7 @@ impl Drop for Ahead {
 }
 
 impl ObjectReader {
-    pub(super) fn new(stores: ObjectStores, meta: ObjectMeta) -> Self {
+    pub(super) fn new(stores: ObjectStoreClient, meta: ObjectMeta) -> Self {
         Self {
             stores,
             offset: 0,
@@ -148,7 +148,7 @@ impl ObjectReader {
 
 /// 一段带 `If-Match` 的 range 请求，请求与读完 body 各受一次 `timeout`。
 async fn read(
-    stores: ObjectStores,
+    stores: ObjectStoreClient,
     meta: ObjectMeta,
     range: Range<u64>,
 ) -> Result<Bytes, ObjectStoreError> {
@@ -170,12 +170,12 @@ fn abandoned(error: tokio::task::JoinError) -> ObjectStoreError {
 
 #[derive(Debug)]
 pub struct ObjectWriter {
-    stores: ObjectStores,
+    stores: ObjectStoreClient,
     upload: WriteMultipart,
 }
 
 impl ObjectWriter {
-    pub(super) fn new(stores: ObjectStores, upload: Box<dyn MultipartUpload>) -> Self {
+    pub(super) fn new(stores: ObjectStoreClient, upload: Box<dyn MultipartUpload>) -> Self {
         Self {
             stores,
             upload: WriteMultipart::new_with_chunk_size(upload, PART_SIZE),

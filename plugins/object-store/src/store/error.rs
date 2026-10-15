@@ -6,10 +6,10 @@ use kxed_core::{call_failure_status, AppErr, CallFailure, FailureClass};
 pub enum ObjectStoreError {
     #[error("object store request timed out")]
     TimedOut,
-    /// 句柄由 `ObjectStores::new` 构造且没有 `with_signer`，属于接线错误。
+    /// 句柄由 `ObjectStoreClient::new` 构造且没有 `with_signer`，属于接线错误。
     #[error("this object store cannot sign URLs")]
     Unsigned,
-    /// 这个 `ObjectStores` 句柄的读缓冲额度（`object_store.read_buffer_bytes` 或 `ObjectStorePlugin::read_buffer_bytes`）已被同时进行的下载占满，稍后重试。
+    /// 这个 `ObjectStoreClient` 句柄的读缓冲额度（`object_store.read_buffer_bytes` 或 `ObjectStorePlugin::with_read_buffer_bytes`）已被同时进行的下载占满，稍后重试。
     #[error("object store read buffer is full")]
     Busy,
     #[error(transparent)]
@@ -39,7 +39,7 @@ impl CallFailure for ObjectStoreError {
         } else if self.is_not_found() {
             "object_store_not_found"
         } else {
-            "object_store_error"
+            "object_store_failed"
         }
     }
 
@@ -117,7 +117,7 @@ mod tests {
             (
                 denied,
                 StatusCode::INTERNAL_SERVER_ERROR,
-                "object_store_error",
+                "object_store_failed",
                 FailureClass::Settled,
             ),
             (
@@ -129,7 +129,7 @@ mod tests {
             (
                 ObjectStoreError::Unsigned,
                 StatusCode::INTERNAL_SERVER_ERROR,
-                "object_store_error",
+                "object_store_failed",
                 FailureClass::Settled,
             ),
         ];

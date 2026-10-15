@@ -6,8 +6,8 @@ use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_plugin_session::tower_sessions::session::Id;
 use kxed_plugin_session::tower_sessions::session_store::{self, Error};
 use kxed_plugin_session::{
-    LoadedRecord, MokaStore, Session, SessionBackend, SessionKey, SessionPlugin, SessionRecords,
-    StoredRecord,
+    LoadedRecord, MemorySessionStore, Session, SessionBackend, SessionKey, SessionPlugin,
+    SessionRecords, StoredRecord,
 };
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -114,7 +114,7 @@ pub(super) fn gated(gate: &Arc<Gate>, capacity: usize) -> Arc<GatedRebind> {
 /// `down` 时 delete 直接失败，`held` 时 delete 不再返回，其余操作照常。
 #[derive(Debug)]
 pub(super) struct FailingDelete {
-    pub(super) inner: MokaStore,
+    pub(super) inner: MemorySessionStore,
     pub(super) down: Arc<AtomicBool>,
     pub(super) held: Arc<AtomicBool>,
 }
@@ -146,7 +146,7 @@ impl SessionBackend for FailingDelete {
 /// `down` 时 save 直接失败，create 照常：轮换时新 ID 仍能建成，只有之后的保存失败。
 #[derive(Debug)]
 pub(super) struct FailingSave {
-    inner: MokaStore,
+    inner: MemorySessionStore,
     down: Arc<AtomicBool>,
 }
 
@@ -179,7 +179,7 @@ pub(super) struct TwoGuards {
     pub(super) admin: Arc<AuthSessions>,
     pub(super) user_gate: Arc<Gate>,
     pub(super) user_store: Arc<GatedRebind>,
-    pub(super) cookies: MokaStore,
+    pub(super) cookies: MemorySessionStore,
     pub(super) session: Session,
     pub(super) delete_down: Arc<AtomicBool>,
     pub(super) delete_held: Arc<AtomicBool>,
@@ -187,7 +187,7 @@ pub(super) struct TwoGuards {
 }
 
 pub(super) async fn two_guards(harness: PluginHarness) -> TwoGuards {
-    let cookies = MokaStore::new(16, 16);
+    let cookies = MemorySessionStore::new(16, 16);
     let (user_gate, admin_gate) = (Gate::new(), Gate::new());
     let delete_down = Arc::new(AtomicBool::new(false));
     let delete_held = Arc::new(AtomicBool::new(false));
@@ -245,7 +245,7 @@ pub(super) async fn two_guards(harness: PluginHarness) -> TwoGuards {
     }
 }
 
-pub(super) fn open(id: Id, cookies: &MokaStore) -> Session {
+pub(super) fn open(id: Id, cookies: &MemorySessionStore) -> Session {
     Session::new(
         Some(id),
         Arc::new(SessionRecords::new(cookies.clone())),

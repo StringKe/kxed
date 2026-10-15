@@ -90,7 +90,7 @@ impl NotifyRelay {
             return Err(NotifyError::Unavailable);
         }
         let token = self.next_token();
-        let within = self.settings.lease / 4;
+        let within = self.settings.lease_duration / 4;
         let claim = RoundClaim::new(self.store.database().clone(), token.clone(), within);
         let result = self.round(state, &token, Instant::now()).await;
         claim.settle();
@@ -114,7 +114,7 @@ impl NotifyRelay {
         token: &str,
         started: Instant,
     ) -> Result<RelayReport, NotifyError> {
-        let expiry = started + self.settings.lease;
+        let expiry = started + self.settings.lease_duration;
         let delivering = self.claim_and_deliver(state, token, started);
         let result = tokio::time::timeout_at(expiry.into(), delivering)
             .await
@@ -128,7 +128,7 @@ impl NotifyRelay {
             Err(_) => {
                 metrics::counter!("kxed_notify_relay_round_failures_total").increment(1);
                 // 数据库错误不是这些通知的失败：交还并退还本次尝试，反复抖动不能把正常通知推向死信。
-                let until = Instant::now() + self.settings.lease / 4;
+                let until = Instant::now() + self.settings.lease_duration / 4;
                 self.surrender(&[token.to_owned()], until).await;
             }
         }
@@ -144,7 +144,7 @@ impl NotifyRelay {
         let db = self.store.database();
         let settings = &*self.settings;
         let now = now_ms();
-        let lease_until = now.saturating_add(millis(settings.lease));
+        let lease_until = now.saturating_add(millis(settings.lease_duration));
         let rows = outbox::claim(&**db, token, now, lease_until, settings.batch_size).await?;
         let mut report = RelayReport {
             claimed: rows.len() as u64,

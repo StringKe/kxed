@@ -3,7 +3,7 @@ use crate::preflight::PreflightLayer;
 use crate::rate::ClientKey;
 use crate::route_rate::{self, RouteLimits};
 use crate::{csrf, origin};
-use crate::{SecurityConfig, SecurityMetrics, SecurityReject, TrustedProxyPolicy};
+use crate::{SecurityConfig, SecurityMetrics, SecurityRejectReason, TrustedProxyPolicy};
 use axum::body::Body;
 use axum::extract::{DefaultBodyLimit, Request};
 use axum::http::header::{AUTHORIZATION, COOKIE, PROXY_AUTHORIZATION, REFERRER_POLICY, SET_COOKIE};
@@ -56,7 +56,7 @@ pub(crate) fn build_transform(
     Ok(move |mut graphs: PublicHttpGraphs| {
         graphs = graphs.layer_all(from_fn(body_limit::observe));
         graphs = graphs.layer_all(RequestBodyLimitLayer::new(prepared.body_limit));
-        // axum extractor 在没有该扩展时按 2 MiB 截断，与 body_limit_bytes 对齐；路由自带的上限在内层仍优先。
+        // axum extractor 在没有该扩展时按 2 MiB 截断，与 max_body_bytes 对齐；路由自带的上限在内层仍优先。
         graphs = graphs.layer_all(DefaultBodyLimit::max(prepared.body_limit));
         graphs = rate(graphs);
         if let Some(client) = forwarded_client {
@@ -149,7 +149,7 @@ async fn count_body_limit(metrics: SecurityMetrics, mut request: Request, next: 
     let probe = BodyLimitProbe::attach(&mut request);
     let response = next.run(request).await;
     if response.status() == StatusCode::PAYLOAD_TOO_LARGE && probe.rejected() {
-        metrics.record(SecurityReject::BodyLimit);
+        metrics.record(SecurityRejectReason::BodyLimit);
     }
     response
 }
@@ -171,7 +171,7 @@ pub(crate) fn prepare(config: &SecurityConfig) -> PluginResult<PreparedSecurity>
     let rate_period = config.rate_limit.emission();
     let explicit = Arc::new(config.cors.explicit_origins());
     Ok(PreparedSecurity {
-        body_limit: config.body_limit_bytes,
+        body_limit: config.max_body_bytes,
         rate_period,
         rate_burst: config.rate_limit.burst,
         cors,

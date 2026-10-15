@@ -104,7 +104,7 @@ mod behind_security {
                 ),
                 ("security.trusted_proxy.cidrs", serde_json::json!(cidrs)),
                 (
-                    "security.body_limit_bytes",
+                    "security.max_body_bytes",
                     serde_json::json!(64 * 1024 * 1024),
                 ),
             ]))

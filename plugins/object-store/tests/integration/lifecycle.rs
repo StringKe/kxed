@@ -6,7 +6,7 @@ use kxed_core::plugin::{
 use kxed_core::testing::PluginHarness;
 use kxed_core::{ConfigLoader, ProcessTopology};
 use kxed_plugin_object_store::object_store::path::Path;
-use kxed_plugin_object_store::{ObjectStoreCapability, ObjectStorePlugin, ObjectStores};
+use kxed_plugin_object_store::{ObjectStoreCapability, ObjectStoreClient, ObjectStorePlugin};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -33,7 +33,7 @@ impl Dependent {
         }
     }
 
-    async fn read(&self, stores: &ObjectStores, round: &str) -> PluginResult {
+    async fn read(&self, stores: &ObjectStoreClient, round: &str) -> PluginResult {
         let bytes = stores
             .get(&Path::from("probe/marker"))
             .await
@@ -52,7 +52,7 @@ impl Plugin for Dependent {
     }
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
-        let stores = ctx.require_state::<ObjectStores>()?;
+        let stores = ctx.require_state::<ObjectStoreClient>()?;
         stores
             .put(&Path::from("probe/marker"), "ok")
             .await
@@ -66,12 +66,12 @@ impl Plugin for Dependent {
     }
 
     async fn begin_drain(&mut self, ctx: PluginStop) -> PluginResult {
-        self.read(&*ctx.require_state::<ObjectStores>()?, "begin_drain")
+        self.read(&*ctx.require_state::<ObjectStoreClient>()?, "begin_drain")
             .await
     }
 
     async fn drain(&mut self, ctx: PluginStop) -> PluginResult {
-        self.read(&*ctx.require_state::<ObjectStores>()?, "drain")
+        self.read(&*ctx.require_state::<ObjectStoreClient>()?, "drain")
             .await
     }
 }
@@ -117,7 +117,7 @@ async fn the_store_stays_usable_through_both_drain_rounds_and_shutdown_stops_the
 
 #[tokio::test]
 async fn a_failed_readiness_probe_keeps_the_plugin_unready_and_rolls_back() {
-    let plugin = ObjectStorePlugin::stores(stalled_listing(Duration::from_millis(100)));
+    let plugin = ObjectStorePlugin::with_stores(stalled_listing(Duration::from_millis(100)));
     let error = PluginHarness::new()
         .plugin(plugin)
         .boot()

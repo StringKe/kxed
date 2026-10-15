@@ -1,6 +1,6 @@
 //! session 存储的运维命令。
 
-use crate::{SessionPlugin, SessionStoreHandle, SessionStoreLocality, SessionStoreScope};
+use crate::{SessionPlugin, SessionReader, SessionStoreLocality, SessionStoreScope};
 use kxed_core::command::{Cell, Command, Output, Record};
 use kxed_core::{AppCtx, AppErr, StatusCode};
 
@@ -28,7 +28,7 @@ impl Command for SessionStat {
                 "the session store is process-local (the memory backend or an in-memory SQLite database); a command process cannot see the serving process's sessions",
             ));
         }
-        let store = ctx.state::<SessionStoreHandle>().ok_or_else(missing)?;
+        let store = ctx.state::<SessionReader>().ok_or_else(missing)?;
         let sessions = store
             .count()
             .await

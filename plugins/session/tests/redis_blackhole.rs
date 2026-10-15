@@ -1,10 +1,12 @@
-#![cfg(feature = "redis")]
+#![cfg(feature = "storage-redis")]
 
 use kxed_core::testing::PluginHarness;
 use kxed_plugin_redis::fred::prelude::KeysInterface;
 use kxed_plugin_redis::{RedisPlugin, RedisPool};
 use kxed_plugin_session::tower_sessions::session::Id;
-use kxed_plugin_session::{RedisStore, SessionBackend, SessionClass, SessionKey, StoredRecord};
+use kxed_plugin_session::{
+    RedisSessionStore, SessionBackend, SessionClass, SessionKey, StoredRecord,
+};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -75,14 +77,14 @@ async fn a_create_whose_connection_drops_is_sent_once_and_fails() {
     let mut running = PluginHarness::new()
         .config_override("redis.url", proxied)
         .config_override("redis.pool_size", 1)
-        .config_override("redis.reconnect_min_delay", "10ms")
-        .config_override("redis.reconnect_max_delay", "50ms")
+        .config_override("redis.reconnect_initial_backoff", "10ms")
+        .config_override("redis.reconnect_max_backoff", "50ms")
         .plugin(RedisPlugin::new())
         .boot()
         .await
         .unwrap();
     let pool = running.require_state::<RedisPool>().unwrap();
-    let store = RedisStore::new(pool.as_ref().clone());
+    let store = RedisSessionStore::new(pool.as_ref().clone());
     let id = SessionKey::of(&Id::default());
     let record = StoredRecord {
         bytes: b"{}".to_vec(),

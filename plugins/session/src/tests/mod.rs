@@ -10,7 +10,7 @@ mod http;
 mod keys;
 mod limits;
 mod metrics;
-#[cfg(feature = "redis")]
+#[cfg(feature = "storage-redis")]
 mod redis;
 mod stat;
 mod store;

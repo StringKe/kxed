@@ -1,20 +1,20 @@
-#[cfg(any(feature = "rustls", feature = "rustls-ring"))]
+#[cfg(any(feature = "tls", feature = "tls-ring"))]
 use crate::config::fred_error;
-#[cfg(any(feature = "rustls", feature = "rustls-ring"))]
+#[cfg(any(feature = "tls", feature = "tls-ring"))]
 use crate::config::redis_error;
 use crate::RedisConfig;
 use fred::error::Error;
-#[cfg(any(feature = "rustls", feature = "rustls-ring"))]
+#[cfg(any(feature = "tls", feature = "tls-ring"))]
 use fred::error::ErrorKind;
 use fred::prelude::Config;
-#[cfg(any(feature = "rustls", feature = "rustls-ring"))]
+#[cfg(any(feature = "tls", feature = "tls-ring"))]
 use fred::types::config::TlsConnector;
 use kxed_core::plugin::{PluginError, PluginResult};
 use kxed_core::ExposeSecret;
 use std::borrow::Cow;
-#[cfg(any(feature = "rustls", feature = "rustls-ring"))]
+#[cfg(any(feature = "tls", feature = "tls-ring"))]
 use std::sync::Arc;
-#[cfg(any(feature = "rustls", feature = "rustls-ring"))]
+#[cfg(any(feature = "tls", feature = "tls-ring"))]
 use std::time::Duration;
 
 /// Fred 解析 `rediss`/`valkeys` 时会同步读取系统根证书；按明文 scheme 解析，证书只在 start 时另行加载一次。
@@ -37,20 +37,20 @@ fn invalid_url() -> PluginError {
 
 impl RedisConfig {
     /// pool 与探测 client 共用的 Fred `Config`。根证书读盘在阻塞线程里完成，受 `startup_timeout` 约束。
-    #[cfg(any(feature = "rustls", feature = "rustls-ring"))]
+    #[cfg(any(feature = "tls", feature = "tls-ring"))]
     pub(crate) async fn client_config(&self) -> PluginResult<Config> {
         let url = self.url.expose_secret();
         with_roots(url, self.startup_timeout, rustls_connector).await
     }
 
-    #[cfg(not(any(feature = "rustls", feature = "rustls-ring")))]
+    #[cfg(not(any(feature = "tls", feature = "tls-ring")))]
     pub(crate) async fn client_config(&self) -> PluginResult<Config> {
         parse(self.url.expose_secret()).map_err(|_| invalid_url())
     }
 }
 
 /// 两个 provider 同时编入时 rustls 无法自选进程级默认值；显式传 provider，不改进程全局状态。
-#[cfg(any(feature = "rustls", feature = "rustls-ring"))]
+#[cfg(any(feature = "tls", feature = "tls-ring"))]
 pub(crate) fn rustls_connector() -> Result<TlsConnector, Error> {
     let loaded = fred::rustls_native_certs::load_native_certs();
     if let Some(error) = loaded.errors.last() {
@@ -70,17 +70,17 @@ pub(crate) fn rustls_connector() -> Result<TlsConnector, Error> {
     Ok(config.into())
 }
 
-#[cfg(feature = "rustls-ring")]
+#[cfg(feature = "tls-ring")]
 fn provider() -> fred::rustls::crypto::CryptoProvider {
     fred::rustls::crypto::ring::default_provider()
 }
 
-#[cfg(all(feature = "rustls", not(feature = "rustls-ring")))]
+#[cfg(all(feature = "tls", not(feature = "tls-ring")))]
 fn provider() -> fred::rustls::crypto::CryptoProvider {
     fred::rustls::crypto::aws_lc_rs::default_provider()
 }
 
-#[cfg(any(feature = "rustls", feature = "rustls-ring"))]
+#[cfg(any(feature = "tls", feature = "tls-ring"))]
 async fn with_roots<L>(url: &str, limit: Duration, load: L) -> PluginResult<Config>
 where
     L: FnOnce() -> Result<TlsConnector, Error> + Send + 'static,
@@ -109,7 +109,7 @@ where
     Ok(config)
 }
 
-#[cfg(all(test, any(feature = "rustls", feature = "rustls-ring")))]
+#[cfg(all(test, any(feature = "tls", feature = "tls-ring")))]
 mod tests {
     use super::{parse, rustls_connector, with_roots, TlsConnector};
     use crate::RedisConfig;

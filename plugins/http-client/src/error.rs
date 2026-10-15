@@ -5,7 +5,7 @@ use kxed_core::{AppErr, CallFailure, FailureClass, StatusCode};
 /// 转成 [`AppErr`] 时响应体只用固定文案，上游地址不发给客户端。
 #[non_exhaustive]
 #[derive(Debug, thiserror::Error)]
-pub enum OutboundErr {
+pub enum HttpClientError {
     /// URL、header 或 body 无法组成请求，没有发出。
     #[error("outbound request {target} is invalid: {reason}")]
     InvalidRequest { target: String, reason: String },
@@ -47,8 +47,8 @@ pub enum OutboundErr {
     Stray { target: String },
 }
 
-impl OutboundErr {
-    /// 对方回的状态码；只有 [`OutboundErr::Status`] 有。
+impl HttpClientError {
+    /// 对方回的状态码；只有 [`HttpClientError::Status`] 有。
     pub fn status(&self) -> Option<StatusCode> {
         match self {
             Self::Status { response, .. } => Some(response.status()),
@@ -56,7 +56,7 @@ impl OutboundErr {
         }
     }
 
-    /// 对方的回包；只有 [`OutboundErr::Status`] 有，可以读取上游的错误体。
+    /// 对方的回包；只有 [`HttpClientError::Status`] 有，可以读取上游的错误体。
     pub fn response(&self) -> Option<&HttpResponse> {
         match self {
             Self::Status { response, .. } => Some(response),
@@ -118,7 +118,7 @@ impl OutboundErr {
     }
 }
 
-/// 上游状态码的分类，`send` 的重试与 `OutboundErr` 共用：503、429、408 表示请求没有被处理，其余 5xx 结果未知，
+/// 上游状态码的分类，`send` 的重试与 `HttpClientError` 共用：503、429、408 表示请求没有被处理，其余 5xx 结果未知，
 /// 2xx、3xx 与其余 4xx 不重试（返回 `None`）。
 pub(crate) fn status_class(status: StatusCode) -> Option<FailureClass> {
     match status {
@@ -130,28 +130,28 @@ pub(crate) fn status_class(status: StatusCode) -> Option<FailureClass> {
     }
 }
 
-impl CallFailure for OutboundErr {
+impl CallFailure for HttpClientError {
     fn code(&self) -> &'static str {
         match self {
-            Self::InvalidRequest { .. } => "outbound_invalid_request",
-            Self::Connect { .. } => "outbound_unavailable",
-            Self::PrivateTarget { .. } => "outbound_private_target",
-            Self::PrivateUpstream { .. } => "outbound_private_upstream",
-            Self::DeadlineExceeded { .. } => "outbound_deadline_exceeded",
-            Self::Busy { .. } => "outbound_busy",
-            Self::Timeout { .. } => "outbound_timeout",
-            Self::Transfer { .. } => "outbound_transfer_failed",
+            Self::InvalidRequest { .. } => "http_client_invalid_request",
+            Self::Connect { .. } => "http_client_unavailable",
+            Self::PrivateTarget { .. } => "http_client_private_target",
+            Self::PrivateUpstream { .. } => "http_client_private_upstream",
+            Self::DeadlineExceeded { .. } => "http_client_deadline_exceeded",
+            Self::Busy { .. } => "http_client_busy",
+            Self::Timeout { .. } => "http_client_timeout",
+            Self::Transfer { .. } => "http_client_transfer_failed",
             Self::Status { response, .. } => match response.status() {
-                StatusCode::TOO_MANY_REQUESTS => "outbound_rate_limited",
+                StatusCode::TOO_MANY_REQUESTS => "http_client_rate_limited",
                 status => match status_class(status) {
-                    Some(FailureClass::NotExecuted) => "outbound_unavailable",
-                    Some(_) => "outbound_server_error",
-                    None => "outbound_rejected",
+                    Some(FailureClass::NotExecuted) => "http_client_unavailable",
+                    Some(_) => "http_client_server_error",
+                    None => "http_client_rejected",
                 },
             },
-            Self::TooLarge { .. } => "outbound_response_too_large",
-            Self::Decode { .. } => "outbound_invalid_response",
-            Self::Stray { .. } => "outbound_stray_request",
+            Self::TooLarge { .. } => "http_client_response_too_large",
+            Self::Decode { .. } => "http_client_invalid_response",
+            Self::Stray { .. } => "http_client_stray_request",
         }
     }
 
@@ -184,8 +184,8 @@ impl CallFailure for OutboundErr {
 
 /// 状态码按 `docs/SPEC.md` 出站 HTTP 一行：未发出与上游 503、429、408 转 503（带上游的 `Retry-After`），超时转 504，
 /// 上游其余 5xx、4xx 与坏回包转 502。
-impl From<OutboundErr> for AppErr {
-    fn from(error: OutboundErr) -> Self {
+impl From<HttpClientError> for AppErr {
+    fn from(error: HttpClientError) -> Self {
         tracing::warn!(error = %error, code = error.code(), "outbound HTTP call failed");
         let status = kxed_core::call_failure_status(&error, error.http_status());
         let retry_after = error.response().and_then(HttpResponse::retry_after);

@@ -22,7 +22,7 @@
 
 | 用途名 | 长度 | 使用方 | 显式覆盖 |
 | --- | --- | --- | --- |
-| `session cookie` | 64 字节 | session cookie 的 `signed` 与 `private` 保护 | `session.cookie.protection.key_base64` |
+| `session cookie` | 64 字节 | session cookie 的 `signed` 与 `private` 保护 | `session.cookie.protection.key` |
 | `fly totp` | 32 字节 | Fly 账户 TOTP 密钥的落库加密 | `fly.accounts.totp_key` |
 | `livecell upload token` | 32 字节 | Livecell 对象存储上传 token 的 MAC | `livecell.uploads.token_key_base64` |
 | `webhook <name>` | 32 字节 | 来源 `<name>` 的 `kxed` 格式 webhook HMAC 密钥 | `webhooks.<name>.secret` |

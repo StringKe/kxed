@@ -109,7 +109,7 @@ fn unregistered_keys_with_sensitive_names_are_secret() {
         "passwords",
         "psks",
         "private_keys_pem",
-        // 编码过的 key 只能是密钥材料，kxed 自己的 `session.cookie.protection.key_base64` 即是。
+        // 编码过的 key 只能是密钥材料。
         "key_base64",
         "token_key_base64",
         "app_key",

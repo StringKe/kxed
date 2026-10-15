@@ -51,7 +51,7 @@ pub(crate) fn resolve(
             let current = keys.next().ok_or_else(|| {
                 ConfigError::section(
                     SessionConfig::NAMESPACE,
-                    "session.cookie.protection.mode = signed or private needs a key: set app.key (KXED__APP__KEY, the session key is derived from it) or session.cookie.protection.key_base64",
+                    "session.cookie.protection.mode = signed or private needs a key: set app.key (KXED__APP__KEY, the session key is derived from it) or session.cookie.protection.key",
                 )
             })?;
             (current, keys.collect())

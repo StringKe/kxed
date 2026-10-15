@@ -1,4 +1,4 @@
-#![cfg(any(feature = "rustls", feature = "rustls-ring"))]
+#![cfg(any(feature = "tls", feature = "tls-ring"))]
 
 use kxed_core::plugin::{PluginError, PluginManager, PluginPhase};
 use kxed_core::ConfigLoader;

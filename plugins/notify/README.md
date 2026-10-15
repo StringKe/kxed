@@ -180,12 +180,12 @@ fn database() -> SeaOrmPlugin {
 | 状态 | 所在位置 | 多进程下的行为 |
 | --- | --- | --- |
 | 站内信、outbox、死信 | `SeaOrmPlugin` 的库 | 全部进程共享；任何进程写入，任何进程读到 |
-| relay | 每个服务进程一个 | 靠 outbox 的租约分工，一行同一时刻只属于一个 relay；进程崩溃或被冻结超过 `notify.lease` 后，它持有的行由其他进程接手 |
+| relay | 每个服务进程一个 | 靠 outbox 的租约分工，一行同一时刻只属于一个 relay；进程崩溃或被冻结超过 `notify.lease_duration` 后，它持有的行由其他进程接手 |
 | 到期死信的删除 | 每个服务进程的 relay | 各进程每分钟各删一批，按 id 删除，重复删除同一行没有副作用，不需要选主；N 个进程时删除速度约为 N 倍 |
 | 在线连接 | 持有连接的进程内存 | relay 所在进程不需要持有收件人的连接：推送经框架按 uid 路由到持有连接的进程 |
 | 叫醒 relay 的信号 | 进程内 | 只叫醒本进程的 relay，其他进程靠轮询 |
 
-租约比较用各进程的应用时钟，进程间时钟偏差要远小于 `notify.lease`。`database.url` 是 SQLite 内存库时三张表只在本进程，`SeaOrmPlugin` 按进程内数据面处理，本 plugin 的命令以 69 拒绝。
+租约比较用各进程的应用时钟，进程间时钟偏差要远小于 `notify.lease_duration`。`database.url` 是 SQLite 内存库时三张表只在本进程，`SeaOrmPlugin` 按进程内数据面处理，本 plugin 的命令以 69 拒绝。
 
 命令进程（`./app <command>`）不运行 relay，也没有连接：在命令里 `ctx.notify(..)` 照常写入站内信与 outbox，推送由服务进程的 relay 完成。
 
@@ -194,8 +194,8 @@ fn database() -> SeaOrmPlugin {
 | key | default | contract |
 | --- | ---: | --- |
 | `notify.batch_size` | `100` | `1..=1000`，一轮至多领取的行数 |
-| `notify.lease` | `30s` | `1s`..=`1h`，领取后独占的时长 |
-| `notify.poll_interval` | `500ms` | `10ms`..=`60s`，且短于 `notify.lease`；空闲时的轮询间隔，也是退避的起点 |
+| `notify.lease_duration` | `30s` | `1s`..=`1h`，领取后独占的时长 |
+| `notify.poll_interval` | `500ms` | `10ms`..=`60s`，且短于 `notify.lease_duration`；空闲时的轮询间隔，也是退避的起点 |
 | `notify.max_backoff` | `1m` | `notify.poll_interval`..=`1h` |
 | `notify.max_attempts` | `10` | `1..=1000`，超过后进死信 |
 | `notify.dead_letter_retention` | `7d` | `1m`..=`365d`，死信从移入时刻起保留的时长，到期后由 relay 删除 |
@@ -208,10 +208,10 @@ fn database() -> SeaOrmPlugin {
 | --- | --- |
 | `notify status` | 各通道的待投递行数、最早一条的等待秒数与死信数 |
 | `notify dead list [--channel <name>] [--limit <n>] [--after <id>]` | 按 id 分页列出死信，`--limit` 缺省 64、最大 256；还有下一页时结果带 `next` |
-| `notify dead retry [--after <id>]` | 把死信放回 outbox，尝试次数从零开始；一次至多 10000 条，还有剩余时结果带 `next` |
+| `notify dead retry <id>...` 或 `notify dead retry --all [--channel <name>] [--after <id>]` | 按 id 或全部把死信放回 outbox，尝试次数从零开始，结果是 `{retried, next}`，不存在的 id 跳过；`--all` 一次至多 10000 条，还有剩余时结果带 `next`，用 `--all --after <next>` 续接 |
 | `notify dead purge <id>...` 或 `notify dead purge --all [--channel <name>]` | 删除死信，结果是 `{purged, more}`；`--all` 一次至多 10000 条，`more` 为 true 时重跑同一条命令删除其余的 |
 
-重放的死信按新的 outbox 行重新投递，通知 id 不变。`notify dead retry` 与 `notify dead purge` 被存储错误打断时先输出已处理的条数，再按那个错误退出。`notify dead purge` 是破坏性命令，在终端上确认一次，非终端要带 `--force`。代码里同样的操作是 `NotifyStore::purge_dead_letters(&ids)` 与 `NotifyStore::prune_dead_letters(before, limit)`。
+重放的死信按新的 outbox 行重新投递，通知 id 不变。`notify dead retry` 与 `notify dead purge` 被存储错误打断时先输出已处理的条数，再按那个错误退出。`notify dead purge` 是破坏性命令，在终端上确认一次，非终端要带 `--force`。代码里同样的操作是 `NotifyStore::replay_dead_letters_by_id(&ids)`、`NotifyStore::replay_dead_letters(channel, after, max_rows)`、`NotifyStore::purge_dead_letters(&ids)` 与 `NotifyStore::prune_dead_letters(before, limit)`。
 
 ## 指标
 

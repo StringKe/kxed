@@ -1,11 +1,10 @@
 use super::support::{config_values, payload, text, IO_LIMIT};
 use crate::load::{CallFuture, Client, Outcome, StopFuture, Target};
-use kxed::app::AppCtxAccess as _;
 use kxed::plugins::redis::fred::clients::Client as RedisClient;
 use kxed::plugins::redis::fred::prelude::{
     Builder, ClientLike, Config, Error, ErrorKind, KeysInterface, ReconnectPolicy, Value,
 };
-use kxed::plugins::redis::{RedisPlugin, RedisPool};
+use kxed::plugins::redis::{AppCtxRedis as _, RedisPlugin, RedisPool};
 use kxed::serde_json::json;
 use kxed::App;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -18,12 +17,12 @@ const POOL_SIZE: usize = 16;
 const VALUE_BYTES: usize = 64;
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(10);
 // WHY: 与 RedisConfig::defaults() 的其余字段一致，让 fred 对照组只在生命周期管理上与插件不同。
-const CONNECTION_TIMEOUT_MS: u64 = 5_000;
+const CONNECT_TIMEOUT_MS: u64 = 5_000;
 const COMMAND_TIMEOUT_MS: u64 = 5_000;
 const MAX_COMMAND_BUFFER_LEN: usize = 10_000;
 const RECONNECT_MAX_ATTEMPTS: u32 = 0;
-const RECONNECT_MIN_DELAY_MS: u32 = 100;
-const RECONNECT_MAX_DELAY_MS: u32 = 30_000;
+const RECONNECT_INITIAL_BACKOFF_MS: u32 = 100;
+const RECONNECT_MAX_BACKOFF_MS: u32 = 30_000;
 const RECONNECT_BACKOFF_BASE: u32 = 2;
 
 /// kxed 模式经 redis plugin 装配出的 RedisPool 取连接；fred 模式用同样连接设置直接建对照 Pool。
@@ -42,7 +41,7 @@ pub(super) async fn setup(mode: String) -> Result<Target, String> {
                 .start()
                 .await
                 .map_err(text)?;
-            let Some(pool) = running.state::<RedisPool>() else {
+            let Ok(pool) = running.redis() else {
                 let _ = running.shutdown().await;
                 return Err("RedisPool missing from the assembly".into());
             };
@@ -58,7 +57,7 @@ pub(super) async fn setup(mode: String) -> Result<Target, String> {
             let mut builder = Builder::from_config(config);
             builder
                 .with_connection_config(|connection| {
-                    connection.connection_timeout = Duration::from_millis(CONNECTION_TIMEOUT_MS);
+                    connection.connection_timeout = Duration::from_millis(CONNECT_TIMEOUT_MS);
                     connection.internal_command_timeout = Duration::from_millis(COMMAND_TIMEOUT_MS);
                     connection.max_command_buffer_len = MAX_COMMAND_BUFFER_LEN;
                     connection.tcp.nodelay = Some(true);
@@ -68,8 +67,8 @@ pub(super) async fn setup(mode: String) -> Result<Target, String> {
                 })
                 .set_policy(ReconnectPolicy::new_exponential(
                     RECONNECT_MAX_ATTEMPTS,
-                    RECONNECT_MIN_DELAY_MS,
-                    RECONNECT_MAX_DELAY_MS,
+                    RECONNECT_INITIAL_BACKOFF_MS,
+                    RECONNECT_MAX_BACKOFF_MS,
                     RECONNECT_BACKOFF_BASE,
                 ));
             let pool = builder.build_pool(POOL_SIZE).map_err(text)?;

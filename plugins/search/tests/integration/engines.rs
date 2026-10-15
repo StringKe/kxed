@@ -4,8 +4,8 @@ use kxed_core::testing::PluginHarness;
 use kxed_core::ConfigLoader;
 use kxed_plugin_seaorm::SeaOrmPlugin;
 use kxed_plugin_search::{
-    EngineKind, IndexSchema, LakeEngine, RefreshSetting, Scope, Search, SearchBackend,
-    SearchConfig, SearchEngine, SearchError, SearchPlugin, SearchRequest, TextMatchSetting,
+    IndexSchema, LakeEngine, RefreshSetting, Scope, Search, SearchBackend, SearchConfig,
+    SearchEngine, SearchEngineKind, SearchError, SearchPlugin, SearchRequest, TextMatchSetting,
 };
 use std::fs;
 use std::time::Duration;
@@ -50,7 +50,7 @@ fn engine_sections_follow_source_precedence() {
         .load()
         .unwrap();
     let config = repository.config::<SearchConfig>().unwrap();
-    assert_eq!(config.engine, EngineKind::ClickHouse);
+    assert_eq!(config.engine, SearchEngineKind::ClickHouse);
     assert_eq!(config.clickhouse.timeout, Duration::from_secs(3));
     assert_eq!(config.elasticsearch.timeout, Duration::from_secs(2));
     assert_eq!(config.elasticsearch.refresh, RefreshSetting::WaitFor);

@@ -11,7 +11,7 @@ mod targets;
 
 use axum::http::StatusCode;
 use axum::Router;
-use kxed_plugin_http_client::{HttpClient, HttpClientSettings};
+use kxed_plugin_http_client::{HttpClient, HttpClientConfig};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -71,10 +71,10 @@ pub async fn refused_url() -> String {
 }
 
 pub fn client(timeout: Duration) -> HttpClient {
-    HttpClient::new(&HttpClientSettings {
+    HttpClient::new(&HttpClientConfig {
         timeout,
         connect_timeout: timeout,
-        ..HttpClientSettings::default()
+        ..HttpClientConfig::default()
     })
     .unwrap()
 }

@@ -117,16 +117,24 @@ impl Command for SearchDeadList {
 #[command(
     name = "search dead retry",
     plugin = SearchPlugin,
-    about = "Put the dead letters of an index back into the outbox with a new sequence; the serving relay syncs them again",
-    long_about = "The command handles up to 10000 dead letters per run, and only those that existed when it started. When more remain, the result carries `next` and --after <next> continues from it. A storage failure part-way prints the number requeued so far and then the error."
+    about = "Put dead letters of an index back into the outbox by id, or every dead letter of the index with --all; the serving relay syncs them again with a new sequence",
+    long_about = "Ids that do not exist in the index are skipped. With --all the command handles up to 10000 dead letters per run, and only those that existed when it started; when more remain, the result carries `next` and --all --after <next> continues from it. A storage failure part-way prints the number requeued so far and then the error."
 )]
 struct SearchDeadRetry {
     #[arg(help = "Index name")]
     index: String,
+    #[arg(required_unless = "all", help = "Ids of the dead letters to requeue")]
+    ids: Vec<u64>,
+    #[arg(
+        conflicts_with = "ids",
+        help = "Requeue every dead letter of the index, at most 10000 per run"
+    )]
+    all: bool,
     #[arg(
         long,
         value_name = "ID",
-        help = "The next id printed by the previous run"
+        requires = "all",
+        help = "With --all, the next id printed by the previous run"
     )]
     after: Option<u64>,
 }
@@ -135,10 +143,13 @@ impl Command for SearchDeadRetry {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let relay = relay(ctx)?;
         let index = known(&relay, self.index)?;
-        let replay = relay
-            .search()
-            .replay_dead_letters(&index, self.after, MAX_REPLAY_ROWS)
-            .await;
+        let search = relay.search();
+        let replay = if self.all {
+            let read = search.replay_dead_letters(&index, self.after, MAX_REPLAY_ROWS);
+            read.await
+        } else {
+            search.replay_dead_letters_by_id(&index, &self.ids).await
+        };
         retry_outcome(index, replay)
     }
 }
@@ -147,11 +158,11 @@ impl Command for SearchDeadRetry {
 fn retry_outcome(index: String, replay: DeadLetterReplay) -> Result<Output, AppErr> {
     let mut record = Record::new()
         .field("index", index)
-        .field("replayed", replay.replayed)
+        .field("retried", replay.replayed)
         .field("next", Cell::opt(replay.next));
     if replay.next.is_some() {
         record = record.note(format!(
-            "stopped after {MAX_REPLAY_ROWS} dead letters; pass next to --after to continue"
+            "stopped after {MAX_REPLAY_ROWS} dead letters; pass next to --all --after to continue"
         ));
     }
     match replay.error {
@@ -180,7 +191,7 @@ mod tests {
         assert!(output.error().is_some());
         assert_eq!(
             output.to_json(),
-            json!({ "index": "articles", "replayed": 500, "next": null })
+            json!({ "index": "articles", "retried": 500, "next": null })
         );
 
         let stopped = DeadLetterReplay {

@@ -66,7 +66,7 @@ impl Named {
                 Err(_) => {
                     tracing::warn!(
                         connection = name.as_str(),
-                        kind = "timeout",
+                        reason = "timeout",
                         "named database startup timed out"
                     );
                     return Err(failed(name, "startup timed out"));
@@ -179,8 +179,10 @@ fn warn(name: &str, message: &'static str, error: &DbErr) {
 
 fn log(name: &str, error: &ProbeError, message: &'static str) {
     match error {
-        ProbeError::TimedOut => tracing::warn!(connection = name, kind = "timeout", "{message}"),
+        ProbeError::TimedOut => tracing::warn!(connection = name, reason = "timeout", "{message}"),
         ProbeError::Failed(error) => warn(name, message, error),
-        ProbeError::ReadOnly => tracing::warn!(connection = name, kind = "read_only", "{message}"),
+        ProbeError::ReadOnly => {
+            tracing::warn!(connection = name, reason = "read_only", "{message}")
+        }
     }
 }

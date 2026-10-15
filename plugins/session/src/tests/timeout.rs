@@ -1,7 +1,7 @@
 use super::support::request;
 use crate::{
-    LoadedRecord, MokaStore, Session, SessionBackend, SessionConfig, SessionKey, SessionMetrics,
-    SessionPlugin, SessionStoreHandle, StoredRecord,
+    LoadedRecord, MemorySessionStore, Session, SessionBackend, SessionConfig, SessionKey,
+    SessionMetrics, SessionPlugin, SessionReader, StoredRecord,
 };
 use axum::http::header::SET_COOKIE;
 use axum::http::StatusCode;
@@ -18,7 +18,7 @@ use tower_sessions::session_store;
 
 #[derive(Debug)]
 struct HangingBackend {
-    inner: MokaStore,
+    inner: MemorySessionStore,
     hung: Arc<AtomicBool>,
 }
 
@@ -64,7 +64,7 @@ async fn mark(session: Session) -> StatusCode {
 async fn a_hung_backend_answers_503_within_the_backend_timeout() {
     let hung = Arc::new(AtomicBool::new(false));
     let backend = HangingBackend {
-        inner: MokaStore::new(8, 8),
+        inner: MemorySessionStore::new(8, 8),
         hung: hung.clone(),
     };
     let mut running = PluginHarness::new()
@@ -74,7 +74,7 @@ async fn a_hung_backend_answers_503_within_the_backend_timeout() {
         .await
         .unwrap();
     let metrics = running.state::<SessionMetrics>().unwrap();
-    let handle = running.state::<SessionStoreHandle>().unwrap();
+    let handle = running.state::<SessionReader>().unwrap();
     let router = running.http().unwrap();
     let first = router.clone().oneshot(request(None)).await.unwrap();
     assert_eq!(first.status(), StatusCode::OK);
@@ -113,7 +113,7 @@ async fn a_hung_backend_answers_503_within_the_backend_timeout() {
 /// `oversized` 后 load 一律返回超限、delete 卡住不返回；统计两者的调用次数。
 #[derive(Debug)]
 struct StuckOversized {
-    inner: MokaStore,
+    inner: MemorySessionStore,
     oversized: Arc<AtomicBool>,
     loads: Arc<AtomicUsize>,
     deletes: Arc<AtomicUsize>,
@@ -164,7 +164,7 @@ async fn read_twice(session: Session) -> StatusCode {
 #[tokio::test]
 async fn a_timed_out_delete_of_an_oversized_record_is_not_retried_by_the_next_guard() {
     let backend = StuckOversized {
-        inner: MokaStore::new(8, 8),
+        inner: MemorySessionStore::new(8, 8),
         oversized: Arc::default(),
         loads: Arc::default(),
         deletes: Arc::default(),

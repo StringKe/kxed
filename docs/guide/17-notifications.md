@@ -203,7 +203,7 @@ curl --fail --silent http://127.0.0.1:8080/users/bob/notifications/unread; echo
 
 `cargo run -- notify status` 列出各通道的积压与死信数。推送确定没送达（连接发送队列满、目标进程不可用）时退避重试，超过 `notify.max_attempts` 进死信；`notify dead list` 列出死信，`notify dead retry` 放回重投，`notify dead purge` 删除，死信缺省保留 7 天后由 relay 删除，配置键见 [Notify README](../../plugins/notify/README.md#配置)。
 
-多进程部署时三张表在共享库里，每个服务进程各跑一个 relay，靠 outbox 的租约分工：进程崩溃或冻结超过 `notify.lease` 后，它领走的行由其他进程接手。推送按 uid 经框架路由到持有连接的进程，见 [Notify README 的 N>1](../../plugins/notify/README.md#n1)。
+多进程部署时三张表在共享库里，每个服务进程各跑一个 relay，靠 outbox 的租约分工：进程崩溃或冻结超过 `notify.lease_duration` 后，它领走的行由其他进程接手。推送按 uid 经框架路由到持有连接的进程，见 [Notify README 的 N>1](../../plugins/notify/README.md#n1)。
 
 ## 参考
 

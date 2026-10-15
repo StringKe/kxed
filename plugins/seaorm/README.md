@@ -10,7 +10,7 @@ kxed-plugin-seaorm = { git = "https://github.com/StringKe/kxed.git", default-fea
 
 kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 README 快速开始](../../README.md#快速开始)。`postgres` 与 `mysql` driver feature 在编译期引用 `sqlx-core` 补丁副本的标记，开它们时要照抄[依赖补丁](../../README.md#依赖补丁)的 `[patch.crates-io]`，漏掉时编译失败；`sqlite` 不需要补丁表；不带任何 driver feature 时同样编译失败。
 
-数据库 features 为 `postgres`、`mysql` 和 `sqlite`。连接串使用未编译的 backend 时在建立 pool 前失败。re-export 的 `sea_orm` 固定带 `with-chrono`、`with-json` 与 `with-uuid`；实体需要 `rust_decimal::Decimal` 或 `time` crate 的日期时间类型时，开启本 package 的 `with-rust_decimal` 或 `with-time`，facade 对应 `seaorm-rust_decimal` 与 `seaorm-time`，它们只在同时开启某个 `seaorm-*` 数据库 feature 时生效。应用可直接注册 `SeaOrmPlugin`，或通过 `kxed::plugins::seaorm` 便利 re-export 使用。本文代码按直接依赖写成 `kxed_plugin_seaorm::..`；只依赖 `kxed` 时 `kxed_plugin_seaorm::X` 写成 `kxed::plugins::seaorm::X`，`tenant` 与 `audit` 另有短路径 `kxed::tenant`、`kxed::audit`，`kxed_core` 的名字与 `AppCtxDatabase`、`PaginateJson`、`TenantScoped` 随 `kxed::prelude::*` 引入，完整换算见[官方插件总表的经 facade 使用](../README.md#经-facade-使用)。
+数据库 features 为 `postgres`、`mysql` 和 `sqlite`。连接串使用未编译的 backend 时在建立 pool 前失败。re-export 的 `sea_orm` 固定带 `with-chrono`、`with-json` 与 `with-uuid`；实体需要 `rust_decimal::Decimal` 或 `time` crate 的日期时间类型时，开启本 package 的 `decimal` 或 `time`，facade 对应 `seaorm-decimal` 与 `seaorm-time`，它们只在同时开启某个 `seaorm-*` 数据库 feature 时生效。应用可直接注册 `SeaOrmPlugin`，或通过 `kxed::plugins::seaorm` 便利 re-export 使用。本文代码按直接依赖写成 `kxed_plugin_seaorm::..`；只依赖 `kxed` 时 `kxed_plugin_seaorm::X` 写成 `kxed::plugins::seaorm::X`，`tenant` 与 `audit` 另有短路径 `kxed::tenant`、`kxed::audit`，`kxed_core` 的名字与 `AppCtxDatabase`、`PaginateJson`、`TenantScoped` 随 `kxed::prelude::*` 引入，完整换算见[官方插件总表的经 facade 使用](../README.md#经-facade-使用)。
 
 ## 后端
 
@@ -34,7 +34,7 @@ TiDB 须保持默认的悲观事务模式（`tidb_txn_mode = 'pessimistic'`）�
 
 ## Config
 
-`database.url` 使用 `SecretString`，startup 和 health 错误只返回稳定类别，不输出连接串或 credentials。连接、关闭失败与探测降级各记一条 `warn` 日志，字段 `kind` 是错误类别（如 `database`、`io`、`tls`、`pool_timeout`），`code` 是数据库错误码或 IO 错误种类，IO 与 TLS 错误另带系统描述 `detail`。数据库拒绝连接（例如端口未监听）时 SQLx 在 acquire 期限内退避重试，期满记为 `pool_timeout`，不带 `code` 与 `detail`；`io` 只来自拒绝连接以外的 IO 错误。探测日志里的 `timeout` 与 `pool_timeout` 都表示独立探测池在 `database.health_check_timeout` 内没有从数据库得到应答（拒绝连接、网络不可达或数据库过慢）。业务池占满本身不产生探测失败日志，另记一条 `kind = "pool_exhausted"` 的 `warn`。周期探测在未达到降级阈值的每次失败写 `warn`，达到阈值降级时写 `warn`，降级期间的后续失败写 `debug`，恢复写 `info`；这些日志带同样的 `kind` 与 `code` 字段。
+`database.url` 使用 `SecretString`，startup 和 health 错误只返回稳定类别，不输出连接串或 credentials。连接、关闭失败与探测降级各记一条 `warn` 日志，字段 `kind` 是错误类别（如 `database`、`io`、`tls`、`pool_timeout`），`code` 是数据库错误码或 IO 错误种类，IO 与 TLS 错误另带系统描述 `detail`。数据库拒绝连接（例如端口未监听）时 SQLx 在 acquire 期限内退避重试，期满记为 `pool_timeout`，不带 `code` 与 `detail`；`io` 只来自拒绝连接以外的 IO 错误。没有数据库错误可分类的失败改带字段 `reason`：启动、身份检查、关池与探测超时是 `reason = "timeout"`，`require_writable` 下连到只读节点是 `reason = "read_only"`。探测日志里的 `reason = "timeout"` 与 `kind = "pool_timeout"` 都表示独立探测池在 `database.health_check_timeout` 内没有从数据库得到应答（拒绝连接、网络不可达或数据库过慢）。业务池占满本身不产生探测失败日志，另记一条 `reason = "pool_exhausted"` 的 `warn`。周期探测在未达到降级阈值的每次失败写 `warn`，达到阈值降级时写 `warn`，降级期间的后续失败写 `debug`，恢复写 `info`；这些日志带同样的 `kind`、`code` 或 `reason` 字段。
 
 `kxed_plugin_seaorm::ErrorCause::of(&DbErr)` 给出同样的 `kind`、`code`、`detail`，另有 `connection` 标出连接层故障：取不到连接、建连失败，SeaORM 包成 `Query`/`Exec` 的执行期 `io`、`tls`、`protocol`、`pool_timeout`、`pool_closed`、`worker_crashed`，以及服务端在执行中返回的连接类错误：SQLSTATE `08` 类，PostgreSQL `57P01`、`57P02`、`57P03`（服务端关停或尚未接受连接）、`57P05`（`idle_session_timeout` 断开）、`25P03`（`idle_in_transaction_session_timeout` 断开）与 `25006`（只读事务），MySQL 错误号 1053（服务端关停）、4031（空闲超时后服务端断开）、1290 与 1836（只读节点拒绝写入；1290 也用于 `--secure-file-priv` 等其他启动选项的拒绝），TiDB 错误号 9001、9002、9005（PD、TiKV 超时与 Region 不可用）。MySQL 与 TiDB 的这些错误号只带通用 SQLSTATE `HY000`，按错误号识别，`code` 字段仍是 SQLSTATE。依赖本 plugin 的组件据此把这类错误当作暂时不可用，而不是语句错误。
 
@@ -60,7 +60,7 @@ handler 里对 SeaORM 的结果直接写 `?`，例如 `txn.commit().await?`：�
 | `database.statement_timeout` | `30s` | `null`（关闭）或 `1ms`..=`24h`；PostgreSQL 为连接参数 `statement_timeout`，MySQL 与 TiDB 为每条新连接建立时执行的 `SET SESSION max_execution_time`（MySQL 只约束只读 `SELECT`），SQLite 没有语句期限，值不生效 |
 | `database.health_check_interval` | `30s` | `1s`..=`24h` |
 | `database.health_check_timeout` | `2s` | `1ms`..=`5m` |
-| `database.health_failure_threshold` | `3` | `1..=100`，连续失败达到该次数才降级 readiness |
+| `database.health_check_failure_threshold` | `3` | `1..=100`，连续失败达到该次数才降级 readiness |
 | `database.release_ping_timeout` | `null` | `null` 或 `1ms`..=`5m`；连接归还检查的期限，`null` 取 `health_check_timeout` 与 `acquire_timeout` 中较大者 |
 | `database.require_writable` | `false` | 只接受 `postgres:`/`postgresql:`/`mysql:` URL，SQLite 设置时启动前失败；开启后健康探测查询 PostgreSQL `pg_is_in_recovery()` 或 MySQL/TiDB `@@global.read_only`，连到只读节点算一次探测失败，归还检查发现只读节点时关闭该连接。URL 本来就指向只读副本时保持关闭 |
 | `database.sqlx_logging` | `false` | 交给 SeaORM/SQLx 的 statement logging 开关 |
@@ -119,9 +119,9 @@ SQLx 0.9 在 `after_release` 通过后仍执行一次自带的归还 ping，它�
 
 归还检查超时或出错时连接被硬关闭，`kxed_database_release_closed_total{reason="timeout"|"error"}` 加 1，SQLx 另写一条 `error from after_release` 的 `warn`；发现残留事务或只读节点时连接被正常关闭，分别记 `reason="transaction"` 与 `reason="read_only"`。硬关闭只断开客户端一侧，数据库仍在执行被取消的语句直到它结束或服务端发现断开，这段时间内服务端看到的连接数可以超过 `database.max_connections`；该计数持续增长说明语句经常在执行中被取消且数据库偏慢，应调大 `database.release_ping_timeout` 或调小 `database.statement_timeout`（默认 30s）限制语句在服务端的存续时间（MySQL 的 `max_execution_time` 只约束只读 `SELECT`），并按这部分余量预留服务端连接上限。执行中的语句卡在半开连接上时仍占用名额，直到操作系统判定 TCP 断开；服务端的 `statement_timeout` 对半开连接不起作用。
 
-readiness 按连续失败 `database.health_failure_threshold` 次转红、一次成功恢复，降级的作用范围与 [kxed-plugin-redis](../redis/README.md) 的健康检查相同：只摘 LB 流量，不关闭 admission，也不触发 Resident 冷迁移。
+readiness 按连续失败 `database.health_check_failure_threshold` 次转红、一次成功恢复，降级的作用范围与 [kxed-plugin-redis](../redis/README.md) 的健康检查相同：只摘 LB 流量，不关闭 admission，也不触发 Resident 冷迁移。
 
-shutdown 调用 SeaORM close，等待 lifecycle 总窗口的 10% 与 `database.release_ping_timeout` 加 250 ms 中较长者，不超过剩余 deadline。连接池关闭要等全部借出的连接归还：被取消语句的连接在归还检查读完剩余结果之前一直占着名额，最迟在归还检查期限处被硬关闭，所以关池等到这个期限之后；借出未还的连接会让它一直等下去，到期后记 `database close timed out`（字段 `pool` 是 `business` 或 `probe`，`in_use` 是此刻仍借出的连接数），其后 plugin 的 shutdown 共用剩下的期限。`kxed_plugin_seaorm::close_budget(&ctx, limit)` 给出同样的等待时长，自建连接池时传入 `bound_release` 用的期限。直接 package consumer 从 `AppState` 取得 `DatabaseConnection` 或等价别名 `DatabasePool`，ORM query 和 entity API 继续由 SeaORM 提供。
+shutdown 调用 SeaORM close，等待 lifecycle 总窗口的 10% 与 `database.release_ping_timeout` 加 250 ms 中较长者，不超过剩余 deadline。连接池关闭要等全部借出的连接归还：被取消语句的连接在归还检查读完剩余结果之前一直占着名额，最迟在归还检查期限处被硬关闭，所以关池等到这个期限之后；借出未还的连接会让它一直等下去，到期后记 `database close timed out`（字段 `pool` 是 `business` 或 `probe`，`in_use` 是此刻仍借出的连接数），其后 plugin 的 shutdown 共用剩下的期限。`kxed_plugin_seaorm::close_budget(&ctx, limit)` 给出同样的等待时长，自建连接池时传入 `bound_release` 用的期限。直接 package consumer 从 `AppState` 取得 `DatabaseConnection`，ORM query 和 entity API 继续由 SeaORM 提供。
 
 ## 具名连接
 

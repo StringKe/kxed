@@ -32,12 +32,12 @@ pub(crate) fn choose(probe: &ProcessLocalProbe, kind: SessionBackendKind) -> Plu
     }
 }
 
-#[cfg(feature = "redis")]
+#[cfg(feature = "storage-redis")]
 fn pool_provided(probe: &ProcessLocalProbe) -> PluginResult<bool> {
     kxed_plugin_redis::RedisPlugin::provides_pool(probe)
 }
 
-#[cfg(not(feature = "redis"))]
+#[cfg(not(feature = "storage-redis"))]
 fn pool_provided(_: &ProcessLocalProbe) -> PluginResult<bool> {
     Ok(false)
 }
@@ -87,17 +87,17 @@ pub(crate) async fn install(
 ) -> PluginResult<InstalledStore> {
     match choice {
         Choice::Memory => install_memory(config, keys),
-        #[cfg(feature = "redis")]
+        #[cfg(feature = "storage-redis")]
         Choice::Redis => {
             let pool = ctx.require_state::<kxed_plugin_redis::RedisPool>()?;
             build_transform(
-                crate::RedisStore::new(pool.as_ref().clone()),
+                crate::RedisSessionStore::new(pool.as_ref().clone()),
                 config,
                 keys,
                 Default::default(),
             )
         }
-        #[cfg(not(feature = "redis"))]
+        #[cfg(not(feature = "storage-redis"))]
         Choice::Redis => Err(redis_missing()),
         #[cfg(feature = "storage-sql")]
         Choice::Database(_) => install_database(ctx, config, keys).await,
@@ -127,10 +127,10 @@ pub(crate) async fn install_database(
 }
 
 fn redis_missing() -> PluginError {
-    PluginError::message(if cfg!(feature = "redis") {
+    PluginError::message(if cfg!(feature = "storage-redis") {
         "session.backend = \"redis\" requires redis.url: register RedisPlugin and set redis.url"
     } else {
-        "session.backend = \"redis\" requires the kxed feature `session-redis` (kxed-plugin-session feature `redis`)"
+        "session.backend = \"redis\" requires the kxed feature `session-redis` (kxed-plugin-session feature `storage-redis`)"
     })
 }
 
@@ -146,9 +146,9 @@ fn install_memory(
     config: &SessionConfig,
     keys: Option<CookieKeys>,
 ) -> PluginResult<InstalledStore> {
-    let store = crate::MokaStore::new(
-        config.memory.max_capacity,
-        config.memory.anonymous_max_capacity,
+    let store = crate::MemorySessionStore::new(
+        config.memory.max_entries,
+        config.memory.max_anonymous_entries,
     );
     let evicted = store.eviction_counters();
     build_transform(store, config, keys, evicted)

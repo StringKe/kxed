@@ -117,7 +117,7 @@ Elasticsearch 与 OpenSearch 的 cursor 翻页每页 `min(1000, limit + 1)` 行�
 
 `kxed_plugin_search::sync` 把业务库变更同步到实现 `IndexWriter` 的引擎。业务事务内用 `Search::record_change` 写 outbox；`SyncRelay` 以租约领取变更，按 key 合并，回读业务行后批量写入，版本号即 outbox 序号。`Search::import` 按主键分页全量导入并可断点续传；`SyncRelay::reindex` 导入新物理索引后原子切换别名。投递至少一次，最终一致。`SearchPlugin::with_sync(registry)` 配合 `search.sync.enabled = true` 由 plugin 托管 relay。不论是否开启同步，registry 登记的实体都在 `SearchPlugin` 启动时各调用一次 `ensure_index`（与 `Search::prepare` 相同），应用不必为建索引另写 Plugin；引擎不可达与 mapping 冲突时的行为见 [SYNC.md 的启动建索引](SYNC.md#启动建索引)，改字段类型的升级步骤见 [SYNC.md](SYNC.md#改字段类型)。机制、状态机、保证、指标与配置见 [SYNC.md](SYNC.md)。
 
-注册 `SearchPlugin` 后应用 binary 带四条运维命令，没有 `with_sync(..)` 时执行它们报 `SearchPlugin::with_sync(..) is not registered` 并以 1 退出（422，`--json` 的 code 是 `search_sync_not_registered`）：`search status [<index>]` 看积压、死信数与最近一次导入，`search dead list <index>` 按 id 分页列出死信（`--limit` 缺省 64、最大 256，还有下一页时结果带 `next`，用 `--after <next>` 接着读），`search dead retry <index>` 把死信放回 outbox，`search relay run` 手动推进一轮。`search dead retry` 一次运行至多重放 10000 条，只处理开始时已有的死信；后面还有时结果的 `next` 非空，用 `--after <next>` 续接，被存储错误打断时先输出已重放的条数，再按那个错误退出。命令进程不运行托管 relay，outbox 由服务进程消费；`search relay run` 与服务进程按租约分工，不会重复写入。outbox 在 `SeaOrmPlugin` 的库里，`database.url` 是 SQLite 内存库时四条命令以 69 拒绝并报 `the database is process-local`，不把命令进程自己的空 outbox 报成没有积压。
+注册 `SearchPlugin` 后应用 binary 带四条运维命令，没有 `with_sync(..)` 时执行它们报 `SearchPlugin::with_sync(..) is not registered` 并以 1 退出（422，`--json` 的 code 是 `search_sync_not_registered`）：`search status [<index>]` 看积压、死信数与最近一次导入，`search dead list <index>` 按 id 分页列出死信（`--limit` 缺省 64、最大 256，还有下一页时结果带 `next`，用 `--after <next>` 接着读），`search dead retry <index> <id>...` 或 `search dead retry <index> --all` 把死信放回 outbox（结果是 `{index, retried, next}`，不存在的 id 跳过），`search relay run` 手动推进一轮。`--all` 一次运行至多重放 10000 条，只处理开始时已有的死信；后面还有时结果的 `next` 非空，用 `--all --after <next>` 续接，被存储错误打断时先输出已重放的条数，再按那个错误退出。命令进程不运行托管 relay，outbox 由服务进程消费；`search relay run` 与服务进程按租约分工，不会重复写入。outbox 在 `SeaOrmPlugin` 的库里，`database.url` 是 SQLite 内存库时四条命令以 69 拒绝并报 `the database is process-local`，不把命令进程自己的空 outbox 报成没有积压。
 
 ## Config
 
@@ -161,7 +161,7 @@ Elasticsearch 与 OpenSearch 的 cursor 翻页每页 `min(1000, limit + 1)` 行�
 
 表中以 `.` 开头的键同时适用于 `search.elasticsearch` 与 `search.opensearch`。时长取 humantime 文本，例如 `500ms`、`10s`；整数或带 `_ms` 后缀的旧键在启动前报错。
 
-`search.sync.enabled = true` 时，选中引擎的单次写入期限（Meilisearch 为 `timeout + task_timeout`，其余外部引擎为 `timeout`；整次写入以它为界，不随 task 或请求个数叠加，ClickHouse 的列信息、版本预查与 INSERT，Typesense 的导入与删除合计也不越过它，到期返回 `Unavailable`）必须短于 `search.sync.lease` 的四分之三，否则配置加载失败，见 SYNC.md「配置」。
+`search.sync.enabled = true` 时，选中引擎的单次写入期限（Meilisearch 为 `timeout + task_timeout`，其余外部引擎为 `timeout`；整次写入以它为界，不随 task 或请求个数叠加，ClickHouse 的列信息、版本预查与 INSERT，Typesense 的导入与删除合计也不越过它，到期返回 `Unavailable`）必须短于 `search.sync.lease_duration` 的四分之三，否则配置加载失败，见 SYNC.md「配置」。
 
 `search.analytics.url`、各引擎的 `url`、`password` 与 `api_key` 都是 secret，诊断与错误不回显它们。外部引擎构造时只解析参数、不建连，启动时不可达不影响 readiness，调用时返回 `SearchError::Unavailable`。外部引擎的 HTTP 客户端不跟随重定向，3xx 回包按 `Engine` 返回，认证头与 Typesense API key 不会随跨主机重定向发出；`url` 要写最终地址，例如服务端只接受 HTTPS 时直接写 `https://`。分析连接延迟建立：启动时不可达不影响 readiness，调用时返回 `SearchError::Unavailable`。shutdown 在退出窗口内关闭分析连接池，等待退出窗口的 10% 与 `search.analytics.acquire_timeout` 加 250 ms 中较长者：被取消的分析查询让归还检查占着名额，最迟在这个期限处被硬关闭。
 

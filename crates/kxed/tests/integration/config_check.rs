@@ -203,8 +203,8 @@ fn upload_limits_above_a_body_limit_fail_the_check() {
     for (overrides, expected, reason) in [
         (vec![], None, "default limits agree"),
         (
-            vec![("security.body_limit_bytes", serde_json::json!(1_048_576))],
-            Some("security body_limit_bytes"),
+            vec![("security.max_body_bytes", serde_json::json!(1_048_576))],
+            Some("security max_body_bytes"),
             "lowered security body limit",
         ),
         (

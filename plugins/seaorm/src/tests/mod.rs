@@ -213,7 +213,7 @@ async fn probe_failure_degrades_readiness_without_closing_admission() {
         .unwrap()
         .with_override("database.health_check_interval", "1s")
         .unwrap()
-        .with_override("database.health_failure_threshold", 1)
+        .with_override("database.health_check_failure_threshold", 1)
         .unwrap()
         .load()
         .unwrap();
@@ -299,7 +299,7 @@ async fn a_missing_database_section_fails_before_start_as_a_configuration_error(
 
 #[test]
 #[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlite"))]
-fn health_failure_threshold_defaults_and_takes_the_override_without_echoing_secrets() {
+fn health_check_failure_threshold_defaults_and_takes_the_override_without_echoing_secrets() {
     let repository = ConfigLoader::testing()
         .with_override("database.url", CONFIGURED_URL)
         .unwrap()
@@ -309,14 +309,14 @@ fn health_failure_threshold_defaults_and_takes_the_override_without_echoing_secr
         repository
             .config::<DatabaseConfig>()
             .unwrap()
-            .health_failure_threshold,
+            .health_check_failure_threshold,
         3
     );
 
     let overridden = ConfigLoader::testing()
         .with_override("database.url", CONFIGURED_URL)
         .unwrap()
-        .with_override("database.health_failure_threshold", 5)
+        .with_override("database.health_check_failure_threshold", 5)
         .unwrap()
         .load()
         .unwrap();
@@ -324,14 +324,14 @@ fn health_failure_threshold_defaults_and_takes_the_override_without_echoing_secr
         overridden
             .config::<DatabaseConfig>()
             .unwrap()
-            .health_failure_threshold,
+            .health_check_failure_threshold,
         5
     );
 
     let rejected = ConfigLoader::testing()
         .with_override("database.url", CONFIGURED_URL)
         .unwrap()
-        .with_override("database.health_failure_threshold", 101)
+        .with_override("database.health_check_failure_threshold", 101)
         .unwrap()
         .load()
         .unwrap();
@@ -340,6 +340,9 @@ fn health_failure_threshold_defaults_and_takes_the_override_without_echoing_secr
         .err()
         .expect("out of range threshold must fail")
         .to_string();
-    assert!(message.contains("health_failure_threshold"), "{message}");
+    assert!(
+        message.contains("health_check_failure_threshold"),
+        "{message}"
+    );
     assert!(!message.contains("secret"), "{message}");
 }

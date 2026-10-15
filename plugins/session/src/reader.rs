@@ -5,9 +5,9 @@ use tower_sessions::session::Id;
 
 /// 长连接不能依赖握手时的缓存身份，必须从当前存储确认会话仍然有效。
 #[derive(Clone)]
-pub struct SessionStoreHandle(SessionRecords);
+pub struct SessionReader(SessionRecords);
 
-impl SessionStoreHandle {
+impl SessionReader {
     pub(crate) fn new(store: SessionRecords) -> Self {
         Self(store)
     }
@@ -29,7 +29,7 @@ impl SessionStoreHandle {
         self.0.count().await.map_err(|error| error.to_string())
     }
 
-    /// 后端实现类型的短名，例如 `RedisStore`、`SqlSessionStore`。
+    /// 后端实现类型的短名，例如 `RedisSessionStore`、`SqlSessionStore`。
     pub fn backend(&self) -> &'static str {
         self.0.backend_kind()
     }

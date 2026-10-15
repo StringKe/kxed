@@ -296,7 +296,7 @@ async fn a_batch_whose_requests_together_outlast_the_timeout_is_unavailable() {
     let url = format!("http://{}", listener.local_addr().unwrap());
     let app = Router::new().fallback(slow);
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-    let options = ElasticsearchOptions::new().timeout(Duration::from_millis(500));
+    let options = ElasticsearchOptions::new().with_timeout(Duration::from_millis(500));
     let engine = ElasticsearchEngine::new(&url, options).unwrap();
     assert_eq!(
         engine.upsert_batch("docs", ops()).await,

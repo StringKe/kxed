@@ -4,6 +4,7 @@
 
 mod config;
 mod connections;
+mod ctx;
 mod health;
 mod plugin;
 mod tls;
@@ -12,7 +13,8 @@ mod url;
 pub use config::RedisConfig;
 #[cfg(feature = "replicas")]
 #[cfg_attr(docsrs, doc(cfg(feature = "replicas")))]
-pub use config::ReplicaSection;
+pub use config::RedisReplicaConfig;
+pub use ctx::AppCtxRedis;
 pub use fred;
 pub use fred::clients::Pool as RedisPool;
 pub use plugin::{RedisCapability, RedisPlugin};

@@ -6,7 +6,7 @@ use super::{
 use axum::http::StatusCode;
 use kxed_plugin_redis::fred::prelude::Server;
 use kxed_plugin_redis::RedisPool;
-use kxed_plugin_security::{RateLimiter, SecurityReject};
+use kxed_plugin_security::{RateLimiter, SecurityRejectReason};
 use std::collections::BTreeMap;
 use std::net::Ipv4Addr;
 
@@ -48,9 +48,9 @@ async fn shared_rate_limits_count_on_every_primary() {
         );
         shares_global_and_route_tiers(&first, &second, picked[0], picked[1]).await;
     }
-    assert_eq!(rejects(&first, SecurityReject::RateBackend), 0);
-    assert_eq!(rejects(&second, SecurityReject::RateBackend), 0);
-    assert_eq!(rejects(&second, SecurityReject::RateLimit), 6);
+    assert_eq!(rejects(&first, SecurityRejectReason::RateBackend), 0);
+    assert_eq!(rejects(&second, SecurityRejectReason::RateBackend), 0);
+    assert_eq!(rejects(&second, SecurityRejectReason::RateLimit), 6);
     first.shutdown().await.unwrap();
     second.shutdown().await.unwrap();
 }

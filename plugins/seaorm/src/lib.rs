@@ -70,8 +70,6 @@ pub use seed::{Seed, Seeder, Seeders};
 pub use startup_schema::{lock_for_ddl, schema_current};
 pub use transaction::transaction;
 
-pub type DatabasePool = DatabaseConnection;
-
 #[cfg(all(test, feature = "sqlite"))]
 mod cause_tests;
 #[cfg(all(test, any(feature = "postgres", feature = "mysql", feature = "sqlite")))]

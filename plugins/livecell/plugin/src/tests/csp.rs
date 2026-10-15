@@ -53,7 +53,7 @@ async fn csp_of(router: &Router, path: &str) -> Option<String> {
 async fn livecell_routes_keep_their_own_policy_under_the_global_default() {
     let app = Router::new().route("/plain", get(|| async { "ok" }));
     let mut running = PluginHarness::new()
-        .config_override("security.body_limit_bytes", json!(4 * 1024 * 1024))
+        .config_override("security.max_body_bytes", json!(4 * 1024 * 1024))
         .plugin(SecurityPlugin::new())
         .plugin(livecell())
         .boot_http(app, None)

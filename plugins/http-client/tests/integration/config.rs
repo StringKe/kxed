@@ -3,17 +3,17 @@
 use kxed_core::plugin::{Plugin, ProcessLocalProbe};
 use kxed_core::testing::PluginHarness;
 use kxed_core::ConfigLoader;
-use kxed_plugin_http_client::{HttpClientPlugin, HttpClientSettings};
+use kxed_plugin_http_client::{HttpClientConfig, HttpClientPlugin};
 use std::time::Duration;
 
-fn section(overrides: &[(&str, &str)]) -> Result<HttpClientSettings, String> {
+fn section(overrides: &[(&str, &str)]) -> Result<HttpClientConfig, String> {
     let mut loader = ConfigLoader::testing();
     for (path, value) in overrides {
         loader = loader.with_override(path, *value).unwrap();
     }
     let repository = loader.load().unwrap();
     repository
-        .config::<HttpClientSettings>()
+        .config::<HttpClientConfig>()
         .map(|settings| (*settings).clone())
         .map_err(|error| error.to_string())
 }
@@ -26,7 +26,7 @@ fn defaults_give_ten_seconds_per_attempt_and_a_kxed_user_agent() {
     assert_eq!(settings.max_in_flight, 128);
     assert_eq!(settings.max_in_flight_response_bytes, 256 * 1024 * 1024);
     assert!(!settings.only_public_targets);
-    let fallback = HttpClientSettings::default();
+    let fallback = HttpClientConfig::default();
     assert_eq!(
         (
             fallback.max_in_flight,
@@ -44,7 +44,7 @@ fn defaults_give_ten_seconds_per_attempt_and_a_kxed_user_agent() {
         "{}",
         settings.user_agent
     );
-    let fallback = HttpClientSettings::default();
+    let fallback = HttpClientConfig::default();
     assert_eq!(
         (
             fallback.timeout,
@@ -78,7 +78,7 @@ fn environment_values_override_the_file_and_defaults() {
     let file = loader()
         .load()
         .unwrap()
-        .config::<HttpClientSettings>()
+        .config::<HttpClientConfig>()
         .unwrap();
     assert_eq!(
         (file.timeout, file.user_agent.as_str(), file.max_in_flight),
@@ -90,7 +90,7 @@ fn environment_values_override_the_file_and_defaults() {
         .read_dotenv(true)
         .load()
         .unwrap()
-        .config::<HttpClientSettings>()
+        .config::<HttpClientConfig>()
         .unwrap();
     assert_eq!(
         (env.timeout, env.user_agent.as_str(), env.max_in_flight),

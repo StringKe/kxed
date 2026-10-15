@@ -75,7 +75,7 @@ async fn the_layer_requires_a_confirmation_of_the_current_login() {
 #[tokio::test]
 async fn a_form_application_keeps_the_confirmation_in_its_session() {
     use crate::RECENT_AUTH_SESSION_KEY;
-    use kxed_plugin_session::{MokaStore, Session, SessionRecords};
+    use kxed_plugin_session::{MemorySessionStore, Session, SessionRecords};
 
     let (mut manager, stored) = boot().await;
     let state = manager.app_state();
@@ -84,7 +84,7 @@ async fn a_form_application_keeps_the_confirmation_in_its_session() {
         .confirm(&alice, password(), stored)
         .await
         .unwrap();
-    let records = Arc::new(SessionRecords::new(MokaStore::new(16, 16)));
+    let records = Arc::new(SessionRecords::new(MemorySessionStore::new(16, 16)));
     let session = Session::new(None, records, None);
     assert_eq!(
         call(&state, Some(alice.clone()), None, Some(session.clone())).await,

@@ -4,14 +4,14 @@
 use super::sql_shared::{cleanup, connect, namespace};
 use crate::{AuthPlugin, AuthPrincipal, AuthSessions, LoginOptions, SqlAuthStore};
 use kxed_core::testing::RunningPluginHarness;
-use kxed_plugin_session::{MokaStore, Session, SessionPlugin, SessionRecords};
+use kxed_plugin_session::{MemorySessionStore, Session, SessionPlugin, SessionRecords};
 use sea_orm::DatabaseConnection;
 use std::sync::Arc;
 
 async fn process(
     database: &DatabaseConnection,
     namespace: &str,
-    cookies: &MokaStore,
+    cookies: &MemorySessionStore,
 ) -> RunningPluginHarness {
     let store = SqlAuthStore::new(database.clone(), namespace)
         .await
@@ -28,7 +28,7 @@ async fn process(
         .unwrap()
 }
 
-fn cookie(cookies: &MokaStore, session: &Session) -> Session {
+fn cookie(cookies: &MemorySessionStore, session: &Session) -> Session {
     Session::new(
         session.id(),
         Arc::new(SessionRecords::new(cookies.clone())),
@@ -41,7 +41,7 @@ fn cookie(cookies: &MokaStore, session: &Session) -> Session {
 async fn shared_database_cookie_rotation_tenant_switch_and_logout_are_seen_by_every_process() {
     let (one, two) = (connect().await, connect().await);
     let namespace = namespace("cookies");
-    let cookies = MokaStore::new(64, 64);
+    let cookies = MemorySessionStore::new(64, 64);
     let mut first_process = process(&one, &namespace, &cookies).await;
     let mut second_process = process(&two, &namespace, &cookies).await;
     let first = first_process.state::<AuthSessions>().unwrap();

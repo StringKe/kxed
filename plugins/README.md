@@ -9,13 +9,13 @@
 | [kxed-plugin-auth](auth/README.md) | `auth`、`auth-session`、`auth-sqlite/postgres/mysql` | 可撤销 token 与 session、可选 JWT 和有界 Argon2 |
 | [kxed-plugin-authz](authz/README.md) | `authz` | 按 guard 索引的 domain RBAC、default deny 与 deny override |
 | [kxed-plugin-cache](cache/README.md) | `cache`、`cache-redis` | `Cache` 句柄；`cache.backend` 选择 Moka 有界本地 cache 或经 Redis 全集群共享 |
-| [kxed-plugin-http-client](http-client/README.md) | `http-client` | 出站 HTTP 客户端：start 时建共享连接池，handler、Task 与 durable 订阅经 `AppCtxHttp` 用 `ctx.http()?` 调第三方 API；`OutboundErr` 按失败分类转状态码，只重发可重发的结局，每次尝试受 handler 或 Task 剩余期限约束；`testing` feature 带测试替身 `HttpFake` |
+| [kxed-plugin-http-client](http-client/README.md) | `http-client` | 出站 HTTP 客户端：start 时建共享连接池，handler、Task 与 durable 订阅经 `AppCtxHttp` 用 `ctx.http()?` 调第三方 API；`HttpClientError` 按失败分类转状态码，只重发可重发的结局，每次尝试受 handler 或 Task 剩余期限约束；`testing` feature 带测试替身 `HttpFake` |
 | [kxed-plugin-i18n](i18n/README.md) | `i18n` | 普通 HTTP/JSON handler 的多语言文案：`I18nPlugin` 加载 `i18n.dir` 下的 Fluent 目录，handler 参数 `RequestLocale` 协商语言并取文案；目录与协商在不依赖 kxed runtime 的 [kxed-i18n](i18n/catalog/README.md)，Livecell 共用它 |
 | [kxed-plugin-notify](notify/README.md) | `notify`，驱动由 `seaorm-*` 选择 | 通知：站内信随业务事务落库，在线推送经 outbox relay 按租约投递，带死信与运维命令 |
-| [kxed-plugin-object-store](object-store/README.md)（`object-store/`） | `object-store` | 对象存储：`object_store.s3.*` 连接 S3 兼容存储，`object_store.local.root` 改用本机目录，start 时把 `ObjectStores` 放进 AppState，handler 经 `AppCtxObjectStore` 取用，大对象走签名 URL 或分段读写；`livecell-object-store` 以它承载上传 |
+| [kxed-plugin-object-store](object-store/README.md)（`object-store/`） | `object-store` | 对象存储：`object_store.s3.*` 连接 S3 兼容存储，`object_store.local.root` 改用本机目录，start 时把 `ObjectStoreClient` 放进 AppState，handler 经 `AppCtxObjectStore` 取用，大对象走签名 URL 或分段读写；`livecell-object-store` 以它承载上传 |
 | [kxed-plugin-openapi](openapi/README.md) | `openapi` | OpenAPI 文档：handler 上写 `#[utoipa::path]`，`router.api(routes!(..))` 同时登记路由与文档，文档挂在 `openapi.path`，可选 API 参考页 |
-| [kxed-plugin-redis](redis/README.md) | `redis`、`redis-rustls`、`redis-rustls-ring`、`redis-sentinel`、`redis-replicas`、`redis-unix-sockets`、`cluster-backends` | Fred 连接池、超时、重连与健康检查；`redis.url` 为空时不连接；Session、Cache 与限流要显式写 `backend = "redis"` 才用它；`redis-rustls` 与 `redis-rustls-ring` 打开 TLS，`redis-sentinel` 打开 Sentinel 的独立凭据，`redis-replicas` 打开只读副本，`redis-unix-sockets` 打开 Unix socket 连接 |
-| [kxed-plugin-seaorm](seaorm/README.md) | `seaorm-postgres`、`seaorm-mysql`、`seaorm-sqlite`、`seaorm-migration`、`seaorm-time`、`seaorm-rust_decimal` | SeaORM 连接池与生命周期、`DatabaseConfig::connect()`；`seaorm-migration` 再导出 sea-orm-migration 并提供多进程串行迁移入口 `migrate_serialized`，`seaorm-time` 与 `seaorm-rust_decimal` 打开 sea-orm 对应的列类型；`#[audit]`、`#[tenant]` 与 `#[lock_version]` 由子 crate [kxed-plugin-seaorm-macros](seaorm/macros/README.md) 提供 |
+| [kxed-plugin-redis](redis/README.md) | `redis`、`redis-tls`、`redis-tls-ring`、`redis-sentinel`、`redis-replicas`、`redis-unix-sockets`、`cluster-backends` | Fred 连接池、超时、重连与健康检查，handler 经 `AppCtxRedis` 用 `ctx.redis()?` 取连接池；`redis.url` 为空时不连接；Session、Cache 与限流要显式写 `backend = "redis"` 才用它；`redis-tls` 与 `redis-tls-ring` 打开 TLS，`redis-sentinel` 打开 Sentinel 的独立凭据，`redis-replicas` 打开只读副本，`redis-unix-sockets` 打开 Unix socket 连接 |
+| [kxed-plugin-seaorm](seaorm/README.md) | `seaorm-postgres`、`seaorm-mysql`、`seaorm-sqlite`、`seaorm-migration`、`seaorm-time`、`seaorm-decimal` | SeaORM 连接池与生命周期、`DatabaseConfig::connect()`；`seaorm-migration` 再导出 sea-orm-migration 并提供多进程串行迁移入口 `migrate_serialized`，`seaorm-time` 与 `seaorm-decimal` 打开 sea-orm 对应的列类型；`#[audit]`、`#[tenant]` 与 `#[lock_version]` 由子 crate [kxed-plugin-seaorm-macros](seaorm/macros/README.md) 提供 |
 | [kxed-plugin-search](search/README.md) | `search`，驱动由 `seaorm-*` 选择；外部引擎 `search-elasticsearch`、`search-opensearch`、`search-clickhouse`、`search-lake`、`search-meilisearch`、`search-typesense` | SeaORM 业务数据的检索、分析与索引写入同步 |
 | [kxed-plugin-security](security/README.md) | `security`、`security-redis` | 请求限制、CORS、安全 header 与 rate limit；`security.rate_limit.backend` 选择进程内或 Redis 计数 |
 | [kxed-plugin-session](session/README.md) | `session`、`session-redis`；数据库存储由 `seaorm-*` 选择 | Tower Sessions 与 cookie；`session.backend` 选择进程内（缺省）、Redis 或 `SeaOrmPlugin` 连接的库（`database`，需要任一 `seaorm-*`）；存储里只有 session id 的摘要 |
@@ -29,8 +29,8 @@
 | facade feature | 密码学后端 | 说明 |
 | --- | --- | --- |
 | `auth`、`auth-session`、`authz`、`livecell-fly` | ring | Auth plugin 给 jsonwebtoken 安装的 ring `CryptoProvider`，与 TLS 共用一份 ring，见 [Auth README](auth/README.md#feature-与密码学后端) |
-| `redis-rustls` | aws-lc-rs | rustls 的 crypto provider；只要 ring 时改用 `redis-rustls-ring` |
-| `redis-rustls-ring` | ring | rustls 的 crypto provider；与 `redis-rustls` 同时开启时用 ring |
+| `redis-tls` | aws-lc-rs | rustls 的 crypto provider；只要 ring 时改用 `redis-tls-ring` |
+| `redis-tls-ring` | ring | rustls 的 crypto provider；与 `redis-tls` 同时开启时用 ring |
 | `seaorm-*` | ring | 经 sea-orm 的 TLS 依赖固定编入 |
 | `tls` | aws-lc-rs | 进程内 TLS 终止的 rustls provider；与 `tls-ring` 同开时仍用 aws-lc-rs |
 | `tls-ring` | ring | 进程内 TLS 终止只用 ring |

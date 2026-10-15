@@ -1,5 +1,5 @@
 //! handler 内 `RateLimiter`：README 的登录写法（check 占一次、成功 clear）与 peek、hit、clear 的机制，
-//! 进程内与 Redis 两个后端跑同一组断言；Redis 卡住超过 `redis_timeout` 时 HTTP 层与 handler 内都拒绝，恢复后不重启即回到放行。
+//! 进程内与 Redis 两个后端跑同一组断言；Redis 卡住超过 `backend_timeout` 时 HTTP 层与 handler 内都拒绝，恢复后不重启即回到放行。
 
 use super::support::from_peer;
 use crate::{AppCtxRateLimiter, RateLimitError, RateLimiter, RateQuota, SecurityPlugin};
@@ -186,7 +186,9 @@ async fn addresses_in_one_ipv6_64_share_the_login_key() {
 #[cfg(feature = "redis")]
 mod shared {
     use super::{attempt, login, peek_hit_clear};
-    use crate::{RateLimitError, RateLimiter, SecurityMetrics, SecurityPlugin, SecurityReject};
+    use crate::{
+        RateLimitError, RateLimiter, SecurityMetrics, SecurityPlugin, SecurityRejectReason,
+    };
     use axum::http::StatusCode;
     use axum::routing::post;
     use axum::Router;
@@ -212,15 +214,15 @@ mod shared {
         format!("{name}-{nanos}")
     }
 
-    async fn process(url: &str, redis_timeout: &str) -> RunningPluginHarness {
+    async fn process(url: &str, backend_timeout: &str) -> RunningPluginHarness {
         PluginHarness::new()
             .config_override("redis.url", url)
-            .config_override("redis.reconnect_min_delay", "10ms")
-            .config_override("redis.reconnect_max_delay", "50ms")
+            .config_override("redis.reconnect_initial_backoff", "10ms")
+            .config_override("redis.reconnect_max_backoff", "50ms")
             .config_override("security.rate_limit.backend", "redis")
             .config_override("security.rate_limit.requests_per_second", 1_000)
             .config_override("security.rate_limit.burst", 1_000)
-            .config_override("security.rate_limit.redis_timeout", redis_timeout)
+            .config_override("security.rate_limit.backend_timeout", backend_timeout)
             .plugin(RedisPlugin::new())
             .plugin(SecurityPlugin::new())
             .boot_http(Router::new().route("/login", post(login)), None)
@@ -308,7 +310,7 @@ mod shared {
         proxy.freeze(true);
         let (status, retry) = attempt(&running, &format!("{account}:right")).await;
         assert_eq!((status, retry), (StatusCode::SERVICE_UNAVAILABLE, Some(1)));
-        assert_eq!(metrics.rejects(SecurityReject::RateBackend), 1);
+        assert_eq!(metrics.rejects(SecurityRejectReason::RateBackend), 1);
         assert_eq!(
             limiter.peek(&super::LOGIN, &account).await,
             Err(RateLimitError::Unavailable)

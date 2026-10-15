@@ -21,7 +21,7 @@ match client.get(url).json::<Rates>().await {
 }
 ```
 
-`ctx.report` 接受任何实现 `CallFailure` 的错误（`AppErr`、`OutboundErr`、Task 与 Resident 的错误等），`AppCtx` 与 `TaskCtx`、`ResidentCtx` 等上下文都能调用。`ErrorReporting` 是 App 组装用的内部类型，不从文档导出。
+`ctx.report` 接受任何实现 `CallFailure` 的错误（`AppErr`、`HttpClientError`、Task 与 Resident 的错误等），`AppCtx` 与 `TaskCtx`、`ResidentCtx` 等上下文都能调用。`ErrorReporting` 是 App 组装用的内部类型，不从文档导出。
 
 ## 事件来源
 

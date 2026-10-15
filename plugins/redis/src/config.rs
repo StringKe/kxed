@@ -14,7 +14,7 @@ const MAX_POOL_SIZE: usize = 256;
 const MIN_TIMEOUT: Duration = Duration::from_millis(1);
 const MAX_TIMEOUT: Duration = Duration::from_secs(300);
 const MAX_HEALTH_INTERVAL: Duration = Duration::from_secs(86_400);
-const MAX_HEALTH_FAILURE_THRESHOLD: u64 = 100;
+const MAX_HEALTH_CHECK_FAILURE_THRESHOLD: u64 = 100;
 const MAX_COMMAND_BUFFER_LEN: usize = 65_536;
 const MAX_TOTAL_COMMAND_BUFFER_LEN: usize = 1_048_576;
 const MAX_RECONNECT_BACKOFF_BASE: u32 = 16;
@@ -28,30 +28,30 @@ pub struct RedisConfig {
     #[serde(with = "humantime_serde")]
     pub startup_timeout: Duration,
     #[serde(with = "humantime_serde")]
-    pub connection_timeout: Duration,
+    pub connect_timeout: Duration,
     #[serde(with = "humantime_serde")]
     pub command_timeout: Duration,
     #[serde(with = "humantime_serde")]
     pub health_check_interval: Duration,
     #[serde(with = "humantime_serde")]
     pub health_check_timeout: Duration,
-    pub health_failure_threshold: u32,
+    pub health_check_failure_threshold: u32,
     pub max_command_buffer_len: usize,
     pub reconnect_max_attempts: u32,
     #[serde(with = "humantime_serde")]
-    pub reconnect_min_delay: Duration,
+    pub reconnect_initial_backoff: Duration,
     #[serde(with = "humantime_serde")]
-    pub reconnect_max_delay: Duration,
+    pub reconnect_max_backoff: Duration,
     pub reconnect_backoff_base: u32,
     #[cfg(feature = "replicas")]
     #[cfg_attr(docsrs, doc(cfg(feature = "replicas")))]
-    pub replica: ReplicaSection,
+    pub replica: RedisReplicaConfig,
 }
 
 // WHY: replicas feature 只解锁 Pool::replicas() 的读入口，读偏好本身必须由配置决定，否则运维无法关掉 lazy 连接或 primary fallback
 #[cfg(feature = "replicas")]
 #[derive(Deserialize)]
-pub struct ReplicaSection {
+pub struct RedisReplicaConfig {
     pub lazy_connections: bool,
     pub primary_fallback: bool,
     pub ignore_reconnection_errors: bool,
@@ -71,15 +71,15 @@ impl ConfigSection for RedisConfig {
             "url": "",
             "pool_size": 8,
             "startup_timeout": "10s",
-            "connection_timeout": "5s",
+            "connect_timeout": "5s",
             "command_timeout": "5s",
             "health_check_interval": "30s",
             "health_check_timeout": "2s",
-            "health_failure_threshold": 3,
+            "health_check_failure_threshold": 3,
             "max_command_buffer_len": 10_000,
             "reconnect_max_attempts": 0,
-            "reconnect_min_delay": "100ms",
-            "reconnect_max_delay": "30s",
+            "reconnect_initial_backoff": "100ms",
+            "reconnect_max_backoff": "30s",
             "reconnect_backoff_base": 2
         });
         replica_defaults(&mut defaults);
@@ -97,11 +97,11 @@ impl ConfigSection for RedisConfig {
         )?;
         for (name, value) in [
             ("startup_timeout", self.startup_timeout),
-            ("connection_timeout", self.connection_timeout),
+            ("connect_timeout", self.connect_timeout),
             ("command_timeout", self.command_timeout),
             ("health_check_timeout", self.health_check_timeout),
-            ("reconnect_min_delay", self.reconnect_min_delay),
-            ("reconnect_max_delay", self.reconnect_max_delay),
+            ("reconnect_initial_backoff", self.reconnect_initial_backoff),
+            ("reconnect_max_backoff", self.reconnect_max_backoff),
         ] {
             ConfigError::ensure_duration_range(
                 Self::NAMESPACE,
@@ -120,10 +120,10 @@ impl ConfigSection for RedisConfig {
         )?;
         ConfigError::ensure_range(
             Self::NAMESPACE,
-            "health_failure_threshold",
-            u64::from(self.health_failure_threshold),
+            "health_check_failure_threshold",
+            u64::from(self.health_check_failure_threshold),
             1,
-            MAX_HEALTH_FAILURE_THRESHOLD,
+            MAX_HEALTH_CHECK_FAILURE_THRESHOLD,
         )?;
         ConfigError::ensure_range(
             Self::NAMESPACE,
@@ -138,9 +138,9 @@ impl ConfigSection for RedisConfig {
                 "pool_size multiplied by max_command_buffer_len must not exceed 1048576",
             ));
         }
-        if self.reconnect_min_delay > self.reconnect_max_delay {
+        if self.reconnect_initial_backoff > self.reconnect_max_backoff {
             return Err(section_error(
-                "reconnect_min_delay must not exceed reconnect_max_delay",
+                "reconnect_initial_backoff must not exceed reconnect_max_backoff",
             ));
         }
         ConfigError::ensure_range(
@@ -221,7 +221,7 @@ impl RedisConfig {
         let mut builder = Builder::from_config(config);
         builder
             .with_connection_config(|connection| {
-                connection.connection_timeout = self.connection_timeout;
+                connection.connection_timeout = self.connect_timeout;
                 connection.internal_command_timeout = self.command_timeout;
                 connection.max_command_buffer_len = self.max_command_buffer_len;
                 connection.tcp.nodelay = Some(true);
@@ -250,8 +250,8 @@ impl RedisConfig {
             })
             .set_policy(ReconnectPolicy::new_exponential(
                 self.reconnect_max_attempts,
-                whole_millis(self.reconnect_min_delay),
-                whole_millis(self.reconnect_max_delay),
+                whole_millis(self.reconnect_initial_backoff),
+                whole_millis(self.reconnect_max_backoff),
                 self.reconnect_backoff_base,
             ));
         builder

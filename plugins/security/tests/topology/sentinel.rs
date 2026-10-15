@@ -4,7 +4,7 @@ use super::{
     shares_handler_counters, Limits,
 };
 use axum::http::StatusCode;
-use kxed_plugin_security::{RateLimiter, SecurityReject};
+use kxed_plugin_security::{RateLimiter, SecurityRejectReason};
 
 const URL: &str = "KXED_TEST_REDIS_SENTINEL_URL";
 const CONTAINER_PREFIX: &str = "KXED_TEST_REDIS_SENTINEL_CONTAINER_PREFIX";
@@ -19,8 +19,8 @@ async fn processes_share_rate_limits_through_the_sentinel_master() {
     shares_global_and_route_tiers(&first, &second, peers[0], peers[1]).await;
     let limiters = [&first, &second].map(|running| running.require_state::<RateLimiter>().unwrap());
     shares_handler_counters(&limiters[0], &limiters[1], 8).await;
-    assert_eq!(rejects(&first, SecurityReject::RateBackend), 0);
-    assert_eq!(rejects(&second, SecurityReject::RateBackend), 0);
+    assert_eq!(rejects(&first, SecurityRejectReason::RateBackend), 0);
+    assert_eq!(rejects(&second, SecurityRejectReason::RateBackend), 0);
     first.shutdown().await.unwrap();
     second.shutdown().await.unwrap();
 }

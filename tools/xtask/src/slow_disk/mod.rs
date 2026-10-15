@@ -76,7 +76,7 @@ fn run_cluster(binary: &Path, count: usize) -> Result<()> {
     let env = vec![
         ("KXED__AUTH__JWT__SECRET".to_owned(), key),
         (
-            "KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64".to_owned(),
+            "KXED__SESSION__COOKIE__PROTECTION__KEY".to_owned(),
             session_key()?,
         ),
         ("KXED__TASKS__STORAGE__URL".to_owned(), storage),

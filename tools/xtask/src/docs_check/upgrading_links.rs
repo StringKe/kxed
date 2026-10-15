@@ -156,7 +156,6 @@ pub(super) const CURRENT_SECTIONS: &[(&str, &str)] = &[
     ("RateLimitBackendKind::Auto", "backend-explicit"),
     ("backend = \"auto\"", "backend-explicit"),
     ("LivecellPlugin::with_config", "livecell-one-way"),
-    ("ObjectStorePlugin::with_stores", "livecell-one-way"),
     ("LivecellAppCtx::require", "livecell-one-way"),
     ("LivecellAppCtx::get", "livecell-one-way"),
     ("FlyAccounts::admin", "fly-admin"),

@@ -34,7 +34,7 @@ pub(crate) fn defer_delete(id: &Id) -> bool {
 }
 
 /// 与 `Session::cycle_id` 相同地换新 id，但不删除旧 id，返回它交给调用方在新 id create 成功、
-/// 依赖旧 id 的数据迁移完成后再经 `SessionStoreHandle::delete` 删除；create 失败时旧 id 与其数据保持可用。
+/// 依赖旧 id 的数据迁移完成后再经 `SessionReader::delete` 删除；create 失败时旧 id 与其数据保持可用。
 /// 没有已存储的旧记录（无 cookie 或记录已不存在）时返回 `None`。
 pub async fn cycle_id_keep_old(session: &Session) -> Result<Option<Id>, SessionError> {
     let previous = session.id();

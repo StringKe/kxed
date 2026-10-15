@@ -3,7 +3,7 @@ use kxed_core::testing::PluginHarness;
 use kxed_core::{ConfigLoader, ProcessLocalSurface, ProcessTopology};
 use kxed_plugin_object_store::object_store::path::Path;
 use kxed_plugin_object_store::object_store::signer::Method;
-use kxed_plugin_object_store::{ObjectStoreError, ObjectStorePlugin, ObjectStores};
+use kxed_plugin_object_store::{ObjectStoreClient, ObjectStoreError, ObjectStorePlugin};
 use std::time::Duration;
 
 fn local_root(directory: &tempfile::TempDir) -> String {
@@ -22,7 +22,7 @@ async fn the_local_root_alone_selects_a_directory_store_and_creates_it() {
         .await
         .unwrap();
     assert!(running.status::<ObjectStorePlugin>().unwrap().ready);
-    let stores = running.state::<ObjectStores>().unwrap();
+    let stores = running.state::<ObjectStoreClient>().unwrap();
     assert!(stores.is_process_local());
 
     let small = Path::from("exports/report.csv");
@@ -108,7 +108,7 @@ async fn conflicting_or_empty_local_settings_fail_the_config_check_and_the_build
     }
 }
 
-/// `root` 是已有的普通文件时预检看不出来（预检不碰文件系统），start 以配置错误失败并回滚，不留下 `ObjectStores`。
+/// `root` 是已有的普通文件时预检看不出来（预检不碰文件系统），start 以配置错误失败并回滚，不留下 `ObjectStoreClient`。
 #[tokio::test]
 async fn a_root_that_is_a_file_fails_the_start_and_rolls_back() {
     let directory = tempfile::tempdir().unwrap();
@@ -123,7 +123,7 @@ async fn a_root_that_is_a_file_fails_the_start_and_rolls_back() {
         "{error}"
     );
     assert!(error.is_configuration(), "{error}");
-    let direct = ObjectStores::local(&file).unwrap_err();
+    let direct = ObjectStoreClient::local(&file).unwrap_err();
     assert!(
         direct
             .to_string()

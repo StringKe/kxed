@@ -23,12 +23,12 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 
 | key | default | contract |
 |---|---:|---|
-| `security.body_limit_bytes` | `2097152` | `1..=1073741824`；同时是 axum extractor 的上限 |
+| `security.max_body_bytes` | `2097152` | `1..=1073741824`；同时是 axum extractor 的上限 |
 | `security.rate_limit.requests_per_second` | `100` | `1..=1000000`，每个来源 key 的全局速率 |
 | `security.rate_limit.burst` | `200` | `1..=1000000` |
 | `security.rate_limit.routes` | `[]` | 最多 32 档；每档 `path_prefix`（以 `/` 开头，最多 256 bytes，不含 `?`、`#`、`%XX` 百分号转义、空白与控制字符，不重复）、速率与 `burst`；速率在 `requests_per_second`、`requests_per_minute`、`requests_per_hour` 中恰好写一个，例如登录每分钟 5 次写 `{ path_prefix = "/login", requests_per_minute = 5, burst = 5 }`；速率与 `burst` 均为 `1..=1000000` |
 | `security.rate_limit.backend` | `memory` | `memory` 或 `redis`；`memory` 在进程内计数，注册了 `RedisPlugin` 也不改变；`redis` 用 `RedisPlugin` 连接池上的集群共享计数，需要编入 `redis` feature（facade 为 `security-redis` 或 `cluster-backends`），缺连接池时预检与启动报 `security.rate_limit.backend = "redis" requires redis.url` |
-| `security.rate_limit.redis_timeout` | `"100ms"` | `1ms..=5s`；Redis 后端每次限流判定等待 Redis 的上限 |
+| `security.rate_limit.backend_timeout` | `"100ms"` | `1ms..=5s`；Redis 后端每次限流判定等待 Redis 的上限 |
 | `security.cors.allow_origins` | `[]` | 最多 128 个 WHATWG URL 序列化形式的 HTTP origin（小写 `scheme://host[:port]`，省略默认端口，没有尾部 `/`、path、query 与 fragment；IPv4 写完整点分十进制，IPv6 写压缩形式，IDN 写 punycode，host 不含百分号编码），每个最多 2048 bytes；不符合时启动失败并在错误中给出应写的形式 |
 | `security.cors.allow_credentials` | `false` | 不能与 wildcard origin 组合 |
 | `security.cors.enforce_websocket_origin` | `true` | 校验 WebSocket upgrade 的 `Origin` |
@@ -145,7 +145,7 @@ key 由用户名与来源组成，攻击者换用户名时仍受来源维度约�
 | 算法 | GCRA，计数器只存理论到达时刻，按微秒计时。Redis 后端用一个 Lua 脚本完成读、判定与写回，存储格式与 HTTP 层相同；进程内后端用同一套换算自己存理论到达时刻，因为 governor 不提供只读查询与按 key 删除 |
 | 进程内容量 | 容量规则与 HTTP 分档限流相同：key 按 64 位 hash 计数，不并入 `rate_key_buckets` 个 bucket，不同账户不共用额度；每个计数器最多跟踪 65536 个 key；满表时已在表中的 key 照常计数，新 key 触发一次回收已回满的 key，回收后仍满则新 key 返回 `Unavailable`，两次回收至少间隔 1 秒，间隔内满表直接拒绝新 key 而不扫表。`key` 若由未认证请求决定（例如登录表单里的用户名），攻击者在额度回满前用大量不同取值填满计数表后，所有新主体都会收到 `Unavailable`，这类入口应按来源限流或改用认证后的身份作 key；不同计数器最多 64 个，超出同样返回 `Unavailable`，计数器定义应是代码里的常量 |
 | 超限 | `RateLimitError::Limited { retry_after }`，转成 `AppErr` 时为 429、code `rate_limited`，`Retry-After` 按整秒向上取整 |
-| 后端不可用 | Redis 出错或超过 `redis_timeout`、进程内容量用尽：`check`、`peek`、`hit`、`refund`、`clear` 都返回 `RateLimitError::Unavailable`，转成 `AppErr` 时为 503、code `rate_limit_unavailable`、`Retry-After: 1`；拒绝而不是放行，与 HTTP 层同一原则。超时的 `hit` 可能在 Redis 恢复后才执行，计数只会偏多，不会少扣；Redis 恢复后不需要重启进程 |
+| 后端不可用 | Redis 出错或超过 `backend_timeout`、进程内容量用尽：`check`、`peek`、`hit`、`refund`、`clear` 都返回 `RateLimitError::Unavailable`，转成 `AppErr` 时为 503、code `rate_limit_unavailable`、`Retry-After: 1`；拒绝而不是放行，与 HTTP 层同一原则。超时的 `hit` 可能在 Redis 恢复后才执行，计数只会偏多，不会少扣；Redis 恢复后不需要重启进程 |
 
 `RateLimiter` 的方法只计数，不记 `kxed_security_reject_total`：这组 metric 统计的是 Security 层拒绝的请求，handler 的结局由 handler 自己的响应与业务 metric 表达。没有注册 `SecurityPlugin` 的自建 host 可以用 `RateLimiter::process_local()` 得到一个进程内计数器。
 
@@ -159,7 +159,7 @@ Redis 后端把全局与分档的计数放进 `RedisPlugin` 的 Redis，集群�
 | 原子性 | 一个 Lua 脚本同时检查全局与命中的分档，任一档超限时都不扣，返回需要等待的时间 |
 | 时钟 | 取 Redis 服务器的 `TIME`，各进程时钟偏差不影响计数 |
 | key | `kxed:security:rate:{<来源 IP>}:<档>`，全局档写 `*`，分档写 `path_prefix`；来源 IP 是 hash tag，Redis Cluster 下同一请求的各档在同一个 slot；IPv6 写 /64 前缀的地址文本（如 `2001:db8:1:2::`）。key 按来源原文区分，全局档也不像进程内那样先 hash 到 `rate_key_buckets` 个 bucket，计数回满（理论到达时刻）后约 1 毫秒过期。Lua 脚本在 key 所在节点执行；节点没有缓存脚本（Cluster 的其他主节点、故障切换后的新主节点）返回 `NOSCRIPT` 时以 `EVAL` 重发，脚本没有执行过，不会重复扣减 |
-| Redis 出错或超过 `redis_timeout` | 返回带 `Retry-After: 1` 的 503，计 `rate_backend`。放行会让每个进程各自不受限，因此拒绝；Redis 故障期间公开路由全部 503，Redis 要按业务依赖对待；`deploy/observability/prometheus-overload.yaml` 的 `KxedSecurityRateBackendFailing` 在它持续 5 分钟时告警 |
+| Redis 出错或超过 `backend_timeout` | 返回带 `Retry-After: 1` 的 503，计 `rate_backend`。放行会让每个进程各自不受限，因此拒绝；Redis 故障期间公开路由全部 503，Redis 要按业务依赖对待；`deploy/observability/prometheus-overload.yaml` 的 `KxedSecurityRateBackendFailing` 在它持续 5 分钟时告警 |
 
 每个请求多一次 Redis 往返（`EVALSHA`），延迟随 Redis 距离增加。
 
@@ -169,7 +169,7 @@ Redis Cluster 与 Sentinel 上的用例在 `tests/topology/`，由 `cargo xtask 
 
 Plugin 在 singleton `HttpStage::Security` 注册一次 transform，同时覆盖公开 HTTP 和独立 WebSocket upgrade graph。全部 layer 都在 startup 构建，请求热路径不扫描 plugin registry。由内到外依次是 body limit、分档限流、全局限流、`body_limit` 计数、CSRF、CORS、WebSocket Origin、响应头与 sensitive header marking：被 CSRF 或 Origin 拒绝的请求不消耗限流 token，403、413 与 429 都带安全响应头。
 
-`security.body_limit_bytes` 同时装成 `axum::extract::DefaultBodyLimit`，`Bytes`、`Json` 等 extractor 的上限跟随它；路由自己设置的 `DefaultBodyLimit` 在内层，仍然优先。kxed host 的 `server.http.max_body_bytes`（默认 2 MiB）在外层对全部请求按字节计数，生效上限取两者较小值，调大本值超过 2 MiB 时要同时调大 host 的值。整条 handler 的执行期限由 kxed host 的 `server.http.handler_timeout` 约束，不属于本 package。
+`security.max_body_bytes` 同时装成 `axum::extract::DefaultBodyLimit`，`Bytes`、`Json` 等 extractor 的上限跟随它；路由自己设置的 `DefaultBodyLimit` 在内层，仍然优先。kxed host 的 `server.http.max_body_bytes`（默认 2 MiB）在外层对全部请求按字节计数，生效上限取两者较小值，调大本值超过 2 MiB 时要同时调大 host 的值。整条 handler 的执行期限由 kxed host 的 `server.http.handler_timeout` 约束，不属于本 package。
 
 `allow_origins` 为空时不安装 `CorsLayer`。非空时，只有同时带 `Origin` 与 `Access-Control-Request-Method` 的 OPTIONS 预检由 Security stage 直接应答，不进入路由，也不消耗 rate limit token；其他 OPTIONS 请求照常经过 rate limit 并进入应用路由。预检响应允许 GET、HEAD、POST、PUT、PATCH、DELETE、OPTIONS 七种方法，`Access-Control-Allow-Headers` 原样列出 `security.cors.allow_headers`，不按请求镜像；请求了列表外的头时浏览器拦下实际请求。`CorsLayer` 只决定响应头，不拒绝请求。
 
@@ -197,16 +197,16 @@ CSRF 对非安全方法按顺序判定：
 
 | reason | 响应 | 条件 |
 |---|---|---|
-| `body_limit` | 413 | 请求体超过 `security.body_limit_bytes`（按 Content-Length 直接拒绝，或读 body 时超限）；handler 自己返回的 413 不计入 |
+| `body_limit` | 413 | 请求体超过 `security.max_body_bytes`（按 Content-Length 直接拒绝，或读 body 时超限）；handler 自己返回的 413 不计入 |
 | `rate_limit` | 429 | 全局或分档限流；带 `Retry-After` 与 `x-ratelimit-after`，值是按整秒向上取整的等待时长，至少 1 |
 | `forwarded_header` | 503 | `forwarded_headers` 策略下来源 header 超预算或无法解析 |
 | `websocket_origin` | 403 | WebSocket upgrade 缺 `Origin` 或跨源 |
 | `csrf` | 403 | 跨站写请求 |
-| `rate_backend` | 503 | Redis 限流后端出错或超过 `security.rate_limit.redis_timeout`，或进程内分档计数表与溢出表都满（见「来源 key 与限流」）；带 `Retry-After: 1` |
+| `rate_backend` | 503 | Redis 限流后端出错或超过 `security.rate_limit.backend_timeout`，或进程内分档计数表与溢出表都满（见「来源 key 与限流」）；带 `Retry-After: 1` |
 
 另有 gauge `kxed_security_rate_limit_process_local_clustered`：进程内后端所在进程处于集群中时为 1，否则为 0（见「来源 key 与限流」）；counter `kxed_security_forwarded_header_ignored_total`：按连接对端计 key 却带转发头的请求数，即 `trusted_proxy.policy` 为 `unset` 或 `peer`，或连接对端不在非空的 `trusted_proxy.cidrs` 内。
 
-Plugin start 把 `SecurityMetrics` 发布到 `AppState`，`rejects(reason)` 读单个计数，`process_local_clustered()` 读 gauge，`forwarded_headers_ignored()` 读转发头计数，`render_metrics()` 输出带 `# HELP` 的全部 reason 与 gauge，零值也输出。`SecurityReject` 标为 `#[non_exhaustive]`，以后增加 reason 不破坏下游 match。启用 kxed facade 的 `security` feature 时固定 renderer 把它写进 `/metrics`；直接依赖本 package 的 host 自行把 `render_metrics()` 接到自己的 exporter。
+Plugin start 把 `SecurityMetrics` 发布到 `AppState`，`rejects(reason)` 读单个计数，`process_local_clustered()` 读 gauge，`forwarded_headers_ignored()` 读转发头计数，`render_metrics()` 输出带 `# HELP` 的全部 reason 与 gauge，零值也输出。`SecurityRejectReason` 标为 `#[non_exhaustive]`，以后增加 reason 不破坏下游 match。启用 kxed facade 的 `security` feature 时固定 renderer 把它写进 `/metrics`；直接依赖本 package 的 host 自行把 `render_metrics()` 接到自己的 exporter。
 
 operations graph 不经过该 transform。TLS termination 与 OIDC 不属于这个 package；按身份限流在 handler 内用 `RateLimiter`，见「handler 内按主体限流」。
 

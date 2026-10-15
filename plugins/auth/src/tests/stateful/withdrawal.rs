@@ -3,7 +3,9 @@ use crate::{
     LoginPolicy, MemoryAuthStore, RevokeScope, StoredAuthSession,
 };
 use kxed_core::testing::RunningPluginHarness;
-use kxed_plugin_session::{is_authenticated, MokaStore, Session, SessionPlugin, SessionRecords};
+use kxed_plugin_session::{
+    is_authenticated, MemorySessionStore, Session, SessionPlugin, SessionRecords,
+};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -97,7 +99,7 @@ impl IssueFaults {
     }
 }
 
-async fn boot(store: Arc<IssueFaults>, cookies: &MokaStore) -> RunningPluginHarness {
+async fn boot(store: Arc<IssueFaults>, cookies: &MemorySessionStore) -> RunningPluginHarness {
     super::harness()
         .plugin(SessionPlugin::backend(cookies.clone()))
         .plugin(
@@ -118,7 +120,7 @@ async fn live_records(store: &IssueFaults, subject: &str) -> usize {
     store.list(subject, now).await.unwrap().len()
 }
 
-fn reopened(session: &Session, cookies: &MokaStore) -> Session {
+fn reopened(session: &Session, cookies: &MemorySessionStore) -> Session {
     Session::new(
         session.id(),
         Arc::new(SessionRecords::new(cookies.clone())),
@@ -128,7 +130,7 @@ fn reopened(session: &Session, cookies: &MokaStore) -> Session {
 
 #[tokio::test]
 async fn a_login_dropped_after_binding_the_cookie_leaves_no_authenticated_session() {
-    let cookies = MokaStore::new(16, 16);
+    let cookies = MemorySessionStore::new(16, 16);
     let store = Arc::new(IssueFaults::new());
     store.hang.store(true, Ordering::SeqCst);
     let mut running = boot(store.clone(), &cookies).await;
@@ -171,7 +173,7 @@ async fn a_login_dropped_after_binding_the_cookie_leaves_no_authenticated_sessio
 
 #[tokio::test]
 async fn an_issue_that_commits_but_reports_failure_does_not_keep_the_record() {
-    let cookies = MokaStore::new(16, 16);
+    let cookies = MemorySessionStore::new(16, 16);
     let store = Arc::new(IssueFaults::new());
     store.commit_then_fail.store(true, Ordering::SeqCst);
     let mut running = boot(store.clone(), &cookies).await;
@@ -202,7 +204,7 @@ async fn an_issue_that_commits_but_reports_failure_does_not_keep_the_record() {
 /// 记录已不存在时只解除本 guard 的绑定并回到匿名池，登录后应用写入的 session 数据保留。
 #[tokio::test]
 async fn a_cookie_whose_record_is_gone_returns_to_the_anonymous_pool_with_its_data() {
-    let cookies = MokaStore::new(16, 16);
+    let cookies = MemorySessionStore::new(16, 16);
     let store = Arc::new(IssueFaults::new());
     let mut running = boot(store.clone(), &cookies).await;
     let auth = running.state::<AuthSessions>().unwrap();
@@ -230,7 +232,7 @@ async fn a_cookie_whose_record_is_gone_returns_to_the_anonymous_pool_with_its_da
 /// 签发出错后的撤回进行中调用被丢弃：撤回在独立 task 里照常完成，不留下无人持有的记录。
 #[tokio::test]
 async fn a_withdrawal_cancelled_midway_still_revokes_the_record() {
-    let cookies = MokaStore::new(16, 16);
+    let cookies = MemorySessionStore::new(16, 16);
     let store = Arc::new(IssueFaults::new());
     store.commit_then_fail.store(true, Ordering::SeqCst);
     store.revoke_hang.store(true, Ordering::SeqCst);

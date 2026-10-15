@@ -9,7 +9,9 @@ use axum::Router;
 use http_body_util::BodyExt;
 use kxed_core::testing::PluginHarness;
 use kxed_core::{AppCtx, AppErr};
-use kxed_plugin_object_store::{AppCtxObjectStore, ObjectPath, ObjectStorePlugin, ObjectStores};
+use kxed_plugin_object_store::{
+    AppCtxObjectStore, ObjectPath, ObjectStoreClient, ObjectStorePlugin,
+};
 use tower::ServiceExt;
 
 const MIB: usize = 1024 * 1024;
@@ -19,7 +21,7 @@ async fn download(
     Key(key): Key<String>,
     headers: HeaderMap,
 ) -> Result<Response, AppErr> {
-    let stores = ctx.object_stores()?;
+    let stores = ctx.object_store()?;
     Ok(stores
         .download(&ObjectPath::from(key), "季度报表.csv", &headers)
         .await?)
@@ -35,7 +37,7 @@ async fn inline(
     } else {
         "text/html"
     };
-    let stores = ctx.object_stores()?;
+    let stores = ctx.object_store()?;
     Ok(stores
         .inline(&ObjectPath::from(key), content_type, &headers)
         .await?)
@@ -66,7 +68,7 @@ async fn ranges_and_inline_types(plugin: ObjectStorePlugin) {
         .boot_http(http, None)
         .await
         .unwrap();
-    let stores = running.state::<ObjectStores>().unwrap();
+    let stores = running.state::<ObjectStoreClient>().unwrap();
     let content: Vec<u8> = (0..9 * MIB).map(|index| (index % 251) as u8).collect();
     let size = content.len();
     stores
@@ -190,6 +192,6 @@ async fn memory_answers_ranges_and_inline_types() {
 #[tokio::test]
 async fn a_local_directory_answers_ranges_and_inline_types_like_memory() {
     let directory = tempfile::tempdir().unwrap();
-    let stores = ObjectStores::local(directory.path().join("objects")).unwrap();
-    ranges_and_inline_types(ObjectStorePlugin::stores(stores)).await;
+    let stores = ObjectStoreClient::local(directory.path().join("objects")).unwrap();
+    ranges_and_inline_types(ObjectStorePlugin::with_stores(stores)).await;
 }

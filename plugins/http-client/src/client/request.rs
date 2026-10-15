@@ -1,6 +1,6 @@
 use super::{HttpClient, HttpResponse};
 use crate::error::status_class;
-use crate::OutboundErr;
+use crate::HttpClientError;
 use bytes::Bytes;
 use kxed_core::CallFailure;
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
@@ -51,7 +51,7 @@ impl HttpRequest {
         self
     }
 
-    /// 名字或值不合法时 `send` 返回 [`OutboundErr::InvalidRequest`]。
+    /// 名字或值不合法时 `send` 返回 [`HttpClientError::InvalidRequest`]。
     pub fn header(self, name: &str, value: &str) -> Self {
         self.map(|builder| builder.header(name, value))
     }
@@ -106,28 +106,28 @@ impl HttpRequest {
 
     /// 返回任何状态码的回包（含没有跟随的跨 origin 3xx）；只有请求没能完成时返回错误。要把非 2xx 当错误用
     /// [`HttpRequest::receive_json`]，或在回包上调用 [`HttpResponse::error_for_status`]。
-    pub async fn send(self) -> Result<HttpResponse, OutboundErr> {
+    pub async fn send(self) -> Result<HttpResponse, HttpClientError> {
         let method = self.method.clone();
-        let mut request = self
-            .builder
-            .build()
-            .map_err(|error| OutboundErr::InvalidRequest {
-                target: format!("{method} (unparsed url)"),
-                reason: std::error::Error::source(&error).map_or_else(
-                    || "request could not be built".to_owned(),
-                    |source| source.to_string(),
-                ),
-            })?;
+        let mut request =
+            self.builder
+                .build()
+                .map_err(|error| HttpClientError::InvalidRequest {
+                    target: format!("{method} (unparsed url)"),
+                    reason: std::error::Error::source(&error).map_or_else(
+                        || "request could not be built".to_owned(),
+                        |source| source.to_string(),
+                    ),
+                })?;
         let target = target_of(&method, request.url());
         propagate(&self.client, request.headers_mut());
         let mut attempt = 1;
         loop {
             let Some(limit) = self.client.attempt_timeout(self.timeout) else {
-                return Err(OutboundErr::DeadlineExceeded { target });
+                return Err(HttpClientError::DeadlineExceeded { target });
             };
             let copy = request
                 .try_clone()
-                .ok_or_else(|| OutboundErr::InvalidRequest {
+                .ok_or_else(|| HttpClientError::InvalidRequest {
                     target: target.clone(),
                     reason: "a streaming body cannot be replayed".to_owned(),
                 })?;
@@ -157,12 +157,12 @@ impl HttpRequest {
     }
 
     /// 发出、要求 2xx 并按 JSON 解析回包；请求体用 [`HttpRequest::json`] 设置。
-    pub async fn receive_json<T: DeserializeOwned>(self) -> Result<T, OutboundErr> {
+    pub async fn receive_json<T: DeserializeOwned>(self) -> Result<T, HttpClientError> {
         self.send().await?.require_success()?.json()
     }
 
     /// 发出、要求 2xx 并返回文本回包。
-    pub async fn receive_text(self) -> Result<String, OutboundErr> {
+    pub async fn receive_text(self) -> Result<String, HttpClientError> {
         Ok(self.send().await?.require_success()?.text())
     }
 }

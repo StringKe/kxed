@@ -56,11 +56,11 @@ impl RedisTaskStoreConfig {
     ) -> Result<fred::clients::Pool, TaskStoreError> {
         self.validate()?;
         let (mut config, tls) = self.client_config()?;
-        #[cfg(feature = "storage-redis-rustls")]
+        #[cfg(feature = "storage-redis-tls")]
         if tls {
             config.tls = Some(root_certificates(deadline).await?);
         }
-        #[cfg(not(feature = "storage-redis-rustls"))]
+        #[cfg(not(feature = "storage-redis-tls"))]
         let _ = (tls, deadline);
         config.fail_fast = false;
         Builder::from_config(config)
@@ -97,11 +97,11 @@ impl RedisTaskStoreConfig {
         let (scheme, rest) = url.split_once("://").ok_or(invalid_url)?;
         let tls = match scheme {
             "redis" | "valkey" => false,
-            "rediss" | "valkeys" if cfg!(feature = "storage-redis-rustls") => true,
+            "rediss" | "valkeys" if cfg!(feature = "storage-redis-tls") => true,
             "rediss" | "valkeys" => {
                 return Err(TaskStoreError::FeatureDisabled {
-                    feature: "storage-redis-rustls",
-                    facade_feature: "task-redis-rustls",
+                    feature: "storage-redis-tls",
+                    facade_feature: "task-redis-tls",
                 })
             }
             _ => return Err(TaskStoreError::UnsupportedBackend),
@@ -112,7 +112,7 @@ impl RedisTaskStoreConfig {
 }
 
 /// 超时后阻塞线程仍会读完证书库，但启动已按期限失败，不再等它。
-#[cfg(feature = "storage-redis-rustls")]
+#[cfg(feature = "storage-redis-tls")]
 async fn root_certificates(
     deadline: tokio::time::Instant,
 ) -> Result<fred::types::config::TlsConfig, TaskStoreError> {
@@ -148,7 +148,7 @@ mod tests {
     use super::*;
     use fred::interfaces::ClientLike;
 
-    #[cfg(feature = "storage-redis-rustls")]
+    #[cfg(feature = "storage-redis-tls")]
     #[test]
     fn tls_urls_parse_without_loading_roots() {
         for url in ["rediss://localhost:6380/0", "valkeys://localhost:6380"] {
@@ -162,9 +162,9 @@ mod tests {
         }
     }
 
-    #[cfg(not(feature = "storage-redis-rustls"))]
+    #[cfg(not(feature = "storage-redis-tls"))]
     #[test]
-    fn tls_urls_without_the_rustls_feature_name_the_feature() {
+    fn tls_urls_without_the_tls_feature_name_the_feature() {
         for url in ["rediss://localhost:6380/0", "valkeys://localhost:6380"] {
             let config = RedisTaskStoreConfig {
                 url: url.to_owned().into(),
@@ -175,7 +175,7 @@ mod tests {
                 matches!(error, TaskStoreError::FeatureDisabled { .. }),
                 "{url}"
             );
-            assert!(error.to_string().contains("task-redis-rustls"), "{error}");
+            assert!(error.to_string().contains("task-redis-tls"), "{error}");
         }
     }
 

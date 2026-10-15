@@ -1,5 +1,5 @@
 use super::support::{repository, secured, TestApp};
-use crate::{SecurityMetrics, SecurityReject};
+use crate::{SecurityMetrics, SecurityRejectReason};
 use axum::body::Body;
 use axum::http::header::HOST;
 use axum::http::{Method, Request, StatusCode};
@@ -33,7 +33,7 @@ async fn status(app: &TestApp, request: Request<Body>) -> StatusCode {
 
 fn csrf_rejects(app: &TestApp) -> u64 {
     let metrics = app.manager.app_state().get::<SecurityMetrics>().unwrap();
-    metrics.rejects(SecurityReject::Csrf)
+    metrics.rejects(SecurityRejectReason::Csrf)
 }
 
 #[tokio::test]

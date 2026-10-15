@@ -73,7 +73,7 @@ Plugin 要求 `AuthCapability`，在 singleton `HttpStage::Authorization` 注册
 - `GuardAccess` 故障或在 `GuardAccessRegistry` 登记的期限内未返回时返回带 `Retry-After: 1` 的 503（AuthPlugin 登记该 guard 的 `auth.stateful.operation_timeout`，`auth.guards.<guard>.stateful` 覆盖时取覆盖值）。
 - `GuardAccess` 返回的角色或权限不符合 `Grants::new` 约束时返回 500 `authorization_invalid_grants`，不带 `Retry-After`。
 
-warn 日志记录 guard、故障类别、`timed_out`（超过登记期限为 true，来源返回错误为 false）、本次耗时 `elapsed` 与上一条日志之后省略的次数 `suppressed`，每个 guard 每 10 秒至多一条，逐请求次数看 `unavailable` 计数。handler 调用 `authorize_path` 或 `allows_path` 取 grants 使用同一期限，超时得到 `GrantsUnavailable`。
+warn 日志记录 guard、故障类别、`timed_out`（超过登记期限为 true，来源返回错误为 false）、本次耗时 `elapsed_ms`（整数毫秒）与上一条日志之后省略的次数 `suppressed`，每个 guard 每 10 秒至多一条，逐请求次数看 `unavailable` 计数。handler 调用 `authorize_path` 或 `allows_path` 取 grants 使用同一期限，超时得到 `GrantsUnavailable`。
 
 start 发布 `AuthorizationService`。handler 和第三方 plugin 可从 `RequestContext` 或 `AppState` 取得 service，并调用 `authorize_path(identity, path, method).await?`：拒绝时返回 `AuthorizationError::Forbidden`，转成 403 `forbidden`；要按结果分支时调用 `allows_path(identity, path, method).await?`，它返回 `Result<bool, AuthorizationError>`，拒绝时为 `Ok(false)`，`InvalidRequest` 与取 grants 的故障仍走 `Err`。两者的裁决相同；path 按 URL path 形式传入，与 HTTP layer 同样先解码再裁决，含字面 `?` 或 `#`（即带了 query 或 fragment）或无法唯一解码时返回 `InvalidRequest`。这两个方法按路由策略裁决；按业务对象裁决（作者本人才能改）用 Policy 与 `ctx.authorize(action, &resource)`，写法见 `docs/AUTH.md` 的「对象级授权」。
 

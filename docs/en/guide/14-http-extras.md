@@ -256,11 +256,11 @@ Write the handler parameter as `kxed::http::extract::Multipart` and read parts o
 
 A part whose header carries `filename` is `FormPart::File`; every other part is `FormPart::Text { name, value }`, read whole as UTF-8. A client that strips `filename` from an upload only produces text, so a handler that stores `FormPart::File` never stores it as a file. `FilePart` streams with `chunk()`, and `mime()` is the type judged from the content, so the `Content-Type` the client declares does not count; SVG is never judged as `image/*`. The status codes and error codes for limits and type rejections are in the [multipart rule table](../../../crates/core/src/handler/multipart/README.md); a type rejection is a 422 in the same shape as `Valid`, with the rule code `file_type` in `violations`.
 
-To keep a file, do not read it into memory first. With both the `object-store` and `multipart` features on, `file.store(&ctx.object_stores()?, &ObjectPath::from(format!("avatars/{user}"))).await?` streams the file into object storage and returns a `StoredFile`; on an error or a client disconnect no object appears, see the [object-store README](../../../plugins/object-store/README.md#保存上传的文件). For local development, set `object_store.local.root` and the same line stores into that directory. With several processes, write uploads to storage every process can read.
+To keep a file, do not read it into memory first. With both the `object-store` and `multipart` features on, `file.store(&ctx.object_store()?, &ObjectPath::from(format!("avatars/{user}"))).await?` streams the file into object storage and returns a `StoredFile`; on an error or a client disconnect no object appears, see the [object-store README](../../../plugins/object-store/README.md#保存上传的文件). For local development, set `object_store.local.root` and the same line stores into that directory. With several processes, write uploads to storage every process can read.
 
 `file_name()` and `declared_content_type()` are filled in by the client, and the file name may contain `../` or an absolute path: store the file under a key the server generates and keep the original name only as display metadata. When you serve uploaded files to browsers from the application's own origin, send `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`, and set `Content-Type` to a type the server determined instead of replaying the uploaded `content_type`; otherwise an uploaded HTML or SVG file runs in the application's origin. The rules are in [`SECURITY.md`](../../../SECURITY.md).
 
-For files kept in object storage, `ctx.object_stores()?.download(&key, &file_name, &headers).await?` sends them with these headers already set; `headers` are the request headers, used to answer a single `Range`.
+For files kept in object storage, `ctx.object_store()?.download(&key, &file_name, &headers).await?` sends them with these headers already set; `headers` are the request headers, used to answer a single `Range`.
 
 ## Static files
 
@@ -346,7 +346,7 @@ let app = App::new().plugin(CachePlugin::new()).routes(|router| {
 
 ## Object storage
 
-Turn on the facade feature `object-store` and register `ObjectStorePlugin::new()`. The prelude imports `AppCtxObjectStore` anonymously, so a handler reads and writes through `ctx.object_stores()?`:
+Turn on the facade feature `object-store` and register `ObjectStorePlugin::new()`. The prelude imports `AppCtxObjectStore` anonymously, so a handler reads and writes through `ctx.object_store()?`:
 
 <!-- not compiled: needs the object-store feature and S3 settings; the complete usage is in the object-store README -->
 ```rust,ignore
@@ -356,7 +356,7 @@ use kxed::plugins::object_store::{ObjectPath, ObjectStorePlugin};
 
 async fn avatar(ctx: AppCtx, Path(user): Path<String>, headers: HeaderMap) -> Result<Response, AppErr> {
     let path = ObjectPath::from(format!("avatars/{user}.png"));
-    Ok(ctx.object_stores()?.inline(&path, "image/png", &headers).await?)
+    Ok(ctx.object_store()?.inline(&path, "image/png", &headers).await?)
 }
 
 let app = App::new().plugin(ObjectStorePlugin::new()).routes(|router| {

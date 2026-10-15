@@ -1,5 +1,5 @@
 use super::backend::boot;
-use crate::{SessionPlugin, SessionStoreHandle, SessionStoreLocality};
+use crate::{SessionPlugin, SessionReader, SessionStoreLocality};
 use kxed_core::plugin::{Plugin, ProcessLocalProbe};
 use kxed_core::testing::PluginHarness;
 use kxed_core::{ConfigLoader, ProcessTopology};
@@ -24,7 +24,7 @@ async fn the_database_backend_keeps_a_persistent_lifetime() {
 #[tokio::test]
 async fn the_database_backend_creates_its_table_on_the_seaorm_connection() {
     let mut running = harness().boot().await.unwrap();
-    assert!(running.state::<SessionStoreHandle>().is_some());
+    assert!(running.state::<SessionReader>().is_some());
     let scope = running.require_state::<crate::SessionStoreScope>().unwrap();
     assert_eq!(scope.locality(), SessionStoreLocality::ProcessLocal);
     let database = running.require_state::<DatabaseConnection>().unwrap();

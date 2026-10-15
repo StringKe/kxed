@@ -49,7 +49,7 @@ async fn relay_entry() {
         std::env::var(LOG).expect("KXED_NOTIFY_CHILD_LOG is set by relays_survive_kill_and_stop");
     let _running = PluginHarness::new()
         .config_override("database.url", url.as_str())
-        .config_override("notify.lease", "1s")
+        .config_override("notify.lease_duration", "1s")
         .config_override("notify.batch_size", "8")
         .config_override("notify.poll_interval", "20ms")
         .config_override("notify.max_backoff", "100ms")

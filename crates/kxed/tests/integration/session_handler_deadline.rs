@@ -9,7 +9,8 @@ use kxed::plugins::auth::{
 };
 use kxed::plugins::session::tower_sessions::session_store;
 use kxed::plugins::session::{
-    LoadedRecord, MokaStore, Session, SessionBackend, SessionKey, SessionPlugin, StoredRecord,
+    LoadedRecord, MemorySessionStore, Session, SessionBackend, SessionKey, SessionPlugin,
+    StoredRecord,
 };
 use kxed::serde_json::json;
 use kxed::App;
@@ -29,7 +30,7 @@ impl AuthSessionValidator for Anyone {
 /// `save` 在 `slow` 打开期间一直挂住，create、load 与 delete 照常。
 #[derive(Debug)]
 struct SlowSave {
-    inner: MokaStore,
+    inner: MemorySessionStore,
     slow: Arc<AtomicBool>,
 }
 
@@ -122,7 +123,7 @@ async fn send(addr: SocketAddr, path: &str, cookie: Option<&str>) -> Reply {
 async fn a_login_past_the_handler_deadline_still_delivers_the_rotated_cookie() {
     let slow = Arc::new(AtomicBool::new(false));
     let backend = SlowSave {
-        inner: MokaStore::new(16, 16),
+        inner: MemorySessionStore::new(16, 16),
         slow: slow.clone(),
     };
     let admin = AuthGuard::new("admin")

@@ -9,7 +9,8 @@ use axum::Router;
 use kxed_core::RequestContext;
 use kxed_plugin_session::tower_sessions::session_store::{self, Error};
 use kxed_plugin_session::{
-    LoadedRecord, MokaStore, Session, SessionBackend, SessionKey, SessionPlugin, StoredRecord,
+    LoadedRecord, MemorySessionStore, Session, SessionBackend, SessionKey, SessionPlugin,
+    StoredRecord,
 };
 use serde_json::json;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -203,7 +204,7 @@ async fn cookie_guards_authenticate_concurrently() {
 /// session backend 的 save 失败而 create 与 delete 正常，用来复现登录轮换后响应阶段的再次保存失败。
 #[derive(Debug)]
 struct SaveOutage {
-    inner: MokaStore,
+    inner: MemorySessionStore,
     down: Arc<AtomicBool>,
 }
 
@@ -234,7 +235,7 @@ impl SessionBackend for SaveOutage {
 async fn login_delivers_the_rotated_cookie_when_the_response_save_fails() {
     let down = Arc::new(AtomicBool::new(false));
     let backend = SaveOutage {
-        inner: MokaStore::new(16, 16),
+        inner: MemorySessionStore::new(16, 16),
         down: down.clone(),
     };
     let admin = AuthGuard::new("admin")

@@ -113,7 +113,7 @@ plugin 配置错误按能否脱离实例判定分三处：
 
 | 位置 | 放什么 | 预检如何执行 |
 |---|---|---|
-| section 校验 | 只看 section 自身的取值，例如 `session.cookie.protection.key_base64` 的解码与长度 | 注册与声明的 plugin 都随 section 一起判定 |
+| section 校验 | 只看 section 自身的取值，例如 `session.cookie.protection.key` 的解码与长度 | 注册与声明的 plugin 都随 section 一起判定 |
 | `Plugin::check_type_config` | 跨 section、但对这个 plugin 类型的任何实例都成立的判定 | `App::plugins_with` 或 `App::declare_plugin::<P>()` 只按类型声明时执行它 |
 | `Plugin::check_config` | 还要结合构造参数或注册清单才能判定的项；只读配置、不连外部服务 | 对每个注册实例调用；启动时框架在每个 plugin 的 build 之前调用同一函数。默认实现调用 `check_type_config`，覆写时在开头调用 `Self::check_type_config` |
 
@@ -129,14 +129,14 @@ plugin 配置错误按能否脱离实例判定分三处：
 
 官方 plugin 的实例级判定：
 
-- `SessionPlugin::new()` 选中 memory store 时 `(session.memory.max_capacity + session.memory.anonymous_max_capacity) × session.max_record_bytes` 不超过 256 MiB。默认 `(12288 + 4096) × 16384` 恰好用满，调大一项要同时调小另一项。`session.backend` 与构造器的组合规则见 [Session 配置](../plugins/session/README.md#config)。
+- `SessionPlugin::new()` 选中 memory store 时 `(session.memory.max_entries + session.memory.max_anonymous_entries) × session.max_record_bytes` 不超过 256 MiB。默认 `(12288 + 4096) × 16384` 恰好用满，调大一项要同时调小另一项。`session.backend` 与构造器的组合规则见 [Session 配置](../plugins/session/README.md#config)。
 - `AuthPlugin::with_sessions` 要求 session cookie 为 HTTP-only 且 `path=/`，并要求开 session 的 guard 有 `AuthStore`。
 - `CachePlugin` 选中 Redis 时要求设 `cache.time_to_live` 或 `cache.time_to_idle`。
 - `search.sync.enabled = true` 要求 `SearchPlugin::with_sync`。
-- `ObjectStorePlugin::new()` 写了 `object_store.local` 时读取它，`root` 为空或与 `object_store.s3` 同时配置时失败；否则读取 `object_store.s3`，`bucket` 整段没配也失败；`stores` 与 `memory` 不读 `object_store.s3` 与 `object_store.local`；三个构造器都读取 `object_store`，`read_buffer_bytes` 越界或这一层有拼错的键时失败，代码里的 `.read_buffer_bytes(bytes)` 覆盖它，越界时同样失败。
+- `ObjectStorePlugin::new()` 写了 `object_store.local` 时读取它，`root` 为空或与 `object_store.s3` 同时配置时失败；否则读取 `object_store.s3`，`bucket` 整段没配也失败；`with_stores` 与 `memory` 不读 `object_store.s3` 与 `object_store.local`；三个构造器都读取 `object_store`，`read_buffer_bytes` 越界或这一层有拼错的键时失败，代码里的 `.with_read_buffer_bytes(bytes)` 覆盖它，越界时同样失败。
 - `LivecellPlugin::object_store_uploads()` 读取 `livecell.uploads` 与 `app`：`token_key_base64` 与 `app.key` 都没配，或显式密钥不合格时失败。
 - `FlyAccountPlugin` 挂载的账户路由由它在 build 期按精确路径逐条登记为匿名路径（前缀下与账户路由之下应用自己的路由不在其中）；`auth.required_paths` 含某个账户路由，或注册了 `AuthorizationPlugin` 却没把全部账户路由写进 `authorization.public_paths` 时报错，报错列出缺的路径。
-- `LivecellPlugin` 先执行上面的类型级判定，再校验 endpoint、CSP、i18n 标签写法与 `default_locale` 归属、`livecell.i18n.supported` 的每种语言都在 `LivecellPlugin::catalog` 交入的目录里（与 build 装目录共用 `kxed_livecell::i18n::check_setup`）、转发限额，并要求 `server.http.max_body_bytes` 与已注册 SecurityPlugin 的 `security.body_limit_bytes` 不小于实例的 `max_upload_bytes`。核心上限由 host 经 `ProcessLocalProbe::http_body_limit` 交给 plugin，预检与 build 读到同一个值。
+- `LivecellPlugin` 先执行上面的类型级判定，再校验 endpoint、CSP、i18n 标签写法与 `default_locale` 归属、`livecell.i18n.supported` 的每种语言都在 `LivecellPlugin::catalog` 交入的目录里（与 build 装目录共用 `kxed_livecell::i18n::check_setup`）、转发限额，并要求 `server.http.max_body_bytes` 与已注册 SecurityPlugin 的 `security.max_body_bytes` 不小于实例的 `max_upload_bytes`。核心上限由 host 经 `ProcessLocalProbe::http_body_limit` 交给 plugin，预检与 build 读到同一个值。
 - Task 校验设置与声明。
 
 ### 进程内数据面的集群判定
@@ -182,7 +182,7 @@ plugin 配置错误按能否脱离实例判定分三处：
 | `dispatch.timeout` | 执行侧按本机值截断，调用方的期限语义漂移 |
 | `presence.single_connection` | 只在部分进程上关闭被顶替的旧连接 |
 | `presence.max_owner_routes` | 接收端按本机上限拒收对端快照 |
-| `session.cookie.name`、`session.cookie.protection.mode`、`session.cookie.protection.key_base64`、`session.cookie.protection.previous_keys_base64` | 另一台进程签发的 cookie 读不出或验签失败，用户随机登出 |
+| `session.cookie.name`、`session.cookie.protection.mode`、`session.cookie.protection.key`、`session.cookie.protection.previous_keys` | 另一台进程签发的 cookie 读不出或验签失败，用户随机登出 |
 | `cache.redis.prefix` | 进程读写不同的 key 空间 |
 | `audit.actor_id_type`、`audit.actor_id_length` | 审计列类型与写入值不符 |
 | `templates.dir` | 同一路由按不同模板目录渲染 |
@@ -191,7 +191,7 @@ plugin 配置错误按能否脱离实例判定分三处：
 | `livecell.uploads.prefix` | 上传对象的 key 前缀不同，另一台进程找不到 |
 | `livecell.uploads.token_key_base64`、`livecell.uploads.previous_token_keys_base64` | 一台进程签发的上传 token 在另一台验不过，读取与签名下载返回 404 |
 
-`app.key`、`app.previous_keys` 与 `session.cookie.protection.key_base64` 解码后至少 64 字节，`livecell.uploads.token_key_base64` 与 `livecell.uploads.previous_token_keys_base64` 至少 32 字节，64 位截断指纹不足以反推密钥。几台机器的指纹对比方法见 [扩容](SCALING.md)。
+`app.key`、`app.previous_keys` 与 `session.cookie.protection.key` 解码后至少 64 字节，`livecell.uploads.token_key_base64` 与 `livecell.uploads.previous_token_keys_base64` 至少 32 字节，64 位截断指纹不足以反推密钥。几台机器的指纹对比方法见 [扩容](SCALING.md)。
 
 下列要求不在指纹范围内，部署时另行核对：
 
@@ -216,7 +216,7 @@ plugin 配置错误按能否脱离实例判定分三处：
 
 托管 Resident 依赖 Task 执行面：binary 编入了 `#[resident]` 声明时，`residents.hosting.enabled = true`（缺省）的进程要求 `tasks.execution.enabled = true`，否则预检与 `ResidentPlugin` 的 start 用同一判定失败，报错以 `residents.hosting.enabled requires tasks.execution.enabled` 开头。只调用 Resident、不托管的进程（例如关了 Task 执行面的接入进程）显式写 `residents.hosting.enabled = false`。
 
-跨键约束：`server.http.max_body_bytes` 与 `security.body_limit_bytes` 都不得小于 Livecell 的 `max_upload_bytes`；`server.http.grpc.streaming` 要求 `server.http.h2.enabled`；`tasks.map.per_root_in_flight` 不超过 `tasks.concurrency`；`residents.placement.release_timeout` 小于 `call_timeout` 与接管跨度；`session.backend`、`cache.backend` 或 `security.rate_limit.backend` 为 `redis` 时要求 `redis.url`。
+跨键约束：`server.http.max_body_bytes` 与 `security.max_body_bytes` 都不得小于 Livecell 的 `max_upload_bytes`；`server.http.grpc.streaming` 要求 `server.http.h2.enabled`；`tasks.map.per_root_in_flight` 不超过 `tasks.concurrency`；`residents.placement.release_timeout` 小于 `call_timeout` 与接管跨度；`session.backend`、`cache.backend` 或 `security.rate_limit.backend` 为 `redis` 时要求 `redis.url`。
 
 ## 来源与优先级
 
@@ -323,7 +323,7 @@ ConfigLoader::with_default
 | `server.public.enabled` | `KXED__SERVER__PUBLIC__ENABLED` | `true`。`false` 时进程不接公开连接：`server.http.bind` 仍然绑定，但只提供 `/healthz`、`/readyz`、`/metrics` 三个运维端点，不挂应用路由、不协商 HTTP/2；不绑定独立 WebSocket 与业务 TCP、UDP 监听，不加载 TLS 证书，跳过公网暴露检查。用于 split 拓扑里只执行 Task、Cron 与 Resident 的后台进程，启动档运维命令的命令进程也按 `false` 启动 |
 | `server.http.bind` | `KXED__SERVER__HTTP__BIND` | `127.0.0.1:8080` |
 | `server.http.max_in_flight` | `KXED__SERVER__HTTP__MAX_IN_FLIGHT` | `4096`，范围 1..=65536；名额覆盖整个 handler，handler 在 Task 准入排队（最长 `tasks.admission_timeout`）或等待 SeaORM 连接池时仍占着名额，下游变慢时先耗尽的是这个上限 |
-| `server.http.max_body_bytes` | `KXED__SERVER__HTTP__MAX_BODY_BYTES` | `2097152`（2MiB），范围 1..=1073741824；全部 HTTP 路由的请求体字节上限，含直接读 `Body` 流的 handler，超限返回 413；与 `security.body_limit_bytes` 同时存在时取较小值；装载 Livecell 时小于 `LivecellLimits::max_upload_bytes` 则启动失败，注册了 `LivecellPlugin` 实例时预检同样以 78 退出 |
+| `server.http.max_body_bytes` | `KXED__SERVER__HTTP__MAX_BODY_BYTES` | `2097152`（2MiB），范围 1..=1073741824；全部 HTTP 路由的请求体字节上限，含直接读 `Body` 流的 handler，超限返回 413；与 `security.max_body_bytes` 同时存在时取较小值；装载 Livecell 时小于 `LivecellLimits::max_upload_bytes` 则启动失败，注册了 `LivecellPlugin` 实例时预检同样以 78 退出 |
 | `server.http.max_in_flight_body_bytes` | `KXED__SERVER__HTTP__MAX_IN_FLIGHT_BODY_BYTES` | 未设置时取 max(`67108864`（64MiB）, `max_body_bytes`, `grpc.max_message_bytes`)；显式设置时范围 1..=68719476736（64GiB），且不得小于 `max_body_bytes` 和 `grpc.max_message_bytes`，否则启动与预检失败。全进程已读入、请求尚未结束的请求体字节合计上限，按 1KiB 计量，持有到请求体与 handler 都释放为止；超出时带请求体的新请求返回 503（code `request_body_budget_exhausted`，带 `Connection: close`）；流式 gRPC 不计入。并发上传合计超过 64MiB 的应用按「并发上传数 × `max_body_bytes`」设置 |
 | `server.http.body_idle_timeout` | `KXED__SERVER__HTTP__BODY_IDLE_TIMEOUT` | `30s`，范围大于 0 且不超过 `1h`，不大于 `body_timeout` |
 | `server.http.body_timeout` | `KXED__SERVER__HTTP__BODY_TIMEOUT` | `5m`，范围大于 0 且不超过 `1h` |
@@ -385,7 +385,7 @@ ConfigLoader::with_default
 | `tasks.admission_timeout` | `KXED__TASKS__ADMISSION_TIMEOUT` | `1s`，大于 0 且不超过 `kxed::limits::MAX_TASK_ADMISSION_TIMEOUT_LIMIT`（60s） |
 | `tasks.control_timeout` | `KXED__TASKS__CONTROL_TIMEOUT` | 未设置时取 min(`1s`, `tasks.storage.lease_duration` / 3)；显式值大于 0、能转换为当前平台可表示的 `Instant` deadline 且不超过 `tasks.storage.lease_duration` 的三分之一；就是 [Task 存储合同](../capabilities/task/STORAGE.md) 里的 `control_timeout`：持久 Task 的单次后台存储调用（续租、领取、开始与重试检查点、终态提交、Cron 扫描与推进、图协调写入、关联取消、结果批量读取与停机 release）以它为期限，超时按 `Unavailable` 重试，慢盘下是最先撞到的期限；同时约束无参的 `TaskService::drain`/`shutdown`、跨进程 status/result/cancel 的单次 ask 期限，以及退出时远端 tracker join 的下限；`TaskService::requeue_dead_letters` 第一页等存储时钟走过这一轮边界以它为期限，一页的重放部分以它为预算；不约束 `TaskService::backlog()`；不截断 lifecycle 给的退出窗口 |
 | `tasks.remote_execute_timeout` | `KXED__TASKS__REMOTE_EXECUTE_TIMEOUT` | `5s`，大于 0 且不超过 `kxed::limits::MAX_TASK_REMOTE_EXECUTE_TIMEOUT_LIMIT`（24h）；只在任务既没有 deadline 也没有声明 attempt 超时时使用：协调端等待远端应答的时限先取 attempt 超时，其次取 deadline 的剩余时间；接收端执行 handler 的时限取 context deadline 与请求携带的 attempt 期限中较早的一个 |
-| `tasks.storage.url` | `KXED__TASKS__STORAGE__URL` | 没写时开了 `seaorm-*` feature 且 `database.url` 指向 SQL 库（内存 SQLite 除外）就用业务库，否则是 `sqlite://kxed-tasks.sqlite?mode=rwc`；最多 8192 字节；SQL 对应驱动或 `task-redis` 支持 `redis://`、`valkey://`，TLS 追加 `task-redis-rustls`；见 [存储运行要求](../capabilities/task/REDIS.md)。scheme 受支持但本次构建没开对应 feature 时启动报 `TaskStoreError::FeatureDisabled`，错误写出 kxed-task feature 与 facade feature 名（如 `task-postgres`、`task-mysql`、`task-redis-rustls`）；不认识的 scheme 报 `UnsupportedBackend`。默认 assembly 在应用有 Task 声明或 durable 订阅者时打开 Task 存储；两者都没有时，只有显式写出的 `tasks.storage.url` 指向缺省文件与内存 SQLite 以外的 SQL 库时才打开，供 `.within(&txn)` 加入业务事务，沿用的 `database.url` 不作 Task 存储打开，不在业务库里建 Task 表，只建维护状态的共享控制表 `kxed_task_control`，`down` 与 `up` 因此不必另写 `tasks.storage.url`。沿用 SQLite 业务库而写入密集、不需要 `.within` 时，用 `tasks.storage.url` 把 Task 存储分到独立文件，见 [已知问题](KNOWN-ISSUES.md) |
+| `tasks.storage.url` | `KXED__TASKS__STORAGE__URL` | 没写时开了 `seaorm-*` feature 且 `database.url` 指向 SQL 库（内存 SQLite 除外）就用业务库，否则是 `sqlite://kxed-tasks.sqlite?mode=rwc`；最多 8192 字节；SQL 对应驱动或 `task-redis` 支持 `redis://`、`valkey://`，TLS 追加 `task-redis-tls`；见 [存储运行要求](../capabilities/task/REDIS.md)。scheme 受支持但本次构建没开对应 feature 时启动报 `TaskStoreError::FeatureDisabled`，错误写出 kxed-task feature 与 facade feature 名（如 `task-postgres`、`task-mysql`、`task-redis-tls`）；不认识的 scheme 报 `UnsupportedBackend`。默认 assembly 在应用有 Task 声明或 durable 订阅者时打开 Task 存储；两者都没有时，只有显式写出的 `tasks.storage.url` 指向缺省文件与内存 SQLite 以外的 SQL 库时才打开，供 `.within(&txn)` 加入业务事务，沿用的 `database.url` 不作 Task 存储打开，不在业务库里建 Task 表，只建维护状态的共享控制表 `kxed_task_control`，`down` 与 `up` 因此不必另写 `tasks.storage.url`。沿用 SQLite 业务库而写入密集、不需要 `.within` 时，用 `tasks.storage.url` 把 Task 存储分到独立文件，见 [已知问题](KNOWN-ISSUES.md) |
 | `tasks.storage.namespace` | `KXED__TASKS__STORAGE__NAMESPACE` | `kxed`，1..=128 个 ASCII 字母、数字或 `._-`；共用一个 Task 库的不同应用必须使用不同的 namespace，否则会扫描、领取对方的记录 |
 | `tasks.storage.max_connections` | `KXED__TASKS__STORAGE__MAX_CONNECTIONS` | `4`，范围 1..=256 |
 | `tasks.storage.startup_timeout` | `KXED__TASKS__STORAGE__STARTUP_TIMEOUT` | `10s`，大于 0 且不超过 300s；覆盖自建连接的初始化与健康检查，也是注入存储在 start 时健康检查的预算；同时约束启动时的声明名字普查（`name_census`）与 `TaskService::backlog()` 整次普查，超过返回 `Timeout` |
@@ -437,11 +437,11 @@ ConfigLoader::with_default
 | `cache.backend` | `KXED__CACHE__BACKEND` | `memory`，可选 `redis`；`memory` 是进程内 Moka，注册了 `RedisPlugin` 也不改变；`redis` 需要编入 `cache-redis` 或 `cluster-backends` feature 并注册提供连接池的 `RedisPlugin`，缺连接池时预检与启动失败，报 `cache.backend = "redis" requires redis.url`，没编入 Redis 后端时报出 facade feature `cache-redis`。进程内后端在集群里按 `fabric.allow_process_local` 的 `cache` 判定 |
 | `cache.redis.prefix` | `KXED__CACHE__REDIS__PREFIX` | `default`，1 到 64 字节可打印 ASCII，不含空白与 `:`；Redis 后端的 key 为 `kxed:cache:<prefix>:<generation>:<key>`，集群内必须一致 |
 | `cache.redis.max_value_bytes` | `KXED__CACHE__REDIS__MAX_VALUE_BYTES` | `1048576`，范围 1..=16777216；超限写入返回 `ValueTooLarge` 并让该 key 的旧值失效 |
-| `cache.redis.generation_refresh` | `KXED__CACHE__REDIS__GENERATION_REFRESH` | `1s`，范围 `100ms`..=`60s`；`invalidate_all` 递增 generation，其他进程最迟在这个间隔后可见。Redis 后端要求 `cache.time_to_live` 与 `cache.time_to_idle` 至少设一项 |
+| `cache.redis.generation_refresh_interval` | `KXED__CACHE__REDIS__GENERATION_REFRESH_INTERVAL` | `1s`，范围 `100ms`..=`60s`；`invalidate_all` 递增 generation，其他进程最迟在这个间隔后可见。Redis 后端要求 `cache.time_to_live` 与 `cache.time_to_idle` 至少设一项 |
 | `session.backend` | `KXED__SESSION__BACKEND` | `memory`，可选 `redis`、`database`；`SessionPlugin::new()` 的 store：进程内、Redis 或 `SeaOrmPlugin` 连接的库，取值、facade feature 与各构造器的组合规则见 [Session 配置](../plugins/session/README.md#config) |
 | `session.cookie.protection.mode` | `KXED__SESSION__COOKIE__PROTECTION__MODE` | `plaintext`，可选 `signed`、`private`；`signed` 防篡改，`private` 同时加密 cookie 值 |
-| `session.cookie.protection.key_base64` | `KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64` | `null`；不写时从 `app.key` 按用途 `session cookie` 派生、随 `app.previous_keys` 轮换；写了只用它；`mode` 为 `signed` 或 `private` 而它与 `app.key` 都没配时预检与启动给出同一条错误；集群内必须一致；格式与长度上限见 [Session 配置](../plugins/session/README.md#config) |
-| `session.cookie.protection.previous_keys_base64` | `KXED__SESSION__COOKIE__PROTECTION__PREVIOUS_KEYS_BASE64` | `[]`；显式 `key_base64` 轮换前的旧 key，至多 8 把，只用于验证，旧 key 签的 cookie 在同一响应里按当前 key 重签；没有 `key_base64` 时写它被拒绝；secret，集群内必须一致 |
+| `session.cookie.protection.key` | `KXED__SESSION__COOKIE__PROTECTION__KEY` | `null`；不写时从 `app.key` 按用途 `session cookie` 派生、随 `app.previous_keys` 轮换；写了只用它；`mode` 为 `signed` 或 `private` 而它与 `app.key` 都没配时预检与启动给出同一条错误；集群内必须一致；格式与长度上限见 [Session 配置](../plugins/session/README.md#config) |
+| `session.cookie.protection.previous_keys` | `KXED__SESSION__COOKIE__PROTECTION__PREVIOUS_KEYS` | `[]`；显式 `session.cookie.protection.key` 轮换前的旧 key，至多 8 把，只用于验证，旧 key 签的 cookie 在同一响应里按当前 key 重签；没有显式 key 时写它被拒绝；secret，集群内必须一致 |
 | `security.rate_limit.backend` | `KXED__SECURITY__RATE_LIMIT__BACKEND` | `memory`，可选 `redis`；选择规则与报错同 `cache.backend`，facade feature 为 `security-redis`。Redis 后端全集群共用一个计数，进程内后端在集群里按 `fabric.allow_process_local` 的 `rate_limit` 判定 |
 | `redis.url` | `KXED__REDIS__URL` | 空串，表示不使用 Redis：`RedisPlugin` 的 start 与 ready 直接返回，不提供 `RedisPool`，写了 `backend = "redis"` 的 Session、Cache 与限流在预检与启动时失败 |
 | `auth.default_guard` | `KXED__AUTH__DEFAULT_GUARD` | `user`；`AuthPlugin::with_*` 声明的 guard 名，见 [多用户体系](AUTH.md#多用户体系) |
@@ -489,16 +489,16 @@ ConfigLoader::with_default
 | `object_store.s3.allow_http`、`virtual_hosted_style` | `KXED__OBJECT_STORE__S3__ALLOW_HTTP`、`..__VIRTUAL_HOSTED_STYLE` | 都是 `false` |
 | `object_store.s3.timeout` | `KXED__OBJECT_STORE__S3__TIMEOUT` | `10s`，范围 `1s`..=`300s`；单次存储请求上限，含客户端重试 |
 | `object_store.local.root` | `KXED__OBJECT_STORE__LOCAL__ROOT` | 空；写了这一段，`ObjectStorePlugin::new()` 改用这个本机目录、不读 `object_store.s3`，目录不存在时 start 创建；为空或与 `object_store.s3` 同时配置时预检与启动都失败；进程内数据面 `object_store`，集群里要列进 `fabric.allow_process_local` |
-| `object_store.read_buffer_bytes` | `KXED__OBJECT_STORE__READ_BUFFER_BYTES` | `268435456`（256MiB），范围 `1048576`（1MiB）..=`4294967296`（4GiB），越界时预检与启动都失败；`ObjectStorePlugin` 发布的句柄上读进内存、还没被取走的段合计上限，`new()`、`stores(..)` 与 `memory()` 都用它，代码里同一范围的 `ObjectStorePlugin::read_buffer_bytes` 覆盖它；额度不够一个完整段时 `download` 与 `inline` 在发响应头之前返回 503 `object_store_busy`；N>1 时按进程计 |
+| `object_store.read_buffer_bytes` | `KXED__OBJECT_STORE__READ_BUFFER_BYTES` | `268435456`（256MiB），范围 `1048576`（1MiB）..=`4294967296`（4GiB），越界时预检与启动都失败；`ObjectStorePlugin` 发布的句柄上读进内存、还没被取走的段合计上限，`new()`、`with_stores(..)` 与 `memory()` 都用它，代码里同一范围的 `ObjectStorePlugin::with_read_buffer_bytes` 覆盖它；额度不够一个完整段时 `download` 与 `inline` 在发响应头之前返回 503 `object_store_busy`；N>1 时按进程计 |
 | `http_client.timeout` | `KXED__HTTP_CLIENT__TIMEOUT` | `10s`，范围 `10ms`..=`300s`；一次尝试从建连到读完回包的上限，`.timeout(..)` 按调用覆盖；再与 `AppCtx::deadline()`（HTTP 请求的 `server.http.handler_timeout`、Task 的期限）的剩余时间取较短者；需要 facade feature `http-client` |
 | `http_client.connect_timeout` | `KXED__HTTP_CLIENT__CONNECT_TIMEOUT` | `3s`，范围 `10ms` 到 `timeout`；建连（含 DNS 与 TLS 握手）的上限 |
 | `http_client.user_agent` | `KXED__HTTP_CLIENT__USER_AGENT` | 缺省为 `kxed/` 后接 crate 版本；必须是非空的合法 header 文本，否则预检与启动都失败 |
 | `http_client.max_in_flight` | `KXED__HTTP_CLIENT__MAX_IN_FLIGHT` | `128`，范围 `1`..=`65536`；本进程同时在途的出站请求上限，含读回包的时间；N>1 时按进程计 |
-| `http_client.max_in_flight_response_bytes` | `KXED__HTTP_CLIENT__MAX_IN_FLIGHT_RESPONSE_BYTES` | `268435456`（256MiB），范围 `16777216`（16MiB，即单个回包上限）..=`68719476736`（64GiB）；本进程正在读入的回包字节合计上限，读完归还，等不到预算的回包在本次尝试的期限内等，等不到是 504 `outbound_timeout`；N>1 时按进程计 |
-| `http_client.only_public_targets` | `KXED__HTTP_CLIENT__ONLY_PUBLIC_TARGETS` | `false`；`true` 时 `ctx.http()` 的全部请求只发往公网地址，目标解析到不可全局路由的地址（回环、私网、链路本地、ULA、CGNAT 等，IPv4 映射按内嵌的 IPv4 判定，段表见 http-client README「重定向与 SSRF」）时，没有显式调用 `only_public_targets()` 的请求返回 500 `outbound_private_upstream`（配置的上游与服务间调用同样被拒），显式调用的仍是 422 `outbound_private_target`；不是 bool 时预检与启动都失败 |
+| `http_client.max_in_flight_response_bytes` | `KXED__HTTP_CLIENT__MAX_IN_FLIGHT_RESPONSE_BYTES` | `268435456`（256MiB），范围 `16777216`（16MiB，即单个回包上限）..=`68719476736`（64GiB）；本进程正在读入的回包字节合计上限，读完归还，等不到预算的回包在本次尝试的期限内等，等不到是 504 `http_client_timeout`；N>1 时按进程计 |
+| `http_client.only_public_targets` | `KXED__HTTP_CLIENT__ONLY_PUBLIC_TARGETS` | `false`；`true` 时 `ctx.http()` 的全部请求只发往公网地址，目标解析到不可全局路由的地址（回环、私网、链路本地、ULA、CGNAT 等，IPv4 映射按内嵌的 IPv4 判定，段表见 http-client README「重定向与 SSRF」）时，没有显式调用 `only_public_targets()` 的请求返回 500 `http_client_private_upstream`（配置的上游与服务间调用同样被拒），显式调用的仍是 422 `http_client_private_target`；不是 bool 时预检与启动都失败 |
 | `notify.batch_size` | `KXED__NOTIFY__BATCH_SIZE` | `100`，范围 `1..=1000`；一轮至多领取的待推送行数；需要 facade feature `notify` |
-| `notify.lease` | `KXED__NOTIFY__LEASE` | `30s`，范围 `1s`..=`1h`；进程崩溃或冻结超过它后行由其他进程接手 |
-| `notify.poll_interval` | `KXED__NOTIFY__POLL_INTERVAL` | `500ms`，范围 `10ms`..=`60s` 且短于 `notify.lease` |
+| `notify.lease_duration` | `KXED__NOTIFY__LEASE_DURATION` | `30s`，范围 `1s`..=`1h`；进程崩溃或冻结超过它后行由其他进程接手 |
+| `notify.poll_interval` | `KXED__NOTIFY__POLL_INTERVAL` | `500ms`，范围 `10ms`..=`60s` 且短于 `notify.lease_duration` |
 | `notify.max_backoff` | `KXED__NOTIFY__MAX_BACKOFF` | `1m`，范围 `notify.poll_interval`..=`1h` |
 | `notify.max_attempts` | `KXED__NOTIFY__MAX_ATTEMPTS` | `10`，范围 `1..=1000`，超过后进死信 |
 | `notify.dead_letter_retention` | `KXED__NOTIFY__DEAD_LETTER_RETENTION` | `7d`，范围 `1m..=365d`，死信从移入时刻起保留的时长，到期后由服务进程的 relay 分批删除 |
@@ -637,7 +637,7 @@ seed 启动期只校验 hostname/IP、括号 IPv6 与非零端口，boot 也不�
 | `security.csrf.enabled` | `true` | GET、HEAD、OPTIONS、TRACE 以外的跨站浏览器请求返回 403，按 `Sec-Fetch-Site` 与 `Origin` 判定，两者都缺而请求带 `Cookie` 头时同样 403，不需要 token；部署入口必须保留原始 `Host`。四条规则见 [SECURITY.md](../SECURITY.md) | [Security](../plugins/security/README.md) |
 | `security.rate_limit.routes` | `[]` | 最多 32 档 `{ path_prefix, <速率>, burst }`，速率在 `requests_per_second`、`requests_per_minute`、`requests_per_hour` 中恰好写一个，取最长前缀的一档，叠加在全局限流之上；进程内后端按进程计数，Redis 后端全集群共用；按解码后的路径（`kxed_core::canonical_path`）匹配，`path_prefix` 不得含 `%XX` 百分号转义 | [Security](../plugins/security/README.md) |
 | 限流 key 的来源 | 来源 IP | 应用可用 `SecurityPlugin::rate_limit_key` 把来源换成自己从请求 header 取出的 key，返回 `None` 时仍按来源 IP；闭包写在代码里，没有配置键 | [Security](../plugins/security/README.md#来源-key-与限流) |
-| `security.rate_limit.redis_timeout` | `"100ms"` | `1ms..=5s`，Redis 限流后端每次判定等待 Redis 的上限，超时返回 503 | [Security](../plugins/security/README.md#集群共享限流) |
+| `security.rate_limit.backend_timeout` | `"100ms"` | `1ms..=5s`，Redis 限流后端每次判定等待 Redis 的上限，超时返回 503 | [Security](../plugins/security/README.md#集群共享限流) |
 | `security.trusted_proxy.policy` | `unset` | 取 `unset`、`peer`、`forwarded_headers`。`unset` 与 `peer` 按连接对端 IP 分限流 key，带转发头的请求计入 `kxed_security_forwarded_header_ignored_total`；`forwarded_headers` 按 `security.trusted_proxy.cidrs` 从 `X-Forwarded-For` 右侧跳过可信代理取客户端地址，其次 `Forwarded` 的 `for=`，最后 `X-Real-IP`，取不到时返回 503，handler 的 `ClientIp`、Fly 登录来源、Livecell 准入与 WebSocket 来源配额读到同一个地址。注册了 SecurityPlugin 且业务端口绑定在回环之外时必须显式写 `peer` 或 `forwarded_headers`，否则启动失败；业务端口全在回环时保持 `unset` 照常启动，但写一条 `target: "kxed::runtime"` 的 warn：同机反向代理对外服务时全部客户端共用代理 IP 的一个限流桶；写 `disabled` 启动失败 | [Security](../plugins/security/README.md) |
 | `security.trusted_proxy.cidrs` | `[]` | 可信代理的 IP 或 CIDR，最多 64 项，环境变量写逗号分隔；为空时连接对端是唯一一层代理，取 `X-Forwarded-For` 最右一项；非空时连接对端不在其中的请求忽略转发头，在其中时从右向左跳过这些网段，第一个不可信地址是客户端。只能与 `policy = "forwarded_headers"` 同时写，否则预检与启动都失败；这是唯一的可信代理配置，`ClientIp` 及读它的 Fly 登录来源、Livecell 准入与 WebSocket 来源配额都按它还原 | [SECURITY.md](../SECURITY.md) |
 | `security.headers.content_security_policy` | 见 README | 只在响应没有 `Content-Security-Policy` 时补上，路由自带的值优先，与 `referrer_policy` 相同 | [Security](../plugins/security/README.md) |
@@ -647,7 +647,7 @@ seed 启动期只校验 hostname/IP、括号 IPv6 与非零端口，boot 也不�
 | `database.connections.<name>.url` | 无 | 具名数据库连接，名字由小写字母、数字与下划线组成；`max_connections`、`min_connections`、`require_writable`、`sqlite_journal_mode` 可单独写，其余设置沿用 `database.*`；handler 用 `ctx.db_of(name)` 取用 | [SeaORM](../plugins/seaorm/README.md#具名连接) |
 | `search.engine` | `database` | 取 `memory` 时在集群里按 `fabric.allow_process_local` 的 `search` 判定，未承认时启动失败 | [Search](../plugins/search/README.md) |
 
-请求体上限由两层决定，生效值取较小者。`server.http.max_body_bytes`（默认 `2097152`）对全部路由生效，`Json`、`Bytes`、`String`、`Form` extractor 与直接读 `Body` 流的 handler 都受它约束。注册 SecurityPlugin 后，`security.body_limit_bytes`（默认 `2097152`）在内层再约束一次。Livecell 单文件上传上限 `LivecellLimits::max_upload_bytes` 默认 2MiB。这两个值任一小于它时 `LivecellPlugin` 在 build 失败；上传上限是实例的构造参数，注册了 `LivecellPlugin` 实例时 `config check` 预检用同一判定以 78 退出，只经 `App::declare_plugin` 声明时由 build 判定；`server.http.max_body_bytes` 的错误只报键名，不报取值。三者的默认值都是 2MiB，同时注册 SecurityPlugin 与 LivecellPlugin 并都用默认值时直接通过。要上传超过 2MiB 的文件时，把三个值一起调大，入口代理的上限也同步调大：仓库的 NGINX 模板写 `client_max_body_size 2m`，Kubernetes Ingress 写 `nginx.ingress.kubernetes.io/proxy-body-size: "2m"`（ingress-nginx 默认 1m），见 [Kubernetes 部署](../deploy/k8s/README.md#ingresshttp-和-websocketl4-用-service)。
+请求体上限由两层决定，生效值取较小者。`server.http.max_body_bytes`（默认 `2097152`）对全部路由生效，`Json`、`Bytes`、`String`、`Form` extractor 与直接读 `Body` 流的 handler 都受它约束。注册 SecurityPlugin 后，`security.max_body_bytes`（默认 `2097152`）在内层再约束一次。Livecell 单文件上传上限 `LivecellLimits::max_upload_bytes` 默认 2MiB。这两个值任一小于它时 `LivecellPlugin` 在 build 失败；上传上限是实例的构造参数，注册了 `LivecellPlugin` 实例时 `config check` 预检用同一判定以 78 退出，只经 `App::declare_plugin` 声明时由 build 判定；`server.http.max_body_bytes` 的错误只报键名，不报取值。三者的默认值都是 2MiB，同时注册 SecurityPlugin 与 LivecellPlugin 并都用默认值时直接通过。要上传超过 2MiB 的文件时，把三个值一起调大，入口代理的上限也同步调大：仓库的 NGINX 模板写 `client_max_body_size 2m`，Kubernetes Ingress 写 `nginx.ingress.kubernetes.io/proxy-body-size: "2m"`（ingress-nginx 默认 1m），见 [Kubernetes 部署](../deploy/k8s/README.md#ingresshttp-和-websocketl4-用-service)。
 
 Fly 账户配置只由已注册的 `FlyAccountPlugin`，或 `FlyAccountPlugin::seaorm` 与 `FlyAccountPlugin::database` 返回的 `FlyDatabaseAccountPlugin` 读取；它要求 SessionPlugin 的 `session.cookie.http_only=true` 和 `session.cookie.path="/"`。账户路由和 service 由应用构造，合同见 [Fly](FLY.md#账户与会话)。Task 数据源与恢复语义见 [Task 存储协议](../capabilities/task/STORAGE.md)，选择由应用决定，不随进程数量自动切换。Livecell 的转发和恢复语义见 [runtime 合同](LIVECELL.md)。
 

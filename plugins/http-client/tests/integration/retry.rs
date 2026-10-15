@@ -3,7 +3,7 @@
 use crate::{client, Upstream};
 use axum::http::StatusCode;
 use kxed_plugin_http_client::{
-    FakeResponse, HttpClient, HttpFake, HttpRequest, Method, OutboundErr,
+    FakeResponse, HttpClient, HttpClientError, HttpFake, HttpRequest, Method,
 };
 use std::time::Duration;
 
@@ -156,7 +156,7 @@ async fn a_refused_connection_is_resent_because_nothing_was_sent() {
         .send()
         .await
         .unwrap_err();
-    assert!(matches!(error, OutboundErr::Connect { .. }), "{error}");
+    assert!(matches!(error, HttpClientError::Connect { .. }), "{error}");
     fake.assert_sent_count(3);
 }
 

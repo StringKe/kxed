@@ -1,7 +1,7 @@
 use kxed_core::plugin::{PluginError, PluginManager, PluginPhase};
 use kxed_core::{ConfigError, ConfigLoader};
 use kxed_plugin_redis::{RedisConfig, RedisPlugin, RedisPool};
-use kxed_plugin_seaorm::{DatabaseConfig, DatabasePool, SeaOrmPlugin};
+use kxed_plugin_seaorm::{DatabaseConfig, DatabaseConnection, SeaOrmPlugin};
 
 pub async fn verify() -> Result<(), Box<dyn std::error::Error>> {
     verify_redis().await?;
@@ -31,7 +31,7 @@ async fn verify_database() -> Result<(), Box<dyn std::error::Error>> {
     manager.provide_framework_state(repository)?;
     manager.register(SeaOrmPlugin::new())?;
     assert_startup_config_failure(manager.boot().await, "kxed_plugin_seaorm");
-    assert!(!manager.app_state().contains::<DatabasePool>());
+    assert!(!manager.app_state().contains::<DatabaseConnection>());
     assert!(!manager.readiness().is_ready());
     Ok(())
 }

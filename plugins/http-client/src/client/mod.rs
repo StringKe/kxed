@@ -5,7 +5,7 @@ mod targets;
 pub use request::HttpRequest;
 pub use response::{HttpResponse, MAX_RESPONSE_BYTES};
 
-use crate::{HttpClientSettings, OutboundErr};
+use crate::{HttpClientConfig, HttpClientError};
 use kxed_core::plugin::{PluginError, PluginResult};
 use kxed_core::{AppCtx, RequestContext};
 use reqwest::redirect::{Action, Attempt, Policy};
@@ -47,7 +47,7 @@ const MAX_REDIRECTS: usize = 10;
 
 impl HttpClient {
     /// 按 `settings` 建连接池；`HttpClientPlugin::new()` 在 start 时用 `http_client.*` 调用它，失败让 start 失败。
-    pub fn new(settings: &HttpClientSettings) -> PluginResult<Self> {
+    pub fn new(settings: &HttpClientConfig) -> PluginResult<Self> {
         let builder = || {
             reqwest::Client::builder()
                 .connect_timeout(settings.connect_timeout)
@@ -89,7 +89,7 @@ impl HttpClient {
     #[cfg(feature = "testing")]
     #[track_caller]
     pub fn fake(fake: &crate::HttpFake) -> Self {
-        match Self::new(&HttpClientSettings::default()) {
+        match Self::new(&HttpClientConfig::default()) {
             Ok(client) => client.with_fake(fake.clone()),
             Err(error) => panic!("{error}"),
         }
@@ -124,7 +124,7 @@ impl HttpClient {
     }
 
     /// 之后的请求只发往公网地址：目标是回环、私网、链路本地、ULA、CGNAT、云元数据等不可全局路由的地址时返回
-    /// [`OutboundErr::PrivateTarget`]（422），请求不发出。URL 来自用户输入（webhook 回调、链接预览）时使用。
+    /// [`HttpClientError::PrivateTarget`]（422），请求不发出。URL 来自用户输入（webhook 回调、链接预览）时使用。
     pub fn only_public_targets(&self) -> Self {
         Self {
             filter: TargetFilter::Requested,
@@ -132,11 +132,11 @@ impl HttpClient {
         }
     }
 
-    fn not_public(&self, target: &str) -> OutboundErr {
+    fn not_public(&self, target: &str) -> HttpClientError {
         let target = target.to_owned();
         match self.filter {
-            TargetFilter::Requested => OutboundErr::PrivateTarget { target },
-            _ => OutboundErr::PrivateUpstream { target },
+            TargetFilter::Requested => HttpClientError::PrivateTarget { target },
+            _ => HttpClientError::PrivateUpstream { target },
         }
     }
 
@@ -164,7 +164,7 @@ impl HttpClient {
         self.request(Method::HEAD, url)
     }
 
-    /// URL 写错不在这里报错，`send` 时返回 [`OutboundErr::InvalidRequest`]，调用链保持一条 `?`。
+    /// URL 写错不在这里报错，`send` 时返回 [`HttpClientError::InvalidRequest`]，调用链保持一条 `?`。
     pub fn request(&self, method: Method, url: &str) -> HttpRequest {
         let builder = self.shared.client.request(method.clone(), url);
         HttpRequest::new(self.clone(), method, builder)
@@ -202,7 +202,7 @@ impl HttpClient {
         mut request: reqwest::Request,
         timeout: Duration,
         target: &str,
-    ) -> Result<HttpResponse, OutboundErr> {
+    ) -> Result<HttpResponse, HttpClientError> {
         #[cfg(feature = "testing")]
         if let Some(answer) = self
             .shared
@@ -222,12 +222,12 @@ impl HttpClient {
             .await
             .ok()
             .and_then(Result::ok)
-            .ok_or_else(|| OutboundErr::Busy {
+            .ok_or_else(|| HttpClientError::Busy {
                 target: target.to_owned(),
             })?;
         let remaining = timeout.saturating_sub(started.elapsed());
         if remaining.is_zero() {
-            return Err(OutboundErr::Busy {
+            return Err(HttpClientError::Busy {
                 target: target.to_owned(),
             });
         }
@@ -270,14 +270,14 @@ fn same_origin(attempt: Attempt<'_>) -> Action {
 }
 
 /// 建连阶段（含 DNS、TLS）失败时请求确定没有发出；之后的失败都可能已被对方执行。
-fn sent_failure(target: &str, error: &reqwest::Error) -> OutboundErr {
+fn sent_failure(target: &str, error: &reqwest::Error) -> HttpClientError {
     let target = target.to_owned();
     if error.is_connect() {
-        OutboundErr::Connect { target }
+        HttpClientError::Connect { target }
     } else if error.is_timeout() {
-        OutboundErr::Timeout { target }
+        HttpClientError::Timeout { target }
     } else {
-        OutboundErr::Transfer { target }
+        HttpClientError::Transfer { target }
     }
 }
 

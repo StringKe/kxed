@@ -5,14 +5,14 @@
 ```toml
 [dependencies]
 kxed-core = { git = "https://github.com/StringKe/kxed.git" }
-kxed-plugin-redis = { git = "https://github.com/StringKe/kxed.git", features = ["rustls-ring"] }
+kxed-plugin-redis = { git = "https://github.com/StringKe/kxed.git", features = ["tls-ring"] }
 ```
 
 kxed 还没有发布到 crates.io，依赖写成 git 依赖。本 plugin 依赖 kxed 仓库 [`third_party/`](../../third_party/README.md) 里打过补丁的 Fred 副本 `kxed-fred`：调用方已放弃的命令在断线重连后不再写出，command channel 满时不再泄漏排队计数，cluster 的 `ASK` 重定向把命令发往目标节点而不是退回源节点。`kxed-fred` 是普通 path 依赖，随 git 依赖一起解析，不需要补丁表，见[仓库 README 的依赖补丁](../../README.md#依赖补丁)。
 
-可选 features 包含 `rustls`、`rustls-ring`、`sentinel`、`replicas` 和 `unix-sockets`。`replicas` 同时解锁 Fred 的 `Pool::replicas()` 读入口与 `redis.replica.*` 读偏好配置。`rediss` 与 `valkeys` scheme 在没有编译 TLS feature 时配置校验失败，错误写出需要开启的 feature（facade `redis-rustls` 或 `redis-rustls-ring`），不能退化为明文连接；`redis+unix` 与 `valkey+unix` 缺 `unix-sockets` 时同样写出 facade feature `redis-unix-sockets`。应用可直接注册 `RedisPlugin`，`kxed::plugins::redis` 只是便利 re-export。
+可选 features 包含 `tls`、`tls-ring`、`sentinel`、`replicas` 和 `unix-sockets`。`replicas` 同时解锁 Fred 的 `Pool::replicas()` 读入口与 `redis.replica.*` 读偏好配置（类型 `RedisReplicaConfig`）。`rediss` 与 `valkeys` scheme 在没有编译 TLS feature 时配置校验失败，错误写出需要开启的 feature（facade `redis-tls` 或 `redis-tls-ring`），不能退化为明文连接；`redis+unix` 与 `valkey+unix` 缺 `unix-sockets` 时同样写出 facade feature `redis-unix-sockets`。应用可直接注册 `RedisPlugin`，`kxed::plugins::redis` 只是便利 re-export。
 
-`rustls` 用 aws-lc-rs 作为 rustls 的 crypto provider，`rustls-ring` 用 ring；两者同时开启时用 ring。plugin 在建立 TLS 配置时显式传入所选 provider，不调用 `CryptoProvider::install_default`，不依赖也不修改进程级默认 provider，因此依赖图里同时出现 aws-lc-rs 与 ring（例如 facade 经 sea-orm 固定编入 ring）时 start 不会 panic。应用其他组件若依赖进程级默认 provider，仍由应用自己安装。
+`tls` 用 aws-lc-rs 作为 rustls 的 crypto provider，`tls-ring` 用 ring；两者同时开启时用 ring。plugin 在建立 TLS 配置时显式传入所选 provider，不调用 `CryptoProvider::install_default`，不依赖也不修改进程级默认 provider，因此依赖图里同时出现 aws-lc-rs 与 ring（例如 facade 经 sea-orm 固定编入 ring）时 start 不会 panic。应用其他组件若依赖进程级默认 provider，仍由应用自己安装。
 
 `redis-cluster`、`redis-sentinel` 及其 TLS 与 Valkey 变体由 Fred 负责节点发现：cluster 按 slot 路由并跟随 `MOVED`、`ASK` 重定向，sentinel 向 sentinel 节点查询当前主节点，故障转移后重连到新主节点。sentinel 发现不需要 `sentinel` feature；URL 里给 sentinel 节点单独设置凭据的 `sentinelUsername`、`sentinelPassword` 参数需要它，未开启时配置校验失败并写出 facade feature `redis-sentinel`，不会被静默忽略而改用 URL 的 userinfo 认证 sentinel。多 key 命令（`MGET`、`MSET`、多 key `DEL`）在 cluster 下只能作用于同一 slot，跨 slot 时服务端返回 `CROSSSLOT`，需要用 hash tag 把 key 放进同一 slot；pipeline 中的单 key 命令可以跨 slot。
 
@@ -27,15 +27,15 @@ Task 的 Redis 存储只接受 standalone 实例，见 [Redis/Valkey Task 存储
 | `redis.url` | `""` | 空串表示不使用 Redis：start 与 ready 直接返回，不连接也不提供 `RedisPool`（`RedisConfig::is_configured()` 读这个判断），此时显式写了 `backend = "redis"` 的 Session、Cache 与限流在预检与启动时失败。非空时必须是 Fred 支持且不超过 8192 bytes 的 URL；错误按原因区分长度与字符、未知 scheme、缺 feature 与解析失败，只回显 scheme |
 | `redis.pool_size` | `8` | `1..=256` |
 | `redis.startup_timeout` | `10s` | `1ms`..=`5m`，覆盖 TLS 根证书加载、connect 与握手 |
-| `redis.connection_timeout` | `5s` | `1ms`..=`5m` |
+| `redis.connect_timeout` | `5s` | `1ms`..=`5m` |
 | `redis.command_timeout` | `5s` | `1ms`..=`5m` |
 | `redis.health_check_interval` | `30s` | `1s`..=`24h` |
 | `redis.health_check_timeout` | `2s` | `1ms`..=`5m` |
-| `redis.health_failure_threshold` | `3` | `1..=100`，连续失败达到该次数才降级 readiness |
+| `redis.health_check_failure_threshold` | `3` | `1..=100`，连续失败达到该次数才降级 readiness |
 | `redis.max_command_buffer_len` | `10000` | 每个 client `1..=65536` |
 | `redis.reconnect_max_attempts` | `0` | Fred 的 `0` 表示持续重连；非 `0` 时次数耗尽即终局失败 |
-| `redis.reconnect_min_delay` | `100ms` | `1ms`..=`5m`，按整毫秒交给 Fred |
-| `redis.reconnect_max_delay` | `30s` | `1ms`..=`5m`，且不小于最小 delay |
+| `redis.reconnect_initial_backoff` | `100ms` | `1ms`..=`5m`，按整毫秒交给 Fred |
+| `redis.reconnect_max_backoff` | `30s` | `1ms`..=`5m`，且不小于 `redis.reconnect_initial_backoff` |
 | `redis.reconnect_backoff_base` | `2` | `2..=16` |
 | `redis.replica.lazy_connections` | `true` | 仅 `replicas` feature；懒连接副本节点 |
 | `redis.replica.primary_fallback` | `true` | 仅 `replicas` feature；无可用副本时回落主节点 |
@@ -53,13 +53,13 @@ ready 阶段建立一条只用于探测的独立 Fred client（配置与 pool �
 
 非集群部署的每次检查在 `PING` 之后再读 `INFO replication`，端点报告 `role:slave` 或 `role:replica` 时算一次失败，因为被 `REPLICAOF` 降级的旧主节点仍应答 `PING` 而写入全部返回 `READONLY`。这一轮同时强制探测 client 重连：旧主节点不断开普通连接，探测只发 `PING` 与 `INFO` 收不到 `READONLY`，只有重连才会重新解析 DNS 故障转移端点并落到新主节点；`INFO` 被 ACL 或 rename 禁用时只以 `PING` 判定。命令收到 `READONLY`、`LOADING` 或 `CLUSTERDOWN` 时 Fred 断开并重连该 client，故障转移后重新解析到新主节点。
 
-单次失败不改变 readiness：连续失败达到 `redis.health_failure_threshold` 才把本 plugin 的 readiness 转红，随后任意一次成功立即恢复 ready。降级前的每次失败与降级本身写带 Fred 原文的 warn，降级期间的失败只写 debug，恢复写 info。降级只作用于 `/readyz`，不关闭进程 admission，也不把本进程移出 Resident 放置候选集，因此一次网络抖动只摘 LB 流量、不触发实体冷迁移。
+单次失败不改变 readiness：连续失败达到 `redis.health_check_failure_threshold` 才把本 plugin 的 readiness 转红，随后任意一次成功立即恢复 ready。降级前的每次失败与降级本身写带 Fred 原文的 warn，降级期间的失败只写 debug，恢复写 info。降级只作用于 `/readyz`，不关闭进程 admission，也不把本进程移出 Resident 放置候选集，因此一次网络抖动只摘 LB 流量、不触发实体冷迁移。
 
 `redis.reconnect_max_attempts` 非 `0` 且重连次数耗尽时，Fred 结束该 client 的 connection task 且不再重连；health task 在下一轮检查时以 managed task 失败退出，manager 据此 `fail` 本 plugin 并关闭 admission，由编排重启进程。readiness 只反映探测连接：业务 client 重连持续失败（例如 ACL 密码轮换后的 `WRONGPASS`、`max number of clients reached`）时 Fred 不结束 connection task，这类故障对所有实例同时成立，摘流量不能恢复；health task 每轮检查汇总上一轮以来业务 client 的连接错误，写一条带失败次数与最近一条 Fred 原文的 warn。
 
 `redis.command_timeout` 到期只让本次命令返回超时错误，Fred 不因此断开连接。每个连接因此开启 Fred 的 unresponsive 检查：非 pub/sub、非阻塞命令在途超过 `redis.command_timeout` 仍收不到任何回复时，断开该连接并按 `redis.reconnect_*` 重连，检查间隔为该值的三分之一（至少 10ms）。不回 RST 的黑洞主节点因此在一个命令超时量级内被替换，不必等内核重传耗尽（Linux 默认约 15 分钟）。连接同时开启 TCP keepalive，空闲 15s 后每 5s 探测一次，探测次数取内核默认值。unresponsive 检查从最近一次写入开始计时，持续有新命令写入的连接会一直重置这个计时；Linux 上连接因此另设 `TCP_USER_TIMEOUT` 为 `redis.command_timeout`，已发出的数据超过该时长未被确认时由内核断开连接。其他平台没有这个 socket 选项，持续写入的黑洞连接仍由内核重传上限决定。执行时间合法地超过 `redis.command_timeout` 的命令（例如大型 Lua 脚本）会触发这次重连，需相应调大该值。
 
-shutdown 只使用 lifecycle 总窗口的 10%（至少 250 ms，不超过剩余 deadline），其后 plugin 的 shutdown 共用剩下的期限。全部 client 都处于已连接状态时，shutdown 发送 quit 并逐个 join 每个 client 自己的 connection task。任一 client 正在重连时直接 abort 并 join 全部 connection task：重连中的 Fred router 收不到 quit 的关闭通知，也不读取命令队列。quit 失败、超时与 emergency drop 都逐个 abort，避免任何 Fred router task 脱离应用生命周期。quit 失败或超时时错误以 quit 错误为首因，abort 后回收到的 connection task panic 作为附带错误一并返回，与 start 回滚的结构一致。quit 成功后的逐个 join 与直接 abort 的路径同样不丢结局：首个失败 task 的错误作首因，其余每个 task 的失败、panic 或 join 超时都作为附带错误返回。直接 package consumer 从 `AppState` 取得公开的 `RedisPool`，命令编码、reconnect 和 protocol 行为继续由 Fred 提供。
+shutdown 只使用 lifecycle 总窗口的 10%（至少 250 ms，不超过剩余 deadline），其后 plugin 的 shutdown 共用剩下的期限。全部 client 都处于已连接状态时，shutdown 发送 quit 并逐个 join 每个 client 自己的 connection task。任一 client 正在重连时直接 abort 并 join 全部 connection task：重连中的 Fred router 收不到 quit 的关闭通知，也不读取命令队列。quit 失败、超时与 emergency drop 都逐个 abort，避免任何 Fred router task 脱离应用生命周期。quit 失败或超时时错误以 quit 错误为首因，abort 后回收到的 connection task panic 作为附带错误一并返回，与 start 回滚的结构一致。quit 成功后的逐个 join 与直接 abort 的路径同样不丢结局：首个失败 task 的错误作首因，其余每个 task 的失败、panic 或 join 超时都作为附带错误返回。handler、Task 与其他带 `AppCtx` 的上下文经 `AppCtxRedis` 用 `ctx.redis()?` 取得公开的 `RedisPool`（`redis.url` 为空或没有注册 plugin 时返回 500），命令编码、reconnect 和 protocol 行为继续由 Fred 提供。
 
 ## 测试
 

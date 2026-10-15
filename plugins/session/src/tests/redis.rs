@@ -1,4 +1,4 @@
-use crate::{Session, SessionKey, SessionMetrics, SessionPlugin, SessionStoreHandle};
+use crate::{Session, SessionKey, SessionMetrics, SessionPlugin, SessionReader};
 use axum::body::Body;
 use axum::extract::Request;
 use axum::http::header::{COOKIE, SET_COOKIE};
@@ -89,7 +89,7 @@ async fn redis_sessions_round_trip_through_the_shared_pool() {
 
     let id: Id = cookie.split_once('=').unwrap().1.parse().unwrap();
     let key = SessionKey::of(&id);
-    let reader = running.state::<SessionStoreHandle>().unwrap();
+    let reader = running.state::<SessionReader>().unwrap();
     assert_eq!(reader.read(key, "counter").await.unwrap(), Some(json!(2)));
 
     let rejected = http
@@ -241,8 +241,8 @@ async fn redis_count_scans_every_page() {
             .await
             .unwrap();
     }
-    let store = running.state::<SessionStoreHandle>().unwrap();
-    assert_eq!(store.backend(), "RedisStore");
+    let store = running.state::<SessionReader>().unwrap();
+    assert_eq!(store.backend(), "RedisSessionStore");
     let counted = store.count().await.unwrap().unwrap();
     assert!(counted >= ids.len() as u64, "{counted}");
     for id in &ids {

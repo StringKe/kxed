@@ -1,7 +1,7 @@
 use super::support::request;
 use crate::{
-    LoadedRecord, MokaStore, Session, SessionBackend, SessionKey, SessionMetrics, SessionPlugin,
-    StoredRecord,
+    LoadedRecord, MemorySessionStore, Session, SessionBackend, SessionKey, SessionMetrics,
+    SessionPlugin, StoredRecord,
 };
 use axum::http::header::SET_COOKIE;
 use axum::http::StatusCode;
@@ -15,7 +15,7 @@ use tower_sessions::session_store::{self, Error};
 
 #[derive(Debug)]
 pub(super) struct FlakyBackend {
-    inner: MokaStore,
+    inner: MemorySessionStore,
     down: Arc<AtomicBool>,
     save_down: Arc<AtomicBool>,
 }
@@ -23,7 +23,7 @@ pub(super) struct FlakyBackend {
 impl FlakyBackend {
     pub(super) fn new(down: Arc<AtomicBool>, save_down: Arc<AtomicBool>) -> Self {
         Self {
-            inner: MokaStore::new(8, 8),
+            inner: MemorySessionStore::new(8, 8),
             down,
             save_down,
         }

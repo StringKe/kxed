@@ -1,7 +1,7 @@
 use super::support::{counter, oversized_record, record, request};
 use crate::{
-    LoadedRecord, MokaStore, SessionBackend, SessionClass, SessionKey, SessionPlugin,
-    SessionRecords, SessionStoreHandle, StoredRecord,
+    LoadedRecord, MemorySessionStore, SessionBackend, SessionClass, SessionKey, SessionPlugin,
+    SessionReader, SessionRecords, StoredRecord,
 };
 use axum::http::StatusCode;
 use axum::routing::get;
@@ -16,7 +16,7 @@ use tower_sessions::{session_store, SessionStore};
 /// 满载后新 session 必须留下：cookie 已经下发，丢掉的只能是最久未访问的旧 session。
 #[tokio::test]
 async fn a_full_memory_store_keeps_the_newest_sessions_and_its_capacity() {
-    let store = SessionRecords::new(MokaStore::new(4, 4));
+    let store = SessionRecords::new(MemorySessionStore::new(4, 4));
     let mut ids = Vec::new();
     for _ in 0..64 {
         let mut next = record(OffsetDateTime::now_utc() + time::Duration::minutes(1));
@@ -43,7 +43,7 @@ async fn a_full_memory_store_keeps_the_newest_sessions_and_its_capacity() {
 
 #[tokio::test]
 async fn memory_store_expires_records_at_their_expiry_date() {
-    let store = SessionRecords::new(MokaStore::new(1, 1));
+    let store = SessionRecords::new(MemorySessionStore::new(1, 1));
     let mut expiring = record(OffsetDateTime::now_utc() + time::Duration::milliseconds(10));
     store.create(&mut expiring).await.unwrap();
     tokio::time::sleep(std::time::Duration::from_millis(20)).await;
@@ -52,14 +52,14 @@ async fn memory_store_expires_records_at_their_expiry_date() {
 
 #[tokio::test]
 async fn installed_reader_observes_store_changes_expiry_and_record_limits() {
-    let backend = MokaStore::new(8, 8);
+    let backend = MemorySessionStore::new(8, 8);
     let mut running = PluginHarness::new()
         .config_override("session.max_record_bytes", 256)
         .plugin(SessionPlugin::backend(backend.clone()))
         .boot()
         .await
         .unwrap();
-    let reader = running.state::<SessionStoreHandle>().unwrap();
+    let reader = running.state::<SessionReader>().unwrap();
     let store = SessionRecords::new(backend.clone());
     let mut current = record(OffsetDateTime::now_utc() + time::Duration::minutes(1));
     current
@@ -90,7 +90,7 @@ async fn installed_reader_observes_store_changes_expiry_and_record_limits() {
     running.shutdown().await.unwrap();
 }
 
-async fn plant_undecodable(backend: &MokaStore, id: &Id) {
+async fn plant_undecodable(backend: &MemorySessionStore, id: &Id) {
     let stored = StoredRecord {
         bytes: b"{\"not\":\"a record\"".to_vec(),
         expiry: OffsetDateTime::now_utc() + time::Duration::minutes(1),
@@ -101,7 +101,7 @@ async fn plant_undecodable(backend: &MokaStore, id: &Id) {
 
 #[tokio::test]
 async fn an_undecodable_record_is_deleted_and_loads_as_absent() {
-    let backend = MokaStore::new(4, 4);
+    let backend = MemorySessionStore::new(4, 4);
     let store = SessionRecords::new(backend.clone());
     let id = Id::default();
     plant_undecodable(&backend, &id).await;
@@ -114,7 +114,7 @@ async fn an_undecodable_record_is_deleted_and_loads_as_absent() {
 
 #[tokio::test]
 async fn a_cookie_pointing_at_an_undecodable_record_is_replaced_instead_of_failing() {
-    let backend = MokaStore::new(4, 4);
+    let backend = MemorySessionStore::new(4, 4);
     let mut running = PluginHarness::new()
         .plugin(SessionPlugin::backend(backend.clone()))
         .boot_http(Router::new().route("/", get(counter)), None)
@@ -142,7 +142,7 @@ async fn a_cookie_pointing_at_an_undecodable_record_is_replaced_instead_of_faili
 }
 
 #[derive(Debug)]
-struct NonCloneBackend(MokaStore);
+struct NonCloneBackend(MemorySessionStore);
 
 impl SessionBackend for NonCloneBackend {
     async fn create(&self, key: SessionKey, record: &StoredRecord) -> session_store::Result<bool> {
@@ -174,9 +174,9 @@ async fn plugin_accepts_a_non_clone_custom_backend_and_bounds_its_records() {
     ] {
         let mut running = PluginHarness::new()
             .config_override("session.max_record_bytes", limit)
-            .plugin(SessionPlugin::backend(NonCloneBackend(MokaStore::new(
-                4, 4,
-            ))))
+            .plugin(SessionPlugin::backend(NonCloneBackend(
+                MemorySessionStore::new(4, 4),
+            )))
             .boot_http(Router::new().route("/", route), None)
             .await
             .unwrap();

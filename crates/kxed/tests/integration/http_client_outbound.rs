@@ -58,7 +58,7 @@ async fn the_handler_timeout_stops_outbound_retries_before_the_handler_is_droppe
     let (status, body) = split_response(&response);
     assert_eq!(status, 503, "{response}");
     let body: Value = kxed::serde_json::from_str(body).expect("json body");
-    assert_eq!(body["error"], "outbound_unavailable", "{body}");
+    assert_eq!(body["error"], "http_client_unavailable", "{body}");
     fake.assert_sent_count(1);
 }
 
@@ -69,5 +69,5 @@ async fn an_unrouted_call_never_reaches_the_network() {
     running.shutdown().await.expect("shutdown");
     let (status, body) = split_response(&response);
     assert_eq!(status, 500, "{response}");
-    assert!(body.contains("outbound_stray_request"), "{body}");
+    assert!(body.contains("http_client_stray_request"), "{body}");
 }

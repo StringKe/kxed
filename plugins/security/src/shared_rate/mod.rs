@@ -4,7 +4,7 @@ use crate::rate::{Client, ClientKey};
 use crate::rate_limiter::emission_micros;
 use crate::reject::{rate_backend_unavailable, too_many_requests_response};
 use crate::route_rate::longest_tier;
-use crate::{RateLimitConfig, SecurityMetrics, SecurityReject};
+use crate::{RateLimitConfig, SecurityMetrics, SecurityRejectReason};
 use axum::extract::Request;
 use axum::http::StatusCode;
 use axum::middleware::Next;
@@ -65,7 +65,7 @@ impl SharedLimits {
             routes,
             key,
             metrics,
-            timeout: config.redis_timeout,
+            timeout: config.backend_timeout,
         })
     }
 
@@ -102,7 +102,7 @@ impl SharedLimits {
 
 pub(crate) async fn guard(limits: Arc<SharedLimits>, request: Request, next: Next) -> Response {
     let Ok(client) = limits.key.client(&request) else {
-        limits.metrics.record(SecurityReject::ForwardedHeader);
+        limits.metrics.record(SecurityRejectReason::ForwardedHeader);
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
     let client = shared_label(client);
@@ -110,7 +110,7 @@ pub(crate) async fn guard(limits: Arc<SharedLimits>, request: Request, next: Nex
     match checked.await {
         Ok(Ok(0)) => next.run(request).await,
         Ok(Ok(wait_micros)) => {
-            limits.metrics.record(SecurityReject::RateLimit);
+            limits.metrics.record(SecurityRejectReason::RateLimit);
             too_many_requests_response(wait_micros / 1_000_000)
         }
         Ok(Err(error)) => {

@@ -4,7 +4,7 @@ use kxed_plugin_auth::{
     AuthError, AuthPlugin, AuthPrincipal, AuthSessionValidator, AuthSessions, LoginOptions,
     RevokeScope, SqlAuthStore, StoredAuthSession,
 };
-use kxed_plugin_session::{MokaStore, Session, SessionPlugin, SessionRecords};
+use kxed_plugin_session::{MemorySessionStore, Session, SessionPlugin, SessionRecords};
 use std::sync::Arc;
 
 /// consumer 没有账户表，账户总是有效；真实应用在这里查询账户状态与安全戳。
@@ -23,7 +23,7 @@ pub async fn verify() -> Result<(), Box<dyn std::error::Error>> {
     let audit = ConfigLoader::testing().load()?.config::<AuditConfig>()?;
     SqlAuthStore::migrate(&database, audit.actor_id_kind()).await?;
     let store = Arc::new(SqlAuthStore::new(database.clone(), "consumer").await?);
-    let cookies = MokaStore::new(16, 16);
+    let cookies = MemorySessionStore::new(16, 16);
     let mut running = PluginHarness::new()
         .plugin(SessionPlugin::backend(cookies.clone()))
         .plugin(

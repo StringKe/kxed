@@ -227,7 +227,7 @@ fn run_cell(
         ("KXED_ENV".to_owned(), "external".to_owned()),
         ("KXED__AUTH__JWT__SECRET".to_owned(), key),
         (
-            "KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64".to_owned(),
+            "KXED__SESSION__COOKIE__PROTECTION__KEY".to_owned(),
             session_key()?,
         ),
         ("KXED__DATABASE__URL".to_owned(), sql.url()),

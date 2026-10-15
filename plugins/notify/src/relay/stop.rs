@@ -64,7 +64,7 @@ impl NotifyRelay {
                 }
                 None => {
                     tracing::warn!("notify relay stopped before its round finished");
-                    let fallback = Instant::now() + self.settings.lease / 4;
+                    let fallback = Instant::now() + self.settings.lease_duration / 4;
                     let deadline = self.release_deadline(fallback);
                     surrender_by(self.store.database(), &[token], deadline).await;
                     break;

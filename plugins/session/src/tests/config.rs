@@ -7,7 +7,7 @@ use tower_sessions::Expiry;
 #[test]
 fn zero_memory_capacity_is_rejected() {
     let repository = ConfigLoader::testing()
-        .with_override("session.memory.max_capacity", 0)
+        .with_override("session.memory.max_entries", 0)
         .unwrap()
         .load()
         .unwrap();
@@ -15,7 +15,7 @@ fn zero_memory_capacity_is_rejected() {
         .config::<SessionConfig>()
         .err()
         .expect("zero memory capacity must fail");
-    assert!(error.to_string().contains("memory.max_capacity"));
+    assert!(error.to_string().contains("memory.max_entries"));
 }
 
 #[test]
@@ -23,32 +23,29 @@ fn anonymous_settings_have_precedence_bounds_and_redacted_errors() {
     let defaults = ConfigLoader::testing().load().unwrap();
     let config = defaults.config::<SessionConfig>().unwrap();
     assert_eq!(config.anonymous.ttl, Duration::from_secs(3_600));
-    assert_eq!(config.memory.max_capacity, 12_288);
-    assert_eq!(config.memory.anonymous_max_capacity, 4_096);
+    assert_eq!(config.memory.max_entries, 12_288);
+    assert_eq!(config.memory.max_anonymous_entries, 4_096);
 
     let layered = ConfigLoader::testing()
         .with_default("session.anonymous.ttl", "10m")
         .unwrap()
         .with_override("session.anonymous.ttl", "1m")
         .unwrap()
-        .with_default("session.memory.anonymous_max_capacity", 128)
+        .with_default("session.memory.max_anonymous_entries", 128)
         .unwrap()
         .load()
         .unwrap();
     let config = layered.config::<SessionConfig>().unwrap();
     assert_eq!(config.anonymous.ttl, Duration::from_secs(60));
-    assert_eq!(config.memory.anonymous_max_capacity, 128);
+    assert_eq!(config.memory.max_anonymous_entries, 128);
 
     for (path, value) in [
         ("session.anonymous.ttl", serde_json::json!("0s")),
         ("session.anonymous.ttl", serde_json::json!("366days")),
         ("session.anonymous.ttl", serde_json::json!(60)),
+        ("session.memory.max_anonymous_entries", serde_json::json!(0)),
         (
-            "session.memory.anonymous_max_capacity",
-            serde_json::json!(0),
-        ),
-        (
-            "session.memory.anonymous_max_capacity",
+            "session.memory.max_anonymous_entries",
             serde_json::json!(1_000_001),
         ),
     ] {
@@ -66,7 +63,7 @@ fn anonymous_settings_have_precedence_bounds_and_redacted_errors() {
     let secret = "confidential-anonymous-setting";
     for path in [
         "session.anonymous.ttl",
-        "session.memory.anonymous_max_capacity",
+        "session.memory.max_anonymous_entries",
     ] {
         let repository = ConfigLoader::testing()
             .with_override(path, secret)
@@ -146,7 +143,7 @@ fn cookie_key_and_expiry_boundaries_are_rejected() {
     let key = ConfigLoader::testing()
         .with_override("session.cookie.protection.mode", "signed")
         .unwrap()
-        .with_override("session.cookie.protection.key_base64", "secret key")
+        .with_override("session.cookie.protection.key", "secret key")
         .unwrap()
         .load()
         .unwrap();
@@ -160,7 +157,7 @@ fn cookie_key_and_expiry_boundaries_are_rejected() {
     let oversized_key = ConfigLoader::testing()
         .with_override("session.cookie.protection.mode", "private")
         .unwrap()
-        .with_override("session.cookie.protection.key_base64", "a".repeat(4_097))
+        .with_override("session.cookie.protection.key", "a".repeat(4_097))
         .unwrap()
         .load()
         .unwrap();

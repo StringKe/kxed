@@ -71,6 +71,11 @@ impl<E: IndexWriter> Search<E> {
         dead_letter::replay(self.database(), index, after, limit).await
     }
 
+    /// 按 id 把 `index` 里的 dead letter 以新序号放回 outbox，不存在或属于别的索引的 id 跳过；结果的 `next` 总是空。
+    pub async fn replay_dead_letters_by_id(&self, index: &str, ids: &[u64]) -> DeadLetterReplay {
+        dead_letter::replay_ids(self.database(), index, ids).await
+    }
+
     /// 按主键 keyset 分页全量导入，版本号高于导入开始前的全部 outbox 序号；
     /// 进度逐页落库，中断后再次调用从断点继续。每页的写入与断点在独立 task 里完成，因此接收 `Arc`。
     pub async fn import<M: Searchable + 'static>(

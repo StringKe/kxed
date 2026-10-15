@@ -1,5 +1,5 @@
 use crate::same_origin::{listed, same_origin};
-use crate::{SecurityMetrics, SecurityReject};
+use crate::{SecurityMetrics, SecurityRejectReason};
 use axum::extract::Request;
 use axum::http::header::{CONNECTION, ORIGIN, UPGRADE};
 use axum::http::{HeaderMap, StatusCode};
@@ -29,7 +29,7 @@ async fn guard(
     next: Next,
 ) -> Response {
     if is_websocket_upgrade(request.headers()) && !origin_is_allowed(&request, allowed) {
-        metrics.record(SecurityReject::WebsocketOrigin);
+        metrics.record(SecurityRejectReason::WebsocketOrigin);
         return StatusCode::FORBIDDEN.into_response();
     }
     next.run(request).await

@@ -20,7 +20,7 @@ mod memory;
 mod metrics;
 mod plugin;
 mod reader;
-#[cfg(feature = "redis")]
+#[cfg(feature = "storage-redis")]
 mod redis;
 mod rotation;
 mod select;
@@ -47,18 +47,18 @@ pub use csrf::{
 pub use error::SessionError;
 pub use handle::Session;
 pub use key::{ParseSessionKeyError, SessionKey};
-pub use memory::MokaStore;
+pub use memory::MemorySessionStore;
 pub use metrics::SessionMetrics;
 pub use plugin::{SessionCapability, SessionPlugin};
-pub use reader::SessionStoreHandle;
+pub use reader::SessionReader;
 pub use rotation::cycle_id_keep_old;
 pub use store::SessionRecords;
 pub use topology::{SessionStoreLocality, SessionStoreScope};
 pub use tower_sessions::{Expiry, SessionStore};
 
-#[cfg(feature = "redis")]
-#[cfg_attr(docsrs, doc(cfg(feature = "redis")))]
-pub use redis::RedisStore;
+#[cfg(feature = "storage-redis")]
+#[cfg_attr(docsrs, doc(cfg(feature = "storage-redis")))]
+pub use redis::RedisSessionStore;
 #[cfg(feature = "storage-sql")]
 #[cfg_attr(docsrs, doc(cfg(feature = "storage-sql")))]
 pub use sql::SqlSessionStore;

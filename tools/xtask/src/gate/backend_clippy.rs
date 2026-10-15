@@ -22,7 +22,7 @@ pub(super) const BACKENDS: &[(&str, &str, &[&str])] = &[
             "storage-postgres",
             "storage-mysql",
             "storage-sqlite",
-            "redis",
+            "storage-redis",
         ],
     ),
     (

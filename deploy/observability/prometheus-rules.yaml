@@ -301,7 +301,7 @@ groups:
           severity: warning
         annotations:
           summary: kxed memory session store keeps evicting live sessions
-          description: The in-process session store has evicted sessions for capacity in every ten-minute window for fifteen minutes, so users holding the least recently used cookies are signed out before their expiry. Raise session.memory.max_capacity within the session.max_record_bytes budget, shorten the session expiry, or move to a shared store such as Redis.
+          description: The in-process session store has evicted sessions for capacity in every ten-minute window for fifteen minutes, so users holding the least recently used cookies are signed out before their expiry. Raise session.memory.max_entries within the session.max_record_bytes budget, shorten the session expiry, or move to a shared store such as Redis.
 
       - alert: KxedSessionRecordRejected
         expr: sum without (op) (increase(kxed_session_record_reject_total[5m])) > 0

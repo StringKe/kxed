@@ -21,9 +21,9 @@ fn options() -> ElasticsearchOptions {
     let next = NEXT.fetch_add(1, Ordering::Relaxed);
     let prefix = format!("kxedt{}x{nanos}x{next}_", std::process::id());
     ElasticsearchOptions::new()
-        .index_prefix(prefix)
-        .refresh(Refresh::WaitFor)
-        .max_batch(10, 1024 * 1024)
+        .with_index_prefix(prefix)
+        .with_refresh(Refresh::WaitFor)
+        .with_max_batch(10, 1024 * 1024)
 }
 
 fn schema(index: &str) -> IndexSchema {

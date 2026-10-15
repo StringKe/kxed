@@ -1,5 +1,5 @@
 use crate::same_origin::{listed, same_origin};
-use crate::{SecurityMetrics, SecurityReject};
+use crate::{SecurityMetrics, SecurityRejectReason};
 use axum::extract::Request;
 use axum::http::header::{COOKIE, ORIGIN};
 use axum::http::{Method, StatusCode};
@@ -18,7 +18,7 @@ pub(crate) async fn guard(
     next: Next,
 ) -> Response {
     if !is_safe(request.method()) && !permitted(&request, &allowed) {
-        metrics.record(SecurityReject::Csrf);
+        metrics.record(SecurityRejectReason::Csrf);
         return StatusCode::FORBIDDEN.into_response();
     }
     next.run(request).await

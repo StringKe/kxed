@@ -15,7 +15,7 @@
 | 运维命令 | [commands](#commands)、[seaorm-command-process](#seaorm-command-process)、[method-route](#method-route)、[command-output](#command-output)、[command-exit](#command-exit)、[task-commands-storage](#task-commands-storage)、[command-non-exhaustive](#command-non-exhaustive)、[dead-letter-commands-bounded](#dead-letter-commands-bounded)、[command-process-refusals](#command-process-refusals)、[command-process-local-database](#command-process-local-database)、[command-check](#command-check)、[command-target](#command-target)、[command-target-write-back](#command-target-write-back)、[serve-global-options](#serve-global-options)、[command-run-context-by-reference](#command-run-context-by-reference)、[plugin-configuration-exit-78](#plugin-configuration-exit-78)、[migrate-down-rollback-error](#migrate-down-rollback-error)、[search-dead-retry-bounded](#search-dead-retry-bounded)、[migrate-command-refusals](#migrate-command-refusals)、[command-paging-convention](#command-paging-convention)、[plugin-preflight-before-build](#plugin-preflight-before-build)、[undispatched-command-exit](#undispatched-command-exit)、[command-registration-codes](#command-registration-codes)、[command-relative-sqlite](#command-relative-sqlite)、[auth-prune-limit](#auth-prune-limit)、[maintenance-scope](#maintenance-scope)、[maintenance-business-database](#maintenance-business-database)、[fly-member-role-option](#fly-member-role-option)；已并入 command-paging-convention 的 [cron-list-paged](#cron-list-paged)、[search-dead-list-paged](#search-dead-list-paged)、[task-paging-next](#task-paging-next)；已并入 plugin-preflight-before-build 的 [preflight-without-config-repository](#preflight-without-config-repository)；已并入 commands 的 [config-check-value](#config-check-value) |
 | 配置、进程内实现与部署 | [auth-jwt-secret](#auth-jwt-secret)、[task-queues-default](#task-queues-default)、[config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[config-check-plugin-graph](#config-check-plugin-graph)、[config-check-identities](#config-check-identities)、[durable-identity](#durable-identity)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[object-store-process-local](#object-store-process-local)、[trusted-proxy](#trusted-proxy)、[client-ip-source](#client-ip-source)、[forwarded-header-order](#forwarded-header-order)、[real-ip-inside-cidrs](#real-ip-inside-cidrs)、[second-factor-process-local](#second-factor-process-local)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[trace-field-names](#trace-field-names)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label)、[proxy-exempt-sources](#proxy-exempt-sources)、[full-backend-local-loopback](#full-backend-local-loopback)、[runtime-shutdown-grace](#runtime-shutdown-grace)、[uses-config](#uses-config)、[deploy-template](#deploy-template)、[deploy-template-security](#deploy-template-security)、[implicit-environment-overlay](#implicit-environment-overlay)、[declared-names-report](#declared-names-report)、[seaorm-from-connection-identity](#seaorm-from-connection-identity)、[seaorm-server-identity](#seaorm-server-identity)、[logging-layer](#logging-layer)、[app-namespace](#app-namespace)、[database-config-non-exhaustive](#database-config-non-exhaustive)、[compose-app-key](#compose-app-key)、[example-binary-names](#example-binary-names)、[benchmark-and-xtask-names](#benchmark-and-xtask-names)；已并入 deploy-template-security 的 [deploy-template-allow-without-security](#deploy-template-allow-without-security)；已并入 implicit-environment-overlay 的 [implicit-environment-release](#implicit-environment-release) |
 | HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection)、[state-extractor](#state-extractor)、[http-route-conflict](#http-route-conflict)、[http-extractors](#http-extractors)、[multipart-extractor](#multipart-extractor)、[multipart-next-file](#multipart-next-file)、[idempotency-key-scope](#idempotency-key-scope)、[prelude-form](#prelude-form)、[router-layer](#router-layer)、[outbound-receive-redirect](#outbound-receive-redirect)、[outbound-public-targets](#outbound-public-targets)、[app-cookie-expiry](#app-cookie-expiry)、[channels-revalidation](#channels-revalidation)、[openapi-routes-one-path](#openapi-routes-one-path)、[openapi-route-docs](#openapi-route-docs)；已并入 csp 的 [csp-form-action](#csp-form-action)；已并入 idempotency-key-scope 的 [idempotency-key-anonymous-scope](#idempotency-key-anonymous-scope)；已并入 router-layer 的 [route-group-layer](#route-group-layer)、[method-route-layer-all-methods](#method-route-layer-all-methods) |
-| 上下文、错误与改名 | [database-errors](#database-errors)、[session-handle](#session-handle)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[app-err-violations](#app-err-violations)、[business-failure-class](#business-failure-class)、[config-repository-config](#config-repository-config)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[non-exhaustive-error-structs](#non-exhaustive-error-structs)、[renames](#renames)、[database-log-kinds](#database-log-kinds)、[after-side-effect-failure](#after-side-effect-failure)、[testing-submissions](#testing-submissions)、[testing-requests](#testing-requests)、[app-err-not-found](#app-err-not-found)、[same-names](#same-names)、[core-method-names](#core-method-names)、[error-code-names](#error-code-names)、[task-resident-names](#task-resident-names) |
+| 上下文、错误与改名 | [database-errors](#database-errors)、[session-handle](#session-handle)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[app-err-violations](#app-err-violations)、[business-failure-class](#business-failure-class)、[config-repository-config](#config-repository-config)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[non-exhaustive-error-structs](#non-exhaustive-error-structs)、[renames](#renames)、[database-log-kinds](#database-log-kinds)、[after-side-effect-failure](#after-side-effect-failure)、[testing-submissions](#testing-submissions)、[testing-requests](#testing-requests)、[app-err-not-found](#app-err-not-found)、[same-names](#same-names)、[core-method-names](#core-method-names)、[error-code-names](#error-code-names)、[task-resident-names](#task-resident-names)、[seaorm-redis-names](#seaorm-redis-names)、[session-names](#session-names)、[cache-generation-refresh-interval](#cache-generation-refresh-interval)、[object-store-names](#object-store-names)、[http-client-names](#http-client-names)、[search-notify-names](#search-notify-names)、[security-names](#security-names) |
 | 宏与 Plugin API | [task-impl-block](#task-impl-block)、[macros](#macros)、[plugin-api](#plugin-api)、[async-handlers](#async-handlers)、[duplicate-capability-composite](#duplicate-capability-composite)、[seaorm-tenant-defaults](#seaorm-tenant-defaults)、[seaorm-cursor-columns](#seaorm-cursor-columns)、[found-binding](#found-binding) |
 | Task 与 Cron | [task-submit](#task-submit)、[task-output](#task-output)、[retry-idempotency](#retry-idempotency)、[payload-limits-default](#payload-limits-default)、[task-storage](#task-storage)、[task-input-errors](#task-input-errors)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday)、[cron-named](#cron-named)、[cron-preflight](#cron-preflight)、[cron-reconcile](#cron-reconcile)、[cron-generation](#cron-generation)、[cron-list-index](#cron-list-index)、[cron-policy-store](#cron-policy-store)、[task-backlog-status](#task-backlog-status)、[task-name-fields](#task-name-fields)、[task-retry-call-failure](#task-retry-call-failure)、[task-limit-errors](#task-limit-errors)、[task-retry-child-error](#task-retry-child-error)、[dead-letter-failure](#dead-letter-failure)、[cron-reconcile-error](#cron-reconcile-error)、[task-transaction-unsupported](#task-transaction-unsupported)、[task-transaction-wrong-database](#task-transaction-wrong-database)、[task-storage-open](#task-storage-open)、[dead-letter-replay](#dead-letter-replay)、[task-id-text](#task-id-text)、[task-spec-name](#task-spec-name)、[cron-read-error-not-copy](#cron-read-error-not-copy)、[dead-purge-bounded](#dead-purge-bounded)、[task-storage-database-default](#task-storage-database-default)、[cron-misfire-latest](#cron-misfire-latest)、[cron-catalog](#cron-catalog)、[task-control-plane](#task-control-plane)、[task-observability](#task-observability)、[maintenance-error](#maintenance-error)、[task-followers](#task-followers)、[task-unique-limits](#task-unique-limits)、[task-storage-declarations](#task-storage-declarations)、[task-envelope-request-id](#task-envelope-request-id)、[task-envelope-foreign-format](#task-envelope-foreign-format)、[task-unique-method](#task-unique-method)、[task-exclusive-method](#task-exclusive-method)、[task-envelope-previous-format](#task-envelope-previous-format)、[task-submit-key-only](#task-submit-key-only)、[within-table-identity](#within-table-identity)、[task-settings-fields](#task-settings-fields)、[task-error-codes](#task-error-codes)；已并入 task-id-text 的 [lookup-schedule-str](#lookup-schedule-str)；已并入 task-transaction-wrong-database 的 [task-transaction-identity](#task-transaction-identity)；已并入 dead-letter-replay 的 [dead-letter-replay-interrupted](#dead-letter-replay-interrupted)；已并入 cron-catalog 的 [cron-list-undeclared](#cron-list-undeclared) |
 | Event | [events](#events)、[event-on-default](#event-on-default)、[emit-local-busy](#emit-local-busy)、[durable-handler-missing](#durable-handler-missing)、[event-fanout-names](#event-fanout-names)；已并入 events 的 [durable-emit](#durable-emit)、[durable-payload-limit](#durable-payload-limit)、[emit-durable-fanout](#emit-durable-fanout)、[emit-unified](#emit-unified)、[command-process-emit](#command-process-emit)；分别并入 events 与 broadcast-error 的 [event-publishing](#event-publishing) |
@@ -66,7 +66,7 @@ facade 再导出的 `kxed::tower_http` 为 tower-http 0.7，`kxed_plugin_session
 
 引入提交：`80b43a08`（2026-10-06）、`cc6e97fc`（2026-10-06）
 
-facade feature `session-memory` 改名为 `session`；`kxed-plugin-session` 删除 `memory-store` feature，进程内 `MokaStore` 总是编入。`auth-session`、`session-redis` 与 `livecell-fly` 都隐含 `session`。
+facade feature `session-memory` 改名为 `session`；`kxed-plugin-session` 删除 `memory-store` feature，进程内 `MokaStore` 总是编入（现名 `MemorySessionStore`，见 [session-names](#session-names)）。`auth-session`、`session-redis` 与 `livecell-fly` 都隐含 `session`。
 
 ```bash
 rg -n 'session-memory|memory-store' -g '*.toml'
@@ -953,7 +953,7 @@ let user = ctx.require_identity().await?;
 
 `ObjectStoreError` 实现 `CallFailure`，转换后的响应改为带 code 的 JSON：暂不可用 503 `object_store_unavailable`，对象不存在 404 `object_store_not_found`，其余 500 `object_store_error`，响应文本固定，存储原文只进日志。plugin 未注册时 `object_stores()`、`render_template` 与 `CsrfToken` 等 Session 提取器返回 500 `state_missing`，与 `require_state` 一致，原为纯文本 `internal error`；错误码现名见 [error-code-names](#error-code-names)。
 
-按纯文本响应体断言这几类错误的测试与客户端改为读 JSON 的 `error` 字段。
+按纯文本响应体断言这几类错误的测试与客户端改为读 JSON 的 `error` 字段。错误码 `object_store_error` 与访问器 `object_stores()` 后来改名，现行写法见 [object-store-names](#object-store-names)。
 
 ```bash
 rg -n 'object store is unavailable|object not found|object_stores\(\)|TemplatesPlugin is not installed|SessionPlugin is not installed' --glob '*.rs'
@@ -1119,7 +1119,7 @@ backend_timeout = "500ms"
 | `config.strict` 为 `true`（默认）时没有 schema 认领的 namespace | 改正拼错的键；应用自己的 section 用 `#[derive(ConfigSection)]` 声明 |
 | 配了 section 却没注册读取它的 plugin，应用也没声明自用（`ConfigError::UnregisteredOwners`，报错以 `config sections are read by plugins this App does not register: <namespace> (<plugin>)` 开头，判定见 [section 的归属](CONFIGURATION.md#section-的归属)） | 用 `App::plugin` 注册这个 plugin，要连库才能构造时用 `App::plugins_with`；应用自己连库、直接用这段配置时写 `App::uses_config::<S>()`，见 [uses-config](#uses-config)；或删掉这段配置。不要为此关 `config.strict`，那样这段配置会被静默忽略 |
 | `App::task_concurrency`、`App::udp_idle_timeout` 的取值越出 `tasks.concurrency`、`server.udp.idle_timeout` 的范围 | 改正传给 setter 的值 |
-| `session.cookie.protection.key_base64` 不是合法 base64 或解码后不足 64 字节 | 用 `openssl rand -base64 64 \| tr -d '\n'` 重新生成 |
+| `session.cookie.protection.key_base64`（现名 `session.cookie.protection.key`，见 [session-names](#session-names)）不是合法 base64 或解码后不足 64 字节 | 用 `openssl rand -base64 64 \| tr -d '\n'` 重新生成 |
 | 注册了 `LivecellPlugin`、`livecell.forward.enabled = true` 而 `server.public.enabled = false` | 后台进程保持缺省 `auto` 或写 `false` |
 | `static_files.mounts[*].dir` 不是可读目录、挂载前缀与 App 直接登记的路由冲突，或公开连接进程的 `server.tls.cert_path`、`key_path` 不可读、不是 PEM、不配对 | 改正目录、前缀或证书；证书只在运行时挂载的 image 不在构建期预检，改在启动前带上证书预检，见 [打包自有应用](../deploy/README.md#打包自有应用) |
 
@@ -1313,6 +1313,8 @@ let entry = TextEntry::make("bio").html();
 | `auth.default_policy` 默认 `required` | 公开入口写进 `auth.anonymous_paths`；Fly 账户路由由 `FlyAccountPlugin` 登记，见 [fly-account-public-paths](#fly-account-public-paths) |
 | `AuthPlugin::with_store(store, validator)`，`with_validator` 删除，`AuthSessions::new` 增加 validator 参数 | 没有账户表的应用自己实现 `AuthSessionValidator` |
 | `auth.stateful.token_lifetime` 默认 `7d`；HMAC key 至少 32、48、64 字节；受限 token 只拿 grants 与 abilities 的交集 | 需要更长有效期时显式调大 |
+
+`SecurityReject` 与 `security.body_limit_bytes` 后来改名 `SecurityRejectReason` 与 `security.max_body_bytes`，见 [security-names](#security-names)。
 
 ```bash
 rg -n 'request_timeout_ms|with_validator|SecurityPlugin\b|default_policy|body_limit_bytes|path_prefix' -g '*.rs' -g '*.toml'
@@ -2024,7 +2026,7 @@ rg -n 'IdentityKind|DeclaredIdentity|identity: ' -g '*.rs' -g '*.sh'
 
 引入提交：`3a3be0c5`（2026-10-09）
 
-进程内存对象存储 `ObjectStores::memory()` 与 `ObjectStorePlugin::memory()` 进入同一道进程内数据门，判据与 [auth-process-local](#auth-process-local) 相同：配置了 `fabric.seeds` 的进程用它而 `fabric.allow_process_local` 没有列出 `object_store` 时，预检与 start 都失败；运行期才被加入集群时只写一次 warn，没有 gauge。`kxed_core::ProcessLocalSurface` 新增变体 `ObjectStore`（配置值 `object_store`），`ProcessLocalSurface::ALL` 从 `[Self; 6]` 变为 `[Self; 7]`。`ObjectStorePlugin::new()` 连 S3 兼容存储，不受影响。
+进程内存对象存储 `ObjectStores::memory()` 与 `ObjectStorePlugin::memory()` 进入同一道进程内数据门，判据与 [auth-process-local](#auth-process-local) 相同：配置了 `fabric.seeds` 的进程用它而 `fabric.allow_process_local` 没有列出 `object_store` 时，预检与 start 都失败；运行期才被加入集群时只写一次 warn，没有 gauge。`kxed_core::ProcessLocalSurface` 新增变体 `ObjectStore`（配置值 `object_store`），`ProcessLocalSurface::ALL` 从 `[Self; 6]` 变为 `[Self; 7]`。`ObjectStorePlugin::new()` 连 S3 兼容存储，不受影响。`ObjectStores` 后来改名 `ObjectStoreClient`，见 [object-store-names](#object-store-names)。
 
 ```bash
 rg -n 'ProcessLocalSurface|ObjectStorePlugin::memory|ObjectStores::memory|allow_process_local|ALLOW_PROCESS_LOCAL' -g '*.rs' -g '*.toml' -g '*.yaml' -g '*.env'
@@ -4567,7 +4569,7 @@ if let Some(error) = replay.error {
 let replayed = replay.replayed;
 ```
 
-迁移：调用点补 `after` 与 `limit`，再看 `error`、`replayed` 与 `next`。要重放到底的脚本读 `search dead retry --json` 的 `next`，非 null 时带 `--after <next>` 再跑。`search dead list --limit` 大于 256 的脚本会以 64 退出，改成不超过 256 并按 `next` 翻页。
+迁移：调用点补 `after` 与 `limit`，再看 `error`、`replayed` 与 `next`。要重放到底的脚本读 `search dead retry --json` 的 `next`，非 null 时带 `--after <next>` 再跑；这条命令后来改为按 id 或 `--all` 二选一，续接写 `--all --after <next>`，输出字段改为 `retried`，见 [search-notify-names](#search-notify-names)。`search dead list --limit` 大于 256 的脚本会以 64 退出，改成不超过 256 并按 `next` 翻页。
 
 ## cron-list-undeclared
 
@@ -4834,7 +4836,7 @@ impl SessionBackend for MyStore {
 }
 ```
 
-`create`、`save`、`delete` 同样改收 `key: SessionKey`。迁移：自定义 backend 用 `key.to_string()`（64 位小写十六进制）作存储键；直接调 `SessionStoreHandle::read` 的代码改为 `handle.read(SessionKey::of(&id), name)`。
+`create`、`save`、`delete` 同样改收 `key: SessionKey`。迁移：自定义 backend 用 `key.to_string()`（64 位小写十六进制）作存储键；直接调 `SessionStoreHandle::read` 的代码改为 `handle.read(SessionKey::of(&id), name)`；这个类型后来改名 `SessionReader`，见 [session-names](#session-names)。
 
 ## fly-seaorm-entry
 
@@ -4888,7 +4890,7 @@ App::new()
 
 引入提交：`c9e293cd`（2026-10-13）
 
-`LivecellAppCtx::get` 与 `LivecellAppCtx::require` 不再公开，页面动作调用 kxed 只写 `call`；`account_error_of` 不再公开；构造函数改名 `ObjectStorePlugin::with_stores` -> `stores`、`LivecellPlugin::with_config` -> `limits`。
+`LivecellAppCtx::get` 与 `LivecellAppCtx::require` 不再公开，页面动作调用 kxed 只写 `call`；`account_error_of` 不再公开；构造函数改名 `ObjectStorePlugin::with_stores` -> `stores`、`LivecellPlugin::with_config` -> `limits`。`ObjectStorePlugin::stores` 后来改回 `with_stores`，与同族 setter 一致，下面「改后」按现行写法给出，见 [object-store-names](#object-store-names)。
 
 ```bash
 rg -n 'app\.(get|require)\(\)|account_error_of|with_stores\(|LivecellPlugin::with_config\(' -g '*.rs'
@@ -4909,7 +4911,7 @@ let livecell = LivecellPlugin::with_config(limits)?;
 ```rust
 self.app.call(|app| async move { app.submit(task).await }).await?;
 FlyAdmin::from(service.admin().ok_or(missing)?).create_user(account).await?;
-let objects = ObjectStorePlugin::stores(stores);
+let objects = ObjectStorePlugin::with_stores(stores);
 let livecell = LivecellPlugin::limits(limits)?;
 ```
 
@@ -5526,7 +5528,7 @@ rg -n 'DeactivateReason::|unsettled|write_interrupted' -g '*.rs'
 
 客户端只在同一 origin 内跟随重定向，另放行同 host 从 http 升到 https 默认端口。跨 origin 的 3xx 不再跟随：`send()` 原样返回，`location` 头给出目标。
 
-新增 `http_client.max_in_flight`（缺省 128，范围 1 到 65536），限制本进程同时在途的出站请求。名额占满、本次尝试期限内等不到时返回新变体 `OutboundErr::Busy`（`NotExecuted`，503 `outbound_busy`）。穷尽匹配 `OutboundErr` 的代码要加这一支。
+新增 `http_client.max_in_flight`（缺省 128，范围 1 到 65536），限制本进程同时在途的出站请求。名额占满、本次尝试期限内等不到时返回新变体 `OutboundErr::Busy`（`NotExecuted`，503 `outbound_busy`）。穷尽匹配 `OutboundErr` 的代码要加这一支。`OutboundErr` 与 `outbound_*` 错误码后来改名 `HttpClientError` 与 `http_client_*`，见 [http-client-names](#http-client-names)。
 
 ```bash
 rg -n '\.(json|text)(::<[^>]*>)?\(\)\s*\.await|OutboundErr::' -g '*.rs'
@@ -5716,7 +5718,7 @@ rg -n 'cursor_json(_desc)?\(' -g '*.rs'
 rg -n 'CookieProtection::(Signed|Private)|protection\.key_base64|PROTECTION__KEY_BASE64' -g '*.rs' -g '*.toml' -g '*.yaml' -g '*.env'
 ```
 
-已配 `key_base64` 的部署不用改。想只配一把 `app.key` 时，先配好 `app.key` 再删掉 `key_base64`；旧显式 key 不在派生链里，删除这一步会让现有 cookie 失效一次，用户重新登录。按字段解构 `CookieProtection::Signed { key_base64 }` 的代码改为 `Signed { key_base64, .. }` 并按 `Option` 处理。
+已配 `key_base64` 的部署不用改。想只配一把 `app.key` 时，先配好 `app.key` 再删掉 `key_base64`；旧显式 key 不在派生链里，删除这一步会让现有 cookie 失效一次，用户重新登录。按字段解构 `CookieProtection::Signed { key_base64 }` 的代码改为 `Signed { key_base64, .. }` 并按 `Option` 处理。两个键后来改名 `key` 与 `previous_keys`，现行写法见 [session-names](#session-names)。
 
 ## auth-remember-hash
 
@@ -5923,7 +5925,7 @@ rg -n 'impl TopicPresenceListener|PresenceRuntime::managed' -g '*.rs'
 
 引入提交：`bd53280e`（2026-10-14）
 
-full-backend image 的配置不再带 `session.cookie.protection.key_base64` 的空串占位，session cookie 密钥从 `app.key` 派生。`deploy/compose` 的 `n1`、`nginx`、`caddy` 改从 host 变量 `KXED_APP_KEY` 注入 `KXED__APP__KEY`，不再读 `KXED_SESSION_KEY_BASE64`；`split` 与 `full-stack` 的 `prepare-secrets.sh` 新生成 `secrets/app_key` 与 `secrets/app.toml`，作为 Compose secret `app_config` 挂到 production overlay，`secrets/session.toml` 不再带 key。`cargo xtask compose-contract` 要求每个应用服务都收到 `app.key`。
+full-backend image 的配置不再带 `session.cookie.protection.key_base64`（现名 `session.cookie.protection.key`，见 [session-names](#session-names)）的空串占位，session cookie 密钥从 `app.key` 派生。`deploy/compose` 的 `n1`、`nginx`、`caddy` 改从 host 变量 `KXED_APP_KEY` 注入 `KXED__APP__KEY`，不再读 `KXED_SESSION_KEY_BASE64`；`split` 与 `full-stack` 的 `prepare-secrets.sh` 新生成 `secrets/app_key` 与 `secrets/app.toml`，作为 Compose secret `app_config` 挂到 production overlay，`secrets/session.toml` 不再带 key。`cargo xtask compose-contract` 要求每个应用服务都收到 `app.key`。
 
 ```bash
 rg -n 'KXED_SESSION_KEY_BASE64|PROTECTION__KEY_BASE64|session_config' -g '*.yaml' -g '*.env' -g '*.sh'
@@ -6378,7 +6380,7 @@ rg -n 'impl .*TaskStore for' -g '*.rs'
 
 引入提交：`b1638ba0`（2026-10-15）
 
-`ObjectStores::list` 改为按 key 字典序分页，`download` 读请求头应答单段 `Range`，本机目录与 S3 的构造函数返回 `ConfigError`。原来的 `list(prefix, limit)` 截取前 `limit` 个，本机目录上截到的是任意子集，取不到其余对象；`download` 总是整段 200，视频拖动与断点续传都会重新拉整个对象。
+`ObjectStores::list` 改为按 key 字典序分页，`download` 读请求头应答单段 `Range`，本机目录与 S3 的构造函数返回 `ConfigError`。`ObjectStores` 后来改名 `ObjectStoreClient`，见 [object-store-names](#object-store-names)。原来的 `list(prefix, limit)` 截取前 `limit` 个，本机目录上截到的是任意子集，取不到其余对象；`download` 总是整段 200，视频拖动与断点续传都会重新拉整个对象。
 
 | 改动 | 迁移 |
 |---|---|
@@ -6672,7 +6674,7 @@ rg -n 'CommandDecl \{|in environment' -g '*.rs'
 
 引入提交：`f5915ac3`（2026-10-15）、`d3c8f566`（2026-10-15）
 
-读缓冲额度只在构造期设定。原来 `ObjectStores::with_read_buffer_bytes` 是句柄上的公开方法，对 `ctx.object_stores()` 的克隆调用会静默得到一份独立额度，plugin 发布的句柄的上限随之失效；它也不按配置键的范围校验，传 1 字节照常接受。现在额度在 `ObjectStorePlugin` 上设定，三个构造器同一规则：缺省取配置键 `object_store.read_buffer_bytes`，代码里的 `read_buffer_bytes(bytes)` 覆盖它。
+读缓冲额度只在构造期设定。原来 `ObjectStores::with_read_buffer_bytes` 是句柄上的公开方法，对 `ctx.object_stores()` 的克隆调用会静默得到一份独立额度，plugin 发布的句柄的上限随之失效；它也不按配置键的范围校验，传 1 字节照常接受。现在额度在 `ObjectStorePlugin` 上设定，三个构造器同一规则：缺省取配置键 `object_store.read_buffer_bytes`，代码里的 `read_buffer_bytes(bytes)` 覆盖它。`ObjectStores`、`ObjectStorePlugin::stores` 与 `ObjectStorePlugin::read_buffer_bytes` 后来改名 `ObjectStoreClient`、`with_stores` 与 `with_read_buffer_bytes`，下面「改后」按现行写法给出，见 [object-store-names](#object-store-names)。
 
 | 改动 | 迁移 |
 |---|---|
@@ -6693,7 +6695,7 @@ let plugin = ObjectStorePlugin::stores(ObjectStores::new(store).with_read_buffer
 改后：
 
 ```rust
-let plugin = ObjectStorePlugin::stores(ObjectStores::new(store)).read_buffer_bytes(64 << 20);
+let plugin = ObjectStorePlugin::with_stores(ObjectStoreClient::new(store)).with_read_buffer_bytes(64 << 20);
 ```
 
 ## auth-accounts-identity
@@ -6844,6 +6846,8 @@ rg -n 'from_connection' -g '*.rs'
 |---|---|
 | 配置键 `http_client.deny_private_targets` 改名 `http_client.only_public_targets`，环境变量改为 `KXED__HTTP_CLIENT__ONLY_PUBLIC_TARGETS`，`HttpClientSettings` 字段同名 | 改配置文件、环境变量与读这个字段的代码；旧键名启动时按未知键报配置错误 |
 | 全局开关打开、调用没有显式 `only_public_targets()` 时被拒，由 422 `outbound_private_target` 改为 500 `outbound_private_upstream` | URL 来自用户输入的调用显式写 `only_public_targets()`，仍得到 422；按 code 分支的客户端与告警加上新 code |
+
+`HttpClientSettings`、`OutboundErr` 与 `outbound_*` 错误码后来改名 `HttpClientConfig`、`HttpClientError` 与 `http_client_*`，见 [http-client-names](#http-client-names)。
 
 ```bash
 rg -n 'deny_private_targets|DENY_PRIVATE_TARGETS|outbound_private_target' -g '*.rs' -g '*.toml' -g '*.env' -g '*.yaml'
@@ -7322,4 +7326,246 @@ if body["error"] == "commit_unknown" {
 if body["error"] == "task_commit_unknown" {
     reconcile(body["task_id"].as_str()).await?;
 }
+```
+
+## seaorm-redis-names
+
+引入提交：Unreleased
+
+SeaORM 与 Redis plugin 的几处名字和同类写法不一致：`DatabasePool` 只是 `DatabaseConnection` 的别名，同一个连接池有两个名字；类型 feature 带上游 sea-orm 的 `with-` 前缀；健康探测三个键里只有失败阈值不带 `health_check_`；Redis 的建连期限和重连退避与 Task Redis 存储的 `connect_timeout` 叫法不同；TLS feature 以实现库 rustls 命名，facade 的 `tls` 却以用途命名；Redis 没有 ctx 访问器，handler 要写 `ctx.state::<RedisPool>()`。行为与默认值不变。
+
+| 改动 | 迁移 |
+|---|---|
+| 删除 `DatabasePool` | 改写 `DatabaseConnection` |
+| facade feature `seaorm-rust_decimal` 改为 `seaorm-decimal`；`kxed-plugin-seaorm` 的 `with-rust_decimal`、`with-time` 改为 `decimal`、`time` | `Cargo.toml` 的 features 按新名字写，`seaorm-time` 不变 |
+| `database.health_failure_threshold`、`redis.health_failure_threshold` 改为 `database.health_check_failure_threshold`、`redis.health_check_failure_threshold`，环境变量随之改为 `KXED__DATABASE__HEALTH_CHECK_FAILURE_THRESHOLD`、`KXED__REDIS__HEALTH_CHECK_FAILURE_THRESHOLD` | 改配置文件与部署变量；旧键在 section 解析期报未知键 |
+| `redis.connection_timeout` 改为 `redis.connect_timeout`；`redis.reconnect_min_delay`、`redis.reconnect_max_delay` 改为 `redis.reconnect_initial_backoff`、`redis.reconnect_max_backoff` | 同上 |
+| `ReplicaSection` 改名 `RedisReplicaConfig`，`redis.replica.*` 键不变 | 按新名字改 `use` |
+| facade feature `redis-rustls`、`redis-rustls-ring`、`task-redis-rustls` 改为 `redis-tls`、`redis-tls-ring`、`task-redis-tls`；`kxed-plugin-redis` 的 `rustls`、`rustls-ring` 改为 `tls`、`tls-ring`，`kxed-task` 的 `storage-redis-rustls` 改为 `storage-redis-tls` | 按新名字改 features；所选 crypto provider 不变 |
+| 新增 `AppCtxRedis`，随 `kxed::prelude::*` 引入，`ctx.redis()?` 返回 `Arc<RedisPool>`，没有注册 `RedisPlugin` 或 `redis.url` 为空时返回 500 | `ctx.state::<RedisPool>()` 与 `ctx.require_state::<RedisPool>()` 改写 `ctx.redis()` |
+| SeaORM plugin 超时、只读节点与业务池占满的 `warn` 日志字段 `kind` 改为 `reason`，值 `timeout`、`read_only`、`pool_exhausted` 不变；数据库错误类别仍在 `kind` | 按 `kind="timeout"`、`kind="read_only"`、`kind="pool_exhausted"` 过滤的日志查询改按 `reason` |
+
+```bash
+rg -n 'DatabasePool|rust_decimal|with-time|health_failure_threshold|HEALTH_FAILURE_THRESHOLD|connection_timeout|CONNECTION_TIMEOUT|reconnect_(min|max)_delay|RECONNECT_(MIN|MAX)_DELAY|ReplicaSection|rustls|<RedisPool>|kind="(timeout|read_only|pool_exhausted)"' -g '*.rs' -g '*.toml' -g '*.yaml' -g '*.env'
+```
+
+改前：
+
+```text
+[dependencies]
+kxed = { git = "https://github.com/StringKe/kxed.git", features = ["seaorm-postgres", "seaorm-rust_decimal", "redis-rustls"] }
+```
+
+```rust
+let redis = ctx.require_state::<RedisPool>()?;
+```
+
+改后：
+
+```toml
+[dependencies]
+kxed = { git = "https://github.com/StringKe/kxed.git", features = ["seaorm-postgres", "seaorm-decimal", "redis-tls"] }
+```
+
+```rust
+let redis = ctx.redis()?;
+```
+
+## session-names
+
+引入提交：Unreleased
+
+Session plugin 的两个内置 store 以实现库命名（`MokaStore`）或缺领域词（`RedisStore`，与 Cache、限流的 Redis 后端分不开）；`SessionStoreHandle` 只读不写，名字看不出用途；Redis 后端的 feature 叫 `redis`，同 crate 的 SQL 存储却叫 `storage-*`；容量键 `max_capacity` 沿用 Moka 的叫法，与 Cache 的 `max_entries` 不一致；cookie 密钥键带编码后缀 `_base64`，与 `app.key` 写法不同；CSRF 拒绝的错误码 `csrf_token` 与取 token 的函数同名。行为与默认值不变。
+
+| 改动 | 迁移 |
+|---|---|
+| `MokaStore` 改名 `MemorySessionStore`，`RedisStore` 改名 `RedisSessionStore`，`session stat` 输出的 `backend` 随之改为新类型名 | 按新名字改 `use` 与调用处；按 `backend` 字段做判断的脚本改比较值 |
+| `SessionStoreHandle` 改名 `SessionReader`，方法不变 | `require_state::<SessionStoreHandle>()` 改为 `require_state::<SessionReader>()` |
+| `kxed-plugin-session` 的 feature `redis` 改为 `storage-redis`；facade 的 `session-redis` 不变 | 直接依赖 `kxed-plugin-session` 的 `features = ["redis"]` 改为 `["storage-redis"]` |
+| `session.memory.max_capacity`、`session.memory.anonymous_max_capacity` 改为 `session.memory.max_entries`、`session.memory.max_anonymous_entries`；`SessionMemoryConfig` 的字段同名改 | 改配置文件、环境变量与结构体字段；旧键在 section 解析期报未知键 |
+| `session.cookie.protection.key_base64`、`session.cookie.protection.previous_keys_base64` 改为 `session.cookie.protection.key`、`session.cookie.protection.previous_keys`，环境变量改为 `KXED__SESSION__COOKIE__PROTECTION__KEY`、`KXED__SESSION__COOKIE__PROTECTION__PREVIOUS_KEYS`；`CookieProtection::Signed`、`Private` 的字段同名改 | 取值格式不变；改配置、部署变量与按字段解构的代码 |
+| CSRF 校验失败的错误码 `csrf_token` 改为 `csrf_token_mismatch`，状态码仍是 403 | 客户端与告警按新错误码匹配 |
+
+```bash
+rg -n 'MokaStore|RedisStore|SessionStoreHandle|max_capacity|anonymous_max_capacity|key_base64|keys_base64|KEY_BASE64|KEYS_BASE64|"csrf_token"|kxed-plugin-session.*"redis"' -g '*.rs' -g '*.toml' -g '*.yaml' -g '*.env' -g '*.ts'
+```
+
+改前：
+
+```toml
+[memory]
+max_capacity = 12288
+anonymous_max_capacity = 4096
+
+[cookie]
+protection = { mode = "signed", key_base64 = "..." }
+```
+
+改后：
+
+```toml
+[memory]
+max_entries = 12288
+max_anonymous_entries = 4096
+
+[cookie]
+protection = { mode = "signed", key = "..." }
+```
+
+## cache-generation-refresh-interval
+
+引入提交：Unreleased
+
+`cache.redis.generation_refresh` 是一个时间间隔，名字却像一个开关；同类键 `tasks.storage.poll_interval`、`redis.health_check_interval` 都带 `_interval`。改名为 `cache.redis.generation_refresh_interval`，取值、范围与默认值 `1s` 不变；`CacheRedisConfig` 的字段同名改。
+
+```bash
+rg -n 'generation_refresh|GENERATION_REFRESH' -g '*.rs' -g '*.toml' -g '*.yaml' -g '*.env'
+```
+
+改前：
+
+```toml
+[redis]
+generation_refresh = "1s"
+```
+
+改后：
+
+```toml
+[redis]
+generation_refresh_interval = "1s"
+```
+
+## object-store-names
+
+引入提交：Unreleased
+
+对象存储 plugin 的配置类型叫 `*Settings`，而其他 plugin 的 `ConfigSection` 类型都叫 `*Config`；句柄 `ObjectStores` 只持有一个存储，复数名字让人以为是按名字取的一组 disk；plugin 的 setter `stores`、`read_buffer_bytes` 与其他 plugin 的 `with_*` 写法不同；错误码 `object_store_error` 与同族的 `*_failed` 不一致。行为不变。
+
+| 改动 | 迁移 |
+|---|---|
+| `ObjectStoreSettings`、`S3Settings`、`LocalSettings` 改名 `ObjectStoreConfig`、`S3Config`、`LocalStoreConfig`，配置键不变 | 按新名字改 `use` 与 `repository.config::<T>()` |
+| `ObjectStores` 改名 `ObjectStoreClient`；`AppCtxObjectStore::object_stores()` 改为 `object_store()`，trait 名不变 | `ctx.object_stores()?` 改为 `ctx.object_store()?`，类型标注与 `require_state::<ObjectStores>()` 按新名字改 |
+| `ObjectStorePlugin::stores(..)`、`ObjectStorePlugin::read_buffer_bytes(..)` 改为 `with_stores(..)`、`with_read_buffer_bytes(..)` | 改调用处，参数与范围校验不变 |
+| 其余存储错误的错误码 `object_store_error` 改为 `object_store_failed`，状态码仍是 500 | 客户端、测试与告警按新错误码匹配 |
+
+```bash
+rg -n 'ObjectStoreSettings|S3Settings|LocalSettings|ObjectStores|object_stores|ObjectStorePlugin::stores|\.read_buffer_bytes\(|object_store_error' -g '*.rs' -g '*.ts' -g '*.yaml'
+```
+
+改前：
+
+```rust
+let plugin = ObjectStorePlugin::stores(ObjectStores::new(store)).read_buffer_bytes(64 << 20);
+let bytes = ctx.object_stores()?.get(&path).await?;
+```
+
+改后：
+
+```rust
+let plugin = ObjectStorePlugin::with_stores(ObjectStoreClient::new(store)).with_read_buffer_bytes(64 << 20);
+let bytes = ctx.object_store()?.get(&path).await?;
+```
+
+## http-client-names
+
+引入提交：Unreleased
+
+出站 HTTP plugin 的配置类型叫 `HttpClientSettings`，其他 plugin 的 `ConfigSection` 类型都叫 `*Config`；错误类型 `OutboundErr` 与错误码前缀 `outbound_` 不带 crate 的领域名，`Err` 后缀也和其他 plugin 的 `*Error` 不一致。三者改为 `HttpClientConfig`、`HttpClientError` 与 `http_client_*`；变体、状态码与失败分类不变。
+
+| 改动 | 迁移 |
+|---|---|
+| `HttpClientSettings` 改名 `HttpClientConfig`，配置键不变 | 按新名字改 `use` 与 `repository.config::<T>()` |
+| `OutboundErr` 改名 `HttpClientError`，变体不变 | 按新名字改 `use`、`match` 与 `Result` 类型 |
+| 14 个错误码的前缀 `outbound_` 改为 `http_client_`，例如 `outbound_unavailable` 改为 `http_client_unavailable`，`outbound_private_target` 改为 `http_client_private_target` | 客户端、测试与告警按新错误码匹配 |
+
+```bash
+rg -n 'HttpClientSettings|OutboundErr|outbound_(invalid_request|unavailable|private_target|private_upstream|deadline_exceeded|busy|timeout|transfer_failed|rate_limited|server_error|rejected|response_too_large|invalid_response|stray_request)' -g '*.rs' -g '*.ts' -g '*.yaml'
+```
+
+改前：
+
+```rust
+match ctx.http()?.get(url).send().await {
+    Err(OutboundErr::Timeout { .. }) => retry_later(),
+    other => other.map(|_| ()),
+}
+```
+
+改后：
+
+```rust
+match ctx.http()?.get(url).send().await {
+    Err(HttpClientError::Timeout { .. }) => retry_later(),
+    other => other.map(|_| ()),
+}
+```
+
+## search-notify-names
+
+引入提交：Unreleased
+
+Search 与 Notify plugin 的几处写法与同族不一致：`search.engine` 的取值类型叫 `EngineKind`，没有领域词；`ElasticsearchOptions` 的 setter 是裸名，同族的 `MeilisearchEngine`、`TypesenseEngine` 都写 `with_*`；租约时长 `search.sync.lease`、`notify.lease` 与 `tasks.storage.lease_duration` 叫法不同；`search dead retry` 与 `notify dead retry` 不带参数就重放全部死信，与要求 `<id>...` 或 `--all` 二选一的 `task dead retry`、`notify dead purge` 不一致，输出字段 `replayed` 也与命令动词 retry 不同。
+
+| 改动 | 迁移 |
+|---|---|
+| `EngineKind` 改名 `SearchEngineKind`，`search.engine` 的取值不变 | 按新名字改 `use` 与 `match` |
+| `ElasticsearchOptions`（与别名 `OpenSearchOptions`）的 `auth`、`timeout`、`index_prefix`、`refresh`、`analyzer`、`search_analyzer`、`max_batch`、`track_total_hits` 改为 `with_auth`、`with_timeout`、`with_index_prefix`、`with_refresh`、`with_analyzer`、`with_search_analyzer`、`with_max_batch`、`with_track_total_hits` | 改调用处，参数不变 |
+| `search.sync.lease`、`notify.lease` 改为 `search.sync.lease_duration`、`notify.lease_duration`，环境变量改为 `KXED__SEARCH__SYNC__LEASE_DURATION`、`KXED__NOTIFY__LEASE_DURATION`；`SyncConfig` 与 `NotifyConfig` 的字段同名改，`SyncSettings::lease` 不变 | 改配置文件、部署变量与读字段的代码；旧键在 section 解析期报未知键 |
+| `search dead retry <index>` 与 `notify dead retry` 改为按 id 或 `--all` 二选一：`search dead retry <index> <id>...` 或 `<index> --all [--after <id>]`，`notify dead retry <id>...` 或 `--all [--channel <name>] [--after <id>]`；`--after` 与 `--channel` 只能与 `--all` 同用；不存在的 id 跳过 | 原来不带参数的调用加 `--all`，续接写 `--all --after <next>`；两样都没给时以 64 退出 |
+| 两条命令的输出字段 `replayed` 改为 `retried`，`next` 不变 | 读 `--json` 的脚本改读 `retried` |
+| `NotifyStore::replay_dead_letters(after, max_rows)` 改为 `replay_dead_letters(channel, after, max_rows)`；新增 `NotifyStore::replay_dead_letters_by_id(&ids)` 与 `Search::replay_dead_letters_by_id(index, &ids)` | 调用点补 `None` 作 `channel` |
+
+```bash
+rg -n 'EngineKind|\.(auth|timeout|index_prefix|refresh|analyzer|search_analyzer|max_batch|track_total_hits)\(|sync\.lease|notify\.lease|SYNC__LEASE|NOTIFY__LEASE|(search|notify) dead retry|replayed|replay_dead_letters\(' -g '*.rs' -g '*.toml' -g '*.sh' -g '*.yaml' -g '*.env'
+```
+
+改前：
+
+```bash
+./app notify dead retry --after 1200
+./app search dead retry articles
+```
+
+改后：
+
+```bash
+./app notify dead retry --all --after 1200
+./app search dead retry articles --all
+```
+
+## security-names
+
+引入提交：Unreleased
+
+Security plugin 的请求体上限键叫 `security.body_limit_bytes`，host 的同类键是 `server.http.max_body_bytes`；限流后端超时叫 `redis_timeout`，同一个键也约束进程内后端以外的判定期限，名字绑在某一种后端上，与 `session.backend_timeout` 的写法不同；`kxed_security_reject_total` 的 `reason` 取值类型叫 `SecurityReject`，读起来像一次拒绝本身。三处改名，取值与默认值不变。
+
+| 改动 | 迁移 |
+|---|---|
+| `security.body_limit_bytes` 改为 `security.max_body_bytes`，环境变量 `KXED__SECURITY__MAX_BODY_BYTES` | 改配置文件与部署变量；旧键在 section 解析期报未知键 |
+| `security.rate_limit.redis_timeout` 改为 `security.rate_limit.backend_timeout`，环境变量 `KXED__SECURITY__RATE_LIMIT__BACKEND_TIMEOUT` | 同上 |
+| `SecurityReject` 改名 `SecurityRejectReason`，变体与 `as_str()` 取值不变 | 按新名字改 `use` 与 `SecurityMetrics::rejects(..)` 的参数 |
+
+```bash
+rg -n 'body_limit_bytes|BODY_LIMIT_BYTES|redis_timeout|REDIS_TIMEOUT|SecurityReject\b' -g '*.rs' -g '*.toml' -g '*.yaml' -g '*.env'
+```
+
+改前：
+
+```toml
+body_limit_bytes = 4194304
+
+[rate_limit]
+backend = "redis"
+redis_timeout = "200ms"
+```
+
+改后：
+
+```toml
+max_body_bytes = 4194304
+
+[rate_limit]
+backend = "redis"
+backend_timeout = "200ms"
 ```

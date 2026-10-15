@@ -1,5 +1,5 @@
 use super::support::{repository, secured, TestApp};
-use crate::{SecurityMetrics, SecurityReject};
+use crate::{SecurityMetrics, SecurityRejectReason};
 use axum::body::{Body, Bytes};
 use axum::extract::ws::WebSocketUpgrade;
 use axum::extract::ConnectInfo;
@@ -17,7 +17,7 @@ fn metrics(app: &TestApp) -> std::sync::Arc<SecurityMetrics> {
 }
 
 fn counts(metrics: &SecurityMetrics) -> BTreeMap<&'static str, u64> {
-    SecurityReject::ALL
+    SecurityRejectReason::ALL
         .into_iter()
         .map(|reason| (reason.as_str(), metrics.rejects(reason)))
         .filter(|(_, count)| *count > 0)
@@ -60,7 +60,7 @@ async fn every_reason_renders_at_zero_before_the_first_rejection() {
         text.starts_with("# HELP kxed_security_reject_total "),
         "{text}"
     );
-    for reason in SecurityReject::ALL {
+    for reason in SecurityRejectReason::ALL {
         let series = format!(
             "kxed_security_reject_total{{reason=\"{}\"}} 0\n",
             reason.as_str()
@@ -101,7 +101,7 @@ async fn body_limit_rejections_are_counted() {
         .body(Body::from("12345"))
         .unwrap();
     let counts = expect_status(
-        &[("security.body_limit_bytes", json!(4))],
+        &[("security.max_body_bytes", json!(4))],
         routes,
         oversized,
         StatusCode::PAYLOAD_TOO_LARGE,
@@ -119,7 +119,7 @@ async fn body_limit_hit_while_reading_an_unsized_body_is_counted() {
         .body(Body::from("12345"))
         .unwrap();
     let counts = expect_status(
-        &[("security.body_limit_bytes", json!(4))],
+        &[("security.max_body_bytes", json!(4))],
         routes,
         unsized_body,
         StatusCode::PAYLOAD_TOO_LARGE,
@@ -141,7 +141,7 @@ async fn handler_payload_too_large_is_not_a_security_rejection() {
         .body(Body::from("123"))
         .unwrap();
     let counts = expect_status(
-        &[("security.body_limit_bytes", json!(4))],
+        &[("security.max_body_bytes", json!(4))],
         routes,
         within_limit,
         StatusCode::PAYLOAD_TOO_LARGE,

@@ -217,8 +217,8 @@ async fn reindex_scenario(backend: SearchBackend) {
 #[ignore = "requires KXED_TEST_SEARCH_ELASTICSEARCH_URL"]
 async fn elasticsearch_reindexes_through_the_shared_scenario() {
     let options = ElasticsearchOptions::new()
-        .index_prefix(prefix())
-        .refresh(Refresh::WaitFor);
+        .with_index_prefix(prefix())
+        .with_refresh(Refresh::WaitFor);
     let engine =
         ElasticsearchEngine::new(&env("KXED_TEST_SEARCH_ELASTICSEARCH_URL"), options).unwrap();
     reindex_scenario(SearchBackend::Elasticsearch(engine)).await;
@@ -228,8 +228,8 @@ async fn elasticsearch_reindexes_through_the_shared_scenario() {
 #[ignore = "requires KXED_TEST_SEARCH_OPENSEARCH_URL"]
 async fn opensearch_reindexes_through_the_shared_scenario() {
     let options = ElasticsearchOptions::new()
-        .index_prefix(prefix())
-        .refresh(Refresh::WaitFor);
+        .with_index_prefix(prefix())
+        .with_refresh(Refresh::WaitFor);
     let engine = OpenSearchEngine::new(&env("KXED_TEST_SEARCH_OPENSEARCH_URL"), options).unwrap();
     reindex_scenario(SearchBackend::OpenSearch(engine)).await;
 }

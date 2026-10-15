@@ -1,12 +1,12 @@
 //! `only_public_targets()` 与 `http_client.only_public_targets`：解析到回环的域名、内网 IP 字面量都在发出前被拒，分类是 `Settled`；
-//! 显式调用被拒转 422 `outbound_private_target`，只由配置打开时转 500 `outbound_private_upstream`；缺省不过滤，`HttpFake` 路由命中的请求不经过过滤。
+//! 显式调用被拒转 422 `http_client_private_target`，只由配置打开时转 500 `http_client_private_upstream`；缺省不过滤，`HttpFake` 路由命中的请求不经过过滤。
 
 use crate::{client, Upstream};
 use axum::http::StatusCode;
 use kxed_core::testing::PluginHarness;
 use kxed_core::{AppCtx, AppErr, CallFailure, FailureClass};
 use kxed_plugin_http_client::{
-    AppCtxHttp, FakeResponse, HttpClient, HttpClientPlugin, HttpFake, Method, OutboundErr,
+    AppCtxHttp, FakeResponse, HttpClient, HttpClientError, HttpClientPlugin, HttpFake, Method,
 };
 use std::time::Duration;
 
@@ -17,15 +17,15 @@ fn by_name(upstream: &Upstream, path: &str) -> String {
     upstream.url(path).replace("127.0.0.1", "localhost")
 }
 
-fn assert_rejected(error: OutboundErr) {
+fn assert_rejected(error: HttpClientError) {
     assert!(
-        matches!(error, OutboundErr::PrivateTarget { .. }),
+        matches!(error, HttpClientError::PrivateTarget { .. }),
         "{error}"
     );
-    assert_refused(error, 422, "outbound_private_target");
+    assert_refused(error, 422, "http_client_private_target");
 }
 
-fn assert_refused(error: OutboundErr, status: u16, code: &str) {
+fn assert_refused(error: HttpClientError, status: u16, code: &str) {
     assert_eq!(error.class(), FailureClass::Settled);
     assert!(!error.may_have_executed());
     let app = AppErr::from(error);
@@ -90,10 +90,10 @@ async fn the_setting_filters_every_request_and_answers_apart_from_an_explicit_ca
     for url in [by_name(&upstream, "/admin"), upstream.url("/admin")] {
         let error = http.get(&url).send().await.unwrap_err();
         assert!(
-            matches!(error, OutboundErr::PrivateUpstream { .. }),
+            matches!(error, HttpClientError::PrivateUpstream { .. }),
             "{error}"
         );
-        assert_refused(error, 500, "outbound_private_upstream");
+        assert_refused(error, 500, "http_client_private_upstream");
         let error = http
             .only_public_targets()
             .get(&url)

@@ -8,21 +8,21 @@ use http_body_util::BodyExt;
 use kxed_core::testing::PluginHarness;
 use kxed_core::{AppCtx, AppErr};
 use kxed_plugin_object_store::object_store::path::Path;
-use kxed_plugin_object_store::{AppCtxObjectStore, ObjectStorePlugin, ObjectStores};
+use kxed_plugin_object_store::{AppCtxObjectStore, ObjectStoreClient, ObjectStorePlugin};
 use std::time::Duration;
 use tower::ServiceExt;
 
 async fn read(ctx: AppCtx, Key(key): Key<String>) -> Result<Bytes, AppErr> {
-    Ok(ctx.object_stores()?.get(&Path::from(key)).await?)
+    Ok(ctx.object_store()?.get(&Path::from(key)).await?)
 }
 
 async fn write(ctx: AppCtx, Key(key): Key<String>, body: Bytes) -> Result<StatusCode, AppErr> {
-    ctx.object_stores()?.put(&Path::from(key), body).await?;
+    ctx.object_store()?.put(&Path::from(key), body).await?;
     Ok(StatusCode::CREATED)
 }
 
 async fn remove(ctx: AppCtx, Key(key): Key<String>) -> Result<StatusCode, AppErr> {
-    ctx.object_stores()?.delete(&Path::from(key)).await?;
+    ctx.object_store()?.delete(&Path::from(key)).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -63,7 +63,7 @@ async fn handlers_put_get_and_delete_objects_through_the_app_context() {
 
 #[tokio::test]
 async fn a_stalled_store_answers_503_once_the_timeout_expires() {
-    let plugin = ObjectStorePlugin::stores(stalled_reads(Duration::from_millis(100)));
+    let plugin = ObjectStorePlugin::with_stores(stalled_reads(Duration::from_millis(100)));
     let mut running = PluginHarness::new()
         .plugin(plugin)
         .boot_http(router(), None)
@@ -79,7 +79,7 @@ async fn a_stalled_store_answers_503_once_the_timeout_expires() {
         )
     );
     let error = running
-        .state::<ObjectStores>()
+        .state::<ObjectStoreClient>()
         .unwrap()
         .get(&Path::from("report.txt"))
         .await
@@ -114,7 +114,7 @@ async fn the_memory_store_boots_without_s3_settings_and_cannot_sign_urls() {
         .boot()
         .await
         .unwrap();
-    let stores = running.state::<ObjectStores>().unwrap();
+    let stores = running.state::<ObjectStoreClient>().unwrap();
     let path = Path::from("drafts/a.txt");
     stores
         .put(&path, Bytes::from_static(b"draft"))
@@ -141,7 +141,7 @@ async fn the_memory_store_boots_without_s3_settings_and_cannot_sign_urls() {
 
 #[tokio::test]
 async fn exists_and_list_see_only_objects_under_the_prefix() {
-    let stores = ObjectStores::memory();
+    let stores = ObjectStoreClient::memory();
     for key in ["reports/2026/a.csv", "reports/2026/b.csv", "reportsx/c.csv"] {
         stores.put(&Path::from(key), "x").await.unwrap();
     }
@@ -177,11 +177,11 @@ async fn exists_reports_a_stalled_store_as_an_error_not_as_missing() {
 
 #[test]
 fn injected_stores_have_no_signer_and_keep_their_timeout() {
-    let stores = ObjectStores::new(std::sync::Arc::new(
+    let stores = ObjectStoreClient::new(std::sync::Arc::new(
         kxed_plugin_object_store::object_store::memory::InMemory::new(),
     ))
     .with_timeout(Duration::from_secs(3));
     assert!(stores.signer().is_none());
     assert_eq!(stores.timeout(), Duration::from_secs(3));
-    let _ = ObjectStorePlugin::stores(stores);
+    let _ = ObjectStorePlugin::with_stores(stores);
 }

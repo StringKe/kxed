@@ -210,7 +210,7 @@ async fn replayed_dead_letters_are_delivered_again_under_the_same_notification_i
 
     let failed = relay.run_once(&state).await.unwrap();
     assert_eq!((failed.claimed, failed.dead_lettered), (1, 1));
-    let replay = store.replay_dead_letters(None, MAX_REPLAY_ROWS).await;
+    let replay = store.replay_dead_letters(None, None, MAX_REPLAY_ROWS).await;
     assert_eq!(
         (replay.replayed, replay.next, replay.error),
         (1, None, None)

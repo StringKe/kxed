@@ -28,7 +28,7 @@ fn defaults_lease_thirty_seconds_and_poll_twice_a_second() {
         (100, 10),
         "{config:?}"
     );
-    assert_eq!(config.lease, Duration::from_secs(30));
+    assert_eq!(config.lease_duration, Duration::from_secs(30));
     assert_eq!(config.poll_interval, Duration::from_millis(500));
     assert_eq!(config.max_backoff, Duration::from_secs(60));
     assert_eq!(
@@ -37,21 +37,25 @@ fn defaults_lease_thirty_seconds_and_poll_twice_a_second() {
     );
 }
 
-/// `.env` 的 `KXED__NOTIFY__LEASE` 覆盖 `config/notify.toml`，文件里的其他键保留。
+/// `.env` 的 `KXED__NOTIFY__LEASE_DURATION` 覆盖 `config/notify.toml`，文件里的其他键保留。
 #[test]
 fn environment_values_override_the_file_and_defaults() {
     let root = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(root.path().join("config")).unwrap();
     std::fs::write(
         root.path().join("config/notify.toml"),
-        "batch_size = 20\nlease = \"45s\"\n",
+        "batch_size = 20\nlease_duration = \"45s\"\n",
     )
     .unwrap();
-    std::fs::write(root.path().join(".env"), "KXED__NOTIFY__LEASE=50s\n").unwrap();
+    std::fs::write(
+        root.path().join(".env"),
+        "KXED__NOTIFY__LEASE_DURATION=50s\n",
+    )
+    .unwrap();
     let loader = || ConfigLoader::testing().root(root.path()).read_files(true);
     let file = loader().load().unwrap().config::<NotifyConfig>().unwrap();
     assert_eq!(
-        (file.batch_size, file.lease, file.max_attempts),
+        (file.batch_size, file.lease_duration, file.max_attempts),
         (20, Duration::from_secs(45), 10)
     );
     let env = loader()
@@ -60,7 +64,10 @@ fn environment_values_override_the_file_and_defaults() {
         .unwrap()
         .config::<NotifyConfig>()
         .unwrap();
-    assert_eq!((env.batch_size, env.lease), (20, Duration::from_secs(50)));
+    assert_eq!(
+        (env.batch_size, env.lease_duration),
+        (20, Duration::from_secs(50))
+    );
 }
 
 #[test]
@@ -72,13 +79,13 @@ fn misspelled_keys_and_out_of_range_values_are_rejected() {
         ("notify.batch_size", 1_001.into()),
         ("notify.max_attempts", 0.into()),
         ("notify.max_attempts", 1_001.into()),
-        ("notify.lease", "999ms".into()),
-        ("notify.lease", "3601s".into()),
-        ("notify.lease", 30_000.into()),
+        ("notify.lease_duration", "999ms".into()),
+        ("notify.lease_duration", "3601s".into()),
+        ("notify.lease_duration", 30_000.into()),
         ("notify.poll_interval", "5ms".into()),
         ("notify.poll_interval", "61s".into()),
         ("notify.max_backoff", "1ms".into()),
-        ("notify.lease_ms", 30_000.into()),
+        ("notify.lease_duration_ms", 30_000.into()),
         ("notify.batchsize", 10.into()),
         ("notify.enabled", true.into()),
     ];
@@ -87,7 +94,7 @@ fn misspelled_keys_and_out_of_range_values_are_rejected() {
         assert!(error.contains("notify"), "{path}: {error}");
     }
     let equal = section(&[
-        ("notify.lease", "2s".into()),
+        ("notify.lease_duration", "2s".into()),
         ("notify.poll_interval", "2s".into()),
         ("notify.max_backoff", "2s".into()),
     ])
@@ -97,7 +104,7 @@ fn misspelled_keys_and_out_of_range_values_are_rejected() {
     let upper = section(&[
         ("notify.batch_size", 1_000.into()),
         ("notify.max_attempts", 1_000.into()),
-        ("notify.lease", "1h".into()),
+        ("notify.lease_duration", "1h".into()),
         ("notify.max_backoff", "1h".into()),
         ("notify.dead_letter_retention", "365d".into()),
     ])
@@ -107,7 +114,7 @@ fn misspelled_keys_and_out_of_range_values_are_rejected() {
         upper.dead_letter_retention,
         Duration::from_secs(365 * 86_400)
     );
-    assert_eq!(upper.lease, Duration::from_secs(3_600));
+    assert_eq!(upper.lease_duration, Duration::from_secs(3_600));
 }
 
 /// 同一份越界配置，预检与启动必须给出同一结论、同一类别。

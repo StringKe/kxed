@@ -5,7 +5,7 @@ use axum::http::StatusCode;
 use axum::Router;
 use kxed_core::testing::{PluginHarness, RunningPluginHarness, EVENT_LIMIT};
 use kxed_core::{AppCtx, AppErr, CallFailure, FailureClass, RequestContext};
-use kxed_plugin_http_client::{AppCtxHttp, HttpClientPlugin, OutboundErr};
+use kxed_plugin_http_client::{AppCtxHttp, HttpClientError, HttpClientPlugin};
 use std::time::{Duration, Instant};
 
 const REMAINING: Duration = Duration::from_millis(200);
@@ -43,7 +43,7 @@ async fn a_spent_deadline_sends_nothing_and_maps_to_503() {
         .await
         .unwrap_err();
     assert!(
-        matches!(error, OutboundErr::DeadlineExceeded { .. }),
+        matches!(error, HttpClientError::DeadlineExceeded { .. }),
         "{error}"
     );
     assert_eq!(upstream.hits(), 0);
@@ -51,7 +51,7 @@ async fn a_spent_deadline_sends_nothing_and_maps_to_503() {
     let app = AppErr::from(error);
     assert_eq!(
         (app.status().as_u16(), app.code()),
-        (503, Some("outbound_deadline_exceeded"))
+        (503, Some("http_client_deadline_exceeded"))
     );
     running.shutdown().await.unwrap();
 }
@@ -70,7 +70,7 @@ async fn the_remaining_time_bounds_an_attempt_below_the_configured_timeout() {
         .await
         .expect("the remaining request time ends the call long before http_client.timeout")
         .unwrap_err();
-    assert!(matches!(error, OutboundErr::Timeout { .. }), "{error}");
+    assert!(matches!(error, HttpClientError::Timeout { .. }), "{error}");
     running.shutdown().await.unwrap();
 }
 
@@ -124,7 +124,7 @@ async fn a_deadline_without_a_request_bounds_the_call_too() {
         .await
         .unwrap_err();
     assert!(
-        matches!(error, OutboundErr::DeadlineExceeded { .. }),
+        matches!(error, HttpClientError::DeadlineExceeded { .. }),
         "{error}"
     );
     assert_eq!(upstream.hits(), 0);

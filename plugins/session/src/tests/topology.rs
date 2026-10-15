@@ -1,4 +1,6 @@
-use crate::{MokaStore, SessionConfig, SessionPlugin, SessionStoreLocality, SessionStoreScope};
+use crate::{
+    MemorySessionStore, SessionConfig, SessionPlugin, SessionStoreLocality, SessionStoreScope,
+};
 use kxed_core::testing::PluginHarness;
 use kxed_core::{ConfigLoader, ProcessLocalSurface, ProcessTopology};
 
@@ -80,13 +82,13 @@ fn the_reported_surface_follows_the_session_backend() {
     let uses = SessionPlugin::new().process_local_surfaces(&probe).unwrap();
     assert_eq!(uses.len(), 1);
     assert_eq!(uses[0].surface, ProcessLocalSurface::Session);
-    let caller = SessionPlugin::backend(MokaStore::new(16, 16));
+    let caller = SessionPlugin::backend(MemorySessionStore::new(16, 16));
     assert!(caller.process_local_surfaces(&probe).unwrap().is_empty());
     let missing = ProcessLocalProbe::new(config("redis"), Vec::new());
     assert!(SessionPlugin::new()
         .process_local_surfaces(&missing)
         .is_err());
-    #[cfg(feature = "redis")]
+    #[cfg(feature = "storage-redis")]
     {
         let registered = vec![kxed_core::plugin::PluginId::of::<
             kxed_plugin_redis::RedisPlugin,
@@ -125,7 +127,7 @@ async fn a_member_joining_after_start_degrades_without_failing() {
 #[tokio::test]
 async fn a_caller_supplied_store_is_never_reported_as_degraded() {
     let scope = boot_scope(
-        SessionPlugin::backend(MokaStore::new(16, 16)),
+        SessionPlugin::backend(MemorySessionStore::new(16, 16)),
         ProcessTopology::cluster(),
         false,
     )

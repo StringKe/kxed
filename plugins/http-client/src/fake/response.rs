@@ -1,4 +1,4 @@
-use crate::{HttpResponse, OutboundErr};
+use crate::{HttpClientError, HttpResponse};
 use bytes::Bytes;
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue, CONTENT_TYPE};
 use reqwest::StatusCode;
@@ -50,14 +50,14 @@ impl FakeResponse {
         Self::reply(StatusCode::OK, headers, Bytes::from(body))
     }
 
-    /// 建连失败，请求没有发出：[`OutboundErr::Connect`]。
+    /// 建连失败，请求没有发出：[`HttpClientError::Connect`]。
     pub fn connect_failure() -> Self {
         Self {
             outcome: Outcome::Connect,
         }
     }
 
-    /// 发出后没有回音：[`OutboundErr::Timeout`]。
+    /// 发出后没有回音：[`HttpClientError::Timeout`]。
     pub fn timeout() -> Self {
         Self {
             outcome: Outcome::Timeout,
@@ -97,7 +97,7 @@ impl FakeResponse {
         }
     }
 
-    pub(crate) fn into_outcome(self, target: &str) -> Result<HttpResponse, OutboundErr> {
+    pub(crate) fn into_outcome(self, target: &str) -> Result<HttpResponse, HttpClientError> {
         let target = target.to_owned();
         match self.outcome {
             Outcome::Reply {
@@ -105,8 +105,8 @@ impl FakeResponse {
                 headers,
                 body,
             } => Ok(HttpResponse::new(status, headers, body, &target)),
-            Outcome::Connect => Err(OutboundErr::Connect { target }),
-            Outcome::Timeout => Err(OutboundErr::Timeout { target }),
+            Outcome::Connect => Err(HttpClientError::Connect { target }),
+            Outcome::Timeout => Err(HttpClientError::Timeout { target }),
         }
     }
 }

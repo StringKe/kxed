@@ -11,7 +11,7 @@ use kxed_core::testing::PluginHarness;
 use kxed_core::{ConfigLoader, ProcessLocalSurface, ProcessTopology, SecretString, WsRoutes};
 use kxed_plugin_auth::{AuthGuards, PasswordVerifier, PasswordVerifyError};
 use kxed_plugin_seaorm::SeaOrmPlugin;
-use kxed_plugin_session::SessionStoreHandle;
+use kxed_plugin_session::SessionReader;
 use std::sync::{Arc, Mutex};
 use tokio::sync::Notify;
 
@@ -48,7 +48,7 @@ impl Plugin for Dependent {
         let round = available(
             "start",
             ctx.require_state::<AuthGuards>().is_ok(),
-            ctx.require_state::<SessionStoreHandle>().is_ok(),
+            ctx.require_state::<SessionReader>().is_ok(),
         );
         self.seen.lock().unwrap().push(round);
         match &self.started {
@@ -85,7 +85,7 @@ impl Dependent {
         let round = available(
             round,
             ctx.require_state::<AuthGuards>().is_ok(),
-            ctx.require_state::<SessionStoreHandle>().is_ok(),
+            ctx.require_state::<SessionReader>().is_ok(),
         );
         self.seen.lock().unwrap().push(round);
     }
@@ -179,7 +179,7 @@ async fn a_cancelled_boot_closes_the_embedded_auth_password_check() {
     }
     let state = manager.app_state();
     let verifier = state.require::<PasswordVerifier>().unwrap();
-    assert!(state.require::<SessionStoreHandle>().is_ok());
+    assert!(state.require::<SessionReader>().is_ok());
 
     manager.shutdown().await.unwrap();
     assert_eq!(manager.lifecycle().phase(), LifecyclePhase::Stopped);

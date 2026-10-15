@@ -26,8 +26,8 @@ fn secret(byte: u8, len: usize) -> String {
 }
 
 fn stores(store: Arc<dyn ObjectStore>) -> kxed_plugin_object_store::ObjectStorePlugin {
-    let stores = kxed_plugin_object_store::ObjectStores::new(store);
-    kxed_plugin_object_store::ObjectStorePlugin::stores(stores)
+    let stores = kxed_plugin_object_store::ObjectStoreClient::new(store);
+    kxed_plugin_object_store::ObjectStorePlugin::with_stores(stores)
 }
 
 fn in_memory_stores() -> kxed_plugin_object_store::ObjectStorePlugin {

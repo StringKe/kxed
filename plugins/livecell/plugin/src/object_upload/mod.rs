@@ -52,11 +52,11 @@ pub(crate) fn check(probe: &ProcessLocalProbe) -> PluginResult {
     Ok(())
 }
 
-/// `ObjectStores` 由 `ObjectStorePlugin` 在 start 时提供，声明的 capability 依赖保证它先 start。
+/// `ObjectStoreClient` 由 `ObjectStorePlugin` 在 start 时提供，声明的 capability 依赖保证它先 start。
 pub(crate) fn install(ctx: &PluginRun, runtime: &kxed_livecell::LivecellRuntime) -> PluginResult {
     let settings = ctx.config::<ObjectStoreUploadSettings>()?;
     let key = settings.token_key(&*ctx.config::<AppConfig>()?)?;
-    let stores = ctx.require_state::<kxed_plugin_object_store::ObjectStores>()?;
+    let stores = ctx.require_state::<kxed_plugin_object_store::ObjectStoreClient>()?;
     let mut uploads = ObjectStoreUploads::new(stores.store().clone(), &settings.prefix, key)?
         .with_timeout(settings.timeout);
     if let Some(signer) = stores.signer() {

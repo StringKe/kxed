@@ -4,7 +4,7 @@ use kxed_core::plugin::{PluginError, PluginPhase};
 use kxed_plugin_redis::fred::prelude::{Builder, ClientLike, Config, ReconnectPolicy};
 
 const SLOW_SERVER: [(&str, &str); 2] = [
-    ("redis.connection_timeout", "30s"),
+    ("redis.connect_timeout", "30s"),
     ("redis.command_timeout", "30s"),
 ];
 

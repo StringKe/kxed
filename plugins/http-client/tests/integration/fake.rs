@@ -3,7 +3,7 @@
 use crate::Upstream;
 use axum::http::StatusCode;
 use kxed_core::{AppErr, CallFailure, FailureClass};
-use kxed_plugin_http_client::{FakeResponse, HttpClient, HttpFake, Method, OutboundErr};
+use kxed_plugin_http_client::{FakeResponse, HttpClient, HttpClientError, HttpFake, Method};
 use serde_json::{json, Value};
 
 #[tokio::test]
@@ -74,7 +74,7 @@ async fn the_first_matching_route_wins_and_the_method_must_match() {
         .send()
         .await
         .unwrap_err();
-    assert!(matches!(error, OutboundErr::Stray { .. }), "{error}");
+    assert!(matches!(error, HttpClientError::Stray { .. }), "{error}");
 }
 
 #[tokio::test]
@@ -92,7 +92,7 @@ async fn a_stray_request_fails_settled_with_500_and_is_still_recorded() {
     let app = AppErr::from(error);
     assert_eq!(
         (app.status().as_u16(), app.code()),
-        (500, Some("outbound_stray_request"))
+        (500, Some("http_client_stray_request"))
     );
     fake.assert_sent(|sent| sent.is(Method::GET, "https://unlisted.example.com/v1"));
 }
@@ -136,7 +136,7 @@ async fn a_faked_status_is_classified_like_a_real_one() {
     let rejected = AppErr::from(rejected);
     assert_eq!(
         (rejected.status(), rejected.code()),
-        (StatusCode::BAD_GATEWAY, Some("outbound_rejected"))
+        (StatusCode::BAD_GATEWAY, Some("http_client_rejected"))
     );
     let busy = http
         .get("https://api.example.com/orders/7")

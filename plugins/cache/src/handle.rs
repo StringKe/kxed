@@ -153,7 +153,7 @@ impl Cache {
         }
     }
 
-    /// Redis 后端对其他进程的可见延迟上界是 `cache.redis.generation_refresh`。
+    /// Redis 后端对其他进程的可见延迟上界是 `cache.redis.generation_refresh_interval`。
     pub async fn invalidate_all(&self) -> Result<(), CacheError> {
         match &self.backend {
             Backend::Local(local) => {

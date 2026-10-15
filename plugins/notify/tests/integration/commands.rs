@@ -1,4 +1,4 @@
-//! 四条运维命令：`notify status` 看积压与死信，`notify dead list` 按 id 分页，`notify dead retry` 放回 outbox，
+//! 四条运维命令：`notify status` 看积压与死信，`notify dead list` 按 id 分页，`notify dead retry` 按 id 或 `--all` 放回 outbox，
 //! `notify dead purge` 删除死信。
 
 use crate::support::{manual, manual_with, serving, FakePush, Paid, Reply};
@@ -80,10 +80,20 @@ async fn status_lists_dead_letters_in_pages_and_retry_requeues_them() {
     let none = run(&ctx, &list, &other).await.unwrap().to_json();
     assert_eq!(none, json!({ "items": [], "next": null }));
 
-    let retried = run(&ctx, &["notify", "dead", "retry"], &ParsedArgs::new()).await;
-    let retried = retried.unwrap();
+    let retry = ["notify", "dead", "retry"];
+    let mut chosen = ParsedArgs::new();
+    chosen.push("ids", next.as_str()).push("ids", "999999");
+    let one = run(&ctx, &retry, &chosen).await.unwrap();
+    assert_eq!(one.to_json(), json!({ "retried": 1, "next": null }));
+    let mut other = args(&[("channel", "sms")]);
+    other.set_flag("all");
+    let none = run(&ctx, &retry, &other).await.unwrap();
+    assert_eq!(none.to_json(), json!({ "retried": 0, "next": null }));
+    let mut every = ParsedArgs::new();
+    every.set_flag("all");
+    let retried = run(&ctx, &retry, &every).await.unwrap();
     assert!(!retried.is_failed());
-    assert_eq!(retried.to_json(), json!({ "replayed": 3, "next": null }));
+    assert_eq!(retried.to_json(), json!({ "retried": 2, "next": null }));
     let emptied = run(&ctx, &list, &args(&[("limit", "2")])).await.unwrap();
     assert_eq!(emptied.to_json(), json!({ "items": [], "next": null }));
     let requeued = status(&ctx).await;
@@ -147,7 +157,7 @@ async fn an_in_memory_database_refuses_the_notify_commands() {
     let paths: [(&[&str], ParsedArgs); 4] = [
         (&["notify", "status"], ParsedArgs::new()),
         (&["notify", "dead", "list"], args(&[("limit", "2")])),
-        (&["notify", "dead", "retry"], ParsedArgs::new()),
+        (&["notify", "dead", "retry"], args(&[("ids", "1")])),
         (&["notify", "dead", "purge"], args(&[("ids", "1")])),
     ];
     for (path, parsed) in paths {

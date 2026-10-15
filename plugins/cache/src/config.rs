@@ -41,7 +41,7 @@ pub struct CacheRedisConfig {
     pub max_value_bytes: u64,
     /// 其他进程 `invalidate_all` 在本进程可见的最长延迟。
     #[serde(with = "humantime_serde")]
-    pub generation_refresh: Duration,
+    pub generation_refresh_interval: Duration,
 }
 
 kxed_core::config_section!(
@@ -63,7 +63,7 @@ impl ConfigSection for CacheConfig {
             "redis": {
                 "prefix": "default",
                 "max_value_bytes": 1_048_576,
-                "generation_refresh": "1s"
+                "generation_refresh_interval": "1s"
             }
         })
     }
@@ -112,8 +112,8 @@ impl CacheRedisConfig {
         )?;
         ConfigError::ensure_duration_range(
             CacheConfig::NAMESPACE,
-            "redis.generation_refresh",
-            self.generation_refresh,
+            "redis.generation_refresh_interval",
+            self.generation_refresh_interval,
             MIN_GENERATION_REFRESH,
             MAX_GENERATION_REFRESH,
         )

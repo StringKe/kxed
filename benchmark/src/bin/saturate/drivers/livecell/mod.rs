@@ -59,7 +59,7 @@ fn behind_trusted_proxy() -> Result<ConfigLoader, String> {
         ("tasks.storage.url", "sqlite::memory:"),
         ("security.trusted_proxy.policy", "forwarded_headers"),
         ("security.trusted_proxy.rate_key_buckets", "65536"),
-        ("security.body_limit_bytes", "67108864"),
+        ("security.max_body_bytes", "67108864"),
     ] {
         loader = loader
             .with_override(path, value)

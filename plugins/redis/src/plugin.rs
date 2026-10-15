@@ -124,7 +124,7 @@ impl Plugin for RedisPlugin {
             stop: ctx.stop_token(),
             interval: config.health_check_interval,
             probe_timeout: config.health_check_timeout,
-            gate: HealthGate::new(config.health_failure_threshold),
+            gate: HealthGate::new(config.health_check_failure_threshold),
         };
         ctx.spawn("redis-health", watch.run())
     }

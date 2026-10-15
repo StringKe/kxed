@@ -43,7 +43,7 @@ fn upstream_failures_map_to_their_failure_class() {
             .get_json("/rates/usd")
             .await
             .assert_status(503)
-            .assert_error_code("outbound_unavailable");
+            .assert_error_code("http_client_unavailable");
         running.shutdown().await.unwrap();
     });
     busy.assert_sent_count(3);
@@ -55,7 +55,7 @@ fn upstream_failures_map_to_their_failure_class() {
             .get_json("/rates/usd")
             .await
             .assert_status(502)
-            .assert_error_code("outbound_rejected");
+            .assert_error_code("http_client_rejected");
         running.shutdown().await.unwrap();
     });
     gone.assert_sent_count(1);

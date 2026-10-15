@@ -2,7 +2,7 @@ use super::cookie_store_broken;
 use crate::stateful::store::timed::in_background;
 use crate::stateful::{now, AuthSessions, AuthStore, RevokeScope, SharedAuthStore};
 use kxed_plugin_session::tower_sessions::session::Id;
-use kxed_plugin_session::SessionStoreHandle;
+use kxed_plugin_session::SessionReader;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::Semaphore;
@@ -67,12 +67,7 @@ impl AuthSessions {
         }
     }
 
-    async fn retire(
-        &self,
-        store: &SessionStoreHandle,
-        previous: Id,
-        stranded: Vec<Stranded>,
-    ) -> bool {
+    async fn retire(&self, store: &SessionReader, previous: Id, stranded: Vec<Stranded>) -> bool {
         let attempts = self.attempts(store, previous, stranded);
         tokio::time::timeout_at(Instant::now() + WINDOW, attempts)
             .await
@@ -81,7 +76,7 @@ impl AuthSessions {
 
     async fn attempts(
         &self,
-        store: &SessionStoreHandle,
+        store: &SessionReader,
         previous: Id,
         mut stranded: Vec<Stranded>,
     ) -> bool {

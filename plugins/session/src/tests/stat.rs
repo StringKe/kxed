@@ -1,4 +1,6 @@
-use crate::{MokaStore, SessionBackend, SessionClass, SessionKey, SessionPlugin, StoredRecord};
+use crate::{
+    MemorySessionStore, SessionBackend, SessionClass, SessionKey, SessionPlugin, StoredRecord,
+};
 use kxed_core::command::{command_decls, Output, ParsedArgs};
 use kxed_core::testing::PluginHarness;
 use kxed_core::{AppCtx, AppErr, StatusCode};
@@ -24,7 +26,7 @@ fn stored(class: SessionClass) -> StoredRecord {
 
 #[tokio::test]
 async fn moka_counts_both_pools_without_deleted_records() {
-    let store = MokaStore::new(8, 8);
+    let store = MemorySessionStore::new(8, 8);
     let key = || SessionKey::of(&Id::default());
     let deleted = key();
     assert!(store
@@ -62,14 +64,14 @@ async fn session_stat_refuses_a_process_local_store() {
 #[tokio::test]
 async fn session_stat_reports_the_backend_of_a_caller_defined_store() {
     let mut running = PluginHarness::new()
-        .plugin(SessionPlugin::backend(MokaStore::new(8, 8)))
+        .plugin(SessionPlugin::backend(MemorySessionStore::new(8, 8)))
         .boot()
         .await
         .unwrap();
     let output = session_stat(running.app()).await.unwrap();
     assert_eq!(
         output.to_json(),
-        serde_json::json!({"backend": "MokaStore", "sessions": 0})
+        serde_json::json!({"backend": "MemorySessionStore", "sessions": 0})
     );
     running.shutdown().await.unwrap();
 }

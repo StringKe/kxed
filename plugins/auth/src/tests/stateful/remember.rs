@@ -5,7 +5,9 @@ use super::AccountVersion;
 use crate::{AuthError, AuthPlugin, AuthPrincipal, AuthSessions, LoginOptions, MemoryAuthStore};
 use kxed_core::ConfigLoader;
 use kxed_plugin_session::tower_sessions::Expiry;
-use kxed_plugin_session::{MokaStore, Session, SessionPlugin, SessionRecords, PERSIST_UNTIL_KEY};
+use kxed_plugin_session::{
+    MemorySessionStore, Session, SessionPlugin, SessionRecords, PERSIST_UNTIL_KEY,
+};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
@@ -24,7 +26,7 @@ fn alice(stamp: usize) -> AuthPrincipal {
 
 #[tokio::test]
 async fn a_remembered_login_outlives_the_session_lifetime_until_revoked_or_restamped() {
-    let cookies = MokaStore::new(16, 16);
+    let cookies = MemorySessionStore::new(16, 16);
     let accounts = Arc::new(AccountVersion::default());
     let mut running = super::harness()
         .plugin(SessionPlugin::backend(cookies.clone()))
@@ -75,7 +77,7 @@ async fn a_remembered_login_outlives_the_session_lifetime_until_revoked_or_resta
 
 #[tokio::test]
 async fn plain_logins_keep_the_session_lifetime_and_tokens_refuse_remember() {
-    let cookies = MokaStore::new(16, 16);
+    let cookies = MemorySessionStore::new(16, 16);
     let mut running = super::harness()
         .plugin(SessionPlugin::backend(cookies.clone()))
         .plugin(

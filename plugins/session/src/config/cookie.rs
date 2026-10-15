@@ -31,23 +31,23 @@ pub enum SameSiteConfig {
     None,
 }
 
-/// `key_base64` 不写时从 `app.key` 派生并随 `app.previous_keys` 轮换；写了就只用它，
-/// 这时轮换前的旧 key 写进 `previous_keys_base64`，只用于验证。
+/// `key` 不写时从 `app.key` 派生并随 `app.previous_keys` 轮换；写了就只用它，
+/// 这时轮换前的旧 key 写进 `previous_keys`，只用于验证。
 #[derive(Deserialize)]
 #[serde(tag = "mode", deny_unknown_fields, rename_all = "snake_case")]
 pub enum CookieProtection {
     Plaintext,
     Signed {
         #[serde(default)]
-        key_base64: Option<SecretString>,
+        key: Option<SecretString>,
         #[serde(default)]
-        previous_keys_base64: Vec<SecretString>,
+        previous_keys: Vec<SecretString>,
     },
     Private {
         #[serde(default)]
-        key_base64: Option<SecretString>,
+        key: Option<SecretString>,
         #[serde(default)]
-        previous_keys_base64: Vec<SecretString>,
+        previous_keys: Vec<SecretString>,
     },
 }
 
@@ -56,14 +56,8 @@ impl CookieProtection {
     pub(crate) fn keys(&self) -> Option<(bool, Option<&SecretString>, &[SecretString])> {
         match self {
             Self::Plaintext => None,
-            Self::Signed {
-                key_base64,
-                previous_keys_base64,
-            } => Some((false, key_base64.as_ref(), previous_keys_base64)),
-            Self::Private {
-                key_base64,
-                previous_keys_base64,
-            } => Some((true, key_base64.as_ref(), previous_keys_base64)),
+            Self::Signed { key, previous_keys } => Some((false, key.as_ref(), previous_keys)),
+            Self::Private { key, previous_keys } => Some((true, key.as_ref(), previous_keys)),
         }
     }
 }
@@ -92,12 +86,12 @@ impl SessionCookieConfig {
         };
         if key.is_none() && !previous.is_empty() {
             return Err(section_error(
-                "cookie.protection.previous_keys_base64 requires cookie.protection.key_base64; keys derived from app.key rotate with app.previous_keys",
+                "cookie.protection.previous_keys requires cookie.protection.key; keys derived from app.key rotate with app.previous_keys",
             ));
         }
         if previous.len() > MAX_PREVIOUS_KEYS {
             return Err(section_error(
-                "cookie.protection.previous_keys_base64 exceeds 8 keys",
+                "cookie.protection.previous_keys exceeds 8 keys",
             ));
         }
         for secret in key.into_iter().chain(previous) {

@@ -136,7 +136,7 @@ PostgreSQL 命名卷在容器重建后保留数据。Redis 使用 tmpfs，重建
 
 应用容器里已读入的 HTTP 请求体合计受 `server.http.max_in_flight_body_bytes` 约束，默认 64MiB，在 `512m` 里与其他预算一起按 [Kubernetes 部署的内存公式](../k8s/README.md#内存上限) 计算。调大 `server.http.max_body_bytes` 接收上传时按「并发上传数 × `max_body_bytes`」设置这项预算，并同步调大 `mem_limit`。
 
-`redis` 用 `--maxmemory 256mb --maxmemory-policy noeviction`。256 MiB 与 Session memory store 的门禁 `(memory.max_capacity + memory.anonymous_max_capacity) * session.max_record_bytes <= 268435456` 同量级，是 Session 与 Cache 数据集的示例上限。`noeviction` 使写满后的写入返回 `OOM` 错误而不是静默淘汰已登录 Session；Session 层把它作为 backend 错误处理，请求得到带 `Retry-After: 1` 的 `503`，`kxed_session_backend_errors_total` 增长。按实际 Session 数、`session.max_record_bytes` 与 Cache 规模调整 `maxmemory`，并保持 `mem_limit` 至少比它大 25% 再加上 tmpfs。容器超过 `mem_limit` 会被 OOM 杀掉，`restart: unless-stopped` 随后重启它。
+`redis` 用 `--maxmemory 256mb --maxmemory-policy noeviction`。256 MiB 与 Session memory store 的门禁 `(memory.max_entries + memory.max_anonymous_entries) * session.max_record_bytes <= 268435456` 同量级，是 Session 与 Cache 数据集的示例上限。`noeviction` 使写满后的写入返回 `OOM` 错误而不是静默淘汰已登录 Session；Session 层把它作为 backend 错误处理，请求得到带 `Retry-After: 1` 的 `503`，`kxed_session_backend_errors_total` 增长。按实际 Session 数、`session.max_record_bytes` 与 Cache 规模调整 `maxmemory`，并保持 `mem_limit` 至少比它大 25% 再加上 tmpfs。容器超过 `mem_limit` 会被 OOM 杀掉，`restart: unless-stopped` 随后重启它。
 
 ## Security 和退出
 

@@ -25,7 +25,7 @@ fn an_engine_timeout_at_or_above_the_round_budget_fails_closed() {
             Value::from("http://127.0.0.1:9200"),
         ),
         ("search.sync.enabled", Value::from(true)),
-        ("search.sync.lease", Value::from("10s")),
+        ("search.sync.lease_duration", Value::from("10s")),
     ];
     let with = |timeout: &str| {
         let mut overrides = base.to_vec();
@@ -35,7 +35,7 @@ fn an_engine_timeout_at_or_above_the_round_budget_fails_closed() {
     let error = with("7500ms")
         .map(|_| ())
         .expect_err("7500ms is not below 7500ms");
-    assert!(error.to_string().contains("sync.lease"), "{error}");
+    assert!(error.to_string().contains("sync.lease_duration"), "{error}");
     assert!(with("7499ms").is_ok());
 
     let disabled = [
@@ -44,7 +44,7 @@ fn an_engine_timeout_at_or_above_the_round_budget_fails_closed() {
             "search.elasticsearch.url",
             Value::from("http://127.0.0.1:9200"),
         ),
-        ("search.sync.lease", Value::from("1s")),
+        ("search.sync.lease_duration", Value::from("1s")),
     ];
     assert!(load(&disabled).is_ok(), "sync disabled needs no budget");
 }
@@ -68,9 +68,9 @@ fn meilisearch_counts_the_request_and_the_task_wait() {
     let error = load(&slow)
         .map(|_| ())
         .expect_err("10s + 15s exceeds 22.5s");
-    assert!(error.to_string().contains("sync.lease"), "{error}");
+    assert!(error.to_string().contains("sync.lease_duration"), "{error}");
 
-    slow.push(("search.sync.lease", Value::from("40s")));
+    slow.push(("search.sync.lease_duration", Value::from("40s")));
     assert_eq!(
         load(&slow).unwrap().meilisearch.task_timeout,
         Duration::from_secs(15)

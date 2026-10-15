@@ -1,7 +1,7 @@
 use super::support::{body, counter, record, request};
 use crate::{
-    clear_authenticated, is_authenticated, mark_authenticated, MokaStore, Session, SessionMetrics,
-    SessionPlugin, SessionRecords,
+    clear_authenticated, is_authenticated, mark_authenticated, MemorySessionStore, Session,
+    SessionMetrics, SessionPlugin, SessionRecords,
 };
 use axum::http::header::SET_COOKIE;
 use axum::response::Response;
@@ -46,8 +46,8 @@ async fn an_anonymous_flood_does_not_evict_authenticated_sessions() {
         .route("/login", get(login))
         .route("/whoami", get(whoami));
     let mut running = PluginHarness::new()
-        .config_override("session.memory.max_capacity", 4)
-        .config_override("session.memory.anonymous_max_capacity", 4)
+        .config_override("session.memory.max_entries", 4)
+        .config_override("session.memory.max_anonymous_entries", 4)
         .plugin(SessionPlugin::new())
         .boot_http(router, None)
         .await
@@ -107,7 +107,7 @@ async fn anonymous_records_expire_after_the_anonymous_ttl() {
 /// 标记随 session 数据保存；清除后同一 id 回到匿名池并重新受匿名上限约束。
 #[tokio::test]
 async fn the_mark_moves_a_record_between_pools() {
-    let backend = MokaStore::new(1, 1);
+    let backend = MemorySessionStore::new(1, 1);
     let store = Arc::new(SessionRecords::new(backend.clone()));
     let session = Session::new(None, store.clone(), None);
     session.insert("user", "alice").await.unwrap();

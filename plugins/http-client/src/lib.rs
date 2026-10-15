@@ -35,9 +35,9 @@ mod fake;
 mod plugin;
 
 pub use client::{HttpClient, HttpRequest, HttpResponse, MAX_RESPONSE_BYTES};
-pub use config::HttpClientSettings;
+pub use config::HttpClientConfig;
 pub use ctx::AppCtxHttp;
-pub use error::OutboundErr;
+pub use error::HttpClientError;
 #[cfg(feature = "testing")]
 #[cfg_attr(docsrs, doc(cfg(feature = "testing")))]
 pub use fake::{FakeResponse, HttpFake, RecordedRequest};

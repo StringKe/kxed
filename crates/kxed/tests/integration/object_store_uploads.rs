@@ -1,4 +1,4 @@
-//! facade 同开 `object-store` 与 `multipart`：prelude 引入 `FilePartStore`，handler 经 `ctx.object_stores()` 把上传的文件写进对象存储。
+//! facade 同开 `object-store` 与 `multipart`：prelude 引入 `FilePartStore`，handler 经 `ctx.object_store()` 把上传的文件写进对象存储。
 
 use crate::transport_limits::transport_config;
 use kxed::http::extract::{FileRule, FormPart, Multipart};
@@ -16,7 +16,7 @@ async fn start() -> kxed::app::Running {
                 "/avatars/{user}",
                 |ctx: AppCtx, Path(user): Path<String>, mut form: Multipart| async move {
                     let rule = FileRule::new().max_bytes(4096).mime(&["image/png"]);
-                    let stores = ctx.object_stores()?;
+                    let stores = ctx.object_store()?;
                     while let Some(part) = form.next_part(&rule).await? {
                         if let FormPart::File(file) = part {
                             let stored = file
@@ -32,7 +32,7 @@ async fn start() -> kxed::app::Running {
                 "/avatars/{user}",
                 |ctx: AppCtx, Path(user): Path<String>| async move {
                     let bytes = ctx
-                        .object_stores()?
+                        .object_store()?
                         .get(&ObjectPath::from(format!("avatars/{user}")))
                         .await?;
                     Ok::<_, AppErr>(bytes.to_vec())

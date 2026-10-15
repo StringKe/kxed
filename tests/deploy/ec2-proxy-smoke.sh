@@ -128,7 +128,7 @@ run_nginx() {
     --read-only \
     --volume /var/lib/kxed \
     --volume "$config_dir:/etc/kxed/config:ro" \
-    --env KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64 \
+    --env KXED__SESSION__COOKIE__PROTECTION__KEY \
     --cap-drop ALL \
     --security-opt no-new-privileges \
     --publish 127.0.0.1::80/tcp \
@@ -156,7 +156,7 @@ run_caddy() {
     --read-only \
     --volume /var/lib/kxed \
     --volume "$config_dir:/etc/kxed/config:ro" \
-    --env KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64 \
+    --env KXED__SESSION__COOKIE__PROTECTION__KEY \
     --cap-drop ALL \
     --security-opt no-new-privileges \
     --publish 127.0.0.1::80/tcp \
@@ -191,7 +191,7 @@ start_split_public() {
     --read-only \
     --volume /var/lib/kxed \
     --volume "$config_dir:/etc/kxed/config:ro" \
-    --env KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64 \
+    --env KXED__SESSION__COOKIE__PROTECTION__KEY \
     --cap-drop ALL \
     --security-opt no-new-privileges \
     --publish 127.0.0.1::80/tcp \
@@ -256,8 +256,8 @@ head -c 48 /dev/urandom | base64 | tr -d '\n' >"$jwt_key_file"
 printf '[jwt]\nsecret = "%s"\n' "$(cat "$jwt_key_file")" >"$auth_config"
 chmod -R a+rX "$config_dir"
 # 示例配置只在 local overlay 带 cookie 密钥；production 容器经环境收到本轮随机密钥，值不出现在 argv。
-KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64="$(head -c 64 /dev/urandom | base64 | tr -d '\n')"
-export KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64
+KXED__SESSION__COOKIE__PROTECTION__KEY="$(head -c 64 /dev/urandom | base64 | tr -d '\n')"
+export KXED__SESSION__COOKIE__PROTECTION__KEY
 
 run_nginx
 run_caddy

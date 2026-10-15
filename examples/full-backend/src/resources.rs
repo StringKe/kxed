@@ -1,6 +1,6 @@
 use kxed::plugins::cache::{CacheLocality, CachePlugin, CacheScope};
 use kxed::plugins::openapi::{routes, utoipa};
-use kxed::plugins::redis::{RedisPlugin, RedisPool};
+use kxed::plugins::redis::RedisPlugin;
 use kxed::plugins::seaorm::SeaOrmPlugin;
 use kxed::plugins::security::SecurityPlugin;
 use kxed::plugins::session::{Session, SessionPlugin};
@@ -59,9 +59,9 @@ pub(super) async fn status(session: Session, ctx: AppCtx) -> Result<Json<Resourc
         CacheLocality::ProcessLocal => "process_local",
         CacheLocality::Shared => "shared",
     };
-    let redis = match ctx.state::<RedisPool>() {
-        Some(_) => "ready",
-        None => "not_configured",
+    let redis = match ctx.redis() {
+        Ok(_) => "ready",
+        Err(_) => "not_configured",
     };
     let database = ctx.db()?;
     database.ping().await?;
@@ -92,10 +92,7 @@ mod tests {
     fn derives_the_cookie_key(session: &SessionConfig) -> bool {
         matches!(
             session.cookie.protection,
-            CookieProtection::Signed {
-                key_base64: None,
-                ..
-            }
+            CookieProtection::Signed { key: None, .. }
         )
     }
 

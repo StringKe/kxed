@@ -4,13 +4,13 @@ use crate::{client, refused_url, serve, Upstream};
 use axum::http::StatusCode;
 use axum::Router;
 use kxed_core::{AppErr, CallFailure, FailureClass};
-use kxed_plugin_http_client::{OutboundErr, MAX_RESPONSE_BYTES};
+use kxed_plugin_http_client::{HttpClientError, MAX_RESPONSE_BYTES};
 use serde_json::Value;
 use std::time::Duration;
 
 const QUICK: Duration = Duration::from_millis(300);
 
-fn outcome(error: OutboundErr) -> (FailureClass, bool, u16, String) {
+fn outcome(error: HttpClientError) -> (FailureClass, bool, u16, String) {
     let class = error.class();
     let executed = error.may_have_executed();
     let app = AppErr::from(error);
@@ -43,14 +43,14 @@ async fn a_refused_connection_was_not_executed_and_maps_to_503() {
         .send()
         .await
         .unwrap_err();
-    assert!(matches!(error, OutboundErr::Connect { .. }), "{error}");
+    assert!(matches!(error, HttpClientError::Connect { .. }), "{error}");
     assert_eq!(
         outcome(error),
         expected(
             FailureClass::NotExecuted,
             false,
             503,
-            "outbound_unavailable"
+            "http_client_unavailable"
         )
     );
 }
@@ -70,7 +70,7 @@ async fn an_upstream_503_was_not_executed_and_maps_to_503() {
             FailureClass::NotExecuted,
             false,
             503,
-            "outbound_unavailable"
+            "http_client_unavailable"
         )
     );
 }
@@ -89,7 +89,7 @@ async fn other_upstream_5xx_are_indeterminate_and_map_to_502() {
             FailureClass::Indeterminate,
             true,
             502,
-            "outbound_server_error"
+            "http_client_server_error"
         )
     );
 }
@@ -116,7 +116,7 @@ async fn upstream_4xx_are_settled_map_to_502_and_expose_the_body() {
         );
         assert_eq!(
             outcome(error),
-            expected(FailureClass::Settled, false, 502, "outbound_rejected")
+            expected(FailureClass::Settled, false, 502, "http_client_rejected")
         );
     }
 }
@@ -147,7 +147,7 @@ async fn upstream_429_and_408_were_not_executed_and_map_to_503() {
         (
             FailureClass::NotExecuted,
             503,
-            Some("outbound_rate_limited")
+            Some("http_client_rate_limited")
         )
     );
     let upstream = Upstream::answering(StatusCode::REQUEST_TIMEOUT, "").await;
@@ -162,7 +162,7 @@ async fn upstream_429_and_408_were_not_executed_and_map_to_503() {
             FailureClass::NotExecuted,
             false,
             503,
-            "outbound_unavailable"
+            "http_client_unavailable"
         )
     );
 }
@@ -192,10 +192,15 @@ async fn a_silent_upstream_times_out_as_indeterminate_and_maps_to_504() {
         .send()
         .await
         .unwrap_err();
-    assert!(matches!(error, OutboundErr::Timeout { .. }), "{error}");
+    assert!(matches!(error, HttpClientError::Timeout { .. }), "{error}");
     assert_eq!(
         outcome(error),
-        expected(FailureClass::Indeterminate, true, 504, "outbound_timeout")
+        expected(
+            FailureClass::Indeterminate,
+            true,
+            504,
+            "http_client_timeout"
+        )
     );
 }
 
@@ -207,14 +212,14 @@ async fn an_unexpected_body_is_settled_after_execution_and_maps_to_502() {
         .receive_json::<Value>()
         .await
         .unwrap_err();
-    assert!(matches!(error, OutboundErr::Decode { .. }), "{error}");
+    assert!(matches!(error, HttpClientError::Decode { .. }), "{error}");
     assert_eq!(
         outcome(error),
         expected(
             FailureClass::Settled,
             true,
             502,
-            "outbound_invalid_response"
+            "http_client_invalid_response"
         )
     );
 }
@@ -249,14 +254,14 @@ async fn an_oversized_body_is_refused_after_execution() {
         .send()
         .await
         .unwrap_err();
-    assert!(matches!(error, OutboundErr::TooLarge { .. }), "{error}");
+    assert!(matches!(error, HttpClientError::TooLarge { .. }), "{error}");
     assert_eq!(
         outcome(error),
         expected(
             FailureClass::Settled,
             true,
             502,
-            "outbound_response_too_large"
+            "http_client_response_too_large"
         )
     );
 }
@@ -265,7 +270,7 @@ async fn an_oversized_body_is_refused_after_execution() {
 async fn an_invalid_url_is_never_sent_and_maps_to_500() {
     let error = client(QUICK).get("not a url").send().await.unwrap_err();
     assert!(
-        matches!(error, OutboundErr::InvalidRequest { .. }),
+        matches!(error, HttpClientError::InvalidRequest { .. }),
         "{error}"
     );
     assert_eq!(
@@ -274,7 +279,7 @@ async fn an_invalid_url_is_never_sent_and_maps_to_500() {
             FailureClass::Settled,
             false,
             500,
-            "outbound_invalid_request"
+            "http_client_invalid_request"
         )
     );
 }

@@ -15,7 +15,7 @@ const MAX_TEXT_SEARCH_CONFIG_BYTES: usize = 63;
 /// 外部引擎的取值只在对应 feature 启用时存在，未启用时配置反序列化失败。
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
-pub enum EngineKind {
+pub enum SearchEngineKind {
     Database,
     /// 进程内索引，只用于单进程开发与测试；N>1 时启动失败，除非 `fabric.allow_process_local` 列出 `search`。
     Memory,
@@ -33,7 +33,7 @@ pub enum EngineKind {
 
 #[derive(Deserialize)]
 pub struct SearchConfig {
-    pub engine: EngineKind,
+    pub engine: SearchEngineKind,
     pub default_limit: u32,
     pub max_limit: u32,
     pub postgres_text_search_config: String,
@@ -157,23 +157,25 @@ impl SearchConfig {
         self.elasticsearch.validate(
             Self::NAMESPACE,
             "elasticsearch",
-            self.engine == EngineKind::Elasticsearch,
+            self.engine == SearchEngineKind::Elasticsearch,
         )?;
         #[cfg(feature = "opensearch")]
         self.opensearch.validate(
             Self::NAMESPACE,
             "opensearch",
-            self.engine == EngineKind::OpenSearch,
+            self.engine == SearchEngineKind::OpenSearch,
         )?;
         #[cfg(feature = "clickhouse")]
         self.clickhouse
-            .validate(Self::NAMESPACE, self.engine == EngineKind::ClickHouse)?;
+            .validate(Self::NAMESPACE, self.engine == SearchEngineKind::ClickHouse)?;
         #[cfg(feature = "meilisearch")]
-        self.meilisearch
-            .validate(Self::NAMESPACE, self.engine == EngineKind::Meilisearch)?;
+        self.meilisearch.validate(
+            Self::NAMESPACE,
+            self.engine == SearchEngineKind::Meilisearch,
+        )?;
         #[cfg(feature = "typesense")]
         self.typesense
-            .validate(Self::NAMESPACE, self.engine == EngineKind::Typesense)?;
+            .validate(Self::NAMESPACE, self.engine == SearchEngineKind::Typesense)?;
         #[cfg(feature = "lake")]
         self.lake.validate(Self::NAMESPACE)?;
         Ok(())
@@ -238,7 +240,7 @@ impl SearchConfig {
         if url.is_empty() {
             return Ok(());
         }
-        if self.engine != EngineKind::Database {
+        if self.engine != SearchEngineKind::Database {
             return Err(section_error("analytics.url requires engine = database"));
         }
         let valid = url.len() <= MAX_URL_BYTES
@@ -298,17 +300,17 @@ impl SearchConfig {
     /// 选中引擎单次写入的最长耗时；进程内索引与业务库引擎没有独立的请求期限。
     fn engine_write_timeout(&self) -> Option<Duration> {
         match self.engine {
-            EngineKind::Database | EngineKind::Memory => None,
+            SearchEngineKind::Database | SearchEngineKind::Memory => None,
             #[cfg(feature = "elasticsearch")]
-            EngineKind::Elasticsearch => Some(self.elasticsearch.timeout),
+            SearchEngineKind::Elasticsearch => Some(self.elasticsearch.timeout),
             #[cfg(feature = "opensearch")]
-            EngineKind::OpenSearch => Some(self.opensearch.timeout),
+            SearchEngineKind::OpenSearch => Some(self.opensearch.timeout),
             #[cfg(feature = "clickhouse")]
-            EngineKind::ClickHouse => Some(self.clickhouse.timeout),
+            SearchEngineKind::ClickHouse => Some(self.clickhouse.timeout),
             #[cfg(feature = "meilisearch")]
-            EngineKind::Meilisearch => Some(self.meilisearch.write_timeout()),
+            SearchEngineKind::Meilisearch => Some(self.meilisearch.write_timeout()),
             #[cfg(feature = "typesense")]
-            EngineKind::Typesense => Some(self.typesense.timeout),
+            SearchEngineKind::Typesense => Some(self.typesense.timeout),
         }
     }
 
@@ -321,7 +323,7 @@ impl SearchConfig {
             return Ok(());
         }
         Err(section_error(
-            "the engine write timeout must be shorter than three quarters of sync.lease",
+            "the engine write timeout must be shorter than three quarters of sync.lease_duration",
         ))
     }
 }

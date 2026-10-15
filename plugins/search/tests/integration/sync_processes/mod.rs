@@ -150,7 +150,7 @@ async fn connect(
     options: ElasticsearchOptions,
 ) -> (Arc<DatabaseConnection>, Arc<Search<ElasticsearchEngine>>) {
     let db = Arc::new(Database::connect(isolated_options(ends)).await.unwrap());
-    let options = options.index_prefix(ends.prefix.clone());
+    let options = options.with_index_prefix(ends.prefix.clone());
     let engine = ElasticsearchEngine::new(&ends.engine, options).unwrap();
     let search = Search::new(engine, db.clone()).with_sync_settings(settings());
     (db, Arc::new(search))
@@ -169,7 +169,7 @@ async fn relay_entry() {
         prefix: child(CHILD_PREFIX),
     };
     let handle = PrometheusBuilder::new().install_recorder().unwrap();
-    let options = ElasticsearchOptions::new().timeout(ENGINE_TIMEOUT);
+    let options = ElasticsearchOptions::new().with_timeout(ENGINE_TIMEOUT);
     let (_db, search) = connect(&ends, options).await;
     let relay = Arc::new(SyncRelay::new(
         search,

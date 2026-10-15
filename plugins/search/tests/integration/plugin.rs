@@ -4,8 +4,8 @@ use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::{ConfigLoader, ProcessTopology};
 use kxed_plugin_seaorm::SeaOrmPlugin;
 use kxed_plugin_search::{
-    AnalyticsQuery, EngineKind, IndexSchema, Metric, Scope, Search, SearchBackend, SearchConfig,
-    SearchError, SearchLimits, SearchPlugin,
+    AnalyticsQuery, IndexSchema, Metric, Scope, Search, SearchBackend, SearchConfig,
+    SearchEngineKind, SearchError, SearchLimits, SearchPlugin,
 };
 
 const UNREACHABLE: &str = "postgres://kxed:hunter2@127.0.0.1:1/analytics";
@@ -257,6 +257,6 @@ fn engine_kinds_parse_from_lowercase_names() {
         .and_then(|loader| loader.load())
         .unwrap();
     let config = repository.config::<SearchConfig>().unwrap();
-    assert_eq!(config.engine, EngineKind::Memory);
+    assert_eq!(config.engine, SearchEngineKind::Memory);
     assert_eq!(config.postgres_text_search_config, "simple");
 }

@@ -20,9 +20,9 @@ async fn seeded() -> (OpenSearchEngine, String) {
     let next = NEXT.fetch_add(1, Ordering::Relaxed);
     let prefix = format!("kxedsql{}x{nanos}x{next}_", std::process::id());
     let options = ElasticsearchOptions::new()
-        .index_prefix(prefix.clone())
-        .refresh(Refresh::WaitFor)
-        .max_batch(1_000, 16 * 1024 * 1024);
+        .with_index_prefix(prefix.clone())
+        .with_refresh(Refresh::WaitFor)
+        .with_max_batch(1_000, 16 * 1024 * 1024);
     let url = std::env::var("KXED_TEST_SEARCH_OPENSEARCH_URL")
         .expect("set KXED_TEST_SEARCH_OPENSEARCH_URL");
     let engine = OpenSearchEngine::new(&url, options).unwrap();

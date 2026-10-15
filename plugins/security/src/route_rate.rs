@@ -1,7 +1,7 @@
 use crate::keyed_counter::{CounterReject, KeyedCounter, MAX_KEYS};
 use crate::rate::ClientKey;
 use crate::reject::{rate_backend_unavailable, too_many_requests_response};
-use crate::{RouteRateLimitConfig, SecurityMetrics, SecurityReject};
+use crate::{RouteRateLimitConfig, SecurityMetrics, SecurityRejectReason};
 use axum::extract::Request;
 use axum::http::StatusCode;
 use axum::middleware::Next;
@@ -97,7 +97,7 @@ pub(crate) async fn guard(limits: Arc<RouteLimits>, request: Request, next: Next
     if let Some(tier) = limits.tier(request.uri().path()) {
         // 全局 extractor 已对同一请求成功取到 key；这里失败只可能是 header 在两层之间被改写，按全局语义拒绝。
         let Ok(key) = limits.key.exact(&request) else {
-            limits.metrics.record(SecurityReject::ForwardedHeader);
+            limits.metrics.record(SecurityRejectReason::ForwardedHeader);
             return StatusCode::SERVICE_UNAVAILABLE.into_response();
         };
         let verdict = match tier.counter.check(key) {
@@ -110,7 +110,7 @@ pub(crate) async fn guard(limits: Arc<RouteLimits>, request: Request, next: Next
         match verdict {
             Ok(()) => {}
             Err(CounterReject::Limited(wait)) => {
-                limits.metrics.record(SecurityReject::RateLimit);
+                limits.metrics.record(SecurityRejectReason::RateLimit);
                 return too_many_requests_response(wait.as_secs());
             }
             // 两张表都满时放行新来源会绕过分档额度，与 Redis 不可用时同一原则。

@@ -218,7 +218,7 @@ Elasticsearch 与 OpenSearch 不能就地改已有字段的类型（例如 `keyw
 
 ## dead letter
 
-`Search::dead_letters(index, after, limit)` 按 id 升序列出放弃重试的变更与原因：`after` 为 `None` 时从头读，下一页把上一页最后一条的 `id` 传回 `after`。修复原因后调用 `Search::replay_dead_letters(index, after, limit)`：按新序号放回 outbox 并删除 dead letter，一次调用至多 `limit` 条（上限 `MAX_REPLAY_ROWS`，10000），每 500 条一个事务。它只处理调用开始时已有的 dead letter：重放后再次失败的行 id 更大，不会被同一次调用再读到。返回 `DeadLetterReplay { replayed, next, error }`：`replayed` 是重新入队的 key 数；`next` 非空表示因上界停下、后面还有，传回 `after` 继续；`error` 是中途的存储错误，此前各批已经提交并从 dead letter 表删除，`replayed` 仍然有效，`next` 为空，同样的参数再调用一次即续接。relay 会回读当前业务行，重放的是最新状态，不是失败时的快照。
+`Search::dead_letters(index, after, limit)` 按 id 升序列出放弃重试的变更与原因：`after` 为 `None` 时从头读，下一页把上一页最后一条的 `id` 传回 `after`。修复原因后调用 `Search::replay_dead_letters(index, after, limit)`：按新序号放回 outbox 并删除 dead letter，一次调用至多 `limit` 条（上限 `MAX_REPLAY_ROWS`，10000），每 500 条一个事务。它只处理调用开始时已有的 dead letter：重放后再次失败的行 id 更大，不会被同一次调用再读到。返回 `DeadLetterReplay { replayed, next, error }`：`replayed` 是重新入队的 key 数；`next` 非空表示因上界停下、后面还有，传回 `after` 继续；`error` 是中途的存储错误，此前各批已经提交并从 dead letter 表删除，`replayed` 仍然有效，`next` 为空，同样的参数再调用一次即续接。relay 会回读当前业务行，重放的是最新状态，不是失败时的快照。`Search::replay_dead_letters_by_id(index, &ids)` 只重放给出的 id，不存在或属于别的索引的 id 跳过，`next` 总是空。
 
 ## 观测
 
@@ -246,7 +246,7 @@ Elasticsearch 与 OpenSearch 不能就地改已有字段的类型（例如 `keyw
 |---|---:|---|
 | `search.sync.enabled` | `false` | 为 true 时 plugin 必须由 `SearchPlugin::with_sync(registry)` 构造，否则 start 失败 |
 | `search.sync.batch_size` | `500` | `1..=5000`，每轮领取的 outbox 行数 |
-| `search.sync.lease` | `30s` | `1s`..=`1h`，须大于 `poll_interval` |
+| `search.sync.lease_duration` | `30s` | `1s`..=`1h`，须大于 `poll_interval` |
 | `search.sync.poll_interval` | `500ms` | `10ms`..=`1m`，空闲轮询间隔与退避起点 |
 | `search.sync.max_backoff` | `1m` | `poll_interval`..=`1h` |
 | `search.sync.max_attempts` | `10` | `1..=1000` |

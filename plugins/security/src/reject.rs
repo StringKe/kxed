@@ -21,17 +21,17 @@ const REASONS: usize = 6;
 /// `kxed_security_reject_total` 的 `reason` 标签。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
-pub enum SecurityReject {
+pub enum SecurityRejectReason {
     BodyLimit,
     RateLimit,
     ForwardedHeader,
     WebsocketOrigin,
     Csrf,
-    /// 共享限流计数的 Redis 出错或超过 `security.rate_limit.redis_timeout`，或进程内分档计数表已满。
+    /// 共享限流计数的 Redis 出错或超过 `security.rate_limit.backend_timeout`，或进程内分档计数表已满。
     RateBackend,
 }
 
-impl SecurityReject {
+impl SecurityRejectReason {
     pub(crate) const ALL: [Self; REASONS] = [
         Self::BodyLimit,
         Self::RateLimit,
@@ -65,7 +65,7 @@ struct Counters {
 }
 
 impl SecurityMetrics {
-    pub(crate) fn record(&self, reason: SecurityReject) {
+    pub(crate) fn record(&self, reason: SecurityRejectReason) {
         self.0.rejects[reason as usize].fetch_add(1, Ordering::Relaxed);
     }
 
@@ -85,7 +85,7 @@ impl SecurityMetrics {
             .store(true, Ordering::Relaxed);
     }
 
-    pub fn rejects(&self, reason: SecurityReject) -> u64 {
+    pub fn rejects(&self, reason: SecurityRejectReason) -> u64 {
         self.0.rejects[reason as usize].load(Ordering::Relaxed)
     }
 
@@ -110,11 +110,11 @@ impl SecurityMetrics {
     pub(crate) fn governor_response(&self, error: GovernorError) -> Response<Body> {
         let error = match error {
             GovernorError::TooManyRequests { wait_time, headers } => {
-                self.record(SecurityReject::RateLimit);
+                self.record(SecurityRejectReason::RateLimit);
                 too_many_requests(wait_time, headers.unwrap_or_default())
             }
             GovernorError::UnableToExtractKey | GovernorError::Other { .. } => {
-                self.record(SecurityReject::ForwardedHeader);
+                self.record(SecurityRejectReason::ForwardedHeader);
                 error
             }
         };
@@ -130,7 +130,7 @@ pub(crate) fn too_many_requests_response(truncated_secs: u64) -> Response<Body> 
 /// 计数不可用时拒绝而不是放行：Redis 出错时放行会让每个进程各自无限额，进程内分档计数表满时放行会让
 /// 填满表的一方绕过分档额度，与 forwarded header 失效时的 503 同一原则。
 pub(crate) fn rate_backend_unavailable(metrics: &SecurityMetrics) -> Response<Body> {
-    metrics.record(SecurityReject::RateBackend);
+    metrics.record(SecurityRejectReason::RateBackend);
     (StatusCode::SERVICE_UNAVAILABLE, [(RETRY_AFTER, "1")]).into_response()
 }
 
@@ -149,13 +149,13 @@ fn too_many_requests(truncated_secs: u64, mut headers: HeaderMap) -> GovernorErr
 }
 
 fn render(
-    value: impl Fn(SecurityReject) -> u64,
+    value: impl Fn(SecurityRejectReason) -> u64,
     process_local_clustered: bool,
     forwarded_ignored: u64,
 ) -> String {
     let mut output =
         format!("# HELP {REJECT_METRIC} {REJECT_HELP}\n# TYPE {REJECT_METRIC} counter\n");
-    for reason in SecurityReject::ALL {
+    for reason in SecurityRejectReason::ALL {
         let _ = writeln!(
             output,
             "{REJECT_METRIC}{{reason=\"{}\"}} {}",

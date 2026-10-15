@@ -11,7 +11,7 @@ use kxed_core::testing::{PluginHarness, EVENT_LIMIT};
 use kxed_core::{AppCtx, AppErr, FileRule, FormPart, Multipart};
 use kxed_plugin_object_store::object_store::path::Path;
 use kxed_plugin_object_store::object_store::throttle::ThrottleConfig;
-use kxed_plugin_object_store::{AppCtxObjectStore, FilePartStore, ObjectStores};
+use kxed_plugin_object_store::{AppCtxObjectStore, FilePartStore, ObjectStoreClient};
 use recording::{Counts, Recording, Seen};
 use std::sync::Arc;
 use std::time::Duration;
@@ -23,7 +23,7 @@ const MIB: usize = 1024 * 1024;
 
 #[derive(Clone)]
 struct Upload {
-    stores: ObjectStores,
+    stores: ObjectStoreClient,
     rule: FileRule,
 }
 
@@ -42,7 +42,7 @@ async fn receive(State(upload): State<Upload>, mut form: Multipart) -> Result<St
 }
 
 /// 测试的文件大于 axum 缺省的 2 MiB 请求体上限，这里关掉它；正式进程由 `server.http.max_body_bytes` 设置。
-fn app(stores: &ObjectStores, rule: FileRule) -> Router {
+fn app(stores: &ObjectStoreClient, rule: FileRule) -> Router {
     let stores = stores.clone();
     Router::new()
         .route("/files", post(receive))
@@ -50,10 +50,10 @@ fn app(stores: &ObjectStores, rule: FileRule) -> Router {
         .with_state(Upload { stores, rule })
 }
 
-fn recorded() -> (ObjectStores, Arc<Counts>) {
+fn recorded() -> (ObjectStoreClient, Arc<Counts>) {
     let store = Recording::default();
     let counts = store.counts();
-    (ObjectStores::new(Arc::new(store)), counts)
+    (ObjectStoreClient::new(Arc::new(store)), counts)
 }
 
 /// PNG 头加不含 `\r\n` 的填充，判定类型是 `image/png`。
@@ -117,7 +117,7 @@ async fn until(what: &str, mut done: impl FnMut() -> bool) {
         .unwrap_or_else(|_| panic!("timed out waiting for {what}"));
 }
 
-async fn absent(stores: &ObjectStores) -> bool {
+async fn absent(stores: &ObjectStoreClient) -> bool {
     stores
         .head(&Path::from(KEY))
         .await
@@ -247,7 +247,7 @@ async fn a_stalled_store_fails_the_upload_as_unavailable() {
 
 async fn avatar(ctx: AppCtx, mut form: Multipart) -> Result<StatusCode, AppErr> {
     let rule = FileRule::new().max_bytes(16 * 1024).mime(&["image/png"]);
-    let stores = ctx.object_stores()?;
+    let stores = ctx.object_store()?;
     while let Some(part) = form.next_part(&rule).await? {
         if let FormPart::File(file) = part {
             file.store(&stores, &Path::from(KEY)).await?;
@@ -264,7 +264,7 @@ async fn handlers_store_uploads_through_the_app_context_and_rules_reject_before_
         .await
         .unwrap();
     let http = running.http().unwrap();
-    let stores = running.state::<ObjectStores>().unwrap();
+    let stores = running.state::<ObjectStoreClient>().unwrap();
 
     let html = b"<!DOCTYPE html><html><script>alert(1)</script></html>";
     let (status, body) = send(http.clone(), Body::from(form(html))).await;

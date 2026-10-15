@@ -6,14 +6,14 @@ use serde_json::{json, Value};
 /// 不再读 `object_store.s3`；两段同时配置时预检与 build 同样失败。
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct LocalSettings {
+pub struct LocalStoreConfig {
     /// 对象根目录，相对路径按进程工作目录解析，start 时不存在就创建。
     pub root: String,
 }
 
-kxed_core::config_section!(LocalSettings, plugins = [crate::ObjectStorePlugin]);
+kxed_core::config_section!(LocalStoreConfig, plugins = [crate::ObjectStorePlugin]);
 
-impl ConfigSection for LocalSettings {
+impl ConfigSection for LocalStoreConfig {
     const NAMESPACE: &'static str = "object_store.local";
 
     fn defaults() -> Value {

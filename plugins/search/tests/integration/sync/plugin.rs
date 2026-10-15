@@ -37,9 +37,9 @@ fn invalid_sync_config_fails_closed() {
     let cases: [(&str, serde_json::Value); 16] = [
         ("search.sync.batch_size", 0.into()),
         ("search.sync.batch_size", 5_001.into()),
-        ("search.sync.lease", "999ms".into()),
-        ("search.sync.lease", "3600001ms".into()),
-        ("search.sync.lease", 30_000.into()),
+        ("search.sync.lease_duration", "999ms".into()),
+        ("search.sync.lease_duration", "3600001ms".into()),
+        ("search.sync.lease_duration", 30_000.into()),
         ("search.sync.poll_interval", "5ms".into()),
         ("search.sync.poll_interval", "60001ms".into()),
         ("search.sync.max_backoff", "1ms".into()),
@@ -57,7 +57,7 @@ fn invalid_sync_config_fails_closed() {
         assert!(error.to_string().contains("search"), "{path}: {error}");
     }
     let equal = load_config(&[
-        ("search.sync.lease", "2s".into()),
+        ("search.sync.lease_duration", "2s".into()),
         ("search.sync.poll_interval", "2s".into()),
     ])
     .err()
@@ -79,7 +79,7 @@ fn invalid_sync_config_fails_closed() {
         ),
         (5_000, 10_000, 1_000)
     );
-    let longest_lease = load_config(&[("search.sync.lease", "1h".into())]).unwrap();
+    let longest_lease = load_config(&[("search.sync.lease_duration", "1h".into())]).unwrap();
     assert_eq!(
         longest_lease.sync.settings().lease,
         Duration::from_millis(3_600_000)

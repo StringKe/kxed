@@ -29,7 +29,7 @@ KXED__SERVER__HTTP__BIND=127.0.0.1:28080 \
 
 ### Local resources
 
-默认配置不设 `redis.url`，session 与 cache 落到进程内实现：`session.memory.max_capacity` 与 `session.memory.anonymous_max_capacity` 分池有界的 memory session，加 SQLite memory database，不需要外部服务。
+默认配置不设 `redis.url`，session 与 cache 落到进程内实现：`session.memory.max_entries` 与 `session.memory.max_anonymous_entries` 分池有界的 memory session，加 SQLite memory database，不需要外部服务。
 
 ### External resources
 
@@ -51,7 +51,7 @@ KXED__AUTH__JWT__SECRET="${JWT_SECRET_BASE64:?JWT_SECRET_BASE64 is required}" \
   cargo run --locked -p kxed-example-plugin-stack
 ```
 
-`auth.jwt.secret` 是单个 HS256 密钥的 base64，解码后至少 32 bytes；RS256 或密钥轮换改用 `auth.jwt.keys` 列表，两者只能设一个。也可以用 secret 管理设施把 `auth.toml` 挂载到 `config/environments/{KXED_ENV}/auth.toml`，`app.toml`（`key = ".."`）挂到同一目录。配置根在源码树内，`.gitignore` 因此忽略各环境目录下的 `app.toml`，以及 local 与 test 之外各环境目录下的 `auth.toml` 和 `session.toml`，挂载进来的 secret 不会被 `git add` 带入仓库。四个值都必须来自 secret 管理设施，`app.key` 是标准 base64，解码后至少 64 bytes，用 `openssl rand 64 | base64 | tr -d '\n'` 生成；显式写 `session.cookie.protection.key_base64` 时 session 只用它。external 集成测试需要调用者提供真实 PostgreSQL 与 Redis，因此仓库测试只验证 external typed selection、关闭 demo issuer，以及 external 与自定义环境缺少 secret 时 fail closed。
+`auth.jwt.secret` 是单个 HS256 密钥的 base64，解码后至少 32 bytes；RS256 或密钥轮换改用 `auth.jwt.keys` 列表，两者只能设一个。也可以用 secret 管理设施把 `auth.toml` 挂载到 `config/environments/{KXED_ENV}/auth.toml`，`app.toml`（`key = ".."`）挂到同一目录。配置根在源码树内，`.gitignore` 因此忽略各环境目录下的 `app.toml`，以及 local 与 test 之外各环境目录下的 `auth.toml` 和 `session.toml`，挂载进来的 secret 不会被 `git add` 带入仓库。四个值都必须来自 secret 管理设施，`app.key` 是标准 base64，解码后至少 64 bytes，用 `openssl rand 64 | base64 | tr -d '\n'` 生成；显式写 `session.cookie.protection.key` 时 session 只用它。external 集成测试需要调用者提供真实 PostgreSQL 与 Redis，因此仓库测试只验证 external typed selection、关闭 demo issuer，以及 external 与自定义环境缺少 secret 时 fail closed。
 
 ## 运行
 

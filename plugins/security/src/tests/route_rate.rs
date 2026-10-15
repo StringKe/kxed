@@ -2,7 +2,8 @@ use super::support::{from_peer, repository, secured, TestApp};
 use crate::rate::{ClientKey, RateKeyFn};
 use crate::route_rate::{self, RouteLimits};
 use crate::{
-    RouteRateLimitConfig, SecurityMetrics, SecurityReject, TrustedProxyConfig, TrustedProxyPolicy,
+    RouteRateLimitConfig, SecurityMetrics, SecurityRejectReason, TrustedProxyConfig,
+    TrustedProxyPolicy,
 };
 use axum::body::Body;
 use axum::extract::Request as AxumRequest;
@@ -44,7 +45,7 @@ async fn send(app: &TestApp, path: &str, peer: [u8; 4]) -> Response<Body> {
 
 fn rate_rejects(app: &TestApp) -> u64 {
     let metrics = app.manager.app_state().get::<SecurityMetrics>().unwrap();
-    metrics.rejects(SecurityReject::RateLimit)
+    metrics.rejects(SecurityRejectReason::RateLimit)
 }
 
 #[tokio::test]
@@ -193,7 +194,7 @@ async fn a_full_route_tier_counts_new_ipv6_sources_by_their_48() {
     let full = send(OTHER_48).await.unwrap();
     assert_eq!(full.status(), StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(full.headers()[RETRY_AFTER], "1");
-    assert_eq!(metrics.rejects(SecurityReject::RateBackend), 1);
+    assert_eq!(metrics.rejects(SecurityRejectReason::RateBackend), 1);
     assert_eq!(send(FIRST).await.unwrap().status(), StatusCode::OK);
     assert_eq!(
         send(FIRST).await.unwrap().status(),
@@ -217,10 +218,10 @@ async fn a_full_route_tier_counts_new_ipv4_sources_by_their_24() {
         StatusCode::TOO_MANY_REQUESTS,
         "one /24 shares the overflow quota"
     );
-    assert_eq!(metrics.rejects(SecurityReject::RateBackend), 0);
+    assert_eq!(metrics.rejects(SecurityRejectReason::RateBackend), 0);
     let full = send([203, 0, 113, 1]).await.unwrap();
     assert_eq!(full.status(), StatusCode::SERVICE_UNAVAILABLE);
-    assert_eq!(metrics.rejects(SecurityReject::RateBackend), 1);
+    assert_eq!(metrics.rejects(SecurityRejectReason::RateBackend), 1);
 }
 
 /// `rate_limit_key` 给的 key 没有网段，不进溢出表：主表满时新 key 直接回 503，已在主表的 key 照常计数。
@@ -246,7 +247,7 @@ async fn a_full_route_tier_rejects_new_custom_keys_with_503() {
     let full = send("bob").await.unwrap();
     assert_eq!(full.status(), StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(full.headers()[RETRY_AFTER], "1");
-    assert_eq!(metrics.rejects(SecurityReject::RateBackend), 1);
+    assert_eq!(metrics.rejects(SecurityRejectReason::RateBackend), 1);
     assert_eq!(send("alice").await.unwrap().status(), StatusCode::OK);
     assert_eq!(
         send("alice").await.unwrap().status(),

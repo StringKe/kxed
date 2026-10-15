@@ -6,7 +6,7 @@ use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use kxed_core::testing::PluginHarness;
 use kxed_plugin_object_store::object_store::signer::{Method, Url};
 use kxed_plugin_object_store::{
-    ObjectPath as Path, ObjectStorePlugin, ObjectStores, MAX_LIST_PAGE,
+    ObjectPath as Path, ObjectStoreClient, ObjectStorePlugin, MAX_LIST_PAGE,
 };
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -75,7 +75,7 @@ async fn the_plugin_probes_the_bucket_and_round_trips_objects() {
         .await
         .expect("the readiness probe reaches the bucket");
     assert!(running.readiness().is_ready());
-    let stores = running.state::<ObjectStores>().unwrap();
+    let stores = running.state::<ObjectStoreClient>().unwrap();
     assert!(stores.signer().is_some());
     let path = Path::from("kxed-test/object-store/round-trip.txt");
     stores.put(&path, "kxed").await.unwrap();
@@ -118,7 +118,7 @@ async fn multipart_writes_ranged_reads_and_signed_urls_work_against_s3() {
         .boot()
         .await
         .expect("the readiness probe reaches the bucket");
-    let stores = running.state::<ObjectStores>().unwrap();
+    let stores = running.state::<ObjectStoreClient>().unwrap();
     let path = Path::from("kxed-test/object-store/multipart.txt");
     let mut writer = stores.writer(&path).await.unwrap();
     for part in ["alpha-", "beta-", "gamma"] {
@@ -167,7 +167,7 @@ async fn pages_copies_renames_and_ranges_agree_with_the_local_backends() {
         .boot()
         .await
         .expect("the readiness probe reaches the bucket");
-    let stores = running.state::<ObjectStores>().unwrap();
+    let stores = running.state::<ObjectStoreClient>().unwrap();
     let prefix = Path::from("kxed-test/object-store/paging");
     let stale = stores
         .list(Some(&prefix), None, MAX_LIST_PAGE)
@@ -250,7 +250,7 @@ mod upload {
     use futures_util::StreamExt;
     use kxed_core::{AppErr, FileRule, FormPart, Multipart};
     use kxed_plugin_object_store::object_store::path::Path;
-    use kxed_plugin_object_store::{FilePartStore, ObjectStores};
+    use kxed_plugin_object_store::{FilePartStore, ObjectStoreClient};
     use std::sync::Arc;
     use tower::ServiceExt;
 
@@ -258,7 +258,7 @@ mod upload {
     const MIB: usize = 1024 * 1024;
 
     async fn receive(
-        State(stores): State<Arc<ObjectStores>>,
+        State(stores): State<Arc<ObjectStoreClient>>,
         mut form: Multipart,
     ) -> Result<String, AppErr> {
         while let Some(part) = form.next_part(&FileRule::new()).await? {
@@ -280,7 +280,7 @@ mod upload {
     }
 
     async fn send(
-        stores: &Arc<ObjectStores>,
+        stores: &Arc<ObjectStoreClient>,
         chunks: Vec<Result<Bytes, std::io::Error>>,
     ) -> StatusCode {
         let app = Router::new()
@@ -316,7 +316,7 @@ mod upload {
             .boot()
             .await
             .expect("the readiness probe reaches the bucket");
-        let stores = running.state::<ObjectStores>().unwrap();
+        let stores = running.state::<ObjectStoreClient>().unwrap();
         let path = Path::from(KEY);
         let mut content = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec();
         content.extend((content.len()..9 * MIB).map(|index| (index % 251) as u8));

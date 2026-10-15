@@ -16,7 +16,7 @@ pub struct NotifyConfig {
     pub batch_size: u32,
     /// 领取后独占的时长；超过它未结算的行由其他进程的 relay 接手。
     #[serde(with = "humantime_serde")]
-    pub lease: Duration,
+    pub lease_duration: Duration,
     /// 空闲时的轮询间隔，也是重试退避的起点。
     #[serde(with = "humantime_serde")]
     pub poll_interval: Duration,
@@ -37,7 +37,7 @@ impl ConfigSection for NotifyConfig {
     fn defaults() -> Value {
         json!({
             "batch_size": 100,
-            "lease": "30s",
+            "lease_duration": "30s",
             "poll_interval": "500ms",
             "max_backoff": "1m",
             "max_attempts": 10,
@@ -51,7 +51,12 @@ impl ConfigSection for NotifyConfig {
         ConfigError::ensure_range(namespace, "batch_size", batch, 1, u64::from(MAX_BATCH_SIZE))?;
         ConfigError::ensure_range(namespace, "max_attempts", attempts, 1, 1_000)?;
         let durations = [
-            ("lease", self.lease, Duration::from_secs(1), MAX_WAIT),
+            (
+                "lease_duration",
+                self.lease_duration,
+                Duration::from_secs(1),
+                MAX_WAIT,
+            ),
             (
                 "poll_interval",
                 self.poll_interval,
@@ -74,10 +79,10 @@ impl ConfigSection for NotifyConfig {
         for (name, value, min, max) in durations {
             ConfigError::ensure_duration_range(namespace, name, value, min, max)?;
         }
-        if self.poll_interval >= self.lease {
+        if self.poll_interval >= self.lease_duration {
             return Err(ConfigError::Section {
                 namespace,
-                message: "poll_interval must be shorter than lease".to_owned(),
+                message: "poll_interval must be shorter than lease_duration".to_owned(),
             });
         }
         Ok(())
@@ -89,7 +94,7 @@ impl Default for NotifyConfig {
     fn default() -> Self {
         Self {
             batch_size: 100,
-            lease: Duration::from_secs(30),
+            lease_duration: Duration::from_secs(30),
             poll_interval: Duration::from_millis(500),
             max_backoff: Duration::from_secs(60),
             max_attempts: 10,
@@ -109,7 +114,7 @@ impl NotifyConfig {
 
     /// 一轮领取可以用来投递的时长：四分之三租约，余下四分之一留作与接手者之间的间隔。
     pub(crate) fn round_budget(&self) -> Duration {
-        self.lease - self.lease / 4
+        self.lease_duration - self.lease_duration / 4
     }
 }
 

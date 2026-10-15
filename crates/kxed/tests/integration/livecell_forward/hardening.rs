@@ -27,7 +27,7 @@ async fn start_with(overrides: &[(&str, serde_json::Value)]) -> Result<Running, 
 }
 
 fn large_body() -> (&'static str, serde_json::Value) {
-    ("security.body_limit_bytes", serde_json::json!(LARGE_BODY))
+    ("security.max_body_bytes", serde_json::json!(LARGE_BODY))
 }
 
 async fn csp(running: &Running, path: &str) -> String {
@@ -95,11 +95,11 @@ async fn a_livecell_policy_that_allows_inline_scripts_fails_the_process_closed()
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_body_limit_below_the_upload_contract_fails_the_process_closed() {
-    let error = start_with(&[("security.body_limit_bytes", serde_json::json!(1024 * 1024))])
+    let error = start_with(&[("security.max_body_bytes", serde_json::json!(1024 * 1024))])
         .await
         .err()
         .expect("1 MiB body limit cannot serve the 2 MiB upload contract");
-    assert!(error.contains("security.body_limit_bytes"), "{error}");
+    assert!(error.contains("security.max_body_bytes"), "{error}");
     assert!(error.contains("2097152"), "{error}");
 }
 

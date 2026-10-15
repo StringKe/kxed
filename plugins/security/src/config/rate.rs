@@ -11,7 +11,7 @@ const MAX_RATE_KEY_BUCKETS: u32 = 65_536;
 const MAX_TRUSTED_CIDRS: usize = 64;
 const MAX_ROUTES: usize = 32;
 const MAX_PATH_PREFIX_BYTES: usize = 256;
-const MAX_REDIS_TIMEOUT: Duration = Duration::from_secs(5);
+const MAX_BACKEND_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[derive(Clone, Deserialize)]
 pub struct RateLimitConfig {
@@ -22,7 +22,7 @@ pub struct RateLimitConfig {
     pub routes: Vec<RouteRateLimitConfig>,
     /// Redis 后端每次限流判定等 Redis 的上限，超时按 503 拒绝。
     #[serde(with = "humantime_serde")]
-    pub redis_timeout: Duration,
+    pub backend_timeout: Duration,
 }
 
 /// `memory`（缺省）在进程内计数；`redis` 用 `RedisPlugin` 的连接池（`redis.url` 非空）做集群共享计数，缺时预检与启动同样失败。
@@ -72,10 +72,10 @@ impl RateLimitConfig {
         ensure_rate("rate_limit.burst", self.burst)?;
         ConfigError::ensure_duration_range(
             SecurityConfig::NAMESPACE,
-            "rate_limit.redis_timeout",
-            self.redis_timeout,
+            "rate_limit.backend_timeout",
+            self.backend_timeout,
             Duration::from_millis(1),
-            MAX_REDIS_TIMEOUT,
+            MAX_BACKEND_TIMEOUT,
         )?;
         if self.routes.len() > MAX_ROUTES {
             return Err(section_error(format!(

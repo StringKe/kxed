@@ -129,7 +129,7 @@ fn malformed_or_oversized_urls_are_rejected_without_echoing_secrets() {
     }
 }
 
-#[cfg(not(any(feature = "rustls", feature = "rustls-ring")))]
+#[cfg(not(any(feature = "tls", feature = "tls-ring")))]
 #[test]
 fn tls_url_requires_a_compiled_tls_backend() {
     let repository = ConfigLoader::testing()
@@ -141,7 +141,7 @@ fn tls_url_requires_a_compiled_tls_backend() {
         .config::<RedisConfig>()
         .err()
         .expect("TLS URL without a TLS backend must fail");
-    assert!(error.to_string().contains("redis-rustls"), "{error}");
+    assert!(error.to_string().contains("redis-tls"), "{error}");
 }
 
 #[test]
@@ -150,12 +150,15 @@ fn resource_amplifying_configuration_is_rejected() {
         ("redis.pool_size", serde_json::json!(257)),
         ("redis.command_timeout", serde_json::json!("300001ms")),
         ("redis.health_check_interval", serde_json::json!("86401s")),
-        ("redis.health_failure_threshold", serde_json::json!(0)),
-        ("redis.health_failure_threshold", serde_json::json!(101)),
+        ("redis.health_check_failure_threshold", serde_json::json!(0)),
+        (
+            "redis.health_check_failure_threshold",
+            serde_json::json!(101),
+        ),
         ("redis.max_command_buffer_len", serde_json::json!(65_537)),
-        ("redis.reconnect_min_delay", serde_json::json!("0s")),
-        ("redis.reconnect_max_delay", serde_json::json!("300001ms")),
-        ("redis.reconnect_min_delay", serde_json::json!("31s")),
+        ("redis.reconnect_initial_backoff", serde_json::json!("0s")),
+        ("redis.reconnect_max_backoff", serde_json::json!("300001ms")),
+        ("redis.reconnect_initial_backoff", serde_json::json!("31s")),
         ("redis.reconnect_backoff_base", serde_json::json!(17)),
         ("redis.command_timeout", serde_json::json!(5_000)),
         ("redis.startup_timeout_ms", serde_json::json!(10_000)),
@@ -222,7 +225,7 @@ async fn invalid_url_failure_never_exposes_redis_credentials() {
 }
 
 #[test]
-fn health_failure_threshold_defaults_and_takes_the_override_without_echoing_the_url() {
+fn health_check_failure_threshold_defaults_and_takes_the_override_without_echoing_the_url() {
     let repository = ConfigLoader::testing()
         .with_override("redis.url", "redis://localhost:6379")
         .unwrap()
@@ -232,14 +235,14 @@ fn health_failure_threshold_defaults_and_takes_the_override_without_echoing_the_
         repository
             .config::<RedisConfig>()
             .unwrap()
-            .health_failure_threshold,
+            .health_check_failure_threshold,
         3
     );
 
     let overridden = ConfigLoader::testing()
         .with_override("redis.url", "redis://localhost:6379")
         .unwrap()
-        .with_override("redis.health_failure_threshold", 7)
+        .with_override("redis.health_check_failure_threshold", 7)
         .unwrap()
         .load()
         .unwrap();
@@ -247,14 +250,14 @@ fn health_failure_threshold_defaults_and_takes_the_override_without_echoing_the_
         overridden
             .config::<RedisConfig>()
             .unwrap()
-            .health_failure_threshold,
+            .health_check_failure_threshold,
         7
     );
 
     let rejected = ConfigLoader::testing()
         .with_override("redis.url", "redis://alice:super-secret@localhost:6379")
         .unwrap()
-        .with_override("redis.health_failure_threshold", 101)
+        .with_override("redis.health_check_failure_threshold", 101)
         .unwrap()
         .load()
         .unwrap();
@@ -263,7 +266,10 @@ fn health_failure_threshold_defaults_and_takes_the_override_without_echoing_the_
         .err()
         .expect("out of range threshold must fail")
         .to_string();
-    assert!(message.contains("health_failure_threshold"), "{message}");
+    assert!(
+        message.contains("health_check_failure_threshold"),
+        "{message}"
+    );
     assert!(!message.contains("super-secret"), "{message}");
 }
 

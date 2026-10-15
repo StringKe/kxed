@@ -29,7 +29,7 @@ fn harness(prefix: &str) -> PluginHarness {
         .config_override("cache.backend", "redis")
         .config_override("cache.redis.prefix", prefix)
         .config_override("cache.redis.max_value_bytes", 64)
-        .config_override("cache.redis.generation_refresh", "200ms")
+        .config_override("cache.redis.generation_refresh_interval", "200ms")
         .plugin(RedisPlugin::new())
         .plugin(CachePlugin::new())
 }

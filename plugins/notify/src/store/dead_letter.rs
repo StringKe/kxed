@@ -80,16 +80,33 @@ pub(crate) async fn list<C: ConnectionTrait>(
     } else {
         ""
     };
-    let sql = format!(
-        "SELECT id, outbox_id, reason, attempts, failed_at, notification_id, channel, \
-         recipient_kind, recipient_id, name, body FROM {DEAD_LETTER_TABLE} \
-         WHERE id > ?{filter} ORDER BY id LIMIT ?"
-    );
     let mut values = vec![Value::from(
         i64::try_from(after.unwrap_or(0)).unwrap_or(i64::MAX),
     )];
     values.extend(channel.map(Value::from));
     values.push(i64::try_from(limit).unwrap_or(i64::MAX).into());
+    select(db, &format!("id > ?{filter} ORDER BY id LIMIT ?"), values).await
+}
+
+/// 按 id 读出死信，不存在的 id 不报错。
+async fn by_id<C: ConnectionTrait>(db: &C, ids: &[u64]) -> Result<Vec<DeadLetter>, NotifyError> {
+    let values: Vec<Value> = ids
+        .iter()
+        .map(|id| Value::from(i64::try_from(*id).unwrap_or(i64::MAX)))
+        .collect();
+    let filter = format!("id IN ({}) ORDER BY id", placeholders(values.len()));
+    select(db, &filter, values).await
+}
+
+async fn select<C: ConnectionTrait>(
+    db: &C,
+    filter: &str,
+    values: Vec<Value>,
+) -> Result<Vec<DeadLetter>, NotifyError> {
+    let sql = format!(
+        "SELECT id, outbox_id, reason, attempts, failed_at, notification_id, channel, \
+         recipient_kind, recipient_id, name, body FROM {DEAD_LETTER_TABLE} WHERE {filter}"
+    );
     let rows = db
         .query_all_raw(statement(db.get_database_backend(), &sql, values))
         .await
@@ -127,18 +144,40 @@ pub struct DeadLetterReplay {
 /// 重放后再次失败的行 id 更大，不会被同一次调用再读到。
 pub(crate) async fn replay(
     db: &DatabaseConnection,
+    channel: Option<&str>,
     after: Option<u64>,
     max_rows: u64,
 ) -> DeadLetterReplay {
     let mut done = DeadLetterReplay::default();
-    if let Err(error) = replay_until(db, after, max_rows, &mut done).await {
+    if let Err(error) = replay_until(db, channel, after, max_rows, &mut done).await {
         done.error = Some(error);
+    }
+    done
+}
+
+/// 按 id 重放；不存在的 id 跳过，`next` 总是空。
+pub(crate) async fn replay_ids(db: &DatabaseConnection, ids: &[u64]) -> DeadLetterReplay {
+    let mut done = DeadLetterReplay::default();
+    for chunk in ids.chunks(REPLAY_CHUNK as usize) {
+        let requeued = match by_id(db, chunk).await {
+            Ok(batch) if batch.is_empty() => continue,
+            Ok(batch) => requeue(db, &batch).await.map(|()| batch.len() as u64),
+            Err(error) => Err(error),
+        };
+        match requeued {
+            Ok(count) => done.replayed += count,
+            Err(error) => {
+                done.error = Some(error);
+                break;
+            }
+        }
     }
     done
 }
 
 async fn replay_until(
     db: &DatabaseConnection,
+    channel: Option<&str>,
     after: Option<u64>,
     max_rows: u64,
     done: &mut DeadLetterReplay,
@@ -150,7 +189,7 @@ async fn replay_until(
     let mut read = 0_u64;
     while read < max_rows {
         let wanted = REPLAY_CHUNK.min(max_rows - read);
-        let mut batch = list(db, None, cursor, wanted).await?;
+        let mut batch = list(db, channel, cursor, wanted).await?;
         let full = batch.len() as u64 == wanted;
         batch.retain(|letter| letter.id <= newest);
         let Some(last) = batch.last().map(|letter| letter.id) else {
@@ -165,7 +204,7 @@ async fn replay_until(
         }
     }
     // 读满上界不等于后面还有：再探一条，`next` 只在确有剩余时给出。
-    let rest = list(db, None, cursor, 1).await?;
+    let rest = list(db, channel, cursor, 1).await?;
     if rest.first().is_some_and(|letter| letter.id <= newest) {
         done.next = cursor;
     }

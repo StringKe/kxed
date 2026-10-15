@@ -2,7 +2,7 @@
 //! 至多 4 片在途与 1 片缓冲，各 8 MiB，先读的 8 MiB head 写入时并入分片；并发上传的总量按它乘以同时进行的上传数估算。
 //! 读取失败、超出 `FileRule::max_bytes` 或请求被丢弃时放弃已写的分片，对象不会出现。
 
-use crate::{ObjectStoreError, ObjectStores, ObjectWriter};
+use crate::{ObjectStoreClient, ObjectStoreError, ObjectWriter};
 use bytes::Bytes;
 use kxed_core::{AppErr, FilePart};
 use object_store::path::Path;
@@ -43,7 +43,7 @@ pub trait FilePartStore {
     ///
     /// async fn avatar(ctx: AppCtx, mut form: Multipart) -> Result<String, AppErr> {
     ///     let rule = FileRule::new().max_bytes(5 << 20).mime(&["image/png", "image/jpeg"]).max_fields(1);
-    ///     let stores = ctx.object_stores()?;
+    ///     let stores = ctx.object_store()?;
     ///     while let Some(part) = form.next_part(&rule).await? {
     ///         if let FormPart::File(file) = part {
     ///             let stored = file.store(&stores, &ObjectPath::from("avatars/42")).await?;
@@ -56,13 +56,17 @@ pub trait FilePartStore {
     /// ```
     fn store(
         self,
-        stores: &ObjectStores,
+        stores: &ObjectStoreClient,
         path: &Path,
     ) -> impl Future<Output = Result<StoredFile, AppErr>> + Send;
 }
 
 impl FilePartStore for FilePart<'_> {
-    async fn store(mut self, stores: &ObjectStores, path: &Path) -> Result<StoredFile, AppErr> {
+    async fn store(
+        mut self,
+        stores: &ObjectStoreClient,
+        path: &Path,
+    ) -> Result<StoredFile, AppErr> {
         let mut stored = StoredFile {
             path: path.clone(),
             size: 0,

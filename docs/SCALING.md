@@ -109,7 +109,7 @@ dispatch 与 Resident 的 `ReplyUndeliverable`（`dispatch_reply_undeliverable`�
 | 容量上限 | `cache.max_capacity_bytes` 与 `cache.max_entries` 两维有界 | Redis 的 `maxmemory` 与淘汰策略；单值上限 `cache.redis.max_value_bytes` |
 | 过期 | `time_to_live`、`time_to_idle` 可以都不设 | 至少设一项，否则 start 失败；写入带 `PX` |
 | `insert_if_absent`、`increment` | 只在本进程内互斥与累加，每个进程各有一份占位与计数 | 全集群互斥与累加：`SET NX PX` 只让一个调用方写入成功，计数在同一个 `MULTI` 里建键并 `INCRBY`；命令发出后超时或断连返回 `Indeterminate`（504），不能原样重发 |
-| `invalidate_all` | 立即清空本进程 | 对 generation key 执行 `INCR`，其他进程最迟 `cache.redis.generation_refresh` 后生效 |
+| `invalidate_all` | 立即清空本进程 | 对 generation key 执行 `INCR`，其他进程最迟 `cache.redis.generation_refresh_interval` 后生效 |
 | 读取开销 | 只增加引用计数，不复制 payload | 一次 Redis 往返，按上限截取 |
 | 错误 | `ValueTooLarge`、`KeyTooLarge`、`NotACounter` | 另有 `Unavailable`（确定未执行，503）与 `Indeterminate`（`increment`、`insert_if_absent` 发出后超时或断连，504），按进程每 10 秒至多一条 warn |
 | shutdown | 清空并释放内存 | 不删 Redis 数据，共享 key 属于整个集群 |

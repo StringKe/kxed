@@ -37,7 +37,7 @@ pub(crate) async fn hold(
             Err(crate::plugin::database_error("database connection failed"))
         }
         Err(_) => {
-            tracing::warn!(kind = "timeout", "database startup timed out");
+            tracing::warn!(reason = "timeout", "database startup timed out");
             Err(crate::plugin::database_error("database startup timed out"))
         }
     }

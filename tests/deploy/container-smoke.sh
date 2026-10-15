@@ -116,11 +116,11 @@ require_command rg
 # image 默认 KXED_ENV=production，不注入 JWT 与 cookie 密钥或 trusted_proxy.policy 时进程拒绝启动；密钥经环境传给 docker，不出现在 argv。
 head -c 48 /dev/urandom | base64 | tr -d '\n' >"$jwt_key_file"
 KXED__AUTH__JWT__SECRET="$(cat "$jwt_key_file")"
-KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64="$(head -c 64 /dev/urandom | base64 | tr -d '\n')"
-export KXED__AUTH__JWT__SECRET KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64
+KXED__SESSION__COOKIE__PROTECTION__KEY="$(head -c 64 /dev/urandom | base64 | tr -d '\n')"
+export KXED__AUTH__JWT__SECRET KXED__SESSION__COOKIE__PROTECTION__KEY
 secrets=(
   --env KXED__AUTH__JWT__SECRET
-  --env KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64
+  --env KXED__SESSION__COOKIE__PROTECTION__KEY
   --env KXED__SECURITY__TRUSTED_PROXY__POLICY=peer
 )
 sandbox=(--read-only --cap-drop ALL --security-opt no-new-privileges)

@@ -142,9 +142,24 @@ impl NotifyStore {
         dead_letter::list(&*self.db, channel, after, limit).await
     }
 
-    /// 把死信放回 outbox，尝试次数从零开始；一次至多 `max_rows` 条，结果见 [`DeadLetterReplay`]。
-    pub async fn replay_dead_letters(&self, after: Option<u64>, max_rows: u64) -> DeadLetterReplay {
-        let replay = dead_letter::replay(&self.db, after, max_rows).await;
+    /// 把死信放回 outbox，尝试次数从零开始；`channel` 为空时不分通道，一次至多 `max_rows` 条，结果见 [`DeadLetterReplay`]。
+    pub async fn replay_dead_letters(
+        &self,
+        channel: Option<&str>,
+        after: Option<u64>,
+        max_rows: u64,
+    ) -> DeadLetterReplay {
+        let replay = dead_letter::replay(&self.db, channel, after, max_rows).await;
+        self.wake_after(replay)
+    }
+
+    /// 按 id 把死信放回 outbox，不存在的 id 跳过；结果的 `next` 总是空。
+    pub async fn replay_dead_letters_by_id(&self, ids: &[u64]) -> DeadLetterReplay {
+        let replay = dead_letter::replay_ids(&self.db, ids).await;
+        self.wake_after(replay)
+    }
+
+    fn wake_after(&self, replay: DeadLetterReplay) -> DeadLetterReplay {
         if replay.replayed > 0 {
             self.wake();
         }

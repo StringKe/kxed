@@ -61,7 +61,7 @@ Secret 引用不是 optional，缺失时 Pod 不能启动；配置错误时 imag
 - Deployment 不设置 `KXED_CONFIG_DIR`，不用 `envFrom` 从 ConfigMap 或 Secret 批量引入环境变量（其中的键绕过环境变量合同），也不把卷挂到 `/etc/kxed`、`/etc/kxed/environments` 或用 subPath 挂到 production overlay 之外的 `/etc/kxed/<name>.toml`，否则基础层被整体或逐文件替换。`cargo xtask kustomize-contract` 拒绝这些写法，并要求该挂载点只来自 `kxed-resources` Secret。
 - kind runtime smoke 在 Pod 内请求 `/plugins`，断言 Set-Cookie 名是基础层的 `kxed_full_backend`。
 - 基础层的 `database.toml` 按单连接 SQLite 设置连接池，Secret 里的 `database.toml` 必须同时写出连接池字段，external 示例已经包含。
-- Secret 的 `app.toml`（`key = ".."`，即 `app.key`）提供全集群一致的应用主密钥，Session cookie 密钥由它派生，不另外配置；`session.toml` 只写 cookie 名、`secure` 与保护模式等非密钥项，显式写 `session.cookie.protection.key_base64` 时 session 只用它。`database.toml` 与 `redis.toml` 分别提供业务数据库和共享 Redis；`full-backend` component 与 `split` 的两个 Deployment 在 env 里把 session、cache 与限流的 backend 显式写成 `redis`，三者都用 `redis.toml` 的 `url` 指向的 Redis。`auth.toml` 的 `[jwt] secret`（即 `auth.jwt.secret`）提供全集群一致的 HS256 JWT 签名密钥。
+- Secret 的 `app.toml`（`key = ".."`，即 `app.key`）提供全集群一致的应用主密钥，Session cookie 密钥由它派生，不另外配置；`session.toml` 只写 cookie 名、`secure` 与保护模式等非密钥项，显式写 `session.cookie.protection.key` 时 session 只用它。`database.toml` 与 `redis.toml` 分别提供业务数据库和共享 Redis；`full-backend` component 与 `split` 的两个 Deployment 在 env 里把 session、cache 与限流的 backend 显式写成 `redis`，三者都用 `redis.toml` 的 `url` 指向的 Redis。`auth.toml` 的 `[jwt] secret`（即 `auth.jwt.secret`）提供全集群一致的 HS256 JWT 签名密钥。
 - Ingress 与 Route 照常发布 `/ws`、`/push`、`/broadcast`、`/jobs`、`/compute` 等路径，应用对它们要求 JWT，匿名请求得到 401，访问规则见 [full-backend 安全边界](../../examples/full-backend/README.md#安全边界)；缺少签名密钥时 Pod 拒绝启动。
 
 `database.toml`、`redis.toml` 与 `session.toml` 的结构见 [external 示例](../../examples/full-backend/config/environments/external)；实际 URL、`app.key` 和 JWT 签名密钥由部署方提供，示例目录不带密钥。`app.key` 是标准 base64，解码后至少 64 字节，生成一次后全部 Pod 共用，已有的 `app.toml` 不覆盖，换 key 按 [crypto 轮换](../../crates/core/src/crypto/README.md#轮换) 进行：
@@ -199,7 +199,7 @@ Kubernetes Ingress API 已冻结，只描述 HTTP/HTTPS，不表达任意 TCP/UD
 |---|---|---|
 | `proxy-read-timeout`、`proxy-send-timeout` | 3600 秒，与 EC2 和 Compose 的 NGINX 一致 | 服务端只在连接空闲 15 秒时发 WebSocket Ping，controller 默认的 60 秒会断开空闲 WebSocket |
 | `proxy-request-buffering` | `"off"`，请求体直接流向应用 | controller 默认先缓冲完整请求体，超过 `client-body-buffer-size`（默认 8k）的部分同步写入临时文件，`aio_write` 只覆盖上游响应的临时文件，慢盘时这次写会挡住同一 worker 上的全部连接 |
-| `proxy-body-size` | `"2m"`，与 EC2 和 Compose 的 NGINX `client_max_body_size 2m` 一致 | controller 默认 1m，低于应用 `server.http.max_body_bytes`、`security.body_limit_bytes` 与 Livecell `max_upload_bytes` 的 2MiB 默认值，1MiB 到 2MiB 的上传会先被 controller 以 413 拒绝，应用日志与 `kxed_security_reject_total` 都看不到；应用调大上限时同步调大这一项 |
+| `proxy-body-size` | `"2m"`，与 EC2 和 Compose 的 NGINX `client_max_body_size 2m` 一致 | controller 默认 1m，低于应用 `server.http.max_body_bytes`、`security.max_body_bytes` 与 Livecell `max_upload_bytes` 的 2MiB 默认值，1MiB 到 2MiB 的上传会先被 controller 以 413 拒绝，应用日志与 `kxed_security_reject_total` 都看不到；应用调大上限时同步调大这一项 |
 | `limit-connections` | `"256"`，与应用 `server.connections.max_per_source` 的默认值一致 | `forwarded-headers` component 豁免了 Pod 网段，应用不再按来源限制经 controller 的长连接，单个客户端 IP 的并发连接上限改由 controller 承担 |
 | `proxy-next-upstream-tries` | `"2"`，只换一次 Pod | controller 默认对连接级错误在 Pod 间最多试 3 次，Pod 连接数满后「接入即关」时，全体 Pod 过载下每个请求会多出两轮连接 |
 

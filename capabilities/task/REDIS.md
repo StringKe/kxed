@@ -23,7 +23,7 @@ lease_duration = "30s"
 poll_interval = "100ms"
 ```
 
-URL 支持 `redis://`、`valkey://`。TLS 使用 `rediss://`、`valkeys://`，并启用 `task-redis-rustls`；没有启用时配置校验返回 `TaskStoreError::FeatureDisabled`，错误文本写出需要的 feature。独立 `kxed-task` 对应 feature 为 `storage-redis`、`storage-redis-rustls`，通过 `TaskPlugin::with_redis_storage(RedisTaskStoreConfig)` 接入。应用管理连接时使用 `RedisTaskStore::connect` 和 `with_storage`，并在 Task drain 完成后调用 `RedisTaskStore::close`。
+URL 支持 `redis://`、`valkey://`。TLS 使用 `rediss://`、`valkeys://`，并启用 `task-redis-tls`；没有启用时配置校验返回 `TaskStoreError::FeatureDisabled`，错误文本写出需要的 feature。独立 `kxed-task` 对应 feature 为 `storage-redis`、`storage-redis-tls`，通过 `TaskPlugin::with_redis_storage(RedisTaskStoreConfig)` 接入。应用管理连接时使用 `RedisTaskStore::connect` 和 `with_storage`，并在 Task drain 完成后调用 `RedisTaskStore::close`。
 
 适配器连接单个 Redis/Valkey 主端点，不实现 Cluster 分片、Sentinel 发现或副本读取。服务端必须使用 `maxmemory-policy noeviction`，否则启动和健康检查返回 `BackendMisconfigured("maxmemory-policy must be noeviction")`。逐出框架记录会破坏租约、图关联和结果保留，不能把 Task namespace 放入可逐出的缓存实例。连接账户需要 `INFO`、`TIME`、`EXISTS`、`SCRIPT LOAD`、`EVALSHA` 及脚本使用的字符串、Hash、ZSET 读写权限；namespace 缺少格式标记时启动还需要 `EVAL` 与 `SCAN`。namespace 不是权限隔离，应用仍需配置账户和网络访问控制。
 

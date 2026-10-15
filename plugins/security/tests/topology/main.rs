@@ -16,15 +16,15 @@ use axum::Router;
 use kxed_core::testing::{geometric_midpoint, PluginHarness, RunningPluginHarness, EVENT_LIMIT};
 use kxed_plugin_redis::RedisPlugin;
 use kxed_plugin_security::{
-    RateLimiter, RateQuota, SecurityMetrics, SecurityPlugin, SecurityReject,
+    RateLimiter, RateQuota, SecurityMetrics, SecurityPlugin, SecurityRejectReason,
 };
 use serde_json::json;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tower::ServiceExt;
 
-/// 与下面写进配置的 `security.rate_limit.redis_timeout` 一致，用来给故障期间的 503 定上界。
-const REDIS_TIMEOUT: Duration = Duration::from_millis(300);
+/// 与下面写进配置的 `security.rate_limit.backend_timeout` 一致，用来给故障期间的 503 定上界。
+const BACKEND_TIMEOUT: Duration = Duration::from_millis(300);
 static QUOTA: RateQuota = RateQuota::per_minute("topology", 3, 3);
 
 #[derive(Clone, Copy)]
@@ -45,8 +45,8 @@ async fn process(url: &str, limits: Limits) -> RunningPluginHarness {
         .route("/login", get(|| async { "login" }));
     PluginHarness::new()
         .config_override("redis.url", url)
-        .config_override("redis.reconnect_min_delay", "10ms")
-        .config_override("redis.reconnect_max_delay", "50ms")
+        .config_override("redis.reconnect_initial_backoff", "10ms")
+        .config_override("redis.reconnect_max_backoff", "50ms")
         .config_override("security.rate_limit.backend", "redis")
         .config_override(
             "security.rate_limit.requests_per_second",
@@ -57,7 +57,7 @@ async fn process(url: &str, limits: Limits) -> RunningPluginHarness {
             "security.rate_limit.routes",
             json!([{"path_prefix": "/login", "requests_per_second": 1, "burst": 1}]),
         )
-        .config_override("security.rate_limit.redis_timeout", "300ms")
+        .config_override("security.rate_limit.backend_timeout", "300ms")
         .plugin(RedisPlugin::new())
         .plugin(SecurityPlugin::new())
         .boot_http(routes, None)
@@ -107,7 +107,7 @@ fn unique(name: &str) -> String {
     format!("{name}-{nanos}")
 }
 
-fn rejects(running: &RunningPluginHarness, reason: SecurityReject) -> u64 {
+fn rejects(running: &RunningPluginHarness, reason: SecurityRejectReason) -> u64 {
     running
         .require_state::<SecurityMetrics>()
         .unwrap()
@@ -161,14 +161,14 @@ async fn shares_handler_counters(first: &RateLimiter, second: &RateLimiter, acco
     }
 }
 
-/// 主节点被 kill 后，每个请求要么放行，要么在 `redis_timeout` 量级内得到带 `Retry-After: 1` 的 503；
+/// 主节点被 kill 后，每个请求要么放行，要么在 `backend_timeout` 量级内得到带 `Retry-After: 1` 的 503；
 /// 故障切换完成后两个进程都回到放行。新主节点没有缓存脚本，恢复本身证明 `NOSCRIPT` 后的重发落到了 key 所在节点。
 async fn rides_out_failover(
     first: &RunningPluginHarness,
     second: &RunningPluginHarness,
     peer: Ipv4Addr,
 ) {
-    let bound = geometric_midpoint(REDIS_TIMEOUT, EVENT_LIMIT);
+    let bound = geometric_midpoint(BACKEND_TIMEOUT, EVENT_LIMIT);
     let started = Instant::now();
     let mut unavailable = 0_u32;
     let recovered = tokio::time::timeout(EVENT_LIMIT, async {
@@ -212,8 +212,8 @@ async fn rides_out_failover(
         "{peer}: {unavailable} rate backend 503s, both processes passing again after {:?}",
         started.elapsed()
     );
-    let backend =
-        rejects(first, SecurityReject::RateBackend) + rejects(second, SecurityReject::RateBackend);
+    let backend = rejects(first, SecurityRejectReason::RateBackend)
+        + rejects(second, SecurityRejectReason::RateBackend);
     assert_eq!(backend, u64::from(unavailable));
 
     assert_eq!(send(first, "/login", peer).await.0, StatusCode::OK);

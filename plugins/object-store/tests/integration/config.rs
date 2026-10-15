@@ -1,7 +1,7 @@
 use kxed_core::plugin::{Plugin, ProcessLocalProbe};
 use kxed_core::testing::PluginHarness;
 use kxed_core::ConfigLoader;
-use kxed_plugin_object_store::{ObjectStorePlugin, ObjectStoreSettings, ObjectStores, S3Settings};
+use kxed_plugin_object_store::{ObjectStoreClient, ObjectStoreConfig, ObjectStorePlugin, S3Config};
 use std::time::Duration;
 
 const SECRET: &str = "wJalrXUtnFEMI-super-secret";
@@ -14,7 +14,7 @@ fn section_error(overrides: &[(&str, serde_json::Value)]) -> String {
     loader
         .load()
         .unwrap()
-        .config::<S3Settings>()
+        .config::<S3Config>()
         .expect_err("the section must fail closed")
         .to_string()
 }
@@ -28,7 +28,7 @@ fn defaults_target_aws_with_a_ten_second_timeout_and_no_bucket() {
         .unwrap()
         .load()
         .unwrap()
-        .config::<S3Settings>()
+        .config::<S3Config>()
         .unwrap();
     assert_eq!(config.region, "us-east-1");
     assert_eq!(config.endpoint, "");
@@ -53,14 +53,14 @@ fn environment_values_override_the_file_and_defaults() {
     )
     .unwrap();
     let loader = || ConfigLoader::testing().root(root.path()).read_files(true);
-    let file = loader().load().unwrap().config::<S3Settings>().unwrap();
+    let file = loader().load().unwrap().config::<S3Config>().unwrap();
     assert_eq!(file.bucket, "from-file");
     assert_eq!(file.region, "eu-west-1");
     let env = loader()
         .read_dotenv(true)
         .load()
         .unwrap()
-        .config::<S3Settings>()
+        .config::<S3Config>()
         .unwrap();
     assert_eq!(env.bucket, "from-env");
     assert_eq!(env.region, "eu-west-1");
@@ -75,21 +75,21 @@ fn credentials_never_reach_debug_output_or_errors() {
         .and_then(|loader| loader.with_override("object_store.s3.access_key_id", "AKIAEXAMPLE"))
         .and_then(|loader| loader.with_override("object_store.s3.secret_access_key", SECRET))
         .and_then(|loader| loader.load())
-        .and_then(|repository| repository.config::<S3Settings>())
+        .and_then(|repository| repository.config::<S3Config>())
         .unwrap();
     let debug = format!("{config:?}");
     assert!(
         !debug.contains(SECRET) && !debug.contains("AKIAEXAMPLE"),
         "{debug}"
     );
-    let stores = ObjectStores::s3(&config).unwrap();
+    let stores = ObjectStoreClient::s3(&config).unwrap();
     assert!(stores.signer().is_some());
     let debug = format!("{stores:?}");
     assert!(
         !debug.contains(SECRET) && !debug.contains("AKIAEXAMPLE"),
         "{debug}"
     );
-    let unvalidated = S3Settings {
+    let unvalidated = S3Config {
         bucket: String::new(),
         region: "us-east-1".to_string(),
         endpoint: String::new(),
@@ -99,7 +99,7 @@ fn credentials_never_reach_debug_output_or_errors() {
         virtual_hosted_style: false,
         timeout: Duration::from_secs(10),
     };
-    let error = ObjectStores::s3(&unvalidated).unwrap_err().to_string();
+    let error = ObjectStoreClient::s3(&unvalidated).unwrap_err().to_string();
     assert!(
         error.contains("bucket is required") && !error.contains(SECRET),
         "{error}"
@@ -116,14 +116,14 @@ fn the_parent_section_never_echoes_the_s3_credentials() {
     };
     let settings = loader()
         .and_then(|loader| loader.load())
-        .and_then(|repository| repository.config::<ObjectStoreSettings>())
+        .and_then(|repository| repository.config::<ObjectStoreConfig>())
         .unwrap();
     let debug = format!("{settings:?}");
     assert!(!debug.contains(SECRET), "{debug}");
     let error = loader()
         .and_then(|loader| loader.with_override("object_store.read_buffer_bytes", 0))
         .and_then(|loader| loader.load())
-        .and_then(|repository| repository.config::<ObjectStoreSettings>())
+        .and_then(|repository| repository.config::<ObjectStoreConfig>())
         .unwrap_err()
         .to_string();
     assert!(
@@ -163,7 +163,7 @@ fn a_plain_http_endpoint_requires_allow_http() {
             .and_then(|loader| loader.with_override("object_store.s3.endpoint", endpoint))
             .and_then(|loader| loader.with_override("object_store.s3.allow_http", allow_http))
             .and_then(|loader| loader.load())
-            .and_then(|repository| repository.config::<S3Settings>())
+            .and_then(|repository| repository.config::<S3Config>())
             .is_ok()
     };
     assert!(accepted("http://minio:9000", true));

@@ -45,7 +45,7 @@ async fn health_degrades_after_the_threshold_and_recovers_on_one_success() {
         server.url(),
         &[
             ("redis.health_check_interval", "1s"),
-            ("redis.health_failure_threshold", "1"),
+            ("redis.health_check_failure_threshold", "1"),
         ],
     );
     manager.boot().await.unwrap();
@@ -92,7 +92,7 @@ async fn a_saturated_business_pool_does_not_degrade_readiness() {
         &[
             ("redis.health_check_interval", "1s"),
             ("redis.health_check_timeout", "300ms"),
-            ("redis.health_failure_threshold", "1"),
+            ("redis.health_check_failure_threshold", "1"),
             ("redis.command_timeout", "30s"),
         ],
     );
@@ -123,7 +123,7 @@ async fn a_primary_demoted_to_replica_degrades_readiness_although_ping_succeeds(
         server.url(),
         &[
             ("redis.health_check_interval", "1s"),
-            ("redis.health_failure_threshold", "1"),
+            ("redis.health_check_failure_threshold", "1"),
         ],
     );
     manager.boot().await.unwrap();
@@ -153,7 +153,7 @@ async fn a_dns_failover_moves_the_probe_to_the_new_primary() {
         server.url(),
         &[
             ("redis.health_check_interval", "1s"),
-            ("redis.health_failure_threshold", "1"),
+            ("redis.health_check_failure_threshold", "1"),
         ],
     );
     manager.boot().await.unwrap();
@@ -182,10 +182,10 @@ async fn blackholed_connections_are_replaced_by_unresponsive_detection() {
         &[
             ("redis.health_check_interval", "1s"),
             ("redis.health_check_timeout", "300ms"),
-            ("redis.health_failure_threshold", "1"),
+            ("redis.health_check_failure_threshold", "1"),
             ("redis.command_timeout", "300ms"),
-            ("redis.reconnect_min_delay", "1ms"),
-            ("redis.reconnect_max_delay", "50ms"),
+            ("redis.reconnect_initial_backoff", "1ms"),
+            ("redis.reconnect_max_backoff", "50ms"),
         ],
     );
     manager.boot().await.unwrap();
@@ -245,8 +245,8 @@ async fn failed_pool_reconnects_are_logged() {
         server.url(),
         &[
             ("redis.health_check_interval", "1s"),
-            ("redis.reconnect_min_delay", "1ms"),
-            ("redis.reconnect_max_delay", "50ms"),
+            ("redis.reconnect_initial_backoff", "1ms"),
+            ("redis.reconnect_max_backoff", "50ms"),
         ],
     );
     manager.boot().await.unwrap();
@@ -270,10 +270,10 @@ async fn shutdown_during_a_stalled_reconnect_does_not_wait_out_the_deadline() {
     let mut manager = manager(
         server.url(),
         &[
-            ("redis.connection_timeout", "60s"),
+            ("redis.connect_timeout", "60s"),
             ("redis.command_timeout", "60s"),
-            ("redis.reconnect_min_delay", "1ms"),
-            ("redis.reconnect_max_delay", "1ms"),
+            ("redis.reconnect_initial_backoff", "1ms"),
+            ("redis.reconnect_max_backoff", "1ms"),
         ],
     );
     manager.set_shutdown_timeout(kxed_core::testing::UNTESTED_DEADLINE);
@@ -308,8 +308,8 @@ async fn an_exhausted_reconnect_policy_fails_the_plugin() {
         &[
             ("redis.health_check_interval", "1s"),
             ("redis.reconnect_max_attempts", "1"),
-            ("redis.reconnect_min_delay", "1ms"),
-            ("redis.reconnect_max_delay", "1ms"),
+            ("redis.reconnect_initial_backoff", "1ms"),
+            ("redis.reconnect_max_backoff", "1ms"),
         ],
     );
     manager.boot().await.unwrap();

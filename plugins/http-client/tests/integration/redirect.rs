@@ -59,6 +59,6 @@ async fn a_cross_origin_redirect_is_returned_instead_of_followed() {
         .await
         .unwrap_err();
     assert_eq!(error.status(), Some(StatusCode::FOUND));
-    assert_eq!(error.code(), "outbound_rejected");
+    assert_eq!(error.code(), "http_client_rejected");
     assert_eq!(internal.hits(), 0);
 }

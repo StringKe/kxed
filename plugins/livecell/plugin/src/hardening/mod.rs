@@ -52,8 +52,8 @@ fn validate_security_body_limit(
         return Ok(());
     }
     let config = probe.config::<kxed_plugin_security::SecurityConfig>()?;
-    if config.body_limit_bytes < limits.max_upload_bytes {
-        return Err(body_limit_error(config.body_limit_bytes, limits.max_upload_bytes).into());
+    if config.max_body_bytes < limits.max_upload_bytes {
+        return Err(body_limit_error(config.max_body_bytes, limits.max_upload_bytes).into());
     }
     Ok(())
 }
@@ -93,7 +93,7 @@ fn validate_security_body_limit(
 #[cfg(feature = "security")]
 fn body_limit_error(configured: usize, required: usize) -> String {
     format!(
-        "security body_limit_bytes {configured} is below the Livecell max_upload_bytes {required}: raise security.body_limit_bytes to at least {required} or lower the Livecell upload limit"
+        "security max_body_bytes {configured} is below the Livecell max_upload_bytes {required}: raise security.max_body_bytes to at least {required} or lower the Livecell upload limit"
     )
 }
 
@@ -102,7 +102,7 @@ mod tests {
     #[test]
     fn the_body_limit_error_names_the_actionable_knob() {
         let body = super::body_limit_error(1_048_576, 33_554_432);
-        assert!(body.contains("security.body_limit_bytes"));
+        assert!(body.contains("security.max_body_bytes"));
         assert!(body.contains("33554432"));
     }
 }

@@ -56,7 +56,7 @@ fn with_security(harness: PluginHarness, policy: &str, cidrs: &[&str]) -> Plugin
     harness
         .config_override("security.trusted_proxy.policy", policy)
         .config_override("security.trusted_proxy.cidrs", cidrs)
-        .config_override("security.body_limit_bytes", 4 * 1024 * 1024)
+        .config_override("security.max_body_bytes", 4 * 1024 * 1024)
         .plugin(kxed_plugin_security::SecurityPlugin::new())
 }
 

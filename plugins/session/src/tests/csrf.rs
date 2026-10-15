@@ -100,7 +100,7 @@ async fn submit_header(router: &Router, cookie: &str, csrf: Option<&str>) -> (St
 fn rejected(outcome: (StatusCode, String)) {
     assert_eq!(outcome.0, StatusCode::FORBIDDEN, "{}", outcome.1);
     let json: serde_json::Value = serde_json::from_str(&outcome.1).unwrap();
-    assert_eq!(json["error"], "csrf_token", "{json}");
+    assert_eq!(json["error"], "csrf_token_mismatch", "{json}");
 }
 
 #[tokio::test]
@@ -189,7 +189,7 @@ async fn a_session_store_outage_is_503_instead_of_a_rejection() {
 fn csrf_errors_map_to_403_with_a_code_and_503() {
     let rejected = AppErr::from(crate::CsrfError::Rejected);
     assert_eq!(rejected.status(), StatusCode::FORBIDDEN);
-    assert_eq!(rejected.code(), Some("csrf_token"));
+    assert_eq!(rejected.code(), Some("csrf_token_mismatch"));
     let unavailable = AppErr::from(crate::CsrfError::Unavailable);
     assert_eq!(unavailable.status(), StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(unavailable.code(), Some("csrf_unavailable"));

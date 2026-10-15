@@ -53,7 +53,7 @@ pub fn run() -> Result<()> {
         let env = vec![
             ("KXED__AUTH__JWT__SECRET".to_owned(), key),
             (
-                "KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64".to_owned(),
+                "KXED__SESSION__COOKIE__PROTECTION__KEY".to_owned(),
                 session_key()?,
             ),
             // 全部负载来自 127.0.0.1 一个限流键；本场景验证故障恢复，不验证按 IP 限流。

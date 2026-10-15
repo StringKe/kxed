@@ -13,7 +13,7 @@ const MAX_CONNECTIONS: u32 = 256;
 const MIN_TIMEOUT: Duration = Duration::from_millis(1);
 const MAX_TIMEOUT: Duration = Duration::from_secs(300);
 const MAX_HEALTH_INTERVAL: Duration = Duration::from_secs(86_400);
-const MAX_HEALTH_FAILURE_THRESHOLD: u64 = 100;
+const MAX_HEALTH_CHECK_FAILURE_THRESHOLD: u64 = 100;
 const MAX_RETENTION: Duration = Duration::from_secs(31_557_600);
 const MAX_STATEMENT_TIMEOUT: Duration = Duration::from_secs(86_400);
 const MAX_SLOW_STATEMENT_THRESHOLD: Duration = Duration::from_secs(60);
@@ -43,7 +43,7 @@ pub struct DatabaseConfig {
     pub health_check_interval: Duration,
     #[serde(with = "humantime_serde")]
     pub health_check_timeout: Duration,
-    pub health_failure_threshold: u32,
+    pub health_check_failure_threshold: u32,
     /// 归还 ping 要先读完被取消语句的剩余结果，慢库上需要比健康探测更宽的期限。
     #[serde(with = "humantime_serde")]
     pub release_ping_timeout: Option<Duration>,
@@ -129,7 +129,7 @@ impl ConfigSection for DatabaseConfig {
             "statement_timeout": "30s",
             "health_check_interval": "30s",
             "health_check_timeout": "2s",
-            "health_failure_threshold": 3,
+            "health_check_failure_threshold": 3,
             "release_ping_timeout": null,
             "require_writable": false,
             "sqlx_logging": false,
@@ -179,10 +179,10 @@ impl ConfigSection for DatabaseConfig {
         )?;
         ConfigError::ensure_range(
             DatabaseConfig::NAMESPACE,
-            "health_failure_threshold",
-            u64::from(self.health_failure_threshold),
+            "health_check_failure_threshold",
+            u64::from(self.health_check_failure_threshold),
             1,
-            MAX_HEALTH_FAILURE_THRESHOLD,
+            MAX_HEALTH_CHECK_FAILURE_THRESHOLD,
         )?;
         for (name, value, min, max) in [
             (

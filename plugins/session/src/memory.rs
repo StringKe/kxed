@@ -13,7 +13,7 @@ use tower_sessions::session_store;
 /// 进程内 session backend，已登录与匿名记录各占一个按 record expiry 过期的 LRU 池。
 /// 匿名池满只淘汰匿名记录；moka 默认的 TinyLFU 会拒收访问频率为零的新记录，已下发的 cookie 随后读不到 session。
 #[derive(Debug, Clone)]
-pub struct MokaStore {
+pub struct MemorySessionStore {
     authenticated: Cache<SessionKey, Entry>,
     anonymous: Cache<SessionKey, Entry>,
     counters: EvictionCounters,
@@ -25,7 +25,7 @@ struct Entry {
     expiry: OffsetDateTime,
 }
 
-impl MokaStore {
+impl MemorySessionStore {
     pub fn new(authenticated_capacity: u64, anonymous_capacity: u64) -> Self {
         let counters = EvictionCounters::default();
         Self {
@@ -77,7 +77,7 @@ fn entry(record: &StoredRecord) -> Entry {
     }
 }
 
-impl SessionBackend for MokaStore {
+impl SessionBackend for MemorySessionStore {
     async fn create(&self, key: SessionKey, record: &StoredRecord) -> session_store::Result<bool> {
         if self.authenticated.contains_key(&key) || self.anonymous.contains_key(&key) {
             return Ok(false);

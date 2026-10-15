@@ -84,7 +84,7 @@ pub fn spawn_nodes(binary: &Path, log_dir: &Path) -> Result<ClusterNodes> {
     let [a, b] = ports()?;
     let shared = [
         ("KXED__AUTH__JWT__SECRET", key),
-        ("KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64", session_key),
+        ("KXED__SESSION__COOKIE__PROTECTION__KEY", session_key),
         ("KXED__FABRIC__PLACEMENT__QUORUM", "2".to_owned()),
     ];
     let node = |own: &SmokePorts, peer: &SmokePorts| {

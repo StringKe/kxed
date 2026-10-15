@@ -18,7 +18,7 @@ const GOSSIP_PORT: u16 = 7901;
 /// full-backend 的密钥；经 `--env NAME` 从 docker CLI 的环境传入，取值不出现在 argv 里。
 pub const SECRETS: [&str; 3] = [
     "KXED__AUTH__JWT__SECRET",
-    "KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64",
+    "KXED__SESSION__COOKIE__PROTECTION__KEY",
     "KXED__FABRIC__PSK",
 ];
 

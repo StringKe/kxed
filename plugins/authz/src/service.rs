@@ -162,7 +162,7 @@ impl AuthorizationService {
                 guard = %identity.guard(),
                 error = %error,
                 timed_out = failure.timed_out,
-                elapsed = ?failure.elapsed,
+                elapsed_ms = failure.elapsed.as_millis() as u64,
                 suppressed,
                 "authorization unavailable"
             );

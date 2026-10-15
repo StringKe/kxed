@@ -14,7 +14,7 @@ use std::time::Duration;
 /// humantime 的 `1y`，错误文案里按 `1year` 显示。
 const MAX_SESSION_LIFETIME: Duration = Duration::from_secs(31_557_600);
 const MAX_SESSION_RECORD_BYTES: usize = 1_048_576;
-const MAX_MEMORY_CAPACITY: u64 = 1_000_000;
+const MAX_MEMORY_ENTRIES: u64 = 1_000_000;
 const MAX_MEMORY_PAYLOAD_BYTES: u64 = 268_435_456;
 pub(crate) const DEFAULT_MAX_RECORD_BYTES: usize = 16_384;
 pub(crate) const DEFAULT_ANONYMOUS_TTL: Duration = Duration::from_secs(3_600);
@@ -49,8 +49,8 @@ pub enum SessionBackendKind {
 /// 两个容量各自约束 memory backend 的一个池：匿名请求只能挤占匿名池。
 #[derive(Clone, Copy, Deserialize)]
 pub struct SessionMemoryConfig {
-    pub max_capacity: u64,
-    pub anonymous_max_capacity: u64,
+    pub max_entries: u64,
+    pub max_anonymous_entries: u64,
 }
 
 /// 未带登录标记的 record 在任何 backend 中的存活上限，取它与 `session.expiry` 的较早者。
@@ -66,13 +66,10 @@ kxed_core::config_section!(
     cluster_consistent = [
         "cookie.name",
         "cookie.protection.mode",
-        "cookie.protection.key_base64",
-        "cookie.protection.previous_keys_base64"
+        "cookie.protection.key",
+        "cookie.protection.previous_keys"
     ],
-    secret_keys = [
-        "cookie.protection.key_base64",
-        "cookie.protection.previous_keys_base64"
-    ]
+    secret_keys = ["cookie.protection.key", "cookie.protection.previous_keys"]
 );
 
 impl ConfigSection for SessionConfig {
@@ -93,7 +90,7 @@ impl ConfigSection for SessionConfig {
             "expiry": { "kind": "on_inactivity", "duration": "24h" },
             "max_record_bytes": DEFAULT_MAX_RECORD_BYTES,
             "backend_timeout": humantime(DEFAULT_BACKEND_TIMEOUT),
-            "memory": { "max_capacity": 12_288, "anonymous_max_capacity": 4_096 },
+            "memory": { "max_entries": 12_288, "max_anonymous_entries": 4_096 },
             "anonymous": { "ttl": humantime(DEFAULT_ANONYMOUS_TTL) },
             "always_save": false
         })
@@ -102,14 +99,14 @@ impl ConfigSection for SessionConfig {
     fn validate(&self) -> Result<(), ConfigError> {
         self.cookie.validate()?;
         self.expiry.validate()?;
-        if !(1..=MAX_MEMORY_CAPACITY).contains(&self.memory.max_capacity) {
+        if !(1..=MAX_MEMORY_ENTRIES).contains(&self.memory.max_entries) {
             return Err(section_error(
-                "memory.max_capacity must be between 1 and 1000000",
+                "memory.max_entries must be between 1 and 1000000",
             ));
         }
-        if !(1..=MAX_MEMORY_CAPACITY).contains(&self.memory.anonymous_max_capacity) {
+        if !(1..=MAX_MEMORY_ENTRIES).contains(&self.memory.max_anonymous_entries) {
             return Err(section_error(
-                "memory.anonymous_max_capacity must be between 1 and 1000000",
+                "memory.max_anonymous_entries must be between 1 and 1000000",
             ));
         }
         ConfigError::ensure_duration_range(
@@ -137,15 +134,15 @@ impl ConfigSection for SessionConfig {
 impl SessionConfig {
     /// 只约束选中进程内 memory store 的配置，Redis 与应用自带的 store 不读 `memory.*`；默认值恰好用满预算。
     pub(crate) fn validate_memory_budget(&self) -> Result<(), ConfigError> {
-        let records = self.memory.max_capacity + self.memory.anonymous_max_capacity;
+        let records = self.memory.max_entries + self.memory.max_anonymous_entries;
         let payload_budget = records
             .checked_mul(self.max_record_bytes as u64)
             .ok_or_else(|| section_error("memory session payload budget overflows"))?;
         if payload_budget > MAX_MEMORY_PAYLOAD_BYTES {
             return Err(section_error(format!(
-                "memory.max_capacity plus memory.anonymous_max_capacity times session.max_record_bytes exceeds the 256 MiB payload budget: ({} + {}) * {} = {payload_budget} bytes, the limit is {MAX_MEMORY_PAYLOAD_BYTES}; lower one of the three",
-                self.memory.max_capacity,
-                self.memory.anonymous_max_capacity,
+                "memory.max_entries plus memory.max_anonymous_entries times session.max_record_bytes exceeds the 256 MiB payload budget: ({} + {}) * {} = {payload_budget} bytes, the limit is {MAX_MEMORY_PAYLOAD_BYTES}; lower one of the three",
+                self.memory.max_entries,
+                self.memory.max_anonymous_entries,
                 self.max_record_bytes
             )));
         }

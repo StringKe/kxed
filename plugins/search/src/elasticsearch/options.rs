@@ -78,47 +78,47 @@ impl ElasticsearchOptions {
         Self::default()
     }
 
-    pub fn auth(mut self, auth: ClusterAuth) -> Self {
+    pub fn with_auth(mut self, auth: ClusterAuth) -> Self {
         self.auth = Some(auth);
         self
     }
 
-    pub fn timeout(mut self, timeout: Duration) -> Self {
+    pub fn with_timeout(mut self, timeout: Duration) -> Self {
         self.timeout = timeout;
         self
     }
 
     /// 物理索引名 = 前缀 + 逻辑索引名，用于多个应用或测试共用一个集群。
-    pub fn index_prefix(mut self, prefix: impl Into<String>) -> Self {
+    pub fn with_index_prefix(mut self, prefix: impl Into<String>) -> Self {
         self.index_prefix = prefix.into();
         self
     }
 
-    pub fn refresh(mut self, refresh: Refresh) -> Self {
+    pub fn with_refresh(mut self, refresh: Refresh) -> Self {
         self.refresh = refresh;
         self
     }
 
     /// 可搜索字段的 analyzer，默认 `standard`（中文按单字切分）。
     /// `ik_smart`、`ik_max_word` 需要集群安装 IK 插件，`smartcn` 需要 analysis-smartcn 插件。
-    pub fn analyzer(mut self, analyzer: impl Into<String>) -> Self {
+    pub fn with_analyzer(mut self, analyzer: impl Into<String>) -> Self {
         self.analyzer = analyzer.into();
         self
     }
 
-    pub fn search_analyzer(mut self, analyzer: impl Into<String>) -> Self {
+    pub fn with_search_analyzer(mut self, analyzer: impl Into<String>) -> Self {
         self.search_analyzer = Some(analyzer.into());
         self
     }
 
-    pub fn max_batch(mut self, docs: u32, bytes: u64) -> Self {
+    pub fn with_max_batch(mut self, docs: u32, bytes: u64) -> Self {
         self.max_batch_docs = docs;
         self.max_batch_bytes = bytes;
         self
     }
 
     /// 只精确计数到 `limit`，超过时 `Total::AtLeast`；默认精确计数。
-    pub fn track_total_hits(mut self, limit: u32) -> Self {
+    pub fn with_track_total_hits(mut self, limit: u32) -> Self {
         self.track_total_hits = Some(limit);
         self
     }

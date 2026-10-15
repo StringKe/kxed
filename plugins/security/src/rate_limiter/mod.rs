@@ -212,8 +212,10 @@ impl RateLimiter {
         #[cfg(feature = "redis")]
         if let RateStage::Shared(_) = stage {
             let pool = ctx.require_state::<kxed_plugin_redis::RedisPool>()?;
-            let counter =
-                shared::SharedCounter::new(pool.as_ref().clone(), config.rate_limit.redis_timeout);
+            let counter = shared::SharedCounter::new(
+                pool.as_ref().clone(),
+                config.rate_limit.backend_timeout,
+            );
             return Ok(Self {
                 backend: Arc::new(Backend::Shared(counter)),
                 kind: "redis",

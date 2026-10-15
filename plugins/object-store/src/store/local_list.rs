@@ -1,7 +1,7 @@
 //! 本机目录的有序列举：按 key 字典序深度优先遍历，读够一页即停，整个排在 `after` 之前的子目录不进入。
 //! 目录名按「名字加 `/`」参与排序，`a/x` 因此排在 `a.txt` 与 `a-b` 之后、`a0` 之前，与整串 key 的字典序一致。
 
-use super::{ObjectPage, ObjectStoreError, ObjectStores};
+use super::{ObjectPage, ObjectStoreClient, ObjectStoreError};
 use object_store::path::Path;
 use object_store::ObjectMeta;
 use std::cmp::Ordering;
@@ -20,7 +20,7 @@ impl Drop for Abandon {
     }
 }
 
-impl ObjectStores {
+impl ObjectStoreClient {
     pub(super) async fn list_local(
         &self,
         root: PathBuf,
@@ -211,7 +211,7 @@ mod tests {
     #[tokio::test]
     async fn a_timed_out_listing_stops_its_walk() {
         let root = tempfile::tempdir().unwrap();
-        let stores = ObjectStores::local(root.path())
+        let stores = ObjectStoreClient::local(root.path())
             .unwrap()
             .with_timeout(std::time::Duration::from_millis(50));
         let (stopped, observed) = std::sync::mpsc::channel();

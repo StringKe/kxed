@@ -1,5 +1,5 @@
 use super::range::{requested, Requested};
-use super::{ObjectReader, ObjectStoreError, ObjectStores};
+use super::{ObjectReader, ObjectStoreClient, ObjectStoreError};
 use axum::body::Body;
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::Response;
@@ -24,7 +24,7 @@ const INLINE_TYPES: &[&str] = &[
     "video/ogg",
 ];
 
-impl ObjectStores {
+impl ObjectStoreClient {
     /// 把对象作为附件下发，`request` 是请求头：单段 `Range` 得到 206，起点越界得到 416，其余整段 200。
     /// 响应固定 `application/octet-stream`、`nosniff` 与 `Content-Disposition: attachment`，上传的 HTML 或 SVG 不会在应用的源下渲染。
     /// 对象不存在是 404，读缓冲额度不够一个完整段是 `Busy`（503）；响应头发出后某段失败时连接中断，客户端得到长度不足的内容。

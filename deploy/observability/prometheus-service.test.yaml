@@ -106,7 +106,7 @@ tests:
               severity: warning
             exp_annotations:
               summary: kxed plugin seaorm is not ready
-              description: The plugin has reported not ready for one minute, which also makes /readyz answer 503 and fires KxedNotReady. For redis or seaorm this is the dependency probe failing redis.health_failure_threshold or database.health_failure_threshold times in a row, so inspect that store first. For other plugins, read the reason lines in the /readyz body and the plugin's own logs.
+              description: The plugin has reported not ready for one minute, which also makes /readyz answer 503 and fires KxedNotReady. For redis or seaorm this is the dependency probe failing redis.health_check_failure_threshold or database.health_check_failure_threshold times in a row, so inspect that store first. For other plugins, read the reason lines in the /readyz body and the plugin's own logs.
 
   # app-1 只在滚动中被拒绝一次；app-2 持续被另一版本的对端拨入。
   - interval: 1m

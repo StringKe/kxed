@@ -24,9 +24,9 @@ pub(crate) fn validate(value: &str) -> Result<(), ConfigError> {
         ));
     };
     let tls = scheme.starts_with("rediss") || scheme.starts_with("valkeys");
-    if tls && !cfg!(any(feature = "rustls", feature = "rustls-ring")) {
+    if tls && !cfg!(any(feature = "tls", feature = "tls-ring")) {
         return Err(section_error(format!(
-            "redis URL scheme `{scheme}` needs TLS: enable the kxed feature `redis-rustls` or `redis-rustls-ring` (kxed-plugin-redis feature `rustls` or `rustls-ring`)"
+            "redis URL scheme `{scheme}` needs TLS: enable the kxed feature `redis-tls` or `redis-tls-ring` (kxed-plugin-redis feature `tls` or `tls-ring`)"
         )));
     }
     if scheme.ends_with("+unix") && !cfg!(feature = "unix-sockets") {

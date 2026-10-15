@@ -15,7 +15,7 @@ async fn writes_that_time_out_after_sending_are_indeterminate() {
     let (mut running, cache) = boot(
         harness(&prefix)
             .config_override("redis.command_timeout", "300ms")
-            .config_override("cache.redis.generation_refresh", "60s"),
+            .config_override("cache.redis.generation_refresh_interval", "60s"),
     )
     .await;
     let pool = running.state::<RedisPool>().unwrap();

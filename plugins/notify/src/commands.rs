@@ -110,23 +110,43 @@ impl Command for NotifyDeadList {
 #[command(
     name = "notify dead retry",
     plugin = NotifyPlugin,
-    about = "Put the dead letters back into the outbox with their attempts reset; the serving relay delivers them again",
-    long_about = "The command handles up to 10000 dead letters per run, and only those that existed when it started. When more remain, the result carries `next` and --after <next> continues from it. A storage failure part-way prints the number requeued so far and then the error."
+    about = "Put dead letters back into the outbox by id, or every dead letter with --all (optionally limited by --channel); attempts restart from zero and the serving relay delivers them again",
+    long_about = "Ids that do not exist are skipped. With --all the command handles up to 10000 dead letters per run, and only those that existed when it started; when more remain, the result carries `next` and --all --after <next> continues from it. A storage failure part-way prints the number requeued so far and then the error."
 )]
 struct NotifyDeadRetry {
+    #[arg(required_unless = "all", help = "Ids of the dead letters to requeue")]
+    ids: Vec<u64>,
+    #[arg(
+        conflicts_with = "ids",
+        help = "Requeue every dead letter, at most 10000 per run"
+    )]
+    all: bool,
+    #[arg(
+        long,
+        requires = "all",
+        help = "With --all, only requeue dead letters of this channel"
+    )]
+    channel: Option<String>,
     #[arg(
         long,
         value_name = "ID",
-        help = "The next id printed by the previous run"
+        requires = "all",
+        help = "With --all, the next id printed by the previous run"
     )]
     after: Option<u64>,
 }
 
 impl Command for NotifyDeadRetry {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
-        let replay = store(ctx)?
-            .replay_dead_letters(self.after, MAX_REPLAY_ROWS)
-            .await;
+        let store = store(ctx)?;
+        let replay = if self.all {
+            let channel = self.channel.as_deref();
+            store
+                .replay_dead_letters(channel, self.after, MAX_REPLAY_ROWS)
+                .await
+        } else {
+            store.replay_dead_letters_by_id(&self.ids).await
+        };
         retry_outcome(replay)
     }
 }
@@ -134,11 +154,11 @@ impl Command for NotifyDeadRetry {
 /// 重放过的死信已经回到 outbox：被存储错误打断时先给出已重放的条数，再按那个错误退出；一条都没重放时直接报错。
 fn retry_outcome(replay: DeadLetterReplay) -> Result<Output, AppErr> {
     let mut record = Record::new()
-        .field("replayed", replay.replayed)
+        .field("retried", replay.replayed)
         .field("next", Cell::opt(replay.next));
     if replay.next.is_some() {
         record = record.note(format!(
-            "stopped after {MAX_REPLAY_ROWS} dead letters; pass next to --after to continue"
+            "stopped after {MAX_REPLAY_ROWS} dead letters; pass next to --all --after to continue"
         ));
     }
     match replay.error {
@@ -266,7 +286,7 @@ mod tests {
         let output = retry_outcome(interrupted).unwrap();
         assert!(output.is_failed());
         assert!(output.error().is_some());
-        assert_eq!(output.to_json(), json!({ "replayed": 500, "next": null }));
+        assert_eq!(output.to_json(), json!({ "retried": 500, "next": null }));
 
         let stopped = DeadLetterReplay {
             replayed: 10_000,

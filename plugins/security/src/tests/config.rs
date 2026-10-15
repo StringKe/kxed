@@ -11,7 +11,7 @@ fn defaults_are_closed_and_valid() {
     assert!(config.cors.allow_origins.is_empty());
     assert!(!config.cors.allow_credentials);
     assert_eq!(config.trusted_proxy.policy, TrustedProxyPolicy::Unset);
-    assert!(config.body_limit_bytes > 0);
+    assert!(config.max_body_bytes > 0);
     assert!(config.cors.enforce_websocket_origin);
     assert!(config.csrf.enabled);
     assert!(config.rate_limit.routes.is_empty());
@@ -213,12 +213,12 @@ fn contradictory_cors_and_header_policies_are_rejected() {
 #[test]
 fn unbounded_or_zero_limits_are_rejected() {
     for (path, value) in [
-        ("security.body_limit_bytes", json!(0)),
+        ("security.max_body_bytes", json!(0)),
         ("security.rate_limit.requests_per_second", json!(0)),
         ("security.rate_limit.burst", json!(0)),
         ("security.trusted_proxy.rate_key_buckets", json!(65_537)),
-        ("security.rate_limit.redis_timeout", json!("0s")),
-        ("security.rate_limit.redis_timeout", json!("5001ms")),
+        ("security.rate_limit.backend_timeout", json!("0s")),
+        ("security.rate_limit.backend_timeout", json!("5001ms")),
     ] {
         let repository = repository(&[(path, value)]);
         assert_rejected(repository, "must be between");
@@ -226,31 +226,34 @@ fn unbounded_or_zero_limits_are_rejected() {
 }
 
 #[test]
-fn redis_timeout_reads_a_humantime_duration() {
+fn backend_timeout_reads_a_humantime_duration() {
     let config = repository(&[]).config::<SecurityConfig>().unwrap();
-    assert_eq!(config.rate_limit.redis_timeout, Duration::from_millis(100));
-    let repository = repository(&[("security.rate_limit.redis_timeout", json!("2s"))]);
+    assert_eq!(
+        config.rate_limit.backend_timeout,
+        Duration::from_millis(100)
+    );
+    let repository = repository(&[("security.rate_limit.backend_timeout", json!("2s"))]);
     let config = repository.config::<SecurityConfig>().unwrap();
-    assert_eq!(config.rate_limit.redis_timeout, Duration::from_secs(2));
+    assert_eq!(config.rate_limit.backend_timeout, Duration::from_secs(2));
 }
 
 #[test]
-fn redis_timeout_layers_defaults_file_and_env() {
+fn backend_timeout_layers_defaults_file_and_env() {
     let root = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(root.path().join("config")).unwrap();
     std::fs::write(
         root.path().join("config/security.toml"),
-        "[rate_limit]\nredis_timeout = \"2s\"\n",
+        "[rate_limit]\nbackend_timeout = \"2s\"\n",
     )
     .unwrap();
     std::fs::write(
         root.path().join(".env"),
-        "KXED__SECURITY__RATE_LIMIT__REDIS_TIMEOUT=3s\n",
+        "KXED__SECURITY__RATE_LIMIT__BACKEND_TIMEOUT=3s\n",
     )
     .unwrap();
     let timeout = |loader: ConfigLoader| {
         let config = loader.load().unwrap().config::<SecurityConfig>().unwrap();
-        config.rate_limit.redis_timeout
+        config.rate_limit.backend_timeout
     };
     let loader = || ConfigLoader::testing().root(root.path());
     assert_eq!(timeout(loader()), Duration::from_millis(100));
@@ -278,7 +281,7 @@ fn a_rate_limit_acknowledgement_key_fails_closed_without_echoing_the_value() {
 
 #[tokio::test]
 async fn nested_unknown_field_prevents_plugin_startup() {
-    for key in ["requests_per_minute", "redis_timeout_ms"] {
+    for key in ["requests_per_minute", "backend_timeout_ms"] {
         let path = format!("security.rate_limit.{key}");
         let repository = repository(&[(path.as_str(), json!(100))]);
         let mut manager = PluginManager::new();

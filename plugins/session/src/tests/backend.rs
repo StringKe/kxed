@@ -84,7 +84,7 @@ async fn the_default_memory_backend_fails_closed_in_an_unacknowledged_cluster() 
 /// 自带 store 的构造器不读 `session.backend`，没写时可用，写了任何值（含 `memory`）都说明配置与代码不一致。
 #[tokio::test]
 async fn a_backend_value_beside_an_explicit_store_fails_build() {
-    let store = || SessionPlugin::backend(crate::MokaStore::new(16, 16));
+    let store = || SessionPlugin::backend(crate::MemorySessionStore::new(16, 16));
     let default = PluginHarness::new().plugin(store());
     assert_eq!(boot(default).await, Ok(SessionStoreLocality::CallerDefined));
     for backend in ["memory", "redis", "database"] {
@@ -121,7 +121,7 @@ async fn an_explicit_backend_without_its_dependency_fails_the_same_in_check_and_
     }
 }
 
-#[cfg(not(feature = "redis"))]
+#[cfg(not(feature = "storage-redis"))]
 #[tokio::test]
 async fn redis_without_the_feature_names_the_facade_feature() {
     let harness = PluginHarness::new()
@@ -143,7 +143,7 @@ async fn database_without_sql_storage_names_the_facade_features() {
     assert!(error.contains("SeaOrmPlugin"), "{error}");
 }
 
-#[cfg(feature = "redis")]
+#[cfg(feature = "storage-redis")]
 mod redis {
     use super::boot;
     use crate::{SessionPlugin, SessionStoreLocality};

@@ -6,7 +6,7 @@ mod response;
 pub use recorded::RecordedRequest;
 pub use response::FakeResponse;
 
-use crate::{HttpResponse, OutboundErr};
+use crate::{HttpClientError, HttpResponse};
 use parking_lot::Mutex;
 use reqwest::Method;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -15,7 +15,7 @@ use std::sync::Arc;
 type Respond = dyn Fn(&RecordedRequest) -> FakeResponse + Send + Sync;
 
 /// 交给 `App::provide`、`PluginHarness::state` 或 [`HttpClient::fake`](crate::HttpClient::fake) 后，出站请求先按注册顺序匹配路由。
-/// 没有路由匹配时返回 [`OutboundErr::Stray`]，测试不会碰到真实网络；调用 [`HttpFake::allow_stray`] 后改为照常发出。clone 共用同一份路由与记录。
+/// 没有路由匹配时返回 [`HttpClientError::Stray`]，测试不会碰到真实网络；调用 [`HttpFake::allow_stray`] 后改为照常发出。clone 共用同一份路由与记录。
 #[derive(Clone, Default)]
 pub struct HttpFake {
     inner: Arc<Inner>,
@@ -97,7 +97,7 @@ impl HttpFake {
         &self,
         request: &reqwest::Request,
         target: &str,
-    ) -> Option<Result<HttpResponse, OutboundErr>> {
+    ) -> Option<Result<HttpResponse, HttpClientError>> {
         let recorded = RecordedRequest::of(request);
         self.inner.sent.lock().push(recorded.clone());
         let respond = self
@@ -110,7 +110,7 @@ impl HttpFake {
         match respond {
             Some(respond) => Some(respond(&recorded).into_outcome(target)),
             None if self.inner.allow_stray.load(Ordering::Acquire) => None,
-            None => Some(Err(OutboundErr::Stray {
+            None => Some(Err(HttpClientError::Stray {
                 target: target.to_owned(),
             })),
         }

@@ -37,7 +37,7 @@ pub fn scenario(base: &str, head: &str) -> Result<()> {
         ("KXED__FLY__ACCOUNTS__TOTP_KEY", support::random_hex(32)?),
         ("KXED__FABRIC__PSK", support::random_hex(32)?),
         (
-            "KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64",
+            "KXED__SESSION__COOKIE__PROTECTION__KEY",
             crate::rooms_cluster::session_key()?,
         ),
     ];

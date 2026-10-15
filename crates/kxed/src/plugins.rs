@@ -70,8 +70,8 @@ pub mod cache {
 #[cfg_attr(docsrs, doc(cfg(feature = "http-client")))]
 pub mod http_client {
     pub use kxed_plugin_http_client::{
-        AppCtxHttp, HttpClient, HttpClientCapability, HttpClientPlugin, HttpClientSettings,
-        HttpRequest, HttpResponse, Method, OutboundErr, MAX_RESPONSE_BYTES,
+        AppCtxHttp, HttpClient, HttpClientCapability, HttpClientConfig, HttpClientError,
+        HttpClientPlugin, HttpRequest, HttpResponse, Method, MAX_RESPONSE_BYTES,
     };
     #[cfg(feature = "testing")]
     #[cfg_attr(docsrs, doc(cfg(feature = "testing")))]
@@ -150,9 +150,9 @@ pub mod notify {
 #[cfg_attr(docsrs, doc(cfg(feature = "object-store")))]
 pub mod object_store {
     pub use kxed_plugin_object_store::{
-        object_store, AppCtxObjectStore, LocalSettings, ObjectPage, ObjectPath, ObjectReader,
-        ObjectStoreCapability, ObjectStoreError, ObjectStorePlugin, ObjectStoreSettings,
-        ObjectStores, ObjectWriter, S3Settings, MAX_LIST_PAGE,
+        object_store, AppCtxObjectStore, LocalStoreConfig, ObjectPage, ObjectPath, ObjectReader,
+        ObjectStoreCapability, ObjectStoreClient, ObjectStoreConfig, ObjectStoreError,
+        ObjectStorePlugin, ObjectWriter, S3Config, MAX_LIST_PAGE,
     };
     #[cfg(feature = "multipart")]
     #[cfg_attr(docsrs, doc(cfg(feature = "multipart")))]
@@ -170,8 +170,10 @@ pub mod openapi {
 pub mod redis {
     #[cfg(feature = "redis-replicas")]
     #[cfg_attr(docsrs, doc(cfg(feature = "redis-replicas")))]
-    pub use kxed_plugin_redis::ReplicaSection;
-    pub use kxed_plugin_redis::{fred, RedisCapability, RedisConfig, RedisPlugin, RedisPool};
+    pub use kxed_plugin_redis::RedisReplicaConfig;
+    pub use kxed_plugin_redis::{
+        fred, AppCtxRedis, RedisCapability, RedisConfig, RedisPlugin, RedisPool,
+    };
 }
 
 #[cfg(feature = "search")]
@@ -186,10 +188,10 @@ pub mod search {
     pub use kxed_plugin_search::{
         hydrate, scope_condition, sync, AnalyticsConfig, AnalyticsEngine, AnalyticsOrder,
         AnalyticsQuery, AnalyticsRows, AppCtxSearch, ColumnMeta, ColumnRole, Comparison,
-        DatabaseEngine, Dimension, Engine, EngineCaps, EngineKind, FieldType, Filter, FilterValue,
-        Having, Hydrated, IndexOp, IndexSchema, IndexWriter, Interval, MemoryEngine, Metric,
-        OpOutcome, RawQuery, Scope, Search, SearchBackend, SearchCapability, SearchConfig,
-        SearchEngine, SearchError, SearchHits, SearchLimits, SearchPage, SearchPlugin,
+        DatabaseEngine, Dimension, Engine, EngineCaps, FieldType, Filter, FilterValue, Having,
+        Hydrated, IndexOp, IndexSchema, IndexWriter, Interval, MemoryEngine, Metric, OpOutcome,
+        RawQuery, Scope, Search, SearchBackend, SearchCapability, SearchConfig, SearchEngine,
+        SearchEngineKind, SearchError, SearchHits, SearchLimits, SearchPage, SearchPlugin,
         SearchRequest, Searchable, Sort, SortOrder, Total, DEFAULT_ANALYTICS_ROWS, DEFAULT_LIMIT,
         DEFAULT_TEXT_SEARCH_CONFIG, MAX_ANALYTICS_ROWS, MAX_IN_VALUES, MAX_LIMIT, MAX_TEXT_BYTES,
         MAX_WINDOW,
@@ -227,7 +229,7 @@ pub mod security {
         AppCtxRateLimiter, CorsConfig, CsrfConfig, InvalidRateQuota, RateLimitBackendKind,
         RateLimitConfig, RateLimitError, RateLimiter, RateQuota, RateStatus, RouteRateLimitConfig,
         SecurityCapability, SecurityConfig, SecurityHeadersConfig, SecurityMetrics, SecurityPlugin,
-        SecurityReject, TrustedProxyConfig, TrustedProxyPolicy,
+        SecurityRejectReason, TrustedProxyConfig, TrustedProxyPolicy,
     };
 }
 
@@ -236,7 +238,7 @@ pub mod security {
 pub mod session {
     #[cfg(feature = "session-redis")]
     #[cfg_attr(docsrs, doc(cfg(feature = "session-redis")))]
-    pub use kxed_plugin_session::RedisStore;
+    pub use kxed_plugin_session::RedisSessionStore;
     #[cfg(any(
         feature = "seaorm-sqlite",
         feature = "seaorm-postgres",
@@ -254,12 +256,12 @@ pub mod session {
     pub use kxed_plugin_session::{
         clear_authenticated, csrf_token, cycle_id_keep_old, is_authenticated, mark_authenticated,
         persist_until, tower_sessions, verify_csrf, CookieProtection, CsrfError, CsrfToken, Expiry,
-        LoadedRecord, MokaStore, ParseSessionKeyError, RequireCsrfHeader, SameSiteConfig, Session,
-        SessionAnonymousConfig, SessionBackend, SessionBackendKind, SessionCapability,
+        LoadedRecord, MemorySessionStore, ParseSessionKeyError, RequireCsrfHeader, SameSiteConfig,
+        Session, SessionAnonymousConfig, SessionBackend, SessionBackendKind, SessionCapability,
         SessionClass, SessionConfig, SessionCookieConfig, SessionError, SessionExpiry, SessionKey,
-        SessionMemoryConfig, SessionMetrics, SessionPlugin, SessionRecords, SessionStore,
-        SessionStoreHandle, SessionStoreLocality, SessionStoreScope, StoredRecord,
-        AUTHENTICATED_KEY, CSRF_HEADER, CSRF_SESSION_KEY, PERSIST_UNTIL_KEY,
+        SessionMemoryConfig, SessionMetrics, SessionPlugin, SessionReader, SessionRecords,
+        SessionStore, SessionStoreLocality, SessionStoreScope, StoredRecord, AUTHENTICATED_KEY,
+        CSRF_HEADER, CSRF_SESSION_KEY, PERSIST_UNTIL_KEY,
     };
 }
 
@@ -299,7 +301,7 @@ pub mod seaorm {
     pub use kxed_plugin_seaorm::testing;
     pub use kxed_plugin_seaorm::{
         audit, bound_release, close_budget, dialect, fence, sea_orm, tenant, AppCtxDatabase,
-        DatabaseCapability, DatabaseConfig, DatabaseConnection, DatabasePool, ErrorCause, Found,
+        DatabaseCapability, DatabaseConfig, DatabaseConnection, ErrorCause, Found,
         FoundWithTrashed, PaginateJson, RouteBinding, SeaOrmPlugin, Seed, Seeder, Seeders,
         SlowStatementLevel, SqlDialect, SqliteJournalMode,
     };

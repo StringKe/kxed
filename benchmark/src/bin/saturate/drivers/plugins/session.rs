@@ -78,8 +78,8 @@ fn cookie(reply: &Reply) -> Result<String, String> {
 pub(crate) async fn memory_store(window: Duration) -> Result<Report, String> {
     let loader = config(&[
         ("session.max_record_bytes", json!(RECORD_LIMIT)),
-        ("session.memory.max_capacity", json!(POOL)),
-        ("session.memory.anonymous_max_capacity", json!(POOL)),
+        ("session.memory.max_entries", json!(POOL)),
+        ("session.memory.max_anonymous_entries", json!(POOL)),
     ])?;
     let running = App::new()
         .config(loader)

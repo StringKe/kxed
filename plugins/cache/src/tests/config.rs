@@ -64,7 +64,7 @@ fn defaults_keep_a_bounded_redis_layout() {
     assert_eq!(config.redis.prefix, "default");
     assert_eq!(config.redis.max_value_bytes, 1_048_576);
     assert_eq!(
-        config.redis.generation_refresh,
+        config.redis.generation_refresh_interval,
         std::time::Duration::from_secs(1)
     );
 }
@@ -91,8 +91,14 @@ fn redis_value_and_refresh_bounds_are_enforced() {
     for (path, value) in [
         ("cache.redis.max_value_bytes", serde_json::json!(0)),
         ("cache.redis.max_value_bytes", serde_json::json!(16_777_217)),
-        ("cache.redis.generation_refresh", serde_json::json!("99ms")),
-        ("cache.redis.generation_refresh", serde_json::json!("61s")),
+        (
+            "cache.redis.generation_refresh_interval",
+            serde_json::json!("99ms"),
+        ),
+        (
+            "cache.redis.generation_refresh_interval",
+            serde_json::json!("61s"),
+        ),
     ] {
         let message = section_error(path, value);
         assert!(
@@ -121,7 +127,7 @@ fn environment_values_override_the_file_and_defaults() {
     let file = loader().load().unwrap().config::<CacheConfig>().unwrap();
     assert_eq!(file.redis.prefix, "from-file");
     assert_eq!(
-        file.redis.generation_refresh,
+        file.redis.generation_refresh_interval,
         std::time::Duration::from_secs(1)
     );
     let env = loader()
@@ -133,7 +139,7 @@ fn environment_values_override_the_file_and_defaults() {
     assert_eq!(env.redis.prefix, "from-env");
     assert_eq!(env.redis.max_value_bytes, 2048);
     assert_eq!(
-        env.redis.generation_refresh,
+        env.redis.generation_refresh_interval,
         std::time::Duration::from_secs(2)
     );
 }

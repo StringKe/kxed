@@ -142,7 +142,7 @@ impl Plugin for SeaOrmPlugin {
             None => timeout(startup_timeout, config.connect())
                 .await
                 .map_err(|_| {
-                    tracing::warn!(kind = "timeout", "database startup timed out");
+                    tracing::warn!(reason = "timeout", "database startup timed out");
                     database_error("database startup timed out")
                 })?
                 .map_err(|error| {
@@ -170,7 +170,7 @@ impl Plugin for SeaOrmPlugin {
                         database_error("database dialect detection failed")
                     }
                     _ => {
-                        tracing::warn!(kind = "timeout", "database startup timed out");
+                        tracing::warn!(reason = "timeout", "database startup timed out");
                         database_error("database startup timed out")
                     }
                 };
@@ -236,7 +236,7 @@ impl Plugin for SeaOrmPlugin {
         let stop = ctx.stop_token();
         let interval = config.health_check_interval;
         let probe_timeout = config.health_check_timeout;
-        let mut gate = HealthGate::new(config.health_failure_threshold);
+        let mut gate = HealthGate::new(config.health_check_failure_threshold);
         ctx.spawn("database-health", async move {
             loop {
                 // WHY: 先探测再等待，恢复不必先耗掉一个完整 health_check_interval
@@ -321,7 +321,7 @@ pub(crate) async fn close_connection(
             // 关闭要等借出的连接还回来；借出数说明是谁还占着池。
             let (size, idle, _) = crate::health::pool_counts(connection).unwrap_or_default();
             let in_use = size.saturating_sub(idle);
-            tracing::warn!(kind = "timeout", pool, in_use, "database close timed out");
+            tracing::warn!(reason = "timeout", pool, in_use, "database close timed out");
             database_error("database close timed out")
         })?
         .map_err(|error| {

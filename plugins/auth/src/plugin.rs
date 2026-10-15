@@ -240,7 +240,7 @@ impl Plugin for AuthPlugin {
             #[cfg(feature = "session")]
             if guard.sessions {
                 sessions = sessions.with_cookie_store(
-                    ctx.require_state::<kxed_plugin_session::SessionStoreHandle>()?,
+                    ctx.require_state::<kxed_plugin_session::SessionReader>()?,
                     peers.clone(),
                     ctx.tasks()?,
                     retries.clone(),

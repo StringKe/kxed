@@ -44,7 +44,7 @@ async fn identity_of(
             Err(database_error("database identity check failed"))
         }
         Err(_) => {
-            tracing::warn!(kind = "timeout", "database identity check timed out");
+            tracing::warn!(reason = "timeout", "database identity check timed out");
             Err(database_error("database identity check timed out"))
         }
     }

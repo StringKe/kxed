@@ -15,7 +15,7 @@ fn key() -> String {
 async fn protected(mode: &str) -> RunningPluginHarness {
     PluginHarness::new()
         .config_override("session.cookie.protection.mode", mode)
-        .config_override("session.cookie.protection.key_base64", key())
+        .config_override("session.cookie.protection.key", key())
         .plugin(SessionPlugin::new())
         .boot_http(Router::new().route("/", get(counter_with_id)), None)
         .await

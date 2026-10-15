@@ -19,17 +19,17 @@ pub(crate) enum ProbeError {
 impl ProbeError {
     pub(crate) fn log(&self, message: &'static str) {
         match self {
-            Self::TimedOut => tracing::warn!(kind = "timeout", "{message}"),
+            Self::TimedOut => tracing::warn!(reason = "timeout", "{message}"),
             Self::Failed(error) => crate::cause::warn(message, error),
-            Self::ReadOnly => tracing::warn!(kind = "read_only", "{message}"),
+            Self::ReadOnly => tracing::warn!(reason = "read_only", "{message}"),
         }
     }
 
     pub(crate) fn log_debug(&self, message: &'static str) {
         match self {
-            Self::TimedOut => tracing::debug!(kind = "timeout", "{message}"),
+            Self::TimedOut => tracing::debug!(reason = "timeout", "{message}"),
             Self::Failed(error) => crate::cause::debug(message, error),
-            Self::ReadOnly => tracing::debug!(kind = "read_only", "{message}"),
+            Self::ReadOnly => tracing::debug!(reason = "read_only", "{message}"),
         }
     }
 }
@@ -81,7 +81,7 @@ pub(crate) async fn probe(
         .map_err(|_| ProbeError::TimedOut)??;
     metrics::counter!("kxed_database_pool_exhausted_total").increment(1);
     tracing::warn!(
-        kind = "pool_exhausted",
+        reason = "pool_exhausted",
         "database business pool gave no responsive connection; the probe pool answered"
     );
     Ok(PoolState::Exhausted)

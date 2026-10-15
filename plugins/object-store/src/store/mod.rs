@@ -1,4 +1,4 @@
-//! [`ObjectStores`]：plugin 发布、各 handler 共用的对象存储句柄。所有请求都经 [`ObjectStores::bounded`] 套上
+//! [`ObjectStoreClient`]：plugin 发布、各 handler 共用的对象存储句柄。所有请求都经 [`ObjectStoreClient::bounded`] 套上
 //! `timeout`，存储挂起时调用方得到 [`ObjectStoreError::TimedOut`]，不会无限等待。
 
 mod budget;
@@ -14,9 +14,9 @@ pub use range::fuzz_entry;
 pub use transfer::{ObjectReader, ObjectWriter};
 
 use crate::settings::DEFAULT_READ_BUFFER_BYTES;
-use crate::LocalSettings;
+use crate::LocalStoreConfig;
 #[cfg(feature = "s3")]
-use crate::S3Settings;
+use crate::S3Config;
 use budget::ReadBudget;
 use bytes::Bytes;
 use futures_util::TryStreamExt;
@@ -36,11 +36,11 @@ use std::time::Duration;
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// [`ObjectStores::list`] 一页的上限，与 S3 单次列举的上限相同。
+/// [`ObjectStoreClient::list`] 一页的上限，与 S3 单次列举的上限相同。
 pub const MAX_LIST_PAGE: usize = 1000;
 
 #[derive(Clone)]
-pub struct ObjectStores {
+pub struct ObjectStoreClient {
     store: Arc<dyn ObjectStore>,
     signer: Option<Arc<dyn Signer>>,
     timeout: Duration,
@@ -52,7 +52,7 @@ pub struct ObjectStores {
     read_budget: ReadBudget,
 }
 
-/// [`ObjectStores::list`] 的一页，与 Task 死信分页同形：`objects` 按 key 字典序，
+/// [`ObjectStoreClient::list`] 的一页，与 Task 死信分页同形：`objects` 按 key 字典序，
 /// `next` 原样作为下一次 `list` 的 `after`，为 `None` 时已列完。
 #[derive(Clone, Debug)]
 pub struct ObjectPage {
@@ -60,10 +60,10 @@ pub struct ObjectPage {
     pub next: Option<Path>,
 }
 
-impl std::fmt::Debug for ObjectStores {
+impl std::fmt::Debug for ObjectStoreClient {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
-            .debug_struct("ObjectStores")
+            .debug_struct("ObjectStoreClient")
             .field("store", &self.store.to_string())
             .field("signs_urls", &self.signer.is_some())
             .field("timeout", &self.timeout)
@@ -71,8 +71,8 @@ impl std::fmt::Debug for ObjectStores {
     }
 }
 
-impl ObjectStores {
-    /// 任意 `ObjectStore`，不能签名 URL；`ObjectStorePlugin::stores` 用它接入自建存储或测试替身。
+impl ObjectStoreClient {
+    /// 任意 `ObjectStore`，不能签名 URL；`ObjectStorePlugin::with_stores` 用它接入自建存储或测试替身。
     pub fn new(store: Arc<dyn ObjectStore>) -> Self {
         Self {
             store,
@@ -108,7 +108,7 @@ impl ObjectStores {
             });
         let (local, absolute) = opened.map_err(|error| {
             ConfigError::section(
-                LocalSettings::NAMESPACE,
+                LocalStoreConfig::NAMESPACE,
                 format!(
                     "root {} cannot be used as the object directory: {error}",
                     root.display()
@@ -124,7 +124,7 @@ impl ObjectStores {
 
     /// 按 `object_store.s3.*` 建 S3 客户端，同一个客户端兼作 URL 签名器。
     #[cfg(feature = "s3")]
-    pub fn s3(settings: &S3Settings) -> Result<Self, ConfigError> {
+    pub fn s3(settings: &S3Config) -> Result<Self, ConfigError> {
         settings.validate()?;
         // with_client_options 整体替换客户端选项，allow_http 也存在其中，必须排在它之后设置。
         let mut builder = object_store::aws::AmazonS3Builder::new()
@@ -146,7 +146,7 @@ impl ObjectStores {
         // 构建错误可能带上配置值，只报类别，不回显凭据。
         let s3 = Arc::new(builder.build().map_err(|_| {
             ConfigError::section(
-                S3Settings::NAMESPACE,
+                S3Config::NAMESPACE,
                 "could not build an S3 client: check bucket, region and endpoint",
             )
         })?);
@@ -290,7 +290,7 @@ impl ObjectStores {
         self.bounded(self.store.rename(from, to)).await
     }
 
-    /// 分段读取：每段是一次带 `If-Match` 的 range 请求，单独受 `timeout` 约束；读进内存的段占本句柄的读缓冲额度（`object_store.read_buffer_bytes` 或 [`ObjectStorePlugin::read_buffer_bytes`](crate::ObjectStorePlugin::read_buffer_bytes)）。
+    /// 分段读取：每段是一次带 `If-Match` 的 range 请求，单独受 `timeout` 约束；读进内存的段占本句柄的读缓冲额度（`object_store.read_buffer_bytes` 或 [`ObjectStorePlugin::with_read_buffer_bytes`](crate::ObjectStorePlugin::with_read_buffer_bytes)）。
     pub async fn reader(&self, path: &Path) -> Result<ObjectReader, ObjectStoreError> {
         let meta = self.head(path).await?;
         Ok(ObjectReader::new(self.clone(), meta))

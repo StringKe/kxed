@@ -10,7 +10,7 @@ pub(crate) type HttpTransform =
 
 pub(crate) struct InstalledStore {
     pub(crate) transform: HttpTransform,
-    pub(crate) handle: crate::SessionStoreHandle,
+    pub(crate) handle: crate::SessionReader,
     pub(crate) metrics: SessionMetrics,
 }
 
@@ -23,7 +23,7 @@ pub(crate) fn build_transform(
 ) -> PluginResult<InstalledStore> {
     let metrics = SessionMetrics::new(evicted);
     let store = SessionRecords::configured(backend, config.record_limits(), metrics.clone());
-    let handle = crate::SessionStoreHandle::new(store.clone());
+    let handle = crate::SessionReader::new(store.clone());
     let mut layer = SessionManagerLayer::new(store)
         .with_name(config.cookie.name.clone())
         .with_path(config.cookie.path.clone())

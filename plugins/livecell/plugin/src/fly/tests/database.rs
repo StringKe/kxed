@@ -8,7 +8,7 @@ use kxed_core::Identity;
 use kxed_plugin_auth::{AuthGuard, AuthGuards};
 use kxed_plugin_seaorm::sea_orm::{ConnectionTrait, DatabaseConnection};
 use kxed_plugin_seaorm::SeaOrmPlugin;
-use kxed_plugin_session::{SessionStoreHandle, SessionStoreLocality, SessionStoreScope};
+use kxed_plugin_session::{SessionReader, SessionStoreLocality, SessionStoreScope};
 use std::sync::Arc;
 
 fn accounts() -> Arc<FlyAccounts> {
@@ -52,7 +52,7 @@ async fn start_creates_both_tables_and_provides_session_and_auth_state() {
     let mut running = harness(accounts()).boot().await.unwrap();
     assert!(running.readiness().is_ready());
     assert!(running.state::<FlyAccounts>().is_some());
-    assert!(running.state::<SessionStoreHandle>().is_some());
+    assert!(running.state::<SessionReader>().is_some());
     let guards = running.require_state::<AuthGuards>().unwrap();
     let default = guards.default_guard();
     assert!(guards
@@ -113,7 +113,7 @@ async fn the_database_session_backend_value_is_accepted() {
         .boot()
         .await
         .unwrap();
-    assert!(running.state::<SessionStoreHandle>().is_some());
+    assert!(running.state::<SessionReader>().is_some());
     running.shutdown().await.unwrap();
 }
 

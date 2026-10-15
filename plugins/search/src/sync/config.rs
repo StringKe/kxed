@@ -16,7 +16,7 @@ pub struct SyncConfig {
     pub enabled: bool,
     pub batch_size: u32,
     #[serde(with = "humantime_serde")]
-    pub lease: Duration,
+    pub lease_duration: Duration,
     #[serde(with = "humantime_serde")]
     pub poll_interval: Duration,
     #[serde(with = "humantime_serde")]
@@ -73,7 +73,7 @@ impl SyncConfig {
         json!({
             "enabled": false,
             "batch_size": settings.batch_size,
-            "lease": humantime(settings.lease),
+            "lease_duration": humantime(settings.lease),
             "poll_interval": humantime(settings.poll_interval),
             "max_backoff": humantime(settings.max_backoff),
             "max_attempts": settings.max_attempts,
@@ -99,7 +99,12 @@ impl SyncConfig {
             ConfigError::ensure_range(namespace, name, value, 1, max)?;
         }
         let durations = [
-            ("sync.lease", self.lease, Duration::from_secs(1), MAX_WAIT),
+            (
+                "sync.lease_duration",
+                self.lease_duration,
+                Duration::from_secs(1),
+                MAX_WAIT,
+            ),
             (
                 "sync.poll_interval",
                 self.poll_interval,
@@ -116,10 +121,10 @@ impl SyncConfig {
         for (name, value, min, max) in durations {
             ConfigError::ensure_duration_range(namespace, name, value, min, max)?;
         }
-        if self.poll_interval >= self.lease {
+        if self.poll_interval >= self.lease_duration {
             return Err(ConfigError::Section {
                 namespace,
-                message: "sync.poll_interval must be shorter than sync.lease".to_owned(),
+                message: "sync.poll_interval must be shorter than sync.lease_duration".to_owned(),
             });
         }
         Ok(())
@@ -128,7 +133,7 @@ impl SyncConfig {
     pub fn settings(&self) -> SyncSettings {
         SyncSettings {
             batch_size: self.batch_size,
-            lease: self.lease,
+            lease: self.lease_duration,
             poll_interval: self.poll_interval,
             max_backoff: self.max_backoff,
             max_attempts: self.max_attempts,

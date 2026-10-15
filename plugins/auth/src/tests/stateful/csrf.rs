@@ -1,13 +1,13 @@
 use crate::{AuthPlugin, AuthPrincipal, AuthSessions, LoginOptions, MemoryAuthStore};
 use kxed_plugin_session::{
-    csrf_token, verify_csrf, CsrfError, MokaStore, Session, SessionPlugin, SessionRecords,
+    csrf_token, verify_csrf, CsrfError, MemorySessionStore, Session, SessionPlugin, SessionRecords,
 };
 use std::sync::Arc;
 
 /// 登录轮换 session 并清掉匿名阶段的数据：登录前渲染的表单带着旧 token 提交会被拒绝，新 token 可用。
 #[tokio::test]
 async fn login_discards_the_anonymous_csrf_token() {
-    let cookies = MokaStore::new(16, 16);
+    let cookies = MemorySessionStore::new(16, 16);
     let mut running = super::harness()
         .plugin(SessionPlugin::backend(cookies.clone()))
         .plugin(

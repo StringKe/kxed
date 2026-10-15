@@ -52,8 +52,8 @@ facade 是便利面。根路径只放 `App`、`AppCtx`、`AppErr`、`Result`、`
 - Event：`EventJsonError`
 - Presence：`PresenceStartError`、`PresenceShutdownError`、`TopicMembersError`、`BroadcastError`
 - Fabric 交给 Presence 适配：`UserPushError`
-- Security：`SecurityReject`、`RateLimitError`
-- plugin：`ObjectStoreError`、`AuthError`、`PasswordVerifyError`、`TotpError`、`AuthorizationError`、`CsrfError`、`CacheError`、`SearchError`、`NotifyError`、`RollbackError`、`OutboundErr`、`SessionError`、`ParseSessionKeyError`
+- Security：`SecurityRejectReason`、`RateLimitError`
+- plugin：`ObjectStoreError`、`AuthError`、`PasswordVerifyError`、`TotpError`、`AuthorizationError`、`CsrfError`、`CacheError`、`SearchError`、`NotifyError`、`RollbackError`、`HttpClientError`、`SessionError`、`ParseSessionKeyError`
 - Livecell：`DocumentError`、`I18nError`（`kxed-livecell`）、`AssetDirError`、`AddressError`、`MountError`（应用的页面注册与 Fly 路由表返回它）、`LiveError`、`CommandError`、`AttributeNameError`，host adapter 的 `PageCallError`
 - SDUI：`RecordError`、`TreeError`、`GlobalSearchError`
 - i18n：`I18nError`（`kxed-i18n`）
@@ -197,10 +197,10 @@ request id 在栈上拼成 `<node_id 前 8 位 hex>-<generation 低 32 位 08x>-
 | Plugin | 底层 library | graph/state 设计 |
 |---|---|---|
 | `SecurityPlugin` | tower-http、tower-governor | 在显式注册它的每个进程执行 lifecycle；transform 只作用 public HTTP/WebSocket graph；启动期编译 body、分档与全局 rate limit、CSRF、CORS、WebSocket Origin、header 与 bounded rate key policy；转发来源头经 `kxed_core::forwarded_client` 解析，总量最多 2048 bytes；`security.rate_limit.backend` 选择进程内或 Redis 计数 |
-| `SessionPlugin` | Tower Sessions、SeaORM、SHA-256 | `new()` 按 `session.backend` 的 `memory`、`redis`、`database`（缺省 `memory`）选 `MokaStore`、`RedisStore` 或在 `SeaOrmPlugin` 的连接上建的 `SqlSessionStore`，选中的后端缺依赖时预检与启动报同一条错误；`new()` 对 `RedisPlugin` 与 `SeaOrmPlugin` 只有 `after` 排序边，注册它们不改变选择。数据库 store 按 `database.url` 判定作用域，内存 SQLite 为进程内。`sql(store)` 用应用建好的 `SqlSessionStore`，`backend` 用自定义 store；组合 plugin 内嵌的数据库 store 是 crate 内入口，不对应用公开。`SessionRecords` 把 cookie id 算成 SHA-256 摘要 `SessionKey` 再交给 backend，存储里没有 cookie 原值 |
+| `SessionPlugin` | Tower Sessions、SeaORM、SHA-256 | `new()` 按 `session.backend` 的 `memory`、`redis`、`database`（缺省 `memory`）选 `MemorySessionStore`、`RedisSessionStore` 或在 `SeaOrmPlugin` 的连接上建的 `SqlSessionStore`，选中的后端缺依赖时预检与启动报同一条错误；`new()` 对 `RedisPlugin` 与 `SeaOrmPlugin` 只有 `after` 排序边，注册它们不改变选择。数据库 store 按 `database.url` 判定作用域，内存 SQLite 为进程内。`sql(store)` 用应用建好的 `SqlSessionStore`，`backend` 用自定义 store；组合 plugin 内嵌的数据库 store 是 crate 内入口，不对应用公开。`SessionRecords` 把 cookie id 算成 SHA-256 摘要 `SessionKey` 再交给 backend，存储里没有 cookie 原值 |
 | `AuthPlugin` | SHA-256、SeaORM、Tower Sessions、jsonwebtoken、Argon2 | token 与 session 共用可撤销记录；SQL 账户锁约束签发和撤销；JWT 可选；password work 有界，过期清理归 PluginManager 所有 |
 | `AuthorizationPlugin` | 按 guard 的 principal 与 object 索引 | 需要 `AuthCapability`；启动期把 domain RBAC 编译成不可变索引，裁决只查身份持有的 principal 在请求路径各级前缀上的条目；按解码后的路径裁决，deny override、default deny 和 uppercase request action |
-| `CachePlugin` | Moka、Fred | 发布 `Cache` 句柄，后端由 `cache.backend` 选择。进程内后端是 Moka，byte/entry 双维 weigher，`Arc<str>` key 与 `Arc<[u8]>` value；受管任务每 300ms 执行 pending maintenance，避免写日志满时 insert 丢失唤醒后挂起；shutdown invalidate 后在剩余 deadline 内执行 pending cleanup。Redis 后端经 `RedisPlugin` 连接池读写，key 为 `kxed:cache:<prefix>:<gen>:<key>`，值带 9 字节头（标记字节加 TTL 绝对期限）；`invalidate_all` 执行 INCR generation，其他进程在 `generation_refresh` 内可见，不 SCAN、不用 hash tag；rollback 与 shutdown 不删除共享数据 |
+| `CachePlugin` | Moka、Fred | 发布 `Cache` 句柄，后端由 `cache.backend` 选择。进程内后端是 Moka，byte/entry 双维 weigher，`Arc<str>` key 与 `Arc<[u8]>` value；受管任务每 300ms 执行 pending maintenance，避免写日志满时 insert 丢失唤醒后挂起；shutdown invalidate 后在剩余 deadline 内执行 pending cleanup。Redis 后端经 `RedisPlugin` 连接池读写，key 为 `kxed:cache:<prefix>:<gen>:<key>`，值带 9 字节头（标记字节加 TTL 绝对期限）；`invalidate_all` 执行 INCR generation，其他进程在 `generation_refresh_interval` 内可见，不 SCAN、不用 hash tag；rollback 与 shutdown 不删除共享数据 |
 | `RedisPlugin` | Fred | 8192-byte URL 与 typed parser、bounded command buffer、pool、startup/command/health timeout、reconnect；health task 归 PluginManager 所有；`redis.url` 为空时不连接、不提供 `RedisPool` |
 | `TemplatesPlugin` | MiniJinja | 从 `templates.dir` 用 `path_loader` 加载模板，`.html`、`.htm` 与 `.xml`（含 `.j2`、`.jinja`、`.jinja2` 后缀）自动转义，转义与响应 `Content-Type` 由同一个按模板名的判定决定，转义回调在 `with_env` 之后设置；`autoreload` 下文件变化重建 `Environment`，渲染持锁串行 |
 | `SeaOrmPlugin` | SeaORM | 8192-byte URL、pool timeout 与 lifecycle；关闭 request-acquire ping，周期 probe 负责 readiness，shutdown close connection |
@@ -248,7 +248,7 @@ Auth 将服务端认证记录与 cookie 数据分离，防止并发 session 写�
 
 承认只有一个键，由 Fabric 的配置段拥有（`kxed_fabric::allowed_process_local` 解析，`ProcessTopology::allows_process_local(name)` 读取）。各 plugin 不再各带一个承认键：部署清单里 N>1 的承认是同一类决定，散在五个 namespace 里时漏一个就让某个 plugin 单独启动失败，合在 Fabric 段后清单只写一行 `KXED__FABRIC__ALLOW_PROCESS_LOCAL`，未知名字在解析时就失败。
 
-同一套判据还用于限流计数（名字 `rate_limit`，gauge `kxed_security_rate_limit_process_local_clustered` 在集群中恒为 1）、Task 存储（名字 `task_storage`；`TaskStoreScope`：相对路径或内存 SQLite 判分裂，集群中 build 阶段拒绝启动，运行期 `kxed_task_storage_degraded`；显式内存模式经 Fabric 路由，不判分裂）、Search 的 memory 引擎（名字 `search`）、认证存储（名字 `auth`，由 `AuthStore::is_process_local()` 判定，没有 gauge）、对象存储的进程内存实现（名字 `object_store`，由 `ObjectStores::is_process_local()` 判定，没有 gauge）与 Livecell 上传（`UploadLocality`，`kxed_livecell_upload_store_degraded`，没有承认名，只能改用共享存储）。Task 存储分裂或故障不摘 readiness，否则与 Task 无关的 HTTP 与 WebSocket 会在全部副本上一起下线；完整对照见 [`SPEC.md`](SPEC.md) 第 3.2 节。
+同一套判据还用于限流计数（名字 `rate_limit`，gauge `kxed_security_rate_limit_process_local_clustered` 在集群中恒为 1）、Task 存储（名字 `task_storage`；`TaskStoreScope`：相对路径或内存 SQLite 判分裂，集群中 build 阶段拒绝启动，运行期 `kxed_task_storage_degraded`；显式内存模式经 Fabric 路由，不判分裂）、Search 的 memory 引擎（名字 `search`）、认证存储（名字 `auth`，由 `AuthStore::is_process_local()` 判定，没有 gauge）、对象存储的进程内存实现（名字 `object_store`，由 `ObjectStoreClient::is_process_local()` 判定，没有 gauge）与 Livecell 上传（`UploadLocality`，`kxed_livecell_upload_store_degraded`，没有承认名，只能改用共享存储）。Task 存储分裂或故障不摘 readiness，否则与 Task 无关的 HTTP 与 WebSocket 会在全部副本上一起下线；完整对照见 [`SPEC.md`](SPEC.md) 第 3.2 节。
 
 ## 4. 宏和 registration
 

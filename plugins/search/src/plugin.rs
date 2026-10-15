@@ -1,5 +1,5 @@
 use crate::sync::{self, SyncRegistry, SyncRelay};
-use crate::{DatabaseEngine, EngineKind, IndexSchema, IndexWriter, MemoryEngine, Search};
+use crate::{DatabaseEngine, IndexSchema, IndexWriter, MemoryEngine, Search, SearchEngineKind};
 use crate::{SearchBackend, SearchConfig, SearchError};
 use kxed_core::command::CommandProcess;
 use kxed_core::plugin::{
@@ -56,7 +56,7 @@ impl Plugin for SearchPlugin {
         probe: &ProcessLocalProbe,
     ) -> PluginResult<Vec<ProcessLocalUse>> {
         Ok(match probe.config::<SearchConfig>()?.engine {
-            EngineKind::Memory => vec![ProcessLocalUse::new(
+            SearchEngineKind::Memory => vec![ProcessLocalUse::new(
                 ProcessLocalSurface::Search,
                 "search.engine = memory keeps a process-local index and cannot serve a cluster; switch to search.engine = database or an external engine, or set fabric.allow_process_local = [\"search\"] if a per-process index is intended",
             )],
@@ -78,14 +78,14 @@ impl Plugin for SearchPlugin {
         let db = ctx.require_state::<DatabaseConnection>()?;
         let registry = self.registry.clone().filter(|_| config.sync.enabled);
         let backend = match config.engine {
-            EngineKind::Memory => {
+            SearchEngineKind::Memory => {
                 let topology = ctx.require_state::<ProcessTopology>()?;
                 if !topology.acknowledges_process_local(ProcessLocalSurface::Search) {
                     topology.when_clustered(warn_memory_in_cluster);
                 }
                 SearchBackend::Memory(MemoryEngine::new())
             }
-            EngineKind::Database => {
+            SearchEngineKind::Database => {
                 let dialect = ctx.require_state::<DatabaseCapability>()?.dialect();
                 let mut engine = DatabaseEngine::new(db.clone(), dialect)
                     .with_text_search_config(config.postgres_text_search_config.clone());
@@ -101,7 +101,7 @@ impl Plugin for SearchPlugin {
                 SearchBackend::Database(engine)
             }
             #[cfg(feature = "elasticsearch")]
-            EngineKind::Elasticsearch => {
+            SearchEngineKind::Elasticsearch => {
                 let section = &config.elasticsearch;
                 SearchBackend::Elasticsearch(
                     crate::ElasticsearchEngine::new(section.url(), section.options())
@@ -109,7 +109,7 @@ impl Plugin for SearchPlugin {
                 )
             }
             #[cfg(feature = "opensearch")]
-            EngineKind::OpenSearch => {
+            SearchEngineKind::OpenSearch => {
                 let section = &config.opensearch;
                 SearchBackend::OpenSearch(
                     crate::OpenSearchEngine::new(section.url(), section.options())
@@ -117,15 +117,15 @@ impl Plugin for SearchPlugin {
                 )
             }
             #[cfg(feature = "clickhouse")]
-            EngineKind::ClickHouse => {
+            SearchEngineKind::ClickHouse => {
                 SearchBackend::ClickHouse(config.clickhouse.engine().map_err(engine_error)?)
             }
             #[cfg(feature = "meilisearch")]
-            EngineKind::Meilisearch => {
+            SearchEngineKind::Meilisearch => {
                 SearchBackend::Meilisearch(config.meilisearch.engine().map_err(engine_error)?)
             }
             #[cfg(feature = "typesense")]
-            EngineKind::Typesense => {
+            SearchEngineKind::Typesense => {
                 SearchBackend::Typesense(config.typesense.engine().map_err(engine_error)?)
             }
         };

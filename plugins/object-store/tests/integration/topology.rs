@@ -2,7 +2,7 @@ use crate::in_memory;
 use kxed_core::plugin::{Plugin, ProcessLocalProbe};
 use kxed_core::testing::PluginHarness;
 use kxed_core::{ConfigLoader, ProcessLocalSurface, ProcessTopology};
-use kxed_plugin_object_store::{ObjectStorePlugin, ObjectStores};
+use kxed_plugin_object_store::{ObjectStoreClient, ObjectStorePlugin};
 use std::sync::Arc;
 
 /// 预检与 build 同一判据：只有进程内存存储报 object_store 面，S3 与调用方传入的存储不报。
@@ -19,10 +19,10 @@ fn only_the_memory_store_reports_a_process_local_surface() {
     };
     assert_eq!(surfaces(in_memory()), [ProcessLocalSurface::ObjectStore]);
     assert!(surfaces(ObjectStorePlugin::new()).is_empty());
-    let caller = ObjectStores::new(Arc::new(
+    let caller = ObjectStoreClient::new(Arc::new(
         kxed_plugin_object_store::object_store::memory::InMemory::new(),
     ));
-    assert!(surfaces(ObjectStorePlugin::stores(caller)).is_empty());
+    assert!(surfaces(ObjectStorePlugin::with_stores(caller)).is_empty());
 }
 
 #[tokio::test]

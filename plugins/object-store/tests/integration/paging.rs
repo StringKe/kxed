@@ -1,12 +1,12 @@
 //! `list` 翻页、`copy` 与 `rename` 在内存存储与本机目录上给出同一结果；本机目录按整串 key 的字典序遍历，读够一页即停。
 
-use kxed_plugin_object_store::{ObjectPath, ObjectStores, MAX_LIST_PAGE};
+use kxed_plugin_object_store::{ObjectPath, ObjectStoreClient, MAX_LIST_PAGE};
 
-fn local(directory: &tempfile::TempDir) -> ObjectStores {
-    ObjectStores::local(directory.path().join("objects")).unwrap()
+fn local(directory: &tempfile::TempDir) -> ObjectStoreClient {
+    ObjectStoreClient::local(directory.path().join("objects")).unwrap()
 }
 
-async fn pages_cover_the_prefix_once_in_key_order(stores: &ObjectStores) {
+async fn pages_cover_the_prefix_once_in_key_order(stores: &ObjectStoreClient) {
     let keys: Vec<String> = (0..7)
         .map(|index| format!("reports/{}/r{index}.csv", 2020 + index % 3))
         .collect();
@@ -53,7 +53,7 @@ async fn pages_cover_the_prefix_once_in_key_order(stores: &ObjectStores) {
     assert_eq!(everything.objects.len(), 8);
 }
 
-async fn keys_of(stores: &ObjectStores, after: Option<&str>, limit: usize) -> Vec<String> {
+async fn keys_of(stores: &ObjectStoreClient, after: Option<&str>, limit: usize) -> Vec<String> {
     let prefix = ObjectPath::from("docs");
     let after = after.map(ObjectPath::from);
     let page = stores
@@ -67,7 +67,7 @@ async fn keys_of(stores: &ObjectStores, after: Option<&str>, limit: usize) -> Ve
 }
 
 /// `.` 与 `-` 排在 `/` 之前：`a.txt` 在目录 `a` 的内容之前，`a0` 在它之后。
-async fn names_sort_as_whole_keys(stores: &ObjectStores) {
+async fn names_sort_as_whole_keys(stores: &ObjectStoreClient) {
     let keys = [
         "docs/a-b",
         "docs/a.txt",
@@ -96,7 +96,7 @@ async fn names_sort_as_whole_keys(stores: &ObjectStores) {
     assert_eq!(keys_of(stores, Some("docs/a/zz"), 10).await, keys[4..]);
 }
 
-async fn copy_and_rename_move_the_content(stores: &ObjectStores) {
+async fn copy_and_rename_move_the_content(stores: &ObjectStoreClient) {
     let draft = ObjectPath::from("drafts/a.txt");
     let archived = ObjectPath::from("archive/a.txt");
     let published = ObjectPath::from("published/a.txt");
@@ -124,9 +124,9 @@ async fn copy_and_rename_move_the_content(stores: &ObjectStores) {
 
 #[tokio::test]
 async fn memory_pages_and_moves_objects() {
-    pages_cover_the_prefix_once_in_key_order(&ObjectStores::memory()).await;
-    names_sort_as_whole_keys(&ObjectStores::memory()).await;
-    copy_and_rename_move_the_content(&ObjectStores::memory()).await;
+    pages_cover_the_prefix_once_in_key_order(&ObjectStoreClient::memory()).await;
+    names_sort_as_whole_keys(&ObjectStoreClient::memory()).await;
+    copy_and_rename_move_the_content(&ObjectStoreClient::memory()).await;
 }
 
 #[tokio::test]
@@ -207,7 +207,7 @@ async fn a_local_directory_page_carries_the_same_metadata_as_head() {
 #[tokio::test]
 async fn an_injected_store_pages_without_assuming_an_order() {
     let injected = || {
-        ObjectStores::new(std::sync::Arc::new(
+        ObjectStoreClient::new(std::sync::Arc::new(
             kxed_plugin_object_store::object_store::memory::InMemory::new(),
         ))
     };

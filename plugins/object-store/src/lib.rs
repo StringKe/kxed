@@ -1,12 +1,12 @@
 //! 为 kxed 提供对象存储：`object_store.s3.*` 连接 S3 兼容存储，`object_store.local.root` 改用本机目录，
-//! start 时把 [`ObjectStores`] 放进 AppState，每个请求都有超时上限。
+//! start 时把 [`ObjectStoreClient`] 放进 AppState，每个请求都有超时上限。
 //!
 //! ```
 //! use kxed_core::{AppCtx, AppErr};
 //! use kxed_plugin_object_store::{AppCtxObjectStore, ObjectPath};
 //!
 //! async fn avatar(ctx: AppCtx) -> Result<Vec<u8>, AppErr> {
-//!     let bytes = ctx.object_stores()?.get(&ObjectPath::from("avatars/ada.png")).await?;
+//!     let bytes = ctx.object_store()?.get(&ObjectPath::from("avatars/ada.png")).await?;
 //!     Ok(bytes.to_vec())
 //! }
 //! ```
@@ -22,19 +22,19 @@ mod store;
 #[cfg(feature = "multipart")]
 mod upload;
 
-pub use config::S3Settings;
+pub use config::S3Config;
 pub use ctx::AppCtxObjectStore;
-pub use local::LocalSettings;
+pub use local::LocalStoreConfig;
 pub use object_store;
 /// 对象 key：`ObjectPath::from("avatars/42")` 按 `/` 分段，`.` 与 `..` 段被编码成普通名字。
 pub use object_store::path::Path as ObjectPath;
 pub use plugin::{ObjectStoreCapability, ObjectStorePlugin};
-pub use settings::ObjectStoreSettings;
+pub use settings::ObjectStoreConfig;
 #[cfg(feature = "fuzz")]
 #[doc(hidden)]
 pub use store::fuzz_entry;
 pub use store::{
-    ObjectPage, ObjectReader, ObjectStoreError, ObjectStores, ObjectWriter, MAX_LIST_PAGE,
+    ObjectPage, ObjectReader, ObjectStoreClient, ObjectStoreError, ObjectWriter, MAX_LIST_PAGE,
 };
 #[cfg(feature = "multipart")]
 #[cfg_attr(docsrs, doc(cfg(feature = "multipart")))]

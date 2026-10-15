@@ -1,6 +1,6 @@
 //! 每个时间上限都从被测进程的实际配置推出。取值来源：
 //! `examples/full-backend/config/environments/external/{database,redis}.toml`、各 plugin 的默认
-//! `health_failure_threshold`、`tasks.storage.connect_timeout` 默认值，以及 `overrides` 显式覆盖的键。
+//! `health_check_failure_threshold`、`tasks.storage.connect_timeout` 默认值，以及 `overrides` 显式覆盖的键。
 
 use super::docker::Kind;
 use std::time::Duration;
@@ -13,9 +13,9 @@ const HEALTH_THRESHOLD: u32 = 3;
 const DATABASE_HEALTH_TIMEOUT: Duration = Duration::from_millis(2_000);
 const DATABASE_ACQUIRE_TIMEOUT: Duration = Duration::from_millis(5_000);
 const REDIS_HEALTH_TIMEOUT: Duration = Duration::from_millis(2_000);
-const REDIS_CONNECTION_TIMEOUT: Duration = Duration::from_millis(5_000);
-/// 覆盖 `redis.reconnect_max_delay`（external 为 30s）：恢复要等 Fred 的下一次退避重连，封顶压低后恢复耗时不再随故障时长跳到下一档。
-const REDIS_RECONNECT_MAX_DELAY: Duration = Duration::from_millis(2_000);
+const REDIS_CONNECT_TIMEOUT: Duration = Duration::from_millis(5_000);
+/// 覆盖 `redis.reconnect_max_backoff`（external 为 30s）：恢复要等 Fred 的下一次退避重连，封顶压低后恢复耗时不再随故障时长跳到下一档。
+const REDIS_RECONNECT_MAX_BACKOFF: Duration = Duration::from_millis(2_000);
 const TASK_CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 pub const LEASE: Duration = Duration::from_secs(6);
 pub const SLEEPS_MS: [u64; 6] = [500, 2_000, 4_000, 6_000, 8_000, 10_000];
@@ -36,8 +36,8 @@ pub fn overrides() -> Vec<(String, String)> {
             format!("{}s", HEALTH_INTERVAL.as_secs()),
         ),
         (
-            "KXED__REDIS__RECONNECT_MAX_DELAY",
-            format!("{}ms", REDIS_RECONNECT_MAX_DELAY.as_millis()),
+            "KXED__REDIS__RECONNECT_MAX_BACKOFF",
+            format!("{}ms", REDIS_RECONNECT_MAX_BACKOFF.as_millis()),
         ),
         (
             "KXED__TASKS__STORAGE__LEASE_DURATION",
@@ -76,10 +76,7 @@ pub fn recovery(kind: Kind) -> Duration {
     let reconnect = if kind.is_sql() {
         DATABASE_ACQUIRE_TIMEOUT + HEALTH_INTERVAL + DATABASE_HEALTH_TIMEOUT * 2
     } else {
-        REDIS_RECONNECT_MAX_DELAY
-            + REDIS_CONNECTION_TIMEOUT
-            + HEALTH_INTERVAL
-            + REDIS_HEALTH_TIMEOUT
+        REDIS_RECONNECT_MAX_BACKOFF + REDIS_CONNECT_TIMEOUT + HEALTH_INTERVAL + REDIS_HEALTH_TIMEOUT
     };
     reconnect.max(TASK_CONNECT_TIMEOUT) + SLACK
 }

@@ -85,7 +85,7 @@ async fn route_referrer_policy_takes_precedence_over_the_global_default() {
 #[tokio::test]
 async fn body_limit_returns_a_framework_response() {
     let mut body_app = secured(
-        repository(&[("security.body_limit_bytes", json!(4))]),
+        repository(&[("security.max_body_bytes", json!(4))]),
         Router::new().route("/", post(|_: Bytes| async { "accepted" })),
         None,
     )

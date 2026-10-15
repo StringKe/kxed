@@ -309,7 +309,7 @@ async fn redis_harness() -> kxed_core::testing::RunningPluginHarness {
     PluginHarness::new()
         .config_override("redis.url", url.as_str())
         .config_override("security.rate_limit.backend", "redis")
-        .config_override("security.rate_limit.redis_timeout", "2s")
+        .config_override("security.rate_limit.backend_timeout", "2s")
         .plugin(kxed_plugin_redis::RedisPlugin::new())
         .plugin(SecurityPlugin::new())
         .boot()

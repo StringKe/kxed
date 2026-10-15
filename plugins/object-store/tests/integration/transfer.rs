@@ -3,12 +3,12 @@ use kxed_core::CallFailure;
 use kxed_plugin_object_store::object_store::path::Path;
 use kxed_plugin_object_store::object_store::signer::Method;
 use kxed_plugin_object_store::object_store::{memory::InMemory, Error};
-use kxed_plugin_object_store::{ObjectStoreError, ObjectStores};
+use kxed_plugin_object_store::{ObjectStoreClient, ObjectStoreError};
 use std::sync::Arc;
 use std::time::Duration;
 
-fn stores() -> ObjectStores {
-    ObjectStores::new(Arc::new(InMemory::new()))
+fn stores() -> ObjectStoreClient {
+    ObjectStoreClient::new(Arc::new(InMemory::new()))
 }
 
 #[tokio::test]
@@ -194,7 +194,7 @@ async fn signing_needs_a_signer_and_reads_stay_bounded() {
         .await
         .unwrap_err();
     assert!(matches!(error, ObjectStoreError::Unsigned), "{error:?}");
-    assert_eq!(error.code(), "object_store_error");
+    assert_eq!(error.code(), "object_store_failed");
 
     let stalled = stalled_reads(Duration::from_millis(100));
     let error = stalled.reader(&Path::from("a")).await.unwrap_err();

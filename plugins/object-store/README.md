@@ -1,6 +1,6 @@
 # kxed-plugin-object-store
 
-`kxed-plugin-object-store` 是官方对象存储 plugin：按 `object_store.s3.*` 连接 AWS S3、MinIO、R2、RustFS 等存储，或按 `object_store.local.root` 把对象存到本机目录，start 时把 `ObjectStores` 放进 AppState，每个请求都有超时上限。本机开发与测试的写法见[本机目录与内存存储](#本机目录与内存存储)。
+`kxed-plugin-object-store` 是官方对象存储 plugin：按 `object_store.s3.*` 连接 AWS S3、MinIO、R2、RustFS 等存储，或按 `object_store.local.root` 把对象存到本机目录，start 时把 `ObjectStoreClient` 放进 AppState，每个请求都有超时上限。本机开发与测试的写法见[本机目录与内存存储](#本机目录与内存存储)。
 
 ```toml
 [dependencies]
@@ -12,18 +12,18 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 
 应用可以直接把 `ObjectStorePlugin::new()` 注册到 `kxed-core` lifecycle，也可以启用 `kxed` 的 `object-store` feature 后使用 `kxed::plugins::object_store`。`livecell-object-store` feature 隐含 `object-store`，让 Livecell 上传复用同一连接，见 [Livecell plugin](../livecell/plugin/README.md)。
 
-S3 客户端在默认开启的 `s3` feature 里。关掉默认 feature 后只剩本机目录、内存存储与 `ObjectStores::new`，没写 `object_store.local.*` 的 `ObjectStorePlugin::new()` 在 `config check` 预检与 build 里同样失败。
+S3 客户端在默认开启的 `s3` feature 里。关掉默认 feature 后只剩本机目录、内存存储与 `ObjectStoreClient::new`，没写 `object_store.local.*` 的 `ObjectStorePlugin::new()` 在 `config check` 预检与 build 里同样失败。
 
 ## 用法
 
-handler 引入 `AppCtxObjectStore` 后调用 `ctx.object_stores()` 取 `ObjectStores`，再用 `get`、`put`、`delete` 读写，`head` 取元数据，`get_range` 读一段字节，`exists` 判断对象是否存在，`list` 按页列出前缀下的对象，`copy`、`rename` 复制与移动对象；未注册 plugin 时返回 500，code `state_not_registered`。对象 key 写成 `ObjectPath::from("avatars/42")`，按 `/` 分段，`.` 与 `..` 段被编码成普通名字。
+handler 引入 `AppCtxObjectStore` 后调用 `ctx.object_store()` 取 `ObjectStoreClient`，再用 `get`、`put`、`delete` 读写，`head` 取元数据，`get_range` 读一段字节，`exists` 判断对象是否存在，`list` 按页列出前缀下的对象，`copy`、`rename` 复制与移动对象；未注册 plugin 时返回 500，code `state_not_registered`。对象 key 写成 `ObjectPath::from("avatars/42")`，按 `/` 分段，`.` 与 `..` 段被编码成普通名字。
 
 ```rust
 use kxed_core::{AppCtx, AppErr};
 use kxed_plugin_object_store::{AppCtxObjectStore, ObjectPath};
 
 async fn avatar(ctx: AppCtx) -> Result<Vec<u8>, AppErr> {
-    let bytes = ctx.object_stores()?.get(&ObjectPath::from("avatars/ada.png")).await?;
+    let bytes = ctx.object_store()?.get(&ObjectPath::from("avatars/ada.png")).await?;
     Ok(bytes.to_vec())
 }
 ```
@@ -37,9 +37,9 @@ async fn avatar(ctx: AppCtx) -> Result<Vec<u8>, AppErr> {
 `list(prefix, after, limit)` 递归列出 `prefix`（`None` 为全部）下 key 排在 `after` 之后的对象，按 key 字典序返回一页 `ObjectPage { objects, next }`，与 Task 死信分页同形：第一页 `after` 传 `None`，后续页传上一页的 `next`，`next` 为 `None` 时已列完。前缀按路径段匹配（`reports` 不匹配 `reportsx/a.csv`）。`limit` 截到 `1..=MAX_LIST_PAGE`（1000），整页受一次 `timeout` 约束。
 
 ```rust
-use kxed_plugin_object_store::{ObjectPath, ObjectStoreError, ObjectStores};
+use kxed_plugin_object_store::{ObjectPath, ObjectStoreError, ObjectStoreClient};
 
-async fn report_keys(stores: &ObjectStores) -> Result<Vec<String>, ObjectStoreError> {
+async fn report_keys(stores: &ObjectStoreClient) -> Result<Vec<String>, ObjectStoreError> {
     let prefix = ObjectPath::from("reports");
     let (mut keys, mut after) = (Vec::new(), None);
     loop {
@@ -53,7 +53,7 @@ async fn report_keys(stores: &ObjectStores) -> Result<Vec<String>, ObjectStoreEr
 }
 ```
 
-S3、内存存储与本机目录都按 key 顺序列举，读够一页即停。本机目录按整串 key 的字典序深度优先遍历：每进入一个目录读一次它的全部条目并排序，整个排在 `after` 之前的子目录不进入，本页对象的元数据在遍历时一并读出，不再逐个 `head`；一页的耗时随所经目录的条目数增长，与前缀下的对象总数无关，单个目录放几十万个文件时每页都要读一遍这个目录，按日期或 id 前缀分层的 key 不受影响。一页超时或调用方放弃等待后，后台的目录遍历在下一个条目处停下，不继续占用 blocking 线程。`ObjectStores::new` 接入的存储不保证列举顺序，每页都要列完整个前缀再取最小的 `limit` 个，内存以一页为上限，耗时随前缀下的对象数增长，对象多到一页列不完时每页都以 `TimedOut` 失败。
+S3、内存存储与本机目录都按 key 顺序列举，读够一页即停。本机目录按整串 key 的字典序深度优先遍历：每进入一个目录读一次它的全部条目并排序，整个排在 `after` 之前的子目录不进入，本页对象的元数据在遍历时一并读出，不再逐个 `head`；一页的耗时随所经目录的条目数增长，与前缀下的对象总数无关，单个目录放几十万个文件时每页都要读一遍这个目录，按日期或 id 前缀分层的 key 不受影响。一页超时或调用方放弃等待后，后台的目录遍历在下一个条目处停下，不继续占用 blocking 线程。`ObjectStoreClient::new` 接入的存储不保证列举顺序，每页都要列完整个前缀再取最小的 `limit` 个，内存以一页为上限，耗时随前缀下的对象数增长，对象多到一页列不完时每页都以 `TimedOut` 失败。
 
 ### 下载与内联显示
 
@@ -72,7 +72,7 @@ use kxed_core::{AppCtx, AppErr};
 use kxed_plugin_object_store::{AppCtxObjectStore, ObjectPath};
 
 async fn invoice(ctx: AppCtx, headers: HeaderMap) -> Result<axum::response::Response, AppErr> {
-    let stores = ctx.object_stores()?;
+    let stores = ctx.object_store()?;
     let path = ObjectPath::from("invoices/2026-10.pdf");
     Ok(stores.download(&path, "发票 2026-10.pdf", &headers).await?)
 }
@@ -84,11 +84,11 @@ async fn invoice(ctx: AppCtx, headers: HeaderMap) -> Result<axum::response::Resp
 
 ### 公开与私有对象
 
-一个应用只有一份 `ObjectStores`，不分具名 disk。公开与私有对象用 key 前缀区分，例如 `public/avatars/42` 与 `private/invoices/2026-10.pdf`：公开对象由不检查身份的路由经 `inline` 或 `download` 下发；私有对象的路由先做授权，再 `download`，或用下面的 `signed_url` 签一个短时 URL 让浏览器直连存储。需要独立 bucket 时，另建 `ObjectStores` 放进自己的 AppState 类型。
+一个应用只有一份 `ObjectStoreClient`，不分具名 disk。公开与私有对象用 key 前缀区分，例如 `public/avatars/42` 与 `private/invoices/2026-10.pdf`：公开对象由不检查身份的路由经 `inline` 或 `download` 下发；私有对象的路由先做授权，再 `download`，或用下面的 `signed_url` 签一个短时 URL 让浏览器直连存储。需要独立 bucket 时，另建 `ObjectStoreClient` 放进自己的 AppState 类型。
 
 ### 签名 URL
 
-`signed_url(method, path, expires_in)` 签出限时 URL，浏览器或下游服务在有效期内直接向存储发请求，内容不经过本进程，也不受 `timeout` 约束。`Method::GET` 用于下载，`Method::PUT` 让客户端直传。`ObjectStorePlugin::new()` 建的 S3 句柄能签名；`ObjectStores::new` 接入的自建存储没有签名器，除非再调用 `with_signer`，否则返回 `ObjectStoreError::Unsigned`（500 `object_store_error`）。URL 本身就是授权，持有者在有效期内都能用，有效期按一次下载所需设短，S3 上限是 7 天。
+`signed_url(method, path, expires_in)` 签出限时 URL，浏览器或下游服务在有效期内直接向存储发请求，内容不经过本进程，也不受 `timeout` 约束。`Method::GET` 用于下载，`Method::PUT` 让客户端直传。`ObjectStorePlugin::new()` 建的 S3 句柄能签名；`ObjectStoreClient::new` 接入的自建存储没有签名器，除非再调用 `with_signer`，否则返回 `ObjectStoreError::Unsigned`（500 `object_store_failed`）。URL 本身就是授权，持有者在有效期内都能用，有效期按一次下载所需设短，S3 上限是 7 天。
 
 ```rust
 use kxed_core::{AppCtx, AppErr};
@@ -98,7 +98,7 @@ use std::time::Duration;
 
 async fn export_link(ctx: AppCtx) -> Result<String, AppErr> {
     let path = ObjectPath::from("exports/2026-10.csv");
-    let stores = ctx.object_stores()?;
+    let stores = ctx.object_store()?;
     let url = stores.signed_url(Method::GET, &path, Duration::from_secs(600)).await?;
     Ok(url.to_string())
 }
@@ -108,14 +108,14 @@ async fn export_link(ctx: AppCtx) -> Result<String, AppErr> {
 
 `reader(path)` 先取元数据，之后每段是一个 range 请求：剩余不超过一段上限（默认 8 MiB）时一次读完，所以 8 MiB 以内的对象只有 1 次 GET；更大的对象首段 256 KiB，客户端不用等一整段读完就收到首字节，之后逐段翻倍到上限，例如 20 MiB 是 7 次 GET。`with_chunk_size` 调整这个上限，上限小于 256 KiB 时每段都是上限。`next_chunk()` 交出一段时已经发出下一段的请求，往返时间与调用方处理这一段重叠，丢弃 reader 时取消这个请求。每段单独受 `timeout` 约束，内存占用至多两段。每段请求都带打开时的 ETag，对象在读的途中被改写时返回 `Precondition` 错误，不会拼出新旧混合的内容。
 
-同一个 `ObjectStores`（及其克隆）读进内存、还没被调用方取走的段合计不超过读缓冲额度。额度取配置键 `object_store.read_buffer_bytes`，缺省 256 MiB，范围 1 MiB 到 4 GiB，越界时 `config check` 预检与启动报同一条配置错误。`ObjectStorePlugin::new()`、`stores(stores)` 与 `memory()` 都读这个键；代码里写 `.read_buffer_bytes(bytes)` 时覆盖它，范围与校验同配置键。额度只在 plugin 发布句柄之前设定，`ctx.object_stores()` 拿到的句柄没有改额度的方法。额度不够时不预取，下一段等到前一段归还额度再读，`timeout` 内等不到返回 `ObjectStoreError::Busy`；单段超过整个额度时按整个额度计。`download` 与 `inline` 准入时按一个完整段取额度，首段读完后只留首段实际长度，差额归还；这只在准入时检查，之后的段仍可能在 `timeout` 内等额度。
+同一个 `ObjectStoreClient`（及其克隆）读进内存、还没被调用方取走的段合计不超过读缓冲额度。额度取配置键 `object_store.read_buffer_bytes`，缺省 256 MiB，范围 1 MiB 到 4 GiB，越界时 `config check` 预检与启动报同一条配置错误。`ObjectStorePlugin::new()`、`with_stores(stores)` 与 `memory()` 都读这个键；代码里写 `.with_read_buffer_bytes(bytes)` 时覆盖它，范围与校验同配置键。额度只在 plugin 发布句柄之前设定，`ctx.object_store()` 拿到的句柄没有改额度的方法。额度不够时不预取，下一段等到前一段归还额度再读，`timeout` 内等不到返回 `ObjectStoreError::Busy`；单段超过整个额度时按整个额度计。`download` 与 `inline` 准入时按一个完整段取额度，首段读完后只留首段实际长度，差额归还；这只在准入时检查，之后的段仍可能在 `timeout` 内等额度。
 
 `writer(path)` 开始一次分片上传，`write` 按 8 MiB 一片上传，最多 4 片同时在途，`finish` 合并后对象才可见。中途出错时调用 `abort` 清理已上传的分片。`finish` 超时或进程退出会在存储里留下未完成的分片，bucket 应配置 `AbortIncompleteMultipartUpload` 生命周期规则回收。
 
 ```rust
-use kxed_plugin_object_store::{ObjectPath, ObjectStoreError, ObjectStores};
+use kxed_plugin_object_store::{ObjectPath, ObjectStoreError, ObjectStoreClient};
 
-async fn archive(stores: &ObjectStores, from: &ObjectPath, to: &ObjectPath) -> Result<(), ObjectStoreError> {
+async fn archive(stores: &ObjectStoreClient, from: &ObjectPath, to: &ObjectPath) -> Result<(), ObjectStoreError> {
     let mut reader = stores.reader(from).await?;
     let mut writer = stores.writer(to).await?;
     loop {
@@ -136,7 +136,7 @@ async fn archive(stores: &ObjectStores, from: &ObjectPath, to: &ObjectPath) -> R
 
 其他操作（条件写、按目录一层列举）经 `store()` 取底层 `ObjectStore`，并用 `bounded` 套上同一个超时。
 
-依赖对象存储的 plugin 用 `require_capability::<ObjectStoreCapability>()` 排在本 plugin 之后。`ObjectStorePlugin::stores(stores)` 使用调用方构造的存储，不读 `object_store.s3` 与 `object_store.local`，读缓冲额度照样取 `object_store.read_buffer_bytes`。
+依赖对象存储的 plugin 用 `require_capability::<ObjectStoreCapability>()` 排在本 plugin 之后。`ObjectStorePlugin::with_stores(stores)` 使用调用方构造的存储，不读 `object_store.s3` 与 `object_store.local`，读缓冲额度照样取 `object_store.read_buffer_bytes`。
 
 ### 保存上传的文件
 
@@ -149,7 +149,7 @@ use kxed_plugin_object_store::{AppCtxObjectStore, FilePartStore, ObjectPath};
 
 async fn avatar(ctx: AppCtx, mut form: Multipart) -> Result<String, AppErr> {
     let rule = FileRule::new().max_bytes(5 << 20).mime(&["image/png", "image/jpeg"]).max_fields(1);
-    let stores = ctx.object_stores()?;
+    let stores = ctx.object_store()?;
     while let Some(part) = form.next_part(&rule).await? {
         if let FormPart::File(file) = part {
             let stored = file.store(&stores, &ObjectPath::from("avatars/42")).await?;
@@ -193,9 +193,9 @@ root = "storage/app"
 
 `ObjectStorePlugin::memory()` 把对象放在进程内存里（`object_store` 的 `InMemory`），不读任何配置，集成测试不必起 MinIO 或 RustFS 容器，也不留下文件。对象随进程退出消失，`signed_url` 同样返回 `Unsigned`。
 
-本机目录与内存存储都是进程内数据面 `object_store`：别的进程读不到本进程写的对象。带 `fabric.seeds` 启动的进程里 build 与 `config check` 预检都失败，除非 `fabric.allow_process_local` 列出 `object_store`（例如 `root` 是全部进程挂载的同一个共享目录）；运行期才加入集群时写一次 warn。其他后端（GCS、Azure、自建存储）构造 `Arc<dyn ObjectStore>` 后经 `ObjectStores::new` 交给 `ObjectStorePlugin::stores`。
+本机目录与内存存储都是进程内数据面 `object_store`：别的进程读不到本进程写的对象。带 `fabric.seeds` 启动的进程里 build 与 `config check` 预检都失败，除非 `fabric.allow_process_local` 列出 `object_store`（例如 `root` 是全部进程挂载的同一个共享目录）；运行期才加入集群时写一次 warn。其他后端（GCS、Azure、自建存储）构造 `Arc<dyn ObjectStore>` 后经 `ObjectStoreClient::new` 交给 `ObjectStorePlugin::with_stores`。
 
-存储超时返回 `ObjectStoreError::TimedOut`，读缓冲额度占满返回 `ObjectStoreError::Busy`，`is_unavailable()` 把超时、额度占满与存储 5xx 归为暂不可用，`is_not_found()` 判定对象不存在。`ObjectStoreError` 实现 `CallFailure` 与到 `AppErr` 的转换：额度占满 503 `object_store_busy`，其余暂不可用 503 `object_store_unavailable`（两者 `NotExecuted`），对象不存在 404 `object_store_not_found`，其余 500 `object_store_error`，响应文本固定，存储原文只进日志。ready 时 plugin 对存储做一次有界的根目录列举，失败则启动回滚。
+存储超时返回 `ObjectStoreError::TimedOut`，读缓冲额度占满返回 `ObjectStoreError::Busy`，`is_unavailable()` 把超时、额度占满与存储 5xx 归为暂不可用，`is_not_found()` 判定对象不存在。`ObjectStoreError` 实现 `CallFailure` 与到 `AppErr` 的转换：额度占满 503 `object_store_busy`，其余暂不可用 503 `object_store_unavailable`（两者 `NotExecuted`），对象不存在 404 `object_store_not_found`，其余 500 `object_store_failed`，响应文本固定，存储原文只进日志。ready 时 plugin 对存储做一次有界的根目录列举，失败则启动回滚。
 
 ## Config
 
@@ -209,7 +209,7 @@ root = "storage/app"
 | `object_store.s3.virtual_hosted_style` | `false` | 使用 virtual-hosted 风格寻址 |
 | `object_store.s3.timeout` | `10s` | `1s..=300s`；单次存储请求上限，含客户端重试与读完 body；`get`、`put` 的整个对象与分段读写的每一段都要在这个上限内传完 |
 | `object_store.local.root` | 空 | 写了这一段就改用本机目录、不读 `object_store.s3`；写了但为空时预检与 build 报 `root is required`；与 `object_store.s3` 同时配置时预检与 build 都失败；本机目录请求的上限固定 10s |
-| `object_store.read_buffer_bytes` | `268435456` | 256 MiB，范围 `1048576`（1 MiB）..=`4294967296`（4 GiB），越界时预检与 start 都报 `read_buffer_bytes must be between`；plugin 发布的句柄上读进内存、还没被取走的段合计上限，`new()`、`stores(..)` 与 `memory()` 都用它，代码里的 `.read_buffer_bytes(bytes)` 覆盖它，见[分段读写](#分段读写) |
+| `object_store.read_buffer_bytes` | `268435456` | 256 MiB，范围 `1048576`（1 MiB）..=`4294967296`（4 GiB），越界时预检与 start 都报 `read_buffer_bytes must be between`；plugin 发布的句柄上读进内存、还没被取走的段合计上限，`new()`、`with_stores(..)` 与 `memory()` 都用它，代码里的 `.with_read_buffer_bytes(bytes)` 覆盖它，见[分段读写](#分段读写) |
 
 环境变量按 `KXED__OBJECT_STORE__S3__BUCKET` 这样的双下划线分层。
 

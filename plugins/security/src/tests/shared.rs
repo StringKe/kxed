@@ -1,7 +1,7 @@
 //! `security.rate_limit.backend = "redis"`：两个独立启动的 plugin 实例代表两个进程，扣同一个 Redis 计数。
 
 use super::support::from_peer;
-use crate::{SecurityMetrics, SecurityPlugin, SecurityReject};
+use crate::{SecurityMetrics, SecurityPlugin, SecurityRejectReason};
 use axum::body::Body;
 use axum::http::header::RETRY_AFTER;
 use axum::http::{Request, StatusCode};
@@ -26,7 +26,7 @@ async fn process(url: &str) -> RunningPluginHarness {
             "security.rate_limit.routes",
             json!([{"path_prefix": "/login", "requests_per_second": 1, "burst": 1}]),
         )
-        .config_override("security.rate_limit.redis_timeout", "2s")
+        .config_override("security.rate_limit.backend_timeout", "2s")
         .plugin(RedisPlugin::new())
         .plugin(SecurityPlugin::new())
         .boot_http(routes, None)
@@ -87,8 +87,8 @@ async fn processes_share_one_rate_limit_counter_in_redis() {
     assert_eq!(send(&second, "/", login).await.0, StatusCode::OK);
 
     let metrics = second.require_state::<SecurityMetrics>().unwrap();
-    assert_eq!(metrics.rejects(SecurityReject::RateLimit), 2);
-    assert_eq!(metrics.rejects(SecurityReject::RateBackend), 0);
+    assert_eq!(metrics.rejects(SecurityRejectReason::RateLimit), 2);
+    assert_eq!(metrics.rejects(SecurityRejectReason::RateBackend), 0);
     first.shutdown().await.unwrap();
     second.shutdown().await.unwrap();
 }

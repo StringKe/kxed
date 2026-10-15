@@ -9,7 +9,8 @@ use kxed_core::testing::RunningPluginHarness;
 use kxed_core::RequestContext;
 use kxed_plugin_session::tower_sessions::session_store::{self, Error};
 use kxed_plugin_session::{
-    LoadedRecord, MokaStore, Session, SessionBackend, SessionKey, SessionPlugin, StoredRecord,
+    LoadedRecord, MemorySessionStore, Session, SessionBackend, SessionKey, SessionPlugin,
+    StoredRecord,
 };
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -19,7 +20,7 @@ use std::time::Duration;
 /// 并统计 load 调用次数与成功的 create 次数。
 #[derive(Debug)]
 struct Scripted {
-    inner: MokaStore,
+    inner: MemorySessionStore,
     create_down: Arc<AtomicBool>,
     failing_creates: Arc<AtomicUsize>,
     created: Arc<AtomicUsize>,
@@ -30,7 +31,7 @@ struct Scripted {
 impl Scripted {
     fn new() -> Self {
         Self {
-            inner: MokaStore::new(16, 16),
+            inner: MemorySessionStore::new(16, 16),
             create_down: Arc::default(),
             failing_creates: Arc::default(),
             created: Arc::default(),

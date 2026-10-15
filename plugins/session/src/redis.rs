@@ -13,11 +13,11 @@ const SCAN_PAGE: u32 = 1_000;
 /// 经官方 Redis pool 保存 session record。读取用 `GETRANGE` 最多取 `max_bytes + 1` 字节，
 /// 超限记录不会整条进入进程内存；record 按 `EXAT` 到期，不按容量淘汰。
 #[derive(Clone, Debug)]
-pub struct RedisStore {
+pub struct RedisSessionStore {
     pool: RedisPool,
 }
 
-impl RedisStore {
+impl RedisSessionStore {
     pub fn new(pool: RedisPool) -> Self {
         Self { pool }
     }
@@ -52,7 +52,7 @@ fn backend_error(error: impl std::fmt::Display) -> Error {
     Error::Backend(error.to_string())
 }
 
-impl SessionBackend for RedisStore {
+impl SessionBackend for RedisSessionStore {
     /// 已写入但回复丢失的 NX 被 fred 重发会得到 nil，调用方按 id 冲突换 id 重写，前一条成为无人引用的记录；
     /// 只发一次，断连按不可用返回。
     async fn create(

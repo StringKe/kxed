@@ -1,12 +1,12 @@
 url = ""
 pool_size = 8
 startup_timeout = "10s"
-connection_timeout = "5s"
+connect_timeout = "5s"
 command_timeout = "5s"
 health_check_interval = "30s"
 health_check_timeout = "2s"
 max_command_buffer_len = 10000
 reconnect_max_attempts = 0
-reconnect_min_delay = "100ms"
-reconnect_max_delay = "30s"
+reconnect_initial_backoff = "100ms"
+reconnect_max_backoff = "30s"
 reconnect_backoff_base = 2

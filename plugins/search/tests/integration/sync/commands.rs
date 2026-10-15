@@ -135,7 +135,7 @@ fn keys(page: &serde_json::Value) -> Vec<String> {
         .collect()
 }
 
-/// `search dead list` 按 id 分页，还有下一页时 `next` 是续读的 id；`search dead retry` 把 dead letter 放回 outbox，一次有上界、按 `next` 续接。
+/// `search dead list` 按 id 分页，还有下一页时 `next` 是续读的 id；`search dead retry` 按 id 或 `--all` 把 dead letter 放回 outbox，`--all` 一次有上界、按 `next` 续接。
 #[tokio::test]
 async fn dead_letters_are_listed_in_pages_and_requeued_from_the_command_line() {
     let dir = tempfile::tempdir().unwrap();
@@ -175,21 +175,35 @@ async fn dead_letters_are_listed_in_pages_and_requeued_from_the_command_line() {
     seen.sort();
     assert_eq!(seen, ["1", "2", "3"]);
 
-    // 一次重放有上界：读满上界且后面还有时停下并给出 `next`，从它续接；重放过的不再是 dead letter。
+    // 按 id 重放只动指定的 dead letter，不存在的 id 跳过；按 `--all` 重放一次有上界，读满上界且后面还有时停下并给出 `next`，从它续接。
+    let mut chosen = ParsedArgs::new();
+    let first_id = first["items"][0]["id"].to_string();
+    chosen
+        .push("index", Poison::INDEX)
+        .push("ids", first_id.as_str());
+    chosen.push("ids", "999999");
+    let one = run(&ctx, &["search", "dead", "retry"], &chosen)
+        .await
+        .unwrap();
+    assert_eq!(
+        one.to_json(),
+        json!({ "index": Poison::INDEX, "retried": 1, "next": null })
+    );
     let second = first["items"][1]["id"].as_u64().expect("id");
-    let bounded = search.replay_dead_letters(Poison::INDEX, None, 2).await;
+    let bounded = search.replay_dead_letters(Poison::INDEX, None, 1).await;
     assert_eq!(
         (bounded.replayed, bounded.next, bounded.error),
-        (2, Some(second), None)
+        (1, Some(second), None)
     );
     let retry = ["search", "dead", "retry"];
-    let mut resumed = poison_args("2");
+    let mut resumed = ParsedArgs::new();
+    resumed.push("index", Poison::INDEX).set_flag("all");
     resumed.push("after", second.to_string().as_str());
     let retried = run(&ctx, &retry, &resumed).await.unwrap();
     assert!(!retried.is_failed());
     assert_eq!(
         retried.to_json(),
-        json!({ "index": Poison::INDEX, "replayed": 1, "next": null })
+        json!({ "index": Poison::INDEX, "retried": 1, "next": null })
     );
     let emptied = run(&ctx, &list, &poison_args("2")).await.unwrap();
     assert_eq!(emptied.to_json(), json!({ "items": [], "next": null }));

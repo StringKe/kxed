@@ -1,4 +1,4 @@
-use crate::{HttpClient, HttpClientSettings};
+use crate::{HttpClient, HttpClientConfig};
 use kxed_core::plugin::{
     Plugin, PluginCapability, PluginDeclaration, PluginResult, PluginRun, ProcessLocalProbe,
 };
@@ -28,12 +28,12 @@ impl Plugin for HttpClientPlugin {
 
     /// 预检对没有任何取值的 section 不做校验，这里读一次才与 start 同结论。
     fn check_type_config(probe: &ProcessLocalProbe) -> PluginResult {
-        probe.config::<HttpClientSettings>()?;
+        probe.config::<HttpClientConfig>()?;
         Ok(())
     }
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
-        let client = HttpClient::new(&*ctx.config::<HttpClientSettings>()?)?;
+        let client = HttpClient::new(&*ctx.config::<HttpClientConfig>()?)?;
         #[cfg(feature = "testing")]
         let client = match ctx.app_state().get::<crate::HttpFake>() {
             Some(fake) => client.with_fake((*fake).clone()),

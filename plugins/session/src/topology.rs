@@ -6,7 +6,7 @@ const DEGRADED_GAUGE: &str = "kxed_session_store_degraded";
 /// store 的作用域由构造 `SessionPlugin` 的入口决定，不靠类型名字符串猜。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SessionStoreLocality {
-    /// memory 后端的 MokaStore 与内存 SQLite 只在本进程内存里。
+    /// memory 后端的 MemorySessionStore 与内存 SQLite 只在本进程内存里。
     ProcessLocal,
     /// Redis 后端与数据库后端（`session.backend = "database"`、`SessionPlugin::sql`）的共享库全集群可读。
     Shared,

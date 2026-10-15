@@ -6,7 +6,9 @@ use crate::{
 };
 use argon2::{Argon2, PasswordHasher as _};
 use kxed_core::SecretString;
-use kxed_plugin_session::{MokaStore, Session, SessionPlugin, SessionRecords, SessionStore};
+use kxed_plugin_session::{
+    MemorySessionStore, Session, SessionPlugin, SessionRecords, SessionStore,
+};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -14,7 +16,7 @@ use std::time::Duration;
 /// 两个 guard 的改绑同时在飞而不是逐个执行；调用方在改绑途中被丢弃，两个 guard 仍都迁到新 ID，旧 ID 被删除。
 #[tokio::test]
 async fn a_cycle_dropped_while_rebinding_still_moves_every_guard_and_deletes_the_old_id() {
-    let cookies = MokaStore::new(16, 16);
+    let cookies = MemorySessionStore::new(16, 16);
     let gate = Gate::new();
     let admin_guard = AuthGuard::new("admin")
         .unwrap()
@@ -96,7 +98,7 @@ async fn a_cycle_dropped_while_rebinding_still_moves_every_guard_and_deletes_the
 /// 后续重试落定，旧 cookie 不再认证 user，admin 留在新 ID 上。
 #[tokio::test]
 async fn a_guard_left_on_an_undeletable_old_id_stops_authenticating_once_stores_recover() {
-    let cookies = MokaStore::new(16, 16);
+    let cookies = MemorySessionStore::new(16, 16);
     let delete_down = Arc::new(AtomicBool::new(false));
     let (user_gate, admin_gate) = (Gate::new(), Gate::new());
     let admin_guard = AuthGuard::new("admin")
@@ -221,7 +223,7 @@ async fn retirement_retries_beyond_the_limit_are_not_scheduled_and_password_veri
 ) {
     let excess = 3;
     let cycles = RETRY_LIMIT + excess;
-    let cookies = MokaStore::new(512, 512);
+    let cookies = MemorySessionStore::new(512, 512);
     let delete_down = Arc::new(AtomicBool::new(false));
     let (user_gate, admin_gate) = (Gate::new(), Gate::new());
     let admin_guard = AuthGuard::new("admin")

@@ -118,7 +118,7 @@ impl Default for SessionPlugin {
 impl Plugin for SessionPlugin {
     fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.provide_capability::<SessionCapability>();
-        #[cfg(feature = "redis")]
+        #[cfg(feature = "storage-redis")]
         if matches!(self.source, StoreSource::Configured) {
             dependencies.after::<kxed_plugin_redis::RedisPlugin>();
         }

@@ -14,7 +14,7 @@ GitHub 私密报告流程见 [Privately reporting a security vulnerability](http
 - `SessionPlugin`：cookie 默认 `plaintext`，只携带随机 opaque session id，session data 保存在服务端 store；`session.cookie.protection.mode` 可选 `signed`（防篡改）或 `private`（加密），见 [Session README](plugins/session/README.md#config)。
   - store 可选进程内、Redis 或 SQL（`session.backend` 选择进程内、Redis 或数据库，`database` 在 `SeaOrmPlugin` 连接的库上建 `kxed_session_records` 表；`SessionPlugin::sql` 用应用自建的 `SqlSessionStore`）。生产 cookie 必须按 TLS 入口配置 `secure`、`http_only` 和合适的 `same_site`。
   - store 与 Auth 认证记录里只有 session id 的 SHA-256 摘要（`SessionKey`：SQL 表 `kxed_session_records.id`、Redis key `kxed:session:<SessionKey>`、认证记录的 `cookie_id`），record 字节里也不带 id，与 token 只存摘要同一口径；长连接复查按摘要回读 SessionStore。数据库或 Redis 的读权限（备份外流、只读账号、其他位置的 SQL 注入）拼不出可用的 cookie，`plaintext` 模式也一样；`signed` 与 `private` 另外让 cookie 防篡改或不可读。
-  - 另提供同步器令牌（synchronizer token）CSRF：`CsrfToken` extractor 与 `csrf_token` 取本 session 的 32 字节随机 token，`RequireCsrfHeader` extractor 与 `verify_csrf` 按常量时间比较 `X-CSRF-Token` 头或表单字段，不符返回 403、code `csrf_token`；跨源前端发这个头时，它在 `security.cors.allow_headers` 的默认列表里；登录轮换 session 时 token 随匿名数据一起作废。用法见 [Session README](plugins/session/README.md#csrf-token)。
+  - 另提供同步器令牌（synchronizer token）CSRF：`CsrfToken` extractor 与 `csrf_token` 取本 session 的 32 字节随机 token，`RequireCsrfHeader` extractor 与 `verify_csrf` 按常量时间比较 `X-CSRF-Token` 头或表单字段，不符返回 403、code `csrf_token_mismatch`；跨源前端发这个头时，它在 `security.cors.allow_headers` 的默认列表里；登录轮换 session 时 token 随匿名数据一起作废。用法见 [Session README](plugins/session/README.md#csrf-token)。
 - `AuthPlugin`：服务端可撤销 token 与 session、可选 JWT 验证、bounded Argon2 password service 和 `RequestContext` identity 注入。
 - `AuthorizationPlugin`：按 guard 索引的 domain RBAC、deny override 和 default deny；按路径规则同时覆盖 HTTP 与 WebSocket upgrade。
 - 路由级 `require_role(role)` 与 `require_permission(permission)` layer（`kxed::access`，prelude 同样导出）：写在顶层、路由组或单条路由的 `.layer(..)` 上，判定与 `ctx.require_role` 相同，在解析请求体之前返回 401、403 或 503。它只作用于所在范围里已匹配的应用 HTTP 路由，不覆盖未匹配的请求、`fallback`、静态目录、plugin 注册的路由与 WebSocket；这些入口用 `AuthorizationPlugin` 的路径规则保护，或在 handler 里调用 `ctx.require_role(..)`。
@@ -127,7 +127,7 @@ Security 在 `security.trusted_proxy.policy = "forwarded_headers"` 时用它算�
 
 `kxed-plugin-http-client` 只在同一 origin 内跟随重定向（另放行同 host 从 http 升到 https 默认端口），跨 origin 的 3xx 原样返回给调用方，上游不能经 302 把请求转到内网。出站 SSRF 的责任划分：目标地址缺省不检查，本地开发与服务间调用常连回环和私网地址；URL 来自用户输入时（webhook 回调、头像或链接预览抓取），应用用 `ctx.http()?.only_public_targets()` 发出；整进程只调公网 API 时另设 `http_client.only_public_targets = true`。
 
-开启后框架在建连用的 DNS resolver 里拒绝 IANA special-purpose 地址表中不可全局路由的段（回环、私网、链路本地含云元数据地址、ULA、CGNAT、文档、基准测试与保留段等），IPv4 映射、NAT64 与 6to4 地址按内嵌的 IPv4 判定，解析与连接用同一个结果，DNS rebinding 无效，IP 字面量在发出前判定，显式调用被拒时返回 422 `outbound_private_target`；只由全局开关拒绝的请求（多半是配置的上游解析到内网）返回 500 `outbound_private_upstream`；这类请求不经过环境变量代理。应用仍负责决定哪些调用的 URL 来自用户输入，能用 host 白名单的场景先比较 host。本进程在途出站请求受 `http_client.max_in_flight` 约束，正在读入的回包字节合计受 `http_client.max_in_flight_response_bytes` 约束。请求带上当前请求的 `x-request-id` 与 `traceparent`，第三方能看到这两个值。做法见 [http-client README](plugins/http-client/README.md#重定向与-ssrf)。
+开启后框架在建连用的 DNS resolver 里拒绝 IANA special-purpose 地址表中不可全局路由的段（回环、私网、链路本地含云元数据地址、ULA、CGNAT、文档、基准测试与保留段等），IPv4 映射、NAT64 与 6to4 地址按内嵌的 IPv4 判定，解析与连接用同一个结果，DNS rebinding 无效，IP 字面量在发出前判定，显式调用被拒时返回 422 `http_client_private_target`；只由全局开关拒绝的请求（多半是配置的上游解析到内网）返回 500 `http_client_private_upstream`；这类请求不经过环境变量代理。应用仍负责决定哪些调用的 URL 来自用户输入，能用 host 白名单的场景先比较 host。本进程在途出站请求受 `http_client.max_in_flight` 约束，正在读入的回包字节合计受 `http_client.max_in_flight_response_bytes` 约束。请求带上当前请求的 `x-request-id` 与 `traceparent`，第三方能看到这两个值。做法见 [http-client README](plugins/http-client/README.md#重定向与-ssrf)。
 
 ### 进程内 TLS、压缩与静态文件
 
@@ -173,9 +173,9 @@ default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src
 
 `FileUpload` 字段值里的上传 token 由浏览器写回，同样不可信。官方 `ObjectStoreUploads` 签发 `<对象 key>/<MAC>` 形式的 token，MAC 是以 `app.key` 按用途 `livecell upload token` 派生（或显式 `livecell.uploads.token_key_base64`）的 BLAKE3 keyed hash，覆盖对象 key 与上传者的租户；`get`、`signed_url`、上传失败时的删除与 `verify` 都按调用方传入的可信 viewer 验证，未签名、被改动或其他租户的 token 按 404 处理。只拿到对象 key（例如预签名 URL 的路径）不足以把别人的文件挂进自己的记录。自建 `UploadHandler` 可以用 `kxed_livecell::UploadTokenKey` 获得同样的绑定。密钥泄露后要轮换：旧 key 留在 `app.previous_keys`（显式值留在 `livecell.uploads.previous_token_keys_base64`）期间旧 token 仍可校验，删掉后它签发的 token 全部失效，见 [Livecell 合同](docs/LIVECELL.md#8-多进程与部署)。
 
-上传内容同样不可信。Livecell 交给 `UploadHandler` 的 `content_type` 与 `Multipart::next_part` 的 `mime()` 都按内容前 8 KiB 判定（`kxed_core::detect_mime`），不取浏览器声明的值，但判定结果可以是 `text/html`，SVG 判为 `text/plain`；表单提交回来的 `UploadedFile` 描述符经过浏览器，其中的 `content_type` 仍可被改写。框架不提供下载路由；对象存储里的文件用 `ObjectStores::download` 下发，它带齐下面三项；`ObjectStores::inline` 只对图片、PDF、音视频白名单类型按 `inline` 下发并保留 `nosniff`，`text/html`、SVG 与 `text/plain` 都退回 `application/octet-stream` 加 `attachment`。应用自己在同源下发上传文件时必须带 `Content-Disposition: attachment`，Content-Type 取服务端按实际字节判定的白名单类型或 `application/octet-stream`，并带 `X-Content-Type-Options: nosniff`；原样回放存下的 `content_type` 会让用户上传的 `text/html` 或 SVG 在应用源下渲染，没有注册 SecurityPlugin（缺全站 CSP 与 nosniff）时就是存储型 XSS。需要浏览器内联预览时用 `signed_url`，从独立的存储域名读取。
+上传内容同样不可信。Livecell 交给 `UploadHandler` 的 `content_type` 与 `Multipart::next_part` 的 `mime()` 都按内容前 8 KiB 判定（`kxed_core::detect_mime`），不取浏览器声明的值，但判定结果可以是 `text/html`，SVG 判为 `text/plain`；表单提交回来的 `UploadedFile` 描述符经过浏览器，其中的 `content_type` 仍可被改写。框架不提供下载路由；对象存储里的文件用 `ObjectStoreClient::download` 下发，它带齐下面三项；`ObjectStoreClient::inline` 只对图片、PDF、音视频白名单类型按 `inline` 下发并保留 `nosniff`，`text/html`、SVG 与 `text/plain` 都退回 `application/octet-stream` 加 `attachment`。应用自己在同源下发上传文件时必须带 `Content-Disposition: attachment`，Content-Type 取服务端按实际字节判定的白名单类型或 `application/octet-stream`，并带 `X-Content-Type-Options: nosniff`；原样回放存下的 `content_type` 会让用户上传的 `text/html` 或 SVG 在应用源下渲染，没有注册 SecurityPlugin（缺全站 CSP 与 nosniff）时就是存储型 XSS。需要浏览器内联预览时用 `signed_url`，从独立的存储域名读取。
 
-`connect-src` 收窄到 `'self'`，CSP Level 3 下它覆盖同源的 `ws:` 与 `wss:`，页面只能连回本站。运维写更宽的 `connect-src` 不会被拒绝。与 SecurityPlugin 同装时只保留一项交叉校验：`security.body_limit_bytes` 不小于 Livecell 的 `max_upload_bytes`，见 [Livecell 合同](docs/LIVECELL.md#9-安全合同)。
+`connect-src` 收窄到 `'self'`，CSP Level 3 下它覆盖同源的 `ws:` 与 `wss:`，页面只能连回本站。运维写更宽的 `connect-src` 不会被拒绝。与 SecurityPlugin 同装时只保留一项交叉校验：`security.max_body_bytes` 不小于 Livecell 的 `max_upload_bytes`，见 [Livecell 合同](docs/LIVECELL.md#9-安全合同)。
 
 N>1 时接入节点把请求转发给 page 所在的 owner。入站 Relay（owner 推给接入节点的帧）只接受存活成员表中的非本机来源；effect 只限 morph、event、custom、redirect、navigate；大小与 URL 按接收节点的 `LivecellLimits` 复核，`javascript:` 与 `data:` 链接被拒；资产描述符的 key 必须等于本机源的写法，`remote:` URL 必须在本机渲染过或经 `style!`、`script!` 声明过。
 
@@ -297,7 +297,7 @@ Auth Plugin 使用 `jsonwebtoken 11`（锁内实际版本以 `cargo tree -i json
 | sqlx PostgreSQL 的 SCRAM-SHA-256 认证，以及 `PgAdvisoryLock` 的 key 派生（HKDF-SHA256） | `hmac` 0.13、`hkdf` 0.13、`sha2` 0.11（经 sqlx-postgres） |
 | sqlx MySQL 的 `mysql_native_password` 与 `caching_sha2_password` 认证 | `sha1` 0.11、`sha2` 0.11（经 sqlx-mysql） |
 | sqlx 迁移脚本的校验和（SHA-384） | `sha2` 0.10（经 sqlx-core） |
-| 进程内 TLS 与 Redis TLS | facade feature `tls`、`redis-rustls` 用 rustls 的 aws-lc-rs provider；`tls-ring`、`redis-rustls-ring`、`task-redis-rustls` 用 ring |
+| 进程内 TLS 与 Redis TLS | facade feature `tls`、`redis-tls` 用 rustls 的 aws-lc-rs provider；`tls-ring`、`redis-tls-ring`、`task-redis-tls` 用 ring |
 
 `hkdf`、`hmac`、`sha1` 与 `sha2` 各有两个主版本同时在根锁里，下文的 `cargo audit` 审计整张锁，两个版本都在审计范围内。表里的依赖路径会随升级变化，某个版本由谁引用以 `cargo tree --locked --workspace --all-features -e normal -i <crate>@<version>` 为准，例如 `sha2` 0.10 还被 snow 引用；其中 `tools/xtask` 与 `benchmark` 的引用只用于本机工具链，不进入应用 binary。
 

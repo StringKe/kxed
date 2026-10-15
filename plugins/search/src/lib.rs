@@ -51,7 +51,7 @@ pub use backend::SearchBackend;
 #[cfg_attr(docsrs, doc(cfg(feature = "clickhouse")))]
 pub use clickhouse::{ClickHouseConfig, ClickHouseEngine, ClickHouseOptions};
 pub use condition::scope_condition;
-pub use config::{AnalyticsConfig, EngineKind, SearchConfig};
+pub use config::{AnalyticsConfig, SearchConfig, SearchEngineKind};
 pub use ctx::AppCtxSearch;
 pub use database::{DatabaseEngine, DEFAULT_TEXT_SEARCH_CONFIG};
 #[cfg(feature = "elasticsearch")]

@@ -44,7 +44,7 @@ async fn a_saturated_pool_keeps_readiness_while_the_database_answers() {
         .unwrap()
         .with_override("database.health_check_timeout", "200ms")
         .unwrap()
-        .with_override("database.health_failure_threshold", 1)
+        .with_override("database.health_check_failure_threshold", 1)
         .unwrap()
         .load()
         .unwrap();

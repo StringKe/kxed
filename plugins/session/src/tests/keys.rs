@@ -1,7 +1,7 @@
 //! cookie 保护密钥缺省从 `app.key` 派生，旧 key 签的 cookie 在同一响应里换成新 key 重签，登录态不中断。
 
 use super::support::{body, counter_with_id, request};
-use crate::{persist_until, MokaStore, Session, SessionPlugin};
+use crate::{persist_until, MemorySessionStore, Session, SessionPlugin};
 use axum::http::header::SET_COOKIE;
 use axum::response::Response;
 use axum::routing::get;
@@ -19,7 +19,12 @@ fn app_key(byte: u8) -> String {
 }
 
 /// 前后两次启动共用一个 store，模拟滚动重启后同一份 session 记录仍在。
-async fn derived(store: &MokaStore, mode: &str, key: u8, previous: &[u8]) -> RunningPluginHarness {
+async fn derived(
+    store: &MemorySessionStore,
+    mode: &str,
+    key: u8,
+    previous: &[u8],
+) -> RunningPluginHarness {
     let previous: Vec<String> = previous.iter().map(|byte| app_key(*byte)).collect();
     PluginHarness::new()
         .config_override("session.cookie.protection.mode", mode)
@@ -49,7 +54,7 @@ async fn issue(running: &mut RunningPluginHarness) -> String {
 #[tokio::test]
 async fn rotating_app_key_reissues_old_cookies_without_losing_the_session() {
     for mode in ["signed", "private"] {
-        let store = MokaStore::new(16, 16);
+        let store = MemorySessionStore::new(16, 16);
         let mut before = derived(&store, mode, 1, &[]).await;
         let old = issue(&mut before).await;
         before.shutdown().await.unwrap();
@@ -81,12 +86,12 @@ async fn rotating_app_key_reissues_old_cookies_without_losing_the_session() {
 
 #[tokio::test]
 async fn explicit_keys_override_app_key_and_keep_their_own_previous_keys() {
-    let store = MokaStore::new(16, 16);
+    let store = MemorySessionStore::new(16, 16);
     let explicit = |key: u8, previous: Vec<String>| {
         PluginHarness::new()
             .config_override("session.cookie.protection.mode", "signed")
-            .config_override("session.cookie.protection.key_base64", app_key(key))
-            .config_override("session.cookie.protection.previous_keys_base64", previous)
+            .config_override("session.cookie.protection.key", app_key(key))
+            .config_override("session.cookie.protection.previous_keys", previous)
             .config_override("app.key", app_key(9))
             .plugin(SessionPlugin::backend(store.clone()))
             .boot_http(Router::new().route("/", get(counter_with_id)), None)
@@ -137,10 +142,7 @@ async fn a_protected_cookie_without_any_key_fails_the_check_and_start_alike() {
     let orphan = ConfigLoader::testing()
         .with_override("session.cookie.protection.mode", "signed")
         .unwrap()
-        .with_override(
-            "session.cookie.protection.previous_keys_base64",
-            vec![app_key(3)],
-        )
+        .with_override("session.cookie.protection.previous_keys", vec![app_key(3)])
         .unwrap()
         .load()
         .unwrap()

@@ -6,8 +6,7 @@ use super::{
 use kxed_core::plugin::PluginTasks;
 use kxed_core::Identity;
 use kxed_plugin_session::{
-    clear_authenticated, cycle_id_keep_old, mark_authenticated, Session, SessionKey,
-    SessionStoreHandle,
+    clear_authenticated, cycle_id_keep_old, mark_authenticated, Session, SessionKey, SessionReader,
 };
 use std::sync::{Arc, OnceLock};
 
@@ -25,7 +24,7 @@ pub(crate) use retire::RETRY_LIMIT;
 /// 同一 session 里其他 guard 的记录随之改绑到新 ID，否则它们的 cookie 复查会失败。
 #[derive(Clone)]
 pub(crate) struct CookieBinding {
-    store: Arc<SessionStoreHandle>,
+    store: Arc<SessionReader>,
     key: Arc<str>,
     peers: CookiePeers,
     tasks: PluginTasks,
@@ -46,7 +45,7 @@ pub(crate) fn session_key(guard: &str) -> String {
 impl AuthSessions {
     pub(crate) fn with_cookie_store(
         mut self,
-        store: Arc<SessionStoreHandle>,
+        store: Arc<SessionReader>,
         peers: CookiePeers,
         tasks: PluginTasks,
         retries: RetrySlots,

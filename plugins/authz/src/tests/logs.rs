@@ -115,6 +115,6 @@ async fn a_timed_out_guard_access_is_logged_as_timed_out() {
         .unwrap_or_else(|| panic!("missing unavailable log: {events:?}"));
     assert_eq!(event["guard"], "admin");
     assert_eq!(event["timed_out"], "true");
-    assert!(event["elapsed"].starts_with('1'), "{event:?}");
+    assert!(event["elapsed_ms"].starts_with('1'), "{event:?}");
     harness.shutdown().await.unwrap();
 }

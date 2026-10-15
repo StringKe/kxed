@@ -19,7 +19,7 @@ const MAX_HEADER_BYTES: usize = 8_192;
 
 #[derive(Clone, Deserialize)]
 pub struct SecurityConfig {
-    pub body_limit_bytes: usize,
+    pub max_body_bytes: usize,
     pub rate_limit: RateLimitConfig,
     pub cors: CorsConfig,
     pub csrf: CsrfConfig,
@@ -40,13 +40,13 @@ impl ConfigSection for SecurityConfig {
 
     fn defaults() -> Value {
         json!({
-            "body_limit_bytes": 2_097_152,
+            "max_body_bytes": 2_097_152,
             "rate_limit": {
                 "backend": "memory",
                 "requests_per_second": 100,
                 "burst": 200,
                 "routes": [],
-                "redis_timeout": "100ms"
+                "backend_timeout": "100ms"
             },
             "cors": {
                 "allow_origins": [],
@@ -75,8 +75,8 @@ impl ConfigSection for SecurityConfig {
     fn validate(&self) -> Result<(), ConfigError> {
         ConfigError::ensure_range(
             Self::NAMESPACE,
-            "body_limit_bytes",
-            self.body_limit_bytes as u64,
+            "max_body_bytes",
+            self.max_body_bytes as u64,
             1,
             1 << 30,
         )?;

@@ -30,6 +30,8 @@ pub use crate::plugins::notify::AppCtxNotify as _;
 pub use crate::plugins::object_store::AppCtxObjectStore as _;
 #[cfg(all(feature = "object-store", feature = "multipart"))]
 pub use crate::plugins::object_store::FilePartStore as _;
+#[cfg(feature = "redis")]
+pub use crate::plugins::redis::AppCtxRedis as _;
 #[cfg(any(
     feature = "seaorm-postgres",
     feature = "seaorm-mysql",

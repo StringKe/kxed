@@ -98,19 +98,16 @@ fn the_config_check_fingerprints_the_session_cookie_key() {
     let key = |fill: &str| {
         let overrides = [
             ("session.cookie.protection.mode", json!("signed")),
-            (
-                "session.cookie.protection.key_base64",
-                json!(fill.repeat(88)),
-            ),
+            ("session.cookie.protection.key", json!(fill.repeat(88))),
         ];
         App::new()
             .config(runtime_with(&overrides))
             .check_config()
             .cluster_consistent
             .into_iter()
-            .find(|(path, _)| path == "session.cookie.protection.key_base64")
+            .find(|(path, _)| path == "session.cookie.protection.key")
             .map(|(_, fingerprint)| fingerprint)
-            .expect("session.cookie.protection.key_base64 is fingerprinted")
+            .expect("session.cookie.protection.key is fingerprinted")
     };
     assert_eq!(key("A"), key("A"));
     assert_ne!(key("A"), key("B"));
@@ -204,7 +201,7 @@ async fn the_config_check_rejects_a_session_memory_store_over_budget() {
     let report = app(&[]).check_config();
     assert!(report.is_ok(), "{report}");
     let expected = "256 MiB payload budget";
-    let over = [("session.memory.max_capacity", json!(20_000))];
+    let over = [("session.memory.max_entries", json!(20_000))];
     let report = app(&over).check_config();
     assert!(
         report.errors.iter().any(|error| error.contains(expected)),

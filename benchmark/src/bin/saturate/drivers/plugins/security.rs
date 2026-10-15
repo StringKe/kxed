@@ -121,7 +121,7 @@ fn expect_rejected(reply: &Reply, what: &str) -> Result<Outcome, String> {
 
 pub(crate) async fn request_limits(window: Duration) -> Result<Report, String> {
     let loader = config(&[
-        ("security.body_limit_bytes", json!(BODY_LIMIT)),
+        ("security.max_body_bytes", json!(BODY_LIMIT)),
         ("security.rate_limit.requests_per_second", json!(1_000)),
         ("security.rate_limit.burst", json!(1_000)),
         ("security.trusted_proxy.policy", json!("forwarded_headers")),

@@ -132,7 +132,7 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
             event_durable("test(/^durable_event::backends::redis::/) & !test(/::outage_/)"),
             event_durable("test(/^durable_event::backends::redis::outage_/)"),
         ],
-        ("session", _) => vec![cargo("test --locked -p kxed-plugin-session --features redis -- --ignored")],
+        ("session", _) => vec![cargo("test --locked -p kxed-plugin-session --features storage-redis -- --ignored")],
         ("redis", _) => vec![cargo("test --locked -p kxed-plugin-redis --all-features --test real_server -- --ignored")],
         ("security-shared", _) => vec![cargo("test --locked -p kxed-plugin-security --features redis --lib -- --ignored shared processes_share_one_handler_counter_in_redis")],
         ("plugin-stack", _) => vec![cargo("test --locked -p kxed-example-plugin-stack --test integration notes_schema -- --include-ignored")],

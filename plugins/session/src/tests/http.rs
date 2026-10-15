@@ -146,7 +146,7 @@ async fn a_failed_response_still_delivers_an_id_the_handler_already_rotated() {
 #[tokio::test]
 async fn combined_memory_payload_budget_is_rejected_at_startup() {
     let error = PluginHarness::new()
-        .config_override("session.memory.max_capacity", 16_385)
+        .config_override("session.memory.max_entries", 16_385)
         .plugin(SessionPlugin::new())
         .boot()
         .await
@@ -160,7 +160,7 @@ async fn combined_memory_payload_budget_is_rejected_at_startup() {
 #[tokio::test]
 async fn the_anonymous_pool_counts_toward_the_memory_budget() {
     let error = PluginHarness::new()
-        .config_override("session.memory.anonymous_max_capacity", 4_097)
+        .config_override("session.memory.max_anonymous_entries", 4_097)
         .plugin(SessionPlugin::new())
         .boot()
         .await
@@ -188,7 +188,7 @@ async fn invalid_cookie_key_is_rejected_without_disclosure() {
     let secret = "not-base64-super-secret";
     let message = PluginHarness::new()
         .config_override("session.cookie.protection.mode", "signed")
-        .config_override("session.cookie.protection.key_base64", secret)
+        .config_override("session.cookie.protection.key", secret)
         .plugin(SessionPlugin::new())
         .boot()
         .await

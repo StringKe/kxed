@@ -3,7 +3,7 @@ use kxed_core::testing::PluginHarness;
 use kxed_core::ConfigLoader;
 
 const MAX_RECORD_BYTES: u64 = 1_048_576;
-const MAX_MEMORY_CAPACITY: u64 = 1_000_000;
+const MAX_MEMORY_ENTRIES: u64 = 1_000_000;
 const MEMORY_PAYLOAD_BUDGET: u64 = 256 * 1024 * 1024;
 
 fn section(overrides: &[(&str, u64)]) -> Result<(), String> {
@@ -23,11 +23,11 @@ fn section(overrides: &[(&str, u64)]) -> Result<(), String> {
 fn record_and_pool_sizes_accept_their_bounds_and_reject_one_beyond() {
     for (path, low, high) in [
         ("session.max_record_bytes", 256, MAX_RECORD_BYTES),
-        ("session.memory.max_capacity", 1, MAX_MEMORY_CAPACITY),
+        ("session.memory.max_entries", 1, MAX_MEMORY_ENTRIES),
         (
-            "session.memory.anonymous_max_capacity",
+            "session.memory.max_anonymous_entries",
             1,
-            MAX_MEMORY_CAPACITY,
+            MAX_MEMORY_ENTRIES,
         ),
     ] {
         assert!(section(&[(path, low)]).is_ok(), "{path} = {low}");
@@ -46,8 +46,8 @@ async fn a_memory_store_sized_exactly_to_the_payload_budget_boots() {
     let pool = MEMORY_PAYLOAD_BUDGET / MAX_RECORD_BYTES / 2;
     let mut running = PluginHarness::new()
         .config_override("session.max_record_bytes", MAX_RECORD_BYTES)
-        .config_override("session.memory.max_capacity", pool)
-        .config_override("session.memory.anonymous_max_capacity", pool)
+        .config_override("session.memory.max_entries", pool)
+        .config_override("session.memory.max_anonymous_entries", pool)
         .plugin(SessionPlugin::new())
         .boot()
         .await
@@ -56,8 +56,8 @@ async fn a_memory_store_sized_exactly_to_the_payload_budget_boots() {
 
     let error = PluginHarness::new()
         .config_override("session.max_record_bytes", MAX_RECORD_BYTES)
-        .config_override("session.memory.max_capacity", pool)
-        .config_override("session.memory.anonymous_max_capacity", pool + 1)
+        .config_override("session.memory.max_entries", pool)
+        .config_override("session.memory.max_anonymous_entries", pool + 1)
         .plugin(SessionPlugin::new())
         .boot()
         .await
@@ -74,8 +74,8 @@ async fn an_over_budget_memory_store_fails_the_same_in_the_type_check_and_start(
     let pool = MEMORY_PAYLOAD_BUDGET / MAX_RECORD_BYTES / 2;
     let overrides = [
         ("session.max_record_bytes", MAX_RECORD_BYTES),
-        ("session.memory.max_capacity", pool),
-        ("session.memory.anonymous_max_capacity", pool + 1),
+        ("session.memory.max_entries", pool),
+        ("session.memory.max_anonymous_entries", pool + 1),
     ];
     let mut loader = ConfigLoader::testing();
     let mut harness = PluginHarness::new();

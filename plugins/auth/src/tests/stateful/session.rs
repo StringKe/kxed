@@ -4,14 +4,14 @@ use crate::{
 };
 use kxed_plugin_session::tower_sessions::session_store;
 use kxed_plugin_session::{
-    LoadedRecord, MokaStore, Session, SessionBackend, SessionKey, SessionPlugin, SessionRecords,
-    SessionStore, StoredRecord,
+    LoadedRecord, MemorySessionStore, Session, SessionBackend, SessionKey, SessionPlugin,
+    SessionRecords, SessionStore, StoredRecord,
 };
 use std::sync::{atomic::Ordering, Arc};
 
 #[tokio::test]
 async fn logout_does_not_allow_an_in_flight_session_save_to_restore_authentication() {
-    let cookies = MokaStore::new(16, 16);
+    let cookies = MemorySessionStore::new(16, 16);
     let store = Arc::new(MemoryAuthStore::new(16).unwrap());
     let mut running = super::harness()
         .plugin(SessionPlugin::backend(cookies.clone()))
@@ -63,7 +63,7 @@ async fn logout_does_not_allow_an_in_flight_session_save_to_restore_authenticati
 
 #[tokio::test]
 async fn shared_auth_records_revoke_sessions_and_tokens_without_cookie_deletion() {
-    let cookies = MokaStore::new(16, 16);
+    let cookies = MemorySessionStore::new(16, 16);
     let store = Arc::new(MemoryAuthStore::new(16).unwrap());
     let version = Arc::new(super::AccountVersion::default());
     let mut applications = Vec::new();
@@ -154,7 +154,7 @@ impl AuthSessionValidator for RevokeDuringSwitch {
 #[tokio::test]
 async fn a_tenant_change_racing_a_revocation_does_not_issue_a_live_session() {
     for revoke_all in [false, true] {
-        let cookies = MokaStore::new(16, 16);
+        let cookies = MemorySessionStore::new(16, 16);
         let store = Arc::new(MemoryAuthStore::new(16).unwrap());
         let validator = Arc::new(RevokeDuringSwitch {
             store: store.clone(),
@@ -199,7 +199,7 @@ async fn a_tenant_change_racing_a_revocation_does_not_issue_a_live_session() {
 
 #[derive(Clone, Debug)]
 struct SlowCookieStore {
-    inner: MokaStore,
+    inner: MemorySessionStore,
     stalled: Arc<std::sync::atomic::AtomicBool>,
     loads: Arc<std::sync::atomic::AtomicUsize>,
 }
@@ -207,7 +207,7 @@ struct SlowCookieStore {
 impl SlowCookieStore {
     fn new() -> Self {
         Self {
-            inner: MokaStore::new(16, 16),
+            inner: MemorySessionStore::new(16, 16),
             stalled: Arc::default(),
             loads: Arc::default(),
         }

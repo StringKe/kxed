@@ -14,13 +14,13 @@ git 依赖的写法见[仓库 README 快速开始](../../README.md#快速开始)
 
 | `session.backend` | 后端 | feature 与依赖 |
 |---|---|---|
-| `memory`（缺省） | 带自动 record expiry 的进程内 `MokaStore` | 总是编入 |
-| `redis` | `RedisStore`，复用 `RedisPlugin` 的连接池；缺连接池时预检与启动报 `session.backend = "redis" requires redis.url: register RedisPlugin and set redis.url` | `redis`（facade 为 `session-redis` 或 `cluster-backends`） |
+| `memory`（缺省） | 带自动 record expiry 的进程内 `MemorySessionStore` | 总是编入 |
+| `redis` | `RedisSessionStore`，复用 `RedisPlugin` 的连接池；缺连接池时预检与启动报 `session.backend = "redis" requires redis.url: register RedisPlugin and set redis.url` | `storage-redis`（facade 为 `session-redis` 或 `cluster-backends`） |
 | `database` | `SqlSessionStore`，建在已注册的 `SeaOrmPlugin` 连接的库上，start 时建 `kxed_session_records` 表；没注册 `SeaOrmPlugin` 时预检与启动报 `session.backend = "database" requires SeaOrmPlugin` | `storage-sqlite`、`storage-postgres` 或 `storage-mysql`；经 facade 为 `session` 加任一 `seaorm-*`，它导出 `SeaOrmPlugin` 并打开同名 session 存储 |
 
 注册了 `RedisPlugin` 或 `SeaOrmPlugin` 不会改变后端，要共享 session 必须显式写 `redis` 或 `database`。不经配置的入口只有两个，自带 store、不读 `session.backend`：`SessionPlugin::sql(store)` 用应用自己构造的 `SqlSessionStore`（不经 `SeaOrmPlugin` 管理的连接，不经 facade 的场景），`SessionPlugin::backend(backend)` 用任何自定义 `SessionBackend`，不额外要求 `Clone`；与它们同时写 `session.backend`（含 `memory`）时预检与启动失败。内嵌 session 的组合 plugin（例如 `FlyAccountPlugin::seaorm`）固定使用数据库 store，`session.backend` 只能不写或写 `database`，写 `memory` 或 `redis` 时预检与启动失败。
 
-plugin 在 startup 把 backend 放入共享的 `SessionRecords` adapter，route graph clone 只增加 `Arc` 引用计数。在 `redis` feature 下，plugin 对 `RedisPlugin` 只声明排序软边（`after::<RedisPlugin>()`），不要求 `RedisCapability`；`RedisStore` 复用已建立的官方 Redis pool。
+plugin 在 startup 把 backend 放入共享的 `SessionRecords` adapter，route graph clone 只增加 `Arc` 引用计数。在 `storage-redis` feature 下，plugin 对 `RedisPlugin` 只声明排序软边（`after::<RedisPlugin>()`），不要求 `RedisCapability`；`RedisSessionStore` 复用已建立的官方 Redis pool。
 
 `SessionPlugin::sql` 的 store 由应用建表与构造：
 
@@ -42,7 +42,7 @@ backend 收到的键是 `SessionKey`：cookie 里 session id 的 SHA-256 摘要�
 
 `kxed::plugins::session` 只是同一 package 的便利 re-export。
 
-Plugin start 同时发布 `SessionStoreHandle`。`read(session_key, key)` 按 `SessionKey` 从同一受容量约束的 store 读取未过期记录里的一个值，记录不存在或到期返回 `None`。长连接没有 cookie 原值，用认证记录里存的 `SessionKey` 重新确认 session 是否仍有效，不必沿用 upgrade 时的身份快照。该句柄不创建、延长或恢复 session；读错误必须拒绝依赖此身份的操作。
+Plugin start 同时发布 `SessionReader`。`read(session_key, key)` 按 `SessionKey` 从同一受容量约束的 store 读取未过期记录里的一个值，记录不存在或到期返回 `None`。长连接没有 cookie 原值，用认证记录里存的 `SessionKey` 重新确认 session 是否仍有效，不必沿用 upgrade 时的身份快照。该句柄不创建、延长或恢复 session；读错误必须拒绝依赖此身份的操作。
 
 ## Config
 
@@ -55,16 +55,16 @@ Plugin start 同时发布 `SessionStoreHandle`。`read(session_key, key)` 按 `S
 | `session.cookie.secure` | `true` | `SameSite=None` 时必须为 `true` |
 | `session.cookie.http_only` | `true` | 是否禁止 JavaScript 读取 cookie |
 | `session.cookie.protection.mode` | `plaintext` | `plaintext`、`signed` 或 `private` |
-| `session.cookie.protection.key_base64` | `null` | 不写时从 `app.key` 按用途 `session cookie` 派生，随 `app.previous_keys` 轮换；写了就只用它。标准 base64、不含空白、不超过 4096 字节，解码后至少 64 字节，否则 section 校验失败，`config check` 预检同样拒绝；`mode` 为 `signed` 或 `private` 而它与 `app.key` 都没配时，预检与启动给出同一条错误；集群内必须一致 |
-| `session.cookie.protection.previous_keys_base64` | `[]` | 显式 key 轮换前用过的 key，至多 8 把，只用于验证；格式同 `key_base64`，没有 `key_base64` 时写它被拒绝 |
+| `session.cookie.protection.key` | `null` | 不写时从 `app.key` 按用途 `session cookie` 派生，随 `app.previous_keys` 轮换；写了就只用它。标准 base64、不含空白、不超过 4096 字节，解码后至少 64 字节，否则 section 校验失败，`config check` 预检同样拒绝；`mode` 为 `signed` 或 `private` 而它与 `app.key` 都没配时，预检与启动给出同一条错误；集群内必须一致 |
+| `session.cookie.protection.previous_keys` | `[]` | 显式 key 轮换前用过的 key，至多 8 把，只用于验证；格式同 `session.cookie.protection.key`，没有显式 key 时写它被拒绝 |
 | `session.expiry.kind` | `on_inactivity` | `on_session_end`、`on_inactivity` 或 `at_unix_timestamp` |
 | `session.expiry.duration` | `24h` | inactivity expiry 的闲置时长，范围 `1s`..=`1year` |
 | `session.expiry.unix_timestamp` | `null` | 只在 `kind=at_unix_timestamp` 时接受，必须位于未来一年内 |
 | `session.max_record_bytes` | `16384` | 每条 serialized `Record` 为 `256..=1048576` bytes |
 | `session.backend_timeout` | `5s` | 每次 backend 调用（create、save、load、delete）的期限，范围 `1ms`..=`5m`，内置与 custom backend 一律适用 |
-| `session.memory.max_capacity` | `12288` | Moka memory store 已登录池的 record 数为 `1..=1000000` |
-| `session.memory.anonymous_max_capacity` | `4096` | Moka memory store 匿名池的 record 数为 `1..=1000000` |
-| 内存预算 | `(12288 + 4096) × 16384` | `(max_capacity + anonymous_max_capacity) × session.max_record_bytes` 不超过 `268435456`（256 MiB），默认恰好用满，调大一项要同时调小另一项；只对 `SessionPlugin::new()` 选中 memory 时检查，预检同样报出 |
+| `session.memory.max_entries` | `12288` | Moka memory store 已登录池的 record 数为 `1..=1000000` |
+| `session.memory.max_anonymous_entries` | `4096` | Moka memory store 匿名池的 record 数为 `1..=1000000` |
+| 内存预算 | `(12288 + 4096) × 16384` | `(max_entries + max_anonymous_entries) × session.max_record_bytes` 不超过 `268435456`（256 MiB），默认恰好用满，调大一项要同时调小另一项；只对 `SessionPlugin::new()` 选中 memory 时检查，预检同样报出 |
 | `session.anonymous.ttl` | `1h` | 匿名 record 在任何 backend 中的存活上限，范围 `1s`..=`1year` |
 | `session.always_save` | `false` | 未修改 record 是否也写回并刷新 cookie |
 | `session.backend` | `memory` | `memory`、`redis` 或 `database`，见上文；只对 `SessionPlugin::new()` 生效，`sql` 与 `backend` 要求保持 `memory`，写别的值预检与启动失败 |
@@ -77,7 +77,7 @@ Plugin start 同时发布 `SessionStoreHandle`。`read(session_key, key)` 按 `S
 
 `plaintext` cookie 只携带随机 opaque session id，session data 始终保存在 server-side store。需要 cookie 完整性或机密性时使用 `signed` 或 `private`。默认同时启用 `Secure`、`HttpOnly` 与 `SameSite=Strict`。
 
-签发只用当前 key（显式 `key_base64`，或 `app.key` 的派生 key）；请求带来的 cookie 当前 key 验不过、某把旧 key（`previous_keys_base64`，或 `app.previous_keys` 的派生 key）验得过时，plugin 在 session 层读取 cookie 之前把它换成当前 key 重签的值，并在同一响应里下发新 cookie。按 crypto README 的三步轮换 `app.key` 时登录态不中断；旧 key 删除后，期间没有访问过的浏览器带着旧 cookie 回来按新 session 处理。
+签发只用当前 key（显式 `session.cookie.protection.key`，或 `app.key` 的派生 key）；请求带来的 cookie 当前 key 验不过、某把旧 key（`session.cookie.protection.previous_keys`，或 `app.previous_keys` 的派生 key）验得过时，plugin 在 session 层读取 cookie 之前把它换成当前 key 重签的值，并在同一响应里下发新 cookie。按 crypto README 的三步轮换 `app.key` 时登录态不中断；旧 key 删除后，期间没有访问过的浏览器带着旧 cookie 回来按新 session 处理。
 
 ## 持久期限
 
@@ -91,13 +91,13 @@ Plugin start 同时发布 `SessionStoreHandle`。`read(session_key, key)` 按 `S
 
 backend 错误按进程每 10 秒至多记一条 `warn`（`session backend call failed`，字段 `op`、`kind` 与期间省略的次数 `suppressed`，不写错误文本；超时的 `kind` 为 `timeout`）。Tower Sessions 自身另有两类不限频的 `error` 日志，每次 backend 失败都会出现，plugin 无法关闭：target `tower_sessions_core::session` 来自 `Session` 读写方法上的 `#[tracing::instrument(err)]`（tower-sessions-core 0.15.0 仍保留），handler 或认证层每次 `get`、`insert`、`save` 等调用失败各写一条；target `tower_sessions::service` 是响应阶段保存失败的 `failed to save session`。需要时在应用的 tracing 过滤里按这两个 target 降级，例如 `EnvFilter` 写 `tower_sessions_core::session=off,tower_sessions::service=off`，plugin 的限频 `warn` 与 backend 错误计数不受影响。
 
-同一请求里某个 id 的 load 已失败时（包括读出超限或无法解码的记录后删除失败），`SessionRecords` 对该 id 的后续 load 直接返回错误，不再调用 backend，也不再计入 backend 错误，多个 guard 读同一个 cookie session 时请求只等一次 `session.backend_timeout`；每次失败的读取仍各写一条 `tower_sessions_core::session` 日志。`RedisStore` 用 `GETRANGE key 0 max_bytes` 读取，最多取回上限加一字节，超大值不会整条进入进程内存。
+同一请求里某个 id 的 load 已失败时（包括读出超限或无法解码的记录后删除失败），`SessionRecords` 对该 id 的后续 load 直接返回错误，不再调用 backend，也不再计入 backend 错误，多个 guard 读同一个 cookie session 时请求只等一次 `session.backend_timeout`；每次失败的读取仍各写一条 `tower_sessions_core::session` 日志。`RedisSessionStore` 用 `GETRANGE key 0 max_bytes` 读取，最多取回上限加一字节，超大值不会整条进入进程内存。
 
 Tower Sessions 对 5xx 响应不保存 session，也不发送 cookie。handler 可能在返回 5xx 前已经调用 `cycle_id` 并保存了新 id，此时旧 id 已从 store 删除。这种情况下 plugin 仍按原状态码返回，同时照常下发新 id 的 cookie。handler 成功后 Tower Sessions 在响应阶段再次保存失败、请求变成 `503` 时同理：新 id 在 handler 内已创建成功，plugin 在 session 层之前把它写进 cookie jar，jar 对任何响应都写出，所以这个 `503` 仍带新 id 的 cookie。kxed host 的 `server.http.handler_timeout` 到期时 handler 与 session 层都被取消，plugin 在请求开始时向 host admission 放进请求扩展的 `kxed_core::DeadlineSetCookie` 登记取值函数，到期时新 id 已创建成功，host 返回的 `504` 就同样带上新 id 的 cookie。浏览器因此不会停在已删除的旧 id 上，同一 cookie 上其他 guard 的登录不受这次失败影响。
 
-`Session::cycle_id` 在新 id 创建之前就删除旧 id，新 id 的 create 随后失败时 session 既没有可下发的新 id，旧 id 也已不存在。需要旧 id 撑到新 id 落盘的调用方改用 `cycle_id_keep_old(&session)`：它同样换新 id，但旧 id 不删除并作为返回值交回，调用方在 `save` 成功、依赖旧 id 的数据迁移完成后再调用 `SessionStoreHandle::delete(old)`。`save` 失败时旧 id 与其数据原样保留，handler 据此返回 5xx 时不下发 cookie，浏览器继续使用旧 cookie；handler 吞掉错误并返回成功时，Tower Sessions 会在响应阶段创建新 id，未迁移的数据随旧 id 失效。`kxed-plugin-auth` 的登录、`cycle_session` 与换租户都按这个顺序轮换。
+`Session::cycle_id` 在新 id 创建之前就删除旧 id，新 id 的 create 随后失败时 session 既没有可下发的新 id，旧 id 也已不存在。需要旧 id 撑到新 id 落盘的调用方改用 `cycle_id_keep_old(&session)`：它同样换新 id，但旧 id 不删除并作为返回值交回，调用方在 `save` 成功、依赖旧 id 的数据迁移完成后再调用 `SessionReader::delete(old)`。`save` 失败时旧 id 与其数据原样保留，handler 据此返回 5xx 时不下发 cookie，浏览器继续使用旧 cookie；handler 吞掉错误并返回成功时，Tower Sessions 会在响应阶段创建新 id，未迁移的数据随旧 id 失效。`kxed-plugin-auth` 的登录、`cycle_session` 与换租户都按这个顺序轮换。
 
-`RedisStore` 的 key 是 `kxed:session:<SessionKey>`，值是 record 的 JSON，按 record 到期时间 `EXAT` 过期；`save` 只覆盖仍存在的 key，logout 删除后晚到的保存不会恢复 session。create 只发一次 `SET NX`，不让 fred 在重连后重发：已写入但回复丢失的命令重发会得到 nil，调用方按 id 冲突换 id 重写，前一条就成了无人引用的记录。断连时 create 按后端不可用返回 503。`tower-sessions-redis-store` 写入的无前缀 MessagePack 值不再读取，升级后原有 Redis session 全部失效，用户重新登录。
+`RedisSessionStore` 的 key 是 `kxed:session:<SessionKey>`，值是 record 的 JSON，按 record 到期时间 `EXAT` 过期；`save` 只覆盖仍存在的 key，logout 删除后晚到的保存不会恢复 session。create 只发一次 `SET NX`，不让 fred 在重连后重发：已写入但回复丢失的命令重发会得到 nil，调用方按 id 冲突换 id 重写，前一条就成了无人引用的记录。断连时 create 按后端不可用返回 503。`tower-sessions-redis-store` 写入的无前缀 MessagePack 值不再读取，升级后原有 Redis session 全部失效，用户重新登录。
 
 ## 已登录与匿名 record
 
@@ -105,7 +105,7 @@ Tower Sessions 对 5xx 响应不保存 session，也不发送 cookie。handler �
 
 匿名 record 在任何 backend 中最多存活 `session.anonymous.ttl`，取它与 `session.expiry` 算出的到期时间中较早的一个；到期后该 cookie 按新 session 处理。已登录 record 只受 `session.expiry` 约束。
 
-进程内后端 `MokaStore` 为两类 record 各建一个 LRU 池，容量分别是 `memory.max_capacity` 与 `memory.anonymous_max_capacity`。匿名池满时只淘汰最久未访问的匿名 record，未认证客户端批量新建 session 不会挤掉已登录用户；record 登录或登出后在同一 id 下换池。两个池都在满载时写入新记录，已下发的 cookie 不会读不到自己的记录；Moka 根据每条 record 的到期时间清除过期项，不使用 Moka 默认的 TinyLFU 准入。`MokaStore` 是单进程非持久 backend，还要求 `(memory.max_capacity + memory.anonymous_max_capacity) * session.max_record_bytes <= 268435456`，限制可驻留的逻辑 payload 上界。Redis 与 custom backend 不读取 `memory.*`，但执行同样的大小门禁与匿名存活上限。匿名池被刷满时，正在登录页填写表单的访客可能丢失 CSRF token 并需要重新提交；面向公网的部署仍应在入口对新建 session 的路由限流。
+进程内后端 `MemorySessionStore` 为两类 record 各建一个 LRU 池，容量分别是 `memory.max_entries` 与 `memory.max_anonymous_entries`。匿名池满时只淘汰最久未访问的匿名 record，未认证客户端批量新建 session 不会挤掉已登录用户；record 登录或登出后在同一 id 下换池。两个池都在满载时写入新记录，已下发的 cookie 不会读不到自己的记录；Moka 根据每条 record 的到期时间清除过期项，不使用 Moka 默认的 TinyLFU 准入。`MemorySessionStore` 是单进程非持久 backend，还要求 `(memory.max_entries + memory.max_anonymous_entries) * session.max_record_bytes <= 268435456`，限制可驻留的逻辑 payload 上界。Redis 与 custom backend 不读取 `memory.*`，但执行同样的大小门禁与匿名存活上限。匿名池被刷满时，正在登录页填写表单的访客可能丢失 CSRF token 并需要重新提交；面向公网的部署仍应在入口对新建 session 的路由限流。
 
 ## CSRF token
 
@@ -117,7 +117,7 @@ Tower Sessions 对 5xx 响应不保存 session，也不发送 cookie。handler �
 | `RequireCsrfHeader` extractor | 读 `X-CSRF-Token` 头（常量 `CSRF_HEADER`）并校验，用于脚本发起的写请求 |
 | `verify_csrf(&session, submitted)` | 校验表单字段等其他来源提交的 token；session 里没有 token 时同样拒绝，不顺手生成 |
 
-失败转成 `AppErr`：缺 token、长度不对或不一致是 403，code `csrf_token`；session store 不可用或系统随机源失败是 `CsrfError::Unavailable`，503，code `csrf_unavailable`。路由所在应用没有注册 SessionPlugin 时两个 extractor 返回 500。
+失败转成 `AppErr`：缺 token、长度不对或不一致是 403，code `csrf_token_mismatch`；session store 不可用或系统随机源失败是 `CsrfError::Unavailable`，503，code `csrf_unavailable`。路由所在应用没有注册 SessionPlugin 时两个 extractor 返回 500。
 
 跨源前端经 CORS 发 `X-CSRF-Token` 时，`SecurityPlugin` 的预检响应必须列出这个头。`security.cors.allow_headers` 默认包含 `x-csrf-token`；自定义这个列表时写出的值整体替换默认列表，必须保留 `x-csrf-token`，否则浏览器在预检阶段拦下带 token 的写请求，见 [Security 配置](../security/README.md)。
 
@@ -147,10 +147,10 @@ Plugin start 发布 `SessionMetrics`。`render_metrics()` 输出下表四个 fam
 
 | 指标 | 计入条件 | 不计入与读取方式 |
 | --- | --- | --- |
-| `kxed_session_evicted_total` | 进程内 `MokaStore` 已登录池因容量淘汰 session | 不含到期与显式删除；直接使用 `MokaStore` 时读 `MokaStore::evicted()` |
-| `kxed_session_anonymous_evicted_total` | 同一 `MokaStore` 的匿名池因容量淘汰 session | 不含到期与显式删除；直接使用 `MokaStore` 时读 `MokaStore::anonymous_evicted()` |
+| `kxed_session_evicted_total` | 进程内 `MemorySessionStore` 已登录池因容量淘汰 session | 不含到期与显式删除；直接使用 `MemorySessionStore` 时读 `MemorySessionStore::evicted()` |
+| `kxed_session_anonymous_evicted_total` | 同一 `MemorySessionStore` 的匿名池因容量淘汰 session | 不含到期与显式删除；直接使用 `MemorySessionStore` 时读 `MemorySessionStore::anonymous_evicted()` |
 | `kxed_session_record_reject_total{op}` | `SessionRecords` 的拒绝：`op="write"` 是 create 或 save 超过 `session.max_record_bytes`；`op="load"` 是 backend 按原始字节报告超限 record 并被删除 | - |
-| `kxed_session_backend_errors_total{op}` | backend 调用返回的错误与超过 `session.backend_timeout` 的调用，`op` 为 `create`、`save`、`load` 或 `delete`；经 `SessionStoreHandle` 的读取同样计入 `load` | 编码失败与大小拒绝不计入；`backend_errors(op)` 读取单项 |
+| `kxed_session_backend_errors_total{op}` | backend 调用返回的错误与超过 `session.backend_timeout` 的调用，`op` 为 `create`、`save`、`load` 或 `delete`；经 `SessionReader` 的读取同样计入 `load` | 编码失败与大小拒绝不计入；`backend_errors(op)` 读取单项 |
 | `kxed_session_sweep_failures_total` | 进程内任一 `SqlSessionStore`（含 `session.backend = "database"` 与 `FlyAccountPlugin::database` 内部构造的）在 create 前清理过期行失败，这次 create 照常写入 | 不随 store 区分；`SessionMetrics::sweep_failures()` 读取 |
 
 Moka 在后续读写的维护步骤里结算淘汰，两个淘汰计数随之推进。Redis、SQL 与自定义后端的淘汰由各自 backend 负责，这两个计数保持 0。
@@ -159,7 +159,7 @@ SessionPlugin 不探测 backend，也不改 readiness：Redis 后端的连接由
 
 ## N>1 下的进程内 store
 
-Plugin start 发布 `SessionStoreScope`。`locality` 按实际选中的后端决定：进程内 `MokaStore` 与内存 SQLite 是 `ProcessLocal`，Redis 与共享数据库的 `SqlSessionStore` 是 `Shared`，`backend()` 的自定义后端是 `CallerDefined`，框架只判定 `ProcessLocal`。
+Plugin start 发布 `SessionStoreScope`。`locality` 按实际选中的后端决定：进程内 `MemorySessionStore` 与内存 SQLite 是 `ProcessLocal`，Redis 与共享数据库的 `SqlSessionStore` 是 `Shared`，`backend()` 的自定义后端是 `CallerDefined`，框架只判定 `ProcessLocal`。
 
 | 时机 | `ProcessLocal` 且 `fabric.allow_process_local` 没有列出 `session` 时 |
 | --- | --- |
@@ -187,6 +187,6 @@ async fn handler(session: Session) -> Result<String, AppErr> {
 }
 ```
 
-Redis store 的签发、读回与 record 门禁是 ignored 测试：把 `KXED_TEST_SESSION_REDIS_URL` 指向专用 Redis 或 Valkey（含带密码的实例，本机实例与变量见 [贡献指南](../../CONTRIBUTING.md#本地测试服务)），运行 `cargo test --locked -p kxed-plugin-session --features redis -- --ignored`。SQL store 的真实库用例读 `KXED_TEST_SESSION_DATABASE_URL`，需要 `storage-postgres` 或 `storage-mysql`，由 `cargo xtask services rounds --only session-sql` 运行。
+Redis store 的签发、读回与 record 门禁是 ignored 测试：把 `KXED_TEST_SESSION_REDIS_URL` 指向专用 Redis 或 Valkey（含带密码的实例，本机实例与变量见 [贡献指南](../../CONTRIBUTING.md#本地测试服务)），运行 `cargo test --locked -p kxed-plugin-session --features storage-redis -- --ignored`。SQL store 的真实库用例读 `KXED_TEST_SESSION_DATABASE_URL`，需要 `storage-postgres` 或 `storage-mysql`，由 `cargo xtask services rounds --only session-sql` 运行。
 
 API 文档在本地用 `cargo doc --locked -p kxed-plugin-session --open` 生成。

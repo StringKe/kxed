@@ -122,14 +122,37 @@ pub(crate) async fn list<C: ConnectionTrait>(
     after: Option<u64>,
     limit: u64,
 ) -> Result<Vec<DeadLetter>, SearchError> {
-    let backend = db.get_database_backend();
-    let sql = format!(
-        "SELECT id, index_name, item_key, seq, reason, attempts, failed_at FROM {DEAD_LETTER} \
-         WHERE index_name = ? AND id > ? ORDER BY id LIMIT ?"
-    );
     let after = i64::try_from(after.unwrap_or(0)).unwrap_or(i64::MAX);
     let limit = i64::try_from(limit).unwrap_or(i64::MAX);
     let values = vec![index.into(), after.into(), limit.into()];
+    select(db, "id > ? ORDER BY id LIMIT ?", values).await
+}
+
+/// 按 id 读出 `index` 里的死信，不存在或属于别的索引的 id 不报错。
+async fn by_id<C: ConnectionTrait>(
+    db: &C,
+    index: &str,
+    ids: &[u64],
+) -> Result<Vec<DeadLetter>, SearchError> {
+    let mut values = vec![Value::from(index)];
+    values.extend(
+        ids.iter()
+            .map(|id| Value::from(i64::try_from(*id).unwrap_or(i64::MAX))),
+    );
+    let filter = format!("id IN ({}) ORDER BY id", placeholders(ids.len()));
+    select(db, &filter, values).await
+}
+
+async fn select<C: ConnectionTrait>(
+    db: &C,
+    filter: &str,
+    values: Vec<Value>,
+) -> Result<Vec<DeadLetter>, SearchError> {
+    let backend = db.get_database_backend();
+    let sql = format!(
+        "SELECT id, index_name, item_key, seq, reason, attempts, failed_at FROM {DEAD_LETTER} \
+         WHERE index_name = ? AND {filter}"
+    );
     let rows = db
         .query_all_raw(statement(backend, &sql, values))
         .await
@@ -187,6 +210,30 @@ pub(crate) async fn replay(
     let mut done = DeadLetterReplay::default();
     if let Err(error) = replay_until(db, index, after, max_rows, &mut done).await {
         done.error = Some(error);
+    }
+    done
+}
+
+/// 按 id 重放；不存在或属于别的索引的 id 跳过，`next` 总是空。
+pub(crate) async fn replay_ids(
+    db: &DatabaseConnection,
+    index: &str,
+    ids: &[u64],
+) -> DeadLetterReplay {
+    let mut done = DeadLetterReplay::default();
+    for chunk in ids.chunks(REPLAY_CHUNK as usize) {
+        let requeued = match by_id(db, index, chunk).await {
+            Ok(batch) if batch.is_empty() => continue,
+            Ok(batch) => requeue(db, &batch).await,
+            Err(error) => Err(error),
+        };
+        match requeued {
+            Ok(count) => done.replayed += count,
+            Err(error) => {
+                done.error = Some(error);
+                break;
+            }
+        }
     }
     done
 }

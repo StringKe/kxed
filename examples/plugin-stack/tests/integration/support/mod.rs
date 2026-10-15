@@ -13,7 +13,7 @@ pub fn ephemeral(environment: &str) -> ConfigLoader {
 /// 模拟部署在自定义环境里注入独立的 session key 与 JWT secret。
 pub fn injected_secrets(environment: &str) -> ConfigLoader {
     ephemeral(environment)
-        .with_override("session.cookie.protection.key_base64", "c3RhZ2luZy1pbmplY3RlZC1zZXNzaW9uLXNpZ25pbmcta2V5LTAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWI=")
+        .with_override("session.cookie.protection.key", "c3RhZ2luZy1pbmplY3RlZC1zZXNzaW9uLXNpZ25pbmcta2V5LTAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWI=")
         .unwrap()
         .with_override("auth.jwt.secret", "c3RhZ2luZy1pbmplY3RlZC1qd3QtaG1hYy1rZXktMDEyMzQ1Njc4OWFiY2RlZg==")
         .unwrap()

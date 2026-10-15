@@ -10,8 +10,8 @@ readme = "README.md"
 
 [features]
 default = []
-rustls = ["fred/enable-rustls"]
-rustls-ring = ["fred/enable-rustls-ring"]
+tls = ["fred/enable-rustls"]
+tls-ring = ["fred/enable-rustls-ring"]
 sentinel = ["fred/sentinel-auth", "fred/sentinel-client"]
 replicas = ["fred/replicas"]
 unix-sockets = ["fred/unix-sockets"]

@@ -9,7 +9,7 @@ use std::time::Duration;
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-pub struct HttpClientSettings {
+pub struct HttpClientConfig {
     /// 一次尝试从建连到读完回包的上限。
     #[serde(with = "humantime_serde")]
     pub timeout: Duration,
@@ -21,7 +21,7 @@ pub struct HttpClientSettings {
     pub max_in_flight: usize,
     /// 本进程正在读入的回包字节合计上限；回包整读进内存，单个回包另受 `MAX_RESPONSE_BYTES` 约束。
     pub max_in_flight_response_bytes: usize,
-    /// 全部请求都只发往公网地址，被拒时是 500 `outbound_private_upstream`；缺省关闭，本地开发与内网服务调用常连回环和私网地址。
+    /// 全部请求都只发往公网地址，被拒时是 500 `http_client_private_upstream`；缺省关闭，本地开发与内网服务调用常连回环和私网地址。
     pub only_public_targets: bool,
 }
 
@@ -31,9 +31,9 @@ const MAX_IN_FLIGHT_LIMIT: u64 = 65_536;
 const DEFAULT_MAX_IN_FLIGHT_RESPONSE_BYTES: usize = 256 * 1024 * 1024;
 const MAX_IN_FLIGHT_RESPONSE_BYTES_LIMIT: u64 = 64 * 1024 * 1024 * 1024;
 
-kxed_core::config_section!(HttpClientSettings, plugins = [crate::HttpClientPlugin]);
+kxed_core::config_section!(HttpClientConfig, plugins = [crate::HttpClientPlugin]);
 
-impl ConfigSection for HttpClientSettings {
+impl ConfigSection for HttpClientConfig {
     const NAMESPACE: &'static str = "http_client";
 
     fn defaults() -> Value {
@@ -87,7 +87,7 @@ impl ConfigSection for HttpClientSettings {
 }
 
 /// 与 `ConfigSection::defaults` 同一组取值，供不读配置直接构造 [`HttpClient`](crate::HttpClient) 的地方使用。
-impl Default for HttpClientSettings {
+impl Default for HttpClientConfig {
     fn default() -> Self {
         Self {
             timeout: Duration::from_secs(10),

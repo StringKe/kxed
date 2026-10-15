@@ -1,5 +1,5 @@
 use super::support::{repository, secured};
-use crate::{SecurityConfig, SecurityMetrics, SecurityReject};
+use crate::{SecurityConfig, SecurityMetrics, SecurityRejectReason};
 use axum::body::{Body, Bytes};
 use axum::http::header::CONTENT_LENGTH;
 use axum::http::{Method, Request, StatusCode};
@@ -15,7 +15,7 @@ const MAX_RATE_KEY_BUCKETS: u64 = 65_536;
 #[test]
 fn configured_limits_accept_their_upper_bounds_and_reject_one_more() {
     for (path, max) in [
-        ("security.body_limit_bytes", MAX_BODY_LIMIT),
+        ("security.max_body_bytes", MAX_BODY_LIMIT),
         (
             "security.trusted_proxy.rate_key_buckets",
             MAX_RATE_KEY_BUCKETS,
@@ -47,7 +47,7 @@ fn post_body(bytes: usize) -> Request<Body> {
 #[tokio::test]
 async fn a_body_of_exactly_the_limit_reaches_the_handler() {
     let mut app = secured(
-        repository(&[("security.body_limit_bytes", json!(4))]),
+        repository(&[("security.max_body_bytes", json!(4))]),
         Router::new().route(
             "/",
             post(|body: Bytes| async move { body.len().to_string() }),
@@ -66,7 +66,7 @@ async fn a_body_of_exactly_the_limit_reaches_the_handler() {
 async fn extractors_follow_a_body_limit_above_the_axum_default() {
     const LIMIT: usize = 3 * 1024 * 1024;
     let mut app = secured(
-        repository(&[("security.body_limit_bytes", json!(LIMIT))]),
+        repository(&[("security.max_body_bytes", json!(LIMIT))]),
         Router::new().route(
             "/",
             post(|body: Bytes| async move { body.len().to_string() }),
@@ -89,7 +89,7 @@ async fn extractors_follow_a_body_limit_above_the_axum_default() {
         .unwrap();
     assert_eq!(over.status(), StatusCode::PAYLOAD_TOO_LARGE);
     let metrics = app.manager.app_state().get::<SecurityMetrics>().unwrap();
-    assert_eq!(metrics.rejects(SecurityReject::BodyLimit), 1);
+    assert_eq!(metrics.rejects(SecurityRejectReason::BodyLimit), 1);
     app.manager.shutdown().await.unwrap();
 }
 

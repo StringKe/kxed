@@ -1,6 +1,6 @@
 //! `object_store.s3.*`：S3 兼容存储的连接参数。凭据字段是 `SecretString`，
 //! Debug 与报错都不回显；注册 [`ObjectStorePlugin`](crate::ObjectStorePlugin) 后缺 bucket 让预检与 build 同样失败。
-//! `object_store.local.*`：本机目录后端，见 [`LocalSettings`](crate::LocalSettings)。
+//! `object_store.local.*`：本机目录后端，见 [`LocalStoreConfig`](crate::LocalStoreConfig)。
 
 use kxed_core::{ConfigError, ConfigSection, SecretString};
 use serde::Deserialize;
@@ -9,7 +9,7 @@ use std::time::Duration;
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct S3Settings {
+pub struct S3Config {
     pub bucket: String,
     pub region: String,
     /// 留空走 AWS 官方端点；MinIO、R2、RustFS 等兼容存储填它们的 URL。
@@ -24,13 +24,13 @@ pub struct S3Settings {
 }
 
 kxed_core::config_section!(
-    S3Settings,
+    S3Config,
     plugins = [crate::ObjectStorePlugin],
     cluster_consistent = ["bucket", "region", "endpoint"],
     secret_keys = ["access_key_id", "secret_access_key"]
 );
 
-impl ConfigSection for S3Settings {
+impl ConfigSection for S3Config {
     const NAMESPACE: &'static str = "object_store.s3";
 
     fn defaults() -> Value {
@@ -74,7 +74,7 @@ impl ConfigSection for S3Settings {
 
 fn invalid(message: &str) -> ConfigError {
     ConfigError::Section {
-        namespace: S3Settings::NAMESPACE,
+        namespace: S3Config::NAMESPACE,
         message: message.to_string(),
     }
 }

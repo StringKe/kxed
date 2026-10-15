@@ -51,7 +51,7 @@ impl Node {
             .env_clear()
             .env("KXED__AUTH__JWT__SECRET", key)
             .env(
-                "KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64",
+                "KXED__SESSION__COOKIE__PROTECTION__KEY",
                 random_session_key()?,
             )
             .env("KXED__SERVER__HTTP__BIND", format!("127.0.0.1:{http}"))

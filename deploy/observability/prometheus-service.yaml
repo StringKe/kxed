@@ -37,7 +37,7 @@ groups:
           severity: warning
         annotations:
           summary: kxed plugin {{ $labels.plugin }} is not ready
-          description: The plugin has reported not ready for one minute, which also makes /readyz answer 503 and fires KxedNotReady. For redis or seaorm this is the dependency probe failing redis.health_failure_threshold or database.health_failure_threshold times in a row, so inspect that store first. For other plugins, read the reason lines in the /readyz body and the plugin's own logs.
+          description: The plugin has reported not ready for one minute, which also makes /readyz answer 503 and fires KxedNotReady. For redis or seaorm this is the dependency probe failing redis.health_check_failure_threshold or database.health_check_failure_threshold times in a row, so inspect that store first. For other plugins, read the reason lines in the /readyz body and the plugin's own logs.
 
       # 版本不符的对端连不上 mesh，单靠计数一次增长分不出滚动中的瞬时握手与持续的版本错配，所以要求持续 5 分钟。
       - alert: KxedFabricHelloVersionMismatch

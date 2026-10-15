@@ -1,5 +1,5 @@
 use super::support::{repository, secured, TestApp};
-use crate::{SecurityMetrics, SecurityReject};
+use crate::{SecurityMetrics, SecurityRejectReason};
 use axum::body::Body;
 use axum::extract::ws::WebSocketUpgrade;
 use axum::http::header::{ACCESS_CONTROL_ALLOW_ORIGIN, ORIGIN};
@@ -63,7 +63,7 @@ async fn status(address: SocketAddr, origin: Option<&str>) -> StatusCode {
 
 fn origin_rejects(app: &TestApp) -> u64 {
     let metrics = app.manager.app_state().get::<SecurityMetrics>().unwrap();
-    metrics.rejects(SecurityReject::WebsocketOrigin)
+    metrics.rejects(SecurityRejectReason::WebsocketOrigin)
 }
 
 #[tokio::test]

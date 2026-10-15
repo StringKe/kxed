@@ -14,13 +14,13 @@ fn rejection(url: &str) -> String {
     error.to_string()
 }
 
-#[cfg(not(any(feature = "rustls", feature = "rustls-ring")))]
+#[cfg(not(any(feature = "tls", feature = "tls-ring")))]
 #[test]
 fn tls_schemes_name_the_missing_tls_feature() {
     for url in ["rediss://localhost:6380", "valkeys://localhost:6380"] {
         let message = rejection(url);
-        assert!(message.contains("redis-rustls"), "{message}");
-        assert!(message.contains("rustls-ring"), "{message}");
+        assert!(message.contains("redis-tls"), "{message}");
+        assert!(message.contains("redis-tls-ring"), "{message}");
     }
 }
 

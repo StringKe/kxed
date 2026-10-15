@@ -1,5 +1,5 @@
 use super::support::{body, counter, oversized_record, record, request};
-use crate::{MokaStore, Session, SessionMetrics, SessionPlugin, SessionRecords};
+use crate::{MemorySessionStore, Session, SessionMetrics, SessionPlugin, SessionRecords};
 use axum::http::header::SET_COOKIE;
 use axum::http::StatusCode;
 use axum::routing::get;
@@ -21,7 +21,7 @@ async fn capacity_evictions_and_oversized_writes_are_counted() {
         .route("/oversized", get(oversized_record))
         .route("/peek", get(peek));
     let mut running = PluginHarness::new()
-        .config_override("session.memory.anonymous_max_capacity", 4)
+        .config_override("session.memory.max_anonymous_entries", 4)
         .config_override("session.max_record_bytes", 256)
         .plugin(SessionPlugin::new())
         .boot_http(router, None)
@@ -81,7 +81,7 @@ async fn capacity_evictions_and_oversized_writes_are_counted() {
 
 #[tokio::test]
 async fn oversized_backend_records_are_dropped_and_the_cookie_gets_a_fresh_session() {
-    let backend = MokaStore::new(8, 8);
+    let backend = MemorySessionStore::new(8, 8);
     let store = SessionRecords::new(backend.clone());
     let mut running = PluginHarness::new()
         .config_override("session.max_record_bytes", 256)

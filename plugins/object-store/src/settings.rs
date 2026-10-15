@@ -7,10 +7,10 @@ pub(crate) const DEFAULT_READ_BUFFER_BYTES: u64 = 256 * 1024 * 1024;
 const MIN_READ_BUFFER_BYTES: u64 = 1024 * 1024;
 const MAX_READ_BUFFER_BYTES: u64 = 4 * 1024 * 1024 * 1024;
 
-/// 配置键与 [`ObjectStorePlugin::read_buffer_bytes`](crate::ObjectStorePlugin::read_buffer_bytes) 共用的范围。
+/// 配置键与 [`ObjectStorePlugin::with_read_buffer_bytes`](crate::ObjectStorePlugin::with_read_buffer_bytes) 共用的范围。
 pub(crate) fn check_read_buffer_bytes(bytes: u64) -> Result<(), ConfigError> {
     ConfigError::ensure_range(
-        ObjectStoreSettings::NAMESPACE,
+        ObjectStoreConfig::NAMESPACE,
         "read_buffer_bytes",
         bytes,
         MIN_READ_BUFFER_BYTES,
@@ -19,11 +19,11 @@ pub(crate) fn check_read_buffer_bytes(bytes: u64) -> Result<(), ConfigError> {
 }
 
 /// `object_store.*`：各后端共用的调优键。`ObjectStorePlugin` 的三个构造器都在 start 时把它应用到发布的句柄上，
-/// 代码里的 [`ObjectStorePlugin::read_buffer_bytes`](crate::ObjectStorePlugin::read_buffer_bytes) 覆盖它。
+/// 代码里的 [`ObjectStorePlugin::with_read_buffer_bytes`](crate::ObjectStorePlugin::with_read_buffer_bytes) 覆盖它。
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct ObjectStoreSettings {
-    /// 读进内存、尚未被调用方取走的段合计上限，属于 plugin 发布的那一个 `ObjectStores` 句柄。
+pub struct ObjectStoreConfig {
+    /// 读进内存、尚未被调用方取走的段合计上限，属于 plugin 发布的那一个 `ObjectStoreClient` 句柄。
     pub read_buffer_bytes: u64,
     /// `object_store.s3` 与 `object_store.local` 各归自己的 section 校验，这里只接住整棵子树。
     #[serde(default, rename = "s3")]
@@ -33,18 +33,18 @@ pub struct ObjectStoreSettings {
 }
 
 /// 接住的 `s3` 子树里凭据是明文，Debug 只输出本 section 自己的键。
-impl std::fmt::Debug for ObjectStoreSettings {
+impl std::fmt::Debug for ObjectStoreConfig {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
-            .debug_struct("ObjectStoreSettings")
+            .debug_struct("ObjectStoreConfig")
             .field("read_buffer_bytes", &self.read_buffer_bytes)
             .finish_non_exhaustive()
     }
 }
 
-kxed_core::config_section!(ObjectStoreSettings, plugins = [crate::ObjectStorePlugin]);
+kxed_core::config_section!(ObjectStoreConfig, plugins = [crate::ObjectStorePlugin]);
 
-impl ConfigSection for ObjectStoreSettings {
+impl ConfigSection for ObjectStoreConfig {
     const NAMESPACE: &'static str = "object_store";
 
     fn defaults() -> Value {

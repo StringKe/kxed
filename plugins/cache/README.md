@@ -104,7 +104,7 @@ handler 里可以直接用 `?` 返回 `CacheError`，状态码按上表；同样
 | `cache.time_to_idle` | `null` | `null` 或 humantime 时长，范围 `1s`..=`31536000000s` |
 | `cache.redis.prefix` | `default` | 1 到 64 字节可打印 ASCII，不含空白与 `:`；共用一个 Redis 的不同应用各用一个前缀，集群内必须一致 |
 | `cache.redis.max_value_bytes` | `1048576` | `1..=16777216`，Redis 后端单值上限 |
-| `cache.redis.generation_refresh` | `1s` | `100ms..=60s`，其他进程 `invalidate_all` 在本进程生效的最长延迟 |
+| `cache.redis.generation_refresh_interval` | `1s` | `100ms..=60s`，其他进程 `invalidate_all` 在本进程生效的最长延迟 |
 
 环境变量按 `KXED__CACHE__REDIS__PREFIX` 这样的双下划线分层。未知键在 section 解析期报错。
 
@@ -124,7 +124,7 @@ cache 的 Redis 连接、健康检查与关闭都由 `RedisPlugin` 负责。
 
 - `time_to_live` 与 `time_to_idle` 至少配置一项，两者都为 `null` 时 start 失败：共享 Redis 上不允许无界写入。写入的 `PX` 取两者中较短的一个；设 `time_to_idle` 时每次命中用 `PEXPIRE` 续期，续期不越过写入时按 `time_to_live` 定下的绝对期限，语义与进程内后端相同。带 `ttl` 的写入以 `ttl` 代替 `time_to_live`，`PX` 取 `ttl` 与 `time_to_idle` 中较短的一个。绝对期限按写入进程的墙钟计算，进程间的时钟偏差直接体现为期限偏差。
 - 值 key 是 `kxed:cache:<prefix>:<generation>:<key>`，值前是 9 字节头：一字节标记（空值与未命中因此可以区分）加 8 字节绝对期限。读取用 `GETRANGE` 最多取头加上限再加一字节，超过本进程上限的值（别的进程按更大上限写入）按未命中处理，不整条读进内存。
-- `invalidate_all` 对 `kxed:cache:<prefix>:gen` 执行 `INCR`，不 SCAN、不用 hash tag；旧代 key 靠过期自然消失。本进程立即采用新 generation，其他进程最迟在 `cache.redis.generation_refresh` 之后读到。
+- `invalidate_all` 对 `kxed:cache:<prefix>:gen` 执行 `INCR`，不 SCAN、不用 hash tag；旧代 key 靠过期自然消失。本进程立即采用新 generation，其他进程最迟在 `cache.redis.generation_refresh_interval` 之后读到。
 - 容量由 Redis 的 `maxmemory` 与淘汰策略承担，`max_capacity_bytes` 与 `max_entries` 不作用于 Redis 后端。
 - Redis Cluster 与 Sentinel 都可用（`redis.url` 写法见 `kxed-plugin-redis` README）。每条命令只涉及一个 key，`increment` 的 `MULTI` 也只有同一个 key，generation key 与值 key 落在不同 slot 不影响读写与 `invalidate_all`。
 - 主节点故障切换期间，调用在 `redis.command_timeout` 内返回 `Unavailable`（`increment` 与 `insert_if_absent` 可能是 `Indeterminate`），切换完成后不重启即恢复。Redis 主从复制是异步的，即使用 `WAIT` 也不保证已确认的写入在故障切换后保留（[Redis replication](https://redis.io/docs/latest/operate/oss_and_stack/management/replication/)）：切换前刚写入的值、计数与 `insert_if_absent` 租约可能丢失，另一个调用方随后能再次取得同一租约，`invalidate_all` 的 generation 也可能回退到旧值，让旧代的值重新可见到它们过期为止。

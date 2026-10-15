@@ -1,12 +1,12 @@
 //! `http_client.max_in_flight` 限制本进程同时在途的出站请求：名额占满时后来的请求在本次尝试的期限内等，
-//! 等不到返回没有发出的 `Busy`（503 `outbound_busy`），名额在回包读完后归还。
+//! 等不到返回没有发出的 `Busy`（503 `http_client_busy`），名额在回包读完后归还。
 
 use crate::serve;
 use axum::routing::get;
 use axum::Router;
 use kxed_core::testing::EVENT_LIMIT;
 use kxed_core::{AppErr, CallFailure, FailureClass};
-use kxed_plugin_http_client::{HttpClient, HttpClientSettings, OutboundErr, MAX_RESPONSE_BYTES};
+use kxed_plugin_http_client::{HttpClient, HttpClientConfig, HttpClientError, MAX_RESPONSE_BYTES};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -34,11 +34,11 @@ async fn a_full_client_reports_busy_without_sending_and_frees_the_slot_after_the
         }),
     ))
     .await;
-    let http = HttpClient::new(&HttpClientSettings {
+    let http = HttpClient::new(&HttpClientConfig {
         timeout: GENEROUS,
         connect_timeout: GENEROUS,
         max_in_flight: 1,
-        ..HttpClientSettings::default()
+        ..HttpClientConfig::default()
     })
     .unwrap();
 
@@ -58,7 +58,7 @@ async fn a_full_client_reports_busy_without_sending_and_frees_the_slot_after_the
         .send()
         .await
         .unwrap_err();
-    assert!(matches!(error, OutboundErr::Busy { .. }), "{error}");
+    assert!(matches!(error, HttpClientError::Busy { .. }), "{error}");
     assert_eq!(
         (error.class(), error.may_have_executed()),
         (FailureClass::NotExecuted, false)
@@ -70,7 +70,7 @@ async fn a_full_client_reports_busy_without_sending_and_frees_the_slot_after_the
     let app = AppErr::from(error);
     assert_eq!(
         (app.status().as_u16(), app.code()),
-        (503, Some("outbound_busy"))
+        (503, Some("http_client_busy"))
     );
 
     release.notify_one();
@@ -104,17 +104,17 @@ async fn stalled_upstream(release: Arc<Notify>) -> String {
 }
 
 /// `http_client.max_in_flight_response_bytes` 是正在读入的回包字节合计上限：预算被一个读到一半的大回包占满时，
-/// 其他回包在本次尝试的期限内等预算，等不到是读回包超时（504 `outbound_timeout`）；大回包读完后预算归还。
+/// 其他回包在本次尝试的期限内等预算，等不到是读回包超时（504 `http_client_timeout`）；大回包读完后预算归还。
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn responses_wait_for_the_process_response_budget() {
     let release = Arc::new(Notify::new());
     let big = stalled_upstream(release.clone()).await;
     let base = serve(Router::new().route("/small", get(|| async { "ok" }))).await;
-    let http = HttpClient::new(&HttpClientSettings {
+    let http = HttpClient::new(&HttpClientConfig {
         timeout: GENEROUS,
         connect_timeout: GENEROUS,
         max_in_flight_response_bytes: MAX_RESPONSE_BYTES,
-        ..HttpClientSettings::default()
+        ..HttpClientConfig::default()
     })
     .unwrap();
     let first = tokio::spawn({
@@ -134,11 +134,11 @@ async fn responses_wait_for_the_process_response_budget() {
     })
     .await
     .expect("the stalled response never took the budget");
-    assert!(matches!(error, OutboundErr::Timeout { .. }), "{error}");
+    assert!(matches!(error, HttpClientError::Timeout { .. }), "{error}");
     let app = AppErr::from(error);
     assert_eq!(
         (app.status().as_u16(), app.code()),
-        (504, Some("outbound_timeout"))
+        (504, Some("http_client_timeout"))
     );
 
     release.notify_one();
