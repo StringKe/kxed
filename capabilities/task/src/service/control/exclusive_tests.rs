@@ -114,9 +114,9 @@ async fn tasks_sharing_an_exclusive_key_run_one_at_a_time() {
     store.close().await.unwrap();
 }
 
-/// 声明的键与处置随记录落库；提交处的两个方法连同处置一起覆盖声明。
+/// 声明的键与处置随记录落库；提交处 `.exclusive(k)` 只换键、沿用声明的 `Skip`，`.exclusive_or_skip(k)` 同样是 `Skip`。
 #[tokio::test]
-async fn a_declared_exclusive_key_is_stored_and_the_submit_site_overrides_it() {
+async fn a_declared_exclusive_key_is_stored_and_the_submit_site_replaces_only_the_key() {
     let directory = tempfile::tempdir().unwrap();
     let (service, store) = open(&directory).await;
     service.register_normal::<Declared>().unwrap();
@@ -126,8 +126,8 @@ async fn a_declared_exclusive_key_is_stored_and_the_submit_site_overrides_it() {
             .after(UNTESTED_LEASE)
     };
     let declared = task().await.unwrap();
-    let queued = task().exclusive("batch").await.unwrap();
-    let skipped = task().exclusive_or_skip("batch").await.unwrap();
+    let rekeyed = task().exclusive("batch").await.unwrap();
+    let skipped = task().exclusive_or_skip("nightly").await.unwrap();
     let stored = async |handle: crate::TaskHandle<Declared>| {
         let record = store.get(handle.id()).await.unwrap();
         record.unwrap().admission.exclusive
@@ -138,12 +138,12 @@ async fn a_declared_exclusive_key_is_stored_and_the_submit_site_overrides_it() {
         exclusive("account:7", ExclusiveMode::Skip)
     );
     assert_eq!(
-        stored(queued).await,
-        exclusive("batch", ExclusiveMode::Queue)
+        stored(rekeyed).await,
+        exclusive("batch", ExclusiveMode::Skip)
     );
     assert_eq!(
         stored(skipped).await,
-        exclusive("batch", ExclusiveMode::Skip)
+        exclusive("nightly", ExclusiveMode::Skip)
     );
     service.shutdown().await.unwrap();
     store.close().await.unwrap();

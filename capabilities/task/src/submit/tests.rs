@@ -226,23 +226,21 @@ async fn unique_keys_and_limits_need_task_storage() {
     service.shutdown().await.unwrap();
 }
 
-/// 提交处的 `.unique` 挡到结束，`.unique_until_started` 挡到开始执行，后写的覆盖先写的。
+/// 提交处的 `.unique` 沿用声明的阶段（缺省挡到结束），`.unique_until_started` 改为挡到开始执行，后写的键覆盖先写的。
 #[tokio::test]
 async fn the_submit_site_names_the_unique_stage_with_the_method() {
     use crate::{TaskService, TaskSettings, UniquePolicy};
     let service = TaskService::new(TaskSettings::default()).unwrap();
-    let mut finished = service.submit(Unawaited).unique("order:1");
+    let finished = service.submit(Unawaited).unique("order:1");
     let started = service.submit(Unawaited).unique("order:1");
-    let mut started = started.unique_until_started("order:2");
-    let finished = finished.unique.take();
+    let started = started.unique_until_started("order:2");
     assert_eq!(
-        finished,
-        Some(("order:1".into(), UniquePolicy::UntilFinished))
+        (finished.unique.as_deref(), finished.unique_policy),
+        (Some("order:1"), UniquePolicy::UntilFinished)
     );
-    let started = started.unique.take();
     assert_eq!(
-        started,
-        Some(("order:2".into(), UniquePolicy::UntilStarted))
+        (started.unique.as_deref(), started.unique_policy),
+        (Some("order:2"), UniquePolicy::UntilStarted)
     );
     service.shutdown().await.unwrap();
 }

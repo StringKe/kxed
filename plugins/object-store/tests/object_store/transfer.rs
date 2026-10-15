@@ -31,6 +31,52 @@ async fn a_reader_returns_the_object_in_chunks_of_the_chosen_size() {
     assert_eq!(stores.head(&path).await.unwrap().size, 10);
 }
 
+/// 不超过一段上限的对象一次请求读完；超过时首段 256 KiB 起翻倍，剩余不超过上限时一段读完。
+#[tokio::test]
+async fn a_reader_reads_an_object_within_the_chunk_size_at_once() {
+    const MIB: usize = 1024 * 1024;
+    let stores = stores();
+    let small = Path::from("exports/photo.jpg");
+    stores.put(&small, vec![7u8; 3 * MIB]).await.unwrap();
+    let mut reader = stores.reader(&small).await.unwrap();
+    assert_eq!(reader.next_chunk().await.unwrap().unwrap().len(), 3 * MIB);
+    assert!(reader.next_chunk().await.unwrap().is_none());
+    let mut capped = stores
+        .reader(&small)
+        .await
+        .unwrap()
+        .with_chunk_size(MIB as u64);
+    let mut sizes = Vec::new();
+    while let Some(chunk) = capped.next_chunk().await.unwrap() {
+        sizes.push(chunk.len() / 1024);
+    }
+    assert_eq!(sizes, [256, 512, 1024, 1024, 256]);
+}
+
+/// 交出一段时下一段已经读出：之后对象被改写，预取的这一段仍是旧版本，再下一段才因 `If-Match` 失败，内容不会新旧混合。
+#[tokio::test]
+async fn a_reader_fetches_the_next_chunk_ahead() {
+    let stores = stores();
+    let path = Path::from("exports/report.csv");
+    stores.put(&path, "old-old-old").await.unwrap();
+    let mut reader = stores.reader(&path).await.unwrap().with_chunk_size(4);
+    assert_eq!(
+        reader.next_chunk().await.unwrap().unwrap().as_ref(),
+        b"old-"
+    );
+    tokio::task::yield_now().await;
+    stores.put(&path, "new-new-new").await.unwrap();
+    assert_eq!(
+        reader.next_chunk().await.unwrap().unwrap().as_ref(),
+        b"old-"
+    );
+    let error = reader.next_chunk().await.unwrap_err();
+    assert!(
+        matches!(error, ObjectStoreError::Store(Error::Precondition { .. })),
+        "{error:?}"
+    );
+}
+
 /// 首段 256 KiB，之后逐段翻倍，到上限后保持；拼起来就是整个对象。
 #[tokio::test]
 async fn a_reader_starts_small_and_doubles_up_to_the_chunk_size() {

@@ -119,8 +119,8 @@ use std::time::Duration;
 |---|---|
 | `.at(when)`、`.after(delay)` | 在绝对时刻或一段延时后执行 |
 | `.key(k)`、`.maybe_key(option)` | 幂等键：同键重提拿回同一个 Task，客户端会重发请求时才需要；键来自可选的请求头时用 `maybe_key`，`None` 等于不设键 |
-| `.unique(k)`、`.unique_until_started(k)` | 唯一键：同一个 Task 同键的那一条结束前（`unique_until_started` 是开始执行前）再提交拿回它、不重复入队。覆盖声明里的 `unique` 与 `unique_until`，见下文[去重与并发限制](#去重与并发限制) |
-| `.exclusive(k)`、`.exclusive_or_skip(k)` | 互斥键：同键同一时刻只执行一条，`exclusive` 的后来者排队，`exclusive_or_skip` 的后来者以 `Cancelled` 结束；覆盖声明里的 `exclusive` 与 `exclusive_mode` |
+| `.unique(k)`、`.unique_until_started(k)` | 唯一键：同一个 Task 同键的那一条结束前（`unique_until_started` 是开始执行前）再提交拿回它、不重复入队。`.unique(k)` 只换声明里的 `unique` 键，阶段沿用 `unique_until`；`.unique_until_started(k)` 换键并只挡到开始执行，见下文[去重与并发限制](#去重与并发限制) |
+| `.exclusive(k)`、`.exclusive_or_skip(k)` | 互斥键：同键同一时刻只执行一条，后来者排队，`exclusive_or_skip` 的后来者以 `Cancelled` 结束。`.exclusive(k)` 只换声明里的 `exclusive` 键，处置沿用 `exclusive_mode` |
 | `.retry(policy)` | 覆盖声明的重试策略，`RetryPolicy::none()` 关闭重试 |
 | `.timeout(d)`、`.deadline(at)` | 总执行时限，两者二选一 |
 | `.priority(p)`、`.affinity(a)`、`.cancellation(token)` | 本次提交的优先级、放置亲和与取消令牌 |
@@ -376,7 +376,7 @@ Task 照常执行。只想断言提交、不想执行 handler 时，在 `kxed::t
 
 `.within` 的提交异步进入记录，断言前写 `app.wait_until("the word count is admitted", |app| app.submissions::<jobs::WordCount>().len() == 1).await;`，上限是 `EVENT_LIMIT`。
 
-`submissions::<T>()` 的每条是 `Submission<T>`，解回的输入在 `input`，提交选项一起返回，字段为 `input`、`priority`、`run_at`、`key`、`deadline`、`exclusive`、`unique`；`unique` 是唯一键与 `UniquePolicy` 的二元组，例如 `submission.unique == Some(("order:7".into(), UniquePolicy::UntilStarted))`。
+`submissions::<T>()` 的每条是 `Submission<T>`，解回的输入在 `input`，提交选项一起返回，字段为 `input`、`priority`、`run_at`、`key`、`deadline`、`exclusive`、`unique`；`unique` 与 `exclusive` 同形，是带 `key()` 与 `policy()` 的 `Unique`，例如 `submission.unique.as_ref().map(Unique::key) == Some("order:7")`，或整体比较 `Some(Unique::new("order:7", UniquePolicy::UntilStarted)?)`。
 
 `assert_submitted::<T>(|submission| ..)` 要求至少一条满足条件，`assert_submitted_times::<T>(n)` 核对次数，`assert_nothing_submitted()` 要求什么都没提交。断言失败时按 JSON 列出实际记录。
 

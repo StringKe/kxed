@@ -222,7 +222,7 @@ pub mod task {
         MapChildOutcome, MapCtx, MapEmitError, MapReduceTask, MapReport, MapTask, NormalTask,
         ReduceCtx, TaskCtx, TaskMode, TaskOrigin, TaskSpec,
     };
-    pub use kxed_task::{BatchProgress, TaskRate, UniquePolicy};
+    pub use kxed_task::{BatchProgress, TaskRate, Unique, UniquePolicy};
     pub use kxed_task::{
         CancelOutcome, DeadCensus, DeadLetter, DeadLetterCursor, DeadLetterFailure, DeadLetterPage,
         DeadLetterQuery, DeadLetterReplay, ParseDeadLetterCursorError, ParseTaskIdError,

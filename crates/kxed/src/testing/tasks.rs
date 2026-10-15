@@ -2,7 +2,7 @@ use super::record::decoded;
 use super::{TestApp, EVENT_LIMIT};
 use crate::AppCtx;
 use kxed_task::testing::{decode_input, Submitted};
-use kxed_task::{Exclusive, TaskOutcome, TaskPriority, TaskService, TaskSpec, UniquePolicy};
+use kxed_task::{Exclusive, TaskOutcome, TaskPriority, TaskService, TaskSpec, Unique};
 use std::fmt::Write as _;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
@@ -21,9 +21,10 @@ pub struct Submission<T> {
     pub key: Option<String>,
     /// `.deadline(..)` 的绝对截止时刻；`.timeout(..)` 是相对时限，不记在这里。
     pub deadline: Option<SystemTime>,
+    /// 互斥键与处置：`.exclusive(k)` 沿用声明的处置，`.exclusive_or_skip(k)` 是 `Skip`。
     pub exclusive: Option<Exclusive>,
-    /// 唯一键与阶段：`.unique(k)` 是 `UntilFinished`，`.unique_until_started(k)` 是 `UntilStarted`，没写时取声明。
-    pub unique: Option<(String, UniquePolicy)>,
+    /// 唯一键与阶段：`.unique(k)` 沿用声明的阶段，`.unique_until_started(k)` 是 `UntilStarted`。
+    pub unique: Option<Unique>,
 }
 
 impl TestApp {

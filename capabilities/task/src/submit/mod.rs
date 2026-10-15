@@ -1,5 +1,5 @@
 use crate::contract::TaskFuture;
-use crate::storage::{Exclusive, ExclusiveMode};
+use crate::storage::{Exclusive, ExclusiveMode, Unique};
 use crate::{
     CancellationToken, IdempotencyKey, InstanceTrigger, RetryPolicy, TaskAffinity, TaskHandle,
     TaskOptions, TaskPriority, TaskService, TaskSpec, TaskSubmitError, UniquePolicy,
@@ -47,8 +47,12 @@ pub struct Submit<'a, T> {
     service: Option<Arc<TaskService>>,
     pending: Pending<T>,
     key: Option<String>,
-    exclusive: Option<(String, ExclusiveMode)>,
-    unique: Option<(String, UniquePolicy)>,
+    exclusive: Option<String>,
+    /// 取自声明，`.exclusive(k)` 只换键，`.exclusive_or_skip(k)` 才改它。
+    exclusive_mode: ExclusiveMode,
+    unique: Option<String>,
+    /// 取自声明，`.unique(k)` 只换键，`.unique_until_started(k)` 才改它。
+    unique_policy: UniquePolicy,
     chain: Chain,
     admit: Option<Admit<'a, T>>,
     running: Option<Submitted<'a, T>>,
@@ -73,12 +77,12 @@ impl<T> Drop for Pending<T> {
 
 impl<'a, T: TaskSpec> Submit<'a, T> {
     pub(crate) fn new(service: Option<Arc<TaskService>>, task: T) -> Self {
-        let exclusive = task.exclusive_key();
-        let unique = task.unique_key();
         Self {
             service,
-            exclusive: exclusive.map(|key| (key, T::EXCLUSIVE_MODE)),
-            unique: unique.map(|key| (key, T::UNIQUE_POLICY)),
+            exclusive: task.exclusive_key(),
+            exclusive_mode: T::EXCLUSIVE_MODE,
+            unique: task.unique_key(),
+            unique_policy: T::UNIQUE_POLICY,
             pending: Pending {
                 task: T::NAME,
                 admission: Some(Admission {
@@ -108,7 +112,9 @@ impl<'a, T: TaskSpec> Submit<'a, T> {
             pending: self.pending,
             key: self.key,
             exclusive: self.exclusive,
+            exclusive_mode: self.exclusive_mode,
             unique: self.unique,
+            unique_policy: self.unique_policy,
             chain: self.chain,
             admit: Some(Box::new(
                 move |service: Arc<TaskService>, admission: Admission<T>| -> Submitted<'c, T> {
@@ -170,28 +176,30 @@ impl<T> Submit<'_, T> {
     }
 
     /// 同键的 Task 同一时刻至多执行一条，后到的这一条等同键的那一条结束，对应 Laravel 的 `WithoutOverlapping`；
-    /// 对共用 Task 存储的全部进程生效，覆盖 `#[task(exclusive = ..)]` 声明的键与处置。需要持久 Task 存储。
+    /// 对共用 Task 存储的全部进程生效。只换 `#[task(exclusive = ..)]` 声明的键，处置沿用 `exclusive_mode`。需要持久 Task 存储。
     pub fn exclusive(mut self, key: impl Into<String>) -> Self {
-        self.exclusive = Some((key.into(), ExclusiveMode::Queue));
+        self.exclusive = Some(key.into());
         self
     }
 
     /// 与 `.exclusive` 相同，但同键已有一条在执行时，这一条轮到执行时直接以 `Cancelled` 结束，对应 `dontRelease()`。
     pub fn exclusive_or_skip(mut self, key: impl Into<String>) -> Self {
-        self.exclusive = Some((key.into(), ExclusiveMode::Skip));
+        self.exclusive = Some(key.into());
+        self.exclusive_mode = ExclusiveMode::Skip;
         self
     }
 
-    /// 同名 Task 同键的那一条结束前不再入队，`.await` 返回那一条的 handle；覆盖 `#[task(unique = ..)]` 声明的键与阶段。需要持久 Task 存储。
-    /// 与 `.key` 无关：幂等键认同一请求的重发，唯一键认同一件事。
+    /// 同名 Task 同键的那一条在声明的阶段内不再入队，`.await` 返回那一条的 handle；只换 `#[task(unique = ..)]` 声明的键，
+    /// 阶段沿用 `unique_until`（缺省挡到结束）。需要持久 Task 存储。与 `.key` 无关：幂等键认同一请求的重发，唯一键认同一件事。
     pub fn unique(mut self, key: impl Into<String>) -> Self {
-        self.unique = Some((key.into(), UniquePolicy::UntilFinished));
+        self.unique = Some(key.into());
         self
     }
 
     /// 与 `.unique` 相同，但只挡到同键的那一条开始执行，对应 Laravel 的 `ShouldBeUniqueUntilProcessing`。
     pub fn unique_until_started(mut self, key: impl Into<String>) -> Self {
-        self.unique = Some((key.into(), UniquePolicy::UntilStarted));
+        self.unique = Some(key.into());
+        self.unique_policy = UniquePolicy::UntilStarted;
         self
     }
 
@@ -270,7 +278,9 @@ impl<'a, T: 'static> Future for Submit<'a, T> {
                 else {
                     unreachable!("Submit keeps its admission until the first poll starts it")
                 };
-                let keys = (this.key.take(), this.exclusive.take(), this.unique.take());
+                let exclusive = this.exclusive.take().map(|key| (key, this.exclusive_mode));
+                let unique = this.unique.take().map(|key| (key, this.unique_policy));
+                let keys = (this.key.take(), exclusive, unique);
                 let chain = std::mem::take(&mut this.chain);
                 this.running
                     .insert(start(this.service.take(), keys, chain, admission, admit))
@@ -295,11 +305,12 @@ where
     };
     let keys = key.map(IdempotencyKey::new).transpose().and_then(|key| {
         let exclusive = exclusive.map(|(key, mode)| Exclusive::new(key, mode));
-        Ok((key, exclusive.transpose()?))
+        let unique = unique.map(|(key, policy)| Unique::new(key, policy));
+        Ok((key, exclusive.transpose()?, unique.transpose()?))
     });
-    let (key, exclusive) = match keys {
+    let (key, exclusive, unique) = match keys {
         Ok(keys) => keys,
-        Err(error) => return Box::pin(std::future::ready(Err(error.into()))),
+        Err(error) => return Box::pin(std::future::ready(Err(service.fail(error.into())))),
     };
     let followers = match chain.build(&service) {
         Ok(followers) => followers,

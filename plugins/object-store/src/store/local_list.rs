@@ -3,11 +3,22 @@
 
 use super::{ObjectPage, ObjectStoreError, ObjectStores};
 use object_store::path::Path;
-use object_store::ObjectStoreExt;
+use object_store::ObjectMeta;
 use std::cmp::Ordering;
 use std::io::ErrorKind;
 use std::path::PathBuf;
+use std::sync::atomic::{self, AtomicBool};
+use std::sync::Arc;
 use walkdir::{DirEntry, WalkDir};
+
+/// 本页的调用方不再等结果（超时或被取消）时置位，blocking 线程上的遍历据此停下，不再占着 blocking 池读目录。
+struct Abandon(Arc<AtomicBool>);
+
+impl Drop for Abandon {
+    fn drop(&mut self) {
+        self.0.store(true, atomic::Ordering::Relaxed);
+    }
+}
 
 impl ObjectStores {
     pub(super) async fn list_local(
@@ -26,42 +37,49 @@ impl ObjectStores {
             },
         );
         let after = after.cloned();
-        let store = self.store.clone();
-        self.bounded(async move {
-            let keys = tokio::task::spawn_blocking(move || {
-                first_keys(&root, &start, after.as_ref(), limit + 1)
+        let abandon = Abandon(Arc::new(AtomicBool::new(false)));
+        let stop = Arc::clone(&abandon.0);
+        let found = self
+            .bounded(async move {
+                tokio::task::spawn_blocking(move || {
+                    first_objects(&root, &start, after.as_ref(), limit + 1, &stop)
+                })
+                .await?
             })
-            .await??;
-            // 取完路径到读元数据之间被删的对象不出现在页里，`next` 仍按遍历到的 key 给，下一页不漏。
-            let next = keys.get(limit).and(keys.get(limit - 1)).cloned();
-            let mut objects = Vec::with_capacity(keys.len().min(limit));
-            for key in keys.iter().take(limit) {
-                match store.head(key).await {
-                    Ok(meta) => objects.push(meta),
-                    Err(object_store::Error::NotFound { .. }) => {}
-                    Err(error) => return Err(error),
-                }
-            }
-            Ok(ObjectPage { objects, next })
-        })
-        .await
+            .await?;
+        // 遍历到条目与读元数据之间被删的对象不出现在页里，`next` 仍按遍历到的 key 给，下一页不漏。
+        let next = found
+            .get(limit)
+            .and(found.get(limit - 1))
+            .map(|(key, _)| key.clone());
+        let objects = found
+            .into_iter()
+            .take(limit)
+            .filter_map(|(_, meta)| meta)
+            .collect();
+        Ok(ObjectPage { objects, next })
     }
 }
 
-/// `start` 下排在 `after` 之后的前 `wanted` 个对象 key；不存在的前缀与遍历途中消失的条目按空处理，与 `LocalFileSystem::list` 相同。
-fn first_keys(
+/// `start` 下排在 `after` 之后的前 `wanted` 个对象与它们的元数据，元数据在遍历时就地读取；不存在的前缀与遍历途中消失的条目按空处理，
+/// 与 `LocalFileSystem::list` 相同。`stop` 置位后不再继续遍历。
+fn first_objects(
     root: &std::path::Path,
     start: &std::path::Path,
     after: Option<&Path>,
     wanted: usize,
-) -> object_store::Result<Vec<Path>> {
-    let mut keys = Vec::new();
+    stop: &AtomicBool,
+) -> object_store::Result<Vec<(Path, Option<ObjectMeta>)>> {
+    let mut found = Vec::new();
     let mut entries = WalkDir::new(start)
         .min_depth(1)
         .follow_links(true)
         .sort_by(key_order)
         .into_iter();
     while let Some(entry) = entries.next() {
+        if stop.load(atomic::Ordering::Relaxed) {
+            return Err(generic("the listing was abandoned"));
+        }
         let entry = match entry {
             Ok(entry) => entry,
             Err(error)
@@ -84,12 +102,39 @@ fn first_keys(
         {
             continue;
         }
-        keys.push(key);
-        if keys.len() == wanted {
+        let meta = object_meta(&entry, &key)?;
+        found.push((key, meta));
+        if found.len() == wanted {
             break;
         }
     }
-    Ok(keys)
+    Ok(found)
+}
+
+/// 与 `LocalFileSystem::head` 同一份元数据：`follow_links` 下 `metadata()` 跟随符号链接，ETag 按 object_store 的
+/// inode、修改时间（微秒）与大小拼成，`list` 与 `head` 给出的 ETag 因此一致。条目已被删时返回 `None`。
+fn object_meta(entry: &DirEntry, key: &Path) -> object_store::Result<Option<ObjectMeta>> {
+    let metadata = match entry.metadata() {
+        Ok(metadata) => metadata,
+        Err(error) if error.io_error().map(std::io::Error::kind) == Some(ErrorKind::NotFound) => {
+            return Ok(None)
+        }
+        Err(error) => return Err(generic(error)),
+    };
+    let modified = metadata.modified().map_err(generic)?;
+    let micros = modified
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_micros();
+    let inode = std::os::unix::fs::MetadataExt::ino(&metadata);
+    let size = metadata.len();
+    Ok(Some(ObjectMeta {
+        location: key.clone(),
+        last_modified: modified.into(),
+        size,
+        e_tag: Some(format!("\"{inode:x}-{micros:x}-{size:x}\"")),
+        version: None,
+    }))
 }
 
 fn key_order(left: &DirEntry, right: &DirEntry) -> Ordering {
@@ -140,5 +185,21 @@ fn generic(
     object_store::Error::Generic {
         store: "LocalFileSystem",
         source: error.into(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 调用方已放弃的列举在下一个条目处停下，不读完目录。
+    #[test]
+    fn an_abandoned_listing_stops_walking() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::write(root.path().join("a.txt"), "a").unwrap();
+        let walk =
+            |stop: bool| first_objects(root.path(), root.path(), None, 10, &AtomicBool::new(stop));
+        assert_eq!(walk(false).unwrap().len(), 1);
+        assert!(walk(true).is_err());
     }
 }

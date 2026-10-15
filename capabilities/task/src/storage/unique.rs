@@ -1,7 +1,33 @@
-use crate::TaskStatus;
+use crate::{TaskOptionsError, TaskStatus};
 
 /// 唯一键业务部分的字节上限；存储只保存它与 Task 名字派生的摘要。
 pub const MAX_UNIQUE_KEY_BYTES: usize = 256;
+
+/// 一次提交的唯一键与阶段；同名 Task 同键的记录处在挡住新提交的阶段时，再提交拿回那一条。
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Unique {
+    key: String,
+    policy: UniquePolicy,
+}
+
+impl Unique {
+    /// 键是 1..=256 字节；存储只保存摘要，内容不受限。
+    pub fn new(key: impl Into<String>, policy: UniquePolicy) -> Result<Self, TaskOptionsError> {
+        let key = key.into();
+        if key.is_empty() || key.len() > MAX_UNIQUE_KEY_BYTES {
+            return Err(TaskOptionsError::InvalidUniqueKey);
+        }
+        Ok(Self { key, policy })
+    }
+
+    pub fn key(&self) -> &str {
+        &self.key
+    }
+
+    pub const fn policy(&self) -> UniquePolicy {
+        self.policy
+    }
+}
 
 /// 同名 Task 同键的记录在什么阶段内挡住新的提交。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -59,5 +85,25 @@ mod tests {
             (started.last_blocking_code(), finished.last_blocking_code()),
             (1, 5)
         );
+    }
+
+    #[test]
+    fn unique_keys_hold_one_to_256_bytes() {
+        let key = Unique::new("订单:42", UniquePolicy::UntilStarted).unwrap();
+        assert_eq!(
+            (key.key(), key.policy()),
+            ("订单:42", UniquePolicy::UntilStarted)
+        );
+        assert!(Unique::new(
+            "a".repeat(MAX_UNIQUE_KEY_BYTES),
+            UniquePolicy::UntilFinished
+        )
+        .is_ok());
+        for invalid in [String::new(), "a".repeat(MAX_UNIQUE_KEY_BYTES + 1)] {
+            assert_eq!(
+                Unique::new(invalid, UniquePolicy::UntilFinished),
+                Err(TaskOptionsError::InvalidUniqueKey)
+            );
+        }
     }
 }

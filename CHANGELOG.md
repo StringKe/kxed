@@ -7,6 +7,7 @@
 ### 破坏性变化
 
 - `AuthPlugin::with_accounts()` 的账户表改由 `ctx.accounts()?` 取，`register`、`login`、`change_password` 不再接收 `PasswordVerifier`，`SeaOrmAccounts::new` 删除；`AccountLogin::TwoFactor` 改名 `Challenge`；`login` 按 guard 加用户名计 `LOGIN_QUOTA`，满额 429 `rate_limited`；用户名转小写存储与比较；`MIN_PASSWORD_CHARS` 由 8 改为 12，与 Fly 相同；没配 `app.key` 时预检与启动以配置错误失败。见 [auth-accounts-handle](docs/UPGRADING.md#auth-accounts-handle)。
+- Task 提交处 `.unique(key)` 与 `.exclusive(key)` 只换键，阶段与处置沿用 `#[task]` 声明的 `unique_until` 与 `exclusive_mode`，原来固定为 `UntilFinished` 与 `Queue`；`Submission<T>::unique` 改为与 `Exclusive` 同形的 `Unique`（`key()`、`policy()`）。见 [task-submit-key-only](docs/UPGRADING.md#task-submit-key-only)。
 - `PasswordVerifier::verify_or_placeholder` 不再公开，登录只用 `verify_and_upgrade`，账户不存在同样传 `None`。见 [login-verify-and-upgrade](docs/UPGRADING.md#login-verify-and-upgrade)。
 - `RecentAuth::confirm` 改为 `confirm(&identity, password, stored).await`，自己校验密码并按账户计 `PASSWORD_CONFIRMATION_QUOTA`；JWT 身份的确认绑定 `jti`，没有 `jti` 时绑定到期时刻，认证记录、`jti` 与到期时刻都没有的身份返回 500 `password_confirmation_unbound`；`RecentAuth::new` 多了限流器与 `PasswordVerifier` 两个参数；TOTP 启用确认的码不符由 422 `second_factor_invalid` 改为 422 `totp_code_invalid`。见 [recent-auth-confirm-password](docs/UPGRADING.md#recent-auth-confirm-password)。
 - `PendingLogin::verify` 改为 `verify(self, accounts, code) -> Result<AuthPrincipal, AppErr>`，验过才交出要签发的 principal，`into_principal()` 删除，类型上保证先验后签。见 [pending-login-verify](docs/UPGRADING.md#pending-login-verify)。
@@ -572,7 +573,7 @@
 ### 变更
 
 - `kxed-plugin-object-store` 的 S3 客户端放进默认开启的 `s3` feature；关掉默认 feature 后没写 `object_store.local.*` 的 `ObjectStorePlugin::new()` 在 `config check` 预检与 build 里按配置错误失败。见 [对象存储 plugin](plugins/object-store/README.md)。
-- `ObjectReader` 的分段从 256 KiB 起逐段翻倍到 8 MiB，`with_chunk_size` 改为设定上限；`download` 与 `inline` 的首字节不再等一整段 8 MiB 读完。本机目录的 `list` 按整串 key 的字典序遍历，读够一页即停，不再每页列完整个前缀。见 [对象存储 plugin 的列举](plugins/object-store/README.md#列举)。
+- `ObjectReader` 在剩余不超过一段上限（默认 8 MiB）时一次读完，8 MiB 以内的对象只发 1 次 GET；更大的对象从 256 KiB 起逐段翻倍到上限，`download` 与 `inline` 的首字节不再等一整段 8 MiB 读完；`with_chunk_size` 改为设定上限。`next_chunk` 交出一段时预取下一段，单个下载至多驻留两段。本机目录的 `list` 按整串 key 的字典序遍历，读够一页即停，不再每页列完整个前缀；页内元数据在遍历时读出，不再逐个 `head`，一页超时后后台遍历随即停止。见 [对象存储 plugin 的分段读写](plugins/object-store/README.md#分段读写) 与 [列举](plugins/object-store/README.md#列举)。
 - Task 与 Resident payload 解码用的 `decode_framework_payload` 从 `kxed_core` 根路径移到 `#[doc(hidden)] kxed_core::__private`，应用代码不会照着 codec 把请求体解码包进这个 scope、让请求体自报 `TaskIdentity`。
 - Fly 账户的 JSON 登录在 `FlySecondFactors` 的 rustdoc 给出由 doctest 编译的完整写法：密码一步按 `AccountLogin` 的 `Authenticated` 与 `Challenge` 两支签发或给出 challenge，租户经 `with_tenant` 进 token 并在签发时核对成员资格。见 [Fly 的账户与会话](docs/FLY.md#账户与会话)。
 - 没有打开 Task 存储、维护状态放在业务库 `database.url` 时，服务进程每秒读一次控制表，不再每个 `tasks.storage.poll_interval` 读一次；`down`、`up` 在 1s 内到达全部进程。见 [维护模式](crates/kxed/src/protocol/http/maintenance/README.md)。

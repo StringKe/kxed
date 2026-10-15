@@ -1,7 +1,7 @@
 //! `kxed::testing::TestApp` 的提交记录：准入成功后把 Task 名、已编码的输入与提交选项交给本进程装上的记录器。
 
-use crate::storage::Exclusive;
-use crate::{TaskId, TaskOptions, TaskPriority, UniquePolicy};
+use crate::storage::{Exclusive, Unique};
+use crate::{TaskId, TaskOptions, TaskPriority};
 use bytes::Bytes;
 use serde::de::DeserializeOwned;
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
@@ -26,7 +26,7 @@ pub struct Submitted {
     /// `.exclusive(..)` 或声明的互斥键。
     pub exclusive: Option<Exclusive>,
     /// `.unique(..)`、`.unique_until_started(..)` 或声明的唯一键与阶段。
-    pub unique: Option<(String, UniquePolicy)>,
+    pub unique: Option<Unique>,
 }
 
 impl Submitted {

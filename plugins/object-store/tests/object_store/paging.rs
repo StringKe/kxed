@@ -170,6 +170,39 @@ async fn a_local_directory_stops_reading_once_the_page_is_full() {
     }
 }
 
+/// 本机目录的一页在遍历时就地读元数据，与逐个 `head` 给出的大小、修改时间与 ETag 相同，符号链接按目标文件读。
+#[cfg(unix)]
+#[tokio::test]
+async fn a_local_directory_page_carries_the_same_metadata_as_head() {
+    let directory = tempfile::tempdir().unwrap();
+    let stores = local(&directory);
+    stores
+        .put(&ObjectPath::from("docs/a.txt"), "alpha")
+        .await
+        .unwrap();
+    stores
+        .put(&ObjectPath::from("docs/b/c.txt"), "gamma-gamma")
+        .await
+        .unwrap();
+    let objects = directory.path().join("objects/docs");
+    std::os::unix::fs::symlink(objects.join("a.txt"), objects.join("link.txt")).unwrap();
+
+    let page = stores
+        .list(Some(&ObjectPath::from("docs")), None, 10)
+        .await
+        .unwrap();
+    let keys: Vec<String> = page
+        .objects
+        .iter()
+        .map(|meta| meta.location.to_string())
+        .collect();
+    assert_eq!(keys, ["docs/a.txt", "docs/b/c.txt", "docs/link.txt"]);
+    for listed in &page.objects {
+        let head = stores.head(&listed.location).await.unwrap();
+        assert_eq!(*listed, head);
+    }
+}
+
 /// `new` 接入的存储按无序处理，翻页结果与内存存储相同。
 #[tokio::test]
 async fn an_injected_store_pages_without_assuming_an_order() {

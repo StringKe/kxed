@@ -1,14 +1,17 @@
 //! 大对象的分段读写。S3 客户端的 `timeout` 覆盖一次请求从连接到读完 body，整对象读写的大小因此受它限制；
-//! 拆成多次请求后每段单独计时，对象大小不再受单次请求上限约束。读从 256 KiB 起逐段翻倍到 8 MiB；写至多 4 片在途加 1 片缓冲，约 40 MiB。
+//! 拆成多次请求后每段单独计时，对象大小不再受单次请求上限约束。读至多 2 段在内存（当前段与预取段），约 16 MiB；
+//! 写至多 4 片在途加 1 片缓冲，约 40 MiB。取舍与请求数见 docs/BENCH.md 第 1.1 节。
 
 use super::{ObjectStoreError, ObjectStores};
 use bytes::Bytes;
 use object_store::{
     GetOptions, MultipartUpload, ObjectMeta, ObjectStore, PutResult, WriteMultipart,
 };
+use std::ops::Range;
+use tokio::task::JoinHandle;
 
 const READ_CHUNK: u64 = 8 * 1024 * 1024;
-/// 首段小，下载的首字节不用等一整段读完；之后翻倍，大对象的请求数仍与固定 8 MiB 同一量级。
+/// 剩余超过一段上限时首段从这里起翻倍，大对象的首字节不用等一整段读完。
 const FIRST_READ_CHUNK: u64 = 256 * 1024;
 /// S3 要求除最后一片外每片至少 5 MiB。
 const PART_SIZE: usize = 8 * 1024 * 1024;
@@ -22,6 +25,20 @@ pub struct ObjectReader {
     end: u64,
     chunk: u64,
     step: u64,
+    ahead: Option<Ahead>,
+}
+
+/// 交出一段时已经发出的下一段请求，往返与调用方处理这一段重叠；读者被丢弃时取消它，客户端断开后不留在途的请求。
+#[derive(Debug)]
+struct Ahead {
+    range: Range<u64>,
+    task: JoinHandle<Result<Bytes, ObjectStoreError>>,
+}
+
+impl Drop for Ahead {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
 }
 
 impl ObjectReader {
@@ -33,6 +50,7 @@ impl ObjectReader {
             meta,
             chunk: READ_CHUNK,
             step: FIRST_READ_CHUNK,
+            ahead: None,
         }
     }
 
@@ -43,7 +61,7 @@ impl ObjectReader {
         self
     }
 
-    /// 每段字节数上限，默认 8 MiB，最小 1；段从 256 KiB（上限更小时取上限）起逐段翻倍，到上限后保持。
+    /// 每段字节数上限，默认 8 MiB，最小 1。剩余不超过上限时一段读完；否则从 256 KiB（上限更小时取上限）起逐段翻倍，到上限后保持。
     #[must_use]
     pub fn with_chunk_size(mut self, bytes: u64) -> Self {
         self.chunk = bytes.max(1);
@@ -55,26 +73,61 @@ impl ObjectReader {
         &self.meta
     }
 
-    /// 下一段内容，读完返回 `None`。读的途中对象被改写时返回 `Precondition` 错误，不会拼出新旧混合的内容。
+    /// 下一段内容，读完返回 `None`；交出这一段时已发出下一段的请求。读的途中对象被改写时返回 `Precondition` 错误，
+    /// 不会拼出新旧混合的内容。
     pub async fn next_chunk(&mut self) -> Result<Option<Bytes>, ObjectStoreError> {
         if self.offset >= self.end {
             return Ok(None);
         }
-        let size = self.step.min(self.chunk);
-        let end = self.end.min(self.offset.saturating_add(size));
-        let options = GetOptions::new()
-            .with_range(Some(self.offset..end))
-            .with_if_match(self.meta.e_tag.clone());
-        let store = self.stores.store();
-        let result = self
-            .stores
-            .bounded(store.get_opts(&self.meta.location, options))
-            .await?;
-        let bytes = self.stores.bounded(result.bytes()).await?;
-        self.offset = end;
-        self.step = size.saturating_mul(2);
+        let range = self.next_range();
+        let bytes = match self.ahead.take() {
+            Some(mut ahead) if ahead.range == range => match (&mut ahead.task).await {
+                Ok(fetched) => fetched?,
+                Err(error) => return Err(abandoned(error)),
+            },
+            _ => read(self.stores.clone(), self.meta.clone(), range.clone()).await?,
+        };
+        self.step = (range.end - range.start).saturating_mul(2);
+        self.offset = range.end;
+        if self.offset < self.end {
+            let next = self.next_range();
+            let task = tokio::spawn(read(self.stores.clone(), self.meta.clone(), next.clone()));
+            self.ahead = Some(Ahead { range: next, task });
+        }
         Ok(Some(bytes))
     }
+
+    fn next_range(&self) -> Range<u64> {
+        let remaining = self.end - self.offset;
+        let size = if remaining <= self.chunk {
+            remaining
+        } else {
+            self.step.min(self.chunk)
+        };
+        self.offset..self.offset + size
+    }
+}
+
+/// 一段带 `If-Match` 的 range 请求，请求与读完 body 各受一次 `timeout`。
+async fn read(
+    stores: ObjectStores,
+    meta: ObjectMeta,
+    range: Range<u64>,
+) -> Result<Bytes, ObjectStoreError> {
+    let options = GetOptions::new()
+        .with_range(Some(range))
+        .with_if_match(meta.e_tag);
+    let result = stores
+        .bounded(stores.store().get_opts(&meta.location, options))
+        .await?;
+    stores.bounded(result.bytes()).await
+}
+
+fn abandoned(error: tokio::task::JoinError) -> ObjectStoreError {
+    ObjectStoreError::Store(object_store::Error::Generic {
+        store: "ObjectReader",
+        source: Box::new(error),
+    })
 }
 
 #[derive(Debug)]

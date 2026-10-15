@@ -102,7 +102,7 @@ pub use settings::{
 };
 pub use status::TaskStatus;
 pub use storage::{
-    BatchProgress, TaskRate, UniquePolicy, MAX_GLOBAL_CONCURRENCY, MAX_UNIQUE_KEY_BYTES,
+    BatchProgress, TaskRate, Unique, UniquePolicy, MAX_GLOBAL_CONCURRENCY, MAX_UNIQUE_KEY_BYTES,
 };
 pub use storage::{Exclusive, ExclusiveMode, MAX_DEAD_LETTER_PAGE, MAX_EXCLUSIVE_KEY_BYTES};
 pub use submit::{IntoCronSchedule, Submit};

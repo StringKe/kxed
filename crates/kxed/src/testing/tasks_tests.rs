@@ -1,5 +1,5 @@
 use crate::prelude::*;
-use crate::task::{TaskOutcome, TaskPriority, UniquePolicy};
+use crate::task::{TaskOutcome, TaskPriority, Unique, UniquePolicy};
 use crate::testing::{config, TestApp, EVENT_LIMIT};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::time::{Duration, SystemTime};
@@ -79,10 +79,8 @@ async fn submissions_record_the_submit_options() {
     assert_eq!(delayed.key.as_deref(), Some("ship-1"));
     let run_at = delayed.run_at.expect("`.after` sets the run time");
     assert!(run_at >= before + LATER, "{run_at:?}");
-    assert_eq!(
-        delayed.unique,
-        Some(("parcel-1".to_owned(), UniquePolicy::UntilStarted))
-    );
+    let unique = Unique::new("parcel-1", UniquePolicy::UntilStarted).unwrap();
+    assert_eq!(delayed.unique, Some(unique));
     assert_eq!(plain.input, Parcel { order: 101 });
     assert_eq!(plain.priority, TaskPriority::default());
     assert_eq!(
@@ -111,7 +109,7 @@ async fn submission_assertions_list_what_was_recorded_when_they_fail() {
         assert!(message.contains(r#"{"order":102}"#), "{message}");
         assert!(message.contains(r#"key=Some("ship-2")"#), "{message}");
         assert!(
-            message.contains(r#"unique=Some(("parcel-2", UntilStarted))"#),
+            message.contains(r#"unique=Some(Unique { key: "parcel-2", policy: UntilStarted })"#),
             "{message}"
         );
     }

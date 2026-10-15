@@ -27,7 +27,7 @@ pub use claim::{lease_millis, ClaimedTasks, TaskClaim};
 mod limits;
 pub use limits::{ClaimLimit, TaskRate, MAX_GLOBAL_CONCURRENCY};
 mod unique;
-pub use unique::{UniqueKey, UniquePolicy, MAX_UNIQUE_KEY_BYTES};
+pub use unique::{Unique, UniqueKey, UniquePolicy, MAX_UNIQUE_KEY_BYTES};
 mod progress;
 pub use progress::BatchProgress;
 

@@ -124,10 +124,12 @@ impl TaskService {
             .map_err(|_| TaskSubmitError::Serialization)?;
         let unique = options
             .unique()
-            .map(|(key, policy)| {
-                postcard::to_stdvec(&(T::NAME, key)).map(|bytes| crate::storage::UniqueKey {
-                    digest: blake3::derive_key("kxed.task.storage.unique.v1", &bytes),
-                    policy: *policy,
+            .map(|unique| {
+                postcard::to_stdvec(&(T::NAME, unique.key())).map(|bytes| {
+                    crate::storage::UniqueKey {
+                        digest: blake3::derive_key("kxed.task.storage.unique.v1", &bytes),
+                        policy: unique.policy(),
+                    }
                 })
             })
             .transpose()

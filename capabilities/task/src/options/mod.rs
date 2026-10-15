@@ -48,16 +48,16 @@ pub(crate) struct TaskOptions {
     /// `.then` 与 `.catch` 编好的后继，不进入幂等指纹。
     followers: crate::durable::followers::Followers,
     /// 唯一键的业务部分与策略，不进入幂等指纹；接纳时与 Task 名字一起派生存储摘要。
-    unique: Option<(String, crate::UniquePolicy)>,
+    unique: Option<crate::storage::Unique>,
 }
 
 impl TaskOptions {
-    pub(crate) fn with_unique(mut self, unique: Option<(String, crate::UniquePolicy)>) -> Self {
+    pub(crate) fn with_unique(mut self, unique: Option<crate::storage::Unique>) -> Self {
         self.unique = unique;
         self
     }
 
-    pub(crate) fn unique(&self) -> Option<&(String, crate::UniquePolicy)> {
+    pub(crate) fn unique(&self) -> Option<&crate::storage::Unique> {
         self.unique.as_ref()
     }
 
@@ -203,13 +203,8 @@ impl TaskOptions {
         if self.deadline.is_some() && self.execution_timeout.is_some() {
             return Err(TaskOptionsError::ConflictingDeadlines);
         }
-        if let Some((key, _)) = &self.unique {
-            if key.is_empty() || key.len() > crate::MAX_UNIQUE_KEY_BYTES {
-                return Err(TaskOptionsError::InvalidUniqueKey);
-            }
-            if self.cancellation.is_some() {
-                return Err(TaskOptionsError::UniqueLinkedCancellation);
-            }
+        if self.unique.is_some() && self.cancellation.is_some() {
+            return Err(TaskOptionsError::UniqueLinkedCancellation);
         }
         if self
             .execution_timeout

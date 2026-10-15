@@ -119,8 +119,8 @@ use std::time::Duration;
 |---|---|
 | `.at(when)`, `.after(delay)` | Run at an absolute time or after a delay |
 | `.key(k)`, `.maybe_key(option)` | Idempotency key: resubmitting with the same key gets back the same Task; needed only when clients resend requests. Use `maybe_key` when the key comes from an optional request header; `None` sets no key |
-| `.unique(k)`, `.unique_until_started(k)` | Unique key: until the Task with the same key finishes (or, with `unique_until_started`, starts running), submitting again returns it instead of queueing another. Overrides the declared `unique` and `unique_until`, see [Deduplication and concurrency limits](#deduplication-and-concurrency-limits) below |
-| `.exclusive(k)`, `.exclusive_or_skip(k)` | Exclusive key: one Task per key runs at a time; with `exclusive` later ones wait, with `exclusive_or_skip` they end as `Cancelled`. Overrides the declared `exclusive` and `exclusive_mode` |
+| `.unique(k)`, `.unique_until_started(k)` | Unique key: until the Task with the same key finishes (or, with `unique_until_started`, starts running), submitting again returns it instead of queueing another. `.unique(k)` replaces only the declared `unique` key and keeps the stage from `unique_until`; `.unique_until_started(k)` replaces the key and blocks only until the Task starts, see [Deduplication and concurrency limits](#deduplication-and-concurrency-limits) below |
+| `.exclusive(k)`, `.exclusive_or_skip(k)` | Exclusive key: one Task per key runs at a time and later ones wait; with `exclusive_or_skip` they end as `Cancelled`. `.exclusive(k)` replaces only the declared `exclusive` key and keeps the disposition from `exclusive_mode` |
 | `.retry(policy)` | Overrides the declared retry policy; `RetryPolicy::none()` turns retries off |
 | `.timeout(d)`, `.deadline(at)` | Total execution time limit; pick one of the two |
 | `.priority(p)`, `.affinity(a)`, `.cancellation(token)` | Priority, placement affinity and cancellation token of this submission |
@@ -376,7 +376,7 @@ When the test configuration overrides only `database.url`, Task storage stays in
 
 Submissions with `.within` reach the record asynchronously; before asserting, write `app.wait_until("the word count is admitted", |app| app.submissions::<jobs::WordCount>().len() == 1).await;`, bounded by `EVENT_LIMIT`.
 
-Each entry of `submissions::<T>()` is a `Submission<T>` carrying the decoded input and the submit options (`input`, `priority`, `run_at`, `key`, `deadline`, `exclusive`, `unique`); `unique` pairs the unique key with its `UniquePolicy`, for example `submission.unique == Some(("order:7".into(), UniquePolicy::UntilStarted))`.
+Each entry of `submissions::<T>()` is a `Submission<T>` carrying the decoded input and the submit options (`input`, `priority`, `run_at`, `key`, `deadline`, `exclusive`, `unique`); `unique` has the same shape as `exclusive`: a `Unique` with `key()` and `policy()`, for example `submission.unique.as_ref().map(Unique::key) == Some("order:7")`, or compare the whole value with `Some(Unique::new("order:7", UniquePolicy::UntilStarted)?)`.
 
 `assert_submitted::<T>(|submission| ..)`, `assert_submitted_times::<T>(n)` and `assert_nothing_submitted()` list the recorded submissions as JSON when they fail.
 
