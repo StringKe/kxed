@@ -41,17 +41,20 @@ pub(super) async fn run(db: &DatabaseConnection) {
     limits::unknown_source(db).await;
     limits::concurrent_guesses(db).await;
     limits::unknown_username_is_indistinguishable(db).await;
+    limits::username_variants_share_one_quota(db).await;
     memberships(db).await;
     administration(db).await;
     admin::through_the_shared_service(db).await;
     roster::accounts_are_shown_and_listed_in_pages(db).await;
     roster::a_disabled_account_cannot_sign_in(db).await;
+    roster::a_deleted_account_frees_its_username(db).await;
     roster::an_administrator_clears_a_lost_second_factor(db).await;
     roster::a_failed_import_keeps_the_previous_second_factor(db).await;
     rekey::rekey_moves_old_secrets_to_the_new_key(db).await;
     rehash::a_login_upgrades_a_hash_with_old_parameters(db).await;
     upgrade::an_older_users_table_gains_the_disabled_column(db).await;
     upgrade::migrations_roll_back_in_reverse_and_apply_again(db).await;
+    upgrade::older_usernames_are_normalized(db).await;
     drop_tables(db).await;
 }
 

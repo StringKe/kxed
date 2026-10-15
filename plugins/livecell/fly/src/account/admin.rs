@@ -89,6 +89,10 @@ pub trait AccountAdmin: Send + Sync + 'static {
         password: &str,
     ) -> impl Future<Output = Result<(), AccountError>> + Send;
 
+    /// 删除账户连同它的成员关系与第二因素，用户名随即可以重新开户；账户不存在返回 `Denied`。
+    /// 账户的 session 在下一次校验时失效；`fly user delete` 提交后另外撤销这个 subject 的全部认证记录。
+    fn delete_user(&self, user: i64) -> impl Future<Output = Result<(), AccountError>> + Send;
+
     /// 成员关系已存在时保留原角色，返回 `Ok`；调用方用 [`AccountAdmin::role`] 回读生效的角色。
     /// 租户 id 不合 [`valid_tenant_id`] 或角色不合 [`valid_account_name`] 返回 `InvalidName`。
     fn add_member(

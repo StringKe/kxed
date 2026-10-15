@@ -31,9 +31,9 @@ pub(super) fn source_bucket(source: Option<IpAddr>) -> String {
 }
 
 /// 按用户名摘要而不是账户 id 计：不存在的用户名也要在同一次数上被限流，否则 429 与 401 的差别会暴露账户是否存在。
-/// 小写后再取摘要，MySQL 默认排序规则下大小写变体命中同一账户，不能各得一份额度。
-fn name_digest(username: &str) -> String {
-    const_hex::encode(Sha256::digest(username.to_lowercase().as_bytes()))
+/// 调用方传入规整后的用户名，它与查找账户用的是同一个值：命中同一账户的全角与大小写变体共用一份额度。
+fn name_digest(normalized: &str) -> String {
+    const_hex::encode(Sha256::digest(normalized.as_bytes()))
 }
 
 pub(super) fn pair_bucket(username: &str, source: Option<IpAddr>) -> String {

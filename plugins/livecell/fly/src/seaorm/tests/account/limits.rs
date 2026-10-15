@@ -1,7 +1,7 @@
 //! 登录限流的三个维度：（用户名, 来源）、来源、账户。硬锁只落在出过错的来源上，换用户名也躲不开来源计数。
 
 use super::{fixture, source, Fixture, PASSWORD};
-use crate::account::{AccountError, AccountLogin, AccountService};
+use crate::account::{AccountError, AccountLogin, AccountService, NewAccount};
 use crate::seaorm::account::{
     SeaOrmAccountService, MAX_ACCOUNT_FAILURES, MAX_PAIR_FAILURES, MAX_SOURCE_FAILURES,
 };
@@ -160,6 +160,54 @@ pub(super) async fn unknown_username_is_indistinguishable(db: &DatabaseConnectio
         accounts.login("BOB", WRONG, spread(0)).await.unwrap_err(),
         AccountError::RateLimited
     );
+}
+
+/// 大小写、全角与首尾空白变体命中同一账户，共用一份（用户名, 来源）额度；带重音的写法是另一个用户名，正确密码也登录不了 bob。
+/// MySQL 轮次上它同时证明 `fly_users` 按 `utf8mb4_bin` 比较：缺省排序规则 `utf8mb4_0900_ai_ci` 下 `böb` 会命中 bob。
+pub(super) async fn username_variants_share_one_quota(db: &DatabaseConnection) {
+    let accounts = fixture(db).await.accounts;
+    let variants = ["bob", "BOB", "\u{ff42}\u{ff4f}\u{ff42}", " Bob\u{3000}"];
+    for variant in variants.iter().cycle().take(MAX_PAIR_FAILURES as usize) {
+        assert_eq!(
+            accounts.login(variant, WRONG, source(1)).await.unwrap_err(),
+            AccountError::InvalidCredentials
+        );
+    }
+    assert_eq!(
+        accounts
+            .login("\u{ff22}ob", PASSWORD, source(1))
+            .await
+            .unwrap_err(),
+        AccountError::RateLimited
+    );
+    for accented in ["b\u{f6}b", "b\u{f3}b"] {
+        assert_eq!(
+            accounts
+                .login(accented, PASSWORD, source(2))
+                .await
+                .unwrap_err(),
+            AccountError::InvalidCredentials
+        );
+    }
+    assert!(authenticated(
+        accounts.login("BOB", PASSWORD, source(3)).await
+    ));
+
+    let account = |username| NewAccount {
+        username,
+        display_name: "Bob",
+        password: PASSWORD,
+    };
+    assert_eq!(
+        accounts
+            .create_user(account("\u{ff22}\u{ff2f}\u{ff22}"))
+            .await
+            .unwrap_err(),
+        AccountError::UsernameTaken
+    );
+    let accented = accounts.create_user(account("b\u{f6}b")).await.unwrap();
+    let shown = accounts.show_user("B\u{d6}B").await.unwrap().unwrap();
+    assert_eq!((shown.id, shown.username.as_str()), (accented, "b\u{f6}b"));
 }
 
 /// 攻击者用自己的账户登录成功只退回自己这一次，之前的失败仍然算数。

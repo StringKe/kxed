@@ -5,7 +5,7 @@
 | 文件 | 告警数 | 覆盖的告警 |
 |---|---|---|
 | [`prometheus-rules.yaml`](prometheus-rules.yaml) | 三十二条 | scrape target 丢失、target 全部消失、Watchdog 心跳、readiness、Task 存储错误、Task 存储变慢、成员下降、full-mesh session 不一致、节点上限超限、放置探针静默、静默 session 被回收、mesh dial 失败、seed 解析失败、Busy 比、inbound drop、user convergence 扇出、业务 task panic、Livecell 转发失败率、foreign settle、gossip 认证拒绝、Fabric 握手认证拒绝、quorum 欠配、放置面不可用、放置面 degraded、放置面从未 primed、fence 时钟回拨、Resident 调用重试比、接管握手背压比、Resident tick 失败比、Event payload 解码拒绝、HTTP session 持续容量淘汰与 session record 超限 |
-| [`prometheus-overload.yaml`](prometheus-overload.yaml) | 二十六条持续限载、饱和、回调超时与卡住、依赖存储故障告警 | admission 拒绝、UDP handler 满、Presence admission 拒绝、listener 本端错误、Resident 邮箱拒绝、Resident deactivate 被强制取消、Resident 回调超时比、Resident tick 卡住、Event handler 卡住、runtime tick 停顿、限流拒绝、Fly 登录额度满额、共享限流后端失败、数据库连接池占满、数据库归还检查失败、数据库连接池接近上限、数据库语句变慢、search 同步滞后、search 同步 relay 停滞、search 积压统计停滞、search dead letter、认证与 session 存储持续失败、Livecell 有界资源拒绝、Livecell 上传失败比、Livecell 上传删除失败和 Livecell 上传存储按进程分裂 |
+| [`prometheus-overload.yaml`](prometheus-overload.yaml) | 二十七条持续限载、饱和、回调超时与卡住、依赖存储故障告警 | admission 拒绝、UDP handler 满、Presence admission 拒绝、listener 本端错误、Resident 邮箱拒绝、Resident deactivate 被强制取消、Resident 回调超时比、Resident tick 卡住、Event handler 卡住、runtime tick 停顿、限流拒绝、Fly 登录额度满额、auth 账户表登录额度满额、共享限流后端失败、数据库连接池占满、数据库归还检查失败、数据库连接池接近上限、数据库语句变慢、search 同步滞后、search 同步 relay 停滞、search 积压统计停滞、search dead letter、认证与 session 存储持续失败、Livecell 有界资源拒绝、Livecell 上传失败比、Livecell 上传删除失败和 Livecell 上传存储按进程分裂 |
 | [`prometheus-service.yaml`](prometheus-service.yaml)（group `kxed-service`） | 十六条服务质量、版本与进程内数据告警 | HTTP 5xx 比例两档、客户端放弃请求比例、plugin 未就绪、Fabric HELLO 版本不符、topic 部分投递、同一 job 多 revision 并存、wire 形状不符、Task 存储只在本进程、session store 只在本进程、cache 只在本进程、限流按进程计数、Task 记录不可读被结算、Task 记录的信封格式读不懂、Task 存储时钟跳变和进程日志丢行 |
 | [`prometheus-delivery.yaml`](prometheus-delivery.yaml)（group `kxed-delivery`） | 九条投递缺失与投递延迟告警 | 普通 emit 跳过 durable 订阅者、没有声明认领的未结束 Task 记录、SSE 慢订阅者持续丢帧、停机时流式 gRPC 被取消、启动对账取消了 `App::cron` 计划、`App::cron` 对账失败、Task 或 durable Event 投递进入死信、Task 队列等待过长、进程内待执行队列持续增长 |
 
@@ -29,7 +29,7 @@ promtool test rules deploy/observability/prometheus-*.test.yaml
 | [`prometheus-delivery.test.yaml`](prometheus-delivery.test.yaml) | `kxed-delivery` 组的全部九条 |
 | [`prometheus-overload.test.yaml`](prometheus-overload.test.yaml) | admission、UDP、Resident 邮箱、限流、连接池、search 同步滞后与 relay 停滞、dead letter、认证与 session 存储和 Livecell 有界资源拒绝 |
 | [`prometheus-handler.test.yaml`](prometheus-handler.test.yaml) | Resident deactivate 强制取消、Resident 回调超时比、tick 与 Event handler 卡住和 runtime tick 停顿 |
-| [`prometheus-dependency.test.yaml`](prometheus-dependency.test.yaml) | 数据库归还检查、search 积压统计停滞、Livecell 上传失败与上传存储按进程分裂、共享限流后端、Fly 登录额度满额、Presence admission 与 listener 错误 |
+| [`prometheus-dependency.test.yaml`](prometheus-dependency.test.yaml) | 数据库归还检查、search 积压统计停滞、Livecell 上传失败与上传存储按进程分裂、共享限流后端、Fly 与 auth 账户表的登录额度满额、Presence admission 与 listener 错误 |
 | [`prometheus-database.test.yaml`](prometheus-database.test.yaml) | 数据库连接池接近上限与语句变慢 |
 | [`prometheus-storage.test.yaml`](prometheus-storage.test.yaml) | Task 存储变慢 |
 | [`prometheus-placement.test.yaml`](prometheus-placement.test.yaml) | 放置面、Resident 与 Event |
@@ -141,6 +141,7 @@ receivers:
 66. `KxedTaskQueueWaitHigh`：某个队列的 Task 从可以执行到开始执行的等待，p95 连续 10 分钟超过 60 秒（`kxed_task_queue_wait_seconds`，按 `job` 与 `queue` 汇总全部进程）。等待从记录可执行的时刻算起：立即提交是接纳时刻，延迟提交与重试是到期时刻，持久任务由别的进程领取时按存储记下的时刻计算。`name` 标签指出是哪些声明在等。先用 `task queue list` 看队列是否被暂停，再看 `kxed_task_running` 是否顶到并发上限；用 `TaskService::set_queue_concurrency` 或 `tasks.queues` 调高并发、增加领取这个队列的进程，或把慢的声明移到单独的队列。
 67. `KxedTaskReadyBacklogGrowing`：某个进程的待执行队列 30 分钟内没有清空过、比 30 分钟前更长，并且持续 15 分钟（`kxed_task_ready_items`）。这个 gauge 只数本进程已接纳或已领取、在等执行名额的 Task；共享存储里还没被领取的积压用 `TaskService::backlog()` 或 `task list` 查看，按声明设阈值的写法见 [`examples/task-queues`](../../examples/task-queues/README.md#积压告警)。对照 `kxed_task_running` 与 `tasks.concurrency`，在 `kxed_task_duration_seconds` 里按 `name` 找变慢的声明，再增加进程或并发。
 68. `KxedTaskForeignEnvelopeFormat`：最近 15 分钟本进程领到了读不懂信封格式的 Task 记录（`kxed_task_unexplained_total{outcome="foreign_format"}`），它们由更新的 binary 或比前一个格式更旧的 binary 写入。本进程不执行、不结算，每个租期释放一次，记录一直不结束。按 [回退到上一版 binary](../README.md#回退到上一版-binary) 整批替换的过程中出现是预期的，旧进程退出后停止；之后仍成立说明没有进程能执行它们（`N=1` 时总是如此）。用 `./app task list --foreign-format` 列出，确认读得懂这种格式的进程都已退出后用 `./app task cancel --foreign-format` 取消，仍需要的工作重新提交。
+69. `KxedAuthLoginLimitSaturated`：最近 5 分钟 `AuthPlugin::with_accounts()` 账户表有账户撞满账户维度登录额度 `ACCOUNT_LOGIN_QUOTA`（`kxed_auth_login_limit_saturated_total`），通常是分散来源猜密码或密码已泄露；满额期间每个来源每个窗口仍放行一次。计数在限流器里，不在表里：满额 warn `account-wide login failures reached the limit` 每进程每分钟只写一条，`bucket` 字段是 guard 与账户 id，用 `auth user list` 对出用户名。在入口按 IPv4 地址段与 IPv6 /48 限流，同一账户反复撞满时强制改密码。没有用 `with_accounts()` 的部署这个计数一直是 0。
 
 这一组告警的持续时间按规则逐条如下，短促的尖峰都不会触发：
 
@@ -151,7 +152,7 @@ receivers:
 | `KxedSearchSyncStatusStale`、`KxedLivecellUploadStoreProcessLocal`、`KxedSessionStoreProcessLocal`、`KxedCacheProcessLocal`、`KxedRateLimitProcessLocal` | `for: 5m` | warning |
 | `KxedAuthSessionStoreFailing`、`KxedSecurityRateBackendFailing` | `for: 5m` | critical |
 | `KxedSearchDeadLettered`、`KxedFabricMeshTickStall`、`KxedLivecellUploadDiscardFailed`、`KxedListenerErrors` | 无 `for`，最近 10 分钟出现一次即成立 | warning |
-| `KxedFlyLoginLimitSaturated` | 无 `for`，最近 5 分钟出现一次即成立 | warning |
+| `KxedFlyLoginLimitSaturated`、`KxedAuthLoginLimitSaturated` | 无 `for`，最近 5 分钟出现一次即成立 | warning |
 | `KxedResidentDeactivateForced` | 无 `for`，最近 10 分钟出现一次即成立 | critical |
 
 计划内扩缩容与滚动更新期间它们不应成立，超过一个发布窗口仍成立就是容量不足或依赖故障，不要靠 silence 掩盖。`KxedResidentDeactivateForced` 在发布窗口内同样不 silence。它覆盖进程运行期间（`idle`、`relocated`、`superseded` 等停用）的强制取消；停机阶段的指标多半来不及被采集，这时的强制取消由 `ResidentPlugin` drain 返回的 cleanup error 与进程退出码报告，发布流程必须检查它们，见 [`docs/RESIDENT.md`](../../docs/RESIDENT.md)。

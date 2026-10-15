@@ -14,6 +14,7 @@ trait ErasedAccountAdmin: Send + Sync {
     fn list_users(&self, after: Option<i64>, limit: u64) -> AdminFuture<'_, Vec<AccountRecord>>;
     fn set_disabled(&self, user: i64, disabled: bool) -> AdminFuture<'_, ()>;
     fn set_password<'a>(&'a self, user: i64, password: &'a str) -> AdminFuture<'a, ()>;
+    fn delete_user(&self, user: i64) -> AdminFuture<'_, ()>;
     fn add_member<'a>(&'a self, user: i64, tenant: &'a str, role: &'a str) -> AdminFuture<'a, ()>;
     fn set_role<'a>(&'a self, user: i64, tenant: &'a str, role: &'a str) -> AdminFuture<'a, ()>;
     fn remove_member<'a>(&'a self, user: i64, tenant: &'a str) -> AdminFuture<'a, bool>;
@@ -58,6 +59,10 @@ impl<A: AccountAdmin> ErasedAccountAdmin for A {
 
     fn set_password<'a>(&'a self, user: i64, password: &'a str) -> AdminFuture<'a, ()> {
         Box::pin(AccountAdmin::set_password(self, user, password))
+    }
+
+    fn delete_user(&self, user: i64) -> AdminFuture<'_, ()> {
+        Box::pin(AccountAdmin::delete_user(self, user))
     }
 
     fn add_member<'a>(&'a self, user: i64, tenant: &'a str, role: &'a str) -> AdminFuture<'a, ()> {
@@ -136,6 +141,10 @@ impl<'a> AccountAdminRef<'a> {
 
     pub async fn set_password(&self, user: i64, password: &str) -> Result<(), AccountError> {
         self.0.set_password(user, password).await
+    }
+
+    pub async fn delete_user(&self, user: i64) -> Result<(), AccountError> {
+        self.0.delete_user(user).await
     }
 
     pub async fn add_member(

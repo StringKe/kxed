@@ -15,6 +15,7 @@ mod roster;
 mod second_factor;
 mod secrets;
 pub mod tables;
+mod username;
 
 pub use argon2::Params as PasswordParams;
 pub use codes::{totp_code, STEP_SECONDS};

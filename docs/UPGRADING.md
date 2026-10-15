@@ -25,7 +25,7 @@
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind)、[fabric-standalone-key](#fabric-standalone-key)、[node-stat-kind](#node-stat-kind) |
 | Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result)、[guard-access-async](#guard-access-async)、[require-identity-async](#require-identity-async)、[auth-store-async](#auth-store-async)、[session-backend-async](#session-backend-async)、[backend-explicit](#backend-explicit)、[session-database-one-way](#session-database-one-way)、[session-key-digest](#session-key-digest)、[auth-token-default-abilities](#auth-token-default-abilities)、[authz-path-methods](#authz-path-methods)、[session-cookie-app-key](#session-cookie-app-key)、[auth-remember-hash](#auth-remember-hash)、[webhook-schemes](#webhook-schemes)、[task-identity](#task-identity)、[totp-verify-last-step](#totp-verify-last-step)、[webhook-once](#webhook-once)、[webhook-scheme-registration](#webhook-scheme-registration)、[task-identity-payload-only](#task-identity-payload-only)、[second-factor-security-stamp](#second-factor-security-stamp)、[pending-login-verify](#pending-login-verify)、[object-store-list-download](#object-store-list-download)、[login-verify-and-upgrade](#login-verify-and-upgrade)、[recent-auth-confirm-password](#recent-auth-confirm-password)、[auth-accounts-handle](#auth-accounts-handle)、[auth-accounts-login-source](#auth-accounts-login-source)、[auth-accounts-app-err](#auth-accounts-app-err)；已并入 require-identity-async 的 [ws-identity-revalidation](#ws-identity-revalidation)、[identity-revalidation-initiator](#identity-revalidation-initiator)；已并入 session-database-one-way 的 [session-backend-database](#session-backend-database) |
-| Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-upload-detected-type](#livecell-upload-detected-type)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async)、[fly-new-account-path](#fly-new-account-path)、[fly-terminal-prompt](#fly-terminal-prompt)、[livecell-forward-command-process](#livecell-forward-command-process)、[account-admin-async](#account-admin-async)、[fly-admin](#fly-admin)、[account-error-variants](#account-error-variants)、[fly-seaorm-entry](#fly-seaorm-entry)、[livecell-one-way](#livecell-one-way)、[fly-totp-app-key](#fly-totp-app-key)、[livecell-upload-token-app-key](#livecell-upload-token-app-key)、[account-admin-rekey-totp](#account-admin-rekey-totp)；已并入 account-admin-async 的 [account-admin-set-password](#account-admin-set-password)、[account-admin-roster](#account-admin-roster)；已并入 fly-admin 的 [fly-member-role](#fly-member-role)、[fly-admin-outcomes](#fly-admin-outcomes)、[fly-admin-name-rules](#fly-admin-name-rules)、[fly-require-admin](#fly-require-admin) |
+| Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-upload-detected-type](#livecell-upload-detected-type)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async)、[fly-new-account-path](#fly-new-account-path)、[fly-terminal-prompt](#fly-terminal-prompt)、[livecell-forward-command-process](#livecell-forward-command-process)、[account-admin-async](#account-admin-async)、[fly-admin](#fly-admin)、[account-error-variants](#account-error-variants)、[fly-seaorm-entry](#fly-seaorm-entry)、[livecell-one-way](#livecell-one-way)、[fly-totp-app-key](#fly-totp-app-key)、[livecell-upload-token-app-key](#livecell-upload-token-app-key)、[account-admin-rekey-totp](#account-admin-rekey-totp)、[fly-account-usernames](#fly-account-usernames)；已并入 account-admin-async 的 [account-admin-set-password](#account-admin-set-password)、[account-admin-roster](#account-admin-roster)；已并入 fly-admin 的 [fly-member-role](#fly-member-role)、[fly-admin-outcomes](#fly-admin-outcomes)、[fly-admin-name-rules](#fly-admin-name-rules)、[fly-require-admin](#fly-require-admin) |
 
 ## dependency-patches
 
@@ -6568,7 +6568,7 @@ assert_eq!(submission.unique, Some(Unique::new("order:7", UniquePolicy::UntilSta
 | 改动 | 迁移 |
 |---|---|
 | `LOGIN_QUOTA` 的键由 guard 加用户名改为 guard、用户名加 `ClientIp` 来源（IPv6 按 /64）；不存在的用户名只计入来源共用的一份额度 | `ctx.accounts()` 在 HTTP handler 里自动带上来源，handler 不用改；Task 与命令里调 `login` 时共用一个来源 |
-| 新增 `ACCOUNT_LOGIN_QUOTA`（每账户 300 秒 50 次），满额时写 `account-wide login failures reached the limit` warn 并计入 `kxed_auth_login_limit_saturated_total`（后来加了 `limit` 标签，见 [auth-accounts-app-err](#auth-accounts-app-err)） | 给这个指标配告警；同一账户反复满额时按分散来源猜密码处理 |
+| 新增 `ACCOUNT_LOGIN_QUOTA`（每账户 300 秒 50 次），满额时写 `account-wide login failures reached the limit` warn 并计入 `kxed_auth_login_limit_saturated_total`（后来加了 `limit` 标签，见 [auth-accounts-app-err](#auth-accounts-app-err)） | 加载 `deploy/observability/prometheus-overload.yaml` 的告警 `KxedAuthLoginLimitSaturated`；同一账户反复满额时按分散来源猜密码处理 |
 | 用户名先 NFKC 再转小写：全角 `Ａlice` 与 `alice` 是同一个账户 | 已有行里不是 NFKC 形式的用户名（全角字母、兼容字符）按用户名查不到。运行 `./app auth user list`，找出 `username` 含全角或兼容字符的行，记下它的 `user`；让用户按规整后的名字重新注册，再用 `./app auth user delete --id <user>` 删掉旧行。要保留账户 id 时改名：`UPDATE kxed_users SET username = '<规整后的名字>' WHERE id = <user>` |
 | MySQL 与 TiDB 上 `kxed_users` 建成 `utf8mb4_bin`，`migrate` 发现旧表的用户名列不是 `utf8mb4_bin` 时执行 `ALTER TABLE kxed_users CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_bin` | 转换不改写已存的用户名；只差重音的用户名（`jose` 与 `josé`）此后能各自注册。转换期间账户表的写入受阻，等锁超过 5 秒时启动失败，大表在低峰期先手工执行这条 ALTER。TiDB 的 utf8mb4 缺省排序规则就是 `utf8mb4_bin`，通常不触发转换 |
 | 新增 `SeaOrmAccounts::current(&identity)`，账户已删除或停用时 401 | `find(identity.subject()).await?.ok_or_else(AppErr::unauthorized)?` 改为 `current(&identity).await?` |
@@ -6625,4 +6625,28 @@ let token = ctx.recent_auth()?.confirm(&identity, form.password, user.password_h
 
 ```rust
 let token = ctx.accounts()?.confirm_password(&identity, form.password).await?;
+```
+
+## fly-account-usernames
+
+引入提交：Unreleased
+
+`SeaOrmAccountService` 的用户名改为规整后存储与比较，规则与 auth `with_accounts()` 账户表相同：NFKC、转小写、去首尾空白。原来按原样存储，MySQL 上靠缺省排序规则 `utf8mb4_0900_ai_ci` 比较，重音与全角变体命中同一账户，却各得一份（用户名, 来源）额度；PostgreSQL 与 SQLite 上大小写不同又是两个账户。`AccountAdmin` 同时新增必填方法 `delete_user`，运维命令 `fly user delete` 调用它。
+
+| 改动 | 迁移 |
+|---|---|
+| `create_user`、`find_user`、`show_user` 与 `login` 先规整用户名；（用户名, 来源）限流键用规整后的值 | 应用把迁移并进自己的 `Migrator` 时不用改代码；`fly user create Alice` 输出并存下 `alice` |
+| 新迁移 `m20261015_000001_fly_usernames`：MySQL 与 TiDB 上 `fly_users` 转成 `utf8mb4_bin`（MySQL 上 `lock_wait_timeout` 5 秒），已存的用户名改写成规整形式 | 执行 `migrate up` 或启动一次服务。大表的转换会阻塞写入，低峰期先手工执行 `ALTER TABLE fly_users CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_bin`；两个旧用户名规整后相同（PostgreSQL 上的 `Alice` 与 `alice`）时迁移失败并写出两种写法，用 `fly user delete` 删掉其中一个后重跑 |
+| `AccountAdmin` 新增 `delete_user(user) -> Result<(), AccountError>`，`AccountAdminRef` 与 `FlyAdmin` 新增同名方法 | 自己实现 `AccountAdmin` 的 service 补上它：一个事务里删账户、成员关系与第二因素，账户不存在返回 `Denied` |
+
+```bash
+rg -n 'impl\s+AccountAdmin\s+for' -g '*.rs'
+```
+
+改后，自己实现的 service 补上：
+
+```rust
+async fn delete_user(&self, user: i64) -> Result<(), AccountError> {
+    self.store.delete_account(user).await.map_err(|_| AccountError::Unavailable)
+}
 ```

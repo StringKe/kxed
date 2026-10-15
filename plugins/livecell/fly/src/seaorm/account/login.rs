@@ -2,6 +2,7 @@ use super::limits::{
     self, MAX_ACCOUNT_FAILURES, MAX_CHALLENGE_FAILURES, MAX_PAIR_FAILURES, MAX_SOURCE_FAILURES,
 };
 use super::tables::{recovery_code, user};
+use super::username::normalized;
 use super::{codes, now, unavailable, SeaOrmAccountService};
 use crate::account::{AccountChallenge, AccountError, AccountLogin, AccountPrincipal};
 use sea_orm::sea_query::Expr;
@@ -103,14 +104,15 @@ impl SeaOrmAccountService {
         limits::prune(&self.db).await.map_err(unavailable)?;
         let source_bucket = limits::source_bucket(source);
         reserved(&self.db, &source_bucket, MAX_SOURCE_FAILURES).await?;
+        let username = normalized(username);
         let found = user::Entity::find()
-            .filter(user::Column::Username.eq(username))
+            .filter(user::Column::Username.eq(username.as_str()))
             .one(&self.db)
             .await
             .map_err(unavailable)?;
-        let pair_bucket = limits::pair_bucket(username, source);
+        let pair_bucket = limits::pair_bucket(&username, source);
         let account_bucket = found.as_ref().map_or_else(
-            || limits::unknown_account_bucket(username),
+            || limits::unknown_account_bucket(&username),
             |found| limits::account_bucket(found.id),
         );
         reserved(&self.db, &pair_bucket, MAX_PAIR_FAILURES).await?;

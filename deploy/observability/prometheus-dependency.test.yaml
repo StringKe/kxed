@@ -292,3 +292,37 @@ tests:
       - eval_time: 12m
         alertname: KxedFlyLoginLimitSaturated
         exp_alerts: []
+
+  # app-1 从零值涨到 2 后停住，5 分钟后熄灭；app-2 一直是零值；app-3 重启后首个样本已非零，由 unless offset 分支报出。
+  - interval: 1m
+    input_series:
+      - series: 'kxed_auth_login_limit_saturated_total{job="kxed",instance="app-1"}'
+        values: '0 0 0 2 2 2 2 2 2 2 2 2 2'
+      - series: 'kxed_auth_login_limit_saturated_total{job="kxed",instance="app-2"}'
+        values: '0+0x12'
+      - series: 'kxed_auth_login_limit_saturated_total{job="kxed",instance="app-3"}'
+        values: '_x3 1x10'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: KxedAuthLoginLimitSaturated
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: KxedAuthLoginLimitSaturated
+        exp_alerts:
+          - exp_labels:
+              instance: app-1
+              job: kxed
+              severity: warning
+            exp_annotations:
+              summary: kxed auth account table login limit is saturated
+              description: An account of the AuthPlugin with_accounts() table reached its account-wide login failure limit ACCOUNT_LOGIN_QUOTA in the last five minutes, which usually means password guessing from many sources or a leaked password; each source is still admitted once per window. The counts live in the rate limiter, not in a table. The warn log "account-wide login failures reached the limit" names the guard and account id in its bucket field and is merged to one line per minute per process. Throttle the attacking address ranges at the ingress and force a password change for accounts that keep hitting the limit.
+          - exp_labels:
+              instance: app-3
+              job: kxed
+              severity: warning
+            exp_annotations:
+              summary: kxed auth account table login limit is saturated
+              description: An account of the AuthPlugin with_accounts() table reached its account-wide login failure limit ACCOUNT_LOGIN_QUOTA in the last five minutes, which usually means password guessing from many sources or a leaked password; each source is still admitted once per window. The counts live in the rate limiter, not in a table. The warn log "account-wide login failures reached the limit" names the guard and account id in its bucket field and is merged to one line per minute per process. Throttle the attacking address ranges at the ingress and force a password change for accounts that keep hitting the limit.
+      - eval_time: 12m
+        alertname: KxedAuthLoginLimitSaturated
+        exp_alerts: []

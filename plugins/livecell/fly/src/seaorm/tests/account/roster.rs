@@ -1,7 +1,7 @@
-//! 管理面的账户查询、停用与第二因素的迁入和清除。
+//! 管理面的账户查询、停用、删除与第二因素的迁入和清除。
 
 use super::{challenge, current_code, drop_table, fixture, source, Fixture, DAVE_SECRET, PASSWORD};
-use crate::account::{AccountError, AccountLogin, AccountRecord, AccountService};
+use crate::account::{AccountError, AccountLogin, AccountRecord, AccountService, NewAccount};
 use crate::seaorm::account::tables::{recovery_code, user};
 use sea_orm::{ColumnTrait, DatabaseConnection, EntityTrait, PaginatorTrait, QueryFilter, Set};
 
@@ -136,6 +136,40 @@ pub(super) async fn an_administrator_clears_a_lost_second_factor(db: &DatabaseCo
         .session_valid(&Fixture::viewer(fixture.dave), &before)
         .await
         .unwrap());
+}
+
+/// 删除账户连同成员关系与恢复码，session 随之失效，用户名可以重新开户；再删同一个 id 返回 `Denied`。
+pub(super) async fn a_deleted_account_frees_its_username(db: &DatabaseConnection) {
+    let fixture = fixture(db).await;
+    let accounts = &fixture.accounts;
+    add_recovery_code(db, fixture.dave).await;
+    let stamp = stored(db, fixture.dave).await.stamp;
+
+    accounts.delete_user(fixture.dave).await.unwrap();
+    assert_eq!(accounts.find_user("dave").await.unwrap(), None);
+    assert_eq!(accounts.role(fixture.dave, "acme").await.unwrap(), None);
+    assert_eq!(recovery_codes(db, fixture.dave).await, 0);
+    assert!(!accounts
+        .session_valid(&Fixture::viewer(fixture.dave), &stamp)
+        .await
+        .unwrap());
+    assert_eq!(
+        accounts.delete_user(fixture.dave).await,
+        Err(AccountError::Denied)
+    );
+    assert_eq!(
+        accounts.role(fixture.bob, "acme").await.unwrap().as_deref(),
+        Some("member")
+    );
+
+    let again = NewAccount {
+        username: "dave",
+        display_name: "Dave",
+        password: PASSWORD,
+    };
+    let fresh = accounts.create_user(again).await.unwrap();
+    assert_ne!(fresh, fixture.dave);
+    assert_eq!(accounts.role(fresh, "acme").await.unwrap(), None);
 }
 
 /// 清恢复码失败时新密钥与新安全戳一并回滚：旧密钥、旧 session 与旧恢复码保持原样，重跑命令才整体生效。

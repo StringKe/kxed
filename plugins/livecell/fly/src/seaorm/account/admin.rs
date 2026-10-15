@@ -4,6 +4,7 @@
 
 use super::password::MIN_PASSWORD_CHARS;
 use super::tables::{login_limit, membership, recovery_code, tenant, user};
+use super::username::normalized;
 use super::{new_stamp, unavailable, SeaOrmAccountService};
 use crate::account::{
     valid_account_name, valid_tenant_id, AccountAdmin, AccountError, AccountRecord, AccountTenant,
@@ -15,6 +16,7 @@ use sea_orm::{
 };
 
 /// MySQL 不支持 `CREATE INDEX IF NOT EXISTS`，索引随建表语句内联；其他后端单独建索引。
+/// MySQL 与 TiDB 上表建成 `utf8mb4_bin`：用户名只按规整后的字节比较，缺省排序规则会让重音变体命中别人的账户。
 async fn create<E: EntityTrait, C: ConnectionTrait>(db: &C, entity: E) -> Result<(), DbErr> {
     let backend = db.get_database_backend();
     let schema = Schema::new(backend);
@@ -22,6 +24,10 @@ async fn create<E: EntityTrait, C: ConnectionTrait>(db: &C, entity: E) -> Result
     table.if_not_exists();
     let mut indexes = schema.create_index_from_entity(entity);
     if backend == DbBackend::MySql {
+        table
+            .engine("InnoDB")
+            .character_set("utf8mb4")
+            .collate("utf8mb4_bin");
         for index in &mut indexes {
             table.index(index);
         }
@@ -87,15 +93,16 @@ impl SeaOrmAccountService {
     }
 
     /// 返回新账户的 id，它就是 `Viewer::subject`。`password` 至少 `MIN_PASSWORD_CHARS` 个字符，否则返回 `PasswordRejected`；
-    /// 用户名已被占用返回 `UsernameTaken`，用户名或显示名不合 [`valid_account_name`] 返回 `InvalidName`。
+    /// 用户名先 NFKC、转小写、去首尾空白再存，规整后已被占用返回 `UsernameTaken`，用户名或显示名不合 [`valid_account_name`] 返回 `InvalidName`。
     pub async fn create_user(&self, account: NewAccount<'_>) -> Result<i64, AccountError> {
-        if !valid_account_name(account.username) || !valid_account_name(account.display_name) {
+        let username = normalized(account.username);
+        if !valid_account_name(&username) || !valid_account_name(account.display_name) {
             return Err(AccountError::InvalidName);
         }
         let hash = self.passwords.hash(account.password).await?;
         let stamp = new_stamp().ok_or(AccountError::Unavailable)?;
         let row = user::ActiveModel {
-            username: Set(account.username.to_owned()),
+            username: Set(username),
             display_name: Set(account.display_name.to_owned()),
             password_hash: Set(hash),
             stamp: Set(stamp),
@@ -115,9 +122,10 @@ impl SeaOrmAccountService {
         Ok(inserted.last_insert_id)
     }
 
+    /// 按规整后的用户名查找，全角半角、大小写与首尾空白不影响结果。
     pub async fn find_user(&self, username: &str) -> Result<Option<i64>, AccountError> {
         let found = user::Entity::find()
-            .filter(user::Column::Username.eq(username))
+            .filter(user::Column::Username.eq(normalized(username)))
             .one(&self.db)
             .await
             .map_err(unavailable)?;
@@ -164,6 +172,10 @@ impl AccountAdmin for SeaOrmAccountService {
 
     async fn set_password(&self, user: i64, password: &str) -> Result<(), AccountError> {
         Self::set_password(self, user, password).await
+    }
+
+    async fn delete_user(&self, user: i64) -> Result<(), AccountError> {
+        Self::delete_user(self, user).await
     }
 
     async fn add_member(&self, user: i64, tenant: &str, role: &str) -> Result<(), AccountError> {

@@ -126,6 +126,15 @@ groups:
           summary: kxed Fly login limit is saturated
           description: An account reached its account-wide login failure limit (limit=account) or its second-factor failure limit (limit=second_factor) in the last five minutes, which usually means password guessing from many sources or a leaked password. The warn log is merged to one line per minute per process, so find the accounts in the account-prefixed bucket rows of fly_login_limits and in fly_users.challenge_failures. Throttle the attacking address ranges at the ingress; force a password change for accounts that keep hitting the second-factor limit.
 
+      # 与 KxedFlyLoginLimitSaturated 同一写法：AuthPlugin 启动即导出零值，进程重启后首个样本已非零时由 unless offset 分支覆盖。
+      - alert: KxedAuthLoginLimitSaturated
+        expr: increase(kxed_auth_login_limit_saturated_total[5m]) > 0 or (kxed_auth_login_limit_saturated_total > 0 unless kxed_auth_login_limit_saturated_total offset 5m)
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed auth account table login limit is saturated
+          description: An account of the AuthPlugin with_accounts() table reached its account-wide login failure limit ACCOUNT_LOGIN_QUOTA in the last five minutes, which usually means password guessing from many sources or a leaked password; each source is still admitted once per window. The counts live in the rate limiter, not in a table. The warn log "account-wide login failures reached the limit" names the guard and account id in its bucket field and is merged to one line per minute per process. Throttle the attacking address ranges at the ingress and force a password change for accounts that keep hitting the limit.
+
       # 共享限流后端失败时 fail-closed，公开路由全部 503；Redis 只是变慢时 readiness 仍为绿。每个 reason 都有零值序列，rate 不会误报。
       - alert: KxedSecurityRateBackendFailing
         expr: rate(kxed_security_reject_total{reason="rate_backend"}[5m]) > 0

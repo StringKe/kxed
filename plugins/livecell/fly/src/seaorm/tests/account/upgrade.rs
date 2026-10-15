@@ -1,11 +1,13 @@
-//! 已有库的升级：`disabled` 列加入之前建出的 `fly_users` 由 `SeaOrmAccountService::migrations()` 补齐；两条迁移都能回滚。
+//! 已有库的升级：`disabled` 列加入之前建出的 `fly_users` 由 `SeaOrmAccountService::migrations()` 补齐，旧用户名改写成规整形式；迁移都能回滚。
 
 use super::{drop_tables, PASSWORD, TOTP_KEY};
 use crate::account::NewAccount;
 use crate::seaorm::account::tables::user;
 use crate::seaorm::account::{PasswordParams, SeaOrmAccountService, TotpKey};
 use sea_orm::sea_query::Table;
-use sea_orm::{ConnectionTrait, DatabaseConnection};
+use sea_orm::{
+    ConnectionTrait, DatabaseConnection, DbBackend, EntityTrait, Set, Statement, TryGetable,
+};
 use sea_orm_migration::SchemaManager;
 
 /// 去掉 `disabled` 列得到旧版表结构，再把全部迁移执行两遍：第一遍补列，第二遍不改动，账户读写随后可用。
@@ -49,17 +51,20 @@ const TABLES: [&str; 5] = [
     "fly_recovery_codes",
 ];
 
-/// 两条迁移按逆序回滚：先删 `disabled` 列，再删五张表；重跑删表不报错，再 `up` 之后表与列都回来。
+/// 迁移按逆序回滚：用户名规整不可逆、回滚不改动，再删 `disabled` 列，最后删五张表；重跑删表不报错，再 `up` 之后表与列都回来。
 pub(super) async fn migrations_roll_back_in_reverse_and_apply_again(db: &DatabaseConnection) {
     drop_tables(db).await;
     let manager = SchemaManager::new(db);
     let migrations = SeaOrmAccountService::migrations();
-    let [tables, disabled] = migrations.as_slice() else {
-        panic!("the account service ships two migrations");
+    let [tables, disabled, normalized] = migrations.as_slice() else {
+        panic!("the account service ships three migrations");
     };
     tables.up(&manager).await.unwrap();
     disabled.up(&manager).await.unwrap();
+    normalized.up(&manager).await.unwrap();
 
+    normalized.down(&manager).await.unwrap();
+    assert!(manager.has_column("fly_users", "disabled").await.unwrap());
     disabled.down(&manager).await.unwrap();
     assert!(manager.has_table("fly_users").await.unwrap());
     assert!(!manager.has_column("fly_users", "disabled").await.unwrap());
@@ -72,8 +77,83 @@ pub(super) async fn migrations_roll_back_in_reverse_and_apply_again(db: &Databas
 
     tables.up(&manager).await.unwrap();
     disabled.up(&manager).await.unwrap();
+    normalized.up(&manager).await.unwrap();
     for table in TABLES {
         assert!(manager.has_table(table).await.unwrap(), "{table}");
     }
     assert!(manager.has_column("fly_users", "disabled").await.unwrap());
+}
+
+/// 不经 service、直接写入规整之前的用户名，模拟旧版本存下的行。
+async fn older_row(db: &DatabaseConnection, username: &str) -> i64 {
+    let row = user::ActiveModel {
+        username: Set(username.to_owned()),
+        display_name: Set(username.trim().to_owned()),
+        password_hash: Set("unused".to_owned()),
+        stamp: Set("older".to_owned()),
+        disabled: Set(false),
+        challenge_failures: Set(0),
+        challenge_window: Set(0),
+        totp_secret: Set(None),
+        totp_pending: Set(None),
+        totp_pending_expires: Set(0),
+        totp_last_step: Set(0),
+        ..Default::default()
+    };
+    user::Entity::insert(row)
+        .exec(db)
+        .await
+        .unwrap()
+        .last_insert_id
+}
+
+async fn scalar<T: TryGetable>(db: &DatabaseConnection, sql: &str) -> T {
+    let statement = Statement::from_string(db.get_database_backend(), sql);
+    let row = db.query_one_raw(statement).await.unwrap().unwrap();
+    row.try_get_by_index::<T>(0).unwrap()
+}
+
+/// 旧行的用户名由规整迁移改写，之后按任何变体都查得到。MySQL 上缺省排序规则建出的旧表先转成 `utf8mb4_bin`；
+/// 其余后端上两个旧用户名规整后相同时迁移失败并写明两种写法，删掉其中一个后重跑成功。
+pub(super) async fn older_usernames_are_normalized(db: &DatabaseConnection) {
+    drop_tables(db).await;
+    let manager = SchemaManager::new(db);
+    let migrations = SeaOrmAccountService::migrations();
+    for migration in &migrations {
+        migration.up(&manager).await.unwrap();
+    }
+    let normalize = migrations.last().expect("the normalization migration");
+    let mysql = db.get_database_backend() == DbBackend::MySql
+        && !scalar::<String>(db, "SELECT VERSION()")
+            .await
+            .contains("TiDB");
+    if mysql {
+        let older =
+            "ALTER TABLE fly_users CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci";
+        db.execute_unprepared(older).await.unwrap();
+    }
+    let erin = older_row(db, " \u{ff25}rin").await;
+    if !mysql {
+        let frank = older_row(db, "Frank").await;
+        older_row(db, "frank").await;
+        let error = normalize.up(&manager).await.unwrap_err().to_string();
+        assert!(
+            error.contains("\"Frank\"") && error.contains("\"frank\""),
+            "{error}"
+        );
+        user::Entity::delete_by_id(frank).exec(db).await.unwrap();
+    }
+    for _ in 0..2 {
+        normalize.up(&manager).await.unwrap();
+    }
+    if mysql {
+        let binary = "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() \
+                      AND table_name = 'fly_users' AND column_name = 'username' AND collation_name = 'utf8mb4_bin'";
+        assert_eq!(scalar::<i64>(db, binary).await, 1);
+    }
+    let key = TotpKey::from_hex(TOTP_KEY).unwrap();
+    let accounts = SeaOrmAccountService::new(db.clone(), key, "kxed-fly-test").unwrap();
+    assert_eq!(accounts.find_user("ERIN").await.unwrap(), Some(erin));
+    let shown = accounts.show_user("erin").await.unwrap().unwrap();
+    assert_eq!(shown.username, "erin");
 }

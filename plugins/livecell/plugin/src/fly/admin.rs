@@ -101,6 +101,12 @@ impl FlyAdmin<'_> {
         updated.map_err(|error| self.failure(error))
     }
 
+    /// 删除账户连同成员关系与第二因素，见 `AccountAdmin::delete_user`；账户不存在是 404。
+    pub async fn delete_user(&self, user: i64) -> Result<(), AppErr> {
+        let deleted = self.0.delete_user(user).await;
+        deleted.map_err(|error| self.failure(error))
+    }
+
     /// 成员关系已存在时保留原角色；用 [`Self::role`] 回读生效的角色，改角色用 [`Self::set_role`]。
     pub async fn add_member(&self, user: i64, tenant: &str, role: &str) -> Result<(), AppErr> {
         let added = self.0.add_member(user, tenant, role).await;

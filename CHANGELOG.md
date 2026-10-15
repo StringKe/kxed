@@ -6,6 +6,7 @@
 
 ### 破坏性变化
 
+- Fly `SeaOrmAccountService` 的用户名先 NFKC、转小写、去首尾空白再存储、查找与计入（用户名, 来源）额度，MySQL 与 TiDB 上 `fly_users` 建成 `utf8mb4_bin`，新迁移 `m20261015_000001_fly_usernames` 就地转换旧表并改写旧用户名，重音与全角变体不再在 MySQL 上各得一份额度；`AccountAdmin` 新增必填方法 `delete_user`，新增破坏性命令 `fly user delete`。见 [fly-account-usernames](docs/UPGRADING.md#fly-account-usernames)。
 - `AuthPlugin::with_accounts()` 的账户表改由 `ctx.accounts()?` 取，`register`、`login`、`change_password` 不再接收 `PasswordVerifier`，`SeaOrmAccounts::new` 删除；`AccountLogin::TwoFactor` 改名 `Challenge`；`login` 计 `LOGIN_QUOTA`，满额 429 `rate_limited`；用户名规整后存储与比较；`MIN_PASSWORD_CHARS` 由 8 改为 12，与 Fly 相同；没配 `app.key` 时预检与启动以配置错误失败。见 [auth-accounts-handle](docs/UPGRADING.md#auth-accounts-handle)。
 - `with_accounts()` 账户表的 `LOGIN_QUOTA` 改按 guard、用户名加 `ClientIp` 来源（IPv6 按 /64）计，外人从一个来源连错不再锁住已知用户名；不存在的用户名只计入来源共用的一份额度；新增按账户的 `ACCOUNT_LOGIN_QUOTA`，满额时每个来源每个窗口仍放行一次，并计入 `kxed_auth_login_limit_saturated_total`；用户名先 NFKC 再转小写，MySQL 与 TiDB 上 `kxed_users` 建成 `utf8mb4_bin`，`migrate` 就地转换旧表；新增 `SeaOrmAccounts::current(&identity)`。见 [auth-accounts-login-source](docs/UPGRADING.md#auth-accounts-login-source)。
 - `SeaOrmAccounts` 的 `find`、`find_by_username`、`list`、`set_disabled`、`reset_totp`、`delete` 与 `rekey_totp` 改返回 `AppErr`；业务表经外键引用账户时 `delete` 与 `auth user delete` 返回 409 `account_referenced`；同一来源 60 秒内累计 20 次 401 或 429 后 `login` 在查库之前就 429；注册拒绝双向控制符与零宽字符；`kxed_auth_login_limit_saturated_total` 加 `limit` 标签并新增 `second_factor`；新增 `confirm_password(&identity, password)`、`delete_within(&txn, subject)` 与 `auth user`、`auth totp reset` 的 `--id <ID>`；MySQL 与 TiDB 上账户表的启动 DDL 设 5 秒等锁上限并用 `GET_LOCK` 串行。见 [auth-accounts-app-err](docs/UPGRADING.md#auth-accounts-app-err)。
@@ -294,6 +295,7 @@
 
 ### 新增
 
+- `prometheus-overload.yaml` 新增告警 `KxedAuthLoginLimitSaturated`：`with_accounts()` 账户表的账户维度登录额度满额（`kxed_auth_login_limit_saturated_total`）时报出，写法同 `KxedFlyLoginLimitSaturated`。见 [Prometheus 监控](deploy/observability/README.md)。
 - Task 提交处新增 `.unique_until_finished(key)` 与 `.exclusive_queued(key)`，与 `.unique_until_started(key)`、`.exclusive_or_skip(key)` 对称：声明了 `unique_until = "started"` 或 `exclusive_mode = "skip"` 的 Task 在个别提交点要挡到结束或排队时不必再拆出第二个 Task。见 [去重与并发限制](docs/guide/04-tasks.md#去重与并发限制)。
 - `with_accounts()` 的账户有了运维恢复入口：`auth user show/list/password/disable/enable` 与 `auth totp reset`，与 `fly user`、`fly totp` 同形，重置密码、停用与清除第二因素是破坏性命令并换安全戳；`SeaOrmAccounts` 新增 `find_by_username`、`list` 与 `reset_totp`。测试用 `TestApp::create_account(username, password)` 造带安全戳的账户交给 `acting_as`。命令读密码与密钥的提示移到 `kxed::command::prompt_password` 与 `prompt_secret`，应用自建账户表的命令可以直接用。见 [运维命令](docs/guide/09-commands.md#内建命令) 与 [testing README](crates/kxed/src/testing/README.md#以用户身份发请求)。
 - `with_accounts()` 的账户可以删除与由运维新建：`SeaOrmAccounts::delete(subject)` 在一个事务里删账户行与恢复码，再撤销这个账户的全部认证记录，用户名随即可以重新注册；命令 `auth user delete`（破坏性）与 `auth user create`（关了注册入口的应用用它建第一个账户，用户名占用在提示密码之前报出）。JSON API 教程补上 `POST /logout`、`DELETE /me`、`DELETE /me/two-factor` 与重新生成恢复码的路由。见 [运维命令](docs/guide/09-commands.md#内建命令) 与 [JSON API 的用户账户与登录](docs/guide/19-api.md#用户账户与登录)。

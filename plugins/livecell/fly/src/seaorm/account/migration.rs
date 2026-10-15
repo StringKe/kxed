@@ -1,16 +1,24 @@
 use super::tables::user;
+use super::username::normalized;
 use super::SeaOrmAccountService;
-use sea_orm::sea_query::{ColumnDef, Table};
-use sea_orm::DbErr;
+use sea_orm::sea_query::{ColumnDef, Expr, Table};
+use sea_orm::{
+    ColumnTrait, ConnectionTrait, DbBackend, DbErr, EntityTrait, QueryFilter, QueryOrder,
+    QuerySelect, SqlErr, Statement, TryGetable,
+};
 use sea_orm_migration::async_trait::async_trait;
 use sea_orm_migration::{MigrationName, MigrationTrait, SchemaManager};
 
 impl SeaOrmAccountService {
-    /// 参考实现五张表的迁移，后加的列各占一条：已有的库执行 `migrate up` 或服务启动的自动迁移就能跟上。
+    /// 参考实现五张表的迁移，后加的列与用户名规整各占一条：已有的库执行 `migrate up` 或服务启动的自动迁移就能跟上。
     /// 应用把它们并进自己的 `Migrator::migrations()`，与业务表在同一把迁移锁下执行，例如 `SeaOrmPlugin::new().migrate::<Migrator>(lock)`。
-    /// 两条都实现了 `down`：`migrate down` 先删 `disabled` 列，再删五张表连同其中的账户数据。
+    /// `migrate down` 先跳过用户名规整（改写不可逆），再删 `disabled` 列，最后删五张表连同其中的账户数据。
     pub fn migrations() -> Vec<Box<dyn MigrationTrait>> {
-        vec![Box::new(AccountTables), Box::new(UserDisabledColumn)]
+        vec![
+            Box::new(AccountTables),
+            Box::new(UserDisabledColumn),
+            Box::new(NormalizedUsernames),
+        ]
     }
 }
 
@@ -66,5 +74,110 @@ impl MigrationTrait for UserDisabledColumn {
             .table(user::Entity)
             .drop_column(user::Column::Disabled);
         manager.alter_table(alter).await
+    }
+}
+
+/// 用户名改为规整后存储与比较：MySQL 与 TiDB 上 `fly_users` 转成 `utf8mb4_bin`，已存的用户名改写成规整形式。
+struct NormalizedUsernames;
+
+impl MigrationName for NormalizedUsernames {
+    fn name(&self) -> &str {
+        "m20261015_000001_fly_usernames"
+    }
+}
+
+#[async_trait]
+impl MigrationTrait for NormalizedUsernames {
+    async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        let db = manager.get_connection();
+        binary_usernames(db).await?;
+        normalize_rows(db).await
+    }
+
+    /// 规整丢掉了原来的大小写与全角写法，回滚不改动已存的用户名与排序规则。
+    async fn down(&self, _manager: &SchemaManager) -> Result<(), DbErr> {
+        Ok(())
+    }
+}
+
+async fn scalar<T: TryGetable, C: ConnectionTrait>(db: &C, sql: &str) -> Result<Option<T>, DbErr> {
+    let statement = Statement::from_string(db.get_database_backend(), sql);
+    match db.query_one_raw(statement).await? {
+        Some(row) => Ok(Some(row.try_get_by_index::<T>(0)?)),
+        None => Ok(None),
+    }
+}
+
+/// 已有的表在服务器缺省排序规则（MySQL 8 是 `utf8mb4_0900_ai_ci`）下建出时就地转换。迁移锁已串行同时启动的进程；
+/// MySQL 上转换前把 `lock_wait_timeout` 设成 5 秒，业务事务持有表的元数据锁时迁移失败而不是让此后的写入排在 DDL 后面。
+async fn binary_usernames<C: ConnectionTrait>(db: &C) -> Result<(), DbErr> {
+    if db.get_database_backend() != DbBackend::MySql {
+        return Ok(());
+    }
+    let binary = "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() \
+                  AND table_name = 'fly_users' AND column_name = 'username' AND collation_name = 'utf8mb4_bin'";
+    if scalar::<i64, _>(db, binary).await? == Some(1) {
+        return Ok(());
+    }
+    let version = scalar::<String, _>(db, "SELECT VERSION()").await?;
+    let mysql = !version.unwrap_or_default().contains("TiDB");
+    if mysql {
+        db.execute_unprepared("SET SESSION lock_wait_timeout = 5")
+            .await?;
+    }
+    let converted = db
+        .execute_unprepared(
+            "ALTER TABLE fly_users CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_bin",
+        )
+        .await
+        .map(drop);
+    if !mysql {
+        return converted;
+    }
+    let restored = db
+        .execute_unprepared("SET SESSION lock_wait_timeout = DEFAULT")
+        .await
+        .map(drop);
+    converted.and(restored)
+}
+
+/// 按 id 分页改写不是规整形式的用户名。两个旧用户名规整后相同（例如 PostgreSQL 上的 `Alice` 与 `alice`）时迁移失败，
+/// 报错写明两个写法，运维删掉或停用其中一个后重跑。
+async fn normalize_rows<C: ConnectionTrait>(db: &C) -> Result<(), DbErr> {
+    const PAGE: u64 = 500;
+    let mut after = i64::MIN;
+    loop {
+        let rows: Vec<(i64, String)> = user::Entity::find()
+            .select_only()
+            .columns([user::Column::Id, user::Column::Username])
+            .filter(user::Column::Id.gt(after))
+            .order_by_asc(user::Column::Id)
+            .limit(PAGE)
+            .into_tuple()
+            .all(db)
+            .await?;
+        let Some(&(last, _)) = rows.last() else {
+            return Ok(());
+        };
+        for (id, username) in rows {
+            let folded = normalized(&username);
+            if folded == username {
+                continue;
+            }
+            let rewrite = user::Entity::update_many()
+                .col_expr(user::Column::Username, Expr::val(folded.clone()))
+                .filter(user::Column::Id.eq(id))
+                .exec(db)
+                .await;
+            if let Err(error) = rewrite {
+                if !matches!(error.sql_err(), Some(SqlErr::UniqueConstraintViolation(_))) {
+                    return Err(error);
+                }
+                return Err(DbErr::Custom(format!(
+                    "fly_users id {id}: the username {username:?} normalizes to {folded:?}, which another account already uses; delete or rename one of the two accounts and run the migration again"
+                )));
+            }
+        }
+        after = last;
     }
 }

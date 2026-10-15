@@ -6,6 +6,7 @@ use kxed_core::command::{
 };
 use kxed_core::{AppCtx, AppErr, ExposeSecret};
 use kxed_livecell_fly::account::{valid_account_name, AccountError, AccountRecord, NewAccount};
+use kxed_plugin_auth::RevokeScope;
 
 #[derive(Command)]
 #[command(
@@ -40,9 +41,12 @@ impl Command for UserCreate {
             password: password.expose_secret(),
         };
         let id = admin.create_user(account).await?;
+        // service 可能规整用户名（参考实现转小写、全角转半角），输出存下的写法。
+        let stored = admin.show_user(&self.username).await?;
+        let username = stored.map_or(self.username, |record| record.username);
         Ok(Record::new()
             .field("user", id)
-            .field("username", self.username.as_str())
+            .field("username", username)
             .into())
     }
 }
@@ -189,6 +193,49 @@ struct UserEnable {
 impl Command for UserEnable {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         set_disabled(ctx, &self.username, false).await
+    }
+}
+
+/// 账户行、成员关系与第二因素一起删除，无法撤回，所以是 `destructive`；只想让人登录不上用 `fly user disable`。
+#[derive(Command)]
+#[command(
+    name = "fly user delete",
+    destructive,
+    plugin = FlyAccountPlugin,
+    about = "Delete an account with its memberships and second factor; its sessions are revoked and the username can be used again",
+    long_about = "Rows that the application keeps for this account id (orders, audit entries) stay; remove or reassign them first if they must not outlive the account. To keep the account but stop sign-ins, use fly user disable."
+)]
+struct UserDelete {
+    #[arg(help = "Login username")]
+    username: String,
+}
+
+impl Command for UserDelete {
+    async fn check(&self, ctx: &AppCtx) -> Result<(), AppErr> {
+        require_user(ctx, &self.username).await
+    }
+
+    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
+        let accounts = accounts(ctx)?;
+        let admin = accounts.require_admin()?;
+        let user = admin.require_user(&self.username).await?;
+        admin.delete_user(user).await?;
+        // 账户行已删，validator 查不到账户照样让 session 失效；撤销只是立即清掉认证记录，失败记 warn 不改结论。
+        let revoked = match accounts.installed() {
+            Ok(installed) => installed
+                .auth
+                .revoke(&user.to_string(), RevokeScope::All)
+                .await
+                .map_err(|error| error.to_string()),
+            Err(error) => Err(error.to_string()),
+        };
+        if let Err(error) = revoked {
+            tracing::warn!(target: "kxed::livecell", %error, "the Fly account was deleted but revoking its sessions failed; they end at their next check");
+        }
+        Ok(Record::new()
+            .field("user", user)
+            .field("deleted", true)
+            .into())
     }
 }
 

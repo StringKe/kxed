@@ -424,7 +424,7 @@ facade feature `livecell` 选择 host adapter 与 runtime，`livecell-sdui` 隐�
 
 运维命令放在各 owner crate 里，用 `#[derive(Command)]` 加 `#[command(plugin = P)]` 登记：`plugins/seaorm/src/commands.rs`（`migrate status/up/down/reset/refresh/fresh`，迁移锁、擦除层与 `fresh` 的删表在 `plugins/seaorm/src/migration/`）、`plugins/seaorm/src/seed/command.rs`（`db seed`）、`plugins/search/src/commands.rs`、`plugins/notify/src/commands.rs`、`plugins/auth/src/commands/`（`mod.rs` 是 `auth sessions/revoke/prune`，`accounts.rs` 是 `with_accounts()` 账户表的 `auth user`，`totp.rs` 是 `auth totp`）、`plugins/session/src/commands.rs`、`capabilities/resident/src/commands.rs` 与 `plugins/livecell/plugin/src/fly/commands/`。derive 的展开在 `crates/macros/src/expand/command/`；命令读密码与密钥的提示在 `crates/core/src/command/secret_input.rs`（`prompt_password`、`prompt_secret`），auth 与 Fly 的账户命令共用。
 
-Fly 账户命令在 `plugins/livecell/plugin/src/fly/commands/`（`mod.rs` 放公共判定，`AccountError` 到 `AppErr` 的映射在 `plugins/livecell/plugin/src/fly/admin.rs`，对外经 `FlyAdmin`；`tenant.rs`、`user.rs`、`member.rs`、`totp.rs` 各放一组命令）；Fly 账户管理合同在 `plugins/livecell/fly/src/account/admin.rs`，账户查询与停用的 SeaORM 实现在 `plugins/livecell/fly/src/seaorm/account/roster.rs`。
+Fly 账户命令在 `plugins/livecell/plugin/src/fly/commands/`（`mod.rs` 放公共判定，`AccountError` 到 `AppErr` 的映射在 `plugins/livecell/plugin/src/fly/admin.rs`，对外经 `FlyAdmin`；`tenant.rs`、`user.rs`、`member.rs`、`totp.rs` 各放一组命令）；Fly 账户管理合同在 `plugins/livecell/fly/src/account/admin.rs`，账户查询、停用与删除的 SeaORM 实现在 `plugins/livecell/fly/src/seaorm/account/roster.rs`，用户名规整在 `plugins/livecell/fly/src/seaorm/account/username.rs`，`migration.rs` 的第三条迁移把旧表转成 `utf8mb4_bin` 并改写旧用户名。
 
 `plugins/seaorm/src/audit/` 拥有业务实体审计：`stamp.rs` 盖章与删除拒绝，`batch.rs` 批量写入、软删除与可见性查询，`schema.rs` 建表列，`registry.rs` 启动时的 id 类型族检查；`plugins/seaorm/macros/` 只做字段注入与 trait 生成。开启任一 `seaorm-*` feature 时 facade 的 `kxed::audit` 指向该模块与宏，否则指向 `kxed_core::audit`。
 
@@ -445,6 +445,8 @@ Fly 账户命令在 `plugins/livecell/plugin/src/fly/commands/`（`mod.rs` 放�
 RFC 6238 有两份实现：`plugins/auth/src/totp.rs`（ring）与 `plugins/livecell/fly/src/seaorm/account/codes.rs`（hmac 与 sha1）。Fly 不依赖 `kxed-core` 与 auth plugin，合并只能新建一个两边都依赖的 leaf crate（同 `kxed-i18n` 的做法）；两份实现各约 40 行，新增 crate 要动 workspace 与两份 lock，所以按下面的同步规则并存。同步规则：两边的步长 30 秒、6 位、前后各容忍一步、只接受晚于上次成功 step 的码与恢复码规整（去掉 `-` 与空白、转小写、20 个十六进制字符）保持一致，各自保留 RFC 6238 的 SHA1 测试向量，改一边时同一提交改另一边。恢复码摘要的存储格式不同（auth 是 `hex(salt):hex(mac)` 一列，Fly 的盐与摘要分两列），两边各自校验自己的格式；Fly 账户接 JSON 两步登录时由 `plugins/livecell/plugin/src/fly/second_factor.rs` 的 `FlySecondFactors` 调 Fly 自己的恢复码校验，TOTP 校验走 auth 一侧，Fly 只提供 `plugins/livecell/fly/src/seaorm/account/second_factor.rs` 的账户存取。
 
 Argon2id 密码哈希同样有两份：`plugins/auth/src/password.rs` 与 `password_upgrade.rs`，以及 `plugins/livecell/fly/src/seaorm/account/password.rs`，并存理由同上。auth 一侧的参数与并发名额来自 `auth.password.*`，Fly 一侧来自 `SeaOrmAccountService::password_params` 与固定的 4 个并发。同步规则：登录成功时存储哈希的 m、t、p 任一与当前参数不同（调低也算）就按当前参数重新生成，并以旧哈希为条件写回；改一边的判定时同一提交改另一边。
+
+用户名规整也有两份：`plugins/auth/src/accounts/login.rs` 的 `normalized` 与 `plugins/livecell/fly/src/seaorm/account/username.rs`，并存理由同上。同步规则：两边都是 NFKC、转小写、去首尾空白，写入、查找与（用户名, 来源）限流键都只用规整后的值，MySQL 与 TiDB 上账户表都建成 `utf8mb4_bin`；改一边的规则时同一提交改另一边。
 
 `plugins/session/src/cookie_keys/` 解析 cookie 保护 key（显式值或从 `app.key` 派生）并把旧 key 签的 cookie 重签，其中 `fuzz_entry.rs` 只在 `fuzz` feature 下编译，供 target `session_cookie_reissue` 使用。
 

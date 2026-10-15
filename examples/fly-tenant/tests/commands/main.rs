@@ -209,6 +209,37 @@ fn an_account_is_disabled_and_enabled_again() {
     refused(&run(&["fly", "user", "enable", "nobody"]), 1, "nobody");
 }
 
+/// 删除是破坏性命令：账户连同成员关系一起删掉，用户名可以重新开户；全角大写的写法查到同一个账户。
+#[test]
+fn a_deleted_account_frees_its_username() {
+    let directory = seeded();
+    let run = |args: &[&str], stdin: &str| app(directory.path(), args, stdin);
+    refused(&run(&["fly", "user", "delete", "bob"], ""), 64, "--force");
+    let bob = json(&run(&["fly", "user", "show", "\u{ff22}OB", "--json"], ""));
+    let deleted = json(&run(
+        &["fly", "user", "delete", "bob", "--force", "--json"],
+        "",
+    ));
+    assert_eq!(deleted["user"], bob["user"], "{deleted}");
+    assert_eq!(deleted["deleted"], true, "{deleted}");
+    refused(&run(&["fly", "user", "show", "bob"], ""), 1, "bob");
+    refused(
+        &run(&["fly", "member", "show", "bob", "acme"], ""),
+        1,
+        "bob",
+    );
+    refused(
+        &run(&["fly", "user", "delete", "bob", "--force"], ""),
+        1,
+        "bob",
+    );
+
+    let create = ["fly", "user", "create", "Bob", "--json"];
+    let created = json(&run(&create, &format!("{PASSWORD}\n")));
+    assert_eq!(created["username"], "bob", "{created}");
+    assert_ne!(created["user"], bob["user"], "{created}");
+}
+
 /// 内存库只在命令进程自己这里：迁移、开户与播种都以 69 拒绝，不在随进程消失的库上报成功。
 #[test]
 fn an_in_memory_database_refuses_migrate_fly_and_seed() {
