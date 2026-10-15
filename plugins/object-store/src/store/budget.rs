@@ -1,13 +1,10 @@
-//! 进程级读缓冲字节预算：`ObjectReader` 读进内存、尚未被调用方取走的段（当前段与预取段）都占它的额度，
-//! 与 HttpClient 的回包字节预算同一写法，并发下载再多，驻留内存也有上限。
+//! 读缓冲字节预算：`ObjectReader` 读进内存、尚未被调用方取走的段（当前段与预取段）都占它的额度。额度属于一个 `ObjectStores`
+//! 句柄及其克隆，plugin 只发布一个句柄，配置路径下它就是进程上限；与 HttpClient 的回包字节预算同一写法。
 
 use super::ObjectStoreError;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
-
-/// 与 HttpClient 的 `max_in_flight_response_bytes` 缺省相同。
-pub(super) const DEFAULT_READ_BUFFER_BYTES: u64 = 256 * 1024 * 1024;
 
 #[derive(Clone, Debug)]
 pub(super) struct ReadBudget {
@@ -35,6 +32,15 @@ impl ReadBudget {
             .clone()
             .try_acquire_many_owned(self.cost(len))
             .ok()
+    }
+
+    /// 只留 `len` 字节的额度，其余归还。
+    pub(super) fn shrink(
+        &self,
+        mut permit: OwnedSemaphorePermit,
+        len: u64,
+    ) -> OwnedSemaphorePermit {
+        permit.split(self.cost(len) as usize).unwrap_or(permit)
     }
 
     /// 响应头已发出后的段等额度，`timeout` 内等不到返回 `Busy`。

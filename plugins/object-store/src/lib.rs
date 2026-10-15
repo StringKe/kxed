@@ -17,6 +17,7 @@ mod config;
 mod ctx;
 mod local;
 mod plugin;
+mod settings;
 mod store;
 #[cfg(feature = "multipart")]
 mod upload;
@@ -28,6 +29,7 @@ pub use object_store;
 /// 对象 key：`ObjectPath::from("avatars/42")` 按 `/` 分段，`.` 与 `..` 段被编码成普通名字。
 pub use object_store::path::Path as ObjectPath;
 pub use plugin::{ObjectStoreCapability, ObjectStorePlugin};
+pub use settings::ObjectStoreSettings;
 #[cfg(feature = "fuzz")]
 #[doc(hidden)]
 pub use store::fuzz_entry;

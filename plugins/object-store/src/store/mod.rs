@@ -13,10 +13,11 @@ pub use error::ObjectStoreError;
 pub use range::fuzz_entry;
 pub use transfer::{ObjectReader, ObjectWriter};
 
+use crate::settings::DEFAULT_READ_BUFFER_BYTES;
 use crate::LocalSettings;
 #[cfg(feature = "s3")]
 use crate::S3Settings;
-use budget::{ReadBudget, DEFAULT_READ_BUFFER_BYTES};
+use budget::ReadBudget;
 use bytes::Bytes;
 use futures_util::TryStreamExt;
 #[cfg(feature = "s3")]
@@ -172,8 +173,8 @@ impl ObjectStores {
         self
     }
 
-    /// 本句柄及其克隆读进内存的段合计至多 `bytes` 字节，缺省 256 MiB，上限 4 GiB；额度不够时不预取下一段，
-    /// `download` 与 `inline` 连首段都拿不到时返回 [`ObjectStoreError::Busy`]。
+    /// 换一份新额度：此后由本句柄及其克隆读进内存的段合计至多 `bytes` 字节（缺省 256 MiB，上限 4 GiB）。配置驱动的 plugin
+    /// 用 `object_store.read_buffer_bytes`；这个方法给 `ObjectStorePlugin::stores` 的句柄，对已发布句柄的克隆调用会得到独立的额度。
     #[must_use]
     pub fn with_read_buffer_bytes(mut self, bytes: u64) -> Self {
         self.read_budget = ReadBudget::new(bytes);

@@ -205,6 +205,7 @@ pub(super) const CURRENT_SECTIONS: &[(&str, &str)] = &[
     ("scheme = \"standard_webhooks\"", "webhook-scheme-registration"),
     ("webhook_scheme_mismatch", "webhook-scheme-registration"),
     (".exclusive(key, ExclusiveMode", "task-exclusive-method"),
+    ("exclusive_queued", "task-submit-key-only"),
     ("AccountLogin::TwoFactor", "auth-accounts-handle"),
     ("SeaOrmAccounts::new", "auth-accounts-handle"),
     ("require_state::<SeaOrmAccounts>", "auth-accounts-handle"),

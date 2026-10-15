@@ -1,7 +1,7 @@
 use kxed_core::plugin::{Plugin, ProcessLocalProbe};
 use kxed_core::testing::PluginHarness;
 use kxed_core::ConfigLoader;
-use kxed_plugin_object_store::{ObjectStorePlugin, ObjectStores, S3Settings};
+use kxed_plugin_object_store::{ObjectStorePlugin, ObjectStoreSettings, ObjectStores, S3Settings};
 use std::time::Duration;
 
 const SECRET: &str = "wJalrXUtnFEMI-super-secret";
@@ -102,6 +102,32 @@ fn credentials_never_reach_debug_output_or_errors() {
     let error = ObjectStores::s3(&unvalidated).unwrap_err().to_string();
     assert!(
         error.contains("bucket is required") && !error.contains(SECRET),
+        "{error}"
+    );
+}
+
+/// `object_store` section 接住整棵 `s3` 子树，它的 Debug 与越界报错同样不带出凭据。
+#[test]
+fn the_parent_section_never_echoes_the_s3_credentials() {
+    let loader = || {
+        ConfigLoader::testing()
+            .with_override("object_store.s3.bucket", "media")
+            .and_then(|loader| loader.with_override("object_store.s3.secret_access_key", SECRET))
+    };
+    let settings = loader()
+        .and_then(|loader| loader.load())
+        .and_then(|repository| repository.config::<ObjectStoreSettings>())
+        .unwrap();
+    let debug = format!("{settings:?}");
+    assert!(!debug.contains(SECRET), "{debug}");
+    let error = loader()
+        .and_then(|loader| loader.with_override("object_store.read_buffer_bytes", 0))
+        .and_then(|loader| loader.load())
+        .and_then(|repository| repository.config::<ObjectStoreSettings>())
+        .unwrap_err()
+        .to_string();
+    assert!(
+        error.contains("read_buffer_bytes must be between") && !error.contains(SECRET),
         "{error}"
     );
 }

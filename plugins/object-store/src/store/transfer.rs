@@ -1,6 +1,6 @@
 //! 大对象的分段读写。S3 客户端的 `timeout` 覆盖一次请求从连接到读完 body，整对象读写的大小因此受它限制；
 //! 拆成多次请求后每段单独计时，对象大小不再受单次请求上限约束。读至多 2 段在内存（当前段与预取段），约 16 MiB，
-//! 两段都占进程级读缓冲额度，额度不够时不预取；写至多 4 片在途加 1 片缓冲，约 40 MiB。取舍见 docs/BENCH.md 第 1.1 节。
+//! 两段都占句柄的读缓冲额度，额度不够时不预取；写至多 4 片在途加 1 片缓冲，约 40 MiB。取舍见 docs/BENCH.md 第 1.1 节。
 
 use super::{ObjectStoreError, ObjectStores};
 use bytes::Bytes;
@@ -29,7 +29,7 @@ pub struct ObjectReader {
     ahead: Option<Ahead>,
     /// 上一次交出的段的额度，调用方再要下一段时它已被取走，这时归还。
     held: Option<OwnedSemaphorePermit>,
-    /// `download` 与 `inline` 发响应头之前为首段取好的额度。
+    /// `download` 与 `inline` 发响应头之前按一个完整段取好的额度，首段读完后只留首段实际长度。
     reserved: Option<OwnedSemaphorePermit>,
 }
 
@@ -62,11 +62,10 @@ impl ObjectReader {
         }
     }
 
-    /// 首段拿不到额度时返回 `Busy`，响应头还没发出，客户端得到 503 而不是中途断开的内容。
+    /// 按一个完整段（剩余更少时按剩余）准入，拿不到时返回 `Busy`：响应头还没发出，客户端得到 503 而不是读到一半断开的内容。
     pub(super) fn reserve_first(&mut self) -> Result<(), ObjectStoreError> {
-        let range = self.next_range();
-        let budget = &self.stores.read_budget;
-        let permit = budget.try_reserve(range.end - range.start);
+        let steady = (self.end - self.offset).min(self.chunk);
+        let permit = self.stores.read_budget.try_reserve(steady);
         self.reserved = Some(permit.ok_or(ObjectStoreError::Busy)?);
         Ok(())
     }
@@ -108,19 +107,14 @@ impl ObjectReader {
                 }
             }
             _ => {
+                let budget = &self.stores.read_budget;
+                let len = range.end - range.start;
                 let permit = match self.reserved.take() {
                     Some(permit) => permit,
-                    None => {
-                        let budget = &self.stores.read_budget;
-                        let len = range.end - range.start;
-                        budget.reserve(len, self.stores.timeout).await?
-                    }
+                    None => budget.reserve(len, self.stores.timeout).await?,
                 };
-                let stores = self.stores.clone();
-                (
-                    read(stores, self.meta.clone(), range.clone()).await?,
-                    Some(permit),
-                )
+                let bytes = read(self.stores.clone(), self.meta.clone(), range.clone()).await?;
+                (bytes, Some(budget.shrink(permit, len)))
             }
         };
         self.step = (range.end - range.start).saturating_mul(2);

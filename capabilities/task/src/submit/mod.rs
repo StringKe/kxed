@@ -48,7 +48,7 @@ pub struct Submit<'a, T> {
     pending: Pending<T>,
     key: Option<String>,
     exclusive: Option<String>,
-    /// 取自声明，`.exclusive(k)` 只换键，`.exclusive_or_skip(k)` 与 `.exclusive_queued(k)` 才改它。
+    /// 取自声明，`.exclusive(k)` 只换键，`.exclusive_or_skip(k)` 与 `.exclusive_or_queue(k)` 才改它。
     exclusive_mode: ExclusiveMode,
     unique: Option<String>,
     /// 取自声明，`.unique(k)` 只换键，`.unique_until_started(k)` 与 `.unique_until_finished(k)` 才改它。
@@ -190,7 +190,7 @@ impl<T> Submit<'_, T> {
     }
 
     /// 与 `.exclusive` 相同，但不论声明的 `exclusive_mode` 是什么，后到的这一条都排队。
-    pub fn exclusive_queued(mut self, key: impl Into<String>) -> Self {
+    pub fn exclusive_or_queue(mut self, key: impl Into<String>) -> Self {
         self.exclusive = Some(key.into());
         self.exclusive_mode = ExclusiveMode::Queue;
         self

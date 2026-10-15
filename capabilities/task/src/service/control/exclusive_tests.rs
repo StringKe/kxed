@@ -152,7 +152,7 @@ async fn tasks_sharing_an_exclusive_key_run_one_at_a_time() {
 }
 
 /// 声明的键与处置随记录落库；提交处 `.exclusive(k)` 只换键、沿用声明的 `Skip`，`.exclusive_or_skip(k)` 同样是 `Skip`，
-/// `.exclusive_queued(k)` 改回 `Queue`。
+/// `.exclusive_or_queue(k)` 改回 `Queue`。
 #[tokio::test]
 async fn a_declared_exclusive_key_is_stored_and_the_submit_site_replaces_only_the_key() {
     let directory = tempfile::tempdir().unwrap();
@@ -166,7 +166,7 @@ async fn a_declared_exclusive_key_is_stored_and_the_submit_site_replaces_only_th
     let declared = task().await.unwrap();
     let rekeyed = task().exclusive("batch").await.unwrap();
     let skipped = task().exclusive_or_skip("nightly").await.unwrap();
-    let queued = task().exclusive_queued("hourly").await.unwrap();
+    let queued = task().exclusive_or_queue("hourly").await.unwrap();
     let stored = async |handle: crate::TaskHandle<Declared>| {
         let record = store.get(handle.id()).await.unwrap();
         record.unwrap().admission.exclusive

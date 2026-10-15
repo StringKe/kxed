@@ -184,6 +184,7 @@ pub(super) const REMOVED: &[(&str, &str)] = &[
     ("scheme = \"standard_webhooks\"", "const SCHEME: WebhookScheme = WebhookScheme::StandardWebhooks"),
     ("webhook_scheme_mismatch", "App::webhook::<S>() checked by config check"),
     (".exclusive(key, ExclusiveMode", ".exclusive(key) or .exclusive_or_skip(key)"),
+    ("exclusive_queued", "exclusive_or_queue"),
     ("AccountLogin::TwoFactor", "AccountLogin::Challenge"),
     ("SeaOrmAccounts::new", "AuthPlugin::with_accounts() and ctx.accounts()"),
     ("require_state::<SeaOrmAccounts>", "ctx.accounts()"),

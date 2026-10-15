@@ -82,7 +82,7 @@ pub trait TaskSpec: Serialize + DeserializeOwned + Send + Sync + 'static {
     }
 
     /// 这个实例的互斥键：同键的 Task 同一时刻至多执行一条，后到的按 `EXCLUSIVE_MODE` 处置。`#[task(exclusive = "account:{account_id}")]` 生成它，
-    /// 提交处的 `.exclusive(..)`、`.exclusive_or_skip(..)` 与 `.exclusive_queued(..)` 覆盖它；只对经 `submit` 的提交生效，需要持久 Task 存储。
+    /// 提交处的 `.exclusive(..)`、`.exclusive_or_skip(..)` 与 `.exclusive_or_queue(..)` 覆盖它；只对经 `submit` 的提交生效，需要持久 Task 存储。
     fn exclusive_key(&self) -> Option<String> {
         None
     }

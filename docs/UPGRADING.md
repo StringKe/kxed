@@ -6533,18 +6533,19 @@ match ctx.accounts()?.login(&form.username, password).await? {
 
 ## task-submit-key-only
 
-引入提交：`26c9235c`（2026-10-15）
+引入提交：`26c9235c`（2026-10-15）、Unreleased
 
-提交处 `.unique(key)` 与 `.exclusive(key)` 只换键，阶段与处置沿用 `#[task]` 声明：原来 `.unique(key)` 总是 `UntilFinished`、`.exclusive(key)` 总是 `Queue`，声明了 `unique_until = "started"` 或 `exclusive_mode = "skip"` 的 Task 在提交处换键时策略被静默改回缺省。`.unique_until_started(key)` 与 `.exclusive_or_skip(key)` 仍显式指定阶段与处置。测试断言面的唯一键改为与 `Exclusive` 同形的 `Unique`。存储与 wire 不变。
+提交处 `.unique(key)` 与 `.exclusive(key)` 只换键，阶段与处置沿用 `#[task]` 声明：原来 `.unique(key)` 总是 `UntilFinished`、`.exclusive(key)` 总是 `Queue`，声明了 `unique_until = "started"` 或 `exclusive_mode = "skip"` 的 Task 在提交处换键时策略被静默改回缺省。`.unique_until_started(key)` 与 `.exclusive_or_skip(key)` 仍显式指定阶段与处置。固定排队的方法名是 `.exclusive_or_queue(key)`，与 `.exclusive_or_skip(key)` 成对，唯一键一侧是 `.unique_until_started(key)` 与 `.unique_until_finished(key)`。测试断言面的唯一键改为与 `Exclusive` 同形的 `Unique`。存储与 wire 不变。
 
 | 改动 | 迁移 |
 |---|---|
 | 声明了 `unique_until = "started"` 的 Task，提交处 `.unique(key)` 由挡到结束改为挡到开始执行 | 这个提交点确实要挡到结束时改写 `.unique_until_finished(key)` |
-| 声明了 `exclusive_mode = "skip"` 的 Task，提交处 `.exclusive(key)` 由排队改为 `Cancelled` | 这个提交点确实要排队时改写 `.exclusive_queued(key)` |
+| 声明了 `exclusive_mode = "skip"` 的 Task，提交处 `.exclusive(key)` 由排队改为 `Cancelled` | 这个提交点确实要排队时改写 `.exclusive_or_queue(key)` |
+| `.exclusive_queued(key)` 改名 `.exclusive_or_queue(key)`，行为不变 | 照搜索式找到调用点后改名 |
 | `Submission<T>::unique` 与 `kxed_task::testing::Submitted::unique` 由 `Option<(String, UniquePolicy)>` 改为 `Option<Unique>` | 键取 `.key()`、阶段取 `.policy()`；整体比较写 `Some(Unique::new(key, policy)?)`，`Unique` 从 `kxed::task` 引入 |
 
 ```bash
-rg -n 'unique_until = "started"|exclusive_mode = "skip"|\.unique ==|submission\.unique' -g '*.rs'
+rg -n 'unique_until = "started"|exclusive_mode = "skip"|\.unique ==|submission\.unique|exclusive_queued' -g '*.rs'
 ```
 
 改前：
