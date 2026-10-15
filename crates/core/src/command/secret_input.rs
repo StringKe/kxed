@@ -1,15 +1,16 @@
-//! 密码与 TOTP 密钥的读取。stdin 与 stderr 都是终端时关掉回显、提示写 stderr，stdin 是管道或重定向时读它的第一行：两条路径都不经过 argv，
+//! 运维命令读密码与密钥。stdin 与 stderr 都是终端时关掉回显、提示写 stderr，stdin 是管道或重定向时读它的第一行：两条路径都不经过 argv，
 //! 用的是破坏性命令确认提示的同一对 fd 与同一判定，不要求进程有控制终端。确认提示在命令体之前已经读完自己那一行，
 //! 其后已到达的输入在关回显时丢弃，操作者在提示出现之后输入。
 
-use kxed_core::command::{usage_error, EchoOff};
-use kxed_core::{AppErr, ExposeSecret, SecretString};
+use super::{usage_error, EchoOff};
+use crate::handler::AppErr;
+use crate::{ExposeSecret, SecretString};
 use std::io::{BufRead, IsTerminal, Write};
 use std::os::fd::AsFd;
 
 /// 终端上输两次并比对，输错不会落成一个没人知道的密码；管道下只有一行，调用方对内容负责。
 /// `min_chars` 写进提示，运维在输入之前就知道长度要求。
-pub(super) async fn password(min_chars: usize) -> Result<SecretString, AppErr> {
+pub async fn prompt_password(min_chars: usize) -> Result<SecretString, AppErr> {
     const WHAT: &str = "password";
     let stdin = std::io::stdin();
     if !prompting(stdin.is_terminal(), std::io::stderr().is_terminal(), WHAT)? {
@@ -22,14 +23,14 @@ pub(super) async fn password(min_chars: usize) -> Result<SecretString, AppErr> {
     matching(first, again)
 }
 
-pub(super) async fn totp_secret() -> Result<SecretString, AppErr> {
-    const WHAT: &str = "base32 TOTP secret";
+/// 只输一次的密钥：终端上关回显提示 `label`，管道下读第一行；`what` 写进报错。
+pub async fn prompt_secret(what: &'static str, label: &str) -> Result<SecretString, AppErr> {
     let stdin = std::io::stdin();
-    if !prompting(stdin.is_terminal(), std::io::stderr().is_terminal(), WHAT)? {
-        return piped(WHAT).await;
+    if !prompting(stdin.is_terminal(), std::io::stderr().is_terminal(), what)? {
+        return piped(what).await;
     }
     let _hidden = EchoOff::on(stdin.as_fd()).map_err(terminal_error)?;
-    prompted("Base32 TOTP secret: ".to_owned()).await
+    prompted(label.to_owned()).await
 }
 
 /// 提示输入（true）还是读管道（false）。stdin 是终端而 stderr 被重定向时提示写不到终端上，
@@ -97,7 +98,7 @@ fn read_secret(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use kxed_core::command::CommandExit;
+    use crate::command::CommandExit;
     use std::io::Cursor;
 
     fn typed(input: &str, label: &str) -> (String, String) {

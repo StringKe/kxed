@@ -129,6 +129,11 @@ impl AuthGuard {
     }
 
     #[cfg(feature = "storage-sql")]
+    pub(crate) fn uses_accounts(&self) -> bool {
+        matches!(self.store, Some((GuardStore::Accounts(_), _)))
+    }
+
+    #[cfg(feature = "storage-sql")]
     pub(crate) fn uses_database(&self) -> bool {
         matches!(
             self.store,

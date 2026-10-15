@@ -24,7 +24,7 @@
 | Presence | [topic-members-busy](#topic-members-busy)、[channel-rules](#channel-rules)、[presence-tracking](#presence-tracking)、[presence-diff](#presence-diff)、[presence-resync](#presence-resync) |
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind)、[fabric-standalone-key](#fabric-standalone-key)、[node-stat-kind](#node-stat-kind) |
-| Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result)、[guard-access-async](#guard-access-async)、[require-identity-async](#require-identity-async)、[auth-store-async](#auth-store-async)、[session-backend-async](#session-backend-async)、[backend-explicit](#backend-explicit)、[session-database-one-way](#session-database-one-way)、[session-key-digest](#session-key-digest)、[auth-token-default-abilities](#auth-token-default-abilities)、[authz-path-methods](#authz-path-methods)、[session-cookie-app-key](#session-cookie-app-key)、[auth-remember-hash](#auth-remember-hash)、[webhook-schemes](#webhook-schemes)、[task-identity](#task-identity)、[totp-verify-last-step](#totp-verify-last-step)、[webhook-once](#webhook-once)、[webhook-scheme-registration](#webhook-scheme-registration)、[task-identity-payload-only](#task-identity-payload-only)、[second-factor-security-stamp](#second-factor-security-stamp)、[pending-login-verify](#pending-login-verify)、[object-store-list-download](#object-store-list-download)、[login-verify-and-upgrade](#login-verify-and-upgrade)、[recent-auth-confirm-password](#recent-auth-confirm-password)；已并入 require-identity-async 的 [ws-identity-revalidation](#ws-identity-revalidation)、[identity-revalidation-initiator](#identity-revalidation-initiator)；已并入 session-database-one-way 的 [session-backend-database](#session-backend-database) |
+| Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result)、[guard-access-async](#guard-access-async)、[require-identity-async](#require-identity-async)、[auth-store-async](#auth-store-async)、[session-backend-async](#session-backend-async)、[backend-explicit](#backend-explicit)、[session-database-one-way](#session-database-one-way)、[session-key-digest](#session-key-digest)、[auth-token-default-abilities](#auth-token-default-abilities)、[authz-path-methods](#authz-path-methods)、[session-cookie-app-key](#session-cookie-app-key)、[auth-remember-hash](#auth-remember-hash)、[webhook-schemes](#webhook-schemes)、[task-identity](#task-identity)、[totp-verify-last-step](#totp-verify-last-step)、[webhook-once](#webhook-once)、[webhook-scheme-registration](#webhook-scheme-registration)、[task-identity-payload-only](#task-identity-payload-only)、[second-factor-security-stamp](#second-factor-security-stamp)、[pending-login-verify](#pending-login-verify)、[object-store-list-download](#object-store-list-download)、[login-verify-and-upgrade](#login-verify-and-upgrade)、[recent-auth-confirm-password](#recent-auth-confirm-password)、[auth-accounts-handle](#auth-accounts-handle)；已并入 require-identity-async 的 [ws-identity-revalidation](#ws-identity-revalidation)、[identity-revalidation-initiator](#identity-revalidation-initiator)；已并入 session-database-one-way 的 [session-backend-database](#session-backend-database) |
 | Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-upload-detected-type](#livecell-upload-detected-type)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async)、[fly-new-account-path](#fly-new-account-path)、[fly-terminal-prompt](#fly-terminal-prompt)、[livecell-forward-command-process](#livecell-forward-command-process)、[account-admin-async](#account-admin-async)、[fly-admin](#fly-admin)、[account-error-variants](#account-error-variants)、[fly-seaorm-entry](#fly-seaorm-entry)、[livecell-one-way](#livecell-one-way)、[fly-totp-app-key](#fly-totp-app-key)、[livecell-upload-token-app-key](#livecell-upload-token-app-key)、[account-admin-rekey-totp](#account-admin-rekey-totp)；已并入 account-admin-async 的 [account-admin-set-password](#account-admin-set-password)、[account-admin-roster](#account-admin-roster)；已并入 fly-admin 的 [fly-member-role](#fly-member-role)、[fly-admin-outcomes](#fly-admin-outcomes)、[fly-admin-name-rules](#fly-admin-name-rules)、[fly-require-admin](#fly-require-admin) |
 
 ## dependency-patches
@@ -6484,4 +6484,45 @@ let token = ctx.recent_auth()?.confirm(&identity)?;
 
 ```rust
 let token = ctx.recent_auth()?.confirm(&identity, password, stored).await?;
+```
+
+## auth-accounts-handle
+
+引入提交：Unreleased
+
+`AuthPlugin::with_accounts()` 的账户表只有一种取法与一种写法：handler、seeder 与命令用 `ctx.accounts()?`，句柄自己带着 `PasswordVerifier` 与限流器，不再逐次传入。登录按用户名计数，用户名按小写规整，最短密码与 Fly 统一，没配 `app.key` 时启动失败而不是到启用 TOTP 时才 503。
+
+| 改动 | 迁移 |
+|---|---|
+| `ctx.require_state::<SeaOrmAccounts>()?` | 改为 `ctx.accounts()?`；没用 `with_accounts()` 时 500 `state_missing` |
+| `register(&passwords, username, password)`、`login(&passwords, username, password)`、`change_password(&passwords, subject, password)` | 删掉第一个参数 |
+| `AccountLogin::TwoFactor(principal)` | 改名 `AccountLogin::Challenge(principal)`，载荷不变 |
+| `SeaOrmAccounts::new(db, crypto)` 与「自己管理连接再 `with_store`」的写法删除 | 改用 `AuthPlugin::new().with_accounts()` 加 `SeaOrmPlugin` |
+| `MIN_PASSWORD_CHARS` 由 8 改为 12 | 注册与改密的短密码返回 422 `password_too_short`；已存的密码不受影响 |
+| 用户名去掉首尾空白后转小写存储与比较 | 已有行执行一次 `UPDATE kxed_users SET username = LOWER(username)`，撞唯一键的行先人工合并；客户端按小写展示 |
+| `login` 按 guard 加用户名计 `LOGIN_QUOTA`（每分钟补 5 次、最多连续 5 次），满额 429 `rate_limited` | 客户端按 429 与 `Retry-After` 提示稍后再试；集群里注册 `SecurityPlugin` 并用 Redis 后端，见 [second-factor-process-local](#second-factor-process-local) |
+| 没配 `app.key` 时 `config check` 与启动以配置错误失败 | 设 `KXED__APP__KEY`，集群内每个进程同一个值 |
+
+```bash
+rg -n 'SeaOrmAccounts|AccountLogin::TwoFactor|MIN_PASSWORD_CHARS' -g '*.rs'
+```
+
+改前：
+
+```rust
+let accounts = ctx.require_state::<SeaOrmAccounts>()?;
+let passwords = ctx.passwords()?;
+match accounts.login(&passwords, &form.username, password).await? {
+    AccountLogin::Authenticated(principal) => sign_in(principal),
+    AccountLogin::TwoFactor(principal) => challenge(principal),
+}
+```
+
+改后：
+
+```rust
+match ctx.accounts()?.login(&form.username, password).await? {
+    AccountLogin::Authenticated(principal) => sign_in(principal),
+    AccountLogin::Challenge(principal) => challenge(principal),
+}
 ```

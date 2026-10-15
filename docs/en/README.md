@@ -89,7 +89,7 @@ kxed = { git = "https://github.com/StringKe/kxed.git", features = ["security", "
 | Item | Notes |
 | --- | --- |
 | crates.io releases and version tags | Applications use the git dependency above, plus the patch table for PostgreSQL and MySQL features |
-| Authentication email and OIDC | Authentication is username, password and optional TOTP only; there is no self-service password reset by email, email verification or email MFA; an operator resets a forgotten password with the `fly user password` command and clears a lost second factor with `fly totp reset` |
+| Authentication email and OIDC | Authentication is username, password and optional TOTP only; there is no self-service password reset by email, email verification or email MFA; an operator recovers a forgotten password or a lost second factor with commands: `fly user password` and `fly totp reset` for Fly accounts, `auth user password` and `auth totp reset` for `AuthPlugin::with_accounts()` accounts |
 | Windows | Not supported, see Platform support below |
 | Hosted CI | The repository ships no GitHub Actions workflow or dependabot configuration; gates and scheduled verification run locally through `cargo xtask gate` and `cargo xtask verify-all` |
 | Event history and offline catch-up, more than 32 live processes, GraphQL, distributed locks with holder checks or fencing tokens | Trade-offs in [SPEC section 1.1](../SPEC.md#11-能力边界) |

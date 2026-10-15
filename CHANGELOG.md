@@ -6,6 +6,7 @@
 
 ### 破坏性变化
 
+- `AuthPlugin::with_accounts()` 的账户表改由 `ctx.accounts()?` 取，`register`、`login`、`change_password` 不再接收 `PasswordVerifier`，`SeaOrmAccounts::new` 删除；`AccountLogin::TwoFactor` 改名 `Challenge`；`login` 按 guard 加用户名计 `LOGIN_QUOTA`，满额 429 `rate_limited`；用户名转小写存储与比较；`MIN_PASSWORD_CHARS` 由 8 改为 12，与 Fly 相同；没配 `app.key` 时预检与启动以配置错误失败。见 [auth-accounts-handle](docs/UPGRADING.md#auth-accounts-handle)。
 - `PasswordVerifier::verify_or_placeholder` 不再公开，登录只用 `verify_and_upgrade`，账户不存在同样传 `None`。见 [login-verify-and-upgrade](docs/UPGRADING.md#login-verify-and-upgrade)。
 - `RecentAuth::confirm` 改为 `confirm(&identity, password, stored).await`，自己校验密码并按账户计 `PASSWORD_CONFIRMATION_QUOTA`；JWT 身份的确认绑定到期时刻，既无认证记录也无到期时刻的身份返回 500 `password_confirmation_unbound`；`RecentAuth::new` 多了限流器与 `PasswordVerifier` 两个参数；TOTP 启用确认的码不符由 422 `second_factor_invalid` 改为 422 `totp_code_invalid`。见 [recent-auth-confirm-password](docs/UPGRADING.md#recent-auth-confirm-password)。
 - `PendingLogin::verify` 改为 `verify(self, accounts, code) -> Result<AuthPrincipal, AppErr>`，验过才交出要签发的 principal，`into_principal()` 删除，类型上保证先验后签。见 [pending-login-verify](docs/UPGRADING.md#pending-login-verify)。
@@ -290,6 +291,7 @@
 
 ### 新增
 
+- `with_accounts()` 的账户有了运维恢复入口：`auth user show/list/password/disable/enable` 与 `auth totp reset`，与 `fly user`、`fly totp` 同形，重置密码、停用与清除第二因素是破坏性命令并换安全戳；`SeaOrmAccounts` 新增 `find_by_username`、`list` 与 `reset_totp`。测试用 `TestApp::create_account(username, password)` 造带安全戳的账户交给 `acting_as`。命令读密码与密钥的提示移到 `kxed::command::prompt_password` 与 `prompt_secret`，应用自建账户表的命令可以直接用。见 [运维命令](docs/guide/09-commands.md#内建命令) 与 [testing README](crates/kxed/src/testing/README.md#以用户身份发请求)。
 - kxed-plugin-auth 新增 SeaORM 账户表：`AuthPlugin::new().with_accounts()` 在 `SeaOrmPlugin` 的库上建认证记录表、`kxed_users` 与 `kxed_user_recovery_codes`，发布 `SeaOrmAccounts` 并用它作缺省 guard 的账户 validator。`register`、`login`（返回 `AccountLogin::Authenticated` 或 `TwoFactor`）、`change_password` 与 `set_disabled`，改密与停用换安全戳；它同时实现 `SecondFactorAccounts` 与 `TotpAccounts`，TOTP 密钥用 `app.key` 加密并绑定账户 id。不用 Fly 的 JSON 应用不必再自写用户表与第二因素持久化。见 [SeaORM 账户表](plugins/auth/README.md#seaorm-账户表) 与 [JSON API 的用户账户与登录](docs/guide/19-api.md#用户账户与登录)。
 - SPEC 1.1 能力边界补上 Host 白名单、依赖自检命令、慢请求与请求调试面板、软删除定期清理、按名字批量取消 Task、积压阈值命令、Accept 协商、动态 ETag、HTTPS 跳转与服务端订阅 topic 的「不做」结论与替代写法；`docs/AUDIT.md` 新增 [定期清理软删除行](docs/AUDIT.md#定期清理软删除行)。
 

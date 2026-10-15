@@ -1,4 +1,7 @@
-//! 认证记录的运维命令：按 subject 查看与撤销 token 和 session，清理过期记录。
+//! 认证记录的运维命令：按 subject 查看与撤销 token 和 session，清理过期记录；`with_accounts()` 的账户命令在 `accounts`。
+
+#[cfg(all(feature = "storage-sql", unix))]
+mod accounts;
 
 use crate::{AuthConfig, AuthGuards, AuthPlugin, AuthSessionInfo, AuthSessions, RevokeScope};
 use kxed_core::command::{usage_error, Cell, Command, Output, Record, Table, MAX_RUN_ROWS};

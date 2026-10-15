@@ -2,7 +2,7 @@
 
 kxed 文档里反复出现的术语在这里各给一句定义和主文档位置。定义只说明是什么，行为细节以主文档为准。
 
-`generation`、`kind`、`key`、`notify`、`Notification`、`policy`、`routes`、`scheme`、`tenant` 与 `webhook` 各有几个含义，文末的[多义词](#多义词)逐条分开，并说明 `push`、`broadcast` 与 `notify` 怎么选。术语按读者分三节：写业务代码的人读第一节；部署和值班的人再读第二节；第三节是框架内部机制，排查 Fabric 与放置问题或改框架时才需要。第一节又分两部分：只写 HTTP、WebSocket、Task、Event 与 Resident 的后端读「后端能力」，用 Livecell、SDUI 或 Fly 写页面时再读「Livecell、SDUI 与 Fly」。每张表里英文术语按字母序在前，中文术语按拼音序在后。
+`AccountLogin`、`generation`、`kind`、`key`、`notify`、`Notification`、`policy`、`routes`、`scheme`、`tenant` 与 `webhook` 各有几个含义，文末的[多义词](#多义词)逐条分开，并说明 `push`、`broadcast` 与 `notify` 怎么选。术语按读者分三节：写业务代码的人读第一节；部署和值班的人再读第二节；第三节是框架内部机制，排查 Fabric 与放置问题或改框架时才需要。第一节又分两部分：只写 HTTP、WebSocket、Task、Event 与 Resident 的后端读「后端能力」，用 Livecell、SDUI 或 Fly 写页面时再读「Livecell、SDUI 与 Fly」。每张表里英文术语按字母序在前，中文术语按拼音序在后。
 
 第一次用 kxed、跟着 [上手教程](guide/README.md) 写单进程应用时，先读这 9 条就够：facade、Reject、CallFailure、[失败分类](#失败分类)（NotExecuted、Indeterminate、Settled）、Resident、topic、Uid、name（跨进程名字）、持久模式。其余条目在用到对应能力或排查时再查；跑多进程前再读第二节的 seeds、expected_nodes、quorum、degraded、readiness、takeover settled 与进程内承认。
 
@@ -12,11 +12,11 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 
 | 术语 | 定义 | 主文档 |
 | --- | --- | --- |
-| acting_as | `TestApp::acting_as(principal).await`（`auth` feature）：在默认 guard 上签发真实 token，返回带这个 token 的 `TestClient`，签发被拒时 panic；`acting_as_on(guard, principal)` 指定 guard。撤销、停用与过期对它照常生效 | [testing README](../crates/kxed/src/testing/README.md#以用户身份发请求) |
+| acting_as | `TestApp::acting_as(principal).await`（`auth` feature）：在默认 guard 上签发真实 token，返回带这个 token 的 `TestClient`，签发被拒时 panic；`acting_as_on(guard, principal)` 指定 guard。撤销、停用与过期对它照常生效；`with_accounts()` 的账户表只认带安全戳的 principal，先用 `create_account(username, password)` 造账户再交给它 | [testing README](../crates/kxed/src/testing/README.md#以用户身份发请求) |
 | aliases | `#[task(aliases = ["OldName"])]` 与 `#[on(E, durable, aliases = [".."])]`：改名后的声明按旧名字接回已落库的记录与在途投递 | [SPEC 第 7.12 节](SPEC.md#712-跨进程名字与改名) |
 | App::health_check | 应用自己的就绪检查：`App::health_check(name, check)` 登记一个探测支付网关、内部服务这类外部依赖的异步闭包，全图 Active 后按 `health_checks.interval` 周期运行，连续失败 `health_checks.failure_threshold` 次后 `/readyz` 返回 503 并列出 `health check <name>`，一次成功即恢复；只摘流量，不关闭 admission。官方 plugin 的连接（如 `SeaOrmPlugin` 的数据库）已有内置探测，不用再登记 | [配置教程的就绪检查](guide/08-config.md#就绪检查)，合同见 [SPEC 第 3.2 节](SPEC.md#32-官方插件和请求-pipeline) |
 | attempt | Task 的一次执行尝试，在重试与接管之间单调递增；旧 attempt 的结算不能覆盖当前执行 | [SPEC 第 7.4 节](SPEC.md#74-deadlineretry-和幂等) |
-| AuthSessions、PasswordVerifier | `auth` feature 的两个句柄：`ctx.auth_sessions()?` 取默认 guard 的 `AuthSessions`，签发与撤销 token、cookie 登录（`issue_token`、`login`、`revoke`），对应 Laravel 的 `Auth::login`；`ctx.passwords()?` 取 `PasswordVerifier`，生成与校验 Argon2id 密码哈希（`hash`、`verify`），对应 Laravel 的 `Hash`；登录用 `verify_and_upgrade`，账户不存在传 `None`，存储哈希的参数过时时返回新哈希，对应 `Hash::check` 加 rehash_on_login | [认证教程的生成密码哈希](guide/13-auth.md#生成密码哈希)，合同见 [AUTH 签发与使用](AUTH.md#签发与使用) |
+| AuthSessions、PasswordVerifier | `auth` feature 的两个句柄：`ctx.auth_sessions()?` 取默认 guard 的 `AuthSessions`，签发与撤销 token、cookie 登录（`issue_token`、`login`、`revoke`），对应 Laravel 的 `Auth::login`；`ctx.passwords()?` 取 `PasswordVerifier`，生成与校验 Argon2id 密码哈希（`hash`、`verify`），对应 Laravel 的 `Hash`；登录用 `verify_and_upgrade`，账户不存在传 `None`，返回 `PasswordCheck` 的三种结果：`Invalid`（密码不符或账户不存在）、`Valid`（正确且哈希参数是当前的）与 `Rehashed(new_hash)`（正确但参数过时，应用以旧哈希为条件写回新哈希），对应 `Hash::check` 加 rehash_on_login；只看对错时用 `is_valid()`，但会丢掉升级 | [认证教程的生成密码哈希](guide/13-auth.md#生成密码哈希)，合同见 [AUTH 签发与使用](AUTH.md#签发与使用) |
 | BatchProgress | Map 与 MapReduce 一批子任务的进度：`handle.progress().await?` 返回 `Option<BatchProgress>`，带 `total`、`sealed`、`succeeded`、`failed`、`cancelled`，派生 `pending()`、`finished()`、`percent()`；Normal Task 与显式内存模式是 `None`。对应 Laravel `Bus::batch` 的进度，整批结束的回调写 root 上的 `.then` 与 `.catch` | [SPEC 第 7.3 节](SPEC.md#73-normalmap-和-mapreduce) |
 | begin_drain、drain | 停机的两轮逆拓扑遍历。`begin_drain` 只停止接纳新工作，全部返回后才执行 `drain` 等已接纳工作收尾 | [SPEC 第 3.1 节](SPEC.md#31-plugin-系统) |
 | CallFailure | 跨能力出站调用错误共用的分类 trait：`class()`、`may_have_executed()`、`code()`，分工见下方 [失败分类](#失败分类) | [SPEC 第 12.1 节](SPEC.md#121-跨能力调用一览) |
@@ -71,6 +71,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | Resident | 进程集合上的有状态长期实体：每个 `(NAME, ResidentId)` 至多在一个进程上激活，调用严格串行；每种消息写一个带 `#[handles]` 的 `impl Handles<M>` | [RESIDENT](RESIDENT.md) |
 | Result dispatch | `#[dispatch]` 标注的一次请求响应函数，在具备执行资格的进程上执行并等待结果，不创建 TaskId | [SPEC 第 7.8 节](SPEC.md#78-result-dispatch) |
 | RouteGroup | `kxed::http::RouteGroup`：`router.group(prefix, \|group\| ..)` 的闭包拿到的路由表，登记路由的写法与顶层 `Router` 相同，路径接在前缀之后，`layer` 只包这一组；`map_axum`、`merge_axum` 与 `fallback` 只在顶层 | [上手教程的路由分组与局部中间件](guide/02-http.md#路由分组与局部中间件) |
+| SeaOrmAccounts、with_accounts（账户表） | `auth` 加任一 `seaorm-*` 时 `AuthPlugin::new().with_accounts()` 在 `SeaOrmPlugin` 的库上建 `kxed_users` 与恢复码表，对应 Laravel Fortify 的 users 表与注册、登录 action；handler、seeder 与命令用 `ctx.accounts()?` 取 `SeaOrmAccounts`：`register`、`login`（返回 `AccountLogin` 的 `Authenticated` 或 `Challenge`，按 `LOGIN_QUOTA` 计数）、`change_password`、`set_disabled`，它也是两步登录与 TOTP 管理的持久化；运维命令是 `auth user` 与 `auth totp`，测试用 `TestApp::create_account`。Fly 后台的账户是另一张表，由 `SeaOrmAccountService` 管理 | [JSON API 教程的用户账户与登录](guide/19-api.md#用户账户与登录)，合同见 [auth README 的 SeaORM 账户表](../plugins/auth/README.md#seaorm-账户表) |
 | Seeder | 演示与开发数据：实现 `Seeder::run(seed)`，用 `seed.db().await?` 取本次运行的写事务，注册时写 `SeaOrmPlugin::new().seed::<DemoSeeder>()`；`./app db seed` 按登记顺序执行，任一失败整体回滚。服务进程启动时不执行 | [迁移与演示数据教程的演示数据](guide/20-migrations.md#演示数据)，规则见 [SeaORM plugin 的 Seeder](../plugins/seaorm/README.md#seeder) |
 | Settled | 结局已定，原样重发得到同样结果，例如 4xx 业务拒绝、`resident_invalid_id`、结果编解码失败。任何重试都不重发 | [失败分类](#失败分类) |
 | TaskIdentity | `kxed::identity::TaskIdentity`：handler 用 `identity.for_task()` 得到的发起人身份，去掉认证会话与到期时刻，可以序列化，作为字段放进 Task 与 Resident 的 payload，执行时写 `ctx.authorize_as(&self.who, ..)` 代发起人判定；判定不复查登出与撤销。对应 Laravel 队列任务里序列化的 `$user` 加 `Gate::forUser($user)` | [认证教程的对象级授权](guide/13-auth.md#对象级授权) |
@@ -192,7 +193,14 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 
 ## 多义词
 
-`generation`、`kind`、`key`、`notify`、`Notification`、`policy`、`routes`、`scheme`、`tenant` 与 `webhook` 各有几个互不相关的含义。下面每个词一小节，每个含义一条，写明它出现在哪里；遇到时先按出处认出是哪一个，再查上面表里的对应条目。
+`AccountLogin`、`generation`、`kind`、`key`、`notify`、`Notification`、`policy`、`routes`、`scheme`、`tenant` 与 `webhook` 各有几个互不相关的含义。下面每个词一小节，每个含义一条，写明它出现在哪里；遇到时先按出处认出是哪一个，再查上面表里的对应条目。
+
+### AccountLogin
+
+两个枚举的变体名相同，载荷不同，按 crate 区分；同时 glob 导入时按路径写。
+
+- `kxed::plugins::auth::AccountLogin`：`with_accounts()` 账户表 `login` 的结论，`Authenticated(AuthPrincipal)` 直接签发，`Challenge(AuthPrincipal)` 交给 `ctx.two_factor_login()?.challenge(..)`。条目是「SeaOrmAccounts、with_accounts（账户表）」。
+- Fly 的 `account::AccountLogin`：`AccountService::login` 的结论，`Authenticated(AccountPrincipal)` 与 `Challenge(AccountChallenge)`，Fly 的账户页与 `FlySecondFactors` 消费它。见 [Fly 的账户与会话](FLY.md#账户与会话)。
 
 ### generation 与代次
 

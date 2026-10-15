@@ -68,7 +68,7 @@ impl SecondFactorAccounts for SeaOrmAccounts {
             .filter(users::Column::Id.eq(id))
             .filter(users::Column::TotpSecret.is_not_null())
             .filter(users::Column::TotpLastStep.lt(step))
-            .exec(&self.db)
+            .exec(self.db())
             .await
             .map_err(unavailable)?;
         Ok(advanced.rows_affected == 1)
@@ -84,7 +84,7 @@ impl SecondFactorAccounts for SeaOrmAccounts {
         }
         let rows = user_recovery_codes::Entity::find()
             .filter(user_recovery_codes::Column::UserId.eq(user.id))
-            .all(&self.db)
+            .all(self.db())
             .await
             .map_err(unavailable)?;
         let Some(matched) = rows
@@ -95,7 +95,7 @@ impl SecondFactorAccounts for SeaOrmAccounts {
         };
         let removed = user_recovery_codes::Entity::delete_many()
             .filter(user_recovery_codes::Column::Id.eq(matched.id))
-            .exec(&self.db)
+            .exec(self.db())
             .await
             .map_err(unavailable)?;
         Ok(removed.rows_affected == 1)
@@ -115,7 +115,7 @@ impl TotpAccounts for SeaOrmAccounts {
             return Ok(false);
         };
         let sealed = self.seal(id, &secret.base32())?;
-        let transaction = begin_detached(&self.db, TransactionOptions::default()).await?;
+        let transaction = begin_detached(self.db(), TransactionOptions::default()).await?;
         let enabled = users::Entity::update_many()
             .col_expr(users::Column::TotpSecret, Expr::val(sealed))
             .col_expr(users::Column::TotpLastStep, Expr::val(step))
@@ -136,7 +136,7 @@ impl TotpAccounts for SeaOrmAccounts {
         let Some(id) = user_id(subject) else {
             return Ok(());
         };
-        let transaction = begin_detached(&self.db, TransactionOptions::default()).await?;
+        let transaction = begin_detached(self.db(), TransactionOptions::default()).await?;
         users::Entity::update_many()
             .col_expr(users::Column::TotpSecret, Expr::val(Option::<String>::None))
             .col_expr(users::Column::TotpLastStep, Expr::val(0_i64))
@@ -156,7 +156,7 @@ impl TotpAccounts for SeaOrmAccounts {
         let Some(id) = user_id(subject) else {
             return Ok(false);
         };
-        let transaction = begin_detached(&self.db, TransactionOptions::default()).await?;
+        let transaction = begin_detached(self.db(), TransactionOptions::default()).await?;
         let enabled = users::Entity::find_by_id(id)
             .filter(users::Column::TotpSecret.is_not_null())
             .one(&transaction)

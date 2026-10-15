@@ -1,6 +1,6 @@
 # 认证合同
 
-`kxed-plugin-auth` 统一拥有请求身份、服务端认证记录和密码验证。`kxed-plugin-session` 拥有 cookie 与通用 session 数据。Fly 组合登录、第二因素、账户和租户流程，通过 Auth 完成登录态管理。业务 service 拥有用户、密码哈希、成员关系、权限和安全戳。
+`kxed-plugin-auth` 统一拥有请求身份、服务端认证记录和密码验证。`kxed-plugin-session` 拥有 cookie 与通用 session 数据。Fly 组合登录、第二因素、账户和租户流程，通过 Auth 完成登录态管理。用户、密码哈希与安全戳有三种归属：Fly 应用由 `SeaOrmAccountService` 拥有，不用 Fly 的应用用 `AuthPlugin::with_accounts()` 时由 Auth 的 `kxed_users` 账户表拥有，其余由业务 service 拥有；成员关系与权限总在业务 service 或 Fly。
 
 接入步骤见 [Auth README](../plugins/auth/README.md)，Fly 账户流程见 [Fly](FLY.md#账户与会话)。
 
@@ -29,7 +29,7 @@ impl AuthSessionValidator for Accounts {
 
 认证记录存储总是与 validator 一起声明。没有 validator 时，停用或删除账户不会让已签发的 token 与 session 失效，所以这个组合在编译期就不能写出。没有账户表的应用也要写一个 validator，在其中写明哪些账户有效。
 
-`AuthPlugin::with_accounts()` 是缺省 guard 上的 `with_database` 加一张现成的账户表：start 时另建 `kxed_users` 与 `kxed_user_recovery_codes`，发布 `SeaOrmAccounts`（注册、登录、改密、停用，以及两步登录与 TOTP 管理的持久化）并用它作账户 validator，改密与停用换安全戳，已签出的 token 与 session 随之失效。见 [auth README 的 SeaORM 账户表](../plugins/auth/README.md#seaorm-账户表)。
+`AuthPlugin::with_accounts()` 是缺省 guard 上的 `with_database` 加一张现成的账户表：start 时另建 `kxed_users` 与 `kxed_user_recovery_codes` 并用账户表作账户 validator，handler 经 `ctx.accounts()?` 取 `SeaOrmAccounts`（注册、登录、改密、停用，以及两步登录与 TOTP 管理的持久化），TOTP 密钥用 `app.key` 加密，没配时预检与启动失败；改密与停用换安全戳，已签出的 token 与 session 随之失效。见 [auth README 的 SeaORM 账户表](../plugins/auth/README.md#seaorm-账户表)。
 
 subject 必须能转换成 `audit.actor_id_type` 的值，见 [审计字段](AUDIT.md#actor-id-类型)。默认 `bigint` 下 subject 是用户表的十进制主键。无法转换的 principal 在签发时返回 `Invalid`；JWT 的 `sub` 无法转换时拒绝认证。
 
@@ -410,7 +410,13 @@ JWT 的签名与验签使用 ring，与 TLS 共用同一份密码学库，featur
 
 ## 不提供的能力
 
-认证不提供密码重置、邮箱验证与邮件 MFA（邮件验证码作为第二因素）。框架不发送邮件，不保存重置令牌或验证码，不定义对应的路由、表单与存储。Fly 账户流程只覆盖登录、已登录用户用当前密码修改密码、TOTP 与租户切换，见 [Fly](FLY.md#账户与会话)；账户恢复不经邮件，由运维用命令完成：忘记密码用 `fly user password` 重置，丢了验证器又用完恢复码用 `fly totp reset` 清除第二因素，要收回的账户用 `fly user disable` 停用；`fly user show <username>` 给出账户 id，它就是 `auth sessions` 与 `auth revoke` 的 subject。见 [Fly 账户运维命令](FLY.md#账户运维命令)。
+认证不提供密码重置、邮箱验证与邮件 MFA（邮件验证码作为第二因素）。框架不发送邮件，不保存重置令牌或验证码，不定义对应的路由、表单与存储。Fly 账户流程只覆盖登录、已登录用户用当前密码修改密码、TOTP 与租户切换，见 [Fly](FLY.md#账户与会话)。账户恢复不经邮件，由运维按账户来源用命令完成：
+
+| 账户来源 | 忘记密码 | 丢了验证器又用完恢复码 | 收回账户 | 查账户 id（`auth sessions` 与 `auth revoke` 的 subject） |
+| --- | --- | --- | --- | --- |
+| Fly（`SeaOrmAccountService`） | `fly user password` | `fly totp reset` | `fly user disable` | `fly user show <username>`，见 [Fly 账户运维命令](FLY.md#账户运维命令) |
+| `AuthPlugin::with_accounts()` | `auth user password` | `auth totp reset` | `auth user disable` | `auth user show <username>`，见 [运维命令](guide/09-commands.md#内建命令) |
+| 应用自建的账户表 | 应用自己写 `#[derive(Command)]` 命令，写入新哈希并换安全戳 | 同左，清除密钥与恢复码并换安全戳 | 同左 | 同左 |
 
 应用自行实现时，业务 service 拥有这些数据与流程，认证只提供下面的接口：
 
@@ -427,7 +433,7 @@ JWT 的签名与验签使用 ring，与 TLS 共用同一份密码学库，featur
 
 cookie 登录要求 `HttpOnly` 和 path `/`，生产环境启用 `Secure`。使用 cookie 的修改操作必须有 CSRF 验证：注册 `SecurityPlugin` 时它默认对非安全方法做无状态 CSRF 判定（Fetch Metadata 加 Origin，见 [`SPEC.md`](SPEC.md) 第 3.2 节）；不注册它或要支持不发 `Origin` 的旧浏览器时，用 `SessionPlugin` 的同步器令牌（`CsrfToken`、`RequireCsrfHeader`、`verify_csrf`，见 [Session README](../plugins/session/README.md#csrf-token)），`login` 轮换 session 后 token 作废。同步器令牌不覆盖 WebSocket 升级：不注册 `SecurityPlugin` 时 cookie 认证的 WebSocket 路由没有 Origin 校验，有这类路由的应用要注册它；部署时设 `server.http.allow_without_security` 也不会补上这两项，见 [SECURITY.md](../SECURITY.md#http-与-websocket-默认防线)。AuthSessions 只提供身份 API，不从任意自定义路由推断 CSRF 策略。Fly 原生账户表单与 Livecell 协议另有自己的 CSRF token。
 
-凭据验证、来源及账户限流、持久化 TOTP 与恢复码原子消费由业务和入口安全层负责；凡是校验 TOTP 码或恢复码的入口（登录第二因素、启用确认、停用）都要计入同一份每账户失败计数，密码复核成功不能清零它。密码登录的账户维度计数不能做成整账户硬锁：外人从分散来源连错就能触发它，硬锁只落在出过错的来源或已通过密码的二次验证上。Fly 参考实现的口径与剩余风险见 [Fly 账户合同](FLY.md#账户与会话)。
+凭据验证、来源及账户限流、持久化 TOTP 与恢复码原子消费由业务和入口安全层负责；凡是校验 TOTP 码或恢复码的入口（登录第二因素、启用确认、停用）都要计入同一份每账户失败计数，密码复核成功不能清零它。密码登录的账户维度计数不能做成整账户硬锁：外人从分散来源连错就能触发它，硬锁只落在出过错的来源或已通过密码的二次验证上。Fly 参考实现的口径与剩余风险见 [Fly 账户合同](FLY.md#账户与会话)。`with_accounts()` 账户表的 `login` 自带账户维度的计数：按 guard 加规整后的用户名计 `LOGIN_QUOTA`（每分钟补 5 次、最多连续 5 次，用户名不存在同样计数），满额 429 `rate_limited`，成功清零，额度按时间补回而不是硬锁，与两步登录用同一个限流器；来源维度仍由应用在 `security.rate_limit.routes` 给登录与注册入口配分档。
 
 非 Fly 应用用 `TotpSecret`（RFC 6238，HMAC-SHA1、30 秒、6 位，`verify(code, now, last_step)` 前后各容忍一步，只接受晚于上次成功 step 的码）与 `recovery_codes`、`hash_recovery_code`、`verify_recovery_code` 做第二因素。JSON 两步登录用 `ctx.two_factor_login()?`：密码通过后 `challenge` 给出 `app.key` 签名的 5 分钟 challenge（不进认证存储，bearer 认证不认它），第二步 `open` 还原待验证的登录，`verify(&accounts, code)` 验过才交出要签发的 `AuthPrincipal`，写法见 [auth README](../plugins/auth/README.md#json-两步登录)。
 

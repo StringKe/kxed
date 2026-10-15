@@ -220,6 +220,22 @@ curl --fail --silent http://127.0.0.1:8080/notes; echo
 
 `db seed` 不判断是否已经写过，再运行一次会再写两条。要能重复运行时在 seeder 里按唯一键先查后写，规则见 [SeaORM plugin 的 Seeder](../../plugins/seaorm/README.md#seeder)。
 
+`AuthPlugin::with_accounts()` 的账户表 `kxed_users` 带 `kxed_` 前缀，`migrate fresh` 不清空它，`fresh --seed` 重跑注册账户的 seeder 会得到 409 `username_taken`。账户经 `ctx.accounts()?` 写入，不在 `seed.db()` 的事务里，先按用户名查找，没有时再注册：
+
+```rust
+pub(crate) struct AdminSeeder;
+
+impl Seeder for AdminSeeder {
+    async fn run(seed: &Seed<'_>) -> Result<(), AppErr> {
+        let accounts = seed.ctx().accounts()?;
+        if accounts.find_by_username("admin").await?.is_none() {
+            accounts.register("admin", SecretString::from("change this demo password")).await?;
+        }
+        Ok(())
+    }
+}
+```
+
 ## 测试数据
 
 测试里用 `kxed` 的 `testing` feature：`factory::<NoteFactory>().count(20).create(&db)` 按 `Factory::definition(n)` 造数据，`n` 是进程内不重复的序号。SQLite 内存库下每个测试本来就是一个新库；PostgreSQL 与 MySQL 上用 `TestDatabase::create(&admin_url)` 给每个测试建一个库，把 `database.url()` 作为 `database.url` 交给被测应用，值被丢弃时删库。细节见 [SeaORM plugin 的测试数据](../../plugins/seaorm/README.md#测试数据)。

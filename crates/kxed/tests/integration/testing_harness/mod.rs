@@ -1,3 +1,5 @@
+#[cfg(all(feature = "auth", feature = "seaorm-sqlite"))]
+mod accounts;
 #[cfg(feature = "auth")]
 mod auth;
 mod request;

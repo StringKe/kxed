@@ -333,7 +333,7 @@ setup token 被改、过期或属于别的账户返回 422 `totp_setup_invalid`�
 
 ```rust
 use kxed_core::{AppCtx, AppErr, ExposeSecret, SecretString};
-use kxed_plugin_auth::{AccountLogin, AppCtxAuth, AuthPlugin, LoginOptions, SeaOrmAccounts};
+use kxed_plugin_auth::{AccountLogin, AppCtxAuth, AuthPlugin, LoginOptions};
 
 fn authentication() -> AuthPlugin {
     AuthPlugin::new().with_accounts()
@@ -341,44 +341,49 @@ fn authentication() -> AuthPlugin {
 
 /// `POST /register`：建账户并直接签发 token。
 async fn register(ctx: &AppCtx, username: &str, password: SecretString) -> Result<String, AppErr> {
-    let accounts = ctx.require_state::<SeaOrmAccounts>()?;
-    let passwords = ctx.passwords()?;
-    let principal = accounts.register(&passwords, username, password).await?;
+    let principal = ctx.accounts()?.register(username, password).await?;
     let issued = ctx.auth_sessions()?.issue_token(principal, LoginOptions::default()).await?;
     Ok(issued.token.expose_secret().to_owned())
 }
 
 /// `POST /login`：启用了 TOTP 的账户只拿到 challenge。
 async fn login(ctx: &AppCtx, username: &str, password: SecretString) -> Result<serde_json::Value, AppErr> {
-    let accounts = ctx.require_state::<SeaOrmAccounts>()?;
-    let passwords = ctx.passwords()?;
-    Ok(match accounts.login(&passwords, username, password).await? {
+    Ok(match ctx.accounts()?.login(username, password).await? {
         AccountLogin::Authenticated(principal) => {
             let issued = ctx.auth_sessions()?.issue_token(principal, LoginOptions::default()).await?;
             serde_json::json!({ "token": issued.token.expose_secret() })
         }
-        AccountLogin::TwoFactor(principal) => serde_json::json!({ "two_factor": ctx.two_factor_login()?.challenge(&principal)? }),
+        AccountLogin::Challenge(principal) => serde_json::json!({ "two_factor": ctx.two_factor_login()?.challenge(&principal)? }),
     })
 }
 
 /// `POST /login/two-factor`：`SeaOrmAccounts` 就是 `SecondFactorAccounts`。
 async fn two_factor(ctx: &AppCtx, challenge: &str, code: &str) -> Result<String, AppErr> {
-    let accounts = ctx.require_state::<SeaOrmAccounts>()?;
-    let principal = ctx.two_factor_login()?.open(challenge)?.verify(&*accounts, code).await?;
+    let principal = ctx.two_factor_login()?.open(challenge)?.verify(&ctx.accounts()?, code).await?;
+    let issued = ctx.auth_sessions()?.issue_token(principal, LoginOptions::default()).await?;
+    Ok(issued.token.expose_secret().to_owned())
+}
+
+/// `PUT /account/password`，挂在 `require_recent_auth` 之后：换哈希也换安全戳，返回给当前客户端的新 token。
+async fn change_password(ctx: &AppCtx, password: SecretString) -> Result<String, AppErr> {
+    let identity = ctx.require_identity().await?;
+    let principal = ctx.accounts()?.change_password(identity.subject(), password).await?;
     let issued = ctx.auth_sessions()?.issue_token(principal, LoginOptions::default()).await?;
     Ok(issued.token.expose_secret().to_owned())
 }
 ```
 
-`with_accounts()` 在 start 时先照 `with_database` 建认证记录表，再执行 `SeaOrmAccounts::migrate` 建 `kxed_users`（`id` 的十进制文本就是 subject，用户名唯一，Argon2id 哈希、安全戳、`disabled`、加密的 TOTP 密钥与最近一次成功的 step）与 `kxed_user_recovery_codes`，已存在的表不动，PostgreSQL 上用 advisory lock 串行多个进程的建表。随后把 `SeaOrmAccounts` 发布到 AppState，并用它作缺省 guard 的账户 validator。实体在 `kxed_plugin_auth::users` 与 `user_recovery_codes`，业务表可以按 `users::Column::Id` 关联。缺 `SeaOrmPlugin` 时预检与启动报出与 `with_database` 相同的错误。
+`with_accounts()` 在 start 时先照 `with_database` 建认证记录表，再执行 `SeaOrmAccounts::migrate` 建 `kxed_users`（`id` 的十进制文本就是 subject，用户名唯一，Argon2id 哈希、安全戳、`disabled`、加密的 TOTP 密钥与最近一次成功的 step）与 `kxed_user_recovery_codes`，已存在的表不动，PostgreSQL 上用 advisory lock 串行多个进程的建表。随后发布账户表并用它作缺省 guard 的账户 validator；handler、seeder 与命令用 `ctx.accounts()?` 取 `SeaOrmAccounts`，没用 `with_accounts()` 时 500 `state_missing`。实体在 `kxed_plugin_auth::users` 与 `user_recovery_codes`，业务表可以按 `users::Column::Id` 关联。缺 `SeaOrmPlugin` 时预检与启动报出与 `with_database` 相同的错误；没配 `app.key` 时同样在预检与启动报配置错误，TOTP 密钥要用它加密。
 
-`register` 去掉用户名首尾空白，为空、超过 191 个字符或含控制字符时 422 `username_invalid`，已被占用 409 `username_taken`，密码短于 8 个字符（`MIN_PASSWORD_CHARS`）422 `password_too_short`；成功时返回带安全戳的 principal。`login` 对用户名不存在、密码不符与账户已停用都返回 401 `invalid_credentials`，账户不存在时照样做一次同成本的 Argon2id 运算；存储哈希的参数过时时按 [登录时升级哈希](#登录时升级哈希) 以旧哈希为条件写回。
+用户名去掉首尾空白后转成小写存储与比较，只差大小写的两个名字是同一个账户，结论不随 PostgreSQL、MySQL、TiDB 或 SQLite 的排序规则变化。`register` 在规整后的用户名为空、超过 191 个字符或含控制字符时 422 `username_invalid`，已被占用 409 `username_taken`，密码短于 12 个字符（`MIN_PASSWORD_CHARS`，与 Fly 相同）422 `password_too_short`；成功时返回带安全戳的 principal。`login` 对用户名不存在、密码不符与账户已停用都返回 401 `invalid_credentials`，账户不存在时照样做一次同成本的 Argon2id 运算；存储哈希的参数过时时按 [登录时升级哈希](#登录时升级哈希) 以旧哈希为条件写回，登录期间改过的密码不被覆盖。
 
-token 与 session 记下签发时的安全戳。`change_password(&passwords, subject, password)` 与 `set_disabled(subject, disabled)` 都换新戳，这个账户已签出的 token 与 session 在下一次认证时失效；`change_password` 返回带新戳的 principal，供当前客户端重新签发。`find(subject)` 读账户行。
+`login` 先按 guard 加规整后的用户名计一次 `LOGIN_QUOTA`（每分钟补 5 次、最多连续 5 次，对应 Fortify 的登录限流），用户名不存在也计数，满额 429 `rate_limited` 且不再校验密码，登录成功清零；额度按时间补回，不锁死账户。计数与两步登录用同一个限流器：注册了 `SecurityPlugin` 时用它的后端，没注册时按进程计数，集群里按进程内数据面 `rate_limit` 判定。来源维度不在这里：`security.rate_limit.routes` 的缺省是空表，登录与注册入口的按来源分档要应用自己配，写法见 [JSON API 的用户账户与登录](../../docs/guide/19-api.md#用户账户与登录)。
 
-`SeaOrmAccounts` 实现 `SecondFactorAccounts` 与 `TotpAccounts`，两步登录的第二步与 [JSON 应用的 TOTP 管理](#json-应用的-totp-管理) 的四个入口都直接收 `&*accounts`。TOTP 密钥用 `app.key` 加密并与账户 id 绑定，复制到别的账户行后解不开，按存储损坏返回 503；`app.previous_keys` 里的旧密钥照常解开。step 按「已存 step 早于它」条件更新，恢复码按 id 删除，同一个码并发提交只有一个成立；停用 TOTP 后恢复码一律不认。登录与注册入口仍按来源在 `security.rate_limit.routes` 限速。
+token 与 session 记下签发时的安全戳。`change_password(subject, password)` 与 `set_disabled(subject, disabled)` 都换新戳，这个账户已签出的 token 与 session 在下一次认证时失效；`change_password` 返回带新戳的 principal，供当前客户端重新签发。改密路由挂在 [确认密码](#确认密码) 的 `require_recent_auth` 之后，确认入口把 `find(subject)` 读到的 `password_hash` 交给 `ctx.recent_auth()?.confirm(..)`。`find_by_username` 按规整后的用户名读账户行，`list(after, limit)` 按 id 分页。
 
-账户只挂在缺省 guard 上。自己管理连接时先 `SeaOrmAccounts::migrate(&db)`，再用 `SeaOrmAccounts::new(db, crypto)` 构造，交给 `with_store(store, accounts.clone())` 作 validator，并经 `App::provide` 发布给 handler。
+`SeaOrmAccounts` 实现 `SecondFactorAccounts` 与 `TotpAccounts`，两步登录的第二步与 [JSON 应用的 TOTP 管理](#json-应用的-totp-管理) 的四个入口都直接收 `&ctx.accounts()?`。TOTP 密钥用 `app.key` 加密并与账户 id 绑定，复制到别的账户行后解不开，按存储损坏返回 503；`app.previous_keys` 里的旧密钥照常解开。step 按「已存 step 早于它」条件更新，恢复码按 id 删除，同一个码并发提交只有一个成立；停用 TOTP 后恢复码一律不认。
+
+账户只挂在缺省 guard 上。运维用 `auth user` 与 `auth totp` 命令查看、停用与恢复账户，见 [运维命令](#运维命令)。`migrate fresh` 只删业务表，`kxed_users` 是 `kxed_` 前缀的框架表，不随它清空：注册账户的 seeder 要先 `find_by_username` 再 `register`，写法见 [迁移与演示数据](../../docs/guide/20-migrations.md#演示数据)。测试里用 `kxed::testing` 的 `TestApp::create_account(username, password)` 造账户，它返回带安全戳的 principal，直接交给 `acting_as`；不带安全戳的 `AuthPrincipal::new(..)` 会被账户表拒绝。
 
 ## HTTP authentication
 
@@ -486,6 +491,8 @@ jsonwebtoken 的后端是进程级设置，第一次签名或验签时确定，�
 ## 运维命令
 
 应用 binary 带三条命令，`--guard <name>` 选 guard，缺省是 `auth.default_guard`：`auth sessions <subject>` 列出仍有效的 token 与 session，`auth revoke <subject>` 撤销全部或用 `--session`、`--device`、`--except` 缩小范围（破坏性命令，非 TTY 下要带 `--force`），`auth prune` 清理过期与保留期已过的记录，一次至多 10000 条，按该 guard 的 `cleanup_batch_size` 分块删除，每块一个事务、各自计 `operation_timeout`，某块不满时停下，输出 `pruned` 与 `more`，`more` 为 true 表示停在上界、可能还有，重跑同一条命令接着清。命令只作用于共享 `AuthStore`（如 `with_database`）；`MemoryAuthStore` 的记录只在服务进程内存里，命令按服务不可用拒绝执行。
+
+用了 `with_accounts()` 时另有六条账户命令，与 Fly 的 `fly user`、`fly totp` 同形，用户名不区分大小写：`auth user show <username>` 与 `auth user list [--after <id>] [--limit <n>]` 查看账户，输出的 `user` 是上面三条命令的 subject；`auth user password <username>` 不校验当前密码重置密码，`auth user disable <username>` 停用账户，`auth user enable <username>` 重新启用；`auth totp reset <username>` 清除丢失的第二因素（删密钥与恢复码并换安全戳）。重置密码、停用与清除第二因素是破坏性命令，账户已签出的 token 与 session 随之失效；新密码的输入方式与 [Fly 账户运维命令](../../docs/FLY.md#账户运维命令) 相同，终端上确认后不回显地输入两次，脚本里从 stdin 读第一行并带 `--force`。没用 `with_accounts()` 时这组命令 422 `auth_accounts_not_registered`，账户库是内存 SQLite 时 503。
 
 ## 默认值的取舍
 

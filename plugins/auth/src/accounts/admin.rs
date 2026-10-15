@@ -1,0 +1,78 @@
+//! 运维与 seeder 用的账户查询、停用与第二因素清除；`auth user` 与 `auth totp` 命令经它们写入。
+
+use super::entity::{user_recovery_codes, users};
+use super::login::normalized;
+use super::{new_stamp, unavailable, user_id, SeaOrmAccounts};
+use crate::stateful::store::begin_detached;
+use crate::AuthError;
+use sea_orm::sea_query::Expr;
+use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder, QuerySelect, TransactionOptions};
+
+impl SeaOrmAccounts {
+    /// 按规整后的用户名查找，大小写与首尾空白不影响结果；停用的账户照常返回。
+    pub async fn find_by_username(
+        &self,
+        username: &str,
+    ) -> Result<Option<users::Model>, AuthError> {
+        users::Entity::find()
+            .filter(users::Column::Username.eq(normalized(username)))
+            .one(self.db())
+            .await
+            .map_err(unavailable)
+    }
+
+    /// 按 id 升序取 id 大于 `after` 的至多 `limit` 个账户。
+    pub async fn list(
+        &self,
+        after: Option<i64>,
+        limit: u64,
+    ) -> Result<Vec<users::Model>, AuthError> {
+        let mut query = users::Entity::find().order_by_asc(users::Column::Id);
+        if let Some(after) = after {
+            query = query.filter(users::Column::Id.gt(after));
+        }
+        query.limit(limit).all(self.db()).await.map_err(unavailable)
+    }
+
+    /// 停用与恢复都换安全戳，已签出的 token 在下一次认证时失效，停用期间登录 401；账户不存在返回 `false`。
+    pub async fn set_disabled(&self, subject: &str, disabled: bool) -> Result<bool, AuthError> {
+        let Some(id) = user_id(subject) else {
+            return Ok(false);
+        };
+        let updated = users::Entity::update_many()
+            .col_expr(users::Column::Disabled, Expr::val(disabled))
+            .col_expr(users::Column::SecurityStamp, Expr::val(new_stamp()?))
+            .filter(users::Column::Id.eq(id))
+            .exec(self.db())
+            .await
+            .map_err(unavailable)?;
+        Ok(updated.rows_affected == 1)
+    }
+
+    /// 丢了验证器又用完恢复码的账户由运维清除第二因素：清密钥、恢复码并换安全戳，已签出的 token 与进行中的两步登录随之失效。
+    /// 账户不存在返回 `false`。
+    pub async fn reset_totp(&self, subject: &str) -> Result<bool, AuthError> {
+        let Some(id) = user_id(subject) else {
+            return Ok(false);
+        };
+        let transaction = begin_detached(self.db(), TransactionOptions::default()).await?;
+        let reset = users::Entity::update_many()
+            .col_expr(users::Column::TotpSecret, Expr::val(Option::<String>::None))
+            .col_expr(users::Column::TotpLastStep, Expr::val(0_i64))
+            .col_expr(users::Column::SecurityStamp, Expr::val(new_stamp()?))
+            .filter(users::Column::Id.eq(id))
+            .exec(&transaction)
+            .await
+            .map_err(unavailable)?;
+        if reset.rows_affected != 1 {
+            return Ok(false);
+        }
+        user_recovery_codes::Entity::delete_many()
+            .filter(user_recovery_codes::Column::UserId.eq(id))
+            .exec(&transaction)
+            .await
+            .map_err(unavailable)?;
+        transaction.commit().await.map_err(unavailable)?;
+        Ok(true)
+    }
+}

@@ -1,7 +1,9 @@
-use super::{accounts, input, require_user};
+use super::{accounts, require_user};
 use crate::fly::admin::unknown_user;
 use crate::fly::{account_error_of, FlyAccountPlugin};
-use kxed_core::command::{assert_page_limits, empty_page, page_of, Command, Output, Record, Table};
+use kxed_core::command::{
+    assert_page_limits, empty_page, page_of, prompt_password, Command, Output, Record, Table,
+};
 use kxed_core::{AppCtx, AppErr, ExposeSecret};
 use kxed_livecell_fly::account::{valid_account_name, AccountError, AccountRecord, NewAccount};
 
@@ -31,7 +33,7 @@ impl Command for UserCreate {
         if admin.find_user(&self.username).await?.is_some() {
             return Err(account_error_of(AccountError::UsernameTaken));
         }
-        let password = input::password(admin.min_password_chars()).await?;
+        let password = prompt_password(admin.min_password_chars()).await?;
         let account = NewAccount {
             username: &self.username,
             display_name,
@@ -68,7 +70,7 @@ impl Command for UserPassword {
         let accounts = accounts(ctx)?;
         let admin = accounts.require_admin()?;
         let user = admin.require_user(&self.username).await?;
-        let password = input::password(admin.min_password_chars()).await?;
+        let password = prompt_password(admin.min_password_chars()).await?;
         admin.set_password(user, password.expose_secret()).await?;
         Ok(Record::new()
             .field("user", user)

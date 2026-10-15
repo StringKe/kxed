@@ -42,7 +42,7 @@ pub mod auth {
     )]
     pub use kxed_plugin_auth::{
         sea_orm, user_recovery_codes, users, AccountLogin, SeaOrmAccounts, SqlAuthStore,
-        MIN_PASSWORD_CHARS,
+        LOGIN_QUOTA, MIN_PASSWORD_CHARS,
     };
 }
 

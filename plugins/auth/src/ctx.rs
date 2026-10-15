@@ -1,3 +1,7 @@
+#[cfg(feature = "storage-sql")]
+use crate::accounts::AccountTable;
+#[cfg(feature = "storage-sql")]
+use crate::SeaOrmAccounts;
 use crate::{AuthSessions, PasswordVerifier, RecentAuth, TotpSetup, TwoFactorLogin};
 use kxed_core::crypto::AppCtxCrypto;
 use kxed_core::{AppCtx, AppErr};
@@ -21,6 +25,11 @@ pub trait AppCtxAuth {
 
     /// 重新校验密码后签发确认 token，用 `app.key` 签名，未配置时 500 `app_key_missing`；失败计数与 `two_factor_login` 用同一个限流器。
     fn recent_auth(&self) -> Result<RecentAuth, AppErr>;
+
+    /// `AuthPlugin::new().with_accounts()` 的账户表，登录失败计数与 `two_factor_login` 用同一个限流器；没有用 `with_accounts()` 时 500 `state_missing`。
+    #[cfg(feature = "storage-sql")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "storage-sql")))]
+    fn accounts(&self) -> Result<SeaOrmAccounts, AppErr>;
 }
 
 impl<C: AsRef<AppCtx> + ?Sized> AppCtxAuth for C {
@@ -62,6 +71,25 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxAuth for C {
             self.passwords()?,
         ))
     }
+
+    #[cfg(feature = "storage-sql")]
+    #[track_caller]
+    fn accounts(&self) -> Result<SeaOrmAccounts, AppErr> {
+        let ctx = self.as_ref();
+        let table = ctx.state::<AccountTable>().ok_or_else(|| {
+            AppErr::internal(
+                "the account table is not published; register AuthPlugin::new().with_accounts()",
+            )
+            .with_code("state_missing")
+        })?;
+        let sessions = self.auth_sessions()?;
+        Ok(SeaOrmAccounts::new(
+            table,
+            self.passwords()?,
+            limiter(ctx)?,
+            sessions.guard().as_str(),
+        ))
+    }
 }
 
 #[track_caller]
@@ -72,5 +100,5 @@ fn limiter(ctx: &AppCtx) -> Result<RateLimiter, AppErr> {
     }
 }
 
-/// 没注册 `SecurityPlugin` 时 `AuthPlugin` 在 start 发布的第二因素失败计数；集群里由 `rate_limit` 面把关。
+/// 没注册 `SecurityPlugin` 时 `AuthPlugin` 在 start 发布的登录、第二因素与确认密码失败计数；集群里由 `rate_limit` 面把关。
 pub(crate) struct ProcessSecondFactors(pub(crate) RateLimiter);

@@ -128,7 +128,7 @@ Each attempt is bounded by the time the handler has left under `server.http.hand
 
 ## User accounts and sign-in
 
-Add registration, sign-in and two-factor sign-in to this API; the framework creates the users table, as Laravel Fortify does. Add `auth` and `seaorm-sqlite` to the features; the complete `Cargo.toml` is:
+Add registration, sign-in, password changes and two-factor sign-in to this API; the framework creates the users table, as Laravel Fortify does. Add `auth`, `seaorm-sqlite` and `security` to the features; the complete `Cargo.toml` is:
 
 ```toml
 [package]
@@ -138,7 +138,7 @@ edition = "2024"
 rust-version = "1.98.1"
 
 [dependencies]
-kxed = { git = "https://github.com/StringKe/kxed.git", features = ["openapi", "auth", "seaorm-sqlite"] }
+kxed = { git = "https://github.com/StringKe/kxed.git", features = ["openapi", "auth", "seaorm-sqlite", "security"] }
 ```
 
 Create `config/database.toml`; the accounts live in this database:
@@ -154,11 +154,25 @@ default_policy = "anonymous"
 required_paths = ["/me"]
 ```
 
+`/login` and `/register` need no identity and are rate limited by source: each source regains 5 attempts per minute, at most 5 in a row. Create `config/security.toml`:
+
+```toml
+[[rate_limit.routes]]
+path_prefix = "/login"
+requests_per_minute = 5
+burst = 5
+
+[[rate_limit.routes]]
+path_prefix = "/register"
+requests_per_minute = 5
+burst = 5
+```
+
 Create `src/accounts.rs`:
 
 ```rust
 use kxed::config::SecretString;
-use kxed::plugins::auth::{AccountLogin, LoginOptions, SeaOrmAccounts};
+use kxed::plugins::auth::{AccountLogin, AuthPrincipal, LoginOptions, TotpEnrollment};
 use kxed::prelude::*;
 use kxed::serde_json::{json, Value};
 
@@ -174,44 +188,80 @@ pub(crate) struct SecondFactor {
     code: String,
 }
 
-/// Registering also signs in and returns `{"token": ..}`.
-pub(crate) async fn register(ctx: AppCtx, Json(form): Json<Credentials>) -> Result<Json<Value>, AppErr> {
-    let accounts = ctx.require_state::<SeaOrmAccounts>()?;
-    let password = SecretString::from(form.password);
-    let passwords = ctx.passwords()?;
-    let principal = accounts.register(&passwords, &form.username, password).await?;
+#[derive(Deserialize)]
+pub(crate) struct Password {
+    password: String,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct EnableTotp {
+    setup: String,
+    code: String,
+}
+
+async fn token(ctx: &AppCtx, principal: AuthPrincipal) -> Result<Json<Value>, AppErr> {
     let issued = ctx.auth_sessions()?.issue_token(principal, LoginOptions::default()).await?;
     Ok(Json(json!({ "token": issued.token.expose_secret() })))
+}
+
+/// Registering also signs in and returns `{"token": ..}`.
+pub(crate) async fn register(ctx: AppCtx, Json(form): Json<Credentials>) -> Result<Json<Value>, AppErr> {
+    let password = SecretString::from(form.password);
+    let principal = ctx.accounts()?.register(&form.username, password).await?;
+    token(&ctx, principal).await
 }
 
 /// An account with TOTP gets only `two_factor`; the client sends it with the authenticator code to `/login/two-factor`.
 pub(crate) async fn login(ctx: AppCtx, Json(form): Json<Credentials>) -> Result<Json<Value>, AppErr> {
-    let accounts = ctx.require_state::<SeaOrmAccounts>()?;
     let password = SecretString::from(form.password);
-    let passwords = ctx.passwords()?;
-    let reply = match accounts.login(&passwords, &form.username, password).await? {
-        AccountLogin::Authenticated(principal) => {
-            let issued = ctx.auth_sessions()?.issue_token(principal, LoginOptions::default()).await?;
-            json!({ "token": issued.token.expose_secret() })
-        }
-        AccountLogin::TwoFactor(principal) => json!({ "two_factor": ctx.two_factor_login()?.challenge(&principal)? }),
-    };
-    Ok(Json(reply))
+    match ctx.accounts()?.login(&form.username, password).await? {
+        AccountLogin::Authenticated(principal) => token(&ctx, principal).await,
+        AccountLogin::Challenge(principal) => Ok(Json(json!({ "two_factor": ctx.two_factor_login()?.challenge(&principal)? }))),
+    }
 }
 
 pub(crate) async fn two_factor(ctx: AppCtx, Json(form): Json<SecondFactor>) -> Result<Json<Value>, AppErr> {
-    let accounts = ctx.require_state::<SeaOrmAccounts>()?;
+    let accounts = ctx.accounts()?;
     let pending = ctx.two_factor_login()?.open(&form.challenge)?;
-    let principal = pending.verify(&*accounts, &form.code).await?;
-    let issued = ctx.auth_sessions()?.issue_token(principal, LoginOptions::default()).await?;
-    Ok(Json(json!({ "token": issued.token.expose_secret() })))
+    let principal = pending.verify(&accounts, &form.code).await?;
+    token(&ctx, principal).await
 }
 
 pub(crate) async fn me(ctx: AppCtx) -> Result<String, AppErr> {
     let identity = ctx.require_identity().await?;
-    let accounts = ctx.require_state::<SeaOrmAccounts>()?;
-    let user = accounts.find(identity.subject()).await?.ok_or_else(AppErr::unauthorized)?;
+    let user = ctx.accounts()?.find(identity.subject()).await?.ok_or_else(AppErr::unauthorized)?;
     Ok(format!("{}\n", user.username))
+}
+
+/// Re-enter the password before a password change or TOTP management; the client puts the returned token in the `x-password-confirmation` header.
+pub(crate) async fn confirm_password(ctx: AppCtx, Json(form): Json<Password>) -> Result<String, AppErr> {
+    let identity = ctx.require_identity().await?;
+    let user = ctx.accounts()?.find(identity.subject()).await?.ok_or_else(AppErr::unauthorized)?;
+    let password = SecretString::from(form.password);
+    ctx.recent_auth()?.confirm(&identity, password, user.password_hash).await
+}
+
+/// A password change also replaces the security stamp: every older token of the account ends, and the current client gets a new one.
+pub(crate) async fn change_password(ctx: AppCtx, Json(form): Json<Password>) -> Result<Json<Value>, AppErr> {
+    let identity = ctx.require_identity().await?;
+    let password = SecretString::from(form.password);
+    let principal = ctx.accounts()?.change_password(identity.subject(), password).await?;
+    token(&ctx, principal).await
+}
+
+/// Returns `{setup, secret, uri}`; the client renders `uri` as a QR code.
+pub(crate) async fn begin_totp(ctx: AppCtx) -> Result<Json<TotpEnrollment>, AppErr> {
+    let identity = ctx.require_identity().await?;
+    let accounts = ctx.accounts()?;
+    let user = accounts.find(identity.subject()).await?.ok_or_else(AppErr::unauthorized)?;
+    Ok(Json(ctx.totp_setup()?.begin(&accounts, &identity, "Books API", &user.username).await?))
+}
+
+/// Confirms with the first code of the authenticator app and returns the recovery codes, shown only this once.
+pub(crate) async fn confirm_totp(ctx: AppCtx, Json(form): Json<EnableTotp>) -> Result<Json<Vec<String>>, AppErr> {
+    let identity = ctx.require_identity().await?;
+    let codes = ctx.totp_setup()?.confirm(&ctx.accounts()?, &identity, &form.setup, &form.code).await?;
+    Ok(Json(codes))
 }
 ```
 
@@ -220,10 +270,12 @@ The complete `src/main.rs` is:
 ```rust
 mod accounts;
 
-use kxed::plugins::auth::AuthPlugin;
+use kxed::plugins::auth::{require_recent_auth, AuthPlugin};
 use kxed::plugins::openapi::{routes, utoipa, OpenApiPlugin};
 use kxed::plugins::seaorm::SeaOrmPlugin;
+use kxed::plugins::security::SecurityPlugin;
 use kxed::prelude::*;
+use std::time::Duration;
 
 const BOOKS: [&str; 5] = ["Beloved", "Dune", "Emma", "Ulysses", "Walden"];
 
@@ -244,28 +296,71 @@ async fn books(page: PageQuery) -> Result<Collection<String>, AppErr> {
 
 #[kxed::main]
 async fn main() -> kxed::Result<()> {
+    let confirmed = require_recent_auth(Duration::from_secs(900));
     App::new()
         .plugin(OpenApiPlugin::new())
+        .plugin(SecurityPlugin::new())
         .plugin(SeaOrmPlugin::new())
         .plugin(AuthPlugin::new().with_accounts())
-        .routes(|router| {
+        .routes(move |router| {
             router.api(routes!(books));
             router
                 .route("/register", post(accounts::register))
                 .route("/login", post(accounts::login))
                 .route("/login/two-factor", post(accounts::two_factor))
-                .route("/me", get(accounts::me));
+                .route("/me", get(accounts::me))
+                .route("/me/confirm-password", post(accounts::confirm_password))
+                .route("/me/password", put(accounts::change_password).layer(confirmed))
+                .route("/me/two-factor", post(accounts::begin_totp).layer(confirmed))
+                .route("/me/two-factor/confirm", post(accounts::confirm_totp).layer(confirmed));
         })
         .run()
         .await
 }
 ```
 
-At startup `with_accounts()` creates `kxed_users` and the recovery code table, puts `SeaOrmAccounts` into state and checks the account on every authentication: after a password change or a disable, old tokens stop working. Add `accounts.sqlite` and its `-wal` and `-shm` files to `.gitignore`.
+At startup `with_accounts()` creates `kxed_users` and the recovery code table; handlers take the accounts table with `ctx.accounts()?`, and every authentication checks the account: after a password change or a disable, old tokens stop working. Add `accounts.sqlite` and its `-wal` and `-shm` files to `.gitignore`.
 
-A taken username on registration returns 409 `username_taken` and a password shorter than 8 characters returns 422 `password_too_short`; on sign-in an unknown username, a wrong password and a disabled account all return 401 `invalid_credentials`.
+Password changes and TOTP management run like this: `POST /me/confirm-password` returns a confirmation token, then `PUT /me/password` with the `x-password-confirmation` header returns a new token. To enable TOTP, `POST /me/two-factor` returns the QR code data and `POST /me/two-factor/confirm` takes the first code of the authenticator app; after that sign-in returns `two_factor`, and the second step calls `/login/two-factor`.
 
-The two-factor challenge is signed with `app.key`, configured as in [Signed URLs, encryption and webhooks](18-signing-webhooks.md). Self-service TOTP setup, password changes and disabling are in [SeaORM 账户表 in the auth README](../../../plugins/auth/README.md#seaorm-账户表); rate limiting `/register` and `/login` by source is in the [authentication guide](13-auth.md).
+## Verify the accounts
+
+The two-factor challenge, the confirmation token and the stored TOTP secrets all use `app.key`, and startup fails without it. Generate one into the `app` config first:
+
+```bash exec
+printf 'key = "%s"\n' "$(openssl rand 64 | base64 | tr -d '\n')" > config/app.toml
+```
+
+Start the process:
+
+```bash run
+cargo run
+```
+
+```bash exec
+curl --silent --output /dev/null --write-out '%{http_code}\n' -H 'content-type: application/json' -d '{"username":"Alice","password":"correct horse battery"}' http://127.0.0.1:8080/register
+curl --silent --output /dev/null --write-out '%{http_code}\n' -H 'content-type: application/json' -d '{"username":"alice","password":"correct horse battery"}' http://127.0.0.1:8080/register
+curl --silent --output /dev/null --write-out '%{http_code}\n' -H 'content-type: application/json' -d '{"username":"bob","password":"short"}' http://127.0.0.1:8080/register
+curl --silent --output /dev/null --write-out '%{http_code}\n' -H 'content-type: application/json' -d '{"username":"alice","password":"wrong horse battery"}' http://127.0.0.1:8080/login
+TOKEN=$(curl --fail --silent -H 'content-type: application/json' -d '{"username":"ALICE","password":"correct horse battery"}' http://127.0.0.1:8080/login | grep -o '"token":"[^"]*"' | cut -d '"' -f 4)
+curl --fail --silent -H "authorization: Bearer $TOKEN" http://127.0.0.1:8080/me
+```
+
+Expected output: a successful registration, a duplicate username that differs only in case, a short password, a wrong password, and finally the username, normalized to lowercase, read after signing in with the right password:
+
+```text output
+200
+409
+422
+401
+alice
+```
+
+Usernames are trimmed and stored and compared in lowercase; an empty one, one longer than 191 characters or one with control characters returns 422 `username_invalid`. Passwords need at least 12 characters (`MIN_PASSWORD_CHARS`); a shorter one returns 422 `password_too_short`.
+
+On sign-in an unknown username, a wrong password and a disabled account all return 401 `invalid_credentials`. Attempts on one username are also counted under `LOGIN_QUOTA`, which regains 5 attempts per minute with at most 5 in a row, returns 429 `rate_limited` beyond that and resets on a successful sign-in, on top of the per-source tiers in `security.toml`.
+
+When a user forgets the password or loses the authenticator, an operator recovers the account with `./app auth user password <username>` and `./app auth totp reset <username>`, see [commands](09-commands.md#built-in-commands); creating accounts in tests and the remaining details of password changes and TOTP are in [SeaORM 账户表 in the auth README](../../../plugins/auth/README.md#seaorm-账户表).
 
 ## Reference
 

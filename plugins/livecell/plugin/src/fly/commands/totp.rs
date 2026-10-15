@@ -1,6 +1,6 @@
-use super::{accounts, input, require_user};
+use super::{accounts, require_user};
 use crate::fly::FlyAccountPlugin;
-use kxed_core::command::{usage_error, Command, Output, Record};
+use kxed_core::command::{prompt_secret, usage_error, Command, Output, Record};
 use kxed_core::{AppCtx, AppErr, ExposeSecret};
 use kxed_livecell_fly::account::decode_totp_secret;
 
@@ -27,7 +27,7 @@ impl Command for TotpImport {
         let accounts = accounts(ctx)?;
         let admin = accounts.require_admin()?;
         let user = admin.require_user(&self.username).await?;
-        let text = input::totp_secret().await?;
+        let text = prompt_secret("base32 TOTP secret", "Base32 TOTP secret: ").await?;
         let secret = decode_totp_secret(text.expose_secret())
             .ok_or_else(|| usage_error("the input is not a base32 TOTP secret"))?;
         admin.import_totp(user, &secret).await?;

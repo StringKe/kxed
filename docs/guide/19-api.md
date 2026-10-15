@@ -128,7 +128,7 @@ let app = App::new().plugin(HttpClientPlugin::new()).routes(|router| {
 
 ## 用户账户与登录
 
-给这个 API 加上注册、登录与两步验证，用户表由框架建好，对应 Laravel Fortify。features 加上 `auth` 与 `seaorm-sqlite`，`Cargo.toml` 完整内容是：
+给这个 API 加上注册、登录、改密与两步验证，用户表由框架建好，对应 Laravel Fortify。features 加上 `auth`、`seaorm-sqlite` 与 `security`，`Cargo.toml` 完整内容是：
 
 ```toml
 [package]
@@ -138,7 +138,7 @@ edition = "2024"
 rust-version = "1.98.1"
 
 [dependencies]
-kxed = { git = "https://github.com/StringKe/kxed.git", features = ["openapi", "auth", "seaorm-sqlite"] }
+kxed = { git = "https://github.com/StringKe/kxed.git", features = ["openapi", "auth", "seaorm-sqlite", "security"] }
 ```
 
 新建 `config/database.toml`，账户存在这个库里：
@@ -154,11 +154,25 @@ default_policy = "anonymous"
 required_paths = ["/me"]
 ```
 
+`/login` 与 `/register` 不需要身份，按来源限速：每个来源每分钟补 5 次、最多连续 5 次。新建 `config/security.toml`：
+
+```toml
+[[rate_limit.routes]]
+path_prefix = "/login"
+requests_per_minute = 5
+burst = 5
+
+[[rate_limit.routes]]
+path_prefix = "/register"
+requests_per_minute = 5
+burst = 5
+```
+
 新建 `src/accounts.rs`：
 
 ```rust
 use kxed::config::SecretString;
-use kxed::plugins::auth::{AccountLogin, LoginOptions, SeaOrmAccounts};
+use kxed::plugins::auth::{AccountLogin, AuthPrincipal, LoginOptions, TotpEnrollment};
 use kxed::prelude::*;
 use kxed::serde_json::{json, Value};
 
@@ -174,44 +188,80 @@ pub(crate) struct SecondFactor {
     code: String,
 }
 
-/// 注册即登录，返回 `{"token": ..}`。
-pub(crate) async fn register(ctx: AppCtx, Json(form): Json<Credentials>) -> Result<Json<Value>, AppErr> {
-    let accounts = ctx.require_state::<SeaOrmAccounts>()?;
-    let password = SecretString::from(form.password);
-    let passwords = ctx.passwords()?;
-    let principal = accounts.register(&passwords, &form.username, password).await?;
+#[derive(Deserialize)]
+pub(crate) struct Password {
+    password: String,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct EnableTotp {
+    setup: String,
+    code: String,
+}
+
+async fn token(ctx: &AppCtx, principal: AuthPrincipal) -> Result<Json<Value>, AppErr> {
     let issued = ctx.auth_sessions()?.issue_token(principal, LoginOptions::default()).await?;
     Ok(Json(json!({ "token": issued.token.expose_secret() })))
+}
+
+/// 注册即登录，返回 `{"token": ..}`。
+pub(crate) async fn register(ctx: AppCtx, Json(form): Json<Credentials>) -> Result<Json<Value>, AppErr> {
+    let password = SecretString::from(form.password);
+    let principal = ctx.accounts()?.register(&form.username, password).await?;
+    token(&ctx, principal).await
 }
 
 /// 启用了 TOTP 的账户只拿到 `two_factor`，带着它与验证器 App 的码再调 `/login/two-factor`。
 pub(crate) async fn login(ctx: AppCtx, Json(form): Json<Credentials>) -> Result<Json<Value>, AppErr> {
-    let accounts = ctx.require_state::<SeaOrmAccounts>()?;
     let password = SecretString::from(form.password);
-    let passwords = ctx.passwords()?;
-    let reply = match accounts.login(&passwords, &form.username, password).await? {
-        AccountLogin::Authenticated(principal) => {
-            let issued = ctx.auth_sessions()?.issue_token(principal, LoginOptions::default()).await?;
-            json!({ "token": issued.token.expose_secret() })
-        }
-        AccountLogin::TwoFactor(principal) => json!({ "two_factor": ctx.two_factor_login()?.challenge(&principal)? }),
-    };
-    Ok(Json(reply))
+    match ctx.accounts()?.login(&form.username, password).await? {
+        AccountLogin::Authenticated(principal) => token(&ctx, principal).await,
+        AccountLogin::Challenge(principal) => Ok(Json(json!({ "two_factor": ctx.two_factor_login()?.challenge(&principal)? }))),
+    }
 }
 
 pub(crate) async fn two_factor(ctx: AppCtx, Json(form): Json<SecondFactor>) -> Result<Json<Value>, AppErr> {
-    let accounts = ctx.require_state::<SeaOrmAccounts>()?;
+    let accounts = ctx.accounts()?;
     let pending = ctx.two_factor_login()?.open(&form.challenge)?;
-    let principal = pending.verify(&*accounts, &form.code).await?;
-    let issued = ctx.auth_sessions()?.issue_token(principal, LoginOptions::default()).await?;
-    Ok(Json(json!({ "token": issued.token.expose_secret() })))
+    let principal = pending.verify(&accounts, &form.code).await?;
+    token(&ctx, principal).await
 }
 
 pub(crate) async fn me(ctx: AppCtx) -> Result<String, AppErr> {
     let identity = ctx.require_identity().await?;
-    let accounts = ctx.require_state::<SeaOrmAccounts>()?;
-    let user = accounts.find(identity.subject()).await?.ok_or_else(AppErr::unauthorized)?;
+    let user = ctx.accounts()?.find(identity.subject()).await?.ok_or_else(AppErr::unauthorized)?;
     Ok(format!("{}\n", user.username))
+}
+
+/// 改密与 TOTP 管理之前重新输入密码，返回的确认 token 放进请求头 `x-password-confirmation`。
+pub(crate) async fn confirm_password(ctx: AppCtx, Json(form): Json<Password>) -> Result<String, AppErr> {
+    let identity = ctx.require_identity().await?;
+    let user = ctx.accounts()?.find(identity.subject()).await?.ok_or_else(AppErr::unauthorized)?;
+    let password = SecretString::from(form.password);
+    ctx.recent_auth()?.confirm(&identity, password, user.password_hash).await
+}
+
+/// 改密同时换安全戳，这个账户的旧 token 全部失效，返回给当前客户端的新 token。
+pub(crate) async fn change_password(ctx: AppCtx, Json(form): Json<Password>) -> Result<Json<Value>, AppErr> {
+    let identity = ctx.require_identity().await?;
+    let password = SecretString::from(form.password);
+    let principal = ctx.accounts()?.change_password(identity.subject(), password).await?;
+    token(&ctx, principal).await
+}
+
+/// 返回 `{setup, secret, uri}`，客户端用 `uri` 生成二维码。
+pub(crate) async fn begin_totp(ctx: AppCtx) -> Result<Json<TotpEnrollment>, AppErr> {
+    let identity = ctx.require_identity().await?;
+    let accounts = ctx.accounts()?;
+    let user = accounts.find(identity.subject()).await?.ok_or_else(AppErr::unauthorized)?;
+    Ok(Json(ctx.totp_setup()?.begin(&accounts, &identity, "Books API", &user.username).await?))
+}
+
+/// 用验证器 App 的第一个码确认，返回只给这一次的恢复码。
+pub(crate) async fn confirm_totp(ctx: AppCtx, Json(form): Json<EnableTotp>) -> Result<Json<Vec<String>>, AppErr> {
+    let identity = ctx.require_identity().await?;
+    let codes = ctx.totp_setup()?.confirm(&ctx.accounts()?, &identity, &form.setup, &form.code).await?;
+    Ok(Json(codes))
 }
 ```
 
@@ -220,10 +270,12 @@ pub(crate) async fn me(ctx: AppCtx) -> Result<String, AppErr> {
 ```rust
 mod accounts;
 
-use kxed::plugins::auth::AuthPlugin;
+use kxed::plugins::auth::{require_recent_auth, AuthPlugin};
 use kxed::plugins::openapi::{routes, utoipa, OpenApiPlugin};
 use kxed::plugins::seaorm::SeaOrmPlugin;
+use kxed::plugins::security::SecurityPlugin;
 use kxed::prelude::*;
+use std::time::Duration;
 
 const BOOKS: [&str; 5] = ["Beloved", "Dune", "Emma", "Ulysses", "Walden"];
 
@@ -244,28 +296,71 @@ async fn books(page: PageQuery) -> Result<Collection<String>, AppErr> {
 
 #[kxed::main]
 async fn main() -> kxed::Result<()> {
+    let confirmed = require_recent_auth(Duration::from_secs(900));
     App::new()
         .plugin(OpenApiPlugin::new())
+        .plugin(SecurityPlugin::new())
         .plugin(SeaOrmPlugin::new())
         .plugin(AuthPlugin::new().with_accounts())
-        .routes(|router| {
+        .routes(move |router| {
             router.api(routes!(books));
             router
                 .route("/register", post(accounts::register))
                 .route("/login", post(accounts::login))
                 .route("/login/two-factor", post(accounts::two_factor))
-                .route("/me", get(accounts::me));
+                .route("/me", get(accounts::me))
+                .route("/me/confirm-password", post(accounts::confirm_password))
+                .route("/me/password", put(accounts::change_password).layer(confirmed))
+                .route("/me/two-factor", post(accounts::begin_totp).layer(confirmed))
+                .route("/me/two-factor/confirm", post(accounts::confirm_totp).layer(confirmed));
         })
         .run()
         .await
 }
 ```
 
-`with_accounts()` 在启动时建 `kxed_users` 与恢复码表，把 `SeaOrmAccounts` 放进 state，并在每次认证时核对账户：改密或停用后，旧 token 立即失效。`accounts.sqlite` 及其 `-wal`、`-shm` 文件加进 `.gitignore`。
+`with_accounts()` 在启动时建 `kxed_users` 与恢复码表，handler 用 `ctx.accounts()?` 取账户表，每次认证都核对账户：改密或停用后，旧 token 立即失效。`accounts.sqlite` 及其 `-wal`、`-shm` 文件加进 `.gitignore`。
 
-注册的用户名已被占用返回 409 `username_taken`，密码短于 8 个字符返回 422 `password_too_short`；登录的用户名不存在、密码错误与账户停用都返回 401 `invalid_credentials`。
+改密与 TOTP 管理的流程是：`POST /me/confirm-password` 拿确认 token，再带着请求头 `x-password-confirmation` 调 `PUT /me/password`，响应里是新 token；启用 TOTP 先 `POST /me/two-factor` 取二维码，再把验证器 App 的第一个码交给 `POST /me/two-factor/confirm`，之后登录得到 `two_factor`，第二步调 `/login/two-factor`。
 
-两步登录的 challenge 用 `app.key` 签名，配置方法见 [签名 URL、加密与 webhook](18-signing-webhooks.md)。用户自己启用 TOTP、改密与停用见 [auth README 的 SeaORM 账户表](../../plugins/auth/README.md#seaorm-账户表)；`/register` 与 `/login` 按来源限速的写法见 [认证教程](13-auth.md)。
+## 验证账户
+
+两步登录的 challenge、确认 token 与落库的 TOTP 密钥都用 `app.key`，没配时启动失败。先生成一把写进 `app` 配置：
+
+```bash exec
+printf 'key = "%s"\n' "$(openssl rand 64 | base64 | tr -d '\n')" > config/app.toml
+```
+
+启动进程：
+
+```bash run
+cargo run
+```
+
+```bash exec
+curl --silent --output /dev/null --write-out '%{http_code}\n' -H 'content-type: application/json' -d '{"username":"Alice","password":"correct horse battery"}' http://127.0.0.1:8080/register
+curl --silent --output /dev/null --write-out '%{http_code}\n' -H 'content-type: application/json' -d '{"username":"alice","password":"correct horse battery"}' http://127.0.0.1:8080/register
+curl --silent --output /dev/null --write-out '%{http_code}\n' -H 'content-type: application/json' -d '{"username":"bob","password":"short"}' http://127.0.0.1:8080/register
+curl --silent --output /dev/null --write-out '%{http_code}\n' -H 'content-type: application/json' -d '{"username":"alice","password":"wrong horse battery"}' http://127.0.0.1:8080/login
+TOKEN=$(curl --fail --silent -H 'content-type: application/json' -d '{"username":"ALICE","password":"correct horse battery"}' http://127.0.0.1:8080/login | grep -o '"token":"[^"]*"' | cut -d '"' -f 4)
+curl --fail --silent -H "authorization: Bearer $TOKEN" http://127.0.0.1:8080/me
+```
+
+预期输出，依次是注册成功、只差大小写的重复用户名、过短的密码、错误密码，最后用正确密码登录后读到规整成小写的用户名：
+
+```text output
+200
+409
+422
+401
+alice
+```
+
+用户名去掉首尾空白后按小写存储与比较，为空、超过 191 个字符或含控制字符时 422 `username_invalid`。密码至少 12 个字符（`MIN_PASSWORD_CHARS`），过短 422 `password_too_short`。
+
+登录的用户名不存在、密码错误与账户停用都返回 401 `invalid_credentials`。同一用户名的尝试另按 `LOGIN_QUOTA` 计数，每分钟补 5 次、最多连续 5 次，超出 429 `rate_limited`，登录成功清零，与 `security.toml` 按来源的分档叠加。
+
+用户忘记密码或丢了验证器时，运维用 `./app auth user password <username>` 与 `./app auth totp reset <username>` 恢复，见 [运维命令](09-commands.md#内建命令)；测试里造账户与改密、TOTP 的其余细节见 [auth README 的 SeaORM 账户表](../../plugins/auth/README.md#seaorm-账户表)。
 
 ## 参考
 

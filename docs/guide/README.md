@@ -49,7 +49,7 @@
 | 按具体对象授权，例如只有作者能改文章 | [认证的对象级授权](13-auth.md#对象级授权)，结论与状态码见 [认证合同的对象级授权](../AUTH.md#对象级授权)；可运行的版本是 full-backend 的 `GET /reports/{id}` |
 | 调用第三方 HTTP API，按上游结局重试，测试里替换上游 | [JSON API 的调用第三方 HTTP API](19-api.md#调用第三方-http-api)，失败分类与 `HttpFake` 见 [http-client README](../../plugins/http-client/README.md)；可运行的版本是 full-backend 的 `GET /rates/usd` |
 | 给 JSON 接口生成 OpenAPI 文档与 API 参考页（Laravel 的 Scramble、L5-Swagger） | [JSON API 的 OpenAPI 文档](19-api.md#openapi-文档)：handler 上写 `#[utoipa::path]`，路由表写 `router.api(routes!(..))`；配置键与安全方案见 [openapi README](../../plugins/openapi/README.md)；可运行的版本是 full-backend 的 `/openapi.json` |
-| 不用 Fly 的 JSON 后端要用户表、注册、登录与两步验证（Laravel Fortify、Loco 的 `/api/auth`） | [JSON API 的用户账户与登录](19-api.md#用户账户与登录)：`AuthPlugin::new().with_accounts()` 建表并发布 `SeaOrmAccounts`；改密、停用与 TOTP 管理见 [auth README 的 SeaORM 账户表](../../plugins/auth/README.md#seaorm-账户表) |
+| 不用 Fly 的 JSON 后端要用户表、注册、登录与两步验证（Laravel Fortify、Loco 的 `/api/auth`） | [JSON API 的用户账户与登录](19-api.md#用户账户与登录)：`AuthPlugin::new().with_accounts()` 建表，handler 用 `ctx.accounts()?` 注册、登录与改密；停用、运维命令与 TOTP 管理的细节见 [auth README 的 SeaORM 账户表](../../plugins/auth/README.md#seaorm-账户表) |
 | 接收 Stripe、GitHub、Standard Webhooks 等第三方的 webhook 回调并验签 | [签名与 webhook 的接收 webhook](18-signing-webhooks.md#接收-webhook)，签名格式与时间窗见 [SPEC 的加密与签名](../SPEC.md#加密与签名) |
 | 多个租户共用一张表，按登录身份的租户隔离读写 | [关系数据库的按租户隔离数据](16-database.md#按租户隔离数据) 与 [SeaORM plugin 的多租户作用域](../../plugins/seaorm/README.md#多租户作用域) |
 | 两个人同时编辑同一条记录时后提交的不覆盖先提交的，连第二个数据库，死锁与序列化冲突时自动重放整个事务 | [关系数据库的事务、第二个数据库与乐观锁](16-database.md#事务第二个数据库与乐观锁) |

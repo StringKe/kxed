@@ -11,6 +11,8 @@ mod page;
 mod process;
 mod route;
 mod row;
+#[cfg(unix)]
+mod secret_input;
 mod stat;
 #[cfg(test)]
 mod tests;
@@ -34,6 +36,8 @@ pub use page::{assert_page_limits, empty_page, page_of, MAX_PAGE_LIMIT, MAX_RUN_
 pub use process::{offline_state, CommandProcess};
 pub use route::{RouteInfo, RouteKind};
 pub use row::IntoRow;
+#[cfg(unix)]
+pub use secret_input::{prompt_password, prompt_secret};
 pub use stat::{StatFn, StatSections};
 
 use crate::handler::AppErr;

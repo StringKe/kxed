@@ -114,6 +114,8 @@ pub mod command {
         CommandProcess, IntoRow, Output, Record, Table, MAX_PAGE_LIMIT, MAX_RUN_ROWS, PAGE_LIMIT,
         USAGE_CODE,
     };
+    #[cfg(unix)]
+    pub use kxed_core::command::{prompt_password, prompt_secret};
 }
 pub use kxed_core::command_group;
 

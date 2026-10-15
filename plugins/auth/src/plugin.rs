@@ -161,6 +161,8 @@ impl Plugin for AuthPlugin {
                 "AuthPlugin::with_database requires SeaOrmPlugin: register SeaOrmPlugin and set database.url; through kxed this needs any `seaorm-*` feature, because `auth-sqlite`, `auth-postgres` and `auth-mysql` alone do not export kxed::plugins::seaorm",
             ));
         }
+        #[cfg(feature = "storage-sql")]
+        crate::accounts::require_app_key(&self.default, probe)?;
         let config = probe.config::<AuthConfig>()?;
         let declared = self.declared(&config)?;
         if !self.uses_sessions() {

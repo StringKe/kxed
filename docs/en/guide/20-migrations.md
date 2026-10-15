@@ -220,6 +220,22 @@ Write demo and development data as a `Seeder`: implement `async fn run(seed: &Se
 
 `db seed` does not check whether it already ran, so a second run writes two more notes. A seeder that must be safe to rerun looks rows up by a unique key before writing; the rules are in [Seeder of the SeaORM plugin](../../../plugins/seaorm/README.md#seeder).
 
+The `AuthPlugin::with_accounts()` accounts table `kxed_users` carries the `kxed_` prefix, so `migrate fresh` keeps it, and rerunning a seeder that registers accounts with `fresh --seed` gets 409 `username_taken`. Accounts are written through `ctx.accounts()?`, outside the `seed.db()` transaction; look the username up first and register only when it is missing:
+
+```rust
+pub(crate) struct AdminSeeder;
+
+impl Seeder for AdminSeeder {
+    async fn run(seed: &Seed<'_>) -> Result<(), AppErr> {
+        let accounts = seed.ctx().accounts()?;
+        if accounts.find_by_username("admin").await?.is_none() {
+            accounts.register("admin", SecretString::from("change this demo password")).await?;
+        }
+        Ok(())
+    }
+}
+```
+
 ## Test data
 
 Tests use the `testing` feature of `kxed`: `factory::<NoteFactory>().count(20).create(&db)` builds rows from `Factory::definition(n)`, where `n` is a sequence number that does not repeat within the process. An in-memory SQLite database is already new for every test; on PostgreSQL and MySQL `TestDatabase::create(&admin_url)` creates one database per test, you pass `database.url()` to the app under test as `database.url`, and dropping the value drops the database. Details are in [test data of the SeaORM plugin](../../../plugins/seaorm/README.md#测试数据).

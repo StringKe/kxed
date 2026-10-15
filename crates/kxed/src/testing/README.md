@@ -39,11 +39,19 @@ app.post_json("/orders", &json!({ "name": "lamp" }))
 | 构造 | 认证方式 | 需要的 feature |
 | --- | --- | --- |
 | `app.acting_as(principal).await` | 在默认 guard 上签发真实 token | `auth` |
-| `app.acting_as_on(guard, principal).await` | 在指定 guard 上签发真实 token | `auth` |
-| `app.with_token(token)` | 每个请求带 `Authorization: Bearer <token>` | 无 |
+| `app.acting_as_on(guard, principal).await` | 在指定 guard 上签发真实 token | `auth` || `app.with_token(token)` | 每个请求带 `Authorization: Bearer <token>` | 无 |
 | `app.session_client()` | 保存响应设置的 cookie，每个请求带同源 `Origin` | 无 |
 
 `acting_as` 经 `AuthSessions::issue_token` 签发，撤销、账户停用与过期对它照常生效。账户 validator 拒绝、没有注册 `AuthPlugin` 或默认 guard 没有认证记录存储时 panic；要断言签发被拒，直接调用 `AuthSessions::issue_token`。`AuthPrincipal` 的 subject 要能按 `audit.actor_id_type` 解析，缺省类型下写数字，例如 `AuthPrincipal::new("7")`。
+
+用 `AuthPlugin::new().with_accounts()` 的应用，账户表只认带安全戳的 principal，`AuthPrincipal::new("7")` 签发时被拒并 panic。先用 `app.create_account(username, password).await` 在账户表里注册一个账户（需要 `auth` 加任一 `seaorm-*` feature），它返回带安全戳的 principal：
+
+<!-- 不编译：片段依赖测试里启动的、注册了 with_accounts() 的 app -->
+```rust,ignore
+let alice = app.create_account("alice", "correct horse battery").await;
+let user = app.acting_as(alice).await;
+user.get("/me").await.assert_status(200);
+```
 
 `session_client` 每次调用都新建一个 cookie 存储，两个会话客户端互不共享登录状态。它给每个请求补上本应用的 `Origin`，注册了 SecurityPlugin 时带 cookie 的写请求因此通过同源检查。session cookie 缺省带 `Secure`，回环地址按安全来源处理，cookie 照常回传。
 
