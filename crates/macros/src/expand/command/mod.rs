@@ -159,8 +159,10 @@ fn parser(index: usize, arg: &Arg<'_>, private: &TokenStream2) -> Option<TokenSt
         return None;
     };
     let (parse, check) = (parse_ident(index), check_ident(index));
+    // 变量名取 call-site span：字段类型经 macro_rules 转发时，按类型 span 生成的局部名与函数参数不在同一卫生上下文。
+    let value = format_ident!("__kxed_value");
     let parsed = quote_spanned! {ty.span()=>
-        <#ty as #private::command::CommandArg>::parse_arg(__kxed_value)?
+        <#ty as #private::command::CommandArg>::parse_arg(#value)?
     };
     let in_range = arg.range.as_ref().map(|range| {
         let (expr, text) = (&range.expr, &range.text);

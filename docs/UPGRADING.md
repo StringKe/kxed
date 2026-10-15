@@ -13,7 +13,7 @@
 | 依赖与 feature | [dependency-patches](#dependency-patches)、[fly-sqlx-patch-marker](#fly-sqlx-patch-marker)、[feature-names](#feature-names)、[seaorm-feature-auth-storage](#seaorm-feature-auth-storage) |
 | 本次结构重构（先读） | [facade-paths](#facade-paths)、[context-access](#context-access)、[failure-classes](#failure-classes)、[payload-codec](#payload-codec)、[declaration-names](#declaration-names)、[dev-storage-rebuild](#dev-storage-rebuild)、[app-entry](#app-entry)、[config-section-derive](#config-section-derive) |
 | 运维命令 | [commands](#commands)、[seaorm-command-process](#seaorm-command-process)、[method-route](#method-route)、[command-output](#command-output)、[command-exit](#command-exit)、[task-commands-storage](#task-commands-storage)、[command-non-exhaustive](#command-non-exhaustive)、[dead-letter-commands-bounded](#dead-letter-commands-bounded)、[command-process-refusals](#command-process-refusals)、[command-process-local-database](#command-process-local-database)、[command-check](#command-check)、[command-target](#command-target)、[command-target-write-back](#command-target-write-back)、[serve-global-options](#serve-global-options)、[command-run-context-by-reference](#command-run-context-by-reference)、[plugin-configuration-exit-78](#plugin-configuration-exit-78)、[migrate-down-rollback-error](#migrate-down-rollback-error)、[search-dead-retry-bounded](#search-dead-retry-bounded)、[migrate-command-refusals](#migrate-command-refusals)、[command-paging-convention](#command-paging-convention)、[plugin-preflight-before-build](#plugin-preflight-before-build)、[undispatched-command-exit](#undispatched-command-exit)、[command-registration-codes](#command-registration-codes)、[command-relative-sqlite](#command-relative-sqlite)、[auth-prune-limit](#auth-prune-limit)、[maintenance-scope](#maintenance-scope)、[maintenance-business-database](#maintenance-business-database)；已并入 command-paging-convention 的 [cron-list-paged](#cron-list-paged)、[search-dead-list-paged](#search-dead-list-paged)、[task-paging-next](#task-paging-next)；已并入 plugin-preflight-before-build 的 [preflight-without-config-repository](#preflight-without-config-repository)；已并入 commands 的 [config-check-value](#config-check-value) |
-| 配置、进程内实现与部署 | [auth-jwt-secret](#auth-jwt-secret)、[task-queues-default](#task-queues-default)、[config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[config-check-plugin-graph](#config-check-plugin-graph)、[config-check-identities](#config-check-identities)、[durable-identity](#durable-identity)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[object-store-process-local](#object-store-process-local)、[trusted-proxy](#trusted-proxy)、[client-ip-source](#client-ip-source)、[forwarded-header-order](#forwarded-header-order)、[real-ip-inside-cidrs](#real-ip-inside-cidrs)、[second-factor-process-local](#second-factor-process-local)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label)、[proxy-exempt-sources](#proxy-exempt-sources)、[full-backend-local-loopback](#full-backend-local-loopback)、[runtime-shutdown-grace](#runtime-shutdown-grace)、[uses-config](#uses-config)、[deploy-template](#deploy-template)、[deploy-template-security](#deploy-template-security)、[implicit-environment-overlay](#implicit-environment-overlay)、[declared-names-report](#declared-names-report)、[seaorm-from-connection-identity](#seaorm-from-connection-identity)、[logging-layer](#logging-layer)、[app-namespace](#app-namespace)、[database-config-non-exhaustive](#database-config-non-exhaustive)、[compose-app-key](#compose-app-key)；已并入 deploy-template-security 的 [deploy-template-allow-without-security](#deploy-template-allow-without-security)；已并入 implicit-environment-overlay 的 [implicit-environment-release](#implicit-environment-release) |
+| 配置、进程内实现与部署 | [auth-jwt-secret](#auth-jwt-secret)、[task-queues-default](#task-queues-default)、[config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[config-check-plugin-graph](#config-check-plugin-graph)、[config-check-identities](#config-check-identities)、[durable-identity](#durable-identity)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[object-store-process-local](#object-store-process-local)、[trusted-proxy](#trusted-proxy)、[client-ip-source](#client-ip-source)、[forwarded-header-order](#forwarded-header-order)、[real-ip-inside-cidrs](#real-ip-inside-cidrs)、[second-factor-process-local](#second-factor-process-local)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label)、[proxy-exempt-sources](#proxy-exempt-sources)、[full-backend-local-loopback](#full-backend-local-loopback)、[runtime-shutdown-grace](#runtime-shutdown-grace)、[uses-config](#uses-config)、[deploy-template](#deploy-template)、[deploy-template-security](#deploy-template-security)、[implicit-environment-overlay](#implicit-environment-overlay)、[declared-names-report](#declared-names-report)、[seaorm-from-connection-identity](#seaorm-from-connection-identity)、[seaorm-server-identity](#seaorm-server-identity)、[logging-layer](#logging-layer)、[app-namespace](#app-namespace)、[database-config-non-exhaustive](#database-config-non-exhaustive)、[compose-app-key](#compose-app-key)；已并入 deploy-template-security 的 [deploy-template-allow-without-security](#deploy-template-allow-without-security)；已并入 implicit-environment-overlay 的 [implicit-environment-release](#implicit-environment-release) |
 | HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection)、[state-extractor](#state-extractor)、[http-route-conflict](#http-route-conflict)、[http-extractors](#http-extractors)、[multipart-extractor](#multipart-extractor)、[multipart-next-file](#multipart-next-file)、[idempotency-key-scope](#idempotency-key-scope)、[prelude-form](#prelude-form)、[router-layer](#router-layer)、[outbound-receive-redirect](#outbound-receive-redirect)、[app-cookie-expiry](#app-cookie-expiry)、[channels-revalidation](#channels-revalidation)、[openapi-routes-one-path](#openapi-routes-one-path)、[openapi-route-docs](#openapi-route-docs)；已并入 csp 的 [csp-form-action](#csp-form-action)；已并入 idempotency-key-scope 的 [idempotency-key-anonymous-scope](#idempotency-key-anonymous-scope)；已并入 router-layer 的 [route-group-layer](#route-group-layer)、[method-route-layer-all-methods](#method-route-layer-all-methods) |
 | 上下文、错误与改名 | [database-errors](#database-errors)、[session-handle](#session-handle)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[app-err-violations](#app-err-violations)、[business-failure-class](#business-failure-class)、[config-repository-config](#config-repository-config)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[non-exhaustive-error-structs](#non-exhaustive-error-structs)、[renames](#renames)、[database-log-kinds](#database-log-kinds)、[after-side-effect-failure](#after-side-effect-failure)、[testing-submissions](#testing-submissions)、[testing-requests](#testing-requests)、[app-err-not-found](#app-err-not-found)、[same-names](#same-names) |
 | 宏与 Plugin API | [task-impl-block](#task-impl-block)、[macros](#macros)、[plugin-api](#plugin-api)、[async-handlers](#async-handlers)、[duplicate-capability-composite](#duplicate-capability-composite)、[seaorm-tenant-defaults](#seaorm-tenant-defaults)、[seaorm-cursor-columns](#seaorm-cursor-columns)、[found-binding](#found-binding) |
@@ -25,7 +25,7 @@
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind)、[fabric-standalone-key](#fabric-standalone-key)、[node-stat-kind](#node-stat-kind) |
 | Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result)、[guard-access-async](#guard-access-async)、[require-identity-async](#require-identity-async)、[auth-store-async](#auth-store-async)、[session-backend-async](#session-backend-async)、[backend-explicit](#backend-explicit)、[session-database-one-way](#session-database-one-way)、[session-key-digest](#session-key-digest)、[auth-token-default-abilities](#auth-token-default-abilities)、[authz-path-methods](#authz-path-methods)、[session-cookie-app-key](#session-cookie-app-key)、[auth-remember-hash](#auth-remember-hash)、[webhook-schemes](#webhook-schemes)、[task-identity](#task-identity)、[totp-verify-last-step](#totp-verify-last-step)、[webhook-once](#webhook-once)、[webhook-scheme-registration](#webhook-scheme-registration)、[task-identity-payload-only](#task-identity-payload-only)、[second-factor-security-stamp](#second-factor-security-stamp)、[pending-login-verify](#pending-login-verify)、[object-store-list-download](#object-store-list-download)、[login-verify-and-upgrade](#login-verify-and-upgrade)、[recent-auth-confirm-password](#recent-auth-confirm-password)、[auth-accounts-handle](#auth-accounts-handle)、[auth-accounts-login-source](#auth-accounts-login-source)、[auth-accounts-app-err](#auth-accounts-app-err)、[object-store-read-buffer-builder](#object-store-read-buffer-builder)、[auth-accounts-identity](#auth-accounts-identity)；已并入 require-identity-async 的 [ws-identity-revalidation](#ws-identity-revalidation)、[identity-revalidation-initiator](#identity-revalidation-initiator)；已并入 session-database-one-way 的 [session-backend-database](#session-backend-database) |
-| Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-upload-detected-type](#livecell-upload-detected-type)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async)、[fly-new-account-path](#fly-new-account-path)、[fly-terminal-prompt](#fly-terminal-prompt)、[livecell-forward-command-process](#livecell-forward-command-process)、[account-admin-async](#account-admin-async)、[fly-admin](#fly-admin)、[account-error-variants](#account-error-variants)、[fly-seaorm-entry](#fly-seaorm-entry)、[livecell-one-way](#livecell-one-way)、[fly-totp-app-key](#fly-totp-app-key)、[livecell-upload-token-app-key](#livecell-upload-token-app-key)、[account-admin-rekey-totp](#account-admin-rekey-totp)、[fly-account-usernames](#fly-account-usernames)、[fly-account-transaction-database](#fly-account-transaction-database)；已并入 account-admin-async 的 [account-admin-set-password](#account-admin-set-password)、[account-admin-roster](#account-admin-roster)；已并入 fly-admin 的 [fly-member-role](#fly-member-role)、[fly-admin-outcomes](#fly-admin-outcomes)、[fly-admin-name-rules](#fly-admin-name-rules)、[fly-require-admin](#fly-require-admin) |
+| Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-upload-detected-type](#livecell-upload-detected-type)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async)、[fly-new-account-path](#fly-new-account-path)、[fly-terminal-prompt](#fly-terminal-prompt)、[livecell-forward-command-process](#livecell-forward-command-process)、[account-admin-async](#account-admin-async)、[fly-admin](#fly-admin)、[account-error-variants](#account-error-variants)、[fly-seaorm-entry](#fly-seaorm-entry)、[livecell-one-way](#livecell-one-way)、[fly-totp-app-key](#fly-totp-app-key)、[livecell-upload-token-app-key](#livecell-upload-token-app-key)、[account-admin-rekey-totp](#account-admin-rekey-totp)、[fly-account-usernames](#fly-account-usernames)、[fly-account-transaction-database](#fly-account-transaction-database)、[fly-admin-delete-within](#fly-admin-delete-within)；已并入 account-admin-async 的 [account-admin-set-password](#account-admin-set-password)、[account-admin-roster](#account-admin-roster)；已并入 fly-admin 的 [fly-member-role](#fly-member-role)、[fly-admin-outcomes](#fly-admin-outcomes)、[fly-admin-name-rules](#fly-admin-name-rules)、[fly-require-admin](#fly-require-admin) |
 
 ## dependency-patches
 
@@ -5309,7 +5309,7 @@ esac
 
 引入提交：`aef5b516`（2026-10-13）
 
-`SeaOrmPlugin::from_connection(pool)` 在 ready 时比对交进来的池与按 `database.url` 新建的复查池是否连着同一个库（PostgreSQL 比 `current_database()`，MySQL 与 TiDB 比 `DATABASE()`，SQLite 比主库文件路径），不一致时以配置错误启动失败（退出码 78），错误文本是 `database: the pool given to SeaOrmPlugin::from_connection and database.url are not the same database`。以前这种配置能启动，但 readiness、`require_writable` 与 SQLite 内存库判定作用在 `database.url` 那个库上，业务库不可用时 readiness 仍是绿的。
+`SeaOrmPlugin::from_connection(pool)` 在 ready 时比对交进来的池与按 `database.url` 新建的复查池是否连着同一个库（PostgreSQL 比 `current_database()`，MySQL 与 TiDB 比 `DATABASE()`，SQLite 比主库文件路径），不一致时以配置错误启动失败（退出码 78），错误文本是 `database: the pool given to SeaOrmPlugin::from_connection and database.url are not the same database`。以前这种配置能启动，但 readiness、`require_writable` 与 SQLite 内存库判定作用在 `database.url` 那个库上，业务库不可用时 readiness 仍是绿的。现行比法比较服务器与库，见 [seaorm-server-identity](#seaorm-server-identity)。
 
 ```bash
 rg -n 'from_connection' -g '*.rs'
@@ -6744,7 +6744,7 @@ Fly 账户表在 auth `with_accounts()` 账户表已有的两处合同上补齐�
 | 改动 | 迁移 |
 |---|---|
 | `AccountError` 新增 `WrongDatabase`：`delete_user_within(&txn, user)` 先比对事务所在的库（PostgreSQL 比库名与 `fly_users` 的 OID，MySQL 比 `@@server_uuid` 与当前库，TiDB 比当前库与 `TIDB_TABLE_ID`，SQLite 比主库文件，两侧都是内存 SQLite 时不比对，只有一侧取到库身份时拒绝），开在账户表以外的库上返回它、什么都不删；`FlyAdmin` 与 `fly` 命令的映射是 500 `account_transaction_wrong_database`，`ResourceError` 归为 `Failed` | 事务用 `ctx.db()?.begin_write().await?` 开在账户表所在的库上；`AccountError` 是 `#[non_exhaustive]`，`match` 已带通配分支 |
-| 新增 `FlySecondFactors::delete_user_within(&txn, user) -> Result<(), AppErr>`，错误与 `FlyAdmin` 同一份映射 | handler 里写 `ctx.require_state::<FlySecondFactors>()?.delete_user_within(&txn, user).await?` |
+| 新增 `FlySecondFactors::delete_user_within(&txn, user) -> Result<(), AppErr>`，错误与 `FlyAdmin` 同一份映射；它已移到 `FlyAdmin`，见 [fly-admin-delete-within](#fly-admin-delete-within) | handler 里写 `ctx.require_state::<FlyAccounts>()?.require_admin()?.delete_user_within(&txn, user).await?` |
 | `SeaOrmAccountService::new` 改为 `async`，构造时查一次账户表所在库的身份，库不可达返回 `Unavailable`：比对时不再从池里另取连接，事务占着内存 SQLite 唯一的连接或池已占满时不会等到取连接超时 | 构造处加 `.await` |
 | `FlyAdmin` 与 `fly` 命令的 code：`fly_username_taken` 改为 `username_taken`，`fly_password_rejected` 改为 `password_too_short`，与 auth 同码；`USERNAME_TAKEN_CODE` 的值随之改变。只有 Fly 有的失败保留 `fly_` 前缀，`fly_invalid_name`、`fly_role_differs` 与 `fly_tenant_name_differs` 不变 | 按 `USERNAME_TAKEN_CODE` 比较的代码不用改；按字面量匹配 `--json` 输出的脚本改用新 code |
 
@@ -6756,24 +6756,24 @@ rg -n 'fly_username_taken|fly_password_rejected|delete_user_within|SeaOrmAccount
 
 ```rust
 let txn = ctx.db()?.begin_write().await?;
-let factors = ctx.require_state::<FlySecondFactors>()?;
-factors.delete_user_within(&txn, user).await?;
+ctx.require_state::<FlyAccounts>()?.require_admin()?.delete_user_within(&txn, user).await?;
 txn.commit().await?;
 ```
 
 ## command-target-write-back
 
-引入提交：`173f2b36`（2026-10-15）
+引入提交：`173f2b36`（2026-10-15）、Unreleased
 
-`Command::target` 的接收者由 `&self` 改为 `&mut self`。原来破坏性命令在 `target` 里按用户名解析出账户 id 写进确认提示，`run` 再按用户名解析一次：提示停留期间账户被删、同名账户重新注册时，回车后改的是另一行。现在 `target` 把解析到的 id 写回自己的参数，`run` 按它执行；`auth user`、`auth totp reset`、`fly user` 与 `fly totp` 的破坏性命令都这样做，按名字只解析一次，原来与 `target` 重复的 `check` 一并删掉。
+`Command::target` 的接收者由 `&self` 改为 `&mut self`。原来破坏性命令在 `target` 里按用户名解析出账户 id 写进确认提示，`run` 再按用户名解析一次：提示停留期间账户被删、同名账户重新注册时，回车后改的是另一行。现在 `target` 把解析到的 id 写回自己的参数，`run` 按它执行；`auth user`、`auth totp reset`、`fly user`、`fly member remove` 与 `fly totp` 的破坏性命令都这样做，按名字只解析一次，原来与 `target` 重复的 `check` 一并删掉。
 
 | 改动 | 迁移 |
 |---|---|
 | `fn target(&mut self, ctx: &AppCtx)` | 实现了 `target` 的命令把 `&self` 改成 `&mut self`；解析结果要带到 `run` 时写回参数字段 |
 | `ErasedCommand::target` 与 `CommandDecl::target` 的函数指针收 `&mut (dyn Any + Send + Sync)` | 手写 `CommandDecl` 时照旧写 `target: ERASED.target`，不用改 |
+| `fly member` 四条命令改为租户在前：`fly member add <tenant> <username> <role>`、`role <tenant> <username> <role>`、`remove <tenant> <username>`、`show <tenant> <username>`；`fly member remove` 的用户名可以换成 `--id <ID>`，解析到的 id 写回 `--id`。可选的用户名之后不能再跟必填的租户，所以租户挪到前面，四条命令保持同一顺序 | 脚本与运维手册里的 `fly member` 命令交换用户名与租户两个参数；`fly member add` 角色不同时报错里给出的 `fly member role` 命令已是新顺序 |
 
 ```bash
-rg -n 'fn target\(&self, ctx: &AppCtx\)' -g '*.rs'
+rg -n 'fn target\(&self, ctx: &AppCtx\)|fly member (add|role|remove|show)' -g '*.rs' -g '*.sh' -g '*.md'
 ```
 
 改后：
@@ -6797,3 +6797,45 @@ Task 的 `.within(&txn)`、`SqlTaskStore::admit_in` 与账户表的 `delete_with
 | MySQL 上事务开在另一台服务器的同名库时，`.within` 返回 `task_transaction_wrong_database`，`delete_within` 返回 500 `account_transaction_wrong_database`，原来放行 | 让事务与目标表用同一个连接配置；经代理把同一个连接池分到多台 MySQL 主库的部署改为固定连到主库 |
 | 调用方连接没选库（MySQL 的 `DATABASE()` 为空）或只有一侧是内存 SQLite 时同样拒绝，原来放行 | 连接串写上库名；业务库与 Task 存储同为文件库或同为内存库 |
 | 存储一侧在健康检查时多一次 `VERSION()` 查询以区分 TiDB，调用方一侧仍是一次查询 | 不用改 |
+
+## fly-admin-delete-within
+
+引入提交：Unreleased
+
+Fly 事务内删账户的 handler 入口原来挂在 `FlySecondFactors` 上：类型名指向两步登录，管理面 `FlyAdmin` 上找不到，而且只有 `FlyAccountPlugin::seaorm` 入口发布它。现在它与 `delete_user` 在同一个句柄上，`seaorm`、`database` 与 `new` 三个入口都能取；`FlySecondFactors` 只做 JSON 两步登录。
+
+| 改动 | 迁移 |
+|---|---|
+| `FlySecondFactors::delete_user_within` 删除，改为 `FlyAdmin::delete_user_within(&txn, user) -> Result<(), AppErr>`（`fly-database` feature），错误映射不变；账户 service 不是 `SeaOrmAccountService` 时返回 422 | handler 里写 `ctx.require_state::<FlyAccounts>()?.require_admin()?.delete_user_within(&txn, user).await?` |
+| `AccountAdminRef` 新增 `downcast_ref::<T>()`，宿主据此取回具体的 service | 不用改 |
+
+```bash
+rg -n 'FlySecondFactors' -g '*.rs'
+```
+
+改前：
+
+```rust
+ctx.require_state::<FlySecondFactors>()?.delete_user_within(&txn, user).await?;
+```
+
+改后：
+
+```rust
+ctx.require_state::<FlyAccounts>()?.require_admin()?.delete_user_within(&txn, user).await?;
+```
+
+## seaorm-server-identity
+
+引入提交：Unreleased
+
+`SeaOrmPlugin` 在 ready 时比对业务池与按 `database.url` 新建的复查池，原来 PostgreSQL、MySQL 与 TiDB 只比库名，另一台服务器上的同名库会通过，健康探测与 `require_writable` 随之作用在另一台服务器上。现在比较服务器与库，MySQL 的取法与 Task 的 `.within` 相同，都是 `@@server_uuid` 与库名。
+
+| 改动 | 迁移 |
+|---|---|
+| PostgreSQL 比库名与 `pg_control_system()` 的 `system_identifier`，MySQL 比 `@@server_uuid` 与库名；连着另一台服务器的同名库时启动以配置错误失败（退出码 78） | 让交给 `from_connection` 的池与 `database.url` 指向同一台服务器；PostgreSQL 的连接角色要能执行 `pg_control_system()`（缺省对所有角色开放），被收回权限时 ready 报 `database identity check failed` |
+| TiDB 的 `server_uuid` 是固定全零值，库级比对找不到集群内唯一的值，仍只比库名 | 不用改 |
+
+```bash
+rg -n 'from_connection' -g '*.rs'
+```

@@ -1,11 +1,9 @@
 //! Fly 账户表接 JSON 两步登录：`ctx.two_factor_login()?` 的 `verify` 直接收 `FlySecondFactors`，
 //! 应用不必为 `fly_users` 自己实现 `SecondFactorAccounts`。
 
-use kxed_core::AppErr;
 use kxed_livecell_fly::account::AccountError;
 use kxed_livecell_fly::seaorm::SeaOrmAccountService;
 use kxed_plugin_auth::{AuthError, SecondFactorAccounts, StoredTotp, TotpSecret, UnavailableCause};
-use kxed_plugin_seaorm::sea_orm::DatabaseTransaction;
 
 /// `FlyAccountPlugin::seaorm` 在 start 时发布到 AppState；自己构造 service 的应用用 [`FlySecondFactors::new`] 包一份同库的
 /// `SeaOrmAccountService`。密码一步按 `AccountLogin` 两支签发 token 或给出 challenge，租户经 `with_tenant` 进 token，签发时核对成员资格：
@@ -65,18 +63,6 @@ impl FlySecondFactors {
     /// 密码那一步用它的 `AccountService::login`，限流与网页登录共用同一组库内计数。
     pub fn service(&self) -> &SeaOrmAccountService {
         &self.0
-    }
-
-    /// 在应用自己的事务里删账户，与业务行的删除一起提交或回滚，错误与 [`crate::FlyAdmin`] 同一组状态码与 code。
-    pub async fn delete_user_within(
-        &self,
-        txn: &DatabaseTransaction,
-        user: i64,
-    ) -> Result<(), AppErr> {
-        self.0
-            .delete_user_within(txn, user)
-            .await
-            .map_err(super::account_error_of)
     }
 }
 

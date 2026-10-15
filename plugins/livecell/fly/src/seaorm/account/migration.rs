@@ -8,7 +8,6 @@ use sea_orm::{
 };
 use sea_orm_migration::async_trait::async_trait;
 use sea_orm_migration::{MigrationName, MigrationTrait, SchemaManager};
-use std::collections::hash_map::Entry;
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
@@ -164,10 +163,50 @@ fn fingerprint(folded: &str) -> u64 {
     hasher.finish()
 }
 
+/// 第一遍的冲突表：每行只留规整名的 64 位指纹与 id（约 16 字节）。指纹相同而规整名不同的行都留在同一个桶里，
+/// 后来的行逐个回表核对桶里的每一行，指纹碰撞不会挡住之后真正的重名。
+#[derive(Default)]
+struct Seen(HashMap<u64, Vec<i64>>);
+
+impl Seen {
+    /// 桶里有规整名相同的行时返回它的 id 与原写法，否则登记这一行；`original` 按 id 回表取原写法。
+    async fn admit<F, Fut>(
+        &mut self,
+        key: u64,
+        id: i64,
+        folded: &str,
+        mut original: F,
+    ) -> Result<Option<(i64, String)>, DbErr>
+    where
+        F: FnMut(i64) -> Fut,
+        Fut: std::future::Future<Output = Result<String, DbErr>>,
+    {
+        let bucket = self.0.entry(key).or_default();
+        for &other in bucket.iter() {
+            let name = original(other).await?;
+            if normalized(&name) == folded {
+                return Ok(Some((other, name)));
+            }
+        }
+        bucket.push(id);
+        Ok(None)
+    }
+}
+
+async fn username_of<C: ConnectionTrait>(db: &C, id: i64) -> Result<String, DbErr> {
+    let found = user::Entity::find_by_id(id)
+        .select_only()
+        .column(user::Column::Username)
+        .into_tuple::<String>()
+        .one(db)
+        .await?;
+    Ok(found.unwrap_or_default())
+}
+
 /// 两遍分页：第一遍查冲突，第二遍逐页改写。两个旧用户名规整后相同（例如 PostgreSQL 上的 `Alice` 与 `alice`）时，在改写任何一行之前失败，
-/// 报错写出两行的 id 与原写法，运维按 id 删掉或改名其中一行后重跑。第一遍每行只留规整名的 64 位指纹与 id（约 16 字节），指纹相同时回表核对。
+/// 报错写出两行的 id 与原写法，运维按 id 删掉或改名其中一行后重跑。
 async fn normalize_rows<C: ConnectionTrait>(db: &C) -> Result<(), DbErr> {
-    let mut seen: HashMap<u64, i64> = HashMap::new();
+    let mut seen = Seen::default();
     let mut after = i64::MIN;
     loop {
         let rows = page(db, after).await?;
@@ -176,24 +215,11 @@ async fn normalize_rows<C: ConnectionTrait>(db: &C) -> Result<(), DbErr> {
         };
         for (id, username) in rows {
             let folded = normalized(&username);
-            match seen.entry(fingerprint(&folded)) {
-                Entry::Vacant(slot) => {
-                    slot.insert(id);
-                }
-                Entry::Occupied(slot) => {
-                    let other = *slot.get();
-                    let original = user::Entity::find_by_id(other)
-                        .select_only()
-                        .column(user::Column::Username)
-                        .into_tuple::<String>()
-                        .one(db)
-                        .await?
-                        .unwrap_or_default();
-                    if normalized(&original) == folded {
-                        let message = collision(other, &original, id, &username, &folded);
-                        return Err(DbErr::Custom(message));
-                    }
-                }
+            let key = fingerprint(&folded);
+            let found = seen.admit(key, id, &folded, |other| username_of(db, other));
+            if let Some((other, original)) = found.await? {
+                let message = collision(other, &original, id, &username, &folded);
+                return Err(DbErr::Custom(message));
             }
         }
         after = last;
@@ -226,4 +252,25 @@ fn collision(first: i64, first_name: &str, second: i64, second_name: &str, folde
          keep one of them: delete the other with `fly user delete --id <ID>`, or rename it with \
          UPDATE fly_users SET username = '<new name>' WHERE id = <ID>, then run the migration again"
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{normalized, Seen};
+    use std::collections::HashMap;
+
+    /// 让三行的指纹全部相同：`bob` 与 `alice` 只是指纹碰撞，第三行 `Alice` 仍要与第二行 `alice` 比出重名。
+    #[tokio::test]
+    async fn a_fingerprint_collision_does_not_hide_a_later_duplicate() {
+        let rows = [(1, "bob"), (2, "alice"), (3, "Alice")];
+        let names: HashMap<i64, &str> = rows.into_iter().collect();
+        let mut seen = Seen::default();
+        let mut found = Vec::new();
+        for (id, username) in rows {
+            let folded = normalized(username);
+            let original = |other: i64| std::future::ready(Ok(names[&other].to_owned()));
+            found.push(seen.admit(0, id, &folded, original).await.unwrap());
+        }
+        assert_eq!(found, [None, None, Some((2, "alice".to_owned()))]);
+    }
 }

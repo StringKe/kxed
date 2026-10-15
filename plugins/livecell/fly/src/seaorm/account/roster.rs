@@ -8,7 +8,7 @@ use crate::account::{AccountError, AccountRecord};
 use sea_orm::sea_query::Expr;
 use sea_orm::{
     ColumnTrait, ConnectionTrait, DatabaseTransaction, DbBackend, DbErr, EntityTrait, QueryFilter,
-    QueryOrder, QuerySelect, SqlErr, Statement, TransactionTrait,
+    QueryOrder, QuerySelect, SqlErr, Statement, TransactionTrait, Value,
 };
 
 fn record(row: user::Model) -> AccountRecord {
@@ -98,7 +98,10 @@ impl SeaOrmAccountService {
     async fn same_database(&self, txn: &DatabaseTransaction) -> Result<(), AccountError> {
         if txn.get_database_backend() == self.db.get_database_backend() {
             let table = self.table_identity().await?;
-            let caller = identity(txn).await.map_err(unavailable)?;
+            let tidb = table
+                .as_deref()
+                .is_some_and(|table| table.starts_with(TIDB));
+            let caller = caller_identity(txn, tidb).await.map_err(unavailable)?;
             let same = match (table, caller) {
                 (Some(table), Some(caller)) => table == caller,
                 (None, None) => txn.get_database_backend() == DbBackend::Sqlite,
@@ -117,7 +120,7 @@ impl SeaOrmAccountService {
         if let Some(known) = self.table.get() {
             return Ok(known.clone());
         }
-        let found = identity(&self.db).await.map_err(unavailable)?;
+        let found = identity_of(&self.db).await.map_err(unavailable)?;
         let settled = match self.db.get_database_backend() {
             DbBackend::Postgres => found.as_deref().is_some_and(|found| !found.ends_with('/')),
             DbBackend::MySql => found.is_some(),
@@ -130,28 +133,43 @@ impl SeaOrmAccountService {
     }
 }
 
-/// `fly_users` 的身份，与 auth 账户表的 `kxed_core::database::table_identity` 比法相同：PostgreSQL 取库名与表 OID，MySQL 取 `@@server_uuid`
-/// 与当前库，TiDB 的 `server_uuid` 是固定全零值，改取库名与 `TIDB_TABLE_ID`；SQLite 取主库文件。内存 SQLite 与没选库的连接返回 `None`。
-async fn identity<C: ConnectionTrait>(db: &C) -> Result<Option<String>, DbErr> {
+const TABLE: &str = "fly_users";
+const TIDB: &str = "tidb:";
+// 复制自 kxed-core 的 `table_identity`（Fly 不依赖 kxed-core），两侧用例逐字核对 core 同目录的 `table_identity.txt`。
+const POSTGRES_TABLE: &str = "SELECT concat(current_database(), '/', to_regclass($1)::oid)";
+const TIDB_TABLE: &str = "SELECT CAST(CONCAT('tidb:', DATABASE(), '/', TIDB_TABLE_ID) AS CHAR) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?";
+const MYSQL_TABLE: &str = "SELECT CAST(CONCAT('mysql:', @@server_uuid, '/', DATABASE()) AS CHAR)";
+const SQLITE_FILE: &str = "SELECT file FROM pragma_database_list WHERE name = 'main'";
+const VERSION: &str = "SELECT CAST(VERSION() AS CHAR)";
+
+/// `fly_users` 的身份，与 auth 账户表、Task `.within` 同一比法：PostgreSQL 取库名与表 OID，MySQL 取 `@@server_uuid` 与当前库，
+/// TiDB 的 `server_uuid` 是固定全零值，改取库名与 `TIDB_TABLE_ID`；SQLite 取主库文件。内存 SQLite 与没选库的连接返回 `None`。
+async fn identity_of<C: ConnectionTrait>(db: &C) -> Result<Option<String>, DbErr> {
+    if db.get_database_backend() != DbBackend::MySql {
+        return caller_identity(db, false).await;
+    }
+    let version = first_text(db, Statement::from_string(DbBackend::MySql, VERSION)).await?;
+    let tidb = version.is_some_and(|version| version.contains("TiDB"));
+    caller_identity(db, tidb).await
+}
+
+/// 调用方一侧按已缓存身份的 `tidb:` 前缀选查询，只发一条。
+async fn caller_identity<C: ConnectionTrait>(db: &C, tidb: bool) -> Result<Option<String>, DbErr> {
     let backend = db.get_database_backend();
-    let sql = match backend {
-        DbBackend::Postgres => {
-            "SELECT concat(current_database(), '/', to_regclass('fly_users')::oid)"
-        }
-        DbBackend::MySql if is_tidb(db).await? => "SELECT CAST(CONCAT('tidb:', DATABASE(), '/', TIDB_TABLE_ID) AS CHAR) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'fly_users'",
-        DbBackend::MySql => "SELECT CAST(CONCAT('mysql:', @@server_uuid, '/', DATABASE()) AS CHAR)",
-        _ => "SELECT file FROM pragma_database_list WHERE name = 'main'",
+    let table = [Value::from(TABLE)];
+    let statement = match backend {
+        DbBackend::Postgres => Statement::from_sql_and_values(backend, POSTGRES_TABLE, table),
+        DbBackend::MySql if tidb => Statement::from_sql_and_values(backend, TIDB_TABLE, table),
+        DbBackend::MySql => Statement::from_string(backend, MYSQL_TABLE),
+        _ => Statement::from_string(backend, SQLITE_FILE),
     };
-    first_text(db, sql).await
+    first_text(db, statement).await
 }
 
-async fn is_tidb<C: ConnectionTrait>(db: &C) -> Result<bool, DbErr> {
-    let version = first_text(db, "SELECT CAST(VERSION() AS CHAR)").await?;
-    Ok(version.is_some_and(|version| version.contains("TiDB")))
-}
-
-async fn first_text<C: ConnectionTrait>(db: &C, sql: &str) -> Result<Option<String>, DbErr> {
-    let statement = Statement::from_string(db.get_database_backend(), sql);
+async fn first_text<C: ConnectionTrait>(
+    db: &C,
+    statement: Statement,
+) -> Result<Option<String>, DbErr> {
     let identity = match db.query_one_raw(statement).await? {
         Some(row) => row.try_get_by_index::<Option<String>>(0)?,
         None => None,
@@ -194,5 +212,30 @@ fn referenced_or_unavailable(error: DbErr) -> AccountError {
         AccountError::Referenced
     } else {
         unavailable(error)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{MYSQL_TABLE, POSTGRES_TABLE, SQLITE_FILE, TIDB_TABLE, VERSION};
+
+    /// 与 kxed-core `table_identity` 的用例核对同一份清单：core 改了比法而这里没跟上时，这条用例失败。
+    #[test]
+    fn the_identity_queries_match_the_core_list() {
+        let list = include_str!(
+            "../../../../../../crates/core/src/handler/error/database/table_identity.txt"
+        );
+        let listed: Vec<(&str, &str)> = list
+            .lines()
+            .map(|line| line.split_once(' ').expect("`<name> <sql>`"))
+            .collect();
+        let used = [
+            ("postgres", POSTGRES_TABLE),
+            ("tidb", TIDB_TABLE),
+            ("mysql", MYSQL_TABLE),
+            ("sqlite", SQLITE_FILE),
+            ("version", VERSION),
+        ];
+        assert_eq!(listed, used);
     }
 }

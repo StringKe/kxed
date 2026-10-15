@@ -35,7 +35,7 @@ fn a_tenant_an_account_and_its_membership_are_created_from_the_command_line() {
     refused(&run(&["fly", "user", "create", "e\trin"], ""), 1, "control");
 
     let member = |verb: &'static str, tenant: &'static str, role: &'static str| {
-        run(&["fly", "member", verb, "erin", tenant, role, "--json"], "")
+        run(&["fly", "member", verb, tenant, "erin", role, "--json"], "")
     };
     let added = json(&member("add", "initech", "admin"));
     assert_eq!(added["user"], erin["user"], "{added}");
@@ -44,9 +44,9 @@ fn a_tenant_an_account_and_its_membership_are_created_from_the_command_line() {
     assert_eq!(json(&member("add", "initech", "admin"))["changed"], false);
     // 已有成员保留原角色：请求别的角色不报成功，报错给出改角色的命令。
     let differs = member("add", "initech", "member");
-    refused(&differs, 1, "fly member role erin initech member");
+    refused(&differs, 1, "fly member role initech erin member");
     assert!(differs.stdout.is_empty(), "{}", text(&differs.stdout));
-    let show = ["fly", "member", "show", "erin", "initech", "--json"];
+    let show = ["fly", "member", "show", "initech", "erin", "--json"];
     assert_eq!(json(&run(&show, ""))["role"], "admin");
     let changed = json(&member("role", "initech", "member"));
     assert_eq!(changed["role"], "member", "{changed}");
@@ -57,7 +57,7 @@ fn a_tenant_an_account_and_its_membership_are_created_from_the_command_line() {
     let missing = "tenant initechh does not exist";
     refused(&member("add", "initechh", "admin"), 1, missing);
     refused(
-        &run(&["fly", "member", "add", "nobody", "initech", "admin"], ""),
+        &run(&["fly", "member", "add", "initech", "nobody", "admin"], ""),
         1,
         "nobody",
     );
@@ -69,26 +69,26 @@ fn removing_a_member_needs_force_and_an_actual_membership() {
     let directory = seeded();
     let run = |args: &[&str]| app(directory.path(), args, "");
     refused(
-        &run(&["fly", "member", "remove", "bob", "acme"]),
+        &run(&["fly", "member", "remove", "acme", "bob"]),
         64,
         "--force",
     );
-    let show = ["fly", "member", "show", "bob", "acme", "--json"];
+    let show = ["fly", "member", "show", "acme", "bob", "--json"];
     assert_eq!(json(&run(&show))["role"], "member");
 
-    for (user, tenant, message) in [
-        ("bob", "acmee", "not a member of tenant acmee"),
-        ("bob", "globex", "not a member of tenant globex"),
-        ("nobody", "acme", "user nobody does not exist"),
+    for (tenant, user, message) in [
+        ("acmee", "bob", "not a member of tenant acmee"),
+        ("globex", "bob", "not a member of tenant globex"),
+        ("acme", "nobody", "user nobody does not exist"),
     ] {
-        let missed = run(&["fly", "member", "remove", user, tenant, "--force", "--json"]);
+        let missed = run(&["fly", "member", "remove", tenant, user, "--force", "--json"]);
         refused(&missed, 1, message);
         assert!(missed.stdout.is_empty(), "{}", text(&missed.stdout));
     }
     assert_eq!(json(&run(&show))["role"], "member");
 
     let remove = [
-        "fly", "member", "remove", "bob", "acme", "--force", "--json",
+        "fly", "member", "remove", "acme", "bob", "--force", "--json",
     ];
     let removed = json(&run(&remove));
     assert_eq!(removed["removed"], true, "{removed}");

@@ -81,7 +81,9 @@ SQLite 内存库（`sqlite::memory:` 或带 `mode=memory` 的 URL）在最后一
 
 多个进程共用一个 SQLite 文件时设置 `wal`：默认的 rollback journal 下，一个停在读事务里的进程（例如被冻结）会让其他进程的写入持续 BUSY，直到超过 SQLx 的 busy timeout 报错。`wal` 不适合网络文件系统，SQLite 要求 WAL 的所有进程在同一主机上。几个进程同时首次把同一文件切到 WAL 时，锁升级直接返回 `SQLITE_BUSY` 或 `SQLITE_LOCKED`，不经过 busy handler；`DatabaseConfig::connect()` 在 `database.startup_timeout` 内重试这两类错误，`SeaOrmPlugin` 建池走同一入口。
 
-需要在 plugin 启动之前拿到连接的应用（例如先建账户 service 再组装 `App`）读 typed section 后调用 `connect()`：`repository.config::<DatabaseConfig>()?.connect().await?`，得到的连接池与 `SeaOrmPlugin` 按同一配置建出，含归还检查与语句期限。把它交给 `SeaOrmPlugin::from_connection(connection)` 注册：`start` 不再连库，直接用这个池检测方言并提供 `DatabaseConnection` state，健康探测（含复查池与 `require_writable`）和停机关池与 `SeaOrmPlugin::new()` 相同；后面照常接 `.migrate::<Migrator>(lock)`，迁移时机与 `migrate` 命令同[业务表迁移](#业务表迁移)。复查池与 SQLite 内存库判定按 `database.url` 建出，所以交进来的池必须连着同一个库：ready 时比对两边的库名（PostgreSQL 为 `current_database()`，MySQL 与 TiDB 为 `DATABASE()`，SQLite 为主库文件路径），不一致时以配置错误启动失败，错误文本不带 URL 与凭据；两个内存 SQLite 没有可比的库名，不做这项比对。不注册时这个池没有健康探测与 graceful close，由应用自己持有和关闭。
+需要在 plugin 启动之前拿到连接的应用（例如先建账户 service 再组装 `App`）读 typed section 后调用 `connect()`：`repository.config::<DatabaseConfig>()?.connect().await?`，得到的连接池与 `SeaOrmPlugin` 按同一配置建出，含归还检查与语句期限。把它交给 `SeaOrmPlugin::from_connection(connection)` 注册：`start` 不再连库，直接用这个池检测方言并提供 `DatabaseConnection` state，健康探测（含复查池与 `require_writable`）和停机关池与 `SeaOrmPlugin::new()` 相同；后面照常接 `.migrate::<Migrator>(lock)`，迁移时机与 `migrate` 命令同[业务表迁移](#业务表迁移)。
+
+复查池与 SQLite 内存库判定按 `database.url` 建出，所以交进来的池必须连着同一个库：ready 时比对两边的服务器与库（PostgreSQL 为 `current_database()` 与 `pg_control_system()` 的 `system_identifier`，MySQL 为 `@@server_uuid` 与 `DATABASE()`，SQLite 为主库文件路径；TiDB 的 `server_uuid` 是固定全零值，只比 `DATABASE()`），不一致时以配置错误启动失败，错误文本不带 URL 与凭据；两个内存 SQLite 没有可比的库名，不做这项比对。不注册时这个池没有健康探测与 graceful close，由应用自己持有和关闭。
 
 ## State 与 lifecycle
 

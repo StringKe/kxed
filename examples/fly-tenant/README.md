@@ -58,8 +58,8 @@ target/debug/kxed-fly-tenant
 ```bash
 target/debug/kxed-fly-tenant fly tenant create initech "Initech"
 target/debug/kxed-fly-tenant fly user create erin
-target/debug/kxed-fly-tenant fly member add erin initech admin
-target/debug/kxed-fly-tenant fly member role erin initech member
+target/debug/kxed-fly-tenant fly member add initech erin admin
+target/debug/kxed-fly-tenant fly member role initech erin member
 target/debug/kxed-fly-tenant fly user list
 target/debug/kxed-fly-tenant fly user password erin
 target/debug/kxed-fly-tenant fly totp reset dave

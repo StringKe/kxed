@@ -102,7 +102,7 @@ fn statuses(directory: &Path) -> Vec<String> {
 #[test]
 fn a_command_process_does_not_migrate_until_asked() {
     let directory = tempfile::tempdir().expect("tempdir");
-    let show = ["fly", "member", "show", "bob", "acme"];
+    let show = ["fly", "member", "show", "acme", "bob"];
     let unavailable = app(directory.path(), &show, "");
     assert_eq!(
         unavailable.status.code(),
@@ -201,7 +201,7 @@ fn an_account_is_disabled_and_enabled_again() {
     assert_eq!(disabled["disabled"], true, "{disabled}");
     let shown = json(&run(&["fly", "user", "show", "bob", "--json"]));
     assert_eq!(shown["disabled"], true, "{shown}");
-    let member = json(&run(&["fly", "member", "show", "bob", "acme", "--json"]));
+    let member = json(&run(&["fly", "member", "show", "acme", "bob", "--json"]));
     assert_eq!(member["role"], "member", "{member}");
 
     let enabled = json(&run(&["fly", "user", "enable", "bob", "--json"]));
@@ -229,7 +229,7 @@ fn a_deleted_account_frees_its_username() {
     assert_eq!(deleted["deleted"], true, "{deleted}");
     refused(&run(&["fly", "user", "show", "bob"], ""), 1, "bob");
     refused(
-        &run(&["fly", "member", "show", "bob", "acme"], ""),
+        &run(&["fly", "member", "show", "acme", "bob"], ""),
         1,
         "bob",
     );

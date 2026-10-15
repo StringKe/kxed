@@ -9,6 +9,8 @@ mod failures;
 mod flows;
 mod guards;
 mod lifecycle;
+#[cfg(feature = "fly-database")]
+mod member_commands;
 mod panel_access;
 mod public_paths;
 mod remember;

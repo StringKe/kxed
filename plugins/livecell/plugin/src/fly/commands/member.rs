@@ -1,4 +1,4 @@
-use super::{account_target, accounts};
+use super::{account_command, account_target, accounts, require_user};
 use crate::fly::admin::{check_names, check_tenant_id};
 use crate::fly::FlyAccountPlugin;
 use kxed_core::command::{Command, Output, Record};
@@ -21,10 +21,10 @@ fn not_a_member(username: &str, tenant: &str) -> AppErr {
     about = "Add an account to an existing tenant; an existing member keeps its role, use fly member role to change it"
 )]
 struct MemberAdd {
-    #[arg(help = "Login username")]
-    username: String,
     #[arg(help = "Tenant id")]
     tenant: String,
+    #[arg(help = "Login username")]
+    username: String,
     #[arg(help = "Member role")]
     role: String,
 }
@@ -49,7 +49,7 @@ impl Command for MemberAdd {
         if role != self.role {
             return Err(AppErr::conflict(format!(
                 "user {} is already a member of tenant {} with role {role}; nothing was changed, run `fly member role {} {} {}` to change the role",
-                self.username, self.tenant, self.username, self.tenant, self.role
+                self.username, self.tenant, self.tenant, self.username, self.role
             ))
             .with_code(ROLE_DIFFERS_CODE));
         }
@@ -70,10 +70,10 @@ impl Command for MemberAdd {
     about = "Change the role of a tenant member; the new role applies at the account's next check"
 )]
 struct MemberRole {
-    #[arg(help = "Login username")]
-    username: String,
     #[arg(help = "Tenant id")]
     tenant: String,
+    #[arg(help = "Login username")]
+    username: String,
     #[arg(help = "New member role")]
     role: String,
 }
@@ -101,45 +101,46 @@ impl Command for MemberRole {
     }
 }
 
-#[derive(Command)]
-#[command(
-    name = "fly member remove",
-    destructive,
-    plugin = FlyAccountPlugin,
-    about = "Remove an account from a tenant; its sessions under that tenant end at their next check"
-)]
-struct MemberRemove {
-    #[arg(help = "Login username")]
-    username: String,
-    #[arg(help = "Tenant id")]
-    tenant: String,
+account_command! {
+    #[command(
+        name = "fly member remove",
+        destructive,
+        plugin = FlyAccountPlugin,
+        about = "Remove an account from a tenant; its sessions under that tenant end at their next check"
+    )]
+    struct MemberRemove {
+        #[arg(help = "Tenant id")]
+        tenant: String,
+    };
 }
 
 impl Command for MemberRemove {
     /// 写错的用户名、写错的租户 id 与本来就不是成员的账户，都在确认提示之前以 404 结束。
     async fn check(&self, ctx: &AppCtx) -> Result<(), AppErr> {
+        let user = require_user(ctx, self.username.as_deref(), self.id).await?;
         let accounts = accounts(ctx)?;
-        let admin = accounts.require_admin()?;
-        let user = admin.require_user(&self.username).await?;
-        let role = admin.role(user, &self.tenant).await?;
+        let role = accounts
+            .require_admin()?
+            .role(user.id, &self.tenant)
+            .await?;
         role.map(drop)
-            .ok_or_else(|| not_a_member(&self.username, &self.tenant))
+            .ok_or_else(|| not_a_member(&user.username, &self.tenant))
     }
 
     async fn target(&mut self, ctx: &AppCtx) -> Result<Option<String>, AppErr> {
-        account_target(ctx, Some(&self.username), &mut None).await
+        account_target(ctx, self.username.as_deref(), &mut self.id).await
     }
 
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
+        let user = require_user(ctx, self.username.as_deref(), self.id).await?;
         let accounts = accounts(ctx)?;
         let admin = accounts.require_admin()?;
-        let user = admin.require_user(&self.username).await?;
         // `check` 之后成员关系可能已被另一条命令移除：没有删到行就不报 `removed`。
-        if !admin.remove_member(user, &self.tenant).await? {
-            return Err(not_a_member(&self.username, &self.tenant));
+        if !admin.remove_member(user.id, &self.tenant).await? {
+            return Err(not_a_member(&user.username, &self.tenant));
         }
         Ok(Record::new()
-            .field("user", user)
+            .field("user", user.id)
             .field("tenant", self.tenant)
             .field("removed", true)
             .into())
@@ -153,10 +154,10 @@ impl Command for MemberRemove {
     about = "Show the role of an account in a tenant"
 )]
 struct MemberShow {
-    #[arg(help = "Login username")]
-    username: String,
     #[arg(help = "Tenant id")]
     tenant: String,
+    #[arg(help = "Login username")]
+    username: String,
 }
 
 impl Command for MemberShow {

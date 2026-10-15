@@ -117,6 +117,26 @@ impl FlyAdmin<'_> {
         deleted.map_err(|error| self.failure(error))
     }
 
+    /// 在应用自己的事务里删账户，与业务行的删除一起提交或回滚，见 `SeaOrmAccountService::delete_user_within`：
+    /// 事务开在账户表以外的库上是 500 `account_transaction_wrong_database`，其余错误同 [`Self::delete_user`]；不撤销认证记录。
+    /// 账户 service 不是 `SeaOrmAccountService` 时是 422。
+    #[cfg(feature = "fly-database")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "fly-database")))]
+    pub async fn delete_user_within(
+        &self,
+        txn: &kxed_plugin_seaorm::sea_orm::DatabaseTransaction,
+        user: i64,
+    ) -> Result<(), AppErr> {
+        use kxed_livecell_fly::seaorm::SeaOrmAccountService;
+        let Some(service) = self.0.downcast_ref::<SeaOrmAccountService>() else {
+            return Err(AppErr::unprocessable(
+                "delete_user_within needs SeaOrmAccountService; the AccountService in use keeps its accounts elsewhere",
+            ));
+        };
+        let deleted = service.delete_user_within(txn, user).await;
+        deleted.map_err(|error| self.failure(error))
+    }
+
     /// 成员关系已存在时保留原角色；用 [`Self::role`] 回读生效的角色，改角色用 [`Self::set_role`]。
     pub async fn add_member(&self, user: i64, tenant: &str, role: &str) -> Result<(), AppErr> {
         let added = self.0.add_member(user, tenant, role).await;
@@ -179,7 +199,7 @@ pub(super) fn check_tenant_id(id: &str) -> Result<(), AppErr> {
     Err(account_error_of(AccountError::InvalidName))
 }
 
-/// [`FlyAdmin`]、`fly` 命令与 `FlySecondFactors::delete_user_within` 共用的 `AccountError` 到 `AppErr` 的表；`AccountError` 自己的文案面向登录页，
+/// [`FlyAdmin`] 与 `fly` 命令共用的 `AccountError` 到 `AppErr` 的表；`AccountError` 自己的文案面向登录页，
 /// 这里换成管理面的说法。密码被拒的最短长度只有 `FlyAdmin` 知道，所以它不对外公开。
 pub(crate) fn account_error_of(error: AccountError) -> AppErr {
     match error {

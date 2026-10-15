@@ -1,21 +1,22 @@
 //! `fly user` 命令经分发器的同一次序（先 `check` 再命令体）作用于 SeaORM 账户表：`--id` 与用户名选中同一个账户，确认提示写出它的 id 与存下的用户名，
 //! 删除提交后立即撤销这个 subject 的认证记录；业务表经外键引用账户时 409 `account_referenced`，账户与认证记录都不动。
+//! handler 经 `FlyAdmin::delete_user_within` 在自己的事务里删账户，错误与命令同一组状态码与 code。
 
 use crate::{FlyAccountPlugin, FlyAccounts, FlySecondFactors};
 use kxed_core::command::{command_decls, CommandDecl, Output, ParsedArgs};
-use kxed_core::testing::PluginHarness;
+use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::{AppCtx, AppErr, StatusCode};
 use kxed_livecell_fly::account::{AccountLogin, AccountService, NewAccount};
 use kxed_livecell_fly::seaorm::SeaOrmAccountService;
 use kxed_plugin_auth::{AppCtxAuth, AuthPrincipal, LoginOptions};
-use kxed_plugin_seaorm::sea_orm::ConnectionTrait;
+use kxed_plugin_seaorm::sea_orm::{ConnectionTrait, TransactionTrait};
 use kxed_plugin_seaorm::sea_orm_migration::{MigrationTrait, MigratorTrait};
 use kxed_plugin_seaorm::{AppCtxDatabase, MigrationLock, SeaOrmPlugin};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 const TOTP_KEY: &str = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
-const PASSWORD: &str = "fly-command-password";
+pub(super) const PASSWORD: &str = "fly-command-password";
 
 struct Migrator;
 
@@ -25,14 +26,14 @@ impl MigratorTrait for Migrator {
     }
 }
 
-fn decl(path: &[&str]) -> &'static CommandDecl {
+pub(super) fn decl(path: &[&str]) -> &'static CommandDecl {
     command_decls()
         .into_iter()
         .find(|decl| decl.path == path)
         .unwrap_or_else(|| panic!("{path:?} is declared"))
 }
 
-async fn run(ctx: &AppCtx, path: &[&str], args: &ParsedArgs) -> Result<Output, AppErr> {
+pub(super) async fn run(ctx: &AppCtx, path: &[&str], args: &ParsedArgs) -> Result<Output, AppErr> {
     let decl = decl(path);
     let parsed = (decl.parse)(args).unwrap();
     (decl.check)(&*parsed, ctx).await?;
@@ -47,12 +48,32 @@ async fn target(ctx: &AppCtx, path: &[&str], args: &ParsedArgs) -> Option<String
 }
 
 /// 命令拒绝进程内的内存库，用例在一个新建的临时目录里用 SQLite 文件，结束时整个目录删掉。
-fn scratch() -> PathBuf {
+pub(super) fn scratch() -> PathBuf {
     let nanos = UNIX_EPOCH.elapsed().unwrap().as_nanos();
     let name = format!("kxed-fly-commands-{}-{nanos}", std::process::id());
     let directory = std::env::temp_dir().join(name);
     std::fs::create_dir(&directory).unwrap();
     directory
+}
+
+/// 账户表在 `directory` 下的 SQLite 文件里，经 `FlyAccountPlugin::seaorm` 启动，已建好租户 `acme`。
+pub(super) async fn booted(directory: &Path) -> RunningPluginHarness {
+    let url = format!(
+        "sqlite://{}?mode=rwc",
+        directory.join("fly.sqlite").display()
+    );
+    let running = PluginHarness::new()
+        .config_override("database.url", url.as_str())
+        .config_override("fly.accounts.totp_key", TOTP_KEY)
+        .plugin(SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new("fly.tests")))
+        .plugin(FlyAccountPlugin::seaorm("/account", "/t/{tenant}/admin").unwrap())
+        .boot()
+        .await
+        .unwrap();
+    let accounts = running.require_state::<FlyAccounts>().unwrap();
+    let admin = accounts.require_admin().unwrap();
+    admin.create_tenant("acme", "Acme").await.unwrap();
+    running
 }
 
 /// 开户、加入租户并签出一个 token，返回账户 id（也是 token 的 subject）。
@@ -88,22 +109,10 @@ async fn signed_in(ctx: &AppCtx, accounts: &FlyAccounts, username: &str) -> Stri
 #[tokio::test]
 async fn deleting_an_account_revokes_its_sessions_and_a_reference_keeps_it() {
     let directory = scratch();
-    let url = format!(
-        "sqlite://{}?mode=rwc",
-        directory.join("fly.sqlite").display()
-    );
-    let mut running = PluginHarness::new()
-        .config_override("database.url", url.as_str())
-        .config_override("fly.accounts.totp_key", TOTP_KEY)
-        .plugin(SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new("fly.tests")))
-        .plugin(FlyAccountPlugin::seaorm("/account", "/t/{tenant}/admin").unwrap())
-        .boot()
-        .await
-        .unwrap();
+    let mut running = booted(&directory).await;
     let ctx = running.app().clone();
     let accounts = running.require_state::<FlyAccounts>().unwrap();
     let admin = accounts.require_admin().unwrap();
-    admin.create_tenant("acme", "Acme").await.unwrap();
     let sessions = ctx.auth_sessions().unwrap();
 
     let erin = signed_in(&ctx, &accounts, "erin").await;
@@ -146,6 +155,21 @@ async fn deleting_an_account_revokes_its_sessions_and_a_reference_keeps_it() {
     assert_eq!(referenced.code(), Some("account_referenced"));
     assert_eq!(sessions.sessions(&frank).await.unwrap().len(), 1);
     assert!(admin.find_user("frank").await.unwrap().is_some());
+
+    // handler 的写法：账户与引用它的业务行在同一个事务里删，提交后一起消失。
+    let frank: i64 = frank.parse().unwrap();
+    let published = ctx.require_state::<FlyAccounts>().unwrap();
+    let within = published.require_admin().unwrap();
+    let txn = db.begin().await.unwrap();
+    let missing = within.delete_user_within(&txn, frank + 1000).await;
+    assert_eq!(missing.unwrap_err().status(), StatusCode::NOT_FOUND);
+    let still_referenced = within.delete_user_within(&txn, frank).await.unwrap_err();
+    assert_eq!(still_referenced.code(), Some("account_referenced"));
+    let unlink = format!("DELETE FROM {table} WHERE user_id = {frank}");
+    txn.execute_unprepared(&unlink).await.unwrap();
+    within.delete_user_within(&txn, frank).await.unwrap();
+    txn.commit().await.unwrap();
+    assert_eq!(admin.find_user("frank").await.unwrap(), None);
 
     running.shutdown().await.unwrap();
     std::fs::remove_dir_all(directory).unwrap();

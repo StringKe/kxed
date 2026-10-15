@@ -1,10 +1,12 @@
 use super::{AccountAdmin, AccountError, AccountRecord, AccountTenant, NewAccount, TotpRekey};
 use kxed_livecell_sdui::ComponentFuture;
+use std::any::Any;
 
 type AdminFuture<'a, T> = ComponentFuture<'a, Result<T, AccountError>>;
 
 /// 返回 `impl Future` 的 trait 不能做成 trait object，宿主经这一层装箱持有管理面。
 trait ErasedAccountAdmin: Send + Sync {
+    fn as_any(&self) -> &dyn Any;
     fn create_tenant<'a>(&'a self, id: &'a str, name: &'a str) -> AdminFuture<'a, ()>;
     fn find_tenant<'a>(&'a self, id: &'a str) -> AdminFuture<'a, Option<AccountTenant>>;
     fn min_password_chars(&self) -> usize;
@@ -26,6 +28,10 @@ trait ErasedAccountAdmin: Send + Sync {
 }
 
 impl<A: AccountAdmin> ErasedAccountAdmin for A {
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+
     fn create_tenant<'a>(&'a self, id: &'a str, name: &'a str) -> AdminFuture<'a, ()> {
         Box::pin(AccountAdmin::create_tenant(self, id, name))
     }
@@ -106,6 +112,12 @@ pub struct AccountAdminRef<'a>(&'a dyn ErasedAccountAdmin);
 impl<'a> AccountAdminRef<'a> {
     pub fn new(admin: &'a impl AccountAdmin) -> Self {
         Self(admin)
+    }
+
+    /// 取回具体的 service，宿主据此调用只有它才有的方法，如 `SeaOrmAccountService::delete_user_within`；类型不符时为 `None`。
+    pub fn downcast_ref<T: AccountAdmin>(&self) -> Option<&'a T> {
+        let admin: &'a dyn ErasedAccountAdmin = self.0;
+        admin.as_any().downcast_ref()
     }
 
     pub async fn create_tenant(&self, id: &str, name: &str) -> Result<(), AccountError> {

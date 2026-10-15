@@ -74,7 +74,7 @@ fn wrong_database(error: &DbErr) -> bool {
 
 impl SqlTaskStore {
     /// 在调用方的连接或事务里写入一条接纳记录，提交权在调用方：回滚则记录不存在，提交后才可领取。
-    /// 方言不同、连接落在别的库上（比法见 `kxed_core::database::table_identity`，一侧取不到身份同样算，两侧都是内存 SQLite 不比对），
+    /// 方言不同、连接落在别的库上（比法见 `STORAGE.md` 的 `admit_in` 一节，一侧取不到身份同样算，两侧都是内存 SQLite 不比对），
     /// 或语句因缺表、缺 schema、无权限被拒时返回 `TransactionWrongDatabase`；其余失败报 `Unavailable`。
     pub async fn admit_in<C: ConnectionTrait>(
         &self,

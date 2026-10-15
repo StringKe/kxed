@@ -59,12 +59,13 @@ async fn account_target(
     Ok(Some(format!("user {} {:?}", user.id, user.username)))
 }
 
-/// 按用户名或 `--id` 指定一个账户的命令共用这两个参数。
+/// 按用户名或 `--id` 指定一个账户的命令共用这两个参数；可选的花括号里是排在用户名之前的必填位置参数（如 `fly member remove` 的租户）。
 macro_rules! account_command {
-    ($(#[$meta:meta])* struct $name:ident;) => {
+    ($(#[$meta:meta])* struct $name:ident $({ $($leading:tt)* })?;) => {
         #[derive(Command)]
         $(#[$meta])*
         struct $name {
+            $($($leading)*)?
             #[arg(required_unless = "id", help = "Login username")]
             username: Option<String>,
             #[arg(

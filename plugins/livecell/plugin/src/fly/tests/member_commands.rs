@@ -1,0 +1,62 @@
+//! `fly member remove` 的 `target` 把解析到的账户 id 写回 `--id`：确认提示停留期间同名账户被删掉重建，命令体仍按提示里的 id 执行，
+//! 不碰新账户的成员关系；`--id` 直接选中按用户名查不到的那一行。
+
+use super::commands::{booted, decl, run, scratch, PASSWORD};
+use crate::FlyAccounts;
+use kxed_core::command::ParsedArgs;
+use kxed_core::StatusCode;
+use kxed_livecell_fly::account::NewAccount;
+
+fn account(username: &str) -> NewAccount<'_> {
+    NewAccount {
+        username,
+        display_name: username,
+        password: PASSWORD,
+    }
+}
+
+#[tokio::test]
+async fn removing_a_member_acts_on_the_account_shown_in_the_prompt() {
+    let directory = scratch();
+    let mut running = booted(&directory).await;
+    let ctx = running.app().clone();
+    let accounts = running.require_state::<FlyAccounts>().unwrap();
+    let admin = accounts.require_admin().unwrap();
+    let first = admin.create_user(account("alice")).await.unwrap();
+    admin.add_member(first, "acme", "member").await.unwrap();
+    // 再开一个账户，重建的 alice 不会拿回被删掉的那个 id。
+    admin.create_user(account("zed")).await.unwrap();
+
+    let path = ["fly", "member", "remove"];
+    let decl = decl(&path);
+    let mut by_name = ParsedArgs::new();
+    by_name.push("tenant", "acme").push("username", "alice");
+    let mut parsed = (decl.parse)(&by_name).unwrap();
+    (decl.check)(&*parsed, &ctx).await.unwrap();
+    let shown = (decl.target)(&mut *parsed, &ctx).await.unwrap();
+    assert_eq!(shown, Some(format!("user {first} \"alice\"")));
+
+    admin.delete_user(first).await.unwrap();
+    let second = admin.create_user(account("alice")).await.unwrap();
+    assert_ne!(second, first);
+    admin.add_member(second, "acme", "member").await.unwrap();
+    let gone = (decl.run)(parsed, ctx.clone()).await.unwrap_err();
+    assert_eq!(gone.status(), StatusCode::NOT_FOUND);
+    assert!(gone.to_string().contains(&format!("id {first}")), "{gone}");
+    let kept = admin.role(second, "acme").await.unwrap();
+    assert_eq!(kept.as_deref(), Some("member"));
+
+    let mut by_id = ParsedArgs::new();
+    by_id.push("tenant", "acme").push("id", second.to_string());
+    let removed = run(&ctx, &path, &by_id).await.unwrap();
+    assert_eq!(removed.to_json()["user"], second);
+    assert_eq!(admin.role(second, "acme").await.unwrap(), None);
+    let again = run(&ctx, &path, &by_id).await.unwrap_err();
+    assert!(
+        again.to_string().contains("not a member of tenant acme"),
+        "{again}"
+    );
+
+    running.shutdown().await.unwrap();
+    std::fs::remove_dir_all(directory).unwrap();
+}
