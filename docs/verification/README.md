@@ -10,6 +10,7 @@
 
 | 日期 | 代码身份 | 覆盖范围 |
 | --- | --- | --- |
+| [2026-10-15 本机第 63 轮 807d8616 集成后完整 gate、release 定向步骤与真实库轮次](2026-10-15-807d8616-r63.md) | `807d8616`，工作区干净；含 AA1、AA2 两组 | `cargo xtask gate` 全部步骤逐步运行 PASS，新增的 `clippy-backends` 17 个组合 PASS；test 步与 pg 的 `task-sql` 各报 4 个 LEAK，单独运行为 0，并发复跑时用 `lsof` 采到持有者；release 的 deploy-static、license、package、rustdoc PASS；readme-consumer 因 HEAD 未推送 UNKNOWN；`--affected 99157aef0` 选出的 25 个轮次按第一个后端 PASS；mysql、tidb、valkey 上的轮次、upgrade-mix、release 其余步骤、verify-all、reliability 未运行，UNKNOWN |
 | [2026-10-15 本机 3afca9d2 verify-all](2026-10-15-3afca9d2-verify-all-readme-consumer.md) | `3afca9d2` | verify-all 局部运行（只含 readme-consumer，其余阶段 SKIP，不是完整 verify-all）：PASS 1，FAIL 0，UNKNOWN 0，SKIP 8 |
 | [2026-10-15 本机第 62 轮 68e31903 集成后完整 gate、release 定向步骤与真实库轮次](2026-10-15-68e31903-r62.md) | `68e31903`，工作区干净；含 Z1 到 Z4 与一个验证修复。gate 全部步骤首跑、release 与除 auth 外的轮次在 `be58a50a`，test 步复跑与三个后端的 auth 轮次在 `68e31903` 上运行 | `cargo xtask gate` 全部步骤逐步运行，首跑 PASS；mysql 的 auth 轮次栈溢出 FAIL，`68e31903` 修复后 PASS；test 复跑报 LEAK，并发复跑时用 `lsof` 采到持有者；release 的 deploy-static、license、package、rustdoc PASS；readme-consumer 因 HEAD 未推送 UNKNOWN；`--affected 6447a0bdf` 选出的 25 个轮次按第一个后端 PASS；auth、fly、seaorm 另在 mysql 与 tidb 上，auth-sql 两轮另在 mysql 上 PASS；upgrade-mix、release 其余步骤、verify-all、reliability 未运行，UNKNOWN |
 | [2026-10-15 本机 47980d6d verify-all](2026-10-15-47980d6d-verify-all-readme-consumer.md) | `47980d6d` | verify-all 局部运行（只含 readme-consumer，其余阶段 SKIP，不是完整 verify-all）：PASS 1，FAIL 0，UNKNOWN 0，SKIP 8 |
