@@ -7,11 +7,12 @@ use crate::{
     SecondFactorAccounts, TotpAccounts, TotpSecret,
 };
 use kxed_core::command::{command_decls, Output, ParsedArgs};
-use kxed_core::testing::RunningPluginHarness;
+use kxed_core::testing::{RunningPluginHarness, EVENT_LIMIT};
 use kxed_core::{AppCtx, AppErr, ExposeSecret, SecretString};
 use serde_json::json;
-use std::io::Write;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::process::Command;
 
 /// 设了它们的 `shared_database_accounts_contract` 是 `auth user password` 与 `auth user create` 的子进程入口，值是用户名。
 pub(super) const PASSWORD_CHILD: &str = "KXED_AUTH_PASSWORD_CHILD_USER";
@@ -43,7 +44,8 @@ pub(super) async fn run_child(url: &str, command: &str, user: &str) {
     running.shutdown().await.unwrap();
 }
 
-fn spawn_with_stdin(url: &str, child: &str, user: &str, line: &str) {
+/// 子进程连同一个库并可能等 DDL 锁，挂住时在 [`EVENT_LIMIT`] 后杀掉，失败信息带上它的 stderr。
+async fn spawn_with_stdin(url: &str, child: &str, user: &str, line: &str) {
     let mut process = Command::new(std::env::current_exe().unwrap())
         .args([
             "--exact",
@@ -53,18 +55,40 @@ fn spawn_with_stdin(url: &str, child: &str, user: &str, line: &str) {
         .env("KXED_AUTH_TEST_DATABASE_URL", url)
         .env(child, user)
         .stdin(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true)
         .spawn()
         .unwrap();
     let mut stdin = process.stdin.take().unwrap();
-    stdin.write_all(format!("{line}\n").as_bytes()).unwrap();
+    stdin
+        .write_all(format!("{line}\n").as_bytes())
+        .await
+        .unwrap();
     drop(stdin);
-    assert!(process.wait().unwrap().success(), "{child} failed");
+    let mut stderr = process.stderr.take().unwrap();
+    let errors = tokio::spawn(async move {
+        let mut text = String::new();
+        let _ = stderr.read_to_string(&mut text).await;
+        text
+    });
+    let status = match tokio::time::timeout(EVENT_LIMIT, process.wait()).await {
+        Ok(status) => Some(status.unwrap()),
+        Err(_) => {
+            process.kill().await.unwrap();
+            None
+        }
+    };
+    let errors = errors.await.unwrap();
+    assert!(
+        status.is_some_and(|status| status.success()),
+        "{child} for {user} ended with {status:?}:\n{errors}"
+    );
 }
 
 /// 运维在脚本里建账户：密码来自 stdin，新账户随即能用它登录。
 async fn create_from_stdin(running: &RunningPluginHarness, url: &str) {
     let ivan = unique("ivan");
-    spawn_with_stdin(url, CREATE_CHILD, &ivan, RENEWED);
+    spawn_with_stdin(url, CREATE_CHILD, &ivan, RENEWED).await;
     let created = accounts(running)
         .login(&ivan, SecretString::from(RENEWED))
         .await;
@@ -84,7 +108,7 @@ async fn password_from_stdin(running: &RunningPluginHarness, url: &str, user: &s
         .await
         .unwrap();
     let token = issued.token.expose_secret().to_owned();
-    spawn_with_stdin(url, PASSWORD_CHILD, user, RENEWED);
+    spawn_with_stdin(url, PASSWORD_CHILD, user, RENEWED).await;
     assert!(auth.authenticate_token(&token).await.is_err());
     let old = accounts.login(user, password()).await;
     assert_eq!(old.err().map(|error| error.status().as_u16()), Some(401));

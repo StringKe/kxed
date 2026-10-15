@@ -1,5 +1,5 @@
 //! 删除账户：旧 token 随即失效、恢复码一并删掉、同名可以重新注册；`auth user delete` 经同一个方法写入，
-//! 外键引用时 409，`delete_within` 跟随调用方的事务。
+//! 外键引用时 409，`delete_within` 跟随调用方的事务，事务开在别的库上时 500。
 
 use super::commands::{run, username};
 use super::{accounts, password, refused, unique};
@@ -153,4 +153,35 @@ async fn referenced(running: &RunningPluginHarness, database: &DatabaseConnectio
         .execute_unprepared(&format!("DROP TABLE {table}"))
         .await
         .unwrap();
+}
+
+/// 事务开在另一个库上时 `delete_within` 500 `account_transaction_wrong_database`，不在那个库里执行删除，账户不动。
+#[cfg(feature = "storage-sqlite")]
+#[tokio::test]
+async fn sqlite_delete_within_refuses_a_transaction_on_another_database() {
+    let path = std::env::temp_dir().join(format!("kxed-{}.sqlite", unique("within")));
+    let other = std::env::temp_dir().join(format!("kxed-{}.sqlite", unique("elsewhere")));
+    let mut running = super::harness(&format!("sqlite://{}?mode=rwc", path.display()))
+        .boot()
+        .await
+        .unwrap();
+    let accounts = accounts(&running);
+    let mona = accounts
+        .register(&unique("mona"), password())
+        .await
+        .unwrap();
+    let elsewhere = sea_orm::Database::connect(format!("sqlite://{}?mode=rwc", other.display()))
+        .await
+        .unwrap();
+    let transaction = elsewhere.begin().await.unwrap();
+    assert_eq!(
+        refused(accounts.delete_within(&transaction, &mona.subject).await),
+        (500, "account_transaction_wrong_database".to_owned())
+    );
+    transaction.rollback().await.unwrap();
+    assert!(accounts.find(&mona.subject).await.unwrap().is_some());
+    elsewhere.close().await.unwrap();
+    running.shutdown().await.unwrap();
+    std::fs::remove_file(path).unwrap();
+    std::fs::remove_file(other).unwrap();
 }

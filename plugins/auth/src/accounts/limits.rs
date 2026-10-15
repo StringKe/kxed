@@ -17,8 +17,9 @@ pub const LOGIN_QUOTA: RateQuota = RateQuota::per("auth-login", 5, Duration::fro
 pub const ACCOUNT_LOGIN_QUOTA: RateQuota =
     RateQuota::per("auth-login-account", 50, Duration::from_secs(300), 50);
 
-/// 同一来源对全部用户名：60 秒内 20 次 401 或 429。用满后查库之前就 429，已被拒的来源不再占连接池；成功的登录不计。
-pub(crate) const SOURCE_QUOTA: RateQuota =
+/// 同一来源对全部用户名：60 秒内 20 次。每次登录在查库之前先占一次，成功的登录退回自己占的这一次；
+/// 用满后查库之前就 429，并发请求也越不过这个上限，已被拒的来源不再占连接池。
+pub const SOURCE_QUOTA: RateQuota =
     RateQuota::per("auth-login-source", 20, Duration::from_secs(60), 20);
 
 const UNKNOWN_USER_QUOTA: RateQuota =
@@ -36,17 +37,23 @@ impl SeaOrmAccounts {
         format!("{}|{}", self.guard, source_label(self.source))
     }
 
-    /// 查库之前只读来源额度：用满时直接 429，不计数，也不在计数表里新建键。
-    pub(super) async fn admit_source(&self) -> Result<(), AppErr> {
-        let status = self.limiter.peek(&SOURCE_QUOTA, &self.source_key()).await?;
-        Ok(status.ensure_remaining().map(drop)?)
+    /// 查库之前原子地占一次来源额度：先看后计的两步之间，同一来源的并发请求会一起越过上限。
+    pub(super) async fn admit_source(&self) -> Result<String, AppErr> {
+        let key = self.source_key();
+        self.limiter.check(&SOURCE_QUOTA, &key).await?;
+        Ok(key)
     }
 
-    /// 401 与 429 才计入来源额度；计数失败不改变这次的结论。
-    pub(super) async fn count_source(&self) {
-        if let Err(error) = self.limiter.check(&SOURCE_QUOTA, &self.source_key()).await {
-            tracing::debug!(%error, "login source count was not recorded");
+    /// 退回成功登录占的一次。限流器没有退回操作，按清零前已用的次数减一重新扣；
+    /// 读与清之间同一来源并发占的次数会丢，只会让这个来源少计，失败只记 debug。
+    async fn refund_source(&self, key: &str) -> Result<(), RateLimitError> {
+        let left = self.limiter.peek(&SOURCE_QUOTA, key).await?.remaining();
+        let kept = SOURCE_QUOTA.burst().saturating_sub(left).saturating_sub(1);
+        self.limiter.clear(&SOURCE_QUOTA, key).await?;
+        if kept > 0 {
+            self.limiter.hit(&SOURCE_QUOTA, key, kept).await?;
         }
+        Ok(())
     }
 
     /// 查到账户行之前只知道用户名是否存在：存在时按（用户名, 来源）计，返回清零时要用的键。
@@ -77,8 +84,11 @@ impl SeaOrmAccounts {
         }
     }
 
-    /// 密码已验过：清零失败时额度照常按时间补回，这次登录仍然成立。
-    pub(super) async fn forgive(&self, keys: [(&RateQuota, &str); 2]) {
+    /// 密码已验过：清零与退回失败时额度照常按时间补回，这次登录仍然成立。
+    pub(super) async fn forgive(&self, source: &str, keys: [(&RateQuota, &str); 2]) {
+        if let Err(error) = self.refund_source(source).await {
+            tracing::debug!(%error, "login source attempt was not refunded");
+        }
         for (quota, key) in keys {
             if let Err(error) = self.limiter.clear(quota, key).await {
                 tracing::warn!(%error, "login failure count was not cleared");

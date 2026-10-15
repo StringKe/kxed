@@ -35,7 +35,7 @@ mod two_factor;
 #[cfg_attr(docsrs, doc(cfg(feature = "storage-sql")))]
 pub use accounts::{
     user_recovery_codes, users, AccountLogin, SeaOrmAccounts, TotpRekey, ACCOUNT_LOGIN_QUOTA,
-    LOGIN_QUOTA, MIN_PASSWORD_CHARS,
+    LOGIN_QUOTA, MIN_PASSWORD_CHARS, SOURCE_QUOTA,
 };
 pub use anonymous::{AnonymousPaths, AnonymousRule};
 pub use config::{AuthConfig, AuthGuardConfig, AuthPolicy, GuardPathConfig, PasswordConfig};

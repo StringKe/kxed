@@ -167,7 +167,7 @@ async fn account_saturation(running: &RunningPluginHarness) {
         .is_ok());
 }
 
-/// 401 与 429 计入来源的跨用户名额度；用满后查库之前就 429：账户表删掉后这个来源仍得到 429，另一个来源才看到存储不可用。
+/// 每次尝试先占来源的跨用户名额度；用满后查库之前就 429：账户表删掉后这个来源仍得到 429，另一个来源才看到存储不可用。
 #[cfg(feature = "storage-sqlite")]
 #[tokio::test]
 async fn sqlite_a_refused_source_is_turned_away_before_the_lookup() {
@@ -210,6 +210,39 @@ async fn sqlite_a_refused_source_is_turned_away_before_the_lookup() {
         refused(other).0,
         503,
         "the table is gone, so the 429 came before the lookup"
+    );
+    running.shutdown().await.unwrap();
+    std::fs::remove_file(path).unwrap();
+}
+
+/// 同一来源的一批并发登录在查库之前原子地占来源额度：走到查库（401）的不超过 `SOURCE_QUOTA`，其余查库之前就 429。
+/// 用户名各不相同且都存在，按用户名与账户的额度都只用一次，401 只可能来自查过账户表的请求。
+#[cfg(feature = "storage-sqlite")]
+#[tokio::test]
+async fn sqlite_concurrent_attempts_from_one_source_stay_within_its_quota() {
+    use crate::SOURCE_QUOTA;
+    let path = std::env::temp_dir().join(format!("kxed-{}.sqlite", unique("concurrent")));
+    let url = format!("sqlite://{}?mode=rwc", path.display());
+    let mut running = super::harness(&url).boot().await.unwrap();
+    let source = from(&running, "192.0.2.30");
+    let mut names = Vec::new();
+    for index in 0..SOURCE_QUOTA.burst() * 2 {
+        let name = unique(&format!("ivy{index}"));
+        source.register(&name, password()).await.unwrap();
+        names.push(name);
+    }
+    let mut attempts = tokio::task::JoinSet::new();
+    for name in names {
+        let source = source.clone();
+        attempts.spawn(async move { refused(source.login(&name, wrong()).await).0 });
+    }
+    let statuses = attempts.join_all().await;
+    let looked_up = statuses.iter().filter(|status| **status == 401).count();
+    let turned_away = statuses.iter().filter(|status| **status == 429).count();
+    assert_eq!(looked_up + turned_away, statuses.len(), "{statuses:?}");
+    assert!(
+        looked_up <= SOURCE_QUOTA.burst() as usize,
+        "{looked_up} concurrent attempts reached the account table"
     );
     running.shutdown().await.unwrap();
     std::fs::remove_file(path).unwrap();

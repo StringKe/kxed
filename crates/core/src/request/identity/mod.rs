@@ -156,6 +156,13 @@ impl Identity {
     }
 }
 
+/// 收 `impl AsRef<Identity>` 的方法因此同时收 `&Identity` 与 `ctx.require_identity()` 返回的 `Arc<Identity>`。
+impl AsRef<Identity> for Identity {
+    fn as_ref(&self) -> &Identity {
+        self
+    }
+}
+
 impl std::fmt::Debug for Identity {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> std::fmt::Result {
         formatter

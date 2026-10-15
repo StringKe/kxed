@@ -6569,9 +6569,9 @@ assert_eq!(submission.unique, Some(Unique::new("order:7", UniquePolicy::UntilSta
 | 改动 | 迁移 |
 |---|---|
 | `LOGIN_QUOTA` 的键由 guard 加用户名改为 guard、用户名加 `ClientIp` 来源（IPv6 按 /64）；不存在的用户名只计入来源共用的一份额度 | `ctx.accounts()` 在 HTTP handler 里自动带上来源，handler 不用改；Task 与命令里调 `login` 时共用一个来源 |
-| 新增 `ACCOUNT_LOGIN_QUOTA`（每账户 300 秒 50 次），满额时写 `account-wide login failures reached the limit` warn 并计入 `kxed_auth_login_limit_saturated_total`（后来加了 `limit` 标签，见 [auth-accounts-app-err](#auth-accounts-app-err)） | 加载 `deploy/observability/prometheus-overload.yaml` 的告警 `KxedAuthLoginLimitSaturated`；同一账户反复满额时按分散来源猜密码处理 |
+| 新增 `ACCOUNT_LOGIN_QUOTA`（每账户 300 秒 50 次），满额时写 `account-wide login failures reached the limit` warn 并计入 `kxed_auth_login_limit_saturated_total`（后来加了 `limit` 标签，见 [auth-accounts-app-err](#auth-accounts-app-err)） | 给这个指标配告警；同一账户反复满额时按分散来源猜密码处理。仓库后来自带告警 `KxedAuthLoginLimitSaturated`，见 [auth-accounts-app-err](#auth-accounts-app-err) |
 | 用户名先 NFKC 再转小写：全角 `Ａlice` 与 `alice` 是同一个账户 | 已有行里不是 NFKC 形式的用户名（全角字母、兼容字符）按用户名查不到。运行 `./app auth user list`，找出 `username` 含全角或兼容字符的行，记下它的 `user`；让用户按规整后的名字重新注册，再用 `./app auth user delete --id <user>` 删掉旧行。要保留账户 id 时改名：`UPDATE kxed_users SET username = '<规整后的名字>' WHERE id = <user>` |
-| MySQL 与 TiDB 上 `kxed_users` 建成 `utf8mb4_bin`，`migrate` 发现旧表的用户名列不是 `utf8mb4_bin` 时执行 `ALTER TABLE kxed_users CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_bin` | 转换不改写已存的用户名；只差重音的用户名（`jose` 与 `josé`）此后能各自注册。转换期间账户表的写入受阻，等锁超过 5 秒时启动失败，大表在低峰期先手工执行这条 ALTER。TiDB 的 utf8mb4 缺省排序规则就是 `utf8mb4_bin`，通常不触发转换 |
+| MySQL 与 TiDB 上 `kxed_users` 建成 `utf8mb4_bin`，`migrate` 发现旧表的用户名列不是 `utf8mb4_bin` 时执行 `ALTER TABLE kxed_users CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_bin` | 不用手工处理，转换不改写已存的用户名；只差重音的用户名（`jose` 与 `josé`）此后能各自注册。TiDB 的 utf8mb4 缺省排序规则就是 `utf8mb4_bin`，通常不触发转换。转换的等锁上限后来加入，见 [auth-accounts-app-err](#auth-accounts-app-err) |
 | 新增 `SeaOrmAccounts::current(&identity)`，账户已删除或停用时 401 | `find(identity.subject()).await?.ok_or_else(AppErr::unauthorized)?` 改为 `current(&identity).await?` |
 
 ```bash
@@ -6597,15 +6597,17 @@ let token = ctx.recent_auth()?.confirm(&identity, form.password, user.password_h
 
 ## auth-accounts-app-err
 
-引入提交：`d098ed11`（2026-10-15）
+引入提交：`d098ed11`（2026-10-15）、`96606e3f`（2026-10-15）、Unreleased
 
-`SeaOrmAccounts` 的公开方法统一返回 `AppErr`：原来登录类返回 `AppErr`、管理类返回 `AuthError`，在 Task、seeder 与命令里组合两组方法要分别处理两种错误。删除被业务表外键引用的账户原来按存储不可用 503，客户端照重试也永远失败，现在是 409。登录在查库之前先看来源维度，已被拒的来源不再每次占一条连接查账户表。注册另拒绝双向控制符与零宽字符，与 Fly 的账户名规则一致。
+`SeaOrmAccounts` 的公开方法统一返回 `AppErr`：原来登录类返回 `AppErr`、管理类返回 `AuthError`，在 Task、seeder 与命令里组合两组方法要分别处理两种错误。删除被业务表外键引用的账户原来按存储不可用 503，客户端照重试也永远失败，现在是 409。登录在查库之前先占来源额度，已被拒的来源不再每次占一条连接查账户表。注册另拒绝双向控制符与零宽字符，与 Fly 的账户名规则一致。
 
 | 改动 | 迁移 |
 |---|---|
 | `find`、`find_by_username`、`list`、`set_disabled`、`reset_totp`、`delete` 与 `rekey_totp` 的错误类型由 `AuthError` 改为 `AppErr` | 在 handler 里 `?` 照旧；`match` 了 `AuthError` 的代码改看 `AppErr::status()` 与 `code()` |
-| 业务表经外键引用账户时 `delete` 与 `auth user delete` 返回 409 `account_referenced`，账户不动 | 先删引用行；要与业务行同一事务提交时改用新增的 `delete_within(&txn, subject)` |
-| 同一来源 60 秒内累计 20 次 401 或 429 后，`login` 在查库之前就 429 `rate_limited`；成功的登录不计入 | 客户端按 429 与 `Retry-After` 提示稍后再试 |
+| 业务表经外键引用账户时 `delete` 与 `auth user delete` 返回 409 `account_referenced`，账户不动 | 先删引用行；要与业务行同一事务提交时改用新增的 `delete_within(&txn, subject)`，事务用 `ctx.db()?.begin_write().await?` 开，开在别的库上返回 500 `account_transaction_wrong_database` |
+| `login` 在查库之前原子地占一次 `SOURCE_QUOTA`：同一来源 60 秒内没成功的尝试满 20 次后查库之前就 429 `rate_limited`，并发请求也越不过上限；成功的登录退回自己占的一次 | 客户端按 429 与 `Retry-After` 提示稍后再试；测试里断言来源满额时引用 `SOURCE_QUOTA.burst()` |
+| MySQL 与 TiDB 上账户表的启动 DDL 在同一会话里设 `lock_wait_timeout = 5`，并用 `GET_LOCK('kxed_accounts_ddl', 5)` 串行同时启动的进程；业务事务占着 `kxed_users` 或另一个进程持锁超过 5 秒时启动失败 | 结构已完整的库不执行 DDL，不受影响；要把旧表转成 `utf8mb4_bin` 的大表在低峰期先手工执行 `ALTER TABLE kxed_users CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_bin` |
+| `deploy/observability/prometheus-overload.yaml` 新增告警 `KxedAuthLoginLimitSaturated`，`limit` 的 `account` 与 `second_factor` 两个取值都会触发 | 加载这份规则；按告警说明里各自的 warn 文本排查，同一账户反复满额时强制改密码 |
 | `register` 拒绝含双向控制符与 Unicode `Default_Ignorable_Code_Point`（U+200B..U+200D、U+2060、U+FEFF 等）的用户名，422 `username_invalid` | 已有行不受影响；用 `./app auth user list` 查出含这些字符的账户，按需用 `--id` 停用或删除 |
 | `kxed_auth_login_limit_saturated_total` 加 `limit` 标签：`account` 是原来的账户维度，新增 `second_factor`（第二步与 TOTP 确认撞上 `SECOND_FACTOR_QUOTA`，同时写 `second-factor failures reached the limit` warn）；`AuthMetrics::second_factor_limit_saturated()` 读后者 | 按指标名聚合的告警不用改；只要账户维度时加 `{limit="account"}` |
 | 漏注册 `SeaOrmPlugin` 时报错由 `AuthPlugin::with_database requires SeaOrmPlugin` 改为 `AuthPlugin::with_database or with_accounts requires SeaOrmPlugin` | 按报错文本匹配的脚本改用新文本 |

@@ -128,6 +128,27 @@ async fn convert(transaction: &DatabaseTransaction) -> Result<(), DbErr> {
     Ok(())
 }
 
+/// 连接解析到的账户表所在库，与 Task 的 `.within` 同一比法：PostgreSQL 取库名与 `kxed_users` 的 OID，MySQL 与 TiDB 取当前库，
+/// SQLite 取主库文件；内存 SQLite 没有文件名，返回 `None`，不比对。
+pub(super) async fn identity<C: ConnectionTrait>(connection: &C) -> Result<Option<String>, DbErr> {
+    let backend = connection.get_database_backend();
+    let sql = match backend {
+        DbBackend::Postgres => {
+            "SELECT concat(current_database(), '/', to_regclass('kxed_users')::oid)"
+        }
+        DbBackend::MySql => "SELECT DATABASE()",
+        _ => "SELECT file FROM pragma_database_list WHERE name = 'main'",
+    };
+    let row = connection
+        .query_one_raw(Statement::from_string(backend, sql))
+        .await?;
+    let identity = match row {
+        Some(row) => row.try_get_by_index::<Option<String>>(0)?,
+        None => None,
+    };
+    Ok(identity.filter(|identity| !identity.is_empty()))
+}
+
 impl SeaOrmAccounts {
     /// 建 `kxed_users` 与 `kxed_user_recovery_codes`，可在每次启动时执行：结构完整时只读目录，不执行 DDL。
     /// PostgreSQL 上缺结构时在带 `lock_timeout` 的事务里建，用事务级 advisory lock 串行同时启动的进程；

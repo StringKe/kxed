@@ -10,9 +10,7 @@ mod schema;
 mod second_factor;
 
 pub use entity::{user_recovery_codes, users};
-#[cfg(test)]
-pub(crate) use limits::SOURCE_QUOTA;
-pub use limits::{ACCOUNT_LOGIN_QUOTA, LOGIN_QUOTA};
+pub use limits::{ACCOUNT_LOGIN_QUOTA, LOGIN_QUOTA, SOURCE_QUOTA};
 pub use login::{AccountLogin, MIN_PASSWORD_CHARS};
 pub use rekey::TotpRekey;
 #[cfg(test)]
@@ -35,7 +33,7 @@ use std::time::Duration;
 use subtle::ConstantTimeEq;
 
 /// SeaORM 账户表：`ctx.accounts()?` 每次取一份，带着缺省 guard、`PasswordVerifier`、登录失败计数用的限流器与请求来源。
-/// 它同时是两步登录第二步的 `SecondFactorAccounts` 与 `ctx.totp_setup()?` 的 `TotpAccounts`；公开方法的错误都是 `AppErr`。
+/// 它同时是两步登录第二步的 `SecondFactorAccounts` 与 `ctx.totp_setup()?` 的 `TotpAccounts`；除启动时调用的 `migrate` 返回 `AuthError` 外，公开方法的错误都是 `AppErr`。
 #[derive(Clone)]
 pub struct SeaOrmAccounts {
     table: Arc<AccountTable>,
@@ -48,12 +46,13 @@ pub struct SeaOrmAccounts {
 }
 
 /// start 时建好并发布的连接与 TOTP 密钥加密；校验认证记录只用它。
-/// `current` 只含 `app.key`，它解不开而 `crypto` 解得开的密文要按当前 key 重新加密。
+/// `current` 只含 `app.key`，它解不开而 `crypto` 解得开的密文要按当前 key 重新加密；`identity` 供 `delete_within` 比对调用方事务的库。
 pub(crate) struct AccountTable {
     db: DatabaseConnection,
     crypto: Crypto,
     current: Crypto,
     timeout: Duration,
+    identity: Option<String>,
 }
 
 impl SeaOrmAccounts {
@@ -99,8 +98,9 @@ impl SeaOrmAccounts {
     }
 
     /// 当前登录者的账户行，对应 Laravel 的 `$request->user()`；账户已删除或停用时 401。
-    pub async fn current(&self, identity: &Identity) -> Result<users::Model, AppErr> {
-        self.find(identity.subject())
+    /// `identity` 收 `&Identity` 与 `&ctx.require_identity().await?` 返回的 `Arc`，handler 里一行写完。
+    pub async fn current(&self, identity: impl AsRef<Identity>) -> Result<users::Model, AppErr> {
+        self.find(identity.as_ref().subject())
             .await?
             .filter(|user| !user.disabled)
             .ok_or_else(AppErr::unauthorized)
@@ -232,11 +232,15 @@ impl AccountSlot {
         SeaOrmAccounts::migrate(&database)
             .await
             .map_err(|error| PluginError::context("account table migration", error))?;
+        let identity = schema::identity(&*database).await.map_err(|error| {
+            PluginError::context("account table database identity", unavailable(error))
+        })?;
         let table = ctx.provide(AccountTable {
             db: (*database).clone(),
             crypto,
             current,
             timeout,
+            identity,
         })?;
         self.0
             .set(table)

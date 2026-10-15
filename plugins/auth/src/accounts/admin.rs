@@ -2,6 +2,7 @@
 
 use super::entity::{user_recovery_codes, users};
 use super::login::normalized;
+use super::schema::identity;
 use super::{new_stamp, unavailable, user_id, SeaOrmAccounts};
 use crate::stateful::store::begin_detached;
 use crate::{AuthError, RevokeScope};
@@ -111,8 +112,9 @@ impl SeaOrmAccounts {
         Ok(true)
     }
 
-    /// 在应用自己的事务里删账户行与恢复码，与业务表的删除一起提交或回滚；`transaction` 要开在同一个库上（`ctx.db()?.begin()`）。
-    /// 不撤销认证记录：提交后 validator 查不到账户，它的 token 与 session 在下一次认证时失效。错误码同 [`Self::delete`]。
+    /// 在应用自己的事务里删账户行与恢复码，与业务表的删除一起提交或回滚；事务与 Task 的 `.within` 同一写法 `ctx.db()?.begin_write().await?`，
+    /// 开在别的库上 500 `account_transaction_wrong_database`，其余错误码同 [`Self::delete`]。不撤销认证记录：提交后 validator 查不到账户，
+    /// 它的 token 与 session 在下一次认证时失效。
     pub async fn delete_within(
         &self,
         transaction: &DatabaseTransaction,
@@ -121,7 +123,30 @@ impl SeaOrmAccounts {
         let Some(id) = user_id(subject) else {
             return Ok(false);
         };
-        self.bounded(remove(transaction, id)).await
+        self.bounded(async {
+            self.same_database(transaction).await?;
+            remove(transaction, id).await
+        })
+        .await
+    }
+
+    /// 别的库里没有账户表时删除报存储不可用，有同名表时会静默删错行；两种都是配置错误，重试不会成功。
+    async fn same_database(&self, transaction: &DatabaseTransaction) -> Result<(), AppErr> {
+        if transaction.get_database_backend() == self.db().get_database_backend() {
+            let caller = identity(transaction).await.map_err(unavailable)?;
+            let same = match (&self.table.identity, &caller) {
+                (Some(table), Some(caller)) => table == caller,
+                _ => true,
+            };
+            if same {
+                return Ok(());
+            }
+        }
+        tracing::warn!("account deletion inside the caller's transaction was refused; the transaction is on another database than the account table");
+        Err(
+            AppErr::internal("the transaction is not on the database of the account table")
+                .with_code("account_transaction_wrong_database"),
+        )
     }
 }
 

@@ -224,7 +224,7 @@ pub(crate) async fn two_factor(ctx: AppCtx, Json(form): Json<SecondFactor>) -> R
 }
 
 pub(crate) async fn me(ctx: AppCtx) -> Result<Json<Value>, AppErr> {
-    let user = ctx.accounts()?.current(&*ctx.require_identity().await?).await?;
+    let user = ctx.accounts()?.current(&ctx.require_identity().await?).await?;
     Ok(Json(json!({ "id": user.id, "username": user.username, "two_factor": user.totp_secret.is_some() })))
 }
 
@@ -341,7 +341,7 @@ async fn main() -> kxed::Result<()> {
 
 改密与 TOTP 管理的流程是：`POST /me/confirm-password` 拿确认 token，再带着请求头 `x-password-confirmation` 调 `PUT /me/password`，响应里是新 token；启用 TOTP 先 `POST /me/two-factor` 取二维码，再把验证器 App 的第一个码交给 `POST /me/two-factor/confirm`，之后登录得到 `two_factor`，第二步调 `/login/two-factor`。`POST /logout` 只撤销当前 token；删除账户、停用 TOTP 与换恢复码同样先拿确认 token。
 
-业务表经外键引用账户时，删除返回 409 `account_referenced` 且账户不动：先删引用它的行，或在自己的事务里依次删业务行与 `ctx.accounts()?.delete_within(&txn, identity.subject())`，两边一起提交。
+业务表经外键引用账户时，删除返回 409 `account_referenced` 且账户不动：先删引用它的行，或在自己的事务里依次删业务行与 `ctx.accounts()?.delete_within(&txn, identity.subject())`，两边一起提交。事务与 Task 的 `.within` 同一写法，用 `ctx.db()?.begin_write().await?` 开；开在别的库上返回 500 `account_transaction_wrong_database`。
 
 改密为什么要先拿确认 token、它多久有效见 [确认密码与两步验证设置](13-auth.md#确认密码与两步验证设置)；challenge 的有效期与失效条件见 [auth README 的 JSON 两步登录](../../plugins/auth/README.md#json-两步登录)；停用 TOTP 与重新生成恢复码见 [auth README 的 JSON 应用的 TOTP 管理](../../plugins/auth/README.md#json-应用的-totp-管理)。
 
@@ -388,7 +388,7 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' -H "authorization:
 
 用户名做 NFKC 规整、转小写并去掉首尾空白后存储与比较：只差大小写或全角半角的名字是同一个账户，只差重音的是两个账户；为空、超过 191 个字符、含控制字符、双向控制符或零宽字符时 422 `username_invalid`。密码至少 12 个字符（`MIN_PASSWORD_CHARS`），过短 422 `password_too_short`。
 
-登录的用户名不存在、密码错误与账户停用都返回 401 `invalid_credentials`。尝试另按用户名加来源地址计 `LOGIN_QUOTA`，每分钟补 5 次、最多连续 5 次，超出 429 `rate_limited`，登录成功清零，与 `security.toml` 的分档叠加。一个地址连错锁不住账户，用户换个地址照常登录；不存在的用户名在每个地址共用一份这样的额度，一个地址 60 秒内累计 20 次 401 或 429 后在查库之前就 429。账户维度的计数与剩余风险见 [auth README 的 SeaORM 账户表](../../plugins/auth/README.md#seaorm-账户表)。
+登录的用户名不存在、密码错误与账户停用都返回 401 `invalid_credentials`。尝试另按用户名加来源地址计 `LOGIN_QUOTA`，每分钟补 5 次、最多连续 5 次，超出 429 `rate_limited`，登录成功清零，与 `security.toml` 的分档叠加。一个地址连错锁不住账户，用户换个地址照常登录；不存在的用户名在每个地址共用一份这样的额度。每次登录在查库之前还先占一次地址的 `SOURCE_QUOTA`，一个地址 60 秒内没成功的尝试满 20 次后查库之前就 429，并发请求也越不过这个数，登录成功退回占的这一次。账户维度的计数与剩余风险见 [auth README 的 SeaORM 账户表](../../plugins/auth/README.md#seaorm-账户表)。
 
 用户忘记密码或丢了验证器时，运维用 `./app auth user password <username>` 与 `./app auth totp reset <username>` 恢复；关了注册入口时用 `./app auth user create <username>` 建账户，见 [运维命令](09-commands.md#内建命令)；测试里造账户与改密、TOTP 的其余细节见 [auth README 的 SeaORM 账户表](../../plugins/auth/README.md#seaorm-账户表)。
 

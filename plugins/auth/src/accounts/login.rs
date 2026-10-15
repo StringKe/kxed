@@ -68,39 +68,24 @@ impl SeaOrmAccounts {
         Ok(AuthPrincipal::new(inserted.last_insert_id.to_string()).with_security_stamp(stamp))
     }
 
-    /// 校验密码前先计额度，来源是 `ctx.accounts()` 时请求的 `ClientIp`（IPv6 按 /64）：这个来源 60 秒内已有 20 次 401 或 429 时查库之前就 429；
-    /// 已存在的用户名按 [`LOGIN_QUOTA`] 与 [`ACCOUNT_LOGIN_QUOTA`] 计，不存在的只计这个来源共用的额度。用户名不存在、密码不符与账户停用
-    /// 都是 401 `invalid_credentials`，照样做一次同成本的 Argon2id 运算；存储哈希的参数过时时以旧哈希为条件写回新哈希，写回失败只记 warn。
+    /// 校验密码前先计额度，来源是 `ctx.accounts()` 时请求的 `ClientIp`（IPv6 按 /64）：查库之前先占一次 [`SOURCE_QUOTA`](super::SOURCE_QUOTA)，这个来源 60 秒内没成功的尝试已满 20 次时 429，登录成功退回这一次；
+    /// 已存在的用户名按 [`LOGIN_QUOTA`] 与 [`ACCOUNT_LOGIN_QUOTA`] 计，不存在的只计这个来源共用的额度。用户名不存在、密码不符与账户停用都是 401 `invalid_credentials`，
+    /// 照样做一次同成本的 Argon2id 运算；存储哈希的参数过时时以旧哈希为条件写回新哈希，写回失败只记 warn。
     pub async fn login(
         &self,
         username: &str,
         password: SecretString,
     ) -> Result<AccountLogin, AppErr> {
-        self.admit_source().await?;
-        let attempt = self.attempt(username, password).await;
-        if let Err(error) = &attempt {
-            let status = error.status();
-            if status == StatusCode::UNAUTHORIZED || status == StatusCode::TOO_MANY_REQUESTS {
-                self.count_source().await;
-            }
-        }
-        attempt
-    }
-
-    async fn attempt(
-        &self,
-        username: &str,
-        password: SecretString,
-    ) -> Result<AccountLogin, AppErr> {
+        let source = self.admit_source().await?;
         let found = self.find_by_username(username).await?;
-        let keys = match &found {
-            Some(user) => Some((
+        let (name, account) = match &found {
+            Some(user) => (
                 self.admit_name(&user.username).await?,
                 self.admit_account(user.id).await?,
-            )),
+            ),
             None => {
                 self.admit_unknown().await?;
-                None
+                (String::new(), String::new())
             }
         };
         let stored = found.as_ref().map(|user| user.password_hash.clone());
@@ -128,13 +113,11 @@ impl SeaOrmAccounts {
                 ),
             }
         }
-        if let Some((name, account)) = &keys {
-            let keys = [
-                (&LOGIN_QUOTA, name.as_str()),
-                (&ACCOUNT_LOGIN_QUOTA, account.as_str()),
-            ];
-            self.forgive(keys).await;
-        }
+        let keys = [
+            (&LOGIN_QUOTA, name.as_str()),
+            (&ACCOUNT_LOGIN_QUOTA, account.as_str()),
+        ];
+        self.forgive(&source, keys).await;
         let principal =
             AuthPrincipal::new(user.id.to_string()).with_security_stamp(user.security_stamp);
         Ok(if user.totp_secret.is_some() {
@@ -173,9 +156,10 @@ impl SeaOrmAccounts {
     /// 账户已删除或停用 401，其余错误码与额度同 [`RecentAuth::confirm`]。
     pub async fn confirm_password(
         &self,
-        identity: &Identity,
+        identity: impl AsRef<Identity>,
         password: SecretString,
     ) -> Result<String, AppErr> {
+        let identity = identity.as_ref();
         let user = self.current(identity).await?;
         RecentAuth::new(
             self.signer.clone(),
