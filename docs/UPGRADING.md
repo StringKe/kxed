@@ -6677,7 +6677,7 @@ rg -n 'CommandDecl \{|in environment' -g '*.rs'
 
 ## object-store-read-buffer-builder
 
-引入提交：`Unreleased`
+引入提交：Unreleased
 
 读缓冲额度只在构造期设定。原来 `ObjectStores::with_read_buffer_bytes` 是句柄上的公开方法，对 `ctx.object_stores()` 的克隆调用会静默得到一份独立额度，plugin 发布的句柄的上限随之失效；它也不按配置键的范围校验，传 1 字节照常接受。
 
