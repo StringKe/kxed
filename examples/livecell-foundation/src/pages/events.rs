@@ -1,7 +1,7 @@
 use kxed::plugins::livecell::elements::{HtmlButton, HtmlH1, HtmlPre, HtmlSection, ToHtml};
 use kxed::plugins::livecell::sdui::{
-    ComponentEvent, DomEvent, EventAction, EventContext, Html, LiveBinding, LiveComponent,
-    LiveError, LiveResult, RenderContext, Schema, SchemaRender, Select, SelectOption, TextInput,
+    ComponentEvent, DomEvent, EventAction, EventCtx, Html, LiveBinding, LiveComponent, LiveError,
+    LiveResult, RenderCtx, Schema, SchemaRender, Select, SelectOption, TextInput,
 };
 use kxed::serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -18,11 +18,7 @@ impl LiveComponent for EventsPage {
         Some("Live events".into())
     }
 
-    async fn event(
-        &mut self,
-        event: ComponentEvent,
-        _context: &mut EventContext<'_>,
-    ) -> LiveResult {
+    async fn event(&mut self, event: ComponentEvent, _ctx: &mut EventCtx<'_>) -> LiveResult {
         if let Some(field) = event.target.strip_prefix("field:") {
             self.values
                 .insert(field.to_string(), event.payload["value"].clone());
@@ -38,7 +34,7 @@ impl LiveComponent for EventsPage {
         Ok(())
     }
 
-    fn render(&self, context: RenderContext<'_>) -> Html {
+    fn render(&self, ctx: RenderCtx<'_>) -> Html {
         let schema = Schema::new()
             .component(
                 TextInput::make("typing")
@@ -81,7 +77,7 @@ impl LiveComponent for EventsPage {
             );
         HtmlSection::new()
             .child(HtmlH1::new().child(Html::text("Live events")))
-            .child(context.render(schema))
+            .child(ctx.render(schema))
             .child(
                 HtmlButton::new()
                     .r#type("button")

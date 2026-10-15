@@ -101,24 +101,24 @@ pub mod livecell {
     pub use kxed_plugin_livecell::{
         elements, html, idle_metrics, install_viewer_profile_source, live_error_of, mesh,
         negotiate, runtime_metrics, script, store, style, AddressError, AppCtxLivecell,
-        AssetDescriptor, AssetDescriptorSource, AssetDirError, AssetOverrideReport,
-        AssetPublishReport, AssetSettings, AssetSource, Assets, AuthorizeReason, Catalog,
-        ClientKind, ClientMessage, CommandError, ComponentBox, ComponentCall, ComponentEvent,
-        ComponentFuture, ComponentOperation, ComponentUpdate, ConnectOutcome, ConnectedPage,
-        Dispatch, Document, DocumentError, Effect, EventContext, ForwardSettings, HeadTag, Html,
-        I18nError, I18nSettings, InboxFuture, Layout, LiveComponent, LiveError, LiveErrorKind,
-        LiveResult, LiveResultExt, LiveTest, LivecellAppCtx, LivecellFanout, LivecellForward,
-        LivecellInbound, LivecellLimits, LivecellPlugin, LivecellRuntime, LivecellSection,
-        LivecellStats, LocalAddressing, Locale, LocaleInputs, MessageArg, MountContext, MountError,
-        MountReason, MountedPage, NotificationRecord, NotificationRenderer, PageAddressing,
-        PageCallError, PageChrome, QueryContext, RecoverySettings, RenderContext, RenderOperation,
-        RuntimeError, Script, ScriptOrder, ServerMessage, SessionCookieSettings, Slot, Style,
-        SwitchMode, Text, TopicAuthorizer, TopicMessage, UploadCredentials, UploadHandler,
-        UploadLocality, UploadRequest, UploadTokenKey, UploadedFile, Viewer, ViewerProfile,
-        ViewerProfileSource, ViewerTenant, ALPINE_VERSION, ASSET_VERSION, FIELD_ADD, FIELD_APPEND,
-        FIELD_DATE, FIELD_DUPLICATE, FIELD_LOAD_MORE, FIELD_NEXT, FIELD_PREV, FIELD_REMOVE,
-        FIELD_REORDER, FIELD_SELECT, FIELD_TOGGLE, LOCALE_COOKIE, MAX_TOPIC_MESSAGE_BYTES,
-        PROTOCOL_VERSION, REQUIRED_CSP, STYLE_CSS, THEME_ATTRIBUTE, THEME_STORAGE_KEY,
+        AssetConfig, AssetDescriptor, AssetDescriptorSource, AssetDirError, AssetOverrideReport,
+        AssetPublishReport, AssetSource, Assets, AuthorizeReason, Catalog, ClientKind,
+        ClientMessage, CommandError, ComponentBox, ComponentCall, ComponentEvent, ComponentFuture,
+        ComponentOperation, ComponentUpdate, ConnectOutcome, ConnectedPage, Dispatch, Document,
+        DocumentError, Effect, EventCtx, ForwardConfig, HeadTag, Html, I18nError, InboxFuture,
+        Layout, LiveComponent, LiveError, LiveErrorKind, LiveResult, LiveResultExt, LiveTest,
+        LivecellAppCtx, LivecellConfig, LivecellCookieConfig, LivecellFanout, LivecellForward,
+        LivecellI18nConfig, LivecellInbound, LivecellLimits, LivecellMetricsSnapshot,
+        LivecellPlugin, LivecellRuntime, LocalAddressing, Locale, LocaleInputs, MessageArg,
+        MountCtx, MountError, MountReason, MountedPage, NotificationRecord, NotificationRenderer,
+        PageAddressing, PageCallError, PageChrome, QueryCtx, RecoveryConfig, RenderCtx,
+        RenderOperation, RuntimeError, Script, ScriptOrder, ServerMessage, Slot, Style, SwitchMode,
+        Text, TopicAuthorizer, TopicMessage, UploadCredentials, UploadHandler, UploadLocality,
+        UploadRequest, UploadTokenKey, UploadedFile, Viewer, ViewerProfile, ViewerProfileSource,
+        ViewerTenant, ALPINE_VERSION, ASSET_VERSION, FIELD_ADD, FIELD_APPEND, FIELD_DATE,
+        FIELD_DUPLICATE, FIELD_LOAD_MORE, FIELD_NEXT, FIELD_PREV, FIELD_REMOVE, FIELD_REORDER,
+        FIELD_SELECT, FIELD_TOGGLE, LOCALE_COOKIE, MAX_TOPIC_MESSAGE_BYTES, PROTOCOL_VERSION,
+        REQUIRED_CSP, STYLE_CSS, THEME_ATTRIBUTE, THEME_STORAGE_KEY,
     };
     #[cfg(feature = "livecell-fly")]
     #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly")))]
@@ -131,7 +131,7 @@ pub mod livecell {
     pub use kxed_plugin_livecell::{FlyDatabaseAccountPlugin, FlyPanels, FlySecondFactors};
     #[cfg(feature = "livecell-object-store")]
     #[cfg_attr(docsrs, doc(cfg(feature = "livecell-object-store")))]
-    pub use kxed_plugin_livecell::{ObjectStoreUploadSettings, ObjectStoreUploads};
+    pub use kxed_plugin_livecell::{ObjectStoreUploadConfig, ObjectStoreUploads};
 }
 
 #[cfg(feature = "notify")]

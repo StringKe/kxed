@@ -1,12 +1,12 @@
 use super::failure::{
-    field_limit_error, invalidate_field, runtime_command_error, WrittenFieldFailure,
+    add_field_error, field_limit_error, runtime_command_error, WrittenFieldFailure,
 };
 use super::{remember_processed, Handled};
 use crate::runtime::navigation::{navigation_response, NavigationPayload};
 use crate::runtime::{render_page, LivecellRuntime, PageState, RuntimeError};
 use crate::{
-    CommandError, ComponentEvent, ComponentOperation, DecodedMessage, Effect, EventContext,
-    RenderContext, ServerMessage, Viewer, PROTOCOL_VERSION,
+    CommandError, ComponentEvent, ComponentOperation, DecodedMessage, Effect, EventCtx, RenderCtx,
+    ServerMessage, Viewer, PROTOCOL_VERSION,
 };
 
 impl LivecellRuntime {
@@ -20,7 +20,7 @@ impl LivecellRuntime {
         if super::notification::is_notification_command(&message) {
             return self.handle_notification(message, state).await;
         }
-        let mut context = EventContext::new(viewer);
+        let mut ctx = EventCtx::new(viewer);
         let mut operations = Vec::with_capacity(message.updates.len() + message.calls.len());
         for update in &message.updates {
             operations.push(ComponentEvent {
@@ -87,11 +87,11 @@ impl LivecellRuntime {
                 }
                 continue;
             }
-            context.set_fields(Some((state.field_store.clone(), state.collections.clone())));
-            let outcome = state.component.event(event, &mut context).await;
+            ctx.set_fields(Some((state.field_store.clone(), state.collections.clone())));
+            let outcome = state.component.event(event, &mut ctx).await;
             // 组件返回后立即交还引用，下一次写入的 make_mut 才不必整份复制 store。
-            context.set_fields(None);
-            let writes = context.take_field_writes();
+            ctx.set_fields(None);
+            let writes = ctx.take_field_writes();
             match outcome {
                 Ok(()) => {
                     let limit = self.inner.config.max_field_store_bytes;
@@ -101,36 +101,31 @@ impl LivecellRuntime {
                     }
                 }
                 Err(failure) if apply == crate::store::FieldApply::Written => {
-                    if !invalidate_field(&mut context, &failure) && state.written_failure.is_none()
-                    {
+                    if !add_field_error(&mut ctx, &failure) && state.written_failure.is_none() {
                         state.written_failure = Some(WrittenFieldFailure {
                             operation: operation_index,
                             target,
                             error: failure,
                         });
                     }
-                    let _ = context.take_return_value();
+                    let _ = ctx.take_return_value();
                 }
                 Err(failure) => {
-                    let _ = context.take_return_value();
-                    invalidate_field(&mut context, &failure);
+                    let _ = ctx.take_return_value();
+                    add_field_error(&mut ctx, &failure);
                     error = Some(CommandError::component(&failure, operation_index, target));
                     break;
                 }
             }
             if is_call {
-                returns.push(
-                    context
-                        .take_return_value()
-                        .unwrap_or(serde_json::Value::Null),
-                );
+                returns.push(ctx.take_return_value().unwrap_or(serde_json::Value::Null));
             } else {
-                let _ = context.take_return_value();
+                let _ = ctx.take_return_value();
             }
         }
         // 组件可能在返回 Err 前已经改变状态，失败也必须消费 revision 并返回当前真实状态。
         state.revision = state.revision.saturating_add(1);
-        let mut output = context.into_output();
+        let mut output = ctx.into_output();
         let mut effects = std::mem::take(&mut output.effects);
         let notifications = Some(std::mem::take(&mut output.notifications));
         if error.is_none()
@@ -266,7 +261,7 @@ impl LivecellRuntime {
             let mut collections = Default::default();
             let rendered = render_page(
                 &state.component,
-                RenderContext::with_validation(
+                RenderCtx::with_validation(
                     &message.page,
                     state.revision,
                     &output.validation_errors,
@@ -322,7 +317,7 @@ impl LivecellRuntime {
     }
 }
 
-/// `EventContext::write_field` 的写入按 `field:` 更新落地；绑不上的写入整条丢弃，与客户端写入同一规则。
+/// `EventCtx::write_field` 的写入按 `field:` 更新落地；绑不上的写入整条丢弃，与客户端写入同一规则。
 pub(in crate::runtime) fn write_fields(
     page: &mut PageState,
     writes: Vec<(String, serde_json::Value)>,

@@ -1,7 +1,7 @@
 use crate::runtime::TopicMessage;
 use crate::store::rendered::RenderedCollections;
 use crate::store::FieldView;
-use crate::{Assets, Dispatch, Effect, Html, RenderContext, Script, Style};
+use crate::{Assets, Dispatch, Effect, Html, RenderCtx, Script, Style};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::future::Future;
@@ -16,7 +16,7 @@ mod viewer;
 pub use boxed::ComponentBox;
 pub use chrome::PageChrome;
 pub use error::{LiveError, LiveErrorKind, LiveResult, LiveResultExt};
-pub use mount::{MountContext, MountReason};
+pub use mount::{MountCtx, MountReason};
 pub use viewer::{
     install_viewer_profile_source, TopicAuthorizer, Viewer, ViewerProfile, ViewerProfileSource,
     ViewerTenant,
@@ -37,7 +37,7 @@ pub enum ComponentOperation {
     Call { params: Vec<Value>, metadata: Value },
 }
 
-pub struct EventContext<'a> {
+pub struct EventCtx<'a> {
     viewer: &'a Viewer,
     effects: Vec<Effect>,
     assets: Assets,
@@ -73,12 +73,12 @@ pub(crate) struct EventOutput {
     pub render_page: bool,
 }
 
-pub struct QueryContext<'a> {
+pub struct QueryCtx<'a> {
     viewer: &'a Viewer,
     return_value: Option<Value>,
 }
 
-impl<'a> QueryContext<'a> {
+impl<'a> QueryCtx<'a> {
     pub(crate) fn new(viewer: &'a Viewer) -> Self {
         Self {
             viewer,
@@ -99,7 +99,7 @@ impl<'a> QueryContext<'a> {
     }
 }
 
-impl<'a> EventContext<'a> {
+impl<'a> EventCtx<'a> {
     pub(crate) fn new(viewer: &'a Viewer) -> Self {
         Self {
             viewer,
@@ -223,7 +223,7 @@ impl<'a> EventContext<'a> {
         self.navigation = Some(DeferredNavigation { url: url.into() });
     }
 
-    pub fn invalidate(&mut self, field: impl Into<String>, message: impl Into<String>) {
+    pub fn add_error(&mut self, field: impl Into<String>, message: impl Into<String>) {
         self.errors
             .entry(field.into())
             .or_default()
@@ -256,10 +256,7 @@ impl<'a> EventContext<'a> {
 
 /// 页面组件。异步方法写成 `async fn`，runtime 把组件装进 [`ComponentBox`] 持有。
 pub trait LiveComponent: Send + 'static {
-    fn mount(
-        &mut self,
-        _context: &mut MountContext<'_>,
-    ) -> impl Future<Output = LiveResult> + Send {
+    fn mount(&mut self, _ctx: &mut MountCtx<'_>) -> impl Future<Output = LiveResult> + Send {
         async { Ok(()) }
     }
 
@@ -282,7 +279,7 @@ pub trait LiveComponent: Send + 'static {
     fn event(
         &mut self,
         event: ComponentEvent,
-        _context: &mut EventContext<'_>,
+        _ctx: &mut EventCtx<'_>,
     ) -> impl Future<Output = LiveResult> + Send {
         async move {
             Err(LiveError::not_found(format!(
@@ -297,9 +294,9 @@ pub trait LiveComponent: Send + 'static {
     fn info(
         &mut self,
         _message: &TopicMessage,
-        context: &mut EventContext<'_>,
+        ctx: &mut EventCtx<'_>,
     ) -> impl Future<Output = LiveResult> + Send {
-        context.skip_render();
+        ctx.skip_render();
         async { Ok(()) }
     }
 
@@ -312,12 +309,12 @@ pub trait LiveComponent: Send + 'static {
     fn query<'a>(
         &'a self,
         _event: ComponentEvent,
-        _context: &'a mut QueryContext<'_>,
+        _ctx: &'a mut QueryCtx<'_>,
     ) -> impl Future<Output = LiveResult> + Send {
         async { Err(LiveError::not_found("query is not supported")) }
     }
 
-    fn render(&self, context: RenderContext<'_>) -> Html;
+    fn render(&self, ctx: RenderCtx<'_>) -> Html;
 
     fn schema_state(&self) -> Value {
         Value::Null

@@ -13,11 +13,11 @@ pub use kxed_livecell::{
     AssetDirError, AssetOverrideReport, AssetPublishReport, AssetSource, Assets, AuthorizeReason,
     ClientKind, ClientMessage, CommandError, ComponentBox, ComponentCall, ComponentEvent,
     ComponentFuture, ComponentOperation, ComponentUpdate, ConnectOutcome, ConnectedPage, Dispatch,
-    Document, DocumentError, Effect, EventContext, HeadTag, Html, Layout, LiveComponent, LiveError,
-    LiveErrorKind, LiveResult, LiveResultExt, LiveTest, LivecellLimits, LivecellRuntime,
-    LivecellStats, LocalAddressing, MountContext, MountError, MountReason, MountedPage,
-    NotificationRecord, NotificationRenderer, PageAddressing, PageChrome, QueryContext,
-    RenderContext, RenderOperation, RuntimeError, Script, ScriptOrder, ServerMessage, Slot, Style,
+    Document, DocumentError, Effect, EventCtx, HeadTag, Html, Layout, LiveComponent, LiveError,
+    LiveErrorKind, LiveResult, LiveResultExt, LiveTest, LivecellLimits, LivecellMetricsSnapshot,
+    LivecellRuntime, LocalAddressing, MountCtx, MountError, MountReason, MountedPage,
+    NotificationRecord, NotificationRenderer, PageAddressing, PageChrome, QueryCtx, RenderCtx,
+    RenderOperation, RuntimeError, Script, ScriptOrder, ServerMessage, Slot, Style,
     TopicAuthorizer, TopicMessage, UploadCredentials, UploadHandler, UploadLocality, UploadRequest,
     UploadTokenKey, UploadedFile, Viewer, ViewerProfile, ViewerProfileSource, ViewerTenant,
     ALPINE_VERSION, ASSET_VERSION, FIELD_ADD, FIELD_APPEND, FIELD_DATE, FIELD_DUPLICATE,
@@ -65,8 +65,8 @@ pub use fly::{
     resource_error_of, FlyAccountConfig, FlyAccountPlugin, FlyAccounts, FlyAdmin, FlyRecordAudit,
     USERNAME_TAKEN_CODE,
 };
-#[cfg(feature = "fly-database")]
-#[cfg_attr(docsrs, doc(cfg(feature = "fly-database")))]
+#[cfg(feature = "fly-seaorm")]
+#[cfg_attr(docsrs, doc(cfg(feature = "fly-seaorm")))]
 pub use fly::{FlyDatabaseAccountPlugin, FlyPanels, FlySecondFactors};
 pub(crate) mod fanout;
 mod forward;
@@ -80,11 +80,11 @@ mod locale;
 pub mod mesh;
 mod metrics;
 pub(crate) mod notify;
-#[cfg(feature = "upload-object-store")]
+#[cfg(feature = "object-store")]
 mod object_upload;
-#[cfg(feature = "upload-object-store")]
-#[cfg_attr(docsrs, doc(cfg(feature = "upload-object-store")))]
-pub use object_upload::{ObjectStoreUploadSettings, ObjectStoreUploads};
+#[cfg(feature = "object-store")]
+#[cfg_attr(docsrs, doc(cfg(feature = "object-store")))]
+pub use object_upload::{ObjectStoreUploadConfig, ObjectStoreUploads};
 mod placement;
 mod policy;
 #[cfg(test)]
@@ -102,8 +102,8 @@ mod warn_count;
 
 pub use app_ctx::{LivecellAppCtx, PageCallError};
 pub use config::{
-    AssetSettings, ForwardSettings, I18nSettings, LivecellSection, RecoverySettings,
-    SessionCookieSettings, SwitchMode,
+    AssetConfig, ForwardConfig, LivecellConfig, LivecellCookieConfig, LivecellI18nConfig,
+    RecoveryConfig, SwitchMode,
 };
 pub use ctx::AppCtxLivecell;
 pub use forward::{InboxFuture, LivecellForward, LivecellInbound};
@@ -124,7 +124,7 @@ pub struct LivecellPlugin {
     layout: Layout,
     catalog: Option<Catalog>,
     app: LivecellAppCtx,
-    #[cfg(feature = "upload-object-store")]
+    #[cfg(feature = "object-store")]
     object_store_uploads: bool,
 }
 
@@ -142,9 +142,9 @@ impl Plugin for LivecellPlugin {
         // Panel 的 access 经 FlyAccounts 校验：账户先于 page 装好，shutdown 时 page 先 drop 再卸载账户。
         #[cfg(feature = "fly")]
         dependencies.after::<FlyAccountPlugin>();
-        #[cfg(feature = "fly-database")]
+        #[cfg(feature = "fly-seaorm")]
         dependencies.after::<FlyDatabaseAccountPlugin>();
-        #[cfg(feature = "upload-object-store")]
+        #[cfg(feature = "object-store")]
         if self.object_store_uploads {
             dependencies.require_capability::<kxed_plugin_object_store::ObjectStoreCapability>();
         }
@@ -152,7 +152,7 @@ impl Plugin for LivecellPlugin {
     }
 
     fn check_type_config(probe: &ProcessLocalProbe) -> PluginResult {
-        let section = probe.config::<LivecellSection>()?;
+        let section = probe.config::<LivecellConfig>()?;
         assets::check(section.assets())?;
         Ok(())
     }
@@ -167,14 +167,14 @@ impl Plugin for LivecellPlugin {
     /// auto 可能在运行期才打开，转发与恢复限额按「可能开启」校验。
     fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
         Self::check_type_config(probe)?;
-        #[cfg(feature = "upload-object-store")]
+        #[cfg(feature = "object-store")]
         if self.object_store_uploads {
             object_upload::check(probe)?;
         }
         validate_endpoint(&self.endpoint)?;
         self.runtime.config().validate()?;
         socket::validate_limits(self.runtime.config())?;
-        let section = probe.config::<LivecellSection>()?;
+        let section = probe.config::<LivecellConfig>()?;
         hardening::validate_policy(&self.endpoint, section.content_security_policy())?;
         hardening::validate_body_limits(probe, &self.runtime.config())?;
         let (default_locale, supported) = section
@@ -192,12 +192,12 @@ impl Plugin for LivecellPlugin {
             &section,
             &self.runtime.config(),
             section.forward().enabled != SwitchMode::Off,
-            section.recovery().mode != SwitchMode::Off,
+            section.recovery().enabled != SwitchMode::Off,
         )
     }
 
     fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
-        let section = ctx.config::<LivecellSection>()?;
+        let section = ctx.config::<LivecellConfig>()?;
         let (default_locale, supported) = section
             .i18n()
             .locales()
@@ -250,12 +250,12 @@ impl Plugin for LivecellPlugin {
                 .actor_id_kind(),
         ))?;
         route_authz::install(&runtime, &ctx.app_state());
-        #[cfg(feature = "upload-object-store")]
+        #[cfg(feature = "object-store")]
         if self.object_store_uploads {
             object_upload::install(&ctx, &runtime)?;
         }
         upload_scope::guard(&runtime, &ctx.app_state())?;
-        let section = ctx.config::<LivecellSection>()?;
+        let section = ctx.config::<LivecellConfig>()?;
         // 两个限额只有这里拿得到：不注入 engine 就永远停在 engine 默认值上，
         // 配置项与它的范围校验都会变成空承诺。
         runtime.host_limits(
@@ -327,7 +327,7 @@ impl Plugin for LivecellPlugin {
 }
 
 /// management `/stat` 的 `plugins.livecell` 段：page 只在持有它的进程里，各节点分别报告。
-fn stat_section(stats: &LivecellStats) -> serde_json::Value {
+fn stat_section(stats: &LivecellMetricsSnapshot) -> serde_json::Value {
     serde_json::json!({
         "pages": stats.pages,
         "sessions": stats.sessions,

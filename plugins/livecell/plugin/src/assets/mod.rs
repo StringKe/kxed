@@ -1,4 +1,4 @@
-use super::config::AssetSettings;
+use super::config::AssetConfig;
 use super::{Layout, LivecellRuntime, STYLE_CSS};
 use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::IntoResponse;
@@ -6,7 +6,7 @@ use axum::response::IntoResponse;
 /// 资产交付的三层解析，优先级是 local path > binary：先用本地目录覆盖，再按覆盖后
 /// 的内容导出，最后把引用前缀交给 Layout。三步都在 build 期完成一次，页面里的 hash
 /// 与后续资产请求因此始终同源，代价是改了本地文件要重启进程。
-pub(super) fn install(layout: &mut Layout, settings: &AssetSettings) -> Result<(), String> {
+pub(super) fn install(layout: &mut Layout, settings: &AssetConfig) -> Result<(), String> {
     check(settings)?;
     if let Some(dir) = settings.local_dir() {
         let report = layout
@@ -36,7 +36,7 @@ pub(super) fn install(layout: &mut Layout, settings: &AssetSettings) -> Result<(
 }
 
 /// 只看配置就能判定的部分：两个目录存在且是目录。文件内容与写权限要真正读写才知道，留在 `install`。
-pub(super) fn check(settings: &AssetSettings) -> Result<(), String> {
+pub(super) fn check(settings: &AssetConfig) -> Result<(), String> {
     let usable = |key: &str, dir: Option<&std::path::Path>| match dir {
         Some(dir) => kxed_livecell::check_asset_directory(dir)
             .map_err(|error| format!("livecell.assets.{key} is unusable: {error}")),

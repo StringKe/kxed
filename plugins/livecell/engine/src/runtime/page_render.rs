@@ -2,7 +2,7 @@
 //! 不在构造期的 LivecellLimits 里。
 
 use crate::store::rendered::RenderedCollections;
-use crate::{ComponentBox, Html, HtmlDiv, RenderContext, RenderOperation, ToHtml, Viewer};
+use crate::{ComponentBox, Html, HtmlDiv, RenderCtx, RenderOperation, ToHtml, Viewer};
 use std::collections::BTreeSet;
 
 /// 只由 `LivecellRuntime::host_limits` 设置的两个限额，不进 LivecellLimits：同一项有两个来源时宿主注入会静默覆盖构造值。
@@ -34,7 +34,7 @@ pub(super) struct Snapshot<'a> {
 
 pub(super) fn render_page<'a>(
     component: &ComponentBox,
-    context: RenderContext<'a>,
+    ctx: RenderCtx<'a>,
     viewer: &Viewer,
     operation: RenderOperation,
     field_store: &serde_json::Value,
@@ -47,13 +47,12 @@ pub(super) fn render_page<'a>(
         collections,
         text,
     } = snapshot;
-    let page = context.component_id();
+    let page = ctx.component_id();
     let schema_state = crate::store::merge_schema(component.schema_state(), field_store);
     let ((body, sensitive), rendered) = crate::store::rendered::collect(|| {
         crate::store::sensitive::collect(|| {
             component.render(
-                context
-                    .with_locale(text.locale, text.catalog)
+                ctx.with_locale(text.locale, text.catalog)
                     .with_schema(&schema_state, viewer, operation)
                     .with_restore(restore),
             )

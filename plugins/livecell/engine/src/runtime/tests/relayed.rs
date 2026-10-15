@@ -127,21 +127,21 @@ fn the_registry_returns_static_sources_for_compiled_and_rendered_assets() {
 struct Greeting;
 
 impl LiveComponent for Greeting {
-    async fn mount(&mut self, context: &mut MountContext<'_>) -> crate::LiveResult {
-        assert!(!context.locale().to_string().is_empty());
+    async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> crate::LiveResult {
+        assert!(!ctx.locale().to_string().is_empty());
         Ok(())
     }
 
     async fn event(
         &mut self,
         _event: ComponentEvent,
-        _context: &mut EventContext<'_>,
+        _ctx: &mut EventCtx<'_>,
     ) -> crate::LiveResult {
         Ok(())
     }
 
-    fn render(&self, context: RenderContext<'_>) -> Html {
-        Html::text(&format!("{}:{}", context.locale(), context.t("greeting")))
+    fn render(&self, ctx: RenderCtx<'_>) -> Html {
+        Html::text(&format!("{}:{}", ctx.locale(), ctx.t("greeting")))
     }
 }
 

@@ -3,7 +3,7 @@ use super::{
     budget, opaque_token, render_page, unwind, LivecellRuntime, MountError, MountedPage, PageCell,
     PageState, RuntimeError, RuntimeInner, Snapshot,
 };
-use crate::{ComponentBox, MountContext, MountReason, RenderContext, RenderOperation, Viewer};
+use crate::{ComponentBox, MountCtx, MountReason, RenderCtx, RenderOperation, Viewer};
 use std::collections::{BTreeSet, HashMap};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -91,7 +91,7 @@ impl LivecellRuntime {
         let csrf = opaque_token().map_err(|_| MountError::Entropy)?;
         let component = unwind::guarded_sync(|| (matched.factory)())
             .map_err(|_| MountError::Component(mount_panic(path, "construct")))?;
-        let mut context = MountContext::new(
+        let mut ctx = MountCtx::new(
             path,
             matched.pattern,
             matched.params,
@@ -103,7 +103,7 @@ impl LivecellRuntime {
         let mut pending = Requeue::new(&self.inner, page.clone(), component);
         let mounted = tokio::time::timeout_at(
             turn.deadline,
-            unwind::guarded(async { pending.component().mount(&mut context).await }),
+            unwind::guarded(async { pending.component().mount(&mut ctx).await }),
         )
         .await;
         let component = pending.into_component();
@@ -118,7 +118,7 @@ impl LivecellRuntime {
             self.inner.discard_rejected(&page, component, path).await;
             return Err(MountError::Component(error));
         }
-        let topics = context.into_topics();
+        let topics = ctx.into_topics();
         if topics.len() > self.inner.config.max_topics_per_page {
             self.inner.discard_rejected(&page, component, path).await;
             return Err(MountError::TooManyTopics);
@@ -141,7 +141,7 @@ impl LivecellRuntime {
         let rendered = unwind::guarded_sync(|| {
             let html = render_page(
                 &component,
-                RenderContext::new(&page, 0),
+                RenderCtx::new(&page, 0),
                 &viewer,
                 RenderOperation::Mount,
                 &serde_json::Value::Object(Default::default()),

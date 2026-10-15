@@ -15,7 +15,7 @@ const PASSWORD_REJECTED_CODE: &str = "password_too_short";
 const INVALID_NAME_CODE: &str = "fly_invalid_name";
 const ACCOUNT_REFERENCED_CODE: &str = "account_referenced";
 const WRONG_DATABASE_CODE: &str = "account_transaction_wrong_database";
-#[cfg(feature = "fly-database")]
+#[cfg(feature = "fly-seaorm")]
 const SERVICE_MISMATCH_CODE: &str = "fly_account_service_mismatch";
 pub(super) const ADMIN_UNAVAILABLE_CODE: &str = "fly_admin_unavailable";
 
@@ -123,8 +123,8 @@ impl FlyAdmin<'_> {
     /// 在应用自己的事务里删账户，与业务行的删除一起提交或回滚，见 `SeaOrmAccountService::delete_user_within`：
     /// 事务开在账户表以外的库上是 500 `account_transaction_wrong_database`，其余错误同 [`Self::delete_user`]；不撤销认证记录。
     /// 账户 service 不是 `SeaOrmAccountService` 是应用接线错误，500 `fly_account_service_mismatch`。
-    #[cfg(feature = "fly-database")]
-    #[cfg_attr(docsrs, doc(cfg(feature = "fly-database")))]
+    #[cfg(feature = "fly-seaorm")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "fly-seaorm")))]
     pub async fn delete_user_within(
         &self,
         txn: &kxed_plugin_seaorm::sea_orm::DatabaseTransaction,

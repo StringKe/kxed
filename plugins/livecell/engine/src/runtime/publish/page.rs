@@ -7,9 +7,7 @@ use super::super::{
 };
 use super::{TopicMessage, Turn};
 use crate::live::EventOutput;
-use crate::{
-    Assets, Effect, EventContext, LiveError, LiveErrorKind, RenderContext, RenderOperation,
-};
+use crate::{Assets, Effect, EventCtx, LiveError, LiveErrorKind, RenderCtx, RenderOperation};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use tokio::time::Instant;
@@ -53,11 +51,11 @@ impl LivecellRuntime {
             Err(RuntimeError::Forbidden) => return self.retire_after_info(&page, &mut state).await,
             Err(_) => return,
         }
-        let mut context = EventContext::new(&viewer);
-        context.set_fields(Some((state.field_store.clone(), state.collections.clone())));
+        let mut ctx = EventCtx::new(&viewer);
+        ctx.set_fields(Some((state.field_store.clone(), state.collections.clone())));
         let outcome = tokio::time::timeout_at(
             deadline,
-            unwind::guarded(async { state.component.info(&message, &mut context).await }),
+            unwind::guarded(async { state.component.info(&message, &mut ctx).await }),
         )
         .await;
         let result = match outcome {
@@ -71,8 +69,8 @@ impl LivecellRuntime {
                 return self.retire_after_info(&page, &mut state).await;
             }
         };
-        context.set_fields(None);
-        let writes = context.take_field_writes();
+        ctx.set_fields(None);
+        let writes = ctx.take_field_writes();
         if let Err(error) = result {
             if error.kind() == LiveErrorKind::Forbidden {
                 return self.retire_after_info(&page, &mut state).await;
@@ -82,7 +80,7 @@ impl LivecellRuntime {
         if write_fields(&mut state, writes, limits.max_field_store_bytes).is_err() {
             tracing::warn!(target: "kxed::livecell", page = %page, topic = %message.topic, "livecell info field writes exceed the field store limit and were not all applied");
         }
-        self.send_info_output(&page, &mut state, context.into_output());
+        self.send_info_output(&page, &mut state, ctx.into_output());
     }
 
     /// 整页重渲染。push 送达前若有命令推进过 revision，`push_response` 按当时状态再调一次。
@@ -95,7 +93,7 @@ impl LivecellRuntime {
         let mut collections = Default::default();
         let rendered = render_page(
             &state.component,
-            RenderContext::new(page, state.revision),
+            RenderCtx::new(page, state.revision),
             &state.viewer,
             RenderOperation::Event,
             &state.field_store,

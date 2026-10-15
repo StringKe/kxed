@@ -9,7 +9,7 @@ use super::support::{
     peer_fabric_with, peer_tag, post_message, request, start_app, wait_convergence, ScriptedOwner,
 };
 use kxed::plugins::livecell::{
-    ComponentEvent, EventContext, Html, LiveComponent, LiveResult, LivecellPlugin, RenderContext,
+    ComponentEvent, EventCtx, Html, LiveComponent, LiveResult, LivecellPlugin, RenderCtx,
 };
 
 /// 单条响应远超 LC_INLINE_BYTES（60 KiB）：inline 装不下，回复必须走 stream。
@@ -18,15 +18,11 @@ const BIG_HTML_BYTES: usize = 200 * 1024;
 struct BigPage;
 
 impl LiveComponent for BigPage {
-    async fn event(
-        &mut self,
-        _event: ComponentEvent,
-        _context: &mut EventContext<'_>,
-    ) -> LiveResult {
+    async fn event(&mut self, _event: ComponentEvent, _ctx: &mut EventCtx<'_>) -> LiveResult {
         Ok(())
     }
 
-    fn render(&self, _context: RenderContext<'_>) -> Html {
+    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
         Html::text(&"b".repeat(BIG_HTML_BYTES))
     }
 }

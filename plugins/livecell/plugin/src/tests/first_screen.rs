@@ -5,22 +5,18 @@ use axum::body::Body;
 use axum::http::{header, Request, StatusCode};
 use axum::Router;
 use kxed_core::testing::PluginHarness;
-use kxed_livecell::{ComponentEvent, EventContext, Html, LiveComponent, LiveResult, RenderContext};
+use kxed_livecell::{ComponentEvent, EventCtx, Html, LiveComponent, LiveResult, RenderCtx};
 use serde_json::json;
 use tower::ServiceExt;
 
 struct Plain;
 
 impl LiveComponent for Plain {
-    async fn event(
-        &mut self,
-        _event: ComponentEvent,
-        _context: &mut EventContext<'_>,
-    ) -> LiveResult {
+    async fn event(&mut self, _event: ComponentEvent, _ctx: &mut EventCtx<'_>) -> LiveResult {
         Ok(())
     }
 
-    fn render(&self, _: RenderContext<'_>) -> Html {
+    fn render(&self, _: RenderCtx<'_>) -> Html {
         Html::text("plain")
     }
 }
@@ -32,7 +28,7 @@ async fn cookieless_first_screens_are_rate_limited_per_source_without_forward() 
     runtime.page("/p", || Plain).unwrap();
     let mut running = PluginHarness::new()
         .config_override("livecell.forward.enabled", json!("false"))
-        .config_override("livecell.forward.source_rps", json!(1))
+        .config_override("livecell.forward.source_requests_per_second", json!(1))
         .plugin(livecell)
         .boot_http(Router::new(), None)
         .await
@@ -50,7 +46,7 @@ async fn cookieless_first_screens_are_rate_limited_per_source_without_forward() 
         statuses.push(response.status());
         retry_after = response.headers().get(header::RETRY_AFTER).cloned();
     }
-    // burst = 2 × source_rps：第三个不带 cookie 的首屏在 mount 之前被拒，不占 page 名额。
+    // burst = 2 × source_requests_per_second：第三个不带 cookie 的首屏在 mount 之前被拒，不占 page 名额。
     assert_eq!(
         statuses,
         [
@@ -71,7 +67,7 @@ async fn cookieless_remounts_are_rate_limited_per_source_without_forward() {
     runtime.page("/p", || Plain).unwrap();
     let mut running = PluginHarness::new()
         .config_override("livecell.forward.enabled", json!("false"))
-        .config_override("livecell.forward.source_rps", json!(1))
+        .config_override("livecell.forward.source_requests_per_second", json!(1))
         .config_override("livecell.recovery", json!("true"))
         .plugin(livecell)
         .boot_http(Router::new(), None)

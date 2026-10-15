@@ -3,9 +3,9 @@
 
 use kxed::plugins::livecell::elements::{HtmlH1, HtmlSection, ToHtml};
 use kxed::plugins::livecell::sdui::{
-    record_loader, table::tree_records, ComponentEvent, EventContext, Html, LiveComponent,
-    LiveError, LiveResult, MemoryRecords, MountContext, RecordError, RecordPage, RecordSource,
-    RenderContext, SchemaRender, Table, TableEvent, TableQuery, TableState, TextColumn,
+    record_loader, table::tree_records, ComponentEvent, EventCtx, Html, LiveComponent, LiveError,
+    LiveResult, MemoryRecords, MountCtx, RecordError, RecordPage, RecordSource, RenderCtx,
+    SchemaRender, Table, TableEvent, TableQuery, TableState, TextColumn,
 };
 use kxed::serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
@@ -117,13 +117,13 @@ impl LiveComponent for PlanPage {
         Some("Release plan".into())
     }
 
-    async fn mount(&mut self, _context: &mut MountContext<'_>) -> LiveResult {
+    async fn mount(&mut self, _ctx: &mut MountCtx<'_>) -> LiveResult {
         self.tasks.load().await;
         self.checklist.load().await;
         Ok(())
     }
 
-    async fn event(&mut self, event: ComponentEvent, context: &mut EventContext<'_>) -> LiveResult {
+    async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
         if let Some(reorder) = self.checklist.reorder(&event) {
             self.store.reorder(reorder.keys());
             self.reorders
@@ -131,15 +131,12 @@ impl LiveComponent for PlanPage {
             self.checklist.load().await;
             return Ok(());
         }
-        if !matches!(
-            self.tasks.handle(&event, context).await,
-            TableEvent::Ignored
-        ) {
-            self.selected = self.tasks.selection(context.field_store());
+        if !matches!(self.tasks.handle(&event, ctx).await, TableEvent::Ignored) {
+            self.selected = self.tasks.selection(ctx.field_store());
             return Ok(());
         }
         if !matches!(
-            self.checklist.handle(&event, context).await,
+            self.checklist.handle(&event, ctx).await,
             TableEvent::Ignored
         ) {
             return Ok(());
@@ -150,7 +147,7 @@ impl LiveComponent for PlanPage {
         )))
     }
 
-    fn render(&self, context: RenderContext<'_>) -> Html {
+    fn render(&self, ctx: RenderCtx<'_>) -> Html {
         let state = json!({
             "order": self.store.order(),
             "reorders": self.reorders,
@@ -158,8 +155,8 @@ impl LiveComponent for PlanPage {
         });
         HtmlSection::new()
             .child(HtmlH1::new().child(Html::text("Release plan")))
-            .child(context.render(tasks_table(&self.tasks)))
-            .child(context.render(checklist_table(&self.checklist)))
+            .child(ctx.render(tasks_table(&self.tasks)))
+            .child(ctx.render(checklist_table(&self.checklist)))
             .child(super::state_dump("plan-state", &state))
             .to_html()
     }

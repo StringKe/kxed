@@ -1,5 +1,5 @@
 //! 界面文案的语言目录与协商。目录、`Locale`、协商与回退规则来自 `kxed-i18n`，与普通 HTTP 的 i18n plugin 是同一份实现；
-//! locale 在 mount 时协商一次并随 page 保存，render 经 `RenderContext::t` 同步取文案，宿主负责从请求里取协商输入。
+//! locale 在 mount 时协商一次并随 page 保存，render 经 `RenderCtx::t` 同步取文案，宿主负责从请求里取协商输入。
 
 #[cfg(test)]
 mod tests;
@@ -38,10 +38,10 @@ impl Text {
         Self::Message(key.into())
     }
 
-    pub fn resolve(&self, context: &crate::RenderContext<'_>) -> Cow<'_, str> {
+    pub fn resolve(&self, ctx: &crate::RenderCtx<'_>) -> Cow<'_, str> {
         match self {
             Self::Plain(text) => Cow::Borrowed(text),
-            Self::Message(key) => Cow::Owned(context.t(key)),
+            Self::Message(key) => Cow::Owned(ctx.t(key)),
         }
     }
 

@@ -6,8 +6,7 @@ use futures_util::StreamExt;
 use kxed::app::AppCtxAccess as _;
 use kxed::config::ConfigLoader;
 use kxed::plugins::livecell::{
-    EventContext, Html, LiveComponent, LiveResult, LivecellPlugin, MountContext, RenderContext,
-    TopicMessage,
+    EventCtx, Html, LiveComponent, LiveResult, LivecellPlugin, MountCtx, RenderCtx, TopicMessage,
 };
 use kxed::App;
 use serde_json::{json, Value};
@@ -28,21 +27,17 @@ struct Board {
 }
 
 impl LiveComponent for Board {
-    async fn mount(&mut self, context: &mut MountContext<'_>) -> LiveResult {
-        context.subscribe(TOPIC);
+    async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
+        ctx.subscribe(TOPIC);
         Ok(())
     }
 
-    async fn info(
-        &mut self,
-        message: &TopicMessage,
-        _context: &mut EventContext<'_>,
-    ) -> LiveResult {
+    async fn info(&mut self, message: &TopicMessage, _ctx: &mut EventCtx<'_>) -> LiveResult {
         self.seen.push(message.decode()?);
         Ok(())
     }
 
-    fn render(&self, _context: RenderContext<'_>) -> Html {
+    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
         Html::text(&format!("board saw {:?}", self.seen))
     }
 }

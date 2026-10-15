@@ -54,9 +54,9 @@ fn try_new_rejects_every_zero_runtime_budget() {
     ];
     for config in invalid {
         assert!(config.validate().is_err());
-        assert!(LivecellRuntime::try_new(config).is_err());
+        assert!(LivecellRuntime::with_limits(config).is_err());
     }
-    assert!(LivecellRuntime::try_new(base).is_ok());
+    assert!(LivecellRuntime::with_limits(base).is_ok());
 }
 
 #[test]

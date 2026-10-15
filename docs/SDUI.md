@@ -8,7 +8,7 @@
 
 产品层按职责分为 `schema`、`fields`、`layouts` 和 `actions`。`Closure<T>` 属于 schema 求值内核，不属于某个字段；静态量和 `Fn(&ClosureCtx<'_>) -> T` 是同一种字段值，render 时才求值。`Schema` 保存产品节点而不是预先 render 的 HTML，`Section`、`Fieldset` 和 `Grid` 通过 `.schema(...)` 组合字段、布局和操作。产品组件组合 `HtmlXXXX`，不把 `.live()`、`.label()`、`.error()` 或 `.action()` 写进 HTML 层。
 
-`LiveComponent::schema_state()` 提供当前 component 的结构化 schema 状态，默认是 `Value::Null`。runtime 层的 `RenderContext` 不认识字段与布局类型，求值产品组件的 `render(component)` 由 schema 层的扩展 trait `SchemaRender` 为它补上，作用域内 `use kxed_livecell_sdui::SchemaRender` 后按 `context.render(...)` 调用。求值时，`ClosureCtx` 同时暴露当前字段的 `name()`、字符串 `state()`、`validation_error(field)`、`viewer()` 和 `operation()`；`get(path)` 可读取 schema state 的直接 key、点分 object path 和数组下标。`RenderOperation` 区分 `Mount`、`Event` 和脱离 runtime 直接 render 的 `Direct`，因此 visible、required、label、format 和 action 参数闭包可以基于跨字段状态、身份和本次 render 阶段求值，而不把业务状态放进 Alpine。
+`LiveComponent::schema_state()` 提供当前 component 的结构化 schema 状态，默认是 `Value::Null`。runtime 层的 `RenderCtx` 不认识字段与布局类型，求值产品组件的 `render(component)` 由 schema 层的扩展 trait `SchemaRender` 为它补上，作用域内 `use kxed_livecell_sdui::SchemaRender` 后按 `ctx.render(...)` 调用。求值时，`ClosureCtx` 同时暴露当前字段的 `name()`、字符串 `state()`、`validation_error(field)`、`viewer()` 和 `operation()`；`get(path)` 可读取 schema state 的直接 key、点分 object path 和数组下标。`RenderOperation` 区分 `Mount`、`Event` 和脱离 runtime 直接 render 的 `Direct`，因此 visible、required、label、format 和 action 参数闭包可以基于跨字段状态、身份和本次 render 阶段求值，而不把业务状态放进 Alpine。
 
 ```rust
 use kxed_livecell::elements::{HtmlButton, HtmlH1, HtmlSection, ToHtml};
@@ -154,15 +154,15 @@ SDUI 字段同样可以用 `on(DomEvent, EventAction)` 绑定原生事件动作�
 
 <!-- 不编译：`LiveComponent` 的 `mount` 与 `event` 方法体，读写所在组件的 `self.table` -->
 ```rust,ignore
-async fn mount(&mut self, context: &mut MountContext<'_>) -> LiveResult {
-    self.table.read_location(context.path(), context.query());
+async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
+    self.table.read_location(ctx.path(), ctx.query());
     self.table.load().await;
     Ok(())
 }
 
-async fn event(&mut self, event: ComponentEvent, context: &mut EventContext<'_>) -> LiveResult {
-    if self.table.handle(&event, context).await == TableEvent::Reload {
-        self.table.sync_url(context);
+async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
+    if self.table.handle(&event, ctx).await == TableEvent::Reload {
+        self.table.sync_url(ctx);
     }
     Ok(())
 }
@@ -192,7 +192,7 @@ let table = table.declare(capabilities);
 
 `TableState::load` 交给数据源的查询带着 `TableQuery::capabilities()`，其中包含声明与 `with_defaults` 里的服务端维度。自定义 `RecordSource` 可以据此再做一次白名单检查。`capabilities()` 为 `None` 表示查询完全由服务端代码构造，没有经过 URL 或 wire。
 
-`TableState::apply_event` 按表名精确匹配后返回三态：`Ignored` 表示目标不属于本表，调用方必须原样放行给其他组件；`Unchanged` 表示已应用但查询没变；`Reload` 表示查询变了。`handle_event` 在 `Reload` 时顺带取数；组件的 `event` 用 `handle`，它在 `handle_event` 之外把应用时解析出的整页选择写回 field store。`sync_url` 走 `EventContext::navigate`：新地址上重新 mount 一次，旧 page 随即释放，因此浏览器回退、粘贴链接与换进程重挂都落回同一页。一页放多张表时，`users` 的翻页不会落到 `users_archive` 上。
+`TableState::apply_event` 按表名精确匹配后返回三态：`Ignored` 表示目标不属于本表，调用方必须原样放行给其他组件；`Unchanged` 表示已应用但查询没变；`Reload` 表示查询变了。`handle_event` 在 `Reload` 时顺带取数；组件的 `event` 用 `handle`，它在 `handle_event` 之外把应用时解析出的整页选择写回 field store。`sync_url` 走 `EventCtx::navigate`：新地址上重新 mount 一次，旧 page 随即释放，因此浏览器回退、粘贴链接与换进程重挂都落回同一页。一页放多张表时，`users` 的翻页不会落到 `users_archive` 上。
 
 数据源只有「按查询取一页记录」一个语义，没有查询构造器、关系或迁移概念，SQL、HTTP、缓存与内存集合都能实现它：
 
@@ -273,7 +273,7 @@ impl RecordSource for Users {
 
 前端的 disabled 与选项只是展示，handler 只写回 `Table::edit` 放行的编辑，service 仍按可信 `Viewer` 表达租户与行级条件。
 
-`selectable()` 给每行加选择框、给表头加整页选择按钮。选中集合是当前页 key 的数组，只活在 field store 的 `$table.<表>.selected` 里，既不进 URL 也不改变查询，因此一次能选中的上限就是 `MAX_PER_PAGE`（100），跨页全选不在合同内。整页选择按钮发出意图 `{"$page": true}`，`TableState::handle` 在应用时把它解析成那一刻这一页的 key，并经 `EventContext::write_field` 把 key 数组写回 `$table.<表>.selected`，store 与快照里不留意图，重挂与跨节点重挂后新的 `TableState` 读回同一选中集合；再勾选或取消任一行时改回浏览器写入的数组。选中非空时表格渲染一条 `ActionBar`（见下文「批量操作条」），`bulk_actions` 渲染在其中，求值根是合成记录 `{"selected": [...], "count": n, "available": m}`，它是渲染时的集合，只用于决定按钮是否出现与是否禁用；handler 执行批量动作时用 `TableState::selection(context.field_store())` 取应用时的选中集合，不用按钮参数里的 key。`row_actions` 的求值根是整条记录。翻页、排序与筛选都会导航到新地址，旧 page 连同选中集合一起释放。
+`selectable()` 给每行加选择框、给表头加整页选择按钮。选中集合是当前页 key 的数组，只活在 field store 的 `$table.<表>.selected` 里，既不进 URL 也不改变查询，因此一次能选中的上限就是 `MAX_PER_PAGE`（100），跨页全选不在合同内。整页选择按钮发出意图 `{"$page": true}`，`TableState::handle` 在应用时把它解析成那一刻这一页的 key，并经 `EventCtx::write_field` 把 key 数组写回 `$table.<表>.selected`，store 与快照里不留意图，重挂与跨节点重挂后新的 `TableState` 读回同一选中集合；再勾选或取消任一行时改回浏览器写入的数组。选中非空时表格渲染一条 `ActionBar`（见下文「批量操作条」），`bulk_actions` 渲染在其中，求值根是合成记录 `{"selected": [...], "count": n, "available": m}`，它是渲染时的集合，只用于决定按钮是否出现与是否禁用；handler 执行批量动作时用 `TableState::selection(ctx.field_store())` 取应用时的选中集合，不用按钮参数里的 key。`row_actions` 的求值根是整条记录。翻页、排序与筛选都会导航到新地址，旧 page 连同选中集合一起释放。
 
 查询一变，选中集合当场失效：`selection_stale` 置位后 `TableState::selected` 返回空集合，批量动作因此不会作用到已经不在结果集里的记录上。这与 Filament 的 `deselectAllRecordsWhenFiltered` 默认开启一致，需要保留时写 `TableState::keep_selection_on_reload`。失效只由 `selection_stale` 在服务端表达，store 里的数组不改写；用户下一次勾选带回完整数组即自愈。
 
@@ -355,7 +355,7 @@ Table 与 List 内部用它渲染批量操作，公开 API 不变。Table 在 `s
 
 ## 只读详情与仪表盘
 
-`Infolist` 把一条记录写成 `<dl>` 只读详情，`Widgets` 把一组卡片铺成仪表盘栅格。两者与 `Table` 同层，都是普通 `SchemaComponent`，用 `context.render(...)` 求值。详情与表单字段一一对应时用 `Infolist::from_schema(record, form)`：表单的每个顶层字段成为一条 `TextEntry`，label 沿用字段声明，敏感字段与按这条记录不可见的字段不展示。列表列与表单字段一一对应时用 `Table::from_schema(state, form)`：每个顶层字段成为一列 `TextColumn`，label 沿用字段声明，敏感字段不成列。
+`Infolist` 把一条记录写成 `<dl>` 只读详情，`Widgets` 把一组卡片铺成仪表盘栅格。两者与 `Table` 同层，都是普通 `SchemaComponent`，用 `ctx.render(...)` 求值。详情与表单字段一一对应时用 `Infolist::from_schema(record, form)`：表单的每个顶层字段成为一条 `TextEntry`，label 沿用字段声明，敏感字段与按这条记录不可见的字段不展示。列表列与表单字段一一对应时用 `Table::from_schema(state, form)`：每个顶层字段成为一列 `TextColumn`，label 沿用字段声明，敏感字段不成列。
 
 `Schema::field_names()` 按声明顺序给出表单的顶层字段名，不含敏感字段。它不针对任何记录收集一遍，按条件隐藏、非当前页签与向导其他步骤里的字段都在内；`Repeater` 与 `Builder` 条目里的子字段跟随容器，不单独列出。`Schema::project(record)` 从一条记录里只取这些字段（点号路径按嵌套对象取），记录里的其他键不进结果，用来把整条记录收窄成详情与编辑表单的初值。
 
@@ -508,20 +508,20 @@ Image::make(product.cover_url.clone(), product.name.clone()).fit(ImageFit::Cover
 
 `Pagination` 是独立的分页组件，语义对齐 Mantine Pagination 与 Ant Design Pagination，用于 Table 与 List 之外自行取数的场景。状态在服务端 `PaginationState` 里：`PaginationState::new(name)` 建状态，`with_per_page`、`per_page_options`、`with_total`、`with_page` 与 `disable` 是构造项。组件在 mount 或 event 里取数，用 `offset()` 与 `per_page()` 查询，再用 `set_total(count)` 交回总条数。当前页超出新的总页数时，`set_total` 把页码退到最后一页并返回 `true`，组件要按新页码重新取数。
 
-<!-- 不编译：三段分别写在 `mount`、`event` 与 `render` 方法体里，引用 `context`、`service` 与所在组件的 `self.pager` -->
+<!-- 不编译：三段分别写在 `mount`、`event` 与 `render` 方法体里，引用 `ctx`、`service` 与所在组件的 `self.pager` -->
 ```rust,ignore
 let mut pager = PaginationState::new("orders").with_per_page(20).per_page_options([10, 20, 50]).with_url();
-pager.read_location(context.path(), context.query());
+pager.read_location(ctx.path(), ctx.query());
 let page = service.orders(&viewer, pager.offset(), pager.per_page()).await?;
 pager.set_total(page.total);
 
 // event 里：
-if self.pager.handle(&event, context).is_changed() && !self.pager.uses_url() {
+if self.pager.handle(&event, ctx).is_changed() && !self.pager.uses_url() {
     self.reload().await;
 }
 
 // render 里：
-context.render(Pagination::make(&self.pager).with_edges().show_total())
+ctx.render(Pagination::make(&self.pager).with_edges().show_total())
 ```
 
 页码按钮是结构化调用 `$pagination.<name>.$page`，参数是 `[页码]`；条数下拉写 `field:$pagination.<name>.per_page`，直接写 `field:$pagination.<name>.page` 同样被接受。`PaginationState::apply` 按应用时的总页数钳制页码，返回 `PaginationEvent::Ignored`、`Unchanged` 或 `Changed`。不在 `per_page_options` 里的条数被拒绝；没有声明可选项时接受 `1..=MAX_PER_PAGE`。切换条数时保留当前页，超出新的总页数时退到最后一页，与 Ant Design 一致。`handle` 在 `apply` 之后把规范后的页码与条数写回 `$pagination.<name>.page|per_page`。`disable()` 与 `set_disabled` 同时关闭渲染出的动作和服务端的事件应用，禁用期间事件一律返回 `Unchanged`。
@@ -564,17 +564,17 @@ let files = TreeState::new("files", roots)
     .default_expanded(["docs"])
     .loader(tree_loader(|parent, viewer| async move { service.children(&parent, &viewer).await }));
 
-async fn event(&mut self, event: ComponentEvent, context: &mut EventContext<'_>) -> LiveResult {
-    if let TreeEvent::Move(proposal) = self.files.handle(&event, context).await {
+async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
+    if let TreeEvent::Move(proposal) = self.files.handle(&event, ctx).await {
         if self.service.move_node(&proposal).await.is_ok() && self.files.apply_move(&proposal) {
-            self.files.sync(context);
+            self.files.sync(ctx);
         }
     }
     Ok(())
 }
 
-fn render(&self, context: RenderContext<'_>) -> Html {
-    context.render(Tree::make(&self.files).label("Files").searchable().show_line())
+fn render(&self, ctx: RenderCtx<'_>) -> Html {
+    ctx.render(Tree::make(&self.files).label("Files").searchable().show_line())
 }
 ```
 
@@ -586,7 +586,7 @@ fn render(&self, context: RenderContext<'_>) -> Html {
 
 搜索框写 `field:$tree.<名>.search`，过滤在服务端按已取回的节点做，大小写不敏感。命中节点与它的祖先保留，祖先在渲染时自动展开，不改动用户的展开集合。命中节点之下的子树按用户的展开状态显示，命中片段包进 `<mark class="kxed-tree-mark">`。搜索词上限 256 个字符。
 
-拖拽由 `draggable()` 打开。浏览器报告落点，`TreeState::validate_move` 复核两个节点都存在、被拖节点可用、目标不在被拖节点的子树里。`inside` 还要求目标不是声明的叶子，且子节点已取回。复核通过时 `handle` 返回 `TreeEvent::Move(TreeMove)`，状态不变。应用经 service 持久化成功后调用 `apply_move`，它按当前树再复核一次，然后调用 `sync(context)` 写回 store。
+拖拽由 `draggable()` 打开。浏览器报告落点，`TreeState::validate_move` 复核两个节点都存在、被拖节点可用、目标不在被拖节点的子树里。`inside` 还要求目标不是声明的叶子，且子节点已取回。复核通过时 `handle` 返回 `TreeEvent::Move(TreeMove)`，状态不变。应用经 service 持久化成功后调用 `apply_move`，它按当前树再复核一次，然后调用 `sync(ctx)` 写回 store。
 
 每次被本树接下的事件之后，展开、选择与勾选集合写回 `$tree.<名>.expanded|selected|checked`，顺序按树的先序。浏览器直接写这些路径时，只保留树里存在的 id，再按单选、多选与勾选规则规范化，然后写回规范后的集合。重挂后的新实例在第一次渲染或处理事件时从 store 读回这些集合与搜索词。懒加载取回的子节点只在持有 page 的进程内存里；换进程重挂后，这类节点显示为折叠，展开时重新取数。
 
@@ -602,14 +602,14 @@ fn render(&self, context: RenderContext<'_>) -> Html {
 
 `TreeSelect::make(name, &state)` 是字段，走 `Field` 的值存储、校验、disabled、readonly 与错误外壳。`TreeState` 的 `multiple` 与 `checkable` 决定单选、多选或勾选多选。单选的值是字符串，清空时是 `null`；多选与勾选是数组。字段值是唯一真源，树的选择与勾选每次从字段值读回，字段值缺席时取 `TreeState` 的默认选择。勾选多选的 `show_checked_strategy(ShowChecked)` 决定值里放哪些节点，缺省 `All`：`All` 放全部勾选节点，`Parent` 在父节点全选时只放父节点，`Child` 只放没有可用子节点的节点。禁用节点不参与联动，已勾选的禁用节点和禁用父节点下的勾选节点在三档下都保留，折叠后的值经联动总能还原成同一组勾选。`ShowChecked` 与多选 `Cascader` 共用同一套算法，对应 Ant Design 的 `SHOW_ALL`、`SHOW_PARENT`、`SHOW_CHILD`。
 
-<!-- 不编译：最后一行写在 `event` 方法体里，引用所在组件的 `self.tree`、`event` 与 `context` -->
+<!-- 不编译：最后一行写在 `event` 方法体里，引用所在组件的 `self.tree`、`event` 与 `ctx` -->
 ```rust,ignore
 fn regions(state: &TreeState) -> TreeSelect {
     TreeSelect::make("region", state).label("Region").searchable().show_checked_strategy(ShowChecked::Parent)
 }
 
 // event 里：
-regions(&self.tree).handle(&mut self.tree, &event, context).await;
+regions(&self.tree).handle(&mut self.tree, &event, ctx).await;
 ```
 
 字段值只由服务端写入。`TreeSelect::handle` 先按字段的 `visible`、`disabled` 与 `readonly` 复核可编辑性，不可编辑时本字段与所属树的全部事件都不改变状态。可编辑时，选择与勾选经 `TreeState` 计算，只接受树里存在的 id，再写回字段路径。浏览器直接写 `field:<字段名>` 的值同样被过滤成存在的 id 后写回。`make` 另外登记一条 key 为 `tree_select` 的规则：值里含有树里不存在的 id、非 id 形状的元素，或单选字段收到数组时，`Validator` 报错。规则按构造时的树判定，懒加载取回的节点在下一次构造时进入可接受集合。
@@ -643,14 +643,14 @@ TextInput::make("email")
 
 批量入口是 `Validator`。handler 在写库之前把一组字段与当前 field store 交给它：
 
-<!-- 不编译：写在 `event` 方法体里，引用应用的 `contact` 模块、所在组件的 `self.form` 与 `context` -->
+<!-- 不编译：写在 `event` 方法体里，引用应用的 `contact` 模块、所在组件的 `self.form` 与 `ctx` -->
 ```rust,ignore
-if !contact::validator().report(&self.form, context) {
+if !contact::validator().report(&self.form, ctx) {
     return Ok(());
 }
 ```
 
-`report` 产出与 `ClosureCtx::validation_error` 同形的 `BTreeMap<String, Vec<String>>`，逐条写进 `EventContext::invalidate`，与手写 `invalidate` 走同一条回传通道。只要结果不要副作用时用 `run`、`run_as`、`run_in` 或 `is_valid`。
+`report` 产出与 `ClosureCtx::validation_error` 同形的 `BTreeMap<String, Vec<String>>`，逐条写进 `EventCtx::add_error`，与手写 `add_error` 走同一条回传通道。只要结果不要副作用时用 `run`、`run_as`、`run_in` 或 `is_valid`。
 
 字段集合有两种来源。`Validator::new().field(&x)` 逐个列出字段；`Validator::from_schema(schema)` 从表单派生，判定时按当前取值把 schema 收集渲染一遍（HTML 丢弃），取回渲染中经过 `Field::prepare`、`bind`、`bind_bool` 或 `bind_values` 的全部字段，非当前页签、折叠面板与 `Repeater`、`Builder` 条目里的字段都在内；`Wizard` 在收集渲染时渲染全部步骤，正常渲染仍只渲染当前步。不可见容器（`visible(false)` 的 `Group`、`FusedGroup`、`Collapse` 面板与容器字段）下的字段不校验。名字以 `$` 开头的框架命名空间字段（modal、表格状态）不在派生范围内。`.child(Html)` 里预先渲染好的字段没有经过这次渲染，也不在派生范围内，需要时用 `.field(&x)` 补上。两种来源可以组合：`.field(&x)` 追加字段或替换同名派生字段的声明，`.without("name")` 去掉一个字段及其子字段，`.schema(...)` 再追加一份派生来源。
 
@@ -854,8 +854,8 @@ sidebar 折叠态写在 `data-kxed-sidebar` 上。服务端先写默认值，run
 
 <!-- 不编译：`LiveComponent` 的 `mount` 方法体，引用所在组件的 `self.navigation`、`self.access` 与应用的 `navigation()` -->
 ```rust,ignore
-async fn mount(&mut self, context: &mut MountContext<'_>) -> LiveResult {
-    self.navigation = navigation().resolve(&self.access, context.viewer(), context.path()).await?;
+async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
+    self.navigation = navigation().resolve(&self.access, ctx.viewer(), ctx.path()).await?;
     Ok(())
 }
 ```
@@ -866,7 +866,7 @@ async fn mount(&mut self, context: &mut MountContext<'_>) -> LiveResult {
 
 裁决入口是 `NavigationAccess`，实现方把 `allows` 写成 `async fn`，要批量裁决时再写 `async fn allows_all`；`resolve` 收任何实现了它的值的引用。`navigation_access(|url, viewer| async move { .. })` 是适配器，闭包收路径与 viewer 的副本，返回产出 `Result<bool, String>` 的 future，`AllowAllNavigation` 全放行。它与 engine 侧宿主注入的 `NavigationAuthorizer` 是两个接口：后者裁决 navigate 与 remount 的目标路径，前者裁决导航里显示哪些条目。宿主应当把两者接到同一个 authz 服务上，否则会出现「看得见但点不开」或者相反的情况。
 
-`NavigationBadge::deferred()` 让首屏只渲染一个空壳，推送端用 `navigation_badge_target(key)` 定位、`navigation_badge_html(key, text, color)` 生成内容，经 `EventContext::morph` 送达。侧栏里父子条目可能同时按前缀激活，渲染时只有最深的可见激活条目带 `aria-current="page"` 与 `data-kxed-active`，它的祖先改带 `data-kxed-trail`：当前页是 primary light 底，所在分支只换文字色，每深一层缩进 24px。`Breadcrumb::from_navigation` 按激活分支生成层级，最后一段强制渲染成带 `aria-current="page"` 的纯文本而不是链接。面包屑超过五段时只留首段与末尾三段，中间折成省略号，被折叠的层级名写进 `title` 与读屏文字。`SubNavigation` 复用同一套激活判定，渲染在内容区顶部，外观与默认 `Tabs` 相同。
+`NavigationBadge::deferred()` 让首屏只渲染一个空壳，推送端用 `navigation_badge_target(key)` 定位、`navigation_badge_html(key, text, color)` 生成内容，经 `EventCtx::morph` 送达。侧栏里父子条目可能同时按前缀激活，渲染时只有最深的可见激活条目带 `aria-current="page"` 与 `data-kxed-active`，它的祖先改带 `data-kxed-trail`：当前页是 primary light 底，所在分支只换文字色，每深一层缩进 24px。`Breadcrumb::from_navigation` 按激活分支生成层级，最后一段强制渲染成带 `aria-current="page"` 的纯文本而不是链接。面包屑超过五段时只留首段与末尾三段，中间折成省略号，被折叠的层级名写进 `title` 与读屏文字。`SubNavigation` 复用同一套激活判定，渲染在内容区顶部，外观与默认 `Tabs` 相同。
 
 
 `GlobalSearch` 的搜索词由 `GlobalSearchState` 保存。事件值是字符串时原样收下，`null` 记为空串，其他类型按 JSON 文本收下；收下时与 `Table` 一样截到 `MAX_SEARCH_CHARS`（256 个字符），`set_term` 回填的词同样截断，截断后与当前词相同的输入不再取数。搜索词去掉首尾空白后的字符数达到最小长度（`min_length`，默认 `DEFAULT_MIN_LENGTH` 为 2）才会取数，不够长时清空结果、回到初始态，也不调用数据源。取数时把去掉首尾空白后的词放进 `SearchQuery`，连同 `limit` 与 viewer 一起交给 `GlobalSearchSource::search`（自己实现时写 `async fn search`，已有异步函数时用 `search_loader(闭包)`），数据源自行决定如何匹配；返回的结果超过 `limit`（默认 `DEFAULT_SEARCH_LIMIT`）时按顺序截到 `limit` 条。`limit` 只限制结果条数。数据源失败时返回 `GlobalSearchError`，面板保留上一批结果并显示错误文案。键盘行为由 runtime 的 `kxedSearch` 完成：上下键在面板里的结果之间移动高亮，回车点击高亮的结果链接；面板开着时 Escape 只收起面板，不触发 `type="search"` 清空输入的默认行为，面板已收起时 Escape 交给浏览器。
@@ -930,7 +930,7 @@ use kxed_livecell_sdui::{Schema, StatusView, ViewState};
 StatusView::make(self.state.clone()).content(Schema::new().component(orders_table(&self.table))).retry("reloadOrders")
 ```
 
-`Notification` 在 event 里用 `send(context)` 或在事件之外用 `push(runtime, session)` 投递一条富通知，`notification_renderer()` 是它的渲染器：开了 `sdui` 的 `LivecellPlugin` 构造时缺省装上，只用 runtime 时经 `LivecellRuntime::notification_renderer` 注册。它是 SDUI 的 builder，与 engine 存进 session mailbox 的记录类型 `kxed_livecell::NotificationRecord` 是两个类型、名字不同，glob 导入两个 crate 时不会互相遮蔽；渲染器回调收到的是 `&[NotificationRecord]`。
+`Notification` 在 event 里用 `send(ctx)` 或在事件之外用 `push(runtime, session)` 投递一条富通知，`notification_renderer()` 是它的渲染器：开了 `sdui` 的 `LivecellPlugin` 构造时缺省装上，只用 runtime 时经 `LivecellRuntime::notification_renderer` 注册。它是 SDUI 的 builder，与 engine 存进 session mailbox 的记录类型 `kxed_livecell::NotificationRecord` 是两个类型、名字不同，glob 导入两个 crate 时不会互相遮蔽；渲染器回调收到的是 `&[NotificationRecord]`。
 
 通知出现在视口右上角，外观是 Mantine Notification：白底、shadow-lg、左侧 6px 语义色条，带图标时色条收起、图标放进语义色实心圆；标题 14px 中等字重，有标题时正文取弱化色。关闭键写 `data-livecell-click="$notifications.close"` 加 `data-livecell-params='[{"id":"..."}]'`，自动消失由 `x-data="kxedNotification({ms: N})"` 计时。
 
@@ -1052,7 +1052,7 @@ render 拿得到 page locale，事件与通知渲染拿不到，下面两处要�
 
 | 位置 | 限制 | 做法 |
 |---|---|---|
-| 事件期校验 | `EventContext` 不带 locale，`Validator::run`、`run_as` 与 `FormState::submit` 的失败文案固定取 `en` | mount 时从 `MountContext::locale()` 记下 locale 存进组件，事件里改调 `Validator::run_localized(state, viewer, operation, &locale)` 或 `FormState::submit_localized(validator, dehydrator, context, &locale)`；Fly 的 Resource 页面已按这种方式接好 |
+| 事件期校验 | `EventCtx` 不带 locale，`Validator::run`、`run_as` 与 `FormState::submit` 的失败文案固定取 `en` | mount 时从 `MountCtx::locale()` 记下 locale 存进组件，事件里改调 `Validator::run_localized(state, viewer, operation, &locale)` 或 `FormState::submit_localized(validator, dehydrator, context, &locale)`；Fly 的 Resource 页面已按这种方式接好 |
 | 通知关闭键 | `NotificationTheme::renderer()` 按通知所在 page 的 locale 取内置文案 `sdui-close-notification`（`en` 为 `Close notification`，`zh-CN` 为 `关闭通知`，其他 locale 回退到 `en`）；`NotificationTheme::close_label(label)` 设定后对所有 locale 生效。engine 自带的默认渲染器只有英文 | 开了 `sdui` 的 `LivecellPlugin` 缺省装 `notification_renderer()`；改主题时把 `NotificationTheme` 设定后的 `renderer()` 交给 `LivecellPlugin::notification_renderer`，自定义渲染器用 `NotificationRenderer::localized` 取得 page locale |
 
 ## 样式与资产

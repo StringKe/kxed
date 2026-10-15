@@ -3,9 +3,8 @@
 
 use kxed::plugins::livecell::elements::{HtmlButton, HtmlH1, HtmlP, HtmlSection, ToHtml};
 use kxed::plugins::livecell::sdui::{
-    CodeEditor, CodeLanguage, ComponentEvent, EventContext, Html, LiveComponent, LiveError,
-    LiveResult, MarkdownEditor, RenderContext, RichText, RichTextTool, Rule, SchemaRender,
-    Validator,
+    CodeEditor, CodeLanguage, ComponentEvent, EventCtx, Html, LiveComponent, LiveError, LiveResult,
+    MarkdownEditor, RenderCtx, RichText, RichTextTool, Rule, SchemaRender, Validator,
 };
 use kxed::serde_json;
 
@@ -72,28 +71,28 @@ impl LiveComponent for EditorsPage {
         Some("Editors".to_string())
     }
 
-    async fn event(&mut self, event: ComponentEvent, context: &mut EventContext<'_>) -> LiveResult {
+    async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
         if let Some(field) = event.target.strip_prefix("field:") {
             self.form[field] = event.payload["value"].clone();
             return Ok(());
         }
         match event.target.as_str() {
-            "save" if !validator().report(&self.form, context) => Ok(()),
+            "save" if !validator().report(&self.form, ctx) => Ok(()),
             "save" => {
                 self.saves += 1;
-                context.notify("success", format!("Saved {} time(s)", self.saves));
+                ctx.notify("success", format!("Saved {} time(s)", self.saves));
                 Ok(())
             }
             target => Err(LiveError::not_found(format!("unknown event {target}"))),
         }
     }
 
-    fn render(&self, context: RenderContext<'_>) -> Html {
+    fn render(&self, ctx: RenderCtx<'_>) -> Html {
         HtmlSection::new()
             .child(HtmlH1::new().child(Html::text("Editors")))
-            .child(context.render(body()))
-            .child(context.render(snippet()))
-            .child(context.render(release_notes()))
+            .child(ctx.render(body()))
+            .child(ctx.render(snippet()))
+            .child(ctx.render(release_notes()))
             .child(
                 HtmlButton::new()
                     .r#type("button")

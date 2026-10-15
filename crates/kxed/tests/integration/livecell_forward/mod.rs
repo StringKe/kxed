@@ -7,8 +7,7 @@ mod uploads;
 
 use kxed::audit::{current_actor, Actor};
 use kxed::plugins::livecell::{
-    ComponentEvent, EventContext, Html, LiveComponent, LiveResult, LivecellPlugin, MountContext,
-    RenderContext,
+    ComponentEvent, EventCtx, Html, LiveComponent, LiveResult, LivecellPlugin, MountCtx, RenderCtx,
 };
 use support::{
     ask_until_ready, config_with, event_body, get_metrics, metric_value, mount_page, peer_fabric,
@@ -21,20 +20,16 @@ struct ForwardPage;
 static MOUNT_ACTORS: std::sync::Mutex<Vec<Actor>> = std::sync::Mutex::new(Vec::new());
 
 impl LiveComponent for ForwardPage {
-    async fn mount(&mut self, _context: &mut MountContext<'_>) -> LiveResult {
+    async fn mount(&mut self, _ctx: &mut MountCtx<'_>) -> LiveResult {
         MOUNT_ACTORS.lock().unwrap().push(current_actor());
         Ok(())
     }
 
-    async fn event(
-        &mut self,
-        _event: ComponentEvent,
-        _context: &mut EventContext<'_>,
-    ) -> LiveResult {
+    async fn event(&mut self, _event: ComponentEvent, _ctx: &mut EventCtx<'_>) -> LiveResult {
         Ok(())
     }
 
-    fn render(&self, _context: RenderContext<'_>) -> Html {
+    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
         Html::text("forward-marker")
     }
 }

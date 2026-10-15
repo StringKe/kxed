@@ -4,7 +4,7 @@ mod owner;
 
 use futures_util::{SinkExt, StreamExt};
 use kxed::plugins::livecell::{
-    ComponentEvent, EventContext, Html, LiveComponent, LiveResult, LivecellPlugin, RenderContext,
+    ComponentEvent, EventCtx, Html, LiveComponent, LiveResult, LivecellPlugin, RenderCtx,
 };
 use kxed_fabric::{Dest, KIND_PLUGIN_SESSION};
 use owner::{ws_peer_fabric, WsOwner};
@@ -17,15 +17,11 @@ use support::{config_with, peer_tag, wait_convergence};
 struct ForwardPage;
 
 impl LiveComponent for ForwardPage {
-    async fn event(
-        &mut self,
-        _event: ComponentEvent,
-        _context: &mut EventContext<'_>,
-    ) -> LiveResult {
+    async fn event(&mut self, _event: ComponentEvent, _ctx: &mut EventCtx<'_>) -> LiveResult {
         Ok(())
     }
 
-    fn render(&self, _context: RenderContext<'_>) -> Html {
+    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
         Html::text("forward-marker")
     }
 }

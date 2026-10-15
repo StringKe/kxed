@@ -10,20 +10,20 @@ pub(super) struct FormPage {
 }
 
 impl LiveComponent for FormPage {
-    async fn mount(&mut self, context: &mut crate::MountContext<'_>) -> crate::LiveResult {
-        self.reasons.lock().unwrap().push(context.reason());
+    async fn mount(&mut self, ctx: &mut crate::MountCtx<'_>) -> crate::LiveResult {
+        self.reasons.lock().unwrap().push(ctx.reason());
         Ok(())
     }
 
     async fn event(
         &mut self,
         _event: ComponentEvent,
-        _context: &mut crate::EventContext<'_>,
+        _ctx: &mut crate::EventCtx<'_>,
     ) -> crate::LiveResult {
         Ok(())
     }
 
-    fn render(&self, _context: crate::RenderContext<'_>) -> crate::Html {
+    fn render(&self, _ctx: crate::RenderCtx<'_>) -> crate::Html {
         crate::Html::dangerously_from_raw("<input name=\"name\"><input name=\"note\">".to_string())
     }
 }
@@ -35,12 +35,12 @@ impl LiveComponent for SecretPage {
     async fn event(
         &mut self,
         _event: ComponentEvent,
-        _context: &mut crate::EventContext<'_>,
+        _ctx: &mut crate::EventCtx<'_>,
     ) -> crate::LiveResult {
         Ok(())
     }
 
-    fn render(&self, _context: crate::RenderContext<'_>) -> crate::Html {
+    fn render(&self, _ctx: crate::RenderCtx<'_>) -> crate::Html {
         crate::store::sensitive::mark("password");
         crate::Html::dangerously_from_raw(
             "<input name=\"name\"><input name=\"password\">".to_string(),

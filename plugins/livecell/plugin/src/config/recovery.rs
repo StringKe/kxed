@@ -82,21 +82,21 @@ impl<'de> Deserialize<'de> for SwitchMode {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct RecoverySettings {
-    pub mode: SwitchMode,
+pub struct RecoveryConfig {
+    pub enabled: SwitchMode,
     pub max_store_bytes: usize,
 }
 
-impl RecoverySettings {
-    fn scalar(mode: SwitchMode) -> Self {
+impl RecoveryConfig {
+    fn scalar(enabled: SwitchMode) -> Self {
         Self {
-            mode,
+            enabled,
             max_store_bytes: DEFAULT_STORE_BYTES,
         }
     }
 }
 
-impl Default for RecoverySettings {
+impl Default for RecoveryConfig {
     fn default() -> Self {
         Self::scalar(SwitchMode::Auto)
     }
@@ -105,7 +105,7 @@ impl Default for RecoverySettings {
 #[derive(Deserialize)]
 struct DetailedRecovery {
     #[serde(default)]
-    mode: SwitchMode,
+    enabled: SwitchMode,
     #[serde(default = "default_store_bytes")]
     max_store_bytes: usize,
 }
@@ -114,35 +114,35 @@ fn default_store_bytes() -> usize {
     DEFAULT_STORE_BYTES
 }
 
-/// 标量只给 mode（其余键取默认），对象给全部键。不用 untagged 枚举：它先把值缓冲成
+/// 标量只给 enabled（其余键取默认），对象给全部键。不用 untagged 枚举：它先把值缓冲成
 /// `Content`，数字文本无法再按 usize 解析，拼错的键也绕过 unknown-field 检查。
 struct RecoveryVisitor;
 
 impl<'de> Visitor<'de> for RecoveryVisitor {
-    type Value = RecoverySettings;
+    type Value = RecoveryConfig;
 
     fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str("a recovery mode or a table with `mode` and `max_store_bytes`")
+        formatter.write_str("a recovery switch or a table with `enabled` and `max_store_bytes`")
     }
 
-    fn visit_bool<E>(self, value: bool) -> Result<RecoverySettings, E> {
-        Ok(RecoverySettings::scalar(SwitchMode::from_bool(value)))
+    fn visit_bool<E>(self, value: bool) -> Result<RecoveryConfig, E> {
+        Ok(RecoveryConfig::scalar(SwitchMode::from_bool(value)))
     }
 
-    fn visit_str<E: de::Error>(self, value: &str) -> Result<RecoverySettings, E> {
-        SwitchMode::from_text(value).map(RecoverySettings::scalar)
+    fn visit_str<E: de::Error>(self, value: &str) -> Result<RecoveryConfig, E> {
+        SwitchMode::from_text(value).map(RecoveryConfig::scalar)
     }
 
-    fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<RecoverySettings, A::Error> {
+    fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<RecoveryConfig, A::Error> {
         let detailed = DetailedRecovery::deserialize(MapAccessDeserializer::new(map))?;
-        Ok(RecoverySettings {
-            mode: detailed.mode,
+        Ok(RecoveryConfig {
+            enabled: detailed.enabled,
             max_store_bytes: detailed.max_store_bytes,
         })
     }
 }
 
-impl<'de> Deserialize<'de> for RecoverySettings {
+impl<'de> Deserialize<'de> for RecoveryConfig {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         deserializer.deserialize_any(RecoveryVisitor)
     }

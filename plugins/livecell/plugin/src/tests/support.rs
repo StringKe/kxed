@@ -10,7 +10,7 @@ use kxed_core::audit::{current_actor, Actor};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::RequestContext;
 use kxed_livecell::{
-    ComponentEvent, EventContext, Html, LiveComponent, RenderContext, UploadHandler, UploadedFile,
+    ComponentEvent, EventCtx, Html, LiveComponent, RenderCtx, UploadHandler, UploadedFile,
 };
 use kxed_plugin_auth::{
     AuthError, AuthGuard, AuthGuards, AuthPlugin, AuthPrincipal, AuthSessionValidator,
@@ -40,16 +40,16 @@ impl LiveComponent for Probe {
     async fn event(
         &mut self,
         event: ComponentEvent,
-        context: &mut EventContext<'_>,
+        ctx: &mut EventCtx<'_>,
     ) -> kxed_livecell::LiveResult {
         self.0.lock().unwrap().push(current_actor());
         if let Some(url) = event.payload["url"].as_str() {
-            context.navigate(url);
+            ctx.navigate(url);
         }
         Ok(())
     }
 
-    fn render(&self, _: RenderContext<'_>) -> Html {
+    fn render(&self, _: RenderCtx<'_>) -> Html {
         Html::text("probe")
     }
 }
@@ -143,10 +143,10 @@ impl Fixture {
 
 async fn login(
     Path((guard, subject)): Path<(String, String)>,
-    context: RequestContext,
+    ctx: RequestContext,
     session: Session,
 ) -> &'static str {
-    let sessions = context
+    let sessions = ctx
         .state::<AuthGuards>()
         .unwrap()
         .get(&guard)

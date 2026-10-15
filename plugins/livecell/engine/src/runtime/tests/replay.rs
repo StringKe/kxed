@@ -9,12 +9,12 @@ impl LiveComponent for Wide {
     async fn event(
         &mut self,
         _event: ComponentEvent,
-        _context: &mut EventContext<'_>,
+        _ctx: &mut EventCtx<'_>,
     ) -> crate::LiveResult {
         Ok(())
     }
 
-    fn render(&self, _context: RenderContext<'_>) -> Html {
+    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
         Html::text(&"w".repeat(WIDE_TEXT_BYTES))
     }
 }
@@ -72,7 +72,7 @@ async fn drive_page(runtime: &LivecellRuntime, rounds: u64) -> (MountedPage, Ser
 
 #[tokio::test]
 async fn the_per_page_dedup_ring_stays_within_its_own_byte_budget_below_the_response_limit() {
-    let runtime = LivecellRuntime::try_new(limits()).unwrap();
+    let runtime = LivecellRuntime::with_limits(limits()).unwrap();
     let (mounted, last) = run_events(&runtime, 16).await;
     let state = runtime
         .inner
@@ -104,14 +104,14 @@ async fn the_per_page_dedup_ring_stays_within_its_own_byte_budget_below_the_resp
 
 #[tokio::test]
 async fn ordinary_events_stay_out_of_the_shared_retired_ring() {
-    let runtime = LivecellRuntime::try_new(limits()).unwrap();
+    let runtime = LivecellRuntime::with_limits(limits()).unwrap();
     run_events(&runtime, 4).await;
     assert_eq!(runtime.inner.retired.lock().unwrap().iter().count(), 0);
 }
 
 #[tokio::test]
 async fn the_retired_ring_stays_within_its_byte_budget() {
-    let runtime = LivecellRuntime::try_new(limits()).unwrap();
+    let runtime = LivecellRuntime::with_limits(limits()).unwrap();
     let (mounted, last) = run_events(&runtime, 16).await;
     let kept = runtime.inner.retired.lock().unwrap().bytes();
     assert!(kept <= 100 * 1024, "retired ring keeps {kept} bytes");
@@ -126,7 +126,7 @@ async fn the_retired_ring_stays_within_its_byte_budget() {
 
 #[tokio::test]
 async fn retiring_busy_pages_keeps_an_earlier_navigation_replayable() {
-    let runtime = LivecellRuntime::try_new(LivecellLimits {
+    let runtime = LivecellRuntime::with_limits(LivecellLimits {
         max_retired_events: 8,
         ..LivecellLimits::default()
     })
@@ -152,7 +152,7 @@ async fn retiring_busy_pages_keeps_an_earlier_navigation_replayable() {
 
 #[tokio::test]
 async fn encoded_responses_share_the_dedup_entry_and_match_a_fresh_encoding() {
-    let runtime = LivecellRuntime::try_new(limits()).unwrap();
+    let runtime = LivecellRuntime::with_limits(limits()).unwrap();
     runtime.page("/wide", || Wide).unwrap();
     let viewer = Viewer::anonymous();
     let mounted = runtime.mount("/wide", None, viewer.clone()).await.unwrap();
@@ -196,7 +196,7 @@ async fn encoded_responses_share_the_dedup_entry_and_match_a_fresh_encoding() {
 
 #[tokio::test]
 async fn a_decoded_command_charges_its_wire_length_to_the_dedup_ring() {
-    let runtime = LivecellRuntime::try_new(LivecellLimits::default()).unwrap();
+    let runtime = LivecellRuntime::with_limits(LivecellLimits::default()).unwrap();
     runtime.page("/wide", || Wide).unwrap();
     let viewer = Viewer::anonymous();
     let mounted = runtime.mount("/wide", None, viewer.clone()).await.unwrap();

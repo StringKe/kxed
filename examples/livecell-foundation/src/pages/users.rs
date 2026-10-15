@@ -4,9 +4,9 @@
 
 use kxed::plugins::livecell::elements::{HtmlA, HtmlH1, HtmlSection, ToHtml};
 use kxed::plugins::livecell::sdui::{
-    Button, ClosureCtx, ComponentEvent, ComponentOperation, EventContext, FilterOption, Html,
-    IconColumn, LiveComponent, LiveError, LiveResult, MemoryRecords, MountContext, RecordSource,
-    Records, RenderContext, SchemaRender, SelectFilter, Table, TableEvent, TableQuery, TableState,
+    Button, ClosureCtx, ComponentEvent, ComponentOperation, EventCtx, FilterOption, Html,
+    IconColumn, LiveComponent, LiveError, LiveResult, MemoryRecords, MountCtx, RecordSource,
+    Records, RenderCtx, SchemaRender, SelectFilter, Table, TableEvent, TableQuery, TableState,
     TernaryFilter, TextColumn,
 };
 use kxed::serde_json::{json, Value};
@@ -145,17 +145,17 @@ fn users_table(state: &TableState) -> Table {
 }
 
 impl LiveComponent for UsersPage {
-    async fn mount(&mut self, context: &mut MountContext<'_>) -> LiveResult {
-        self.table.read_location(context.path(), context.query());
+    async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
+        self.table.read_location(ctx.path(), ctx.query());
         self.table.load().await;
         Ok(())
     }
 
-    async fn event(&mut self, event: ComponentEvent, context: &mut EventContext<'_>) -> LiveResult {
-        match self.table.handle(&event, context).await {
+    async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
+        match self.table.handle(&event, ctx).await {
             // 查询变了就把它写回地址：浏览器回退、粘贴链接与换进程重挂都能重建这一页。
             TableEvent::Reload => {
-                self.table.sync_url(context);
+                self.table.sync_url(ctx);
                 return Ok(());
             }
             TableEvent::Unchanged => return Ok(()),
@@ -167,19 +167,19 @@ impl LiveComponent for UsersPage {
         // 批量按钮不带 key：同一次渲染上先改勾选再点按钮时，归档的是应用这一刻的选中集合。
         let targets = match event.target.as_str() {
             "archive" => keys(params),
-            ARCHIVE_SELECTED => self.table.selection(context.field_store()),
+            ARCHIVE_SELECTED => self.table.selection(ctx.field_store()),
             other => return Err(LiveError::not_found(format!("unknown event {other}"))),
         };
         let archived = self.users.archive(&targets);
         self.table.load().await;
-        context.notify("success", format!("Archived {archived} users"));
+        ctx.notify("success", format!("Archived {archived} users"));
         Ok(())
     }
 
-    fn render(&self, context: RenderContext<'_>) -> Html {
+    fn render(&self, ctx: RenderCtx<'_>) -> Html {
         HtmlSection::new()
             .child(HtmlH1::new().child(Html::text("Users")).to_html())
-            .child(context.render(users_table(&self.table)))
+            .child(ctx.render(users_table(&self.table)))
             .child(
                 HtmlA::new()
                     .href("/a")

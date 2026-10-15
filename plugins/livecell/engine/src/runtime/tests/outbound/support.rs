@@ -5,20 +5,16 @@ use serde_json::{json, Map, Value};
 pub(super) struct InvalidOutput;
 
 impl LiveComponent for InvalidOutput {
-    async fn event(
-        &mut self,
-        _event: ComponentEvent,
-        context: &mut EventContext<'_>,
-    ) -> crate::LiveResult {
-        context.patch("region", Html::text("patched"));
-        context.effect(Effect::Custom {
+    async fn event(&mut self, _event: ComponentEvent, ctx: &mut EventCtx<'_>) -> crate::LiveResult {
+        ctx.patch("region", Html::text("patched"));
+        ctx.effect(Effect::Custom {
             kind: "morph".to_string(),
             payload: json!({}),
         });
         Ok(())
     }
 
-    fn render(&self, _context: RenderContext<'_>) -> Html {
+    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
         Html::text("authoritative")
     }
 }
@@ -29,12 +25,12 @@ impl LiveComponent for UnsafeAsset {
     async fn event(
         &mut self,
         _event: ComponentEvent,
-        _context: &mut EventContext<'_>,
+        _ctx: &mut EventCtx<'_>,
     ) -> crate::LiveResult {
         Ok(())
     }
 
-    fn render(&self, _context: RenderContext<'_>) -> Html {
+    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
         Html::text("unsafe")
     }
 

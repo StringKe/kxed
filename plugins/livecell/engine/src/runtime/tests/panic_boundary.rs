@@ -1,5 +1,5 @@
 use super::*;
-use crate::{ClientMessage, ComponentCall, Html, QueryContext, PROTOCOL_VERSION};
+use crate::{ClientMessage, ComponentCall, Html, QueryCtx, PROTOCOL_VERSION};
 use serde_json::json;
 use std::future::Future;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -20,10 +20,7 @@ impl Trap {
 }
 
 impl LiveComponent for Trap {
-    fn mount(
-        &mut self,
-        _context: &mut MountContext<'_>,
-    ) -> impl Future<Output = crate::LiveResult> + Send {
+    fn mount(&mut self, _ctx: &mut MountCtx<'_>) -> impl Future<Output = crate::LiveResult> + Send {
         self.trip("mount");
         async { Ok(()) }
     }
@@ -31,7 +28,7 @@ impl LiveComponent for Trap {
     async fn event(
         &mut self,
         _event: ComponentEvent,
-        _context: &mut EventContext<'_>,
+        _ctx: &mut EventCtx<'_>,
     ) -> crate::LiveResult {
         self.trip("event");
         Ok(())
@@ -45,16 +42,12 @@ impl LiveComponent for Trap {
         async { Ok(()) }
     }
 
-    async fn query(
-        &self,
-        _event: ComponentEvent,
-        _context: &mut QueryContext<'_>,
-    ) -> crate::LiveResult {
+    async fn query(&self, _event: ComponentEvent, _ctx: &mut QueryCtx<'_>) -> crate::LiveResult {
         self.trip("query");
         Ok(())
     }
 
-    fn render(&self, _context: RenderContext<'_>) -> Html {
+    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
         let first = self.renders.fetch_add(1, Ordering::SeqCst) == 0;
         self.trip(if first { "render" } else { "rerender" });
         Html::text("trap")

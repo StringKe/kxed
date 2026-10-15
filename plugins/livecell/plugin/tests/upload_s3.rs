@@ -2,7 +2,7 @@
 //! 需要 `KXED_TEST_S3_ENDPOINT`、`KXED_TEST_S3_BUCKET`、`KXED_TEST_S3_ACCESS_KEY_ID` 与
 //! `KXED_TEST_S3_SECRET_ACCESS_KEY`，bucket 须已存在；缺任何一个直接失败。
 
-#![cfg(feature = "upload-object-store")]
+#![cfg(feature = "object-store")]
 
 use kxed_core::testing::PluginHarness;
 use kxed_plugin_livecell::{
@@ -38,7 +38,7 @@ async fn upload_s3_round_trips_signs_and_discards() {
         )
         .config_override("livecell.uploads.prefix", "kxed-test")
         .config_override(
-            "livecell.uploads.token_key_base64",
+            "livecell.uploads.token_key",
             "a2tra2tra2tra2tra2tra2tra2tra2tra2tra2tra2s=",
         )
         .plugin(ObjectStorePlugin::new())

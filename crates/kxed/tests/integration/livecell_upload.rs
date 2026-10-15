@@ -1,5 +1,5 @@
 use kxed::plugins::livecell::{
-    ComponentEvent, EventContext, Html, LiveComponent, LiveResult, LivecellPlugin, RenderContext,
+    ComponentEvent, EventCtx, Html, LiveComponent, LiveResult, LivecellPlugin, RenderCtx,
     UploadHandler, UploadedFile,
 };
 use kxed::App;
@@ -11,15 +11,11 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 struct UploadPage;
 
 impl LiveComponent for UploadPage {
-    async fn event(
-        &mut self,
-        _event: ComponentEvent,
-        _context: &mut EventContext<'_>,
-    ) -> LiveResult {
+    async fn event(&mut self, _event: ComponentEvent, _ctx: &mut EventCtx<'_>) -> LiveResult {
         Ok(())
     }
 
-    fn render(&self, _context: RenderContext<'_>) -> Html {
+    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
         Html::text("upload")
     }
 }

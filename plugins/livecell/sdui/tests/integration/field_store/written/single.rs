@@ -10,9 +10,7 @@ pub(super) fn rows() -> Vec<Row> {
             name: "FileUpload append",
             page: Page {
                 state: json!({"docs": [file("a.txt")]}),
-                render: |context| {
-                    context.render(FileUpload::make("docs").multiple().append_files())
-                },
+                render: |ctx| ctx.render(FileUpload::make("docs").multiple().append_files()),
             },
             actions: |html| vec![Act::Click(upload_appends(html))],
             present: &["a.txt", "b.txt"],
@@ -22,7 +20,7 @@ pub(super) fn rows() -> Vec<Row> {
             name: "FileUpload removes two files clicked on one render",
             page: Page {
                 state: json!({"docs": [file("a.txt"), file("b.txt"), file("c.txt")]}),
-                render: |context| context.render(FileUpload::make("docs").multiple()),
+                render: |ctx| ctx.render(FileUpload::make("docs").multiple()),
             },
             actions: |html| {
                 ["a", "b"]
@@ -39,8 +37,8 @@ pub(super) fn rows() -> Vec<Row> {
             name: "Wizard next from a declared step",
             page: Page {
                 state: json!({}),
-                render: |context| {
-                    context.render(
+                render: |ctx| {
+                    ctx.render(
                         Wizard::make("flow").active(1_usize).steps([
                             Step::make("One")
                                 .schema(Schema::new().component(TextInput::make("one"))),
@@ -65,7 +63,7 @@ pub(super) fn rows() -> Vec<Row> {
             name: "Wizard next on a blocked step, then the fix, lands on the next step",
             page: Page {
                 state: json!({"flow": 1}),
-                render: |context| context.render(checked_flow(0)),
+                render: |ctx| ctx.render(checked_flow(0)),
             },
             actions: |html| {
                 vec![
@@ -80,7 +78,7 @@ pub(super) fn rows() -> Vec<Row> {
             name: "Wizard back on a blocked step returns to the step before the shown one",
             page: Page {
                 state: json!({"flow": 2}),
-                render: |context| context.render(checked_flow(1)),
+                render: |ctx| ctx.render(checked_flow(1)),
             },
             actions: |html| {
                 vec![Act::Click(clicked(
@@ -95,7 +93,7 @@ pub(super) fn rows() -> Vec<Row> {
             name: "Calendar previous then next on one render returns to the shown month",
             page: Page {
                 state: json!({"due": "2026-05-10"}),
-                render: |context| context.render(DatePicker::make("due").calendar()),
+                render: |ctx| ctx.render(DatePicker::make("due").calendar()),
             },
             actions: |html| {
                 ["Previous month", "Next month"]
@@ -109,8 +107,8 @@ pub(super) fn rows() -> Vec<Row> {
             name: "Select multiple toggles two options clicked on one render",
             page: Page {
                 state: json!({}),
-                render: |context| {
-                    context.render(
+                render: |ctx| {
+                    ctx.render(
                         Select::make("langs")
                             .options([
                                 SelectOption::new("rust", "Rust"),
@@ -138,8 +136,8 @@ pub(super) fn rows() -> Vec<Row> {
             name: "Select multiple toggles one option",
             page: Page {
                 state: json!({"langs": ["rust"]}),
-                render: |context| {
-                    context.render(
+                render: |ctx| {
+                    ctx.render(
                         Select::make("langs")
                             .options([
                                 SelectOption::new("rust", "Rust"),
@@ -163,13 +161,13 @@ pub(super) fn rows() -> Vec<Row> {
             name: "CheckboxList write keeps a stored value that is not among its options",
             page: Page {
                 state: json!({"roles": ["admin", "legacy"]}),
-                render: |context| {
+                render: |ctx| {
                     Html::fragment([
-                        context.render(CheckboxList::make("roles").options([
+                        ctx.render(CheckboxList::make("roles").options([
                             CheckboxOption::new("admin", "Admin"),
                             CheckboxOption::new("editor", "Editor"),
                         ])),
-                        context.render(observer("roles")),
+                        ctx.render(observer("roles")),
                     ])
                 },
             },
@@ -181,9 +179,9 @@ pub(super) fn rows() -> Vec<Row> {
             name: "Native multiple Select write keeps a stored value that is not among its options",
             page: Page {
                 state: json!({"langs": ["rust", "cobol"]}),
-                render: |context| {
+                render: |ctx| {
                     Html::fragment([
-                        context.render(
+                        ctx.render(
                             Select::make("langs")
                                 .options([
                                     SelectOption::new("rust", "Rust"),
@@ -191,7 +189,7 @@ pub(super) fn rows() -> Vec<Row> {
                                 ])
                                 .multiple(),
                         ),
-                        context.render(observer("langs")),
+                        ctx.render(observer("langs")),
                     ])
                 },
             },

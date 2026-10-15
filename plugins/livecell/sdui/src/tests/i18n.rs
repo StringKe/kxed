@@ -2,7 +2,7 @@
 
 use crate::table::MemoryRecords;
 use crate::{
-    ClosureCtx, List, ListState, Locale, Pagination, PaginationState, RenderContext, SchemaRender,
+    ClosureCtx, List, ListState, Locale, Pagination, PaginationState, RenderCtx, SchemaRender,
 };
 use serde_json::json;
 use std::sync::Arc;
@@ -34,7 +34,7 @@ fn pagination() -> Pagination {
 
 fn render_in(tag: &str, component: impl crate::SchemaComponent) -> String {
     let locale = Locale::parse(tag).unwrap();
-    RenderContext::new("page", 0)
+    RenderCtx::new("page", 0)
         .with_locale(&locale, None)
         .render(component)
         .into_string()

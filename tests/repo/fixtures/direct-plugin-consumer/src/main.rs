@@ -3,8 +3,8 @@ use kxed_core::plugin::{
 };
 use kxed_core::{ConfigLoader, ProcessTopology};
 use kxed_livecell::{
-    ClientKind, ClientMessage, ComponentCall, ComponentEvent, Effect, EventContext, Html,
-    LiveComponent, LiveError, LiveResult, LivecellRuntime, MountContext, RenderContext, Viewer,
+    ClientKind, ClientMessage, ComponentCall, ComponentEvent, Effect, EventCtx, Html,
+    LiveComponent, LiveError, LiveResult, LivecellRuntime, MountCtx, RenderCtx, Viewer,
     PROTOCOL_VERSION,
 };
 use kxed_plugin_cache::{Cache, CachePlugin, CacheValue};
@@ -22,12 +22,12 @@ struct DirectPage {
 }
 
 impl LiveComponent for DirectPage {
-    async fn mount(&mut self, context: &mut MountContext<'_>) -> LiveResult {
-        assert_eq!(context.path(), "/direct");
+    async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
+        assert_eq!(ctx.path(), "/direct");
         Ok(())
     }
 
-    async fn event(&mut self, event: ComponentEvent, _context: &mut EventContext<'_>) -> LiveResult {
+    async fn event(&mut self, event: ComponentEvent, _ctx: &mut EventCtx<'_>) -> LiveResult {
         if event.target != "visit" {
             return Err(LiveError::invalid("unexpected event"));
         }
@@ -35,7 +35,7 @@ impl LiveComponent for DirectPage {
         Ok(())
     }
 
-    fn render(&self, _context: RenderContext<'_>) -> Html {
+    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
         Html::text(&format!("visits={}", self.visits))
     }
 }

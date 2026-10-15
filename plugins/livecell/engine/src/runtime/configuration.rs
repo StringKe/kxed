@@ -36,7 +36,7 @@ impl RuntimeInner {
 }
 
 impl LivecellRuntime {
-    pub fn try_new(config: super::LivecellLimits) -> Result<Self, String> {
+    pub fn with_limits(config: super::LivecellLimits) -> Result<Self, String> {
         config.validate()?;
         Ok(Self::from_validated_config(config))
     }

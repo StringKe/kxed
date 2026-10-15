@@ -22,7 +22,7 @@ kxed_core::command_group!("fly totp", "Manage TOTP secrets");
 /// 账户表在 `SeaOrmPlugin` 的库里时先判定它是不是内存库：命令进程在自己的空库上开户会报成功，服务进程却查不到。
 /// 自定义 `AccountService` 的存储不经 `SeaOrmPlugin`，无从判定。
 fn accounts(ctx: &AppCtx) -> Result<Arc<FlyAccounts>, AppErr> {
-    #[cfg(feature = "fly-database")]
+    #[cfg(feature = "fly-seaorm")]
     kxed_plugin_seaorm::DatabaseCapability::require_shared(ctx)?;
     ctx.state::<FlyAccounts>().ok_or_else(|| {
         AppErr::unprocessable("FlyAccountPlugin has not published FlyAccounts")

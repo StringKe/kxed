@@ -3,8 +3,8 @@
 use futures_util::StreamExt;
 use kxed::plugins::livecell::sdui::TextInput;
 use kxed::plugins::livecell::{
-    ComponentEvent, Effect, EventContext, Html, LiveComponent, LiveError, LiveResult,
-    LivecellPlugin, MountContext, QueryContext, RenderContext,
+    ComponentEvent, Effect, EventCtx, Html, LiveComponent, LiveError, LiveResult, LivecellPlugin,
+    MountCtx, QueryCtx, RenderCtx,
 };
 use kxed::App;
 use serde_json::{json, Value};
@@ -15,21 +15,17 @@ use crate::support::{event, http, ws_send, Mounted};
 struct LeakyPage;
 
 impl LiveComponent for LeakyPage {
-    async fn mount(&mut self, _context: &mut MountContext<'_>) -> LiveResult {
+    async fn mount(&mut self, _ctx: &mut MountCtx<'_>) -> LiveResult {
         Err(LiveError::internal(
             "postgres://user:pw@db/app connect failed",
         ))
     }
 
-    async fn event(
-        &mut self,
-        _event: ComponentEvent,
-        _context: &mut EventContext<'_>,
-    ) -> LiveResult {
+    async fn event(&mut self, _event: ComponentEvent, _ctx: &mut EventCtx<'_>) -> LiveResult {
         Ok(())
     }
 
-    fn render(&self, _context: RenderContext<'_>) -> Html {
+    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
         Html::text("leaky")
     }
 }
@@ -91,18 +87,18 @@ struct Counter {
 }
 
 impl LiveComponent for Counter {
-    async fn mount(&mut self, context: &mut MountContext<'_>) -> LiveResult {
-        context.subscribe("public:counter");
+    async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
+        ctx.subscribe("public:counter");
         Ok(())
     }
 
-    async fn event(&mut self, event: ComponentEvent, context: &mut EventContext<'_>) -> LiveResult {
+    async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
         match event.target.as_str() {
             "increment" => {
                 self.value += 1;
-                context.notify("success", "incremented");
-                context.return_value(self.value);
-                context.dispatch_self("counter:incremented", [json!(self.value)]);
+                ctx.notify("success", "incremented");
+                ctx.return_value(self.value);
+                ctx.dispatch_self("counter:incremented", [json!(self.value)]);
                 Ok(())
             }
             "field:name" => {
@@ -116,7 +112,7 @@ impl LiveComponent for Counter {
         }
     }
 
-    fn render(&self, context: RenderContext<'_>) -> Html {
+    fn render(&self, ctx: RenderCtx<'_>) -> Html {
         let input = TextInput::make("name")
             .label("Name")
             .value(&self.name)
@@ -125,17 +121,17 @@ impl LiveComponent for Counter {
             .render();
         Html::dangerously_from_raw(format!(
             "<section data-livecell-id=\"{}\" x-data=\"{{open:true}}\"><button data-livecell-click=\"increment\">{}</button>{}</section>",
-            context.component_id(),
+            ctx.component_id(),
             self.value,
             input
         ))
     }
 
-    async fn query(&self, event: ComponentEvent, context: &mut QueryContext<'_>) -> LiveResult {
+    async fn query(&self, event: ComponentEvent, ctx: &mut QueryCtx<'_>) -> LiveResult {
         if event.target != "value" {
             return Err(LiveError::not_found("unknown query"));
         }
-        context.return_value(self.value);
+        ctx.return_value(self.value);
         Ok(())
     }
 }

@@ -4,7 +4,7 @@
 use crate::schema::derived::{covers, FieldSet};
 use crate::schema::field::AsField;
 use crate::schema::{ClosureCtx, Field, IntoSchema};
-use crate::{EventContext, Locale, RenderContext, RenderOperation, Viewer};
+use crate::{EventCtx, Locale, RenderCtx, RenderOperation, Viewer};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -78,7 +78,7 @@ impl Validator {
     ) -> BTreeMap<String, Vec<String>> {
         let empty = BTreeMap::new();
         let ctx = ClosureCtx::for_render(&empty, state, viewer, operation, false)
-            .localized(RenderContext::new("", 0).with_locale(locale, None));
+            .localized(RenderCtx::new("", 0).with_locale(locale, None));
         self.collect(&ctx)
     }
 
@@ -91,13 +91,13 @@ impl Validator {
         self.run(state).is_empty()
     }
 
-    /// 把错误写进事件上下文并返回是否通过。文案与逐条 `invalidate` 走同一条回传通道。
-    pub fn report(&self, state: &Value, event: &mut EventContext<'_>) -> bool {
+    /// 把错误写进事件上下文并返回是否通过。文案与逐条 `add_error` 走同一条回传通道。
+    pub fn report(&self, state: &Value, event: &mut EventCtx<'_>) -> bool {
         let errors = self.run_as(state, event.viewer(), RenderOperation::Event);
         let valid = errors.is_empty();
         for (field, messages) in errors {
             for message in messages {
-                event.invalidate(field.clone(), message);
+                event.add_error(field.clone(), message);
             }
         }
         valid

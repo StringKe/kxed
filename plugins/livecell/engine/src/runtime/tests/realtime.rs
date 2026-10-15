@@ -116,16 +116,12 @@ async fn server_notify_realtime_and_broadcast_reach_all_matching_pages() {
 struct Broadcaster(Arc<std::sync::OnceLock<LivecellRuntime>>);
 
 impl LiveComponent for Broadcaster {
-    async fn mount(&mut self, context: &mut MountContext<'_>) -> crate::LiveResult {
-        context.subscribe("public:room");
+    async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> crate::LiveResult {
+        ctx.subscribe("public:room");
         Ok(())
     }
 
-    async fn event(
-        &mut self,
-        _event: ComponentEvent,
-        context: &mut EventContext<'_>,
-    ) -> crate::LiveResult {
+    async fn event(&mut self, _event: ComponentEvent, ctx: &mut EventCtx<'_>) -> crate::LiveResult {
         let runtime = self.0.get().expect("runtime installed").clone();
         let effect = Effect::Event {
             name: "room:message".to_string(),
@@ -135,11 +131,11 @@ impl LiveComponent for Broadcaster {
             .push("public:room", effect)
             .await
             .map_err(crate::LiveError::internal)?;
-        context.return_value(delivered);
+        ctx.return_value(delivered);
         Ok(())
     }
 
-    fn render(&self, _context: RenderContext<'_>) -> Html {
+    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
         Html::dangerously_from_raw("<div></div>")
     }
 }

@@ -16,7 +16,7 @@ impl LivecellPlugin {
 
     /// 按给定的 page、连接与上传上限构造；上限不合法时返回原因。
     pub fn limits(limits: LivecellLimits) -> Result<Self, String> {
-        Ok(Self::with_runtime(LivecellRuntime::try_new(limits)?))
+        Ok(Self::with_runtime(LivecellRuntime::with_limits(limits)?))
     }
 
     /// 开了 `sdui` 时缺省装 SDUI 的通知渲染器，页面资产里已带它的样式；之后链式调用的 `notification_renderer` 覆盖它。
@@ -29,7 +29,7 @@ impl LivecellPlugin {
             layout: Layout::new(),
             catalog: None,
             app: LivecellAppCtx::default(),
-            #[cfg(feature = "upload-object-store")]
+            #[cfg(feature = "object-store")]
             object_store_uploads: false,
         }
     }
@@ -42,8 +42,8 @@ impl LivecellPlugin {
 
     /// 用 `ObjectStorePlugin` 提供的存储建 `ObjectStoreUploads` 作为 UploadHandler，并放进 AppState
     /// 供业务读取与签名下载；没有注册 `ObjectStorePlugin` 或 `livecell.uploads.prefix` 非法时启动失败。
-    #[cfg(feature = "upload-object-store")]
-    #[cfg_attr(docsrs, doc(cfg(feature = "upload-object-store")))]
+    #[cfg(feature = "object-store")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "object-store")))]
     pub fn object_store_uploads(mut self) -> Self {
         self.object_store_uploads = true;
         self

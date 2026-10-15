@@ -4,7 +4,7 @@
 use super::{ResourceError, ResourceErrorKind, ACTION_DELETE};
 use crate::i18n::{msg, msg_with};
 use kxed_livecell_sdui::{
-    Closure, Color, EventContext, Link, Locale, OverlayPlacement, Popconfirm, ResultView, Schema,
+    Closure, Color, EventCtx, Link, Locale, OverlayPlacement, Popconfirm, ResultView, Schema,
     StatusView, ViewState,
 };
 
@@ -57,21 +57,21 @@ pub(crate) fn failure_view(error: &ResourceError, back: Option<Link>, retry: Str
 }
 
 /// 失败通知，文案按 mount 记下的 locale 解析。
-pub(crate) fn notify_error(context: &mut EventContext<'_>, locale: &Locale, error: &ResourceError) {
-    context.notify(error.level(), error.localized_message(locale));
+pub(crate) fn notify_error(ctx: &mut EventCtx<'_>, locale: &Locale, error: &ResourceError) {
+    ctx.notify(error.level(), error.localized_message(locale));
 }
 
 /// 写操作失败的反馈：一律发通知；输入非法且标了字段时，文案再落到 `field_path` 换算出的字段下方。
 pub(crate) fn report_write_error(
-    context: &mut EventContext<'_>,
+    ctx: &mut EventCtx<'_>,
     locale: &Locale,
     error: &ResourceError,
     field_path: impl Fn(&str) -> String,
 ) {
     let message = error.localized_message(locale);
-    context.notify(error.level(), message.clone());
+    ctx.notify(error.level(), message.clone());
     if let (ResourceErrorKind::Invalid, Some(field)) = (error.kind(), error.field()) {
-        context.invalidate(field_path(field), message);
+        ctx.add_error(field_path(field), message);
     }
 }
 

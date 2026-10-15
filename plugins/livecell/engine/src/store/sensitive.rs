@@ -1,5 +1,5 @@
 //! 敏感字段既不产出 `data-livecell-restore`，其 store 路径也从 page root 快照里剔除。
-//! 登记走 thread-local 而不是 RenderContext 的额外参数：渲染是同步调用树，字段在树的
+//! 登记走 thread-local 而不是 RenderCtx 的额外参数：渲染是同步调用树，字段在树的
 //! 任意深度都能标记，而快照序列化紧跟在同一次渲染之后。
 
 use std::cell::RefCell;

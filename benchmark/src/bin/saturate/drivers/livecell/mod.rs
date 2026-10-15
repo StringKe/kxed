@@ -10,8 +10,8 @@ pub(super) use push::session_push;
 use crate::run::{saturate, LoadFuture, Overflow, Plan, Report};
 use kxed::config::ConfigLoader;
 use kxed::plugins::livecell::{
-    ComponentEvent, EventContext, Html, LiveComponent, LiveError, LiveResult, LivecellLimits,
-    LivecellPlugin, RenderContext,
+    ComponentEvent, EventCtx, Html, LiveComponent, LiveError, LiveResult, LivecellLimits,
+    LivecellPlugin, RenderCtx,
 };
 use kxed::App;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -26,11 +26,7 @@ struct Tick {
 }
 
 impl LiveComponent for Tick {
-    async fn event(
-        &mut self,
-        event: ComponentEvent,
-        _context: &mut EventContext<'_>,
-    ) -> LiveResult {
+    async fn event(&mut self, event: ComponentEvent, _ctx: &mut EventCtx<'_>) -> LiveResult {
         if event.target != pages::TICK {
             return Err(LiveError::not_found("unknown event"));
         }
@@ -38,7 +34,7 @@ impl LiveComponent for Tick {
         Ok(())
     }
 
-    fn render(&self, _context: RenderContext<'_>) -> Html {
+    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
         Html::text(&format!("tick {}", self.count))
     }
 }

@@ -12,15 +12,15 @@ fn repository_with(overrides: &[(&str, serde_json::Value)]) -> ConfigRepository 
 
 #[cfg(feature = "livecell")]
 mod typed_section_contract {
-    use crate::plugins::livecell::{LivecellSection, SwitchMode};
+    use crate::plugins::livecell::{LivecellConfig, SwitchMode};
     use kxed_core::ConfigError;
     use serde_json::json;
     use std::time::Duration;
 
     fn section(
         overrides: &[(&str, serde_json::Value)],
-    ) -> Result<std::sync::Arc<LivecellSection>, ConfigError> {
-        super::repository_with(overrides).config::<LivecellSection>()
+    ) -> Result<std::sync::Arc<LivecellConfig>, ConfigError> {
+        super::repository_with(overrides).config::<LivecellConfig>()
     }
 
     #[test]
@@ -28,15 +28,15 @@ mod typed_section_contract {
         let section = section(&[]).expect("section");
         let recovery = section.recovery();
         let forward = section.forward();
-        assert_eq!(recovery.mode, SwitchMode::Auto);
+        assert_eq!(recovery.enabled, SwitchMode::Auto);
         assert_eq!(recovery.max_store_bytes, 256 * 1024);
         assert_eq!(forward.enabled, SwitchMode::Auto);
         assert_eq!(forward.timeout, Duration::from_secs(5));
         assert_eq!(forward.gone_grace, Duration::from_secs(3));
         assert_eq!(forward.stream_window, 8);
         assert_eq!(forward.stream_budget_bytes, 64 * 1024 * 1024);
-        assert_eq!(forward.max_inflight, 256);
-        assert_eq!(forward.source_rps, 32);
+        assert_eq!(forward.max_in_flight, 256);
+        assert_eq!(forward.source_requests_per_second, 32);
         assert_eq!(forward.max_channels, 4096);
         assert_eq!(forward.max_attachments, 4096);
         assert_eq!(forward.connection_ttl, Duration::from_secs(30));
@@ -46,15 +46,15 @@ mod typed_section_contract {
     #[test]
     fn livecell_section_accepts_scalar_and_object_recovery_forms() {
         let scalar = section(&[("livecell.recovery", json!(true))]).expect("scalar section");
-        assert_eq!(scalar.recovery().mode, SwitchMode::On);
+        assert_eq!(scalar.recovery().enabled, SwitchMode::On);
         assert_eq!(scalar.recovery().max_store_bytes, 256 * 1024);
 
         let detailed = section(&[
-            ("livecell.recovery.mode", json!(false)),
+            ("livecell.recovery.enabled", json!(false)),
             ("livecell.recovery.max_store_bytes", json!(8192)),
         ])
         .expect("detailed section");
-        assert_eq!(detailed.recovery().mode, SwitchMode::Off);
+        assert_eq!(detailed.recovery().enabled, SwitchMode::Off);
         assert_eq!(detailed.recovery().max_store_bytes, 8192);
     }
 
@@ -94,10 +94,10 @@ mod typed_section_contract {
                 "livecell.forward.stream_budget_bytes",
                 json!(512 * 1024 * 1024 + 1),
             ),
-            ("livecell.forward.max_inflight", json!(0)),
-            ("livecell.forward.max_inflight", json!(1025)),
-            ("livecell.forward.source_rps", json!(0)),
-            ("livecell.forward.source_rps", json!(4097)),
+            ("livecell.forward.max_in_flight", json!(0)),
+            ("livecell.forward.max_in_flight", json!(1025)),
+            ("livecell.forward.source_requests_per_second", json!(0)),
+            ("livecell.forward.source_requests_per_second", json!(4097)),
             ("livecell.forward.max_channels", json!(0)),
             ("livecell.forward.max_channels", json!(65537)),
             ("livecell.forward.max_attachments", json!(0)),
@@ -132,7 +132,7 @@ mod typed_section_contract {
     #[test]
     fn livecell_section_rejects_switch_values_outside_bool_and_auto() {
         assert!(section(&[("livecell.forward.enabled", json!("maybe"))]).is_err());
-        assert!(section(&[("livecell.recovery.mode", json!("maybe"))]).is_err());
+        assert!(section(&[("livecell.recovery.enabled", json!("maybe"))]).is_err());
     }
 
     #[test]
@@ -142,9 +142,9 @@ mod typed_section_contract {
             ("livecell.forward.enabled", json!("auto")),
         ])
         .expect("section");
-        assert!(resolved.recovery().mode.resolve(true));
+        assert!(resolved.recovery().enabled.resolve(true));
         assert!(resolved.forward().enabled.resolve(true));
-        assert!(!resolved.recovery().mode.resolve(false));
+        assert!(!resolved.recovery().enabled.resolve(false));
         assert!(!resolved.forward().enabled.resolve(false));
 
         let forced = section(&[("livecell.forward.enabled", json!(false))]).expect("section");
@@ -163,7 +163,7 @@ mod feature_off_contract {
         for (path, value) in [
             ("livecell.recovery", json!("auto")),
             ("livecell.forward.enabled", json!(true)),
-            ("livecell.forward.max_inflight", json!(0)),
+            ("livecell.forward.max_in_flight", json!(0)),
         ] {
             let repository = repository_with(&[(path, value)]);
             assert!(

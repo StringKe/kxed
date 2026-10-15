@@ -1,5 +1,5 @@
 use crate::runtime::{LivecellRuntime, MountError, PageCell, PageState, RuntimeError};
-use crate::{ClientKind, CommandError, EventContext, LiveError, LiveErrorKind};
+use crate::{ClientKind, CommandError, EventCtx, LiveError, LiveErrorKind};
 use std::sync::atomic::Ordering;
 use tokio::time::Instant;
 
@@ -31,10 +31,10 @@ impl LivecellRuntime {
 }
 
 /// 带字段的 `Invalid` 写进字段校验信息，表单在字段旁显示文案；返回是否已按字段校验处理。
-pub(super) fn invalidate_field(context: &mut EventContext<'_>, failure: &LiveError) -> bool {
+pub(super) fn add_field_error(ctx: &mut EventCtx<'_>, failure: &LiveError) -> bool {
     match failure.field() {
         Some(field) if failure.kind() == LiveErrorKind::Invalid => {
-            context.invalidate(field, failure.message());
+            ctx.add_error(field, failure.message());
             true
         }
         _ => false,

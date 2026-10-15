@@ -37,7 +37,7 @@ impl Stuck {
 }
 
 impl LiveComponent for Stuck {
-    async fn mount(&mut self, _context: &mut MountContext<'_>) -> crate::LiveResult {
+    async fn mount(&mut self, _ctx: &mut MountCtx<'_>) -> crate::LiveResult {
         self.mounts.fetch_add(1, Ordering::SeqCst);
         match self.mode {
             Mode::HangMount => std::future::pending::<()>().await,
@@ -50,7 +50,7 @@ impl LiveComponent for Stuck {
     async fn event(
         &mut self,
         _event: ComponentEvent,
-        _context: &mut EventContext<'_>,
+        _ctx: &mut EventCtx<'_>,
     ) -> crate::LiveResult {
         if self.mode == Mode::HangEvent {
             std::future::pending::<()>().await;
@@ -58,7 +58,7 @@ impl LiveComponent for Stuck {
         Ok(())
     }
 
-    fn render(&self, _context: RenderContext<'_>) -> Html {
+    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
         Html::text("stuck")
     }
 
@@ -72,7 +72,7 @@ impl LiveComponent for Stuck {
 }
 
 fn runtime_with(limits: LivecellLimits, stuck: &Stuck) -> LivecellRuntime {
-    let runtime = LivecellRuntime::try_new(limits).unwrap();
+    let runtime = LivecellRuntime::with_limits(limits).unwrap();
     let factory = stuck.clone();
     runtime.page("/p", move || factory.clone()).unwrap();
     runtime
@@ -283,7 +283,7 @@ async fn only_a_full_process_scans_leases_on_mount() {
 
 #[tokio::test]
 async fn a_page_that_never_connected_expires_on_the_shorter_ttl() {
-    let runtime = LivecellRuntime::try_new(LivecellLimits {
+    let runtime = LivecellRuntime::with_limits(LivecellLimits {
         unconnected_ttl: Duration::from_secs(1),
         ..LivecellLimits::default()
     })

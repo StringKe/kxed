@@ -4,8 +4,8 @@ mod queue;
 use super::super::{ConnectOutcome, ConnectedPage, LivecellRuntime, PageCell};
 use super::TopicMessage;
 use crate::{
-    ClientKind, ClientMessage, ComponentCall, ComponentEvent, Effect, EventContext, Html,
-    LiveComponent, LiveError, LiveResult, LivecellLimits, MountContext, MountedPage, RenderContext,
+    ClientKind, ClientMessage, ComponentCall, ComponentEvent, Effect, EventCtx, Html,
+    LiveComponent, LiveError, LiveResult, LivecellLimits, MountCtx, MountedPage, RenderCtx,
     SessionPush, Viewer, PROTOCOL_VERSION,
 };
 use kxed_core::testing::EVENT_LIMIT;
@@ -22,21 +22,17 @@ struct Feed {
 }
 
 impl LiveComponent for Feed {
-    async fn mount(&mut self, context: &mut MountContext<'_>) -> LiveResult {
-        context.subscribe(TOPIC);
-        self.subject = context
-            .viewer()
-            .subject()
-            .unwrap_or("anonymous")
-            .to_string();
+    async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
+        ctx.subscribe(TOPIC);
+        self.subject = ctx.viewer().subject().unwrap_or("anonymous").to_string();
         Ok(())
     }
 
-    async fn event(&mut self, event: ComponentEvent, context: &mut EventContext<'_>) -> LiveResult {
+    async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
         match event.target.as_str() {
             "quiet" => {
                 self.seen.push(0);
-                context.skip_render();
+                ctx.skip_render();
             }
             "show" => {}
             "publish" => {
@@ -45,18 +41,14 @@ impl LiveComponent for Feed {
                     .publish(TOPIC, "added", 9)
                     .await
                     .map_err(LiveError::internal)?;
-                context.return_value(queued);
+                ctx.return_value(queued);
             }
             _ => return Err(LiveError::not_found("unknown event")),
         }
         Ok(())
     }
 
-    async fn info(
-        &mut self,
-        message: &TopicMessage,
-        _context: &mut EventContext<'_>,
-    ) -> LiveResult {
+    async fn info(&mut self, message: &TopicMessage, _ctx: &mut EventCtx<'_>) -> LiveResult {
         if self.subject == "mallory" {
             return Err(LiveError::forbidden("access revoked"));
         }
@@ -65,7 +57,7 @@ impl LiveComponent for Feed {
         Ok(())
     }
 
-    fn render(&self, _context: RenderContext<'_>) -> Html {
+    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
         Html::dangerously_from_raw(format!("<p>{} saw {:?}</p>", self.subject, self.seen))
     }
 }
@@ -74,26 +66,22 @@ impl LiveComponent for Feed {
 struct Silent;
 
 impl LiveComponent for Silent {
-    async fn mount(&mut self, context: &mut MountContext<'_>) -> LiveResult {
-        context.subscribe(TOPIC);
+    async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
+        ctx.subscribe(TOPIC);
         Ok(())
     }
 
-    async fn event(
-        &mut self,
-        _event: ComponentEvent,
-        _context: &mut EventContext<'_>,
-    ) -> LiveResult {
+    async fn event(&mut self, _event: ComponentEvent, _ctx: &mut EventCtx<'_>) -> LiveResult {
         Ok(())
     }
 
-    fn render(&self, _context: RenderContext<'_>) -> Html {
+    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
         Html::dangerously_from_raw("<p>silent</p>")
     }
 }
 
 fn feed_runtime(limits: LivecellLimits) -> LivecellRuntime {
-    let runtime = LivecellRuntime::try_new(limits).unwrap();
+    let runtime = LivecellRuntime::with_limits(limits).unwrap();
     let slot = Arc::new(OnceLock::new());
     slot.set(runtime.clone()).ok();
     runtime

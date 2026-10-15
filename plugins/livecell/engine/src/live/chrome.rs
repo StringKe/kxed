@@ -36,20 +36,16 @@ impl PageChrome {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{ComponentEvent, EventContext, Html, LiveComponent, LiveResult, RenderContext};
+    use crate::{ComponentEvent, EventCtx, Html, LiveComponent, LiveResult, RenderCtx};
 
     struct Silent;
 
     impl LiveComponent for Silent {
-        async fn event(
-            &mut self,
-            _event: ComponentEvent,
-            _context: &mut EventContext<'_>,
-        ) -> LiveResult {
+        async fn event(&mut self, _event: ComponentEvent, _ctx: &mut EventCtx<'_>) -> LiveResult {
             Ok(())
         }
 
-        fn render(&self, _context: RenderContext<'_>) -> Html {
+        fn render(&self, _ctx: RenderCtx<'_>) -> Html {
             Html::default()
         }
     }
@@ -69,15 +65,11 @@ mod tests {
             Some("Last 30 days".to_string())
         }
 
-        async fn event(
-            &mut self,
-            _event: ComponentEvent,
-            _context: &mut EventContext<'_>,
-        ) -> LiveResult {
+        async fn event(&mut self, _event: ComponentEvent, _ctx: &mut EventCtx<'_>) -> LiveResult {
             Ok(())
         }
 
-        fn render(&self, _context: RenderContext<'_>) -> Html {
+        fn render(&self, _ctx: RenderCtx<'_>) -> Html {
             Html::default()
         }
     }

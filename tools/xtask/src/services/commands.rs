@@ -84,7 +84,7 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
             step("docker", "compose --profile storage up --detach --wait rustfs"),
             step("docker", "compose --profile storage run --rm rustfs-init"),
             cargo("test --locked -p kxed-plugin-object-store --features multipart --test s3 -- --ignored"),
-            cargo("test --locked -p kxed-plugin-livecell --features upload-object-store --test upload_s3 -- --ignored"),
+            cargo("test --locked -p kxed-plugin-livecell --features object-store --test upload_s3 -- --ignored"),
         ],
         // 套件会 SIGKILL、pause 和重启容器，每轮重建拿到干净的专用实例。
         ("task-kv", _) => vec![step("docker", TASK_KV_COMPOSE), cargo(TASK_KV_TEST)],

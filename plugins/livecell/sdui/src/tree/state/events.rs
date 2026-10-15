@@ -8,7 +8,7 @@ use super::{
 use crate::tree::check::toggle_check;
 use crate::tree::index::TreeIndex;
 use crate::tree::node::find;
-use crate::{ComponentEvent, ComponentOperation, EventContext, Viewer};
+use crate::{ComponentEvent, ComponentOperation, EventCtx, Viewer};
 use serde_json::Value;
 
 /// 一条事件对这棵树的意义。
@@ -43,29 +43,25 @@ enum TreeOp {
 
 impl TreeState {
     /// 组件 `event` 的入口：应用事件，需要时经 loader 取子节点，最后把集合写回 store。
-    pub async fn handle(
-        &mut self,
-        event: &ComponentEvent,
-        context: &mut EventContext<'_>,
-    ) -> TreeEvent {
-        self.handle_bound(event, context, None).await
+    pub async fn handle(&mut self, event: &ComponentEvent, ctx: &mut EventCtx<'_>) -> TreeEvent {
+        self.handle_bound(event, ctx, None).await
     }
 
     pub(crate) async fn handle_bound(
         &mut self,
         event: &ComponentEvent,
-        context: &mut EventContext<'_>,
+        ctx: &mut EventCtx<'_>,
         binding: Option<&ValueBinding>,
     ) -> TreeEvent {
         let Some(operation) = self.parse(event, binding) else {
             return TreeEvent::Ignored;
         };
-        let store = context.field_store();
+        let store = ctx.field_store();
         self.adopt(|path| crate::store::get_path(store, path), binding);
-        let viewer = context.viewer().clone();
+        let viewer = ctx.viewer().clone();
         let outcome = self.apply(operation, &viewer, binding).await;
         if matches!(outcome, TreeEvent::Changed | TreeEvent::Unchanged) {
-            self.write_back(context, binding);
+            self.write_back(ctx, binding);
         }
         outcome
     }

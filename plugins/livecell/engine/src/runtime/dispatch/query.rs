@@ -1,8 +1,6 @@
 use super::{remember_processed, Handled};
 use crate::runtime::{LivecellRuntime, PageState, RuntimeError};
-use crate::{
-    ComponentEvent, ComponentOperation, DecodedMessage, QueryContext, ServerMessage, Viewer,
-};
+use crate::{ComponentEvent, ComponentOperation, DecodedMessage, QueryCtx, ServerMessage, Viewer};
 
 impl LivecellRuntime {
     pub(super) async fn handle_query(
@@ -22,19 +20,15 @@ impl LivecellRuntime {
                 },
             });
         }
-        let mut context = QueryContext::new(viewer);
+        let mut ctx = QueryCtx::new(viewer);
         let mut returns = Vec::with_capacity(operations.len());
         for event in operations {
             state
                 .component
-                .query(event, &mut context)
+                .query(event, &mut ctx)
                 .await
                 .map_err(RuntimeError::Component)?;
-            returns.push(
-                context
-                    .take_return_value()
-                    .unwrap_or(serde_json::Value::Null),
-            );
+            returns.push(ctx.take_return_value().unwrap_or(serde_json::Value::Null));
         }
         let response = self.inner.finalize_command_response(
             ServerMessage {

@@ -64,7 +64,7 @@ impl RuntimeCounters {
         counter.fetch_add(1, Ordering::Relaxed);
     }
 
-    pub(super) fn fill(&self, stats: &mut super::LivecellStats) {
+    pub(super) fn fill(&self, stats: &mut super::LivecellMetricsSnapshot) {
         stats.command_busy_rejected = self.command_busy.load(Ordering::Relaxed);
         stats.upload_budget_rejected = self.upload_budget_rejected.load(Ordering::Relaxed);
         stats.upload_inflight_bytes = self.upload_inflight_bytes.load(Ordering::Relaxed);

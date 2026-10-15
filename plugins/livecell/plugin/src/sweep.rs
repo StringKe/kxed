@@ -24,22 +24,18 @@ mod tests {
     use super::*;
     use kxed_core::plugin::PluginStopSignal;
     use kxed_livecell::{
-        ComponentEvent, EventContext, Html, LiveComponent, LiveResult, LivecellLimits,
-        RenderContext, Viewer,
+        ComponentEvent, EventCtx, Html, LiveComponent, LiveResult, LivecellLimits, RenderCtx,
+        Viewer,
     };
 
     struct StuckDrop;
 
     impl LiveComponent for StuckDrop {
-        async fn event(
-            &mut self,
-            _event: ComponentEvent,
-            _context: &mut EventContext<'_>,
-        ) -> LiveResult {
+        async fn event(&mut self, _event: ComponentEvent, _ctx: &mut EventCtx<'_>) -> LiveResult {
             Ok(())
         }
 
-        fn render(&self, _context: RenderContext<'_>) -> Html {
+        fn render(&self, _ctx: RenderCtx<'_>) -> Html {
             Html::text("stuck")
         }
 
@@ -51,7 +47,7 @@ mod tests {
     #[tokio::test]
     async fn a_stuck_release_does_not_keep_the_sweep_from_stopping() {
         let runtime = Arc::new(
-            LivecellRuntime::try_new(LivecellLimits {
+            LivecellRuntime::with_limits(LivecellLimits {
                 resume_ttl: Duration::from_millis(1),
                 unconnected_ttl: Duration::from_millis(1),
                 drop_timeout: Duration::from_secs(60),

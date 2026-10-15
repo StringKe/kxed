@@ -12,7 +12,7 @@ pub(super) fn errors(
     if !registered.contains(&PluginId::of::<kxed_plugin_livecell::LivecellPlugin>()) {
         return Vec::new();
     }
-    let Ok(section) = repository.config::<kxed_plugin_livecell::LivecellSection>() else {
+    let Ok(section) = repository.config::<kxed_plugin_livecell::LivecellConfig>() else {
         return Vec::new();
     };
     let public = capabilities.contains(ProcessCapabilities::PUBLIC_CONNECTIONS);

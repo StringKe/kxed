@@ -13,8 +13,8 @@ use crate::resource::{
 };
 use kxed_livecell_sdui::{render_form, Button, Color, FormState, Link, SchemaRender};
 use kxed_livecell_sdui::{
-    ComponentEvent, ComponentOperation, EventContext, Html, LiveComponent, LiveError, LiveResult,
-    Locale, MessageArg, MountContext, MountReason, RenderContext, Style, Text, Viewer,
+    ComponentEvent, ComponentOperation, EventCtx, Html, LiveComponent, LiveError, LiveResult,
+    Locale, MessageArg, MountCtx, MountReason, RenderCtx, Style, Text, Viewer,
 };
 use serde_json::Value;
 
@@ -206,30 +206,30 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
     }
 
     /// 每次 mount 都重新取回记录：Initial、Navigate 与 Remount 都不依赖上一个进程的内存。
-    async fn mount(&mut self, context: &mut MountContext<'_>) -> LiveResult {
-        let reason = context.reason();
-        let raw = self.routes.id_of(context).map(str::to_string);
-        self.location = super::location(context);
-        self.locale = context.locale().clone();
+    async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
+        let reason = ctx.reason();
+        let raw = self.routes.id_of(ctx).map(str::to_string);
+        self.location = super::location(ctx);
+        self.locale = ctx.locale().clone();
         self.actions.localize(&self.locale);
         if self.auto_heading {
             let heading = Self::edit_heading(&self.locale, R::label());
             self.page = self.page.clone().heading(heading.clone()).title(heading);
         }
         match raw.and_then(|raw| raw.parse::<R::Id>().ok()) {
-            Some(id) => self.load(context.viewer(), id, reason).await,
+            Some(id) => self.load(ctx.viewer(), id, reason).await,
             None => self.error = Some(super::missing_id(&self.locale)),
         }
-        super::mount_outcome(context, self.error.as_ref())
+        super::mount_outcome(ctx, self.error.as_ref())
     }
 
-    async fn event(&mut self, event: ComponentEvent, context: &mut EventContext<'_>) -> LiveResult {
+    async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
         if self.error.is_some() {
             return Ok(());
         }
         let authorized = match authorize(
             &self.resource,
-            context.viewer(),
+            ctx.viewer(),
             self.id.as_ref(),
             ResourceOperation::Update,
         )
@@ -239,7 +239,7 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
                 .actions
                 .refresh(
                     &self.resource,
-                    context.viewer(),
+                    ctx.viewer(),
                     self.id.iter().map(ToString::to_string),
                     false,
                 )
@@ -251,7 +251,7 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
             Ok(access) => self.access = access,
             // 权限查询暂时失败只拒绝本次事件，表单保留，下一个事件重新授权。
             Err(error) if error.is_retryable() => {
-                notify_error(context, &self.locale, &error);
+                notify_error(ctx, &self.locale, &error);
                 return Ok(());
             }
             Err(error) => {
@@ -274,46 +274,43 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
         };
         if let Some(success) = self
             .actions
-            .dispatch(&self.resource, &event, context, None)
+            .dispatch(&self.resource, &event, ctx, None)
             .await
         {
             if success {
                 if let Some(id) = &self.id {
-                    context.navigate(self.routes.edit(&id.to_string()));
+                    ctx.navigate(self.routes.edit(&id.to_string()));
                 }
             }
             return Ok(());
         }
         match event.target.as_str() {
-            ACTION_SAVE => self.save(context).await,
-            ACTION_DELETE => self.delete(context).await,
+            ACTION_SAVE => self.save(ctx).await,
+            ACTION_DELETE => self.delete(ctx).await,
             target => return Err(LiveError::not_found(format!("unknown event {target}"))),
         }
         Ok(())
     }
 
-    fn render(&self, context: RenderContext<'_>) -> Html {
+    fn render(&self, ctx: RenderCtx<'_>) -> Html {
         let body = match &self.error {
             Some(error) => {
                 let back = back_link(R::plural_label(), self.routes.index());
-                context.render(failure_view(error, Some(back), self.location.clone()))
+                ctx.render(failure_view(error, Some(back), self.location.clone()))
             }
             None => {
                 let cancel = self.routes.index();
                 render_form(
-                    &context,
+                    &ctx,
                     R::form(),
-                    Button::make(i18n::label(&context, &self.submit_label))
+                    Button::make(i18n::label(&ctx, &self.submit_label))
                         .action(ACTION_SAVE)
                         .color(Color::Primary),
-                    Some(Link::make(
-                        i18n::label(&context, &self.cancel_label),
-                        cancel,
-                    )),
+                    Some(Link::make(i18n::label(&ctx, &self.cancel_label), cancel)),
                 )
             }
         };
-        self.chrome().render(&context, body)
+        self.chrome().render(&ctx, body)
     }
 
     fn schema_state(&self) -> Value {

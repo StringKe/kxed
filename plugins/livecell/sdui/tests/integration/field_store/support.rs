@@ -4,21 +4,17 @@ use serde_json::json;
 pub(super) struct OwnedFields;
 
 impl LiveComponent for OwnedFields {
-    async fn event(
-        &mut self,
-        event: ComponentEvent,
-        _context: &mut EventContext<'_>,
-    ) -> LiveResult {
+    async fn event(&mut self, event: ComponentEvent, _ctx: &mut EventCtx<'_>) -> LiveResult {
         Err(LiveError::not_found(format!("unexpected {}", event.target)))
     }
 
-    fn render(&self, context: kxed_livecell_sdui::RenderContext<'_>) -> Html {
+    fn render(&self, ctx: kxed_livecell_sdui::RenderCtx<'_>) -> Html {
         Html::fragment([
-            context.render(
+            ctx.render(
                 Repeater::make("members")
                     .schema(Schema::new().component(TextInput::make("email").live())),
             ),
-            context.render(
+            ctx.render(
                 Select::make("status")
                     .options([
                         SelectOption::new("open", "Open"),
@@ -26,20 +22,20 @@ impl LiveComponent for OwnedFields {
                     ])
                     .searchable(),
             ),
-            context.render(Wizard::make("onboarding").steps([
+            ctx.render(Wizard::make("onboarding").steps([
                 Step::make("Profile").schema(Schema::new().component(TextInput::make("name"))),
                 Step::make("Team").schema(Schema::new().component(TextInput::make("role"))),
             ])),
-            context.render(KeyValue::make("headers").live()),
-            context.render(TagsInput::make("tags").live()),
-            context.render(
+            ctx.render(KeyValue::make("headers").live()),
+            ctx.render(TagsInput::make("tags").live()),
+            ctx.render(
                 Builder::make("content").types([BuilderType::new("hero", "Hero")
                     .schema(Schema::new().component(TextInput::make("headline").live()))]),
             ),
-            context.render(Checkbox::make("agree").live()),
-            context.render(Toggle::make("enabled").live()),
-            context.render(Slider::make("volume").live()),
-            context.render(
+            ctx.render(Checkbox::make("agree").live()),
+            ctx.render(Toggle::make("enabled").live()),
+            ctx.render(Slider::make("volume").live()),
+            ctx.render(
                 Radio::make("choice")
                     .options([RadioOption::new("a", "A"), RadioOption::new("b", "B")])
                     .live(),

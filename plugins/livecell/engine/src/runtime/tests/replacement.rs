@@ -8,18 +8,14 @@ use tokio::sync::watch;
 struct Origin;
 
 impl LiveComponent for Origin {
-    async fn event(
-        &mut self,
-        event: ComponentEvent,
-        context: &mut EventContext<'_>,
-    ) -> crate::LiveResult {
+    async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> crate::LiveResult {
         if event.target == "go" {
-            context.navigate("/slow");
+            ctx.navigate("/slow");
         }
         Ok(())
     }
 
-    fn render(&self, _context: RenderContext<'_>) -> Html {
+    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
         Html::text("origin")
     }
 }
@@ -31,7 +27,7 @@ struct Slow {
 }
 
 impl LiveComponent for Slow {
-    async fn mount(&mut self, _context: &mut MountContext<'_>) -> crate::LiveResult {
+    async fn mount(&mut self, _ctx: &mut MountCtx<'_>) -> crate::LiveResult {
         self.entered.fetch_add(1, Ordering::AcqRel);
         let _ = self.gate.wait_for(|open| *open).await;
         Ok(())
@@ -40,12 +36,12 @@ impl LiveComponent for Slow {
     async fn event(
         &mut self,
         _event: ComponentEvent,
-        _context: &mut EventContext<'_>,
+        _ctx: &mut EventCtx<'_>,
     ) -> crate::LiveResult {
         Ok(())
     }
 
-    fn render(&self, _context: RenderContext<'_>) -> Html {
+    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
         Html::text("slow")
     }
 }
@@ -57,7 +53,7 @@ struct Fixture {
 }
 
 fn fixture(limits: LivecellLimits) -> Fixture {
-    let runtime = LivecellRuntime::try_new(limits).unwrap();
+    let runtime = LivecellRuntime::with_limits(limits).unwrap();
     let (open, gate) = watch::channel(false);
     let entered = Arc::new(AtomicUsize::new(0));
     let probe = entered.clone();

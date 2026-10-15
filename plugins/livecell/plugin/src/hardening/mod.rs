@@ -28,7 +28,7 @@ pub(super) fn validate_body_limits(
 /// Livecell 与 Fly 账户路由自带的 CSP 头。只在响应还没有 CSP 时写入，handler 自己设的值优先；
 /// SecurityPlugin 的全站 CSP 同样只补缺，因此这条策略不会被 `default-src 'none'` 覆盖。
 pub(crate) fn csp_layer(
-    section: &crate::LivecellSection,
+    section: &crate::LivecellConfig,
 ) -> PluginResult<SetResponseHeaderLayer<HeaderValue>> {
     let value = HeaderValue::from_str(section.content_security_policy())
         .map_err(kxed_core::plugin::PluginError::config)?;

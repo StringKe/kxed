@@ -14,7 +14,7 @@ pub struct SubNavigation {
 }
 
 impl SubNavigation {
-    /// `current_path` 通常来自 `MountContext::path()`，也可以直接取
+    /// `current_path` 通常来自 `MountCtx::path()`，也可以直接取
     /// `ResolvedNavigation::current_path()`，两者是同一个规范化结果。
     pub fn make(current_path: impl Into<String>) -> Self {
         Self {

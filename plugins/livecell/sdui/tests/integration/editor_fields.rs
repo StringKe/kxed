@@ -8,19 +8,15 @@ use serde_json::json;
 struct EditorsPage;
 
 impl LiveComponent for EditorsPage {
-    async fn event(
-        &mut self,
-        _event: ComponentEvent,
-        _context: &mut EventContext<'_>,
-    ) -> LiveResult {
+    async fn event(&mut self, _event: ComponentEvent, _ctx: &mut EventCtx<'_>) -> LiveResult {
         Ok(())
     }
 
-    fn render(&self, context: RenderContext<'_>) -> Html {
+    fn render(&self, ctx: RenderCtx<'_>) -> Html {
         Html::fragment([
-            context.render(RichText::make("note")),
-            context.render(CodeEditor::make("snippet").language(CodeLanguage::Rust)),
-            context.render(MarkdownEditor::make("body")),
+            ctx.render(RichText::make("note")),
+            ctx.render(CodeEditor::make("snippet").language(CodeLanguage::Rust)),
+            ctx.render(MarkdownEditor::make("body")),
         ])
     }
 }

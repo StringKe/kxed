@@ -5,7 +5,7 @@ use super::query::MAX_PER_PAGE;
 use super::records::Record;
 use super::state::{TableState, KEY_SELECTED, REORDER_SEGMENT, TABLE_FIELD_ROOT};
 use crate::schema::ClosureCtx;
-use crate::{ComponentEvent, ComponentOperation, EventContext};
+use crate::{ComponentEvent, ComponentOperation, EventCtx};
 use serde_json::Value;
 use std::collections::BTreeSet;
 
@@ -143,7 +143,7 @@ impl TableState {
         self.current_selection(ctx.get(&self.selected_path()))
     }
 
-    /// 事件处理时的选中集合，`field_store` 取自 `EventContext::field_store`。批量动作按它执行，
+    /// 事件处理时的选中集合，`field_store` 取自 `EventCtx::field_store`。批量动作按它执行，
     /// 而不是按渲染时写进按钮参数的那一组 key：同一次渲染上先改勾选再点批量动作，动作落在改过的集合上。
     pub fn selection(&self, field_store: &Value) -> Vec<String> {
         self.current_selection(crate::store::get_path(field_store, &self.selected_path()))
@@ -170,8 +170,8 @@ impl TableState {
 
     /// 把当前查询写回浏览器地址。产品在事件被本表接下之后调用它，排序、页码、筛选与
     /// 列可见性因此进入 URL，浏览器回退与换进程重挂都能重建出同一页。
-    pub fn sync_url(&self, context: &mut EventContext<'_>) {
-        context.navigate(self.url_for(self.query()));
+    pub fn sync_url(&self, ctx: &mut EventCtx<'_>) {
+        ctx.navigate(self.url_for(self.query()));
     }
 }
 

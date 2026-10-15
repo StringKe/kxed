@@ -8,8 +8,8 @@ use kxed_core::plugin::{Plugin, ProcessLocalProbe};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::ConfigLoader;
 use kxed_plugin_livecell::{
-    Catalog, ComponentEvent, EventContext, Html, LiveComponent, LiveResult, LivecellPlugin,
-    LivecellSection, Locale, RenderContext,
+    Catalog, ComponentEvent, EventCtx, Html, LiveComponent, LiveResult, LivecellConfig,
+    LivecellPlugin, Locale, RenderCtx,
 };
 use serde_json::{json, Value};
 use tower::ServiceExt;
@@ -17,16 +17,12 @@ use tower::ServiceExt;
 struct Greeting;
 
 impl LiveComponent for Greeting {
-    async fn event(
-        &mut self,
-        _event: ComponentEvent,
-        _context: &mut EventContext<'_>,
-    ) -> LiveResult {
+    async fn event(&mut self, _event: ComponentEvent, _ctx: &mut EventCtx<'_>) -> LiveResult {
         Ok(())
     }
 
-    fn render(&self, context: RenderContext<'_>) -> Html {
-        Html::text(&context.t("greeting"))
+    fn render(&self, ctx: RenderCtx<'_>) -> Html {
+        Html::text(&ctx.t("greeting"))
     }
 }
 
@@ -91,7 +87,7 @@ fn configured_locales_follow_source_precedence_and_environment_text() {
         for (path, value) in overrides {
             loader = loader.with_override(path, value.clone()).unwrap();
         }
-        let section = loader.load().unwrap().config::<LivecellSection>().unwrap();
+        let section = loader.load().unwrap().config::<LivecellConfig>().unwrap();
         section.i18n().locales().unwrap()
     };
     let (default, supported) = load(&[], &[]);

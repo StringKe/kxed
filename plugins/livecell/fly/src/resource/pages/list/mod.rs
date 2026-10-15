@@ -15,8 +15,8 @@ use crate::resource::{
 use futures_util::FutureExt;
 use kxed_livecell_sdui::table::{MemoryRecords, SortDirection, TableEvent, TableQuery, TableState};
 use kxed_livecell_sdui::{
-    cell_text, ComponentEvent, EventContext, Html, LiveComponent, LiveResult, Locale, MountContext,
-    RenderContext, SchemaRender, Style, Viewer,
+    cell_text, ComponentEvent, EventCtx, Html, LiveComponent, LiveResult, Locale, MountCtx,
+    RenderCtx, SchemaRender, Style, Viewer,
 };
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -202,69 +202,69 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
         self.page.current_subheading().map(str::to_string)
     }
 
-    async fn mount(&mut self, context: &mut MountContext<'_>) -> LiveResult {
-        let path = context.path().to_string();
-        let query = context.query().map(str::to_string);
+    async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
+        let path = ctx.path().to_string();
+        let query = ctx.query().map(str::to_string);
         self.table.read_location(&path, query.as_deref());
-        self.locale = context.locale().clone();
+        self.locale = ctx.locale().clone();
         self.actions.localize(&self.locale);
-        match self.authorize_list(context.viewer()).await {
+        match self.authorize_list(ctx.viewer()).await {
             Ok(true) => {}
             Ok(false) => return Ok(()),
             Err(error) => {
                 self.reject(error);
-                return super::mount_outcome(context, self.error.as_ref());
+                return super::mount_outcome(ctx, self.error.as_ref());
             }
         }
         self.table.set_source(ScopedRecords::source(
             self.resource.clone(),
-            context.viewer().clone(),
+            ctx.viewer().clone(),
         ));
         self.table.load().await;
-        if let Err(error) = self.authorize_rows(context.viewer()).await {
+        if let Err(error) = self.authorize_rows(ctx.viewer()).await {
             self.reject(error);
         }
-        super::mount_outcome(context, self.error.as_ref())
+        super::mount_outcome(ctx, self.error.as_ref())
     }
 
-    async fn event(&mut self, event: ComponentEvent, context: &mut EventContext<'_>) -> LiveResult {
-        match self.authorize_list(context.viewer()).await {
+    async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
+        match self.authorize_list(ctx.viewer()).await {
             Ok(true) => {}
             Ok(false) => return Ok(()),
             Err(error) => {
-                notify_error(context, &self.locale, &error);
+                notify_error(ctx, &self.locale, &error);
                 return Ok(());
             }
         }
         let result = if self.actions.apply(&event) {
             Ok(())
         } else {
-            match self.table.handle(&event, context).await {
+            match self.table.handle(&event, ctx).await {
                 // 查询变了就写回地址，浏览器回退与换进程重挂都能重建这一页；列显隐、列顺序与密度
                 // 不重新取数，但同样要进 URL。
                 TableEvent::Reload => {
-                    self.table.sync_url(context);
+                    self.table.sync_url(ctx);
                     Ok(())
                 }
                 TableEvent::Unchanged if !self.table.location_matches() => {
-                    self.table.sync_url(context);
+                    self.table.sync_url(ctx);
                     Ok(())
                 }
                 TableEvent::Unchanged => Ok(()),
-                TableEvent::Ignored => self.action(&event, context).await,
+                TableEvent::Ignored => self.action(&event, ctx).await,
             }
         };
-        match self.authorize_rows(context.viewer()).await {
+        match self.authorize_rows(ctx.viewer()).await {
             Ok(()) => {}
-            Err(error) if error.is_retryable() => notify_error(context, &self.locale, &error),
+            Err(error) if error.is_retryable() => notify_error(ctx, &self.locale, &error),
             Err(error) => self.reject(error),
         }
         result
     }
 
-    fn render(&self, context: RenderContext<'_>) -> Html {
-        let body = context.render(self.body());
-        self.chrome().render(&context, body)
+    fn render(&self, ctx: RenderCtx<'_>) -> Html {
+        let body = ctx.render(self.body());
+        self.chrome().render(&ctx, body)
     }
 
     fn styles(&self) -> Vec<Style> {

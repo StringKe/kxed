@@ -42,8 +42,8 @@ kxed 还没有发布到 crates.io，写法与 [README 快速开始](../README.md
 use kxed::plugins::livecell::sdui::elements::{HtmlH1, HtmlInput, HtmlSection, ToHtml};
 use kxed::plugins::livecell::sdui::schema::field_api::field_builders;
 use kxed::plugins::livecell::sdui::{
-    Closure, ClosureCtx, ComponentEvent, ElementKind, EventContext, Field, FieldChrome, Html,
-    IntoClosure, LiveComponent, LiveError, LiveResult, RenderContext, Schema, SchemaComponent,
+    Closure, ClosureCtx, ComponentEvent, ElementKind, EventCtx, Field, FieldChrome, Html,
+    IntoClosure, LiveComponent, LiveError, LiveResult, RenderCtx, Schema, SchemaComponent,
     SchemaRender, Section,
 };
 use kxed::plugins::livecell::style;
@@ -106,7 +106,7 @@ struct Booking {
 }
 
 impl LiveComponent for Booking {
-    async fn event(&mut self, event: ComponentEvent, context: &mut EventContext<'_>) -> LiveResult {
+    async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
         if event.target != "field:minutes" {
             return Err(LiveError::not_found(format!("unknown event {}", event.target)));
         }
@@ -115,15 +115,15 @@ impl LiveComponent for Booking {
             .unwrap_or_default()
             .to_string();
         if !self.minutes.is_empty() && self.minutes.parse::<u32>().is_err() {
-            context.invalidate("minutes", "只接受整数分钟");
+            ctx.add_error("minutes", "只接受整数分钟");
         }
         Ok(())
     }
 
-    fn render(&self, context: RenderContext<'_>) -> Html {
+    fn render(&self, ctx: RenderCtx<'_>) -> Html {
         HtmlSection::new()
             .child(HtmlH1::new().child(Html::text("Booking")))
-            .child(context.render(Section::make("Slot").schema(
+            .child(ctx.render(Section::make("Slot").schema(
                 Schema::new().component(
                     Duration::make("minutes")
                         .label("Duration")
@@ -284,14 +284,14 @@ impl Duration {
 
 handler 侧批量跑规则：
 
-<!-- 不编译：handler 里的一句，duration、title、store 与 context 来自所在 handler -->
+<!-- 不编译：handler 里的一句，duration、title、store 与 ctx 来自所在 handler -->
 ```rust,ignore
 use kxed::plugins::livecell::sdui::Validator;
 
-let valid = Validator::new().field(&duration).field(&title).report(&store, context);
+let valid = Validator::new().field(&duration).field(&title).report(&store, ctx);
 ```
 
-`Validator::report` 把错误写进 `EventContext`，与逐条 `invalidate` 走同一条回传通道。只想拿错误表用 `run(&store)`，要让规则读到身份用 `run_as(&store, viewer, operation)`，在渲染途中自检用 `run_in(&ctx)`。
+`Validator::report` 把错误写进 `EventCtx`，与逐条 `add_error` 走同一条回传通道。只想拿错误表用 `run(&store)`，要让规则读到身份用 `run_as(&store, viewer, operation)`，在渲染途中自检用 `run_in(&ctx)`。
 
 `Validator::field` 收 `&impl AsField`，`field_builders!` 已经为你的类型实现了 `AsField`，因此自定义字段与内置字段混在同一个 `Validator` 里。
 
@@ -935,7 +935,7 @@ impl RecordSource for UserRecords {
 
 汇总值与分组边界必须随记录一起返回（`with_summaries`、`with_groups`），渲染时不再计算。
 
-`MountContext::reason()` 区分三种 mount：
+`MountCtx::reason()` 区分三种 mount：
 
 | 取值 | 含义 |
 | --- | --- |

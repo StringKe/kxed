@@ -85,7 +85,7 @@ KXED__OBJECT_STORE__S3__ENDPOINT=http://127.0.0.1:25900 \
 KXED__OBJECT_STORE__S3__ALLOW_HTTP=true \
 KXED__OBJECT_STORE__S3__ACCESS_KEY_ID=kxed-test \
 KXED__OBJECT_STORE__S3__SECRET_ACCESS_KEY="${KXED_SERVICES_S3_SECRET_KEY:?set KXED_SERVICES_S3_SECRET_KEY}" \
-KXED__LIVECELL__UPLOADS__TOKEN_KEY_BASE64="${KXED_EXAMPLE_UPLOAD_KEY:?set KXED_EXAMPLE_UPLOAD_KEY to one base64 secret of at least 32 bytes}" \
+KXED__LIVECELL__UPLOADS__TOKEN_KEY="${KXED_EXAMPLE_UPLOAD_KEY:?set KXED_EXAMPLE_UPLOAD_KEY to one base64 secret of at least 32 bytes}" \
 KXED__SERVER__HTTP__BIND=127.0.0.1:18181 \
   target/debug/kxed-example-livecell-cluster
 ```
@@ -164,7 +164,7 @@ curl --fail --silent -X POST http://127.0.0.1:18182/_livecell \
 ## 关键代码
 
 - `src/main.rs` 的 `main`：进程入口是 `#[kxed::main]` 加 `App::run`，启动前安装默认日志，默认输出 info 以上，`RUST_LOG` 可覆盖，stdout 非阻塞写入，写不及时丢新行，不阻塞 tokio worker。停机完成后 runtime 至多再等 2 s（框架常量 `RUNTIME_SHUTDOWN_GRACE`）就返回。
-- `src/main.rs` 的 `livecell`：上传处理器与页面的 token 密钥取自配置，所以 `LivecellPlugin` 经 `App::plugins_with` 在 start 读完配置后构造，`main` 只有 `App::new()..run()` 一条路径，不在 `run()` 之前读配置。预检不执行这个函数，部署硬约束（`docs/LIVECELL.md` 第 8.4 节第 1 条）由 `src/config.rs` 的 `#[config(check = check_cluster)]` 判定：`shared_dir` 为空或 `upload_token_secret` 不足 32 字节时，预检与 start 报同一条错误。开启 `object-store` feature 时改用 `App::uses_config::<ObjectStoreUploadSettings>()`，预检校验 `livecell.uploads` 的取值，`app.key` 与 `token_key_base64` 都没配由 start 判定。代价是预检没有 `LivecellPlugin` 实例，只做类型级判定（`livecell` 段与资产目录）；endpoint、CSP、上传上限与 `server.http.max_body_bytes` 的关系、`livecell.i18n` 与文案目录、转发与恢复限额这些实例级判定留到 start，见 [不在预检范围的项](../../docs/CONFIGURATION.md#不在预检范围的项)。
+- `src/main.rs` 的 `livecell`：上传处理器与页面的 token 密钥取自配置，所以 `LivecellPlugin` 经 `App::plugins_with` 在 start 读完配置后构造，`main` 只有 `App::new()..run()` 一条路径，不在 `run()` 之前读配置。预检不执行这个函数，部署硬约束（`docs/LIVECELL.md` 第 8.4 节第 1 条）由 `src/config.rs` 的 `#[config(check = check_cluster)]` 判定：`shared_dir` 为空或 `upload_token_secret` 不足 32 字节时，预检与 start 报同一条错误。开启 `object-store` feature 时改用 `App::uses_config::<ObjectStoreUploadConfig>()`，预检校验 `livecell.uploads` 的取值，`app.key` 与 `token_key` 都没配由 start 判定。代价是预检没有 `LivecellPlugin` 实例，只做类型级判定（`livecell` 段与资产目录）；endpoint、CSP、上传上限与 `server.http.max_body_bytes` 的关系、`livecell.i18n` 与文案目录、转发与恢复限额这些实例级判定留到 start，见 [不在预检范围的项](../../docs/CONFIGURATION.md#不在预检范围的项)。
 - `src/broadcast.rs` 的 `install`：`POST /cluster-broadcast` 始终挂上，handler 每次从 `ctx.config::<LivecellClusterConfig>()` 读 token，未设置时回 `404`；设置后先比对 Bearer token，再从 state 取 `LivecellRuntime` 调用 `push`，失败翻成 `500` 与固定文案，让门禁拿到非 200 而不是对端读超时，错误原文只写 `tracing` 日志。
 - `src/upload/mod.rs` 的 `UploadHandler`：文件名为 `<page>-<name>`，写入共享目录，返回 `UploadTokenKey::sign` 签出的 `shared:<filename>/<MAC>` 作为 token，MAC 覆盖文件引用与上传者的租户。三段式上传里这一段只在接入节点执行，字节不过 mesh。落盘经 `spawn_blocking` 放到阻塞线程池，NFS/EFS 上的慢写不占 async worker。
 
@@ -178,10 +178,10 @@ curl --fail --silent -X POST http://127.0.0.1:18182/_livecell \
   - 临时文件写完先 `sync_all` 再 rename，rename 后再 fsync 共享目录，主机崩溃后正式文件名下不会是空文件或半截文件。
   - page 与 name 只接受 1..=128 字节的 `[A-Za-z0-9._-]` 且不以 `.` 开头，客户端给的名字因此不能写出共享目录；单个文件最多 5 MiB，每个 page 最多 4 个文件，同名上传覆盖旧文件。
   - handler 不校验文件类型，客户端声明的 content type 原样返回；业务要接受的类型必须按文件内容重新判定，见 [`docs/LIVECELL.md`](../../docs/LIVECELL.md) 第 9 节。
-- `src/page.rs` 的 `ClusterPage::mount`：`context.subscribe("cluster:broadcast")` 是跨进程扇出的接收端，对应第 8.2 节第 4 条。
+- `src/page.rs` 的 `ClusterPage::mount`：`ctx.subscribe("cluster:broadcast")` 是跨进程扇出的接收端，对应第 8.2 节第 4 条。
 - `src/page.rs` 的 `ClusterPage::info` 与 `src/broadcast.rs` 的 `publish`：`POST /cluster-publish` 与 `/cluster-broadcast` 共用同一个 token 判定，调用 `LivecellRuntime::publish`；订阅了 `cluster:announcements` 的 page 在持有它的进程上执行 `info`，把公告存进组件后重渲染。
 - `src/page.rs` 的 `ClusterPage::event`：`noop` 分支是门禁用来触发一次纯转发往返的最小事件；`field:note` 把值存进组件，重挂断言就是拿它证明表单态跨进程恢复了。
-- `src/page.rs` 的 `render_cluster_form`：`note` 是唯一没有 `.live()` 的字段，只在整批提交时传递，其余字段每次输入都走一次往返；`avatar` 字段用 `UploadTokenKey` 挂 `verify_token`，只认本集群为同一租户签发的上传 token，共享目录模式的密钥取自 `livecell_cluster.upload_token_secret`；开启 `object-store` feature 时密钥取自 `livecell.uploads.token_key_base64`，没配时从 `app.key` 派生，与 `ObjectStoreUploads` 签发用的是同一把。
+- `src/page.rs` 的 `render_cluster_form`：`note` 是唯一没有 `.live()` 的字段，只在整批提交时传递，其余字段每次输入都走一次往返；`avatar` 字段用 `UploadTokenKey` 挂 `verify_token`，只认本集群为同一租户签发的上传 token，共享目录模式的密钥取自 `livecell_cluster.upload_token_secret`；开启 `object-store` feature 时密钥取自 `livecell.uploads.token_key`，没配时从 `app.key` 派生，与 `ObjectStoreUploads` 签发用的是同一把。
 
 ## 能保与不能保
 

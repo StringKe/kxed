@@ -6,7 +6,7 @@ mod tests;
 
 pub use kxed_livecell::i18n::*;
 
-use crate::RenderContext;
+use crate::RenderCtx;
 use std::collections::HashSet;
 use std::sync::OnceLock;
 
@@ -45,12 +45,7 @@ impl Builtin {
     }
 
     /// 本目录的 key 按页面 locale 取；其他 key 交给页面目录。
-    pub fn resolve(
-        &self,
-        page: &RenderContext<'_>,
-        key: &str,
-        args: &[(&str, MessageArg)],
-    ) -> String {
+    pub fn resolve(&self, page: &RenderCtx<'_>, key: &str, args: &[(&str, MessageArg)]) -> String {
         if !self.defines(key) {
             return page.t_with(key, args);
         }

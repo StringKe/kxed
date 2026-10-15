@@ -318,7 +318,7 @@ impl TableState {
         self.query.clone().with_capabilities(capabilities)
     }
 
-    /// 意图在应用时解析出的结果，由 `handle` 经 `EventContext::write_field` 写回 store。
+    /// 意图在应用时解析出的结果，由 `handle` 经 `EventCtx::write_field` 写回 store。
     fn write_back(&mut self, path: String, keys: impl IntoIterator<Item = String>) {
         let array = keys.into_iter().map(Value::from).collect();
         self.pending_writes.push((path, Value::Array(array)));

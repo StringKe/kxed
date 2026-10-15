@@ -8,8 +8,8 @@ mod support;
 
 use kxed::app::AppCtxAccess as _;
 use kxed::plugins::livecell::{
-    ComponentEvent, EventContext, Html, LiveComponent, LiveResult, LivecellFanout, LivecellPlugin,
-    MountContext, RenderContext, RuntimeError,
+    ComponentEvent, EventCtx, Html, LiveComponent, LiveResult, LivecellFanout, LivecellPlugin,
+    MountCtx, RenderCtx, RuntimeError,
 };
 use serde_json::{json, Value};
 use std::time::Duration;
@@ -27,20 +27,16 @@ fn plugin() -> LivecellPlugin {
 struct FanoutPage;
 
 impl LiveComponent for FanoutPage {
-    async fn mount(&mut self, context: &mut MountContext<'_>) -> LiveResult {
-        context.subscribe("public:fanout");
+    async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
+        ctx.subscribe("public:fanout");
         Ok(())
     }
 
-    async fn event(
-        &mut self,
-        _event: ComponentEvent,
-        _context: &mut EventContext<'_>,
-    ) -> LiveResult {
+    async fn event(&mut self, _event: ComponentEvent, _ctx: &mut EventCtx<'_>) -> LiveResult {
         Ok(())
     }
 
-    fn render(&self, _context: RenderContext<'_>) -> Html {
+    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
         Html::text("fanout-marker")
     }
 }

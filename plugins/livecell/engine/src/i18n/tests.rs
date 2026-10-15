@@ -18,11 +18,11 @@ fn catalog() -> Catalog {
 fn text_messages_resolve_in_the_render_locale() {
     let catalog = catalog();
     let zh = locale("zh-CN");
-    let context = crate::RenderContext::new("p", 0).with_locale(&zh, Some(&catalog));
-    assert_eq!(Text::msg("greeting").resolve(&context), "你好");
-    assert_eq!(Text::from("literal").resolve(&context), "literal");
-    assert_eq!(context.locale(), &zh);
-    let bare = crate::RenderContext::new("p", 0);
+    let ctx = crate::RenderCtx::new("p", 0).with_locale(&zh, Some(&catalog));
+    assert_eq!(Text::msg("greeting").resolve(&ctx), "你好");
+    assert_eq!(Text::from("literal").resolve(&ctx), "literal");
+    assert_eq!(ctx.locale(), &zh);
+    let bare = crate::RenderCtx::new("p", 0);
     assert_eq!(bare.locale().as_str(), "en");
     assert_eq!(Text::msg("greeting").resolve(&bare), "greeting");
     assert_eq!(

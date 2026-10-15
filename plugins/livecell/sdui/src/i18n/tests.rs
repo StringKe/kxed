@@ -31,15 +31,15 @@ fn every_english_message_has_a_simplified_chinese_translation() {
 fn builtin_messages_follow_the_page_locale_and_fall_back_to_english() {
     let zh = Locale::parse("zh-CN").unwrap();
     let fr = Locale::parse("fr").unwrap();
-    let page = RenderContext::new("p", 0).with_locale(&zh, None);
+    let page = RenderCtx::new("p", 0).with_locale(&zh, None);
     assert_eq!(builtin().resolve(&page, "sdui-loading", &[]), "加载中");
-    let direct = RenderContext::new("p", 0);
+    let direct = RenderCtx::new("p", 0);
     assert_eq!(builtin().resolve(&direct, "sdui-loading", &[]), "Loading");
     let french = Catalog::builder()
         .add_ftl("fr", "sdui-loading = Chargement")
         .unwrap()
         .build();
-    let page = RenderContext::new("p", 0).with_locale(&fr, Some(&french));
+    let page = RenderCtx::new("p", 0).with_locale(&fr, Some(&french));
     assert_eq!(builtin().resolve(&page, "sdui-loading", &[]), "Chargement");
     assert_eq!(builtin().resolve(&page, "sdui-search", &[]), "Search");
     let total = builtin().resolve(
@@ -61,7 +61,7 @@ fn application_keys_resolve_against_the_page_catalog_only() {
         .add_ftl("en", "greeting = Hello")
         .unwrap()
         .build();
-    let page = RenderContext::new("p", 0).with_locale(&en, Some(&app));
+    let page = RenderCtx::new("p", 0).with_locale(&en, Some(&app));
     assert_eq!(builtin().resolve(&page, "greeting", &[]), "Hello");
     assert_eq!(builtin().resolve(&page, "sdui-loading", &[]), "Loading");
     assert!(app.missing_total().is_empty());
@@ -73,8 +73,7 @@ fn record_errors_with_a_builtin_message_render_in_the_page_locale() {
     let zh = Locale::parse("zh-CN").unwrap();
     let error = RecordError::denied("Loading")
         .with_builtin_message(BuiltinMessage::new(builtin(), "sdui-loading"));
-    let page =
-        crate::ClosureCtx::empty().localized(RenderContext::new("p", 0).with_locale(&zh, None));
+    let page = crate::ClosureCtx::empty().localized(RenderCtx::new("p", 0).with_locale(&zh, None));
     assert_eq!(error.localized_message(&page), "加载中");
     assert_eq!(error.message(), "Loading");
     assert!(error.builtin_message().unwrap().defined_by(builtin()));

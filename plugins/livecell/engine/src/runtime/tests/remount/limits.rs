@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 
 #[tokio::test]
 async fn remount_skips_snapshot_entries_over_the_field_store_budget_and_restores_the_rest() {
-    let runtime = LivecellRuntime::try_new(LivecellLimits {
+    let runtime = LivecellRuntime::with_limits(LivecellLimits {
         max_field_store_bytes: 64,
         ..LivecellLimits::default()
     })
@@ -55,7 +55,7 @@ async fn remount_skips_snapshot_entries_over_the_field_store_budget_and_restores
 
 #[tokio::test]
 async fn snapshot_entry_warnings_are_merged_into_one_per_window() {
-    let runtime = LivecellRuntime::try_new(LivecellLimits {
+    let runtime = LivecellRuntime::with_limits(LivecellLimits {
         max_field_store_bytes: 64,
         ..LivecellLimits::default()
     })

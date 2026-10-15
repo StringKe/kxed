@@ -14,10 +14,10 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，见[仓库 README 
 在 kxed 应用中启用 `livecell-sdui`，从 `kxed::plugins::livecell::sdui` 导入相同类型。
 
 ```rust
-use kxed_livecell_sdui::{Html, RenderContext, SchemaRender, Section, TextInput};
+use kxed_livecell_sdui::{Html, RenderCtx, SchemaRender, Section, TextInput};
 
-fn render(context: &RenderContext<'_>) -> Html {
-    context.render(
+fn render(ctx: &RenderCtx<'_>) -> Html {
+    ctx.render(
         Section::make("Profile")
             .schema([TextInput::make("name").label("Name").required().live()]),
     )

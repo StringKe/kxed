@@ -7,9 +7,9 @@ mod assets;
 mod i18n;
 mod recovery;
 
-pub use assets::AssetSettings;
-pub use i18n::I18nSettings;
-pub use recovery::{RecoverySettings, SwitchMode};
+pub use assets::AssetConfig;
+pub use i18n::LivecellI18nConfig;
+pub use recovery::{RecoveryConfig, SwitchMode};
 
 const LIVECELL_SECTION_NAMESPACE: &str = "livecell";
 
@@ -30,10 +30,10 @@ const MIN_STREAM_WINDOW: usize = 1;
 const MAX_STREAM_WINDOW: usize = 32;
 const MIN_STREAM_BUDGET_BYTES: usize = 1024 * 1024;
 const MAX_STREAM_BUDGET_BYTES: usize = 512 * 1024 * 1024;
-const MIN_MAX_INFLIGHT: usize = 1;
-const MAX_MAX_INFLIGHT: usize = 1024;
-const MIN_SOURCE_RPS: usize = 1;
-const MAX_SOURCE_RPS: usize = 4096;
+const MIN_MAX_IN_FLIGHT: usize = 1;
+const MAX_MAX_IN_FLIGHT: usize = 1024;
+const MIN_SOURCE_REQUESTS_PER_SECOND: usize = 1;
+const MAX_SOURCE_REQUESTS_PER_SECOND: usize = 4096;
 const MIN_CHANNEL_CAPACITY: usize = 1;
 const MAX_CHANNEL_CAPACITY: usize = 65_536;
 const MIN_CONNECTION_TTL: Duration = Duration::from_secs(5);
@@ -47,7 +47,7 @@ const DEFAULT_STORE_BYTES: usize = 256 * 1024;
 const DEFAULT_STREAM_BUDGET_BYTES: usize = 64 * 1024 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
-pub struct ForwardSettings {
+pub struct ForwardConfig {
     #[serde(default)]
     pub enabled: SwitchMode,
     #[serde(with = "humantime_serde")]
@@ -56,8 +56,8 @@ pub struct ForwardSettings {
     pub gone_grace: Duration,
     pub stream_window: usize,
     pub stream_budget_bytes: usize,
-    pub max_inflight: usize,
-    pub source_rps: usize,
+    pub max_in_flight: usize,
+    pub source_requests_per_second: usize,
     pub max_channels: usize,
     pub max_attachments: usize,
     #[serde(with = "humantime_serde")]
@@ -65,7 +65,7 @@ pub struct ForwardSettings {
     pub max_pending_uploads: usize,
 }
 
-impl Default for ForwardSettings {
+impl Default for ForwardConfig {
     fn default() -> Self {
         Self {
             enabled: SwitchMode::Auto,
@@ -73,8 +73,8 @@ impl Default for ForwardSettings {
             gone_grace: Duration::from_secs(3),
             stream_window: 8,
             stream_budget_bytes: DEFAULT_STREAM_BUDGET_BYTES,
-            max_inflight: 256,
-            source_rps: 32,
+            max_in_flight: 256,
+            source_requests_per_second: 32,
             max_channels: 4096,
             max_attachments: 4096,
             connection_ttl: Duration::from_secs(30),
@@ -86,34 +86,34 @@ impl Default for ForwardSettings {
 /// `kxed_livecell_session` cookie 的属性：默认 Secure，与 `session.cookie.secure` 的默认一致；
 /// 只在明文 HTTP 开发环境关闭。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
-pub struct SessionCookieSettings {
+pub struct LivecellCookieConfig {
     pub secure: bool,
 }
 
-impl Default for SessionCookieSettings {
+impl Default for LivecellCookieConfig {
     fn default() -> Self {
         Self { secure: true }
     }
 }
 
 #[derive(Debug, serde::Deserialize)]
-pub struct LivecellSection {
+pub struct LivecellConfig {
     #[serde(default)]
-    recovery: RecoverySettings,
+    recovery: RecoveryConfig,
     #[serde(default)]
-    forward: ForwardSettings,
+    forward: ForwardConfig,
     #[serde(default)]
-    assets: AssetSettings,
+    assets: AssetConfig,
     #[serde(default)]
-    session_cookie: SessionCookieSettings,
+    session_cookie: LivecellCookieConfig,
     #[serde(default)]
-    i18n: I18nSettings,
+    i18n: LivecellI18nConfig,
     /// Livecell 路由（页面、端点与 Fly 账户页）自带的 CSP；全站 CSP 不覆盖它。
     #[serde(default = "required_csp")]
     content_security_policy: String,
-    /// `livecell.uploads` 归 `ObjectStoreUploadSettings` 校验，这里只接住整棵子树；
-    /// 未编译 `upload-object-store` 时没有这个字段，写了这组键就启动失败。
-    #[cfg(feature = "upload-object-store")]
+    /// `livecell.uploads` 归 `ObjectStoreUploadConfig` 校验，这里只接住整棵子树；
+    /// 未编译 `object-store` 时没有这个字段，写了这组键就启动失败。
+    #[cfg(feature = "object-store")]
     #[serde(default, rename = "uploads")]
     _uploads: serde_json::Value,
 }
@@ -122,23 +122,23 @@ fn required_csp() -> String {
     kxed_livecell::REQUIRED_CSP.to_string()
 }
 
-impl Default for LivecellSection {
+impl Default for LivecellConfig {
     fn default() -> Self {
         Self {
-            recovery: RecoverySettings::default(),
-            forward: ForwardSettings::default(),
-            assets: AssetSettings::default(),
-            session_cookie: SessionCookieSettings::default(),
-            i18n: I18nSettings::default(),
+            recovery: RecoveryConfig::default(),
+            forward: ForwardConfig::default(),
+            assets: AssetConfig::default(),
+            session_cookie: LivecellCookieConfig::default(),
+            i18n: LivecellI18nConfig::default(),
             content_security_policy: required_csp(),
-            #[cfg(feature = "upload-object-store")]
+            #[cfg(feature = "object-store")]
             _uploads: serde_json::Value::Null,
         }
     }
 }
 
-impl LivecellSection {
-    pub fn i18n(&self) -> &I18nSettings {
+impl LivecellConfig {
+    pub fn i18n(&self) -> &LivecellI18nConfig {
         &self.i18n
     }
 
@@ -146,19 +146,19 @@ impl LivecellSection {
         &self.content_security_policy
     }
 
-    pub fn session_cookie(&self) -> SessionCookieSettings {
+    pub fn session_cookie(&self) -> LivecellCookieConfig {
         self.session_cookie
     }
 
-    pub fn recovery(&self) -> RecoverySettings {
+    pub fn recovery(&self) -> RecoveryConfig {
         self.recovery
     }
 
-    pub fn forward(&self) -> ForwardSettings {
+    pub fn forward(&self) -> ForwardConfig {
         self.forward
     }
 
-    pub fn assets(&self) -> &AssetSettings {
+    pub fn assets(&self) -> &AssetConfig {
         &self.assets
     }
 
@@ -191,14 +191,14 @@ impl LivecellSection {
     }
 }
 
-#[cfg(all(feature = "fly", not(feature = "fly-database")))]
+#[cfg(all(feature = "fly", not(feature = "fly-seaorm")))]
 kxed_core::config_section!(
-    LivecellSection,
+    LivecellConfig,
     plugins = [crate::LivecellPlugin, crate::FlyAccountPlugin]
 );
-#[cfg(feature = "fly-database")]
+#[cfg(feature = "fly-seaorm")]
 kxed_core::config_section!(
-    LivecellSection,
+    LivecellConfig,
     plugins = [
         crate::LivecellPlugin,
         crate::FlyAccountPlugin,
@@ -206,15 +206,15 @@ kxed_core::config_section!(
     ]
 );
 #[cfg(not(feature = "fly"))]
-kxed_core::config_section!(LivecellSection, plugins = [crate::LivecellPlugin]);
+kxed_core::config_section!(LivecellConfig, plugins = [crate::LivecellPlugin]);
 
-impl ConfigSection for LivecellSection {
+impl ConfigSection for LivecellConfig {
     const NAMESPACE: &'static str = LIVECELL_SECTION_NAMESPACE;
 
     fn defaults() -> serde_json::Value {
         serde_json::json!({
             "recovery": {
-                "mode": "auto",
+                "enabled": "auto",
                 "max_store_bytes": DEFAULT_STORE_BYTES
             },
             "forward": {
@@ -223,8 +223,8 @@ impl ConfigSection for LivecellSection {
                 "gone_grace": "3s",
                 "stream_window": 8,
                 "stream_budget_bytes": DEFAULT_STREAM_BUDGET_BYTES,
-                "max_inflight": 256,
-                "source_rps": 32,
+                "max_in_flight": 256,
+                "source_requests_per_second": 32,
                 "max_channels": 4096,
                 "max_attachments": 4096,
                 "connection_ttl": "30s",
@@ -238,7 +238,7 @@ impl ConfigSection for LivecellSection {
             "session_cookie": {
                 "secure": true
             },
-            "i18n": I18nSettings::defaults(),
+            "i18n": LivecellI18nConfig::defaults(),
             "content_security_policy": kxed_livecell::REQUIRED_CSP
         })
     }
@@ -280,16 +280,16 @@ impl ConfigSection for LivecellSection {
             MAX_STREAM_BUDGET_BYTES,
         )?;
         self.validate_range_usize(
-            "forward.max_inflight",
-            self.forward.max_inflight,
-            MIN_MAX_INFLIGHT,
-            MAX_MAX_INFLIGHT,
+            "forward.max_in_flight",
+            self.forward.max_in_flight,
+            MIN_MAX_IN_FLIGHT,
+            MAX_MAX_IN_FLIGHT,
         )?;
         self.validate_range_usize(
-            "forward.source_rps",
-            self.forward.source_rps,
-            MIN_SOURCE_RPS,
-            MAX_SOURCE_RPS,
+            "forward.source_requests_per_second",
+            self.forward.source_requests_per_second,
+            MIN_SOURCE_REQUESTS_PER_SECOND,
+            MAX_SOURCE_REQUESTS_PER_SECOND,
         )?;
         self.validate_range_usize(
             "forward.max_channels",

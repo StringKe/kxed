@@ -12,12 +12,12 @@ pub use access::PanelAccess;
 use access::ErasedPanelAccess;
 
 use kxed_livecell_sdui::{
-    Brand, ComponentBox, Html, LiveComponent, LiveResult, LivecellRuntime, MountContext,
-    MountError, Viewer,
+    Brand, ComponentBox, Html, LiveComponent, LiveResult, LivecellRuntime, MountCtx, MountError,
+    Viewer,
 };
 use std::sync::Arc;
 
-type Factory = Arc<dyn Fn(&MountContext<'_>) -> LiveResult<ComponentBox> + Send + Sync>;
+type Factory = Arc<dyn Fn(&MountCtx<'_>) -> LiveResult<ComponentBox> + Send + Sync>;
 type Visibility = Arc<
     dyn Fn(Viewer) -> kxed_livecell_sdui::ComponentFuture<'static, Result<bool, String>>
         + Send

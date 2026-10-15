@@ -4,8 +4,8 @@
 mod dashboard;
 use kxed::plugins::livecell::elements::{HtmlA, HtmlButton, HtmlH1, HtmlSection, ToHtml};
 use kxed::plugins::livecell::sdui::{
-    ClosureCtx, ColorEntry, ComponentEvent, EventContext, Html, IconEntry, Infolist, ListEntry,
-    LiveComponent, LiveError, LiveResult, RenderContext, RepeatableEntry, SchemaRender, TextEntry,
+    ClosureCtx, ColorEntry, ComponentEvent, EventCtx, Html, IconEntry, Infolist, ListEntry,
+    LiveComponent, LiveError, LiveResult, RenderCtx, RepeatableEntry, SchemaRender, TextEntry,
 };
 use kxed::serde_json::{json, Value};
 use std::sync::Arc;
@@ -111,7 +111,7 @@ impl DetailPage {
 }
 
 impl LiveComponent for DetailPage {
-    async fn event(&mut self, event: ComponentEvent, context: &mut EventContext<'_>) -> LiveResult {
+    async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
         if event.target != "refresh" {
             return Err(LiveError::not_found(format!(
                 "unknown event {}",
@@ -120,15 +120,15 @@ impl LiveComponent for DetailPage {
         }
         // widget 不轮询：新的取值由这次用户动作带进来，morph 只替换图表那段 SVG。
         self.trend.rotate_left(1);
-        context.notify("success", "Dashboard refreshed");
+        ctx.notify("success", "Dashboard refreshed");
         Ok(())
     }
 
-    fn render(&self, context: RenderContext<'_>) -> Html {
+    fn render(&self, ctx: RenderCtx<'_>) -> Html {
         HtmlSection::new()
             .child(HtmlH1::new().child(Html::text("Order detail")))
-            .child(context.render(self.infolist()))
-            .child(context.render(dashboard::widgets(&self.record, &self.trend)))
+            .child(ctx.render(self.infolist()))
+            .child(ctx.render(dashboard::widgets(&self.record, &self.trend)))
             .child(
                 HtmlButton::new()
                     .class("kxed-button kxed-button-sm kxed-color-default")

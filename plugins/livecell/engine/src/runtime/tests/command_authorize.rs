@@ -35,22 +35,22 @@ impl LiveComponent for Desk {
     async fn event(
         &mut self,
         _event: ComponentEvent,
-        _context: &mut EventContext<'_>,
+        _ctx: &mut EventCtx<'_>,
     ) -> crate::LiveResult {
         self.events.fetch_add(1, Ordering::AcqRel);
         Ok(())
     }
 
-    fn render(&self, _context: RenderContext<'_>) -> Html {
+    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
         Html::text("desk")
     }
 
     async fn query(
         &self,
         _event: ComponentEvent,
-        context: &mut crate::QueryContext<'_>,
+        ctx: &mut crate::QueryCtx<'_>,
     ) -> crate::LiveResult {
-        context.return_value(self.events.load(Ordering::Acquire));
+        ctx.return_value(self.events.load(Ordering::Acquire));
         Ok(())
     }
 }

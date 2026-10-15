@@ -1,7 +1,6 @@
 use crate::panel::{Panel, PanelAccess};
 use kxed_livecell_sdui::{
-    ComponentEvent, EventContext, Html, LiveComponent, LiveResult, LivecellRuntime, RenderContext,
-    Viewer,
+    ComponentEvent, EventCtx, Html, LiveComponent, LiveResult, LivecellRuntime, RenderCtx, Viewer,
 };
 use std::future::Future;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -23,11 +22,11 @@ struct Stalling {
 }
 
 impl LiveComponent for Stalling {
-    async fn event(&mut self, _: ComponentEvent, _: &mut EventContext<'_>) -> LiveResult {
+    async fn event(&mut self, _: ComponentEvent, _: &mut EventCtx<'_>) -> LiveResult {
         Ok(())
     }
 
-    fn render(&self, _: RenderContext<'_>) -> Html {
+    fn render(&self, _: RenderCtx<'_>) -> Html {
         Html::text("Stalling page")
     }
 

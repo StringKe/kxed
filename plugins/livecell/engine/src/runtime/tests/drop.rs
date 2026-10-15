@@ -4,20 +4,20 @@ use crate::Html;
 struct FailingDrop;
 
 impl LiveComponent for FailingDrop {
-    async fn mount(&mut self, context: &mut MountContext<'_>) -> crate::LiveResult {
-        context.subscribe("public:drop");
+    async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> crate::LiveResult {
+        ctx.subscribe("public:drop");
         Ok(())
     }
 
     async fn event(
         &mut self,
         _event: ComponentEvent,
-        _context: &mut EventContext<'_>,
+        _ctx: &mut EventCtx<'_>,
     ) -> crate::LiveResult {
         Ok(())
     }
 
-    fn render(&self, _context: RenderContext<'_>) -> Html {
+    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
         Html::default()
     }
 

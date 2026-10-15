@@ -36,7 +36,7 @@ pub(super) fn rows() -> Vec<Row> {
             name: "Repeater removes two items clicked on one render",
             page: Page {
                 state: members(),
-                render: |context| context.render(repeater()),
+                render: |ctx| ctx.render(repeater()),
             },
             actions: |html| {
                 let items = ["repeater:members:1\"", "repeater:members:2\""];
@@ -49,7 +49,7 @@ pub(super) fn rows() -> Vec<Row> {
             name: "Repeater moves two items down on one render, each by one from where it is",
             page: Page {
                 state: members(),
-                render: |context| context.render(repeater()),
+                render: |ctx| ctx.render(repeater()),
             },
             actions: |html| {
                 let items = ["repeater:members:1\"", "repeater:members:2\""];
@@ -62,8 +62,8 @@ pub(super) fn rows() -> Vec<Row> {
             name: "Repeater input after removing the item before it stays on its own item",
             page: Page {
                 state: members(),
-                render: |context| {
-                    context.render(
+                render: |ctx| {
+                    ctx.render(
                         Repeater::make("members")
                             .schema(Schema::new().component(TextInput::make("email").live())),
                     )
@@ -85,10 +85,10 @@ pub(super) fn rows() -> Vec<Row> {
                     {"id": "1", "email": "a@x", "phones": [{"id": "p1", "number": "111"}]},
                     {"id": "2", "email": "b@x", "phones": [{"id": "p2", "number": "222"}]},
                 ]}),
-                render: |context| {
+                render: |ctx| {
                     let phones = Repeater::make("phones")
                         .schema(Schema::new().component(TextInput::make("number")));
-                    context.render(Repeater::make("members").schema(
+                    ctx.render(Repeater::make("members").schema(
                         Schema::new().component(TextInput::make("email")).component(phones),
                     ))
                 },
@@ -111,7 +111,7 @@ pub(super) fn rows() -> Vec<Row> {
             name: "Repeater clone after an edit copies the edited value",
             page: Page {
                 state: json!({"members": [{"id": "1", "email": "a@x"}]}),
-                render: |context| context.render(repeater().cloneable()),
+                render: |ctx| ctx.render(repeater().cloneable()),
             },
             actions: |html| {
                 vec![
@@ -130,7 +130,7 @@ pub(super) fn rows() -> Vec<Row> {
                     {"id": "2", "kind": "hero", "headline": "h2"},
                     {"id": "3", "kind": "hero", "headline": "h3"},
                 ]}),
-                render: |context| context.render(builder()),
+                render: |ctx| ctx.render(builder()),
             },
             actions: |html| {
                 let blocks = ["builder:content:1\"", "builder:content:2\""];
@@ -143,7 +143,7 @@ pub(super) fn rows() -> Vec<Row> {
             name: "Builder clone after an edit copies the edited block",
             page: Page {
                 state: json!({"content": [{"id": "9", "kind": "hero", "headline": "Ship"}]}),
-                render: |context| context.render(builder().cloneable()),
+                render: |ctx| ctx.render(builder().cloneable()),
             },
             actions: |html| {
                 vec![
@@ -162,7 +162,7 @@ pub(super) fn rows() -> Vec<Row> {
                     {"key": "kb", "value": "vb"},
                     {"key": "kc", "value": "vc"},
                 ]}),
-                render: |context| context.render(KeyValue::make("headers")),
+                render: |ctx| ctx.render(KeyValue::make("headers")),
             },
             actions: |html| {
                 let rows = ["value=\"ka\"", "value=\"kb\""];
@@ -178,7 +178,7 @@ pub(super) fn rows() -> Vec<Row> {
                     {"key": "ka", "value": "va"},
                     {"key": "kb", "value": "vb"},
                 ]}),
-                render: |context| context.render(KeyValue::make("headers")),
+                render: |ctx| ctx.render(KeyValue::make("headers")),
             },
             actions: |html| {
                 vec![
@@ -193,7 +193,7 @@ pub(super) fn rows() -> Vec<Row> {
             name: "TagsInput removes two chips clicked on one render",
             page: Page {
                 state: json!({"tags": ["a", "b", "c"]}),
-                render: |context| context.render(TagsInput::make("tags")),
+                render: |ctx| ctx.render(TagsInput::make("tags")),
             },
             actions: |html| {
                 [">a<button", ">b<button"]
@@ -207,7 +207,7 @@ pub(super) fn rows() -> Vec<Row> {
             name: "TagsInput removes the chip it renders",
             page: Page {
                 state: json!({"tags": ["a", 7, "b"]}),
-                render: |context| context.render(TagsInput::make("tags")),
+                render: |ctx| ctx.render(TagsInput::make("tags")),
             },
             actions: |html| vec![Act::Click(clicked(html, ">b<button"))],
             present: &[">a<button"],
@@ -217,7 +217,7 @@ pub(super) fn rows() -> Vec<Row> {
             name: "DateTime day pick after a time edit keeps the edited time",
             page: Page {
                 state: json!({"at": "2026-02-11T09:30"}),
-                render: |context| context.render(DateTimePicker::make("at").calendar()),
+                render: |ctx| ctx.render(DateTimePicker::make("at").calendar()),
             },
             actions: |html| {
                 vec![

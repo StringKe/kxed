@@ -10,7 +10,7 @@ kxed-plugin-livecell = { git = "https://github.com/StringKe/kxed.git" }
 
 kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 README 快速开始](../../../README.md#快速开始)。
 
-`kxed::plugins::livecell` 是同一 package 的便利 re-export。`sdui` feature 追加 `kxed-livecell-sdui` 的 re-export，facade 的 `livecell-sdui` feature 选它。`fly` feature 选入独立的 [Fly](../fly/README.md) 应用层及账户 host 接线，facade 的 `livecell-fly` feature 选它。`fly-database` feature 再打开 Auth 与 Session 的 SQL 存储，提供主入口 `FlyAccountPlugin::seaorm`（账户 service 建在 `SeaOrmPlugin` 的库上）与自带 `AccountService` 时用的 `FlyAccountPlugin::database`，facade 的 `livecell-fly-seaorm` feature 选它。Fly 本身不依赖 adapter。`upload-object-store` feature 选入基于 `object_store` 的 S3 兼容上传存储 `ObjectStoreUploads`。
+`kxed::plugins::livecell` 是同一 package 的便利 re-export。`sdui` feature 追加 `kxed-livecell-sdui` 的 re-export，facade 的 `livecell-sdui` feature 选它。`fly` feature 选入独立的 [Fly](../fly/README.md) 应用层及账户 host 接线，facade 的 `livecell-fly` feature 选它。`fly-seaorm` feature 再打开 Auth 与 Session 的 SQL 存储，提供主入口 `FlyAccountPlugin::seaorm`（账户 service 建在 `SeaOrmPlugin` 的库上）与自带 `AccountService` 时用的 `FlyAccountPlugin::database`，facade 的 `livecell-fly-seaorm` feature 选它。Fly 本身不依赖 adapter。`object-store` feature 选入基于 `object_store` 的 S3 兼容上传存储 `ObjectStoreUploads`。
 
 ## 接线职责
 
@@ -18,7 +18,7 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 - 转发与恢复的 `auto`：`livecell.forward.enabled` 不是 `false` 且进程接公开连接时，start 期就建好转发器并登记 owner 侧路由；启动配置声明集群时立即激活，否则在运行期首次观察到集群成员时激活（pinned tag 归址、Relay 扇出、资产预热），`livecell.recovery` 的 `auto` 同时打开。激活前铸造的 page 不带 pinned tag，其他进程按本机 page 判定，找不到时经 recovery 重挂。显式 `true` 且进程不接公开连接时 build 失败；`auto` 下的限额在 build 期按「可能开启」校验。
 - 路径裁决：装了 `AuthPlugin` 或 `AuthorizationPlugin` 时注入 `NavigationAuthorizer`。navigate、remount 以及已打开页面上的 event、query 与上传都按页面路径复查 `auth.guard_paths`、`auth.required_paths`/`default_policy` 与 authz 策略（action 按 GET，表示仍可查看该页）；匿名 viewer 进入要求登录的路径时 navigate 改为整页加载，重挂与命令回 forbidden。受限 token 的 abilities 上限同样生效。
 - owner 侧复核转发来的已认证 viewer：Render、Connect、Message 与上传授权、提交在执行前按本机 `AuthGuards` 确认 guard、subject、tenant 与认证记录 ID 属于一条有效记录，不符回 Unauthorized，存储故障回 Busy；只接受 JWT 的 guard 没有记录可查，依赖 Fabric 准入保证转发头来自经 PSK Noise 握手的 mesh 成员。
-- `livecell.*` typed `ConfigSection`：`LivecellSection` 及其 `recovery`、`forward`、`assets`、`session_cookie`、`i18n` 与 `content_security_policy` 是默认值、取值范围与 fail-closed 校验的唯一 owner；`livecell.uploads`（`prefix`、`timeout`、`token_key_base64`、`previous_token_keys_base64`）由 `ObjectStoreUploadSettings` 单独校验，S3 连接取自 `object_store.s3.*`。
+- `livecell.*` typed `ConfigSection`：`LivecellConfig` 及其 `recovery`、`forward`、`assets`、`session_cookie`、`i18n` 与 `content_security_policy` 是默认值、取值范围与 fail-closed 校验的唯一 owner；`livecell.uploads`（`prefix`、`timeout`、`token_key`、`previous_token_keys`）由 `ObjectStoreUploadConfig` 单独校验，S3 连接取自 `object_store.s3.*`。
 - 页面 CSP：Livecell router 与 Fly 账户 router 下发 `livecell.content_security_policy`（默认 `REQUIRED_CSP`，含 `form-action 'self'`），只在响应还没有 CSP 时写入，SecurityPlugin 的全站默认不覆盖它。build 期拒绝封死 Livecell 的策略，也拒绝过宽的策略：script 生效值含 `'unsafe-eval'`、`'unsafe-inline'`、`*`、`data:`、`blob:`、`http:`、`https:` 或 host 为 `*` 的来源（如 `https://*`），或缺 `base-uri`、`frame-ancestors`。
 - 来源判定：转发准入、本机首屏闸与 Fly 登录来源读 SecurityPlugin 按 `security.trusted_proxy` 写入请求扩展的 `ClientIp`，plugin 没有自己的代理配置，也不自己解析转发头；没有这个扩展时准入依次取 viewer 身份与连接对端，Fly 取连接对端。
 - 语言：`LivecellPlugin::catalog` 提供 FTL 目录，build 期与 `livecell.i18n.default_locale`、`livecell.i18n.supported` 一起装入 runtime。首屏与重挂按 `kxed_locale` cookie、Viewer 偏好、`Accept-Language` 的顺序协商并写 `<html lang>`；转发时由接入进程协商、owner 按本机集合复核。`POST {endpoint}/locale` 写 cookie，浏览器经 `$kxed.setLocale` 原地重挂或整页重载。
@@ -31,15 +31,15 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 - 可选 `FlyAccountPlugin`：将 Fly 的账户 service 接入 SessionPlugin、HTTP 表单、可信身份和连接撤销检查。
 - `LivecellAppCtx::call`：页面动作调用 kxed 能力，失败只把错误码与失败分类写进日志，返回的 `PageCallError` 在页面 `event` 里 `?` 成 `LiveError`（按 `live_error_of`），在 Fly Resource service 里 `?` 成 `ResourceError`（按 `resource_error_of`）。
 - `fly` feature 的 `resource_error_of`：把 Task、Event、Resident、push 等 kxed 调用的失败按 `CallFailure` 分类转成 Fly `ResourceError`，结果未知的转成 `Unconfirmed`，见 [页面动作调用 kxed 能力](../../../docs/LIVECELL.md#页面动作调用-kxed-能力)。
-- `fly-database` feature 的 `FlyAdmin::delete_user_within`：在应用事务里删账户，错误与 `FlyAdmin` 同一组状态码与 code，见 [Fly 的参考实现](../../../docs/FLY.md#参考实现-seaormaccountservice)。
+- `fly-seaorm` feature 的 `FlyAdmin::delete_user_within`：在应用事务里删账户，错误与 `FlyAdmin` 同一组状态码与 code，见 [Fly 的参考实现](../../../docs/FLY.md#参考实现-seaormaccountservice)。
 
 ## 应用与 runtime 边界
 
 - UI 结构、组件 lifecycle、wire protocol 与 browser runtime 属于 `kxed-livecell`；字段、布局与主题槽位属于 `kxed-livecell-sdui`。本 package 只做进程接线。
 - 跨进程传输、成员视图与节点标识属于 host。本 package 只声明需要什么，不选择怎么送。
 - `UploadHandler` 的存储由应用提供。它与 page 归属无关：N>1 部署下必须写全集群可读的共享存储，否则接入进程与持有进程会看到不同的文件集合。handler 用 `.locality(UploadLocality::Shared)` 声明共享存储；进程已在集群中而声明 `ProcessLocal` 时 start 失败；运行期进入集群而声明不是 `Shared` 时写一条日志（`ProcessLocal` 为 error，`Unspecified` 为 warn）并把 `kxed_livecell_upload_store_degraded` 置为 1。
-- `ObjectStoreUploads`（`upload-object-store`）是现成的共享存储 handler：`LivecellPlugin::object_store_uploads()` 复用已注册的 [`ObjectStorePlugin`](../../object-store/README.md) 的 S3 连接（`object_store.s3.*`，未注册时启动失败），前缀与超时取 `livecell.uploads.prefix`、`livecell.uploads.timeout`，并把 handler 放进 AppState，也可用 `ObjectStoreUploads::new(store, prefix, UploadTokenKey)` 包装任意 `ObjectStore`。对象 key 为 `<prefix>/<page>/<uuid>-<清洗后的名字>`，以 `PutMode::Create` 写入。
-- `ObjectStoreUploads` 的 token 是 `<对象 key>/<MAC>`，MAC 的密钥缺省从 `app.key` 派生、随 `app.previous_keys` 轮换，显式写 `livecell.uploads.token_key_base64` 时只用它（旧值写 `previous_token_keys_base64`），`ObjectStoreUploadSettings::token_key(&AppConfig)` 给出同一把；MAC 绑定上传者租户；`get(token, viewer)`、`signed_url(token, viewer, ttl)` 与 `verify(token, viewer)` 只接受本前缀下、为该 viewer 租户签发的 token，`verifier()` 可交给 `FileUpload::verify_token`；存储超时或 5xx 回 503 与 `Retry-After`。
+- `ObjectStoreUploads`（`object-store`）是现成的共享存储 handler：`LivecellPlugin::object_store_uploads()` 复用已注册的 [`ObjectStorePlugin`](../../object-store/README.md) 的 S3 连接（`object_store.s3.*`，未注册时启动失败），前缀与超时取 `livecell.uploads.prefix`、`livecell.uploads.timeout`，并把 handler 放进 AppState，也可用 `ObjectStoreUploads::new(store, prefix, UploadTokenKey)` 包装任意 `ObjectStore`。对象 key 为 `<prefix>/<page>/<uuid>-<清洗后的名字>`，以 `PutMode::Create` 写入。
+- `ObjectStoreUploads` 的 token 是 `<对象 key>/<MAC>`，MAC 的密钥缺省从 `app.key` 派生、随 `app.previous_keys` 轮换，显式写 `livecell.uploads.token_key` 时只用它（旧值写 `previous_token_keys`），`ObjectStoreUploadConfig::signing_key(&AppConfig)` 给出同一把；MAC 绑定上传者租户；`get(token, viewer)`、`signed_url(token, viewer, ttl)` 与 `verify(token, viewer)` 只接受本前缀下、为该 viewer 租户签发的 token，`verifier()` 可交给 `FileUpload::verify_token`；存储超时或 5xx 回 503 与 `Retry-After`。
 
 ## 依赖边界
 
@@ -47,7 +47,7 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 
 ## Fly 账户接线
 
-注册 `FlyAccountPlugin::seaorm(base, home)`（`fly-database` feature）：它返回组合 plugin `FlyDatabaseAccountPlugin`，同时承担 `SessionPlugin` 与带 session 的 `AuthPlugin`，start 时用 `SeaOrmPlugin` 的连接与 `fly.accounts.totp_key` 构造 `SeaOrmAccountService`，认证记录与 session 存进同一个库并建表，再把账户句柄与连接交给 `panels(..)` 回调注册 Panel。`base` 是账户路由前缀，`home` 是登录后的站内地址，可包含一个 `{tenant}` 路径参数。`FlyAccounts` 同时实现 `PanelAccess` 与 `GuardAccess`：可以直接传给 Fly `Panel`，账户 guard 的角色缺省就是当前租户的成员角色，`with_access` 与 `guard` 两个 builder 只在 `FlyDatabaseAccountPlugin` 上。
+注册 `FlyAccountPlugin::seaorm(base, home)`（`fly-seaorm` feature）：它返回组合 plugin `FlyDatabaseAccountPlugin`，同时承担 `SessionPlugin` 与带 session 的 `AuthPlugin`，start 时用 `SeaOrmPlugin` 的连接与 `fly.accounts.totp_key` 构造 `SeaOrmAccountService`，认证记录与 session 存进同一个库并建表，再把账户句柄与连接交给 `panels(..)` 回调注册 Panel。`base` 是账户路由前缀，`home` 是登录后的站内地址，可包含一个 `{tenant}` 路径参数。`FlyAccounts` 同时实现 `PanelAccess` 与 `GuardAccess`：可以直接传给 Fly `Panel`，账户 guard 的角色缺省就是当前租户的成员角色，`with_access` 与 `guard` 两个 builder 只在 `FlyDatabaseAccountPlugin` 上。
 
 自己实现 `kxed_livecell_fly::account::AccountService` 时以 `FlyAccounts::new(base, home, service)` 构造账户句柄，改注册 `FlyAccountPlugin::database(accounts.clone())`。`AccountService::login` 会收到请求来源 `Option<IpAddr>`，用于按来源限流；它与 handler 的 `ClientIp` 是同一个地址，代理配置只写 `security.trusted_proxy`，见 [SECURITY.md](../../../SECURITY.md)。
 

@@ -1,7 +1,7 @@
 use super::contact;
 use kxed::plugins::livecell::sdui::{
     Action, ActionGroup, Builder, BuilderType, Checkbox, ClosureCtx, DeleteAction, EditAction,
-    FileUpload, Html, KeyValue, Modal, RenderContext, Repeater, Schema, SchemaRender, Select,
+    FileUpload, Html, KeyValue, Modal, RenderCtx, Repeater, Schema, SchemaRender, Select,
     SelectOption, Slider, Step, TagsInput, TextInput, ViewAction, Wizard,
 };
 use kxed::serde_json;
@@ -17,31 +17,31 @@ const COUNTRIES: &[(&str, &str)] = &[
     ("us", "United States"),
 ];
 
-pub fn page_a(context: RenderContext<'_>, name: &str) -> Html {
+pub fn page_a(ctx: RenderCtx<'_>, name: &str) -> Html {
     Html::fragment([
-        context.render(
+        ctx.render(
             TextInput::make("name")
                 .label("Name")
                 .value(name)
                 .required()
                 .live(),
         ),
-        context.render(contact::schema()),
-        context.render(FileUpload::make("avatar").label("Avatar").accept("image/*")),
-        context.render(
+        ctx.render(contact::schema()),
+        ctx.render(FileUpload::make("avatar").label("Avatar").accept("image/*")),
+        ctx.render(
             Repeater::make("members")
                 .label("Members")
                 .schema(Schema::new().component(TextInput::make("email").live())),
         ),
-        context.render(KeyValue::make("headers").label("Headers").live()),
-        context.render(TagsInput::make("tags").label("Tags").live()),
-        context.render(
+        ctx.render(KeyValue::make("headers").label("Headers").live()),
+        ctx.render(TagsInput::make("tags").label("Tags").live()),
+        ctx.render(
             Builder::make("content")
                 .label("Content")
                 .types([BuilderType::new("hero", "Hero")
                     .schema(Schema::new().component(TextInput::make("headline").live()))]),
         ),
-        context.render(
+        ctx.render(
             Select::make("status")
                 .label("Status")
                 .options([
@@ -51,7 +51,7 @@ pub fn page_a(context: RenderContext<'_>, name: &str) -> Html {
                 .searchable()
                 .live(),
         ),
-        context.render(
+        ctx.render(
             Select::make("country")
                 .label("Country")
                 .remote_search()
@@ -59,18 +59,18 @@ pub fn page_a(context: RenderContext<'_>, name: &str) -> Html {
                 .has_more(country_has_more)
                 .live(),
         ),
-        context.render(Wizard::make("onboarding").steps([
+        ctx.render(Wizard::make("onboarding").steps([
             Step::make("Profile").schema(Schema::new().component(TextInput::make("title").live())),
             Step::make("Team").schema(Schema::new().component(TextInput::make("role").live())),
         ])),
-        context.render(Checkbox::make("agree").label("Agree").live()),
-        context.render(Slider::make("volume").label("Volume").live()),
-        context.render(
+        ctx.render(Checkbox::make("agree").label("Agree").live()),
+        ctx.render(Slider::make("volume").label("Volume").live()),
+        ctx.render(
             Action::make("save")
                 .label("Save")
                 .modal(Modal::make("Save profile").description("Persist the current server state")),
         ),
-        context.render(record_actions()),
+        ctx.render(record_actions()),
     ])
 }
 

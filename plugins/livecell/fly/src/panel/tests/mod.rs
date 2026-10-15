@@ -11,8 +11,8 @@ mod theme;
 
 use super::{Panel, PanelAccess};
 use kxed_livecell_sdui::{
-    ComponentEvent, EventContext, Html, LiveComponent, LiveResult, LivecellRuntime, MountContext,
-    QueryContext, RenderContext, TopicMessage, Viewer,
+    ComponentEvent, EventCtx, Html, LiveComponent, LiveResult, LivecellRuntime, MountCtx, QueryCtx,
+    RenderCtx, TopicMessage, Viewer,
 };
 use serde_json::json;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -54,29 +54,29 @@ struct Counter {
 }
 
 impl LiveComponent for Counter {
-    async fn mount(&mut self, context: &mut MountContext<'_>) -> LiveResult {
-        context.subscribe(WORK_TOPIC);
+    async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
+        ctx.subscribe(WORK_TOPIC);
         self.calls.fetch_add(1, Ordering::SeqCst);
         Ok(())
     }
 
-    async fn event(&mut self, _: ComponentEvent, _: &mut EventContext<'_>) -> LiveResult {
+    async fn event(&mut self, _: ComponentEvent, _: &mut EventCtx<'_>) -> LiveResult {
         self.calls.fetch_add(1, Ordering::SeqCst);
         Ok(())
     }
 
-    async fn info(&mut self, _: &TopicMessage, _: &mut EventContext<'_>) -> LiveResult {
+    async fn info(&mut self, _: &TopicMessage, _: &mut EventCtx<'_>) -> LiveResult {
         self.calls.fetch_add(1, Ordering::SeqCst);
         Ok(())
     }
 
-    async fn query(&self, _: ComponentEvent, context: &mut QueryContext<'_>) -> LiveResult {
+    async fn query(&self, _: ComponentEvent, ctx: &mut QueryCtx<'_>) -> LiveResult {
         let value = self.calls.fetch_add(1, Ordering::SeqCst);
-        context.return_value(json!(value));
+        ctx.return_value(json!(value));
         Ok(())
     }
 
-    fn render(&self, _: RenderContext<'_>) -> Html {
+    fn render(&self, _: RenderCtx<'_>) -> Html {
         Html::text("Protected workbench")
     }
 

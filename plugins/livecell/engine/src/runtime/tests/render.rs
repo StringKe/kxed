@@ -12,30 +12,26 @@ struct PatchPage {
 }
 
 impl LiveComponent for PatchPage {
-    async fn mount(&mut self, context: &mut MountContext<'_>) -> crate::LiveResult {
-        context.subscribe("public:patches");
+    async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> crate::LiveResult {
+        ctx.subscribe("public:patches");
         Ok(())
     }
 
-    async fn event(
-        &mut self,
-        event: ComponentEvent,
-        context: &mut EventContext<'_>,
-    ) -> crate::LiveResult {
+    async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> crate::LiveResult {
         let region = HtmlDiv::new()
             .id("lc-region")
             .data("livecell-id", "region")
             .child(Html::text("patched"))
             .to_html()
             .style(crate::style!(file: "tests/fixtures/plugin.css"));
-        context.patch("region", region);
+        ctx.patch("region", region);
         if event.target == "invalid" {
-            context.invalidate("name", "invalid");
+            ctx.add_error("name", "invalid");
         }
         Ok(())
     }
 
-    fn render(&self, _context: RenderContext<'_>) -> Html {
+    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
         self.renders.fetch_add(1, Ordering::AcqRel);
         HtmlDiv::new()
             .id("lc-region")

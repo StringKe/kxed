@@ -17,7 +17,7 @@ pub enum RenderOperation {
 /// component render 的只读上下文。runtime 层不认识字段与布局类型，schema state 以
 /// `serde_json::Value` 透传，由上层 schema crate 解释。
 #[derive(Clone, Copy, Debug)]
-pub struct RenderContext<'a> {
+pub struct RenderCtx<'a> {
     component_id: &'a str,
     revision: u64,
     validation_errors: &'a BTreeMap<String, Vec<String>>,
@@ -29,7 +29,7 @@ pub struct RenderContext<'a> {
     catalog: Option<&'a Catalog>,
 }
 
-impl<'a> RenderContext<'a> {
+impl<'a> RenderCtx<'a> {
     pub const fn new(component_id: &'a str, revision: u64) -> Self {
         Self {
             component_id,
@@ -67,8 +67,8 @@ impl<'a> RenderContext<'a> {
         schema_state: &'b Value,
         viewer: &'b Viewer,
         operation: RenderOperation,
-    ) -> RenderContext<'b> {
-        RenderContext {
+    ) -> RenderCtx<'b> {
+        RenderCtx {
             component_id: self.component_id,
             revision: self.revision,
             validation_errors: self.validation_errors,

@@ -7,17 +7,13 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 struct SavePage(Arc<AtomicUsize>);
 
 impl LiveComponent for SavePage {
-    async fn event(
-        &mut self,
-        _event: ComponentEvent,
-        context: &mut EventContext<'_>,
-    ) -> crate::LiveResult {
+    async fn event(&mut self, _event: ComponentEvent, ctx: &mut EventCtx<'_>) -> crate::LiveResult {
         self.0.fetch_add(1, Ordering::AcqRel);
-        context.navigate("/done?id=1");
+        ctx.navigate("/done?id=1");
         Ok(())
     }
 
-    fn render(&self, _context: RenderContext<'_>) -> Html {
+    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
         Html::text("form")
     }
 }

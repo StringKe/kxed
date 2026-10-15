@@ -3,7 +3,7 @@
 //! 才接上归址、扇出与 recovery。激活前铸造的 page 不带 pinned tag，其他节点经 recovery 重挂。
 
 use crate::assembly::spawn_attach_reaper;
-use crate::config::{LivecellSection, SwitchMode};
+use crate::config::{LivecellConfig, SwitchMode};
 use crate::forward::{LivecellForward, ViewerCheck};
 use crate::mesh::LivecellMesh;
 use crate::socket::ForwardSlot;
@@ -17,14 +17,14 @@ pub(crate) struct ClusterInputs<'a> {
     pub runtime: &'a Arc<LivecellRuntime>,
     pub layout: &'a Layout,
     pub mesh: Arc<dyn LivecellMesh>,
-    pub section: &'a LivecellSection,
+    pub section: &'a LivecellConfig,
     pub slot: Arc<ForwardSlot>,
     pub tasks: &'a PluginTasks,
 }
 
 /// 命令进程不接公开连接、不加入集群，没有 page 会被转发进来：服务进程配置里显式的 `true` 在这里按 `false` 处理，
 /// 否则同一份部署配置下全部启动档命令都停在 fail-closed 上。
-pub(crate) fn forward_mode(section: &LivecellSection, state: &AppState) -> SwitchMode {
+pub(crate) fn forward_mode(section: &LivecellConfig, state: &AppState) -> SwitchMode {
     if CommandProcess::active(state) {
         SwitchMode::Off
     } else {
@@ -43,7 +43,7 @@ pub(crate) fn assemble(ctx: &PluginRun, inputs: ClusterInputs<'_>) -> PluginResu
     } = inputs;
     let configured = mesh.cluster_configured();
     let forward_mode = forward_mode(section, &ctx.app_state());
-    let recovery_mode = section.recovery().mode;
+    let recovery_mode = section.recovery().enabled;
     runtime.recovery(recovery_mode.resolve(configured));
     let recovery_pending = recovery_mode == SwitchMode::Auto && !configured;
     let builds = forward_mode
@@ -62,7 +62,7 @@ pub(crate) fn assemble(ctx: &PluginRun, inputs: ClusterInputs<'_>) -> PluginResu
         tracing::warn!(
             target: "kxed::runtime",
             category = "security",
-            "Livecell forward admission is rate-limited per source, and the source is the connection peer because SecurityPlugin is not registered or security.trusted_proxy.policy is unset: behind a reverse proxy on this host every anonymous visitor shares the proxy IP and one forward.source_rps budget; register SecurityPlugin and set security.trusted_proxy.policy to \"forwarded_headers\" (with security.trusted_proxy.cidrs for multi-hop proxies) or to \"peer\" when clients connect directly"
+            "Livecell forward admission is rate-limited per source, and the source is the connection peer because SecurityPlugin is not registered or security.trusted_proxy.policy is unset: behind a reverse proxy on this host every anonymous visitor shares the proxy IP and one forward.source_requests_per_second budget; register SecurityPlugin and set security.trusted_proxy.policy to \"forwarded_headers\" (with security.trusted_proxy.cidrs for multi-hop proxies) or to \"peer\" when clients connect directly"
         );
     }
     let forwarder = LivecellForward::new(
@@ -73,8 +73,8 @@ pub(crate) fn assemble(ctx: &PluginRun, inputs: ClusterInputs<'_>) -> PluginResu
         settings.timeout,
         settings.stream_window,
         settings.stream_budget_bytes,
-        settings.max_inflight,
-        settings.source_rps,
+        settings.max_in_flight,
+        settings.source_requests_per_second,
         Arc::new(ViewerCheck::from_state(&ctx.app_state())),
         settings.max_channels,
         settings.max_attachments,

@@ -10,8 +10,8 @@ use crate::resource::{
 };
 use kxed_livecell_sdui::{render_form, Button, Color, FormState, Link, SchemaRender};
 use kxed_livecell_sdui::{
-    ComponentEvent, ComponentOperation, EventContext, Html, LiveComponent, LiveError, LiveResult,
-    Locale, MountContext, RenderContext, Style, Text,
+    ComponentEvent, ComponentOperation, EventCtx, Html, LiveComponent, LiveError, LiveResult,
+    Locale, MountCtx, RenderCtx, Style, Text,
 };
 use serde_json::Value;
 
@@ -114,16 +114,16 @@ impl<R: ResourceContract> CreatePage<R> {
         self.page.document_title()
     }
 
-    async fn save(&mut self, context: &mut EventContext<'_>) {
+    async fn save(&mut self, ctx: &mut EventCtx<'_>) {
         let validator = R::validator();
         let dehydrator = R::dehydrator();
         let submitted = self
             .form
-            .submit_localized(&validator, &dehydrator, context, &self.locale);
+            .submit_localized(&validator, &dehydrator, ctx, &self.locale);
         let Some(data) = submitted else {
             return;
         };
-        let outcome = self.resource.create(context.viewer(), &data).await;
+        let outcome = self.resource.create(ctx.viewer(), &data).await;
         match outcome {
             Ok(id) => {
                 let created = i18n::text(
@@ -131,19 +131,19 @@ impl<R: ResourceContract> CreatePage<R> {
                     "fly-created",
                     &[("resource", R::label().into())],
                 );
-                context.notify("success", created);
+                ctx.notify("success", created);
                 let url = match self.after_create {
                     AfterCreate::Index => self.routes.index(),
                     AfterCreate::Edit => self.routes.edit(&id.to_string()),
                 };
-                context.navigate(url);
+                ctx.navigate(url);
             }
             // 记录可能已经落库，留在表单上再点保存会多建一条。
             Err(error) if error.is_unconfirmed() => {
-                notify_error(context, &self.locale, &error);
-                context.navigate(self.routes.index());
+                notify_error(ctx, &self.locale, &error);
+                ctx.navigate(self.routes.index());
             }
-            Err(error) => report_write_error(context, &self.locale, &error, str::to_string),
+            Err(error) => report_write_error(ctx, &self.locale, &error, str::to_string),
         }
     }
 }
@@ -163,9 +163,9 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
     }
 
     /// 初始值经 `mount_form` 过一手，一次性副作用由实现方按 `MountReason` 自行抑制。
-    async fn mount(&mut self, context: &mut MountContext<'_>) -> LiveResult {
-        let reason = context.reason();
-        self.locale = context.locale().clone();
+    async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
+        let reason = ctx.reason();
+        self.locale = ctx.locale().clone();
         self.actions.localize(&self.locale);
         if self.auto_heading {
             let heading = Self::default_heading(&self.locale);
@@ -173,20 +173,17 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
         }
         if let Err(error) = authorize(
             &self.resource,
-            context.viewer(),
+            ctx.viewer(),
             None,
             ResourceOperation::Create,
         )
         .await
         {
             self.error = Some(error);
-            return super::mount_outcome(context, self.error.as_ref());
+            return super::mount_outcome(ctx, self.error.as_ref());
         }
         let blank = self.resource.blank_form();
-        let prepared = self
-            .resource
-            .mount_form(context.viewer(), reason, blank)
-            .await;
+        let prepared = self.resource.mount_form(ctx.viewer(), reason, blank).await;
         match prepared {
             Ok(form) => self.form.fill(form),
             Err(error) => self.error = Some(error),
@@ -194,7 +191,7 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
         if self.error.is_none() {
             if let Err(error) = self
                 .actions
-                .refresh(&self.resource, context.viewer(), [], false)
+                .refresh(&self.resource, ctx.viewer(), [], false)
                 .await
             {
                 self.form = FormState::new();
@@ -202,16 +199,16 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
                 self.error = Some(error);
             }
         }
-        super::mount_outcome(context, self.error.as_ref())
+        super::mount_outcome(ctx, self.error.as_ref())
     }
 
-    async fn event(&mut self, event: ComponentEvent, context: &mut EventContext<'_>) -> LiveResult {
+    async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
         if self.error.is_some() {
             return Ok(());
         }
         let authorized = match authorize(
             &self.resource,
-            context.viewer(),
+            ctx.viewer(),
             None,
             ResourceOperation::Create,
         )
@@ -219,7 +216,7 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
         {
             Ok(_) => {
                 self.actions
-                    .refresh(&self.resource, context.viewer(), [], false)
+                    .refresh(&self.resource, ctx.viewer(), [], false)
                     .await
             }
             Err(error) => Err(error),
@@ -228,7 +225,7 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
             Ok(()) => {}
             // 权限查询暂时失败只拒绝本次事件，表单保留，下一个事件重新授权。
             Err(error) if error.is_retryable() => {
-                notify_error(context, &self.locale, &error);
+                notify_error(ctx, &self.locale, &error);
                 return Ok(());
             }
             Err(error) => {
@@ -249,11 +246,11 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
         };
         if let Some(success) = self
             .actions
-            .dispatch(&self.resource, &event, context, None)
+            .dispatch(&self.resource, &event, ctx, None)
             .await
         {
             if success {
-                context.navigate(self.routes.create());
+                ctx.navigate(self.routes.create());
             }
             return Ok(());
         }
@@ -263,28 +260,25 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
                 event.target
             )));
         }
-        self.save(context).await;
+        self.save(ctx).await;
         Ok(())
     }
 
-    fn render(&self, context: RenderContext<'_>) -> Html {
+    fn render(&self, ctx: RenderCtx<'_>) -> Html {
         let body = match &self.error {
             Some(error) => {
                 let back = back_link(R::plural_label(), self.routes.index());
-                context.render(failure_view(error, Some(back), self.routes.create()))
+                ctx.render(failure_view(error, Some(back), self.routes.create()))
             }
             None => {
                 let cancel = self.routes.index();
                 render_form(
-                    &context,
+                    &ctx,
                     R::form(),
-                    Button::make(i18n::label(&context, &self.submit_label))
+                    Button::make(i18n::label(&ctx, &self.submit_label))
                         .action(ACTION_SAVE)
                         .color(Color::Primary),
-                    Some(Link::make(
-                        i18n::label(&context, &self.cancel_label),
-                        cancel,
-                    )),
+                    Some(Link::make(i18n::label(&ctx, &self.cancel_label), cancel)),
                 )
             }
         };
@@ -294,7 +288,7 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
         } else {
             self.page.clone()
         };
-        page.render(&context, body)
+        page.render(&ctx, body)
     }
 
     fn schema_state(&self) -> Value {

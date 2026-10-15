@@ -4,9 +4,7 @@ use crate::resource::access::authorize_bounded;
 use crate::resource::feedback::notify_error;
 use crate::{ResourceContract, ResourceError, ResourceErrorKind};
 use kxed_livecell_sdui::table::MAX_PER_PAGE;
-use kxed_livecell_sdui::{
-    modal_field, modal_scope, ComponentEvent, ComponentOperation, EventContext,
-};
+use kxed_livecell_sdui::{modal_field, modal_scope, ComponentEvent, ComponentOperation, EventCtx};
 use serde_json::Value;
 use std::collections::BTreeSet;
 
@@ -17,7 +15,7 @@ impl ActionState {
         &mut self,
         resource: &R,
         event: &ComponentEvent,
-        context: &mut EventContext<'_>,
+        ctx: &mut EventCtx<'_>,
         selection: Option<&[String]>,
     ) -> Option<bool> {
         let ComponentOperation::Call { params, .. } = &event.operation else {
@@ -27,12 +25,10 @@ impl ActionState {
             .actions
             .iter()
             .find(|action| event.target == action.method())?;
-        let result = self
-            .execute(resource, action, params, context, selection)
-            .await;
+        let result = self.execute(resource, action, params, ctx, selection).await;
         match result {
             Ok(true) => {
-                context.notify(
+                ctx.notify(
                     "success",
                     i18n::text(&self.locale, "fly-action-completed", &[]),
                 );
@@ -40,7 +36,7 @@ impl ActionState {
             }
             Ok(false) => Some(false),
             Err(error) => {
-                notify_error(context, &self.locale, &error);
+                notify_error(ctx, &self.locale, &error);
                 Some(false)
             }
         }
@@ -51,7 +47,7 @@ impl ActionState {
         resource: &R,
         action: &ResourceAction,
         params: &[Value],
-        context: &mut EventContext<'_>,
+        ctx: &mut EventCtx<'_>,
         selection: Option<&[String]>,
     ) -> Result<bool, ResourceError> {
         let (target, key) = self.target::<R>(action, params, selection)?;
@@ -60,7 +56,7 @@ impl ActionState {
             ActionTarget::Record(id) => vec![Some(id)],
             ActionTarget::Bulk(ids) => ids.iter().map(Some).collect(),
         };
-        let viewer = context.viewer();
+        let viewer = ctx.viewer();
         let granted = authorize_bounded(
             ids.into_iter()
                 .map(|id| resource.authorize_action(viewer, &action.name, id)),
@@ -74,19 +70,18 @@ impl ActionState {
         };
         let validator = action.submit_validator();
         let dehydrator = action.submit_dehydrator();
-        let Some(data) = form.submit_localized(&validator, &dehydrator, context, &self.locale)
-        else {
+        let Some(data) = form.submit_localized(&validator, &dehydrator, ctx, &self.locale) else {
             return Ok(false);
         };
         if let Err(error) = resource
-            .run_action(context.viewer(), &action.name, &target, &data)
+            .run_action(ctx.viewer(), &action.name, &target, &data)
             .await
         {
             let path = match (error.kind(), error.field()) {
                 (ResourceErrorKind::Invalid, Some(field)) => modal_field(&key, field),
                 _ => modal_scope(&key),
             };
-            context.invalidate(path, error.localized_message(&self.locale));
+            ctx.add_error(path, error.localized_message(&self.locale));
             return Err(error);
         }
         Ok(true)

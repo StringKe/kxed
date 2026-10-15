@@ -3,8 +3,7 @@
 
 use crate::schema::{ElementKind, SchemaComponent, SchemaNode};
 use crate::{
-    Html, HtmlDiv, HtmlH1, HtmlHeader, HtmlP, HtmlSection, RenderContext, SchemaRender, Style,
-    ToHtml,
+    Html, HtmlDiv, HtmlH1, HtmlHeader, HtmlP, HtmlSection, RenderCtx, SchemaRender, Style, ToHtml,
 };
 
 /// 页面 chrome。`heading` 是页面主标题，`title` 是文档标题：组件改不了 `<head>`，首屏
@@ -74,10 +73,10 @@ impl ResourcePage {
         self.subheading.as_deref()
     }
 
-    pub fn render(&self, context: &RenderContext<'_>, body: Html) -> Html {
+    pub fn render(&self, ctx: &RenderCtx<'_>, body: Html) -> Html {
         let mut section = HtmlSection::new()
             .class(ElementKind::RESOURCE_PAGE.default_classes())
-            .child(self.header(context))
+            .child(self.header(ctx))
             .child(
                 HtmlDiv::new()
                     .class(ElementKind::RESOURCE_PAGE_BODY.default_classes())
@@ -89,7 +88,7 @@ impl ResourcePage {
         section.to_html()
     }
 
-    fn header(&self, context: &RenderContext<'_>) -> Html {
+    fn header(&self, ctx: &RenderCtx<'_>) -> Html {
         let mut headings = HtmlDiv::new()
             .class(ElementKind::RESOURCE_PAGE_HEADINGS.default_classes())
             .child(
@@ -111,11 +110,7 @@ impl ResourcePage {
             header = header.child(
                 HtmlDiv::new()
                     .class(ElementKind::RESOURCE_PAGE_ACTIONS.default_classes())
-                    .children(
-                        self.actions
-                            .iter()
-                            .map(|action| context.render(action.clone())),
-                    ),
+                    .children(self.actions.iter().map(|action| ctx.render(action.clone()))),
             );
         }
         header.to_html()

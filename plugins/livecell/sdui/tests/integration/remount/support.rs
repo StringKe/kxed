@@ -10,30 +10,26 @@ pub(super) struct FormPage {
 }
 
 impl LiveComponent for FormPage {
-    async fn mount(&mut self, context: &mut MountContext<'_>) -> LiveResult {
-        self.reasons.lock().unwrap().push(context.reason());
+    async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
+        self.reasons.lock().unwrap().push(ctx.reason());
         Ok(())
     }
 
-    async fn event(
-        &mut self,
-        _event: ComponentEvent,
-        _context: &mut EventContext<'_>,
-    ) -> LiveResult {
+    async fn event(&mut self, _event: ComponentEvent, _ctx: &mut EventCtx<'_>) -> LiveResult {
         Ok(())
     }
 
-    fn render(&self, context: RenderContext<'_>) -> Html {
+    fn render(&self, ctx: RenderCtx<'_>) -> Html {
         Html::fragment([
-            context.render(TextInput::make("name").live()),
-            context.render(TextInput::make("note")),
-            context.render(
+            ctx.render(TextInput::make("name").live()),
+            ctx.render(TextInput::make("note")),
+            ctx.render(
                 Select::make("region")
                     .options([SelectOption::new("eu", "EU"), SelectOption::new("us", "US")])
                     .multiple()
                     .searchable(),
             ),
-            context.render(FileUpload::make("attachment")),
+            ctx.render(FileUpload::make("attachment")),
         ])
     }
 }
@@ -97,19 +93,15 @@ pub(super) const STORE_SCRIPT: &str =
 pub(super) struct SecretsPage;
 
 impl LiveComponent for SecretsPage {
-    async fn event(
-        &mut self,
-        _event: ComponentEvent,
-        _context: &mut EventContext<'_>,
-    ) -> LiveResult {
+    async fn event(&mut self, _event: ComponentEvent, _ctx: &mut EventCtx<'_>) -> LiveResult {
         Ok(())
     }
 
-    fn render(&self, context: RenderContext<'_>) -> Html {
+    fn render(&self, ctx: RenderCtx<'_>) -> Html {
         Html::fragment([
-            context.render(TextInput::make("name").live()),
-            context.render(TextInput::make("password").password().live()),
-            context.render(TextInput::make("pin").password().restorable()),
+            ctx.render(TextInput::make("name").live()),
+            ctx.render(TextInput::make("password").password().live()),
+            ctx.render(TextInput::make("pin").password().restorable()),
         ])
     }
 }

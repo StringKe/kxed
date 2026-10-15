@@ -20,7 +20,7 @@ cargo run --locked -p kxed-example-livecell-custom-field
 
 选中一颗星：`Rating` 带 `.live()`，值立刻回到服务端，页面底部 `selected N` 与该段落的 `data-selected-rating` 属性跟着变。这是自定义字段真的走完了 `field:` 事件通道，而不是纯前端效果。
 
-清空评分会触发 `context.invalidate("rating", "Rating is required")`，错误文本出现在框架统一的错误区里，外框加上 `kxed-field-invalid`。自定义字段没有写任何错误渲染代码，这一段完全来自 `Field` 通用层。
+清空评分会触发 `ctx.add_error("rating", "Rating is required")`，错误文本出现在框架统一的错误区里，外框加上 `kxed-field-invalid`。自定义字段没有写任何错误渲染代码，这一段完全来自 `Field` 通用层。
 
 用 `curl` 确认首屏结构：
 

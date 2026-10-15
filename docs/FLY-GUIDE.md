@@ -361,7 +361,7 @@ async fn access(&self, viewer: &Viewer, id: Option<&i64>) -> Result<ResourceAcce
 
 ```rust
 use kxed::plugins::livecell::elements::{HtmlH1, HtmlP, HtmlSection, ToHtml};
-use kxed::plugins::livecell::sdui::{Html, LiveComponent, RenderContext};
+use kxed::plugins::livecell::sdui::{Html, LiveComponent, RenderCtx};
 
 pub(crate) struct Home;
 
@@ -370,7 +370,7 @@ impl LiveComponent for Home {
         Some("Newsroom".to_string())
     }
 
-    fn render(&self, _context: RenderContext<'_>) -> Html {
+    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
         HtmlSection::new()
             .child(HtmlH1::new().child(Html::text("Newsroom")))
             .child(
@@ -524,7 +524,7 @@ Back to Articles
 
 `MountReason::Initial` 表示业务首次进入。`Navigate` 是 SPA 换页，`Remount` 是换进程重建，两者都会再执行 `mount`。在 `ResourceContract::mount_form(viewer, reason, form)` 中，首次进入的副作用应只在 `reason == MountReason::Initial` 时执行。该条件不能保证业务操作全局唯一；重挂期间旧 page 与新 page 可能同时存活，service 仍需通过持久幂等键或条件写防止重复副作用。需要串行实体状态时使用 Resident，并遵守其存储 fence 合同。
 
-N>1 部署下 `UploadHandler` 必须写全集群可读的共享存储。page 状态在持有它的进程内存里，上传票据却可能由任意接入节点发起，写进程本地目录会静默成功而另一个节点读不到。S3 兼容对象存储可以直接用 facade feature `livecell-object-store` 的 `ObjectStoreUploads`，共享卷或其他集中存储也可以，本地相对路径不行；文件字段的 token 由浏览器写回，要按 [租户权限与数据条件](FLY.md#租户权限与数据条件) 挂 `verify_token`；`livecell.assets.local_dir` 指向的本地覆盖目录内容同样必须全集群一致，否则同一个资产 URL 会在不同进程返回不同内容。可运行样例是 [livecell-cluster](../examples/livecell-cluster/README.md)：共享目录模式用 `livecell_cluster.upload_token_secret` 派生的 `UploadTokenKey` 签发 token，`object-store` feature 的 token 密钥缺省从 `app.key` 派生，也可以显式写 `livecell.uploads.token_key_base64`，两种模式的文件字段都挂 `verify_token`。部署时要逐项核对的清单见 [Livecell 多进程](../deploy/README.md#livecell-多进程)。
+N>1 部署下 `UploadHandler` 必须写全集群可读的共享存储。page 状态在持有它的进程内存里，上传票据却可能由任意接入节点发起，写进程本地目录会静默成功而另一个节点读不到。S3 兼容对象存储可以直接用 facade feature `livecell-object-store` 的 `ObjectStoreUploads`，共享卷或其他集中存储也可以，本地相对路径不行；文件字段的 token 由浏览器写回，要按 [租户权限与数据条件](FLY.md#租户权限与数据条件) 挂 `verify_token`；`livecell.assets.local_dir` 指向的本地覆盖目录内容同样必须全集群一致，否则同一个资产 URL 会在不同进程返回不同内容。可运行样例是 [livecell-cluster](../examples/livecell-cluster/README.md)：共享目录模式用 `livecell_cluster.upload_token_secret` 派生的 `UploadTokenKey` 签发 token，`object-store` feature 的 token 密钥缺省从 `app.key` 派生，也可以显式写 `livecell.uploads.token_key`，两种模式的文件字段都挂 `verify_token`。部署时要逐项核对的清单见 [Livecell 多进程](../deploy/README.md#livecell-多进程)。
 
 组件树不执行 SQL。`RecordSource::load(&TableQuery)` 提供表格数据；`ResourceContract` 的 `find`、`create`、`update`、`delete` 调用应用 service。框架不从模型元数据推断表单与表格。带审计列的实体用 SeaORM 数据服务 `SeaOrmStore` 时必须启用审计，删除变为软删除，见 [审计与软删除](FLY.md#审计与软删除)。
 
@@ -532,7 +532,7 @@ Fly 在每次页面加载、事件和列表查询时检查 `access`。`list`、`
 
 ### 服务端事件刷新页面
 
-Panel 里的自定义页实现 `LiveComponent::info`，业务数据变化时就能刷新。`mount` 里订阅 topic（例如 `context.subscribe(format!("orders:{tenant}"))`），`info` 按消息重新取数存进组件，返回后页面按当前 viewer 整页重渲染。Panel 把消息转给页面之前会复查权限，没有权限时摘除该页。业务 Event 在 `#[on]` 订阅里转成刷新：
+Panel 里的自定义页实现 `LiveComponent::info`，业务数据变化时就能刷新。`mount` 里订阅 topic（例如 `ctx.subscribe(format!("orders:{tenant}"))`），`info` 按消息重新取数存进组件，返回后页面按当前 viewer 整页重渲染。Panel 把消息转给页面之前会复查权限，没有权限时摘除该页。业务 Event 在 `#[on]` 订阅里转成刷新：
 
 ```rust
 #[on(OrderShipped)]

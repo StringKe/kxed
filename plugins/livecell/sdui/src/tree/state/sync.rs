@@ -4,7 +4,7 @@
 use super::{TreeState, KEY_CHECKED, KEY_EXPANDED, KEY_SEARCH, KEY_SELECTED};
 use crate::tree::check::{conduct_index, strategy_values, ShowChecked, TreeCheckState};
 use crate::tree::index::TreeIndex;
-use crate::EventContext;
+use crate::EventCtx;
 use serde_json::Value;
 use std::collections::BTreeSet;
 
@@ -155,31 +155,27 @@ impl TreeState {
     }
 
     /// 把当前集合写回 store。应用在事件里直接改了状态（例如接受拖拽）之后调用它。
-    pub fn sync(&self, context: &mut EventContext<'_>) {
-        self.write_back(context, None);
+    pub fn sync(&self, ctx: &mut EventCtx<'_>) {
+        self.write_back(ctx, None);
     }
 
-    pub(crate) fn write_back(
-        &self,
-        context: &mut EventContext<'_>,
-        binding: Option<&ValueBinding>,
-    ) {
+    pub(crate) fn write_back(&self, ctx: &mut EventCtx<'_>, binding: Option<&ValueBinding>) {
         let index = TreeIndex::new(&self.nodes);
-        context.write_field(
+        ctx.write_field(
             self.field_path(KEY_EXPANDED),
             Value::from(index.known(self.expanded.iter().cloned())),
         );
         match binding {
             Some(binding) => {
-                context.write_field(binding.path.clone(), self.value(&index, binding.mode))
+                ctx.write_field(binding.path.clone(), self.value(&index, binding.mode))
             }
             None => {
-                context.write_field(
+                ctx.write_field(
                     self.field_path(KEY_SELECTED),
                     Value::from(index.known(self.selected.iter().cloned())),
                 );
                 let checked = self.check_state(&index).checked;
-                context.write_field(
+                ctx.write_field(
                     self.field_path(KEY_CHECKED),
                     Value::from(index.known(checked)),
                 );

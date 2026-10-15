@@ -6,7 +6,7 @@ use kxed_core::ConfigError;
 use kxed_livecell::Locale;
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize)]
-pub struct I18nSettings {
+pub struct LivecellI18nConfig {
     pub default_locale: String,
     /// 列表，或环境变量里的逗号分隔文本（`en,zh-CN`）。
     #[serde(deserialize_with = "list_or_text")]
@@ -36,7 +36,7 @@ where
     )
 }
 
-impl Default for I18nSettings {
+impl Default for LivecellI18nConfig {
     fn default() -> Self {
         Self {
             default_locale: "en".to_string(),
@@ -45,7 +45,7 @@ impl Default for I18nSettings {
     }
 }
 
-impl I18nSettings {
+impl LivecellI18nConfig {
     pub(super) fn defaults() -> serde_json::Value {
         serde_json::json!({ "default_locale": "en", "supported": ["en"] })
     }

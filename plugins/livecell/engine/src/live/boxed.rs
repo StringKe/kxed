@@ -1,33 +1,30 @@
 use super::{
-    ComponentEvent, ComponentFuture, EventContext, LiveComponent, MountContext, QueryContext,
-    TopicMessage, Viewer,
+    ComponentEvent, ComponentFuture, EventCtx, LiveComponent, MountCtx, QueryCtx, TopicMessage,
+    Viewer,
 };
-use crate::{Html, RenderContext, Script, Style};
+use crate::{Html, RenderCtx, Script, Style};
 use serde_json::Value;
 
 /// 返回 `impl Future` 的 trait 不能做成 trait object，runtime 与组合页面经这一层装箱持有组件。
 trait ErasedLiveComponent: Send + 'static {
-    fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture<'a>;
+    fn mount<'a>(&'a mut self, ctx: &'a mut MountCtx<'_>) -> ComponentFuture<'a>;
     fn title(&self) -> Option<String>;
     fn heading(&self) -> Option<String>;
     fn subheading(&self) -> Option<String>;
     fn event<'a>(
         &'a mut self,
         event: ComponentEvent,
-        context: &'a mut EventContext<'_>,
+        ctx: &'a mut EventCtx<'_>,
     ) -> ComponentFuture<'a>;
     fn info<'a>(
         &'a mut self,
         message: &'a TopicMessage,
-        context: &'a mut EventContext<'_>,
+        ctx: &'a mut EventCtx<'_>,
     ) -> ComponentFuture<'a>;
     fn authorize_query<'a>(&'a mut self, viewer: &'a Viewer) -> ComponentFuture<'a>;
-    fn query<'a>(
-        &'a self,
-        event: ComponentEvent,
-        context: &'a mut QueryContext<'_>,
-    ) -> ComponentFuture<'a>;
-    fn render(&self, context: RenderContext<'_>) -> Html;
+    fn query<'a>(&'a self, event: ComponentEvent, ctx: &'a mut QueryCtx<'_>)
+        -> ComponentFuture<'a>;
+    fn render(&self, ctx: RenderCtx<'_>) -> Html;
     fn schema_state(&self) -> Value;
     fn styles(&self) -> Vec<Style>;
     fn scripts(&self) -> Vec<Script>;
@@ -35,8 +32,8 @@ trait ErasedLiveComponent: Send + 'static {
 }
 
 impl<C: LiveComponent> ErasedLiveComponent for C {
-    fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
-        Box::pin(LiveComponent::mount(self, context))
+    fn mount<'a>(&'a mut self, ctx: &'a mut MountCtx<'_>) -> ComponentFuture<'a> {
+        Box::pin(LiveComponent::mount(self, ctx))
     }
 
     fn title(&self) -> Option<String> {
@@ -54,17 +51,17 @@ impl<C: LiveComponent> ErasedLiveComponent for C {
     fn event<'a>(
         &'a mut self,
         event: ComponentEvent,
-        context: &'a mut EventContext<'_>,
+        ctx: &'a mut EventCtx<'_>,
     ) -> ComponentFuture<'a> {
-        Box::pin(LiveComponent::event(self, event, context))
+        Box::pin(LiveComponent::event(self, event, ctx))
     }
 
     fn info<'a>(
         &'a mut self,
         message: &'a TopicMessage,
-        context: &'a mut EventContext<'_>,
+        ctx: &'a mut EventCtx<'_>,
     ) -> ComponentFuture<'a> {
-        Box::pin(LiveComponent::info(self, message, context))
+        Box::pin(LiveComponent::info(self, message, ctx))
     }
 
     fn authorize_query<'a>(&'a mut self, viewer: &'a Viewer) -> ComponentFuture<'a> {
@@ -74,13 +71,13 @@ impl<C: LiveComponent> ErasedLiveComponent for C {
     fn query<'a>(
         &'a self,
         event: ComponentEvent,
-        context: &'a mut QueryContext<'_>,
+        ctx: &'a mut QueryCtx<'_>,
     ) -> ComponentFuture<'a> {
-        Box::pin(LiveComponent::query(self, event, context))
+        Box::pin(LiveComponent::query(self, event, ctx))
     }
 
-    fn render(&self, context: RenderContext<'_>) -> Html {
-        LiveComponent::render(self, context)
+    fn render(&self, ctx: RenderCtx<'_>) -> Html {
+        LiveComponent::render(self, ctx)
     }
 
     fn schema_state(&self) -> Value {
@@ -109,8 +106,8 @@ impl ComponentBox {
         Self(Box::new(component))
     }
 
-    pub fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
-        ErasedLiveComponent::mount(&mut *self.0, context)
+    pub fn mount<'a>(&'a mut self, ctx: &'a mut MountCtx<'_>) -> ComponentFuture<'a> {
+        ErasedLiveComponent::mount(&mut *self.0, ctx)
     }
 
     pub fn title(&self) -> Option<String> {
@@ -128,17 +125,17 @@ impl ComponentBox {
     pub fn event<'a>(
         &'a mut self,
         event: ComponentEvent,
-        context: &'a mut EventContext<'_>,
+        ctx: &'a mut EventCtx<'_>,
     ) -> ComponentFuture<'a> {
-        ErasedLiveComponent::event(&mut *self.0, event, context)
+        ErasedLiveComponent::event(&mut *self.0, event, ctx)
     }
 
     pub fn info<'a>(
         &'a mut self,
         message: &'a TopicMessage,
-        context: &'a mut EventContext<'_>,
+        ctx: &'a mut EventCtx<'_>,
     ) -> ComponentFuture<'a> {
-        ErasedLiveComponent::info(&mut *self.0, message, context)
+        ErasedLiveComponent::info(&mut *self.0, message, ctx)
     }
 
     pub fn authorize_query<'a>(&'a mut self, viewer: &'a Viewer) -> ComponentFuture<'a> {
@@ -149,13 +146,13 @@ impl ComponentBox {
     pub fn query<'a>(
         &'a self,
         event: ComponentEvent,
-        context: &'a mut QueryContext<'_>,
+        ctx: &'a mut QueryCtx<'_>,
     ) -> ComponentFuture<'a> {
-        ErasedLiveComponent::query(&*self.0, event, context)
+        ErasedLiveComponent::query(&*self.0, event, ctx)
     }
 
-    pub fn render(&self, context: RenderContext<'_>) -> Html {
-        ErasedLiveComponent::render(&*self.0, context)
+    pub fn render(&self, ctx: RenderCtx<'_>) -> Html {
+        ErasedLiveComponent::render(&*self.0, ctx)
     }
 
     pub fn schema_state(&self) -> Value {

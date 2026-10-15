@@ -1,5 +1,5 @@
 //! 换进程重挂的行为。重挂重建组件并回放浏览器捕获的表单态，
-//! 但它不是业务的一次开始：`MountContext::reason()` 让契约能挡住一次性副作用。
+//! 但它不是业务的一次开始：`MountCtx::reason()` 让契约能挡住一次性副作用。
 
 use super::support::Notes;
 use crate::resource::{CreatePage, EditPage, ResourceAccess};

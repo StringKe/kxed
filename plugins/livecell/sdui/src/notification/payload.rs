@@ -5,7 +5,7 @@ use super::duration::NotificationDuration;
 use serde_json::{Map, Value};
 use std::sync::OnceLock;
 
-/// 载荷标记键与版本。产品直接调用 `EventContext::notify` 写的纯文本没有这个键，
+/// 载荷标记键与版本。产品直接调用 `EventCtx::notify` 写的纯文本没有这个键，
 /// 解码时整串当标题渲染，两种来源可以在同一个会话里共存。
 const MARKER: &str = "kxed_notification";
 const VERSION: u64 = 1;

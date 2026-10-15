@@ -11,9 +11,7 @@ use kxed_core::{
     testing::{PluginHarness, RunningPluginHarness},
     RequestContext,
 };
-use kxed_livecell::{
-    ComponentEvent, EventContext, Html, LiveComponent, LiveResult, RenderContext, Viewer,
-};
+use kxed_livecell::{ComponentEvent, EventCtx, Html, LiveComponent, LiveResult, RenderCtx, Viewer};
 use kxed_livecell_fly::Panel;
 use kxed_plugin_auth::{AuthPlugin, AuthStore, MemoryAuthStore};
 use kxed_plugin_session::SessionPlugin;
@@ -194,8 +192,8 @@ fn encode(value: &str) -> String {
     percent_encoding::utf8_percent_encode(value, percent_encoding::NON_ALPHANUMERIC).to_string()
 }
 
-async fn who(Extension(context): Extension<RequestContext>) -> Json<serde_json::Value> {
-    Json(match context.identity() {
+async fn who(Extension(ctx): Extension<RequestContext>) -> Json<serde_json::Value> {
+    Json(match ctx.identity() {
         Some(identity) => {
             json!({"guard": identity.guard().as_str(), "subject": identity.subject(), "tenant": identity.tenant(), "session": identity.auth_session()})
         }
@@ -206,11 +204,11 @@ async fn who(Extension(context): Extension<RequestContext>) -> Json<serde_json::
 struct Workbench;
 
 impl LiveComponent for Workbench {
-    async fn event(&mut self, _: ComponentEvent, _: &mut EventContext<'_>) -> LiveResult {
+    async fn event(&mut self, _: ComponentEvent, _: &mut EventCtx<'_>) -> LiveResult {
         Ok(())
     }
 
-    fn render(&self, _: RenderContext<'_>) -> Html {
+    fn render(&self, _: RenderCtx<'_>) -> Html {
         Html::text("Account-protected workbench")
     }
 }

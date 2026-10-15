@@ -247,8 +247,8 @@ fn specialized_fields_only_apply_supported_chrome() {
 #[test]
 fn render_context_applies_validation_and_explicit_error_wins() {
     let errors = BTreeMap::from([("name".to_string(), vec!["Automatic error".to_string()])]);
-    let context = RenderContext::with_validation("page", 1, &errors);
-    let automatic = context
+    let ctx = RenderCtx::with_validation("page", 1, &errors);
+    let automatic = ctx
         .render(TextInput::make("name").label("Name"))
         .into_string();
     assert!(automatic.contains("aria-invalid=\"true\""));
@@ -257,7 +257,7 @@ fn render_context_applies_validation_and_explicit_error_wins() {
     assert!(automatic.contains("data-livecell-error=\"name\""));
     assert!(automatic.contains("Automatic error"));
 
-    let explicit = context
+    let explicit = ctx
         .render(TextInput::make("name").error("Explicit error"))
         .into_string();
     assert!(explicit.contains("Explicit error"));
@@ -268,9 +268,9 @@ fn render_context_applies_validation_and_explicit_error_wins() {
 fn render_context_propagates_cross_field_state_and_identity() {
     let state = serde_json::json!({"status": "active", "profile": {"country": "ae"}});
     let viewer = Viewer::authenticated("alice");
-    let base = RenderContext::new("page", 2);
-    let context = base.with_schema(&state, &viewer, RenderOperation::Event);
-    let html = context
+    let base = RenderCtx::new("page", 2);
+    let ctx = base.with_schema(&state, &viewer, RenderOperation::Event);
+    let html = ctx
         .render(
             TextInput::make("company")
                 .visible(|ctx: &ClosureCtx| {

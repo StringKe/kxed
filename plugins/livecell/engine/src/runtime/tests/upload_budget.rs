@@ -15,7 +15,7 @@ fn credentials(name: &str) -> UploadCredentials {
 
 #[test]
 fn upload_reservations_share_one_process_byte_budget() {
-    let runtime = LivecellRuntime::try_new(LivecellLimits {
+    let runtime = LivecellRuntime::with_limits(LivecellLimits {
         max_upload_bytes: 8192,
         max_inflight_upload_bytes: 12288,
         ..LivecellLimits::default()
@@ -40,7 +40,7 @@ fn upload_reservations_share_one_process_byte_budget() {
 /// 申报 0 字节的上传同样占预算与在途名额：否则在途条数只剩宿主 task 名额约束。
 #[test]
 fn empty_uploads_are_charged_a_fixed_overhead_and_an_inflight_slot() {
-    let runtime = LivecellRuntime::try_new(LivecellLimits {
+    let runtime = LivecellRuntime::with_limits(LivecellLimits {
         max_upload_bytes: 8192,
         max_inflight_upload_bytes: 12288,
         max_inflight_uploads: 2,
@@ -67,7 +67,7 @@ fn empty_uploads_are_charged_a_fixed_overhead_and_an_inflight_slot() {
 /// 小于固定开销的 `max_upload_bytes` 仍能放行一次满额上传。
 #[test]
 fn the_fixed_overhead_never_exceeds_one_full_upload() {
-    let runtime = LivecellRuntime::try_new(LivecellLimits {
+    let runtime = LivecellRuntime::with_limits(LivecellLimits {
         max_upload_bytes: 4,
         max_inflight_upload_bytes: 4,
         ..LivecellLimits::default()
@@ -80,7 +80,7 @@ fn the_fixed_overhead_never_exceeds_one_full_upload() {
 
 #[test]
 fn the_inflight_budget_must_admit_one_full_upload() {
-    let error = LivecellRuntime::try_new(LivecellLimits {
+    let error = LivecellRuntime::with_limits(LivecellLimits {
         max_upload_bytes: 8,
         max_inflight_upload_bytes: 7,
         ..LivecellLimits::default()

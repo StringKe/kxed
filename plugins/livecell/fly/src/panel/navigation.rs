@@ -1,17 +1,17 @@
 use super::Shared;
 use crate::ResourceRoutes;
 use kxed_livecell_sdui::{
-    MountContext, Navigation, NavigationAccess, NavigationItem, ResolvedNavigation, Viewer,
+    MountCtx, Navigation, NavigationAccess, NavigationItem, ResolvedNavigation, Viewer,
 };
 use std::sync::{Arc, OnceLock};
 
-pub(super) fn bind(shared: &Shared, context: &MountContext<'_>) -> Navigation {
+pub(super) fn bind(shared: &Shared, ctx: &MountCtx<'_>) -> Navigation {
     shared
         .entries
         .iter()
         .filter_map(|entry| {
             let label = entry.label.as_ref()?;
-            let path = ResourceRoutes::new(&entry.path).bind(context)?.index();
+            let path = ResourceRoutes::new(&entry.path).bind(ctx)?.index();
             let item = NavigationItem::make(label, path);
             Some(match &entry.visible {
                 Some(visible) => {

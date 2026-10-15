@@ -6,17 +6,13 @@ use std::sync::{Arc, Mutex};
 struct DefaultsPage;
 
 impl LiveComponent for DefaultsPage {
-    async fn event(
-        &mut self,
-        _event: ComponentEvent,
-        _context: &mut EventContext<'_>,
-    ) -> LiveResult {
+    async fn event(&mut self, _event: ComponentEvent, _ctx: &mut EventCtx<'_>) -> LiveResult {
         Ok(())
     }
 
-    fn render(&self, context: RenderContext<'_>) -> Html {
+    fn render(&self, ctx: RenderCtx<'_>) -> Html {
         let email = || Schema::new().component(TextInput::make("email"));
-        context.render(
+        ctx.render(
             Schema::new()
                 .component(TagsInput::make("labels").tags(["a", "b"]))
                 .component(
@@ -149,15 +145,15 @@ struct HeadersForm {
 }
 
 impl LiveComponent for HeadersForm {
-    async fn event(&mut self, event: ComponentEvent, context: &mut EventContext<'_>) -> LiveResult {
+    async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
         if !self.form.apply(&event) && event.target == "save" {
-            *self.saved.lock().unwrap() = Some(self.form.current(context.fields()));
+            *self.saved.lock().unwrap() = Some(self.form.current(ctx.fields()));
         }
         Ok(())
     }
 
-    fn render(&self, context: RenderContext<'_>) -> Html {
-        context.render(Schema::new().component(KeyValue::make("headers").entries([
+    fn render(&self, ctx: RenderCtx<'_>) -> Html {
+        ctx.render(Schema::new().component(KeyValue::make("headers").entries([
             KeyValueEntry::new("accept", "application/json"),
             KeyValueEntry::new("x-trace", "on"),
         ])))

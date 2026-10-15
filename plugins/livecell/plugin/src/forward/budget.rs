@@ -21,7 +21,7 @@ pub(crate) struct AdmissionGate {
     /// WS 代理与 HTTP 转发分持并发额度：共用一份时长连接的背压等待会把令牌
     /// 全部占住，同进程的 HTTP 命令只能拿到 503。
     sessions: Arc<Semaphore>,
-    source_rps: f64,
+    source_requests_per_second: f64,
     source_burst: f64,
     sources: Mutex<Vec<SourceBucket>>,
     /// 每进程随机密钥：落桶不可离线预测，攻击者无法构造与指定受害者同桶的来源字符串。
@@ -41,13 +41,13 @@ struct SourceBucket {
 }
 
 impl AdmissionGate {
-    pub(crate) fn new(max_inflight: usize, source_rps: usize) -> Self {
-        let burst = source_rps.saturating_mul(2) as f64;
+    pub(crate) fn new(max_in_flight: usize, source_requests_per_second: usize) -> Self {
+        let burst = source_requests_per_second.saturating_mul(2) as f64;
         let now = Instant::now();
         Self {
-            inflight: Arc::new(Semaphore::new(max_inflight)),
-            sessions: Arc::new(Semaphore::new(session_inflight(max_inflight))),
-            source_rps: source_rps as f64,
+            inflight: Arc::new(Semaphore::new(max_in_flight)),
+            sessions: Arc::new(Semaphore::new(session_inflight(max_in_flight))),
+            source_requests_per_second: source_requests_per_second as f64,
             source_burst: burst,
             sources: Mutex::new(vec![
                 SourceBucket {
@@ -132,21 +132,23 @@ impl AdmissionGate {
         let bucket = &mut sources[index];
         let now = Instant::now();
         let elapsed = now.duration_since(bucket.last_refill).as_secs_f64();
-        bucket.tokens = (bucket.tokens + elapsed * self.source_rps).min(self.source_burst);
+        bucket.tokens =
+            (bucket.tokens + elapsed * self.source_requests_per_second).min(self.source_burst);
         bucket.last_refill = now;
         if bucket.tokens >= 1.0 {
             bucket.tokens -= 1.0;
             return Ok(());
         }
-        let deficit = (1.0 - bucket.tokens) / self.source_rps.max(f64::MIN_POSITIVE);
+        let deficit =
+            (1.0 - bucket.tokens) / self.source_requests_per_second.max(f64::MIN_POSITIVE);
         Err(Duration::try_from_secs_f64(deficit).unwrap_or(Duration::MAX))
     }
 }
 
 /// 会话面额度取 HTTP 面的一半（至少 1）：代理会话是长连接，占满它不应该
 /// 连带把同进程的 HTTP 命令面一起压到 503。
-fn session_inflight(max_inflight: usize) -> usize {
-    (max_inflight / 2).max(1)
+fn session_inflight(max_in_flight: usize) -> usize {
+    (max_in_flight / 2).max(1)
 }
 
 pub(crate) struct Admission {
@@ -186,7 +188,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_session_face_and_the_http_face_do_not_share_concurrency() {
-        // max_inflight=2 -> HTTP 面 2 个额度，会话面 1 个；占满会话面之后
+        // max_in_flight=2 -> HTTP 面 2 个额度，会话面 1 个；占满会话面之后
         // HTTP 面必须仍能放行，反之亦然。
         let gate = Arc::new(AdmissionGate::new(2, 1000));
         let session = gate.admit_session("ws:1").await.expect("session face");

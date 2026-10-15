@@ -76,7 +76,7 @@ impl TableState {
         }
     }
 
-    /// 不取数的调用方（独立筛选区）自己把应用时解析出的写回交给 `EventContext::write_field`。
+    /// 不取数的调用方（独立筛选区）自己把应用时解析出的写回交给 `EventCtx::write_field`。
     pub(crate) fn take_writes(&mut self) -> Vec<(String, Value)> {
         std::mem::take(&mut self.pending_writes)
     }

@@ -197,7 +197,7 @@ async fn a_slow_notification_renderer_does_not_block_other_sessions() {
 
 #[tokio::test]
 async fn synchronous_notify_and_broadcast_skip_an_expired_page() {
-    let runtime = LivecellRuntime::try_new(LivecellLimits {
+    let runtime = LivecellRuntime::with_limits(LivecellLimits {
         resume_ttl: Duration::from_millis(5),
         ..LivecellLimits::default()
     })

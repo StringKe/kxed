@@ -1,9 +1,9 @@
 use super::Factory;
 use crate::{CreatePage, EditPage, ListPage, ResourceContract, ResourceRoutes, ViewPage};
 use kxed_livecell_sdui::{
-    ComponentBox, ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LiveError,
-    LiveResult, MountContext, QueryContext, RenderContext, ResourcePage, ResultView, SchemaRender,
-    Script, Style,
+    ComponentBox, ComponentEvent, ComponentFuture, EventCtx, Html, LiveComponent, LiveError,
+    LiveResult, MountCtx, QueryCtx, RenderCtx, ResourcePage, ResultView, SchemaRender, Script,
+    Style,
 };
 use serde_json::Value;
 use std::future::Future;
@@ -47,11 +47,11 @@ where
     O: FromStr + Send + 'static,
     R: ResourceContract,
 {
-    async fn mount(&mut self, context: &mut MountContext<'_>) -> LiveResult {
-        let owner = context
+    async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
+        let owner = ctx
             .param(&self.owner_param)
             .and_then(|raw| raw.parse::<O>().ok());
-        let Some((owner, routes)) = owner.zip(self.routes.bind(context)) else {
+        let Some((owner, routes)) = owner.zip(self.routes.bind(ctx)) else {
             return Ok(());
         };
         let resource = (self.factory)(owner);
@@ -61,7 +61,7 @@ where
             PageKind::View => ComponentBox::new(ViewPage::with_routes(resource, routes)),
             PageKind::Edit => ComponentBox::new(EditPage::with_routes(resource, routes)),
         };
-        inner.mount(context).await?;
+        inner.mount(ctx).await?;
         self.inner = Some(inner);
         Ok(())
     }
@@ -84,9 +84,9 @@ where
         self.inner.as_ref().and_then(|inner| inner.subheading())
     }
 
-    async fn event(&mut self, event: ComponentEvent, context: &mut EventContext<'_>) -> LiveResult {
+    async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
         match &mut self.inner {
-            Some(inner) => inner.event(event, context).await,
+            Some(inner) => inner.event(event, ctx).await,
             None => Ok(()),
         }
     }
@@ -95,23 +95,23 @@ where
     fn query<'a>(
         &'a self,
         event: ComponentEvent,
-        context: &'a mut QueryContext<'_>,
+        ctx: &'a mut QueryCtx<'_>,
     ) -> impl Future<Output = LiveResult> + Send {
         let future: ComponentFuture<'a> = match &self.inner {
-            Some(inner) => inner.query(event, context),
+            Some(inner) => inner.query(event, ctx),
             None => Box::pin(async { Err(LiveError::not_found("Record id is missing")) }),
         };
         future
     }
 
-    fn render(&self, context: RenderContext<'_>) -> Html {
+    fn render(&self, ctx: RenderCtx<'_>) -> Html {
         match &self.inner {
-            Some(inner) => inner.render(context),
+            Some(inner) => inner.render(ctx),
             None => {
                 let missing = ResultView::not_found()
                     .title(crate::i18n::msg("fly-record-not-found"))
                     .subtitle(crate::i18n::msg("fly-record-id-missing"));
-                ResourcePage::new(R::plural_label()).render(&context, context.render(missing))
+                ResourcePage::new(R::plural_label()).render(&ctx, ctx.render(missing))
             }
         }
     }

@@ -7,21 +7,17 @@ use std::time::Duration;
 pub(super) struct Subscribed;
 
 impl LiveComponent for Subscribed {
-    async fn mount(&mut self, context: &mut MountContext<'_>) -> crate::LiveResult {
-        context.subscribe("public:counters");
+    async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> crate::LiveResult {
+        ctx.subscribe("public:counters");
         Ok(())
     }
 
-    async fn event(
-        &mut self,
-        _event: ComponentEvent,
-        context: &mut EventContext<'_>,
-    ) -> crate::LiveResult {
-        context.notify("success", "updated");
+    async fn event(&mut self, _event: ComponentEvent, ctx: &mut EventCtx<'_>) -> crate::LiveResult {
+        ctx.notify("success", "updated");
         Ok(())
     }
 
-    fn render(&self, _context: RenderContext<'_>) -> Html {
+    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
         Html::dangerously_from_raw("<div></div>")
     }
 }
@@ -163,20 +159,20 @@ async fn navigation_drops_old_toasts_but_new_page_keeps_receiving_notifications(
 async fn private_topics_use_the_configured_identity_authorizer() {
     struct Private;
     impl LiveComponent for Private {
-        async fn mount(&mut self, context: &mut MountContext<'_>) -> crate::LiveResult {
-            context.subscribe("private:account:7");
+        async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> crate::LiveResult {
+            ctx.subscribe("private:account:7");
             Ok(())
         }
 
         async fn event(
             &mut self,
             _event: ComponentEvent,
-            _context: &mut EventContext<'_>,
+            _ctx: &mut EventCtx<'_>,
         ) -> crate::LiveResult {
             Ok(())
         }
 
-        fn render(&self, _context: RenderContext<'_>) -> Html {
+        fn render(&self, _ctx: RenderCtx<'_>) -> Html {
             Html::dangerously_from_raw("<div></div>")
         }
     }
@@ -201,20 +197,20 @@ async fn private_topics_use_the_configured_identity_authorizer() {
 async fn authenticated_viewers_can_use_private_topics_by_default() {
     struct Private;
     impl LiveComponent for Private {
-        async fn mount(&mut self, context: &mut MountContext<'_>) -> crate::LiveResult {
-            context.subscribe("private:account");
+        async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> crate::LiveResult {
+            ctx.subscribe("private:account");
             Ok(())
         }
 
         async fn event(
             &mut self,
             _event: ComponentEvent,
-            _context: &mut EventContext<'_>,
+            _ctx: &mut EventCtx<'_>,
         ) -> crate::LiveResult {
             Ok(())
         }
 
-        fn render(&self, _context: RenderContext<'_>) -> Html {
+        fn render(&self, _ctx: RenderCtx<'_>) -> Html {
             Html::dangerously_from_raw("<div></div>")
         }
     }
@@ -252,7 +248,7 @@ async fn custom_notification_renderer_owns_the_server_html() {
 
 #[tokio::test]
 async fn explicit_drop_unsubscribes_while_disconnect_can_resume_until_ttl() {
-    let runtime = LivecellRuntime::try_new(LivecellLimits {
+    let runtime = LivecellRuntime::with_limits(LivecellLimits {
         resume_ttl: Duration::from_secs(60),
         ..LivecellLimits::default()
     })
@@ -296,7 +292,7 @@ async fn explicit_drop_unsubscribes_while_disconnect_can_resume_until_ttl() {
 
 #[tokio::test]
 async fn expired_session_drops_its_resumable_page() {
-    let runtime = LivecellRuntime::try_new(LivecellLimits {
+    let runtime = LivecellRuntime::with_limits(LivecellLimits {
         resume_ttl: Duration::from_nanos(1),
         ..LivecellLimits::default()
     })

@@ -12,15 +12,15 @@ struct MembersForm {
 }
 
 impl LiveComponent for MembersForm {
-    async fn event(&mut self, event: ComponentEvent, context: &mut EventContext<'_>) -> LiveResult {
+    async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
         if !self.form.apply(&event) && event.target == "save" {
-            *self.db.lock().unwrap() = self.form.current(context.fields());
+            *self.db.lock().unwrap() = self.form.current(ctx.fields());
         }
         Ok(())
     }
 
-    fn render(&self, context: RenderContext<'_>) -> Html {
-        context.render(
+    fn render(&self, ctx: RenderCtx<'_>) -> Html {
+        ctx.render(
             Repeater::make("members").schema(Schema::new().component(TextInput::make("email"))),
         )
     }

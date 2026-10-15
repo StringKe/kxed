@@ -6,8 +6,8 @@ use crate::scripted::ScriptedMesh;
 use kxed_core::testing::PluginHarness;
 use kxed_livecell::{LivecellLimits, MountedPage};
 use kxed_plugin_livecell::{
-    ComponentEvent, EventContext, Html, LiveComponent, LiveResult, LivecellForward,
-    LivecellInbound, LivecellPlugin, RenderContext, Viewer,
+    ComponentEvent, EventCtx, Html, LiveComponent, LiveResult, LivecellForward, LivecellInbound,
+    LivecellPlugin, RenderCtx, Viewer,
 };
 use serde_json::{json, Value};
 
@@ -19,16 +19,12 @@ struct Padded {
 }
 
 impl LiveComponent for Padded {
-    async fn event(
-        &mut self,
-        _event: ComponentEvent,
-        _context: &mut EventContext<'_>,
-    ) -> LiveResult {
+    async fn event(&mut self, _event: ComponentEvent, _ctx: &mut EventCtx<'_>) -> LiveResult {
         self.clicks += 1;
         Ok(())
     }
 
-    fn render(&self, _context: RenderContext<'_>) -> Html {
+    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
         Html::text(&format!("{}{}", self.clicks, "x".repeat(self.bytes)))
     }
 }

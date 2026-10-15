@@ -1,7 +1,6 @@
 use futures_util::{SinkExt, StreamExt};
 use kxed::plugins::livecell::{
-    ComponentEvent, EventContext, Html, LiveComponent, LiveError, LiveResult, LivecellPlugin,
-    RenderContext,
+    ComponentEvent, EventCtx, Html, LiveComponent, LiveError, LiveResult, LivecellPlugin, RenderCtx,
 };
 use kxed::App;
 use serde_json::{json, Value};
@@ -11,15 +10,15 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 struct Notifier;
 
 impl LiveComponent for Notifier {
-    async fn event(&mut self, event: ComponentEvent, context: &mut EventContext<'_>) -> LiveResult {
+    async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
         if event.target != "notify" {
             return Err(LiveError::not_found("unknown event"));
         }
-        context.notify("success", "shared notification");
+        ctx.notify("success", "shared notification");
         Ok(())
     }
 
-    fn render(&self, _context: RenderContext<'_>) -> Html {
+    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
         Html::text("notifier")
     }
 }

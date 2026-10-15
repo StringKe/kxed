@@ -1,8 +1,7 @@
 use crate::{handle_detached, CommandTasks};
 use kxed_livecell::{
-    ClientKind, ClientMessage, ComponentCall, ComponentEvent, ComponentUpdate, EventContext, Html,
-    LiveComponent, LiveError, LivecellLimits, LivecellRuntime, RenderContext, Viewer,
-    PROTOCOL_VERSION,
+    ClientKind, ClientMessage, ComponentCall, ComponentEvent, ComponentUpdate, EventCtx, Html,
+    LiveComponent, LiveError, LivecellLimits, LivecellRuntime, RenderCtx, Viewer, PROTOCOL_VERSION,
 };
 use serde_json::json;
 use std::sync::{Arc, Mutex};
@@ -19,7 +18,7 @@ impl LiveComponent for Failing {
     async fn event(
         &mut self,
         event: ComponentEvent,
-        _context: &mut EventContext<'_>,
+        _ctx: &mut EventCtx<'_>,
     ) -> kxed_livecell::LiveResult {
         match event.target.as_str() {
             "reject" => Err(LiveError::invalid("标题不能为空").with_source(SECRET)),
@@ -27,7 +26,7 @@ impl LiveComponent for Failing {
         }
     }
 
-    fn render(&self, _context: RenderContext<'_>) -> Html {
+    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
         Html::text("failing")
     }
 }
@@ -62,7 +61,7 @@ impl Subscriber for Warnings {
 }
 
 async fn send(message: impl FnOnce(&kxed_livecell::MountedPage) -> ClientMessage) -> String {
-    let runtime = LivecellRuntime::try_new(LivecellLimits::default()).unwrap();
+    let runtime = LivecellRuntime::with_limits(LivecellLimits::default()).unwrap();
     runtime.page("/failing", || Failing).unwrap();
     let viewer = Viewer::anonymous();
     let mounted = runtime
@@ -132,7 +131,7 @@ async fn an_invalid_component_error_is_not_a_warning() {
 
 #[tokio::test]
 async fn repeated_component_errors_are_logged_once_per_window() {
-    let runtime = LivecellRuntime::try_new(LivecellLimits::default()).unwrap();
+    let runtime = LivecellRuntime::with_limits(LivecellLimits::default()).unwrap();
     runtime.page("/failing", || Failing).unwrap();
     let viewer = Viewer::anonymous();
     let commands = CommandTasks::default();
@@ -176,7 +175,7 @@ async fn a_component_error_after_a_written_field_update_is_logged() {
 
 #[tokio::test]
 async fn repeated_written_field_failures_are_logged_once_per_window() {
-    let runtime = LivecellRuntime::try_new(LivecellLimits::default()).unwrap();
+    let runtime = LivecellRuntime::with_limits(LivecellLimits::default()).unwrap();
     runtime.page("/failing", || Failing).unwrap();
     let viewer = Viewer::anonymous();
     let commands = CommandTasks::default();

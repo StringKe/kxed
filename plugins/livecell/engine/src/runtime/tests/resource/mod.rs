@@ -56,24 +56,20 @@ struct SizedPage {
 }
 
 impl LiveComponent for SizedPage {
-    async fn event(
-        &mut self,
-        event: ComponentEvent,
-        context: &mut EventContext<'_>,
-    ) -> crate::LiveResult {
+    async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> crate::LiveResult {
         match event.target.as_str() {
             "expand" => self.body = "x".repeat(1024),
             "shrink" => self.body = "small".to_string(),
             "navigate" => {
-                context.notify("info", "n".repeat(5 * 1024));
-                context.navigate("/large");
+                ctx.notify("info", "n".repeat(5 * 1024));
+                ctx.navigate("/large");
             }
             _ => return Err(crate::LiveError::not_found("unknown event")),
         }
         Ok(())
     }
 
-    fn render(&self, _context: RenderContext<'_>) -> Html {
+    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
         Html::text(&self.body)
     }
 
@@ -89,12 +85,12 @@ impl LiveComponent for AssetHeavy {
     async fn event(
         &mut self,
         _event: ComponentEvent,
-        _context: &mut EventContext<'_>,
+        _ctx: &mut EventCtx<'_>,
     ) -> crate::LiveResult {
         Ok(())
     }
 
-    fn render(&self, _context: RenderContext<'_>) -> Html {
+    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
         Html::text("assets")
     }
 
@@ -108,7 +104,7 @@ impl LiveComponent for AssetHeavy {
 
 #[test]
 fn response_limits_replace_unsendable_batches_with_a_terminal_error() {
-    let runtime = LivecellRuntime::try_new(LivecellLimits {
+    let runtime = LivecellRuntime::with_limits(LivecellLimits {
         max_response_bytes: 8 * 1024,
         max_html_bytes: 128,
         max_returns_per_response: 1,
@@ -164,7 +160,7 @@ fn response_limits_replace_unsendable_batches_with_a_terminal_error() {
 
 #[tokio::test]
 async fn oversized_event_consumes_one_revision_and_replays_the_sendable_error() {
-    let runtime = LivecellRuntime::try_new(LivecellLimits {
+    let runtime = LivecellRuntime::with_limits(LivecellLimits {
         max_html_bytes: 256,
         ..LivecellLimits::default()
     })

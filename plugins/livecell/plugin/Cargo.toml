@@ -13,11 +13,11 @@ default = []
 fuzz = []
 sdui = ["dep:kxed-livecell-sdui"]
 fly = ["sdui", "dep:kxed-livecell-fly", "dep:kxed-plugin-session", "auth", "kxed-plugin-auth/session", "dep:time"]
-fly-database = ["fly", "dep:kxed-plugin-seaorm", "kxed-livecell-fly/seaorm", "kxed-plugin-auth/storage-sql", "kxed-plugin-session/storage-sql"]
+fly-seaorm = ["fly", "dep:kxed-plugin-seaorm", "kxed-livecell-fly/seaorm", "kxed-plugin-auth/storage-sql", "kxed-plugin-session/storage-sql"]
 auth = ["dep:kxed-plugin-auth"]
 authz = ["dep:kxed-plugin-authz"]
 security = ["dep:kxed-plugin-security"]
-upload-object-store = ["dep:kxed-plugin-object-store", "dep:object_store", "dep:uuid"]
+object-store = ["dep:kxed-plugin-object-store", "dep:object_store", "dep:uuid"]
 
 [dependencies]
 axum = { workspace = true, default-features = true, features = ["ws"] }

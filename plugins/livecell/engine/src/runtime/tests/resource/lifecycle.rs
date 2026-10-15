@@ -3,7 +3,7 @@ use super::*;
 #[tokio::test]
 async fn mount_limits_html_assets_and_recoverable_pages_without_leaking_components() {
     let drops = Arc::new(AtomicUsize::new(0));
-    let runtime = LivecellRuntime::try_new(LivecellLimits {
+    let runtime = LivecellRuntime::with_limits(LivecellLimits {
         max_pages_per_session: 1,
         max_html_bytes: 256,
         max_assets_per_response: 1,
@@ -54,7 +54,7 @@ async fn mount_limits_html_assets_and_recoverable_pages_without_leaking_componen
 
 #[tokio::test]
 async fn oversized_event_navigation_keeps_the_old_page_and_does_not_commit_a_new_page() {
-    let runtime = LivecellRuntime::try_new(LivecellLimits {
+    let runtime = LivecellRuntime::with_limits(LivecellLimits {
         max_response_bytes: 8 * 1024,
         max_html_bytes: 4 * 1024,
         ..LivecellLimits::default()
@@ -110,7 +110,7 @@ async fn oversized_event_navigation_keeps_the_old_page_and_does_not_commit_a_new
 
 #[tokio::test]
 async fn stats_report_live_pages_and_count_global_capacity_rejections() {
-    let runtime = LivecellRuntime::try_new(LivecellLimits {
+    let runtime = LivecellRuntime::with_limits(LivecellLimits {
         max_pages: 1,
         ..LivecellLimits::default()
     })
@@ -121,7 +121,7 @@ async fn stats_report_live_pages_and_count_global_capacity_rejections() {
             dropped: Arc::new(AtomicUsize::new(0)),
         })
         .unwrap();
-    assert_eq!(runtime.stats(), LivecellStats::default());
+    assert_eq!(runtime.stats(), LivecellMetricsSnapshot::default());
     let viewer = Viewer::anonymous();
     let mounted = runtime.mount("/a", None, viewer.clone()).await.unwrap();
     assert_eq!(
@@ -139,7 +139,7 @@ async fn stats_report_live_pages_and_count_global_capacity_rejections() {
 
 #[tokio::test]
 async fn navigation_can_replace_the_page_at_global_and_session_capacity() {
-    let runtime = LivecellRuntime::try_new(LivecellLimits {
+    let runtime = LivecellRuntime::with_limits(LivecellLimits {
         max_pages: 1,
         max_pages_per_session: 1,
         ..LivecellLimits::default()

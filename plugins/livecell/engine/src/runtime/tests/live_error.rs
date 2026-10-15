@@ -1,6 +1,6 @@
 use super::support::message;
 use super::*;
-use crate::{ComponentUpdate, Html, LiveError, LiveErrorKind, QueryContext};
+use crate::{ComponentUpdate, Html, LiveError, LiveErrorKind, QueryCtx};
 use serde_json::json;
 
 const SECRET: &str = "postgres://app:hunter2@db.internal:5432/app refused";
@@ -33,15 +33,11 @@ struct Form {
 }
 
 impl LiveComponent for Form {
-    async fn mount(&mut self, _context: &mut MountContext<'_>) -> crate::LiveResult {
+    async fn mount(&mut self, _ctx: &mut MountCtx<'_>) -> crate::LiveResult {
         self.mount.map(error_of).map_or(Ok(()), Err)
     }
 
-    async fn event(
-        &mut self,
-        event: ComponentEvent,
-        _context: &mut EventContext<'_>,
-    ) -> crate::LiveResult {
+    async fn event(&mut self, event: ComponentEvent, _ctx: &mut EventCtx<'_>) -> crate::LiveResult {
         match event.target.as_str() {
             "save" | "field:title" => Err(LiveError::invalid("标题不能为空")
                 .on_field("title")
@@ -58,16 +54,12 @@ impl LiveComponent for Form {
         }
     }
 
-    async fn query(
-        &self,
-        _event: ComponentEvent,
-        _context: &mut QueryContext<'_>,
-    ) -> crate::LiveResult {
+    async fn query(&self, _event: ComponentEvent, _ctx: &mut QueryCtx<'_>) -> crate::LiveResult {
         Err(LiveError::unavailable(SECRET))
     }
 
-    fn render(&self, context: RenderContext<'_>) -> Html {
-        Html::text(context.validation_error("title").unwrap_or("form"))
+    fn render(&self, ctx: RenderCtx<'_>) -> Html {
+        Html::text(ctx.validation_error("title").unwrap_or("form"))
     }
 }
 

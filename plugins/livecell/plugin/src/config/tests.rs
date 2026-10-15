@@ -1,6 +1,6 @@
 //! `livecell.*` 的配置合同：默认值、source precedence、fail-closed 与错误脱敏。
 
-use super::{LivecellSection, SwitchMode};
+use super::{LivecellConfig, SwitchMode};
 use kxed_core::{ConfigError, ConfigLoader};
 use serde_json::json;
 use std::path::Path;
@@ -9,7 +9,7 @@ use std::sync::Arc;
 fn section(
     defaults: &[(&str, serde_json::Value)],
     overrides: &[(&str, serde_json::Value)],
-) -> Result<Arc<LivecellSection>, ConfigError> {
+) -> Result<Arc<LivecellConfig>, ConfigError> {
     let mut loader = ConfigLoader::testing();
     for (path, value) in defaults {
         loader = loader.with_default(path, value.clone()).expect("default");
@@ -20,7 +20,7 @@ fn section(
     loader
         .load()
         .expect("config load")
-        .config::<LivecellSection>()
+        .config::<LivecellConfig>()
 }
 
 #[test]
@@ -99,18 +99,18 @@ fn switches_and_sizes_accept_their_environment_text() {
     let detailed = section(
         &[],
         &[
-            ("livecell.recovery.mode", json!("false")),
+            ("livecell.recovery.enabled", json!("false")),
             ("livecell.recovery.max_store_bytes", json!("1048576")),
             ("livecell.forward.enabled", json!("true")),
         ],
     )
     .expect("section");
-    assert_eq!(detailed.recovery().mode, SwitchMode::Off);
+    assert_eq!(detailed.recovery().enabled, SwitchMode::Off);
     assert_eq!(detailed.recovery().max_store_bytes, 1_048_576);
     assert_eq!(detailed.forward().enabled, SwitchMode::On);
 
     let scalar = section(&[], &[("livecell.recovery", json!("true"))]).expect("section");
-    assert_eq!(scalar.recovery().mode, SwitchMode::On);
+    assert_eq!(scalar.recovery().enabled, SwitchMode::On);
 }
 
 #[test]

@@ -7,7 +7,7 @@ use crate::table::{
     LoadStatus, PageCursors, Record, RecordError, RecordPage, Records, TableCapabilities,
     TableQuery, TableUrl,
 };
-use crate::EventContext;
+use crate::EventCtx;
 use serde_json::Value;
 use std::collections::BTreeSet;
 
@@ -229,8 +229,8 @@ impl ListState {
     }
 
     /// 批量动作完成后清空选中集合。
-    pub fn clear_selection(&self, context: &mut EventContext<'_>) {
-        context.write_field(self.selected_path(), Value::Array(Vec::new()));
+    pub fn clear_selection(&self, ctx: &mut EventCtx<'_>) {
+        ctx.write_field(self.selected_path(), Value::Array(Vec::new()));
     }
 
     fn filter_selection(&self, stored: Option<&Value>) -> Vec<String> {

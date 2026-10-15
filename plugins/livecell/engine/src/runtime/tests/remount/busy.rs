@@ -16,14 +16,14 @@ impl LiveComponent for Parked {
     async fn event(
         &mut self,
         _event: ComponentEvent,
-        _context: &mut crate::EventContext<'_>,
+        _ctx: &mut crate::EventCtx<'_>,
     ) -> crate::LiveResult {
         self.entered.notify_one();
         self.release.notified().await;
         Ok(())
     }
 
-    fn render(&self, _context: crate::RenderContext<'_>) -> crate::Html {
+    fn render(&self, _ctx: crate::RenderCtx<'_>) -> crate::Html {
         crate::Html::text("parked")
     }
 }
@@ -48,13 +48,13 @@ impl LiveComponent for StuckFirstDrop {
     async fn event(
         &mut self,
         event: ComponentEvent,
-        context: &mut crate::EventContext<'_>,
+        ctx: &mut crate::EventCtx<'_>,
     ) -> crate::LiveResult {
-        self.parked.event(event, context).await
+        self.parked.event(event, ctx).await
     }
 
-    fn render(&self, context: crate::RenderContext<'_>) -> crate::Html {
-        self.parked.render(context)
+    fn render(&self, ctx: crate::RenderCtx<'_>) -> crate::Html {
+        self.parked.render(ctx)
     }
 
     async fn drop_component(&mut self) -> crate::LiveResult {
@@ -134,7 +134,7 @@ async fn a_remount_that_finds_the_old_page_busy_retires_it_once_the_command_ends
 async fn old_page_stuck_in_a_deferred_drop(
     drop_timeout: Duration,
 ) -> (LivecellRuntime, StuckFirstDrop) {
-    let runtime = LivecellRuntime::try_new(LivecellLimits {
+    let runtime = LivecellRuntime::with_limits(LivecellLimits {
         drop_timeout,
         ..LivecellLimits::default()
     })
@@ -208,7 +208,7 @@ async fn the_window_end_cancels_an_old_page_still_in_its_deferred_drop() {
 
 #[tokio::test]
 async fn a_busy_old_page_that_outlasts_the_lock_wait_is_counted_and_kept() {
-    let runtime = LivecellRuntime::try_new(LivecellLimits {
+    let runtime = LivecellRuntime::with_limits(LivecellLimits {
         command_timeout: Duration::from_millis(50),
         ..LivecellLimits::default()
     })

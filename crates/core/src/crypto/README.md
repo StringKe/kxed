@@ -24,7 +24,7 @@
 | --- | --- | --- | --- |
 | `session cookie` | 64 字节 | session cookie 的 `signed` 与 `private` 保护 | `session.cookie.protection.key` |
 | `fly totp` | 32 字节 | Fly 账户 TOTP 密钥的落库加密 | `fly.accounts.totp_key` |
-| `livecell upload token` | 32 字节 | Livecell 对象存储上传 token 的 MAC | `livecell.uploads.token_key_base64` |
+| `livecell upload token` | 32 字节 | Livecell 对象存储上传 token 的 MAC | `livecell.uploads.token_key` |
 | `webhook <name>` | 32 字节 | 来源 `<name>` 的 `kxed` 格式 webhook HMAC 密钥 | `webhooks.<name>.secret` |
 
 显式覆盖的键写了值时只用它，不再从 `app.key` 派生；不写时随 `app.key` 一起轮换。

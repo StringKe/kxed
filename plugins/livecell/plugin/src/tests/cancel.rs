@@ -2,9 +2,9 @@ use crate::{handle_detached, remount_detached, CommandTasks};
 use kxed_core::plugin::{Plugin, PluginResult, PluginRun, PluginTasks};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_livecell::{
-    ClientKind, ClientMessage, ComponentCall, ComponentEvent, EventContext, Html, LiveComponent,
-    LiveResult, LivecellLimits, LivecellRuntime, MountedPage, QueryContext, RenderContext,
-    RuntimeError, Viewer, PROTOCOL_VERSION,
+    ClientKind, ClientMessage, ComponentCall, ComponentEvent, EventCtx, Html, LiveComponent,
+    LiveResult, LivecellLimits, LivecellRuntime, MountedPage, QueryCtx, RenderCtx, RuntimeError,
+    Viewer, PROTOCOL_VERSION,
 };
 use serde_json::json;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -29,25 +29,21 @@ impl Drop for DropFlag {
 }
 
 impl LiveComponent for Gate {
-    async fn event(
-        &mut self,
-        _event: ComponentEvent,
-        _context: &mut EventContext<'_>,
-    ) -> LiveResult {
+    async fn event(&mut self, _event: ComponentEvent, _ctx: &mut EventCtx<'_>) -> LiveResult {
         self.runs.fetch_add(1, Ordering::SeqCst);
         self.entered.notify_one();
         self.release.notified().await;
         Ok(())
     }
 
-    async fn query(&self, _event: ComponentEvent, _context: &mut QueryContext<'_>) -> LiveResult {
+    async fn query(&self, _event: ComponentEvent, _ctx: &mut QueryCtx<'_>) -> LiveResult {
         let _flag = DropFlag(self.query_dropped.clone());
         self.entered.notify_one();
         std::future::pending::<()>().await;
         Ok(())
     }
 
-    fn render(&self, _context: RenderContext<'_>) -> Html {
+    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
         Html::text("gate")
     }
 }
@@ -90,7 +86,7 @@ fn command(mounted: &MountedPage, kind: ClientKind, event_id: &str) -> ClientMes
 }
 
 async fn gate_page() -> (LivecellRuntime, Gate, MountedPage) {
-    let runtime = LivecellRuntime::try_new(LivecellLimits::default()).unwrap();
+    let runtime = LivecellRuntime::with_limits(LivecellLimits::default()).unwrap();
     let gate = Gate::default();
     let factory = gate.clone();
     runtime.page("/gate", move || factory.clone()).unwrap();
@@ -218,11 +214,7 @@ struct SlowDrop {
 }
 
 impl LiveComponent for SlowDrop {
-    async fn event(
-        &mut self,
-        _event: ComponentEvent,
-        _context: &mut EventContext<'_>,
-    ) -> LiveResult {
+    async fn event(&mut self, _event: ComponentEvent, _ctx: &mut EventCtx<'_>) -> LiveResult {
         Ok(())
     }
 
@@ -233,7 +225,7 @@ impl LiveComponent for SlowDrop {
         Ok(())
     }
 
-    fn render(&self, _context: RenderContext<'_>) -> Html {
+    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
         Html::text("slow")
     }
 }
@@ -242,7 +234,7 @@ impl LiveComponent for SlowDrop {
 #[tokio::test]
 async fn a_caller_dropped_while_remount_retires_the_old_page_still_finishes_the_drop() {
     let (mut running, commands) = managed().await;
-    let runtime = LivecellRuntime::try_new(LivecellLimits::default()).unwrap();
+    let runtime = LivecellRuntime::with_limits(LivecellLimits::default()).unwrap();
     runtime.recovery(true);
     let component = SlowDrop::default();
     let factory = component.clone();

@@ -1,5 +1,5 @@
 use super::*;
-use crate::{Html, QueryContext};
+use crate::{Html, QueryCtx};
 use serde_json::json;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -7,29 +7,25 @@ use std::time::{Duration, Instant};
 struct Page;
 
 impl LiveComponent for Page {
-    async fn mount(&mut self, context: &mut MountContext<'_>) -> crate::LiveResult {
-        context.subscribe("private:page");
+    async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> crate::LiveResult {
+        ctx.subscribe("private:page");
         Ok(())
     }
 
     async fn event(
         &mut self,
         _event: ComponentEvent,
-        _context: &mut EventContext<'_>,
+        _ctx: &mut EventCtx<'_>,
     ) -> crate::LiveResult {
         Ok(())
     }
 
-    async fn query(
-        &self,
-        _event: ComponentEvent,
-        context: &mut QueryContext<'_>,
-    ) -> crate::LiveResult {
-        context.return_value(json!("ok"));
+    async fn query(&self, _event: ComponentEvent, ctx: &mut QueryCtx<'_>) -> crate::LiveResult {
+        ctx.return_value(json!("ok"));
         Ok(())
     }
 
-    fn render(&self, _context: RenderContext<'_>) -> Html {
+    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
         Html::dangerously_from_raw("<div></div>")
     }
 }
@@ -37,20 +33,20 @@ impl LiveComponent for Page {
 struct DroppedPage(Arc<std::sync::atomic::AtomicUsize>);
 
 impl LiveComponent for DroppedPage {
-    async fn mount(&mut self, context: &mut MountContext<'_>) -> crate::LiveResult {
-        context.subscribe("public:lease");
+    async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> crate::LiveResult {
+        ctx.subscribe("public:lease");
         Ok(())
     }
 
     async fn event(
         &mut self,
         _event: ComponentEvent,
-        _context: &mut EventContext<'_>,
+        _ctx: &mut EventCtx<'_>,
     ) -> crate::LiveResult {
         Ok(())
     }
 
-    fn render(&self, _context: RenderContext<'_>) -> Html {
+    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
         Html::dangerously_from_raw("<div></div>")
     }
 
@@ -90,7 +86,7 @@ fn connect_message(mounted: &MountedPage) -> ClientMessage {
 
 #[tokio::test]
 async fn active_connection_prevents_expiry_until_disconnect() {
-    let runtime = LivecellRuntime::try_new(LivecellLimits {
+    let runtime = LivecellRuntime::with_limits(LivecellLimits {
         resume_ttl: Duration::from_millis(5),
         ..LivecellLimits::default()
     })
@@ -227,7 +223,7 @@ async fn pushed_effect_uses_the_current_page_revision() {
 
 #[tokio::test]
 async fn one_connected_page_does_not_keep_a_disconnected_sibling_alive() {
-    let runtime = LivecellRuntime::try_new(LivecellLimits {
+    let runtime = LivecellRuntime::with_limits(LivecellLimits {
         resume_ttl: Duration::from_millis(5),
         ..LivecellLimits::default()
     })
@@ -299,7 +295,7 @@ async fn one_connected_page_does_not_keep_a_disconnected_sibling_alive() {
 
 #[tokio::test]
 async fn valid_query_refreshes_only_its_page_lease() {
-    let runtime = LivecellRuntime::try_new(LivecellLimits {
+    let runtime = LivecellRuntime::with_limits(LivecellLimits {
         resume_ttl: Duration::from_secs(1),
         ..LivecellLimits::default()
     })

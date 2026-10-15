@@ -11,8 +11,8 @@ use crate::resource::{
 };
 use kxed_livecell_sdui::actions::Link;
 use kxed_livecell_sdui::{
-    Color, ComponentEvent, ComponentOperation, EventContext, Html, LiveComponent, LiveError,
-    LiveResult, Locale, MountContext, RenderContext, SchemaRender, Style, Text, Viewer,
+    Color, ComponentEvent, ComponentOperation, EventCtx, Html, LiveComponent, LiveError,
+    LiveResult, Locale, MountCtx, RenderCtx, SchemaRender, Style, Text, Viewer,
 };
 use serde_json::Value;
 
@@ -126,9 +126,9 @@ impl<R: ResourceContract> ViewPage<R> {
         self.error = Some(error);
     }
 
-    async fn delete(&mut self, context: &mut EventContext<'_>) {
+    async fn delete(&mut self, ctx: &mut EventCtx<'_>) {
         if !self.deletable || !self.access.allows(ResourceOperation::Delete) {
-            context.notify(
+            ctx.notify(
                 "warning",
                 i18n::text(&self.locale, "fly-operation-denied", &[]),
             );
@@ -137,7 +137,7 @@ impl<R: ResourceContract> ViewPage<R> {
         let Some(id) = self.id.clone() else {
             return;
         };
-        let outcome = self.resource.delete(context.viewer(), &id).await;
+        let outcome = self.resource.delete(ctx.viewer(), &id).await;
         match outcome {
             Ok(()) => {
                 let deleted = i18n::text(
@@ -145,10 +145,10 @@ impl<R: ResourceContract> ViewPage<R> {
                     "fly-deleted",
                     &[("resource", R::label().into())],
                 );
-                context.notify("success", deleted);
-                context.navigate(self.routes.index());
+                ctx.notify("success", deleted);
+                ctx.navigate(self.routes.index());
             }
-            Err(error) => notify_error(context, &self.locale, &error),
+            Err(error) => notify_error(ctx, &self.locale, &error),
         }
     }
 
@@ -199,28 +199,28 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
         self.page.current_subheading().map(str::to_string)
     }
 
-    async fn mount(&mut self, context: &mut MountContext<'_>) -> LiveResult {
-        let raw = self.routes.id_of(context).map(str::to_string);
-        self.location = super::location(context);
-        self.locale = context.locale().clone();
+    async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
+        let raw = self.routes.id_of(ctx).map(str::to_string);
+        self.location = super::location(ctx);
+        self.locale = ctx.locale().clone();
         self.actions.localize(&self.locale);
         let loaded = match raw.and_then(|raw| raw.parse::<R::Id>().ok()) {
-            Some(id) => self.load(context.viewer(), id).await,
+            Some(id) => self.load(ctx.viewer(), id).await,
             None => Err(super::missing_id(&self.locale)),
         };
         if let Err(error) = loaded {
             self.fail(error);
         }
-        super::mount_outcome(context, self.error.as_ref())
+        super::mount_outcome(ctx, self.error.as_ref())
     }
 
-    async fn event(&mut self, event: ComponentEvent, context: &mut EventContext<'_>) -> LiveResult {
+    async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
         if self.error.is_some() {
             return Ok(());
         }
         let authorized = match authorize(
             &self.resource,
-            context.viewer(),
+            ctx.viewer(),
             self.id.as_ref(),
             ResourceOperation::View,
         )
@@ -230,7 +230,7 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
                 .actions
                 .refresh(
                     &self.resource,
-                    context.viewer(),
+                    ctx.viewer(),
                     self.id.iter().map(ToString::to_string),
                     false,
                 )
@@ -242,7 +242,7 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
             Ok(access) => self.access = access,
             // 权限查询暂时失败只拒绝本次事件，下一个事件重新授权。
             Err(error) if error.is_retryable() => {
-                notify_error(context, &self.locale, &error);
+                notify_error(ctx, &self.locale, &error);
                 return Ok(());
             }
             Err(error) => {
@@ -258,16 +258,16 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
         };
         if let Some(success) = self
             .actions
-            .dispatch(&self.resource, &event, context, None)
+            .dispatch(&self.resource, &event, ctx, None)
             .await
         {
             let reload = match self.id.clone() {
-                Some(id) if success => self.load(context.viewer(), id).await,
+                Some(id) if success => self.load(ctx.viewer(), id).await,
                 _ => Ok(()),
             };
             match reload {
                 Ok(()) => {}
-                Err(error) if error.is_retryable() => notify_error(context, &self.locale, &error),
+                Err(error) if error.is_retryable() => notify_error(ctx, &self.locale, &error),
                 Err(error) => self.fail(error),
             }
             return Ok(());
@@ -278,19 +278,19 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
                 event.target
             )));
         }
-        self.delete(context).await;
+        self.delete(ctx).await;
         Ok(())
     }
 
-    fn render(&self, context: RenderContext<'_>) -> Html {
+    fn render(&self, ctx: RenderCtx<'_>) -> Html {
         let body = match &self.error {
             Some(error) => {
                 let back = back_link(R::plural_label(), self.routes.index());
-                context.render(failure_view(error, Some(back), self.location.clone()))
+                ctx.render(failure_view(error, Some(back), self.location.clone()))
             }
-            None => context.render(R::infolist(&self.record)),
+            None => ctx.render(R::infolist(&self.record)),
         };
-        self.chrome().render(&context, body)
+        self.chrome().render(&ctx, body)
     }
 
     fn styles(&self) -> Vec<Style> {

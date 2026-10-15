@@ -10,36 +10,32 @@ struct EventNavigator {
 }
 
 impl LiveComponent for EventNavigator {
-    async fn event(
-        &mut self,
-        event: ComponentEvent,
-        context: &mut EventContext<'_>,
-    ) -> crate::LiveResult {
+    async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> crate::LiveResult {
         match event.target.as_str() {
             "go" => {
-                context.return_value("mounted-b");
-                context.dispatch("navigation:complete", [json!({"source": "a"})]);
-                context.effect(
+                ctx.return_value("mounted-b");
+                ctx.dispatch("navigation:complete", [json!({"source": "a"})]);
+                ctx.effect(
                     Effect::custom("plugin:navigation", json!({"phase": "before"})).unwrap(),
                 );
-                context.notify("success", "moving to B");
-                context.navigate("/event-b?tab=details");
+                ctx.notify("success", "moving to B");
+                ctx.navigate("/event-b?tab=details");
                 Ok(())
             }
             "invalid" => {
-                context.navigate("/event-b");
-                context.invalidate("name", "Name is required");
+                ctx.navigate("/event-b");
+                ctx.add_error("name", "Name is required");
                 Ok(())
             }
             "fail" => {
-                context.navigate("/event-b");
+                ctx.navigate("/event-b");
                 Err(crate::LiveError::conflict("navigation rejected"))
             }
             _ => Err(crate::LiveError::not_found("unknown event")),
         }
     }
 
-    fn render(&self, _context: RenderContext<'_>) -> Html {
+    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
         Html::text("Page A")
     }
 
@@ -54,7 +50,7 @@ struct MountProbe {
 }
 
 impl LiveComponent for MountProbe {
-    async fn mount(&mut self, _context: &mut MountContext<'_>) -> crate::LiveResult {
+    async fn mount(&mut self, _ctx: &mut MountCtx<'_>) -> crate::LiveResult {
         self.mounts.fetch_add(1, Ordering::AcqRel);
         Ok(())
     }
@@ -62,27 +58,23 @@ impl LiveComponent for MountProbe {
     async fn event(
         &mut self,
         _event: ComponentEvent,
-        _context: &mut EventContext<'_>,
+        _ctx: &mut EventCtx<'_>,
     ) -> crate::LiveResult {
         Ok(())
     }
 
-    fn render(&self, _context: RenderContext<'_>) -> Html {
+    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
         Html::text("Page B")
     }
 }
 
 impl LiveComponent for AssetCounter {
-    async fn event(
-        &mut self,
-        event: ComponentEvent,
-        context: &mut EventContext<'_>,
-    ) -> crate::LiveResult {
-        self.0.event(event, context).await
+    async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> crate::LiveResult {
+        self.0.event(event, ctx).await
     }
 
-    fn render(&self, context: RenderContext<'_>) -> Html {
-        self.0.render(context)
+    fn render(&self, ctx: RenderCtx<'_>) -> Html {
+        self.0.render(ctx)
     }
 
     fn styles(&self) -> Vec<crate::Style> {

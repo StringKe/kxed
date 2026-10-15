@@ -3,16 +3,16 @@ mod audit;
 mod call_failure;
 mod commands;
 mod config;
-#[cfg(feature = "fly-database")]
+#[cfg(feature = "fly-seaorm")]
 mod database;
 mod grants;
 pub(crate) mod http;
 mod proxy_notice;
 mod public_paths;
 mod record_access;
-#[cfg(feature = "fly-database")]
+#[cfg(feature = "fly-seaorm")]
 mod seaorm;
-#[cfg(feature = "fly-database")]
+#[cfg(feature = "fly-seaorm")]
 mod second_factor;
 mod session;
 #[cfg(test)]
@@ -23,11 +23,11 @@ pub use admin::{FlyAdmin, USERNAME_TAKEN_CODE};
 pub use audit::FlyRecordAudit;
 pub use call_failure::resource_error_of;
 pub use config::FlyAccountConfig;
-#[cfg(feature = "fly-database")]
+#[cfg(feature = "fly-seaorm")]
 pub use database::FlyDatabaseAccountPlugin;
-#[cfg(feature = "fly-database")]
+#[cfg(feature = "fly-seaorm")]
 pub use seaorm::FlyPanels;
-#[cfg(feature = "fly-database")]
+#[cfg(feature = "fly-seaorm")]
 pub use second_factor::FlySecondFactors;
 pub use session::FlyAccounts;
 
@@ -53,8 +53,8 @@ impl FlyAccountPlugin {
 
     /// 应用自己构造 `AccountService` 时的入口，其余与 [`FlyAccountPlugin::seaorm`] 相同：认证记录与 session 存进
     /// `SeaOrmPlugin` 连接的库，start 时建表，审计 id 列按 `audit.actor_id_type`，认证记录的 namespace 是账户所属 guard 的名字。
-    #[cfg(feature = "fly-database")]
-    #[cfg_attr(docsrs, doc(cfg(feature = "fly-database")))]
+    #[cfg(feature = "fly-seaorm")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "fly-seaorm")))]
     pub fn database(accounts: Arc<FlyAccounts>) -> FlyDatabaseAccountPlugin {
         FlyDatabaseAccountPlugin::new(Self::new(accounts), false)
     }
@@ -120,7 +120,7 @@ impl Plugin for FlyAccountPlugin {
             )));
         };
         proxy_notice::warn_if_login_source_is_undeclared(&context.app_state());
-        let livecell = context.config::<crate::LivecellSection>()?;
+        let livecell = context.config::<crate::LivecellConfig>()?;
         let csp = crate::hardening::csp_layer(&livecell)?;
         self.accounts.install(sessions, config.clone())?;
         if let Err(error) = context.provide(self.accounts.as_ref().clone()) {

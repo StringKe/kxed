@@ -2,8 +2,7 @@ use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use futures_util::{SinkExt, StreamExt};
 use kxed::plugins::livecell::{
-    ComponentEvent, EventContext, Html, LiveComponent, LiveError, LiveResult, LivecellPlugin,
-    RenderContext,
+    ComponentEvent, EventCtx, Html, LiveComponent, LiveError, LiveResult, LivecellPlugin, RenderCtx,
 };
 use kxed::App;
 use serde_json::{json, Value};
@@ -16,11 +15,7 @@ struct LargePage {
 }
 
 impl LiveComponent for LargePage {
-    async fn event(
-        &mut self,
-        event: ComponentEvent,
-        _context: &mut EventContext<'_>,
-    ) -> LiveResult {
+    async fn event(&mut self, event: ComponentEvent, _ctx: &mut EventCtx<'_>) -> LiveResult {
         if event.target != "expand" {
             return Err(LiveError::not_found("unknown event"));
         }
@@ -28,7 +23,7 @@ impl LiveComponent for LargePage {
         Ok(())
     }
 
-    fn render(&self, _context: RenderContext<'_>) -> Html {
+    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
         Html::text(&self.body)
     }
 }

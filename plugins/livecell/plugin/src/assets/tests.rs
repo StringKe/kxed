@@ -1,7 +1,7 @@
 //! `livecell.assets` 从配置到渲染出的 URL 的端到端合同。
 
 use super::install;
-use crate::config::LivecellSection;
+use crate::config::LivecellConfig;
 use kxed_core::ConfigLoader;
 use kxed_livecell::{content_hash, AssetSource, Assets, Html, Layout, MountedPage, Style};
 use serde_json::json;
@@ -37,7 +37,7 @@ impl Drop for TempDir {
     }
 }
 
-fn settings(overrides: &[(&str, &str)]) -> std::sync::Arc<LivecellSection> {
+fn settings(overrides: &[(&str, &str)]) -> std::sync::Arc<LivecellConfig> {
     let mut loader = ConfigLoader::testing();
     for (path, value) in overrides {
         loader = loader.with_override(path, json!(value)).expect("override");
@@ -45,7 +45,7 @@ fn settings(overrides: &[(&str, &str)]) -> std::sync::Arc<LivecellSection> {
     loader
         .load()
         .expect("config load")
-        .config::<LivecellSection>()
+        .config::<LivecellConfig>()
         .expect("livecell section")
 }
 
@@ -251,7 +251,7 @@ fn section_error(path: &str, value: &str) -> String {
         .expect("override")
         .load()
         .expect("config load")
-        .config::<LivecellSection>()
+        .config::<LivecellConfig>()
         .expect_err("the section is rejected")
         .to_string()
 }

@@ -12,13 +12,13 @@ const FORBIDDEN_URL_CHARS: &[char] = &['"', '\'', '<', '>', '\\', '`'];
 /// 同一个键在文件与环境变量两条来源下写法不一致。
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Deserialize)]
 #[serde(default)]
-pub struct AssetSettings {
+pub struct AssetConfig {
     local_dir: String,
     publish_dir: String,
     base_url: String,
 }
 
-impl AssetSettings {
+impl AssetConfig {
     /// 覆盖来源：进程启动时按已注册资产的 logical path 在这个目录里找同名文件，
     /// 命中就用磁盘那一份并重算 content hash。目录必须全集群一致。
     pub fn local_dir(&self) -> Option<&Path> {

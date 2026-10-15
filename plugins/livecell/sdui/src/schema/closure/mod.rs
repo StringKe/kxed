@@ -4,7 +4,7 @@ mod value;
 pub use value::{Closure, IntoClosure};
 
 use super::nested::{Collector, PathSink};
-use crate::{Locale, MessageArg, RenderContext, RenderOperation, Text, Viewer};
+use crate::{Locale, MessageArg, RenderCtx, RenderOperation, Text, Viewer};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -22,7 +22,7 @@ pub struct ClosureCtx<'a> {
     restore: bool,
     collector: Option<&'a Collector>,
     paths: Option<&'a PathSink>,
-    text: RenderContext<'a>,
+    text: RenderCtx<'a>,
 }
 
 impl<'a> ClosureCtx<'a> {
@@ -39,7 +39,7 @@ impl<'a> ClosureCtx<'a> {
             restore: false,
             collector: None,
             paths: None,
-            text: RenderContext::new("", 0),
+            text: RenderCtx::new("", 0),
         }
     }
 
@@ -56,7 +56,7 @@ impl<'a> ClosureCtx<'a> {
             restore: false,
             collector: None,
             paths: None,
-            text: RenderContext::new("", 0),
+            text: RenderCtx::new("", 0),
         }
     }
 
@@ -77,7 +77,7 @@ impl<'a> ClosureCtx<'a> {
             restore: false,
             collector: None,
             paths: None,
-            text: RenderContext::new("", 0),
+            text: RenderCtx::new("", 0),
         }
     }
 
@@ -100,7 +100,7 @@ impl<'a> ClosureCtx<'a> {
             restore,
             collector: None,
             paths: None,
-            text: RenderContext::new("", 0),
+            text: RenderCtx::new("", 0),
         }
     }
 
@@ -145,8 +145,8 @@ impl<'a> ClosureCtx<'a> {
     }
 
     /// 带上 render 的语言与目录：本上下文求值的文案按该 page 的 locale 解析。
-    pub const fn localized(mut self, context: RenderContext<'a>) -> Self {
-        self.text = context;
+    pub const fn localized(mut self, ctx: RenderCtx<'a>) -> Self {
+        self.text = ctx;
         self
     }
 
@@ -155,7 +155,7 @@ impl<'a> ClosureCtx<'a> {
         self.text.locale()
     }
 
-    /// 应用目录里的文案，规则同 `RenderContext::t`。
+    /// 应用目录里的文案，规则同 `RenderCtx::t`。
     pub fn t(&self, key: &str) -> String {
         self.text.t(key)
     }
@@ -258,17 +258,17 @@ impl<'a> ClosureCtx<'a> {
 
     /// 行与批量动作仍从页面 store 读取 modal，不能把字段值误当成记录投影。
     pub(crate) fn for_page_scope<'b>(&'b self, scope: &'b str) -> ClosureCtx<'b> {
-        let mut context = self.for_scope(scope);
-        context.schema_state = self.page_state;
-        context
+        let mut ctx = self.for_scope(scope);
+        ctx.schema_state = self.page_state;
+        ctx
     }
 
     /// 收集渲染的 HTML 会被丢弃，其中的字段不能算作页面渲染过的路径。
     pub(crate) fn collecting_into<'b>(&'b self, collector: &'b Collector) -> ClosureCtx<'b> {
-        let mut context: ClosureCtx<'b> = *self;
-        context.collector = Some(collector);
-        context.paths = None;
-        context
+        let mut ctx: ClosureCtx<'b> = *self;
+        ctx.collector = Some(collector);
+        ctx.paths = None;
+        ctx
     }
 
     pub(crate) const fn collector(&self) -> Option<&'a Collector> {
@@ -276,9 +276,9 @@ impl<'a> ClosureCtx<'a> {
     }
 
     pub(crate) fn recording_into<'b>(&'b self, paths: &'b PathSink) -> ClosureCtx<'b> {
-        let mut context: ClosureCtx<'b> = *self;
-        context.paths = Some(paths);
-        context
+        let mut ctx: ClosureCtx<'b> = *self;
+        ctx.paths = Some(paths);
+        ctx
     }
 
     pub(crate) const fn paths(&self) -> Option<&'a PathSink> {

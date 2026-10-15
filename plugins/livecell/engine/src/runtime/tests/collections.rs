@@ -12,7 +12,7 @@ impl LiveComponent for RecordForm {
     async fn event(
         &mut self,
         _event: ComponentEvent,
-        _context: &mut EventContext<'_>,
+        _ctx: &mut EventCtx<'_>,
     ) -> crate::LiveResult {
         Ok(())
     }
@@ -28,8 +28,8 @@ impl LiveComponent for RecordForm {
         })
     }
 
-    fn render(&self, context: RenderContext<'_>) -> Html {
-        let state = context.schema_state().cloned().unwrap_or(Value::Null);
+    fn render(&self, ctx: RenderCtx<'_>) -> Html {
+        let state = ctx.schema_state().cloned().unwrap_or(Value::Null);
         let labels = match state.get("labels") {
             Some(Value::Array(items)) => {
                 crate::store::rendered::show("labels");

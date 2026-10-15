@@ -10,7 +10,10 @@ use std::net::SocketAddr;
 fn budgeted_config(overrides: &[(&str, serde_json::Value)]) -> kxed::config::ConfigLoader {
     let mut all = vec![
         ("livecell.forward.enabled", serde_json::json!(true)),
-        ("livecell.forward.source_rps", serde_json::json!(1)),
+        (
+            "livecell.forward.source_requests_per_second",
+            serde_json::json!(1),
+        ),
     ];
     all.extend_from_slice(overrides);
     config_with(&all)
@@ -34,7 +37,7 @@ async fn rotating_forwarded_for_cannot_buy_extra_tokens_without_security() {
     let (token, connection, csrf, _) = mount_page(running.http).await;
     let body = event_body(&token, &connection, &csrf, 0);
 
-    // burst = 2 * source_rps：前两次消耗令牌，第三次必须 429，
+    // burst = 2 * source_requests_per_second：前两次消耗令牌，第三次必须 429，
     // 伪造的来源 header 不产生新的桶。
     let mut statuses = Vec::new();
     for index in 0..3u8 {
@@ -45,7 +48,7 @@ async fn rotating_forwarded_for_cannot_buy_extra_tokens_without_security() {
 }
 
 /// 请求自带的 page token 与 Cookie 完全由客户端决定：把它们当限流 key 等于
-/// 让攻击者轮换一个 header 就换到另一个桶，source_rps 形同虚设。
+/// 让攻击者轮换一个 header 就换到另一个桶，source_requests_per_second 形同虚设。
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn rotating_client_supplied_tokens_cannot_buy_extra_tokens() {
     let running = start_app(budgeted_config(&[]), plugin()).await;

@@ -9,8 +9,8 @@ use futures_util::{SinkExt, StreamExt};
 use kxed::config::ConfigLoader;
 use kxed::plugins::auth::{AuthPlugin, MemoryAuthStore};
 use kxed::plugins::livecell::{
-    fly::Panel, ComponentEvent, Effect, EventContext, FlyAccountPlugin, FlyAccounts, Html,
-    LiveComponent, LiveResult, LivecellPlugin, MountContext, RenderContext,
+    fly::Panel, ComponentEvent, Effect, EventCtx, FlyAccountPlugin, FlyAccounts, Html,
+    LiveComponent, LiveResult, LivecellPlugin, MountCtx, RenderCtx,
 };
 use kxed::plugins::session::SessionPlugin;
 use kxed::App;
@@ -32,18 +32,18 @@ use tokio_tungstenite::tungstenite::{client::IntoClientRequest, Message};
 struct Page(Arc<AtomicUsize>);
 
 impl LiveComponent for Page {
-    async fn mount(&mut self, context: &mut MountContext<'_>) -> LiveResult {
-        context.subscribe("public:account-test");
+    async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
+        ctx.subscribe("public:account-test");
         Ok(())
     }
 
-    async fn event(&mut self, _: ComponentEvent, context: &mut EventContext<'_>) -> LiveResult {
+    async fn event(&mut self, _: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
         let count = self.0.fetch_add(1, Ordering::SeqCst) + 1;
-        context.return_value(count);
+        ctx.return_value(count);
         Ok(())
     }
 
-    fn render(&self, _: RenderContext<'_>) -> Html {
+    fn render(&self, _: RenderCtx<'_>) -> Html {
         Html::text("Protected page")
     }
 }

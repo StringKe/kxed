@@ -92,23 +92,18 @@ async fn retire(
 mod tests {
     use super::*;
     use crate::{
-        ComponentEvent, EventContext, Html, LiveComponent, LiveResult, MountError, RenderContext,
-        Viewer,
+        ComponentEvent, EventCtx, Html, LiveComponent, LiveResult, MountError, RenderCtx, Viewer,
     };
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     struct LifecycleComponent(Arc<AtomicUsize>);
 
     impl LiveComponent for LifecycleComponent {
-        async fn event(
-            &mut self,
-            _event: ComponentEvent,
-            _context: &mut EventContext<'_>,
-        ) -> LiveResult {
+        async fn event(&mut self, _event: ComponentEvent, _ctx: &mut EventCtx<'_>) -> LiveResult {
             Ok(())
         }
 
-        fn render(&self, _context: RenderContext<'_>) -> Html {
+        fn render(&self, _ctx: RenderCtx<'_>) -> Html {
             Html::text("page")
         }
 
@@ -149,15 +144,11 @@ mod tests {
     struct StuckComponent;
 
     impl LiveComponent for StuckComponent {
-        async fn event(
-            &mut self,
-            _event: ComponentEvent,
-            _context: &mut EventContext<'_>,
-        ) -> LiveResult {
+        async fn event(&mut self, _event: ComponentEvent, _ctx: &mut EventCtx<'_>) -> LiveResult {
             Ok(())
         }
 
-        fn render(&self, _context: RenderContext<'_>) -> Html {
+        fn render(&self, _ctx: RenderCtx<'_>) -> Html {
             Html::text("stuck")
         }
 
@@ -207,15 +198,11 @@ mod tests {
     struct FailingDropComponent;
 
     impl LiveComponent for FailingDropComponent {
-        async fn event(
-            &mut self,
-            _event: ComponentEvent,
-            _context: &mut EventContext<'_>,
-        ) -> LiveResult {
+        async fn event(&mut self, _event: ComponentEvent, _ctx: &mut EventCtx<'_>) -> LiveResult {
             Ok(())
         }
 
-        fn render(&self, _context: RenderContext<'_>) -> Html {
+        fn render(&self, _ctx: RenderCtx<'_>) -> Html {
             Html::text("failing")
         }
 

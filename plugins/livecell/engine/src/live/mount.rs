@@ -12,7 +12,7 @@ pub enum MountReason {
     Remount,
 }
 
-pub struct MountContext<'a> {
+pub struct MountCtx<'a> {
     path: String,
     route_pattern: Arc<str>,
     params: BTreeMap<String, String>,
@@ -23,7 +23,7 @@ pub struct MountContext<'a> {
     locale: crate::Locale,
 }
 
-impl<'a> MountContext<'a> {
+impl<'a> MountCtx<'a> {
     pub(crate) fn new(
         path: &str,
         route_pattern: Arc<str>,

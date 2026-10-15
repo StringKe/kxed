@@ -57,7 +57,7 @@ Fly 自己产生的 `ResourceError`（`ResourceAccess::require` 的权限拒绝�
 
 `account::AccountService` 定义用户名、密码、可选 TOTP、个人资料、密码修改、租户选择与账户权限。接口独立于 HTTP 和数据库模型。实现方可以连接既有账户 service，也可以直接用 `seaorm` feature 的参考实现 `SeaOrmAccountService`（见[参考实现 SeaOrmAccountService](#参考实现-seaormaccountservice)）。框架不推断成员关系，也不提供默认账户或密码。Fly 账户页不含密码重置、邮箱验证与邮件 MFA，应用自行实现的方式见 [Auth](AUTH.md#不提供的能力)；用户忘记密码时由运维用 `fly user password` 重置，开户、成员与 TOTP 迁入同样走命令，见[账户运维命令](#账户运维命令)。
 
-`kxed-plugin-livecell` 的 `fly` feature 提供 `FlyAccounts` 和 `FlyAccountPlugin`。应用用 `FlyAccountPlugin::seaorm(base, home)` 一个入口接好登录、二次验证、租户切换、数据库 session 与成员角色授权（`kxed-plugin-livecell` 的 `fly-database` feature，facade 的 `livecell-fly-seaorm` 已带上；facade 的 `seaorm-*` 驱动 feature 同时打开认证与 session 存储的同名驱动）。`base` 为站内账户路由前缀，`home` 为登录后的站内路径，可以包含一个完整 `{tenant}` 路径段：
+`kxed-plugin-livecell` 的 `fly` feature 提供 `FlyAccounts` 和 `FlyAccountPlugin`。应用用 `FlyAccountPlugin::seaorm(base, home)` 一个入口接好登录、二次验证、租户切换、数据库 session 与成员角色授权（`kxed-plugin-livecell` 的 `fly-seaorm` feature，facade 的 `livecell-fly-seaorm` 已带上；facade 的 `seaorm-*` 驱动 feature 同时打开认证与 session 存储的同名驱动）。`base` 为站内账户路由前缀，`home` 为登录后的站内路径，可以包含一个完整 `{tenant}` 路径段：
 
 <!-- 不编译：main 里的接线片段，完整可运行的版本是 examples/fly-tenant/src/main.rs -->
 ```rust,ignore
@@ -195,7 +195,7 @@ service 必须承担以下持久化与并发合同：
 
 应用业务表里按账户 id 记下的数据不在删除范围内。业务表经外键（`REFERENCES fly_users (id)`，缺省 `RESTRICT`）引用这个账户时，`delete_user` 返回 `Referenced`，账户、成员关系与认证记录都不动，`FlyAdmin` 与 `fly user delete` 报 409 `account_referenced`（命令以 1 退出），与 auth `with_accounts()` 的删除同码；先删掉或改掉引用行再删账户。
 
-要与业务行的删除一起提交时用 `SeaOrmAccountService::delete_user_within(&txn, user)`，事务与 Task 的 `.within` 同一写法，用 `ctx.db()?.begin_write().await?` 开；handler 里经管理面调同名方法，它与 `delete_user` 在同一个句柄上，错误已转成 `AppErr`：`ctx.require_state::<FlyAccounts>()?.require_admin()?.delete_user_within(&txn, user).await?`。这个方法只在 facade 的 `livecell-fly-seaorm`（plugin 的 `fly-database`）下编译，`seaorm`、`database` 与 `new` 三个入口都能这样取；账户 service 不是 `SeaOrmAccountService` 是应用接线错误，返回 500 `fly_account_service_mismatch`，与 core 的 `state_not_registered` 同类。
+要与业务行的删除一起提交时用 `SeaOrmAccountService::delete_user_within(&txn, user)`，事务与 Task 的 `.within` 同一写法，用 `ctx.db()?.begin_write().await?` 开；handler 里经管理面调同名方法，它与 `delete_user` 在同一个句柄上，错误已转成 `AppErr`：`ctx.require_state::<FlyAccounts>()?.require_admin()?.delete_user_within(&txn, user).await?`。这个方法只在 facade 的 `livecell-fly-seaorm`（plugin 的 `fly-seaorm`）下编译，`seaorm`、`database` 与 `new` 三个入口都能这样取；账户 service 不是 `SeaOrmAccountService` 是应用接线错误，返回 500 `fly_account_service_mismatch`，与 core 的 `state_not_registered` 同类。
 
 事务开在账户表以外的库上时返回 `WrongDatabase`、什么都不删，映射为 500 `account_transaction_wrong_database`；按 `fly_users` 表的[库身份](GLOSSARY.md#db-identity)判定，比法同 auth。TiDB 没有可查的集群标识，两个 TiDB 集群上的同名库无法区分，由部署保证业务事务与账户表连着同一个集群；经代理按连接分发到多台 MySQL 时随机被拒，要固定连到同一台主库。PostgreSQL 的连接角色被收回 `pg_control_system()` 的执行权限时取身份的查询报错，不按别的库拒绝：`SeaOrmAccountService::new` 返回 `Unavailable`，运行期 `delete_user_within` 同样返回 `Unavailable`，修法见 [排查表](guide/troubleshooting.md)。回滚时账户也不删；它不撤销认证记录，提交后会话在下一次校验时失效。
 
@@ -474,7 +474,7 @@ PostgreSQL、MySQL 与 TiDB 的 `attach` 和 `create` 对父记录使用写锁�
 
 表单里的 `FileUpload` 字段值由浏览器写回，其中的 token 可以被替换成任何形状合法的字符串。用 `ObjectStoreUploads` 存附件的 Resource 要在字段上挂 `verify_token(uploads.verifier())`，字段在渲染与提交校验时把 page 的可信 viewer 交给它；service 读文件或签下载 URL 时把同一个可信 viewer 传给 `get` 与 `signed_url`；token 的 MAC 绑定上传者的租户，别的租户的 token 在两处都验不过，合同见 [Livecell 多进程与部署](LIVECELL.md#8-多进程与部署)。
 
-租户路由使用路径段，例如 `.page("/t/{tenant}/orders", ..)` 加 `MountContext::param("tenant")`。路径里的租户标识与 viewer 的租户必须比对后才能使用。`TenantSwitcher` 只提供切换界面，不建立数据权限。
+租户路由使用路径段，例如 `.page("/t/{tenant}/orders", ..)` 加 `MountCtx::param("tenant")`。路径里的租户标识与 viewer 的租户必须比对后才能使用。`TenantSwitcher` 只提供切换界面，不建立数据权限。
 
 `MountReason::Initial` 只标识一次页面首次挂载，不能保证业务副作用全局唯一。需要跨页面、重试或进程重建保持唯一的操作，由 service 使用持久幂等键约束。页面重挂不授予新的记录权限。
 

@@ -23,9 +23,8 @@ mod tests {
     use kxed_core::plugin::{Plugin, PluginResult};
     use kxed_core::testing::PluginHarness;
     use kxed_livecell::{
-        ClientKind, ClientMessage, ComponentCall, ComponentEvent, EventContext, Html,
-        LiveComponent, LiveResult, LivecellLimits, MountedPage, RenderContext, Viewer,
-        PROTOCOL_VERSION,
+        ClientKind, ClientMessage, ComponentCall, ComponentEvent, EventCtx, Html, LiveComponent,
+        LiveResult, LivecellLimits, MountedPage, RenderCtx, Viewer, PROTOCOL_VERSION,
     };
     use std::sync::{Arc, Mutex};
     use tokio::time::Instant;
@@ -35,15 +34,11 @@ mod tests {
     struct StuckDrop;
 
     impl LiveComponent for StuckDrop {
-        async fn event(
-            &mut self,
-            _event: ComponentEvent,
-            _context: &mut EventContext<'_>,
-        ) -> LiveResult {
+        async fn event(&mut self, _event: ComponentEvent, _ctx: &mut EventCtx<'_>) -> LiveResult {
             Ok(())
         }
 
-        fn render(&self, _context: RenderContext<'_>) -> Html {
+        fn render(&self, _ctx: RenderCtx<'_>) -> Html {
             Html::text("stuck")
         }
 
@@ -120,16 +115,12 @@ mod tests {
     struct StuckEvent(Arc<tokio::sync::Notify>);
 
     impl LiveComponent for StuckEvent {
-        async fn event(
-            &mut self,
-            _event: ComponentEvent,
-            _context: &mut EventContext<'_>,
-        ) -> LiveResult {
+        async fn event(&mut self, _event: ComponentEvent, _ctx: &mut EventCtx<'_>) -> LiveResult {
             self.0.notify_one();
             std::future::pending().await
         }
 
-        fn render(&self, _context: RenderContext<'_>) -> Html {
+        fn render(&self, _ctx: RenderCtx<'_>) -> Html {
             Html::text("stuck")
         }
     }

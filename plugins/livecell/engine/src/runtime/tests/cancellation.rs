@@ -32,7 +32,7 @@ impl Probe {
 }
 
 impl LiveComponent for Probe {
-    async fn mount(&mut self, _context: &mut MountContext<'_>) -> crate::LiveResult {
+    async fn mount(&mut self, _ctx: &mut MountCtx<'_>) -> crate::LiveResult {
         self.mounts.fetch_add(1, Ordering::SeqCst);
         if self.stall == Stall::Mount {
             std::future::pending::<()>().await;
@@ -43,7 +43,7 @@ impl LiveComponent for Probe {
     async fn event(
         &mut self,
         _event: ComponentEvent,
-        _context: &mut EventContext<'_>,
+        _ctx: &mut EventCtx<'_>,
     ) -> crate::LiveResult {
         if self.stall == Stall::EventAndDrop {
             std::future::pending::<()>().await;
@@ -51,7 +51,7 @@ impl LiveComponent for Probe {
         Ok(())
     }
 
-    fn render(&self, _context: RenderContext<'_>) -> Html {
+    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
         Html::text("probe")
     }
 
@@ -71,7 +71,7 @@ fn register(runtime: &LivecellRuntime, path: &str, probe: &Probe) {
 
 #[tokio::test]
 async fn a_navigation_mount_past_the_deadline_is_judged_by_the_mount_itself() {
-    let runtime = LivecellRuntime::try_new(LivecellLimits {
+    let runtime = LivecellRuntime::with_limits(LivecellLimits {
         command_timeout: Duration::from_millis(50),
         ..LivecellLimits::default()
     })
@@ -115,7 +115,7 @@ async fn a_navigation_mount_past_the_deadline_is_judged_by_the_mount_itself() {
 
 #[tokio::test]
 async fn a_navigation_whose_old_drop_outlives_the_deadline_still_returns_the_new_page() {
-    let runtime = LivecellRuntime::try_new(LivecellLimits {
+    let runtime = LivecellRuntime::with_limits(LivecellLimits {
         command_timeout: Duration::from_millis(200),
         ..LivecellLimits::default()
     })
@@ -168,7 +168,7 @@ async fn a_navigation_whose_old_drop_outlives_the_deadline_still_returns_the_new
 #[tokio::test]
 async fn a_command_past_its_deadline_hands_a_stalled_drop_to_the_retiring_queue() {
     let limit = Duration::from_millis(100);
-    let runtime = LivecellRuntime::try_new(LivecellLimits {
+    let runtime = LivecellRuntime::with_limits(LivecellLimits {
         command_timeout: limit,
         drop_timeout: Duration::from_secs(5),
         ..LivecellLimits::default()

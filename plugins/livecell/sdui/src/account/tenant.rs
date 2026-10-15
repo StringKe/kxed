@@ -1,6 +1,6 @@
 //! 租户切换器：列出 viewer 可访问的租户，当前租户高亮，切换是一次普通导航。
 //! 租户只走路径段，不走子域名：kxed 的 HTTP 层没有 host 路由，
-//! 形态是 `.page("/t/{tenant}/orders", ..)` 加 `MountContext::param("tenant")`。
+//! 形态是 `.page("/t/{tenant}/orders", ..)` 加 `MountCtx::param("tenant")`。
 
 use crate::account::assets::account_assets;
 use crate::actions::{action_chrome_builders, ActionChrome, ActionGroupAlignment};

@@ -12,11 +12,7 @@ struct Fragile {
 }
 
 impl LiveComponent for Fragile {
-    async fn event(
-        &mut self,
-        event: ComponentEvent,
-        _context: &mut EventContext<'_>,
-    ) -> crate::LiveResult {
+    async fn event(&mut self, event: ComponentEvent, _ctx: &mut EventCtx<'_>) -> crate::LiveResult {
         if event.target.starts_with("field:") {
             return Ok(());
         }
@@ -30,7 +26,7 @@ impl LiveComponent for Fragile {
         }
     }
 
-    fn render(&self, _context: RenderContext<'_>) -> Html {
+    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
         assert!(
             !self.render_panics.load(Ordering::SeqCst),
             "component render panicked"

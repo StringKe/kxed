@@ -5,7 +5,7 @@ use super::duration::NotificationDuration;
 use super::payload::{encode, NotificationPayload};
 use crate::actions::Action;
 use crate::schema::Color;
-use kxed_livecell::{EventContext, Html, LivecellRuntime, NotificationRecord, RuntimeError};
+use kxed_livecell::{EventCtx, Html, LivecellRuntime, NotificationRecord, RuntimeError};
 
 /// 内置 level。level 原样写进 `data-level`，主题据它取边色，产品也可以用 `level` 声明自己的取值。
 pub const LEVEL_INFO: &str = "info";
@@ -150,8 +150,8 @@ impl Notification {
     }
 
     /// 在事件处理里投递。runtime 随本次响应把通知推给会话下全部在线页面。
-    pub fn send(&self, context: &mut EventContext<'_>) {
-        context.notify(self.level.clone(), self.message());
+    pub fn send(&self, ctx: &mut EventCtx<'_>) {
+        ctx.notify(self.level.clone(), self.message());
     }
 
     /// 在事件之外投递到本进程持有的会话，例如 Task 完成后推给某个会话；会话不在本进程时回

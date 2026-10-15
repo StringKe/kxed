@@ -1,23 +1,23 @@
 mod audit;
-#[cfg(feature = "fly-database")]
+#[cfg(feature = "fly-seaorm")]
 mod commands;
-#[cfg(feature = "fly-database")]
+#[cfg(feature = "fly-seaorm")]
 mod database;
-#[cfg(feature = "fly-database")]
+#[cfg(feature = "fly-seaorm")]
 mod database_lifecycle;
 mod failures;
 mod flows;
 mod guards;
 mod lifecycle;
-#[cfg(feature = "fly-database")]
+#[cfg(feature = "fly-seaorm")]
 mod member_commands;
 mod panel_access;
-#[cfg(feature = "fly-database")]
+#[cfg(feature = "fly-seaorm")]
 mod prompted_commands;
 mod public_paths;
 mod remember;
 mod revocation;
-#[cfg(feature = "fly-database")]
+#[cfg(feature = "fly-seaorm")]
 mod seaorm;
 mod service;
 mod source;

@@ -15,35 +15,35 @@ const DERIVED_PURPOSE: &str = "livecell upload token";
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct ObjectStoreUploadSettings {
+pub struct ObjectStoreUploadConfig {
     /// 对象 key 的前缀段，上传落在 `<prefix>/<page>/<uuid>-<name>`。
     pub prefix: String,
     /// 单次存储请求的上限，超时按存储暂不可用回 503。
     #[serde(with = "humantime_serde")]
     pub timeout: Duration,
-    /// 签发上传 token 的 secret，base64 解码后至少 32 字节。不写时从 `app.key` 派生并随 `app.previous_keys` 轮换；
-    /// 写了就只用它，轮换前的旧值写进 `previous_token_keys_base64`。
-    pub token_key_base64: Option<SecretString>,
-    /// 只用于校验旧 token 的 `token_key_base64`。
+    /// 签发上传 token 的 secret，按 `app.key` 的写法解码后至少 32 字节。不写时从 `app.key` 派生并随
+    /// `app.previous_keys` 轮换；写了就只用它，轮换前的旧值写进 `previous_token_keys`。
+    pub token_key: Option<SecretString>,
+    /// 只用于校验旧 token 的 `token_key`。
     #[serde(default)]
-    pub previous_token_keys_base64: Vec<SecretString>,
+    pub previous_token_keys: Vec<SecretString>,
 }
 
 kxed_core::config_section!(
-    ObjectStoreUploadSettings,
+    ObjectStoreUploadConfig,
     plugins = [crate::LivecellPlugin],
-    cluster_consistent = ["prefix", "token_key_base64", "previous_token_keys_base64"],
-    secret_keys = ["token_key_base64", "previous_token_keys_base64"]
+    cluster_consistent = ["prefix", "token_key", "previous_token_keys"],
+    secret_keys = ["token_key", "previous_token_keys"]
 );
 
-impl ConfigSection for ObjectStoreUploadSettings {
+impl ConfigSection for ObjectStoreUploadConfig {
     const NAMESPACE: &'static str = "livecell.uploads";
 
     fn defaults() -> Value {
         json!({
             "prefix": "uploads",
             "timeout": "10s",
-            "previous_token_keys_base64": []
+            "previous_token_keys": []
         })
     }
 
@@ -53,15 +53,11 @@ impl ConfigSection for ObjectStoreUploadSettings {
                 "prefix must be a non-empty object path without `.` or `..` segments",
             ));
         }
-        for secret in self
-            .token_key_base64
-            .iter()
-            .chain(&self.previous_token_keys_base64)
-        {
+        for secret in self.token_key.iter().chain(&self.previous_token_keys) {
             explicit_key(secret)?;
         }
-        if self.token_key_base64.is_none() && !self.previous_token_keys_base64.is_empty() {
-            return Err(invalid("previous_token_keys_base64 requires token_key_base64; keys derived from app.key rotate with app.previous_keys"));
+        if self.token_key.is_none() && !self.previous_token_keys.is_empty() {
+            return Err(invalid("previous_token_keys requires token_key; keys derived from app.key rotate with app.previous_keys"));
         }
         ConfigError::ensure_duration_range(
             Self::NAMESPACE,
@@ -73,13 +69,13 @@ impl ConfigSection for ObjectStoreUploadSettings {
     }
 }
 
-impl ObjectStoreUploadSettings {
-    /// 预检与 start 共用：显式 `token_key_base64` 优先，否则从 `app.key` 派生；第一把签发，轮换前的只校验。
+impl ObjectStoreUploadConfig {
+    /// 预检与 start 共用：显式 `token_key` 优先，否则从 `app.key` 派生；第一把签发，轮换前的只校验。
     /// 两者都没有时两处给出同一条不含密钥内容的错误。
-    pub fn token_key(&self, app: &AppConfig) -> Result<UploadTokenKey, ConfigError> {
-        let keys: Vec<UploadTokenKey> = match &self.token_key_base64 {
+    pub fn signing_key(&self, app: &AppConfig) -> Result<UploadTokenKey, ConfigError> {
+        let keys: Vec<UploadTokenKey> = match &self.token_key {
             Some(explicit) => std::iter::once(explicit)
-                .chain(&self.previous_token_keys_base64)
+                .chain(&self.previous_token_keys)
                 .map(explicit_key)
                 .collect::<Result<_, _>>()?,
             None => app
@@ -92,22 +88,26 @@ impl ObjectStoreUploadSettings {
                 .collect(),
         };
         let mut keys = keys.into_iter();
-        let current = keys.next().ok_or_else(|| invalid("LivecellPlugin::object_store_uploads needs a key to sign upload tokens: set app.key (KXED__APP__KEY, the token key is derived from it) or livecell.uploads.token_key_base64 (KXED__LIVECELL__UPLOADS__TOKEN_KEY_BASE64)"))?;
+        let current = keys.next().ok_or_else(|| invalid("LivecellPlugin::object_store_uploads needs a key to sign upload tokens: set app.key (KXED__APP__KEY, the token key is derived from it) or livecell.uploads.token_key (KXED__LIVECELL__UPLOADS__TOKEN_KEY)"))?;
         Ok(keys.fold(current, |key, previous| key.with_previous(&previous)))
     }
 }
 
+/// 与 `AppKey::from_base64` 同一写法：标准 base64，可带 `base64:` 前缀，空白忽略。
 fn explicit_key(secret: &SecretString) -> Result<UploadTokenKey, ConfigError> {
+    let text = secret.expose_secret().trim();
+    let text = text.strip_prefix("base64:").unwrap_or(text);
+    let compact: String = text.split_ascii_whitespace().collect();
     STANDARD
-        .decode(secret.expose_secret())
+        .decode(compact)
         .ok()
         .and_then(|secret| UploadTokenKey::from_secret(&secret))
-        .ok_or_else(|| invalid("token_key_base64 and previous_token_keys_base64 must be valid base64 for at least 32 bytes"))
+        .ok_or_else(|| invalid("token_key and previous_token_keys must be standard base64 (optionally prefixed with base64:) for at least 32 bytes"))
 }
 
 fn invalid(message: &str) -> ConfigError {
     ConfigError::Section {
-        namespace: ObjectStoreUploadSettings::NAMESPACE,
+        namespace: ObjectStoreUploadConfig::NAMESPACE,
         message: message.to_string(),
     }
 }

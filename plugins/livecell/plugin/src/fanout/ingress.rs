@@ -1,5 +1,5 @@
 //! 入站 Relay 的受管泵：帧从 tell 入口进有界队列，泵在 TaskGroup 里以
-//! max_inflight 为并发上限消费，进程 shutdown 能把它一并收走。
+//! max_in_flight 为并发上限消费，进程 shutdown 能把它一并收走。
 
 use super::admit::{admit_relay, admit_source, Refusal};
 use super::{seq_key, target_label, RELAY_INGRESS};
@@ -18,7 +18,7 @@ pub(crate) fn spawn_relay_ingress(ctx: &PluginRun, forward: Arc<LivecellForward>
     let Some(mut receiver) = forward.take_relay_rx() else {
         return Ok(());
     };
-    let limit = forward.max_inflight();
+    let limit = forward.max_in_flight();
     let stop = ctx.stop_token();
     let order = Arc::new(tokio::sync::Mutex::new(()));
     ctx.spawn("livecell-relay-ingress", async move {

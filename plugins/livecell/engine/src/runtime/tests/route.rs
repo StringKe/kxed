@@ -17,13 +17,13 @@ struct ProbePage {
 }
 
 impl LiveComponent for ProbePage {
-    async fn mount(&mut self, context: &mut MountContext<'_>) -> crate::LiveResult {
+    async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> crate::LiveResult {
         *self.snapshot.lock().unwrap() = Some(MountSnapshot {
             label: self.label,
-            path: context.path().to_string(),
-            pattern: context.route_pattern().to_string(),
-            params: context.params().clone(),
-            query: context.query().map(str::to_string),
+            path: ctx.path().to_string(),
+            pattern: ctx.route_pattern().to_string(),
+            params: ctx.params().clone(),
+            query: ctx.query().map(str::to_string),
         });
         Ok(())
     }
@@ -31,12 +31,12 @@ impl LiveComponent for ProbePage {
     async fn event(
         &mut self,
         _event: ComponentEvent,
-        _context: &mut EventContext<'_>,
+        _ctx: &mut EventCtx<'_>,
     ) -> crate::LiveResult {
         Ok(())
     }
 
-    fn render(&self, _context: RenderContext<'_>) -> Html {
+    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
         Html::text(self.label)
     }
 }

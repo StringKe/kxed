@@ -8,11 +8,7 @@ struct Pickers {
 }
 
 impl LiveComponent for Pickers {
-    async fn event(
-        &mut self,
-        event: ComponentEvent,
-        _context: &mut EventContext<'_>,
-    ) -> LiveResult {
+    async fn event(&mut self, event: ComponentEvent, _ctx: &mut EventCtx<'_>) -> LiveResult {
         match (&event.target[..], &event.operation) {
             ("field:region:active", ComponentOperation::Update { value }) => {
                 if let Some(parent) = value.get(0).and_then(Value::as_str) {
@@ -24,17 +20,17 @@ impl LiveComponent for Pickers {
         }
     }
 
-    fn render(&self, context: RenderContext<'_>) -> Html {
+    fn render(&self, ctx: RenderCtx<'_>) -> Html {
         let loaded = self.loaded.clone();
         Html::fragment([
-            context.render(Cascader::make("region").options_with(move |_| {
+            ctx.render(Cascader::make("region").options_with(move |_| {
                 let mut shanghai = CascaderOption::new("sh", "Shanghai").lazy();
                 if loaded.iter().any(|parent| parent == "sh") {
                     shanghai = shanghai.children([CascaderOption::new("pd", "Pudong")]);
                 }
                 vec![shanghai]
             })),
-            context.render(Transfer::make("members").items([
+            ctx.render(Transfer::make("members").items([
                 TransferItem::new("1", "Alice"),
                 TransferItem::new("2", "Bob"),
             ])),

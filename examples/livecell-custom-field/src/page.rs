@@ -3,8 +3,8 @@
 use crate::rating::Rating;
 use kxed::plugins::livecell::sdui::elements::{HtmlH1, HtmlP, HtmlSection, ToHtml};
 use kxed::plugins::livecell::sdui::{
-    ComponentEvent, EventContext, Html, LiveComponent, LiveError, LiveResult, RenderContext,
-    Schema, SchemaRender, Section, TextInput,
+    ComponentEvent, EventCtx, Html, LiveComponent, LiveError, LiveResult, RenderCtx, Schema,
+    SchemaRender, Section, TextInput,
 };
 
 #[derive(Default)]
@@ -14,7 +14,7 @@ pub struct Feedback {
 }
 
 impl LiveComponent for Feedback {
-    async fn event(&mut self, event: ComponentEvent, context: &mut EventContext<'_>) -> LiveResult {
+    async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
         let value = event.payload["value"]
             .as_str()
             .unwrap_or_default()
@@ -23,7 +23,7 @@ impl LiveComponent for Feedback {
             "field:rating" => {
                 self.rating = value;
                 if self.rating.is_empty() {
-                    context.invalidate("rating", "Rating is required");
+                    ctx.add_error("rating", "Rating is required");
                 }
             }
             "field:summary" => self.summary = value,
@@ -32,10 +32,10 @@ impl LiveComponent for Feedback {
         Ok(())
     }
 
-    fn render(&self, context: RenderContext<'_>) -> Html {
+    fn render(&self, ctx: RenderCtx<'_>) -> Html {
         HtmlSection::new()
             .child(HtmlH1::new().child(Html::text("Custom field")))
-            .child(context.render(self.form()))
+            .child(ctx.render(self.form()))
             .child(
                 HtmlP::new()
                     .data("selected-rating", &self.rating)

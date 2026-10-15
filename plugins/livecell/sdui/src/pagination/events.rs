@@ -2,7 +2,7 @@
 //! 直接写页码是 `field:$pagination.<名>.per_page|page` 更新。名字不完全相同一律 Ignored。
 
 use super::{PaginationState, KEY_PAGE, KEY_PER_PAGE, PAGINATION_FIELD_ROOT};
-use crate::{ComponentEvent, ComponentOperation, EventContext};
+use crate::{ComponentEvent, ComponentOperation, EventCtx};
 use serde_json::Value;
 
 /// 一条事件对这个分页组件的意义。
@@ -55,25 +55,21 @@ impl PaginationState {
 
     /// 组件 `event` 的入口：应用事件，把钳制后的页码与条数写回 store；打开 URL 同步时
     /// 页码或条数一变就导航到新地址，数据在新地址的 mount 里按 `read_location` 取。
-    pub fn handle(
-        &mut self,
-        event: &ComponentEvent,
-        context: &mut EventContext<'_>,
-    ) -> PaginationEvent {
+    pub fn handle(&mut self, event: &ComponentEvent, ctx: &mut EventCtx<'_>) -> PaginationEvent {
         let outcome = self.apply(event);
         if outcome.is_applied() {
-            self.sync(context);
+            self.sync(ctx);
         }
         if outcome.is_changed() && self.url {
-            context.navigate(self.current_url());
+            ctx.navigate(self.current_url());
         }
         outcome
     }
 
     /// 把当前页码与条数写回 store。浏览器写进来的原始值因此被规范后的值覆盖。
-    pub fn sync(&self, context: &mut EventContext<'_>) {
-        context.write_field(self.field_path(KEY_PAGE), Value::from(self.page));
-        context.write_field(self.field_path(KEY_PER_PAGE), Value::from(self.per_page));
+    pub fn sync(&self, ctx: &mut EventCtx<'_>) {
+        ctx.write_field(self.field_path(KEY_PAGE), Value::from(self.page));
+        ctx.write_field(self.field_path(KEY_PER_PAGE), Value::from(self.per_page));
     }
 
     fn parse(&self, event: &ComponentEvent) -> Option<Request> {

@@ -1,8 +1,8 @@
-//! 上传 token 的签名密钥：缺省从 `app.key` 派生并随 `app.previous_keys` 轮换，显式 `token_key_base64`
+//! 上传 token 的签名密钥：缺省从 `app.key` 派生并随 `app.previous_keys` 轮换，显式 `token_key`
 //! 自带旧 key 列表；缺密钥时预检与 build 给出同一结论。
 
 use super::{anonymous, request, request_by, token_key};
-use crate::object_upload::{ObjectStoreUploadSettings, ObjectStoreUploads};
+use crate::object_upload::{ObjectStoreUploadConfig, ObjectStoreUploads};
 use crate::LivecellPlugin;
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
@@ -55,7 +55,7 @@ async fn the_plugin_switch_installs_a_shared_handler_over_the_object_store_plugi
     let mut running = PluginHarness::new()
         .config_override("livecell.uploads.prefix", "media")
         .config_override("livecell.uploads.timeout", "2s")
-        .config_override("livecell.uploads.token_key_base64", TOKEN_KEY)
+        .config_override("livecell.uploads.token_key", TOKEN_KEY)
         .config_override("app.key", secret(1, 64))
         .plugin(in_memory_stores())
         .plugin(livecell)
@@ -68,7 +68,7 @@ async fn the_plugin_switch_installs_a_shared_handler_over_the_object_store_plugi
     assert!(file.token.starts_with("media/"), "{}", file.token);
     assert!(
         token_key(b'k').open(&file.token, &anonymous()).is_some(),
-        "an explicit token_key_base64 wins over app.key"
+        "an explicit token_key wins over app.key"
     );
     assert_eq!(uploads.timeout, Duration::from_secs(2));
     running.shutdown().await.unwrap();
@@ -114,7 +114,7 @@ async fn tokens_derived_from_app_key_survive_a_rotation_until_the_old_key_is_rem
 #[tokio::test]
 async fn object_store_uploads_fail_startup_without_the_object_store_plugin() {
     let error = PluginHarness::new()
-        .config_override("livecell.uploads.token_key_base64", TOKEN_KEY)
+        .config_override("livecell.uploads.token_key", TOKEN_KEY)
         .plugin(LivecellPlugin::new().object_store_uploads())
         .boot()
         .await
@@ -130,7 +130,7 @@ async fn object_store_uploads_fail_startup_without_the_object_store_plugin() {
 async fn an_invalid_prefix_fails_the_build() {
     let error = PluginHarness::new()
         .config_override("livecell.uploads.prefix", "../escape")
-        .config_override("livecell.uploads.token_key_base64", TOKEN_KEY)
+        .config_override("livecell.uploads.token_key", TOKEN_KEY)
         .plugin(in_memory_stores())
         .plugin(LivecellPlugin::new().object_store_uploads())
         .boot()
@@ -140,7 +140,7 @@ async fn an_invalid_prefix_fails_the_build() {
     assert!(error.to_string().contains("prefix"), "{error}");
 }
 
-/// 既没有 `app.key` 也没有 `token_key_base64` 时，`config check` 预检与 build 要给出同一个结论。
+/// 既没有 `app.key` 也没有 `token_key` 时，`config check` 预检与 build 要给出同一个结论。
 #[tokio::test]
 async fn a_missing_signing_key_fails_the_config_check_and_the_build_alike() {
     let probe = ProcessLocalProbe::new(ConfigLoader::testing().load().unwrap(), Vec::new());
@@ -150,7 +150,7 @@ async fn a_missing_signing_key_fails_the_config_check_and_the_build_alike() {
         .expect_err("the config check rejects uploads without a signing key")
         .to_string();
     assert!(checked.contains("app.key"), "{checked}");
-    assert!(checked.contains("token_key_base64"), "{checked}");
+    assert!(checked.contains("token_key"), "{checked}");
     let error = PluginHarness::new()
         .plugin(in_memory_stores())
         .plugin(LivecellPlugin::new().object_store_uploads())
@@ -165,9 +165,9 @@ async fn a_missing_signing_key_fails_the_config_check_and_the_build_alike() {
 fn settings(
     defaults: &[(&str, Value)],
     overrides: &[(&str, Value)],
-) -> Result<Arc<ObjectStoreUploadSettings>, ConfigError> {
+) -> Result<Arc<ObjectStoreUploadConfig>, ConfigError> {
     let mut loader = ConfigLoader::testing()
-        .with_default("livecell.uploads.token_key_base64", json!(TOKEN_KEY))
+        .with_default("livecell.uploads.token_key", json!(TOKEN_KEY))
         .unwrap();
     for (path, value) in defaults {
         loader = loader.with_default(path, value.clone()).unwrap();
@@ -175,7 +175,7 @@ fn settings(
     for (path, value) in overrides {
         loader = loader.with_override(path, value.clone()).unwrap();
     }
-    loader.load().unwrap().config::<ObjectStoreUploadSettings>()
+    loader.load().unwrap().config::<ObjectStoreUploadConfig>()
 }
 
 fn no_app_key() -> Arc<AppConfig> {
@@ -217,7 +217,7 @@ fn upload_settings_follow_source_precedence_and_fail_closed() {
 fn the_token_key_is_validated_without_echoing_it() {
     let configured = settings(&[], &[]).unwrap();
     let issued = configured
-        .token_key(&no_app_key())
+        .signing_key(&no_app_key())
         .unwrap()
         .sign("uploads/p/x", &anonymous());
     assert!(token_key(b'k').open(&issued, &anonymous()).is_some());
@@ -225,14 +225,25 @@ fn the_token_key_is_validated_without_echoing_it() {
     let short = "c2hvcnQtYnV0LXNlY3JldA==";
     for key in [short, "not base64!", ""] {
         for (path, value) in [
-            ("livecell.uploads.token_key_base64", json!(key)),
-            ("livecell.uploads.previous_token_keys_base64", json!([key])),
+            ("livecell.uploads.token_key", json!(key)),
+            ("livecell.uploads.previous_token_keys", json!([key])),
         ] {
             let error = settings(&[], &[(path, value)]).unwrap_err().to_string();
-            assert!(error.contains("token_key_base64"), "{error}");
+            assert!(error.contains("token_key"), "{error}");
             assert!(key.is_empty() || !error.contains(key), "{error}");
         }
     }
+}
+
+#[test]
+fn the_token_key_accepts_the_app_key_spelling() {
+    let prefixed = format!(" base64:{}\n{} ", &TOKEN_KEY[..20], &TOKEN_KEY[20..]);
+    let key = settings(&[], &[("livecell.uploads.token_key", json!(prefixed))])
+        .unwrap()
+        .signing_key(&no_app_key())
+        .unwrap();
+    let issued = key.sign("uploads/p/x", &anonymous());
+    assert!(token_key(b'k').open(&issued, &anonymous()).is_some());
 }
 
 #[test]
@@ -240,15 +251,12 @@ fn explicit_keys_keep_their_own_previous_keys() {
     let rotated = settings(
         &[],
         &[
-            ("livecell.uploads.token_key_base64", json!(secret(b'n', 32))),
-            (
-                "livecell.uploads.previous_token_keys_base64",
-                json!([TOKEN_KEY]),
-            ),
+            ("livecell.uploads.token_key", json!(secret(b'n', 32))),
+            ("livecell.uploads.previous_token_keys", json!([TOKEN_KEY])),
         ],
     )
     .unwrap()
-    .token_key(&no_app_key())
+    .signing_key(&no_app_key())
     .unwrap();
     let old = token_key(b'k').sign("uploads/p/x", &anonymous());
     assert_eq!(rotated.open(&old, &anonymous()), Some("uploads/p/x"));
@@ -256,16 +264,13 @@ fn explicit_keys_keep_their_own_previous_keys() {
     assert!(token_key(b'n').open(&fresh, &anonymous()).is_some());
     assert!(token_key(b'k').open(&fresh, &anonymous()).is_none());
     let orphan = ConfigLoader::testing()
-        .with_override(
-            "livecell.uploads.previous_token_keys_base64",
-            vec![TOKEN_KEY],
-        )
+        .with_override("livecell.uploads.previous_token_keys", vec![TOKEN_KEY])
         .unwrap()
         .load()
         .unwrap()
-        .config::<ObjectStoreUploadSettings>()
+        .config::<ObjectStoreUploadConfig>()
         .expect_err("previous keys without an explicit key are rejected")
         .to_string();
-    assert!(orphan.contains("previous_token_keys_base64"), "{orphan}");
+    assert!(orphan.contains("previous_token_keys"), "{orphan}");
     assert!(!orphan.contains(TOKEN_KEY), "{orphan}");
 }

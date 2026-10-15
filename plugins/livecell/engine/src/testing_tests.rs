@@ -1,6 +1,6 @@
 use crate::{
-    ComponentEvent, ComponentOperation, Effect, EventContext, Html, LiveComponent, LiveError,
-    LiveResult, LivecellRuntime, MountContext, MountError, RenderContext, Viewer,
+    ComponentEvent, ComponentOperation, Effect, EventCtx, Html, LiveComponent, LiveError,
+    LiveResult, LivecellRuntime, MountCtx, MountError, RenderCtx, Viewer,
 };
 use serde_json::json;
 
@@ -11,20 +11,20 @@ struct Counter {
 }
 
 impl LiveComponent for Counter {
-    async fn mount(&mut self, _context: &mut MountContext<'_>) -> LiveResult {
+    async fn mount(&mut self, _ctx: &mut MountCtx<'_>) -> LiveResult {
         self.name = "nobody".to_owned();
         Ok(())
     }
 
-    async fn event(&mut self, event: ComponentEvent, context: &mut EventContext<'_>) -> LiveResult {
+    async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
         match (event.target.as_str(), event.operation) {
             ("name", ComponentOperation::Update { value }) => {
                 self.name = value.as_str().unwrap_or_default().to_owned();
             }
             ("increment", ComponentOperation::Call { .. }) => self.count += 1,
             ("finish", ComponentOperation::Call { .. }) => {
-                context.dispatch("finished", [json!(self.count)]);
-                context.effect(Effect::Redirect {
+                ctx.dispatch("finished", [json!(self.count)]);
+                ctx.effect(Effect::Redirect {
                     url: "/done".to_owned(),
                 });
             }
@@ -33,7 +33,7 @@ impl LiveComponent for Counter {
         Ok(())
     }
 
-    fn render(&self, _context: RenderContext<'_>) -> Html {
+    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
         Html::dangerously_from_raw(format!("<p>{} counted {}</p>", self.name, self.count))
     }
 }

@@ -1,10 +1,9 @@
 use super::{navigation, Factory, Shared};
 use kxed_livecell_sdui::elements::{HtmlDiv, ToHtml};
 use kxed_livecell_sdui::{
-    Breadcrumb, ComponentBox, ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent,
-    LiveError, LiveResult, LiveResultExt, Locale, MountContext, Navigation, PanelLayout,
-    QueryContext, RenderContext, ResolvedNavigation, ResultView, SchemaRender, Script, Style,
-    TopicMessage, Viewer,
+    Breadcrumb, ComponentBox, ComponentEvent, ComponentFuture, EventCtx, Html, LiveComponent,
+    LiveError, LiveResult, LiveResultExt, Locale, MountCtx, Navigation, PanelLayout, QueryCtx,
+    RenderCtx, ResolvedNavigation, ResultView, SchemaRender, Script, Style, TopicMessage, Viewer,
 };
 use serde_json::Value;
 use std::future::Future;
@@ -90,30 +89,30 @@ impl PanelPage {
 }
 
 impl LiveComponent for PanelPage {
-    async fn mount(&mut self, context: &mut MountContext<'_>) -> LiveResult {
-        self.path = context.path().to_string();
-        self.locale = context.locale().clone();
+    async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
+        self.path = ctx.path().to_string();
+        self.locale = ctx.locale().clone();
         self.tenant = self
             .shared
             .tenant_parameter
             .as_ref()
-            .and_then(|name| context.param(name))
+            .and_then(|name| ctx.param(name))
             .map(str::to_string);
-        if !self.tenant_matches(context.viewer()) {
+        if !self.tenant_matches(ctx.viewer()) {
             return Err(self.denied());
         }
-        self.entries = navigation::bind(&self.shared, context);
+        self.entries = navigation::bind(&self.shared, ctx);
         // 权限查询失败是账户存储或业务依赖的暂时故障，不是页面缺陷：host 据此回可重试的 503。
         let Some(resolved) =
-            navigation::authorize(&self.shared, &self.entries, context.viewer(), &self.path)
+            navigation::authorize(&self.shared, &self.entries, ctx.viewer(), &self.path)
                 .await
                 .or_unavailable()?
         else {
             return Err(self.denied());
         };
         self.navigation = resolved;
-        let inner = self.inner.insert((self.factory)(context)?);
-        if let Err(error) = inner.mount(context).await {
+        let inner = self.inner.insert((self.factory)(ctx)?);
+        if let Err(error) = inner.mount(ctx).await {
             self.clear().await?;
             return Err(error);
         }
@@ -132,31 +131,31 @@ impl LiveComponent for PanelPage {
         self.inner.as_ref().and_then(|inner| inner.subheading())
     }
 
-    async fn event(&mut self, event: ComponentEvent, context: &mut EventContext<'_>) -> LiveResult {
+    async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
         // 权限查询失败只拒绝本次事件并保留内层页面，明确拒绝才清空。
-        let Some(resolved) = self.resolve(context.viewer()).await? else {
+        let Some(resolved) = self.resolve(ctx.viewer()).await? else {
             self.clear().await?;
-            context.render_page();
+            ctx.render_page();
             return Ok(());
         };
         self.navigation = resolved;
         match &mut self.inner {
-            Some(inner) => inner.event(event, context).await,
+            Some(inner) => inner.event(event, ctx).await,
             None => Ok(()),
         }
     }
 
     /// 明确拒绝时清空内层并返回 forbidden，runtime 据此摘除本页，不再向它推送渲染。
-    async fn info(&mut self, message: &TopicMessage, context: &mut EventContext<'_>) -> LiveResult {
-        let Some(resolved) = self.resolve(context.viewer()).await? else {
+    async fn info(&mut self, message: &TopicMessage, ctx: &mut EventCtx<'_>) -> LiveResult {
+        let Some(resolved) = self.resolve(ctx.viewer()).await? else {
             self.clear().await?;
             return Err(self.denied());
         };
         self.navigation = resolved;
         match &mut self.inner {
-            Some(inner) => inner.info(message, context).await,
+            Some(inner) => inner.info(message, ctx).await,
             None => {
-                context.skip_render();
+                ctx.skip_render();
                 Ok(())
             }
         }
@@ -184,10 +183,10 @@ impl LiveComponent for PanelPage {
     fn query<'a>(
         &'a self,
         event: ComponentEvent,
-        context: &'a mut QueryContext<'_>,
+        ctx: &'a mut QueryCtx<'_>,
     ) -> impl Future<Output = LiveResult> + Send {
         let future: ComponentFuture<'a> = match &self.inner {
-            Some(inner) => inner.query(event, context),
+            Some(inner) => inner.query(event, ctx),
             None => {
                 let denied = self.denied();
                 Box::pin(async move { Err(denied) })
@@ -196,10 +195,10 @@ impl LiveComponent for PanelPage {
         future
     }
 
-    fn render(&self, context: RenderContext<'_>) -> Html {
+    fn render(&self, ctx: RenderCtx<'_>) -> Html {
         let content = self.inner.as_ref().map_or_else(
-            || context.render(ResultView::forbidden().subtitle(crate::i18n::msg(ACCESS_DENIED))),
-            |inner| inner.render(context),
+            || ctx.render(ResultView::forbidden().subtitle(crate::i18n::msg(ACCESS_DENIED))),
+            |inner| inner.render(ctx),
         );
         let mut breadcrumb = Breadcrumb::from_navigation(&self.navigation);
         if let Some(current) = self.nested_heading() {
@@ -213,12 +212,12 @@ impl LiveComponent for PanelPage {
         if breadcrumb.len() > 1 {
             layout = layout.breadcrumb(breadcrumb);
         }
-        if let (Some(tools), Some(viewer)) = (&self.shared.tools, context.viewer()) {
+        if let (Some(tools), Some(viewer)) = (&self.shared.tools, ctx.viewer()) {
             layout = layout.topbar_end(tools(viewer));
         }
         HtmlDiv::new()
             .class("kxed-fly")
-            .child(context.render(layout))
+            .child(ctx.render(layout))
             .to_html()
     }
 

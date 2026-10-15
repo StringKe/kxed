@@ -17,7 +17,7 @@ fn a_service_without_admin_operations_is_a_wiring_error() {
     assert!(cause.contains("no admin operations"), "{cause}");
 }
 
-#[cfg(feature = "fly-database")]
+#[cfg(feature = "fly-seaorm")]
 mod elsewhere {
     use crate::FlyAccounts;
     use kxed_core::StatusCode;

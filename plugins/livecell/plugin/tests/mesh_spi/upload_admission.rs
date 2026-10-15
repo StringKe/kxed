@@ -50,7 +50,7 @@ async fn uploads_parked_in_a_slow_handler_leave_command_admission_free() {
     let runtime = livecell.runtime();
     let mut running = PluginHarness::new()
         .state(ScriptedMesh::clustered().installed())
-        .config_override("livecell.forward.max_inflight", json!(2))
+        .config_override("livecell.forward.max_in_flight", json!(2))
         .plugin(livecell)
         .boot_http(axum::Router::new(), None)
         .await

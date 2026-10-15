@@ -256,7 +256,7 @@ impl LivecellRuntime {
         let mut collections = Default::default();
         let rendered = super::render_page(
             &state.component,
-            crate::RenderContext::new(&mounted.page, 0),
+            crate::RenderCtx::new(&mounted.page, 0),
             viewer,
             RenderOperation::Mount,
             &state.field_store,

@@ -10,9 +10,9 @@ struct InspectEdit(crate::EditPage<Notes>);
 impl kxed_livecell_sdui::LiveComponent for InspectEdit {
     async fn mount(
         &mut self,
-        context: &mut kxed_livecell_sdui::MountContext<'_>,
+        ctx: &mut kxed_livecell_sdui::MountCtx<'_>,
     ) -> kxed_livecell_sdui::LiveResult {
-        self.0.mount(context).await?;
+        self.0.mount(ctx).await?;
         assert_eq!(self.0.schema_state(), json!({}));
         assert!(self.0.record().is_null());
         Ok(())
@@ -21,13 +21,13 @@ impl kxed_livecell_sdui::LiveComponent for InspectEdit {
     async fn event(
         &mut self,
         event: kxed_livecell_sdui::ComponentEvent,
-        context: &mut kxed_livecell_sdui::EventContext<'_>,
+        ctx: &mut kxed_livecell_sdui::EventCtx<'_>,
     ) -> kxed_livecell_sdui::LiveResult {
-        self.0.event(event, context).await
+        self.0.event(event, ctx).await
     }
 
-    fn render(&self, context: kxed_livecell_sdui::RenderContext<'_>) -> kxed_livecell_sdui::Html {
-        self.0.render(context)
+    fn render(&self, ctx: kxed_livecell_sdui::RenderCtx<'_>) -> kxed_livecell_sdui::Html {
+        self.0.render(ctx)
     }
 }
 

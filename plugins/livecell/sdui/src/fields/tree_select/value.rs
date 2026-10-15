@@ -4,7 +4,7 @@
 use super::TreeSelect;
 use crate::schema::{ClosureCtx, Rule};
 use crate::tree::{value_ids, TreeEvent, TreeIndex, TreeState, ValueBinding};
-use crate::{ComponentEvent, EventContext, RenderOperation};
+use crate::{ComponentEvent, EventCtx, RenderOperation};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -68,19 +68,19 @@ impl TreeSelect {
         &self,
         state: &mut TreeState,
         event: &ComponentEvent,
-        context: &mut EventContext<'_>,
+        ctx: &mut EventCtx<'_>,
     ) -> TreeEvent {
         let (path, editable) = {
             let errors = BTreeMap::new();
-            let viewer = context.viewer().clone();
-            let ctx = ClosureCtx::for_render(
+            let viewer = ctx.viewer().clone();
+            let closure = ClosureCtx::for_render(
                 &errors,
-                context.field_store(),
+                ctx.field_store(),
                 &viewer,
                 RenderOperation::Event,
                 false,
             );
-            let prepared = self.field.prepare(&ctx);
+            let prepared = self.field.prepare(&closure);
             let field_ctx = prepared.ctx();
             let editable = self.field.visible.get(&field_ctx)
                 && !self.field.disabled.get(&field_ctx)
@@ -96,10 +96,10 @@ impl TreeSelect {
         }
         if !editable {
             if event.target == format!("field:{}", binding.path) {
-                state.write_back(context, Some(&binding));
+                state.write_back(ctx, Some(&binding));
             }
             return TreeEvent::Unchanged;
         }
-        state.handle_bound(event, context, Some(&binding)).await
+        state.handle_bound(event, ctx, Some(&binding)).await
     }
 }

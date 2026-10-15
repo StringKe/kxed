@@ -6,8 +6,7 @@ use kxed::axum::routing::get;
 use kxed::config::ConfigLoader;
 use kxed::plugins::livecell::elements::{HtmlButton, HtmlDiv, HtmlSpan, ToHtml};
 use kxed::plugins::livecell::{
-    ComponentEvent, EventContext, Html, LiveComponent, LiveError, LiveResult, LivecellPlugin,
-    RenderContext,
+    ComponentEvent, EventCtx, Html, LiveComponent, LiveError, LiveResult, LivecellPlugin, RenderCtx,
 };
 use kxed::App;
 use std::net::SocketAddr;
@@ -21,11 +20,7 @@ struct Counter {
 }
 
 impl LiveComponent for Counter {
-    async fn event(
-        &mut self,
-        event: ComponentEvent,
-        _context: &mut EventContext<'_>,
-    ) -> LiveResult {
+    async fn event(&mut self, event: ComponentEvent, _ctx: &mut EventCtx<'_>) -> LiveResult {
         if event.target != "increment" {
             return Err(LiveError::not_found(format!(
                 "unknown event {}",
@@ -36,7 +31,7 @@ impl LiveComponent for Counter {
         Ok(())
     }
 
-    fn render(&self, _context: RenderContext<'_>) -> Html {
+    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
         HtmlDiv::new()
             .child(
                 HtmlSpan::new()

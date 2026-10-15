@@ -4,8 +4,8 @@ use axum::http::{header, Request, StatusCode};
 use axum::Router;
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_livecell::{
-    ComponentEvent, EventContext, Html, LiveComponent, LiveError, LivecellLimits, LivecellRuntime,
-    RenderContext, UploadHandler, UploadedFile, PROTOCOL_VERSION,
+    ComponentEvent, EventCtx, Html, LiveComponent, LiveError, LivecellLimits, LivecellRuntime,
+    RenderCtx, UploadHandler, UploadedFile, PROTOCOL_VERSION,
 };
 use serde_json::json;
 use std::sync::{Arc, Mutex};
@@ -19,12 +19,12 @@ impl LiveComponent for Plain {
     async fn event(
         &mut self,
         _event: ComponentEvent,
-        _context: &mut EventContext<'_>,
+        _ctx: &mut EventCtx<'_>,
     ) -> kxed_livecell::LiveResult {
         Ok(())
     }
 
-    fn render(&self, _: RenderContext<'_>) -> Html {
+    fn render(&self, _: RenderCtx<'_>) -> Html {
         Html::text("plain")
     }
 }

@@ -2,7 +2,7 @@
 
 use super::super::forward::{Admission, AdmissionGate, AdmissionRejected, LivecellForward};
 use super::retry_after;
-use crate::ForwardSettings;
+use crate::ForwardConfig;
 use axum::extract::ConnectInfo;
 use axum::http::{Extensions, StatusCode};
 use kxed_core::{source_prefix, ClientIp};
@@ -43,18 +43,18 @@ pub(crate) async fn admit_command(
     }
 }
 
-/// forward 关闭时首屏 mount 与重挂的来源准入：参数沿用 `forward.max_inflight` 与 `forward.source_rps`。
+/// forward 关闭时首屏 mount 与重挂的来源准入：参数沿用 `forward.max_in_flight` 与 `forward.source_requests_per_second`。
 /// 没有它，不带 cookie 的 GET 与重挂 POST 不限速地各占一个 page 名额。
 pub(crate) struct LocalGate {
     gate: Arc<AdmissionGate>,
 }
 
 impl LocalGate {
-    pub(crate) fn new(settings: &ForwardSettings) -> Self {
+    pub(crate) fn new(settings: &ForwardConfig) -> Self {
         Self {
             gate: Arc::new(AdmissionGate::new(
-                settings.max_inflight,
-                settings.source_rps,
+                settings.max_in_flight,
+                settings.source_requests_per_second,
             )),
         }
     }

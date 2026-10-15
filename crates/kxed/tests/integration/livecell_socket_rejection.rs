@@ -4,7 +4,7 @@ use super::support::{event, http, ws_send, Mounted};
 use futures_util::StreamExt;
 use kxed::app::Running;
 use kxed::plugins::livecell::{
-    ComponentEvent, EventContext, Html, LiveComponent, LiveResult, LivecellPlugin, RenderContext,
+    ComponentEvent, EventCtx, Html, LiveComponent, LiveResult, LivecellPlugin, RenderCtx,
 };
 use kxed::App;
 use serde_json::{json, Value};
@@ -15,15 +15,11 @@ type Socket =
 struct Start;
 
 impl LiveComponent for Start {
-    async fn event(
-        &mut self,
-        _event: ComponentEvent,
-        _context: &mut EventContext<'_>,
-    ) -> LiveResult {
+    async fn event(&mut self, _event: ComponentEvent, _ctx: &mut EventCtx<'_>) -> LiveResult {
         Ok(())
     }
 
-    fn render(&self, _context: RenderContext<'_>) -> Html {
+    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
         Html::text("start")
     }
 }

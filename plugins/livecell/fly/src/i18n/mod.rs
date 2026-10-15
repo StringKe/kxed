@@ -5,7 +5,7 @@
 mod tests;
 
 use kxed_livecell_sdui::i18n::{Builtin, CatalogBuilder};
-use kxed_livecell_sdui::{Closure, I18nError, Locale, MessageArg, RenderContext, Text};
+use kxed_livecell_sdui::{Closure, I18nError, Locale, MessageArg, RenderCtx, Text};
 use std::sync::OnceLock;
 
 pub const EN_FTL: &str = include_str!("en.ftl");
@@ -40,29 +40,21 @@ pub(crate) fn msg_with(
 }
 
 /// render 期的文案，规则见 `Builtin::resolve`。
-pub(crate) fn render_text(
-    context: &RenderContext<'_>,
-    key: &str,
-    args: &[(&str, MessageArg)],
-) -> String {
-    builtin().resolve(context, key, args)
+pub(crate) fn render_text(ctx: &RenderCtx<'_>, key: &str, args: &[(&str, MessageArg)]) -> String {
+    builtin().resolve(ctx, key, args)
 }
 
 /// mount 记下的 locale 下的文案：通知与页头在 render 之外生成，只认内置目录，
 /// 内置目录不覆盖的语言回到英文。
 pub(crate) fn text(locale: &Locale, key: &str, args: &[(&str, MessageArg)]) -> String {
-    render_text(
-        &RenderContext::new("", 0).with_locale(locale, None),
-        key,
-        args,
-    )
+    render_text(&RenderCtx::new("", 0).with_locale(locale, None), key, args)
 }
 
 /// 页面上可由应用覆盖的标签：`Text::Plain` 原样输出，`Text::Message` 按 Fly 内置目录与页面目录解析。
-pub(crate) fn label(context: &RenderContext<'_>, label: &Text) -> String {
+pub(crate) fn label(ctx: &RenderCtx<'_>, label: &Text) -> String {
     match label {
         Text::Plain(text) => text.to_string(),
-        Text::Message(key) => render_text(context, key, &[]),
+        Text::Message(key) => render_text(ctx, key, &[]),
     }
 }
 

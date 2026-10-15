@@ -15,7 +15,7 @@ async fn local_first_screens_are_rate_limited_per_source_with_forward_on() {
     let runtime = livecell.runtime();
     let mut running = PluginHarness::new()
         .state(ScriptedMesh::clustered().installed())
-        .config_override("livecell.forward.source_rps", json!(1))
+        .config_override("livecell.forward.source_requests_per_second", json!(1))
         .plugin(livecell)
         .boot_http(axum::Router::new(), None)
         .await
@@ -44,7 +44,7 @@ async fn local_first_screens_are_rate_limited_per_source_with_forward_on() {
         statuses.push(response.status());
         retry_after = response.headers().get(header::RETRY_AFTER).cloned();
     }
-    // burst = 2 × source_rps：第三个本机首屏在 mount 之前被拒，不占 page 名额。
+    // burst = 2 × source_requests_per_second：第三个本机首屏在 mount 之前被拒，不占 page 名额。
     assert_eq!(
         statuses,
         [

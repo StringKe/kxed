@@ -6,8 +6,7 @@ use std::sync::{Arc, Mutex};
 
 #[cfg(test)]
 use crate::{
-    ClientMessage, ComponentEvent, Effect, EventContext, Html, MountContext, RenderContext,
-    PROTOCOL_VERSION,
+    ClientMessage, ComponentEvent, Effect, EventCtx, Html, MountCtx, RenderCtx, PROTOCOL_VERSION,
 };
 
 mod authorize;
@@ -58,7 +57,7 @@ pub use remount::Remounted;
 use routes::RouteRegistry;
 use session::SessionState;
 pub use session::{ConnectOutcome, ConnectedPage, SessionPush};
-pub use stats::LivecellStats;
+pub use stats::LivecellMetricsSnapshot;
 pub use upload::{UploadCredentials, UploadReservation, UploadTokenKey};
 
 type ComponentFactory = Arc<dyn Fn() -> ComponentBox + Send + Sync>;
@@ -126,14 +125,14 @@ struct PageState {
     locale: crate::Locale,
     topics: Vec<String>,
     component: ComponentBox,
-    /// 组件处理事件时经 `EventContext::field_store` 共享同一份 store。
+    /// 组件处理事件时经 `EventCtx::field_store` 共享同一份 store。
     field_store: std::sync::Arc<serde_json::Value>,
     /// `field_store` 当前的序列化字节数，写入前据此判定 `max_field_store_bytes`。
     store_bytes: usize,
     /// 跨渲染累积的敏感字段路径：只用本次渲染收集到的标记，未渲染分支的明文会回到快照里。
     sensitive: BTreeSet<String>,
     /// 最近一次渲染登记的集合：写入前据此在 `field_store` 里建立数组，组件经
-    /// `EventContext::fields` 据此得到页面展示的取值。
+    /// `EventCtx::fields` 据此得到页面展示的取值。
     collections: std::sync::Arc<crate::store::rendered::RenderedCollections>,
     /// 键是 event_id。
     processed: replay::ReplayRing<String, ProcessedOutcome>,

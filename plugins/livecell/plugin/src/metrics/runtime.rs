@@ -1,7 +1,7 @@
 //! engine 容量与运行指标：page、session、全局回放环字节、满载拒绝、session 推送落后、待释放组件与上传结局。
 
 use super::{header, seconds};
-use kxed_livecell::{LivecellRuntime, LivecellStats};
+use kxed_livecell::{LivecellMetricsSnapshot, LivecellRuntime};
 use std::fmt::Write as _;
 
 /// runtime 未注册时按零值渲染，N=1 与未启用 Livecell 的进程同样保有这组时间序列。
@@ -27,7 +27,7 @@ pub fn runtime_metrics(runtime: Option<&LivecellRuntime>) -> String {
     out
 }
 
-fn render(stats: &LivecellStats) -> String {
+fn render(stats: &LivecellMetricsSnapshot) -> String {
     let mut out = String::new();
     gauge(
         &mut out,

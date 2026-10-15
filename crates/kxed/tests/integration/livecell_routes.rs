@@ -1,6 +1,5 @@
 use kxed::plugins::livecell::{
-    ComponentEvent, EventContext, Html, LiveComponent, LiveResult, LivecellPlugin, MountContext,
-    RenderContext,
+    ComponentEvent, EventCtx, Html, LiveComponent, LiveResult, LivecellPlugin, MountCtx, RenderCtx,
 };
 use kxed::App;
 use std::net::SocketAddr;
@@ -21,28 +20,24 @@ impl RoutePage {
 }
 
 impl LiveComponent for RoutePage {
-    async fn mount(&mut self, context: &mut MountContext<'_>) -> LiveResult {
+    async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
         self.state = format!(
             "label={};path={};pattern={};id={};tail={};query={}",
             self.label,
-            context.path(),
-            context.route_pattern(),
-            context.param("id").unwrap_or(""),
-            context.param("tail").unwrap_or(""),
-            context.query().unwrap_or("")
+            ctx.path(),
+            ctx.route_pattern(),
+            ctx.param("id").unwrap_or(""),
+            ctx.param("tail").unwrap_or(""),
+            ctx.query().unwrap_or("")
         );
         Ok(())
     }
 
-    async fn event(
-        &mut self,
-        _event: ComponentEvent,
-        _context: &mut EventContext<'_>,
-    ) -> LiveResult {
+    async fn event(&mut self, _event: ComponentEvent, _ctx: &mut EventCtx<'_>) -> LiveResult {
         Ok(())
     }
 
-    fn render(&self, _context: RenderContext<'_>) -> Html {
+    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
         Html::text(&self.state)
     }
 }

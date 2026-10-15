@@ -92,12 +92,12 @@ impl kxed_livecell::LiveComponent for Blank {
     async fn event(
         &mut self,
         _event: kxed_livecell::ComponentEvent,
-        _context: &mut kxed_livecell::EventContext<'_>,
+        _ctx: &mut kxed_livecell::EventCtx<'_>,
     ) -> kxed_livecell::LiveResult {
         Ok(())
     }
 
-    fn render(&self, _context: kxed_livecell::RenderContext<'_>) -> kxed_livecell::Html {
+    fn render(&self, _ctx: kxed_livecell::RenderCtx<'_>) -> kxed_livecell::Html {
         kxed_livecell::Html::text("blank")
     }
 }

@@ -5,7 +5,7 @@ use std::sync::atomic::AtomicBool;
 
 #[tokio::test]
 async fn one_page_cannot_hold_more_tickets_than_its_own_cap() {
-    let runtime = LivecellRuntime::try_new(LivecellLimits {
+    let runtime = LivecellRuntime::with_limits(LivecellLimits {
         max_pending_uploads_per_page: 2,
         ..LivecellLimits::default()
     })

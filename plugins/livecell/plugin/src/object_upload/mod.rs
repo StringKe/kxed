@@ -6,7 +6,7 @@ mod config;
 #[cfg(test)]
 mod tests;
 
-pub use config::ObjectStoreUploadSettings;
+pub use config::ObjectStoreUploadConfig;
 
 use bytes::Bytes;
 use kxed_core::crypto::AppConfig;
@@ -47,15 +47,15 @@ impl std::fmt::Debug for ObjectStoreUploads {
 
 /// 预检与 build 共用：只读 `livecell.uploads` 与 `app`，漏配或没有可用密钥时预检也要失败，不等到连接存储。
 pub(crate) fn check(probe: &ProcessLocalProbe) -> PluginResult {
-    let settings = probe.config::<ObjectStoreUploadSettings>()?;
-    settings.token_key(&*probe.config::<AppConfig>()?)?;
+    let settings = probe.config::<ObjectStoreUploadConfig>()?;
+    settings.signing_key(&*probe.config::<AppConfig>()?)?;
     Ok(())
 }
 
 /// `ObjectStoreClient` 由 `ObjectStorePlugin` 在 start 时提供，声明的 capability 依赖保证它先 start。
 pub(crate) fn install(ctx: &PluginRun, runtime: &kxed_livecell::LivecellRuntime) -> PluginResult {
-    let settings = ctx.config::<ObjectStoreUploadSettings>()?;
-    let key = settings.token_key(&*ctx.config::<AppConfig>()?)?;
+    let settings = ctx.config::<ObjectStoreUploadConfig>()?;
+    let key = settings.signing_key(&*ctx.config::<AppConfig>()?)?;
     let stores = ctx.require_state::<kxed_plugin_object_store::ObjectStoreClient>()?;
     let mut uploads = ObjectStoreUploads::new(stores.store().clone(), &settings.prefix, key)?
         .with_timeout(settings.timeout);

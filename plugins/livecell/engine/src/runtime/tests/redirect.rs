@@ -7,20 +7,16 @@ use std::sync::Arc;
 struct RedirectPage(Arc<AtomicU64>);
 
 impl LiveComponent for RedirectPage {
-    async fn event(
-        &mut self,
-        event: ComponentEvent,
-        context: &mut EventContext<'_>,
-    ) -> crate::LiveResult {
+    async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> crate::LiveResult {
         if event.target != "save" {
             return Err(crate::LiveError::not_found("unknown event"));
         }
         self.0.fetch_add(1, Ordering::AcqRel);
-        context.redirect("/done");
+        ctx.redirect("/done");
         Ok(())
     }
 
-    fn render(&self, _context: RenderContext<'_>) -> Html {
+    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
         Html::text("form")
     }
 }

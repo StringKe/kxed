@@ -7,7 +7,7 @@ struct MountProbe {
 }
 
 impl LiveComponent for MountProbe {
-    async fn mount(&mut self, _context: &mut MountContext<'_>) -> crate::LiveResult {
+    async fn mount(&mut self, _ctx: &mut MountCtx<'_>) -> crate::LiveResult {
         self.mounts.fetch_add(1, Ordering::AcqRel);
         Ok(())
     }
@@ -15,12 +15,12 @@ impl LiveComponent for MountProbe {
     async fn event(
         &mut self,
         _event: ComponentEvent,
-        _context: &mut EventContext<'_>,
+        _ctx: &mut EventCtx<'_>,
     ) -> crate::LiveResult {
         Ok(())
     }
 
-    fn render(&self, _context: RenderContext<'_>) -> Html {
+    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
         Html::text("probe")
     }
 }

@@ -6,20 +6,20 @@ use crate::resource::access::authorize;
 use crate::resource::feedback::notify_error;
 use crate::resource::{ResourceContract, ResourceOperation, ACTION_DELETE};
 use kxed_livecell_sdui::{
-    cell_text, ComponentEvent, ComponentOperation, EventContext, LiveError, LiveResult,
+    cell_text, ComponentEvent, ComponentOperation, EventCtx, LiveError, LiveResult,
 };
 use serde_json::Value;
 
 impl<R: ResourceContract> ListPage<R> {
     /// 删除一条记录，成功后重新取数。id 解析不出来时按未知事件报错，
     /// 因为那说明按钮参数与 `key_field` 已经对不上了。
-    async fn delete(&mut self, params: &[Value], context: &mut EventContext<'_>) -> bool {
+    async fn delete(&mut self, params: &[Value], ctx: &mut EventCtx<'_>) -> bool {
         let raw = params.first().map(|value| cell_text(Some(value)));
         let Some(id) = raw.and_then(|raw| raw.parse::<R::Id>().ok()) else {
             return false;
         };
         if !self.row_delete {
-            context.notify(
+            ctx.notify(
                 "warning",
                 i18n::text(&self.locale, "fly-operation-denied", &[]),
             );
@@ -27,13 +27,13 @@ impl<R: ResourceContract> ListPage<R> {
         }
         let outcome = match authorize(
             self.resource.as_ref(),
-            context.viewer(),
+            ctx.viewer(),
             Some(&id),
             ResourceOperation::Delete,
         )
         .await
         {
-            Ok(_) => self.resource.delete(context.viewer(), &id).await,
+            Ok(_) => self.resource.delete(ctx.viewer(), &id).await,
             Err(error) => Err(error),
         };
         match outcome {
@@ -44,9 +44,9 @@ impl<R: ResourceContract> ListPage<R> {
                     "fly-deleted",
                     &[("resource", R::label().into())],
                 );
-                context.notify("success", deleted);
+                ctx.notify("success", deleted);
             }
-            Err(error) => notify_error(context, &self.locale, &error),
+            Err(error) => notify_error(ctx, &self.locale, &error),
         }
         true
     }
@@ -54,15 +54,15 @@ impl<R: ResourceContract> ListPage<R> {
     pub(super) async fn action(
         &mut self,
         event: &ComponentEvent,
-        context: &mut EventContext<'_>,
+        ctx: &mut EventCtx<'_>,
     ) -> LiveResult {
-        let selection = self.table.selection(context.field_store());
+        let selection = self.table.selection(ctx.field_store());
         if let Some(success) = self
             .actions
             .dispatch(
                 self.resource.as_ref(),
                 event,
-                context,
+                ctx,
                 Some(selection.as_slice()),
             )
             .await
@@ -75,7 +75,7 @@ impl<R: ResourceContract> ListPage<R> {
         }
         match &event.operation {
             ComponentOperation::Call { params, .. }
-                if event.target == ACTION_DELETE && self.delete(params, context).await =>
+                if event.target == ACTION_DELETE && self.delete(params, ctx).await =>
             {
                 Ok(())
             }

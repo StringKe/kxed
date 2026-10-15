@@ -34,8 +34,8 @@ pub use i18n::{
 };
 pub use live::{
     install_viewer_profile_source, ComponentBox, ComponentEvent, ComponentFuture,
-    ComponentOperation, EventContext, LiveComponent, LiveError, LiveErrorKind, LiveResult,
-    LiveResultExt, MountContext, MountReason, PageChrome, QueryContext, TopicAuthorizer, Viewer,
+    ComponentOperation, EventCtx, LiveComponent, LiveError, LiveErrorKind, LiveResult,
+    LiveResultExt, MountCtx, MountReason, PageChrome, QueryCtx, TopicAuthorizer, Viewer,
     ViewerProfile, ViewerProfileSource, ViewerTenant,
 };
 #[doc(hidden)]
@@ -61,10 +61,10 @@ pub use protocol::{
     MAX_BROWSER_URL_BYTES, MAX_BROWSER_WIRE_FIELD_BYTES, MAX_CLIENT_MESSAGE_BYTES, MAX_FIELD_INDEX,
     MAX_FIELD_PATH_GROWTH, MAX_FIELD_PATH_SEGMENTS, MAX_REMOUNT_TARGET_BYTES, PROTOCOL_VERSION,
 };
-pub use render::{RenderContext, RenderOperation};
+pub use render::{RenderCtx, RenderOperation};
 pub use runtime::{
     AuthorizeReason, ClusterRelay, ConnectOutcome, ConnectedPage, EffectDelivery, EncodedResponse,
-    LivecellLimits, LivecellRuntime, LivecellStats, MountError, MountedPage,
+    LivecellLimits, LivecellMetricsSnapshot, LivecellRuntime, MountError, MountedPage,
     NavigationAuthorizeRequest, NavigationAuthorizer, NavigationDecision, RelayFrame, RelayTarget,
     Remounted, RuntimeError, SessionPush, TopicMessage, UploadCredentials, UploadReservation,
     UploadTokenKey, MAX_TOPIC_MESSAGE_BYTES,

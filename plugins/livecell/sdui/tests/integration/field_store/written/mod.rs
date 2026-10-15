@@ -9,7 +9,7 @@ use super::support::*;
 use kxed_livecell_sdui::*;
 use serde_json::{json, Value};
 
-type Render = fn(RenderContext<'_>) -> Html;
+type Render = fn(RenderCtx<'_>) -> Html;
 
 #[derive(Clone)]
 struct Page {
@@ -18,16 +18,12 @@ struct Page {
 }
 
 impl LiveComponent for Page {
-    async fn event(
-        &mut self,
-        event: ComponentEvent,
-        _context: &mut EventContext<'_>,
-    ) -> LiveResult {
+    async fn event(&mut self, event: ComponentEvent, _ctx: &mut EventCtx<'_>) -> LiveResult {
         Err(LiveError::not_found(format!("unexpected {}", event.target)))
     }
 
-    fn render(&self, context: RenderContext<'_>) -> Html {
-        (self.render)(context)
+    fn render(&self, ctx: RenderCtx<'_>) -> Html {
+        (self.render)(ctx)
     }
 
     fn schema_state(&self) -> Value {

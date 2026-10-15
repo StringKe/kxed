@@ -3,8 +3,8 @@
 
 use kxed::plugins::livecell::elements::{HtmlP, ToHtml};
 use kxed::plugins::livecell::sdui::{
-    Brand, Breadcrumb, ContentWidth, Html, LiveComponent, LiveResult, LiveResultExt, MountContext,
-    Navigation, NavigationAccess, NavigationGroup, NavigationItem, PanelLayout, RenderContext,
+    Brand, Breadcrumb, ContentWidth, Html, LiveComponent, LiveResult, LiveResultExt, MountCtx,
+    Navigation, NavigationAccess, NavigationGroup, NavigationItem, PanelLayout, RenderCtx,
     ResolvedNavigation, SchemaRender, Viewer,
 };
 
@@ -38,9 +38,9 @@ pub struct PanelPage {
 }
 
 impl LiveComponent for PanelPage {
-    async fn mount(&mut self, context: &mut MountContext<'_>) -> LiveResult {
+    async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
         self.navigation = navigation()
-            .resolve(&PublicOnly, context.viewer(), context.path())
+            .resolve(&PublicOnly, ctx.viewer(), ctx.path())
             .await
             .or_unavailable()?;
         Ok(())
@@ -50,8 +50,8 @@ impl LiveComponent for PanelPage {
         Some("Admin panel".to_string())
     }
 
-    fn render(&self, context: RenderContext<'_>) -> Html {
-        context.render(
+    fn render(&self, ctx: RenderCtx<'_>) -> Html {
+        ctx.render(
             PanelLayout::make()
                 .brand(Brand::make("Foundation").url("/"))
                 .navigation(self.navigation.clone())

@@ -248,7 +248,7 @@ async fn a_replay_hit_from_another_viewer_or_another_message_is_refused() {
 
 #[tokio::test]
 async fn remount_with_a_foreign_page_token_neither_drops_it_nor_skips_the_capacity_gate() {
-    let runtime = LivecellRuntime::try_new(LivecellLimits {
+    let runtime = LivecellRuntime::with_limits(LivecellLimits {
         max_pages: 1,
         ..LivecellLimits::default()
     })
@@ -279,7 +279,7 @@ async fn remount_with_a_foreign_page_token_neither_drops_it_nor_skips_the_capaci
 
 #[tokio::test]
 async fn an_anonymous_remount_without_the_session_cookie_cannot_replace_another_anonymous_page() {
-    let runtime = LivecellRuntime::try_new(LivecellLimits {
+    let runtime = LivecellRuntime::with_limits(LivecellLimits {
         max_pages: 1,
         ..LivecellLimits::default()
     })

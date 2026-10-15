@@ -111,7 +111,7 @@ fn unregistered_keys_with_sensitive_names_are_secret() {
         "private_keys_pem",
         // 编码过的 key 只能是密钥材料。
         "key_base64",
-        "token_key_base64",
+        "token_key",
         "app_key",
         "master_key",
         "hmac_key",
@@ -276,14 +276,14 @@ async fn a_nested_section_owns_its_keys_and_its_secrets() {
 async fn the_upload_token_key_is_listed_once_and_redacted() {
     let key = "c2VudGluZWwtdXBsb2FkLXRva2VuLWtleS0zMi1ieXRlcyE=";
     let overrides = [
-        ("livecell.uploads.token_key_base64", json!(key)),
+        ("livecell.uploads.token_key", json!(key)),
         ("livecell.uploads.prefix", json!("uploads")),
     ];
     for namespace in [None, Some("livecell"), Some("livecell.uploads")] {
         let rows = shown(&overrides, namespace).await;
         let text = rows.to_string();
         assert!(!text.contains(key), "{namespace:?}: {text}");
-        let secret = the_row(&rows, "livecell.uploads.token_key_base64");
+        let secret = the_row(&rows, "livecell.uploads.token_key");
         assert_eq!(secret["value"], "<redacted>", "{namespace:?}: {text}");
     }
 }

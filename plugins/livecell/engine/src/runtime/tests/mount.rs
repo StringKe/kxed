@@ -8,8 +8,8 @@ struct PrivatePage {
 }
 
 impl LiveComponent for PrivatePage {
-    async fn mount(&mut self, context: &mut MountContext<'_>) -> crate::LiveResult {
-        context.subscribe("private:account");
+    async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> crate::LiveResult {
+        ctx.subscribe("private:account");
         if self.fails {
             return Err(crate::LiveError::internal(
                 "mount failed after acquiring resources",
@@ -21,12 +21,12 @@ impl LiveComponent for PrivatePage {
     async fn event(
         &mut self,
         _event: ComponentEvent,
-        _context: &mut EventContext<'_>,
+        _ctx: &mut EventCtx<'_>,
     ) -> crate::LiveResult {
         Ok(())
     }
 
-    fn render(&self, _context: RenderContext<'_>) -> Html {
+    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
         Html::default()
     }
 

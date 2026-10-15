@@ -1,7 +1,7 @@
 //! Resource 的四条地址。页面之间只用 URL 跳转，列表到编辑带的是 id 而不是进程内句柄，
 //! 因此浏览器回退、粘贴链接与换进程重挂都能重建同一页。
 
-use kxed_livecell_sdui::MountContext;
+use kxed_livecell_sdui::MountCtx;
 use percent_encoding::{utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};
 
 /// 路径分量里只保留 URL 无需转义的四个符号。`/` 与 `%` 因此不会把一个 id 拆成两段，
@@ -121,13 +121,11 @@ impl ResourceRoutes {
     }
 
     /// 从本次 mount 的路由参数里取 id 原文。runtime 已经做过 percent 解码。
-    pub fn id_of<'a>(&self, context: &'a MountContext<'_>) -> Option<&'a str> {
-        context
-            .param(&self.id_param)
-            .filter(|value| !value.is_empty())
+    pub fn id_of<'a>(&self, ctx: &'a MountCtx<'_>) -> Option<&'a str> {
+        ctx.param(&self.id_param).filter(|value| !value.is_empty())
     }
 
-    pub(crate) fn bind(&self, context: &MountContext<'_>) -> Option<Self> {
+    pub(crate) fn bind(&self, ctx: &MountCtx<'_>) -> Option<Self> {
         let segments = self
             .base
             .split('/')
@@ -136,7 +134,7 @@ impl ResourceRoutes {
                     .strip_prefix('{')
                     .and_then(|name| name.strip_suffix('}'))
                 {
-                    context.param(name).map(encode)
+                    ctx.param(name).map(encode)
                 } else {
                     Some(segment.to_string())
                 }

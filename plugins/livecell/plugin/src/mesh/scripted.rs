@@ -6,8 +6,7 @@ use crate::forward::LivecellForward;
 use bytes::Bytes;
 use kxed_core::Reject;
 use kxed_livecell::{
-    ComponentEvent, EventContext, Html, Layout, LiveComponent, LivecellRuntime, MountedPage,
-    RenderContext,
+    ComponentEvent, EventCtx, Html, Layout, LiveComponent, LivecellRuntime, MountedPage, RenderCtx,
 };
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
@@ -123,12 +122,12 @@ impl LiveComponent for ProbePage {
     async fn event(
         &mut self,
         _event: ComponentEvent,
-        _context: &mut EventContext<'_>,
+        _ctx: &mut EventCtx<'_>,
     ) -> kxed_livecell::LiveResult {
         Ok(())
     }
 
-    fn render(&self, _context: RenderContext<'_>) -> Html {
+    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
         Html::text("probe")
     }
 }

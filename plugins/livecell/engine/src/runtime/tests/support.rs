@@ -9,22 +9,22 @@ pub(super) struct Counter {
 }
 
 impl LiveComponent for Counter {
-    async fn mount(&mut self, context: &mut MountContext<'_>) -> LiveResult {
-        context.subscribe("public:counters");
+    async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
+        ctx.subscribe("public:counters");
         Ok(())
     }
 
-    async fn event(&mut self, event: ComponentEvent, context: &mut EventContext<'_>) -> LiveResult {
+    async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
         match event.target.as_str() {
             "increment" => {
                 self.value += 1;
-                context.notify("success", "incremented");
-                context.return_value(self.value);
-                context.dispatch_self("counter:incremented", [json!(self.value)]);
+                ctx.notify("success", "incremented");
+                ctx.return_value(self.value);
+                ctx.dispatch_self("counter:incremented", [json!(self.value)]);
                 Ok(())
             }
             "validate" => {
-                context.invalidate("name", "Name is required");
+                ctx.add_error("name", "Name is required");
                 Ok(())
             }
             "set" => {
@@ -35,24 +35,20 @@ impl LiveComponent for Counter {
         }
     }
 
-    fn render(&self, context: RenderContext<'_>) -> Html {
+    fn render(&self, ctx: RenderCtx<'_>) -> Html {
         Html::dangerously_from_raw(format!(
             "<p>{}</p><div data-livecell-id=\"{}\">{}</div>",
-            escape_text(context.validation_error("name").unwrap_or_default()),
-            escape_text(context.component_id()),
+            escape_text(ctx.validation_error("name").unwrap_or_default()),
+            escape_text(ctx.component_id()),
             self.value
         ))
     }
 
-    async fn query(
-        &self,
-        event: ComponentEvent,
-        context: &mut crate::QueryContext<'_>,
-    ) -> LiveResult {
+    async fn query(&self, event: ComponentEvent, ctx: &mut crate::QueryCtx<'_>) -> LiveResult {
         if event.target != "value" {
             return Err(crate::LiveError::not_found("unknown query"));
         }
-        context.return_value(self.value);
+        ctx.return_value(self.value);
         Ok(())
     }
 

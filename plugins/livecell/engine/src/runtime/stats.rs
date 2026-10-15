@@ -5,7 +5,7 @@ use std::sync::atomic::Ordering;
 /// 在 page 锁内，逐页等锁会阻塞采集，所以只给全局回放环的字节。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
-pub struct LivecellStats {
+pub struct LivecellMetricsSnapshot {
     pub pages: usize,
     pub sessions: usize,
     pub retired_replay_bytes: usize,
@@ -50,8 +50,8 @@ pub struct LivecellStats {
 }
 
 impl LivecellRuntime {
-    pub fn stats(&self) -> LivecellStats {
-        let mut stats = LivecellStats {
+    pub fn stats(&self) -> LivecellMetricsSnapshot {
+        let mut stats = LivecellMetricsSnapshot {
             pages: self.inner.pages.lock().expect("Livecell pages").len(),
             sessions: self.inner.sessions.lock().expect("Livecell sessions").len(),
             retired_replay_bytes: self.inner.retired.lock().expect("Livecell retired").bytes(),
@@ -64,7 +64,7 @@ impl LivecellRuntime {
             capacity_rejected: self.inner.capacity_rejected.load(Ordering::Relaxed),
             retiring_components: self.inner.retiring_len(),
             upload_store_degraded: self.inner.upload_store_degraded.load(Ordering::Acquire),
-            ..LivecellStats::default()
+            ..LivecellMetricsSnapshot::default()
         };
         self.inner.counters.fill(&mut stats);
         stats

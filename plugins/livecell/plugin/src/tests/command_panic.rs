@@ -49,7 +49,7 @@ fn framework_bug() -> Result<(), RuntimeError> {
 async fn a_command_panicking_after_its_caller_left_is_logged_without_failing_the_plugin() {
     let mut running = PluginHarness::new().plugin(TaskScope).boot().await.unwrap();
     let tasks = running.require_state::<PluginTasks>().unwrap();
-    let runtime = LivecellRuntime::try_new(LivecellLimits::default()).unwrap();
+    let runtime = LivecellRuntime::with_limits(LivecellLimits::default()).unwrap();
     let (entered, release) = (Arc::new(Notify::new()), Arc::new(Notify::new()));
     let (parked, gate) = (entered.clone(), release.clone());
     let errors = Errors::default();

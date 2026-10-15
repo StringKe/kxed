@@ -5,8 +5,8 @@ mod ws;
 use super::support::{config, text, IO_LIMIT};
 use crate::load::{CallFuture, Client, OpenFuture, Outcome, Target};
 use kxed::plugins::livecell::{
-    ComponentEvent, EventContext, Html, LiveComponent, LiveError, LiveResult, LivecellPlugin,
-    RenderContext, PROTOCOL_VERSION,
+    ComponentEvent, EventCtx, Html, LiveComponent, LiveError, LiveResult, LivecellPlugin,
+    RenderCtx, PROTOCOL_VERSION,
 };
 use kxed::serde_json::{self, json, Value};
 use kxed::App;
@@ -24,11 +24,7 @@ struct Counter {
 }
 
 impl LiveComponent for Counter {
-    async fn event(
-        &mut self,
-        event: ComponentEvent,
-        _context: &mut EventContext<'_>,
-    ) -> LiveResult {
+    async fn event(&mut self, event: ComponentEvent, _ctx: &mut EventCtx<'_>) -> LiveResult {
         if event.target != INCREMENT {
             return Err(LiveError::not_found("unknown event"));
         }
@@ -36,7 +32,7 @@ impl LiveComponent for Counter {
         Ok(())
     }
 
-    fn render(&self, _context: RenderContext<'_>) -> Html {
+    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
         Html::text(&counter_text(self.count))
     }
 }

@@ -4,7 +4,7 @@
 use super::ResourcePage;
 use crate::schema::{ClosureCtx, ElementKind, SchemaComponent};
 use crate::widgets::{render_widget, Widget};
-use crate::{Html, HtmlDiv, LiveComponent, RenderContext, Style, ToHtml};
+use crate::{Html, HtmlDiv, LiveComponent, RenderCtx, Style, ToHtml};
 use serde_json::Value;
 
 struct Slot {
@@ -140,24 +140,16 @@ impl Dashboard {
     }
 
     /// 三段栅格，不含页头。把仪表盘嵌进别的页面时用它。
-    pub fn render_widgets(&self, context: &ClosureCtx<'_>) -> Html {
+    pub fn render_widgets(&self, ctx: &ClosureCtx<'_>) -> Html {
         HtmlDiv::new()
             .class(ElementKind::RESOURCE_DASHBOARD.default_classes())
-            .child(self.section(
-                ElementKind::RESOURCE_DASHBOARD_HEADER,
-                &self.header,
-                context,
-            ))
-            .child(self.section(ElementKind::RESOURCE_DASHBOARD_BODY, &self.body, context))
-            .child(self.section(
-                ElementKind::RESOURCE_DASHBOARD_FOOTER,
-                &self.footer,
-                context,
-            ))
+            .child(self.section(ElementKind::RESOURCE_DASHBOARD_HEADER, &self.header, ctx))
+            .child(self.section(ElementKind::RESOURCE_DASHBOARD_BODY, &self.body, ctx))
+            .child(self.section(ElementKind::RESOURCE_DASHBOARD_FOOTER, &self.footer, ctx))
             .to_html()
     }
 
-    fn section(&self, kind: ElementKind, slots: &[Slot], context: &ClosureCtx<'_>) -> Html {
+    fn section(&self, kind: ElementKind, slots: &[Slot], ctx: &ClosureCtx<'_>) -> Html {
         if slots.is_empty() {
             return Html::default();
         }
@@ -173,15 +165,15 @@ impl Dashboard {
             .children(
                 ordered
                     .into_iter()
-                    .map(|slot| render_widget(slot.widget.as_ref(), context)),
+                    .map(|slot| render_widget(slot.widget.as_ref(), ctx)),
             )
             .to_html()
     }
 }
 
 impl SchemaComponent for Dashboard {
-    fn render_schema(&self, context: &ClosureCtx<'_>) -> Html {
-        self.render_widgets(context)
+    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+        self.render_widgets(ctx)
     }
 }
 
@@ -199,9 +191,9 @@ impl LiveComponent for Dashboard {
         self.page.current_subheading().map(str::to_string)
     }
 
-    fn render(&self, context: RenderContext<'_>) -> Html {
-        let body = self.render_widgets(&super::closure_ctx(&context));
-        self.page.render(&context, body)
+    fn render(&self, ctx: RenderCtx<'_>) -> Html {
+        let body = self.render_widgets(&super::closure_ctx(&ctx));
+        self.page.render(&ctx, body)
     }
 
     fn schema_state(&self) -> Value {

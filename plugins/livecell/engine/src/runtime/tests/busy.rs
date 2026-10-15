@@ -15,7 +15,7 @@ impl LiveComponent for Slow {
     async fn event(
         &mut self,
         _event: ComponentEvent,
-        _context: &mut EventContext<'_>,
+        _ctx: &mut EventCtx<'_>,
     ) -> crate::LiveResult {
         self.entered.notify_one();
         self.release
@@ -26,7 +26,7 @@ impl LiveComponent for Slow {
         Ok(())
     }
 
-    fn render(&self, _context: RenderContext<'_>) -> Html {
+    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
         Html::text("slow")
     }
 }
@@ -49,7 +49,7 @@ fn spawn_handle(
 
 #[tokio::test]
 async fn a_slow_page_rejects_commands_beyond_its_queue_before_waiting_on_the_page_lock() {
-    let runtime = LivecellRuntime::try_new(LivecellLimits {
+    let runtime = LivecellRuntime::with_limits(LivecellLimits {
         max_queued_commands_per_page: 2,
         ..LivecellLimits::default()
     })
@@ -110,7 +110,7 @@ async fn a_slow_page_rejects_commands_beyond_its_queue_before_waiting_on_the_pag
 
 #[tokio::test]
 async fn a_session_at_its_command_quota_is_busy_while_another_session_is_admitted() {
-    let runtime = LivecellRuntime::try_new(LivecellLimits {
+    let runtime = LivecellRuntime::with_limits(LivecellLimits {
         max_queued_commands_per_session: 2,
         ..LivecellLimits::default()
     })
@@ -175,7 +175,7 @@ async fn a_session_at_its_command_quota_is_busy_while_another_session_is_admitte
 
 #[tokio::test]
 async fn a_command_that_waits_past_the_deadline_for_the_page_lock_is_counted_apart() {
-    let runtime = LivecellRuntime::try_new(LivecellLimits {
+    let runtime = LivecellRuntime::with_limits(LivecellLimits {
         command_timeout: Duration::from_millis(50),
         ..LivecellLimits::default()
     })
@@ -213,7 +213,7 @@ async fn a_command_that_waits_past_the_deadline_for_the_page_lock_is_counted_apa
 #[tokio::test(start_paused = true)]
 async fn a_command_queued_behind_a_slow_one_is_busy_without_running_and_keeps_the_page() {
     let limit = Duration::from_secs(1);
-    let runtime = LivecellRuntime::try_new(LivecellLimits {
+    let runtime = LivecellRuntime::with_limits(LivecellLimits {
         command_timeout: limit,
         ..LivecellLimits::default()
     })
@@ -257,7 +257,7 @@ async fn a_command_queued_behind_a_slow_one_is_busy_without_running_and_keeps_th
 
 #[tokio::test]
 async fn connect_and_upload_checks_refuse_forged_credentials_first_and_bound_the_page_lock_wait() {
-    let runtime = LivecellRuntime::try_new(LivecellLimits {
+    let runtime = LivecellRuntime::with_limits(LivecellLimits {
         command_timeout: Duration::from_millis(50),
         ..LivecellLimits::default()
     })

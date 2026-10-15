@@ -68,7 +68,7 @@ pub struct LivecellForward {
     stream_window: usize,
     connection_ttl: Duration,
     viewers: Arc<ViewerCheck>,
-    max_inflight: usize,
+    max_in_flight: usize,
     relay_tx: mpsc::Sender<RelayInbound>,
     relay_rx: Mutex<Option<mpsc::Receiver<RelayInbound>>>,
     sequencer: Arc<RelaySequencer>,
@@ -86,8 +86,8 @@ impl LivecellForward {
         timeout: Duration,
         stream_window: usize,
         stream_budget_bytes: usize,
-        max_inflight: usize,
-        source_rps: usize,
+        max_in_flight: usize,
+        source_requests_per_second: usize,
         viewers: Arc<ViewerCheck>,
         max_channels: usize,
         max_attachments: usize,
@@ -103,8 +103,8 @@ impl LivecellForward {
         let epoch = wire::entropy_epoch();
         // 回推面自带配额：泵是每条 attachment 一个，配额是全进程一份，
         // 不设它就等于让回推与 Task/Resident 抢同一份 per-peer 信用。
-        let push_budget = Arc::new(Semaphore::new(max_inflight));
-        let (relay_tx, relay_rx) = mpsc::channel(max_inflight);
+        let push_budget = Arc::new(Semaphore::new(max_in_flight));
+        let (relay_tx, relay_rx) = mpsc::channel(max_in_flight);
         Self {
             channels: Arc::new(LivecellChannels::new(max_channels, metrics.clone())),
             attachments: Arc::new(LivecellAttachments::new(
@@ -122,14 +122,17 @@ impl LivecellForward {
             placement,
             addressing,
             stage,
-            gate: Arc::new(AdmissionGate::new(max_inflight, source_rps)),
+            gate: Arc::new(AdmissionGate::new(
+                max_in_flight,
+                source_requests_per_second,
+            )),
             metrics,
             epoch,
             timeout,
             stream_window,
             connection_ttl,
             viewers,
-            max_inflight,
+            max_in_flight,
             relay_tx,
             relay_rx: Mutex::new(Some(relay_rx)),
             sequencer: Arc::new(RelaySequencer::new(max_channels)),
@@ -146,8 +149,8 @@ impl LivecellForward {
         self.sequencer.clone()
     }
 
-    pub(crate) fn max_inflight(&self) -> usize {
-        self.max_inflight
+    pub(crate) fn max_in_flight(&self) -> usize {
+        self.max_in_flight
     }
 
     pub(crate) fn relay_tx(&self) -> mpsc::Sender<RelayInbound> {

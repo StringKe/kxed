@@ -11,11 +11,11 @@ kxed-livecell = { git = "https://github.com/StringKe/kxed.git" }
 
 kxed 还没有发布到 crates.io，依赖写成 git 依赖，见[仓库 README 快速开始](../../../README.md#快速开始)。
 
-应用可把 `LivecellRuntime` 与 `Layout` 接入自己的 transport，也可启用 kxed 的 `livecell` feature，注册 `LivecellPlugin`。自定义限额通过 `LivecellRuntime::try_new` 或 `LivecellPlugin::limits` 校验。
+应用可把 `LivecellRuntime` 与 `Layout` 接入自己的 transport，也可启用 kxed 的 `livecell` feature，注册 `LivecellPlugin`。自定义限额通过 `LivecellRuntime::with_limits` 或 `LivecellPlugin::limits` 校验。
 
 HTML 元素从 `kxed_livecell::elements` 导入。字段与布局由 [SDUI](../sdui/README.md) 提供，Resource 与 CRUD 由独立的 [Fly](../fly/README.md) 提供。
 
-界面文案用 Fluent（FTL）写进 `Catalog`，语法错误或重复定义在构建时失败。locale 在 mount 时协商一次并随 page 保存，render 中用 `RenderContext::t` 取文案，查不到时依次回退到默认语言、英文与 key 本身；组件声明期就要给出的文案用 `Text::msg` 存 key，渲染时按 page 的语言解析。
+界面文案用 Fluent（FTL）写进 `Catalog`，语法错误或重复定义在构建时失败。locale 在 mount 时协商一次并随 page 保存，render 中用 `RenderCtx::t` 取文案，查不到时依次回退到默认语言、英文与 key 本身；组件声明期就要给出的文案用 `Text::msg` 存 key，渲染时按 page 的语言解析。
 
 ## 文档与示例
 

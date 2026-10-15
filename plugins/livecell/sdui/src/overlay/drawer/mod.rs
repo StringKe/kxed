@@ -10,7 +10,7 @@ use crate::schema::{
     SchemaComponent, SchemaSource,
 };
 use crate::value::boolean_state;
-use crate::{Assets, ComponentEvent, ComponentOperation, EventContext, Html};
+use crate::{Assets, ComponentEvent, ComponentOperation, EventCtx, Html};
 use serde_json::Value;
 
 /// Drawer 开合在 field store 里的顶层命名空间。开合是 UI 状态，独占顶层键才不会
@@ -232,18 +232,18 @@ impl Drawer {
     }
 
     /// 本 Drawer 此刻是否打开：store 有记录时以 store 为准，否则取 `open` 的默认值。
-    pub fn is_open(&self, context: &ClosureCtx<'_>) -> bool {
-        let path = drawer_field(&self.key.get(context));
-        boolean_state(context.get(&path)).unwrap_or_else(|| self.open.get(context))
+    pub fn is_open(&self, ctx: &ClosureCtx<'_>) -> bool {
+        let path = drawer_field(&self.key.get(ctx));
+        boolean_state(ctx.get(&path)).unwrap_or_else(|| self.open.get(ctx))
     }
 
     /// 在 event 中打开指定 Drawer。写入随本次响应落进 field store，渲染与快照都看到它。
-    pub fn open_in(context: &mut EventContext<'_>, key: &str) {
-        context.write_field(drawer_field(key), Value::Bool(true));
+    pub fn open_in(ctx: &mut EventCtx<'_>, key: &str) {
+        ctx.write_field(drawer_field(key), Value::Bool(true));
     }
 
-    pub fn close_in(context: &mut EventContext<'_>, key: &str) {
-        context.write_field(drawer_field(key), Value::Bool(false));
+    pub fn close_in(ctx: &mut EventCtx<'_>, key: &str) {
+        ctx.write_field(drawer_field(key), Value::Bool(false));
     }
 
     pub fn render(&self) -> Html {
@@ -252,7 +252,7 @@ impl Drawer {
 }
 
 impl SchemaComponent for Drawer {
-    fn render_schema(&self, context: &ClosureCtx<'_>) -> Html {
-        render::render(self, context)
+    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+        render::render(self, ctx)
     }
 }

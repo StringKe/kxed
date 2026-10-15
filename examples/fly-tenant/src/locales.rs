@@ -2,7 +2,7 @@
 
 use kxed::config::ConfigLoader;
 use kxed::plugins::livecell::fly;
-use kxed::plugins::livecell::{LivecellRuntime, LivecellSection, Locale};
+use kxed::plugins::livecell::{LivecellConfig, LivecellRuntime, Locale};
 
 #[test]
 fn the_shipped_language_list_is_covered_by_the_fly_catalog() {
@@ -11,7 +11,7 @@ fn the_shipped_language_list_is_covered_by_the_fly_catalog() {
         .read_files(true)
         .load()
         .unwrap()
-        .config::<LivecellSection>()
+        .config::<LivecellConfig>()
         .unwrap();
     let (default, supported) = section.i18n().locales().unwrap();
     let zh = Locale::parse("zh-CN").unwrap();

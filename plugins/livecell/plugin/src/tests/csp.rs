@@ -8,7 +8,7 @@ use axum::routing::get;
 use axum::Router;
 use kxed_core::testing::PluginHarness;
 use kxed_livecell::{
-    ComponentEvent, EventContext, Html, LiveComponent, LiveResult, RenderContext, REQUIRED_CSP,
+    ComponentEvent, EventCtx, Html, LiveComponent, LiveResult, RenderCtx, REQUIRED_CSP,
 };
 use kxed_plugin_security::SecurityPlugin;
 use serde_json::json;
@@ -17,15 +17,11 @@ use tower::ServiceExt;
 struct Plain;
 
 impl LiveComponent for Plain {
-    async fn event(
-        &mut self,
-        _event: ComponentEvent,
-        _context: &mut EventContext<'_>,
-    ) -> LiveResult {
+    async fn event(&mut self, _event: ComponentEvent, _ctx: &mut EventCtx<'_>) -> LiveResult {
         Ok(())
     }
 
-    fn render(&self, _: RenderContext<'_>) -> Html {
+    fn render(&self, _: RenderCtx<'_>) -> Html {
         Html::text("plain")
     }
 }

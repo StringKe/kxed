@@ -6,9 +6,9 @@ mod parts;
 
 use kxed::plugins::livecell::elements::{HtmlH1, HtmlH2, HtmlSection, ToHtml};
 use kxed::plugins::livecell::sdui::{
-    Action, Avatar, Code, ComponentEvent, ComponentOperation, EventContext, GlobalSearch,
-    GlobalSearchState, Html, Image, LiveComponent, LiveError, LiveResult, MountContext,
-    MountReason, Notification, RenderContext, SchemaRender, Stat, StatWidget,
+    Action, Avatar, Code, ComponentEvent, ComponentOperation, EventCtx, GlobalSearch,
+    GlobalSearchState, Html, Image, LiveComponent, LiveError, LiveResult, MountCtx, MountReason,
+    Notification, RenderCtx, SchemaRender, Stat, StatWidget,
 };
 use kxed::serde_json::{json, Value};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -72,17 +72,17 @@ impl LiveComponent for WidgetsPage {
         Some("Interactive widgets".into())
     }
 
-    async fn mount(&mut self, context: &mut MountContext<'_>) -> LiveResult {
-        self.path = context.path().to_string();
-        self.query = context.query().map(str::to_string);
-        if context.reason() == MountReason::Initial || self.deadline_ms == 0 {
+    async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
+        self.path = ctx.path().to_string();
+        self.query = ctx.query().map(str::to_string);
+        if ctx.reason() == MountReason::Initial || self.deadline_ms == 0 {
             self.deadline_ms = now_ms() + COUNTDOWN_MS;
         }
         Ok(())
     }
 
-    async fn event(&mut self, event: ComponentEvent, context: &mut EventContext<'_>) -> LiveResult {
-        let viewer = context.viewer().clone();
+    async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
+        let viewer = ctx.viewer().clone();
         if self.search.handle_event(&event, &viewer).await.is_applied() {
             return Ok(());
         }
@@ -103,7 +103,7 @@ impl LiveComponent for WidgetsPage {
                 Notification::success("Draft saved")
                     .body("The draft is stored on the server.")
                     .milliseconds(1_500)
-                    .send(context);
+                    .send(ctx);
             }
             "export" => self.bump("shortcut"),
             "countdown_done" => self.bump("countdown"),
@@ -113,25 +113,25 @@ impl LiveComponent for WidgetsPage {
         Ok(())
     }
 
-    fn render(&self, context: RenderContext<'_>) -> Html {
+    fn render(&self, ctx: RenderCtx<'_>) -> Html {
         HtmlSection::new()
             .child(HtmlH1::new().child(Html::text("Interactive widgets")))
             .child(heading("Notifications and shortcuts"))
-            .child(context.render(Action::make("notify").label("Save draft")))
+            .child(ctx.render(Action::make("notify").label("Save draft")))
             .child(
-                context.render(
+                ctx.render(
                     Action::make("export")
                         .label("Export report")
                         .keybinding("mod+e"),
                 ),
             )
             .child(heading("Tabs"))
-            .child(context.render(parts::tabs(&self.tabs, &self.path, self.query.as_deref())))
+            .child(ctx.render(parts::tabs(&self.tabs, &self.path, self.query.as_deref())))
             .child(heading("Release notes"))
-            .child(context.render(parts::spoiler()))
+            .child(ctx.render(parts::spoiler()))
             .child(heading("Export window"))
             .child(
-                context.render(
+                ctx.render(
                     StatWidget::make().stat(
                         Stat::countdown("Export closes in", self.deadline_ms)
                             .countdown_finish("countdown_done"),
@@ -140,7 +140,7 @@ impl LiveComponent for WidgetsPage {
             )
             .child(heading("Search"))
             .child(
-                context.render(
+                ctx.render(
                     GlobalSearch::make(&self.search)
                         .label("Search pages")
                         .placeholder("Search pages")
@@ -148,12 +148,12 @@ impl LiveComponent for WidgetsPage {
                 ),
             )
             .child(heading("Frequently asked questions"))
-            .child(context.render(parts::collapse()))
+            .child(ctx.render(parts::collapse()))
             .child(heading("Install command"))
-            .child(context.render(Code::block(parts::INSTALL).language("sh").copyable()))
+            .child(ctx.render(Code::block(parts::INSTALL).language("sh").copyable()))
             .child(heading("Media"))
-            .child(context.render(Image::make(BROKEN_IMAGE, "Product photo").size(96, 96)))
-            .child(context.render(Avatar::make("Ada Lovelace").src(BROKEN_IMAGE)))
+            .child(ctx.render(Image::make(BROKEN_IMAGE, "Product photo").size(96, 96)))
+            .child(ctx.render(Avatar::make("Ada Lovelace").src(BROKEN_IMAGE)))
             .child(super::state_dump("widget-state", &self.log))
             .to_html()
     }

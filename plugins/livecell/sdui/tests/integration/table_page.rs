@@ -49,21 +49,21 @@ fn users_table(state: &TableState) -> Table {
 }
 
 impl LiveComponent for UsersPage {
-    async fn mount(&mut self, context: &mut MountContext<'_>) -> LiveResult {
-        self.table.read_location(context.path(), context.query());
+    async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
+        self.table.read_location(ctx.path(), ctx.query());
         self.table.load().await;
         Ok(())
     }
 
-    async fn event(&mut self, event: ComponentEvent, context: &mut EventContext<'_>) -> LiveResult {
-        if self.table.handle(&event, context).await == TableEvent::Reload {
-            self.table.sync_url(context);
+    async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
+        if self.table.handle(&event, ctx).await == TableEvent::Reload {
+            self.table.sync_url(ctx);
         }
         Ok(())
     }
 
-    fn render(&self, context: RenderContext<'_>) -> Html {
-        context.render(users_table(&self.table))
+    fn render(&self, ctx: RenderCtx<'_>) -> Html {
+        ctx.render(users_table(&self.table))
     }
 }
 

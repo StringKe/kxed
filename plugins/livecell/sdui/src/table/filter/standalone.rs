@@ -8,7 +8,7 @@ use crate::schema::{ClosureCtx, SchemaComponent};
 use crate::table::query::{TableCapabilities, TableQuery};
 use crate::table::records::RecordPage;
 use crate::table::state::{TableEvent, TableState};
-use crate::{ComponentEvent, EventContext, Html};
+use crate::{ComponentEvent, EventCtx, Html};
 
 /// 独立筛选区的状态。它复用表格状态的 URL 编码、事件解析与草稿规则，只是没有数据源。
 #[derive(Clone)]
@@ -54,10 +54,10 @@ impl FilterState {
     }
 
     /// 组件 `event` 的入口：应用事件并把清掉的草稿写回 store。返回 `Reload` 时调用 `sync_url`。
-    pub fn handle(&mut self, event: &ComponentEvent, context: &mut EventContext<'_>) -> TableEvent {
+    pub fn handle(&mut self, event: &ComponentEvent, ctx: &mut EventCtx<'_>) -> TableEvent {
         let outcome = self.table.apply_event(event);
         for (path, value) in self.table.take_writes() {
-            context.write_field(path, value);
+            ctx.write_field(path, value);
         }
         outcome
     }
@@ -67,8 +67,8 @@ impl FilterState {
     }
 
     /// 导航到带着当前筛选的地址，其他组件的 URL 键原样保留。
-    pub fn sync_url(&self, context: &mut EventContext<'_>) {
-        self.table.sync_url(context);
+    pub fn sync_url(&self, ctx: &mut EventCtx<'_>) {
+        self.table.sync_url(ctx);
     }
 
     pub fn url(&self) -> String {
@@ -166,8 +166,8 @@ impl QueryFilter {
 filter_set_builders!(QueryFilter);
 
 impl SchemaComponent for QueryFilter {
-    fn render_schema(&self, context: &ClosureCtx<'_>) -> Html {
-        render_query(&self.set.area(context, self.visible)).unwrap_or_default()
+    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+        render_query(&self.set.area(ctx, self.visible)).unwrap_or_default()
     }
 }
 
@@ -187,7 +187,7 @@ impl LightFilter {
 filter_set_builders!(LightFilter);
 
 impl SchemaComponent for LightFilter {
-    fn render_schema(&self, context: &ClosureCtx<'_>) -> Html {
-        render_light(&self.set.area(context, usize::MAX)).unwrap_or_default()
+    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+        render_light(&self.set.area(ctx, usize::MAX)).unwrap_or_default()
     }
 }

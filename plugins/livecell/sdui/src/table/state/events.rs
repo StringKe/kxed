@@ -9,7 +9,7 @@ use crate::table::url::{
     KEY_DIRECTION, KEY_GROUP, KEY_GROUP_DIRECTION, KEY_ORDER, KEY_PAGE, KEY_PER_PAGE, KEY_SEARCH,
     KEY_SORT, SEARCH_PREFIX,
 };
-use crate::{ComponentEvent, ComponentOperation, EventContext};
+use crate::{ComponentEvent, ComponentOperation, EventCtx};
 use serde_json::Value;
 use std::collections::BTreeSet;
 
@@ -73,16 +73,12 @@ impl TableState {
     }
 
     /// 组件 `event` 的入口：在 `handle_event` 之外把意图在应用时解析出的结果（整页选择、树形勾选、
-    /// 展开集合与列顺序）经 `EventContext::write_field` 写回。store 与快照里因此只有解析后的值，
+    /// 展开集合与列顺序）经 `EventCtx::write_field` 写回。store 与快照里因此只有解析后的值，
     /// 重挂回放不会把同一个切换意图再执行一次。
-    pub async fn handle(
-        &mut self,
-        event: &ComponentEvent,
-        context: &mut EventContext<'_>,
-    ) -> TableEvent {
+    pub async fn handle(&mut self, event: &ComponentEvent, ctx: &mut EventCtx<'_>) -> TableEvent {
         let outcome = self.handle_event(event).await;
         for (path, value) in self.pending_writes.drain(..) {
-            context.write_field(path, value);
+            ctx.write_field(path, value);
         }
         outcome
     }

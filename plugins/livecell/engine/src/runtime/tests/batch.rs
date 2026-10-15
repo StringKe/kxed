@@ -9,16 +9,12 @@ struct PartialFailure {
 }
 
 impl LiveComponent for PartialFailure {
-    async fn event(
-        &mut self,
-        event: ComponentEvent,
-        context: &mut EventContext<'_>,
-    ) -> crate::LiveResult {
+    async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> crate::LiveResult {
         match event.target.as_str() {
             "first" => {
                 self.value += 1;
                 self.first_calls.fetch_add(1, Ordering::AcqRel);
-                context.return_value(self.value);
+                ctx.return_value(self.value);
                 Ok(())
             }
             "fail" => Err(crate::LiveError::internal("second call failed")),
@@ -26,7 +22,7 @@ impl LiveComponent for PartialFailure {
         }
     }
 
-    fn render(&self, _context: RenderContext<'_>) -> Html {
+    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
         Html::text(&format!("value={}", self.value))
     }
 }

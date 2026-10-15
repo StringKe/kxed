@@ -26,7 +26,7 @@ fn drain(connection: &mut ConnectedPage) -> Vec<SessionPush> {
 
 #[tokio::test]
 async fn an_unread_session_channel_switches_to_a_lagged_marker_at_the_byte_budget() {
-    let runtime = LivecellRuntime::try_new(LivecellLimits {
+    let runtime = LivecellRuntime::with_limits(LivecellLimits {
         max_session_push_bytes: 64 * 1024,
         ..LivecellLimits::default()
     })
@@ -81,7 +81,7 @@ async fn an_unread_session_channel_switches_to_a_lagged_marker_at_the_byte_budge
 
 #[tokio::test]
 async fn an_empty_session_channel_always_admits_one_push_over_the_budget() {
-    let runtime = LivecellRuntime::try_new(LivecellLimits {
+    let runtime = LivecellRuntime::with_limits(LivecellLimits {
         max_session_push_bytes: 1024,
         ..LivecellLimits::default()
     })

@@ -25,7 +25,7 @@
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind)、[fabric-standalone-key](#fabric-standalone-key)、[node-stat-kind](#node-stat-kind)、[fabric-config-names](#fabric-config-names) |
 | Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result)、[guard-access-async](#guard-access-async)、[require-identity-async](#require-identity-async)、[auth-store-async](#auth-store-async)、[session-backend-async](#session-backend-async)、[backend-explicit](#backend-explicit)、[session-database-one-way](#session-database-one-way)、[session-key-digest](#session-key-digest)、[auth-token-default-abilities](#auth-token-default-abilities)、[authz-path-methods](#authz-path-methods)、[session-cookie-app-key](#session-cookie-app-key)、[auth-remember-hash](#auth-remember-hash)、[webhook-schemes](#webhook-schemes)、[task-identity](#task-identity)、[totp-verify-last-step](#totp-verify-last-step)、[webhook-once](#webhook-once)、[webhook-scheme-registration](#webhook-scheme-registration)、[task-identity-payload-only](#task-identity-payload-only)、[second-factor-security-stamp](#second-factor-security-stamp)、[pending-login-verify](#pending-login-verify)、[object-store-list-download](#object-store-list-download)、[login-verify-and-upgrade](#login-verify-and-upgrade)、[recent-auth-confirm-password](#recent-auth-confirm-password)、[auth-accounts-handle](#auth-accounts-handle)、[auth-accounts-login-source](#auth-accounts-login-source)、[auth-accounts-app-err](#auth-accounts-app-err)、[object-store-read-buffer-builder](#object-store-read-buffer-builder)、[auth-accounts-identity](#auth-accounts-identity)、[account-by-id](#account-by-id)；已并入 require-identity-async 的 [ws-identity-revalidation](#ws-identity-revalidation)、[identity-revalidation-initiator](#identity-revalidation-initiator)；已并入 session-database-one-way 的 [session-backend-database](#session-backend-database) |
-| Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-upload-detected-type](#livecell-upload-detected-type)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async)、[fly-new-account-path](#fly-new-account-path)、[fly-terminal-prompt](#fly-terminal-prompt)、[livecell-forward-command-process](#livecell-forward-command-process)、[account-admin-async](#account-admin-async)、[fly-admin](#fly-admin)、[account-error-variants](#account-error-variants)、[fly-seaorm-entry](#fly-seaorm-entry)、[livecell-one-way](#livecell-one-way)、[fly-totp-app-key](#fly-totp-app-key)、[livecell-upload-token-app-key](#livecell-upload-token-app-key)、[account-admin-rekey-totp](#account-admin-rekey-totp)、[fly-account-usernames](#fly-account-usernames)、[fly-account-transaction-database](#fly-account-transaction-database)、[fly-admin-delete-within](#fly-admin-delete-within)、[sdui-module-names](#sdui-module-names)；已并入 account-admin-async 的 [account-admin-set-password](#account-admin-set-password)、[account-admin-roster](#account-admin-roster)；已并入 fly-admin 的 [fly-member-role](#fly-member-role)、[fly-admin-outcomes](#fly-admin-outcomes)、[fly-admin-name-rules](#fly-admin-name-rules)、[fly-require-admin](#fly-require-admin) |
+| Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-upload-detected-type](#livecell-upload-detected-type)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async)、[fly-new-account-path](#fly-new-account-path)、[fly-terminal-prompt](#fly-terminal-prompt)、[livecell-forward-command-process](#livecell-forward-command-process)、[account-admin-async](#account-admin-async)、[fly-admin](#fly-admin)、[account-error-variants](#account-error-variants)、[fly-seaorm-entry](#fly-seaorm-entry)、[livecell-one-way](#livecell-one-way)、[fly-totp-app-key](#fly-totp-app-key)、[livecell-upload-token-app-key](#livecell-upload-token-app-key)、[account-admin-rekey-totp](#account-admin-rekey-totp)、[fly-account-usernames](#fly-account-usernames)、[fly-account-transaction-database](#fly-account-transaction-database)、[fly-admin-delete-within](#fly-admin-delete-within)、[sdui-module-names](#sdui-module-names)、[livecell-ctx-names](#livecell-ctx-names)、[livecell-config-names](#livecell-config-names)；已并入 account-admin-async 的 [account-admin-set-password](#account-admin-set-password)、[account-admin-roster](#account-admin-roster)；已并入 fly-admin 的 [fly-member-role](#fly-member-role)、[fly-admin-outcomes](#fly-admin-outcomes)、[fly-admin-name-rules](#fly-admin-name-rules)、[fly-require-admin](#fly-require-admin) |
 
 ## dependency-patches
 
@@ -1254,7 +1254,7 @@ fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture
 改后：
 
 ```rust
-fn mount<'a>(&'a mut self, _context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
+fn mount<'a>(&'a mut self, _ctx: &'a mut MountCtx<'_>) -> ComponentFuture<'a> {
     Box::pin(async move {
         if !allowed {
             return Err(LiveError::forbidden("not allowed"));
@@ -1555,7 +1555,7 @@ counter.call(Add(1)).await?;
 
 引入提交：`b837eea0`（2026-10-08）
 
-本节的必填要求已由 [livecell-upload-token-app-key](#livecell-upload-token-app-key) 放宽：`token_key_base64` 不写时从 `app.key` 派生，不用再按下表生成密钥；token 格式与 API 改动照旧适用。
+本节的必填要求已由 [livecell-upload-token-app-key](#livecell-upload-token-app-key) 放宽：`token_key_base64` 不写时从 `app.key` 派生，不用再按下表生成密钥；token 格式与 API 改动照旧适用。键名与类型名的现行写法见 [livecell-config-names](#livecell-config-names)。
 
 `ObjectStoreUploads` 返回给浏览器的 token 由对象 key 改为 `<对象 key>/<64 位 hex MAC>`。MAC 由 `kxed_livecell::UploadTokenKey` 以必填配置 `livecell.uploads.token_key_base64`（base64 解码后至少 32 字节，全集群一致、跨重启不变）派生，覆盖对象 key 与上传 viewer 的租户。
 
@@ -1778,7 +1778,7 @@ rg -n 'topic_members|TopicMembersError' -g '*.rs'
 
 引入提交：`c558e69b`（2026-10-08）
 
-本节提到的预检现在是 `./app config check`，见 [commands](#commands)。
+本节提到的预检现在是 `./app config check`，见 [commands](#commands)；上传密钥的键名现为 `livecell.uploads.token_key`，见 [livecell-config-names](#livecell-config-names)。
 
 `KXED_CONFIG_CHECK=1` 预检对下列整段漏配的必填值改为以 78 退出，原来预检以 0 通过，到 start 或 build 才失败：注册了 `SeaOrmPlugin`（含 `App::declare_plugin` 按类型声明）时的 `database.url`；`ObjectStorePlugin::new()` 实例的 `object_store.s3.bucket`；开启 `object_store_uploads()` 的 `LivecellPlugin` 实例的 `livecell.uploads.token_key_base64`。另外 `object_store.s3.endpoint` 以 `http://` 开头而 `allow_http = false` 时，section 校验在预检与 build 就失败，报 `endpoint uses http:// but allow_http is false`，原来到 ready 探测才以笼统的 `readiness probe failed` 失败。
 
@@ -3546,7 +3546,7 @@ fn records(&self, viewer: &Viewer) -> Arc<dyn RecordSource> {
 改后：
 
 ```rust
-async fn event(&mut self, event: ComponentEvent, context: &mut EventContext<'_>) -> LiveResult {
+async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
     BODY
 }
 
@@ -5748,6 +5748,8 @@ rg -n 'totp_key|TOTP_KEY|TotpKey' -g '*.rs' -g '*.toml' -g '*.yaml' -g '*.env'
 
 引入提交：`b1503bd7`（2026-10-14）
 
+本节的键名、类型名与方法名后来改为 `token_key`、`previous_token_keys`、`ObjectStoreUploadConfig` 与 `signing_key(&AppConfig)`，见 [livecell-config-names](#livecell-config-names)。
+
 `livecell.uploads.token_key_base64` 改为可选：不写时从 `app.key` 按用途 `livecell upload token` 派生，随 `app.previous_keys` 轮换；写了就只用它，轮换前的旧值写进新键 `livecell.uploads.previous_token_keys_base64`（只用于校验）。`ObjectStoreUploadSettings` 的 `token_key_base64` 字段类型改为 `Option<SecretString>`，新增 `previous_token_keys_base64: Vec<SecretString>`；`ObjectStoreUploadSettings::token_key()` 改为 `token_key(&AppConfig)`，返回的 `UploadTokenKey` 已带上旧 key。`UploadTokenKey` 新增 `with_previous(&UploadTokenKey)`，`open` 依次尝试当前与旧 key。`token_key_base64` 与 `app.key` 都没配时预检与启动给出同一条错误。
 
 ```bash
@@ -6798,11 +6800,11 @@ Task 的 `.within(&txn)`、`SqlTaskStore::admit_in` 与账户表的 `delete_with
 
 引入提交：`590ff5cb`（2026-10-15）
 
-Fly 事务内删账户的 handler 入口原来挂在 `FlySecondFactors` 上：类型名指向两步登录，管理面 `FlyAdmin` 上找不到，而且只有 `FlyAccountPlugin::seaorm` 入口发布它。现在它与 `delete_user` 在同一个句柄上，`seaorm`、`database` 与 `new` 三个入口都能取；`FlySecondFactors` 只做 JSON 两步登录。
+Fly 事务内删账户的 handler 入口原来挂在 `FlySecondFactors` 上：类型名指向两步登录，管理面 `FlyAdmin` 上找不到，而且只有 `FlyAccountPlugin::seaorm` 入口发布它。现在它与 `delete_user` 在同一个句柄上，`seaorm`、`database` 与 `new` 三个入口都能取；`FlySecondFactors` 只做 JSON 两步登录。下表的 feature `fly-database` 现名 `fly-seaorm`，见 [livecell-config-names](#livecell-config-names)。
 
 | 改动 | 迁移 |
 |---|---|
-| `FlySecondFactors::delete_user_within` 删除，改为 `FlyAdmin::delete_user_within(&txn, user) -> Result<(), AppErr>`（`fly-database` feature），错误映射不变；账户 service 不是 `SeaOrmAccountService` 时返回 422，现行是 500 `fly_account_service_mismatch`，见 [account-by-id](#account-by-id) | handler 里写 `ctx.require_state::<FlyAccounts>()?.require_admin()?.delete_user_within(&txn, user).await?` |
+| `FlySecondFactors::delete_user_within` 删除，改为 `FlyAdmin::delete_user_within(&txn, user) -> Result<(), AppErr>`（feature `fly-database`），错误映射不变；账户 service 不是 `SeaOrmAccountService` 时返回 422，现行是 500 `fly_account_service_mismatch`，见 [account-by-id](#account-by-id) | handler 里写 `ctx.require_state::<FlyAccounts>()?.require_admin()?.delete_user_within(&txn, user).await?` |
 | `AccountAdminRef` 新增 `downcast_ref::<T>()`，宿主据此取回具体的 service | 不用改 |
 
 ```bash
@@ -7568,4 +7570,86 @@ max_body_bytes = 4194304
 [rate_limit]
 backend = "redis"
 backend_timeout = "200ms"
+```
+
+## livecell-ctx-names
+
+引入提交：Unreleased
+
+Livecell 组件 hook 的上下文原来叫 `MountContext`、`EventContext`、`QueryContext`、`RenderContext`，与 `AppCtx`、`TaskCtx` 和同一家族的 `ClosureCtx` 写法不一致，同一个页面里两种后缀并存。给字段追加校验错误的 `invalidate` 与 cache 的「让条目失效」同名而含义相反，改用 Laravel 与 Livewire 的 `add_error`。`LivecellRuntime` 没有不失败的 `new(limits)`，`try_new` 改为 `with_limits`；只读的指标快照 `LivecellStats` 改为 `LivecellMetricsSnapshot`。行为不变。
+
+| 改动 | 迁移 |
+|---|---|
+| `MountContext`、`EventContext`、`QueryContext`、`RenderContext` 改名 `MountCtx`、`EventCtx`、`QueryCtx`、`RenderCtx`，文档与示例的参数名随之写 `ctx` | 按新名字改 `use` 与 hook 签名；参数名不影响编译，建议一并改成 `ctx` |
+| `EventContext::invalidate(field, message)` 改名 `EventCtx::add_error(field, message)` | `context.invalidate(..)` 改为 `ctx.add_error(..)` |
+| `LivecellRuntime::try_new(limits)` 改名 `LivecellRuntime::with_limits(limits)`，仍返回 `Result<Self, String>` | 改调用处 |
+| `LivecellStats` 改名 `LivecellMetricsSnapshot`，`LivecellRuntime::stats()` 不变 | 写了类型名的地方改名 |
+
+```bash
+rg -n '\b(MountContext|EventContext|QueryContext|RenderContext|LivecellStats)\b|LivecellRuntime::try_new|\.invalidate\(' -g '*.rs' -g '*.md'
+```
+
+改前：
+
+```rust
+async fn event(&mut self, event: ComponentEvent, context: &mut EventContext<'_>) -> LiveResult {
+    context.invalidate("name", "Name is required");
+    Ok(())
+}
+```
+
+改后：
+
+```rust
+async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
+    ctx.add_error("name", "Name is required");
+    Ok(())
+}
+```
+
+## livecell-config-names
+
+引入提交：Unreleased
+
+`kxed-plugin-livecell` 的配置段叫 `LivecellSection`，子段与上传段叫 `*Settings`，其余官方 plugin 的配置类型都以 `Config` 结尾。几个键名与别处的写法不一致：`max_inflight` 在别处写 `in_flight`，`source_rps` 是缩写，`recovery.mode` 与同取值域的 `forward.enabled` 不同名，上传密钥把编码写进键名。两个 feature 名与 facade 的 `livecell-fly-seaorm`、`livecell-object-store` 对不上。
+
+| 改动 | 迁移 |
+|---|---|
+| `LivecellSection` 改名 `LivecellConfig`；子段 `RecoverySettings`、`ForwardSettings`、`AssetSettings`、`SessionCookieSettings`、`I18nSettings` 改名 `RecoveryConfig`、`ForwardConfig`、`AssetConfig`、`LivecellCookieConfig`、`LivecellI18nConfig`；`ObjectStoreUploadSettings` 改名 `ObjectStoreUploadConfig` | 按新名字改 `use`、`config::<T>()` 与 `App::uses_config::<T>()` |
+| `livecell.recovery.mode` 改为 `livecell.recovery.enabled`（`KXED__LIVECELL__RECOVERY__ENABLED`），`RecoveryConfig::mode` 字段改为 `enabled`；标量写法 `livecell.recovery = true` 不变 | 改键名与环境变量；写旧键时 section 校验以未知字段失败 |
+| `livecell.forward.max_inflight`、`livecell.forward.source_rps` 改为 `max_in_flight`、`source_requests_per_second`，环境变量随之改为 `KXED__LIVECELL__FORWARD__MAX_IN_FLIGHT`、`KXED__LIVECELL__FORWARD__SOURCE_REQUESTS_PER_SECOND`；`ForwardConfig` 的同名字段一并改名 | 改键名与环境变量，取值与范围不变 |
+| `livecell.uploads.token_key_base64`、`previous_token_keys_base64` 改为 `token_key`、`previous_token_keys`（`KXED__LIVECELL__UPLOADS__TOKEN_KEY`、`KXED__LIVECELL__UPLOADS__PREVIOUS_TOKEN_KEYS`），取值与 `app.key` 同一写法：标准 base64，可带 `base64:` 前缀，空白忽略；`ObjectStoreUploadConfig::token_key(&AppConfig)` 改名 `signing_key(&AppConfig)`，字段名随键名改 | 改键名与环境变量，原值照抄即可；读密钥的代码改调 `signing_key` |
+| `kxed-plugin-livecell` 的 feature `fly-database` 改名 `fly-seaorm`，`upload-object-store` 改名 `object-store`；facade 的 `livecell-fly-seaorm`、`livecell-object-store` 不变 | 直接依赖 `kxed-plugin-livecell` 的 `features` 与 `#[cfg(feature = ..)]` 改名 |
+| 命令错误日志的序号字段 `operation` 改名 `operation_index`，与回执里的 `error.operation_index` 同名 | 按字段过滤日志的查询改字段名 |
+
+```bash
+rg -n 'LivecellSection|(Recovery|Forward|Asset|SessionCookie|I18n|ObjectStoreUpload)Settings|recovery\.mode|RECOVERY__MODE|max_inflight|MAX_INFLIGHT|source_rps|SOURCE_RPS|token_keys?_base64|TOKEN_KEYS?_BASE64|fly-database|upload-object-store|\.token_key\(' -g '*.rs' -g '*.toml' -g '*.yaml' -g '*.env' -g '*.md'
+```
+
+改前：
+
+```toml
+[livecell.recovery]
+mode = "auto"
+
+[livecell.forward]
+max_inflight = 256
+source_rps = 32
+
+[livecell.uploads]
+token_key_base64 = "..."
+```
+
+改后：
+
+```toml
+[livecell.recovery]
+enabled = "auto"
+
+[livecell.forward]
+max_in_flight = 256
+source_requests_per_second = 32
+
+[livecell.uploads]
+token_key = "..."
 ```

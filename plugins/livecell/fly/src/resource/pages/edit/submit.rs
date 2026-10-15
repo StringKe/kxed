@@ -4,11 +4,11 @@ use super::EditPage;
 use crate::i18n;
 use crate::resource::feedback::{notify_error, report_write_error};
 use crate::resource::{ResourceContract, ResourceOperation};
-use kxed_livecell_sdui::EventContext;
+use kxed_livecell_sdui::EventCtx;
 use serde_json::Value;
 
 impl<R: ResourceContract> EditPage<R> {
-    pub(super) async fn save(&mut self, context: &mut EventContext<'_>) {
+    pub(super) async fn save(&mut self, ctx: &mut EventCtx<'_>) {
         let Some(id) = self.id.clone() else {
             return;
         };
@@ -16,11 +16,11 @@ impl<R: ResourceContract> EditPage<R> {
         let dehydrator = R::dehydrator();
         let submitted = self
             .form
-            .submit_localized(&validator, &dehydrator, context, &self.locale);
+            .submit_localized(&validator, &dehydrator, ctx, &self.locale);
         let Some(data) = submitted else {
             return;
         };
-        let outcome = self.resource.update(context.viewer(), &id, &data).await;
+        let outcome = self.resource.update(ctx.viewer(), &id, &data).await;
         match outcome {
             Ok(()) => {
                 merge_saved(&mut self.record, data);
@@ -29,15 +29,15 @@ impl<R: ResourceContract> EditPage<R> {
                     "fly-saved",
                     &[("resource", R::label().into())],
                 );
-                context.notify("success", saved);
+                ctx.notify("success", saved);
             }
-            Err(error) => report_write_error(context, &self.locale, &error, str::to_string),
+            Err(error) => report_write_error(ctx, &self.locale, &error, str::to_string),
         }
     }
 
-    pub(super) async fn delete(&mut self, context: &mut EventContext<'_>) {
+    pub(super) async fn delete(&mut self, ctx: &mut EventCtx<'_>) {
         if !self.deletable || !self.access.allows(ResourceOperation::Delete) {
-            context.notify(
+            ctx.notify(
                 "warning",
                 i18n::text(&self.locale, "fly-operation-denied", &[]),
             );
@@ -46,7 +46,7 @@ impl<R: ResourceContract> EditPage<R> {
         let Some(id) = self.id.clone() else {
             return;
         };
-        let outcome = self.resource.delete(context.viewer(), &id).await;
+        let outcome = self.resource.delete(ctx.viewer(), &id).await;
         match outcome {
             Ok(()) => {
                 let deleted = i18n::text(
@@ -54,10 +54,10 @@ impl<R: ResourceContract> EditPage<R> {
                     "fly-deleted",
                     &[("resource", R::label().into())],
                 );
-                context.notify("success", deleted);
-                context.navigate(self.routes.index());
+                ctx.notify("success", deleted);
+                ctx.navigate(self.routes.index());
             }
-            Err(error) => notify_error(context, &self.locale, &error),
+            Err(error) => notify_error(ctx, &self.locale, &error),
         }
     }
 }

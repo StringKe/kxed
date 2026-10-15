@@ -25,23 +25,19 @@ impl NavigationAuthorizer for GuardAuthorizer {
 struct GuardPage(Arc<AtomicUsize>);
 
 impl LiveComponent for GuardPage {
-    async fn mount(&mut self, _context: &mut MountContext<'_>) -> crate::LiveResult {
+    async fn mount(&mut self, _ctx: &mut MountCtx<'_>) -> crate::LiveResult {
         self.0.fetch_add(1, Ordering::AcqRel);
         Ok(())
     }
 
-    async fn event(
-        &mut self,
-        event: ComponentEvent,
-        context: &mut EventContext<'_>,
-    ) -> crate::LiveResult {
+    async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> crate::LiveResult {
         if let Some(url) = event.payload["url"].as_str().filter(|url| !url.is_empty()) {
-            context.navigate(url);
+            ctx.navigate(url);
         }
         Ok(())
     }
 
-    fn render(&self, _context: RenderContext<'_>) -> Html {
+    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
         Html::text("guarded")
     }
 }

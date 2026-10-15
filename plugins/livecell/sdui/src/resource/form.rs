@@ -5,7 +5,7 @@
 use crate::actions::{Button, Link};
 use crate::schema::{Dehydrator, ElementKind, Schema, Validator};
 use crate::{
-    ComponentEvent, ComponentOperation, EventContext, Html, HtmlDiv, Locale, RenderContext,
+    ComponentEvent, ComponentOperation, EventCtx, Html, HtmlDiv, Locale, RenderCtx,
     RenderOperation, SchemaRender, ToHtml,
 };
 use kxed_livecell::store::FieldView;
@@ -64,7 +64,7 @@ impl FormState {
         self.initial.clone()
     }
 
-    /// 提交面的原始取值，未经 `Dehydrate` 管线，与页面展示的一致。`fields` 取自 `EventContext::fields`。
+    /// 提交面的原始取值，未经 `Dehydrate` 管线，与页面展示的一致。`fields` 取自 `EventCtx::fields`。
     pub fn current(&self, fields: FieldView<'_>) -> Value {
         let view = fields.merge(self.initial.clone(), self.scope.as_deref());
         if self.scope.is_some() {
@@ -90,9 +90,9 @@ impl FormState {
         &self,
         validator: &Validator,
         dehydrator: &Dehydrator,
-        context: &mut EventContext<'_>,
+        ctx: &mut EventCtx<'_>,
     ) -> Option<Value> {
-        self.submit_localized(validator, dehydrator, context, &Locale::en())
+        self.submit_localized(validator, dehydrator, ctx, &Locale::en())
     }
 
     /// 同 `submit`，校验失败文案按 mount 时协商出的 `locale` 取内置文案。
@@ -100,12 +100,11 @@ impl FormState {
         &self,
         validator: &Validator,
         dehydrator: &Dehydrator,
-        context: &mut EventContext<'_>,
+        ctx: &mut EventCtx<'_>,
         locale: &Locale,
     ) -> Option<Value> {
-        let state = self.current(context.fields());
-        let errors =
-            validator.run_localized(&state, context.viewer(), RenderOperation::Event, locale);
+        let state = self.current(ctx.fields());
+        let errors = validator.run_localized(&state, ctx.viewer(), RenderOperation::Event, locale);
         let valid = errors.is_empty();
         for (field, messages) in errors {
             let path = self
@@ -113,13 +112,13 @@ impl FormState {
                 .as_ref()
                 .map_or_else(|| field.clone(), |scope| format!("{scope}.{field}"));
             for message in messages {
-                context.invalidate(path.clone(), message);
+                ctx.add_error(path.clone(), message);
             }
         }
         if !valid {
             return None;
         }
-        Some(dehydrator.apply_as(&state, context.viewer(), RenderOperation::Event))
+        Some(dehydrator.apply_as(&state, ctx.viewer(), RenderOperation::Event))
     }
 }
 
@@ -131,7 +130,7 @@ impl Default for FormState {
 
 /// 动作由应用层提供，使通用表单不依赖 Resource 的事件名称与保存流程。
 pub fn render_form(
-    context: &RenderContext<'_>,
+    ctx: &RenderCtx<'_>,
     schema: Schema,
     submit: Button,
     cancel: Option<Link>,
@@ -142,11 +141,11 @@ pub fn render_form(
     }
     HtmlDiv::new()
         .class(ElementKind::RESOURCE_FORM.default_classes())
-        .child(context.render(schema))
+        .child(ctx.render(schema))
         .child(
             HtmlDiv::new()
                 .class(ElementKind::RESOURCE_FORM_ACTIONS.default_classes())
-                .child(context.render(actions)),
+                .child(ctx.render(actions)),
         )
         .to_html()
 }

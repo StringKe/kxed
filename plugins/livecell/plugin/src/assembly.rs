@@ -1,7 +1,7 @@
 //! Livecell plugin 的装配辅助：mesh 取用、端点与跨限额校验、身份换算与
 //! attachment 回收器。
 
-use super::config::LivecellSection;
+use super::config::LivecellConfig;
 use super::forward::LivecellAttachments;
 use super::mesh::{InstalledLivecellMesh, LivecellMesh};
 use kxed_core::audit::{within_actor, Actor};
@@ -55,7 +55,7 @@ pub(crate) fn spawn_attach_reaper(
 }
 
 pub(super) fn validate_cross_limits(
-    section: &LivecellSection,
+    section: &LivecellConfig,
     limits: &kxed_livecell::LivecellLimits,
     may_forward: bool,
     may_recover: bool,
@@ -178,14 +178,14 @@ pub(crate) fn log_command_error(
     error: &kxed_livecell::CommandError,
 ) {
     let Some(detail) = &error.detail else {
-        tracing::debug!(target: "kxed::livecell", code = %error.code, operation = error.operation_index, command_target = %error.target, "{}", error.message);
+        tracing::debug!(target: "kxed::livecell", code = %error.code, operation_index = error.operation_index, command_target = %error.target, "{}", error.message);
         return;
     };
     if let Some(suppressed) = warnings.admit() {
         tracing::warn!(
             target: "kxed::livecell",
             code = %error.code,
-            operation = error.operation_index,
+            operation_index = error.operation_index,
             command_target = %error.target,
             detail = %detail,
             suppressed,

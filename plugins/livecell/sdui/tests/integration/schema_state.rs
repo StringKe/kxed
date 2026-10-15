@@ -6,11 +6,7 @@ use serde_json::json;
 struct SchemaStatePage;
 
 impl LiveComponent for SchemaStatePage {
-    async fn event(
-        &mut self,
-        _event: ComponentEvent,
-        _context: &mut EventContext<'_>,
-    ) -> LiveResult {
+    async fn event(&mut self, _event: ComponentEvent, _ctx: &mut EventCtx<'_>) -> LiveResult {
         Ok(())
     }
 
@@ -18,8 +14,8 @@ impl LiveComponent for SchemaStatePage {
         json!({"status": "active"})
     }
 
-    fn render(&self, context: RenderContext<'_>) -> Html {
-        context.render(
+    fn render(&self, ctx: RenderCtx<'_>) -> Html {
+        ctx.render(
             TextInput::make("company")
                 .visible(|ctx: &ClosureCtx| {
                     ctx.get("status").and_then(serde_json::Value::as_str) == Some("active")
