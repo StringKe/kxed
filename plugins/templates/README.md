@@ -39,6 +39,10 @@ let plugin = TemplatesPlugin::new().with_env(|env| {
 
 `with_env` 注册过滤器、函数与全局变量。转义回调在 `with_env` 之后设置，`set_auto_escape_callback` 在这里不生效，否则转义会和响应类型不一致；模板里仍可用 `{% autoescape %}` 块或 `|safe` 显式改变转义。`templates.autoreload` 开启时，start 先建一次 `Environment` 并启动一个后台线程，它每 250ms 复查一次模板目录，按全部文件的路径与内容判断有没有变化；渲染前只比较这个结果，有变化就重建，每次重建都会再调用一次 `with_env`。保存后至多 250ms 加一次复查的时间，下一次渲染就能看到改动，不依赖文件系统事件。复查对每个文件取一次元数据：长度与修改时间都没变、上次读内容时已静止 2 秒以上的文件沿用上次的内容；刚改过的文件每次都读内容，同一时间戳刻度内的同长度改写也看得出来。复查不在 tokio worker 上，也不占渲染锁；渲染本身仍持锁，同一时刻只渲染一个模板，所以只用于开发，start 时写一条 warn 提示。plugin 的 shutdown（含启动失败的回滚）停止这个线程并等它结束，应用仍持有 `Templates` 时也一样，之后的渲染不再看到改动。
 
+## 错误页
+
+框架不按模板渲染错误：`AppErr` 带 code 时是 JSON，不带时是纯文本。服务端渲染的站点要 HTML 错误页时分两处接：没有匹配的路由用 `router.fallback(handler)`，在 handler 里 `ctx.render_template("errors/404.html", ..)` 并返回 404；handler 返回的 4xx、5xx 在顶层 `router.layer(kxed::axum::middleware::from_fn(..))` 里处理，中间件参数可以直接取 `AppCtx`（写法见 `Router::layer` 的 rustdoc），先 `next.run(request)` 拿到响应，请求的 `Accept` 含 `text/html` 且状态码不低于 400 时，按状态码渲染 `errors/<status>.html` 并保留原状态码，其余响应原样返回。中间件只看得到状态码，看不到 `AppErr` 的 code，需要按 code 区分时由 handler 自己渲染页面。
+
 ## Config
 
 | key | default | contract |
