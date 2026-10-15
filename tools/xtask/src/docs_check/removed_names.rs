@@ -187,6 +187,7 @@ pub(super) const REMOVED: &[(&str, &str)] = &[
     ("AccountLogin::TwoFactor", "AccountLogin::Challenge"),
     ("SeaOrmAccounts::new", "AuthPlugin::with_accounts() and ctx.accounts()"),
     ("require_state::<SeaOrmAccounts>", "ctx.accounts()"),
+    ("verify_or_placeholder", "PasswordVerifier::verify_and_upgrade"),
 ];
 
 pub(super) fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {

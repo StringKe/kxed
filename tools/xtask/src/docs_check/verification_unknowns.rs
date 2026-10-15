@@ -1,10 +1,10 @@
 //! 验收记录里没有结论的行必须链到 KNOWN-ISSUES 的行锚点：任何表格里的 UNKNOWN、LEAK、「来源未定」与没有 `-> PASS` 的 FAIL（也可链后续记录）。
-//! `FAIL -> PASS` 要写出修复提交、链后续记录或行锚点，否则换个归因措辞就绕过登记；补跑通过的 `UNKNOWN -> PASS` 链补跑的记录。
-//! 第 50 轮之前的记录是历史，按日期与 EXEMPT 豁免。
+//! FAIL 按单元格里任意位置的词元认，`FAIL -> PASS` 要在同一格写出修复提交或链接，否则换个措辞或位置就绕过登记；状态列以 FAIL 开头时证据可在同一行。
+//! 补跑通过的 `UNKNOWN -> PASS` 链补跑的记录；第 50 轮之前的记录是历史，按日期与 EXEMPT 豁免。
 
 use super::commits::is_hash;
 use super::fault_matrix::{links_a_row, row_anchors, KNOWN_ISSUES};
-use super::markdown::{outline, Row};
+use super::markdown::{outline, Cell, Row};
 use super::{read, Tracked};
 use anyhow::Result;
 use std::collections::BTreeSet;
@@ -96,37 +96,71 @@ fn verdict(
             "an `UNKNOWN -> PASS` row must link the later record under docs/verification that ran it",
         );
     }
-    if anchored {
-        return None;
-    }
-    if texts.iter().any(|text| text.starts_with(UNKNOWN)) {
-        return Some("an UNKNOWN row must link its row anchor in docs/KNOWN-ISSUES.md (`<a id>` in a table cell)");
-    }
-    if texts
-        .iter()
-        .any(|text| text.contains(LEAK) || text.contains(UNSETTLED))
-    {
-        return Some("a row naming a LEAK or a source that is `来源未定` must link its row anchor in docs/KNOWN-ISSUES.md");
-    }
-    if reran {
-        return None;
-    }
-    let failed = |fixed: bool| {
-        texts
+    if !anchored {
+        if texts.iter().any(|text| text.starts_with(UNKNOWN)) {
+            return Some("an UNKNOWN row must link its row anchor in docs/KNOWN-ISSUES.md (`<a id>` in a table cell)");
+        }
+        if texts
             .iter()
-            .any(|text| text.starts_with(FAIL) && text.contains(FIXED) == fixed)
-    };
-    if failed(false) {
-        return Some("a FAIL row without `-> PASS` must link its row anchor in docs/KNOWN-ISSUES.md or the later record that fixed it");
+            .any(|text| text.contains(LEAK) || text.contains(UNSETTLED))
+        {
+            return Some("a row naming a LEAK or a source that is `来源未定` must link its row anchor in docs/KNOWN-ISSUES.md");
+        }
     }
-    let names_a_commit = row
-        .cells
-        .iter()
-        .flat_map(|cell| &cell.code)
-        .any(|code| is_hash(code));
-    (failed(true) && !names_a_commit).then_some(
-        "a `FAIL -> PASS` row must name the fixing commit (`<hash>`), link the later record or link its row anchor in docs/KNOWN-ISSUES.md",
-    )
+    let linked =
+        |target: &String| links_a_row(target, "../", rows) || rerun(document, target, tracked);
+    let evidence =
+        |cell: &Cell| cell.code.iter().any(|code| is_hash(code)) || cell.links.iter().any(&linked);
+    let status = texts.iter().any(|text| text.starts_with(FAIL));
+    for cell in &row.cells {
+        if status && !cell.text.trim().starts_with(FAIL) {
+            continue;
+        }
+        let (fixed, unfixed) = fail_tokens(cell);
+        if unfixed && !(anchored || reran) {
+            return Some("a FAIL without `-> PASS` must link its row anchor in docs/KNOWN-ISSUES.md or the later record that fixed it");
+        }
+        let shown = if status {
+            row.cells.iter().any(&evidence)
+        } else {
+            evidence(cell)
+        };
+        if fixed && !shown {
+            return Some("a `FAIL -> PASS` must name the fixing commit (`<hash>`), link the later record or link its row anchor in docs/KNOWN-ISSUES.md, in the same cell unless the cell is a status column starting with FAIL");
+        }
+    }
+    None
+}
+
+/// 单元格散文里的 `FAIL` 词元：紧跟 `-> PASS` 的算已修复，其余算未修复；行内代码是引文，`FAIL 0` 是计数，都不算。
+fn fail_tokens(cell: &Cell) -> (bool, bool) {
+    let mut prose = cell.text.clone();
+    for code in &cell.code {
+        prose = prose.replacen(code.as_str(), "", 1);
+    }
+    let (mut fixed, mut unfixed) = (false, false);
+    for (at, _) in prose.match_indices(FAIL) {
+        let rest = &prose[at + FAIL.len()..];
+        if is_word(prose[..at].chars().next_back()) || is_word(rest.chars().next()) {
+            continue;
+        }
+        let rest = rest.trim_start();
+        if rest.starts_with(FIXED) {
+            fixed = true;
+        } else if !counts_zero(rest) {
+            unfixed = true;
+        }
+    }
+    (fixed, unfixed)
+}
+
+fn counts_zero(rest: &str) -> bool {
+    rest.strip_prefix('0')
+        .is_some_and(|tail| !tail.starts_with(|c: char| c.is_ascii_digit()))
+}
+
+fn is_word(character: Option<char>) -> bool {
+    character.is_some_and(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
 /// 同目录下另一份记录，链接写成 `<文件名>.md` 或带锚点。

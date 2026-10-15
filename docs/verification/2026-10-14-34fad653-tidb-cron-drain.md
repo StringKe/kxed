@@ -72,11 +72,11 @@
 | --- | --- | --- |
 | 目标用例单独循环 | PASS | 32 次 |
 | `process::` 组循环 | PASS | 10 次，每次含 6 条 Cron 场景 |
-| `cargo xtask services rounds --sql tidb --only task-sql` | 11 次 PASS，1 次 FAIL | 每次 374 个；FAIL 的一次见「其他失败」 |
+| `cargo xtask services rounds --sql tidb --only task-sql` | 11 次 PASS，1 次 FAIL | 每次 374 个；FAIL 的一次见「其他失败」，之后 TiDB 上的 task-sql 见 [第 51 轮记录](2026-10-14-9b5d6968-r51.md#结果) |
 | 整轮 nextest 与目标用例压测并发 | 整轮 17 次 PASS、1 次 FAIL；压测 240 次 PASS | FAIL 的一次见「其他失败」，登记在 [KNOWN-ISSUES](../KNOWN-ISSUES.md#activation-claim-under-load) |
-| 目标用例压测，与 xtask 整轮并发 | 59 次 PASS，1 次 FAIL | 失败的一次由测试环境造成，见「其他失败」 |
+| 目标用例压测，与 xtask 整轮并发 | 59 次 PASS，1 次 FAIL | 失败的一次由测试环境造成，见「其他失败」，之后 TiDB 上的 task-sql 见 [第 51 轮记录](2026-10-14-9b5d6968-r51.md#结果) |
 | 目标用例压测，24 个 `yes` 占满 CPU | PASS | 40 次 |
-| 目标用例压测，TiDB 每秒约 35 次 DDL | 59 次 PASS，1 次 FAIL | `CronNoFuture`，由 `window` 余量改动处理 |
+| 目标用例压测，TiDB 每秒约 35 次 DDL | 59 次 PASS，1 次 FAIL | `CronNoFuture`，由 `window` 余量改动处理，之后 TiDB 上的 task-sql 见 [第 51 轮记录](2026-10-14-9b5d6968-r51.md#结果) |
 
 改后（`34fad653`）：
 

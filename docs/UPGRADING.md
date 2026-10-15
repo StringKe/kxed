@@ -6429,8 +6429,9 @@ use kxed_plugin_openapi::RouteDocs;
 
 | 改动 | 迁移 |
 |---|---|
-| `verify_or_placeholder(password, hash).await?` 返回 `bool` | 改为 `verify_and_upgrade(password, hash).await?`，返回 `PasswordCheck`；账户存在表里时 match 三种结果并写回 `Rehashed`（下一行），`.is_valid()` 丢掉新哈希，只用于不持久化的账户 |
-| 返回 `PasswordCheck::Rehashed(new_hash)` | 以旧哈希为条件写回：`UPDATE users SET password_hash = :new WHERE id = :id AND password_hash = :old` |
+| `verify_or_placeholder(password, hash).await?` 返回 `bool` | 改为 `verify_and_upgrade(password, hash).await?`，返回 `PasswordCheck`；账户行存在库里的应用 `match` 三个变体，见下一行 |
+| 返回 `PasswordCheck::Rehashed(new_hash)` | 以旧哈希为条件写回后按登录成功处理：`UPDATE users SET password_hash = :new WHERE id = :id AND password_hash = :old` |
+| 只取 `.is_valid()` | 只适用于不持久化的账户（配置或常量里的哈希、测试夹具）：`Rehashed` 里的新哈希被丢掉，账户行永远停在旧参数，编译器与 `#[must_use]` 都不提示 |
 
 ```bash
 rg -n 'verify_or_placeholder' -g '*.rs'

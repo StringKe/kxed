@@ -95,18 +95,54 @@ fn a_fixed_failure_or_one_fixed_by_a_later_record_is_accepted() {
     assert_eq!(found_in_results(later), Vec::<String>::new());
 }
 
-/// 只写归因、不给修复提交或登记的 `FAIL -> PASS` 与没写结论的 FAIL 一样要求链接；汇总格不以 FAIL 开头，不在此列。
+/// 只写归因、不给修复提交或登记的 `FAIL -> PASS` 与没写结论的 FAIL 一样要求链接。
 #[test]
 fn a_fail_then_pass_row_without_a_fix_or_registration_is_reported() {
     let attributed = "| autoreload | FAIL -> PASS | 首跑时本机负载高，复跑 PASS |\n";
     let failures = found_in_results(attributed);
     assert_eq!(failures.len(), 1, "{failures:?}");
     assert!(
-        failures[0].starts_with(&format!("{DOCUMENT}:7: a `FAIL -> PASS` row")),
+        failures[0].starts_with(&format!("{DOCUMENT}:7: a `FAIL -> PASS` must")),
         "{failures:?}"
     );
-    let summary = "| gate 全部步骤 | clippy FAIL -> PASS，其余 PASS |\n";
-    assert_eq!(found_in_results(summary), Vec::<String>::new());
+}
+
+/// 汇总格中间的 FAIL 同样要结论：修复提交或链接写在同一格，另一格里的哈希不算。
+#[test]
+fn a_fail_in_the_middle_of_a_summary_cell_is_checked() {
+    for unsupported in [
+        "| gate 全部步骤 | clippy FAIL -> PASS，其余 PASS | 见下文 |\n",
+        "| gate 全部步骤 | clippy FAIL -> PASS，其余 PASS | 在 `fc272f66` 上运行 |\n",
+        "| 受影响的轮次 | PASS；`cache` 首跑 FAIL，启动后 PASS | 见下文 |\n",
+        "| 同上：task-sql | 5 次中 2 次FAIL | 见下文 |\n",
+    ] {
+        let failures = found_in_results(unsupported);
+        assert_eq!(failures.len(), 1, "{unsupported}: {failures:?}");
+        assert!(
+            failures[0].starts_with(&format!("{DOCUMENT}:7: a ")),
+            "{failures:?}"
+        );
+    }
+    for supported in [
+        "| gate 全部步骤 | clippy FAIL -> PASS（`fc272f66`），其余 PASS | 见下文 |\n",
+        "| gate 全部步骤 | test FAIL -> PASS，见 [第 52 轮记录](2026-10-16-cccc3333-r52.md)；其余 PASS | |\n",
+        "| 受影响的轮次 | PASS；`cache` 首跑 FAIL，启动后 PASS | 登记在 [KNOWN-ISSUES](../KNOWN-ISSUES.md#first-backend-rounds) |\n",
+        "| 同上：task-sql | 5 次中 2 次 FAIL | 见 [第 52 轮记录](2026-10-16-cccc3333-r52.md) |\n",
+    ] {
+        assert_eq!(found_in_results(supported), Vec::<String>::new(), "{supported}");
+    }
+}
+
+/// 计数为零、行内代码里引用的 `FAIL` 与更长的标识符都不是失败结论。
+#[test]
+fn counts_quotes_and_longer_words_are_not_failures() {
+    for row in [
+        "| 结论 | 局部运行：PASS 1，FAIL 0，UNKNOWN 0，SKIP 8 | |\n",
+        "| Q3 evidence | 规则改为 `FAIL -> PASS` 要求修复提交 | 本记录 |\n",
+        "| 断言 | `FAILED` 与 FAILURES 都不出现 | |\n",
+    ] {
+        assert_eq!(found_in_results(row), Vec::<String>::new(), "{row}");
+    }
 }
 
 #[test]

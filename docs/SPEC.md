@@ -112,6 +112,21 @@ kxed 不是以下产品：
 | 动态响应 ETag 与 304 | 不做。只有 `static-files` 挂载的文件带 ETag | handler 用记录的版本列或修改时刻生成 ETag，与请求头 `If-None-Match` 相同时返回 `StatusCode::NOT_MODIFIED`，否则在响应头写 `ETag` |
 | HTTP 跳转 HTTPS | 不做。`security.headers` 只下发 HSTS | 由入口代理把 80 端口的请求 308 跳到 443，应用只监听代理之后的端口，`app.url` 写 `https://` |
 | 服务端代码订阅 topic（Phoenix `PubSub.subscribe`） | 不做。topic 的 broadcast 只投递给 WebSocket 连接与 `Sse::from_topic` 的事件流 | 服务端要对同一件事做出反应时，发布方在 broadcast 之外 `ctx.emit(event)`，由 `#[on(E)]` 订阅者处理，需要可靠处理时写 `durable` |
+| 加密列与 Task 输入加密（Laravel encrypted cast、`ShouldBeEncrypted`） | 不做。没有自动加解密的列类型，Task 输入按 CBOR 明文落库 | 写入前 `ctx.crypto()?.encrypt_json(&value)?` 得到字符串存进 TEXT 列，读出后 `ctx.crypto()?.decrypt_json::<T>(&text)?`，`app.previous_keys` 里的旧密钥照样能解；Task 的敏感字段同样先加密成 `String` 字段再提交，见 [加密与签名](#加密与签名) |
+| 读写分离（Laravel 的 `read`/`write` 连接与 `sticky`） | 不做自动分流 | 在 `database.connections.<name>` 配一个指向只读副本的具名连接，只读查询用 `ctx.db_of("replica")?`，写入与写后立即要读到结果的查询用 `ctx.db()?`，见 [具名连接](../plugins/seaorm/README.md#具名连接) |
+| Task 推迟自己（Oban `snooze`） | 不做 | `run` 里条件还不满足时先 `ctx.submit(self.clone()).after(delay).await?` 再返回 `Ok`，新记录从第一次 attempt 计数；声明了唯一键的 Task 要写 `unique_until = "started"`，带幂等键提交的换一个键，否则新提交被原记录去重 |
+| 批量提交 Task（Rails `perform_all_later`） | 不做 `submit_all` | 要全成或全不成时在 SQL 存储所在的库上开一个事务，逐条 `ctx.submit(task).within(&txn).await?` 后提交；不要求原子时逐条 `ctx.submit(task).await?` |
+| Task 业务检查点续跑（Rails `ActiveJob::Continuable`） | 不做。Task 输入提交后不能改写 | 进度写进业务表，`run` 开头读进度从断点继续，每段做完更新一次；能拆成独立分片的工作用 Map Task |
+| 逐次退避表与 Cron 便捷构造（Laravel `$backoff` 数组、`dailyAt`） | 不做 | 退避用 `RetryPolicy::fixed(max_attempts, backoff)` 或 `RetryPolicy::exponential(max_attempts, initial)`；Cron 写六段表达式（秒、分、时、日、月、周），每天 9:30 是 `CronSchedule::parse("0 30 9 * * *")?`，见 [Cron 教程](guide/05-cron.md) |
+| 缓存过期后先返回旧值、后台刷新（Laravel `Cache::flexible`） | 不做 | 重算代价高的值由 Cron 触发的 Task 在过期前用 `insert_with_ttl` 预热，读路径只 `get`，未命中时回到 `get_or_compute` |
+| 会话锁（Laravel `Route::block`） | 不做。同一 session 的并发请求各自读写，后写的覆盖先写的 | 需要串行修改的状态放进业务表，用行锁或乐观锁 `#[kxed::lock_version]`；防重复提交用上面分布式锁一行的 `insert_if_absent` 租约 |
+| 附件模型（Rails `has_one_attached`） | 不做 | 业务表存对象 key 与 `StoredFile::mime`：上传用 `FilePart::store` 写入，下发用 `download` 或 `inline`，删除行时在同一个 service 里删对象，见 [保存上传的文件](../plugins/object-store/README.md#保存上传的文件) |
+| Livecell 表单直传对象存储（Phoenix external uploads、Rails direct upload） | 不做。Livecell 上传的字节经过服务端 `UploadHandler` | 大文件走普通 HTTP：handler 用 `signed_url(Method::PUT, &path, ttl)` 签出直传 URL，浏览器传完后把对象 key 交回服务端登记，见 [签名 URL](../plugins/object-store/README.md#签名-url) |
+| Fly 跨 Resource 全局搜索（Filament global search） | 不做。Fly 只有表格内搜索 | 在自定义页面里放 SDUI `GlobalSearch`，实现 `GlobalSearchSource::search` 时逐个查询应用自己的 service，并按 viewer 过滤结果，见 [SDUI](SDUI.md) |
+| Fly 通知中心（Filament database notifications） | 不做铃铛与抽屉 | 站内信用 `notify` 的 `ctx.notifications(&to)` 分页、计未读、标已读，在 Fly 自定义页面的 `mount` 里取数渲染，见 [Notify 的站内信](../plugins/notify/README.md#站内信) |
+| Fly 账户与成员管理页（Filament 用户 Resource） | 不做内置 Resource，账户运维走 `fly user`、`fly member` 命令 | 需要后台页面时自己写 Resource，数据服务经 `require_admin()?` 调用 `list_users`、`set_disabled`、`set_password`、`add_member`，与命令同一组方法，见 [账户运维命令](FLY.md#账户运维命令) |
+| Fly 回收站与恢复（Filament `RestoreAction`） | 不做 | 恢复写成 [自定义动作](FLY.md#自定义动作)，service 里调用 `audit::restore::<E>(&*ctx.db()?, Column::Id.eq(id))`；已删行由另一个用 `audit::find_deleted::<E>()` 取数的 Resource 列出 |
+| 交互式控制台（Laravel `tinker`） | 不做 REPL | 一次性的数据修补或排查写成启动档命令（`#[derive(Command)]`，不写 `offline`），命令体拿到与服务进程同一份配置和 plugin，`./app <命令>` 执行完即退出，见 [写一条命令](guide/09-commands.md#写一条命令) |
 | 单节点身份 | 不做。Fabric 只有组 PSK，支持 `fabric.psk_accept` 滚动轮换 | 理由见 [`SECURITY.md`](../SECURITY.md) 的 `fabric.psk` 安全属性 |
 | 超过 32 个活进程 | 不支持。32 是 Fabric 活进程上限，全网状 session 与放置探针是 O(N²)；超过时 Resident 与显式内存 Cron 拒绝新激活，其余协议面照常服务（第 10.2 节） | N>32 没有验证证据，记 UNKNOWN，见 [扩容指南](SCALING.md#32-个活进程上限) |
 | Windows | 不支持。产品 crate 有非 Unix 的编译分支，但没有构建与测试证据 | 在 Linux 上部署，macOS 用于开发 |
