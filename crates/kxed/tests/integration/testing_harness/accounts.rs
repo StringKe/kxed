@@ -8,12 +8,7 @@ use kxed::testing::{config, TestApp};
 
 async fn me(ctx: AppCtx) -> Result<String, AppErr> {
     let identity = ctx.require_identity().await?;
-    let user = ctx
-        .accounts()?
-        .find(identity.subject())
-        .await?
-        .ok_or_else(AppErr::unauthorized)?;
-    Ok(user.username)
+    Ok(ctx.accounts()?.current(&identity).await?.username)
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

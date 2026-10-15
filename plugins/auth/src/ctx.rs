@@ -26,7 +26,8 @@ pub trait AppCtxAuth {
     /// 重新校验密码后签发确认 token，用 `app.key` 签名，未配置时 500 `app_key_missing`；失败计数与 `two_factor_login` 用同一个限流器。
     fn recent_auth(&self) -> Result<RecentAuth, AppErr>;
 
-    /// `AuthPlugin::new().with_accounts()` 的账户表，登录失败计数与 `two_factor_login` 用同一个限流器；没有用 `with_accounts()` 时 500 `state_missing`。
+    /// `AuthPlugin::new().with_accounts()` 的账户表，登录失败计数与 `two_factor_login` 用同一个限流器，来源取这个请求的 `ClientIp`；
+    /// 没有用 `with_accounts()` 时 500 `state_missing`。
     #[cfg(feature = "storage-sql")]
     #[cfg_attr(docsrs, doc(cfg(feature = "storage-sql")))]
     fn accounts(&self) -> Result<SeaOrmAccounts, AppErr>;
@@ -88,7 +89,8 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxAuth for C {
             self.passwords()?,
             limiter(ctx)?,
             sessions.guard().as_str(),
-        ))
+        )
+        .with_source(ctx.client_ip()))
     }
 }
 

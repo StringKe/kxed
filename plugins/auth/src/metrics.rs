@@ -11,6 +11,14 @@ const UNAVAILABLE_FAMILY: &str = "kxed_auth_unavailable_total";
 const TIMEOUT_FAMILY: &str = "kxed_auth_store_timeouts_total";
 const RENEW_FAMILY: &str = "kxed_auth_renew_failures_total";
 const EXHAUSTED_FAMILY: &str = "kxed_auth_store_pool_exhausted_total";
+const SATURATED_FAMILY: &str = "kxed_auth_login_limit_saturated_total";
+
+static LOGIN_LIMIT_SATURATED: AtomicU64 = AtomicU64::new(0);
+
+#[cfg(feature = "storage-sql")]
+pub(crate) fn record_login_limit_saturated() {
+    LOGIN_LIMIT_SATURATED.fetch_add(1, Ordering::Relaxed);
+}
 
 /// HTTP authentication stage 对一次请求给出的结果。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -143,7 +151,18 @@ impl AuthMetrics {
             "{EXHAUSTED_FAMILY} {}",
             Self::store_pool_exhausted()
         );
+        header(&mut output, SATURATED_FAMILY);
+        let _ = writeln!(
+            output,
+            "{SATURATED_FAMILY} {}",
+            Self::login_limit_saturated()
+        );
         output
+    }
+
+    /// 进程内 `with_accounts()` 账户表登录撞上账户维度额度（`ACCOUNT_LOGIN_QUOTA`）的请求数。
+    pub fn login_limit_saturated() -> u64 {
+        LOGIN_LIMIT_SATURATED.load(Ordering::Relaxed)
     }
 
     /// 进程内续期写入失败或超出预算、认证仍然成功的次数。
@@ -165,6 +184,7 @@ impl AuthMetrics {
             TIMEOUT_FAMILY,
             RENEW_FAMILY,
             EXHAUSTED_FAMILY,
+            SATURATED_FAMILY,
         ] {
             header(&mut output, family);
         }
@@ -178,6 +198,7 @@ fn header(output: &mut String, family: &str) {
         UNAVAILABLE_FAMILY => "Authentication unavailable results by cause.",
         TIMEOUT_FAMILY => "Authentication store operations that exceeded their timeout.",
         RENEW_FAMILY => "Authentication record renewals that failed while the request still succeeded.",
+        SATURATED_FAMILY => "Account table sign-ins that hit the account-wide failure limit.",
         _ => "SqlAuthStore health probes answered by the probe connection because the pool was exhausted.",
     };
     let _ = writeln!(output, "# HELP {family} {help}");

@@ -1,7 +1,7 @@
-//! 登录的三条附加合同：用户名按小写规整、`LOGIN_QUOTA` 计数、过时参数的哈希写回且不覆盖并发改密。
+//! 登录的附加合同：用户名按 NFKC 加小写规整、按（用户名, 来源）与账户两个维度计数、过时参数的哈希写回且不覆盖并发改密。
 
 use super::{accounts, password, refused, unique};
-use crate::{users, AccountLogin, SeaOrmAccounts, LOGIN_QUOTA};
+use crate::{users, AccountLogin, AuthMetrics, SeaOrmAccounts, ACCOUNT_LOGIN_QUOTA, LOGIN_QUOTA};
 use argon2::{Algorithm, Argon2, Params, PasswordHasher as _, Version};
 use kxed_core::testing::RunningPluginHarness;
 use kxed_core::SecretString;
@@ -10,66 +10,149 @@ use sea_orm::{ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter};
 
 pub(super) async fn contract(running: &RunningPluginHarness, database: &DatabaseConnection) {
     let accounts = accounts(running);
-    case_insensitive(&accounts).await;
-    quota(&accounts).await;
+    normalized_names(&accounts).await;
+    quota(running).await;
+    account_saturation(running).await;
     rehash(&accounts, database).await;
 }
 
-/// 只差大小写的用户名是同一个账户：结论不随 PostgreSQL、MySQL、TiDB 或 SQLite 的排序规则变化。
-async fn case_insensitive(accounts: &SeaOrmAccounts) {
+pub(super) fn from(running: &RunningPluginHarness, source: &str) -> SeaOrmAccounts {
+    accounts(running).with_source(Some(source.parse().unwrap()))
+}
+
+pub(super) fn wrong() -> SecretString {
+    SecretString::from("wrong horse")
+}
+
+/// 只差大小写或全角半角的用户名是同一个账户，只差重音的是两个账户；结论不随 PostgreSQL、MySQL、TiDB 或 SQLite 变化。
+async fn normalized_names(accounts: &SeaOrmAccounts) {
     let name = unique("carol");
     let mixed = name.replacen('c', "C", 1);
     let created = accounts.register(&mixed, password()).await.unwrap();
     let stored = accounts.find(&created.subject).await.unwrap().unwrap();
     assert_eq!(stored.username, name, "usernames are stored lowercase");
-    assert_eq!(
-        refused(accounts.register(&name, password()).await),
-        (409, "username_taken".to_owned())
-    );
-    let upper = name.to_uppercase();
-    let AccountLogin::Authenticated(signed) = accounts.login(&upper, password()).await.unwrap()
+    for variant in [name.clone(), name.replacen('c', "\u{ff23}", 1)] {
+        assert_eq!(
+            refused(accounts.register(&variant, password()).await),
+            (409, "username_taken".to_owned())
+        );
+    }
+    for variant in [
+        name.to_uppercase(),
+        name.replacen("carol", "\u{ff43}arol", 1),
+    ] {
+        let AccountLogin::Authenticated(signed) =
+            accounts.login(&variant, password()).await.unwrap()
+        else {
+            panic!("an account without TOTP signs in with the password alone");
+        };
+        assert_eq!(signed.subject, created.subject);
+        let found = accounts.find_by_username(&variant).await.unwrap().unwrap();
+        assert_eq!(found.id.to_string(), created.subject);
+    }
+
+    let plain = unique("jose");
+    let accented = plain.replacen("jose", "jos\u{e9}", 1);
+    let first = accounts.register(&plain, password()).await.unwrap();
+    let second = accounts.register(&accented, password()).await.unwrap();
+    assert_ne!(first.subject, second.subject);
+    let AccountLogin::Authenticated(signed) = accounts.login(&accented, password()).await.unwrap()
     else {
         panic!("an account without TOTP signs in with the password alone");
     };
-    assert_eq!(signed.subject, created.subject);
-    let found = accounts.find_by_username(&upper).await.unwrap().unwrap();
-    assert_eq!(found.id.to_string(), created.subject);
+    assert_eq!(signed.subject, second.subject);
 }
 
-/// 每次登录先计一次额度，不论用户名是否存在；满额 429 `rate_limited` 时连正确密码也不校验，成功登录清零。
-async fn quota(accounts: &SeaOrmAccounts) {
+/// 来源 A 打满（用户名, 来源）额度后正确密码也 429，来源 B 照常登录；IPv6 同一个 /64 是同一个来源。
+/// 不存在的用户名只计入这个来源共用的额度，已存在的用户名不受它影响。
+async fn quota(running: &RunningPluginHarness) {
     let dave = unique("dave");
-    accounts.register(&dave, password()).await.unwrap();
-    let wrong = || SecretString::from("wrong horse");
-    for _ in 1..LOGIN_QUOTA.burst() {
-        assert_eq!(
-            refused(accounts.login(&dave, wrong()).await),
-            (401, "invalid_credentials".to_owned())
-        );
-    }
-    assert!(accounts.login(&dave, password()).await.is_ok());
+    let a = from(running, "192.0.2.1");
+    a.register(&dave, password()).await.unwrap();
     for _ in 0..LOGIN_QUOTA.burst() {
         assert_eq!(
-            refused(accounts.login(&dave, wrong()).await),
+            refused(a.login(&dave, wrong()).await),
             (401, "invalid_credentials".to_owned())
         );
     }
     assert_eq!(
-        refused(accounts.login(&dave, password()).await),
+        refused(a.login(&dave, password()).await),
         (429, "rate_limited".to_owned())
     );
-    let ghost = unique("ghost");
+    assert!(from(running, "192.0.2.2")
+        .login(&dave, password())
+        .await
+        .is_ok());
+
+    let erin = unique("erin");
+    a.register(&erin, password()).await.unwrap();
     for _ in 0..LOGIN_QUOTA.burst() {
+        let attempt = from(running, "2001:db8::1").login(&erin, wrong()).await;
+        assert_eq!(refused(attempt), (401, "invalid_credentials".to_owned()));
+    }
+    assert_eq!(
+        refused(
+            from(running, "2001:db8::ffff")
+                .login(&erin, password())
+                .await
+        ),
+        (429, "rate_limited".to_owned()),
+        "addresses in one IPv6 /64 share a source"
+    );
+
+    let c = from(running, "192.0.2.3");
+    for index in 0..LOGIN_QUOTA.burst() {
+        let ghost = unique(&format!("ghost{index}"));
         assert_eq!(
-            refused(accounts.login(&ghost, wrong()).await),
+            refused(c.login(&ghost, wrong()).await),
             (401, "invalid_credentials".to_owned())
         );
     }
     assert_eq!(
-        refused(accounts.login(&ghost.to_uppercase(), wrong()).await),
+        refused(c.login(&unique("ghost"), wrong()).await),
         (429, "rate_limited".to_owned()),
-        "an unknown username is counted under its normalized form"
+        "unknown usernames share the source's quota"
     );
+    assert!(c.login(&erin, password()).await.is_ok());
+}
+
+/// 分散来源撞满账户维度额度后，不整体锁账户：用过放行机会的来源 429，新来源的正确密码照常登录，并计入满额指标。
+async fn account_saturation(running: &RunningPluginHarness) {
+    let frank = unique("frank");
+    from(running, "198.51.100.1")
+        .register(&frank, password())
+        .await
+        .unwrap();
+    let sources = ACCOUNT_LOGIN_QUOTA.burst().div_ceil(LOGIN_QUOTA.burst());
+    for source in 0..sources {
+        let attacker = from(running, &format!("198.51.100.{}", source + 10));
+        for _ in 0..LOGIN_QUOTA.burst() {
+            assert_eq!(
+                refused(attacker.login(&frank, wrong()).await),
+                (401, "invalid_credentials".to_owned())
+            );
+        }
+    }
+    let before = AuthMetrics::login_limit_saturated();
+    let late = from(running, "198.51.100.200");
+    let mut admitted = 0;
+    let refusal = loop {
+        let refusal = refused(late.login(&frank, wrong()).await);
+        if refusal.0 != 401 {
+            break refusal;
+        }
+        admitted += 1;
+        assert!(
+            admitted < LOGIN_QUOTA.burst(),
+            "the saturated account stops this source before its own quota"
+        );
+    };
+    assert_eq!(refusal, (429, "rate_limited".to_owned()));
+    assert!(AuthMetrics::login_limit_saturated() > before);
+    assert!(from(running, "198.51.100.201")
+        .login(&frank, password())
+        .await
+        .is_ok());
 }
 
 /// harness 的参数是 m=8；m=16 的哈希算过时，登录成功后以旧哈希为条件写回当前参数的哈希。

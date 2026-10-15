@@ -1,22 +1,18 @@
 use super::entity::users;
+use super::limits::{ACCOUNT_LOGIN_QUOTA, LOGIN_QUOTA};
 use super::{new_stamp, unavailable, user_id, SeaOrmAccounts};
 use crate::stateful::store::db_error_cause;
 use crate::{AuthPrincipal, PasswordCheck};
 use kxed_core::{AppErr, ExposeSecret, SecretString, StatusCode};
-use kxed_plugin_security::RateQuota;
 use sea_orm::sea_query::Expr;
 use sea_orm::{ColumnTrait, DbErr, EntityTrait, QueryFilter, Set, SqlErr};
-use std::time::Duration;
+use unicode_normalization::UnicodeNormalization;
 
 /// 注册、改密与运维重置接受的最短密码，与 Fly 的 `SeaOrmAccountService` 相同。
 pub const MIN_PASSWORD_CHARS: usize = 12;
 
 /// 用户名列的长度上限。
 const MAX_USERNAME_CHARS: usize = 191;
-
-/// 按 guard 加规整后的用户名计的登录额度：60 秒内 5 次，与 Laravel Fortify 的登录限流相同；成功即清零，满额 429 `rate_limited`。
-/// 用户名不存在同样计数；额度按时间补回，不做整账户硬锁。
-pub const LOGIN_QUOTA: RateQuota = RateQuota::per("auth-login", 5, Duration::from_secs(60), 5);
 
 /// [`SeaOrmAccounts::login`] 的结论，两支的 principal 都带账户当前的安全戳。
 pub enum AccountLogin {
@@ -26,9 +22,11 @@ pub enum AccountLogin {
     Challenge(AuthPrincipal),
 }
 
-/// 首尾空白去掉后按 Unicode 小写存储与比较：`Alice` 与 `alice` 是同一个账户，结论不随数据库的排序规则变化。
+/// NFKC 后转小写再去掉首尾空白：`Alice` 与全角 `Ａlice` 都是 `alice`，重音字母保留（`josé` 与 `jose` 是两个账户）。
+/// 比较只看这个结果，MySQL 上账户表按 `utf8mb4_bin` 建，各后端结论相同。
 pub(crate) fn normalized(username: &str) -> String {
-    username.trim().to_lowercase()
+    let folded: String = username.nfkc().collect::<String>().to_lowercase();
+    folded.trim().to_owned()
 }
 
 impl SeaOrmAccounts {
@@ -69,17 +67,25 @@ impl SeaOrmAccounts {
         Ok(AuthPrincipal::new(inserted.last_insert_id.to_string()).with_security_stamp(stamp))
     }
 
-    /// 先按 [`LOGIN_QUOTA`] 计一次额度；用户名不存在、密码不符与账户已停用都是 401 `invalid_credentials`，
-    /// 账户不存在时照样做一次同成本的 Argon2id 运算。存储哈希的参数过时时以旧哈希为条件写回新哈希，写回失败只记 warn。
+    /// 校验密码前先计额度，来源是 `ctx.accounts()` 时请求的 `ClientIp`（IPv6 按 /64）：已存在的用户名按 [`LOGIN_QUOTA`]
+    /// 与 [`ACCOUNT_LOGIN_QUOTA`] 计，不存在的只计这个来源共用的额度。用户名不存在、密码不符与账户停用都是 401 `invalid_credentials`，
+    /// 照样做一次同成本的 Argon2id 运算；存储哈希的参数过时时以旧哈希为条件写回新哈希，写回失败只记 warn。
     pub async fn login(
         &self,
         username: &str,
         password: SecretString,
     ) -> Result<AccountLogin, AppErr> {
-        let username = normalized(username);
-        let limit_key = format!("{}:{username}", self.guard);
-        self.limiter.check(&LOGIN_QUOTA, &limit_key).await?;
-        let found = self.find_by_username(&username).await?;
+        let found = self.find_by_username(username).await?;
+        let keys = match &found {
+            Some(user) => Some((
+                self.admit_name(&user.username).await?,
+                self.admit_account(user.id).await?,
+            )),
+            None => {
+                self.admit_unknown().await?;
+                None
+            }
+        };
         let stored = found.as_ref().map(|user| user.password_hash.clone());
         let check = self.passwords.verify_and_upgrade(password, stored).await?;
         let Some(user) = found.filter(|user| check.is_valid() && !user.disabled) else {
@@ -97,9 +103,12 @@ impl SeaOrmAccounts {
                 tracing::warn!(cause = %db_error_cause(&error), "password hash upgrade is deferred to the next login");
             }
         }
-        // 密码已验过：清零失败时额度照常按时间补回，这次登录仍然成立。
-        if let Err(error) = self.limiter.clear(&LOGIN_QUOTA, &limit_key).await {
-            tracing::warn!(%error, "login failure count was not cleared");
+        if let Some((name, account)) = &keys {
+            let keys = [
+                (&LOGIN_QUOTA, name.as_str()),
+                (&ACCOUNT_LOGIN_QUOTA, account.as_str()),
+            ];
+            self.forgive(keys).await;
         }
         let principal =
             AuthPrincipal::new(user.id.to_string()).with_security_stamp(user.security_stamp);

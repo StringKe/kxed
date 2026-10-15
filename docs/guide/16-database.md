@@ -191,7 +191,7 @@ impl GuardAccess for Roles {
 #[derive(Deserialize)]
 pub(crate) struct Login {
     name: String,
-    password: String,
+    password: SecretString,
 }
 
 pub(crate) async fn login(ctx: AppCtx, Json(login): Json<Login>) -> Result<String, AppErr> {
@@ -199,7 +199,7 @@ pub(crate) async fn login(ctx: AppCtx, Json(login): Json<Login>) -> Result<Strin
     let hash = account.map(|_| PASSWORD_HASH.to_owned());
     let matched = ctx
         .passwords()?
-        .verify_and_upgrade(SecretString::from(login.password), hash)
+        .verify_and_upgrade(login.password, hash)
         .await?
         .is_valid();
     let Some((id, _)) = account.filter(|_| matched) else {

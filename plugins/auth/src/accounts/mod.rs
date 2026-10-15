@@ -3,12 +3,14 @@
 
 mod admin;
 mod entity;
+mod limits;
 mod login;
 mod schema;
 mod second_factor;
 
 pub use entity::{user_recovery_codes, users};
-pub use login::{AccountLogin, LOGIN_QUOTA, MIN_PASSWORD_CHARS};
+pub use limits::{ACCOUNT_LOGIN_QUOTA, LOGIN_QUOTA};
+pub use login::{AccountLogin, MIN_PASSWORD_CHARS};
 #[cfg(test)]
 pub(crate) use schema::drop_tables;
 
@@ -19,12 +21,14 @@ use crate::{
 };
 use kxed_core::crypto::{AppConfig, Crypto};
 use kxed_core::plugin::{PluginError, PluginResult, PluginRun, ProcessLocalProbe};
+use kxed_core::{AppErr, Identity};
 use kxed_plugin_security::RateLimiter;
 use sea_orm::{DatabaseConnection, EntityTrait};
+use std::net::IpAddr;
 use std::sync::{Arc, OnceLock};
 use subtle::ConstantTimeEq;
 
-/// SeaORM 账户表：`ctx.accounts()?` 每次取一份，带着缺省 guard、`PasswordVerifier` 与登录失败计数用的限流器。
+/// SeaORM 账户表：`ctx.accounts()?` 每次取一份，带着缺省 guard、`PasswordVerifier`、登录失败计数用的限流器与请求来源。
 /// 它同时是两步登录第二步的 `SecondFactorAccounts` 与 `ctx.totp_setup()?` 的 `TotpAccounts`。
 #[derive(Clone)]
 pub struct SeaOrmAccounts {
@@ -32,6 +36,7 @@ pub struct SeaOrmAccounts {
     passwords: Arc<PasswordVerifier>,
     limiter: RateLimiter,
     guard: String,
+    source: Option<IpAddr>,
 }
 
 /// start 时建好并发布的连接与 TOTP 密钥加密；校验认证记录只用它。
@@ -52,7 +57,14 @@ impl SeaOrmAccounts {
             passwords,
             limiter,
             guard: guard.to_owned(),
+            source: None,
         }
+    }
+
+    /// 登录计数的来源，按 `source_prefix` 规整：IPv4 取地址，IPv6 取 /64。
+    pub(crate) fn with_source(mut self, source: Option<IpAddr>) -> Self {
+        self.source = source.map(kxed_core::source_prefix);
+        self
     }
 
     fn db(&self) -> &DatabaseConnection {
@@ -62,6 +74,14 @@ impl SeaOrmAccounts {
     /// 账户不存在时返回 `None`；停用的账户照常返回，由调用方看 `disabled`。
     pub async fn find(&self, subject: &str) -> Result<Option<users::Model>, AuthError> {
         self.table.find(subject).await
+    }
+
+    /// 当前登录者的账户行，对应 Laravel 的 `$request->user()`；账户已删除或停用时 401。
+    pub async fn current(&self, identity: &Identity) -> Result<users::Model, AppErr> {
+        self.find(identity.subject())
+            .await?
+            .filter(|user| !user.disabled)
+            .ok_or_else(AppErr::unauthorized)
     }
 
     /// 密钥与账户 id 一起加密，密文被挪到别的账户行时解出的 id 对不上。

@@ -19,7 +19,7 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 | 接入与登录 | `AuthPlugin`、`AppCtxAuth`、`AuthSessions`、`AuthPrincipal`、`LoginOptions`、`RevokeScope`、`IssuedToken`、`AuthError` |
 | 密码 | `PasswordVerifier`、`PasswordCheck`、`PasswordVerifyError` |
 | 账户校验与存储 | `AuthSessionValidator`、`StoredAuthSession`、`AuthSessionInfo`、`TokenScope`、`AuthStore`、`SharedAuthStore`、`MemoryAuthStore`，SQL feature 下的 `SqlAuthStore` |
-| 账户表（SQL feature） | `SeaOrmAccounts`、`AccountLogin`、`users`、`user_recovery_codes`、`MIN_PASSWORD_CHARS` |
+| 账户表（SQL feature） | `SeaOrmAccounts`、`AccountLogin`、`users`、`user_recovery_codes`、`MIN_PASSWORD_CHARS`、`LOGIN_QUOTA`、`ACCOUNT_LOGIN_QUOTA` |
 | 确认密码 | `RecentAuth`、`require_recent_auth`、`RequireRecentAuth`、`RECENT_AUTH_HEADER`、`RECENT_AUTH_SESSION_KEY`、`RECENT_AUTH_TTL`、`PASSWORD_CONFIRMATION_QUOTA` |
 | TOTP 管理 | `TotpSetup`、`TotpAccounts`、`TotpEnrollment`、`TOTP_SETUP_TTL`、`RECOVERY_CODE_COUNT` |
 | 两步登录 | `TwoFactorLogin`、`PendingLogin`、`SecondFactorAccounts`、`StoredTotp`、`TotpSecret`、`TotpError`、`recovery_codes`、`hash_recovery_code`、`verify_recovery_code` |
@@ -146,7 +146,7 @@ challenge 带上 `principal` 签发时的安全戳。`verify` 先用 `security_s
 
 戳一致后 `verify` 按账户计一次 `SECOND_FACTOR_QUOTA`（300 秒 5 次），满额 429 `rate_limited`，验过清零。6 位数字按 TOTP 校验并经 `advance_totp` 推进 step，其他输入按恢复码交给 `consume_recovery_code`；码不符、重放或账户没启用 TOTP 都是 401 `second_factor_invalid`，`SecondFactorAccounts` 返回的 `AuthError` 按原映射（存储故障 503）。
 
-计数用 `SecurityPlugin` 发布的 `RateLimiter`，与 HTTP 限流同一后端；没注册 `SecurityPlugin` 时用 `AuthPlugin` 在 start 发布到本 App 的进程内计数。这时缺省 guard 有认证存储的 `AuthPlugin` 报出进程内数据面 `rate_limit`：启动时已在集群里（配置了 `fabric.seeds`）而 `fabric.allow_process_local` 没有列出 `rate_limit` 时，`config check` 与 start 都失败，运行期才被加入集群只写 warn。多进程部署注册 `SecurityPlugin` 并设 `security.rate_limit.backend = "redis"`；不用两步登录的应用列出 `rate_limit` 承认即可。
+计数用 `SecurityPlugin` 发布的 `RateLimiter`，与 HTTP 限流同一后端；没注册 `SecurityPlugin` 时用 `AuthPlugin` 在 start 发布到本 App 的进程内计数。这时缺省 guard 有认证存储的 `AuthPlugin` 报出进程内数据面 `rate_limit`：启动时已在集群里（配置了 `fabric.seeds`）而 `fabric.allow_process_local` 没有列出 `rate_limit` 时，`config check` 与 start 都失败，运行期才被加入集群只写 warn。多进程部署注册 `SecurityPlugin` 并设 `security.rate_limit.backend = "redis"`；只有不用账户表登录（`ctx.accounts()`）、两步登录、TOTP 启用（`ctx.totp_setup()`）与确认密码（`ctx.recent_auth()`）的应用才可以只列出 `rate_limit` 承认，否则 `LOGIN_QUOTA`、`ACCOUNT_LOGIN_QUOTA`、`SECOND_FACTOR_QUOTA` 与 `PASSWORD_CONFIRMATION_QUOTA` 在 N 个进程上各算各的，同一用户名每个窗口能猜 N 倍次数。
 
 两个入口都放在 `/login` 前缀下，另按来源的 `security.rate_limit.routes` 一并限速，口径见 [AUTH.md](../../docs/AUTH.md#应用责任)。账户在 Fly 的 `SeaOrmAccountService` 里时不必自己实现 `SecondFactorAccounts`：`FlyAccountPlugin::seaorm` 发布 `FlySecondFactors`，第二步写 `pending.verify(&*ctx.require_state::<FlySecondFactors>()?, code)`，密码一步与租户的取法见 [Fly 的账户与会话](../../docs/FLY.md#账户与会话)。
 
@@ -188,7 +188,7 @@ use std::time::Duration;
 
 #[derive(Deserialize)]
 struct Confirm {
-    password: String,
+    password: SecretString,
 }
 
 /// 读当前账户行的密码哈希，查询从略。
@@ -196,11 +196,12 @@ async fn password_hash(_ctx: &AppCtx, _subject: &str) -> Result<String, AppErr> 
     Err(AppErr::not_found())
 }
 
-/// `POST /account/confirm-password`：返回确认 token，客户端放进请求头 `x-password-confirmation`。
-async fn confirm_password(ctx: AppCtx, Json(form): Json<Confirm>) -> Result<String, AppErr> {
+/// `POST /account/confirm-password`：返回 `{"confirmation": ..}`，客户端把它放进请求头 `x-password-confirmation`。
+async fn confirm_password(ctx: AppCtx, Json(form): Json<Confirm>) -> Result<Json<serde_json::Value>, AppErr> {
     let identity = ctx.require_identity().await?;
     let stored = password_hash(&ctx, identity.subject()).await?;
-    ctx.recent_auth()?.confirm(&identity, SecretString::from(form.password), stored).await
+    let confirmation = ctx.recent_auth()?.confirm(&identity, form.password, stored).await?;
+    Ok(Json(serde_json::json!({ "confirmation": confirmation })))
 }
 
 fn account_routes() -> Router {
@@ -228,7 +229,7 @@ use serde::Deserialize;
 
 #[derive(Deserialize)]
 struct Confirm {
-    password: String,
+    password: SecretString,
 }
 
 /// 读当前账户行的密码哈希，查询从略。
@@ -240,7 +241,7 @@ async fn password_hash(_ctx: &AppCtx, _subject: &str) -> Result<String, AppErr> 
 async fn confirm_form(ctx: AppCtx, session: Session, Form(form): Form<Confirm>) -> Result<Redirect, AppErr> {
     let identity = ctx.require_identity().await?;
     let stored = password_hash(&ctx, identity.subject()).await?;
-    let token = ctx.recent_auth()?.confirm(&identity, SecretString::from(form.password), stored).await?;
+    let token = ctx.recent_auth()?.confirm(&identity, form.password, stored).await?;
     session.insert(RECENT_AUTH_SESSION_KEY, token).await?;
     Ok(Redirect::to("/account"))
 }
@@ -390,11 +391,15 @@ async fn change_password(ctx: &AppCtx, password: SecretString) -> Result<String,
 
 建表之后发布账户表并用它作缺省 guard 的账户 validator；handler、seeder 与命令用 `ctx.accounts()?` 取 `SeaOrmAccounts`，没用 `with_accounts()` 时 500 `state_missing`。实体在 `kxed_plugin_auth::users` 与 `user_recovery_codes`，业务表可以按 `users::Column::Id` 关联。缺 `SeaOrmPlugin` 时预检与启动报出与 `with_database` 相同的错误；没配 `app.key` 时同样在预检与启动报配置错误，TOTP 密钥要用它加密。
 
-用户名去掉首尾空白后转成小写存储与比较，只差大小写的两个名字是同一个账户，结论不随 PostgreSQL、MySQL、TiDB 或 SQLite 的排序规则变化。`register` 在规整后的用户名为空、超过 191 个字符或含控制字符时 422 `username_invalid`，已被占用 409 `username_taken`，密码短于 12 个字符（`MIN_PASSWORD_CHARS`，与 Fly 相同）422 `password_too_short`；成功时返回带安全戳的 principal。`login` 对用户名不存在、密码不符与账户已停用都返回 401 `invalid_credentials`，账户不存在时照样做一次同成本的 Argon2id 运算；存储哈希的参数过时时按 [登录时升级哈希](#登录时升级哈希) 以旧哈希为条件写回，登录期间改过的密码不被覆盖。
+用户名先做 Unicode NFKC 规整，再转小写、去掉首尾空白，按这个结果存储与比较：只差大小写或全角半角的名字（`Alice`、`Ａlice`）是同一个账户，只差重音的（`jose`、`josé`）是两个账户。MySQL 与 TiDB 上 `kxed_users` 建成 `utf8mb4_bin`，比较只看规整后的字节，结论在 PostgreSQL、MySQL、TiDB 与 SQLite 上相同；`migrate` 遇到排序规则不是 `utf8mb4_bin` 的旧账户表时执行 `ALTER TABLE kxed_users CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_bin`，已存的用户名不改写。`register` 在规整后的用户名为空、超过 191 个字符或含控制字符时 422 `username_invalid`，已被占用 409 `username_taken`，密码短于 12 个字符（`MIN_PASSWORD_CHARS`，与 Fly 相同）422 `password_too_short`；成功时返回带安全戳的 principal。`login` 对用户名不存在、密码不符与账户已停用都返回 401 `invalid_credentials`，账户不存在时照样做一次同成本的 Argon2id 运算；存储哈希的参数过时时按 [登录时升级哈希](#登录时升级哈希) 以旧哈希为条件写回，登录期间改过的密码不被覆盖。
 
-`login` 先按 guard 加规整后的用户名计一次 `LOGIN_QUOTA`（每分钟补 5 次、最多连续 5 次，对应 Fortify 的登录限流），用户名不存在也计数，满额 429 `rate_limited` 且不再校验密码，登录成功清零；额度按时间补回，不锁死账户。计数与两步登录用同一个限流器：注册了 `SecurityPlugin` 时用它的后端，没注册时按进程计数，集群里按进程内数据面 `rate_limit` 判定。来源维度不在这里：`security.rate_limit.routes` 的缺省是空表，登录与注册入口的按来源分档要应用自己配，写法见 [JSON API 的用户账户与登录](../../docs/guide/19-api.md#用户账户与登录)。
+`login` 在校验密码之前计额度，按 Fly 登录限流的（用户名, 来源）加账户两维做法；Fly 另有的「同一来源对全部账户」一维在这里交给 `security.rate_limit.routes`。来源是 `ctx.accounts()` 取句柄时请求的 `ClientIp`，按 `source_prefix` 规整（IPv4 取地址，IPv6 取 /64）；没有 HTTP 请求的上下文共用一个来源。已存在的用户名按 guard、规整后的用户名与来源计 `LOGIN_QUOTA`（每分钟补 5 次、最多连续 5 次），满额 429 `rate_limited` 且不再校验密码；另按账户计 `ACCOUNT_LOGIN_QUOTA`（300 秒 50 次），满额时不整体拒绝，每个来源每 300 秒仍放行一次，同时写 `account-wide login failures reached the limit` warn（每进程每 60 秒至多一条，其余计入 `suppressed`）并计入 `kxed_auth_login_limit_saturated_total`。登录成功清零这个（用户名, 来源）与账户的计数。外人从一个来源连错只锁住自己，真实用户换个来源照常登录。
 
-token 与 session 记下签发时的安全戳。`change_password(subject, password)` 与 `set_disabled(subject, disabled)` 都换新戳，这个账户已签出的 token 与 session 在下一次认证时失效；`change_password` 返回带新戳的 principal，供当前客户端重新签发。改密路由挂在 [确认密码](#确认密码) 的 `require_recent_auth` 之后，确认入口把 `find(subject)` 读到的 `password_hash` 交给 `ctx.recent_auth()?.confirm(..)`。`find_by_username` 按规整后的用户名读账户行，`list(after, limit)` 按 id 分页。
+不存在的用户名不按用户名计，只计入这个来源共用的一份同样 5 次的额度，随机用户名因此撑不大进程内计数表。计数表（每个额度 65,536 个键）满了以后，需要新键的登录 503 `rate_limit_unavailable`，不在不计数的情况下放行；已在表里的来源照常计数。剩余风险：没配按来源分档时，同一来源对不存在的用户名先拿到 429，能据此区分用户名是否存在，注册的 409 `username_taken` 同样透露这一点；控制 K 个来源的攻击者每 300 秒能对一个账户猜约 50 + K 次，密码哈希成本是另一层约束。
+
+计数与两步登录用同一个限流器：注册了 `SecurityPlugin` 时用它的后端，没注册时按进程计数，集群里按进程内数据面 `rate_limit` 判定。`security.rate_limit.routes` 的缺省是空表，登录与注册入口按来源与路径的分档要应用自己配，写法见 [JSON API 的用户账户与登录](../../docs/guide/19-api.md#用户账户与登录)。
+
+token 与 session 记下签发时的安全戳。`change_password(subject, password)` 与 `set_disabled(subject, disabled)` 都换新戳，这个账户已签出的 token 与 session 在下一次认证时失效；`change_password` 返回带新戳的 principal，供当前客户端重新签发。`current(&identity)` 读当前登录者的账户行，对应 Laravel 的 `$request->user()`，账户已删除或停用时 401。改密路由挂在 [确认密码](#确认密码) 的 `require_recent_auth` 之后，确认入口把 `current(&identity)` 读到的 `password_hash` 交给 `ctx.recent_auth()?.confirm(..)`。`find_by_username` 按规整后的用户名读账户行，`list(after, limit)` 按 id 分页。
 
 `SeaOrmAccounts` 实现 `SecondFactorAccounts` 与 `TotpAccounts`，两步登录的第二步与 [JSON 应用的 TOTP 管理](#json-应用的-totp-管理) 的四个入口都直接收 `&ctx.accounts()?`。TOTP 密钥用 `app.key` 加密并与账户 id 绑定，复制到别的账户行后解不开，按存储损坏返回 503；`app.previous_keys` 里的旧密钥照常解开。step 按「已存 step 早于它」条件更新，恢复码按 id 删除，同一个码并发提交只有一个成立；停用 TOTP 后恢复码一律不认。
 
@@ -427,6 +432,7 @@ start 发布 `AuthMetrics`，把 HTTP authentication stage 的每个请求计为
 | `kxed_auth_store_timeouts_total{guard,path}` | 每个带 AuthStore 的 guard，按 `path="request"` 与 `path="background"` 区分 |
 | `kxed_auth_renew_failures_total` | 续期写入失败但认证仍成功 |
 | `kxed_auth_store_pool_exhausted_total` | `SqlAuthStore` 健康探测取不到业务池连接、由探测连接应答 |
+| `kxed_auth_login_limit_saturated_total` | `with_accounts()` 账户表登录撞上账户维度额度 `ACCOUNT_LOGIN_QUOTA`，每个请求计 1 |
 
 请求热路径借用 `RequestContext`，并用 `has_identity()` 检查身份存在性，不 clone context 或 identity。JWT payload 大小先受 `max_bearer_bytes` 限制；claim 字符串随后受 framework `Identity` 的 subject、tenant 与 metadata 上限约束。
 

@@ -9,7 +9,7 @@ use sea_orm::sea_query::Expr;
 use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder, QuerySelect, TransactionOptions};
 
 impl SeaOrmAccounts {
-    /// 按规整后的用户名查找，大小写与首尾空白不影响结果；停用的账户照常返回。
+    /// 按规整后的用户名查找，全角半角、大小写与首尾空白不影响结果；停用的账户照常返回。
     pub async fn find_by_username(
         &self,
         username: &str,

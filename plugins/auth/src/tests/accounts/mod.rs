@@ -6,7 +6,9 @@ mod login;
 mod preflight;
 mod second_factor;
 
-use crate::{AccountLogin, AppCtxAuth, AuthPlugin, AuthSessions, LoginOptions, SeaOrmAccounts};
+use crate::{
+    AccountLogin, AppCtxAuth, AuthPlugin, AuthSessions, LoginOptions, SeaOrmAccounts, LOGIN_QUOTA,
+};
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use kxed_core::crypto::MIN_APP_KEY_BYTES;
@@ -153,13 +155,87 @@ async fn sqlite_accounts_register_sign_in_and_keep_second_factors() {
     std::fs::remove_file(path).unwrap();
 }
 
+/// 进程内计数表满时，需要新键的登录 503 `rate_limit_unavailable`，不在不计数的情况下放行；不存在的用户名只占来源的键，已在表里的来源照常登录。
+#[cfg(feature = "storage-sqlite")]
+#[tokio::test]
+async fn sqlite_a_full_login_table_refuses_new_sources() {
+    use kxed_plugin_security::RateLimitError;
+    let path = std::env::temp_dir().join(format!("kxed-{}.sqlite", unique("full")));
+    let url = format!("sqlite://{}?mode=rwc", path.display());
+    let mut running = harness(&url).boot().await.unwrap();
+    let gina = unique("gina");
+    let known = login::from(&running, "192.0.2.10");
+    known.register(&gina, password()).await.unwrap();
+    assert_eq!(
+        refused(known.login(&gina, login::wrong()).await),
+        (401, "invalid_credentials".to_owned())
+    );
+    let limiter = running
+        .require_state::<crate::ctx::ProcessSecondFactors>()
+        .unwrap()
+        .0
+        .clone();
+    let mut filled = 0_u32;
+    loop {
+        let key = format!("fill|{filled}");
+        match limiter.hit(&LOGIN_QUOTA, &key, LOGIN_QUOTA.burst()).await {
+            Ok(_) => filled += 1,
+            Err(RateLimitError::Unavailable) => break,
+            Err(error) => panic!("{error}"),
+        }
+        assert!(filled < 1 << 20, "the process-local table is bounded");
+    }
+    let stranger = login::from(&running, "192.0.2.11");
+    assert_eq!(
+        refused(stranger.login(&gina, password()).await),
+        (503, "rate_limit_unavailable".to_owned())
+    );
+    assert_eq!(
+        refused(stranger.login(&unique("nobody"), password()).await),
+        (401, "invalid_credentials".to_owned())
+    );
+    assert!(known.login(&gina, password()).await.is_ok());
+    running.shutdown().await.unwrap();
+    std::fs::remove_file(path).unwrap();
+}
+
 #[tokio::test]
 #[ignore = "requires KXED_AUTH_TEST_DATABASE_URL pointing to an isolated PostgreSQL, MySQL or TiDB test database"]
 async fn shared_database_accounts_contract() {
     let url =
         std::env::var("KXED_AUTH_TEST_DATABASE_URL").expect("set KXED_AUTH_TEST_DATABASE_URL");
     migrate_skips_ddl_while_a_writer_holds_the_table(&url).await;
+    migrate_converts_a_non_binary_username_column(&url).await;
     contract(&url).await;
+}
+
+/// MySQL 上排序规则不对的旧账户表由 migrate 就地转成 `utf8mb4_bin`，随后 contract 里只差重音的两个用户名各自注册成功。
+/// PostgreSQL 与 SQLite 没有可选的排序规则；TiDB 的非二进制排序规则依赖集群开关，这一步只在 MySQL 上做。
+async fn migrate_converts_a_non_binary_username_column(url: &str) {
+    use sea_orm::{ConnectionTrait, DbBackend, Statement};
+    let database = sea_orm::Database::connect(url).await.unwrap();
+    let backend = database.get_database_backend();
+    let version = Statement::from_string(backend, "SELECT VERSION()");
+    let mysql = backend == DbBackend::MySql
+        && !database
+            .query_one_raw(version)
+            .await
+            .unwrap()
+            .unwrap()
+            .try_get_by_index::<String>(0)
+            .unwrap()
+            .contains("TiDB");
+    if mysql {
+        SeaOrmAccounts::migrate(&database).await.unwrap();
+        database
+            .execute_unprepared(
+                "ALTER TABLE kxed_users CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci",
+            )
+            .await
+            .unwrap();
+        SeaOrmAccounts::migrate(&database).await.unwrap();
+    }
+    database.close().await.unwrap();
 }
 
 /// 结构完整时 migrate 只读目录，写事务持锁期间启动不排队；与 `contract` 串行，避免它收尾删表时并发。

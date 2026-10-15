@@ -154,7 +154,7 @@ default_policy = "anonymous"
 required_paths = ["/me"]
 ```
 
-`/login` 与 `/register` 不需要身份，按来源限速：每个来源每分钟补 5 次、最多连续 5 次。新建 `config/security.toml`：
+`/login` 与 `/register` 不需要身份，按来源限速：每个来源每分钟补 5 次、最多连续 5 次。分档按最长前缀匹配，两步登录的 `/login/two-factor` 也归入 `/login` 这一档，启用了 TOTP 的用户一次完整登录用掉 2 次；要分开计时给 `/login/two-factor` 另配一档。新建 `config/security.toml`：
 
 ```toml
 [[rate_limit.routes]]
@@ -179,7 +179,7 @@ use kxed::serde_json::{json, Value};
 #[derive(Deserialize)]
 pub(crate) struct Credentials {
     username: String,
-    password: String,
+    password: SecretString,
 }
 
 #[derive(Deserialize)]
@@ -190,7 +190,7 @@ pub(crate) struct SecondFactor {
 
 #[derive(Deserialize)]
 pub(crate) struct Password {
-    password: String,
+    password: SecretString,
 }
 
 #[derive(Deserialize)]
@@ -206,15 +206,13 @@ async fn token(ctx: &AppCtx, principal: AuthPrincipal) -> Result<Json<Value>, Ap
 
 /// 注册即登录，返回 `{"token": ..}`。
 pub(crate) async fn register(ctx: AppCtx, Json(form): Json<Credentials>) -> Result<Json<Value>, AppErr> {
-    let password = SecretString::from(form.password);
-    let principal = ctx.accounts()?.register(&form.username, password).await?;
+    let principal = ctx.accounts()?.register(&form.username, form.password).await?;
     token(&ctx, principal).await
 }
 
 /// 启用了 TOTP 的账户只拿到 `two_factor`，带着它与验证器 App 的码再调 `/login/two-factor`。
 pub(crate) async fn login(ctx: AppCtx, Json(form): Json<Credentials>) -> Result<Json<Value>, AppErr> {
-    let password = SecretString::from(form.password);
-    match ctx.accounts()?.login(&form.username, password).await? {
+    match ctx.accounts()?.login(&form.username, form.password).await? {
         AccountLogin::Authenticated(principal) => token(&ctx, principal).await,
         AccountLogin::Challenge(principal) => Ok(Json(json!({ "two_factor": ctx.two_factor_login()?.challenge(&principal)? }))),
     }
@@ -229,23 +227,22 @@ pub(crate) async fn two_factor(ctx: AppCtx, Json(form): Json<SecondFactor>) -> R
 
 pub(crate) async fn me(ctx: AppCtx) -> Result<String, AppErr> {
     let identity = ctx.require_identity().await?;
-    let user = ctx.accounts()?.find(identity.subject()).await?.ok_or_else(AppErr::unauthorized)?;
+    let user = ctx.accounts()?.current(&identity).await?;
     Ok(format!("{}\n", user.username))
 }
 
-/// 改密与 TOTP 管理之前重新输入密码，返回的确认 token 放进请求头 `x-password-confirmation`。
-pub(crate) async fn confirm_password(ctx: AppCtx, Json(form): Json<Password>) -> Result<String, AppErr> {
+/// 改密与 TOTP 管理之前重新输入密码，返回 `{"confirmation": ..}`，客户端把它放进请求头 `x-password-confirmation`。
+pub(crate) async fn confirm_password(ctx: AppCtx, Json(form): Json<Password>) -> Result<Json<Value>, AppErr> {
     let identity = ctx.require_identity().await?;
-    let user = ctx.accounts()?.find(identity.subject()).await?.ok_or_else(AppErr::unauthorized)?;
-    let password = SecretString::from(form.password);
-    ctx.recent_auth()?.confirm(&identity, password, user.password_hash).await
+    let user = ctx.accounts()?.current(&identity).await?;
+    let confirmation = ctx.recent_auth()?.confirm(&identity, form.password, user.password_hash).await?;
+    Ok(Json(json!({ "confirmation": confirmation })))
 }
 
 /// 改密同时换安全戳，这个账户的旧 token 全部失效，返回给当前客户端的新 token。
 pub(crate) async fn change_password(ctx: AppCtx, Json(form): Json<Password>) -> Result<Json<Value>, AppErr> {
     let identity = ctx.require_identity().await?;
-    let password = SecretString::from(form.password);
-    let principal = ctx.accounts()?.change_password(identity.subject(), password).await?;
+    let principal = ctx.accounts()?.change_password(identity.subject(), form.password).await?;
     token(&ctx, principal).await
 }
 
@@ -253,7 +250,7 @@ pub(crate) async fn change_password(ctx: AppCtx, Json(form): Json<Password>) -> 
 pub(crate) async fn begin_totp(ctx: AppCtx) -> Result<Json<TotpEnrollment>, AppErr> {
     let identity = ctx.require_identity().await?;
     let accounts = ctx.accounts()?;
-    let user = accounts.find(identity.subject()).await?.ok_or_else(AppErr::unauthorized)?;
+    let user = accounts.current(&identity).await?;
     Ok(Json(ctx.totp_setup()?.begin(&accounts, &identity, "Books API", &user.username).await?))
 }
 
@@ -323,6 +320,8 @@ async fn main() -> kxed::Result<()> {
 
 改密与 TOTP 管理的流程是：`POST /me/confirm-password` 拿确认 token，再带着请求头 `x-password-confirmation` 调 `PUT /me/password`，响应里是新 token；启用 TOTP 先 `POST /me/two-factor` 取二维码，再把验证器 App 的第一个码交给 `POST /me/two-factor/confirm`，之后登录得到 `two_factor`，第二步调 `/login/two-factor`。
 
+改密为什么要先拿确认 token、它多久有效见 [确认密码与两步验证设置](13-auth.md#确认密码与两步验证设置)；challenge 的有效期与失效条件见 [auth README 的 JSON 两步登录](../../plugins/auth/README.md#json-两步登录)；停用 TOTP 与重新生成恢复码见 [auth README 的 JSON 应用的 TOTP 管理](../../plugins/auth/README.md#json-应用的-totp-管理)。
+
 ## 验证账户
 
 两步登录的 challenge、确认 token 与落库的 TOTP 密钥都用 `app.key`，没配时启动失败。先生成一把写进 `app` 配置：
@@ -356,9 +355,9 @@ curl --fail --silent -H "authorization: Bearer $TOKEN" http://127.0.0.1:8080/me
 alice
 ```
 
-用户名去掉首尾空白后按小写存储与比较，为空、超过 191 个字符或含控制字符时 422 `username_invalid`。密码至少 12 个字符（`MIN_PASSWORD_CHARS`），过短 422 `password_too_short`。
+用户名做 NFKC 规整、转小写并去掉首尾空白后存储与比较：只差大小写或全角半角的名字是同一个账户，只差重音的是两个账户；为空、超过 191 个字符或含控制字符时 422 `username_invalid`。密码至少 12 个字符（`MIN_PASSWORD_CHARS`），过短 422 `password_too_short`。
 
-登录的用户名不存在、密码错误与账户停用都返回 401 `invalid_credentials`。同一用户名的尝试另按 `LOGIN_QUOTA` 计数，每分钟补 5 次、最多连续 5 次，超出 429 `rate_limited`，登录成功清零，与 `security.toml` 按来源的分档叠加。
+登录的用户名不存在、密码错误与账户停用都返回 401 `invalid_credentials`。尝试另按用户名加来源地址计 `LOGIN_QUOTA`，每分钟补 5 次、最多连续 5 次，超出 429 `rate_limited`，登录成功清零，与 `security.toml` 的分档叠加。一个地址连错锁不住账户，用户换个地址照常登录；不存在的用户名在每个地址共用一份这样的额度，账户维度的计数与剩余风险见 [auth README 的 SeaORM 账户表](../../plugins/auth/README.md#seaorm-账户表)。
 
 用户忘记密码或丢了验证器时，运维用 `./app auth user password <username>` 与 `./app auth totp reset <username>` 恢复，见 [运维命令](09-commands.md#内建命令)；测试里造账户与改密、TOTP 的其余细节见 [auth README 的 SeaORM 账户表](../../plugins/auth/README.md#seaorm-账户表)。
 

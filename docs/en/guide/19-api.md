@@ -154,7 +154,7 @@ default_policy = "anonymous"
 required_paths = ["/me"]
 ```
 
-`/login` and `/register` need no identity and are rate limited by source: each source regains 5 attempts per minute, at most 5 in a row. Create `config/security.toml`:
+`/login` and `/register` need no identity and are rate limited by source: each source regains 5 attempts per minute, at most 5 in a row. Tiers match the longest prefix, so the second step `/login/two-factor` also falls under the `/login` tier, and a complete sign-in of a user with TOTP uses 2 attempts; give `/login/two-factor` its own tier to count it separately. Create `config/security.toml`:
 
 ```toml
 [[rate_limit.routes]]
@@ -179,7 +179,7 @@ use kxed::serde_json::{json, Value};
 #[derive(Deserialize)]
 pub(crate) struct Credentials {
     username: String,
-    password: String,
+    password: SecretString,
 }
 
 #[derive(Deserialize)]
@@ -190,7 +190,7 @@ pub(crate) struct SecondFactor {
 
 #[derive(Deserialize)]
 pub(crate) struct Password {
-    password: String,
+    password: SecretString,
 }
 
 #[derive(Deserialize)]
@@ -206,15 +206,13 @@ async fn token(ctx: &AppCtx, principal: AuthPrincipal) -> Result<Json<Value>, Ap
 
 /// Registering also signs in and returns `{"token": ..}`.
 pub(crate) async fn register(ctx: AppCtx, Json(form): Json<Credentials>) -> Result<Json<Value>, AppErr> {
-    let password = SecretString::from(form.password);
-    let principal = ctx.accounts()?.register(&form.username, password).await?;
+    let principal = ctx.accounts()?.register(&form.username, form.password).await?;
     token(&ctx, principal).await
 }
 
 /// An account with TOTP gets only `two_factor`; the client sends it with the authenticator code to `/login/two-factor`.
 pub(crate) async fn login(ctx: AppCtx, Json(form): Json<Credentials>) -> Result<Json<Value>, AppErr> {
-    let password = SecretString::from(form.password);
-    match ctx.accounts()?.login(&form.username, password).await? {
+    match ctx.accounts()?.login(&form.username, form.password).await? {
         AccountLogin::Authenticated(principal) => token(&ctx, principal).await,
         AccountLogin::Challenge(principal) => Ok(Json(json!({ "two_factor": ctx.two_factor_login()?.challenge(&principal)? }))),
     }
@@ -229,23 +227,22 @@ pub(crate) async fn two_factor(ctx: AppCtx, Json(form): Json<SecondFactor>) -> R
 
 pub(crate) async fn me(ctx: AppCtx) -> Result<String, AppErr> {
     let identity = ctx.require_identity().await?;
-    let user = ctx.accounts()?.find(identity.subject()).await?.ok_or_else(AppErr::unauthorized)?;
+    let user = ctx.accounts()?.current(&identity).await?;
     Ok(format!("{}\n", user.username))
 }
 
-/// Re-enter the password before a password change or TOTP management; the client puts the returned token in the `x-password-confirmation` header.
-pub(crate) async fn confirm_password(ctx: AppCtx, Json(form): Json<Password>) -> Result<String, AppErr> {
+/// Re-enter the password before a password change or TOTP management; returns `{"confirmation": ..}`, which the client puts in the `x-password-confirmation` header.
+pub(crate) async fn confirm_password(ctx: AppCtx, Json(form): Json<Password>) -> Result<Json<Value>, AppErr> {
     let identity = ctx.require_identity().await?;
-    let user = ctx.accounts()?.find(identity.subject()).await?.ok_or_else(AppErr::unauthorized)?;
-    let password = SecretString::from(form.password);
-    ctx.recent_auth()?.confirm(&identity, password, user.password_hash).await
+    let user = ctx.accounts()?.current(&identity).await?;
+    let confirmation = ctx.recent_auth()?.confirm(&identity, form.password, user.password_hash).await?;
+    Ok(Json(json!({ "confirmation": confirmation })))
 }
 
 /// A password change also replaces the security stamp: every older token of the account ends, and the current client gets a new one.
 pub(crate) async fn change_password(ctx: AppCtx, Json(form): Json<Password>) -> Result<Json<Value>, AppErr> {
     let identity = ctx.require_identity().await?;
-    let password = SecretString::from(form.password);
-    let principal = ctx.accounts()?.change_password(identity.subject(), password).await?;
+    let principal = ctx.accounts()?.change_password(identity.subject(), form.password).await?;
     token(&ctx, principal).await
 }
 
@@ -253,7 +250,7 @@ pub(crate) async fn change_password(ctx: AppCtx, Json(form): Json<Password>) -> 
 pub(crate) async fn begin_totp(ctx: AppCtx) -> Result<Json<TotpEnrollment>, AppErr> {
     let identity = ctx.require_identity().await?;
     let accounts = ctx.accounts()?;
-    let user = accounts.find(identity.subject()).await?.ok_or_else(AppErr::unauthorized)?;
+    let user = accounts.current(&identity).await?;
     Ok(Json(ctx.totp_setup()?.begin(&accounts, &identity, "Books API", &user.username).await?))
 }
 
@@ -323,6 +320,8 @@ At startup `with_accounts()` creates `kxed_users` and the recovery code table; h
 
 Password changes and TOTP management run like this: `POST /me/confirm-password` returns a confirmation token, then `PUT /me/password` with the `x-password-confirmation` header returns a new token. To enable TOTP, `POST /me/two-factor` returns the QR code data and `POST /me/two-factor/confirm` takes the first code of the authenticator app; after that sign-in returns `two_factor`, and the second step calls `/login/two-factor`.
 
+Why a password change needs a confirmation token first and how long it lasts are in [Password confirmation and two-factor setup](13-auth.md#password-confirmation-and-two-factor-setup); the challenge lifetime and when it becomes invalid are in [JSON 两步登录 in the auth README](../../../plugins/auth/README.md#json-两步登录); disabling TOTP and regenerating recovery codes are in [JSON 应用的 TOTP 管理 in the auth README](../../../plugins/auth/README.md#json-应用的-totp-管理).
+
 ## Verify the accounts
 
 The two-factor challenge, the confirmation token and the stored TOTP secrets all use `app.key`, and startup fails without it. Generate one into the `app` config first:
@@ -356,9 +355,9 @@ Expected output: a successful registration, a duplicate username that differs on
 alice
 ```
 
-Usernames are trimmed and stored and compared in lowercase; an empty one, one longer than 191 characters or one with control characters returns 422 `username_invalid`. Passwords need at least 12 characters (`MIN_PASSWORD_CHARS`); a shorter one returns 422 `password_too_short`.
+Usernames are NFKC-normalized, lowercased and trimmed before they are stored and compared: names that differ only in case or in full-width and half-width forms are one account, names that differ in accents are two; an empty one, one longer than 191 characters or one with control characters returns 422 `username_invalid`. Passwords need at least 12 characters (`MIN_PASSWORD_CHARS`); a shorter one returns 422 `password_too_short`.
 
-On sign-in an unknown username, a wrong password and a disabled account all return 401 `invalid_credentials`. Attempts on one username are also counted under `LOGIN_QUOTA`, which regains 5 attempts per minute with at most 5 in a row, returns 429 `rate_limited` beyond that and resets on a successful sign-in, on top of the per-source tiers in `security.toml`.
+On sign-in an unknown username, a wrong password and a disabled account all return 401 `invalid_credentials`. Attempts are also counted per username and source address under `LOGIN_QUOTA`, which regains 5 attempts per minute with at most 5 in a row, returns 429 `rate_limited` beyond that and resets on a successful sign-in, on top of the tiers in `security.toml`. Mistakes from one address do not lock the account: the user can still sign in from another address. Attempts on unknown usernames share one such quota per address; the account-wide count and the remaining risks are in [SeaORM 账户表 in the auth README](../../../plugins/auth/README.md#seaorm-账户表).
 
 When a user forgets the password or loses the authenticator, an operator recovers the account with `./app auth user password <username>` and `./app auth totp reset <username>`, see [commands](09-commands.md#built-in-commands); creating accounts in tests and the remaining details of password changes and TOTP are in [SeaORM 账户表 in the auth README](../../../plugins/auth/README.md#seaorm-账户表).
 

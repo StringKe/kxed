@@ -1190,7 +1190,7 @@ N=1 不等待其他节点出现。业务 handler 的返回错误或已被隔离�
 | Cache | `kxed_cache_degraded` |
 | I18n | `kxed_i18n_missing_total{locale}` |
 | TLS | `kxed_tls_certificate_not_after_seconds`、`kxed_tls_reload_total{result}`、`kxed_tls_handshake_failures_total{listener}` |
-| Auth | `kxed_auth_decisions_total{guard,outcome}`、`kxed_auth_unavailable_total{cause}`、`kxed_auth_store_timeouts_total{guard,path}`（`path` 为 `request` 或 `background`）、`kxed_auth_store_pool_exhausted_total`（业务池取不到连接、探测连接复查成功）、`kxed_auth_renew_failures_total` |
+| Auth | `kxed_auth_decisions_total{guard,outcome}`、`kxed_auth_unavailable_total{cause}`、`kxed_auth_store_timeouts_total{guard,path}`（`path` 为 `request` 或 `background`）、`kxed_auth_store_pool_exhausted_total`（业务池取不到连接、探测连接复查成功）、`kxed_auth_renew_failures_total`、`kxed_auth_login_limit_saturated_total`（`with_accounts()` 账户表登录撞上账户维度额度时每个请求计 1） |
 | Authz | `kxed_authz_decisions_total{guard,outcome}` |
 | Fly 账户 | `kxed_fly_login_limit_saturated_total{limit}`（`limit` 为 `account` 或 `second_factor`，`SeaOrmAccountService` 在账户维度登录额度或二次验证额度满额时每次请求计 1） |
 | Database | `kxed_database_pool_exhausted_total`、`kxed_database_release_closed_total{reason}`、`kxed_database_query_duration_seconds{kind,outcome}`（histogram，`kind` 为 `select`、`insert`、`update`、`delete`、`other`）、`kxed_database_pool_connections{state}`（`state` 为 `in_use` 或 `idle`）、`kxed_database_pool_max_connections` |
