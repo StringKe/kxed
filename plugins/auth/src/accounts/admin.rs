@@ -3,7 +3,7 @@
 use super::entity::{user_recovery_codes, users};
 use super::login::normalized;
 use super::schema::ACCOUNT_TABLE;
-use super::{new_stamp, unavailable, user_id, SeaOrmAccounts};
+use super::{new_stamp, unavailable, SeaOrmAccounts};
 use crate::stateful::store::begin_detached;
 use crate::{AuthError, RevokeScope};
 use kxed_core::database::same_table;
@@ -38,10 +38,7 @@ impl SeaOrmAccounts {
     }
 
     /// 停用与恢复都换安全戳，已签出的 token 在下一次认证时失效，停用期间登录 401；账户不存在返回 `false`。
-    pub async fn set_disabled_of(&self, subject: &str, disabled: bool) -> Result<bool, AppErr> {
-        let Some(id) = user_id(subject) else {
-            return Ok(false);
-        };
+    pub async fn set_disabled_of(&self, id: i64, disabled: bool) -> Result<bool, AppErr> {
         let update = users::Entity::update_many()
             .col_expr(users::Column::Disabled, Expr::val(disabled))
             .col_expr(users::Column::SecurityStamp, Expr::val(new_stamp()?))
@@ -55,10 +52,7 @@ impl SeaOrmAccounts {
 
     /// 丢了验证器又用完恢复码的账户由运维清除第二因素：清密钥、恢复码并换安全戳，已签出的 token 与进行中的两步登录随之失效。
     /// 账户不存在返回 `false`。
-    pub async fn reset_totp_of(&self, subject: &str) -> Result<bool, AppErr> {
-        let Some(id) = user_id(subject) else {
-            return Ok(false);
-        };
+    pub async fn reset_totp_of(&self, id: i64) -> Result<bool, AppErr> {
         let stamp = new_stamp()?;
         let reset = self.bounded(async {
             let transaction = begin_detached(self.db(), TransactionOptions::default()).await?;
@@ -86,16 +80,16 @@ impl SeaOrmAccounts {
 
     /// 当前登录者注销自己的账户，身份属于别的 guard 时 401；删除与撤销同 [`Self::delete_of`]。
     pub async fn delete(&self, identity: impl AsRef<Identity>) -> Result<bool, AppErr> {
-        self.delete_of(self.subject(identity.as_ref())?).await
+        match self.id_of(identity.as_ref())? {
+            Some(id) => self.delete_of(id).await,
+            None => Ok(false),
+        }
     }
 
     /// 一个事务删掉账户行与它的恢复码，用户名随即可以重新注册；之后撤销这个账户的全部认证记录。账户不存在返回 `false`。
     /// 业务表经外键引用这个账户时 409 `account_referenced`，账户不动：先删引用行，或改用 [`Self::delete_within_of`] 放进同一事务。
     /// 撤销失败只记 warn：账户行已经没了，validator 查不到账户照样让它的 token 与 session 失效。运维按账户 id 删除用它。
-    pub async fn delete_of(&self, subject: &str) -> Result<bool, AppErr> {
-        let Some(id) = user_id(subject) else {
-            return Ok(false);
-        };
+    pub async fn delete_of(&self, id: i64) -> Result<bool, AppErr> {
         let deleted = self
             .bounded(async {
                 let transaction = begin_detached(self.db(), TransactionOptions::default()).await?;
@@ -112,7 +106,8 @@ impl SeaOrmAccounts {
         if !deleted {
             return Ok(false);
         }
-        if let Err(error) = self.sessions.revoke(subject, RevokeScope::All).await {
+        let subject = id.to_string();
+        if let Err(error) = self.sessions.revoke(&subject, RevokeScope::All).await {
             tracing::warn!(%error, "auth records of the deleted account end at their next check");
         }
         Ok(true)
@@ -124,8 +119,10 @@ impl SeaOrmAccounts {
         transaction: &DatabaseTransaction,
         identity: impl AsRef<Identity>,
     ) -> Result<bool, AppErr> {
-        self.delete_within_of(transaction, self.subject(identity.as_ref())?)
-            .await
+        match self.id_of(identity.as_ref())? {
+            Some(id) => self.delete_within_of(transaction, id).await,
+            None => Ok(false),
+        }
     }
 
     /// 在应用自己的事务里按账户 id 删账户行与恢复码，与业务表的删除一起提交或回滚；事务写法 `ctx.db()?.begin_write().await?`，开在别的库上 500
@@ -134,11 +131,8 @@ impl SeaOrmAccounts {
     pub async fn delete_within_of(
         &self,
         transaction: &DatabaseTransaction,
-        subject: &str,
+        id: i64,
     ) -> Result<bool, AppErr> {
-        let Some(id) = user_id(subject) else {
-            return Ok(false);
-        };
         self.bounded(async {
             self.same_database(transaction).await?;
             remove(transaction, id).await

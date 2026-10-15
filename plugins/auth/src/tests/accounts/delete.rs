@@ -3,7 +3,7 @@
 
 use super::commands::{declared, run, username};
 use super::confirm::signed_in;
-use super::{accounts, password, refused, unique};
+use super::{account_id, accounts, password, refused, unique};
 use crate::{
     hash_recovery_code, recovery_codes, user_recovery_codes, users, AuthSessions, LoginOptions,
     SeaOrmAccounts, TotpAccounts, TotpSecret,
@@ -38,7 +38,7 @@ pub(super) async fn contract(running: &RunningPluginHarness, database: &Database
         .await
         .unwrap());
 
-    assert!(accounts.delete_of(&principal.subject).await.unwrap());
+    assert!(accounts.delete_of(id).await.unwrap());
     assert!(
         auth.authenticate_token(&token).await.is_err(),
         "the deleted account's tokens end"
@@ -50,8 +50,7 @@ pub(super) async fn contract(running: &RunningPluginHarness, database: &Database
         .await
         .unwrap();
     assert_eq!(left, 0, "recovery codes go with the account");
-    assert!(!accounts.delete_of(&principal.subject).await.unwrap());
-    assert!(!accounts.delete_of("not-an-id").await.unwrap());
+    assert!(!accounts.delete_of(id).await.unwrap());
     let again = accounts.register(&grace, password()).await.unwrap();
     assert_ne!(again.subject, principal.subject);
 
@@ -96,7 +95,7 @@ async fn confirmed_target(ctx: &AppCtx, accounts: &SeaOrmAccounts, database: &Da
         deleted.to_json(),
         json!({ "user": first_id, "deleted": true })
     );
-    assert!(accounts.find_of(&first.subject).await.unwrap().is_none());
+    assert!(accounts.find_of(first_id).await.unwrap().is_none());
     let kept = accounts.find_by_username(&name).await.unwrap().unwrap();
     assert_eq!(
         kept.id.to_string(),
@@ -118,7 +117,11 @@ async fn within_by_identity(running: &RunningPluginHarness, database: &DatabaseC
     );
     transaction.commit().await.unwrap();
     assert!(
-        accounts.find_of(own.subject()).await.unwrap().is_some(),
+        accounts
+            .find_of(account_id(own.subject()))
+            .await
+            .unwrap()
+            .is_some(),
         "the account is untouched"
     );
     let transaction = database.begin().await.unwrap();
@@ -169,41 +172,34 @@ async fn referenced(running: &RunningPluginHarness, database: &DatabaseConnectio
         .await
         .unwrap();
     let ida = accounts.register(&unique("ida"), password()).await.unwrap();
-    let insert = format!(
-        "INSERT INTO {table} (id, user_id) VALUES (1, {})",
-        ida.subject
-    );
+    let ida = account_id(&ida.subject);
+    let insert = format!("INSERT INTO {table} (id, user_id) VALUES (1, {ida})");
     database.execute_unprepared(&insert).await.unwrap();
     assert_eq!(
-        refused(accounts.delete_of(&ida.subject).await),
+        refused(accounts.delete_of(ida).await),
         (409, "account_referenced".to_owned())
     );
-    assert!(accounts.find_of(&ida.subject).await.unwrap().is_some());
+    assert!(accounts.find_of(ida).await.unwrap().is_some());
 
     let transaction = database.begin().await.unwrap();
     transaction
         .execute_unprepared(&format!("DELETE FROM {table} WHERE id = 1"))
         .await
         .unwrap();
-    assert!(accounts
-        .delete_within_of(&transaction, &ida.subject)
-        .await
-        .unwrap());
+    assert!(accounts.delete_within_of(&transaction, ida).await.unwrap());
     transaction.commit().await.unwrap();
-    assert!(accounts.find_of(&ida.subject).await.unwrap().is_none());
+    assert!(accounts.find_of(ida).await.unwrap().is_none());
 
     let kept = accounts
         .register(&unique("jill"), password())
         .await
         .unwrap();
+    let kept = account_id(&kept.subject);
     let transaction = database.begin().await.unwrap();
-    assert!(accounts
-        .delete_within_of(&transaction, &kept.subject)
-        .await
-        .unwrap());
+    assert!(accounts.delete_within_of(&transaction, kept).await.unwrap());
     transaction.rollback().await.unwrap();
     assert!(
-        accounts.find_of(&kept.subject).await.unwrap().is_some(),
+        accounts.find_of(kept).await.unwrap().is_some(),
         "a rolled back transaction keeps the account"
     );
     database
@@ -227,16 +223,17 @@ async fn sqlite_delete_within_refuses_a_transaction_on_another_database() {
         .register(&unique("mona"), password())
         .await
         .unwrap();
+    let mona = account_id(&mona.subject);
     let elsewhere = sea_orm::Database::connect(format!("sqlite://{}?mode=rwc", other.display()))
         .await
         .unwrap();
     let transaction = elsewhere.begin().await.unwrap();
     assert_eq!(
-        refused(accounts.delete_within_of(&transaction, &mona.subject).await),
+        refused(accounts.delete_within_of(&transaction, mona).await),
         (500, "account_transaction_wrong_database".to_owned())
     );
     transaction.rollback().await.unwrap();
-    assert!(accounts.find_of(&mona.subject).await.unwrap().is_some());
+    assert!(accounts.find_of(mona).await.unwrap().is_some());
     elsewhere.close().await.unwrap();
     running.shutdown().await.unwrap();
     std::fs::remove_file(path).unwrap();

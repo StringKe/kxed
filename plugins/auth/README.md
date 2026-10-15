@@ -146,7 +146,7 @@ challenge 带上 `principal` 签发时的安全戳。`verify` 先用 `security_s
 
 戳一致后 `verify` 按账户计一次 `SECOND_FACTOR_QUOTA`（300 秒 5 次），满额 429 `rate_limited`，验过清零。6 位数字按 TOTP 校验并经 `advance_totp` 推进 step，其他输入按恢复码交给 `consume_recovery_code`；码不符、重放或账户没启用 TOTP 都是 401 `second_factor_invalid`，`SecondFactorAccounts` 返回的 `AuthError` 按原映射（存储故障 503）。
 
-计数用 `SecurityPlugin` 发布的 `RateLimiter`，与 HTTP 限流同一后端；没注册 `SecurityPlugin` 时用 `AuthPlugin` 在 start 发布到本 App 的进程内计数。这时缺省 guard 有认证存储的 `AuthPlugin` 报出进程内数据面 `rate_limit`：启动时已在集群里（配置了 `fabric.seeds`）而 `fabric.allow_process_local` 没有列出 `rate_limit` 时，`config check` 与 start 都失败，运行期才被加入集群只写 warn。多进程部署注册 `SecurityPlugin` 并设 `security.rate_limit.backend = "redis"`；只有不用账户表登录（`ctx.accounts()`）、两步登录、TOTP 启用（`ctx.totp_setup()`）与确认密码（`ctx.recent_auth()`）的应用才可以只列出 `rate_limit` 承认，否则 `SOURCE_QUOTA`、`LOGIN_QUOTA`、`ACCOUNT_LOGIN_QUOTA`、`SECOND_FACTOR_QUOTA` 与 `PASSWORD_CONFIRMATION_QUOTA` 在 N 个进程上各算各的，同一来源与同一用户名每个窗口能猜 N 倍次数。
+计数用 `SecurityPlugin` 发布的 `RateLimiter`，与 HTTP 限流同一后端；没注册 `SecurityPlugin` 时用 `AuthPlugin` 在 start 发布到本 App 的进程内计数。这时缺省 guard 有认证存储的 `AuthPlugin` 报出进程内数据面 `rate_limit`：启动时已在集群里（配置了 `fabric.seeds`）而 `fabric.allow_process_local` 没有列出 `rate_limit` 时，`config check` 与 start 都失败，运行期才被加入集群只写 warn。多进程部署注册 `SecurityPlugin` 并设 `security.rate_limit.backend = "redis"`；只有不用账户表登录（`ctx.accounts()`）、两步登录、TOTP 启用（`TotpSetup`）与确认密码（`ctx.recent_auth()`）的应用才可以只列出 `rate_limit` 承认，否则 `SOURCE_QUOTA`、`LOGIN_QUOTA`、`ACCOUNT_LOGIN_QUOTA`、`SECOND_FACTOR_QUOTA` 与 `PASSWORD_CONFIRMATION_QUOTA` 在 N 个进程上各算各的，同一来源与同一用户名每个窗口能猜 N 倍次数。
 
 两个入口都放在 `/login` 前缀下，另按来源的 `security.rate_limit.routes` 一并限速，口径见 [AUTH.md](../../docs/AUTH.md#应用责任)。账户在 Fly 的 `SeaOrmAccountService` 里时不必自己实现 `SecondFactorAccounts`：`FlyAccountPlugin::seaorm` 发布 `FlySecondFactors`，第二步写 `pending.verify(&*ctx.require_state::<FlySecondFactors>()?, code)`，密码一步与租户的取法见 [Fly 的账户与会话](../../docs/FLY.md#账户与会话)。
 
@@ -251,7 +251,7 @@ session 里的 token 同样按这次登录校验：同一浏览器换账户或�
 
 ### JSON 应用的 TOTP 管理
 
-不用 Fly 的应用用 `ctx.totp_setup()?` 让用户自己启用、停用 TOTP 与重新生成恢复码，对应 Fortify 的两步验证端点。持久化在 `SecondFactorAccounts` 之外再实现 `TotpAccounts` 的三个写入方法，路由由应用挂载：
+不用 Fly 的应用用 `TotpSetup` 让用户自己启用、停用 TOTP 与重新生成恢复码，对应 Fortify 的两步验证端点。它在取得时绑定账户表：[SeaORM 账户表](#seaorm-账户表) 用 `ctx.accounts()?.totp_setup()`，自己的账户表在 `SecondFactorAccounts` 之外再实现 `TotpAccounts` 的三个写入方法，用 `ctx.totp_setup(accounts)?` 取，路由由应用挂载：
 
 ```rust
 use axum::routing::post;
@@ -300,7 +300,7 @@ impl TotpAccounts for Accounts {
 /// `POST /account/two-factor`：返回 `{setup, secret, uri}`，`uri` 生成二维码；验证器 App 里显示的账户名这里取 subject。
 async fn begin(ctx: AppCtx) -> Result<Json<TotpEnrollment>, AppErr> {
     let identity = ctx.require_identity().await?;
-    Ok(Json(ctx.totp_setup()?.begin(&Accounts, &identity, "Acme", identity.subject()).await?))
+    Ok(Json(ctx.totp_setup(Accounts)?.begin(&identity, "Acme", identity.subject()).await?))
 }
 
 #[derive(Deserialize)]
@@ -312,19 +312,19 @@ struct Enable {
 /// `POST /account/two-factor/confirm`：返回恢复码明文，只给这一次。
 async fn confirm(ctx: AppCtx, Json(form): Json<Enable>) -> Result<Json<Vec<String>>, AppErr> {
     let identity = ctx.require_identity().await?;
-    Ok(Json(ctx.totp_setup()?.confirm(&Accounts, &identity, &form.setup, &form.code).await?))
+    Ok(Json(ctx.totp_setup(Accounts)?.confirm(&identity, &form.setup, &form.code).await?))
 }
 
 /// `DELETE /account/two-factor`。
 async fn disable(ctx: AppCtx) -> Result<(), AppErr> {
     let identity = ctx.require_identity().await?;
-    ctx.totp_setup()?.disable(&Accounts, &identity).await
+    ctx.totp_setup(Accounts)?.disable(&identity).await
 }
 
 /// `POST /account/two-factor/recovery-codes`。
 async fn regenerate(ctx: AppCtx) -> Result<Json<Vec<String>>, AppErr> {
     let identity = ctx.require_identity().await?;
-    Ok(Json(ctx.totp_setup()?.regenerate_recovery_codes(&Accounts, &identity).await?))
+    Ok(Json(ctx.totp_setup(Accounts)?.regenerate_recovery_codes(&identity).await?))
 }
 
 /// 四个入口都改这个账户的第二因素，一起挂在确认密码之后。
@@ -416,19 +416,21 @@ async fn delete_me(ctx: &AppCtx) -> Result<(), AppErr> {
 
 账户表的每次读写受缺省 guard 的 `auth.stateful.operation_timeout`（缺省 5s）约束：库冻结或连接黑洞时，登录、注册、改密、停用、删除、第二因素与 TOTP 重新加密的读写在这个期限后按存储不可用返回 503 `unavailable`，不会挂到 handler 期限。超时的写入可能已经提交，`register` 得到 503 后再注册同名可能得到 409 `username_taken`。
 
-方法按参数分两类，名字一眼可辨：面向当前登录者的 `current`、`confirm_password`、`change_password`、`delete`、`delete_within` 与 `ctx.totp_setup()?` 的四个入口都收 `impl AsRef<Identity>`，`&ctx.require_identity().await?` 可以直接内联，身份属于别的 guard 时一律 401；收账户 id（subject）的方法一律以 `_of` 结尾，不看 guard，只留给运维命令与 seeder：`find_of(subject)`、`change_password_of(subject, password)`、`set_disabled_of(subject, disabled)`、`reset_totp_of(subject)`、`delete_of(subject)` 与 `delete_within_of(&txn, subject)`。`find_by_username`、`list` 与 `rekey_totp` 不定位单个账户，不分这两类。
+方法按参数分两类，名字一眼可辨：面向当前登录者的 `current`、`confirm_password`、`change_password`、`delete`、`delete_within` 与 `totp_setup()` 的四个入口都收 `impl AsRef<Identity>`，`&ctx.require_identity().await?` 可以直接内联，身份属于别的 guard 时一律 401；收账户 id 的方法一律以 `_of` 结尾，参数是与 `users::Model::id`、命令的 `--id` 同类型的 `i64`，不看 guard，只留给运维命令与 seeder：`find_of(id)`、`change_password_of(id, password)`、`set_disabled_of(id, disabled)`、`reset_totp_of(id)`、`delete_of(id)` 与 `delete_within_of(&txn, id)`。
+
+`_of` 方法遇到不存在的账户一律不报错：`find_of` 与 `change_password_of` 返回 `None`，其余返回 `false`，调用方按返回值判断；面向当前登录者的入口遇到已删除的账户时 401（`delete` 与 `delete_within` 返回 `false`）。`find_by_username`、`list` 与 `rekey_totp` 不定位单个账户，不分这两类。
 
 token 与 session 记下签发时的安全戳。`change_password(&identity, password)`、`change_password_of` 与 `set_disabled_of` 都换新戳，这个账户已签出的 token 与 session 在下一次认证时失效；改密返回带新戳的 principal，供当前客户端重新签发。`current(&identity)` 读当前登录者的账户行，对应 Laravel 的 `$request->user()`，账户已删除或停用时 401。改密路由挂在 [确认密码](#确认密码) 的 `require_recent_auth` 之后，确认入口调 `confirm_password(&identity, password)`：它读当前账户行的哈希交给 `RecentAuth::confirm`，账户已删除或停用时 401，其余错误码与额度同 `RecentAuth::confirm`。`find_by_username` 按规整后的用户名读账户行，`list(after, limit)` 按 id 分页。
 
-`delete(&identity)` 与 `delete_of(subject)` 在一个事务里删掉账户行与它的恢复码，提交后按 `RevokeScope::All` 撤销这个账户的认证记录，用户名随即可以重新注册；账户不存在返回 `false`。业务表经外键引用这个账户时返回 409 `account_referenced`，账户不动：先删业务表里按 `users::Column::Id` 引用它的行，再删账户。删除账户的路由同样挂在 `require_recent_auth` 之后，写法见上面的 `delete_me`。
+`delete(&identity)` 与 `delete_of(id)` 在一个事务里删掉账户行与它的恢复码，提交后按 `RevokeScope::All` 撤销这个账户的认证记录，用户名随即可以重新注册；账户不存在返回 `false`。业务表经外键引用这个账户时返回 409 `account_referenced`，账户不动：先删业务表里按 `users::Column::Id` 引用它的行，再删账户。删除账户的路由同样挂在 `require_recent_auth` 之后，写法见上面的 `delete_me`。
 
-要让两边一起提交，handler 用 `delete_within(&txn, &identity)`，运维与 seeder 按 id 用 `delete_within_of(&txn, subject)`：在应用自己开的事务里删账户行与恢复码，事务回滚时账户仍在，账户不存在返回 `false`。事务与 Task 的 `.within` 同一写法，用 `ctx.db()?.begin_write().await?` 开；事务开在别的库上时返回 500 `account_transaction_wrong_database`。这两个方法不撤销认证记录，提交后 validator 查不到账户，这些 token 与 session 在下一次认证时失效。
+要让两边一起提交，handler 用 `delete_within(&txn, &identity)`，运维与 seeder 按 id 用 `delete_within_of(&txn, id)`：在应用自己开的事务里删账户行与恢复码，事务回滚时账户仍在，账户不存在返回 `false`。事务与 Task 的 `.within` 同一写法，用 `ctx.db()?.begin_write().await?` 开；事务开在别的库上时返回 500 `account_transaction_wrong_database`。这两个方法不撤销认证记录，提交后 validator 查不到账户，这些 token 与 session 在下一次认证时失效。
 
 同库的比法与 Task 的 `.within` 相同：PostgreSQL 比库名、`pg_control_system()` 的 `system_identifier` 与 `kxed_users` 的 OID，MySQL 比 `@@server_uuid` 与当前库，TiDB 的 `server_uuid` 是固定全零值，改比当前库与集群内唯一的 `TIDB_TABLE_ID`，SQLite 比主库文件。一侧取不到身份（如 MySQL 连接没选库，或 PostgreSQL 的连接角色被收回 `pg_control_system()` 的执行权限）同样拒绝，只有两侧都是内存 SQLite 时不比对。经代理把同一个连接池分到多台 MySQL 主库时两侧的 `server_uuid` 可能不同，按别的库拒绝。
 
 TiDB 没有可查的集群标识，两个 TiDB 集群上的同名库按同样迁移顺序建表时 `TIDB_TABLE_ID` 可能相同、无法区分，删除会落在事务所在的那个集群上，这一点由部署保证：业务事务与账户表连着同一个集群。
 
-`SeaOrmAccounts` 实现 `SecondFactorAccounts` 与 `TotpAccounts`，两步登录的第二步与 [JSON 应用的 TOTP 管理](#json-应用的-totp-管理) 的四个入口都直接收 `&ctx.accounts()?`。TOTP 密钥用 `app.key` 加密并与账户 id 绑定，复制到别的账户行后解不开，按存储损坏返回 503；`app.previous_keys` 里的旧密钥照常解开，本人通过第二因素时密钥按当前 `app.key` 重新加密写回。轮换 `app.key` 后从 `previous_keys` 删旧 key 之前，运行 `auth totp rekey`（`SeaOrmAccounts::rekey_totp`）把其余账户一并重新加密，输出 `unreadable 0` 后再删，步骤见 [crypto 的轮换](../../crates/core/src/crypto/README.md#轮换)。step 按「已存 step 早于它」条件更新，恢复码按 id 删除，同一个码并发提交只有一个成立；停用 TOTP 后恢复码一律不认。
+`SeaOrmAccounts` 实现 `SecondFactorAccounts` 与 `TotpAccounts`，两步登录的第二步直接收 `&ctx.accounts()?`，[JSON 应用的 TOTP 管理](#json-应用的-totp-管理) 的四个入口经 `ctx.accounts()?.totp_setup()` 取，不必另传账户表。TOTP 密钥用 `app.key` 加密并与账户 id 绑定，复制到别的账户行后解不开，按存储损坏返回 503；`app.previous_keys` 里的旧密钥照常解开，本人通过第二因素时密钥按当前 `app.key` 重新加密写回。轮换 `app.key` 后从 `previous_keys` 删旧 key 之前，运行 `auth totp rekey`（`SeaOrmAccounts::rekey_totp`）把其余账户一并重新加密，输出 `unreadable 0` 后再删，步骤见 [crypto 的轮换](../../crates/core/src/crypto/README.md#轮换)。step 按「已存 step 早于它」条件更新，恢复码按 id 删除，同一个码并发提交只有一个成立；停用 TOTP 后恢复码一律不认。
 
 账户只挂在缺省 guard 上。运维用 `auth user` 与 `auth totp` 命令建、查看、停用、删除与恢复账户，见 [运维命令](#运维命令)。`migrate fresh` 只删业务表，`kxed_users` 是 `kxed_` 前缀的框架表，不随它清空：注册账户的 seeder 要先 `find_by_username` 再 `register`，写法见 [迁移与演示数据](../../docs/guide/20-migrations.md#演示数据)。测试里用 `kxed::testing` 的 `TestApp::create_account(username, password)` 造账户，它返回带安全戳的 principal，直接交给 `acting_as`；不带安全戳的 `AuthPrincipal::new(..)` 会被账户表拒绝。
 

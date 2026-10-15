@@ -15,6 +15,9 @@ const PASSWORD_REJECTED_CODE: &str = "password_too_short";
 const INVALID_NAME_CODE: &str = "fly_invalid_name";
 const ACCOUNT_REFERENCED_CODE: &str = "account_referenced";
 const WRONG_DATABASE_CODE: &str = "account_transaction_wrong_database";
+#[cfg(feature = "fly-database")]
+const SERVICE_MISMATCH_CODE: &str = "fly_account_service_mismatch";
+pub(super) const ADMIN_UNAVAILABLE_CODE: &str = "fly_admin_unavailable";
 
 /// 账户 service 的管理面，方法与 `AccountAdmin` 一一对应，命令与 handler 里直接 `?`：
 /// 目标账户不存在是 404，用户名占用与删除时仍被外键引用是 409，密码与名字不合规是 422，存储不可用是 503（命令以 69 退出）。
@@ -119,7 +122,7 @@ impl FlyAdmin<'_> {
 
     /// 在应用自己的事务里删账户，与业务行的删除一起提交或回滚，见 `SeaOrmAccountService::delete_user_within`：
     /// 事务开在账户表以外的库上是 500 `account_transaction_wrong_database`，其余错误同 [`Self::delete_user`]；不撤销认证记录。
-    /// 账户 service 不是 `SeaOrmAccountService` 时是 422。
+    /// 账户 service 不是 `SeaOrmAccountService` 是应用接线错误，500 `fly_account_service_mismatch`。
     #[cfg(feature = "fly-database")]
     #[cfg_attr(docsrs, doc(cfg(feature = "fly-database")))]
     pub async fn delete_user_within(
@@ -129,9 +132,10 @@ impl FlyAdmin<'_> {
     ) -> Result<(), AppErr> {
         use kxed_livecell_fly::seaorm::SeaOrmAccountService;
         let Some(service) = self.0.downcast_ref::<SeaOrmAccountService>() else {
-            return Err(AppErr::unprocessable(
+            return Err(AppErr::internal(
                 "delete_user_within needs SeaOrmAccountService; the AccountService in use keeps its accounts elsewhere",
-            ));
+            )
+            .with_code(SERVICE_MISMATCH_CODE));
         };
         let deleted = service.delete_user_within(txn, user).await;
         deleted.map_err(|error| self.failure(error))

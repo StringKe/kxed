@@ -1,5 +1,5 @@
 //! `fly member remove` 的 `target` 把解析到的账户 id 写回 `--id`：确认提示停留期间同名账户被删掉重建，命令体仍按提示里的 id 执行，
-//! 不碰新账户的成员关系；`--id` 直接选中按用户名查不到的那一行。
+//! 不碰新账户的成员关系；`--id` 直接选中按用户名查不到的那一行，`add`、`role` 与 `show` 同样收它。
 
 use super::commands::{booted, decl, run, scratch, PASSWORD};
 use crate::FlyAccounts;
@@ -56,6 +56,27 @@ async fn removing_a_member_acts_on_the_account_shown_in_the_prompt() {
         again.to_string().contains("not a member of tenant acme"),
         "{again}"
     );
+
+    // add、role 与 show 同样收 `--id`；角色在用户名之前，角色不同时报错给出的改法也按 `--id` 写。
+    let with_role = |role: &str| {
+        let mut args = ParsedArgs::new();
+        args.push("tenant", "acme")
+            .push("role", role)
+            .push("id", second.to_string());
+        args
+    };
+    let added = run(&ctx, &["fly", "member", "add"], &with_role("owner")).await;
+    assert_eq!(added.unwrap().to_json()["changed"], true);
+    let member = with_role("member");
+    let differs = run(&ctx, &["fly", "member", "add"], &member).await;
+    let differs = differs.unwrap_err();
+    assert_eq!(differs.code(), Some("fly_role_differs"));
+    let fix = format!("fly member role acme member --id {second}");
+    assert!(differs.to_string().contains(&fix), "{differs}");
+    let changed = run(&ctx, &["fly", "member", "role"], &member).await;
+    assert_eq!(changed.unwrap().to_json()["changed"], true);
+    let shown = run(&ctx, &["fly", "member", "show"], &by_id).await.unwrap();
+    assert_eq!(shown.to_json()["role"], "member");
 
     running.shutdown().await.unwrap();
     std::fs::remove_dir_all(directory).unwrap();

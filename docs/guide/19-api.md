@@ -248,24 +248,24 @@ pub(crate) async fn begin_totp(ctx: AppCtx) -> Result<Json<TotpEnrollment>, AppE
     let identity = ctx.require_identity().await?;
     let accounts = ctx.accounts()?;
     let user = accounts.current(&identity).await?;
-    Ok(Json(ctx.totp_setup()?.begin(&accounts, &identity, "Books API", &user.username).await?))
+    Ok(Json(accounts.totp_setup().begin(&identity, "Books API", &user.username).await?))
 }
 
 /// 用验证器 App 的第一个码确认，返回只给这一次的恢复码。
 pub(crate) async fn confirm_totp(ctx: AppCtx, Json(form): Json<EnableTotp>) -> Result<Json<Vec<String>>, AppErr> {
     let identity = ctx.require_identity().await?;
-    let codes = ctx.totp_setup()?.confirm(&ctx.accounts()?, &identity, &form.setup, &form.code).await?;
+    let codes = ctx.accounts()?.totp_setup().confirm(&identity, &form.setup, &form.code).await?;
     Ok(Json(codes))
 }
 
 pub(crate) async fn recovery_codes(ctx: AppCtx) -> Result<Json<Vec<String>>, AppErr> {
     let identity = ctx.require_identity().await?;
-    Ok(Json(ctx.totp_setup()?.regenerate_recovery_codes(&ctx.accounts()?, &identity).await?))
+    Ok(Json(ctx.accounts()?.totp_setup().regenerate_recovery_codes(&identity).await?))
 }
 
 pub(crate) async fn disable_totp(ctx: AppCtx) -> Result<(), AppErr> {
     let identity = ctx.require_identity().await?;
-    ctx.totp_setup()?.disable(&ctx.accounts()?, &identity).await
+    ctx.accounts()?.totp_setup().disable(&identity).await
 }
 
 pub(crate) async fn logout(ctx: AppCtx) -> Result<(), AppErr> {

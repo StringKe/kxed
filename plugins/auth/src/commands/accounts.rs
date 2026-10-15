@@ -37,7 +37,7 @@ pub(super) async fn require_user(
 ) -> Result<users::Model, AppErr> {
     let accounts = accounts(ctx)?;
     let (found, named) = match (id, username) {
-        (Some(id), _) => (accounts.find_of(&id.to_string()).await?, format!("id {id}")),
+        (Some(id), _) => (accounts.find_of(id).await?, format!("id {id}")),
         (None, Some(name)) => (accounts.find_by_username(name).await?, name.to_owned()),
         (None, None) => return Err(usage_error("pass a username or --id")),
     };
@@ -92,8 +92,9 @@ impl Command for UserCreate {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let password = prompt_password(MIN_PASSWORD_CHARS).await?;
         let principal = accounts(ctx)?.register(&self.username, password).await?;
+        let id: i64 = principal.subject.parse().map_err(AppErr::internal)?;
         let user = accounts(ctx)?
-            .find_of(&principal.subject)
+            .find_of(id)
             .await?
             .ok_or_else(|| AppErr::internal("the created account is gone"))?;
         Ok(Record::new()
@@ -134,13 +135,10 @@ impl Command for UserPassword {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let user = require_user(ctx, self.username.as_deref(), self.id).await?;
         let password = prompt_password(MIN_PASSWORD_CHARS).await?;
-        let subject = user.id.to_string();
-        accounts(ctx)?
-            .change_password_of(&subject, password)
-            .await?;
+        let changed = accounts(ctx)?.change_password_of(user.id, password).await?;
         Ok(Record::new()
             .field("user", user.id)
-            .field("reset", true)
+            .field("reset", changed.is_some())
             .into())
     }
 }
@@ -259,7 +257,7 @@ impl Command for UserDelete {
 
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let user = require_user(ctx, self.username.as_deref(), self.id).await?;
-        let deleted = accounts(ctx)?.delete_of(&user.id.to_string()).await?;
+        let deleted = accounts(ctx)?.delete_of(user.id).await?;
         Ok(Record::new()
             .field("user", user.id)
             .field("deleted", deleted)
@@ -274,9 +272,7 @@ async fn set_disabled(
     disabled: bool,
 ) -> Result<Output, AppErr> {
     let user = require_user(ctx, username, id).await?;
-    accounts(ctx)?
-        .set_disabled_of(&user.id.to_string(), disabled)
-        .await?;
+    accounts(ctx)?.set_disabled_of(user.id, disabled).await?;
     Ok(Record::new()
         .field("user", user.id)
         .field("disabled", disabled)

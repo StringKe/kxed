@@ -97,19 +97,38 @@ macro_rules! command_group {
     };
 }
 
-/// 按用户名或 `--id` 指定一条账户的命令共用的参数组：位置参数 `username: Option<String>` 与 `--id <ID>` 的 `id: Option<i64>` 二选一，
-/// 第一个参数是 `--id` 的说明（写明 id 从哪条 list 命令取得）；属性照 `#[derive(Command)]` 写在 `struct Name;` 之前，命令体照常 `impl Command`。
+/// 按用户名或 `--id` 指定一条记录的命令共用的参数组：位置参数 `username: Option<String>` 与 `--id <ID>` 的 `id: Option<i64>` 二选一。
+/// 参数依次是 `--id` 的说明、可省略的位置参数说明（缺省 `Login username`）与 `#[command]` 属性加 `struct Name;`；`struct Name { .. };` 的花括号里
+/// 是排在用户名之前的必填位置参数，每个字段以逗号结尾，不能叫 `username` 或 `id`。可选的用户名之后不能再跟必填位置参数，其余参数写成 `--` 选项。
+/// ```ignore
+/// kxed::username_or_id_command! {
+///     "Customer id from orders customer list",
+///     "Customer login name",
+///     #[command(name = "orders assign", destructive)]
+///     struct AssignCustomer {
+///         #[arg(help = "Queue name")]
+///         queue: String,
+///     };
+/// }
+/// ```
 #[macro_export]
 macro_rules! username_or_id_command {
-    ($id_help:literal, $(#[$meta:meta])* struct $name:ident;) => {
+    (@declare $id_help:literal, $username_help:literal, $(#[$meta:meta])* struct $name:ident $({ $($leading:tt)* })?;) => {
         #[derive($crate::command::Command)]
         $(#[$meta])*
         struct $name {
-            #[arg(required_unless = "id", help = "Login username")]
+            $($($leading)*)?
+            #[arg(required_unless = "id", help = $username_help)]
             username: Option<String>,
             #[arg(long, value_name = "ID", conflicts_with = "username", help = $id_help)]
             id: Option<i64>,
         }
+    };
+    ($id_help:literal, $username_help:literal, $($rest:tt)*) => {
+        $crate::username_or_id_command!(@declare $id_help, $username_help, $($rest)*);
+    };
+    ($id_help:literal, $($rest:tt)*) => {
+        $crate::username_or_id_command!(@declare $id_help, "Login username", $($rest)*);
     };
 }
 

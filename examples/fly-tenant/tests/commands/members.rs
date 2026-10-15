@@ -35,7 +35,7 @@ fn a_tenant_an_account_and_its_membership_are_created_from_the_command_line() {
     refused(&run(&["fly", "user", "create", "e\trin"], ""), 1, "control");
 
     let member = |verb: &'static str, tenant: &'static str, role: &'static str| {
-        run(&["fly", "member", verb, tenant, "erin", role, "--json"], "")
+        run(&["fly", "member", verb, tenant, role, "erin", "--json"], "")
     };
     let added = json(&member("add", "initech", "admin"));
     assert_eq!(added["user"], erin["user"], "{added}");
@@ -44,7 +44,8 @@ fn a_tenant_an_account_and_its_membership_are_created_from_the_command_line() {
     assert_eq!(json(&member("add", "initech", "admin"))["changed"], false);
     // 已有成员保留原角色：请求别的角色不报成功，报错给出改角色的命令。
     let differs = member("add", "initech", "member");
-    refused(&differs, 1, "fly member role initech erin member");
+    let fix = format!("fly member role initech member --id {}", erin["user"]);
+    refused(&differs, 1, &fix);
     assert!(differs.stdout.is_empty(), "{}", text(&differs.stdout));
     let show = ["fly", "member", "show", "initech", "erin", "--json"];
     assert_eq!(json(&run(&show, ""))["role"], "admin");
@@ -57,7 +58,7 @@ fn a_tenant_an_account_and_its_membership_are_created_from_the_command_line() {
     let missing = "tenant initechh does not exist";
     refused(&member("add", "initechh", "admin"), 1, missing);
     refused(
-        &run(&["fly", "member", "add", "initech", "nobody", "admin"], ""),
+        &run(&["fly", "member", "add", "initech", "admin", "nobody"], ""),
         1,
         "nobody",
     );

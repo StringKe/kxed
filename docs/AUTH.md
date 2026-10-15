@@ -441,7 +441,7 @@ cookie 登录要求 `HttpOnly` 和 path `/`，生产环境启用 `Secure`。使�
 
 challenge 带签发时的安全戳，`verify` 先与账户当前的戳比对，改过密码、停用或删除的账户返回 401 `login_challenge_invalid`，验过返回的 principal 带回这个戳；随后按 `SECOND_FACTOR_QUOTA`（每账户 300 秒 5 次）计数，满额 429 `rate_limited`，验过清零，计数用 `SecurityPlugin` 发布的 `RateLimiter`，没注册它时按进程计数，集群里按进程内数据面 `rate_limit` 判定，见 [SCALING](SCALING.md#进程内数据的判定)。应用实现的 `SecondFactorAccounts` 负责读当前安全戳、按条件推进 step、原子删除恢复码与读出解密后的密钥；账户在 Fly 的 `SeaOrmAccountService` 里时用 `FlyAccountPlugin::seaorm` 发布的 `FlySecondFactors`；它的计数与网页挑战码的库内计数是两份，上一段「同一份每账户失败计数」的要求在这里不成立，两个入口都开放时每个窗口合计最多 10 次，见 [Fly 的账户与会话](FLY.md#账户与会话)。
 
-非 Fly 应用的 TOTP 启用确认经 `ctx.totp_setup()?.confirm`，与登录第二步按同一个 guard 加 subject 计 `SECOND_FACTOR_QUOTA`，满足上面「同一份每账户失败计数」。改密、停用两步验证与重新生成恢复码要先确认密码：路由挂 `require_recent_auth(max_age)`，确认入口经 `ctx.recent_auth()?.confirm(&identity, password, stored)` 重新校验密码，按 guard 加 subject 计 `PASSWORD_CONFIRMATION_QUOTA`（每账户 300 秒 5 次，与第二因素的计数分开，确认成功只清零它自己）。
+非 Fly 应用的 TOTP 启用确认经 `TotpSetup::confirm`，与登录第二步按同一个 guard 加 subject 计 `SECOND_FACTOR_QUOTA`，满足上面「同一份每账户失败计数」。改密、停用两步验证与重新生成恢复码要先确认密码：路由挂 `require_recent_auth(max_age)`，确认入口经 `ctx.recent_auth()?.confirm(&identity, password, stored)` 重新校验密码，按 guard 加 subject 计 `PASSWORD_CONFIRMATION_QUOTA`（每账户 300 秒 5 次，与第二因素的计数分开，确认成功只清零它自己）。
 
 确认 token 由 `app.key` 签名、不进认证存储，绑定 guard、subject 与这次登录。token 与 cookie session 身份绑的是认证记录，撤销认证记录后身份先失效，token 随之没用；JWT 身份带非空字符串 `jti`（不超过 256 字节）时绑定 `jti`，否则绑定 JWT 的到期时刻（整秒），换一张 `jti` 或到期时刻不同的 JWT 就过不了校验；没有 `jti` 时同一账户同一秒签发、TTL 相同的两张 JWT 无法区分。JWT 本身不可撤销，所以确认要到 JWT 过期或超过 `max_age` 才失效；认证记录、`jti` 与到期时刻都没有的身份 `confirm` 返回 500 `password_confirmation_unbound`。layer 先读请求头 `x-password-confirmation`，没有时读 session 的 `RECENT_AUTH_SESSION_KEY`，写法见 [auth README](../plugins/auth/README.md#确认密码)。
 

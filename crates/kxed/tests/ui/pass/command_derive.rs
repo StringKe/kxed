@@ -264,6 +264,66 @@ fn either_or_arguments_are_declared_and_enforced() {
     assert!((wipe.parse)(ParsedArgs::new().push("json", "7")).is_ok());
 }
 
+kxed::username_or_id_command! {
+    "Customer id from ui-customers list",
+    "Customer login name",
+    #[command(name = "ui-customers assign", destructive)]
+    struct AssignCustomer {
+        #[arg(help = "Queue name")]
+        queue: String,
+    };
+}
+
+impl Command for AssignCustomer {
+    async fn run(self, _ctx: &AppCtx) -> Result<Output, AppErr> {
+        let shown = format!("{} {:?} {:?}", self.queue, self.username, self.id);
+        Ok(Output::text(shown))
+    }
+}
+
+kxed::username_or_id_command! {
+    "Customer id from ui-customers list",
+    #[command(name = "ui-customers show", offline)]
+    struct ShowCustomer;
+}
+
+impl Command for ShowCustomer {
+    async fn run(self, _ctx: &AppCtx) -> Result<Output, AppErr> {
+        Ok(Output::text(format!("{:?} {:?}", self.username, self.id)))
+    }
+}
+
+/// facade 路径的 `username_or_id_command!`：前置位置参数排在用户名之前，用户名与 `--id` 二选一，位置参数的说明可以替换。
+#[kxed::tokio::test]
+async fn username_or_id_commands_take_leading_fields_and_help() {
+    let assign = decl(&["ui-customers", "assign"]);
+    let shapes: Vec<_> = assign.args.iter().map(|arg| (arg.name, arg.kind)).collect();
+    assert_eq!(
+        shapes,
+        [
+            ("queue", ArgKind::Positional),
+            ("username", ArgKind::Positional),
+            ("id", ArgKind::Value)
+        ]
+    );
+    assert_eq!(assign.args[1].help, "Customer login name");
+    assert_eq!(assign.args[1].required_unless, ["id"]);
+    assert_eq!(assign.args[2].conflicts_with, ["username"]);
+    assert_eq!(assign.args[2].help, "Customer id from ui-customers list");
+    let show = decl(&["ui-customers", "show"]);
+    assert_eq!(show.args[0].help, "Login username");
+
+    let parsed = (assign.parse)(ParsedArgs::new().push("queue", "vip").push("id", "7"))
+        .expect("--id stands in for the username");
+    let ctx = AppCtx::new(offline_state(ConfigLoader::testing().load().unwrap()).unwrap());
+    let output = (assign.run)(parsed, ctx).await.expect("the command runs");
+    assert_eq!(output, Output::text("vip None Some(7)"));
+    let Err(neither) = (assign.parse)(ParsedArgs::new().push("queue", "vip")) else {
+        panic!("neither the username nor --id was given");
+    };
+    assert_eq!(neither.arg, "username");
+}
+
 /// `Secret`/`SecretString` 字段（含 `Option`）与 `#[config(secret)]` 字段按配置里的键名登记，`#[serde(alias)]` 的每个别名一并登记，
 /// 嵌套结构体里的键由 `secret_keys` 写出路径。
 #[test]

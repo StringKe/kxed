@@ -273,14 +273,14 @@ reports
 
 `confirm_password` 把当前账户的哈希交给 `ctx.recent_auth()?.confirm(..)`：密码不符 422 `password_invalid`，同一账户 300 秒内错满 5 次 429 `rate_limited`。token 用 `app.key` 签名，所以验证一节先生成它；表单应用把 token 存进 session 的写法见 [auth README 的确认密码](../../plugins/auth/README.md#确认密码)。
 
-不用 Fly 的应用用 `ctx.totp_setup()?` 的 `begin`、`confirm`、`disable` 与 `regenerate_recovery_codes` 管理 TOTP，四个路由同样挂在 `require_recent_auth` 之后；自己的账户表实现 `TotpAccounts`，见 [JSON 应用的 TOTP 管理](../../plugins/auth/README.md#json-应用的-totp-管理)。账户在 `with_accounts()` 的账户表里时，`ctx.accounts()?` 就是持久化，确认、改密与两步登录的完整路由见 [JSON API 的用户账户与登录](19-api.md#用户账户与登录)，启用的第一步是：
+不用 Fly 的应用用 `TotpSetup` 的 `begin`、`confirm`、`disable` 与 `regenerate_recovery_codes` 管理 TOTP，四个路由同样挂在 `require_recent_auth` 之后。账户在 `with_accounts()` 的账户表里时用 `ctx.accounts()?.totp_setup()` 取，不必另传账户表；自己的账户表实现 `TotpAccounts` 后用 `ctx.totp_setup(accounts)?`，见 [JSON 应用的 TOTP 管理](../../plugins/auth/README.md#json-应用的-totp-管理)。完整路由见 [JSON API 的用户账户与登录](19-api.md#用户账户与登录)，启用的第一步是：
 
 ```rust
 async fn begin_totp(ctx: AppCtx) -> Result<Json<TotpEnrollment>, AppErr> {
     let identity = ctx.require_identity().await?;
     let accounts = ctx.accounts()?;
     let user = accounts.current(&identity).await?;
-    Ok(Json(ctx.totp_setup()?.begin(&accounts, &identity, "Books API", &user.username).await?))
+    Ok(Json(accounts.totp_setup().begin(&identity, "Books API", &user.username).await?))
 }
 ```
 

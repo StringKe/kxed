@@ -1,0 +1,159 @@
+//! 应用接线错误在 handler 里与 core 的 `state_missing` 同类：500 带 code，文案只进命令行与日志。
+//! 账户 service 没有管理面时 `require_admin` 报 `fly_admin_unavailable`，管理面不是 `SeaOrmAccountService` 时 `delete_user_within` 报 `fly_account_service_mismatch`。
+
+use super::service::Directory;
+use crate::FlyAccounts;
+use kxed_core::StatusCode;
+
+#[test]
+fn a_service_without_admin_operations_is_a_wiring_error() {
+    let accounts = FlyAccounts::new("/account", "/admin", Directory::default()).unwrap();
+    let Err(error) = accounts.require_admin() else {
+        panic!("Directory has no admin operations");
+    };
+    assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(error.code(), Some("fly_admin_unavailable"));
+    let cause = error.internal_cause().unwrap_or_default();
+    assert!(cause.contains("no admin operations"), "{cause}");
+}
+
+#[cfg(feature = "fly-database")]
+mod elsewhere {
+    use crate::FlyAccounts;
+    use kxed_core::StatusCode;
+    use kxed_livecell::Viewer;
+    use kxed_livecell_fly::account::*;
+    use kxed_plugin_seaorm::sea_orm::{Database, TransactionTrait};
+    use std::net::IpAddr;
+
+    /// 有管理面、账户却不在 SeaORM 表里的自定义 service；用例只走到类型判定，其余方法都不该被调用。
+    struct Ledger;
+
+    const UNUSED: AccountError = AccountError::Unavailable;
+
+    impl AccountService for Ledger {
+        async fn login(
+            &self,
+            _: &str,
+            _: &str,
+            _: Option<IpAddr>,
+        ) -> Result<AccountLogin, AccountError> {
+            Err(UNUSED)
+        }
+        async fn challenge(
+            &self,
+            _: &AccountChallenge,
+            _: &str,
+        ) -> Result<AccountPrincipal, AccountError> {
+            Err(UNUSED)
+        }
+        async fn session_valid(&self, _: &Viewer, _: &str) -> Result<bool, AccountError> {
+            Err(UNUSED)
+        }
+        async fn allows(&self, _: &str, _: &Viewer, _: &str) -> Result<bool, AccountError> {
+            Err(UNUSED)
+        }
+        async fn profile(&self, _: &Viewer) -> Result<AccountProfile, AccountError> {
+            Err(UNUSED)
+        }
+        async fn update_profile(&self, _: &Viewer, _: &str) -> Result<(), AccountError> {
+            Err(UNUSED)
+        }
+        async fn change_password(&self, _: &Viewer, _: &str, _: &str) -> Result<(), AccountError> {
+            Err(UNUSED)
+        }
+        async fn tenants(&self, _: &Viewer) -> Result<Vec<AccountTenant>, AccountError> {
+            Err(UNUSED)
+        }
+        async fn select_tenant(&self, _: &Viewer, _: &str) -> Result<(), AccountError> {
+            Err(UNUSED)
+        }
+        async fn begin_totp(&self, _: &Viewer, _: &str) -> Result<TotpEnrollment, AccountError> {
+            Err(UNUSED)
+        }
+        async fn confirm_totp(&self, _: &Viewer, _: &str) -> Result<(), AccountError> {
+            Err(UNUSED)
+        }
+        async fn disable_totp(&self, _: &Viewer, _: &str, _: &str) -> Result<(), AccountError> {
+            Err(UNUSED)
+        }
+        fn admin(&self) -> Option<AccountAdminRef<'_>> {
+            Some(AccountAdminRef::new(self))
+        }
+    }
+
+    impl AccountAdmin for Ledger {
+        async fn create_tenant(&self, _: &str, _: &str) -> Result<(), AccountError> {
+            Err(UNUSED)
+        }
+        async fn find_tenant(&self, _: &str) -> Result<Option<AccountTenant>, AccountError> {
+            Err(UNUSED)
+        }
+        fn min_password_chars(&self) -> usize {
+            12
+        }
+        async fn create_user(&self, _: NewAccount<'_>) -> Result<i64, AccountError> {
+            Err(UNUSED)
+        }
+        async fn find_user(&self, _: &str) -> Result<Option<i64>, AccountError> {
+            Err(UNUSED)
+        }
+        async fn show_user(&self, _: &str) -> Result<Option<AccountRecord>, AccountError> {
+            Err(UNUSED)
+        }
+        async fn show_user_by_id(&self, _: i64) -> Result<Option<AccountRecord>, AccountError> {
+            Err(UNUSED)
+        }
+        async fn list_users(
+            &self,
+            _: Option<i64>,
+            _: u64,
+        ) -> Result<Vec<AccountRecord>, AccountError> {
+            Err(UNUSED)
+        }
+        async fn set_disabled(&self, _: i64, _: bool) -> Result<(), AccountError> {
+            Err(UNUSED)
+        }
+        async fn set_password(&self, _: i64, _: &str) -> Result<(), AccountError> {
+            Err(UNUSED)
+        }
+        async fn delete_user(&self, _: i64) -> Result<(), AccountError> {
+            Err(UNUSED)
+        }
+        async fn add_member(&self, _: i64, _: &str, _: &str) -> Result<(), AccountError> {
+            Err(UNUSED)
+        }
+        async fn set_role(&self, _: i64, _: &str, _: &str) -> Result<(), AccountError> {
+            Err(UNUSED)
+        }
+        async fn remove_member(&self, _: i64, _: &str) -> Result<bool, AccountError> {
+            Err(UNUSED)
+        }
+        async fn role(&self, _: i64, _: &str) -> Result<Option<String>, AccountError> {
+            Err(UNUSED)
+        }
+        async fn import_totp(&self, _: i64, _: &[u8]) -> Result<(), AccountError> {
+            Err(UNUSED)
+        }
+        async fn reset_totp(&self, _: i64) -> Result<(), AccountError> {
+            Err(UNUSED)
+        }
+        async fn rekey_totp(&self) -> Result<TotpRekey, AccountError> {
+            Err(UNUSED)
+        }
+    }
+
+    #[tokio::test]
+    async fn deleting_within_a_transaction_needs_the_seaorm_service() {
+        let accounts = FlyAccounts::new("/account", "/admin", Ledger).unwrap();
+        let admin = accounts.require_admin().unwrap();
+        let db = Database::connect("sqlite::memory:").await.unwrap();
+        let txn = db.begin().await.unwrap();
+        let error = admin.delete_user_within(&txn, 1).await.unwrap_err();
+        assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(error.code(), Some("fly_account_service_mismatch"));
+        let cause = error.internal_cause().unwrap_or_default();
+        assert!(cause.contains("needs SeaOrmAccountService"), "{cause}");
+        txn.rollback().await.unwrap();
+    }
+}

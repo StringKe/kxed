@@ -99,7 +99,8 @@ pub(super) async fn contract(url: &str) {
         json!({ "resealed": 1, "unreadable": 1 })
     );
     let rekeyed = accounts(&running);
-    assert!(rekeyed.reset_totp_of(&carol_id).await.unwrap());
+    let carol_id: i64 = carol_id.parse().unwrap();
+    assert!(rekeyed.reset_totp_of(carol_id).await.unwrap());
     assert_eq!(
         rekey(&running).await,
         json!({ "resealed": 0, "unreadable": 0 })

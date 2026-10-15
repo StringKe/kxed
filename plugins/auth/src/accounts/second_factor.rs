@@ -1,14 +1,27 @@
-//! `SecondFactorAccounts` 与 `TotpAccounts` 的 SeaORM 实现：登录第二步与 `ctx.totp_setup()?` 直接收 `&SeaOrmAccounts`。
+//! `SecondFactorAccounts` 与 `TotpAccounts` 的 SeaORM 实现：登录第二步直接收 `&SeaOrmAccounts`，TOTP 管理经 `totp_setup()` 绑定这张表。
 
 use super::entity::{user_recovery_codes, users};
 use super::{unavailable, user_id, SeaOrmAccounts};
 use crate::stateful::store::begin_detached;
 use crate::{
     verify_recovery_code, AuthError, SecondFactorAccounts, StoredTotp, TotpAccounts, TotpSecret,
-    UnavailableCause,
+    TotpSetup, UnavailableCause,
 };
 use sea_orm::sea_query::Expr;
 use sea_orm::{ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter, Set, TransactionOptions};
+
+impl SeaOrmAccounts {
+    /// 绑定这张账户表的 TOTP 管理入口：`ctx.accounts()?.totp_setup().begin(&identity, issuer, &user.username)`，四个方法都不必另传账户表。
+    pub fn totp_setup(&self) -> TotpSetup<SeaOrmAccounts> {
+        let guard = self.sessions.guard();
+        TotpSetup::new(
+            self.signer.clone(),
+            guard,
+            self.limiter.clone(),
+            self.clone(),
+        )
+    }
+}
 
 /// 先删后插：停用与重新启用之间并发留下的旧摘要也一并清掉。
 async fn replace_codes<C: ConnectionTrait>(

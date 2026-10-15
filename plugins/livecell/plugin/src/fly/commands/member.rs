@@ -14,47 +14,47 @@ fn not_a_member(username: &str, tenant: &str) -> AppErr {
     )
 }
 
-#[derive(Command)]
-#[command(
-    name = "fly member add",
-    plugin = FlyAccountPlugin,
-    about = "Add an account to an existing tenant; an existing member keeps its role, use fly member role to change it"
-)]
-struct MemberAdd {
-    #[arg(help = "Tenant id")]
-    tenant: String,
-    #[arg(help = "Login username")]
-    username: String,
-    #[arg(help = "Member role")]
-    role: String,
+account_command! {
+    /// 角色排在用户名之前：用户名可以换成 `--id`，可选的位置参数之后不能再跟必填的角色。
+    #[command(
+        name = "fly member add",
+        plugin = FlyAccountPlugin,
+        about = "Add an account to an existing tenant; an existing member keeps its role, use fly member role to change it"
+    )]
+    struct MemberAdd {
+        #[arg(help = "Tenant id")]
+        tenant: String,
+        #[arg(help = "Member role")]
+        role: String,
+    };
 }
 
 impl Command for MemberAdd {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         check_tenant_id(&self.tenant)?;
         check_names(&[self.role.as_str()])?;
+        let user = require_user(ctx, self.username.as_deref(), self.id).await?;
         let accounts = accounts(ctx)?;
         let admin = accounts.require_admin()?;
-        let user = admin.require_user(&self.username).await?;
         admin.require_tenant(&self.tenant).await?;
-        let before = admin.role(user, &self.tenant).await?;
+        let before = admin.role(user.id, &self.tenant).await?;
         if before.is_none() {
-            admin.add_member(user, &self.tenant, &self.role).await?;
+            admin.add_member(user.id, &self.tenant, &self.role).await?;
         }
         // 输出回读到的角色：已有成员与并发的另一条命令都可能让它不是这次请求的那个。
         let role = admin
-            .role(user, &self.tenant)
+            .role(user.id, &self.tenant)
             .await?
-            .ok_or_else(|| not_a_member(&self.username, &self.tenant))?;
+            .ok_or_else(|| not_a_member(&user.username, &self.tenant))?;
         if role != self.role {
             return Err(AppErr::conflict(format!(
-                "user {} is already a member of tenant {} with role {role}; nothing was changed, run `fly member role {} {} {}` to change the role",
-                self.username, self.tenant, self.tenant, self.username, self.role
+                "user {} is already a member of tenant {} with role {role}; nothing was changed, run `fly member role {} {} --id {}` to change the role",
+                user.username, self.tenant, self.tenant, self.role, user.id
             ))
             .with_code(ROLE_DIFFERS_CODE));
         }
         Ok(Record::new()
-            .field("user", user)
+            .field("user", user.id)
             .field("tenant", self.tenant)
             .field("role", role)
             .field("changed", before.is_none())
@@ -62,38 +62,37 @@ impl Command for MemberAdd {
     }
 }
 
-/// 不是 `destructive`：改角色不结束会话、不丢数据，再运行一次就改回来。
-#[derive(Command)]
-#[command(
-    name = "fly member role",
-    plugin = FlyAccountPlugin,
-    about = "Change the role of a tenant member; the new role applies at the account's next check"
-)]
-struct MemberRole {
-    #[arg(help = "Tenant id")]
-    tenant: String,
-    #[arg(help = "Login username")]
-    username: String,
-    #[arg(help = "New member role")]
-    role: String,
+account_command! {
+    /// 不是 `destructive`：改角色不结束会话、不丢数据，再运行一次就改回来。
+    #[command(
+        name = "fly member role",
+        plugin = FlyAccountPlugin,
+        about = "Change the role of a tenant member; the new role applies at the account's next check"
+    )]
+    struct MemberRole {
+        #[arg(help = "Tenant id")]
+        tenant: String,
+        #[arg(help = "New member role")]
+        role: String,
+    };
 }
 
 impl Command for MemberRole {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         check_names(&[self.role.as_str()])?;
+        let user = require_user(ctx, self.username.as_deref(), self.id).await?;
         let accounts = accounts(ctx)?;
         let admin = accounts.require_admin()?;
-        let user = admin.require_user(&self.username).await?;
         let before = admin
-            .role(user, &self.tenant)
+            .role(user.id, &self.tenant)
             .await?
-            .ok_or_else(|| not_a_member(&self.username, &self.tenant))?;
+            .ok_or_else(|| not_a_member(&user.username, &self.tenant))?;
         let changed = before != self.role;
         if changed {
-            admin.set_role(user, &self.tenant, &self.role).await?;
+            admin.set_role(user.id, &self.tenant, &self.role).await?;
         }
         Ok(Record::new()
-            .field("user", user)
+            .field("user", user.id)
             .field("tenant", self.tenant)
             .field("role", self.role)
             .field("changed", changed)
@@ -147,30 +146,29 @@ impl Command for MemberRemove {
     }
 }
 
-#[derive(Command)]
-#[command(
-    name = "fly member show",
-    plugin = FlyAccountPlugin,
-    about = "Show the role of an account in a tenant"
-)]
-struct MemberShow {
-    #[arg(help = "Tenant id")]
-    tenant: String,
-    #[arg(help = "Login username")]
-    username: String,
+account_command! {
+    #[command(
+        name = "fly member show",
+        plugin = FlyAccountPlugin,
+        about = "Show the role of an account in a tenant"
+    )]
+    struct MemberShow {
+        #[arg(help = "Tenant id")]
+        tenant: String,
+    };
 }
 
 impl Command for MemberShow {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
+        let user = require_user(ctx, self.username.as_deref(), self.id).await?;
         let accounts = accounts(ctx)?;
-        let admin = accounts.require_admin()?;
-        let user = admin.require_user(&self.username).await?;
-        let role = admin
-            .role(user, &self.tenant)
+        let role = accounts
+            .require_admin()?
+            .role(user.id, &self.tenant)
             .await?
-            .ok_or_else(|| not_a_member(&self.username, &self.tenant))?;
+            .ok_or_else(|| not_a_member(&user.username, &self.tenant))?;
         Ok(Record::new()
-            .field("user", user)
+            .field("user", user.id)
             .field("tenant", self.tenant)
             .field("role", role)
             .into())

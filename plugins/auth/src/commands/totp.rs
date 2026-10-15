@@ -29,7 +29,7 @@ impl Command for TotpReset {
 
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let user = require_user(ctx, self.username.as_deref(), self.id).await?;
-        let reset = accounts(ctx)?.reset_totp_of(&user.id.to_string()).await?;
+        let reset = accounts(ctx)?.reset_totp_of(user.id).await?;
         Ok(Record::new()
             .field("user", user.id)
             .field("reset", reset)

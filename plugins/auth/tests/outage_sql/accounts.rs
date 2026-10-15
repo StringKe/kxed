@@ -78,7 +78,7 @@ async fn scenario(fault: Fault) {
     let disabled_subject = disabled.subject.clone();
     let disabled_token = sign_in(&auth, disabled).await;
     assert!(accounts
-        .set_disabled_of(&disabled_subject, true)
+        .set_disabled_of(disabled_subject.parse().unwrap(), true)
         .await
         .unwrap());
     assert_eq!(

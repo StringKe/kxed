@@ -1,6 +1,6 @@
 //! 账户表作为 `SecondFactorAccounts` 与 `TotpAccounts`：TOTP 启用只成立一次、step 只用一次、恢复码只用一次，密文与账户 id 绑定。
 
-use super::{password, unique, KEY};
+use super::{account_id, password, unique, KEY};
 use crate::{
     hash_recovery_code, recovery_codes, users, AccountLogin, AuthError, SeaOrmAccounts,
     SecondFactorAccounts, TotpAccounts, TotpSecret, TwoFactorLogin,
@@ -110,7 +110,7 @@ pub(super) async fn contract(
 /// 密文与账户 id 绑定：复制到另一个账户行后读不出来，按存储损坏返回 503，不会让另一个账户用上它。
 async fn moved_secret(accounts: &SeaOrmAccounts, database: &DatabaseConnection, subject: &str) {
     let sealed = accounts
-        .find_of(subject)
+        .find_of(account_id(subject))
         .await
         .unwrap()
         .unwrap()

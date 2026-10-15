@@ -54,35 +54,37 @@ struct Setup {
     secret: String,
 }
 
-/// `ctx.totp_setup()?` 返回的入口，按缺省 guard 区分 setup token 用途与失败计数。
+/// 绑定了账户表的 TOTP 管理入口，按缺省 guard 区分 setup token 用途与失败计数：`with_accounts()` 的账户表用 `ctx.accounts()?.totp_setup()`，
+/// 自己的账户表用 `ctx.totp_setup(accounts)?`。
 #[derive(Clone)]
-pub struct TotpSetup {
+pub struct TotpSetup<A> {
     signer: Signer,
     guard: String,
     purpose: String,
     limiter: RateLimiter,
+    accounts: A,
 }
 
-impl TotpSetup {
-    pub fn new(signer: Signer, guard: &GuardName, limiter: RateLimiter) -> Self {
+impl<A: TotpAccounts> TotpSetup<A> {
+    pub fn new(signer: Signer, guard: &GuardName, limiter: RateLimiter, accounts: A) -> Self {
         Self {
             signer,
             guard: guard.as_str().to_owned(),
             purpose: format!("auth totp setup {}", guard.as_str()),
             limiter,
+            accounts,
         }
     }
 
     /// 生成新密钥；已启用的账户返回 409 `two_factor_enabled`，要换密钥先停用。`account` 是验证器 App 里显示的账户名。
     pub async fn begin(
         &self,
-        accounts: &impl TotpAccounts,
         identity: impl AsRef<Identity>,
         issuer: &str,
         account: &str,
     ) -> Result<TotpEnrollment, AppErr> {
         let subject = self.subject(identity.as_ref())?;
-        if accounts.totp(subject).await?.is_some() {
+        if self.accounts.totp(subject).await?.is_some() {
             return Err(already_enabled());
         }
         let secret = TotpSecret::generate()?;
@@ -104,7 +106,6 @@ impl TotpSetup {
     /// 与登录第二步共用 [`SECOND_FACTOR_QUOTA`] 的每账户计数，满额 429 `rate_limited`；已被并发确认启用时 409 `two_factor_enabled`。
     pub async fn confirm(
         &self,
-        accounts: &impl TotpAccounts,
         identity: impl AsRef<Identity>,
         setup: &str,
         code: &str,
@@ -124,7 +125,11 @@ impl TotpSetup {
             return Err(code_invalid());
         };
         let (codes, hashes) = fresh_recovery_codes()?;
-        if !accounts.enable_totp(subject, &secret, step, hashes).await? {
+        if !self
+            .accounts
+            .enable_totp(subject, &secret, step, hashes)
+            .await?
+        {
             return Err(already_enabled());
         }
         if let Err(error) = self.limiter.clear(&SECOND_FACTOR_QUOTA, &limit_key).await {
@@ -134,12 +139,9 @@ impl TotpSetup {
     }
 
     /// 本身不验密码也不验第二因素，路由要挂在 [`require_recent_auth`](crate::require_recent_auth) 之后。
-    pub async fn disable(
-        &self,
-        accounts: &impl TotpAccounts,
-        identity: impl AsRef<Identity>,
-    ) -> Result<(), AppErr> {
-        Ok(accounts
+    pub async fn disable(&self, identity: impl AsRef<Identity>) -> Result<(), AppErr> {
+        Ok(self
+            .accounts
             .disable_totp(self.subject(identity.as_ref())?)
             .await?)
     }
@@ -148,12 +150,15 @@ impl TotpSetup {
     /// 与 `disable` 一样不验密码，路由要挂在 [`require_recent_auth`](crate::require_recent_auth) 之后。
     pub async fn regenerate_recovery_codes(
         &self,
-        accounts: &impl TotpAccounts,
         identity: impl AsRef<Identity>,
     ) -> Result<Vec<String>, AppErr> {
         let subject = self.subject(identity.as_ref())?;
         let (codes, hashes) = fresh_recovery_codes()?;
-        if !accounts.replace_recovery_codes(subject, hashes).await? {
+        if !self
+            .accounts
+            .replace_recovery_codes(subject, hashes)
+            .await?
+        {
             return Err(AppErr::new(
                 StatusCode::CONFLICT,
                 "two-factor authentication is not enabled",

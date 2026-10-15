@@ -7,6 +7,7 @@ mod delete;
 mod login;
 mod migration;
 mod preflight;
+mod prompted;
 mod rekey;
 mod second_factor;
 #[cfg(feature = "storage-sqlite")]
@@ -68,6 +69,11 @@ fn password() -> SecretString {
     SecretString::from("correct horse battery")
 }
 
+/// 账户表签出的 subject 就是账户 id 的十进制写法。
+fn account_id(subject: &str) -> i64 {
+    subject.parse().unwrap()
+}
+
 fn accounts(running: &RunningPluginHarness) -> SeaOrmAccounts {
     running.app().accounts().unwrap()
 }
@@ -82,6 +88,7 @@ async fn contract(url: &str) {
     commands::contract(&running, url).await;
     confirm::contract(&running).await;
     delete::contract(&running, &database).await;
+    prompted::contract(&running).await;
     crate::accounts::drop_tables(&database).await.unwrap();
     running.shutdown().await.unwrap();
     rekey::contract(url).await;
@@ -132,10 +139,12 @@ async fn basics(running: &RunningPluginHarness, alice: &str) -> SecretString {
     );
 
     let changed = SecretString::from("battery staple horse");
+    let id = account_id(&subject);
     let renewed = accounts
-        .change_password_of(&subject, changed.clone())
+        .change_password_of(id, changed.clone())
         .await
-        .unwrap();
+        .unwrap()
+        .expect("the account exists");
     assert!(
         auth.authenticate_token(&token).await.is_err(),
         "a new stamp revokes old tokens"
@@ -152,7 +161,7 @@ async fn basics(running: &RunningPluginHarness, alice: &str) -> SecretString {
     let token = token.token.expose_secret().to_owned();
     assert!(auth.authenticate_token(&token).await.is_ok());
 
-    assert!(accounts.set_disabled_of(&subject, true).await.unwrap());
+    assert!(accounts.set_disabled_of(id, true).await.unwrap());
     assert!(
         auth.authenticate_token(&token).await.is_err(),
         "disabling revokes the account's tokens"
@@ -161,8 +170,13 @@ async fn basics(running: &RunningPluginHarness, alice: &str) -> SecretString {
         refused(accounts.login(alice, changed.clone()).await),
         (401, "invalid_credentials".to_owned())
     );
-    assert!(accounts.set_disabled_of(&subject, false).await.unwrap());
-    assert!(!accounts.set_disabled_of("not-an-id", true).await.unwrap());
+    assert!(accounts.set_disabled_of(id, false).await.unwrap());
+    // 收账户 id 的 `_of` 方法遇到不存在的账户一律不报错，与当前登录者入口的 401 分开。
+    let missing = i64::MAX;
+    assert!(!accounts.set_disabled_of(missing, true).await.unwrap());
+    let unchanged = accounts.change_password_of(missing, changed.clone()).await;
+    assert!(unchanged.unwrap().is_none());
+    assert!(accounts.find_of(missing).await.unwrap().is_none());
     changed
 }
 

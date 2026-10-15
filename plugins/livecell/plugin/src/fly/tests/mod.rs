@@ -12,6 +12,8 @@ mod lifecycle;
 #[cfg(feature = "fly-database")]
 mod member_commands;
 mod panel_access;
+#[cfg(feature = "fly-database")]
+mod prompted_commands;
 mod public_paths;
 mod remember;
 mod revocation;
@@ -22,3 +24,4 @@ mod source;
 mod states;
 mod support;
 mod tokens;
+mod wiring;

@@ -1,6 +1,6 @@
 //! 登录的附加合同：用户名按 NFKC 加小写规整、按（用户名, 来源）与账户两个维度计数、过时参数的哈希写回且不覆盖并发改密。
 
-use super::{accounts, password, refused, unique};
+use super::{account_id, accounts, password, refused, unique};
 use crate::{users, AccountLogin, AuthMetrics, SeaOrmAccounts, ACCOUNT_LOGIN_QUOTA, LOGIN_QUOTA};
 use argon2::{Algorithm, Argon2, Params, PasswordHasher as _, Version};
 use kxed_core::testing::RunningPluginHarness;
@@ -29,7 +29,8 @@ async fn normalized_names(accounts: &SeaOrmAccounts) {
     let name = unique("carol");
     let mixed = name.replacen('c', "C", 1);
     let created = accounts.register(&mixed, password()).await.unwrap();
-    let stored = accounts.find_of(&created.subject).await.unwrap().unwrap();
+    let id = account_id(&created.subject);
+    let stored = accounts.find_of(id).await.unwrap().unwrap();
     assert_eq!(stored.username, name, "usernames are stored lowercase");
     for variant in [name.clone(), name.replacen('c', "\u{ff23}", 1)] {
         assert_eq!(
@@ -192,7 +193,7 @@ async fn rehash(accounts: &SeaOrmAccounts, database: &DatabaseConnection) {
     let stale = stale_hash("correct horse battery");
     set_hash(database, id, stale.clone()).await;
     assert!(accounts.login(&erin, password()).await.is_ok());
-    let upgraded = accounts.find_of(&created.subject).await.unwrap().unwrap();
+    let upgraded = accounts.find_of(id).await.unwrap().unwrap();
     assert!(
         upgraded.password_hash.contains("$m=8,t=1,p=1$"),
         "{}",
@@ -204,9 +205,9 @@ async fn rehash(accounts: &SeaOrmAccounts, database: &DatabaseConnection) {
     let changed = SecretString::from("battery staple horse");
     let (signed_in, renewed) = tokio::join!(
         accounts.login(&erin, password()),
-        accounts.change_password_of(&created.subject, changed.clone()),
+        accounts.change_password_of(id, changed.clone()),
     );
-    renewed.unwrap();
+    renewed.unwrap().expect("the account exists");
     let _ = signed_in;
     assert!(accounts.login(&erin, changed).await.is_ok());
     assert_eq!(

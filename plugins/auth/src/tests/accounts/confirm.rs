@@ -1,7 +1,7 @@
 //! `confirm_password` 的结局：正确密码签出的确认 token 被 `require_recent_auth` 的判定接受，错误密码 422 并计入确认额度，
 //! 账户停用或删除后 401，别的 guard 的身份 401；身份既可以是 `&Identity`，也可以是 `ctx.require_identity()` 返回的 `Arc`。
 
-use super::{accounts, password, refused, unique};
+use super::{account_id, accounts, password, refused, unique};
 use crate::{AppCtxAuth, AuthSessions, LoginOptions, PASSWORD_CONFIRMATION_QUOTA};
 use kxed_core::testing::RunningPluginHarness;
 use kxed_core::{ExposeSecret, GuardName, Identity, SecretString};
@@ -52,7 +52,7 @@ pub(super) async fn contract(running: &RunningPluginHarness) {
 
     let other = signed_in(running, &unique("liam")).await;
     assert!(accounts
-        .set_disabled_of(other.subject(), true)
+        .set_disabled_of(account_id(other.subject()), true)
         .await
         .unwrap());
     assert_eq!(
@@ -61,7 +61,7 @@ pub(super) async fn contract(running: &RunningPluginHarness) {
         "a disabled account cannot confirm"
     );
     assert!(accounts
-        .set_disabled_of(other.subject(), false)
+        .set_disabled_of(account_id(other.subject()), false)
         .await
         .unwrap());
     assert!(accounts.delete(&other).await.unwrap());

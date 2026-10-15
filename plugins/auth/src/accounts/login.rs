@@ -1,6 +1,6 @@
 use super::entity::users;
 use super::limits::{ACCOUNT_LOGIN_QUOTA, LOGIN_QUOTA};
-use super::{new_stamp, unavailable, user_id, SeaOrmAccounts};
+use super::{new_stamp, unavailable, SeaOrmAccounts};
 use crate::stateful::store::db_error_cause;
 use crate::{AuthError, AuthPrincipal, PasswordCheck, RecentAuth};
 use kxed_core::{AppErr, ExposeSecret, Identity, SecretString, StatusCode};
@@ -134,18 +134,20 @@ impl SeaOrmAccounts {
         identity: impl AsRef<Identity>,
         password: SecretString,
     ) -> Result<AuthPrincipal, AppErr> {
-        self.change_password_of(self.subject(identity.as_ref())?, password)
-            .await
+        let id = self.id_of(identity.as_ref())?;
+        let id = id.ok_or_else(AppErr::unauthorized)?;
+        self.change_password_of(id, password)
+            .await?
+            .ok_or_else(AppErr::unauthorized)
     }
 
-    /// 运维与 seeder 按账户 id 改密，`auth user password` 经它写入；结果与错误同 [`Self::change_password`]。
+    /// 运维与 seeder 按账户 id 改密，`auth user password` 经它写入；账户不存在返回 `None`，与同族的 `_of` 方法一致，其余同 [`Self::change_password`]。
     pub async fn change_password_of(
         &self,
-        subject: &str,
+        id: i64,
         password: SecretString,
-    ) -> Result<AuthPrincipal, AppErr> {
+    ) -> Result<Option<AuthPrincipal>, AppErr> {
         long_enough(&password)?;
-        let id = user_id(subject).ok_or_else(AppErr::unauthorized)?;
         let hash = self.passwords.hash(password).await?;
         let stamp = new_stamp()?;
         let change = users::Entity::update_many()
@@ -157,9 +159,11 @@ impl SeaOrmAccounts {
             .bounded(async { change.await.map_err(unavailable) })
             .await?;
         if changed.rows_affected != 1 {
-            return Err(AppErr::unauthorized());
+            return Ok(None);
         }
-        Ok(AuthPrincipal::new(subject).with_security_stamp(stamp))
+        Ok(Some(
+            AuthPrincipal::new(id.to_string()).with_security_stamp(stamp),
+        ))
     }
 
     /// 当前登录者重新输入密码，通过后返回确认 token，对应 Laravel 的 `password.confirm`：账户行的哈希由这里取，

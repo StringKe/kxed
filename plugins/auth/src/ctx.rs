@@ -2,7 +2,7 @@
 use crate::accounts::AccountTable;
 #[cfg(feature = "storage-sql")]
 use crate::SeaOrmAccounts;
-use crate::{AuthSessions, PasswordVerifier, RecentAuth, TotpSetup, TwoFactorLogin};
+use crate::{AuthSessions, PasswordVerifier, RecentAuth, TotpAccounts, TotpSetup, TwoFactorLogin};
 use kxed_core::crypto::AppCtxCrypto;
 use kxed_core::{AppCtx, AppErr};
 use kxed_plugin_security::RateLimiter;
@@ -20,8 +20,9 @@ pub trait AppCtxAuth {
     /// 第二步失败计数用 `SecurityPlugin` 发布的 `RateLimiter`，没装时用 `AuthPlugin` 发布的本 App 进程内计数。
     fn two_factor_login(&self) -> Result<TwoFactorLogin, AppErr>;
 
-    /// 缺省 guard 的 TOTP 启用、确认、停用与恢复码重新生成；setup token 与失败计数同 `two_factor_login`。
-    fn totp_setup(&self) -> Result<TotpSetup, AppErr>;
+    /// 应用自己的账户表上缺省 guard 的 TOTP 启用、确认、停用与恢复码重新生成；setup token 与失败计数同 `two_factor_login`。
+    /// `with_accounts()` 的账户表不必另传，用 `ctx.accounts()?.totp_setup()`。
+    fn totp_setup<A: TotpAccounts>(&self, accounts: A) -> Result<TotpSetup<A>, AppErr>;
 
     /// 重新校验密码后签发确认 token，用 `app.key` 签名，未配置时 500 `app_key_missing`；失败计数与 `two_factor_login` 用同一个限流器。
     fn recent_auth(&self) -> Result<RecentAuth, AppErr>;
@@ -55,12 +56,13 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxAuth for C {
     }
 
     #[track_caller]
-    fn totp_setup(&self) -> Result<TotpSetup, AppErr> {
+    fn totp_setup<A: TotpAccounts>(&self, accounts: A) -> Result<TotpSetup<A>, AppErr> {
         let sessions = self.auth_sessions()?;
         Ok(TotpSetup::new(
             self.as_ref().signer()?,
             sessions.guard(),
             limiter(self.as_ref())?,
+            accounts,
         ))
     }
 

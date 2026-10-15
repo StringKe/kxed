@@ -24,7 +24,7 @@
 | Presence | [topic-members-busy](#topic-members-busy)、[channel-rules](#channel-rules)、[presence-tracking](#presence-tracking)、[presence-diff](#presence-diff)、[presence-resync](#presence-resync) |
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind)、[fabric-standalone-key](#fabric-standalone-key)、[node-stat-kind](#node-stat-kind) |
-| Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result)、[guard-access-async](#guard-access-async)、[require-identity-async](#require-identity-async)、[auth-store-async](#auth-store-async)、[session-backend-async](#session-backend-async)、[backend-explicit](#backend-explicit)、[session-database-one-way](#session-database-one-way)、[session-key-digest](#session-key-digest)、[auth-token-default-abilities](#auth-token-default-abilities)、[authz-path-methods](#authz-path-methods)、[session-cookie-app-key](#session-cookie-app-key)、[auth-remember-hash](#auth-remember-hash)、[webhook-schemes](#webhook-schemes)、[task-identity](#task-identity)、[totp-verify-last-step](#totp-verify-last-step)、[webhook-once](#webhook-once)、[webhook-scheme-registration](#webhook-scheme-registration)、[task-identity-payload-only](#task-identity-payload-only)、[second-factor-security-stamp](#second-factor-security-stamp)、[pending-login-verify](#pending-login-verify)、[object-store-list-download](#object-store-list-download)、[login-verify-and-upgrade](#login-verify-and-upgrade)、[recent-auth-confirm-password](#recent-auth-confirm-password)、[auth-accounts-handle](#auth-accounts-handle)、[auth-accounts-login-source](#auth-accounts-login-source)、[auth-accounts-app-err](#auth-accounts-app-err)、[object-store-read-buffer-builder](#object-store-read-buffer-builder)、[auth-accounts-identity](#auth-accounts-identity)；已并入 require-identity-async 的 [ws-identity-revalidation](#ws-identity-revalidation)、[identity-revalidation-initiator](#identity-revalidation-initiator)；已并入 session-database-one-way 的 [session-backend-database](#session-backend-database) |
+| Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result)、[guard-access-async](#guard-access-async)、[require-identity-async](#require-identity-async)、[auth-store-async](#auth-store-async)、[session-backend-async](#session-backend-async)、[backend-explicit](#backend-explicit)、[session-database-one-way](#session-database-one-way)、[session-key-digest](#session-key-digest)、[auth-token-default-abilities](#auth-token-default-abilities)、[authz-path-methods](#authz-path-methods)、[session-cookie-app-key](#session-cookie-app-key)、[auth-remember-hash](#auth-remember-hash)、[webhook-schemes](#webhook-schemes)、[task-identity](#task-identity)、[totp-verify-last-step](#totp-verify-last-step)、[webhook-once](#webhook-once)、[webhook-scheme-registration](#webhook-scheme-registration)、[task-identity-payload-only](#task-identity-payload-only)、[second-factor-security-stamp](#second-factor-security-stamp)、[pending-login-verify](#pending-login-verify)、[object-store-list-download](#object-store-list-download)、[login-verify-and-upgrade](#login-verify-and-upgrade)、[recent-auth-confirm-password](#recent-auth-confirm-password)、[auth-accounts-handle](#auth-accounts-handle)、[auth-accounts-login-source](#auth-accounts-login-source)、[auth-accounts-app-err](#auth-accounts-app-err)、[object-store-read-buffer-builder](#object-store-read-buffer-builder)、[auth-accounts-identity](#auth-accounts-identity)、[account-by-id](#account-by-id)；已并入 require-identity-async 的 [ws-identity-revalidation](#ws-identity-revalidation)、[identity-revalidation-initiator](#identity-revalidation-initiator)；已并入 session-database-one-way 的 [session-backend-database](#session-backend-database) |
 | Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-upload-detected-type](#livecell-upload-detected-type)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async)、[fly-new-account-path](#fly-new-account-path)、[fly-terminal-prompt](#fly-terminal-prompt)、[livecell-forward-command-process](#livecell-forward-command-process)、[account-admin-async](#account-admin-async)、[fly-admin](#fly-admin)、[account-error-variants](#account-error-variants)、[fly-seaorm-entry](#fly-seaorm-entry)、[livecell-one-way](#livecell-one-way)、[fly-totp-app-key](#fly-totp-app-key)、[livecell-upload-token-app-key](#livecell-upload-token-app-key)、[account-admin-rekey-totp](#account-admin-rekey-totp)、[fly-account-usernames](#fly-account-usernames)、[fly-account-transaction-database](#fly-account-transaction-database)、[fly-admin-delete-within](#fly-admin-delete-within)；已并入 account-admin-async 的 [account-admin-set-password](#account-admin-set-password)、[account-admin-roster](#account-admin-roster)；已并入 fly-admin 的 [fly-member-role](#fly-member-role)、[fly-admin-outcomes](#fly-admin-outcomes)、[fly-admin-name-rules](#fly-admin-name-rules)、[fly-require-admin](#fly-require-admin) |
 
 ## dependency-patches
@@ -4278,6 +4278,8 @@ let user = admin.create_user(account).await?;
 ./app fly totp import alice --force < secret.txt
 ```
 
+`fly member` 的参数顺序后来改过两次，见 [command-target-write-back](#command-target-write-back) 与 [account-by-id](#account-by-id)；现行写法是租户、角色、账户：`./app fly member role acme admin alice`。
+
 迁移：
 
 - `accounts.admin()` 改为 `accounts.require_admin()?`，删掉之后的 `.map_err(account_error_of)`；直接持有 `AccountService` 的调用方见 [livecell-one-way](#livecell-one-way)。并发开户时判断用户名占用，写 `error.code() == Some(USERNAME_TAKEN_CODE)`。
@@ -6713,9 +6715,9 @@ let plugin = ObjectStorePlugin::stores(ObjectStores::new(store)).read_buffer_byt
 |---|---|
 | `change_password(subject, password)` 改为 `change_password(&identity, password)`，`delete(subject)` 改为 `delete(&identity)`；按 subject 的写法改名 `change_password_of(subject, password)` 与 `delete_of(subject)` | handler 里传 `&ctx.require_identity().await?`；seeder、Task 与自写命令按账户 id 操作时改调 `_of` 版本 |
 | `delete_within(&txn, subject)` 改为 `delete_within(&txn, &identity)`，身份属于别的 guard 时 401 且不碰事务；按 subject 的写法改名 `delete_within_of(&txn, subject)` | handler 里把 `identity.subject()` 换成 `&identity`；seeder 与命令改调 `delete_within_of` |
-| `find(subject)`、`set_disabled(subject, disabled)`、`reset_totp(subject)` 改名 `find_of`、`set_disabled_of`、`reset_totp_of`，参数与结果不变 | 改调新名字；读当前登录者的账户行用 `current(&identity)` |
+| `find(subject)`、`set_disabled(subject, disabled)`、`reset_totp(subject)` 改名 `find_of`、`set_disabled_of`、`reset_totp_of`，参数与结果不变 | 改调新名字；读当前登录者的账户行用 `current(&identity)`；`_of` 一族的参数后来改为 `i64` 账户 id，见 [account-by-id](#account-by-id) |
 | `current`、`confirm_password`、`change_password`、`delete`、`delete_within` 遇到别的 guard 的身份返回 401，与 `TotpSetup` 相同 | 账户路由挂在非缺省 guard 的 `auth.guard_paths` 前缀下时，改挂到缺省 guard 的路径 |
-| `TotpSetup` 的 `begin`、`confirm`、`disable`、`regenerate_recovery_codes` 与 `AuthSessions::revoke_current` 的身份参数改收 `impl AsRef<Identity>` | 传 `&identity` 的代码不用改；现在也可以按值传 `Arc<Identity>` |
+| `TotpSetup` 的 `begin`、`confirm`、`disable`、`regenerate_recovery_codes` 与 `AuthSessions::revoke_current` 的身份参数改收 `impl AsRef<Identity>` | 传 `&identity` 的代码不用改；现在也可以按值传 `Arc<Identity>`；`TotpSetup` 后来改为取得时绑定账户表，见 [account-by-id](#account-by-id) |
 | 登录成功退回来源额度改用新增的原子操作 `RateLimiter::refund(quota, key, count)`，与同一来源并发的失败尝试不再互相覆盖 | 不用改；自己用 `peek`、`clear` 再 `hit` 拼退回的代码改调 `refund` |
 
 ```bash
@@ -6770,7 +6772,7 @@ txn.commit().await?;
 |---|---|
 | `fn target(&mut self, ctx: &AppCtx)` | 实现了 `target` 的命令把 `&self` 改成 `&mut self`；解析结果要带到 `run` 时写回参数字段 |
 | `ErasedCommand::target` 与 `CommandDecl::target` 的函数指针收 `&mut (dyn Any + Send + Sync)` | 手写 `CommandDecl` 时照旧写 `target: ERASED.target`，不用改 |
-| `fly member` 四条命令改为租户在前：`fly member add <tenant> <username> <role>`、`role <tenant> <username> <role>`、`remove <tenant> <username>`、`show <tenant> <username>`；`fly member remove` 的用户名可以换成 `--id <ID>`，解析到的 id 写回 `--id`。可选的用户名之后不能再跟必填的租户，所以租户挪到前面，四条命令保持同一顺序 | 脚本与运维手册里的 `fly member` 命令交换用户名与租户两个参数；`fly member add` 角色不同时报错里给出的 `fly member role` 命令已是新顺序 |
+| `fly member` 四条命令改为租户在前：`fly member add <tenant> <username> <role>`、`role <tenant> <username> <role>`、`remove <tenant> <username>`、`show <tenant> <username>`；`fly member remove` 的用户名可以换成 `--id <ID>`，解析到的 id 写回 `--id`。可选的用户名之后不能再跟必填的租户，所以租户挪到前面，四条命令保持同一顺序 | 脚本与运维手册里的 `fly member` 命令交换用户名与租户两个参数；`fly member add` 角色不同时报错里给出的 `fly member role` 命令已是新顺序；`add` 与 `role` 的角色后来挪到用户名之前，见 [account-by-id](#account-by-id) |
 
 ```bash
 rg -n 'fn target\(&self, ctx: &AppCtx\)|fly member (add|role|remove|show)' -g '*.rs' -g '*.sh' -g '*.md'
@@ -6807,7 +6809,7 @@ Fly 事务内删账户的 handler 入口原来挂在 `FlySecondFactors` 上：�
 
 | 改动 | 迁移 |
 |---|---|
-| `FlySecondFactors::delete_user_within` 删除，改为 `FlyAdmin::delete_user_within(&txn, user) -> Result<(), AppErr>`（`fly-database` feature），错误映射不变；账户 service 不是 `SeaOrmAccountService` 时返回 422 | handler 里写 `ctx.require_state::<FlyAccounts>()?.require_admin()?.delete_user_within(&txn, user).await?` |
+| `FlySecondFactors::delete_user_within` 删除，改为 `FlyAdmin::delete_user_within(&txn, user) -> Result<(), AppErr>`（`fly-database` feature），错误映射不变；账户 service 不是 `SeaOrmAccountService` 时返回 422，现行是 500 `fly_account_service_mismatch`，见 [account-by-id](#account-by-id) | handler 里写 `ctx.require_state::<FlyAccounts>()?.require_admin()?.delete_user_within(&txn, user).await?` |
 | `AccountAdminRef` 新增 `downcast_ref::<T>()`，宿主据此取回具体的 service | 不用改 |
 
 ```bash
@@ -6868,4 +6870,37 @@ deny_private_targets = true
 ```toml
 [http_client]
 only_public_targets = true
+```
+
+## account-by-id
+
+引入提交：Unreleased
+
+按账户 id 操作的入口原来各走各的。auth 账户表的 `_of` 方法收 subject 字符串，而账户行的 `users::Model::id` 与命令的 `--id` 都是 `i64`，每处调用先 `to_string()`；`change_password_of` 遇到不存在的账户返回 401，同族的 `set_disabled_of` 返回 `false`。`TotpSetup` 的四个方法每次都要另传账户表。`fly member add`、`role` 与 `show` 不收 `--id`，规整迁移冲突留下的旧行没法加进租户或改角色。Fly 管理面的两处应用接线错误报 422，前端会当成表单错误，按 5xx 统计的告警也看不到。
+
+| 改动 | 迁移 |
+|---|---|
+| `find_of`、`change_password_of`、`set_disabled_of`、`reset_totp_of`、`delete_of` 与 `delete_within_of` 的账户参数由 subject 字符串改为 `i64` 账户 id | 传 `user.id`；手里只有 `AuthPrincipal` 时传 `principal.subject.parse()` 的结果 |
+| `change_password_of` 改返回 `Option<AuthPrincipal>`，账户不存在时 `Ok(None)`，原来 401；`_of` 一族遇到不存在的账户都不报错 | 按 `None` 分支；面向当前登录者的 `change_password(&identity, ..)` 仍是 401 |
+| `TotpSetup` 改为 `TotpSetup<A>`，在取得时绑定账户表：`ctx.accounts()?.totp_setup()`，自己的账户表用 `ctx.totp_setup(accounts)?`；`begin`、`confirm`、`disable` 与 `regenerate_recovery_codes` 去掉账户表参数，`TotpSetup::new` 末尾多一个账户表参数 | `with_accounts()` 的应用改写 `ctx.accounts()?.totp_setup()`；自己的账户表把它交给 `ctx.totp_setup(..)`，各方法删掉第一个参数 |
+| `fly member add` 与 `fly member role` 改为 `<tenant> <role> <username>`：账户可以换成 `--id`，可选的用户名之后不能再跟必填的角色；`add`、`role` 与 `show` 都收 `--id <ID>`；角色不同时报错给出的改法写成 `fly member role <tenant> <role> --id <ID>` | 脚本里交换角色与用户名两个参数，例如 `fly member add acme admin alice` |
+| `FlyAccounts::require_admin()` 遇到没有管理面的 service 由 422 改为 500 `fly_admin_unavailable`；`FlyAdmin::delete_user_within` 遇到不是 `SeaOrmAccountService` 的 service 由 422 改为 500 `fly_account_service_mismatch`；命令仍以 1 退出 | 按 422 识别这两种情况的代码改按 code |
+| `username_or_id_command!` 在 `--id` 说明之后可以再给位置参数的说明，`struct Name { .. };` 的花括号里声明排在用户名之前的必填位置参数 | 不用改 |
+
+```bash
+rg -n '(find|change_password|set_disabled|reset_totp|delete|delete_within)_of\(|totp_setup\(|fly member (add|role)' -g '*.rs' -g '*.sh' -g '*.md'
+```
+
+改前：
+
+```rust
+ctx.accounts()?.set_disabled_of(&user.id.to_string(), true).await?;
+let enrollment = ctx.totp_setup()?.begin(&ctx.accounts()?, &identity, "Books API", &user.username).await?;
+```
+
+改后：
+
+```rust
+ctx.accounts()?.set_disabled_of(user.id, true).await?;
+let enrollment = ctx.accounts()?.totp_setup().begin(&identity, "Books API", &user.username).await?;
 ```

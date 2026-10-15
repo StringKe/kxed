@@ -273,14 +273,14 @@ When the password is right but the stored hash uses parameters other than `auth.
 
 `confirm_password` hands the current account's hash to `ctx.recent_auth()?.confirm(..)`: a wrong password returns 422 `password_invalid`, and 5 failures for one account within 300 seconds return 429 `rate_limited`. The token is signed with `app.key`, which is why the verification section generates one first; how a form application keeps the token in its session is in [password confirmation in the auth README](../../../plugins/auth/README.md#确认密码).
 
-Apps without Fly manage TOTP with `begin`, `confirm`, `disable` and `regenerate_recovery_codes` on `ctx.totp_setup()?`, and the four routes also go behind `require_recent_auth`; for your own accounts table implement `TotpAccounts`, see [TOTP management for JSON apps](../../../plugins/auth/README.md#json-应用的-totp-管理). When the accounts live in the `with_accounts()` table, `ctx.accounts()?` is the storage, the complete routes for confirming, password changes and two-factor sign-in are in [User accounts and sign-in in JSON API](19-api.md#user-accounts-and-sign-in), and the first step of enabling is:
+Apps without Fly manage TOTP with `begin`, `confirm`, `disable` and `regenerate_recovery_codes` on `TotpSetup`, and the four routes also go behind `require_recent_auth`. When the accounts live in the `with_accounts()` table, take it with `ctx.accounts()?.totp_setup()` and pass no table; for your own accounts table implement `TotpAccounts` and use `ctx.totp_setup(accounts)?`, see [TOTP management for JSON apps](../../../plugins/auth/README.md#json-应用的-totp-管理). The complete routes are in [User accounts and sign-in in JSON API](19-api.md#user-accounts-and-sign-in), and the first step of enabling is:
 
 ```rust
 async fn begin_totp(ctx: AppCtx) -> Result<Json<TotpEnrollment>, AppErr> {
     let identity = ctx.require_identity().await?;
     let accounts = ctx.accounts()?;
     let user = accounts.current(&identity).await?;
-    Ok(Json(ctx.totp_setup()?.begin(&accounts, &identity, "Books API", &user.username).await?))
+    Ok(Json(accounts.totp_setup().begin(&identity, "Books API", &user.username).await?))
 }
 ```
 

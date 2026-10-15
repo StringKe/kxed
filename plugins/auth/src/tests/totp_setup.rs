@@ -6,13 +6,16 @@ use crate::{
 use kxed_core::crypto::{AppKey, Signer, MIN_APP_KEY_BYTES};
 use kxed_core::{AppErr, GuardName, Identity, StatusCode};
 use kxed_plugin_security::RateLimiter;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::UNIX_EPOCH;
 
-#[derive(Default)]
+type Enrolled = Option<(TotpSecret, Option<i64>)>;
+
+/// 克隆共享同一份状态：`TotpSetup` 持有一份，用例从另一份读写入结果。
+#[derive(Clone, Default)]
 struct Account {
-    totp: Mutex<Option<(TotpSecret, Option<i64>)>>,
-    recovery: Mutex<Vec<String>>,
+    totp: Arc<Mutex<Enrolled>>,
+    recovery: Arc<Mutex<Vec<String>>>,
 }
 
 impl SecondFactorAccounts for Account {
@@ -90,11 +93,12 @@ fn signer() -> Signer {
     Signer::new(AppKey::from_bytes(&[1; MIN_APP_KEY_BYTES]).unwrap())
 }
 
-fn setup() -> TotpSetup {
+fn setup(accounts: &Account) -> TotpSetup<Account> {
     TotpSetup::new(
         signer(),
         &GuardName::new("user").unwrap(),
         RateLimiter::process_local(),
+        accounts.clone(),
     )
 }
 
@@ -121,11 +125,9 @@ fn conflict(code: &str) -> (StatusCode, Option<String>) {
 
 #[tokio::test]
 async fn enabling_takes_effect_only_after_the_first_code_and_burns_its_step() {
-    let (accounts, totp, alice) = (Account::default(), setup(), user("7"));
-    let enrollment = totp
-        .begin(&accounts, &alice, "Acme", "alice")
-        .await
-        .unwrap();
+    let accounts = Account::default();
+    let (totp, alice) = (setup(&accounts), user("7"));
+    let enrollment = totp.begin(&alice, "Acme", "alice").await.unwrap();
     assert!(enrollment
         .uri
         .starts_with("otpauth://totp/Acme:alice?secret="));
@@ -134,10 +136,7 @@ async fn enabling_takes_effect_only_after_the_first_code_and_burns_its_step() {
         "nothing is stored before confirmation"
     );
     assert_eq!(
-        code_of(
-            totp.confirm(&accounts, &alice, &enrollment.setup, "abcdef")
-                .await
-        ),
+        code_of(totp.confirm(&alice, &enrollment.setup, "abcdef").await),
         (
             StatusCode::UNPROCESSABLE_ENTITY,
             Some("totp_code_invalid".to_owned())
@@ -145,19 +144,16 @@ async fn enabling_takes_effect_only_after_the_first_code_and_burns_its_step() {
     );
     let code = current_code(&enrollment.secret);
     let codes = totp
-        .confirm(&accounts, &alice, &enrollment.setup, &code)
+        .confirm(&alice, &enrollment.setup, &code)
         .await
         .unwrap();
     assert_eq!(codes.len(), RECOVERY_CODE_COUNT);
     assert_eq!(
-        code_of(totp.begin(&accounts, &alice, "Acme", "alice").await),
+        code_of(totp.begin(&alice, "Acme", "alice").await),
         conflict("two_factor_enabled")
     );
     assert_eq!(
-        code_of(
-            totp.confirm(&accounts, &alice, &enrollment.setup, &code)
-                .await
-        ),
+        code_of(totp.confirm(&alice, &enrollment.setup, &code).await),
         conflict("two_factor_enabled")
     );
 
@@ -188,42 +184,28 @@ async fn enabling_takes_effect_only_after_the_first_code_and_burns_its_step() {
 
 #[tokio::test]
 async fn a_setup_token_belongs_to_one_account_and_guard() {
-    let (accounts, totp) = (Account::default(), setup());
-    let enrollment = totp
-        .begin(&accounts, &user("7"), "Acme", "alice")
-        .await
-        .unwrap();
+    let accounts = Account::default();
+    let totp = setup(&accounts);
+    let enrollment = totp.begin(&user("7"), "Acme", "alice").await.unwrap();
     let code = current_code(&enrollment.secret);
     let invalid = (
         StatusCode::UNPROCESSABLE_ENTITY,
         Some("totp_setup_invalid".to_owned()),
     );
     assert_eq!(
-        code_of(
-            totp.confirm(&accounts, &user("8"), &enrollment.setup, &code)
-                .await
-        ),
+        code_of(totp.confirm(&user("8"), &enrollment.setup, &code).await),
         invalid
     );
     assert_eq!(
         code_of(
-            totp.confirm(
-                &accounts,
-                &user("7"),
-                &format!("{}x", enrollment.setup),
-                &code
-            )
-            .await
+            totp.confirm(&user("7"), &format!("{}x", enrollment.setup), &code)
+                .await
         ),
         invalid
     );
     let admin = Identity::new(GuardName::new("admin").unwrap(), "7", "token").unwrap();
     assert_eq!(
-        code_of(
-            totp.confirm(&accounts, &admin, &enrollment.setup, &code)
-                .await
-        )
-        .0,
+        code_of(totp.confirm(&admin, &enrollment.setup, &code).await).0,
         StatusCode::UNAUTHORIZED
     );
     assert!(accounts.totp.lock().unwrap().is_none());
@@ -234,33 +216,23 @@ async fn confirmation_failures_share_the_login_second_factor_count() {
     let accounts = Account::default();
     let limiter = RateLimiter::process_local();
     let guard = GuardName::new("user").unwrap();
-    let totp = TotpSetup::new(signer(), &guard, limiter.clone());
+    let totp = TotpSetup::new(signer(), &guard, limiter.clone(), accounts.clone());
     let login = TwoFactorLogin::new(signer(), &guard, limiter);
     let alice = user("7");
-    let enrollment = totp
-        .begin(&accounts, &alice, "Acme", "alice")
-        .await
-        .unwrap();
+    let enrollment = totp.begin(&alice, "Acme", "alice").await.unwrap();
     let pending = login
         .open(&login.challenge(&AuthPrincipal::new("7")).unwrap())
         .unwrap();
     pending.verify(&accounts, "123456").await.unwrap_err();
     for _ in 1..SECOND_FACTOR_QUOTA.burst() {
         assert_eq!(
-            code_of(
-                totp.confirm(&accounts, &alice, &enrollment.setup, "000000x")
-                    .await
-            )
-            .0,
+            code_of(totp.confirm(&alice, &enrollment.setup, "000000x").await).0,
             StatusCode::UNPROCESSABLE_ENTITY
         );
     }
     let code = current_code(&enrollment.secret);
     assert_eq!(
-        code_of(
-            totp.confirm(&accounts, &alice, &enrollment.setup, &code)
-                .await
-        ),
+        code_of(totp.confirm(&alice, &enrollment.setup, &code).await),
         (
             StatusCode::TOO_MANY_REQUESTS,
             Some("rate_limited".to_owned())
@@ -270,24 +242,19 @@ async fn confirmation_failures_share_the_login_second_factor_count() {
 
 #[tokio::test]
 async fn regenerating_replaces_every_recovery_code_and_disabling_clears_them() {
-    let (accounts, totp, alice) = (Account::default(), setup(), user("7"));
+    let accounts = Account::default();
+    let (totp, alice) = (setup(&accounts), user("7"));
     assert_eq!(
-        code_of(totp.regenerate_recovery_codes(&accounts, &alice).await),
+        code_of(totp.regenerate_recovery_codes(&alice).await),
         conflict("two_factor_not_enabled")
     );
-    let enrollment = totp
-        .begin(&accounts, &alice, "Acme", "alice")
-        .await
-        .unwrap();
+    let enrollment = totp.begin(&alice, "Acme", "alice").await.unwrap();
     let code = current_code(&enrollment.secret);
     let first = totp
-        .confirm(&accounts, &alice, &enrollment.setup, &code)
+        .confirm(&alice, &enrollment.setup, &code)
         .await
         .unwrap();
-    let second = totp
-        .regenerate_recovery_codes(&accounts, &alice)
-        .await
-        .unwrap();
+    let second = totp.regenerate_recovery_codes(&alice).await.unwrap();
     assert_eq!(second.len(), RECOVERY_CODE_COUNT);
     assert!(
         !accounts
@@ -301,13 +268,11 @@ async fn regenerating_replaces_every_recovery_code_and_disabling_clears_them() {
         .await
         .unwrap());
 
-    totp.disable(&accounts, &alice).await.unwrap();
+    totp.disable(&alice).await.unwrap();
     assert!(accounts.totp("7").await.unwrap().is_none());
     assert!(!accounts
         .consume_recovery_code("7", &second[1])
         .await
         .unwrap());
-    totp.begin(&accounts, &alice, "Acme", "alice")
-        .await
-        .unwrap();
+    totp.begin(&alice, "Acme", "alice").await.unwrap();
 }

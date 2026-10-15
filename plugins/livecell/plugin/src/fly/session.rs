@@ -126,12 +126,13 @@ impl FlyAccounts {
         Ok(())
     }
 
-    /// 账户 service 的管理面，命令与 handler 里直接 `?`：`fly` 运维命令经它开户与管理成员。
-    /// 没有管理面的 service 返回 422，文案指向带管理面的参考实现。
+    /// 只取账户 service 的管理面句柄，不检查调用者是谁、有没有权限：handler 先用 Fly 的 `access` 或 `require_role` 判定，`user` 取自可信的 `Viewer`。
+    /// `fly` 运维命令经它开户与管理成员；没有管理面的 service 是应用接线错误，500 `fly_admin_unavailable`，文案指向带管理面的参考实现。
     pub fn require_admin(&self) -> Result<FlyAdmin<'_>, kxed_core::AppErr> {
         let service = self.service().map_err(super::account_error_of)?;
         service.admin().map(FlyAdmin::from).ok_or_else(|| {
-            kxed_core::AppErr::unprocessable("the AccountService in use has no admin operations; FlyAccountPlugin::seaorm(..) provides them")
+            kxed_core::AppErr::internal("the AccountService in use has no admin operations; FlyAccountPlugin::seaorm(..) provides them")
+                .with_code(super::admin::ADMIN_UNAVAILABLE_CODE)
         })
     }
 
