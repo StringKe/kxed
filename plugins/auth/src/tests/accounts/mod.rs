@@ -78,20 +78,26 @@ fn accounts(running: &RunningPluginHarness) -> SeaOrmAccounts {
     running.app().accounts().unwrap()
 }
 
+/// 各段放进 `Box::pin`：debug 构建把子 future 的临时值留在 poll 帧里，
+/// 合在一起会超出测试线程 2 MiB 的栈（MySQL 连接再叠一层 TLS 握手）。
 async fn contract(url: &str) {
-    let mut running = harness(url).boot().await.unwrap();
+    let mut running = Box::pin(harness(url).boot()).await.unwrap();
     let alice = unique("alice");
-    let changed = basics(&running, &alice).await;
+    let changed = Box::pin(basics(&running, &alice)).await;
     let database = running.require_state::<DatabaseConnection>().unwrap();
-    second_factor::contract(&accounts(&running), &database, &alice, changed).await;
-    login::contract(&running, &database).await;
-    commands::contract(&running, url).await;
-    confirm::contract(&running).await;
-    delete::contract(&running, &database).await;
-    prompted::contract(&running).await;
+    let accounts = accounts(&running);
+    Box::pin(second_factor::contract(
+        &accounts, &database, &alice, changed,
+    ))
+    .await;
+    Box::pin(login::contract(&running, &database)).await;
+    Box::pin(commands::contract(&running, url)).await;
+    Box::pin(confirm::contract(&running)).await;
+    Box::pin(delete::contract(&running, &database)).await;
+    Box::pin(prompted::contract(&running)).await;
     crate::accounts::drop_tables(&database).await.unwrap();
     running.shutdown().await.unwrap();
-    rekey::contract(url).await;
+    Box::pin(rekey::contract(url)).await;
 }
 
 /// 注册、登录、改密与停用；返回改过的密码。
@@ -243,8 +249,14 @@ async fn shared_database_accounts_contract() {
     if let Ok(user) = std::env::var(commands::CREATE_CHILD) {
         return commands::run_child(&url, "create", &user).await;
     }
-    migration::migrate_skips_ddl_while_a_writer_holds_the_table(&url).await;
-    migration::blocked_migration_fails_closed(&url).await;
-    migration::migrate_converts_a_non_binary_username_column(&url).await;
-    contract(&url).await;
+    Box::pin(migration::migrate_skips_ddl_while_a_writer_holds_the_table(
+        &url,
+    ))
+    .await;
+    Box::pin(migration::blocked_migration_fails_closed(&url)).await;
+    Box::pin(migration::migrate_converts_a_non_binary_username_column(
+        &url,
+    ))
+    .await;
+    Box::pin(contract(&url)).await;
 }
