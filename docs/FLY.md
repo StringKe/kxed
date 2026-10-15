@@ -195,7 +195,9 @@ service 必须承担以下持久化与并发合同：
 
 应用业务表里按账户 id 记下的数据不在删除范围内。业务表经外键（`REFERENCES fly_users (id)`，缺省 `RESTRICT`）引用这个账户时，`delete_user` 返回 `Referenced`，账户、成员关系与认证记录都不动，`FlyAdmin` 与 `fly user delete` 报 409 `account_referenced`（命令以 1 退出），与 auth `with_accounts()` 的删除同码；先删掉或改掉引用行再删账户。
 
-要与业务行的删除一起提交时用 `SeaOrmAccountService::delete_user_within(&txn, user)`，事务与 Task 的 `.within` 同一写法，用 `ctx.db()?.begin_write().await?` 开；handler 里经管理面调同名方法，它与 `delete_user` 在同一个句柄上，错误已转成 `AppErr`：`ctx.require_state::<FlyAccounts>()?.require_admin()?.delete_user_within(&txn, user).await?`。`seaorm`、`database` 与 `new` 三个入口都能这样取，账户 service 不是 `SeaOrmAccountService` 时返回 422。事务开在账户表以外的库上时返回 `WrongDatabase`、什么都不删，映射为 500 `account_transaction_wrong_database`；比法同 auth：PostgreSQL 比库名与 `fly_users` 的 OID，MySQL 比 `@@server_uuid` 与当前库，TiDB 比当前库与 `TIDB_TABLE_ID`，SQLite 比主库文件；两侧都是内存 SQLite 时不比对，只有一侧取到库身份时按别的库拒绝。回滚时账户也不删；它不撤销认证记录，提交后会话在下一次校验时失效。
+要与业务行的删除一起提交时用 `SeaOrmAccountService::delete_user_within(&txn, user)`，事务与 Task 的 `.within` 同一写法，用 `ctx.db()?.begin_write().await?` 开；handler 里经管理面调同名方法，它与 `delete_user` 在同一个句柄上，错误已转成 `AppErr`：`ctx.require_state::<FlyAccounts>()?.require_admin()?.delete_user_within(&txn, user).await?`。`seaorm`、`database` 与 `new` 三个入口都能这样取，账户 service 不是 `SeaOrmAccountService` 时返回 422。
+
+事务开在账户表以外的库上时返回 `WrongDatabase`、什么都不删，映射为 500 `account_transaction_wrong_database`；比法同 auth：PostgreSQL 比库名、`system_identifier` 与 `fly_users` 的 OID，MySQL 比 `@@server_uuid` 与当前库，TiDB 比当前库与 `TIDB_TABLE_ID`，SQLite 比主库文件；两侧都是内存 SQLite 时不比对，只有一侧取到库身份时按别的库拒绝。TiDB 没有可查的集群标识，两个 TiDB 集群上的同名库无法区分，由部署保证业务事务与账户表连着同一个集群。回滚时账户也不删；它不撤销认证记录，提交后会话在下一次校验时失效。
 
 | 机制 | 规则 |
 | --- | --- |

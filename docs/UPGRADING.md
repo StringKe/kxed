@@ -6743,7 +6743,7 @@ Fly 账户表在 auth `with_accounts()` 账户表已有的两处合同上补齐�
 
 | 改动 | 迁移 |
 |---|---|
-| `AccountError` 新增 `WrongDatabase`：`delete_user_within(&txn, user)` 先比对事务所在的库（PostgreSQL 比库名与 `fly_users` 的 OID，MySQL 比 `@@server_uuid` 与当前库，TiDB 比当前库与 `TIDB_TABLE_ID`，SQLite 比主库文件，两侧都是内存 SQLite 时不比对，只有一侧取到库身份时拒绝），开在账户表以外的库上返回它、什么都不删；`FlyAdmin` 与 `fly` 命令的映射是 500 `account_transaction_wrong_database`，`ResourceError` 归为 `Failed` | 事务用 `ctx.db()?.begin_write().await?` 开在账户表所在的库上；`AccountError` 是 `#[non_exhaustive]`，`match` 已带通配分支 |
+| `AccountError` 新增 `WrongDatabase`：`delete_user_within(&txn, user)` 先比对事务所在的库（PostgreSQL 比库名、`system_identifier` 与 `fly_users` 的 OID，见 [within-table-identity](#within-table-identity)，MySQL 比 `@@server_uuid` 与当前库，TiDB 比当前库与 `TIDB_TABLE_ID`，SQLite 比主库文件，两侧都是内存 SQLite 时不比对，只有一侧取到库身份时拒绝），开在账户表以外的库上返回它、什么都不删；`FlyAdmin` 与 `fly` 命令的映射是 500 `account_transaction_wrong_database`，`ResourceError` 归为 `Failed` | 事务用 `ctx.db()?.begin_write().await?` 开在账户表所在的库上；`AccountError` 是 `#[non_exhaustive]`，`match` 已带通配分支 |
 | 新增 `FlySecondFactors::delete_user_within(&txn, user) -> Result<(), AppErr>`，错误与 `FlyAdmin` 同一份映射；它已移到 `FlyAdmin`，见 [fly-admin-delete-within](#fly-admin-delete-within) | handler 里写 `ctx.require_state::<FlyAccounts>()?.require_admin()?.delete_user_within(&txn, user).await?` |
 | `SeaOrmAccountService::new` 改为 `async`，构造时查一次账户表所在库的身份，库不可达返回 `Unavailable`：比对时不再从池里另取连接，事务占着内存 SQLite 唯一的连接或池已占满时不会等到取连接超时 | 构造处加 `.await` |
 | `FlyAdmin` 与 `fly` 命令的 code：`fly_username_taken` 改为 `username_taken`，`fly_password_rejected` 改为 `password_too_short`，与 auth 同码；`USERNAME_TAKEN_CODE` 的值随之改变。只有 Fly 有的失败保留 `fly_` 前缀，`fly_invalid_name`、`fly_role_differs` 与 `fly_tenant_name_differs` 不变 | 按 `USERNAME_TAKEN_CODE` 比较的代码不用改；按字面量匹配 `--json` 输出的脚本改用新 code |
@@ -6788,13 +6788,14 @@ async fn target(&mut self, ctx: &AppCtx) -> Result<Option<String>, AppErr> {
 
 ## within-table-identity
 
-引入提交：`582b7d53`（2026-10-15）
+引入提交：`582b7d53`（2026-10-15）、Unreleased
 
-Task 的 `.within(&txn)`、`SqlTaskStore::admit_in` 与账户表的 `delete_within` 在写入前比对调用方事务与目标表是否在同一个库。原来 MySQL 与 TiDB 只比 `DATABASE()` 库名，两台服务器上的同名库无法区分；任一侧取不到身份时直接放行。现在两处共用 `kxed_core::database::table_identity` 与 `same_table`：MySQL 比 `@@server_uuid` 与库名，TiDB 的 `server_uuid` 是固定全零值，改比库名与集群内唯一的 `TIDB_TABLE_ID`；只有一侧取到身份时按别的库拒绝，两侧都是内存 SQLite 时仍不比对。
+Task 的 `.within(&txn)`、`SqlTaskStore::admit_in` 与账户表的 `delete_within`（含 Fly 的 `delete_user_within`）在写入前比对调用方事务与目标表是否在同一个库。原来 MySQL 与 TiDB 只比 `DATABASE()` 库名，PostgreSQL 只比库名与表 OID，两台服务器上同名、按同样迁移顺序建表的库无法区分；任一侧取不到身份时直接放行。现在各处共用 `kxed_core::database::table_identity` 与 `same_table`：PostgreSQL 比库名、`pg_control_system()` 的 `system_identifier` 与表 OID，MySQL 比 `@@server_uuid` 与库名，TiDB 的 `server_uuid` 是固定全零值，改比库名与集群内唯一的 `TIDB_TABLE_ID`；只有一侧取到身份时按别的库拒绝，两侧都是内存 SQLite 时仍不比对。TiDB 没有可查的集群标识，两个 TiDB 集群上的同名库仍无法区分，由部署保证。
 
 | 改动 | 迁移 |
 |---|---|
-| MySQL 上事务开在另一台服务器的同名库时，`.within` 返回 `task_transaction_wrong_database`，`delete_within` 返回 500 `account_transaction_wrong_database`，原来放行 | 让事务与目标表用同一个连接配置；经代理把同一个连接池分到多台 MySQL 主库的部署改为固定连到主库 |
+| PostgreSQL 或 MySQL 上事务开在另一台服务器的同名库时，`.within` 返回 `task_transaction_wrong_database`，`delete_within` 返回 500 `account_transaction_wrong_database`，原来放行 | 让事务与目标表用同一个连接配置；经代理把同一个连接池分到多台 MySQL 主库的部署改为固定连到主库；PostgreSQL 流复制的各节点共用 `system_identifier`，不受影响 |
+| PostgreSQL 上 Task 存储的健康检查、auth 账户表的启动与 Fly `SeaOrmAccountService::new` 都执行 `pg_control_system()` | 连接角色要能执行它（缺省对所有角色开放）；被收回时用 `GRANT EXECUTE ON FUNCTION pg_control_system() TO <角色>` 补回，否则 Task 存储不可用、账户表启动失败 |
 | 调用方连接没选库（MySQL 的 `DATABASE()` 为空）或只有一侧是内存 SQLite 时同样拒绝，原来放行 | 连接串写上库名；业务库与 Task 存储同为文件库或同为内存库 |
 | 存储一侧在健康检查时多一次 `VERSION()` 查询以区分 TiDB，调用方一侧仍是一次查询 | 不用改 |
 
@@ -6827,14 +6828,14 @@ ctx.require_state::<FlyAccounts>()?.require_admin()?.delete_user_within(&txn, us
 
 ## seaorm-server-identity
 
-引入提交：`590ff5cb`（2026-10-15）
+引入提交：`590ff5cb`（2026-10-15）、Unreleased
 
-`SeaOrmPlugin` 在 ready 时比对业务池与按 `database.url` 新建的复查池，原来 PostgreSQL、MySQL 与 TiDB 只比库名，另一台服务器上的同名库会通过，健康探测与 `require_writable` 随之作用在另一台服务器上。现在比较服务器与库，MySQL 的取法与 Task 的 `.within` 相同，都是 `@@server_uuid` 与库名。
+`SeaOrmPlugin::from_connection(pool)` 在 ready 时比对交进来的池与按 `database.url` 新建的复查池，原来 PostgreSQL、MySQL 与 TiDB 只比库名，另一台服务器上的同名库会通过，健康探测与 `require_writable` 随之作用在另一台服务器上。现在比较服务器与库，MySQL 的取法与 Task 的 `.within` 相同，都是 `@@server_uuid` 与库名。`SeaOrmPlugin::new()` 的业务池与复查池按同一个 `database.url` 建立，仍只比库名，经代理按连接分发到多台 MySQL 时不会因两条连接落在不同节点而启动失败。
 
 | 改动 | 迁移 |
 |---|---|
-| PostgreSQL 比库名与 `pg_control_system()` 的 `system_identifier`，MySQL 比 `@@server_uuid` 与库名；连着另一台服务器的同名库时启动以配置错误失败（退出码 78） | 让交给 `from_connection` 的池与 `database.url` 指向同一台服务器；PostgreSQL 的连接角色要能执行 `pg_control_system()`（缺省对所有角色开放），被收回权限时 ready 报 `database identity check failed` |
-| TiDB 的 `server_uuid` 是固定全零值，库级比对找不到集群内唯一的值，仍只比库名 | 不用改 |
+| `from_connection` 的池在 PostgreSQL 上比库名与 `pg_control_system()` 的 `system_identifier`，在 MySQL 上比 `@@server_uuid` 与库名；连着另一台服务器的同名库时启动以配置错误失败（退出码 78），报错是 `database: the pool given to SeaOrmPlugin::from_connection and database.url are not the same database` | 让交给 `from_connection` 的池与 `database.url` 固定连到同一台服务器，经代理分发到多台 MySQL（ProxySQL、HAProxy 前置的 Galera 或 PXC、组复制多主）时改为直连主库；PostgreSQL 的连接角色要能执行 `pg_control_system()`（缺省对所有角色开放），被收回权限时 ready 报 `database identity check failed` |
+| `SeaOrmPlugin::new()` 与 TiDB 仍只比库名：TiDB 的 `server_uuid` 是固定全零值，库级比对找不到集群内唯一的值 | 不用改 |
 
 ```bash
 rg -n 'from_connection' -g '*.rs'

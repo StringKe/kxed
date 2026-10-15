@@ -31,6 +31,7 @@ pub fn close_budget(ctx: &PluginStop, release: Duration) -> Duration {
 #[derive(Default)]
 pub struct SeaOrmPlugin {
     supplied: Option<DatabaseConnection>,
+    from_connection: bool,
     connection: Option<Arc<DatabaseConnection>>,
     probe: Option<DatabaseConnection>,
     keepalive: Option<Keepalive>,
@@ -60,10 +61,11 @@ impl SeaOrmPlugin {
 
     /// service 要拿着连接才能构造、所以在注册 plugin 之前连库时，把应用已经建好的池交给它：`start` 不再连库，
     /// 其余 lifecycle（方言检测、提供 state、复查池探测与 `require_writable`、停机关池）与 `new()` 相同。
-    /// 探测连接与 SQLite 内存库判定按 `database.url` 执行，所以池必须连着同一个库：ready 时比对两边的库名（SQLite 为主库文件），不一致以配置错误启动失败。
+    /// 探测连接与 SQLite 内存库判定按 `database.url` 执行，所以池必须连着同一台服务器上的同一个库：ready 时比对两边的服务器与库名（SQLite 为主库文件），不一致以配置错误启动失败。
     pub fn from_connection(connection: DatabaseConnection) -> Self {
         Self {
             supplied: Some(connection),
+            from_connection: true,
             ..Self::default()
         }
     }
@@ -215,7 +217,7 @@ impl Plugin for SeaOrmPlugin {
             })?;
         self.probe = Some(fallback.clone());
         let limit = config.health_check_timeout;
-        require_same_database(&connection, &fallback, limit).await?;
+        require_same_database(&connection, &fallback, self.from_connection, limit).await?;
         let writable = config.require_writable;
         if let Err(error) = probe(
             &connection,

@@ -32,7 +32,7 @@ pub async fn server_identity<C: ConnectionTrait>(connection: &C) -> Result<Optio
 const TIDB: &str = "tidb:";
 
 /// 连接按自己的当前库（PostgreSQL 按 search_path）解析到的那张 `table` 的身份，供 [`same_table`] 比对调用方事务：
-/// PostgreSQL 取库名与表 OID；MySQL 取 `@@server_uuid` 与库名；TiDB 的 `server_uuid` 是固定全零值，改取库名与集群内唯一的 `TIDB_TABLE_ID`。
+/// PostgreSQL 取库名、集群的 `system_identifier` 与表 OID；MySQL 取 `@@server_uuid` 与库名；TiDB 改取库名与 `TIDB_TABLE_ID`，没有集群标识，两个集群上的同名库无法区分，由部署保证。
 /// SQLite 取主库文件，内存库与没选库的 MySQL 连接返回 `None`；MySQL 协议先查一次 `VERSION()` 区分 TiDB。给 plugin 作者的 SPI，facade 不导出。
 pub async fn table_identity<C: ConnectionTrait>(
     connection: &C,
@@ -84,7 +84,7 @@ async fn caller_identity<C: ConnectionTrait>(
 }
 
 // Fly 的 `fly_users` 身份查询是这几条的副本，两侧用例逐字核对同目录的 `table_identity.txt`，改比法时先改它。
-const POSTGRES_TABLE: &str = "SELECT concat(current_database(), '/', to_regclass($1)::oid)";
+const POSTGRES_TABLE: &str = "SELECT concat(current_database(), '/', (SELECT system_identifier FROM pg_control_system()), '/', to_regclass($1)::oid)";
 const TIDB_TABLE: &str = "SELECT CAST(CONCAT('tidb:', DATABASE(), '/', TIDB_TABLE_ID) AS CHAR) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?";
 const MYSQL_TABLE: &str = "SELECT CAST(CONCAT('mysql:', @@server_uuid, '/', DATABASE()) AS CHAR)";
 const SQLITE_FILE: &str = "SELECT file FROM pragma_database_list WHERE name = 'main'";

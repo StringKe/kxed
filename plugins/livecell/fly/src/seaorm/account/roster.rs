@@ -84,7 +84,7 @@ impl SeaOrmAccountService {
     }
 
     /// 在应用自己的事务里删账户，与业务行的删除一起提交或回滚；事务用 `ctx.db()?.begin_write().await?` 开，开在别的库上返回
-    /// `WrongDatabase`、什么都不删。其余结局同 [`Self::delete_user`]，不撤销认证记录。
+    /// `WrongDatabase`、什么都不删；TiDB 两个集群上的同名库无法区分，由部署保证。其余结局同 [`Self::delete_user`]，不撤销认证记录。
     pub async fn delete_user_within(
         &self,
         txn: &DatabaseTransaction,
@@ -136,14 +136,14 @@ impl SeaOrmAccountService {
 const TABLE: &str = "fly_users";
 const TIDB: &str = "tidb:";
 // 复制自 kxed-core 的 `table_identity`（Fly 不依赖 kxed-core），两侧用例逐字核对 core 同目录的 `table_identity.txt`。
-const POSTGRES_TABLE: &str = "SELECT concat(current_database(), '/', to_regclass($1)::oid)";
+const POSTGRES_TABLE: &str = "SELECT concat(current_database(), '/', (SELECT system_identifier FROM pg_control_system()), '/', to_regclass($1)::oid)";
 const TIDB_TABLE: &str = "SELECT CAST(CONCAT('tidb:', DATABASE(), '/', TIDB_TABLE_ID) AS CHAR) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?";
 const MYSQL_TABLE: &str = "SELECT CAST(CONCAT('mysql:', @@server_uuid, '/', DATABASE()) AS CHAR)";
 const SQLITE_FILE: &str = "SELECT file FROM pragma_database_list WHERE name = 'main'";
 const VERSION: &str = "SELECT CAST(VERSION() AS CHAR)";
 
-/// `fly_users` 的身份，与 auth 账户表、Task `.within` 同一比法：PostgreSQL 取库名与表 OID，MySQL 取 `@@server_uuid` 与当前库，
-/// TiDB 的 `server_uuid` 是固定全零值，改取库名与 `TIDB_TABLE_ID`；SQLite 取主库文件。内存 SQLite 与没选库的连接返回 `None`。
+/// `fly_users` 的身份，与 auth 账户表、Task `.within` 同一比法：PostgreSQL 取库名、`system_identifier` 与表 OID，MySQL 取 `@@server_uuid` 与当前库，
+/// TiDB 的 `server_uuid` 是固定全零值，改取库名与 `TIDB_TABLE_ID`，两个集群上的同名库无法区分；SQLite 取主库文件。内存 SQLite 与没选库的连接返回 `None`。
 async fn identity_of<C: ConnectionTrait>(db: &C) -> Result<Option<String>, DbErr> {
     if db.get_database_backend() != DbBackend::MySql {
         return caller_identity(db, false).await;

@@ -85,6 +85,8 @@ SQLite 内存库（`sqlite::memory:` 或带 `mode=memory` 的 URL）在最后一
 
 复查池与 SQLite 内存库判定按 `database.url` 建出，所以交进来的池必须连着同一个库：ready 时比对两边的服务器与库（PostgreSQL 为 `current_database()` 与 `pg_control_system()` 的 `system_identifier`，MySQL 为 `@@server_uuid` 与 `DATABASE()`，SQLite 为主库文件路径；TiDB 的 `server_uuid` 是固定全零值，只比 `DATABASE()`），不一致时以配置错误启动失败，错误文本不带 URL 与凭据；两个内存 SQLite 没有可比的库名，不做这项比对。不注册时这个池没有健康探测与 graceful close，由应用自己持有和关闭。
 
+两边不一致时的报错是 `database: the pool given to SeaOrmPlugin::from_connection and database.url are not the same database`；PostgreSQL 的连接角色被收回 `pg_control_system()` 的执行权限（缺省对所有角色开放）时报 `database identity check failed`。`database.url` 经代理按连接分发到多台 MySQL（ProxySQL 的读写规则、HAProxy 前置的 Galera 或 PXC、组复制多主）时，两个池可能落在不同节点，启动随之失败，修法是让交进来的池与 `database.url` 固定连到同一台主库。`SeaOrmPlugin::new()` 的业务池与复查池按同一个 `database.url` 建立，只比库名，不受代理分发影响。
+
 ## State 与 lifecycle
 
 Plugin start 在 startup timeout 内建立 SeaORM pool 并检测方言，成功后发布 `DatabaseCapability`（方言与是否进程内库）与 `DatabaseConnection`；方言检测失败或超时、SQLite 内存库保活连接建立失败或 state 冲突时关闭新 pool 并启动失败，关闭的期限取剩余 startup 预算，不足 `database.release_ping_timeout` 时按它算，超时失败后关闭不会因预算归零而必然超时；关闭失败或超时时返回 `PluginError::Rollback`，`primary` 保留 state 冲突，关闭错误列在 `errors` 中。

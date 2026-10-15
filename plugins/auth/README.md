@@ -424,7 +424,9 @@ token 与 session 记下签发时的安全戳。`change_password(&identity, pass
 
 要让两边一起提交，handler 用 `delete_within(&txn, &identity)`，运维与 seeder 按 id 用 `delete_within_of(&txn, subject)`：在应用自己开的事务里删账户行与恢复码，事务回滚时账户仍在，账户不存在返回 `false`。事务与 Task 的 `.within` 同一写法，用 `ctx.db()?.begin_write().await?` 开；事务开在别的库上时返回 500 `account_transaction_wrong_database`。这两个方法不撤销认证记录，提交后 validator 查不到账户，这些 token 与 session 在下一次认证时失效。
 
-同库的比法与 Task 的 `.within` 相同：PostgreSQL 比库名与 `kxed_users` 的 OID，MySQL 比 `@@server_uuid` 与当前库，TiDB 的 `server_uuid` 是固定全零值，改比当前库与集群内唯一的 `TIDB_TABLE_ID`，SQLite 比主库文件。一侧取不到身份（如 MySQL 连接没选库）同样拒绝，只有两侧都是内存 SQLite 时不比对。经代理把同一个连接池分到多台 MySQL 主库时两侧的 `server_uuid` 可能不同，按别的库拒绝。
+同库的比法与 Task 的 `.within` 相同：PostgreSQL 比库名、`pg_control_system()` 的 `system_identifier` 与 `kxed_users` 的 OID，MySQL 比 `@@server_uuid` 与当前库，TiDB 的 `server_uuid` 是固定全零值，改比当前库与集群内唯一的 `TIDB_TABLE_ID`，SQLite 比主库文件。一侧取不到身份（如 MySQL 连接没选库，或 PostgreSQL 的连接角色被收回 `pg_control_system()` 的执行权限）同样拒绝，只有两侧都是内存 SQLite 时不比对。经代理把同一个连接池分到多台 MySQL 主库时两侧的 `server_uuid` 可能不同，按别的库拒绝。
+
+TiDB 没有可查的集群标识，两个 TiDB 集群上的同名库按同样迁移顺序建表时 `TIDB_TABLE_ID` 可能相同、无法区分，删除会落在事务所在的那个集群上，这一点由部署保证：业务事务与账户表连着同一个集群。
 
 `SeaOrmAccounts` 实现 `SecondFactorAccounts` 与 `TotpAccounts`，两步登录的第二步与 [JSON 应用的 TOTP 管理](#json-应用的-totp-管理) 的四个入口都直接收 `&ctx.accounts()?`。TOTP 密钥用 `app.key` 加密并与账户 id 绑定，复制到别的账户行后解不开，按存储损坏返回 503；`app.previous_keys` 里的旧密钥照常解开，本人通过第二因素时密钥按当前 `app.key` 重新加密写回。轮换 `app.key` 后从 `previous_keys` 删旧 key 之前，运行 `auth totp rekey`（`SeaOrmAccounts::rekey_totp`）把其余账户一并重新加密，输出 `unreadable 0` 后再删，步骤见 [crypto 的轮换](../../crates/core/src/crypto/README.md#轮换)。step 按「已存 step 早于它」条件更新，恢复码按 id 删除，同一个码并发提交只有一个成立；停用 TOTP 后恢复码一律不认。
 

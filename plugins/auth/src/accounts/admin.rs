@@ -129,7 +129,7 @@ impl SeaOrmAccounts {
     }
 
     /// 在应用自己的事务里按账户 id 删账户行与恢复码，与业务表的删除一起提交或回滚；事务写法 `ctx.db()?.begin_write().await?`，开在别的库上 500
-    /// `account_transaction_wrong_database`，比法与 Task 的 `.within` 相同：一侧取不到身份同样拒绝，两侧都是内存 SQLite 时不比对；
+    /// `account_transaction_wrong_database`，比法与 Task 的 `.within` 相同：一侧取不到身份同样拒绝，两侧都是内存 SQLite 时不比对，TiDB 两个集群上的同名库无法区分，由部署保证；
     /// 其余错误码同 [`Self::delete_of`]，账户不存在返回 `false`。不撤销认证记录：提交后 validator 查不到账户，它的 token 与 session 在下一次认证时失效。
     pub async fn delete_within_of(
         &self,

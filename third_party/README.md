@@ -103,7 +103,7 @@
 
 **补丁。** flush 只在 rustls 有待写数据时写出 TLS 记录，再 flush 内层 socket；shutdown 写出 close_notify 后直接关闭内层 socket。读取仍由 `poll_read_ready` 驱动 `complete_io`。
 
-**回归测试。** `capabilities/task/tests/storage_sql/faults/blackhole_release.rs` 的 `an_idle_connection_reaped_on_a_blackholed_server_frees_the_pool_slot`（维护任务按 `idle_timeout` 回收空闲连接）与 `closing_a_pool_whose_idle_connection_is_blackholed_completes`（关池），由 `cargo xtask services rounds --sql mysql --only task-sql-blackhole` 运行，需要 `kxed-test-netfilter:local` 镜像。两条都是优雅关闭路径：连接空闲在池里时服务端黑洞，关闭必须在 15s 内返回。MySQL 上用例断言连接走 TLS（官方镜像默认开启，sqlx 默认 preferred）并调大会话 `wait_timeout`，避免服务端主动断开让挂在读上的关闭读到 EOF；PostgreSQL 轮次是明文，只证明同一场景不挂起。去掉本补丁的原版 sqlx-core 上这两条用例的结果没有运行记录，记为 UNKNOWN；解除条件是在 MySQL 轮次上对原版 sqlx-core 复跑并存档记录。
+**回归测试。** `capabilities/task/tests/storage_sql/faults/blackhole_release.rs` 的 `an_idle_connection_reaped_on_a_blackholed_server_frees_the_pool_slot`（维护任务按 `idle_timeout` 回收空闲连接）与 `closing_a_pool_whose_idle_connection_is_blackholed_completes`（关池），由 `cargo xtask services rounds --sql mysql --only task-sql-blackhole` 运行，需要 `kxed-test-netfilter:local` 镜像。两条都是优雅关闭路径：连接空闲在池里时服务端黑洞，关闭必须在 15s 内返回。MySQL 上用例断言连接走 TLS（官方镜像默认开启，sqlx 默认 preferred）并调大会话 `wait_timeout`，避免服务端主动断开让挂在读上的关闭读到 EOF；PostgreSQL 轮次是明文，只证明同一场景不挂起。去掉本补丁的原版 sqlx-core 上这两条用例的结果没有运行记录，记为 UNKNOWN，解除条件见 [KNOWN-ISSUES](../docs/KNOWN-ISSUES.md#sqlx-tls-patch-criterion)。
 
 ### 连接池硬关闭等写缓冲写出
 

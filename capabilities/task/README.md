@@ -117,7 +117,7 @@ SQL 存储下 `ctx.submit(task).within(&txn).await?` 把接纳写进调用方的
 
 - 事务与 Task 存储（或注入的 SQL 存储）必须是同一个库、同一个 schema，sea-orm 版本与框架一致。
 - 经 `kxed::App` 运行时，没写 `tasks.storage.url`、开了 `seaorm-*` 且 `database.url` 指向 SQL 库（内存 SQLite 除外）时 Task 存储就是业务库，只写 `database.url` 即可；都没有时 Task 存储是单独的 SQLite 文件 `kxed-tasks.sqlite`，业务数据在另一个库时把 `tasks.storage.url` 指到那个库。规则见 [配置参考](../../docs/CONFIGURATION.md) 的 `tasks.storage.url` 行。事务用 `kxed_task::storage::BeginWrite` 的 `db.begin_write()` 开（SQLite 上以 IMMEDIATE 开始，其他数据库等同 `begin()`）。
-- 事务开在别的库上（方言、库或 schema 不同，同一服务器上另一个库里残留同名 Task 表也算；另一台服务器上的同名库查不出来，见 [STORAGE.md](STORAGE.md#事务内接纳)）时，`.within` 返回 `TaskSubmitError::Storage(TaskStoreError::TransactionWrongDatabase)`（500，`Settled`，code `task_transaction_wrong_database`），记录确定没有写入，重试同一个库不会成功。
+- 事务开在别的库上（方言、库或 schema 不同，同一服务器上另一个库里残留同名 Task 表也算；另一台 PostgreSQL 或 MySQL 服务器上的同名库也算，另一个 TiDB 集群上的同名库查不出来，见 [STORAGE.md](STORAGE.md#事务内接纳)）时，`.within` 返回 `TaskSubmitError::Storage(TaskStoreError::TransactionWrongDatabase)`（500，`Settled`，code `task_transaction_wrong_database`），记录确定没有写入，重试同一个库不会成功。
 - 调用方连接断开或语句因锁等待被拒时返回 `Unavailable`（503），调用方事务随之回滚。
 - 不支持 `.cancellation`（返回 `InvalidOptions(TransactionLinkedCancellation)`）。
 - 显式内存模式或 Redis 存储返回 `TransactionUnsupported`（500，code `task_transaction_unsupported`，文案写明改法）。

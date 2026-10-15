@@ -1526,7 +1526,7 @@ TaskId 和 child key 在 retry 间稳定，attempt 严格递增；每次重试�
 | 条件 | 行为 |
 |---|---|
 | 连接与 Task 存储在同一数据库与 schema，sea-orm 版本与框架一致 | 接纳随调用方事务提交或回滚 |
-| 事务开在另一个库上：方言不同，连接落在别的库或 schema 上（PostgreSQL 比较库名与连接解析到的 Task 表，MySQL 比较 `@@server_uuid` 与当前库，TiDB 比较当前库与 `TIDB_TABLE_ID`，SQLite 比较主库文件；同一服务器上另一个库里残留同名 Task 表也判为异库；只有一侧取到身份时同样判为异库，两侧都是内存 SQLite 时不比对；PostgreSQL 的身份不含服务器标识，另一台服务器上的同名库判不出来），或语句因缺 Task 表、缺 schema、无权写入被拒 | 返回 `TaskSubmitError::Storage(TaskStoreError::TransactionWrongDatabase)`（500、`Settled`，code `task_transaction_wrong_database`），记录确定没有写入，重试同一个库不会成功；判定依据见 [STORAGE.md 的事务内接纳](../capabilities/task/STORAGE.md#事务内接纳) |
+| 事务开在另一个库上：方言不同，连接落在别的库或 schema 上（PostgreSQL 比较库名、`system_identifier` 与连接解析到的 Task 表，MySQL 比较 `@@server_uuid` 与当前库，TiDB 比较当前库与 `TIDB_TABLE_ID`，SQLite 比较主库文件；同一服务器上另一个库里残留同名 Task 表也判为异库；只有一侧取到身份时同样判为异库，两侧都是内存 SQLite 时不比对；TiDB 没有集群标识，另一个 TiDB 集群上的同名库判不出来），或语句因缺 Task 表、缺 schema、无权写入被拒 | 返回 `TaskSubmitError::Storage(TaskStoreError::TransactionWrongDatabase)`（500、`Settled`，code `task_transaction_wrong_database`），记录确定没有写入，重试同一个库不会成功；判定依据见 [STORAGE.md 的事务内接纳](../capabilities/task/STORAGE.md#事务内接纳) |
 | 调用方连接断开、传输失败，或语句因锁等待、死锁被拒 | 返回 `TaskStoreError::Unavailable`（503、`NotExecuted`），调用方事务随之回滚，整个请求可以重试 |
 | Task 存储是 Redis，或显式内存模式 | 返回 `TaskSubmitError::TransactionUnsupported`（500、`Settled`，code `task_transaction_unsupported`，文案写明改法） |
 | SQL 存储经 `App::task_store` 或 `TaskService::with_storage` 注入 | 与按 `tasks.storage.url` 自建相同，能加入事务；包装 `SqlTaskStore` 的自定义存储转发 `TaskStore::sql_store()` 才能加入 |
