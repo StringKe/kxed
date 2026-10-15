@@ -62,21 +62,25 @@ fn is_public(ip: IpAddr) -> bool {
     }
 }
 
-/// 100.64/10 是 CGNAT，阿里云元数据 100.100.100.200 在其中；192.0.0/24 含 Oracle 云元数据 192.0.0.192。
+/// 段表按 IANA special-purpose registry 不可全局路由的条目；100.64/10 是 CGNAT，含阿里云元数据 100.100.100.200，
+/// 192.0.0/24 含 Oracle 云元数据 192.0.0.192；198.18/15 是基准测试段，240/4 是保留段（含广播）。
 fn is_public_v4(ip: Ipv4Addr) -> bool {
     let [a, b, c, _] = ip.octets();
     !(ip.is_loopback()
         || ip.is_private()
         || ip.is_link_local()
         || ip.is_unspecified()
-        || ip.is_broadcast()
         || ip.is_multicast()
+        || ip.is_documentation()
         || a == 0
+        || a >= 240
         || (a == 100 && (64..128).contains(&b))
-        || (a == 192 && b == 0 && c == 0))
+        || (a == 192 && b == 0 && c == 0)
+        || (a == 198 && (b == 18 || b == 19)))
 }
 
-/// NAT64（64:ff9b::/96）与 6to4（2002::/16）内嵌 IPv4，按内嵌地址判定；fec0::/10 是废弃的站点本地地址。
+/// NAT64（64:ff9b::/96）与 6to4（2002::/16）内嵌 IPv4，按内嵌地址判定。其余内嵌 IPv4 的段整段拒绝：
+/// IPv4 兼容 ::/96 已废弃，本地 NAT64 64:ff9b:1::/48 不可全局路由，Teredo 2001::/32 的 IPv4 经异或混淆。
 fn is_public_v6(ip: Ipv6Addr) -> bool {
     let segments = ip.segments();
     if segments[..6] == [0x64, 0xff9b, 0, 0, 0, 0] {
@@ -88,12 +92,24 @@ fn is_public_v6(ip: Ipv6Addr) -> bool {
         let [y, z] = segments[2].to_be_bytes();
         return is_public_v4(Ipv4Addr::new(w, x, y, z));
     }
-    !(ip.is_loopback()
-        || ip.is_unspecified()
+    !(segments[..6] == [0; 6]
         || ip.is_multicast()
         || ip.is_unique_local()
         || ip.is_unicast_link_local()
-        || (segments[0] & 0xffc0) == 0xfec0)
+        || not_globally_reachable_v6(segments))
+}
+
+/// IANA 标为不可全局路由的 IPv6 段：64:ff9b:1::/48、100::/64、2001::/23（含 Teredo 2001::/32 与基准测试段）、
+/// 文档段 2001:db8::/32 与 3fff::/20、SRv6 5f00::/16，以及废弃的站点本地 fec0::/10。
+fn not_globally_reachable_v6(segments: [u16; 8]) -> bool {
+    let [first, second, third, fourth, ..] = segments;
+    (first == 0x64 && second == 0xff9b && third == 1)
+        || (first == 0x100 && second == 0 && third == 0 && fourth == 0)
+        || (first == 0x2001 && second < 0x200)
+        || (first == 0x2001 && second == 0xdb8)
+        || (first == 0x3fff && second < 0x1000)
+        || first == 0x5f00
+        || (first & 0xffc0) == 0xfec0
 }
 
 #[cfg(test)]
@@ -153,6 +169,21 @@ mod tests {
             "::ffff:10.0.0.1",
             "64:ff9b::a9fe:a9fe",
             "2002:7f00:1::",
+            "192.0.2.1",
+            "198.51.100.1",
+            "203.0.113.1",
+            "198.18.0.1",
+            "198.19.255.254",
+            "240.0.0.1",
+            "::7f00:1",
+            "::a9fe:a9fe",
+            "64:ff9b:1::a9fe:a9fe",
+            "100::1",
+            "2001::a9fe:a9fe",
+            "2001:2::1",
+            "2001:db8::1",
+            "3fff::1",
+            "5f00::1",
         ] {
             assert!(!is_public(ip.parse().unwrap()), "{ip}");
         }
@@ -168,6 +199,10 @@ mod tests {
             "2606:4700::1111",
             "::ffff:8.8.8.8",
             "64:ff9b::808:808",
+            "2002:808:808::1",
+            "198.20.0.1",
+            "223.255.255.1",
+            "2001:4860:4860::8888",
         ] {
             assert!(is_public(ip.parse().unwrap()), "{ip}");
         }

@@ -35,11 +35,15 @@ impl Templates {
         dir: std::path::PathBuf,
         setup: Option<EnvSetup>,
     ) -> Result<Self, minijinja::Error> {
+        let scanner = Arc::new(crate::fingerprint::Scanner::default());
         let reloader = minijinja_autoreload::AutoReloader::new(move |notifier| {
-            let built = crate::fingerprint::of(&dir);
+            let built = scanner.fingerprint(&dir);
             let watched = dir.clone();
+            let checker = scanner.clone();
             notifier.set_callback(move || {
-                crate::fingerprint::of(&watched).is_some_and(|now| Some(now) != built)
+                checker
+                    .fingerprint(&watched)
+                    .is_some_and(|now| Some(now) != built)
             });
             Ok(environment(&dir, setup.as_ref()))
         });

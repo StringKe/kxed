@@ -37,7 +37,7 @@ let plugin = TemplatesPlugin::new().with_env(|env| {
 | `xml` | HTML | `application/xml; charset=utf-8` |
 | 其他（`txt`、`json` 等） | 不转义 | `text/plain; charset=utf-8` |
 
-`with_env` 注册过滤器、函数与全局变量。转义回调在 `with_env` 之后设置，`set_auto_escape_callback` 在这里不生效，否则转义会和响应类型不一致；模板里仍可用 `{% autoescape %}` 块或 `|safe` 显式改变转义。`templates.autoreload` 开启时，start 先建一次 `Environment`，之后每次渲染前读一遍模板目录，按全部文件的路径与内容判断有没有变化，有变化就重建，每次重建都会再调用一次 `with_env`。保存后的下一次渲染就能看到改动，不依赖文件系统事件；代价是每次渲染都读整个目录，所以只用于开发。
+`with_env` 注册过滤器、函数与全局变量。转义回调在 `with_env` 之后设置，`set_auto_escape_callback` 在这里不生效，否则转义会和响应类型不一致；模板里仍可用 `{% autoescape %}` 块或 `|safe` 显式改变转义。`templates.autoreload` 开启时，start 先建一次 `Environment`，之后每次渲染前复查模板目录，按全部文件的路径与内容判断有没有变化，有变化就重建，每次重建都会再调用一次 `with_env`。保存后的下一次渲染就能看到改动，不依赖文件系统事件。复查对每个文件取一次元数据：长度与修改时间都没变、上次读内容时已静止 2 秒以上的文件沿用上次的内容；刚改过的文件每次都读内容，同一时间戳刻度内的同长度改写也看得出来。复查在渲染锁内同步执行，同一时刻只渲染一个模板，所以只用于开发。
 
 ## Config
 

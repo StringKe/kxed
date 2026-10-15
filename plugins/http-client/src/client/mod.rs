@@ -111,7 +111,7 @@ impl HttpClient {
         }
     }
 
-    /// 之后的请求只发往公网地址：目标是回环、私网、链路本地、ULA、CGNAT 或云元数据地址时返回
+    /// 之后的请求只发往公网地址：目标是回环、私网、链路本地、ULA、CGNAT、云元数据等不可全局路由的地址时返回
     /// [`OutboundErr::PrivateTarget`]，请求不发出。URL 来自用户输入（webhook 回调、链接预览）时使用。
     pub fn only_public_targets(&self) -> Self {
         Self {

@@ -152,6 +152,7 @@ kxed 不是以下产品：
 | WebSocket 出站按接收方改写（Phoenix `intercept`） | 不做。topic 的 broadcast 原样写给每个订阅连接 | 内容因接收方而异时按接收方拆 topic（每个用户一个），发布方逐个 topic 发改写后的内容 |
 | 加密配置文件（Rails credentials、Laravel `env:encrypt`） | 不做 | 密钥经 `KXED__*` 环境变量或部署平台的 secret 注入，不进仓库；需要加密存放时用 Kubernetes Secret、SOPS 等在部署时解密 |
 | 向量检索（pgvector） | 不做。`search` 只做全文检索与聚合 | 向量列与相似度查询写 SeaORM 的原生 SQL，或用 Search 的只读原生 SQL |
+| 多个具名对象存储（Laravel `Storage::disk`） | 不做。一个应用只有一份 `ObjectStores`，不分具名 disk | 公开与私有对象用 key 前缀区分（`public/..`、`private/..`），私有对象的路由先授权再 `download` 或签 `signed_url`；需要独立 bucket 时另建 `ObjectStores` 放进自己的 AppState 类型，见 [公开与私有对象](../plugins/object-store/README.md#公开与私有对象) |
 | 多存储复制（Rails Active Storage mirror） | 不做。`ObjectStorePlugin` 只连一个存储 | 写入后提交一个带死信的 Task，从主存储读出写进备份存储；或用存储服务自带的跨区域复制 |
 | 浏览器端到端测试（Laravel Dusk） | 不做。仓库的 Livecell 浏览器回归只在 gate 内部运行，不作为应用的测试工具 | HTTP 与 JSON 行为用 `testing` feature 的 `TestApp`，页面流程用 Playwright 等工具对起好的应用运行 |
 | HTTP Basic 认证 | 不做。`auth` 不把 `Basic` 头当凭据 | 内部工具要 Basic 时在路由组上加 `kxed::axum::middleware::from_fn`，用常量时间比较（`subtle` crate）核对用户名与密码，不符时返回 401 并带 `WWW-Authenticate: Basic` |

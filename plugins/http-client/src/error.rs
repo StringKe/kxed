@@ -80,7 +80,7 @@ impl OutboundErr {
 
     /// 转成 `AppErr` 时的状态码：`NotExecuted` 由 `app_err_of` 固定为 503，这里给出其余结局的状态。
     /// 上游的 4xx 是本服务调用失败，不是调用方的请求有错，统一 502，原状态码转出会被前端当成自己未登录或资源不存在。
-    /// 非公网目标只在过滤用户提交的 URL 时出现，是提交的值不可用，所以是 422。
+    /// 非公网目标是 422：运行时分不清 URL 来自用户还是配置，全局开关下配置的上游解析到内网同样是 422。
     fn http_status(&self) -> StatusCode {
         match self {
             Self::PrivateTarget { .. } => StatusCode::UNPROCESSABLE_ENTITY,

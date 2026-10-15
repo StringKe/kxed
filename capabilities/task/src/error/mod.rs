@@ -7,6 +7,8 @@ mod class_tests;
 mod failure;
 mod http;
 #[cfg(test)]
+mod http_class_tests;
+#[cfg(test)]
 mod http_tests;
 mod input;
 #[cfg(test)]

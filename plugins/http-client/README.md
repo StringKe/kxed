@@ -81,12 +81,13 @@ async fn preview(ctx: AppCtx, url: &str) -> Result<String, AppErr> {
 
 - 域名在建连用的 DNS resolver 里判定，解析结果就是连接用的地址，两次解析之间改指内网的 DNS 记录（DNS rebinding）无效；`https` 仍按域名校验证书。解析结果里有一个地址不是公网就整体拒绝。
 - IP 字面量（含 `http://2130706433/` 这类整数写法与 `[::ffff:127.0.0.1]`）在发出前判定。
-- 拒绝回环、私网、链路本地（含 `169.254.169.254` 元数据地址）、ULA、IPv4 映射、CGNAT `100.64.0.0/10`（含阿里云元数据 `100.100.100.200`）、`0.0.0.0/8`、`192.0.0.0/24`、广播与多播；NAT64 与 6to4 地址按内嵌的 IPv4 判定。
+- 拒绝的段以 IANA special-purpose 地址表里不可全局路由的条目为准：回环、私网、链路本地（含 `169.254.169.254` 元数据地址）、ULA、CGNAT `100.64.0.0/10`（含阿里云元数据 `100.100.100.200`）、`0.0.0.0/8`、`192.0.0.0/24`、文档段（`192.0.2.0/24`、`198.51.100.0/24`、`203.0.113.0/24`、`2001:db8::/32`、`3fff::/20`）、基准测试段 `198.18.0.0/15`、保留段 `240.0.0.0/4`（含广播）、多播、`100::/64`、`2001::/23`（含 Teredo `2001::/32`）、本地 NAT64 `64:ff9b:1::/48`、SRv6 `5f00::/16`、废弃的 IPv4 兼容 `::/96`（含 `::1` 与 `::`）与站点本地 `fec0::/10`。
+- IPv4 映射（`::ffff:0:0/96`）、NAT64 `64:ff9b::/96` 与 6to4 `2002::/16` 按内嵌的 IPv4 判定，`::ffff:8.8.8.8` 放行，`::ffff:127.0.0.1` 拒绝。
 - 被拒时返回 `OutboundErr::PrivateTarget`，请求没有发出，不重试，转 422 `outbound_private_target`。
 - 只放行公网的请求不经过 `HTTP_PROXY` 等环境变量代理，直接连接目标：经代理时 resolver 只看到代理地址，判定不了目标。
 - 重定向仍只在同一 origin 内跟随，每一跳新建的连接重新解析并判定。
 
-整个进程只调用第三方公网 API 时，设 `http_client.deny_private_targets = true`，`ctx.http()` 的全部请求都按 `only_public_targets()` 发出。另外：
+整个进程只调用第三方公网 API 时，设 `http_client.deny_private_targets = true`，`ctx.http()` 的全部请求都按 `only_public_targets()` 发出：配置里写的上游与服务间调用解析到内网地址时同样被拒，返回 422 `outbound_private_target`，内网调用多的进程不要打开它。另外：
 
 - host 能按业务白名单或可信域名后缀比较时（支付、短信回调），先比较 host 再发出，比地址过滤更严。
 - 抓取放到 Task 里执行，用 `.timeout(..)` 缩短期限，回包上限沿用 16 MiB 或在应用侧更早截断。
@@ -113,7 +114,7 @@ async fn preview(ctx: AppCtx, url: &str) -> Result<String, AppErr> {
 | 开启地址过滤时目标不是公网地址 | `PrivateTarget` | `Settled`，未发出 | 422 | `outbound_private_target` |
 | 测试里 `HttpFake` 没有路由匹配 | `Stray` | `Settled` | 500 | `outbound_stray_request` |
 
-`PrivateTarget` 只在过滤用户提交的 URL 时出现，是提交的值不可用，所以转 422。上游的 4xx 是本服务调用第三方失败，不是调用方的请求有错，所以统一转 502，前端不会把上游的 401 当成自己未登录。`OutboundErr::status()` 与 `response()` 取回上游的状态码与回包，要按上游的错误体分支（例如把 422 转成自己的字段错误）时在 `?` 之前处理。`Decode` 的原因只有错误类别与行列，不带上游字段值。调用放进带死信的 Task 或 durable 订阅时，同一个分类决定是否重试和是否进死信。
+`PrivateTarget` 转 422：地址过滤主要用在用户提交的 URL 上，被拒说明提交的值不可用。运行时分不清 URL 来自用户还是配置，`deny_private_targets = true` 时配置里的上游解析到内网同样返回 422，排查时按 code `outbound_private_target` 与 `warn` 日志里的 host 定位，不当成调用方的输入错误。上游的 4xx 是本服务调用第三方失败，不是调用方的请求有错，所以统一转 502，前端不会把上游的 401 当成自己未登录。`OutboundErr::status()` 与 `response()` 取回上游的状态码与回包，要按上游的错误体分支（例如把 422 转成自己的字段错误）时在 `?` 之前处理。`Decode` 的原因只有错误类别与行列，不带上游字段值。调用放进带死信的 Task 或 durable 订阅时，同一个分类决定是否重试和是否进死信。
 
 ## 重试
 
