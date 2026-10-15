@@ -57,7 +57,7 @@ async fn removing_a_member_acts_on_the_account_shown_in_the_prompt() {
         "{again}"
     );
 
-    // add、role 与 show 同样收 `--id`；角色在用户名之前，角色不同时报错给出的改法也按 `--id` 写。
+    // add、role 与 show 同样收 `--id`；角色不同时报错给出的改法也按 `--id` 与 `--role` 写。
     let with_role = |role: &str| {
         let mut args = ParsedArgs::new();
         args.push("tenant", "acme")
@@ -71,7 +71,7 @@ async fn removing_a_member_acts_on_the_account_shown_in_the_prompt() {
     let differs = run(&ctx, &["fly", "member", "add"], &member).await;
     let differs = differs.unwrap_err();
     assert_eq!(differs.code(), Some("fly_role_differs"));
-    let fix = format!("fly member role acme member --id {second}");
+    let fix = format!("fly member role acme --id {second} --role member");
     assert!(differs.to_string().contains(&fix), "{differs}");
     let changed = run(&ctx, &["fly", "member", "role"], &member).await;
     assert_eq!(changed.unwrap().to_json()["changed"], true);
@@ -80,4 +80,28 @@ async fn removing_a_member_acts_on_the_account_shown_in_the_prompt() {
 
     running.shutdown().await.unwrap();
     std::fs::remove_dir_all(directory).unwrap();
+}
+
+/// 角色只能经 `--role` 给出：位置参数只有租户与账户，按旧顺序多写的位置参数在解析时被拒绝，不会落到别的字段上。
+#[test]
+fn the_member_role_is_a_named_option() {
+    for verb in ["add", "role"] {
+        let decl = decl(&["fly", "member", verb]);
+        let positional: Vec<_> = decl
+            .args
+            .iter()
+            .filter(|arg| arg.long.is_none())
+            .map(|arg| arg.name)
+            .collect();
+        assert_eq!(positional, ["tenant", "username"], "fly member {verb}");
+        let role = decl.args.iter().find(|arg| arg.name == "role").unwrap();
+        assert_eq!(role.long, Some("role"), "fly member {verb}");
+        assert!(role.required, "fly member {verb}");
+
+        let mut without_role = ParsedArgs::new();
+        without_role
+            .push("tenant", "acme")
+            .push("username", "alice");
+        assert!((decl.parse)(&without_role).is_err(), "fly member {verb}");
+    }
 }

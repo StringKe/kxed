@@ -330,6 +330,8 @@ async fn main() -> kxed::Result<()> {
 
 `push` 与 `broadcast` 也有记录：`app.broadcasts::<E>("room:lobby")` 按 topic、`app.pushes::<E>(uid)` 按用户取出 `ctx.broadcast`、`ctx.push` 返回 `Ok` 的 `E`，没有连接加入 topic、对方离线（`Ok(false)`）也算，测试不必先建 WebSocket。
 
+按条件断言写 `assert_emitted::<E>(|event| ..)`、`assert_broadcast::<E>(topic, |event| ..)` 与 `assert_pushed::<E>(uid, |event| ..)`，与 Task 的 `assert_submitted` 同形，失败时按 JSON 列出实际记录。
+
 应用有 Task 声明或 durable 订阅者、测试配置只覆盖 `database.url`（不是 `sqlite::memory:`）时 Task 存储沿用这个业务库，`.within(&txn)` 不用再写 `tasks.storage.url`；只有缺省订阅者的应用照 [与业务写入同提交](#与业务写入同提交) 显式写 `tasks.storage.url`，否则 `.within` 返回 500 `event_transaction_unsupported`。
 
 ## 参考

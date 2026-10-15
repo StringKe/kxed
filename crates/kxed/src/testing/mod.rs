@@ -14,6 +14,7 @@ mod cluster;
 mod command;
 #[cfg(test)]
 mod drain_tests;
+mod events;
 #[cfg(unix)]
 mod freeze;
 #[cfg(all(test, unix))]

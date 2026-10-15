@@ -7,7 +7,8 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError, Weak};
+use std::sync::{Arc, Condvar, Mutex, PoisonError, Weak};
+use std::thread::JoinHandle;
 use std::time::{Duration, SystemTime};
 
 /// 大于常见文件系统的时间戳刻度（含秒级）：之后的改写一定得到更晚的修改时间。
@@ -21,10 +22,13 @@ pub(crate) struct Watch {
     dir: PathBuf,
     scanner: Scanner,
     latest: AtomicU64,
+    stopped: Mutex<bool>,
+    wake: Condvar,
+    thread: Mutex<Option<JoinHandle<()>>>,
 }
 
 impl Watch {
-    /// 线程只持有 `Weak`，`Templates` 释放后在下一个间隔退出。
+    /// 线程在 [`Watch::stop`] 或 `Templates` 释放后退出：应用持有的句柄活得比 plugin 久时，停机照样结束线程。
     pub(crate) fn start(dir: PathBuf) -> io::Result<Arc<Self>> {
         let scanner = Scanner::default();
         let initial = scanner.fingerprint(&dir).unwrap_or_default();
@@ -32,26 +36,63 @@ impl Watch {
             dir,
             scanner,
             latest: AtomicU64::new(initial),
+            stopped: Mutex::new(false),
+            wake: Condvar::new(),
+            thread: Mutex::new(None),
         });
         let weak = Arc::downgrade(&watch);
-        std::thread::Builder::new()
+        let thread = std::thread::Builder::new()
             .name("kxed-templates-watch".to_owned())
             .spawn(move || poll(&weak))?;
+        *watch.thread.lock().unwrap_or_else(PoisonError::into_inner) = Some(thread);
         Ok(watch)
     }
 
     pub(crate) fn current(&self) -> u64 {
         self.latest.load(Ordering::Acquire)
     }
+
+    /// 返回时线程已结束；指纹停在最后一次复查的值。
+    pub(crate) fn stop(&self) {
+        *self.stopped.lock().unwrap_or_else(PoisonError::into_inner) = true;
+        self.wake.notify_all();
+        let thread = self
+            .thread
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        if let Some(thread) = thread {
+            if thread.join().is_err() {
+                tracing::error!("the templates watch thread panicked");
+            }
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn thread_finished(&self) -> bool {
+        self.thread
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_ref()
+            .is_none_or(JoinHandle::is_finished)
+    }
+
+    fn wait_for_stop(&self) -> bool {
+        let stopped = self.stopped.lock().unwrap_or_else(PoisonError::into_inner);
+        let (stopped, _) = self
+            .wake
+            .wait_timeout_while(stopped, RECHECK, |stopped| !*stopped)
+            .unwrap_or_else(PoisonError::into_inner);
+        *stopped
+    }
 }
 
 /// 目录读不出时保留上一次的指纹，否则目录被删后每次渲染都重建。
 fn poll(watch: &Weak<Watch>) {
-    loop {
-        std::thread::sleep(RECHECK);
-        let Some(watch) = watch.upgrade() else {
+    while let Some(watch) = watch.upgrade() {
+        if watch.wait_for_stop() {
             return;
-        };
+        }
         if let Some(now) = watch.scanner.fingerprint(&watch.dir) {
             watch.latest.store(now, Ordering::Release);
         }
@@ -176,6 +217,24 @@ mod tests {
             assert!(started.elapsed() < EVENT_LIMIT, "the edit was not seen");
             std::thread::sleep(RECHECK);
         }
+    }
+
+    /// 句柄仍被持有时，stop 也让线程结束；守护上限 `EVENT_LIMIT`。
+    #[test]
+    fn stop_ends_the_thread_while_the_handle_is_still_held() {
+        let dir = tempfile::tempdir().expect("temporary directory");
+        let watch = Watch::start(dir.path().to_path_buf()).expect("watch thread");
+        assert!(!watch.thread_finished(), "the thread runs after start");
+        let (done, stopped) = std::sync::mpsc::channel();
+        let stopping = watch.clone();
+        std::thread::spawn(move || {
+            stopping.stop();
+            done.send(()).expect("the test is waiting");
+        });
+        stopped
+            .recv_timeout(EVENT_LIMIT)
+            .expect("stop returns within EVENT_LIMIT");
+        assert!(watch.thread_finished());
     }
 
     /// 紧接着的同长度改写可能落在同一时间戳刻度内，元数据不变时仍要看出内容变了。

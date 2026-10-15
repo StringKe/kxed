@@ -6,8 +6,9 @@
 
 ### 破坏性变化
 
+- `fly member add` 与 `fly member role` 的角色改为必填选项 `--role <ROLE>`，位置参数只留租户与账户，按位置写角色的旧命令以 64 退出，不再被静默解析成另一组参数。见 [fly-member-role-option](docs/UPGRADING.md#fly-member-role-option)。
 - 出站地址过滤的配置键 `http_client.deny_private_targets` 改名 `http_client.only_public_targets`，与 `HttpClient::only_public_targets()` 同名；只由全局开关拒绝、调用没有显式 `only_public_targets()` 的请求改为返回新变体 `OutboundErr::PrivateUpstream`（500 `outbound_private_upstream`），显式调用被拒仍是 422 `outbound_private_target`，客户端能区分提交的 URL 不可用与配置的上游解析到内网。见 [outbound-public-targets](docs/UPGRADING.md#outbound-public-targets)。
-- `SeaOrmAccounts` 的 `_of` 一族改收 `i64` 账户 id，`change_password_of` 改返回 `Option<AuthPrincipal>`，账户不存在时与同族一样不报错；`TotpSetup` 改为 `TotpSetup<A>`，经 `ctx.accounts()?.totp_setup()` 或 `ctx.totp_setup(accounts)?` 在取得时绑定账户表，四个方法去掉账户表参数；`fly member add` 与 `fly member role` 改为租户、角色、账户的顺序，`add`、`role`、`show` 新增 `--id <ID>`；`FlyAccounts::require_admin()` 没有管理面与 `FlyAdmin::delete_user_within` 遇到别的 service 由 422 改为 500 `fly_admin_unavailable`、`fly_account_service_mismatch`；`username_or_id_command!` 支持位置参数说明与前置位置参数，Fly 命令改用它。见 [account-by-id](docs/UPGRADING.md#account-by-id)。
+- `SeaOrmAccounts` 的 `_of` 一族改收 `i64` 账户 id，`change_password_of` 改返回 `Option<AuthPrincipal>`，账户不存在时与同族一样不报错；`TotpSetup` 改为 `TotpSetup<A>`，经 `ctx.accounts()?.totp_setup()` 或 `ctx.totp_setup(accounts)?` 在取得时绑定账户表，四个方法去掉账户表参数；`fly member add`、`role`、`show` 新增 `--id <ID>`；`FlyAccounts::require_admin()` 没有管理面与 `FlyAdmin::delete_user_within` 遇到别的 service 由 422 改为 500 `fly_admin_unavailable`、`fly_account_service_mismatch`；`username_or_id_command!` 支持位置参数说明与前置位置参数，Fly 命令改用它。见 [account-by-id](docs/UPGRADING.md#account-by-id)。
 - `SeaOrmAccounts` 的 `change_password`、`delete` 与 `delete_within` 改收 `impl AsRef<Identity>`，按 subject 的写法改名 `change_password_of`、`delete_of` 与 `delete_within_of`，只留给运维命令与 seeder；`find`、`set_disabled`、`reset_totp` 改名 `find_of`、`set_disabled_of`、`reset_totp_of`，收账户 id 的方法一律以 `_of` 结尾；`current`、`confirm_password`、`change_password`、`delete`、`delete_within` 遇到别的 guard 的身份返回 401；`TotpSetup` 各方法与 `AuthSessions::revoke_current` 改收 `impl AsRef<Identity>`；`RateLimiter` 新增原子的 `refund(quota, key, count)`，账户表登录成功用它退回来源额度。见 [auth-accounts-identity](docs/UPGRADING.md#auth-accounts-identity)。
 - Task 的 `.within`、`SqlTaskStore::admit_in` 与账户表的 `delete_within` 在 PostgreSQL 上比对库名、`system_identifier` 与表 OID，连接角色要能执行 `pg_control_system()`，在 MySQL 上比对 `@@server_uuid` 与库名，TiDB 上比对库名与 `TIDB_TABLE_ID`，只有一侧取到库身份时按别的库拒绝，不再放行；新增 `kxed_core::database::table_identity` 与 `same_table`，它们是给 plugin 作者的 kxed-core SPI，facade 不导出。见 [within-table-identity](docs/UPGRADING.md#within-table-identity)。
 - Fly `SeaOrmAccountService::delete_user_within` 比对事务所在的库，开在账户表以外的库上返回新增的 `AccountError::WrongDatabase`、什么都不删，`FlyAdmin` 与 `fly` 命令映射为 500 `account_transaction_wrong_database`；新增 `FlySecondFactors::delete_user_within`，错误与 `FlyAdmin` 同码；`SeaOrmAccountService::new` 改为 `async`，构造时查一次账户表所在库的身份，比对不再从池里另取连接；`fly_username_taken` 改为 `username_taken`、`fly_password_rejected` 改为 `password_too_short`，与 auth 账户表同码。见 [fly-account-transaction-database](docs/UPGRADING.md#fly-account-transaction-database)。
@@ -305,6 +306,8 @@
 
 ### 新增
 
+- `ClientIp::bucket()` 返回按来源计数用的 `source_prefix` 结果，教程与 Security README 的限流示例改用它组 key。见 [TLS 与 gRPC 的客户端 IP](docs/guide/15-tls-grpc.md#客户端-ip)。
+- `TestApp` 新增 `assert_emitted`、`assert_broadcast` 与 `assert_pushed`，与 `assert_submitted` 同形，失败时按 JSON 列出同一目标上的实际记录。见 [testing README](crates/kxed/src/testing/README.md#eventbroadcast-与-push-断言)。
 - facade 导出 `kxed::http::source_prefix`（prelude 已引入），与 Security 限流、auth 账户表登录计数用同一个函数按来源聚合：IPv4 取地址，IPv6 取 /64。Security README 的登录锁定示例与 TLS、gRPC 教程的签到限流改为按聚合后的来源组 key，README 示例的用户名先规整再拼 key。见 [SECURITY.md 的 HTTP 与 WebSocket 默认防线](SECURITY.md#http-与-websocket-默认防线)。
 - `kxed::username_or_id_command!`（plugin 里写 `kxed_core::username_or_id_command!`）声明「按用户名或 `--id <ID>` 指定一条账户」的运维命令参数组，第一个参数是 `--id` 的说明；`auth user` 与 `auth totp reset` 的命令改用它，应用与第三方 plugin 的账户命令不必再逐份手写这两个参数。见 [写一条命令](docs/guide/09-commands.md#写一条命令)。
 - 出站 HTTP 的 SSRF 防护：`HttpClient::only_public_targets()` 与配置 `http_client.only_public_targets`（缺省 `false`）在建连用的 DNS resolver 里拒绝 IANA special-purpose 地址表中不可全局路由的段（回环、私网、链路本地含云元数据地址、ULA、CGNAT、文档、基准测试、保留段、Teredo、本地 NAT64 与 IPv4 兼容地址等），IPv4 映射、NAT64 与 6to4 按内嵌的 IPv4 判定，解析与连接用同一个结果，IP 字面量在发出前判定，显式调用被拒时返回 `OutboundErr::PrivateTarget`（422 `outbound_private_target`），只由配置拒绝时返回 `OutboundErr::PrivateUpstream`（500 `outbound_private_upstream`），都未发出、不重试；这类请求不经过环境变量代理。原先「先解析再用解析出的地址发出」的指引在 `https` 下走不通，README 与 SECURITY.md 改为这个写法。见 [http-client README 的重定向与 SSRF](plugins/http-client/README.md#重定向与-ssrf)。
@@ -748,6 +751,8 @@
 - Redis/Valkey Task 记录在接纳与检查点时把信封格式号记进元数据 `input_format`，`task list --foreign-format` 与 `task cancel --foreign-format` 不再为每条记录读整个输入；没有这个字段的旧记录照旧读输入首字节。
 
 ### 修复
+
+- `templates.autoreload` 的目录复查线程在 plugin 停机与启动回滚时停止并等它结束，不再依赖应用是否还持有 `Templates`。
 
 - `templates.autoreload` 改为由后台线程每 250ms 复查模板目录，不再依赖文件系统事件：macOS 上主机负载高时 FSEvents 延迟送达，保存的模板曾要等几十秒才生效，现在至多一个复查间隔后的渲染就生效。复查不在 tokio worker 上、不占渲染锁，渲染只比较指纹；start 先建一次 `Environment`（`with_env` 在 start 里执行第一次）并写一条 warn 提示只用于开发。复查对每个文件取一次元数据，长度与修改时间都没变、上次读内容时已静止 2 秒以上的文件不再读内容，同一时间戳刻度内的同长度改写仍看得出来。见 [templates README](plugins/templates/README.md#config)。
 - `with_accounts()` 账户表的 TOTP 密钥直接用 `app.key` 加密，却没有重新加密的入口：照 crypto 的轮换步骤删掉旧 key 后，启用了 TOTP 的账户在登录第二步一律 503，只能逐个 `auth totp reset`。现在本人通过第二因素时密钥按当前 key 写回，新增 `auth totp rekey`（`SeaOrmAccounts::rekey_totp`，返回 `TotpRekey`）把其余账户一并重新加密，输出 `unreadable 0` 后再删旧 key。见 [crypto 的轮换](crates/core/src/crypto/README.md#轮换)。

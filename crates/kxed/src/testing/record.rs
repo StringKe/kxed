@@ -66,6 +66,52 @@ impl Record {
             .map(|(_, _, payload)| decoded(E::NAME, kxed_event::decode_payload::<E>(&payload[..])))
             .collect()
     }
+
+    /// 断言失败时按 JSON 列出 `name` 的记录，`E` 不必实现 `Debug`。
+    pub(super) fn describe_emitted(&self, name: &str) -> String {
+        let emitted = lock(&self.emitted);
+        listed(
+            emitted
+                .iter()
+                .filter(|(n, _)| *n == name)
+                .map(|(_, payload)| payload),
+        )
+    }
+
+    pub(super) fn describe_broadcasts(&self, topic: &str, name: &str) -> String {
+        self.describe_delivered(&Target::Topic(topic.to_owned()), name)
+    }
+
+    pub(super) fn describe_pushes(&self, uid: &Uid, name: &str) -> String {
+        self.describe_delivered(&Target::User(uid.clone()), name)
+    }
+
+    fn describe_delivered(&self, target: &Target, name: &str) -> String {
+        let delivered = lock(&self.delivered);
+        let payloads = delivered
+            .iter()
+            .filter(|(to, n, _)| to == target && *n == name)
+            .map(|(_, _, payload)| payload);
+        listed(payloads)
+    }
+}
+
+fn listed<'a>(payloads: impl Iterator<Item = &'a Bytes>) -> String {
+    let lines: String = payloads
+        .map(|payload| {
+            let value = kxed_event::decode_payload::<serde_json::Value>(&payload[..]);
+            let json = value.map_or_else(
+                || format!("<{} bytes>", payload.len()),
+                |value| value.to_string(),
+            );
+            format!("\n  {json}")
+        })
+        .collect();
+    if lines.is_empty() {
+        "none".to_owned()
+    } else {
+        lines
+    }
 }
 
 impl Drop for Record {

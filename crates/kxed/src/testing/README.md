@@ -93,15 +93,23 @@ user.get("/me").await.assert_status(401);
 
 断言失败时消息列出实际记录：输入按 JSON 写出，`T` 不必实现 `Debug`。被拒的提交不进记录。`.within(..)` 的提交在事务提交、本进程领取之后才进记录，断言前用 `app.wait_until(..)` 等。只断言提交、不想执行 handler 时，测试配置覆盖 `tasks.execution.enabled = false`。
 
-## broadcast 与 push 断言
+## Event、broadcast 与 push 断言
 
-`app.broadcasts::<E>(topic)` 返回 `start` 之后本进程经 `ctx.broadcast(topic, ..)` 投出的 `E`，`app.pushes::<E>(uid)` 返回经 `ctx.push(uid, ..)` 推给这个 uid 的 `E`，都按投递顺序。没有连接加入 topic、对方离线（`Ok(false)`）时照常记录，测试不必先建 WebSocket；被拒的投递不在记录里。要断言客户端真的收到帧和信封格式时，用下面的 `app.ws(path)` 订阅后 `recv_json`。
+`app.emitted::<E>()` 返回 `start` 之后本进程经 `ctx.emit(..)` 发布成功的 `E`；`app.broadcasts::<E>(topic)` 返回经 `ctx.broadcast(topic, ..)` 投出的 `E`，`app.pushes::<E>(uid)` 返回经 `ctx.push(uid, ..)` 推给这个 uid 的 `E`，都按发生顺序。没有连接加入 topic、对方离线（`Ok(false)`）时照常记录，测试不必先建 WebSocket；被拒的发布与投递不在记录里。要断言客户端真的收到帧和信封格式时，用下面的 `app.ws(path)` 订阅后 `recv_json`。
+
+| 方法 | 作用 |
+| --- | --- |
+| `assert_emitted::<E>(\|event\| ..)` | 至少一条发布的 `E` 满足条件 |
+| `assert_broadcast::<E>(topic, \|event\| ..)` | 投到 `topic` 的 `E` 至少一条满足条件 |
+| `assert_pushed::<E>(uid, \|event\| ..)` | 推给 `uid` 的 `E` 至少一条满足条件 |
+
+与 Task 提交断言一样，失败时消息按 JSON 列出同一目标上的实际记录，`E` 不必实现 `Debug`。
 
 <!-- 不编译：片段依赖测试里启动的 app 与 OrderShipped 声明 -->
 ```rust,ignore
 app.post("/orders/7/ship").await.assert_status(204);
-assert_eq!(app.broadcasts::<OrderShipped>("orders:7").len(), 1);
-assert_eq!(app.pushes::<OrderShipped>("buyer-7").len(), 1);
+app.assert_broadcast::<OrderShipped>("orders:7", |shipped| shipped.order == 7);
+app.assert_pushed::<OrderShipped>("buyer-7", |shipped| shipped.order == 7);
 ```
 
 ## 执行 Task

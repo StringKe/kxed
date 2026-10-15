@@ -91,14 +91,14 @@ curl --cacert /tmp/chat-tls.crt --write-out '%{http_version}\n' https://localhos
 
 <!-- 不编译：片段，完整的登录限流写法见 Security README -->
 ```rust,ignore
-async fn sign_in(ClientIp(ip): ClientIp, ctx: AppCtx) -> Result<StatusCode, AppErr> {
-    tracing::info!(%ip, "sign-in attempt");
-    ctx.rate_limiter()?.check(&SIGN_IN_QUOTA, &source_prefix(ip).to_string()).await?;
+async fn sign_in(client: ClientIp, ctx: AppCtx) -> Result<StatusCode, AppErr> {
+    tracing::info!(%client, "sign-in attempt");
+    ctx.rate_limiter()?.check(&SIGN_IN_QUOTA, &client.bucket().to_string()).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 ```
 
-按来源计数时 key 用 `source_prefix(ip)`（prelude 已引入），不直接用 `ClientIp`：它把 IPv6 聚合到 /64，与 Security 的限流同一口径，攻击者换地址后缀拿不到新额度，原因见 [SECURITY.md](../../SECURITY.md#http-与-websocket-默认防线)。
+按来源计数时 key 用 `client.bucket()`，不直接用 `ClientIp` 里的地址：它把 IPv6 聚合到 /64，与 Security 的限流同一口径，攻击者换地址后缀拿不到新额度，原因见 [SECURITY.md](../../SECURITY.md#http-与-websocket-默认防线)。
 
 客户端直连应用时这就是连接对端。部署在反向代理之后时注册 `SecurityPlugin`，声明信任代理写入的转发头，并列出各层代理的网段：
 

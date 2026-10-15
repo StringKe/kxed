@@ -20,6 +20,11 @@ impl ClientIp {
             Some(Self(peer.ip()))
         })
     }
+
+    /// 按来源计数时的 key：[`source_prefix`](crate::source_prefix) 的结果，IPv4 取地址，IPv6 取 /64，与框架限流同一口径。
+    pub fn bucket(self) -> IpAddr {
+        crate::source_prefix(self.0)
+    }
 }
 
 impl std::fmt::Display for ClientIp {
@@ -85,6 +90,18 @@ mod tests {
             .await
             .unwrap_err();
         assert_eq!(rejected.code(), Some("request_context_unavailable"));
+    }
+
+    #[test]
+    fn the_bucket_groups_ipv6_by_64_like_the_framework_limits() {
+        let bucket = |value: &str| ClientIp(value.parse().unwrap()).bucket();
+        assert_eq!(bucket("2001:db8:1:2::7"), bucket("2001:db8:1:2:ffff::1"));
+        assert_ne!(bucket("2001:db8:1:2::7"), bucket("2001:db8:1:3::7"));
+        assert_eq!(bucket("::ffff:192.0.2.1").to_string(), "192.0.2.1");
+        assert_eq!(
+            bucket("192.0.2.1"),
+            crate::source_prefix("192.0.2.1".parse().unwrap())
+        );
     }
 
     #[test]

@@ -1,5 +1,7 @@
 use crate::render::EnvSetup;
 use crate::{Templates, TemplatesConfig};
+#[cfg(feature = "autoreload")]
+use kxed_core::plugin::PluginStop;
 use kxed_core::plugin::{
     Plugin, PluginCapability, PluginDeclaration, PluginError, PluginResult, PluginRun,
     ProcessLocalProbe,
@@ -16,6 +18,8 @@ impl PluginCapability for TemplatesCapability {}
 #[derive(Default)]
 pub struct TemplatesPlugin {
     setup: Option<EnvSetup>,
+    #[cfg(feature = "autoreload")]
+    watch: Option<Arc<crate::fingerprint::Watch>>,
 }
 
 impl TemplatesPlugin {
@@ -53,7 +57,19 @@ impl Plugin for TemplatesPlugin {
         } else {
             Templates::fixed(&dir, self.setup.as_ref())
         };
+        #[cfg(feature = "autoreload")]
+        {
+            self.watch = templates.watch().cloned();
+        }
         ctx.provide(templates)?;
+        Ok(())
+    }
+
+    #[cfg(feature = "autoreload")]
+    async fn shutdown(&mut self, _ctx: PluginStop) -> PluginResult {
+        if let Some(watch) = self.watch.take() {
+            watch.stop();
+        }
         Ok(())
     }
 }
@@ -135,6 +151,83 @@ mod tests {
             .expect("startup fails closed");
         assert!(error.is_configuration(), "{error}");
         assert!(error.to_string().contains(&checked), "{error}");
+    }
+
+    #[cfg(feature = "autoreload")]
+    mod watch_thread {
+        use crate::{Templates, TemplatesCapability, TemplatesPlugin};
+        use kxed_core::plugin::{Plugin, PluginDeclaration, PluginError, PluginResult, PluginRun};
+        use kxed_core::testing::{PluginHarness, EVENT_LIMIT};
+        use std::sync::{Arc, Mutex};
+
+        type Kept = Arc<Mutex<Option<Arc<Templates>>>>;
+
+        /// 像应用一样把句柄存进自己的长寿命结构，再让启动失败。
+        struct Keeper(Kept);
+
+        impl Plugin for Keeper {
+            fn declare(&self, declaration: &mut PluginDeclaration) {
+                declaration.require_capability::<TemplatesCapability>();
+            }
+
+            async fn start(&mut self, ctx: PluginRun) -> PluginResult {
+                *self.0.lock().unwrap() = Some(ctx.require_state::<Templates>()?);
+                Err(PluginError::message("keeper startup failed"))
+            }
+        }
+
+        fn harness(dir: &std::path::Path) -> PluginHarness {
+            PluginHarness::new()
+                .config_override("templates.dir", dir.display().to_string())
+                .config_override("templates.autoreload", true)
+        }
+
+        fn finished(templates: &Templates) -> bool {
+            templates
+                .watch()
+                .expect("autoreload watch")
+                .thread_finished()
+        }
+
+        /// 停机后线程结束，与应用是否还持有 `Templates` 无关。
+        #[tokio::test]
+        async fn shutdown_ends_the_watch_thread_while_the_handle_is_held() {
+            let dir = tempfile::tempdir().expect("temporary directory");
+            let mut running = harness(dir.path())
+                .plugin(TemplatesPlugin::new())
+                .boot()
+                .await
+                .expect("boot");
+            let templates = running.require_state::<Templates>().expect("templates");
+            assert!(!finished(&templates), "the thread runs after start");
+            tokio::time::timeout(EVENT_LIMIT, running.shutdown())
+                .await
+                .expect("shutdown within EVENT_LIMIT")
+                .expect("shutdown");
+            assert!(finished(&templates));
+        }
+
+        /// 后续 plugin 启动失败时，回滚同样结束线程。
+        #[tokio::test]
+        async fn a_rollback_ends_the_watch_thread() {
+            let dir = tempfile::tempdir().expect("temporary directory");
+            let kept = Kept::default();
+            let boot = harness(dir.path())
+                .plugin(Keeper(kept.clone()))
+                .plugin(TemplatesPlugin::new())
+                .boot();
+            let error = tokio::time::timeout(EVENT_LIMIT, boot)
+                .await
+                .expect("rollback within EVENT_LIMIT")
+                .err()
+                .expect("the keeper fails start");
+            assert!(
+                error.to_string().contains("keeper startup failed"),
+                "{error}"
+            );
+            let templates = kept.lock().unwrap().clone().expect("kept templates");
+            assert!(finished(&templates));
+        }
     }
 
     #[test]

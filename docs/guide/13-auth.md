@@ -215,7 +215,7 @@ async fn main() -> kxed::Result<()> {
 
 登录表单里的用户名由未认证的请求决定，不要单独拿它作 `RateLimiter` 的 key，攻击者换着用户名就能填满计数表，原因见 [handler 内按主体限流](../../plugins/security/README.md#handler-内按主体限流)；按来源计数的分档与集群共享计数见 [来源 key 与限流](../../plugins/security/README.md#来源-key-与限流)。Fly 账户的登录按（用户名, 来源）、来源与账户三个维度计数失败次数，可作完整做法的参考，见 [`SECURITY.md`](../../SECURITY.md)。
 
-登录失败按次数锁定用 `RateLimiter` 的 `check` 与 `clear`：校验密码之前先 `check(&quota, &key).await?` 占一次，额度用完时 429，同一时刻发出的一批错误密码也越不过上限；密码错误时这一次保留；登录成功时 `clear(&quota, &key)` 清零。key 由规整后的用户名与 `source_prefix(ip)` 组成：IPv6 按 /64 聚合，否则攻击者在自己的 /64 里换地址后缀就得到新额度，见 [SECURITY.md](../../SECURITY.md#http-与-websocket-默认防线)；登录路径另配按来源的 `security.rate_limit.routes` 分档。完整示例见 [handler 内按主体限流](../../plugins/security/README.md#handler-内按主体限流)。
+登录失败按次数锁定用 `RateLimiter` 的 `check` 与 `clear`：校验密码之前先 `check(&quota, &key).await?` 占一次，额度用完时 429，同一时刻发出的一批错误密码也越不过上限；密码错误时这一次保留；登录成功时 `clear(&quota, &key)` 清零。key 由规整后的用户名与 `ClientIp::bucket()` 组成：IPv6 按 /64 聚合，否则攻击者在自己的 /64 里换地址后缀就得到新额度，见 [SECURITY.md](../../SECURITY.md#http-与-websocket-默认防线)；登录路径另配按来源的 `security.rate_limit.routes` 分档。完整示例见 [handler 内按主体限流](../../plugins/security/README.md#handler-内按主体限流)。
 
 ## 验证
 

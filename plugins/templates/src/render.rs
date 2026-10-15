@@ -18,7 +18,10 @@ enum Source {
     Fixed(Environment<'static>),
     /// reloader 在渲染期间持有锁，同一时刻只渲染一个模板，只用于开发态。
     #[cfg(feature = "autoreload")]
-    Reloading(minijinja_autoreload::AutoReloader),
+    Reloading {
+        reloader: minijinja_autoreload::AutoReloader,
+        watch: Arc<crate::fingerprint::Watch>,
+    },
 }
 
 impl Templates {
@@ -37,20 +40,31 @@ impl Templates {
     ) -> Result<Self, String> {
         let watch = crate::fingerprint::Watch::start(dir.clone())
             .map_err(|error| format!("starting the directory watch thread: {error}"))?;
+        let held = watch.clone();
         let reloader = minijinja_autoreload::AutoReloader::new(move |notifier| {
             let built = watch.current();
             let checker = watch.clone();
             notifier.set_callback(move || checker.current() != built);
             Ok(environment(&dir, setup.as_ref()))
         });
-        drop(
-            reloader
-                .acquire_env()
-                .map_err(|error| format!("{error:#}"))?,
-        );
+        if let Err(error) = reloader.acquire_env().map(drop) {
+            held.stop();
+            return Err(format!("{error:#}"));
+        }
         Ok(Self {
-            source: Source::Reloading(reloader),
+            source: Source::Reloading {
+                reloader,
+                watch: held,
+            },
         })
+    }
+
+    #[cfg(feature = "autoreload")]
+    pub(crate) fn watch(&self) -> Option<&Arc<crate::fingerprint::Watch>> {
+        match &self.source {
+            Source::Fixed(_) => None,
+            Source::Reloading { watch, .. } => Some(watch),
+        }
     }
 
     /// 模板缺失、语法或渲染错误都返回 500，响应体固定为 `internal error`，模板名与错误细节只写日志。
@@ -59,7 +73,7 @@ impl Templates {
         let rendered = match &self.source {
             Source::Fixed(env) => render_in(env, name, context),
             #[cfg(feature = "autoreload")]
-            Source::Reloading(reloader) => reloader
+            Source::Reloading { reloader, .. } => reloader
                 .acquire_env()
                 .and_then(|env| render_in(&env, name, context)),
         };

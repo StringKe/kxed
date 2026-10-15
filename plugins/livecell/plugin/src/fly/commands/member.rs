@@ -15,7 +15,7 @@ fn not_a_member(username: &str, tenant: &str) -> AppErr {
 }
 
 account_command! {
-    /// 角色排在用户名之前：用户名可以换成 `--id`，可选的位置参数之后不能再跟必填的角色。
+    /// 角色是具名选项：角色与用户名都是自由字符串，位置参数换序时旧脚本会被静默解析成另一组参数。
     #[command(
         name = "fly member add",
         plugin = FlyAccountPlugin,
@@ -24,7 +24,7 @@ account_command! {
     struct MemberAdd {
         #[arg(help = "Tenant id")]
         tenant: String,
-        #[arg(help = "Member role")]
+        #[arg(long, value_name = "ROLE", help = "Member role")]
         role: String,
     };
 }
@@ -48,8 +48,8 @@ impl Command for MemberAdd {
             .ok_or_else(|| not_a_member(&user.username, &self.tenant))?;
         if role != self.role {
             return Err(AppErr::conflict(format!(
-                "user {} is already a member of tenant {} with role {role}; nothing was changed, run `fly member role {} {} --id {}` to change the role",
-                user.username, self.tenant, self.tenant, self.role, user.id
+                "user {} is already a member of tenant {} with role {role}; nothing was changed, run `fly member role {} --id {} --role {}` to change the role",
+                user.username, self.tenant, self.tenant, user.id, self.role
             ))
             .with_code(ROLE_DIFFERS_CODE));
         }
@@ -72,7 +72,7 @@ account_command! {
     struct MemberRole {
         #[arg(help = "Tenant id")]
         tenant: String,
-        #[arg(help = "New member role")]
+        #[arg(long, value_name = "ROLE", help = "New member role")]
         role: String,
     };
 }

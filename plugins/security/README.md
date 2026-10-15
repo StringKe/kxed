@@ -106,7 +106,7 @@ Security 层在认证之前运行，只能按来源或 `rate_limit_key` 计数�
 
 ```rust
 use axum::extract::Form;
-use kxed_core::{source_prefix, AppCtx, AppErr, ClientIp, StatusCode};
+use kxed_core::{AppCtx, AppErr, ClientIp, StatusCode};
 use kxed_plugin_security::{AppCtxRateLimiter, RateQuota};
 
 static LOGIN_FAILURES: RateQuota = RateQuota::per_minute("login-failures", 5, 5);
@@ -120,11 +120,11 @@ struct LoginForm {
 # async fn password_matches(_: &LoginForm) -> bool { true }
 async fn login(
     ctx: AppCtx,
-    ClientIp(ip): ClientIp,
+    client: ClientIp,
     Form(form): Form<LoginForm>,
 ) -> Result<&'static str, AppErr> {
     let username = form.username.trim().to_lowercase();
-    let key = format!("{username}|{}", source_prefix(ip));
+    let key = format!("{username}|{}", client.bucket());
     let limiter = ctx.rate_limiter()?;
     limiter.check(&LOGIN_FAILURES, &key).await?;
     if !password_matches(&form).await {
@@ -135,7 +135,7 @@ async fn login(
 }
 ```
 
-key 由用户名与来源组成，攻击者换用户名时仍受来源维度约束。用户名按应用查找账户的规则规整后再拼进 key（示例按不区分大小写查找），否则 `Admin` 与 `admin` 各得一份额度；来源经 `source_prefix` 聚合，IPv4 取地址，IPv6 取 /64，与本 plugin 的分档同一口径，攻击者在自己的 /64 里换地址后缀拿不到新额度（facade 应用写 `kxed::http::source_prefix`，prelude 已引入）。`ClientIp` 与本 plugin 的限流取同一个来源：`forwarded_headers` 下是按可信代理还原的客户端地址，其余取值下是连接对端；同时要在 `security.rate_limit.routes` 给登录路径加按来源的分档，原因见下表「进程内容量」一行。跨用户名计数同一来源时不能在成功时 `clear`，那会抹掉同一出口地址后面别人的失败次数：成功时改调 `refund(&quota, &key, 1)` 只退回自己占的这一次，auth 账户表的 `SOURCE_QUOTA` 就是这样写的。先 `peek`、失败才 `hit` 的写法只扣失败的请求，但并发请求可能同时通过 `peek`，同一窗口内的尝试次数至多多出同时在途的请求数，只用在允许这点超额的场景。
+key 由用户名与来源组成，攻击者换用户名时仍受来源维度约束。用户名按应用查找账户的规则规整后再拼进 key（示例按不区分大小写查找），否则 `Admin` 与 `admin` 各得一份额度；来源取 `ClientIp::bucket()`，它是 `source_prefix` 的结果，IPv4 取地址，IPv6 取 /64，与本 plugin 的分档同一口径，攻击者在自己的 /64 里换地址后缀拿不到新额度；只有 `IpAddr` 时调用 `source_prefix`（facade 写 `kxed::http::source_prefix`）。`ClientIp` 与本 plugin 的限流取同一个来源：`forwarded_headers` 下是按可信代理还原的客户端地址，其余取值下是连接对端；同时要在 `security.rate_limit.routes` 给登录路径加按来源的分档，原因见下表「进程内容量」一行。跨用户名计数同一来源时不能在成功时 `clear`，那会抹掉同一出口地址后面别人的失败次数：成功时改调 `refund(&quota, &key, 1)` 只退回自己占的这一次，auth 账户表的 `SOURCE_QUOTA` 就是这样写的。先 `peek`、失败才 `hit` 的写法只扣失败的请求，但并发请求可能同时通过 `peek`，同一窗口内的尝试次数至多多出同时在途的请求数，只用在允许这点超额的场景。
 
 | 项目 | 行为 |
 |---|---|

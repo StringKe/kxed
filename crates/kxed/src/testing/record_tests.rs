@@ -125,6 +125,43 @@ async fn broadcasts_and_pushes_are_recorded_by_target() {
     assert!(stranger.is_empty());
 }
 
+/// 断言失败的 panic 文本。
+fn failure(assertion: impl FnOnce()) -> String {
+    let panicked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(assertion));
+    let payload = panicked.expect_err("the assertion fails");
+    payload
+        .downcast_ref::<String>()
+        .cloned()
+        .unwrap_or_default()
+}
+
+/// Event、broadcast 与 push 的 `assert_*` 与 `assert_submitted` 同形：有一条满足即通过，失败时按 JSON 列出该目标上的实际记录。
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn event_broadcast_and_push_assertions_list_the_records_when_they_fail() {
+    let app = TestApp::start(app()).await.unwrap();
+    post(&app, "/ship/1").await;
+    post(&app, "/notify/2").await;
+    app.assert_emitted::<Shipped>(|shipped| shipped.order == 1);
+    app.assert_broadcast::<Shipped>("orders:2", |shipped| shipped.order == 2);
+    app.assert_pushed::<Shipped>("buyer", |shipped| shipped.order == 2);
+
+    let emitted = failure(|| app.assert_emitted::<Shipped>(|shipped| shipped.order == 9));
+    let broadcast = failure(|| app.assert_broadcast::<Shipped>("orders:1", |_| true));
+    let pushed = failure(|| app.assert_pushed::<Shipped>("buyer", |shipped| shipped.order == 1));
+    let stranger = failure(|| app.assert_pushed::<Shipped>("seller", |_| true));
+    app.shutdown().await.unwrap();
+    assert!(emitted.contains(r#"{"order":1}"#), "{emitted}");
+    assert!(
+        broadcast.contains("orders:1") && broadcast.ends_with("none"),
+        "{broadcast}"
+    );
+    assert!(pushed.contains(r#"{"order":2}"#), "{pushed}");
+    assert!(
+        stranger.contains("seller") && stranger.ends_with("none"),
+        "{stranger}"
+    );
+}
+
 /// 关掉本进程的 Task 执行面时提交照常接纳并记录，测试只断言提交而不执行 handler。
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn submissions_are_recorded_when_execution_is_disabled() {

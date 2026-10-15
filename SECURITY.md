@@ -45,7 +45,7 @@ Security 在 `security.trusted_proxy.policy = "forwarded_headers"` 时用它算�
 
 `policy` 取 `unset`（默认）、`peer` 或 `forwarded_headers`，写 `disabled` 启动失败。只在 `SecurityPlugin` 注册时生效，配置里残留的 `security` 段不参与判定。选 `forwarded_headers` 的前提是入口代理覆盖写入或删除它不生成的转发头：只写 `Forwarded` 的代理要删掉客户端带来的 `X-Forwarded-For` 与 `X-Real-IP`，只写 `X-Real-IP` 的代理要删掉另外两种头，否则客户端写的那一种会被当作来源。`cidrs` 只解决多跳链路里跳过哪几层代理，不能替代入口代理清理转发头。
 
-按来源地址计数的地方一律按同一口径聚合：IPv4 按单个地址，IPv6 按 /64 前缀，IPv4-mapped IPv6（`::ffff:a.b.c.d`）按其 IPv4 地址。覆盖 Security 的全局与分档限流（进程内与 Redis 后端）、Livecell 的转发准入、Fly 的登录失败计数，以及下文的连接限额。一台主机通常独占一个 /64，按完整 IPv6 地址计数时每换一个后缀就得到一份新额度；代价是同一 /64 后面的多台设备共用一份额度。`ClientIp` 是未聚合的地址，应用自己按来源组限流 key 时调用框架内部用的同一个函数 `source_prefix`（`kxed::http::source_prefix`，prelude 已引入）。
+按来源地址计数的地方一律按同一口径聚合：IPv4 按单个地址，IPv6 按 /64 前缀，IPv4-mapped IPv6（`::ffff:a.b.c.d`）按其 IPv4 地址。覆盖 Security 的全局与分档限流（进程内与 Redis 后端）、Livecell 的转发准入、Fly 的登录失败计数，以及下文的连接限额。一台主机通常独占一个 /64，按完整 IPv6 地址计数时每换一个后缀就得到一份新额度；代价是同一 /64 后面的多台设备共用一份额度。`ClientIp` 是未聚合的地址，应用自己按来源组限流 key 时用 `ClientIp::bucket()`，它返回框架内部用的同一个函数 `source_prefix`（`kxed::http::source_prefix`，prelude 已引入）的结果。
 
 限流有两点已知限制。进程内全局档把来源（或 `rate_limit_key` 返回的 key）hash 到 `security.trusted_proxy.rate_key_buckets`（默认 4096）个 bucket，不同来源可能落进同一个桶并共用额度，碰撞的来源互相挤占；调大该值只降低概率，Redis 后端按来源地址（IPv6 为 /64 前缀）原文计数，不受此限。
 

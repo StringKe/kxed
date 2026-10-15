@@ -363,7 +363,7 @@ crates/kxed/src/
   protocol/                HTTP、WebSocket、TCP、UDP codec 与 connection runtime
   runtime/                 crate 内部的 RuntimeConfig、runtime kernel、连接配额、request id、HTTP 指标、admission 与 lifecycle owner
   telemetry/               `telemetry` 配置段与 `otel` feature 下的 OTLP traces、HTTP semconv 指标导出
-  testing/                 PluginHarness 再导出与在临时端口启动整个应用的 TestApp：HTTP（http.rs 的匿名请求、client.rs 的 TestClient 与 TestRequest、response.rs 的 TestResponse 断言、auth.rs 的 acting_as）、WebSocket（ws.rs 的 JSON 收发与断言）、TCP 客户端，Task 提交与 Event 发布记录（record.rs）与提交断言、tasks()、drain_tasks()、perform()（tasks.rs），clock()
+  testing/                 PluginHarness 再导出与在临时端口启动整个应用的 TestApp：HTTP（http.rs 的匿名请求、client.rs 的 TestClient 与 TestRequest、response.rs 的 TestResponse 断言、auth.rs 的 acting_as）、WebSocket（ws.rs 的 JSON 收发与断言）、TCP 客户端，Task 提交、Event 发布与 broadcast、push 记录（record.rs），提交断言、tasks()、drain_tasks()、perform()（tasks.rs），Event、broadcast 与 push 断言（events.rs），clock()
   tests/                   facade 行为测试
   topic/                   connection topic membership 与 fanout snapshot；`channels.rs` 是 `App::channel` 的频道规则表
   api.rs                   framework Result 与 kxed-core AppErr re-export

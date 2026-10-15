@@ -91,14 +91,14 @@ Audit logs, sign-in records and IP-based business checks need the address of the
 
 <!-- not compiled: a fragment; the complete sign-in rate limit is in the Security README -->
 ```rust,ignore
-async fn sign_in(ClientIp(ip): ClientIp, ctx: AppCtx) -> Result<StatusCode, AppErr> {
-    tracing::info!(%ip, "sign-in attempt");
-    ctx.rate_limiter()?.check(&SIGN_IN_QUOTA, &source_prefix(ip).to_string()).await?;
+async fn sign_in(client: ClientIp, ctx: AppCtx) -> Result<StatusCode, AppErr> {
+    tracing::info!(%client, "sign-in attempt");
+    ctx.rate_limiter()?.check(&SIGN_IN_QUOTA, &client.bucket().to_string()).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 ```
 
-Key per-source counts on `source_prefix(ip)` (in the prelude), not on the raw `ClientIp`: it groups IPv6 by /64, the same rule Security rate limits use, so an attacker gets no fresh quota by changing the address suffix; the reason is in [SECURITY.md](../../../SECURITY.md#http-与-websocket-默认防线).
+Key per-source counts on `client.bucket()`, not on the raw address inside `ClientIp`: it groups IPv6 by /64, the same rule Security rate limits use, so an attacker gets no fresh quota by changing the address suffix; the reason is in [SECURITY.md](../../../SECURITY.md#http-与-websocket-默认防线).
 
 When clients connect to the application directly, this is the connection peer. Behind a reverse proxy, register `SecurityPlugin`, declare that the forwarded headers the proxies write are trusted, and list the networks of every proxy hop:
 

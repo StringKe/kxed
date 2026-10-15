@@ -12,7 +12,7 @@
 |---|---|
 | 依赖与 feature | [dependency-patches](#dependency-patches)、[fly-sqlx-patch-marker](#fly-sqlx-patch-marker)、[feature-names](#feature-names)、[seaorm-feature-auth-storage](#seaorm-feature-auth-storage) |
 | 本次结构重构（先读） | [facade-paths](#facade-paths)、[context-access](#context-access)、[failure-classes](#failure-classes)、[payload-codec](#payload-codec)、[declaration-names](#declaration-names)、[dev-storage-rebuild](#dev-storage-rebuild)、[app-entry](#app-entry)、[config-section-derive](#config-section-derive) |
-| 运维命令 | [commands](#commands)、[seaorm-command-process](#seaorm-command-process)、[method-route](#method-route)、[command-output](#command-output)、[command-exit](#command-exit)、[task-commands-storage](#task-commands-storage)、[command-non-exhaustive](#command-non-exhaustive)、[dead-letter-commands-bounded](#dead-letter-commands-bounded)、[command-process-refusals](#command-process-refusals)、[command-process-local-database](#command-process-local-database)、[command-check](#command-check)、[command-target](#command-target)、[command-target-write-back](#command-target-write-back)、[serve-global-options](#serve-global-options)、[command-run-context-by-reference](#command-run-context-by-reference)、[plugin-configuration-exit-78](#plugin-configuration-exit-78)、[migrate-down-rollback-error](#migrate-down-rollback-error)、[search-dead-retry-bounded](#search-dead-retry-bounded)、[migrate-command-refusals](#migrate-command-refusals)、[command-paging-convention](#command-paging-convention)、[plugin-preflight-before-build](#plugin-preflight-before-build)、[undispatched-command-exit](#undispatched-command-exit)、[command-registration-codes](#command-registration-codes)、[command-relative-sqlite](#command-relative-sqlite)、[auth-prune-limit](#auth-prune-limit)、[maintenance-scope](#maintenance-scope)、[maintenance-business-database](#maintenance-business-database)；已并入 command-paging-convention 的 [cron-list-paged](#cron-list-paged)、[search-dead-list-paged](#search-dead-list-paged)、[task-paging-next](#task-paging-next)；已并入 plugin-preflight-before-build 的 [preflight-without-config-repository](#preflight-without-config-repository)；已并入 commands 的 [config-check-value](#config-check-value) |
+| 运维命令 | [commands](#commands)、[seaorm-command-process](#seaorm-command-process)、[method-route](#method-route)、[command-output](#command-output)、[command-exit](#command-exit)、[task-commands-storage](#task-commands-storage)、[command-non-exhaustive](#command-non-exhaustive)、[dead-letter-commands-bounded](#dead-letter-commands-bounded)、[command-process-refusals](#command-process-refusals)、[command-process-local-database](#command-process-local-database)、[command-check](#command-check)、[command-target](#command-target)、[command-target-write-back](#command-target-write-back)、[serve-global-options](#serve-global-options)、[command-run-context-by-reference](#command-run-context-by-reference)、[plugin-configuration-exit-78](#plugin-configuration-exit-78)、[migrate-down-rollback-error](#migrate-down-rollback-error)、[search-dead-retry-bounded](#search-dead-retry-bounded)、[migrate-command-refusals](#migrate-command-refusals)、[command-paging-convention](#command-paging-convention)、[plugin-preflight-before-build](#plugin-preflight-before-build)、[undispatched-command-exit](#undispatched-command-exit)、[command-registration-codes](#command-registration-codes)、[command-relative-sqlite](#command-relative-sqlite)、[auth-prune-limit](#auth-prune-limit)、[maintenance-scope](#maintenance-scope)、[maintenance-business-database](#maintenance-business-database)、[fly-member-role-option](#fly-member-role-option)；已并入 command-paging-convention 的 [cron-list-paged](#cron-list-paged)、[search-dead-list-paged](#search-dead-list-paged)、[task-paging-next](#task-paging-next)；已并入 plugin-preflight-before-build 的 [preflight-without-config-repository](#preflight-without-config-repository)；已并入 commands 的 [config-check-value](#config-check-value) |
 | 配置、进程内实现与部署 | [auth-jwt-secret](#auth-jwt-secret)、[task-queues-default](#task-queues-default)、[config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[config-check-plugin-graph](#config-check-plugin-graph)、[config-check-identities](#config-check-identities)、[durable-identity](#durable-identity)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[object-store-process-local](#object-store-process-local)、[trusted-proxy](#trusted-proxy)、[client-ip-source](#client-ip-source)、[forwarded-header-order](#forwarded-header-order)、[real-ip-inside-cidrs](#real-ip-inside-cidrs)、[second-factor-process-local](#second-factor-process-local)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label)、[proxy-exempt-sources](#proxy-exempt-sources)、[full-backend-local-loopback](#full-backend-local-loopback)、[runtime-shutdown-grace](#runtime-shutdown-grace)、[uses-config](#uses-config)、[deploy-template](#deploy-template)、[deploy-template-security](#deploy-template-security)、[implicit-environment-overlay](#implicit-environment-overlay)、[declared-names-report](#declared-names-report)、[seaorm-from-connection-identity](#seaorm-from-connection-identity)、[seaorm-server-identity](#seaorm-server-identity)、[logging-layer](#logging-layer)、[app-namespace](#app-namespace)、[database-config-non-exhaustive](#database-config-non-exhaustive)、[compose-app-key](#compose-app-key)；已并入 deploy-template-security 的 [deploy-template-allow-without-security](#deploy-template-allow-without-security)；已并入 implicit-environment-overlay 的 [implicit-environment-release](#implicit-environment-release) |
 | HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection)、[state-extractor](#state-extractor)、[http-route-conflict](#http-route-conflict)、[http-extractors](#http-extractors)、[multipart-extractor](#multipart-extractor)、[multipart-next-file](#multipart-next-file)、[idempotency-key-scope](#idempotency-key-scope)、[prelude-form](#prelude-form)、[router-layer](#router-layer)、[outbound-receive-redirect](#outbound-receive-redirect)、[outbound-public-targets](#outbound-public-targets)、[app-cookie-expiry](#app-cookie-expiry)、[channels-revalidation](#channels-revalidation)、[openapi-routes-one-path](#openapi-routes-one-path)、[openapi-route-docs](#openapi-route-docs)；已并入 csp 的 [csp-form-action](#csp-form-action)；已并入 idempotency-key-scope 的 [idempotency-key-anonymous-scope](#idempotency-key-anonymous-scope)；已并入 router-layer 的 [route-group-layer](#route-group-layer)、[method-route-layer-all-methods](#method-route-layer-all-methods) |
 | 上下文、错误与改名 | [database-errors](#database-errors)、[session-handle](#session-handle)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[app-err-violations](#app-err-violations)、[business-failure-class](#business-failure-class)、[config-repository-config](#config-repository-config)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[non-exhaustive-error-structs](#non-exhaustive-error-structs)、[renames](#renames)、[database-log-kinds](#database-log-kinds)、[after-side-effect-failure](#after-side-effect-failure)、[testing-submissions](#testing-submissions)、[testing-requests](#testing-requests)、[app-err-not-found](#app-err-not-found)、[same-names](#same-names) |
@@ -4270,7 +4270,7 @@ let user = admin.create_user(account).await?;
 ./app fly totp import alice --force < secret.txt
 ```
 
-`fly member` 的参数顺序后来改过两次，见 [command-target-write-back](#command-target-write-back) 与 [account-by-id](#account-by-id)；现行写法是租户、角色、账户：`./app fly member role acme admin alice`。
+`fly member` 的参数后来改过三次，见 [command-target-write-back](#command-target-write-back)、[account-by-id](#account-by-id) 与 [fly-member-role-option](#fly-member-role-option)；现行写法是租户、账户加 `--role`：`./app fly member role acme alice --role admin`。
 
 迁移：
 
@@ -6764,7 +6764,7 @@ txn.commit().await?;
 |---|---|
 | `fn target(&mut self, ctx: &AppCtx)` | 实现了 `target` 的命令把 `&self` 改成 `&mut self`；解析结果要带到 `run` 时写回参数字段 |
 | `ErasedCommand::target` 与 `CommandDecl::target` 的函数指针收 `&mut (dyn Any + Send + Sync)` | 手写 `CommandDecl` 时照旧写 `target: ERASED.target`，不用改 |
-| `fly member` 四条命令改为租户在前：`fly member add <tenant> <username> <role>`、`role <tenant> <username> <role>`、`remove <tenant> <username>`、`show <tenant> <username>`；`fly member remove` 的用户名可以换成 `--id <ID>`，解析到的 id 写回 `--id`。可选的用户名之后不能再跟必填的租户，所以租户挪到前面，四条命令保持同一顺序 | 脚本与运维手册里的 `fly member` 命令交换用户名与租户两个参数；`fly member add` 角色不同时报错里给出的 `fly member role` 命令已是新顺序；`add` 与 `role` 的角色后来挪到用户名之前，见 [account-by-id](#account-by-id) |
+| `fly member` 四条命令改为租户在前：`fly member add <tenant> <username> <role>`、`role <tenant> <username> <role>`、`remove <tenant> <username>`、`show <tenant> <username>`；`fly member remove` 的用户名可以换成 `--id <ID>`，解析到的 id 写回 `--id`。可选的用户名之后不能再跟必填的租户，所以租户挪到前面，四条命令保持同一顺序 | 脚本与运维手册里的 `fly member` 命令交换用户名与租户两个参数；`fly member add` 角色不同时报错里给出的 `fly member role` 命令已是新顺序；`add` 与 `role` 的角色后来改为 `--role` 选项，见 [fly-member-role-option](#fly-member-role-option) |
 
 ```bash
 rg -n 'fn target\(&self, ctx: &AppCtx\)|fly member (add|role|remove|show)' -g '*.rs' -g '*.sh' -g '*.md'
@@ -6875,7 +6875,7 @@ only_public_targets = true
 | `find_of`、`change_password_of`、`set_disabled_of`、`reset_totp_of`、`delete_of` 与 `delete_within_of` 的账户参数由 subject 字符串改为 `i64` 账户 id | 传 `user.id`；手里只有 `AuthPrincipal` 时传 `principal.subject.parse()` 的结果 |
 | `change_password_of` 改返回 `Option<AuthPrincipal>`，账户不存在时 `Ok(None)`，原来 401；`_of` 一族遇到不存在的账户都不报错 | 按 `None` 分支；面向当前登录者的 `change_password(&identity, ..)` 仍是 401 |
 | `TotpSetup` 改为 `TotpSetup<A>`，在取得时绑定账户表：`ctx.accounts()?.totp_setup()`，自己的账户表用 `ctx.totp_setup(accounts)?`；`begin`、`confirm`、`disable` 与 `regenerate_recovery_codes` 去掉账户表参数，`TotpSetup::new` 末尾多一个账户表参数 | `with_accounts()` 的应用改写 `ctx.accounts()?.totp_setup()`；自己的账户表把它交给 `ctx.totp_setup(..)`，各方法删掉第一个参数 |
-| `fly member add` 与 `fly member role` 改为 `<tenant> <role> <username>`：账户可以换成 `--id`，可选的用户名之后不能再跟必填的角色；`add`、`role` 与 `show` 都收 `--id <ID>`；角色不同时报错给出的改法写成 `fly member role <tenant> <role> --id <ID>` | 脚本里交换角色与用户名两个参数，例如 `fly member add acme admin alice` |
+| `fly member add` 与 `fly member role` 改为 `<tenant> <role> <username>`：账户可以换成 `--id`，可选的用户名之后不能再跟必填的角色；`add`、`role` 与 `show` 都收 `--id <ID>`；角色不同时报错给出按 `--id` 的改法 | 角色后来改为 `--role` 选项，按 [fly-member-role-option](#fly-member-role-option) 改 |
 | `FlyAccounts::require_admin()` 遇到没有管理面的 service 由 422 改为 500 `fly_admin_unavailable`；`FlyAdmin::delete_user_within` 遇到不是 `SeaOrmAccountService` 的 service 由 422 改为 500 `fly_account_service_mismatch`；命令仍以 1 退出 | 按 422 识别这两种情况的代码改按 code |
 | `username_or_id_command!` 在 `--id` 说明之后可以再给位置参数的说明，`struct Name { .. };` 的花括号里声明排在用户名之前的必填位置参数 | 不用改 |
 
@@ -6895,4 +6895,33 @@ let enrollment = ctx.totp_setup()?.begin(&ctx.accounts()?, &identity, "Books API
 ```rust
 ctx.accounts()?.set_disabled_of(user.id, true).await?;
 let enrollment = ctx.accounts()?.totp_setup().begin(&identity, "Books API", &user.username).await?;
+```
+
+## fly-member-role-option
+
+引入提交：Unreleased
+
+`fly member add` 与 `fly member role` 的角色原来是位置参数，前两轮各换过一次顺序。角色与用户名都是自由字符串，`alice` 也是合法的角色名，按旧顺序写的脚本会被静默解析成另一组参数：`fly member role acme alice admin` 在上一版里把 alice 改成 admin，现在会把名为 admin 的成员改成角色 alice，以 0 退出。角色改为必填的具名选项 `--role <ROLE>`，位置参数只留租户与账户，以后不会再因顺序错位。
+
+| 改动 | 迁移 |
+|---|---|
+| `fly member add <tenant> <username> --role <ROLE>` 与 `fly member role <tenant> <username> --role <ROLE>`，账户仍可换成 `--id <ID>`；按位置写角色的命令以 64 退出，什么都不改 | 脚本与运维手册里的角色前加 `--role`，挪到账户之后 |
+| `fly member add` 角色不同时报错给出的改法写成 `fly member role <tenant> --id <ID> --role <ROLE>` | 解析这条报错的脚本按新写法取命令 |
+
+```bash
+rg -n 'fly member (add|role)' -g '*.rs' -g '*.sh' -g '*.md'
+```
+
+改前：
+
+```bash
+./app fly member add acme admin alice
+./app fly member role acme member alice
+```
+
+改后：
+
+```bash
+./app fly member add acme alice --role admin
+./app fly member role acme alice --role member
 ```

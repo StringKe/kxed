@@ -212,7 +212,7 @@ ctx.push("alice", ChatPosted { .. }).await?;
 
 要确认送达的通知由客户端回执或改用持久的 Task、durable 订阅。`PushError::Unconfirmed` 是收敛期等确认超时或断连，帧可能已经送达，调用方不能原样重发，否则用户可能收到两次；`Rejected` 表示确定没有送达（满载、超限或投递面已关闭）。写库之后的 `push` 遇到 `Busy` 时，`?` 会让客户端按 503 重发已完成的写入，这种位置写 `.await.after_side_effect()?`，见 [返回错误](02-http.md#返回错误)。
 
-自动化测试里用 `TestApp` 的 `broadcasts::<E>(topic)` 与 `pushes::<E>(uid)` 断言发出了哪些 `push` 与 `broadcast`，不必先建 WebSocket；要断言客户端收到的帧时用 `app.ws(path)`，见 [testing README 的 broadcast 与 push 断言](../../crates/kxed/src/testing/README.md#broadcast-与-push-断言)。
+自动化测试里用 `TestApp` 的 `broadcasts::<E>(topic)` 与 `pushes::<E>(uid)` 断言发出了哪些 `push` 与 `broadcast`，不必先建 WebSocket；要断言客户端收到的帧时用 `app.ws(path)`，见 [testing README 的 broadcast 与 push 断言](../../crates/kxed/src/testing/README.md#eventbroadcast-与-push-断言)。
 
 ## 频道与浏览器客户端
 
