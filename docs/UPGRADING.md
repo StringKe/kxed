@@ -6677,15 +6677,15 @@ rg -n 'CommandDecl \{|in environment' -g '*.rs'
 
 ## object-store-read-buffer-builder
 
-引入提交：`f5915ac3`（2026-10-15）
+引入提交：`f5915ac3`（2026-10-15）、Unreleased
 
-读缓冲额度只在构造期设定。原来 `ObjectStores::with_read_buffer_bytes` 是句柄上的公开方法，对 `ctx.object_stores()` 的克隆调用会静默得到一份独立额度，plugin 发布的句柄的上限随之失效；它也不按配置键的范围校验，传 1 字节照常接受。
+读缓冲额度只在构造期设定。原来 `ObjectStores::with_read_buffer_bytes` 是句柄上的公开方法，对 `ctx.object_stores()` 的克隆调用会静默得到一份独立额度，plugin 发布的句柄的上限随之失效；它也不按配置键的范围校验，传 1 字节照常接受。现在额度在 `ObjectStorePlugin` 上设定，三个构造器同一规则：缺省取配置键 `object_store.read_buffer_bytes`，代码里的 `read_buffer_bytes(bytes)` 覆盖它。
 
 | 改动 | 迁移 |
 |---|---|
-| `ObjectStores::with_read_buffer_bytes` 不再公开 | `stores(..)` 与 `memory()` 路径改写 `ObjectStorePlugin::stores(stores).read_buffer_bytes(bytes)`；`ObjectStorePlugin::new()` 照旧用 `object_store.read_buffer_bytes` |
+| `ObjectStores::with_read_buffer_bytes` 不再公开 | 改写 `ObjectStorePlugin::stores(stores).read_buffer_bytes(bytes)`，或改配置键 `object_store.read_buffer_bytes` |
+| `stores(..)` 与 `memory()` 也读 `object_store` section，原来只有 `new()` 读；`read_buffer_bytes` 越界或 `object_store` 下有拼错的键时，这两条路径的预检与启动同样失败 | 把越界值改到 1 MiB 到 4 GiB 之内，删掉或改正拼错的键 |
 | `ObjectStorePlugin::read_buffer_bytes` 与配置键同一范围（1 MiB 到 4 GiB），越界时 `config check` 预检与启动报同一条 `read_buffer_bytes must be between` | 小于 1 MiB 的测试额度放大到 1 MiB 以上，对象与段长按比例放大 |
-| `ObjectStorePlugin::new().read_buffer_bytes(..)` 是配置错误，预检与启动都失败 | 改写配置键 `object_store.read_buffer_bytes` |
 
 ```bash
 rg -n 'with_read_buffer_bytes' -g '*.rs'

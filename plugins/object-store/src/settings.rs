@@ -18,8 +18,8 @@ pub(crate) fn check_read_buffer_bytes(bytes: u64) -> Result<(), ConfigError> {
     )
 }
 
-/// `object_store.*`：两种后端共用的调优键。[`ObjectStorePlugin::new`](crate::ObjectStorePlugin::new) 在 start 时把它应用到发布的句柄上，
-/// `ObjectStorePlugin::stores` 不读它，额度用 [`ObjectStorePlugin::read_buffer_bytes`](crate::ObjectStorePlugin::read_buffer_bytes) 设置。
+/// `object_store.*`：各后端共用的调优键。`ObjectStorePlugin` 的三个构造器都在 start 时把它应用到发布的句柄上，
+/// 代码里的 [`ObjectStorePlugin::read_buffer_bytes`](crate::ObjectStorePlugin::read_buffer_bytes) 覆盖它。
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ObjectStoreSettings {

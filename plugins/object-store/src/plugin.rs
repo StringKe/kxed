@@ -29,12 +29,12 @@ const MEMORY_IN_CLUSTER: &str = "ObjectStorePlugin::memory keeps objects in proc
 const LOCAL_IN_CLUSTER: &str = "object_store.local keeps objects in a directory of this machine, so other processes cannot read what this one stores; configure object_store.s3.* instead, or set fabric.allow_process_local = [\"object_store\"] if object_store.local.root is a mount every process shares or per-process objects are intended";
 
 impl ObjectStorePlugin {
-    /// 写了 `object_store.local.*` 时用本机目录，否则按 `object_store.s3.*` 连接 S3 兼容存储；读缓冲额度取 `object_store.read_buffer_bytes`。
+    /// 写了 `object_store.local.*` 时用本机目录，否则按 `object_store.s3.*` 连接 S3 兼容存储。
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// 使用调用方构造的存储，不读 `object_store.*`；读缓冲额度缺省 256 MiB，用 [`Self::read_buffer_bytes`] 设置。
+    /// 使用调用方构造的存储，不读 `object_store.s3.*` 与 `object_store.local.*`。
     pub fn stores(stores: ObjectStores) -> Self {
         Self {
             stores: Some(stores),
@@ -47,22 +47,21 @@ impl ObjectStorePlugin {
         Self::stores(ObjectStores::memory())
     }
 
-    /// `stores(..)` 与 `memory()` 发布的句柄上读进内存的段合计上限，范围与 `object_store.read_buffer_bytes` 相同（1 MiB 到 4 GiB），
-    /// 越界时预检与 start 报同一条配置错误；`new()` 读配置键，再调用这个方法同样是配置错误。
+    /// 发布的句柄上读进内存的段合计上限，覆盖 `object_store.read_buffer_bytes`，三个构造器同一含义；
+    /// 范围与配置键相同（1 MiB 到 4 GiB），越界时预检与 start 报同一条配置错误。
     #[must_use]
     pub fn read_buffer_bytes(mut self, bytes: u64) -> Self {
         self.read_buffer_bytes = Some(bytes);
         self
     }
 
-    fn supplied_read_buffer(&self) -> PluginResult<Option<u64>> {
-        match (&self.stores, self.read_buffer_bytes) {
-            (_, None) => Ok(None),
-            (None, Some(_)) => Err(PluginError::config(READ_BUFFER_ON_NEW)),
-            (Some(_), Some(bytes)) => {
+    fn read_buffer(&self, configured: &ObjectStoreSettings) -> PluginResult<u64> {
+        match self.read_buffer_bytes {
+            Some(bytes) => {
                 check_read_buffer_bytes(bytes)?;
-                Ok(Some(bytes))
+                Ok(bytes)
             }
+            None => Ok(configured.read_buffer_bytes),
         }
     }
 
@@ -118,15 +117,11 @@ impl Plugin for ObjectStorePlugin {
     /// 预检对没有任何取值的 section 不做校验，整段漏配 `object_store.s3` 要在这里读一次才与 build 同结论。
     fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
         Self::check_type_config(probe)?;
-        self.supplied_read_buffer()?;
-        let backend = self.backend(probe)?;
-        if matches!(backend, Backend::Supplied { .. }) {
-            return Ok(());
-        }
-        probe.config::<ObjectStoreSettings>()?;
-        match backend {
+        self.read_buffer(&*probe.config::<ObjectStoreSettings>()?)?;
+        match self.backend(probe)? {
+            Backend::Supplied { .. } => Ok(()),
             Backend::Local => probe.config::<LocalSettings>().map(drop),
-            _ => probe.config::<S3Settings>().map(drop),
+            Backend::S3 => probe.config::<S3Settings>().map(drop),
         }
     }
 
@@ -142,22 +137,13 @@ impl Plugin for ObjectStorePlugin {
     }
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
-        let supplied_read_buffer = self.supplied_read_buffer()?;
+        let read_buffer = self.read_buffer(&*ctx.config::<ObjectStoreSettings>()?)?;
         let stores = match (&self.stores, self.backend(&ctx.process_local_probe()?)?) {
-            (Some(stores), _) => match supplied_read_buffer {
-                Some(bytes) => stores.clone().with_read_buffer_bytes(bytes),
-                None => stores.clone(),
-            },
-            (None, backend) => {
-                let read_buffer = ctx.config::<ObjectStoreSettings>()?.read_buffer_bytes;
-                let stores = match backend {
-                    Backend::Local => ObjectStores::local(&ctx.config::<LocalSettings>()?.root)?,
-                    _ => connect_s3(&ctx)?,
-                };
-                stores.with_read_buffer_bytes(read_buffer)
-            }
+            (Some(stores), _) => stores.clone(),
+            (None, Backend::Local) => ObjectStores::local(&ctx.config::<LocalSettings>()?.root)?,
+            (None, _) => connect_s3(&ctx)?,
         };
-        ctx.provide(stores)?;
+        ctx.provide(stores.with_read_buffer_bytes(read_buffer))?;
         Ok(())
     }
 
@@ -170,7 +156,6 @@ impl Plugin for ObjectStorePlugin {
     }
 }
 
-const READ_BUFFER_ON_NEW: &str = "ObjectStorePlugin::read_buffer_bytes applies to stores(..) and memory(); ObjectStorePlugin::new() takes the read buffer from object_store.read_buffer_bytes";
 const S3_FEATURE: &str = "object_store: without object_store.local.* the plugin connects to S3, which needs the kxed-plugin-object-store `s3` feature (on by default)";
 
 #[cfg(feature = "s3")]

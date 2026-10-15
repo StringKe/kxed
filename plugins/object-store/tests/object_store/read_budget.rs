@@ -121,7 +121,7 @@ async fn a_large_download_is_admitted_only_with_budget_for_a_full_chunk() {
     running.shutdown().await.unwrap();
 }
 
-/// `read_buffer_bytes(..)` 与配置键同一范围：越界在预检与 start 给出同一条配置错误；`new()` 读配置键，再调用它同样是配置错误。
+/// `read_buffer_bytes(..)` 与配置键同一范围：三个构造器上越界都在预检与 start 给出同一条配置错误。
 #[tokio::test]
 async fn the_read_buffer_builder_fails_the_config_check_and_the_start_alike() {
     let directory = tempfile::tempdir().unwrap();
@@ -141,8 +141,8 @@ async fn the_read_buffer_builder_fails_the_config_check_and_the_start_alike() {
             "read_buffer_bytes must be between",
         ),
         (
-            || ObjectStorePlugin::new().read_buffer_bytes(2 * MIB as u64),
-            "object_store.read_buffer_bytes",
+            || ObjectStorePlugin::new().read_buffer_bytes(MIB as u64 - 1),
+            "read_buffer_bytes must be between",
         ),
     ];
     for (plugin, expected) in cases {
@@ -251,15 +251,14 @@ async fn an_out_of_range_read_buffer_fails_the_config_check_and_the_start_alike(
     }
 }
 
-/// 配置的额度落在 plugin 发布的句柄上：1 MiB 时一个 2 MiB 对象的下载占满额度，第二个在响应头之前得到 503。
-#[tokio::test]
-async fn the_configured_read_buffer_bounds_the_published_handle() {
+/// 用 `read_buffer` 字节的配置键启动 `plugin`，第一个 2 MiB 对象的下载还在进行时，第二个是否在响应头之前得到 `Busy`。
+async fn second_download_is_busy(plugin: ObjectStorePlugin, read_buffer: usize) -> bool {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("objects").display().to_string();
     let mut running = PluginHarness::new()
         .config_override("object_store.local.root", root)
-        .config_override("object_store.read_buffer_bytes", MIB as u64)
-        .plugin(ObjectStorePlugin::new())
+        .config_override("object_store.read_buffer_bytes", read_buffer as u64)
+        .plugin(plugin)
         .boot()
         .await
         .unwrap();
@@ -271,11 +270,38 @@ async fn the_configured_read_buffer_bounds_the_published_handle() {
         .download(&path, "report.bin", &request)
         .await
         .unwrap();
-    let refused = stores.download(&path, "report.bin", &request).await;
-    assert!(
-        matches!(refused, Err(ObjectStoreError::Busy)),
-        "{refused:?}"
-    );
-    drop(first);
+    let second = stores.download(&path, "report.bin", &request).await;
+    let busy = matches!(second, Err(ObjectStoreError::Busy));
+    drop((first, second));
     running.shutdown().await.unwrap();
+    busy
+}
+
+/// 三个构造器同一规则：额度缺省取配置键，1 MiB 时一个 2 MiB 对象的下载占满额度；代码里的 `read_buffer_bytes(..)` 覆盖配置键。
+#[tokio::test]
+async fn the_read_buffer_key_is_the_default_and_the_builder_overrides_it() {
+    assert!(
+        second_download_is_busy(ObjectStorePlugin::new(), MIB).await,
+        "new() reads the key"
+    );
+    assert!(
+        second_download_is_busy(ObjectStorePlugin::memory(), MIB).await,
+        "memory() reads the key"
+    );
+    assert!(
+        second_download_is_busy(
+            ObjectStorePlugin::new().read_buffer_bytes(MIB as u64),
+            64 * MIB
+        )
+        .await,
+        "the builder narrows the key on new()"
+    );
+    assert!(
+        !second_download_is_busy(
+            ObjectStorePlugin::memory().read_buffer_bytes(64 * MIB as u64),
+            MIB
+        )
+        .await,
+        "the builder widens the key on memory()"
+    );
 }

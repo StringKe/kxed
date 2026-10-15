@@ -384,6 +384,8 @@ Each entry of `submissions::<T>()` is a `Submission<T>` carrying the decoded inp
 
 `app.tasks()?` is the same method as `ctx.tasks()?` in a handler and returns this process's `TaskService`: trigger a schedule with `app.tasks()?.trigger_cron(schedule.id()).await?` and wait for the result with `app.app().lookup_task::<T>(id).await?.output().await?`. `app.drain_tasks().await` waits until the queued and running Tasks in the backlog have run, bounded by `EVENT_LIMIT`, without waiting for delayed submissions that are not yet due or for Cron; `app.perform(task).await` submits one Task and returns its outcome.
 
+The `TestClock` from `app.clock()` does not change when Tasks and Cron run: the Task store decides what is due by its own clock (`unixepoch` inside SQL on SQLite, the database server time on PostgreSQL and MySQL), so after moving the clock forward a delayed submission does not run early and Cron does not catch up an occurrence. To test a Cron such as a nightly cleanup, trigger it with `trigger_cron`; to test what a delayed Task does, run it directly with `app.perform(task)` and assert its time through `run_at` in `submissions::<T>()`, which is recorded in app time, so after freezing and moving forward one day, `.at(..)` computed from `ctx.now()` in a handler and `.after(..)` both count from the moved time.
+
 ## Reference
 
 - [SPEC's closed types and declarations](../../SPEC.md#71-封闭类型和声明): `#[task]` parameters and limits

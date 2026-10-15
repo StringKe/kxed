@@ -17,6 +17,8 @@
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
 mod config;
+#[cfg(feature = "autoreload")]
+mod fingerprint;
 mod plugin;
 mod render;
 

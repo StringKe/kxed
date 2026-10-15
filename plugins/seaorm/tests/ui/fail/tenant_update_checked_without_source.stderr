@@ -8,13 +8,15 @@ error[E0277]: `DatabaseConnection` is not a tenant source
    |
    = help: the trait `TenantSource` is not implemented for `DatabaseConnection`
    = note: entities with #[tenant] take the tenant before the connection: `Entity::find(&ctx)?`, `model.insert(&ctx, &*db)`; Task code passes its `TaskIdentity` or `&TenantId::trusted(..)?`
-   = help: the following other types implement trait `TenantSource`:
-             CurrentTenant
-             TenantId
-             kxed_core::request::context::RequestContext
-             kxed_core::request::identity::wire::TaskIdentity
-             kxed_core::transport::ws::Ws
-             kxed_core::transport::ws::channel::ChannelCtx
+   = note: tenant sources: `kxed::AppCtx`, `kxed::tenant::CurrentTenant`, `kxed::tenant::TenantId`, `kxed::net::Ws`, `kxed::net::ChannelCtx`, `kxed::identity::TaskIdentity` and `kxed::http::RequestContext`
+help: the following other types implement trait `TenantSource`
+  --> $WORKSPACE/crates/core/src/request/tenant/mod.rs
+   |
+   | impl TenantSource for TenantId {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `TenantId`
+...
+   | impl TenantSource for CurrentTenant {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `CurrentTenant`
 note: required by a bound in `ActiveModel::update_checked`
   --> tests/ui/fail/tenant_update_checked_without_source.rs:3:1
    |

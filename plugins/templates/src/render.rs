@@ -28,14 +28,19 @@ impl Templates {
         }
     }
 
-    /// 首次 `acquire_env` 才注册 watcher，所以在这里先建一次：start 返回时目录已在监听，`with_env` 已执行过一次。
+    /// 在这里先建一次，start 返回时 `with_env` 已执行过一次。指纹在建 `Environment` 之前取，
+    /// 之后的改动都会让下一次渲染前的复查返回 true；不注册文件事件，重建只由这次复查决定。
     #[cfg(feature = "autoreload")]
     pub(crate) fn reloading(
         dir: std::path::PathBuf,
         setup: Option<EnvSetup>,
     ) -> Result<Self, minijinja::Error> {
         let reloader = minijinja_autoreload::AutoReloader::new(move |notifier| {
-            notifier.watch_path(&dir, true);
+            let built = crate::fingerprint::of(&dir);
+            let watched = dir.clone();
+            notifier.set_callback(move || {
+                crate::fingerprint::of(&watched).is_some_and(|now| Some(now) != built)
+            });
             Ok(environment(&dir, setup.as_ref()))
         });
         drop(reloader.acquire_env()?);

@@ -37,14 +37,14 @@ let plugin = TemplatesPlugin::new().with_env(|env| {
 | `xml` | HTML | `application/xml; charset=utf-8` |
 | 其他（`txt`、`json` 等） | 不转义 | `text/plain; charset=utf-8` |
 
-`with_env` 注册过滤器、函数与全局变量。转义回调在 `with_env` 之后设置，`set_auto_escape_callback` 在这里不生效，否则转义会和响应类型不一致；模板里仍可用 `{% autoescape %}` 块或 `|safe` 显式改变转义。`templates.autoreload` 开启时，start 先建一次 `Environment` 并开始监听模板目录，之后每次重建都会再调用一次 `with_env`；macOS 上文件变化经 FSEvents 送达，主机负载高时可能延迟，见 [KNOWN-ISSUES](../../docs/KNOWN-ISSUES.md#templates-autoreload-macos)。
+`with_env` 注册过滤器、函数与全局变量。转义回调在 `with_env` 之后设置，`set_auto_escape_callback` 在这里不生效，否则转义会和响应类型不一致；模板里仍可用 `{% autoescape %}` 块或 `|safe` 显式改变转义。`templates.autoreload` 开启时，start 先建一次 `Environment`，之后每次渲染前读一遍模板目录，按全部文件的路径与内容判断有没有变化，有变化就重建，每次重建都会再调用一次 `with_env`。保存后的下一次渲染就能看到改动，不依赖文件系统事件；代价是每次渲染都读整个目录，所以只用于开发。
 
 ## Config
 
 | key | default | contract |
 | --- | --- | --- |
 | `templates.dir` | `templates` | 非空路径，相对路径按进程工作目录解析；目录不存在时预检与 start 都失败（`TemplatesPlugin::check_type_config`）；多进程间必须一致 |
-| `templates.autoreload` | `false` | `true` 时每次渲染前检查目录变化并重建 `Environment`；未启用 `autoreload` feature 时预检与 start 都失败 |
+| `templates.autoreload` | `false` | `true` 时每次渲染前按目录内容检查变化并重建 `Environment`；未启用 `autoreload` feature 时预检与 start 都失败 |
 
 环境变量按 `KXED__TEMPLATES__DIR` 这样的双下划线分层。
 

@@ -66,7 +66,8 @@ impl Debug for TenantId {
 #[diagnostic::on_unimplemented(
     message = "`{Self}` is not a tenant source",
     label = "pass the tenant first, e.g. `&ctx`",
-    note = "entities with #[tenant] take the tenant before the connection: `Entity::find(&ctx)?`, `model.insert(&ctx, &*db)`; Task code passes its `TaskIdentity` or `&TenantId::trusted(..)?`"
+    note = "entities with #[tenant] take the tenant before the connection: `Entity::find(&ctx)?`, `model.insert(&ctx, &*db)`; Task code passes its `TaskIdentity` or `&TenantId::trusted(..)?`",
+    note = "tenant sources: `kxed::AppCtx`, `kxed::tenant::CurrentTenant`, `kxed::tenant::TenantId`, `kxed::net::Ws`, `kxed::net::ChannelCtx`, `kxed::identity::TaskIdentity` and `kxed::http::RequestContext`"
 )]
 pub trait TenantSource {
     /// 没有身份 401 `unauthorized`，认证存储不可用 503，身份不属于任何租户 403 `tenant_required`。
@@ -85,6 +86,8 @@ impl TenantSource for CurrentTenant {
     }
 }
 
+// 这里与下面 Ws、ChannelCtx、TaskIdentity 的 impl 不进编译器的候选列表：列表按定义处的内部模块路径打印，公开路径写在 trait 的第二条 note 里。
+#[diagnostic::do_not_recommend]
 impl TenantSource for RequestContext {
     fn tenant_id(&self) -> Result<TenantId, AppErr> {
         resolve(self.identity(), self.identity_unavailable())
@@ -99,12 +102,14 @@ impl TenantSource for AppCtx {
 }
 
 /// 取升级时认证出的身份（与 `Ws::identity` 相同）的租户，不复查登出与撤销。
+#[diagnostic::do_not_recommend]
 impl TenantSource for Ws {
     fn tenant_id(&self) -> Result<TenantId, AppErr> {
         resolve(self.identity(), self.identity_unavailable())
     }
 }
 
+#[diagnostic::do_not_recommend]
 impl TenantSource for ChannelCtx {
     fn tenant_id(&self) -> Result<TenantId, AppErr> {
         AsRef::<AppCtx>::as_ref(self).tenant_id()
@@ -112,6 +117,7 @@ impl TenantSource for ChannelCtx {
 }
 
 /// Task payload 里发起方身份的租户：身份不属于任何租户时 403 `tenant_required`。
+#[diagnostic::do_not_recommend]
 impl TenantSource for TaskIdentity {
     fn tenant_id(&self) -> Result<TenantId, AppErr> {
         TenantId::from_identity(self).ok_or_else(tenant_required)

@@ -133,7 +133,7 @@ plugin 配置错误按能否脱离实例判定分三处：
 - `AuthPlugin::with_sessions` 要求 session cookie 为 HTTP-only 且 `path=/`，并要求开 session 的 guard 有 `AuthStore`。
 - `CachePlugin` 选中 Redis 时要求设 `cache.time_to_live` 或 `cache.time_to_idle`。
 - `search.sync.enabled = true` 要求 `SearchPlugin::with_sync`。
-- `ObjectStorePlugin::new()` 写了 `object_store.local` 时读取它，`root` 为空或与 `object_store.s3` 同时配置时失败；否则读取 `object_store.s3`，`bucket` 整段没配也失败；两种后端都读取 `object_store`，`read_buffer_bytes` 越界时失败；`stores` 不读这三个 section，额度用 `.read_buffer_bytes(bytes)` 设置，越界或用在 `new()` 上时同样失败。
+- `ObjectStorePlugin::new()` 写了 `object_store.local` 时读取它，`root` 为空或与 `object_store.s3` 同时配置时失败；否则读取 `object_store.s3`，`bucket` 整段没配也失败；`stores` 与 `memory` 不读 `object_store.s3` 与 `object_store.local`；三个构造器都读取 `object_store`，`read_buffer_bytes` 越界或这一层有拼错的键时失败，代码里的 `.read_buffer_bytes(bytes)` 覆盖它，越界时同样失败。
 - `LivecellPlugin::object_store_uploads()` 读取 `livecell.uploads` 与 `app`：`token_key_base64` 与 `app.key` 都没配，或显式密钥不合格时失败。
 - `FlyAccountPlugin` 挂载的账户路由由它在 build 期按精确路径逐条登记为匿名路径（前缀下与账户路由之下应用自己的路由不在其中）；`auth.required_paths` 含某个账户路由，或注册了 `AuthorizationPlugin` 却没把全部账户路由写进 `authorization.public_paths` 时报错，报错列出缺的路径。
 - `LivecellPlugin` 先执行上面的类型级判定，再校验 endpoint、CSP、i18n 标签写法与 `default_locale` 归属、`livecell.i18n.supported` 的每种语言都在 `LivecellPlugin::catalog` 交入的目录里（与 build 装目录共用 `kxed_livecell::i18n::check_setup`）、转发限额，并要求 `server.http.max_body_bytes` 与已注册 SecurityPlugin 的 `security.body_limit_bytes` 不小于实例的 `max_upload_bytes`。核心上限由 host 经 `ProcessLocalProbe::http_body_limit` 交给 plugin，预检与 build 读到同一个值。
@@ -489,7 +489,7 @@ ConfigLoader::with_default
 | `object_store.s3.allow_http`、`virtual_hosted_style` | `KXED__OBJECT_STORE__S3__ALLOW_HTTP`、`..__VIRTUAL_HOSTED_STYLE` | 都是 `false` |
 | `object_store.s3.timeout` | `KXED__OBJECT_STORE__S3__TIMEOUT` | `10s`，范围 `1s`..=`300s`；单次存储请求上限，含客户端重试 |
 | `object_store.local.root` | `KXED__OBJECT_STORE__LOCAL__ROOT` | 空；写了这一段，`ObjectStorePlugin::new()` 改用这个本机目录、不读 `object_store.s3`，目录不存在时 start 创建；为空或与 `object_store.s3` 同时配置时预检与启动都失败；进程内数据面 `object_store`，集群里要列进 `fabric.allow_process_local` |
-| `object_store.read_buffer_bytes` | `KXED__OBJECT_STORE__READ_BUFFER_BYTES` | `268435456`（256MiB），范围 `1048576`（1MiB）..=`4294967296`（4GiB），越界时预检与启动都失败；`ObjectStorePlugin::new()` 发布的句柄上读进内存、还没被取走的段合计上限，local 与 s3 两种后端都用它，`stores(..)` 不读，改用同一范围的 `ObjectStorePlugin::read_buffer_bytes`；额度不够一个完整段时 `download` 与 `inline` 在发响应头之前返回 503 `object_store_busy`；N>1 时按进程计 |
+| `object_store.read_buffer_bytes` | `KXED__OBJECT_STORE__READ_BUFFER_BYTES` | `268435456`（256MiB），范围 `1048576`（1MiB）..=`4294967296`（4GiB），越界时预检与启动都失败；`ObjectStorePlugin` 发布的句柄上读进内存、还没被取走的段合计上限，`new()`、`stores(..)` 与 `memory()` 都用它，代码里同一范围的 `ObjectStorePlugin::read_buffer_bytes` 覆盖它；额度不够一个完整段时 `download` 与 `inline` 在发响应头之前返回 503 `object_store_busy`；N>1 时按进程计 |
 | `http_client.timeout` | `KXED__HTTP_CLIENT__TIMEOUT` | `10s`，范围 `10ms`..=`300s`；一次尝试从建连到读完回包的上限，`.timeout(..)` 按调用覆盖；再与 `AppCtx::deadline()`（HTTP 请求的 `server.http.handler_timeout`、Task 的期限）的剩余时间取较短者；需要 facade feature `http-client` |
 | `http_client.connect_timeout` | `KXED__HTTP_CLIENT__CONNECT_TIMEOUT` | `3s`，范围 `10ms` 到 `timeout`；建连（含 DNS 与 TLS 握手）的上限 |
 | `http_client.user_agent` | `KXED__HTTP_CLIENT__USER_AGENT` | 缺省为 `kxed/` 后接 crate 版本；必须是非空的合法 header 文本，否则预检与启动都失败 |

@@ -77,7 +77,7 @@ app.clock().travel(Duration::from_secs(8 * 86_400));
 user.get("/me").await.assert_status(401);
 ```
 
-按应用时间判断的有：签名 token 与签名 URL 的过期，认证记录与身份的过期（HTTP、长连接、SSE、Livecell 连接），进程内限流（handler 的 `RateLimiter` 与分档限流），Task 提交的 `.at(..)` 与 `.deadline(..)` 换算，以及 `Submission::run_at`。下列仍按各自的时钟：Task 存储判断到期与 Cron 产生 occurrence（存储服务端时钟，延迟提交不会因前移而提前执行，Cron 用 `tasks()?.trigger_cron(..)` 立即触发）、Redis 限流（Redis 服务器时间）、全局限流（tower_governor）、JWT 的 `exp`（jsonwebtoken）、`SessionPlugin` 的会话过期与 tokio 定时器。
+按应用时间判断的有：签名 token 与签名 URL 的过期，认证记录与身份的过期（HTTP、长连接、SSE、Livecell 连接），进程内限流（handler 的 `RateLimiter` 与分档限流），Task 提交的 `.at(..)` 与 `.deadline(..)` 换算，以及 `Submission::run_at`。下列仍按各自的时钟：Task 存储判断到期与 Cron 产生 occurrence（存储服务端时钟，SQLite 也在 SQL 里取时间，延迟提交不会因前移而提前执行，Cron 不会补出 occurrence；Cron 用 `tasks()?.trigger_cron(..)` 立即触发，延迟 Task 的逻辑用 `perform(task)` 直接执行，执行时刻断言 `Submission::run_at`）、Redis 限流（Redis 服务器时间）、全局限流（tower_governor）、JWT 的 `exp`（jsonwebtoken）、`SessionPlugin` 的会话过期与 tokio 定时器。
 
 时钟是进程级的。`TestApp` 停机时回到系统时钟；`PluginHarness` 测试用 `TestClock::new()` 自己持有一个，丢弃时回到系统时钟。同一进程同一时刻只用一个 `TestClock`。
 
