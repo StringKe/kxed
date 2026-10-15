@@ -10,6 +10,7 @@
 
 | 日期 | 代码身份 | 覆盖范围 |
 | --- | --- | --- |
+| [2026-10-16 本机 0d1a59b2 verify-all](2026-10-16-0d1a59b2-verify-all-readme-consumer.md) | `0d1a59b2` | verify-all 局部运行（只含 readme-consumer，其余阶段 SKIP，不是完整 verify-all）：PASS 1，FAIL 0，UNKNOWN 0，SKIP 8 |
 | [2026-10-16 本机命名统一第 a 批 204252d4 集成后完整 gate、release 定向步骤与真实库轮次](2026-10-16-204252d4-naming-a.md) | `204252d4`，工作区干净；含 g1-layout、g2-tests 两组 | `cargo xtask gate` 全部步骤逐步运行 PASS，test 步没有 LEAK；release 的 deploy-static、license、package、rustdoc、deploy-template PASS；`db-outage pg` PASS；`--affected 92b8da27c` 选出的 25 个轮次在各自登记的全部后端上运行，mysql 的 `event-durable` 因 MySQL 死锁 FAIL（本批之前就有），其余 PASS，mysql 的 `task-sql-blackhole` 报 1 个 LEAK；readme-consumer 因 HEAD 未推送 UNKNOWN；upgrade-mix、release 其余步骤、verify-all、reliability 未运行，UNKNOWN |
 | [2026-10-15 本机 c18536d5 verify-all](2026-10-15-c18536d5-verify-all-readme-consumer.md) | `c18536d5` | verify-all 局部运行（只含 readme-consumer，其余阶段 SKIP，不是完整 verify-all）：PASS 1，FAIL 0，UNKNOWN 0，SKIP 8 |
 | [2026-10-15 本机第 63 轮 807d8616 集成后完整 gate、release 定向步骤与真实库轮次](2026-10-15-807d8616-r63.md) | `807d8616`，工作区干净；含 AA1、AA2 两组 | `cargo xtask gate` 全部步骤逐步运行 PASS，新增的 `clippy-backends` 17 个组合 PASS；test 步与 pg 的 `task-sql` 各报 4 个 LEAK，单独运行为 0，并发复跑时用 `lsof` 采到持有者；release 的 deploy-static、license、package、rustdoc PASS；readme-consumer 因 HEAD 未推送 UNKNOWN；`--affected 99157aef0` 选出的 25 个轮次按第一个后端 PASS；mysql、tidb、valkey 上的轮次、upgrade-mix、release 其余步骤、verify-all、reliability 未运行，UNKNOWN |
