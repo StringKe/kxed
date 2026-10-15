@@ -11,7 +11,7 @@ async fn a_full_result_retention_rejects_immediately_and_counts_its_own_reason()
     let mut settings = TaskSettings::default();
     settings.result_items = 1;
     settings.result_ttl = Duration::from_secs(3_600);
-    settings.admission_deadline = UNTESTED_LEASE;
+    settings.admission_timeout = UNTESTED_LEASE;
     let service = TaskService::new(settings).unwrap();
     service.register_normal::<EchoTask>().unwrap();
     let retained = service

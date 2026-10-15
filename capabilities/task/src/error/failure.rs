@@ -12,7 +12,7 @@ impl<E> TaskFailure<E> {
             Self::ChildFailed { .. } => "task_child_failed",
             Self::Children { .. } => "task_children_failed",
             Self::Reduce(_) => "task_reduce_failed",
-            Self::Panic => "task_panicked",
+            Self::Panic => "task_panic",
             Self::Codec => "task_codec",
             Self::ResultTooLarge { .. } => "task_result_too_large",
             Self::AttemptTimeout { .. } => "task_attempt_timeout",
@@ -167,7 +167,7 @@ mod tests {
         assert_eq!(panicked.class(), FailureClass::Indeterminate);
         assert!(panicked.may_have_executed());
         let app = AppErr::from(panicked);
-        assert_eq!(app.code(), Some("task_panicked"));
+        assert_eq!(app.code(), Some("task_panic"));
         assert!(app.may_have_executed() && CallFailure::class(&app) == FailureClass::Indeterminate);
         let codec: TaskFailure<AppErr> = TaskFailure::Codec;
         assert_eq!(codec.class(), FailureClass::Settled);

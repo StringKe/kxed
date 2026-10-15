@@ -5,7 +5,7 @@ use super::http::{self, Outcome};
 use super::ledger::Ledger;
 use super::phases::{self, ROOM};
 use super::probe;
-use super::process::{lease_ttl, signal, Node};
+use super::process::{lease_duration, signal, Node};
 use std::time::{Duration, Instant};
 
 /// 冷 key：从未被激活过，用来证明 degraded 下的冷激活同样被拒，而不是只有
@@ -54,14 +54,14 @@ pub(super) async fn contraction(nodes: &[Node], ledger: &mut Ledger) -> Result<(
         alive,
         probe::LEASE_TEARDOWN,
         base[0] + 1.0,
-        lease_ttl() + Duration::from_secs(10),
+        lease_duration() + Duration::from_secs(10),
     )
     .await?;
     probe::wait_at_least(
         alive,
         probe::RELOCATED,
         base[1] + 1.0,
-        lease_ttl() + Duration::from_secs(10),
+        lease_duration() + Duration::from_secs(10),
     )
     .await?;
     readiness(alive, frozen_at).await?;

@@ -121,7 +121,7 @@ impl TaskService {
         if !self.inner.settings.scheduling_enabled {
             return Ok(());
         }
-        let deadline = self.inner.settings.control_deadline();
+        let deadline = self.inner.settings.control_timeout();
         let unavailable = |_| CronControlError::Storage(TaskStoreError::Unavailable);
         for task_type in self.inner.registry.stored_declarations(None) {
             let mut after = None;

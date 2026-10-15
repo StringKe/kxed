@@ -71,7 +71,7 @@ impl<'a> Schedule<'a> {
 
     /// 下一次退避会越过 deadline 时同样放弃：绝不为了重试而让调用超时。
     pub(super) fn next(&mut self) -> Option<Duration> {
-        if self.attempt >= self.settings.attempts {
+        if self.attempt >= self.settings.max_attempts {
             return None;
         }
         let backoff = backoff(&self.settings, self.attempt, self.entropy.get());
@@ -136,7 +136,7 @@ mod tests {
 
     fn retry() -> ResidentCallRetry {
         ResidentCallRetry {
-            attempts: 4,
+            max_attempts: 4,
             initial_backoff: Duration::from_millis(50),
             max_backoff: Duration::from_millis(400),
         }
@@ -169,7 +169,7 @@ mod tests {
             MAX_RESIDENT_CALL_MAX_BACKOFF,
         };
         let settings = ResidentCallRetry {
-            attempts: MAX_RESIDENT_CALL_ATTEMPTS,
+            max_attempts: MAX_RESIDENT_CALL_ATTEMPTS,
             initial_backoff: MAX_RESIDENT_CALL_INITIAL_BACKOFF,
             max_backoff: MAX_RESIDENT_CALL_MAX_BACKOFF,
         };

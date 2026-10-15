@@ -35,12 +35,12 @@ pub async fn batch_progress_counts_children_by_outcome(store: Store, other: Stor
         cancelled: 0,
     };
     assert_eq!(progress, expected);
-    assert_eq!((progress.pending(), progress.finished()), (1, false));
+    assert_eq!((progress.pending(), progress.is_finished()), (1, false));
     let last = store.claim(child_claim(1)).await.unwrap();
     settle(&store, &last[0], TaskStatus::Cancelled).await;
     let done = other.batch_progress(root.id).await.unwrap().unwrap();
     assert_eq!(done.cancelled, 1);
-    assert!(done.finished() && done.percent() == 100);
+    assert!(done.is_finished() && done.percent() == 100);
     let plain = admission();
     store.admit(plain.clone()).await.unwrap();
     assert_eq!(other.batch_progress(plain.id).await.unwrap(), None);

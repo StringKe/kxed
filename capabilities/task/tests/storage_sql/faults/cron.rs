@@ -31,7 +31,7 @@ async fn unknown_registration_reply_is_queryable_and_repeated_registration_is_id
     let CronScheduleError::Storage(TaskStoreError::CronCommitUnknown(id)) = error else {
         panic!("{error:?}");
     };
-    let queried = host.service.lookup_schedule::<Probe>(id).await.unwrap();
+    let queried = host.service.lookup_cron::<Probe>(id).await.unwrap();
     let repeated = host
         .service
         .schedule_cron(
@@ -76,7 +76,7 @@ async fn a_transient_cron_scan_failure_retries_before_the_next_idle_poll() {
     let poll = Duration::from_secs(3);
     config.storage_lease_duration = Duration::from_secs(30);
     config.storage_poll_interval = Some(poll);
-    let retry_backoff = config.control_deadline();
+    let retry_backoff = config.control_timeout();
     let host = Host::with_settings(store.clone(), 1, config).await;
     let schedule = host
         .service
@@ -89,7 +89,7 @@ async fn a_transient_cron_scan_failure_retries_before_the_next_idle_poll() {
         )
         .await
         .unwrap();
-    // 失败后的重扫间隔是 `control_deadline` 与轮询间隔取小（400ms 对 3s），从失败那一刻量起，不含库的耗时。
+    // 失败后的重扫间隔是 `control_timeout` 与轮询间隔取小（400ms 对 3s），从失败那一刻量起，不含库的耗时。
     store.fail_cron_scans.store(1, Ordering::Release);
     wait_occurrences(&schedule, 1).await;
     assert_eq!(store.fail_cron_scans.load(Ordering::Acquire), 0);
@@ -210,7 +210,7 @@ async fn lost_occurrence_commit_reply_does_not_repeat_work_after_restart() {
     let recovered = Host::new(Arc::new(fixture.reconnect().await), 2).await;
     let queried = recovered
         .service
-        .lookup_schedule::<Probe>(schedule.id())
+        .lookup_cron::<Probe>(schedule.id())
         .await
         .unwrap();
     let record = fixture.store.get_cron(queried.id()).await.unwrap().unwrap();

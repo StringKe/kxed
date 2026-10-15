@@ -86,8 +86,8 @@ async fn worker_entry() {
         return;
     }
     let mut settings = settings();
-    settings.running_concurrency = 2;
-    settings.graph_per_root_in_flight = 2;
+    settings.concurrency = 2;
+    settings.map_per_root_in_flight = 2;
     manager
         .register(TaskPlugin::new(settings).with_storage(Arc::new(store)))
         .unwrap();

@@ -82,7 +82,7 @@ impl RemoteLease {
 
     pub(crate) async fn guard<F: Future>(&self, future: F) -> Guarded<F::Output> {
         let initial = match self
-            .observe(Instant::now() + self.shared.settings.control_deadline())
+            .observe(Instant::now() + self.shared.settings.control_timeout())
             .await
         {
             Observed::Valid(initial) => initial,
@@ -104,7 +104,7 @@ impl RemoteLease {
                 if Instant::now() >= deadline {
                     break;
                 }
-                let limit = deadline.min(Instant::now() + self.shared.settings.control_deadline());
+                let limit = deadline.min(Instant::now() + self.shared.settings.control_timeout());
                 // 读不到存储时保留上次确认的期限继续跑，到期自然停止；只有确认租约已失才立即停。
                 let next = match self.observe(limit).await {
                     Observed::Valid(next) => next,

@@ -111,7 +111,7 @@ impl GraphRoot {
             let root_lease = self.root_pool.acquire_raw(graph_bytes).await?;
             Ok::<_, TaskSubmitError>((payload_lease, result_lease, graph_lease, root_lease))
         };
-        let admission = crate::runtime::deadline_after(shared.settings.admission_deadline);
+        let admission = crate::runtime::deadline_after(shared.settings.admission_timeout);
         let deadline = self.deadline.map_or(admission, |root| root.min(admission));
         let root_deadline = self.deadline.is_some_and(|root| root <= admission);
         let deadline_error = || {
@@ -308,7 +308,7 @@ impl GraphRoot {
 }
 
 fn encode_child<C: NormalTask>(shared: &RuntimeShared, child: &C) -> Result<Bytes, MapEmitError> {
-    let payload_limit = C::MAX_ENCODED_INPUT_BYTES.min(shared.settings.graph_child_payload_bytes);
+    let payload_limit = C::MAX_ENCODED_INPUT_BYTES.min(shared.settings.map_child_payload_bytes);
     let payload =
         std::panic::catch_unwind(AssertUnwindSafe(|| encode_payload(child, payload_limit)))
             .map_err(|_| MapEmitError::Serialization)?

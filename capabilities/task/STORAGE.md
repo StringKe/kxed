@@ -4,9 +4,9 @@
 
 自定义实现使用与内置后端相同的公开构件：`CronScheduleId::from_bytes` 与 `CronOccurrenceId::new` 还原存储的 id，请求类型的 `validate` 校验输入，`storage::lease_millis`（`claim`、`renew`，1ms..=24h）与 `storage::retention_millis`（`finish`、`cancel`、Cron 保留期，至少 1ms）换算时长，越界返回 `InvalidRecord`。框架不对外发布一致性测试套件；SQLite、PostgreSQL、MySQL 与 Redis 后端共用 `tests/storage_sql/store_contract/` 中的接纳、检查点、无法解释计数、保留期、结算时接纳后继、Cron 与 Graph 合同用例，它们是自定义实现的行为参照。自定义实现还要提供 `hold_unexplained`（在有效租约下递增并返回计数，租约失效返回 `None`）、`clock`（存储时钟，unix 毫秒）与 `DeadLetterStore`（见[死信](#死信)），并按[优先级与队列](#优先级与队列)的顺序返回领取结果；死信与优先级的合同用例同样在 `store_contract/` 中，死信按页重放的一轮边界（满页、坏记录、存储时钟落后应用主机）在 `tests/storage_sql/dead_letter_round/` 中，SQL 与 Redis 后端共用。
 
-逻辑过期与物理删除分开。`inspect` 返回三种结论：`Inspection::Found`、`Inspection::Expired { expired_at_unix_millis }`（终态记录已过 `expires`、尚未删除）和 `Inspection::Absent`（从未存在或已被回收）；`get` 只对可见记录返回 `Some`。`prune(limit, grace)` 只删除 `expires + grace` 已到的终态记录，持久 runtime 传入 `result_ttl`，所以终态记录在过期后仍以 `Expired` 读出一个 `result_ttl`，物理留存最长约为 2×`result_ttl`。服务层把 `Expired` 报成 `TaskLookupError::Expired`、`TaskStatusError::Expired` 与 `ResultReadError::ResultExpired`，HTTP 映射为 410 `task_result_expired`，结果读取计入 `kxed_task_result_read_total{outcome="expired"}`；已过期记录没有可比对的快照，`lookup` 不做类型校验。取消遇到已过期记录返回 `TaskControlError::NotFound`。404 `task_not_found` 只表示记录不存在或类型不符，宽限期内出现的 404 因此说明记录从未写入或存储丢失了它。
+逻辑过期与物理删除分开。`inspect` 返回三种结论：`Inspection::Found`、`Inspection::Expired { expired_at_unix_millis }`（终态记录已过 `expires`、尚未删除）和 `Inspection::Absent`（从未存在或已被回收）；`get` 只对可见记录返回 `Some`。`prune(limit, grace)` 只删除 `expires + grace` 已到的终态记录，持久 runtime 传入 `result_ttl`，所以终态记录在过期后仍以 `Expired` 读出一个 `result_ttl`，物理留存最长约为 2×`result_ttl`。服务层把 `Expired` 报成 `TaskLookupError::Expired`、`TaskStatusError::Expired` 与 `ResultReadError::ResultExpired`，HTTP 映射为 410 `task_result_expired`，结果读取计入 `kxed_task_result_read_total{outcome="expired"}`；已过期记录没有可比对的快照，`lookup_task` 不做类型校验。取消遇到已过期记录返回 `TaskControlError::NotFound`。404 `task_not_found` 只表示记录不存在或类型不符，宽限期内出现的 404 因此说明记录从未写入或存储丢失了它。
 
-facade 的默认 assembly 为 `Normal`、`Map`、`MapReduce` 安装持久执行。`submit`（含 `.at`、`.after` 与 `.within` builder）、`lookup` 和 `TaskHandle` 使用相同 API。具备 execution 资格的进程按本机并发容量自动领取 Normal 任务；具备 scheduling 资格的进程扫描 Cron 和领取图根。共享相同数据库与 namespace 的新进程自动参与执行。
+facade 的默认 assembly 为 `Normal`、`Map`、`MapReduce` 安装持久执行。`submit`（含 `.at`、`.after` 与 `.within` builder）、`lookup_task` 和 `TaskHandle` 使用相同 API。具备 execution 资格的进程按本机并发容量自动领取 Normal 任务；具备 scheduling 资格的进程扫描 Cron 和领取图根。共享相同数据库与 namespace 的新进程自动参与执行。
 
 `TaskService::new` 和未安装存储的独立 `TaskPlugin` 提供显式内存执行。持久模式支持三种 Task mode 的 Now、At、After、Cron、查询和取消，Normal handler 与图内 Normal child 使用同一重试执行路径。一次性任务支持 linked `CancellationToken`；Cron 计划不绑定进程内 token，通过 `CronHandle::cancel` 取消计划。
 
@@ -19,7 +19,7 @@ facade 的默认 assembly 为 `Normal`、`Map`、`MapReduce` 安装持久执行�
 | `tasks.storage.url` | `KXED__TASKS__STORAGE__URL` | 没写时，开了 `seaorm-*` feature 且 `database.url` 指向 SQL 库（内存 SQLite 除外）就用业务库，否则是 `sqlite://kxed-tasks.sqlite?mode=rwc`；最多 8192 字节，必须对应已编译驱动 |
 | `tasks.storage.namespace` | `KXED__TASKS__STORAGE__NAMESPACE` | `kxed`，1..=128 个 ASCII 字母、数字或 `._-` |
 | `tasks.storage.max_connections` | `KXED__TASKS__STORAGE__MAX_CONNECTIONS` | `4`，范围 1..=256 |
-| `tasks.storage.startup_timeout` | `KXED__TASKS__STORAGE__STARTUP_TIMEOUT` | `10s`，大于 0 且不超过 300s，覆盖连接、schema 和健康检查；PostgreSQL 已有大表补建索引超过它时启动返回 `Unavailable`，补建会话关掉了客户端断开检查，服务端仍把索引建完，后续启动不从头重建（见[连接与 schema](#连接与-schema)）；注入存储在 start 时的健康检查、启动时的声明名字普查（`name_census`）与运行期 `TaskService::backlog()` 的整次普查同样使用这个预算（`TaskSettings::storage_startup_deadline`），`backlog()` 超过它返回 `TaskControlError::Timeout` |
+| `tasks.storage.startup_timeout` | `KXED__TASKS__STORAGE__STARTUP_TIMEOUT` | `10s`，大于 0 且不超过 300s，覆盖连接、schema 和健康检查；PostgreSQL 已有大表补建索引超过它时启动返回 `Unavailable`，补建会话关掉了客户端断开检查，服务端仍把索引建完，后续启动不从头重建（见[连接与 schema](#连接与-schema)）；注入存储在 start 时的健康检查、启动时的声明名字普查（`name_census`）与运行期 `TaskService::backlog()` 的整次普查同样使用这个预算（`TaskSettings::storage_startup_timeout`），`backlog()` 超过它返回 `TaskControlError::Timeout` |
 | `tasks.storage.connect_timeout` | `KXED__TASKS__STORAGE__CONNECT_TIMEOUT` | `5s`，大于 0 且不超过 300s，用于连接与池获取 |
 
 facade 始终编译 SQLite 驱动。feature `task-postgres` 和 `task-mysql` 分别追加 PostgreSQL 和 MySQL 驱动；`seaorm-postgres`、`seaorm-mysql` 同时启用对应的 Task 驱动。Redis 和 Valkey 使用 facade feature `task-redis`，独立 `kxed-task` 使用 `storage-redis`；TLS 追加 `task-redis-rustls` 或 `storage-redis-rustls`。独立 SQL assembly 使用 `storage-sqlite`、`storage-postgres` 或 `storage-mysql`。URL 的 scheme 受支持而对应 feature 没有打开时返回 `TaskStoreError::FeatureDisabled`，错误文本同时写出 `kxed-task` feature 与 facade feature 名；不认识的 scheme 返回 `UnsupportedBackend`。无效配置、未编译驱动、连接失败或 schema 不兼容会阻止启动，不回退到内存队列，错误不回显 URL。应用没有任何 Task 声明时，默认 assembly 不打开 Task 存储，也不要求配置它。
@@ -55,7 +55,7 @@ TaskPlugin 在 start 检查存储健康，在整个 Plugin 图激活后才领取
 | 存储来源 | 启动健康检查 | 超出预算 |
 | --- | --- | --- |
 | TaskPlugin 自建的 SQL 连接 | 已在 `connect` 内按 `startup_timeout` 完成，start 不再重复 | 按存储不可用拒绝启动 |
-| 注入的存储（`TaskPlugin::with_storage`、`TaskService::with_storage`） | 在 `TaskSettings::storage_startup_deadline` 内检查，facade 取 `tasks.storage.startup_timeout`，不套用单次控制操作的 `control_deadline` | 按存储不可用拒绝启动 |
+| 注入的存储（`TaskPlugin::with_storage`、`TaskService::with_storage`） | 在 `TaskSettings::storage_startup_timeout` 内检查，facade 取 `tasks.storage.startup_timeout`，不套用单次控制操作的 `control_timeout` | 按存储不可用拒绝启动 |
 
 readiness 失败不会提前执行数据库里的业务，回滚会关闭自建连接。健康检查只在启动时执行一次。
 
@@ -81,7 +81,7 @@ Task 存储故障不摘 readiness 是有意的取舍：提交按请求返回可�
 
 默认 assembly 在 custom plugin 的业务 service 停止前完成 Task drain、取消和 join；drain 超时会报告错误，仍执行清理。shutdown 保留未提交终态的任务，完成本机执行清理后才关闭自建连接。
 
-停机先等本机 handler 停下，再写回或释放记录，这段等待以 `control_deadline` 为界。超时记带 `task_id` 的 warn 后照常写回或释放，下一个 owner 的 attempt 可能与仍在运行的 handler 重叠。handler 已返回而终态尚未提交的任务在 `control_deadline` 内先提交终态。
+停机先等本机 handler 停下，再写回或释放记录，这段等待以 `control_timeout` 为界。超时记带 `task_id` 的 warn 后照常写回或释放，下一个 owner 的 attempt 可能与仍在运行的 handler 重叠。handler 已返回而终态尚未提交的任务在 `control_timeout` 内先提交终态。
 
 公开句柄只返回数据库确认的状态和结果。接纳确认丢失返回 `TaskSubmitError::Storage(CommitUnknown(id))`，调用方可按 id 查询；有幂等键时也可重提同一个请求。存储调用失败进入各控制 API 的 `Storage` 错误，不把未知状态表示为 `NotFound`、成功或业务失败。
 
@@ -90,18 +90,18 @@ Task 存储故障不摘 readiness 是有意的取舍：提交按请求返回可�
 | 条件 | 行为 |
 | --- | --- |
 | 关闭服务打断正在执行的 attempt | 停止本次执行，attempt 写回未开始并回到 `Queued`；未提交终态的记录保留给后续进程恢复，不因停机写成业务取消 |
-| handler 或 reducer 已经给出结果、终态提交正在重试 | 先在 `control_deadline` 内再提交一次终态；仍未确认时不写回未开始，记录保留已开始标记后 release，下一个 owner 按接管执行并把 attempt 加一 |
+| handler 或 reducer 已经给出结果、终态提交正在重试 | 先在 `control_timeout` 内再提交一次终态；仍未确认时不写回未开始，记录保留已开始标记后 release，下一个 owner 按接管执行并把 attempt 加一 |
 | 本机持有的其他租约（包括重试等待中的任务和等待 child 的 root） | 停机时都 release，其他进程不必等租约到期 |
-| shutdown 等 dispatcher 超时而中止它 | 被丢弃的执行持有的租约仍在 shutdown 返回前 release，每次受 `control_deadline` 约束，之后才关闭自建连接 |
+| shutdown 等 dispatcher 超时而中止它 | 被丢弃的执行持有的租约仍在 shutdown 返回前 release，每次受 `control_timeout` 约束，之后才关闭自建连接 |
 | 重试等待任务的下一次 attempt 晚于 drain 窗口 | drain 开始时就 release，保留已写入的重试检查点 |
 | drain 开始后 | 本机不再领取 child；drain 前发出、之后才返回的领取也整批 release，不在 drain 中启动 handler、mapper 或 reducer |
 | 等待 child 的 Map/MapReduce root，以及因图内存不足等待放回的 root | drain 开始后随即 release，由其他进程或重启后的本机继续协调，不把 drain 等到超时 |
 
-drain 超时后 TaskPlugin 仍为这次 release 预留 `control_deadline` 加一个 `storage_poll_interval`（`TaskService::shutdown_reserve`），并为其后的 plugin 留出四分之一总窗口（至少 1s）。两份各不超过剩余关闭预算的一半，drain 窗口扣除其中较大的一份，始终保有另一半窗口。drain 超时后的清理至少得到 release 预留；留给后续 plugin 的一份至少保住一半，release 预留更大时清理可用满预留，后续 plugin 只剩其余部分。默认 assembly 的 Task 屏障用同样的划分，四分之一总窗口不按剩余预算的一半封顶。
+drain 超时后 TaskPlugin 仍为这次 release 预留 `control_timeout` 加一个 `storage_poll_interval`（`TaskService::shutdown_reserve`），并为其后的 plugin 留出四分之一总窗口（至少 1s）。两份各不超过剩余关闭预算的一半，drain 窗口扣除其中较大的一份，始终保有另一半窗口。drain 超时后的清理至少得到 release 预留；留给后续 plugin 的一份至少保住一半，release 预留更大时清理可用满预留，后续 plugin 只剩其余部分。默认 assembly 的 Task 屏障用同样的划分，四分之一总窗口不按剩余预算的一半封顶。
 
-shutdown 中交还租约与 join 远端执行这两段等待合计越过调用方期限不超过一个 `control_deadline`（默认 1s），零预算停机也在这段时间内完成 abort 之后的 join。
+shutdown 中交还租约与 join 远端执行这两段等待合计越过调用方期限不超过一个 `control_timeout`（默认 1s），零预算停机也在这段时间内完成 abort 之后的 join。
 
-重试检查点保存下一次 attempt 和绝对到期时间。停机撞上尚未写入或尚未确认的重试检查点时，交还前按这次重试写回，不退回刚失败的 attempt，下一个 owner 照常等退避并从下一次 attempt 开始。相对总执行时限在首次接纳时冻结，恢复不重新计算。开始与重试检查点遇到超时、`Unavailable` 或 `CommitUnknown` 时，在领取时的本地租期内按 `storage_poll_interval` 与 `control_deadline` 中的较小值重试；整段租期仍失败才释放记录，所属 lane 按同一间隔退避后再领取。进程在提交检查点前失效时，同一次 attempt 可能再次执行；外部副作用仍须幂等。SIGSTOP 恢复后的本地业务 future 每次 poll 前校验租约；续租未确认时，挂起的业务 future 在本地租期到点即被撤销，不等下一次续租重试，但框架不能抢占已进入的同步 poll，也不能撤销已经发出的外部请求。
+重试检查点保存下一次 attempt 和绝对到期时间。停机撞上尚未写入或尚未确认的重试检查点时，交还前按这次重试写回，不退回刚失败的 attempt，下一个 owner 照常等退避并从下一次 attempt 开始。相对总执行时限在首次接纳时冻结，恢复不重新计算。开始与重试检查点遇到超时、`Unavailable` 或 `CommitUnknown` 时，在领取时的本地租期内按 `storage_poll_interval` 与 `control_timeout` 中的较小值重试；整段租期仍失败才释放记录，所属 lane 按同一间隔退避后再领取。进程在提交检查点前失效时，同一次 attempt 可能再次执行；外部副作用仍须幂等。SIGSTOP 恢复后的本地业务 future 每次 poll 前校验租约；续租未确认时，挂起的业务 future 在本地租期到点即被撤销，不等下一次续租重试，但框架不能抢占已进入的同步 poll，也不能撤销已经发出的外部请求。
 
 普通持久任务由取得存储租约的执行进程直接运行，新增执行实例通过同一数据库自动领取工作，不再按 Fabric 负载重复转发。声明 `TaskAffinity` 时保留亲和放置；跨进程请求同时携带完整租约。接收端必须连接同一任务存储，在首次 poll 业务 future 前核对租约、声明、输入与 attempt，执行期间继续观察租约和检查点。接收端不续租，也不提交终态；协调端失联后原租期仍会到期。
 
@@ -118,11 +118,11 @@ shutdown 中交还租约与 join 远端执行这两段等待合计越过调用�
 
 SIGSTOP 恢复后先检查已观察到的截止时间。执行期间的观察间隔与协调端续租节奏相同，为 `storage_lease_duration` 的 1/3，且不超过剩余租期的 1/3：更密的读取拿不到新的截止时间，只会与本机续租争用同一个连接池。handler 完成时立即返回，不等下一次观察。取消或提前释放的传播因此最长滞后一个观察间隔，不能据此承诺外部副作用没有重叠窗口。
 
-持久执行 frame 使用前缀 `0, 4`，后接含审计操作者、attempt 期限与 25 字节 trace context 的执行请求与租约。`0` 是禁止注册的业务键，未实现持久协议的接收端不能执行该帧；不将缺失租约降级为内存执行。接收端仍接受版本 `3`、`2` 与 `1` 的帧：版本 `3` 没有 trace context，接收端的 `task.run` span 另起一个 trace；版本 `2` 的执行请求另外没有 attempt 期限，接收端按 context deadline 或 `remote_execute_deadline` 计算执行时限；版本 `1` 另外没有操作者，按 `Actor::system()` 执行。只认识旧版本的接收端拒绝版本 `4` 帧，源端按结果未知交给 `RetryPolicy`，滚动升级期间的兼容方向见 [DESIGN.md](../../docs/DESIGN.md) 的「Trigger、Cron occurrence 和 routing」。输入声明上限扣除 `REQUEST_ENVELOPE_OVERHEAD`，覆盖 identity、执行上下文、幂等 key、亲和 key、审计操作者、attempt 期限、trace context 和租约的最大编码长度。
+持久执行 frame 使用前缀 `0, 4`，后接含审计操作者、attempt 期限与 25 字节 trace context 的执行请求与租约。`0` 是禁止注册的业务键，未实现持久协议的接收端不能执行该帧；不将缺失租约降级为内存执行。接收端仍接受版本 `3`、`2` 与 `1` 的帧：版本 `3` 没有 trace context，接收端的 `task.run` span 另起一个 trace；版本 `2` 的执行请求另外没有 attempt 期限，接收端按 context deadline 或 `remote_execute_timeout` 计算执行时限；版本 `1` 另外没有操作者，按 `Actor::system()` 执行。只认识旧版本的接收端拒绝版本 `4` 帧，源端按结果未知交给 `RetryPolicy`，滚动升级期间的兼容方向见 [DESIGN.md](../../docs/DESIGN.md) 的「Trigger、Cron occurrence 和 routing」。输入声明上限扣除 `REQUEST_ENVELOPE_OVERHEAD`，覆盖 identity、执行上下文、幂等 key、亲和 key、审计操作者、attempt 期限、trace context 和租约的最大编码长度。
 
-`storage_lease_duration` 默认 30s，范围 1ms 到 24h，至少为 `control_deadline` 的三倍。`storage_poll_interval` 默认 100ms，大于 0 且不超过租期的三分之一。facade typed 配置键为 `tasks.storage.lease_duration` 和 `tasks.storage.poll_interval`。
+`storage_lease_duration` 默认 30s，范围 1ms 到 24h，至少为 `control_timeout` 的三倍。`storage_poll_interval` 默认 100ms，大于 0 且不超过租期的三分之一。facade typed 配置键为 `tasks.storage.lease_duration` 和 `tasks.storage.poll_interval`。
 
-续租从请求发送前计时，响应耗时不会延长本地可执行窗口。持有租约的执行者在租期过去三分之一时续租；单次续租超过 `control_deadline`、返回 `Unavailable` 或确认丢失时不延长本地窗口，按 `storage_poll_interval` 与 `control_deadline` 中的较小值重试，直到已确认的租期耗尽才停止执行。存储确认租约已失效或返回其他错误时立即停止。
+续租从请求发送前计时，响应耗时不会延长本地可执行窗口。持有租约的执行者在租期过去三分之一时续租；单次续租超过 `control_timeout`、返回 `Unavailable` 或确认丢失时不延长本地窗口，按 `storage_poll_interval` 与 `control_timeout` 中的较小值重试，直到已确认的租期耗尽才停止执行。存储确认租约已失效或返回其他错误时立即停止。
 
 执行期间不按 `storage_poll_interval` 逐任务查询记录：开始执行时查询一次，之后只在收到该 TaskId 的完成提示时重新查询，其余时间的读写只有续租。本进程或经 Fabric 提示的取消因此立即停止执行；提示丢失（含停机超过期限而中止转发）、未注入 `TaskControlAdapter`，以及图 root 结束时在同一事务中关闭的子任务，由下一次续租返回租约失效发现，最迟约为租期的三分之一。这段窗口内 handler 可能继续运行，终态提交仍被 fencing 拒绝。PostgreSQL/MySQL 的 root 续租会等待同一 root 上正在进行的打开图、接纳 child 或 map 检查点事务，重试避免一次慢写入就撤销协调者；领取事务锁的是图行，不挡 root 续租。
 
@@ -134,7 +134,7 @@ SIGSTOP 恢复后先检查已观察到的截止时间。执行期间的观察间
 
 | 条件 | 行为 |
 | --- | --- |
-| 退避长于存储重试间隔（`storage_poll_interval` 与 `control_deadline` 中的较小值） | 立即 release 记录，保留检查点写入的下一次 attempt 与到期时间；等待期间不占本机领取名额，到期后由任一进程照常领取 |
+| 退避长于存储重试间隔（`storage_poll_interval` 与 `control_timeout` 中的较小值） | 立即 release 记录，保留检查点写入的下一次 attempt 与到期时间；等待期间不占本机领取名额，到期后由任一进程照常领取 |
 | 退避不长于这个间隔 | 留在本机等待 |
 
 只有本机提交了终态的执行才发完成提示。记录交还而任务没有结束时（长退避重试、亲和目标停机交还、停机或失租交还，图 root 同样如此）不发，终态提交未确认由本机胜出时也不发。
@@ -148,13 +148,13 @@ SIGSTOP 恢复后先检查已观察到的截止时间。执行期间的观察间
 
 批次领取到部分任务后，仍有空闲执行槽时立即继续领取，直到执行容量填满或存储返回空批次。一次领取可能由多轮各自提交的事务或脚本组成，例如 PostgreSQL/MySQL 的续领事务、Redis/Valkey 的逐声明脚本。已领到租约之后，如果后续某一轮失败，领取照常返回已领到的部分，交给本机执行；失败的那一轮计入 `kxed_task_storage_errors_total{operation="claim"}`，并写一条 warn 日志。自定义存储可实现 `TaskStore::claim_rounds`，用 `ClaimedTasks::interrupted` 报告这种情况，用 `ClaimedTasks::contended` 报告有任务因其他事务持锁被跳过而没有领到；默认实现转发 `claim`，两者都不报告。
 
-单次领取超过 `control_deadline` 时计为 `Unavailable` 存储错误，已发出的领取仍在后台完成。PostgreSQL 与 MySQL 上的终态提交（含 root 终态连带关闭图子任务）、图子任务写入与 Cron 推进同样如此：超过 `control_deadline` 时调用方只停止等待，事务体在后台继续执行到提交，不因调用方期限回滚。自建连接池上调用方放弃后的续跑以 `connect_timeout` 为限，事务体、提交与到期回滚共用从放弃时刻算起的同一个截止时刻。重试按 fence 读到已提交的结果：终态提交返回 false，图子任务写入返回 `Existing`，Cron 推进返回 false。
+单次领取超过 `control_timeout` 时计为 `Unavailable` 存储错误，已发出的领取仍在后台完成。PostgreSQL 与 MySQL 上的终态提交（含 root 终态连带关闭图子任务）、图子任务写入与 Cron 推进同样如此：超过 `control_timeout` 时调用方只停止等待，事务体在后台继续执行到提交，不因调用方期限回滚。自建连接池上调用方放弃后的续跑以 `connect_timeout` 为限，事务体、提交与到期回滚共用从放弃时刻算起的同一个截止时刻。重试按 fence 读到已提交的结果：终态提交返回 false，图子任务写入返回 `Existing`，Cron 推进返回 false。
 
 存储返回了领取结果时释放其中的租约。提交结果未知时无法得知领到哪些记录，租约按租期到期。这包括 PostgreSQL 与 MySQL 的 COMMIT 回复丢失、SQLite 批次提交结果未知、Redis/Valkey 领取脚本已执行而回复丢失：领取都返回 `Unavailable`，这一批至多 64 条记录显示为本进程持有却无人执行，推迟一个 `storage_lease_duration` 后由任一进程重新领取。不按 owner 批量释放，因为同一 owner 的其他租约仍在本机执行。
 
-所属 lane 等后台领取结束后才发起下一次领取，存储变慢时每个 lane 最多一个领取在途。后台领取最多等待一个 `storage_lease_duration`：连接被静默丢弃而永不返回时，超过租期即放弃并按 `Unavailable` 结束，lane 恢复领取；此后才提交的租约按提交时的数据库时钟写入完整租期，无人执行，按租期回收。drain 开始后 lane 不再等已超过 `control_deadline` 的后台领取，后台领取也不计入 drain 等待的在途工作，因此短于租期的停机窗口不会被它耗尽；停机时仍未返回的后台领取随之放弃，它可能已提交的租约按租期回收。
+所属 lane 等后台领取结束后才发起下一次领取，存储变慢时每个 lane 最多一个领取在途。后台领取最多等待一个 `storage_lease_duration`：连接被静默丢弃而永不返回时，超过租期即放弃并按 `Unavailable` 结束，lane 恢复领取；此后才提交的租约按提交时的数据库时钟写入完整租期，无人执行，按租期回收。drain 开始后 lane 不再等已超过 `control_timeout` 的后台领取，后台领取也不计入 drain 等待的在途工作，因此短于租期的停机窗口不会被它耗尽；停机时仍未返回的后台领取随之放弃，它可能已提交的租约按租期回收。
 
-领取、终态提交、cron 扫描与推进、图协调写入、关联取消读写或清理超时、返回 `Unavailable` 或 `CommitUnknown` 时，按 `storage_poll_interval` 与 `control_deadline` 中的较小值重试，不等待整轮 idle poll。清理成功而不满一批（64 条）时才按 `result_ttl` 与 60 秒中的较小值等待下一轮。同一扫描页中单条 Cron 计划推进的瞬时失败不影响其后的计划，连续两条瞬时失败才结束本轮。
+领取、终态提交、cron 扫描与推进、图协调写入、关联取消读写或清理超时、返回 `Unavailable` 或 `CommitUnknown` 时，按 `storage_poll_interval` 与 `control_timeout` 中的较小值重试，不等待整轮 idle poll。清理成功而不满一批（64 条）时才按 `result_ttl` 与 60 秒中的较小值等待下一轮。同一扫描页中单条 Cron 计划推进的瞬时失败不影响其后的计划，连续两条瞬时失败才结束本轮。
 
 facade 通过现有 Fabric 连接发送存储变更提示。只有接纳标记的批次轮转提示一个额外实例，避免所有成员同时争抢同一批记录；包含完成 TaskId 的批次发给其他活实例，唤醒可能位于任意节点的结果等待者。已到期的任务、图子任务和 Cron occurrence 在接纳确认后产生提示。通知只提示重新查询，不携带结果、租约或执行命令。
 
@@ -162,11 +162,11 @@ facade 通过现有 Fabric 连接发送存储变更提示。只有接纳标记�
 
 提示拥塞、断线、停机超过期限而中止转发、旧实例未接线或独立 assembly 未注入 `TaskControlAdapter::notify_storage` 时，原有 `storage_poll_interval` 轮询继续发现工作和结果。
 
-结果等待者不各自轮询：同一实例在有等待者时运行一个共享轮询，每个 `storage_poll_interval` 用 `TaskStore::settled_among` 按批（每批最多 64 个 TaskId）读一次仍有人等待的任务，只唤醒已结束、记录不存在或不可解码的任务，被唤醒的等待者再各自读取结果；批量读取失败或超过 `control_deadline` 时唤醒这一批，由各等待者照常返回存储错误。存储读取量因此按实例与间隔计，不随等待者数量增长，跨进程完成的发现延迟仍不超过一个轮询间隔加一次读取。SQL 后端用一条语句完成批量读取，其他后端的默认实现逐个 `inspect`。通知不改变至少一次执行、租约 fencing 或存储故障处理，也不增加空闲实例的轮询频率。
+结果等待者不各自轮询：同一实例在有等待者时运行一个共享轮询，每个 `storage_poll_interval` 用 `TaskStore::settled_among` 按批（每批最多 64 个 TaskId）读一次仍有人等待的任务，只唤醒已结束、记录不存在或不可解码的任务，被唤醒的等待者再各自读取结果；批量读取失败或超过 `control_timeout` 时唤醒这一批，由各等待者照常返回存储错误。存储读取量因此按实例与间隔计，不随等待者数量增长，跨进程完成的发现延迟仍不超过一个轮询间隔加一次读取。SQL 后端用一条语句完成批量读取，其他后端的默认实现逐个 `inspect`。通知不改变至少一次执行、租约 fencing 或存储故障处理，也不增加空闲实例的轮询频率。
 
 Mapper 完成后，父图在首次查询进度前订阅已接纳子任务的完成提示。收齐当前剩余数量的提示时提前查询，否则等到原轮询期限再查询。只有存储确认全部子任务终态后才能进入汇总或 Reduce，提示本身不证明完成。订阅按每个子任务 1KiB 从进程图预算预留容量；预算不足时直接使用轮询，不等待额外内存。进入结果消费阶段前释放订阅和预留容量。
 
-每个进程持有的 Normal 执行记录数不超过 `running_concurrency`、`ready_items` 和 `result_items` 的最小值。短退避的重试等待计入这个上限，长退避的重试等待已 release，不计入。领取每批最多 64 条，每条输入信封最多 131072 字节；恢复进入现有 ready、result 容量池。已完成结果在数据库确认后释放本机容量。数据库中待执行记录的容量由数据源配额约束，`ready_items` 不限制数据库里的待执行总数。共享工作的执行进程应配置足够的输入与结果容量。
+每个进程持有的 Normal 执行记录数不超过 `concurrency`、`ready_items` 和 `result_items` 的最小值。短退避的重试等待计入这个上限，长退避的重试等待已 release，不计入。领取每批最多 64 条，每条输入信封最多 131072 字节；恢复进入现有 ready、result 容量池。已完成结果在数据库确认后释放本机容量。数据库中待执行记录的容量由数据源配额约束，`ready_items` 不限制数据库里的待执行总数。共享工作的执行进程应配置足够的输入与结果容量。
 
 SQL 领取在一个事务内完成选取、图配额核对和租约写入。候选来自一个有界窗口，读取量取决于窗口大小，不随积压量增长：
 
@@ -188,7 +188,7 @@ SQL 领取在一个事务内完成选取、图配额核对和租约写入。候�
 SQL 图候选按 child 的 `(namespace, task_id, task_incarnation)` 唯一键解析归属，每轮只统计候选所属的图，避免保留期内的已结束图放大领取成本。这项统计只在加锁前过滤候选，真正的配额核对在图行锁下进行。图行锁是 `kxed_task_graphs` 中这张图的记录行，不是 root 在 `kxed_task_records` 的任务行：root 的检查点、续租与结算写的是任务行，不与领取争用同一把锁，也不排在领取事务之后。
 
 - 同批图子任务按父图分组，PostgreSQL/MySQL 用 `FOR UPDATE SKIP LOCKED` 按图主键一次锁住这些图行，并在同一条语句里读回图记录；随后无锁读取 root 任务行，只放行 root 仍在推进中的图。图行被其他事务持有时，本事务跳过整张图：同页其余候选继续取行领取，后续页用上述 `NOT IN` 子查询排除整张图，排在其后的任务不会因为反复挑到这张图的 child 而延迟或漏领。仍在推进的图被跳过且未领满时，本次调用以 2ms 起的指数退避最多重领 3 次；仍被锁住时返回的 `ClaimedTasks::contended` 为 `true`，dispatcher 在 `storage_retry_backoff` 后再领这条 lane，不等下一次轮询：触发这次领取的提示已被消费，root 随后的封口与检查点不会再发提示。重领出错时仍返回已提交的租约。root 仍在推进但图记录缺失的图按损坏隔离，与图行被持有区分。
-- 图行锁持有到领取事务提交。MySQL 每页只推进几十个候选键，本页已有 child 经图行锁放行、还没领满且还有后续页时，先提交这批租约交还图行锁，再在新事务里从下一页接着领取剩余额度，沿用本次领取已确认挡住的图，不从首页重读；PostgreSQL 与 SQLite 整窗加锁、窗口逐页放大，在一个事务内翻页。有行锁的数据库（PostgreSQL、MySQL、TiDB）的单个领取事务翻页累计超过 250ms 且还有后续页时，同样提交已领到的租约、交还图行锁与 child 行锁，再在新事务里从下一页接着翻：慢库下一个事务不会持锁翻完全部页，同图的其他领取者与等 child 行锁的结算被挡的时间不超过这个预算加一页。续领事务至少推进一页，候选页读完即结束。一次调用已领到租约且累计超过 250ms 时不再续领或重领，直接返回已提交的租约，避免负载下逐事务累加的耗时超过调用方的 `control_deadline`；dispatcher 拿到非空结果会立即再次领取。Redis/Valkey 的多轮领取受同一预算约束，见 [REDIS.md](REDIS.md)。SQLite 的领取在 group commit 写事务内完成，不按预算拆分。
+- 图行锁持有到领取事务提交。MySQL 每页只推进几十个候选键，本页已有 child 经图行锁放行、还没领满且还有后续页时，先提交这批租约交还图行锁，再在新事务里从下一页接着领取剩余额度，沿用本次领取已确认挡住的图，不从首页重读；PostgreSQL 与 SQLite 整窗加锁、窗口逐页放大，在一个事务内翻页。有行锁的数据库（PostgreSQL、MySQL、TiDB）的单个领取事务翻页累计超过 250ms 且还有后续页时，同样提交已领到的租约、交还图行锁与 child 行锁，再在新事务里从下一页接着翻：慢库下一个事务不会持锁翻完全部页，同图的其他领取者与等 child 行锁的结算被挡的时间不超过这个预算加一页。续领事务至少推进一页，候选页读完即结束。一次调用已领到租约且累计超过 250ms 时不再续领或重领，直接返回已提交的租约，避免负载下逐事务累加的耗时超过调用方的 `control_timeout`；dispatcher 拿到非空结果会立即再次领取。Redis/Valkey 的多轮领取受同一预算约束，见 [REDIS.md](REDIS.md)。SQLite 的领取在 group commit 写事务内完成，不按预算拆分。
 - SQLite 在领取事务持有的写锁下读取图记录与 root。
 - 取得图行锁后，在新语句中读取 root 状态与领取统计。读已提交隔离下，这些语句能看到上一个图行锁持有者已提交的租约，读 root 任务行不等待正在写它的检查点或续租。root 在领取提交前结束时，结束事务关闭 child 的 UPDATE 等这次领取提交后关闭已领到的 child，执行者由下一次续租发现租约失效。MySQL 默认的 REPEATABLE READ 会沿用首次读取的快照，领取事务因此使用 READ COMMITTED。
 - 每张图按到期时间、TaskId 顺序逐个扣减 `max_in_flight`，并检查相对最早未完成 ordinal 的 `reorder_window`。
@@ -246,7 +246,7 @@ linked token 的接纳与后续监听由持久 runtime 持有，丢弃提交 fut
 
 | 条件 | 监听行为 | 指标或日志 |
 | --- | --- | --- |
-| 停机前 token 已触发 | 在 `control_deadline` 内继续提交取消 | - |
+| 停机前 token 已触发 | 在 `control_timeout` 内继续提交取消 | - |
 | 停机时 token 未触发 | 监听随停机结束 | - |
 | dispatcher 因非暂时错误停止 | 与停机相同；尚未取出的关联接纳返回 `Closed` | - |
 | 监听的查询或取消遇到非暂时错误（格式损坏、记录类型与提交时不符等） | 只结束这一条监听并释放关联容量，本机继续接纳和领取其他任务 | `record` 计数加一，错误日志带 `task_id` |
@@ -257,13 +257,13 @@ linked token 的接纳与后续监听由持久 runtime 持有，丢弃提交 fut
 
 剩下的情况是命令已经写进 socket，却在一个存储租期之后才到达服务器。只有网络分区期间、内核在重传旧连接的数据时才会出现，框架无法从服务器侧识别这种迟到。
 
-每个提交进程最多持有 `result_items` 个关联，包含正在接纳的请求与未结束的监听。待接纳请求的编码信封还受 `ready_bytes` 限制。容量等待受 `admission_deadline` 限制，并响应预取消。请求确认完成、已取消、去重到其他 TaskId 或确定未接纳时释放关联容量；提交结果未知且尚未观察到记录时继续保留关联，防止迟到提交丢失取消。
+每个提交进程最多持有 `result_items` 个关联，包含正在接纳的请求与未结束的监听。待接纳请求的编码信封还受 `ready_bytes` 限制。容量等待受 `admission_timeout` 限制，并响应预取消。请求确认完成、已取消、去重到其他 TaskId 或确定未接纳时释放关联容量；提交结果未知且尚未观察到记录时继续保留关联，防止迟到提交丢失取消。
 
 token 是提交进程内的信号，进程退出后无法继续观察它，也不序列化 token。已提交到数据库的取消跨进程、跨重启保留。关闭提交进程不会取消仍存活的持久任务；需要在关闭前确认取消时，应等待 `TaskHandle::cancel().await` 返回。关联监听与接纳操作由同一个 Task runtime 监督，shutdown 会回收全部监听，不留下后台任务。
 
 ## 持久 Cron
 
-`schedule_cron` 持久保存具体 Task 实例、UTC 表达式和执行选项，返回 `CronHandle<T>`。`lookup_schedule::<T>(id).await` 在内存模式和持久模式下都是异步入口；持久模式直接读取数据库，重启后无需先在本机重新注册同一计划。句柄的 `cancel` 和 `occurrences` 可由任意连接相同存储的进程调用。
+`schedule_cron` 持久保存具体 Task 实例、UTC 表达式和执行选项，返回 `CronHandle<T>`。`lookup_cron::<T>(id).await` 在内存模式和持久模式下都是异步入口；持久模式直接读取数据库，重启后无需先在本机重新注册同一计划。句柄的 `cancel` 和 `occurrences` 可由任意连接相同存储的进程调用。
 
 `CronScheduleId` 按声明、版本、表达式字面展开、输入和选项派生，字面展开与 day-of-week 换算的关系见 SPEC 7.5。模板中 crontab 换算后触发集合与字面展开不同的 5 field 表达式保存原文（format 3），每次读取时按 crontab 解释，其余保存 7 field 字面展开；其中与这类 5 field 表达式共享 id 的 7 field 模板带 format 4 标记，其余为 format 2。数字 day-of-week 的 7 field 计划只经 `CronSchedule::parse_normalized` 或旧版本节点的 admission 进入，`CronSchedule::parse` 拒绝这种写法；模板读取一律按引擎编号解释 6、7 field 的数字星期。带 `CRON_TZ=` 时区前缀的计划保存原文（format 5），id 由时区规范名加字面展开派生，不支持时区的版本读到时按损坏拒绝。换算之前的版本只写 format 2，读取时 format 2 与 format 4 都按引擎语义触发、互相接受，注册路径据格式区分待认领的旧记录。
 
@@ -501,7 +501,7 @@ Task 记录不软删除，取消只改写更新者。Cron 计划的取消是软�
 
 幂等键在原记录过期后可以重用。重用只把键改指新记录：原记录失去幂等键但保留到 prune 的宽限期结束，期间按 id 读仍是 `Expired`（410），不会因为同键重提提前读成不存在。同 TaskId 的过期记录则直接被新记录替换。
 
-SQL 接纳先直接插入，TaskId 或幂等键已存在时不写入。插入成功即返回。冲突时先把同幂等键的过期终态记录的幂等键置空、删除同 TaskId 的过期终态记录，再插入一次；仍冲突时读取已有记录比对。MySQL 冲突时报告的受影响行数有歧义，因此跳过首次插入，总是先清理，插入后读回比对。插入语句取不到数据库连接时没有发出，接纳返回 `Unavailable`。
+SQL 接纳先直接插入，TaskId 或幂等键已存在时不写入。插入成功即返回。冲突时先把同幂等键的过期终态记录的幂等键置空、删除同 TaskId 的过期终态记录，再插入一次；仍冲突时读取已有记录比对。MySQL 与 TiDB 的 `ON DUPLICATE KEY UPDATE` 在冲突时报告的受影响行数有歧义，因此插入不带冲突子句，按唯一约束错误（MySQL 1062）判定冲突；撞键只撤销这一条语句，所在事务继续。插入语句取不到数据库连接时没有发出，接纳返回 `Unavailable`。
 
 SQLite 与 MySQL 的接纳、检查点与结算合并在 group commit 队列里（一批最多 64 条），队列共 1024 条、16 MiB。SQLite 同一时刻只有一个批次，在进程内写闸下开 IMMEDIATE 事务，领取也入组。MySQL 至多 `max(max_connections / 2, 1)` 个批次并发，各占一条池连接、各开一个 READ COMMITTED 事务，批次内其余写入按 task id 排序取行锁，接纳按幂等键与 id 排在最后；领取不入组，按 `SKIP LOCKED` 各自开事务。MySQL 批次因数据库错误（含死锁与锁等待超时）整体回滚时，出错的一项返回它的错误，其余项各开事务逐项重做；`connect` 自建池上每项写入、提交与重做以 `connect_timeout` 加 5s 为限，超时的批次不发 COMMIT，按回滚结算，注入的连接池不设这个期限。接纳最多占其中一半条数与一半字节，其余保留给结算、检查点与领取；出队按 Finish、Checkpoint、Claim、Admit 的优先级排序，同类保持先进先出。接纳洪泛因此不会饿住完成结算与开始检查点。队列满或接纳超过自己的份额时，接纳返回 `Overloaded`（结算、检查点与领取仍按 `Unavailable` 重试），确定没有写入，可以直接重试，并计入 `kxed_task_reject_total{reason="overload"}`，与存储故障的 `reason="storage"` 分开。
 
@@ -638,11 +638,11 @@ schema 的记录格式为 `format_version = 1`。未知版本、非法声明、�
 
 mapper 成功且已 seal 后，MapReduce 把修改后的 Task 值编码为检查点。编码上限使用该 Task 的 `MAX_ENCODED_INPUT_BYTES`，超限以 `TaskFailure::MapperStateTooLarge { limit }` 结束。未 seal 返回 `MapNotSealed`。恢复到 `Waiting` 或 `Reducing` 时不再调用 map，reducer 从该检查点和按 ordinal 排列的完整子结果重新开始。读取子结果不删除持久记录。mapper、reducer 的外部副作用可能重复，不能把唯一终态提交理解为业务只执行一次。
 
-图协调器和 Normal child 分开领取。协调器数量不超过 `result_items`，领取前按 Task 输入与结果声明、子任务声明、最大 key 集合和单条子结果读取预算预留 `graph_total_bytes`。预算不足时保留任务在数据库队列中，不先领取再等待内存。声明不能装入配置容量时，实例和 Cron 准入返回 `TooLarge`。领取时的预留按本机 `per_root_children` 计算；旧图冻结的 `max_children` 更大时，接管进程在打开图后按冻结容量从 `graph_total_bytes` 补足预留。池暂时占满时隔一个存储轮询间隔放回 root，由有余量的进程接手，本机执行器继续运行。冻结容量所需预留超过本机 `graph_total_bytes` 时，本机任何时候都容纳不下：进程写一条带 `task_id`、所需字节与 `graph_total_bytes` 的 warn，释放领取时的预留，持有 root 一个 `storage_lease_duration` 后再放回，避免与本机领取反复开写事务；drain 开始时这两种等待都立即结束并放回 root。集群所有进程都下调了容量时 root 会一直如此轮转，直到设置了 deadline 的任务按 `DeadlineExceeded` 结束，或调高某个进程的 `graph_total_bytes`。
+图协调器和 Normal child 分开领取。协调器数量不超过 `result_items`，领取前按 Task 输入与结果声明、子任务声明、最大 key 集合和单条子结果读取预算预留 `map_total_bytes`。预算不足时保留任务在数据库队列中，不先领取再等待内存。声明不能装入配置容量时，实例和 Cron 准入返回 `TooLarge`。领取时的预留按本机 `per_root_children` 计算；旧图冻结的 `max_children` 更大时，接管进程在打开图后按冻结容量从 `map_total_bytes` 补足预留。池暂时占满时隔一个存储轮询间隔放回 root，由有余量的进程接手，本机执行器继续运行。冻结容量所需预留超过本机 `map_total_bytes` 时，本机任何时候都容纳不下：进程写一条带 `task_id`、所需字节与 `map_total_bytes` 的 warn，释放领取时的预留，持有 root 一个 `storage_lease_duration` 后再放回，避免与本机领取反复开写事务；drain 开始时这两种等待都立即结束并放回 root。集群所有进程都下调了容量时 root 会一直如此轮转，直到设置了 deadline 的任务按 `DeadlineExceeded` 结束，或调高某个进程的 `map_total_bytes`。
 
-Map 汇总和 Reduce 按 ordinal 读取最多 64 条子结果。预取先从同一个 `graph_total_bytes` 池申请额外页面预算，覆盖输入信封、结果和记录开销；可用预算不足时缩小页面，池已满时使用基础预算逐条读取。消费完页面或结束执行时释放预取预算，不等待额外内存而阻塞其他 root。页面进入本机缓冲后，每次交付仍检查本地租约有效性；最终结果提交继续由存储端 fencing 决定。
+Map 汇总和 Reduce 按 ordinal 读取最多 64 条子结果。预取先从同一个 `map_total_bytes` 池申请额外页面预算，覆盖输入信封、结果和记录开销；可用预算不足时缩小页面，池已满时使用基础预算逐条读取。消费完页面或结束执行时释放预取预算，不等待额外内存而阻塞其他 root。页面进入本机缓冲后，每次交付仍检查本地租约有效性；最终结果提交继续由存储端 fencing 决定。
 
-图协调器不占用 Normal ready/result 槽。只有 mapper 与 reducer 正在执行时占用 `running_concurrency`，等待子任务时释放执行槽；Normal handler 使用相同执行限流。因而 `running_concurrency = ready_items = result_items = 1` 仍能完成包含多个子任务的图。持久模式的提交不要求本机具备 scheduling 资格；只有具备该资格的进程领取图根，所有执行者按共享图配额领取子任务。
+图协调器不占用 Normal ready/result 槽。只有 mapper 与 reducer 正在执行时占用 `concurrency`，等待子任务时释放执行槽；Normal handler 使用相同执行限流。因而 `concurrency = ready_items = result_items = 1` 仍能完成包含多个子任务的图。持久模式的提交不要求本机具备 scheduling 资格；只有具备该资格的进程领取图根，所有执行者按共享图配额领取子任务。
 
 图存储请求遇到暂时不可用或提交结果未知时，在有效租约内重试相同操作，不把存储故障交给 mapper 当作业务失败。租约撤销停止业务 future；非暂时存储错误只停止这个 root，按上文的 `record` 规则持有租约到期。TaskService 输入信封和 Cron 模板采用格式 2，显式保存 mode；不支持的信封格式或不匹配的注册 mode 会被拒绝。
 
@@ -658,7 +658,9 @@ PostgreSQL 的 `system_identifier` 与 MySQL 的 `@@server_uuid` 区分服务器
 
 其余语句失败（断连、传输错误、锁等待与死锁）报 `Unavailable`，不报 `CommitUnknown`，因为调用方的提交或回滚才决定结局。调用方给出幂等键时（`.key(..)`，含 `emit(..).key(..).within(..)`），同一事务里可能重复提交同一键，所以每条记录先在事务内读回同键的已有行，读到就不再插入，避免唯一索引冲突让 PostgreSQL 中止调用方的事务；不带 `.key` 的 `emit(..).within(..)` 的幂等键由新事件 id 派生，库里不存在同键记录，跳过这次读。
 
-事务内的语句数因此是：库身份查询 1 条，加上每条记录 PostgreSQL 与 SQLite 上 1 条插入、MySQL 与 TiDB 上按[接纳与幂等](#接纳与幂等)的形状 4 条（置空过期同键记录的幂等键、删除过期同 id 记录、插入、读回；记录不带幂等键时没有置空那条），调用方给出幂等键时每条再多 1 条预读。
+事务内的语句数因此是：库身份查询 1 条，加上每条记录 1 条插入，调用方给出幂等键时每条再多 1 条预读。插入撞上已有的 id 或幂等键时才按[接纳与幂等](#接纳与幂等)的形状清理过期记录、再插入并读回。
+
+MySQL 调用方事务默认 REPEATABLE READ，按不存在的键清理会取间隙锁并持有到提交，所以常见路径上不做清理：新记录的插入只取插入意向锁，不同调用方事务的并发接纳互不等待。撞键之后的清理仍会取间隙锁，同一 id 或同一幂等键在两个调用方事务里并发接纳时可能死锁；InnoDB 回滚其中一方的整个事务，接纳返回 `Unavailable`，应用重做整个事务。
 
 `ctx.submit(task).within(&txn)` 在它之上做与 `submit` 相同的声明、trigger、options 校验与有界编码，见 [README](README.md#事务内提交)。namespace 由 store 决定。
 

@@ -48,7 +48,7 @@ impl TaskService {
             }
             None => {
                 let admission_deadline =
-                    crate::runtime::deadline_after(self.inner.settings.admission_deadline);
+                    crate::runtime::deadline_after(self.inner.settings.admission_timeout);
                 let admitted = admit_encoded_root(
                     &self.inner.runtime,
                     EncodedRoot {

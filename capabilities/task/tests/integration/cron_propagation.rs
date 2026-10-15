@@ -20,8 +20,8 @@ fn settings(schedules: usize) -> TaskSettings {
     let mut settings = TaskSettings::default();
     settings.cron_schedules = schedules;
     settings.cron_occurrences = 8;
-    settings.admission_deadline = Duration::from_millis(200);
-    settings.control_deadline = Some(Duration::from_millis(200));
+    settings.admission_timeout = Duration::from_millis(200);
+    settings.control_timeout = Some(Duration::from_millis(200));
     settings
 }
 
@@ -40,7 +40,7 @@ async fn a_new_schedule_lands_on_the_peer_and_fires_there() {
         .await
         .unwrap();
     let landed = peer
-        .lookup_schedule::<EchoTask>(handle.id())
+        .lookup_cron::<EchoTask>(handle.id())
         .await
         .expect("宣告过的 schedule 必须以同一个内容派生 id 落在对端");
 
@@ -83,7 +83,7 @@ async fn re_announcing_the_same_template_consumes_no_extra_capacity() {
         peer.accept_cron_admit(wire.clone()).await.unwrap();
     }
 
-    assert!(peer.lookup_schedule::<EchoTask>(handle.id()).await.is_ok());
+    assert!(peer.lookup_cron::<EchoTask>(handle.id()).await.is_ok());
     peer.schedule_cron(every_second(), EchoTask(vec![2]))
         .await
         .expect("重复宣告不得占用第二个 schedule 槽位");
@@ -125,7 +125,7 @@ async fn a_schedule_no_process_can_own_fails_closed() {
 async fn a_retry_after_an_abandoned_publish_still_fails_closed() {
     let mut disabled = settings(2);
     disabled.scheduling_enabled = false;
-    disabled.control_deadline = Some(Duration::from_secs(5));
+    disabled.control_timeout = Some(Duration::from_secs(5));
     let placement = StallFirstAnnounce::new();
     let source = service_with(disabled, placement.clone());
     source.register_normal::<EchoTask>().unwrap();

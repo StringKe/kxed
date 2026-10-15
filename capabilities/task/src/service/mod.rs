@@ -51,7 +51,7 @@ pub(super) struct ServiceInner {
     settings: Arc<TaskSettings>,
     registry: Arc<Registry>,
     pub(super) runtime: Arc<RuntimeShared>,
-    /// 跨进程控制面。N=1 是 `LocalTaskControlAdapter`，`lookup` 因此在没有对端
+    /// 跨进程控制面。N=1 是 `LocalTaskControlAdapter`，`lookup_task` 因此在没有对端
     /// 时行为与历史版本一致，而不是多出一条空转的远端路径。
     control: Arc<dyn TaskControlAdapter>,
     scheduler: Mutex<Option<JoinHandle<()>>>,
@@ -111,7 +111,7 @@ impl TaskService {
         )
     }
 
-    /// facade 另外用它注入跨进程控制面：非 coordinator 进程的 `lookup`、
+    /// facade 另外用它注入跨进程控制面：非 coordinator 进程的 `lookup_task`、
     /// `status`、`result` 与 `cancel` 都经这条 SPI 打到 owner，`kxed-task`
     /// 全程不认识 NodeId。
     pub fn with_adapters(
@@ -268,8 +268,8 @@ impl TaskService {
     }
 
     /// 本进程不是 coordinator 时向其余成员问一轮，业务因此在任何进程上都用同
-    /// 一个 `lookup` 拿到可用的 `TaskHandle`，而不是只能在接纳进程上读结果。
-    pub async fn lookup<T: TaskSpec>(
+    /// 一个 `lookup_task` 拿到可用的 `TaskHandle`，而不是只能在接纳进程上读结果。
+    pub async fn lookup_task<T: TaskSpec>(
         &self,
         id: impl crate::IntoTaskId,
     ) -> Result<TaskHandle<T>, TaskLookupError> {

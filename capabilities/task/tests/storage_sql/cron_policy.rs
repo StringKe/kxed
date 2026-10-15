@@ -57,7 +57,7 @@ async fn a_latest_misfire_fires_only_the_newest_missed_occurrence() {
     let restarted = Host::new(Arc::new(fixture.reconnect().await), 2).await;
     let recovered = restarted
         .service
-        .lookup_schedule::<Probe>(handle.id())
+        .lookup_cron::<Probe>(handle.id())
         .await
         .unwrap();
     let records = wait_occurrences(&recovered, 1).await;
@@ -96,7 +96,7 @@ async fn a_skip_misfire_drops_an_occurrence_later_than_the_grace() {
     let restarted = Host::with_settings(Arc::new(fixture.reconnect().await), 2, late).await;
     let caught_up = restarted
         .service
-        .lookup_schedule::<Probe>(catching_up.id())
+        .lookup_cron::<Probe>(catching_up.id())
         .await
         .unwrap();
     let records = wait_occurrences(&caught_up, 1).await;
@@ -104,7 +104,7 @@ async fn a_skip_misfire_drops_an_occurrence_later_than_the_grace() {
     until_async(async || cursor(&fixture, skipping.id()).await.is_none()).await;
     let skipped = restarted
         .service
-        .lookup_schedule::<Probe>(skipping.id())
+        .lookup_cron::<Probe>(skipping.id())
         .await
         .unwrap();
     assert!(fired(&skipped).await.is_empty());
@@ -118,7 +118,7 @@ async fn overlap_skip_and_queue_hold_back_occurrences_while_the_previous_one_run
     // 阻塞中的 occurrence 持续续租，租约与控制期限不在被测范围内。
     let mut config = settings();
     config.storage_lease_duration = UNTESTED_LEASE;
-    config.control_deadline = Some(UNTESTED_DEADLINE);
+    config.control_timeout = Some(UNTESTED_DEADLINE);
     let host = Host::with_settings(Arc::new(fixture.store.clone()), 1, config).await;
     let mut handles = Vec::new();
     for overlap in [CronOverlap::Skip, CronOverlap::Queue, CronOverlap::Allow] {

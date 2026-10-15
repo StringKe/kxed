@@ -121,7 +121,7 @@ fn render(
     });
     let exclusive_mode = arguments.exclusive_mode.map(|mode| {
         let variant = syn::Ident::new(mode.variant(), proc_macro2::Span::call_site());
-        quote!(const EXCLUSIVE_MODE: #private::ExclusiveMode = #private::ExclusiveMode::#variant;)
+        quote!(const EXCLUSIVE_POLICY: #private::ExclusivePolicy = #private::ExclusivePolicy::#variant;)
     });
     let unique = arguments.unique.as_ref().map(|template| {
         let method = key_method(template, quote!(unique_key));
@@ -206,7 +206,7 @@ fn render(
         #classified
 
         #private::__inventory::submit! {
-            #private::TaskDeclaration {
+            #private::TaskRegistration {
                 key: <#self_ty as #private::TaskSpec>::KEY,
                 identity: <#self_ty as #private::TaskSpec>::NAME,
                 explicit: #explicit,

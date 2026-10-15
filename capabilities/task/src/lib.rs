@@ -1,12 +1,12 @@
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
-mod app_ext;
 mod capacity;
 mod codec;
 mod commands;
 mod context;
 mod contract;
 mod cron;
+mod ctx;
 mod declaration;
 mod durable;
 mod entry;
@@ -38,7 +38,6 @@ mod task_plugin;
 pub mod testing;
 mod trigger;
 
-pub use app_ext::{AppCtxTasks, IntoCronScheduleId, IntoTaskId};
 #[doc(hidden)]
 pub use commands::{command_service, maintenance_service};
 pub use context::{CancellationToken, MapCtx, ReduceCtx, TaskCtx, TaskOrigin};
@@ -50,8 +49,9 @@ pub use cron::{
     ParseCronOccurrenceIdError, ParseCronScheduleIdError, MAX_CRON_NAME_BYTES,
     MAX_CRON_OCCURRENCE_PAGE, MAX_CRON_SCHEDULE_PAGE,
 };
+pub use ctx::{AppCtxTasks, IntoCronScheduleId, IntoTaskId};
 pub use declaration::{
-    validate_registry, RetentionWarnings, TaskDeclaration, TaskRegistryError, Tasks,
+    validate_registry, RetentionWarnings, TaskRegistration, TaskRegistryError, Tasks,
 };
 pub use error::{
     MapEmitError, ResultReadError, TaskControlError, TaskLookupError, TaskStatusError,
@@ -104,7 +104,7 @@ pub use status::TaskStatus;
 pub use storage::{
     BatchProgress, TaskRate, Unique, UniquePolicy, MAX_GLOBAL_CONCURRENCY, MAX_UNIQUE_KEY_BYTES,
 };
-pub use storage::{Exclusive, ExclusiveMode, MAX_DEAD_LETTER_PAGE, MAX_EXCLUSIVE_KEY_BYTES};
+pub use storage::{Exclusive, ExclusivePolicy, MAX_DEAD_LETTER_PAGE, MAX_EXCLUSIVE_KEY_BYTES};
 pub use submit::{IntoCronSchedule, Submit};
 pub use task_plugin::TaskPlugin;
 pub use trigger::{

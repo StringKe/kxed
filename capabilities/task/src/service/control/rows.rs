@@ -132,7 +132,7 @@ impl TaskService {
         &self,
         call: impl Future<Output = Result<T, TaskStoreError>>,
     ) -> Result<T, ControlFault> {
-        tokio::time::timeout(self.inner.settings.control_deadline(), call)
+        tokio::time::timeout(self.inner.settings.control_timeout(), call)
             .await
             .map_err(|_| ControlFault::Timeout)?
             .map_err(ControlFault::Storage)

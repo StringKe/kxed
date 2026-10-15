@@ -124,6 +124,6 @@ pub(super) async fn run(
     }
     // 停机前已经触发的关联取消仍要落库；未触发的监听随停机返回，整体以控制时限为界。
     let drain = async { while pending.next().await.is_some() {} };
-    let _ = tokio::time::timeout(shared.settings.control_deadline(), drain).await;
+    let _ = tokio::time::timeout(shared.settings.control_timeout(), drain).await;
     Ok(())
 }

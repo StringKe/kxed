@@ -57,7 +57,7 @@ async fn a_lease_lapse_invalidates_a_cleared_claim_even_when_the_epoch_never_cha
     let round = started(claims.begin(&key, stamp(7, 0), now, TTL));
     claims.mark_cleared(&key, round, stamp(7, 0), now + TTL);
 
-    // 冻结超过 lease_ttl 后恢复：视图指纹可以完全没变，只有租约代次前进了，
+    // 冻结超过 lease_duration 后恢复：视图指纹可以完全没变，只有租约代次前进了，
     // 而这段时间里别的进程可能已经接管本机的实体。
     started(claims.begin(&key, stamp(7, 1), now, TTL));
 }

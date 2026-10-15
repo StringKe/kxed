@@ -60,7 +60,7 @@ let ctx = kxed::grpc::ctx(&request)?;
 
 ### 4. 错误转成 gRPC 状态
 
-`kxed::grpc::status` 收任何能转成 `AppErr` 的错误（`AppErr` 本身、`TaskSubmitError`、`ResidentError`、`RateLimitError` 等），所以能力调用写成 `.map_err(kxed::grpc::status)?`。它先按 `CallFailure` 分类决定 gRPC code：可重发的 503 回 `UNAVAILABLE`，结果未知（Task 提交的 `commit_unknown` 等 502、504）回 `UNKNOWN`，客户端按 `kxed-task-id` 查询而不是直接重提；结局已定的按 HTTP 状态映射，完整对照见 [教程的 gRPC 一节](../../docs/guide/15-tls-grpc.md#grpc)。错误码写进元数据 `kxed-error`，退避写进 `retry-after`。`Archive` 的 Task 输入上限是 64 字节，名字过长时提交失败，客户端收到 `RESOURCE_EXHAUSTED` 与 `kxed-error: task_too_large`。
+`kxed::grpc::status` 收任何能转成 `AppErr` 的错误（`AppErr` 本身、`TaskSubmitError`、`ResidentError`、`RateLimitError` 等），所以能力调用写成 `.map_err(kxed::grpc::status)?`。它先按 `CallFailure` 分类决定 gRPC code：可重发的 503 回 `UNAVAILABLE`，结果未知（Task 提交的 `task_commit_unknown` 等 502、504）回 `UNKNOWN`，客户端按 `kxed-task-id` 查询而不是直接重提；结局已定的按 HTTP 状态映射，完整对照见 [教程的 gRPC 一节](../../docs/guide/15-tls-grpc.md#grpc)。错误码写进元数据 `kxed-error`，退避写进 `retry-after`。`Archive` 的 Task 输入上限是 64 字节，名字过长时提交失败，客户端收到 `RESOURCE_EXHAUSTED` 与 `kxed-error: task_too_large`。
 
 ### 5. 限额与流式开关
 

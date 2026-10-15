@@ -13,7 +13,7 @@ fn settings() -> TaskSettings {
     settings.scheduled_items = 8;
     settings.scheduled_bytes = 8_192;
     settings.scheduled_horizon = Duration::from_secs(300);
-    settings.running_concurrency = 2;
+    settings.concurrency = 2;
     settings.result_items = 8;
     settings.result_bytes = 8_192;
     settings.result_ttl = Duration::from_secs(5);
@@ -21,17 +21,17 @@ fn settings() -> TaskSettings {
     settings.idempotency_key_bytes = 4_096;
     settings.cron_schedules = 8;
     settings.cron_occurrences = 8;
-    settings.graph_child_items = 16;
-    settings.graph_child_payload_bytes = 16_384;
-    settings.graph_child_result_items = 16;
-    settings.graph_child_result_bytes = 16_384;
-    settings.graph_per_root_children = 8;
-    settings.graph_per_root_in_flight = 2;
-    settings.graph_per_root_bytes = 8_192;
-    settings.graph_total_bytes = 16_384;
-    settings.graph_reorder_window = 2;
-    settings.admission_deadline = Duration::from_secs(2);
-    settings.control_deadline = Some(Duration::from_secs(2));
+    settings.map_child_items = 16;
+    settings.map_child_payload_bytes = 16_384;
+    settings.map_child_result_items = 16;
+    settings.map_child_result_bytes = 16_384;
+    settings.map_per_root_children = 8;
+    settings.map_per_root_in_flight = 2;
+    settings.map_per_root_bytes = 8_192;
+    settings.map_total_bytes = 16_384;
+    settings.map_reorder_window = 2;
+    settings.admission_timeout = Duration::from_secs(2);
+    settings.control_timeout = Some(Duration::from_secs(2));
     settings
 }
 
@@ -53,13 +53,13 @@ fn occurrence_total(metrics: &str, outcome: &str) -> u64 {
 }
 
 /// 容量类 admission 失败：`scheduled_items` 只放一个名额，用远期 `.after(..)` 提交占住它，
-/// cron 第一次 occurrence 因此在 `admission_deadline` 内 `AdmissionTimeout`。断言 schedule
+/// cron 第一次 occurrence 因此在 `admission_timeout` 内 `AdmissionTimeout`。断言 schedule
 /// 保持 active、`outcome="deferred"` 自增而 `skipped` 不动：容量满不丢 occurrence。
 #[tokio::test(start_paused = true)]
 async fn admission_timeout_defers_the_occurrence() {
     let mut limits = settings();
     limits.scheduled_items = 1;
-    limits.admission_deadline = Duration::from_millis(50);
+    limits.admission_timeout = Duration::from_millis(50);
     let service = TaskService::new(limits).unwrap();
     service.register_normal::<EchoTask>().unwrap();
 

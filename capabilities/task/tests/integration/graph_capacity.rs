@@ -12,7 +12,7 @@ fn settings() -> TaskSettings {
     settings.scheduled_items = 8;
     settings.scheduled_bytes = 16_384;
     settings.scheduled_horizon = Duration::from_secs(60);
-    settings.running_concurrency = 2;
+    settings.concurrency = 2;
     settings.result_items = 8;
     settings.result_bytes = 16_384;
     settings.result_ttl = Duration::from_secs(30);
@@ -20,17 +20,17 @@ fn settings() -> TaskSettings {
     settings.idempotency_key_bytes = 1_024;
     settings.cron_schedules = 4;
     settings.cron_occurrences = 4;
-    settings.graph_child_items = 4;
-    settings.graph_child_payload_bytes = 4_096;
-    settings.graph_child_result_items = 4;
-    settings.graph_child_result_bytes = 4_096;
-    settings.graph_per_root_children = 1;
-    settings.graph_per_root_in_flight = 1;
-    settings.graph_per_root_bytes = 1_024;
-    settings.graph_total_bytes = 4_096;
-    settings.graph_reorder_window = 1;
-    settings.admission_deadline = Duration::from_secs(2);
-    settings.control_deadline = Some(Duration::from_secs(2));
+    settings.map_child_items = 4;
+    settings.map_child_payload_bytes = 4_096;
+    settings.map_child_result_items = 4;
+    settings.map_child_result_bytes = 4_096;
+    settings.map_per_root_children = 1;
+    settings.map_per_root_in_flight = 1;
+    settings.map_per_root_bytes = 1_024;
+    settings.map_total_bytes = 4_096;
+    settings.map_reorder_window = 1;
+    settings.admission_timeout = Duration::from_secs(2);
+    settings.control_timeout = Some(Duration::from_secs(2));
     settings
 }
 
@@ -78,8 +78,8 @@ async fn per_root_child_capacity_backpressures_until_admission_deadline() {
 #[tokio::test(start_paused = true)]
 async fn per_root_children_caps_the_lifetime_accepted_count() {
     let mut limits = settings();
-    limits.graph_per_root_children = 3;
-    limits.graph_per_root_in_flight = 1;
+    limits.map_per_root_children = 3;
+    limits.map_per_root_in_flight = 1;
     let service = service(limits);
     let handle = service
         .submit(map(vec![
@@ -106,7 +106,7 @@ async fn per_root_children_caps_the_lifetime_accepted_count() {
 #[tokio::test(start_paused = true)]
 async fn per_root_graph_bytes_fail_before_accepting_an_oversized_child() {
     let mut limits = settings();
-    limits.graph_per_root_bytes = 128;
+    limits.map_per_root_bytes = 128;
     let service = service(limits);
     let handle = service
         .submit(map(vec![("too-large", ChildBehavior::Ok(1))]))
@@ -142,9 +142,9 @@ async fn all_succeed(service: &TaskService, plans: Vec<MapPlan>) {
 #[tokio::test]
 async fn admitted_children_run_before_new_mappers_take_the_execution_slots() {
     let mut limits = settings();
-    limits.graph_child_items = 2;
-    limits.graph_per_root_children = 2;
-    limits.graph_per_root_in_flight = 1;
+    limits.map_child_items = 2;
+    limits.map_per_root_children = 2;
+    limits.map_per_root_in_flight = 1;
     let service = service(limits);
     let plans = ["a", "b", "c"]
         .into_iter()
@@ -162,11 +162,11 @@ async fn admitted_children_run_before_new_mappers_take_the_execution_slots() {
 #[tokio::test]
 async fn a_mapper_waiting_for_child_capacity_lends_the_only_execution_slot() {
     let mut limits = settings();
-    limits.running_concurrency = 1;
-    limits.graph_child_items = 3;
-    limits.graph_child_result_items = 1;
-    limits.graph_per_root_children = 3;
-    limits.graph_per_root_in_flight = 1;
+    limits.concurrency = 1;
+    limits.map_child_items = 3;
+    limits.map_child_result_items = 1;
+    limits.map_per_root_children = 3;
+    limits.map_per_root_in_flight = 1;
     let service = service(limits);
     let plan = map(vec![
         ("one", ChildBehavior::Ok(1)),
@@ -180,8 +180,8 @@ async fn a_mapper_waiting_for_child_capacity_lends_the_only_execution_slot() {
 #[tokio::test(start_paused = true)]
 async fn terminal_graph_releases_every_child_capacity_layer() {
     let mut limits = settings();
-    limits.graph_child_items = 1;
-    limits.graph_child_result_items = 1;
+    limits.map_child_items = 1;
+    limits.map_child_result_items = 1;
     let service = service(limits);
     for key in ["first", "second"] {
         let handle = service

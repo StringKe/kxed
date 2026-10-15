@@ -97,7 +97,7 @@ impl GraphExecution {
 
     fn child_input<C: NormalTask>(&self, child: &C) -> Result<Bytes, MapEmitError> {
         let limit = C::MAX_ENCODED_INPUT_BYTES
-            .min(self.shared.settings.graph_child_payload_bytes)
+            .min(self.shared.settings.map_child_payload_bytes)
             .min(self.shared.settings.ready_bytes);
         let payload = std::panic::catch_unwind(AssertUnwindSafe(|| encode_payload(child, limit)))
             .map_err(|_| MapEmitError::Serialization)?

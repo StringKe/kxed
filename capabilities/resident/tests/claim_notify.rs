@@ -11,7 +11,7 @@ use kxed_fabric::{
     PLACEMENT_PROBE_TTL,
 };
 use kxed_resident::{
-    encode_bounded, Resident, ResidentCtx, ResidentDecl, ResidentId, ResidentPlugin,
+    encode_bounded, Resident, ResidentCtx, ResidentId, ResidentPlugin, ResidentRegistration,
     ResidentReleaseOutcome, ResidentReleaseReply, ResidentService, ResidentSettings,
     WIRE_MAX_PAYLOAD,
 };
@@ -51,7 +51,7 @@ impl Resident for Account {
 }
 
 inventory::submit! {
-    ResidentDecl {
+    ResidentRegistration {
         key: Account::KEY,
         name: Account::NAME,
         type_path: concat!(module_path!(), "::Account"),
@@ -98,10 +98,10 @@ fn node_config(seeds: Vec<String>) -> FabricSettings {
     }
 }
 
-/// 默认 takeover window（`lease_ttl` 3s 加 `claim_grace` 1s）短于不握手下界，冷激活一律走握手。
+/// 默认 takeover window（`lease_duration` 3s 加 `claim_grace` 1s）短于不握手下界，冷激活一律走握手。
 fn settings() -> ResidentSettings {
     ResidentSettings {
-        placement_lease_tick: Duration::from_millis(50),
+        placement_lease_renew_interval: Duration::from_millis(50),
         placement_release_timeout: Duration::from_millis(300),
         call_timeout: Duration::from_secs(3),
         ..ResidentSettings::default()
@@ -110,9 +110,9 @@ fn settings() -> ResidentSettings {
 
 fn claim_span(settings: &ResidentSettings) -> Duration {
     PLACEMENT_PROBE_TTL
-        + settings.placement_lease_tick
+        + settings.placement_lease_renew_interval
         + Duration::from_secs(1)
-        + settings.placement_lease_ttl
+        + settings.placement_lease_duration
 }
 
 fn id_favoring(local: NodeId, other: NodeId) -> ResidentId {

@@ -158,7 +158,7 @@ async fn announce_to_owner(
         .announce_schedule_to_owner(
             snapshot.id.as_bytes(),
             payload,
-            shared.settings.control_deadline(),
+            shared.settings.control_timeout(),
         )
         .await;
     decode_replies(&replies)
@@ -170,7 +170,7 @@ async fn announce(shared: &RuntimeShared, snapshot: &CronTemplateSnapshot) -> Ve
     };
     let replies = shared
         .cron_placement
-        .announce_schedule(payload, shared.settings.control_deadline())
+        .announce_schedule(payload, shared.settings.control_timeout())
         .await;
     decode_replies(&replies)
 }

@@ -4,7 +4,7 @@ use super::{
 };
 use kxed_core::audit::Stamp;
 use sea_orm::sea_query::{Cond, Expr, ExprTrait, InsertStatement, OnConflict, Query};
-use sea_orm::{ConnectionTrait, DbErr};
+use sea_orm::{ConnectionTrait, DbErr, SqlErr};
 
 impl SqlTaskStore {
     pub(super) async fn admit_record(
@@ -13,7 +13,7 @@ impl SqlTaskStore {
         deadline: Option<tokio::time::Instant>,
     ) -> Result<TaskId, TaskStoreError> {
         task.validate()?;
-        // MySQL 路径插入前会先清理过期记录，操作者必须在任何写入前校验。
+        // 插入冲突后会先清理过期记录，操作者必须在任何写入前校验。
         let by = self.audit.stamp(&task.actor)?;
         // 唯一键行与记录必须同成同败，带唯一键的接纳总在自己的事务里写，不进 group commit 批次。
         let unique = task.unique.is_some();
@@ -93,9 +93,9 @@ impl SqlTaskStore {
                 return Ok(holder);
             }
         }
-        let counted = !self.driver.ignored_insert_counts();
-        // 先直接插入；只有与已有 id 或幂等键冲突时，才清理过期记录并比对，常见路径少一条语句。
-        if counted && self.insert_new(connection, task, by, on).await? {
+        // 先直接插入；只有与已有 id 或幂等键冲突时，才清理过期记录并比对。
+        // 清理在 MySQL 调用方的 REPEATABLE READ 事务里会对不存在的键取间隙锁，放在常见路径上并发接纳会互相死锁。
+        if self.insert_new(connection, task, by, on).await? {
             return Ok(task.id);
         }
         let mut identity = Cond::any().add(Expr::col("id").eq(task.id.to_string()));
@@ -130,7 +130,7 @@ impl SqlTaskStore {
             .execute(&replaced)
             .await
             .map_err(|error| on.failed(error, |error| self.acquire_or_unavailable(error)))?;
-        if self.insert_new(connection, task, by, on).await? && counted {
+        if self.insert_new(connection, task, by, on).await? {
             return Ok(task.id);
         }
         let query = self.select().cond_where(identity).to_owned();
@@ -169,11 +169,18 @@ impl SqlTaskStore {
         by: &Stamp,
         on: On,
     ) -> Result<bool, TaskStoreError> {
-        let statement = self
-            .insert_task(task, *uuid::Uuid::new_v4().as_bytes(), by)?
-            .on_conflict(OnConflict::new().do_nothing_on(["id"]).to_owned())
-            .to_owned();
-        let outcome = connection.execute(&statement).await.map_err(|error| {
+        let mut statement = self.insert_task(task, *uuid::Uuid::new_v4().as_bytes(), by)?;
+        let plain = self.driver.inserts_plain();
+        if !plain {
+            statement.on_conflict(OnConflict::new().do_nothing_on(["id"]).to_owned());
+        }
+        let executed = connection.execute(&statement).await;
+        let duplicate =
+            |error: &DbErr| matches!(error.sql_err(), Some(SqlErr::UniqueConstraintViolation(_)));
+        if plain && executed.as_ref().is_err_and(duplicate) {
+            return Ok(false);
+        }
+        let outcome = executed.map_err(|error| {
             on.failed(error, |error| {
                 // 连接都没取到时语句没有发出，结果确定未写入。
                 if matches!(error, DbErr::ConnectionAcquire(_)) {

@@ -28,23 +28,23 @@ impl SessionStoreScope {
     }
 
     /// 本进程是否与其他进程组成集群；运行期被远端成员加入后随之变为 true。
-    pub fn clustered(&self) -> bool {
+    pub fn is_clustered(&self) -> bool {
         self.topology.is_clustered()
     }
 
     /// 是否由 `fabric.allow_process_local` 列出 `session` 显式承认进程内语义。
-    pub fn acknowledged(&self) -> bool {
+    pub fn is_acknowledged(&self) -> bool {
         self.topology
             .acknowledges_process_local(ProcessLocalSurface::Session)
     }
 
     /// 只有确定是进程内 store 才判降级；`CallerDefined` 的作用域框架不知道，保持沉默。
     pub fn is_degraded(&self) -> bool {
-        self.clustered() && self.degrades_in_cluster()
+        self.is_clustered() && self.degrades_in_cluster()
     }
 
     fn degrades_in_cluster(&self) -> bool {
-        !self.acknowledged() && matches!(self.locality, SessionStoreLocality::ProcessLocal)
+        !self.is_acknowledged() && matches!(self.locality, SessionStoreLocality::ProcessLocal)
     }
 
     /// 启动时已在集群里的拒绝由 [`ProcessTopology::check_process_local`] 先行判定，这里只登记运行期加入的告警。

@@ -78,7 +78,7 @@ fn map_emission_and_key_errors_map_by_whether_the_child_was_admitted() {
         ),
         (
             MapEmitError::Capacity,
-            "task_map_capacity",
+            "task_map_capacity_exceeded",
             FailureClass::Settled,
             StatusCode::INTERNAL_SERVER_ERROR,
         ),

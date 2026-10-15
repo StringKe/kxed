@@ -131,7 +131,7 @@ async fn revalidate(
     };
     let round = shared
         .cron_placement
-        .probe_schedule(payload, shared.settings.control_deadline())
+        .probe_schedule(payload, shared.settings.control_timeout())
         .await;
     let decoded = round
         .replies

@@ -314,7 +314,7 @@ async fn main() -> kxed::Result<()> {
 | `kxed::presence` | `AppCtxPush`、`AppCtxPresence`、`Broadcast`、`PushError`、`BroadcastError`、`TopicMembers`、`TopicMembersError`，成员跟踪的 `TopicPresence`（`ctx.topic_presence(..)` 的返回值）与其成员 `PresenceMember` |
 | `kxed::event` | `AppCtxEvents`、`Event`、`Emit`、`EmitError`；capability 层的 `EventService` 不经 facade 导出，自定义 assembly 直接依赖 `kxed-event` |
 | `kxed::resident` | 声明与上下文（`Resident`、`ResidentCtx`、`Handles`、`DeclaredResident`、`DeactivateReason`、`OwnershipToken`）、调用（`AppCtxResidents`、`ResidentRef`、`ResidentId`、`ResidentCallFuture`、`ResidentNotifyFuture`）、服务与观测（`ResidentService`、`PlacementWatch`、`PlacementMetricsSnapshot`、`ResidentMetricsSnapshot`）、错误（`ResidentCallError`、`ResidentError`、`ResidentIdError`） |
-| `kxed::task` | 上下文与声明（`TaskCtx`、`MapCtx`、`ReduceCtx`、`NormalTask`、`MapTask`、`MapReduceTask`、`TaskSpec`、`TaskMode`、`TaskOrigin`、`ChildKey`、`ChildOutcomeOf`、`MapChildOutcome`、`MapReport`）、提交（`AppCtxTasks`、`Submit`、`RetryPolicy`、`IdempotencyKey`、`TaskPriority`、`TaskAffinity`、`CancellationToken`、`AtTrigger`、`AfterTrigger`、`InstanceTrigger`）、句柄与服务（`TaskHandle`、`TaskId`、`IntoTaskId`、`TaskStatus`、`TaskOutcome`、`TaskResult`、`TaskFailure`、`TaskInfo`、`TaskBacklog`、`TaskService`、`CancelOutcome`、`RetentionWarnings`）、死信（`DeadLetter`、`DeadLetterFailure`、`DeadLetterPage`、`DeadLetterQuery`、`DeadLetterCursor`、`DeadLetterReplay`、`DeadCensus`）、队列控制、互斥、唯一键与限额（`QueueState`、`Exclusive`、`ExclusiveMode`、`Unique`、`UniquePolicy`、`TaskRate`）、批次进度（`BatchProgress`）、Cron（`CronSchedule`、`IntoCronSchedule`、`CronHandle`、`CronScheduleId`、`IntoCronScheduleId`、`CronScheduleInfo`、`CronMisfire`、`CronOverlap`、`CronOccurrence`、`CronOccurrenceId`、`CronOccurrenceCursor`、`CronCancelOutcome`）、错误（`TaskSubmitError`、`TaskOutputError`、`TaskLookupError`、`TaskControlError`、`TaskStatusError`、`TaskKeyError`、`TaskOptionsError`、`ResultReadError`、`MapEmitError`、`QueueControlError`、`TriggerError`、`ParseTaskIdError`、`ParseDeadLetterCursorError`、`CronScheduleError`、`CronControlError`、`CronLookupError`、`CronReadError`、`CronReconcileError`、`CronTriggerError`、`ParseCronScheduleIdError`、`ParseCronOccurrenceIdError`），子模块 `storage` |
+| `kxed::task` | 上下文与声明（`TaskCtx`、`MapCtx`、`ReduceCtx`、`NormalTask`、`MapTask`、`MapReduceTask`、`TaskSpec`、`TaskMode`、`TaskOrigin`、`ChildKey`、`ChildOutcomeOf`、`MapChildOutcome`、`MapReport`）、提交（`AppCtxTasks`、`Submit`、`RetryPolicy`、`IdempotencyKey`、`TaskPriority`、`TaskAffinity`、`CancellationToken`、`AtTrigger`、`AfterTrigger`、`InstanceTrigger`）、句柄与服务（`TaskHandle`、`TaskId`、`IntoTaskId`、`TaskStatus`、`TaskOutcome`、`TaskResult`、`TaskFailure`、`TaskInfo`、`TaskBacklog`、`TaskService`、`CancelOutcome`、`RetentionWarnings`）、死信（`DeadLetter`、`DeadLetterFailure`、`DeadLetterPage`、`DeadLetterQuery`、`DeadLetterCursor`、`DeadLetterReplay`、`DeadCensus`）、队列控制、互斥、唯一键与限额（`QueueState`、`Exclusive`、`ExclusivePolicy`、`Unique`、`UniquePolicy`、`TaskRate`）、批次进度（`BatchProgress`）、Cron（`CronSchedule`、`IntoCronSchedule`、`CronHandle`、`CronScheduleId`、`IntoCronScheduleId`、`CronScheduleInfo`、`CronMisfire`、`CronOverlap`、`CronOccurrence`、`CronOccurrenceId`、`CronOccurrenceCursor`、`CronCancelOutcome`）、错误（`TaskSubmitError`、`TaskOutputError`、`TaskLookupError`、`TaskControlError`、`TaskStatusError`、`TaskKeyError`、`TaskOptionsError`、`ResultReadError`、`MapEmitError`、`QueueControlError`、`TriggerError`、`ParseTaskIdError`、`ParseDeadLetterCursorError`、`CronScheduleError`、`CronControlError`、`CronLookupError`、`CronReadError`、`CronReconcileError`、`CronTriggerError`、`ParseCronScheduleIdError`、`ParseCronOccurrenceIdError`），子模块 `storage` |
 | `kxed::maintenance` | 维护模式：`Maintenance`、`MaintenanceError`、`MaintenanceSnapshot`，读写经 `ctx.tasks()?` 的 `maintenance()` 与 `set_maintenance(..)`，见第 7.11 节 |
 | `kxed::limits` | 框架的上限、下限与缺省常量 |
 | `kxed::grpc`（feature） | `ctx`、`status` |
@@ -1294,13 +1294,13 @@ pub struct CronSchedule { /* validated expression, UTC or CRON_TZ=<IANA name> */
 | `queue = "name"` | 只接受 normal（`QueueNotNormal`）；名字为 1..=64 字节的 ASCII 字母、数字、`-`、`_` 或 `.`；声明过的队列自动存在，并发取 `tasks.queues.default_concurrency`，`default` 队列除外（第 7.11 节） | `default` |
 | `retry = "at_least_once" \| "none"` | 设置 `TaskSpec::RETRY`，其他策略在提交点写 `.retry(RetryPolicy::..)`；`at_least_once` 要求错误类型实现 `CallFailure`（第 7.4 节） | `none` |
 | `exclusive = "account:{account_id}"` | 互斥键模板：非空可见 ASCII、不含空白，`{field}` 取 Task 自己的字段，`{{`、`}}` 是字面括号；模板写错时编译失败并给出改法，引用不存在的字段由 rustc 报错；提交处 `.exclusive(..)`、`.exclusive_or_skip(..)` 与 `.exclusive_or_queue(..)` 覆盖这个键，需要持久存储，语义见第 7.11 节 | 无 |
-| `exclusive_mode = "queue" \| "skip"` | 声明的互斥键被占用时后到的怎么处置，设置 `TaskSpec::EXCLUSIVE_MODE`；`skip` 让后到的在轮到执行时以 `Cancelled` 结束；必须与 `exclusive` 一起写，提交处 `.exclusive(..)` 换键时沿用它 | `queue`（`ExclusiveMode::Queue`） |
+| `exclusive_mode = "queue" \| "skip"` | 声明的互斥键被占用时后到的怎么处置，设置 `TaskSpec::EXCLUSIVE_POLICY`；`skip` 让后到的在轮到执行时以 `Cancelled` 结束；必须与 `exclusive` 一起写，提交处 `.exclusive(..)` 换键时沿用它 | `queue`（`ExclusivePolicy::Queue`） |
 | `unique = "order:{order_id}"` | 唯一键模板，写法与 `exclusive` 相同，生成 `TaskSpec::unique_key`；提交处 `.unique(..)`、`.unique_until_started(..)` 与 `.unique_until_finished(..)` 覆盖这个键，需要持久存储，语义见第 7.11 节 | 无 |
 | `unique_until = "started" \| "finished"` | 声明的唯一键挡到哪个阶段，设置 `TaskSpec::UNIQUE_POLICY`；必须与 `unique` 一起写，提交处 `.unique(..)` 换键时沿用它 | `finished`（`UniquePolicy::UntilFinished`） |
 | `rate = "60/1m"` | 只接受 normal；`条数/窗口`，条数至少 1，窗口 1ms..=24h 的整毫秒，只写单位时按 1 个单位（`"10/s"`）；写错时编译失败并给出改法；设置 `TaskSpec::RATE`，需要持久存储，语义见第 7.11 节 | 不限速 |
 | `global_concurrency = 2` | 只接受 normal；1..=1024（`MAX_GLOBAL_CONCURRENCY`），设置 `TaskSpec::GLOBAL_CONCURRENCY`，需要持久存储，语义见第 7.11 节 | 只受本进程并发约束 |
 
-`TaskPlugin` 启动时普查一次存储（`TaskStore::name_census()`），没有声明或别名认领的未结束记录按（键, 名字）逐组写 warn，条数写入 `kxed_task_unregistered_name_records`；普查失败或超过 `storage_startup_deadline` 只写 warn，不拒绝启动。
+`TaskPlugin` 启动时普查一次存储（`TaskStore::name_census()`），没有声明或别名认领的未结束记录按（键, 名字）逐组写 warn，条数写入 `kxed_task_unregistered_name_records`；普查失败或超过 `storage_startup_timeout` 只写 warn，不拒绝启动。
 
 #### 提交与计划注册
 
@@ -1329,7 +1329,7 @@ Task trigger family 恰好包含 Now、At、After 和 Cron，但 public 类型�
 
 选项违规在 `.await` 时以 `TaskSubmitError::InvalidOptions(TaskOptionsError)` 返回。默认一次 attempt。handle Drop 不取消 Task。调用方只有显式 `cancel()` 或 `.cancellation(token)` 才传播取消；token 在 admission 前已经 cancelled 时同步拒绝且不创建 TaskId。Map/MapReduce child 总是链接 root cancellation，不能覆盖为 detached。Cron occurrence 没有单次选项：重试与优先级取声明值，每个 occurrence 被接纳时才得到自己的 deadline。
 
-持久模式由提交进程的 runtime 持有关联，提交 future 或句柄被丢弃不影响已登记的 token。取消写入共享存储并对其他执行进程生效；提交进程退出后 token 不再被观察，持久任务本身仍可恢复。每进程关联数受 `result_items` 限制，待提交输入受 `ready_bytes` 限制，容量等待受 `admission_deadline` 限制。关闭前需要确认取消时使用 `TaskHandle::cancel().await`。
+持久模式由提交进程的 runtime 持有关联，提交 future 或句柄被丢弃不影响已登记的 token。取消写入共享存储并对其他执行进程生效；提交进程退出后 token 不再被观察，持久任务本身仍可恢复。每进程关联数受 `result_items` 限制，待提交输入受 `ready_bytes` 限制，容量等待受 `admission_timeout` 限制。关闭前需要确认取消时使用 `TaskHandle::cancel().await`。
 
 #### 输入与结果上限
 
@@ -1357,7 +1357,7 @@ Task trigger family 恰好包含 Now、At、After 和 Cron，但 public 类型�
 
 #### TaskSettings 与 scheduler 存活
 
-`TaskSettings` 的全部 duration 必须非零，且在创建服务时能转换为当前平台可表示的 `Instant` deadline；超出范围返回 `TaskSettingsError`，其中 `field` 是违规的 `TaskSettings` 字段，`rule` 是 `TaskSettingRule`（自身范围，或不超过、不低于、不超过另一字段三分之一），不启动 scheduler。`validate` 只检查运行期自洽；`validate_durable` 再要求 `control_deadline` 不超过 `storage_lease_duration` 的三分之一，带持久存储的构造路径都用它。facade 的 typed config 继续执行其公开上限，并把两者的错误映射为 `tasks.*` 配置键。显式 `drain_for` 和 `shutdown_for` 的调用窗口沿用 Tokio duration timer 的溢出处理，无法表示的远期时刻使用 Tokio 的未来 deadline，不因时间加法 panic 而跳过准入关闭或任务清理。
+`TaskSettings` 的全部 duration 必须非零，且在创建服务时能转换为当前平台可表示的 `Instant` deadline；超出范围返回 `TaskSettingsError`，其中 `field` 是违规的 `TaskSettings` 字段，`rule` 是 `TaskSettingRule`（自身范围，或不超过、不低于、不超过另一字段三分之一），不启动 scheduler。`validate` 只检查运行期自洽；`validate_durable` 再要求 `control_timeout` 不超过 `storage_lease_duration` 的三分之一，带持久存储的构造路径都用它。facade 的 typed config 继续执行其公开上限，并把两者的错误映射为 `tasks.*` 配置键。显式 `drain_for` 和 `shutdown_for` 的调用窗口沿用 Tokio duration timer 的溢出处理，无法表示的远期时刻使用 Tokio 的未来 deadline，不因时间加法 panic 而跳过准入关闭或任务清理。
 
 `TaskPlugin` 通过 managed supervisor 检查 scheduler 的存活状态。Active 期间 scheduler 退出会立即唤醒检查，持久 dispatcher 每 50ms 检查一次。
 
@@ -1370,7 +1370,7 @@ Task trigger family 恰好包含 Now、At、After 和 Cron，但 public 类型�
 | Cron 扫描错误定位不到单行 | 暂停本机 Cron 一个存储租期，见 `capabilities/task/STORAGE.md` |
 | 正常 plugin drain | 先发出 supervisor 的 stop 信号，再执行 Task 的 drain 和 shutdown，不把正常退出报告为故障 |
 
-持久 dispatcher 永久停止前放弃本机在飞执行，并发 release 其领到的租约，每次 release 受 `control_deadline` 约束，其他进程不必等租约到期。关联取消按停机规则收尾，尚未取出的关联接纳返回 `Closed`，已触发的 token 在 `control_deadline` 内继续提交取消。
+持久 dispatcher 永久停止前放弃本机在飞执行，并发 release 其领到的租约，每次 release 受 `control_timeout` 约束，其他进程不必等租约到期。关联取消按停机规则收尾，尚未取出的关联接纳返回 `Closed`，已触发的 token 在 `control_timeout` 内继续提交取消。
 
 health failure 写明是存储错误（附错误文本）、panic 还是无错误退出；此后 `submit` 与 Cron 注册返回 `Closed`，不返回可重试的 `Storage(Unavailable)`。`TaskService::with_storage` 直接 assembly 没有 supervisor，调用方据 `Closed` 与这条日志判定服务已不可用，需要重建 TaskService。
 
@@ -1394,11 +1394,11 @@ TaskService 在 spawn scheduler 前建立退出 guard。scheduler 正常返回�
 - 文本与序列化：文本形式是 32 位小写十六进制（`Display`/`FromStr`）；serde 在人读格式（`is_human_readable()` 为真：JSON、`Path`、`Query`、`Form`）下用同一段文本，在二进制格式（postcard 帧与持久信封、CBOR）下保持 16 字节的 derive 形态，wire 与已落库的字节不随之变化。`CronScheduleId` 与 `CronOccurrenceId`（文本 `<schedule id>:<到期毫秒>:<序号>`）同样如此。
 - 生成：runtime 用 UUID v4 生成一次性 root id，不把进程身份或本机时钟编码进 id。Cron occurrence 使用 schedule identity 与 `CronOccurrenceId` 稳定派生 TaskId。Map child 使用稳定内部键 `MapChildKey { root_id, ordinal }`；attempt 是独立且单调递增的 execution generation。
 
-handler 里回查写 `ctx.lookup_task::<T>(id).await?`，`id` 是 `TaskId`（例如 `Path<TaskId>` 取出的值）或它的文本（`&str`、`&String`，经 `IntoTaskId`），文本不合法返回 `TaskLookupError::InvalidId`（400 `task_invalid_id`）；不经上下文时用 `TaskService::lookup::<T>(id)`，收同样的 id。两者返回 `Result<TaskHandle<T>, TaskLookupError>`，在所有进程上写法相同；没有安装 `TaskPlugin` 时 `lookup_task` 返回 `OwnerUnavailable`（503 `task_owner_unavailable`）。
+handler 里回查写 `ctx.lookup_task::<T>(id).await?`，`id` 是 `TaskId`（例如 `Path<TaskId>` 取出的值）或它的文本（`&str`、`&String`，经 `IntoTaskId`），文本不合法返回 `TaskLookupError::InvalidId`（400 `task_invalid_id`）；不经上下文时用 `TaskService::lookup_task::<T>(id)`，收同样的 id。两者返回 `Result<TaskHandle<T>, TaskLookupError>`，在所有进程上写法相同；没有安装 `TaskPlugin` 时 `lookup_task` 返回 `OwnerUnavailable`（503 `task_owner_unavailable`）。
 
 持久模式直接读取共享存储，数据库确认不存在才返回 `NotFound`，查询失败返回 `Storage` 错误。显式内存模式先查本机，再向其他成员查询；任一成员确认持有即返回，取消其余未应答的查询，全部确认没有才返回 `NotFound`，无法得到结论返回 `OwnerUnavailable`。两种模式都校验记录的声明名字，以 `TypeMismatch` 或 `SchemaMismatch` 拒绝不匹配类型，HTTP 与不存在同为 404。
 
-Cron 在 handler 里同样写 `ctx.lookup_schedule::<T>(id).await?`，`id` 是 `CronScheduleId` 或它的文本（经 `IntoCronScheduleId`），文本不合法返回 `CronLookupError::InvalidId`（400 `task_invalid_id`）；不经上下文时用 `TaskService::lookup_schedule::<T>(id)`，收同样的 id，`trigger_cron(id)` 也一样。`occurrences(CronOccurrenceCursor, limit)` 返回 retained window 内的 typed occurrence，`limit` 只能为 1..=32。
+Cron 在 handler 里同样写 `ctx.lookup_cron::<T>(id).await?`，`id` 是 `CronScheduleId` 或它的文本（经 `IntoCronScheduleId`），文本不合法返回 `CronLookupError::InvalidId`（400 `task_invalid_id`）；不经上下文时用 `TaskService::lookup_cron::<T>(id)`，收同样的 id，`trigger_cron(id)` 也一样。`occurrences(CronOccurrenceCursor, limit)` 返回 retained window 内的 typed occurrence，`limit` 只能为 1..=32。
 
 `TaskHandle<T>` 可 clone，提供 `id()`、`status()`、`cancel()`、`progress()`、`output().await` 与 `outcome().await`；`progress()` 是 Map 与 MapReduce root 的批次进度，见第 7.3 节。常见写法是 `ctx.submit(task).await?.output().await?`：`output()` 等到终态，成功时返回 `T::Output`，否则返回 `TaskOutputError<T::Error>`，转成 `AppErr` 的规则如下：
 
@@ -1413,7 +1413,7 @@ Cron 在 handler 里同样写 `ctx.lookup_schedule::<T>(id).await?`，`id` 是 `
 
 `T::Error` 实现 `CallFailure` 时，`TaskOutputError<T::Error>` 也实现它，code、`class()` 与 `may_have_executed()` 和上表转成的 `AppErr` 一致，`CallRetry` 可以直接按它判定。
 
-`outcome()` 返回完整终态 `Result<Arc<TaskOutcome<T::Output, T::Error>>, ResultReadError>`，同一句柄的多个 waiter 共享已解码的 `Arc`，只在需要区分全部终态时使用。`TaskOutcome` 恰好是 `Succeeded(T)`、`Failed(TaskFailure)`、`Cancelled`、`DeadlineExceeded` 或 `Lost`。持久终态记录过了 `tasks.results.ttl` 之后，在一个宽限期（等于 result_ttl）内读成「已过期」：`status` 与 `lookup` 返回 `Expired`，`output` 与 `outcome` 返回 `ResultExpired`，HTTP 均为 410 `task_result_expired`，`cancel` 返回 `NotFound`。宽限期结束后记录被物理回收，读成不存在。`NotFound`（404 `task_not_found`）只表示从未存在、已回收或类型不符；存储错误返回各自的 `Storage`。显式内存模式的本机结果过期同样返回 `ResultExpired`，另有无法访问 owner 的 `OwnerUnavailable`。读取或控制失败不产生 Task outcome。
+`outcome()` 返回完整终态 `Result<Arc<TaskOutcome<T::Output, T::Error>>, ResultReadError>`，同一句柄的多个 waiter 共享已解码的 `Arc`，只在需要区分全部终态时使用。`TaskOutcome` 恰好是 `Succeeded(T)`、`Failed(TaskFailure)`、`Cancelled`、`DeadlineExceeded` 或 `Lost`。持久终态记录过了 `tasks.results.ttl` 之后，在一个宽限期（等于 result_ttl）内读成「已过期」：`status` 与 `lookup_task` 返回 `Expired`，`output` 与 `outcome` 返回 `ResultExpired`，HTTP 均为 410 `task_result_expired`，`cancel` 返回 `NotFound`。宽限期结束后记录被物理回收，读成不存在。`NotFound`（404 `task_not_found`）只表示从未存在、已回收或类型不符；存储错误返回各自的 `Storage`。显式内存模式的本机结果过期同样返回 `ResultExpired`，另有无法访问 owner 的 `OwnerUnavailable`。读取或控制失败不产生 Task outcome。
 
 可观察 `TaskStatus` 为 `Scheduled`、`Queued`、`Running`、`Mapping`、`WaitingChildren`、`Reducing`、`Succeeded`、`Failed`、`Cancelled`、`DeadlineExceeded`、`Lost`、`Dead`。后六项是不可覆盖的终态，只能由一次 compare-and-set 提交。`TaskStatus` 实现 snake_case 的 `Serialize` 与 `Display`（`waiting_children`、`deadline_exceeded` 等），handler 直接写进 JSON 响应。
 
@@ -1458,13 +1458,13 @@ Normal 执行一个 handler 并产生 bounded encoded result。Map mapper 通过
 
 持久模式把一批按 `GRAPH_APPEND_BATCH` 个 child 和 `GRAPH_APPEND_BATCH_BYTES` 字节分块，每块一次存储往返原子接纳；后续块失败时前面的块已持久接纳，map 重放产生相同 ordinal 与 TaskId，重新提交时复用已有记录。
 
-持久模式约束 child 数量、单项及图总字节，并在数据库中按整张图的并发数与重排窗口领取；显式内存模式在 item、byte 与执行配额不足时等待或返回容量错误；mapper 等待 child 容量期间交还自己的执行位，返回 mapper 代码前再取回，调度器先发已接纳的 child 再发新 root（连续发出 `running_concurrency` 个 child 后让 ready 先走一次），因此 `running_concurrency` 为 1 或多个 Map 同时 emit 时，已接纳的 child 仍能运行并腾出容量。
+持久模式约束 child 数量、单项及图总字节，并在数据库中按整张图的并发数与重排窗口领取；显式内存模式在 item、byte 与执行配额不足时等待或返回容量错误；mapper 等待 child 容量期间交还自己的执行位，返回 mapper 代码前再取回，调度器先发已接纳的 child 再发新 root（连续发出 `concurrency` 个 child 后让 ready 先走一次），因此 `concurrency` 为 1 或多个 Map 同时 emit 时，已接纳的 child 仍能运行并腾出容量。
 
 mapper 必须显式 seal，成功检查点提交前不能进入 `WaitingChildren`。每个已接纳 child 都必须有一个终态。
 
 Map 不向业务返回 child result，也不执行 reduce。mapper seal 且全部 accepted child terminal 后形成固定大小 `MapReport`，其中五个 terminal 计数之和等于 accepted，并区分业务与传输失败及 attempts。全部 child 成功时返回 `Succeeded(report)`，否则返回 `Failed(TaskFailure::Children { report })`。mapper failure、root cancel、root deadline 或 root Lost 产生各自 outcome。持久存储保留 child 编码结果用于恢复计数，报告本身不包含 child list、key、result 或 error。
 
-批次进度：`TaskHandle::progress().await` 返回 `Result<Option<BatchProgress>, TaskStatusError>`，按 root id 读共享存储，任一进程读到同一份。`BatchProgress` 带 `total`（已接纳的 child 数）、`sealed`（mapper 已 seal，总数不再变化）与 `succeeded`、`failed`（`Failed`、`DeadlineExceeded`、`Lost`）、`cancelled` 三个计数，派生 `pending()`、`finished()`（已 seal 且全部 child 已结束）与 `percent()`。Normal Task、root 还没开始 map、记录已回收或显式内存模式时为 `None`；读取以 `control_deadline` 为期限。计数是只读快照，不锁 root；SQL 存储每读一次聚合这一批全部 child，成本是 O(已接纳 child 数) 的索引读，Redis/Valkey 读结算时累加的计数，见 [Task 存储协议](../capabilities/task/STORAGE.md#graphstore-协议)。整批结束后的回调用 root 上的 `.then(next)` 与 `.catch(fallback)`：root 结算时与终态同一次写入接纳；后继在提交时就已编好，拿不到 root 的 TaskId，需要定位这一批时把业务批次号写进后继自己的字段。
+批次进度：`TaskHandle::progress().await` 返回 `Result<Option<BatchProgress>, TaskStatusError>`，按 root id 读共享存储，任一进程读到同一份。`BatchProgress` 带 `total`（已接纳的 child 数）、`sealed`（mapper 已 seal，总数不再变化）与 `succeeded`、`failed`（`Failed`、`DeadlineExceeded`、`Lost`）、`cancelled` 三个计数，派生 `pending()`、`is_finished()`（已 seal 且全部 child 已结束）与 `percent()`。Normal Task、root 还没开始 map、记录已回收或显式内存模式时为 `None`；读取以 `control_timeout` 为期限。计数是只读快照，不锁 root；SQL 存储每读一次聚合这一批全部 child，成本是 O(已接纳 child 数) 的索引读，Redis/Valkey 读结算时累加的计数，见 [Task 存储协议](../capabilities/task/STORAGE.md#graphstore-协议)。整批结束后的回调用 root 上的 `.then(next)` 与 `.catch(fallback)`：root 结算时与终态同一次写入接纳；后继在提交时就已编好，拿不到 root 的 TaskId，需要定位这一批时把业务批次号写进后继自己的字段。
 
 MapReduce 复用 Map 的 mapping、Normal child、admission、routing、retry 和 settlement。mapper seal 且全部 child terminal 后进入 reduce，混合成功与失败的 child 不会跳过 reducer。reducer 按 ordinal 流式读取 `MapChildOutcome<T>`，每次只解码一条结果。持久模式保存 mapper 完成后的 Task 值；在 reducer 被中断后，接管者从该值及完整 child 序列重新执行 reduce，因此业务副作用必须幂等。root 取消、超时、Lost 或 mapper 失败时不进入 reduce，只有一个终态提交能够生效。
 
@@ -1592,7 +1592,7 @@ day-of-week 的数字编号随字段数不同，crontab 的 1 是 Monday，6/7 f
 - 3 次仍失败：`kxed_task_cron_reconcile_failure_total` 加一并写 warn，不回滚启动，之后在后台每隔 `tasks.storage.lease_duration` 再对账一轮（同样先试 3 次，失败再计一次），直到成功或进程开始 drain。
 - 非瞬时错误：只计一次失败并写 warn，剩余计划下次启动再对账。
 
-显式内存模式不对账：N=1 时删掉的 `App::cron` 随进程重启消失；N>1 时持有计划的进程按周期重宣告，滚动发布中仍在运行的旧进程把删掉的计划宣告给新进程，新进程落地后接着重宣告，计划继续触发。`CronLabel` 只带名字与声明时刻，没有 App 标记，新进程分不出这条计划来自 `App::cron`。这种部署删掉 `App::cron` 后，要在全部进程都停掉之后再启动，或在服务进程内用 `cron_schedules` 列出后经 `lookup_schedule` 逐个 `cancel`；命令进程不加入集群，`cron list` 看不到这些计划。
+显式内存模式不对账：N=1 时删掉的 `App::cron` 随进程重启消失；N>1 时持有计划的进程按周期重宣告，滚动发布中仍在运行的旧进程把删掉的计划宣告给新进程，新进程落地后接着重宣告，计划继续触发。`CronLabel` 只带名字与声明时刻，没有 App 标记，新进程分不出这条计划来自 `App::cron`。这种部署删掉 `App::cron` 后，要在全部进程都停掉之后再启动，或在服务进程内用 `cron_schedules` 列出后经 `lookup_cron` 逐个 `cancel`；命令进程不加入集群，`cron list` 看不到这些计划。
 
 #### 列出计划
 
@@ -1601,14 +1601,14 @@ day-of-week 的数字编号随字段数不同，crontab 的 1 是 Monday，6/7 f
 - 分页：`limit` 取 1..=256（`MAX_CRON_SCHEDULE_PAGE`），`after` 是上一页最后一条的 id，越界返回 `CronReadError::InvalidLimit`。每行 `CronScheduleInfo` 带 `id`、`name`（命名计划才有）、`expression` 与 `next_due`。
 - 持久模式：经 `CronStore::list_cron` 读共享存储；Redis 后端按该声明的字典序 id 索引分页，每页代价 O(log M + limit)，M 是该声明的活跃计划数。
 - 显式内存模式：列本进程持有的计划（宣告让每个 scheduling 成员各持一份），命名计划带 `name`，`next_due` 恒为 `None`。
-- 经上下文调用：`AppCtxTasks` 的 `declare_cron`、`cron_schedules` 与 `lookup_schedule` 委托 `TaskService` 的同名方法（`lookup_schedule` 收的 id 见第 7.2 节），没有安装 `TaskPlugin` 时分别返回 `CronScheduleError::Closed`、`CronReadError::Closed` 与 `CronLookupError::Closed`。
+- 经上下文调用：`AppCtxTasks` 的 `declare_cron`、`cron_schedules` 与 `lookup_cron` 委托 `TaskService` 的同名方法（`lookup_cron` 收的 id 见第 7.2 节），没有安装 `TaskPlugin` 时分别返回 `CronScheduleError::Closed`、`CronReadError::Closed` 与 `CronLookupError::Closed`。
 
 #### 不比对声明类型的运维方法
 
 命令行只有名字与 id 文本，没有 `T`，下面四个方法不比对声明类型：
 
 - `TaskService::inspect_any(id)` 与 `cancel_any(id)`：按 id 读与取消任意声明的 Task，返回 `TaskInfo`（id、名字、版本、状态与终态失败的 code 和文本）与 `CancelOutcome`；对已取消的 Task 再次取消仍返回 `Cancelled`，显式内存模式只看本进程。
-- `cron_schedules_named(name, after, limit)`：按 Task 名或别名分页列这个声明在主名与各别名下存下的计划，名字未在本 service 注册时返回 `CronReadError::UnknownTask`（404 `task_not_found`）。
+- `cron_schedules_by_name(name, after, limit)`：按 Task 名或别名分页列这个声明在主名与各别名下存下的计划，名字未在本 service 注册时返回 `CronReadError::UnknownTask`（404 `task_not_found`）。
 - `trigger_cron(id)`：读出计划，按模板立即接纳一条 `TaskOrigin::Instance(Now)` 普通 Task：不推进游标，不算一次 occurrence，不受 `CronOverlap` 约束，不带计划的幂等键，走普通提交的准入；`Lookup` 与 `Submit` 两个变体沿用内层错误的 code、分类与状态，显式内存模式返回 `ProcessLocal`。
 - `dead_census()`：按名字统计仍在保留期内的死信，SQL 用一条 `GROUP BY`，Redis 按名次分页读 `:dead`，与 `backlog` 同受 `tasks.storage.startup_timeout` 约束，显式内存模式返回空列表。
 
@@ -1641,7 +1641,7 @@ day-of-week 的数字编号随字段数不同，crontab 的 1 是 Monday，6/7 f
 
 换算之前的版本对两种调用写入相同模板，升级后同 id 的首个 5 field 或 7 field 调用认领这条旧记录：在同一 id 上把旧代次原子替换为按自身语义的新代次，不留下第二条计划，也没有已取消的中间状态，此后另一种调用得到 `IdempotencyConflict`。7 field 调用与旧记录触发集合相同，新代次沿用旧记录的游标，停机期间积压的 occurrence 照常补跑；5 field 调用改为 crontab 语义，新代次从认领时刻之后的首个触发点起算，按旧语义积压的 occurrence 不再补跑。未被认领的旧记录继续按引擎编号触发。
 
-认领前取得的旧 handle 绑定旧代次，取消时返回 `Superseded`：本次没有停止任何记录，同 id 的计划仍以新代次触发，要停止它需重新 `lookup_schedule`。旧记录先被取消、再以同 id 重建时，旧 handle 同样返回 `Superseded`。
+认领前取得的旧 handle 绑定旧代次，取消时返回 `Superseded`：本次没有停止任何记录，同 id 的计划仍以新代次触发，要停止它需重新 `lookup_cron`。旧记录先被取消、再以同 id 重建时，旧 handle 同样返回 `Superseded`。
 
 #### 两套 Cron 协调协议
 
@@ -1775,13 +1775,13 @@ Task 的公开错误（`TaskSubmitError`、`TaskControlError`、`ResultReadError
 - `TaskId`、`CronScheduleId`、`CronOccurrenceId` 文本解析的 `ParseTaskIdError`、`ParseCronScheduleIdError`、`ParseCronOccurrenceIdError`（code `task_invalid_id`），与死信游标文本解析的 `ParseDeadLetterCursorError`（code `task_invalid_page`）。
 - 提交与建计划时被拒的同一组 `InvalidOptions`。
 
-`TaskOptionsError` 的其余变体（重试、超时、结果上限与亲和 namespace）是代码里写死的配置违规，为 500 `task_internal`。这些错误都实现到 `AppErr` 的转换，可重试的一律 503，code 除 `commit_unknown` 外带 `task_` 前缀：
+`TaskOptionsError` 的其余变体（重试、超时、结果上限与亲和 namespace）是代码里写死的配置违规，为 500 `task_internal`。这些错误都实现到 `AppErr` 的转换，可重试的一律 503，code 都带 `task_` 前缀：
 
 | 结局 | HTTP 状态 | code |
 |---|---|---|
 | 确定未执行的容量与关闭类 | 503 | `task_closed`、`task_no_executor`、`task_admission_timeout`、`task_results_full`、`task_storage_unavailable`、`task_storage_overloaded`、`task_owner_unavailable` |
 | 没有共享 Task 存储的进程里执行 `task`、`cron` 命令或本机 `stat`（含 `CronTriggerError::ProcessLocal`） | 503 | `task_process_local` |
-| 存储确认丢失（`CommitUnknown`），detail 带 `task_id` 或 `schedule_id` | 504 | `commit_unknown` |
+| 存储确认丢失（`CommitUnknown`），detail 带 `task_id` 或 `schedule_id` | 504 | `task_commit_unknown` |
 | 控制超时，操作可能已生效 | 504 | `task_timeout` |
 | 输入或结果超出声明上限 | 413 | `task_too_large` |
 | 请求给出的 trigger、分页参数、key、幂等键、亲和 key、互斥键、截止时刻或 id 文本非法 | 400 | `task_invalid_trigger`、`task_invalid_page`、`task_invalid_key`、`task_invalid_idempotency_key`、`task_invalid_affinity_key`、`task_invalid_exclusive_key`、`task_invalid_unique_key`、`task_invalid_deadline`、`task_invalid_id` |
@@ -1796,7 +1796,7 @@ Task 的公开错误（`TaskSubmitError`、`TaskControlError`、`ResultReadError
 | `.within(&txn)` 遇到 Redis 存储或显式内存模式（`TransactionUnsupported`，第 7.4 节） | 500，文案写出去掉 `.within(..)` 或把 `tasks.storage.url` 指到事务所在的库 | `task_transaction_unsupported` |
 | `.within(&txn)` 的事务不在 Task 存储所在的库上（`TransactionWrongDatabase`，第 7.4 节） | 500，文案写明事务所在库不是 `tasks.storage.url` 指向的库 | `task_transaction_wrong_database` |
 | Map 图已关闭，追加可能已提交（child 按键与序号幂等，map 重放得到同一批记录） | 504 | `task_map_closed` |
-| Map 图容量用尽、root 期限已过 | 500 | `task_map_capacity`、`task_deadline_exceeded` |
+| Map 图容量用尽、root 期限已过 | 500 | `task_map_capacity_exceeded`、`task_deadline_exceeded` |
 
 `TaskFailure` 是 Task 失败终态里的原因，经 `CallFailure::code()` 给出下面的 code；把 `TaskOutcome::Failed` 转成 HTTP 响应的应用据此分支：
 
@@ -1805,7 +1805,7 @@ Task 的公开错误（`TaskSubmitError`、`TaskControlError`、`ResultReadError
 | `Business` | `task_business` | handler 返回的业务错误 |
 | `RetryExhausted` | `task_retry_exhausted` | 重试次数用尽，最后一次是业务错误或可重试失败 |
 | `AttemptTimeout` | `task_attempt_timeout` | 本机 attempt 期限到期，handler 可能已运行 |
-| `Panic` | `task_panicked` | handler、mapper 或 reducer panic |
+| `Panic` | `task_panic` | handler、mapper 或 reducer panic |
 | `Codec` | `task_codec` | 输入或结果编解码失败 |
 | `ResultTooLarge` | `task_result_too_large` | 结果超过声明的 `max_result` |
 | `NotExecuted` | `task_not_executed` | 远端确定没有运行 handler |
@@ -2070,8 +2070,8 @@ dispatch 参数与 Resident 消息解不开是例外：handler 没有运行，�
 - 页长：`limit` 取 1..=256（默认 64，`kxed::limits::MAX_DEAD_LETTER_PAGE`），越界返回 `TaskControlError::InvalidLimit`（400 `task_invalid_page`）。
 - 一轮的范围：`after` 为 `None` 的第一页读一次存储时钟定下这一轮的边界，只取存储时钟记下的死信时刻不晚于读到的那一毫秒的记录，遇到第一条更晚的记录即结束；边界写进游标，后续页沿用，应用主机的时钟不参与。
 - 游标：`DeadLetterPage.next` 是下一页游标 `DeadLetterCursor`，为 `None` 时这一轮已读完；游标的文本形式不透明，`Display`/`FromStr` 与 serde 都用它，解析失败为 `ParseDeadLetterCursorError`（400 `task_invalid_page`），经 `Query` 提取时为 400 `invalid_query`。
-- 失败原因：每条 `DeadLetter` 带 `failure: Option<DeadLetterFailure>`。`code` 取业务错误的 `CallFailure::code`，没有业务错误时取 Task 结局的 code（如 `task_panicked`、`task_lost`），`message` 是最后一次失败的文本（至多 1024 字节）；错误类型没有 `CallFailure` 时 `code` 是 Task 结局的 code，结果读不出来或声明不在本 binary 时为 `None`。
-- 读取预算：每条死信的结果单独读一次，整页至多 16 个并发，SQL 存储上这些读取另受控制面闸门约束（至多连接池的一半）；整页共用一个 `control_deadline`，超过时未读完的条目 `failure` 为 `None`，重读该页即可。
+- 失败原因：每条 `DeadLetter` 带 `failure: Option<DeadLetterFailure>`。`code` 取业务错误的 `CallFailure::code`，没有业务错误时取 Task 结局的 code（如 `task_panic`、`task_lost`），`message` 是最后一次失败的文本（至多 1024 字节）；错误类型没有 `CallFailure` 时 `code` 是 Task 结局的 code，结果读不出来或声明不在本 binary 时为 `None`。
+- 读取预算：每条死信的结果单独读一次，整页至多 16 个并发，SQL 存储上这些读取另受控制面闸门约束（至多连接池的一半）；整页共用一个 `control_timeout`，超过时未读完的条目 `failure` 为 `None`，重读该页即可。
 - JSON 形状：`DeadLetterPage`、`DeadLetter`、`DeadLetterFailure`、`DeadLetterReplay` 与 `TaskBacklog` 实现 `Serialize`。`DeadLetterPage` 是 `{"letters", "next"}`，每条死信是 `{"id", "name", "dead_at_ms", "failure": {"code", "message"} 或 null}`，id 是 32 位十六进制文本，`dead_at_ms` 是 Unix 毫秒；`DeadLetterReplay` 是 `{"requeued": [{"id", "task_id"}], "failed": [{"id", "code", "message"}], "next", "interrupted": {"code", "message"} 或 null}`；`TaskBacklog` 按字段名输出。
 
 `requeue_dead_letters(query)` 的合同：
@@ -2079,8 +2079,8 @@ dispatch 参数与 Resident 消息解不开是例外：handler 没有运行，�
 - 结果：`requeued` 是 `(旧 id, 新 TaskId)`；`next` 为 `None` 时这一轮已处理完。
 - 单条失败：记录本身解不开（`Storage(CorruptRecord)` 或 `Storage(InvalidRecord)`）的条目记进 `failed` 后继续，这些记录仍是死信；读页之后被别处重放或清理的条目跳过。
 - 中途中断：其余错误（存储 `Unavailable`、`Overloaded`、`CommitUnknown`，`Timeout`，`Closed`）不属于单条记录。处理第一条时遇到，整次调用返回这个错误；处理过任何条目之后遇到，返回 `Ok`，`requeued` 与 `failed` 是已处理的部分，错误记进 `interrupted`，`next` 指向第一条没处理的死信，把它传给下一次的 `after` 续跑不会重复重放。列表读取失败返回错误，没有任何条目被重放。
-- 预算：读完一页后重放部分以一个 `control_deadline` 为预算，用完时停在最后处理的条目，`next` 指向它。一次调用因此至多一次列表读取、`limit` 条重放和超出预算的那一条；第一页另加一次存储时钟读取与一轮边界一条所说的等待（以一个 `control_deadline` 为期限）。
-- 一轮的边界：第一页定下边界之后、重放第一条之前，等存储时钟走过边界所在的毫秒，所以重放后再次失败的记录的死信时刻一定晚于边界，不算进这一轮，换下一轮（`after: None`）才会再次读到。存储时钟在 `control_deadline` 内没有走过这一毫秒时返回 `Timeout`。
+- 预算：读完一页后重放部分以一个 `control_timeout` 为预算，用完时停在最后处理的条目，`next` 指向它。一次调用因此至多一次列表读取、`limit` 条重放和超出预算的那一条；第一页另加一次存储时钟读取与一轮边界一条所说的等待（以一个 `control_timeout` 为期限）。
+- 一轮的边界：第一页定下边界之后、重放第一条之前，等存储时钟走过边界所在的毫秒，所以重放后再次失败的记录的死信时刻一定晚于边界，不算进这一轮，换下一轮（`after: None`）才会再次读到。存储时钟在 `control_timeout` 内没有走过这一毫秒时返回 `Timeout`。
 - 内存模式返回空结果。
 
 优先级是 `TaskPriority::{High, Normal, Low}`：声明处 `#[task(priority = "..")]` 给缺省值，`.priority(..)` 覆盖单次提交，不进入幂等指纹。Cron occurrence 只用声明的优先级。领取顺序见第 7.7 节。
@@ -2089,7 +2089,7 @@ dispatch 参数与 Resident 消息解不开是例外：handler 没有运行，�
 
 运行期队列控制：`ctx.tasks()?` 返回的 `TaskService::pause_queue(name)`、`pause_queue_for(name, duration)`、`resume_queue(name)` 与 `set_queue_concurrency(name, Some(n) | None)` 写共享控制行，共用 Task 存储的每个进程按 `tasks.storage.poll_interval` 读回并应用，写入方立即生效。暂停的队列不再领取、不再开始执行，在执行的照常完成；带期限的暂停按存储时钟到期；并发覆盖是每个进程各自的上限，范围 1..=`tasks.concurrency`。`queue_states()` 返回每个队列的 `QueueState`。名字不属于任何声明或配置的队列时返回 `QueueControlError::UnknownQueue`，取值越界时返回 `InvalidConcurrency` 或 `InvalidDuration`，HTTP 均为 400 `task_invalid_queue_control`。显式内存模式的控制只在本进程生效。
 
-按键互斥：`ctx.submit(t).exclusive(key)`、`.exclusive_or_skip(key)` 或 `.exclusive_or_queue(key)`，或在声明处写 `#[task(exclusive = "account:{account_id}")]` 生成 `TaskSpec::exclusive_key`（模板只引用 Task 自己的字段，`{{`、`}}` 是字面括号），再写 `exclusive_mode = "skip"` 设置 `TaskSpec::EXCLUSIVE_MODE`；提交处 `.exclusive(key)` 只换键、处置沿用声明，`.exclusive_or_skip(key)` 换键并改为 `Skip`，`.exclusive_or_queue(key)` 换键并改为 `Queue`。同一 namespace 内同键的 Task 同一时刻至多一条持有租约在执行；处置为 `ExclusiveMode::Queue` 的后来者等前一条结束，处置为 `Skip` 的后来者在轮到执行时以 `TaskStatus::Cancelled` 结束，handler 不运行。持有者崩溃后占用随租约到期让出。
+按键互斥：`ctx.submit(t).exclusive(key)`、`.exclusive_or_skip(key)` 或 `.exclusive_or_queue(key)`，或在声明处写 `#[task(exclusive = "account:{account_id}")]` 生成 `TaskSpec::exclusive_key`（模板只引用 Task 自己的字段，`{{`、`}}` 是字面括号），再写 `exclusive_mode = "skip"` 设置 `TaskSpec::EXCLUSIVE_POLICY`；提交处 `.exclusive(key)` 只换键、处置沿用声明，`.exclusive_or_skip(key)` 换键并改为 `Skip`，`.exclusive_or_queue(key)` 换键并改为 `Queue`。同一 namespace 内同键的 Task 同一时刻至多一条持有租约在执行；处置为 `ExclusivePolicy::Queue` 的后来者等前一条结束，处置为 `Skip` 的后来者在轮到执行时以 `TaskStatus::Cancelled` 结束，handler 不运行。持有者崩溃后占用随租约到期让出。
 
 互斥键是 1..=128 字节（`MAX_EXCLUSIVE_KEY_BYTES`）的可见 ASCII，不合规返回 `TaskOptionsError::InvalidExclusiveKey`（400 `task_invalid_exclusive_key`）；显式内存模式看不到其他进程在执行什么：声明了 `exclusive` 的 Task 在注册与 `config check` 预检时返回 `TaskRegistrationError::ExclusiveRequiresDurable`，提交处的 `.exclusive(..)` 返回 `TaskOptionsError::ExclusiveNeedsStorage`（500 `task_internal`）。Cron occurrence 不带互斥键，键不进入幂等指纹。
 
@@ -2270,9 +2270,9 @@ Resident 是进程集合上的有状态长期实体：每个 `(NAME, ResidentId)
 
 放置正确性依赖视图一致性 quorum：每个进程发布自己的 membership 投影指纹，只有与本机指纹一致的成员数达到 quorum 时视图才有效。quorum 有显式 `fabric.placement.quorum` 时取显式值，否则 seeds 为空取 1、seeds 非空取 `fabric.placement.expected_nodes / 2 + 1`，两项都缺时启动失败。
 
-未达 quorum、候选集为空、活进程超过 32、或 quorum 持续不是活节点数的多数派，都使视图 degraded；degraded 进程拒绝新的激活与接管、不刷新租约，已激活实体不再接受调用但不被主动停用。进程租约 `residents.placement.lease_ttl` 过期后所有调用返回 `Unavailable`，冻结进程因此在 TTL 内自然失去资格；租约失效后视图恢复时先把全部残留实体以 `Relocated` 停用再续约，失效期间在别处激活的实例不会与残留实例并存服务。
+未达 quorum、候选集为空、活进程超过 32、或 quorum 持续不是活节点数的多数派，都使视图 degraded；degraded 进程拒绝新的激活与接管、不刷新租约，已激活实体不再接受调用但不被主动停用。进程租约 `residents.placement.lease_duration` 过期后所有调用返回 `Unavailable`，冻结进程因此在 TTL 内自然失去资格；租约失效后视图恢复时先把全部残留实体以 `Relocated` 停用再续约，失效期间在别处激活的实例不会与残留实例并存服务。
 
-`Absent -> Activating` 只经过一个接管门控：除从未观察到远端成员的单进程部署，或视图稳定超过一个接管跨度（takeover window `max(lease_ttl + claim_grace, 1s)` 与离开保持期中较大者，默认 7.5s；且 takeover window 不短于不握手下界 `PLACEMENT_PROBE_TTL + lease_tick + 1s`，默认值下为 4.5s，默认 4s 窗口因此一律走握手）外，新 owner 必须先取得全部前任的 release 结论，并等启动满一个接管跨度且 `(视图 epoch, 租约代次)` 未变；稳定起点在每次租约失效后续约时重新起算。
+`Absent -> Activating` 只经过一个接管门控：除从未观察到远端成员的单进程部署，或视图稳定超过一个接管跨度（takeover window `max(lease_duration + claim_grace, 1s)` 与离开保持期中较大者，默认 7.5s；且 takeover window 不短于不握手下界 `PLACEMENT_PROBE_TTL + lease_renew_interval + 1s`，默认值下为 4.5s，默认 4s 窗口因此一律走握手）外，新 owner 必须先取得全部前任的 release 结论，并等启动满一个接管跨度且 `(视图 epoch, 租约代次)` 未变；稳定起点在每次租约失效后续约时重新起算。
 
 承载 Resident 的进程对 `residents.hosting.enabled` 与 `tasks.execution.enabled` 的要求见 [推导默认值与键间约束](CONFIGURATION.md#推导默认值与键间约束)。发布 `resident_hosting` 的进程在接管门控第一次放行前 `/readyz` 返回 503（`resident takeover pending`，放行后锁存），在放置面连续 degraded 超过 30 秒后同样返回 503。
 
@@ -2415,7 +2415,7 @@ Fabric payload 上限为 65536 bytes，与 destination key 的 u16 长度上限�
 
 | 入口 | 写法 | 错误类型 |
 |---|---|---|
-| `AppCtxTasks` | `submit(task)` 加 `.at`、`.after`、`.key`、`.retry`、`.within` 等链式方法后 `.await`；`lookup_task::<T>(id).await`；`schedule_cron(schedule, task).await`、`declare_cron(name, schedule, task).await`、`cron_schedules::<T>(after, limit).await`、`lookup_schedule::<T>(id).await` | `TaskSubmitError`、`TaskLookupError`、`CronScheduleError`、`CronReadError`、`CronLookupError` |
+| `AppCtxTasks` | `submit(task)` 加 `.at`、`.after`、`.key`、`.retry`、`.within` 等链式方法后 `.await`；`lookup_task::<T>(id).await`；`schedule_cron(schedule, task).await`、`declare_cron(name, schedule, task).await`、`cron_schedules::<T>(after, limit).await`、`lookup_cron::<T>(id).await` | `TaskSubmitError`、`TaskLookupError`、`CronScheduleError`、`CronReadError`、`CronLookupError` |
 | `TaskHandle`、`CronHandle` | `status()`、`output()`、`outcome()`、`cancel()`、`occurrences(cursor, limit)`，都是 `async`，写 `.await` | `TaskStatusError`、`TaskOutputError<E>`、`ResultReadError`、`TaskControlError`、`CronControlError`、`CronReadError` |
 | `MapCtx` | `emit_child(key, child).await`、`emit_children(children).await`、`seal().await`；`ChildKey::new` | `MapEmitError`、`TaskKeyError` |
 | `AppCtxEvents` | `emit(event)` 加可选 `.key(k)`、`.within(&txn)` 后 `.await`；durable 订阅者首参 `&TaskCtx` 上的 `delivery_key()` | `EmitError` |
@@ -2429,7 +2429,7 @@ Fabric payload 上限为 65536 bytes，与 destination key 的 u16 长度上限�
 | `FailureClass` | 含义 | `can_retry(idempotent)` | HTTP 状态 | 例子 |
 |---|---|---|---|---|
 | `NotExecuted` | 确定没有执行，原样重发可能成功 | 总是 true | 503，响应层补 `Retry-After: 1` | `Reject::Busy`、`Closed`、`PeerDead`；`task_closed`、`task_no_executor`、`task_owner_unavailable`、`task_storage_unavailable`、`task_storage_overloaded`、`maintenance_unavailable`；`resident_unavailable`、`resident_busy`、`resident_superseded`、`resident_closed`；`dispatch_unavailable`、`dispatch_no_executor`；`database_unavailable`、`database_busy` |
-| `Indeterminate` | 可能已经执行，结果未知 | 只在幂等时 true | 504、502 或 500，绝不是 503 | `commit_unknown`、`task_timeout`、`task_deadline_exceeded`、`task_lost`、`resident_timeout`、`resident_interrupted`、`resident_panic`、`dispatch_timeout`、`dispatch_interrupted`、`dispatch_panic`、`push_unconfirmed`、`database_connection_lost`、`database_failed`，以及没有记录分类的 `AppErr` 5xx（含 `AppErr::internal`） |
+| `Indeterminate` | 可能已经执行，结果未知 | 只在幂等时 true | 504、502 或 500，绝不是 503 | `task_commit_unknown`、`task_timeout`、`task_deadline_exceeded`、`task_lost`、`resident_timeout`、`resident_interrupted`、`resident_panic`、`dispatch_timeout`、`dispatch_interrupted`、`dispatch_panic`、`push_unconfirmed`、`database_connection_lost`、`database_failed`，以及没有记录分类的 `AppErr` 5xx（含 `AppErr::internal`） |
 | `Settled` | 结局已定，重发得到同样结果 | 总是 false | 各错误的固定状态码 | `no_route`（404）、`too_large` 与 `task_too_large`（413）、`task_not_found`（404）、`task_result_expired`（410）、`task_idempotency_conflict` 与 `task_cancelled`（409）、`task_invalid_*` 与 `resident_invalid_id`（400）、`encode_failed`、`task_internal`、`task_forbidden_origin`、`task_transaction_unsupported` 与 `task_transaction_wrong_database`（500） |
 
 `may_have_executed()` 与 `#[derive(kxed::CallFailure)]` 的写法见第 7.8 节。没有记录分类的 `AppErr` 按 `FailureClass::of_status(status)` 分类（第 5.1 节）。`ResidentCallError` 的 `Business` 与 `Activate`、`TaskFailure` 与 `TaskOutputError` 中的业务错误都取业务错误自己的 `CallFailure` 分类，`?` 前后结论相同。HTTP 响应按各错误到 `AppErr` 的转换透传业务错误。

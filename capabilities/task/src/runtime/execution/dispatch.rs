@@ -26,7 +26,7 @@ pub(in crate::runtime) enum Dispatched {
 }
 
 /// 优先用单次 attempt 的超时预算，其次用整体 execution 剩余时间，
-/// 都没有声明时才回落到 settings 的 remote_execute_deadline 默认值。
+/// 都没有声明时才回落到 settings 的 remote_execute_timeout 默认值。
 pub(in crate::runtime) fn remote_deadline(
     now: Instant,
     deadline: Option<Instant>,

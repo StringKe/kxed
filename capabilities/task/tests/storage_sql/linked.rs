@@ -28,7 +28,7 @@ async fn linked_cancel_survives_handle_drop_and_is_visible_after_reconnect() {
     drop(handle);
     token.cancel();
     let follower = Host::new(Arc::new(fixture.reconnect().await), 2).await;
-    let remote = follower.service.lookup::<Probe>(id).await.unwrap();
+    let remote = follower.service.lookup_task::<Probe>(id).await.unwrap();
     assert_eq!(
         tokio::time::timeout(STORAGE_SETTLE, settled(&remote))
             .await
@@ -47,8 +47,8 @@ async fn linked_cancel_survives_handle_drop_and_is_visible_after_reconnect() {
 async fn linked_cancel_reaches_a_handler_running_on_another_instance() {
     let fixture = DatabaseFixture::new().await;
     let mut config = settings();
-    config.running_concurrency = 1;
-    config.graph_per_root_in_flight = 1;
+    config.concurrency = 1;
+    config.map_per_root_in_flight = 1;
     let submitter = Host::with_settings(Arc::new(fixture.store.clone()), 1, config).await;
     let root = submitter
         .service
@@ -138,7 +138,7 @@ async fn cancellation_watch_capacity_is_bounded_and_released_on_terminal_state()
     let mut config = settings();
     config.result_items = 1;
     // 名额满时等到期限的 AdmissionTimeout 由内存集成用例 capacity_lifecycle 证明；这里的期限不在被测范围内。
-    config.admission_deadline = UNTESTED_DEADLINE;
+    config.admission_timeout = UNTESTED_DEADLINE;
     let host = Host::with_settings(Arc::new(fixture.store.clone()), 1, config).await;
     let first = CancellationToken::new();
     let task = host

@@ -232,12 +232,12 @@ async fn a_removed_app_cron_is_cancelled_on_the_next_start() {
     assert_eq!(names(&running).await, kept);
     assert!(running
         .app()
-        .lookup_schedule::<Digest>(&content.id().to_string())
+        .lookup_cron::<Digest>(&content.id().to_string())
         .await
         .is_ok());
     let malformed = running
         .app()
-        .lookup_schedule::<Digest>("not-a-schedule-id")
+        .lookup_cron::<Digest>("not-a-schedule-id")
         .await
         .unwrap_err();
     assert!(matches!(

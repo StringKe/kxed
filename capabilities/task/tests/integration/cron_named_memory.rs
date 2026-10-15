@@ -15,8 +15,8 @@ fn settings() -> TaskSettings {
     let mut settings = TaskSettings::default();
     settings.cron_schedules = 8;
     settings.cron_occurrences = 8;
-    settings.admission_deadline = Duration::from_millis(200);
-    settings.control_deadline = Some(Duration::from_millis(200));
+    settings.admission_timeout = Duration::from_millis(200);
+    settings.control_timeout = Some(Duration::from_millis(200));
     settings
 }
 

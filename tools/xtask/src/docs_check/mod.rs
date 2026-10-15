@@ -75,6 +75,7 @@ mod releasing_tests;
 mod removed_names;
 #[cfg(test)]
 mod removed_names_tests;
+mod renames;
 mod repetition;
 #[cfg(test)]
 mod repetition_tests;

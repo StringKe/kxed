@@ -31,7 +31,7 @@ pub(crate) async fn await_successors(
         tokio::time::sleep(ADOPTION_POLL).await;
     }
     let linger = settings
-        .placement_lease_tick
+        .placement_lease_renew_interval
         .saturating_mul(2)
         .saturating_add(settings.placement_release_timeout);
     let linger_end = Instant::now() + linger;

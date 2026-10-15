@@ -133,7 +133,7 @@ impl TasksConfig {
         settings.scheduled_items = self.scheduled.items;
         settings.scheduled_bytes = self.scheduled.bytes;
         settings.scheduled_horizon = self.scheduled.horizon;
-        settings.running_concurrency = self.concurrency()?;
+        settings.concurrency = self.concurrency()?;
         settings.result_items = self.results.items;
         settings.result_bytes = self.results.bytes;
         settings.result_ttl = self.results.ttl;
@@ -145,22 +145,22 @@ impl TasksConfig {
         settings.cron_resume_fence = self.cron.resume_fence;
         settings.cron_misfire_grace = self.cron.misfire_grace;
         settings.cron_generation = self.cron.generation;
-        settings.graph_child_items = self.map.child_items;
-        settings.graph_child_payload_bytes = self.map.child_payload_bytes;
-        settings.graph_child_result_items = self.map.child_result_items;
-        settings.graph_child_result_bytes = self.map.child_result_bytes;
-        settings.graph_per_root_children = self.map.per_root_children;
-        settings.graph_per_root_in_flight = self.map.per_root_in_flight;
-        settings.graph_per_root_bytes = self.map.per_root_bytes;
-        settings.graph_total_bytes = self.map.total_bytes;
-        settings.graph_reorder_window = self.map.reorder_window;
+        settings.map_child_items = self.map.child_items;
+        settings.map_child_payload_bytes = self.map.child_payload_bytes;
+        settings.map_child_result_items = self.map.child_result_items;
+        settings.map_child_result_bytes = self.map.child_result_bytes;
+        settings.map_per_root_children = self.map.per_root_children;
+        settings.map_per_root_in_flight = self.map.per_root_in_flight;
+        settings.map_per_root_bytes = self.map.per_root_bytes;
+        settings.map_total_bytes = self.map.total_bytes;
+        settings.map_reorder_window = self.map.reorder_window;
         settings.scheduling_enabled = self.scheduling.enabled;
-        settings.admission_deadline = self.admission_timeout;
-        settings.control_deadline = self.control_timeout;
-        settings.remote_execute_deadline = self.remote_execute_timeout;
+        settings.admission_timeout = self.admission_timeout;
+        settings.control_timeout = self.control_timeout;
+        settings.remote_execute_timeout = self.remote_execute_timeout;
         settings.storage_lease_duration = self.storage.lease_duration;
         settings.storage_poll_interval = self.storage.poll_interval();
-        settings.storage_startup_deadline = self.storage.startup_timeout;
+        settings.storage_startup_timeout = self.storage.startup_timeout;
         queues::apply(&self.queues, &mut settings);
         // 公开上限比运行期自洽约束更严，先报它才能给出 kxed 承诺的那个数字。
         self.validate_public_limits()?;
@@ -217,7 +217,7 @@ impl ConfigSection for TasksConfig {
         serde_json::json!({
             "execution": { "enabled": true },
             "scheduling": { "enabled": true },
-            "concurrency": defaults.running_concurrency,
+            "concurrency": defaults.concurrency,
             "ready": { "items": defaults.ready_items, "bytes": defaults.ready_bytes },
             "scheduled": {
                 "items": defaults.scheduled_items,
@@ -242,15 +242,15 @@ impl ConfigSection for TasksConfig {
                 "generation": defaults.cron_generation
             },
             "map": {
-                "child_items": defaults.graph_child_items,
-                "child_payload_bytes": defaults.graph_child_payload_bytes,
-                "child_result_items": defaults.graph_child_result_items,
-                "child_result_bytes": defaults.graph_child_result_bytes,
-                "per_root_children": defaults.graph_per_root_children,
-                "per_root_in_flight": defaults.graph_per_root_in_flight,
-                "per_root_bytes": defaults.graph_per_root_bytes,
-                "total_bytes": defaults.graph_total_bytes,
-                "reorder_window": defaults.graph_reorder_window
+                "child_items": defaults.map_child_items,
+                "child_payload_bytes": defaults.map_child_payload_bytes,
+                "child_result_items": defaults.map_child_result_items,
+                "child_result_bytes": defaults.map_child_result_bytes,
+                "per_root_children": defaults.map_per_root_children,
+                "per_root_in_flight": defaults.map_per_root_in_flight,
+                "per_root_bytes": defaults.map_per_root_bytes,
+                "total_bytes": defaults.map_total_bytes,
+                "reorder_window": defaults.map_reorder_window
             },
             "admission_timeout": "1s",
             "control_timeout": null,

@@ -151,7 +151,7 @@ impl Dispatcher {
             return;
         }
         let store = self.store.clone();
-        let timeout = shared.settings.control_deadline();
+        let timeout = shared.settings.control_timeout();
         let grace = shared.settings.result_ttl;
         self.pending.push(Box::pin(async move {
             Completed::Pruned(

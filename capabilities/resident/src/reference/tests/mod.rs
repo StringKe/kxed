@@ -130,7 +130,7 @@ async fn call_timeout_is_terminal_and_never_triggers_a_redirect() {
 
 fn no_retry() -> ResidentCallRetry {
     ResidentCallRetry {
-        attempts: 1,
+        max_attempts: 1,
         ..ResidentCallRetry::default()
     }
 }
@@ -163,7 +163,7 @@ fn retrying_settings(attempts: u32, call_timeout: Duration, backoff: Duration) -
         placement_max_redirects: 0,
         call_timeout,
         call_retry: ResidentCallRetry {
-            attempts,
+            max_attempts: attempts,
             initial_backoff: backoff,
             max_backoff: backoff,
         },

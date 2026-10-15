@@ -104,13 +104,13 @@ impl GraphRoot {
             shared: Arc::downgrade(shared),
             app: shared.app.clone(),
             actor,
-            in_flight: Arc::new(Semaphore::new(shared.settings.graph_per_root_in_flight)),
+            in_flight: Arc::new(Semaphore::new(shared.settings.map_per_root_in_flight)),
             root_pool: CapacityPool::new(
-                shared.settings.graph_per_root_children,
-                shared.settings.graph_per_root_bytes,
+                shared.settings.map_per_root_children,
+                shared.settings.map_per_root_bytes,
             ),
-            reorder_window: shared.settings.graph_reorder_window as u32,
-            per_root_children: u32::try_from(shared.settings.graph_per_root_children)
+            reorder_window: shared.settings.map_reorder_window as u32,
+            per_root_children: u32::try_from(shared.settings.map_per_root_children)
                 .unwrap_or(u32::MAX),
             root_payload_lease: Mutex::new(Some(payload_lease)),
             mapper_execution: Mutex::new(None),

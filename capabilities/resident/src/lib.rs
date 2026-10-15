@@ -2,9 +2,9 @@
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
 mod actor;
-mod app_ext;
 mod commands;
 mod contract;
+mod ctx;
 mod declaration;
 mod error;
 mod fence;
@@ -26,9 +26,9 @@ mod settings;
 mod table;
 mod wire;
 
-pub use app_ext::AppCtxResidents;
 pub(crate) use contract::ResidentFuture;
 pub use contract::{DeactivateReason, Resident, ResidentCtx, IDLE_TIMEOUT_UNSET};
+pub use ctx::AppCtxResidents;
 pub use declaration::MAX_RESIDENT_MESSAGE_BYTES;
 pub use error::{DeclaredResident, ResidentCallError, ResidentError, ResidentRegistrationError};
 pub use id::{ResidentId, ResidentIdError, MAX_RESIDENT_ID_BYTES};
@@ -36,7 +36,7 @@ pub use kxed_macros::{handles, resident};
 #[doc(hidden)]
 pub use message::{
     accepts_message, decode_reply, decodes, dispatch_message, encode_message, erased_handle,
-    resident_wire_shape, MessageHandlerReg, ResidentCall, ResidentReply,
+    resident_wire_shape, MessageHandlerRegistration, ResidentCall, ResidentReply,
 };
 pub use message::{Handles, HandlesAttribute, ResidentMessage};
 pub use metrics::ResidentMetricsSnapshot;
@@ -54,13 +54,13 @@ pub use settings::{
     ResidentSettingsError, MAX_RESIDENT_CALL_ATTEMPTS, MAX_RESIDENT_CALL_INITIAL_BACKOFF,
     MAX_RESIDENT_CALL_MAX_BACKOFF, MAX_RESIDENT_CALL_TIMEOUT, MAX_RESIDENT_CLAIM_CONCURRENCY,
     MAX_RESIDENT_CLAIM_GRACE, MAX_RESIDENT_DEACTIVATE_TIMEOUT, MAX_RESIDENT_IDLE_TIMEOUT,
-    MAX_RESIDENT_ID_BUDGET, MAX_RESIDENT_INSTANCES, MAX_RESIDENT_LEASE_TICK,
-    MAX_RESIDENT_LEASE_TTL, MAX_RESIDENT_MAILBOX, MAX_RESIDENT_MAILBOX_BYTES,
+    MAX_RESIDENT_ID_BUDGET, MAX_RESIDENT_INSTANCES, MAX_RESIDENT_LEASE_DURATION,
+    MAX_RESIDENT_LEASE_RENEW_INTERVAL, MAX_RESIDENT_MAILBOX, MAX_RESIDENT_MAILBOX_BYTES,
     MAX_RESIDENT_REDIRECTS, MAX_RESIDENT_RELEASE_TIMEOUT,
 };
 
 #[doc(hidden)]
-pub use declaration::{validate_residents, ResidentDecl};
+pub use declaration::{validate_residents, ResidentRegistration};
 #[doc(hidden)]
 pub use service::inbound::{dispatch_call, dispatch_notify, dispatch_release, erased_resident};
 #[doc(hidden)]

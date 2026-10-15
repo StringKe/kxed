@@ -19,7 +19,7 @@ fn settings() -> TaskSettings {
     settings.scheduled_items = 8;
     settings.scheduled_bytes = 4_096;
     settings.scheduled_horizon = Duration::from_secs(300);
-    settings.running_concurrency = 2;
+    settings.concurrency = 2;
     settings.result_items = 8;
     settings.result_bytes = 4_096;
     settings.result_ttl = Duration::from_secs(30);
@@ -27,17 +27,17 @@ fn settings() -> TaskSettings {
     settings.idempotency_key_bytes = 4_096;
     settings.cron_schedules = 8;
     settings.cron_occurrences = 8;
-    settings.graph_child_items = 16;
-    settings.graph_child_payload_bytes = 16_384;
-    settings.graph_child_result_items = 16;
-    settings.graph_child_result_bytes = 16_384;
-    settings.graph_per_root_children = 8;
-    settings.graph_per_root_in_flight = 2;
-    settings.graph_per_root_bytes = 16_384;
-    settings.graph_total_bytes = 32_768;
-    settings.graph_reorder_window = 4;
-    settings.admission_deadline = Duration::from_secs(2);
-    settings.control_deadline = Some(Duration::from_secs(2));
+    settings.map_child_items = 16;
+    settings.map_child_payload_bytes = 16_384;
+    settings.map_child_result_items = 16;
+    settings.map_child_result_bytes = 16_384;
+    settings.map_per_root_children = 8;
+    settings.map_per_root_in_flight = 2;
+    settings.map_per_root_bytes = 16_384;
+    settings.map_total_bytes = 32_768;
+    settings.map_reorder_window = 4;
+    settings.admission_timeout = Duration::from_secs(2);
+    settings.control_timeout = Some(Duration::from_secs(2));
     settings
 }
 
@@ -88,8 +88,8 @@ async fn after_future_at_and_past_at_follow_instance_semantics() {
 #[tokio::test(start_paused = true)]
 async fn scheduled_queued_running_and_linked_cancellation_reach_terminal() {
     let mut limits = settings();
-    limits.running_concurrency = 1;
-    limits.graph_per_root_in_flight = 1;
+    limits.concurrency = 1;
+    limits.map_per_root_in_flight = 1;
     let service = TaskService::new(limits).unwrap();
     service.register_normal::<GateTask>().unwrap();
     service.register_normal::<EchoTask>().unwrap();
@@ -159,8 +159,8 @@ async fn panic_and_codec_are_failed_outcomes_not_lost() {
 #[tokio::test(start_paused = true)]
 async fn absolute_deadline_includes_queue_wait() {
     let mut limits = settings();
-    limits.running_concurrency = 1;
-    limits.graph_per_root_in_flight = 1;
+    limits.concurrency = 1;
+    limits.map_per_root_in_flight = 1;
     let service = TaskService::new(limits).unwrap();
     service.register_normal::<GateTask>().unwrap();
     service.register_normal::<EchoTask>().unwrap();
@@ -237,19 +237,22 @@ async fn typed_lookup_and_cloned_handles_share_one_decoded_arc_until_ttl() {
         .max_result(128)
         .await
         .unwrap();
-    let lookup = service.lookup::<EchoTask>(handle.id()).await.unwrap();
+    let lookup = service.lookup_task::<EchoTask>(handle.id()).await.unwrap();
     let first = handle.outcome().await.unwrap();
     let second = lookup.outcome().await.unwrap();
     assert!(Arc::ptr_eq(&first, &second));
     assert!(matches!(
-        service.lookup::<PanicTask>(handle.id()).await,
+        service.lookup_task::<PanicTask>(handle.id()).await,
         Err(TaskLookupError::TypeMismatch { .. })
     ));
     tokio::time::advance(Duration::from_secs(5)).await;
     settle().await;
     assert_eq!(handle.outcome().await, Err(ResultReadError::ResultExpired));
     assert_eq!(
-        service.lookup::<EchoTask>(handle.id()).await.unwrap_err(),
+        service
+            .lookup_task::<EchoTask>(handle.id())
+            .await
+            .unwrap_err(),
         TaskLookupError::NotFound
     );
     assert_eq!(handle.status().await.unwrap(), TaskStatus::Succeeded);

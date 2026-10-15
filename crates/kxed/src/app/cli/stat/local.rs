@@ -5,7 +5,7 @@ use crate::{AppCtx, AppErr};
 use axum::http::StatusCode;
 use kxed_core::command::{Cell, Output, Record};
 use kxed_core::ConfigRepository;
-use kxed_task::{TaskControlError, TaskDeclaration, TaskService, MAX_CRON_SCHEDULE_PAGE};
+use kxed_task::{TaskControlError, TaskRegistration, TaskService, MAX_CRON_SCHEDULE_PAGE};
 use std::fmt::Display;
 use std::future::Future;
 use std::time::{Duration, SystemTime};
@@ -38,7 +38,7 @@ async fn collect(ctx: AppCtx, custom_store: bool, json: bool) -> Result<Output, 
         "dead letters",
         tasks.dead_census().await,
     );
-    let deadline = tasks.settings().storage_startup_deadline;
+    let deadline = tasks.settings().storage_startup_timeout;
     let cron = section(
         &mut failures,
         &backend,
@@ -182,11 +182,11 @@ struct CronCensus {
 /// 跨声明的 `cron_schedule_page` 不走声明索引，还会读到声明已删除的遗留计划。
 async fn cron_census(tasks: &TaskService) -> Result<CronCensus, String> {
     let mut census = CronCensus::default();
-    for declaration in inventory::iter::<TaskDeclaration> {
+    for declaration in inventory::iter::<TaskRegistration> {
         let mut after = None;
         loop {
             let page = tasks
-                .cron_schedules_named(declaration.identity, after, MAX_CRON_SCHEDULE_PAGE)
+                .cron_schedules_by_name(declaration.identity, after, MAX_CRON_SCHEDULE_PAGE)
                 .await
                 .map_err(|error| error.to_string())?;
             for schedule in &page {

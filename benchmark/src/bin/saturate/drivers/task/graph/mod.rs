@@ -34,14 +34,14 @@ struct Limits {
 pub(in crate::drivers) async fn graph_children(window: Duration) -> Result<Report, String> {
     let settings = super::settings();
     let limits = Limits {
-        children: u32::try_from(settings.graph_per_root_children)
+        children: u32::try_from(settings.map_per_root_children)
             .map_err(|error| error.to_string())?,
-        in_flight: settings.graph_per_root_in_flight,
+        in_flight: settings.map_per_root_in_flight,
     };
     let p99_limit = super::p99_limit(&settings) + WIDE_HOLD;
     let per_root = super::start(settings.clone())?;
     let mut global_settings = settings;
-    global_settings.graph_child_result_bytes = GLOBAL_CHILDREN * WIDE_RESULT;
+    global_settings.map_child_result_bytes = GLOBAL_CHILDREN * WIDE_RESULT;
     let global = super::start(global_settings)?;
     let heavy = Arc::new(tokio::sync::Semaphore::new(1));
     let turn = Arc::new(AtomicU64::new(0));

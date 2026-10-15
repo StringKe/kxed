@@ -114,11 +114,11 @@ pub fn settings() -> TaskSettings {
     let mut settings = TaskSettings::default();
     settings.storage_lease_duration = Duration::from_millis(1500);
     settings.storage_poll_interval = Some(Duration::from_millis(20));
-    settings.control_deadline = Some(Duration::from_millis(400));
+    settings.control_timeout = Some(Duration::from_millis(400));
     settings
 }
 
-/// 读取失败不产生 Task outcome。单次读取超过 `control_deadline` 返回的 `Unavailable` 与等连接超时的 `Overloaded` 按合同重读，持续失败由调用方的总时限暴露。
+/// 读取失败不产生 Task outcome。单次读取超过 `control_timeout` 返回的 `Unavailable` 与等连接超时的 `Overloaded` 按合同重读，持续失败由调用方的总时限暴露。
 pub async fn settled<T: TaskSpec>(handle: &TaskHandle<T>) -> TaskResult<T> {
     loop {
         match handle.outcome().await {

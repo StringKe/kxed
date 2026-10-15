@@ -101,7 +101,7 @@ impl TaskService {
     }
 
     /// 按 id 或它的文本回查：文本不合法返回 `InvalidId`，类型不符与不存在同为 404。
-    pub async fn lookup_schedule<T: TaskSpec>(
+    pub async fn lookup_cron<T: TaskSpec>(
         &self,
         id: impl crate::IntoCronScheduleId,
     ) -> Result<CronHandle<T>, CronLookupError> {
@@ -202,7 +202,7 @@ impl<T: TaskSpec> CronControl<T> for LocalCronControl<T> {
                 .cron
                 .cancel_round(
                     shared.cron_placement.as_ref(),
-                    self.owner.settings.control_deadline(),
+                    self.owner.settings.control_timeout(),
                     self.record.id,
                     incarnation,
                 )

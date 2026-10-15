@@ -215,7 +215,7 @@ async fn an_unconfirmed_root_renewal_retries_before_the_next_idle_poll() {
     settings.storage_poll_interval = Some(Duration::from_secs(5));
     settings.storage_lease_duration = Duration::from_secs(15);
     let retried = kxed_core::testing::geometric_midpoint(
-        settings.control_deadline(),
+        settings.control_timeout(),
         settings.storage_poll_interval(),
     );
     let host = Host::new(store.clone(), 1, settings).await;

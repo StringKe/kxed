@@ -38,7 +38,7 @@ impl Resident for Room {
 }
 
 inventory::submit! {
-    kxed_resident::ResidentDecl {
+    kxed_resident::ResidentRegistration {
         key: Room::KEY,
         name: Room::NAME,
         type_path: concat!(module_path!(), "::Room"),
@@ -64,7 +64,7 @@ impl Plugin for DrainCaller {
 
     async fn drain(&mut self, ctx: PluginStop) -> PluginResult {
         let service = ctx.require_state::<ResidentService>()?;
-        // 超过数个 lease_tick：本机若在 begin_drain 时退出候选集，视图此时已 degraded。
+        // 超过数个 lease_renew_interval：本机若在 begin_drain 时退出候选集，视图此时已 degraded。
         tokio::time::sleep(Duration::from_millis(250)).await;
         let reply = room(&service)
             .call(Ping)
@@ -88,8 +88,8 @@ async fn active_entities_keep_serving_until_the_resident_drain_begins() {
     let mut manager = PluginManager::new();
     manager.provide(fabric.clone()).unwrap();
     let settings = ResidentSettings {
-        placement_lease_tick: Duration::from_millis(50),
-        placement_lease_ttl: Duration::from_millis(200),
+        placement_lease_renew_interval: Duration::from_millis(50),
+        placement_lease_duration: Duration::from_millis(200),
         ..ResidentSettings::default()
     };
     manager.register(ResidentPlugin::new(settings)).unwrap();

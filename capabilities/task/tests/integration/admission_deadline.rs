@@ -14,7 +14,7 @@ use support::{gate, payload, settle, wait_for, EchoTask, GateTask};
 
 fn settings() -> TaskSettings {
     let mut settings = TaskSettings::default();
-    settings.admission_deadline = Duration::from_secs(1);
+    settings.admission_timeout = Duration::from_secs(1);
     settings.result_ttl = Duration::from_secs(5);
     settings
 }
@@ -177,7 +177,7 @@ fn wire<T: TaskSpec>(task: &T, id: u8) -> Bytes {
 #[tokio::test(start_paused = true)]
 async fn expired_remote_admission_cannot_execute_when_a_running_slot_is_released() {
     let mut limits = settings();
-    limits.remote_running_concurrency = Some(1);
+    limits.remote_concurrency = Some(1);
     let service = TaskService::new(limits).unwrap();
     service.register_normal::<GateTask>().unwrap();
     service.register_normal::<EchoTask>().unwrap();

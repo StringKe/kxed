@@ -65,7 +65,7 @@ impl Resident for Slow {
 }
 
 inventory::submit! {
-    kxed_resident::ResidentDecl {
+    kxed_resident::ResidentRegistration {
         key: Panicking::KEY,
         name:Panicking::NAME,
         type_path: concat!(module_path!(), "::Panicking"),
@@ -77,7 +77,7 @@ inventory::submit! {
 }
 
 inventory::submit! {
-    kxed_resident::ResidentDecl {
+    kxed_resident::ResidentRegistration {
         key: Slow::KEY,
         name:Slow::NAME,
         type_path: concat!(module_path!(), "::Slow"),

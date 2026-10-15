@@ -26,7 +26,7 @@ impl TaskService {
 
     /// 与 `cron_schedules` 相同，只是按声明名字（`#[task]` 的名字或它的别名）查找，供拿不到 Task 类型的运维命令使用。
     /// 列出这个声明在主名与各别名下存下的计划；名字没有注册到本 service 时返回 [`CronReadError::UnknownTask`]。
-    pub async fn cron_schedules_named(
+    pub async fn cron_schedules_by_name(
         &self,
         task: &str,
         after: Option<CronScheduleId>,
@@ -58,7 +58,7 @@ impl TaskService {
                 [] => vec![task.to_owned()],
                 types => types.iter().map(|stored| stored.name.clone()).collect(),
             });
-        let deadline = self.inner.settings.control_deadline();
+        let deadline = self.inner.settings.control_timeout();
         let catalog = |after, limit| {
             let read = durable.store.cron_catalog(CronCatalog {
                 tasks: tasks.clone(),
@@ -178,7 +178,7 @@ impl TaskService {
             held.truncate(limit);
             return Ok(held);
         };
-        let deadline = self.inner.settings.control_deadline();
+        let deadline = self.inner.settings.control_timeout();
         let mut records = Vec::new();
         for task_type in types {
             let request = CronList {

@@ -1,5 +1,5 @@
 use crate::contract::TaskFuture;
-use crate::storage::{Exclusive, ExclusiveMode, Unique};
+use crate::storage::{Exclusive, ExclusivePolicy, Unique};
 use crate::{
     CancellationToken, IdempotencyKey, InstanceTrigger, RetryPolicy, TaskAffinity, TaskHandle,
     TaskOptions, TaskPriority, TaskService, TaskSpec, TaskSubmitError, UniquePolicy,
@@ -21,7 +21,7 @@ pub use cron::IntoCronSchedule;
 type Submitted<'a, T> = TaskFuture<'a, Result<TaskHandle<T>, TaskSubmitError>>;
 type Keys = (
     Option<String>,
-    Option<(String, ExclusiveMode)>,
+    Option<(String, ExclusivePolicy)>,
     Option<(String, UniquePolicy)>,
 );
 type Admit<'a, T> = Box<dyn FnOnce(Arc<TaskService>, Admission<T>) -> Submitted<'a, T> + Send + 'a>;
@@ -49,7 +49,7 @@ pub struct Submit<'a, T> {
     key: Option<String>,
     exclusive: Option<String>,
     /// 取自声明，`.exclusive(k)` 只换键，`.exclusive_or_skip(k)` 与 `.exclusive_or_queue(k)` 才改它。
-    exclusive_mode: ExclusiveMode,
+    exclusive_policy: ExclusivePolicy,
     unique: Option<String>,
     /// 取自声明，`.unique(k)` 只换键，`.unique_until_started(k)` 与 `.unique_until_finished(k)` 才改它。
     unique_policy: UniquePolicy,
@@ -80,7 +80,7 @@ impl<'a, T: TaskSpec> Submit<'a, T> {
         Self {
             service,
             exclusive: task.exclusive_key(),
-            exclusive_mode: T::EXCLUSIVE_MODE,
+            exclusive_policy: T::EXCLUSIVE_POLICY,
             unique: task.unique_key(),
             unique_policy: T::UNIQUE_POLICY,
             pending: Pending {
@@ -112,7 +112,7 @@ impl<'a, T: TaskSpec> Submit<'a, T> {
             pending: self.pending,
             key: self.key,
             exclusive: self.exclusive,
-            exclusive_mode: self.exclusive_mode,
+            exclusive_policy: self.exclusive_policy,
             unique: self.unique,
             unique_policy: self.unique_policy,
             chain: self.chain,
@@ -185,14 +185,14 @@ impl<T> Submit<'_, T> {
     /// 与 `.exclusive` 相同，但同键已有一条在执行时，这一条轮到执行时直接以 `Cancelled` 结束，对应 `dontRelease()`。
     pub fn exclusive_or_skip(mut self, key: impl Into<String>) -> Self {
         self.exclusive = Some(key.into());
-        self.exclusive_mode = ExclusiveMode::Skip;
+        self.exclusive_policy = ExclusivePolicy::Skip;
         self
     }
 
     /// 与 `.exclusive` 相同，但不论声明的 `exclusive_mode` 是什么，后到的这一条都排队。
     pub fn exclusive_or_queue(mut self, key: impl Into<String>) -> Self {
         self.exclusive = Some(key.into());
-        self.exclusive_mode = ExclusiveMode::Queue;
+        self.exclusive_policy = ExclusivePolicy::Queue;
         self
     }
 
@@ -292,7 +292,10 @@ impl<'a, T: 'static> Future for Submit<'a, T> {
                 else {
                     unreachable!("Submit keeps its admission until the first poll starts it")
                 };
-                let exclusive = this.exclusive.take().map(|key| (key, this.exclusive_mode));
+                let exclusive = this
+                    .exclusive
+                    .take()
+                    .map(|key| (key, this.exclusive_policy));
                 let unique = this.unique.take().map(|key| (key, this.unique_policy));
                 let keys = (this.key.take(), exclusive, unique);
                 let chain = std::mem::take(&mut this.chain);

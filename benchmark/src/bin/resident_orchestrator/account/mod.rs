@@ -142,7 +142,7 @@ async fn single(
     signal(first.0, "-STOP").await?;
     tokio::time::sleep(Duration::from_secs(2)).await;
     signal(first.0, "-CONT").await?;
-    // 冻结超过 lease_ttl 后租约失效，恢复时实体按 Relocated 停用再激活；无论是否换代，都只能剩当前激活这一条连接。
+    // 冻结超过 lease_duration 后租约失效，恢复时实体按 Relocated 停用再激活；无论是否换代，都只能剩当前激活这一条连接。
     let again = ping_until(&nodes[0], id, Instant::now() + Duration::from_secs(10)).await?;
     if again != first {
         wait_old_closed(upstream, id, first, Instant::now(), CLOSE_AFTER_RESUME).await?;

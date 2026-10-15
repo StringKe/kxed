@@ -38,14 +38,14 @@ impl TaskBacklog {
 impl TaskService {
     /// 按声明与状态统计共享存储里的积压，各进程读到同一结论，供运维接口与定时采样使用。SQL 存储是一次聚合查询；
     /// Redis 存储按页逐条读记录状态，耗时随积压线性增长。内存模式没有持久记录，返回空列表；本进程负载看 `kxed_task_*` 指标。
-    /// 整次普查受 `storage_startup_deadline`（`tasks.storage.startup_timeout`）约束，超过时返回 [`TaskControlError::Timeout`]。
+    /// 整次普查受 `storage_startup_timeout`（`tasks.storage.startup_timeout`）约束，超过时返回 [`TaskControlError::Timeout`]。
     pub async fn backlog(&self) -> Result<Vec<TaskBacklog>, TaskControlError> {
         let Some(durable) = self.inner.durable.get() else {
             return Ok(Vec::new());
         };
-        // 普查不持有租约，不受为续租设的 `control_deadline` 约束；与启动时的名字普查同用整表扫描预算。
+        // 普查不持有租约，不受为续租设的 `control_timeout` 约束；与启动时的名字普查同用整表扫描预算。
         let counts = tokio::time::timeout(
-            self.inner.settings.storage_startup_deadline,
+            self.inner.settings.storage_startup_timeout,
             durable.store.status_census(),
         )
         .await
@@ -56,7 +56,7 @@ impl TaskService {
 
     /// 共享存储里本版本读不懂信封格式的未结束记录，至多 `limit` 条（上限 `MAX_FOREIGN_FORMAT_PAGE`）。
     /// 写入它们的 binary 已被替换时没有进程会执行它们，运维据此逐条或批量取消。内存模式返回空列表；
-    /// 受 `storage_startup_deadline` 约束，存储不支持这项查询时返回 [`TaskControlError::Storage`]。
+    /// 受 `storage_startup_timeout` 约束，存储不支持这项查询时返回 [`TaskControlError::Storage`]。
     pub async fn foreign_format_records(
         &self,
         limit: usize,
@@ -67,7 +67,7 @@ impl TaskService {
         let readable = crate::durable::envelope::READABLE_ENVELOPE_FORMATS;
         let limit = limit.min(MAX_FOREIGN_FORMAT_PAGE);
         tokio::time::timeout(
-            self.inner.settings.storage_startup_deadline,
+            self.inner.settings.storage_startup_timeout,
             durable.store.foreign_format_records(readable, limit),
         )
         .await

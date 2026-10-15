@@ -52,7 +52,7 @@ mod tests {
             (
                 TaskStoreError::CommitUnknown(TaskId::from_bytes([7; 16])),
                 StatusCode::GATEWAY_TIMEOUT,
-                "commit_unknown",
+                "task_commit_unknown",
                 FailureClass::Indeterminate,
             ),
             (

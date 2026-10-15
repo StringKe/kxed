@@ -14,8 +14,8 @@ fn settings() -> TaskSettings {
     settings.cron_schedules = 4;
     settings.cron_occurrences = 8;
     settings.result_ttl = Duration::from_millis(1);
-    settings.admission_deadline = Duration::from_millis(200);
-    settings.control_deadline = Some(Duration::from_millis(200));
+    settings.admission_timeout = Duration::from_millis(200);
+    settings.control_timeout = Some(Duration::from_millis(200));
     settings.cron_resume_fence = Duration::from_secs(600);
     settings
 }
@@ -69,10 +69,7 @@ async fn publishing_adopts_a_higher_generation_the_cluster_already_holds() {
         1,
         "采纳分支一轮就该收敛，不该继续进位"
     );
-    assert!(holder
-        .lookup_schedule::<EchoTask>(handle.id())
-        .await
-        .is_ok());
+    assert!(holder.lookup_cron::<EchoTask>(handle.id()).await.is_ok());
 
     creator.shutdown().await.unwrap();
     holder.as_ref().shutdown().await.unwrap();
@@ -100,10 +97,7 @@ async fn publishing_skips_past_a_generation_the_cluster_cancelled() {
         "第一轮撞上 tombstone，第二轮才落地"
     );
     assert!(
-        holder
-            .lookup_schedule::<EchoTask>(handle.id())
-            .await
-            .is_ok(),
+        holder.lookup_cron::<EchoTask>(handle.id()).await.is_ok(),
         "跳到取消之后的代次必须真的落在对端"
     );
 
@@ -141,7 +135,7 @@ async fn publishing_gives_up_when_the_cluster_cancelled_the_last_generation() {
         .expect_err("最后一个代次已被取消时不能发布");
     assert_eq!(error, CronScheduleError::AdmissionTimeout);
     assert_eq!(placement.announce_count(), 1);
-    assert!(creator.lookup_schedule::<EchoTask>(id).await.is_err());
+    assert!(creator.lookup_cron::<EchoTask>(id).await.is_err());
 
     creator.shutdown().await.unwrap();
     holder.as_ref().shutdown().await.unwrap();

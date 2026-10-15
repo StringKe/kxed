@@ -3,7 +3,7 @@ fn main() {
     let _ = kxed::key_of;
     let _ = kxed::DEFAULT_TASK_INPUT_BYTES;
     let _: Option<&dyn kxed::resident::HandlesAttribute<u8>> = None;
-    let _: Option<kxed::task::TaskDeclaration> = None;
+    let _: Option<kxed::task::TaskRegistration> = None;
     let _: Option<kxed::task::TaskOptions> = None;
     let _: Option<kxed::task::TaskPlugin> = None;
     let _: Option<kxed::event::EventJsonError> = None;

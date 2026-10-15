@@ -1,4 +1,4 @@
-//! 带 `Idempotency-Key` 的 Task 提交与对账。504 `commit_unknown` 里的 TaskId 只是这次提交的候选 id：
+//! 带 `Idempotency-Key` 的 Task 提交与对账。504 `task_commit_unknown` 里的 TaskId 只是这次提交的候选 id：
 //! 用同一个键重提得到 R 后，候选要么就是 R（原写入已落盘），要么永远查不到，否则同一个键产生了两个 Task。
 
 use crate::support;
@@ -37,7 +37,7 @@ pub enum Submitted {
     Accepted(String),
     /// 503：这次提交确定没有写入。
     Unavailable,
-    /// 504 `commit_unknown`：可能已经接纳，带候选 TaskId。
+    /// 504 `task_commit_unknown`：可能已经接纳，带候选 TaskId。
     CommitUnknown(String),
     /// 没有拿到 HTTP 应答。
     Unreachable,
@@ -54,7 +54,7 @@ pub fn classify(status: Option<u16>, body: &Value) -> Submitted {
     match status {
         Some(200) => id("id").map_or(Submitted::Other, Submitted::Accepted),
         Some(503) => Submitted::Unavailable,
-        Some(504) if body["error"] == "commit_unknown" => {
+        Some(504) if body["error"] == "task_commit_unknown" => {
             id("task_id").map_or(Submitted::Other, Submitted::CommitUnknown)
         }
         None => Submitted::Unreachable,
@@ -144,7 +144,7 @@ impl std::fmt::Display for Tally {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             formatter,
-            "commit_unknown landed={} replaced={}",
+            "task_commit_unknown landed={} replaced={}",
             self.landed, self.replaced
         )
     }
@@ -163,7 +163,7 @@ mod tests {
         );
         assert_eq!(classify(Some(200), &json!({})), Submitted::Other);
         assert_eq!(classify(Some(503), &json!("busy")), Submitted::Unavailable);
-        let unknown = json!({"error": "commit_unknown", "task_id": "c"});
+        let unknown = json!({"error": "task_commit_unknown", "task_id": "c"});
         assert_eq!(
             classify(Some(504), &unknown),
             Submitted::CommitUnknown("c".into())
@@ -171,7 +171,7 @@ mod tests {
         assert_eq!(
             classify(
                 Some(504),
-                &json!({"error": "commit_unknown", "task_id": ""})
+                &json!({"error": "task_commit_unknown", "task_id": ""})
             ),
             Submitted::Other
         );
@@ -186,7 +186,7 @@ mod tests {
             (Some(200), json!({"id": "r"})),
             (
                 Some(504),
-                json!({"error": "commit_unknown", "task_id": "x"}),
+                json!({"error": "task_commit_unknown", "task_id": "x"}),
             ),
             (None, Value::Null),
             (Some(503), json!("busy")),
@@ -248,6 +248,6 @@ mod tests {
         tally.record(Settled::Landed);
         tally.record(Settled::Replaced);
         tally.record(Settled::Replaced);
-        assert_eq!(tally.to_string(), "commit_unknown landed=1 replaced=2");
+        assert_eq!(tally.to_string(), "task_commit_unknown landed=1 replaced=2");
     }
 }

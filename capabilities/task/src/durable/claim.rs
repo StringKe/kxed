@@ -27,7 +27,7 @@ pub(super) async fn claim(
     Ok((claimed.tasks, claimed.contended))
 }
 
-/// 互斥键被占用的 `ExclusiveMode::Skip` 记录：持本次领取的租约直接结算为取消，handler 不运行。
+/// 互斥键被占用的 `ExclusivePolicy::Skip` 记录：持本次领取的租约直接结算为取消，handler 不运行。
 /// 结算没有确认时交还租约，下一次领取重新判定。
 async fn cancel_skipped(shared: &RuntimeShared, store: &dyn TaskStore, skipped: Vec<StoredTask>) {
     for record in skipped {
@@ -44,7 +44,7 @@ async fn cancel_skipped(shared: &RuntimeShared, store: &dyn TaskStore, skipped: 
                 Ok(wire) => {
                     let retention = shared.settings.result_ttl;
                     let finish = store.finish(lease, crate::TaskStatus::Cancelled, wire, retention);
-                    tokio::time::timeout(shared.settings.control_deadline(), finish).await
+                    tokio::time::timeout(shared.settings.control_timeout(), finish).await
                 }
                 Err(_) => Ok(Err(TaskStoreError::InvalidRecord)),
             };
@@ -92,7 +92,7 @@ async fn claim_rounds(
         )
         .await;
     });
-    match tokio::time::timeout(shared.settings.control_deadline(), &mut outcome).await {
+    match tokio::time::timeout(shared.settings.control_timeout(), &mut outcome).await {
         Ok(Ok(claimed)) => claimed,
         Ok(Err(_)) => abandoned(shared, task).await,
         Err(_) => {
@@ -100,7 +100,7 @@ async fn claim_rounds(
             match outcome.try_recv() {
                 Ok(claimed) => claimed,
                 Err(_) => {
-                    tracing::warn!(deadline = ?shared.settings.control_deadline(), "Task store claim exceeded the control deadline; its leases are released and the claim counts as Unavailable");
+                    tracing::warn!(deadline = ?shared.settings.control_timeout(), "Task store claim exceeded the control deadline; its leases are released and the claim counts as Unavailable");
                     abandoned(shared, task).await
                 }
             }

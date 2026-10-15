@@ -55,7 +55,7 @@ impl Default for DeadLetterQuery {
     }
 }
 
-/// 一条死信与它最后一次失败的 code 和文本；类型化的失败结果用 `TaskService::lookup` 取回 handle 后读 `outcome()`。
+/// 一条死信与它最后一次失败的 code 和文本；类型化的失败结果用 `TaskService::lookup_task` 取回 handle 后读 `outcome()`。
 /// JSON 是 `{"id", "name", "dead_at_ms", "failure"}`，`id` 是文本形式，`dead_at_ms` 是 Unix 毫秒。
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct DeadLetter {
@@ -117,8 +117,8 @@ impl TaskService {
                 failures[index] = failure;
                 future::ready(())
             });
-        // 整页结果共用一个 control_deadline：列表已读完，没赶上期限的条目只缺失败原因。
-        let _ = tokio::time::timeout(self.inner.settings.control_deadline(), reads).await;
+        // 整页结果共用一个 control_timeout：列表已读完，没赶上期限的条目只缺失败原因。
+        let _ = tokio::time::timeout(self.inner.settings.control_timeout(), reads).await;
         let letters = stored
             .into_iter()
             .zip(failures)
@@ -256,7 +256,7 @@ impl TaskService {
         &self,
         call: TaskFuture<'_, Result<T, TaskStoreError>>,
     ) -> Result<T, TaskControlError> {
-        tokio::time::timeout(self.inner.settings.control_deadline(), call)
+        tokio::time::timeout(self.inner.settings.control_timeout(), call)
             .await
             .map_err(|_| TaskControlError::Timeout)?
             .map_err(TaskControlError::Storage)

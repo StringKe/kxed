@@ -11,12 +11,12 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::Semaphore;
 
-/// 调用方的 ask 期限在发帧之前就开始走。owner 用同一个 `control_deadline` 等待，
+/// 调用方的 ask 期限在发帧之前就开始走。owner 用同一个 `control_timeout` 等待，
 /// `Pending` 与 `Timeout` 永远追不上期限，跨进程读会整体退化成不可达，因此下发
 /// 一份扣掉往返余量的预算。
 const OWNER_WAIT_RATIO: f32 = 0.75;
 
-/// 预算的下限。余量按比例扣会把很短的 `control_deadline` 压到没有等待窗口，
+/// 预算的下限。余量按比例扣会把很短的 `control_timeout` 压到没有等待窗口，
 /// 每一轮都只能空转一次 ask。
 const MIN_OWNER_WAIT: Duration = Duration::from_millis(50);
 
@@ -28,7 +28,7 @@ pub(crate) struct TaskControlRequest {
     pub kind: u64,
     pub identity: String,
     pub version: u32,
-    /// 调用方允许 owner 阻塞等待的毫秒数，owner 再按本机 `control_deadline` 取小。
+    /// 调用方允许 owner 阻塞等待的毫秒数，owner 再按本机 `control_timeout` 取小。
     pub wait_millis: u32,
 }
 
@@ -124,10 +124,10 @@ impl TaskService {
     }
 
     /// 调用方的预算只能缩短本机等待，不能延长：一个恶意或跑飞的 peer 不该把
-    /// owner 的 handler 钉在这里超过本机 `control_deadline`。
+    /// owner 的 handler 钉在这里超过本机 `control_timeout`。
     fn owner_budget(&self, request: &TaskControlRequest) -> Duration {
         let asked = Duration::from_millis(u64::from(request.wait_millis));
-        asked.min(self.inner.settings.control_deadline())
+        asked.min(self.inner.settings.control_timeout())
     }
 
     fn resolve_control_target(&self, request: &TaskControlRequest) -> Target {
@@ -177,7 +177,7 @@ fn status_reply(target: Target) -> TaskStatusReply {
 }
 
 /// long poll 挂在 `entry.changed` 上等到调用方下发的预算用完才回 `Pending`，drop 时只释放名额与 `Notified`。
-/// 并发受 `polls` 限制，抢不到名额立即回 `Pending`，调用方按 `control_deadline` 补足间隔后重试。
+/// 并发受 `polls` 限制，抢不到名额立即回 `Pending`，调用方按 `control_timeout` 补足间隔后重试。
 async fn result_reply(
     target: Target,
     wait: Duration,

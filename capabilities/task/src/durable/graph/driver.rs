@@ -54,10 +54,10 @@ pub(super) async fn run(root: Arc<GraphExecution>) -> Result<Ran, TaskStoreError
                 settings.result_ttl,
                 followed.admissions.clone(),
             );
-            match tokio::time::timeout(settings.control_deadline(), finish).await {
+            match tokio::time::timeout(settings.control_timeout(), finish).await {
                 Ok(Ok(won)) => {
                     let (store, id) = (&*root.lease.store, root.lease.token.id);
-                    let limit = settings.control_deadline();
+                    let limit = settings.control_timeout();
                     if finishes.won(won, store, id, (status, &wire), limit).await {
                         followed.wake(&root.signals);
                         root.shared.metrics.record_settled(
@@ -143,7 +143,7 @@ async fn watch(root: &GraphExecution) -> Result<(), TaskStoreError> {
         }
         if std::mem::take(&mut inspect) {
             let snapshot = root.lease.store.inspect(root.lease.token.id);
-            match tokio::time::timeout(settings.control_deadline(), snapshot).await {
+            match tokio::time::timeout(settings.control_timeout(), snapshot).await {
                 Ok(Ok(Inspection::Found(snapshot))) if snapshot.lease == Some(root.lease.token) => {
                 }
                 Ok(Ok(_)) => break,

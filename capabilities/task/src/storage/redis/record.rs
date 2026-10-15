@@ -3,7 +3,7 @@ use super::super::{
     MAX_STORED_TASK_BYTES,
 };
 use super::audit::{self, ActorPair};
-use crate::storage::{Exclusive, ExclusiveMode};
+use crate::storage::{Exclusive, ExclusivePolicy};
 use crate::TaskStatus;
 use bytes::Bytes;
 use fred::types::Value;
@@ -68,7 +68,7 @@ pub(super) struct Record {
     /// 互斥键；脚本据此在 `:exclusive` 里取占用，没有互斥要求时省略。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exclusive: Option<String>,
-    /// `ExclusiveMode::Skip`：同键已有记录在执行时领出交给调用方结算，而不是留在队列里等。
+    /// `ExclusivePolicy::Skip`：同键已有记录在执行时领出交给调用方结算，而不是留在队列里等。
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub exclusive_skip: bool,
     /// 唯一键摘要的十六进制；接纳脚本据此在 `:unique` 里找同键持有者，清理记录时删掉仍指向它的条目。
@@ -231,11 +231,11 @@ fn decode_parts(
     })
 }
 
-fn mode(record: &Record) -> ExclusiveMode {
+fn mode(record: &Record) -> ExclusivePolicy {
     if record.exclusive_skip {
-        ExclusiveMode::Skip
+        ExclusivePolicy::Skip
     } else {
-        ExclusiveMode::Queue
+        ExclusivePolicy::Queue
     }
 }
 

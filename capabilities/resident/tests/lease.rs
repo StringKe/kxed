@@ -1,4 +1,4 @@
-//! 租约失效后的回收合同：degraded 持续超过 lease_ttl 时别的进程已经可以接管，
+//! 租约失效后的回收合同：degraded 持续超过 lease_duration 时别的进程已经可以接管，
 //! 残留实例必须当场以 Relocated 停用，不等视图恢复；恢复后的调用是一次全新激活。
 //! 单独成文件：每个进程只能安装一个 `ResidentService`。
 
@@ -49,7 +49,7 @@ impl Resident for Counter {
 }
 
 inventory::submit! {
-    kxed_resident::ResidentDecl {
+    kxed_resident::ResidentRegistration {
         key: Counter::KEY,
         name: Counter::NAME,
         type_path: concat!(module_path!(), "::Counter"),
@@ -63,8 +63,8 @@ inventory::submit! {
 #[tokio::test]
 async fn lease_lapse_tears_down_every_active_entity_before_the_process_serves_again() {
     let settings = ResidentSettings {
-        placement_lease_tick: Duration::from_millis(50),
-        placement_lease_ttl: Duration::from_millis(200),
+        placement_lease_renew_interval: Duration::from_millis(50),
+        placement_lease_duration: Duration::from_millis(200),
         ..ResidentSettings::default()
     };
     let fabric = FabricHandle::local_only(CountingHandler::new()).await;

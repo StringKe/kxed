@@ -125,7 +125,7 @@ fn an_unknown_commit_answers_504_with_the_task_id() {
     let error = check(
         TaskSubmitError::Storage(TaskStoreError::CommitUnknown(id)),
         StatusCode::GATEWAY_TIMEOUT,
-        "commit_unknown",
+        "task_commit_unknown",
     );
     assert_eq!(error.detail("task_id"), Some(id.to_string().as_str()));
 }

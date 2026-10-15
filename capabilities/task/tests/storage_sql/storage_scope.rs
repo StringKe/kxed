@@ -119,8 +119,8 @@ async fn an_acknowledged_in_memory_store_starts_in_a_cluster_without_degradation
     let mut manager = boot(ProcessTopology::cluster(), "sqlite::memory:", true).await;
     let (scope, metrics) = observed(&manager);
     assert_eq!(scope.locality(), TaskStoreLocality::SqliteInMemory);
-    assert!(scope.clustered());
-    assert!(scope.acknowledged());
+    assert!(scope.is_clustered());
+    assert!(scope.is_acknowledged());
     assert!(!scope.is_degraded());
     assert!(
         metrics.contains("kxed_task_storage_degraded 0\n"),

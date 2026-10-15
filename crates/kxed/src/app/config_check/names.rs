@@ -56,7 +56,7 @@ impl fmt::Display for DeclaredName {
 }
 
 pub(super) fn declared_names() -> Vec<DeclaredName> {
-    let tasks = inventory::iter::<kxed_task::TaskDeclaration>
+    let tasks = inventory::iter::<kxed_task::TaskRegistration>
         .into_iter()
         .map(|task| DeclaredName {
             kind: NameKind::Task,
@@ -113,7 +113,7 @@ fn durable_subscribers() -> impl Iterator<Item = DeclaredName> {
 
 /// 缺省名字取类型名最后一段：与它不同就是 `name = ".."` 显式写出的。
 fn residents() -> impl Iterator<Item = DeclaredName> {
-    inventory::iter::<kxed_resident::ResidentDecl>
+    inventory::iter::<kxed_resident::ResidentRegistration>
         .into_iter()
         .map(|resident| DeclaredName {
             kind: NameKind::Resident,
@@ -130,7 +130,7 @@ fn name_is_explicit(name: &str, type_path: &str) -> bool {
 }
 
 fn messages() -> impl Iterator<Item = DeclaredName> {
-    inventory::iter::<kxed_resident::MessageHandlerReg>
+    inventory::iter::<kxed_resident::MessageHandlerRegistration>
         .into_iter()
         .map(|message| DeclaredName {
             kind: NameKind::Message,

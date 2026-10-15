@@ -14,7 +14,7 @@ async fn map_reports_read_bounded_pages_without_omitting_children() {
         let fixture = DatabaseFixture::new().await;
         let store = FaultStore::new(fixture.store.clone());
         let mut settings = single_slot();
-        settings.graph_per_root_children = usize::from(count).max(8);
+        settings.map_per_root_children = usize::from(count).max(8);
         let host = Host::new(store.clone(), 1, settings).await;
         let task = host
             .service

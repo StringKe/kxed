@@ -83,7 +83,7 @@
 | 发布包 fixture | `fixtures.rs` | `tests/repo/README.md` 列出的 fixture consumer 链接与 `tests/repo/fixtures/` 下的子目录双向一致：README 漏列或多列一个 consumer 都失败 |
 | 官方 plugin 索引 | `plugin_index.rs` | `plugins/README.md`「Integration Plugin」与「Livecell 分层」两节表格行里 `](<目录>/README.md)` 链接的目录，与 `plugins/` 下带 `Cargo.toml` 的 package 目录双向一致：新增 package 没登记、或链接指向已不是 package 的目录都失败 |
 | 轮次命令副本 | `round_commands.rs` | 同上范围的 Markdown 里抄写的 `task-sql` 基础筛选、`task-sql` 的 nextest 命令前缀与 `task-kv` 的 docker、cargo 命令，必须包含 `tools/xtask/src/services/commands.rs` 的 `documented()` 给出的完整片段；表格单元格里转义的竖线按普通竖线比对。改轮次命令只改 `commands.rs`，再按失败信息同步副本 |
-| 已删除 API 名 | `removed_names.rs` | `CHANGELOG.md`、`docs/UPGRADING.md` 与 `docs/verification/` 以外的 Markdown、`docs/UPGRADING.md` 里上一个非空行以「改后」开头的代码块、`deploy/observability/*.yaml`，以及生产 `.rs` 文件的 `///` 与 `//!` 行（不含 `third_party/`、`tools/xtask/`、`fuzz/`、`tests/` 目录与 `tests.rs`、`*_tests.rs`）不得出现该模块 `REMOVED` 名单里的名字；名单也收录告警描述里指向已删除概念的旧说法，名字两端是标识符字符时按整词匹配，与现存 API 同名的旧方法按 `Type::method` 限定路径登记，失败信息写出现行写法 |
+| 已删除 API 名 | `removed_names.rs`、`renames.rs` | `CHANGELOG.md`、`docs/UPGRADING.md` 与 `docs/verification/` 以外的 Markdown、`docs/UPGRADING.md` 里上一个非空行以「改后」开头的代码块、`deploy/observability/*.yaml`，以及生产 `.rs` 文件的 `///` 与 `//!` 行（不含 `third_party/`、`tools/xtask/`、`fuzz/`、`tests/` 目录与 `tests.rs`、`*_tests.rs`）不得出现 `removed_names.rs` 的 `REMOVED` 与 `renames.rs` 的 `RENAMES` 名单里的名字；名单也收录告警描述里指向已删除概念的旧说法，名字两端是标识符字符时按整词匹配，与现存 API 同名的旧方法按 `Type::method` 限定路径登记，失败信息写出现行写法 |
 | 升级指南现行链接 | `upgrading_links.rs` | `docs/UPGRADING.md` 小节的散文或表格（代码块以外）出现 `REMOVED` 名单里的名字时，该小节要么是该模块 `CURRENT_SECTIONS` 为这个名字登记的现行小节，要么带指向它的 `](#小节)` 链接；名单里每个名字都要登记现行小节，登记的小节必须存在 |
 | 散文重复 | `repetition.rs` | 任意两个散文段落（同一文件或不同文件）有 50 个以上相同的连续字符即失败，每对段落只报一次；比较前只保留字母、数字与汉字，链接只留文字；代码块、表格、标题、HTML 与行内代码不算。`CHANGELOG.md`、`docs/UPGRADING.md`、`docs/verification/`、`docs/en/` 与 stdagent 生成的根 `CLAUDE.md`、`AGENTS.md` 不扫描，`.stdai/standards/` 照常扫描。命中时把细节留在主参考，另一处改成链接；确属多处共用的细节登记进细节归属表，不设豁免清单 |
 | 细节归属 | `ownership.rs` | `docs/README.md` 里表头为 `细节 \| 识别文本 \| 主参考` 的表必须存在；每个识别文本仍出现在自己的主参考里，主参考的锚点能解析，否则判为登记过期；扫描范围同上，主参考之外的散文与表格单元格出现识别文本即失败，代码块内不算 |
@@ -109,7 +109,7 @@
 
 破坏性变化写进 CHANGELOG 的 Unreleased 时，同一提交在 [升级指南](docs/UPGRADING.md) 补齐对应小节：引入提交行、改前改后的写法与定位旧写法的 `rg` 搜索式，CHANGELOG 只留一行加链接。同一主题的多条变化合并成一条，引入提交行追加本次提交；仓库不打 tag，固定在旧 rev 的应用靠这一行判断哪些小节适用。改动所在的提交生成之前写不出它的哈希，先在引入提交行写 `Unreleased` 与改动一起提交。`docs-check` 放行 CHANGELOG `[Unreleased]` 的破坏性变化条目链接到的小节里的 `Unreleased`，所以一轮里先后提交的多个改动各自检出都能通过；一轮的收尾提交（写入验证记录的那个）把本轮的 `Unreleased` 统一换成各自引入提交的哈希。`docs-check` 不核对回填是否完成，任何门禁都不会因漏回填失败；收尾提交前用 `rg -n '^引入提交：.*Unreleased' docs/UPGRADING.md` 确认没有输出。
 
-删除或改名公开 API、配置键、错误码或指标时，同一提交把旧名字与现行写法登记进 `tools/xtask/src/docs_check/removed_names.rs` 的 `REMOVED`，并在同目录 `upgrading_links.rs` 的 `CURRENT_SECTIONS` 登记给出现行写法的小节，`docs-check` 据此拦住现行文档、生产 rustdoc 与 UPGRADING「改后」代码块里的旧写法。更早的小节提到这个名字时，散文与表格写明它已删除并链接现行小节，「改后」代码块改成现行写法。
+删除或改名公开 API、配置键、错误码或指标时，同一提交把旧名字与现行写法登记进 `tools/xtask/src/docs_check/removed_names.rs` 的 `REMOVED`，并在同目录 `upgrading_links.rs` 的 `CURRENT_SECTIONS` 登记给出现行写法的小节；改名也可以把旧名、现行写法与现行小节写成一行，登记进同目录 `renames.rs` 的 `RENAMES`，`docs-check` 据此拦住现行文档、生产 rustdoc 与 UPGRADING「改后」代码块里的旧写法。更早的小节提到这个名字时，散文与表格写明它已删除并链接现行小节，「改后」代码块改成现行写法。
 
 ## 测试原则
 

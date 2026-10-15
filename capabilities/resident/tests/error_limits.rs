@@ -1,8 +1,8 @@
 use kxed_core::plugin::AppState;
 use kxed_resident::{
     decode_bounded, dispatch_call, encode_bounded, Resident, ResidentCallError, ResidentCallFrame,
-    ResidentCallReply, ResidentCtx, ResidentDecl, ResidentId, ResidentService, ResidentSettings,
-    WIRE_MAX_PAYLOAD,
+    ResidentCallReply, ResidentCtx, ResidentId, ResidentRegistration, ResidentService,
+    ResidentSettings, WIRE_MAX_PAYLOAD,
 };
 use std::sync::Arc;
 use std::time::Duration;
@@ -39,7 +39,7 @@ impl Resident for Verbose {
 }
 
 inventory::submit! {
-    ResidentDecl {
+    ResidentRegistration {
         key: Verbose::KEY,
         name: Verbose::NAME,
         type_path: concat!(module_path!(), "::Verbose"),

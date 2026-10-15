@@ -49,8 +49,8 @@ impl GraphExecution {
                 tracing::warn!(
                     task_id = %self.lease.token.id,
                     required_bytes = bytes,
-                    graph_total_bytes = self.shared.settings.graph_total_bytes,
-                    "durable graph root needs more coordinator memory than graph_total_bytes allows; released after one lease duration"
+                    map_total_bytes = self.shared.settings.map_total_bytes,
+                    "durable graph root needs more coordinator memory than map_total_bytes allows; released after one lease duration"
                 );
                 self.hold_unless_draining(self.shared.settings.storage_lease_duration)
                     .await;
@@ -278,12 +278,12 @@ impl GraphExecution {
             mode: self.envelope.mode,
             child_type: self.child.declaration.clone(),
             child_result_bytes: self.child.result_limit,
-            max_children: u32::try_from(settings.graph_per_root_children)
+            max_children: u32::try_from(settings.map_per_root_children)
                 .map_err(|_| TaskStoreError::InvalidRecord)?,
-            max_bytes: settings.graph_per_root_bytes as u64,
-            max_in_flight: u32::try_from(settings.graph_per_root_in_flight)
+            max_bytes: settings.map_per_root_bytes as u64,
+            max_in_flight: u32::try_from(settings.map_per_root_in_flight)
                 .map_err(|_| TaskStoreError::InvalidRecord)?,
-            reorder_window: u32::try_from(settings.graph_reorder_window)
+            reorder_window: u32::try_from(settings.map_reorder_window)
                 .map_err(|_| TaskStoreError::InvalidRecord)?,
             cancelled_child_result: encode_bounded(
                 &StoredResult {

@@ -24,10 +24,10 @@ pub const MAX_RESIDENT_CALL_TIMEOUT: Duration = Duration::from_secs(60);
 pub const MAX_RESIDENT_DEACTIVATE_TIMEOUT: Duration = Duration::from_secs(30);
 /// `residents.idle_timeout` 的编译期上限；`Duration::ZERO` 表示常驻。
 pub const MAX_RESIDENT_IDLE_TIMEOUT: Duration = Duration::from_secs(24 * 60 * 60);
-/// `residents.placement.lease_tick` 的编译期上限。
-pub const MAX_RESIDENT_LEASE_TICK: Duration = Duration::from_secs(5);
-/// `residents.placement.lease_ttl` 的编译期上限。
-pub const MAX_RESIDENT_LEASE_TTL: Duration = Duration::from_secs(60);
+/// `residents.placement.lease_renew_interval` 的编译期上限。
+pub const MAX_RESIDENT_LEASE_RENEW_INTERVAL: Duration = Duration::from_secs(5);
+/// `residents.placement.lease_duration` 的编译期上限。
+pub const MAX_RESIDENT_LEASE_DURATION: Duration = Duration::from_secs(60);
 /// `residents.placement.claim_grace` 的编译期上限。
 pub const MAX_RESIDENT_CLAIM_GRACE: Duration = Duration::from_secs(30);
 /// `residents.placement.release_timeout` 的编译期上限。
@@ -36,14 +36,14 @@ pub const MAX_RESIDENT_RELEASE_TIMEOUT: Duration = Duration::from_secs(60);
 pub const MAX_RESIDENT_REDIRECTS: usize = 8;
 /// `residents.placement.claim_concurrency` 的编译期上限。
 pub const MAX_RESIDENT_CLAIM_CONCURRENCY: usize = 64;
-/// `residents.call_retry.attempts` 的编译期上限。
+/// `residents.call_retry.max_attempts` 的编译期上限。
 pub const MAX_RESIDENT_CALL_ATTEMPTS: u32 = 16;
 /// `residents.call_retry.initial_backoff` 的编译期上限。
 pub const MAX_RESIDENT_CALL_INITIAL_BACKOFF: Duration = Duration::from_secs(5);
 /// `residents.call_retry.max_backoff` 的编译期上限。
 pub const MAX_RESIDENT_CALL_MAX_BACKOFF: Duration = Duration::from_secs(30);
 
-const MIN_LEASE_TICK: Duration = Duration::from_millis(50);
+const MIN_LEASE_RENEW_INTERVAL: Duration = Duration::from_millis(50);
 const MIN_TIMEOUT: Duration = Duration::from_millis(1);
 
 /// 框架在 `Unavailable` 上的自动重试预算。放置面在成员变化后需要一个收敛
@@ -51,7 +51,7 @@ const MIN_TIMEOUT: Duration = Duration::from_millis(1);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ResidentCallRetry {
     /// 含首次尝试在内的总次数；`1` 表示不重试。
-    pub attempts: u32,
+    pub max_attempts: u32,
     /// 第一次重试前的退避基数，之后指数增长并加确定性抖动。
     pub initial_backoff: Duration,
     /// 退避上限；必须不小于 `initial_backoff`。
@@ -61,7 +61,7 @@ pub struct ResidentCallRetry {
 impl Default for ResidentCallRetry {
     fn default() -> Self {
         Self {
-            attempts: 3,
+            max_attempts: 3,
             initial_backoff: Duration::from_millis(50),
             max_backoff: Duration::from_millis(400),
         }
@@ -91,9 +91,9 @@ pub struct ResidentSettings {
     /// `idle` 的实体不受它影响。
     pub idle_timeout: Duration,
     /// 放置视图重算周期。
-    pub placement_lease_tick: Duration,
-    /// 放置租约有效期；必须 `>= 4 * placement_lease_tick`。
-    pub placement_lease_ttl: Duration,
+    pub placement_lease_renew_interval: Duration,
+    /// 放置租约有效期；必须 `>= 4 * placement_lease_renew_interval`。
+    pub placement_lease_duration: Duration,
     /// 新 owner 等待前任释放确认的宽限期。
     pub placement_claim_grace: Duration,
     /// 释放确认 ask 的截止时间；必须小于 `call_timeout` 与接管跨度。
@@ -119,8 +119,8 @@ impl Default for ResidentSettings {
             activate_timeout: Duration::from_secs(5),
             deactivate_timeout: Duration::from_secs(2),
             idle_timeout: Duration::from_secs(5 * 60),
-            placement_lease_tick: Duration::from_millis(500),
-            placement_lease_ttl: Duration::from_secs(3),
+            placement_lease_renew_interval: Duration::from_millis(500),
+            placement_lease_duration: Duration::from_secs(3),
             placement_claim_grace: Duration::from_secs(1),
             placement_release_timeout: Duration::from_secs(1),
             placement_max_redirects: 3,
@@ -208,21 +208,21 @@ impl ResidentSettings {
 
     fn validate_placement(&self) -> Result<(), ResidentSettingsError> {
         bounded_duration(
-            "placement_lease_tick",
-            self.placement_lease_tick,
-            MIN_LEASE_TICK,
-            MAX_RESIDENT_LEASE_TICK,
+            "placement_lease_renew_interval",
+            self.placement_lease_renew_interval,
+            MIN_LEASE_RENEW_INTERVAL,
+            MAX_RESIDENT_LEASE_RENEW_INTERVAL,
         )?;
         bounded_duration(
-            "placement_lease_ttl",
-            self.placement_lease_ttl,
-            MIN_LEASE_TICK,
-            MAX_RESIDENT_LEASE_TTL,
+            "placement_lease_duration",
+            self.placement_lease_duration,
+            MIN_LEASE_RENEW_INTERVAL,
+            MAX_RESIDENT_LEASE_DURATION,
         )?;
-        if self.placement_lease_ttl < self.placement_lease_tick.saturating_mul(4) {
+        if self.placement_lease_duration < self.placement_lease_renew_interval.saturating_mul(4) {
             return Err(ResidentSettingsError::new(
-                "placement_lease_ttl",
-                ResidentSettingRule::AtLeastFourTimes("placement_lease_tick"),
+                "placement_lease_duration",
+                ResidentSettingRule::AtLeastFourTimes("placement_lease_renew_interval"),
             ));
         }
         bounded_duration(
@@ -261,8 +261,8 @@ impl ResidentSettings {
     fn validate_call_retry(&self) -> Result<(), ResidentSettingsError> {
         let retry = self.call_retry;
         bounded(
-            "call_retry_attempts",
-            retry.attempts.into(),
+            "call_retry_max_attempts",
+            retry.max_attempts.into(),
             1,
             MAX_RESIDENT_CALL_ATTEMPTS.into(),
         )?;

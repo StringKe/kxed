@@ -59,7 +59,7 @@ pub trait TaskControlAdapter: Send + Sync + 'static {
     }
 
     /// 向除本机以外的全部成员各发一次，按应答到达顺序逐个产出，并发上限由实现者施加。
-    /// 不可达的成员也要产出一项：少一个成员的结论，`lookup` 就不能断言记录不存在。
+    /// 不可达的成员也要产出一项：少一个成员的结论，`lookup_task` 就不能断言记录不存在。
     /// 调用方 drop 流即取消尚未完成的请求。
     fn broadcast(&self, op: TaskControlOp, wire: Bytes, deadline: Duration) -> TaskControlFanout;
 
@@ -73,7 +73,7 @@ pub trait TaskControlAdapter: Send + Sync + 'static {
     ) -> TaskControlFuture;
 }
 
-/// `N=1` 默认实现：没有对端，扇出恒为空、单目标投递恒未送达，`lookup` 的行为
+/// `N=1` 默认实现：没有对端，扇出恒为空、单目标投递恒未送达，`lookup_task` 的行为
 /// 与「不接入跨进程控制面」的历史版本完全一致。
 #[derive(Clone, Copy, Debug, Default)]
 pub struct LocalTaskControlAdapter;

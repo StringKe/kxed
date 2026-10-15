@@ -91,7 +91,7 @@ impl TaskService {
         if first {
             self.clock_past(durable, before_unix_millis).await?;
         }
-        let budget = Instant::now() + self.inner.settings.control_deadline();
+        let budget = Instant::now() + self.inner.settings.control_timeout();
         let mut replay = DeadLetterReplay {
             next,
             ..DeadLetterReplay::default()
@@ -137,7 +137,7 @@ impl TaskService {
             }
             Ok::<(), TaskStoreError>(())
         };
-        tokio::time::timeout(self.inner.settings.control_deadline(), passed)
+        tokio::time::timeout(self.inner.settings.control_timeout(), passed)
             .await
             .map_err(|_| TaskControlError::Timeout)?
             .map_err(TaskControlError::Storage)

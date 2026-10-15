@@ -97,7 +97,7 @@ async fn a_pending_handler_is_revoked_when_its_unconfirmed_lease_expires() {
     let mut config = settings();
     config.storage_lease_duration = Duration::from_millis(1000);
     config.storage_poll_interval = Some(Duration::from_millis(300));
-    config.control_deadline = Some(Duration::from_millis(300));
+    config.control_timeout = Some(Duration::from_millis(300));
     let host = Host::with_settings(store.clone(), 1, config).await;
     host.service
         .submit(Probe {
@@ -128,7 +128,7 @@ async fn a_draining_owner_whose_renewals_stay_unconfirmed_hands_the_attempt_over
     store.fail_renewals.store(usize::MAX, Ordering::Release);
     let mut config = settings();
     config.storage_lease_duration = Duration::from_millis(1000);
-    config.control_deadline = Some(Duration::from_millis(300));
+    config.control_timeout = Some(Duration::from_millis(300));
     let host = Host::with_settings(store.clone(), 1, config).await;
     let task = host
         .service
@@ -166,7 +166,7 @@ async fn an_unconfirmed_renewal_retries_before_the_next_idle_poll() {
     config.storage_lease_duration = Duration::from_secs(9);
     config.storage_poll_interval = Some(Duration::from_secs(3));
     let retried = kxed_core::testing::geometric_midpoint(
-        config.control_deadline(),
+        config.control_timeout(),
         config.storage_poll_interval(),
     );
     let host = Host::with_settings(store.clone(), 1, config).await;

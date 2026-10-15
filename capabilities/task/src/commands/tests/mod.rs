@@ -3,7 +3,7 @@ use super::task::backlog_table;
 use super::{command_service, dead_name_known, maintenance_service, process_local, NOT_OPEN};
 use crate::{
     CronScheduleId, CronScheduleInfo, CronSchedulePage, CronScheduleRow, DeadCensus, TaskBacklog,
-    TaskDeclaration, TaskMode, TaskRegistrationError, TaskService, TaskSettings,
+    TaskMode, TaskRegistration, TaskRegistrationError, TaskService, TaskSettings,
 };
 use kxed_core::command::{CommandExit, USAGE_CODE};
 use kxed_core::plugin::AppState;
@@ -21,7 +21,7 @@ fn storable() -> Option<TaskRegistrationError> {
     None
 }
 
-static CHARGE: TaskDeclaration = TaskDeclaration {
+static CHARGE: TaskRegistration = TaskRegistration {
     key: 1001,
     identity: "Charge",
     explicit: true,
@@ -36,7 +36,7 @@ static CHARGE: TaskDeclaration = TaskDeclaration {
     storage_refusal: storable,
 };
 
-static REPORT: TaskDeclaration = TaskDeclaration {
+static REPORT: TaskRegistration = TaskRegistration {
     key: 1002,
     identity: "Report",
     explicit: true,

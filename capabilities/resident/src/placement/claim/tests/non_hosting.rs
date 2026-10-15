@@ -67,7 +67,7 @@ async fn a_process_that_never_hosted_stops_without_the_handover_wait() {
     );
     assert!(await_successors(departed_hold(&settings)).await);
 
-    let linger = settings.placement_lease_tick * 2 + settings.placement_release_timeout;
+    let linger = settings.placement_lease_renew_interval * 2 + settings.placement_release_timeout;
     let started = Instant::now();
     manager.begin_shutdown();
     manager.shutdown().await.unwrap();

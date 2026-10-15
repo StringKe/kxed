@@ -39,7 +39,7 @@ fn task_storage_defaults_and_source_precedence_reach_typed_settings() {
             std::time::Duration::from_millis(expected_poll)
         );
         assert_eq!(
-            settings.storage_startup_deadline,
+            settings.storage_startup_timeout,
             std::time::Duration::from_secs(expected_startup)
         );
     }

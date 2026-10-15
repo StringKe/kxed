@@ -132,7 +132,7 @@ App::new().cron(
 
 `ctx.schedule_cron(schedule, task)` 建的是内容计划，id 由内容派生：同样内容再调一次得到同一个计划，改了内容就是另一个计划，旧计划要自己取消。
 
-`CronHandle` 有 `id()` 与 `cancel()`；`CronScheduleId` 与 `TaskId` 一样直接进出 `Json` 与 `Path`。手里没有 handle 时用保存下来的 id 调 `ctx.lookup_schedule::<T>(id)` 取回，写法与 `ctx.lookup_task` 相同，也收 id 文本，文本不合法返回 400。`ctx.cron_schedules::<T>(after, limit)` 按 id 分页列出仍会触发的计划，下面的例子取消 `Heartbeat` 的全部内容计划：
+`CronHandle` 有 `id()` 与 `cancel()`；`CronScheduleId` 与 `TaskId` 一样直接进出 `Json` 与 `Path`。手里没有 handle 时用保存下来的 id 调 `ctx.lookup_cron::<T>(id)` 取回，写法与 `ctx.lookup_task` 相同，也收 id 文本，文本不合法返回 400。`ctx.cron_schedules::<T>(after, limit)` 按 id 分页列出仍会触发的计划，下面的例子取消 `Heartbeat` 的全部内容计划：
 
 ```rust
 async fn cancel_stale_heartbeats(ctx: AppCtx) -> Result<(), AppErr> {
@@ -145,7 +145,7 @@ async fn cancel_stale_heartbeats(ctx: AppCtx) -> Result<(), AppErr> {
         after = Some(last.id);
         for schedule in page {
             if schedule.name.is_none() {
-                ctx.lookup_schedule::<jobs::Heartbeat>(schedule.id).await?.cancel().await?;
+                ctx.lookup_cron::<jobs::Heartbeat>(schedule.id).await?.cancel().await?;
             }
         }
     }

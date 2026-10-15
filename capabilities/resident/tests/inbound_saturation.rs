@@ -10,9 +10,9 @@ use kxed_fabric::{
 };
 use kxed_resident::{
     decode_bounded, dispatch_call, dispatch_release, encode_bounded, Resident, ResidentCallFrame,
-    ResidentCallReply, ResidentCtx, ResidentDecl, ResidentId, ResidentPlugin, ResidentReleaseFrame,
-    ResidentReleaseOutcome, ResidentReleaseReply, ResidentService, ResidentSettings,
-    WIRE_MAX_PAYLOAD,
+    ResidentCallReply, ResidentCtx, ResidentId, ResidentPlugin, ResidentRegistration,
+    ResidentReleaseFrame, ResidentReleaseOutcome, ResidentReleaseReply, ResidentService,
+    ResidentSettings, WIRE_MAX_PAYLOAD,
 };
 use std::future::Future;
 use std::net::SocketAddr;
@@ -51,7 +51,7 @@ impl Resident for Pace {
 }
 
 inventory::submit! {
-    ResidentDecl {
+    ResidentRegistration {
         key: Pace::KEY,
         name: Pace::NAME,
         type_path: concat!(module_path!(), "::Pace"),
@@ -125,8 +125,8 @@ fn node_config(seeds: Vec<String>) -> FabricSettings {
 
 fn settings() -> ResidentSettings {
     ResidentSettings {
-        placement_lease_tick: Duration::from_millis(50),
-        placement_lease_ttl: Duration::from_secs(1),
+        placement_lease_renew_interval: Duration::from_millis(50),
+        placement_lease_duration: Duration::from_secs(1),
         placement_claim_grace: Duration::from_millis(200),
         placement_release_timeout: Duration::from_millis(300),
         call_timeout: CALL_TIMEOUT,

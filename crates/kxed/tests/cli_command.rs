@@ -245,7 +245,7 @@ async fn a_boot_command_leaves_tasks_and_crons_to_the_service_process() {
         "the service process writes its address file when ready"
     );
     let service = running.state::<TaskService>().unwrap();
-    let pending = service.lookup::<Pending>(task_id).await.unwrap();
+    let pending = service.lookup_task::<Pending>(task_id).await.unwrap();
     let output = kxed::tokio::time::timeout(EVENT_LIMIT, settled(&pending))
         .await
         .expect("the service process runs the queued task");
@@ -264,7 +264,7 @@ async fn a_boot_command_leaves_tasks_and_crons_to_the_service_process() {
         0,
         "App::cron declared on the command process was scheduled"
     );
-    let cron = service.lookup_schedule::<Tick>(schedule_id).await.unwrap();
+    let cron = service.lookup_cron::<Tick>(schedule_id).await.unwrap();
     cron.cancel().await.unwrap();
     running.shutdown().await.unwrap();
 }

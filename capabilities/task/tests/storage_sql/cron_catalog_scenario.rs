@@ -198,10 +198,10 @@ pub async fn pages_follow_one_id_order_across_declarations(store: Arc<dyn TaskSt
 
     // 已取消的计划不再列出；它的 id 仍可作游标，从它之后接着读。
     let gone = expected[2];
-    let outcome = match service.lookup_schedule::<Probe>(gone).await {
+    let outcome = match service.lookup_cron::<Probe>(gone).await {
         Ok(handle) => handle.cancel().await.unwrap(),
         Err(_) => {
-            let handle = service.lookup_schedule::<Second>(gone).await.unwrap();
+            let handle = service.lookup_cron::<Second>(gone).await.unwrap();
             handle.cancel().await.unwrap()
         }
     };
@@ -256,7 +256,9 @@ pub async fn schedules_of_a_removed_declaration(
         past.await.unwrap().rows.is_empty(),
         "a cursor past the start is an empty page"
     );
-    let named = service.cron_schedules_named(Second::NAME, None, 256).await;
+    let named = service
+        .cron_schedules_by_name(Second::NAME, None, 256)
+        .await;
     assert_eq!(
         named,
         Err(CronReadError::UnknownTask(Second::NAME.to_owned()))

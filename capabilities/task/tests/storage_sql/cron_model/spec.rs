@@ -25,7 +25,7 @@ pub(super) struct View {
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Call {
     Schedule(Sem),
-    /// 认领前经 `lookup_schedule` 取得、绑定旧代次的 handle。
+    /// 认领前经 `lookup_cron` 取得、绑定旧代次的 handle。
     CancelLegacy,
     Read,
     Advance,

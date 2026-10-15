@@ -87,7 +87,7 @@ Lua 执行具有原子性，但错误不会回滚已经执行的写命令；损�
 
 命令超时（`connect_timeout`）只让本次调用返回存储错误，不断开连接。黑洞主端点的判死机制与 [kxed-plugin-redis](../../plugins/redis/README.md) 相同（Fred unresponsive 检查、TCP keepalive、Linux 上的 `TCP_USER_TIMEOUT`），期限一律取 `connect_timeout`。
 
-每次脚本调用都优先选已连接的池客户端，只在全部断开时才进入某个客户端的重连队列。调用方的 `admission_deadline` 或 `control_deadline` 到期后会丢弃请求 future。打过补丁的 Fred（见 `third_party/README.md`）把这条命令标记为已放弃，重连后不再写出。因此断线期间提交、已经按失败返回的接纳、取消或检查点，不会在恢复后迟到落地。补丁副本改名为 `kxed-fred`，是根 `[workspace.dependencies]` 里的 path 依赖，随 kxed 一起生效，下游应用不需要任何配置，见 [STORAGE.md 的依赖补丁](STORAGE.md#依赖补丁)。命令超时仍取 `connect_timeout`，没有降到调用方期限：后台领取在独立 task 中最多等一个租期，用来释放迟到提交的租约，更短的命令超时会截断这条路径。已经写进 socket 的命令不受补丁影响，所以检查点脚本在同一租约内拒绝 attempt 或写序号倒退的写入，同一 attempt 的 begin 与 interrupt 按写序号定先后，见 [STORAGE.md](STORAGE.md)。
+每次脚本调用都优先选已连接的池客户端，只在全部断开时才进入某个客户端的重连队列。调用方的 `admission_timeout` 或 `control_timeout` 到期后会丢弃请求 future。打过补丁的 Fred（见 `third_party/README.md`）把这条命令标记为已放弃，重连后不再写出。因此断线期间提交、已经按失败返回的接纳、取消或检查点，不会在恢复后迟到落地。补丁副本改名为 `kxed-fred`，是根 `[workspace.dependencies]` 里的 path 依赖，随 kxed 一起生效，下游应用不需要任何配置，见 [STORAGE.md 的依赖补丁](STORAGE.md#依赖补丁)。命令超时仍取 `connect_timeout`，没有降到调用方期限：后台领取在独立 task 中最多等一个租期，用来释放迟到提交的租约，更短的命令超时会截断这条路径。已经写进 socket 的命令不受补丁影响，所以检查点脚本在同一租约内拒绝 attempt 或写序号倒退的写入，同一 attempt 的 begin 与 interrupt 按写序号定先后，见 [STORAGE.md](STORAGE.md)。
 
 Fred 禁止命令隐式重试。提交响应丢失时返回 `CommitUnknown` 或 `CronCommitUnknown`，由现有持久执行协议按 id 和幂等键恢复。`NOSCRIPT` 明确表示脚本尚未运行，适配器可以重新加载脚本并执行。客户端退出和重新连接不重置 namespace 格式或运行状态。`:format` 标记只在 namespace 没有任何键时由 `connect` 写入；已有键却缺标记说明标记或数据被删改，`connect` 返回 `CorruptRecord` 且不补写标记。空库判定逐页 `SCAN`，只在标记缺失时执行。
 

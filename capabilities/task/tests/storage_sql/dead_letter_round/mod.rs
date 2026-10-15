@@ -66,7 +66,7 @@ async fn tick(store: &dyn TaskStore) {
 
 /// 等 `id` 的 Task 结算，返回它的终态。
 pub async fn settle(service: &TaskService, id: TaskId) -> TaskStatus {
-    let handle = service.lookup::<Fated>(id).await.unwrap();
+    let handle = service.lookup_task::<Fated>(id).await.unwrap();
     tokio::time::timeout(STORAGE_SETTLE, settled(&handle))
         .await
         .unwrap()

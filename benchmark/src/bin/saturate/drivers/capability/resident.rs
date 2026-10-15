@@ -84,9 +84,12 @@ impl Churn {
     }
 }
 
-/// 默认上限 16384；`call_retry.attempts = 1` 让 `Busy` 直接交给调用方，重试退避属于 L29，不混进本边界的延迟。
+/// 默认上限 16384；`call_retry.max_attempts = 1` 让 `Busy` 直接交给调用方，重试退避属于 L29，不混进本边界的延迟。
 pub(in crate::drivers) async fn instances(window: Duration) -> Result<Report, String> {
-    let overrides = [("residents.call_retry.attempts", kxed::serde_json::json!(1))];
+    let overrides = [(
+        "residents.call_retry.max_attempts",
+        kxed::serde_json::json!(1),
+    )];
     let running = start_app(&overrides).await?;
     let report = match running.state::<ResidentService>() {
         Some(service) => drive(window, service).await,

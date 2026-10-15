@@ -57,7 +57,7 @@ async fn admission_and_cancel_expiring_while_waiting_for_a_pool_connection_are_o
     database.close().await.unwrap();
 }
 
-/// 接纳全卡在行锁上时至多占 `max_connections - 1` 条连接，续租仍在 `control_deadline` 内确认。
+/// 接纳全卡在行锁上时至多占 `max_connections - 1` 条连接，续租仍在 `control_timeout` 内确认。
 /// SQLite 的接纳走 group commit 队列份额，不经这道许可，用例只在 PostgreSQL、MySQL 与 TiDB 上执行。
 #[tokio::test]
 #[ignore = "requires KXED_TEST_TASK_DATABASE_URL (PostgreSQL or MySQL)"]
@@ -102,11 +102,11 @@ async fn lease_renewals_meet_control_deadline_under_an_admission_flood() {
             })
         })
         .collect();
-    let control_deadline = Duration::from_secs(1);
+    let control_timeout = Duration::from_secs(1);
     while Instant::now() < stop {
         let renew = store.renew(lease, Duration::from_secs(30));
         assert_eq!(
-            tokio::time::timeout(control_deadline, renew).await,
+            tokio::time::timeout(control_timeout, renew).await,
             Ok(Ok(true))
         );
         tokio::time::sleep(Duration::from_millis(100)).await;
@@ -118,7 +118,7 @@ async fn lease_renewals_meet_control_deadline_under_an_admission_flood() {
     store.close().await.unwrap();
 }
 
-/// 单连接池里等待 child 的 root 每 1ms 轮询进度，并发的 status 与 inspect 仍在 `control_deadline` 内返回。
+/// 单连接池里等待 child 的 root 每 1ms 轮询进度，并发的 status 与 inspect 仍在 `control_timeout` 内返回。
 #[tokio::test]
 async fn status_meets_control_deadline_while_root_polls_progress_current_thread() {
     status_under_progress_polling(1, 1).await;
@@ -129,7 +129,7 @@ async fn status_meets_control_deadline_while_root_polls_progress_multi_thread() 
     status_under_progress_polling(1, 1).await;
 }
 
-/// 多个等待 child 的 root 各自每 1ms 轮询进度、占满后台份额，status 与 inspect 仍有前台许可，在 `control_deadline` 内返回。
+/// 多个等待 child 的 root 各自每 1ms 轮询进度、占满后台份额，status 与 inspect 仍有前台许可，在 `control_timeout` 内返回。
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn status_meets_control_deadline_while_many_roots_poll_progress() {
     status_under_progress_polling(4, 8).await;
@@ -149,11 +149,11 @@ async fn status_under_progress_polling(max_connections: u32, roots: usize) {
     .unwrap();
     let deadline = Duration::from_secs(1);
     let mut settings = super::service_support::settings();
-    settings.running_concurrency = 4 * roots;
-    settings.graph_per_root_in_flight = 4;
+    settings.concurrency = 4 * roots;
+    settings.map_per_root_in_flight = 4;
     settings.storage_lease_duration = Duration::from_secs(6);
     settings.storage_poll_interval = Some(Duration::from_millis(1));
-    settings.control_deadline = Some(deadline);
+    settings.control_timeout = Some(deadline);
     let host = GraphHost::new(Arc::new(store.clone()), 1, settings).await;
     let mut handles = Vec::new();
     for _ in 0..roots {

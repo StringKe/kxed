@@ -1,7 +1,7 @@
 use super::{command_service as service, unknown_task};
 use crate::storage::MAX_FOREIGN_FORMAT_PAGE;
 use crate::{
-    CancelOutcome, TaskBacklog, TaskControlError, TaskDeclaration, TaskId, TaskMode, TaskPlugin,
+    CancelOutcome, TaskBacklog, TaskControlError, TaskId, TaskMode, TaskPlugin, TaskRegistration,
     TaskService,
 };
 use kxed_core::command::{Cell, Command, Output, Record, Table};
@@ -30,7 +30,7 @@ impl Command for TaskList {
             return Ok(foreign_table(service(ctx)?.as_ref()).await?.into());
         }
         let backlog = service(ctx)?.backlog().await?;
-        let declared: Vec<&'static TaskDeclaration> = crate::validate_registry()
+        let declared: Vec<&'static TaskRegistration> = crate::validate_registry()
             .map(|tasks| tasks.iter().collect())
             .unwrap_or_default();
         Ok(backlog_table(&declared, backlog, self.name.as_deref())?.into())
@@ -39,11 +39,11 @@ impl Command for TaskList {
 
 /// 别名名下的记录仍由当前声明领取，计入当前声明那一行。
 pub(super) fn backlog_table(
-    declared: &[&'static TaskDeclaration],
+    declared: &[&'static TaskRegistration],
     backlog: Vec<TaskBacklog>,
     only: Option<&str>,
 ) -> Result<Table, AppErr> {
-    let mut rows: Vec<(Option<&'static TaskDeclaration>, TaskBacklog)> = declared
+    let mut rows: Vec<(Option<&'static TaskRegistration>, TaskBacklog)> = declared
         .iter()
         .map(|declaration| {
             let empty = TaskBacklog {

@@ -63,8 +63,8 @@ impl Explorer {
         let mut settings = settings();
         settings.scheduling_enabled = false;
         settings.storage_lease_duration = Duration::from_secs(30);
-        settings.control_deadline = Some(Duration::from_secs(10));
-        settings.admission_deadline = Duration::from_secs(10);
+        settings.control_timeout = Some(Duration::from_secs(10));
+        settings.admission_timeout = Duration::from_secs(10);
         let hosts = [
             Host::with_settings(gate.clone(), 1, settings.clone()).await,
             Host::with_settings(gate.clone(), 2, settings).await,
@@ -130,7 +130,7 @@ impl Explorer {
     async fn run(&mut self, scripts: [&[Call]; 2], prefix: &[usize]) -> Trace {
         let (probe, legacy, origin) = self.plant().await;
         let id = legacy.admission.id;
-        let handle = self.hosts[1].service.lookup_schedule::<Probe>(id).await;
+        let handle = self.hosts[1].service.lookup_cron::<Probe>(id).await;
         let handle = handle.unwrap();
         self.gate.log.lock().unwrap().clear();
         let (events, mut inbox) = mpsc::unbounded_channel();

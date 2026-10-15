@@ -3,10 +3,10 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::time::Instant;
 
 /// 墙钟判定比单调钟多给的余量，只用来吸收 NTP 微调与调度抖动。后继最早在本机最后一次续约后再过
-/// `lease_ttl` 加一个不握手下界（至少 4s）才能接管，这 1s 仍落在接管之前。
+/// `lease_duration` 加一个不握手下界（至少 4s）才能接管，这 1s 仍落在接管之前。
 const WALL_SLACK: Duration = Duration::from_secs(1);
 
-/// 进程级放置租约：冻结的进程收不到撤销信号，但租约在 `lease_ttl` 后自然过期，`locate_new`/`locate_existing` 无条件拒绝。
+/// 进程级放置租约：冻结的进程收不到撤销信号，但租约在 `lease_duration` 后自然过期，`locate_new`/`locate_existing` 无条件拒绝。
 /// `Instant` 在整机挂起期间不走，挂起恢复时后继可能已经接管，因此墙钟截止同时生效，任一到期即失效；
 /// 墙钟回拨只让这条判定失去作用，不会延长租约。
 pub(super) struct PlacementLease {

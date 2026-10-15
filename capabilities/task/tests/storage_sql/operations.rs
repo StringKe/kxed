@@ -126,7 +126,7 @@ async fn an_immediate_cron_trigger_runs_the_template_without_moving_the_schedule
     let schedule = host.service.schedule_cron(yearly, probe).await.unwrap();
     let listed = host
         .service
-        .cron_schedules_named(Probe::NAME, None, 16)
+        .cron_schedules_by_name(Probe::NAME, None, 16)
         .await
         .unwrap();
     assert_eq!(listed.len(), 1);
@@ -134,7 +134,7 @@ async fn an_immediate_cron_trigger_runs_the_template_without_moving_the_schedule
     assert!(listed[0].next_due.is_some());
 
     let task = host.service.trigger_cron(schedule.id()).await.unwrap();
-    let handle = host.service.lookup::<Probe>(task).await.unwrap();
+    let handle = host.service.lookup_task::<Probe>(task).await.unwrap();
     let outcome = tokio::time::timeout(STORAGE_SETTLE, settled(&handle))
         .await
         .unwrap()
@@ -144,14 +144,14 @@ async fn an_immediate_cron_trigger_runs_the_template_without_moving_the_schedule
     assert!(matches!(origins.as_slice(), [TaskOrigin::Instance(_)]));
     let again = host
         .service
-        .cron_schedules_named(Probe::NAME, None, 16)
+        .cron_schedules_by_name(Probe::NAME, None, 16)
         .await
         .unwrap();
     assert_eq!(again[0].next_due, listed[0].next_due);
 
     assert_eq!(
         host.service
-            .cron_schedules_named("test.renamed", None, 16)
+            .cron_schedules_by_name("test.renamed", None, 16)
             .await,
         Err(CronReadError::UnknownTask("test.renamed".to_owned()))
     );

@@ -19,8 +19,8 @@ fn settings(schedules: usize) -> TaskSettings {
     settings.cron_schedules = schedules;
     settings.cron_occurrences = 8;
     settings.result_ttl = Duration::from_secs(1);
-    settings.admission_deadline = Duration::from_millis(200);
-    settings.control_deadline = Some(Duration::from_millis(200));
+    settings.admission_timeout = Duration::from_millis(200);
+    settings.control_timeout = Some(Duration::from_millis(200));
     settings.cron_resume_fence = Duration::from_secs(600);
     settings
 }
@@ -40,7 +40,7 @@ async fn cancel_on_the_creator_stops_the_foreign_owner() {
         .await
         .unwrap();
     let landed = owner
-        .lookup_schedule::<EchoTask>(handle.id())
+        .lookup_cron::<EchoTask>(handle.id())
         .await
         .expect("宣告过的 schedule 必须落在对端");
     tokio::time::advance(Duration::from_secs(1)).await;
@@ -67,7 +67,7 @@ async fn cancel_on_the_creator_stops_the_foreign_owner() {
     );
     assert_eq!(
         owner
-            .lookup_schedule::<EchoTask>(handle.id())
+            .lookup_cron::<EchoTask>(handle.id())
             .await
             .unwrap_err(),
         CronLookupError::NotFound,
@@ -93,7 +93,7 @@ async fn a_re_announced_cancelled_incarnation_is_rejected_and_the_announcer_canc
         .await
         .unwrap();
     let owned = owner
-        .lookup_schedule::<EchoTask>(announced.id())
+        .lookup_cron::<EchoTask>(announced.id())
         .await
         .expect("宣告过的 schedule 必须落在对端");
     assert_eq!(owned.cancel().await.unwrap(), CronCancelOutcome::Cancelled);
@@ -115,7 +115,7 @@ async fn a_re_announced_cancelled_incarnation_is_rejected_and_the_announcer_canc
 
     assert_eq!(
         owner
-            .lookup_schedule::<EchoTask>(announced.id())
+            .lookup_cron::<EchoTask>(announced.id())
             .await
             .unwrap_err(),
         CronLookupError::NotFound,
@@ -123,7 +123,7 @@ async fn a_re_announced_cancelled_incarnation_is_rejected_and_the_announcer_canc
     );
     assert_eq!(
         holder
-            .lookup_schedule::<EchoTask>(announced.id())
+            .lookup_cron::<EchoTask>(announced.id())
             .await
             .unwrap_err(),
         CronLookupError::NotFound,
@@ -164,7 +164,7 @@ async fn rebuild_after_cancel_survives_the_stale_cancel_and_the_old_handle() {
         .unwrap();
     assert_eq!(rebuilt.id(), old_handle.id(), "内容相同必须复用同一个 id");
     let landed = owner
-        .lookup_schedule::<EchoTask>(rebuilt.id())
+        .lookup_cron::<EchoTask>(rebuilt.id())
         .await
         .expect("重建后的 schedule 必须重新落在对端");
 
@@ -194,14 +194,8 @@ async fn rebuild_after_cancel_survives_the_stale_cancel_and_the_old_handle() {
         rounds_before,
         "旧 handle 不得再发一轮取消去误伤新一代"
     );
-    assert!(owner
-        .lookup_schedule::<EchoTask>(rebuilt.id())
-        .await
-        .is_ok());
-    assert!(creator
-        .lookup_schedule::<EchoTask>(rebuilt.id())
-        .await
-        .is_ok());
+    assert!(owner.lookup_cron::<EchoTask>(rebuilt.id()).await.is_ok());
+    assert!(creator.lookup_cron::<EchoTask>(rebuilt.id()).await.is_ok());
 
     creator.shutdown().await.unwrap();
     owner.as_ref().shutdown().await.unwrap();
@@ -224,10 +218,7 @@ async fn unreachable_member_leaves_the_cancel_unavailable_until_a_retry_settles(
         .schedule_cron(every_second(), EchoTask(vec![5]))
         .await
         .unwrap();
-    assert!(holder
-        .lookup_schedule::<EchoTask>(handle.id())
-        .await
-        .is_ok());
+    assert!(holder.lookup_cron::<EchoTask>(handle.id()).await.is_ok());
     tokio::time::advance(Duration::from_secs(1)).await;
     settle().await;
     assert!(
@@ -250,10 +241,7 @@ async fn unreachable_member_leaves_the_cancel_unavailable_until_a_retry_settles(
         "本机必须先停下来，才谈得上等集群确认"
     );
     assert!(
-        holder
-            .lookup_schedule::<EchoTask>(handle.id())
-            .await
-            .is_ok(),
+        holder.lookup_cron::<EchoTask>(handle.id()).await.is_ok(),
         "这一轮根本没送到，对端不该有任何变化"
     );
 
@@ -262,7 +250,7 @@ async fn unreachable_member_leaves_the_cancel_unavailable_until_a_retry_settles(
     assert_eq!(cancel_total(&creator.render_metrics(), "settled"), 1);
     assert_eq!(
         holder
-            .lookup_schedule::<EchoTask>(handle.id())
+            .lookup_cron::<EchoTask>(handle.id())
             .await
             .unwrap_err(),
         CronLookupError::NotFound
@@ -295,10 +283,7 @@ async fn the_background_round_settles_a_cancel_the_caller_left_pending() {
         handle.cancel().await.unwrap_err(),
         CronControlError::Unavailable
     );
-    assert!(holder
-        .lookup_schedule::<EchoTask>(handle.id())
-        .await
-        .is_ok());
+    assert!(holder.lookup_cron::<EchoTask>(handle.id()).await.is_ok());
 
     // 调用方不再参与：只有后台周期能把这条 pending 推到 settle。
     placement.set_reachable(true);
@@ -317,7 +302,7 @@ async fn the_background_round_settles_a_cancel_the_caller_left_pending() {
     );
     assert_eq!(
         holder
-            .lookup_schedule::<EchoTask>(handle.id())
+            .lookup_cron::<EchoTask>(handle.id())
             .await
             .unwrap_err(),
         CronLookupError::NotFound,

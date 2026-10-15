@@ -223,8 +223,11 @@ impl Follower {
         }
     }
 
-    pub async fn lookup<T: TaskSpec>(&self, id: TaskId) -> Result<TaskHandle<T>, TaskLookupError> {
-        self.service.lookup::<T>(id).await
+    pub async fn lookup_task<T: TaskSpec>(
+        &self,
+        id: TaskId,
+    ) -> Result<TaskHandle<T>, TaskLookupError> {
+        self.service.lookup_task::<T>(id).await
     }
 
     pub fn reach(&self, state: u8) {

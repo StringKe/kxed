@@ -196,12 +196,12 @@ impl Host {
 
 pub fn single_slot() -> TaskSettings {
     let mut settings = settings();
-    settings.running_concurrency = 1;
+    settings.concurrency = 1;
     settings.ready_items = 1;
     settings.result_items = 1;
-    settings.graph_per_root_children = 8;
-    settings.graph_per_root_in_flight = 1;
-    settings.graph_reorder_window = 1;
+    settings.map_per_root_children = 8;
+    settings.map_per_root_in_flight = 1;
+    settings.map_reorder_window = 1;
     settings
 }
 

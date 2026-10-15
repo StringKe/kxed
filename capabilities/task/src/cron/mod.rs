@@ -61,7 +61,7 @@ pub struct CronSchedulePage {
 pub enum CronCancelOutcome {
     Cancelled,
     AlreadyCancelled,
-    /// handle 绑定的旧代次已被同 id 的新代次取代，本次没有取消任何记录，计划仍在触发；需重新 `lookup_schedule` 取得当前 handle。
+    /// handle 绑定的旧代次已被同 id 的新代次取代，本次没有取消任何记录，计划仍在触发；需重新 `lookup_cron` 取得当前 handle。
     Superseded,
 }
 

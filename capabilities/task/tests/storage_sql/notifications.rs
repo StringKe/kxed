@@ -41,7 +41,7 @@ impl TaskControlAdapter for Link {
 
 /// 提示唤醒的工作在一个控制期限内完成，存储轮询要等满 `poll`；上界取两者的几何中点。
 fn woken(poll: Duration) -> Duration {
-    geometric_midpoint(settings().control_deadline(), poll)
+    geometric_midpoint(settings().control_timeout(), poll)
 }
 
 fn host_settings(poll: Duration) -> TaskSettings {
@@ -199,8 +199,8 @@ async fn relay_host(
     poll: Duration,
 ) -> RunningPluginHarness {
     let mut settings = host_settings(poll);
-    settings.running_concurrency = RELAY_CONCURRENCY;
-    settings.graph_per_root_in_flight = RELAY_CONCURRENCY;
+    settings.concurrency = RELAY_CONCURRENCY;
+    settings.map_per_root_in_flight = RELAY_CONCURRENCY;
     host_with(fixture, id, link, settings).await
 }
 

@@ -25,7 +25,7 @@ async fn an_unknown_admission_reply_keeps_the_durable_identifier_queryable() {
     let TaskSubmitError::Storage(TaskStoreError::CommitUnknown(id)) = error else {
         panic!("{error}");
     };
-    let task = host.service.lookup::<Probe>(id).await.unwrap();
+    let task = host.service.lookup_task::<Probe>(id).await.unwrap();
     let result = tokio::time::timeout(EVENT_LIMIT, settled(&task))
         .await
         .unwrap()

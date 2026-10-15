@@ -17,7 +17,9 @@ pub(super) const FORBIDDEN_ORIGIN: &str = "task_forbidden_origin";
 
 pub(super) fn storage_code(error: &TaskStoreError) -> &'static str {
     match error {
-        TaskStoreError::CommitUnknown(_) | TaskStoreError::CronCommitUnknown(_) => "commit_unknown",
+        TaskStoreError::CommitUnknown(_) | TaskStoreError::CronCommitUnknown(_) => {
+            "task_commit_unknown"
+        }
         TaskStoreError::Unavailable => "task_storage_unavailable",
         TaskStoreError::Overloaded => "task_storage_overloaded",
         TaskStoreError::IdempotencyConflict => "task_idempotency_conflict",
@@ -75,7 +77,7 @@ impl CallFailure for MapEmitError {
             Self::Sealed | Self::AlreadySealed => "task_map_sealed",
             Self::Cancelled => "task_cancelled",
             Self::DeadlineExceeded => "task_deadline_exceeded",
-            Self::Capacity => "task_map_capacity",
+            Self::Capacity => "task_map_capacity_exceeded",
             Self::AdmissionTimeout => "task_admission_timeout",
             Self::Closed => "task_map_closed",
             Self::Serialization => INTERNAL,

@@ -30,13 +30,13 @@ const FENCE_SECOND: Duration = Duration::from_secs(1);
 
 /// 进程就绪或租约恢复后至少静默的时长，也是 `Cleared` 结论的有效期。下界 [`FENCE_SECOND`] 见其说明。
 pub(crate) fn takeover_window(settings: &ResidentSettings) -> Duration {
-    (settings.placement_lease_ttl + settings.placement_claim_grace).max(FENCE_SECOND)
+    (settings.placement_lease_duration + settings.placement_claim_grace).max(FENCE_SECOND)
 }
 
 /// 离开已确认视图的前任最多还能持有归属多久，从本机第一次在非 degraded 视图里确认它不在候选集起算：
-/// quorum 相交保证它最迟再过 [`no_handshake_floor`] 失去 agreement，最后一次续约的租约还能存活一个 `placement_lease_ttl`。
+/// quorum 相交保证它最迟再过 [`no_handshake_floor`] 失去 agreement，最后一次续约的租约还能存活一个 `placement_lease_duration`。
 pub(crate) fn departed_hold(settings: &ResidentSettings) -> Duration {
-    no_handshake_floor(settings) + settings.placement_lease_ttl
+    no_handshake_floor(settings) + settings.placement_lease_duration
 }
 
 /// 握手占位的 TTL 与单轮握手的时限：必须盖住联系不上的前任的放行点，否则第一轮必然超时。
@@ -48,7 +48,7 @@ pub(crate) fn claim_span(settings: &ResidentSettings) -> Duration {
 /// `PLACEMENT_PROBE_TTL` 失去 agreement，degraded 还要等下一次 lease tick 才发布进视图，而 `locate_new` 读的是
 /// 已发布视图；末尾的 [`FENCE_SECOND`] 保证两边的冷激活不共用同一个 fence 秒基数。
 fn no_handshake_floor(settings: &ResidentSettings) -> Duration {
-    PLACEMENT_PROBE_TTL + settings.placement_lease_tick + FENCE_SECOND
+    PLACEMENT_PROBE_TTL + settings.placement_lease_renew_interval + FENCE_SECOND
 }
 
 /// 视图稳定后是否允许不经握手激活。窗口盖不住 [`no_handshake_floor`] 时一律走握手：滞后前任的冷激活与本机的

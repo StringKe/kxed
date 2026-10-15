@@ -111,7 +111,7 @@ async fn watch(
         if stop.is_cancelled() && !token.is_cancelled() {
             return Ok(());
         }
-        let timeout = shared.settings.control_deadline();
+        let timeout = shared.settings.control_timeout();
         let mut failed = false;
         if token.is_cancelled() && confirmed {
             let result = tokio::time::timeout(

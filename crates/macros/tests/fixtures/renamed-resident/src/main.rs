@@ -1,4 +1,4 @@
-use resident_runtime::{handles, resident, Handles, Resident, ResidentCtx, ResidentDecl};
+use resident_runtime::{handles, resident, Handles, Resident, ResidentCtx, ResidentRegistration};
 use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize)]
@@ -61,12 +61,12 @@ async fn main() {
     );
     assert_eq!(<Room as Resident>::KEY, kxed_task::key_of("chat.room"));
 
-    let registered = resident_runtime::__inventory::iter::<ResidentDecl>
+    let registered = resident_runtime::__inventory::iter::<ResidentRegistration>
         .into_iter()
         .any(|decl| decl.key == <Room as Resident>::KEY && decl.name == "chat.room");
     assert!(
         registered,
-        "ResidentDecl must be submitted to the inventory registry"
+        "ResidentRegistration must be submitted to the inventory registry"
     );
     assert!(
         resident_runtime::__inventory::iter::<resident_runtime::__WireShape>

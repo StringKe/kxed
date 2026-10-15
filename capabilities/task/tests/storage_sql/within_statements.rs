@@ -1,9 +1,9 @@
 //! 调用方事务内接纳的语句数：`emit(..).within(..)` 不带 key 时派生键在库里不存在，跳过同键预读。
 //! 按 `DatabaseFixture` 选到的后端运行，task-sql 轮次因此在 PostgreSQL 与 MySQL 上各核对一次。
 
-use super::support::{admission, connect, DatabaseFixture};
-use kxed_task::storage::{within_one_transaction, BeginWrite as _};
-use sea_orm::DbBackend;
+use super::support::{admission, connect, row_lock_fixture, DatabaseFixture};
+use kxed_core::audit::ActorIdKind;
+use kxed_task::storage::{within_one_transaction, BeginWrite as _, SqlTaskStore, TaskStore as _};
 use std::sync::{Arc, Mutex};
 
 const RECORDS: usize = 2;
@@ -14,8 +14,7 @@ fn is_identity_query(sql: &str) -> bool {
         .any(|marker| sql.contains(marker))
 }
 
-/// 每条记录的语句数按 STORAGE.md「调用方事务内的接纳」：PostgreSQL 与 SQLite 1 条插入，
-/// MySQL 与 TiDB 4 条（置空过期同键、删除过期同 id、插入、读回）；调用方给出幂等键时再多 1 条预读。
+/// 每条记录的语句数按 STORAGE.md「事务内接纳」：各后端都是 1 条插入，调用方给出幂等键时再多 1 条预读。
 #[tokio::test]
 async fn fresh_keys_skip_the_read_back_and_issue_the_documented_statements() {
     let fixture = DatabaseFixture::new().await;
@@ -26,10 +25,6 @@ async fn fresh_keys_skip_the_read_back_and_issue_the_documented_statements() {
         seen.lock().unwrap().push(info.statement.sql.clone());
     });
     let backend = business.get_database_backend();
-    let per_record = match backend {
-        DbBackend::MySql => 4,
-        _ => 1,
-    };
     for (fresh_keys, preread) in [(true, 0), (false, 1)] {
         let transaction = business.begin_write().await.unwrap();
         let before = issued.lock().unwrap().len();
@@ -50,8 +45,43 @@ async fn fresh_keys_skip_the_read_back_and_issue_the_documented_statements() {
         assert_eq!(identity, 1, "{backend:?}: {statements:#?}");
         assert_eq!(
             statements.len(),
-            1 + RECORDS * (per_record + preread),
+            1 + RECORDS * (1 + preread),
             "{backend:?} fresh_keys={fresh_keys}: {statements:#?}"
         );
+    }
+}
+
+/// 两个 namespace 的调用方事务同时开着、交替接纳：插入只取插入意向锁，后接纳的一方不等先开的事务提交。
+/// MySQL 的 REPEATABLE READ 下若常见路径先按不存在的键清理，间隙锁会让后一方等到锁等待超时或死锁。
+#[tokio::test]
+#[ignore = "requires KXED_TEST_TASK_DATABASE_URL (PostgreSQL, MySQL or TiDB)"]
+async fn open_caller_transactions_in_two_namespaces_admit_without_waiting_for_each_other() {
+    let fixture = row_lock_fixture().await;
+    let other_namespace = uuid::Uuid::new_v4().to_string();
+    let other = SqlTaskStore::new(
+        connect(&fixture.url).await,
+        &other_namespace,
+        ActorIdKind::BigInt,
+    )
+    .await
+    .unwrap();
+    let (first, second) = (connect(&fixture.url).await, connect(&fixture.url).await);
+    let first = first.begin_write().await.unwrap();
+    let second = second.begin_write().await.unwrap();
+    let mut admitted = Vec::new();
+    for _ in 0..8 {
+        for (store, transaction) in [(&fixture.store, &first), (&other, &second)] {
+            let mut task = admission();
+            task.idempotency = Some(*blake3::hash(task.id.as_bytes()).as_bytes());
+            let id = within_one_transaction(true, store.admit_in(transaction, task))
+                .await
+                .unwrap();
+            admitted.push((store, id));
+        }
+    }
+    first.commit().await.unwrap();
+    second.commit().await.unwrap();
+    for (store, id) in admitted {
+        assert!(store.get(id).await.unwrap().is_some(), "{id} was committed");
     }
 }

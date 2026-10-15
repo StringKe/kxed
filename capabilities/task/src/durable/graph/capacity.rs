@@ -28,7 +28,7 @@ pub(crate) fn accepts(
             input_limit,
             result_limit,
             child,
-            settings.graph_per_root_children,
+            settings.map_per_root_children,
         )
-        .is_some_and(|bytes| bytes <= settings.graph_total_bytes)
+        .is_some_and(|bytes| bytes <= settings.map_total_bytes)
 }

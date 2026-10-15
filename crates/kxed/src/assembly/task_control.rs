@@ -14,7 +14,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 /// 一次 lookup 扇出的并发上限。活进程上限是 32，全并发会让一个 lookup 同时占 31 条 ask 通道，挤掉执行面的在途预算。
-/// 全部 ask 共用一个 control_deadline，到期仍未发出的对端记为未送达：卡住的对端占满并发槽时，查询也不会成倍拉长。
+/// 全部 ask 共用一个 control_timeout，到期仍未发出的对端记为未送达：卡住的对端占满并发槽时，查询也不会成倍拉长。
 const FANOUT_CONCURRENCY: usize = 8;
 
 /// facade 私有控制面 adapter：把 owner 的 `NodeId` 装进不透明 tag，

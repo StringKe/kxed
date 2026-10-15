@@ -36,12 +36,12 @@ impl NormalTask for Report {
     }
 }
 
-/// `reports` 没有出现在 `queues` 里：声明即存在，并发取 `default_queue_concurrency`。
+/// `reports` 没有出现在 `queues` 里：声明即存在，并发取 `queues_default_concurrency`。
 fn settings() -> TaskSettings {
     let mut settings = TaskSettings::default();
-    settings.running_concurrency = 4;
-    settings.graph_per_root_in_flight = 4;
-    settings.default_queue_concurrency = Some(1);
+    settings.concurrency = 4;
+    settings.map_per_root_in_flight = 4;
+    settings.queues_default_concurrency = Some(1);
     settings
 }
 

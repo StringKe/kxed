@@ -202,7 +202,7 @@ The errors of submission, `status()`, `output()`, `cancel()` and `lookup_task` a
 | Status | What the client does |
 |---|---|
 | 503 with `Retry-After` | Certainly not written or executed; back off and retry |
-| 504 `commit_unknown`, with `task_id` in the response | The submission may have been admitted; query by `task_id` instead of resubmitting directly |
+| 504 `task_commit_unknown`, with `task_id` in the response | The submission may have been admitted; query by `task_id` instead of resubmitting directly |
 | 4xx | The request itself is wrong or conflicts; fix it according to the code and submit again |
 | 500 | Internal error; the body is fixed to `internal error` |
 

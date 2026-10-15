@@ -31,12 +31,12 @@ fn expected() -> BTreeMap<&'static str, Value> {
         ),
         ("idle_timeout", Value::Span(defaults.idle_timeout)),
         (
-            "placement.lease_tick",
-            Value::Span(defaults.placement_lease_tick),
+            "placement.lease_renew_interval",
+            Value::Span(defaults.placement_lease_renew_interval),
         ),
         (
-            "placement.lease_ttl",
-            Value::Span(defaults.placement_lease_ttl),
+            "placement.lease_duration",
+            Value::Span(defaults.placement_lease_duration),
         ),
         (
             "placement.claim_grace",
@@ -55,8 +55,8 @@ fn expected() -> BTreeMap<&'static str, Value> {
             count(defaults.placement_claim_concurrency),
         ),
         (
-            "call_retry.attempts",
-            Value::Count(u64::from(defaults.call_retry.attempts)),
+            "call_retry.max_attempts",
+            Value::Count(u64::from(defaults.call_retry.max_attempts)),
         ),
         (
             "call_retry.initial_backoff",

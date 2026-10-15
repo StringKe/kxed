@@ -14,7 +14,7 @@ async fn children_committed(host: &Host, emitted: usize) {
     until(|| host.children.finished.load(Ordering::Acquire) == emitted).await;
     let ids = host.children.finished_ids.lock().unwrap().clone();
     for id in ids {
-        let child = host.service.lookup::<Probe>(id).await.unwrap();
+        let child = host.service.lookup_task::<Probe>(id).await.unwrap();
         result(&child).await;
     }
 }
@@ -79,7 +79,11 @@ async fn map_seal_and_reduce_recovery_restore_children_and_mutated_mapper_state(
         children_committed(&first, if matches!(pause, Pause::Map) { 1 } else { 4 }).await;
         first.service.shutdown().await.unwrap();
         let second = Host::new(Arc::new(fixture.reconnect().await), 2, settings()).await;
-        let recovered = second.service.lookup::<Fold>(handle.id()).await.unwrap();
+        let recovered = second
+            .service
+            .lookup_task::<Fold>(handle.id())
+            .await
+            .unwrap();
         let outcome = result(&recovered).await;
         let TaskOutcome::Succeeded(summary) = outcome.as_ref() else {
             panic!("{outcome:?}");

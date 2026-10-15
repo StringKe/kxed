@@ -151,7 +151,7 @@ impl SqlTaskStore {
         write: &Write,
     ) -> (Outcome, Result<(), Poisoned>) {
         match write {
-            // MySQL 的接纳是清理过期行、插入与读回多条语句；逻辑错误时前面的清理只删改已过期的行，与任何后续接纳的清理相同，随批提交无害。
+            // 撞键的接纳是插入、清理过期行、再插入与读回多条语句；逻辑错误时前面的清理只删改已过期的行，与任何后续接纳的清理相同，随批提交无害。
             Write::Admit(task, by, ..) => {
                 let (result, closed) =
                     direct(self.admit_on(transaction, task, by, On::Store).await);

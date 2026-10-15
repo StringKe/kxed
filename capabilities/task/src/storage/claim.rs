@@ -12,7 +12,7 @@ pub struct ClaimedTasks {
     pub interrupted: Option<TaskStoreError>,
     /// 有仍可推进的任务因其他事务持锁被跳过而没有领到；调用方按存储退避重领，不等下一次轮询。
     pub contended: bool,
-    /// `ExclusiveMode::Skip` 的记录领到租约时同键已有记录在执行：不在 `tasks` 里，调用方持其租约结算为 `Cancelled`。
+    /// `ExclusivePolicy::Skip` 的记录领到租约时同键已有记录在执行：不在 `tasks` 里，调用方持其租约结算为 `Cancelled`。
     pub skipped: Vec<StoredTask>,
 }
 

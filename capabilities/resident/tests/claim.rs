@@ -6,8 +6,8 @@ use kxed_core::plugin::PluginManager;
 use kxed_fabric::placement::{hrw_winner, key_digest};
 use kxed_fabric::{FabricHandle, FabricSettings, NodeCapabilities, NodeId, PLACEMENT_PROBE_TTL};
 use kxed_resident::{
-    Resident, ResidentCtx, ResidentDecl, ResidentId, ResidentPlugin, ResidentReleaseOutcome,
-    ResidentService, ResidentSettings,
+    Resident, ResidentCtx, ResidentId, ResidentPlugin, ResidentRegistration,
+    ResidentReleaseOutcome, ResidentService, ResidentSettings,
 };
 use predecessor::ScriptedPredecessor;
 use serde::{Deserialize, Serialize};
@@ -46,7 +46,7 @@ impl Resident for Room {
 }
 
 inventory::submit! {
-    ResidentDecl {
+    ResidentRegistration {
         key: Room::KEY,
         name: Room::NAME,
         type_path: concat!(module_path!(), "::Room"),
@@ -85,13 +85,13 @@ fn node_config(seeds: Vec<String>) -> FabricSettings {
     }
 }
 
-/// takeover window（`lease_ttl + claim_grace`）取 5s：跳过握手的路径要求窗口盖得住
-/// 探针 TTL 3s、lease_tick 0.05s 与一个 fence 秒（合计 4.05s），
+/// takeover window（`lease_duration + claim_grace`）取 5s：跳过握手的路径要求窗口盖得住
+/// 探针 TTL 3s、lease_renew_interval 0.05s 与一个 fence 秒（合计 4.05s），
 /// 更短的窗口一律走握手，「视图稳定后零 RTT 激活」那一步就永远等不到。
 fn probe_settings() -> ResidentSettings {
     ResidentSettings {
-        placement_lease_tick: Duration::from_millis(50),
-        placement_lease_ttl: Duration::from_secs(4),
+        placement_lease_renew_interval: Duration::from_millis(50),
+        placement_lease_duration: Duration::from_secs(4),
         placement_claim_grace: Duration::from_secs(1),
         placement_release_timeout: Duration::from_millis(300),
         call_timeout: Duration::from_secs(3),
@@ -99,12 +99,12 @@ fn probe_settings() -> ResidentSettings {
     }
 }
 
-/// 接管跨度：这份配置下是不握手下界 4.05s 加 `lease_ttl`，长于 takeover window。
+/// 接管跨度：这份配置下是不握手下界 4.05s 加 `lease_duration`，长于 takeover window。
 fn claim_span(settings: &ResidentSettings) -> Duration {
     PLACEMENT_PROBE_TTL
-        + settings.placement_lease_tick
+        + settings.placement_lease_renew_interval
         + Duration::from_secs(1)
-        + settings.placement_lease_ttl
+        + settings.placement_lease_duration
 }
 
 /// 在 `[local, other]` 之间挑一个 `hrw_winner` 判给 `local` 的 id，从

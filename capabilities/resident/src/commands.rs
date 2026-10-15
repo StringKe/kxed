@@ -1,6 +1,6 @@
 //! `resident list`：离线列出编进 binary 的 Resident 声明与各自处理的消息。
 
-use crate::{MessageHandlerReg, ResidentDecl, ResidentPlugin, IDLE_TIMEOUT_UNSET};
+use crate::{MessageHandlerRegistration, ResidentPlugin, ResidentRegistration, IDLE_TIMEOUT_UNSET};
 use kxed_core::command::{Cell, Command, Output, Table};
 use kxed_core::{AppCtx, AppErr};
 use std::collections::BTreeMap;
@@ -20,13 +20,15 @@ struct ResidentList {}
 impl Command for ResidentList {
     async fn run(self, _ctx: &AppCtx) -> Result<Output, AppErr> {
         let mut messages: BTreeMap<&str, Vec<String>> = BTreeMap::new();
-        for handler in inventory::iter::<MessageHandlerReg> {
+        for handler in inventory::iter::<MessageHandlerRegistration> {
             messages
                 .entry(handler.resident_name)
                 .or_default()
                 .push(handler.message.to_owned());
         }
-        let mut decls: Vec<&ResidentDecl> = inventory::iter::<ResidentDecl>.into_iter().collect();
+        let mut decls: Vec<&ResidentRegistration> = inventory::iter::<ResidentRegistration>
+            .into_iter()
+            .collect();
         decls.sort_by_key(|decl| decl.name);
         let mut table = Table::new([
             "name",

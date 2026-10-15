@@ -5,7 +5,7 @@ pub const MAX_EXCLUSIVE_KEY_BYTES: usize = 128;
 
 /// 同键已有 Task 在执行时，后到的这一条怎么处置。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum ExclusiveMode {
+pub enum ExclusivePolicy {
     /// 留在队列里，等同键的那一条结束后再执行。
     #[default]
     Queue,
@@ -17,29 +17,29 @@ pub enum ExclusiveMode {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Exclusive {
     key: String,
-    mode: ExclusiveMode,
+    policy: ExclusivePolicy,
 }
 
 impl Exclusive {
     /// 键是 1..=128 字节的可见 ASCII，不含空白：各后端对它的比较因此都按字节进行。
-    pub fn new(key: impl Into<String>, mode: ExclusiveMode) -> Result<Self, TaskOptionsError> {
+    pub fn new(key: impl Into<String>, policy: ExclusivePolicy) -> Result<Self, TaskOptionsError> {
         let key = key.into();
         if !valid_key(&key) {
             return Err(TaskOptionsError::InvalidExclusiveKey);
         }
-        Ok(Self { key, mode })
+        Ok(Self { key, policy })
     }
 
     pub fn key(&self) -> &str {
         &self.key
     }
 
-    pub const fn mode(&self) -> ExclusiveMode {
-        self.mode
+    pub const fn policy(&self) -> ExclusivePolicy {
+        self.policy
     }
 
     pub const fn skips(&self) -> bool {
-        matches!(self.mode, ExclusiveMode::Skip)
+        matches!(self.policy, ExclusivePolicy::Skip)
     }
 }
 
@@ -54,13 +54,13 @@ mod tests {
 
     #[test]
     fn keys_are_bounded_visible_ascii() {
-        let key = Exclusive::new("account:42", ExclusiveMode::Queue).unwrap();
+        let key = Exclusive::new("account:42", ExclusivePolicy::Queue).unwrap();
         assert_eq!(
-            (key.key(), key.mode(), key.skips()),
-            ("account:42", ExclusiveMode::Queue, false)
+            (key.key(), key.policy(), key.skips()),
+            ("account:42", ExclusivePolicy::Queue, false)
         );
         assert!(
-            Exclusive::new("a".repeat(MAX_EXCLUSIVE_KEY_BYTES), ExclusiveMode::Skip)
+            Exclusive::new("a".repeat(MAX_EXCLUSIVE_KEY_BYTES), ExclusivePolicy::Skip)
                 .unwrap()
                 .skips()
         );
@@ -71,7 +71,7 @@ mod tests {
             "a".repeat(MAX_EXCLUSIVE_KEY_BYTES + 1),
         ] {
             assert_eq!(
-                Exclusive::new(invalid, ExclusiveMode::Queue),
+                Exclusive::new(invalid, ExclusivePolicy::Queue),
                 Err(TaskOptionsError::InvalidExclusiveKey)
             );
         }

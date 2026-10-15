@@ -1,6 +1,6 @@
 use super::command_service as service;
 use crate::{
-    CronReadError, CronScheduleId, CronSchedulePage, CronScheduleRow, TaskDeclaration, TaskPlugin,
+    CronReadError, CronScheduleId, CronSchedulePage, CronScheduleRow, TaskPlugin, TaskRegistration,
     TaskService, MAX_CRON_SCHEDULE_PAGE,
 };
 use kxed_core::command::{
@@ -126,20 +126,20 @@ impl Command for CronRun {
     }
 }
 
-fn registry() -> Vec<&'static TaskDeclaration> {
+fn registry() -> Vec<&'static TaskRegistration> {
     crate::validate_registry()
         .map(|tasks| tasks.iter().collect())
         .unwrap_or_default()
 }
 
 fn identities<'a>(
-    registry: &'a [&'static TaskDeclaration],
+    registry: &'a [&'static TaskRegistration],
 ) -> impl Iterator<Item = &'static str> + 'a {
     registry.iter().map(|declaration| declaration.identity)
 }
 
 /// 名字或别名所属的声明。
-fn owner_of(name: &str, registry: &[&'static TaskDeclaration]) -> Option<&'static str> {
+fn owner_of(name: &str, registry: &[&'static TaskRegistration]) -> Option<&'static str> {
     registry
         .iter()
         .find(|declaration| declaration.names().any(|(_, known)| known == name))
@@ -152,7 +152,7 @@ async fn within_deadline<T>(
     service: &TaskService,
     read: impl Future<Output = Result<T, AppErr>>,
 ) -> Result<T, AppErr> {
-    let deadline = service.settings().storage_startup_deadline;
+    let deadline = service.settings().storage_startup_timeout;
     match tokio::time::timeout(deadline, read).await {
         Ok(read) => read,
         Err(_) => Err(AppErr::new(
@@ -163,7 +163,7 @@ async fn within_deadline<T>(
 }
 
 /// `<task>/<name>` 里的 task 是声明名或别名时只翻那一个声明，返回它的主名；否则翻全部计划。
-pub(super) fn scope(wanted: &str, registry: &[&'static TaskDeclaration]) -> Option<&'static str> {
+pub(super) fn scope(wanted: &str, registry: &[&'static TaskRegistration]) -> Option<&'static str> {
     let (task, _) = wanted.split_once('/')?;
     owner_of(task, registry)
 }

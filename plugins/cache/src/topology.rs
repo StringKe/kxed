@@ -25,22 +25,22 @@ impl CacheScope {
     }
 
     /// 本进程是否与其他进程组成集群；运行期被远端成员加入后随之变为 true。
-    pub fn clustered(&self) -> bool {
+    pub fn is_clustered(&self) -> bool {
         self.topology.is_clustered()
     }
 
     /// 是否由 `fabric.allow_process_local` 列出 `cache` 显式承认进程内语义。
-    pub fn acknowledged(&self) -> bool {
+    pub fn is_acknowledged(&self) -> bool {
         self.topology
             .acknowledges_process_local(ProcessLocalSurface::Cache)
     }
 
     pub fn is_degraded(&self) -> bool {
-        self.clustered() && self.degrades_in_cluster()
+        self.is_clustered() && self.degrades_in_cluster()
     }
 
     fn degrades_in_cluster(&self) -> bool {
-        !self.acknowledged() && self.locality == CacheLocality::ProcessLocal
+        !self.is_acknowledged() && self.locality == CacheLocality::ProcessLocal
     }
 
     /// 启动时已在集群里的拒绝由 [`ProcessTopology::check_process_local`] 先行判定，这里只登记运行期加入的告警。

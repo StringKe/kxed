@@ -79,7 +79,7 @@ impl TaskService {
         let token = CancellationToken::new();
         let context = remote_context(&request, token.clone(), shared.app.clone());
         let guard = CancelOnDrop(token);
-        let budget = remote_budget(&request, shared.settings.remote_execute_deadline);
+        let budget = remote_budget(&request, shared.settings.remote_execute_timeout);
         let span = crate::runtime::RunTrace::remote(request.trace).run_span(
             &request.identity,
             request.task_id,
@@ -116,7 +116,7 @@ struct RemoteExecution {
 }
 
 /// 远端兜底时限取 coordinator 给出的 context deadline 与 attempt 期限中较早的一个，两者都没有才用
-/// `remote_execute_deadline`。缺了兜底，coordinator 失联后 handler 会 detach 并长期占住三份额度。
+/// `remote_execute_timeout`。缺了兜底，coordinator 失联后 handler 会 detach 并长期占住三份额度。
 fn remote_budget(request: &RemoteExecuteRequest, default: Duration) -> Duration {
     let Some(deadline) = [
         request.context_deadline_unix_millis,

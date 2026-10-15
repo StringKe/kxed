@@ -5,12 +5,12 @@ use crate::store_contract::RETENTION;
 use crate::support::{admission, claim, until_async, Fixture};
 use fred::interfaces::LuaInterface;
 use kxed_task::storage::{
-    ControlKind, ControlRow, Exclusive, ExclusiveMode, TaskAdmission, TaskStore,
+    ControlKind, ControlRow, Exclusive, ExclusivePolicy, TaskAdmission, TaskStore,
 };
 use kxed_task::TaskStatus;
 use std::time::Duration;
 
-fn keyed(mode: ExclusiveMode) -> TaskAdmission {
+fn keyed(mode: ExclusivePolicy) -> TaskAdmission {
     TaskAdmission {
         exclusive: Some(Exclusive::new("account:9", mode).unwrap()),
         ..admission()
@@ -34,10 +34,10 @@ async fn a_settled_holder_leaves_no_exclusive_entry_behind() {
     let fixture = Fixture::new().await;
     let store = &fixture.store;
     let holds = || format!("{}:exclusive", fixture.base());
-    store.admit(keyed(ExclusiveMode::Queue)).await.unwrap();
+    store.admit(keyed(ExclusivePolicy::Queue)).await.unwrap();
     let holder = store.claim_rounds(claim(1)).await.unwrap();
     assert_eq!((holder.tasks.len(), holder.skipped.len()), (1, 0));
-    store.admit(keyed(ExclusiveMode::Skip)).await.unwrap();
+    store.admit(keyed(ExclusivePolicy::Skip)).await.unwrap();
     let latecomer = store.claim_rounds(claim(2)).await.unwrap();
     assert_eq!((latecomer.tasks.len(), latecomer.skipped.len()), (0, 1));
     assert_eq!(size(&fixture, "HLEN", holds()).await, 1);
@@ -61,7 +61,7 @@ async fn an_abandoned_exclusive_entry_is_removed_once_it_expires() {
     let store = &fixture.store;
     let holds = || format!("{}:exclusive", fixture.base());
     let index = || format!("{}:exclusive:until", fixture.base());
-    store.admit(keyed(ExclusiveMode::Queue)).await.unwrap();
+    store.admit(keyed(ExclusivePolicy::Queue)).await.unwrap();
     let holder = store.claim_rounds(claim(1)).await.unwrap();
     assert_eq!(holder.tasks.len(), 1);
     assert_eq!(size(&fixture, "HLEN", holds()).await, 1);

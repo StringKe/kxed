@@ -103,8 +103,9 @@ pub(in crate::storage::sql) trait Driver: Send + Sync {
     /// `query` 不能再带 LIMIT 或锁子句。
     fn limited(&self, query: &SelectStatement, limit: u64) -> Statement;
 
-    /// `ON CONFLICT DO NOTHING` 冲突时受影响行数是否仍可能为 1。
-    fn ignored_insert_counts(&self) -> bool {
+    /// 接纳是否用不带冲突子句的 INSERT，按唯一约束错误判定冲突：`ON CONFLICT DO NOTHING` 冲突时受影响行数仍可能为 1，
+    /// 且撞键只撤销这一条语句、不中止所在事务时才能这样写。
+    fn inserts_plain(&self) -> bool {
         false
     }
 

@@ -266,7 +266,7 @@ Auth 将服务端认证记录与 cookie 数据分离，防止并发 session 写�
 
 - 通过 `proc-macro-crate` 解析 Cargo.toml 中 facade 或 direct package 的实际依赖名；依赖 rename 不改变展开语义，展开只经 `__private` 引用名字。
 - 生成静态名字、`TaskMode`、bounded registration bridge；实际 encode/decode 和 handler、mapper、reducer bridge仍由 `kxed-task` 的唯一 registry 生成。
-- 提交 `TaskDeclaration` 到进程级 `Tasks` declaration set，其中的 `source` 是 `module_path::类型名`，只用于重名的报错。安装时先注册全部 Normal，再注册 Map 和 MapReduce，因而不依赖链接顺序。
+- 提交 `TaskRegistration` 到进程级 `Tasks` declaration set，其中的 `source` 是 `module_path::类型名`，只用于重名的报错。安装时先注册全部 Normal，再注册 Map 和 MapReduce，因而不依赖链接顺序。
 
 wire 与存储按声明的 `name` 派生的 64 位键（`kxed_core::key_of`）区分声明，宏不接受 `kind`。原来的 16 位 kind 有生日碰撞（同一 binary 约 300 个声明时约 50%），碰撞时要人为指定数字，数字又与名字解耦；64 位键在实际规模下不再碰撞，键冲突仍在启动时 fail closed。Task 存储的 kind 列按位存这个 u64，Redis 存十进制文本。重名、别名冲突、Cron declaration 冲突或键冲突都在 `App::start()` 返回错误并释放 App slot，不 panic，错误写出两处声明的 `module_path::名字` 与改法。
 
@@ -617,7 +617,7 @@ scheduler 的外层 future 在 spawn 前持有 SchedulerExit，并在首次受�
 
 显式内存服务不恢复进程崩溃：coordinator 进程本身 crash 时，没有其他进程替它提交 `Lost`。默认持久服务根据存储租约恢复执行：接管一个已经开始却没有结算的 Normal attempt（owner 崩溃或租约丢失，包括存储持续变慢导致本地租期耗尽）时，重跑记为新的 attempt，在 `max_attempts` 之外最多再接管 2 次，超出后直接落 `Lost`，每次执行都让进程崩溃的任务因此不会被无限重领。
 
-正常停机先等本机 handler 停下：handler 已返回的 attempt 在 `control_deadline` 内提交终态；被打断的 attempt 把记录写回未开始再释放租约，下一个 owner 以同一 attempt 重跑，不消耗次数。
+正常停机先等本机 handler 停下：handler 已返回的 attempt 在 `control_timeout` 内提交终态；被打断的 attempt 把记录写回未开始再释放租约，下一个 owner 以同一 attempt 重跑，不消耗次数。
 
 `TaskPlugin::start` 把 `PluginRun::activation()` 绑定到 TaskService，并把同一份 AppState 注入运行时。绑定后 root、带 `.at` 或 `.after` 的提交、Cron schedule 与入站远端执行都要求全图 Active，rollback 阶段不会留下已接纳但无人收尾的业务。未绑定 activation 的 standalone TaskService 视为已激活，direct assembly 用 `TaskService::bind_activation` 自行接入。每个执行阶段构造不含 request scope 的 AppCtx；远端 handler 使用接收进程的 AppState，mapper 与 reducer 使用 coordinator 的 AppState。
 
@@ -641,13 +641,13 @@ TaskSettings 在 scheduler 创建前检查全部 duration 的非零与平台时�
 
 一次性 root 的 `TaskId` 使用随机 UUID v4，保持 16 字节 opaque wire identity，业务不解析其中字段。Map child identity 从 root 与稳定 child key 派生；attempt 是独立的 execution generation。`KIND_TASK_EXECUTE` 携带 TaskId、attempt、声明名字、`VERSION`（固定为 1）与审计操作者，持久执行另携带租约。`KIND_TASK_SETTLE` 用作有界、best-effort 的存储变更提示，触发领取或结果重查，不传送结果或提交终态。内存 timer 交接未实现，`KIND_TASK_ROOT_ADMIT`、`KIND_TASK_CHILD_ADMIT`、`KIND_TASK_TIMER_HANDOFF` 是保留 kind。跨进程 status、result 与 cancel 已实现，见 10.2。进程内 ledger 只接受当前 generation/current attempt 的第一次 terminal settlement；stale attempt、duplicate settlement 和旧 coordinator result只增加 `kxed_task_settlement_ignored_total{reason}`，不递减 pending、不覆盖 result、不触发 reducer。
 
-`TaskService::lookup::<R>(id).await -> Result<TaskHandle<R>, TaskLookupError>` 是唯一的 Task lookup 实现，它与上下文上的 `ctx.lookup_task::<R>(id)` 都收 `TaskId` 或它的文本，文本先解析（非法时 400 `task_invalid_id`）。ledger 同时校验声明名字、result 类型与记录里的 schema 标识；不匹配返回 `TypeMismatch` 或 `SchemaMismatch`，HTTP 上与不存在同为 404，不存在或 retention 已清理返回 `NotFound`，成员未给出结论返回 `OwnerUnavailable`，不能按调用方指定的任意类型 decode bytes。
+`TaskService::lookup_task::<R>(id).await -> Result<TaskHandle<R>, TaskLookupError>` 是唯一的 Task lookup 实现，它与上下文上的 `ctx.lookup_task::<R>(id)` 都收 `TaskId` 或它的文本，文本先解析（非法时 400 `task_invalid_id`）。ledger 同时校验声明名字、result 类型与记录里的 schema 标识；不匹配返回 `TypeMismatch` 或 `SchemaMismatch`，HTTP 上与不存在同为 404，不存在或 retention 已清理返回 `NotFound`，成员未给出结论返回 `OwnerUnavailable`，不能按调用方指定的任意类型 decode bytes。
 
-非 coordinator 进程的 `lookup` 经 `TaskControlAdapter` SPI 扇出一次 Status，命中的成员写进 `TaskOwnerTag`，之后 `status`/`result`/`cancel` 只打这一个目标。`kxed-task` 不认识 `NodeId`，facade 的 `FabricTaskControlAdapter` 负责 tag 与 `NodeId` 互转、`buffer_unordered` 并发上限与整次扇出共用的一个 `control_deadline`（到期仍未发出的成员记 `NotDelivered`），以及把 `AskError` 按 `is_never_delivered` 或 `is_backpressure` 归 `NotDelivered`、其余归 `Indeterminate`。两者都只映射为 `OwnerUnavailable`，绝不推断 outcome。
+非 coordinator 进程的 `lookup_task` 经 `TaskControlAdapter` SPI 扇出一次 Status，命中的成员写进 `TaskOwnerTag`，之后 `status`/`result`/`cancel` 只打这一个目标。`kxed-task` 不认识 `NodeId`，facade 的 `FabricTaskControlAdapter` 负责 tag 与 `NodeId` 互转、`buffer_unordered` 并发上限与整次扇出共用的一个 `control_timeout`（到期仍未发出的成员记 `NotDelivered`），以及把 `AskError` 按 `is_never_delivered` 或 `is_backpressure` 归 `NotDelivered`、其余归 `Indeterminate`。两者都只映射为 `OwnerUnavailable`，绝不推断 outcome。
 
-result 的等待发生在 owner 侧：非终态时挂在 entry 的变更通知上，等满调用方随请求下发的预算（`control_deadline` 的 0.75，下限 50ms 只在仍短于调用方期限时生效，且不超过 owner 本机 `control_deadline`）才回 `Pending`，因此 `Pending` 一定早于调用方的 ask 期限到达；long poll 期间占用 owner 侧一个入站 ask handler permit，它与其他 Task 控制面 ask 同属一个类别，每 session 至多 16 个，follower 的并发 result 等待因此不会占满 `KIND_TASK_EXECUTE` 可用的额度；调用方 drop 请求时 owner 侧只释放一个 `Arc<Entry>` 与一个 `Notified`。
+result 的等待发生在 owner 侧：非终态时挂在 entry 的变更通知上，等满调用方随请求下发的预算（`control_timeout` 的 0.75，下限 50ms 只在仍短于调用方期限时生效，且不超过 owner 本机 `control_timeout`）才回 `Pending`，因此 `Pending` 一定早于调用方的 ask 期限到达；long poll 期间占用 owner 侧一个入站 ask handler permit，它与其他 Task 控制面 ask 同属一个类别，每 session 至多 16 个，follower 的并发 result 等待因此不会占满 `KIND_TASK_EXECUTE` 可用的额度；调用方 drop 请求时 owner 侧只释放一个 `Arc<Entry>` 与一个 `Notified`。
 
-owner 的 result retention 到期会同时清掉台账记录，因此没读过结果的远端 handle 报 `NotFound`，已经读到终态的远端 handle 缓存并共享同一个 `Arc`，不会反悔；`ResultExpired` 只有仍持有 handle 的 owner 进程能观测到。Cron schedule 由 `TaskService::lookup_schedule::<R>(id).await` 查询，它与上下文上的 `ctx.lookup_schedule::<R>(id)` 都收 `CronScheduleId` 或它的文本，文本先解析（非法时 400 `task_invalid_id`）；occurrence window 只返回有界数量的 typed `CronOccurrence<R> { occurrence_id, task_id, handle }`。
+owner 的 result retention 到期会同时清掉台账记录，因此没读过结果的远端 handle 报 `NotFound`，已经读到终态的远端 handle 缓存并共享同一个 `Arc`，不会反悔；`ResultExpired` 只有仍持有 handle 的 owner 进程能观测到。Cron schedule 由 `TaskService::lookup_cron::<R>(id).await` 查询，它与上下文上的 `ctx.lookup_cron::<R>(id)` 都收 `CronScheduleId` 或它的文本，文本先解析（非法时 400 `task_invalid_id`）；occurrence window 只返回有界数量的 typed `CronOccurrence<R> { occurrence_id, task_id, handle }`。
 
 N=1 和 N>1 使用相同 encode、queue entry、ledger 与 decode bridge。local adapter 只跳过 socket 与 Fabric frame，不跳过 admission encode，也不保留 typed payload。queue、timer、handoff 和 writer 中的 payload 都引用同一 allocation；跨进程 frame 在 Fabric writer 加密时才拷贝一次进 session 的连续缓冲，此前不 flatten 或深复制。
 
@@ -706,7 +706,7 @@ trigger family 恰好是 `Now`、`At`、`After`、`Cron`，public API 用 `Insta
 
 一次`schedule_cron`产生一个opaque `CronScheduleId`，最多1024个active schedule。`CronHandle<R>`本身没有Task result；每个UTC scheduled instant产生至多一个`CronOccurrenceId { schedule_id, scheduled_unix_millis, sequence: 0 }`，accepted occurrence恰好创建一个独立TaskId和typed handle。schedule cancel只阻止future occurrence，不取消已accepted Task。每条schedule在scheduling eligible set上独立使用HRW选择owner。owner loop在单一owned task中poll timer、membership、Seen transfer和bounded occurrence admission，不创建per-occurrence task。
 
-HRW 只有在每个可能成为 owner 的进程都持有该 schedule 的 record 时才有意义。因此 `schedule_cron` 在返回前用 `KIND_TASK_CRON_ADMIT` 向全部具备 scheduling 资格的成员各发一次模板 ask，与取消、probe 同一条扇出、并发上限 8，停摆成员的 `control_deadline` 等待按并发重叠，不按成员数串行累加；整轮共用一个 `control_deadline`，停摆成员超过 8 个时后一波只拿剩余预算，到期仍未发出的成员不再发送并计入 unreachable，一轮的墙钟上限因此是一个期限而不是按波次累加；owner 另外每 30 秒轮转重宣告自己拥有的 schedule，让晚加入的进程在一轮内收敛。`CronScheduleId` 由 `(声明名字, VERSION, 规范化表达式, payload, options)` 内容派生，接收侧按同一组字段重新派生并按自己的注册表 fail-closed 校验声明，因此重复宣告幂等，名字、`VERSION` 或字节上限不匹配时拒绝落地。`App::cron` 的计划只取声明上的优先级，不再接受提交选项：Cron 唯一允许的优先级本来就是声明值，其余选项在 Cron 上要么无意义要么被拒绝。本进程没有 scheduling 资格且没有任何成员接纳该模板时，`schedule_cron` 撤销本地 record 并返回 `CronScheduleError::NoScheduler`。
+HRW 只有在每个可能成为 owner 的进程都持有该 schedule 的 record 时才有意义。因此 `schedule_cron` 在返回前用 `KIND_TASK_CRON_ADMIT` 向全部具备 scheduling 资格的成员各发一次模板 ask，与取消、probe 同一条扇出、并发上限 8，停摆成员的 `control_timeout` 等待按并发重叠，不按成员数串行累加；整轮共用一个 `control_timeout`，停摆成员超过 8 个时后一波只拿剩余预算，到期仍未发出的成员不再发送并计入 unreachable，一轮的墙钟上限因此是一个期限而不是按波次累加；owner 另外每 30 秒轮转重宣告自己拥有的 schedule，让晚加入的进程在一轮内收敛。`CronScheduleId` 由 `(声明名字, VERSION, 规范化表达式, payload, options)` 内容派生，接收侧按同一组字段重新派生并按自己的注册表 fail-closed 校验声明，因此重复宣告幂等，名字、`VERSION` 或字节上限不匹配时拒绝落地。`App::cron` 的计划只取声明上的优先级，不再接受提交选项：Cron 唯一允许的优先级本来就是声明值，其余选项在 Cron 上要么无意义要么被拒绝。本进程没有 scheduling 资格且没有任何成员接纳该模板时，`schedule_cron` 撤销本地 record 并返回 `CronScheduleError::NoScheduler`。
 
 schedule id 可以在取消后重建时复用，handle 取消与发布失败回滚因此同时校验记录身份，不能撤销占据相同 id 的另一条记录。重建后的记录若命中仍保留的 occurrence TaskId，只推进该记录的时间游标；旧 occurrence 的容量和历史继续归原记录持有，重复接纳取得的槽位立即归还。
 
@@ -836,9 +836,9 @@ facade 的 Fabric accepting closure 读取 PluginReadiness，全图 Active 提�
 
 ### 12.2 视图、租约与 admit
 
-`kxed-resident` 的 watch loop 是 `subscribe_membership()` 的唯一消费者：每次 epoch 变化或 `lease_tick` 重算一份 `PlacementView`（候选集、epoch、degraded、`since`、窗口内离开的节点），先发布视图再刷新租约，degraded 时不刷新并把重算间隔缩短到 `min(lease_tick, 25ms)`。租约一旦失效（`primed` 且 lease 过期），watch loop 在下一轮 tick 立即先对全部 slot 发 `Relocated` 并等 `active == 0` 才允许续约，回收判定排在 degraded 早退之前，不等视图恢复非 degraded，多数情况下这一轮的视图仍是 degraded；每次失效只回收一轮（`kxed_placement_lease_teardown_total`）：失效期间别的进程可能已接管，残留 actor 的内存状态不能再当 owner 使用。
+`kxed-resident` 的 watch loop 是 `subscribe_membership()` 的唯一消费者：每次 epoch 变化或 `lease_renew_interval` 重算一份 `PlacementView`（候选集、epoch、degraded、`since`、窗口内离开的节点），先发布视图再刷新租约，degraded 时不刷新并把重算间隔缩短到 `min(lease_renew_interval, 25ms)`。租约一旦失效（`primed` 且 lease 过期），watch loop 在下一轮 tick 立即先对全部 slot 发 `Relocated` 并等 `active == 0` 才允许续约，回收判定排在 degraded 早退之前，不等视图恢复非 degraded，多数情况下这一轮的视图仍是 degraded；每次失效只回收一轮（`kxed_placement_lease_teardown_total`）：失效期间别的进程可能已接管，残留 actor 的内存状态不能再当 owner 使用。
 
-每个激活 slot 记住 `verified_epoch`：命中时 `locate_existing()` 只做租约校验与视图指针读取，未命中且非 degraded 才重算 HRW 并回写。视图发布后 watch loop 每轮最多检查 256 个 slot，用代际标记跨 tick 连续轮转直到覆盖本轮视图下的全部激活实体，覆盖性不依赖表的迭代序；未跑完期间 tick 间隔缩短到 `min(lease_tick, 25ms)`。`SweepPlan` 在轮次开始时一次性拍下全部 `(shard, key)` 快照，按放置 digest 排序（O(n log n)），之后每次采样只从游标继续走 `limit` 条，因此跑完一轮是 O(n log n)；没有它每次采样都要从第 0 个分片重扫全表，一轮的代价是 O(n²)。快照是这条路径的内存上界，最多 `residents.capacity.instances` 个 key，只在该轮期间存在。
+每个激活 slot 记住 `verified_epoch`：命中时 `locate_existing()` 只做租约校验与视图指针读取，未命中且非 degraded 才重算 HRW 并回写。视图发布后 watch loop 每轮最多检查 256 个 slot，用代际标记跨 tick 连续轮转直到覆盖本轮视图下的全部激活实体，覆盖性不依赖表的迭代序；未跑完期间 tick 间隔缩短到 `min(lease_renew_interval, 25ms)`。`SweepPlan` 在轮次开始时一次性拍下全部 `(shard, key)` 快照，按放置 digest 排序（O(n log n)），之后每次采样只从游标继续走 `limit` 条，因此跑完一轮是 O(n log n)；没有它每次采样都要从第 0 个分片重扫全表，一轮的代价是 O(n²)。快照是这条路径的内存上界，最多 `residents.capacity.instances` 个 key，只在该轮期间存在。
 
 正确性只由 `locate_new`/`locate_existing` 与 `route()` 提交点的 `still_owner` 保证：判定某个 key 归属其他节点时主动让出本机残留 slot，sweep 只做主动回收。
 
@@ -854,9 +854,9 @@ facade 的 Fabric accepting closure 读取 PluginReadiness，全图 Active 提�
 
 ### 12.3 接管门控
 
-`Absent -> Claiming` 只在 `route()` 判定本机是 owner 且没有 slot 时发生。takeover window 是 `max(lease_ttl + claim_grace, 1s)`，是 `Cleared` 的有效期；1 秒下限来自 fence 的秒基数分辨率，见下文。
+`Absent -> Claiming` 只在 `route()` 判定本机是 owner 且没有 slot 时发生。takeover window 是 `max(lease_duration + claim_grace, 1s)`，是 `Cleared` 的有效期；1 秒下限来自 fence 的秒基数分辨率，见下文。
 
-离开保持期是不握手下界（`PLACEMENT_PROBE_TTL + lease_tick + 1s`）加 `lease_ttl`，默认 7.5 秒，从本机第一次在非 degraded 视图里确认前任不在候选集的时刻（`left_at`）起算：这份视图的 quorum 与前任的 quorum 相交，交集成员此后只推送不含前任的指纹，前任最迟一个不握手下界后失去 agreement，最后一次续约的租约再存活一个 `lease_ttl`。多数派各自判离有先后，先判离的进程在 degraded 期间看到的离开不作数，前任此时仍可能凭后判离者的探针续约；`left_at` 在本机下一次得到非 degraded 视图时才落定。
+离开保持期是不握手下界（`PLACEMENT_PROBE_TTL + lease_renew_interval + 1s`）加 `lease_duration`，默认 7.5 秒，从本机第一次在非 degraded 视图里确认前任不在候选集的时刻（`left_at`）起算：这份视图的 quorum 与前任的 quorum 相交，交集成员此后只推送不含前任的指纹，前任最迟一个不握手下界后失去 agreement，最后一次续约的租约再存活一个 `lease_duration`。多数派各自判离有先后，先判离的进程在 degraded 期间看到的离开不作数，前任此时仍可能凭后判离者的探针续约；`left_at` 在本机下一次得到非 degraded 视图时才落定。
 
 接管跨度是 takeover window 与离开保持期中较大者。`fabric.seeds` 为空且运行期从未观察到远端成员，或 `max(view.since, ready_at, quiet_since)` 已过去一个接管跨度，直接激活，其中 `quiet_since` 是最近一次开始持有租约（首次续约或失效后恢复）的时刻，本进程确认视图之前离开的前任与冻结期间发生的接管因此都不会被「视图没变」掩盖；观察到过远端成员的观察位一旦置起就不回落。否则本次调用返回 `Unavailable` 并后台发起握手。
 
@@ -918,7 +918,7 @@ Resident 与显式内存 Cron 的单 owner 放置由三层组成：chitchat goss
 |---|---|---|
 | 可用性与分区 | 选择一致性优先于可用性。未达 quorum 的一侧 degraded：拒绝新的冷激活与接管、不刷新租约，已激活实体对新调用返回 `Unavailable`；租约失效后全部实体以 `Relocated` 停用。多数派一侧继续放置。2 进程 quorum 为 2，没有容错。间接连通分区（A-B、B-C 通，A-C 不通）不触发 degraded：membership 经 gossip 转发保持一致，两端各凭中间成员的探针满足 agreement，互报静默的两端各只有一票、达不到 quorum 不被排除；只有两端之间的调用在分区期间不可用，信号是 `kxed_fabric_placement_silent_peers` | RESIDENT.md 第 5.2、7 节 |
 | 归属变更 | 没有日志与领导者任期。成员变化后各进程重算 HRW，加入一个节点只迁移约 `1/N` 的 key。新 owner 先过接管门控：向前任发 release 握手，或等离开保持期（默认 7.5 秒）与接管跨度，才冷激活 | 12.3 节、RESIDENT.md 第 5.1、6 节 |
-| 单 owner 的保证 | 多层叠加：quorum 指纹一致、租约（`lease_ttl`，另记墙钟截止以覆盖整机挂起）、静默排除、接管门控、`OwnershipToken`。最后一道防线是 `ctx.fence()` 加业务存储的 compare-and-set：fence 高 32 位是激活时刻的 unix 秒，跨节点单调，旧 owner 晚到的写入被存储拒绝 | 12.3.1 节、RESIDENT.md 第 3.2、3.3 节 |
+| 单 owner 的保证 | 多层叠加：quorum 指纹一致、租约（`lease_duration`，另记墙钟截止以覆盖整机挂起）、静默排除、接管门控、`OwnershipToken`。最后一道防线是 `ctx.fence()` 加业务存储的 compare-and-set：fence 高 32 位是激活时刻的 unix 秒，跨节点单调，旧 owner 晚到的写入被存储拒绝 | 12.3.1 节、RESIDENT.md 第 3.2、3.3 节 |
 | 配置错误 | quorum 不是活节点数的多数派时，对称分区两侧可以同时成立 agreement 并各自激活同一实体。启动期校验 `seeds` 非空时 quorum（缺省由 `expected_nodes / 2 + 1` 推出）`>= 2`，显式 quorum 与 `expected_nodes` 同时给出时 `quorum * 2 > expected_nodes`，只给显式 quorum 不声明规模则靠运行期的 `kxed_fabric_placement_quorum_undersized` 与 30 秒 grace 后的 `quorum_undersized` degraded | 12.1 节、RESIDENT.md 第 7 节 |
 
 代价：
@@ -1295,7 +1295,7 @@ signal 和 `Running::shutdown()` 进入同一个 PluginManager async 路径。Pl
 | Transport | UDP writer | 全局剩余，只做 socket 写 | abort 后 join |
 | Transport | TCP、WebSocket 连接 task | handler 随停机信号 drop；writer 1 秒 per-connection deadline；join 用全局剩余 | abort 后 join |
 | Mailbox | Task barrier `drain_for` | 自有切片：剩余减去 `max(总窗口 25%, 1s)` 的预留 | 进入 `shutdown_for` |
-| Mailbox | Task `shutdown_for`（handoff、durable 领取、scheduler、janitor） | 自有切片：剩余减去半份预留；abort 后的 join 最长 `control_deadline` | abort scheduler 与 handler 后 join |
+| Mailbox | Task `shutdown_for`（handoff、durable 领取、scheduler、janitor） | 自有切片：剩余减去半份预留；abort 后的 join 最长 `control_timeout` | abort scheduler 与 handler 后 join |
 | Mailbox | 本机 route 的在途 tell/ask | 自有切片：剩余减去与 Task barrier 同一份 `max(总窗口 25%, 1s)` 的预留；远端 `#[dispatch]` handler 在接收侧另受本机 `dispatch.timeout`（默认 5 秒）上限，不依赖调用方的 CancelAsk，到期回调用方 504 | 记 warn `mailbox inbound drain timed out`，不再等待，继续后续 drain |
 | custom plugin | `drain` hook 与 managed task | 全局剩余；声明了 `PluginTasks::reserve_after_drain` 的 plugin 等 managed task 时减去预留（不超过剩余的一半），Livecell 的在途命令据此为自己的 shutdown 与其后 plugin 留出 `max(总窗口 50%, 1s)`；官方 plugin 的 managed task 在等待间隙响应 stop，auth 清理同时放弃进行中的存储调用，Livecell 过期清扫在进行中的 `drop_component` 上同样响应 stop，未完成的组件回到待释放队列由 shutdown 收尾 | drop hook future；abort task 后 join，记 `tasks exceeded` |
 | Task | `TaskPlugin::drain` 再次 `drain_for` 与 `shutdown_for` | 全局剩余，barrier 已排空时立即返回 | 同 Mailbox 行 |

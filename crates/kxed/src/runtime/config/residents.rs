@@ -37,9 +37,9 @@ struct CapacitySection {
 #[derive(serde::Deserialize)]
 struct PlacementSection {
     #[serde(with = "humantime_serde")]
-    lease_tick: Duration,
+    lease_renew_interval: Duration,
     #[serde(with = "humantime_serde")]
-    lease_ttl: Duration,
+    lease_duration: Duration,
     #[serde(with = "humantime_serde")]
     claim_grace: Duration,
     #[serde(with = "humantime_serde")]
@@ -50,7 +50,7 @@ struct PlacementSection {
 
 #[derive(serde::Deserialize)]
 struct CallRetrySection {
-    attempts: u32,
+    max_attempts: u32,
     #[serde(with = "humantime_serde")]
     initial_backoff: Duration,
     #[serde(with = "humantime_serde")]
@@ -73,14 +73,14 @@ impl ResidentsConfig {
                     .min(shutdown_limit().saturating_sub(self.call_timeout))
             }),
             idle_timeout: self.idle_timeout,
-            placement_lease_tick: self.placement.lease_tick,
-            placement_lease_ttl: self.placement.lease_ttl,
+            placement_lease_renew_interval: self.placement.lease_renew_interval,
+            placement_lease_duration: self.placement.lease_duration,
             placement_claim_grace: self.placement.claim_grace,
             placement_release_timeout: self.placement.release_timeout,
             placement_max_redirects: self.placement.max_redirects,
             placement_claim_concurrency: self.placement.claim_concurrency,
             call_retry: ResidentCallRetry {
-                attempts: self.call_retry.attempts,
+                max_attempts: self.call_retry.max_attempts,
                 initial_backoff: self.call_retry.initial_backoff,
                 max_backoff: self.call_retry.max_backoff,
             },
@@ -144,7 +144,7 @@ fn describe(error: ResidentSettingsError) -> String {
     }
 }
 
-const HANDSHAKE_SKIP_COVERAGE: &str = "residents.placement.claim_grace: when residents.placement.lease_ttl + claim_grace reaches the no-handshake bound, the sweep reach for residents.capacity.instances plus residents.call_timeout plus residents.deactivate_timeout must end before the claim span; lower one of them or shorten claim_grace";
+const HANDSHAKE_SKIP_COVERAGE: &str = "residents.placement.claim_grace: when residents.placement.lease_duration + claim_grace reaches the no-handshake bound, the sweep reach for residents.capacity.instances plus residents.call_timeout plus residents.deactivate_timeout must end before the claim span; lower one of them or shorten claim_grace";
 
 fn bound(bound: ResidentSettingBound) -> String {
     match bound {
@@ -167,16 +167,16 @@ fn public_key(field: &'static str) -> &'static str {
         "activate_timeout" => "residents.activate_timeout",
         "deactivate_timeout" => "residents.deactivate_timeout",
         "idle_timeout" => "residents.idle_timeout",
-        "placement_lease_tick" => "residents.placement.lease_tick",
-        "placement_lease_ttl" => "residents.placement.lease_ttl",
+        "placement_lease_renew_interval" => "residents.placement.lease_renew_interval",
+        "placement_lease_duration" => "residents.placement.lease_duration",
         "placement_claim_grace" => "residents.placement.claim_grace",
         "placement_release_timeout" => "residents.placement.release_timeout",
         "placement_max_redirects" => "residents.placement.max_redirects",
         "placement_claim_concurrency" => "residents.placement.claim_concurrency",
-        "call_retry_attempts" => "residents.call_retry.attempts",
+        "call_retry_max_attempts" => "residents.call_retry.max_attempts",
         "call_retry_initial_backoff" => "residents.call_retry.initial_backoff",
         "call_retry_max_backoff" => "residents.call_retry.max_backoff",
-        "claim_span" => "the claim span (derived from residents.placement.lease_tick, lease_ttl and claim_grace)",
+        "claim_span" => "the claim span (derived from residents.placement.lease_renew_interval, lease_duration and claim_grace)",
         other => other,
     }
 }
@@ -201,15 +201,15 @@ impl ConfigSection for ResidentsConfig {
             "deactivate_timeout": null,
             "idle_timeout": "5m",
             "placement": {
-                "lease_tick": "500ms",
-                "lease_ttl": "3s",
+                "lease_renew_interval": "500ms",
+                "lease_duration": "3s",
                 "claim_grace": "1s",
                 "release_timeout": "1s",
                 "max_redirects": defaults.placement_max_redirects,
                 "claim_concurrency": defaults.placement_claim_concurrency
             },
             "call_retry": {
-                "attempts": defaults.call_retry.attempts,
+                "max_attempts": defaults.call_retry.max_attempts,
                 "initial_backoff": "50ms",
                 "max_backoff": "400ms"
             }
@@ -239,12 +239,12 @@ mod tests {
 
     #[test]
     fn range_and_relationship_errors_name_public_keys() {
-        let ttl = rejection(&[("residents.placement.lease_ttl", "1s")]);
+        let ttl = rejection(&[("residents.placement.lease_duration", "1s")]);
         assert!(
-            ttl.contains("residents.placement.lease_ttl must be at least 4 times residents.placement.lease_tick"),
+            ttl.contains("residents.placement.lease_duration must be at least 4 times residents.placement.lease_renew_interval"),
             "{ttl}"
         );
-        assert!(!ttl.contains("placement_lease_ttl"), "{ttl}");
+        assert!(!ttl.contains("placement_lease_duration"), "{ttl}");
 
         let instances = rejection(&[("residents.capacity.instances", "0")]);
         assert!(

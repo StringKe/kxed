@@ -120,7 +120,11 @@ async fn rejected_batches_write_nothing_and_admitted_batches_replay_after_restar
     first.service.shutdown().await.unwrap();
     let second = Host::new(Arc::new(fixture.reconnect().await), 2, single_slot()).await;
     second.service.register_map_reduce::<Spread>().unwrap();
-    let handle = second.service.lookup::<Spread>(handle.id()).await.unwrap();
+    let handle = second
+        .service
+        .lookup_task::<Spread>(handle.id())
+        .await
+        .unwrap();
     assert_eq!(
         result(&handle).await.as_ref(),
         &TaskOutcome::Succeeded(keys(6))

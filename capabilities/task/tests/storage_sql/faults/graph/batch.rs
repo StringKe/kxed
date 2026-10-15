@@ -13,7 +13,7 @@ async fn chunked_batch_retries_a_lost_reply_without_duplicate_children() {
     let store = FaultStore::new(fixture.store.clone());
     store.lose_child_reply.store(true, Ordering::Release);
     let mut settings = single_slot();
-    settings.graph_per_root_children = count;
+    settings.map_per_root_children = count;
     let host = Host::new(store.clone(), 1, settings).await;
     host.service.register_map_reduce::<Spread>().unwrap();
     let task = host

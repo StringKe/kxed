@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use task_runtime::{task, NormalTask, TaskCtx, TaskDeclaration, TaskSpec};
+use task_runtime::{task, NormalTask, TaskCtx, TaskRegistration, TaskSpec};
 
 #[derive(Serialize, Deserialize)]
 struct RenamedTask(u32);
@@ -25,7 +25,7 @@ impl NormalTask for StableTask {
 fn main() {
     assert_eq!(<RenamedTask as TaskSpec>::NAME, "RenamedTask");
     assert_eq!(<StableTask as TaskSpec>::NAME, "renamed.stable");
-    assert!(task_runtime::__inventory::iter::<TaskDeclaration>
+    assert!(task_runtime::__inventory::iter::<TaskRegistration>
         .into_iter()
         .any(|declaration| declaration.identity == "renamed.stable"
             && declaration.key == task_runtime::key_of("renamed.stable")));

@@ -104,12 +104,12 @@ pub(super) struct Settings<'a> {
     pub explicit_identity: bool,
 }
 
-/// `lease_ttl + claim_grace` 是接管窗口，框架另有 1s 下限（新 owner 的 fence 秒
+/// `lease_duration + claim_grace` 是接管窗口，框架另有 1s 下限（新 owner 的 fence 秒
 /// 基数必须严格大于前任），所以这里配的 700ms 实际按 1s 生效；配置本身仍要满足
-/// `lease_ttl >= 4 * lease_tick` 与 `release_timeout < call_timeout`。
+/// `lease_duration >= 4 * lease_renew_interval` 与 `release_timeout < call_timeout`。
 const RESIDENT_ENV: &[(&str, &str)] = &[
-    ("KXED__RESIDENTS__PLACEMENT__LEASE_TICK", "100ms"),
-    ("KXED__RESIDENTS__PLACEMENT__LEASE_TTL", "500ms"),
+    ("KXED__RESIDENTS__PLACEMENT__LEASE_RENEW_INTERVAL", "100ms"),
+    ("KXED__RESIDENTS__PLACEMENT__LEASE_DURATION", "500ms"),
     ("KXED__RESIDENTS__PLACEMENT__CLAIM_GRACE", "200ms"),
     ("KXED__RESIDENTS__PLACEMENT__RELEASE_TIMEOUT", "300ms"),
     ("KXED__RESIDENTS__CALL_TIMEOUT", "2s"),
@@ -122,7 +122,7 @@ pub(super) fn takeover_window() -> Duration {
     Duration::from_secs(1)
 }
 
-pub(super) fn lease_ttl() -> Duration {
+pub(super) fn lease_duration() -> Duration {
     Duration::from_millis(500)
 }
 

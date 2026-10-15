@@ -95,7 +95,7 @@ async fn a_stored_result_past_its_retention_reads_as_expired() {
     ));
     // 到期按存储时钟判断，轮询 lookup 观察；lookup 不计入结果读取指标。
     until_async(async || {
-        let lookup = host.service.lookup::<Probe>(task.id()).await;
+        let lookup = host.service.lookup_task::<Probe>(task.id()).await;
         lookup.err() == Some(TaskLookupError::Expired)
     })
     .await;

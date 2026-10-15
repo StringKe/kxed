@@ -135,7 +135,7 @@ async fn exhausted_dead_letter_tasks_become_dead_and_requeue_into_a_new_task() {
         fixture.store.inspect(doomed.id()).await.unwrap(),
         Inspection::Absent
     ));
-    let replacement = service.lookup::<Doomed>(requeued).await.unwrap();
+    let replacement = service.lookup_task::<Doomed>(requeued).await.unwrap();
     assert_eq!(
         settled(&replacement).await.as_ref(),
         &TaskOutcome::Succeeded(())

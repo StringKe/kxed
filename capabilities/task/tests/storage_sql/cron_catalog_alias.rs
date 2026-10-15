@@ -36,14 +36,14 @@ pub async fn schedules_stored_under_an_alias_belong_to_the_renamed_declaration(
         .into_iter()
         .all(|row| row.task == Renamed::NAME && row.declared));
     let named = service
-        .cron_schedules_named(Renamed::NAME, None, 256)
+        .cron_schedules_by_name(Renamed::NAME, None, 256)
         .await
         .unwrap();
     let named: Vec<_> = named.iter().map(|info| info.id).collect();
     assert_eq!(named, expected);
     assert_eq!(
         service
-            .cron_schedules_named(Before::NAME, None, 1)
+            .cron_schedules_by_name(Before::NAME, None, 1)
             .await
             .unwrap()
             .len(),

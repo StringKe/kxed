@@ -1,6 +1,6 @@
 use kxed::error::FailureClass;
 use kxed::prelude::*;
-use kxed::task::{ExclusiveMode, RetryPolicy, TaskPriority, TaskSpec, UniquePolicy};
+use kxed::task::{ExclusivePolicy, RetryPolicy, TaskPriority, TaskSpec, UniquePolicy};
 
 #[derive(Serialize, Deserialize)]
 struct Urgent;
@@ -241,8 +241,14 @@ impl NormalTask for Nightly {
 fn exclusive_mode_sets_the_declared_disposition() {
     let key = Nightly { account_id: 9 }.exclusive_key();
     assert_eq!(key.as_deref(), Some("account:9"));
-    assert_eq!(<Nightly as TaskSpec>::EXCLUSIVE_MODE, ExclusiveMode::Skip);
-    assert_eq!(<Ordinary as TaskSpec>::EXCLUSIVE_MODE, ExclusiveMode::Queue);
+    assert_eq!(
+        <Nightly as TaskSpec>::EXCLUSIVE_POLICY,
+        ExclusivePolicy::Skip
+    );
+    assert_eq!(
+        <Ordinary as TaskSpec>::EXCLUSIVE_POLICY,
+        ExclusivePolicy::Queue
+    );
     assert_eq!(Nightly::__KXED_TASK_SHAPE, DefaultError::__KXED_TASK_SHAPE);
 }
 

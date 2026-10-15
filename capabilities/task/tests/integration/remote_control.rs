@@ -30,7 +30,7 @@ async fn a_non_coordinator_reads_status_result_and_cancel_through_the_same_api()
     wait_for(&local, TaskStatus::Running).await;
     let follower = Follower::new(vec![peer(OWNER, &owner)]);
 
-    let remote = follower.lookup::<GateTask>(local.id()).await.unwrap();
+    let remote = follower.lookup_task::<GateTask>(local.id()).await.unwrap();
     assert_eq!(remote.id(), local.id());
     assert_eq!(remote.status().await.unwrap(), TaskStatus::Running);
     assert_eq!(remote.cancel().await.unwrap(), CancelOutcome::Cancelled);
@@ -60,7 +60,7 @@ async fn remote_result_long_polls_until_terminal_without_busy_looping() {
         .unwrap();
     let follower = Follower::new(vec![peer(OWNER, &owner)]);
 
-    let remote = follower.lookup::<DelayTask>(local.id()).await.unwrap();
+    let remote = follower.lookup_task::<DelayTask>(local.id()).await.unwrap();
     assert_eq!(
         remote.outcome().await.unwrap().as_ref(),
         &TaskOutcome::Succeeded(200)
@@ -80,16 +80,16 @@ async fn lookup_distinguishes_not_found_from_owner_unavailable() {
     let follower = Follower::new(vec![peer(OWNER, &owner)]);
     let absent = TaskId::from_bytes([9; 16]);
 
-    let missing = follower.lookup::<GateTask>(absent).await.unwrap_err();
+    let missing = follower.lookup_task::<GateTask>(absent).await.unwrap_err();
     assert_eq!(missing, TaskLookupError::NotFound);
     follower.reach(INDETERMINATE);
-    let unreachable = follower.lookup::<GateTask>(absent).await.unwrap_err();
+    let unreachable = follower.lookup_task::<GateTask>(absent).await.unwrap_err();
     assert_eq!(unreachable, TaskLookupError::OwnerUnavailable);
 
     follower.reach(REACHABLE);
     let local = owner.submit(blocked(9_702)).max_result(128).await.unwrap();
     wait_for(&local, TaskStatus::Running).await;
-    let remote = follower.lookup::<GateTask>(local.id()).await.unwrap();
+    let remote = follower.lookup_task::<GateTask>(local.id()).await.unwrap();
     follower.reach(INDETERMINATE);
 
     let status = remote.status().await.unwrap_err();
@@ -120,7 +120,10 @@ async fn lookup_rejects_type_and_schema_mismatch_across_processes() {
     let versioned = owner.submit(SchemaV1).max_result(128).await.unwrap();
     let follower = Follower::new(vec![peer(OWNER, &owner)]);
 
-    let wrong_type = follower.lookup::<PanicTask>(echo.id()).await.unwrap_err();
+    let wrong_type = follower
+        .lookup_task::<PanicTask>(echo.id())
+        .await
+        .unwrap_err();
     assert_eq!(
         wrong_type,
         TaskLookupError::TypeMismatch {
@@ -129,7 +132,7 @@ async fn lookup_rejects_type_and_schema_mismatch_across_processes() {
         }
     );
     let id = versioned.id();
-    let wrong_version = follower.lookup::<SchemaV2>(id).await.unwrap_err();
+    let wrong_version = follower.lookup_task::<SchemaV2>(id).await.unwrap_err();
     assert_eq!(
         wrong_version,
         TaskLookupError::SchemaMismatch {
@@ -156,12 +159,12 @@ async fn remote_reads_report_not_found_once_owner_retention_clears_the_record() 
     assert!(local.outcome().await.is_ok());
     let follower = Follower::new(vec![peer(OWNER, &owner)]);
     let id = local.id();
-    let remote = follower.lookup::<EchoTask>(id).await.unwrap();
-    let spare = follower.lookup::<EchoTask>(id).await.unwrap();
+    let remote = follower.lookup_task::<EchoTask>(id).await.unwrap();
+    let spare = follower.lookup_task::<EchoTask>(id).await.unwrap();
     let first = remote.outcome().await.unwrap();
 
     let deadline = Instant::now() + kxed_core::testing::EVENT_LIMIT;
-    while follower.lookup::<EchoTask>(id).await.is_ok() {
+    while follower.lookup_task::<EchoTask>(id).await.is_ok() {
         assert!(Instant::now() < deadline, "owner retention never cleared");
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
@@ -187,7 +190,7 @@ async fn a_bounded_fanout_asks_each_member_once() {
     let peers = vec![peer(OWNER, &owner), peer(SPARE, &bystander)];
     let follower = Follower::new(peers);
 
-    let remote = follower.lookup::<GateTask>(local.id()).await.unwrap();
+    let remote = follower.lookup_task::<GateTask>(local.id()).await.unwrap();
     assert_eq!(follower.counts.get(TaskControlOp::Status), 2);
     // owner 已经解析出来，后续控制请求只打单目标，不再扇出。
     assert_eq!(remote.status().await.unwrap(), TaskStatus::Running);
@@ -209,10 +212,10 @@ async fn a_task_outliving_the_control_deadline_still_returns_its_outcome() {
         .await
         .unwrap();
     let mut settings = TaskSettings::default();
-    settings.control_deadline = Some(Duration::from_millis(300));
+    settings.control_timeout = Some(Duration::from_millis(300));
     let follower = Follower::with_settings(settings, vec![peer(OWNER, &owner)]);
 
-    let remote = follower.lookup::<DelayTask>(local.id()).await.unwrap();
+    let remote = follower.lookup_task::<DelayTask>(local.id()).await.unwrap();
     assert_eq!(
         remote.outcome().await.unwrap().as_ref(),
         &TaskOutcome::Succeeded(900)
@@ -233,7 +236,7 @@ async fn an_undelivered_control_request_never_becomes_a_task_outcome() {
     let local = owner.submit(blocked(9_704)).max_result(128).await.unwrap();
     wait_for(&local, TaskStatus::Running).await;
     let follower = Follower::new(vec![peer(OWNER, &owner)]);
-    let remote = follower.lookup::<GateTask>(local.id()).await.unwrap();
+    let remote = follower.lookup_task::<GateTask>(local.id()).await.unwrap();
     let id = local.id();
 
     follower.reach(NOT_DELIVERED);
@@ -246,7 +249,7 @@ async fn an_undelivered_control_request_never_becomes_a_task_outcome() {
     assert_eq!(result, ResultReadError::OwnerUnavailable);
     let cancel = remote.cancel().await.unwrap_err();
     assert_eq!(cancel, TaskControlError::OwnerUnavailable);
-    let lookup = follower.lookup::<GateTask>(id).await.unwrap_err();
+    let lookup = follower.lookup_task::<GateTask>(id).await.unwrap_err();
     assert_eq!(lookup, TaskLookupError::OwnerUnavailable);
     assert_eq!(local.status().await.unwrap(), TaskStatus::Running);
 

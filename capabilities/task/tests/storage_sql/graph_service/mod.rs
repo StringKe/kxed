@@ -27,11 +27,11 @@ async fn concurrent_graphs_make_progress_with_one_database_connection() {
     };
     let store = SqlTaskStore::connect(&config).await.unwrap();
     let mut settings = super::service_support::settings();
-    settings.running_concurrency = 4;
-    settings.graph_per_root_in_flight = 4;
+    settings.concurrency = 4;
+    settings.map_per_root_in_flight = 4;
     // 被测约束：单连接上所有调用排队，控制期限必须低于连接池的 acquire 上限，自锁才会表现为控制期限超时而不是取连接超时。
-    settings.control_deadline = Some(config.connect_timeout * 3 / 5);
-    let lease = settings.control_deadline() * 4;
+    settings.control_timeout = Some(config.connect_timeout * 3 / 5);
+    let lease = settings.control_timeout() * 4;
     settings.storage_lease_duration = lease;
     settings.storage_poll_interval = Some(Duration::from_millis(1));
     let host = Host::new(Arc::new(store.clone()), 1, settings).await;
@@ -46,7 +46,7 @@ async fn concurrent_graphs_make_progress_with_one_database_connection() {
         );
     }
     // child 按随机 TaskId 跨图交错领取，每张图约在整批结束时才完成，总耗时取决于单连接吞吐而非合同。
-    // 合同是不死锁：每次存储调用受 control_deadline 约束且结尾断言存储错误为 0，停滞窗口取一个租期。
+    // 合同是不死锁：每次存储调用受 control_timeout 约束且结尾断言存储错误为 0，停滞窗口取一个租期。
     let (stages, children) = (host.stages.clone(), host.children.clone());
     let outcomes = settle_while_progressing(&handles, lease, || {
         [
@@ -141,7 +141,11 @@ async fn mapper_replay_reuses_children_before_and_after_seal() {
         until(|| first.stages.paused.load(Ordering::Acquire) == 1).await;
         first.service.shutdown().await.unwrap();
         let second = Host::new(Arc::new(fixture.reconnect().await), 2, single_slot()).await;
-        let handle = second.service.lookup::<Fold>(handle.id()).await.unwrap();
+        let handle = second
+            .service
+            .lookup_task::<Fold>(handle.id())
+            .await
+            .unwrap();
         let outcome = result(&handle).await;
         let TaskOutcome::Succeeded(summary) = outcome.as_ref() else {
             panic!("{outcome:?}")
@@ -186,7 +190,11 @@ async fn shutdown_releases_a_paused_root_for_immediate_handoff() {
         .unwrap();
     assert!(root.lease.is_none());
     let second = Host::new(Arc::new(fixture.reconnect().await), 2, settings).await;
-    let handle = second.service.lookup::<Fold>(handle.id()).await.unwrap();
+    let handle = second
+        .service
+        .lookup_task::<Fold>(handle.id())
+        .await
+        .unwrap();
     let outcome = result(&handle).await;
     assert!(
         matches!(outcome.as_ref(), TaskOutcome::Succeeded(_)),
@@ -205,7 +213,11 @@ async fn reducer_restart_restores_post_map_state_and_replays_already_read_childr
     until(|| first.stages.paused.load(Ordering::Acquire) == 1).await;
     first.service.shutdown().await.unwrap();
     let second = Host::new(Arc::new(fixture.reconnect().await), 2, single_slot()).await;
-    let handle = second.service.lookup::<Fold>(handle.id()).await.unwrap();
+    let handle = second
+        .service
+        .lookup_task::<Fold>(handle.id())
+        .await
+        .unwrap();
     assert_eq!(
         result(&handle).await.as_ref(),
         &TaskOutcome::Succeeded(Summary {
@@ -257,7 +269,11 @@ async fn another_instance_cancels_a_mapping_root_and_its_pending_children() {
     let handle = first.service.submit(task).max_result(512).await.unwrap();
     until(|| first.stages.paused.load(Ordering::Acquire) == 1).await;
     let second = Host::new(Arc::new(fixture.reconnect().await), 2, single_slot()).await;
-    let remote = second.service.lookup::<Fold>(handle.id()).await.unwrap();
+    let remote = second
+        .service
+        .lookup_task::<Fold>(handle.id())
+        .await
+        .unwrap();
     assert_eq!(remote.cancel().await.unwrap(), CancelOutcome::Cancelled);
     assert_eq!(result(&handle).await.as_ref(), &TaskOutcome::Cancelled);
     first.service.shutdown().await.unwrap();

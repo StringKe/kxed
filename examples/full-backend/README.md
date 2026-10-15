@@ -106,7 +106,7 @@ WebSocket endpoint 是 `ws://127.0.0.1:8080/ws`，握手必须带 `Authorization
 
 Task 提交错误按类别映射：参数或触发器非法 400，超出声明容量 413，幂等键冲突 409，接纳关闭、接纳超时与存储不可用 503（带 `Retry-After: 1`）。只有 503 表示这次提交确定没有写入、可以直接重试。
 
-存储确认丢失（`CommitUnknown`）时 Task 可能已经接纳，返回不带 `Retry-After` 的 504，响应体是 `{"error":"commit_unknown","message":"task commit outcome is unknown","task_id":"<TaskId>"}`。`GET /tasks/{task_id}` 查到即已接纳，但确认未知的窗口内 404 不是最终结论：SQLite group commit 中已经开始的批次会等落盘恢复后才提交，这时才查得到。
+存储确认丢失（`CommitUnknown`）时 Task 可能已经接纳，返回不带 `Retry-After` 的 504，响应体是 `{"error":"task_commit_unknown","message":"task commit outcome is unknown","task_id":"<TaskId>"}`。`GET /tasks/{task_id}` 查到即已接纳，但确认未知的窗口内 404 不是最终结论：SQLite group commit 中已经开始的批次会等落盘恢复后才提交，这时才查得到。
 
 504 之后的处理：
 
@@ -192,7 +192,7 @@ tick 对超过 30 次 tick 仍无回执的回合按同一幂等键重交，每�
 
 ## 跨进程 Task 与 Cron 控制面
 
-`src/tasks_api.rs` 与 `src/cron_api.rs` 使用同一套 Task API（`ctx.submit`、`ctx.lookup_task`、`ctx.schedule_cron` 与 `ctx.lookup_schedule`）提交、查询和取消任务。所有实例配置相同的 `tasks.storage.url` 与 `tasks.storage.namespace` 后，共享任务、Cron、状态和结果。本示例的 `database.url` 是内存 SQLite，Task 存储不沿用业务库，没写 `tasks.storage.url` 时落到进程工作目录下的 `sqlite://kxed-tasks.sqlite?mode=rwc`（选择规则见 [配置参考](../../docs/CONFIGURATION.md) 的 `tasks.storage.url` 行）；跨主机部署需显式配置共享 PostgreSQL、MySQL、TiDB、Redis 或 Valkey。
+`src/tasks_api.rs` 与 `src/cron_api.rs` 使用同一套 Task API（`ctx.submit`、`ctx.lookup_task`、`ctx.schedule_cron` 与 `ctx.lookup_cron`）提交、查询和取消任务。所有实例配置相同的 `tasks.storage.url` 与 `tasks.storage.namespace` 后，共享任务、Cron、状态和结果。本示例的 `database.url` 是内存 SQLite，Task 存储不沿用业务库，没写 `tasks.storage.url` 时落到进程工作目录下的 `sqlite://kxed-tasks.sqlite?mode=rwc`（选择规则见 [配置参考](../../docs/CONFIGURATION.md) 的 `tasks.storage.url` 行）；跨主机部署需显式配置共享 PostgreSQL、MySQL、TiDB、Redis 或 Valkey。
 
 ```bash
 auth="authorization: Bearer $(cargo xtask full-backend-token)"
@@ -206,7 +206,7 @@ curl --fail -H "$auth" -X DELETE http://127.0.0.1:8080/cron/<schedule-id>
 
 | 方法与路径 | 成功响应 | 错误映射 |
 | --- | --- | --- |
-| `POST /tasks/sleep?ms=<0..=60000>` | `200 {"id":"<TaskId>"}` | `ms` 或 `Idempotency-Key` 非法 400；幂等键冲突 409；接纳被拒或存储不可用 503；提交确认丢失 504 `{"error":"commit_unknown","message":"task commit outcome is unknown","task_id":"<TaskId>"}` |
+| `POST /tasks/sleep?ms=<0..=60000>` | `200 {"id":"<TaskId>"}` | `ms` 或 `Idempotency-Key` 非法 400；幂等键冲突 409；接纳被拒或存储不可用 503；提交确认丢失 504 `{"error":"task_commit_unknown","message":"task commit outcome is unknown","task_id":"<TaskId>"}` |
 | `GET /tasks/{id}` | `200 {"status":"running"}` 等小写状态名 | id 非法 400；查无记录或 id 属于其他 Task 类型 404 `task_not_found`；结果过期 410；存储或执行进程不可用 503 |
 | `GET /tasks/{id}/result` | `200 {"outcome":"succeeded","value":N}`、`{"outcome":"cancelled"}` 等 | id 非法 400；查无记录或 id 属于其他 Task 类型 404 `task_not_found`；结果过期 410；存储或执行进程不可用 503；结果解码失败 500 |
 | `DELETE /tasks/{id}` | `200 {"cancel":"cancelled"}` 或 `{"cancel":"too_late","status":"..."}` | id 非法 400；查无记录或 id 属于其他 Task 类型 404 `task_not_found`；结果过期 410；存储不可用、执行进程不可达或控制面已关闭 503；控制超时或取消写入确认丢失 504 |

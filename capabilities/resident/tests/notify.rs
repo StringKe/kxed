@@ -11,7 +11,7 @@ use kxed_fabric::{
 };
 use kxed_resident::{
     decode_bounded, dispatch_notify, encode_bounded, Resident, ResidentCallFrame, ResidentCtx,
-    ResidentDecl, ResidentId, ResidentPlugin, ResidentSettings, WIRE_MAX_PAYLOAD,
+    ResidentId, ResidentPlugin, ResidentRegistration, ResidentSettings, WIRE_MAX_PAYLOAD,
 };
 use serde::{Deserialize, Serialize};
 use std::future::Future;
@@ -49,7 +49,7 @@ impl Resident for Room {
 }
 
 inventory::submit! {
-    ResidentDecl {
+    ResidentRegistration {
         key: Room::KEY,
         name: Room::NAME,
         type_path: concat!(module_path!(), "::Room"),
@@ -152,7 +152,7 @@ async fn foreign_notify_is_forwarded_exactly_one_hop_and_every_drop_is_counted()
     manager.provide(local_fabric.clone()).unwrap();
     manager
         .register(ResidentPlugin::new(ResidentSettings {
-            placement_lease_tick: Duration::from_millis(50),
+            placement_lease_renew_interval: Duration::from_millis(50),
             ..ResidentSettings::default()
         }))
         .unwrap();

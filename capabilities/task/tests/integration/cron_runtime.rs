@@ -18,7 +18,7 @@ fn settings() -> TaskSettings {
     settings.scheduled_items = 8;
     settings.scheduled_bytes = 8_192;
     settings.scheduled_horizon = Duration::from_secs(300);
-    settings.running_concurrency = 2;
+    settings.concurrency = 2;
     settings.result_items = 8;
     settings.result_bytes = 8_192;
     settings.result_ttl = Duration::from_secs(5);
@@ -26,17 +26,17 @@ fn settings() -> TaskSettings {
     settings.idempotency_key_bytes = 4_096;
     settings.cron_schedules = 8;
     settings.cron_occurrences = 8;
-    settings.graph_child_items = 16;
-    settings.graph_child_payload_bytes = 16_384;
-    settings.graph_child_result_items = 16;
-    settings.graph_child_result_bytes = 16_384;
-    settings.graph_per_root_children = 8;
-    settings.graph_per_root_in_flight = 2;
-    settings.graph_per_root_bytes = 8_192;
-    settings.graph_total_bytes = 16_384;
-    settings.graph_reorder_window = 2;
-    settings.admission_deadline = Duration::from_secs(2);
-    settings.control_deadline = Some(Duration::from_secs(2));
+    settings.map_child_items = 16;
+    settings.map_child_payload_bytes = 16_384;
+    settings.map_child_result_items = 16;
+    settings.map_child_result_bytes = 16_384;
+    settings.map_per_root_children = 8;
+    settings.map_per_root_in_flight = 2;
+    settings.map_per_root_bytes = 8_192;
+    settings.map_total_bytes = 16_384;
+    settings.map_reorder_window = 2;
+    settings.admission_timeout = Duration::from_secs(2);
+    settings.control_timeout = Some(Duration::from_secs(2));
     settings
 }
 
@@ -143,7 +143,7 @@ async fn cancel_retains_history_until_result_ttl() {
     let occurrence = wait_occurrences(&handle, 1).await.remove(0);
     occurrence.handle().outcome().await.unwrap();
     assert!(matches!(
-        service.lookup_schedule::<EchoTask>(handle.id()).await,
+        service.lookup_cron::<EchoTask>(handle.id()).await,
         Err(CronLookupError::TypeMismatch { .. })
     ));
     assert_eq!(handle.cancel().await.unwrap(), CronCancelOutcome::Cancelled);
@@ -151,14 +151,11 @@ async fn cancel_retains_history_until_result_ttl() {
         handle.cancel().await.unwrap(),
         CronCancelOutcome::AlreadyCancelled
     );
-    assert!(service
-        .lookup_schedule::<OriginTask>(handle.id())
-        .await
-        .is_ok());
+    assert!(service.lookup_cron::<OriginTask>(handle.id()).await.is_ok());
     tokio::time::advance(Duration::from_secs(6)).await;
     settle().await;
     assert!(matches!(
-        service.lookup_schedule::<OriginTask>(handle.id()).await,
+        service.lookup_cron::<OriginTask>(handle.id()).await,
         Err(CronLookupError::NotFound)
     ));
     assert!(handle
@@ -173,8 +170,8 @@ async fn cancel_retains_history_until_result_ttl() {
 async fn occurrence_stays_scheduled_while_ready_capacity_is_owned() {
     let mut limits = settings();
     limits.ready_items = 1;
-    limits.running_concurrency = 1;
-    limits.graph_per_root_in_flight = 1;
+    limits.concurrency = 1;
+    limits.map_per_root_in_flight = 1;
     let service = TaskService::new(limits).unwrap();
     service.register_normal::<GateTask>().unwrap();
     service.register_normal::<EchoTask>().unwrap();

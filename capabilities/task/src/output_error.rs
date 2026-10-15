@@ -229,7 +229,7 @@ mod tests {
             panicked,
             TaskOutputError::Failed(TaskFailure::Panic)
         ));
-        assert_eq!(converted(panicked).code(), Some("task_panicked"));
+        assert_eq!(converted(panicked).code(), Some("task_panic"));
         let expired = converted(TaskOutputError::Read(ResultReadError::ResultExpired));
         assert_eq!(expired.status(), StatusCode::GONE);
     }

@@ -80,7 +80,7 @@ pub(crate) fn candidate(letter: &DeadLetter) -> bool {
 /// 死信的最后一次失败是找不到订阅者或 Event 失配，而本 binary 此刻仍找不回时给出分组键。
 async fn stranded(service: &TaskService, id: TaskId) -> Option<(String, String)> {
     let read = async {
-        let handle = service.lookup::<DurableEventDelivery>(id).await.ok()?;
+        let handle = service.lookup_task::<DurableEventDelivery>(id).await.ok()?;
         handle.outcome().await.ok()
     };
     let outcome = tokio::time::timeout(READ_LIMIT, read).await.ok()??;

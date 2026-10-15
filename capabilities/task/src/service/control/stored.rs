@@ -26,7 +26,7 @@ impl<T: TaskSpec> TaskControl<T> for StoredControl<T> {
             inspect::<T>(
                 &*durable.store,
                 self.id,
-                self.owner.settings.control_deadline(),
+                self.owner.settings.control_timeout(),
             )
             .await
             .map(|snapshot| snapshot.status)
@@ -46,7 +46,7 @@ impl<T: TaskSpec> TaskControl<T> for StoredControl<T> {
                 let snapshot = inspect::<T>(
                     &*durable.store,
                     self.id,
-                    self.owner.settings.control_deadline(),
+                    self.owner.settings.control_timeout(),
                 )
                 .await
                 .map_err(|error| match error {
@@ -106,7 +106,7 @@ impl<T: TaskSpec> TaskControl<T> for StoredControl<T> {
         Box::pin(async move {
             let durable = self.owner.durable.get().expect("stored handle has storage");
             let read = crate::storage::GraphStore::batch_progress(&*durable.store, self.id);
-            tokio::time::timeout(self.owner.settings.control_deadline(), read)
+            tokio::time::timeout(self.owner.settings.control_timeout(), read)
                 .await
                 .map_err(|_| TaskStatusError::Storage(TaskStoreError::Unavailable))?
                 .map_err(TaskStatusError::Storage)
@@ -120,7 +120,7 @@ impl<T: TaskSpec> StoredControl<T> {
         let snapshot = inspect::<T>(
             &*durable.store,
             self.id,
-            self.owner.settings.control_deadline(),
+            self.owner.settings.control_timeout(),
         )
         .await
         .map_err(control_error)?;
@@ -156,7 +156,7 @@ pub(in crate::service) async fn cancel_snapshot(
     };
     let wire = crate::codec::encode_bounded(&result, crate::MIN_ENCODED_RESULT_BYTES)
         .map_err(|_| TaskControlError::Storage(TaskStoreError::InvalidRecord))?;
-    let deadline = crate::runtime::deadline_after(owner.settings.control_deadline());
+    let deadline = crate::runtime::deadline_after(owner.settings.control_timeout());
     let status = durable
         .store
         .cancel_within(

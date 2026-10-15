@@ -13,7 +13,7 @@
 | `#[event(...)]` | 生成 `Event` 实现与注册 |
 | `#[on(E)]`、`#[on(E, every_process)]`、`#[on(E, durable)]` | 把一个 async fn 注册为事件 `E` 的订阅者 |
 | `#[dispatch(...)]` | 生成跨进程 dispatch 入口 |
-| `#[resident(...)]` | 在业务手写的 `impl Resident for Type` 块上补齐关联类型、常量与消息分派，注册 `ResidentDecl` |
+| `#[resident(...)]` | 在业务手写的 `impl Resident for Type` 块上补齐关联类型、常量与消息分派，注册 `ResidentRegistration` |
 | `#[handles]` | 写在 `impl Handles<Message> for Type` 上，把一种消息登记到这个 Resident |
 | `#[derive(ConfigSection)]` | 生成配置 section 的 `ConfigSection` 实现与启动前检查登记 |
 | `#[derive(CallFailure)]` | 按变体声明业务错误的 code、失败分类、状态码与文案 |

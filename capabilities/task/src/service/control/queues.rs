@@ -128,7 +128,7 @@ impl TaskService {
                 .delete_control(ControlKind::QueueConcurrency, name)
                 .await?);
         };
-        let limit = self.inner.settings.running_concurrency;
+        let limit = self.inner.settings.concurrency;
         let state = i64::try_from(concurrency)
             .ok()
             .filter(|_| (1..=limit).contains(&concurrency))
@@ -211,7 +211,7 @@ impl TaskService {
         let rows = read?;
         let mut paused = BTreeSet::new();
         let mut limits = BTreeMap::new();
-        let ceiling = self.inner.settings.running_concurrency;
+        let ceiling = self.inner.settings.concurrency;
         for row in &rows {
             match row.kind {
                 ControlKind::QueuePause => {

@@ -1,6 +1,6 @@
 use super::args::{
     parse_exclusive, parse_exclusive_mode, parse_template, parse_unique_until, Exclusive,
-    ExclusiveMode, UniqueUntil, EXCLUSIVE_FORM, UNIQUE_FORM,
+    ExclusivePolicy, UniqueUntil, EXCLUSIVE_FORM, UNIQUE_FORM,
 };
 use super::signature::inspect;
 use proc_macro2::Span;
@@ -69,7 +69,7 @@ fn unique_until_takes_started_or_finished() {
 #[test]
 fn exclusive_mode_takes_queue_or_skip() {
     let mode = |text: &str| parse_exclusive_mode(LitStr::new(text, Span::call_site()));
-    assert_eq!(mode("skip").unwrap(), ExclusiveMode::Skip);
+    assert_eq!(mode("skip").unwrap(), ExclusivePolicy::Skip);
     assert_eq!(mode("queue").unwrap().variant(), "Queue");
     let error = mode("drop").err().unwrap().to_string();
     assert!(error.contains("exclusive_mode = \"skip\""), "{error}");

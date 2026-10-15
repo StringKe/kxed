@@ -206,10 +206,10 @@ async fn a_lease_lapse_tears_down_every_entity_even_while_the_view_is_degraded()
     let signals: Vec<Arc<Notify>> = (0..3).map(|index| install(&table, index)).collect();
     let placement = PlacementState::clustered(fabric.local_id(), Instant::now());
     let settings = ResidentSettings {
-        placement_lease_ttl: Duration::from_millis(200),
+        placement_lease_duration: Duration::from_millis(200),
         ..ResidentSettings::default()
     };
-    placement.refresh_lease(Instant::now(), settings.placement_lease_ttl);
+    placement.refresh_lease(Instant::now(), settings.placement_lease_duration);
 
     tokio::time::advance(Duration::from_millis(300)).await;
     let now = Instant::now();
@@ -232,7 +232,7 @@ async fn takeover_settled_follows_the_claim_anchor() {
     let placement = PlacementState::clustered(local, Instant::now()).single_process(false);
     let settings = ResidentSettings::default();
     let settled = || placement.metrics().snapshot().takeover_settled;
-    placement.refresh_lease(Instant::now(), settings.placement_lease_ttl);
+    placement.refresh_lease(Instant::now(), settings.placement_lease_duration);
     publish_takeover_settled(&placement, &settings, Instant::now(), true);
     assert!(!settled());
 

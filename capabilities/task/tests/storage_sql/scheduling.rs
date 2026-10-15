@@ -7,8 +7,8 @@ use std::sync::Arc;
 async fn a_freed_execution_slot_claims_pending_work_without_waiting_for_the_idle_poll() {
     let fixture = DatabaseFixture::new().await;
     let mut config = settings();
-    config.running_concurrency = 1;
-    config.graph_per_root_in_flight = 1;
+    config.concurrency = 1;
+    config.map_per_root_in_flight = 1;
     let host = Host::with_settings(Arc::new(fixture.store.clone()), 7, wake_driven(config)).await;
     let blocked = host
         .service

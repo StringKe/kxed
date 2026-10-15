@@ -28,7 +28,7 @@ async fn gated_store() -> (SqlTaskStore, Arc<Semaphore>) {
     (store, shared)
 }
 
-/// 后台读占满它能取到的许可时，前台 inspect 仍有 1 个许可，在 `control_deadline` 内返回。
+/// 后台读占满它能取到的许可时，前台 inspect 仍有 1 个许可，在 `control_timeout` 内返回。
 #[tokio::test]
 async fn saturated_background_reads_leave_a_permit_for_control_reads() {
     let store = SqlTaskStore::connect(&memory()).await.unwrap();

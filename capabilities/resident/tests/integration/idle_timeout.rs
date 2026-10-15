@@ -1,6 +1,6 @@
 //! `residents.idle_timeout` 的消费合同：`#[resident]` 省略 `idle` 的声明把
 //! `IDLE_TIMEOUT` 写成 `IDLE_TIMEOUT_UNSET`，运行期改用进程级配置；写了 `idle`
-//! 的声明不受该配置影响。本文件不提交任何 `ResidentDecl`。
+//! 的声明不受该配置影响。本文件不提交任何 `ResidentRegistration`。
 
 use kxed_core::plugin::AppState;
 use kxed_resident::{

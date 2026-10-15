@@ -36,7 +36,7 @@ pub(super) async fn record(
     task_type: &StoredTaskType,
     dead_letter: bool,
 ) -> Result<Ran, TaskStoreError> {
-    let deadline = shared.settings.control_deadline();
+    let deadline = shared.settings.control_timeout();
     let held = tokio::time::timeout(deadline, store.hold_unexplained(token)).await;
     // 计数没写进去（租约已失效或存储暂时不可用）时按原样保留到租约到期，下次领取再计。
     let Ok(Ok(Some(count))) = held else {

@@ -113,7 +113,7 @@ async fn a_timed_pause_ends_by_itself() {
 #[tokio::test]
 async fn concurrency_overrides_are_bounded_and_can_be_withdrawn() {
     let service = service();
-    let limit = service.settings().running_concurrency;
+    let limit = service.settings().concurrency;
     let configured = Some(service.settings().queue_concurrency("held"));
     service
         .set_queue_concurrency("held", Some(1))

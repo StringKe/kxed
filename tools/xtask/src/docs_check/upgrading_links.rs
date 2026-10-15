@@ -243,20 +243,6 @@ pub(super) const CURRENT_SECTIONS: &[(&str, &str)] = &[
     ("renamed-resident-consumer", "benchmark-and-xtask-names"),
     ("renamed-task-consumer", "benchmark-and-xtask-names"),
     ("-p renamed-facade-consumer", "benchmark-and-xtask-names"),
-    ("as_actor", "core-method-names"), ("with_current_actor", "core-method-names"),
-    ("identity_unavailable", "core-method-names"), ("identity_unavailable_for", "core-method-names"), ("primary_unavailable", "core-method-names"), ("HealthGate::degraded", "core-method-names"),
-    ("conn_id", "core-method-names"), ("with_conn_id", "core-method-names"), ("Udp::src", "core-method-names"), ("local_topic_member_count", "core-method-names"),
-    ("ErrorSource", "core-method-names"), ("EnvironmentSource", "core-method-names"),
-    ("kxed_event::AppCtxEvents", "event-fanout-names"), ("payload_bytes_within", "event-fanout-names"),
-    ("DispatchFut", "event-fanout-names"), ("OnFut", "event-fanout-names"), ("DispatchReg", "event-fanout-names"), ("EventCodecReg", "event-fanout-names"),
-    ("fabric.cluster_id", "fabric-config-names"), ("KXED__FABRIC__CLUSTER_ID", "fabric-config-names"), ("retire_deadline", "fabric-config-names"), ("KXED__FABRIC__SESSION__RETIRE_DEADLINE", "fabric-config-names"),
-    ("FabricConfig::", "fabric-config-names"), ("FabricSection", "fabric-config-names"), ("CLUSTER_SEEDS", "fabric-config-names"), ("FABRIC_PSK_ACCEPT", "fabric-config-names"),
-    ("CodecErr", "fabric-config-names"), ("AskErr", "fabric-config-names"), ("AckErr", "fabric-config-names"), ("TopicId::as_str", "fabric-config-names"),
-    ("TelemetrySection", "fabric-config-names"), ("HealthChecksSection", "fabric-config-names"), ("ServerSection", "fabric-config-names"), ("ResidentsSection", "fabric-config-names"),
-    ("DispatchSection", "fabric-config-names"), ("TasksSection", "fabric-config-names"), ("StaticFilesSection", "fabric-config-names"), ("ConfigPolicySection", "fabric-config-names"),
-    ("state_missing", "error-code-names"), ("event_durable_handler_missing", "error-code-names"), ("database_error", "error-code-names"), ("topic_limit", "error-code-names"),
-    ("dispatch_encode", "error-code-names"), ("dispatch_decode", "error-code-names"), ("dispatch_reply_encode", "error-code-names"),
-    ("http_request", "trace-field-names"),
 ];
 
 /// 散文或表格（代码块以外）提到名单里的名字时，所在小节要么就是登记的现行小节，要么链接到它。

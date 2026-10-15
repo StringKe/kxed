@@ -268,7 +268,7 @@ impl Resident for Wedged {
 }
 
 inventory::submit! {
-    kxed_resident::ResidentDecl {
+    kxed_resident::ResidentRegistration {
         key: Wedged::KEY,
         name: Wedged::NAME,
         type_path: concat!(module_path!(), "::Wedged"),

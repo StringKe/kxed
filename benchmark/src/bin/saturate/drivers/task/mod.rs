@@ -106,7 +106,7 @@ fn start(settings: TaskSettings) -> Result<AppCtx, String> {
 
 /// 被拒的调用恰好在 admission deadline 返回，被接纳的调用不会等得更久。
 fn p99_limit(settings: &TaskSettings) -> Duration {
-    settings.admission_deadline + SLACK
+    settings.admission_timeout + SLACK
 }
 
 /// 队列满在期限后报 `AdmissionTimeout`、结果保留区满立即报 `ResultsFull`，两者是容量满的有界拒绝，其余错误都不属于超限合同。

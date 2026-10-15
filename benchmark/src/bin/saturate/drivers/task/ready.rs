@@ -19,7 +19,7 @@ const WORKERS: usize = 1_024;
 /// 条目服务用空载荷顶住默认 1024 条，字节服务用 48KiB 载荷顶住默认 64MiB。
 pub(in crate::drivers) async fn ready_queue(window: Duration) -> Result<Report, String> {
     let settings = super::settings();
-    let concurrency = settings.running_concurrency;
+    let concurrency = settings.concurrency;
     let p99_limit = super::p99_limit(&settings);
     let items = super::start(settings.clone())?;
     let mut byte_settings = settings;

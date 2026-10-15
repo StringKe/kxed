@@ -83,7 +83,7 @@ pub(crate) async fn admit_occurrence(
         actor: kxed_core::audit::Actor::cron(),
         trace: Default::default(),
     };
-    let admission_deadline = crate::runtime::deadline_after(shared.settings.admission_deadline);
+    let admission_deadline = crate::runtime::deadline_after(shared.settings.admission_timeout);
     let outcome = tokio::select! {
         biased;
         result = admit_encoded_root(&shared, root, admission_deadline) => Some(result),

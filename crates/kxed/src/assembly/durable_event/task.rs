@@ -275,7 +275,7 @@ fn storage_refusal() -> Option<TaskRegistrationError> {
 }
 
 kxed_task::__inventory::submit! {
-    kxed_task::TaskDeclaration {
+    kxed_task::TaskRegistration {
         key: <DurableEventDelivery as TaskSpec>::KEY,
         identity: DURABLE_EVENT_NAME,
         explicit: true,

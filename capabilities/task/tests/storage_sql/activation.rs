@@ -151,7 +151,7 @@ async fn recovery_waits_for_activation_and_readiness_failure_does_not_claim_work
 async fn storage_health_and_lease_timing_fail_closed_before_starting_execution() {
     let fixture = DatabaseFixture::new().await;
     let mut invalid = settings();
-    invalid.control_deadline = Some(invalid.storage_lease_duration);
+    invalid.control_timeout = Some(invalid.storage_lease_duration);
     assert!(matches!(
         TaskService::with_storage(invalid, Default::default(), Arc::new(fixture.store.clone()))
             .await,
@@ -225,7 +225,7 @@ async fn plugin_owned_sql_connections_close_on_shutdown_and_readiness_rollback()
             id
         };
         assert!(matches!(
-            service.lookup::<Probe>(id).await,
+            service.lookup_task::<Probe>(id).await,
             Err(kxed_task::TaskLookupError::Storage(_))
         ));
         fixture.store.health().await.unwrap();
@@ -274,11 +274,11 @@ async fn owned_and_injected_stores_start_when_the_health_scan_outlasts_the_contr
 
 async fn start_past_the_control_deadline(fixture: &DatabaseFixture) {
     let mut settings = settings();
-    settings.control_deadline = Some(Duration::from_millis(10));
+    settings.control_timeout = Some(Duration::from_millis(10));
     let started = std::time::Instant::now();
     fixture.store.health().await.unwrap();
     assert!(
-        started.elapsed() > settings.control_deadline() * 5,
+        started.elapsed() > settings.control_timeout() * 5,
         "the health scan must outlast the control deadline"
     );
     let config = kxed_task::storage::SqlTaskStoreConfig {
@@ -304,7 +304,7 @@ async fn start_past_the_control_deadline(fixture: &DatabaseFixture) {
             .unwrap();
     service.shutdown().await.unwrap();
 
-    settings.storage_startup_deadline = settings.control_deadline();
+    settings.storage_startup_timeout = settings.control_timeout();
     assert!(matches!(
         TaskService::with_storage(settings, AppState::default(), injected).await,
         Err(TaskServiceError::Storage(TaskStoreError::Unavailable))

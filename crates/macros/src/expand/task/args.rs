@@ -16,7 +16,7 @@ pub(super) struct Arguments {
     pub queue: Option<LitStr>,
     pub retry: Option<Retry>,
     pub exclusive: Option<Exclusive>,
-    pub exclusive_mode: Option<ExclusiveMode>,
+    pub exclusive_mode: Option<ExclusivePolicy>,
     pub unique: Option<Exclusive>,
     pub unique_until: Option<UniqueUntil>,
     pub rate: Option<Rate>,
@@ -67,12 +67,12 @@ impl UniqueUntil {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) enum ExclusiveMode {
+pub(super) enum ExclusivePolicy {
     Queue,
     Skip,
 }
 
-impl ExclusiveMode {
+impl ExclusivePolicy {
     pub(super) fn variant(self) -> &'static str {
         match self {
             Self::Queue => "Queue",
@@ -190,10 +190,10 @@ pub(super) fn parse_unique_until(value: LitStr) -> syn::Result<UniqueUntil> {
 }
 
 /// 缺省 `queue` 对应 Laravel 的 `WithoutOverlapping`，`skip` 对应加 `dontRelease()`。
-pub(super) fn parse_exclusive_mode(value: LitStr) -> syn::Result<ExclusiveMode> {
+pub(super) fn parse_exclusive_mode(value: LitStr) -> syn::Result<ExclusivePolicy> {
     match value.value().as_str() {
-        "queue" => Ok(ExclusiveMode::Queue),
-        "skip" => Ok(ExclusiveMode::Skip),
+        "queue" => Ok(ExclusivePolicy::Queue),
+        "skip" => Ok(ExclusivePolicy::Skip),
         _ => Err(syn::Error::new_spanned(
             value,
             "task exclusive_mode must be queue or skip; write exclusive_mode = \"skip\"",

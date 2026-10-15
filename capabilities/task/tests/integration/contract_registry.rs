@@ -17,8 +17,8 @@ use support::{payload, read_payload, CountingTask, EchoTask, SERIALIZATIONS, SER
 fn settings() -> TaskSettings {
     let mut settings = TaskSettings::default();
     settings.scheduled_horizon = Duration::from_secs(30);
-    settings.admission_deadline = Duration::from_secs(2);
-    settings.control_deadline = Some(Duration::from_secs(2));
+    settings.admission_timeout = Duration::from_secs(2);
+    settings.control_timeout = Some(Duration::from_secs(2));
     settings
 }
 

@@ -3,7 +3,7 @@
 #![cfg(feature = "testing")]
 
 use kxed::prelude::*;
-use kxed::task::{Exclusive, ExclusiveMode, Unique, UniquePolicy};
+use kxed::task::{Exclusive, ExclusivePolicy, Unique, UniquePolicy};
 use kxed::testing::TestApp;
 
 #[derive(Serialize, Deserialize)]
@@ -46,7 +46,7 @@ async fn submit_site_keys_keep_the_declared_stage_and_disposition() {
         .map(|submission| (submission.unique.clone(), submission.exclusive.clone()))
         .collect();
     let unique = |key: &str| Some(Unique::new(key, UniquePolicy::UntilStarted).unwrap());
-    let exclusive = |key: &str| Some(Exclusive::new(key, ExclusiveMode::Skip).unwrap());
+    let exclusive = |key: &str| Some(Exclusive::new(key, ExclusivePolicy::Skip).unwrap());
     assert_eq!(
         recorded,
         [

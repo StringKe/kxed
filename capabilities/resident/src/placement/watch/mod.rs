@@ -1,5 +1,5 @@
 //! 放置视图 watch loop：唯一消费 `subscribe_membership()` 的地方，把 epoch
-//! 变化或 `lease_tick` 超时都当作「重算一次」的信号，不消费具体 epoch
+//! 变化或 `lease_renew_interval` 超时都当作「重算一次」的信号，不消费具体 epoch
 //! 值——连续变更被自然合并。N=1 无声明时不会 spawn；有声明时不发帧、不建 session。
 
 use super::claim::{claim_span, departed_hold};
@@ -31,7 +31,8 @@ const SWEEP_TICK_ALLOWANCE: Duration = Duration::from_millis(5);
 /// 一整圈至多 `ceil(capacity / MAX_YIELD_SWEEP)` 次采样，多算一次覆盖视图变化时正在进行的那个 tick。
 pub(crate) fn sweep_reach(settings: &ResidentSettings) -> Duration {
     let samples = settings.capacity_instances.div_ceil(MAX_YIELD_SWEEP) + 1;
-    let period = settings.placement_lease_tick.min(DEGRADED_RETICK) + SWEEP_TICK_ALLOWANCE;
+    let period =
+        settings.placement_lease_renew_interval.min(DEGRADED_RETICK) + SWEEP_TICK_ALLOWANCE;
     period.saturating_mul(u32::try_from(samples).unwrap_or(u32::MAX))
 }
 
@@ -45,7 +46,7 @@ pub(crate) async fn run(
     settings: ResidentSettings,
     stop: PluginStopToken,
 ) {
-    let lease_tick = settings.placement_lease_tick;
+    let lease_renew_interval = settings.placement_lease_renew_interval;
     let mut epoch_rx = Some(fabric.subscribe_membership());
     let mut sweep_pending = false;
     loop {
@@ -58,12 +59,12 @@ pub(crate) async fn run(
             sweep_pending,
         );
         sweep_pending = outcome.sweep_pending;
-        // degraded 与 sweep 未跑完时都缩短到 `min(lease_tick, 25ms)`。租约刷新仍然只在非 degraded 时发生（见 tick()），
+        // degraded 与 sweep 未跑完时都缩短到 `min(lease_renew_interval, 25ms)`。租约刷新仍然只在非 degraded 时发生（见 tick()），
         // 这条只影响「多快重新尝试」，不影响准入判定的安全性论证；否则一个托管上万实体的节点要几十秒才能让出全部陈旧 slot。
         let sleep_for = if outcome.degraded || outcome.sweep_pending {
-            lease_tick.min(DEGRADED_RETICK)
+            lease_renew_interval.min(DEGRADED_RETICK)
         } else {
-            lease_tick
+            lease_renew_interval
         };
         if !wait_next(&mut epoch_rx, sleep_for, &stop).await {
             return;
@@ -172,7 +173,7 @@ fn tick(
             sweep_pending: pending,
         };
     }
-    placement.refresh_lease(now, settings.placement_lease_ttl);
+    placement.refresh_lease(now, settings.placement_lease_duration);
     publish_takeover_settled(placement, settings, now, true);
     TickOutcome {
         degraded: false,

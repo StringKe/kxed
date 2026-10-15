@@ -68,15 +68,15 @@ async fn an_unacknowledged_process_local_cache_refuses_to_start_in_a_cluster() {
     );
 
     let acknowledged = boot_scope(ProcessTopology::cluster(), true).await.unwrap();
-    assert!(acknowledged.clustered());
-    assert!(acknowledged.acknowledged());
+    assert!(acknowledged.is_clustered());
+    assert!(acknowledged.is_acknowledged());
     assert!(!acknowledged.is_degraded());
     assert_eq!(acknowledged.locality(), CacheLocality::ProcessLocal);
 
     let single = boot_scope(ProcessTopology::single_process(), false)
         .await
         .unwrap();
-    assert!(!single.clustered());
+    assert!(!single.is_clustered());
     assert!(!single.is_degraded());
     assert!(single.render_metrics().contains("kxed_cache_degraded 0\n"));
 }
@@ -137,7 +137,7 @@ async fn a_member_joining_after_start_degrades_without_failing() {
 
     topology.mark_clustered();
     topology.mark_clustered();
-    assert!(scope.clustered());
+    assert!(scope.is_clustered());
     assert!(scope.is_degraded());
     assert!(scope.render_metrics().contains("kxed_cache_degraded 1\n"));
     assert_eq!(warnings.count(), 1);

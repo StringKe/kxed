@@ -85,7 +85,7 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
         }
 
         #private::__inventory::submit! {
-            #private::MessageHandlerReg {
+            #private::MessageHandlerRegistration {
                 resident: ::core::any::TypeId::of::<#self_ty>,
                 resident_name: <#self_ty as #private::Resident>::NAME,
                 key: #private::key_of(#name),

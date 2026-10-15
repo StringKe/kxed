@@ -106,8 +106,8 @@ pub(super) async fn run(ctx: &AppCtx) -> Result<JobMeasurement, String> {
 
 pub(super) async fn run_memory() -> Result<f64, String> {
     let mut settings = TaskSettings::default();
-    settings.running_concurrency = 16;
-    settings.graph_per_root_in_flight = 8;
+    settings.concurrency = 16;
+    settings.map_per_root_in_flight = 8;
     settings.result_items = 16_384;
     let service = TaskService::new(settings).map_err(|error| error.to_string())?;
     let ctx = kxed_bench::tasks::ctx(&service)?;

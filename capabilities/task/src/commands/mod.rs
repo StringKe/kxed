@@ -7,7 +7,7 @@ mod task;
 #[cfg(test)]
 mod tests;
 
-use crate::{CronScheduleId, DeadCensus, TaskControlError, TaskDeclaration, TaskId, TaskService};
+use crate::{CronScheduleId, DeadCensus, TaskControlError, TaskId, TaskRegistration, TaskService};
 use kxed_core::command::Cell;
 use kxed_core::{AppCtx, AppErr, StatusCode};
 use std::sync::Arc;
@@ -87,7 +87,7 @@ fn unknown_task(name: &str, known: impl IntoIterator<Item = &'static str>) -> Ap
 /// 其余按写错的名字拒绝，与 `task list --name` 同一口径。
 fn dead_name_known(
     name: &str,
-    declared: &[&'static TaskDeclaration],
+    declared: &[&'static TaskRegistration],
     census: &[DeadCensus],
 ) -> Result<(), AppErr> {
     let claimed = declared
@@ -115,7 +115,7 @@ async fn check_dead_name(service: &TaskService, name: Option<&str>) -> Result<()
     let Some(name) = name else {
         return Ok(());
     };
-    let declared: Vec<&'static TaskDeclaration> = crate::validate_registry()
+    let declared: Vec<&'static TaskRegistration> = crate::validate_registry()
         .map(|tasks| tasks.iter().collect())
         .unwrap_or_default();
     let census = service.dead_census().await?;

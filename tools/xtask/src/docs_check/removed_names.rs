@@ -3,6 +3,7 @@
 //! UPGRADING「改后」的代码块会被读者照抄，按现行写法检查，散文提到旧名字时要链接现行小节（`upgrading_links`）。
 
 use super::patch_retirement::HISTORY;
+use super::renames::RENAMES;
 use super::{markdown, read, upgrading_links, Tracked};
 use anyhow::Result;
 use std::path::Path;
@@ -222,20 +223,6 @@ pub(super) const REMOVED: &[(&str, &str)] = &[
     ("renamed-resident-consumer", "kxed-renamed-resident"),
     ("renamed-task-consumer", "kxed-renamed-task"),
     ("-p renamed-facade-consumer", "-p kxed-renamed-facade"),
-    ("as_actor", "within_actor"), ("with_current_actor", "within_current_actor"),
-    ("identity_unavailable", "is_identity_unavailable"), ("identity_unavailable_for", "is_identity_unavailable_for"), ("primary_unavailable", "is_primary_unavailable"), ("HealthGate::degraded", "HealthGate::is_degraded"),
-    ("conn_id", "Ws::connection_id"), ("with_conn_id", "Ws::with_connection_id"), ("Udp::src", "Udp::peer_addr"), ("local_topic_member_count", "topic_member_count_local"),
-    ("ErrorSource", "ErrorOrigin"), ("EnvironmentSource", "EnvironmentOrigin"),
-    ("kxed_event::AppCtxEvents", "kxed_event::AppCtxFanout::emit_fanout"), ("payload_bytes_within", "payload_bytes_capped"),
-    ("DispatchFut", "DispatchFuture"), ("OnFut", "OnFuture"), ("DispatchReg", "DispatchRegistration"), ("EventCodecReg", "EventCodecRegistration"),
-    ("fabric.cluster_id", "fabric.cluster.id"), ("KXED__FABRIC__CLUSTER_ID", "KXED__FABRIC__CLUSTER__ID"), ("retire_deadline", "fabric.session.retire_timeout"), ("KXED__FABRIC__SESSION__RETIRE_DEADLINE", "KXED__FABRIC__SESSION__RETIRE_TIMEOUT"),
-    ("FabricConfig::", "FabricSettings::"), ("FabricSection", "FabricConfig"), ("CLUSTER_SEEDS", "SEEDS"), ("FABRIC_PSK_ACCEPT", "PSK_ACCEPT"),
-    ("CodecErr", "CodecError"), ("AskErr", "AskError"), ("AckErr", "AckError"), ("TopicId::as_str", "TopicId::as_bytes"),
-    ("TelemetrySection", "TelemetryConfig"), ("HealthChecksSection", "HealthChecksConfig"), ("ServerSection", "ServerConfig"), ("ResidentsSection", "ResidentsConfig"),
-    ("DispatchSection", "DispatchConfig"), ("TasksSection", "TasksConfig"), ("StaticFilesSection", "StaticFilesConfig"), ("ConfigPolicySection", "ConfigPolicyConfig"),
-    ("state_missing", "state_not_registered"), ("event_durable_handler_missing", "event_durable_handler_not_registered"), ("database_error", "database_failed"), ("topic_limit", "topic_limit_exceeded"),
-    ("dispatch_encode", "dispatch_encode_failed"), ("dispatch_decode", "dispatch_decode_failed"), ("dispatch_reply_encode", "dispatch_reply_encode_failed"),
-    ("http_request", "the http.request span"),
 ];
 
 pub(super) fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
@@ -251,17 +238,23 @@ pub(super) fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
     for path in tracked.files().filter(|path| is_production_rust(path)) {
         documents.push((path.to_owned(), doc_lines(&read(root, path)?)));
     }
+    let removed: Vec<(&str, &str)> = REMOVED
+        .iter()
+        .copied()
+        .chain(RENAMES.iter().map(|(name, current, _)| (*name, *current)))
+        .collect();
     let mut failures = Vec::new();
     if tracked.is_file(UPGRADING) {
         let source = read(root, UPGRADING)?;
         documents.push((UPGRADING.to_owned(), after_blocks(&source)));
-        failures.extend(upgrading_links::check(
-            &source,
-            REMOVED,
-            upgrading_links::CURRENT_SECTIONS,
-        ));
+        let sections: Vec<(&str, &str)> = upgrading_links::CURRENT_SECTIONS
+            .iter()
+            .copied()
+            .chain(RENAMES.iter().map(|(name, _, section)| (*name, *section)))
+            .collect();
+        failures.extend(upgrading_links::check(&source, &removed, &sections));
     }
-    failures.extend(check(REMOVED, &documents));
+    failures.extend(check(&removed, &documents));
     Ok(failures)
 }
 

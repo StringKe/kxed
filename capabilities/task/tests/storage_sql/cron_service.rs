@@ -87,7 +87,7 @@ async fn restarted_service_recovers_missed_occurrences_with_bounded_catch_up() {
     let restarted = Host::with_settings(Arc::new(fixture.reconnect().await), 2, recovery).await;
     let recovered = restarted
         .service
-        .lookup_schedule::<Probe>(handle.id())
+        .lookup_cron::<Probe>(handle.id())
         .await
         .unwrap();
     let records = wait_occurrences(&recovered, 3).await;
@@ -122,7 +122,7 @@ async fn cross_instance_cancel_preserves_accepted_work_and_old_handles_cannot_ca
     // 租约与控制期限都不在被测范围内，两个实例并发写同一个库时一次 Cron 提交可能远超默认测试期限。
     let mut config = settings();
     config.storage_lease_duration = UNTESTED_LEASE;
-    config.control_deadline = Some(UNTESTED_DEADLINE);
+    config.control_timeout = Some(UNTESTED_DEADLINE);
     let left = Host::with_settings(Arc::new(fixture.store.clone()), 1, config.clone()).await;
     let right = Host::with_settings(Arc::new(fixture.reconnect().await), 2, config).await;
     let old = left
@@ -136,11 +136,7 @@ async fn cross_instance_cancel_preserves_accepted_work_and_old_handles_cannot_ca
         )
         .await
         .unwrap();
-    let other = right
-        .service
-        .lookup_schedule::<Probe>(old.id())
-        .await
-        .unwrap();
+    let other = right.service.lookup_cron::<Probe>(old.id()).await.unwrap();
     let duplicate = right
         .service
         .schedule_cron(

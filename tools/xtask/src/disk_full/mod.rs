@@ -109,7 +109,7 @@ fn assert_rejected_immediately(node: &Node, keys: &Keys) -> Result<Vec<Unconfirm
                 rejected += 1;
             }
             _ => bail!(
-                "ENOSPC submit returned {status} {body}, expected 200, 503 or 504 commit_unknown"
+                "ENOSPC submit returned {status} {body}, expected 200, 503 or 504 task_commit_unknown"
             ),
         }
     }

@@ -55,7 +55,7 @@ const fn consumed() -> bool {
 }
 
 pub(super) fn apply(queues: &QueuesSection, settings: &mut TaskSettings) {
-    settings.default_queue_concurrency = queues.default_concurrency;
+    settings.queues_default_concurrency = queues.default_concurrency;
     settings.queues = queues
         .named
         .iter()
@@ -136,7 +136,7 @@ mod tests {
             .unwrap()
             .into_parts()
             .task;
-        assert_eq!(settings.default_queue_concurrency, Some(3));
+        assert_eq!(settings.queues_default_concurrency, Some(3));
         assert!(settings.queues.is_empty());
     }
 

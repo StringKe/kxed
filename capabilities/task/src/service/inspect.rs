@@ -20,7 +20,7 @@ pub struct TaskInfo {
 }
 
 impl TaskService {
-    /// 只凭 id 读一条 Task，供运维命令这类拿不到 Task 类型的调用方使用；业务代码用 `lookup` 取类型化 handle。
+    /// 只凭 id 读一条 Task，供运维命令这类拿不到 Task 类型的调用方使用；业务代码用 `lookup_task` 取类型化 handle。
     /// 持久模式读共享存储，内存模式只看本进程持有的记录。id 文本不合法返回 `InvalidId`（400）。
     pub async fn inspect_any(&self, id: impl IntoTaskId) -> Result<TaskInfo, TaskLookupError> {
         let id = id.into_task_id().map_err(TaskLookupError::InvalidId)?;
@@ -43,7 +43,7 @@ impl TaskService {
                 failure,
             });
         };
-        let deadline = self.inner.settings.control_deadline();
+        let deadline = self.inner.settings.control_timeout();
         let snapshot = inspect_snapshot(&*durable.store, id, deadline).await?;
         let failure = snapshot
             .result
@@ -70,7 +70,7 @@ impl TaskService {
                 .ok_or(TaskControlError::NotFound)?;
             return cancel_local(&self.inner, &entry).await;
         };
-        let deadline = self.inner.settings.control_deadline();
+        let deadline = self.inner.settings.control_timeout();
         let snapshot = inspect_snapshot(&*durable.store, id, deadline)
             .await
             .map_err(control_error)?;
@@ -162,24 +162,21 @@ mod tests {
         service.register_normal::<Parked>().unwrap();
         let handle = service.submit(Parked).after(UNTESTED_LEASE).await.unwrap();
         let text = handle.id().to_string();
-        let by_id = service.lookup::<Parked>(handle.id()).await.unwrap();
-        let by_text = service.lookup::<Parked>(&text).await.unwrap();
+        let by_id = service.lookup_task::<Parked>(handle.id()).await.unwrap();
+        let by_text = service.lookup_task::<Parked>(&text).await.unwrap();
         assert_eq!((by_id.id(), by_text.id()), (handle.id(), handle.id()));
         assert_eq!(
-            service.lookup::<Parked>("not-a-task-id").await.err(),
+            service.lookup_task::<Parked>("not-a-task-id").await.err(),
             Some(TaskLookupError::InvalidId(ParseTaskIdError))
         );
         let invalid = CronLookupError::InvalidId(ParseCronScheduleIdError);
         assert_eq!(
-            service
-                .lookup_schedule::<Parked>("not-a-schedule")
-                .await
-                .err(),
+            service.lookup_cron::<Parked>("not-a-schedule").await.err(),
             Some(invalid)
         );
         let unknown = CronScheduleId::from_bytes([9; 16]).to_string();
         assert_eq!(
-            service.lookup_schedule::<Parked>(&unknown).await.err(),
+            service.lookup_cron::<Parked>(&unknown).await.err(),
             Some(CronLookupError::NotFound)
         );
         assert_eq!(

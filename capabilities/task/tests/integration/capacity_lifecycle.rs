@@ -16,7 +16,7 @@ fn settings() -> TaskSettings {
     settings.scheduled_items = 4;
     settings.scheduled_bytes = 1_024;
     settings.scheduled_horizon = Duration::from_secs(300);
-    settings.running_concurrency = 1;
+    settings.concurrency = 1;
     settings.result_items = 4;
     settings.result_bytes = 1_024;
     settings.result_ttl = Duration::from_secs(30);
@@ -24,17 +24,17 @@ fn settings() -> TaskSettings {
     settings.idempotency_key_bytes = 1_024;
     settings.cron_schedules = 4;
     settings.cron_occurrences = 4;
-    settings.graph_child_items = 8;
-    settings.graph_child_payload_bytes = 8_192;
-    settings.graph_child_result_items = 8;
-    settings.graph_child_result_bytes = 8_192;
-    settings.graph_per_root_children = 4;
-    settings.graph_per_root_in_flight = 1;
-    settings.graph_per_root_bytes = 8_192;
-    settings.graph_total_bytes = 16_384;
-    settings.graph_reorder_window = 2;
-    settings.admission_deadline = Duration::from_secs(2);
-    settings.control_deadline = Some(Duration::from_secs(2));
+    settings.map_child_items = 8;
+    settings.map_child_payload_bytes = 8_192;
+    settings.map_child_result_items = 8;
+    settings.map_child_result_bytes = 8_192;
+    settings.map_per_root_children = 4;
+    settings.map_per_root_in_flight = 1;
+    settings.map_per_root_bytes = 8_192;
+    settings.map_total_bytes = 16_384;
+    settings.map_reorder_window = 2;
+    settings.admission_timeout = Duration::from_secs(2);
+    settings.control_timeout = Some(Duration::from_secs(2));
     settings
 }
 

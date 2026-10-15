@@ -18,7 +18,7 @@ impl TaskService {
             return Ok(Vec::new());
         };
         let counts = tokio::time::timeout(
-            self.inner.settings.storage_startup_deadline,
+            self.inner.settings.storage_startup_timeout,
             durable.store.dead_census(),
         )
         .await

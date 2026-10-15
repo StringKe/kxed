@@ -41,7 +41,7 @@ impl Resident for Blocking {
 }
 
 inventory::submit! {
-    kxed_resident::ResidentDecl {
+    kxed_resident::ResidentRegistration {
         key: Blocking::KEY,
         name: Blocking::NAME,
         type_path: concat!(module_path!(), "::Blocking"),

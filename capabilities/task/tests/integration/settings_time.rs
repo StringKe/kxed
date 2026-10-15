@@ -9,8 +9,8 @@ use support::{wait_for, EchoTask, GateTask};
 async fn reject_unrepresentable_setting(field: &'static str) {
     let mut settings = TaskSettings::default();
     match field {
-        "admission_deadline" => settings.admission_deadline = Duration::MAX,
-        "control_deadline" => settings.control_deadline = Some(Duration::MAX),
+        "admission_timeout" => settings.admission_timeout = Duration::MAX,
+        "control_timeout" => settings.control_timeout = Some(Duration::MAX),
         _ => unreachable!(),
     }
     match TaskService::new(settings) {
@@ -19,7 +19,7 @@ async fn reject_unrepresentable_setting(field: &'static str) {
         Ok(service) => {
             service.register_normal::<EchoTask>().unwrap();
             let operation = AssertUnwindSafe(async {
-                if field == "admission_deadline" {
+                if field == "admission_timeout" {
                     service
                         .submit(EchoTask(vec![1]))
                         .max_result(128)
@@ -41,13 +41,13 @@ async fn reject_unrepresentable_setting(field: &'static str) {
 }
 
 #[tokio::test]
-async fn a_task_service_rejects_an_unrepresentable_admission_deadline_before_starting() {
-    reject_unrepresentable_setting("admission_deadline").await;
+async fn a_task_service_rejects_an_unrepresentable_admission_timeout_before_starting() {
+    reject_unrepresentable_setting("admission_timeout").await;
 }
 
 #[tokio::test]
-async fn a_task_service_rejects_an_unrepresentable_control_deadline_before_starting() {
-    reject_unrepresentable_setting("control_deadline").await;
+async fn a_task_service_rejects_an_unrepresentable_control_timeout_before_starting() {
+    reject_unrepresentable_setting("control_timeout").await;
 }
 
 #[tokio::test]
@@ -105,8 +105,8 @@ async fn an_explicit_large_shutdown_window_still_cancels_owned_work() {
 #[tokio::test]
 async fn direct_task_settings_keep_large_representable_budgets_usable() {
     let mut settings = TaskSettings::default();
-    settings.admission_deadline = Duration::from_secs(2 * 365 * 24 * 60 * 60);
-    settings.control_deadline = Some(settings.admission_deadline);
+    settings.admission_timeout = Duration::from_secs(2 * 365 * 24 * 60 * 60);
+    settings.control_timeout = Some(settings.admission_timeout);
     let service = TaskService::new(settings).unwrap();
     service.register_normal::<EchoTask>().unwrap();
     let first = service
@@ -123,16 +123,16 @@ async fn direct_task_settings_keep_large_representable_budgets_usable() {
 
 /// 只调短租期时，未显式设置的控制期限与轮询间隔随租期的三分之一收窄，持久配置照常通过校验。
 #[test]
-fn unset_control_deadline_and_poll_interval_follow_a_third_of_the_lease() {
+fn unset_control_timeout_and_poll_interval_follow_a_third_of_the_lease() {
     let mut settings = TaskSettings::default();
-    assert_eq!(settings.control_deadline(), Duration::from_secs(1));
+    assert_eq!(settings.control_timeout(), Duration::from_secs(1));
     assert_eq!(settings.storage_poll_interval(), Duration::from_millis(100));
     settings.storage_lease_duration = Duration::from_millis(240);
-    assert_eq!(settings.control_deadline(), Duration::from_millis(80));
+    assert_eq!(settings.control_timeout(), Duration::from_millis(80));
     assert_eq!(settings.storage_poll_interval(), Duration::from_millis(80));
     settings.validate_durable().unwrap();
-    settings.control_deadline = Some(Duration::from_millis(50));
-    assert_eq!(settings.control_deadline(), Duration::from_millis(50));
+    settings.control_timeout = Some(Duration::from_millis(50));
+    assert_eq!(settings.control_timeout(), Duration::from_millis(50));
     settings.validate_durable().unwrap();
 }
 
@@ -141,10 +141,10 @@ fn unset_control_deadline_and_poll_interval_follow_a_third_of_the_lease() {
 fn explicit_values_above_a_third_of_the_lease_name_their_field() {
     let mut settings = TaskSettings::default();
     settings.storage_lease_duration = Duration::from_secs(3);
-    settings.control_deadline = Some(Duration::from_secs(2));
+    settings.control_timeout = Some(Duration::from_secs(2));
     assert_eq!(
         settings.validate_durable().unwrap_err().field,
-        "control_deadline"
+        "control_timeout"
     );
     let mut settings = TaskSettings::default();
     settings.storage_lease_duration = Duration::from_secs(3);

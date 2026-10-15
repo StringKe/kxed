@@ -11,7 +11,7 @@ use kxed_task::{
 use std::future::Future;
 use std::time::Duration;
 
-/// 串行会把一轮扇出拖成成员数乘以 `control_deadline`，无上限并发又会打满 ask 槽。
+/// 串行会把一轮扇出拖成成员数乘以 `control_timeout`，无上限并发又会打满 ask 槽。
 const ROUND_FANOUT: usize = 8;
 
 /// facade 私有归属判定：把 cron schedule id 喂给 Fabric 的 HRW，`kxed-task`

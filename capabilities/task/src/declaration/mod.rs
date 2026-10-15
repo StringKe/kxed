@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 pub type TaskRegister = fn(&TaskService) -> Result<(), TaskRegistrationError>;
 
 #[doc(hidden)]
-pub struct TaskDeclaration {
+pub struct TaskRegistration {
     pub key: u64,
     pub identity: &'static str,
     /// 名字由 `name = ".."` 显式写出；为 false 时取类型名，改类型名即改名字。
@@ -28,9 +28,9 @@ pub struct TaskDeclaration {
     pub storage_refusal: fn() -> Option<TaskRegistrationError>,
 }
 
-inventory::collect!(TaskDeclaration);
+inventory::collect!(TaskRegistration);
 
-impl TaskDeclaration {
+impl TaskRegistration {
     /// 主名字与全部别名，各带派生键。
     pub fn names(&self) -> impl Iterator<Item = (u64, &'static str)> + '_ {
         std::iter::once((self.key, self.identity))
@@ -39,14 +39,14 @@ impl TaskDeclaration {
 }
 
 pub struct Tasks {
-    ordered: Vec<&'static TaskDeclaration>,
-    by_key: HashMap<u64, &'static TaskDeclaration>,
-    by_name: HashMap<&'static str, &'static TaskDeclaration>,
+    ordered: Vec<&'static TaskRegistration>,
+    by_key: HashMap<u64, &'static TaskRegistration>,
+    by_name: HashMap<&'static str, &'static TaskRegistration>,
 }
 
 impl Tasks {
     pub fn build(
-        declarations: impl IntoIterator<Item = &'static TaskDeclaration>,
+        declarations: impl IntoIterator<Item = &'static TaskRegistration>,
     ) -> Result<Self, TaskRegistryError> {
         let mut ordered = Vec::new();
         let mut by_key = HashMap::new();
@@ -81,16 +81,16 @@ impl Tasks {
     }
 
     /// 按主键或别名键查找。
-    pub fn get(&self, key: u64) -> Option<&'static TaskDeclaration> {
+    pub fn get(&self, key: u64) -> Option<&'static TaskRegistration> {
         self.by_key.get(&key).copied()
     }
 
     /// 按名字或别名查找。
-    pub fn get_by_name(&self, name: &str) -> Option<&'static TaskDeclaration> {
+    pub fn get_by_name(&self, name: &str) -> Option<&'static TaskRegistration> {
         self.by_name.get(name).copied()
     }
 
-    pub fn iter(&self) -> impl Iterator<Item = &'static TaskDeclaration> + '_ {
+    pub fn iter(&self) -> impl Iterator<Item = &'static TaskRegistration> + '_ {
         self.ordered.iter().copied()
     }
 
@@ -185,7 +185,7 @@ fn valid_name(name: &str) -> bool {
         && !name.bytes().any(|byte| byte.is_ascii_whitespace())
 }
 
-fn validate(declaration: &TaskDeclaration) -> Result<(), TaskRegistryError> {
+fn validate(declaration: &TaskRegistration) -> Result<(), TaskRegistryError> {
     for (key, name) in declaration.names() {
         if key <= RESERVED_TASK_KEY_MAX {
             return Err(TaskRegistryError::ReservedKey { key, name });
@@ -211,7 +211,7 @@ const fn phase(mode: TaskMode) -> u8 {
 }
 
 static TASKS: LazyLock<Result<Tasks, TaskRegistryError>> =
-    LazyLock::new(|| Tasks::build(inventory::iter::<TaskDeclaration>));
+    LazyLock::new(|| Tasks::build(inventory::iter::<TaskRegistration>));
 
 pub fn validate_registry() -> Result<&'static Tasks, TaskRegistryError> {
     TASKS.as_ref().map_err(Clone::clone)

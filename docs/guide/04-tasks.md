@@ -202,7 +202,7 @@ idempotent 档会让 handler 对外部系统的副作用可能执行多次。用
 | 状态码 | 客户端该怎么做 |
 |---|---|
 | 503，带 `Retry-After` | 确定没有写入或执行，退避后重试 |
-| 504 `commit_unknown`，响应带 `task_id` | 提交可能已被接纳，按 `task_id` 查询，不要直接重提交 |
+| 504 `task_commit_unknown`，响应带 `task_id` | 提交可能已被接纳，按 `task_id` 查询，不要直接重提交 |
 | 4xx | 请求本身有问题或冲突，按 code 修正后再提交 |
 | 500 | 内部错误，响应体固定为 `internal error` |
 

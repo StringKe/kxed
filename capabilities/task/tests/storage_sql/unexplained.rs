@@ -68,9 +68,9 @@ const FOREIGN: &str = "kxed_task_unexplained_total{outcome=\"foreign_format\"}";
 async fn an_unreadable_record_is_settled_as_failed_and_a_foreign_format_is_left_alone() {
     let fixture = DatabaseFixture::new().await;
     let mut config = settings();
-    // 结算写入超过 control_deadline 时结局未知、不计 settled；共享库上并发轮次的写入可能超过 200ms。
+    // 结算写入超过 control_timeout 时结局未知、不计 settled；共享库上并发轮次的写入可能超过 200ms。
     config.storage_lease_duration = Duration::from_millis(1_500);
-    config.control_deadline = Some(Duration::from_millis(500));
+    config.control_timeout = Some(Duration::from_millis(500));
     let host = Host::with_settings(Arc::new(fixture.store.clone()), 1, config).await;
     let (newer_format, oldest_format) = (ENVELOPE_FORMAT + 1, ENVELOPE_FORMAT - 2);
     let newer = admit(&fixture, newer_format).await;
@@ -83,7 +83,7 @@ async fn an_unreadable_record_is_settled_as_failed_and_a_foreign_format_is_left_
         "the unreadable record must settle after the claim limit",
     )
     .await;
-    let handle = host.service.lookup::<Probe>(id).await.unwrap();
+    let handle = host.service.lookup_task::<Probe>(id).await.unwrap();
     assert_eq!(
         handle.outcome().await.unwrap().as_ref(),
         &TaskOutcome::Failed(TaskFailure::Unreadable)

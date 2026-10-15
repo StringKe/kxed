@@ -36,7 +36,7 @@ impl<T: TaskSpec> RemoteControl<T> {
         &self,
         op: TaskControlOp,
     ) -> Result<R, TaskControlUnreachable> {
-        let deadline = self.local.settings.control_deadline();
+        let deadline = self.local.settings.control_timeout();
         let Some(request) = encode_request::<T>(self.id, deadline) else {
             return Err(TaskControlUnreachable::NotDelivered);
         };
@@ -72,7 +72,7 @@ impl<T: TaskSpec> TaskControl<T> for RemoteControl<T> {
             if let Some(outcome) = self.settled.get() {
                 return Ok(outcome.clone());
             }
-            let floor = self.local.settings.control_deadline();
+            let floor = self.local.settings.control_timeout();
             loop {
                 let started = tokio::time::Instant::now();
                 let reply: TaskResultReply = self
@@ -90,7 +90,7 @@ impl<T: TaskSpec> TaskControl<T> for RemoteControl<T> {
                         return Err(ResultReadError::NotFound);
                     }
                     // owner 已经用完它那份预算；这里补足不足一个 deadline 的部分，
-                    // 轮询率因此恒 <= 1/control_deadline，不随对端行为漂移。
+                    // 轮询率因此恒 <= 1/control_timeout，不随对端行为漂移。
                     TaskResultReply::Pending => {
                         let elapsed = started.elapsed();
                         if elapsed < floor {
@@ -147,7 +147,7 @@ impl TaskService {
         &self,
         id: TaskId,
     ) -> Result<TaskHandle<T>, TaskLookupError> {
-        let deadline = self.inner.settings.control_deadline();
+        let deadline = self.inner.settings.control_timeout();
         let Some(request) = encode_request::<T>(id, deadline) else {
             return Err(TaskLookupError::OwnerUnavailable);
         };
@@ -192,7 +192,7 @@ impl TaskService {
 }
 
 /// 对端答了一段本进程读不懂的字节：不能据此断言记录不存在，只能算它没有给出
-/// 结论，让 `lookup` 报 owner 不可达。
+/// 结论，让 `lookup_task` 报 owner 不可达。
 fn decode_status(bytes: Bytes) -> Result<TaskStatusReply, TaskControlUnreachable> {
     crate::codec::decode_bounded(&bytes).map_err(|_| TaskControlUnreachable::Indeterminate)
 }

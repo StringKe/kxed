@@ -79,7 +79,7 @@ impl Drop for Held {
     }
 }
 
-/// 并发交还；每次 release 受 `control_deadline` 约束，整体同样有界。
+/// 并发交还；每次 release 受 `control_timeout` 约束，整体同样有界。
 async fn release_all(shared: &RuntimeShared, store: &dyn TaskStore, leases: Vec<TaskLease>) {
     join_all(
         leases

@@ -74,7 +74,7 @@ async fn attempt_timeout_becomes_the_remote_deadline() {
 async fn undeclared_timeout_falls_back_to_settings_default() {
     let captured = Arc::new(Mutex::new(None));
     let settings = TaskSettings::default();
-    assert_eq!(settings.remote_execute_deadline, Duration::from_secs(5));
+    assert_eq!(settings.remote_execute_timeout, Duration::from_secs(5));
     let service = TaskService::with_adapter(
         settings,
         Arc::new(CapturingAdapter {
@@ -158,12 +158,12 @@ async fn drain_waits_for_an_inbound_remote_handler() {
     service.as_ref().shutdown().await.unwrap();
 }
 
-/// 没有 context deadline 的入站请求由 `remote_execute_deadline` 兜底：
+/// 没有 context deadline 的入站请求由 `remote_execute_timeout` 兜底：
 /// 缺了它，coordinator 失联后 handler 会 detach 并长期占住三份额度。
 #[tokio::test]
 async fn an_inbound_request_without_a_context_deadline_is_bounded_by_settings() {
     let mut bounded = TaskSettings::default();
-    bounded.remote_execute_deadline = Duration::from_millis(100);
+    bounded.remote_execute_timeout = Duration::from_millis(100);
     let service = TaskService::new(bounded).unwrap();
     service.register_normal::<GateTask>().unwrap();
 
@@ -183,11 +183,11 @@ async fn an_inbound_request_without_a_context_deadline_is_bounded_by_settings() 
     service.shutdown().await.unwrap();
 }
 
-/// 带 attempt 期限的入站请求不再被 `remote_execute_deadline` 截断：handler 跑过默认兜底仍在 attempt 期限内完成。
+/// 带 attempt 期限的入站请求不再被 `remote_execute_timeout` 截断：handler 跑过默认兜底仍在 attempt 期限内完成。
 #[tokio::test]
 async fn an_inbound_attempt_deadline_replaces_the_settings_budget() {
     let mut bounded = TaskSettings::default();
-    bounded.remote_execute_deadline = Duration::from_millis(100);
+    bounded.remote_execute_timeout = Duration::from_millis(100);
     let service = Arc::new(TaskService::new(bounded).unwrap());
     service.register_normal::<GateTask>().unwrap();
     let attempt = unix_millis(SystemTime::now() + Duration::from_secs(5));

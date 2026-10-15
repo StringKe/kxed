@@ -24,7 +24,7 @@ pub type ErasedHandle = for<'a> fn(
 
 /// `#[kxed::handles]` 为每个 `impl Handles<M> for R` 提交一条。
 #[doc(hidden)]
-pub struct MessageHandlerReg {
+pub struct MessageHandlerRegistration {
     pub resident: fn() -> TypeId,
     pub resident_name: &'static str,
     pub key: u64,
@@ -35,19 +35,20 @@ pub struct MessageHandlerReg {
     pub handle: ErasedHandle,
 }
 
-inventory::collect!(MessageHandlerReg);
+inventory::collect!(MessageHandlerRegistration);
 
 /// 每次调用都要查一次：有序表上二分只比较定长键，比按 SipHash 散列 `(TypeId, u64)` 便宜。
-static HANDLERS: LazyLock<Vec<((TypeId, u64), &'static MessageHandlerReg)>> = LazyLock::new(|| {
-    let mut handlers: Vec<_> = inventory::iter::<MessageHandlerReg>
-        .into_iter()
-        .map(|reg| (((reg.resident)(), reg.key), reg))
-        .collect();
-    handlers.sort_unstable_by_key(|(key, _)| *key);
-    handlers
-});
+static HANDLERS: LazyLock<Vec<((TypeId, u64), &'static MessageHandlerRegistration)>> =
+    LazyLock::new(|| {
+        let mut handlers: Vec<_> = inventory::iter::<MessageHandlerRegistration>
+            .into_iter()
+            .map(|reg| (((reg.resident)(), reg.key), reg))
+            .collect();
+        handlers.sort_unstable_by_key(|(key, _)| *key);
+        handlers
+    });
 
-fn handler<R: Resident>(key: u64) -> Option<&'static MessageHandlerReg> {
+fn handler<R: Resident>(key: u64) -> Option<&'static MessageHandlerRegistration> {
     let wanted = (TypeId::of::<R>(), key);
     HANDLERS
         .binary_search_by_key(&wanted, |(key, _)| *key)
@@ -57,8 +58,8 @@ fn handler<R: Resident>(key: u64) -> Option<&'static MessageHandlerReg> {
 
 /// 同一 Resident 的两种消息派生出同一个键（同名类型）时启动失败，而不是让后登记的那个静默覆盖。
 pub fn validate_handlers() -> Result<(), ResidentRegistrationError> {
-    let mut seen: HashMap<(TypeId, u64), &'static MessageHandlerReg> = HashMap::new();
-    for reg in inventory::iter::<MessageHandlerReg> {
+    let mut seen: HashMap<(TypeId, u64), &'static MessageHandlerRegistration> = HashMap::new();
+    for reg in inventory::iter::<MessageHandlerRegistration> {
         if let Some(first) = seen.insert(((reg.resident)(), reg.key), reg) {
             return Err(ResidentRegistrationError::DuplicateMessage {
                 name: reg.resident_name,
@@ -140,7 +141,7 @@ where
 
 /// Resident 的形状指纹，只用于诊断：基础指纹按消息键升序拼上每种消息的指纹，增删消息或改 reply 都会改变它。
 pub fn resident_wire_shape(name: &str, base: u64) -> u64 {
-    let mut messages: Vec<(u64, u64)> = inventory::iter::<MessageHandlerReg>
+    let mut messages: Vec<(u64, u64)> = inventory::iter::<MessageHandlerRegistration>
         .into_iter()
         .filter(|reg| reg.resident_name == name)
         .map(|reg| (reg.key, reg.shape))

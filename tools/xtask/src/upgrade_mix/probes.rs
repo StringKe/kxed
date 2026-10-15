@@ -14,7 +14,7 @@ const ROOMS: [&str; 3] = ["upgrade-mix-a", "upgrade-mix-b", "upgrade-mix-c"];
 const MISMATCH: &str = "kxed_fabric_hello_version_mismatch_total";
 const CRON_TICKS: &str = "full_backend_cron_ticks_total";
 
-/// 已接纳的 TaskId 与收到 504 `commit_unknown` 的提交；后者恢复后按原键重提再对账。
+/// 已接纳的 TaskId 与收到 504 `task_commit_unknown` 的提交；后者恢复后按原键重提再对账。
 #[derive(Default)]
 pub struct Batch {
     pub accepted: Vec<String>,

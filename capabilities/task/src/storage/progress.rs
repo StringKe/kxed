@@ -22,7 +22,7 @@ impl BatchProgress {
     }
 
     /// 已 seal 且全部 child 已结束；之后 root 进入 reduce 或直接结算，`.then` 与 `.catch` 随 root 结算接纳。
-    pub const fn finished(&self) -> bool {
+    pub const fn is_finished(&self) -> bool {
         self.sealed && self.pending() == 0
     }
 
@@ -50,12 +50,12 @@ mod tests {
             cancelled: 0,
         };
         assert_eq!((progress.pending(), progress.percent()), (1, 75));
-        assert!(!progress.finished());
+        assert!(!progress.is_finished());
         let done = BatchProgress {
             cancelled: 1,
             ..progress
         };
-        assert!(done.finished() && done.percent() == 100);
+        assert!(done.is_finished() && done.percent() == 100);
         assert_eq!(BatchProgress::default().percent(), 0);
     }
 }

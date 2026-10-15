@@ -14,11 +14,11 @@ fn probe() -> Probe {
     }
 }
 
-/// 领取次数用例要求单次存储往返留在 control_deadline 内；负载下真实库往返超过 400ms 时按合同交还重领，计数会多一次。
+/// 领取次数用例要求单次存储往返留在 control_timeout 内；负载下真实库往返超过 400ms 时按合同交还重领，计数会多一次。
 fn loaded_settings() -> TaskSettings {
     let mut settings = settings();
     settings.storage_lease_duration = Duration::from_millis(4500);
-    settings.control_deadline = Some(Duration::from_millis(1500));
+    settings.control_timeout = Some(Duration::from_millis(1500));
     settings
 }
 

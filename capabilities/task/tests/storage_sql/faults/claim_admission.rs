@@ -86,14 +86,14 @@ async fn a_claim_closed_by_the_drain_while_awaiting_admission_is_not_a_rejection
     let fixture = DatabaseFixture::new().await;
     let store = FaultStore::new(fixture.store.clone());
     let mut config = settings();
-    config.running_concurrency = 1;
-    config.graph_per_root_in_flight = 1;
+    config.concurrency = 1;
+    config.map_per_root_in_flight = 1;
     config.ready_items = 1;
     // 结果保留区留出余量：满了会立即拒绝，等待只发生在 ready 队列上。
     config.result_items = 2;
-    config.admission_deadline = Duration::from_secs(5);
+    config.admission_timeout = Duration::from_secs(5);
     config.storage_lease_duration = Duration::from_secs(30);
-    config.remote_execute_deadline = Duration::from_secs(30);
+    config.remote_execute_timeout = Duration::from_secs(30);
     let mut harness = PluginHarness::new()
         .state(ProbeState::new(1))
         .plugin(TaskPlugin::new(config).with_storage(store.clone()))
@@ -142,14 +142,14 @@ async fn rejected_claims_back_off(keep_submitting: bool) {
     let store = FaultStore::new(fixture.store.clone());
     let hints = Arc::new(SettledHints::default());
     let mut config = settings();
-    config.running_concurrency = 1;
+    config.concurrency = 1;
     config.ready_items = 1;
     config.result_items = 2;
-    config.graph_per_root_in_flight = 1;
-    config.admission_deadline = Duration::from_millis(100);
+    config.map_per_root_in_flight = 1;
+    config.admission_timeout = Duration::from_millis(100);
     config.storage_lease_duration = Duration::from_secs(30);
     config.storage_poll_interval = Some(Duration::from_millis(500));
-    config.remote_execute_deadline = Duration::from_secs(30);
+    config.remote_execute_timeout = Duration::from_secs(30);
     let plugin = TaskPlugin::new(config)
         .with_storage(store.clone())
         .with_control_adapter(hints.clone());

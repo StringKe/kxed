@@ -14,10 +14,10 @@ use support::{gate, settle, EchoTask, GateTask};
 
 fn settings(concurrency: usize, ready_bytes: usize) -> TaskSettings {
     let mut settings = TaskSettings::default();
-    settings.running_concurrency = concurrency;
-    settings.graph_per_root_in_flight = concurrency.min(settings.graph_per_root_in_flight);
+    settings.concurrency = concurrency;
+    settings.map_per_root_in_flight = concurrency.min(settings.map_per_root_in_flight);
     settings.ready_bytes = ready_bytes;
-    settings.admission_deadline = Duration::from_millis(100);
+    settings.admission_timeout = Duration::from_millis(100);
     settings
 }
 
@@ -86,7 +86,7 @@ async fn a_remote_execution_occupies_a_running_slot() {
 
     assert!(
         matches!(second, RemoteExecuteReply::Rejected(RemoteRejection::Busy)),
-        "running_concurrency 用尽时远端必须拒绝而不是无界并发执行，实际 {second:?}"
+        "concurrency 用尽时远端必须拒绝而不是无界并发执行，实际 {second:?}"
     );
     gate(9_100).open();
     let first = running.await.unwrap();
@@ -106,11 +106,11 @@ async fn a_remote_execution_occupies_a_running_slot() {
         .any(|line| line == "kxed_task_running 0"));
 }
 
-/// 额度用尽时立即拒绝而不是等到 admission_deadline，否则同一 session 的其他 kind 会被这次 ask 占着排队。
+/// 额度用尽时立即拒绝而不是等到 admission_timeout，否则同一 session 的其他 kind 会被这次 ask 占着排队。
 #[tokio::test]
 async fn a_remote_execution_without_capacity_is_rejected_immediately() {
     let mut config = settings(1, 64 * 1024);
-    config.admission_deadline = UNTESTED_LEASE;
+    config.admission_timeout = UNTESTED_LEASE;
     let service = Arc::new(
         TaskService::with_adapter_and_placement(
             config,

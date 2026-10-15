@@ -19,7 +19,7 @@ pub fn settings() -> TaskSettings {
     let mut settings = TaskSettings::default();
     settings.storage_lease_duration = Duration::from_millis(1_500);
     settings.storage_poll_interval = Some(Duration::from_millis(20));
-    settings.control_deadline = Some(Duration::from_millis(400));
+    settings.control_timeout = Some(Duration::from_millis(400));
     settings
 }
 

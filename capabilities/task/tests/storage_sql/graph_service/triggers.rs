@@ -29,7 +29,7 @@ async fn delayed_graph_and_cron_graph_use_the_same_durable_execution_path() {
     ));
     let schedule = second
         .service
-        .lookup_schedule::<Fold>(schedule.id())
+        .lookup_cron::<Fold>(schedule.id())
         .await
         .unwrap();
     let occurrences = wait_occurrences(&schedule, 1).await;

@@ -37,30 +37,30 @@ fn graph_settings_and_result_ttl_relationships_fail_closed() {
     limits.result_ttl = Duration::from_secs(24 * 60 * 60 + 1);
     assert_eq!(limits.validate().unwrap_err().field, "result_ttl");
     let mut limits = TaskSettings::default();
-    limits.graph_reorder_window = limits.graph_per_root_in_flight - 1;
+    limits.map_reorder_window = limits.map_per_root_in_flight - 1;
     assert_eq!(
         violation(&limits),
         (
-            "graph_reorder_window",
-            TaskSettingRule::NotBelow("graph_per_root_in_flight")
+            "map_reorder_window",
+            TaskSettingRule::NotBelow("map_per_root_in_flight")
         )
     );
     let mut limits = TaskSettings::default();
-    limits.graph_per_root_children = limits.graph_child_items + 1;
+    limits.map_per_root_children = limits.map_child_items + 1;
     assert_eq!(
         violation(&limits),
         (
-            "graph_per_root_children",
-            TaskSettingRule::NotAbove("graph_child_items")
+            "map_per_root_children",
+            TaskSettingRule::NotAbove("map_child_items")
         )
     );
     let mut limits = TaskSettings::default();
-    limits.running_concurrency = limits.graph_per_root_in_flight - 1;
+    limits.concurrency = limits.map_per_root_in_flight - 1;
     assert_eq!(
         violation(&limits),
         (
-            "graph_per_root_in_flight",
-            TaskSettingRule::NotAbove("running_concurrency")
+            "map_per_root_in_flight",
+            TaskSettingRule::NotAbove("concurrency")
         )
     );
 }

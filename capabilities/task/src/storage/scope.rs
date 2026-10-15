@@ -41,12 +41,12 @@ impl TaskStoreScope {
     }
 
     /// 本进程是否与其他进程组成集群；运行期被远端成员加入后随之变为 true。
-    pub fn clustered(&self) -> bool {
+    pub fn is_clustered(&self) -> bool {
         self.topology.is_clustered()
     }
 
     /// 是否由 `fabric.allow_process_local` 列出 `task_storage` 显式承认按进程分裂。
-    pub fn acknowledged(&self) -> bool {
+    pub fn is_acknowledged(&self) -> bool {
         self.topology
             .acknowledges_process_local(ProcessLocalSurface::TaskStorage)
     }

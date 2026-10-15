@@ -57,7 +57,7 @@ impl Resident for Counter {
 // watch loop）；不经宏，本文件的本地调用全部走 `service.of::<Counter>`
 // 泛型分发，`erased` 字段只在有远端入站帧时才被 `service/inbound.rs` 用到。
 inventory::submit! {
-    kxed_resident::ResidentDecl {
+    kxed_resident::ResidentRegistration {
         key: Counter::KEY,
         name: Counter::NAME,
         type_path: concat!(module_path!(), "::Counter"),
@@ -70,11 +70,11 @@ inventory::submit! {
 
 fn fast_placement_settings() -> ResidentSettings {
     ResidentSettings {
-        placement_lease_tick: Duration::from_millis(50),
-        placement_lease_ttl: Duration::from_millis(200),
+        placement_lease_renew_interval: Duration::from_millis(50),
+        placement_lease_duration: Duration::from_millis(200),
         // 关掉框架重试：这些用例数的是准入判定本身，不是判定乘以重试次数。
         call_retry: ResidentCallRetry {
-            attempts: 1,
+            max_attempts: 1,
             ..ResidentCallRetry::default()
         },
         ..ResidentSettings::default()

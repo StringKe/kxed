@@ -272,7 +272,7 @@ capabilities/task/src/
   commands/                `task list/show/cancel`、`task dead list/retry/purge`、`task queue pause/resume/list` 与 `cron list/run` 运维命令
   context/                 TaskCtx、MapCtx、ReduceCtx、投递键与 CancellationToken
   cron/                    Cron schedule/occurrence 身份派生、control 与 error
-  declaration/             Tasks、TaskDeclaration、registry 收集与校验
+  declaration/             Tasks、TaskRegistration、registry 收集与校验
   durable/                 持久执行领取、租约保护、重试检查点、存储时钟、Cron 补跑与结果确认
   entry/                   task entry lifecycle、outcome 与 result 记账
   error/                   公开错误、`CallFailure::class()` 分类与到 AppErr 的 HTTP 映射
@@ -300,10 +300,10 @@ capabilities/task/src/
   submit/                  `ctx.submit(task)` 返回的 Submit builder：时间、键、重试、期限与事务内提交
   task_plugin/             TaskPlugin lifecycle adapter 与停机预算
   trigger/                 InstanceTrigger、CronSchedule 与 5 field crontab 换算
-  app_ext.rs               AppCtxTasks：从任何上下文提交 Task、回查 handle 与 Cron
   capacity.rs              admission 容量上限
   codec.rs                 业务载荷的 CBOR encode/decode，拒绝剩余字节
   contract.rs              NormalTask、MapTask、MapReduceTask 与 TaskSpec
+  ctx.rs                   AppCtxTasks：从任何上下文提交 Task、回查 handle 与 Cron
   handle.rs                TaskHandle（`output`、`outcome`）与 TaskResult
   mode.rs                  TaskMode
   outcome.rs               TaskOutcome、CancelOutcome 与 MapReport

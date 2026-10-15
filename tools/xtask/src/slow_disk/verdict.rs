@@ -8,7 +8,7 @@ use std::time::Duration;
 pub enum Frozen {
     /// 503：确定没有写入，解冻后同键换内容重提必须被接纳。
     Rejected,
-    /// 504 `commit_unknown`：解冻后同键原样重提对账。
+    /// 504 `task_commit_unknown`：解冻后同键原样重提对账。
     Unconfirmed(String),
 }
 
@@ -71,7 +71,7 @@ mod tests {
             frozen_submit(Some(503), fast, &json!("busy"), BOUND).unwrap(),
             Frozen::Rejected
         );
-        let unknown = json!({"error": "commit_unknown", "task_id": "c"});
+        let unknown = json!({"error": "task_commit_unknown", "task_id": "c"});
         assert_eq!(
             frozen_submit(Some(504), fast, &unknown, BOUND).unwrap(),
             Frozen::Unconfirmed("c".into())

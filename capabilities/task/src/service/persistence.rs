@@ -80,7 +80,7 @@ impl TaskService {
                 self.inner.runtime.idle.clone(),
             )
         };
-        let deadline = crate::runtime::deadline_after(self.inner.settings.admission_deadline);
+        let deadline = crate::runtime::deadline_after(self.inner.settings.admission_timeout);
         let outcome = durable.store.admit_within(admission, deadline).await;
         drop(inflight);
         let id = outcome.map_err(|failure| {
@@ -162,7 +162,7 @@ impl TaskService {
         token: crate::CancellationToken,
     ) -> Result<TaskHandle<T>, TaskSubmitError> {
         let id = admission.id;
-        let deadline = crate::runtime::deadline_after(self.inner.settings.admission_deadline);
+        let deadline = crate::runtime::deadline_after(self.inner.settings.admission_timeout);
         let reservation = durable
             .linked
             .reserve(admission.input.len(), &token, deadline)
@@ -204,7 +204,7 @@ impl TaskService {
         durable: &DurableRuntime,
         id: TaskId,
     ) -> Result<TaskHandle<T>, TaskLookupError> {
-        inspect::<T>(&*durable.store, id, self.inner.settings.control_deadline()).await?;
+        inspect::<T>(&*durable.store, id, self.inner.settings.control_timeout()).await?;
         Ok(self.stored_handle(id))
     }
 
@@ -225,7 +225,7 @@ pub(crate) async fn check_health(
     settings: &TaskSettings,
     store: &Arc<dyn TaskStore>,
 ) -> Result<(), TaskServiceError> {
-    tokio::time::timeout(settings.storage_startup_deadline, store.health())
+    tokio::time::timeout(settings.storage_startup_timeout, store.health())
         .await
         .map_err(|_| TaskServiceError::Storage(TaskStoreError::Unavailable))?
         .map_err(TaskServiceError::Storage)

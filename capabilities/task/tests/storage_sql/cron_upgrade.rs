@@ -106,7 +106,7 @@ async fn string_compared_format_three_and_four_records_keep_firing_and_accept_bo
         .await;
         let handle = running
             .service
-            .lookup_schedule::<Probe>(planted.admission.id)
+            .lookup_cron::<Probe>(planted.admission.id)
             .await
             .unwrap();
         wait_occurrences(&handle, 1).await;
@@ -139,7 +139,7 @@ async fn a_five_field_call_migrates_its_pre_conversion_record_in_place() {
     let legacy = plant_pre_conversion(&fixture, &host, "0 0 9 * * 1-5 *").await;
     let old = host
         .service
-        .lookup_schedule::<Probe>(legacy.admission.id)
+        .lookup_cron::<Probe>(legacy.admission.id)
         .await
         .unwrap();
     let upgraded = schedule(&host, "0 9 * * 1-5").await.unwrap();
@@ -264,7 +264,7 @@ async fn uninterpretable_schedules_filling_a_scan_page_do_not_starve_healthy_one
     let running = Host::with_settings(Arc::new(fixture.store.clone()), 2, scanning).await;
     let handle = running
         .service
-        .lookup_schedule::<Probe>(healthy.id())
+        .lookup_cron::<Probe>(healthy.id())
         .await
         .unwrap();
     wait_occurrences(&handle, 1).await;
@@ -291,7 +291,7 @@ async fn a_seven_field_call_claims_its_pre_conversion_record() {
     let legacy = plant_pre_conversion(&fixture, &host, "0 0 9 * * 1-5 *").await;
     let old = host
         .service
-        .lookup_schedule::<Probe>(legacy.admission.id)
+        .lookup_cron::<Probe>(legacy.admission.id)
         .await
         .unwrap();
     let claimed = schedule(&host, "0 0 9 * * 1-5 *").await.unwrap();

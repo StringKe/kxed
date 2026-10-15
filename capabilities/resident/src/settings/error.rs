@@ -18,7 +18,7 @@ impl ResidentSettingsError {
 }
 
 /// 被违反的约束。引用其他字段时给出的是 `ResidentSettings` 字段名；`claim_span` 指由
-/// `placement_lease_tick`、`placement_lease_ttl` 与 `placement_claim_grace` 推出的接管跨度。
+/// `placement_lease_renew_interval`、`placement_lease_duration` 与 `placement_claim_grace` 推出的接管跨度。
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ResidentSettingRule {

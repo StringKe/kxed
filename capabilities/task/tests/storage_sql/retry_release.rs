@@ -11,10 +11,10 @@ const BACKOFF: Duration = Duration::from_millis(1500);
 async fn a_long_retry_backoff_releases_its_claim_slot_and_resumes_at_the_next_attempt() {
     let fixture = DatabaseFixture::new().await;
     let mut config = settings();
-    config.running_concurrency = 2;
+    config.concurrency = 2;
     config.ready_items = 2;
     config.result_items = 2;
-    config.graph_per_root_in_flight = 2;
+    config.map_per_root_in_flight = 2;
     config.storage_lease_duration = Duration::from_secs(30);
     let host = Host::with_settings(Arc::new(fixture.store.clone()), 1, config).await;
     for key in ["long-retry-a", "long-retry-b"] {

@@ -155,7 +155,7 @@ impl Job {
             token,
             envelope.clone(),
             claimed_at + shared.settings.storage_lease_duration,
-            shared.settings.control_deadline(),
+            shared.settings.control_timeout(),
             shared.settings.storage_retry_backoff(),
             shared.metrics.clone(),
             shared.lease_stop.child_token(),
@@ -179,7 +179,7 @@ impl Job {
                 persisted(TaskStatus::Lost, target.dead_letter, &shared.settings);
             let finish = store.finish(token, status, wire, retention);
             lease.revoke();
-            let result = tokio::time::timeout(shared.settings.control_deadline(), finish).await;
+            let result = tokio::time::timeout(shared.settings.control_timeout(), finish).await;
             return match result {
                 Ok(Ok(true)) => {
                     let mode = envelope.mode;
@@ -248,7 +248,7 @@ impl Job {
             actor,
             trace,
         };
-        let limit = deadline_after(shared.settings.admission_deadline).min(lease.valid_until());
+        let limit = deadline_after(shared.settings.admission_timeout).min(lease.valid_until());
         let admitted = match admit_encoded_root(&shared, root, limit).await {
             Ok(admitted) => admitted,
             Err(error) => {

@@ -9,10 +9,10 @@ use std::time::{Duration, Instant};
 
 fn bounded(bytes: usize) -> kxed_task::TaskSettings {
     let mut settings = single_slot();
-    settings.graph_total_bytes = bytes;
-    settings.graph_per_root_bytes = bytes;
-    settings.graph_child_payload_bytes = bytes;
-    settings.graph_child_result_bytes = bytes;
+    settings.map_total_bytes = bytes;
+    settings.map_per_root_bytes = bytes;
+    settings.map_child_payload_bytes = bytes;
+    settings.map_child_result_bytes = bytes;
     settings
 }
 
@@ -107,7 +107,7 @@ async fn a_process_without_scheduling_admits_graphs_for_another_process_to_coord
 
 async fn paused_graph(fixture: &DatabaseFixture, children: usize) -> kxed_task::TaskId {
     let mut settings = single_slot();
-    settings.graph_per_root_children = children;
+    settings.map_per_root_children = children;
     let opener = Host::new(Arc::new(fixture.store.clone()), 1, settings).await;
     let mut task = Fold::new(3);
     task.pause = Pause::Sealed;
@@ -122,7 +122,7 @@ async fn a_graph_opened_with_a_larger_per_root_limit_is_coordinated_by_a_smaller
     let fixture = DatabaseFixture::new().await;
     let id = paused_graph(&fixture, 64).await;
     let smaller = Host::new(Arc::new(fixture.reconnect().await), 2, single_slot()).await;
-    let handle = smaller.service.lookup::<Fold>(id).await.unwrap();
+    let handle = smaller.service.lookup_task::<Fold>(id).await.unwrap();
     assert!(matches!(
         result(&handle).await.as_ref(),
         TaskOutcome::Succeeded(_)
@@ -240,9 +240,9 @@ async fn a_graph_beyond_the_local_memory_budget_is_released_without_stopping_the
     assert_eq!(small.stages.reducers.load(Ordering::Acquire), 0);
     small.service.shutdown().await.unwrap();
     let mut large = single_slot();
-    large.graph_per_root_children = 4096;
+    large.map_per_root_children = 4096;
     let executor = Host::new(Arc::new(fixture.reconnect().await), 3, large).await;
-    let handle = executor.service.lookup::<Fold>(id).await.unwrap();
+    let handle = executor.service.lookup_task::<Fold>(id).await.unwrap();
     assert!(matches!(
         result(&handle).await.as_ref(),
         TaskOutcome::Succeeded(_)

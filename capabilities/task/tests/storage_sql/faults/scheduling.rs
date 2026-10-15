@@ -30,16 +30,13 @@ async fn partial_claims_fill_idle_execution_slots_before_the_next_storage_poll()
     let store = FaultStore::new(fixture.reconnect().await);
     store.claim_limit.store(1, Ordering::Release);
     let mut config = settings();
-    config.running_concurrency = 4;
-    config.graph_per_root_in_flight = 4;
+    config.concurrency = 4;
+    config.map_per_root_in_flight = 4;
     config.scheduling_enabled = false;
     // 第一批要等到期后的那次 poll；补满其余 3 个空槽是 3 次立即再领，每次在控制期限内完成，慢路径要等 20s poll。
     config.storage_lease_duration = Duration::from_secs(60);
     config.storage_poll_interval = Some(Duration::from_secs(20));
-    let refilled = geometric_midpoint(
-        config.control_deadline() * 3,
-        config.storage_poll_interval(),
-    );
+    let refilled = geometric_midpoint(config.control_timeout() * 3, config.storage_poll_interval());
     let executor = Host::with_settings(store, 2, config).await;
     tokio::time::timeout(EVENT_LIMIT, async {
         while executor.state.attempts.lock().unwrap().is_empty() {
@@ -76,10 +73,10 @@ async fn a_claim_committed_after_its_deadline_releases_the_leases_it_took() {
     let mut config = settings();
     config.storage_lease_duration = Duration::from_secs(30);
     store.delay_claim_reply_millis.store(
-        config.control_deadline().as_millis() as u64 * 2,
+        config.control_timeout().as_millis() as u64 * 2,
         Ordering::Release,
     );
-    let released = geometric_midpoint(config.control_deadline() * 2, config.storage_lease_duration);
+    let released = geometric_midpoint(config.control_timeout() * 2, config.storage_lease_duration);
     let host = Host::with_settings(store.clone(), 1, config).await;
     let task = host
         .service
@@ -107,7 +104,7 @@ async fn a_lane_waits_for_its_timed_out_claim_before_claiming_again() {
     let fixture = DatabaseFixture::new().await;
     let store = FaultStore::new(fixture.store.clone());
     let config = settings();
-    let deadline = config.control_deadline();
+    let deadline = config.control_timeout();
     store
         .slow_claim_millis
         .store(deadline.as_millis() as u64 * 3, Ordering::Release);
@@ -174,7 +171,7 @@ async fn a_hung_claim_does_not_outlast_a_drain_window_shorter_than_the_lease() {
     let store = FaultStore::new(fixture.store.clone());
     let mut config = settings();
     config.storage_lease_duration = Duration::from_secs(30);
-    let window = config.control_deadline() * 5;
+    let window = config.control_timeout() * 5;
     store.slow_claim_millis.store(3_600_000, Ordering::Release);
     let host = Host::with_settings(store.clone(), 1, config).await;
     until(|| store.claims_in_flight.load(Ordering::Acquire) > 0).await;
@@ -196,8 +193,8 @@ async fn a_transient_claim_failure_retries_before_the_next_idle_poll() {
     let fixture = DatabaseFixture::new().await;
     let store = FaultStore::new(fixture.store.clone());
     let mut config = settings();
-    config.running_concurrency = 1;
-    config.graph_per_root_in_flight = 1;
+    config.concurrency = 1;
+    config.map_per_root_in_flight = 1;
     let host = Host::with_settings(store.clone(), 7, wake_driven(config)).await;
     let blocked = host
         .service
@@ -241,8 +238,8 @@ async fn pending_result_waiters_do_not_steal_admission_wakes_or_read_unrelated_c
     let fixture = DatabaseFixture::new().await;
     let store = FaultStore::new(fixture.store.clone());
     let mut config = settings();
-    config.running_concurrency = 2;
-    config.graph_per_root_in_flight = 2;
+    config.concurrency = 2;
+    config.map_per_root_in_flight = 2;
     let host = Host::with_settings(store.clone(), 7, wake_driven(config)).await;
     let blocked = host
         .service

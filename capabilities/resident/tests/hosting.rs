@@ -40,7 +40,7 @@ impl Resident for Room {
 // 有声明才会走 `ResidentPlugin::start` 的完整放置路径；空 inventory 时
 // plugin 直接返回，交叉校验根本不会执行。
 inventory::submit! {
-    kxed_resident::ResidentDecl {
+    kxed_resident::ResidentRegistration {
         key: Room::KEY,
         name: Room::NAME,
         type_path: concat!(module_path!(), "::Room"),
@@ -53,8 +53,8 @@ inventory::submit! {
 
 fn fast_placement_settings() -> ResidentSettings {
     ResidentSettings {
-        placement_lease_tick: Duration::from_millis(50),
-        placement_lease_ttl: Duration::from_millis(200),
+        placement_lease_renew_interval: Duration::from_millis(50),
+        placement_lease_duration: Duration::from_millis(200),
         ..ResidentSettings::default()
     }
 }

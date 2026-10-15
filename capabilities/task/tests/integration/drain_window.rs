@@ -5,12 +5,12 @@ use std::sync::Arc;
 use std::time::Duration;
 use support::{gate, settle, FlakyTask, GateTask};
 
-/// `control_deadline` 故意收得很紧：它只该约束无参 `drain` / `shutdown`，
+/// `control_timeout` 故意收得很紧：它只该约束无参 `drain` / `shutdown`，
 /// 不该二次截断 lifecycle 传进来的退出窗口。
 fn settings() -> TaskSettings {
     let mut settings = TaskSettings::default();
-    settings.control_deadline = Some(Duration::from_millis(50));
-    settings.admission_deadline = Duration::from_millis(200);
+    settings.control_timeout = Some(Duration::from_millis(50));
+    settings.admission_timeout = Duration::from_millis(200);
     settings
 }
 
@@ -22,7 +22,7 @@ fn gate_task(id: u64) -> GateTask {
     }
 }
 
-/// drain 的预算是 lifecycle 给的绝对窗口。用 `control_deadline` 截断它，
+/// drain 的预算是 lifecycle 给的绝对窗口。用 `control_timeout` 截断它，
 /// 会让滚动重启在窗口还剩十几秒时就把在跑的 Task 判成超时。
 #[tokio::test]
 async fn drain_uses_the_lifecycle_window_not_the_control_timeout() {

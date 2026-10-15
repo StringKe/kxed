@@ -240,7 +240,7 @@ impl ResidentCtx {
     }
 
     /// 是否已经请求停用。
-    pub fn stopping(&self) -> bool {
+    pub fn is_stopping(&self) -> bool {
         self.exit.stop.load(Ordering::Acquire)
     }
 
@@ -289,9 +289,9 @@ mod tests {
         assert_eq!(active.id().as_str(), "room-1");
         assert_eq!(active.name(), "chat.room");
         assert_eq!(active.fence(), 7);
-        assert!(!active.stopping());
+        assert!(!active.is_stopping());
         detached.stop();
-        assert!(active.stopping());
+        assert!(active.is_stopping());
         active.exit_requested().notified().await;
         assert!(!active.superseded());
         assert_eq!(metrics.snapshot(0, 0, 0, 0).superseded_total, 0);

@@ -34,13 +34,13 @@ mod tests {
         rule: ResidentSettingRule::HandshakeSkipCoverage,
     });
 
-    /// 默认 `lease_tick` 下不握手下界是 4.5s；`lease_ttl + claim_grace = 5s` 打开跳过握手，接管跨度取离开保持期 7.5s。
+    /// 默认 `lease_renew_interval` 下不握手下界是 4.5s；`lease_duration + claim_grace = 5s` 打开跳过握手，接管跨度取离开保持期 7.5s。
     /// 256 个实例的 sweep 至多两次采样、每次 30ms，前任停下来还要 60ms 加两段超时。
     #[test]
     fn skipping_the_handshake_requires_the_claim_span_to_outlast_the_predecessor_stop() {
         let skipping = |call_timeout: Duration| ResidentSettings {
             capacity_instances: 256,
-            placement_lease_ttl: Duration::from_secs(3),
+            placement_lease_duration: Duration::from_secs(3),
             placement_claim_grace: Duration::from_secs(2),
             call_timeout,
             deactivate_timeout: Duration::from_secs(2),
@@ -68,7 +68,7 @@ mod tests {
     fn skipping_the_handshake_rejects_a_capacity_whose_sweep_outlasts_the_claim_span() {
         let skipping = |capacity_instances: usize| ResidentSettings {
             capacity_instances,
-            placement_lease_ttl: Duration::from_secs(3),
+            placement_lease_duration: Duration::from_secs(3),
             placement_claim_grace: Duration::from_secs(2),
             call_timeout: Duration::from_secs(3),
             deactivate_timeout: Duration::from_secs(2),

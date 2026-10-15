@@ -1,4 +1,4 @@
-//! `ResidentDecl` 类型擦除声明、启动期校验，与「按 64 位键找到具体
+//! `ResidentRegistration` 类型擦除声明、启动期校验，与「按 64 位键找到具体
 //! `Resident` 类型」的擦除入口（docs/RESIDENT.md 第 2 节）。
 
 use crate::service::inbound::ErasedResident;
@@ -21,7 +21,7 @@ pub const MAX_RESIDENT_MESSAGE_BYTES: usize = MAX_PAYLOAD - WIRE_HEADER_RESERVE;
 /// `#[doc(hidden)]`，业务不直接构造，只经宏展开写入。`erased` 让接收侧在
 /// 不知道具体 `Self` 类型的情况下解码、投递、编码回复。
 #[doc(hidden)]
-pub struct ResidentDecl {
+pub struct ResidentRegistration {
     pub key: u64,
     pub name: &'static str,
     /// 声明处的 `module_path!()::TypeName`；只用于把重名的启动期错误定位到具体那两处代码。
@@ -32,9 +32,9 @@ pub struct ResidentDecl {
     pub erased: fn() -> Arc<dyn ErasedResident>,
 }
 
-inventory::collect!(ResidentDecl);
+inventory::collect!(ResidentRegistration);
 
-impl ResidentDecl {
+impl ResidentRegistration {
     fn declared(&self) -> DeclaredResident {
         DeclaredResident {
             type_path: self.type_path,
@@ -52,9 +52,9 @@ pub(crate) struct RegisteredResident {
 type Registry = HashMap<u64, RegisteredResident>;
 
 static REGISTRY: LazyLock<Result<Registry, ResidentRegistrationError>> = LazyLock::new(|| {
-    validate(inventory::iter::<ResidentDecl>)?;
+    validate(inventory::iter::<ResidentRegistration>)?;
     crate::message::validate_handlers()?;
-    Ok(inventory::iter::<ResidentDecl>
+    Ok(inventory::iter::<ResidentRegistration>
         .into_iter()
         .map(|decl| {
             (
@@ -83,7 +83,7 @@ pub(crate) fn lookup(key: u64) -> Option<&'static RegisteredResident> {
 }
 
 fn validate(
-    declarations: impl IntoIterator<Item = &'static ResidentDecl>,
+    declarations: impl IntoIterator<Item = &'static ResidentRegistration>,
 ) -> Result<(), ResidentRegistrationError> {
     let mut by_key: HashMap<u64, DeclaredResident> = HashMap::new();
     let mut by_name: HashMap<&'static str, DeclaredResident> = HashMap::new();
@@ -108,7 +108,7 @@ fn validate(
     Ok(())
 }
 
-fn validate_one(decl: &ResidentDecl) -> Result<(), ResidentRegistrationError> {
+fn validate_one(decl: &ResidentRegistration) -> Result<(), ResidentRegistrationError> {
     if !valid_name(decl.name) {
         return Err(ResidentRegistrationError::InvalidName {
             key: decl.key,

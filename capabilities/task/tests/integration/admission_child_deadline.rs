@@ -51,8 +51,8 @@ impl MapTask for OpenMap {
 #[tokio::test(start_paused = true)]
 async fn an_expired_emit_cannot_add_a_child_when_payload_capacity_is_released() {
     let mut settings = TaskSettings::default();
-    settings.admission_deadline = Duration::from_secs(1);
-    settings.graph_child_payload_bytes = 1;
+    settings.admission_timeout = Duration::from_secs(1);
+    settings.map_child_payload_bytes = 1;
     let service = TaskService::new(settings).unwrap();
     let root = service.submit(OpenMap).max_result(512).await.unwrap();
     CONTEXT_READY.notified().await;

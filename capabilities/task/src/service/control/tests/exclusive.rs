@@ -1,7 +1,7 @@
 //! 互斥键经持久存储的端到端行为：同键的 Task 逐条执行，`Skip` 的后来者被取消而不运行，声明的键随记录落库；
 //! 提交处的显式方法把互斥处置与唯一阶段改回与声明相反的一档。
 
-use crate::storage::{Exclusive, ExclusiveMode, SqlTaskStore, SqlTaskStoreConfig, TaskStore};
+use crate::storage::{Exclusive, ExclusivePolicy, SqlTaskStore, SqlTaskStoreConfig, TaskStore};
 use crate::UniquePolicy;
 use crate::{NormalTask, TaskCtx, TaskMode, TaskOutcome, TaskService, TaskSettings, TaskSpec};
 use kxed_core::testing::{EVENT_LIMIT, UNTESTED_LEASE};
@@ -49,7 +49,7 @@ impl TaskSpec for Declared {
     const MODE: TaskMode = TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 64;
     const MAX_ENCODED_RESULT_BYTES: usize = 128;
-    const EXCLUSIVE_MODE: ExclusiveMode = ExclusiveMode::Skip;
+    const EXCLUSIVE_POLICY: ExclusivePolicy = ExclusivePolicy::Skip;
 
     fn exclusive_key(&self) -> Option<String> {
         Some(format!("account:{}", self.account))
@@ -174,19 +174,19 @@ async fn a_declared_exclusive_key_is_stored_and_the_submit_site_replaces_only_th
     let exclusive = |key: &str, mode| Some(Exclusive::new(key, mode).unwrap());
     assert_eq!(
         stored(declared).await,
-        exclusive("account:7", ExclusiveMode::Skip)
+        exclusive("account:7", ExclusivePolicy::Skip)
     );
     assert_eq!(
         stored(rekeyed).await,
-        exclusive("batch", ExclusiveMode::Skip)
+        exclusive("batch", ExclusivePolicy::Skip)
     );
     assert_eq!(
         stored(skipped).await,
-        exclusive("nightly", ExclusiveMode::Skip)
+        exclusive("nightly", ExclusivePolicy::Skip)
     );
     assert_eq!(
         stored(queued).await,
-        exclusive("hourly", ExclusiveMode::Queue)
+        exclusive("hourly", ExclusivePolicy::Queue)
     );
     service.shutdown().await.unwrap();
     store.close().await.unwrap();

@@ -49,7 +49,7 @@ async fn two_handles_share_values_and_invalidations() {
     let (mut second, b) = boot(harness(&prefix).topology(ProcessTopology::cluster())).await;
     let scope = first.state::<CacheScope>().unwrap();
     assert_eq!(scope.locality(), CacheLocality::Shared);
-    assert!(scope.clustered() && !scope.is_degraded());
+    assert!(scope.is_clustered() && !scope.is_degraded());
 
     a.insert("user:1", &b"alice"[..]).await.unwrap();
     assert_eq!(

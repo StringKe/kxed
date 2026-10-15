@@ -45,7 +45,7 @@ impl TaskService {
             name: T::NAME.to_owned(),
             version: T::VERSION,
         };
-        let deadline = deadline_after(self.inner.settings.admission_deadline);
+        let deadline = deadline_after(self.inner.settings.admission_timeout);
         let _inflight = self.stored_cron_inflight(durable)?;
         loop {
             let existing = tokio::time::timeout_at(deadline, durable.store.get_cron(id))
@@ -162,7 +162,7 @@ impl TaskService {
         id: CronScheduleId,
     ) -> Result<CronHandle<T>, CronLookupError> {
         let record = tokio::time::timeout(
-            self.inner.settings.control_deadline(),
+            self.inner.settings.control_timeout(),
             durable.store.get_cron(id),
         )
         .await

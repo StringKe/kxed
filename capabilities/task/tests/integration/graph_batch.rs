@@ -88,9 +88,9 @@ async fn duplicate_keys_reject_the_whole_batch_before_admission() {
 #[tokio::test]
 async fn per_root_capacity_rejects_an_oversized_batch_before_admission() {
     let mut settings = TaskSettings::default();
-    settings.graph_per_root_children = 3;
-    settings.graph_per_root_in_flight = 1;
-    settings.graph_reorder_window = 1;
+    settings.map_per_root_children = 3;
+    settings.map_per_root_in_flight = 1;
+    settings.map_reorder_window = 1;
     let capacity = Some("Map child exceeds graph capacity");
     let report = run(
         settings,

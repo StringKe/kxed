@@ -1,7 +1,7 @@
 use super::CONTROL;
 use crate::storage::sql::SqlTaskStore;
 use crate::storage::{
-    Exclusive, ExclusiveMode, StoredTaskType, TaskAdmission, TaskClaim, TaskStore,
+    Exclusive, ExclusivePolicy, StoredTaskType, TaskAdmission, TaskClaim, TaskStore,
 };
 use crate::TaskId;
 use bytes::Bytes;
@@ -32,7 +32,7 @@ fn keyed(key: &str) -> TaskAdmission {
         actor: Actor::system(),
         priority: crate::TaskPriority::Normal,
         trace: None,
-        exclusive: Some(Exclusive::new(key, ExclusiveMode::Queue).unwrap()),
+        exclusive: Some(Exclusive::new(key, ExclusivePolicy::Queue).unwrap()),
         unique: None,
     }
 }

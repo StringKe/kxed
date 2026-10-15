@@ -17,7 +17,7 @@ pub(super) enum Launch {
 }
 
 /// 已接纳的 child 先于新 root：先发 root 会让新 mapper 与等容量的 mapper 一起占住执行位，child 拿不到位置。
-/// 连续发出 `running_concurrency` 个 child 后让 ready 先走一次，持续的图负载不会饿死普通任务。
+/// 连续发出 `concurrency` 个 child 后让 ready 先走一次，持续的图负载不会饿死普通任务。
 pub(super) fn launch(
     shared: &Arc<RuntimeShared>,
     execution: ExecutionPermit,
@@ -29,7 +29,7 @@ pub(super) fn launch(
             SchedulerDone::Graph(run_reducer(job).await)
         });
     }
-    if *child_streak < shared.settings.running_concurrency {
+    if *child_streak < shared.settings.concurrency {
         if let Some((root, work)) = shared.pop_graph_child(now) {
             *child_streak += 1;
             return launch_child(shared, execution, root, work);
@@ -76,7 +76,7 @@ fn launch_ready(
     }
     let adapter = shared.adapter.clone();
     let metrics = shared.metrics.clone();
-    let default_remote_deadline = shared.settings.remote_execute_deadline;
+    let default_remote_deadline = shared.settings.remote_execute_timeout;
     let handoff_delay = shared.settings.storage_retry_backoff();
     let app = shared.app.clone();
     // 队列名额先于执行槽交还：执行槽析构时唤醒调度器，此时被名额挡住的项已能出队。
@@ -105,7 +105,7 @@ fn launch_child(
 ) -> Launch {
     let adapter = shared.adapter.clone();
     let metrics = shared.metrics.clone();
-    let default_remote_deadline = shared.settings.remote_execute_deadline;
+    let default_remote_deadline = shared.settings.remote_execute_timeout;
     worker(execution, async move {
         SchedulerDone::Graph(run_child(root, work, adapter, metrics, default_remote_deadline).await)
     })

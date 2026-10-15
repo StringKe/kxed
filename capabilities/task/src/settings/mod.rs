@@ -14,11 +14,11 @@ pub struct TaskSettings {
     pub scheduled_items: usize,
     pub scheduled_bytes: usize,
     pub scheduled_horizon: Duration,
-    pub running_concurrency: usize,
+    pub concurrency: usize,
     /// 入站远端执行使用独立于本机 scheduler 的并发 lane：共用一个信号量会让入站
-    /// 流量饿死 graph coordinator。`None` 表示跟随 `running_concurrency`，此时
+    /// 流量饿死 graph coordinator。`None` 表示跟随 `concurrency`，此时
     /// 同时充当 coordinator 与 executor 的进程最坏并发是它的两倍。
-    pub remote_running_concurrency: Option<usize>,
+    pub remote_concurrency: Option<usize>,
     pub result_items: usize,
     pub result_bytes: usize,
     pub result_ttl: Duration,
@@ -46,29 +46,29 @@ pub struct TaskSettings {
     /// `false` 时本进程不参与 cron 触发（`take_due_owned` 只推进 cursor，
     /// 不产生 admission），但 `schedule_cron` 仍然正常注册，不报错。
     pub scheduling_enabled: bool,
-    pub graph_child_items: usize,
-    pub graph_child_payload_bytes: usize,
-    pub graph_child_result_items: usize,
-    pub graph_child_result_bytes: usize,
-    pub graph_per_root_children: usize,
-    pub graph_per_root_in_flight: usize,
-    pub graph_per_root_bytes: usize,
-    pub graph_total_bytes: usize,
-    pub graph_reorder_window: usize,
-    pub admission_deadline: Duration,
-    /// 单次控制操作的期限；`None` 取 1s 与 `storage_lease_duration / 3` 的较小者，读取用 [`Self::control_deadline`]。
-    pub control_deadline: Option<Duration>,
-    pub remote_execute_deadline: Duration,
+    pub map_child_items: usize,
+    pub map_child_payload_bytes: usize,
+    pub map_child_result_items: usize,
+    pub map_child_result_bytes: usize,
+    pub map_per_root_children: usize,
+    pub map_per_root_in_flight: usize,
+    pub map_per_root_bytes: usize,
+    pub map_total_bytes: usize,
+    pub map_reorder_window: usize,
+    pub admission_timeout: Duration,
+    /// 单次控制操作的期限；`None` 取 1s 与 `storage_lease_duration / 3` 的较小者，读取用 [`Self::control_timeout`]。
+    pub control_timeout: Option<Duration>,
+    pub remote_execute_timeout: Duration,
     pub storage_lease_duration: Duration,
     /// 空闲时的领取间隔；`None` 取 100ms 与 `storage_lease_duration / 3` 的较小者，读取用 [`Self::storage_poll_interval`]。
     pub storage_poll_interval: Option<Duration>,
     /// 整表扫描的预算：start 时的存储健康检查与名字普查、`TaskService::backlog()`。
-    /// 耗时随行数增长，不能套用单次控制操作的 `control_deadline`。
-    pub storage_startup_deadline: Duration,
+    /// 耗时随行数增长，不能套用单次控制操作的 `control_timeout`。
+    pub storage_startup_timeout: Duration,
     /// 显式配置的队列：只用来改并发或关闭领取。`#[task(queue)]` 声明过的队列不配置也存在；配置了却没有任何声明的队列名启动失败。
     pub queues: Vec<QueueSettings>,
-    /// 声明了但没在 `queues` 里配置的队列（`default` 除外）的并发；`None` 跟随 `running_concurrency`，与未配置的 `default` 相同。
-    pub default_queue_concurrency: Option<usize>,
+    /// 声明了但没在 `queues` 里配置的队列（`default` 除外）的并发；`None` 跟随 `concurrency`，与未配置的 `default` 相同。
+    pub queues_default_concurrency: Option<usize>,
 }
 
 impl Default for TaskSettings {
@@ -79,8 +79,8 @@ impl Default for TaskSettings {
             scheduled_items: 4_096,
             scheduled_bytes: 128 * 1_024 * 1_024,
             scheduled_horizon: Duration::from_secs(30 * 24 * 60 * 60),
-            running_concurrency: 64,
-            remote_running_concurrency: None,
+            concurrency: 64,
+            remote_concurrency: None,
             result_items: 4_096,
             result_bytes: 128 * 1_024 * 1_024,
             result_ttl: Duration::from_secs(5 * 60),
@@ -96,35 +96,35 @@ impl Default for TaskSettings {
             cron_misfire_grace: Duration::from_secs(60),
             cron_generation: 0,
             scheduling_enabled: true,
-            graph_child_items: 4_096,
-            graph_child_payload_bytes: 128 * 1_024 * 1_024,
-            graph_child_result_items: 4_096,
-            graph_child_result_bytes: 128 * 1_024 * 1_024,
-            graph_per_root_children: 1_024,
-            graph_per_root_in_flight: 32,
-            graph_per_root_bytes: 64 * 1_024 * 1_024,
-            graph_total_bytes: 256 * 1_024 * 1_024,
-            graph_reorder_window: 64,
-            admission_deadline: Duration::from_secs(1),
-            control_deadline: None,
-            remote_execute_deadline: Duration::from_secs(5),
+            map_child_items: 4_096,
+            map_child_payload_bytes: 128 * 1_024 * 1_024,
+            map_child_result_items: 4_096,
+            map_child_result_bytes: 128 * 1_024 * 1_024,
+            map_per_root_children: 1_024,
+            map_per_root_in_flight: 32,
+            map_per_root_bytes: 64 * 1_024 * 1_024,
+            map_total_bytes: 256 * 1_024 * 1_024,
+            map_reorder_window: 64,
+            admission_timeout: Duration::from_secs(1),
+            control_timeout: None,
+            remote_execute_timeout: Duration::from_secs(5),
             storage_lease_duration: Duration::from_secs(30),
             storage_poll_interval: None,
-            storage_startup_deadline: Duration::from_secs(10),
+            storage_startup_timeout: Duration::from_secs(10),
             queues: Vec::new(),
-            default_queue_concurrency: None,
+            queues_default_concurrency: None,
         }
     }
 }
 
 /// 未显式设置时的上限；租期调短时两者随 `storage_lease_duration / 3` 收窄，续租仍来得及。
-const DEFAULT_CONTROL_DEADLINE: Duration = Duration::from_secs(1);
+const DEFAULT_CONTROL_TIMEOUT: Duration = Duration::from_secs(1);
 const DEFAULT_STORAGE_POLL_INTERVAL: Duration = Duration::from_millis(100);
 
 impl TaskSettings {
-    pub fn control_deadline(&self) -> Duration {
-        self.control_deadline
-            .unwrap_or_else(|| DEFAULT_CONTROL_DEADLINE.min(self.lease_third()))
+    pub fn control_timeout(&self) -> Duration {
+        self.control_timeout
+            .unwrap_or_else(|| DEFAULT_CONTROL_TIMEOUT.min(self.lease_third()))
     }
 
     pub fn storage_poll_interval(&self) -> Duration {
@@ -138,6 +138,6 @@ impl TaskSettings {
 
     /// 暂时性存储失败后的重试间隔。idle poll 可以配得很长，一次超时不能让领取或结算停摆整轮 poll。
     pub(crate) fn storage_retry_backoff(&self) -> Duration {
-        self.storage_poll_interval().min(self.control_deadline())
+        self.storage_poll_interval().min(self.control_timeout())
     }
 }

@@ -25,7 +25,7 @@ async fn scheduled_task_and_result_survive_service_and_connection_replacement() 
     first.service.shutdown().await.unwrap();
     assert_eq!(handle.status().await.unwrap(), TaskStatus::Scheduled);
     let second = Host::new(Arc::new(fixture.reconnect().await), 2).await;
-    let recovered = second.service.lookup::<Probe>(id).await.unwrap();
+    let recovered = second.service.lookup_task::<Probe>(id).await.unwrap();
     let result = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, settled(&recovered))
         .await
         .unwrap()
@@ -37,7 +37,7 @@ async fn scheduled_task_and_result_survive_service_and_connection_replacement() 
     assert_eq!(
         third
             .service
-            .lookup::<Probe>(id)
+            .lookup_task::<Probe>(id)
             .await
             .unwrap()
             .outcome()
@@ -176,7 +176,11 @@ async fn another_instance_can_cancel_and_the_owner_drops_its_handler() {
         .unwrap();
     until(|| !owner.state.attempts.lock().unwrap().is_empty()).await;
     let follower = Host::new(Arc::new(fixture.reconnect().await), 2).await;
-    let remote = follower.service.lookup::<Probe>(task.id()).await.unwrap();
+    let remote = follower
+        .service
+        .lookup_task::<Probe>(task.id())
+        .await
+        .unwrap();
     assert_eq!(remote.cancel().await.unwrap(), CancelOutcome::Cancelled);
     until(|| owner.state.dropped.load(Ordering::Acquire) == 1).await;
     owner.state.gate.add_permits(1);

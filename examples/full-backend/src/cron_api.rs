@@ -46,7 +46,7 @@ pub(super) async fn cancel_schedule(
     Path(id): Path<CronScheduleId>,
     ctx: AppCtx,
 ) -> Result<Json<CronCancelResponse>, AppErr> {
-    let handle = ctx.lookup_schedule::<CronTick>(id).await?;
+    let handle = ctx.lookup_cron::<CronTick>(id).await?;
     let outcome = handle.cancel().await?;
     let cancel = match outcome {
         CronCancelOutcome::Cancelled => "cancelled".to_owned(),

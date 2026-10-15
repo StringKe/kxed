@@ -41,7 +41,7 @@ pub(crate) struct DurableRuntime {
     failed: Arc<AtomicBool>,
     releases: TaskTracker,
     release_limit: Duration,
-    control_deadline: Duration,
+    control_timeout: Duration,
 }
 
 impl DurableRuntime {
@@ -58,7 +58,7 @@ impl DurableRuntime {
             store.clone(),
             shared.metrics.clone(),
             shared.settings.storage_lease_duration / 3,
-            shared.settings.control_deadline(),
+            shared.settings.control_timeout(),
             stop.clone(),
         ));
         let (signals, notifications) = signals::Signals::new();
@@ -67,15 +67,15 @@ impl DurableRuntime {
             signals.clone(),
             store.clone(),
             shared.settings.storage_poll_interval(),
-            shared.settings.control_deadline(),
+            shared.settings.control_timeout(),
         );
         let (linked, requests) = linked::LinkedCancellation::new(&shared.settings, stop.clone());
         let failed = Arc::new(AtomicBool::new(false));
         let releases = TaskTracker::new();
         let settings = &shared.settings;
-        let control_deadline = settings.control_deadline();
-        let release_limit = control_deadline + settings.storage_poll_interval();
-        let linger = settings.control_deadline() + settings.storage_retry_backoff();
+        let control_timeout = settings.control_timeout();
+        let release_limit = control_timeout + settings.storage_poll_interval();
+        let linger = settings.control_timeout() + settings.storage_retry_backoff();
         let dispatcher = dispatch::run(
             store.clone(),
             shared.clone(),
@@ -121,7 +121,7 @@ impl DurableRuntime {
             failed,
             releases,
             release_limit,
-            control_deadline,
+            control_timeout,
         }
     }
 
@@ -173,10 +173,10 @@ impl DurableRuntime {
             },
         };
         // abort 丢弃的 dispatcher 在后台交还租约，调用方随后可能关闭存储，交还必须先完成；
-        // 这段等待越过调用方期限不超过一个 control_deadline。
+        // 这段等待越过调用方期限不超过一个 control_timeout。
         self.releases.close();
         let overrun = deadline
-            .checked_add(self.control_deadline)
+            .checked_add(self.control_timeout)
             .unwrap_or(deadline);
         let release_deadline = (Instant::now() + self.release_limit).min(overrun);
         let _ = tokio::time::timeout_at(release_deadline, self.releases.wait()).await;

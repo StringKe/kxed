@@ -7,7 +7,7 @@ use kxed_core::{AppCtx, AppErr};
 use std::future::Future;
 use std::sync::Arc;
 
-/// 所有收 Task id 的方法（`lookup_task`、`TaskService::lookup`、`inspect_any`、`cancel_any`、`requeue_dead`、`purge_dead`）共用的 id：
+/// 所有收 Task id 的方法（`lookup_task`、`TaskService::lookup_task`、`inspect_any`、`cancel_any`、`requeue_dead`、`purge_dead`）共用的 id：
 /// `Path<TaskId>` 或 `Json` 取出的 `TaskId`，或它的文本（`&str`、`&String`），文本不合法返回各自错误类型的 `InvalidId`。
 pub trait IntoTaskId {
     fn into_task_id(self) -> Result<TaskId, ParseTaskIdError>;
@@ -25,7 +25,7 @@ impl<T: AsRef<str> + ?Sized> IntoTaskId for &T {
     }
 }
 
-/// 所有收计划 id 的方法（`lookup_schedule`、`TaskService::lookup_schedule`、`trigger_cron`）共用的 id：
+/// 所有收计划 id 的方法（`lookup_cron`、`TaskService::lookup_cron`、`trigger_cron`）共用的 id：
 /// `CronScheduleId` 或它的文本（`&str`、`&String`），文本不合法返回各自错误类型的 `InvalidId`。
 pub trait IntoCronScheduleId {
     fn into_cron_schedule_id(self) -> Result<CronScheduleId, ParseCronScheduleIdError>;
@@ -82,17 +82,17 @@ pub trait AppCtxTasks {
     ) -> impl Future<Output = Result<Vec<CronScheduleInfo>, CronReadError>> + Send;
 
     /// 与 `lookup_task` 同样按 id 或它的文本回查：文本不合法返回 `InvalidId`（400），类型不符与不存在同为 404。
-    fn lookup_schedule<T: TaskSpec>(
+    fn lookup_cron<T: TaskSpec>(
         &self,
         id: impl IntoCronScheduleId,
     ) -> impl Future<Output = Result<CronHandle<T>, CronLookupError>> + Send;
 }
 
-fn service<X: AsRef<AppCtx> + ?Sized>(ctx: &X) -> Option<Arc<TaskService>> {
+fn service<C: AsRef<AppCtx> + ?Sized>(ctx: &C) -> Option<Arc<TaskService>> {
     ctx.as_ref().state::<TaskService>()
 }
 
-impl<X: AsRef<AppCtx> + ?Sized> AppCtxTasks for X {
+impl<C: AsRef<AppCtx> + ?Sized> AppCtxTasks for C {
     #[track_caller]
     fn tasks(&self) -> Result<Arc<TaskService>, AppErr> {
         self.as_ref().require_state::<TaskService>()
@@ -111,7 +111,7 @@ impl<X: AsRef<AppCtx> + ?Sized> AppCtxTasks for X {
         async move {
             let id = id.map_err(TaskLookupError::InvalidId)?;
             let service = service.ok_or(TaskLookupError::OwnerUnavailable)?;
-            service.lookup::<T>(id).await
+            service.lookup_task::<T>(id).await
         }
     }
 
@@ -157,7 +157,7 @@ impl<X: AsRef<AppCtx> + ?Sized> AppCtxTasks for X {
         }
     }
 
-    fn lookup_schedule<T: TaskSpec>(
+    fn lookup_cron<T: TaskSpec>(
         &self,
         id: impl IntoCronScheduleId,
     ) -> impl Future<Output = Result<CronHandle<T>, CronLookupError>> + Send {
@@ -166,7 +166,7 @@ impl<X: AsRef<AppCtx> + ?Sized> AppCtxTasks for X {
         async move {
             let id = id.map_err(CronLookupError::InvalidId)?;
             let service = service.ok_or(CronLookupError::Closed)?;
-            service.lookup_schedule::<T>(id).await
+            service.lookup_cron::<T>(id).await
         }
     }
 }

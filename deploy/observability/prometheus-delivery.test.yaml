@@ -140,14 +140,14 @@ tests:
               severity: warning
             exp_annotations:
               summary: kxed could not reconcile App::cron plans
-              description: App::cron reconciliation failed after its bounded retries, so named plans that this build no longer declares keep firing. A transient storage error is retried in the background every tasks.storage.lease_duration until it succeeds; any other error waits for the next start. The warn log gives the error. Restore the Task storage, or cancel the leftover plans with TaskService::cron_schedules and lookup_schedule if they must stop now.
+              description: App::cron reconciliation failed after its bounded retries, so named plans that this build no longer declares keep firing. A transient storage error is retried in the background every tasks.storage.lease_duration until it succeeds; any other error waits for the next start. The warn log gives the error. Restore the Task storage, or cancel the leftover plans with TaskService::cron_schedules and lookup_cron if they must stop now.
           - exp_labels:
               job: kxed
               instance: app-3
               severity: warning
             exp_annotations:
               summary: kxed could not reconcile App::cron plans
-              description: App::cron reconciliation failed after its bounded retries, so named plans that this build no longer declares keep firing. A transient storage error is retried in the background every tasks.storage.lease_duration until it succeeds; any other error waits for the next start. The warn log gives the error. Restore the Task storage, or cancel the leftover plans with TaskService::cron_schedules and lookup_schedule if they must stop now.
+              description: App::cron reconciliation failed after its bounded retries, so named plans that this build no longer declares keep firing. A transient storage error is retried in the background every tasks.storage.lease_duration until it succeeds; any other error waits for the next start. The warn log gives the error. Restore the Task storage, or cancel the leftover plans with TaskService::cron_schedules and lookup_cron if they must stop now.
       - eval_time: 30m
         alertname: KxedTaskCronReconcileFailed
         exp_alerts: []

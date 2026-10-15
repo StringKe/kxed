@@ -216,7 +216,7 @@ perf-smoke 的两项放宽是 S16 预算或任一面过载恢复首次 FAIL 时�
 | Task 存储沿用 SQLite 业务库 | 每个进程对同一个 SQLite 文件至多 `database.max_connections`（默认 20）加 1 条健康探测连接，再加 `tasks.storage.max_connections`（默认 4）条 Task 连接；文件在 WAL 下同一时刻只有一个写者，Task 的 FIFO 写闸只给 Task 自己的写入排队，业务写入与 Task 写入互相等写锁。吞吐与 p99 没有性能面，记 UNKNOWN，见 [已知问题](KNOWN-ISSUES.md#缺少验证证据)；写入密集且不需要 `.within` 时用 `tasks.storage.url` 分到独立文件 | `crates/kxed/src/runtime/config/tasks/storage.rs`、`capabilities/task/src/storage/sql/group/mod.rs`、`capabilities/task/src/storage/sql/driver/sqlite/mod.rs` |
 | Task 远端执行 payload | 输入至少 1 byte，上限为 `MAX_REMOTE_ENCODED_BYTES - REQUEST_ENVELOPE_OVERHEAD`；结果至少 64 bytes，上限为 `MAX_REMOTE_ENCODED_BYTES - REPLY_ENVELOPE_OVERHEAD` | `capabilities/task/src/host/routing.rs`、`capabilities/task/src/registry/mod.rs` |
 | durable Event 发布 | 每个 `#[on(E, durable)]` 订阅者一条持久 Task、一次存储提交；有 durable 订阅者时的 `ctx.emit(event)`（含 `.key(..)`）按订阅者依次提交，延迟约为订阅者数乘单次提交，前面已接纳、后面失败时返回 `PartiallyAdmitted`；`.within(&txn)` 另加一条提交后派发其余订阅者的记录，全部提交在调用方同一事务里，随该事务一次落盘；事务内的语句数：库身份查询 1 条（只在第一条记录前查一次），加上 N + 1 条记录各自的接纳语句。PostgreSQL 与 SQLite 每条记录 1 条插入；MySQL 与 TiDB 每条记录 4 条（置空过期同键记录的幂等键、删除过期同 id 记录、插入、读回）；带 `.key(..)` 时每条记录另加 1 条同键预读。所以 N 个 durable 订阅者、不带 `.key` 时，PostgreSQL 与 SQLite 共 1 + (N + 1) 条，MySQL 与 TiDB 共 1 + 4(N + 1) 条。语句形状见 [Task 存储的事务内接纳](../capabilities/task/STORAGE.md#事务内接纳)。没有性能面，吞吐与 p99 UNKNOWN，见 [已知问题](KNOWN-ISSUES.md#缺少验证证据) | `crates/kxed/src/assembly/durable_event/emit.rs` |
-| 死信重放 | 一次 `TaskService::requeue_dead_letters` 至多一次 `list_dead`、`limit`（≤256，`MAX_DEAD_LETTER_PAGE`）条重放（每条一次 `get` 加一次 `requeue_dead`，各受 `control_deadline` 约束）和超出预算的那一条；第一页（`after` 为 `None`）另加一次存储时钟读取，以及等存储时钟走过这一轮边界的等待，两者各以一个 `control_deadline` 为期限；重放部分的预算是一个 `tasks.control_timeout`，用完停在已处理的位置并返回 `next`，单次调用耗时上界约 4 个 `control_deadline`（第一页约 6 个），远小于 `server.http.handler_timeout` 的默认 30s；返回的 `requeued` 与 `failed` 合计不超过 `limit` 条 | `capabilities/task/src/service/dead/replay.rs` |
+| 死信重放 | 一次 `TaskService::requeue_dead_letters` 至多一次 `list_dead`、`limit`（≤256，`MAX_DEAD_LETTER_PAGE`）条重放（每条一次 `get` 加一次 `requeue_dead`，各受 `control_timeout` 约束）和超出预算的那一条；第一页（`after` 为 `None`）另加一次存储时钟读取，以及等存储时钟走过这一轮边界的等待，两者各以一个 `control_timeout` 为期限；重放部分的预算是一个 `tasks.control_timeout`，用完停在已处理的位置并返回 `next`，单次调用耗时上界约 4 个 `control_timeout`（第一页约 6 个），远小于 `server.http.handler_timeout` 的默认 30s；返回的 `requeued` 与 `failed` 合计不超过 `limit` 条 | `capabilities/task/src/service/dead/replay.rs` |
 | Presence route | 262144 条且 uid bytes 64MiB | `crates/fabric/src/session/presence/mod.rs` |
 | 单进程持有的 Presence canonical route | `presence.max_owner_routes`，默认 8192，范围 1..=262144；也是单 owner 快照 count 的接收上限与被顶替集合的上限，集群内必须一致 | `capabilities/presence/src/config.rs`、`capabilities/presence/src/runtime/state.rs` |
 | Topic membership | 每连接 256；每进程 `server.connections.max × 16`，默认 4096 条连接时为 65536；key bytes 16MiB | `crates/kxed/src/topic/mod.rs`、`crates/kxed/src/runtime/boot.rs` |
@@ -227,7 +227,7 @@ perf-smoke 的两项放宽是 S16 预算或任一面过载恢复首次 FAIL 时�
 | Resident 每进程激活实体 | `residents.capacity.instances`，默认 16384、上限 262144 | `capabilities/resident/src/settings/mod.rs` |
 | Resident 差分 sweep | 每轮 256 个 slot，整轮 O(n log n)；轮内快照最多 `residents.capacity.instances` 个 key | `capabilities/resident/src/table/sweep.rs`、`capabilities/resident/src/placement/watch/mod.rs` |
 | Resident 接管握手并发 | 单个 key 同时探测的前任数 `residents.placement.claim_concurrency`，默认 4、上限 64 | `capabilities/resident/src/placement/claim/mod.rs` |
-| Resident 调用重试 | `residents.call_retry.attempts` 默认 3、上限 16；退避 `initial_backoff` 默认 50ms、`max_backoff` 默认 400ms | `capabilities/resident/src/settings/mod.rs` |
+| Resident 调用重试 | `residents.call_retry.max_attempts` 默认 3、上限 16；退避 `initial_backoff` 默认 50ms、`max_backoff` 默认 400ms | `capabilities/resident/src/settings/mod.rs` |
 | Task 放置亲和 key | namespace 与 key 各最多 256 bytes，key 必须非空且是合法 UTF-8 | `capabilities/task/src/identity/affinity.rs` |
 | Process blocking pool | 1..=32 worker，global queue 1024 项，满载同步拒绝 | `crates/core/src/plugin/task_group/blocking.rs` |
 | Security request | body 最多 1GiB；可信转发 header 合计最多 2048 bytes；rate key bucket 最多 65536 | `plugins/security/src/config/mod.rs`、`plugins/security/src/rate.rs` |
@@ -276,7 +276,7 @@ L5 与 L15 的内存随分配器回收周期起伏，周期超过 60s，这两�
 
 L49-search 的 8 个并发写入循环（`plan.concurrency = 8`）经 16 条连接的池（`CONNECTIONS = 16`）共用一个 SQLite 文件库（WAL），SQLite 只有一个写者，写语句偶尔等满 sqlx 默认的 5s busy_timeout 后得到 `SQLITE_BUSY`（code 5，`database is locked`）。search 把这类暂时性数据库错误与整轮超过租约都归为 `SearchError::Unavailable`，relay 轮次随即交还租约并退还尝试次数（[`plugins/search/src/error.rs`](../plugins/search/src/error.rs)、[`plugins/search/src/sync/relay/mod.rs`](../plugins/search/src/sync/relay/mod.rs)）。驱动把 `Unavailable`、以及业务事务自身语句上 `ErrorCause` 判为暂时性且不是连接故障的错误，计为有界拒绝，与第 3.9 节的连接池获取超时同一口径；其余数据库与引擎错误仍记为错误。恢复探针排空 relay 后要求 `pending` 为 0，证明这些拒绝没有丢掉已提交的变更。判据对拒绝占比没有上限，只在整个窗口没有一次写入被接纳时 FAIL，所以这一项证明 BUSY 与 `Unavailable` 期间不丢变更、内存与 fd 不增长，不证明饱和下的写入吞吐。
 
-持久 Task 的待执行记录、Cron 计划和已提交结果由数据源配额与保留期约束。每进程领取的 Normal 记录数受 `running_concurrency`、`ready_items` 和 `result_items` 的最小值限制；这些本机容量不限制共享数据库的积压总量。完整边界见 [`Task 存储协议`](../capabilities/task/STORAGE.md)。
+持久 Task 的待执行记录、Cron 计划和已提交结果由数据源配额与保留期约束。每进程领取的 Normal 记录数受 `concurrency`、`ready_items` 和 `result_items` 的最小值限制；这些本机容量不限制共享数据库的积压总量。完整边界见 [`Task 存储协议`](../capabilities/task/STORAGE.md)。
 
 ### 2.2 生命周期预算
 
@@ -384,7 +384,7 @@ TCP EOF 后 session teardown 只作为 `INFO` 输出，不能替代 O4 的 membe
 
 ### 3.5 Resident 多进程门禁
 
-`kxed-resident-orchestrator` 启动 3 个真实 `kxed-resident-node` 进程（普通 `kxed::App`，声明一个以文件为存储的 `Counter` Resident，`fabric.placement.quorum = 2`，`lease_tick 100ms`、`lease_ttl 500ms`、`claim_grace 200ms`），通过每个进程的 `POST /counter/room-1` 驱动同一实体。全局账本要求每次成功调用恰好加一：结果未知（504/502，或请求已写出但连接断开、应答超时或畸形）的调用允许后续值最多跳过等量个数，任何回退、重复或跳号都是 FAIL。
+`kxed-resident-orchestrator` 启动 3 个真实 `kxed-resident-node` 进程（普通 `kxed::App`，声明一个以文件为存储的 `Counter` Resident，`fabric.placement.quorum = 2`，`lease_renew_interval 100ms`、`lease_duration 500ms`、`claim_grace 200ms`），通过每个进程的 `POST /counter/room-1` 驱动同一实体。全局账本要求每次成功调用恰好加一：结果未知（504/502，或请求已写出但连接断开、应答超时或畸形）的调用允许后续值最多跳过等量个数，任何回退、重复或跳号都是 FAIL。
 
 | ID | 行为 | PASS 条件 |
 |---|---|---|
@@ -394,7 +394,7 @@ TCP EOF 后 session teardown 只作为 `INFO` 输出，不能替代 O4 的 membe
 | R3 | SIGCONT 旧 owner，等待其 `kxed_placement_lease_teardown_total ≥ 1` 与 `kxed_resident_deactivate_total{reason="relocated"} ≥ 1`，随后 3s 内向全部进程持续调用 | 计数不回退、不重复；恢复进程必须先回收残留实例再重新参与 |
 | R4 | SIGKILL 当前 owner，其余进程调用 6 次 | 接管在 20s 内完成，新 owner 唯一，计数延续 |
 | R5 | 向存活进程发 SIGTERM | 20s 内全部退出码为 0 |
-| R6 | 冻结 3 进程中的 2 个，存活者是当前 owner | 探针 TTL 3s 之后、8s 判定窗口内 `kxed_placement_degraded = 1` 且 `kxed_placement_degraded_reason{reason="quorum"} = 1`；已激活 key 与冷 key 的调用都为 503；`lease_ttl` 后 `kxed_placement_lease_teardown_total` 与 `kxed_resident_deactivate_total{reason="relocated"}` 各 +1；SIGCONT 一个进程后 degraded 归 0 且计数从存储值延续 |
+| R6 | 冻结 3 进程中的 2 个，存活者是当前 owner | 探针 TTL 3s 之后、8s 判定窗口内 `kxed_placement_degraded = 1` 且 `kxed_placement_degraded_reason{reason="quorum"} = 1`；已激活 key 与冷 key 的调用都为 503；`lease_duration` 后 `kxed_placement_lease_teardown_total` 与 `kxed_resident_deactivate_total{reason="relocated"}` 各 +1；SIGCONT 一个进程后 degraded 归 0 且计数从存储值延续 |
 | R7 | owner 在一次长 handler 中被 SIGSTOP，排队调用经 `/probe` 的 `dispatched` 确认已交给 Resident；接任者只经 6 次只读调用激活、不做业务写入，之后 SIGCONT | 接任者激活后存储 fence 已不小于其 fence；恢复后只有已在执行的调用可以跑完（`/probe` 的 `entered` 增量恰为 1），排队 envelope 不执行 handler；迟到写入被 fence CAS 拒（`rejected` 增量 ≥ 1）；存储 value 与 fence 都不回退；实体以 `Superseded` 停用 |
 | R8 | 用同一 `fabric.node_id`、`generation + 1` 重启 R4 里被 SIGKILL 的进程 | 30s 内收敛回 3 live 且非 degraded；`kxed_placement_unstable_identity = 0`；HRW 只按 NodeId 打分，该进程重新赢回同一 key；`kxed_placement_claim_total{outcome="released"|"absent"} ≥ 1` 且 `{outcome="skipped"} = 0`；全集群 `kxed_resident_active` 求和在 20s 内收敛为 1，任一运行中进程的 `/metrics` 读不到时该次采样不算收敛；fence 严格递增，计数连续 |
 | R9 | SIGTERM owner 期间持续调用同一 key | 接任者 `claim_total{released|absent}` 增量 ≥ 1 且 `claim_total{lease_wait}` 增量为 0（旧 owner 本身应答交接，不靠等租约）；旧进程 20s 内退出码 0；调用方只看到 200 或 503，`Timeout`/`Interrupted`（504/502）合计 ≤ 4，出现其他错误类型即 FAIL，存活进程连不上、响应超时或应答畸形同样 FAIL |
@@ -405,7 +405,7 @@ TCP EOF 后 session teardown 只作为 `INFO` 输出，不能替代 O4 的 membe
 
 R3 覆盖恢复进程复用陈旧内存实例这条双 owner 路径；「凭视图没变跳过接管握手」的路径在本 harness 的 1s window 下结构上不可达，由 `capabilities/resident` 的单元测试覆盖。R7 覆盖另一类：旧 owner 恢复后迟到的写入。它是 [`RESIDENT.md`](RESIDENT.md) 第 7 节「存储层的 compare-and-set 加 fence() 是防止旧实例晚到写入的最后一道防线」的唯一多进程证据：node 的 `activate` 在同一把存储锁内先带本次 fence 做只抬 fence 的条件写、再返回存储值，存储按 `fence >= 已记录 fence` 做 CAS，CAS 被拒时调用 `ctx.supersede()`。接任者只激活不写，旧 owner 的迟到写入仍被拒绝并计数，证明防线不依赖接任者先做业务写入。长 handler 在 orchestrator 向恢复后的旧 owner 发 `POST /release/{id}` 之前一直阻塞，上限 60s；放行信号只存在于该进程内存，不经共享目录，因此 ssh 放置下共享目录的文件可见性延迟不影响放行时机。
 
-本 harness 的 takeover window 是 1s（`lease_ttl 500ms + claim_grace 200ms`，取 1s 下限），短于 `PLACEMENT_PROBE_TTL`，因此集群进程的冷激活不会走零 RTT 捷径；离开保持期是 4.6s（不握手下界 4.1s 加 `lease_ttl`），联系不上的前任从确认离开起等满它才放行。R8 的 `claim_total{outcome="skipped"} = 0` 是这条配置不变式的回归保护，不是门控本身的证据。
+本 harness 的 takeover window 是 1s（`lease_duration 500ms + claim_grace 200ms`，取 1s 下限），短于 `PLACEMENT_PROBE_TTL`，因此集群进程的冷激活不会走零 RTT 捷径；离开保持期是 4.6s（不握手下界 4.1s 加 `lease_duration`），联系不上的前任从确认离开起等满它才放行。R8 的 `claim_total{outcome="skipped"} = 0` 是这条配置不变式的回归保护，不是门控本身的证据。
 
 R6 的 `/readyz` 30s 翻转是可选断言：`PLACEMENT_DEGRADED_GRACE` 固定 30 秒且没有环境变量可以缩短，默认跳过并打印 `R6 readyz=SKIP`，置 `KXED_RESIDENT_READYZ=1` 才执行。
 
@@ -511,20 +511,20 @@ Fred 连接（Redis plugin、session 与 Redis/Valkey Task 存储）在 Linux �
 
 判定如下，括号里是上限的推导：
 
-- 故障中 `/plugins` 返回 503，Task 存储故障时提交返回 503；语句已经发出后才失败时存储报告确认未知，提交返回 504 `{"error":"commit_unknown","task_id":...}`，同样算有界失败。每次耗时不超过 12s（handler timeout 10s 加 2s）。pause 与黑洞下 SeaORM 在已取得的连接上 ping 没有客户端期限，这条 `/plugins` 请求由 `server.http.handler_timeout` 取消并返回 504，挂在同类连接上的 Task 提交同样返回不带 TaskId 的 504，不进对账；其余路径由 `acquire_timeout`、Redis `command_timeout` 或 `tasks.admission_timeout` 更早结束。
+- 故障中 `/plugins` 返回 503，Task 存储故障时提交返回 503；语句已经发出后才失败时存储报告确认未知，提交返回 504 `{"error":"task_commit_unknown","task_id":...}`，同样算有界失败。每次耗时不超过 12s（handler timeout 10s 加 2s）。pause 与黑洞下 SeaORM 在已取得的连接上 ping 没有客户端期限，这条 `/plugins` 请求由 `server.http.handler_timeout` 取消并返回 504，挂在同类连接上的 Task 提交同样返回不带 TaskId 的 504，不进对账；其余路径由 `acquire_timeout`、Redis `command_timeout` 或 `tasks.admission_timeout` 更早结束。
 - `/readyz` 对全部进程转为 503。合同见 [`PLUGIN.md`](PLUGIN.md) 的 `not_ready_soft`：SeaORM 与 Redis plugin 连续 `health_failure_threshold`（3）次探测失败才降级，只摘 readiness，不关 admission；Task 存储故障本身不改变 readiness，见 [`STORAGE.md`](../capabilities/task/STORAGE.md)。上限是 `(3 + 1) × 一轮探测 + 5s`，SQL 一轮为 `interval + 2 × health_check_timeout`（业务池 ping 超时后再用独立探测池复查），Redis 一轮为 `interval + health_check_timeout`，即 SQL 25s、Redis 17s。
 - 故障中与恢复后所有进程都存活。
 - 恢复上限从容器重新就绪算起。SQL 为 `acquire_timeout + interval + 2 × health_check_timeout + 5s`，即 15s。Redis 要等 Fred 的下一次退避重连，为 `reconnect_max_delay + connection_timeout + interval + health_check_timeout + 5s`，即 15s。黑洞期间 TCP 重传间隔按指数退避，规则撤销后下一次重传最迟在故障持续时长之后才到，黑洞的恢复上限与 Task 上限各加上本次故障持续时长。
 - Task 上限为恢复上限加租期 6s、最长 sleep 10s 与 5s，即 SQL 与 Redis 都是 36s。故障前后提交的每个 Task 终态都是 `succeeded`，结果等于提交的毫秒数，每个进程读回同一结果。全集群 `kxed_task_started_total{mode="normal",trigger="now"}` 的增量不小于 Task 数；多出的执行来自租约丢失后的重新领取，或确认丢失但已经接纳的提交，只报告。
-- 每次 Task 提交带本轮唯一的 `Idempotency-Key`。故障中收到 504 的提交在恢复后用原键原样重提，得到 TaskId R：R 等于 504 里的候选 id（原写入已落盘），或者 R 成功之后经任一进程查候选 id 都是 404（原写入没有落盘）。候选 id 查得到而 R 不同，说明同一个键产生了两个 Task，判失败。候选 id 只在重提被接纳之后查：确认未知窗口内的 404 不是结论，已开始的写入可能在故障恢复后才提交；重提被接纳后唯一键约束保证候选不会再出现。两种结局分别计数，以 `commit_unknown landed=<n> replaced=<n>` 报告。
+- 每次 Task 提交带本轮唯一的 `Idempotency-Key`。故障中收到 504 的提交在恢复后用原键原样重提，得到 TaskId R：R 等于 504 里的候选 id（原写入已落盘），或者 R 成功之后经任一进程查候选 id 都是 404（原写入没有落盘）。候选 id 查得到而 R 不同，说明同一个键产生了两个 Task，判失败。候选 id 只在重提被接纳之后查：确认未知窗口内的 404 不是结论，已开始的写入可能在故障恢复后才提交；重提被接纳后唯一键约束保证候选不会再出现。两种结局分别计数，以 `task_commit_unknown landed=<n> replaced=<n>` 报告。
 - session 计数不回退，成功应答的计数等于上次加一。5xx 应答不保存 session，但 hang 场景里写入可能在命令超时后才生效，所以每次失败给下一次成功留一个跳号额度，跳号数以 `session_skipped` 报告。
 - 恢复后 45s 内各进程 `kxed_task_cron_occurrence_total{outcome="accepted"}` 的总和超过数据源恢复时的值，`GET /cron/{id}/runs` 的行数超过故障前（45s 是 tick 每秒到期后留给多轮扫描与租约接手的余量）；账本按 TaskId 去重，同一 occurrence 出现第二个 TaskId 即判失败。两组数以 `cron_accepted`、`cron_runs` 报告。
-- 故障中带 key 的 `/audit` 只得到 12s 内的 503 或 504（504 包括 `commit_unknown`、`PartiallyAdmitted` 与 handler timeout）。
+- 故障中带 key 的 `/audit` 只得到 12s 内的 503 或 504（504 包括 `task_commit_unknown`、`PartiallyAdmitted` 与 handler timeout）。
 - 按原 key 重发后，`GET /audit/{key}` 里 `ledger` 与 `archive` 两个 durable 订阅者各恰好 1 行；任一超过 1 即同一投递被接纳两次，判失败。核对的 key 数以 `audit_keys` 报告。
 
 C5 慢盘由 `cargo xtask slow-disk` 运行。对象是 N=1 与 N=3 的 full-backend 进程，共用的 SQLite Task 库放在本轮新建的 256 MiB ext4 镜像上，镜像 loop 挂载到临时目录；进程日志与镜像文件不在这个卷上。`tasks.admission_timeout` 设为 1s，租期 3s。命令只在 Linux 主机上以 root 运行，需要 `mkfs.ext4`、`mount`、`mountpoint`、`fsfreeze` 与 `umount`；macOS、非 root 或缺少工具时输出 `UNKNOWN` 并写明缺什么，不输出 PASS。冻结前用 `mountpoint` 确认目标是本轮新挂的挂载点；场景中途失败时先解冻再结束进程，卷在结束时卸载；命令被强行中断时需要手动对该挂载点执行 `fsfreeze -u`。tmpfs 不支持 fsfreeze（内核 7.0.14 上返回 `Operation not supported`），场景不依赖它。每种进程数做 3 轮冻结，每轮至少 4s，期间每个进程并行探测两轮，全部探测结束后才解冻。判定如下：
 
-- 冻结期间每次提交在 3s 内（admission 期限 1s 加余量）以 503 或带 TaskId 的 504 `commit_unknown` 结束。返回 200 说明写入没有被冻结，场景无效，判失败。
+- 冻结期间每次提交在 3s 内（admission 期限 1s 加余量）以 503 或带 TaskId 的 504 `task_commit_unknown` 结束。返回 200 说明写入没有被冻结，场景无效，判失败。
 - 冻结期间每个进程的 `/healthz` 为 200，`kxed_fabric_live_nodes` 等于 N，慢盘不让 Fabric 误判 peer 死亡；进程全部存活。
 - 解冻后不重启进程，每个进程 30s 内重新接纳提交，接纳的 Task 全部成功；之后成员数仍收敛到 N。
 - 504 按 C4 的同键对账判据处理。
@@ -535,7 +535,7 @@ C5 只覆盖 Task 存储。Livecell 在慢盘下的路径（慢页锁下的 deta
 C5b 磁盘写满由 `cargo xtask disk-full` 运行，与 C5 慢盘互补：C5 的 fsfreeze 让写入阻塞，C5b 让写入立即返回 ENOSPC。对象是单个 `KXED_ENV=testing` 的 full-backend 进程，Task 存储是放在 16 MiB 专用卷上的 SQLite 文件，`tasks.admission_timeout` 设为 5s。Linux 挂 tmpfs，需要 root 或免密码 `sudo`；macOS 建 RAM disk，不需要 root。卷在结束或失败时卸载，不碰其他挂载点。判定如下：
 
 - 基线 Task 成功，结果等于提交的毫秒数。
-- 用 1 MiB、4 KiB、1 字节递减写入填满卷，最后一字节也返回 ENOSPC。之后 30s 内至少 3 次提交失败，且每次耗时不超过 2s；失败是 503，或语句已发出后失败时带 TaskId 的 504 `commit_unknown`。已有 WAL 空间可能吸收前几次提交，所以按次数而不是按第一次判定；耗时上限远小于 5s 的 admission 期限，阻塞写入造成的超时不会被算作立即报错。
+- 用 1 MiB、4 KiB、1 字节递减写入填满卷，最后一字节也返回 ENOSPC。之后 30s 内至少 3 次提交失败，且每次耗时不超过 2s；失败是 503，或语句已发出后失败时带 TaskId 的 504 `task_commit_unknown`。已有 WAL 空间可能吸收前几次提交，所以按次数而不是按第一次判定；耗时上限远小于 5s 的 admission 期限，阻塞写入造成的超时不会被算作立即报错。
 - 写满期间进程存活，`/healthz` 与 `/readyz` 仍为 200：运行期存储错误折叠为 `Unavailable`，不改变 readiness，见 [`STORAGE.md`](../capabilities/task/STORAGE.md)。`kxed_task_storage_errors_total` 与 `kxed_task_reject_total{reason="storage"}` 之和大于写满前，与 `KxedTaskStorageFailing` 同口径。
 - 恢复检查完成后，进程日志里有 `Task storage backend call failed`。full-backend 默认以 warn 级别经有界非阻塞写入器输出到 stdout，告警手册依赖这条日志；日志里带错误分类 `kind` 与 `code`，分类不作为判据。
 - 删除填充文件后不重启进程，20s 内提交恢复为 200，新 Task 成功且结果正确；写满期间的 504 按 C4 的同键对账判据处理。`/readyz` 仍为 200，进程用 SIGTERM 在 20s 内以 0 退出。
@@ -552,7 +552,7 @@ C6 全能力混合负载由 `cargo xtask mixed-cluster` 运行，对象与 C2 �
 
 基线与每次故障恢复后检查以下各项：
 
-- 负载只出现 200、503、连接失败与 Task 提交的 504 `commit_unknown`。push 目标当时没有连接时 `ctx.push` 返回 `Ok(false)`，full-backend 的 `/push/{uid}` 把它转成 404 `no_route`，计为离线；候选进程被冻结、收敛期等不到确认时返回 504 `push_unconfirmed`（`PushError::Unconfirmed`，帧可能已送达），计为确认未知。
+- 负载只出现 200、503、连接失败与 Task 提交的 504 `task_commit_unknown`。push 目标当时没有连接时 `ctx.push` 返回 `Ok(false)`，full-backend 的 `/push/{uid}` 把它转成 404 `no_route`，计为离线；候选进程被冻结、收敛期等不到确认时返回 504 `push_unconfirmed`（`PushError::Unconfirmed`，帧可能已送达），计为确认未知。
 - Task 提交带唯一 `Idempotency-Key`，收到 504 的提交在收敛后按 C4 的同键对账判据处理，重提接纳的 Task 与其他接纳的 Task 一起检查。
 - 每个进程上新建 WebSocket，经另一进程 push 到它的 uid，30s 内送达。
 - 每个进程 TCP 与 UDP 回显正确。
@@ -901,7 +901,7 @@ KXED_BENCH_DOCKER_IMAGE=<本地 Linux 镜像> cargo xtask perf-smoke --one-vcpu
 
 `k8s-rolling` 补上真实 Kubernetes 的一段：Deployment controller 的替换顺序、kubelet 执行 preStop 后再发 SIGTERM、宽限期计时、readiness 探针把新 Pod 加入 EndpointSlice、kube-proxy 按 EndpointSlice 更新 NodePort 转发，以及新 Pod 换了 Pod IP 后经 DNS seed 重新组成 quorum。它只代表单节点 kind 上的 NodePort 路径：没有 Ingress、Gateway 或云负载均衡器的摘除传播，没有跨节点调度、镜像拉取与节点故障，负载强度低于限流上限，image 是本机构建而不是 digest 固定的 release。云集群的入口传播仍以该环境自己的滚动发布观测为准。
 
-`upgrade-mix` 的每个稳定状态都要满足：替换前提交的 2 s Task 与新提交的 Task 全部 `succeeded`；504 `commit_unknown` 按原键重提只落一个；业务账本里 Cron 每个 occurrence 只有一个 TaskId，occurrence 数逐阶段增长（6 s 内触发 3 到 8 次只作辅助）；替换前与稳定状态发出的带 key `POST /audit` 按原 key 重发后，`ledger` 与 `archive` 两个 durable 订阅者各恰好一行；三个房间计分收下且 fence 不回退；停机容器退出码 0；所有日志没有 `panicked`，也没有 `task storage record format is unsupported or corrupt`；信封格式相同时还不能有 `durable Task record uses another envelope format`。信封格式不同的整批替换里，停机前一刻 Cron 刚写下、还没执行的基线格式记录，HEAD 读得懂（基线是前一个格式）时照常执行，读不懂时认出并留着，这条日志不判 FAIL。
+`upgrade-mix` 的每个稳定状态都要满足：替换前提交的 2 s Task 与新提交的 Task 全部 `succeeded`；504 `task_commit_unknown` 按原键重提只落一个；业务账本里 Cron 每个 occurrence 只有一个 TaskId，occurrence 数逐阶段增长（6 s 内触发 3 到 8 次只作辅助）；替换前与稳定状态发出的带 key `POST /audit` 按原 key 重发后，`ledger` 与 `archive` 两个 durable 订阅者各恰好一行；三个房间计分收下且 fence 不回退；停机容器退出码 0；所有日志没有 `panicked`，也没有 `task storage record format is unsupported or corrupt`；信封格式相同时还不能有 `durable Task record uses another envelope format`。信封格式不同的整批替换里，停机前一刻 Cron 刚写下、还没执行的基线格式记录，HEAD 读得懂（基线是前一个格式）时照常执行，读不懂时认出并留着，这条日志不判 FAIL。
 
 `upgrade-mix` 只覆盖 SQLite 后端。基线 revision 早于 `6968fd8d`、没有业务账本路由时，Cron occurrence 与 durable 投递两项只在全部承接进程都是 HEAD 的阶段核对。
 

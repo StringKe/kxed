@@ -249,7 +249,7 @@ groups:
           severity: warning
         annotations:
           summary: kxed Resident calls average more than 0.2 framework retries
-          description: Resident calls averaged more than 0.2 framework retries per call for ten minutes. Every retry is counted, so one call that retried three times contributes three and the ratio can exceed 1. A short burst is the normal placement convergence window after a member joined or left; a sustained ratio means the view is not converging and callers are paying the retry backoff on every call. Inspect gossip convergence, fabric.placement.quorum, residents.placement.lease_tick, and whether one process keeps losing its lease.
+          description: Resident calls averaged more than 0.2 framework retries per call for ten minutes. Every retry is counted, so one call that retried three times contributes three and the ratio can exceed 1. A short burst is the normal placement convergence window after a member joined or left; a sustained ratio means the view is not converging and callers are paying the retry backoff on every call. Inspect gossip convergence, fabric.placement.quorum, residents.placement.lease_renew_interval, and whether one process keeps losing its lease.
 
       # 分母只取逐次 release 应答计数的结果；skipped、lease_wait、timeout、stale 的计数粒度不同，混入会稀释比值。
       - alert: KxedPlacementClaimBackpressure

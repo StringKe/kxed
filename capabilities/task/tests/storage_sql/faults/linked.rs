@@ -28,7 +28,7 @@ async fn an_unknown_admission_does_not_lose_its_linked_cancellation() {
         panic!("{error}");
     };
     token.cancel();
-    let handle = host.service.lookup::<Probe>(id).await.unwrap();
+    let handle = host.service.lookup_task::<Probe>(id).await.unwrap();
     assert_eq!(
         tokio::time::timeout(EVENT_LIMIT, settled(&handle))
             .await
@@ -165,7 +165,7 @@ async fn abandoning_the_submission_future_does_not_abandon_the_link() {
     submit.abort();
     assert!(submit.await.unwrap_err().is_cancelled());
     token.cancel();
-    let handle = host.service.lookup::<Probe>(id).await.unwrap();
+    let handle = host.service.lookup_task::<Probe>(id).await.unwrap();
     assert_eq!(
         tokio::time::timeout(EVENT_LIMIT, settled(&handle))
             .await
@@ -261,7 +261,7 @@ async fn a_linked_cancellation_raised_before_shutdown_is_committed() {
     let mut config = settings();
     config.storage_poll_interval = Some(Duration::from_millis(300));
     config.storage_lease_duration = Duration::from_secs(3);
-    config.control_deadline = Some(Duration::from_secs(1));
+    config.control_timeout = Some(Duration::from_secs(1));
     let host = Host::with_settings(store.clone(), 1, config).await;
     let token = CancellationToken::new();
     let handle = host

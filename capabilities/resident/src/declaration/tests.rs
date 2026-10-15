@@ -6,8 +6,8 @@ fn dummy_erased() -> Arc<dyn ErasedResident> {
     unreachable!("declaration validate() tests never invoke the erased vtable")
 }
 
-fn decl(key: u64, name: &'static str) -> &'static mut ResidentDecl {
-    Box::leak(Box::new(ResidentDecl {
+fn decl(key: u64, name: &'static str) -> &'static mut ResidentRegistration {
+    Box::leak(Box::new(ResidentRegistration {
         key,
         name,
         type_path: "kxed_resident::declaration::tests::Decl",

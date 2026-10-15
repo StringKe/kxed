@@ -208,7 +208,7 @@ async fn each_dead_letter_outcome_reports_its_failure_code_and_message() {
     settled(&panicked).await;
     assert_eq!(
         failure_of(&service, Panicking::NAME).await,
-        expected("task_panicked", "Task panicked")
+        expected("task_panic", "Task panicked")
     );
 
     let timed_out = service

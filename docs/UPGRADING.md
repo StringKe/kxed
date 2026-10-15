@@ -15,12 +15,12 @@
 | 运维命令 | [commands](#commands)、[seaorm-command-process](#seaorm-command-process)、[method-route](#method-route)、[command-output](#command-output)、[command-exit](#command-exit)、[task-commands-storage](#task-commands-storage)、[command-non-exhaustive](#command-non-exhaustive)、[dead-letter-commands-bounded](#dead-letter-commands-bounded)、[command-process-refusals](#command-process-refusals)、[command-process-local-database](#command-process-local-database)、[command-check](#command-check)、[command-target](#command-target)、[command-target-write-back](#command-target-write-back)、[serve-global-options](#serve-global-options)、[command-run-context-by-reference](#command-run-context-by-reference)、[plugin-configuration-exit-78](#plugin-configuration-exit-78)、[migrate-down-rollback-error](#migrate-down-rollback-error)、[search-dead-retry-bounded](#search-dead-retry-bounded)、[migrate-command-refusals](#migrate-command-refusals)、[command-paging-convention](#command-paging-convention)、[plugin-preflight-before-build](#plugin-preflight-before-build)、[undispatched-command-exit](#undispatched-command-exit)、[command-registration-codes](#command-registration-codes)、[command-relative-sqlite](#command-relative-sqlite)、[auth-prune-limit](#auth-prune-limit)、[maintenance-scope](#maintenance-scope)、[maintenance-business-database](#maintenance-business-database)、[fly-member-role-option](#fly-member-role-option)；已并入 command-paging-convention 的 [cron-list-paged](#cron-list-paged)、[search-dead-list-paged](#search-dead-list-paged)、[task-paging-next](#task-paging-next)；已并入 plugin-preflight-before-build 的 [preflight-without-config-repository](#preflight-without-config-repository)；已并入 commands 的 [config-check-value](#config-check-value) |
 | 配置、进程内实现与部署 | [auth-jwt-secret](#auth-jwt-secret)、[task-queues-default](#task-queues-default)、[config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[config-check-plugin-graph](#config-check-plugin-graph)、[config-check-identities](#config-check-identities)、[durable-identity](#durable-identity)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[object-store-process-local](#object-store-process-local)、[trusted-proxy](#trusted-proxy)、[client-ip-source](#client-ip-source)、[forwarded-header-order](#forwarded-header-order)、[real-ip-inside-cidrs](#real-ip-inside-cidrs)、[second-factor-process-local](#second-factor-process-local)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[trace-field-names](#trace-field-names)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label)、[proxy-exempt-sources](#proxy-exempt-sources)、[full-backend-local-loopback](#full-backend-local-loopback)、[runtime-shutdown-grace](#runtime-shutdown-grace)、[uses-config](#uses-config)、[deploy-template](#deploy-template)、[deploy-template-security](#deploy-template-security)、[implicit-environment-overlay](#implicit-environment-overlay)、[declared-names-report](#declared-names-report)、[seaorm-from-connection-identity](#seaorm-from-connection-identity)、[seaorm-server-identity](#seaorm-server-identity)、[logging-layer](#logging-layer)、[app-namespace](#app-namespace)、[database-config-non-exhaustive](#database-config-non-exhaustive)、[compose-app-key](#compose-app-key)、[example-binary-names](#example-binary-names)、[benchmark-and-xtask-names](#benchmark-and-xtask-names)；已并入 deploy-template-security 的 [deploy-template-allow-without-security](#deploy-template-allow-without-security)；已并入 implicit-environment-overlay 的 [implicit-environment-release](#implicit-environment-release) |
 | HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection)、[state-extractor](#state-extractor)、[http-route-conflict](#http-route-conflict)、[http-extractors](#http-extractors)、[multipart-extractor](#multipart-extractor)、[multipart-next-file](#multipart-next-file)、[idempotency-key-scope](#idempotency-key-scope)、[prelude-form](#prelude-form)、[router-layer](#router-layer)、[outbound-receive-redirect](#outbound-receive-redirect)、[outbound-public-targets](#outbound-public-targets)、[app-cookie-expiry](#app-cookie-expiry)、[channels-revalidation](#channels-revalidation)、[openapi-routes-one-path](#openapi-routes-one-path)、[openapi-route-docs](#openapi-route-docs)；已并入 csp 的 [csp-form-action](#csp-form-action)；已并入 idempotency-key-scope 的 [idempotency-key-anonymous-scope](#idempotency-key-anonymous-scope)；已并入 router-layer 的 [route-group-layer](#route-group-layer)、[method-route-layer-all-methods](#method-route-layer-all-methods) |
-| 上下文、错误与改名 | [database-errors](#database-errors)、[session-handle](#session-handle)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[app-err-violations](#app-err-violations)、[business-failure-class](#business-failure-class)、[config-repository-config](#config-repository-config)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[non-exhaustive-error-structs](#non-exhaustive-error-structs)、[renames](#renames)、[database-log-kinds](#database-log-kinds)、[after-side-effect-failure](#after-side-effect-failure)、[testing-submissions](#testing-submissions)、[testing-requests](#testing-requests)、[app-err-not-found](#app-err-not-found)、[same-names](#same-names)、[core-method-names](#core-method-names)、[error-code-names](#error-code-names) |
+| 上下文、错误与改名 | [database-errors](#database-errors)、[session-handle](#session-handle)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[app-err-violations](#app-err-violations)、[business-failure-class](#business-failure-class)、[config-repository-config](#config-repository-config)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[non-exhaustive-error-structs](#non-exhaustive-error-structs)、[renames](#renames)、[database-log-kinds](#database-log-kinds)、[after-side-effect-failure](#after-side-effect-failure)、[testing-submissions](#testing-submissions)、[testing-requests](#testing-requests)、[app-err-not-found](#app-err-not-found)、[same-names](#same-names)、[core-method-names](#core-method-names)、[error-code-names](#error-code-names)、[task-resident-names](#task-resident-names) |
 | 宏与 Plugin API | [task-impl-block](#task-impl-block)、[macros](#macros)、[plugin-api](#plugin-api)、[async-handlers](#async-handlers)、[duplicate-capability-composite](#duplicate-capability-composite)、[seaorm-tenant-defaults](#seaorm-tenant-defaults)、[seaorm-cursor-columns](#seaorm-cursor-columns)、[found-binding](#found-binding) |
-| Task 与 Cron | [task-submit](#task-submit)、[task-output](#task-output)、[retry-idempotency](#retry-idempotency)、[payload-limits-default](#payload-limits-default)、[task-storage](#task-storage)、[task-input-errors](#task-input-errors)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday)、[cron-named](#cron-named)、[cron-preflight](#cron-preflight)、[cron-reconcile](#cron-reconcile)、[cron-generation](#cron-generation)、[cron-list-index](#cron-list-index)、[cron-policy-store](#cron-policy-store)、[task-backlog-status](#task-backlog-status)、[task-name-fields](#task-name-fields)、[task-retry-call-failure](#task-retry-call-failure)、[task-limit-errors](#task-limit-errors)、[task-retry-child-error](#task-retry-child-error)、[dead-letter-failure](#dead-letter-failure)、[cron-reconcile-error](#cron-reconcile-error)、[task-transaction-unsupported](#task-transaction-unsupported)、[task-transaction-wrong-database](#task-transaction-wrong-database)、[task-storage-open](#task-storage-open)、[dead-letter-replay](#dead-letter-replay)、[task-id-text](#task-id-text)、[task-spec-name](#task-spec-name)、[cron-read-error-not-copy](#cron-read-error-not-copy)、[dead-purge-bounded](#dead-purge-bounded)、[task-storage-database-default](#task-storage-database-default)、[cron-misfire-latest](#cron-misfire-latest)、[cron-catalog](#cron-catalog)、[task-control-plane](#task-control-plane)、[task-observability](#task-observability)、[maintenance-error](#maintenance-error)、[task-followers](#task-followers)、[task-unique-limits](#task-unique-limits)、[task-storage-declarations](#task-storage-declarations)、[task-envelope-request-id](#task-envelope-request-id)、[task-envelope-foreign-format](#task-envelope-foreign-format)、[task-unique-method](#task-unique-method)、[task-exclusive-method](#task-exclusive-method)、[task-envelope-previous-format](#task-envelope-previous-format)、[task-submit-key-only](#task-submit-key-only)、[within-table-identity](#within-table-identity)；已并入 task-id-text 的 [lookup-schedule-str](#lookup-schedule-str)；已并入 task-transaction-wrong-database 的 [task-transaction-identity](#task-transaction-identity)；已并入 dead-letter-replay 的 [dead-letter-replay-interrupted](#dead-letter-replay-interrupted)；已并入 cron-catalog 的 [cron-list-undeclared](#cron-list-undeclared) |
+| Task 与 Cron | [task-submit](#task-submit)、[task-output](#task-output)、[retry-idempotency](#retry-idempotency)、[payload-limits-default](#payload-limits-default)、[task-storage](#task-storage)、[task-input-errors](#task-input-errors)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday)、[cron-named](#cron-named)、[cron-preflight](#cron-preflight)、[cron-reconcile](#cron-reconcile)、[cron-generation](#cron-generation)、[cron-list-index](#cron-list-index)、[cron-policy-store](#cron-policy-store)、[task-backlog-status](#task-backlog-status)、[task-name-fields](#task-name-fields)、[task-retry-call-failure](#task-retry-call-failure)、[task-limit-errors](#task-limit-errors)、[task-retry-child-error](#task-retry-child-error)、[dead-letter-failure](#dead-letter-failure)、[cron-reconcile-error](#cron-reconcile-error)、[task-transaction-unsupported](#task-transaction-unsupported)、[task-transaction-wrong-database](#task-transaction-wrong-database)、[task-storage-open](#task-storage-open)、[dead-letter-replay](#dead-letter-replay)、[task-id-text](#task-id-text)、[task-spec-name](#task-spec-name)、[cron-read-error-not-copy](#cron-read-error-not-copy)、[dead-purge-bounded](#dead-purge-bounded)、[task-storage-database-default](#task-storage-database-default)、[cron-misfire-latest](#cron-misfire-latest)、[cron-catalog](#cron-catalog)、[task-control-plane](#task-control-plane)、[task-observability](#task-observability)、[maintenance-error](#maintenance-error)、[task-followers](#task-followers)、[task-unique-limits](#task-unique-limits)、[task-storage-declarations](#task-storage-declarations)、[task-envelope-request-id](#task-envelope-request-id)、[task-envelope-foreign-format](#task-envelope-foreign-format)、[task-unique-method](#task-unique-method)、[task-exclusive-method](#task-exclusive-method)、[task-envelope-previous-format](#task-envelope-previous-format)、[task-submit-key-only](#task-submit-key-only)、[within-table-identity](#within-table-identity)、[task-settings-fields](#task-settings-fields)、[task-error-codes](#task-error-codes)；已并入 task-id-text 的 [lookup-schedule-str](#lookup-schedule-str)；已并入 task-transaction-wrong-database 的 [task-transaction-identity](#task-transaction-identity)；已并入 dead-letter-replay 的 [dead-letter-replay-interrupted](#dead-letter-replay-interrupted)；已并入 cron-catalog 的 [cron-list-undeclared](#cron-list-undeclared) |
 | Event | [events](#events)、[event-on-default](#event-on-default)、[emit-local-busy](#emit-local-busy)、[durable-handler-missing](#durable-handler-missing)、[event-fanout-names](#event-fanout-names)；已并入 events 的 [durable-emit](#durable-emit)、[durable-payload-limit](#durable-payload-limit)、[emit-durable-fanout](#emit-durable-fanout)、[emit-unified](#emit-unified)、[command-process-emit](#command-process-emit)；分别并入 events 与 broadcast-error 的 [event-publishing](#event-publishing) |
 | dispatch、push 与 broadcast | [dispatch-no-executor](#dispatch-no-executor)、[call-retry-run](#call-retry-run)、[push](#push)、[broadcast-error](#broadcast-error)；已并入 push 的 [push-offline](#push-offline) |
-| Resident | [resident-ref](#resident-ref)、[resident-call-future](#resident-call-future)、[resident-not-registered](#resident-not-registered)、[resident-activate-class](#resident-activate-class)、[resident-error-inherent-methods](#resident-error-inherent-methods)、[resident-not-declared](#resident-not-declared)、[resident-deactivate-ctx](#resident-deactivate-ctx)、[resident-result-alias](#resident-result-alias)、[resident-interrupted](#resident-interrupted) |
+| Resident | [resident-ref](#resident-ref)、[resident-call-future](#resident-call-future)、[resident-not-registered](#resident-not-registered)、[resident-activate-class](#resident-activate-class)、[resident-error-inherent-methods](#resident-error-inherent-methods)、[resident-not-declared](#resident-not-declared)、[resident-deactivate-ctx](#resident-deactivate-ctx)、[resident-result-alias](#resident-result-alias)、[resident-interrupted](#resident-interrupted)、[resident-config-keys](#resident-config-keys) |
 | Presence | [topic-members-busy](#topic-members-busy)、[channel-rules](#channel-rules)、[presence-tracking](#presence-tracking)、[presence-diff](#presence-diff)、[presence-resync](#presence-resync) |
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind)、[fabric-standalone-key](#fabric-standalone-key)、[node-stat-kind](#node-stat-kind)、[fabric-config-names](#fabric-config-names) |
@@ -655,7 +655,7 @@ async fn run(self, _ctx: &TaskCtx) -> Result<u32, AppErr> {
 | `TaskAdmission` 新增 `priority` 与 `trace: Option<TraceContext>` | 结构体字面量补这两个字段 |
 | `TaskStatus` 新增 `Dead` | 穷举匹配补分支 |
 | `ClaimedTasks` 新增 `contended: bool`：有仍可推进的任务因其他事务持锁被跳过而没有领到时为 `true`，dispatcher 据此按存储退避重领 | 结构体字面量补 `contended`；用行锁跳过的自定义 store 如实填写，包装 store 转发内层的 `claim_rounds` |
-| `TaskSettings::control_deadline` 与 `storage_poll_interval` 改为 `Option<Duration>`，读取改用同名方法 | 赋值写 `Some(d)`，读取加 `()` |
+| `TaskSettings::control_deadline` 与 `storage_poll_interval` 改为 `Option<Duration>`，读取改用同名方法；前者后来改名 `control_timeout`，见 [task-settings-fields](#task-settings-fields) | 赋值写 `Some(d)`，读取加 `()` |
 | SQL 表 `kxed_task_records` 新增 `cp_generation`、`cp_attempt`、`cp_sequence`、`unexplained`、`dead_unix_millis`、`priority` 与 `trace_parent` 列 | 启动时自动补列；回退到旧 binary 前先清理死信 |
 | Redis ready 集合改为每个（声明, 优先级）一个，脚本回复改为 `[nonce, reply]` | 升级前让待执行任务跑完，或换新 namespace |
 | 带租约的远端执行帧版本由 3 升到 4，`REQUEST_ENVELOPE_OVERHEAD` 增加 26 字节 | 声明的最大输入随之减少 26 字节 |
@@ -675,7 +675,7 @@ let wait = settings.storage_poll_interval;
 改后：
 
 ```rust
-settings.control_deadline = Some(Duration::from_secs(1));
+settings.control_timeout = Some(Duration::from_secs(1));
 let wait = settings.storage_poll_interval();
 ```
 
@@ -2306,8 +2306,7 @@ facade 根路径只保留 `App`、`AppCtx`、`AppErr`、`Result`、`CallFailure`
 | `kxed::RuntimeConfig`、`kxed::config_check_requested`、`kxed::CONFIG_CHECK_VARIABLE` | 删除，见 [app-entry](#app-entry) |
 | `kxed::TaskOptions`、`kxed::RetryableFailure` | 删除，见 [task-submit](#task-submit) 与 [failure-classes](#failure-classes) |
 | `TaskPlugin`、`TaskSettings`、`QueueSettings`、`TaskSettingRule`、`TaskSettingsError`、`TaskServiceError`、`Tasks`、`TaskRegistrationError`、`TaskRegistryError`、`TaskFuture`、`EventPlugin`、`EventCapability`、`EncodedEvent`、`ResidentPlugin`、`ResidentCapability`、`ResidentRegistrationError`、`ResidentSettings`、`ResidentSettingBound`、`ResidentSettingRule`、`ResidentSettingsError`、`ResidentCallRetry` | 移出 facade；自定义 assembly 直接依赖 `kxed-task`、`kxed-event`、`kxed-resident` |
-| `TaskDeclaration`、`EventJsonError`、`ResidentMessage`，以及宏展开用的 `key_of`、`event_json_result`、`EventCodecReg`、`ResidentDecl`、`DEFAULT_TASK_INPUT_BYTES`、`DEFAULT_TASK_RESULT_BYTES`、`__serde` 等隐藏项 | 只在 `kxed::__private`，宏展开使用，没有稳定承诺，应用不直接引用；公开的上限常量从 `kxed::limits` 取；`EventCodecReg` 的现名见 [event-fanout-names](#event-fanout-names) |
-| `kxed_resident::HandlesRegistered` | `kxed_resident::HandlesAttribute`（`#[doc(hidden)]`）；缺 `#[handles]` 时 rustc 的 help 行随之写成 `HandlesAttribute<消息> is not implemented` |
+| `TaskDeclaration`、`EventJsonError`、`ResidentMessage`，以及宏展开用的 `key_of`、`event_json_result`、`EventCodecReg`、`ResidentDecl`、`DEFAULT_TASK_INPUT_BYTES`、`DEFAULT_TASK_RESULT_BYTES`、`__serde` 等隐藏项 | 只在 `kxed::__private`，宏展开使用，没有稳定承诺，应用不直接引用；公开的上限常量从 `kxed::limits` 取；`EventCodecReg` 的现名见 [event-fanout-names](#event-fanout-names)，`TaskDeclaration`、`ResidentDecl` 的现名见 [task-resident-names](#task-resident-names) |
 
 prelude 移出 `Running`、`Router`、`Identity`、`Reject`、`PushError`、`BroadcastError`、`EmitDurableError`、`Event`、`ResidentCallError`、`ResidentRef`、`ResidentId`、`MapCtx`、`ReduceCtx`、`MapTask`、`MapReduceTask`、`ChildKey`、`ChildOutcomeOf`、`Tcp`、`TcpService`、`Udp`、`UdpService`、`Uid`、`RuntimeConfig`、`TaskOptions` 与 `TaskOutcome`；`WsExt` 改为匿名引入，新增匿名引入 `AppCtxAccess`（见 [context-access](#context-access)）与 derive `ConfigSection`。`StatusCode`、`Bytes`、`CronSchedule`、`CronMisfire`、`CronOverlap`、`DispatchError` 仍在 prelude。
 
@@ -2377,7 +2376,7 @@ rg -n '\.app\(\)\.(state|require_state|config)|AppCtx::from_extensions' -g '*.rs
 | 错误 | 原分类 | 现分类 |
 |---|---|---|
 | 没有记录分类的 `AppErr` 5xx（`AppErr::internal`、io 错误、`ConfigError`，503 除外） | `Settled`，`may_have_executed()` 为 false | `Indeterminate`，`may_have_executed()` 为 true；HTTP 状态不变 |
-| `TaskFailure::Panic` | `Settled` | `Indeterminate`；HTTP 仍是 500 `task_panicked` |
+| `TaskFailure::Panic` | `Settled` | `Indeterminate`；HTTP 仍是 500 `task_panicked`（后来改为 `task_panic`，见 [task-error-codes](#task-error-codes)） |
 | 未归类的库错误 500 `database_error`（现名见 [error-code-names](#error-code-names)） | `Settled` | `Indeterminate` |
 | gRPC 映射 `AppErr::internal` | `Internal` | `Unknown`（`Indeterminate` 都映射为 `Unknown`） |
 | `SearchError` 的 `InvalidRequest` 与 `Engine`、`ObjectStoreError` 除不可用与未找到以外的错误、`SessionError` 的编解码错误（`session_invalid`）、`PasswordVerifyError::HashRejected`、Task 的 `task_internal` | 转成 `AppErr` 后按 5xx 处理 | 转成 `AppErr` 时记录 `Settled`，durable 订阅与 Task 第一次失败就结算，Fly `resource_error_of` 显示 `Failed` |
@@ -3127,7 +3126,7 @@ rg -n 'Multipart|MultipartError|map_err\(malformed' -g '*.rs'
 
 引入提交：`b878d4be`（2026-10-10）
 
-已并入 [task-id-text](#task-id-text)，`lookup_schedule` 收 id 或文本与 `CronReconcileError` 的 `#[non_exhaustive]` 按该节改。
+已并入 [task-id-text](#task-id-text)，`lookup_schedule` 收 id 或文本与 `CronReconcileError` 的 `#[non_exhaustive]` 按该节改；方法现在叫 `lookup_cron`，见 [task-resident-names](#task-resident-names)。
 
 ## emit-unified
 
@@ -3324,7 +3323,7 @@ rg -n 'live_error_of|[.]call[(][|]' -g '*.rs'
 
 引入提交：`b878d4be`（2026-10-10）、`0f7a1021`（2026-10-11）、`8067e946`（2026-10-11）
 
-`TaskId`、`CronScheduleId` 与 `CronOccurrenceId` 在 JSON、`Path`、`Query`、`Form` 这类人读格式里改为与 `Display` 相同的字符串（前两者是 32 位小写十六进制，`CronOccurrenceId` 是 `<schedule id>:<到期毫秒>:<序号>`），原来是 16 个整数的数组（`CronOccurrenceId` 是带三个字段的对象）。二进制格式（postcard 帧与持久信封、CBOR）不变，wire 与已落库的字节照旧，混跑新旧进程不受影响。`AppCtxTasks::lookup_task` 与 `lookup_schedule` 的参数改为 `impl IntoTaskId` 与 `impl IntoCronScheduleId`，既收 id 本身，也收 `&str`、`&String` 文本；文本不合法时 `lookup_task` 返回 `TaskLookupError::InvalidId`，`lookup_schedule` 返回新增的 `CronLookupError::InvalidId`，转成 `AppErr` 都是 400 `task_invalid_id`。`TaskService::lookup` 与 `TaskService::lookup_schedule` 仍只收 id。`CronReconcileError` 加了 `#[non_exhaustive]`，跨 crate 不能再用结构体字面量构造它，解构要带 `..`。死信运维同样如此：`TaskService::requeue_dead` 的参数改为 `impl IntoTaskId`，`purge_dead` 由 `Vec<TaskId>` 改为 `impl IntoIterator<Item = impl IntoTaskId>`，文本不合法时返回新增的 `TaskControlError::InvalidId`（400 `task_invalid_id`），`purge_dead` 里任一文本不合法时整批不作用。
+`TaskId`、`CronScheduleId` 与 `CronOccurrenceId` 在 JSON、`Path`、`Query`、`Form` 这类人读格式里改为与 `Display` 相同的字符串（前两者是 32 位小写十六进制，`CronOccurrenceId` 是 `<schedule id>:<到期毫秒>:<序号>`），原来是 16 个整数的数组（`CronOccurrenceId` 是带三个字段的对象）。二进制格式（postcard 帧与持久信封、CBOR）不变，wire 与已落库的字节照旧，混跑新旧进程不受影响。`AppCtxTasks::lookup_task` 与 `lookup_schedule` 的参数改为 `impl IntoTaskId` 与 `impl IntoCronScheduleId`，既收 id 本身，也收 `&str`、`&String` 文本；文本不合法时 `lookup_task` 返回 `TaskLookupError::InvalidId`，`lookup_schedule` 返回新增的 `CronLookupError::InvalidId`，转成 `AppErr` 都是 400 `task_invalid_id`。`TaskService::lookup` 与 `TaskService::lookup_schedule` 仍只收 id。`CronReconcileError` 加了 `#[non_exhaustive]`，跨 crate 不能再用结构体字面量构造它，解构要带 `..`。死信运维同样如此：`TaskService::requeue_dead` 的参数改为 `impl IntoTaskId`，`purge_dead` 由 `Vec<TaskId>` 改为 `impl IntoIterator<Item = impl IntoTaskId>`，文本不合法时返回新增的 `TaskControlError::InvalidId`（400 `task_invalid_id`），`purge_dead` 里任一文本不合法时整批不作用。`lookup_schedule` 与 `TaskService::lookup` 后来改名 `lookup_cron` 与 `lookup_task`，见 [task-resident-names](#task-resident-names)。
 
 ```bash
 rg -n 'TaskId|CronScheduleId|CronOccurrenceId|lookup_task|lookup_schedule|requeue_dead[(]|purge_dead|TaskControlError::|CronLookupError::|CronReconcileError \{' -g '*.rs'
@@ -3416,7 +3415,7 @@ Task 存储 SPI、注册错误与 Resident 的公开类型同样改名，自定�
 | `Tasks::get_by_identity(..)` | `Tasks::get_by_name(..)` |
 | `kxed::resident::ResidentIdentity` | `kxed::resident::DeclaredResident`，字段不变 |
 
-由宏生成或只供框架装配使用的接线仍沿用 `identity` 这个名字，应用写 `#[task]` 时不直接构造或读取它们：`TaskDeclaration::identity`、`CronTarget::identity` 与 `TaskRouteAdapter` 的 `RemoteExecuteRequest::identity`，以及 SQL 表的 `identity` 列与 Redis 记录字段。
+由宏生成或只供框架装配使用的接线仍沿用 `identity` 这个名字，应用写 `#[task]` 时不直接构造或读取它们：`TaskDeclaration::identity`、`CronTarget::identity` 与 `TaskRouteAdapter` 的 `RemoteExecuteRequest::identity`，以及 SQL 表的 `identity` 列与 Redis 记录字段；`TaskDeclaration` 现在叫 `TaskRegistration`，见 [task-resident-names](#task-resident-names)。
 
 `#[task]` 与 `#[dispatch]` 重名或键冲突的启动报错改用 name 的叫法并给出写法：Task 的报错以 `Task name` 开头、以 `give one of them #[task(name = "..")]` 结尾，dispatch 的报错以 `dispatch name` 或 `dispatch key` 开头、以 `give one of them #[dispatch(name = "..")]` 结尾，原来的结尾是 `give one an explicit identity`。
 
@@ -3855,7 +3854,7 @@ use kxed::plugins::livecell::fly::seaorm::account::PasswordParams;
 
 引入提交：`489f7dbb`（2026-10-11）
 
-`CronReadError` 新增 `UnknownTask(String)`（`TaskService::cron_schedules_named` 收到未注册的名字，404 `task_not_found`）并去掉 `Copy`，仍是 `Clone`。`TaskStore` 新增带缺省实现的 `dead_census()`，返回 `Vec<kxed_task::storage::DeadCount>`；缺省实现逐页翻 `list_dead`。
+`CronReadError` 新增 `UnknownTask(String)`（`TaskService::cron_schedules_named` 收到未注册的名字，404 `task_not_found`）并去掉 `Copy`，仍是 `Clone`。`TaskStore` 新增带缺省实现的 `dead_census()`，返回 `Vec<kxed_task::storage::DeadCount>`；缺省实现逐页翻 `list_dead`。`cron_schedules_named` 现在叫 `cron_schedules_by_name`，见 [task-resident-names](#task-resident-names)。
 
 ```bash
 rg -n 'CronReadError|impl TaskStore for' -g '*.rs'
@@ -5051,7 +5050,7 @@ ctx.emit(Charged { id }).await.after_side_effect()?;
 
 引入提交：`8f76fc8b`（2026-10-12）、`58a2e7a1`（2026-10-13）
 
-`cron list` 的每行多一个 `status`：`declared`，或存储里有、本 binary 已经没有声明的 `undeclared`；全部存储后端都列出这类遗留计划。`CronStore` 新增跨声明读取 `cron_catalog`，`TaskService` 新增 `cron_schedule_page`。`CronStore::cron_catalog` 没有默认实现，自定义存储必须实现它，返回 `Vec<StoredCronSchedule>`。请求 `CronCatalog { declared, only_declared, after, limit }` 改为 `CronCatalog { tasks, after, limit }`：`tasks` 为 `None` 时按 id 列全部 Active 计划；给出名字表时只列存储名字在其中的计划，不比对键与版本。`CronCatalogPage` 与它的 `covers_undeclared` 删除。`CronSchedulePage` 删除 `undeclared_listed`，遗留计划总在列表里，`cron list` 不再输出「按声明枚举」的 note。`TaskService::cron_schedule_page` 与 `cron_schedules_named` 给出声明名或别名时也列出按别名存下的计划，行的 task 列写主名；`cron_schedule_page` 收到未注册的名字时按存储名列遗留计划，存储里也没有时才返回 `CronReadError::UnknownTask`。
+`cron list` 的每行多一个 `status`：`declared`，或存储里有、本 binary 已经没有声明的 `undeclared`；全部存储后端都列出这类遗留计划。`CronStore` 新增跨声明读取 `cron_catalog`，`TaskService` 新增 `cron_schedule_page`。`CronStore::cron_catalog` 没有默认实现，自定义存储必须实现它，返回 `Vec<StoredCronSchedule>`。请求 `CronCatalog { declared, only_declared, after, limit }` 改为 `CronCatalog { tasks, after, limit }`：`tasks` 为 `None` 时按 id 列全部 Active 计划；给出名字表时只列存储名字在其中的计划，不比对键与版本。`CronCatalogPage` 与它的 `covers_undeclared` 删除。`CronSchedulePage` 删除 `undeclared_listed`，遗留计划总在列表里，`cron list` 不再输出「按声明枚举」的 note。`TaskService::cron_schedule_page` 与 `cron_schedules_named` 给出声明名或别名时也列出按别名存下的计划，行的 task 列写主名；`cron_schedule_page` 收到未注册的名字时按存储名列遗留计划，存储里也没有时才返回 `CronReadError::UnknownTask`。`cron_schedules_named` 现在叫 `cron_schedules_by_name`，见 [task-resident-names](#task-resident-names)。
 
 Redis/Valkey 新增跨声明索引 `:cron-catalog`，不回填：仍有声明的计划在进程启动重复声明时补进索引；升级前写入、声明已经删除的计划不会出现在 `cron list` 里，要列出它们就清掉该 namespace 的 Cron 数据后重新声明。
 
@@ -5457,7 +5456,7 @@ rg -n 'TaskDeclaration \{|TaskAdmission \{|ClaimedTasks \{|record_submissions|im
 
 迁移：
 
-- 手写的 `TaskDeclaration` 字面量补上 `retry: <T as TaskSpec>::RETRY` 与 `dead_letter: <T as TaskSpec>::DEAD_LETTER`；`#[task]` 生成的声明不受影响。
+- 手写的 `TaskDeclaration` 字面量补上 `retry: <T as TaskSpec>::RETRY` 与 `dead_letter: <T as TaskSpec>::DEAD_LETTER`；`#[task]` 生成的声明不受影响。这个类型现在叫 `TaskRegistration`，见 [task-resident-names](#task-resident-names)。
 - 手写的 `TaskAdmission` 字面量补上 `exclusive: None`；`ClaimedTasks` 字面量改为 `ClaimedTasks { tasks, ..ClaimedTasks::default() }`。
 - 自定义 `TaskStore` 不必改：`control_rows`、`put_control`、`delete_control` 有缺省实现（读返回空，写返回 `UnsupportedBackend`）。包装存储要把三者转发给内层存储，否则队列控制与维护状态对它不生效。要支持互斥键的自定义存储，在 `claim_rounds` 里实现「同键至多一条持有租约」，并把 `Skip` 的记录放进 `skipped`，规则见 [Task 存储协议](../capabilities/task/STORAGE.md#队列控制与互斥键)。
 - `kxed_task::testing::record_submissions` 的回调参数从 `(&'static str, &Bytes)` 改为 `&Submitted`，名字与输入是 `submitted.name`、`submitted.input`。
@@ -6060,7 +6059,7 @@ rg -n '\.(bearer|basic_auth|body_json|body_form|bearer_auth)\(|app\.tasks\(\)\.'
 | 改动 | 迁移 |
 |---|---|
 | 内存模式下带 `unique` 或 `exclusive` 声明的 Task 注册失败 | 测试改用 `kxed::testing::config()`（内存 SQLite 存储），或把键移到提交处的 `.unique(..)`、`.exclusive(..)` |
-| `TaskDeclaration` 新增 `storage_refusal: fn() -> Option<TaskRegistrationError>` | 手写 `TaskDeclaration` 字面量补上 `storage_refusal: <T as TaskSpec>::storage_refusal`，或返回 `None` 的函数 |
+| `TaskDeclaration` 新增 `storage_refusal: fn() -> Option<TaskRegistrationError>` | 手写 `TaskDeclaration` 字面量补上 `storage_refusal: <T as TaskSpec>::storage_refusal`，或返回 `None` 的函数；类型现在叫 `TaskRegistration`，见 [task-resident-names](#task-resident-names) |
 
 ```bash
 rg -n 'TaskDeclaration \{|TaskService::new\(|TaskPlugin::new\(' -g '*.rs'
@@ -6334,7 +6333,7 @@ async fn show(Found(team): Found<team::Entity>, Found(note): Found<note::Entity>
 
 引入提交：`6588845b`（2026-10-15）
 
-提交处的互斥键与唯一键同形：`.exclusive(key)` 让后到的排队，对应 Laravel 的 `WithoutOverlapping`；`.exclusive_or_skip(key)` 让后到的在轮到执行时以 `Cancelled` 结束，对应加 `dontRelease()`。双参数的 `.exclusive(key, ExclusiveMode)` 删除。声明处新增 `exclusive_mode = "skip"`，写在 `exclusive = ".."` 旁边，`TaskSpec` 随之新增带缺省值 `Queue` 的常量 `EXCLUSIVE_MODE`，手写 `TaskSpec` 无需改动。存储与 wire 不变。提交处的 `.exclusive(key)` 后来改为只换键、处置沿用声明的 `exclusive_mode`，见 [task-submit-key-only](#task-submit-key-only)。
+提交处的互斥键与唯一键同形：`.exclusive(key)` 让后到的排队，对应 Laravel 的 `WithoutOverlapping`；`.exclusive_or_skip(key)` 让后到的在轮到执行时以 `Cancelled` 结束，对应加 `dontRelease()`。双参数的 `.exclusive(key, ExclusiveMode)` 删除。声明处新增 `exclusive_mode = "skip"`，写在 `exclusive = ".."` 旁边，`TaskSpec` 随之新增带缺省值 `Queue` 的常量 `EXCLUSIVE_MODE`，手写 `TaskSpec` 无需改动。存储与 wire 不变。提交处的 `.exclusive(key)` 后来改为只换键、处置沿用声明的 `exclusive_mode`，见 [task-submit-key-only](#task-submit-key-only)。`ExclusiveMode`、`EXCLUSIVE_MODE` 与 `Exclusive::mode` 现在叫 `ExclusivePolicy`、`EXCLUSIVE_POLICY` 与 `Exclusive::policy`，见 [task-resident-names](#task-resident-names)。
 
 | 改动 | 迁移 |
 |---|---|
@@ -7184,4 +7183,143 @@ RUST_LOG='info,[http_request]=debug'
 
 ```bash
 RUST_LOG='info,[http.request]=debug'
+```
+
+## task-resident-names
+
+引入提交：Unreleased
+
+Task 与 Resident 的几个方法和类型改用与同类 API 一致的名字：查找方法名里带对象名，冲突处置与 `UniquePolicy` 同用 `Policy`，布尔谓词带 `is_`，宏生成的登记项不再缩写。行为、存储与 wire 不变。
+
+| 改动 | 迁移 |
+|---|---|
+| `ctx.lookup_schedule::<T>(id)` 与 `TaskService::lookup_schedule` 改名 `lookup_cron`；`TaskService::lookup::<T>(id)` 改名 `lookup_task`，与 `ctx.lookup_task` 同名；`TaskService::cron_schedules_named` 改名 `cron_schedules_by_name` | 按新名字改调用 |
+| `ExclusiveMode` 改名 `ExclusivePolicy`，`TaskSpec::EXCLUSIVE_MODE` 改名 `EXCLUSIVE_POLICY`，`Exclusive::mode()` 改名 `policy()`，与 `UniquePolicy`、`UNIQUE_POLICY`、`Unique::policy()` 对齐；声明处 `#[task(exclusive_mode = "skip")]` 的写法不变 | 手写的 `TaskSpec` 常量与 `use kxed::task::ExclusiveMode` 改用新名字 |
+| `ResidentCtx::stopping()` 改名 `is_stopping()`，`BatchProgress::finished()` 改名 `is_finished()`，`TaskStoreScope`、`SessionStoreScope` 与 `CacheScope` 的 `clustered()`、`acknowledged()` 改名 `is_clustered()`、`is_acknowledged()` | 按新名字改调用 |
+| 宏展开的登记项 `TaskDeclaration`、`ResidentDecl`、`MessageHandlerReg` 改名 `TaskRegistration`、`ResidentRegistration`、`MessageHandlerRegistration` | 只有直接依赖 `kxed-task` 或 `kxed-resident`、手写 `inventory::submit!` 的代码要改 |
+
+```bash
+rg -n 'lookup_schedule|cron_schedules_named|\.lookup::<|ExclusiveMode|EXCLUSIVE_MODE|\.stopping\(\)|\.finished\(\)|\.clustered\(\)|\.acknowledged\(\)|TaskDeclaration|ResidentDecl|MessageHandlerReg' -g '*.rs'
+```
+
+改前：
+
+```rust
+let schedule = ctx.lookup_schedule::<Digest>(&id).await?;
+let report = tasks.lookup::<Report>(task_id).await?;
+const EXCLUSIVE_MODE: ExclusiveMode = ExclusiveMode::Skip;
+```
+
+改后：
+
+```rust
+let schedule = ctx.lookup_cron::<Digest>(&id).await?;
+let report = tasks.lookup_task::<Report>(task_id).await?;
+const EXCLUSIVE_POLICY: ExclusivePolicy = ExclusivePolicy::Skip;
+```
+
+## task-settings-fields
+
+引入提交：Unreleased
+
+`TaskSettings` 的字段改为与 `tasks.*` 配置键同名，按「组_键」扁平映射，与 `ResidentSettings` 的写法一致；一次操作的期限统一叫 `*_timeout`，`deadline` 只留给绝对时刻。配置键与默认值不变，只有直接构造 `TaskSettings` 的独立 assembly 与测试要改。
+
+| 改动 | 迁移 |
+|---|---|
+| `running_concurrency`、`remote_running_concurrency`、`default_queue_concurrency` 改名 `concurrency`、`remote_concurrency`、`queues_default_concurrency` | 按新名字赋值 |
+| `admission_deadline`、`control_deadline`（字段与读取方法）、`remote_execute_deadline`、`storage_startup_deadline` 改名 `admission_timeout`、`control_timeout`、`remote_execute_timeout`、`storage_startup_timeout` | 同上；`TaskSettingsError::field` 也报新名字 |
+| `graph_child_items`、`graph_child_payload_bytes`、`graph_child_result_items`、`graph_child_result_bytes`、`graph_per_root_children`、`graph_per_root_in_flight`、`graph_per_root_bytes`、`graph_total_bytes`、`graph_reorder_window` 改为 `map_` 前缀，与 `tasks.map.*` 对应 | 同上 |
+
+```bash
+rg -n 'running_concurrency|default_queue_concurrency|admission_deadline|control_deadline|remote_execute_deadline|storage_startup_deadline|graph_(child|per_root|total|reorder)' -g '*.rs'
+```
+
+改前：
+
+```rust
+let mut settings = TaskSettings::default();
+settings.running_concurrency = 8;
+settings.control_deadline = Some(Duration::from_millis(300));
+settings.graph_per_root_in_flight = 8;
+```
+
+改后：
+
+```rust
+let mut settings = TaskSettings::default();
+settings.concurrency = 8;
+settings.control_timeout = Some(Duration::from_millis(300));
+settings.map_per_root_in_flight = 8;
+```
+
+## resident-config-keys
+
+引入提交：Unreleased
+
+Resident 放置租约与调用重试的配置键改用全仓统一的时间与次数词：租约时长叫 `lease_duration`，续约周期叫 `lease_renew_interval`，尝试次数上限叫 `max_attempts`。旧键不再识别，写了旧键的配置在启动与 `config check` 时按未知键报错；取值、默认值与校验规则不变。
+
+| 改动 | 迁移 |
+|---|---|
+| `residents.placement.lease_ttl` 改为 `residents.placement.lease_duration`，环境变量 `KXED__RESIDENTS__PLACEMENT__LEASE_DURATION` | 改配置文件与部署清单里的键名 |
+| `residents.placement.lease_tick` 改为 `residents.placement.lease_renew_interval`，环境变量 `KXED__RESIDENTS__PLACEMENT__LEASE_RENEW_INTERVAL` | 同上 |
+| `residents.call_retry.attempts` 改为 `residents.call_retry.max_attempts`，环境变量 `KXED__RESIDENTS__CALL_RETRY__MAX_ATTEMPTS` | 同上 |
+| `ResidentSettings` 的 `placement_lease_ttl`、`placement_lease_tick` 改名 `placement_lease_duration`、`placement_lease_renew_interval`，`ResidentCallRetry::attempts` 改名 `max_attempts`；上限常量 `MAX_RESIDENT_LEASE_TTL`、`MAX_RESIDENT_LEASE_TICK` 改名 `MAX_RESIDENT_LEASE_DURATION`、`MAX_RESIDENT_LEASE_RENEW_INTERVAL` | 直接构造 `ResidentSettings` 的 assembly 与读 `kxed::limits` 的代码按新名字改 |
+
+```bash
+rg -n 'lease_ttl|lease_tick|LEASE_TTL|LEASE_TICK|call_retry|CALL_RETRY__ATTEMPTS' -g '*.toml' -g '*.rs' -g '*.yaml' -g '*.env'
+```
+
+改前：
+
+```toml
+[placement]
+lease_tick = "500ms"
+lease_ttl = "3s"
+
+[call_retry]
+attempts = 3
+```
+
+改后：
+
+```toml
+[placement]
+lease_renew_interval = "500ms"
+lease_duration = "3s"
+
+[call_retry]
+max_attempts = 3
+```
+
+## task-error-codes
+
+引入提交：Unreleased
+
+Task 的三个错误码改为 `<域>_<情形>` 的写法，与 `dispatch_panic`、`resident_panic` 和其余 `task_*` 码一致；HTTP 状态、`FailureClass` 与响应体的其他字段不变。存储时钟跳变日志的字段 `drift_millis` 改名 `drift_ms`，与其余毫秒字段一致。
+
+| 改动 | 迁移 |
+|---|---|
+| handler、mapper 或 reducer panic 的 `task_panicked` 改为 `task_panic`；死信 `DeadLetterFailure::code` 里新写入的记录同样是 `task_panic`，已有死信保留原值 | 按 code 分支的客户端与告警改用新值，读旧死信时两个值都认 |
+| 存储确认丢失的 504 `commit_unknown` 改为 `task_commit_unknown` | 按 `error` 字段判断「结果未知、按 `task_id` 对账」的客户端改用新值 |
+| Map 图容量用尽的 500 `task_map_capacity` 改为 `task_map_capacity_exceeded` | 按新值匹配 |
+| warn 日志 `Task storage clock jumped ..` 的字段 `drift_millis` 改为 `drift_ms` | 按字段过滤的日志查询改字段名 |
+
+```bash
+rg -n 'task_panicked|commit_unknown|task_map_capacity\b|drift_millis' -g '*.rs' -g '*.ts' -g '*.js' -g '*.yaml'
+```
+
+改前：
+
+```rust
+if body["error"] == "commit_unknown" {
+    reconcile(body["task_id"].as_str()).await?;
+}
+```
+
+改后：
+
+```rust
+if body["error"] == "task_commit_unknown" {
+    reconcile(body["task_id"].as_str()).await?;
+}
 ```

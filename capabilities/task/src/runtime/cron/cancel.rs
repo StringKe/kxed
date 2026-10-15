@@ -268,7 +268,7 @@ pub(in crate::runtime) fn retry_pending_cancels(
                 .cron
                 .cancel_round(
                     shared.cron_placement.as_ref(),
-                    shared.settings.control_deadline(),
+                    shared.settings.control_timeout(),
                     id,
                     incarnation,
                 )

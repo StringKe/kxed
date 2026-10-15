@@ -33,7 +33,7 @@ pub use notify::dispatch_notify;
 pub use notify::NotifyOutcome;
 
 /// kind -> 具体 `Resident` 类型的擦除入口；`#[resident]` 宏用
-/// `crate::erased_resident::<Self>` 生成 `ResidentDecl::erased`。`pub` 只是
+/// `crate::erased_resident::<Self>` 生成 `ResidentRegistration::erased`。`pub` 只是
 /// 满足「公开函数不能在签名里泄漏私有 trait」的编译期约束，非业务 API。
 #[doc(hidden)]
 pub trait ErasedResident: Send + Sync {

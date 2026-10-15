@@ -292,7 +292,7 @@ impl PlacementState {
         }
         *self.view.write() = Arc::new(next);
         self.view_epoch.store(epoch, Ordering::Release);
-        // watch loop 每个 lease_tick 都会重算并发布；epoch 不变就不唤醒订阅者，业务扫描只跟随真实的视图变化。
+        // watch loop 每个 lease_renew_interval 都会重算并发布；epoch 不变就不唤醒订阅者，业务扫描只跟随真实的视图变化。
         if let Some(sender) = self.epoch_tx.lock().as_ref() {
             sender.send_if_modified(|current| {
                 let changed = *current != epoch;

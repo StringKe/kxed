@@ -6,8 +6,8 @@ fn no_op(_: &TaskService) -> Result<(), TaskRegistrationError> {
     Ok(())
 }
 
-fn declaration(key: u64, identity: &'static str, mode: TaskMode) -> TaskDeclaration {
-    TaskDeclaration {
+fn declaration(key: u64, identity: &'static str, mode: TaskMode) -> TaskRegistration {
+    TaskRegistration {
         key,
         identity,
         explicit: true,
@@ -23,14 +23,14 @@ fn declaration(key: u64, identity: &'static str, mode: TaskMode) -> TaskDeclarat
     }
 }
 
-fn retried(key: u64, identity: &'static str, retry: RetryPolicy) -> TaskDeclaration {
-    TaskDeclaration {
+fn retried(key: u64, identity: &'static str, retry: RetryPolicy) -> TaskRegistration {
+    TaskRegistration {
         retry,
         ..declaration(key, identity, TaskMode::Normal)
     }
 }
 
-fn leak(declaration: TaskDeclaration) -> &'static TaskDeclaration {
+fn leak(declaration: TaskRegistration) -> &'static TaskRegistration {
     Box::leak(Box::new(declaration))
 }
 
@@ -57,7 +57,7 @@ fn declarations_are_ordered_independently_of_link_order() {
 
 #[test]
 fn an_alias_resolves_by_its_own_key_and_identity() {
-    let renamed = leak(TaskDeclaration {
+    let renamed = leak(TaskRegistration {
         aliases: &["tests::OldName"],
         ..declaration(key_of("tests::NewName"), "tests::NewName", TaskMode::Normal)
     });
@@ -81,7 +81,7 @@ fn an_alias_that_collides_with_another_identity_is_rejected() {
         "tests::A",
         TaskMode::Normal,
     ));
-    let second = leak(TaskDeclaration {
+    let second = leak(TaskRegistration {
         aliases: &["tests::A"],
         ..declaration(key_of("tests::B"), "tests::B", TaskMode::Normal)
     });
@@ -97,12 +97,12 @@ fn an_alias_that_collides_with_another_identity_is_rejected() {
 /// 两个声明认领同一个旧 identity：旧记录无法确定交给谁，启动前拒绝并指出两处声明。
 #[test]
 fn two_declarations_cannot_alias_the_same_old_identity() {
-    let first = leak(TaskDeclaration {
+    let first = leak(TaskRegistration {
         aliases: &["tests::Old"],
         source: "app::first::A",
         ..declaration(key_of("tests::A"), "tests::A", TaskMode::Normal)
     });
-    let second = leak(TaskDeclaration {
+    let second = leak(TaskRegistration {
         aliases: &["tests::Old"],
         source: "app::second::B",
         ..declaration(key_of("tests::B"), "tests::B", TaskMode::Normal)
@@ -120,7 +120,7 @@ fn two_declarations_cannot_alias_the_same_old_identity() {
 /// 别名写成声明自己的 identity 是同一名字登记两次，同样拒绝。
 #[test]
 fn an_alias_equal_to_its_own_identity_is_rejected() {
-    let renamed = leak(TaskDeclaration {
+    let renamed = leak(TaskRegistration {
         aliases: &["tests::Same"],
         ..declaration(key_of("tests::Same"), "tests::Same", TaskMode::Normal)
     });
@@ -164,11 +164,11 @@ fn invalid_metadata_fails_before_installation() {
 /// 两个 module 里的同名类型得到同一个缺省名字：报错要指出两处声明与 `name = ".."` 的改法，而不是报成键冲突。
 #[test]
 fn a_duplicate_name_names_both_declaration_sources() {
-    let first = leak(TaskDeclaration {
+    let first = leak(TaskRegistration {
         source: "app::billing::Export",
         ..declaration(5001, "app::Export", TaskMode::Normal)
     });
-    let second = leak(TaskDeclaration {
+    let second = leak(TaskRegistration {
         source: "app::reports::Export",
         ..declaration(5001, "app::Export", TaskMode::Normal)
     });
@@ -195,16 +195,16 @@ fn a_duplicate_name_names_both_declaration_sources() {
 fn retried_tasks_that_lose_or_never_retry_their_failures_are_listed() {
     let at_least_once = RetryPolicy::at_least_once();
     let plain = leak(declaration(5001, "tests::Plain", TaskMode::Normal));
-    let kept = leak(TaskDeclaration {
+    let kept = leak(TaskRegistration {
         dead_letter: true,
         ..retried(5002, "tests::Kept", at_least_once)
     });
     let dropped = leak(retried(5003, "tests::Dropped", at_least_once));
-    let fixed = leak(TaskDeclaration {
+    let fixed = leak(TaskRegistration {
         dead_letter: true,
         ..retried(5004, "tests::Fixed", RetryPolicy::fixed(3, Duration::ZERO))
     });
-    let graph = leak(TaskDeclaration {
+    let graph = leak(TaskRegistration {
         retry: at_least_once,
         ..declaration(5005, "tests::Graph", TaskMode::Map)
     });
@@ -223,7 +223,7 @@ fn retried_tasks_that_lose_or_never_retry_their_failures_are_listed() {
 #[test]
 fn a_declaration_that_needs_storage_is_refused_with_its_name() {
     let plain = leak(declaration(5001, "tests::Plain", TaskMode::Normal));
-    let unique = leak(TaskDeclaration {
+    let unique = leak(TaskRegistration {
         storage_refusal: || Some(TaskRegistrationError::UniqueRequiresDurable { key: 5002 }),
         ..declaration(5002, "tests::Unique", TaskMode::Normal)
     });

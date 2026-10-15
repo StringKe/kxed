@@ -78,7 +78,7 @@ async fn saturated_control_reads_do_not_block_lease_writes() {
     store.close().await.unwrap();
 }
 
-/// 后台读占满连接池的全部请求时，只有闸门后台份额数的读拿到连接，续租在 `control_deadline` 内返回。
+/// 后台读占满连接池的全部请求时，只有闸门后台份额数的读拿到连接，续租在 `control_timeout` 内返回。
 #[tokio::test]
 async fn saturated_background_reads_do_not_block_lease_writes() {
     let directory = tempfile::tempdir().unwrap();
@@ -113,8 +113,8 @@ async fn saturated_background_reads_do_not_block_lease_writes() {
             .await
             .is_err()
     );
-    let control_deadline = Duration::from_secs(1);
-    let renewed = tokio::time::timeout(control_deadline, store.renew(lease(id), control_deadline));
+    let control_timeout = Duration::from_secs(1);
+    let renewed = tokio::time::timeout(control_timeout, store.renew(lease(id), control_timeout));
     assert_eq!(renewed.await, Ok(Ok(false)));
     release.close();
     for reader in readers {

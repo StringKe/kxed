@@ -16,7 +16,7 @@ pub trait AppCtxEvents {
     fn emit<E: Event>(&self, event: E) -> Emit<'_, E>;
 }
 
-impl<X: AsRef<AppCtx> + ?Sized> AppCtxEvents for X {
+impl<C: AsRef<AppCtx> + ?Sized> AppCtxEvents for C {
     fn emit<E: Event>(&self, event: E) -> Emit<'_, E> {
         Emit {
             app: self.as_ref(),

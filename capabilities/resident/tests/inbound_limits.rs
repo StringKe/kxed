@@ -3,8 +3,8 @@ use kxed_core::plugin::AppState;
 use kxed_core::AppCtxAccess as _;
 use kxed_resident::{
     decode_bounded, dispatch_call, dispatch_notify, encode_bounded, Resident, ResidentCallError,
-    ResidentCallFrame, ResidentCallReply, ResidentCtx, ResidentDecl, ResidentId, ResidentService,
-    ResidentSettings, WIRE_MAX_PAYLOAD,
+    ResidentCallFrame, ResidentCallReply, ResidentCtx, ResidentId, ResidentRegistration,
+    ResidentService, ResidentSettings, WIRE_MAX_PAYLOAD,
 };
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -41,7 +41,7 @@ impl Resident for Limited {
 }
 
 inventory::submit! {
-    ResidentDecl {
+    ResidentRegistration {
         key: Limited::KEY,
         name: Limited::NAME,
         type_path: concat!(module_path!(), "::Limited"),

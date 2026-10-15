@@ -64,10 +64,7 @@ async fn child_completion_starts_reduction_before_the_next_storage_poll() {
     let mut settings = settings();
     settings.storage_poll_interval = Some(Duration::from_secs(20));
     settings.storage_lease_duration = Duration::from_secs(60);
-    let hinted = geometric_midpoint(
-        settings.control_deadline(),
-        settings.storage_poll_interval(),
-    );
+    let hinted = geometric_midpoint(settings.control_timeout(), settings.storage_poll_interval());
     let host = Host::new(store.clone(), 1, settings).await;
     host.service.register_map_reduce::<GatedGraph>().unwrap();
     let root = host

@@ -13,8 +13,8 @@ mailbox_bytes = 67108864
 id_bytes = 8388608
 
 [placement]
-lease_tick = "500ms"
-lease_ttl = "3s"
+lease_renew_interval = "500ms"
+lease_duration = "3s"
 claim_grace = "1s"
 release_timeout = "1s"
 max_redirects = 3
@@ -24,6 +24,6 @@ claim_concurrency = 4
 # 调用方不写重试循环：成员变化窗口里的 Unavailable 与 Busy 由这份预算吸收，
 # 全程仍受同一个 call_timeout 约束，重试次数没用完也不会为了重试而超时。
 [call_retry]
-attempts = 3
+max_attempts = 3
 initial_backoff = "50ms"
 max_backoff = "400ms"

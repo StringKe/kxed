@@ -26,14 +26,14 @@ impl Probe {
     pub fn timed_out(&self) -> bool {
         self.status == Some(504)
             && self.elapsed <= bounds::request()
-            && self.body["error"] != "commit_unknown"
+            && self.body["error"] != "task_commit_unknown"
     }
 
     /// 写入发出后才失去确认的提交：上限内返回 504，响应体带可查询的 TaskId。
     pub fn commit_unknown(&self) -> bool {
         self.status == Some(504)
             && self.elapsed <= bounds::request()
-            && self.body["error"] == "commit_unknown"
+            && self.body["error"] == "task_commit_unknown"
             && self.body["task_id"]
                 .as_str()
                 .is_some_and(|id| !id.is_empty())

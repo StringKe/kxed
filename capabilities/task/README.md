@@ -6,7 +6,7 @@
 
 应用可以直接依赖本 crate 并注册 `TaskPlugin`，也可以用 `kxed` facade 的默认 assembly，两条路径使用同一个 `TaskPlugin` 合同。
 
-持久执行与显式内存执行各覆盖什么见 [SPEC 第 7 节](../../docs/SPEC.md#7-taskresult-dispatch-和-event)。SQL adapter 支持 SQLite、PostgreSQL 和 MySQL，Redis adapter 支持 Redis 和 Valkey。独立 assembly 使用 `TaskPlugin::with_sql_storage`、`TaskPlugin::with_redis_storage`、`TaskPlugin::with_storage` 或 `TaskService::with_storage`。共享同一存储的进程自动领取任务，并保留重试进度、图状态、结果与取消状态。MapReduce 恢复 mapper 完成态并重新读取有序子结果。Cron 计划恢复后按 misfire 策略处理已到期 occurrence（缺省只补最后一次，`CatchUp` 分批逐个补跑），触发事务同时提交任务与游标。`lookup_schedule::<T>(id).await` 在内存与持久模式下使用相同异步入口。连接、幂等、fencing、容量及模式边界见 [Task 存储协议](STORAGE.md)，NoSQL 配置和持久化要求见 [Redis/Valkey Task 存储](REDIS.md)。
+持久执行与显式内存执行各覆盖什么见 [SPEC 第 7 节](../../docs/SPEC.md#7-taskresult-dispatch-和-event)。SQL adapter 支持 SQLite、PostgreSQL 和 MySQL，Redis adapter 支持 Redis 和 Valkey。独立 assembly 使用 `TaskPlugin::with_sql_storage`、`TaskPlugin::with_redis_storage`、`TaskPlugin::with_storage` 或 `TaskService::with_storage`。共享同一存储的进程自动领取任务，并保留重试进度、图状态、结果与取消状态。MapReduce 恢复 mapper 完成态并重新读取有序子结果。Cron 计划恢复后按 misfire 策略处理已到期 occurrence（缺省只补最后一次，`CatchUp` 分批逐个补跑），触发事务同时提交任务与游标。`lookup_cron::<T>(id).await` 在内存与持久模式下使用相同异步入口。连接、幂等、fencing、容量及模式边界见 [Task 存储协议](STORAGE.md)，NoSQL 配置和持久化要求见 [Redis/Valkey Task 存储](REDIS.md)。
 
 ```toml
 kxed-task = { git = "https://github.com/StringKe/kxed.git" }
@@ -71,11 +71,11 @@ async fn sum(ctx: &AppCtx) -> Result<u64, AppErr> {
 
 ## 容量与背压
 
-进程内队列按 `TaskSettings` 限制容量。ready 与 scheduled 队列满时提交等待到 admission deadline，仍没有空位返回 `AdmissionTimeout`；结果保留区只在 retention 到期时腾出，占满时提交立即返回 `ResultsFull`，`kxed_task_reject_total{reason="results_full"}` 单独计数。ready 与 scheduled 队列各有 item 数与字节数两个维度，scheduled 另有 `scheduled_horizon` 限制最远可排多久。`running_concurrency` 限本机并发，`remote_running_concurrency` 单独限本机接收的远端执行并发，`None` 时跟随 `running_concurrency`，不限制本机向外派发。result ledger 由 `result_items`、`result_bytes` 与 `result_ttl` 三者共同回收。进程内幂等预留由 `idempotency_items` 与 `idempotency_key_bytes` 限制。持久模式按这些容量恢复本机执行记录，数据库排队总量由数据源配额约束。
+进程内队列按 `TaskSettings` 限制容量。ready 与 scheduled 队列满时提交等待到 admission deadline，仍没有空位返回 `AdmissionTimeout`；结果保留区只在 retention 到期时腾出，占满时提交立即返回 `ResultsFull`，`kxed_task_reject_total{reason="results_full"}` 单独计数。ready 与 scheduled 队列各有 item 数与字节数两个维度，scheduled 另有 `scheduled_horizon` 限制最远可排多久。`concurrency` 限本机并发，`remote_concurrency` 单独限本机接收的远端执行并发，`None` 时跟随 `concurrency`，不限制本机向外派发。result ledger 由 `result_items`、`result_bytes` 与 `result_ttl` 三者共同回收。进程内幂等预留由 `idempotency_items` 与 `idempotency_key_bytes` 限制。持久模式按这些容量恢复本机执行记录，数据库排队总量由数据源配额约束。
 
-Cron 侧另有九项：`cron_schedules`、`cron_occurrences`、`cron_scan_limit`、`cron_catch_up_limit`、`cron_transfer_limit`、`cron_resume_fence`、`cron_misfire_grace`（`CronMisfire::Skip` 的宽限期）、`cron_generation`（`App::cron` 的代次，facade 缺省取 `#[kxed::main]` 记下的构建时刻，`tasks.cron.generation` 非零时取它）与 `scheduling_enabled`。图任务侧九项以 `graph_` 前缀限制子任务数量、载荷、结果、单 root 在途与总字节以及重排窗口：`graph_child_items`、`graph_child_payload_bytes`、`graph_child_result_items`、`graph_child_result_bytes`、`graph_per_root_children`、`graph_per_root_in_flight`、`graph_per_root_bytes`、`graph_total_bytes` 与 `graph_reorder_window`。
+Cron 侧另有九项：`cron_schedules`、`cron_occurrences`、`cron_scan_limit`、`cron_catch_up_limit`、`cron_transfer_limit`、`cron_resume_fence`、`cron_misfire_grace`（`CronMisfire::Skip` 的宽限期）、`cron_generation`（`App::cron` 的代次，facade 缺省取 `#[kxed::main]` 记下的构建时刻，`tasks.cron.generation` 非零时取它）与 `scheduling_enabled`。图任务侧九项以 `graph_` 前缀限制子任务数量、载荷、结果、单 root 在途与总字节以及重排窗口：`map_child_items`、`map_child_payload_bytes`、`map_child_result_items`、`map_child_result_bytes`、`map_per_root_children`、`map_per_root_in_flight`、`map_per_root_bytes`、`map_total_bytes` 与 `map_reorder_window`。
 
-远端执行的接收端不等待容量：ready、result 或 running 额度不足时立即应答 `Busy`，接收端不占用 session 的 ask 并发位排队。普通选路的协调者在同一 attempt 内回落本机；亲和任务不回落，计入 `affinity_unavailable`，按确定未执行（`NotExecuted`）把这次 attempt 交给 `RetryPolicy`。入站 Result long poll 同时最多 8 个，超出的请求立即返回 `Pending`，调用方按 `control_deadline` 补足间隔后重读。
+远端执行的接收端不等待容量：ready、result 或 running 额度不足时立即应答 `Busy`，接收端不占用 session 的 ask 并发位排队。普通选路的协调者在同一 attempt 内回落本机；亲和任务不回落，计入 `affinity_unavailable`，按确定未执行（`NotExecuted`）把这次 attempt 交给 `RetryPolicy`。入站 Result long poll 同时最多 8 个，超出的请求立即返回 `Pending`，调用方按 `control_timeout` 补足间隔后重读。
 
 容量满在 Task、Resident 与 dispatch 上用不同的名字，含义都是「确定没有执行，稍后重试可能成功」。名字的差别只表示是否先等待：
 
@@ -200,7 +200,7 @@ async fn import(ctx: &AppCtx, batch: u64) -> Result<(), AppErr> {
 
 ## 改名与遗留记录
 
-存储记录按声明名字派生的 key 领取。改名或删除声明后，旧名字的未结束记录不会再被任何进程领取。改名时在新声明上写 `#[task(aliases = ["OldName"])]`，旧记录由新声明领取执行；两个声明认领同一个别名时启动前报错。`TaskPlugin` 启动时调用一次 `TaskStore::name_census()`，没有声明或别名认领的每组记录写一条 warn，提示补 `aliases` 或重新部署旧声明，并把条数写入 gauge `kxed_task_unregistered_name_records`；普查失败或超过 `storage_startup_deadline` 只写 warn，不拒绝启动。
+存储记录按声明名字派生的 key 领取。改名或删除声明后，旧名字的未结束记录不会再被任何进程领取。改名时在新声明上写 `#[task(aliases = ["OldName"])]`，旧记录由新声明领取执行；两个声明认领同一个别名时启动前报错。`TaskPlugin` 启动时调用一次 `TaskStore::name_census()`，没有声明或别名认领的每组记录写一条 warn，提示补 `aliases` 或重新部署旧声明，并把条数写入 gauge `kxed_task_unregistered_name_records`；普查失败或超过 `storage_startup_timeout` 只写 warn，不拒绝启动。
 
 ## trace
 
@@ -208,13 +208,13 @@ async fn import(ctx: &AppCtx, batch: u64) -> Result<(), AppErr> {
 
 ## 控制期限与轮询间隔
 
-`TaskSettings::control_deadline` 与 `storage_poll_interval` 为 `None` 时分别取 1s、100ms 与 `storage_lease_duration / 3` 中较小者，读取用同名方法。显式值超过租期的三分之一时，校验以原字段名报错。
+`TaskSettings::control_timeout` 与 `storage_poll_interval` 为 `None` 时分别取 1s、100ms 与 `storage_lease_duration / 3` 中较小者，读取用同名方法。显式值超过租期的三分之一时，校验以原字段名报错。
 
 ## 死信、优先级与队列
 
 `#[task(dead_letter)]`、`#[task(priority = "..")]` 与 `#[task(queue = "..")]` 的合同见 [SPEC 第 7.11 节](../../docs/SPEC.md#711-死信优先级与队列分组)，存储侧的死信记录、优先级领取顺序与队列 lane 见 [STORAGE.md](STORAGE.md) 的「死信」「优先级与队列」两节，Redis 的 ready 与 dead 键布局见 [REDIS.md](REDIS.md)。
 
-声明过的队列不用配置就存在：`TaskSettings::queues` 只用来给某个队列改并发或关闭领取，没有单独配置的声明队列并发取 `default_queue_concurrency`（`None` 跟随 `running_concurrency`）。配置了却没有任何声明使用的队列名在启动前失败，拼错的队列名因此不会静默生效。
+声明过的队列不用配置就存在：`TaskSettings::queues` 只用来给某个队列改并发或关闭领取，没有单独配置的声明队列并发取 `queues_default_concurrency`（`None` 跟随 `concurrency`）。配置了却没有任何声明使用的队列名在启动前失败，拼错的队列名因此不会静默生效。
 
 设了重试的 Normal Task 在 `config check` 预检与启动时各检查一次，结论只取决于声明与是否有持久存储：没写 `dead_letter` 的列进一条 warn，重试耗尽后的失败只按 `tasks.results.ttl` 留存；重试策略不是 `idempotent()` 档的列进另一条 warn，结果未知的失败不会重试。`Tasks::retention_warnings` 返回同一份清单。
 
@@ -266,7 +266,7 @@ async fn replay_dead(
 
 ## 单进程调度上限
 
-本机 Normal handler 的 future 都在 scheduler 的一个 Tokio task 内 poll，`running_concurrency` 限制并发数而不是并行度：单个 Task 中长时间不让出的同步计算会占住这个 task，同一进程内的其他 handler 与调度一起停顿。handler 需要 CPU 密集计算时应交给 `spawn_blocking` 或独立线程池，并在 `.await` 处让出；吞吐需求超过单核 poll 能力时增加进程数，`N>1` 的执行面按核数横向扩展。
+本机 Normal handler 的 future 都在 scheduler 的一个 Tokio task 内 poll，`concurrency` 限制并发数而不是并行度：单个 Task 中长时间不让出的同步计算会占住这个 task，同一进程内的其他 handler 与调度一起停顿。handler 需要 CPU 密集计算时应交给 `spawn_blocking` 或独立线程池，并在 `.await` 处让出；吞吐需求超过单核 poll 能力时增加进程数，`N>1` 的执行面按核数横向扩展。
 
 scheduler 每轮只扫描可能到期的对象：ready 队列缓存排队项最早截止时刻的下界，cron 缓存最早 due 并在任何 schedule 或 record 写入时失效，没有写入且未到期的空转轮次不再全量扫描。
 
@@ -288,7 +288,7 @@ cursor 落后不止一个 instant 时按缺省的 `CronMisfire::Latest` 合并�
 
 | 文件 | 内容 |
 | --- | --- |
-| `mod.rs` | 构造、注册、`lookup`、指标渲染 |
+| `mod.rs` | 构造、注册、`lookup_task`、指标渲染 |
 | `admission/` | 即时、定时与延时提交的接纳与共用的提交前校验 |
 | `persistence.rs` | `with_storage`、持久接纳记录构造与持久提交 |
 | `outbox.rs` | `with_sql_storage` 与 `.within(&txn)` 的事务内接纳 |
@@ -296,7 +296,7 @@ cursor 落后不止一个 instant 时按缺省的 `CronMisfire::Latest` 合并�
 | `control/` | handle 的 `status`、结果读取、`cancel` 与远端控制；`queues.rs` 的队列暂停与并发调整，`rows.rs` 的控制行读写，`maintenance.rs` 的维护状态与快照，`maintenance_file.rs` 是没有打开存储时的本地维护文件 |
 | `inspect.rs` | 只凭 id 读与取消的 `inspect_any`、`cancel_any` |
 | `dead/` | 死信列表、重投、清理与按声明计数的 `dead_census` |
-| `cron/` | `schedule_cron`、`declare_cron`、`declare_app_cron`、`check_cron_declaration`、`cron_schedules`、`cron_schedules_named`、运维列表的一页 `cron_schedule_page`、立即触发 `trigger_cron`、`lookup_schedule`、`App::cron` 的启动对账 `retire_undeclared_app_crons` 与 Cron 控制 |
+| `cron/` | `schedule_cron`、`declare_cron`、`declare_app_cron`、`check_cron_declaration`、`cron_schedules`、`cron_schedules_by_name`、运维列表的一页 `cron_schedule_page`、立即触发 `trigger_cron`、`lookup_cron`、`App::cron` 的启动对账 `retire_undeclared_app_crons` 与 Cron 控制 |
 | `lifecycle.rs` | drain、shutdown 与 supervisor |
 | `remote.rs` | 远端执行入口 `accept_remote_execution` |
 

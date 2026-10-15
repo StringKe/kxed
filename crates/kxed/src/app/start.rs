@@ -190,7 +190,7 @@ impl App {
         transport: &mut TransportLimits,
     ) -> Result<()> {
         if let Some(concurrency) = self.task_concurrency {
-            task.running_concurrency = validate_task_concurrency(concurrency)?;
+            task.concurrency = validate_task_concurrency(concurrency)?;
             validate_task_settings(task)?;
         }
         let udp_idle_timeout = self.udp_idle_timeout.unwrap_or(transport.udp_idle_timeout);

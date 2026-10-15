@@ -232,7 +232,7 @@ impl kxed_core::plugin::Plugin for TaskPlugin {
         .map_err(|error| error.to_string())?;
         self.attach_maintenance(&service);
         service
-            .census_names(self.settings.storage_startup_deadline)
+            .census_names(self.settings.storage_startup_timeout)
             .await;
         let scope = self.store_scope(&ctx.app_state());
         service.attach_store_scope(scope.clone());

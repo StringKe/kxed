@@ -134,7 +134,11 @@ async fn a_wall_clock_jump_past_the_result_ttl_reads_as_gone_until_the_grace_end
     assert_eq!(status_of(read), 410);
     let status = handle.status().await.unwrap_err();
     assert!(matches!(status, TaskStatusError::Expired), "{status:?}");
-    let lookup = host.service.lookup::<Probe>(handle.id()).await.unwrap_err();
+    let lookup = host
+        .service
+        .lookup_task::<Probe>(handle.id())
+        .await
+        .unwrap_err();
     assert!(matches!(lookup, TaskLookupError::Expired), "{lookup:?}");
     assert_eq!(status_of(lookup), 410);
     assert_eq!(
@@ -147,12 +151,20 @@ async fn a_wall_clock_jump_past_the_result_ttl_reads_as_gone_until_the_grace_end
         settled(&resubmitted).await.unwrap().as_ref(),
         TaskOutcome::Succeeded(_)
     ));
-    let lookup = host.service.lookup::<Probe>(handle.id()).await.unwrap_err();
+    let lookup = host
+        .service
+        .lookup_task::<Probe>(handle.id())
+        .await
+        .unwrap_err();
     assert!(matches!(lookup, TaskLookupError::Expired), "{lookup:?}");
 
     server.jump_to(RESULT_TTL * 2 + Duration::from_secs(100));
     assert!(fixture.store.prune(PRUNE_LIMIT, RESULT_TTL).await.unwrap() >= 1);
-    let lookup = host.service.lookup::<Probe>(handle.id()).await.unwrap_err();
+    let lookup = host
+        .service
+        .lookup_task::<Probe>(handle.id())
+        .await
+        .unwrap_err();
     assert!(matches!(lookup, TaskLookupError::NotFound), "{lookup:?}");
     assert_eq!(status_of(lookup), 404);
     host.service.shutdown().await.unwrap();

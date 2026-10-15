@@ -177,20 +177,20 @@ fn deactivate_timeout_must_not_exceed_call_timeout() {
 }
 
 #[test]
-fn lease_ttl_must_be_at_least_four_times_lease_tick() {
+fn lease_duration_must_be_at_least_four_times_lease_renew_interval() {
     let settings = ResidentSettings {
-        placement_lease_tick: Duration::from_secs(1),
-        placement_lease_ttl: Duration::from_secs(3),
+        placement_lease_renew_interval: Duration::from_secs(1),
+        placement_lease_duration: Duration::from_secs(3),
         ..defaults()
     };
     let error = rejection(settings.clone());
-    assert_eq!(error.field, "placement_lease_ttl");
+    assert_eq!(error.field, "placement_lease_duration");
     assert_eq!(
         error.rule,
-        ResidentSettingRule::AtLeastFourTimes("placement_lease_tick")
+        ResidentSettingRule::AtLeastFourTimes("placement_lease_renew_interval")
     );
     let settings = ResidentSettings {
-        placement_lease_ttl: Duration::from_secs(4),
+        placement_lease_duration: Duration::from_secs(4),
         ..settings
     };
     assert_eq!(settings.validate(), Ok(()));
@@ -226,10 +226,10 @@ fn rejects_placement_fields_out_of_bounds() {
         ),
         (
             ResidentSettings {
-                placement_lease_tick: Duration::from_millis(10),
+                placement_lease_renew_interval: Duration::from_millis(10),
                 ..defaults()
             },
-            "placement_lease_tick",
+            "placement_lease_renew_interval",
         ),
         (
             ResidentSettings {
@@ -249,15 +249,15 @@ fn rejects_call_retry_out_of_bounds_without_echoing_the_value() {
     for attempts in [0, MAX_RESIDENT_CALL_ATTEMPTS + 1] {
         let error = rejection(ResidentSettings {
             call_retry: ResidentCallRetry {
-                attempts,
+                max_attempts: attempts,
                 ..ResidentCallRetry::default()
             },
             ..defaults()
         });
-        assert_eq!(error.field, "call_retry_attempts");
+        assert_eq!(error.field, "call_retry_max_attempts");
         assert_eq!(
             error.to_string(),
-            "invalid Resident setting call_retry_attempts: must be between 1 and 16"
+            "invalid Resident setting call_retry_max_attempts: must be between 1 and 16"
         );
     }
     let settings = ResidentSettings {
@@ -275,7 +275,7 @@ fn rejects_call_retry_out_of_bounds_without_echoing_the_value() {
 fn rejects_a_max_backoff_below_the_initial_backoff() {
     let error = rejection(ResidentSettings {
         call_retry: ResidentCallRetry {
-            attempts: 2,
+            max_attempts: 2,
             initial_backoff: Duration::from_millis(200),
             max_backoff: Duration::from_millis(100),
         },

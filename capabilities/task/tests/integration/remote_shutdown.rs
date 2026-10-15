@@ -121,7 +121,7 @@ async fn shutdown_drops_remote_work_and_rejects_later_admissions() {
     let _serial = SERIAL.lock().await;
     reset_observers();
     let mut settings = TaskSettings::default();
-    settings.remote_running_concurrency = Some(1);
+    settings.remote_concurrency = Some(1);
     let service = TaskService::new(settings).unwrap();
     service.register_normal::<PendingTask>().unwrap();
     let executor = service.clone();

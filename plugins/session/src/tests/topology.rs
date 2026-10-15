@@ -59,7 +59,7 @@ async fn an_unacknowledged_process_local_store_refuses_to_start_in_a_cluster() {
     );
 
     let acknowledged = boot_scope(SessionPlugin::new(), ProcessTopology::cluster(), true).await;
-    assert!(acknowledged.acknowledged());
+    assert!(acknowledged.is_acknowledged());
     assert!(!acknowledged.is_degraded());
 }
 
@@ -114,7 +114,7 @@ async fn a_member_joining_after_start_degrades_without_failing() {
     let scope = boot_scope(SessionPlugin::new(), topology.clone(), false).await;
     assert!(!scope.is_degraded());
     topology.mark_clustered();
-    assert!(scope.clustered());
+    assert!(scope.is_clustered());
     assert!(scope.is_degraded());
     assert!(scope
         .render_metrics()
@@ -131,8 +131,8 @@ async fn a_caller_supplied_store_is_never_reported_as_degraded() {
     )
     .await;
     assert_eq!(scope.locality(), SessionStoreLocality::CallerDefined);
-    assert!(scope.clustered());
-    assert!(!scope.acknowledged());
+    assert!(scope.is_clustered());
+    assert!(!scope.is_acknowledged());
     assert!(!scope.is_degraded());
 }
 

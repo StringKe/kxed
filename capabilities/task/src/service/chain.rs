@@ -1,7 +1,7 @@
 use super::admission::Prepared;
 use super::TaskService;
 use crate::durable::followers::{Follower, Followers};
-use crate::storage::{Exclusive, ExclusiveMode};
+use crate::storage::{Exclusive, ExclusivePolicy};
 use crate::{InstanceTrigger, TaskOptions, TaskSpec, TaskSubmitError};
 
 impl TaskService {
@@ -13,7 +13,7 @@ impl TaskService {
     ) -> Result<Follower, TaskSubmitError> {
         let exclusive = task
             .exclusive_key()
-            .map(|key| Exclusive::new(key, ExclusiveMode::Queue))
+            .map(|key| Exclusive::new(key, ExclusivePolicy::Queue))
             .transpose()?;
         let options = TaskOptions::default()
             .with_exclusive(exclusive)

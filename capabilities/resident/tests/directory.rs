@@ -42,7 +42,7 @@ impl Resident for Account {
 
 // 有声明才会走 `ResidentPlugin::start` 的完整放置路径，watch loop 也才会 spawn。
 inventory::submit! {
-    kxed_resident::ResidentDecl {
+    kxed_resident::ResidentRegistration {
         key: Account::KEY,
         name: Account::NAME,
         type_path: concat!(module_path!(), "::Account"),
@@ -55,8 +55,8 @@ inventory::submit! {
 
 fn fast_placement_settings() -> ResidentSettings {
     ResidentSettings {
-        placement_lease_tick: Duration::from_millis(50),
-        placement_lease_ttl: Duration::from_millis(200),
+        placement_lease_renew_interval: Duration::from_millis(50),
+        placement_lease_duration: Duration::from_millis(200),
         ..ResidentSettings::default()
     }
 }
@@ -91,7 +91,7 @@ async fn a_placement_change_wakes_the_subscriber_and_ownership_queries_never_act
     let stable = tokio::time::timeout(Duration::from_millis(500), placement.changed()).await;
     assert!(
         stable.is_err(),
-        "视图稳定期间的 lease_tick 重算不得唤醒订阅者"
+        "视图稳定期间的 lease_renew_interval 重算不得唤醒订阅者"
     );
     assert_eq!(placement.epoch(), before);
     fabric.set_resident_hosting(false);

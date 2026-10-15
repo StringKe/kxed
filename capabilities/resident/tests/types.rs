@@ -1,5 +1,5 @@
 use kxed_resident::{
-    validate_residents, Resident, ResidentCtx, ResidentDecl, ResidentId, ResidentIdError,
+    validate_residents, Resident, ResidentCtx, ResidentId, ResidentIdError, ResidentRegistration,
     ResidentRegistrationError, MAX_RESIDENT_ID_BYTES,
 };
 use serde::{Deserialize, Serialize};
@@ -8,7 +8,7 @@ use std::time::Duration;
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 struct Unit;
 
-/// 只用于满足 `ResidentDecl::erased` 字段；下面两条重复 kind 的声明从不会
+/// 只用于满足 `ResidentRegistration::erased` 字段；下面两条重复 kind 的声明从不会
 /// 走到擦除派发，`validate_residents()` 在那之前就已经拒绝其中一条。
 struct Dummy;
 
@@ -48,7 +48,7 @@ fn resident_id_enforces_length_bounds() {
 // 直接经公开 inventory 类型提交声明，验证跨类型注册路径在没有 `#[resident]`
 // 宏的情况下也能被 `validate_residents()` 正确拒绝。
 inventory::submit! {
-    ResidentDecl {
+    ResidentRegistration {
         key: 40_000,
         name: "kxed.resident.tests.first-of-duplicate-kind",
         type_path: concat!(module_path!(), "::FirstOfDuplicateKind"),
@@ -60,7 +60,7 @@ inventory::submit! {
 }
 
 inventory::submit! {
-    ResidentDecl {
+    ResidentRegistration {
         key: 40_000,
         name: "kxed.resident.tests.duplicate-kind",
         type_path: concat!(module_path!(), "::DuplicateKind"),

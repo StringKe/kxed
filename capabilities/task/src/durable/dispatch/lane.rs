@@ -47,7 +47,7 @@ pub(super) fn lanes(shared: &RuntimeShared) -> Vec<Lane> {
     let settings = &shared.settings;
     let normal = if shared.adapter.local_execution_allowed() {
         settings
-            .running_concurrency
+            .concurrency
             .min(settings.ready_items)
             .min(settings.result_items)
     } else {

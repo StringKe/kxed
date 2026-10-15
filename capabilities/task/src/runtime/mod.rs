@@ -105,7 +105,7 @@ pub(crate) struct RuntimeShared {
     graph_order: Mutex<VecDeque<TaskId>>,
     pub adapter: Arc<dyn TaskRouteAdapter>,
     pub metrics: Arc<TaskMetrics>,
-    /// 远端执行面的并发上限，默认与 `running_concurrency` 同源，否则入站执行只受 fabric 的 ask 槽约束。
+    /// 远端执行面的并发上限，默认与 `concurrency` 同源，否则入站执行只受 fabric 的 ask 槽约束。
     pub remote_running: Arc<Semaphore>,
     /// 入站 Result long poll 的并发上限，远低于 fabric 的 session ask 槽。
     pub result_polls: Arc<Semaphore>,
@@ -125,9 +125,7 @@ impl RuntimeShared {
         cron_placement: Arc<dyn CronPlacement>,
         state: kxed_core::plugin::AppState,
     ) -> Arc<Self> {
-        let remote_concurrency = settings
-            .remote_running_concurrency
-            .unwrap_or(settings.running_concurrency);
+        let remote_concurrency = settings.remote_concurrency.unwrap_or(settings.concurrency);
         Arc::new(Self {
             app: kxed_core::AppCtx::new(state),
             ready_pool: CapacityPool::new(settings.ready_items, settings.ready_bytes),
@@ -144,15 +142,15 @@ impl RuntimeShared {
             ),
             cron_placement,
             graph_child_payload_pool: CapacityPool::new(
-                settings.graph_child_items,
-                settings.graph_child_payload_bytes,
+                settings.map_child_items,
+                settings.map_child_payload_bytes,
             ),
             graph_child_result_pool: CapacityPool::new(
-                settings.graph_child_result_items,
-                settings.graph_child_result_bytes,
+                settings.map_child_result_items,
+                settings.map_child_result_bytes,
             ),
-            graph_bytes_pool: BytePool::new(settings.graph_total_bytes),
-            local_running: Arc::new(Semaphore::new(settings.running_concurrency)),
+            graph_bytes_pool: BytePool::new(settings.map_total_bytes),
+            local_running: Arc::new(Semaphore::new(settings.concurrency)),
             queue_slots: QueueSlots::new(&settings.queues),
             settings,
             notify: Notify::new(),
@@ -296,7 +294,7 @@ impl RuntimeShared {
         };
         // 持久结果在提交确认前占用本机容量，数据库 retention 从提交时开始。
         let ttl = if entry.durable.is_some() {
-            self.settings.storage_lease_duration + self.settings.control_deadline()
+            self.settings.storage_lease_duration + self.settings.control_timeout()
         } else {
             self.settings.result_ttl
         };

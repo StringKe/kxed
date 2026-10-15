@@ -45,7 +45,7 @@ impl TaskService {
             name: T::NAME.to_owned(),
             version: T::VERSION,
         };
-        let deadline = deadline_after(self.inner.settings.admission_deadline);
+        let deadline = deadline_after(self.inner.settings.admission_timeout);
         let _inflight = self.stored_cron_inflight(durable)?;
         let unavailable = |_| CronScheduleError::Storage(TaskStoreError::Unavailable);
         let commit_unknown = |_| CronScheduleError::Storage(TaskStoreError::CronCommitUnknown(id));

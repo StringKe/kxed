@@ -71,7 +71,7 @@ async fn plugin_activation_rollback_and_shutdown_own_connections_without_losing_
             manager.shutdown().await.unwrap();
         }
         assert!(matches!(
-            service.lookup::<Probe>(task.id()).await,
+            service.lookup_task::<Probe>(task.id()).await,
             Err(kxed_task::TaskLookupError::Storage(_))
         ));
         fixture.store.health().await.unwrap();

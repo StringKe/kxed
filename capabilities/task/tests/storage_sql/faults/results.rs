@@ -25,7 +25,11 @@ async fn result_waiters_on_one_instance_share_one_storage_poll() {
     let observer = Host::with_settings(store.clone(), 2, config).await;
     let mut waiters = Vec::new();
     for _ in 0..8 {
-        let handle = observer.service.lookup::<Probe>(task.id()).await.unwrap();
+        let handle = observer
+            .service
+            .lookup_task::<Probe>(task.id())
+            .await
+            .unwrap();
         waiters.push(tokio::spawn(async move { settled(&handle).await }));
     }
     let inspections = || {

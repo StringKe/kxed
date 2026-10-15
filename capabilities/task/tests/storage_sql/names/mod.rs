@@ -133,12 +133,12 @@ pub async fn unregistered_records_warn_and_set_the_gauge(store: Arc<dyn TaskStor
     harness.shutdown().await.unwrap();
 }
 
-/// 超过 Redis 一页（512 条）的积压在扫描慢于 `control_deadline` 时仍能读完：普查不受为续租设的单次控制期限约束。
+/// 超过 Redis 一页（512 条）的积压在扫描慢于 `control_timeout` 时仍能读完：普查不受为续租设的单次控制期限约束。
 pub async fn a_backlog_beyond_one_page_outlasts_the_control_deadline(store: Arc<dyn TaskStore>) {
     let seeds: Vec<u64> = (0..600).collect();
     leave_old_records(&store, &seeds).await;
     let settings = settings();
-    let slow: Arc<dyn TaskStore> = Arc::new(Unclaimed(store, settings.control_deadline() * 2));
+    let slow: Arc<dyn TaskStore> = Arc::new(Unclaimed(store, settings.control_timeout() * 2));
     let service = TaskService::with_storage(settings, AppState::default(), slow)
         .await
         .unwrap();

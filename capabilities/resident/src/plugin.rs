@@ -2,7 +2,7 @@
 //! `#[resident]` 声明时立即空转，不 provide service、不 spawn task——这条决
 //! 定 `default-process-smoke` 的固定端口占用假设不受影响。
 
-use crate::declaration::{validate_residents, ResidentDecl};
+use crate::declaration::{validate_residents, ResidentRegistration};
 use crate::placement::{handover, watch};
 use crate::{ResidentService, ResidentSettings};
 use kxed_core::plugin::{
@@ -54,7 +54,10 @@ impl ResidentPlugin {
     }
 
     fn has_declarations() -> bool {
-        inventory::iter::<ResidentDecl>.into_iter().next().is_some()
+        inventory::iter::<ResidentRegistration>
+            .into_iter()
+            .next()
+            .is_some()
     }
 }
 

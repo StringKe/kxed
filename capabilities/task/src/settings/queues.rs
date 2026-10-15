@@ -69,7 +69,7 @@ impl TaskSettings {
             {
                 return Err(TaskSettingsError::bound("queues", "must not repeat a name"));
             }
-            if queue.concurrency == 0 || queue.concurrency > self.running_concurrency {
+            if queue.concurrency == 0 || queue.concurrency > self.concurrency {
                 return Err(TaskSettingsError::bound(
                     "queues",
                     "concurrency must be in 1..=concurrency",
@@ -77,11 +77,11 @@ impl TaskSettings {
             }
         }
         if self
-            .default_queue_concurrency
-            .is_some_and(|value| value == 0 || value > self.running_concurrency)
+            .queues_default_concurrency
+            .is_some_and(|value| value == 0 || value > self.concurrency)
         {
             return Err(TaskSettingsError::bound(
-                "default_queue_concurrency",
+                "queues_default_concurrency",
                 "must be in 1..=concurrency",
             ));
         }
@@ -93,14 +93,12 @@ impl TaskSettings {
         self.queues.iter().find(|queue| queue.name == name)
     }
 
-    /// 队列的有效并发：显式配置优先；未配置的 `default` 只受 `running_concurrency` 约束，其余声明过的队列取 `default_queue_concurrency`。
+    /// 队列的有效并发：显式配置优先；未配置的 `default` 只受 `concurrency` 约束，其余声明过的队列取 `queues_default_concurrency`。
     pub(crate) fn queue_concurrency(&self, name: &str) -> usize {
         match self.queue(name) {
             Some(queue) => queue.concurrency,
-            None if name == DEFAULT_TASK_QUEUE => self.running_concurrency,
-            None => self
-                .default_queue_concurrency
-                .unwrap_or(self.running_concurrency),
+            None if name == DEFAULT_TASK_QUEUE => self.concurrency,
+            None => self.queues_default_concurrency.unwrap_or(self.concurrency),
         }
     }
 
@@ -119,10 +117,10 @@ mod tests {
 
     fn settings(queues: Vec<QueueSettings>, default: Option<usize>) -> TaskSettings {
         TaskSettings {
-            running_concurrency: 8,
-            graph_per_root_in_flight: 8,
+            concurrency: 8,
+            map_per_root_in_flight: 8,
             queues,
-            default_queue_concurrency: default,
+            queues_default_concurrency: default,
             ..TaskSettings::default()
         }
     }
@@ -148,7 +146,7 @@ mod tests {
         assert_eq!(default.undeclared_queue(&[]), None);
         for value in [0, 9] {
             let error = settings(Vec::new(), Some(value)).validate().unwrap_err();
-            assert_eq!(error.field, "default_queue_concurrency");
+            assert_eq!(error.field, "queues_default_concurrency");
         }
     }
 }

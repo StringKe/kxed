@@ -2,7 +2,7 @@ use super::audit::Audit;
 use super::{
     StoredTask, TaskAdmission, TaskLease, TaskSnapshot, TaskStatus, TaskStoreError, FORMAT,
 };
-use crate::storage::{Exclusive, ExclusiveMode, StoredTaskType, MAX_STORED_TASK_BYTES};
+use crate::storage::{Exclusive, ExclusivePolicy, StoredTaskType, MAX_STORED_TASK_BYTES};
 use crate::TaskId;
 use kxed_core::trace::TRACE_CONTEXT_LEN;
 use kxed_core::TraceContext;
@@ -194,8 +194,8 @@ fn exclusive(row: &QueryResult) -> Result<Option<Exclusive>, TaskStoreError> {
         return Ok(None);
     };
     let mode = match row.try_get::<i64>("", "exclusive_mode").map_err(corrupt)? {
-        0 => ExclusiveMode::Queue,
-        1 => ExclusiveMode::Skip,
+        0 => ExclusivePolicy::Queue,
+        1 => ExclusivePolicy::Skip,
         _ => return Err(TaskStoreError::CorruptRecord),
     };
     Exclusive::new(key, mode)

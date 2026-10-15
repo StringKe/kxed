@@ -32,8 +32,8 @@ impl NormalTask for Recorded {
 #[tokio::test]
 async fn ready_tasks_run_by_priority_then_submission_order() {
     let mut settings = TaskSettings::default();
-    settings.running_concurrency = 1;
-    settings.graph_per_root_in_flight = 1;
+    settings.concurrency = 1;
+    settings.map_per_root_in_flight = 1;
     let service = TaskService::new(settings).unwrap();
     service.register_normal::<GateTask>().unwrap();
     service.register_normal::<Recorded>().unwrap();

@@ -11,15 +11,15 @@ fn settings() -> TaskSettings {
     let mut settings = TaskSettings::default();
     settings.ready_items = 2;
     settings.ready_bytes = 2_048;
-    settings.running_concurrency = 1;
-    settings.graph_per_root_in_flight = 1;
+    settings.concurrency = 1;
+    settings.map_per_root_in_flight = 1;
     settings.result_items = 2;
     settings.result_bytes = 2_048;
     settings.result_ttl = Duration::from_secs(2);
     settings.idempotency_items = 2;
     settings.idempotency_key_bytes = 64;
-    settings.admission_deadline = Duration::from_secs(1);
-    settings.control_deadline = Some(Duration::from_secs(1));
+    settings.admission_timeout = Duration::from_secs(1);
+    settings.control_timeout = Some(Duration::from_secs(1));
     settings
 }
 

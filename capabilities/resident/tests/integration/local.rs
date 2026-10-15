@@ -1,6 +1,6 @@
 //! N=1 本地 runtime 的行为合同：冷激活、同实体串行、idle 回收、stop 幂
 //! 等、supersede 结局、TooLarge 上限、容量耗尽、构造期设置校验、fence 跨激活不同、无声明
-//! 时 plugin 空转，全部经公开 API 与真实运行证据验证；本文件不提交任何 `ResidentDecl`，inventory 在这里始终为空。
+//! 时 plugin 空转，全部经公开 API 与真实运行证据验证；本文件不提交任何 `ResidentRegistration`，inventory 在这里始终为空。
 
 use kxed_core::plugin::{AppState, PluginManager};
 use kxed_resident::{
@@ -232,7 +232,7 @@ async fn instance_capacity_exhaustion_rejects_the_second_cold_activation() {
         capacity_instances: 1,
         // 关掉框架重试：容量拒绝要数的是一次真实拒绝，不是重试次数。
         call_retry: ResidentCallRetry {
-            attempts: 1,
+            max_attempts: 1,
             ..ResidentCallRetry::default()
         },
         ..ResidentSettings::default()

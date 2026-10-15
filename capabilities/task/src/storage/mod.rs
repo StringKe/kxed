@@ -17,7 +17,7 @@ pub use control::{
 };
 
 mod exclusive;
-pub use exclusive::{Exclusive, ExclusiveMode, MAX_EXCLUSIVE_KEY_BYTES};
+pub use exclusive::{Exclusive, ExclusivePolicy, MAX_EXCLUSIVE_KEY_BYTES};
 mod followers;
 mod foreign;
 pub use foreign::{ForeignFormatRecord, MAX_FOREIGN_FORMAT_PAGE};
@@ -82,7 +82,7 @@ pub const MAX_STORE_CLAIM_BATCH: usize = 64;
 /// 低于 SQLite 32766 与 PostgreSQL/MySQL 65535 的单语句绑定上限。
 pub const MAX_STORE_DECLARATIONS: usize = 1024;
 
-/// 一次领取可能跨多个事务或脚本轮次，负载下累计耗时会超过调用方的 `control_deadline`，已写入的租约随整次领取作废。
+/// 一次领取可能跨多个事务或脚本轮次，负载下累计耗时会超过调用方的 `control_timeout`，已写入的租约随整次领取作废。
 /// 已领到租约且累计超过这个预算就交回调用方，dispatcher 拿到非空结果会立即再领。
 #[cfg(any(feature = "storage-sql", feature = "storage-redis"))]
 pub(crate) const RESUME_BUDGET: Duration = Duration::from_millis(250);

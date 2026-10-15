@@ -30,7 +30,7 @@ pub fn dispatch(attr: TokenStream, item: TokenStream) -> TokenStream {
     expand::dispatch(attr, item)
 }
 
-/// 在业务手写的 `impl Resident for Type { .. }` 块上补齐名字、键、字节上限、`IDLE_TIMEOUT` 与消息分派，并注册 `ResidentDecl`。
+/// 在业务手写的 `impl Resident for Type { .. }` 块上补齐名字、键、字节上限、`IDLE_TIMEOUT` 与消息分派，并注册 `ResidentRegistration`。
 #[proc_macro_attribute]
 pub fn resident(attr: TokenStream, item: TokenStream) -> TokenStream {
     expand::resident(attr, item)

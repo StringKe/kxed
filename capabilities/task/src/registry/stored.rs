@@ -30,7 +30,7 @@ impl Registry {
                 entry.max_input_bytes,
                 entry.max_result_bytes,
                 &child,
-                settings.graph_per_root_children,
+                settings.map_per_root_children,
             ) else {
                 continue;
             };

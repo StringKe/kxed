@@ -59,7 +59,7 @@ async fn a_lease_generation_bump_revokes_the_commit() {
     let local = node(1);
     let (state, epoch) = owning(local);
     let generation = state.lease_generation();
-    // 冻结超过 lease_ttl 再恢复：视图指纹可以完全没变，只有代次前进。
+    // 冻结超过 lease_duration 再恢复：视图指纹可以完全没变，只有代次前进。
     tokio::time::advance(Duration::from_secs(3_601)).await;
     state.refresh_lease(Instant::now(), Duration::from_secs(3_600));
     assert_eq!(state.view().epoch(), epoch);

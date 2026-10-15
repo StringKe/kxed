@@ -155,8 +155,8 @@ impl RuntimeShared {
 
     pub(super) fn remote_running_count(&self) -> usize {
         self.settings
-            .remote_running_concurrency
-            .unwrap_or(self.settings.running_concurrency)
+            .remote_concurrency
+            .unwrap_or(self.settings.concurrency)
             .saturating_sub(self.remote_running.available_permits())
     }
 

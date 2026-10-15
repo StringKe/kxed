@@ -46,7 +46,7 @@ fn settings() -> ResidentSettings {
     ResidentSettings {
         // 关掉框架重试：这条用例要数的是准入判定本身，不是判定乘以重试次数。
         call_retry: ResidentCallRetry {
-            attempts: 1,
+            max_attempts: 1,
             ..ResidentCallRetry::default()
         },
         ..ResidentSettings::default()

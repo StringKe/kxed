@@ -35,7 +35,7 @@ impl TaskService {
             .get()
             .ok_or(CronTriggerError::ProcessLocal)?;
         let read = durable.store.get_cron(id);
-        let record = tokio::time::timeout(self.inner.settings.control_deadline(), read)
+        let record = tokio::time::timeout(self.inner.settings.control_timeout(), read)
             .await
             .map_err(|_| stored(TaskStoreError::Unavailable))?
             .map_err(stored)?
@@ -127,7 +127,7 @@ impl TaskService {
                 self.inner.runtime.idle.clone(),
             )
         };
-        let deadline = crate::runtime::deadline_after(self.inner.settings.admission_deadline);
+        let deadline = crate::runtime::deadline_after(self.inner.settings.admission_timeout);
         let admitted = durable.store.admit_within(admission, deadline).await;
         drop(inflight);
         let task = admitted.map_err(|error| submit(TaskSubmitError::Storage(error)))?;

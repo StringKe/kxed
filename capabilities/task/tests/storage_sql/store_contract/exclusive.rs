@@ -1,10 +1,10 @@
 use super::{admission, claim, Store, RETENTION};
 use crate::service_support::{until_async, UNTESTED_LEASE};
-use kxed_task::storage::{ClaimedTasks, Exclusive, ExclusiveMode, StoredTask, TaskAdmission};
+use kxed_task::storage::{ClaimedTasks, Exclusive, ExclusivePolicy, StoredTask, TaskAdmission};
 use kxed_task::{TaskId, TaskStatus};
 use std::time::Duration;
 
-fn keyed(key: &str, mode: ExclusiveMode) -> TaskAdmission {
+fn keyed(key: &str, mode: ExclusivePolicy) -> TaskAdmission {
     TaskAdmission {
         exclusive: Some(Exclusive::new(key, mode).unwrap()),
         ..admission()
@@ -34,7 +34,7 @@ async fn finish(store: &Store, task: &StoredTask, status: TaskStatus) {
 /// 同键的两条记录同一时刻只有一条持有租约，没有键的记录不受影响；持有者结束后另一条才领得到。
 /// 另一条连接看到同一结论，占用不出现在控制行里。
 pub async fn one_exclusive_key_is_held_by_one_task_at_a_time(store: Store, other: Store) {
-    let queue = ExclusiveMode::Queue;
+    let queue = ExclusivePolicy::Queue;
     let (first, second) = (keyed("account:1", queue), keyed("account:1", queue));
     let free = admission();
     admit(&store, &[&first, &second, &free]).await;
@@ -63,7 +63,7 @@ pub async fn one_exclusive_key_is_held_by_one_task_at_a_time(store: Store, other
 
 /// 交还租约同时让出互斥键：同键的记录随后由任一连接领取，仍然只有一条。
 pub async fn releasing_the_holder_frees_its_exclusive_key(store: Store, other: Store) {
-    let queue = ExclusiveMode::Queue;
+    let queue = ExclusivePolicy::Queue;
     let (first, second) = (keyed("account:2", queue), keyed("account:2", queue));
     admit(&store, &[&first, &second]).await;
     let held = claimed(&store, 1).await.tasks;
@@ -75,24 +75,24 @@ pub async fn releasing_the_holder_frees_its_exclusive_key(store: Store, other: S
 
 /// `Skip` 的记录在同键被占用时照样领出，但放在 `skipped` 里由调用方结算，它的结算不动持有者的占用；键空闲时它照常执行。
 pub async fn a_skip_task_is_handed_back_while_its_key_is_held(store: Store, other: Store) {
-    let holder = keyed("report:daily", ExclusiveMode::Queue);
+    let holder = keyed("report:daily", ExclusivePolicy::Queue);
     admit(&store, &[&holder]).await;
     let held = claimed(&store, 1).await.tasks;
     assert_eq!(ids(&held), [holder.id]);
-    let latecomer = keyed("report:daily", ExclusiveMode::Skip);
+    let latecomer = keyed("report:daily", ExclusivePolicy::Skip);
     admit(&store, &[&latecomer]).await;
     let batch = claimed(&other, 2).await;
     assert!(batch.tasks.is_empty());
     assert_eq!(ids(&batch.skipped), [latecomer.id]);
     finish(&other, &batch.skipped[0], TaskStatus::Cancelled).await;
-    let queued = keyed("report:daily", ExclusiveMode::Queue);
+    let queued = keyed("report:daily", ExclusivePolicy::Queue);
     admit(&store, &[&queued]).await;
     assert!(claimed(&other, 2).await.tasks.is_empty());
     finish(&store, &held[0], TaskStatus::Succeeded).await;
     let next = claimed(&other, 2).await.tasks;
     assert_eq!(ids(&next), [queued.id]);
     finish(&other, &next[0], TaskStatus::Succeeded).await;
-    let alone = keyed("report:daily", ExclusiveMode::Skip);
+    let alone = keyed("report:daily", ExclusivePolicy::Skip);
     admit(&store, &[&alone]).await;
     let batch = claimed(&store, 3).await;
     assert_eq!(ids(&batch.tasks), [alone.id]);
@@ -101,7 +101,7 @@ pub async fn a_skip_task_is_handed_back_while_its_key_is_held(store: Store, othe
 
 /// 占用跟着持有者的租约走：续租时一起续，持有者不再续租后按存储时钟到期让出，同键的记录仍然只领出一条。
 pub async fn an_exclusive_key_follows_the_lease_of_its_holder(store: Store, other: Store) {
-    let queue = ExclusiveMode::Queue;
+    let queue = ExclusivePolicy::Queue;
     let (first, second) = (keyed("account:3", queue), keyed("account:3", queue));
     admit(&store, &[&first, &second]).await;
     let held = claimed(&store, 1).await.tasks;

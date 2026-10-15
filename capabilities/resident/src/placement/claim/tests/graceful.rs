@@ -5,8 +5,8 @@
 use super::super::*;
 use super::AskFuture;
 use crate::{
-    dispatch_call, dispatch_release, erased_resident, Resident, ResidentCtx, ResidentDecl,
-    ResidentId, ResidentMetricsSnapshot, ResidentPlugin, ResidentService,
+    dispatch_call, dispatch_release, erased_resident, Resident, ResidentCtx, ResidentId,
+    ResidentMetricsSnapshot, ResidentPlugin, ResidentRegistration, ResidentService,
 };
 use bytes::Bytes;
 use kxed_core::plugin::{AppState, PluginManager, PluginStopSignal};
@@ -45,7 +45,7 @@ impl Resident for Lobby {
 }
 
 inventory::submit! {
-    ResidentDecl {
+    ResidentRegistration {
         key: Lobby::KEY,
         name: Lobby::NAME,
         type_path: concat!(module_path!(), "::Lobby"),
@@ -103,8 +103,8 @@ pub(super) fn node_config(seeds: Vec<String>) -> FabricSettings {
 /// `departed_hold` 为 5.05s；租约与 tick 取短值只为让首次激活的静默期不拖长用例。
 pub(super) fn handover_settings() -> ResidentSettings {
     ResidentSettings {
-        placement_lease_tick: Duration::from_millis(50),
-        placement_lease_ttl: Duration::from_secs(1),
+        placement_lease_renew_interval: Duration::from_millis(50),
+        placement_lease_duration: Duration::from_secs(1),
         placement_claim_grace: Duration::from_millis(200),
         placement_release_timeout: Duration::from_millis(300),
         call_timeout: Duration::from_secs(2),
@@ -256,14 +256,14 @@ async fn a_gracefully_stopping_owner_hands_over_without_waiting_for_its_lease() 
         owner_fabric.shutdown().await;
         stopped
     };
-    let limit = kxed_core::testing::geometric_midpoint(settings.placement_lease_ttl, hold);
+    let limit = kxed_core::testing::geometric_midpoint(settings.placement_lease_duration, hold);
     let handover = drive_handover(&owner, &successor, &id, limit);
     let (stopped, activated) = tokio::join!(stopping, handover);
     stopped.unwrap();
     let confirmed = confirmed.await.expect("departure watcher");
 
     // 旧 owner 停止续约后，冻结视图最多再判定一个 lease TTL 的 Local：交接必须由应答完成，不能靠租约过期。
-    let ttl = settings.placement_lease_ttl;
+    let ttl = settings.placement_lease_duration;
     let elapsed = activated.saturating_duration_since(confirmed);
     assert!(
         elapsed < ttl,

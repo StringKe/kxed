@@ -28,7 +28,7 @@ fn digest(id: &str) -> [u8; 16] {
 
 fn settings() -> ResidentSettings {
     ResidentSettings {
-        placement_lease_ttl: Duration::from_secs(3),
+        placement_lease_duration: Duration::from_secs(3),
         placement_claim_grace: Duration::from_secs(1),
         ..ResidentSettings::default()
     }
@@ -38,7 +38,7 @@ fn settings() -> ResidentSettings {
 /// 一份窗口更宽的配置；握手路径的用例继续用 [`settings`]，它们不经过这条门限。
 fn skip_settings() -> ResidentSettings {
     ResidentSettings {
-        placement_lease_ttl: Duration::from_secs(4),
+        placement_lease_duration: Duration::from_secs(4),
         placement_claim_grace: Duration::from_secs(1),
         ..ResidentSettings::default()
     }
@@ -211,13 +211,13 @@ fn a_lease_lapse_restarts_the_takeover_window_even_if_the_view_never_changed() {
     state.publish(view);
     let settings = skip_settings();
     let window = claim_span(&settings);
-    state.refresh_lease(t0, settings.placement_lease_ttl);
+    state.refresh_lease(t0, settings.placement_lease_duration);
     assert!(can_skip_probe(&state, &settings, t0 + window));
 
     // 冻结期间进程什么都观察不到：视图没变，但租约已经失效过一次。
     let resumed = t0 + window + Duration::from_secs(30);
     assert!(state.lease_lapsed(resumed));
-    state.refresh_lease(resumed, settings.placement_lease_ttl);
+    state.refresh_lease(resumed, settings.placement_lease_duration);
     assert!(!can_skip_probe(&state, &settings, resumed));
     assert!(!can_skip_probe(
         &state,
@@ -254,7 +254,7 @@ fn the_quiet_span_starts_when_the_lease_is_first_held() {
     state.publish(view);
     let settings = skip_settings();
     let primed = t0 + Duration::from_secs(10);
-    state.refresh_lease(primed, settings.placement_lease_ttl);
+    state.refresh_lease(primed, settings.placement_lease_duration);
     assert_eq!(state.ready_at(), primed);
     let span = claim_span(&settings);
     assert!(!can_skip_probe(
@@ -268,8 +268,8 @@ fn the_quiet_span_starts_when_the_lease_is_first_held() {
 #[test]
 fn the_takeover_window_is_never_shorter_than_one_fence_second() {
     let tight = ResidentSettings {
-        placement_lease_tick: Duration::from_millis(100),
-        placement_lease_ttl: Duration::from_millis(500),
+        placement_lease_renew_interval: Duration::from_millis(100),
+        placement_lease_duration: Duration::from_millis(500),
         placement_claim_grace: Duration::from_millis(200),
         placement_release_timeout: Duration::from_millis(300),
         call_timeout: Duration::from_secs(2),
@@ -278,7 +278,7 @@ fn the_takeover_window_is_never_shorter_than_one_fence_second() {
     };
     assert_eq!(tight.validate(), Ok(()));
     // fence 的秒基数只有等满一整秒才能保证严格增长，所以不经握手的放行路径
-    // 不能比一秒更短，哪怕配置把 lease_ttl + claim_grace 压到 700ms。
+    // 不能比一秒更短，哪怕配置把 lease_duration + claim_grace 压到 700ms。
     assert_eq!(takeover_window(&tight), Duration::from_secs(1));
     assert!(departed_hold(&tight) > FENCE_SECOND);
     assert_eq!(
@@ -333,7 +333,7 @@ fn room_round(round: u64) -> ClaimRound {
 
 fn fast_settings() -> ResidentSettings {
     ResidentSettings {
-        placement_lease_ttl: Duration::from_millis(200),
+        placement_lease_duration: Duration::from_millis(200),
         placement_claim_grace: Duration::from_millis(50),
         ..ResidentSettings::default()
     }

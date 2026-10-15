@@ -435,7 +435,7 @@ MySQL 的接纳、开始检查点与结算合并为 group commit。默认落盘�
 
 领取在一个事务内完成选取、图配额核对和租约写入。候选来自有界窗口，每个未结束状态沿 `(namespace, state, due_unix_millis, id)` 索引有序读取后归并，首页窗口为领取上限的 4 倍；被图配额或其他领取者挡住时按 keyset 读下一页，PostgreSQL 与 SQLite 的后续页逐页翻倍到 64。PostgreSQL 在候选键内 `FOR UPDATE SKIP LOCKED`，MySQL 按主键分批加锁，SQLite 在 group commit 的写事务内领取。完整合同见 [Task 存储](../capabilities/task/STORAGE.md)。
 
-AWS 上首轮 PostgreSQL 矩阵在 N=1 出现 1 次 `operation="claim"` 存储错误，D4 判为 FAIL。开启 `auto_explain` 后，39 条 100 至 515ms 的慢语句全部是候选扫描。候选的图统计用关联子查询从 child 查任务记录，新 namespace 的统计把 namespace 条件估计为 1 行，所有以 namespace 开头的索引代价相同。优化器为每个 child 选择只有 namespace 条件的幂等键索引：一条语句中 `loops=448`，每次 `Rows Removed by Filter: 1071`，单条耗时 509.6ms。一次领取累计超过 1s 的 `control_deadline`，领取以 `Unavailable` 结束并记录存储错误。
+AWS 上首轮 PostgreSQL 矩阵在 N=1 出现 1 次 `operation="claim"` 存储错误，D4 判为 FAIL。开启 `auto_explain` 后，39 条 100 至 515ms 的慢语句全部是候选扫描。候选的图统计用关联子查询从 child 查任务记录，新 namespace 的统计把 namespace 条件估计为 1 行，所有以 namespace 开头的索引代价相同。优化器为每个 child 选择只有 namespace 条件的幂等键索引：一条语句中 `loops=448`，每次 `Rows Removed by Filter: 1071`，单条耗时 509.6ms。一次领取累计超过 1s 的 `control_timeout`，领取以 `Unavailable` 结束并记录存储错误。
 
 本机用只含 1 行的 ANALYZE 复现了同一计划。修复不使用 planner hint、不关闭 nested loop、不增加连接或延长期限。图归属、图配额和子任务分页改为只带常量键的单表语句；PostgreSQL 的 child 统计也拆成 child 链接与任务状态两条单表语句，由进程配对。同样的过期统计下，每条语句至多扫描一次 namespace，不再随候选数或 child 数放大。
 
@@ -589,7 +589,7 @@ AWS 上改动前后的 release binary 交替各运行 5 次完整矩阵，锁统
 
 root 锁次数减少约 70% 至 80%，锁累计耗时减少约 90%。吞吐变化落在双峰范围之内：N=10 固定批次改动前为 284.0 至 445.2，改动后为 256.0 至 482.6。失败的矩阵在失败的 N 没有吞吐，中位数只来自完成的运行。
 
-两个 binary 都出现过领取超过 1s 的 `control_deadline`，记为 `operation="claim"` 存储错误，D4 判为 FAIL，都发生在 N≥8。失败率不能区分两个 binary。这批运行没有开启 `auto_explain`，超过期限的具体语句为 UNKNOWN。记录见 [2026-09-25 图读取快照](../docs/verification/2026-09-25-graph-read-snapshot.md)。
+两个 binary 都出现过领取超过 1s 的 `control_timeout`，记为 `operation="claim"` 存储错误，D4 判为 FAIL，都发生在 N≥8。失败率不能区分两个 binary。这批运行没有开启 `auto_explain`，超过期限的具体语句为 UNKNOWN。记录见 [2026-09-25 图读取快照](../docs/verification/2026-09-25-graph-read-snapshot.md)。
 
 ## 图结果与批量接纳
 

@@ -64,7 +64,7 @@ fn observe(metrics: &TaskMetrics, previous: Sample, current: Sample) {
     let forward = drift > 0;
     metrics.record_clock_jump(forward);
     tracing::warn!(
-        drift_millis = drift,
+        drift_ms = drift,
         direction = if forward { "forward" } else { "backward" },
         "Task storage clock jumped against the local monotonic clock; leases and due times follow the storage clock"
     );

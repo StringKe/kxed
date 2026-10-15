@@ -152,7 +152,7 @@ async fn archive(&self, request: Request<ArchiveRequest>) -> Result<Response<Arc
 | `AppErr` | gRPC code | 客户端怎么做 |
 |---|---|---|
 | 分类 `NotExecuted`（503，例如 `task_storage_unavailable`、`authentication_unavailable`） | `UNAVAILABLE` | 确定没有执行，按 `retry-after` 退避后原样重发 |
-| 分类 `Indeterminate`（502、504，例如提交结果未知的 `commit_unknown`；没有记录分类的 500 也在这里，包括 `AppErr::internal` 与 io 错误） | `UNKNOWN` | 可能已经执行，先按 `kxed-task-id` 或 `kxed-schedule-id` 查询，不要直接重提；不用 `DEADLINE_EXCEEDED`，因为客户端常把它当超时直接重发 |
+| 分类 `Indeterminate`（502、504，例如提交结果未知的 `task_commit_unknown`；没有记录分类的 500 也在这里，包括 `AppErr::internal` 与 io 错误） | `UNKNOWN` | 可能已经执行，先按 `kxed-task-id` 或 `kxed-schedule-id` 查询，不要直接重提；不用 `DEADLINE_EXCEEDED`，因为客户端常把它当超时直接重发 |
 | 400、422 | `INVALID_ARGUMENT` | 改请求 |
 | 401、403 | `UNAUTHENTICATED`、`PERMISSION_DENIED` | 重新登录或换身份 |
 | 404 | `NOT_FOUND` | |

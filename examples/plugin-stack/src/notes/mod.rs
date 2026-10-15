@@ -78,7 +78,7 @@ pub(crate) async fn show_note(Path(id): Path<i64>, ctx: AppCtx) -> Result<Json<N
 }
 
 /// 等 Task 到达终态再读库返回，响应里的 updated_* 就是 Task handler 写下的值。
-/// 提交确认丢失时框架回带 `task_id` 的 504 `commit_unknown`，客户端用原 `Idempotency-Key` 重提取回原 Task。
+/// 提交确认丢失时框架回带 `task_id` 的 504 `task_commit_unknown`，客户端用原 `Idempotency-Key` 重提取回原 Task。
 pub(crate) async fn touch_note(
     Path(id): Path<i64>,
     key: Option<IdempotencyKeyHeader>,

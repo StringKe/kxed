@@ -152,7 +152,7 @@ Step four, turn errors into gRPC statuses. `?` cannot turn `AppErr` or `TaskSubm
 | `AppErr` | gRPC code | What the client does |
 |---|---|---|
 | Class `NotExecuted` (503, for example `task_storage_unavailable`, `authentication_unavailable`) | `UNAVAILABLE` | Certainly not executed; back off by `retry-after` and resend as is |
-| Class `Indeterminate` (502, 504, for example `commit_unknown` with an unknown submission result; a 500 with no recorded class lands here too, including `AppErr::internal` and io errors) | `UNKNOWN` | May have executed; query by `kxed-task-id` or `kxed-schedule-id` first instead of resubmitting; `DEADLINE_EXCEEDED` is not used because clients often resend it like a timeout |
+| Class `Indeterminate` (502, 504, for example `task_commit_unknown` with an unknown submission result; a 500 with no recorded class lands here too, including `AppErr::internal` and io errors) | `UNKNOWN` | May have executed; query by `kxed-task-id` or `kxed-schedule-id` first instead of resubmitting; `DEADLINE_EXCEEDED` is not used because clients often resend it like a timeout |
 | 400, 422 | `INVALID_ARGUMENT` | Fix the request |
 | 401, 403 | `UNAUTHENTICATED`, `PERMISSION_DENIED` | Sign in again or switch identity |
 | 404 | `NOT_FOUND` | |

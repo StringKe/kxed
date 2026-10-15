@@ -10,22 +10,22 @@ impl TaskSettings {
             ("ready_bytes", self.ready_bytes),
             ("scheduled_items", self.scheduled_items),
             ("scheduled_bytes", self.scheduled_bytes),
-            ("running_concurrency", self.running_concurrency),
+            ("concurrency", self.concurrency),
             ("result_items", self.result_items),
             ("result_bytes", self.result_bytes),
             ("idempotency_items", self.idempotency_items),
             ("idempotency_key_bytes", self.idempotency_key_bytes),
             ("cron_schedules", self.cron_schedules),
             ("cron_occurrences", self.cron_occurrences),
-            ("graph_child_items", self.graph_child_items),
-            ("graph_child_payload_bytes", self.graph_child_payload_bytes),
-            ("graph_child_result_items", self.graph_child_result_items),
-            ("graph_child_result_bytes", self.graph_child_result_bytes),
-            ("graph_per_root_children", self.graph_per_root_children),
-            ("graph_per_root_in_flight", self.graph_per_root_in_flight),
-            ("graph_per_root_bytes", self.graph_per_root_bytes),
-            ("graph_total_bytes", self.graph_total_bytes),
-            ("graph_reorder_window", self.graph_reorder_window),
+            ("map_child_items", self.map_child_items),
+            ("map_child_payload_bytes", self.map_child_payload_bytes),
+            ("map_child_result_items", self.map_child_result_items),
+            ("map_child_result_bytes", self.map_child_result_bytes),
+            ("map_per_root_children", self.map_per_root_children),
+            ("map_per_root_in_flight", self.map_per_root_in_flight),
+            ("map_per_root_bytes", self.map_per_root_bytes),
+            ("map_total_bytes", self.map_total_bytes),
+            ("map_reorder_window", self.map_reorder_window),
         ] {
             if value == 0
                 || value > tokio::sync::Semaphore::MAX_PERMITS
@@ -34,13 +34,10 @@ impl TaskSettings {
                 return Err(TaskSettingsError::bound(field, PERMIT_RANGE));
             }
         }
-        if self.remote_running_concurrency.is_some_and(|value| {
+        if self.remote_concurrency.is_some_and(|value| {
             value == 0 || value > tokio::sync::Semaphore::MAX_PERMITS || value > u32::MAX as usize
         }) {
-            return Err(TaskSettingsError::bound(
-                "remote_running_concurrency",
-                PERMIT_RANGE,
-            ));
+            return Err(TaskSettingsError::bound("remote_concurrency", PERMIT_RANGE));
         }
         for (field, value) in [
             ("cron_schedules", self.cron_schedules),
@@ -69,14 +66,14 @@ impl TaskSettings {
         for (field, value) in [
             ("scheduled_horizon", self.scheduled_horizon),
             ("result_ttl", self.result_ttl),
-            ("admission_deadline", self.admission_deadline),
-            ("control_deadline", self.control_deadline()),
+            ("admission_timeout", self.admission_timeout),
+            ("control_timeout", self.control_timeout()),
             ("cron_resume_fence", self.cron_resume_fence),
             ("cron_misfire_grace", self.cron_misfire_grace),
-            ("remote_execute_deadline", self.remote_execute_deadline),
+            ("remote_execute_timeout", self.remote_execute_timeout),
             ("storage_lease_duration", self.storage_lease_duration),
             ("storage_poll_interval", self.storage_poll_interval()),
-            ("storage_startup_deadline", self.storage_startup_deadline),
+            ("storage_startup_timeout", self.storage_startup_timeout),
         ] {
             if value.is_zero() || now.checked_add(value).is_none() {
                 return Err(TaskSettingsError::bound(field, DEADLINE_RANGE));
@@ -93,15 +90,15 @@ impl TaskSettings {
         }
         for (field, value, limit, text) in [
             (
-                "storage_startup_deadline",
-                self.storage_startup_deadline,
+                "storage_startup_timeout",
+                self.storage_startup_timeout,
                 Duration::from_secs(300),
                 "must not exceed 300s",
             ),
             ("result_ttl", self.result_ttl, DAY, "must not exceed 24h"),
             (
-                "remote_execute_deadline",
-                self.remote_execute_deadline,
+                "remote_execute_timeout",
+                self.remote_execute_timeout,
                 DAY,
                 "must not exceed 24h",
             ),
@@ -148,44 +145,44 @@ impl TaskSettings {
         use TaskSettingRule::{NotAbove, NotBelow};
         for (holds, field, rule) in [
             (
-                self.graph_per_root_children <= self.graph_child_items,
-                "graph_per_root_children",
-                NotAbove("graph_child_items"),
+                self.map_per_root_children <= self.map_child_items,
+                "map_per_root_children",
+                NotAbove("map_child_items"),
             ),
             (
-                self.graph_per_root_in_flight <= self.graph_per_root_children,
-                "graph_per_root_in_flight",
-                NotAbove("graph_per_root_children"),
+                self.map_per_root_in_flight <= self.map_per_root_children,
+                "map_per_root_in_flight",
+                NotAbove("map_per_root_children"),
             ),
             (
-                self.graph_per_root_in_flight <= self.running_concurrency,
-                "graph_per_root_in_flight",
-                NotAbove("running_concurrency"),
+                self.map_per_root_in_flight <= self.concurrency,
+                "map_per_root_in_flight",
+                NotAbove("concurrency"),
             ),
             (
-                self.graph_reorder_window >= self.graph_per_root_in_flight,
-                "graph_reorder_window",
-                NotBelow("graph_per_root_in_flight"),
+                self.map_reorder_window >= self.map_per_root_in_flight,
+                "map_reorder_window",
+                NotBelow("map_per_root_in_flight"),
             ),
             (
-                self.graph_reorder_window <= self.graph_per_root_children,
-                "graph_reorder_window",
-                NotAbove("graph_per_root_children"),
+                self.map_reorder_window <= self.map_per_root_children,
+                "map_reorder_window",
+                NotAbove("map_per_root_children"),
             ),
             (
-                self.graph_per_root_bytes <= self.graph_total_bytes,
-                "graph_per_root_bytes",
-                NotAbove("graph_total_bytes"),
+                self.map_per_root_bytes <= self.map_total_bytes,
+                "map_per_root_bytes",
+                NotAbove("map_total_bytes"),
             ),
             (
-                self.graph_child_payload_bytes <= self.graph_total_bytes,
-                "graph_child_payload_bytes",
-                NotAbove("graph_total_bytes"),
+                self.map_child_payload_bytes <= self.map_total_bytes,
+                "map_child_payload_bytes",
+                NotAbove("map_total_bytes"),
             ),
             (
-                self.graph_child_result_bytes <= self.graph_total_bytes,
-                "graph_child_result_bytes",
-                NotAbove("graph_total_bytes"),
+                self.map_child_result_bytes <= self.map_total_bytes,
+                "map_child_result_bytes",
+                NotAbove("map_total_bytes"),
             ),
         ] {
             if !holds {
@@ -199,9 +196,9 @@ impl TaskSettings {
     /// 带持久存储启动的宿主应在读取配置时一并调用，把错误留在配置阶段。
     pub fn validate_durable(&self) -> Result<(), TaskSettingsError> {
         self.validate()?;
-        if self.control_deadline() > self.storage_lease_duration / 3 {
+        if self.control_timeout() > self.storage_lease_duration / 3 {
             return Err(TaskSettingsError::related(
-                "control_deadline",
+                "control_timeout",
                 TaskSettingRule::NotAboveThirdOf("storage_lease_duration"),
             ));
         }

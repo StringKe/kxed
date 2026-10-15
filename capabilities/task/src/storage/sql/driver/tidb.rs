@@ -88,8 +88,8 @@ impl Driver for TiDb {
         MySql::PLAIN.locks_whole_window()
     }
 
-    fn ignored_insert_counts(&self) -> bool {
-        MySql::PLAIN.ignored_insert_counts()
+    fn inserts_plain(&self) -> bool {
+        MySql::PLAIN.inserts_plain()
     }
 
     fn partial_indexes(&self) -> bool {

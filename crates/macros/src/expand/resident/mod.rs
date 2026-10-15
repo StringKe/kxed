@@ -201,7 +201,7 @@ fn render(
         }
 
         #private::__inventory::submit! {
-            #private::ResidentDecl {
+            #private::ResidentRegistration {
                 key: <#self_ty as #private::Resident>::KEY,
                 name: <#self_ty as #private::Resident>::NAME,
                 // 重复 key / 名字的启动期错误只有类型路径能定位到具体

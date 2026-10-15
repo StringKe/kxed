@@ -67,7 +67,7 @@ impl TaskService {
         let (next_system, next_due) = initial_occurrence(&compiled).ok_or(
             CronScheduleError::InvalidSchedule(TriggerError::CronNoFuture),
         )?;
-        let deadline = crate::runtime::deadline_after(self.inner.settings.admission_deadline);
+        let deadline = crate::runtime::deadline_after(self.inner.settings.admission_timeout);
         let (slot, payload_lease) = crate::runtime::run_before_deadline(
             Some(deadline),
             self.inner
@@ -131,7 +131,7 @@ impl TaskService {
             let replies = announce_new_schedule(
                 &self.inner.runtime,
                 &request,
-                self.inner.settings.control_deadline(),
+                self.inner.settings.control_timeout(),
             )
             .await;
             let cancelled = CronAdmitReply::max_cancelled(&replies);

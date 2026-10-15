@@ -33,8 +33,8 @@ pub(super) async fn setup(mode: String) -> Result<Target, String> {
         "memory" => {
             // 内存模式把终态结果留到 result_ttl，持续吞吐上限是 result_items / result_ttl；按 F1 的 16384 条与默认 5m 会在约 0.2s 后全部 AdmissionTimeout。
             let mut settings = TaskSettings::default();
-            settings.running_concurrency = 16;
-            settings.graph_per_root_in_flight = 8;
+            settings.concurrency = 16;
+            settings.map_per_root_in_flight = 8;
             settings.result_items = 262_144;
             settings.result_ttl = std::time::Duration::from_secs(1);
             let service = TaskService::new(settings).map_err(text)?;

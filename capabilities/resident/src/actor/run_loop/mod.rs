@@ -48,7 +48,7 @@ pub(super) async fn active_loop<R: Resident>(
         if ctx.superseded() {
             return DeactivateReason::Superseded;
         }
-        if ctx.stopping() {
+        if ctx.is_stopping() {
             return DeactivateReason::Stopped;
         }
         // 上一次回调可能跑了很久，也可能整个进程刚从冻结里醒来：进入下一轮等待

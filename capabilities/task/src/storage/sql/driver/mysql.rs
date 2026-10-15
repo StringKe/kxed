@@ -139,8 +139,9 @@ impl Driver for MySql {
         false
     }
 
-    /// ON DUPLICATE KEY UPDATE 在 FOUND_ROWS 下冲突也计为一行，计数不能证明写入的是本条记录。
-    fn ignored_insert_counts(&self) -> bool {
+    /// ON DUPLICATE KEY UPDATE 在 FOUND_ROWS 下冲突也计为一行，计数不能证明写入的是本条记录；
+    /// InnoDB 与 TiDB 悲观事务的撞键只回滚这一条语句。
+    fn inserts_plain(&self) -> bool {
         true
     }
 

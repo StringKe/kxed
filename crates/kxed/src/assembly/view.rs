@@ -173,8 +173,8 @@ mod tests {
         assert_eq!(fabric.queue_depth(), 0);
 
         let mut settings = TaskSettings::default();
-        settings.running_concurrency = 1;
-        settings.graph_per_root_in_flight = 1;
+        settings.concurrency = 1;
+        settings.map_per_root_in_flight = 1;
         let service = TaskService::new(settings).expect("task service");
         service.register_normal::<BlockedTask>().expect("register");
         let state = crate::plugin::AppState::with_framework_state(service).expect("app state");

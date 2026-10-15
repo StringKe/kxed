@@ -237,8 +237,8 @@ pub mod task {
         CronTriggerError, IntoCronSchedule, ParseCronOccurrenceIdError, ParseCronScheduleIdError,
     };
     pub use kxed_task::{
-        Exclusive, ExclusiveMode, IdempotencyKey, QueueControlError, QueueState, RetentionWarnings,
-        RetryPolicy, TaskAffinity, TaskOptionsError, TaskPriority,
+        Exclusive, ExclusivePolicy, IdempotencyKey, QueueControlError, QueueState,
+        RetentionWarnings, RetryPolicy, TaskAffinity, TaskOptionsError, TaskPriority,
     };
 }
 
@@ -321,13 +321,13 @@ pub mod __private {
     pub use kxed_resident::{
         __ResidentResult, accepts_message, decode_reply, decodes, dispatch_message, encode_message,
         erased_handle, erased_resident, resident_wire_shape, validate_residents, HandlesAttribute,
-        MessageHandlerReg, Resident, ResidentCall, ResidentCallError, ResidentCtx, ResidentDecl,
-        ResidentMessage, ResidentReply, MAX_RESIDENT_MESSAGE_BYTES,
+        MessageHandlerRegistration, Resident, ResidentCall, ResidentCallError, ResidentCtx,
+        ResidentMessage, ResidentRegistration, ResidentReply, MAX_RESIDENT_MESSAGE_BYTES,
     };
     pub use kxed_task::{
-        __TaskResult, ExclusiveMode, MapReduceTask, MapReport, MapTask, RetryPolicy,
-        TaskDeclaration, TaskMode, TaskPriority, TaskRate, TaskSpec, UniquePolicy,
-        DEFAULT_TASK_INPUT_BYTES, DEFAULT_TASK_RESULT_BYTES,
+        __TaskResult, ExclusivePolicy, MapReduceTask, MapReport, MapTask, RetryPolicy, TaskMode,
+        TaskPriority, TaskRate, TaskRegistration, TaskSpec, UniquePolicy, DEFAULT_TASK_INPUT_BYTES,
+        DEFAULT_TASK_RESULT_BYTES,
     };
     pub use serde as __serde;
     pub use serde_json as __serde_json;

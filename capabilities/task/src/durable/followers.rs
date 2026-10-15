@@ -2,7 +2,8 @@ use super::envelope::{unix_millis, Envelope};
 use super::signals::Signals;
 use crate::codec::encode_payload;
 use crate::storage::{
-    Exclusive, ExclusiveMode, StoredTaskType, TaskAdmission, TaskStoreError, MAX_STORED_TASK_BYTES,
+    Exclusive, ExclusivePolicy, StoredTaskType, TaskAdmission, TaskStoreError,
+    MAX_STORED_TASK_BYTES,
 };
 use crate::{TaskId, TaskMode, TaskOptions, TaskOrigin, TaskPriority, TaskStatus};
 use bytes::Bytes;
@@ -68,9 +69,9 @@ impl Follower {
         let exclusive = match &self.exclusive {
             Some((key, skip)) => {
                 let mode = if *skip {
-                    ExclusiveMode::Skip
+                    ExclusivePolicy::Skip
                 } else {
-                    ExclusiveMode::Queue
+                    ExclusivePolicy::Queue
                 };
                 Some(Exclusive::new(key.clone(), mode).map_err(|_| TaskStoreError::CorruptRecord)?)
             }

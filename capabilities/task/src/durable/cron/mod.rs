@@ -38,7 +38,7 @@ pub(super) async fn tick(
     if declarations.is_empty() {
         return Ok(());
     }
-    let timeout = shared.settings.control_deadline();
+    let timeout = shared.settings.control_timeout();
     let now = Instant::now();
     let excluded = {
         let mut held = skipped.held();
@@ -126,7 +126,7 @@ async fn occurrences(
     mut schedule: StoredCronSchedule,
     now_unix_millis: i64,
 ) -> Result<Progress, TaskStoreError> {
-    let timeout = shared.settings.control_deadline();
+    let timeout = shared.settings.control_timeout();
     let template = template::Template::decode(&schedule.admission.input)?;
     let declaration = &schedule.admission.task_type;
     let target = registry
@@ -208,7 +208,7 @@ async fn commit(
         retention: shared.settings.result_ttl,
         admit,
     };
-    let deadline = shared.settings.control_deadline();
+    let deadline = shared.settings.control_timeout();
     let accepted = tokio::time::timeout(deadline, store.advance_cron(advance))
         .await
         .map_err(|_| TaskStoreError::CronCommitUnknown(schedule.admission.id))??;

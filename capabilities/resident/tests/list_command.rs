@@ -2,7 +2,7 @@
 
 use kxed_core::command::{command_decls, offline_state, CommandTier, ParsedArgs};
 use kxed_core::{AppCtx, ConfigLoader};
-use kxed_resident::{Resident, ResidentCtx, ResidentDecl, IDLE_TIMEOUT_UNSET};
+use kxed_resident::{Resident, ResidentCtx, ResidentRegistration, IDLE_TIMEOUT_UNSET};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::time::Duration;
@@ -32,7 +32,7 @@ impl Resident for Ledger {
 }
 
 inventory::submit! {
-    ResidentDecl {
+    ResidentRegistration {
         key: Ledger::KEY,
         name: Ledger::NAME,
         type_path: concat!(module_path!(), "::Ledger"),
@@ -44,7 +44,7 @@ inventory::submit! {
 }
 
 inventory::submit! {
-    ResidentDecl {
+    ResidentRegistration {
         key: 47_002,
         name: "tests.list.room",
         type_path: concat!(module_path!(), "::Room"),

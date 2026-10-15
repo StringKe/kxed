@@ -13,7 +13,7 @@ help: the trait `TaskSpec` is not implemented for `Work`
    | ^^^^^^^^^^^
    = note: derive `Serialize` and `Deserialize` on `Work` and write `#[kxed::task]` on its `impl NormalTask for Work` block
 note: required by a bound in `submit`
-  --> $WORKSPACE/capabilities/task/src/app_ext.rs
+  --> $WORKSPACE/capabilities/task/src/ctx.rs
    |
    |     fn submit<T: TaskSpec>(&self, task: T) -> Submit<'_, T>;
    |                  ^^^^^^^^ required by this bound in `AppCtxTasks::submit`
