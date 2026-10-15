@@ -57,7 +57,7 @@ S3、内存存储与本机目录都按 key 顺序列举，读够一页即停。�
 
 ### 下载与内联显示
 
-`download(path, filename, &headers)` 返回可以直接作为 handler 返回值的响应，`headers` 是请求头（handler 参数写 `headers: HeaderMap`）：`Content-Type: application/octet-stream`、`X-Content-Type-Options: nosniff`、`Accept-Ranges: bytes`、`ETag`，以及带 ASCII `filename` 与 UTF-8 `filename*` 的 `Content-Disposition: attachment`。内容按 `reader` 分段读出并逐段写出，规则见[分段读写](#分段读写)；每段单独受 `timeout` 约束，一个响应驻留的内存至多两段（当前段与预取段，16 MiB），进程合计约为 16 MiB × 同时进行的下载数。下载持续期间一直占用一个 `server.http.max_in_flight` 名额，这个名额与普通 API 请求共用，大文件与多人同时观看的音视频优先用 [`signed_url`](#签名-url) 让浏览器直连存储。对象不存在时 `?` 转成 404 `object_store_not_found`。响应头发出之后某一段读取失败时连接中断，客户端拿到的长度不足 `Content-Length`。
+`download(path, filename, &headers)` 返回可以直接作为 handler 返回值的响应，`headers` 是请求头（handler 参数写 `headers: HeaderMap`）：`Content-Type: application/octet-stream`、`X-Content-Type-Options: nosniff`、`Accept-Ranges: bytes`、`ETag`，以及带 ASCII `filename` 与 UTF-8 `filename*` 的 `Content-Disposition: attachment`。内容按 `reader` 分段读出并逐段写出，规则见[分段读写](#分段读写)；每段单独受 `timeout` 约束，一个响应驻留的内存至多两段（当前段与预取段，16 MiB），进程合计不超过读缓冲额度（缺省 256 MiB，见[分段读写](#分段读写)），首段拿不到额度时返回 503 `object_store_busy`，不发出响应头。下载持续期间一直占用一个 `server.http.max_in_flight` 名额，这个名额与普通 API 请求共用，大文件与多人同时观看的音视频优先用 [`signed_url`](#签名-url) 让浏览器直连存储。对象不存在时 `?` 转成 404 `object_store_not_found`。响应头发出之后某一段读取失败时连接中断，客户端拿到的长度不足 `Content-Length`。
 
 | 请求头 | 响应 |
 | --- | --- |
@@ -106,7 +106,7 @@ async fn export_link(ctx: AppCtx) -> Result<String, AppErr> {
 
 ### 分段读写
 
-`reader(path)` 先取元数据，之后每段是一个 range 请求：剩余不超过一段上限（默认 8 MiB）时一次读完，所以 8 MiB 以内的对象只有 1 次 GET；更大的对象首段 256 KiB，客户端不用等一整段读完就收到首字节，之后逐段翻倍到上限，例如 20 MiB 是 7 次 GET。`with_chunk_size` 调整这个上限，上限小于 256 KiB 时每段都是上限。`next_chunk()` 交出一段时已经发出下一段的请求，往返时间与调用方处理这一段重叠，丢弃 reader 时取消这个请求。每段单独受 `timeout` 约束，内存占用至多两段。每段请求都带打开时的 ETag，对象在读的途中被改写时返回 `Precondition` 错误，不会拼出新旧混合的内容。
+`reader(path)` 先取元数据，之后每段是一个 range 请求：剩余不超过一段上限（默认 8 MiB）时一次读完，所以 8 MiB 以内的对象只有 1 次 GET；更大的对象首段 256 KiB，客户端不用等一整段读完就收到首字节，之后逐段翻倍到上限，例如 20 MiB 是 7 次 GET。`with_chunk_size` 调整这个上限，上限小于 256 KiB 时每段都是上限。`next_chunk()` 交出一段时已经发出下一段的请求，往返时间与调用方处理这一段重叠，丢弃 reader 时取消这个请求。每段单独受 `timeout` 约束，内存占用至多两段。同一个 `ObjectStores`（及其克隆）读进内存、还没被调用方取走的段合计不超过读缓冲额度，缺省 256 MiB，`with_read_buffer_bytes(bytes)` 调整：额度不够时不预取，下一段等到前一段归还额度再读，`timeout` 内等不到返回 `ObjectStoreError::Busy`；单段超过整个额度时按整个额度计。每段请求都带打开时的 ETag，对象在读的途中被改写时返回 `Precondition` 错误，不会拼出新旧混合的内容。
 
 `writer(path)` 开始一次分片上传，`write` 按 8 MiB 一片上传，最多 4 片同时在途，`finish` 合并后对象才可见。中途出错时调用 `abort` 清理已上传的分片。`finish` 超时或进程退出会在存储里留下未完成的分片，bucket 应配置 `AbortIncompleteMultipartUpload` 生命周期规则回收。
 
@@ -193,7 +193,7 @@ root = "storage/app"
 
 本机目录与内存存储都是进程内数据面 `object_store`：别的进程读不到本进程写的对象。带 `fabric.seeds` 启动的进程里 build 与 `config check` 预检都失败，除非 `fabric.allow_process_local` 列出 `object_store`（例如 `root` 是全部进程挂载的同一个共享目录）；运行期才加入集群时写一次 warn。其他后端（GCS、Azure、自建存储）构造 `Arc<dyn ObjectStore>` 后经 `ObjectStores::new` 交给 `ObjectStorePlugin::stores`。
 
-存储超时返回 `ObjectStoreError::TimedOut`，`is_unavailable()` 把超时与存储 5xx 归为暂不可用，`is_not_found()` 判定对象不存在。`ObjectStoreError` 实现 `CallFailure` 与到 `AppErr` 的转换：暂不可用 503 `object_store_unavailable`，对象不存在 404 `object_store_not_found`，其余 500 `object_store_error`，响应文本固定，存储原文只进日志。ready 时 plugin 对存储做一次有界的根目录列举，失败则启动回滚。
+存储超时返回 `ObjectStoreError::TimedOut`，读缓冲额度占满返回 `ObjectStoreError::Busy`，`is_unavailable()` 把超时、额度占满与存储 5xx 归为暂不可用，`is_not_found()` 判定对象不存在。`ObjectStoreError` 实现 `CallFailure` 与到 `AppErr` 的转换：额度占满 503 `object_store_busy`，其余暂不可用 503 `object_store_unavailable`（两者 `NotExecuted`），对象不存在 404 `object_store_not_found`，其余 500 `object_store_error`，响应文本固定，存储原文只进日志。ready 时 plugin 对存储做一次有界的根目录列举，失败则启动回滚。
 
 ## Config
 

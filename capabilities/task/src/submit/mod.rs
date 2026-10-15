@@ -48,10 +48,10 @@ pub struct Submit<'a, T> {
     pending: Pending<T>,
     key: Option<String>,
     exclusive: Option<String>,
-    /// 取自声明，`.exclusive(k)` 只换键，`.exclusive_or_skip(k)` 才改它。
+    /// 取自声明，`.exclusive(k)` 只换键，`.exclusive_or_skip(k)` 与 `.exclusive_queued(k)` 才改它。
     exclusive_mode: ExclusiveMode,
     unique: Option<String>,
-    /// 取自声明，`.unique(k)` 只换键，`.unique_until_started(k)` 才改它。
+    /// 取自声明，`.unique(k)` 只换键，`.unique_until_started(k)` 与 `.unique_until_finished(k)` 才改它。
     unique_policy: UniquePolicy,
     chain: Chain,
     admit: Option<Admit<'a, T>>,
@@ -189,6 +189,13 @@ impl<T> Submit<'_, T> {
         self
     }
 
+    /// 与 `.exclusive` 相同，但不论声明的 `exclusive_mode` 是什么，后到的这一条都排队。
+    pub fn exclusive_queued(mut self, key: impl Into<String>) -> Self {
+        self.exclusive = Some(key.into());
+        self.exclusive_mode = ExclusiveMode::Queue;
+        self
+    }
+
     /// 同名 Task 同键的那一条在声明的阶段内不再入队，`.await` 返回那一条的 handle；只换 `#[task(unique = ..)]` 声明的键，
     /// 阶段沿用 `unique_until`（缺省挡到结束）。需要持久 Task 存储。与 `.key` 无关：幂等键认同一请求的重发，唯一键认同一件事。
     pub fn unique(mut self, key: impl Into<String>) -> Self {
@@ -200,6 +207,13 @@ impl<T> Submit<'_, T> {
     pub fn unique_until_started(mut self, key: impl Into<String>) -> Self {
         self.unique = Some(key.into());
         self.unique_policy = UniquePolicy::UntilStarted;
+        self
+    }
+
+    /// 与 `.unique` 相同，但不论声明的 `unique_until` 是什么，都挡到同键的那一条结束，对应 Laravel 的 `ShouldBeUnique`。
+    pub fn unique_until_finished(mut self, key: impl Into<String>) -> Self {
+        self.unique = Some(key.into());
+        self.unique_policy = UniquePolicy::UntilFinished;
         self
     }
 

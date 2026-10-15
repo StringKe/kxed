@@ -119,8 +119,8 @@ use std::time::Duration;
 |---|---|
 | `.at(when)`、`.after(delay)` | 在绝对时刻或一段延时后执行 |
 | `.key(k)`、`.maybe_key(option)` | 幂等键：同键重提拿回同一个 Task，客户端会重发请求时才需要；键来自可选的请求头时用 `maybe_key`，`None` 等于不设键 |
-| `.unique(k)`、`.unique_until_started(k)` | 唯一键：同一个 Task 同键的那一条结束前（`unique_until_started` 是开始执行前）再提交拿回它、不重复入队。`.unique(k)` 只换声明里的 `unique` 键，阶段沿用 `unique_until`；`.unique_until_started(k)` 换键并只挡到开始执行，见下文[去重与并发限制](#去重与并发限制) |
-| `.exclusive(k)`、`.exclusive_or_skip(k)` | 互斥键：同键同一时刻只执行一条，后来者排队，`exclusive_or_skip` 的后来者以 `Cancelled` 结束。`.exclusive(k)` 只换声明里的 `exclusive` 键，处置沿用 `exclusive_mode` |
+| `.unique(k)`、`.unique_until_started(k)`、`.unique_until_finished(k)` | 唯一键：同一个 Task 同键的那一条结束前（`unique_until_started` 是开始执行前）再提交拿回它、不重复入队。`.unique(k)` 只换声明里的 `unique` 键，阶段沿用 `unique_until`；另两个换键并固定阶段，不看声明，见下文[去重与并发限制](#去重与并发限制) |
+| `.exclusive(k)`、`.exclusive_or_skip(k)`、`.exclusive_queued(k)` | 互斥键：同键同一时刻只执行一条，后来者排队，`exclusive_or_skip` 的后来者以 `Cancelled` 结束。`.exclusive(k)` 只换声明里的 `exclusive` 键，处置沿用 `exclusive_mode`；另两个换键并固定处置，不看声明 |
 | `.retry(policy)` | 覆盖声明的重试策略，`RetryPolicy::none()` 关闭重试 |
 | `.timeout(d)`、`.deadline(at)` | 总执行时限，两者二选一 |
 | `.priority(p)`、`.affinity(a)`、`.cancellation(token)` | 本次提交的优先级、放置亲和与取消令牌 |
@@ -264,7 +264,7 @@ impl NormalTask for Charge {
 }
 ```
 
-同键的 Task 在所有进程上同一时刻只执行一条，后到的排队等前一条结束；声明 `exclusive_mode = "skip"` 或用 `.exclusive_or_skip(k)` 提交的那一条在轮到执行时以 `Cancelled` 结束，handler 不运行。Map 与 MapReduce 的子任务不继承 root 的互斥键。调第三方接口的 Task 写 `rate = "60/1m"` 与 `global_concurrency = 2` 时，全部进程合计每分钟至多开始 60 条、同时至多 2 条，超限的留在队列里，不计重试。几项限制同时写时各自生效，取最紧的一个。唯一键、互斥键与两项全局限额都需要持久 Task 存储，合同见 [SPEC 第 7.11 节](../SPEC.md#711-死信优先级与队列分组)。
+同键的 Task 在所有进程上同一时刻只执行一条，后到的排队等前一条结束；声明 `exclusive_mode = "skip"` 或用 `.exclusive_or_skip(k)` 提交的那一条在轮到执行时以 `Cancelled` 结束，handler 不运行；声明了 `exclusive_mode = "skip"` 或 `unique_until = "started"` 的 Task 在个别提交点要排队或挡到结束时，写 `.exclusive_queued(k)` 或 `.unique_until_finished(k)`，不必再拆一个 Task。Map 与 MapReduce 的子任务不继承 root 的互斥键。调第三方接口的 Task 写 `rate = "60/1m"` 与 `global_concurrency = 2` 时，全部进程合计每分钟至多开始 60 条、同时至多 2 条，超限的留在队列里，不计重试。几项限制同时写时各自生效，取最紧的一个。唯一键、互斥键与两项全局限额都需要持久 Task 存储，合同见 [SPEC 第 7.11 节](../SPEC.md#711-死信优先级与队列分组)。
 
 ## 死信、优先级与队列
 

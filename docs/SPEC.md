@@ -127,6 +127,19 @@ kxed 不是以下产品：
 | Fly 账户与成员管理页（Filament 用户 Resource） | 不做内置 Resource，账户运维走 `fly user`、`fly member` 命令 | 需要后台页面时自己写 Resource，数据服务经 `require_admin()?` 调用 `list_users`、`set_disabled`、`set_password`、`add_member`，与命令同一组方法，见 [账户运维命令](FLY.md#账户运维命令) |
 | Fly 回收站与恢复（Filament `RestoreAction`） | 不做 | 恢复写成 [自定义动作](FLY.md#自定义动作)，service 里调用 `audit::restore::<E>(&*ctx.db()?, Column::Id.eq(id))`；已删行由另一个用 `audit::find_deleted::<E>()` 取数的 Resource 列出 |
 | 交互式控制台（Laravel `tinker`） | 不做 REPL | 一次性的数据修补或排查写成启动档命令（`#[derive(Command)]`，不写 `offline`），命令体拿到与服务进程同一份配置和 plugin，`./app <命令>` 执行完即退出，见 [写一条命令](guide/09-commands.md#写一条命令) |
+| 逐请求访问日志（Rails、Phoenix `Plug.Logger` 的 `GET /x 200 3ms` 行） | 不做。每个请求只有一个 info 级 span（`request_id`、`method`、`route`），请求完成时不写事件；4xx 不写日志，5xx 每个路由模板每 10 秒一条 WARN（第 14 节） | 要逐条访问日志时在路由上加 `router.layer(kxed::tower_http::trace::TraceLayer::new_for_http().on_response(DefaultOnResponse::new().level(kxed::tracing::Level::INFO)))`（`DefaultOnResponse` 在 `kxed::tower_http::trace`），每个响应写一条带状态码与耗时的事件；按路由看耗时分布用 `kxed_http_request_duration_seconds{method,route,class}`，追单个慢请求用 `otel` 的入站 trace |
+| 提前校验（Laravel Precognition） | 不做。`Valid<..>` 校验通过就进入 handler，没有只校验不执行的请求头 | 前端要逐字段提前校验时另开一条路由，参数写同一个 `Valid<Json<T>>`，handler 直接返回 `StatusCode::NO_CONTENT` |
+| HTTP/3（QUIC） | 不做 | 由入口代理（Caddy、nginx、云负载均衡）终止 HTTP/3，以 HTTP/1.1 或 HTTP/2 转给应用 |
+| API 弃用响应头（RFC 9745 `Deprecation`、RFC 8594 `Sunset`） | 不做 | 在要下线的版本组上加 `.layer(kxed::axum::middleware::map_response(deprecated))`，`deprecated` 里给响应写 `Deprecation` 与 `Sunset` 头 |
+| MCP server（laravel/mcp） | 不做 | 用 rmcp 的 Streamable HTTP 服务建 axum `Router`，经 `App::axum_router` 挂到同一端口，与业务路由共用 Security 与 Auth 层 |
+| 迁移基线（Laravel `schema:dump`） | 不做 | 迁移链过长时，把已在全部环境执行过的迁移合并成一条基线迁移（内容取 `pg_dump --schema-only` 或 `mysqldump --no-data` 的输出），已有环境手工补登基线的迁移记录 |
+| 编译期检查 SQL（sqlx `query!`） | 不做集成 | 应用直接依赖与 `Cargo.lock` 同版本的 `sqlx`，`ctx.db()?.get_postgres_connection_pool()`（MySQL、SQLite 同名方法）取连接池；构建环境连不上库时先 `cargo sqlx prepare` 生成 `.sqlx/`，构建时设 `SQLX_OFFLINE=true` |
+| 客户端事件转发（Laravel Echo `whisper`） | 不做。浏览器发来的帧只进 WebSocket handler 自己的接收循环 | 在自己的 WebSocket handler 里收到输入后校验发送者能否写这个 topic，再 `ctx.broadcast(topic, event)` 转发 |
+| 命令单实例互斥（Laravel `Isolatable`） | 不做 `#[command(isolated)]` | 命令体开头 `ctx.cache()?.insert_if_absent(key, owner, ttl).await?`，返回 `false` 时返回 503 的 `AppErr`，命令以 69 退出；`cache.backend = "redis"` 时全集群互斥，`ttl` 取命令最长耗时 |
+| SQLite 存储在线备份 | 不做内建命令 | 运行中的 SQLite 文件（缺省 Task 存储 `kxed-tasks.sqlite`）直接复制可能缺 WAL 里的写入，用 `sqlite3 tasks.sqlite ".backup /backup/tasks.sqlite"` 或 `VACUUM INTO '/backup/tasks.sqlite'` 得到一致快照 |
+| Mock 数据库（SeaORM `MockDatabase`） | 不开 | 测试用 `seaorm-sqlite` 的内存库加迁移（`testing` feature 的 `TestDatabase`），查询走真实 SQL |
+| Task 优先级防饿死（Oban Pro `DynamicPrioritizer`） | 不做动态提升。高优先级持续积压时，同一队列的低优先级 Task 可能一直领不到 | 要保证吞吐的低优先级 Task 放进独立的 `#[task(queue = "..")]` 队列，用 `tasks.queues.<name>.concurrency` 给它固定的并发 |
+| 会话来源 IP 与 UA（Rails sessions 表） | 不做。`AuthSessionInfo` 只带应用给的 `device` | 登录 handler 里 `ctx.emit(SignedIn { ip, user_agent, .. })`，由 `#[on(E, durable)]` 订阅写进应用自己的登录记录表 |
 | 单节点身份 | 不做。Fabric 只有组 PSK，支持 `fabric.psk_accept` 滚动轮换 | 理由见 [`SECURITY.md`](../SECURITY.md) 的 `fabric.psk` 安全属性 |
 | 超过 32 个活进程 | 不支持。32 是 Fabric 活进程上限，全网状 session 与放置探针是 O(N²)；超过时 Resident 与显式内存 Cron 拒绝新激活，其余协议面照常服务（第 10.2 节） | N>32 没有验证证据，记 UNKNOWN，见 [扩容指南](SCALING.md#32-个活进程上限) |
 | Windows | 不支持。产品 crate 有非 Unix 的编译分支，但没有构建与测试证据 | 在 Linux 上部署，macOS 用于开发 |
@@ -548,7 +561,7 @@ work task 正常完成不是 health failure，panic 或 infrastructure `Err` 是
 
 handler 会直接 `?` 的官方 plugin 错误都实现 `CallFailure` 与到 `AppErr` 的转换，规则与第 12 节一致：可重试的一律 503（`NotExecuted`，`CallRetry` 会重发），确定结论用固定状态码（`Settled`）。
 
-- `ObjectStoreError`：超时与存储 5xx、连接失败 503 `object_store_unavailable`（`NotExecuted`），对象不存在 404 `object_store_not_found`，其余 500 `object_store_error`（两者 `Settled`），响应体固定，存储原文只进日志。
+- `ObjectStoreError`：超时与存储 5xx、连接失败 503 `object_store_unavailable`，进程读缓冲额度占满 503 `object_store_busy`（两者 `NotExecuted`），对象不存在 404 `object_store_not_found`，其余 500 `object_store_error`（两者 `Settled`），响应体固定，存储原文只进日志。
 - `OutboundErr`：分类与状态码见第 1.1 节出站 HTTP 一行，`response()` 取回上游 4xx、5xx 的回包，`HttpResponse::retry_after()` 读上游的 `Retry-After`。
 - `CsrfError` 见上表 session 行。
 - SeaORM 的 `DbErr` 直接 `?`：任一 seaorm facade feature 打开 `kxed-core` 的 `sea-orm` feature，core 实现 `From<sea_orm::DbErr> for AppErr`，按数据库返回的错误码分类，不随后端 feature 变化：连接类 503 `database_unavailable`，锁与超时类 503 `database_busy`（两者 `NotExecuted`），执行期断连 504 `database_connection_lost` 与未归类的库错误 500 `database_error`（两者 `Indeterminate`），唯一与外键冲突 409 `database_duplicate`、`database_foreign_key`，记录缺失 404 `not_found`（三者 `Settled`；与 `AppErr::not_found()` 相同）。
@@ -1256,9 +1269,9 @@ pub struct CronSchedule { /* validated expression, UTC or CRON_TZ=<IANA name> */
 | `priority = "high" \| "normal" \| "low"` | 任何模式 | `normal` |
 | `queue = "name"` | 只接受 normal（`QueueNotNormal`）；名字为 1..=64 字节的 ASCII 字母、数字、`-`、`_` 或 `.`；声明过的队列自动存在，并发取 `tasks.queues.default_concurrency`，`default` 队列除外（第 7.11 节） | `default` |
 | `retry = "at_least_once" \| "none"` | 设置 `TaskSpec::RETRY`，其他策略在提交点写 `.retry(RetryPolicy::..)`；`at_least_once` 要求错误类型实现 `CallFailure`（第 7.4 节） | `none` |
-| `exclusive = "account:{account_id}"` | 互斥键模板：非空可见 ASCII、不含空白，`{field}` 取 Task 自己的字段，`{{`、`}}` 是字面括号；模板写错时编译失败并给出改法，引用不存在的字段由 rustc 报错；提交处 `.exclusive(..)` 与 `.exclusive_or_skip(..)` 覆盖这个键，需要持久存储，语义见第 7.11 节 | 无 |
+| `exclusive = "account:{account_id}"` | 互斥键模板：非空可见 ASCII、不含空白，`{field}` 取 Task 自己的字段，`{{`、`}}` 是字面括号；模板写错时编译失败并给出改法，引用不存在的字段由 rustc 报错；提交处 `.exclusive(..)`、`.exclusive_or_skip(..)` 与 `.exclusive_queued(..)` 覆盖这个键，需要持久存储，语义见第 7.11 节 | 无 |
 | `exclusive_mode = "queue" \| "skip"` | 声明的互斥键被占用时后到的怎么处置，设置 `TaskSpec::EXCLUSIVE_MODE`；`skip` 让后到的在轮到执行时以 `Cancelled` 结束；必须与 `exclusive` 一起写，提交处 `.exclusive(..)` 换键时沿用它 | `queue`（`ExclusiveMode::Queue`） |
-| `unique = "order:{order_id}"` | 唯一键模板，写法与 `exclusive` 相同，生成 `TaskSpec::unique_key`；提交处 `.unique(..)` 与 `.unique_until_started(..)` 覆盖这个键，需要持久存储，语义见第 7.11 节 | 无 |
+| `unique = "order:{order_id}"` | 唯一键模板，写法与 `exclusive` 相同，生成 `TaskSpec::unique_key`；提交处 `.unique(..)`、`.unique_until_started(..)` 与 `.unique_until_finished(..)` 覆盖这个键，需要持久存储，语义见第 7.11 节 | 无 |
 | `unique_until = "started" \| "finished"` | 声明的唯一键挡到哪个阶段，设置 `TaskSpec::UNIQUE_POLICY`；必须与 `unique` 一起写，提交处 `.unique(..)` 换键时沿用它 | `finished`（`UniquePolicy::UntilFinished`） |
 | `rate = "60/1m"` | 只接受 normal；`条数/窗口`，条数至少 1，窗口 1ms..=24h 的整毫秒，只写单位时按 1 个单位（`"10/s"`）；写错时编译失败并给出改法；设置 `TaskSpec::RATE`，需要持久存储，语义见第 7.11 节 | 不限速 |
 | `global_concurrency = 2` | 只接受 normal；1..=1024（`MAX_GLOBAL_CONCURRENCY`），设置 `TaskSpec::GLOBAL_CONCURRENCY`，需要持久存储，语义见第 7.11 节 | 只受本进程并发约束 |
@@ -1279,7 +1292,7 @@ Task trigger family 恰好包含 Now、At、After 和 Cron，但 public 类型�
 |---|---|
 | `.at(SystemTime)`、`.after(Duration)` | 延迟触发，缺省立即（Now） |
 | `.key(impl Into<String>)` | 幂等键，合法性在 `.await` 时判定（第 7.4 节） |
-| `.unique(key)`、`.unique_until_started(key)` | 唯一键：同名 Task 同键的记录在声明的阶段内（后者固定到开始执行前）不入队，`.await` 返回那一条的 handle（第 7.11 节） |
+| `.unique(key)`、`.unique_until_started(key)`、`.unique_until_finished(key)` | 唯一键：同名 Task 同键的记录在声明的阶段内（后两者分别固定到开始执行前与结束前）不入队，`.await` 返回那一条的 handle（第 7.11 节） |
 | `.retry(RetryPolicy)` | 覆盖声明的重试策略，`RetryPolicy::none()` 关闭 |
 | `.timeout(Duration)`、`.deadline(SystemTime)` | 相对执行时限或绝对 deadline，二选一；相对时限与单 attempt 期限的上限都是 24h |
 | `.priority(TaskPriority)` | 覆盖声明的优先级，不进入幂等指纹 |
@@ -2052,11 +2065,11 @@ dispatch 参数与 Resident 消息解不开是例外：handler 没有运行，�
 
 运行期队列控制：`ctx.tasks()?` 返回的 `TaskService::pause_queue(name)`、`pause_queue_for(name, duration)`、`resume_queue(name)` 与 `set_queue_concurrency(name, Some(n) | None)` 写共享控制行，共用 Task 存储的每个进程按 `tasks.storage.poll_interval` 读回并应用，写入方立即生效。暂停的队列不再领取、不再开始执行，在执行的照常完成；带期限的暂停按存储时钟到期；并发覆盖是每个进程各自的上限，范围 1..=`tasks.concurrency`。`queue_states()` 返回每个队列的 `QueueState`。名字不属于任何声明或配置的队列时返回 `QueueControlError::UnknownQueue`，取值越界时返回 `InvalidConcurrency` 或 `InvalidDuration`，HTTP 均为 400 `task_invalid_queue_control`。显式内存模式的控制只在本进程生效。
 
-按键互斥：`ctx.submit(t).exclusive(key)` 或 `.exclusive_or_skip(key)`，或在声明处写 `#[task(exclusive = "account:{account_id}")]` 生成 `TaskSpec::exclusive_key`（模板只引用 Task 自己的字段，`{{`、`}}` 是字面括号），再写 `exclusive_mode = "skip"` 设置 `TaskSpec::EXCLUSIVE_MODE`；提交处 `.exclusive(key)` 只换键、处置沿用声明，`.exclusive_or_skip(key)` 换键并改为 `Skip`。同一 namespace 内同键的 Task 同一时刻至多一条持有租约在执行；`exclusive` 的后来者（`ExclusiveMode::Queue`）等前一条结束，`exclusive_or_skip` 的后来者（`Skip`）在轮到执行时以 `TaskStatus::Cancelled` 结束，handler 不运行。持有者崩溃后占用随租约到期让出。
+按键互斥：`ctx.submit(t).exclusive(key)`、`.exclusive_or_skip(key)` 或 `.exclusive_queued(key)`，或在声明处写 `#[task(exclusive = "account:{account_id}")]` 生成 `TaskSpec::exclusive_key`（模板只引用 Task 自己的字段，`{{`、`}}` 是字面括号），再写 `exclusive_mode = "skip"` 设置 `TaskSpec::EXCLUSIVE_MODE`；提交处 `.exclusive(key)` 只换键、处置沿用声明，`.exclusive_or_skip(key)` 换键并改为 `Skip`，`.exclusive_queued(key)` 换键并改为 `Queue`。同一 namespace 内同键的 Task 同一时刻至多一条持有租约在执行；`exclusive` 的后来者（`ExclusiveMode::Queue`）等前一条结束，`exclusive_or_skip` 的后来者（`Skip`）在轮到执行时以 `TaskStatus::Cancelled` 结束，handler 不运行。持有者崩溃后占用随租约到期让出。
 
 互斥键是 1..=128 字节（`MAX_EXCLUSIVE_KEY_BYTES`）的可见 ASCII，不合规返回 `TaskOptionsError::InvalidExclusiveKey`（400 `task_invalid_exclusive_key`）；显式内存模式看不到其他进程在执行什么：声明了 `exclusive` 的 Task 在注册与 `config check` 预检时返回 `TaskRegistrationError::ExclusiveRequiresDurable`，提交处的 `.exclusive(..)` 返回 `TaskOptionsError::ExclusiveNeedsStorage`（500 `task_internal`）。Cron occurrence 不带互斥键，键不进入幂等指纹。
 
-唯一任务：在声明处写 `#[task(unique = "order:{order_id}")]` 生成 `TaskSpec::unique_key`，策略取 `unique_until`（`TaskSpec::UNIQUE_POLICY`，缺省 `UniquePolicy::UntilFinished`）；提交处 `ctx.submit(t).unique(key)` 只换键、策略沿用声明，`.unique_until_started(key)` 换键并改为 `UntilStarted`。提交记录里的键与策略是 `Unique`（`key()`、`policy()`），与互斥键的 `Exclusive` 同形。同一 namespace 内同名 Task 同键已有记录处在挡住新提交的阶段时，这次提交不写入，`.await` 返回那一条的 `TaskHandle`；`UntilFinished` 挡到它进入终态，`UntilStarted` 只挡 `Scheduled` 与 `Queued`（含等待重试），它开始执行后可以再入队一条。判定看那一条此刻的状态，结算、取消与清理不需要另外解锁；并发的同键提交在存储里收敛到同一条，SQL 与唯一键行在同一个事务里写入，Redis/Valkey 在同一个接纳脚本里判定。
+唯一任务：在声明处写 `#[task(unique = "order:{order_id}")]` 生成 `TaskSpec::unique_key`，策略取 `unique_until`（`TaskSpec::UNIQUE_POLICY`，缺省 `UniquePolicy::UntilFinished`）；提交处 `ctx.submit(t).unique(key)` 只换键、策略沿用声明，`.unique_until_started(key)` 换键并改为 `UntilStarted`，`.unique_until_finished(key)` 换键并改为 `UntilFinished`。提交记录里的键与策略是 `Unique`（`key()`、`policy()`），与互斥键的 `Exclusive` 同形。同一 namespace 内同名 Task 同键已有记录处在挡住新提交的阶段时，这次提交不写入，`.await` 返回那一条的 `TaskHandle`；`UntilFinished` 挡到它进入终态，`UntilStarted` 只挡 `Scheduled` 与 `Queued`（含等待重试），它开始执行后可以再入队一条。判定看那一条此刻的状态，结算、取消与清理不需要另外解锁；并发的同键提交在存储里收敛到同一条，SQL 与唯一键行在同一个事务里写入，Redis/Valkey 在同一个接纳脚本里判定。
 
 唯一键与幂等键 `.key(..)` 互不影响：幂等键认同一请求的重发，同键在保留期内一直返回第一次的记录；唯一键认同一件事，那一条结束后同键再提交会入队新的一条。键是 1..=256 字节（`MAX_UNIQUE_KEY_BYTES`），存储只保存它与 Task 名字派生的摘要，不合规返回 `TaskOptionsError::InvalidUniqueKey`（400 `task_invalid_unique_key`）；显式内存模式下声明了 `unique` 的 Task 在注册与 `config check` 预检时返回 `TaskRegistrationError::UniqueRequiresDurable`，提交处的 `.unique(..)` 返回 `UniqueNeedsStorage`，同时写 `.cancellation(..)` 返回 `UniqueLinkedCancellation`（都是 500 `task_internal`），因为重复提交拿回的那一条不能被这个令牌取消。`.then` 的后继、失败钩子与 Cron occurrence 不带唯一键，键不进入幂等指纹。
 

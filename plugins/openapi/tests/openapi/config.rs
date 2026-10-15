@@ -94,3 +94,38 @@ async fn the_config_check_and_startup_reject_the_same_path() {
     assert!(error.is_configuration(), "{error}");
     assert!(error.to_string().contains("/healthz"), "{error}");
 }
+
+/// 参考页与文档同一路径是跨字段的错误，预检与启动同样拒绝。
+#[tokio::test]
+async fn the_config_check_and_startup_reject_a_reference_page_on_the_document_path() {
+    let path = "/api/openapi.json";
+    let config = ConfigLoader::testing()
+        .with_override("openapi.path", path)
+        .and_then(|loader| loader.with_override("openapi.docs_path", path))
+        .and_then(|loader| loader.load());
+    let checked = match config {
+        Ok(config) => OpenApiPlugin::check_type_config(&ProcessLocalProbe::new(config, Vec::new()))
+            .expect_err("the config check rejects it")
+            .to_string(),
+        Err(error) => error.to_string(),
+    };
+    assert!(
+        checked.contains("docs_path must differ from path"),
+        "{checked}"
+    );
+    let error = PluginHarness::new()
+        .config_override("openapi.path", path)
+        .config_override("openapi.docs_path", path)
+        .plugin(OpenApiPlugin::new())
+        .boot()
+        .await
+        .err()
+        .expect("startup fails closed");
+    assert!(error.is_configuration(), "{error}");
+    assert!(
+        error
+            .to_string()
+            .contains("docs_path must differ from path"),
+        "{error}"
+    );
+}

@@ -1,0 +1,52 @@
+//! 进程级读缓冲字节预算：`ObjectReader` 读进内存、尚未被调用方取走的段（当前段与预取段）都占它的额度，
+//! 与 HttpClient 的回包字节预算同一写法，并发下载再多，驻留内存也有上限。
+
+use super::ObjectStoreError;
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
+
+/// 与 HttpClient 的 `max_in_flight_response_bytes` 缺省相同。
+pub(super) const DEFAULT_READ_BUFFER_BYTES: u64 = 256 * 1024 * 1024;
+
+#[derive(Clone, Debug)]
+pub(super) struct ReadBudget {
+    permits: Arc<Semaphore>,
+    bytes: u32,
+}
+
+impl ReadBudget {
+    /// `bytes` 截到 1..=u32::MAX，`acquire_many` 一次只收 u32 个名额。
+    pub(super) fn new(bytes: u64) -> Self {
+        let bytes = u32::try_from(bytes).unwrap_or(u32::MAX).max(1);
+        Self {
+            permits: Arc::new(Semaphore::new(bytes as usize)),
+            bytes,
+        }
+    }
+
+    /// 超过整个预算的段按整个预算计，空闲时总能读出一段。
+    fn cost(&self, len: u64) -> u32 {
+        u32::try_from(len).unwrap_or(u32::MAX).min(self.bytes)
+    }
+
+    pub(super) fn try_reserve(&self, len: u64) -> Option<OwnedSemaphorePermit> {
+        self.permits
+            .clone()
+            .try_acquire_many_owned(self.cost(len))
+            .ok()
+    }
+
+    /// 响应头已发出后的段等额度，`timeout` 内等不到返回 `Busy`。
+    pub(super) async fn reserve(
+        &self,
+        len: u64,
+        timeout: Duration,
+    ) -> Result<OwnedSemaphorePermit, ObjectStoreError> {
+        let acquire = self.permits.clone().acquire_many_owned(self.cost(len));
+        match tokio::time::timeout(timeout, acquire).await {
+            Ok(Ok(permit)) => Ok(permit),
+            Ok(Err(_)) | Err(_) => Err(ObjectStoreError::Busy),
+        }
+    }
+}

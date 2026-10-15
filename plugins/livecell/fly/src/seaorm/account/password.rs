@@ -68,6 +68,7 @@ impl Passwords {
             .ok()
     }
 
+    /// 名额满时直接返回 `Unavailable` 不排队，与 auth 的 `PasswordVerifier` 一致：撞库洪峰不会让请求堆在信号量上占住 HTTP 名额。
     async fn blocking<T: Send + 'static>(
         &self,
         work: impl FnOnce() -> T + Send + 'static,
@@ -75,8 +76,7 @@ impl Passwords {
         let permit = self
             .permits
             .clone()
-            .acquire_owned()
-            .await
+            .try_acquire_owned()
             .map_err(|_| AccountError::Unavailable)?;
         tokio::task::spawn_blocking(move || {
             let _permit = permit;
@@ -117,5 +117,38 @@ fn verify_blocking(password: &str, hash: &str) -> Result<bool, AccountError> {
         Ok(()) => Ok(true),
         Err(argon2::password_hash::Error::PasswordInvalid) => Ok(false),
         Err(_) => Err(AccountError::Unavailable),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Passwords, MAX_CONCURRENT_HASHES};
+    use crate::account::AccountError;
+    use argon2::Params;
+
+    /// 名额占满时哈希与校验立即返回 `Unavailable`，名额归还后照常运算。
+    #[tokio::test]
+    async fn a_full_hashing_quota_is_refused_at_once_and_recovers() {
+        let params = Params::new(8, 1, 1, None).unwrap();
+        let passwords = Passwords::new(params).unwrap();
+        let held = passwords
+            .permits
+            .clone()
+            .try_acquire_many_owned(MAX_CONCURRENT_HASHES as u32)
+            .unwrap();
+        let refused = passwords.hash("correct horse battery").await;
+        assert!(
+            matches!(refused, Err(AccountError::Unavailable)),
+            "{refused:?}"
+        );
+        let refused = passwords.verify("correct horse battery", None).await;
+        assert!(
+            matches!(refused, Err(AccountError::Unavailable)),
+            "{refused:?}"
+        );
+        drop(held);
+        let hash = passwords.hash("correct horse battery").await.unwrap();
+        let verified = passwords.verify("correct horse battery", Some(hash)).await;
+        assert!(matches!(verified, Ok(true)), "{verified:?}");
     }
 }

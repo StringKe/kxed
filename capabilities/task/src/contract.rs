@@ -76,13 +76,13 @@ pub trait TaskSpec: Serialize + DeserializeOwned + Send + Sync + 'static {
     }
 
     /// 这个实例的唯一键：同名 Task 同键的记录还没结束时再次提交不入队，`.await` 返回那一条的 handle。
-    /// `#[task(unique = "order:{order_id}")]` 生成它，提交处的 `.unique(..)` 与 `.unique_until_started(..)` 覆盖它；需要持久 Task 存储。
+    /// `#[task(unique = "order:{order_id}")]` 生成它，提交处的 `.unique(..)`、`.unique_until_started(..)` 与 `.unique_until_finished(..)` 覆盖它；需要持久 Task 存储。
     fn unique_key(&self) -> Option<String> {
         None
     }
 
     /// 这个实例的互斥键：同键的 Task 同一时刻至多执行一条，后到的按 `EXCLUSIVE_MODE` 处置。`#[task(exclusive = "account:{account_id}")]` 生成它，
-    /// 提交处的 `.exclusive(..)` 与 `.exclusive_or_skip(..)` 覆盖它；只对经 `submit` 的提交生效，需要持久 Task 存储。
+    /// 提交处的 `.exclusive(..)`、`.exclusive_or_skip(..)` 与 `.exclusive_queued(..)` 覆盖它；只对经 `submit` 的提交生效，需要持久 Task 存储。
     fn exclusive_key(&self) -> Option<String> {
         None
     }

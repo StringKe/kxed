@@ -234,21 +234,20 @@ pub(super) async fn unknown_source(db: &DatabaseConnection) {
     );
 }
 
-/// 并发猜同一账户：放行的次数恰好是上限，其余全部限流。
+/// 并发猜同一账户：放行的次数恰好是上限，其余全部限流；放行后撞上哈希并发名额已满的返回 `Unavailable`，额度照样已占。
 pub(super) async fn concurrent_guesses(db: &DatabaseConnection) {
     let accounts = fixture(db).await.accounts;
     let attempts = (0..MAX_PAIR_FAILURES * 3).map(|_| accounts.login("bob", WRONG, source(7)));
     let outcomes = join_all(attempts).await;
-    let refused = outcomes
-        .iter()
-        .filter(|outcome| matches!(outcome, Err(AccountError::InvalidCredentials)))
-        .count();
-    let limited = outcomes
-        .iter()
-        .filter(|outcome| matches!(outcome, Err(AccountError::RateLimited)))
-        .count();
+    let count = |expected: AccountError| {
+        let matching = outcomes
+            .iter()
+            .filter(|outcome| outcome.as_ref().err() == Some(&expected));
+        matching.count()
+    };
+    let admitted = count(AccountError::InvalidCredentials) + count(AccountError::Unavailable);
     assert_eq!(
-        (refused, limited),
+        (admitted, count(AccountError::RateLimited)),
         (MAX_PAIR_FAILURES as usize, MAX_PAIR_FAILURES as usize * 2)
     );
 }

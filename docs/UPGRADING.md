@@ -6539,8 +6539,8 @@ match ctx.accounts()?.login(&form.username, password).await? {
 
 | 改动 | 迁移 |
 |---|---|
-| 声明了 `unique_until = "started"` 的 Task，提交处 `.unique(key)` 由挡到结束改为挡到开始执行 | 这个提交点确实要挡到结束时，把它拆成不写 `unique_until` 的另一个 Task |
-| 声明了 `exclusive_mode = "skip"` 的 Task，提交处 `.exclusive(key)` 由排队改为 `Cancelled` | 这个提交点确实要排队时，把它拆成不写 `exclusive_mode` 的另一个 Task |
+| 声明了 `unique_until = "started"` 的 Task，提交处 `.unique(key)` 由挡到结束改为挡到开始执行 | 这个提交点确实要挡到结束时改写 `.unique_until_finished(key)` |
+| 声明了 `exclusive_mode = "skip"` 的 Task，提交处 `.exclusive(key)` 由排队改为 `Cancelled` | 这个提交点确实要排队时改写 `.exclusive_queued(key)` |
 | `Submission<T>::unique` 与 `kxed_task::testing::Submitted::unique` 由 `Option<(String, UniquePolicy)>` 改为 `Option<Unique>` | 键取 `.key()`、阶段取 `.policy()`；整体比较写 `Some(Unique::new(key, policy)?)`，`Unique` 从 `kxed::task` 引入 |
 
 ```bash

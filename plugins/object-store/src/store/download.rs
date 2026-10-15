@@ -27,7 +27,7 @@ const INLINE_TYPES: &[&str] = &[
 impl ObjectStores {
     /// 把对象作为附件下发，`request` 是请求头：单段 `Range` 得到 206，起点越界得到 416，其余整段 200。
     /// 响应固定 `application/octet-stream`、`nosniff` 与 `Content-Disposition: attachment`，上传的 HTML 或 SVG 不会在应用的源下渲染。
-    /// 对象不存在时返回 `is_not_found` 的错误，转成 `AppErr` 是 404；响应头发出后某段失败，连接中断，客户端得到长度不足的内容。
+    /// 对象不存在是 404，首段拿不到读缓冲额度是 `Busy`（503）；响应头发出后某段失败时连接中断，客户端得到长度不足的内容。
     pub async fn download(
         &self,
         path: &Path,
@@ -36,7 +36,7 @@ impl ObjectStores {
     ) -> Result<Response, ObjectStoreError> {
         let reader = self.reader(path).await?;
         let content_type = HeaderValue::from_static("application/octet-stream");
-        Ok(respond(reader, request, content_type, attachment(filename)))
+        respond(reader, request, content_type, attachment(filename))
     }
 
     /// 在页面里直接显示：`content_type` 是图片、PDF、音视频这类白名单类型时按它下发并带 `Content-Disposition: inline`，
@@ -55,7 +55,7 @@ impl ObjectStores {
                 HeaderValue::from_static("attachment"),
             ),
         };
-        Ok(respond(reader, request, content_type, disposition))
+        respond(reader, request, content_type, disposition)
     }
 }
 
@@ -75,7 +75,7 @@ fn respond(
     request: &HeaderMap,
     content_type: HeaderValue,
     disposition: HeaderValue,
-) -> Response {
+) -> Result<Response, ObjectStoreError> {
     let size = reader.meta().size;
     let e_tag = reader
         .meta()
@@ -84,11 +84,11 @@ fn respond(
         .and_then(|tag| HeaderValue::from_str(&quoted(tag)).ok());
     let e_tag_text = e_tag.as_ref().and_then(|tag| tag.to_str().ok());
     let mut response = match requested(request, size, e_tag_text) {
-        Requested::Whole => streamed(reader, StatusCode::OK, size),
+        Requested::Whole => streamed(reader, StatusCode::OK, size)?,
         Requested::Part(range) => {
             let span = format!("{}-{}/{size}", range.start, range.end - 1);
             let length = range.end - range.start;
-            let mut response = streamed(reader.within(range), StatusCode::PARTIAL_CONTENT, length);
+            let mut response = streamed(reader.within(range), StatusCode::PARTIAL_CONTENT, length)?;
             response
                 .headers_mut()
                 .insert(header::CONTENT_RANGE, content_range(span));
@@ -117,10 +117,15 @@ fn respond(
         headers.insert(header::CONTENT_TYPE, content_type);
         headers.insert(header::CONTENT_DISPOSITION, disposition);
     }
-    response
+    Ok(response)
 }
 
-fn streamed(reader: ObjectReader, status: StatusCode, length: u64) -> Response {
+fn streamed(
+    mut reader: ObjectReader,
+    status: StatusCode,
+    length: u64,
+) -> Result<Response, ObjectStoreError> {
+    reader.reserve_first()?;
     let chunks = futures_util::stream::try_unfold(reader, |mut reader| async move {
         Ok::<_, ObjectStoreError>(reader.next_chunk().await?.map(|chunk| (chunk, reader)))
     });
@@ -129,7 +134,7 @@ fn streamed(reader: ObjectReader, status: StatusCode, length: u64) -> Response {
     response
         .headers_mut()
         .insert(header::CONTENT_LENGTH, HeaderValue::from(length));
-    response
+    Ok(response)
 }
 
 fn content_range(span: String) -> HeaderValue {

@@ -9,16 +9,19 @@ pub enum ObjectStoreError {
     /// 句柄由 `ObjectStores::new` 构造且没有 `with_signer`，属于接线错误。
     #[error("this object store cannot sign URLs")]
     Unsigned,
+    /// 进程的读缓冲额度（`ObjectStores::with_read_buffer_bytes`）已被同时进行的下载占满，稍后重试。
+    #[error("object store read buffer is full")]
+    Busy,
     #[error(transparent)]
     Store(object_store::Error),
 }
 
 impl ObjectStoreError {
-    /// 超时与 `Generic`（5xx 与连接失败重试后都归到这里）是存储暂时不可用，其余是这次请求的终局结论。
+    /// 超时、读缓冲额度占满与 `Generic`（5xx 与连接失败重试后都归到这里）是暂时不可用，其余是这次请求的终局结论。
     pub fn is_unavailable(&self) -> bool {
         matches!(
             self,
-            Self::TimedOut | Self::Store(object_store::Error::Generic { .. })
+            Self::TimedOut | Self::Busy | Self::Store(object_store::Error::Generic { .. })
         )
     }
 
@@ -29,7 +32,9 @@ impl ObjectStoreError {
 
 impl CallFailure for ObjectStoreError {
     fn code(&self) -> &'static str {
-        if self.is_unavailable() {
+        if matches!(self, Self::Busy) {
+            "object_store_busy"
+        } else if self.is_unavailable() {
             "object_store_unavailable"
         } else if self.is_not_found() {
             "object_store_not_found"
@@ -51,7 +56,9 @@ impl CallFailure for ObjectStoreError {
 impl From<ObjectStoreError> for AppErr {
     #[track_caller]
     fn from(error: ObjectStoreError) -> Self {
-        let message = if error.is_unavailable() {
+        let message = if matches!(error, ObjectStoreError::Busy) {
+            "object store is busy"
+        } else if error.is_unavailable() {
             "object store is unavailable"
         } else if error.is_not_found() {
             "object not found"
@@ -112,6 +119,12 @@ mod tests {
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "object_store_error",
                 FailureClass::Settled,
+            ),
+            (
+                ObjectStoreError::Busy,
+                StatusCode::SERVICE_UNAVAILABLE,
+                "object_store_busy",
+                FailureClass::NotExecuted,
             ),
             (
                 ObjectStoreError::Unsigned,

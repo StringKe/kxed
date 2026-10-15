@@ -26,7 +26,7 @@ percent-encoding = { workspace = true, default-features = true }
 serde = { workspace = true, default-features = true, features = ["derive"] }
 serde_json = { workspace = true, default-features = true }
 thiserror = { workspace = true, default-features = true }
-tokio = { workspace = true, default-features = true, features = ["rt", "time"] }
+tokio = { workspace = true, default-features = true, features = ["rt", "sync", "time"] }
 tracing = { workspace = true, default-features = true }
 walkdir.workspace = true
 

@@ -1,6 +1,7 @@
 //! [`ObjectStores`]：进程共享的对象存储句柄。所有请求都经 [`ObjectStores::bounded`] 套上
 //! `timeout`，存储挂起时调用方得到 [`ObjectStoreError::TimedOut`]，不会无限等待。
 
+mod budget;
 mod download;
 mod error;
 mod local_list;
@@ -15,6 +16,7 @@ pub use transfer::{ObjectReader, ObjectWriter};
 use crate::LocalSettings;
 #[cfg(feature = "s3")]
 use crate::S3Settings;
+use budget::{ReadBudget, DEFAULT_READ_BUFFER_BYTES};
 use bytes::Bytes;
 use futures_util::TryStreamExt;
 #[cfg(feature = "s3")]
@@ -46,6 +48,7 @@ pub struct ObjectStores {
     sorted_listing: bool,
     /// 本机目录的绝对根目录：`list` 自己按 key 字典序遍历它，`LocalFileSystem` 的列举无序。
     local_root: Option<PathBuf>,
+    read_budget: ReadBudget,
 }
 
 /// [`ObjectStores::list`] 的一页，与 Task 死信分页同形：`objects` 按 key 字典序，
@@ -77,6 +80,7 @@ impl ObjectStores {
             process_local: false,
             sorted_listing: false,
             local_root: None,
+            read_budget: ReadBudget::new(DEFAULT_READ_BUFFER_BYTES),
         }
     }
 
@@ -152,6 +156,7 @@ impl ObjectStores {
             process_local: false,
             sorted_listing: true,
             local_root: None,
+            read_budget: ReadBudget::new(DEFAULT_READ_BUFFER_BYTES),
         })
     }
 
@@ -164,6 +169,14 @@ impl ObjectStores {
     #[must_use]
     pub fn with_timeout(mut self, timeout: Duration) -> Self {
         self.timeout = timeout;
+        self
+    }
+
+    /// 本句柄及其克隆读进内存的段合计至多 `bytes` 字节，缺省 256 MiB，上限 4 GiB；额度不够时不预取下一段，
+    /// `download` 与 `inline` 连首段都拿不到时返回 [`ObjectStoreError::Busy`]。
+    #[must_use]
+    pub fn with_read_buffer_bytes(mut self, bytes: u64) -> Self {
+        self.read_budget = ReadBudget::new(bytes);
         self
     }
 
@@ -277,7 +290,7 @@ impl ObjectStores {
         self.bounded(self.store.rename(from, to)).await
     }
 
-    /// 分段读取：每段是一次带 `If-Match` 的 range 请求，单独受 `timeout` 约束，内存以段为上限。
+    /// 分段读取：每段是一次带 `If-Match` 的 range 请求，单独受 `timeout` 约束；读进内存的段占 [`Self::with_read_buffer_bytes`] 的额度。
     pub async fn reader(&self, path: &Path) -> Result<ObjectReader, ObjectStoreError> {
         let meta = self.head(path).await?;
         Ok(ObjectReader::new(self.clone(), meta))

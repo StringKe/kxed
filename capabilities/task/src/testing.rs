@@ -25,7 +25,7 @@ pub struct Submitted {
     pub deadline: Option<SystemTime>,
     /// `.exclusive(..)` 或声明的互斥键。
     pub exclusive: Option<Exclusive>,
-    /// `.unique(..)`、`.unique_until_started(..)` 或声明的唯一键与阶段。
+    /// `.unique(..)`、`.unique_until_started(..)`、`.unique_until_finished(..)` 或声明的唯一键与阶段。
     pub unique: Option<Unique>,
 }
 

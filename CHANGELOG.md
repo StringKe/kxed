@@ -293,10 +293,12 @@
 
 ### 新增
 
+- Task 提交处新增 `.unique_until_finished(key)` 与 `.exclusive_queued(key)`，与 `.unique_until_started(key)`、`.exclusive_or_skip(key)` 对称：声明了 `unique_until = "started"` 或 `exclusive_mode = "skip"` 的 Task 在个别提交点要挡到结束或排队时不必再拆出第二个 Task。见 [去重与并发限制](docs/guide/04-tasks.md#去重与并发限制)。
 - `with_accounts()` 的账户有了运维恢复入口：`auth user show/list/password/disable/enable` 与 `auth totp reset`，与 `fly user`、`fly totp` 同形，重置密码、停用与清除第二因素是破坏性命令并换安全戳；`SeaOrmAccounts` 新增 `find_by_username`、`list` 与 `reset_totp`。测试用 `TestApp::create_account(username, password)` 造带安全戳的账户交给 `acting_as`。命令读密码与密钥的提示移到 `kxed::command::prompt_password` 与 `prompt_secret`，应用自建账户表的命令可以直接用。见 [运维命令](docs/guide/09-commands.md#内建命令) 与 [testing README](crates/kxed/src/testing/README.md#以用户身份发请求)。
 - `with_accounts()` 的账户可以删除与由运维新建：`SeaOrmAccounts::delete(subject)` 在一个事务里删账户行与恢复码，再撤销这个账户的全部认证记录，用户名随即可以重新注册；命令 `auth user delete`（破坏性）与 `auth user create`（关了注册入口的应用用它建第一个账户，用户名占用在提示密码之前报出）。JSON API 教程补上 `POST /logout`、`DELETE /me`、`DELETE /me/two-factor` 与重新生成恢复码的路由。见 [运维命令](docs/guide/09-commands.md#内建命令) 与 [JSON API 的用户账户与登录](docs/guide/19-api.md#用户账户与登录)。
 - kxed-plugin-auth 新增 SeaORM 账户表：`AuthPlugin::new().with_accounts()` 在 `SeaOrmPlugin` 的库上建认证记录表、`kxed_users` 与 `kxed_user_recovery_codes`，发布 `SeaOrmAccounts` 并用它作缺省 guard 的账户 validator。`register`、`login`（返回 `AccountLogin::Authenticated` 或 `TwoFactor`）、`change_password` 与 `set_disabled`，改密与停用换安全戳；它同时实现 `SecondFactorAccounts` 与 `TotpAccounts`，TOTP 密钥用 `app.key` 加密并绑定账户 id。不用 Fly 的 JSON 应用不必再自写用户表与第二因素持久化。见 [SeaORM 账户表](plugins/auth/README.md#seaorm-账户表) 与 [JSON API 的用户账户与登录](docs/guide/19-api.md#用户账户与登录)。
 - SPEC 1.1 能力边界补上 Host 白名单、依赖自检命令、慢请求与请求调试面板、软删除定期清理、按名字批量取消 Task、积压阈值命令、Accept 协商、动态 ETag、HTTPS 跳转、服务端订阅 topic、加密列、读写分离、Task 的 snooze、批量提交与业务检查点、逐次退避与 Cron 便捷构造、缓存过期后先返回旧值、会话锁、附件模型、Livecell 直传、Fly 的全局搜索、通知中心、账户管理页与回收站、交互式控制台的「不做」结论与替代写法；`docs/AUDIT.md` 新增 [定期清理软删除行](docs/AUDIT.md#定期清理软删除行)。
+- SPEC 1.1 能力边界再补逐请求访问日志、提前校验（Precognition）、HTTP/3、API 弃用响应头、MCP server、迁移基线（`schema:dump`）、sqlx `query!`、客户端事件转发（whisper）、命令单实例互斥（`Isolatable`）、SQLite 存储在线备份、`MockDatabase`、Task 优先级防饿死与会话来源 IP 和 UA 的「不做」结论与替代写法，见 [能力边界](docs/SPEC.md#11-能力边界)。
 
 - kxed-plugin-auth 新增 `PasswordVerifier::verify_and_upgrade`：登录时密码正确而存储哈希的 m、t、p 与 `auth.password.hash_*` 不同，返回 `PasswordCheck::Rehashed(new_hash)` 供应用以旧哈希为条件写回。见 [登录时升级哈希](plugins/auth/README.md#登录时升级哈希)。
 - kxed-plugin-auth 新增密码确认：`ctx.recent_auth()?.confirm(&identity, password, stored)` 重新校验密码，按账户计 `PASSWORD_CONFIRMATION_QUOTA`，签发绑定当前登录（JWT 绑定 `jti`，没有时绑定到期时刻）的确认 token；路由 layer `require_recent_auth(max_age)` 要求请求头 `x-password-confirmation`（缺失时读 session 的 `RECENT_AUTH_SESSION_KEY`）带着 `max_age` 内的确认，否则 403 `reauthentication_required`。见 [确认密码](plugins/auth/README.md#确认密码)。
@@ -574,6 +576,8 @@
 
 ### 变更
 
+- Fly 的 `SeaOrmAccountService` 密码哈希名额（4 个）满时直接返回 `AccountError::Unavailable`（HTTP 503 带 `Retry-After`），不再在信号量上排队，与 auth 的 `PasswordVerifier` 一致。见 [参考实现 SeaOrmAccountService](docs/FLY.md#参考实现-seaormaccountservice)。
+- `ObjectStores` 的分段读取有了进程级读缓冲额度，缺省 256 MiB，`with_read_buffer_bytes` 调整：当前段与预取段都占额度，额度不够时不预取，`download` 与 `inline` 的首段拿不到额度时在发响应头之前返回 503 `object_store_busy`（新增 `ObjectStoreError::Busy`）。见 [分段读写](plugins/object-store/README.md#分段读写)。
 - `kxed-plugin-object-store` 的 S3 客户端放进默认开启的 `s3` feature；关掉默认 feature 后没写 `object_store.local.*` 的 `ObjectStorePlugin::new()` 在 `config check` 预检与 build 里按配置错误失败。见 [对象存储 plugin](plugins/object-store/README.md)。
 - `ObjectReader` 在剩余不超过一段上限（默认 8 MiB）时一次读完，8 MiB 以内的对象只发 1 次 GET；更大的对象从 256 KiB 起逐段翻倍到上限，`download` 与 `inline` 的首字节不再等一整段 8 MiB 读完；`with_chunk_size` 改为设定上限。`next_chunk` 交出一段时预取下一段，单个下载至多驻留两段。本机目录的 `list` 按整串 key 的字典序遍历，读够一页即停，不再每页列完整个前缀；页内元数据在遍历时读出，不再逐个 `head`，一页超时后后台遍历随即停止。见 [对象存储 plugin 的分段读写](plugins/object-store/README.md#分段读写) 与 [列举](plugins/object-store/README.md#列举)。
 - Task 与 Resident payload 解码用的 `decode_framework_payload` 从 `kxed_core` 根路径移到 `#[doc(hidden)] kxed_core::__private`，应用代码不会照着 codec 把请求体解码包进这个 scope、让请求体自报 `TaskIdentity`。

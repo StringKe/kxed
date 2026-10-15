@@ -21,9 +21,9 @@ pub struct Submission<T> {
     pub key: Option<String>,
     /// `.deadline(..)` 的绝对截止时刻；`.timeout(..)` 是相对时限，不记在这里。
     pub deadline: Option<SystemTime>,
-    /// 互斥键与处置：`.exclusive(k)` 沿用声明的处置，`.exclusive_or_skip(k)` 是 `Skip`。
+    /// 互斥键与处置：`.exclusive(k)` 沿用声明的处置，`.exclusive_or_skip(k)` 是 `Skip`，`.exclusive_queued(k)` 是 `Queue`。
     pub exclusive: Option<Exclusive>,
-    /// 唯一键与阶段：`.unique(k)` 沿用声明的阶段，`.unique_until_started(k)` 是 `UntilStarted`。
+    /// 唯一键与阶段：`.unique(k)` 沿用声明的阶段，`.unique_until_started(k)` 与 `.unique_until_finished(k)` 是同名的阶段。
     pub unique: Option<Unique>,
 }
 

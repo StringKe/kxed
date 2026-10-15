@@ -117,6 +117,33 @@ async fn a_handler_with_app_ctx_path_and_json_body_serves_and_documents_its_requ
     app.shutdown().await.unwrap();
 }
 
+/// 嵌套组的前缀逐层拼进文档路径，路径参数保留在模板里，未加前缀的路径不出现。
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn nested_groups_prefix_api_paths_and_keep_their_path_parameters() {
+    let app = App::new()
+        .routes(|router| {
+            router.group("/v1", |v1| {
+                v1.group("/staff", |staff| {
+                    staff.api(routes!(rename));
+                });
+            });
+        })
+        .plugin(OpenApiPlugin::new());
+    let app = TestApp::start(app).await.unwrap();
+    app.put_json("/v1/staff/notes/9", &json!({"title": "moved"}))
+        .await
+        .assert_status(200)
+        .assert_json(json!({"id": 9, "title": "moved"}));
+    let document: Value = app.get("/openapi.json").await.assert_status(200).json();
+    let parameter = &document["paths"]["/v1/staff/notes/{id}"]["put"]["parameters"][0];
+    assert_eq!(parameter["name"], "id", "{document}");
+    assert_eq!(parameter["in"], "path");
+    for unprefixed in ["/notes/{id}", "/staff/notes/{id}", "/v1/notes/{id}"] {
+        assert!(document["paths"].get(unprefixed).is_none(), "{unprefixed}");
+    }
+    app.shutdown().await.unwrap();
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_group_layer_guards_api_routes_that_stay_in_the_document() {
     let app = App::new()

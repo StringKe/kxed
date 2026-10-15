@@ -1,6 +1,8 @@
-//! 互斥键经持久存储的端到端行为：同键的 Task 逐条执行，`Skip` 的后来者被取消而不运行，声明的键随记录落库。
+//! 互斥键经持久存储的端到端行为：同键的 Task 逐条执行，`Skip` 的后来者被取消而不运行，声明的键随记录落库；
+//! 提交处的显式方法把互斥处置与唯一阶段改回与声明相反的一档。
 
 use crate::storage::{Exclusive, ExclusiveMode, SqlTaskStore, SqlTaskStoreConfig, TaskStore};
+use crate::UniquePolicy;
 use crate::{NormalTask, TaskCtx, TaskMode, TaskOutcome, TaskService, TaskSettings, TaskSpec};
 use kxed_core::testing::{EVENT_LIMIT, UNTESTED_LEASE};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -53,6 +55,33 @@ impl TaskSpec for Declared {
 }
 
 impl NormalTask for Declared {
+    async fn run(self, _context: &TaskCtx) -> Result<(), String> {
+        Ok(())
+    }
+}
+
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct UntilStarted {
+    order: u32,
+}
+
+impl TaskSpec for UntilStarted {
+    type Output = ();
+    type Error = String;
+    const KEY: u64 = 44_493;
+    const NAME: &'static str = "test.unique.until_started";
+    const MODE: TaskMode = TaskMode::Normal;
+    const MAX_ENCODED_INPUT_BYTES: usize = 64;
+    const MAX_ENCODED_RESULT_BYTES: usize = 128;
+    const UNIQUE: bool = true;
+    const UNIQUE_POLICY: UniquePolicy = UniquePolicy::UntilStarted;
+
+    fn unique_key(&self) -> Option<String> {
+        Some(format!("order:{}", self.order))
+    }
+}
+
+impl NormalTask for UntilStarted {
     async fn run(self, _context: &TaskCtx) -> Result<(), String> {
         Ok(())
     }
@@ -114,7 +143,8 @@ async fn tasks_sharing_an_exclusive_key_run_one_at_a_time() {
     store.close().await.unwrap();
 }
 
-/// 声明的键与处置随记录落库；提交处 `.exclusive(k)` 只换键、沿用声明的 `Skip`，`.exclusive_or_skip(k)` 同样是 `Skip`。
+/// 声明的键与处置随记录落库；提交处 `.exclusive(k)` 只换键、沿用声明的 `Skip`，`.exclusive_or_skip(k)` 同样是 `Skip`，
+/// `.exclusive_queued(k)` 改回 `Queue`。
 #[tokio::test]
 async fn a_declared_exclusive_key_is_stored_and_the_submit_site_replaces_only_the_key() {
     let directory = tempfile::tempdir().unwrap();
@@ -128,6 +158,7 @@ async fn a_declared_exclusive_key_is_stored_and_the_submit_site_replaces_only_th
     let declared = task().await.unwrap();
     let rekeyed = task().exclusive("batch").await.unwrap();
     let skipped = task().exclusive_or_skip("nightly").await.unwrap();
+    let queued = task().exclusive_queued("hourly").await.unwrap();
     let stored = async |handle: crate::TaskHandle<Declared>| {
         let record = store.get(handle.id()).await.unwrap();
         record.unwrap().admission.exclusive
@@ -145,6 +176,31 @@ async fn a_declared_exclusive_key_is_stored_and_the_submit_site_replaces_only_th
         stored(skipped).await,
         exclusive("nightly", ExclusiveMode::Skip)
     );
+    assert_eq!(
+        stored(queued).await,
+        exclusive("hourly", ExclusiveMode::Queue)
+    );
+    service.shutdown().await.unwrap();
+    store.close().await.unwrap();
+}
+
+/// 声明 `unique_until = "started"` 的 Task：`.unique(k)` 沿用 `UntilStarted`，`.unique_until_finished(k)` 改回挡到结束。
+#[tokio::test]
+async fn the_submit_site_can_restore_the_unique_stage_the_declaration_changed() {
+    let directory = tempfile::tempdir().unwrap();
+    let (service, store) = open(&directory).await;
+    service.register_normal::<UntilStarted>().unwrap();
+    let task = |order| service.submit(UntilStarted { order }).after(UNTESTED_LEASE);
+    let declared = task(1).await.unwrap();
+    let rekeyed = task(1).unique("batch").await.unwrap();
+    let finished = task(1).unique_until_finished("nightly").await.unwrap();
+    let stored = async |handle: crate::TaskHandle<UntilStarted>| {
+        let record = store.get(handle.id()).await.unwrap();
+        record.unwrap().admission.unique.map(|unique| unique.policy)
+    };
+    assert_eq!(stored(declared).await, Some(UniquePolicy::UntilStarted));
+    assert_eq!(stored(rekeyed).await, Some(UniquePolicy::UntilStarted));
+    assert_eq!(stored(finished).await, Some(UniquePolicy::UntilFinished));
     service.shutdown().await.unwrap();
     store.close().await.unwrap();
 }
