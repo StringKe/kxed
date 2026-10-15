@@ -31,6 +31,7 @@ pub(super) async fn an_older_users_table_gains_the_disabled_column(db: &Database
     }
     let key = TotpKey::from_hex(TOTP_KEY).unwrap();
     let accounts = SeaOrmAccountService::new(db.clone(), key, "kxed-fly-test")
+        .await
         .unwrap()
         .password_params(PasswordParams::new(8, 1, 1, None).unwrap())
         .unwrap();
@@ -153,7 +154,9 @@ pub(super) async fn older_usernames_are_normalized(db: &DatabaseConnection) {
         a_writer_holding_the_table_fails_the_conversion(db, &**normalize).await;
     }
     let key = TotpKey::from_hex(TOTP_KEY).unwrap();
-    let accounts = SeaOrmAccountService::new(db.clone(), key, "kxed-fly-test").unwrap();
+    let accounts = SeaOrmAccountService::new(db.clone(), key, "kxed-fly-test")
+        .await
+        .unwrap();
     let erin = older_row(db, " \u{ff25}rin").await;
     if !mysql {
         let frank = older_row(db, "Frank").await;

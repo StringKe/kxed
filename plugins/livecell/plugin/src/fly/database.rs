@@ -165,7 +165,7 @@ impl Plugin for FlyDatabaseAccountPlugin {
 
     async fn start(&mut self, context: PluginRun) -> PluginResult {
         if self.builds_service {
-            seaorm::install_service(self.accounts(), &context)?;
+            seaorm::install_service(self.accounts(), &context).await?;
         }
         self.session.start(context.clone()).await?;
         self.auth.start(context.clone()).await?;

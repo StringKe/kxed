@@ -35,7 +35,7 @@ use kxed_livecell_sdui::{Viewer, WarnWindow};
 use password::Passwords;
 use sea_orm::{DatabaseConnection, DbErr, EntityTrait};
 use std::net::IpAddr;
-use std::sync::LazyLock;
+use std::sync::{LazyLock, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// 失败计数的窗口。窗口过后计数从头开始。
@@ -51,23 +51,28 @@ pub struct SeaOrmAccountService {
     /// 满额 warn 的触发次数由攻击者控制，按调用点每窗口只写一条，省略次数随下一条带出。
     account_saturated_warnings: WarnWindow,
     challenge_saturated_warnings: WarnWindow,
+    /// `delete_user_within` 比对用的账户表身份。调用方事务可能占着池里唯一的连接（内存 SQLite）或池已占满，所以不在比对时另取连接。
+    table: OnceLock<Option<String>>,
 }
 
 impl SeaOrmAccountService {
-    /// `issuer` 是验证器 App 里显示的服务名。表由 `migrate` 建出。
-    pub fn new(
+    /// `issuer` 是验证器 App 里显示的服务名。表由 `migrate` 建出。构造时查一次账户表所在库的身份，库不可达返回 `Unavailable`。
+    pub async fn new(
         db: DatabaseConnection,
         totp_key: TotpKey,
         issuer: impl Into<String>,
     ) -> Result<Self, AccountError> {
-        Ok(Self {
+        let service = Self {
             db,
             passwords: Passwords::new(PasswordParams::default())?,
             totp_key,
             issuer: issuer.into(),
             account_saturated_warnings: WarnWindow::default(),
             challenge_saturated_warnings: WarnWindow::default(),
-        })
+            table: OnceLock::new(),
+        };
+        service.table_identity().await?;
+        Ok(service)
     }
 
     /// 新哈希使用的 argon2 参数，默认 `Params::default()`。已有哈希按各自记录的参数校验，登录成功时升级到这组参数。

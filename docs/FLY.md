@@ -171,7 +171,7 @@ service 必须承担以下持久化与并发合同：
 接线分两步：
 
 1. 把 `SeaOrmAccountService::migrations()` 并进应用 `Migrator::migrations()` 的最前面，注册 `SeaOrmPlugin` 时用 `.migrate::<Migrator>(lock)` 登记：服务进程启动时执行，命令进程由 `migrate up` 执行（见 [SeaORM plugin 的业务表迁移](../plugins/seaorm/README.md#业务表迁移)）。已存在的表与索引保持不动；迁移锁让多个进程同时启动时只有一个建表，PostgreSQL 上并发执行 `CREATE TABLE IF NOT EXISTS` 同一张表会报唯一约束冲突。
-2. 注册 `FlyAccountPlugin::seaorm(base, home)`，按需设 `fly.accounts.totp_key`（加密 TOTP 密钥用的 32 字节密钥，64 个十六进制字符，全部进程与前后各次启动都用同一把；不写时从 `app.key` 派生并随 `app.previous_keys` 轮换，显式值的旧值写 `totp_previous_keys`）与 `fly.accounts.totp_issuer`（验证器 App 里显示的服务名，缺省 `kxed`）。入口在 start 时用这两项与 `SeaOrmPlugin` 的连接调 `SeaOrmAccountService::new(connection, totp_key, issuer)`；自己构造 service 时同样调它，`TotpKey::from_hex` 读入密钥，`with_previous` 加入只用于解密的旧 key。业务 service 每次操作用 `FlyAccounts::member_role(&viewer)` 重新读取成员角色。
+2. 注册 `FlyAccountPlugin::seaorm(base, home)`，按需设 `fly.accounts.totp_key`（加密 TOTP 密钥用的 32 字节密钥，64 个十六进制字符，全部进程与前后各次启动都用同一把；不写时从 `app.key` 派生并随 `app.previous_keys` 轮换，显式值的旧值写 `totp_previous_keys`）与 `fly.accounts.totp_issuer`（验证器 App 里显示的服务名，缺省 `kxed`）。入口在 start 时用这两项与 `SeaOrmPlugin` 的连接调 `SeaOrmAccountService::new(connection, totp_key, issuer).await`；自己构造 service 时同样调它，它查一次账户表所在库的身份供 `delete_user_within` 比对，库不可达返回 `Unavailable`；`TotpKey::from_hex` 读入密钥，`with_previous` 加入只用于解密的旧 key。业务 service 每次操作用 `FlyAccounts::member_role(&viewer)` 重新读取成员角色。
 
 | 表 | 内容 |
 | --- | --- |

@@ -101,6 +101,7 @@ mod tests {
                 let key = TotpKey::from_hex(TOTP_KEY).unwrap();
                 let params = PasswordParams::new(8, 1, 1, None).unwrap();
                 let accounts = SeaOrmAccountService::new(db, key, "kxed-fly-tenant")
+                    .await
                     .unwrap()
                     .password_params(params)
                     .unwrap();

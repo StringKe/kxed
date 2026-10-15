@@ -6743,10 +6743,11 @@ Fly 账户表在 auth `with_accounts()` 账户表已有的两处合同上补齐�
 |---|---|
 | `AccountError` 新增 `WrongDatabase`：`delete_user_within(&txn, user)` 先比对事务所在的库（PostgreSQL 比库名与 `fly_users` 的 OID，MySQL 比 `@@server_uuid` 与当前库，TiDB 比当前库与 `TIDB_TABLE_ID`，SQLite 比主库文件，两侧都是内存 SQLite 时不比对，只有一侧取到库身份时拒绝），开在账户表以外的库上返回它、什么都不删；`FlyAdmin` 与 `fly` 命令的映射是 500 `account_transaction_wrong_database`，`ResourceError` 归为 `Failed` | 事务用 `ctx.db()?.begin_write().await?` 开在账户表所在的库上；`AccountError` 是 `#[non_exhaustive]`，`match` 已带通配分支 |
 | 新增 `FlySecondFactors::delete_user_within(&txn, user) -> Result<(), AppErr>`，错误与 `FlyAdmin` 同一份映射 | handler 里写 `ctx.require_state::<FlySecondFactors>()?.delete_user_within(&txn, user).await?` |
+| `SeaOrmAccountService::new` 改为 `async`，构造时查一次账户表所在库的身份，库不可达返回 `Unavailable`：比对时不再从池里另取连接，事务占着内存 SQLite 唯一的连接或池已占满时不会等到取连接超时 | 构造处加 `.await` |
 | `FlyAdmin` 与 `fly` 命令的 code：`fly_username_taken` 改为 `username_taken`，`fly_password_rejected` 改为 `password_too_short`，与 auth 同码；`USERNAME_TAKEN_CODE` 的值随之改变。只有 Fly 有的失败保留 `fly_` 前缀，`fly_invalid_name`、`fly_role_differs` 与 `fly_tenant_name_differs` 不变 | 按 `USERNAME_TAKEN_CODE` 比较的代码不用改；按字面量匹配 `--json` 输出的脚本改用新 code |
 
 ```bash
-rg -n 'fly_username_taken|fly_password_rejected|delete_user_within' -g '*.rs' -g '*.sh'
+rg -n 'fly_username_taken|fly_password_rejected|delete_user_within|SeaOrmAccountService::new' -g '*.rs' -g '*.sh'
 ```
 
 改后：

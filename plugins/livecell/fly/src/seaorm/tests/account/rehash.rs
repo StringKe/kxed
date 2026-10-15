@@ -18,6 +18,7 @@ pub(super) async fn a_login_upgrades_a_hash_with_old_parameters(db: &DatabaseCon
         TotpKey::from_hex(TOTP_KEY).unwrap(),
         "kxed-fly-test",
     )
+    .await
     .unwrap()
     .password_params(PasswordParams::new(16, 1, 1, None).unwrap())
     .unwrap();

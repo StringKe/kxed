@@ -2,7 +2,7 @@
 
 use super::fixture;
 use crate::account::AccountError;
-use sea_orm::{ConnectOptions, Database, TransactionTrait};
+use sea_orm::{Database, TransactionTrait};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -20,13 +20,11 @@ fn url(file: &Path) -> String {
 }
 
 /// 另一个库里有同名的账户表与同 id 的账户：不比对库就会删掉那一行，而账户表所在库里的账户原样保留。
-/// 比对时从账户表的池里另取一个连接，sea-orm 给 SQLite 的缺省池只有一个连接，这里按 `database.max_connections` 的用法放宽。
+/// sea-orm 给 SQLite 的缺省池只有一个连接，事务占着它时比对仍要完成，不能再从池里取连接。
 #[tokio::test]
 async fn sqlite_a_transaction_on_another_database_deletes_nothing() {
     let (home, other) = (database_file("accounts"), database_file("elsewhere"));
-    let mut options = ConnectOptions::new(url(&home));
-    options.max_connections(2);
-    let db = Database::connect(options).await.unwrap();
+    let db = Database::connect(url(&home)).await.unwrap();
     let elsewhere = Database::connect(url(&other)).await.unwrap();
     let mirror = fixture(&elsewhere).await;
     let fixture = fixture(&db).await;

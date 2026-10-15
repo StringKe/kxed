@@ -8,6 +8,7 @@ use super::{
 use kxed_core::crypto::AppConfig;
 use kxed_core::plugin::{PluginError, PluginResult, PluginRun};
 use kxed_core::{ExposeSecret, SecretString};
+use kxed_livecell_fly::account::AccountError;
 use kxed_livecell_fly::seaorm::account::TotpKey;
 use kxed_livecell_fly::seaorm::SeaOrmAccountService;
 use kxed_plugin_seaorm::sea_orm::DatabaseConnection;
@@ -77,16 +78,20 @@ pub(super) fn totp_key(config: &FlyAccountConfig, app: &AppConfig) -> PluginResu
 
 /// 连接只在 `SeaOrmPlugin` start 之后存在，所以 service 在这里才构造并填进账户句柄；
 /// 同库的另一份 service 作为 `FlySecondFactors` 发布，供 JSON 两步登录使用。
-pub(super) fn install_service(accounts: &FlyAccounts, context: &PluginRun) -> PluginResult {
+pub(super) async fn install_service(accounts: &FlyAccounts, context: &PluginRun) -> PluginResult {
     let config = context.config::<FlyAccountConfig>()?;
     let key = totp_key(&config, &*context.config::<AppConfig>()?)?;
     let connection = context.require_state::<DatabaseConnection>()?;
-    let build = |key| {
+    let build = |key| async {
         SeaOrmAccountService::new((*connection).clone(), key, config.totp_issuer.clone())
-            .map_err(|error| PluginError::config(format!("Fly account service: {error}")))
+            .await
+            .map_err(|error| match error {
+                AccountError::Unavailable => PluginError::message("Fly account service: the account table database could not be read; the warn log names the cause"),
+                error => PluginError::config(format!("Fly account service: {error}")),
+            })
     };
-    let service = build(key.clone())?;
-    context.provide(FlySecondFactors::new(build(key)?))?;
+    let service = build(key.clone()).await?;
+    context.provide(FlySecondFactors::new(build(key).await?))?;
     accounts
         .provide_service(service)
         .map_err(PluginError::config)

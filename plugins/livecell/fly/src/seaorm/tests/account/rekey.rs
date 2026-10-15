@@ -14,9 +14,10 @@ fn old_key() -> [u8; 32] {
 const NEW_KEY: [u8; 32] = [7; 32];
 const FOREIGN_KEY: [u8; 32] = [9; 32];
 
-fn service(db: &DatabaseConnection, key: TotpKey) -> SeaOrmAccountService {
+async fn service(db: &DatabaseConnection, key: TotpKey) -> SeaOrmAccountService {
     let params = PasswordParams::new(8, 1, 1, None).unwrap();
     SeaOrmAccountService::new(db.clone(), key, "kxed-fly-test")
+        .await
         .unwrap()
         .password_params(params)
         .unwrap()
@@ -32,12 +33,13 @@ pub(super) async fn rekey_moves_old_secrets_to_the_new_key(db: &DatabaseConnecti
     let alice = Fixture::viewer(fixture.alice);
     let enrollment = fixture.accounts.begin_totp(&alice, PASSWORD).await.unwrap();
     service(db, TotpKey::new(FOREIGN_KEY))
+        .await
         .import_totp(fixture.carol, b"sealed-by-a-lost-key")
         .await
         .unwrap();
     let lost = stored_secret(db, fixture.carol).await;
 
-    let rotated = service(db, TotpKey::new(NEW_KEY).with_previous(old_key()));
+    let rotated = service(db, TotpKey::new(NEW_KEY).with_previous(old_key())).await;
     let first = rotated.rekey_totp().await.unwrap();
     assert_eq!(
         first,
@@ -57,7 +59,7 @@ pub(super) async fn rekey_moves_old_secrets_to_the_new_key(db: &DatabaseConnecti
     );
     assert_eq!(stored_secret(db, fixture.carol).await, lost);
 
-    let removed = service(db, TotpKey::new(old_key()));
+    let removed = service(db, TotpKey::new(old_key())).await;
     let stale = challenge(&removed, "dave").await;
     let code = current_code(DAVE_SECRET);
     assert_eq!(
@@ -65,7 +67,7 @@ pub(super) async fn rekey_moves_old_secrets_to_the_new_key(db: &DatabaseConnecti
         AccountError::Unavailable,
         "the old key alone no longer opens the resealed secret"
     );
-    let current = service(db, TotpKey::new(NEW_KEY));
+    let current = service(db, TotpKey::new(NEW_KEY)).await;
     let fresh = challenge(&current, "dave").await;
     assert_eq!(
         current.challenge(&fresh, &code).await.unwrap().subject,

@@ -85,7 +85,6 @@ impl SeaOrmAccountService {
 
     /// 在应用自己的事务里删账户，与业务行的删除一起提交或回滚；事务用 `ctx.db()?.begin_write().await?` 开，开在别的库上返回
     /// `WrongDatabase`、什么都不删。其余结局同 [`Self::delete_user`]，不撤销认证记录。
-    /// 比对时从账户表的连接池另取一个连接，池只有一个连接且被这个事务占着时，等到取连接超时后返回 `Unavailable`。
     pub async fn delete_user_within(
         &self,
         txn: &DatabaseTransaction,
@@ -98,7 +97,7 @@ impl SeaOrmAccountService {
     /// 别的库里没有账户表时删除报存储不可用，有同名表时会静默删错行；两种都是配置错误，重试不会成功。
     async fn same_database(&self, txn: &DatabaseTransaction) -> Result<(), AccountError> {
         if txn.get_database_backend() == self.db.get_database_backend() {
-            let table = identity(&self.db).await.map_err(unavailable)?;
+            let table = self.table_identity().await?;
             let caller = identity(txn).await.map_err(unavailable)?;
             let same = match (table, caller) {
                 (Some(table), Some(caller)) => table == caller,
@@ -111,6 +110,23 @@ impl SeaOrmAccountService {
         }
         tracing::warn!("Fly account deletion inside the caller's transaction was refused; the transaction is on another database than the account table");
         Err(AccountError::WrongDatabase)
+    }
+
+    /// 表还没建时 PostgreSQL 取不到 OID、TiDB 取不到 `TIDB_TABLE_ID`，这时不缓存，迁移之后的调用再从池里查。
+    pub(super) async fn table_identity(&self) -> Result<Option<String>, AccountError> {
+        if let Some(known) = self.table.get() {
+            return Ok(known.clone());
+        }
+        let found = identity(&self.db).await.map_err(unavailable)?;
+        let settled = match self.db.get_database_backend() {
+            DbBackend::Postgres => found.as_deref().is_some_and(|found| !found.ends_with('/')),
+            DbBackend::MySql => found.is_some(),
+            _ => true,
+        };
+        if settled {
+            let _ = self.table.set(found.clone());
+        }
+        Ok(found)
     }
 }
 
