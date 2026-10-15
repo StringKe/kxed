@@ -6705,7 +6705,7 @@ let plugin = ObjectStorePlugin::stores(ObjectStores::new(store)).read_buffer_byt
 
 ## auth-accounts-identity
 
-引入提交：`Unreleased`
+引入提交：Unreleased
 
 `SeaOrmAccounts` 上面向当前登录者的方法原来有三种参数形状：`current` 与 `confirm_password` 收 `impl AsRef<Identity>`，`TotpSetup` 与 `revoke_current` 收 `&Identity`，`change_password` 与 `delete` 收 subject 字符串。收 subject 的两个入口与 `current` 都不看身份的 guard，账户只挂在缺省 guard 上，别的 guard 上同一个 subject 的身份能读到并改动这个账户；`TotpSetup` 却按 guard 拒绝。现在这些方法统一收 `impl AsRef<Identity>` 并按 guard 判定，按 subject 操作的入口改名，只留给运维命令与 seeder。
 
@@ -6742,7 +6742,7 @@ Fly 账户表在 auth `with_accounts()` 账户表已有的两处合同上补齐�
 | 改动 | 迁移 |
 |---|---|
 | `AccountError` 新增 `WrongDatabase`：`delete_user_within(&txn, user)` 先比对事务所在的库（PostgreSQL 比库名与 `fly_users` 的 OID，MySQL 比 `@@server_uuid` 与当前库，TiDB 比当前库与 `TIDB_TABLE_ID`，SQLite 比主库文件，两侧都是内存 SQLite 时不比对，只有一侧取到库身份时拒绝），开在账户表以外的库上返回它、什么都不删；`FlyAdmin` 与 `fly` 命令的映射是 500 `account_transaction_wrong_database`，`ResourceError` 归为 `Failed` | 事务用 `ctx.db()?.begin_write().await?` 开在账户表所在的库上；`AccountError` 是 `#[non_exhaustive]`，`match` 已带通配分支 |
-| 新增 `account_error_of(error) -> AppErr`（`kxed::plugins::livecell`），与 `FlyAdmin` 同一份映射 | handler 里直接调 `SeaOrmAccountService` 时写 `.map_err(account_error_of)?`，service 经 `ctx.require_state::<FlySecondFactors>()?.service()` 取 |
+| 新增 `FlySecondFactors::delete_user_within(&txn, user) -> Result<(), AppErr>`，错误与 `FlyAdmin` 同一份映射 | handler 里写 `ctx.require_state::<FlySecondFactors>()?.delete_user_within(&txn, user).await?` |
 | `FlyAdmin` 与 `fly` 命令的 code：`fly_username_taken` 改为 `username_taken`，`fly_password_rejected` 改为 `password_too_short`，与 auth 同码；`USERNAME_TAKEN_CODE` 的值随之改变。只有 Fly 有的失败保留 `fly_` 前缀，`fly_invalid_name`、`fly_role_differs` 与 `fly_tenant_name_differs` 不变 | 按 `USERNAME_TAKEN_CODE` 比较的代码不用改；按字面量匹配 `--json` 输出的脚本改用新 code |
 
 ```bash
@@ -6754,7 +6754,7 @@ rg -n 'fly_username_taken|fly_password_rejected|delete_user_within' -g '*.rs' -g
 ```rust
 let txn = ctx.db()?.begin_write().await?;
 let factors = ctx.require_state::<FlySecondFactors>()?;
-factors.service().delete_user_within(&txn, user).await.map_err(account_error_of)?;
+factors.delete_user_within(&txn, user).await?;
 txn.commit().await?;
 ```
 
@@ -6785,7 +6785,7 @@ async fn target(&mut self, ctx: &AppCtx) -> Result<Option<String>, AppErr> {
 
 ## within-table-identity
 
-引入提交：`Unreleased`
+引入提交：Unreleased
 
 Task 的 `.within(&txn)`、`SqlTaskStore::admit_in` 与账户表的 `delete_within` 在写入前比对调用方事务与目标表是否在同一个库。原来 MySQL 与 TiDB 只比 `DATABASE()` 库名，两台服务器上的同名库无法区分；任一侧取不到身份时直接放行。现在两处共用 `kxed_core::database::table_identity` 与 `same_table`：MySQL 比 `@@server_uuid` 与库名，TiDB 的 `server_uuid` 是固定全零值，改比库名与集群内唯一的 `TIDB_TABLE_ID`；只有一侧取到身份时按别的库拒绝，两侧都是内存 SQLite 时仍不比对。
 

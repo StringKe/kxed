@@ -179,9 +179,9 @@ pub(super) fn check_tenant_id(id: &str) -> Result<(), AppErr> {
     Err(account_error_of(AccountError::InvalidName))
 }
 
-/// [`FlyAdmin`] 与 `fly` 命令共用的 `AccountError` 到 `AppErr` 的表，直接调 `SeaOrmAccountService`（如 `delete_user_within`）时用它得到同一组状态码与 code；
-/// `AccountError` 自己的文案面向登录页，这里换成管理面的说法。密码被拒的最短长度只有 `FlyAdmin` 知道，这里的文案不带它。
-pub fn account_error_of(error: AccountError) -> AppErr {
+/// [`FlyAdmin`]、`fly` 命令与 `FlySecondFactors::delete_user_within` 共用的 `AccountError` 到 `AppErr` 的表；`AccountError` 自己的文案面向登录页，
+/// 这里换成管理面的说法。密码被拒的最短长度只有 `FlyAdmin` 知道，所以它不对外公开。
+pub(crate) fn account_error_of(error: AccountError) -> AppErr {
     match error {
         AccountError::Denied => AppErr::new(StatusCode::NOT_FOUND, "the account does not exist"),
         AccountError::Conflict => {

@@ -31,7 +31,7 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 - 可选 `FlyAccountPlugin`：将 Fly 的账户 service 接入 SessionPlugin、HTTP 表单、可信身份和连接撤销检查。
 - `LivecellAppCtx::call`：页面动作调用 kxed 能力，失败只把错误码与失败分类写进日志，返回的 `PageCallError` 在页面 `event` 里 `?` 成 `LiveError`（按 `live_error_of`），在 Fly Resource service 里 `?` 成 `ResourceError`（按 `resource_error_of`）。
 - `fly` feature 的 `resource_error_of`：把 Task、Event、Resident、push 等 kxed 调用的失败按 `CallFailure` 分类转成 Fly `ResourceError`，结果未知的转成 `Unconfirmed`，见 [页面动作调用 kxed 能力](../../../docs/LIVECELL.md#页面动作调用-kxed-能力)。
-- `fly` feature 的 `account_error_of`：把 Fly `AccountError` 转成与 `FlyAdmin` 相同状态码与 code 的 `AppErr`，handler 直接调 `SeaOrmAccountService`（如 `delete_user_within`）时用它，见 [Fly 的参考实现](../../../docs/FLY.md#参考实现-seaormaccountservice)。
+- `fly-database` feature 的 `FlySecondFactors::delete_user_within`：在应用事务里删账户，错误与 `FlyAdmin` 同一组状态码与 code，见 [Fly 的参考实现](../../../docs/FLY.md#参考实现-seaormaccountservice)。
 
 ## 应用与 runtime 边界
 
