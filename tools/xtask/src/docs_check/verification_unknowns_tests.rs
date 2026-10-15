@@ -64,6 +64,29 @@ fn a_resolved_row_links_the_record_that_ran_it() {
     assert!(failures[0].contains("the later record"), "{failures:?}");
 }
 
+/// 页内链接只有指向写补跑的节，或同一格写出补跑提交时才算证据。
+#[test]
+fn a_resolved_row_linking_this_record_names_the_rerun() {
+    for accepted in [
+        "| 事务重放 | UNKNOWN -> PASS | 复核时补跑，见 [复跑结果](#复跑结果) |\n",
+        "| 事务重放 | UNKNOWN -> PASS | 见 [补跑](#%E8%A1%A5%E8%B7%91) |\n",
+        "| 事务重放 | UNKNOWN -> PASS（`aaaa1111`） | 见 [逐条处理](#逐条处理) 第 4 条 |\n",
+    ] {
+        assert_eq!(found(accepted), Vec::<String>::new(), "{accepted}");
+    }
+    for rejected in [
+        "| 事务重放 | UNKNOWN -> PASS | 见 [结果](#结果) |\n",
+        "| 事务重放 | UNKNOWN -> PASS | `aaaa1111` 补了用例，见 [结果](#结果) |\n",
+    ] {
+        let failures = found(rejected);
+        assert_eq!(failures.len(), 1, "{rejected}: {failures:?}");
+        assert!(
+            failures[0].starts_with(&format!("{DOCUMENT}:13: an `UNKNOWN -> PASS` row")),
+            "{failures:?}"
+        );
+    }
+}
+
 #[test]
 fn unsettled_rows_outside_the_not_run_table_link_a_row_anchor() {
     let anchor = "[KNOWN-ISSUES](../KNOWN-ISSUES.md#first-backend-rounds)";
@@ -165,7 +188,7 @@ fn records_before_round_50_and_the_index_are_exempt() {
     assert!(applies("2026-10-14-8fd2a6ca-r50.md"));
     assert!(applies("2026-10-15-bbbb2222-r51.md"));
     assert!(applies("2026-10-14-d74d980b-r49-wave-r.md"));
-    assert!(!applies("2026-10-14-8e613650-r49-r9.md"));
+    assert!(applies("2026-10-14-8e613650-r49-r9.md"));
     assert!(!applies("2026-10-13-071d8120-r49-wave-b.md"));
     assert!(!applies("README.md"));
 }

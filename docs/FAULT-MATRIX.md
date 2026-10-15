@@ -4,6 +4,8 @@
 
 新增故障场景、给轮次加后端或补齐证据时，在同一提交里改本页对应的格子。格子只写 PASS、UNKNOWN 或不适用：PASS 链到 `docs/verification/` 下的记录，UNKNOWN 链到已知问题表格里用 `<a id>` 标出的那一行，写明缺少的条件与解除方法。`cargo xtask docs-check` 的 `fault_matrix.rs` 核对这三种写法。PASS 格链的运行早于之后只按第一个后端运行的轮次时，在链接后写出运行的 revision 并链到 [first-backend-rounds](KNOWN-ISSUES.md#first-backend-rounds)，读者据此知道当前 HEAD 上这一格没有重跑。
 
+`cargo xtask db-outage`、`reliability --only task-partition` 与 `upgrade-mix` 这类不属于 `services rounds` 的场景不会被 `--affected` 选中，要单独运行或随 `cargo xtask reliability`、verify-all 运行。它们的格子链的记录文件名带运行的 revision，这个 revision 落后 HEAD 时，这一格只证明那个 revision；全集最近一次运行与重跑条件见 [release-and-verify-all](KNOWN-ISSUES.md#release-and-verify-all)。
+
 ## 故障的做法
 
 | 故障 | 做法 |

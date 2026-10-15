@@ -137,9 +137,24 @@ kxed 不是以下产品：
 | 客户端事件转发（Laravel Echo `whisper`） | 不做。浏览器发来的帧只进 WebSocket handler 自己的接收循环 | 在自己的 WebSocket handler 里收到输入后校验发送者能否写这个 topic，再 `ctx.broadcast(topic, event)` 转发 |
 | 命令单实例互斥（Laravel `Isolatable`） | 不做 `#[command(isolated)]` | 命令体开头 `ctx.cache()?.insert_if_absent(key, owner, ttl).await?`，返回 `false` 时返回 503 的 `AppErr`，命令以 69 退出；`cache.backend = "redis"` 时全集群互斥，`ttl` 取命令最长耗时 |
 | SQLite 存储在线备份 | 不做内建命令 | 运行中的 SQLite 文件（缺省 Task 存储 `kxed-tasks.sqlite`）直接复制可能缺 WAL 里的写入，用 `sqlite3 tasks.sqlite ".backup /backup/tasks.sqlite"` 或 `VACUUM INTO '/backup/tasks.sqlite'` 得到一致快照 |
-| Mock 数据库（SeaORM `MockDatabase`） | 不开 | 测试用 `seaorm-sqlite` 的内存库加迁移（`testing` feature 的 `TestDatabase`），查询走真实 SQL |
+| Mock 数据库（SeaORM `MockDatabase`） | 不开 | 测试用 `seaorm-sqlite` 的 `sqlite::memory:` 加迁移；PostgreSQL、MySQL、TiDB 上每个测试一个独立库用 `testing` feature 的 `TestDatabase`；查询都走真实 SQL |
 | Task 优先级防饿死（Oban Pro `DynamicPrioritizer`） | 不做动态提升。高优先级持续积压时，同一队列的低优先级 Task 可能一直领不到 | 要保证吞吐的低优先级 Task 放进独立的 `#[task(queue = "..")]` 队列，用 `tasks.queues.<name>.concurrency` 给它固定的并发 |
 | 会话来源 IP 与 UA（Rails sessions 表） | 不做。`AuthSessionInfo` 只带应用给的 `device` | 登录 handler 里 `ctx.emit(SignedIn { ip, user_agent, .. })`，由 `#[on(E, durable)]` 订阅写进应用自己的登录记录表 |
+| 模型事件（Laravel Observer） | 不做。保存模型时框架不自动发事件 | 在 service 的写入处 `ctx.emit(..).within(&txn)`，事务提交后才投递；只需在同一连接上附带写一行、用不到 `AppCtx` 时，用 SeaORM 的 `ActiveModelBehavior::after_save`，它在 `ActiveModelTrait` 的 `insert`、`update`、`save` 与乐观锁更新时调用，Fly 的 SeaORM 数据服务不调用这些 hook |
+| PostgreSQL `LISTEN`/`NOTIFY` | 不做集成 | kxed 进程之间的通知用 Event，需要可靠处理时写 `durable`；要收库外程序发出的 `NOTIFY` 时自写 Plugin，在 `start` 里用 sqlx 的 `PgListener` 连库并 `listen` 频道，后台循环在 `drain` 时退出，`sqlx` 取与 `Cargo.lock` 同版本 |
+| 响应后执行（Laravel `defer`） | 不做 | handler 里 `ctx.submit(task).await?` 后直接返回，Task 在响应之外执行，持久存储下进程退出也不丢 |
+| 快照测试（insta） | 不内置 | 测试直接依赖 `insta` 并打开它的 json 支持，`TestResponse::json_redacted(&["/id"])` 把每次不同的字段换成 `"[redacted]"` 后交给 `insta::assert_json_snapshot!` |
+| 通用替身（Laravel `Mail::fake`、`Bus::fake`） | 不做。框架没有 Mail 与 Bus 抽象，出站 HTTP 另有 `HttpFake`，Task 提交与 Event 发布在 `TestApp` 里另有记录 | 外部依赖写成 trait，生产与测试分别 `App::provide` 真实实现与记录调用的替身（`Arc<dyn Mailer>`），handler 用 `ctx.require_state::<Arc<dyn Mailer>>()?` 取 |
+| session 闪存（Laravel `session()->flash`） | 不做 | 写入时 `session.insert("flash", message).await?`，下一次请求用 `session.remove::<String>("flash").await?` 读出即删除 |
+| 开发期改代码自动重启 | 不做 | 用 bacon 或 watchexec 监听源码变化，变化后重新执行 `cargo run` |
+| 提交处按配置改队列（Laravel `Queue::route`） | 不做。队列只由声明决定 | 队列写在声明上 `#[task(queue = "..")]`；同一份工作要进不同队列时声明两个 Task 类型，`run` 调用同一个函数 |
+| Task 标签（Oban tags） | 不做 | 按业务维度查 Task 时，提交处把 `TaskHandle` 的 id 与业务键记进业务表；按声明看积压用 `backlog()` |
+| WebSocket 出站按接收方改写（Phoenix `intercept`） | 不做。topic 的 broadcast 原样写给每个订阅连接 | 内容因接收方而异时按接收方拆 topic（每个用户一个），发布方逐个 topic 发改写后的内容 |
+| 加密配置文件（Rails credentials、Laravel `env:encrypt`） | 不做 | 密钥经 `KXED__*` 环境变量或部署平台的 secret 注入，不进仓库；需要加密存放时用 Kubernetes Secret、SOPS 等在部署时解密 |
+| 向量检索（pgvector） | 不做。`search` 只做全文检索与聚合 | 向量列与相似度查询写 SeaORM 的原生 SQL，或用 Search 的只读原生 SQL |
+| 多存储复制（Rails Active Storage mirror） | 不做。`ObjectStorePlugin` 只连一个存储 | 写入后提交一个带死信的 Task，从主存储读出写进备份存储；或用存储服务自带的跨区域复制 |
+| 浏览器端到端测试（Laravel Dusk） | 不做。仓库的 Livecell 浏览器回归只在 gate 内部运行，不作为应用的测试工具 | HTTP 与 JSON 行为用 `testing` feature 的 `TestApp`，页面流程用 Playwright 等工具对起好的应用运行 |
+| HTTP Basic 认证 | 不做。`auth` 不把 `Basic` 头当凭据 | 内部工具要 Basic 时在路由组上加 `kxed::axum::middleware::from_fn`，用常量时间比较（`subtle` crate）核对用户名与密码，不符时返回 401 并带 `WWW-Authenticate: Basic` |
 | 单节点身份 | 不做。Fabric 只有组 PSK，支持 `fabric.psk_accept` 滚动轮换 | 理由见 [`SECURITY.md`](../SECURITY.md) 的 `fabric.psk` 安全属性 |
 | 超过 32 个活进程 | 不支持。32 是 Fabric 活进程上限，全网状 session 与放置探针是 O(N²)；超过时 Resident 与显式内存 Cron 拒绝新激活，其余协议面照常服务（第 10.2 节） | N>32 没有验证证据，记 UNKNOWN，见 [扩容指南](SCALING.md#32-个活进程上限) |
 | Windows | 不支持。产品 crate 有非 Unix 的编译分支，但没有构建与测试证据 | 在 Linux 上部署，macOS 用于开发 |
