@@ -36,7 +36,7 @@ impl Scanner {
     pub(crate) fn fingerprint(&self, dir: &Path) -> Option<u64> {
         let mut seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
         let mut walk = Walk {
-            previous: &*seen,
+            previous: &seen,
             current: HashMap::new(),
             hasher: DefaultHasher::new(),
         };
