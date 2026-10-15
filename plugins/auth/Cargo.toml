@@ -48,6 +48,8 @@ zeroize = { workspace = true, default-features = true }
 [dev-dependencies]
 http-body-util = { workspace = true, default-features = true }
 kxed-core = { workspace = true, features = ["testing"] }
+kxed-plugin-redis.workspace = true
+kxed-plugin-security = { workspace = true, features = ["redis"] }
 kxed-plugin-session = { workspace = true, default-features = true }
 tokio = { workspace = true, default-features = true, features = ["io-util", "macros", "process", "rt-multi-thread", "test-util"] }
 tower = { workspace = true, default-features = true, features = ["util"] }

@@ -117,7 +117,7 @@ pub mod command {
     #[cfg(unix)]
     pub use kxed_core::command::{prompt_password, prompt_secret};
 }
-pub use kxed_core::command_group;
+pub use kxed_core::{command_group, username_or_id_command};
 
 /// HTTP 路由、请求上下文、SSE 与 handler 常用 extractor。
 pub mod http {

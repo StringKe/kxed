@@ -416,13 +416,13 @@ async fn delete_me(ctx: &AppCtx) -> Result<(), AppErr> {
 
 账户表的每次读写受缺省 guard 的 `auth.stateful.operation_timeout`（缺省 5s）约束：库冻结或连接黑洞时，登录、注册、改密、停用、删除、第二因素与 TOTP 重新加密的读写在这个期限后按存储不可用返回 503 `unavailable`，不会挂到 handler 期限。超时的写入可能已经提交，`register` 得到 503 后再注册同名可能得到 409 `username_taken`。
 
-面向当前登录者的方法 `current`、`confirm_password`、`change_password`、`delete` 与 `ctx.totp_setup()?` 的四个入口都收 `impl AsRef<Identity>`，`&ctx.require_identity().await?` 可以直接内联；身份属于别的 guard 时一律 401。运维命令与 seeder 按账户 id 操作，用 `change_password_of(subject, password)`、`delete_of(subject)`、`set_disabled(subject, disabled)` 与 `reset_totp(subject)`。
+方法按参数分两类，名字一眼可辨：面向当前登录者的 `current`、`confirm_password`、`change_password`、`delete`、`delete_within` 与 `ctx.totp_setup()?` 的四个入口都收 `impl AsRef<Identity>`，`&ctx.require_identity().await?` 可以直接内联，身份属于别的 guard 时一律 401；收账户 id（subject）的方法一律以 `_of` 结尾，不看 guard，只留给运维命令与 seeder：`find_of(subject)`、`change_password_of(subject, password)`、`set_disabled_of(subject, disabled)`、`reset_totp_of(subject)`、`delete_of(subject)` 与 `delete_within_of(&txn, subject)`。`find_by_username`、`list` 与 `rekey_totp` 不定位单个账户，不分这两类。
 
-token 与 session 记下签发时的安全戳。`change_password(&identity, password)`、`change_password_of` 与 `set_disabled` 都换新戳，这个账户已签出的 token 与 session 在下一次认证时失效；改密返回带新戳的 principal，供当前客户端重新签发。`current(&identity)` 读当前登录者的账户行，对应 Laravel 的 `$request->user()`，账户已删除或停用时 401。改密路由挂在 [确认密码](#确认密码) 的 `require_recent_auth` 之后，确认入口调 `confirm_password(&identity, password)`：它读当前账户行的哈希交给 `RecentAuth::confirm`，账户已删除或停用时 401，其余错误码与额度同 `RecentAuth::confirm`。`find_by_username` 按规整后的用户名读账户行，`list(after, limit)` 按 id 分页。
+token 与 session 记下签发时的安全戳。`change_password(&identity, password)`、`change_password_of` 与 `set_disabled_of` 都换新戳，这个账户已签出的 token 与 session 在下一次认证时失效；改密返回带新戳的 principal，供当前客户端重新签发。`current(&identity)` 读当前登录者的账户行，对应 Laravel 的 `$request->user()`，账户已删除或停用时 401。改密路由挂在 [确认密码](#确认密码) 的 `require_recent_auth` 之后，确认入口调 `confirm_password(&identity, password)`：它读当前账户行的哈希交给 `RecentAuth::confirm`，账户已删除或停用时 401，其余错误码与额度同 `RecentAuth::confirm`。`find_by_username` 按规整后的用户名读账户行，`list(after, limit)` 按 id 分页。
 
 `delete(&identity)` 与 `delete_of(subject)` 在一个事务里删掉账户行与它的恢复码，提交后按 `RevokeScope::All` 撤销这个账户的认证记录，用户名随即可以重新注册；账户不存在返回 `false`。业务表经外键引用这个账户时返回 409 `account_referenced`，账户不动：先删业务表里按 `users::Column::Id` 引用它的行，再删账户。删除账户的路由同样挂在 `require_recent_auth` 之后，写法见上面的 `delete_me`。
 
-要让两边一起提交，用 `delete_within(&txn, subject)`：在应用自己开的事务里删账户行与恢复码，事务回滚时账户仍在。事务与 Task 的 `.within` 同一写法，用 `ctx.db()?.begin_write().await?` 开；事务开在别的库上时返回 500 `account_transaction_wrong_database`。`delete_within` 不撤销认证记录，提交后 validator 查不到账户，这些 token 与 session 在下一次认证时失效。
+要让两边一起提交，handler 用 `delete_within(&txn, &identity)`，运维与 seeder 按 id 用 `delete_within_of(&txn, subject)`：在应用自己开的事务里删账户行与恢复码，事务回滚时账户仍在，账户不存在返回 `false`。事务与 Task 的 `.within` 同一写法，用 `ctx.db()?.begin_write().await?` 开；事务开在别的库上时返回 500 `account_transaction_wrong_database`。这两个方法不撤销认证记录，提交后 validator 查不到账户，这些 token 与 session 在下一次认证时失效。
 
 同库的比法与 Task 相同，都是 `kxed_core::database::table_identity`：PostgreSQL 比库名与 `kxed_users` 的 OID，MySQL 比 `@@server_uuid` 与当前库，TiDB 的 `server_uuid` 是固定全零值，改比当前库与集群内唯一的 `TIDB_TABLE_ID`，SQLite 比主库文件。一侧取不到身份（如 MySQL 连接没选库）同样拒绝，只有两侧都是内存 SQLite 时不比对。经代理把同一个连接池分到多台 MySQL 主库时两侧的 `server_uuid` 可能不同，按别的库拒绝。
 

@@ -56,7 +56,8 @@ async fn minute_and_hour_quotas_refill_over_their_period() {
     spend(&limiter, &per_second, "phone-1", 1).await;
 }
 
-/// 退回最多回到满额，没扣过的 key 退回后仍是 burst；并发的扣一次加退一次互不覆盖，结束时额度回满。
+/// 退回最多回到满额，没扣过的 key 退回后仍是 burst。并发段从非满额开始，丢掉一次扣减会多出、丢掉一次退回会少掉，
+/// 两个方向都让结束时的剩余偏离；每分钟补 1 次，测试期间不会补回，结论是确定的。
 async fn refund_contract(limiter: &RateLimiter, account: &str) {
     let login = RateQuota::per_minute("login", 1, 3);
     spend(limiter, &login, account, 3).await;
@@ -79,19 +80,28 @@ async fn refund_contract(limiter: &RateLimiter, account: &str) {
         3
     );
 
-    const SOURCE: RateQuota = RateQuota::per_minute("source", 1, 50);
-    let mut pairs = tokio::task::JoinSet::new();
-    for _ in 0..40 {
+    const SOURCE: RateQuota = RateQuota::per_minute("source", 1, 100);
+    const SPENT: u32 = 30;
+    const KEPT: u32 = 10;
+    limiter.hit(&SOURCE, account, SPENT).await.unwrap();
+    let mut attempts = tokio::task::JoinSet::new();
+    for attempt in 0..40 + KEPT {
         let limiter = limiter.clone();
         let account = account.to_owned();
-        pairs.spawn(async move {
+        attempts.spawn(async move {
             limiter.check(&SOURCE, &account).await.unwrap();
-            limiter.refund(&SOURCE, &account, 1).await.unwrap();
+            if attempt >= KEPT {
+                limiter.refund(&SOURCE, &account, 1).await.unwrap();
+            }
         });
     }
-    pairs.join_all().await;
+    attempts.join_all().await;
     let left = limiter.peek(&SOURCE, account).await.unwrap().remaining();
-    assert_eq!(left, SOURCE.burst(), "every attempt was given back once");
+    assert_eq!(
+        left,
+        SOURCE.burst() - SPENT - KEPT,
+        "every refunded attempt was given back once and every kept one stays counted"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

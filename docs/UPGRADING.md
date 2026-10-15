@@ -6705,19 +6705,21 @@ let plugin = ObjectStorePlugin::stores(ObjectStores::new(store)).read_buffer_byt
 
 ## auth-accounts-identity
 
-引入提交：`582b7d53`（2026-10-15）
+引入提交：`582b7d53`（2026-10-15）、Unreleased
 
-`SeaOrmAccounts` 上面向当前登录者的方法原来有三种参数形状：`current` 与 `confirm_password` 收 `impl AsRef<Identity>`，`TotpSetup` 与 `revoke_current` 收 `&Identity`，`change_password` 与 `delete` 收 subject 字符串。收 subject 的两个入口与 `current` 都不看身份的 guard，账户只挂在缺省 guard 上，别的 guard 上同一个 subject 的身份能读到并改动这个账户；`TotpSetup` 却按 guard 拒绝。现在这些方法统一收 `impl AsRef<Identity>` 并按 guard 判定，按 subject 操作的入口改名，只留给运维命令与 seeder。
+`SeaOrmAccounts` 上面向当前登录者的方法原来有三种参数形状：`current` 与 `confirm_password` 收 `impl AsRef<Identity>`，`TotpSetup` 与 `revoke_current` 收 `&Identity`，`change_password` 与 `delete` 收 subject 字符串。收 subject 的两个入口与 `current` 都不看身份的 guard，账户只挂在缺省 guard 上，别的 guard 上同一个 subject 的身份能读到并改动这个账户；`TotpSetup` 却按 guard 拒绝。现在这些方法统一收 `impl AsRef<Identity>` 并按 guard 判定，按 subject 操作的入口改名，只留给运维命令与 seeder。事务内删除 `delete_within` 原来也收 subject、不看 guard，教程却在 handler 里用它删除当前登录者；它同样改收身份。收账户 id 的方法原来只有 `change_password_of` 与 `delete_of` 带 `_of`，`find`、`set_disabled`、`reset_totp` 同样收 subject 却不带，现在一律以 `_of` 结尾，名字就能看出收的是身份还是 id。
 
 | 改动 | 迁移 |
 |---|---|
 | `change_password(subject, password)` 改为 `change_password(&identity, password)`，`delete(subject)` 改为 `delete(&identity)`；按 subject 的写法改名 `change_password_of(subject, password)` 与 `delete_of(subject)` | handler 里传 `&ctx.require_identity().await?`；seeder、Task 与自写命令按账户 id 操作时改调 `_of` 版本 |
-| `current`、`confirm_password`、`change_password`、`delete` 遇到别的 guard 的身份返回 401，与 `TotpSetup` 相同 | 账户路由挂在非缺省 guard 的 `auth.guard_paths` 前缀下时，改挂到缺省 guard 的路径 |
+| `delete_within(&txn, subject)` 改为 `delete_within(&txn, &identity)`，身份属于别的 guard 时 401 且不碰事务；按 subject 的写法改名 `delete_within_of(&txn, subject)` | handler 里把 `identity.subject()` 换成 `&identity`；seeder 与命令改调 `delete_within_of` |
+| `find(subject)`、`set_disabled(subject, disabled)`、`reset_totp(subject)` 改名 `find_of`、`set_disabled_of`、`reset_totp_of`，参数与结果不变 | 改调新名字；读当前登录者的账户行用 `current(&identity)` |
+| `current`、`confirm_password`、`change_password`、`delete`、`delete_within` 遇到别的 guard 的身份返回 401，与 `TotpSetup` 相同 | 账户路由挂在非缺省 guard 的 `auth.guard_paths` 前缀下时，改挂到缺省 guard 的路径 |
 | `TotpSetup` 的 `begin`、`confirm`、`disable`、`regenerate_recovery_codes` 与 `AuthSessions::revoke_current` 的身份参数改收 `impl AsRef<Identity>` | 传 `&identity` 的代码不用改；现在也可以按值传 `Arc<Identity>` |
 | 登录成功退回来源额度改用新增的原子操作 `RateLimiter::refund(quota, key, count)`，与同一来源并发的失败尝试不再互相覆盖 | 不用改；自己用 `peek`、`clear` 再 `hit` 拼退回的代码改调 `refund` |
 
 ```bash
-rg -n 'change_password\(|accounts\(\)\?\.delete\(|\.delete\(&?[a-z_]*subject' -g '*.rs'
+rg -n 'change_password\(|accounts\(\)\?\.delete\(|\.delete\(&?[a-z_]*subject|\.(delete_within|set_disabled|reset_totp)\(|accounts[a-z_()?]*\.find\(' -g '*.rs'
 ```
 
 改前：

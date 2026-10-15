@@ -37,7 +37,7 @@ pub(super) async fn require_user(
 ) -> Result<users::Model, AppErr> {
     let accounts = accounts(ctx)?;
     let (found, named) = match (id, username) {
-        (Some(id), _) => (accounts.find(&id.to_string()).await?, format!("id {id}")),
+        (Some(id), _) => (accounts.find_of(&id.to_string()).await?, format!("id {id}")),
         (None, Some(name)) => (accounts.find_by_username(name).await?, name.to_owned()),
         (None, None) => return Err(usage_error("pass a username or --id")),
     };
@@ -93,7 +93,7 @@ impl Command for UserCreate {
         let password = prompt_password(MIN_PASSWORD_CHARS).await?;
         let principal = accounts(ctx)?.register(&self.username, password).await?;
         let user = accounts(ctx)?
-            .find(&principal.subject)
+            .find_of(&principal.subject)
             .await?
             .ok_or_else(|| AppErr::internal("the created account is gone"))?;
         Ok(Record::new()
@@ -103,25 +103,27 @@ impl Command for UserCreate {
     }
 }
 
-/// 原密码作废后无法撤回，所以是 `destructive`：终端上先确认再提示新密码，管道下新密码占用 stdin，要带 `--force`。
-#[derive(Command)]
-#[command(
-    name = "auth user password",
-    destructive,
-    plugin = AuthPlugin,
-    about = "Reset the password of an account without its current password",
-    long_about = "The tokens and sessions of the account end at their next check. On a terminal the command asks for confirmation, then prompts for the new password twice without echo; the prompt states the minimum length. In a script the new password is the first line of stdin and --force is required: app auth user password alice --force < password.txt."
-)]
-struct UserPassword {
-    #[arg(required_unless = "id", help = "Login username")]
-    username: Option<String>,
-    #[arg(
-        long,
-        value_name = "ID",
-        conflicts_with = "username",
-        help = "Account id from auth user list; reaches rows whose stored username no longer matches by name"
+/// `--id` 的说明，`auth user` 与 `auth totp` 的按账户命令共用。
+macro_rules! account_command {
+    ($($body:tt)*) => {
+        kxed_core::username_or_id_command! {
+            "Account id from auth user list; reaches rows whose stored username no longer matches by name",
+            $($body)*
+        }
+    };
+}
+pub(super) use account_command;
+
+account_command! {
+    /// 原密码作废后无法撤回，所以是 `destructive`：终端上先确认再提示新密码，管道下新密码占用 stdin，要带 `--force`。
+    #[command(
+        name = "auth user password",
+        destructive,
+        plugin = AuthPlugin,
+        about = "Reset the password of an account without its current password",
+        long_about = "The tokens and sessions of the account end at their next check. On a terminal the command asks for confirmation, then prompts for the new password twice without echo; the prompt states the minimum length. In a script the new password is the first line of stdin and --force is required: app auth user password alice --force < password.txt."
     )]
-    id: Option<i64>,
+    struct UserPassword;
 }
 
 impl Command for UserPassword {
@@ -143,22 +145,13 @@ impl Command for UserPassword {
     }
 }
 
-#[derive(Command)]
-#[command(
-    name = "auth user show",
-    plugin = AuthPlugin,
-    about = "Show an account by username or --id; `user` is the account id that auth sessions and auth revoke take as the subject"
-)]
-struct UserShow {
-    #[arg(required_unless = "id", help = "Login username")]
-    username: Option<String>,
-    #[arg(
-        long,
-        value_name = "ID",
-        conflicts_with = "username",
-        help = "Account id from auth user list; reaches rows whose stored username no longer matches by name"
+account_command! {
+    #[command(
+        name = "auth user show",
+        plugin = AuthPlugin,
+        about = "Show an account by username or --id; `user` is the account id that auth sessions and auth revoke take as the subject"
     )]
-    id: Option<i64>,
+    struct UserShow;
 }
 
 impl Command for UserShow {
@@ -211,24 +204,15 @@ impl Command for UserList {
     }
 }
 
-/// 停用后已签出的 token 与 session 随安全戳一起失效，对正在使用的人是立即登出，所以是 `destructive`。
-#[derive(Command)]
-#[command(
-    name = "auth user disable",
-    destructive,
-    plugin = AuthPlugin,
-    about = "Disable an account: it can no longer sign in and its tokens and sessions end at their next check; its data stays"
-)]
-struct UserDisable {
-    #[arg(required_unless = "id", help = "Login username")]
-    username: Option<String>,
-    #[arg(
-        long,
-        value_name = "ID",
-        conflicts_with = "username",
-        help = "Account id from auth user list; reaches rows whose stored username no longer matches by name"
+account_command! {
+    /// 停用后已签出的 token 与 session 随安全戳一起失效，对正在使用的人是立即登出，所以是 `destructive`。
+    #[command(
+        name = "auth user disable",
+        destructive,
+        plugin = AuthPlugin,
+        about = "Disable an account: it can no longer sign in and its tokens and sessions end at their next check; its data stays"
     )]
-    id: Option<i64>,
+    struct UserDisable;
 }
 
 impl Command for UserDisable {
@@ -241,22 +225,13 @@ impl Command for UserDisable {
     }
 }
 
-#[derive(Command)]
-#[command(
-    name = "auth user enable",
-    plugin = AuthPlugin,
-    about = "Let a disabled account sign in again; tokens and sessions from before it was disabled stay ended"
-)]
-struct UserEnable {
-    #[arg(required_unless = "id", help = "Login username")]
-    username: Option<String>,
-    #[arg(
-        long,
-        value_name = "ID",
-        conflicts_with = "username",
-        help = "Account id from auth user list; reaches rows whose stored username no longer matches by name"
+account_command! {
+    #[command(
+        name = "auth user enable",
+        plugin = AuthPlugin,
+        about = "Let a disabled account sign in again; tokens and sessions from before it was disabled stay ended"
     )]
-    id: Option<i64>,
+    struct UserEnable;
 }
 
 impl Command for UserEnable {
@@ -265,25 +240,16 @@ impl Command for UserEnable {
     }
 }
 
-/// 账户行、恢复码与认证记录一起删掉，无法撤回，所以是 `destructive`。
-#[derive(Command)]
-#[command(
-    name = "auth user delete",
-    destructive,
-    plugin = AuthPlugin,
-    about = "Delete an account with its recovery codes and end its tokens and sessions; the username can be registered again",
-    long_about = "When rows of your own tables still reference the account id through a foreign key, the command fails with account_referenced and changes nothing; delete those rows first."
-)]
-struct UserDelete {
-    #[arg(required_unless = "id", help = "Login username")]
-    username: Option<String>,
-    #[arg(
-        long,
-        value_name = "ID",
-        conflicts_with = "username",
-        help = "Account id from auth user list; reaches rows whose stored username no longer matches by name"
+account_command! {
+    /// 账户行、恢复码与认证记录一起删掉，无法撤回，所以是 `destructive`。
+    #[command(
+        name = "auth user delete",
+        destructive,
+        plugin = AuthPlugin,
+        about = "Delete an account with its recovery codes and end its tokens and sessions; the username can be registered again",
+        long_about = "When rows of your own tables still reference the account id through a foreign key, the command fails with account_referenced and changes nothing; delete those rows first."
     )]
-    id: Option<i64>,
+    struct UserDelete;
 }
 
 impl Command for UserDelete {
@@ -309,7 +275,7 @@ async fn set_disabled(
 ) -> Result<Output, AppErr> {
     let user = require_user(ctx, username, id).await?;
     accounts(ctx)?
-        .set_disabled(&user.id.to_string(), disabled)
+        .set_disabled_of(&user.id.to_string(), disabled)
         .await?;
     Ok(Record::new()
         .field("user", user.id)

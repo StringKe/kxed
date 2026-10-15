@@ -152,7 +152,7 @@ async fn basics(running: &RunningPluginHarness, alice: &str) -> SecretString {
     let token = token.token.expose_secret().to_owned();
     assert!(auth.authenticate_token(&token).await.is_ok());
 
-    assert!(accounts.set_disabled(&subject, true).await.unwrap());
+    assert!(accounts.set_disabled_of(&subject, true).await.unwrap());
     assert!(
         auth.authenticate_token(&token).await.is_err(),
         "disabling revokes the account's tokens"
@@ -161,8 +161,8 @@ async fn basics(running: &RunningPluginHarness, alice: &str) -> SecretString {
         refused(accounts.login(alice, changed.clone()).await),
         (401, "invalid_credentials".to_owned())
     );
-    assert!(accounts.set_disabled(&subject, false).await.unwrap());
-    assert!(!accounts.set_disabled("not-an-id", true).await.unwrap());
+    assert!(accounts.set_disabled_of(&subject, false).await.unwrap());
+    assert!(!accounts.set_disabled_of("not-an-id", true).await.unwrap());
     changed
 }
 

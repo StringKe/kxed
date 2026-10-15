@@ -38,7 +38,7 @@ impl SeaOrmAccounts {
     }
 
     /// 停用与恢复都换安全戳，已签出的 token 在下一次认证时失效，停用期间登录 401；账户不存在返回 `false`。
-    pub async fn set_disabled(&self, subject: &str, disabled: bool) -> Result<bool, AppErr> {
+    pub async fn set_disabled_of(&self, subject: &str, disabled: bool) -> Result<bool, AppErr> {
         let Some(id) = user_id(subject) else {
             return Ok(false);
         };
@@ -55,7 +55,7 @@ impl SeaOrmAccounts {
 
     /// 丢了验证器又用完恢复码的账户由运维清除第二因素：清密钥、恢复码并换安全戳，已签出的 token 与进行中的两步登录随之失效。
     /// 账户不存在返回 `false`。
-    pub async fn reset_totp(&self, subject: &str) -> Result<bool, AppErr> {
+    pub async fn reset_totp_of(&self, subject: &str) -> Result<bool, AppErr> {
         let Some(id) = user_id(subject) else {
             return Ok(false);
         };
@@ -90,7 +90,7 @@ impl SeaOrmAccounts {
     }
 
     /// 一个事务删掉账户行与它的恢复码，用户名随即可以重新注册；之后撤销这个账户的全部认证记录。账户不存在返回 `false`。
-    /// 业务表经外键引用这个账户时 409 `account_referenced`，账户不动：先删引用行，或改用 [`Self::delete_within`] 放进同一事务。
+    /// 业务表经外键引用这个账户时 409 `account_referenced`，账户不动：先删引用行，或改用 [`Self::delete_within_of`] 放进同一事务。
     /// 撤销失败只记 warn：账户行已经没了，validator 查不到账户照样让它的 token 与 session 失效。运维按账户 id 删除用它。
     pub async fn delete_of(&self, subject: &str) -> Result<bool, AppErr> {
         let Some(id) = user_id(subject) else {
@@ -118,10 +118,20 @@ impl SeaOrmAccounts {
         Ok(true)
     }
 
-    /// 在应用自己的事务里删账户行与恢复码，与业务表的删除一起提交或回滚；事务与 Task 的 `.within` 同一写法 `ctx.db()?.begin_write().await?`，
-    /// 开在别的库上 500 `account_transaction_wrong_database`，比法见 `kxed_core::database::table_identity`：一侧取不到身份（如 MySQL 连接没选库）同样拒绝，
-    /// 两侧都是内存 SQLite 时不比对；其余错误码同 [`Self::delete_of`]。不撤销认证记录：提交后 validator 查不到账户，它的 token 与 session 在下一次认证时失效。
+    /// 当前登录者在应用自己的事务里注销账户，身份属于别的 guard 时 401 且不碰事务；删除、比对与错误码同 [`Self::delete_within_of`]。
     pub async fn delete_within(
+        &self,
+        transaction: &DatabaseTransaction,
+        identity: impl AsRef<Identity>,
+    ) -> Result<bool, AppErr> {
+        self.delete_within_of(transaction, self.subject(identity.as_ref())?)
+            .await
+    }
+
+    /// 在应用自己的事务里按账户 id 删账户行与恢复码，与业务表的删除一起提交或回滚；事务写法 `ctx.db()?.begin_write().await?`，开在别的库上 500
+    /// `account_transaction_wrong_database`，比法见 `kxed_core::database::table_identity`：一侧取不到身份同样拒绝，两侧都是内存 SQLite 时不比对；
+    /// 其余错误码同 [`Self::delete_of`]，账户不存在返回 `false`。不撤销认证记录：提交后 validator 查不到账户，它的 token 与 session 在下一次认证时失效。
+    pub async fn delete_within_of(
         &self,
         transaction: &DatabaseTransaction,
         subject: &str,

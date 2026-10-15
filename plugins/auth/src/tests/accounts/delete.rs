@@ -1,15 +1,17 @@
 //! 删除账户：旧 token 随即失效、恢复码一并删掉、同名可以重新注册；`auth user delete` 同样经 `delete_of` 写入，
 //! 外键引用时 409，`delete_within` 跟随调用方的事务，事务开在别的库上时 500。
 
-use super::commands::{run, username};
+use super::commands::{declared, run, username};
+use super::confirm::signed_in;
 use super::{accounts, password, refused, unique};
 use crate::{
     hash_recovery_code, recovery_codes, user_recovery_codes, users, AuthSessions, LoginOptions,
-    TotpAccounts, TotpSecret,
+    SeaOrmAccounts, TotpAccounts, TotpSecret,
 };
 use kxed_core::command::ParsedArgs;
 use kxed_core::testing::RunningPluginHarness;
-use kxed_core::{AppCtx, ExposeSecret};
+use kxed_core::{AppCtx, ExposeSecret, GuardName, Identity};
+use sea_orm::sea_query::Expr;
 use sea_orm::{
     ColumnTrait, ConnectionTrait, DatabaseConnection, EntityTrait, PaginatorTrait, QueryFilter,
     Set, TransactionTrait,
@@ -67,7 +69,62 @@ pub(super) async fn contract(running: &RunningPluginHarness, database: &Database
     );
     assert!(accounts.find_by_username(&grace).await.unwrap().is_none());
     by_id(&ctx, database).await;
+    confirmed_target(&ctx, &accounts, database).await;
     referenced(running, database).await;
+    within_by_identity(running, database).await;
+}
+
+/// 确认提示之后账户被改名、同名账户被新建时，`run` 删的仍是 `target` 解析到并写进提示的那一行。
+async fn confirmed_target(ctx: &AppCtx, accounts: &SeaOrmAccounts, database: &DatabaseConnection) {
+    let name = unique("olga");
+    let first = accounts.register(&name, password()).await.unwrap();
+    let first_id: i64 = first.subject.parse().unwrap();
+    let decl = declared(&["auth", "user", "delete"]);
+    let mut parsed = (decl.parse)(&username(&name)).unwrap();
+    (decl.check)(&*parsed, ctx).await.unwrap();
+    let shown = (decl.target)(&mut *parsed, ctx).await.unwrap();
+    assert_eq!(shown, Some(format!("user {first_id} {name:?}")));
+    users::Entity::update_many()
+        .col_expr(users::Column::Username, Expr::val(unique("olga-renamed")))
+        .filter(users::Column::Id.eq(first_id))
+        .exec(database)
+        .await
+        .unwrap();
+    let second = accounts.register(&name, password()).await.unwrap();
+    let deleted = (decl.run)(parsed, ctx.clone()).await.unwrap();
+    assert_eq!(
+        deleted.to_json(),
+        json!({ "user": first_id, "deleted": true })
+    );
+    assert!(accounts.find_of(&first.subject).await.unwrap().is_none());
+    let kept = accounts.find_by_username(&name).await.unwrap().unwrap();
+    assert_eq!(
+        kept.id.to_string(),
+        second.subject,
+        "the account that took the name afterwards stays"
+    );
+}
+
+/// 事务内注销当前登录者：别的 guard 的身份 401，事务里没有删除，提交后账户仍在；缺省 guard 的身份删掉自己的账户。
+async fn within_by_identity(running: &RunningPluginHarness, database: &DatabaseConnection) {
+    let accounts = accounts(running);
+    let own = signed_in(running, &unique("nora")).await;
+    let partner = GuardName::new("partner").unwrap();
+    let foreign = Identity::new(partner, own.subject(), "token").unwrap();
+    let transaction = database.begin().await.unwrap();
+    assert_eq!(
+        refused(accounts.delete_within(&transaction, &foreign).await).0,
+        401
+    );
+    transaction.commit().await.unwrap();
+    assert!(
+        accounts.find_of(own.subject()).await.unwrap().is_some(),
+        "the account is untouched"
+    );
+    let transaction = database.begin().await.unwrap();
+    assert!(accounts.delete_within(&transaction, &own).await.unwrap());
+    transaction.commit().await.unwrap();
+    assert_eq!(refused(accounts.current(&own).await).0, 401);
 }
 
 /// 规整规则加入之前写入的行按用户名查不到，`--id` 照样能定位并删除。
@@ -121,7 +178,7 @@ async fn referenced(running: &RunningPluginHarness, database: &DatabaseConnectio
         refused(accounts.delete_of(&ida.subject).await),
         (409, "account_referenced".to_owned())
     );
-    assert!(accounts.find(&ida.subject).await.unwrap().is_some());
+    assert!(accounts.find_of(&ida.subject).await.unwrap().is_some());
 
     let transaction = database.begin().await.unwrap();
     transaction
@@ -129,11 +186,11 @@ async fn referenced(running: &RunningPluginHarness, database: &DatabaseConnectio
         .await
         .unwrap();
     assert!(accounts
-        .delete_within(&transaction, &ida.subject)
+        .delete_within_of(&transaction, &ida.subject)
         .await
         .unwrap());
     transaction.commit().await.unwrap();
-    assert!(accounts.find(&ida.subject).await.unwrap().is_none());
+    assert!(accounts.find_of(&ida.subject).await.unwrap().is_none());
 
     let kept = accounts
         .register(&unique("jill"), password())
@@ -141,12 +198,12 @@ async fn referenced(running: &RunningPluginHarness, database: &DatabaseConnectio
         .unwrap();
     let transaction = database.begin().await.unwrap();
     assert!(accounts
-        .delete_within(&transaction, &kept.subject)
+        .delete_within_of(&transaction, &kept.subject)
         .await
         .unwrap());
     transaction.rollback().await.unwrap();
     assert!(
-        accounts.find(&kept.subject).await.unwrap().is_some(),
+        accounts.find_of(&kept.subject).await.unwrap().is_some(),
         "a rolled back transaction keeps the account"
     );
     database
@@ -175,11 +232,11 @@ async fn sqlite_delete_within_refuses_a_transaction_on_another_database() {
         .unwrap();
     let transaction = elsewhere.begin().await.unwrap();
     assert_eq!(
-        refused(accounts.delete_within(&transaction, &mona.subject).await),
+        refused(accounts.delete_within_of(&transaction, &mona.subject).await),
         (500, "account_transaction_wrong_database".to_owned())
     );
     transaction.rollback().await.unwrap();
-    assert!(accounts.find(&mona.subject).await.unwrap().is_some());
+    assert!(accounts.find_of(&mona.subject).await.unwrap().is_some());
     elsewhere.close().await.unwrap();
     running.shutdown().await.unwrap();
     std::fs::remove_file(path).unwrap();

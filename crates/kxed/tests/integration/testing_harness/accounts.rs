@@ -39,7 +39,10 @@ async fn create_account_signs_in_through_acting_as() {
     let user = app.acting_as(alice.clone()).await;
     let signed_in = user.get("/me").await;
     let accounts = app.accounts().unwrap();
-    accounts.set_disabled(&alice.subject, true).await.unwrap();
+    accounts
+        .set_disabled_of(&alice.subject, true)
+        .await
+        .unwrap();
     let disabled = user.get("/me").await;
     app.shutdown().await.unwrap();
     signed_in.assert_status(200);

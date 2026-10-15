@@ -34,6 +34,7 @@ use subtle::ConstantTimeEq;
 
 /// SeaORM 账户表：`ctx.accounts()?` 每次取一份，带着缺省 guard、`PasswordVerifier`、登录失败计数用的限流器与请求来源。
 /// 它同时是两步登录第二步的 `SecondFactorAccounts` 与 `ctx.totp_setup()?` 的 `TotpAccounts`；除启动时调用的 `migrate` 返回 `AuthError` 外，公开方法的错误都是 `AppErr`。
+/// 方法命名：收 `impl AsRef<Identity>` 的作用于当前登录者并按 guard 判定，收账户 id（subject）的一律以 `_of` 结尾，留给运维命令与 seeder。
 #[derive(Clone)]
 pub struct SeaOrmAccounts {
     table: Arc<AccountTable>,
@@ -92,15 +93,15 @@ impl SeaOrmAccounts {
         self.table.bounded(call).await
     }
 
-    /// 账户不存在时返回 `None`；停用的账户照常返回，由调用方看 `disabled`。
-    pub async fn find(&self, subject: &str) -> Result<Option<users::Model>, AppErr> {
+    /// 按账户 id 查找，账户不存在时返回 `None`；停用的账户照常返回，由调用方看 `disabled`。
+    pub async fn find_of(&self, subject: &str) -> Result<Option<users::Model>, AppErr> {
         Ok(self.table.find(subject).await?)
     }
 
     /// 当前登录者的账户行，对应 Laravel 的 `$request->user()`；账户已删除或停用、身份属于别的 guard 时 401。
     /// `identity` 收 `&Identity` 与 `&ctx.require_identity().await?` 返回的 `Arc`，handler 里一行写完。
     pub async fn current(&self, identity: impl AsRef<Identity>) -> Result<users::Model, AppErr> {
-        self.find(self.subject(identity.as_ref())?)
+        self.find_of(self.subject(identity.as_ref())?)
             .await?
             .filter(|user| !user.disabled)
             .ok_or_else(AppErr::unauthorized)

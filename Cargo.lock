@@ -3213,6 +3213,7 @@ dependencies = [
  "humantime-serde",
  "jsonwebtoken",
  "kxed-core",
+ "kxed-plugin-redis",
  "kxed-plugin-seaorm",
  "kxed-plugin-security",
  "kxed-plugin-session",

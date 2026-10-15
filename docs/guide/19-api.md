@@ -341,7 +341,7 @@ async fn main() -> kxed::Result<()> {
 
 改密与 TOTP 管理的流程是：`POST /me/confirm-password` 拿确认 token，再带着请求头 `x-password-confirmation` 调 `PUT /me/password`，响应里是新 token；启用 TOTP 先 `POST /me/two-factor` 取二维码，再把验证器 App 的第一个码交给 `POST /me/two-factor/confirm`，之后登录得到 `two_factor`，第二步调 `/login/two-factor`。`POST /logout` 只撤销当前 token；删除账户、停用 TOTP 与换恢复码同样先拿确认 token。
 
-业务表经外键引用账户时，删除返回 409 `account_referenced` 且账户不动：先删引用它的行，或在自己的事务里依次删业务行与 `ctx.accounts()?.delete_within(&txn, identity.subject())`，两边一起提交。事务与 Task 的 `.within` 同一写法，用 `ctx.db()?.begin_write().await?` 开；开在别的库上返回 500 `account_transaction_wrong_database`。
+业务表经外键引用账户时，删除返回 409 `account_referenced` 且账户不动：先删引用它的行，或在自己的事务里依次删业务行与 `ctx.accounts()?.delete_within(&txn, &identity)`，两边一起提交；它与 `delete` 一样收身份，身份属于别的 guard 时 401。事务与 Task 的 `.within` 同一写法，用 `ctx.db()?.begin_write().await?` 开；开在别的库上返回 500 `account_transaction_wrong_database`。
 
 改密为什么要先拿确认 token、它多久有效见 [确认密码与两步验证设置](13-auth.md#确认密码与两步验证设置)；challenge 的有效期与失效条件见 [auth README 的 JSON 两步登录](../../plugins/auth/README.md#json-两步登录)；停用 TOTP 与重新生成恢复码见 [auth README 的 JSON 应用的 TOTP 管理](../../plugins/auth/README.md#json-应用的-totp-管理)。
 

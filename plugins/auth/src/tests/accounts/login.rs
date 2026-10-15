@@ -29,7 +29,7 @@ async fn normalized_names(accounts: &SeaOrmAccounts) {
     let name = unique("carol");
     let mixed = name.replacen('c', "C", 1);
     let created = accounts.register(&mixed, password()).await.unwrap();
-    let stored = accounts.find(&created.subject).await.unwrap().unwrap();
+    let stored = accounts.find_of(&created.subject).await.unwrap().unwrap();
     assert_eq!(stored.username, name, "usernames are stored lowercase");
     for variant in [name.clone(), name.replacen('c', "\u{ff23}", 1)] {
         assert_eq!(
@@ -192,7 +192,7 @@ async fn rehash(accounts: &SeaOrmAccounts, database: &DatabaseConnection) {
     let stale = stale_hash("correct horse battery");
     set_hash(database, id, stale.clone()).await;
     assert!(accounts.login(&erin, password()).await.is_ok());
-    let upgraded = accounts.find(&created.subject).await.unwrap().unwrap();
+    let upgraded = accounts.find_of(&created.subject).await.unwrap().unwrap();
     assert!(
         upgraded.password_hash.contains("$m=8,t=1,p=1$"),
         "{}",

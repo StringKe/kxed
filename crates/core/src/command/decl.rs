@@ -97,6 +97,22 @@ macro_rules! command_group {
     };
 }
 
+/// 按用户名或 `--id` 指定一条账户的命令共用的参数组：位置参数 `username: Option<String>` 与 `--id <ID>` 的 `id: Option<i64>` 二选一，
+/// 第一个参数是 `--id` 的说明（写明 id 从哪条 list 命令取得）；属性照 `#[derive(Command)]` 写在 `struct Name;` 之前，命令体照常 `impl Command`。
+#[macro_export]
+macro_rules! username_or_id_command {
+    ($id_help:literal, $(#[$meta:meta])* struct $name:ident;) => {
+        #[derive($crate::command::Command)]
+        $(#[$meta])*
+        struct $name {
+            #[arg(required_unless = "id", help = "Login username")]
+            username: Option<String>,
+            #[arg(long, value_name = "ID", conflicts_with = "username", help = $id_help)]
+            id: Option<i64>,
+        }
+    };
+}
+
 /// derive 生成 [`CommandDecl::owners`] 时用它，宏展开不必命名 `PluginId` 所在路径。
 #[doc(hidden)]
 pub fn owner_of<P: 'static>() -> PluginId {

@@ -10,7 +10,7 @@ use std::time::Duration;
 
 const MAX_AGE: Duration = Duration::from_secs(900);
 
-async fn signed_in(running: &RunningPluginHarness, name: &str) -> Arc<Identity> {
+pub(super) async fn signed_in(running: &RunningPluginHarness, name: &str) -> Arc<Identity> {
     let auth = running.require_state::<AuthSessions>().unwrap();
     let principal = accounts(running).register(name, password()).await.unwrap();
     let issued = auth
@@ -51,13 +51,19 @@ pub(super) async fn contract(running: &RunningPluginHarness) {
     );
 
     let other = signed_in(running, &unique("liam")).await;
-    assert!(accounts.set_disabled(other.subject(), true).await.unwrap());
+    assert!(accounts
+        .set_disabled_of(other.subject(), true)
+        .await
+        .unwrap());
     assert_eq!(
         refused(accounts.confirm_password(&other, password()).await).0,
         401,
         "a disabled account cannot confirm"
     );
-    assert!(accounts.set_disabled(other.subject(), false).await.unwrap());
+    assert!(accounts
+        .set_disabled_of(other.subject(), false)
+        .await
+        .unwrap());
     assert!(accounts.delete(&other).await.unwrap());
     assert_eq!(
         refused(accounts.confirm_password(&other, password()).await).0,

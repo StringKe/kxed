@@ -1,4 +1,4 @@
-//! 来源额度 `SOURCE_QUOTA`：查库之前原子地占一次，成功的登录原子地退回这一次，失败尝试并发也越不过上限。
+//! 来源额度 `SOURCE_QUOTA`：查库之前原子地占一次，成功的登录原子地退回这一次，失败尝试并发也越不过上限；进程内与 Redis 两个限流后端。
 
 use super::login::{from, wrong};
 use super::{harness, password, refused, unique};
@@ -121,9 +121,10 @@ async fn sqlite_concurrent_attempts_from_one_source_stay_within_its_quota() {
     std::fs::remove_file(path).unwrap();
 }
 
-/// 成功登录的退回与同一来源并发的失败尝试交错时，退回不抹掉别人占的次数：走到查库的失败尝试仍不超过 `SOURCE_QUOTA`。
+/// 一批含成功登录的并发尝试里，走到查库的失败尝试仍不超过 `SOURCE_QUOTA`。来源准入都在第一次退回之前完成，这里不证明退回与扣减交错时的原子性，
+/// 那一段由 kxed-plugin-security 的 `refund_contract` 在进程内与 Redis 两个后端上证明。
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn sqlite_successes_interleaved_with_failures_keep_the_source_quota() {
+async fn sqlite_failures_among_concurrent_successes_stay_within_the_source_quota() {
     let path = std::env::temp_dir().join(format!("kxed-{}.sqlite", unique("interleaved")));
     let url = format!("sqlite://{}?mode=rwc", path.display());
     let mut running = harness(&url).boot().await.unwrap();
@@ -157,6 +158,53 @@ async fn sqlite_successes_interleaved_with_failures_keep_the_source_quota() {
         looked_up <= SOURCE_QUOTA.burst() as usize,
         "{looked_up} failed attempts reached the account table: {failures:?}"
     );
+    running.shutdown().await.unwrap();
+    std::fs::remove_file(path).unwrap();
+}
+
+/// `security.rate_limit.backend = "redis"` 时账户表登录改用 `SecurityPlugin` 发布的 Redis 限流器：失败占这个来源在 Redis 里的额度，
+/// 成功恰好退回自己那一次；来源地址每次运行不同，共享 Redis 上残留的计数不影响结论。由 `auth` 轮次的 `--ignored` 选中。
+#[tokio::test]
+#[ignore = "requires KXED_TEST_REDIS_URL pointing to a dedicated Redis or Valkey"]
+async fn shared_redis_account_login_counts_the_source_in_redis() {
+    let redis = std::env::var("KXED_TEST_REDIS_URL")
+        .expect("set KXED_TEST_REDIS_URL to a dedicated Redis or Valkey");
+    let path = std::env::temp_dir().join(format!("kxed-{}.sqlite", unique("redis-source")));
+    let url = format!("sqlite://{}?mode=rwc", path.display());
+    let mut running = harness(&url)
+        .config_override("redis.url", redis.as_str())
+        .config_override("security.rate_limit.backend", "redis")
+        .plugin(kxed_plugin_redis::RedisPlugin::new())
+        .plugin(kxed_plugin_security::SecurityPlugin::new())
+        .boot()
+        .await
+        .unwrap();
+    let limiter = running.require_state::<RateLimiter>().unwrap();
+    assert_eq!(format!("{limiter:?}"), "RateLimiter { backend: \"redis\" }");
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .subsec_nanos()
+        ^ std::process::id();
+    let [_, a, b, c] = nanos.to_be_bytes();
+    let ip = format!("10.{a}.{b}.{c}");
+    let lena = unique("lena");
+    let source = from(&running, &ip);
+    source.register(&lena, password()).await.unwrap();
+    let key = source_key(&running, &ip);
+    assert_eq!(
+        refused(source.login(&unique("ghost"), wrong()).await),
+        (401, "invalid_credentials".to_owned())
+    );
+    let before = limiter.peek(&SOURCE_QUOTA, &key).await.unwrap().remaining();
+    assert_eq!(
+        before,
+        SOURCE_QUOTA.burst() - 1,
+        "the failure is counted in Redis"
+    );
+    assert!(source.login(&lena, password()).await.is_ok());
+    let after = limiter.peek(&SOURCE_QUOTA, &key).await.unwrap().remaining();
+    assert_eq!(after, before, "the success gives back only its own attempt");
     running.shutdown().await.unwrap();
     std::fs::remove_file(path).unwrap();
 }

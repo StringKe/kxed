@@ -93,7 +93,7 @@ Redis 后端不作这项判定，gauge 保持 0。
 
 Security 层在认证之前运行，只能按来源或 `rate_limit_key` 计数。认证之后按账户、租户或操作限流（导出、发短信这类昂贵接口）用 plugin 发布到 `AppState` 的 `RateLimiter`：handler 用 `AppCtxRateLimiter` 的 `ctx.rate_limiter()?` 取得（facade prelude 在 `security` feature 下引入），按限额的周期构造配额：`RateQuota::new(name, requests_per_second, burst)`、`RateQuota::per_minute(name, count, burst)`、`RateQuota::per_hour(name, count, burst)`，或 `RateQuota::per(name, count, period, burst)`，例如每个登录账户每分钟导出 1 次写 `static EXPORT: RateQuota = RateQuota::per_minute("export", 1, 1);`，再调用 `limiter.check(&EXPORT, identity.subject()).await?`。登录前按手机号发验证码这类 key 由未认证请求决定的接口，要同时在 `security.rate_limit.routes` 给该路径加按来源的分档，原因见下表「进程内容量」一行。可运行、带测试的写法见 plugin-stack 示例的 [`examples/plugin-stack/src/notes/export.rs`](../../examples/plugin-stack/src/notes/export.rs)：配额是 `static`，key 取登录身份的 subject。
 
-`check` 是「扣一次，超限就拒绝」。只在失败时计数的场景（登录失败、验证码输错）用另外三个方法：
+`check` 是「扣一次，超限就拒绝」。按失败次数锁定的场景（登录失败、验证码输错）同样先 `check` 占一次，再按结果用下面的方法退回或清零：
 
 | 方法 | 作用 |
 |---|---|
@@ -102,7 +102,7 @@ Security 层在认证之前运行，只能按来源或 `rate_limit_key` 计数�
 | `refund(&quota, key, count)` | 原子地退回 `count` 次并返回退回后的 `RateStatus`，最多回到满额，例如查库前先 `check` 占一次、成功后退回这一次。读、回拨与写回不分步：进程内后端在同一把锁里完成，Redis 后端是同一段 Lua 脚本，与同一 key 的并发扣减不互相覆盖；`count` 为 0 等同 `peek` |
 | `clear(&quota, key)` | 删掉这个 key 的计数，之后立即回到满额：Redis 后端执行 `DEL`，进程内后端移除表项 |
 
-登录按「先 peek，失败 hit，成功 clear」写，失败满 5 次后每 12 秒补回一次机会，成功一次即清零：
+登录按「先 `check` 占一次，失败保留，成功 `clear`」写：每次尝试在校验密码之前原子地扣一次，同一时刻发出的一批错误密码也只有 5 个走到校验，失败满 5 次后每 12 秒补回一次机会，成功一次即清零：
 
 ```rust
 use axum::extract::Form;
@@ -125,9 +125,8 @@ async fn login(
 ) -> Result<&'static str, AppErr> {
     let key = format!("{}|{ip}", form.username);
     let limiter = ctx.rate_limiter()?;
-    limiter.peek(&LOGIN_FAILURES, &key).await?.ensure_remaining()?;
+    limiter.check(&LOGIN_FAILURES, &key).await?;
     if !password_matches(&form).await {
-        limiter.hit(&LOGIN_FAILURES, &key, 1).await?;
         return Err(AppErr::new(StatusCode::UNAUTHORIZED, "wrong user name or password"));
     }
     limiter.clear(&LOGIN_FAILURES, &key).await?;
@@ -135,7 +134,7 @@ async fn login(
 }
 ```
 
-key 由用户名与来源组成，攻击者换用户名时仍受来源维度约束。`ClientIp` 与本 plugin 的限流取同一个来源：`forwarded_headers` 下是按可信代理还原的客户端地址，其余取值下是连接对端；同时要在 `security.rate_limit.routes` 给登录路径加按来源的分档，原因见下表「进程内容量」一行。并发请求可能同时通过 `peek`，每个失败的请求随后都会 `hit`，所以同一窗口内的尝试次数至多多出同时在途的请求数，之后照常锁定。
+key 由用户名与来源组成，攻击者换用户名时仍受来源维度约束。`ClientIp` 与本 plugin 的限流取同一个来源：`forwarded_headers` 下是按可信代理还原的客户端地址，其余取值下是连接对端；同时要在 `security.rate_limit.routes` 给登录路径加按来源的分档，原因见下表「进程内容量」一行。跨用户名计数同一来源时不能在成功时 `clear`，那会抹掉同一出口地址后面别人的失败次数：成功时改调 `refund(&quota, &key, 1)` 只退回自己占的这一次，auth 账户表的 `SOURCE_QUOTA` 就是这样写的。先 `peek`、失败才 `hit` 的写法只扣失败的请求，但并发请求可能同时通过 `peek`，同一窗口内的尝试次数至多多出同时在途的请求数，只用在允许这点超额的场景。
 
 | 项目 | 行为 |
 |---|---|
