@@ -6899,7 +6899,7 @@ let enrollment = ctx.accounts()?.totp_setup().begin(&identity, "Books API", &use
 
 ## fly-member-role-option
 
-引入提交：Unreleased
+引入提交：`807d8616`（2026-10-15）
 
 `fly member add` 与 `fly member role` 的角色原来是位置参数，前两轮各换过一次顺序。角色与用户名都是自由字符串，`alice` 也是合法的角色名，按旧顺序写的脚本会被静默解析成另一组参数：`fly member role acme alice admin` 在上一版里把 alice 改成 admin，现在会把名为 admin 的成员改成角色 alice，以 0 退出。角色改为必填的具名选项 `--role <ROLE>`，位置参数只留租户与账户，以后不会再因顺序错位。
 
