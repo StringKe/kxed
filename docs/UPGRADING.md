@@ -6928,7 +6928,7 @@ rg -n 'fly member (add|role)' -g '*.rs' -g '*.sh' -g '*.md'
 
 ## sdui-module-names
 
-引入提交：Unreleased
+引入提交：`462892ef`（2026-10-16）
 
 SDUI 字段 `AutoComplete` 的大小写与同目录的 `TagsInput`、`TreeSelect` 不一致，Mantine 与 HTML 也都写 Autocomplete。仪表盘卡片的家族模块叫 `widget`，同为组件家族的 `fields`、`actions`、`layouts` 都用复数。两处改名，渲染与行为不变。
 
@@ -6957,7 +6957,7 @@ use kxed::plugins::livecell::sdui::{Autocomplete, AutocompleteOption};
 
 ## example-binary-names
 
-引入提交：Unreleased
+引入提交：`462892ef`（2026-10-16）
 
 11 个示例原来用 `[[bin]]` 把二进制改成 `kxed-<目录>`，另外 5 个沿用 package 名 `kxed-example-<目录>`，同一类产物有两套名字；`kxed-plugin-lifecycle`、`kxed-task-queues` 读起来还像框架自己的 crate。示例删掉 `[[bin]]`，二进制一律等于 package 名。
 
@@ -6990,7 +6990,7 @@ kubectl -n kxed get pod -l app.kubernetes.io/name=kxed-example-full-backend
 
 ## benchmark-and-xtask-names
 
-引入提交：Unreleased
+引入提交：`462892ef`（2026-10-16）
 
 benchmark 的 `kxed-node`、`kxed-orchestrator` 缺领域词，`kxed-browser` 看不出测的是 Livecell；xtask 有三条命令的名字与实现模块或其他命令的写法对不上。这些名字只出现在仓库自己的门禁与基准脚本里，应用代码不受影响。
 
