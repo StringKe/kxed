@@ -1,4 +1,4 @@
-//! `only_public_targets()` 与 `http_client.deny_private_targets` 的地址判定：域名在建连用的 resolver 里判定，
+//! `only_public_targets()` 与 `http_client.only_public_targets` 的地址判定：域名在建连用的 resolver 里判定，
 //! 解析结果就是连接用的地址，两次解析之间改指内网的 DNS 记录因此无效；IP 字面量不经 resolver，由发出前判定。
 
 use reqwest::dns::{Addrs, Name, Resolve, Resolving};

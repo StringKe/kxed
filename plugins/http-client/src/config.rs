@@ -21,8 +21,8 @@ pub struct HttpClientSettings {
     pub max_in_flight: usize,
     /// 本进程正在读入的回包字节合计上限；回包整读进内存，单个回包另受 `MAX_RESPONSE_BYTES` 约束。
     pub max_in_flight_response_bytes: usize,
-    /// 全部请求都按 `HttpClient::only_public_targets()` 发出；缺省关闭，本地开发与内网服务调用常连回环和私网地址。
-    pub deny_private_targets: bool,
+    /// 全部请求都只发往公网地址，被拒时是 500 `outbound_private_upstream`；缺省关闭，本地开发与内网服务调用常连回环和私网地址。
+    pub only_public_targets: bool,
 }
 
 const DEFAULT_MAX_IN_FLIGHT: usize = 128;
@@ -43,7 +43,7 @@ impl ConfigSection for HttpClientSettings {
             "user_agent": concat!("kxed/", env!("CARGO_PKG_VERSION")),
             "max_in_flight": DEFAULT_MAX_IN_FLIGHT,
             "max_in_flight_response_bytes": DEFAULT_MAX_IN_FLIGHT_RESPONSE_BYTES,
-            "deny_private_targets": false,
+            "only_public_targets": false,
         })
     }
 
@@ -95,7 +95,7 @@ impl Default for HttpClientSettings {
             user_agent: concat!("kxed/", env!("CARGO_PKG_VERSION")).to_string(),
             max_in_flight: DEFAULT_MAX_IN_FLIGHT,
             max_in_flight_response_bytes: DEFAULT_MAX_IN_FLIGHT_RESPONSE_BYTES,
-            deny_private_targets: false,
+            only_public_targets: false,
         }
     }
 }

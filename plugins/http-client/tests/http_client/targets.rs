@@ -1,5 +1,5 @@
-//! `only_public_targets()` 与 `http_client.deny_private_targets`：解析到回环的域名、内网 IP 字面量都在发出前被拒，
-//! 分类是 `Settled`、转 422 `outbound_private_target`；缺省不过滤，`HttpFake` 路由命中的请求不经过过滤。
+//! `only_public_targets()` 与 `http_client.only_public_targets`：解析到回环的域名、内网 IP 字面量都在发出前被拒，分类是 `Settled`；
+//! 显式调用被拒转 422 `outbound_private_target`，只由配置打开时转 500 `outbound_private_upstream`；缺省不过滤，`HttpFake` 路由命中的请求不经过过滤。
 
 use crate::{client, Upstream};
 use axum::http::StatusCode;
@@ -22,13 +22,14 @@ fn assert_rejected(error: OutboundErr) {
         matches!(error, OutboundErr::PrivateTarget { .. }),
         "{error}"
     );
+    assert_refused(error, 422, "outbound_private_target");
+}
+
+fn assert_refused(error: OutboundErr, status: u16, code: &str) {
     assert_eq!(error.class(), FailureClass::Settled);
     assert!(!error.may_have_executed());
     let app = AppErr::from(error);
-    assert_eq!(
-        (app.status().as_u16(), app.code()),
-        (422, Some("outbound_private_target"))
-    );
+    assert_eq!((app.status().as_u16(), app.code()), (status, Some(code)));
 }
 
 #[tokio::test]
@@ -75,24 +76,32 @@ async fn internal_ip_literals_are_rejected_without_resolution() {
     assert_eq!(upstream.hits(), 0);
 }
 
+/// 只由配置拒绝时是部署问题（配置的上游解析到内网），500 带自己的 code；同一进程里显式要求的调用仍是 422，客户端能区分两种来源。
 #[tokio::test]
-async fn the_setting_applies_the_filter_to_every_request_from_ctx_http() {
+async fn the_setting_filters_every_request_and_answers_apart_from_an_explicit_call() {
     let upstream = Upstream::answering(StatusCode::OK, "internal").await;
     let mut running = PluginHarness::new()
-        .config_override("http_client.deny_private_targets", "true")
+        .config_override("http_client.only_public_targets", "true")
         .plugin(HttpClientPlugin::new())
         .boot()
         .await
         .unwrap();
-    let ctx = AppCtx::new(running.app_state());
-    let error = ctx
-        .http()
-        .unwrap()
-        .get(&by_name(&upstream, "/admin"))
-        .send()
-        .await
-        .unwrap_err();
-    assert_rejected(error);
+    let http = AppCtx::new(running.app_state()).http().unwrap();
+    for url in [by_name(&upstream, "/admin"), upstream.url("/admin")] {
+        let error = http.get(&url).send().await.unwrap_err();
+        assert!(
+            matches!(error, OutboundErr::PrivateUpstream { .. }),
+            "{error}"
+        );
+        assert_refused(error, 500, "outbound_private_upstream");
+        let error = http
+            .only_public_targets()
+            .get(&url)
+            .send()
+            .await
+            .unwrap_err();
+        assert_rejected(error);
+    }
     assert_eq!(upstream.hits(), 0);
     running.shutdown().await.unwrap();
 }

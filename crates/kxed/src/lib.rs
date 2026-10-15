@@ -130,8 +130,8 @@ pub mod http {
     pub use crate::protocol::{Grouped, TopLevel};
     pub use axum::http::StatusCode;
     pub use axum::routing::MethodFilter;
+    pub use kxed_core::{source_prefix, HttpDrainSignal, RequestContext};
     pub use kxed_core::{Collection, Cursor, PageLinks, PageMeta};
-    pub use kxed_core::{HttpDrainSignal, RequestContext};
 
     /// handler 常用 extractor，解析失败返回带 `error` 码的 JSON；`multipart` feature 打开 multipart 解析，
     /// 总量受 `server.http.max_body_bytes` 约束。

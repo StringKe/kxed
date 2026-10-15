@@ -45,7 +45,7 @@ Security 在 `security.trusted_proxy.policy = "forwarded_headers"` 时用它算�
 
 `policy` 取 `unset`（默认）、`peer` 或 `forwarded_headers`，写 `disabled` 启动失败。只在 `SecurityPlugin` 注册时生效，配置里残留的 `security` 段不参与判定。选 `forwarded_headers` 的前提是入口代理覆盖写入或删除它不生成的转发头：只写 `Forwarded` 的代理要删掉客户端带来的 `X-Forwarded-For` 与 `X-Real-IP`，只写 `X-Real-IP` 的代理要删掉另外两种头，否则客户端写的那一种会被当作来源。`cidrs` 只解决多跳链路里跳过哪几层代理，不能替代入口代理清理转发头。
 
-按来源地址计数的地方一律按同一口径聚合：IPv4 按单个地址，IPv6 按 /64 前缀，IPv4-mapped IPv6（`::ffff:a.b.c.d`）按其 IPv4 地址。覆盖 Security 的全局与分档限流（进程内与 Redis 后端）、Livecell 的转发准入、Fly 的登录失败计数，以及下文的连接限额。一台主机通常独占一个 /64，按完整 IPv6 地址计数时每换一个后缀就得到一份新额度；代价是同一 /64 后面的多台设备共用一份额度。
+按来源地址计数的地方一律按同一口径聚合：IPv4 按单个地址，IPv6 按 /64 前缀，IPv4-mapped IPv6（`::ffff:a.b.c.d`）按其 IPv4 地址。覆盖 Security 的全局与分档限流（进程内与 Redis 后端）、Livecell 的转发准入、Fly 的登录失败计数，以及下文的连接限额。一台主机通常独占一个 /64，按完整 IPv6 地址计数时每换一个后缀就得到一份新额度；代价是同一 /64 后面的多台设备共用一份额度。`ClientIp` 是未聚合的地址，应用自己按来源组限流 key 时调用框架内部用的同一个函数 `source_prefix`（`kxed::http::source_prefix`，prelude 已引入）。
 
 限流有两点已知限制。进程内全局档把来源（或 `rate_limit_key` 返回的 key）hash 到 `security.trusted_proxy.rate_key_buckets`（默认 4096）个 bucket，不同来源可能落进同一个桶并共用额度，碰撞的来源互相挤占；调大该值只降低概率，Redis 后端按来源地址（IPv6 为 /64 前缀）原文计数，不受此限。
 
@@ -125,9 +125,9 @@ Security 在 `security.trusted_proxy.policy = "forwarded_headers"` 时用它算�
 
 ### 出站请求
 
-`kxed-plugin-http-client` 只在同一 origin 内跟随重定向（另放行同 host 从 http 升到 https 默认端口），跨 origin 的 3xx 原样返回给调用方，上游不能经 302 把请求转到内网。出站 SSRF 的责任划分：目标地址缺省不检查，本地开发与服务间调用常连回环和私网地址；URL 来自用户输入时（webhook 回调、头像或链接预览抓取），应用用 `ctx.http()?.only_public_targets()` 发出，或整进程设 `http_client.deny_private_targets = true`。
+`kxed-plugin-http-client` 只在同一 origin 内跟随重定向（另放行同 host 从 http 升到 https 默认端口），跨 origin 的 3xx 原样返回给调用方，上游不能经 302 把请求转到内网。出站 SSRF 的责任划分：目标地址缺省不检查，本地开发与服务间调用常连回环和私网地址；URL 来自用户输入时（webhook 回调、头像或链接预览抓取），应用用 `ctx.http()?.only_public_targets()` 发出；整进程只调公网 API 时另设 `http_client.only_public_targets = true`。
 
-开启后框架在建连用的 DNS resolver 里拒绝 IANA special-purpose 地址表中不可全局路由的段（回环、私网、链路本地含云元数据地址、ULA、CGNAT、文档、基准测试与保留段等），IPv4 映射、NAT64 与 6to4 地址按内嵌的 IPv4 判定，解析与连接用同一个结果，DNS rebinding 无效，IP 字面量在发出前判定，被拒时返回 422 `outbound_private_target`；全局开关下配置里的上游解析到内网同样被拒；这类请求不经过环境变量代理。应用仍负责决定哪些调用的 URL 来自用户输入，能用 host 白名单的场景先比较 host。本进程在途出站请求受 `http_client.max_in_flight` 约束，正在读入的回包字节合计受 `http_client.max_in_flight_response_bytes` 约束。请求带上当前请求的 `x-request-id` 与 `traceparent`，第三方能看到这两个值。做法见 [http-client README](plugins/http-client/README.md#重定向与-ssrf)。
+开启后框架在建连用的 DNS resolver 里拒绝 IANA special-purpose 地址表中不可全局路由的段（回环、私网、链路本地含云元数据地址、ULA、CGNAT、文档、基准测试与保留段等），IPv4 映射、NAT64 与 6to4 地址按内嵌的 IPv4 判定，解析与连接用同一个结果，DNS rebinding 无效，IP 字面量在发出前判定，显式调用被拒时返回 422 `outbound_private_target`；只由全局开关拒绝的请求（多半是配置的上游解析到内网）返回 500 `outbound_private_upstream`；这类请求不经过环境变量代理。应用仍负责决定哪些调用的 URL 来自用户输入，能用 host 白名单的场景先比较 host。本进程在途出站请求受 `http_client.max_in_flight` 约束，正在读入的回包字节合计受 `http_client.max_in_flight_response_bytes` 约束。请求带上当前请求的 `x-request-id` 与 `traceparent`，第三方能看到这两个值。做法见 [http-client README](plugins/http-client/README.md#重定向与-ssrf)。
 
 ### 进程内 TLS、压缩与静态文件
 

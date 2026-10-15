@@ -495,7 +495,7 @@ ConfigLoader::with_default
 | `http_client.user_agent` | `KXED__HTTP_CLIENT__USER_AGENT` | 缺省为 `kxed/` 后接 crate 版本；必须是非空的合法 header 文本，否则预检与启动都失败 |
 | `http_client.max_in_flight` | `KXED__HTTP_CLIENT__MAX_IN_FLIGHT` | `128`，范围 `1`..=`65536`；本进程同时在途的出站请求上限，含读回包的时间；N>1 时按进程计 |
 | `http_client.max_in_flight_response_bytes` | `KXED__HTTP_CLIENT__MAX_IN_FLIGHT_RESPONSE_BYTES` | `268435456`（256MiB），范围 `16777216`（16MiB，即单个回包上限）..=`68719476736`（64GiB）；本进程正在读入的回包字节合计上限，读完归还，等不到预算的回包在本次尝试的期限内等，等不到是 504 `outbound_timeout`；N>1 时按进程计 |
-| `http_client.deny_private_targets` | `KXED__HTTP_CLIENT__DENY_PRIVATE_TARGETS` | `false`；`true` 时 `ctx.http()` 的全部请求按 `only_public_targets()` 发出，目标解析到不可全局路由的地址（回环、私网、链路本地、ULA、CGNAT 等，IPv4 映射按内嵌的 IPv4 判定，段表见 http-client README「重定向与 SSRF」）时返回 422 `outbound_private_target`，配置里的上游与服务间调用同样被拒，不是 bool 时预检与启动都失败 |
+| `http_client.only_public_targets` | `KXED__HTTP_CLIENT__ONLY_PUBLIC_TARGETS` | `false`；`true` 时 `ctx.http()` 的全部请求只发往公网地址，目标解析到不可全局路由的地址（回环、私网、链路本地、ULA、CGNAT 等，IPv4 映射按内嵌的 IPv4 判定，段表见 http-client README「重定向与 SSRF」）时，没有显式调用 `only_public_targets()` 的请求返回 500 `outbound_private_upstream`（配置的上游与服务间调用同样被拒），显式调用的仍是 422 `outbound_private_target`；不是 bool 时预检与启动都失败 |
 | `notify.batch_size` | `KXED__NOTIFY__BATCH_SIZE` | `100`，范围 `1..=1000`；一轮至多领取的待推送行数；需要 facade feature `notify` |
 | `notify.lease` | `KXED__NOTIFY__LEASE` | `30s`，范围 `1s`..=`1h`；进程崩溃或冻结超过它后行由其他进程接手 |
 | `notify.poll_interval` | `KXED__NOTIFY__POLL_INTERVAL` | `500ms`，范围 `10ms`..=`60s` 且短于 `notify.lease` |

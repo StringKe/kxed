@@ -21,7 +21,15 @@ pub struct HttpClient {
     shared: Arc<Shared>,
     scope: Option<RequestContext>,
     deadline: Option<Instant>,
-    public_only: bool,
+    filter: TargetFilter,
+}
+
+/// 地址过滤由谁打开：调用方显式要求时被拒是提交的 URL 不可用，只由配置打开时多半是配置的上游解析到了内网。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum TargetFilter {
+    Any,
+    Configured,
+    Requested,
 }
 
 struct Shared {
@@ -69,7 +77,11 @@ impl HttpClient {
             }),
             scope: None,
             deadline: None,
-            public_only: settings.deny_private_targets,
+            filter: if settings.only_public_targets {
+                TargetFilter::Configured
+            } else {
+                TargetFilter::Any
+            },
         })
     }
 
@@ -97,7 +109,7 @@ impl HttpClient {
             }),
             scope: self.scope,
             deadline: self.deadline,
-            public_only: self.public_only,
+            filter: self.filter,
         }
     }
 
@@ -107,16 +119,24 @@ impl HttpClient {
             shared: self.shared.clone(),
             scope: ctx.request_context().cloned(),
             deadline: ctx.deadline(),
-            public_only: self.public_only,
+            filter: self.filter,
         }
     }
 
     /// 之后的请求只发往公网地址：目标是回环、私网、链路本地、ULA、CGNAT、云元数据等不可全局路由的地址时返回
-    /// [`OutboundErr::PrivateTarget`]，请求不发出。URL 来自用户输入（webhook 回调、链接预览）时使用。
+    /// [`OutboundErr::PrivateTarget`]（422），请求不发出。URL 来自用户输入（webhook 回调、链接预览）时使用。
     pub fn only_public_targets(&self) -> Self {
         Self {
-            public_only: true,
+            filter: TargetFilter::Requested,
             ..self.clone()
+        }
+    }
+
+    fn not_public(&self, target: &str) -> OutboundErr {
+        let target = target.to_owned();
+        match self.filter {
+            TargetFilter::Requested => OutboundErr::PrivateTarget { target },
+            _ => OutboundErr::PrivateUpstream { target },
         }
     }
 
@@ -192,10 +212,9 @@ impl HttpClient {
         {
             return answer;
         }
-        if self.public_only && !targets::literal_is_public(request.url()) {
-            return Err(OutboundErr::PrivateTarget {
-                target: target.to_owned(),
-            });
+        let public_only = self.filter != TargetFilter::Any;
+        if public_only && !targets::literal_is_public(request.url()) {
+            return Err(self.not_public(target));
         }
         // 等名额的时间算在这次尝试的期限里，回包读完才归还名额。
         let started = Instant::now();
@@ -213,15 +232,18 @@ impl HttpClient {
             });
         }
         *request.timeout_mut() = Some(remaining);
-        let client = if self.public_only {
+        let client = if public_only {
             &self.shared.public_client
         } else {
             &self.shared.client
         };
-        let response = client
-            .execute(request)
-            .await
-            .map_err(|error| sent_failure(target, &error))?;
+        let response = client.execute(request).await.map_err(|error| {
+            if targets::rejected(&error) {
+                self.not_public(target)
+            } else {
+                sent_failure(target, &error)
+            }
+        })?;
         let deadline = started + timeout;
         let response =
             HttpResponse::read(response, target, &self.shared.response_bytes, deadline).await;
@@ -250,9 +272,7 @@ fn same_origin(attempt: Attempt<'_>) -> Action {
 /// 建连阶段（含 DNS、TLS）失败时请求确定没有发出；之后的失败都可能已被对方执行。
 fn sent_failure(target: &str, error: &reqwest::Error) -> OutboundErr {
     let target = target.to_owned();
-    if targets::rejected(error) {
-        OutboundErr::PrivateTarget { target }
-    } else if error.is_connect() {
+    if error.is_connect() {
         OutboundErr::Connect { target }
     } else if error.is_timeout() {
         OutboundErr::Timeout { target }
@@ -267,7 +287,7 @@ impl std::fmt::Debug for HttpClient {
             .field("timeout", &self.shared.timeout)
             .field("request_scoped", &self.scope.is_some())
             .field("deadline", &self.deadline)
-            .field("public_only", &self.public_only)
+            .field("target_filter", &self.filter)
             .finish_non_exhaustive()
     }
 }
