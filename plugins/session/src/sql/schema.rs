@@ -1,16 +1,24 @@
 use super::unavailable;
+use kxed_plugin_seaorm::{lock_for_ddl, schema_current};
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, TransactionTrait};
 use tower_sessions::session_store;
 
+/// 结构完整时只读目录，不执行 DDL；缺结构时 PostgreSQL 在带 `lock_timeout` 的事务里建，遇写事务持锁时失败而不是排队。
 pub(super) async fn migrate(database: &DatabaseConnection) -> session_store::Result<()> {
+    let probes = ["SELECT id, bytes, expires_at FROM kxed_session_records WHERE 1 = 0"];
+    if schema_current(database, &probes, &["kxed_session_record_expiry"])
+        .await
+        .map_err(unavailable)?
+    {
+        return Ok(());
+    }
     let backend = database.get_database_backend();
     if backend != DbBackend::Postgres {
         return create(database, backend).await;
     }
     // PostgreSQL 的 CREATE ... IF NOT EXISTS 在并发下仍会撞上系统表唯一约束，多个进程同时启动时先取同一把锁。
     let transaction = database.begin().await.map_err(unavailable)?;
-    transaction
-        .execute_unprepared("SELECT pg_advisory_xact_lock(1803052388, 1936028526)")
+    lock_for_ddl(&transaction, (1803052388, 1936028526))
         .await
         .map_err(unavailable)?;
     create(&transaction, backend).await?;

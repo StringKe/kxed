@@ -386,7 +386,9 @@ async fn change_password(ctx: &AppCtx, password: SecretString) -> Result<String,
 }
 ```
 
-`with_accounts()` 在 start 时先照 `with_database` 建认证记录表，再执行 `SeaOrmAccounts::migrate` 建 `kxed_users`（`id` 的十进制文本就是 subject，用户名唯一，Argon2id 哈希、安全戳、`disabled`、加密的 TOTP 密钥与最近一次成功的 step）与 `kxed_user_recovery_codes`，已存在的表不动，PostgreSQL 上用 advisory lock 串行多个进程的建表。随后发布账户表并用它作缺省 guard 的账户 validator；handler、seeder 与命令用 `ctx.accounts()?` 取 `SeaOrmAccounts`，没用 `with_accounts()` 时 500 `state_missing`。实体在 `kxed_plugin_auth::users` 与 `user_recovery_codes`，业务表可以按 `users::Column::Id` 关联。缺 `SeaOrmPlugin` 时预检与启动报出与 `with_database` 相同的错误；没配 `app.key` 时同样在预检与启动报配置错误，TOTP 密钥要用它加密。
+`with_accounts()` 在 start 时先照 `with_database` 建认证记录表，再执行 `SeaOrmAccounts::migrate` 建 `kxed_users`（`id` 的十进制文本就是 subject，用户名唯一，Argon2id 哈希、安全戳、`disabled`、加密的 TOTP 密钥与最近一次成功的 step）与 `kxed_user_recovery_codes`，结构完整时只读目录、不执行 DDL；缺表或缺索引时 PostgreSQL 在带 5s `lock_timeout` 的事务里建，用 advisory lock 串行多个进程的建表，写事务持锁超过上限时启动失败而不是排队。
+
+建表之后发布账户表并用它作缺省 guard 的账户 validator；handler、seeder 与命令用 `ctx.accounts()?` 取 `SeaOrmAccounts`，没用 `with_accounts()` 时 500 `state_missing`。实体在 `kxed_plugin_auth::users` 与 `user_recovery_codes`，业务表可以按 `users::Column::Id` 关联。缺 `SeaOrmPlugin` 时预检与启动报出与 `with_database` 相同的错误；没配 `app.key` 时同样在预检与启动报配置错误，TOTP 密钥要用它加密。
 
 用户名去掉首尾空白后转成小写存储与比较，只差大小写的两个名字是同一个账户，结论不随 PostgreSQL、MySQL、TiDB 或 SQLite 的排序规则变化。`register` 在规整后的用户名为空、超过 191 个字符或含控制字符时 422 `username_invalid`，已被占用 409 `username_taken`，密码短于 12 个字符（`MIN_PASSWORD_CHARS`，与 Fly 相同）422 `password_too_short`；成功时返回带安全戳的 principal。`login` 对用户名不存在、密码不符与账户已停用都返回 401 `invalid_credentials`，账户不存在时照样做一次同成本的 Argon2id 运算；存储哈希的参数过时时按 [登录时升级哈希](#登录时升级哈希) 以旧哈希为条件写回，登录期间改过的密码不被覆盖。
 

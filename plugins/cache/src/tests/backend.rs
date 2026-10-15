@@ -200,4 +200,39 @@ mod redis {
         let clustered = pooled("redis").topology(kxed_core::ProcessTopology::cluster());
         assert_eq!(boot(clustered).await, Ok(CacheLocality::Shared));
     }
+
+    /// Redis 上的比较后删除跳过值头再比较：值已被换掉时不删，相等时才删，webhook 撤销标记依赖这两支。
+    #[tokio::test]
+    #[ignore = "requires KXED_TEST_CACHE_REDIS_URL pointing to a dedicated Redis or Valkey"]
+    async fn remove_if_equal_on_redis_leaves_a_value_that_was_replaced() {
+        let url = std::env::var("KXED_TEST_CACHE_REDIS_URL")
+            .expect("set KXED_TEST_CACHE_REDIS_URL to a dedicated Redis or Valkey");
+        let mut running = PluginHarness::new()
+            .config_override("redis.url", url)
+            .config_override("cache.backend", "redis")
+            .config_override(
+                "cache.redis.prefix",
+                format!("lib-remove-if-equal-{}", std::process::id()),
+            )
+            .plugin(RedisPlugin::new())
+            .plugin(CachePlugin::new())
+            .boot()
+            .await
+            .unwrap();
+        let cache = running.require_state::<crate::Cache>().unwrap();
+        cache.insert("marker", &b"processing:1"[..]).await.unwrap();
+        cache.insert("marker", &b"processing:2"[..]).await.unwrap();
+        assert!(!cache
+            .remove_if_equal("marker", "processing:1")
+            .await
+            .unwrap());
+        let kept = cache.get("marker").await.unwrap();
+        assert_eq!(kept.as_deref(), Some(&b"processing:2"[..]));
+        assert!(cache
+            .remove_if_equal("marker", "processing:2")
+            .await
+            .unwrap());
+        assert!(cache.get("marker").await.unwrap().is_none());
+        running.shutdown().await.unwrap();
+    }
 }

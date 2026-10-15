@@ -30,6 +30,7 @@ mod query_metrics;
 mod relative;
 mod release;
 mod seed;
+mod startup_schema;
 pub mod tenant;
 #[cfg(feature = "testing")]
 #[cfg_attr(docsrs, doc(cfg(feature = "testing")))]
@@ -66,6 +67,7 @@ pub use sea_orm::DatabaseConnection;
 #[cfg_attr(docsrs, doc(cfg(feature = "migration")))]
 pub use sea_orm_migration;
 pub use seed::{Seed, Seeder, Seeders};
+pub use startup_schema::{lock_for_ddl, schema_current};
 pub use transaction::transaction;
 
 pub type DatabasePool = DatabaseConnection;

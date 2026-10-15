@@ -1,16 +1,25 @@
 use super::{begin_detached, dialect, unavailable, AuthError};
-use kxed_core::audit::{audit_column_definitions, ActorIdKind, SqlDialect};
+use kxed_core::audit::{audit_column_definitions, ActorIdKind, SqlDialect, AUDIT_COLUMNS};
+use kxed_plugin_seaorm::{lock_for_ddl, schema_current};
 use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionOptions};
 
+const INDEXES: [&str; 2] = ["kxed_auth_record_account", "kxed_auth_record_expiry"];
+
+/// 结构完整时只读目录，不执行 DDL；缺结构时 PostgreSQL 在带 `lock_timeout` 的事务里建，遇写事务持锁时失败而不是排队。
 pub(super) async fn migrate(
     database: &DatabaseConnection,
     kind: ActorIdKind,
 ) -> Result<(), AuthError> {
+    if schema_current(database, &probes(), &INDEXES)
+        .await
+        .map_err(unavailable)?
+    {
+        return Ok(());
+    }
     let dialect = dialect(database).await?;
     if dialect == SqlDialect::Postgres {
         let transaction = begin_detached(database, TransactionOptions::default()).await?;
-        transaction
-            .execute_unprepared("SELECT pg_advisory_xact_lock(1803052388, 1635087464)")
+        lock_for_ddl(&transaction, (1803052388, 1635087464))
             .await
             .map_err(unavailable)?;
         create(&transaction, dialect, kind).await?;
@@ -18,6 +27,17 @@ pub(super) async fn migrate(
     } else {
         create(database, dialect, kind).await
     }
+}
+
+fn probes() -> [String; 2] {
+    let audit = AUDIT_COLUMNS.join(", ");
+    [
+        format!("SELECT namespace, account, {audit} FROM kxed_auth_subjects WHERE 1 = 0"),
+        format!(
+            "SELECT namespace, id, account, device, expires_at, idle_seconds, last_seen_at, \
+             cookie_id, body, {audit} FROM kxed_auth_records WHERE 1 = 0"
+        ),
+    ]
 }
 
 async fn create(

@@ -6,7 +6,7 @@ use axum::http::Request;
 use axum::routing::get;
 use axum::Router;
 use http_body_util::BodyExt;
-use kxed_core::testing::{PluginHarness, RunningPluginHarness};
+use kxed_core::testing::{PluginHarness, RunningPluginHarness, EVENT_LIMIT};
 use kxed_core::ProcessTopology;
 use kxed_plugin_seaorm::SeaOrmPlugin;
 use kxed_plugin_session::tower_sessions::session::Id;
@@ -15,7 +15,7 @@ use kxed_plugin_session::{
     SessionStoreLocality, SessionStoreScope, SqlSessionStore, StoredRecord,
 };
 use sea_orm::sea_query::{Expr, ExprTrait, Query};
-use sea_orm::{ConnectionTrait, Database, DatabaseConnection};
+use sea_orm::{ConnectionTrait, Database, DatabaseConnection, TransactionTrait};
 use time::{Duration, OffsetDateTime};
 use tower::ServiceExt;
 
@@ -90,6 +90,25 @@ async fn shared_database_session_contract() {
     one.delete(created).await.unwrap();
     first.close().await.unwrap();
     second.close().await.unwrap();
+}
+
+/// 结构完整时 migrate 只读目录：写事务持有表锁期间启动的进程不排队，也不让后续写入排在它的 DDL 后面。
+#[tokio::test]
+#[ignore = "requires KXED_SESSION_TEST_DATABASE_URL pointing to an isolated PostgreSQL, MySQL or TiDB test database"]
+async fn migrate_skips_ddl_while_a_writer_holds_the_table() {
+    let url = std::env::var("KXED_SESSION_TEST_DATABASE_URL")
+        .expect("set KXED_SESSION_TEST_DATABASE_URL to an isolated test database");
+    let database = Database::connect(&url).await.unwrap();
+    SqlSessionStore::migrate(&database).await.unwrap();
+    let writer = database.begin().await.unwrap();
+    writer
+        .execute_unprepared("UPDATE kxed_session_records SET expires_at = expires_at WHERE 1 = 0")
+        .await
+        .unwrap();
+    let migrated = tokio::time::timeout(EVENT_LIMIT, SqlSessionStore::migrate(&database)).await;
+    assert!(matches!(migrated, Ok(Ok(()))), "{migrated:?}");
+    writer.rollback().await.unwrap();
+    database.close().await.unwrap();
 }
 
 async fn counter(session: Session) -> String {

@@ -278,6 +278,8 @@ service 要拿着连接才能构造、所以在 `App::plugins_with` 的闭包里
 
 登记迁移的示例见 `examples/resident-sql/src/main.rs`。
 
+不进 `Migrator`、每次启动都执行的幂等建表（Auth 记录表、账户表、Session 表与 Search 同步表）先调用 `schema_current(&db, &probes, &indexes)` 只读目录：`probes` 是逐表的 `SELECT <全部列> FROM <表> WHERE 1 = 0`，`indexes` 是全部索引名，返回 `true` 时跳过 DDL。PostgreSQL 的 `CREATE INDEX IF NOT EXISTS` 无事可做也先拿表锁，MySQL 的 `CREATE TABLE IF NOT EXISTS` 要等写事务的 metadata lock，跳过之后写事务持锁期间启动的进程不排队。确实要建时，PostgreSQL 在事务里先调用 `lock_for_ddl(&transaction, (key1, key2))`：它设 5s 的 `lock_timeout` 并取事务级 advisory lock，写事务持锁超过上限时启动失败，不让排在锁队列里的 DDL 阻塞后续写入。
+
 ### 不经 plugin
 
 测试或独立工具不注册 `SeaOrmPlugin` 时，对一个连接池调用 `migrate_serialized::<Migrator>(&db, lock)` 迁移，`down_serialized::<Migrator>(&db, lock, steps)` 回滚，取锁方式与上表相同。迁移之前要在同一事务里执行不属于任何迁移的步骤时用两段式写法：`SerializedMigration::begin(&db, lock)` 取锁，在 `transaction()` 上执行前置步骤，再 `up::<Migrator>()` 迁移、提交并释放锁。PostgreSQL 与 SQLite 上前置步骤与迁移原子提交；MySQL 与 TiDB 的 DDL 隐式提交，两段只在同一把锁下串行，失败后已执行的 DDL 不回滚，前置步骤与迁移都要写成可以重跑（例如 `IF NOT EXISTS`）。迁移失败与 `abort()` 都在返回前释放锁，下一个进程不必等 `lock.wait` 到期。前置步骤失败时调用 `abort()` 回滚并释放锁；直接丢弃时事务回滚，但 MySQL 与 TiDB 的锁留在归还连接池的那条连接上，直到连接关闭。

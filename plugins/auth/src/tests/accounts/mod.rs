@@ -158,5 +158,23 @@ async fn sqlite_accounts_register_sign_in_and_keep_second_factors() {
 async fn shared_database_accounts_contract() {
     let url =
         std::env::var("KXED_AUTH_TEST_DATABASE_URL").expect("set KXED_AUTH_TEST_DATABASE_URL");
+    migrate_skips_ddl_while_a_writer_holds_the_table(&url).await;
     contract(&url).await;
+}
+
+/// 结构完整时 migrate 只读目录，写事务持锁期间启动不排队；与 `contract` 串行，避免它收尾删表时并发。
+async fn migrate_skips_ddl_while_a_writer_holds_the_table(url: &str) {
+    use sea_orm::{ConnectionTrait, TransactionTrait};
+    let database = sea_orm::Database::connect(url).await.unwrap();
+    SeaOrmAccounts::migrate(&database).await.unwrap();
+    let writer = database.begin().await.unwrap();
+    writer
+        .execute_unprepared("UPDATE kxed_user_recovery_codes SET code_hash = code_hash WHERE 1 = 0")
+        .await
+        .unwrap();
+    let limit = kxed_core::testing::EVENT_LIMIT;
+    let migrated = tokio::time::timeout(limit, SeaOrmAccounts::migrate(&database)).await;
+    assert!(matches!(migrated, Ok(Ok(()))), "{migrated:?}");
+    writer.rollback().await.unwrap();
+    database.close().await.unwrap();
 }

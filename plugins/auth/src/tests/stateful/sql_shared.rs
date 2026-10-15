@@ -1,5 +1,5 @@
 //! PostgreSQL、MySQL 与 TiDB 上的认证记录合同：与 `sql.rs` 共用 `KXED_AUTH_TEST_DATABASE_URL`
-//! 轮次，覆盖 abilities 的持久化与授权上限、损坏记录的隔离；连接与清理辅助函数供 `sql_lifecycle` 共用。
+//! 轮次，覆盖启动迁移不与写事务排队、abilities 的持久化与授权上限、损坏记录的隔离；连接与清理辅助函数供 `sql_lifecycle` 共用。
 
 use crate::{
     AuthError, AuthGuards, AuthPlugin, AuthPrincipal, AuthStore, LoginOptions, SqlAuthStore,
@@ -9,7 +9,7 @@ use kxed_core::access::{AccessError, Grants, GuardAccess, GuardAccessRegistry};
 use kxed_core::testing::EVENT_LIMIT;
 use kxed_core::{ExposeSecret, Identity};
 use sea_orm::sea_query::{Expr, ExprTrait, Query};
-use sea_orm::{ConnectOptions, ConnectionTrait, Database, DatabaseConnection};
+use sea_orm::{ConnectOptions, ConnectionTrait, Database, DatabaseConnection, TransactionTrait};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -53,6 +53,26 @@ pub(super) async fn cleanup(database: &DatabaseConnection, namespace: &str) {
             .to_owned();
         database.execute(&query).await.unwrap();
     }
+}
+
+/// 结构完整时 migrate 只读目录：写事务持有记录表锁期间启动的进程不排队，也不让后续认证写入排在它的 DDL 后面。
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires KXED_AUTH_TEST_DATABASE_URL pointing to an isolated PostgreSQL, MySQL or TiDB test database"]
+async fn shared_database_migrate_skips_ddl_while_a_writer_holds_the_table() {
+    let database = connect().await;
+    let writer = database.begin().await.unwrap();
+    writer
+        .execute_unprepared("UPDATE kxed_auth_records SET body = body WHERE 1 = 0")
+        .await
+        .unwrap();
+    let migrated = tokio::time::timeout(
+        EVENT_LIMIT,
+        SqlAuthStore::migrate(&database, super::TEXT_IDS),
+    )
+    .await;
+    assert!(matches!(migrated, Ok(Ok(()))), "{migrated:?}");
+    writer.rollback().await.unwrap();
+    database.close().await.unwrap();
 }
 
 struct ReportAccess;
