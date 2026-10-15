@@ -136,7 +136,7 @@ impl Named {
             if first.is_ok() {
                 first = closed;
             }
-            drop(pool.keepalive);
+            drop(pool);
         }
         first
     }
