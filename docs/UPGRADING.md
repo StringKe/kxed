@@ -6597,7 +6597,7 @@ let token = ctx.recent_auth()?.confirm(&identity, form.password, user.password_h
 
 ## auth-accounts-app-err
 
-引入提交：`d098ed11`（2026-10-15）、`96606e3f`（2026-10-15）、Unreleased
+引入提交：`d098ed11`（2026-10-15）、`96606e3f`（2026-10-15）、`3f86e1c3`（2026-10-15）
 
 `SeaOrmAccounts` 的公开方法统一返回 `AppErr`：原来登录类返回 `AppErr`、管理类返回 `AuthError`，在 Task、seeder 与命令里组合两组方法要分别处理两种错误。删除被业务表外键引用的账户原来按存储不可用 503，客户端照重试也永远失败，现在是 409。登录在查库之前先占来源额度，已被拒的来源不再每次占一条连接查账户表。注册另拒绝双向控制符与零宽字符，与 Fly 的账户名规则一致。
 
@@ -6632,7 +6632,7 @@ let token = ctx.accounts()?.confirm_password(&identity, form.password).await?;
 
 ## fly-account-usernames
 
-引入提交：`96606e3f`（2026-10-15）、Unreleased
+引入提交：`96606e3f`（2026-10-15）、`e167f7a0`（2026-10-15）
 
 `SeaOrmAccountService` 的用户名改为规整后存储与比较，规则与 auth `with_accounts()` 账户表相同：NFKC、转小写、去首尾空白。原来按原样存储，MySQL 上靠缺省排序规则 `utf8mb4_0900_ai_ci` 比较，重音与全角变体命中同一账户，却各得一份（用户名, 来源）额度；PostgreSQL 与 SQLite 上大小写不同又是两个账户。`AccountAdmin` 同时新增必填方法 `delete_user`，运维命令 `fly user delete` 调用它。
 
@@ -6665,7 +6665,7 @@ async fn show_user_by_id(&self, user: i64) -> Result<Option<AccountRecord>, Acco
 
 ## command-target
 
-引入提交：Unreleased
+引入提交：`e167f7a0`（2026-10-15）
 
 `Command` 新增缺省方法 `async fn target(&self, ctx: &AppCtx) -> Result<Option<String>, AppErr>`：破坏性命令在 `check` 之后、确认提示之前求值，返回的文字写在提示的命令行之后。按用户名找账户的命令原来只回显命令行，用户名经规整后命中的可能是另一行，运维回车前看不出来；`fly user`、`fly totp`、`fly member remove`、`auth user` 与 `auth totp reset` 的破坏性命令现在写出解析到的账户 id 与库里存的用户名，例如 `Run "fly user delete Alice" (user 2 "alice") in environment "production"? [y/N]`。
 
@@ -6677,7 +6677,7 @@ rg -n 'CommandDecl \{|in environment' -g '*.rs'
 
 ## object-store-read-buffer-builder
 
-引入提交：Unreleased
+引入提交：`f5915ac3`（2026-10-15）
 
 读缓冲额度只在构造期设定。原来 `ObjectStores::with_read_buffer_bytes` 是句柄上的公开方法，对 `ctx.object_stores()` 的克隆调用会静默得到一份独立额度，plugin 发布的句柄的上限随之失效；它也不按配置键的范围校验，传 1 字节照常接受。
 
