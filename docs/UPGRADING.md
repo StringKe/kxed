@@ -6677,7 +6677,7 @@ rg -n 'CommandDecl \{|in environment' -g '*.rs'
 
 ## object-store-read-buffer-builder
 
-引入提交：`f5915ac3`（2026-10-15）、Unreleased
+引入提交：`f5915ac3`（2026-10-15）、`d3c8f566`（2026-10-15）
 
 读缓冲额度只在构造期设定。原来 `ObjectStores::with_read_buffer_bytes` 是句柄上的公开方法，对 `ctx.object_stores()` 的克隆调用会静默得到一份独立额度，plugin 发布的句柄的上限随之失效；它也不按配置键的范围校验，传 1 字节照常接受。现在额度在 `ObjectStorePlugin` 上设定，三个构造器同一规则：缺省取配置键 `object_store.read_buffer_bytes`，代码里的 `read_buffer_bytes(bytes)` 覆盖它。
 
@@ -6705,7 +6705,7 @@ let plugin = ObjectStorePlugin::stores(ObjectStores::new(store)).read_buffer_byt
 
 ## auth-accounts-identity
 
-引入提交：Unreleased
+引入提交：`582b7d53`（2026-10-15）
 
 `SeaOrmAccounts` 上面向当前登录者的方法原来有三种参数形状：`current` 与 `confirm_password` 收 `impl AsRef<Identity>`，`TotpSetup` 与 `revoke_current` 收 `&Identity`，`change_password` 与 `delete` 收 subject 字符串。收 subject 的两个入口与 `current` 都不看身份的 guard，账户只挂在缺省 guard 上，别的 guard 上同一个 subject 的身份能读到并改动这个账户；`TotpSetup` 却按 guard 拒绝。现在这些方法统一收 `impl AsRef<Identity>` 并按 guard 判定，按 subject 操作的入口改名，只留给运维命令与 seeder。
 
@@ -6735,7 +6735,7 @@ let principal = ctx.accounts()?.change_password(&ctx.require_identity().await?, 
 
 ## fly-account-transaction-database
 
-引入提交：Unreleased
+引入提交：`173f2b36`（2026-10-15）、`e75412b3`（2026-10-15）、`7e42aac5`（2026-10-15）
 
 Fly 账户表在 auth `with_accounts()` 账户表已有的两处合同上补齐。`SeaOrmAccountService::delete_user_within` 原来不比对事务所在的库：事务开在另一个库上时，那个库没有 `fly_users` 就报 503 存储不可用，有同名表就按 id 删掉那个库里的行，账户表所在库里的账户原样保留。两套账户表同一种失败的 code 原来不同，管两套账户表的脚本要分别记两份。
 
@@ -6761,7 +6761,7 @@ txn.commit().await?;
 
 ## command-target-write-back
 
-引入提交：Unreleased
+引入提交：`173f2b36`（2026-10-15）
 
 `Command::target` 的接收者由 `&self` 改为 `&mut self`。原来破坏性命令在 `target` 里按用户名解析出账户 id 写进确认提示，`run` 再按用户名解析一次：提示停留期间账户被删、同名账户重新注册时，回车后改的是另一行。现在 `target` 把解析到的 id 写回自己的参数，`run` 按它执行；`auth user`、`auth totp reset`、`fly user` 与 `fly totp` 的破坏性命令都这样做，按名字只解析一次，原来与 `target` 重复的 `check` 一并删掉。
 
@@ -6786,7 +6786,7 @@ async fn target(&mut self, ctx: &AppCtx) -> Result<Option<String>, AppErr> {
 
 ## within-table-identity
 
-引入提交：Unreleased
+引入提交：`582b7d53`（2026-10-15）
 
 Task 的 `.within(&txn)`、`SqlTaskStore::admit_in` 与账户表的 `delete_within` 在写入前比对调用方事务与目标表是否在同一个库。原来 MySQL 与 TiDB 只比 `DATABASE()` 库名，两台服务器上的同名库无法区分；任一侧取不到身份时直接放行。现在两处共用 `kxed_core::database::table_identity` 与 `same_table`：MySQL 比 `@@server_uuid` 与库名，TiDB 的 `server_uuid` 是固定全零值，改比库名与集群内唯一的 `TIDB_TABLE_ID`；只有一侧取到身份时按别的库拒绝，两侧都是内存 SQLite 时仍不比对。
 
