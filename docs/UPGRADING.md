@@ -6492,7 +6492,7 @@ let token = ctx.recent_auth()?.confirm(&identity, password, stored).await?;
 
 ## auth-accounts-handle
 
-引入提交：Unreleased
+引入提交：`3d604fc0`（2026-10-15）
 
 `AuthPlugin::with_accounts()` 的账户表只有一种取法与一种写法：handler、seeder 与命令用 `ctx.accounts()?`，句柄自己带着 `PasswordVerifier` 与限流器，不再逐次传入。登录按用户名计数，用户名按小写规整，最短密码与 Fly 统一，没配 `app.key` 时启动失败而不是到启用 TOTP 时才 503。
 
@@ -6533,7 +6533,7 @@ match ctx.accounts()?.login(&form.username, password).await? {
 
 ## task-submit-key-only
 
-引入提交：Unreleased
+引入提交：`26c9235c`（2026-10-15）
 
 提交处 `.unique(key)` 与 `.exclusive(key)` 只换键，阶段与处置沿用 `#[task]` 声明：原来 `.unique(key)` 总是 `UntilFinished`、`.exclusive(key)` 总是 `Queue`，声明了 `unique_until = "started"` 或 `exclusive_mode = "skip"` 的 Task 在提交处换键时策略被静默改回缺省。`.unique_until_started(key)` 与 `.exclusive_or_skip(key)` 仍显式指定阶段与处置。测试断言面的唯一键改为与 `Exclusive` 同形的 `Unique`。存储与 wire 不变。
 
