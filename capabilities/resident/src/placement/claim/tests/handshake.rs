@@ -194,7 +194,7 @@ async fn unreachable_predecessor_is_not_cleared_one_millisecond_before_its_lease
     }
     let fabric = FabricHandle::local_only(Arc::new(NeverAsked)).await;
     // 从未连接过的 NodeId：`Dest::Node(predecessor)` 必然拿不到 session，
-    // `ask` 会以 `AskErr::NoRoute` 收场，模拟「联系不上」而不需要真实网络。
+    // `ask` 会以 `AskError::NoRoute` 收场，模拟「联系不上」而不需要真实网络。
     let predecessor = node(999);
     let local = node(1);
     let departed_at = Instant::now();

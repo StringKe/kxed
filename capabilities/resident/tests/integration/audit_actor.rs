@@ -1,7 +1,7 @@
 //! Resident 回调的审计操作者：调用方的请求身份不随 envelope 进入实体 task，
 //! activate、handle 与 deactivate 看到的都是内部操作者 `resident`。
 
-use kxed_core::audit::{as_actor, current_actor, Actor};
+use kxed_core::audit::{current_actor, within_actor, Actor};
 use kxed_core::plugin::AppState;
 use kxed_resident::{
     DeactivateReason, Resident, ResidentCtx, ResidentId, ResidentService, ResidentSettings,
@@ -48,7 +48,7 @@ async fn callbacks_run_as_the_resident_actor_not_the_caller() {
         Arc::new(ResidentService::new(ResidentSettings::default(), AppState::default()).unwrap());
     let recorder = service.of::<Recorder>(ResidentId::new("room-1").unwrap());
     let caller = Actor::new("user", "7").unwrap();
-    let reply = as_actor(caller.clone(), async {
+    let reply = within_actor(caller.clone(), async {
         let reply = recorder.call(Touch).await;
         assert_eq!(current_actor(), caller);
         reply

@@ -264,7 +264,7 @@ mod tests {
     use super::*;
     use crate::fanout::SubscriberRunner;
     use crate::metrics::EventMetrics;
-    use crate::{EventOn, EventOnOutcome, OnDelivery, OnFut};
+    use crate::{EventOn, EventOnOutcome, OnDelivery, OnFuture};
     use kxed_core::plugin::AppState;
     use kxed_core::AppCtx;
     use kxed_fabric::CountingHandler;
@@ -274,7 +274,7 @@ mod tests {
         _payload: Bytes,
         _app: &'a AppCtx,
         _task: Option<&'a crate::DeliveryTask>,
-    ) -> OnFut<'a> {
+    ) -> OnFuture<'a> {
         Box::pin(async { EventOnOutcome::Handled })
     }
 

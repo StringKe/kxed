@@ -4,7 +4,7 @@
 use super::config::LivecellSection;
 use super::forward::LivecellAttachments;
 use super::mesh::{InstalledLivecellMesh, LivecellMesh};
-use kxed_core::audit::{as_actor, Actor};
+use kxed_core::audit::{within_actor, Actor};
 use kxed_core::plugin::{AppState, PluginResult, PluginRun};
 use kxed_core::{AppErr, Identity, ProcessTopology, RequestContext};
 use kxed_livecell::Viewer;
@@ -117,8 +117,8 @@ pub(crate) fn guard_viewer(
     guard: Option<&str>,
 ) -> Result<Viewer, AppErr> {
     let unavailable = request.is_some_and(|request| match guard {
-        Some(guard) => request.identity_unavailable_for(guard),
-        None => request.identity_unavailable(),
+        Some(guard) => request.is_identity_unavailable_for(guard),
+        None => request.is_identity_unavailable(),
     });
     if unavailable {
         return Err(identity_unavailable());
@@ -168,7 +168,7 @@ pub(crate) fn as_viewer<F: std::future::Future>(
         }
         _ => Actor::system(),
     };
-    as_actor(actor, future)
+    within_actor(actor, future)
 }
 
 /// `detail` 是组件依赖故障、内部错误或上传 handler 的原始错误串，不上 wire；宿主是它唯一的去处。

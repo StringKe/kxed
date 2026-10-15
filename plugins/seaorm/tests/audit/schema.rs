@@ -1,5 +1,5 @@
 use crate::entities::{actor, legacy};
-use kxed_plugin_seaorm::audit::{self, as_actor, ActorIdKind};
+use kxed_plugin_seaorm::audit::{self, within_actor, ActorIdKind};
 use kxed_plugin_seaorm::sea_orm::sea_query::{ColumnDef, Query, Table};
 use kxed_plugin_seaorm::sea_orm::{
     ActiveModelTrait, ActiveValue::Set, ConnectionTrait, DatabaseConnection, EntityTrait,
@@ -48,7 +48,7 @@ pub async fn add_columns_backfill_an_existing_table(db: &DatabaseConnection) {
 
     let mut model = row.into_active_model();
     model.title = Set("renamed".to_owned());
-    let updated = as_actor(actor("admin", "42"), model.update(db))
+    let updated = within_actor(actor("admin", "42"), model.update(db))
         .await
         .unwrap();
     assert_eq!((updated.created_by_id, updated.updated_by_id), (0, 42));

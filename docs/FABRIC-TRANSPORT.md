@@ -234,17 +234,17 @@ owner 不可达且 locality 判定为 Gone 时，接入节点返回 `Effect::Rem
 | `fabric.detector.phi_threshold` | `8.0`，大于 0 且不超过 `64.0` | phi accrual 判死阈值，越大越迟钝 |
 | `fabric.detector.gossip_interval` | `500ms`，`50ms`..=`5s` | gossip 轮次间隔，同时决定 mesh 定向 gossip 与孤立期 seed 重解析的节奏；采样窗口的初值取它、上界取它的 10 倍 |
 | `fabric.detector.dead_node_grace` | `1h`，`1m`..=`24h` | 判死成员在 gossip 状态里保留多久后彻底删除 |
-| `fabric.session.retire_deadline` | `3s`，`100ms`..=`60s` | 被替换的 session 允许 drain 多久后强制回收 |
+| `fabric.session.retire_timeout` | `3s`，`100ms`..=`60s` | 被替换的 session 允许 drain 多久后强制回收 |
 
 采样窗口没有独立旋钮：单独开一个只会让部署方配出一组互相矛盾的参数，而它对判死的影响只有相对 gossip 间隔才有意义。
 
-`fabric.session.retire_deadline` 只约束运行期：session 被同 peer 的新 session 替换后，旧 session 在这个窗口内发完已排队的帧，到期强制回收，漏唤醒因此不会变成永久泄漏。它不参与关停，也不需要小于进程 shutdown deadline：shutdown 直接 abort 全部退休 session 的清理 task，再在 Fabric 自己的 shutdown deadline 内回收这些 session。
+`fabric.session.retire_timeout` 只约束运行期：session 被同 peer 的新 session 替换后，旧 session 在这个窗口内发完已排队的帧，到期强制回收，漏唤醒因此不会变成永久泄漏。它不参与关停，也不需要小于进程 shutdown deadline：shutdown 直接 abort 全部退休 session 的清理 task，再在 Fabric 自己的 shutdown deadline 内回收这些 session。
 
-四个值一律 fail-closed：越界或解析失败拒绝启动，错误只报字段路径，不回显输入。直接构造 `FabricConfig` 的 low-level assembly 没经过解析器，`boot` 用同一段判据复核，判据与文案只有这一份。
+四个值一律 fail-closed：越界或解析失败拒绝启动，错误只报字段路径，不回显输入。直接构造 `FabricSettings` 的 low-level assembly 没经过解析器，`boot` 用同一段判据复核，判据与文案只有这一份。
 
 ### `fabric.placement.quorum` 的传输面含义
 
-`fabric.placement.quorum`（`KXED__FABRIC__PLACEMENT__QUORUM`）在 `FabricConfig` 解析时推导并 fail-closed：`fabric.seeds` 为空是单进程部署，缺省 `1` 且只接受 `1`；`fabric.seeds` 非空时缺省取 `fabric.placement.expected_nodes / 2 + 1`，两项都没给时启动失败，错误只写 `fabric.placement.expected_nodes`；最终值必须 `>= 2`，否则被隔离的进程会继续自认 owner，启动直接失败。运维因此只声明规模，扩缩容改 replicas 与 expected_nodes 两处。seeds 为空、quorum 为 1 的进程被别的进程当作 seed 拉进集群时配置层拦不住，它在第一次观察到远端成员时写一条 warn，提示配置 seeds 与多数派 quorum。
+`fabric.placement.quorum`（`KXED__FABRIC__PLACEMENT__QUORUM`）在 `FabricSettings` 解析时推导并 fail-closed：`fabric.seeds` 为空是单进程部署，缺省 `1` 且只接受 `1`；`fabric.seeds` 非空时缺省取 `fabric.placement.expected_nodes / 2 + 1`，两项都没给时启动失败，错误只写 `fabric.placement.expected_nodes`；最终值必须 `>= 2`，否则被隔离的进程会继续自认 owner，启动直接失败。运维因此只声明规模，扩缩容改 replicas 与 expected_nodes 两处。seeds 为空、quorum 为 1 的进程被别的进程当作 seed 拉进集群时配置层拦不住，它在第一次观察到远端成员时写一条 warn，提示配置 seeds 与多数派 quorum。
 
 运行时 `PlacementAgreement { view, agreeing, quorum }` 中 `agreeing` 不读 gossip `placement_view` kv 副本（该副本只在值变化时推进版本，可以停留在任意久之前）：每个 mesh tick（100ms）本机把自己的投影指纹经 `KIND_PLACEMENT_VIEW` 直接 tell 给每个成员，接收方记下 digest，并以帧中回显的本机时钟戳作为该指纹的新鲜时刻，未带回显的探针不计入；`agreeing` 只计入指纹匹配且新鲜时刻未超过 3 秒 TTL 的成员数含本机，接收时刻只用于 15 秒静默判定与 `kxed_fabric_placement_silent_peers`，`agreeing >= quorum` 时成立。
 
@@ -260,7 +260,7 @@ fail-closed 用**当前**活节点数并带 30 秒 grace：`quorum <= 当前活�
 
 ## 所有权和数据路径
 
-本机 mailbox、每条 session、inbound/outbound queue、ask/ack table、Reply lane、reader、consumer、writer 与重连 task 都由 `FabricKernel` 持有。正常退出、Plugin 启动失败 rollback 和 `Running` Drop 都遵守 `PluginManager -> FabricKernel` 的释放顺序。Plugin drain/shutdown 共用 12 秒 deadline，Fabric final shutdown 使用随后独立的 3 秒 deadline。Fabric final shutdown 开始时 plugin 已全部停止：入站关闭，新到的 ask 回 `Reject::Closed`；排在 session 执行额度后面、尚未开始的远端 ask 同样立即回 `Reject::Closed`，拒绝帧在 deadline 窗口内写出，对端按 never-delivered 结算并可改投；已取得 session 额度、还在等全局执行额度的远端 ask 取得额度后先复核 session 是否已拒收，已拒收就回 `Reject::Closed`；本机 mailbox 里尚未取得执行额度的 ask 在停机开始后回 `AskErr::Closed`，Fabric 关闭时仍排队的也一样，不在 plugin 停止后执行；只有已在执行的 handler 在 deadline 内等完，超出 deadline 被强制关闭时它们的调用方才得到 `Interrupted`。
+本机 mailbox、每条 session、inbound/outbound queue、ask/ack table、Reply lane、reader、consumer、writer 与重连 task 都由 `FabricKernel` 持有。正常退出、Plugin 启动失败 rollback 和 `Running` Drop 都遵守 `PluginManager -> FabricKernel` 的释放顺序。Plugin drain/shutdown 共用 12 秒 deadline，Fabric final shutdown 使用随后独立的 3 秒 deadline。Fabric final shutdown 开始时 plugin 已全部停止：入站关闭，新到的 ask 回 `Reject::Closed`；排在 session 执行额度后面、尚未开始的远端 ask 同样立即回 `Reject::Closed`，拒绝帧在 deadline 窗口内写出，对端按 never-delivered 结算并可改投；已取得 session 额度、还在等全局执行额度的远端 ask 取得额度后先复核 session 是否已拒收，已拒收就回 `Reject::Closed`；本机 mailbox 里尚未取得执行额度的 ask 在停机开始后回 `AskError::Closed`，Fabric 关闭时仍排队的也一样，不在 plugin 停止后执行；只有已在执行的 handler 在 deadline 内等完，超出 deadline 被强制关闭时它们的调用方才得到 `Interrupted`。
 
 wire item 保留固定 header、destination 与原始 `Bytes` payload 三段所有权，queue budget 按完整 wire bytes 计量，fan-out 不为每个 peer 深复制 payload。writer 在写出时把一个批次拷贝进该 session 的连续缓冲，逐条 record 加密后一次写出，这是写侧加密带来的唯一一次拷贝。读侧在明文缓冲为空时，把 record 从密文缓冲 `split_to` 切出后原地解密，直接作为明文使用，不再拷贝；明文缓冲里还有半帧时才追加拷贝一次。读缓冲每次至少预留 `LEN_PREFIX + MAX_RECORD_PLAIN + TAG_LEN`（65537 字节）。代价是零拷贝切出的小帧让整块分配一直存活到 handler 释放该帧，进程 RSS 由 bench-gate 观察。解密失败的 record 不推进 nonce。reader 只有在 length-prefix、完整 frame 和 codec 都通过后才交付 `Envelope`；EOF 半帧或非法 frame 会拆除 session，不把半条消息交给 handler。
 
@@ -268,9 +268,9 @@ wire item 保留固定 header、destination 与原始 `Bytes` payload 三段所�
 
 ### 投递结局的三分类
 
-`AskErr` 与 `AckErr` 各自提供 `is_never_delivered()`、`is_backpressure()` 与 `may_have_executed()` 三个谓词。三类互斥且完备：每个 error 变体恰好落进一类，判据是一个穷尽 match，新增变体会在这里编译失败。调用方不再各自抄一份 match，也就不会因为漏判把一个可能已执行的请求当成未送达重发。
+`AskError` 与 `AckError` 各自提供 `is_never_delivered()`、`is_backpressure()` 与 `may_have_executed()` 三个谓词。三类互斥且完备：每个 error 变体恰好落进一类，判据是一个穷尽 match，新增变体会在这里编译失败。调用方不再各自抄一份 match，也就不会因为漏判把一个可能已执行的请求当成未送达重发。
 
-| 分类 | `AskErr` 变体 | `AckErr` 变体 | 调用方可以做什么 |
+| 分类 | `AskError` 变体 | `AckError` 变体 | 调用方可以做什么 |
 |---|---|---|---|
 | `is_never_delivered` | `PeerDead`、`Closed`、`NoRoute` | `PeerDead`、`Closed`、`NoRoute`、`TooLarge` | 请求确定没有到达对端 handler，重发不会造成重复执行 |
 | `is_backpressure` | `Busy`、`Overloaded` | `Busy`、`Overloaded` | 对端暂时拒绝接纳，退避后重试有意义且安全 |
@@ -278,7 +278,7 @@ wire item 保留固定 header、destination 与原始 `Bytes` payload 三段所�
 
 关停时 Fabric 先关闭入站准入，之后到达的 Tell 与 Ask 不再进入 handler。本地路径与远端 reader 对这种拒绝给同一个结局 `Closed`，属于 `is_never_delivered`，调用方换目标；只有入站在途数达到上限的拒绝才回 `Busy`，按背压退避。两者混成 `Busy` 会让调用方对一个正在退出的节点原地退避到它退出为止。
 
-`AskErr::TooLarge` 同时涵盖请求超限与应答超限。应答超限发生在 handler 执行之后，因此统一按可能已执行处理；只有编码或接纳阶段直接返回的 `Reject::TooLarge` 能证明尚未执行。`AckErr::TooLarge` 没有业务应答超限路径，仍属于未投递。
+`AskError::TooLarge` 同时涵盖请求超限与应答超限。应答超限发生在 handler 执行之后，因此统一按可能已执行处理；只有编码或接纳阶段直接返回的 `Reject::TooLarge` 能证明尚未执行。`AckError::TooLarge` 没有业务应答超限路径，仍属于未投递。
 
 这是 Fabric 内部合同，不进入 `kxed::prelude`。Resident 接管握手和 Task 远端执行都直接用这三个谓词决定「换目标、退避重试还是判未清除」。
 

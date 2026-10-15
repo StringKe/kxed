@@ -30,7 +30,7 @@ pub(crate) enum ClaimOutcome {
     Timeout,
     /// 握手期间视图 epoch 变了：前任集合已经过时，放弃并由下一次冷激活重发。
     Stale,
-    /// 前任的 peer credit 已满（`AskErr::is_backpressure`）。这既不是「它仍持有
+    /// 前任的 peer credit 已满（`AskError::is_backpressure`）。这既不是「它仍持有
     /// key」也不是「它已清干净」的证据，只能退避重试同一个前任。
     Backpressure,
 }

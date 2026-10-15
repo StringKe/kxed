@@ -4,13 +4,13 @@ use super::super::ClaimOutcome;
 use crate::fence::FenceSource;
 use crate::table::ResidentKey;
 use crate::wire::{self, ResidentReleaseFrame, ResidentReleaseOutcome, ResidentReleaseReply};
-use kxed_fabric::{AskErr, Dest, FabricHandle, NodeId, KIND_RESIDENT_RELEASE};
+use kxed_fabric::{AskError, Dest, FabricHandle, NodeId, KIND_RESIDENT_RELEASE};
 use std::time::Duration;
 
 pub(super) enum ReleaseAskOutcome {
     Cleared(ClaimOutcome),
     Retry,
-    /// 对端过载（`AskErr::is_backpressure`）：退避后重试同一个前任。
+    /// 对端过载（`AskError::is_backpressure`）：退避后重试同一个前任。
     Backpressure,
     /// 请求确定没到对端 handler（`is_never_delivered`）：重发安全。
     Unreachable,
@@ -68,10 +68,10 @@ pub(super) async fn ask_release(
     }
 }
 
-/// 传输层失败到握手结论的映射。三条判据来自 Fabric 自己（`AskErr` 的分类是穷
+/// 传输层失败到握手结论的映射。三条判据来自 Fabric 自己（`AskError` 的分类是穷
 /// 尽 match），这里不再抄一份变体表：抄一份就会在新增变体时静默漏判，把可能已
 /// 执行的释放当成「没送到」重发。
-pub(super) fn ask_failure(error: &AskErr) -> ReleaseAskOutcome {
+pub(super) fn ask_failure(error: &AskError) -> ReleaseAskOutcome {
     if error.is_backpressure() {
         return ReleaseAskOutcome::Backpressure;
     }

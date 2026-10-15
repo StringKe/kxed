@@ -52,12 +52,12 @@ async fn online_queries_follow_bind_join_and_disconnect() {
     assert!(app.is_online(name) && app.is_online(name.to_owned()));
     assert!(app.is_online_local(name));
     assert_eq!(app.online_count(), 1);
-    assert_eq!(app.local_topic_member_count(ROOM), 1);
-    assert_eq!(app.local_topic_member_count("another-room"), 0);
+    assert_eq!(app.topic_member_count_local(ROOM), 1);
+    assert_eq!(app.topic_member_count_local("another-room"), 0);
 
     client.shutdown().await.expect("shutdown client");
     drop(client);
-    until(|| !app.is_online(&user) && app.local_topic_member_count(ROOM) == 0).await;
+    until(|| !app.is_online(&user) && app.topic_member_count_local(ROOM) == 0).await;
     assert_eq!(app.online_count(), 0);
 
     running.shutdown().await.expect("shutdown");

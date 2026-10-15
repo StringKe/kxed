@@ -3,7 +3,7 @@
 
 use crate::support;
 
-use kxed_core::audit::{as_actor, Actor, ActorIdKind};
+use kxed_core::audit::{within_actor, Actor, ActorIdKind};
 use kxed_core::plugin::PluginManager;
 use kxed_core::ConfigLoader;
 use kxed_task::storage::{CronStore, SqlTaskStore, SqlTaskStoreConfig, TaskStore, TaskStoreError};
@@ -85,7 +85,7 @@ async fn probe(durable: &Durable, table: &'static str, id: String) {
 #[tokio::test]
 async fn cancelling_a_handle_records_the_calling_actor_rather_than_the_submitter() {
     let durable = durable().await;
-    let handle = as_actor(
+    let handle = within_actor(
         admin(),
         durable
             .service
@@ -97,7 +97,7 @@ async fn cancelling_a_handle_records_the_calling_actor_rather_than_the_submitter
     .await
     .unwrap();
 
-    let cancelled = as_actor(operator(), handle.cancel()).await.unwrap();
+    let cancelled = within_actor(operator(), handle.cancel()).await.unwrap();
 
     assert_eq!(cancelled, CancelOutcome::Cancelled);
     assert_eq!(
@@ -115,7 +115,7 @@ async fn cancelling_a_handle_records_the_calling_actor_rather_than_the_submitter
 async fn registering_and_cancelling_a_cron_record_each_caller() {
     let durable = durable().await;
     let yearly = CronSchedule::parse("0 0 0 1 1 * *").unwrap();
-    let schedule = as_actor(admin(), durable.service.schedule_cron(yearly, WhoRuns))
+    let schedule = within_actor(admin(), durable.service.schedule_cron(yearly, WhoRuns))
         .await
         .unwrap();
     let key = schedule.id().to_string();
@@ -136,7 +136,7 @@ async fn registering_and_cancelling_a_cron_record_each_caller() {
         }
     );
 
-    let cancelled = as_actor(operator(), schedule.cancel()).await.unwrap();
+    let cancelled = within_actor(operator(), schedule.cancel()).await.unwrap();
 
     assert_eq!(cancelled, CronCancelOutcome::Cancelled);
     assert_eq!(
@@ -155,7 +155,7 @@ async fn registering_and_cancelling_a_cron_record_each_caller() {
 async fn a_linked_cancellation_records_the_submitter_frozen_at_admission() {
     let durable = durable().await;
     let token = CancellationToken::new();
-    let handle = as_actor(
+    let handle = within_actor(
         admin(),
         durable
             .service
@@ -170,7 +170,7 @@ async fn a_linked_cancellation_records_the_submitter_frozen_at_admission() {
     let key = handle.id().to_string();
     probe(&durable, TASKS, key.clone()).await;
 
-    as_actor(operator(), async { token.cancel() }).await;
+    within_actor(operator(), async { token.cancel() }).await;
 
     assert_eq!(
         settled(&handle).await.unwrap().as_ref(),
@@ -223,7 +223,7 @@ async fn submit_as(
         .submit(WhoRuns)
         .max_result(1_024)
         .after(Duration::from_secs(60));
-    as_actor(actor, submitted.into_future())
+    within_actor(actor, submitted.into_future())
         .await
         .map(|handle| handle.id())
 }

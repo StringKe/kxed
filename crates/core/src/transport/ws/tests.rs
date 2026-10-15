@@ -73,7 +73,7 @@ async fn receive_through_pump(
         sink: sink.clone(),
         shutdown,
         protocol: None,
-        conn_id: None,
+        connection_id: None,
     };
     let handler = async {
         let mut seen = Vec::new();
@@ -128,7 +128,7 @@ async fn require_identity_on_a_socket_answers_like_the_http_context() {
     let mut outage = crate::IdentitySet::new(Some(guard.clone()));
     outage.mark_unavailable(guard);
     let unavailable = upgraded_with(Some(outage));
-    assert!(unavailable.identity_unavailable());
+    assert!(unavailable.is_identity_unavailable());
     let error = unavailable.require_identity().await.unwrap_err();
     assert_eq!(error.status(), StatusCode::SERVICE_UNAVAILABLE);
 }

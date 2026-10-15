@@ -1,5 +1,5 @@
 use super::*;
-use crate::wire_shape::{WireShape, WireShapes, MAX_WIRE_SHAPES};
+use crate::wire_shape::{FabricWireShape, WireShapes, MAX_WIRE_SHAPES};
 
 fn sample() -> PeerHello {
     PeerHello {
@@ -13,7 +13,7 @@ fn sample() -> PeerHello {
 fn table(count: usize) -> WireShapes {
     WireShapes::new(
         (0..count as u64)
-            .map(|index| WireShape {
+            .map(|index| FabricWireShape {
                 id: 1_000 + index,
                 shape: index * 31,
             })

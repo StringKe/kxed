@@ -183,7 +183,7 @@ impl Runtime {
         let protocol = kind.label();
         let id = self.next_child_task.fetch_add(1, Ordering::Relaxed);
         let runtime = Arc::downgrade(self);
-        let span = tracing::info_span!("connection", protocol, request_id = &*request_id);
+        let span = tracing::info_span!("connection.serve", protocol, request_id = &*request_id);
         let task = tokio::spawn(
             async move {
                 let panicked = AssertUnwindSafe(future).catch_unwind().await.is_err();

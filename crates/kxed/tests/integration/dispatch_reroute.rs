@@ -7,7 +7,7 @@ use kxed::app::AppCtxAccess as _;
 use kxed::config::ConfigLoader;
 use kxed::{dispatch, App, AppErr};
 use kxed_fabric::{
-    AskHandlerError, Envelope, FabricConfig, FabricHandle, MailboxHandler, NodeCapabilities,
+    AskHandlerError, Envelope, FabricHandle, FabricSettings, MailboxHandler, NodeCapabilities,
     NodeId, TaskAdmissionGates,
 };
 use std::future::Future;
@@ -58,7 +58,7 @@ async fn executor(
     handler: Arc<dyn MailboxHandler>,
 ) -> FabricHandle {
     let ephemeral: SocketAddr = "127.0.0.1:0".parse().unwrap();
-    let config = FabricConfig {
+    let config = FabricSettings {
         node_id: NodeId(node),
         generation: 1,
         cluster_id: "kxed".to_string(),
@@ -68,7 +68,7 @@ async fn executor(
         cluster_advertise: ephemeral,
         gossip_advertise: ephemeral,
         placement_quorum: 2,
-        retire_deadline: Duration::from_secs(3),
+        retire_timeout: Duration::from_secs(3),
         seeds,
         psk: None,
         explicit_identity: true,

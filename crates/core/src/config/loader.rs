@@ -1,7 +1,7 @@
 use super::dotenv::DotenvFile;
 use super::selector::{self, os_string, validate_environment};
 use super::source::{add_config_files, LayerReport};
-use super::{ConfigError, ConfigRepository, ConfigSources, EnvironmentSource};
+use super::{ConfigError, ConfigRepository, ConfigSources, EnvironmentOrigin};
 use config::{Config, Environment};
 use serde::Serialize;
 use std::path::PathBuf;
@@ -139,7 +139,7 @@ impl ConfigLoader {
             file.reject_selectors()?;
         }
         let environment_overlay = layers.environment_found || environment_dotenv.is_some();
-        if environment_source != EnvironmentSource::Default
+        if environment_source != EnvironmentOrigin::Default
             && layers.config_dir.is_some()
             && !environment_overlay
         {

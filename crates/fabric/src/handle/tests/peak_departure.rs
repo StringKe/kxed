@@ -1,7 +1,7 @@
 use super::*;
 
 async fn handle_with_quorum(quorum: u16) -> FabricHandle {
-    let mut config = FabricConfig::with_ephemeral_ports().expect("peak config");
+    let mut config = FabricSettings::with_ephemeral_ports().expect("peak config");
     config.placement_quorum = quorum;
     boot_inner(config, Arc::new(EchoHandler), false, Arc::new(|| true))
         .await

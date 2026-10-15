@@ -1,4 +1,4 @@
-use kxed_plugin_seaorm::audit::{self, as_actor, Actor, ActorIdKind};
+use kxed_plugin_seaorm::audit::{self, within_actor, Actor, ActorIdKind};
 use kxed_plugin_seaorm::sea_orm::sea_query::{ColumnDef, Table};
 use kxed_plugin_seaorm::sea_orm::{
     ActiveModelTrait, ActiveValue::Set, ConnectOptions, ConnectionTrait, Database,
@@ -243,7 +243,7 @@ pub async fn fill(db: Arc<DatabaseConnection>, backend: SearchBackend, kind: Kin
             published_at: Set(published_at.parse().unwrap()),
             ..Default::default()
         };
-        let model = as_actor(actor(), row.insert(&*db)).await.unwrap();
+        let model = within_actor(actor(), row.insert(&*db)).await.unwrap();
         let outcome = search.sync::<Article>(&model, 1).await.unwrap();
         assert_eq!(outcome, OpOutcome::Applied);
     }

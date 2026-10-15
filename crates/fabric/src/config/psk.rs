@@ -1,7 +1,7 @@
 //! PSK 与轮换用接受钥的解析和校验。两条配置路径与 boot 复核都只调这里，错误只报字段路径，不回显密钥。
 
 use super::boot::is_loopback;
-use super::ConfigError;
+use super::FabricConfigError;
 use crate::auth::FabricKey;
 use kxed_core::{ExposeSecret, SecretString};
 use std::net::SocketAddr;
@@ -30,11 +30,11 @@ impl FabricPsk {
 pub(super) fn resolve(
     primary: Option<SecretString>,
     accept: Option<SecretString>,
-) -> Result<Option<FabricPsk>, ConfigError> {
+) -> Result<Option<FabricPsk>, FabricConfigError> {
     let psk = match (primary, accept) {
         (None, None) => return Ok(None),
         (None, Some(_)) => {
-            return Err(ConfigError::Invalid(
+            return Err(FabricConfigError::Invalid(
                 "fabric.psk_accept requires fabric.psk".into(),
             ))
         }
@@ -44,7 +44,7 @@ pub(super) fn resolve(
     Ok(Some(psk))
 }
 
-pub(super) fn validate(psk: Option<&FabricPsk>) -> Result<(), ConfigError> {
+pub(super) fn validate(psk: Option<&FabricPsk>) -> Result<(), FabricConfigError> {
     let Some(psk) = psk else {
         return Ok(());
     };
@@ -53,7 +53,7 @@ pub(super) fn validate(psk: Option<&FabricPsk>) -> Result<(), ConfigError> {
         validate_secret("fabric.psk_accept", accept)?;
         let primary = FabricKey::from_secret(&psk.primary).key_id();
         if FabricKey::from_secret(accept).key_id() == primary {
-            return Err(ConfigError::Invalid(
+            return Err(FabricConfigError::Invalid(
                 "fabric.psk_accept must differ from fabric.psk".into(),
             ));
         }
@@ -61,13 +61,15 @@ pub(super) fn validate(psk: Option<&FabricPsk>) -> Result<(), ConfigError> {
     Ok(())
 }
 
-fn validate_secret(field: &str, secret: &SecretString) -> Result<(), ConfigError> {
+fn validate_secret(field: &str, secret: &SecretString) -> Result<(), FabricConfigError> {
     let secret = secret.expose_secret();
     if secret.trim().is_empty() {
-        return Err(ConfigError::Invalid(format!("{field} cannot be empty")));
+        return Err(FabricConfigError::Invalid(format!(
+            "{field} cannot be empty"
+        )));
     }
     if secret.len() < MIN_PSK_BYTES {
-        return Err(ConfigError::Invalid(format!(
+        return Err(FabricConfigError::Invalid(format!(
             "{field} must be at least {MIN_PSK_BYTES} bytes"
         )));
     }
@@ -98,11 +100,11 @@ pub(super) fn standalone_default(
 pub(super) fn require_psk_off_loopback(
     psk: Option<&FabricPsk>,
     endpoints: [SocketAddr; 4],
-) -> Result<(), ConfigError> {
+) -> Result<(), FabricConfigError> {
     if psk.is_some() || endpoints.iter().all(|addr| is_loopback(addr.ip())) {
         return Ok(());
     }
-    Err(ConfigError::Invalid(
+    Err(FabricConfigError::Invalid(
         "fabric.psk is required when Fabric binds or advertises a non-loopback address".into(),
     ))
 }

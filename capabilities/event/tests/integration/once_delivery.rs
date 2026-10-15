@@ -1,8 +1,8 @@
 use kxed_core::plugin::PluginManager;
 use kxed_core::{execution_origin, within_execution_origin, AppCtx, ExecutionOrigin};
 use kxed_event::{
-    decode_payload, event_json_result, AppCtxEvents, Bytes, Event, EventCodecReg, EventJsonError,
-    EventOn, EventOnOutcome, EventPlugin, EventService, OnDelivery, OnFut,
+    decode_payload, event_json_result, AppCtxFanout, Bytes, Event, EventCodecRegistration,
+    EventJsonError, EventOn, EventOnOutcome, EventPlugin, EventService, OnDelivery, OnFuture,
 };
 use kxed_fabric::{
     tcp_pair, AskHandlerError, Dest, Envelope, FabricHandle, MailboxHandler, KIND_EVENT,
@@ -50,7 +50,7 @@ fn on_chained<'a>(
     bytes: Bytes,
     _app: &'a AppCtx,
     _task: Option<&'a kxed_event::DeliveryTask>,
-) -> OnFut<'a> {
+) -> OnFuture<'a> {
     Box::pin(async move {
         let event = decode_payload::<Chained>(&bytes).expect("chained payload");
         CHAINED.lock().unwrap().push((event.0, execution_origin()));
@@ -69,7 +69,7 @@ fn only_once_json(bytes: &[u8]) -> Result<Bytes, EventJsonError> {
 }
 
 /// 只有 `every_process` 订阅在 Task 接纳闸门里执行；once 只跑一次，可以派生 Task。
-fn counter(counter: &'static AtomicU64, gated: bool) -> OnFut<'static> {
+fn counter(counter: &'static AtomicU64, gated: bool) -> OnFuture<'static> {
     Box::pin(async move {
         let origin = execution_origin();
         assert_eq!(origin == ExecutionOrigin::EventHandler, gated, "{origin:?}");
@@ -82,7 +82,7 @@ fn on_each<'a>(
     _bytes: Bytes,
     _app: &'a AppCtx,
     _task: Option<&'a kxed_event::DeliveryTask>,
-) -> OnFut<'a> {
+) -> OnFuture<'a> {
     counter(&EACH, true)
 }
 
@@ -90,7 +90,7 @@ fn on_once<'a>(
     _bytes: Bytes,
     _app: &'a AppCtx,
     _task: Option<&'a kxed_event::DeliveryTask>,
-) -> OnFut<'a> {
+) -> OnFuture<'a> {
     counter(&ONCE, false)
 }
 
@@ -98,18 +98,18 @@ fn on_only_once<'a>(
     _bytes: Bytes,
     _app: &'a AppCtx,
     _task: Option<&'a kxed_event::DeliveryTask>,
-) -> OnFut<'a> {
+) -> OnFuture<'a> {
     counter(&ONLY_ONCE, false)
 }
 
 kxed_event::__inventory::submit! {
-    EventCodecReg { name: Mixed::NAME, explicit: true, source: "once_delivery::Mixed", codec: kxed_event::__event_codec(Mixed::NAME), json: mixed_json }
+    EventCodecRegistration { name: Mixed::NAME, explicit: true, source: "once_delivery::Mixed", codec: kxed_event::__event_codec(Mixed::NAME), json: mixed_json }
 }
 kxed_event::__inventory::submit! {
-    EventCodecReg { name: OnlyOnce::NAME, explicit: true, source: "once_delivery::OnlyOnce", codec: kxed_event::__event_codec(OnlyOnce::NAME), json: only_once_json }
+    EventCodecRegistration { name: OnlyOnce::NAME, explicit: true, source: "once_delivery::OnlyOnce", codec: kxed_event::__event_codec(OnlyOnce::NAME), json: only_once_json }
 }
 kxed_event::__inventory::submit! {
-    EventCodecReg { name: Chained::NAME, explicit: true, source: "once_delivery::Chained", codec: kxed_event::__event_codec(Chained::NAME), json: chained_json }
+    EventCodecRegistration { name: Chained::NAME, explicit: true, source: "once_delivery::Chained", codec: kxed_event::__event_codec(Chained::NAME), json: chained_json }
 }
 kxed_event::__inventory::submit! {
     EventOn { event: Chained::NAME, handler: "once_delivery::on_chained", delivery: OnDelivery::Once, call: on_chained }
@@ -185,24 +185,24 @@ async fn once_handlers_run_on_the_emitting_process_only() {
     let ctx_b = AppCtx::new(manager_b.app_state());
 
     for value in 0..3 {
-        ctx_a.emit(Mixed(value)).unwrap();
-        ctx_b.emit(Mixed(value)).unwrap();
+        ctx_a.emit_fanout(Mixed(value)).unwrap();
+        ctx_b.emit_fanout(Mixed(value)).unwrap();
     }
     wait_for(|| EACH.load(Ordering::Relaxed) == 12 && ONCE.load(Ordering::Relaxed) == 6).await;
 
-    ctx_a.emit(OnlyOnce(1)).unwrap();
-    ctx_b.emit(OnlyOnce(2)).unwrap();
+    ctx_a.emit_fanout(OnlyOnce(1)).unwrap();
+    ctx_b.emit_fanout(OnlyOnce(2)).unwrap();
     wait_for(|| ONLY_ONCE.load(Ordering::Relaxed) == 2).await;
-    ctx_a.emit(Mixed(9)).unwrap();
+    ctx_a.emit_fanout(Mixed(9)).unwrap();
     wait_for(|| EACH.load(Ordering::Relaxed) == 14).await;
 
     assert_eq!(ONCE.load(Ordering::Relaxed), 7);
     assert_eq!(ONLY_ONCE.load(Ordering::Relaxed), 2);
 
     // `every_process` 订阅里的 emit 已按进程数放大，它触发的 once 订阅沿用发布方来源，仍在 Task 接纳闸门内。
-    ctx_a.emit(Chained(1)).unwrap();
+    ctx_a.emit_fanout(Chained(1)).unwrap();
     within_execution_origin(ExecutionOrigin::EventHandler, async {
-        ctx_a.emit(Chained(2)).unwrap();
+        ctx_a.emit_fanout(Chained(2)).unwrap();
     })
     .await;
     wait_for(|| CHAINED.lock().unwrap().len() == 2).await;

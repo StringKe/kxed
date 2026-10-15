@@ -1,5 +1,5 @@
 use super::*;
-use crate::registry::OnFut;
+use crate::registry::OnFuture;
 use crate::EventOnOutcome;
 use std::alloc::GlobalAlloc;
 use std::sync::atomic::Ordering::SeqCst;
@@ -228,7 +228,7 @@ fn slow<'a>(
     _payload: Bytes,
     _app: &'a AppCtx,
     _task: Option<&'a crate::DeliveryTask>,
-) -> OnFut<'a> {
+) -> OnFuture<'a> {
     SLOW_STARTED.store(true, SeqCst);
     Box::pin(async {
         tokio::time::sleep(std::time::Duration::from_millis(200)).await;
@@ -273,7 +273,7 @@ fn count_queued<'a>(
     _payload: Bytes,
     _app: &'a AppCtx,
     _task: Option<&'a crate::DeliveryTask>,
-) -> OnFut<'a> {
+) -> OnFuture<'a> {
     QUEUED_CALLS.fetch_add(1, SeqCst);
     Box::pin(async { EventOnOutcome::Handled })
 }
@@ -282,7 +282,7 @@ fn hang<'a>(
     _payload: Bytes,
     _app: &'a AppCtx,
     _task: Option<&'a crate::DeliveryTask>,
-) -> OnFut<'a> {
+) -> OnFuture<'a> {
     HANG_STARTED.store(true, SeqCst);
     Box::pin(std::future::pending())
 }

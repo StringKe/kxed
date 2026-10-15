@@ -1,5 +1,5 @@
 use super::*;
-use crate::types::{AckErr, ACK_SLOTS, PEER_ACK_SLOTS, PEER_ASK_SLOTS};
+use crate::types::{AckError, ACK_SLOTS, PEER_ACK_SLOTS, PEER_ASK_SLOTS};
 
 fn session(peer: u128, route: u64) -> AskOwner {
     AskOwner::Session {
@@ -18,8 +18,8 @@ async fn failing_one_session_keeps_other_asks() {
     let b = table
         .insert(2, session(2, 9), Duration::from_secs(1))
         .unwrap();
-    table.fail_session(NodeId(1), 7, AskErr::PeerDead);
-    assert_eq!(a.await.unwrap(), Err(AskErr::PeerDead));
+    table.fail_session(NodeId(1), 7, AskError::PeerDead);
+    assert_eq!(a.await.unwrap(), Err(AskError::PeerDead));
     assert_eq!(
         table.complete_from(
             NodeId(2),
@@ -43,11 +43,11 @@ async fn shutdown_closes_unstarted_local_asks_and_interrupts_the_rest() {
     let running = table.insert(2, AskOwner::Local, second).unwrap();
     let remote = table.insert(3, session(1, 7), second).unwrap();
     assert!(table.local_handler_cancellation(2).is_some());
-    table.fail_unstarted_local(AskErr::Closed);
-    table.fail_all(AskErr::Interrupted);
-    assert_eq!(queued.await.unwrap(), Err(AskErr::Closed));
-    assert_eq!(running.await.unwrap(), Err(AskErr::Interrupted));
-    assert_eq!(remote.await.unwrap(), Err(AskErr::Interrupted));
+    table.fail_unstarted_local(AskError::Closed);
+    table.fail_all(AskError::Interrupted);
+    assert_eq!(queued.await.unwrap(), Err(AskError::Closed));
+    assert_eq!(running.await.unwrap(), Err(AskError::Interrupted));
+    assert_eq!(remote.await.unwrap(), Err(AskError::Interrupted));
 }
 
 /// 同 peer 的另一条 session 被退休时，健康 session 上的在途 ask 必须存活。
@@ -58,7 +58,7 @@ async fn retiring_a_duplicate_session_keeps_the_healthy_session_asks() {
     let mut healthy = table
         .insert(1, session(5, 1), Duration::from_secs(5))
         .unwrap();
-    table.fail_session(NodeId(5), 2, AskErr::Interrupted);
+    table.fail_session(NodeId(5), 2, AskError::Interrupted);
     assert!(healthy.try_recv().is_err());
     assert_eq!(
         table.complete_from(
@@ -96,7 +96,7 @@ async fn a_foreign_session_cannot_settle_another_asks() {
         Settle::Foreign
     );
     assert_eq!(
-        table.complete_from(NodeId(9), 1, 77, Err(AskErr::Busy)),
+        table.complete_from(NodeId(9), 1, 77, Err(AskError::Busy)),
         Settle::Unknown
     );
     assert!(remote.try_recv().is_err());
@@ -117,10 +117,10 @@ async fn ack_batch_only_completes_the_registering_session() {
     assert!(a.try_recv().is_err());
     assert_eq!(table.complete_batch(NodeId(1), 3, [7]), 0);
     assert_eq!(a.await.unwrap(), Ok(()));
-    table.fail_session(NodeId(2), 5, AckErr::PeerDead);
+    table.fail_session(NodeId(2), 5, AckError::PeerDead);
     assert!(b.try_recv().is_err());
-    table.fail_session(NodeId(2), 4, AckErr::PeerDead);
-    assert_eq!(b.await.unwrap(), Err(AckErr::PeerDead));
+    table.fail_session(NodeId(2), 4, AckError::PeerDead);
+    assert_eq!(b.await.unwrap(), Err(AckError::PeerDead));
 }
 
 #[tokio::test]
@@ -131,15 +131,15 @@ async fn ack_reject_from_a_foreign_session_is_ignored() {
         .insert(NodeId(1), 3, 7, Duration::from_secs(1))
         .unwrap();
     assert_eq!(
-        table.remove_from(NodeId(1), 8, 7, AckErr::PeerDead),
+        table.remove_from(NodeId(1), 8, 7, AckError::PeerDead),
         Settle::Foreign
     );
     assert!(pending.try_recv().is_err());
     assert_eq!(
-        table.remove_from(NodeId(1), 3, 7, AckErr::PeerDead),
+        table.remove_from(NodeId(1), 3, 7, AckError::PeerDead),
         Settle::Completed
     );
-    assert_eq!(pending.await.unwrap(), Err(AckErr::PeerDead));
+    assert_eq!(pending.await.unwrap(), Err(AckError::PeerDead));
 }
 
 #[tokio::test]
@@ -151,7 +151,7 @@ async fn ack_deadline_completes_without_a_per_ack_timer() {
         .unwrap();
     tokio::time::sleep(Duration::from_millis(2)).await;
     table.sweep();
-    assert_eq!(receiver.await.unwrap(), Err(AckErr::Timeout));
+    assert_eq!(receiver.await.unwrap(), Err(AckError::Timeout));
 }
 
 #[test]
@@ -168,7 +168,7 @@ fn cancelled_ask_releases_capacity_immediately() {
     }
     assert!(matches!(
         table.insert(u128::MAX, AskOwner::Local, Duration::from_secs(60)),
-        Err(AskErr::Overloaded)
+        Err(AskError::Overloaded)
     ));
     assert!(metrics
         .render(&[])
@@ -191,7 +191,7 @@ fn ack_slots_are_bounded() {
     }
     assert!(matches!(
         table.insert(NodeId(1), 1, u128::MAX, Duration::from_secs(60)),
-        Err(AckErr::Overloaded)
+        Err(AckError::Overloaded)
     ));
     assert!(metrics
         .render(&[])
@@ -215,11 +215,11 @@ fn one_peer_cannot_fill_the_ask_table() {
     }
     assert!(matches!(
         table.insert(u128::MAX, session(1, 7), Duration::from_secs(60)),
-        Err(AskErr::Overloaded)
+        Err(AskError::Overloaded)
     ));
     assert!(matches!(
         table.insert(u128::MAX, session(1, 8), Duration::from_secs(60)),
-        Err(AskErr::Overloaded)
+        Err(AskError::Overloaded)
     ));
     assert!(metrics
         .render(&[])
@@ -245,7 +245,7 @@ fn one_peer_cannot_fill_the_ask_table() {
             .insert(u128::MAX, session(1, 7), Duration::from_secs(60))
             .unwrap(),
     );
-    table.fail_session(slow, 7, AskErr::PeerDead);
+    table.fail_session(slow, 7, AskError::PeerDead);
     assert_eq!(table.quota.used(slow), 0);
 }
 
@@ -284,7 +284,7 @@ fn concurrent_inserts_respect_table_and_peer_limits() {
         metrics.ask_inflight.load(Ordering::Acquire),
         ASK_SLOTS as u64
     );
-    table.fail_all(AskErr::Closed);
+    table.fail_all(AskError::Closed);
     assert_eq!(metrics.ask_inflight.load(Ordering::Acquire), 0);
     assert_eq!(table.quota.used(NodeId(1)), 0);
 }
@@ -303,7 +303,7 @@ fn one_peer_cannot_fill_the_ack_table() {
     }
     assert!(matches!(
         table.insert(NodeId(1), 1, u128::MAX, Duration::from_secs(60)),
-        Err(AckErr::Overloaded)
+        Err(AckError::Overloaded)
     ));
     assert!(metrics
         .render(&[])
@@ -313,7 +313,7 @@ fn one_peer_cannot_fill_the_ack_table() {
             .insert(NodeId(2), 1, 0, Duration::from_secs(60))
             .unwrap(),
     );
-    table.remove(NodeId(1), 0, AckErr::PeerDead);
+    table.remove(NodeId(1), 0, AckError::PeerDead);
     held.push(
         table
             .insert(NodeId(1), 1, u128::MAX, Duration::from_secs(60))

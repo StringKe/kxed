@@ -118,7 +118,7 @@ pub use kxed_core::{Reject, Uid};
 pub struct TopicId(pub Bytes);
 
 impl TopicId {
-    pub fn as_str(&self) -> &[u8] {
+    pub fn as_bytes(&self) -> &[u8] {
         &self.0
     }
 }
@@ -144,7 +144,7 @@ impl From<Bytes> for AskHandlerError {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum AskErr {
+pub enum AskError {
     Busy,
     Overloaded,
     Timeout,
@@ -162,7 +162,7 @@ pub enum AskErr {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum AckErr {
+pub enum AckError {
     Busy,
     Overloaded,
     Timeout,
@@ -170,33 +170,33 @@ pub enum AckErr {
     Closed,
     NoRoute,
     TooLarge,
-    /// 与 [`AskErr::Interrupted`] 同义：帧已交给传输层，ack 到达前 session 关闭。
+    /// 与 [`AskError::Interrupted`] 同义：帧已交给传输层，ack 到达前 session 关闭。
     Interrupted,
 }
 
-impl From<Reject> for AskErr {
+impl From<Reject> for AskError {
     fn from(r: Reject) -> Self {
         match r {
-            Reject::Busy => AskErr::Busy,
-            Reject::Closed => AskErr::Closed,
-            Reject::PeerDead => AskErr::PeerDead,
-            Reject::NoRoute => AskErr::NoRoute,
-            Reject::TooLarge => AskErr::TooLarge,
+            Reject::Busy => AskError::Busy,
+            Reject::Closed => AskError::Closed,
+            Reject::PeerDead => AskError::PeerDead,
+            Reject::NoRoute => AskError::NoRoute,
+            Reject::TooLarge => AskError::TooLarge,
             // Fabric 自身不产生 Encode；admit 误返回时与跨节点 wire 归一化同为 Closed。
-            _ => AskErr::Closed,
+            _ => AskError::Closed,
         }
     }
 }
 
-impl From<Reject> for AckErr {
+impl From<Reject> for AckError {
     fn from(r: Reject) -> Self {
         match r {
-            Reject::Busy => AckErr::Busy,
-            Reject::Closed => AckErr::Closed,
-            Reject::PeerDead => AckErr::PeerDead,
-            Reject::NoRoute => AckErr::NoRoute,
-            Reject::TooLarge => AckErr::TooLarge,
-            _ => AckErr::Closed,
+            Reject::Busy => AckError::Busy,
+            Reject::Closed => AckError::Closed,
+            Reject::PeerDead => AckError::PeerDead,
+            Reject::NoRoute => AckError::NoRoute,
+            Reject::TooLarge => AckError::TooLarge,
+            _ => AckError::Closed,
         }
     }
 }

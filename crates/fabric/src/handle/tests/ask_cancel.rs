@@ -172,7 +172,7 @@ async fn remote_deadline_cancels_and_drops_the_running_handler() {
             Duration::from_millis(5),
         )
         .await;
-    assert_eq!(result, Err(AskErr::Timeout));
+    assert_eq!(result, Err(AskError::Timeout));
     wait_for(handler.dropped.as_ref(), 1).await;
     wait_for(&receiver.inner.metrics.remote_ask_inflight, 0).await;
     sender.shutdown().await;
@@ -190,7 +190,7 @@ async fn local_deadline_and_caller_drop_cancel_the_running_handler() {
             .await
     });
     wait_for(&handler.started, 1).await;
-    assert_eq!(timed_out.await.unwrap(), Err(AskErr::Timeout));
+    assert_eq!(timed_out.await.unwrap(), Err(AskError::Timeout));
     wait_for(handler.dropped.as_ref(), 1).await;
 
     let asker = handle.clone();
@@ -236,7 +236,7 @@ async fn an_ask_rejected_at_enqueue_is_never_delivered_and_sends_no_cancel() {
         .ask(Dest::Node(peer), 40, Bytes::new(), Duration::from_secs(5))
         .await;
 
-    assert_eq!(result, Err(AskErr::Closed));
+    assert_eq!(result, Err(AskError::Closed));
     assert!(result.unwrap_err().is_never_delivered());
     assert_eq!(
         sender.inner.metrics.ask_cancel_sent.load(Ordering::Acquire),

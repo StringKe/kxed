@@ -5,7 +5,7 @@ use kxed_core::SecretString;
 const ALPHA: &str = "cluster-secret-alpha-0123456789abcdef";
 const BETA: &str = "cluster-secret-beta-0123456789abcdef";
 
-fn psk_config(node: u128, cluster: &str, psk: &str) -> FabricConfig {
+fn psk_config(node: u128, cluster: &str, psk: &str) -> FabricSettings {
     let mut config = controlled_config(node, cluster);
     config.psk = Some(crate::FabricPsk::new(SecretString::from(psk)));
     config
@@ -227,7 +227,7 @@ async fn an_inbound_handshake_without_the_psk_counts_an_auth_reject() {
 /// 两个缺省进程的 key 互不相同；显式 bind 的 seed 仍按回环 key 接纳加入方。
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_default_standalone_process_refuses_the_public_loopback_key() {
-    let defaults = [(); 2].map(|()| FabricConfig::from_vars(|_| None).expect("default config"));
+    let defaults = [(); 2].map(|()| FabricSettings::from_vars(|_| None).expect("default config"));
     let key_ids = defaults.each_ref().map(|config| {
         let psk = config.psk.as_ref().expect("standalone key");
         FabricKey::from_secret(&psk.primary).key_id()

@@ -5,7 +5,7 @@ use crate::members::{
 };
 use bytes::Bytes;
 use futures_util::StreamExt;
-use kxed_fabric::{AskErr, AskHandlerError, Dest, NodeId, Uid};
+use kxed_fabric::{AskError, AskHandlerError, Dest, NodeId, Uid};
 use std::collections::HashSet;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -65,7 +65,7 @@ impl PresenceRuntime {
         topic: &str,
         limit: usize,
         deadline: Duration,
-    ) -> Result<Vec<Result<Bytes, AskErr>>, TopicMembersError> {
+    ) -> Result<Vec<Result<Bytes, AskError>>, TopicMembersError> {
         if peers.is_empty() {
             return Ok(Vec::new());
         }

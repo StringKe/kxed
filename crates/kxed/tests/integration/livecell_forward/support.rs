@@ -6,7 +6,7 @@
 use bytes::Bytes;
 use kxed::{app::AppCtxAccess as _, app::Running, config::ConfigLoader, App};
 use kxed_fabric::{
-    AskHandlerError, Envelope, EnvelopeParts, FabricConfig, FabricHandle, InboundMode,
+    AskHandlerError, Envelope, EnvelopeParts, FabricHandle, FabricSettings, InboundMode,
     MailboxHandler, NodeCapabilities, NodeId, ReplyParts,
 };
 use std::future::Future;
@@ -259,7 +259,7 @@ pub(crate) async fn peer_fabric(node: u128) -> FabricHandle {
 pub(crate) async fn peer_fabric_with(node: u128, handler: Arc<dyn MailboxHandler>) -> FabricHandle {
     let cluster_addr = ephemeral_loopback();
     let gossip_addr = ephemeral_loopback();
-    let config = FabricConfig {
+    let config = FabricSettings {
         node_id: NodeId(node),
         generation: 1,
         cluster_id: "kxed".to_string(),
@@ -270,7 +270,7 @@ pub(crate) async fn peer_fabric_with(node: u128, handler: Arc<dyn MailboxHandler
         gossip_advertise: gossip_addr,
         seeds: vec![],
         placement_quorum: 1,
-        retire_deadline: std::time::Duration::from_secs(3),
+        retire_timeout: std::time::Duration::from_secs(3),
         psk: None,
         explicit_identity: true,
         detector: Default::default(),
@@ -304,10 +304,10 @@ pub(crate) async fn ask_until_ready(
         {
             Ok(reply) => return reply,
             Err(
-                error @ (kxed_fabric::AskErr::PeerDead
-                | kxed_fabric::AskErr::Busy
-                | kxed_fabric::AskErr::Overloaded
-                | kxed_fabric::AskErr::NoRoute),
+                error @ (kxed_fabric::AskError::PeerDead
+                | kxed_fabric::AskError::Busy
+                | kxed_fabric::AskError::Overloaded
+                | kxed_fabric::AskError::NoRoute),
             ) => last = format!("{error:?}"),
             Err(error) => panic!("owner answered with an unexpected failure: {error:?}"),
         }

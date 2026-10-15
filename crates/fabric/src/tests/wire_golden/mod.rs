@@ -12,7 +12,7 @@ use crate::session::{
     decode_hello, encode_hello, preamble, PeerHello, NOISE_PARAMS, PROLOGUE_CONTEXT,
 };
 use crate::types::*;
-use crate::wire_shape::{WireShape, WireShapes};
+use crate::wire_shape::{FabricWireShape, WireShapes};
 use crate::{ReplyParts, TaskAdmissionGates, HELLO_VERSION};
 use bytes::Bytes;
 use kxed_core::SecretString;
@@ -45,7 +45,7 @@ fn hello() -> (PeerHello, WireShapes) {
         capabilities: NodeCapabilities::ALL,
         task_gates: TaskAdmissionGates::OPEN,
     };
-    let shapes = WireShapes::new(vec![WireShape {
+    let shapes = WireShapes::new(vec![FabricWireShape {
         id: 40,
         shape: 0x1122_3344_5566_7788,
     }])

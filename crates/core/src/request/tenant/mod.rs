@@ -90,14 +90,14 @@ impl TenantSource for CurrentTenant {
 #[diagnostic::do_not_recommend]
 impl TenantSource for RequestContext {
     fn tenant_id(&self) -> Result<TenantId, AppErr> {
-        resolve(self.identity(), self.identity_unavailable())
+        resolve(self.identity(), self.is_identity_unavailable())
     }
 }
 
 /// 取路由 primary guard 身份的租户；Task、Cron 等没有请求的上下文回 401，改用 [`TaskIdentity`] 或 [`TenantId::trusted`]。
 impl TenantSource for AppCtx {
     fn tenant_id(&self) -> Result<TenantId, AppErr> {
-        resolve(self.identity(), self.identity_unavailable())
+        resolve(self.identity(), self.is_identity_unavailable())
     }
 }
 
@@ -105,7 +105,7 @@ impl TenantSource for AppCtx {
 #[diagnostic::do_not_recommend]
 impl TenantSource for Ws {
     fn tenant_id(&self) -> Result<TenantId, AppErr> {
-        resolve(self.identity(), self.identity_unavailable())
+        resolve(self.identity(), self.is_identity_unavailable())
     }
 }
 

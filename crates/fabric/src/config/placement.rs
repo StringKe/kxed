@@ -1,7 +1,7 @@
 //! 放置 quorum 的配置期推导与校验。quorum 只有在超过集群实际规模的一半时才能保证
 //! 唯一 owner，而进程启动时唯一能拿到的规模信息就是运维声明的 expected_nodes。
 
-use super::ConfigError;
+use super::FabricConfigError;
 use crate::types::MAX_NODES;
 
 /// quorum 只能在「有对端」时保护任何东西：`seeds` 为空是单进程部署，缺省 1；
@@ -11,7 +11,7 @@ pub(super) fn placement_quorum(
     value: Option<&str>,
     expected_nodes: Option<&str>,
     seeds: &[String],
-) -> Result<u16, ConfigError> {
+) -> Result<u16, FabricConfigError> {
     let expected = parse_expected_nodes(expected_nodes)?;
     let quorum = match value.map(str::trim).filter(|value| !value.is_empty()) {
         Some(value) => value
@@ -19,13 +19,13 @@ pub(super) fn placement_quorum(
             .ok()
             .filter(|quorum| *quorum >= 1)
             .ok_or_else(|| {
-                ConfigError::Invalid("fabric.placement.quorum must be an integer >= 1".into())
+                FabricConfigError::Invalid("fabric.placement.quorum must be an integer >= 1".into())
             })?,
         None if seeds.is_empty() => 1,
         None => match expected {
             Some(expected) => expected / 2 + 1,
             None => {
-                return Err(ConfigError::Invalid(
+                return Err(FabricConfigError::Invalid(
                     "fabric.placement.expected_nodes is required when fabric.seeds is configured and fabric.placement.quorum is not".into(),
                 ))
             }
@@ -34,7 +34,7 @@ pub(super) fn placement_quorum(
     reject_isolated_quorum(quorum, seeds)?;
     reject_unreachable_quorum(quorum)?;
     if seeds.is_empty() && quorum > 1 {
-        return Err(ConfigError::Invalid(
+        return Err(FabricConfigError::Invalid(
             "fabric.placement.quorum > 1 requires fabric.seeds; a seedless process can never reach it".into(),
         ));
     }
@@ -43,7 +43,7 @@ pub(super) fn placement_quorum(
 }
 
 /// 错误只报字段路径，不回显输入值。
-fn parse_expected_nodes(value: Option<&str>) -> Result<Option<u16>, ConfigError> {
+fn parse_expected_nodes(value: Option<&str>) -> Result<Option<u16>, FabricConfigError> {
     let Some(value) = value.map(str::trim).filter(|value| !value.is_empty()) else {
         return Ok(None);
     };
@@ -53,14 +53,19 @@ fn parse_expected_nodes(value: Option<&str>) -> Result<Option<u16>, ConfigError>
         .filter(|expected| *expected >= 1)
         .map(Some)
         .ok_or_else(|| {
-            ConfigError::Invalid("fabric.placement.expected_nodes must be an integer >= 1".into())
+            FabricConfigError::Invalid(
+                "fabric.placement.expected_nodes must be an integer >= 1".into(),
+            )
         })
 }
 
 /// `boot` 对 direct 构造的配置复核同一条判据，所以判据与文案只有这一份。
-pub(super) fn reject_isolated_quorum(quorum: u16, seeds: &[String]) -> Result<(), ConfigError> {
+pub(super) fn reject_isolated_quorum(
+    quorum: u16,
+    seeds: &[String],
+) -> Result<(), FabricConfigError> {
     if !seeds.is_empty() && quorum < 2 {
-        return Err(ConfigError::Invalid(
+        return Err(FabricConfigError::Invalid(
             "fabric.placement.quorum must be >= 2 when fabric.seeds is configured".into(),
         ));
     }
@@ -68,9 +73,9 @@ pub(super) fn reject_isolated_quorum(quorum: u16, seeds: &[String]) -> Result<()
 }
 
 /// 成员表最多 `MAX_NODES` 项，更大的 quorum 永远凑不齐，放置面会一直 degraded 而进程照常启动。
-pub(super) fn reject_unreachable_quorum(quorum: u16) -> Result<(), ConfigError> {
+pub(super) fn reject_unreachable_quorum(quorum: u16) -> Result<(), FabricConfigError> {
     if usize::from(quorum) > MAX_NODES {
-        return Err(ConfigError::Invalid(format!(
+        return Err(FabricConfigError::Invalid(format!(
             "fabric.placement.quorum must not exceed the {MAX_NODES}-member cluster limit"
         )));
     }
@@ -79,18 +84,18 @@ pub(super) fn reject_unreachable_quorum(quorum: u16) -> Result<(), ConfigError> 
 
 /// 声明了目标规模就把「quorum 必须是严格多数派」从部署 manifest 下沉到框架，
 /// compose、EC2、k8s 与自定义部署一并覆盖；只给显式 quorum 时不做这条校验。
-fn reject_minority_quorum(quorum: u16, expected: Option<u16>) -> Result<(), ConfigError> {
+fn reject_minority_quorum(quorum: u16, expected: Option<u16>) -> Result<(), FabricConfigError> {
     let Some(expected) = expected else {
         return Ok(());
     };
     if u32::from(quorum) * 2 <= u32::from(expected) {
-        return Err(ConfigError::Invalid(
+        return Err(FabricConfigError::Invalid(
             "fabric.placement.quorum must be a strict majority of fabric.placement.expected_nodes"
                 .into(),
         ));
     }
     if quorum > expected {
-        return Err(ConfigError::Invalid(
+        return Err(FabricConfigError::Invalid(
             "fabric.placement.quorum must not exceed fabric.placement.expected_nodes".into(),
         ));
     }

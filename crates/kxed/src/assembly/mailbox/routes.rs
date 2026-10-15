@@ -1,6 +1,6 @@
 use super::super::{EventPlugin, PresencePlugin, RuntimeViewPlugin, RuntimeViewState};
 use super::{AdmissionPhase, AdmissionStatus, MailboxRouter};
-use crate::mailbox::{AppMailbox, DispatchReg};
+use crate::mailbox::{AppMailbox, DispatchRegistration};
 use crate::plugin::{PluginId, PluginResult};
 use bytes::Bytes;
 use kxed_fabric::{
@@ -93,7 +93,11 @@ pub(super) fn register_dispatch_routes(
     mailbox: &Arc<AppMailbox>,
 ) -> PluginResult {
     let owner = PluginId::of::<RuntimeViewPlugin>();
-    if inventory::iter::<DispatchReg>.into_iter().next().is_none() {
+    if inventory::iter::<DispatchRegistration>
+        .into_iter()
+        .next()
+        .is_none()
+    {
         return Ok(());
     }
     register_ask(router, crate::mailbox::DISPATCH_KIND, owner, mailbox)

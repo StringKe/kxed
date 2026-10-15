@@ -5,7 +5,7 @@ use super::super::ask::{ask_failure, ReleaseAskOutcome};
 use super::super::*;
 use super::{digest, node, room_key, room_round, settings, AskFuture};
 use crate::table::{ClaimAdmission, ResidentTable};
-use kxed_fabric::{AskErr, AskHandlerError, Envelope, MailboxHandler};
+use kxed_fabric::{AskError, AskHandlerError, Envelope, MailboxHandler};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// `resolve_all` 是 `run_handshake` 真正使用的那一个扇出组合子；这里用一个记录
@@ -74,27 +74,27 @@ async fn one_unresolved_predecessor_fails_the_whole_fanout() {
     assert!(!cleared);
 }
 
-/// `AskErr` 的三类结局互斥且完备，映射必须逐项对上：背压退避重试，确定没送达
+/// `AskError` 的三类结局互斥且完备，映射必须逐项对上：背压退避重试，确定没送达
 /// 的重试，可能已执行的一律当作未清除。
 #[test]
 fn transport_failures_map_to_exactly_one_handshake_conclusion() {
-    for error in [AskErr::Busy, AskErr::Overloaded] {
+    for error in [AskError::Busy, AskError::Overloaded] {
         assert!(matches!(
             ask_failure(&error),
             ReleaseAskOutcome::Backpressure
         ));
     }
-    for error in [AskErr::PeerDead, AskErr::Closed, AskErr::NoRoute] {
+    for error in [AskError::PeerDead, AskError::Closed, AskError::NoRoute] {
         assert!(matches!(
             ask_failure(&error),
             ReleaseAskOutcome::Unreachable
         ));
     }
     for error in [
-        AskErr::Timeout,
-        AskErr::Interrupted,
-        AskErr::TooLarge,
-        AskErr::Handler(bytes::Bytes::from_static(b"boom")),
+        AskError::Timeout,
+        AskError::Interrupted,
+        AskError::TooLarge,
+        AskError::Handler(bytes::Bytes::from_static(b"boom")),
     ] {
         assert!(matches!(ask_failure(&error), ReleaseAskOutcome::Uncertain));
     }
@@ -209,7 +209,7 @@ async fn a_handshake_that_never_clears_abandons_the_claim_at_its_deadline() {
     }
 
     let fabric = FabricHandle::local_only(Arc::new(NeverAsked)).await;
-    // 从未连接过的 NodeId：`ask` 必然以 `AskErr::NoRoute` 收场，且它仍在视图
+    // 从未连接过的 NodeId：`ask` 必然以 `AskError::NoRoute` 收场，且它仍在视图
     // 里（没有 `left_at`），因此不能退化成「等它的租约过期」。
     let predecessor = node(999);
     let local = node(1);

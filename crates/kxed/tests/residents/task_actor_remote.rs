@@ -4,7 +4,7 @@
 
 use bytes::Bytes;
 use kxed::app::AppCtxAccess as _;
-use kxed::audit::{as_actor, current_actor, Actor};
+use kxed::audit::{current_actor, within_actor, Actor};
 use kxed::config::ConfigLoader;
 use kxed::plugin::PluginManager;
 use kxed::resident::{Handles, Resident, ResidentCtx};
@@ -12,7 +12,7 @@ use kxed::task::storage::{SqlTaskStore, SqlTaskStoreConfig};
 use kxed::task::{AppCtxTasks, NormalTask, TaskAffinity, TaskCtx, TaskOutputError, TaskService};
 use kxed::{resident, task, App, AppCtx};
 use kxed_fabric::{
-    AskHandlerError, Envelope, FabricConfig, FabricHandle, MailboxHandler, NodeCapabilities,
+    AskHandlerError, Envelope, FabricHandle, FabricSettings, MailboxHandler, NodeCapabilities,
     NodeId, KIND_TASK_EXECUTE,
 };
 use kxed_task::{RemoteExecuteError, RemoteExecuteFuture, TaskPlugin, TaskRoute, TaskRouteAdapter};
@@ -146,7 +146,7 @@ async fn start_executor(node: u128, store: Arc<SqlTaskStore>) -> Executor {
         received: received.clone(),
     });
     let ephemeral: SocketAddr = "127.0.0.1:0".parse().unwrap();
-    let config = FabricConfig {
+    let config = FabricSettings {
         node_id: NodeId(node),
         generation: 1,
         cluster_id: "kxed".to_string(),
@@ -156,7 +156,7 @@ async fn start_executor(node: u128, store: Arc<SqlTaskStore>) -> Executor {
         cluster_advertise: ephemeral,
         gossip_advertise: ephemeral,
         placement_quorum: 1,
-        retire_deadline: Duration::from_secs(3),
+        retire_timeout: Duration::from_secs(3),
         seeds: Vec::new(),
         psk: None,
         explicit_identity: true,
@@ -187,7 +187,7 @@ async fn wait_for_hosts(fabric: &FabricHandle, expected: usize) -> Vec<NodeId> {
     let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     loop {
         let hosts = fabric.resident_hosts();
-        if !hosts.degraded() && hosts.len() == expected {
+        if !hosts.is_degraded() && hosts.len() == expected {
             return hosts.as_slice().iter().map(|(node, _)| *node).collect();
         }
         assert!(
@@ -241,7 +241,7 @@ async fn a_task_executed_on_another_fabric_node_runs_as_its_submitter() {
     let key = key_owned_by(executor.id, &hosts);
     let submitter = Actor::new("admin", "42").unwrap();
 
-    let output = as_actor(submitter.clone(), run_affine(app.app(), key)).await;
+    let output = within_actor(submitter.clone(), run_affine(app.app(), key)).await;
 
     assert_eq!(output, Ok((view(&submitter), view(&submitter))));
     assert_eq!(

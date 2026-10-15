@@ -1,7 +1,7 @@
 use crate::run::{saturate, LoadFuture, Outcome, Overflow, Plan, Report};
 use bytes::Bytes;
 use kxed_fabric::{
-    tcp_pair, AckErr, AskHandlerError, CountingHandler, Dest, Envelope, FabricHandle,
+    tcp_pair, AckError, AskHandlerError, CountingHandler, Dest, Envelope, FabricHandle,
     MailboxHandler, NodeId, Reject, INITIAL_CREDIT, MAX_PAYLOAD, PROBE_CREDIT_RESERVE,
 };
 use std::future::Future;
@@ -12,10 +12,10 @@ use std::time::{Duration, Instant};
 
 pub(super) const KIND: u16 = 40;
 
-fn ack_outcome(result: Result<(), AckErr>) -> Result<Outcome, String> {
+fn ack_outcome(result: Result<(), AckError>) -> Result<Outcome, String> {
     match result {
         Ok(()) => Ok(Outcome::Accepted),
-        Err(AckErr::Busy | AckErr::Overloaded) => Ok(Outcome::Rejected),
+        Err(AckError::Busy | AckError::Overloaded) => Ok(Outcome::Rejected),
         Err(other) => Err(format!("tell_acked: {other:?}")),
     }
 }

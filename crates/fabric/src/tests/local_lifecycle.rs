@@ -44,7 +44,7 @@ async fn local_pending_ask_handler_is_dropped_before_shutdown_returns() {
 
     handle.shutdown().await;
     assert!(dropped.load(std::sync::atomic::Ordering::Acquire));
-    assert_eq!(ask.await.unwrap(), Err(AskErr::Interrupted));
+    assert_eq!(ask.await.unwrap(), Err(AskError::Interrupted));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -68,6 +68,6 @@ async fn remote_pending_ask_handler_is_dropped_before_shutdown_returns() {
         .await
         .expect("remote ask did not finish")
         .unwrap();
-    assert_eq!(result, Err(AskErr::Interrupted));
+    assert_eq!(result, Err(AskError::Interrupted));
     sender.shutdown().await;
 }

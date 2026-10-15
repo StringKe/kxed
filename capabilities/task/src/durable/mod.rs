@@ -94,7 +94,7 @@ impl DurableRuntime {
         let producers_done = CancellationToken::new();
         let forwarding = signals::forward(notifications, control, producers_done.clone());
         let halt = (stop.clone(), failed.clone());
-        let handle = tokio::spawn(kxed_core::audit::as_actor(
+        let handle = tokio::spawn(kxed_core::audit::within_actor(
             kxed_core::audit::Actor::scheduler(),
             async move {
                 let producers = async {

@@ -4,7 +4,7 @@ use crate::durable::followers::HookInput;
 use crate::runtime::Execution;
 use crate::{NormalTask, TaskCtx, TaskOutcome};
 use bytes::Bytes;
-use kxed_core::audit::as_actor;
+use kxed_core::audit::within_actor;
 use std::sync::Arc;
 
 /// 钩子记录载荷里是父记录的业务输入与失败结果；任何一层解不开都按输入不可读处理，交给重试与 `Codec` 收尾。
@@ -24,6 +24,6 @@ pub(super) async fn run_failed<T: NormalTask>(
         _ => return Execution::InputUnreadable,
     };
     let actor = context.actor().clone();
-    as_actor(actor, async move { task.failed(&context, failure).await }).await;
+    within_actor(actor, async move { task.failed(&context, failure).await }).await;
     encode_result(&(), result_limit, Execution::Success)
 }

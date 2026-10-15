@@ -68,7 +68,7 @@ fn default_names_are_the_declared_names() {
         declaration.source,
         "declaration_defaults::relocated::Minimal"
     );
-    let dispatch = kxed::__private::__inventory::iter::<kxed::__private::DispatchReg>
+    let dispatch = kxed::__private::__inventory::iter::<kxed::__private::DispatchRegistration>
         .into_iter()
         .find(|registration| registration.name == "relocated_call")
         .expect("dispatch registration");

@@ -1,4 +1,4 @@
-use super::{CloseReason, Session, SessionDepartureHook, SessionShutdownGuard, SessionTask};
+use super::{CloseReason, PeerSession, SessionDepartureHook, SessionShutdownGuard, SessionTask};
 use futures_util::stream::FuturesUnordered;
 use futures_util::StreamExt;
 use std::collections::HashMap;
@@ -7,7 +7,7 @@ use std::sync::atomic::Ordering;
 use std::time::Instant;
 use tokio::task::AbortHandle;
 
-impl Session {
+impl PeerSession {
     pub fn abort(&self) {
         self.aborted.store(true, Ordering::Release);
         self.close_queues(CloseReason::Shutdown);
@@ -113,7 +113,7 @@ impl Session {
 }
 
 async fn drain_session_tasks(
-    session: &Session,
+    session: &PeerSession,
     tasks: HashMap<u64, SessionTask>,
     deadline: Option<Instant>,
     force_now: bool,
@@ -151,7 +151,7 @@ async fn drain_session_tasks(
 }
 
 async fn force_session_tasks(
-    session: &Session,
+    session: &PeerSession,
     aborts: &[AbortHandle],
     pending: &mut FuturesUnordered<impl Future<Output = ()>>,
 ) {

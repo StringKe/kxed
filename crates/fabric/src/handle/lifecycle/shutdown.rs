@@ -2,8 +2,8 @@ use crate::handle::{
     drain_tasks, emergency_stop_inner, FabricHandle, FabricShutdownGuard, Inner,
     MembershipProjection, OwnedSessions,
 };
-use crate::session::{CloseReason, Session, SessionDepartureHook};
-use crate::types::{AckErr, AskErr, NodeId};
+use crate::session::{CloseReason, PeerSession, SessionDepartureHook};
+use crate::types::{AckError, AskError, NodeId};
 use futures_util::stream::FuturesUnordered;
 use futures_util::StreamExt;
 use std::sync::atomic::Ordering;
@@ -45,15 +45,15 @@ impl FabricHandle {
         close_fabric_sessions(&self.inner);
         drain_tasks(&self.inner).await;
         // 等执行额度的本机 ask 收到关闭信号后可能还没来得及回 Closed 就被 abort。
-        self.inner.asks.fail_unstarted_local(AskErr::Closed);
+        self.inner.asks.fail_unstarted_local(AskError::Closed);
         self.inner.local_ask_tasks.wait().await;
         graceful &= deadline.is_none_or(|deadline| Instant::now() < deadline);
 
         let sessions = take_fabric_sessions(&self.inner);
         graceful &= shutdown_fabric_sessions(&sessions, deadline).await;
         self.inner.metrics.sessions.store(0, Ordering::Relaxed);
-        self.inner.asks.fail_all(AskErr::Interrupted);
-        self.inner.acks.fail_all(AckErr::Interrupted);
+        self.inner.asks.fail_all(AskError::Interrupted);
+        self.inner.acks.fail_all(AckError::Interrupted);
 
         let membership = self.inner.membership.lock().take();
         if let Some(membership) = membership {
@@ -144,7 +144,7 @@ fn lower_peak_after_departure(inner: &Inner) {
 }
 
 async fn flush_departures(inner: &Inner) {
-    let sessions: Vec<Arc<Session>> = inner.sessions.lock().values().cloned().collect();
+    let sessions: Vec<Arc<PeerSession>> = inner.sessions.lock().values().cloned().collect();
     if sessions.is_empty() {
         return;
     }

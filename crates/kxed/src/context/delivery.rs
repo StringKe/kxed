@@ -22,7 +22,7 @@ pub trait AppCtxPush {
         event: E,
     ) -> impl Future<Output = std::result::Result<bool, PushError>> + Send + 'static;
 
-    /// 投给加入 `topic` 的全部连接：`ctx.broadcast(topic, event).await?`；`.except(ws.conn_id())` 排除发送者自己的连接。
+    /// 投给加入 `topic` 的全部连接：`ctx.broadcast(topic, event).await?`；`.except(ws.connection_id())` 排除发送者自己的连接。
     /// # Errors
     /// 只有没有任何目标接纳时返回 `BroadcastError::Rejected`；部分目标被拒时返回 `Ok`，被拒部分计入指标并写 warn。运维命令的进程里总是 `Rejected(Closed)`。
     fn broadcast<E: Event>(&self, topic: &str, event: E) -> Broadcast<E>;
@@ -92,7 +92,7 @@ pub trait AppCtxPresence {
     fn is_online_local(&self, uid: impl Into<Uid>) -> bool;
     fn online_count(&self) -> usize;
     /// 只有本进程视图，按连接计数；集群级成员列表用 [`Self::topic_members`]。
-    fn local_topic_member_count(&self, topic: &str) -> usize;
+    fn topic_member_count_local(&self, topic: &str) -> usize;
     /// 集群级 topic 成员 uid（去重、按字节序，至多 `limit` 个，`limit` 取 1..=1024）。本进程部分强一致，
     /// 远端是各 live 成员应答那一刻的视图；2 秒内没应答的成员计入 `unreachable`。runtime 不可用时返回空结果。
     fn topic_members(
@@ -131,7 +131,7 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxPresence for C {
         presence_runtime(self.as_ref()).map_or(0, |runtime| runtime.presence.online_count())
     }
 
-    fn local_topic_member_count(&self, topic: &str) -> usize {
+    fn topic_member_count_local(&self, topic: &str) -> usize {
         presence_runtime(self.as_ref()).map_or(0, |runtime| {
             runtime.topics.snapshot(topic).connections().len()
         })

@@ -10,7 +10,7 @@ where
     Lookup: Fn(String) -> LookupFuture + Send + Sync + 'static,
     LookupFuture: Future<Output = std::io::Result<Vec<SocketAddr>>> + Send + 'static,
 {
-    let mut config = FabricConfig::with_ephemeral_ports().unwrap();
+    let mut config = FabricSettings::with_ephemeral_ports().unwrap();
     config.seeds = seeds.iter().map(ToString::to_string).collect();
     config.placement_quorum = 2;
     boot_inner_with_seed_lookup(
@@ -127,7 +127,7 @@ async fn a_hung_seed_lookup_is_reused_across_rounds() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn bound_addresses_report_the_ports_actually_listening() {
     let handle = FabricHandle::boot(
-        FabricConfig::with_ephemeral_ports().unwrap(),
+        FabricSettings::with_ephemeral_ports().unwrap(),
         CountingHandler::new(),
     )
     .await
@@ -163,7 +163,7 @@ async fn the_system_seed_lookup_resolves_a_literal_address() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn seed_refresh_stops_once_membership_has_a_peer() {
     let first = FabricHandle::boot(
-        FabricConfig::with_ephemeral_ports().unwrap(),
+        FabricSettings::with_ephemeral_ports().unwrap(),
         CountingHandler::new(),
     )
     .await

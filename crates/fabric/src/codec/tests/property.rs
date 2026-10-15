@@ -34,7 +34,7 @@ fn control_frame() -> impl Strategy<Value = Frame> {
     ]
 }
 
-fn decode(frame: &Bytes) -> Result<Frame, CodecErr> {
+fn decode(frame: &Bytes) -> Result<Frame, CodecError> {
     decode_rest(frame.slice(4..))
 }
 
@@ -112,7 +112,7 @@ proptest! {
     #[test]
     fn oversized_payload_is_always_rejected(extra in 1usize..1024) {
         let oversized = envelope(1, 0, 40, Dest::Node(NodeId(2)), Bytes::from(vec![0; MAX_PAYLOAD + extra]), false, None);
-        prop_assert_eq!(validate_envelope(&oversized), Err(CodecErr::TooLarge));
+        prop_assert_eq!(validate_envelope(&oversized), Err(CodecError::TooLarge));
     }
 
     #[test]
@@ -166,8 +166,8 @@ proptest! {
     }
 }
 
-impl From<CodecErr> for TestCaseError {
-    fn from(error: CodecErr) -> Self {
+impl From<CodecError> for TestCaseError {
+    fn from(error: CodecError) -> Self {
         TestCaseError::fail(format!("{error:?}"))
     }
 }

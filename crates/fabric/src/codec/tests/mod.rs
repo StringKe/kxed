@@ -27,6 +27,6 @@ fn envelope(id: u128, corr: u128, kind: u16, dest: Dest, payload: Bytes) -> Enve
     }
 }
 
-fn decode(frame: &Bytes) -> Result<Frame, CodecErr> {
+fn decode(frame: &Bytes) -> Result<Frame, CodecError> {
     decode_rest(frame.slice(4..))
 }

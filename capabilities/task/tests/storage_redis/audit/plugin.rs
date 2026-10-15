@@ -1,6 +1,6 @@
 use super::super::service_support::{settings, Probe};
 use super::super::support::Fixture;
-use kxed_core::audit::{as_actor, Actor};
+use kxed_core::audit::{within_actor, Actor};
 use kxed_core::plugin::PluginManager;
 use kxed_core::ConfigLoader;
 use kxed_task::storage::{RedisTaskStoreConfig, TaskStore, TaskStoreError};
@@ -38,7 +38,7 @@ async fn submit_as(manager: &PluginManager, actor: Actor) -> Result<TaskId, Task
         .submit(probe)
         .max_result(128)
         .after(Duration::from_secs(60));
-    as_actor(actor, submitted.into_future())
+    within_actor(actor, submitted.into_future())
         .await
         .map(|handle| handle.id())
 }

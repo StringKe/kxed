@@ -1,7 +1,7 @@
 use bytes::Bytes;
 use kxed_bench::{CommandResult, USER_GATE_PAYLOAD, USER_GATE_UID};
 use kxed_fabric::{
-    AckErr, AskHandlerError, ConnId, CountingHandler, Dest, Envelope, FabricHandle, InboundMode,
+    AckError, AskHandlerError, ConnId, CountingHandler, Dest, Envelope, FabricHandle, InboundMode,
     MailboxHandler, Reject, Uid, KIND_CONNECTION_PUSH,
 };
 use kxed_presence::{ClientFrame, FrameSendError, FrameSink, PresenceHandler, PresenceRuntime};
@@ -212,7 +212,7 @@ fn result(seq: u64, op: &str, outcome: Result<(), Reject>) -> CommandResult {
     result
 }
 
-fn acked_result(seq: u64, op: &str, outcome: Result<(), AckErr>) -> CommandResult {
+fn acked_result(seq: u64, op: &str, outcome: Result<(), AckError>) -> CommandResult {
     let mut result = CommandResult {
         seq,
         op: op.into(),
@@ -220,8 +220,8 @@ fn acked_result(seq: u64, op: &str, outcome: Result<(), AckErr>) -> CommandResul
     };
     match outcome {
         Ok(()) => result.ok = 1,
-        Err(AckErr::Busy | AckErr::Overloaded) => result.busy = 1,
-        Err(AckErr::NoRoute) => result.no_route = 1,
+        Err(AckError::Busy | AckError::Overloaded) => result.busy = 1,
+        Err(AckError::NoRoute) => result.no_route = 1,
         Err(_) => result.errors = 1,
     }
     result
@@ -240,7 +240,7 @@ mod tests {
 
     #[test]
     fn acked_result_preserves_exact_no_route() {
-        let result = acked_result(9, "tell-user", Err(AckErr::NoRoute));
+        let result = acked_result(9, "tell-user", Err(AckError::NoRoute));
         assert_eq!(result.no_route, 1);
         assert_eq!(result.ok + result.busy + result.errors, 0);
     }

@@ -104,7 +104,7 @@ impl App {
                     Startup::Aborted(result) => {
                         tracing::info!(
                             target: "kxed::plugin",
-                            elapsed = ?started.elapsed(),
+                            elapsed_ms = started.elapsed().as_millis() as u64,
                             outcome = if result.is_ok() { "ok" } else { "error" },
                             "startup rollback finished"
                         );

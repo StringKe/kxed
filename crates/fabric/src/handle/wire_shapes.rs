@@ -1,8 +1,8 @@
 use super::{boot_inner_with_shapes, session_accepting, session_failure_hook, FabricHandle, Inner};
-use crate::config::{ConfigError, FabricConfig};
-use crate::session::{PeerHello, SecureStream, Session};
+use crate::config::{FabricConfigError, FabricSettings};
+use crate::session::{PeerHello, PeerSession, SecureStream};
 use crate::types::MailboxHandler;
-use crate::wire_shape::{WireShape, WireShapes};
+use crate::wire_shape::{FabricWireShape, WireShapes};
 use std::sync::Arc;
 
 /// warn 里列出的不符 id 上限。
@@ -12,11 +12,11 @@ impl FabricHandle {
     /// 与 `boot_gated` 相同，另在 Hello 里交换本机的 wire 形状表。表超过 `MAX_WIRE_SHAPES`、
     /// id 重复或落在 Fabric 控制 kind 上时拒绝启动。
     pub async fn boot_gated_with_wire_shapes<F>(
-        config: FabricConfig,
+        config: FabricSettings,
         handler: Arc<dyn MailboxHandler>,
         accepting: F,
-        shapes: Vec<WireShape>,
-    ) -> Result<Self, ConfigError>
+        shapes: Vec<FabricWireShape>,
+    ) -> Result<Self, FabricConfigError>
     where
         F: Fn() -> bool + Send + Sync + 'static,
     {
@@ -31,7 +31,7 @@ pub(super) fn start_session(
     remote: PeerHello,
     remote_shapes: &WireShapes,
     stream: SecureStream,
-) -> Arc<Session> {
+) -> Arc<PeerSession> {
     let mismatch = inner.wire_shapes.mismatches(remote_shapes);
     if !mismatch.is_empty() {
         tracing::warn!(
@@ -41,7 +41,7 @@ pub(super) fn start_session(
             "Fabric peer declares different wire shapes; payloads still flow and decode by field name, check that both ends run the intended build"
         );
     }
-    Session::start(
+    PeerSession::start(
         remote,
         stream,
         inner.handler.clone(),

@@ -34,7 +34,7 @@ impl AppCtx {
         let resolved = Resolved::<R>::find(self.state::<PolicyRegistry>());
         async move {
             let resolved = resolved?;
-            if self.identity().is_none() && !self.identity_unavailable() {
+            if self.identity().is_none() && !self.is_identity_unavailable() {
                 return Ok(false);
             }
             allowed(self.decide(&resolved, action, resource).await?)

@@ -8,7 +8,7 @@ mod sql;
 
 pub use actor::{Actor, ActorIdValue, Stamp, MAX_ACTOR_ID_BYTES, MAX_ACTOR_TYPE_BYTES};
 pub use scope::{
-    as_actor, current_actor, current_request_id, poll_within_request, with_current_actor,
+    current_actor, current_request_id, poll_within_request, within_actor, within_current_actor,
     within_request,
 };
 pub use sql::{

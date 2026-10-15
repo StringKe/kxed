@@ -1,5 +1,5 @@
 use crate::entities::{actor, note, post, stored_post, ticket};
-use kxed_plugin_seaorm::audit::{self, as_actor, now, DateTimeUtc, Uuid};
+use kxed_plugin_seaorm::audit::{self, now, within_actor, DateTimeUtc, Uuid};
 use kxed_plugin_seaorm::sea_orm::sea_query::{Expr, Query};
 use kxed_plugin_seaorm::sea_orm::{
     ActiveModelTrait, ActiveValue::Set, ColumnTrait, ConnectionTrait, DatabaseConnection, DbErr,
@@ -14,7 +14,7 @@ pub async fn insert_stamps_the_current_actor(db: &DatabaseConnection) {
     draft.created_by_type = Set("forged".to_owned());
     draft.deleted_at = Set(Some(DateTimeUtc::UNIX_EPOCH));
     draft.deleted_by_id = Set(Some(7));
-    let inserted = as_actor(actor("admin", "42"), draft.insert(db))
+    let inserted = within_actor(actor("admin", "42"), draft.insert(db))
         .await
         .unwrap();
 
@@ -36,7 +36,7 @@ pub async fn insert_stamps_the_current_actor(db: &DatabaseConnection) {
 }
 
 pub async fn update_writes_only_the_updated_columns(db: &DatabaseConnection) {
-    let created = as_actor(actor("admin", "42"), post::draft(1, "first").insert(db))
+    let created = within_actor(actor("admin", "42"), post::draft(1, "first").insert(db))
         .await
         .unwrap();
     let mut change = created.clone().into_active_model();
@@ -46,7 +46,7 @@ pub async fn update_writes_only_the_updated_columns(db: &DatabaseConnection) {
     change.created_by_type = Set("forged".to_owned());
     change.deleted_at = Set(Some(DateTimeUtc::UNIX_EPOCH));
     change.deleted_by_id = Set(Some(7));
-    let updated = as_actor(actor("admin", "43"), change.update(db))
+    let updated = within_actor(actor("admin", "43"), change.update(db))
         .await
         .unwrap();
 
@@ -82,12 +82,12 @@ pub async fn active_model_delete_is_rejected(db: &DatabaseConnection) {
 }
 
 pub async fn actor_ids_follow_the_entity_id_type(db: &DatabaseConnection) {
-    let ticket = as_actor(actor("member", MEMBER_UUID), ticket::draft(1).insert(db))
+    let ticket = within_actor(actor("member", MEMBER_UUID), ticket::draft(1).insert(db))
         .await
         .unwrap();
     assert_eq!(ticket.created_by_id, Uuid::parse_str(MEMBER_UUID).unwrap());
     assert_eq!(ticket.created_by_type, "member");
-    let note = as_actor(actor("member", "alice"), note::draft(1).insert(db))
+    let note = within_actor(actor("member", "alice"), note::draft(1).insert(db))
         .await
         .unwrap();
     assert_eq!(
@@ -122,14 +122,14 @@ pub async fn actor_ids_follow_the_entity_id_type(db: &DatabaseConnection) {
 }
 
 pub async fn unconvertible_actors_fail_the_write(db: &DatabaseConnection) {
-    let error = as_actor(actor("member", "alice"), post::draft(1, "first").insert(db))
+    let error = within_actor(actor("member", "alice"), post::draft(1, "first").insert(db))
         .await
         .unwrap_err();
     assert!(
         matches!(&error, DbErr::Custom(message) if message.contains("BigInt")),
         "{error}"
     );
-    let error = as_actor(actor("member", "42"), ticket::draft(1).insert(db))
+    let error = within_actor(actor("member", "42"), ticket::draft(1).insert(db))
         .await
         .unwrap_err();
     assert!(
@@ -139,15 +139,17 @@ pub async fn unconvertible_actors_fail_the_write(db: &DatabaseConnection) {
     assert_eq!(post::Entity::find().count(db).await.unwrap(), 0);
     assert_eq!(ticket::Entity::find().count(db).await.unwrap(), 0);
 
-    let created = as_actor(actor("admin", "42"), post::draft(1, "first").insert(db))
+    let created = within_actor(actor("admin", "42"), post::draft(1, "first").insert(db))
         .await
         .unwrap();
     let mut change = created.clone().into_active_model();
     change.title = Set("second".to_owned());
     let alice = actor("member", "alice");
-    assert!(as_actor(alice.clone(), change.update(db)).await.is_err());
+    assert!(within_actor(alice.clone(), change.update(db))
+        .await
+        .is_err());
     let removed = audit::soft_delete::<post::Entity>(db, post::Column::Id.eq(1_i64));
-    assert!(as_actor(alice, removed).await.is_err());
+    assert!(within_actor(alice, removed).await.is_err());
     assert_eq!(stored_post(db, 1).await, created);
 }
 

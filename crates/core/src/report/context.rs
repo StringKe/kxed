@@ -1,4 +1,4 @@
-use super::{report_error, ErrorEvent, ErrorSource};
+use super::{report_error, ErrorEvent, ErrorOrigin};
 use crate::{AppCtx, CallFailure, RequestContext};
 
 impl AppCtx {
@@ -12,7 +12,7 @@ impl AppCtx {
         let at = std::panic::Location::caller();
         report_error(|| {
             let location = format!("{}:{}:{}", at.file(), at.line(), at.column());
-            ErrorEvent::new(ErrorSource::Reported)
+            ErrorEvent::new(ErrorOrigin::Reported)
                 .code(Some(error.code()))
                 .location(Some(&location))
                 .request_id(self.request_context().map(RequestContext::request_id))

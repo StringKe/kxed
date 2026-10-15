@@ -1,5 +1,5 @@
 use super::support::{actor, article, tenant, Article, Fixture};
-use kxed_plugin_seaorm::audit::{self, as_actor};
+use kxed_plugin_seaorm::audit::{self, within_actor};
 use kxed_plugin_seaorm::sea_orm::{ColumnTrait, EntityTrait};
 use kxed_plugin_search::{
     hydrate, Filter, FilterValue, OpOutcome, Scope, SearchError, SearchRequest, SortOrder, Total,
@@ -111,7 +111,7 @@ pub async fn scope_is_required_and_whitelisted(fixture: &Fixture) {
 /// 软删除行不回表；内存引擎在重新同步前仍返回它的 key 并计为 stale。
 pub async fn soft_deleted_rows_are_not_hydrated(fixture: &Fixture) {
     let delete = audit::soft_delete::<Article>(&*fixture.db, article::Column::Id.eq(1_i64));
-    as_actor(actor(), delete).await.unwrap();
+    within_actor(actor(), delete).await.unwrap();
 
     let page = fixture
         .search

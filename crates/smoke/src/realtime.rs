@@ -42,7 +42,7 @@ async fn chat(mut socket: Ws) -> Result<(), AppErr> {
             };
             socket
                 .broadcast(ROOM, said)
-                .except(socket.conn_id())
+                .except(socket.connection_id())
                 .await?;
         }
     }

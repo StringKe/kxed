@@ -284,7 +284,7 @@ async fn inbound_overflow_replies_busy_when_oldest_ask_is_dropped() {
             .await
             .expect("Ask Busy reply")
             .expect("Ask task"),
-        Err(AskErr::Busy)
+        Err(AskError::Busy)
     );
     assert_eq!(handler.executed_asks.load(Ordering::Acquire), 0);
     assert_eq!(
@@ -294,7 +294,7 @@ async fn inbound_overflow_replies_busy_when_oldest_ask_is_dropped() {
         1
     );
     assert_eq!(receiver.metrics().inbound_drop_total(), 1);
-    assert_eq!(sender.metrics().ask_reject_count(&AskErr::Busy), 1);
+    assert_eq!(sender.metrics().ask_reject_count(&AskError::Busy), 1);
     assert_eq!(receiver.session_count(), 1);
 
     receiver.pause_all_peers(false);

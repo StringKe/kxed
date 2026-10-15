@@ -1,6 +1,6 @@
 use futures_util::stream::{FuturesUnordered, StreamExt};
 use kxed_bench::{percentile_us, BenchCommand, CommandResult};
-use kxed_fabric::{AskErr, Dest, FabricHandle};
+use kxed_fabric::{AskError, Dest, FabricHandle};
 use std::future::Future;
 use std::time::{Duration, Instant};
 
@@ -90,7 +90,7 @@ async fn ask_once(fabric: FabricHandle, peer: kxed_fabric::NodeId) -> AskSample 
         .await;
     let outcome = match result {
         Ok(_) => AskOutcome::Ok,
-        Err(AskErr::Busy | AskErr::Overloaded) => AskOutcome::Busy,
+        Err(AskError::Busy | AskError::Overloaded) => AskOutcome::Busy,
         Err(_) => AskOutcome::Error,
     };
     AskSample {

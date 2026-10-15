@@ -1,4 +1,4 @@
-use super::{Session, ASK_CREDIT_FLOOR, BULK_CREDIT_FLOOR, CREDIT_FLUSH};
+use super::{PeerSession, ASK_CREDIT_FLOOR, BULK_CREDIT_FLOOR, CREDIT_FLUSH};
 use crate::codec::encoded_envelope_parts_len;
 use crate::types::{
     is_credit_floor_kind, EnvelopeParts, CREDIT_BATCH, INITIAL_CREDIT, KIND_PLACEMENT_VIEW,
@@ -104,7 +104,7 @@ impl CreditReturn {
     }
 }
 
-impl Session {
+impl PeerSession {
     pub(super) fn add_credit(&self, count: u32) -> bool {
         let mut current = self.outbound_credit.load(Ordering::Acquire);
         loop {

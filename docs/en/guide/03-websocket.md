@@ -134,7 +134,7 @@ Without `server.websocket.bind`, WebSocket upgrades on the HTTP port; once it is
 | `join(&str)` / `leave(&str)` | In-process topic membership, the delivery surface of `broadcast(topic, event)`; `join` adds the connection directly on the server side without checking channel rules |
 | `join_with(&str, &meta)` | Joins a topic and tracks the connection as a member under its bound uid with JSON metadata; presence subscribers of the topic receive joins and leaves, see [presence channel](#presence-channel) below |
 | `subscribe(&str).await?` | Joins the topic after checking the `App::channel` rules, see [Channels and the browser client](#channels-and-the-browser-client) below |
-| `conn_id()` | The connection's identifier within this process, passed to `broadcast(..).except(..)` |
+| `connection_id()` | The connection's identifier within this process, passed to `broadcast(..).except(..)` |
 | `client_ip() -> Option<IpAddr>` | The `ClientIp` of the handshake request, the same answer an HTTP handler gets, see [Client IP](15-tls-grpc.md#client-ip) |
 | `close()` | Requests that the connection close |
 | `send(event)` | Sends one typed Event to this connection only |
@@ -143,7 +143,7 @@ Without `server.websocket.bind`, WebSocket upgrades on the HTTP port; once it is
 | `require_identity().await?` / `require_identity_for(guard).await?` | For connections that require a signed-in user: no identity, or a sign-out, revocation or expiry after the upgrade, returns 401 `unauthorized`; a temporarily unavailable authentication store returns 503 `authentication_unavailable`. By default every call checks the identity again and records activity; the cost of each check is in [revocation and activity in the authentication contract](../../AUTH.md#撤销与活动) |
 | `require_role(role).await?` / `require_permission(permission).await?` | Admit by role or permission: a missing one returns 403 `forbidden`; no identity, or a sign-out or revocation after the upgrade, returns 401; it checks again at the same pace as `require_identity`, see [Roles and permissions](13-auth.md#roles-and-permissions) |
 | `revalidate_every(interval)` | Sets the interval at which this connection checks the identity again; a sign-out, revocation or change of grants takes effect at the next interval at the latest. How checks behave within the interval and how to choose its value are in [revocation and activity in the auth contract](../../AUTH.md#撤销与活动); without this call every check revalidates |
-| `identity_unavailable()` / `identity_unavailable_for(guard)` | The authentication store of that guard was unavailable at upgrade, so a missing identity does not mean signed out |
+| `is_identity_unavailable()` / `is_identity_unavailable_for(guard)` | The authentication store of that guard was unavailable at upgrade, so a missing identity does not mean signed out |
 
 Like every other context, `Ws` calls `state`, `require_state`, `config` and `app()` directly, as well as `submit`, `emit`, `resident`, `push` and `broadcast`; every entry point is in [SPEC's cross-capability calls at a glance](../../SPEC.md#121-跨能力调用一览).
 
@@ -186,14 +186,14 @@ The framework already enforces first-frame and read-idle deadlines, so handlers 
 
 ## Push and broadcast
 
-`push(uid, event)` and `broadcast(topic, event)` locate target connections across processes, while `send*` writes only to the current connection. A broadcast is delivered to every connection on the topic, including the one that sent the message. When the sender has already updated its own UI, write `.except(socket.conn_id())` to skip the sender's connection:
+`push(uid, event)` and `broadcast(topic, event)` locate target connections across processes, while `send*` writes only to the current connection. A broadcast is delivered to every connection on the topic, including the one that sent the message. When the sender has already updated its own UI, write `.except(socket.connection_id())` to skip the sender's connection:
 
 <!-- not compiled: shows the call only; topic and ChatPosted are defined by the application -->
 ```rust,ignore
-socket.broadcast(&topic, ChatPosted { .. }).except(socket.conn_id()).await?;
+socket.broadcast(&topic, ChatPosted { .. }).except(socket.connection_id()).await?;
 ```
 
-`conn_id()` is valid only within this process and is never sent to clients; the exclusion applies only to the fan-out on the process that starts the broadcast, which is always where the sender's connection lives.
+`connection_id()` is valid only within this process and is never sent to clients; the exclusion applies only to the fan-out on the process that starts the broadcast, which is always where the sender's connection lives.
 
 `broadcast` is written `.await?` like `push` and `emit`; it delivers when awaited, does not wait for acknowledgement from remote processes, and returns `Result<(), BroadcastError>` with the same rule as `emit`: it returns `Ok` when any connection on this process or any remote process accepted the frame, and also `Ok` when there is no target at all, meaning no connection on this process and no live remote process. With N>1, `broadcast` does not check whether a peer has members and sends one frame to every live remote process, so even when the room is empty it returns `Rejected(reject)` if every peer rejected the frame (session queue full, frame over the limit, peer disconnected), with the class, code and status of the inner `Reject`. An HTTP handler can use `?` directly.
 
@@ -237,7 +237,7 @@ App::new()
 - A rule that returns `false` or a 4xx error denies the subscription (403 `channel_denied`), an invalid identity gives 401 and a 5xx error gives 503 `channel_unavailable`; none of them admit the connection.
 - `Ws::subscribe(topic)` and `Sse::from_topic(&ctx, topic)` use the same rule table.
 - Rules recheck the identity, so subscribing again after the credential was revoked returns 401.
-- Each connection joins at most 256 topics; beyond that the subscription returns 429 `topic_limit`.
+- Each connection joins at most 256 topics; beyond that the subscription returns 429 `topic_limit_exceeded`.
 
 All frames of `kxed::net::channels()` are JSON. Control frames carry a `type` field; Events broadcast to a topic arrive in the `{"kind":"<name>","body":{..},"topic":"<topic>"}` envelope; the client dispatches them by `kind`, and the second argument of a listener carries the `topic`:
 

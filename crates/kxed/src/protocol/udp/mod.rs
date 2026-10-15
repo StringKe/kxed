@@ -65,7 +65,7 @@ impl Udp {
         }
     }
 
-    pub fn src(&self) -> SocketAddr {
+    pub fn peer_addr(&self) -> SocketAddr {
         self.src
     }
 

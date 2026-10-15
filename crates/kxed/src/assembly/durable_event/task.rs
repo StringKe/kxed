@@ -111,7 +111,7 @@ impl std::error::Error for DurableDeliveryError {}
 impl CallFailure for DurableDeliveryError {
     fn code(&self) -> &'static str {
         match self {
-            Self::HandlerMissing { .. } => "event_durable_handler_missing",
+            Self::HandlerMissing { .. } => "event_durable_handler_not_registered",
             Self::EventMismatch { .. } => "event_durable_event_mismatch",
             Self::Rejected { .. } => "event_durable_rejected",
             Self::Failed { .. } => "event_durable_failed",

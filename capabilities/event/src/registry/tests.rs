@@ -4,12 +4,16 @@ fn json(_bytes: &[u8]) -> Result<Bytes, EventJsonError> {
     Ok(Bytes::new())
 }
 
-fn call<'a>(_bytes: Bytes, _ctx: &'a AppCtx, _task: Option<&'a crate::DeliveryTask>) -> OnFut<'a> {
+fn call<'a>(
+    _bytes: Bytes,
+    _ctx: &'a AppCtx,
+    _task: Option<&'a crate::DeliveryTask>,
+) -> OnFuture<'a> {
     Box::pin(async { EventOnOutcome::Handled })
 }
 
-fn codec(name: &'static str, source: &'static str) -> EventCodecReg {
-    EventCodecReg {
+fn codec(name: &'static str, source: &'static str) -> EventCodecRegistration {
+    EventCodecRegistration {
         name,
         explicit: false,
         source,

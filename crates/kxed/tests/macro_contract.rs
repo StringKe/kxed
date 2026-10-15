@@ -222,7 +222,7 @@ fn an_explicit_name_fixes_the_name_and_derived_key() {
         kxed::__private::key_of("contract.task")
     );
     assert_eq!(ContractEvent::NAME, "contract.event");
-    let dispatch = kxed::__private::__inventory::iter::<kxed::__private::DispatchReg>
+    let dispatch = kxed::__private::__inventory::iter::<kxed::__private::DispatchRegistration>
         .into_iter()
         .find(|registration| registration.name == "contract.dispatch")
         .expect("dispatch registration");

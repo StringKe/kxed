@@ -1,3 +1,3 @@
 fn main() {
-    let _ = kxed::FabricConfig::with_ephemeral_ports();
+    let _ = kxed::FabricSettings::with_ephemeral_ports();
 }

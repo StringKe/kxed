@@ -59,7 +59,7 @@ impl Reject {
             Self::PeerDead => "peer_dead",
             Self::NoRoute => "no_route",
             Self::TooLarge => "too_large",
-            Self::Encode => "encode",
+            Self::Encode => "encode_failed",
         }
     }
 

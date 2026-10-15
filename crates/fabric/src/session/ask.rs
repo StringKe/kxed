@@ -1,5 +1,5 @@
 use super::ask_lanes::LanePermit;
-use super::{CloseReason, CreditLease, RemoteInbound, ReplyPermit, Session};
+use super::{CloseReason, CreditLease, PeerSession, RemoteInbound, ReplyPermit};
 use crate::budget::Budgeted;
 use crate::codec::{encode_wire, Frame};
 use crate::executor::{route_tell_contained, AbandonableAsk};
@@ -13,7 +13,7 @@ use std::sync::Arc;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 pub(super) fn execute_remote_tell(
-    session: &Session,
+    session: &PeerSession,
     handler: &dyn MailboxHandler,
     received: Budgeted<RemoteInbound>,
 ) {
@@ -34,7 +34,7 @@ pub(super) fn execute_remote_tell(
 }
 
 pub(super) async fn execute_remote_ask(
-    session: Arc<Session>,
+    session: Arc<PeerSession>,
     handler: Arc<dyn MailboxHandler>,
     ask_handlers: Arc<Semaphore>,
     received: Budgeted<RemoteInbound>,
@@ -69,7 +69,7 @@ pub(super) async fn execute_remote_ask(
 
 /// 两级额度都能立即取得时直接交给执行器，省去 consumer 排队与唤醒；取不到时原样交还排队。
 pub(super) fn try_spawn_remote_ask(
-    session: &Arc<Session>,
+    session: &Arc<PeerSession>,
     handler: &Arc<dyn MailboxHandler>,
     ask_handlers: &Arc<Semaphore>,
     received: Budgeted<RemoteInbound>,
@@ -87,7 +87,7 @@ pub(super) fn try_spawn_remote_ask(
 
 /// 控制面 ask 不进业务 ask 的 FIFO，也不等额度：取不到独立额度就回 Busy，由调用方退避重发。
 pub(super) fn spawn_control_ask(
-    session: &Arc<Session>,
+    session: &Arc<PeerSession>,
     handler: &Arc<dyn MailboxHandler>,
     ask_handlers: &Arc<Semaphore>,
     received: Budgeted<RemoteInbound>,
@@ -118,7 +118,7 @@ pub(super) fn spawn_control_ask(
 }
 
 fn spawn_remote_ask<P: Send + 'static>(
-    session: Arc<Session>,
+    session: Arc<PeerSession>,
     handler: Arc<dyn MailboxHandler>,
     permits: P,
     received: Budgeted<RemoteInbound>,
@@ -176,7 +176,7 @@ fn spawn_remote_ask<P: Send + 'static>(
                 | Ok(Err(AskHandlerError::Handler(_)))
                 | Ok(Err(AskHandlerError::TooLarge)) => encode_wire(Frame::ReplyTooLarge { corr }),
                 Err(_) => {
-                    tracing::error!(%peer, corr, kind, "fabric remote ask handler panicked");
+                    tracing::error!(%peer, corr, wire_kind = kind, "fabric remote ask handler panicked");
                     encode_wire(Frame::Reply {
                         corr,
                         ok: false,
@@ -204,7 +204,7 @@ fn spawn_remote_ask<P: Send + 'static>(
 /// 所以一起取、一起在 handler 结束后释放。先取 session 本地额度再取全局额度：
 /// 没有本地上限时，一个对端压满在途 ask 就能占尽全局池，其它 session 的信用归还一并停止。
 async fn acquire_ask_permits(
-    session: &Session,
+    session: &PeerSession,
     kind: u16,
     ask_handlers: Arc<Semaphore>,
 ) -> Option<(LanePermit, OwnedSemaphorePermit)> {
@@ -218,7 +218,7 @@ async fn acquire_ask_permits(
 }
 
 pub(super) fn reject_inbound(
-    session: &Session,
+    session: &PeerSession,
     envelope: &Envelope,
     ask: bool,
     reason: Reject,
@@ -237,7 +237,7 @@ pub(super) fn reject_inbound(
 }
 
 fn reject_counted(
-    session: &Session,
+    session: &PeerSession,
     envelope: &Envelope,
     ask: bool,
     reason: Reject,
@@ -271,15 +271,15 @@ fn reject_counted(
 /// admission 回调 panic 与 Tell route、Ask handler 的 panic 一样只丢这一帧：
 /// Ask 回 handler panic，要回执的 Tell 回 `NoRoute`，session 继续服务。
 pub(super) fn reject_panicked(
-    session: &Session,
+    session: &PeerSession,
     envelope: &Envelope,
     ask: bool,
     reply: Option<ReplyPermit>,
     credit: CreditLease,
 ) -> Result<(), ()> {
     if session.metrics.warn_permit(envelope.kind) {
-        let (peer, kind) = (session.peer, envelope.kind);
-        tracing::error!(%peer, kind, "fabric inbound admission panicked");
+        let (peer, wire_kind) = (session.peer, envelope.kind);
+        tracing::error!(%peer, wire_kind, "fabric inbound admission panicked");
     }
     if !ask {
         return reject_counted(
@@ -306,7 +306,7 @@ pub(super) fn reject_panicked(
 }
 
 pub(super) fn drop_oldest_inbound(
-    session: &Session,
+    session: &PeerSession,
     dropped: Budgeted<RemoteInbound>,
 ) -> Result<(), ()> {
     let RemoteInbound {

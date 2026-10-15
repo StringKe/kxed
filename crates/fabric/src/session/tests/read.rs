@@ -62,7 +62,7 @@ proptest::proptest! {
         let decoded = read_frame_from_slice(&input).unwrap();
         proptest::prop_assert!(matches!(
             decode_rest(decoded),
-            Err(crate::codec::CodecErr::Truncated)
+            Err(crate::codec::CodecError::Truncated)
         ));
     }
 }

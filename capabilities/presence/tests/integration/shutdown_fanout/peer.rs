@@ -1,6 +1,6 @@
 use bytes::Bytes;
 use kxed_fabric::{
-    AskHandlerError, Envelope, FabricConfig, FabricHandle, InboundMode, MailboxHandler, NodeId,
+    AskHandlerError, Envelope, FabricHandle, FabricSettings, InboundMode, MailboxHandler, NodeId,
     Reject, KIND_CONNECTION_PUSH, KIND_PRESENCE_EVICT, KIND_PRESENCE_PUT, KIND_PRESENCE_SYNC,
 };
 use kxed_presence::{ClientFrame, PresenceRuntime};
@@ -93,13 +93,13 @@ pub struct Peer {
 
 impl Peer {
     pub async fn boot(seed: Option<String>) -> Self {
-        let mut config = FabricConfig::with_ephemeral_ports().unwrap();
+        let mut config = FabricSettings::with_ephemeral_ports().unwrap();
         config.placement_quorum = 3;
         config.seeds = seed.into_iter().collect();
         Self::with_config(config).await
     }
 
-    pub async fn with_config(config: FabricConfig) -> Self {
+    pub async fn with_config(config: FabricSettings) -> Self {
         let mailbox = Arc::new(Mailbox {
             presence: Mutex::new(Weak::new()),
             source: Mutex::new(None),

@@ -52,7 +52,7 @@ async fn a_cancelled_shutdown_reports_the_forced_stop_to_later_calls() {
         .await
         .expect("local ask caller remained detached")
         .expect("local ask caller panicked");
-    assert_eq!(result, Err(AskErr::Interrupted));
+    assert_eq!(result, Err(AskError::Interrupted));
 }
 
 struct StartedPendingAsk(AtomicU64);
@@ -115,11 +115,11 @@ async fn queued_remote_asks_settle_closed_when_shutdown_overruns() {
     assert_eq!(handler.0.load(Ordering::Acquire), running);
     let closed = outcomes
         .iter()
-        .filter(|outcome| **outcome == Err(AskErr::Closed))
+        .filter(|outcome| **outcome == Err(AskError::Closed))
         .count();
     let interrupted = outcomes
         .iter()
-        .filter(|outcome| **outcome == Err(AskErr::Interrupted))
+        .filter(|outcome| **outcome == Err(AskError::Interrupted))
         .count();
     assert_eq!((closed, interrupted), (1, running as usize), "{outcomes:?}");
     caller.shutdown().await;
@@ -167,7 +167,7 @@ async fn a_remote_ask_waiting_for_a_global_slot_settles_closed_after_shutdown_be
         .await
         .expect("the caller was not settled")
         .unwrap();
-    assert_eq!(outcome, Err(AskErr::Closed));
+    assert_eq!(outcome, Err(AskError::Closed));
     assert_eq!(handler.0.load(Ordering::Acquire), 0);
     callee.shutdown().await;
     caller.shutdown().await;
@@ -199,7 +199,7 @@ async fn a_queued_local_ask_settles_closed_after_shutdown_begins() {
         .await
         .expect("the caller was not settled")
         .unwrap();
-    assert_eq!(outcome, Err(AskErr::Closed));
+    assert_eq!(outcome, Err(AskError::Closed));
     assert_eq!(handler.0.load(Ordering::Acquire), 0);
     assert!(
         handle
@@ -238,7 +238,7 @@ async fn a_spawned_but_unpolled_local_ask_settles_closed_on_shutdown() {
         .await
         .expect("the caller was not settled")
         .unwrap();
-    assert_eq!(outcome, Err(AskErr::Closed));
+    assert_eq!(outcome, Err(AskError::Closed));
     assert_eq!(handler.0.load(Ordering::Acquire), 0);
 }
 

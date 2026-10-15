@@ -52,7 +52,7 @@ fn any_context_reads_the_same_state_and_config_as_its_app_context() {
 
     let missing = ctx.require_state::<String>().unwrap_err();
     assert_eq!(missing.status(), StatusCode::INTERNAL_SERVER_ERROR);
-    assert_eq!(missing.code(), Some("state_missing"));
+    assert_eq!(missing.code(), Some("state_not_registered"));
     assert_eq!(missing, ctx.0.require_state::<String>().unwrap_err());
 }
 

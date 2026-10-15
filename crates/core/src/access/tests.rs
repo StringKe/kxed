@@ -116,7 +116,7 @@ async fn unavailable_identity_answers_503_instead_of_unauthorized() {
     let context = RequestContext::new("request", state);
     context.set_identities(identities).unwrap();
     let ctx = AppCtx::with_request(context);
-    assert!(ctx.identity_unavailable());
+    assert!(ctx.is_identity_unavailable());
     let role = ctx.require_role("admin").await.unwrap_err();
     assert_eq!(role.status(), StatusCode::SERVICE_UNAVAILABLE);
     let permission = ctx.require_permission("user.add").await.unwrap_err();

@@ -6,7 +6,7 @@ use bytes::Bytes;
 use kxed_core::plugin::PluginManager;
 use kxed_fabric::placement::{hrw_winner, key_digest};
 use kxed_fabric::{
-    Envelope, FabricConfig, FabricHandle, MailboxHandler, NodeCapabilities, NodeId,
+    Envelope, FabricHandle, FabricSettings, MailboxHandler, NodeCapabilities, NodeId,
     KIND_RESIDENT_NOTIFY,
 };
 use kxed_resident::{
@@ -87,12 +87,12 @@ fn unique_node_id() -> NodeId {
     NodeId(u128::from(NEXT.fetch_add(1, Ordering::Relaxed)))
 }
 
-fn node_config(seeds: Vec<String>) -> FabricConfig {
+fn node_config(seeds: Vec<String>) -> FabricSettings {
     // 端口交给内核在 bind 时选：先预留再 bind 会在两步之间留一个窗口，
     // 并行用例可能抢到同一个号，boot 随机以 AddrInUse 失败。
     let cluster_addr: SocketAddr = "127.0.0.1:0".parse().unwrap();
     let gossip_addr: SocketAddr = "127.0.0.1:0".parse().unwrap();
-    FabricConfig {
+    FabricSettings {
         node_id: unique_node_id(),
         generation: 1,
         cluster_id: "kxed-resident-notify-tests".to_string(),
@@ -103,7 +103,7 @@ fn node_config(seeds: Vec<String>) -> FabricConfig {
         gossip_advertise: gossip_addr,
         seeds,
         placement_quorum: 2,
-        retire_deadline: Duration::from_secs(3),
+        retire_timeout: Duration::from_secs(3),
         psk: None,
         explicit_identity: true,
         detector: Default::default(),
@@ -164,7 +164,7 @@ async fn foreign_notify_is_forwarded_exactly_one_hop_and_every_drop_is_counted()
     wait_until(
         || {
             let hosts = local_fabric.resident_hosts();
-            hosts.len() == 2 && !hosts.degraded()
+            hosts.len() == 2 && !hosts.is_degraded()
         },
         "local process reaching quorum with the owner",
     )

@@ -1,7 +1,7 @@
 //! 传输层产生的错误事件：HTTP 5xx 与 HTTP、WebSocket、TCP、UDP handler 的 panic。
 //! 事件只带分类与定位字段，`AppErr` 的 message 由业务填写，可能含用户数据，不进入事件。
 
-use kxed_core::report::{report_error, ErrorEvent, ErrorSource};
+use kxed_core::report::{report_error, ErrorEvent, ErrorOrigin};
 
 /// 响应头产生时读到的 5xx 事实；`origin` 是 `AppErr::internal` 与 `?` 转换记下的源码位置。
 pub(crate) struct ServerError<'a> {
@@ -19,7 +19,7 @@ pub(crate) fn server_error(
 ) {
     report_error(|| {
         let location = error.origin.map(|origin| origin.to_string());
-        ErrorEvent::new(ErrorSource::Http {
+        ErrorEvent::new(ErrorOrigin::Http {
             method: method.as_str().to_owned(),
             route: route.to_owned(),
             status: error.status.as_u16(),
@@ -37,7 +37,7 @@ pub(crate) fn handler_panicked(
     request_id: Option<&str>,
 ) {
     report_error(|| {
-        ErrorEvent::new(ErrorSource::Panic { surface: protocol })
+        ErrorEvent::new(ErrorOrigin::Panic { surface: protocol })
             .location(location)
             .request_id(request_id)
     });

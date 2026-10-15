@@ -1,5 +1,5 @@
 use crate::{FlyRecordAudit, LivecellPlugin, Viewer};
-use kxed_core::audit::{as_actor, Actor, ActorIdKind};
+use kxed_core::audit::{within_actor, Actor, ActorIdKind};
 use kxed_core::testing::PluginHarness;
 use kxed_livecell_fly::{AuditActorId, AuditStamp, RecordAudit, ResourceErrorKind};
 
@@ -48,17 +48,17 @@ async fn anonymous_viewers_use_the_current_actor() {
         stamp(ActorIdKind::BigInt, &anonymous),
         stamped("system", AuditActorId::Int(0))
     );
-    let janitor = as_actor(Actor::janitor(), async {
+    let janitor = within_actor(Actor::janitor(), async {
         stamp(ActorIdKind::Uuid, &Viewer::anonymous())
     })
     .await;
     assert_eq!(janitor, stamped("janitor", AuditActorId::Uuid([0; 16])));
-    let user = as_actor(Actor::new("user", "7").unwrap(), async {
+    let user = within_actor(Actor::new("user", "7").unwrap(), async {
         stamp(ActorIdKind::Varchar(4), &anonymous)
     })
     .await;
     assert_eq!(user, stamped("user", AuditActorId::Text("7".into())));
-    let viewer_wins = as_actor(Actor::new("user", "7").unwrap(), async {
+    let viewer_wins = within_actor(Actor::new("user", "7").unwrap(), async {
         stamp(ActorIdKind::BigInt, &admin("42"))
     })
     .await;
@@ -80,7 +80,7 @@ async fn unconvertible_viewers_fail_instead_of_recording_system() {
     ] {
         assert_eq!(stamp(kind, &admin(subject)), Err(ResourceErrorKind::Failed));
     }
-    let scoped = as_actor(Actor::new("user", "alice").unwrap(), async {
+    let scoped = within_actor(Actor::new("user", "alice").unwrap(), async {
         stamp(ActorIdKind::BigInt, &Viewer::anonymous())
     })
     .await;

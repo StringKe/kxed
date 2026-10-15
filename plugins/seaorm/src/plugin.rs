@@ -244,7 +244,7 @@ impl Plugin for SeaOrmPlugin {
                     _ = stop.cancelled() => return Ok(()),
                     result = probe(&connection, &fallback, probe_timeout, writable) => result,
                 };
-                let was_degraded = gate.degraded();
+                let was_degraded = gate.is_degraded();
                 match (gate.record(result.is_ok()), result) {
                     (Some(HealthVerdict::Ready), _) => {
                         tracing::info!("database health check recovered");

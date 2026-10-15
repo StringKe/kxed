@@ -1,7 +1,7 @@
 use bytes::Bytes;
 use futures_util::stream::{Stream, StreamExt};
 use kxed_fabric::{
-    AskErr, Dest, FabricHandle, NodeId, KIND_TASK_CANCEL, KIND_TASK_RESULT, KIND_TASK_SETTLE,
+    AskError, Dest, FabricHandle, NodeId, KIND_TASK_CANCEL, KIND_TASK_RESULT, KIND_TASK_SETTLE,
     KIND_TASK_STATUS,
 };
 use kxed_task::{
@@ -119,7 +119,7 @@ fn fan_out<F, Fut>(
 ) -> impl Stream<Item = TaskControlReply> + Send + 'static
 where
     F: Fn(NodeId, Duration) -> Fut + Send + 'static,
-    Fut: Future<Output = Result<Bytes, AskErr>> + Send + 'static,
+    Fut: Future<Output = Result<Bytes, AskError>> + Send + 'static,
 {
     let until = tokio::time::Instant::now() + deadline;
     futures_util::stream::iter(targets)
@@ -155,7 +155,7 @@ fn node_of(tag: TaskOwnerTag) -> NodeId {
 
 /// 发送前被拒与背压都表示请求没有到达 owner 的 handler；其余结局结果未知。
 /// 两者都不允许调用方推断 Task 的执行结果，区分只用于说明重发的安全性。
-fn classify(error: AskErr) -> TaskControlUnreachable {
+fn classify(error: AskError) -> TaskControlUnreachable {
     if error.is_never_delivered() || error.is_backpressure() {
         TaskControlUnreachable::NotDelivered
     } else {
@@ -184,7 +184,7 @@ mod tests {
         let started = tokio::time::Instant::now();
         let replies: Vec<_> = fan_out(targets, deadline, |_target, remaining| async move {
             tokio::time::sleep(remaining).await;
-            Err::<Bytes, _>(AskErr::Timeout)
+            Err::<Bytes, _>(AskError::Timeout)
         })
         .collect()
         .await;
@@ -200,16 +200,19 @@ mod tests {
     #[test]
     fn transport_failures_never_become_a_task_outcome() {
         assert_eq!(
-            classify(AskErr::PeerDead),
+            classify(AskError::PeerDead),
             TaskControlUnreachable::NotDelivered
         );
-        assert_eq!(classify(AskErr::Busy), TaskControlUnreachable::NotDelivered);
         assert_eq!(
-            classify(AskErr::Timeout),
+            classify(AskError::Busy),
+            TaskControlUnreachable::NotDelivered
+        );
+        assert_eq!(
+            classify(AskError::Timeout),
             TaskControlUnreachable::Indeterminate
         );
         assert_eq!(
-            classify(AskErr::Interrupted),
+            classify(AskError::Interrupted),
             TaskControlUnreachable::Indeterminate
         );
     }

@@ -1,6 +1,8 @@
 use super::UserPushError;
 use crate::handle::FabricHandle;
-use crate::types::{AckErr, AskErr, Dest, Envelope, Reject, ReplyParts, TopicId, Uid, TRACE_LEN};
+use crate::types::{
+    AckError, AskError, Dest, Envelope, Reject, ReplyParts, TopicId, Uid, TRACE_LEN,
+};
 use bytes::Bytes;
 use std::future::Future;
 use std::time::Duration;
@@ -96,7 +98,7 @@ impl Traced<'_> {
         kind: u16,
         payload: Bytes,
         deadline: Duration,
-    ) -> Result<(), AckErr> {
+    ) -> Result<(), AckError> {
         let envelope = self.envelope(dest, kind, payload);
         self.handle.tell_env_acked(envelope, deadline).await
     }
@@ -107,7 +109,7 @@ impl Traced<'_> {
         kind: u16,
         payload: Bytes,
         deadline: Duration,
-    ) -> impl Future<Output = Result<Bytes, AskErr>> + use<> {
+    ) -> impl Future<Output = Result<Bytes, AskError>> + use<> {
         let (handle, trace) = (self.handle.clone(), self.trace);
         async move {
             handle
@@ -124,7 +126,7 @@ impl Traced<'_> {
         metadata: Bytes,
         payload: Bytes,
         deadline: Duration,
-    ) -> impl Future<Output = Result<ReplyParts, AskErr>> + use<> {
+    ) -> impl Future<Output = Result<ReplyParts, AskError>> + use<> {
         let (handle, trace) = (self.handle.clone(), self.trace);
         async move {
             handle

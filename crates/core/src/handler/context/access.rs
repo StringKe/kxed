@@ -18,7 +18,7 @@ pub trait AppCtxAccess {
         self.app().state::<T>()
     }
 
-    /// 缺失返回 500、code `state_missing`，日志写出类型名与业务调用行。
+    /// 缺失返回 500、code `state_not_registered`，日志写出类型名与业务调用行。
     #[track_caller]
     fn require_state<T>(&self) -> Result<Arc<T>, AppErr>
     where

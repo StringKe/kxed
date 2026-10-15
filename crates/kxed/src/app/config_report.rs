@@ -5,13 +5,13 @@ use std::path::Path;
 
 /// `config` namespace：读取它本身就认领了这个 namespace。
 #[derive(serde::Deserialize)]
-struct ConfigPolicySection {
+struct ConfigPolicyConfig {
     strict: bool,
 }
 
-kxed_core::config_section!(ConfigPolicySection);
+kxed_core::config_section!(ConfigPolicyConfig);
 
-impl ConfigSection for ConfigPolicySection {
+impl ConfigSection for ConfigPolicyConfig {
     const NAMESPACE: &'static str = "config";
 
     fn defaults() -> serde_json::Value {
@@ -41,7 +41,7 @@ pub(super) fn log_sources(repository: &ConfigRepository) {
 }
 
 pub(super) fn strict(repository: &ConfigRepository) -> Result<bool> {
-    Ok(repository.config::<ConfigPolicySection>()?.strict)
+    Ok(repository.config::<ConfigPolicyConfig>()?.strict)
 }
 
 /// start 与预检都在检查未认领前调用：应用自己的 section 总是校验，plugin 的 section 在 plugin 注册时校验，返回全部错误。

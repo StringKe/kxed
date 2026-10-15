@@ -65,7 +65,7 @@ room-not-found = 房间 { $room } 不存在
 
 响应内容随 `Accept-Language` 与 cookie 变化，经过共享缓存时由应用在响应上加 `Vary: Accept-Language, Cookie`。
 
-没有注册 `I18nPlugin` 时，`RequestLocale` 返回 500，code 是 `state_missing`。
+没有注册 `I18nPlugin` 时，`RequestLocale` 返回 500，code 是 `state_not_registered`。
 
 ## 校验文案
 

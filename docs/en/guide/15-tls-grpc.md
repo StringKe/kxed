@@ -162,7 +162,7 @@ Step four, turn errors into gRPC statuses. `?` cannot turn `AppErr` or `TaskSubm
 | 408, a 504 with a settled outcome | `DEADLINE_EXCEEDED` | |
 | 501 | `UNIMPLEMENTED` | |
 | Other 4xx | `FAILED_PRECONDITION` | |
-| Other 5xx that recorded the `Settled` class (for example `dispatch_encode`) | `INTERNAL` | A resend gives the same result; fix the code or data according to `kxed-error` |
+| Other 5xx that recorded the `Settled` class (for example `dispatch_encode_failed`) | `INTERNAL` | A resend gives the same result; fix the code or data according to `kxed-error` |
 
 The message of `AppErr::internal` and io errors is fixed to `internal error`; the original text is written only to the server log.
 

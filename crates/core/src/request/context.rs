@@ -153,12 +153,12 @@ impl RequestContext {
     }
 
     /// primary guard 的认证存储暂时不可用，身份因此缺席。
-    pub fn identity_unavailable(&self) -> bool {
+    pub fn is_identity_unavailable(&self) -> bool {
         self.identities()
-            .is_some_and(IdentitySet::primary_unavailable)
+            .is_some_and(IdentitySet::is_primary_unavailable)
     }
 
-    pub fn identity_unavailable_for(&self, guard: &str) -> bool {
+    pub fn is_identity_unavailable_for(&self, guard: &str) -> bool {
         self.identities()
             .is_some_and(|set| set.is_unavailable(guard))
     }
@@ -277,8 +277,8 @@ mod tests {
         context.set_identities(marked).unwrap();
         assert!(!context.has_identity());
         assert!(context.identity().is_none());
-        assert!(context.identity_unavailable());
-        assert!(context.identity_unavailable_for("admin"));
-        assert!(!context.identity_unavailable_for("user"));
+        assert!(context.is_identity_unavailable());
+        assert!(context.is_identity_unavailable_for("admin"));
+        assert!(!context.is_identity_unavailable_for("user"));
     }
 }

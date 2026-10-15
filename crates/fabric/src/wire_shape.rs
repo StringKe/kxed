@@ -1,13 +1,13 @@
 //! HELLO 形状表：两端按 id 逐项比对 payload 的类型形状指纹，两端都声明且不同的项只进诊断，
 //! 不参与选路与拒绝。布局与 id 命名空间见 `docs/FABRIC-TRANSPORT.md`。
 
-use crate::config::ConfigError;
+use crate::config::FabricConfigError;
 use crate::types::KIND_RESERVED;
 use std::sync::Arc;
 
 /// 一个可比对的 wire 面。`KIND_RESERVED < id <= u16::MAX` 是 Fabric kind，更大的 id 属于宿主命名空间。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct WireShape {
+pub struct FabricWireShape {
     pub id: u64,
     pub shape: u64,
 }
@@ -17,7 +17,7 @@ pub const MAX_WIRE_SHAPES: usize = 4096;
 
 /// 按 id 严格升序、无重复的形状表。
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct WireShapes(Arc<[WireShape]>);
+pub(crate) struct WireShapes(Arc<[FabricWireShape]>);
 
 impl Default for WireShapes {
     fn default() -> Self {
@@ -26,9 +26,9 @@ impl Default for WireShapes {
 }
 
 impl WireShapes {
-    pub(crate) fn new(mut shapes: Vec<WireShape>) -> Result<Self, ConfigError> {
+    pub(crate) fn new(mut shapes: Vec<FabricWireShape>) -> Result<Self, FabricConfigError> {
         if shapes.len() > MAX_WIRE_SHAPES {
-            return Err(ConfigError::Invalid(format!(
+            return Err(FabricConfigError::Invalid(format!(
                 "fabric wire shape table has {} entries, at most {MAX_WIRE_SHAPES} are allowed",
                 shapes.len()
             )));
@@ -38,13 +38,13 @@ impl WireShapes {
             .first()
             .filter(|shape| shape.id <= u64::from(KIND_RESERVED))
         {
-            return Err(ConfigError::Invalid(format!(
+            return Err(FabricConfigError::Invalid(format!(
                 "fabric wire shape id {} belongs to a Fabric control kind",
                 reserved.id
             )));
         }
         if let Some(pair) = shapes.windows(2).find(|pair| pair[0].id == pair[1].id) {
-            return Err(ConfigError::Invalid(format!(
+            return Err(FabricConfigError::Invalid(format!(
                 "fabric wire shape table declares id {} twice",
                 pair[0].id
             )));
@@ -53,12 +53,12 @@ impl WireShapes {
     }
 
     /// 解码侧已逐项校验过升序与条目上限。
-    pub(crate) fn from_ascending(shapes: Vec<WireShape>) -> Self {
+    pub(crate) fn from_ascending(shapes: Vec<FabricWireShape>) -> Self {
         debug_assert!(shapes.windows(2).all(|pair| pair[0].id < pair[1].id));
         Self(shapes.into())
     }
 
-    pub(crate) fn as_slice(&self) -> &[WireShape] {
+    pub(crate) fn as_slice(&self) -> &[FabricWireShape] {
         &self.0
     }
 
@@ -95,8 +95,8 @@ impl WireShapes {
 mod tests {
     use super::*;
 
-    fn shape(id: u64, shape: u64) -> WireShape {
-        WireShape { id, shape }
+    fn shape(id: u64, shape: u64) -> FabricWireShape {
+        FabricWireShape { id, shape }
     }
 
     #[test]

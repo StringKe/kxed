@@ -1,10 +1,12 @@
-use super::dispatch::{dispatch_error_from_reject, DispatchError, DispatchFut, DispatchReg};
+use super::dispatch::{
+    dispatch_error_from_reject, DispatchError, DispatchFuture, DispatchRegistration,
+};
 use crate::serialization::{
     payload_encode, payload_encode_reusing, postcard_bytes_prefixed, PayloadError,
 };
 use crate::AppCtx;
 use bytes::Bytes;
-use kxed_core::audit::{as_actor, current_actor, Actor};
+use kxed_core::audit::{current_actor, within_actor, Actor};
 use kxed_fabric::AskHandlerError;
 use kxed_fabric::Reject;
 use serde::{Deserialize, Serialize};
@@ -184,10 +186,10 @@ pub(crate) fn render_dispatch_metrics(output: &mut String) {
 /// 信封解不开、名字或 version 对不上一律拒绝，绝不把字节交给 handler：
 /// 错解一份参数会让业务拿到一个从未被发送过的调用。
 pub(crate) fn invoke_dispatch(
-    registration: &'static DispatchReg,
+    registration: &'static DispatchRegistration,
     app: AppCtx,
     frame: Bytes,
-) -> DispatchFut {
+) -> DispatchFuture {
     let Some(request) = decode_request(&frame) else {
         return schema_mismatch(MismatchReason::Decode);
     };
@@ -198,7 +200,10 @@ pub(crate) fn invoke_dispatch(
         return schema_mismatch(MismatchReason::Version);
     }
     let actor = request.actor.unwrap_or_else(Actor::system);
-    Box::pin(as_actor(actor, (registration.call)(app, request.payload)))
+    Box::pin(within_actor(
+        actor,
+        (registration.call)(app, request.payload),
+    ))
 }
 
 fn decode_request(envelope: &[u8]) -> Option<DispatchRequest> {
@@ -250,7 +255,7 @@ pub(super) const SCHEMA_MISMATCH_PAYLOAD: &[u8] = b"dispatch schema mismatch";
 /// 执行侧本地上限到期的应答体：handler 可能已有副作用，调用方按超时处理、不重投。
 pub(super) const DISPATCH_TIMEOUT_PAYLOAD: &[u8] = b"dispatch timed out";
 
-fn schema_mismatch(reason: MismatchReason) -> DispatchFut {
+fn schema_mismatch(reason: MismatchReason) -> DispatchFuture {
     DISPATCH_SCHEMA_MISMATCH[reason as usize].fetch_add(1, Ordering::Relaxed);
     Box::pin(async {
         Err(AskHandlerError::from(Bytes::from_static(

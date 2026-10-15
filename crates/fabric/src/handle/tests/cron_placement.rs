@@ -1,7 +1,7 @@
 use super::*;
 
 async fn scheduler_handle() -> FabricHandle {
-    let mut config = FabricConfig::with_ephemeral_ports().expect("cron placement config");
+    let mut config = FabricSettings::with_ephemeral_ports().expect("cron placement config");
     config.node_id = NodeId(0);
     config.capabilities = NodeCapabilities::TASK_EXECUTION | NodeCapabilities::TASK_SCHEDULING;
     config.placement_quorum = 2;

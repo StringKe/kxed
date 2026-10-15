@@ -12,7 +12,7 @@ use bytes::Bytes;
 use kxed_core::plugin::{AppState, PluginManager, PluginStopSignal};
 use kxed_fabric::placement::{hrw_winner, key_digest};
 use kxed_fabric::{
-    AskHandlerError, EchoHandler, Envelope, FabricConfig, MailboxHandler, NodeCapabilities,
+    AskHandlerError, EchoHandler, Envelope, FabricSettings, MailboxHandler, NodeCapabilities,
     KIND_RESIDENT_CALL, KIND_RESIDENT_RELEASE,
 };
 use serde::{Deserialize, Serialize};
@@ -79,10 +79,10 @@ impl MailboxHandler for Routes {
     }
 }
 
-pub(super) fn node_config(seeds: Vec<String>) -> FabricConfig {
+pub(super) fn node_config(seeds: Vec<String>) -> FabricSettings {
     static NEXT: AtomicU64 = AtomicU64::new(7_000);
     let any: SocketAddr = "127.0.0.1:0".parse().unwrap();
-    FabricConfig {
+    FabricSettings {
         node_id: NodeId(u128::from(NEXT.fetch_add(1, Ordering::Relaxed))),
         generation: 1,
         cluster_id: "kxed-resident-graceful-handover".to_string(),
@@ -93,7 +93,7 @@ pub(super) fn node_config(seeds: Vec<String>) -> FabricConfig {
         gossip_advertise: any,
         seeds,
         placement_quorum: 2,
-        retire_deadline: Duration::from_secs(3),
+        retire_timeout: Duration::from_secs(3),
         psk: None,
         explicit_identity: true,
         detector: Default::default(),
@@ -123,7 +123,7 @@ fn id_owned_by(owner: NodeId, other: NodeId) -> ResidentId {
 
 fn two_healthy_hosts(fabric: &FabricHandle) -> bool {
     let hosts = fabric.resident_hosts();
-    hosts.len() == 2 && !hosts.degraded()
+    hosts.len() == 2 && !hosts.is_degraded()
 }
 
 fn conclusive_releases(snapshot: &ResidentMetricsSnapshot) -> u64 {
@@ -143,7 +143,7 @@ pub(super) async fn wait_for(what: &str, within: Duration, mut done: impl FnMut(
 async fn departure_confirmed(placement: Arc<PlacementState>, departed: NodeId) -> Instant {
     loop {
         let view = placement.view();
-        if !view.degraded() && !view.nodes().contains(&departed) {
+        if !view.is_degraded() && !view.nodes().contains(&departed) {
             return Instant::now();
         }
         tokio::time::sleep(Duration::from_millis(5)).await;

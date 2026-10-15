@@ -55,7 +55,7 @@ async fn a_panicking_handler_logs_inside_its_request_span_and_5xx_warnings_are_w
     let (_, span) = panic
         .spans
         .iter()
-        .find(|(name, _)| name == "http_request")
+        .find(|(name, _)| name == "http.request")
         .expect("the panic is logged inside the request span");
     assert_eq!(span.get("trace_id").map(String::as_str), Some(TRACE_ID));
     assert_eq!(span.get("request_id").map(String::as_str), Some("lb-42"));

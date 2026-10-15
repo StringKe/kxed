@@ -6,7 +6,7 @@ use super::dispatch::{
     StructuredDispatchError,
 };
 use super::*;
-use kxed_core::audit::{as_actor, current_actor, Actor};
+use kxed_core::audit::{current_actor, within_actor, Actor};
 
 /// 编码器拒绝的值：两条路径都要在编码处失败，而不是把错误带到执行侧。
 #[derive(Debug)]
@@ -222,7 +222,7 @@ async fn observe(ctx: &AppCtx) -> Vec<String> {
     let system_fill = envelope_filling_len(SYSTEM_WIRE);
     let admin_fill = envelope_filling_len(ADMIN_WIRE);
     vec![
-        format!("{:?}", as_actor(admin.clone(), caller_actor(ctx)).await),
+        format!("{:?}", within_actor(admin.clone(), caller_actor(ctx)).await),
         format!("{:?}", caller_actor(ctx).await),
         format!("{:?}", sized_argument(ctx, vec![0; over_frame]).await),
         format!("{:?}", sized_argument(ctx, argument_filling_frame()).await),
@@ -241,11 +241,11 @@ async fn observe(ctx: &AppCtx) -> Vec<String> {
         format!("{:?}", sized_argument(ctx, vec![0; system_fill + 1]).await),
         format!(
             "{:?}",
-            as_actor(admin.clone(), sized_argument(ctx, vec![0; admin_fill])).await
+            within_actor(admin.clone(), sized_argument(ctx, vec![0; admin_fill])).await
         ),
         format!(
             "{:?}",
-            as_actor(admin, sized_argument(ctx, vec![0; admin_fill + 1])).await
+            within_actor(admin, sized_argument(ctx, vec![0; admin_fill + 1])).await
         ),
         format!("{:?}", panicking_handler(ctx).await),
         format!("{:?}", panicking_argument(ctx, PanicOnDecode(1)).await),
@@ -267,7 +267,7 @@ async fn observe(ctx: &AppCtx) -> Vec<String> {
 #[tokio::test]
 async fn the_dispatch_envelope_keeps_its_wire_bytes() {
     let actor = Actor::new("user", "7").expect("actor");
-    let frame = as_actor(actor, async {
+    let frame = within_actor(actor, async {
         crate::__private::dispatch_request_bytes(7, "id", 3, Bytes::from_static(b"p"))
             .expect("envelope")
     })

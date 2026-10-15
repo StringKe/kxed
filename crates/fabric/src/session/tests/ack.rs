@@ -1,6 +1,6 @@
 use super::*;
 
-async fn fill_ack_queue(session: &Session) {
+async fn fill_ack_queue(session: &PeerSession) {
     for id in 0..(CTRL_Q * ACK_BATCH_IDS) as u128 {
         session
             .queue_ack(id, session.credit_return.lease())

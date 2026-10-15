@@ -1,14 +1,14 @@
 use super::secure::RecordReader;
 use super::{
     consume_inbound, dispatch_direct, enqueue_inbound, inbound_charge, kind_refusal,
-    reject_inbound, reject_panicked, CloseReason, CreditLease, RemoteAskGuard,
-    RemoteAskRegistration, ReplyPermit, Session,
+    reject_inbound, reject_panicked, CloseReason, CreditLease, PeerSession, RemoteAskGuard,
+    RemoteAskRegistration, ReplyPermit,
 };
 use crate::ask_table::Settle;
 use crate::budget::Budgeted;
 use crate::codec::{decode_rest, Frame};
 use crate::inbound::InboundLease;
-use crate::types::{AskErr, EnvelopeParts, InboundMode, MailboxHandler, Reject, APP_INBOUND};
+use crate::types::{AskError, EnvelopeParts, InboundMode, MailboxHandler, Reject, APP_INBOUND};
 use flume::bounded;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -25,7 +25,7 @@ pub(super) struct RemoteInbound {
 }
 
 pub(super) async fn reader<R: tokio::io::AsyncRead + Unpin>(
-    session: Arc<Session>,
+    session: Arc<PeerSession>,
     mut reader: RecordReader<R>,
     handler: Arc<dyn MailboxHandler>,
     ask_handlers: Arc<Semaphore>,
@@ -106,7 +106,7 @@ pub(super) async fn reader<R: tokio::io::AsyncRead + Unpin>(
                 let result = if ok {
                     Ok(parts)
                 } else {
-                    Err(AskErr::Handler(parts.into_parts().1))
+                    Err(AskError::Handler(parts.into_parts().1))
                 };
                 let outcome = session
                     .asks
@@ -120,7 +120,7 @@ pub(super) async fn reader<R: tokio::io::AsyncRead + Unpin>(
                 let outcome =
                     session
                         .asks
-                        .complete_from(session.peer, route, corr, Err(AskErr::TooLarge));
+                        .complete_from(session.peer, route, corr, Err(AskError::TooLarge));
                 record_settle(&session, outcome, corr);
             }
             Ok(Frame::CancelAsk { corr }) => {
@@ -295,13 +295,13 @@ pub(super) async fn reader<R: tokio::io::AsyncRead + Unpin>(
 
 /// corr 由发起方从 1 起自增，完全可预测；只要有一条 session 的对端就能猜到它。
 /// 因此非本 session 登记的结算一律丢弃并计数，不给业务返回伪造结果。
-fn record_settle(session: &Session, outcome: Settle, corr: u128) {
+fn record_settle(session: &PeerSession, outcome: Settle, corr: u128) {
     if outcome == Settle::Foreign {
         record_foreign(session, Some(corr));
     }
 }
 
-fn record_foreign(session: &Session, corr: Option<u128>) {
+fn record_foreign(session: &PeerSession, corr: Option<u128>) {
     match session.metrics.record_foreign_settle(Instant::now()) {
         Some(suppressed) => tracing::warn!(
             peer = %session.peer,

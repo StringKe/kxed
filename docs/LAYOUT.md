@@ -229,7 +229,7 @@ crates/core/src/
 crates/fabric/src/
   ask_table/               ask/ack slot、reply channel 与 deadline 跟踪
   codec/                   envelope frame encode/decode 与 validation
-  config/                  FabricConfig section、gossip seed 与 validation
+  config/                  FabricConfig section、FabricSettings、gossip seed 与 validation
   fuzz_entry/              `fuzz` feature 下给 fuzz/ 的帧、握手、record、Hello 与 gossip 解码入口
   handle/                  FabricHandle owner 与共享状态
     delivery/              tell、ask 与 node/user/topic 投递
@@ -491,7 +491,7 @@ auth `with_accounts()` 的 `kxed_users`（`plugins/auth/src/accounts/`，命令�
 | TOTP 迁入 | 没有命令，seeder 或迁移里对 `ctx.accounts()?` 调 `TotpAccounts::enable_totp` | `fly totp import` | auth 一侧的迁入经公开的 `TotpAccounts::enable_totp` 在应用的迁移或 seeder 里批量写，不另设逐个账户的命令 |
 | 换 TOTP 加密密钥 | `rekey_totp` 与 `auth totp rekey`，旧 key 在 `app.previous_keys` | `rekey_totp` 与 `fly totp rekey`，旧 key 在 `app.previous_keys` 或 `fly.accounts.totp_previous_keys` | Fly 另可显式配置 `fly.accounts.totp_key` |
 | 建表与等锁上限 | 启动时 `migrate`：PostgreSQL 在事务里设 5 秒 `lock_timeout` 并用 advisory lock 串行，MySQL 与 TiDB 设 5 秒 `lock_wait_timeout` 并用 `GET_LOCK` 串行 | 并进应用 `Migrator`，在 kxed 迁移锁下执行；MySQL 上规整迁移设 5 秒 `lock_wait_timeout` | auth 不要求应用写 `Migrator`，自带串行与等锁；Fly 的表随应用迁移，串行由迁移锁负责 |
-| 错误码 | `username_taken`、`username_invalid`、`password_too_short`、`account_referenced`、`account_transaction_wrong_database` | `username_taken`、`fly_invalid_name`、`password_too_short`、`account_referenced`、`account_transaction_wrong_database`，接线错误 500 `fly_admin_unavailable` 与 `fly_account_service_mismatch` | 同一种失败两边同码，脚本按一个 code 判断；只有 Fly 有的失败带 `fly_` 前缀：Fly 的名字规则还管显示名、租户 id、租户名与角色，不是 auth 的 `username_invalid`。auth 没装 `with_accounts()` 时 `ctx.accounts()` 是 500 `state_missing`，Fly 的账户 service 可以由应用替换，没有管理面或不是 SeaORM service 各有自己的 code |
+| 错误码 | `username_taken`、`username_invalid`、`password_too_short`、`account_referenced`、`account_transaction_wrong_database` | `username_taken`、`fly_invalid_name`、`password_too_short`、`account_referenced`、`account_transaction_wrong_database`，接线错误 500 `fly_admin_unavailable` 与 `fly_account_service_mismatch` | 同一种失败两边同码，脚本按一个 code 判断；只有 Fly 有的失败带 `fly_` 前缀：Fly 的名字规则还管显示名、租户 id、租户名与角色，不是 auth 的 `username_invalid`。auth 没装 `with_accounts()` 时 `ctx.accounts()` 是 500 `state_not_registered`，Fly 的账户 service 可以由应用替换，没有管理面或不是 SeaORM service 各有自己的 code |
 
 ## 9. Examples、benchmark 与部署示例
 

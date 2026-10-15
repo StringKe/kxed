@@ -81,8 +81,8 @@ async fn a_local_preemption_closes_the_old_sink_outside_presence_locks() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_remote_preemption_closes_the_old_sink_outside_presence_locks() {
     let (a_fabric, a_presence, _) =
-        boot_network_presence(FabricConfig::with_ephemeral_ports().unwrap()).await;
-    let mut b_config = FabricConfig::with_ephemeral_ports().unwrap();
+        boot_network_presence(FabricSettings::with_ephemeral_ports().unwrap()).await;
+    let mut b_config = FabricSettings::with_ephemeral_ports().unwrap();
     b_config.seeds = vec![a_fabric.gossip_advertise().unwrap().to_string()];
     b_config.placement_quorum = 2;
     let (b_fabric, b_presence, _) = boot_network_presence(b_config).await;

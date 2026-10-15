@@ -189,14 +189,14 @@ impl MailboxHandler for NetworkMailbox {
 }
 
 pub(super) async fn boot_network_presence(
-    config: FabricConfig,
+    config: FabricSettings,
 ) -> (FabricHandle, Arc<PresenceRuntime>, Arc<NetworkMailbox>) {
     boot_with(config, PresenceRuntime::new).await
 }
 
 /// 不启动 reconcile，丢掉的增量广播不会被周期快照补上。
 pub(super) async fn boot_network_presence_without_reconcile(
-    config: FabricConfig,
+    config: FabricSettings,
 ) -> (FabricHandle, Arc<PresenceRuntime>, Arc<NetworkMailbox>) {
     boot_with(config, PresenceRuntime::managed).await
 }
@@ -229,7 +229,7 @@ pub(super) fn before_full_sync() -> Duration {
 }
 
 async fn boot_with(
-    config: FabricConfig,
+    config: FabricSettings,
     runtime: fn(FabricHandle) -> Result<Arc<PresenceRuntime>, PresenceStartError>,
 ) -> (FabricHandle, Arc<PresenceRuntime>, Arc<NetworkMailbox>) {
     let mailbox = NetworkMailbox::new();

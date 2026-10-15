@@ -50,7 +50,7 @@ pub(crate) fn expand_event(attr: TokenStream, item: TokenStream) -> TokenStream 
             #private::event_json_result(<#ident as #private::Event>::NAME, &value)
         }
         #private::__inventory::submit! {
-            #private::EventCodecReg {
+            #private::EventCodecRegistration {
                 name: <#ident as #private::Event>::NAME,
                 explicit: #explicit,
                 source: #source,

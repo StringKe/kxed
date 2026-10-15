@@ -141,7 +141,7 @@ pub(crate) fn expand_on(attr: TokenStream, item: TokenStream) -> TokenStream {
             bytes: #private::Bytes,
             __kxed_ctx: &'a #private::__AppCtx,
             __kxed_task: ::core::option::Option<&'a (dyn ::core::any::Any + ::core::marker::Send + ::core::marker::Sync)>,
-        ) -> #private::OnFut<'a> {
+        ) -> #private::OnFuture<'a> {
             ::std::boxed::Box::pin(async move {
                 let _ = (__kxed_ctx, __kxed_task);
                 match #private::decode_payload::<#ev>(&bytes) {

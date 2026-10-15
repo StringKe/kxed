@@ -1,12 +1,12 @@
 use super::config::{
-    process_capabilities, DispatchSection, ResidentsSection, ServerBindings, ServerSection,
-    StaticFilesSection, TaskStorageBackend, TasksSection,
+    process_capabilities, DispatchConfig, ResidentsConfig, ServerBindings, ServerConfig,
+    StaticFilesConfig, TaskStorageBackend, TasksConfig,
 };
 use crate::Result;
 #[cfg(any(test, feature = "testing"))]
 use kxed_core::ConfigLoader;
 use kxed_core::ConfigRepository;
-use kxed_fabric::FabricConfig as InternalFabricConfig;
+use kxed_fabric::FabricSettings as InternalFabricConfig;
 use kxed_resident::ResidentSettings;
 use kxed_task::TaskSettings;
 
@@ -32,10 +32,10 @@ pub(crate) struct RuntimeConfigParts {
 
 impl RuntimeConfig {
     pub(crate) fn from_repository(repository: ConfigRepository) -> Result<Self> {
-        let server = repository.config::<ServerSection>()?;
-        let tasks = repository.config::<TasksSection>()?;
-        let residents = repository.config::<ResidentsSection>()?;
-        let dispatch = repository.config::<DispatchSection>()?;
+        let server = repository.config::<ServerConfig>()?;
+        let tasks = repository.config::<TasksConfig>()?;
+        let residents = repository.config::<ResidentsConfig>()?;
+        let dispatch = repository.config::<DispatchConfig>()?;
         // 审计 id 类型决定认证与各表写入的列值，配置错误要在任何 plugin 启动前失败。
         repository.config::<kxed_core::audit::AuditConfig>()?;
         let mut inner = InternalFabricConfig::from_repository(&repository)?;
@@ -49,8 +49,8 @@ impl RuntimeConfig {
                 .flatten()
                 .map_or(0, usize::from);
         }
-        server.serve.static_mounts = repository.config::<StaticFilesSection>()?.mounts()?;
-        repository.config::<crate::telemetry::TelemetrySection>()?;
+        server.serve.static_mounts = repository.config::<StaticFilesConfig>()?.mounts()?;
+        repository.config::<crate::telemetry::TelemetryConfig>()?;
         let task_storage = tasks.storage(&repository)?;
         Ok(Self {
             inner,

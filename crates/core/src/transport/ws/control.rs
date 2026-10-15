@@ -2,7 +2,7 @@ use crate::{Reject, Uid};
 use std::sync::Arc;
 
 /// 本进程内一条连接的标识，只在发起广播的进程上有意义，不发给客户端。
-/// `ctx.broadcast(topic, event).except(ws.conn_id())` 用它把发送者排除在本机扇出之外。
+/// `ctx.broadcast(topic, event).except(ws.connection_id())` 用它把发送者排除在本机扇出之外。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ConnectionId(u64);
 

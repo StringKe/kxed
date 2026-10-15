@@ -7,7 +7,7 @@ use super::dispatch_guard::run_local_until;
 use super::dispatch_local::{decode_recycled, envelope_len, take_buffer};
 use super::dispatch_wire::{encode_reply_into, DispatchReply};
 use bytes::Bytes;
-use kxed_core::audit::{as_actor, current_actor};
+use kxed_core::audit::{current_actor, within_actor};
 use kxed_fabric::AskHandlerError;
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -228,7 +228,7 @@ impl ExactLocal {
             if !fits {
                 return Err(E::from(DispatchError::TooLarge));
             }
-            let execution = pin!(Some(as_actor(actor, async move {
+            let execution = pin!(Some(within_actor(actor, async move {
                 match call(args).await {
                     Ok(value)
                         if REPLY_OK_OVERHEAD + value.wire_len() <= kxed_fabric::MAX_PAYLOAD =>

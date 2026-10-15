@@ -72,7 +72,7 @@ impl MailboxHandler for AlwaysNotOwner {
 }
 
 /// owner 侧计数后永不回复——用来在不等待真实网络分区的前提下确定性地触发
-/// `AskErr::Timeout`。
+/// `AskError::Timeout`。
 struct NeverReplies {
     calls: Arc<AtomicUsize>,
 }

@@ -41,7 +41,7 @@ async fn inbound_desync_drop_is_counted() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_failed_inbound_handshake_is_counted() {
     let handle = FabricHandle::boot(
-        FabricConfig::with_ephemeral_ports().unwrap(),
+        FabricSettings::with_ephemeral_ports().unwrap(),
         CountingHandler::new(),
     )
     .await
@@ -69,7 +69,7 @@ async fn a_failed_inbound_handshake_is_counted() {
 #[tokio::test]
 async fn shutdown_awaits_tcp_and_membership_sockets() {
     let handle = FabricHandle::boot(
-        FabricConfig::with_ephemeral_ports().unwrap(),
+        FabricSettings::with_ephemeral_ports().unwrap(),
         CountingHandler::new(),
     )
     .await
@@ -175,7 +175,7 @@ async fn exact_task_frames_are_rejected_before_an_ineligible_session() {
                 Duration::from_secs(1),
             )
             .await,
-        Err(AckErr::Busy)
+        Err(AckError::Busy)
     );
     assert_eq!(
         sender
@@ -186,7 +186,7 @@ async fn exact_task_frames_are_rejected_before_an_ineligible_session() {
                 Duration::from_secs(1),
             )
             .await,
-        Err(AskErr::Busy)
+        Err(AskError::Busy)
     );
     assert_eq!(public_handler.tells.load(Ordering::Relaxed), 0);
     assert_eq!(sender.outbound_credit(public_id), credit);
@@ -277,7 +277,7 @@ async fn scheduling_and_public_delivery_follow_independent_capability_bits() {
 /// 一起 503 会让第 33 个进程上线即打掉整个大区，而它们不依赖候选集一致性。
 #[tokio::test]
 async fn over_capacity_degrades_placement_without_closing_admission() {
-    let mut config = FabricConfig::with_ephemeral_ports().expect("config");
+    let mut config = FabricSettings::with_ephemeral_ports().expect("config");
     config.node_id = NodeId(0);
     let handle = boot_inner(config, CountingHandler::new(), false, Arc::new(|| true))
         .await

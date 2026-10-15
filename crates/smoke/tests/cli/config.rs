@@ -45,7 +45,7 @@ fn config_check_passes_with_zero_and_fails_with_78_without_starting() {
     assert!(
         consistent
             .iter()
-            .any(|entry| entry["key"] == "fabric.cluster_id" && entry["fingerprint"].is_string()),
+            .any(|entry| entry["key"] == "fabric.cluster.id" && entry["fingerprint"].is_string()),
         "{report}"
     );
     untouched(&work);

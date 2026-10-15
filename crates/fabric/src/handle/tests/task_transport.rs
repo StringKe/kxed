@@ -151,7 +151,7 @@ async fn acked_tell_pre_send_rejects_are_counted_like_tell() {
         handle
             .tell_acked(Dest::Local, 40, oversized, deadline)
             .await,
-        Err(AckErr::TooLarge)
+        Err(AckError::TooLarge)
     );
     assert_eq!(
         handle
@@ -162,14 +162,14 @@ async fn acked_tell_pre_send_rejects_are_counted_like_tell() {
                 Duration::ZERO
             )
             .await,
-        Err(AckErr::Timeout)
+        Err(AckError::Timeout)
     );
     handle.shutdown().await;
     assert_eq!(
         handle
             .tell_acked(Dest::Local, 40, Bytes::from_static(b"body"), deadline)
             .await,
-        Err(AckErr::Closed)
+        Err(AckError::Closed)
     );
     let metrics = handle.render_metrics();
     assert!(metrics.contains("kxed_fabric_tell_reject_total{reason=\"too_large\"} 1"));
@@ -199,7 +199,7 @@ async fn peer_task_gates_change_without_replacing_the_session() {
                 Duration::from_secs(1),
             )
             .await,
-        Err(AskErr::Busy)
+        Err(AskError::Busy)
     );
     assert_eq!(sender.outbound_credit(peer), credit);
     assert!(sender
@@ -303,7 +303,7 @@ async fn a_process_without_task_execution_rejects_local_execute_ask_like_tell() 
                     Duration::from_secs(1)
                 )
                 .await,
-            Err(AskErr::Busy)
+            Err(AskError::Busy)
         );
     }
     assert!(handle

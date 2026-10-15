@@ -235,7 +235,7 @@ fn database() -> SeaOrmPlugin {
 | `InvalidRequest` | 400 | `notify_invalid_request` | 通知名、收件人、通道或正文不符合约束 |
 | `Unavailable` | 503 | `notify_unavailable` | 数据库连接层故障或暂时性错误，重发是安全的 |
 | `Storage` | 500 | `notify_failed` | 其余数据库错误，原文只写日志 |
-| `NotRegistered` | 500 | `state_missing` | 应用没有注册 `NotifyPlugin` |
+| `NotRegistered` | 500 | `state_not_registered` | 应用没有注册 `NotifyPlugin` |
 
 ## Lifecycle
 

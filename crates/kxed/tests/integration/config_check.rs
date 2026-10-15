@@ -21,8 +21,8 @@ fn a_valid_configuration_passes_and_fingerprints_cluster_wide_keys() {
     let cluster_id = report
         .cluster_consistent
         .iter()
-        .find(|(path, _)| path == "fabric.cluster_id")
-        .expect("fabric.cluster_id is cluster-consistent");
+        .find(|(path, _)| path == "fabric.cluster.id")
+        .expect("fabric.cluster.id is cluster-consistent");
     assert_eq!(cluster_id.1.len(), 16);
     assert!(
         report.to_string().starts_with("config check: PASS"),
@@ -57,13 +57,13 @@ fn the_same_cluster_id_yields_the_same_fingerprint() {
     let fingerprint = |cluster_id: &str| {
         App::new()
             .config(config(&[(
-                "fabric.cluster_id",
+                "fabric.cluster.id",
                 serde_json::json!(cluster_id),
             )]))
             .check_config()
             .cluster_consistent
             .into_iter()
-            .find(|(path, _)| path == "fabric.cluster_id")
+            .find(|(path, _)| path == "fabric.cluster.id")
             .map(|(_, fingerprint)| fingerprint)
     };
     assert_eq!(fingerprint("blue"), fingerprint("blue"));

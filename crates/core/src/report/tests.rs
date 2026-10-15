@@ -5,7 +5,7 @@ use std::sync::mpsc;
 use std::sync::Mutex;
 
 fn http(code: Option<&str>) -> ErrorEvent {
-    ErrorEvent::new(ErrorSource::Http {
+    ErrorEvent::new(ErrorOrigin::Http {
         method: "GET".to_owned(),
         route: "/orders/{id}".to_owned(),
         status: 500,
@@ -106,7 +106,7 @@ fn the_installed_reporter_receives_caught_panics_until_replaced() {
     let event = std::iter::from_fn(|| received.recv_timeout(EVENT_LIMIT).ok())
         .find(|event| {
             event.source
-                == ErrorSource::Panic {
+                == ErrorOrigin::Panic {
                     surface: "callback",
                 }
                 && event.location.as_deref() == Some(location.as_str())
@@ -122,7 +122,7 @@ fn the_installed_reporter_receives_caught_panics_until_replaced() {
     ctx.report(&degraded);
     let at = format!("{}:{line}:", file!());
     let event = std::iter::from_fn(|| received.recv_timeout(EVENT_LIMIT).ok())
-        .find(|event| event.source == ErrorSource::Reported)
+        .find(|event| event.source == ErrorOrigin::Reported)
         .expect("business report is delivered");
     assert_eq!(event.code.as_deref(), Some("upstream_unavailable"));
     assert_eq!(event.request_id.as_deref(), Some("r-9"));

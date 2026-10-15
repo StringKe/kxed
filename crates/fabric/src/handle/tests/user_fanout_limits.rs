@@ -111,7 +111,7 @@ impl MailboxHandler for NoOwnerHere {
 /// 用完窗口内的扇出次数，每次都由全部候选确认 NoRoute。
 async fn confirm_offline(source: &FabricHandle, uid: &str) {
     for _ in 0..FANOUT_BURST {
-        assert_eq!(acked_push(source, uid).await, Err(AckErr::NoRoute));
+        assert_eq!(acked_push(source, uid).await, Err(AckError::NoRoute));
     }
 }
 
@@ -122,7 +122,7 @@ async fn a_suppressed_push_after_a_confirmed_no_route_fanout_is_no_route() {
     confirm_offline(&source, "confirmed-offline").await;
     assert_eq!(
         acked_push(&source, "confirmed-offline").await,
-        Err(AckErr::NoRoute)
+        Err(AckError::NoRoute)
     );
     let uid = Uid(Bytes::from_static(b"confirmed-offline"));
     let tell = source.tell(Dest::User(uid), KIND_CONNECTION_PUSH, Bytes::new());
@@ -151,7 +151,7 @@ async fn a_presence_put_voids_the_no_route_confirmation() {
         .put(uid.clone(), peer.local_id(), peer.local_generation(), 1)
         .unwrap();
     assert!(source.presence().evict(&uid, peer.local_id(), 1));
-    assert_eq!(acked_push(&source, "rebound").await, Err(AckErr::Busy));
+    assert_eq!(acked_push(&source, "rebound").await, Err(AckError::Busy));
     source.shutdown().await;
     peer.shutdown().await;
 }
@@ -178,7 +178,7 @@ impl MailboxHandler for StalledAdmit {
     }
 }
 
-async fn acked_push(source: &FabricHandle, uid: impl Into<String>) -> Result<(), AckErr> {
+async fn acked_push(source: &FabricHandle, uid: impl Into<String>) -> Result<(), AckError> {
     source
         .tell_acked(
             Dest::User(Uid(Bytes::from(uid.into()))),
@@ -193,7 +193,7 @@ type StalledPushes = (
     FabricHandle,
     FabricHandle,
     std::sync::mpsc::Sender<()>,
-    Vec<tokio::task::JoinHandle<Result<(), AckErr>>>,
+    Vec<tokio::task::JoinHandle<Result<(), AckError>>>,
 );
 
 /// 起 `count` 个互不相同 uid 的 acked 收敛推送，owner 的 admission 停住，直到它们都登记了 ack 槽。
@@ -224,7 +224,7 @@ async fn acked_convergence_fanouts_in_flight_are_bounded() {
     let (source, owner, release, pending) = stalled_acked_pushes(ACKED_IN_FLIGHT).await;
     assert_eq!(
         acked_push(&source, "one-too-many").await,
-        Err(AckErr::Overloaded)
+        Err(AckError::Overloaded)
     );
     assert_eq!(
         source
@@ -248,7 +248,7 @@ async fn overloaded_acked_retries_do_not_spend_the_uid_fanout_window() {
     for _ in 0..FANOUT_BURST * 2 {
         assert_eq!(
             acked_push(&source, "retried").await,
-            Err(AckErr::Overloaded)
+            Err(AckError::Overloaded)
         );
     }
     let fanouts = || {

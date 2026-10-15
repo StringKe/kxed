@@ -5,7 +5,7 @@ fn scheduler() -> NodeCapabilities {
 }
 
 async fn handle_with(capabilities: NodeCapabilities, hosting: bool) -> FabricHandle {
-    let mut config = FabricConfig::with_ephemeral_ports().expect("scheduling config");
+    let mut config = FabricSettings::with_ephemeral_ports().expect("scheduling config");
     config.capabilities = capabilities;
     config.placement_quorum = 2;
     let handle = boot_inner(config, Arc::new(EchoHandler), false, Arc::new(|| true))

@@ -75,10 +75,10 @@ pub(crate) enum QuoteError {
 | `Interrupted` | `dispatch_interrupted` | 502 | `indeterminate` |
 | `ReplyUndeliverable` | `dispatch_reply_undeliverable` | 502 | `indeterminate`（已执行，应答超过 64 KiB 帧上限） |
 | `ReplyUndecodable` | `dispatch_reply_undecodable` | 502 | `indeterminate`（已执行，应答解不开，通常是两端返回类型不兼容） |
-| `ReplyEncode` | `dispatch_reply_encode` | 500 | `indeterminate`（已执行，应答无法编码） |
+| `ReplyEncode` | `dispatch_reply_encode_failed` | 500 | `indeterminate`（已执行，应答无法编码） |
 | `Panic`、`Failed` | `dispatch_panic`、`dispatch_failed` | 500 | `indeterminate` |
 | `TooLarge` | `dispatch_too_large` | 413 | `settled`（参数超过帧上限） |
-| `Encode`、`Decode` | `dispatch_encode`、`dispatch_decode` | 500 | `settled`（参数无法编码或执行侧解不开） |
+| `Encode`、`Decode` | `dispatch_encode_failed`、`dispatch_decode_failed` | 500 | `settled`（参数无法编码或执行侧解不开） |
 | `NotRegistered` | `dispatch_not_registered` | 500 | `settled` |
 
 `src/main.rs` 的 `QUOTE_RETRY` 是 `CallRetry::new(3).backoff(100ms).idempotent()`：最多 3 次，第 n 次失败后等 n × 100 ms。`quote` 只读价目表，是幂等调用，所以超时和中断也重发。有副作用的函数不写 `.idempotent()`，结果未知时不重发，改为查询业务状态确认结果。

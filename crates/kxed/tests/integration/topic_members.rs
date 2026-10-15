@@ -7,8 +7,8 @@ use kxed::net::{Tcp, TcpService, Uid};
 use kxed::prelude::*;
 use kxed::presence::TopicMembersError;
 use kxed_fabric::{
-    AskHandlerError, Dest, Envelope, FabricConfig, FabricHandle, MailboxHandler, NodeCapabilities,
-    NodeId, KIND_PRESENCE_SYNC,
+    AskHandlerError, Dest, Envelope, FabricHandle, FabricSettings, MailboxHandler,
+    NodeCapabilities, NodeId, KIND_PRESENCE_SYNC,
 };
 use std::future::Future;
 use std::pin::Pin;
@@ -40,7 +40,7 @@ impl MailboxHandler for MemberPeer {
 
 async fn boot_peer() -> FabricHandle {
     let addr = "127.0.0.1:0".parse().unwrap();
-    let config = FabricConfig {
+    let config = FabricSettings {
         node_id: NodeId(0x70C1),
         generation: 1,
         cluster_id: "kxed".to_string(),
@@ -51,7 +51,7 @@ async fn boot_peer() -> FabricHandle {
         gossip_advertise: addr,
         seeds: vec![],
         placement_quorum: 1,
-        retire_deadline: Duration::from_secs(3),
+        retire_timeout: Duration::from_secs(3),
         psk: None,
         explicit_identity: true,
         detector: Default::default(),

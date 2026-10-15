@@ -21,13 +21,14 @@ use placement::placement_quorum;
 pub use process_local::{allowed_process_local, configures_cluster};
 use psk::{require_psk_off_loopback, standalone_default};
 pub use psk::{FabricPsk, MIN_PSK_BYTES};
-use section::FabricSection;
-use session::{retire_deadline, validate_retire_deadline};
+use section::FabricConfig;
+use session::{retire_timeout, validate_retire_timeout};
 
 use seed::parse_seed_list;
 
+/// 与 `kxed_core::ConfigError` 区分：这里只覆盖 Fabric 自己的 PSK、seed 与 wire shape 校验。
 #[derive(Debug, Error)]
-pub enum ConfigError {
+pub enum FabricConfigError {
     #[error("{0}")]
     Invalid(String),
     #[error("io: {0}")]
@@ -37,7 +38,7 @@ pub enum ConfigError {
 }
 
 #[derive(Clone, Debug)]
-pub struct FabricConfig {
+pub struct FabricSettings {
     pub node_id: NodeId,
     pub generation: u64,
     pub cluster_id: String,
@@ -58,38 +59,42 @@ pub struct FabricConfig {
     pub detector: FabricDetector,
     /// 被替换的 session 允许 drain 多久后强制回收。必须小于进程 shutdown
     /// deadline，否则关停会被一条已经无人等待的 session 拖到超时。
-    pub retire_deadline: Duration,
+    pub retire_timeout: Duration,
 }
 
-impl FabricConfig {
+impl FabricSettings {
     /// 配置了 seeds 的进程启动即按集群成员判定；seeds 为空的进程要等运行期被别人加入。
     pub fn starts_clustered(&self) -> bool {
         !self.seeds.is_empty()
     }
 
-    pub fn from_env() -> Result<Self, ConfigError> {
+    pub fn from_env() -> Result<Self, FabricConfigError> {
         let repository = kxed_core::ConfigLoader::new().load()?;
         Self::from_repository(&repository)
     }
 
-    pub fn from_repository(repository: &kxed_core::ConfigRepository) -> Result<Self, ConfigError> {
-        let settings = repository.config::<FabricSection>()?;
+    pub fn from_repository(
+        repository: &kxed_core::ConfigRepository,
+    ) -> Result<Self, FabricConfigError> {
+        let settings = repository.config::<FabricConfig>()?;
         Self::from_settings(&settings)
     }
 
-    pub(crate) fn from_vars<F: Fn(&str) -> Option<String>>(get: F) -> Result<Self, ConfigError> {
+    pub(crate) fn from_vars<F: Fn(&str) -> Option<String>>(
+        get: F,
+    ) -> Result<Self, FabricConfigError> {
         Self::from_var_results(|key| Ok(get(key)))
     }
 
-    fn from_var_results<F>(get: F) -> Result<Self, ConfigError>
+    fn from_var_results<F>(get: F) -> Result<Self, FabricConfigError>
     where
-        F: Fn(&str) -> Result<Option<String>, ConfigError>,
+        F: Fn(&str) -> Result<Option<String>, FabricConfigError>,
     {
         let cluster_bind_value = get("CLUSTER_BIND")?;
         let gossip_bind_value = get("GOSSIP_BIND")?;
         let cluster_advertise_value = get("CLUSTER_ADVERTISE")?;
         let gossip_advertise_value = get("GOSSIP_ADVERTISE")?;
-        let seeds = parse_seed_list(get("CLUSTER_SEEDS")?)?;
+        let seeds = parse_seed_list(get("SEEDS")?)?;
         let pod_ip = get("POD_IP")?;
         let cluster_bind = cluster_bind(cluster_bind_value.as_deref(), &seeds)?;
         let gossip_bind = gossip_bind(cluster_bind, gossip_bind_value.as_deref())?;
@@ -117,19 +122,15 @@ impl FabricConfig {
         let explicit_identity = node_id.is_some() && generation.is_some();
         let (node_id, generation) = identity(node_id.as_deref(), generation.as_deref())?;
         let psk = psk::resolve(
-            get("PSK")?
-                .or(get("FABRIC_PSK")?)
-                .map(kxed_core::SecretString::from),
-            get("PSK_ACCEPT")?
-                .or(get("FABRIC_PSK_ACCEPT")?)
-                .map(kxed_core::SecretString::from),
+            get("PSK")?.map(kxed_core::SecretString::from),
+            get("PSK_ACCEPT")?.map(kxed_core::SecretString::from),
         )?;
         let detector = detector(
             get("DETECTOR_PHI_THRESHOLD")?.as_deref(),
             get("DETECTOR_GOSSIP_INTERVAL")?.as_deref(),
             get("DETECTOR_DEAD_NODE_GRACE")?.as_deref(),
         )?;
-        let retire_deadline = retire_deadline(get("SESSION_RETIRE_DEADLINE")?.as_deref())?;
+        let retire_timeout = retire_timeout(get("SESSION_RETIRE_TIMEOUT")?.as_deref())?;
         require_psk_off_loopback(
             psk.as_ref(),
             [
@@ -158,11 +159,11 @@ impl FabricConfig {
             placement_quorum,
             explicit_identity,
             detector,
-            retire_deadline,
+            retire_timeout,
         })
     }
 
-    fn from_settings(settings: &FabricSection) -> Result<Self, ConfigError> {
+    fn from_settings(settings: &FabricConfig) -> Result<Self, FabricConfigError> {
         process_local::parse(&settings.allow_process_local)?;
         let seeds = parse_seed_list(settings.seeds.as_text())?;
         let cluster_bind = cluster_bind(settings.cluster.bind.as_deref(), &seeds)?;
@@ -215,12 +216,12 @@ impl FabricConfig {
             dead_node_grace: settings.detector.dead_node_grace,
         };
         validate_detector(&detector)?;
-        let retire_deadline = settings.session.retire_deadline;
-        validate_retire_deadline(retire_deadline)?;
+        let retire_timeout = settings.session.retire_timeout;
+        validate_retire_timeout(retire_timeout)?;
         Ok(Self {
             node_id,
             generation,
-            cluster_id: settings.cluster_id.clone(),
+            cluster_id: settings.cluster.id.clone(),
             capabilities: NodeCapabilities::ALL,
             cluster_bind,
             gossip_bind,
@@ -231,26 +232,29 @@ impl FabricConfig {
             placement_quorum,
             explicit_identity,
             detector,
-            retire_deadline,
+            retire_timeout,
         })
     }
 
     /// 显式写出回环 bind：进程按 seed 组网并用回环 key，与 harness 的多进程回环模式一致。
-    pub fn with_ephemeral_ports() -> Result<Self, ConfigError> {
+    pub fn with_ephemeral_ports() -> Result<Self, FabricConfigError> {
         Self::from_vars(|key| {
             matches!(key, "CLUSTER_BIND" | "GOSSIP_BIND").then(|| "127.0.0.1:0".to_owned())
         })
     }
 }
 
-fn identity(node_id: Option<&str>, generation: Option<&str>) -> Result<(NodeId, u64), ConfigError> {
+fn identity(
+    node_id: Option<&str>,
+    generation: Option<&str>,
+) -> Result<(NodeId, u64), FabricConfigError> {
     match (node_id, generation) {
         (None, None) => Ok((NodeId(fresh_id()), current_generation())),
         (Some(node_id), Some(generation)) => {
             let node_id = NodeId::from_hex(node_id)
                 .or_else(|| node_id.parse::<u128>().ok().map(NodeId))
                 .ok_or_else(|| {
-                    ConfigError::Invalid(
+                    FabricConfigError::Invalid(
                         "fabric.node_id must be 32 hexadecimal digits or a decimal u128".into(),
                     )
                 })?;
@@ -259,19 +263,19 @@ fn identity(node_id: Option<&str>, generation: Option<&str>) -> Result<(NodeId, 
                 .ok()
                 .filter(|value| *value != 0)
                 .ok_or_else(|| {
-                    ConfigError::Invalid("fabric.generation must be an integer >= 1".into())
+                    FabricConfigError::Invalid("fabric.generation must be an integer >= 1".into())
                 })?;
             Ok((node_id, generation))
         }
-        _ => Err(ConfigError::Invalid(
+        _ => Err(FabricConfigError::Invalid(
             "fabric.node_id and fabric.generation must be configured together".into(),
         )),
     }
 }
 
-pub fn parse_addr(s: &str) -> Result<SocketAddr, ConfigError> {
+pub fn parse_addr(s: &str) -> Result<SocketAddr, FabricConfigError> {
     s.parse()
-        .map_err(|e| ConfigError::Invalid(format!("addr {s}: {e}")))
+        .map_err(|e| FabricConfigError::Invalid(format!("addr {s}: {e}")))
 }
 
 fn is_unspecified(ip: IpAddr) -> bool {
@@ -281,15 +285,15 @@ fn is_unspecified(ip: IpAddr) -> bool {
     }
 }
 
-pub fn socket_addr(pod_ip: &str, port: u16) -> Result<SocketAddr, ConfigError> {
+pub fn socket_addr(pod_ip: &str, port: u16) -> Result<SocketAddr, FabricConfigError> {
     if pod_ip.contains(':') && !pod_ip.starts_with('[') {
         format!("[{pod_ip}]:{port}")
             .parse()
-            .map_err(|e| ConfigError::Invalid(format!("fabric.pod_ip: {e}")))
+            .map_err(|e| FabricConfigError::Invalid(format!("fabric.pod_ip: {e}")))
     } else {
         format!("{pod_ip}:{port}")
             .parse()
-            .map_err(|e| ConfigError::Invalid(format!("fabric.pod_ip: {e}")))
+            .map_err(|e| FabricConfigError::Invalid(format!("fabric.pod_ip: {e}")))
     }
 }
 

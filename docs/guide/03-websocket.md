@@ -134,7 +134,7 @@ joined lobby
 | `join(&str)` / `leave(&str)` | 进程内 topic 成员，`broadcast(topic, event)` 的投递面；`join` 是服务端直接加入，不经频道规则 |
 | `join_with(&str, &meta)` | 加入 topic 并以已绑定的 uid 和 JSON 元数据登记为成员，同 topic 的 presence 订阅者收到加入与离开，见下文 [presence channel](#presence-channel) |
 | `subscribe(&str).await?` | 按 `App::channel` 的规则判定后加入 topic，见下文 [频道与浏览器客户端](#频道与浏览器客户端) |
-| `conn_id()` | 本进程内的连接标识，传给 `broadcast(..).except(..)` |
+| `connection_id()` | 本进程内的连接标识，传给 `broadcast(..).except(..)` |
 | `client_ip() -> Option<IpAddr>` | 握手请求的 `ClientIp`，与 HTTP handler 同一结论，见 [客户端 IP](15-tls-grpc.md#客户端-ip) |
 | `close()` | 请求关闭连接 |
 | `send(event)` | 把一个 typed Event 只发给这条连接 |
@@ -143,7 +143,7 @@ joined lobby
 | `require_identity().await?` / `require_identity_for(guard).await?` | 必须已登录时用：没有身份，或升级之后已登出、被撤销、已过期，返回 401 `unauthorized`；认证存储暂时不可用返回 503 `authentication_unavailable`。缺省每次调用复查身份并记录活动，成本见 [认证合同的撤销与活动](../AUTH.md#撤销与活动) |
 | `require_role(role).await?` / `require_permission(permission).await?` | 按角色或权限放行：缺少返回 403 `forbidden`，没有身份或升级后登出、撤销返回 401，复查的节奏与 `require_identity` 相同，见 [认证教程的角色与权限](13-auth.md#角色与权限) |
 | `revalidate_every(interval)` | 给这条连接的身份复查定间隔，登出、撤销与授权变更最迟在下一个间隔生效；间隔内的检查方式与取值约束见 [认证合同的撤销与活动](../AUTH.md#撤销与活动)；不调用时每次检查都复查 |
-| `identity_unavailable()` / `identity_unavailable_for(guard)` | upgrade 时该 guard 的认证存储不可用，身份缺席不代表未登录 |
+| `is_identity_unavailable()` / `is_identity_unavailable_for(guard)` | upgrade 时该 guard 的认证存储不可用，身份缺席不代表未登录 |
 
 `Ws` 和其他上下文一样直接调用 `state`、`require_state`、`config`、`app()`，以及 `submit`、`emit`、`resident`、`push` 与 `broadcast`，全部入口见 [SPEC 的跨能力调用一览](../SPEC.md#121-跨能力调用一览)。
 
@@ -186,14 +186,14 @@ while let Some(frame) = ws.recv().await? {
 
 ## 推送与广播
 
-`push(uid, event)` 与 `broadcast(topic, event)` 会跨进程定位目标连接，`send*` 只写当前这条连接。广播会投递给该 topic 上的每一条连接，包括发消息的那一条自己。发送者已经在本地更新界面时写 `.except(socket.conn_id())` 跳过自己的连接：
+`push(uid, event)` 与 `broadcast(topic, event)` 会跨进程定位目标连接，`send*` 只写当前这条连接。广播会投递给该 topic 上的每一条连接，包括发消息的那一条自己。发送者已经在本地更新界面时写 `.except(socket.connection_id())` 跳过自己的连接：
 
 <!-- 不编译：只示意调用，topic 与 ChatPosted 由应用定义 -->
 ```rust,ignore
-socket.broadcast(&topic, ChatPosted { .. }).except(socket.conn_id()).await?;
+socket.broadcast(&topic, ChatPosted { .. }).except(socket.connection_id()).await?;
 ```
 
-`conn_id()` 只在本进程有效，不发给客户端；排除只作用于发起广播的进程上的扇出，发送者的连接总在这个进程上。
+`connection_id()` 只在本进程有效，不发给客户端；排除只作用于发起广播的进程上的扇出，发送者的连接总在这个进程上。
 
 `broadcast` 与 `push`、`emit` 一样写 `.await?`，`.await` 时投递，不等远端确认，返回 `Result<(), BroadcastError>`，与 `emit` 同一口径：本机任一连接或任一远程进程接纳就返回 `Ok`，本机没有连接、也没有活远程进程时没有投递对象，同样返回 `Ok`。N>1 时 `broadcast` 不看对端有没有成员，向每个活远程进程各发一帧，所以房间里没有人时，对端全部拒收（session 队列满、帧超限、对端断连）也会返回 `Rejected(reject)`，分类、code 与状态码同内层 `Reject`，HTTP handler 里直接 `?` 即可。
 
@@ -237,7 +237,7 @@ App::new()
 - 规则返回 `false` 或 4xx 错误时拒绝（403 `channel_denied`），身份失效时 401，5xx 错误时 503 `channel_unavailable`，都不放行。
 - `Ws::subscribe(topic)` 与 `Sse::from_topic(&ctx, topic)` 走同一张规则表。
 - 规则回调里复查身份，凭据撤销后再订阅返回 401。
-- 每条连接至多加入 256 个 topic，超出时返回 429 `topic_limit`。
+- 每条连接至多加入 256 个 topic，超出时返回 429 `topic_limit_exceeded`。
 
 `kxed::net::channels()` 的帧都是 JSON。控制帧带 `type` 字段；经 topic 广播来的 Event 是 `{"kind":"<名字>","body":{..},"topic":"<topic>"}` 信封，客户端按 `kind` 分发，监听函数的第二个参数带 `topic`：
 

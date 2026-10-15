@@ -10,7 +10,7 @@ use std::time::Duration;
 /// 越界或跨字段矛盾一律由 [`kxed_resident::ResidentSettings::validate`]
 /// fail-closed 拒绝，本节只负责 source precedence 与字段拼接。
 #[derive(serde::Deserialize)]
-pub(crate) struct ResidentsSection {
+pub(crate) struct ResidentsConfig {
     hosting: EnabledSection,
     capacity: CapacitySection,
     #[serde(with = "humantime_serde")]
@@ -57,7 +57,7 @@ struct CallRetrySection {
     max_backoff: Duration,
 }
 
-impl ResidentsSection {
+impl ResidentsConfig {
     pub(crate) fn settings(&self) -> Result<ResidentSettings, ConfigError> {
         let settings = ResidentSettings {
             hosting_enabled: self.hosting.enabled,
@@ -106,7 +106,7 @@ fn validate_shutdown_window(settings: &ResidentSettings) -> Result<(), ConfigErr
         return Ok(());
     }
     Err(config_error(
-        ResidentsSection::NAMESPACE,
+        ResidentsConfig::NAMESPACE,
         format!(
             "residents.call_timeout + residents.deactivate_timeout must not exceed {} so that deactivate finishes within the {} shutdown window",
             format_duration(limit),
@@ -181,9 +181,9 @@ fn public_key(field: &'static str) -> &'static str {
     }
 }
 
-kxed_core::config_section!(ResidentsSection);
+kxed_core::config_section!(ResidentsConfig);
 
-impl ConfigSection for ResidentsSection {
+impl ConfigSection for ResidentsConfig {
     const NAMESPACE: &'static str = "residents";
 
     fn defaults() -> serde_json::Value {

@@ -44,7 +44,7 @@ impl IdentitySet {
     }
 
     /// primary guard 没有身份且被标为不可用。
-    pub fn primary_unavailable(&self) -> bool {
+    pub fn is_primary_unavailable(&self) -> bool {
         self.primary
             .as_ref()
             .is_some_and(|guard| self.is_unavailable(guard.as_str()))
@@ -174,7 +174,7 @@ mod tests {
         set.mark_unavailable(admin.clone());
         set.mark_unavailable(admin);
         assert!(set.is_unavailable("admin"));
-        assert!(set.primary_unavailable());
+        assert!(set.is_primary_unavailable());
         assert!(set.primary().is_none());
         assert_eq!(set.len(), 1);
     }

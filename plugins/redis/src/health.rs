@@ -119,7 +119,7 @@ impl HealthWatch {
     }
 
     fn apply(&mut self, outcome: PluginResult) {
-        let was_degraded = self.gate.degraded();
+        let was_degraded = self.gate.is_degraded();
         match (self.gate.record(outcome.is_ok()), outcome) {
             (Some(HealthVerdict::Ready), _) => {
                 tracing::info!("redis health check recovered; plugin readiness restored");

@@ -108,7 +108,7 @@ pub enum Frame {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CodecErr {
+pub enum CodecError {
     Truncated,
     TooLarge,
     BadDest,

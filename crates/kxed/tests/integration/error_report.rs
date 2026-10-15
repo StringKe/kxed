@@ -3,7 +3,7 @@
 
 use crate::transport_limits::{http_get, split_response};
 use kxed::prelude::*;
-use kxed::report::{ErrorEvent, ErrorSource};
+use kxed::report::{ErrorEvent, ErrorOrigin};
 use kxed::task::{TaskFailure, TaskOutcome, TaskSpec};
 use kxed_core::testing::EVENT_LIMIT;
 use std::net::SocketAddr;
@@ -95,7 +95,7 @@ async fn get(addr: SocketAddr, path: &str, request_id: &str) -> u16 {
 
 fn http_route(event: &ErrorEvent) -> Option<&str> {
     match &event.source {
-        ErrorSource::Http { route, .. } => Some(route),
+        ErrorOrigin::Http { route, .. } => Some(route),
         _ => None,
     }
 }
@@ -115,7 +115,7 @@ async fn server_errors_and_handler_panics_are_reported_once_each() {
     let reported = next(&mut events).await;
     assert_eq!(
         reported.source,
-        ErrorSource::Http {
+        ErrorOrigin::Http {
             method: "GET".to_owned(),
             route: "/orders/{id}".to_owned(),
             status: 500,
@@ -136,7 +136,7 @@ async fn server_errors_and_handler_panics_are_reported_once_each() {
 
     assert_eq!(get(running.http, "/explode", "report-panic").await, 500);
     let panicked = next(&mut events).await;
-    assert_eq!(panicked.source, ErrorSource::Panic { surface: "http" });
+    assert_eq!(panicked.source, ErrorOrigin::Panic { surface: "http" });
     let at = panicked.location.as_deref().expect("panic location");
     assert!(at.contains("error_report.rs"), "{at}");
     assert_eq!(panicked.request_id.as_deref(), Some("report-panic"));
@@ -149,7 +149,7 @@ async fn server_errors_and_handler_panics_are_reported_once_each() {
     // 业务上报只产生 `Reported`：下一条若是 /degraded 的 Http 事件，说明成功响应也被上报。
     assert_eq!(get(running.http, "/degraded", "report-degraded").await, 200);
     let degraded = next(&mut events).await;
-    assert_eq!(degraded.source, ErrorSource::Reported);
+    assert_eq!(degraded.source, ErrorOrigin::Reported);
     assert_eq!(degraded.code.as_deref(), Some("upstream_unavailable"));
     assert_eq!(degraded.request_id.as_deref(), Some("report-degraded"));
     let at = degraded.location.as_deref().expect("report location");
@@ -168,7 +168,7 @@ async fn a_failed_task_and_a_failing_subscriber_are_reported() {
     let failed_task = next(&mut events).await;
     assert_eq!(
         failed_task.source,
-        ErrorSource::Task {
+        ErrorOrigin::Task {
             name: <ErrorReportDoomed as TaskSpec>::NAME.to_owned(),
             status: "failed",
         }
@@ -177,7 +177,7 @@ async fn a_failed_task_and_a_failing_subscriber_are_reported() {
     // panic 结算的 failed 若再报一条 Task，会排在下一个任务的事件之前。
     let handle = running.submit(ErrorReportPanics).await.expect("submit");
     let panicked = next(&mut events).await;
-    assert_eq!(panicked.source, ErrorSource::Panic { surface: "task" });
+    assert_eq!(panicked.source, ErrorOrigin::Panic { surface: "task" });
     let at = panicked.location.as_deref().expect("panic location");
     assert!(at.contains("error_report.rs"), "{at}");
     let outcome = tokio::time::timeout(EVENT_LIMIT, handle.outcome())
@@ -200,7 +200,7 @@ async fn a_failed_task_and_a_failing_subscriber_are_reported() {
         .expect("emit");
     let failed = next(&mut events).await;
     assert!(
-        matches!(&failed.source, ErrorSource::Event { name, .. } if name == "ErrorReportFailed"),
+        matches!(&failed.source, ErrorOrigin::Event { name, .. } if name == "ErrorReportFailed"),
         "{failed:?}"
     );
     running.shutdown().await.expect("shutdown");

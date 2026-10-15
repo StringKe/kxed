@@ -8,7 +8,7 @@ use kxed::app::AppCtxAccess as _;
 use kxed::config::ConfigLoader;
 use kxed::{dispatch, App, AppErr};
 use kxed_fabric::{
-    AskErr, AskHandlerError, Dest, Envelope, FabricConfig, FabricHandle, MailboxHandler, NodeId,
+    AskError, AskHandlerError, Dest, Envelope, FabricHandle, FabricSettings, MailboxHandler, NodeId,
 };
 use std::future::Future;
 use std::net::SocketAddr;
@@ -49,7 +49,7 @@ async fn start_caller() -> (FabricHandle, String) {
     // 端口交给内核在 bind 时选：先预留再 bind 会在两步之间留一个窗口，
     // 并行用例可能抢到同一个号，boot 随机以 AddrInUse 失败。
     let ephemeral: SocketAddr = "127.0.0.1:0".parse().unwrap();
-    let config = FabricConfig {
+    let config = FabricSettings {
         node_id: NodeId(0xD15),
         generation: 1,
         cluster_id: "kxed".to_string(),
@@ -59,7 +59,7 @@ async fn start_caller() -> (FabricHandle, String) {
         cluster_advertise: ephemeral,
         gossip_advertise: ephemeral,
         placement_quorum: 1,
-        retire_deadline: Duration::from_secs(3),
+        retire_timeout: Duration::from_secs(3),
         seeds: Vec::new(),
         psk: None,
         explicit_identity: true,
@@ -117,7 +117,7 @@ async fn ask_until_routed(
     caller: &FabricHandle,
     target: NodeId,
     payload: Bytes,
-) -> Result<Bytes, AskErr> {
+) -> Result<Bytes, AskError> {
     let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     loop {
         let result = caller
@@ -129,7 +129,7 @@ async fn ask_until_routed(
             )
             .await;
         match result {
-            Err(AskErr::PeerDead | AskErr::NoRoute | AskErr::Busy | AskErr::Overloaded)
+            Err(AskError::PeerDead | AskError::NoRoute | AskError::Busy | AskError::Overloaded)
                 if tokio::time::Instant::now() < deadline => {}
             other => return other,
         }
@@ -194,7 +194,7 @@ async fn a_dispatch_frame_round_trips_and_a_version_mismatch_is_refused() {
     .await
     .expect_err("a version mismatch must be refused");
     assert!(
-        matches!(&mismatched, AskErr::Handler(body) if body.as_ref() == b"dispatch schema mismatch"),
+        matches!(&mismatched, AskError::Handler(body) if body.as_ref() == b"dispatch schema mismatch"),
         "unexpected rejection: {mismatched:?}"
     );
 
@@ -211,7 +211,7 @@ async fn a_dispatch_frame_round_trips_and_a_version_mismatch_is_refused() {
     .await
     .expect_err("a foreign identity must be refused");
     assert!(
-        matches!(&foreign, AskErr::Handler(body) if body.as_ref() == b"dispatch schema mismatch"),
+        matches!(&foreign, AskError::Handler(body) if body.as_ref() == b"dispatch schema mismatch"),
         "unexpected rejection: {foreign:?}"
     );
 
@@ -220,7 +220,7 @@ async fn a_dispatch_frame_round_trips_and_a_version_mismatch_is_refused() {
         .await
         .expect_err("a truncated envelope must be refused");
     assert!(
-        matches!(&truncated, AskErr::Handler(body) if body.as_ref() == b"dispatch schema mismatch"),
+        matches!(&truncated, AskError::Handler(body) if body.as_ref() == b"dispatch schema mismatch"),
         "unexpected rejection: {truncated:?}"
     );
 
@@ -260,7 +260,7 @@ async fn a_remote_dispatch_panic_is_answered_and_counted_on_the_executing_proces
     caller.shutdown().await;
 
     assert!(
-        matches!(&panicked, AskErr::Handler(body) if body.as_ref() == kxed_fabric::HANDLER_PANIC_PAYLOAD),
+        matches!(&panicked, AskError::Handler(body) if body.as_ref() == kxed_fabric::HANDLER_PANIC_PAYLOAD),
         "unexpected rejection: {panicked:?}"
     );
     assert_eq!(panics, 1);

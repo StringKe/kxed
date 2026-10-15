@@ -6,9 +6,9 @@ use crate::handle::{
     capabilities_allow_kind, kind_is_accepted, required_capability, FabricHandle, LocalMsg,
     NodeTargets, SessionTarget, SessionTargets,
 };
-use crate::session::Session;
+use crate::session::PeerSession;
 use crate::types::{
-    AckErr, Dest, Envelope, EnvelopeParts, InboundMode, NodeId, Reject, MAX_PAYLOAD,
+    AckError, Dest, Envelope, EnvelopeParts, InboundMode, NodeId, Reject, MAX_PAYLOAD,
 };
 use flume::TrySendError;
 use std::sync::atomic::Ordering;
@@ -56,7 +56,7 @@ impl FabricHandle {
                 .metrics
                 .record_inbound_drop(crate::metrics::InboundDrop::Panic);
             if self.inner.metrics.warn_permit(parts.kind) {
-                tracing::error!(kind = parts.kind, "fabric local admission panicked");
+                tracing::error!(wire_kind = parts.kind, "fabric local admission panicked");
             }
         }
         admitted.ok()
@@ -140,7 +140,7 @@ impl FabricHandle {
         &self,
         peer: NodeId,
         kind: u16,
-    ) -> Result<Arc<Session>, Reject> {
+    ) -> Result<Arc<PeerSession>, Reject> {
         let session = self
             .inner
             .sessions
@@ -216,7 +216,10 @@ impl FabricHandle {
     }
 }
 
-fn validate_session_for_kind(session: Arc<Session>, kind: u16) -> Result<Arc<Session>, Reject> {
+fn validate_session_for_kind(
+    session: Arc<PeerSession>,
+    kind: u16,
+) -> Result<Arc<PeerSession>, Reject> {
     if session.is_closed() {
         return Err(Reject::PeerDead);
     }
@@ -237,7 +240,7 @@ impl FabricHandle {
         peer: NodeId,
         envelope: Envelope,
         deadline: Duration,
-    ) -> Result<(), AckErr> {
+    ) -> Result<(), AckError> {
         let id = envelope.id;
         let kind = envelope.kind;
         let dest = envelope.dest.clone();
@@ -270,7 +273,7 @@ impl FabricHandle {
         let sent = permit.enqueue(encode_wire(Frame::Tell(parts)));
         let sent = self.record_tell_result(&dest, sent);
         if let Err(error) = sent {
-            let ack_error = AckErr::from(error);
+            let ack_error = AckError::from(error);
             self.inner.acks.remove(peer, id, ack_error.clone());
             return Err(ack_error);
         }

@@ -2,15 +2,15 @@ use super::*;
 
 #[test]
 fn seedless_config_defaults_to_a_quorum_of_one() {
-    let config = FabricConfig::from_vars(|_| None).unwrap();
+    let config = FabricSettings::from_vars(|_| None).unwrap();
     assert_eq!(config.placement_quorum, 1);
 }
 
 #[test]
 fn clustered_config_refuses_a_quorum_below_two() {
     for quorum in [None, Some("1"), Some("0"), Some("x")] {
-        let result = FabricConfig::from_vars(|key| match key {
-            "CLUSTER_SEEDS" => Some("seed.internal:7901".to_string()),
+        let result = FabricSettings::from_vars(|key| match key {
+            "SEEDS" => Some("seed.internal:7901".to_string()),
             "PLACEMENT_QUORUM" => quorum.map(str::to_string),
             _ => None,
         });
@@ -19,8 +19,8 @@ fn clustered_config_refuses_a_quorum_below_two() {
             "quorum {quorum:?} must be rejected with seeds"
         );
     }
-    let config = FabricConfig::from_vars(|key| match key {
-        "CLUSTER_SEEDS" => Some("seed.internal:7901".to_string()),
+    let config = FabricSettings::from_vars(|key| match key {
+        "SEEDS" => Some("seed.internal:7901".to_string()),
         "PLACEMENT_QUORUM" => Some("2".to_string()),
         _ => None,
     })
@@ -31,7 +31,7 @@ fn clustered_config_refuses_a_quorum_below_two() {
 #[test]
 fn seedless_config_refuses_a_quorum_it_can_never_reach() {
     let result =
-        FabricConfig::from_vars(|key| (key == "PLACEMENT_QUORUM").then(|| "2".to_string()));
+        FabricSettings::from_vars(|key| (key == "PLACEMENT_QUORUM").then(|| "2".to_string()));
     assert!(result.is_err());
 }
 
@@ -42,7 +42,7 @@ fn repository_quorum_follows_the_same_fail_closed_rule() {
         .unwrap()
         .load()
         .unwrap();
-    let error = FabricConfig::from_repository(&repository).unwrap_err();
+    let error = FabricSettings::from_repository(&repository).unwrap_err();
     assert!(
         error
             .to_string()
@@ -56,14 +56,17 @@ fn repository_quorum_follows_the_same_fail_closed_rule() {
         .unwrap()
         .load()
         .unwrap();
-    let config = FabricConfig::from_repository(&repository).unwrap();
+    let config = FabricSettings::from_repository(&repository).unwrap();
     assert_eq!(config.placement_quorum, 3);
 }
 
-fn clustered(quorum: Option<&str>, expected: Option<&str>) -> Result<FabricConfig, ConfigError> {
+fn clustered(
+    quorum: Option<&str>,
+    expected: Option<&str>,
+) -> Result<FabricSettings, FabricConfigError> {
     let (quorum, expected) = (quorum.map(str::to_string), expected.map(str::to_string));
-    FabricConfig::from_vars(move |key| match key {
-        "CLUSTER_SEEDS" => Some("seed.internal:7901".to_string()),
+    FabricSettings::from_vars(move |key| match key {
+        "SEEDS" => Some("seed.internal:7901".to_string()),
         "PLACEMENT_QUORUM" => quorum.clone(),
         "PLACEMENT_EXPECTED_NODES" => expected.clone(),
         _ => None,
@@ -118,14 +121,14 @@ fn repository_derives_the_quorum_from_the_environment_size() {
         .read_dotenv(true)
         .load()
         .unwrap();
-    let config = FabricConfig::from_repository(&repository).unwrap();
+    let config = FabricSettings::from_repository(&repository).unwrap();
     assert_eq!(config.placement_quorum, 3);
 }
 
 #[test]
 fn quorum_must_be_a_strict_majority_of_the_declared_cluster_size() {
-    let config = FabricConfig::from_vars(|key| match key {
-        "CLUSTER_SEEDS" => Some("seed.internal:7901".to_string()),
+    let config = FabricSettings::from_vars(|key| match key {
+        "SEEDS" => Some("seed.internal:7901".to_string()),
         "PLACEMENT_QUORUM" => Some("7".to_string()),
         "PLACEMENT_EXPECTED_NODES" => Some("12".to_string()),
         _ => None,
@@ -133,8 +136,8 @@ fn quorum_must_be_a_strict_majority_of_the_declared_cluster_size() {
     .unwrap();
     assert_eq!(config.placement_quorum, 7);
 
-    let error = FabricConfig::from_vars(|key| match key {
-        "CLUSTER_SEEDS" => Some("seed.internal:7901".to_string()),
+    let error = FabricSettings::from_vars(|key| match key {
+        "SEEDS" => Some("seed.internal:7901".to_string()),
         "PLACEMENT_QUORUM" => Some("6".to_string()),
         "PLACEMENT_EXPECTED_NODES" => Some("12".to_string()),
         _ => None,
@@ -142,8 +145,8 @@ fn quorum_must_be_a_strict_majority_of_the_declared_cluster_size() {
     .unwrap_err();
     assert!(error.to_string().contains("expected_nodes"), "{error}");
 
-    let config = FabricConfig::from_vars(|key| match key {
-        "CLUSTER_SEEDS" => Some("seed.internal:7901".to_string()),
+    let config = FabricSettings::from_vars(|key| match key {
+        "SEEDS" => Some("seed.internal:7901".to_string()),
         "PLACEMENT_QUORUM" => Some("2".to_string()),
         _ => None,
     })
@@ -155,8 +158,8 @@ fn quorum_must_be_a_strict_majority_of_the_declared_cluster_size() {
 fn a_quorum_larger_than_the_cluster_can_ever_be_fails_closed() {
     let quorum = |quorum: &str, expected: Option<&str>| {
         let (quorum, expected) = (quorum.to_string(), expected.map(str::to_string));
-        FabricConfig::from_vars(move |key| match key {
-            "CLUSTER_SEEDS" => Some("seed.internal:7901".to_string()),
+        FabricSettings::from_vars(move |key| match key {
+            "SEEDS" => Some("seed.internal:7901".to_string()),
             "PLACEMENT_QUORUM" => Some(quorum.clone()),
             "PLACEMENT_EXPECTED_NODES" => expected.clone(),
             _ => None,
@@ -182,8 +185,8 @@ fn a_quorum_larger_than_the_cluster_can_ever_be_fails_closed() {
 #[test]
 fn expected_nodes_fails_closed_without_echoing_the_input() {
     for value in ["0", "-1", "many", " "] {
-        let result = FabricConfig::from_vars(|key| match key {
-            "CLUSTER_SEEDS" => Some("seed.internal:7901".to_string()),
+        let result = FabricSettings::from_vars(|key| match key {
+            "SEEDS" => Some("seed.internal:7901".to_string()),
             "PLACEMENT_QUORUM" => Some("2".to_string()),
             "PLACEMENT_EXPECTED_NODES" => Some(value.to_string()),
             _ => None,
@@ -214,7 +217,7 @@ fn repository_expected_nodes_wins_over_the_section_default() {
         .unwrap()
         .load()
         .unwrap();
-    let error = FabricConfig::from_repository(&repository).unwrap_err();
+    let error = FabricSettings::from_repository(&repository).unwrap_err();
     assert!(error.to_string().contains("expected_nodes"), "{error}");
 
     let repository = kxed_core::ConfigLoader::testing()
@@ -226,6 +229,6 @@ fn repository_expected_nodes_wins_over_the_section_default() {
         .unwrap()
         .load()
         .unwrap();
-    let config = FabricConfig::from_repository(&repository).unwrap();
+    let config = FabricSettings::from_repository(&repository).unwrap();
     assert_eq!(config.placement_quorum, 3);
 }

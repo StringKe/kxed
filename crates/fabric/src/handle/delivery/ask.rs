@@ -4,9 +4,9 @@ use crate::codec::{encode_wire, encoded_envelope_parts_len, Frame};
 use crate::handle::{
     capabilities_allow_kind, kind_is_accepted, FabricHandle, LocalMsg, MembershipProjection,
 };
-use crate::session::Session;
+use crate::session::PeerSession;
 use crate::types::{
-    AskErr, Dest, Envelope, EnvelopeParts, InboundMode, NodeCapabilities, NodeId, Reject,
+    AskError, Dest, Envelope, EnvelopeParts, InboundMode, NodeCapabilities, NodeId, Reject,
     ReplyParts, HANDLER_PANIC_PAYLOAD, MAX_NODES, TRACE_LEN,
 };
 use crate::TaskAdmissionGates;
@@ -25,7 +25,7 @@ impl FabricHandle {
         payload: Bytes,
         deadline: Duration,
         trace: Option<[u8; TRACE_LEN]>,
-    ) -> Result<Bytes, AskErr> {
+    ) -> Result<Bytes, AskError> {
         plain_reply(
             self.ask_parts_inner(dest, kind, Bytes::new(), payload, deadline, trace)
                 .await,
@@ -42,7 +42,7 @@ impl FabricHandle {
         payload: Bytes,
         deadline: Duration,
         trace: Option<[u8; TRACE_LEN]>,
-    ) -> Result<ReplyParts, AskErr> {
+    ) -> Result<ReplyParts, AskError> {
         let result = self
             .ask_parts_uncounted(dest, kind, metadata, payload, deadline, trace)
             .await;
@@ -60,20 +60,20 @@ impl FabricHandle {
         payload: Bytes,
         deadline: Duration,
         trace: Option<[u8; TRACE_LEN]>,
-    ) -> Result<ReplyParts, AskErr> {
+    ) -> Result<ReplyParts, AskError> {
         let local = matches!(dest, Dest::Local)
             || matches!(dest, Dest::Node(node) if node == self.inner.local_id);
         if deadline.is_zero() {
-            return Err(AskErr::Timeout);
+            return Err(AskError::Timeout);
         }
         if self.inner.closed.load(Ordering::Acquire) {
-            return Err(AskErr::Closed);
+            return Err(AskError::Closed);
         }
         if local
             && (!capabilities_allow_kind(self.inner.capabilities, kind)
                 || !kind_is_accepted(self.is_accepting(), self.task_admission_gates(), kind))
         {
-            return Err(AskErr::Busy);
+            return Err(AskError::Busy);
         }
         let corr = self.next_id();
         let peer = if local {
@@ -81,12 +81,12 @@ impl FabricHandle {
         } else if let Dest::Node(peer) = dest {
             Some(peer)
         } else {
-            return Err(AskErr::NoRoute);
+            return Err(AskError::NoRoute);
         };
         let remote_session = peer
             .map(|peer| self.remote_session_for_kind(peer, kind))
             .transpose()
-            .map_err(AskErr::from)?;
+            .map_err(AskError::from)?;
         let envelope = Envelope {
             id: corr,
             corr,
@@ -99,12 +99,12 @@ impl FabricHandle {
             source_generation: local.then_some(self.inner.generation),
             route_applied: false,
         };
-        let mut parts = EnvelopeParts::segmented(envelope, metadata).map_err(AskErr::from)?;
+        let mut parts = EnvelopeParts::segmented(envelope, metadata).map_err(AskError::from)?;
         let remote_permit = remote_session
             .as_ref()
             .map(|session| session.reserve_ask(kind, encoded_envelope_parts_len(&parts)))
             .transpose()
-            .map_err(AskErr::from)?;
+            .map_err(AskError::from)?;
         let owner = match (peer, remote_session.as_ref()) {
             (Some(peer), Some(session)) => AskOwner::Session {
                 peer,
@@ -122,13 +122,13 @@ impl FabricHandle {
             permit.enqueue(encode_wire(Frame::Ask(parts)))
         } else {
             let Some(lease) = self.inner.inbound.try_enter(kind) else {
-                self.inner.asks.complete(corr, Err(AskErr::Closed));
-                return receiver.await.unwrap_or(Err(AskErr::Closed));
+                self.inner.asks.complete(corr, Err(AskError::Closed));
+                return receiver.await.unwrap_or(Err(AskError::Closed));
             };
             let Some(admitted) = self.admit_local(InboundMode::LocalAsk, &mut parts) else {
-                let panicked = AskErr::Handler(Bytes::from_static(HANDLER_PANIC_PAYLOAD));
+                let panicked = AskError::Handler(Bytes::from_static(HANDLER_PANIC_PAYLOAD));
                 self.inner.asks.complete(corr, Err(panicked));
-                return receiver.await.unwrap_or(Err(AskErr::Closed));
+                return receiver.await.unwrap_or(Err(AskError::Closed));
             };
             admitted.and_then(|()| {
                 let bytes = self
@@ -151,7 +151,7 @@ impl FabricHandle {
             receiver.settled_unsent();
             return Err(error.into());
         }
-        receiver.await.unwrap_or(Err(AskErr::Closed))
+        receiver.await.unwrap_or(Err(AskError::Closed))
     }
 
     pub(in crate::handle) fn with_eligible<R>(
@@ -206,8 +206,8 @@ impl FabricHandle {
 struct PendingAsk {
     table: Arc<AskTable>,
     corr: u128,
-    receiver: tokio::sync::oneshot::Receiver<Result<ReplyParts, AskErr>>,
-    remote_session: Option<Arc<Session>>,
+    receiver: tokio::sync::oneshot::Receiver<Result<ReplyParts, AskError>>,
+    remote_session: Option<Arc<PeerSession>>,
     finished: bool,
     resolved: bool,
 }
@@ -216,8 +216,8 @@ impl PendingAsk {
     fn new(
         table: Arc<AskTable>,
         corr: u128,
-        receiver: tokio::sync::oneshot::Receiver<Result<ReplyParts, AskErr>>,
-        remote_session: Option<Arc<Session>>,
+        receiver: tokio::sync::oneshot::Receiver<Result<ReplyParts, AskError>>,
+        remote_session: Option<Arc<PeerSession>>,
     ) -> Self {
         Self {
             table,
@@ -237,7 +237,7 @@ impl PendingAsk {
 }
 
 impl Future for PendingAsk {
-    type Output = Result<Result<ReplyParts, AskErr>, tokio::sync::oneshot::error::RecvError>;
+    type Output = Result<Result<ReplyParts, AskError>, tokio::sync::oneshot::error::RecvError>;
 
     fn poll(
         mut self: std::pin::Pin<&mut Self>,
@@ -246,16 +246,16 @@ impl Future for PendingAsk {
         let result = std::pin::Pin::new(&mut self.receiver).poll(context);
         if let std::task::Poll::Ready(ref output) = result {
             self.resolved = true;
-            self.finished = !matches!(output, Ok(Err(AskErr::Timeout)));
+            self.finished = !matches!(output, Ok(Err(AskError::Timeout)));
         }
         result
     }
 }
 
-fn plain_reply(result: Result<ReplyParts, AskErr>) -> Result<Bytes, AskErr> {
+fn plain_reply(result: Result<ReplyParts, AskError>) -> Result<Bytes, AskError> {
     match result {
         Ok(parts) if parts.metadata().is_empty() => Ok(parts.into_parts().1),
-        Ok(_) => Err(AskErr::TooLarge),
+        Ok(_) => Err(AskError::TooLarge),
         Err(error) => Err(error),
     }
 }

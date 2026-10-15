@@ -18,7 +18,7 @@ pub const MAX_EVENT_NAME_BYTES: usize = 256;
 pub type EventJsonResult = fn(&[u8]) -> Result<Bytes, EventJsonError>;
 
 #[doc(hidden)]
-pub struct EventCodecReg {
+pub struct EventCodecRegistration {
     /// 跨进程身份与 WebSocket `kind`，缺省是类型名。
     pub name: &'static str,
     /// name 由 `name = ".."` 显式写出；为 false 时随类型名变化。
@@ -29,17 +29,20 @@ pub struct EventCodecReg {
     pub json: EventJsonResult,
 }
 
-inventory::collect!(EventCodecReg);
+inventory::collect!(EventCodecRegistration);
 
-pub(crate) static EVENT_CODEC_REGISTRY: LazyLock<HashMap<[u8; 16], &'static EventCodecReg>> =
-    LazyLock::new(|| {
-        inventory::iter::<EventCodecReg>
-            .into_iter()
-            .map(|registration| (registration.codec, registration))
-            .collect()
-    });
+pub(crate) static EVENT_CODEC_REGISTRY: LazyLock<
+    HashMap<[u8; 16], &'static EventCodecRegistration>,
+> = LazyLock::new(|| {
+    inventory::iter::<EventCodecRegistration>
+        .into_iter()
+        .map(|registration| (registration.codec, registration))
+        .collect()
+});
 
-pub(crate) fn event_codec_registration(codec: &[u8; 16]) -> Option<&'static EventCodecReg> {
+pub(crate) fn event_codec_registration(
+    codec: &[u8; 16],
+) -> Option<&'static EventCodecRegistration> {
     EVENT_CODEC_REGISTRY.get(codec).copied()
 }
 
@@ -70,12 +73,12 @@ pub enum EventOnOutcome {
 }
 
 #[doc(hidden)]
-pub type OnFut<'a> = Pin<Box<dyn Future<Output = EventOnOutcome> + Send + 'a>>;
+pub type OnFuture<'a> = Pin<Box<dyn Future<Output = EventOnOutcome> + Send + 'a>>;
 /// durable 投递所在 Task 的上下文；kxed-event 不依赖 kxed-task，由订阅展开按写出的 `&TaskCtx` 类型取回。
 #[doc(hidden)]
 pub type DeliveryTask = dyn std::any::Any + Send + Sync;
 #[doc(hidden)]
-pub type OnCall = for<'a> fn(Bytes, &'a AppCtx, Option<&'a DeliveryTask>) -> OnFut<'a>;
+pub type OnCall = for<'a> fn(Bytes, &'a AppCtx, Option<&'a DeliveryTask>) -> OnFuture<'a>;
 
 /// `#[on(E)]` 只在 emit 所在进程执行一次，远端帧不投递给它；`#[on(E, every_process)]` 在每个进程各执行一次，
 /// 只有它按进程数放大，Task 接纳闸门只对它生效。`#[on(E, durable)]` 经持久 Task 执行，由 name 识别。
@@ -121,7 +124,7 @@ pub(crate) fn validate_events() -> PluginResult {
         inventory::iter::<DurableOnName>.into_iter(),
     )?;
     validate_inventory(
-        inventory::iter::<EventCodecReg>.into_iter(),
+        inventory::iter::<EventCodecRegistration>.into_iter(),
         inventory::iter::<EventOn>.into_iter(),
     )?;
     LazyLock::force(&EVENT_CODEC_REGISTRY);
@@ -129,7 +132,7 @@ pub(crate) fn validate_events() -> PluginResult {
 }
 
 fn validate_inventory<'a>(
-    codecs: impl Iterator<Item = &'a EventCodecReg>,
+    codecs: impl Iterator<Item = &'a EventCodecRegistration>,
     handlers: impl Iterator<Item = &'a EventOn>,
 ) -> PluginResult {
     let codecs = codecs.collect::<Vec<_>>();

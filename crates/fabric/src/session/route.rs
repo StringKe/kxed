@@ -1,6 +1,6 @@
-use super::Session;
+use super::PeerSession;
 
-impl Session {
+impl PeerSession {
     pub(crate) fn set_route_token(&self, token: u64) {
         assert!(
             self.route_token.set(token).is_ok(),

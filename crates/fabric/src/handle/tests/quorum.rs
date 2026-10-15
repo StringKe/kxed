@@ -1,7 +1,7 @@
 use super::*;
 
 async fn hosting_handle_with_quorum(quorum: u16) -> FabricHandle {
-    let mut config = FabricConfig::with_ephemeral_ports().expect("quorum config");
+    let mut config = FabricSettings::with_ephemeral_ports().expect("quorum config");
     config.capabilities = NodeCapabilities::TASK_EXECUTION | NodeCapabilities::PUBLIC_CONNECTIONS;
     config.placement_quorum = quorum;
     let handle = boot_inner(config, Arc::new(EchoHandler), false, Arc::new(|| true))
@@ -23,7 +23,7 @@ fn confirm_local_view(handle: &FabricHandle, peers: &[LivePeer]) {
 async fn quorum_of_one_holds_for_a_lone_process() {
     let handle = hosting_handle_with_quorum(1).await;
     let hosts = handle.resident_hosts();
-    assert!(!hosts.degraded());
+    assert!(!hosts.is_degraded());
     assert_eq!(hosts.agreement().agreeing, 1);
 }
 
@@ -64,7 +64,7 @@ async fn peers_only_count_when_they_confirm_the_same_projection() {
     );
     confirm_local_view(&handle, &[stale]);
     let hosts = handle.resident_hosts();
-    assert!(!hosts.degraded(), "{:?}", hosts.agreement());
+    assert!(!hosts.is_degraded(), "{:?}", hosts.agreement());
     assert_eq!(hosts.agreement().agreeing, 2);
     assert_eq!(hosts.len(), 3);
 }
@@ -77,7 +77,7 @@ async fn a_stale_placement_view_stops_counting_toward_quorum() {
     let peer = live_peer(20, 1, NodeCapabilities::TASK_EXECUTION);
     update_test_members(&handle, std::slice::from_ref(&peer));
     confirm_local_view(&handle, std::slice::from_ref(&peer));
-    assert!(!handle.resident_hosts().degraded());
+    assert!(!handle.resident_hosts().is_degraded());
     assert_eq!(handle.resident_hosts().agreement().agreeing, 2);
 
     tokio::time::pause();
@@ -90,7 +90,7 @@ async fn a_stale_placement_view_stops_counting_toward_quorum() {
 
     confirm_local_view(&handle, std::slice::from_ref(&peer));
     assert!(
-        !handle.resident_hosts().degraded(),
+        !handle.resident_hosts().is_degraded(),
         "重新证实后同一个对端立刻恢复计数"
     );
 }
@@ -125,13 +125,13 @@ async fn projection_digest_ignores_load_but_tracks_placement_facts() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn two_real_processes_converge_on_one_projection_and_meet_quorum() {
-    let mut first_config = FabricConfig::with_ephemeral_ports().unwrap();
+    let mut first_config = FabricSettings::with_ephemeral_ports().unwrap();
     first_config.placement_quorum = 2;
     let first = FabricHandle::boot(first_config, CountingHandler::new())
         .await
         .unwrap();
     first.set_resident_hosting(true);
-    let mut second_config = FabricConfig::with_ephemeral_ports().unwrap();
+    let mut second_config = FabricSettings::with_ephemeral_ports().unwrap();
     second_config.seeds = vec![first.gossip_advertise().unwrap().to_string()];
     second_config.placement_quorum = 2;
     let second = FabricHandle::boot(second_config, CountingHandler::new())
@@ -152,8 +152,8 @@ async fn two_real_processes_converge_on_one_projection_and_meet_quorum() {
     })
     .await
     .expect("two processes never agreed on one placement view");
-    assert!(!first.resident_hosts().degraded());
-    assert!(!second.resident_hosts().degraded());
+    assert!(!first.resident_hosts().is_degraded());
+    assert!(!second.resident_hosts().is_degraded());
 
     // 一方退出后另一方失去 quorum：视图指纹自然变化，对端不再一致。
     second.shutdown().await;
@@ -247,7 +247,7 @@ async fn in_cluster_latches_once_a_remote_member_is_observed() {
 /// seeds 非空的进程在观察到任何对端之前就必须按集群处理。
 #[tokio::test]
 async fn in_cluster_is_true_from_configuration_alone() {
-    let mut config = FabricConfig::with_ephemeral_ports().expect("cluster config");
+    let mut config = FabricSettings::with_ephemeral_ports().expect("cluster config");
     config.seeds = vec!["127.0.0.1:1".to_string()];
     config.placement_quorum = 2;
     let handle = boot_inner(config, Arc::new(EchoHandler), false, Arc::new(|| true))
@@ -297,7 +297,7 @@ async fn a_persistently_undersized_quorum_fails_placement_closed() {
 async fn accepting_participates_in_the_local_projection_digest() {
     let accepting = Arc::new(AtomicBool::new(true));
     let flag = accepting.clone();
-    let mut config = FabricConfig::with_ephemeral_ports().expect("digest config");
+    let mut config = FabricSettings::with_ephemeral_ports().expect("digest config");
     config.capabilities = NodeCapabilities::TASK_EXECUTION | NodeCapabilities::PUBLIC_CONNECTIONS;
     let handle = boot_inner(
         config,

@@ -101,7 +101,7 @@ pub mod config {
     pub use crate::app::config_check::{ConfigReport, DeclaredName, NameKind};
     pub use kxed_core::{
         config_schema_error, ConfigError, ConfigLoader, ConfigRepository, ConfigSection,
-        ConfigSources, EnvironmentSource, ExposeSecret, Secret, SecretString,
+        ConfigSources, EnvironmentOrigin, ExposeSecret, Secret, SecretString,
     };
 }
 
@@ -293,8 +293,8 @@ pub mod __private {
     pub use crate::mailbox::{
         dispatch_error_from_reject, dispatch_local_until, dispatch_remote, dispatch_remote_until,
         dispatch_remote_until_detailed, dispatch_reply_bytes, dispatch_request,
-        dispatch_request_bytes, dispatch_route, DispatchCall, DispatchError, DispatchFut,
-        DispatchProbe, DispatchReg, DispatchRemoteError, DispatchReply, DispatchRequest,
+        dispatch_request_bytes, dispatch_route, DispatchCall, DispatchError, DispatchFuture,
+        DispatchProbe, DispatchRegistration, DispatchRemoteError, DispatchReply, DispatchRequest,
         DispatchRoute, EncodedLocal, ExactLocal, SelectEncoded, SelectExact, WireExact,
         DISPATCH_KIND,
     };
@@ -314,8 +314,8 @@ pub mod __private {
     pub use kxed_event::__inventory;
     pub use kxed_event::{
         __event_codec, decode_payload, event_json_result, payload_bytes, postcard_from,
-        DurableOnName, Event, EventCodecReg, EventJsonError, EventJsonResult, EventOn,
-        EventOnOutcome, OnCall, OnDelivery, OnFut,
+        DurableOnName, Event, EventCodecRegistration, EventJsonError, EventJsonResult, EventOn,
+        EventOnOutcome, OnCall, OnDelivery, OnFuture,
     };
     pub use kxed_fabric::AskHandlerError;
     pub use kxed_resident::{

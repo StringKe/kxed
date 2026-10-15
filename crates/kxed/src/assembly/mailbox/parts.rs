@@ -128,7 +128,7 @@ impl MailboxRouter {
             None => {
                 tracing::warn!(
                     target: "kxed::mailbox",
-                    kind = parts.envelope().kind,
+                    wire_kind = parts.envelope().kind,
                     "mailbox ask_parts rejected: no route"
                 );
                 Box::pin(async { Err(AskHandlerError::from(Bytes::from_static(NO_ROUTE_REPLY))) })

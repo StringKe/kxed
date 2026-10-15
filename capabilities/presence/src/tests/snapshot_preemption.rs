@@ -10,10 +10,11 @@ struct Pair {
 
 impl Pair {
     async fn boot() -> Self {
-        let (a_fabric, a_presence, _) =
-            boot_network_presence_without_reconcile(FabricConfig::with_ephemeral_ports().unwrap())
-                .await;
-        let mut b_config = FabricConfig::with_ephemeral_ports().unwrap();
+        let (a_fabric, a_presence, _) = boot_network_presence_without_reconcile(
+            FabricSettings::with_ephemeral_ports().unwrap(),
+        )
+        .await;
+        let mut b_config = FabricSettings::with_ephemeral_ports().unwrap();
         b_config.seeds = vec![a_fabric.gossip_advertise().unwrap().to_string()];
         b_config.placement_quorum = 2;
         let (b_fabric, b_presence, _) = boot_network_presence_without_reconcile(b_config).await;

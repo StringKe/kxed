@@ -8,7 +8,7 @@ use crate::plugins::livecell::mesh::{
 use bytes::Bytes;
 use kxed_core::Reject;
 use kxed_fabric::{
-    AskErr, AskHandlerError, Dest, EnvelopeParts, FabricHandle, NodeCapabilities, NodeId,
+    AskError, AskHandlerError, Dest, EnvelopeParts, FabricHandle, NodeCapabilities, NodeId,
     ReplyParts,
 };
 use std::sync::Arc;
@@ -121,15 +121,15 @@ impl LivecellMesh for FabricLivecellMesh {
 
 /// handler 报错在这里和限流、过载一起收成 `Busy`：接入进程对这一类只记 metric 并
 /// 回 503，不自动重投，owner 的内部错误因此既不改变分流也不穿到浏览器。
-fn ask_error(error: AskErr) -> MeshAskError {
+fn ask_error(error: AskError) -> MeshAskError {
     match error {
-        AskErr::Busy | AskErr::Overloaded | AskErr::Handler(_) => MeshAskError::Busy,
-        AskErr::Timeout => MeshAskError::Timeout,
-        AskErr::PeerDead => MeshAskError::PeerDead,
-        AskErr::Closed => MeshAskError::Closed,
-        AskErr::NoRoute => MeshAskError::NoRoute,
-        AskErr::TooLarge => MeshAskError::TooLarge,
-        AskErr::Interrupted => MeshAskError::Interrupted,
+        AskError::Busy | AskError::Overloaded | AskError::Handler(_) => MeshAskError::Busy,
+        AskError::Timeout => MeshAskError::Timeout,
+        AskError::PeerDead => MeshAskError::PeerDead,
+        AskError::Closed => MeshAskError::Closed,
+        AskError::NoRoute => MeshAskError::NoRoute,
+        AskError::TooLarge => MeshAskError::TooLarge,
+        AskError::Interrupted => MeshAskError::Interrupted,
     }
 }
 

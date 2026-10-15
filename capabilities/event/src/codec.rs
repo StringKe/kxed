@@ -106,11 +106,11 @@ pub fn payload_bytes<T>(value: &T) -> Result<Bytes, Reject>
 where
     T: Serialize + ?Sized,
 {
-    payload_bytes_within(value, kxed_fabric::MAX_PAYLOAD).map_err(|(reject, _)| reject)
+    payload_bytes_capped(value, kxed_fabric::MAX_PAYLOAD).map_err(|(reject, _)| reject)
 }
 
 /// `limit` 由调用方给出（UDP 数据报比 Fabric 帧小）；`Err` 带上编码器的原始错误供日志使用。
-pub fn payload_bytes_within<T>(value: &T, limit: usize) -> Result<Bytes, (Reject, String)>
+pub fn payload_bytes_capped<T>(value: &T, limit: usize) -> Result<Bytes, (Reject, String)>
 where
     T: Serialize + ?Sized,
 {
@@ -149,7 +149,7 @@ fn with_scratch<R>(decode: impl FnOnce(&mut [u8]) -> R) -> R {
 /// Event 的编码入口：类型本身无法编码是调用方缺陷，运维只能从这条 warn 看到是哪个 Event。
 #[doc(hidden)]
 pub fn encode_event<E: Event>(event: &E, limit: usize) -> Result<Bytes, Reject> {
-    payload_bytes_within(event, limit).map_err(|(reject, error)| {
+    payload_bytes_capped(event, limit).map_err(|(reject, error)| {
         if reject == Reject::Encode {
             tracing::warn!(
                 category = "codec",
@@ -199,7 +199,7 @@ pub fn event_json_result<E: Serialize>(name: &str, event: &E) -> Result<Bytes, E
 
 #[cfg(test)]
 mod tests {
-    use super::{decode_payload, payload_bytes, payload_bytes_within, postcard_from};
+    use super::{decode_payload, payload_bytes, payload_bytes_capped, postcard_from};
     use crate::Reject;
     use serde::{Deserialize, Serialize};
 
@@ -257,9 +257,9 @@ mod tests {
     fn payloads_over_the_limit_are_too_large() {
         let value = "x".repeat(64);
         assert!(matches!(
-            payload_bytes_within(&value, 16),
+            payload_bytes_capped(&value, 16),
             Err((Reject::TooLarge, _))
         ));
-        assert!(payload_bytes_within(&value, 128).is_ok());
+        assert!(payload_bytes_capped(&value, 128).is_ok());
     }
 }

@@ -117,13 +117,13 @@ writer 合并就绪帧，不等待合批定时器。未满的纯 Tell 批次让�
 
 - 参数与应答各一次 postcard 编码。每次编码分配一个 `Vec`，转成 `Bytes` 时长度与容量不等，还要再分配一个共享头。
 - 按信封长度判定帧上限时，对空信封做一次 `Size` 序列化，并克隆一次操作者。
-- 执行体外包 `as_actor`，`as_actor` 与 `run_local_until` 都是按值接收 future 的 async fn。每层状态机既在参数区保存 future，又在等待点保存一份，任务的 future 因此变大。
+- 执行体外包 `within_actor`，`within_actor` 与 `run_local_until` 都是按值接收 future 的 async fn。每层状态机既在参数区保存 future，又在等待点保存一份，任务的 future 因此变大。
 
 本机路径按以下方式去掉这些成本：
 
 - 参数与应答写进线程内复用的缓冲区，解码后放回，稳态下编解码不分配。
 - 信封长度按 postcard 规则直接计算，单元测试逐字节对照真实信封。
-- `as_actor` 直接返回 task-local 作用域 future。`run_local_until` 只持有调用方就地 pin 的引用，首次挂起时才创建计时器，首个 poll 就完成的调用不访问 timer driver。
+- `within_actor` 直接返回 task-local 作用域 future。`run_local_until` 只持有调用方就地 pin 的引用，首次挂起时才创建计时器，首个 poll 就完成的调用不访问 timer driver。
 
 参数与应答的编解码往返本身保留，不能省掉。往返可能改变值，例如 `#[serde(skip)]` 字段与自定义 serde 实现，也可能在编码或解码阶段失败，例如自定义实现返回错误或超过帧上限。只做类型检查或尺寸计算，本机就会得到远端不会得到的值或结局。`dispatch_parity` 在本机与远端对照以下结局：帧上限两侧的边界值（system 与已登录操作者各一组）、参数解码 panic、handler panic、应答编码 panic，以及交错创建的调用。
 

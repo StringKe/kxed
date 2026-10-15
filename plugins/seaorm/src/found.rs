@@ -33,7 +33,7 @@ pub trait RouteBinding: EntityTrait {
 
 /// 按路径参数绑定的实体行，参数的选取见 [`RouteBinding::PARAM`]。
 /// 主键解析失败 400 `invalid_path`，路由与 `PARAM` 对不上 500 `invalid_path`，行不存在 404 `not_found`，
-/// 没有安装 `SeaOrmPlugin` 500 `state_missing`，库不可用按 `DbErr` 的分类返回 503。
+/// 没有安装 `SeaOrmPlugin` 500 `state_not_registered`，库不可用按 `DbErr` 的分类返回 503。
 #[derive(Debug)]
 pub struct Found<E: EntityTrait>(pub E::Model);
 

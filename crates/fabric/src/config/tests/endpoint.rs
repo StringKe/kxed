@@ -1,8 +1,8 @@
 use super::*;
 
-fn binds(cluster: &str, gossip: Option<&str>) -> Result<FabricConfig, ConfigError> {
+fn binds(cluster: &str, gossip: Option<&str>) -> Result<FabricSettings, FabricConfigError> {
     let (cluster, gossip) = (cluster.to_string(), gossip.map(str::to_string));
-    FabricConfig::from_vars(move |key| match key {
+    FabricSettings::from_vars(move |key| match key {
         "CLUSTER_BIND" => Some(cluster.clone()),
         "GOSSIP_BIND" => gossip.clone(),
         _ => None,
@@ -36,11 +36,11 @@ fn the_last_port_requires_an_explicit_gossip_bind() {
 #[test]
 fn an_unset_cluster_bind_follows_whether_the_process_has_seeds() {
     let standalone =
-        FabricConfig::from_vars(|key| (key == "CLUSTER_BIND").then(String::new)).unwrap();
+        FabricSettings::from_vars(|key| (key == "CLUSTER_BIND").then(String::new)).unwrap();
     assert_eq!(standalone.cluster_bind, "127.0.0.1:0".parse().unwrap());
     assert_eq!(standalone.gossip_bind, "127.0.0.1:0".parse().unwrap());
-    let clustered = FabricConfig::from_vars(|key| match key {
-        "CLUSTER_SEEDS" => Some("127.0.0.1:7911".to_string()),
+    let clustered = FabricSettings::from_vars(|key| match key {
+        "SEEDS" => Some("127.0.0.1:7911".to_string()),
         "PLACEMENT_EXPECTED_NODES" => Some("2".to_string()),
         _ => None,
     })
@@ -51,12 +51,12 @@ fn an_unset_cluster_bind_follows_whether_the_process_has_seeds() {
 
 #[test]
 fn repository_defaults_the_cluster_bind_by_seeds_and_keeps_an_explicit_one() {
-    fn load(overrides: &[(&str, serde_json::Value)]) -> FabricConfig {
+    fn load(overrides: &[(&str, serde_json::Value)]) -> FabricSettings {
         let mut loader = kxed_core::ConfigLoader::testing();
         for (key, value) in overrides {
             loader = loader.with_override(key, value).unwrap();
         }
-        FabricConfig::from_repository(&loader.load().unwrap()).unwrap()
+        FabricSettings::from_repository(&loader.load().unwrap()).unwrap()
     }
     let standalone = load(&[]);
     assert_eq!(standalone.cluster_bind, "127.0.0.1:0".parse().unwrap());
@@ -77,7 +77,7 @@ fn repository_error(overrides: &[(&str, &str)]) -> String {
     for (key, value) in overrides {
         loader = loader.with_override(key, *value).unwrap();
     }
-    FabricConfig::from_repository(&loader.load().unwrap())
+    FabricSettings::from_repository(&loader.load().unwrap())
         .unwrap_err()
         .to_string()
 }
@@ -115,7 +115,7 @@ fn an_undialable_advertise_names_its_endpoint() {
             .starts_with("fabric.gossip.advertise must not be an unspecified or multicast address"),
         "{gossip}"
     );
-    let mut config = FabricConfig::with_ephemeral_ports().unwrap();
+    let mut config = FabricSettings::with_ephemeral_ports().unwrap();
     config.cluster_advertise = "0.0.0.0:7900".parse().unwrap();
     let boot = config.validate_for_boot().unwrap_err().to_string();
     assert!(
@@ -133,7 +133,7 @@ fn repository_derives_the_gossip_bind_unless_it_is_given() {
         .unwrap()
         .load()
         .unwrap();
-    let config = FabricConfig::from_repository(&derived).unwrap();
+    let config = FabricSettings::from_repository(&derived).unwrap();
     assert_eq!(config.gossip_bind, "127.0.0.1:9201".parse().unwrap());
     let explicit = kxed_core::ConfigLoader::testing()
         .with_override("fabric.cluster.bind", "127.0.0.1:9200")
@@ -142,6 +142,6 @@ fn repository_derives_the_gossip_bind_unless_it_is_given() {
         .unwrap()
         .load()
         .unwrap();
-    let config = FabricConfig::from_repository(&explicit).unwrap();
+    let config = FabricSettings::from_repository(&explicit).unwrap();
     assert_eq!(config.gossip_bind, "127.0.0.1:9400".parse().unwrap());
 }

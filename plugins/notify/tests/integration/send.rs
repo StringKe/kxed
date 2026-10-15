@@ -214,6 +214,6 @@ async fn a_context_without_the_plugin_reports_the_missing_state() {
     let response = AppErr::from(NotifyError::NotRegistered);
     assert_eq!(
         (response.status().as_u16(), response.code()),
-        (500, Some("state_missing"))
+        (500, Some("state_not_registered"))
     );
 }

@@ -105,7 +105,7 @@ async fn ack_table_overload_is_counted_as_busy_tell() {
                     Duration::from_secs(1),
                 )
                 .await,
-            Err(AckErr::Overloaded)
+            Err(AckError::Overloaded)
         );
     }
     let metrics = source.render_metrics();
@@ -184,7 +184,7 @@ async fn known_dead_owner_does_not_probe_a_live_non_owner() {
                 Duration::from_millis(20),
             )
             .await,
-        Err(AckErr::PeerDead)
+        Err(AckError::PeerDead)
     );
     assert_eq!(local_attempts.load(Ordering::Relaxed), 0);
     assert_eq!(remote_handler.tells.load(Ordering::Relaxed), 0);

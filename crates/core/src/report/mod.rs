@@ -13,13 +13,13 @@ pub use pipeline::{register_metrics, report_error, ErrorReporting, DROPPED_METRI
 /// 接收框架上报的错误，例如转发给 Sentry 或告警系统；闭包 `Fn(&ErrorEvent)` 直接实现它。
 /// `report` 在专用线程上逐条串行调用，慢的实现只让队列积压到上限后丢弃新事件，不阻塞请求与 Task。
 /// ```
-/// use kxed_core::report::{ErrorEvent, ErrorReporter, ErrorSource};
+/// use kxed_core::report::{ErrorEvent, ErrorOrigin, ErrorReporter};
 ///
 /// struct Stderr;
 ///
 /// impl ErrorReporter for Stderr {
 ///     fn report(&self, event: &ErrorEvent) {
-///         if let ErrorSource::Http { route, status, .. } = &event.source {
+///         if let ErrorOrigin::Http { route, status, .. } = &event.source {
 ///             eprintln!("{status} on {route}, request {:?}", event.request_id);
 ///         }
 ///     }
@@ -41,7 +41,7 @@ where
 /// 错误发生在哪一类执行面。业务填写的 message 可能含用户数据，事件只带分类、code 与定位信息。
 #[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum ErrorSource {
+pub enum ErrorOrigin {
     /// handler 返回 5xx；`route` 是路由模板，没有匹配时为 `unmatched`。
     Http {
         method: String,
@@ -62,7 +62,7 @@ pub enum ErrorSource {
 #[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ErrorEvent {
-    pub source: ErrorSource,
+    pub source: ErrorOrigin,
     /// `AppErr` 的 code，`App::dont_report` 按它过滤。
     pub code: Option<String>,
     /// 出错的源码位置 `file:line:column`：panic 的位置，或 `AppErr::internal` 与 `?` 把字符串、io、配置错误转成 500 的那一行。
@@ -75,7 +75,7 @@ pub struct ErrorEvent {
 
 impl ErrorEvent {
     /// 在产生错误的执行点调用，`trace_id` 取自当前 trace 上下文。
-    pub fn new(source: ErrorSource) -> Self {
+    pub fn new(source: ErrorOrigin) -> Self {
         Self {
             source,
             code: None,

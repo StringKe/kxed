@@ -11,7 +11,7 @@ use super::{
 use crate::ask_table::{AckTable, AskTable};
 use crate::auth::FabricKeyring;
 use crate::budget::{Budgeted, ByteBudget};
-use crate::config::{ConfigError, FabricConfig};
+use crate::config::{FabricConfigError, FabricSettings};
 use crate::inbound::InboundTracker;
 use crate::membership::Membership;
 use crate::metrics::Metrics;
@@ -37,11 +37,11 @@ use tokio::net::TcpListener;
 use tokio::sync::{watch, Mutex as TokioMutex, Notify, Semaphore};
 
 pub(super) async fn boot_inner(
-    config: FabricConfig,
+    config: FabricSettings,
     handler: Arc<dyn MailboxHandler>,
     allow_network: bool,
     accepting: AcceptingCheck,
-) -> Result<FabricHandle, ConfigError> {
+) -> Result<FabricHandle, FabricConfigError> {
     boot_inner_with_shapes(
         config,
         handler,
@@ -53,12 +53,12 @@ pub(super) async fn boot_inner(
 }
 
 pub(super) async fn boot_inner_with_shapes(
-    config: FabricConfig,
+    config: FabricSettings,
     handler: Arc<dyn MailboxHandler>,
     allow_network: bool,
     accepting: AcceptingCheck,
     wire_shapes: WireShapes,
-) -> Result<FabricHandle, ConfigError> {
+) -> Result<FabricHandle, FabricConfigError> {
     let seed_refresh_interval = config.detector.gossip_interval;
     boot_with(
         config,
@@ -74,13 +74,13 @@ pub(super) async fn boot_inner_with_shapes(
 
 #[cfg(test)]
 pub(super) async fn boot_inner_with_seed_lookup<Lookup, LookupFuture>(
-    config: FabricConfig,
+    config: FabricSettings,
     handler: Arc<dyn MailboxHandler>,
     allow_network: bool,
     accepting: AcceptingCheck,
     seed_refresh_interval: Duration,
     seed_lookup: Lookup,
-) -> Result<FabricHandle, ConfigError>
+) -> Result<FabricHandle, FabricConfigError>
 where
     Lookup: Fn(String) -> LookupFuture + Send + Sync + 'static,
     LookupFuture: Future<Output = std::io::Result<Vec<SocketAddr>>> + Send + 'static,
@@ -98,14 +98,14 @@ where
 }
 
 async fn boot_with<Lookup, LookupFuture>(
-    mut config: FabricConfig,
+    mut config: FabricSettings,
     handler: Arc<dyn MailboxHandler>,
     allow_network: bool,
     accepting: AcceptingCheck,
     seed_refresh_interval: Duration,
     seed_lookup: Lookup,
     wire_shapes: WireShapes,
-) -> Result<FabricHandle, ConfigError>
+) -> Result<FabricHandle, FabricConfigError>
 where
     Lookup: Fn(String) -> LookupFuture + Send + Sync + 'static,
     LookupFuture: Future<Output = std::io::Result<Vec<SocketAddr>>> + Send + 'static,
@@ -138,7 +138,7 @@ where
         placement_quorum: usize::from(config.placement_quorum.max(1)),
         explicit_identity: config.explicit_identity,
         gossip_ticks: gossip_ticks(config.detector.gossip_interval),
-        retire_deadline: config.retire_deadline,
+        retire_timeout: config.retire_timeout,
         accepting,
         work_intake: OnceLock::new(),
         handler: handler.clone(),
@@ -313,9 +313,9 @@ where
 }
 
 /// 配置已在 `validate_for_boot` 通过，走到这里的只有 gossip socket 的运行期 I/O 失败。
-fn membership_spawn_error(error: anyhow::Error) -> ConfigError {
+fn membership_spawn_error(error: anyhow::Error) -> FabricConfigError {
     let kind = error
         .downcast_ref::<std::io::Error>()
         .map_or(std::io::ErrorKind::Other, std::io::Error::kind);
-    ConfigError::Io(std::io::Error::new(kind, format!("{error:#}")))
+    FabricConfigError::Io(std::io::Error::new(kind, format!("{error:#}")))
 }

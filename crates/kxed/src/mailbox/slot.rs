@@ -1,4 +1,4 @@
-use super::DispatchFut;
+use super::DispatchFuture;
 use bytes::Bytes;
 use kxed_fabric::{
     is_presence_control_kind, AskHandlerError, Envelope, EnvelopeParts, InboundMode,
@@ -53,7 +53,7 @@ impl HandlerSlot {
     }
 }
 
-fn ask_rejection(reason: &'static [u8]) -> DispatchFut {
+fn ask_rejection(reason: &'static [u8]) -> DispatchFuture {
     Box::pin(async move { Err(AskHandlerError::from(Bytes::from_static(reason))) })
 }
 
@@ -95,7 +95,7 @@ impl MailboxHandler for HandlerSlot {
         self.route(parts.envelope().kind)?.route_tell_parts(parts)
     }
 
-    fn on_ask(&self, envelope: Envelope) -> DispatchFut {
+    fn on_ask(&self, envelope: Envelope) -> DispatchFuture {
         match self.ask_route() {
             Ok(handler) => handler.on_ask(envelope),
             Err(reason) => ask_rejection(reason),
@@ -117,7 +117,7 @@ impl MailboxHandler for HandlerSlot {
 
 #[cfg(test)]
 mod tests {
-    use super::{DispatchFut, HandlerSlot};
+    use super::{DispatchFuture, HandlerSlot};
     use bytes::Bytes;
     use kxed_fabric::Reject;
     use kxed_fabric::{
@@ -136,7 +136,7 @@ mod tests {
             self.routed.lock().unwrap().push(envelope.kind);
         }
 
-        fn on_ask(&self, envelope: Envelope) -> DispatchFut {
+        fn on_ask(&self, envelope: Envelope) -> DispatchFuture {
             self.routed.lock().unwrap().push(envelope.kind);
             Box::pin(async { Ok(Bytes::from_static(b"served")) })
         }

@@ -18,8 +18,8 @@ use dispatch::dispatch_registration;
 pub(crate) use dispatch::initialize_dispatch_registry;
 pub use dispatch::{
     dispatch_error_from_reject, dispatch_remote, dispatch_remote_until,
-    dispatch_remote_until_detailed, dispatch_route, DispatchCall, DispatchError, DispatchFut,
-    DispatchReg, DispatchRemoteError, DispatchRoute, DISPATCH_KIND,
+    dispatch_remote_until_detailed, dispatch_route, DispatchCall, DispatchError, DispatchFuture,
+    DispatchRegistration, DispatchRemoteError, DispatchRoute, DISPATCH_KIND,
 };
 pub use dispatch_exact::{
     DispatchProbe, EncodedLocal, ExactLocal, SelectEncoded, SelectExact, WireExact,
@@ -94,7 +94,7 @@ impl AppMailbox {
         }
     }
 
-    fn dispatch(&self, envelope: Envelope) -> DispatchFut {
+    fn dispatch(&self, envelope: Envelope) -> DispatchFuture {
         let routed = dispatch_wire::split_key(&envelope.payload);
         // 本机没有这个键（滚动升级期）：在 handler 之前拒绝，调用方确认未执行后改投。
         let Some((registration, frame)) = routed.and_then(|(key, frame)| {
@@ -127,7 +127,7 @@ impl AppMailbox {
     }
 }
 
-fn refuse(reason: &'static [u8]) -> DispatchFut {
+fn refuse(reason: &'static [u8]) -> DispatchFuture {
     Box::pin(async move { Err(AskHandlerError::from(Bytes::from_static(reason))) })
 }
 
@@ -137,7 +137,7 @@ static TELL_REJECT_LOG: LogWindow = LogWindow::new(Duration::from_secs(30));
 fn log_tell_reject(window: &LogWindow, kind: u16, reject: Reject) {
     if let Some(suppressed) = window.admit(Instant::now()) {
         tracing::warn!(
-            kind,
+            wire_kind = kind,
             ?reject,
             suppressed,
             "application mailbox rejected accepted Tell"
@@ -214,7 +214,7 @@ impl MailboxHandler for AppMailbox {
         }
     }
 
-    fn on_ask(&self, envelope: Envelope) -> DispatchFut {
+    fn on_ask(&self, envelope: Envelope) -> DispatchFuture {
         if !self.capabilities.contains(NodeCapabilities::TASK_EXECUTION) {
             return refuse(b"node is not task eligible");
         }

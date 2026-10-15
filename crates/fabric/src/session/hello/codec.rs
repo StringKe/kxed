@@ -1,6 +1,6 @@
 use crate::session::{PeerHello, HELLO_LEN};
 use crate::types::{NodeCapabilities, NodeId};
-use crate::wire_shape::{WireShape, WireShapes, MAX_WIRE_SHAPES};
+use crate::wire_shape::{FabricWireShape, WireShapes, MAX_WIRE_SHAPES};
 use crate::TaskAdmissionGates;
 
 pub(super) const SHAPE_COUNT: usize = 2;
@@ -74,11 +74,11 @@ fn decode_shapes(trailer: &[u8]) -> std::io::Result<WireShapes> {
         let shape = u64::from_le_bytes(shape.try_into().expect("8-byte shape"));
         if shapes
             .last()
-            .is_some_and(|previous: &WireShape| previous.id >= id)
+            .is_some_and(|previous: &FabricWireShape| previous.id >= id)
         {
             return Err(invalid("fabric wire shape ids are not strictly ascending"));
         }
-        shapes.push(WireShape { id, shape });
+        shapes.push(FabricWireShape { id, shape });
     }
     Ok(WireShapes::from_ascending(shapes))
 }

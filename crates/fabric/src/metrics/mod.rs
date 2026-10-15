@@ -1,5 +1,5 @@
 use crate::session::CloseReason;
-use crate::types::{AskErr, Dest, Reject};
+use crate::types::{AskError, Dest, Reject};
 use parking_lot::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
@@ -242,14 +242,14 @@ impl Metrics {
     }
 
     /// 只统计请求被拒或应答超限的结局，Timeout、Handler 与 Interrupted 不属于拒绝。
-    pub(crate) fn record_ask_reject(&self, error: &AskErr) {
+    pub(crate) fn record_ask_reject(&self, error: &AskError) {
         if let Some(index) = ask_reject_index(error) {
             self.ask_reject_by_reason[index].fetch_add(1, Ordering::Relaxed);
         }
     }
 
     #[cfg(test)]
-    pub(crate) fn ask_reject_count(&self, error: &AskErr) -> u64 {
+    pub(crate) fn ask_reject_count(&self, error: &AskError) -> u64 {
         ask_reject_index(error).map_or(0, |index| {
             self.ask_reject_by_reason[index].load(Ordering::Acquire)
         })
@@ -303,15 +303,15 @@ fn dest_index(dest: &Dest) -> usize {
     }
 }
 
-fn ask_reject_index(error: &AskErr) -> Option<usize> {
+fn ask_reject_index(error: &AskError) -> Option<usize> {
     match error {
-        AskErr::Busy => Some(0),
-        AskErr::Closed => Some(1),
-        AskErr::PeerDead => Some(2),
-        AskErr::NoRoute => Some(3),
-        AskErr::TooLarge => Some(4),
-        AskErr::Overloaded => Some(5),
-        AskErr::Timeout | AskErr::Handler(_) | AskErr::Interrupted => None,
+        AskError::Busy => Some(0),
+        AskError::Closed => Some(1),
+        AskError::PeerDead => Some(2),
+        AskError::NoRoute => Some(3),
+        AskError::TooLarge => Some(4),
+        AskError::Overloaded => Some(5),
+        AskError::Timeout | AskError::Handler(_) | AskError::Interrupted => None,
     }
 }
 

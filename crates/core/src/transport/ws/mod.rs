@@ -36,7 +36,7 @@ pub struct Ws {
     shutdown: watch::Receiver<bool>,
     app: AppCtx,
     protocol: Option<Arc<str>>,
-    conn_id: Option<ConnectionId>,
+    connection_id: Option<ConnectionId>,
 }
 
 /// 没有 request scope 的 sink 只会出现在 host 自建的测试连接里，空 state 让依赖查找如实返回 `None`。
@@ -67,7 +67,7 @@ impl Ws {
             sink,
             shutdown,
             protocol: None,
-            conn_id: None,
+            connection_id: None,
         }
     }
 
@@ -87,20 +87,20 @@ impl Ws {
             sink,
             shutdown,
             protocol: None,
-            conn_id: None,
+            connection_id: None,
         };
         (ws, pump.run())
     }
 
-    /// host 记下这条连接在本进程 topic 表里的标识，[`Ws::conn_id`] 返回它。
-    pub fn with_conn_id(mut self, id: ConnectionId) -> Self {
-        self.conn_id = Some(id);
+    /// host 记下这条连接在本进程 topic 表里的标识，[`Ws::connection_id`] 返回它。
+    pub fn with_connection_id(mut self, id: ConnectionId) -> Self {
+        self.connection_id = Some(id);
         self
     }
 
     /// 本进程内的连接标识，传给 `broadcast(..).except(..)` 排除发送者；host 没有登记时为 `None`。
-    pub fn conn_id(&self) -> Option<ConnectionId> {
-        self.conn_id
+    pub fn connection_id(&self) -> Option<ConnectionId> {
+        self.connection_id
     }
 
     /// host 记下握手时回显给客户端的 `Sec-WebSocket-Protocol`。
@@ -142,14 +142,14 @@ impl Ws {
     }
 
     /// 升级请求时 primary guard 的认证存储不可用，身份缺席不代表未登录。
-    pub fn identity_unavailable(&self) -> bool {
-        self.app.identity_unavailable()
+    pub fn is_identity_unavailable(&self) -> bool {
+        self.app.is_identity_unavailable()
     }
 
     /// 升级请求时该 guard 的认证存储不可用，身份缺席不代表未登录。
-    pub fn identity_unavailable_for(&self, guard: &str) -> bool {
+    pub fn is_identity_unavailable_for(&self, guard: &str) -> bool {
         self.request_context()
-            .is_some_and(|context| context.identity_unavailable_for(guard))
+            .is_some_and(|context| context.is_identity_unavailable_for(guard))
     }
 
     /// 消息很密的连接给身份复查定一个间隔，例如 `socket.revalidate_every(Duration::from_secs(1))`：间隔内的
@@ -216,7 +216,7 @@ impl Ws {
 
     /// 按 `App::channel` 的规则判定后加入 topic，与 `Sse::from_topic` 同一张规则表。
     /// # Errors
-    /// 规则拒绝 403 `channel_denied`，身份失效 401，规则故障 503 `channel_unavailable`，topic 数超限 429 `topic_limit`。
+    /// 规则拒绝 403 `channel_denied`，身份失效 401，规则故障 503 `channel_unavailable`，topic 数超限 429 `topic_limit_exceeded`。
     pub async fn subscribe(&self, topic: &str) -> std::result::Result<(), AppErr> {
         authorize_channel(&self.app, topic).await?;
         self.sink.join(topic).map_err(|reject| match reject {
@@ -224,7 +224,7 @@ impl Ws {
                 StatusCode::TOO_MANY_REQUESTS,
                 "this connection has joined too many topics",
             )
-            .with_code("topic_limit"),
+            .with_code("topic_limit_exceeded"),
             other => AppErr::from(other),
         })
     }

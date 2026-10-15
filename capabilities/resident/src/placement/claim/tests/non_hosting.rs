@@ -49,7 +49,7 @@ async fn a_process_that_never_hosted_stops_without_the_handover_wait() {
     let joined = || {
         let hosts = fabric.resident_hosts();
         hosts.as_slice().len() == 1
-            && !hosts.degraded()
+            && !hosts.is_degraded()
             && fabric.resident_peers_adopted() == (1, 1)
     };
     wait_for(

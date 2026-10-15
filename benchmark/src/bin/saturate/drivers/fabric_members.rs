@@ -4,7 +4,7 @@
 use super::fabric_session::KIND;
 use crate::run::{saturate, LoadFuture, Outcome, Overflow, Plan, Report};
 use kxed_fabric::{
-    DegradedReason, Dest, EchoHandler, FabricConfig, FabricDetector, FabricHandle, NodeId,
+    DegradedReason, Dest, EchoHandler, FabricDetector, FabricHandle, FabricSettings, NodeId,
     MAX_NODES,
 };
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -50,7 +50,7 @@ async fn boot_cluster() -> Result<Vec<FabricHandle>, String> {
     for _ in 0..CLUSTER {
         let booted = async {
             let mut config =
-                FabricConfig::with_ephemeral_ports().map_err(|error| error.to_string())?;
+                FabricSettings::with_ephemeral_ports().map_err(|error| error.to_string())?;
             config.placement_quorum = QUORUM;
             config.detector = FabricDetector {
                 gossip_interval: Duration::from_millis(100),

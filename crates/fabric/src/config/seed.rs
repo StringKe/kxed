@@ -1,7 +1,7 @@
-use super::ConfigError;
+use super::FabricConfigError;
 use std::net::{Ipv4Addr, Ipv6Addr};
 
-pub(super) fn parse_seed_list(value: Option<String>) -> Result<Vec<String>, ConfigError> {
+pub(super) fn parse_seed_list(value: Option<String>) -> Result<Vec<String>, FabricConfigError> {
     let Some(value) = value else {
         return Ok(Vec::new());
     };
@@ -18,7 +18,7 @@ pub(super) fn parse_seed_list(value: Option<String>) -> Result<Vec<String>, Conf
         .collect()
 }
 
-fn validate_seed(value: &str) -> Result<(), ConfigError> {
+fn validate_seed(value: &str) -> Result<(), FabricConfigError> {
     let port = if let Some(bracketed) = value.strip_prefix('[') {
         let (host, port) = bracketed
             .split_once("]:")
@@ -64,8 +64,8 @@ fn valid_host(host: &str) -> bool {
         })
 }
 
-fn invalid_seed(value: &str) -> ConfigError {
-    ConfigError::Invalid(format!(
+fn invalid_seed(value: &str) -> FabricConfigError {
+    FabricConfigError::Invalid(format!(
         "fabric.seeds entry {value:?} must be host:nonzero-port"
     ))
 }

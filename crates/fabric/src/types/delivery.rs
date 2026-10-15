@@ -2,7 +2,7 @@
 //! 每个调用方各抄一份 match，加一个变体就会静默漏判，把可能已执行的请求当成
 //! 未送达重发。分类走一个穷尽 match，新增变体在这里编译失败。
 
-use super::{AckErr, AskErr};
+use super::{AckError, AskError};
 
 /// 三类结局互斥且完备：判据集中在一处，三个谓词只是它的投影。
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -12,7 +12,7 @@ enum Delivery {
     MayHaveExecuted,
 }
 
-impl AskErr {
+impl AskError {
     fn delivery(&self) -> Delivery {
         match self {
             Self::PeerDead | Self::Closed | Self::NoRoute => Delivery::NeverDelivered,
@@ -40,7 +40,7 @@ impl AskErr {
     }
 }
 
-impl AckErr {
+impl AckError {
     fn delivery(&self) -> Delivery {
         match self {
             Self::PeerDead | Self::Closed | Self::NoRoute | Self::TooLarge => {
@@ -70,63 +70,63 @@ impl AckErr {
 #[cfg(test)]
 mod tests {
     use super::Delivery::{Backpressure, MayHaveExecuted, NeverDelivered};
-    use super::{AckErr, AskErr};
+    use super::{AckError, AskError};
     use bytes::Bytes;
 
-    fn ask_variants() -> Vec<AskErr> {
+    fn ask_variants() -> Vec<AskError> {
         vec![
-            AskErr::Busy,
-            AskErr::Overloaded,
-            AskErr::Timeout,
-            AskErr::PeerDead,
-            AskErr::Closed,
-            AskErr::NoRoute,
-            AskErr::TooLarge,
-            AskErr::Handler(Bytes::from_static(b"boom")),
-            AskErr::Interrupted,
+            AskError::Busy,
+            AskError::Overloaded,
+            AskError::Timeout,
+            AskError::PeerDead,
+            AskError::Closed,
+            AskError::NoRoute,
+            AskError::TooLarge,
+            AskError::Handler(Bytes::from_static(b"boom")),
+            AskError::Interrupted,
         ]
     }
 
-    fn ack_variants() -> Vec<AckErr> {
+    fn ack_variants() -> Vec<AckError> {
         vec![
-            AckErr::Busy,
-            AckErr::Overloaded,
-            AckErr::Timeout,
-            AckErr::PeerDead,
-            AckErr::Closed,
-            AckErr::NoRoute,
-            AckErr::TooLarge,
-            AckErr::Interrupted,
+            AckError::Busy,
+            AckError::Overloaded,
+            AckError::Timeout,
+            AckError::PeerDead,
+            AckError::Closed,
+            AckError::NoRoute,
+            AckError::TooLarge,
+            AckError::Interrupted,
         ]
     }
 
     #[test]
     fn every_error_maps_to_its_delivery_class() {
         for (error, expected) in [
-            (AskErr::Busy, Backpressure),
-            (AskErr::Overloaded, Backpressure),
-            (AskErr::Timeout, MayHaveExecuted),
-            (AskErr::PeerDead, NeverDelivered),
-            (AskErr::Closed, NeverDelivered),
-            (AskErr::NoRoute, NeverDelivered),
-            (AskErr::TooLarge, MayHaveExecuted),
+            (AskError::Busy, Backpressure),
+            (AskError::Overloaded, Backpressure),
+            (AskError::Timeout, MayHaveExecuted),
+            (AskError::PeerDead, NeverDelivered),
+            (AskError::Closed, NeverDelivered),
+            (AskError::NoRoute, NeverDelivered),
+            (AskError::TooLarge, MayHaveExecuted),
             (
-                AskErr::Handler(Bytes::from_static(b"boom")),
+                AskError::Handler(Bytes::from_static(b"boom")),
                 MayHaveExecuted,
             ),
-            (AskErr::Interrupted, MayHaveExecuted),
+            (AskError::Interrupted, MayHaveExecuted),
         ] {
             assert!(error.delivery() == expected, "{error:?}");
         }
         for (error, expected) in [
-            (AckErr::Busy, Backpressure),
-            (AckErr::Overloaded, Backpressure),
-            (AckErr::Timeout, MayHaveExecuted),
-            (AckErr::PeerDead, NeverDelivered),
-            (AckErr::Closed, NeverDelivered),
-            (AckErr::NoRoute, NeverDelivered),
-            (AckErr::TooLarge, NeverDelivered),
-            (AckErr::Interrupted, MayHaveExecuted),
+            (AckError::Busy, Backpressure),
+            (AckError::Overloaded, Backpressure),
+            (AckError::Timeout, MayHaveExecuted),
+            (AckError::PeerDead, NeverDelivered),
+            (AckError::Closed, NeverDelivered),
+            (AckError::NoRoute, NeverDelivered),
+            (AckError::TooLarge, NeverDelivered),
+            (AckError::Interrupted, MayHaveExecuted),
         ] {
             assert!(error.delivery() == expected, "{error:?}");
         }
@@ -136,11 +136,11 @@ mod tests {
     /// 在对端跑完，把它们判成未送达就会造成重复执行。
     #[test]
     fn uncertain_outcomes_are_never_safe_to_resend() {
-        for error in [AskErr::Timeout, AskErr::Interrupted, AskErr::TooLarge] {
+        for error in [AskError::Timeout, AskError::Interrupted, AskError::TooLarge] {
             assert!(!error.is_never_delivered(), "{error:?}");
             assert!(error.may_have_executed(), "{error:?}");
         }
-        for error in [AckErr::Timeout, AckErr::Interrupted] {
+        for error in [AckError::Timeout, AckError::Interrupted] {
             assert!(!error.is_never_delivered(), "{error:?}");
             assert!(error.may_have_executed(), "{error:?}");
         }
@@ -150,11 +150,11 @@ mod tests {
     #[test]
     fn only_busy_and_overloaded_are_backpressure() {
         for error in ask_variants() {
-            let expected = matches!(error, AskErr::Busy | AskErr::Overloaded);
+            let expected = matches!(error, AskError::Busy | AskError::Overloaded);
             assert_eq!(error.is_backpressure(), expected, "{error:?}");
         }
         for error in ack_variants() {
-            let expected = matches!(error, AckErr::Busy | AckErr::Overloaded);
+            let expected = matches!(error, AckError::Busy | AckError::Overloaded);
             assert_eq!(error.is_backpressure(), expected, "{error:?}");
         }
     }

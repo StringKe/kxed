@@ -46,7 +46,7 @@ async fn peer_closing_mid_flight_reports_interrupted() {
         .await
         .expect("ask did not settle after the peer closed")
         .expect("ask task panicked");
-    assert_eq!(result, Err(AskErr::Interrupted));
+    assert_eq!(result, Err(AskError::Interrupted));
     sender.shutdown().await;
 }
 
@@ -62,6 +62,6 @@ async fn unknown_peer_is_rejected_before_send_as_peer_dead() {
             Duration::from_secs(1),
         )
         .await;
-    assert_eq!(result, Err(AskErr::PeerDead));
+    assert_eq!(result, Err(AskError::PeerDead));
     handle.shutdown().await;
 }

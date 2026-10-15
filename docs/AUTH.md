@@ -66,7 +66,7 @@ let plugin = AuthPlugin::new()
 
 认证层并发认证 cookie session 上登录的每个 guard，耗时取最慢的一个而不随 guard 数累加。某个 guard 的存储或 validator 返回 `Unavailable` 或 `Capacity` 时：请求路径要求身份（`auth.required_paths` 或 `default_policy = "required"`）则整条请求返回 503，因为 handler 会看到全部 guard 的身份，缺一个就不能按完整身份裁决；匿名路径不依赖 cookie 身份，该 guard 的身份缺席，其余 guard 照常认证，请求继续执行。
 
-缺席的 guard 记入 `IdentitySet` 的不可用标记（`RequestContext::identity_unavailable_for(guard)`，升级后的 WebSocket 连接沿用同一份标记），公开路径与不读身份的 handler 不受影响；读身份的一方把「身份缺席且被标记」当作暂时故障而不是未登录：authz 的非 public 路径、`Authenticated<G>`、`AppCtx` 的 `require_identity`、`require_identity_for`、`grants`、`grants_for` 与 `require_*` 返回带 `Retry-After: 1` 的 503，Livecell 的命令、首屏与上传同样回 503，WebSocket 首帧按断线处理，浏览器退避重试，不会把已登录用户当成匿名整页重载。显式携带的 bearer 凭据认证失败时仍返回 503。故障 guard 的 `store_timeout` 仍计入它自己的 `kxed_auth_store_timeouts_total{guard,path="request"}`。
+缺席的 guard 记入 `IdentitySet` 的不可用标记（`RequestContext::is_identity_unavailable_for(guard)`，升级后的 WebSocket 连接沿用同一份标记），公开路径与不读身份的 handler 不受影响；读身份的一方把「身份缺席且被标记」当作暂时故障而不是未登录：authz 的非 public 路径、`Authenticated<G>`、`AppCtx` 的 `require_identity`、`require_identity_for`、`grants`、`grants_for` 与 `require_*` 返回带 `Retry-After: 1` 的 503，Livecell 的命令、首屏与上传同样回 503，WebSocket 首帧按断线处理，浏览器退避重试，不会把已登录用户当成匿名整页重载。显式携带的 bearer 凭据认证失败时仍返回 503。故障 guard 的 `store_timeout` 仍计入它自己的 `kxed_auth_store_timeouts_total{guard,path="request"}`。
 
 ### 身份合同
 
@@ -133,7 +133,7 @@ handler 在任何上下文上检查 primary guard 的身份：`AppCtx`、WebSock
 - 来源返回错误或超过登记期限未返回时返回 503 `authorization_unavailable`。
 - 来源返回的角色或权限不符合下文约束（`Grants::new` 的 `GrantsError` 经 `?` 成为 `AccessError::InvalidGrants`）时返回 500 `authorization_invalid_grants`，重试不会成功。
 
-来源的这两种失败都按 guard 每 10 秒至多写一条 `authorization unavailable` 的 warn，字段为 `guard`、`error`、`timed_out`（超过登记期限为 true，来源自己返回错误为 false）、本次调用耗时 `elapsed` 与窗口内省略的次数 `suppressed`，不带身份原值。
+来源的这两种失败都按 guard 每 10 秒至多写一条 `authorization unavailable` 的 warn，字段为 `guard`、`error`、`timed_out`（超过登记期限为 true，来源自己返回错误为 false）、本次调用耗时 `elapsed_ms`（整数毫秒）与窗口内省略的次数 `suppressed`，不带身份原值。
 
 `grants_for(guard)` 取指定 guard 的 `Grants`，再调用它的 `require_role`、`require_permission`、`has_role`、`has_permission`。
 

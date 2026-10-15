@@ -6,7 +6,7 @@ use bytes::Bytes;
 use kxed::app::{AppCtxAccess as _, Running};
 use kxed::AppErr;
 use kxed_fabric::{
-    AskErr, AskHandlerError, Dest, Envelope, FabricConfig, FabricHandle, MailboxHandler, NodeId,
+    AskError, AskHandlerError, Dest, Envelope, FabricHandle, FabricSettings, MailboxHandler, NodeId,
 };
 use std::future::Future;
 use std::net::SocketAddr;
@@ -39,7 +39,7 @@ impl MailboxHandler for Silent {
 
 pub(super) struct RemoteCaller {
     fabric: FabricHandle,
-    ask: JoinHandle<Result<Bytes, AskErr>>,
+    ask: JoinHandle<Result<Bytes, AskError>>,
 }
 
 impl RemoteCaller {
@@ -50,7 +50,7 @@ impl RemoteCaller {
             .expect("ask task joins");
         self.fabric.shutdown().await;
         assert!(
-            matches!(&reply, Err(AskErr::Handler(body)) if body.as_ref() == b"dispatch timed out"),
+            matches!(&reply, Err(AskError::Handler(body)) if body.as_ref() == b"dispatch timed out"),
             "{case}: the receiver did not cut the stalled dispatch at its own limit: {reply:?}"
         );
     }
@@ -58,7 +58,7 @@ impl RemoteCaller {
 
 async fn boot(seed: SocketAddr) -> FabricHandle {
     let ephemeral: SocketAddr = "127.0.0.1:0".parse().unwrap();
-    let config = FabricConfig {
+    let config = FabricSettings {
         node_id: NodeId(0xD16),
         generation: 1,
         cluster_id: "kxed".to_string(),
@@ -68,7 +68,7 @@ async fn boot(seed: SocketAddr) -> FabricHandle {
         cluster_advertise: ephemeral,
         gossip_advertise: ephemeral,
         placement_quorum: 2,
-        retire_deadline: Duration::from_secs(3),
+        retire_timeout: Duration::from_secs(3),
         seeds: vec![seed.to_string()],
         psk: None,
         explicit_identity: true,
@@ -119,7 +119,7 @@ pub(super) async fn hang(running: &Running, started: impl Fn() -> bool) -> Remot
         assert!(
             matches!(
                 result,
-                Err(AskErr::PeerDead | AskErr::NoRoute | AskErr::Busy | AskErr::Overloaded)
+                Err(AskError::PeerDead | AskError::NoRoute | AskError::Busy | AskError::Overloaded)
             ),
             "unexpected outcome before the handler started: {result:?}"
         );

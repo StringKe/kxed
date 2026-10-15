@@ -196,7 +196,7 @@ fn degraded_rejects_cold_activation_but_not_an_already_verified_epoch() {
     let verified_epoch = AtomicU64::new(owning.epoch());
 
     let degraded = PlacementView::build(local, &owning, &[], true, now, now);
-    assert!(degraded.degraded());
+    assert!(degraded.is_degraded());
     state.publish(degraded);
     assert_eq!(state.locate_new(&key, now), Locate::Degraded);
     // 进入 degraded 本身也是一次视图变化，epoch 会前进；模拟一个「碰巧已经

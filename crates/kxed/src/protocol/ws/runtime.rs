@@ -110,7 +110,7 @@ pub(crate) fn mount_ws_routes(
                                     let ws = ws
                                         .with_protocol(protocol)
                                         .with_client_ip(source)
-                                        .with_conn_id(kxed_core::ConnectionId::new(
+                                        .with_connection_id(kxed_core::ConnectionId::new(
                                             ctx.inner.id().0,
                                         ));
                                     // handler 的同步段推迟到首次 poll，才落在 panic 作用域与请求作用域内。

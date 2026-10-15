@@ -1,6 +1,6 @@
 use super::message;
 use futures_util::{stream::FuturesUnordered, StreamExt};
-use kxed_fabric::{tcp_pair, AskErr, Dest, EchoHandler, FabricHandle};
+use kxed_fabric::{tcp_pair, AskError, Dest, EchoHandler, FabricHandle};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -56,7 +56,7 @@ async fn exercise(
         match result {
             Ok(actual) if actual == expected => latencies.push(elapsed),
             Ok(_) => return Err("Fabric response mismatch".into()),
-            Err(AskErr::Busy | AskErr::Overloaded) => {
+            Err(AskError::Busy | AskError::Overloaded) => {
                 busy += 1;
                 tokio::task::yield_now().await;
             }

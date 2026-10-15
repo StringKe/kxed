@@ -16,7 +16,7 @@ S3 客户端在默认开启的 `s3` feature 里。关掉默认 feature 后只剩
 
 ## 用法
 
-handler 引入 `AppCtxObjectStore` 后调用 `ctx.object_stores()` 取 `ObjectStores`，再用 `get`、`put`、`delete` 读写，`head` 取元数据，`get_range` 读一段字节，`exists` 判断对象是否存在，`list` 按页列出前缀下的对象，`copy`、`rename` 复制与移动对象；未注册 plugin 时返回 500，code `state_missing`。对象 key 写成 `ObjectPath::from("avatars/42")`，按 `/` 分段，`.` 与 `..` 段被编码成普通名字。
+handler 引入 `AppCtxObjectStore` 后调用 `ctx.object_stores()` 取 `ObjectStores`，再用 `get`、`put`、`delete` 读写，`head` 取元数据，`get_range` 读一段字节，`exists` 判断对象是否存在，`list` 按页列出前缀下的对象，`copy`、`rename` 复制与移动对象；未注册 plugin 时返回 500，code `state_not_registered`。对象 key 写成 `ObjectPath::from("avatars/42")`，按 `/` 分段，`.` 与 `..` 段被编码成普通名字。
 
 ```rust
 use kxed_core::{AppCtx, AppErr};

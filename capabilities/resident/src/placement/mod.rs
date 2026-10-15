@@ -239,7 +239,7 @@ impl PlacementState {
             return Locate::LeaseExpired;
         }
         let view = self.view();
-        if view.degraded() {
+        if view.is_degraded() {
             return Locate::Degraded;
         }
         view.locate(digest)
@@ -269,7 +269,7 @@ impl PlacementState {
             return Locate::Local(epoch);
         }
         let view = self.view();
-        if view.degraded() {
+        if view.is_degraded() {
             return Locate::Degraded;
         }
         let outcome = view.locate(digest);
@@ -285,7 +285,7 @@ impl PlacementState {
         let epoch = next.epoch();
         self.metrics.set_epoch(epoch);
         self.metrics.set_candidates(next.nodes().len());
-        self.metrics.set_degraded(next.degraded());
+        self.metrics.set_degraded(next.is_degraded());
         self.metrics.set_left_at_evicted(next.left_at_evicted());
         if next.hosts_local() {
             self.hosted.store(true, Ordering::Release);

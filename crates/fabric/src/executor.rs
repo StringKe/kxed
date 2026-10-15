@@ -25,13 +25,18 @@ pub(crate) fn route_tell_contained(
             // Busy 与 NoRoute 是容量与路由的常态结果，只计数；其余拒绝按 kind 限频，洪泛不会逐帧写日志。
             let dropped = InboundDrop::from_reject(reason);
             if dropped == InboundDrop::Rejected && metrics.warn_permit(kind) {
-                tracing::warn!(?peer, kind, ?reason, "fabric Tell route rejected");
+                tracing::warn!(
+                    ?peer,
+                    wire_kind = kind,
+                    ?reason,
+                    "fabric Tell route rejected"
+                );
             }
             dropped
         }
         Err(_) => {
             if metrics.warn_permit(kind) {
-                tracing::error!(?peer, kind, "fabric Tell route panicked");
+                tracing::error!(?peer, wire_kind = kind, "fabric Tell route panicked");
             }
             InboundDrop::Panic
         }
@@ -75,9 +80,8 @@ impl<F> Drop for AbandonableAsk<F> {
             kxed_core::within_handler(|| drop(future))
         }));
         if dropped.is_err() {
-            let kind = self.kind;
             tracing::error!(
-                kind,
+                wire_kind = self.kind,
                 "fabric ask handler panicked while its future was dropped"
             );
         }

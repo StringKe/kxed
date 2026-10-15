@@ -82,7 +82,7 @@ impl PlacementReadiness {
     /// 只有声明承载放置的进程才把放置面纳入 readiness：不承载 Resident 的进程候选集恒为空，
     /// degraded 对它没有含义，接进 readiness 会让每个普通 backend 进程永远 not ready。
     pub(crate) fn is_ready(&self, fabric: &FabricHandle) -> bool {
-        let degraded = fabric.resident_hosting() && fabric.resident_hosts().degraded();
+        let degraded = fabric.resident_hosting() && fabric.resident_hosts().is_degraded();
         self.evaluate(degraded, Instant::now())
     }
 
@@ -156,7 +156,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_placement_hosting_process_without_candidates_stops_declaring_readiness() {
-        use kxed_fabric::{FabricConfig as InternalFabricConfig, NodeCapabilities};
+        use kxed_fabric::{FabricSettings as InternalFabricConfig, NodeCapabilities};
         use std::sync::atomic::Ordering as AtomicOrdering;
 
         let mut config = InternalFabricConfig::with_ephemeral_ports().expect("config");
@@ -185,7 +185,7 @@ mod tests {
     /// 两次探针之间的恢复没有被 /readyz 看到，也必须重新开始窗口，否则多段短抖动会被累计成一次长 degraded。
     #[tokio::test]
     async fn a_recovery_between_probes_restarts_the_grace_window() {
-        use kxed_fabric::{FabricConfig as InternalFabricConfig, NodeCapabilities};
+        use kxed_fabric::{FabricSettings as InternalFabricConfig, NodeCapabilities};
         use std::sync::atomic::Ordering as AtomicOrdering;
 
         let mut config = InternalFabricConfig::with_ephemeral_ports().expect("config");

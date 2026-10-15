@@ -2,7 +2,7 @@ use super::dispatch_wire::{DISPATCH_TIMEOUT_PAYLOAD, SCHEMA_MISMATCH_PAYLOAD};
 use crate::{AppErr, CallFailure};
 use axum::http::StatusCode;
 use kxed_core::{app_err_of, FailureClass};
-use kxed_fabric::{AskErr, AskHandlerError, Reject};
+use kxed_fabric::{AskError, AskHandlerError, Reject};
 use serde::{Deserialize, Serialize};
 
 /// `#[dispatch]` 调用在选路、传输、编解码或执行侧收口时的失败；函数自己的 `Err(E)` 不经过它。
@@ -79,14 +79,14 @@ impl CallFailure for DispatchError {
             Self::Unavailable => "dispatch_unavailable",
             Self::NoExecutor => "dispatch_no_executor",
             Self::TooLarge => "dispatch_too_large",
-            Self::Encode => "dispatch_encode",
-            Self::Decode => "dispatch_decode",
+            Self::Encode => "dispatch_encode_failed",
+            Self::Decode => "dispatch_decode_failed",
             Self::NotRegistered => "dispatch_not_registered",
             Self::Timeout => "dispatch_timeout",
             Self::Interrupted => "dispatch_interrupted",
             Self::ReplyUndeliverable => "dispatch_reply_undeliverable",
             Self::ReplyUndecodable => "dispatch_reply_undecodable",
-            Self::ReplyEncode => "dispatch_reply_encode",
+            Self::ReplyEncode => "dispatch_reply_encode_failed",
             Self::Panic => "dispatch_panic",
             Self::Failed => "dispatch_failed",
         }
@@ -125,24 +125,24 @@ pub fn dispatch_error_from_reject(reject: Reject) -> DispatchError {
     }
 }
 
-pub(crate) fn dispatch_error_from_ask(error: AskErr) -> DispatchError {
+pub(crate) fn dispatch_error_from_ask(error: AskError) -> DispatchError {
     match error {
-        AskErr::Busy | AskErr::Overloaded | AskErr::Closed | AskErr::PeerDead => {
+        AskError::Busy | AskError::Overloaded | AskError::Closed | AskError::PeerDead => {
             DispatchError::Unavailable
         }
-        AskErr::NoRoute => DispatchError::NoExecutor,
+        AskError::NoRoute => DispatchError::NoExecutor,
         // 请求帧在发出前已按帧上限判定，Ask 返回的 TooLarge 只可能来自 handler 执行后的应答。
-        AskErr::TooLarge => DispatchError::ReplyUndeliverable,
-        AskErr::Timeout => DispatchError::Timeout,
-        AskErr::Interrupted => DispatchError::Interrupted,
+        AskError::TooLarge => DispatchError::ReplyUndeliverable,
+        AskError::Timeout => DispatchError::Timeout,
+        AskError::Interrupted => DispatchError::Interrupted,
         // 对端在 handler 之前拒绝，调用未执行，可以安全重试。
-        AskErr::Handler(bytes) if bytes.as_ref() == SCHEMA_MISMATCH_PAYLOAD => {
+        AskError::Handler(bytes) if bytes.as_ref() == SCHEMA_MISMATCH_PAYLOAD => {
             DispatchError::Unavailable
         }
-        AskErr::Handler(bytes) if bytes.as_ref() == DISPATCH_TIMEOUT_PAYLOAD => {
+        AskError::Handler(bytes) if bytes.as_ref() == DISPATCH_TIMEOUT_PAYLOAD => {
             DispatchError::Timeout
         }
-        AskErr::Handler(bytes) => handler_failure(&bytes),
+        AskError::Handler(bytes) => handler_failure(&bytes),
     }
 }
 
@@ -157,7 +157,7 @@ fn handler_failure(bytes: &[u8]) -> DispatchError {
     DispatchError::Failed
 }
 
-/// 与远端 `AskErr::Handler` 经 `dispatch_error_from_ask` 得到的错误相同。
+/// 与远端 `AskError::Handler` 经 `dispatch_error_from_ask` 得到的错误相同。
 pub(super) fn local_handler_error(error: AskHandlerError) -> DispatchError {
     match error {
         AskHandlerError::Handler(bytes) => handler_failure(&bytes),
@@ -178,8 +178,8 @@ mod tests {
             (Unavailable, 503, "dispatch_unavailable", NotExecuted),
             (NoExecutor, 503, "dispatch_no_executor", NotExecuted),
             (TooLarge, 413, "dispatch_too_large", Settled),
-            (Encode, 500, "dispatch_encode", Settled),
-            (Decode, 500, "dispatch_decode", Settled),
+            (Encode, 500, "dispatch_encode_failed", Settled),
+            (Decode, 500, "dispatch_decode_failed", Settled),
             (NotRegistered, 500, "dispatch_not_registered", Settled),
             (Timeout, 504, "dispatch_timeout", Indeterminate),
             (Interrupted, 502, "dispatch_interrupted", Indeterminate),
@@ -195,7 +195,12 @@ mod tests {
                 "dispatch_reply_undecodable",
                 Indeterminate,
             ),
-            (ReplyEncode, 500, "dispatch_reply_encode", Indeterminate),
+            (
+                ReplyEncode,
+                500,
+                "dispatch_reply_encode_failed",
+                Indeterminate,
+            ),
             (Panic, 500, "dispatch_panic", Indeterminate),
             (Failed, 500, "dispatch_failed", Indeterminate),
         ];
@@ -230,7 +235,7 @@ mod tests {
     fn a_missing_executor_is_not_executed_unlike_a_missing_delivery_route() {
         for error in [
             dispatch_error_from_reject(Reject::NoRoute),
-            dispatch_error_from_ask(AskErr::NoRoute),
+            dispatch_error_from_ask(AskError::NoRoute),
         ] {
             assert_eq!(error, DispatchError::NoExecutor);
             assert_eq!(error.class(), FailureClass::NotExecuted);

@@ -197,7 +197,7 @@ fn offline_state_holds_the_command_process_marker() {
             .expect("the state is not installed")
     };
     let offline = missing(state);
-    assert_eq!(offline.code(), Some("state_missing"));
+    assert_eq!(offline.code(), Some("state_not_registered"));
     let cause = offline
         .internal_cause()
         .expect("the cause is kept for the command line");

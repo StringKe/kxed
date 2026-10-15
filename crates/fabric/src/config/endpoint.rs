@@ -1,6 +1,6 @@
 //! 监听地址的缺省推导：cluster bind 按是否组网取缺省，gossip 与 cluster 同 IP、端口加 1，部署只需写一个 bind。
 
-use super::{is_unspecified, parse_addr, socket_addr, ConfigError};
+use super::{is_unspecified, parse_addr, socket_addr, FabricConfigError};
 use std::net::SocketAddr;
 
 /// cluster 与 gossip 各有一组 bind/advertise 键，报错按端点写出键名与对应环境变量，运维照着设就能生效。
@@ -31,7 +31,7 @@ pub(super) fn resolve_advertise(
     explicit: Option<&str>,
     bind: SocketAddr,
     pod_ip: Option<&str>,
-) -> Result<SocketAddr, ConfigError> {
+) -> Result<SocketAddr, FabricConfigError> {
     if let Some(explicit) = explicit {
         return parse_addr(explicit);
     }
@@ -42,16 +42,19 @@ pub(super) fn resolve_advertise(
         return socket_addr(ip, bind.port());
     }
     let (key, remedy) = (endpoint.key(), endpoint.remedy());
-    Err(ConfigError::Invalid(format!(
+    Err(FabricConfigError::Invalid(format!(
         "fabric.{key}.bind is a wildcard address; {remedy}"
     )))
 }
 
 /// 对端拿 advertise 回拨，未指定地址与组播地址都拨不通。
-pub(super) fn check_advertise(endpoint: Endpoint, address: SocketAddr) -> Result<(), ConfigError> {
+pub(super) fn check_advertise(
+    endpoint: Endpoint,
+    address: SocketAddr,
+) -> Result<(), FabricConfigError> {
     if is_unspecified(address.ip()) || address.ip().is_multicast() {
         let (key, remedy) = (endpoint.key(), endpoint.remedy());
-        return Err(ConfigError::Invalid(format!(
+        return Err(FabricConfigError::Invalid(format!(
             "fabric.{key}.advertise must not be an unspecified or multicast address; {remedy}"
         )));
     }
@@ -66,7 +69,7 @@ const STANDALONE_CLUSTER_BIND: &str = "127.0.0.1:0";
 pub(super) fn cluster_bind(
     explicit: Option<&str>,
     seeds: &[String],
-) -> Result<SocketAddr, ConfigError> {
+) -> Result<SocketAddr, FabricConfigError> {
     match explicit.map(str::trim).filter(|value| !value.is_empty()) {
         Some(explicit) => parse_addr(explicit),
         None if seeds.is_empty() => parse_addr(STANDALONE_CLUSTER_BIND),
@@ -78,14 +81,14 @@ pub(super) fn cluster_bind(
 pub(super) fn gossip_bind(
     cluster_bind: SocketAddr,
     explicit: Option<&str>,
-) -> Result<SocketAddr, ConfigError> {
+) -> Result<SocketAddr, FabricConfigError> {
     if let Some(explicit) = explicit.map(str::trim).filter(|value| !value.is_empty()) {
         return parse_addr(explicit);
     }
     let port = match cluster_bind.port() {
         0 => 0,
         port => port.checked_add(1).ok_or_else(|| {
-            ConfigError::Invalid(
+            FabricConfigError::Invalid(
                 "fabric.gossip.bind is required when fabric.cluster.bind uses port 65535".into(),
             )
         })?,

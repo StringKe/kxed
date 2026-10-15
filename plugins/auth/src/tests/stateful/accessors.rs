@@ -40,7 +40,7 @@ async fn ctx_accessors_without_the_plugin_are_a_missing_state() {
         ctx.auth_sessions().map(drop).unwrap_err(),
     ] {
         assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
-        assert_eq!(error.code(), Some("state_missing"));
+        assert_eq!(error.code(), Some("state_not_registered"));
     }
     running.shutdown().await.unwrap();
 }

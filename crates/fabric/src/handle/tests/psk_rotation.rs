@@ -7,7 +7,7 @@ const OLD: &str = "rotation-cluster-old-0123456789abcdef";
 const NEW: &str = "rotation-cluster-new-0123456789abcdef";
 const CLUSTER: &str = "psk-rotation-contract";
 
-fn config(node: u128, generation: u64, primary: &str, accept: Option<&str>) -> FabricConfig {
+fn config(node: u128, generation: u64, primary: &str, accept: Option<&str>) -> FabricSettings {
     let mut config = controlled_config(node, CLUSTER);
     config.generation = generation;
     config.psk = Some(FabricPsk {
@@ -18,7 +18,7 @@ fn config(node: u128, generation: u64, primary: &str, accept: Option<&str>) -> F
     config
 }
 
-async fn boot(config: FabricConfig, others: &[FabricHandle]) -> FabricHandle {
+async fn boot(config: FabricSettings, others: &[FabricHandle]) -> FabricHandle {
     let mut config = config;
     config.seeds = others
         .iter()

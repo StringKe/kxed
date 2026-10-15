@@ -1,9 +1,9 @@
 use super::*;
-use kxed_fabric::{EchoHandler, FabricConfig};
+use kxed_fabric::{EchoHandler, FabricSettings};
 use std::sync::Arc;
 
-fn config(seeds: Vec<String>) -> FabricConfig {
-    let mut config = FabricConfig::with_ephemeral_ports().expect("ephemeral config");
+fn config(seeds: Vec<String>) -> FabricSettings {
+    let mut config = FabricSettings::with_ephemeral_ports().expect("ephemeral config");
     config.capabilities = NodeCapabilities::ALL;
     config.seeds = seeds;
     config.placement_quorum = 2;
@@ -44,7 +44,7 @@ async fn an_affine_retry_recomputes_the_owner_once_the_dead_target_leaves_the_vi
     wait_until(
         || {
             let hosts = local.resident_hosts();
-            hosts.len() == 3 && !hosts.degraded() && local.session_count() == 2
+            hosts.len() == 3 && !hosts.is_degraded() && local.session_count() == 2
         },
         "three resident hosts agreeing on one placement view",
     )

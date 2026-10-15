@@ -1,6 +1,6 @@
 use super::Inner;
-use crate::session::Session;
-use crate::types::{AckErr, AskErr, NodeId, Reject, MAX_NODES};
+use crate::session::PeerSession;
+use crate::types::{AckError, AskError, NodeId, Reject, MAX_NODES};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
@@ -46,7 +46,7 @@ impl NodeTargets {
 
 pub(super) struct SessionTarget {
     pub(super) peer: NodeId,
-    pub(super) session: Result<Arc<Session>, Reject>,
+    pub(super) session: Result<Arc<PeerSession>, Reject>,
 }
 
 pub(super) struct SessionTargets {
@@ -122,11 +122,11 @@ impl RejectSummary {
 pub(super) struct AckSummary {
     count: usize,
     succeeded: bool,
-    failure: Option<AckErr>,
+    failure: Option<AckError>,
 }
 
 impl AckSummary {
-    pub(super) fn record(&mut self, result: Result<(), AckErr>) {
+    pub(super) fn record(&mut self, result: Result<(), AckError>) {
         self.count += 1;
         match result {
             Ok(()) => self.succeeded = true,
@@ -154,9 +154,11 @@ impl AckSummary {
         self.failure.is_some()
     }
 
-    pub(super) fn finish(self) -> Result<(), AckErr> {
-        self.failure
-            .map_or_else(|| self.succeeded.then_some(()).ok_or(AckErr::NoRoute), Err)
+    pub(super) fn finish(self) -> Result<(), AckError> {
+        self.failure.map_or_else(
+            || self.succeeded.then_some(()).ok_or(AckError::NoRoute),
+            Err,
+        )
     }
 }
 
@@ -173,16 +175,16 @@ fn reject_priority(error: Reject) -> u8 {
 }
 
 /// 多目标聚合里只要有一份帧可能已执行，整体就不能报成可安全重发的背压或未送达。
-fn ack_priority(error: &AckErr) -> u8 {
+fn ack_priority(error: &AckError) -> u8 {
     match error {
-        AckErr::Timeout => 0,
-        AckErr::Interrupted => 1,
-        AckErr::Busy => 2,
-        AckErr::Overloaded => 3,
-        AckErr::TooLarge => 4,
-        AckErr::Closed => 5,
-        AckErr::PeerDead => 6,
-        AckErr::NoRoute => 7,
+        AckError::Timeout => 0,
+        AckError::Interrupted => 1,
+        AckError::Busy => 2,
+        AckError::Overloaded => 3,
+        AckError::TooLarge => 4,
+        AckError::Closed => 5,
+        AckError::PeerDead => 6,
+        AckError::NoRoute => 7,
     }
 }
 
@@ -207,8 +209,8 @@ pub(super) fn emergency_stop_inner(inner: &Inner) {
     }
     inner.metrics.sessions.store(0, Ordering::Relaxed);
 
-    inner.asks.fail_all(AskErr::Interrupted);
-    inner.acks.fail_all(AckErr::Interrupted);
+    inner.asks.fail_all(AskError::Interrupted);
+    inner.acks.fail_all(AckError::Interrupted);
     drop(std::mem::take(&mut *inner.tasks.lock()));
     if let Some(membership) = inner.membership.lock().take() {
         membership.abort();
@@ -223,19 +225,19 @@ impl Drop for Inner {
 
 #[cfg(test)]
 mod tests {
-    use super::{AckErr, AckSummary};
+    use super::{AckError, AckSummary};
 
     #[test]
     fn may_have_executed_outcome_wins_over_retryable_failures() {
         let retryable = [
-            AckErr::Busy,
-            AckErr::Overloaded,
-            AckErr::TooLarge,
-            AckErr::Closed,
-            AckErr::PeerDead,
-            AckErr::NoRoute,
+            AckError::Busy,
+            AckError::Overloaded,
+            AckError::TooLarge,
+            AckError::Closed,
+            AckError::PeerDead,
+            AckError::NoRoute,
         ];
-        for uncertain in [AckErr::Timeout, AckErr::Interrupted] {
+        for uncertain in [AckError::Timeout, AckError::Interrupted] {
             for other in retryable.clone() {
                 let orders = [
                     [other.clone(), uncertain.clone()],

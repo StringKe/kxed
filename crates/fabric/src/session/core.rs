@@ -1,7 +1,7 @@
 use super::SecureStream;
 use super::{
-    reader, writer, AskLanes, CloseReason, CreditLease, CreditReturn, PeerHello, QueuedAck,
-    QueuedReply, RemoteAskRegistry, Session, SessionFailureHook,
+    reader, writer, AskLanes, CloseReason, CreditLease, CreditReturn, PeerHello, PeerSession,
+    QueuedAck, QueuedReply, RemoteAskRegistry, SessionFailureHook,
 };
 use crate::ask_table::{AckTable, AskTable};
 use crate::budget::{Budgeted, ByteBudget};
@@ -9,8 +9,8 @@ use crate::codec::{WireFrame, MAX_REPLY_FRAME};
 use crate::inbound::InboundTracker;
 use crate::metrics::Metrics;
 use crate::types::{
-    AckErr, AskErr, MailboxHandler, ACK_BATCH_IDS, APP_INBOUND, CTRL_Q, INITIAL_CREDIT, REPLY_Q,
-    SESSION_APP_BYTES,
+    AckError, AskError, MailboxHandler, ACK_BATCH_IDS, APP_INBOUND, CTRL_Q, INITIAL_CREDIT,
+    REPLY_Q, SESSION_APP_BYTES,
 };
 use crate::TaskAdmissionGates;
 use flume::{bounded, TrySendError};
@@ -20,7 +20,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicU8, Ordering};
 use std::sync::{Arc, OnceLock};
 use tokio::sync::{Notify, Semaphore};
 
-impl Session {
+impl PeerSession {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn start(
         peer: PeerHello,
@@ -209,9 +209,9 @@ impl Session {
             self.cancel_tx.lock().take();
             if let Some(route) = self.settle_route() {
                 self.asks
-                    .fail_session(self.peer, route, AskErr::Interrupted);
+                    .fail_session(self.peer, route, AskError::Interrupted);
                 self.acks
-                    .fail_session(self.peer, route, AckErr::Interrupted);
+                    .fail_session(self.peer, route, AckError::Interrupted);
             }
             self.credit_return.wake().notify_waiters();
             self.control_notify.notify_waiters();

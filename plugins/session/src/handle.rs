@@ -108,7 +108,7 @@ impl Session {
     #[track_caller]
     pub fn from_extensions(extensions: &axum::http::Extensions) -> Result<Self, AppErr> {
         extensions.get::<tower_sessions::Session>().cloned().map(Self).ok_or_else(|| {
-            AppErr::internal("Session needs SessionPlugin; register it with App::new().plugin(SessionPlugin::new())").with_code("state_missing")
+            AppErr::internal("Session needs SessionPlugin; register it with App::new().plugin(SessionPlugin::new())").with_code("state_not_registered")
         })
     }
 }

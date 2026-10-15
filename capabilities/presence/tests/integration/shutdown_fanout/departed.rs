@@ -2,7 +2,7 @@ use super::peer::{Fault, Peer};
 use super::{owns, wait_for};
 use bytes::Bytes;
 use kxed_core::testing::{geometric_midpoint, UNTESTED_DEADLINE};
-use kxed_fabric::{FabricConfig, NodeId, Uid};
+use kxed_fabric::{FabricSettings, NodeId, Uid};
 use kxed_presence::ClientFrame;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
@@ -15,8 +15,8 @@ fn released_before_the_budget(elapsed: Duration) -> bool {
     elapsed < geometric_midpoint(DEPARTURE, UNTESTED_DEADLINE)
 }
 
-fn paired_config(node: u128) -> FabricConfig {
-    let mut config = FabricConfig::with_ephemeral_ports().unwrap();
+fn paired_config(node: u128) -> FabricSettings {
+    let mut config = FabricSettings::with_ephemeral_ports().unwrap();
     config.node_id = NodeId(node);
     config.placement_quorum = 2;
     config

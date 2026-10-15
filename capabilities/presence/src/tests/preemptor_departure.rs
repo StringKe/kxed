@@ -4,13 +4,13 @@
 /// 删除 route 之后到重新发布之间只隔一个 reconcile 周期（250ms），余量覆盖调度抖动。
 const RECLAIM_BOUND: Duration = Duration::from_secs(2);
 
-fn fast_detector(mut config: FabricConfig) -> FabricConfig {
+fn fast_detector(mut config: FabricSettings) -> FabricSettings {
     config.detector.gossip_interval = Duration::from_millis(100);
     config
 }
 
-fn peer_config(a_fabric: &FabricHandle, node: NodeId, generation: u64) -> FabricConfig {
-    let mut config = fast_detector(FabricConfig::with_ephemeral_ports().unwrap());
+fn peer_config(a_fabric: &FabricHandle, node: NodeId, generation: u64) -> FabricSettings {
+    let mut config = fast_detector(FabricSettings::with_ephemeral_ports().unwrap());
     config.node_id = node;
     config.generation = generation;
     config.seeds = vec![a_fabric.gossip_advertise().unwrap().to_string()];
@@ -95,9 +95,11 @@ async fn assert_reclaimed(
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_preempted_connection_is_reachable_again_after_the_preemptor_crashes() {
-    let (a_fabric, a_presence, _) =
-        boot_network_presence(fast_detector(FabricConfig::with_ephemeral_ports().unwrap())).await;
-    let fresh = FabricConfig::with_ephemeral_ports().unwrap();
+    let (a_fabric, a_presence, _) = boot_network_presence(fast_detector(
+        FabricSettings::with_ephemeral_ports().unwrap(),
+    ))
+    .await;
+    let fresh = FabricSettings::with_ephemeral_ports().unwrap();
     let (b_node, b_generation) = (fresh.node_id, fresh.generation);
     let (b_fabric, b_presence, _) =
         boot_network_presence(peer_config(&a_fabric, b_node, b_generation)).await;
@@ -123,9 +125,11 @@ async fn a_preempted_connection_is_reachable_again_after_the_preemptor_crashes()
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_preempted_connection_is_reachable_again_after_the_preemptor_restarts() {
-    let (a_fabric, a_presence, _) =
-        boot_network_presence(fast_detector(FabricConfig::with_ephemeral_ports().unwrap())).await;
-    let fresh = FabricConfig::with_ephemeral_ports().unwrap();
+    let (a_fabric, a_presence, _) = boot_network_presence(fast_detector(
+        FabricSettings::with_ephemeral_ports().unwrap(),
+    ))
+    .await;
+    let fresh = FabricSettings::with_ephemeral_ports().unwrap();
     let (b_node, old_generation) = (fresh.node_id, fresh.generation);
     let (old_fabric, old_presence, _) =
         boot_network_presence(peer_config(&a_fabric, b_node, old_generation)).await;

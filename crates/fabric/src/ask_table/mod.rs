@@ -4,7 +4,7 @@ mod quota;
 mod shards;
 
 use crate::metrics::Metrics;
-use crate::types::{AskErr, NodeId, ReplyParts, ASK_SLOTS, PEER_ASK_SLOTS};
+use crate::types::{AskError, NodeId, ReplyParts, ASK_SLOTS, PEER_ASK_SLOTS};
 use deadline::{deadline_after, HasDeadline};
 use quota::{PeerQuota, QuotaLease};
 use shards::ShardedSlots;
@@ -41,7 +41,7 @@ pub enum Settle {
 }
 
 struct Slot {
-    tx: oneshot::Sender<Result<ReplyParts, AskErr>>,
+    tx: oneshot::Sender<Result<ReplyParts, AskError>>,
     deadline: Instant,
     owner: AskOwner,
     /// 本机 handler 开始执行时才创建；调用方超时或放弃时取消它，与远端 CancelAsk 对称。
@@ -84,10 +84,10 @@ impl AskTable {
         corr: u128,
         owner: AskOwner,
         deadline: Duration,
-    ) -> Result<oneshot::Receiver<Result<ReplyParts, AskErr>>, AskErr> {
+    ) -> Result<oneshot::Receiver<Result<ReplyParts, AskError>>, AskError> {
         if !self.slots.try_reserve(&self.metrics.ask_inflight) {
             self.metrics.ask_table_full.fetch_add(1, Ordering::Relaxed);
-            return Err(AskErr::Overloaded);
+            return Err(AskError::Overloaded);
         }
         let quota = match owner {
             AskOwner::Local => None,
@@ -97,7 +97,7 @@ impl AskTable {
                     self.metrics
                         .ask_peer_quota_full
                         .fetch_add(1, Ordering::Relaxed);
-                    return Err(AskErr::Overloaded);
+                    return Err(AskError::Overloaded);
                 };
                 Some(lease)
             }
@@ -144,7 +144,7 @@ impl AskTable {
     }
 
     /// 由发起方自己结算（入队失败、本机 handler 完成、shutdown），不校验来源。
-    pub fn complete(&self, corr: u128, result: Result<ReplyParts, AskErr>) {
+    pub fn complete(&self, corr: u128, result: Result<ReplyParts, AskError>) {
         let slot = self.take(corr);
         self.settle(slot, result);
     }
@@ -155,7 +155,7 @@ impl AskTable {
         peer: NodeId,
         route: u64,
         corr: u128,
-        result: Result<ReplyParts, AskErr>,
+        result: Result<ReplyParts, AskError>,
     ) -> Settle {
         let (slot, outcome) = {
             let mut guard = self.slots.shard(corr);
@@ -174,7 +174,7 @@ impl AskTable {
         outcome
     }
 
-    fn settle(&self, slot: Option<Slot>, result: Result<ReplyParts, AskErr>) {
+    fn settle(&self, slot: Option<Slot>, result: Result<ReplyParts, AskError>) {
         if let Some(slot) = slot {
             if result.is_ok() {
                 self.metrics.ask_ok.fetch_add(1, Ordering::Relaxed);
@@ -199,13 +199,13 @@ impl AskTable {
         for slot in expired {
             self.metrics.ask_timeout.fetch_add(1, Ordering::Relaxed);
             slot.abandon();
-            let _ = slot.tx.send(Err(AskErr::Timeout));
+            let _ = slot.tx.send(Err(AskError::Timeout));
         }
     }
 
     /// 只结算该 session 自己登记的请求：同 peer 的另一条 session 被拒绝或退休
     /// 时，健康 session 上的在途 ask 不受影响。
-    pub fn fail_session(&self, peer: NodeId, route: u64, err: AskErr) {
+    pub fn fail_session(&self, peer: NodeId, route: u64, err: AskError) {
         let failed = self.take_all(
             self.slots
                 .extract_if(|_, slot| slot.owner.belongs_to_session(peer, route)),
@@ -216,7 +216,7 @@ impl AskTable {
     }
 
     /// 结算还没开始执行的本机 ask：handler 从未运行，调用方可以按 never-delivered 处理。
-    pub fn fail_unstarted_local(&self, err: AskErr) {
+    pub fn fail_unstarted_local(&self, err: AskError) {
         let failed =
             self.take_all(self.slots.extract_if(|_, slot| {
                 slot.owner == AskOwner::Local && slot.local_handler.is_none()
@@ -226,7 +226,7 @@ impl AskTable {
         }
     }
 
-    pub fn fail_all(&self, err: AskErr) {
+    pub fn fail_all(&self, err: AskError) {
         let failed = self.take_all(self.slots.drain());
         for slot in failed {
             let _ = slot.tx.send(Err(err.clone()));

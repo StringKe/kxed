@@ -23,7 +23,7 @@ async fn resident_hosts_includes_local_when_hosting_and_capable() {
         hosts.as_slice(),
         &[(handle.local_id(), handle.local_generation())]
     );
-    assert!(!hosts.degraded());
+    assert!(!hosts.is_degraded());
 }
 
 #[tokio::test]
@@ -31,7 +31,7 @@ async fn resident_hosts_excludes_local_when_not_hosting() {
     let handle = placement_capable_handle().await;
     let hosts = handle.resident_hosts();
     assert!(hosts.is_empty());
-    assert!(hosts.degraded());
+    assert!(hosts.is_degraded());
 }
 
 #[tokio::test]
@@ -71,7 +71,7 @@ async fn resident_hosts_filters_peers_by_full_eligibility_and_sorts_by_node_id()
     expected.sort_unstable_by_key(|(node, _)| *node);
     assert_eq!(hosts.as_slice(), expected.as_slice());
     assert!(hosts.as_slice().is_sorted_by_key(|(node, _)| *node));
-    assert!(!hosts.degraded());
+    assert!(!hosts.is_degraded());
 }
 
 #[tokio::test]
@@ -95,7 +95,7 @@ async fn explicit_identity_is_reported_only_when_both_halves_are_configured() {
     let handle = placement_capable_handle().await;
     assert!(!handle.has_explicit_identity());
 
-    let mut config = FabricConfig::from_vars(|key| match key {
+    let mut config = FabricSettings::from_vars(|key| match key {
         "NODE_ID" => Some("00000000000000000000000000000042".to_string()),
         "GENERATION" => Some("7".to_string()),
         _ => None,

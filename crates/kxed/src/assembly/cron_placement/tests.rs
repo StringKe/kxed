@@ -1,9 +1,9 @@
 use super::*;
-use kxed_fabric::{EchoHandler, FabricConfig, NodeCapabilities};
+use kxed_fabric::{EchoHandler, FabricSettings, NodeCapabilities};
 use std::sync::Arc;
 
-fn config(seeds: Vec<String>) -> FabricConfig {
-    let mut config = FabricConfig::with_ephemeral_ports().expect("ephemeral config");
+fn config(seeds: Vec<String>) -> FabricSettings {
+    let mut config = FabricSettings::with_ephemeral_ports().expect("ephemeral config");
     config.capabilities = NodeCapabilities::ALL;
     config.seeds = seeds;
     config.placement_quorum = 2;
@@ -170,7 +170,7 @@ async fn a_round_shares_one_deadline_across_fanout_waves() {
             return Ok(Bytes::from_static(b"reply"));
         }
         tokio::time::sleep(remaining).await;
-        Err(AskErr::Timeout)
+        Err(AskError::Timeout)
     })
     .await;
 
@@ -189,7 +189,7 @@ struct Stalled(Arc<std::sync::Mutex<Vec<std::time::Instant>>>);
 impl kxed_fabric::MailboxHandler for Stalled {
     fn on_tell(&self, _envelope: kxed_fabric::Envelope) {}
 
-    fn on_ask(&self, _envelope: kxed_fabric::Envelope) -> crate::__private::DispatchFut {
+    fn on_ask(&self, _envelope: kxed_fabric::Envelope) -> crate::__private::DispatchFuture {
         self.0.lock().unwrap().push(std::time::Instant::now());
         Box::pin(std::future::pending())
     }

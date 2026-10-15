@@ -332,7 +332,7 @@ mod tests {
         assert!(ctx.state::<u64>().is_none());
         assert_eq!(
             ctx.require_state::<u64>().unwrap_err().code(),
-            Some("state_missing")
+            Some("state_not_registered")
         );
         assert!(ctx.app().identity().is_none());
     }

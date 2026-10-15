@@ -175,7 +175,7 @@ plugin 配置错误按能否脱离实例判定分三处：
 
 | 键 | 不一致的后果 |
 |---|---|
-| `fabric.cluster_id` | 进程互不入网 |
+| `fabric.cluster.id` | 进程互不入网 |
 | `app.key`、`app.previous_keys`、`app.url` | 一台进程签发的 token、签名 URL、加密值与 cookie 在另一台验不过、解不开 |
 | `tasks.storage.namespace` | 进程各自看不到对方提交的 Task |
 | `tasks.cron.misfire_grace` | `CronMisfire::Skip` 的计划由哪个进程推进，就按哪个进程的宽限期决定落后的 occurrence 是否触发 |
@@ -397,7 +397,7 @@ ConfigLoader::with_default
 | `tasks.queues.<name>.concurrency` | `KXED__TASKS__QUEUES__<NAME>__CONCURRENCY` | 写了这个队列时必填，范围 1..=`tasks.concurrency`；同队列的 Normal Task 在本进程同时执行的上限，只用来改并发，不写时取 `tasks.queues.default_concurrency`。配置了却没有任何 `#[task(queue = "..")]` 声明的队列名（`default` 除外）启动失败，用来拦拼写错误。最多 16 个。环境变量名一律大写，例如 `KXED__TASKS__QUEUES__REPORTS__CONCURRENCY`，加载时整个键转成小写再匹配，所以含大写字母或 `.`（`.` 会被当成层级分隔）的队列名只能写在配置文件里；含 `-` 的变量名 shell 无法 `export`，只能经 Compose 或 Kubernetes 的 env 设置。只用小写字母、数字与 `_` 命名的队列在各种来源里都能配置。越界时的报错文本为 `tasks: queues concurrency must be in 1..=concurrency`，不回显取值 |
 | `tasks.queues.<name>.consume` | `KXED__TASKS__QUEUES__<NAME>__CONSUME` | `true`；`false` 时本进程不从存储领取该队列，本机提交与入站远端执行仍受该队列的并发约束 |
 | `fabric.allow_process_local` | `KXED__FABRIC__ALLOW_PROCESS_LOCAL` | `[]`；列表或逗号文本，合法名字为 `session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth`、`object_store`，未知名字启动失败并列出合法名。列出的进程内实现在集群里照常启动，运行期加入集群也不写 warn、不置 degraded gauge；没列出的在启动时已在集群中（配置了 `fabric.seeds`）的进程里启动失败，运行期才被加入集群时写一次 warn 并把对应 gauge 置 1（`search`、`auth` 与 `object_store` 只写 warn，没有 gauge），不摘 readiness。各项判据见 [SPEC 第 3.2 节](SPEC.md#32-官方插件和请求-pipeline) |
-| `fabric.cluster_id` | `KXED__FABRIC__CLUSTER_ID` | `kxed` |
+| `fabric.cluster.id` | `KXED__FABRIC__CLUSTER__ID` | `kxed`；集群名，只有取值相同的进程互相入网 |
 | `fabric.cluster.bind` | `KXED__FABRIC__CLUSTER__BIND` | 空：没有 `fabric.seeds` 时取 `127.0.0.1:0`（内核分配端口），有 seeds 时取 `127.0.0.1:7900` |
 | `fabric.cluster.advertise` | `KXED__FABRIC__CLUSTER__ADVERTISE` | 从 bind 或 pod IP 推导 |
 | `fabric.gossip.bind` | `KXED__FABRIC__GOSSIP__BIND` | `null`，取 cluster bind 的同一 IP、端口加 1（有 seeds 的默认组合是 `127.0.0.1:7900` 与 `127.0.0.1:7901`）；cluster 端口为 0 时推出 0；为 65535 时必须显式给出，否则报 `fabric.gossip.bind is required when fabric.cluster.bind uses port 65535` |
@@ -411,9 +411,9 @@ ConfigLoader::with_default
 | `fabric.detector.phi_threshold` | `KXED__FABRIC__DETECTOR__PHI_THRESHOLD` | `8.0`，范围大于 0 且不超过 `64.0` |
 | `fabric.detector.gossip_interval` | `KXED__FABRIC__DETECTOR__GOSSIP_INTERVAL` | `500ms`，范围 `50ms`..=`5s` |
 | `fabric.detector.dead_node_grace` | `KXED__FABRIC__DETECTOR__DEAD_NODE_GRACE` | `1h`，范围 `1m`..=`24h` |
-| `fabric.session.retire_deadline` | `KXED__FABRIC__SESSION__RETIRE_DEADLINE` | `3s`，范围 `100ms`..=`60s`；只约束运行期被替换 session 的 drain，不影响关停时长 |
-| `fabric.psk` | `KXED__FABRIC__PSK` | 空；配置时至少 32 字节（按 UTF-8 字节计，常量 `kxed_fabric::MIN_PSK_BYTES`），过短报 `fabric.psk must be at least 32 bytes`，不回显取值。`fabric.cluster.bind`、`fabric.gossip.bind` 或解析后的 `fabric.cluster.advertise`、`fabric.gossip.advertise` 任一不是回环地址时必须配置（`0.0.0.0` 这类通配 bind 不算回环），否则预检与启动（`FabricConfig::from_env`、`from_repository` 与 `validate_for_boot`）都报 `fabric.psk is required when Fabric binds or advertises a non-loopback address`。四个端点都在回环（`127.0.0.0/8`、`::1`、v4-mapped 回环）时可以不配，与任何配置的 PSK 都不互通：`fabric.seeds` 为空且 `fabric.cluster.bind`、`fabric.gossip.bind` 都没写时用进程内随机 key，同机进程无法入网；配了 seeds 或显式 bind 时用回环默认 key 走同一条加密路径，它由公开常量派生，同机任一能访问回环的进程都能用它入网，多用户主机与多容器 Pod 必须配置，见 [安全说明](../SECURITY.md#fabricpsk-的安全属性)。PSK 用于 Fabric TCP 的 Noise 握手与 record 层加密、gossip datagram 的 AEAD 封装，节点间路径可以经过 DNAT/SNAT，见 [安全说明](../SECURITY.md) |
-| `fabric.psk_accept` | `KXED__FABRIC__PSK_ACCEPT` | 空；只用于接收的第二把钥，PSK 三阶段滚动轮换用，见 [密钥轮换](FABRIC-TRANSPORT.md#密钥轮换)。要求 `fabric.psk` 已配置（否则报 `fabric.psk_accept requires fabric.psk`），至少 32 字节（报 `fabric.psk_accept must be at least 32 bytes`，为空时报 `fabric.psk_accept cannot be empty`），且与 `fabric.psk` 不同（报 `fabric.psk_accept must differ from fabric.psk`）；错误不回显密钥，boot 时复核同样的规则。`FabricConfig::from_vars` 也接受 `PSK_ACCEPT` 与 `FABRIC_PSK_ACCEPT` |
+| `fabric.session.retire_timeout` | `KXED__FABRIC__SESSION__RETIRE_TIMEOUT` | `3s`，范围 `100ms`..=`60s`；只约束运行期被替换 session 的 drain，不影响关停时长 |
+| `fabric.psk` | `KXED__FABRIC__PSK` | 空；配置时至少 32 字节（按 UTF-8 字节计，常量 `kxed_fabric::MIN_PSK_BYTES`），过短报 `fabric.psk must be at least 32 bytes`，不回显取值。`fabric.cluster.bind`、`fabric.gossip.bind` 或解析后的 `fabric.cluster.advertise`、`fabric.gossip.advertise` 任一不是回环地址时必须配置（`0.0.0.0` 这类通配 bind 不算回环），否则预检与启动（`FabricSettings::from_env`、`from_repository` 与 `validate_for_boot`）都报 `fabric.psk is required when Fabric binds or advertises a non-loopback address`。四个端点都在回环（`127.0.0.0/8`、`::1`、v4-mapped 回环）时可以不配，与任何配置的 PSK 都不互通：`fabric.seeds` 为空且 `fabric.cluster.bind`、`fabric.gossip.bind` 都没写时用进程内随机 key，同机进程无法入网；配了 seeds 或显式 bind 时用回环默认 key 走同一条加密路径，它由公开常量派生，同机任一能访问回环的进程都能用它入网，多用户主机与多容器 Pod 必须配置，见 [安全说明](../SECURITY.md#fabricpsk-的安全属性)。PSK 用于 Fabric TCP 的 Noise 握手与 record 层加密、gossip datagram 的 AEAD 封装，节点间路径可以经过 DNAT/SNAT，见 [安全说明](../SECURITY.md) |
+| `fabric.psk_accept` | `KXED__FABRIC__PSK_ACCEPT` | 空；只用于接收的第二把钥，PSK 三阶段滚动轮换用，见 [密钥轮换](FABRIC-TRANSPORT.md#密钥轮换)。要求 `fabric.psk` 已配置（否则报 `fabric.psk_accept requires fabric.psk`），至少 32 字节（报 `fabric.psk_accept must be at least 32 bytes`，为空时报 `fabric.psk_accept cannot be empty`），且与 `fabric.psk` 不同（报 `fabric.psk_accept must differ from fabric.psk`）；错误不回显密钥，boot 时复核同样的规则 |
 | `residents.hosting.enabled` | `KXED__RESIDENTS__HOSTING__ENABLED` | `true` |
 | `residents.capacity.instances` | `KXED__RESIDENTS__CAPACITY__INSTANCES` | `16384`，范围 1..=262144 |
 | `residents.capacity.mailbox` | `KXED__RESIDENTS__CAPACITY__MAILBOX` | `64`，范围 1..=4096 |

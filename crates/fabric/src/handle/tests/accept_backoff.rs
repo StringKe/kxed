@@ -63,7 +63,7 @@ fn exhausted_accept() {
         .build()
         .unwrap();
     runtime.block_on(async {
-        let config = FabricConfig::with_ephemeral_ports().expect("ephemeral config");
+        let config = FabricSettings::with_ephemeral_ports().expect("ephemeral config");
         let handle = FabricHandle::boot(config, Arc::new(EchoHandler))
             .await
             .expect("boot");

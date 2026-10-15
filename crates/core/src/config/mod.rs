@@ -21,7 +21,7 @@ pub use error::{config_schema_error, ConfigError};
 pub use loader::ConfigLoader;
 pub use repository::{ConfigRepository, ConfigSection};
 pub use secret::{ExposeSecret, Secret, SecretString};
-pub use sources::{ConfigSources, EnvironmentSource};
+pub use sources::{ConfigSources, EnvironmentOrigin};
 
 #[cfg(test)]
 mod check_tests;

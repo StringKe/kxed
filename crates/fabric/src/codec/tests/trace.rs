@@ -95,7 +95,10 @@ fn the_trace_flag_is_rejected_on_control_frames() {
         let mut rest = BytesMut::from(&frame[4..]);
         rest[0] |= FLAG_HAS_TRACE;
         rest.extend_from_slice(&trace());
-        assert_eq!(decode_rest(rest.freeze()).unwrap_err(), CodecErr::BadFlags);
+        assert_eq!(
+            decode_rest(rest.freeze()).unwrap_err(),
+            CodecError::BadFlags
+        );
     }
 }
 
@@ -111,5 +114,8 @@ fn a_truncated_trace_is_rejected() {
     let mut rest = BytesMut::from(&untraced[4..]);
     rest[0] |= FLAG_HAS_TRACE;
     rest.extend_from_slice(&trace()[..TRACE_LEN - 1]);
-    assert_eq!(decode_rest(rest.freeze()).unwrap_err(), CodecErr::Truncated);
+    assert_eq!(
+        decode_rest(rest.freeze()).unwrap_err(),
+        CodecError::Truncated
+    );
 }

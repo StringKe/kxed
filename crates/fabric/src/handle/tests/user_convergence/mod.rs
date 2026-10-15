@@ -106,7 +106,7 @@ async fn empty_presence_without_a_local_or_live_peer_path_is_no_route() {
                 Duration::from_millis(20),
             )
             .await,
-        Err(AckErr::NoRoute)
+        Err(AckError::NoRoute)
     );
     assert_eq!(local_attempts.load(Ordering::Relaxed), 2);
     assert!(source
@@ -163,7 +163,7 @@ async fn convergence_fallback_aggregates_busy_before_peer_dead() {
                 Duration::from_millis(20),
             )
             .await,
-        Err(AckErr::Busy)
+        Err(AckError::Busy)
     );
 
     update_test_members(&source, std::slice::from_ref(&missing));
@@ -184,7 +184,7 @@ async fn convergence_fallback_aggregates_busy_before_peer_dead() {
                 Duration::from_millis(20),
             )
             .await,
-        Err(AckErr::PeerDead)
+        Err(AckError::PeerDead)
     );
     assert_eq!(source.metrics().ack_inflight.load(Ordering::Relaxed), 0);
 

@@ -14,7 +14,7 @@ enum ActorScope {
 }
 
 /// 当前异步调用链的操作者。请求内取 primary guard 的身份，没有登录用户或不在任何作用域时为 `system`。
-/// `tokio::spawn` 出去的任务不继承作用域，需要先用 `with_current_actor` 包装。
+/// `tokio::spawn` 出去的任务不继承作用域，需要先用 `within_current_actor` 包装。
 pub fn current_actor() -> Actor {
     ACTOR
         .try_with(|scope| match scope {
@@ -26,7 +26,7 @@ pub fn current_actor() -> Actor {
         .unwrap_or_else(|_| Actor::system())
 }
 
-/// 当前请求的 request id；不在请求作用域或在 `as_actor` 改写的作用域里时为 `None`。Task 提交据此把发起请求记进记录。
+/// 当前请求的 request id；不在请求作用域或在 `within_actor` 改写的作用域里时为 `None`。Task 提交据此把发起请求记进记录。
 pub fn current_request_id() -> Option<String> {
     ACTOR
         .try_with(|scope| match scope {
@@ -38,7 +38,7 @@ pub fn current_request_id() -> Option<String> {
 }
 
 /// 直接返回作用域 future，不再包一层 async 状态机：外层会把 `future` 在参数与等待点各存一份。
-pub fn as_actor<F: Future>(actor: Actor, future: F) -> impl Future<Output = F::Output> {
+pub fn within_actor<F: Future>(actor: Actor, future: F) -> impl Future<Output = F::Output> {
     ACTOR.scope(ActorScope::Fixed(actor), future)
 }
 
@@ -52,7 +52,7 @@ pub fn poll_within_request<R>(context: &RequestContext, poll: impl FnOnce() -> R
 }
 
 /// 把当前作用域带进将要 spawn 的 future。
-pub fn with_current_actor<F: Future>(future: F) -> impl Future<Output = F::Output> {
+pub fn within_current_actor<F: Future>(future: F) -> impl Future<Output = F::Output> {
     let scope = ACTOR
         .try_with(Clone::clone)
         .unwrap_or_else(|_| ActorScope::Fixed(Actor::system()));
@@ -82,10 +82,10 @@ mod tests {
 
             let bare = tokio::spawn(async { current_actor() }).await.unwrap();
             assert_eq!(bare, Actor::system());
-            let carried = tokio::spawn(with_current_actor(async { current_actor() }));
+            let carried = tokio::spawn(within_current_actor(async { current_actor() }));
             assert_eq!(carried.await.unwrap(), actor);
 
-            let nested = as_actor(Actor::janitor(), async { current_actor() }).await;
+            let nested = within_actor(Actor::janitor(), async { current_actor() }).await;
             assert_eq!(nested, Actor::janitor());
             assert_eq!(current_actor(), actor);
         })

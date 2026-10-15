@@ -238,7 +238,7 @@ async fn clustered(
 ) -> (kxed_fabric::FabricHandle, kxed::app::Running) {
     let addr: SocketAddr = "127.0.0.1:0".parse().unwrap();
     let peer_fabric = kxed_fabric::FabricHandle::boot(
-        kxed_fabric::FabricConfig {
+        kxed_fabric::FabricSettings {
             node_id: kxed_fabric::NodeId(node),
             generation: 1,
             cluster_id: "kxed".to_string(),
@@ -249,7 +249,7 @@ async fn clustered(
             gossip_advertise: addr,
             seeds: vec![],
             placement_quorum: 1,
-            retire_deadline: Duration::from_secs(3),
+            retire_timeout: Duration::from_secs(3),
             psk: None,
             explicit_identity: true,
             detector: Default::default(),

@@ -162,7 +162,7 @@ async fn archive(&self, request: Request<ArchiveRequest>) -> Result<Response<Arc
 | 408、结局已定的 504 | `DEADLINE_EXCEEDED` | |
 | 501 | `UNIMPLEMENTED` | |
 | 其余 4xx | `FAILED_PRECONDITION` | |
-| 记录了 `Settled` 分类的其余 5xx（例如 `dispatch_encode`） | `INTERNAL` | 重发得到同样结果，按 `kxed-error` 修代码或数据 |
+| 记录了 `Settled` 分类的其余 5xx（例如 `dispatch_encode_failed`） | `INTERNAL` | 重发得到同样结果，按 `kxed-error` 修代码或数据 |
 
 `AppErr::internal` 与 io 错误的 message 固定为 `internal error`，原文只写进服务端日志。
 

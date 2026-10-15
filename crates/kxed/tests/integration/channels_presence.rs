@@ -77,7 +77,7 @@ async fn start() -> Running {
             );
             router.route(
                 "/local",
-                get(|ctx: AppCtx| async move { ctx.local_topic_member_count(ROOM).to_string() }),
+                get(|ctx: AppCtx| async move { ctx.topic_member_count_local(ROOM).to_string() }),
             );
         })
         .start()

@@ -1,14 +1,14 @@
 use super::*;
-use crate::wire_shape::{WireShape, MAX_WIRE_SHAPES};
+use crate::wire_shape::{FabricWireShape, MAX_WIRE_SHAPES};
 
 const HOST_ID: u64 = (1 << 56) | 7;
 
-fn shape(id: u64, shape: u64) -> WireShape {
-    WireShape { id, shape }
+fn shape(id: u64, shape: u64) -> FabricWireShape {
+    FabricWireShape { id, shape }
 }
 
-async fn shaped(shapes: Vec<WireShape>) -> FabricHandle {
-    let config = FabricConfig::with_ephemeral_ports().expect("shape config");
+async fn shaped(shapes: Vec<FabricWireShape>) -> FabricHandle {
+    let config = FabricSettings::with_ephemeral_ports().expect("shape config");
     let shapes = WireShapes::new(shapes).expect("valid shape table");
     boot_inner_with_shapes(
         config,
@@ -21,7 +21,7 @@ async fn shaped(shapes: Vec<WireShape>) -> FabricHandle {
     .expect("shaped fabric")
 }
 
-async fn ask(from: &FabricHandle, to: &FabricHandle, kind: u16) -> Result<Bytes, AskErr> {
+async fn ask(from: &FabricHandle, to: &FabricHandle, kind: u16) -> Result<Bytes, AskError> {
     from.ask(
         Dest::Node(to.local_id()),
         kind,
@@ -86,8 +86,8 @@ async fn shapes_declared_on_one_end_only_are_not_a_mismatch() {
 
 #[tokio::test]
 async fn boot_refuses_an_oversized_or_duplicated_shape_table() {
-    let boot = |shapes: Vec<WireShape>| async move {
-        let config = FabricConfig::with_ephemeral_ports().expect("shape config");
+    let boot = |shapes: Vec<FabricWireShape>| async move {
+        let config = FabricSettings::with_ephemeral_ports().expect("shape config");
         FabricHandle::boot_gated_with_wire_shapes(config, Arc::new(EchoHandler), || true, shapes)
             .await
     };

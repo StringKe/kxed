@@ -1,5 +1,5 @@
 use super::super::limits::MAX_UDP_IDLE_TIMEOUT_LIMIT;
-use super::{config_error, ConfigError, ConfigSection, ServerSection};
+use super::{config_error, ConfigError, ConfigSection, ServerConfig};
 use std::net::SocketAddr;
 use std::time::Duration;
 
@@ -8,7 +8,7 @@ pub(super) fn bounded_count(key: &str, value: usize, max: usize) -> Result<usize
         Ok(value)
     } else {
         Err(config_error(
-            ServerSection::NAMESPACE,
+            ServerConfig::NAMESPACE,
             format!("{key} must be in 1..={max}"),
         ))
     }
@@ -24,7 +24,7 @@ pub(super) fn bounded_duration(
         Ok(value)
     } else {
         Err(config_error(
-            ServerSection::NAMESPACE,
+            ServerConfig::NAMESPACE,
             format!("{key} must be between {min:?} and {max:?}"),
         ))
     }
@@ -42,7 +42,7 @@ pub(super) fn exempt_sources(values: &[String]) -> Result<Vec<ipnet::IpNet>, Con
                 .or_else(|_| value.parse::<std::net::IpAddr>().map(ipnet::IpNet::from))
                 .map_err(|_| {
                     config_error(
-                        ServerSection::NAMESPACE,
+                        ServerConfig::NAMESPACE,
                         format!(
                             "connections.exempt_sources[{index}] must be an IP address or CIDR network"
                         ),
@@ -87,7 +87,7 @@ pub(super) fn slow_poll_threshold(value: Duration) -> Result<Duration, ConfigErr
 pub(crate) fn validate_udp_idle_timeout(timeout: Duration) -> Result<Duration, ConfigError> {
     if timeout.is_zero() || timeout > MAX_UDP_IDLE_TIMEOUT_LIMIT {
         Err(config_error(
-            ServerSection::NAMESPACE,
+            ServerConfig::NAMESPACE,
             format!("udp.idle_timeout must be positive and at most {MAX_UDP_IDLE_TIMEOUT_LIMIT:?}"),
         ))
     } else {

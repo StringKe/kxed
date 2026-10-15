@@ -22,7 +22,7 @@ fn actual_port_preserves_advertised_ip() {
 async fn seedless_default_processes_share_a_host_on_ephemeral_loopback_ports() {
     let mut handles = Vec::new();
     for _ in 0..2 {
-        let config = FabricConfig::from_vars(|_| None).unwrap();
+        let config = FabricSettings::from_vars(|_| None).unwrap();
         let handle = FabricHandle::boot(config, CountingHandler::new())
             .await
             .unwrap();
@@ -301,14 +301,14 @@ async fn deadline_shutdown_forces_and_joins_inbound_session_tasks() {
         .expect("remote ask caller remained detached")
         .expect("remote ask caller panicked");
     // handler 已经开始执行，shutdown 只能把它终局成 Interrupted，不能伪装成发送前拒绝。
-    assert_eq!(result, Err(AskErr::Interrupted));
+    assert_eq!(result, Err(AskError::Interrupted));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn deadline_shutdown_joins_network_tasks_and_releases_sockets() {
     let (handler, started, dropped) = DeadlinePendingHandler::new();
     let handle = FabricHandle::boot(
-        FabricConfig::with_ephemeral_ports().expect("network config"),
+        FabricSettings::with_ephemeral_ports().expect("network config"),
         handler,
     )
     .await
@@ -332,7 +332,7 @@ async fn deadline_shutdown_joins_network_tasks_and_releases_sockets() {
     assert!(handle.inner.sessions.lock().is_empty());
     assert_eq!(
         ask.await.expect("local ask caller panicked"),
-        Err(AskErr::Interrupted)
+        Err(AskError::Interrupted)
     );
 
     let rebound_tcp = TcpListener::bind(tcp).await.expect("released TCP listener");

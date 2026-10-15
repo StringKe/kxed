@@ -10,9 +10,9 @@ pub use traced::Traced;
 pub use user_push::UserPushError;
 
 use super::{boot_inner, FabricHandle};
-use crate::config::{ConfigError, FabricConfig};
+use crate::config::{FabricConfigError, FabricSettings};
 use crate::types::{
-    allows_tell_tag, AckErr, AskErr, Dest, Envelope, EnvelopeParts, MailboxHandler,
+    allows_tell_tag, AckError, AskError, Dest, Envelope, EnvelopeParts, MailboxHandler,
     NodeCapabilities, NodeId, Reject, ReplyParts, TRACE_LEN,
 };
 use crate::{TaskAdmissionGates, TaskLoadSnapshot};
@@ -25,24 +25,24 @@ use tokio::sync::watch;
 
 impl FabricHandle {
     pub async fn local_only(handler: Arc<dyn MailboxHandler>) -> Self {
-        let config = FabricConfig::with_ephemeral_ports().expect("default config");
+        let config = FabricSettings::with_ephemeral_ports().expect("default config");
         boot_inner(config, handler, false, Arc::new(|| true))
             .await
             .expect("local-only Fabric")
     }
 
     pub async fn boot(
-        config: FabricConfig,
+        config: FabricSettings,
         handler: Arc<dyn MailboxHandler>,
-    ) -> Result<Self, ConfigError> {
+    ) -> Result<Self, FabricConfigError> {
         boot_inner(config, handler, true, Arc::new(|| true)).await
     }
 
     pub async fn boot_gated<F>(
-        config: FabricConfig,
+        config: FabricSettings,
         handler: Arc<dyn MailboxHandler>,
         accepting: F,
-    ) -> Result<Self, ConfigError>
+    ) -> Result<Self, FabricConfigError>
     where
         F: Fn() -> bool + Send + Sync + 'static,
     {
@@ -139,7 +139,7 @@ impl FabricHandle {
         kind: u16,
         payload: Bytes,
         deadline: Duration,
-    ) -> Result<(), AckErr> {
+    ) -> Result<(), AckError> {
         let envelope = self.new_envelope(dest, kind, 0, payload, None);
         self.tell_env_acked(envelope, deadline).await
     }
@@ -148,19 +148,19 @@ impl FabricHandle {
         &self,
         mut envelope: Envelope,
         deadline: Duration,
-    ) -> Result<(), AckErr> {
+    ) -> Result<(), AckError> {
         if self.envelope_too_large(&envelope) {
             self.inner.metrics.record_reject(Reject::TooLarge);
-            return Err(AckErr::TooLarge);
+            return Err(AckError::TooLarge);
         }
         // 零 deadline 没有对应的 Reject 原因；它和 Busy 一样是发送前立刻拒绝、从未入队。
         if deadline.is_zero() {
             self.inner.metrics.record_tell_busy(&envelope.dest);
-            return Err(AckErr::Timeout);
+            return Err(AckError::Timeout);
         }
         if self.inner.closed.load(Ordering::Acquire) {
             self.inner.metrics.record_reject(Reject::Closed);
-            return Err(AckErr::Closed);
+            return Err(AckError::Closed);
         }
         envelope.want_ack = true;
         match &envelope.dest {
@@ -180,16 +180,16 @@ impl FabricHandle {
         }
     }
 
-    /// 与 `tell` 同一条背压规则：peer 在途上限打满时立刻 `AskErr::Busy`，
-    /// ask table 满时 `AskErr::Overloaded`，都不排队。结局能否重发用
-    /// `AskErr::is_never_delivered` / `is_backpressure` / `may_have_executed` 判定。
+    /// 与 `tell` 同一条背压规则：peer 在途上限打满时立刻 `AskError::Busy`，
+    /// ask table 满时 `AskError::Overloaded`，都不排队。结局能否重发用
+    /// `AskError::is_never_delivered` / `is_backpressure` / `may_have_executed` 判定。
     pub fn ask(
         &self,
         dest: Dest,
         kind: u16,
         payload: Bytes,
         deadline: Duration,
-    ) -> impl Future<Output = Result<Bytes, AskErr>> {
+    ) -> impl Future<Output = Result<Bytes, AskError>> {
         let handle = self.clone();
         async move { handle.ask_inner(dest, kind, payload, deadline, None).await }
     }
@@ -202,7 +202,7 @@ impl FabricHandle {
         metadata: Bytes,
         payload: Bytes,
         deadline: Duration,
-    ) -> impl Future<Output = Result<ReplyParts, AskErr>> {
+    ) -> impl Future<Output = Result<ReplyParts, AskError>> {
         let handle = self.clone();
         async move {
             handle

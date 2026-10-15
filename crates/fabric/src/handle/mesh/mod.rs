@@ -3,7 +3,7 @@ use super::{
     MembershipProjection,
 };
 use crate::membership::{key, LivePeer, Membership};
-use crate::session::{PeerHello, Session};
+use crate::session::{PeerHello, PeerSession};
 use crate::types::{NodeId, MAX_NODES};
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;
@@ -148,7 +148,7 @@ pub(super) fn session_admissible(inner: &Inner, hello: PeerHello) -> bool {
 
 fn session_refused(
     inner: &Inner,
-    sessions: &HashMap<NodeId, Arc<Session>>,
+    sessions: &HashMap<NodeId, Arc<PeerSession>>,
     peer: NodeId,
     generation: u64,
 ) -> bool {
@@ -159,7 +159,7 @@ fn session_refused(
     inner.closed.load(Ordering::Acquire) || stale_or_duplicate || over_capacity
 }
 
-pub(super) fn install_session(inner: &Arc<Inner>, session: Arc<Session>) -> bool {
+pub(super) fn install_session(inner: &Arc<Inner>, session: Arc<PeerSession>) -> bool {
     let route_token = inner.next_session_route.fetch_add(1, Ordering::Relaxed);
     session.set_route_token(route_token);
     session.set_departure_hook(session_departure_hook(inner));

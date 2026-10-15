@@ -3,15 +3,15 @@ use super::*;
 #[test]
 fn ask_errors_map_to_transport_specific_http_statuses() {
     for (error, expected) in [
-        (AskErr::Busy, StatusCode::SERVICE_UNAVAILABLE),
-        (AskErr::Overloaded, StatusCode::SERVICE_UNAVAILABLE),
-        (AskErr::Closed, StatusCode::SERVICE_UNAVAILABLE),
-        (AskErr::PeerDead, StatusCode::SERVICE_UNAVAILABLE),
-        (AskErr::NoRoute, StatusCode::SERVICE_UNAVAILABLE),
-        (AskErr::TooLarge, StatusCode::BAD_GATEWAY),
-        (AskErr::Timeout, StatusCode::GATEWAY_TIMEOUT),
+        (AskError::Busy, StatusCode::SERVICE_UNAVAILABLE),
+        (AskError::Overloaded, StatusCode::SERVICE_UNAVAILABLE),
+        (AskError::Closed, StatusCode::SERVICE_UNAVAILABLE),
+        (AskError::PeerDead, StatusCode::SERVICE_UNAVAILABLE),
+        (AskError::NoRoute, StatusCode::SERVICE_UNAVAILABLE),
+        (AskError::TooLarge, StatusCode::BAD_GATEWAY),
+        (AskError::Timeout, StatusCode::GATEWAY_TIMEOUT),
         (
-            AskErr::Handler(Bytes::from_static(b"dispatch schema mismatch")),
+            AskError::Handler(Bytes::from_static(b"dispatch schema mismatch")),
             StatusCode::SERVICE_UNAVAILABLE,
         ),
     ] {
@@ -20,7 +20,8 @@ fn ask_errors_map_to_transport_specific_http_statuses() {
             expected
         );
     }
-    let handler = dispatch_error_from_ask(AskErr::Handler(Bytes::from_static(b"handler failure")));
+    let handler =
+        dispatch_error_from_ask(AskError::Handler(Bytes::from_static(b"handler failure")));
     assert_eq!(handler, DispatchError::Failed);
     assert_eq!(
         AppErr::from(handler).status(),
@@ -223,7 +224,7 @@ struct BarrierPendingHandler {
 impl MailboxHandler for BarrierPendingHandler {
     fn on_tell(&self, _envelope: Envelope) {}
 
-    fn on_ask(&self, _envelope: Envelope) -> crate::__private::DispatchFut {
+    fn on_ask(&self, _envelope: Envelope) -> crate::__private::DispatchFuture {
         let started = self.started.clone();
         let dropped = self.dropped.clone();
         Box::pin(async move {

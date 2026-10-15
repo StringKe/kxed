@@ -170,6 +170,6 @@ fn a_context_without_the_plugin_reports_the_missing_state() {
     let error = AppCtx::new(AppState::default()).http().unwrap_err();
     assert_eq!(
         (error.status().as_u16(), error.code()),
-        (500, Some("state_missing"))
+        (500, Some("state_not_registered"))
     );
 }

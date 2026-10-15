@@ -41,7 +41,7 @@ fn background(extra: &str) -> String {
          KXED__TASKS__EXECUTION__ENABLED=true\n\
          KXED__TASKS__CONCURRENCY=256\n\
          KXED__TASKS__SCHEDULING__ENABLED=true\n\
-         KXED__FABRIC__CLUSTER_ID=kxed-production\n\
+         KXED__FABRIC__CLUSTER__ID=kxed-production\n\
          KXED__FABRIC__CLUSTER__BIND=0.0.0.0:7900\n\
          KXED__FABRIC__GOSSIP__BIND=0.0.0.0:7901\n\
          KXED__FABRIC__CLUSTER__ADVERTISE=10.0.1.10:7900\n\
@@ -121,7 +121,7 @@ fn rejects_a_literal_psk_in_the_environment_file() {
 fn a_proxied_preset_must_rate_limit_by_the_forwarded_client_address() {
     let source = "KXED_ENV=production\n\
          KXED_CONFIG_DIR=/etc/kxed/config\n\
-         KXED__FABRIC__CLUSTER_ID=kxed-production\n\
+         KXED__FABRIC__CLUSTER__ID=kxed-production\n\
          KXED__FABRIC__SEEDS=\n\
          KXED__SERVER__HTTP__BIND=127.0.0.1:8080\n\
          KXED__SERVER__MANAGEMENT__BIND=127.0.0.1:9090\n\
@@ -155,7 +155,7 @@ fn a_replicated_public_preset_acknowledges_only_the_process_local_cache() {
              KXED__SERVER__PUBLIC__ENABLED=true\n\
              KXED__TASKS__EXECUTION__ENABLED=false\n\
              KXED__TASKS__SCHEDULING__ENABLED=false\n\
-             KXED__FABRIC__CLUSTER_ID=kxed-production\n\
+             KXED__FABRIC__CLUSTER__ID=kxed-production\n\
              KXED__FABRIC__CLUSTER__BIND=0.0.0.0:7900\n\
              KXED__FABRIC__GOSSIP__BIND=0.0.0.0:7901\n\
              KXED__FABRIC__CLUSTER__ADVERTISE=10.0.1.10:7900\n\

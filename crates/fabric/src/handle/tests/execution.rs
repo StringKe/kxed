@@ -69,7 +69,7 @@ async fn assert_parallel(sender: &FabricHandle, destination: Dest) {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn local_asks_run_computation_on_independent_runtime_tasks() {
     let fabric = FabricHandle::boot(
-        FabricConfig::with_ephemeral_ports().unwrap(),
+        FabricSettings::with_ephemeral_ports().unwrap(),
         independent_tasks(),
     )
     .await

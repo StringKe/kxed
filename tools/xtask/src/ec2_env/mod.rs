@@ -145,7 +145,7 @@ fn validate(env: &Environment, preset: &Preset) -> Result<()> {
         bail!("contains a key outside the unified Config Repository");
     }
     expect(env, "KXED_ENV", "production")?;
-    expect(env, "KXED__FABRIC__CLUSTER_ID", "kxed-production")?;
+    expect(env, "KXED__FABRIC__CLUSTER__ID", "kxed-production")?;
     expect(env, "KXED__SERVER__HTTP__BIND", "127.0.0.1:8080")?;
     validate_network(env, preset.network)?;
     validate_workload(env, preset.workload)?;

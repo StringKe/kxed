@@ -52,7 +52,7 @@ kxed 的业务表与框架内部表使用同一组审计列，记录每行由谁
 | `event` | Event handler |
 | `resident` | Resident 回调 |
 
-`current_actor()` 返回当前异步调用链的操作者。`within_request(context, future)` 让 future 内读取该请求 primary guard 的身份；认证 middleware 晚于作用域建立写入身份，读取时仍能看到。`as_actor(actor, future)` 在 future 内改用指定操作者。`tokio::spawn` 出去的任务不继承作用域，需要先用 `with_current_actor(future)` 包装。
+`current_actor()` 返回当前异步调用链的操作者。`within_request(context, future)` 让 future 内读取该请求 primary guard 的身份；认证 middleware 晚于作用域建立写入身份，读取时仍能看到。`within_actor(actor, future)` 在 future 内改用指定操作者。`tokio::spawn` 出去的任务不继承作用域，需要先用 `within_current_actor(future)` 包装。
 
 框架入口建立的作用域：
 
@@ -70,7 +70,7 @@ kxed 的业务表与框架内部表使用同一组审计列，记录每行由谁
 | 认证记录与内存 Task 的过期清理 | `janitor` |
 | 业务 TCP、UDP handler | `system`，连接没有身份 |
 
-需要记录真实发起人的 Event 或 Resident 写入，把发起人放进事件或调用内容，由 handler 用 `as_actor` 声明。幂等 key 相同的重复提交复用首个 Task，操作者也是首个提交者。
+需要记录真实发起人的 Event 或 Resident 写入，把发起人放进事件或调用内容，由 handler 用 `within_actor` 声明。幂等 key 相同的重复提交复用首个 Task，操作者也是首个提交者。
 
 ## 写入
 

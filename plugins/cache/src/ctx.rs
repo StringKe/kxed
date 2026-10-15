@@ -2,7 +2,7 @@ use crate::Cache;
 use kxed_core::{AppCtx, AppErr};
 use std::sync::Arc;
 
-/// 从任何带 `AppCtx` 的上下文取 [`Cache`]；没有安装 `CachePlugin` 时返回 500、code `state_missing`。
+/// 从任何带 `AppCtx` 的上下文取 [`Cache`]；没有安装 `CachePlugin` 时返回 500、code `state_not_registered`。
 pub trait AppCtxCache {
     fn cache(&self) -> Result<Arc<Cache>, AppErr>;
 }

@@ -5,7 +5,7 @@ use crate::{
     AuthSessions, AuthStore, PasswordVerifier,
 };
 use kxed_core::access::GuardAccess;
-use kxed_core::audit::{as_actor, Actor, AuditConfig};
+use kxed_core::audit::{within_actor, Actor, AuditConfig};
 use kxed_core::plugin::{
     HttpStage, Plugin, PluginBuild, PluginCapability, PluginDeclaration, PluginError, PluginResult,
     PluginRun, PluginStop, ProcessLocalProbe,
@@ -308,7 +308,7 @@ impl Plugin for AuthPlugin {
         let stop = ctx.stop_token();
         ctx.spawn(
             "auth-session-cleanup",
-            as_actor(Actor::janitor(), async move {
+            within_actor(Actor::janitor(), async move {
                 loop {
                     tokio::select! {
                         biased;

@@ -3,7 +3,7 @@
 
 use super::support;
 use kxed_fabric::{
-    AskHandlerError, EnvelopeParts, FabricConfig, FabricHandle, InboundMode, MailboxHandler,
+    AskHandlerError, EnvelopeParts, FabricHandle, FabricSettings, InboundMode, MailboxHandler,
     NodeCapabilities, NodeId, ReplyParts,
 };
 use serde_json::{json, Value};
@@ -162,7 +162,7 @@ impl MailboxHandler for WsOwner {
 pub(crate) async fn ws_peer_fabric(node: u128, owner: Arc<WsOwner>) -> FabricHandle {
     let (cluster_addr, gossip_addr) =
         (support::ephemeral_loopback(), support::ephemeral_loopback());
-    let config = FabricConfig {
+    let config = FabricSettings {
         node_id: NodeId(node),
         generation: 1,
         cluster_id: "kxed".to_string(),
@@ -173,7 +173,7 @@ pub(crate) async fn ws_peer_fabric(node: u128, owner: Arc<WsOwner>) -> FabricHan
         gossip_advertise: gossip_addr,
         seeds: vec![],
         placement_quorum: 1,
-        retire_deadline: std::time::Duration::from_secs(3),
+        retire_timeout: std::time::Duration::from_secs(3),
         psk: None,
         explicit_identity: true,
         detector: Default::default(),

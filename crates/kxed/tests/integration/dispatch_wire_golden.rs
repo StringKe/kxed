@@ -6,7 +6,7 @@ use bytes::Bytes;
 use kxed::__private::{
     dispatch_reply_bytes, dispatch_request_bytes, DispatchReply, DispatchRequest,
 };
-use kxed_core::audit::{as_actor, Actor};
+use kxed_core::audit::{within_actor, Actor};
 use kxed_core::{AppErr, Reject, StatusCode};
 use serde::Serialize;
 
@@ -112,7 +112,7 @@ fn reply_hex<E: Serialize>(reply: &DispatchReply<u32, E>) -> String {
 async fn samples() -> Vec<(&'static str, String)> {
     let actor = Actor::new("user", "7").unwrap();
     let payload = Bytes::from_static(&[0x29]);
-    let request = as_actor(actor, async move {
+    let request = within_actor(actor, async move {
         dispatch_request_bytes(0x0102_0304_0506_0708, IDENTITY, 3, payload)
     })
     .await

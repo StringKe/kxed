@@ -3,7 +3,7 @@ use crate::codec::{encode_wire, Frame};
 use crate::handle::{
     capabilities_allow_kind, AckSummary, FabricHandle, NodeTargets, RejectSummary,
 };
-use crate::types::{AckErr, Dest, Envelope, EnvelopeParts, NodeId, Reject, Uid};
+use crate::types::{AckError, Dest, Envelope, EnvelopeParts, NodeId, Reject, Uid};
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
@@ -137,14 +137,14 @@ impl FabricHandle {
         uid: Uid,
         envelope: Envelope,
         deadline: Duration,
-    ) -> Result<(), AckErr> {
+    ) -> Result<(), AckError> {
         let Some(routes) = self.user_routes(&uid, envelope.kind, true) else {
             self.inner
                 .metrics
                 .user_convergence_acked_full
                 .fetch_add(1, Ordering::Relaxed);
             self.inner.metrics.record_tell_busy(&Dest::User(uid));
-            return Err(AckErr::Overloaded);
+            return Err(AckError::Overloaded);
         };
         let mut enqueue_results = RejectSummary::default();
         let mut final_results = AckSummary::default();
@@ -230,7 +230,7 @@ impl FabricHandle {
             return Ok(());
         }
         let result = final_results.finish();
-        if routes.convergence && !routes.peers().is_empty() && result == Err(AckErr::NoRoute) {
+        if routes.convergence && !routes.peers().is_empty() && result == Err(AckError::NoRoute) {
             self.inner.presence.no_route_confirmations().record(&uid);
         }
         result

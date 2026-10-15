@@ -82,7 +82,9 @@ fn only_letters_that_may_be_stranded_are_read_back() {
             message: String::new(),
         }),
     };
-    assert!(candidate(&letter(Some("event_durable_handler_missing"))));
+    assert!(candidate(&letter(Some(
+        "event_durable_handler_not_registered"
+    ))));
     assert!(candidate(&letter(Some("event_durable_event_mismatch"))));
     assert!(candidate(&letter(None)));
     assert!(!candidate(&letter(Some("event_durable_failed"))));

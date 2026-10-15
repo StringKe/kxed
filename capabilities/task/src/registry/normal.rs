@@ -3,7 +3,7 @@ use crate::codec::{decode_payload, encode_payload, PayloadError};
 use crate::runtime::Execution;
 use crate::{NormalTask, TaskCtx, TaskFuture, TaskMode, TaskOrigin, TaskSpec};
 use bytes::Bytes;
-use kxed_core::audit::as_actor;
+use kxed_core::audit::within_actor;
 use kxed_core::FailureClass;
 use std::marker::PhantomData;
 
@@ -56,7 +56,7 @@ impl<T: NormalTask> ErasedRunner for NormalRunner<T> {
                 return Execution::InputUnreadable;
             };
             let actor = context.actor().clone();
-            match as_actor(actor, async move { task.run(&context).await }).await {
+            match within_actor(actor, async move { task.run(&context).await }).await {
                 Ok(output) => encode_result(&output, result_limit, Execution::Success),
                 Err(error) => encode_result(&error, result_limit, Execution::Business),
             }

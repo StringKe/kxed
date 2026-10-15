@@ -4,7 +4,7 @@ use super::dispatch_wire::{
     encode_argument_into, encode_reply_into, varint_len, DispatchReply, DISPATCH_KEY_BYTES,
 };
 use bytes::Bytes;
-use kxed_core::audit::{as_actor, current_actor, Actor};
+use kxed_core::audit::{current_actor, within_actor, Actor};
 use kxed_fabric::AskHandlerError;
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -41,7 +41,7 @@ where
     let prepared = local_request_payload(identity, version, args).map_err(E::from);
     async move {
         let (payload, actor) = prepared?;
-        let execution = pin!(Some(as_actor(actor, async move {
+        let execution = pin!(Some(within_actor(actor, async move {
             let decoded = decode_recycled::<A>(payload)
                 .ok_or_else(|| AskHandlerError::from(Bytes::from_static(b"decode")))?;
             let reply = match call(decoded).await {
@@ -124,7 +124,7 @@ fn recycle(buffer: Vec<u8>) {
 #[cfg(test)]
 mod tests {
     use super::envelope_len;
-    use kxed_core::audit::{as_actor, Actor};
+    use kxed_core::audit::{within_actor, Actor};
 
     /// 本机路径不构造信封，帧上限判定全靠这个长度与真实信封逐字节一致。
     #[tokio::test]
@@ -143,7 +143,7 @@ mod tests {
                 for version in [0, 1, 127, 128, u32::MAX] {
                     for len in lengths {
                         let payload = bytes::Bytes::from(vec![0; len]);
-                        let frame = as_actor(actor.clone(), async {
+                        let frame = within_actor(actor.clone(), async {
                             super::super::dispatch_request_bytes(7, identity, version, payload)
                                 .expect("envelope under the frame limit")
                         })

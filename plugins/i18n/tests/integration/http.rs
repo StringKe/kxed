@@ -227,6 +227,6 @@ async fn a_handler_without_the_plugin_answers_a_coded_500() {
     let (status, body) = fetch(&http, "/greeting", &[]).await;
     assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
     let body: serde_json::Value = serde_json::from_str(&body).unwrap();
-    assert_eq!(body["error"], "state_missing");
+    assert_eq!(body["error"], "state_not_registered");
     running.shutdown().await.unwrap();
 }

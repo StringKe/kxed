@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::reference::remote::{map_ack_err, outcome_of, RemoteCallOutcome};
-use kxed_fabric::{AckErr, AskErr, InboundMode, Reject, KIND_RESIDENT_CALL};
+use kxed_fabric::{AckError, AskError, InboundMode, Reject, KIND_RESIDENT_CALL};
 
 /// 对端在准入阶段按 peer credit 已满拒绝前 `busy` 次 call，调用方收到的是真实 wire 上的 `Reject::Busy`。
 struct BusyThenOk {
@@ -66,23 +66,23 @@ async fn busy_owner(busy: usize, backoff: Duration) -> BusyPair {
 
 #[test]
 fn backpressure_maps_to_busy_and_never_to_a_redirect() {
-    for error in [AskErr::Busy, AskErr::Overloaded] {
+    for error in [AskError::Busy, AskError::Overloaded] {
         assert!(error.is_backpressure());
         assert!(matches!(
             outcome_of::<Counter>(Err(error)),
             RemoteCallOutcome::Backpressure
         ));
     }
-    for error in [AskErr::PeerDead, AskErr::Closed, AskErr::NoRoute] {
+    for error in [AskError::PeerDead, AskError::Closed, AskError::NoRoute] {
         assert!(matches!(
             outcome_of::<Counter>(Err(error)),
             RemoteCallOutcome::Unreachable
         ));
     }
-    for error in [AckErr::Busy, AckErr::Overloaded] {
+    for error in [AckError::Busy, AckError::Overloaded] {
         assert_eq!(map_ack_err::<Error>(error), ResidentCallError::Busy);
     }
-    for error in [AckErr::PeerDead, AckErr::NoRoute, AckErr::Closed] {
+    for error in [AckError::PeerDead, AckError::NoRoute, AckError::Closed] {
         assert_eq!(map_ack_err::<Error>(error), ResidentCallError::Unavailable);
     }
 }

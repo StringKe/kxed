@@ -68,7 +68,7 @@ impl Janitor {
                 guard.check().await;
             }
         }
-        self.guards.iter().all(|guard| !guard.gate.degraded())
+        self.guards.iter().all(|guard| !guard.gate.is_degraded())
     }
 }
 

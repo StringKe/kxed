@@ -30,7 +30,7 @@ async fn consume(_event: DirectEvent) {}
 
 fn main() {
     let identity = <DirectEvent as events::Event>::NAME;
-    assert!(events::__inventory::iter::<events::EventCodecReg>
+    assert!(events::__inventory::iter::<events::EventCodecRegistration>
         .into_iter()
         .any(|registration| registration.name == identity));
     assert!(events::__inventory::iter::<events::EventOn>

@@ -16,12 +16,12 @@ struct Process {
     recorder: Arc<Recorder>,
 }
 
-fn fast_detector(mut config: FabricConfig) -> FabricConfig {
+fn fast_detector(mut config: FabricSettings) -> FabricSettings {
     config.detector.gossip_interval = Duration::from_millis(100);
     config
 }
 
-async fn process(config: FabricConfig) -> Process {
+async fn process(config: FabricSettings) -> Process {
     let (fabric, presence, mailbox) = boot_network_presence(fast_detector(config)).await;
     let recorder = Arc::new(Recorder::default());
     assert!(presence.set_presence_listener(recorder.clone()).is_ok());
@@ -34,8 +34,8 @@ async fn process(config: FabricConfig) -> Process {
 }
 
 async fn pair() -> (Process, Process) {
-    let a = process(FabricConfig::with_ephemeral_ports().unwrap()).await;
-    let mut b_config = FabricConfig::with_ephemeral_ports().unwrap();
+    let a = process(FabricSettings::with_ephemeral_ports().unwrap()).await;
+    let mut b_config = FabricSettings::with_ephemeral_ports().unwrap();
     b_config.seeds = vec![a.fabric.gossip_advertise().unwrap().to_string()];
     b_config.placement_quorum = 2;
     let b = process(b_config).await;

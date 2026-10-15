@@ -1,5 +1,5 @@
 use crate::entities::{actor, post, stored_post};
-use kxed_plugin_seaorm::audit::{self, as_actor};
+use kxed_plugin_seaorm::audit::{self, within_actor};
 use kxed_plugin_seaorm::sea_orm::sea_query::Expr;
 use kxed_plugin_seaorm::sea_orm::{
     ActiveModelTrait, ActiveValue::Set, ColumnTrait, DatabaseConnection, DbErr, EntityTrait,
@@ -8,7 +8,7 @@ use kxed_plugin_seaorm::sea_orm::{
 
 async fn seed(db: &DatabaseConnection, ids: &[i64]) {
     for &id in ids {
-        as_actor(actor("admin", "42"), post::draft(id, "seed").insert(db))
+        within_actor(actor("admin", "42"), post::draft(id, "seed").insert(db))
             .await
             .unwrap();
     }
@@ -23,7 +23,7 @@ pub async fn soft_delete_hits_only_visible_rows(db: &DatabaseConnection) {
     seed(db, &[1, 2]).await;
     let first = audit::soft_delete::<post::Entity>(db, post::Column::Id.eq(1_i64));
     assert_eq!(
-        as_actor(actor("admin", "43"), first)
+        within_actor(actor("admin", "43"), first)
             .await
             .unwrap()
             .rows_affected,
@@ -31,7 +31,7 @@ pub async fn soft_delete_hits_only_visible_rows(db: &DatabaseConnection) {
     );
     let both = audit::soft_delete::<post::Entity>(db, post::Column::Id.is_in([1_i64, 2]));
     assert_eq!(
-        as_actor(actor("admin", "44"), both)
+        within_actor(actor("admin", "44"), both)
             .await
             .unwrap()
             .rows_affected,
@@ -53,10 +53,10 @@ pub async fn soft_delete_hits_only_visible_rows(db: &DatabaseConnection) {
 pub async fn restore_clears_the_deletion(db: &DatabaseConnection) {
     seed(db, &[1]).await;
     let removed = audit::soft_delete::<post::Entity>(db, post::Column::Id.eq(1_i64));
-    as_actor(actor("admin", "43"), removed).await.unwrap();
+    within_actor(actor("admin", "43"), removed).await.unwrap();
     let restored = audit::restore::<post::Entity>(db, post::Column::Id.eq(1_i64));
     assert_eq!(
-        as_actor(actor("admin", "45"), restored)
+        within_actor(actor("admin", "45"), restored)
             .await
             .unwrap()
             .rows_affected,
@@ -94,7 +94,7 @@ pub async fn batch_writes_stamp_the_current_actor(db: &DatabaseConnection) {
     let mut forged = post::draft(2, "second");
     forged.created_by_id = Set(7);
     let drafts = [post::draft(1, "first"), forged];
-    let inserted = as_actor(actor("admin", "42"), async {
+    let inserted = within_actor(actor("admin", "42"), async {
         audit::insert_many_stamped(drafts)?
             .exec_without_returning(db)
             .await
@@ -111,7 +111,7 @@ pub async fn batch_writes_stamp_the_current_actor(db: &DatabaseConnection) {
         );
     }
 
-    let renamed = as_actor(actor("admin", "43"), async {
+    let renamed = within_actor(actor("admin", "43"), async {
         let update = post::Entity::update_many()
             .col_expr(post::Column::Title, Expr::val("renamed"))
             .filter(post::Column::Id.eq(2_i64));
@@ -158,7 +158,7 @@ pub async fn batch_updates_reject_audit_column_assignments(db: &DatabaseConnecti
         .map(|model| post::Entity::update_many().set(model))
         .chain([post::Entity::update_many().col_expr(post::Column::DeletedByType, Expr::val("x"))]);
     for update in updates {
-        let written = as_actor(actor("admin", "43"), async {
+        let written = within_actor(actor("admin", "43"), async {
             audit::update_many_stamped(update.filter(post::Column::Id.eq(1_i64)))?
                 .exec(db)
                 .await

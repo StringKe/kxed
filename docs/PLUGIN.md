@@ -231,7 +231,7 @@ Plugin 的身份是它的 Rust 类型：`PluginId::of::<P>()`。同一类型在�
 
 `PluginRun` 只在本次 hook 执行期间有效。把它克隆出去在 hook 返回后再调用 `spawn` 或 `http_transform`，返回 `PluginError::InactiveContext`。要在运行期继续登记后台工作，在 `start` 里取 `ctx.tasks()?` 并把 `PluginTasks` 放进 state。
 
-state 的键是类型：`provide::<T>` 每种类型只能成功一次，第二次返回 `PluginError::DuplicateState`。`require_state::<T>()` 缺失时返回 `PluginError::MissingState`；handler 侧的 `AppCtx::require_state::<T>()` 缺失时返回 500 的 `AppErr`（code `state_missing`），可选依赖用 `AppCtx::state::<T>()` 取 `Option`。Plugin 之间共享的是 `Arc<T>`，不是副本。
+state 的键是类型：`provide::<T>` 每种类型只能成功一次，第二次返回 `PluginError::DuplicateState`。`require_state::<T>()` 缺失时返回 `PluginError::MissingState`；handler 侧的 `AppCtx::require_state::<T>()` 缺失时返回 500 的 `AppErr`（code `state_not_registered`），可选依赖用 `AppCtx::state::<T>()` 取 `Option`。Plugin 之间共享的是 `Arc<T>`，不是副本。
 
 ## 4. lifecycle 与 rollback
 
@@ -339,7 +339,7 @@ stage 决定顺序，与注册代码的书写位置无关：
 
 `AppCtx` 是 handler 的上下文，用 `require_state::<T>()` 取必需的 typed state（缺失时是 500 的 `AppErr`）、`state::<T>()` 取可选的 `Option`、`config::<T>()` 取 typed 配置、`environment()` 取本进程的配置环境、`identity()` 取 primary guard 的身份、`require_identity().await` 取必需身份（没有时返回 401，认证存储不可用时返回 503；WebSocket 连接上的身份与权限方法会复查认证记录，见 [AUTH 撤销与活动](AUTH.md#撤销与活动)）、`identity_for(guard)` 取指定 guard 的身份、`request_context()` 取 request id、deadline 与 cancellation。`AppErr::new(status, message)` 决定 HTTP 状态码并把 message 原样写进响应体；`AppErr::internal(detail)` 是 500，响应体固定为 `internal error`，`detail` 只写 error 日志，按调用位置每 10 秒至多一条。
 
-每个 `Identity` 属于一个 guard（`GuardName`，1..=32 bytes 的 `[a-z][a-z0-9_]*`），一套 guard 是一套用户体系。`RequestContext` 以 `IdentitySet` 保存本次请求各 guard 的身份，每个 guard 至多一个、最多 16 个，只能设置一次；primary 由认证 plugin 按路由决定，不按客户端带了哪些凭据推断。认证 plugin 遇到某个 guard 的存储暂时不可用而放行请求时，用 `IdentitySet::mark_unavailable` 记下该 guard，读身份的一方据此回 503 而不是 401（`RequestContext::identity_unavailable_for`）。`system`、`cron`、`scheduler`、`janitor`、`event`、`resident` 保留给框架自身的操作者，不能作 guard 名。handler 需要固定 guard 时用 `Authenticated<G>` extractor，`G` 实现 `Guard` 并声明 `NAME`，该 guard 没有身份时返回 401，被标为不可用时返回带 `Retry-After: 1` 的 503；`NAME` 不满足 `GuardName` 规则或属于保留名时返回 500 并记录 error 日志。
+每个 `Identity` 属于一个 guard（`GuardName`，1..=32 bytes 的 `[a-z][a-z0-9_]*`），一套 guard 是一套用户体系。`RequestContext` 以 `IdentitySet` 保存本次请求各 guard 的身份，每个 guard 至多一个、最多 16 个，只能设置一次；primary 由认证 plugin 按路由决定，不按客户端带了哪些凭据推断。认证 plugin 遇到某个 guard 的存储暂时不可用而放行请求时，用 `IdentitySet::mark_unavailable` 记下该 guard，读身份的一方据此回 503 而不是 401（`RequestContext::is_identity_unavailable_for`）。`system`、`cron`、`scheduler`、`janitor`、`event`、`resident` 保留给框架自身的操作者，不能作 guard 名。handler 需要固定 guard 时用 `Authenticated<G>` extractor，`G` 实现 `Guard` 并声明 `NAME`，该 guard 没有身份时返回 401，被标为不可用时返回带 `Retry-After: 1` 的 503；`NAME` 不满足 `GuardName` 规则或属于保留名时返回 500 并记录 error 日志。
 
 `/healthz`、`/readyz` 与 `/metrics` 是 `RESERVED_HTTP_PATHS`，由框架独占。transform 里占用它们会在 Transport 启动期失败，错误文本是 `a plugin transform claimed a reserved path`。用 `kxed_core::is_reserved_http_path(path)` 可以提前自查。
 
@@ -406,7 +406,7 @@ handler 的签名固定为 `Fn(Ws) -> Future<Output = Result<(), AppErr>>`，与
 | `close()` | 请求关闭连接 |
 | `identity()` / `identity_for(guard)` / `request_context()` | 读取本连接的 request 作用域：request id 与身份取自 upgrade 请求，cancellation 在连接清理时才取消 |
 | `state::<T>()` / `require_state::<T>()` / `config::<T>()` / `environment()` / `app()`，以及 `require_identity().await` / `require_identity_for(guard).await` / `grants().await` / `require_role(role).await` / `require_permission(permission).await` | 与其他上下文同一写法；连接上的身份与权限方法会复查认证记录（见 [AUTH 撤销与活动](AUTH.md#撤销与活动)），来自 `kxed_core::AppCtxAccess`；只依赖 `kxed-core` 的 plugin 写 `use kxed_core::AppCtxAccess as _;` 引入 |
-| `identity_unavailable_for(guard)` | 升级请求时该 guard 的认证存储不可用：身份缺席不代表未登录，连接应按暂时不可用处理而不是按匿名处理 |
+| `is_identity_unavailable_for(guard)` | 升级请求时该 guard 的认证存储不可用：身份缺席不代表未登录，连接应按暂时不可用处理而不是按匿名处理 |
 
 `Ws::send_text` 与 `send_text_wait` 接受 `impl Into<Utf8Bytes>`（Axum 的 `axum::extract::ws::Utf8Bytes`），`ConnectionSink::send_text` 与 `send_text_wait` 直接接收 `Utf8Bytes`：文本的 UTF-8 性质由类型保证，实现只判帧长与队列，不再校验一次。
 

@@ -5,7 +5,7 @@ use bytes::Bytes;
 use kxed_core::plugin::PluginManager;
 use kxed_fabric::placement::{hrw_winner, key_digest};
 use kxed_fabric::{
-    AskErr, AskHandlerError, Dest, Envelope, FabricConfig, FabricHandle, MailboxHandler,
+    AskError, AskHandlerError, Dest, Envelope, FabricHandle, FabricSettings, MailboxHandler,
     NodeCapabilities, NodeId, KIND_RESIDENT_CALL, KIND_RESIDENT_RELEASE,
 };
 use kxed_resident::{
@@ -102,10 +102,10 @@ impl MailboxHandler for Routes {
     }
 }
 
-fn node_config(seeds: Vec<String>) -> FabricConfig {
+fn node_config(seeds: Vec<String>) -> FabricSettings {
     static NEXT: AtomicU64 = AtomicU64::new(9_000);
     let any: SocketAddr = "127.0.0.1:0".parse().unwrap();
-    FabricConfig {
+    FabricSettings {
         node_id: NodeId(u128::from(NEXT.fetch_add(1, Ordering::Relaxed))),
         generation: 1,
         cluster_id: "kxed-resident-inbound-saturation".to_string(),
@@ -116,7 +116,7 @@ fn node_config(seeds: Vec<String>) -> FabricConfig {
         gossip_advertise: any,
         seeds,
         placement_quorum: 2,
-        retire_deadline: Duration::from_secs(3),
+        retire_timeout: Duration::from_secs(3),
         psk: None,
         explicit_identity: true,
         detector: Default::default(),
@@ -158,7 +158,7 @@ fn remote_call(
     owner: NodeId,
     id: &ResidentId,
     millis: u64,
-) -> impl Future<Output = Result<ResidentCallReply, AskErr>> + Send + 'static {
+) -> impl Future<Output = Result<ResidentCallReply, AskError>> + Send + 'static {
     let frame = ResidentCallFrame {
         kind: Pace::KEY,
         id: id.clone(),
@@ -180,7 +180,7 @@ fn flood(
     owner: NodeId,
     ids: &[ResidentId],
     per_id: usize,
-) -> Vec<tokio::task::JoinHandle<Result<ResidentCallReply, AskErr>>> {
+) -> Vec<tokio::task::JoinHandle<Result<ResidentCallReply, AskError>>> {
     ids.iter()
         .flat_map(|id| (0..per_id).map(move |_| id))
         .map(|id| tokio::spawn(remote_call(caller, owner, id, SLOW_MILLIS)))
@@ -210,7 +210,7 @@ async fn a_slow_entity_neither_blocks_other_entities_nor_the_release_handshake()
     let converged = || {
         [&caller, &owner_fabric].iter().all(|fabric| {
             let hosts = fabric.resident_hosts();
-            hosts.len() == 2 && !hosts.degraded()
+            hosts.len() == 2 && !hosts.is_degraded()
         })
     };
     wait_until(converged, "both hosts agreeing").await;

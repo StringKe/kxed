@@ -1,9 +1,9 @@
 use kxed_core::plugin::PluginManager;
 use kxed_event::{
-    decode_payload, event_json_result, Bytes, Event, EventCodecReg, EventJsonError, EventOn,
-    EventOnOutcome, EventPlugin, EventService, OnFut, Reject,
+    decode_payload, event_json_result, Bytes, Event, EventCodecRegistration, EventJsonError,
+    EventOn, EventOnOutcome, EventPlugin, EventService, OnFuture, Reject,
 };
-use kxed_fabric::{tcp_pair, CountingHandler, FabricConfig, FabricHandle, INITIAL_CREDIT};
+use kxed_fabric::{tcp_pair, CountingHandler, FabricHandle, FabricSettings, INITIAL_CREDIT};
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
@@ -34,7 +34,7 @@ fn heard_on<'a>(
     _bytes: Bytes,
     _app: &'a kxed_core::AppCtx,
     _task: Option<&'a kxed_event::DeliveryTask>,
-) -> OnFut<'a> {
+) -> OnFuture<'a> {
     Box::pin(async {
         HANDLED.fetch_add(1, Ordering::Relaxed);
         EventOnOutcome::Handled
@@ -42,7 +42,7 @@ fn heard_on<'a>(
 }
 
 kxed_event::__inventory::submit! {
-    EventCodecReg {
+    EventCodecRegistration {
         name: Heard::NAME,
         explicit: false,
         source: "partial_busy::Heard",
@@ -123,7 +123,7 @@ fn seen_on<'a>(
     _bytes: Bytes,
     _app: &'a kxed_core::AppCtx,
     _task: Option<&'a kxed_event::DeliveryTask>,
-) -> OnFut<'a> {
+) -> OnFuture<'a> {
     Box::pin(async {
         SEEN.fetch_add(1, Ordering::Relaxed);
         EventOnOutcome::Handled
@@ -131,7 +131,7 @@ fn seen_on<'a>(
 }
 
 kxed_event::__inventory::submit! {
-    EventCodecReg {
+    EventCodecRegistration {
         name: Seen::NAME,
         explicit: false,
         source: "partial_busy::Seen",
@@ -161,12 +161,12 @@ fn counter(metrics: &str, series: &str) -> u64 {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn emit_reports_peer_dead_when_the_only_peer_lost_its_session() {
     let peer = FabricHandle::boot(
-        FabricConfig::with_ephemeral_ports().unwrap(),
+        FabricSettings::with_ephemeral_ports().unwrap(),
         CountingHandler::new(),
     )
     .await
     .unwrap();
-    let mut config = FabricConfig::with_ephemeral_ports().unwrap();
+    let mut config = FabricSettings::with_ephemeral_ports().unwrap();
     config.seeds = vec![peer.gossip_advertise().unwrap().to_string()];
     config.placement_quorum = 2;
     let fabric = FabricHandle::boot(config, CountingHandler::new())

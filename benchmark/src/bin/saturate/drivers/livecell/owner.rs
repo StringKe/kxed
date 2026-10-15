@@ -2,7 +2,7 @@
 
 use kxed::serde_json::{json, Value};
 use kxed_fabric::{
-    AskHandlerError, Envelope, EnvelopeParts, FabricConfig, FabricHandle, InboundMode,
+    AskHandlerError, Envelope, EnvelopeParts, FabricHandle, FabricSettings, InboundMode,
     MailboxHandler, NodeCapabilities, NodeId, Reject, ReplyParts,
 };
 use std::future::Future;
@@ -90,7 +90,7 @@ fn ephemeral() -> Result<SocketAddr, String> {
 
 pub(super) async fn boot(owner: Arc<Owner>) -> Result<FabricHandle, String> {
     let (cluster, gossip) = (ephemeral()?, ephemeral()?);
-    let config = FabricConfig {
+    let config = FabricSettings {
         node_id: NodeId(0xBEEF),
         generation: 1,
         cluster_id: "kxed".to_string(),
@@ -101,7 +101,7 @@ pub(super) async fn boot(owner: Arc<Owner>) -> Result<FabricHandle, String> {
         gossip_advertise: gossip,
         seeds: vec![],
         placement_quorum: 1,
-        retire_deadline: std::time::Duration::from_secs(3),
+        retire_timeout: std::time::Duration::from_secs(3),
         psk: None,
         explicit_identity: true,
         detector: Default::default(),

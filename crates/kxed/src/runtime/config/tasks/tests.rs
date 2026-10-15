@@ -2,13 +2,13 @@ use super::*;
 use crate::runtime::RuntimeConfig;
 use kxed_core::ConfigLoader;
 
-fn section(mutate: impl FnOnce(&mut serde_json::Value)) -> TasksSection {
-    let mut value = TasksSection::defaults();
+fn section(mutate: impl FnOnce(&mut serde_json::Value)) -> TasksConfig {
+    let mut value = TasksConfig::defaults();
     mutate(&mut value);
     serde_json::from_value(value).expect("tasks defaults must stay deserializable")
 }
 
-fn rejection(section: TasksSection) -> String {
+fn rejection(section: TasksConfig) -> String {
     match section.validate() {
         Ok(()) => panic!("超过公开上限的配置必须 fail-closed"),
         Err(error) => error.to_string(),

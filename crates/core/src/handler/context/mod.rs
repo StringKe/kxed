@@ -123,7 +123,7 @@ impl AppCtx {
         self.state.get::<T>()
     }
 
-    /// 缺失是装配错误而不是请求错误：返回 500、code `state_missing`，类型名只写日志。
+    /// 缺失是装配错误而不是请求错误：返回 500、code `state_not_registered`，类型名只写日志。
     #[track_caller]
     pub fn require_state<T>(&self) -> Result<Arc<T>, AppErr>
     where
@@ -136,13 +136,13 @@ impl AppCtx {
                     "state {} is not installed: this command is declared offline, which starts no plugin; remove `offline` from its command attribute to use plugin state",
                     std::any::type_name::<T>()
                 ))
-                .with_code("state_missing"))
+                .with_code("state_not_registered"))
             }
             None => Err(AppErr::internal(format_args!(
                 "state {} is not installed; provide it with App::new().provide(value) or a Plugin that calls PluginRun::provide",
                 std::any::type_name::<T>()
             ))
-            .with_code("state_missing")),
+            .with_code("state_not_registered")),
         }
     }
 
@@ -182,14 +182,14 @@ impl AppCtx {
     /// primary guard 的身份；没有身份时返回 401，认证存储不可用导致身份缺席时返回 503，与 `grants()` 同一判定。
     /// HTTP 请求直接返回准入时认证的身份；长连接上每次调用都按认证记录复查。
     pub async fn require_identity(&self) -> Result<Arc<Identity>, AppErr> {
-        let identity = required(self.identity(), self.identity_unavailable())?;
+        let identity = required(self.identity(), self.is_identity_unavailable())?;
         self.current(self.unexpired(identity)?).await
     }
 
     pub async fn require_identity_for(&self, guard: &str) -> Result<Arc<Identity>, AppErr> {
         let identity = required(
             self.identity_for(guard),
-            self.identity_unavailable_for(guard),
+            self.is_identity_unavailable_for(guard),
         )?;
         self.current(self.unexpired(identity)?).await
     }
@@ -203,16 +203,16 @@ impl AppCtx {
     }
 
     /// primary guard 的认证存储暂时不可用，身份因此缺席。
-    pub fn identity_unavailable(&self) -> bool {
+    pub fn is_identity_unavailable(&self) -> bool {
         self.request
             .as_ref()
-            .is_some_and(RequestContext::identity_unavailable)
+            .is_some_and(RequestContext::is_identity_unavailable)
     }
 
-    pub fn identity_unavailable_for(&self, guard: &str) -> bool {
+    pub fn is_identity_unavailable_for(&self, guard: &str) -> bool {
         self.request
             .as_ref()
-            .is_some_and(|request| request.identity_unavailable_for(guard))
+            .is_some_and(|request| request.is_identity_unavailable_for(guard))
     }
 
     /// primary guard 身份的角色与权限；没有身份时返回 401，认证存储不可用导致身份缺席时返回 503。
@@ -296,7 +296,7 @@ impl AppCtx {
                     guard = %guard,
                     error = %failure.error,
                     timed_out = failure.timed_out,
-                    elapsed = ?failure.elapsed,
+                    elapsed_ms = failure.elapsed.as_millis() as u64,
                     suppressed,
                     "authorization unavailable"
                 );

@@ -256,7 +256,7 @@ impl MailboxHandler for MailboxRouter {
             None => {
                 tracing::warn!(
                     target: "kxed::mailbox",
-                    kind = envelope.kind,
+                    wire_kind = envelope.kind,
                     "mailbox ask rejected: no route"
                 );
                 Box::pin(async { Err(AskHandlerError::from(Bytes::from_static(NO_ROUTE_REPLY))) })

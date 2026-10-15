@@ -39,8 +39,8 @@ pub(super) fn bind(presence: &PresenceRuntime, uid: &Uid) -> (ConnId, mpsc::Rece
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn members_on_every_live_process_are_merged_deduplicated_and_sorted() {
     let (a_fabric, a_presence, a_mailbox) =
-        boot_network_presence(FabricConfig::with_ephemeral_ports().unwrap()).await;
-    let mut b_config = FabricConfig::with_ephemeral_ports().unwrap();
+        boot_network_presence(FabricSettings::with_ephemeral_ports().unwrap()).await;
+    let mut b_config = FabricSettings::with_ephemeral_ports().unwrap();
     b_config.seeds = vec![a_fabric.gossip_advertise().unwrap().to_string()];
     b_config.placement_quorum = 2;
     let (b_fabric, b_presence, b_mailbox) = boot_network_presence(b_config).await;
@@ -104,8 +104,8 @@ async fn members_on_every_live_process_are_merged_deduplicated_and_sorted() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_process_that_does_not_answer_is_reported_unreachable() {
     let (a_fabric, a_presence, a_mailbox) =
-        boot_network_presence(FabricConfig::with_ephemeral_ports().unwrap()).await;
-    let mut b_config = FabricConfig::with_ephemeral_ports().unwrap();
+        boot_network_presence(FabricSettings::with_ephemeral_ports().unwrap()).await;
+    let mut b_config = FabricSettings::with_ephemeral_ports().unwrap();
     b_config.seeds = vec![a_fabric.gossip_advertise().unwrap().to_string()];
     b_config.placement_quorum = 2;
     let (b_fabric, b_presence, _b_mailbox) = boot_network_presence(b_config).await;
@@ -212,8 +212,8 @@ async fn a_query_without_peers_is_never_busy() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn queries_beyond_the_in_flight_limit_are_busy_and_retryable() {
     let (a_fabric, a_presence, _a_mailbox) =
-        boot_network_presence(FabricConfig::with_ephemeral_ports().unwrap()).await;
-    let mut b_config = FabricConfig::with_ephemeral_ports().unwrap();
+        boot_network_presence(FabricSettings::with_ephemeral_ports().unwrap()).await;
+    let mut b_config = FabricSettings::with_ephemeral_ports().unwrap();
     b_config.seeds = vec![a_fabric.gossip_advertise().unwrap().to_string()];
     b_config.placement_quorum = 2;
     let (b_fabric, b_presence, b_mailbox) = boot_network_presence(b_config).await;

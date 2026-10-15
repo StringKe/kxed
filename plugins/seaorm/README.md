@@ -40,7 +40,7 @@ TiDB 须保持默认的悲观事务模式（`tidb_txn_mode = 'pessimistic'`）�
 
 另一个独立字段 `transient` 标出连接仍可用、稍后重试同一语句可能成功的数据库错误：PostgreSQL SQLSTATE `57014`（语句被取消，含 `database.statement_timeout` 触发）、`55P03`（`lock_timeout`）、`40001`（序列化冲突）、`40P01`（死锁）、`53100`（磁盘满）、`53200`（内存不足）、`53400`（超出配置限制），MySQL 与 TiDB 错误号 3024（`max_execution_time` 超时）、1205（锁等待超时）、1213（死锁）、1317（语句被中断）、1038（排序内存不足）、1041（服务端内存不足），TiDB 错误号 9003（TiKV 繁忙）、9004（解锁超时）、9007（写冲突）、8022（事务重试失败）、8028（执行中 schema 变更）、8175（超出 `tidb_mem_quota_query`）、8176（超出实例内存上限），SQLite 扩展码 5、261、517、773（`SQLITE_BUSY` 族）与 6、262（`SQLITE_LOCKED` 族）。SQLite 的 `code` 字段是十进制扩展码，只在错误确实来自 SQLite 时按这组扩展码判断。`transient` 不影响 `connection`，健康探测的复查池只看 `connection`；按超时判定的错误对同一条慢语句是确定性的，调用方把它当作可重试时要另有发现手段。
 
-handler 里对 SeaORM 的结果直接写 `?`，例如 `txn.commit().await?`：本 plugin 打开 `kxed-core` 的 `sea-orm` feature，`From<DbErr> for AppErr` 由 `kxed-core` 实现。分类口径：连接类 503 `database_unavailable`，锁与超时类 503 `database_busy`（两者 `class()` 为 `NotExecuted`），执行期断连 504 `database_connection_lost`（`Indeterminate`），唯一与外键冲突 409 `database_duplicate`、`database_foreign_key`，`RecordNotFound`、`RecordNotUpdated` 为 404 `not_found`（`Settled`，与 `AppErr::not_found()` 逐字节相同），其余 500 `database_error`（`Indeterminate`，`may_have_executed()` 为真，只在幂等时重发）；响应文本固定，`DbErr` 原文不进响应与 Debug。
+handler 里对 SeaORM 的结果直接写 `?`，例如 `txn.commit().await?`：本 plugin 打开 `kxed-core` 的 `sea-orm` feature，`From<DbErr> for AppErr` 由 `kxed-core` 实现。分类口径：连接类 503 `database_unavailable`，锁与超时类 503 `database_busy`（两者 `class()` 为 `NotExecuted`），执行期断连 504 `database_connection_lost`（`Indeterminate`），唯一与外键冲突 409 `database_duplicate`、`database_foreign_key`，`RecordNotFound`、`RecordNotUpdated` 为 404 `not_found`（`Settled`，与 `AppErr::not_found()` 逐字节相同），其余 500 `database_failed`（`Indeterminate`，`may_have_executed()` 为真，只在幂等时重发）；响应文本固定，`DbErr` 原文不进响应与 Debug。
 
 | 失败阶段 | 重试 |
 |---|---|
@@ -154,7 +154,7 @@ async fn refresh_report(ctx: AppCtx) -> Result<&'static str, AppErr> {
 - `start` 在主连接之后、发布 state 之前逐个建池，共用 `database.startup_timeout`。任一具名连接建不起来时启动失败，已建的具名池与主池都被关闭，错误是 `named database \`<name>\` connection failed`。SQLite 内存库同样在池外保活一条连接。
 - `ready` 之前每个具名连接都要应答一次，失败时启动失败。之后每个 `database.health_check_interval` 探测一次，失败写一条 `warn`（字段 `connection` 是连接名），恢复写 `info`，**不影响 readiness**：报表库这类从属库不可用时摘掉全部实例会让主业务一起停摆，用到它的请求自己得到 503 `database_unavailable`。
 - shutdown 在同一个关池期限内关闭全部具名池，超时记 `database close timed out`（字段 `pool` 是 `named`）。
-- `ctx.db_of(name)` 的名字不在配置里时是 500 `database_connection_unknown`（`kxed_plugin_seaorm::DATABASE_CONNECTION_UNKNOWN`）；没有注册 `SeaOrmPlugin` 时是 500 `state_missing`。`ctx.require_state::<NamedConnections>()?` 拿到全部具名连接，`names()` 列出名字。
+- `ctx.db_of(name)` 的名字不在配置里时是 500 `database_connection_unknown`（`kxed_plugin_seaorm::DATABASE_CONNECTION_UNKNOWN`）；没有注册 `SeaOrmPlugin` 时是 500 `state_not_registered`。`ctx.require_state::<NamedConnections>()?` 拿到全部具名连接，`names()` 列出名字。
 - 每个具名连接每进程占 `max_connections` 个连接，不另建探测池；总连接数估算把它们加进上节的公式。语句耗时直方图 `kxed_database_query_duration_seconds` 同样装在具名连接上，与主连接共用序列；连接池 gauge 只导出主连接。
 - 迁移、Seeder 与 `migrate` 命令只作用于主连接。具名连接的表结构由那个库的所有者维护。
 
@@ -340,7 +340,7 @@ async fn show(Found(note): Found<Entity>) -> Json<Model> {
 | 路径参数不能解析成主键类型 | 400 `invalid_path` |
 | 路由有多个参数，而实体没有指明取哪一个，或指明的参数不在其中 | 500 `invalid_path`，原因写进 `error` 日志 |
 | 租户实体而身份不属于任何租户 | 403 `tenant_required` |
-| 没有安装 `SeaOrmPlugin` | 500 `state_missing` |
+| 没有安装 `SeaOrmPlugin` | 500 `state_not_registered` |
 | 数据库不可用 | 按 `DbErr` 分类，连接失败与超时是 503 |
 
 - 查找规则：路由里有 `PARAM` 指明的参数就取它；否则路由只有一个参数时取这个唯一参数，`/notes/{id}` 与 `/teams/{team}/notes/{note}` 因此可以共用一个声明了 `PARAM = Some("note")` 的实体。多参数路由里找不到指明的参数时 500，不猜。普通实体在 impl 里写 `const PARAM: Option<&'static str> = Some("note");`，宏实体写 `#[tenant(param = "note")]` 或 `#[audit(param = "note")]`，两个宏叠加时只写在其中一个上。同一 handler 可以有多个 `Found`，各取自己的参数。

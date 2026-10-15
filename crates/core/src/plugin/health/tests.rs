@@ -163,10 +163,10 @@ fn health_gate_degrades_only_after_consecutive_failures_and_recovers_on_one_succ
     assert_eq!(gate.record(false), None);
     assert_eq!(gate.record(false), None);
     assert_eq!(gate.record(false), Some(HealthVerdict::NotReady));
-    assert!(gate.degraded());
+    assert!(gate.is_degraded());
     assert_eq!(gate.record(false), None);
     assert_eq!(gate.record(true), Some(HealthVerdict::Ready));
-    assert!(!gate.degraded());
+    assert!(!gate.is_degraded());
 
     assert_eq!(gate.record(false), None);
     assert_eq!(gate.record(false), None);

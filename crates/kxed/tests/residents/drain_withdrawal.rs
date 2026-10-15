@@ -9,7 +9,7 @@ use kxed::plugin::{PluginManager, PluginReadiness};
 use kxed::task::{AppCtxTasks, NormalTask, TaskAffinity, TaskCtx, TaskService};
 use kxed::{App, AppCtx, AppErr};
 use kxed_fabric::{
-    AskHandlerError, Envelope, FabricConfig, FabricHandle, InboundMode, MailboxHandler,
+    AskHandlerError, Envelope, FabricHandle, FabricSettings, InboundMode, MailboxHandler,
     NodeCapabilities, NodeId, Reject, KIND_RESERVED, KIND_TASK_EXECUTE,
 };
 use std::future::Future;
@@ -111,7 +111,7 @@ async fn start_peer(store: Arc<kxed::task::storage::SqlTaskStore>) -> Peer {
         probe: probe.clone(),
     });
     let ephemeral: SocketAddr = "127.0.0.1:0".parse().unwrap();
-    let config = FabricConfig {
+    let config = FabricSettings {
         node_id: NodeId(0xC1),
         generation: 1,
         cluster_id: "kxed".to_string(),
@@ -121,7 +121,7 @@ async fn start_peer(store: Arc<kxed::task::storage::SqlTaskStore>) -> Peer {
         cluster_advertise: ephemeral,
         gossip_advertise: ephemeral,
         placement_quorum: 1,
-        retire_deadline: Duration::from_secs(3),
+        retire_timeout: Duration::from_secs(3),
         seeds: Vec::new(),
         psk: None,
         explicit_identity: true,
@@ -222,7 +222,7 @@ async fn a_draining_peer_stops_receiving_new_dispatch_and_affine_tasks() {
         "the peer never became a dispatch candidate and host",
         || {
             let hosts = fabric.resident_hosts();
-            !hosts.degraded()
+            !hosts.is_degraded()
                 && has(hosts.as_slice(), peer.id)
                 && has(fabric.eligible_task_load_snapshot().as_slice(), peer.id)
         },
@@ -266,7 +266,7 @@ async fn a_draining_peer_stops_receiving_new_dispatch_and_affine_tasks() {
     .await;
     let hosts = fabric.resident_hosts();
     assert!(
-        !hosts.degraded() && has(hosts.as_slice(), peer.id),
+        !hosts.is_degraded() && has(hosts.as_slice(), peer.id),
         "a draining peer must stay a resident host"
     );
 

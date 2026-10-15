@@ -2,7 +2,7 @@ use super::{FrameRetry, PresenceRuntime};
 use crate::types::{Evict, PresenceShutdownError, SyncFrame, PRESENCE_TOPIC, SHUTDOWN_LIMIT};
 use bytes::Bytes;
 use futures_util::stream::{FuturesUnordered, StreamExt};
-use kxed_fabric::{AckErr, Dest, NodeId, TopicId, KIND_PRESENCE_EVICT, KIND_PRESENCE_SYNC};
+use kxed_fabric::{AckError, Dest, NodeId, TopicId, KIND_PRESENCE_EVICT, KIND_PRESENCE_SYNC};
 use parking_lot::Mutex;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -161,7 +161,7 @@ impl PresenceRuntime {
                 .await;
             match result {
                 Ok(()) => return Ok(()),
-                Err(AckErr::Closed) if !self.fabric.is_running() => {
+                Err(AckError::Closed) if !self.fabric.is_running() => {
                     return Err(PresenceShutdownError::FinalSnapshot(format!(
                         "peer {peer}: local Fabric closed"
                     )));
@@ -169,11 +169,11 @@ impl PresenceRuntime {
                 // Empty 的 generation/revision 允许重复接纳；session 中断不证明远端旧路由已清理。对端入站关闭回的
                 // Closed 先于它的 Departing 到达，同样等到它宣告离开或换代。
                 Err(
-                    AckErr::Busy
-                    | AckErr::Overloaded
-                    | AckErr::PeerDead
-                    | AckErr::Interrupted
-                    | AckErr::Closed,
+                    AckError::Busy
+                    | AckError::Overloaded
+                    | AckError::PeerDead
+                    | AckError::Interrupted
+                    | AckError::Closed,
                 ) => {
                     // 宣告过 Departing 或发来过本代 Empty 的对端已自行清理；被 membership 移出或换代的对端从空表重建，
                     // 移出视图时 departed 记录也一并收走，只看它会一直重试到 deadline。

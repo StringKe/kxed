@@ -195,7 +195,7 @@ service 必须承担以下持久化与并发合同：
 
 应用业务表里按账户 id 记下的数据不在删除范围内。业务表经外键（`REFERENCES fly_users (id)`，缺省 `RESTRICT`）引用这个账户时，`delete_user` 返回 `Referenced`，账户、成员关系与认证记录都不动，`FlyAdmin` 与 `fly user delete` 报 409 `account_referenced`（命令以 1 退出），与 auth `with_accounts()` 的删除同码；先删掉或改掉引用行再删账户。
 
-要与业务行的删除一起提交时用 `SeaOrmAccountService::delete_user_within(&txn, user)`，事务与 Task 的 `.within` 同一写法，用 `ctx.db()?.begin_write().await?` 开；handler 里经管理面调同名方法，它与 `delete_user` 在同一个句柄上，错误已转成 `AppErr`：`ctx.require_state::<FlyAccounts>()?.require_admin()?.delete_user_within(&txn, user).await?`。这个方法只在 facade 的 `livecell-fly-seaorm`（plugin 的 `fly-database`）下编译，`seaorm`、`database` 与 `new` 三个入口都能这样取；账户 service 不是 `SeaOrmAccountService` 是应用接线错误，返回 500 `fly_account_service_mismatch`，与 core 的 `state_missing` 同类。
+要与业务行的删除一起提交时用 `SeaOrmAccountService::delete_user_within(&txn, user)`，事务与 Task 的 `.within` 同一写法，用 `ctx.db()?.begin_write().await?` 开；handler 里经管理面调同名方法，它与 `delete_user` 在同一个句柄上，错误已转成 `AppErr`：`ctx.require_state::<FlyAccounts>()?.require_admin()?.delete_user_within(&txn, user).await?`。这个方法只在 facade 的 `livecell-fly-seaorm`（plugin 的 `fly-database`）下编译，`seaorm`、`database` 与 `new` 三个入口都能这样取；账户 service 不是 `SeaOrmAccountService` 是应用接线错误，返回 500 `fly_account_service_mismatch`，与 core 的 `state_not_registered` 同类。
 
 事务开在账户表以外的库上时返回 `WrongDatabase`、什么都不删，映射为 500 `account_transaction_wrong_database`；按 `fly_users` 表的[库身份](GLOSSARY.md#db-identity)判定，比法同 auth。TiDB 没有可查的集群标识，两个 TiDB 集群上的同名库无法区分，由部署保证业务事务与账户表连着同一个集群；经代理按连接分发到多台 MySQL 时随机被拒，要固定连到同一台主库。PostgreSQL 的连接角色被收回 `pg_control_system()` 的执行权限时取身份的查询报错，不按别的库拒绝：`SeaOrmAccountService::new` 返回 `Unavailable`，运行期 `delete_user_within` 同样返回 `Unavailable`，修法见 [排查表](guide/troubleshooting.md)。回滚时账户也不删；它不撤销认证记录，提交后会话在下一次校验时失效。
 

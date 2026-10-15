@@ -97,7 +97,7 @@ pub(crate) async fn boot_peer(node: u128, handler: Arc<ScriptedPeer>) -> kxed_fa
     // 并行用例可能抢到同一个号，boot 随机以 AddrInUse 失败。
     let addr: std::net::SocketAddr = "127.0.0.1:0".parse().unwrap();
     kxed_fabric::FabricHandle::boot(
-        kxed_fabric::FabricConfig {
+        kxed_fabric::FabricSettings {
             node_id: kxed_fabric::NodeId(node),
             generation: 1,
             cluster_id: "kxed".to_string(),
@@ -108,7 +108,7 @@ pub(crate) async fn boot_peer(node: u128, handler: Arc<ScriptedPeer>) -> kxed_fa
             gossip_advertise: addr,
             seeds: vec![],
             placement_quorum: 1,
-            retire_deadline: std::time::Duration::from_secs(3),
+            retire_timeout: std::time::Duration::from_secs(3),
             psk: None,
             explicit_identity: true,
             detector: Default::default(),

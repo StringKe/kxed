@@ -8,7 +8,7 @@ use kxed_core::{AppCtx, AppErr};
 use kxed_plugin_security::RateLimiter;
 use std::sync::Arc;
 
-/// 从任何带 `AppCtx` 的上下文取认证服务；没有安装 `AuthPlugin` 时返回 500、code `state_missing`。
+/// 从任何带 `AppCtx` 的上下文取认证服务；没有安装 `AuthPlugin` 时返回 500、code `state_not_registered`。
 pub trait AppCtxAuth {
     /// 缺省 guard 的登录、签发与撤销。
     fn auth_sessions(&self) -> Result<Arc<AuthSessions>, AppErr>;
@@ -28,7 +28,7 @@ pub trait AppCtxAuth {
     fn recent_auth(&self) -> Result<RecentAuth, AppErr>;
 
     /// `AuthPlugin::new().with_accounts()` 的账户表，登录失败计数与 `two_factor_login` 用同一个限流器，来源取这个请求的 `ClientIp`；
-    /// 没有用 `with_accounts()` 时 500 `state_missing`。
+    /// 没有用 `with_accounts()` 时 500 `state_not_registered`。
     #[cfg(feature = "storage-sql")]
     #[cfg_attr(docsrs, doc(cfg(feature = "storage-sql")))]
     fn accounts(&self) -> Result<SeaOrmAccounts, AppErr>;
@@ -83,7 +83,7 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxAuth for C {
             AppErr::internal(
                 "the account table is not published; register AuthPlugin::new().with_accounts()",
             )
-            .with_code("state_missing")
+            .with_code("state_not_registered")
         })?;
         Ok(SeaOrmAccounts::new(
             table,

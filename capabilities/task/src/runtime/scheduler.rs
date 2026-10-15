@@ -1,5 +1,5 @@
 use super::RuntimeShared;
-use kxed_core::audit::{as_actor, Actor};
+use kxed_core::audit::{within_actor, Actor};
 use std::future::Future;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -7,7 +7,7 @@ use std::sync::Arc;
 pub(crate) fn run_scheduler(shared: Arc<RuntimeShared>) -> impl Future<Output = ()> + Send {
     // guard 在 spawn 前创建，未首次 poll 就被取消也必须发布 owner 退出。
     let exit = SchedulerExit(shared.clone());
-    as_actor(Actor::scheduler(), async move {
+    within_actor(Actor::scheduler(), async move {
         let _exit = exit;
         super::janitor::spawn_janitor(&shared);
         super::engine::run_scheduler(shared).await;

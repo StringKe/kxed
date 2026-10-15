@@ -63,7 +63,7 @@ impl std::error::Error for NotifyError {}
 impl CallFailure for NotifyError {
     fn code(&self) -> &'static str {
         match self {
-            Self::NotRegistered => "state_missing",
+            Self::NotRegistered => "state_not_registered",
             Self::Unavailable => "notify_unavailable",
             Self::InvalidRequest(_) => "notify_invalid_request",
             Self::Storage(_) => "notify_failed",
@@ -121,6 +121,6 @@ mod tests {
 
         let missing = AppErr::from(NotifyError::NotRegistered);
         assert_eq!(missing.status(), StatusCode::INTERNAL_SERVER_ERROR);
-        assert_eq!(missing.code(), Some("state_missing"));
+        assert_eq!(missing.code(), Some("state_not_registered"));
     }
 }

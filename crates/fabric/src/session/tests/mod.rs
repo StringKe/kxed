@@ -127,7 +127,7 @@ impl AsyncWrite for RecordingWriter {
 }
 
 struct WriterHarness {
-    session: Arc<Session>,
+    session: Arc<PeerSession>,
     app_rx: Receiver<Budgeted<WireFrame>>,
     reply_rx: Receiver<QueuedReply>,
     ack_rx: Receiver<QueuedAck>,
@@ -148,7 +148,7 @@ fn writer_harness(max: usize) -> WriterHarness {
         calls: Vec::new(),
         opener,
     }));
-    let session = Arc::new(Session {
+    let session = Arc::new(PeerSession {
         peer: NodeId(2),
         generation: 1,
         capabilities: NodeCapabilities::ALL,
@@ -207,7 +207,7 @@ fn writer_harness(max: usize) -> WriterHarness {
 
 fn start_writer(
     harness: WriterHarness,
-) -> (Arc<Session>, Arc<Mutex<RecordedWrites>>, JoinHandle<()>) {
+) -> (Arc<PeerSession>, Arc<Mutex<RecordedWrites>>, JoinHandle<()>) {
     let WriterHarness {
         session,
         app_rx,
@@ -235,12 +235,12 @@ async fn wait_until(mut condition: impl FnMut() -> bool) {
     assert!(condition(), "condition did not become true");
 }
 
-async fn stop_writer(session: Arc<Session>, task: JoinHandle<()>) {
+async fn stop_writer(session: Arc<PeerSession>, task: JoinHandle<()>) {
     session.close(CloseReason::Shutdown);
     task.await.unwrap();
 }
 
-async fn enqueue_reply(session: &Session, frame: Bytes) {
+async fn enqueue_reply(session: &PeerSession, frame: Bytes) {
     session
         .try_reserve_reply()
         .unwrap()

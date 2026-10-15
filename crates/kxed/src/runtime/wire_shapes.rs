@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 
 /// 各面都共用 Fabric kind，按 (surface, name, version) 落在宿主命名空间，最高字节放 surface，
 /// 保证落在 `u16::MAX` 之上且各面互不重叠；对端形状不同只用于诊断，载荷兼容由 serde 规则判定。
-pub(crate) fn declared() -> Vec<kxed_fabric::WireShape> {
+pub(crate) fn declared() -> Vec<kxed_fabric::FabricWireShape> {
     let mut table = BTreeMap::new();
     for shape in wire_shapes() {
         let id = shape_id(shape);
@@ -11,7 +11,7 @@ pub(crate) fn declared() -> Vec<kxed_fabric::WireShape> {
     }
     table
         .into_iter()
-        .map(|(id, shape)| kxed_fabric::WireShape { id, shape })
+        .map(|(id, shape)| kxed_fabric::FabricWireShape { id, shape })
         .collect()
 }
 

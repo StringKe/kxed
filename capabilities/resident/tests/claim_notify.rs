@@ -7,7 +7,7 @@ use kxed_core::plugin::PluginManager;
 use kxed_core::testing::EVENT_LIMIT;
 use kxed_fabric::placement::{hrw_winner, key_digest};
 use kxed_fabric::{
-    Envelope, FabricConfig, FabricHandle, MailboxHandler, NodeCapabilities, NodeId,
+    Envelope, FabricHandle, FabricSettings, MailboxHandler, NodeCapabilities, NodeId,
     PLACEMENT_PROBE_TTL,
 };
 use kxed_resident::{
@@ -76,11 +76,11 @@ impl MailboxHandler for AbsentPredecessor {
     }
 }
 
-fn node_config(seeds: Vec<String>) -> FabricConfig {
+fn node_config(seeds: Vec<String>) -> FabricSettings {
     static NEXT: AtomicU64 = AtomicU64::new(1);
     let cluster_addr: SocketAddr = "127.0.0.1:0".parse().unwrap();
     let gossip_addr: SocketAddr = "127.0.0.1:0".parse().unwrap();
-    FabricConfig {
+    FabricSettings {
         node_id: NodeId(u128::from(NEXT.fetch_add(1, Ordering::Relaxed))),
         generation: 1,
         cluster_id: "kxed-resident-claim-notify-tests".to_string(),
@@ -91,7 +91,7 @@ fn node_config(seeds: Vec<String>) -> FabricConfig {
         gossip_advertise: gossip_addr,
         seeds,
         placement_quorum: 2,
-        retire_deadline: Duration::from_secs(3),
+        retire_timeout: Duration::from_secs(3),
         psk: None,
         explicit_identity: true,
         detector: Default::default(),
@@ -149,7 +149,7 @@ async fn one_notify_activates_a_cold_key_behind_the_claim_handshake() {
     let deadline = tokio::time::Instant::now() + EVENT_LIMIT;
     while {
         let hosts = owner_fabric.resident_hosts();
-        hosts.len() != 2 || hosts.degraded()
+        hosts.len() != 2 || hosts.is_degraded()
     } {
         assert!(
             tokio::time::Instant::now() < deadline,

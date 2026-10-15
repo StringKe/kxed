@@ -4,9 +4,9 @@ use kxed_core::ExposeSecret;
 const PRIMARY: &str = "rotation-primary-secret-0123456789ab";
 const ACCEPT: &str = "rotation-accept-secret-0123456789abc";
 
-fn with(psk: Option<&str>, accept: Option<&str>) -> Result<FabricConfig, ConfigError> {
+fn with(psk: Option<&str>, accept: Option<&str>) -> Result<FabricSettings, FabricConfigError> {
     let (psk, accept) = (psk.map(str::to_string), accept.map(str::to_string));
-    FabricConfig::from_vars(move |key| match key {
+    FabricSettings::from_vars(move |key| match key {
         "PSK" => psk.clone(),
         "PSK_ACCEPT" => accept.clone(),
         _ => None,
@@ -17,15 +17,6 @@ fn with(psk: Option<&str>, accept: Option<&str>) -> Result<FabricConfig, ConfigE
 fn an_accept_key_is_kept_next_to_the_primary_key() {
     let psk = with(Some(PRIMARY), Some(ACCEPT)).unwrap().psk.unwrap();
     assert_eq!(psk.primary.expose_secret(), PRIMARY);
-    assert_eq!(psk.accept.unwrap().expose_secret(), ACCEPT);
-    let psk = FabricConfig::from_vars(|key| match key {
-        "FABRIC_PSK" => Some(PRIMARY.to_string()),
-        "FABRIC_PSK_ACCEPT" => Some(ACCEPT.to_string()),
-        _ => None,
-    })
-    .unwrap()
-    .psk
-    .unwrap();
     assert_eq!(psk.accept.unwrap().expose_secret(), ACCEPT);
 }
 
@@ -87,7 +78,7 @@ fn repository_accept_key_follows_source_precedence() {
             loader = loader.with_override("fabric.psk_accept", value).unwrap();
         }
         let repository = loader.load().unwrap();
-        let psk = FabricConfig::from_repository(&repository)
+        let psk = FabricSettings::from_repository(&repository)
             .unwrap()
             .psk
             .unwrap();

@@ -1,5 +1,5 @@
 use super::super::super::http_connections::HTTP_CONNECTION_BUFFER_BYTES;
-use super::ServerSection;
+use super::ServerConfig;
 use super::{bounded_count, bounded_duration, config_error, ConfigError, ConfigSection};
 use std::time::Duration;
 
@@ -112,5 +112,5 @@ fn narrow(value: usize) -> u32 {
 }
 
 fn error(message: impl Into<String>) -> ConfigError {
-    config_error(ServerSection::NAMESPACE, message)
+    config_error(ServerConfig::NAMESPACE, message)
 }

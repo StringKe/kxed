@@ -1,6 +1,6 @@
-use crate::config::ConfigError;
+use crate::config::FabricConfigError;
 use crate::handle::{FabricHandle, Inner, OwnedTask, TaskKind};
-use crate::session::{CloseReason, PeerHello, Session, SessionFailureHook};
+use crate::session::{CloseReason, PeerHello, PeerSession, SessionFailureHook};
 use crate::types::{FABRIC_TASK_SLOTS, TASK_FAILURE_MESSAGES, TASK_FAILURE_MESSAGE_BYTES};
 use crate::TaskAdmissionGates;
 use futures_util::stream::FuturesUnordered;
@@ -63,13 +63,15 @@ pub(in crate::handle) fn register_required_task<F>(
     inner: &Arc<Inner>,
     name: &'static str,
     future: F,
-) -> Result<(), ConfigError>
+) -> Result<(), FabricConfigError>
 where
     F: Future<Output = ()> + Send + 'static,
 {
     register_task(inner, TaskKind::Service, name, future)
         .then_some(())
-        .ok_or_else(|| ConfigError::Invalid(format!("could not register Fabric service {name}")))
+        .ok_or_else(|| {
+            FabricConfigError::Invalid(format!("could not register Fabric service {name}"))
+        })
 }
 
 pub(in crate::handle) fn record_task_failure(inner: &Inner, message: String) {
@@ -107,7 +109,7 @@ fn truncate_task_failure(mut message: String) -> String {
     message
 }
 
-pub(in crate::handle) fn retire_session(inner: &Arc<Inner>, session: Arc<Session>) {
+pub(in crate::handle) fn retire_session(inner: &Arc<Inner>, session: Arc<PeerSession>) {
     session.close(CloseReason::Retired);
     {
         let mut retired = inner.retired_sessions.lock();
@@ -123,8 +125,8 @@ pub(in crate::handle) fn retire_session(inner: &Arc<Inner>, session: Arc<Session
     }
     let weak_inner = Arc::downgrade(inner);
     let cleanup_session = session.clone();
-    // 上界来自 `fabric.session.retire_deadline`：无上界等待会把任何一次漏唤醒变成永久泄漏。
-    let deadline = Instant::now() + inner.retire_deadline;
+    // 上界来自 `fabric.session.retire_timeout`：无上界等待会把任何一次漏唤醒变成永久泄漏。
+    let deadline = Instant::now() + inner.retire_timeout;
     let task = async move {
         cleanup_session.shutdown_by(deadline).await;
         if let Some(inner) = weak_inner.upgrade() {
@@ -162,7 +164,9 @@ pub(in crate::handle) async fn drain_tasks(inner: &Arc<Inner>) {
     }
 }
 
-pub(in crate::handle) fn reserve_gossip_addr(addr: SocketAddr) -> Result<SocketAddr, ConfigError> {
+pub(in crate::handle) fn reserve_gossip_addr(
+    addr: SocketAddr,
+) -> Result<SocketAddr, FabricConfigError> {
     let socket = std::net::UdpSocket::bind(addr)?;
     let actual = socket.local_addr()?;
     drop(socket);

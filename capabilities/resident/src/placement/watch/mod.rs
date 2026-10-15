@@ -122,7 +122,7 @@ fn tick(
     }
     table.claim_sweep(now);
     let hosts = fabric.resident_hosts();
-    let degraded = hosts.degraded();
+    let degraded = hosts.is_degraded();
     placement.metrics().set_agreement(hosts.agreement());
     placement
         .metrics()
@@ -147,8 +147,8 @@ fn tick(
         table.begin_sweep_round();
     }
     let mut pending = sweep_pending || republished;
-    let sweep_view = (pending && !next.degraded()).then_some(next);
-    let next_degraded = next.degraded();
+    let sweep_view = (pending && !next.is_degraded()).then_some(next);
+    let next_degraded = next.is_degraded();
     placement.publish(next);
     if let Some(view) = sweep_view {
         pending = !sweep_yield(&view, table, MAX_YIELD_SWEEP);

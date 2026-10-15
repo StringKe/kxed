@@ -1,5 +1,5 @@
 use super::PresenceRuntime;
-use kxed_fabric::{AckErr, NodeId, Reject};
+use kxed_fabric::{AckError, NodeId, Reject};
 use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::fmt::Write as _;
@@ -61,16 +61,16 @@ impl SyncFailure {
         }
     }
 
-    pub(super) fn from_ack(error: AckErr) -> Self {
+    pub(super) fn from_ack(error: AckError) -> Self {
         match error {
-            AckErr::Busy => Self::Busy,
-            AckErr::Overloaded => Self::Overloaded,
-            AckErr::Timeout => Self::Timeout,
-            AckErr::PeerDead => Self::PeerDead,
-            AckErr::Closed => Self::Closed,
-            AckErr::NoRoute => Self::NoRoute,
-            AckErr::TooLarge => Self::TooLarge,
-            AckErr::Interrupted => Self::Interrupted,
+            AckError::Busy => Self::Busy,
+            AckError::Overloaded => Self::Overloaded,
+            AckError::Timeout => Self::Timeout,
+            AckError::PeerDead => Self::PeerDead,
+            AckError::Closed => Self::Closed,
+            AckError::NoRoute => Self::NoRoute,
+            AckError::TooLarge => Self::TooLarge,
+            AckError::Interrupted => Self::Interrupted,
         }
     }
 }

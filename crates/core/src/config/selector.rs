@@ -1,7 +1,7 @@
 //! environment 与 config dir 的选择。优先级：builder 显式值 > 进程环境 > `<root>/.env` > 默认值。
 
 use super::dotenv::{DotenvFile, CONFIG_DIR_SELECTOR, ENVIRONMENT_SELECTOR};
-use super::{ConfigError, EnvironmentSource};
+use super::{ConfigError, EnvironmentOrigin};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
@@ -14,17 +14,17 @@ pub(super) fn environment(
     fallback: Option<String>,
     process_environment: bool,
     dotenv: Option<&DotenvFile>,
-) -> Result<(String, EnvironmentSource), ConfigError> {
+) -> Result<(String, EnvironmentOrigin), ConfigError> {
     if let Some(environment) = selected {
-        return Ok((environment, EnvironmentSource::Builder));
+        return Ok((environment, EnvironmentOrigin::Builder));
     }
     let (environment, source) = match process_value(ENVIRONMENT_SELECTOR, process_environment)? {
-        Some(value) => (value, EnvironmentSource::Process),
+        Some(value) => (value, EnvironmentOrigin::Process),
         None => match dotenv.and_then(|file| file.selector(ENVIRONMENT_SELECTOR)) {
-            Some(value) => (value.to_owned(), EnvironmentSource::Dotenv),
+            Some(value) => (value.to_owned(), EnvironmentOrigin::Dotenv),
             None => (
                 fallback.unwrap_or_else(|| DEFAULT_ENVIRONMENT.into()),
-                EnvironmentSource::Default,
+                EnvironmentOrigin::Default,
             ),
         },
     };

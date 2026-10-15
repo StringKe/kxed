@@ -9,7 +9,7 @@ use kxed::resident::{Handles, Resident, ResidentCtx};
 use kxed::task::{AppCtxTasks, NormalTask, TaskAffinity, TaskCtx, TaskService};
 use kxed::{resident, task, App, AppCtx};
 use kxed_fabric::{
-    AskHandlerError, Envelope, FabricConfig, FabricHandle, MailboxHandler, NodeCapabilities,
+    AskHandlerError, Envelope, FabricHandle, FabricSettings, MailboxHandler, NodeCapabilities,
     NodeId, KIND_TASK_EXECUTE,
 };
 use kxed_task::TaskSettings;
@@ -126,7 +126,7 @@ async fn start_executor(
     // 端口交给内核在 bind 时选：先预留再 bind 会在两步之间留一个窗口，
     // 并行用例可能抢到同一个号，boot 随机以 AddrInUse 失败。
     let ephemeral: SocketAddr = "127.0.0.1:0".parse().unwrap();
-    let config = FabricConfig {
+    let config = FabricSettings {
         node_id: NodeId(node),
         generation: 1,
         cluster_id: "kxed".to_string(),
@@ -138,7 +138,7 @@ async fn start_executor(
         // seeds 非空的进程 quorum 必须 >= 2，否则被隔离的节点会继续自认 owner；
         // 执行节点自己不做放置，这里只是让配置成立。
         placement_quorum: if seeds.is_empty() { 1 } else { 2 },
-        retire_deadline: Duration::from_secs(3),
+        retire_timeout: Duration::from_secs(3),
         seeds,
         psk: None,
         explicit_identity: true,
@@ -171,7 +171,7 @@ async fn wait_for_hosts(fabric: &FabricHandle, expected: usize) -> Vec<NodeId> {
     let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     loop {
         let hosts = fabric.resident_hosts();
-        if !hosts.degraded() && hosts.len() == expected {
+        if !hosts.is_degraded() && hosts.len() == expected {
             return hosts.as_slice().iter().map(|(node, _)| *node).collect();
         }
         assert!(

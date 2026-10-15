@@ -1,5 +1,5 @@
 use super::dispatch::DispatchRemoteError;
-use super::DispatchFut;
+use super::DispatchFuture;
 use crate::runtime::Runtime;
 use bytes::Bytes;
 use futures_util::FutureExt;
@@ -13,13 +13,13 @@ use std::task::{Context, Poll};
 /// 执行侧的 dispatch handler：poll 与析构都在 handler 作用域内兜住 panic 并计数。
 /// 调用方取消、执行侧超时与停机都会在 await 点丢弃它，析构 panic 不能展开进 Fabric 的执行任务。
 pub(super) struct ContainedDispatch {
-    future: Option<DispatchFut>,
+    future: Option<DispatchFuture>,
     runtime: Weak<Runtime>,
     name: &'static str,
 }
 
 impl ContainedDispatch {
-    pub(super) fn new(future: DispatchFut, runtime: Weak<Runtime>, name: &'static str) -> Self {
+    pub(super) fn new(future: DispatchFuture, runtime: Weak<Runtime>, name: &'static str) -> Self {
         Self {
             future: Some(future),
             runtime,

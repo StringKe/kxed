@@ -1,7 +1,7 @@
 use crate::{
     AuthPrincipal, AuthStore, LoginOptions, RevokeScope, SqlAuthStore, StatefulAuthConfig,
 };
-use kxed_core::audit::{as_actor, now_expr, Actor, SqlDialect};
+use kxed_core::audit::{now_expr, within_actor, Actor, SqlDialect};
 use sea_orm::sea_query::{Expr, ExprTrait, Query};
 use sea_orm::{ConnectionTrait, DatabaseConnection};
 use std::sync::Arc;
@@ -28,7 +28,7 @@ pub(super) async fn soft_deletion(database: &DatabaseConnection, namespace: &str
         .unwrap();
     let (id, now) = (token.session.id.as_str(), token.session.created_at);
     let admin = Actor::new("admin", "root").unwrap();
-    let revoked = as_actor(admin, auth.revoke("kept-user", RevokeScope::All)).await;
+    let revoked = within_actor(admin, auth.revoke("kept-user", RevokeScope::All)).await;
     assert_eq!(revoked.unwrap(), 1);
     assert!(store.load(id, now, false).await.unwrap().is_none());
     assert_eq!(auth.revoke("kept-user", RevokeScope::All).await.unwrap(), 0);

@@ -25,7 +25,7 @@ match client.get(url).json::<Rates>().await {
 
 ## 事件来源
 
-| `ErrorSource` | 产生位置 | 字段 |
+| `ErrorOrigin` | 产生位置 | 字段 |
 |---|---|---|
 | `Http { method, route, status }` | handler 返回任何 5xx（含 504 超时） | `code` 为 `AppErr` 的 code，`request_id` 为本请求的 id；`AppErr::internal` 与 `?` 转来的字符串、io、配置错误带 `location` |
 | `Panic { surface }` | `catch_handler_panic` 兜住的 panic（`task`、`event`、`resident`、`plugin`、`command`，同步回调为 `callback`）；HTTP、WebSocket、TCP、UDP、dispatch handler 的 panic（surface 为协议名） | `location` 是 panic 的位置；HTTP 请求带 `request_id`；同一请求的 500 不再产生 `Http` 事件 |

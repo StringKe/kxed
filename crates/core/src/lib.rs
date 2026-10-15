@@ -47,7 +47,7 @@ pub use config::ConfigCheckOutcome;
 pub use config::{
     check_registered_sections, check_sections, config_schema_error, section_checks,
     unregistered_owner_sections, ConfigError, ConfigLoader, ConfigRepository, ConfigSection,
-    ConfigSources, EnvironmentSource, ExposeSecret, Secret, SecretString, SectionCheck,
+    ConfigSources, EnvironmentOrigin, ExposeSecret, Secret, SecretString, SectionCheck,
 };
 #[doc(hidden)]
 pub use execution::{execution_origin, within_execution_origin, ExecutionOrigin};

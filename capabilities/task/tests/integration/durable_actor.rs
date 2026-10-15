@@ -1,6 +1,6 @@
 use crate::support;
 
-use kxed_core::audit::{as_actor, Actor};
+use kxed_core::audit::{within_actor, Actor};
 use kxed_task::storage::TaskStoreError;
 use kxed_task::{
     CronOccurrence, CronOccurrenceCursor, CronReadError, CronSchedule, TaskOutcome, TaskSpec,
@@ -40,13 +40,13 @@ async fn a_claimed_task_and_its_stored_graph_run_as_the_submitter() {
     let durable = durable().await;
     let service = &durable.service;
 
-    let normal = as_actor(
+    let normal = within_actor(
         admin(),
         service.submit(WhoRuns).max_result(1_024).into_future(),
     )
     .await
     .unwrap();
-    let tree = as_actor(
+    let tree = within_actor(
         admin(),
         service
             .submit(ActorTree::default())
@@ -70,7 +70,7 @@ async fn a_claimed_map_mapper_runs_as_the_submitter() {
     let durable = durable().await;
     let service = &durable.service;
 
-    let handle = as_actor(
+    let handle = within_actor(
         admin(),
         service.submit(MapScope).max_result(1_024).into_future(),
     )
@@ -88,7 +88,7 @@ async fn a_claimed_map_mapper_runs_as_the_submitter() {
 async fn a_stored_cron_occurrence_runs_as_cron_rather_than_its_registrant() {
     let durable = durable().await;
     let service = &durable.service;
-    let schedule = as_actor(
+    let schedule = within_actor(
         admin(),
         service.schedule_cron(CronSchedule::parse("* * * * * *").unwrap(), WhoRuns),
     )
@@ -112,7 +112,7 @@ async fn a_submitter_that_does_not_fit_the_actor_id_column_is_rejected() {
     let service = &durable.service;
     let named = Actor::new("admin", "alice").unwrap();
 
-    let submitted = as_actor(
+    let submitted = within_actor(
         named,
         service.submit(WhoRuns).max_result(1_024).into_future(),
     )

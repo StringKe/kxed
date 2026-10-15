@@ -1,4 +1,4 @@
-use super::{bounded_duration, config_error, ConfigError, ConfigSection, ServerSection};
+use super::{bounded_duration, config_error, ConfigError, ConfigSection, ServerConfig};
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -68,7 +68,7 @@ impl TlsSection {
         }
         if !cfg!(any(feature = "tls", feature = "tls-ring")) {
             return Err(config_error(
-                ServerSection::NAMESPACE,
+                ServerConfig::NAMESPACE,
                 "tls.enabled requires kxed built with feature tls or tls-ring",
             ));
         }
@@ -77,7 +77,7 @@ impl TlsSection {
                 .filter(|path| !path.as_os_str().is_empty())
                 .ok_or_else(|| {
                     config_error(
-                        ServerSection::NAMESPACE,
+                        ServerConfig::NAMESPACE,
                         format!("tls.{key} is required when tls.enabled = true"),
                     )
                 })

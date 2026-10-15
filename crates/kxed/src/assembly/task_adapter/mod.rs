@@ -2,7 +2,8 @@ mod pool;
 
 use bytes::Bytes;
 use kxed_fabric::{
-    AskErr, Dest, FabricHandle, NodeCapabilities, NodeId, HANDLER_PANIC_PAYLOAD, KIND_TASK_EXECUTE,
+    AskError, Dest, FabricHandle, NodeCapabilities, NodeId, HANDLER_PANIC_PAYLOAD,
+    KIND_TASK_EXECUTE,
 };
 use kxed_task::{
     LocalTaskAdapter, RemoteExecuteError, RemoteExecuteFuture, TaskAffinity, TaskRoute,
@@ -56,7 +57,7 @@ impl FabricTaskAdapter {
     /// 放置面 degraded 或剩余候选为空时返回 `None`，表示这一刻没有亲和判定可言。
     fn affine_owner(&self, affinity: &TaskAffinity, excluded: &[NodeId]) -> Option<NodeId> {
         let hosts = self.fabric.resident_hosts();
-        if hosts.degraded() {
+        if hosts.is_degraded() {
             return None;
         }
         let digest = kxed_fabric::placement::key_digest(affinity.namespace(), affinity.key_str());
@@ -250,20 +251,20 @@ enum Attempt {
 }
 
 /// 发送前失败表示 handler 一次也没跑过，可以改投次优候选；其余结局立即返回。
-fn classify(reply: Result<Bytes, AskErr>) -> Attempt {
+fn classify(reply: Result<Bytes, AskError>) -> Attempt {
     match reply {
         Ok(bytes) => Attempt::Done(Ok(bytes)),
         // Timeout 与 Interrupted 是「帧已交给传输层、结果未知」的结局；TooLarge 与 Handler
         // 只可能来自 handler 跑完之后的应答，同样不能当成从未尝试而在本机重跑一次副作用。
-        Err(AskErr::Timeout | AskErr::Interrupted | AskErr::TooLarge) => {
+        Err(AskError::Timeout | AskError::Interrupted | AskError::TooLarge) => {
             Attempt::Done(Err(RemoteExecuteError::Indeterminate))
         }
-        Err(AskErr::Handler(payload)) if payload == HANDLER_PANIC_PAYLOAD => {
+        Err(AskError::Handler(payload)) if payload == HANDLER_PANIC_PAYLOAD => {
             Attempt::Done(Err(RemoteExecuteError::Panic))
         }
-        Err(AskErr::Handler(_)) => Attempt::Done(Err(RemoteExecuteError::Indeterminate)),
-        Err(AskErr::Closed) => Attempt::Withdrawn,
-        Err(AskErr::Busy | AskErr::Overloaded | AskErr::PeerDead | AskErr::NoRoute) => {
+        Err(AskError::Handler(_)) => Attempt::Done(Err(RemoteExecuteError::Indeterminate)),
+        Err(AskError::Closed) => Attempt::Withdrawn,
+        Err(AskError::Busy | AskError::Overloaded | AskError::PeerDead | AskError::NoRoute) => {
             Attempt::NextCandidate
         }
     }

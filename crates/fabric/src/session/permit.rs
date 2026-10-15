@@ -1,4 +1,4 @@
-use super::{ask_charge, outbound_charge, CreditLease, QueuedReply, Session};
+use super::{ask_charge, outbound_charge, CreditLease, PeerSession, QueuedReply};
 use crate::budget::{Budgeted, BytePermit};
 use crate::codec::{WireFrame, MAX_REPLY_FRAME};
 use crate::types::Reject;
@@ -7,7 +7,7 @@ use std::sync::atomic::Ordering;
 use tokio::sync::OwnedSemaphorePermit;
 
 pub(crate) struct AppPermit<'a> {
-    session: &'a Session,
+    session: &'a PeerSession,
     bytes: Option<BytePermit>,
     restore_credit: bool,
 }
@@ -25,7 +25,7 @@ impl Drop for AppPermit<'_> {
     }
 }
 
-impl Session {
+impl PeerSession {
     pub(crate) fn reserve_app(&self, kind: u16, bytes: usize) -> Result<AppPermit<'_>, Reject> {
         self.reserve_charged(outbound_charge(kind, bytes))
     }
@@ -104,7 +104,7 @@ impl Session {
 impl ReplyPermit {
     pub(super) fn enqueue(
         self,
-        session: &Session,
+        session: &PeerSession,
         frame: WireFrame,
         credit: CreditLease,
     ) -> Result<(), Reject> {

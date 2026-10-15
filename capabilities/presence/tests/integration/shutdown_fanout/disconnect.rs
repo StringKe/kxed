@@ -3,7 +3,7 @@ use super::proxy::{Mode, Proxy};
 use super::{owns, wait_for};
 use bytes::Bytes;
 use kxed_core::testing::geometric_midpoint;
-use kxed_fabric::{AckErr, Dest, FabricConfig, NodeId, Uid, KIND_PRESENCE_SYNC};
+use kxed_fabric::{AckError, Dest, FabricSettings, NodeId, Uid, KIND_PRESENCE_SYNC};
 use kxed_presence::ClientFrame;
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
@@ -12,14 +12,14 @@ async fn disconnected_shutdown(in_flight: bool, recover_within_window: bool) {
     let reserved = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let target = reserved.local_addr().unwrap();
     let mut proxy = Proxy::start(target).await;
-    let mut config = FabricConfig::with_ephemeral_ports().unwrap();
+    let mut config = FabricSettings::with_ephemeral_ports().unwrap();
     config.node_id = NodeId(2);
     config.cluster_bind = target;
     config.cluster_advertise = proxy.address;
     config.placement_quorum = 2;
     drop(reserved);
     let healthy = Peer::with_config(config).await;
-    let mut config = FabricConfig::with_ephemeral_ports().unwrap();
+    let mut config = FabricSettings::with_ephemeral_ports().unwrap();
     config.node_id = NodeId(1);
     config.placement_quorum = 2;
     config.seeds = vec![healthy.fabric.gossip_advertise().unwrap().to_string()];
@@ -73,7 +73,7 @@ async fn disconnected_shutdown(in_flight: bool, recover_within_window: bool) {
                     Duration::from_secs(1)
                 )
                 .await,
-            Err(AckErr::PeerDead)
+            Err(AckError::PeerDead)
         );
     }
     let window = if recover_within_window {

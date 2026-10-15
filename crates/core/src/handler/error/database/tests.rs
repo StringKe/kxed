@@ -149,19 +149,19 @@ fn every_kind_maps_to_one_status_code_and_class() {
         (
             coded("P0001", "1205: raised by a trigger"),
             500,
-            "database_error",
+            "database_failed",
             FailureClass::Indeterminate,
         ),
         (
             coded("42601", "1 (x): syntax error"),
             500,
-            "database_error",
+            "database_failed",
             FailureClass::Indeterminate,
         ),
         (
             DbErr::Exec(RuntimeErr::Internal("bad".into())),
             500,
-            "database_error",
+            "database_failed",
             FailureClass::Indeterminate,
         ),
     ];
@@ -184,7 +184,7 @@ fn every_kind_maps_to_one_status_code_and_class() {
 fn an_unclassified_error_hides_the_database_text() {
     let app = AppErr::from(DbErr::Custom("postgres://user:secret@db/app".into()));
     assert_eq!(app.to_string(), "internal error");
-    assert_eq!(app.code(), Some("database_error"));
+    assert_eq!(app.code(), Some("database_failed"));
 }
 
 /// `Plugin::start` 里直接 `?` 的迁移错误同样只带类别与错误码。

@@ -76,7 +76,7 @@ impl<G: Guard, S: Send + Sync> FromRequestParts<S> for Authenticated<G> {
                 identity,
                 guard: PhantomData,
             }),
-            None if context.identity_unavailable_for(G::NAME) => {
+            None if context.is_identity_unavailable_for(G::NAME) => {
                 Err(AppErr::authentication_unavailable().into_response())
             }
             None => Err(AppErr::unauthorized().into_response()),

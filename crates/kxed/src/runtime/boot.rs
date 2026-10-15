@@ -7,7 +7,7 @@ use crate::protocol::http::MetricsRenderer;
 use crate::topic::{TopicFanout, TOPIC_MEMBERSHIPS_PER_CONNECTION};
 use crate::Result;
 use kxed_core::ConfigLoader;
-use kxed_fabric::{FabricConfig as InternalFabricConfig, FabricHandle};
+use kxed_fabric::{FabricHandle, FabricSettings as InternalFabricConfig};
 use kxed_presence::PresenceRuntime;
 use std::sync::Arc;
 use std::time::Duration;

@@ -97,7 +97,7 @@ where
 impl Sse<TopicStream> {
     /// 按 `App::channel` 的规则订阅 topic：`broadcast` 到它的 Event 以与 WebSocket 相同的 JSON 作为 `data` 发出。
     /// # Errors
-    /// 规则拒绝 403 `channel_denied`、身份失效 401、规则故障 503；runtime 停止服务 503，topic 过长 413，成员数达到上限 429 `topic_limit`。
+    /// 规则拒绝 403 `channel_denied`、身份失效 401、规则故障 503；runtime 停止服务 503，topic 过长 413，成员数达到上限 429 `topic_limit_exceeded`。
     pub async fn from_topic(ctx: &AppCtx, topic: &str) -> Result<Self, AppErr> {
         kxed_core::authorize_channel(ctx, topic).await?;
         let runtime = operational_runtime(ctx)?;
@@ -112,7 +112,7 @@ impl Sse<TopicStream> {
                 StatusCode::TOO_MANY_REQUESTS,
                 "topic membership limit reached",
             )
-            .with_code("topic_limit"),
+            .with_code("topic_limit_exceeded"),
             other => AppErr::from(other),
         })?;
         let termination = connection.inner.termination.subscribe();

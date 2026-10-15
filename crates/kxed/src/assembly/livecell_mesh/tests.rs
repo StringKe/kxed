@@ -1,25 +1,25 @@
 use super::ask_error;
 use crate::plugins::livecell::mesh::MeshAskError;
 use bytes::Bytes;
-use kxed_fabric::AskErr;
+use kxed_fabric::AskError;
 
 /// 九个变体逐条钉死。漏掉一个新变体会被编译器在 `ask_error` 里挡住，但把某个
 /// 变体悄悄改到另一类不会，只有这里的等值断言能拦下来。
 #[test]
 fn every_ask_error_maps_to_exactly_one_mesh_error() {
     let cases = [
-        (AskErr::Busy, MeshAskError::Busy),
-        (AskErr::Overloaded, MeshAskError::Busy),
+        (AskError::Busy, MeshAskError::Busy),
+        (AskError::Overloaded, MeshAskError::Busy),
         (
-            AskErr::Handler(Bytes::from_static(b"redacted")),
+            AskError::Handler(Bytes::from_static(b"redacted")),
             MeshAskError::Busy,
         ),
-        (AskErr::Timeout, MeshAskError::Timeout),
-        (AskErr::PeerDead, MeshAskError::PeerDead),
-        (AskErr::Closed, MeshAskError::Closed),
-        (AskErr::NoRoute, MeshAskError::NoRoute),
-        (AskErr::TooLarge, MeshAskError::TooLarge),
-        (AskErr::Interrupted, MeshAskError::Interrupted),
+        (AskError::Timeout, MeshAskError::Timeout),
+        (AskError::PeerDead, MeshAskError::PeerDead),
+        (AskError::Closed, MeshAskError::Closed),
+        (AskError::NoRoute, MeshAskError::NoRoute),
+        (AskError::TooLarge, MeshAskError::TooLarge),
+        (AskError::Interrupted, MeshAskError::Interrupted),
     ];
     for (fabric, expected) in cases {
         let label = format!("{fabric:?}");
@@ -33,7 +33,9 @@ fn every_ask_error_maps_to_exactly_one_mesh_error() {
 fn handler_messages_never_leak_into_the_mesh_error() {
     for message in ["boom", "database timeout at 10.0.0.7", ""] {
         assert_eq!(
-            ask_error(AskErr::Handler(Bytes::copy_from_slice(message.as_bytes()))),
+            ask_error(AskError::Handler(Bytes::copy_from_slice(
+                message.as_bytes()
+            ))),
             MeshAskError::Busy
         );
     }

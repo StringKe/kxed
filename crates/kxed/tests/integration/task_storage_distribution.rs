@@ -6,7 +6,8 @@ use kxed::prelude::*;
 use kxed::task::storage::{SqlTaskStore, SqlTaskStoreConfig};
 use kxed::task::{TaskHandle, TaskOutcome, TaskResult, TaskService, TaskSpec, TaskStatus};
 use kxed_fabric::{
-    AskHandlerError, Envelope, FabricConfig, FabricHandle, MailboxHandler, NodeCapabilities, NodeId,
+    AskHandlerError, Envelope, FabricHandle, FabricSettings, MailboxHandler, NodeCapabilities,
+    NodeId,
 };
 use kxed_task::TaskSettings;
 use std::future::Future;
@@ -52,12 +53,12 @@ fn unique_node_id() -> NodeId {
     NodeId(u128::from(NEXT.fetch_add(1, Ordering::Relaxed)))
 }
 
-fn executor_fabric_config(seeds: Vec<String>) -> FabricConfig {
+fn executor_fabric_config(seeds: Vec<String>) -> FabricSettings {
     // 端口交给内核在 bind 时选：先预留再 bind 会在两步之间留一个窗口，
     // 并行用例可能抢到同一个号，boot 随机以 AddrInUse 失败。
     let cluster_addr: SocketAddr = "127.0.0.1:0".parse().unwrap();
     let gossip_addr: SocketAddr = "127.0.0.1:0".parse().unwrap();
-    FabricConfig {
+    FabricSettings {
         node_id: unique_node_id(),
         generation: 1,
         cluster_id: "kxed".to_string(),
@@ -69,7 +70,7 @@ fn executor_fabric_config(seeds: Vec<String>) -> FabricConfig {
         // seeds 非空的进程 quorum 必须 >= 2，否则被隔离的节点会继续自认 owner；
         // 这两个用例只验证 Task 选路，不依赖 placement quorum。
         placement_quorum: if seeds.is_empty() { 1 } else { 2 },
-        retire_deadline: std::time::Duration::from_secs(3),
+        retire_timeout: std::time::Duration::from_secs(3),
         seeds,
         psk: None,
         explicit_identity: true,

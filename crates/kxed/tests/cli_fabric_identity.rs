@@ -6,7 +6,7 @@ use kxed::command::{Cell, Record};
 use kxed::config::ConfigRepository;
 use kxed::prelude::*;
 use kxed::serde_json::{self, Value};
-use kxed_fabric::{FabricConfig, FabricHandle};
+use kxed_fabric::{FabricHandle, FabricSettings};
 use std::net::SocketAddr;
 use std::path::Path;
 
@@ -23,7 +23,7 @@ impl Command for FabricIdentity {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let fabric = ctx.require_state::<FabricHandle>()?;
         let repository = ctx.require_state::<ConfigRepository>()?;
-        let config = FabricConfig::from_repository(&repository).map_err(AppErr::internal)?;
+        let config = FabricSettings::from_repository(&repository).map_err(AppErr::internal)?;
         let psk = config.psk.as_ref();
         let cluster_psk = psk.is_some_and(|psk| psk.primary.expose_secret() == CLUSTER_PSK);
         let text = |address: Option<SocketAddr>| address.map(|address| address.to_string());
@@ -123,7 +123,7 @@ async fn a_command_process_drops_the_cluster_key_and_advertise_of_the_deployment
 async fn dropped_by_the_command_process(directory: &Path, deployment: fn(&Path) -> ConfigLoader) {
     // 前提：这份部署配置本身解析出集群 PSK、接受钥与回环之外的 advertise。
     let deployed = deployment(directory).load().unwrap();
-    let deployed = FabricConfig::from_repository(&deployed).unwrap();
+    let deployed = FabricSettings::from_repository(&deployed).unwrap();
     let cluster = deployed.psk.as_ref().expect("the deployment has a PSK");
     assert_eq!(cluster.primary.expose_secret(), CLUSTER_PSK);
     assert!(cluster.accept.is_some());

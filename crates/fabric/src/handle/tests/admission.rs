@@ -45,7 +45,7 @@ async fn a_local_admission_panic_is_contained_like_a_remote_one() {
         handle
             .ask(Dest::Local, 41, Bytes::new(), Duration::from_secs(1))
             .await,
-        Err(AskErr::Handler(Bytes::from_static(HANDLER_PANIC_PAYLOAD)))
+        Err(AskError::Handler(Bytes::from_static(HANDLER_PANIC_PAYLOAD)))
     );
     assert_eq!(
         handle
@@ -102,7 +102,7 @@ async fn a_duplicate_of_an_open_session_is_refused_until_it_closes() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_inbound_hello_from_another_version_is_counted_separately() {
     let handle = FabricHandle::boot(
-        FabricConfig::with_ephemeral_ports().unwrap(),
+        FabricSettings::with_ephemeral_ports().unwrap(),
         CountingHandler::new(),
     )
     .await

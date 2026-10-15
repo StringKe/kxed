@@ -1,4 +1,4 @@
-use super::{config_error, ConfigError, ConfigSection, ServerSection};
+use super::{config_error, ConfigError, ConfigSection, ServerConfig};
 use std::sync::Arc;
 
 const MIN_BYTES_FLOOR: u64 = 32;
@@ -118,5 +118,5 @@ impl CompressionSection {
 }
 
 fn error(message: impl Into<String>) -> ConfigError {
-    config_error(ServerSection::NAMESPACE, message)
+    config_error(ServerConfig::NAMESPACE, message)
 }

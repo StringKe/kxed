@@ -155,7 +155,7 @@ pub(super) fn spawn_node(
         .env("KXED__FABRIC__GOSSIP__ADVERTISE", ephemeral.as_str())
         .env("KXED__FABRIC__SEEDS", spec.seed)
         .env("KXED__FABRIC__PLACEMENT__QUORUM", spec.quorum.to_string())
-        .env("KXED__FABRIC__CLUSTER_ID", spec.cluster_id)
+        .env("KXED__FABRIC__CLUSTER__ID", spec.cluster_id)
         .env("KXED_ANNOUNCE", &announce)
         .env("KXED_STATUS", &status)
         .env("KXED_COMMAND", &command)

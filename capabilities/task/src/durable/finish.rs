@@ -29,7 +29,7 @@ pub(crate) fn report_settled(name: &str, status: TaskStatus, panicked: bool) {
     };
     if reported {
         kxed_core::report::report_error(|| {
-            kxed_core::report::ErrorEvent::new(kxed_core::report::ErrorSource::Task {
+            kxed_core::report::ErrorEvent::new(kxed_core::report::ErrorOrigin::Task {
                 name: name.to_owned(),
                 status: status.as_str(),
             })

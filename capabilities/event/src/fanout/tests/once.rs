@@ -62,7 +62,7 @@ fn handled<'a>(
     _payload: Bytes,
     _ctx: &'a AppCtx,
     _task: Option<&'a crate::DeliveryTask>,
-) -> crate::OnFut<'a> {
+) -> crate::OnFuture<'a> {
     Box::pin(async { crate::EventOnOutcome::Handled })
 }
 

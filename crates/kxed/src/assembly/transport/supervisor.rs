@@ -36,7 +36,7 @@ mod tests {
     use super::*;
     use crate::plugin::PluginStopSignal;
     use crate::runtime::{boot_runtime, RuntimeTask};
-    use kxed_fabric::FabricConfig as InternalFabricConfig;
+    use kxed_fabric::FabricSettings as InternalFabricConfig;
 
     async fn runtime_with_finished_task() -> Arc<Runtime> {
         let config = InternalFabricConfig::with_ephemeral_ports().expect("config");

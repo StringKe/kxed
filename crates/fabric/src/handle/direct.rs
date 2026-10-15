@@ -2,7 +2,7 @@ use super::{
     local_hello, retire_session, session_departure_hook, start_session, FabricHandle, Inner,
 };
 use crate::auth::HandshakeRole;
-use crate::session::{exchange_hello, Session};
+use crate::session::{exchange_hello, PeerSession};
 use crate::types::{AskHandlerError, Envelope, MailboxHandler, NodeId};
 use bytes::Bytes;
 use std::future::Future;
@@ -54,7 +54,7 @@ pub async fn tcp_pair(
     Ok((a, b))
 }
 
-pub(super) fn install_direct_session(inner: &Arc<Inner>, session: Arc<Session>) {
+pub(super) fn install_direct_session(inner: &Arc<Inner>, session: Arc<PeerSession>) {
     let route_token = inner.next_session_route.fetch_add(1, Ordering::Relaxed);
     session.set_route_token(route_token);
     session.set_departure_hook(session_departure_hook(inner));

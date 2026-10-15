@@ -23,7 +23,7 @@ impl MailboxHandler for PendingAsk {
 
 async fn local_pair(handler: Arc<dyn MailboxHandler>) -> (FabricHandle, FabricHandle) {
     let left = boot_inner(
-        FabricConfig::with_ephemeral_ports().expect("settlement config"),
+        FabricSettings::with_ephemeral_ports().expect("settlement config"),
         handler,
         false,
         Arc::new(|| true),
@@ -31,7 +31,7 @@ async fn local_pair(handler: Arc<dyn MailboxHandler>) -> (FabricHandle, FabricHa
     .await
     .expect("settlement fabric");
     let right = boot_inner(
-        FabricConfig::with_ephemeral_ports().expect("settlement config"),
+        FabricSettings::with_ephemeral_ports().expect("settlement config"),
         CountingHandler::new(),
         false,
         Arc::new(|| true),

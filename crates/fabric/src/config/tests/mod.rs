@@ -10,7 +10,7 @@ mod session;
 
 #[test]
 fn empty_env_loopback() {
-    let c = FabricConfig::from_vars(|_| None).unwrap();
+    let c = FabricSettings::from_vars(|_| None).unwrap();
     assert_eq!(c.cluster_bind, "127.0.0.1:0".parse().unwrap());
     assert_eq!(c.gossip_bind, "127.0.0.1:0".parse().unwrap());
     assert_eq!(c.cluster_advertise, c.cluster_bind);
@@ -20,7 +20,7 @@ fn empty_env_loopback() {
 #[test]
 fn explicit_bind_enables_seedless_first_node() {
     let c =
-        FabricConfig::from_vars(|key| (key == "CLUSTER_BIND").then(|| "127.0.0.1:0".to_string()))
+        FabricSettings::from_vars(|key| (key == "CLUSTER_BIND").then(|| "127.0.0.1:0".to_string()))
             .unwrap();
     assert!(c.seeds.is_empty());
 }
@@ -28,13 +28,13 @@ fn explicit_bind_enables_seedless_first_node() {
 #[test]
 fn pod_ip_alone_keeps_loopback_addresses() {
     let c =
-        FabricConfig::from_vars(|key| (key == "POD_IP").then(|| "10.0.1.8".to_string())).unwrap();
+        FabricSettings::from_vars(|key| (key == "POD_IP").then(|| "10.0.1.8".to_string())).unwrap();
     assert_eq!(c.cluster_advertise, "127.0.0.1:0".parse().unwrap());
 }
 
 #[test]
 fn multicast_pod_ip_is_not_a_valid_advertise_address() {
-    let result = FabricConfig::from_vars(|key| match key {
+    let result = FabricSettings::from_vars(|key| match key {
         "CLUSTER_BIND" | "GOSSIP_BIND" => Some("0.0.0.0:0".to_string()),
         "POD_IP" => Some("224.0.0.1".to_string()),
         _ => None,
@@ -47,7 +47,7 @@ fn wildcard_refuses_without_pod_ip() {
     let mut values = HashMap::new();
     values.insert("CLUSTER_BIND", "0.0.0.0:7900");
     values.insert("GOSSIP_BIND", "0.0.0.0:7901");
-    assert!(FabricConfig::from_vars(|key| values.get(key).map(ToString::to_string)).is_err());
+    assert!(FabricSettings::from_vars(|key| values.get(key).map(ToString::to_string)).is_err());
 }
 
 #[test]
@@ -57,7 +57,7 @@ fn wildcard_with_pod_ip() {
     values.insert("GOSSIP_BIND", "0.0.0.0:7901");
     values.insert("POD_IP", "10.0.1.8");
     values.insert("PSK", "wildcard-shared-secret-0123456789ab");
-    let config = FabricConfig::from_vars(|key| values.get(key).map(ToString::to_string)).unwrap();
+    let config = FabricSettings::from_vars(|key| values.get(key).map(ToString::to_string)).unwrap();
     assert_eq!(config.cluster_advertise, "10.0.1.8:7900".parse().unwrap());
 }
 
@@ -78,7 +78,7 @@ fn repository_accepts_canonical_fabric_paths() {
         .unwrap()
         .load()
         .unwrap();
-    let config = FabricConfig::from_repository(&repository).unwrap();
+    let config = FabricSettings::from_repository(&repository).unwrap();
     assert_eq!(config.cluster_advertise, "10.0.1.8:7900".parse().unwrap());
     assert_eq!(config.seeds, ["seed.internal:7901"]);
 }
@@ -94,7 +94,7 @@ fn repository_ignores_framework_capability_sections() {
         .unwrap()
         .load()
         .unwrap();
-    let config = FabricConfig::from_repository(&repository).unwrap();
+    let config = FabricSettings::from_repository(&repository).unwrap();
     assert_eq!(config.capabilities, NodeCapabilities::ALL);
 }
 
@@ -105,7 +105,7 @@ fn repository_rejects_unknown_fabric_field() {
         .unwrap()
         .load()
         .unwrap();
-    let error = FabricConfig::from_repository(&repository).unwrap_err();
+    let error = FabricSettings::from_repository(&repository).unwrap_err();
     assert!(error.to_string().contains("clusterr"), "{error}");
 }
 
@@ -117,8 +117,8 @@ fn ipv6_pod_ip_brackets() {
 
 #[test]
 fn seeds_kept_as_hostnames() {
-    let config = FabricConfig::from_vars(|key| match key {
-        "CLUSTER_SEEDS" => Some("kxed-gossip.default.svc.cluster.local:7901".to_string()),
+    let config = FabricSettings::from_vars(|key| match key {
+        "SEEDS" => Some("kxed-gossip.default.svc.cluster.local:7901".to_string()),
         "PLACEMENT_QUORUM" => Some("2".to_string()),
         _ => None,
     })
@@ -138,7 +138,7 @@ fn node_id_distinguishes_fixed_hex_from_decimal() {
     assert!(identity(Some("not-a-node-id"), Some("3")).is_err());
 }
 
-/// 环境变量按文本进入 schema：固定 32 位的十六进制 node_id 与带前导零的 cluster_id 不能被当作数字改写。
+/// 环境变量按文本进入 schema：固定 32 位的十六进制 node_id 与带前导零的 cluster.id 不能被当作数字改写。
 #[test]
 fn environment_identity_keeps_its_text() {
     let root = tempfile::tempdir().unwrap();
@@ -146,7 +146,7 @@ fn environment_identity_keeps_its_text() {
         root.path().join(".env"),
         "KXED__FABRIC__NODE_ID=00000000000000000000000000000010\n\
          KXED__FABRIC__GENERATION=1\n\
-         KXED__FABRIC__CLUSTER_ID=007\n",
+         KXED__FABRIC__CLUSTER__ID=007\n",
     )
     .unwrap();
     let repository = kxed_core::ConfigLoader::testing()
@@ -154,7 +154,7 @@ fn environment_identity_keeps_its_text() {
         .read_dotenv(true)
         .load()
         .unwrap();
-    let config = FabricConfig::from_repository(&repository).unwrap();
+    let config = FabricSettings::from_repository(&repository).unwrap();
     assert_eq!(config.node_id, NodeId(0x10));
     assert_eq!(config.generation, 1);
     assert_eq!(config.cluster_id, "007");
@@ -169,5 +169,23 @@ fn stable_identity_requires_a_positive_explicit_generation() {
         (Some(""), Some("")),
     ] {
         assert!(identity(values.0, values.1).is_err());
+    }
+}
+
+/// 改名前的键按未知字段 fail-closed，旧配置不会被静默忽略。
+#[test]
+fn renamed_keys_fail_closed_as_unknown_fields() {
+    for (path, value) in [
+        ("fabric.cluster_id", serde_json::json!("kxed")),
+        ("fabric.session.retire_deadline", serde_json::json!("3s")),
+    ] {
+        let repository = kxed_core::ConfigLoader::testing()
+            .with_override(path, value)
+            .unwrap()
+            .load()
+            .unwrap();
+        let error = FabricSettings::from_repository(&repository).unwrap_err();
+        let leaf = path.rsplit('.').next().unwrap();
+        assert!(error.to_string().contains(leaf), "{error}");
     }
 }

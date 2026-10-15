@@ -43,7 +43,7 @@ const CASES: [(Reject, StatusCode, &str, bool, &str); 6] = [
     (
         Reject::Encode,
         StatusCode::INTERNAL_SERVER_ERROR,
-        "encode",
+        "encode_failed",
         false,
         "payload could not be encoded",
     ),

@@ -1,8 +1,8 @@
 use kxed_core::plugin::PluginManager;
 use kxed_event::{
     decode_event_frame, decode_payload, encode_event_frame, event_json_result, event_payload_limit,
-    payload_bytes, Bytes, Event, EventCodecReg, EventJsonError, EventOn, EventOnOutcome,
-    EventPlugin, EventService, EventWireError, OnFut, Reject,
+    payload_bytes, Bytes, Event, EventCodecRegistration, EventJsonError, EventOn, EventOnOutcome,
+    EventPlugin, EventService, EventWireError, OnFuture, Reject,
 };
 use kxed_fabric::{CountingHandler, FabricHandle, MAX_PAYLOAD};
 use serde::{Deserialize, Serialize};
@@ -39,7 +39,7 @@ fn probe_on<'a>(
     bytes: Bytes,
     app: &'a kxed_core::AppCtx,
     _task: Option<&'a kxed_event::DeliveryTask>,
-) -> OnFut<'a> {
+) -> OnFuture<'a> {
     Box::pin(async move {
         let Some(event) = decode_payload::<Probe>(&bytes) else {
             return EventOnOutcome::DecodeRejected;
@@ -54,7 +54,7 @@ fn probe_on<'a>(
 }
 
 kxed_event::__inventory::submit! {
-    EventCodecReg {
+    EventCodecRegistration {
         name: Probe::NAME,
         explicit: true,
         source: "payload_compat::Probe",

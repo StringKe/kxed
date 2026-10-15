@@ -35,9 +35,9 @@ use crate::types::{Evict, Put, SyncFrame, PRESENCE_TOPIC};
 use bytes::Bytes;
 use kxed_core::testing::EVENT_LIMIT;
 use kxed_fabric::{
-    AckErr, AskHandlerError, ConnId, CountingHandler, Dest, Envelope, FabricConfig, FabricHandle,
-    InboundMode, MailboxHandler, NodeId, Reject, Uid, KIND_CONNECTION_PUSH, KIND_PRESENCE_EVICT,
-    KIND_PRESENCE_PUT, KIND_PRESENCE_SYNC, MAX_PAYLOAD,
+    AckError, AskHandlerError, ConnId, CountingHandler, Dest, Envelope, FabricHandle,
+    FabricSettings, InboundMode, MailboxHandler, NodeId, Reject, Uid, KIND_CONNECTION_PUSH,
+    KIND_PRESENCE_EVICT, KIND_PRESENCE_PUT, KIND_PRESENCE_SYNC, MAX_PAYLOAD,
 };
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Weak};

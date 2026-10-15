@@ -17,7 +17,7 @@ async fn wait_until(label: &str, condition: impl Fn() -> bool) {
 async fn queue_ask_then_acked_tells(
     sender: &FabricHandle,
     receiver: &FabricHandle,
-) -> tokio::task::JoinHandle<Result<Bytes, AskErr>> {
+) -> tokio::task::JoinHandle<Result<Bytes, AskError>> {
     let peer = receiver.local_id();
     receiver.pause_all_peers(true);
     let ask_sender = sender.clone();

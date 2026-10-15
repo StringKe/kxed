@@ -47,7 +47,7 @@ impl<T: AsRef<str> + ?Sized> IntoCronScheduleId for &T {
 /// （`lookup_task` 的错误类型没有 `Closed`，返回同为 503 的 `OwnerUnavailable`）；停机后准入闸门同样返回 `Closed`，不绕过 drain。
 pub trait AppCtxTasks {
     /// 队列控制、死信与维护状态这类运维操作的 [`TaskService`]：`ctx.tasks()?.pause_queue("reports").await?`。
-    /// 没有安装 `TaskPlugin` 时返回 500、code `state_missing`。
+    /// 没有安装 `TaskPlugin` 时返回 500、code `state_not_registered`。
     fn tasks(&self) -> Result<Arc<TaskService>, AppErr>;
 
     /// `ctx.submit(task).await?` 立即入队；`.at`、`.after`、`.key`、`.retry` 等链式方法见 [`Submit`]。

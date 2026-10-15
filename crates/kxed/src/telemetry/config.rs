@@ -5,7 +5,7 @@ use std::time::Duration;
 /// `telemetry` namespace：OTLP 导出 traces 与 HTTP 指标。字段在 feature 关闭时照常反序列化，
 /// `otlp.enabled` 才要求编译了 otel，所以配置了导出却没编进来的进程启动失败而不是静默不导出。
 #[derive(serde::Deserialize)]
-pub(crate) struct TelemetrySection {
+pub(crate) struct TelemetryConfig {
     service_name: Option<String>,
     otlp: OtlpSection,
     traces: TracesSection,
@@ -65,9 +65,9 @@ pub(crate) struct TelemetrySettings {
     pub(crate) logs: Option<tracing::Level>,
 }
 
-kxed_core::config_section!(TelemetrySection, secret_keys = ["otlp.headers"]);
+kxed_core::config_section!(TelemetryConfig, secret_keys = ["otlp.headers"]);
 
-impl ConfigSection for TelemetrySection {
+impl ConfigSection for TelemetryConfig {
     const NAMESPACE: &'static str = "telemetry";
 
     fn defaults() -> serde_json::Value {
@@ -90,7 +90,7 @@ impl ConfigSection for TelemetrySection {
     }
 }
 
-impl TelemetrySection {
+impl TelemetryConfig {
     pub(crate) fn settings(&self) -> Result<Option<TelemetrySettings>, ConfigError> {
         // 级别拼错时即使导出关闭也拒绝，打开导出的那次部署不会才第一次发现。
         let logs_level = self
@@ -172,7 +172,7 @@ fn endpoint(value: &str) -> Result<String, ConfigError> {
 
 fn error(message: impl Into<String>) -> ConfigError {
     ConfigError::Section {
-        namespace: TelemetrySection::NAMESPACE,
+        namespace: TelemetryConfig::NAMESPACE,
         message: message.into(),
     }
 }

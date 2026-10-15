@@ -35,7 +35,7 @@ services:
       # residents.hosting 默认 true 但要求本进程具备 TASK_EXECUTION；这个 preset 把
       # public 进程的 execution 关掉，声明了 #[resident] 的应用必须不把它放在此进程。
       KXED__RESIDENTS__HOSTING__ENABLED: "false"
-      KXED__FABRIC__CLUSTER_ID: kxed-compose
+      KXED__FABRIC__CLUSTER__ID: kxed-compose
       KXED__FABRIC__CLUSTER__BIND: 0.0.0.0:7900
       KXED__FABRIC__CLUSTER__ADVERTISE: ${KXED_PUBLIC_IP:-172.31.0.10}:7900
       KXED__FABRIC__GOSSIP__BIND: 0.0.0.0:7901
@@ -48,7 +48,7 @@ services:
       KXED__FABRIC__DETECTOR__GOSSIP_INTERVAL: 500ms
       KXED__FABRIC__DETECTOR__DEAD_NODE_GRACE: 1h
       # 被替换 session 的 drain 上界只约束运行期，不参与关停。
-      KXED__FABRIC__SESSION__RETIRE_DEADLINE: 3s
+      KXED__FABRIC__SESSION__RETIRE_TIMEOUT: 3s
       # N>1 下进程内 cache、session store 与限流计数在每个进程各存一份，必须显式声明这是不是预期语义。
       # 这个 preset 没有 Redis，只有 public 一个进程对外服务 HTTP，进程内语义因此成立。
       KXED__FABRIC__ALLOW_PROCESS_LOCAL: cache,session,rate_limit
@@ -118,7 +118,7 @@ services:
       KXED__TASKS__EXECUTION__ENABLED: "true"
       KXED__TASKS__CONCURRENCY: "256"
       KXED__TASKS__SCHEDULING__ENABLED: "true"
-      KXED__FABRIC__CLUSTER_ID: kxed-compose
+      KXED__FABRIC__CLUSTER__ID: kxed-compose
       KXED__FABRIC__CLUSTER__BIND: 0.0.0.0:7900
       KXED__FABRIC__CLUSTER__ADVERTISE: ${KXED_BACKGROUND_IP:-172.31.0.11}:7900
       KXED__FABRIC__GOSSIP__BIND: 0.0.0.0:7901
@@ -131,7 +131,7 @@ services:
       KXED__FABRIC__DETECTOR__GOSSIP_INTERVAL: 500ms
       KXED__FABRIC__DETECTOR__DEAD_NODE_GRACE: 1h
       # 被替换 session 的 drain 上界只约束运行期，不参与关停。
-      KXED__FABRIC__SESSION__RETIRE_DEADLINE: 3s
+      KXED__FABRIC__SESSION__RETIRE_TIMEOUT: 3s
       # 再平衡让大量实体同时冷激活并各自向全部前任扇出 release 探测，并发必须有上界。
       KXED__RESIDENTS__PLACEMENT__CLAIM_CONCURRENCY: "4"
       # N>1 下进程内 cache、session store 与限流计数在每个进程各存一份，必须显式声明这是不是预期语义。

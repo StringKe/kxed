@@ -108,7 +108,7 @@ impl IntoResponseParts for LocaleCookie {
     }
 }
 
-/// 没有安装 `I18nPlugin` 是装配错误：返回 500、code `state_missing`，与 `AppCtx::require_state` 一致。
+/// 没有安装 `I18nPlugin` 是装配错误：返回 500、code `state_not_registered`，与 `AppCtx::require_state` 一致。
 impl<S: Send + Sync> FromRequestParts<S> for RequestLocale {
     type Rejection = AppErr;
 

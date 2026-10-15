@@ -71,7 +71,7 @@ mod tests {
             .lossy(true)
             .finish(std::io::sink());
         crate::logging::record_installed(LogDropCounter(writer.error_counter()));
-        let config = kxed_fabric::FabricConfig::with_ephemeral_ports().expect("config");
+        let config = kxed_fabric::FabricSettings::with_ephemeral_ports().expect("config");
         let window = std::time::Duration::from_secs(30);
         let runtime = crate::runtime::boot_runtime(config, 1, window, None)
             .await

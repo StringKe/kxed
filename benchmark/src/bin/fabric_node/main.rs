@@ -6,7 +6,7 @@ use bytes::Bytes;
 use kxed_bench::{
     epoch_ms, read_control_file, wait_until_epoch, BenchCommand, CommandResult, NodeStatus,
 };
-use kxed_fabric::{CountingHandler, Dest, FabricConfig, FabricHandle, Reject};
+use kxed_fabric::{CountingHandler, Dest, FabricHandle, FabricSettings, Reject};
 use kxed_presence::PresenceRuntime;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
@@ -26,7 +26,7 @@ async fn main() {
 }
 
 async fn run() -> Result<(), String> {
-    let config = FabricConfig::from_env().map_err(|error| error.to_string())?;
+    let config = FabricSettings::from_env().map_err(|error| error.to_string())?;
     let handler = CountingHandler::new();
     let handler_slot = HandlerSlot::new(handler.clone());
     let fabric = FabricHandle::boot(config, handler_slot.clone())

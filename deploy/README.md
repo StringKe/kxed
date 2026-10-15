@@ -25,7 +25,7 @@ Resident 的放置候选集要求进程同时开着 `tasks.execution`。`public`
 
 ## N>1 preset 的共同取值
 
-N>1 preset 另外显式写出下面这些旋钮，取值就是框架默认值，改动只需要改这里：`KXED__FABRIC__DETECTOR__PHI_THRESHOLD`、`__GOSSIP_INTERVAL` 与 `__DEAD_NODE_GRACE` 决定判死速度，判死太快会把一次 GC 停顿当成成员离开并触发全量实体迁移，太慢会让接管晚于业务可接受的时延；`KXED__FABRIC__SESSION__RETIRE_DEADLINE` 是运行期被替换 mesh session 的 drain 上界，不参与关停，也不需要小于停机宽限；托管 Resident 的进程还写出 `KXED__RESIDENTS__PLACEMENT__CLAIM_CONCURRENCY`，它限制一次接管握手同时探测的前任数，再平衡时大量实体同时冷激活且各自向全部前任扇出，无上界会打爆对端 peer credit。`residents.call_retry.*` 不在部署资产里：它的合理取值由应用自己的调用 deadline 与 `residents.placement.lease_tick` 决定，属于应用配置。
+N>1 preset 另外显式写出下面这些旋钮，取值就是框架默认值，改动只需要改这里：`KXED__FABRIC__DETECTOR__PHI_THRESHOLD`、`__GOSSIP_INTERVAL` 与 `__DEAD_NODE_GRACE` 决定判死速度，判死太快会把一次 GC 停顿当成成员离开并触发全量实体迁移，太慢会让接管晚于业务可接受的时延；`KXED__FABRIC__SESSION__RETIRE_TIMEOUT` 是运行期被替换 mesh session 的 drain 上界，不参与关停，也不需要小于停机宽限；托管 Resident 的进程还写出 `KXED__RESIDENTS__PLACEMENT__CLAIM_CONCURRENCY`，它限制一次接管握手同时探测的前任数，再平衡时大量实体同时冷激活且各自向全部前任扇出，无上界会打爆对端 peer credit。`residents.call_retry.*` 不在部署资产里：它的合理取值由应用自己的调用 deadline 与 `residents.placement.lease_tick` 决定，属于应用配置。
 
 进程内 cache 与 session store 在 N>1 下每个进程各存一份：cache 的命中率按进程数摊薄且一个进程上的失效到不了其他进程，session 更严重：同一个用户落到另一个进程就读不到自己的会话。因此组成 mesh 的 manifest 必须写出 `KXED__FABRIC__ALLOW_PROCESS_LOCAL`，列出承认按进程分裂的数据（`session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth`、`object_store`），`tests/deploy/static.sh`、`cargo xtask ec2-env-contract` 与 `cargo xtask kustomize-contract` 强制这一条。没列出而又落到进程内实现的数据，在带 seeds 启动的进程里让启动失败。各拓扑写哪几项见各自 README。
 
@@ -308,7 +308,7 @@ Compose 与 Kubernetes 的通用模板要逐行核对下表，只追加，不删
 | 取值 | Compose（`compose/n1/compose.yaml`） | Kubernetes（`k8s/template`） |
 |---|---|---|
 | image | 运行前设 `KXED_IMAGE` | overlay 的 `images`（`kustomize edit set image kxed-full-backend=<registry>/<name>@sha256:<digest>`） |
-| 名字 | `docker compose --project-name my-app` | `namespace` 换 namespace，`namePrefix` 改资源名，同时把 `KXED__FABRIC__SEEDS` 改成新的 mesh Service 地址；`KXED__TASKS__STORAGE__NAMESPACE` 与 `KXED__FABRIC__CLUSTER_ID` 换成应用自己的名字，和其他应用共用一个 Task 库时 namespace 不同才不会互相扫描、领取对方的记录（见下例） |
+| 名字 | `docker compose --project-name my-app` | `namespace` 换 namespace，`namePrefix` 改资源名，同时把 `KXED__FABRIC__SEEDS` 改成新的 mesh Service 地址；`KXED__TASKS__STORAGE__NAMESPACE` 与 `KXED__FABRIC__CLUSTER__ID` 换成应用自己的名字，和其他应用共用一个 Task 库时 namespace 不同才不会互相扫描、领取对方的记录（见下例） |
 | 配置目录 | image 的 `KXED_CONFIG_DIR` 照 Dockerfile 模板用 `/etc/kxed`；`KXED_ENV=production` 要求其下有 `environments/production/` | `kxed-resources` Secret 挂在 `/etc/kxed/environments/production`，image 的 `KXED_CONFIG_DIR` 照模板用 `/etc/kxed` 时不改 |
 | 数据目录与 Task 存储 | 命名卷挂在 `/var/lib/kxed`，`KXED__TASKS__STORAGE__URL` 是其下的 SQLite 文件；image 照 Dockerfile 模板建好归 10001 的 `/var/lib/kxed` 时不改，改用共享库时在 override 里覆盖这个 URL | URL 来自 `kxed-task-storage` Secret 的 `url`，指向全部副本共用的数据库 |
 | 进程内数据面 | 单进程、没有 seeds，不需要改 | 模板是 3 副本带 seeds，`KXED__FABRIC__ALLOW_PROCESS_LOCAL` 只写 `cache`。注册了 `SecurityPlugin`（限流计数）或 `SessionPlugin`（session store）的应用二选一，否则带 seeds 的 Pod 在预检与启动时失败、持续 CrashLoop：一是 facade 打开 `cluster-backends`（或逐项 `security-redis`、`session-redis`）、在 `App` 上注册 `RedisPlugin`、在 `kxed-resources` 的 `redis.toml` 写 `url`，并把 `KXED__SESSION__BACKEND`、`KXED__CACHE__BACKEND`、`KXED__SECURITY__RATE_LIMIT__BACKEND` 写成 `redis`，缺前三步时预检与启动报出缺的那一项；session 另可编入 `session` 加任一 `seaorm-*`、注册连共享库的 `SeaOrmPlugin` 并设 `session.backend = "database"`，限流仍只有 Redis 或承认按进程计数两条路；二是在自己的 component 里把这个变量覆盖为 `cache,rate_limit`（有 session 时再加 `session`），承认按进程分裂，代价见 [N>1 preset 的共同取值](#n1-preset-的共同取值)，列进去只让进程能启动，`KxedRateLimitProcessLocal` 告警照常成立。session 按进程分裂时同一用户落到另一个 Pod 就丢了登录态，对外服务的多副本应用选第一种 |
@@ -351,12 +351,12 @@ Compose 与 Kubernetes 的通用模板要逐行核对下表，只追加，不删
                       value: my-app-kxed-mesh.my-app.svc.cluster.local:7901
                     - name: KXED__TASKS__STORAGE__NAMESPACE
                       value: my-app-production
-                    - name: KXED__FABRIC__CLUSTER_ID
+                    - name: KXED__FABRIC__CLUSTER__ID
                       value: my-app-production
   ```
 
   要对外提供业务 TCP、UDP 时照 `k8s/full-backend` 写一个 component：入站规则用 JSON patch `op: add`、`path: /spec/ingress/-` 整条追加，带上端口。不要在已有规则上删端口，`ports` 为空的规则在 Kubernetes 里对任意来源放行全部端口。
-- EC2：env preset 与 unit 按 full-backend 写成，systemd 没有叠加层，复制后按应用删改。复制一份 preset，删去 `LISTENERS__MAIN__BIND` 两行（代理配置里的 9443/9444 转发一并删除），`KXED__FABRIC__CLUSTER_ID` 换成应用自己的名字；没有注册 `SecurityPlugin` 的应用（含编入了 `security` 但不注册的）再删去 `KXED__SECURITY__TRUSTED_PROXY__POLICY` 一行，preset 的 HTTP 绑在回环，不需要 `ALLOW_WITHOUT_SECURITY`。执行运维命令的包装脚本 `ec2/kxed-command.sh` 一并复制，binary 路径换成自己的，每个 `--property` 与 unit 里的同名行保持相同，含沙箱属性。unit 改 binary 路径、`EnvironmentFile` 与检查 `auth.toml` 的 `ExecStartPre=/usr/bin/test -r`，overlay `tasks.toml` 的 `namespace` 同样换成应用自己的名字。
+- EC2：env preset 与 unit 按 full-backend 写成，systemd 没有叠加层，复制后按应用删改。复制一份 preset，删去 `LISTENERS__MAIN__BIND` 两行（代理配置里的 9443/9444 转发一并删除），`KXED__FABRIC__CLUSTER__ID` 换成应用自己的名字；没有注册 `SecurityPlugin` 的应用（含编入了 `security` 但不注册的）再删去 `KXED__SECURITY__TRUSTED_PROXY__POLICY` 一行，preset 的 HTTP 绑在回环，不需要 `ALLOW_WITHOUT_SECURITY`。执行运维命令的包装脚本 `ec2/kxed-command.sh` 一并复制，binary 路径换成自己的，每个 `--property` 与 unit 里的同名行保持相同，含沙箱属性。unit 改 binary 路径、`EnvironmentFile` 与检查 `auth.toml` 的 `ExecStartPre=/usr/bin/test -r`，overlay `tasks.toml` 的 `namespace` 同样换成应用自己的名字。
 
 本目录的 `cargo xtask release --only compose`、`--only deploy-static` 只校验仓库里 full-backend 的取值，不能校验自有应用。在自己的仓库里用下面的命令校验，它们只依赖各自的工具，不需要 kxed 的 xtask：
 

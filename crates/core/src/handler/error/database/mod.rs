@@ -72,7 +72,7 @@ impl Kind {
             Self::Duplicate => "database_duplicate",
             Self::ForeignKey => "database_foreign_key",
             Self::NotFound => "not_found",
-            Self::Other => "database_error",
+            Self::Other => "database_failed",
         }
     }
 

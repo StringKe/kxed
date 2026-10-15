@@ -2,7 +2,7 @@ use super::{FrameRetry, PresenceRuntime, SyncFailure};
 use crate::types::{SyncFrame, END_ACK_DEADLINE, FRAME_RETRY_LIMIT};
 use bytes::Bytes;
 use futures_util::stream::{FuturesUnordered, StreamExt};
-use kxed_fabric::{AckErr, Dest, NodeId, Reject, Uid, KIND_PRESENCE_SYNC};
+use kxed_fabric::{AckError, Dest, NodeId, Reject, Uid, KIND_PRESENCE_SYNC};
 use std::sync::atomic::Ordering;
 use std::time::Instant;
 
@@ -112,7 +112,7 @@ impl PresenceRuntime {
                 };
                 match result {
                     Ok(()) => return Ok(()),
-                    Err(AckErr::Busy | AckErr::Overloaded)
+                    Err(AckError::Busy | AckError::Overloaded)
                         if started.elapsed() < FRAME_RETRY_LIMIT =>
                     {
                         if !self.retry_delay(next_delay()).await {
@@ -120,7 +120,7 @@ impl PresenceRuntime {
                         }
                         continue;
                     }
-                    Err(AckErr::NoRoute) if ack == FrameAck::End => {
+                    Err(AckError::NoRoute) if ack == FrameAck::End => {
                         return Err(Some(SyncFailure::Incomplete))
                     }
                     Err(error) => return Err(Some(SyncFailure::from_ack(error))),

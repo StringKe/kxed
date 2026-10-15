@@ -1,7 +1,7 @@
 use crate::support;
 
 use bytes::Bytes;
-use kxed_core::audit::{as_actor, Actor};
+use kxed_core::audit::{within_actor, Actor};
 use kxed_task::{
     CronOccurrence, CronOccurrenceCursor, CronSchedule, InstanceTrigger, RemoteExecuteError,
     RemoteExecuteFuture, RemoteExecuteReply, RemoteExecuteRequest, TaskAffinity, TaskId,
@@ -52,7 +52,7 @@ async fn a_local_handler_runs_as_its_submitter_and_an_unscoped_submission_as_sys
     let service = TaskService::new(TaskSettings::default()).unwrap();
     service.register_normal::<WhoRuns>().unwrap();
 
-    let scoped = as_actor(
+    let scoped = within_actor(
         admin(),
         service.submit(WhoRuns).max_result(1_024).into_future(),
     )
@@ -74,7 +74,7 @@ async fn map_reduce_stages_and_children_inherit_the_submitter() {
     service.register_normal::<WhoRuns>().unwrap();
     service.register_map_reduce::<ActorTree>().unwrap();
 
-    let handle = as_actor(
+    let handle = within_actor(
         admin(),
         service
             .submit(ActorTree::default())
@@ -98,7 +98,7 @@ async fn a_map_mapper_runs_as_the_submitter() {
     service.register_normal::<WhoRuns>().unwrap();
     service.register_map::<MapScope>().unwrap();
 
-    let handle = as_actor(
+    let handle = within_actor(
         admin(),
         service.submit(MapScope).max_result(1_024).into_future(),
     )
@@ -131,7 +131,7 @@ async fn a_cron_occurrence_runs_as_cron_rather_than_its_registrant() {
     let service = TaskService::new(TaskSettings::default()).unwrap();
     service.register_normal::<WhoRuns>().unwrap();
     let every_second = CronSchedule::parse("* * * * * * *").unwrap();
-    let schedule = as_actor(admin(), service.schedule_cron(every_second, WhoRuns))
+    let schedule = within_actor(admin(), service.schedule_cron(every_second, WhoRuns))
         .await
         .unwrap();
 
@@ -157,7 +157,7 @@ async fn a_remote_handler_runs_as_the_submitter_carried_by_the_frame() {
     .unwrap();
     source.register_normal::<WhoRuns>().unwrap();
 
-    let handle = as_actor(
+    let handle = within_actor(
         admin(),
         source.submit(WhoRuns).max_result(1_024).into_future(),
     )
@@ -191,7 +191,7 @@ async fn a_frame_without_an_actor_runs_as_system() {
         trace: None,
     };
     let frame = Bytes::from(postcard::to_allocvec(&request).unwrap());
-    let reply = as_actor(admin(), service.accept_remote_execution(frame))
+    let reply = within_actor(admin(), service.accept_remote_execution(frame))
         .await
         .unwrap();
 

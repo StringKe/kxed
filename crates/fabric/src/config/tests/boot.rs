@@ -5,17 +5,17 @@ const PSK: &str = "boot-shared-secret-0123456789abcdef";
 const REQUIRED: &str =
     "fabric.psk is required when Fabric binds or advertises a non-loopback address";
 
-fn with_psk(psk: &str) -> Result<FabricConfig, ConfigError> {
+fn with_psk(psk: &str) -> Result<FabricSettings, FabricConfigError> {
     let psk = psk.to_owned();
-    FabricConfig::from_vars(move |key| (key == "PSK").then(|| psk.clone()))
+    FabricSettings::from_vars(move |key| (key == "PSK").then(|| psk.clone()))
 }
 
-fn from_values(values: &[(&str, &str)]) -> Result<FabricConfig, ConfigError> {
+fn from_values(values: &[(&str, &str)]) -> Result<FabricSettings, FabricConfigError> {
     let values: HashMap<String, String> = values
         .iter()
         .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
         .collect();
-    FabricConfig::from_vars(|key| values.get(key).cloned())
+    FabricSettings::from_vars(|key| values.get(key).cloned())
 }
 
 /// config source 与 boot 复核走同一条判据：下限按字节计，错误不回显密钥。
@@ -71,7 +71,7 @@ fn every_loopback_form_runs_without_a_psk() {
 /// 直接填字段的 direct assembly 绕过 config source，boot 复核同一条规则。
 #[test]
 fn boot_validation_repeats_the_loopback_rule_for_direct_assembly() {
-    let mut config = FabricConfig::with_ephemeral_ports().unwrap();
+    let mut config = FabricSettings::with_ephemeral_ports().unwrap();
     config.gossip_advertise = "192.168.4.2:7901".parse().unwrap();
     assert_eq!(
         config.validate_for_boot().unwrap_err().to_string(),
@@ -93,7 +93,7 @@ fn repository_psk_follows_source_precedence_and_the_loopback_rule() {
             .with_override("fabric.pod_ip", "10.0.1.8")
             .unwrap()
     };
-    let error = FabricConfig::from_repository(&wildcard().load().unwrap()).unwrap_err();
+    let error = FabricSettings::from_repository(&wildcard().load().unwrap()).unwrap_err();
     assert_eq!(error.to_string(), REQUIRED);
 
     let root = tempfile::tempdir().unwrap();
@@ -107,7 +107,7 @@ fn repository_psk_follows_source_precedence_and_the_loopback_rule() {
         .read_dotenv(true)
         .load()
         .unwrap();
-    let config = FabricConfig::from_repository(&from_dotenv).unwrap();
+    let config = FabricSettings::from_repository(&from_dotenv).unwrap();
     assert_eq!(config.psk.unwrap().primary.expose_secret(), PSK);
 
     let overriding = format!("{PSK}-override");
@@ -118,6 +118,6 @@ fn repository_psk_follows_source_precedence_and_the_loopback_rule() {
         .unwrap()
         .load()
         .unwrap();
-    let config = FabricConfig::from_repository(&repository).unwrap();
+    let config = FabricSettings::from_repository(&repository).unwrap();
     assert_eq!(config.psk.unwrap().primary.expose_secret(), overriding);
 }

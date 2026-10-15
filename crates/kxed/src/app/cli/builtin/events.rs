@@ -1,6 +1,6 @@
 use kxed_core::command::{Cell, Command, Output, Table};
 use kxed_core::{AppCtx, AppErr};
-use kxed_event::{DurableOnName, EventCodecReg, EventOn, OnDelivery};
+use kxed_event::{DurableOnName, EventCodecRegistration, EventOn, OnDelivery};
 use std::collections::BTreeMap;
 
 kxed_core::command_group!("event", "List declared events and their subscribers");
@@ -21,7 +21,7 @@ impl Command for EventList {
 }
 
 fn event_table() -> Table {
-    let sources: BTreeMap<&str, &str> = inventory::iter::<EventCodecReg>
+    let sources: BTreeMap<&str, &str> = inventory::iter::<EventCodecRegistration>
         .into_iter()
         .map(|codec| (codec.name, codec.source))
         .collect();

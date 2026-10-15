@@ -18,7 +18,7 @@ pub const MAX_TASK_REMOTE_EXECUTE_TIMEOUT_LIMIT: Duration = Duration::from_secs(
 pub const MIN_TASK_CRON_RESUME_FENCE: Duration = Duration::from_secs(1);
 
 #[derive(serde::Deserialize)]
-pub(crate) struct TasksSection {
+pub(crate) struct TasksConfig {
     execution: EnabledSection,
     scheduling: EnabledSection,
     concurrency: serde_json::Value,
@@ -93,7 +93,7 @@ struct MapSection {
     reorder_window: usize,
 }
 
-impl TasksSection {
+impl TasksConfig {
     /// `tasks.storage.url` 没写而 `database.url` 指向 SQL 库时与业务库同库，其余情况取 `tasks.storage.url` 或缺省文件。
     pub(crate) fn storage(
         &self,
@@ -198,18 +198,18 @@ impl TasksSection {
 
 fn limit_error(field: &str, limit: String) -> ConfigError {
     config_error(
-        TasksSection::NAMESPACE,
+        TasksConfig::NAMESPACE,
         format!("{field} must not exceed {limit}"),
     )
 }
 
 kxed_core::config_section!(
-    TasksSection,
+    TasksConfig,
     cluster_consistent = ["storage.namespace", "cron.misfire_grace"],
     secret_keys = ["storage.url"]
 );
 
-impl ConfigSection for TasksSection {
+impl ConfigSection for TasksConfig {
     const NAMESPACE: &'static str = "tasks";
 
     fn defaults() -> serde_json::Value {
@@ -268,7 +268,7 @@ impl ConfigSection for TasksSection {
 pub(crate) fn validate_task_concurrency(value: usize) -> Result<usize, ConfigError> {
     if value == 0 || value > MAX_TASK_CONCURRENCY_LIMIT {
         Err(config_error(
-            TasksSection::NAMESPACE,
+            TasksConfig::NAMESPACE,
             format!("concurrency must be in 1..={MAX_TASK_CONCURRENCY_LIMIT}"),
         ))
     } else {
@@ -283,7 +283,7 @@ fn parse_concurrency(value: &serde_json::Value) -> Result<usize, ConfigError> {
         .or_else(|| value.as_str()?.parse().ok())
         .ok_or_else(|| {
             config_error(
-                TasksSection::NAMESPACE,
+                TasksConfig::NAMESPACE,
                 format!("concurrency must be in 1..={MAX_TASK_CONCURRENCY_LIMIT}"),
             )
         })?;

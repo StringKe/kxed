@@ -1,6 +1,6 @@
 use bytes::Bytes;
 use kxed_fabric::{
-    tcp_pair, AskErr, CountingHandler, Dest, EchoHandler, FabricHandle, Reject, INITIAL_CREDIT,
+    tcp_pair, AskError, CountingHandler, Dest, EchoHandler, FabricHandle, Reject, INITIAL_CREDIT,
     PROBE_CREDIT_RESERVE,
 };
 use std::io::Read;
@@ -91,7 +91,7 @@ pub async fn b2_local_ask() -> f64 {
             .await
         {
             Ok(_) => completed += 1,
-            Err(AskErr::Busy | AskErr::Overloaded) => tokio::task::yield_now().await,
+            Err(AskError::Busy | AskError::Overloaded) => tokio::task::yield_now().await,
             Err(_) => break,
         }
     }
@@ -220,8 +220,8 @@ pub async fn b4b_ok() -> bool {
     let ok = matches!(
         results,
         Ok((
-            Ok(Ok(_)) | Ok(Err(AskErr::Handler(_))),
-            Ok(Ok(_)) | Ok(Err(AskErr::Handler(_)))
+            Ok(Ok(_)) | Ok(Err(AskError::Handler(_))),
+            Ok(Ok(_)) | Ok(Err(AskError::Handler(_)))
         ))
     ) && asks_entered
         && accepted_ab == INITIAL_CREDIT - PROBE_CREDIT_RESERVE - 1

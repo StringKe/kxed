@@ -3,7 +3,7 @@ use crate::budget::{Budgeted, ByteBudget};
 use crate::inbound::{InboundLease, InboundTracker};
 use crate::membership::Membership;
 use crate::metrics::Metrics;
-use crate::session::{PresenceTable, Session};
+use crate::session::{PeerSession, PresenceTable};
 use crate::types::{EnvelopeParts, MailboxHandler, NodeCapabilities, NodeId, Reject, Uid};
 use crate::wire_shape::WireShapes;
 use arc_swap::ArcSwap;
@@ -67,7 +67,7 @@ enum TaskKind {
 }
 
 struct OwnedSessions {
-    sessions: Vec<Arc<Session>>,
+    sessions: Vec<Arc<PeerSession>>,
 }
 
 impl Drop for OwnedSessions {
@@ -118,8 +118,8 @@ struct Inner {
     explicit_identity: bool,
     /// 稳态下每隔多少个 mesh tick 做一次定向 gossip，由 detector 配置换算。
     gossip_ticks: u64,
-    /// 被替换的 session 允许 drain 多久后强制回收，来自 `fabric.session.retire_deadline`。
-    retire_deadline: Duration,
+    /// 被替换的 session 允许 drain 多久后强制回收，来自 `fabric.session.retire_timeout`。
+    retire_timeout: Duration,
     accepting: AcceptingCheck,
     /// 新 dispatch 与新 Task 执行的接纳位，drain 一开始就关；accepting 要到 drain 结束才关，
     /// 两者分开是因为 drain 期间本机仍是 Resident 放置成员与已接纳工作的执行者。
@@ -134,8 +134,8 @@ struct Inner {
     local_ask_tasks: crate::executor::AskExecutor,
     handshakes: Arc<Semaphore>,
     inbound: InboundTracker,
-    sessions: Mutex<HashMap<NodeId, Arc<Session>>>,
-    retired_sessions: Mutex<Vec<Arc<Session>>>,
+    sessions: Mutex<HashMap<NodeId, Arc<PeerSession>>>,
+    retired_sessions: Mutex<Vec<Arc<PeerSession>>>,
     /// 宣告过 Departing 的对端与它当时的 generation。session 关闭后这条记录
     /// 还要活着：清理帧的重试判据不能随连接一起消失。
     departed_peers: Mutex<HashMap<NodeId, u64>>,

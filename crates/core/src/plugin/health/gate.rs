@@ -23,7 +23,7 @@ impl HealthGate {
         }
     }
 
-    pub fn degraded(&self) -> bool {
+    pub fn is_degraded(&self) -> bool {
         self.degraded
     }
 

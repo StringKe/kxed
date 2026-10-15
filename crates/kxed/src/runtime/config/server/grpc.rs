@@ -1,5 +1,5 @@
 use super::super::limits::MAX_HTTP_BODY_LIMIT;
-use super::{bounded_count, config_error, ConfigError, ServerSection};
+use super::{bounded_count, config_error, ConfigError, ServerConfig};
 use kxed_core::ConfigSection;
 
 /// 4MiB 与 gRPC 生态的默认单消息上限一致。
@@ -40,7 +40,7 @@ impl GrpcSection {
     pub(super) fn limits(&self, h2_enabled: bool) -> Result<GrpcLimits, ConfigError> {
         if self.streaming && !h2_enabled {
             return Err(config_error(
-                ServerSection::NAMESPACE,
+                ServerConfig::NAMESPACE,
                 "http.grpc.streaming requires http.h2.enabled = true",
             ));
         }

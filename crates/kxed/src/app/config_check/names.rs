@@ -65,7 +65,7 @@ pub(super) fn declared_names() -> Vec<DeclaredName> {
             aliases: task.aliases,
             owner: None,
         });
-    let dispatches = inventory::iter::<crate::mailbox::DispatchReg>
+    let dispatches = inventory::iter::<crate::mailbox::DispatchRegistration>
         .into_iter()
         .map(|dispatch| DeclaredName {
             kind: NameKind::Dispatch,
@@ -74,7 +74,7 @@ pub(super) fn declared_names() -> Vec<DeclaredName> {
             aliases: &[],
             owner: None,
         });
-    let events = inventory::iter::<kxed_event::EventCodecReg>
+    let events = inventory::iter::<kxed_event::EventCodecRegistration>
         .into_iter()
         .map(|event| DeclaredName {
             kind: NameKind::Event,

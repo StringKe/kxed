@@ -10,7 +10,7 @@ kxed-plugin-auth = { git = "https://github.com/StringKe/kxed.git", features = ["
 
 kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 README 快速开始](../../README.md#快速开始)。`storage-sqlite`、`storage-postgres` 与 `storage-mysql` 打开 `kxed-plugin-seaorm` 的同名 driver feature；`storage-postgres` 与 `storage-mysql` 在编译期引用 `sqlx-core` 补丁副本的标记，开它们时要照抄[依赖补丁](../../README.md#依赖补丁)的 `[patch.crates-io]`，漏掉时编译失败。
 
-`AuthPlugin` 在 `HttpStage::Authentication` 安装 middleware，在 `AppState` 发布 `PasswordVerifier`，配置 store 时同时发布 `AuthSessions`。handler、Task 与命令里用 `AppCtxAuth`（经 `kxed::prelude` 匿名引入）取它们：`ctx.passwords()?` 与 `ctx.auth_sessions()?`，没有注册 `AuthPlugin` 时返回 500 `state_missing`。`kxed::plugins::auth` 是同一 package 的 re-export。
+`AuthPlugin` 在 `HttpStage::Authentication` 安装 middleware，在 `AppState` 发布 `PasswordVerifier`，配置 store 时同时发布 `AuthSessions`。handler、Task 与命令里用 `AppCtxAuth`（经 `kxed::prelude` 匿名引入）取它们：`ctx.passwords()?` 与 `ctx.auth_sessions()?`，没有注册 `AuthPlugin` 时返回 500 `state_not_registered`。`kxed::plugins::auth` 是同一 package 的 re-export。
 
 全部名字平铺在 crate 根，`use` 只有一条路径。按用途分组如下：接入登录用前两行，账户表、确认密码与 TOTP 管理在 handler 用到时引入，账户校验与存储只在自实现存储时用：
 
@@ -400,7 +400,7 @@ async fn delete_me(ctx: &AppCtx) -> Result<(), AppErr> {
 
 `with_accounts()` 在 start 时先照 `with_database` 建认证记录表，再执行 `SeaOrmAccounts::migrate` 建 `kxed_users`（`id` 的十进制文本就是 subject，用户名唯一，Argon2id 哈希、安全戳、`disabled`、加密的 TOTP 密钥与最近一次成功的 step）与 `kxed_user_recovery_codes`，结构完整时只读目录、不执行 DDL；缺表或缺索引时 PostgreSQL 在带 5s `lock_timeout` 的事务里建，用 advisory lock 串行多个进程的建表；MySQL 与 TiDB 在同一会话里设 `lock_wait_timeout = 5` 并用 `GET_LOCK('kxed_accounts_ddl', 5)` 串行，拿到锁后重新判定排序规则。写事务持锁超过上限时启动失败而不是排队。
 
-建表之后发布账户表并用它作缺省 guard 的账户 validator；handler、seeder 与命令用 `ctx.accounts()?` 取 `SeaOrmAccounts`，没用 `with_accounts()` 时 500 `state_missing`。实体在 `kxed_plugin_auth::users` 与 `user_recovery_codes`，业务表可以按 `users::Column::Id` 关联。缺 `SeaOrmPlugin` 时预检与启动报 `AuthPlugin::with_database or with_accounts requires SeaOrmPlugin`；没配 `app.key` 时同样在预检与启动报配置错误，TOTP 密钥与确认 token 要用它。`SeaOrmAccounts` 的公开方法除启动时调用的 `migrate` 返回 `AuthError` 外都返回 `AppErr`，handler、Task 与命令里都直接用 `?`；它实现的 `SecondFactorAccounts` 与 `TotpAccounts` 是 trait 合同，仍返回 `AuthError`。
+建表之后发布账户表并用它作缺省 guard 的账户 validator；handler、seeder 与命令用 `ctx.accounts()?` 取 `SeaOrmAccounts`，没用 `with_accounts()` 时 500 `state_not_registered`。实体在 `kxed_plugin_auth::users` 与 `user_recovery_codes`，业务表可以按 `users::Column::Id` 关联。缺 `SeaOrmPlugin` 时预检与启动报 `AuthPlugin::with_database or with_accounts requires SeaOrmPlugin`；没配 `app.key` 时同样在预检与启动报配置错误，TOTP 密钥与确认 token 要用它。`SeaOrmAccounts` 的公开方法除启动时调用的 `migrate` 返回 `AuthError` 外都返回 `AppErr`，handler、Task 与命令里都直接用 `?`；它实现的 `SecondFactorAccounts` 与 `TotpAccounts` 是 trait 合同，仍返回 `AuthError`。
 
 用户名先做 Unicode NFKC 规整，再转小写、去掉首尾空白，按这个结果存储与比较：只差大小写或全角半角的名字（`Alice`、`Ａlice`）是同一个账户，只差重音的（`jose`、`josé`）是两个账户。MySQL 与 TiDB 上 `kxed_users` 建成 `utf8mb4_bin`，比较只看规整后的字节，结论在 PostgreSQL、MySQL、TiDB 与 SQLite 上相同；`migrate` 遇到排序规则不是 `utf8mb4_bin` 的旧账户表时执行 `ALTER TABLE kxed_users CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_bin`，已存的用户名不改写；转换期间账户表的写入受阻，大表在低峰期先手工执行这条 ALTER。`register` 在规整后的用户名为空、超过 191 个字符、含控制字符、双向控制符或零宽等不显示的字符（Unicode `Default_Ignorable_Code_Point`，规则与 Fly 的账户名一致）时 422 `username_invalid`，已被占用 409 `username_taken`，密码短于 12 个字符（`MIN_PASSWORD_CHARS`，与 Fly 相同）422 `password_too_short`；成功时返回带安全戳的 principal。
 

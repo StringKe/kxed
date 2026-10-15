@@ -4,8 +4,8 @@
 use kxed_core::plugin::PluginManager;
 use kxed_event::{
     decode_payload, durable_handler, durable_subscribers, event_json_result, Bytes, Event,
-    EventCodecReg, EventJsonError, EventOn, EventOnOutcome, EventPlugin, EventService, OnDelivery,
-    OnFut,
+    EventCodecRegistration, EventJsonError, EventOn, EventOnOutcome, EventPlugin, EventService,
+    OnDelivery, OnFuture,
 };
 use kxed_fabric::{CountingHandler, FabricHandle};
 use serde::{Deserialize, Serialize};
@@ -34,7 +34,7 @@ fn audit<'a>(
     _bytes: Bytes,
     _app: &'a kxed_core::AppCtx,
     _task: Option<&'a kxed_event::DeliveryTask>,
-) -> OnFut<'a> {
+) -> OnFuture<'a> {
     Box::pin(async {
         if kxed_event::in_event_handler() {
             return EventOnOutcome::Failed {
@@ -48,7 +48,7 @@ fn audit<'a>(
 }
 
 kxed_event::__inventory::submit! {
-    EventCodecReg {
+    EventCodecRegistration {
         name: Audited::NAME,
         explicit: true,
         source: "durable_skip::Audited",
@@ -84,7 +84,7 @@ fn mixed_plain<'a>(
     _bytes: Bytes,
     _app: &'a kxed_core::AppCtx,
     _task: Option<&'a kxed_event::DeliveryTask>,
-) -> OnFut<'a> {
+) -> OnFuture<'a> {
     Box::pin(async {
         MIXED_PLAIN_RAN.fetch_add(1, Ordering::Relaxed);
         EventOnOutcome::Handled
@@ -95,12 +95,12 @@ fn mixed_durable<'a>(
     _bytes: Bytes,
     _app: &'a kxed_core::AppCtx,
     _task: Option<&'a kxed_event::DeliveryTask>,
-) -> OnFut<'a> {
+) -> OnFuture<'a> {
     Box::pin(async { EventOnOutcome::Handled })
 }
 
 kxed_event::__inventory::submit! {
-    EventCodecReg {
+    EventCodecRegistration {
         name: Mixed::NAME,
         explicit: true,
         source: "durable_skip::Mixed",

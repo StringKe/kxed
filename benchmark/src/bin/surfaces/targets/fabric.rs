@@ -1,7 +1,7 @@
 use super::support::payload;
 use crate::load::{CallFuture, Client, Outcome, Target};
 use bytes::Bytes;
-use kxed_fabric::{tcp_pair, AskErr, Dest, EchoHandler, FabricHandle};
+use kxed_fabric::{tcp_pair, AskError, Dest, EchoHandler, FabricHandle};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{mpsc, oneshot};
@@ -123,7 +123,7 @@ impl Client for Ask {
                 .await
             {
                 Ok(reply) => check(&payload, &reply).map(|()| Outcome::Accepted),
-                Err(AskErr::Busy | AskErr::Overloaded) => Ok(Outcome::Rejected),
+                Err(AskError::Busy | AskError::Overloaded) => Ok(Outcome::Rejected),
                 Err(error) => Err(format!("ask: {error:?}")),
             }
         })

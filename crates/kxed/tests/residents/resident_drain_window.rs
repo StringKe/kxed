@@ -8,8 +8,8 @@ use kxed::plugin::{Plugin, PluginResult, PluginRun, PluginStop};
 use kxed::resident::{Resident, ResidentCtx, ResidentId};
 use kxed::App;
 use kxed_fabric::{
-    AskErr, AskHandlerError, Dest, Envelope, FabricConfig, FabricHandle, MailboxHandler, NodeId,
-    KIND_RESIDENT_CALL, KIND_RESIDENT_RELEASE,
+    AskError, AskHandlerError, Dest, Envelope, FabricHandle, FabricSettings, MailboxHandler,
+    NodeId, KIND_RESIDENT_CALL, KIND_RESIDENT_RELEASE,
 };
 use kxed_resident::{
     decode_bounded, encode_bounded, ResidentCallFrame, ResidentCallReply, ResidentMessage,
@@ -101,7 +101,7 @@ impl MailboxHandler for Silent {
 
 async fn start_caller() -> (FabricHandle, String) {
     let ephemeral: SocketAddr = "127.0.0.1:0".parse().unwrap();
-    let config = FabricConfig {
+    let config = FabricSettings {
         node_id: NodeId(0xD17),
         generation: 1,
         cluster_id: "kxed".to_string(),
@@ -111,7 +111,7 @@ async fn start_caller() -> (FabricHandle, String) {
         cluster_advertise: ephemeral,
         gossip_advertise: ephemeral,
         placement_quorum: 1,
-        retire_deadline: Duration::from_secs(3),
+        retire_timeout: Duration::from_secs(3),
         seeds: Vec::new(),
         psk: None,
         explicit_identity: true,
@@ -186,7 +186,8 @@ async fn echo_until_served(caller: &FabricHandle, target: NodeId, id: &str, valu
                     return value;
                 }
             }
-            Err(AskErr::PeerDead | AskErr::NoRoute | AskErr::Busy | AskErr::Overloaded) => {}
+            Err(AskError::PeerDead | AskError::NoRoute | AskError::Busy | AskError::Overloaded) => {
+            }
             Err(other) => panic!("resident call failed before shutdown: {other:?}"),
         }
         assert!(

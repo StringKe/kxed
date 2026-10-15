@@ -1,6 +1,6 @@
 use super::{
     drop_oldest_inbound, execute_remote_ask, execute_remote_tell, spawn_control_ask,
-    try_spawn_remote_ask, RemoteInbound, Session,
+    try_spawn_remote_ask, PeerSession, RemoteInbound,
 };
 use crate::budget::Budgeted;
 use crate::metrics::InboundDrop;
@@ -16,7 +16,7 @@ use tokio::sync::Semaphore;
 /// 只有它为零且未暂停时才能绕过队列，否则直接执行的 Tell 会越过更早的 Tell，Ask 会插到排队 Ask 前面。
 /// 控制面 ask 是例外：它不看 backlog，直接取独立额度或回 Busy。
 pub(super) fn dispatch_direct(
-    session: &Arc<Session>,
+    session: &Arc<PeerSession>,
     handler: &Arc<dyn MailboxHandler>,
     ask_handlers: &Arc<Semaphore>,
     backlog: &AtomicUsize,
@@ -40,14 +40,14 @@ pub(super) fn dispatch_direct(
     }
 }
 
-impl Session {
+impl PeerSession {
     pub(crate) fn has_shape_mismatch(&self) -> bool {
         self.shape_mismatch
     }
 }
 
 /// 入站 kind 在交给 handler 解码前的拒绝原因：本机不接纳该 kind 回 Busy。
-pub(super) fn kind_refusal(session: &Session, kind: u16) -> Option<Reject> {
+pub(super) fn kind_refusal(session: &PeerSession, kind: u16) -> Option<Reject> {
     (!(session.accepting)(kind)).then_some(Reject::Busy)
 }
 
@@ -57,7 +57,7 @@ fn is_control_ask(received: &Budgeted<RemoteInbound>) -> bool {
 }
 
 pub(super) fn enqueue_inbound(
-    session: &Session,
+    session: &PeerSession,
     sender: &Sender<Budgeted<RemoteInbound>>,
     overflow: &Receiver<Budgeted<RemoteInbound>>,
     backlog: &AtomicUsize,
@@ -81,7 +81,7 @@ pub(super) fn enqueue_inbound(
 }
 
 pub(super) async fn consume_inbound(
-    session: Arc<Session>,
+    session: Arc<PeerSession>,
     receiver: Receiver<Budgeted<RemoteInbound>>,
     handler: Arc<dyn MailboxHandler>,
     ask_handlers: Arc<Semaphore>,
@@ -141,7 +141,7 @@ pub(super) async fn consume_inbound(
 /// 其余关闭原因下的帧与全部 Ask 都不再执行，计入 `session_closed`。reader 随关闭退出并释放发送端，
 /// 等到通道断开才算取尽，关闭瞬间仍在入队的帧也会被统计。
 async fn drain_closed(
-    session: &Session,
+    session: &PeerSession,
     handler: &dyn MailboxHandler,
     receiver: &Receiver<Budgeted<RemoteInbound>>,
     unstarted_asks: usize,

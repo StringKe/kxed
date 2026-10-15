@@ -164,7 +164,7 @@ async fn a_departure_read_during_the_handshake_survives_install() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_initiator_refusal_is_counted_as_a_peer_reject() {
     let handle = FabricHandle::boot(
-        FabricConfig::with_ephemeral_ports().unwrap(),
+        FabricSettings::with_ephemeral_ports().unwrap(),
         CountingHandler::new(),
     )
     .await

@@ -65,7 +65,7 @@ pub(crate) fn http_span(
     headers: &HeaderMap,
 ) -> tracing::Span {
     let span = tracing::info_span!(
-        "http_request",
+        "http.request",
         request_id,
         method,
         route,
@@ -89,7 +89,7 @@ pub(crate) fn http_span(
 ) -> tracing::Span {
     let trace = trace_parent(headers);
     let span = tracing::info_span!(
-        "http_request",
+        "http.request",
         request_id,
         method,
         route,

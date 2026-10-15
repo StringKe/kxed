@@ -1,8 +1,8 @@
 use crate::run::{long_cycle, saturate, LoadFuture, Outcome, Overflow, Plan, Report};
 use bytes::Bytes;
 use kxed_fabric::{
-    tcp_pair, AskErr, AskHandlerError, CountingHandler, Dest, EchoHandler, Envelope, FabricHandle,
-    MailboxHandler, Reject, MAX_PAYLOAD,
+    tcp_pair, AskError, AskHandlerError, CountingHandler, Dest, EchoHandler, Envelope,
+    FabricHandle, MailboxHandler, Reject, MAX_PAYLOAD,
 };
 use std::future::Future;
 use std::pin::Pin;
@@ -20,10 +20,10 @@ fn tell_outcome(result: Result<(), Reject>) -> Result<Outcome, String> {
     }
 }
 
-fn ask_outcome(result: Result<Bytes, AskErr>) -> Result<Outcome, String> {
+fn ask_outcome(result: Result<Bytes, AskError>) -> Result<Outcome, String> {
     match result {
         Ok(_) => Ok(Outcome::Accepted),
-        Err(AskErr::Busy | AskErr::Overloaded | AskErr::TooLarge) => Ok(Outcome::Rejected),
+        Err(AskError::Busy | AskError::Overloaded | AskError::TooLarge) => Ok(Outcome::Rejected),
         Err(other) => Err(format!("ask: {other:?}")),
     }
 }
@@ -213,7 +213,7 @@ pub(super) async fn ask_slots(window: Duration) -> Result<Report, String> {
                         Duration::from_secs(5),
                     )
                     .await;
-                if matches!(result, Err(AskErr::Overloaded)) {
+                if matches!(result, Err(AskError::Overloaded)) {
                     overloaded.fetch_add(1, Ordering::Relaxed);
                 }
                 ask_outcome(result)

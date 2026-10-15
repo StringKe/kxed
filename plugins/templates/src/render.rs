@@ -187,7 +187,7 @@ fn environment(dir: &Path, setup: Option<&EnvSetup>) -> Environment<'static> {
     env
 }
 
-/// 从任何带 `AppCtx` 的上下文渲染模板；没有安装 `TemplatesPlugin` 时返回 500，code `state_missing`。
+/// 从任何带 `AppCtx` 的上下文渲染模板；没有安装 `TemplatesPlugin` 时返回 500，code `state_not_registered`。
 pub trait AppCtxTemplates {
     fn render_template<S: Serialize>(&self, name: &str, context: S) -> Result<Rendered, AppErr>;
 }

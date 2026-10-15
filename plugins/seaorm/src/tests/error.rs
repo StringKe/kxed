@@ -53,7 +53,7 @@ fn missing_records_are_404_and_other_errors_hide_their_text() {
     assert_eq!(response.class(), FailureClass::Indeterminate);
     assert!(response.may_have_executed());
     assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
-    assert_eq!(response.code(), Some("database_error"));
+    assert_eq!(response.code(), Some("database_failed"));
     assert!(!response.to_string().contains("secret"));
 }
 

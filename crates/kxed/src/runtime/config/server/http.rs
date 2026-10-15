@@ -3,7 +3,7 @@ use super::super::limits::{
     DEFAULT_HTTP_IN_FLIGHT_BODY_BYTES, DEFAULT_HTTP_MAX_BODY_BYTES, DEFAULT_HTTP_MAX_IN_FLIGHT,
     MAX_HTTP_IN_FLIGHT_BODY_LIMIT, MAX_HTTP_TIMEOUT_LIMIT,
 };
-use super::{bounded_count, config_error, ConfigError, ConfigSection, ServerSection};
+use super::{bounded_count, config_error, ConfigError, ConfigSection, ServerConfig};
 use std::time::Duration;
 
 #[derive(serde::Deserialize)]
@@ -61,7 +61,7 @@ impl HttpListenerSection {
         )?;
         if budget < single {
             return Err(config_error(
-                ServerSection::NAMESPACE,
+                ServerConfig::NAMESPACE,
                 "http.max_in_flight_body_bytes must not be below http.max_body_bytes or http.grpc.max_message_bytes",
             ));
         }
@@ -77,14 +77,14 @@ impl HttpListenerSection {
         ] {
             if timeout.is_zero() || timeout > MAX_HTTP_TIMEOUT_LIMIT {
                 return Err(config_error(
-                    ServerSection::NAMESPACE,
+                    ServerConfig::NAMESPACE,
                     format!("http.{name} must be positive and at most {MAX_HTTP_TIMEOUT_LIMIT:?}"),
                 ));
             }
         }
         if self.body_idle_timeout > self.body_timeout {
             return Err(config_error(
-                ServerSection::NAMESPACE,
+                ServerConfig::NAMESPACE,
                 "http.body_idle_timeout must not exceed http.body_timeout",
             ));
         }

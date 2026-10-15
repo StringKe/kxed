@@ -1,13 +1,13 @@
-use super::section::{FabricSection, Seeds};
-use super::ConfigError;
+use super::section::{FabricConfig, Seeds};
+use super::FabricConfigError;
 use kxed_core::ProcessLocalSurface;
 
 /// `fabric.allow_process_local`：运维承认 N>1 下按进程分裂的实现面，列表或逗号分隔文本都可；
 /// 未知名字 fail-closed，拼错的承认不会被静默忽略。
 pub fn allowed_process_local(
     repository: &kxed_core::ConfigRepository,
-) -> Result<Vec<ProcessLocalSurface>, ConfigError> {
-    parse(&repository.config::<FabricSection>()?.allow_process_local)
+) -> Result<Vec<ProcessLocalSurface>, FabricConfigError> {
+    parse(&repository.config::<FabricConfig>()?.allow_process_local)
 }
 
 /// 部署配置是否按多进程写：`fabric.seeds` 非空，或 `fabric.placement` 的 `expected_nodes`、`quorum` 大于 1。
@@ -15,14 +15,14 @@ pub fn allowed_process_local(
 pub fn configures_cluster(
     repository: &kxed_core::ConfigRepository,
 ) -> Result<bool, kxed_core::ConfigError> {
-    let section = repository.config::<FabricSection>()?;
+    let section = repository.config::<FabricConfig>()?;
     let sized = |nodes: Option<u16>| nodes.is_some_and(|nodes| nodes > 1);
     Ok(section.seeds.as_text().is_some()
         || sized(section.placement.expected_nodes)
         || sized(section.placement.quorum))
 }
 
-pub(super) fn parse(names: &Seeds) -> Result<Vec<ProcessLocalSurface>, ConfigError> {
+pub(super) fn parse(names: &Seeds) -> Result<Vec<ProcessLocalSurface>, FabricConfigError> {
     let Some(text) = names.as_text() else {
         return Ok(Vec::new());
     };
@@ -32,7 +32,7 @@ pub(super) fn parse(names: &Seeds) -> Result<Vec<ProcessLocalSurface>, ConfigErr
         .map(|name| {
             ProcessLocalSurface::parse(name).ok_or_else(|| {
                 let known: Vec<_> = ProcessLocalSurface::ALL.map(ProcessLocalSurface::name).into();
-                ConfigError::Invalid(format!(
+                FabricConfigError::Invalid(format!(
                     "fabric.allow_process_local contains unknown surface {name:?}; expected one of {}",
                     known.join(", ")
                 ))
@@ -46,7 +46,7 @@ mod tests {
     use super::*;
     use kxed_core::ConfigLoader;
 
-    fn allowed(value: serde_json::Value) -> Result<Vec<ProcessLocalSurface>, ConfigError> {
+    fn allowed(value: serde_json::Value) -> Result<Vec<ProcessLocalSurface>, FabricConfigError> {
         let repository = ConfigLoader::testing()
             .with_override("fabric.allow_process_local", value)?
             .load()?;

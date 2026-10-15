@@ -1,7 +1,7 @@
 use super::*;
 
 async fn hosting_handle(quorum: u16) -> FabricHandle {
-    let mut config = FabricConfig::with_ephemeral_ports().expect("indirect partition config");
+    let mut config = FabricSettings::with_ephemeral_ports().expect("indirect partition config");
     config.capabilities = NodeCapabilities::TASK_EXECUTION | NodeCapabilities::PUBLIC_CONNECTIONS;
     config.placement_quorum = quorum;
     let handle = boot_inner(config, Arc::new(EchoHandler), false, Arc::new(|| true))
@@ -48,7 +48,7 @@ async fn an_indirectly_connected_pair_stays_placed_and_unexcluded() {
     let hosts = handle.resident_hosts();
     assert!(hosts.excluded().is_empty(), "{:?}", hosts.excluded());
     assert!(hosts.as_slice().iter().any(|(node, _)| *node == c.id));
-    assert!(!hosts.degraded(), "{:?}", hosts.degraded_reason());
+    assert!(!hosts.is_degraded(), "{:?}", hosts.degraded_reason());
     assert!(
         handle.placement_agreement().holds(),
         "{:?}",

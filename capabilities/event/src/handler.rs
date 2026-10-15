@@ -1,7 +1,7 @@
 use crate::log_gate::RejectLog;
 use crate::metrics::EventMetrics;
 use crate::{Bytes, DeliveryTask, EventOn, EventOnOutcome, OnDelivery};
-use kxed_core::audit::{as_actor, Actor};
+use kxed_core::audit::{within_actor, Actor};
 use kxed_core::{
     catch_handler_panic, execution_origin, within_execution_origin, AppCtx, CallFailure,
     ExecutionOrigin,
@@ -44,7 +44,7 @@ pub async fn invoke_durable(
 ) -> EventOnOutcome {
     let origin = origin_of(handler.delivery, ExecutionOrigin::Application);
     let outcome = within_execution_origin(origin, async move {
-        as_actor(Actor::event(), (handler.call)(payload, &app, task)).await
+        within_actor(Actor::event(), (handler.call)(payload, &app, task)).await
     })
     .await;
     crate::fanout::report_failure(handler, &outcome);
@@ -60,7 +60,7 @@ pub(crate) async fn invoke_event_on(
     // 事件不携带发布者，handler 以内部操作者 `event` 运行。
     let origin = origin_of(handler.delivery, publisher);
     let invocation = within_execution_origin(origin, async move {
-        as_actor(Actor::event(), (handler.call)(payload, &app, None)).await
+        within_actor(Actor::event(), (handler.call)(payload, &app, None)).await
     });
     let outcome = catch_handler_panic("event", invocation).await;
     if let Ok(outcome) = &outcome {

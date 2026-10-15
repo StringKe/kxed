@@ -5,7 +5,7 @@ use crate::{Notification, NotifyError, Recipient};
 use kxed_core::AppCtx;
 
 /// 从任何带 `AppCtx` 的上下文（handler、Task、durable 订阅、命令）发通知与读站内信。
-/// 没有注册 `NotifyPlugin` 时各操作返回 `NotifyError::NotRegistered`（500、code `state_missing`）。
+/// 没有注册 `NotifyPlugin` 时各操作返回 `NotifyError::NotRegistered`（500、code `state_not_registered`）。
 pub trait AppCtxNotify {
     /// `ctx.notify(&to, n).await?` 自行提交；`.within(&txn)` 随业务事务提交或回滚。
     /// 通知走哪些通道由 `n.via(&to)` 决定。

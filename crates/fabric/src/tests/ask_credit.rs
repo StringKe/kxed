@@ -93,7 +93,7 @@ async fn a_saturated_peer_rejects_asks_instead_of_queueing_them() {
     )
     .await
     .expect("打满时 ask 必须立刻返回，不得排队等待信用");
-    assert_eq!(rejected, Err(AskErr::Busy));
+    assert_eq!(rejected, Err(AskError::Busy));
     assert!(rejected.unwrap_err().is_backpressure());
     assert_eq!(
         a.metrics()

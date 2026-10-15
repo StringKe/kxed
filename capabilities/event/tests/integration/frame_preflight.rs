@@ -1,7 +1,7 @@
 use kxed_core::plugin::PluginManager;
 use kxed_event::{
-    encode_event_frame, event_payload_limit, Bytes, EventCodecReg, EventJsonError, EventOn,
-    EventOnOutcome, EventPlugin, EventService, OnDelivery, OnFut, Reject,
+    encode_event_frame, event_payload_limit, Bytes, EventCodecRegistration, EventJsonError,
+    EventOn, EventOnOutcome, EventPlugin, EventService, OnDelivery, OnFuture, Reject,
 };
 use kxed_fabric::{CountingHandler, FabricHandle, MAX_PAYLOAD};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -19,7 +19,7 @@ fn count<'a>(
     bytes: Bytes,
     _app: &'a kxed_core::AppCtx,
     _task: Option<&'a kxed_event::DeliveryTask>,
-) -> OnFut<'a> {
+) -> OnFuture<'a> {
     let limit = event_payload_limit(NAME.len());
     if bytes.len() > limit {
         OVERSIZED_HITS.fetch_add(1, Ordering::AcqRel);
@@ -30,7 +30,7 @@ fn count<'a>(
 }
 
 kxed_event::__inventory::submit! {
-    EventCodecReg {
+    EventCodecRegistration {
         name: NAME,
         explicit: true,
         source: "frame_preflight::Sized",

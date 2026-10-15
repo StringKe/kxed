@@ -1,5 +1,5 @@
 use super::secure::RecordWriter;
-use super::{CloseReason, QueuedAck, QueuedReply, Session, CREDIT_FLUSH};
+use super::{CloseReason, PeerSession, QueuedAck, QueuedReply, CREDIT_FLUSH};
 use crate::budget::Budgeted;
 use crate::codec::{encode, Frame, WireFrame};
 use crate::types::{ACK_BATCH_IDS, BATCH_BYTES, BATCH_FRAMES, CTRL_Q};
@@ -84,7 +84,7 @@ impl WriteBatch {
 }
 
 pub(super) async fn writer<W: AsyncWrite + Unpin>(
-    session: Arc<Session>,
+    session: Arc<PeerSession>,
     mut writer: RecordWriter<W>,
     app_rx: Receiver<Budgeted<WireFrame>>,
     reply_rx: Receiver<QueuedReply>,
@@ -164,13 +164,13 @@ pub(super) async fn writer<W: AsyncWrite + Unpin>(
 }
 
 /// close 会 abort reader，写失败的原因只能在这里留下。
-fn write_failed(session: &Session, error: &std::io::Error) {
+fn write_failed(session: &PeerSession, error: &std::io::Error) {
     tracing::debug!(peer = %session.peer, error = %error, "fabric session write failed");
     session.close(CloseReason::WriteError);
 }
 
 fn outbound_drained(
-    session: &Session,
+    session: &PeerSession,
     batch: &WriteBatch,
     app_rx: &Receiver<Budgeted<WireFrame>>,
     reply_rx: &Receiver<QueuedReply>,
@@ -241,7 +241,7 @@ pub(super) fn drain_cancels(batch: &mut WriteBatch, cancel_rx: &Receiver<u128>) 
     batch.frame_count() != before
 }
 
-fn credit_wait(session: &Session) -> Option<Duration> {
+fn credit_wait(session: &PeerSession) -> Option<Duration> {
     session.credit_return.wait()
 }
 

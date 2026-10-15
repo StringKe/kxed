@@ -13,24 +13,24 @@ use crate::AppErr;
 #[cfg(test)]
 use axum::http::StatusCode;
 use bytes::Bytes;
-use kxed_fabric::{AskErr, AskHandlerError, Dest, NodeId, Reject};
+use kxed_fabric::{AskError, AskHandlerError, Dest, NodeId, Reject};
 use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, LazyLock};
 
-inventory::collect!(DispatchReg);
+inventory::collect!(DispatchRegistration);
 
-pub type DispatchFut =
+pub type DispatchFuture =
     Pin<Box<dyn Future<Output = std::result::Result<Bytes, AskHandlerError>> + Send>>;
 /// 执行侧入口：`AppCtx` 是执行进程的上下文，不带调用方的 request scope。
-pub type DispatchCall = fn(AppCtx, Bytes) -> DispatchFut;
+pub type DispatchCall = fn(AppCtx, Bytes) -> DispatchFuture;
 
 /// 全部 `#[dispatch]` 共用的 Fabric kind；函数由帧头的 64 位键区分。
 pub const DISPATCH_KIND: u16 = kxed_fabric::KIND_RESERVED + 1;
 
 #[doc(hidden)]
-pub struct DispatchReg {
+pub struct DispatchRegistration {
     pub key: u64,
     pub name: &'static str,
     /// 名字由 `name = ".."` 显式写出；为 false 时取函数名。
@@ -41,18 +41,19 @@ pub struct DispatchReg {
     pub call: DispatchCall,
 }
 
-static DISPATCH_REGISTRY: LazyLock<HashMap<u64, &'static DispatchReg>> = LazyLock::new(|| {
-    inventory::iter::<DispatchReg>
-        .into_iter()
-        .map(|registration| (registration.key, registration))
-        .collect()
-});
+static DISPATCH_REGISTRY: LazyLock<HashMap<u64, &'static DispatchRegistration>> =
+    LazyLock::new(|| {
+        inventory::iter::<DispatchRegistration>
+            .into_iter()
+            .map(|registration| (registration.key, registration))
+            .collect()
+    });
 
 pub(crate) fn initialize_dispatch_registry() {
     LazyLock::force(&DISPATCH_REGISTRY);
 }
 
-pub(crate) fn dispatch_registration(key: u64) -> Option<&'static DispatchReg> {
+pub(crate) fn dispatch_registration(key: u64) -> Option<&'static DispatchRegistration> {
     DISPATCH_REGISTRY.get(&key).copied()
 }
 
@@ -175,8 +176,8 @@ pub async fn dispatch_remote_until(
 /// 版本不符（滚动升级期的旧进程）优先回落版本必然一致的本机。本机也不能执行时以 503 返回。可能已执行的结局一律不重发。
 const MAX_DISPATCH_ROUTES: usize = 3;
 
-fn is_schema_mismatch(error: &AskErr) -> bool {
-    matches!(error, AskErr::Handler(bytes) if bytes.as_ref() == SCHEMA_MISMATCH_PAYLOAD)
+fn is_schema_mismatch(error: &AskError) -> bool {
+    matches!(error, AskError::Handler(bytes) if bytes.as_ref() == SCHEMA_MISMATCH_PAYLOAD)
 }
 
 fn local_route(runtime: Arc<Runtime>) -> std::result::Result<DispatchRoute, Reject> {
@@ -228,10 +229,12 @@ pub async fn dispatch_remote_until_detailed(
             .await
         {
             Ok(bytes) => return Ok(bytes),
-            Err(AskErr::Handler(bytes)) if bytes.as_ref() == kxed_fabric::HANDLER_PANIC_PAYLOAD => {
+            Err(AskError::Handler(bytes))
+                if bytes.as_ref() == kxed_fabric::HANDLER_PANIC_PAYLOAD =>
+            {
                 return Err(DispatchRemoteError::HandlerPanic)
             }
-            Err(AskErr::Timeout) => return Err(DispatchRemoteError::Timeout),
+            Err(AskError::Timeout) => return Err(DispatchRemoteError::Timeout),
             Err(error) => error,
         };
         let backpressure = error.is_backpressure();

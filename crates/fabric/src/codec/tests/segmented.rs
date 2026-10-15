@@ -151,6 +151,6 @@ fn decoder_rejects_metadata_on_non_task_transport() {
     rest.insert(FIXED_HEADER_REST + 16, b'x');
     assert_eq!(
         decode_rest(Bytes::from(rest)).unwrap_err(),
-        CodecErr::BadMetadata
+        CodecError::BadMetadata
     );
 }

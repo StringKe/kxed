@@ -29,7 +29,7 @@ Fabric 不是 N>1 专用模式，也不是 Plugin。N=1 的本机操作走 bound
 | `budget` / `task_gate` / `task_load` | 背压预算与 Task 准入闸门 |
 | `inbound` | 入站 lease 与 idle 收敛：mailbox 与 Resident 两类在途计数，关闭后拒绝新进入 |
 | `parts` | `EnvelopeParts` 与 `ReplyParts` 的分段帧形状 |
-| `config` | `FabricConfig` 与 typed 配置解析 |
+| `config` | `FabricSettings` 与 typed 配置解析 |
 | `metrics` | 计数与快照 |
 
 ## wire kind 区间
@@ -74,7 +74,7 @@ degraded 期间新激活与接管一律 `Unavailable`。
 
 Fabric 只有一条加密 wire 路径。TCP 先交换明文 preamble（`KXEN` 与版本），再做 `Noise_NNpsk0_25519_AESGCM_SHA256` 握手；Hello、接纳确认与其后全部帧都走 AES-256-GCM record 层，具备机密性、完整性与前向保密，重放、重排、丢失或篡改的 record 让 session 以 `protocol` 原因关闭。gossip datagram 用 PSK 与集群名派生的组密钥做 AES-256-GCM 封装，并按发送方计数器过重放窗口。密钥不绑定 TCP 地址，节点间路径可以经过 DNAT 或 SNAT。
 
-`fabric.psk` 至少 `MIN_PSK_BYTES`（32）字节，按 UTF-8 字节计。任一 cluster 或 gossip 的 bind、advertise 不是回环地址（含 `0.0.0.0`）时必须配置 PSK，否则启动失败；四个端点都在回环时可以不配，仍走同一条加密路径，不与任何配置的 PSK 互通：`seeds` 为空且 cluster、gossip bind 都没显式写时，`FabricConfig::from_env` 与 `from_repository` 填入进程内随机生成的 PSK，同机进程无法入网；配了 seeds 或显式 bind 时使用公开常量派生的回环默认 key，同机进程都能用它入网。持有 PSK 的任一进程都能加入 mesh 并冒充其他成员，端口仍应限制在可信私网。密钥是全集群共享的静态值，轮换期间用只接收的 `fabric.psk_accept` 过渡，流程见仓库 `docs/FABRIC-TRANSPORT.md` 的密钥轮换。
+`fabric.psk` 至少 `MIN_PSK_BYTES`（32）字节，按 UTF-8 字节计。任一 cluster 或 gossip 的 bind、advertise 不是回环地址（含 `0.0.0.0`）时必须配置 PSK，否则启动失败；四个端点都在回环时可以不配，仍走同一条加密路径，不与任何配置的 PSK 互通：`seeds` 为空且 cluster、gossip bind 都没显式写时，`FabricSettings::from_env` 与 `from_repository` 填入进程内随机生成的 PSK，同机进程无法入网；配了 seeds 或显式 bind 时使用公开常量派生的回环默认 key，同机进程都能用它入网。持有 PSK 的任一进程都能加入 mesh 并冒充其他成员，端口仍应限制在可信私网。密钥是全集群共享的静态值，轮换期间用只接收的 `fabric.psk_accept` 过渡，流程见仓库 `docs/FABRIC-TRANSPORT.md` 的密钥轮换。
 
 调用 `FabricHandle::shutdown_by` 执行带 deadline 的有序退出，并返回是否在预算内完成。最后一个公开 `FabricHandle` 被释放而未显式退出时，runtime 会执行 emergency stop，取消并释放内部 owned task；内部 task 使用 detached handle，不会反向延长公开 owner 的生命周期。
 

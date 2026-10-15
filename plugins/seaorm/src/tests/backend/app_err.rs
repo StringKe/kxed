@@ -44,7 +44,7 @@ async fn postgres_errors_convert_to_app_err_by_class() {
         .execute_unprepared("DO $$ BEGIN RAISE EXCEPTION '1205: raised by the application'; END $$")
         .await
         .unwrap_err();
-    assert_app_err(raised, 500, "database_error", FailureClass::Indeterminate);
+    assert_app_err(raised, 500, "database_failed", FailureClass::Indeterminate);
     drop_table(&db, &table).await;
     db.close().await.unwrap();
 }

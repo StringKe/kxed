@@ -89,7 +89,7 @@ async fn a_stalled_store_answers_503_once_the_timeout_expires() {
 }
 
 #[tokio::test]
-async fn handlers_without_the_plugin_get_state_missing() {
+async fn handlers_without_the_plugin_get_state_not_registered() {
     let mut running = PluginHarness::new()
         .boot_http(router(), None)
         .await
@@ -99,7 +99,7 @@ async fn handlers_without_the_plugin_get_state_missing() {
         send(&http, "GET", "").await,
         (
             StatusCode::INTERNAL_SERVER_ERROR,
-            r#"{"error":"state_missing","message":"internal error"}"#.to_string()
+            r#"{"error":"state_not_registered","message":"internal error"}"#.to_string()
         )
     );
     running.shutdown().await.unwrap();

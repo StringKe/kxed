@@ -2,7 +2,7 @@ use super::*;
 
 /// 把这条 session 的出站信用取到扇出地板，之后任何扇出类 kind 都拿不到 permit。
 /// permit 必须一直被持有：drop 会把信用还回去。
-fn starve_fanout_credit(session: &Session) -> Vec<crate::session::AppPermit<'_>> {
+fn starve_fanout_credit(session: &PeerSession) -> Vec<crate::session::AppPermit<'_>> {
     let mut held = Vec::new();
     while let Ok(permit) = session.reserve_app(KIND_BROADCAST, 16) {
         held.push(permit);
@@ -112,7 +112,7 @@ async fn acked_topic_fanout_is_ok_while_any_peer_acks_and_busy_only_when_none_do
                 deadline,
             )
             .await,
-        Err(AckErr::Busy)
+        Err(AckError::Busy)
     );
     assert_eq!(
         source.metrics().topic_partial_busy.load(Ordering::Relaxed),
@@ -186,7 +186,7 @@ async fn topic_fanout_to_disconnected_peers_reports_peer_dead_not_busy() {
                 Duration::from_secs(1),
             )
             .await,
-        Err(AckErr::PeerDead)
+        Err(AckError::PeerDead)
     );
     let metrics = source.render_metrics();
     assert!(metrics.contains("kxed_fabric_tell_reject_total{reason=\"peer_dead\"} 2"));

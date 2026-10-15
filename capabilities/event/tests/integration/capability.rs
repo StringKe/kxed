@@ -2,9 +2,9 @@ use kxed_core::audit::{current_actor, Actor};
 use kxed_core::plugin::PluginManager;
 use kxed_core::{execution_origin, AppCtx, ExecutionOrigin};
 use kxed_event::{
-    decode_payload, encode_event_frame, event_json_result, AppCtxEvents, Bytes, EncodedEvent,
-    Event, EventCodecReg, EventJsonError, EventOn, EventOnOutcome, EventPlugin, EventService,
-    OnFut, Reject,
+    decode_payload, encode_event_frame, event_json_result, AppCtxFanout, Bytes, EncodedEvent,
+    Event, EventCodecRegistration, EventJsonError, EventOn, EventOnOutcome, EventPlugin,
+    EventService, OnFuture, Reject,
 };
 use kxed_fabric::{
     tcp_pair, AskHandlerError, CountingHandler, Envelope, MailboxHandler, KIND_EVENT,
@@ -57,7 +57,7 @@ fn probe_on<'a>(
     bytes: Bytes,
     _app: &'a AppCtx,
     _task: Option<&'a kxed_event::DeliveryTask>,
-) -> OnFut<'a> {
+) -> OnFuture<'a> {
     Box::pin(async move {
         let Some(event) = decode_payload::<Probe>(&bytes) else {
             return EventOnOutcome::DecodeRejected;
@@ -82,7 +82,7 @@ fn probe_on<'a>(
 }
 
 kxed_event::__inventory::submit! {
-    EventCodecReg {
+    EventCodecRegistration {
         name: Probe::NAME,
         explicit: false,
         source: "capability::Probe",
@@ -157,23 +157,23 @@ async fn plugin_gates_admission_isolates_handlers_and_drains_accepted_work() {
 
     assert_eq!(service.emit(CountedEvent(1)), Err(Reject::Closed));
     assert_eq!(SERIALIZE_CALLS.load(Ordering::Relaxed), 0);
-    assert_eq!(ctx.emit(Probe { value: 1 }), Err(Reject::Closed));
+    assert_eq!(ctx.emit_fanout(Probe { value: 1 }), Err(Reject::Closed));
 
     manager.ready().await.unwrap();
     service.emit(CountedEvent(2)).unwrap();
     assert_eq!(SERIALIZE_CALLS.load(Ordering::Relaxed), 1);
-    ctx.emit(Probe { value: 1 }).unwrap();
+    ctx.emit_fanout(Probe { value: 1 }).unwrap();
     wait_handled(1).await;
 
     let undecodable = encode_event_frame(Probe::NAME, &Bytes::from_static(&[0xff])).unwrap();
     service.accept(Probe::NAME, undecodable).unwrap();
     wait_metric(|| service.metrics().decode_reject_total == 1).await;
-    ctx.emit(Probe { value: 7 }).unwrap();
+    ctx.emit_fanout(Probe { value: 7 }).unwrap();
     wait_metric(|| service.metrics().panic_total == 1).await;
-    ctx.emit(Probe { value: 2 }).unwrap();
+    ctx.emit_fanout(Probe { value: 2 }).unwrap();
     wait_handled(2).await;
 
-    ctx.emit(Probe { value: 99 }).unwrap();
+    ctx.emit_fanout(Probe { value: 99 }).unwrap();
     manager.begin_shutdown();
     // drain 窗口内 emit 必须仍然成立：begin_shutdown 只翻 draining 与
     // not_ready_soft，而 not_ready_soft 只表达 readiness，不关能力准入。
@@ -183,7 +183,7 @@ async fn plugin_gates_admission_isolates_handlers_and_drains_accepted_work() {
     assert_eq!(HANDLED.load(Ordering::Relaxed), 3);
     assert_eq!(ORIGIN_CHECKS.load(Ordering::Relaxed), 3);
     assert_eq!(execution_origin(), ExecutionOrigin::Application);
-    assert_eq!(ctx.emit(Probe { value: 3 }), Err(Reject::Closed));
+    assert_eq!(ctx.emit_fanout(Probe { value: 3 }), Err(Reject::Closed));
     assert_eq!(
         service.accept(Probe::NAME, Bytes::new()),
         Err(Reject::Closed)

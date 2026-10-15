@@ -7,7 +7,7 @@ use crate::payload;
 use crate::wire::{self, ResidentCallFrame, ResidentCallReply};
 use crate::{Resident, ResidentId};
 use kxed_fabric::{
-    AckErr, AskErr, Dest, FabricHandle, NodeId, KIND_RESIDENT_CALL, KIND_RESIDENT_NOTIFY,
+    AckError, AskError, Dest, FabricHandle, NodeId, KIND_RESIDENT_CALL, KIND_RESIDENT_NOTIFY,
 };
 use std::time::Duration;
 
@@ -19,7 +19,7 @@ pub(super) enum RemoteCallOutcome<R: Resident> {
     /// 对端已退休、session 未建立或 Fabric 已关闭，handler 未执行。与 `Redirect` 相同：本机视图没变时
     /// 重新 `route` 仍选中同一个节点，零等待重定向只会耗光预算，调用方据此改走退避。
     Unreachable,
-    /// 本机或对端的 peer credit、在途上限已满（`AskErr::is_backpressure`），handler 未执行。
+    /// 本机或对端的 peer credit、在途上限已满（`AskError::is_backpressure`），handler 未执行。
     /// 视图没变时重新 `route` 只会立刻撞上同一个饱和节点，所以交给退避重试而不是重定向。
     Backpressure,
 }
@@ -57,20 +57,26 @@ pub(super) async fn call<R: Resident>(
     outcome_of::<R>(asked)
 }
 
-pub(super) fn outcome_of<R: Resident>(asked: Result<bytes::Bytes, AskErr>) -> RemoteCallOutcome<R> {
+pub(super) fn outcome_of<R: Resident>(
+    asked: Result<bytes::Bytes, AskError>,
+) -> RemoteCallOutcome<R> {
     match asked {
         Ok(bytes) => map_reply::<R>(&bytes),
-        Err(AskErr::Timeout) => RemoteCallOutcome::Result(Err(ResidentCallError::Timeout)),
+        Err(AskError::Timeout) => RemoteCallOutcome::Result(Err(ResidentCallError::Timeout)),
         // 请求已交给传输层，session 在应答前关闭：owner 可能已经执行过 handler，
         // 重发会把一次业务副作用变成两次，只能交给业务按幂等性决定。
-        Err(AskErr::Interrupted) => RemoteCallOutcome::Result(Err(ResidentCallError::Interrupted)),
-        // fabric 的 `TooLarge` 包含 owner 执行后应答超限，按 `AskErr::may_have_executed` 视为可能已执行；
+        Err(AskError::Interrupted) => {
+            RemoteCallOutcome::Result(Err(ResidentCallError::Interrupted))
+        }
+        // fabric 的 `TooLarge` 包含 owner 执行后应答超限，按 `AskError::may_have_executed` 视为可能已执行；
         // `Handler(_)` 说明 owner 侧运行过。两者都不能报成「未执行」的 `TooLarge`/`Codec`。
-        Err(AskErr::TooLarge | AskErr::Handler(_)) => {
+        Err(AskError::TooLarge | AskError::Handler(_)) => {
             RemoteCallOutcome::Result(Err(ResidentCallError::ReplyUndeliverable))
         }
-        Err(AskErr::Busy | AskErr::Overloaded) => RemoteCallOutcome::Backpressure,
-        Err(AskErr::PeerDead | AskErr::Closed | AskErr::NoRoute) => RemoteCallOutcome::Unreachable,
+        Err(AskError::Busy | AskError::Overloaded) => RemoteCallOutcome::Backpressure,
+        Err(AskError::PeerDead | AskError::Closed | AskError::NoRoute) => {
+            RemoteCallOutcome::Unreachable
+        }
     }
 }
 
@@ -148,12 +154,12 @@ fn map_reply<R: Resident>(bytes: &[u8]) -> RemoteCallOutcome<R> {
 }
 
 /// 背压与 `call` 同一口径报 `Busy`：两者都可退避重试，但「owner 过载」与「没有可用 owner」对运维是不同结论。
-pub(super) fn map_ack_err<E>(error: AckErr) -> ResidentCallError<E> {
+pub(super) fn map_ack_err<E>(error: AckError) -> ResidentCallError<E> {
     match error {
-        AckErr::Timeout => ResidentCallError::Timeout,
-        AckErr::Interrupted => ResidentCallError::Interrupted,
-        AckErr::TooLarge => ResidentCallError::TooLarge,
-        AckErr::Busy | AckErr::Overloaded => ResidentCallError::Busy,
-        AckErr::PeerDead | AckErr::NoRoute | AckErr::Closed => ResidentCallError::Unavailable,
+        AckError::Timeout => ResidentCallError::Timeout,
+        AckError::Interrupted => ResidentCallError::Interrupted,
+        AckError::TooLarge => ResidentCallError::TooLarge,
+        AckError::Busy | AckError::Overloaded => ResidentCallError::Busy,
+        AckError::PeerDead | AckError::NoRoute | AckError::Closed => ResidentCallError::Unavailable,
     }
 }

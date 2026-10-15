@@ -137,7 +137,7 @@ impl Plugin for RuntimeViewPlugin {
 mod tests {
     use super::*;
     use crate::plugin::PluginStopSignal;
-    use kxed_fabric::{EchoHandler, FabricConfig, NodeCapabilities};
+    use kxed_fabric::{EchoHandler, FabricSettings, NodeCapabilities};
     use kxed_task::{
         AppCtxTasks as _, NormalTask, TaskCtx, TaskMode, TaskService, TaskSettings, TaskSpec,
     };
@@ -165,7 +165,7 @@ mod tests {
     /// `(queue_depth, NodeId)` 选路退化成「最小 NodeId 通吃」。
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     async fn the_sampler_publishes_the_local_task_queue_depth() {
-        let mut config = FabricConfig::with_ephemeral_ports().expect("ephemeral config");
+        let mut config = FabricSettings::with_ephemeral_ports().expect("ephemeral config");
         config.capabilities = NodeCapabilities::ALL;
         let fabric = FabricHandle::boot(config, Arc::new(EchoHandler))
             .await

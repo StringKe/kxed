@@ -6,20 +6,20 @@ const MAX_DISPATCH_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 
 /// `#[dispatch]` 调用方期限与执行侧上限共用这一个值，集群内各进程必须一致：执行侧按本机值截断。
 #[derive(serde::Deserialize)]
-pub(crate) struct DispatchSection {
+pub(crate) struct DispatchConfig {
     #[serde(with = "humantime_serde")]
     timeout: Duration,
 }
 
-impl DispatchSection {
+impl DispatchConfig {
     pub(crate) fn timeout(&self) -> Duration {
         self.timeout
     }
 }
 
-kxed_core::config_section!(DispatchSection, cluster_consistent = ["timeout"]);
+kxed_core::config_section!(DispatchConfig, cluster_consistent = ["timeout"]);
 
-impl ConfigSection for DispatchSection {
+impl ConfigSection for DispatchConfig {
     const NAMESPACE: &'static str = "dispatch";
 
     fn defaults() -> serde_json::Value {

@@ -1,4 +1,4 @@
-//! 应用接线错误在 handler 里与 core 的 `state_missing` 同类：500 带 code，文案只进命令行与日志。
+//! 应用接线错误在 handler 里与 core 的 `state_not_registered` 同类：500 带 code，文案只进命令行与日志。
 //! 账户 service 没有管理面时 `require_admin` 报 `fly_admin_unavailable`，管理面不是 `SeaOrmAccountService` 时 `delete_user_within` 报 `fly_account_service_mismatch`。
 
 use super::service::Directory;

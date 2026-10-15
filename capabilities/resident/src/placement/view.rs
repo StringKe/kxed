@@ -157,7 +157,7 @@ impl PlacementView {
         self.digest
     }
 
-    pub(crate) fn degraded(&self) -> bool {
+    pub(crate) fn is_degraded(&self) -> bool {
         self.degraded
     }
 

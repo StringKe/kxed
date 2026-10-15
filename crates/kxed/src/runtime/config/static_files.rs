@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 /// `static_files` namespace：把本地目录挂到公网 HTTP 路由前缀下。
 #[derive(serde::Deserialize)]
-pub(crate) struct StaticFilesSection {
+pub(crate) struct StaticFilesConfig {
     #[serde(default)]
     mounts: Vec<MountSection>,
 }
@@ -39,9 +39,9 @@ fn default_cache_control() -> String {
     "public, max-age=3600".to_owned()
 }
 
-kxed_core::config_section!(StaticFilesSection);
+kxed_core::config_section!(StaticFilesConfig);
 
-impl ConfigSection for StaticFilesSection {
+impl ConfigSection for StaticFilesConfig {
     const NAMESPACE: &'static str = "static_files";
 
     fn defaults() -> serde_json::Value {
@@ -53,7 +53,7 @@ impl ConfigSection for StaticFilesSection {
     }
 }
 
-impl StaticFilesSection {
+impl StaticFilesConfig {
     pub(crate) fn mounts(&self) -> Result<Vec<StaticMount>, ConfigError> {
         if !self.mounts.is_empty() && !cfg!(feature = "static-files") {
             return Err(error(
@@ -136,5 +136,5 @@ fn route(index: usize, value: &str) -> Result<String, ConfigError> {
 }
 
 fn error(message: impl Into<String>) -> ConfigError {
-    config_error(StaticFilesSection::NAMESPACE, message)
+    config_error(StaticFilesConfig::NAMESPACE, message)
 }

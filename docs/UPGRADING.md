@@ -13,17 +13,17 @@
 | 依赖与 feature | [dependency-patches](#dependency-patches)、[fly-sqlx-patch-marker](#fly-sqlx-patch-marker)、[feature-names](#feature-names)、[seaorm-feature-auth-storage](#seaorm-feature-auth-storage) |
 | 本次结构重构（先读） | [facade-paths](#facade-paths)、[context-access](#context-access)、[failure-classes](#failure-classes)、[payload-codec](#payload-codec)、[declaration-names](#declaration-names)、[dev-storage-rebuild](#dev-storage-rebuild)、[app-entry](#app-entry)、[config-section-derive](#config-section-derive) |
 | 运维命令 | [commands](#commands)、[seaorm-command-process](#seaorm-command-process)、[method-route](#method-route)、[command-output](#command-output)、[command-exit](#command-exit)、[task-commands-storage](#task-commands-storage)、[command-non-exhaustive](#command-non-exhaustive)、[dead-letter-commands-bounded](#dead-letter-commands-bounded)、[command-process-refusals](#command-process-refusals)、[command-process-local-database](#command-process-local-database)、[command-check](#command-check)、[command-target](#command-target)、[command-target-write-back](#command-target-write-back)、[serve-global-options](#serve-global-options)、[command-run-context-by-reference](#command-run-context-by-reference)、[plugin-configuration-exit-78](#plugin-configuration-exit-78)、[migrate-down-rollback-error](#migrate-down-rollback-error)、[search-dead-retry-bounded](#search-dead-retry-bounded)、[migrate-command-refusals](#migrate-command-refusals)、[command-paging-convention](#command-paging-convention)、[plugin-preflight-before-build](#plugin-preflight-before-build)、[undispatched-command-exit](#undispatched-command-exit)、[command-registration-codes](#command-registration-codes)、[command-relative-sqlite](#command-relative-sqlite)、[auth-prune-limit](#auth-prune-limit)、[maintenance-scope](#maintenance-scope)、[maintenance-business-database](#maintenance-business-database)、[fly-member-role-option](#fly-member-role-option)；已并入 command-paging-convention 的 [cron-list-paged](#cron-list-paged)、[search-dead-list-paged](#search-dead-list-paged)、[task-paging-next](#task-paging-next)；已并入 plugin-preflight-before-build 的 [preflight-without-config-repository](#preflight-without-config-repository)；已并入 commands 的 [config-check-value](#config-check-value) |
-| 配置、进程内实现与部署 | [auth-jwt-secret](#auth-jwt-secret)、[task-queues-default](#task-queues-default)、[config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[config-check-plugin-graph](#config-check-plugin-graph)、[config-check-identities](#config-check-identities)、[durable-identity](#durable-identity)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[object-store-process-local](#object-store-process-local)、[trusted-proxy](#trusted-proxy)、[client-ip-source](#client-ip-source)、[forwarded-header-order](#forwarded-header-order)、[real-ip-inside-cidrs](#real-ip-inside-cidrs)、[second-factor-process-local](#second-factor-process-local)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label)、[proxy-exempt-sources](#proxy-exempt-sources)、[full-backend-local-loopback](#full-backend-local-loopback)、[runtime-shutdown-grace](#runtime-shutdown-grace)、[uses-config](#uses-config)、[deploy-template](#deploy-template)、[deploy-template-security](#deploy-template-security)、[implicit-environment-overlay](#implicit-environment-overlay)、[declared-names-report](#declared-names-report)、[seaorm-from-connection-identity](#seaorm-from-connection-identity)、[seaorm-server-identity](#seaorm-server-identity)、[logging-layer](#logging-layer)、[app-namespace](#app-namespace)、[database-config-non-exhaustive](#database-config-non-exhaustive)、[compose-app-key](#compose-app-key)、[example-binary-names](#example-binary-names)、[benchmark-and-xtask-names](#benchmark-and-xtask-names)；已并入 deploy-template-security 的 [deploy-template-allow-without-security](#deploy-template-allow-without-security)；已并入 implicit-environment-overlay 的 [implicit-environment-release](#implicit-environment-release) |
+| 配置、进程内实现与部署 | [auth-jwt-secret](#auth-jwt-secret)、[task-queues-default](#task-queues-default)、[config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[config-check-plugin-graph](#config-check-plugin-graph)、[config-check-identities](#config-check-identities)、[durable-identity](#durable-identity)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[object-store-process-local](#object-store-process-local)、[trusted-proxy](#trusted-proxy)、[client-ip-source](#client-ip-source)、[forwarded-header-order](#forwarded-header-order)、[real-ip-inside-cidrs](#real-ip-inside-cidrs)、[second-factor-process-local](#second-factor-process-local)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[trace-field-names](#trace-field-names)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label)、[proxy-exempt-sources](#proxy-exempt-sources)、[full-backend-local-loopback](#full-backend-local-loopback)、[runtime-shutdown-grace](#runtime-shutdown-grace)、[uses-config](#uses-config)、[deploy-template](#deploy-template)、[deploy-template-security](#deploy-template-security)、[implicit-environment-overlay](#implicit-environment-overlay)、[declared-names-report](#declared-names-report)、[seaorm-from-connection-identity](#seaorm-from-connection-identity)、[seaorm-server-identity](#seaorm-server-identity)、[logging-layer](#logging-layer)、[app-namespace](#app-namespace)、[database-config-non-exhaustive](#database-config-non-exhaustive)、[compose-app-key](#compose-app-key)、[example-binary-names](#example-binary-names)、[benchmark-and-xtask-names](#benchmark-and-xtask-names)；已并入 deploy-template-security 的 [deploy-template-allow-without-security](#deploy-template-allow-without-security)；已并入 implicit-environment-overlay 的 [implicit-environment-release](#implicit-environment-release) |
 | HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection)、[state-extractor](#state-extractor)、[http-route-conflict](#http-route-conflict)、[http-extractors](#http-extractors)、[multipart-extractor](#multipart-extractor)、[multipart-next-file](#multipart-next-file)、[idempotency-key-scope](#idempotency-key-scope)、[prelude-form](#prelude-form)、[router-layer](#router-layer)、[outbound-receive-redirect](#outbound-receive-redirect)、[outbound-public-targets](#outbound-public-targets)、[app-cookie-expiry](#app-cookie-expiry)、[channels-revalidation](#channels-revalidation)、[openapi-routes-one-path](#openapi-routes-one-path)、[openapi-route-docs](#openapi-route-docs)；已并入 csp 的 [csp-form-action](#csp-form-action)；已并入 idempotency-key-scope 的 [idempotency-key-anonymous-scope](#idempotency-key-anonymous-scope)；已并入 router-layer 的 [route-group-layer](#route-group-layer)、[method-route-layer-all-methods](#method-route-layer-all-methods) |
-| 上下文、错误与改名 | [database-errors](#database-errors)、[session-handle](#session-handle)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[app-err-violations](#app-err-violations)、[business-failure-class](#business-failure-class)、[config-repository-config](#config-repository-config)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[non-exhaustive-error-structs](#non-exhaustive-error-structs)、[renames](#renames)、[database-log-kinds](#database-log-kinds)、[after-side-effect-failure](#after-side-effect-failure)、[testing-submissions](#testing-submissions)、[testing-requests](#testing-requests)、[app-err-not-found](#app-err-not-found)、[same-names](#same-names) |
+| 上下文、错误与改名 | [database-errors](#database-errors)、[session-handle](#session-handle)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[app-err-violations](#app-err-violations)、[business-failure-class](#business-failure-class)、[config-repository-config](#config-repository-config)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[non-exhaustive-error-structs](#non-exhaustive-error-structs)、[renames](#renames)、[database-log-kinds](#database-log-kinds)、[after-side-effect-failure](#after-side-effect-failure)、[testing-submissions](#testing-submissions)、[testing-requests](#testing-requests)、[app-err-not-found](#app-err-not-found)、[same-names](#same-names)、[core-method-names](#core-method-names)、[error-code-names](#error-code-names) |
 | 宏与 Plugin API | [task-impl-block](#task-impl-block)、[macros](#macros)、[plugin-api](#plugin-api)、[async-handlers](#async-handlers)、[duplicate-capability-composite](#duplicate-capability-composite)、[seaorm-tenant-defaults](#seaorm-tenant-defaults)、[seaorm-cursor-columns](#seaorm-cursor-columns)、[found-binding](#found-binding) |
 | Task 与 Cron | [task-submit](#task-submit)、[task-output](#task-output)、[retry-idempotency](#retry-idempotency)、[payload-limits-default](#payload-limits-default)、[task-storage](#task-storage)、[task-input-errors](#task-input-errors)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday)、[cron-named](#cron-named)、[cron-preflight](#cron-preflight)、[cron-reconcile](#cron-reconcile)、[cron-generation](#cron-generation)、[cron-list-index](#cron-list-index)、[cron-policy-store](#cron-policy-store)、[task-backlog-status](#task-backlog-status)、[task-name-fields](#task-name-fields)、[task-retry-call-failure](#task-retry-call-failure)、[task-limit-errors](#task-limit-errors)、[task-retry-child-error](#task-retry-child-error)、[dead-letter-failure](#dead-letter-failure)、[cron-reconcile-error](#cron-reconcile-error)、[task-transaction-unsupported](#task-transaction-unsupported)、[task-transaction-wrong-database](#task-transaction-wrong-database)、[task-storage-open](#task-storage-open)、[dead-letter-replay](#dead-letter-replay)、[task-id-text](#task-id-text)、[task-spec-name](#task-spec-name)、[cron-read-error-not-copy](#cron-read-error-not-copy)、[dead-purge-bounded](#dead-purge-bounded)、[task-storage-database-default](#task-storage-database-default)、[cron-misfire-latest](#cron-misfire-latest)、[cron-catalog](#cron-catalog)、[task-control-plane](#task-control-plane)、[task-observability](#task-observability)、[maintenance-error](#maintenance-error)、[task-followers](#task-followers)、[task-unique-limits](#task-unique-limits)、[task-storage-declarations](#task-storage-declarations)、[task-envelope-request-id](#task-envelope-request-id)、[task-envelope-foreign-format](#task-envelope-foreign-format)、[task-unique-method](#task-unique-method)、[task-exclusive-method](#task-exclusive-method)、[task-envelope-previous-format](#task-envelope-previous-format)、[task-submit-key-only](#task-submit-key-only)、[within-table-identity](#within-table-identity)；已并入 task-id-text 的 [lookup-schedule-str](#lookup-schedule-str)；已并入 task-transaction-wrong-database 的 [task-transaction-identity](#task-transaction-identity)；已并入 dead-letter-replay 的 [dead-letter-replay-interrupted](#dead-letter-replay-interrupted)；已并入 cron-catalog 的 [cron-list-undeclared](#cron-list-undeclared) |
-| Event | [events](#events)、[event-on-default](#event-on-default)、[emit-local-busy](#emit-local-busy)、[durable-handler-missing](#durable-handler-missing)；已并入 events 的 [durable-emit](#durable-emit)、[durable-payload-limit](#durable-payload-limit)、[emit-durable-fanout](#emit-durable-fanout)、[emit-unified](#emit-unified)、[command-process-emit](#command-process-emit)；分别并入 events 与 broadcast-error 的 [event-publishing](#event-publishing) |
+| Event | [events](#events)、[event-on-default](#event-on-default)、[emit-local-busy](#emit-local-busy)、[durable-handler-missing](#durable-handler-missing)、[event-fanout-names](#event-fanout-names)；已并入 events 的 [durable-emit](#durable-emit)、[durable-payload-limit](#durable-payload-limit)、[emit-durable-fanout](#emit-durable-fanout)、[emit-unified](#emit-unified)、[command-process-emit](#command-process-emit)；分别并入 events 与 broadcast-error 的 [event-publishing](#event-publishing) |
 | dispatch、push 与 broadcast | [dispatch-no-executor](#dispatch-no-executor)、[call-retry-run](#call-retry-run)、[push](#push)、[broadcast-error](#broadcast-error)；已并入 push 的 [push-offline](#push-offline) |
 | Resident | [resident-ref](#resident-ref)、[resident-call-future](#resident-call-future)、[resident-not-registered](#resident-not-registered)、[resident-activate-class](#resident-activate-class)、[resident-error-inherent-methods](#resident-error-inherent-methods)、[resident-not-declared](#resident-not-declared)、[resident-deactivate-ctx](#resident-deactivate-ctx)、[resident-result-alias](#resident-result-alias)、[resident-interrupted](#resident-interrupted) |
 | Presence | [topic-members-busy](#topic-members-busy)、[channel-rules](#channel-rules)、[presence-tracking](#presence-tracking)、[presence-diff](#presence-diff)、[presence-resync](#presence-resync) |
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
-| Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind)、[fabric-standalone-key](#fabric-standalone-key)、[node-stat-kind](#node-stat-kind) |
+| Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind)、[fabric-standalone-key](#fabric-standalone-key)、[node-stat-kind](#node-stat-kind)、[fabric-config-names](#fabric-config-names) |
 | Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result)、[guard-access-async](#guard-access-async)、[require-identity-async](#require-identity-async)、[auth-store-async](#auth-store-async)、[session-backend-async](#session-backend-async)、[backend-explicit](#backend-explicit)、[session-database-one-way](#session-database-one-way)、[session-key-digest](#session-key-digest)、[auth-token-default-abilities](#auth-token-default-abilities)、[authz-path-methods](#authz-path-methods)、[session-cookie-app-key](#session-cookie-app-key)、[auth-remember-hash](#auth-remember-hash)、[webhook-schemes](#webhook-schemes)、[task-identity](#task-identity)、[totp-verify-last-step](#totp-verify-last-step)、[webhook-once](#webhook-once)、[webhook-scheme-registration](#webhook-scheme-registration)、[task-identity-payload-only](#task-identity-payload-only)、[second-factor-security-stamp](#second-factor-security-stamp)、[pending-login-verify](#pending-login-verify)、[object-store-list-download](#object-store-list-download)、[login-verify-and-upgrade](#login-verify-and-upgrade)、[recent-auth-confirm-password](#recent-auth-confirm-password)、[auth-accounts-handle](#auth-accounts-handle)、[auth-accounts-login-source](#auth-accounts-login-source)、[auth-accounts-app-err](#auth-accounts-app-err)、[object-store-read-buffer-builder](#object-store-read-buffer-builder)、[auth-accounts-identity](#auth-accounts-identity)、[account-by-id](#account-by-id)；已并入 require-identity-async 的 [ws-identity-revalidation](#ws-identity-revalidation)、[identity-revalidation-initiator](#identity-revalidation-initiator)；已并入 session-database-one-way 的 [session-backend-database](#session-backend-database) |
 | Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-upload-detected-type](#livecell-upload-detected-type)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async)、[fly-new-account-path](#fly-new-account-path)、[fly-terminal-prompt](#fly-terminal-prompt)、[livecell-forward-command-process](#livecell-forward-command-process)、[account-admin-async](#account-admin-async)、[fly-admin](#fly-admin)、[account-error-variants](#account-error-variants)、[fly-seaorm-entry](#fly-seaorm-entry)、[livecell-one-way](#livecell-one-way)、[fly-totp-app-key](#fly-totp-app-key)、[livecell-upload-token-app-key](#livecell-upload-token-app-key)、[account-admin-rekey-totp](#account-admin-rekey-totp)、[fly-account-usernames](#fly-account-usernames)、[fly-account-transaction-database](#fly-account-transaction-database)、[fly-admin-delete-within](#fly-admin-delete-within)、[sdui-module-names](#sdui-module-names)；已并入 account-admin-async 的 [account-admin-set-password](#account-admin-set-password)、[account-admin-roster](#account-admin-roster)；已并入 fly-admin 的 [fly-member-role](#fly-member-role)、[fly-admin-outcomes](#fly-admin-outcomes)、[fly-admin-name-rules](#fly-admin-name-rules)、[fly-require-admin](#fly-require-admin) |
 
@@ -427,7 +427,7 @@ return Err(AppErr::internal(format!("upstream failed: {error}")));
 
 | 改动 | 迁移 |
 |---|---|
-| `dispatch_panic`、`dispatch_reply_encode`、`dispatch_failed`、`resident_panic` 等 500 由 `Settled` 改为 `Indeterminate`，idempotent 档的 `CallRetry`（现行写法 `CallRetry::new(n).idempotent()`）会重发；`TaskFailure::Panic` 等已执行的结局转成 `AppErr` 后 `may_have_executed()` 为真 | 按 `class()` 或 `may_have_executed()` 分支处理 500 的代码复核是否允许重发 |
+| `dispatch_panic`、`dispatch_reply_encode`、`dispatch_failed`、`resident_panic` 等 500 由 `Settled` 改为 `Indeterminate`，idempotent 档的 `CallRetry`（现行写法 `CallRetry::new(n).idempotent()`）会重发；`TaskFailure::Panic` 等已执行的结局转成 `AppErr` 后 `may_have_executed()` 为真 | 按 `class()` 或 `may_have_executed()` 分支处理 500 的代码复核是否允许重发；错误码现名见 [error-code-names](#error-code-names) |
 | `AppErr` 的 wire 形状增加第 7 元素 `failure`（`Option<(FailureClass, bool)>`），与状态码矛盾时解码失败；dispatch 应答与 Resident 业务错误的 wire 随之变化 | N>1 滚动升级时整批替换 binary |
 | 手写 `CallFailure` 的业务错误枚举 | 可以改用 `#[derive(kxed::CallFailure)]`，属性表见 [SPEC 第 7.8 节](SPEC.md#78-result-dispatch) |
 
@@ -951,7 +951,7 @@ let user = ctx.require_identity().await?;
 
 引入提交：`ba194701`（2026-10-07）
 
-`ObjectStoreError` 实现 `CallFailure`，转换后的响应改为带 code 的 JSON：暂不可用 503 `object_store_unavailable`，对象不存在 404 `object_store_not_found`，其余 500 `object_store_error`，响应文本固定，存储原文只进日志。plugin 未注册时 `object_stores()`、`render_template` 与 `CsrfToken` 等 Session 提取器返回 500 `state_missing`，与 `require_state` 一致，原为纯文本 `internal error`。
+`ObjectStoreError` 实现 `CallFailure`，转换后的响应改为带 code 的 JSON：暂不可用 503 `object_store_unavailable`，对象不存在 404 `object_store_not_found`，其余 500 `object_store_error`，响应文本固定，存储原文只进日志。plugin 未注册时 `object_stores()`、`render_template` 与 `CsrfToken` 等 Session 提取器返回 500 `state_missing`，与 `require_state` 一致，原为纯文本 `internal error`；错误码现名见 [error-code-names](#error-code-names)。
 
 按纯文本响应体断言这几类错误的测试与客户端改为读 JSON 的 `error` 字段。
 
@@ -1014,7 +1014,7 @@ Fabric wire 不兼容旧版本，N>1 必须整批替换 binary。本节引入时
 | 改动 | 迁移 |
 |---|---|
 | 任一 bind 或 advertise 离开回环时必须配置 `fabric.psk`，至少 32 字节（`kxed_fabric::MIN_PSK_BYTES`） | 全部进程配置同一个随机值，例如 `openssl rand -hex 32` 的输出 |
-| `FabricConfig::psk` 的类型改为 `Option<FabricPsk>` | direct assembly 写 `Some(FabricPsk::new(secret))` |
+| `FabricConfig::psk` 的类型改为 `Option<FabricPsk>`（类型现名 `FabricSettings`，见 [fabric-config-names](#fabric-config-names)） | direct assembly 写 `Some(FabricPsk::new(secret))` |
 | `fabric.placement.quorum` 不再缺省为 1，`fabric.seeds` 非空时由 `fabric.placement.expected_nodes / 2 + 1` 推出 | 多进程部署写 `KXED__FABRIC__PLACEMENT__EXPECTED_NODES`，删掉 `PLACEMENT__QUORUM` |
 | `Envelope` 结构体字面量 | 补 `trace: None` |
 | `kxed_fabric::ConfigError` 改名 `FabricConfigError` | 按新名替换 |
@@ -1465,7 +1465,7 @@ env:
 | `kxed_presence::EventJsonError` | `FrameJsonError` |
 | `kxed::PluginRoutes` | `kxed::net::WsRoutes` |
 | `UdpCtx::bind_addr(addr, uid)` | `Udp::bind(uid)`，只绑定本数据报的来源 |
-| `ResidentError::StateMissing` | 删除，实体用 `ctx.require_state::<T>()?`（缺失时为 500 `state_missing` 的 `AppErr`）或 `ctx.state::<T>()` 读 state |
+| `ResidentError::StateMissing` | 删除，实体用 `ctx.require_state::<T>()?`（缺失时为 500 `state_missing` 的 `AppErr`，现名见 [error-code-names](#error-code-names)）或 `ctx.state::<T>()` 读 state |
 | `ResidentSettingsError` 的形状 | `{ field, rule }`，新增 `ResidentSettingRule` 与 `ResidentSettingBound` |
 | 9 个官方 plugin module 与 `kxed_fabric` 根部的通配再导出 | 显式再导出，plugin crate 新增的公开项不再自动出现在 facade |
 | `RedisConfig` 与 `DatabaseConfig` 的 `startup_timeout()`、`health_check_interval()`、`health_check_timeout()` 方法 | 直接读同名 `Duration` 字段 |
@@ -2290,7 +2290,7 @@ facade 根路径只保留 `App`、`AppCtx`、`AppErr`、`Result`、`CallFailure`
 | `kxed::ResidentService`、`kxed::ResidentRef` 等 Resident 名字 | `kxed::resident::ResidentService` 等 |
 | `kxed::Event`、`kxed::EmitDurableError` 等 | `kxed::event::Event`、`kxed::event::EmitError` 等，Event 发布的现行写法见 [events](#events)；`kxed::EventService` 不再由 facade 导出，自定义 assembly 直接依赖 `kxed-event` |
 | `kxed::Running`、`kxed::PluginSet`、`kxed::Supervised`、`kxed::AddrFile` | `kxed::app::Running` 等 |
-| `kxed::ConfigLoader`、`ConfigRepository`、`ConfigSection`、`ConfigSources`、`ConfigError`、`EnvironmentSource`、`Secret`、`SecretString`、`ExposeSecret`、`config_schema_error`、`ConfigReport`、`DeclaredIdentity`、`IdentityKind` | `kxed::config::ConfigLoader` 等；后两个的现名见 [declared-names-report](#declared-names-report) |
+| `kxed::ConfigLoader`、`ConfigRepository`、`ConfigSection`、`ConfigSources`、`ConfigError`、`EnvironmentSource`、`Secret`、`SecretString`、`ExposeSecret`、`config_schema_error`、`ConfigReport`、`DeclaredIdentity`、`IdentityKind` | `kxed::config::ConfigLoader` 等；后两个的现名见 [declared-names-report](#declared-names-report)，`EnvironmentSource` 的现名见 [core-method-names](#core-method-names) |
 | `kxed::Router`、`kxed::StatusCode`、`kxed::RequestContext`、`kxed::HttpDrainSignal`、`kxed::sse`、`kxed::extract` | `kxed::http::Router`、`kxed::http::StatusCode`、`kxed::http::RequestContext`、`kxed::http::HttpDrainSignal`、`kxed::http::sse`、`kxed::http::extract` |
 | `kxed::AxumRouter` | `kxed::axum::Router` |
 | `kxed::Bytes`、`kxed::BytesMut` | `kxed::bytes::Bytes`、`kxed::bytes::BytesMut` |
@@ -2306,7 +2306,7 @@ facade 根路径只保留 `App`、`AppCtx`、`AppErr`、`Result`、`CallFailure`
 | `kxed::RuntimeConfig`、`kxed::config_check_requested`、`kxed::CONFIG_CHECK_VARIABLE` | 删除，见 [app-entry](#app-entry) |
 | `kxed::TaskOptions`、`kxed::RetryableFailure` | 删除，见 [task-submit](#task-submit) 与 [failure-classes](#failure-classes) |
 | `TaskPlugin`、`TaskSettings`、`QueueSettings`、`TaskSettingRule`、`TaskSettingsError`、`TaskServiceError`、`Tasks`、`TaskRegistrationError`、`TaskRegistryError`、`TaskFuture`、`EventPlugin`、`EventCapability`、`EncodedEvent`、`ResidentPlugin`、`ResidentCapability`、`ResidentRegistrationError`、`ResidentSettings`、`ResidentSettingBound`、`ResidentSettingRule`、`ResidentSettingsError`、`ResidentCallRetry` | 移出 facade；自定义 assembly 直接依赖 `kxed-task`、`kxed-event`、`kxed-resident` |
-| `TaskDeclaration`、`EventJsonError`、`ResidentMessage`，以及宏展开用的 `key_of`、`event_json_result`、`EventCodecReg`、`ResidentDecl`、`DEFAULT_TASK_INPUT_BYTES`、`DEFAULT_TASK_RESULT_BYTES`、`__serde` 等隐藏项 | 只在 `kxed::__private`，宏展开使用，没有稳定承诺，应用不直接引用；公开的上限常量从 `kxed::limits` 取 |
+| `TaskDeclaration`、`EventJsonError`、`ResidentMessage`，以及宏展开用的 `key_of`、`event_json_result`、`EventCodecReg`、`ResidentDecl`、`DEFAULT_TASK_INPUT_BYTES`、`DEFAULT_TASK_RESULT_BYTES`、`__serde` 等隐藏项 | 只在 `kxed::__private`，宏展开使用，没有稳定承诺，应用不直接引用；公开的上限常量从 `kxed::limits` 取；`EventCodecReg` 的现名见 [event-fanout-names](#event-fanout-names) |
 | `kxed_resident::HandlesRegistered` | `kxed_resident::HandlesAttribute`（`#[doc(hidden)]`）；缺 `#[handles]` 时 rustc 的 help 行随之写成 `HandlesAttribute<消息> is not implemented` |
 
 prelude 移出 `Running`、`Router`、`Identity`、`Reject`、`PushError`、`BroadcastError`、`EmitDurableError`、`Event`、`ResidentCallError`、`ResidentRef`、`ResidentId`、`MapCtx`、`ReduceCtx`、`MapTask`、`MapReduceTask`、`ChildKey`、`ChildOutcomeOf`、`Tcp`、`TcpService`、`Udp`、`UdpService`、`Uid`、`RuntimeConfig`、`TaskOptions` 与 `TaskOutcome`；`WsExt` 改为匿名引入，新增匿名引入 `AppCtxAccess`（见 [context-access](#context-access)）与 derive `ConfigSection`。`StatusCode`、`Bytes`、`CronSchedule`、`CronMisfire`、`CronOverlap`、`DispatchError` 仍在 prelude。
@@ -2378,7 +2378,7 @@ rg -n '\.app\(\)\.(state|require_state|config)|AppCtx::from_extensions' -g '*.rs
 |---|---|---|
 | 没有记录分类的 `AppErr` 5xx（`AppErr::internal`、io 错误、`ConfigError`，503 除外） | `Settled`，`may_have_executed()` 为 false | `Indeterminate`，`may_have_executed()` 为 true；HTTP 状态不变 |
 | `TaskFailure::Panic` | `Settled` | `Indeterminate`；HTTP 仍是 500 `task_panicked` |
-| 未归类的库错误 500 `database_error` | `Settled` | `Indeterminate` |
+| 未归类的库错误 500 `database_error`（现名见 [error-code-names](#error-code-names)） | `Settled` | `Indeterminate` |
 | gRPC 映射 `AppErr::internal` | `Internal` | `Unknown`（`Indeterminate` 都映射为 `Unknown`） |
 | `SearchError` 的 `InvalidRequest` 与 `Engine`、`ObjectStoreError` 除不可用与未找到以外的错误、`SessionError` 的编解码错误（`session_invalid`）、`PasswordVerifyError::HashRejected`、Task 的 `task_internal` | 转成 `AppErr` 后按 5xx 处理 | 转成 `AppErr` 时记录 `Settled`，durable 订阅与 Task 第一次失败就结算，Fly `resource_error_of` 显示 `Failed` |
 | Task 或 durable 订阅返回 4xx `AppErr` 或 `#[derive(CallFailure)]` 的 `Settled` 变体 | 重试到 `RetryExhausted` | 首次即结算为 `TaskFailure::Business(E)` 或进死信 |
@@ -2623,7 +2623,7 @@ rg -n 'run_blocking|runtime_config|RuntimeConfig|exit_on_config_error|config_che
 | 执行期断连 | 504 `database_connection_lost` | `Indeterminate` |
 | 唯一与外键冲突 | 409 `database_duplicate`、`database_foreign_key` | `Settled` |
 | 记录缺失 | 404 `not_found`（与 `AppErr::not_found()` 相同，见 [app-err-not-found](#app-err-not-found)） | `Settled` |
-| 其余 | 500 `database_error`，响应体固定为 `internal error` | `Indeterminate`（原为 `Settled`） |
+| 其余 | 500 `database_error`（现名见 [error-code-names](#error-code-names)），响应体固定为 `internal error` | `Indeterminate`（原为 `Settled`） |
 
 ```bash
 rg -n '\.db\(\)|DbError|DbResultExt' -g '*.rs'
@@ -2635,7 +2635,7 @@ rg -n '\.db\(\)|DbError|DbResultExt' -g '*.rs'
 
 引入提交：`850f16f5`（2026-10-09）
 
-`kxed_plugin_session::Session`（facade `kxed::plugins::session::Session`）由 `tower_sessions::Session` 的再导出改为包装类型：`get`、`insert`、`remove`、`save`、`cycle_id` 等方法直接返回 `SessionError`，`?` 即转成 `AppErr`。作为 extractor 时没有注册 `SessionPlugin` 返回 500 `state_missing`。`mark_authenticated`、`clear_authenticated`、`is_authenticated` 与 `cycle_id_keep_old` 的参数改为这个 `Session`。上游类型经 `Session::inner()` 取得，`From<tower_sessions::Session>` 构造包装。
+`kxed_plugin_session::Session`（facade `kxed::plugins::session::Session`）由 `tower_sessions::Session` 的再导出改为包装类型：`get`、`insert`、`remove`、`save`、`cycle_id` 等方法直接返回 `SessionError`，`?` 即转成 `AppErr`。作为 extractor 时没有注册 `SessionPlugin` 返回 500 `state_missing`（现名见 [error-code-names](#error-code-names)）。`mark_authenticated`、`clear_authenticated`、`is_authenticated` 与 `cycle_id_keep_old` 的参数改为这个 `Session`。上游类型经 `Session::inner()` 取得，`From<tower_sessions::Session>` 构造包装。
 
 ```bash
 rg -n 'map_err\(SessionError::from\)|tower_sessions::Session' -g '*.rs'
@@ -6087,7 +6087,7 @@ rg -n 'tasks\.storage\.url|TASKS__STORAGE__URL|kxed-maintenance' -g '*.toml' -g 
 | 改动 | 迁移 |
 |---|---|
 | 旧 binary 读到格式 5 记录按无法解释处理，累计 5 次领取后结算为 `Failed`。新 binary 读到格式 4 记录在本节引入时同样结算，自 [task-envelope-foreign-format](#task-envelope-foreign-format) 起改为不执行、不结算 | 升级前让待执行与重试中的 Task 跑完，整批替换进程，不做逐台滚动；开发库可按 [dev-storage-rebuild](#dev-storage-rebuild) 删除重建 |
-| `kxed_core::audit::current_request_id()` 读当前请求作用域的 request id，`as_actor` 改写的作用域里为 `None` | 自己的 Task 存储或日志层要关联请求时调用它 |
+| `kxed_core::audit::current_request_id()` 读当前请求作用域的 request id，`as_actor` 改写的作用域里为 `None`（现名 `within_actor`，见 [core-method-names](#core-method-names)） | 自己的 Task 存储或日志层要关联请求时调用它 |
 
 ```bash
 rg -n 'request_id|task\.attempt' -g '*.rs' -g '*.yaml'
@@ -6492,7 +6492,7 @@ let token = ctx.recent_auth()?.confirm(&identity, password, stored).await?;
 
 | 改动 | 迁移 |
 |---|---|
-| `ctx.require_state::<SeaOrmAccounts>()?` | 改为 `ctx.accounts()?`；没用 `with_accounts()` 时 500 `state_missing` |
+| `ctx.require_state::<SeaOrmAccounts>()?` | 改为 `ctx.accounts()?`；没用 `with_accounts()` 时 500 `state_missing`（现名见 [error-code-names](#error-code-names)） |
 | `register(&passwords, username, password)`、`login(&passwords, username, password)`、`change_password(&passwords, subject, password)` | 删掉第一个参数 |
 | `AccountLogin::TwoFactor(principal)` | 改名 `AccountLogin::Challenge(principal)`，载荷不变 |
 | `SeaOrmAccounts::new(db, crypto)` 与「自己管理连接再 `with_store`」的写法删除 | 改用 `AuthPlugin::new().with_accounts()` 加 `SeaOrmPlugin` |
@@ -6961,7 +6961,7 @@ use kxed::plugins::livecell::sdui::{Autocomplete, AutocompleteOption};
 
 11 个示例原来用 `[[bin]]` 把二进制改成 `kxed-<目录>`，另外 5 个沿用 package 名 `kxed-example-<目录>`，同一类产物有两套名字；`kxed-plugin-lifecycle`、`kxed-task-queues` 读起来还像框架自己的 crate。示例删掉 `[[bin]]`，二进制一律等于 package 名。
 
-部署清单里以二进制名出现的路径与 Kubernetes 标签随之改名。image 名 `kxed-full-backend:local`、JWT 的 issuer 与 audience、`fabric.cluster_id` 不是二进制名，保持不变。
+部署清单里以二进制名出现的路径与 Kubernetes 标签随之改名。image 名 `kxed-full-backend:local`、JWT 的 issuer 与 audience、`fabric.cluster_id` 不是二进制名，保持不变（键名后来改为 `fabric.cluster.id`，见 [fabric-config-names](#fabric-config-names)）。
 
 | 改动 | 迁移 |
 |---|---|
@@ -7017,4 +7017,171 @@ cargo xtask db-outage postgres
 ```bash
 KXED_N=10 ./target/release/kxed-fabric-orchestrator
 cargo xtask db-outage pg
+```
+
+## core-method-names
+
+引入提交：Unreleased
+
+kernel 与 facade 的几个方法和类型名不合命名规范：布尔查询没有 `is_` 前缀，作用域执行器用了表示借用视图的 `as_` 前缀，连接与地址访问器用了缩写，表示来历的枚举用了留给提供方 trait 的 `Source` 后缀，「只看本进程」的限定词放在了开头。只改名字，行为不变。
+
+| 改动 | 迁移 |
+|---|---|
+| `kxed::audit::as_actor(actor, future)` 改名 `within_actor`，`with_current_actor(future)` 改名 `within_current_actor` | 按新名字改调用 |
+| `AppCtx`、`RequestContext`、`Ws` 的 `identity_unavailable()`、`identity_unavailable_for(guard)` 改名 `is_identity_unavailable()`、`is_identity_unavailable_for(guard)`；`IdentitySet::primary_unavailable()` 改名 `is_primary_unavailable()` | 按新名字改调用 |
+| `HealthGate::degraded()` 改名 `is_degraded()` | 自己用 `HealthGate` 做依赖探测去抖的 plugin 改调用 |
+| `Ws::conn_id()` 改名 `connection_id()`，`Ws::with_conn_id(id)` 改名 `with_connection_id(id)` | `.except(ws.conn_id())` 改成 `.except(ws.connection_id())` |
+| `Udp::src()` 改名 `peer_addr()` | 按新名字改调用 |
+| `AppCtxPresence::local_topic_member_count(topic)` 改名 `topic_member_count_local(topic)`，与 `is_online_local` 一样把限定词放在末尾 | 按新名字改调用 |
+| `kxed::report::ErrorSource` 改名 `ErrorOrigin`，`kxed::config::EnvironmentSource` 改名 `EnvironmentOrigin`；`ErrorEvent::source` 字段名不变 | `match` 与 `use` 按新类型名写 |
+
+```bash
+rg -n '\b(as_actor|with_current_actor|identity_unavailable|identity_unavailable_for|primary_unavailable|conn_id|with_conn_id|local_topic_member_count|ErrorSource|EnvironmentSource)\b|\.src\(\)|\.degraded\(\)' -g '*.rs'
+```
+
+改前：
+
+```rust
+socket.broadcast(&topic, ChatPosted { .. }).except(socket.conn_id()).await?;
+let members = ctx.local_topic_member_count(&topic);
+if let ErrorSource::Http { route, .. } = &event.source {}
+```
+
+改后：
+
+```rust
+socket.broadcast(&topic, ChatPosted { .. }).except(socket.connection_id()).await?;
+let members = ctx.topic_member_count_local(&topic);
+if let ErrorOrigin::Http { route, .. } = &event.source {}
+```
+
+## event-fanout-names
+
+引入提交：Unreleased
+
+`kxed-event` 与 facade 各有一个叫 `AppCtxEvents` 的扩展 trait，方法都叫 `emit`，签名与投递范围却不同：capability 层的同步发布只投递缺省与 `every_process` 订阅者，facade 的 `emit` 返回 future 并投递 durable 订阅者。capability 层的 trait 改名，与 facade 的入口区分开；宏展开用的登记项与 future 别名去掉缩写。facade 的 `AppCtxEvents::emit` 不变，经 `kxed::prelude` 发布的应用不受影响。
+
+| 改动 | 迁移 |
+|---|---|
+| `kxed_event::AppCtxEvents` 改名 `AppCtxFanout`，方法 `emit(event)` 改名 `emit_fanout(event)`，定义所在模块改为 `kxed-event` 的 `src/ctx.rs` | 直接依赖 `kxed-event` 的 host 改 `use` 与调用 |
+| 隐藏项 `payload_bytes_within(value, limit)` 改名 `payload_bytes_capped` | 只有手写宏展开的代码要改 |
+| 宏展开的登记项 `DispatchReg`、`EventCodecReg` 改名 `DispatchRegistration`、`EventCodecRegistration`，future 别名 `DispatchFut`、`OnFut` 改名 `DispatchFuture`、`OnFuture` | 只有手写 `inventory::submit!` 或实现 `on_ask` 的测试代码要改 |
+
+```bash
+rg -n '\b(AppCtxEvents|payload_bytes_within|DispatchFut|OnFut|DispatchReg|EventCodecReg)\b' -g '*.rs'
+```
+
+改前：
+
+```rust
+use kxed_event::AppCtxEvents;
+ctx.emit(Probe { value: 1 })?;
+```
+
+改后：
+
+```rust
+use kxed_event::AppCtxFanout;
+ctx.emit_fanout(Probe { value: 1 })?;
+```
+
+## fabric-config-names
+
+引入提交：Unreleased
+
+`ConfigSection` 的实现类型统一以 `Config` 结尾，经过校验、可以直接构造的运行期参数以 `Settings` 结尾；Fabric 原来把运行期参数叫 `FabricConfig`，把配置段叫 `FabricSection`，与全仓相反。Fabric 的错误类型去掉 `Err` 缩写，与 `kxed-core` 同名的内部类型加前缀。配置键按规范改：一次操作的期限叫 `*_timeout`，同一层不同时出现标量 `cluster_id` 与子表 `cluster`。
+
+| 改动 | 迁移 |
+|---|---|
+| 配置键 `fabric.cluster_id` 改为 `fabric.cluster.id`，环境变量 `KXED__FABRIC__CLUSTER_ID` 改为 `KXED__FABRIC__CLUSTER__ID`；它仍是集群一致键 | 配置文件把 `cluster_id = ".."` 移进 `[cluster]` 表写成 `id = ".."`；compose、Kubernetes 与 EC2 env 改变量名。旧键按未知键启动失败 |
+| 配置键 `fabric.session.retire_deadline` 改为 `fabric.session.retire_timeout`，环境变量改为 `KXED__FABRIC__SESSION__RETIRE_TIMEOUT` | 改键名，取值与范围不变 |
+| `kxed_fabric::FabricConfig`（运行期参数）改名 `FabricSettings`，字段 `retire_deadline` 改名 `retire_timeout`；配置段类型 `FabricSection` 改名 `FabricConfig`，仍是 crate 私有 | direct assembly 按新名字构造 |
+| `FabricSettings::from_vars` 的变量名与段路径对齐：`CLUSTER_SEEDS` 改为 `SEEDS`，`SESSION_RETIRE_DEADLINE` 改为 `SESSION_RETIRE_TIMEOUT`，删除别名 `FABRIC_PSK`、`FABRIC_PSK_ACCEPT`，只认 `PSK`、`PSK_ACCEPT` | 只有 crate 内测试使用 |
+| `kxed_fabric::CodecErr`、`AskErr`、`AckErr` 改名 `CodecError`、`AskError`、`AckError`；`TopicId::as_str()`（返回 `&[u8]`）改名 `as_bytes()`；`kxed_fabric::WireShape` 改名 `FabricWireShape`，内部的 session 类型改名 `PeerSession` | 直接依赖 `kxed-fabric` 的代码按新名字改 |
+| facade 内部的配置段类型 `TelemetrySection`、`HealthChecksSection`、`ServerSection`、`ResidentsSection`、`DispatchSection`、`TasksSection`、`StaticFilesSection`、`ConfigPolicySection` 改名为同名的 `*Config` | 都是 crate 私有类型，应用不受影响 |
+
+```bash
+rg -n 'cluster_id|CLUSTER_ID|retire_deadline|RETIRE_DEADLINE|\b(FabricConfig|FabricSection|CodecErr|AskErr|AckErr)\b|FABRIC_PSK' -g '*.rs' -g '*.toml' -g '*.yaml' -g '*.env'
+```
+
+改前：
+
+```toml
+cluster_id = "my-app-production"
+
+[cluster]
+bind = "0.0.0.0:7900"
+
+[session]
+retire_deadline = "3s"
+```
+
+改后：
+
+```toml
+[cluster]
+id = "my-app-production"
+bind = "0.0.0.0:7900"
+
+[session]
+retire_timeout = "3s"
+```
+
+## error-code-names
+
+引入提交：Unreleased
+
+错误码的情形词放在末尾并从固定词表选：装配时缺注册写 `_not_registered`，`_missing` 只留给缺配置值或缺请求输入；失败写 `_failed`，超过上限写 `_exceeded`。几个码只有动词或名词，看不出是哪一类失败，按这条改名。HTTP 状态、`FailureClass` 与响应体文案不变。
+
+| 改动 | 迁移 |
+|---|---|
+| 未注册 state 或 plugin 时的 500 `state_missing` 改为 `state_not_registered`，`require_state` 与各官方 plugin 的访问器、extractor 同步 | 按 code 分支的客户端、告警与日志查询改码 |
+| durable 订阅者找不回时的 `event_durable_handler_missing` 改为 `event_durable_handler_not_registered`；Prometheus gauge `kxed_event_durable_handler_missing` 不变 | 按死信 code 筛选的脚本改码 |
+| `Reject::Encode` 的 `encode` 改为 `encode_failed` | 按 code 分支的客户端改码 |
+| result dispatch 的 `dispatch_encode`、`dispatch_decode`、`dispatch_reply_encode` 改为 `dispatch_encode_failed`、`dispatch_decode_failed`、`dispatch_reply_encode_failed` | 同上 |
+| 未归类的数据库错误 `database_error` 改为 `database_failed` | 同上 |
+| WebSocket 订阅与 SSE 的 topic 数超限 429 `topic_limit` 改为 `topic_limit_exceeded` | 浏览器端按 `error` 字段判断的代码改码 |
+
+```bash
+rg -n '\b(state_missing|event_durable_handler_missing|dispatch_encode|dispatch_decode|dispatch_reply_encode|database_error|topic_limit)\b|"encode"' -g '*.rs' -g '*.ts' -g '*.js' -g '*.yaml'
+```
+
+改前：
+
+```rust
+assert_eq!(error.code(), Some("state_missing"));
+```
+
+改后：
+
+```rust
+assert_eq!(error.code(), Some("state_not_registered"));
+```
+
+## trace-field-names
+
+引入提交：Unreleased
+
+tracing 的 span 名统一写成点分小写的 `<域>.<动作>`，与 OpenTelemetry 的命名风格一致；时长字段写整数加 `_ms`，不再用 Debug 格式输出 `Duration`；Fabric 的 wire kind 字段叫 `wire_kind`，`kind` 留给错误分类。JSON 日志按字段过滤的查询要改。
+
+| 改动 | 迁移 |
+|---|---|
+| HTTP 请求 span `http_request` 改名 `http.request`；TCP、UDP 与 WebSocket 连接任务的 span `connection` 改名 `connection.serve`，字段不变 | 按 span 名过滤的日志查询、`RUST_LOG` 指令（如 `[http_request]`）与 trace 看板改名 |
+| `startup rollback finished`、`runtime shutdown finished` 与 `authorization unavailable` 的 `elapsed`（Debug 文本）改为整数毫秒 `elapsed_ms`；`plugin managed tasks did not stop before the deadline` 的 `timeout` 改为 `timeout_ms` | 日志查询按新字段名与整数值写 |
+| Fabric 与 mailbox 的 panic、拒绝日志里表示 wire kind 编号的 `kind` 改为 `wire_kind` | 同上 |
+
+```bash
+rg -n 'http_request|\[connection\]|elapsed=|timeout=|\bkind=' -g '*.yaml' -g '*.json' -g '*.toml' -g '*.env'
+```
+
+改前：
+
+```bash
+RUST_LOG='info,[http_request]=debug'
+```
+
+改后：
+
+```bash
+RUST_LOG='info,[http.request]=debug'
 ```

@@ -2,7 +2,7 @@ use super::tasks::record_task_failure;
 use crate::budget::Budgeted;
 use crate::executor::{route_tell_contained, AbandonableAsk};
 use crate::handle::{FabricHandle, Inner, LocalMsg};
-use crate::types::{AskErr, AskHandlerError, HANDLER_PANIC_PAYLOAD, MAX_PAYLOAD};
+use crate::types::{AskError, AskHandlerError, HANDLER_PANIC_PAYLOAD, MAX_PAYLOAD};
 use bytes::Bytes;
 use flume::Receiver;
 use futures_util::stream::FuturesUnordered;
@@ -120,14 +120,14 @@ async fn execute_local_ask(inner: Arc<Inner>, message: Budgeted<LocalMsg>) {
             let result = match handler_result {
                 Ok(Ok(parts)) => Ok(parts),
                 Ok(Err(AskHandlerError::Handler(payload))) if payload.len() <= MAX_PAYLOAD => {
-                    Err(AskErr::Handler(payload))
+                    Err(AskError::Handler(payload))
                 }
                 Ok(Err(AskHandlerError::Handler(_))) | Ok(Err(AskHandlerError::TooLarge)) => {
-                    Err(AskErr::TooLarge)
+                    Err(AskError::TooLarge)
                 }
                 Err(_) => {
-                    tracing::error!(corr, kind, "fabric local ask handler panicked");
-                    Err(AskErr::Handler(Bytes::from_static(HANDLER_PANIC_PAYLOAD)))
+                    tracing::error!(corr, wire_kind = kind, "fabric local ask handler panicked");
+                    Err(AskError::Handler(Bytes::from_static(HANDLER_PANIC_PAYLOAD)))
                 }
             };
             asks.complete(corr, result);
@@ -142,5 +142,5 @@ fn refuse_local_ask(inner: &Inner, message: Budgeted<LocalMsg>) {
     let LocalMsg::Ask(parts, _lease) = message.release() else {
         unreachable!("local mailbox message kind changed")
     };
-    inner.asks.complete(parts.corr, Err(AskErr::Closed));
+    inner.asks.complete(parts.corr, Err(AskError::Closed));
 }

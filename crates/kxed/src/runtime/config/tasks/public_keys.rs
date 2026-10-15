@@ -1,4 +1,4 @@
-use super::TasksSection;
+use super::TasksConfig;
 use crate::runtime::config::config_error;
 use kxed_core::{ConfigError, ConfigSection};
 use kxed_task::{TaskSettingRule, TaskSettings, TaskSettingsError};
@@ -8,7 +8,7 @@ use kxed_task::{TaskSettingRule, TaskSettings, TaskSettingsError};
 pub(crate) fn validate_task_settings(settings: &TaskSettings) -> Result<(), ConfigError> {
     settings
         .validate_durable()
-        .map_err(|error| config_error(TasksSection::NAMESPACE, describe(error)))
+        .map_err(|error| config_error(TasksConfig::NAMESPACE, describe(error)))
 }
 
 fn describe(error: TaskSettingsError) -> String {

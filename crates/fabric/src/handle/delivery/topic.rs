@@ -2,7 +2,7 @@ use crate::codec::{encode_wire, Frame};
 use crate::handle::{AckSummary, FabricHandle, NodeTargets, RejectSummary};
 use crate::metrics::Metrics;
 use crate::types::{
-    AckErr, Dest, Envelope, EnvelopeParts, NodeId, Reject, TopicId, MAX_PAYLOAD, TRACE_LEN,
+    AckError, Dest, Envelope, EnvelopeParts, NodeId, Reject, TopicId, MAX_PAYLOAD, TRACE_LEN,
 };
 use bytes::Bytes;
 use std::sync::atomic::Ordering;
@@ -173,7 +173,7 @@ impl FabricHandle {
         topic: TopicId,
         envelope: Envelope,
         deadline: Duration,
-    ) -> Result<(), AckErr> {
+    ) -> Result<(), AckError> {
         let peers = self.live_delivery_peers(envelope.kind);
         let id = envelope.id;
         let mut unsent = AckSummary::default();
@@ -246,7 +246,7 @@ fn topic_acked_outcome(
     dest: &Dest,
     unsent: AckSummary,
     acked: AckSummary,
-) -> Result<(), AckErr> {
+) -> Result<(), AckError> {
     if unsent.failed() || acked.failed() {
         metrics.record_topic_partial_busy();
     }
@@ -261,10 +261,10 @@ fn topic_acked_outcome(
     };
     match &outcome {
         Ok(()) => metrics.record_tell_ok(dest),
-        Err(AckErr::Closed) => metrics.record_reject(Reject::Closed),
-        Err(AckErr::PeerDead) => metrics.record_reject(Reject::PeerDead),
-        Err(AckErr::NoRoute) => metrics.record_reject(Reject::NoRoute),
-        Err(AckErr::TooLarge) => metrics.record_reject(Reject::TooLarge),
+        Err(AckError::Closed) => metrics.record_reject(Reject::Closed),
+        Err(AckError::PeerDead) => metrics.record_reject(Reject::PeerDead),
+        Err(AckError::NoRoute) => metrics.record_reject(Reject::NoRoute),
+        Err(AckError::TooLarge) => metrics.record_reject(Reject::TooLarge),
         Err(_) => metrics.record_tell_busy(dest),
     }
     outcome

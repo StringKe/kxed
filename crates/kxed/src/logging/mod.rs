@@ -129,7 +129,7 @@ impl Logging {
         repository: &kxed_core::ConfigRepository,
     ) -> Result<Self, LoggingError> {
         self.telemetry = repository
-            .config::<crate::telemetry::TelemetrySection>()
+            .config::<crate::telemetry::TelemetryConfig>()
             .and_then(|section| section.settings())
             .map_err(LoggingError::Config)?;
         Ok(self)

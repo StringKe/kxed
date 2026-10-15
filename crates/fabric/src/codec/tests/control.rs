@@ -20,14 +20,14 @@ fn cancel_ask_requires_a_nonzero_correlation_and_empty_control_body() {
     zero[20..36].fill(0);
     assert!(matches!(
         decode_rest(zero.freeze()),
-        Err(CodecErr::BadControl)
+        Err(CodecError::BadControl)
     ));
 
     let mut payload = BytesMut::from(&bytes[4..]);
     payload.extend_from_slice(b"x");
     assert!(matches!(
         decode_rest(payload.freeze()),
-        Err(CodecErr::BadControl)
+        Err(CodecError::BadControl)
     ));
 }
 
@@ -38,12 +38,15 @@ fn rejects_reserved_byte_and_unknown_flag_bits() {
     reserved[1] = 1;
     assert_eq!(
         decode_rest(reserved.freeze()).unwrap_err(),
-        CodecErr::BadFlags
+        CodecError::BadFlags
     );
 
     let mut flags = BytesMut::from(&frame[4..]);
     flags[0] |= 0x80;
-    assert_eq!(decode_rest(flags.freeze()).unwrap_err(), CodecErr::BadFlags);
+    assert_eq!(
+        decode_rest(flags.freeze()).unwrap_err(),
+        CodecError::BadFlags
+    );
 }
 
 #[test]
@@ -53,7 +56,7 @@ fn rejects_non_exact_control_payloads_and_headers() {
     too_long.extend_from_slice(&[0]);
     assert_eq!(
         decode_rest(too_long.freeze()).unwrap_err(),
-        CodecErr::BadControl
+        CodecError::BadControl
     );
 
     let mut nonempty_dest = BytesMut::from(&frame[4..]);
@@ -61,11 +64,11 @@ fn rejects_non_exact_control_payloads_and_headers() {
     nonempty_dest[38] = 1;
     assert_eq!(
         decode_rest(nonempty_dest.freeze()).unwrap_err(),
-        CodecErr::BadControl
+        CodecError::BadControl
     );
 
     let zero = encode(&Frame::Credit(0));
-    assert_eq!(decode(&zero).unwrap_err(), CodecErr::BadControl);
+    assert_eq!(decode(&zero).unwrap_err(), CodecError::BadControl);
 }
 
 #[test]
@@ -75,7 +78,7 @@ fn ack_batch_length_is_exact() {
     truncated.truncate(truncated.len() - 1);
     assert_eq!(
         decode_rest(truncated.freeze()).unwrap_err(),
-        CodecErr::BadControl
+        CodecError::BadControl
     );
 }
 
@@ -90,7 +93,7 @@ fn too_large_reply_status_has_no_payload() {
     invalid.extend_from_slice(b"x");
     assert_eq!(
         decode_rest(invalid.freeze()).unwrap_err(),
-        CodecErr::BadControl
+        CodecError::BadControl
     );
 }
 
@@ -105,7 +108,7 @@ fn departing_control_frame_round_trips_and_rejects_extra_fields() {
     for invalid in [extra, kind] {
         assert_eq!(
             decode_rest(invalid.freeze()).unwrap_err(),
-            CodecErr::BadControl
+            CodecError::BadControl
         );
     }
 }

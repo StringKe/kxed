@@ -1,7 +1,7 @@
 use bytes::Bytes;
 use futures_util::StreamExt;
 use kxed_fabric::{
-    placement, AskErr, Dest, FabricHandle, NodeId, KIND_TASK_CRON_ADMIT, KIND_TASK_CRON_CANCEL,
+    placement, AskError, Dest, FabricHandle, NodeId, KIND_TASK_CRON_ADMIT, KIND_TASK_CRON_CANCEL,
     KIND_TASK_CRON_SEEN_HANDOFF,
 };
 use kxed_task::{
@@ -58,7 +58,7 @@ impl FabricCronPlacement {
 async fn fan_out<F, Fut>(targets: Vec<NodeId>, deadline: Duration, ask: F) -> CronRound
 where
     F: Fn(NodeId, Duration) -> Fut,
-    Fut: Future<Output = Result<Bytes, AskErr>>,
+    Fut: Future<Output = Result<Bytes, AskError>>,
 {
     let until = tokio::time::Instant::now() + deadline;
     let sent = futures_util::stream::iter(targets)
@@ -68,7 +68,7 @@ where
             async move {
                 match asked {
                     Some(asked) => asked.await,
-                    None => Err(AskErr::Timeout),
+                    None => Err(AskError::Timeout),
                 }
             }
         })
@@ -128,7 +128,7 @@ impl CronPlacement for FabricCronPlacement {
                     deadline,
                 )
                 .await
-                .map_err(|_: AskErr| CronHandoffError::Unreachable)
+                .map_err(|_: AskError| CronHandoffError::Unreachable)
         })
     }
 
@@ -163,7 +163,7 @@ impl CronPlacement for FabricCronPlacement {
                     deadline,
                 )
                 .await
-                .map_err(|_: AskErr| CronHandoffError::Unreachable)
+                .map_err(|_: AskError| CronHandoffError::Unreachable)
         })
     }
 

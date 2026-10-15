@@ -18,7 +18,7 @@ async fn main() {
     let identity = FacadeEvent::NAME;
     backend::tokio::task::yield_now().await;
     assert!(
-        backend::__private::__inventory::iter::<backend::__private::EventCodecReg>
+        backend::__private::__inventory::iter::<backend::__private::EventCodecRegistration>
             .into_iter()
             .any(|registration| registration.name == identity)
     );

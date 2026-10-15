@@ -7,7 +7,9 @@ use kxed::config::ConfigLoader;
 use kxed::plugins::cache::{CachePlugin, CacheScope};
 use kxed::plugins::session::{SessionPlugin, SessionStoreScope};
 use kxed::App;
-use kxed_fabric::{AskHandlerError, Envelope, FabricConfig, FabricHandle, MailboxHandler, NodeId};
+use kxed_fabric::{
+    AskHandlerError, Envelope, FabricHandle, FabricSettings, MailboxHandler, NodeId,
+};
 use std::future::Future;
 use std::net::SocketAddr;
 use std::pin::Pin;
@@ -44,7 +46,7 @@ fn seedless_config() -> ConfigLoader {
 
 async fn join_as_peer(seed: String) -> FabricHandle {
     let ephemeral: SocketAddr = "127.0.0.1:0".parse().unwrap();
-    let config = FabricConfig {
+    let config = FabricSettings {
         node_id: NodeId(0x70B0),
         generation: 1,
         cluster_id: "kxed".to_string(),
@@ -54,7 +56,7 @@ async fn join_as_peer(seed: String) -> FabricHandle {
         cluster_advertise: ephemeral,
         gossip_advertise: ephemeral,
         placement_quorum: 2,
-        retire_deadline: Duration::from_secs(3),
+        retire_timeout: Duration::from_secs(3),
         seeds: vec![seed],
         psk: None,
         explicit_identity: true,

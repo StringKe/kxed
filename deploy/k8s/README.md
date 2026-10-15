@@ -45,7 +45,7 @@ kubectl kustomize "$selected_overlay" | grep 'image: .*@sha256:'
 
 ## 选择一个最终 overlay
 
-全部应用 workload 必须使用同一个 Task 存储 Secret，包含由部署方选择的共享 PostgreSQL URL。full-backend 的 Task 存储 namespace 与 `fabric.cluster_id` 都是 `kxed-production`，自有应用按 [改造清单](../README.md#改造清单) 换成自己的名字，和其他应用共用一个 Task 库时 namespace 必须不同；缩回 N=1 仍保留这份配置。先从 secret manager 把实际 URL 写入受保护文件，再创建 Secret：
+全部应用 workload 必须使用同一个 Task 存储 Secret，包含由部署方选择的共享 PostgreSQL URL。full-backend 的 Task 存储 namespace 与 `fabric.cluster.id` 都是 `kxed-production`，自有应用按 [改造清单](../README.md#改造清单) 换成自己的名字，和其他应用共用一个 Task 库时 namespace 必须不同；缩回 N=1 仍保留这份配置。先从 secret manager 把实际 URL 写入受保护文件，再创建 Secret：
 
 ```bash
 : "${KXED_TASK_URL_FILE:?set the protected file containing the shared Task database URL}"

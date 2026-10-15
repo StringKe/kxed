@@ -28,7 +28,7 @@ async fn local_ask_uses_the_shared_deadline_table() {
             Duration::from_millis(10),
         )
         .await;
-    assert_eq!(result, Err(crate::AskErr::Timeout));
+    assert_eq!(result, Err(crate::AskError::Timeout));
     assert_eq!(
         h.metrics()
             .ask_inflight
@@ -51,16 +51,16 @@ async fn rejected_asks_are_counted_by_reason() {
             deadline,
         )
         .await,
-        Err(crate::AskErr::NoRoute)
+        Err(crate::AskError::NoRoute)
     );
     assert_eq!(
         h.ask(Dest::Local, 40, Bytes::new(), Duration::from_millis(1))
             .await,
-        Err(crate::AskErr::Timeout)
+        Err(crate::AskError::Timeout)
     );
     let metrics = h.metrics();
-    assert_eq!(metrics.ask_reject_count(&crate::AskErr::NoRoute), 1);
-    assert_eq!(metrics.ask_reject_count(&crate::AskErr::Busy), 0);
+    assert_eq!(metrics.ask_reject_count(&crate::AskError::NoRoute), 1);
+    assert_eq!(metrics.ask_reject_count(&crate::AskError::Busy), 0);
     assert!(h
         .render_metrics()
         .contains("kxed_fabric_ask_reject_total{reason=\"no_route\"} 1"));
@@ -102,7 +102,7 @@ impl MailboxHandler for PanicReply {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn panicking_handler_is_reported_locally_and_remotely() {
-    let expected = crate::AskErr::Handler(Bytes::from_static(b"handler panic"));
+    let expected = crate::AskError::Handler(Bytes::from_static(b"handler panic"));
     let local = FabricHandle::local_only(Arc::new(PanicReply)).await;
     assert_eq!(
         local
@@ -193,7 +193,7 @@ async fn a_handler_future_panicking_when_abandoned_is_not_a_task_failure() {
         local
             .ask(Dest::Local, 40, Bytes::new(), Duration::from_millis(20))
             .await,
-        Err(crate::AskErr::Timeout)
+        Err(crate::AskError::Timeout)
     );
     wait_dropped(&handler.0).await;
     local.shutdown().await;
@@ -211,7 +211,7 @@ async fn a_handler_future_panicking_when_abandoned_is_not_a_task_failure() {
             Duration::from_millis(50)
         )
         .await,
-        Err(crate::AskErr::Timeout)
+        Err(crate::AskError::Timeout)
     );
     wait_dropped(&handler.0).await;
     assert_eq!(
@@ -222,7 +222,7 @@ async fn a_handler_future_panicking_when_abandoned_is_not_a_task_failure() {
             Duration::from_millis(50)
         )
         .await,
-        Err(crate::AskErr::Timeout),
+        Err(crate::AskError::Timeout),
         "the session survives the abandoned handler"
     );
     a.shutdown().await;
@@ -238,7 +238,7 @@ async fn oversized_handler_reply_is_too_large_locally_and_remotely() {
         .ask(Dest::Local, 40, Bytes::new(), Duration::from_secs(1))
         .await
         .unwrap_err();
-    assert_eq!(error, crate::AskErr::TooLarge);
+    assert_eq!(error, crate::AskError::TooLarge);
     assert!(!error.is_never_delivered());
     assert!(error.may_have_executed());
     assert_eq!(handler.0.load(std::sync::atomic::Ordering::SeqCst), 1);
@@ -256,7 +256,7 @@ async fn oversized_handler_reply_is_too_large_locally_and_remotely() {
         )
         .await
         .unwrap_err();
-    assert_eq!(error, crate::AskErr::TooLarge);
+    assert_eq!(error, crate::AskError::TooLarge);
     assert!(!error.is_never_delivered());
     assert!(error.may_have_executed());
     assert_eq!(handler.0.load(std::sync::atomic::Ordering::SeqCst), 2);

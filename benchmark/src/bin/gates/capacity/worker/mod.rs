@@ -3,7 +3,7 @@ mod http;
 use super::{WorkerResult, ASK_MS, CPU_MS, HTTP_MS, PHASE_GAP_MS, TELL_MS};
 use bytes::Bytes;
 use kxed_bench::{epoch_ms, small, wait_until_epoch};
-use kxed_fabric::{AskErr, CountingHandler, Dest, EchoHandler, FabricHandle};
+use kxed_fabric::{AskError, CountingHandler, Dest, EchoHandler, FabricHandle};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -115,7 +115,7 @@ async fn run_ask(handle: &FabricHandle, duration: Duration) -> Result<u64, Strin
             .await
         {
             Ok(_) => count += 1,
-            Err(AskErr::Busy | AskErr::Overloaded) => tokio::task::yield_now().await,
+            Err(AskError::Busy | AskError::Overloaded) => tokio::task::yield_now().await,
             Err(error) => return Err(format!("local ask failed: {error:?}")),
         }
     }

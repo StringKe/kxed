@@ -5,13 +5,13 @@ use std::sync::atomic::AtomicUsize;
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn connection_count_is_published_in_membership() {
     let first = FabricHandle::boot(
-        FabricConfig::with_ephemeral_ports().unwrap(),
+        FabricSettings::with_ephemeral_ports().unwrap(),
         CountingHandler::new(),
     )
     .await
     .unwrap();
     first.set_connection_count(7);
-    let mut second_config = FabricConfig::with_ephemeral_ports().unwrap();
+    let mut second_config = FabricSettings::with_ephemeral_ports().unwrap();
     second_config.seeds = vec![first.gossip_advertise().unwrap().to_string()];
     second_config.placement_quorum = 2;
     let second = FabricHandle::boot(second_config, CountingHandler::new())
@@ -60,7 +60,7 @@ async fn connection_count_is_published_in_membership() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn unresolved_hostname_seed_is_retried_until_membership_and_session_form() {
     let first = FabricHandle::boot(
-        FabricConfig::with_ephemeral_ports().unwrap(),
+        FabricSettings::with_ephemeral_ports().unwrap(),
         CountingHandler::new(),
     )
     .await
@@ -69,7 +69,7 @@ async fn unresolved_hostname_seed_is_retried_until_membership_and_session_form()
     let available = Arc::new(AtomicBool::new(false));
     let attempts = Arc::new(AtomicUsize::new(0));
 
-    let mut second_config = FabricConfig::with_ephemeral_ports().unwrap();
+    let mut second_config = FabricSettings::with_ephemeral_ports().unwrap();
     second_config.seeds = vec!["late-seed.invalid:7901".to_string()];
     second_config.placement_quorum = 2;
     let lookup_available = available.clone();
@@ -174,7 +174,7 @@ async fn membership_watch_only_tracks_routing_identity_changes_and_closes() {
 #[tokio::test]
 async fn eligibility_projection_tracks_capabilities_acceptance_and_local_gate() {
     let local_accepting = Arc::new(AtomicBool::new(true));
-    let mut config = FabricConfig::with_ephemeral_ports().expect("config");
+    let mut config = FabricSettings::with_ephemeral_ports().expect("config");
     config.node_id = NodeId(20);
     config.capabilities = NodeCapabilities::ALL;
     let gate = local_accepting.clone();

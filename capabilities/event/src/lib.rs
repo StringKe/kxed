@@ -2,9 +2,9 @@
 
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
-mod app_ext;
 mod codec;
 mod contract;
+mod ctx;
 mod fanout;
 mod handler;
 mod log_gate;
@@ -17,9 +17,9 @@ mod service;
 pub mod testing;
 mod wire;
 
-pub use app_ext::AppCtxEvents;
 pub use bytes::Bytes;
 pub use contract::{EncodedEvent, Event, EventJsonError};
+pub use ctx::AppCtxFanout;
 #[doc(hidden)]
 pub use handler::{in_event_handler, invoke_durable};
 pub use kxed_fabric::Reject;
@@ -30,14 +30,14 @@ pub use service::EventService;
 
 #[doc(hidden)]
 pub use codec::{
-    decode_payload, encode_event, event_json_result, payload_bytes, payload_bytes_within,
+    decode_payload, encode_event, event_json_result, payload_bytes, payload_bytes_capped,
     postcard_bytes, postcard_from,
 };
 #[doc(hidden)]
 pub use registry::{
     __event_codec, declared_event, durable_handler, durable_name, durable_subscribers,
-    event_json_from_parts, has_durable_subscribers, DeliveryTask, DurableOnName, EventCodecReg,
-    EventJsonResult, EventOn, EventOnOutcome, OnCall, OnDelivery, OnFut,
+    event_json_from_parts, has_durable_subscribers, DeliveryTask, DurableOnName,
+    EventCodecRegistration, EventJsonResult, EventOn, EventOnOutcome, OnCall, OnDelivery, OnFuture,
 };
 #[doc(hidden)]
 pub use wire::{

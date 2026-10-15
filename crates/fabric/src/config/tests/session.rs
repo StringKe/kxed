@@ -1,13 +1,13 @@
-use crate::config::FabricConfig;
+use crate::config::FabricSettings;
 use std::time::Duration;
 
 #[test]
-fn retire_deadline_accepts_both_ends_of_the_supported_range() {
+fn retire_timeout_accepts_both_ends_of_the_supported_range() {
     for (value, expected) in [("100ms", 100u64), ("60s", 60_000)] {
-        let config = FabricConfig::from_vars(|key| {
-            (key == "SESSION_RETIRE_DEADLINE").then(|| value.to_string())
+        let config = FabricSettings::from_vars(|key| {
+            (key == "SESSION_RETIRE_TIMEOUT").then(|| value.to_string())
         })
         .unwrap();
-        assert_eq!(config.retire_deadline, Duration::from_millis(expected));
+        assert_eq!(config.retire_timeout, Duration::from_millis(expected));
     }
 }

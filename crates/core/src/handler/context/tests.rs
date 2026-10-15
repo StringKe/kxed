@@ -59,7 +59,7 @@ fn require_state_returns_the_shared_value_or_a_fixed_internal_error() {
 
     let error = ctx.require_state::<Absent>().unwrap_err();
     assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
-    assert_eq!(error.code(), Some("state_missing"));
+    assert_eq!(error.code(), Some("state_not_registered"));
     assert_eq!(error.to_string(), "internal error");
 }
 

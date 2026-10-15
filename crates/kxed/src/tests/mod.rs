@@ -29,7 +29,7 @@ use bytes::Bytes;
 use kxed_core::{ConfigLoader, ConfigRepository, GuardName, Identity, RequestContext};
 use kxed_event::{event_json_result, Event, EventJsonError};
 use kxed_fabric::{
-    AskErr, Dest, Envelope, FabricConfig as InternalFabricConfig, FabricHandle, MailboxHandler,
+    AskError, Dest, Envelope, FabricHandle, FabricSettings as InternalFabricConfig, MailboxHandler,
     NodeCapabilities, TopicId, KIND_BROADCAST, KIND_BROADCAST_EVENT, KIND_CONNECTION_EVENT,
     KIND_CONNECTION_PUSH,
 };

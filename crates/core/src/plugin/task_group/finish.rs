@@ -118,7 +118,7 @@ impl TaskGroup {
                 target: "kxed::plugin",
                 plugin = self.plugin,
                 tasks = ?unfinished,
-                timeout = ?timeout,
+                timeout_ms = timeout.as_millis() as u64,
                 status = "timeout",
                 "plugin managed tasks did not stop before the deadline and are aborted"
             );

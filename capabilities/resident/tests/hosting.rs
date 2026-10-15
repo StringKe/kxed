@@ -3,7 +3,7 @@
 //! 用例同进程并行会互相抢占那个槽位。
 
 use kxed_core::plugin::PluginManager;
-use kxed_fabric::{CountingHandler, FabricConfig, FabricHandle, NodeCapabilities};
+use kxed_fabric::{CountingHandler, FabricHandle, FabricSettings, NodeCapabilities};
 use kxed_resident::{Resident, ResidentCtx, ResidentPlugin, ResidentService, ResidentSettings};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
@@ -60,7 +60,7 @@ fn fast_placement_settings() -> ResidentSettings {
 }
 
 async fn public_only_fabric() -> FabricHandle {
-    let mut config = FabricConfig::with_ephemeral_ports().expect("ephemeral config");
+    let mut config = FabricSettings::with_ephemeral_ports().expect("ephemeral config");
     config.capabilities = NodeCapabilities::PUBLIC_CONNECTIONS;
     FabricHandle::boot(config, CountingHandler::new())
         .await

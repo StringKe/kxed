@@ -1,5 +1,5 @@
 use crate::auth::FabricKeyring;
-use crate::config::FabricConfig;
+use crate::config::FabricSettings;
 use crate::placement::MemberFacts;
 use crate::types::{NodeCapabilities, NodeId, MAX_NODES};
 use crate::TaskAdmissionGates;
@@ -33,7 +33,7 @@ pub struct Membership {
 
 impl Membership {
     pub async fn spawn(
-        cfg: &FabricConfig,
+        cfg: &FabricSettings,
         gossip_listen: SocketAddr,
         accepting: bool,
         task_gates: TaskAdmissionGates,

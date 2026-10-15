@@ -96,7 +96,7 @@ where
     }
     let Some(identity) = context.identity() else {
         // auth 标记了认证存储故障时身份缺席不是未登录，回 401 会让已登录用户被当成匿名。
-        if context.identity_unavailable() {
+        if context.is_identity_unavailable() {
             let guard = context.identities().and_then(IdentitySet::primary_guard);
             metrics.record(guard, Outcome::Unavailable);
             return Rejection::Unavailable.into_response();

@@ -121,7 +121,7 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
         const #identity_const: &'static str = #identity;
         const #shape_const: u64 = #shape;
         #local_fn
-        fn #reg_fn(__kxed_app: #private::AppCtx, bytes: #private::Bytes) -> #private::DispatchFut {
+        fn #reg_fn(__kxed_app: #private::AppCtx, bytes: #private::Bytes) -> #private::DispatchFuture {
             Box::pin(async move {
                 let decoded = #private::decode_payload::<#arg_ty>(&bytes)
                     .ok_or_else(|| #private::AskHandlerError::from(#private::Bytes::from_static(b"decode")))?;
@@ -133,7 +133,7 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
             })
         }
         #private::inventory::submit! {
-            #private::DispatchReg {
+            #private::DispatchRegistration {
                 key: #key_const,
                 name: #identity_const,
                 explicit: #explicit,

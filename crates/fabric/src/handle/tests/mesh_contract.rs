@@ -190,7 +190,7 @@ async fn a_session_that_never_hears_a_probe_is_reaped_after_the_silence_window()
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_inbound_peer_outside_membership_is_rejected_and_counted() {
     let handle = FabricHandle::boot(
-        FabricConfig::with_ephemeral_ports().unwrap(),
+        FabricSettings::with_ephemeral_ports().unwrap(),
         CountingHandler::new(),
     )
     .await

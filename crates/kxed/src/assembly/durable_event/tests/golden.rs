@@ -113,7 +113,7 @@ fn every_failure_variant_keeps_its_bytes_and_code() {
                 event: event(),
             },
             HANDLER_MISSING,
-            "event_durable_handler_missing",
+            "event_durable_handler_not_registered",
         ),
         (
             DurableDeliveryError::EventMismatch {

@@ -87,7 +87,7 @@ fn application_frames_require_nonzero_id_and_full_node_destination() {
     zero_id[4..20].fill(0);
     assert_eq!(
         decode_rest(zero_id.freeze()).unwrap_err(),
-        CodecErr::BadControl
+        CodecError::BadControl
     );
 
     let mut empty_node = BytesMut::from(&frame[4..]);
@@ -96,7 +96,7 @@ fn application_frames_require_nonzero_id_and_full_node_destination() {
     empty_node.truncate(FIXED_HEADER_REST);
     assert_eq!(
         decode_rest(empty_node.freeze()).unwrap_err(),
-        CodecErr::BadControl
+        CodecError::BadControl
     );
 }
 
@@ -122,5 +122,5 @@ fn tell_metadata_is_reserved_for_typed_connection_events() {
         Dest::Node(NodeId(2)),
         Bytes::new(),
     ))));
-    assert_eq!(decode(&generic).unwrap_err(), CodecErr::BadControl);
+    assert_eq!(decode(&generic).unwrap_err(), CodecError::BadControl);
 }

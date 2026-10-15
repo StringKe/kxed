@@ -73,7 +73,7 @@ fn defaults_and_absent_config_directories_need_no_environment_overlay() {
     assert_eq!(repository.environment(), "local");
     assert_eq!(
         repository.sources().environment_source,
-        EnvironmentSource::Default
+        EnvironmentOrigin::Default
     );
 
     let repository = ConfigLoader::testing()
@@ -115,7 +115,7 @@ fn the_root_dotenv_selects_the_environment_and_reports_its_sources() {
     assert_eq!(repository.get::<String>("server.host").unwrap(), "staging");
     let sources = repository.sources();
     assert_eq!(sources.environment, "staging");
-    assert_eq!(sources.environment_source, EnvironmentSource::Dotenv);
+    assert_eq!(sources.environment_source, EnvironmentOrigin::Dotenv);
     let config = root.path().join("config");
     assert_eq!(sources.config_dir.as_deref(), Some(config.as_path()));
     assert_eq!(
@@ -197,7 +197,7 @@ fn the_builder_and_the_process_environment_outrank_the_dotenv_selector() {
         assert_eq!(process.environment(), "production");
         assert_eq!(
             process.sources().environment_source,
-            EnvironmentSource::Process
+            EnvironmentOrigin::Process
         );
         let builder = ConfigLoader::new()
             .root(root)
@@ -207,7 +207,7 @@ fn the_builder_and_the_process_environment_outrank_the_dotenv_selector() {
             .unwrap();
         assert_eq!(
             builder.sources().environment_source,
-            EnvironmentSource::Builder
+            EnvironmentOrigin::Builder
         );
         assert_eq!(builder.get::<u16>("server.port").unwrap(), 2);
         return;

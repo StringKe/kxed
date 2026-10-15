@@ -73,7 +73,7 @@ impl Drop for SessionTask {
     }
 }
 
-pub struct Session {
+pub struct PeerSession {
     pub peer: NodeId,
     pub generation: u64,
     pub capabilities: NodeCapabilities,
@@ -141,7 +141,7 @@ struct QueuedAck {
 }
 
 struct SessionShutdownGuard<'a> {
-    session: &'a Session,
+    session: &'a PeerSession,
     armed: bool,
 }
 

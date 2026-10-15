@@ -5,7 +5,7 @@ use std::path::PathBuf;
 #[non_exhaustive]
 pub struct ConfigSources {
     pub environment: String,
-    pub environment_source: EnvironmentSource,
+    pub environment_source: EnvironmentOrigin,
     /// 读到了 `environments/<环境>` 目录或 `.env.<环境>`。
     pub environment_overlay: bool,
     /// 只在读文件开启且目录存在时为 `Some`。
@@ -20,7 +20,7 @@ pub struct ConfigSources {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
-pub enum EnvironmentSource {
+pub enum EnvironmentOrigin {
     Builder,
     Process,
     Dotenv,
@@ -30,11 +30,11 @@ pub enum EnvironmentSource {
 impl ConfigSources {
     /// 没有显式选环境却读到了环境 overlay：自行打包的部署漏设 `KXED_ENV` 时，开发用的 local overlay 会静默生效。
     pub fn implicit_environment_overlay(&self) -> bool {
-        self.environment_source == EnvironmentSource::Default && self.environment_overlay
+        self.environment_source == EnvironmentOrigin::Default && self.environment_overlay
     }
 }
 
-impl EnvironmentSource {
+impl EnvironmentOrigin {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Builder => "builder",

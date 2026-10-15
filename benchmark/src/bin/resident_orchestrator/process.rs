@@ -218,7 +218,7 @@ fn start(settings: &Settings<'_>, node: &mut Node) -> Result<(), String> {
             "KXED__FABRIC__PLACEMENT__QUORUM",
             settings.quorum.to_string(),
         )
-        .env("KXED__FABRIC__CLUSTER_ID", settings.cluster_id)
+        .env("KXED__FABRIC__CLUSTER__ID", settings.cluster_id)
         .stdio(Stdio::null(), Stdio::null(), Stdio::from(log));
     if let Some(node_id) = &node.node_id {
         launch = launch

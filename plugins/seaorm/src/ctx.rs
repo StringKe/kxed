@@ -4,7 +4,7 @@ use sea_orm::{DatabaseConnection, DatabaseTransaction};
 use std::future::Future;
 use std::sync::Arc;
 
-/// 从任何带 `AppCtx` 的上下文取 [`DatabaseConnection`]；没有安装 `SeaOrmPlugin` 时返回 500、code `state_missing`。
+/// 从任何带 `AppCtx` 的上下文取 [`DatabaseConnection`]；没有安装 `SeaOrmPlugin` 时返回 500、code `state_not_registered`。
 pub trait AppCtxDatabase {
     fn db(&self) -> Result<Arc<DatabaseConnection>, AppErr>;
 

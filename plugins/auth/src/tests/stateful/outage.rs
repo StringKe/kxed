@@ -71,7 +71,7 @@ fn routes() -> Router {
         .route("/admin/who", get(who))
         .route(
             "/marks",
-            get(|c: RequestContext| async move { c.identity_unavailable_for("admin").to_string() }),
+            get(|c: RequestContext| async move { c.is_identity_unavailable_for("admin").to_string() }),
         )
 }
 

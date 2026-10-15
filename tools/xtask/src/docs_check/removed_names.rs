@@ -222,6 +222,20 @@ pub(super) const REMOVED: &[(&str, &str)] = &[
     ("renamed-resident-consumer", "kxed-renamed-resident"),
     ("renamed-task-consumer", "kxed-renamed-task"),
     ("-p renamed-facade-consumer", "-p kxed-renamed-facade"),
+    ("as_actor", "within_actor"), ("with_current_actor", "within_current_actor"),
+    ("identity_unavailable", "is_identity_unavailable"), ("identity_unavailable_for", "is_identity_unavailable_for"), ("primary_unavailable", "is_primary_unavailable"), ("HealthGate::degraded", "HealthGate::is_degraded"),
+    ("conn_id", "Ws::connection_id"), ("with_conn_id", "Ws::with_connection_id"), ("Udp::src", "Udp::peer_addr"), ("local_topic_member_count", "topic_member_count_local"),
+    ("ErrorSource", "ErrorOrigin"), ("EnvironmentSource", "EnvironmentOrigin"),
+    ("kxed_event::AppCtxEvents", "kxed_event::AppCtxFanout::emit_fanout"), ("payload_bytes_within", "payload_bytes_capped"),
+    ("DispatchFut", "DispatchFuture"), ("OnFut", "OnFuture"), ("DispatchReg", "DispatchRegistration"), ("EventCodecReg", "EventCodecRegistration"),
+    ("fabric.cluster_id", "fabric.cluster.id"), ("KXED__FABRIC__CLUSTER_ID", "KXED__FABRIC__CLUSTER__ID"), ("retire_deadline", "fabric.session.retire_timeout"), ("KXED__FABRIC__SESSION__RETIRE_DEADLINE", "KXED__FABRIC__SESSION__RETIRE_TIMEOUT"),
+    ("FabricConfig::", "FabricSettings::"), ("FabricSection", "FabricConfig"), ("CLUSTER_SEEDS", "SEEDS"), ("FABRIC_PSK_ACCEPT", "PSK_ACCEPT"),
+    ("CodecErr", "CodecError"), ("AskErr", "AskError"), ("AckErr", "AckError"), ("TopicId::as_str", "TopicId::as_bytes"),
+    ("TelemetrySection", "TelemetryConfig"), ("HealthChecksSection", "HealthChecksConfig"), ("ServerSection", "ServerConfig"), ("ResidentsSection", "ResidentsConfig"),
+    ("DispatchSection", "DispatchConfig"), ("TasksSection", "TasksConfig"), ("StaticFilesSection", "StaticFilesConfig"), ("ConfigPolicySection", "ConfigPolicyConfig"),
+    ("state_missing", "state_not_registered"), ("event_durable_handler_missing", "event_durable_handler_not_registered"), ("database_error", "database_failed"), ("topic_limit", "topic_limit_exceeded"),
+    ("dispatch_encode", "dispatch_encode_failed"), ("dispatch_decode", "dispatch_decode_failed"), ("dispatch_reply_encode", "dispatch_reply_encode_failed"),
+    ("http_request", "the http.request span"),
 ];
 
 pub(super) fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {

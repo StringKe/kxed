@@ -12,7 +12,7 @@ mod subscriber;
 
 #[cfg(all(test, feature = "otel"))]
 pub(crate) use config::OtlpProtocol;
-pub(crate) use config::TelemetrySection;
+pub(crate) use config::TelemetryConfig;
 #[cfg(feature = "otel")]
 pub(crate) use config::TelemetrySettings;
 #[cfg(feature = "otel")]

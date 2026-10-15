@@ -2,7 +2,7 @@
 //! `install_active` 是进程级单例，与其他走 plugin 启动的用例同进程并行会互相抢占。
 
 use kxed_core::plugin::{Plugin, PluginDeclaration, PluginManager, PluginResult, PluginStop};
-use kxed_fabric::{CountingHandler, FabricConfig, FabricHandle};
+use kxed_fabric::{CountingHandler, FabricHandle, FabricSettings};
 use kxed_resident::{
     Resident, ResidentCtx, ResidentId, ResidentPlugin, ResidentService, ResidentSettings,
 };
@@ -79,7 +79,7 @@ impl Plugin for DrainCaller {
 #[tokio::test]
 async fn active_entities_keep_serving_until_the_resident_drain_begins() {
     let fabric = FabricHandle::boot(
-        FabricConfig::with_ephemeral_ports().unwrap(),
+        FabricSettings::with_ephemeral_ports().unwrap(),
         CountingHandler::new(),
     )
     .await

@@ -95,7 +95,7 @@ spec:
             # Deployment 关掉了 execution，声明了 #[resident] 的应用必须不把它放在此进程。
             - name: KXED__RESIDENTS__HOSTING__ENABLED
               value: "false"
-            - name: KXED__FABRIC__CLUSTER_ID
+            - name: KXED__FABRIC__CLUSTER__ID
               value: kxed-production
             - name: KXED__FABRIC__POD_IP
               valueFrom:
@@ -132,7 +132,7 @@ spec:
             - name: KXED__FABRIC__DETECTOR__DEAD_NODE_GRACE
               value: 1h
             # 被替换 session 的 drain 上界只约束运行期，不参与关停。
-            - name: KXED__FABRIC__SESSION__RETIRE_DEADLINE
+            - name: KXED__FABRIC__SESSION__RETIRE_TIMEOUT
               value: 3s
             # 多个副本同时对外服务 HTTP，进程内 session 不成立：下面三项 backend 写 redis，kxed-resources 里必须配置 redis.url。
             - name: KXED__SESSION__BACKEND

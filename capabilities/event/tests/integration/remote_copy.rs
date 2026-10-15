@@ -1,7 +1,8 @@
 use kxed_core::plugin::PluginManager;
 use kxed_event::{
     decode_payload, encode_event_frame, event_json_result, payload_bytes, Bytes, Event,
-    EventCodecReg, EventJsonError, EventOn, EventOnOutcome, EventPlugin, EventService, OnFut,
+    EventCodecRegistration, EventJsonError, EventOn, EventOnOutcome, EventPlugin, EventService,
+    OnFuture,
 };
 use kxed_fabric::{tcp_pair, CountingHandler};
 use serde::{Deserialize, Serialize};
@@ -25,13 +26,13 @@ fn remote_on<'a>(
     bytes: Bytes,
     _app: &'a kxed_core::AppCtx,
     _task: Option<&'a kxed_event::DeliveryTask>,
-) -> OnFut<'a> {
+) -> OnFuture<'a> {
     RECEIVED_AT.store(bytes.as_ptr() as usize, Ordering::Release);
     Box::pin(async { EventOnOutcome::Handled })
 }
 
 kxed_event::__inventory::submit! {
-    EventCodecReg {
+    EventCodecRegistration {
         name: Remote::NAME,
         explicit: false,
         source: "remote_copy::Remote",

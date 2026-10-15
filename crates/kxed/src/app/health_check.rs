@@ -66,7 +66,7 @@ fn valid_name(name: &str, registered: &[HealthCheck]) -> Result<(), &'static str
 /// `health_checks.*`：全部 `App::health_check` 共用的探测节奏；没有登记检查时不读。
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct HealthChecksSection {
+pub(crate) struct HealthChecksConfig {
     #[serde(with = "humantime_serde")]
     interval: Duration,
     #[serde(with = "humantime_serde")]
@@ -74,9 +74,9 @@ pub(crate) struct HealthChecksSection {
     failure_threshold: u32,
 }
 
-kxed_core::config_section!(HealthChecksSection);
+kxed_core::config_section!(HealthChecksConfig);
 
-impl ConfigSection for HealthChecksSection {
+impl ConfigSection for HealthChecksConfig {
     const NAMESPACE: &'static str = "health_checks";
 
     fn defaults() -> serde_json::Value {
@@ -160,7 +160,7 @@ impl Plugin for HealthChecks {
     }
 
     async fn ready(&mut self, ctx: PluginRun) -> PluginResult {
-        let section = ctx.config::<HealthChecksSection>()?;
+        let section = ctx.config::<HealthChecksConfig>()?;
         let report = ctx.require_state::<HealthCheckReport>()?;
         for (index, check) in self.checks.iter().enumerate() {
             let watch = Watch {
@@ -233,7 +233,7 @@ impl Watch {
     }
 
     fn apply(&mut self, outcome: Result<(), String>) {
-        let was_degraded = self.gate.degraded();
+        let was_degraded = self.gate.is_degraded();
         let check = self.name.as_str();
         match (self.gate.record(outcome.is_ok()), outcome) {
             (Some(HealthVerdict::Ready), _) => {

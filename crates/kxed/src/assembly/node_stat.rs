@@ -14,7 +14,7 @@ use axum::{Json, Router};
 use bytes::Bytes;
 use futures_util::future::join_all;
 use kxed_core::ConfigRepository;
-use kxed_fabric::{AskErr, AskHandlerError, Dest, FabricHandle, NodeId, KIND_NODE_STAT};
+use kxed_fabric::{AskError, AskHandlerError, Dest, FabricHandle, NodeId, KIND_NODE_STAT};
 use parking_lot::Mutex;
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
@@ -38,7 +38,7 @@ impl StatSource {
     fn new(runtime: &Arc<Runtime>) -> PluginResult<Self> {
         process_started();
         let repository = runtime.plugin_state.require::<ConfigRepository>()?;
-        let fabric = kxed_fabric::FabricConfig::from_repository(&repository)
+        let fabric = kxed_fabric::FabricSettings::from_repository(&repository)
             .map_err(|error| PluginError::message(error.to_string()))?;
         Ok(Self {
             runtime: Arc::downgrade(runtime),
@@ -127,10 +127,10 @@ async fn ask(fabric: &FabricHandle, node: NodeId) -> Result<NodeStat, String> {
     serde_json::from_slice(&reply).map_err(|error| format!("invalid snapshot: {error}"))
 }
 
-fn describe(error: AskErr) -> String {
+fn describe(error: AskError) -> String {
     match error {
-        AskErr::Handler(reason) => String::from_utf8_lossy(&reason).into_owned(),
-        AskErr::NoRoute => "the member has no handler for stat requests yet".to_owned(),
+        AskError::Handler(reason) => String::from_utf8_lossy(&reason).into_owned(),
+        AskError::NoRoute => "the member has no handler for stat requests yet".to_owned(),
         other => format!("{other:?}"),
     }
 }
@@ -198,7 +198,7 @@ mod tests {
     use super::*;
     use crate::runtime::boot_runtime;
     use kxed_core::testing::UNTESTED_DEADLINE;
-    use kxed_fabric::FabricConfig as InternalFabricConfig;
+    use kxed_fabric::FabricSettings as InternalFabricConfig;
 
     async fn status(source: &StatSource, cluster: Option<u8>) -> StatusCode {
         stat(State(source.clone()), Query(StatQuery { cluster }))

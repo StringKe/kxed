@@ -1,5 +1,5 @@
 use crate::{database, note};
-use kxed_plugin_seaorm::audit::{self, as_actor, Actor};
+use kxed_plugin_seaorm::audit::{self, within_actor, Actor};
 use kxed_plugin_seaorm::sea_orm::prelude::DateTimeUtc;
 use kxed_plugin_seaorm::sea_orm::sea_query::{ColumnDef, Table};
 use kxed_plugin_seaorm::sea_orm::{
@@ -129,7 +129,7 @@ async fn created_audit_rows_are_stamped_with_the_current_actor() {
     posts(&db).await;
     let admin = Actor::new("admin", "42").unwrap();
     let builder = factory::<PostFactory>().count(2);
-    let created = as_actor(admin, builder.create(&db)).await.unwrap();
+    let created = within_actor(admin, builder.create(&db)).await.unwrap();
     assert_eq!(created.len(), 2);
     for post in created {
         assert_eq!((post.created_by_id, post.updated_by_id), (42, 42));

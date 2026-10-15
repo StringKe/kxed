@@ -72,7 +72,7 @@ pub(super) async fn subscribe(ws: &Ws, topic: &str) -> Result<(), AppErr> {
 async fn subscribed(ws: &Ws, topic: &str) -> Result<(), AppErr> {
     let ctx: &AppCtx = ws.as_ref();
     let runtime = crate::context::operational_runtime(ctx)?;
-    if let (Some(identity), Some(conn)) = (ws.identity(), ws.conn_id()) {
+    if let (Some(identity), Some(conn)) = (ws.identity(), ws.connection_id()) {
         let info = match ctx.state::<PresenceInfo>() {
             Some(resolver) => (resolver.0)(ChannelCtx::new(ctx.clone(), topic)).await?,
             None => serde_json::Value::Null,

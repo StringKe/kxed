@@ -22,7 +22,7 @@ struct OldVersion {
 impl MailboxHandler for OldVersion {
     fn on_tell(&self, _envelope: Envelope) {}
 
-    fn on_ask(&self, _envelope: Envelope) -> crate::__private::DispatchFut {
+    fn on_ask(&self, _envelope: Envelope) -> crate::__private::DispatchFuture {
         self.asks.fetch_add(1, Ordering::SeqCst);
         Box::pin(async {
             Err(AskHandlerError::from(Bytes::from_static(

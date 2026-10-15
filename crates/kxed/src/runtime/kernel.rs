@@ -2,7 +2,7 @@ use super::types::Runtime;
 use crate::mailbox::HandlerSlot;
 use crate::plugin::{PluginManager, PluginReadiness, PluginResult};
 use crate::Result;
-use kxed_fabric::{FabricConfig as InternalFabricConfig, FabricHandle};
+use kxed_fabric::{FabricHandle, FabricSettings as InternalFabricConfig};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 

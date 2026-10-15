@@ -2,7 +2,7 @@
 //! 全量实体迁移，太慢会让接管晚于业务可接受的时延；这段只能由部署方按机房实
 //! 际抖动定，硬编码常量在任何一端都不成立。
 
-use super::ConfigError;
+use super::FabricConfigError;
 use std::time::Duration;
 
 /// chitchat 失效检测与 gossip 节奏。默认值与曾经的硬编码常量逐位相同，
@@ -58,7 +58,7 @@ pub(super) fn detector(
     phi_threshold: Option<&str>,
     gossip_interval: Option<&str>,
     dead_node_grace: Option<&str>,
-) -> Result<FabricDetector, ConfigError> {
+) -> Result<FabricDetector, FabricConfigError> {
     let parsed = FabricDetector {
         phi_threshold: scalar(phi_threshold, PHI_FIELD, DEFAULT_PHI, str::parse)?,
         gossip_interval: scalar(
@@ -78,16 +78,16 @@ pub(super) fn detector(
     Ok(parsed)
 }
 
-/// direct 构造的 `FabricConfig` 没经过任何解析器，`boot` 用同一段判据复核。
-pub(super) fn validate_detector(detector: &FabricDetector) -> Result<(), ConfigError> {
+/// direct 构造的 `FabricSettings` 没经过任何解析器，`boot` 用同一段判据复核。
+pub(super) fn validate_detector(detector: &FabricDetector) -> Result<(), FabricConfigError> {
     if !(detector.phi_threshold > 0.0 && detector.phi_threshold <= PHI_MAX) {
-        return Err(ConfigError::Invalid(PHI_FIELD.into()));
+        return Err(FabricConfigError::Invalid(PHI_FIELD.into()));
     }
     if !(GOSSIP_MIN..=GOSSIP_MAX).contains(&detector.gossip_interval) {
-        return Err(ConfigError::Invalid(GOSSIP_FIELD.into()));
+        return Err(FabricConfigError::Invalid(GOSSIP_FIELD.into()));
     }
     if !(GRACE_MIN..=GRACE_MAX).contains(&detector.dead_node_grace) {
-        return Err(ConfigError::Invalid(GRACE_FIELD.into()));
+        return Err(FabricConfigError::Invalid(GRACE_FIELD.into()));
     }
     Ok(())
 }
@@ -97,9 +97,9 @@ pub(super) fn scalar<T, E>(
     field: &'static str,
     fallback: T,
     parse: impl FnOnce(&str) -> Result<T, E>,
-) -> Result<T, ConfigError> {
+) -> Result<T, FabricConfigError> {
     match value.map(str::trim).filter(|value| !value.is_empty()) {
         None => Ok(fallback),
-        Some(value) => parse(value).map_err(|_| ConfigError::Invalid(field.into())),
+        Some(value) => parse(value).map_err(|_| FabricConfigError::Invalid(field.into())),
     }
 }

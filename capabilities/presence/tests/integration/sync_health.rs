@@ -1,6 +1,6 @@
 use bytes::Bytes;
 use kxed_fabric::{
-    AskHandlerError, CountingHandler, Envelope, FabricConfig, FabricHandle, InboundMode,
+    AskHandlerError, CountingHandler, Envelope, FabricHandle, FabricSettings, InboundMode,
     MailboxHandler, Reject, KIND_PRESENCE_SYNC,
 };
 use kxed_presence::PresenceRuntime;
@@ -55,10 +55,13 @@ async fn wait_for(presence: &PresenceRuntime, series: &str, done: impl Fn(u64) -
 async fn a_peer_rejecting_snapshot_sync_is_counted_by_reason_until_it_recovers() {
     let gate = Arc::new(SyncGate::default());
     gate.busy.store(true, Ordering::Release);
-    let peer = FabricHandle::boot(FabricConfig::with_ephemeral_ports().unwrap(), gate.clone())
-        .await
-        .unwrap();
-    let mut config = FabricConfig::with_ephemeral_ports().unwrap();
+    let peer = FabricHandle::boot(
+        FabricSettings::with_ephemeral_ports().unwrap(),
+        gate.clone(),
+    )
+    .await
+    .unwrap();
+    let mut config = FabricSettings::with_ephemeral_ports().unwrap();
     config.seeds = vec![peer.gossip_advertise().unwrap().to_string()];
     config.placement_quorum = 2;
     let fabric = FabricHandle::boot(config, CountingHandler::new())

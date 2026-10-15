@@ -1,4 +1,4 @@
-use crate::mailbox::{initialize_dispatch_registry, DispatchReg};
+use crate::mailbox::{initialize_dispatch_registry, DispatchRegistration};
 use crate::Result;
 use std::collections::HashMap;
 
@@ -8,7 +8,7 @@ pub(crate) fn check_kind_collision() -> Result<()> {
     kxed_task::validate_registry().map_err(|error| error.to_string())?;
     kxed_resident::validate_residents().map_err(|error| error.to_string())?;
     check_dispatches(
-        inventory::iter::<DispatchReg>
+        inventory::iter::<DispatchRegistration>
             .into_iter()
             .map(|registration| (registration.key, registration.name, registration.source)),
     )?;

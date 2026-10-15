@@ -47,7 +47,7 @@ fn task_context_reads_the_same_state_and_config_as_its_app_context() {
         missing.status(),
         ctx.app().require_state::<String>().unwrap_err().status()
     );
-    assert_eq!(missing.code(), Some("state_missing"));
+    assert_eq!(missing.code(), Some("state_not_registered"));
 
     let config = ctx.config::<MailerConfig>().unwrap();
     assert_eq!(config.host, "localhost");

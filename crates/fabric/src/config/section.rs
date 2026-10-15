@@ -4,12 +4,11 @@ use serde_json::json;
 use std::time::Duration;
 
 #[derive(Deserialize)]
-pub(super) struct FabricSection {
-    pub(super) cluster: Endpoint,
+pub(super) struct FabricConfig {
+    pub(super) cluster: Cluster,
     pub(super) gossip: Endpoint,
     #[serde(default)]
     pub(super) seeds: Seeds,
-    pub(super) cluster_id: String,
     pub(super) pod_ip: Option<String>,
     pub(super) node_id: Option<Scalar>,
     pub(super) generation: Option<Scalar>,
@@ -31,13 +30,13 @@ pub(super) struct FabricSection {
 #[derive(Deserialize)]
 pub(super) struct SessionLimits {
     #[serde(with = "humantime_serde")]
-    pub(super) retire_deadline: Duration,
+    pub(super) retire_timeout: Duration,
 }
 
 impl Default for SessionLimits {
     fn default() -> Self {
         Self {
-            retire_deadline: Duration::from_secs(3),
+            retire_timeout: Duration::from_secs(3),
         }
     }
 }
@@ -76,6 +75,14 @@ pub(super) struct Placement {
 pub(super) struct Endpoint {
     pub(super) bind: Option<String>,
     pub(super) advertise: Option<String>,
+}
+
+/// cluster 段除端点外还带集群名 `id`：只有 id 相同的进程互相入网。
+#[derive(Deserialize)]
+pub(super) struct Cluster {
+    pub(super) bind: Option<String>,
+    pub(super) advertise: Option<String>,
+    pub(super) id: String,
 }
 
 #[derive(Deserialize)]
@@ -119,20 +126,19 @@ impl Scalar {
 }
 
 kxed_core::config_section!(
-    FabricSection,
-    cluster_consistent = ["cluster_id"],
+    FabricConfig,
+    cluster_consistent = ["cluster.id"],
     secret_keys = ["psk", "psk_accept"]
 );
 
-impl ConfigSection for FabricSection {
+impl ConfigSection for FabricConfig {
     const NAMESPACE: &'static str = "fabric";
 
     fn defaults() -> serde_json::Value {
         json!({
-            "cluster": { "bind": null, "advertise": null },
+            "cluster": { "bind": null, "advertise": null, "id": "kxed" },
             "gossip": { "bind": null, "advertise": null },
             "seeds": [],
-            "cluster_id": "kxed",
             "pod_ip": null,
             "node_id": null,
             "generation": null,
@@ -144,7 +150,7 @@ impl ConfigSection for FabricSection {
                 "gossip_interval": "500ms",
                 "dead_node_grace": "1h"
             },
-            "session": { "retire_deadline": "3s" },
+            "session": { "retire_timeout": "3s" },
             "allow_process_local": []
         })
     }

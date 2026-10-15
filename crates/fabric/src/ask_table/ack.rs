@@ -3,7 +3,7 @@ use super::quota::{PeerQuota, QuotaLease};
 use super::shards::{self, ShardedSlots};
 use super::Settle;
 use crate::metrics::Metrics;
-use crate::types::{AckErr, NodeId, ACK_SLOTS, PEER_ACK_SLOTS};
+use crate::types::{AckError, NodeId, ACK_SLOTS, PEER_ACK_SLOTS};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::atomic::Ordering;
@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use tokio::sync::oneshot;
 
 struct AckSlot {
-    tx: oneshot::Sender<Result<(), AckErr>>,
+    tx: oneshot::Sender<Result<(), AckError>>,
     deadline: Instant,
     /// 登记这条 ack 的 session route token：同 peer 的另一条 session 关闭或
     /// 在另一条 session 上回来的 AckBatch 都不得结算它。
@@ -34,17 +34,17 @@ pub struct PendingAck {
     peer: NodeId,
     route: u64,
     id: u128,
-    receiver: oneshot::Receiver<Result<(), AckErr>>,
+    receiver: oneshot::Receiver<Result<(), AckError>>,
     resolved: bool,
 }
 
 impl Future for PendingAck {
-    type Output = Result<(), AckErr>;
+    type Output = Result<(), AckError>;
 
     fn poll(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Self::Output> {
         let output = std::task::ready!(Pin::new(&mut self.receiver).poll(context));
         self.resolved = true;
-        Poll::Ready(output.unwrap_or(Err(AckErr::Closed)))
+        Poll::Ready(output.unwrap_or(Err(AckError::Closed)))
     }
 }
 
@@ -82,17 +82,17 @@ impl AckTable {
         route: u64,
         id: u128,
         deadline: Duration,
-    ) -> Result<oneshot::Receiver<Result<(), AckErr>>, AckErr> {
+    ) -> Result<oneshot::Receiver<Result<(), AckError>>, AckError> {
         if !self.slots.try_reserve(&self.metrics.ack_inflight) {
             self.metrics.ack_table_full.fetch_add(1, Ordering::Relaxed);
-            return Err(AckErr::Overloaded);
+            return Err(AckError::Overloaded);
         }
         let Some(quota) = self.quota.try_acquire(peer) else {
             self.release(1);
             self.metrics
                 .ack_peer_quota_full
                 .fetch_add(1, Ordering::Relaxed);
-            return Err(AckErr::Overloaded);
+            return Err(AckError::Overloaded);
         };
         let (tx, rx) = oneshot::channel();
         let slot = AckSlot {
@@ -121,7 +121,7 @@ impl AckTable {
         route: u64,
         id: u128,
         deadline: Duration,
-    ) -> Result<PendingAck, AckErr> {
+    ) -> Result<PendingAck, AckError> {
         let receiver = self.insert(peer, route, id, deadline)?;
         Ok(PendingAck {
             table: self.clone(),
@@ -187,7 +187,7 @@ impl AckTable {
     }
 
     /// 由发起方自己结算（入队失败、同批其他目标失败），不校验来源。
-    pub fn remove(&self, peer: NodeId, id: u128, result: AckErr) {
+    pub fn remove(&self, peer: NodeId, id: u128, result: AckError) {
         let slot = self.slots.shard(spread(peer, id)).remove(&(peer, id));
         if let Some(slot) = slot {
             self.release(1);
@@ -196,7 +196,7 @@ impl AckTable {
     }
 
     /// 由入站 Reject frame 结算：只有登记该 ack 的那条 session 才能结算它。
-    pub fn remove_from(&self, peer: NodeId, route: u64, id: u128, result: AckErr) -> Settle {
+    pub fn remove_from(&self, peer: NodeId, route: u64, id: u128, result: AckError) -> Settle {
         let (outcome, slot) = self.take_from(peer, route, id);
         if let Some(slot) = slot {
             self.release(1);
@@ -205,7 +205,7 @@ impl AckTable {
         outcome
     }
 
-    pub fn fail_session(&self, peer: NodeId, route: u64, err: AckErr) {
+    pub fn fail_session(&self, peer: NodeId, route: u64, err: AckError) {
         let failed = self.take_all(
             self.slots
                 .extract_if(|(slot_peer, _), slot| *slot_peer == peer && slot.route == route),
@@ -222,11 +222,11 @@ impl AckTable {
             return;
         }
         for slot in self.take_all(self.slots.expired(Instant::now())) {
-            let _ = slot.tx.send(Err(AckErr::Timeout));
+            let _ = slot.tx.send(Err(AckError::Timeout));
         }
     }
 
-    pub fn fail_all(&self, err: AckErr) {
+    pub fn fail_all(&self, err: AckError) {
         let failed = self.take_all(self.slots.drain());
         for slot in failed {
             let _ = slot.tx.send(Err(err.clone()));

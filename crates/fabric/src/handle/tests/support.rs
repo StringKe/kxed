@@ -44,7 +44,7 @@ pub(super) async fn local_with_capabilities(
     capabilities: NodeCapabilities,
     handler: Arc<dyn MailboxHandler>,
 ) -> FabricHandle {
-    let mut config = FabricConfig::with_ephemeral_ports().expect("capabilities config");
+    let mut config = FabricSettings::with_ephemeral_ports().expect("capabilities config");
     config.capabilities = capabilities;
     boot_inner(config, handler, false, Arc::new(|| true))
         .await
@@ -89,8 +89,8 @@ pub(super) fn update_test_members(handle: &FabricHandle, peers: &[LivePeer]) {
     );
 }
 
-pub(super) fn controlled_config(node: u128, cluster: &str) -> FabricConfig {
-    let mut config = FabricConfig::with_ephemeral_ports().unwrap();
+pub(super) fn controlled_config(node: u128, cluster: &str) -> FabricSettings {
+    let mut config = FabricSettings::with_ephemeral_ports().unwrap();
     config.node_id = NodeId(node);
     config.generation = 1;
     config.cluster_id = cluster.to_string();
@@ -133,7 +133,7 @@ pub(super) async fn wait_for_pair(smaller: &FabricHandle, larger: &FabricHandle)
     .expect("controlled Fabric pair did not converge");
 }
 
-pub(super) fn current_session(handle: &FabricHandle, peer: NodeId) -> Option<Arc<Session>> {
+pub(super) fn current_session(handle: &FabricHandle, peer: NodeId) -> Option<Arc<PeerSession>> {
     handle.inner.sessions.lock().get(&peer).cloned()
 }
 

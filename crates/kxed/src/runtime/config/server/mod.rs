@@ -24,7 +24,7 @@ use super::limits::{
     DEFAULT_UDP_BINDINGS, DEFAULT_WEBSOCKET_READ_IDLE, MAX_CONNECTION_LIMIT, MAX_HTTP_BODY_LIMIT,
     MAX_HTTP_IN_FLIGHT_LIMIT, MAX_UDP_BINDING_LIMIT,
 };
-use super::tasks::TasksSection;
+use super::tasks::TasksConfig;
 use super::{config_error, ConfigError, ConfigSection, EnabledSection};
 use http::HttpListenerSection;
 use listeners::NamedBindSection;
@@ -58,7 +58,7 @@ pub(crate) struct HttpServeConfig {
 }
 
 #[derive(serde::Deserialize)]
-pub(crate) struct ServerSection {
+pub(crate) struct ServerConfig {
     #[serde(rename = "public")]
     public: EnabledSection,
     http: HttpListenerSection,
@@ -117,9 +117,9 @@ struct OptionalListenerSection {
     bind: Option<String>,
 }
 
-kxed_core::config_section!(ServerSection);
+kxed_core::config_section!(ServerConfig);
 
-impl ConfigSection for ServerSection {
+impl ConfigSection for ServerConfig {
     const NAMESPACE: &'static str = "server";
 
     fn defaults() -> serde_json::Value {
@@ -156,10 +156,10 @@ impl ConfigSection for ServerSection {
     }
 }
 
-impl TryFrom<&ServerSection> for ServerBindings {
+impl TryFrom<&ServerConfig> for ServerBindings {
     type Error = ConfigError;
 
-    fn try_from(config: &ServerSection) -> std::result::Result<Self, Self::Error> {
+    fn try_from(config: &ServerConfig) -> std::result::Result<Self, Self::Error> {
         let http_max_in_flight = bounded_count(
             "http.max_in_flight",
             config.http.max_in_flight,
@@ -258,8 +258,8 @@ impl TryFrom<&ServerSection> for ServerBindings {
 }
 
 pub(crate) fn process_capabilities(
-    server: &ServerSection,
-    tasks: &TasksSection,
+    server: &ServerConfig,
+    tasks: &TasksConfig,
 ) -> kxed_core::ProcessCapabilities {
     let mut capabilities = kxed_core::ProcessCapabilities::NONE;
     if server.public.enabled {

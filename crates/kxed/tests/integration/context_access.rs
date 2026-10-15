@@ -1,5 +1,5 @@
 //! 所有上下文同一套 `state`、`require_state`、`config`：HTTP、WebSocket、业务 TCP、UDP、Task 与 `Running`
-//! 读到同一份 `App::provide` 的值和同一个 `ConfigSection`，缺失的 state 都是 500 `state_missing`。
+//! 读到同一份 `App::provide` 的值和同一个 `ConfigSection`，缺失的 state 都是 500 `state_not_registered`。
 
 use crate::transport_limits::{http_get, split_response};
 use futures_util::StreamExt;
@@ -151,14 +151,14 @@ async fn every_context_reads_provided_state_and_typed_config_the_same_way() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn missing_state_is_a_500_state_missing_on_every_context() {
+async fn missing_state_is_a_500_state_not_registered_on_every_context() {
     let running = app().start().await.expect("start");
 
     let response = http_get(running.http, "/missing", "").await;
     let (status, body) = split_response(&response);
     assert_eq!(status, 500, "{response}");
     let body: serde_json::Value = serde_json::from_str(body).expect("JSON error body");
-    assert_eq!(body["error"], "state_missing", "{body}");
+    assert_eq!(body["error"], "state_not_registered", "{body}");
     assert_eq!(body["message"], "internal error", "{body}");
 
     let task = running
@@ -168,16 +168,16 @@ async fn missing_state_is_a_500_state_missing_on_every_context() {
     match task.output().await {
         Err(TaskOutputError::Business(error)) => {
             assert_eq!(error.status().as_u16(), 500);
-            assert_eq!(error.code(), Some("state_missing"));
+            assert_eq!(error.code(), Some("state_not_registered"));
         }
         other => panic!("a missing state inside a Task must be its business error: {other:?}"),
     }
 
     let Err(missing) = running.require_state::<Missing>() else {
-        panic!("an absent state must be state_missing");
+        panic!("an absent state must be state_not_registered");
     };
     assert_eq!(missing.status().as_u16(), 500);
-    assert_eq!(missing.code(), Some("state_missing"));
+    assert_eq!(missing.code(), Some("state_not_registered"));
     assert!(running.state::<Missing>().is_none());
     running.shutdown().await.expect("shutdown");
 }

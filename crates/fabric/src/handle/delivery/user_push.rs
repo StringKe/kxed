@@ -1,5 +1,5 @@
 use crate::handle::FabricHandle;
-use crate::types::{allows_tell_tag, AckErr, Dest, Reject, Uid, TRACE_LEN};
+use crate::types::{allows_tell_tag, AckError, Dest, Reject, Uid, TRACE_LEN};
 use bytes::Bytes;
 use std::fmt;
 use std::sync::atomic::Ordering;
@@ -66,11 +66,11 @@ impl FabricHandle {
             .await
         {
             Ok(()) => Ok(()),
-            Err(AckErr::Timeout | AckErr::Interrupted) => Err(UserPushError::Unconfirmed),
-            Err(AckErr::NoRoute) => Err(UserPushError::Rejected(Reject::NoRoute)),
-            Err(AckErr::TooLarge) => Err(UserPushError::Rejected(Reject::TooLarge)),
-            Err(AckErr::Closed) => Err(self.user_push_rejected(Reject::Closed)),
-            Err(AckErr::Busy | AckErr::Overloaded | AckErr::PeerDead) => {
+            Err(AckError::Timeout | AckError::Interrupted) => Err(UserPushError::Unconfirmed),
+            Err(AckError::NoRoute) => Err(UserPushError::Rejected(Reject::NoRoute)),
+            Err(AckError::TooLarge) => Err(UserPushError::Rejected(Reject::TooLarge)),
+            Err(AckError::Closed) => Err(self.user_push_rejected(Reject::Closed)),
+            Err(AckError::Busy | AckError::Overloaded | AckError::PeerDead) => {
                 Err(UserPushError::Rejected(Reject::Busy))
             }
         }

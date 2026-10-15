@@ -127,7 +127,7 @@ async fn the_per_connection_topic_limit_is_a_429() {
     let (ws, sink) = socket(true, 1);
     ws.subscribe("public.a").await.unwrap();
     let limited = ws.subscribe("public.b").await.unwrap_err();
-    assert_eq!(code(&limited), (429, Some("topic_limit")));
+    assert_eq!(code(&limited), (429, Some("topic_limit_exceeded")));
     assert_eq!(sink.joined.lock().len(), 1);
 }
 
@@ -156,7 +156,7 @@ fn channel_params_parse_typed_values() {
 #[test]
 fn a_socket_without_a_registered_id_reports_none() {
     let (ws, _) = socket(true, 1);
-    assert_eq!(ws.conn_id(), None);
-    let ws = ws.with_conn_id(ConnectionId::new(7));
-    assert_eq!(ws.conn_id().map(ConnectionId::get), Some(7));
+    assert_eq!(ws.connection_id(), None);
+    let ws = ws.with_connection_id(ConnectionId::new(7));
+    assert_eq!(ws.connection_id().map(ConnectionId::get), Some(7));
 }

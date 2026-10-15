@@ -117,7 +117,7 @@ fn lease_wait_until(
     predecessor: NodeId,
     settings: &ResidentSettings,
 ) -> Option<Instant> {
-    let excluded = !view.degraded() && view.excluded().contains(&predecessor);
+    let excluded = !view.is_degraded() && view.excluded().contains(&predecessor);
     view.left_at(predecessor)
         .or_else(|| excluded.then(|| view.since()))
         .map(|confirmed| confirmed + departed_hold(settings))

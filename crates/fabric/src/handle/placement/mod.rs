@@ -98,7 +98,7 @@ impl ResidentHosts {
     }
 
     /// true 表示放置必须 fail-closed，原因见 [`Self::degraded_reason`]。
-    pub fn degraded(&self) -> bool {
+    pub fn is_degraded(&self) -> bool {
         self.degraded.is_some()
     }
 

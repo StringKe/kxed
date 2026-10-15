@@ -26,7 +26,7 @@ async fn chat(mut socket: Ws) -> Result<(), AppErr> {
             };
             socket
                 .broadcast("room", line)
-                .except(socket.conn_id())
+                .except(socket.connection_id())
                 .await?;
         }
     }
@@ -179,7 +179,7 @@ async fn a_connection_beyond_its_topic_limit_is_denied() {
     }
     assert_eq!(
         last,
-        json!({"type": "denied", "topic": "bulk.256", "status": 429, "error": "topic_limit"})
+        json!({"type": "denied", "topic": "bulk.256", "status": 429, "error": "topic_limit_exceeded"})
     );
     running.shutdown().await.expect("shutdown");
 }
