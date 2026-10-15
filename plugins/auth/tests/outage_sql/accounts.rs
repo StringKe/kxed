@@ -59,9 +59,15 @@ async fn sign_in(auth: &AuthSessions, principal: AuthPrincipal) -> String {
 
 async fn scenario(fault: Fault) {
     let mut server = Server::start(Engine::of_round());
-    // 先等库容器接受连接，plugin 启动时的建连期限只覆盖已就绪的库。
+    // 先等库容器接受连接；新起的 MySQL 头几次建连仍可能超过启动迁移的取连接期限，启动失败会回滚，重试到成功。
     server.connect().await.close().await.unwrap();
-    let mut running = harness(&server.url()).boot().await.unwrap();
+    let mut booted = None;
+    until_async("the plugins start on the fresh database", async || {
+        booted = harness(&server.url()).boot().await.ok();
+        booted.is_some()
+    })
+    .await;
+    let mut running = booted.expect("until_async returns only after a boot succeeded");
     let accounts = running.app().accounts().unwrap();
     let auth = running.require_state::<AuthSessions>().unwrap();
 

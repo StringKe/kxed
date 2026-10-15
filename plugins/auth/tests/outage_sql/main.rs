@@ -67,7 +67,11 @@ async fn blackholed_auth_database_fails_closed_and_recovers_without_reopening() 
 async fn scenario(fault: Fault) {
     let mut server = Server::start(Engine::of_round());
     let database = server.connect().await;
-    SqlAuthStore::migrate(&database, ACTOR_IDS).await.unwrap();
+    // 同 partition：新起的 MySQL 头几次建连可能超过 `CONNECT_LIMIT`，迁移幂等，重试到成功。
+    until_async("the auth tables are migrated", async || {
+        SqlAuthStore::migrate(&database, ACTOR_IDS).await.is_ok()
+    })
+    .await;
     let store = SqlAuthStore::new(database.clone(), "outage").await.unwrap();
     let config = StatefulAuthConfig {
         operation_timeout: OPERATION_TIMEOUT,
