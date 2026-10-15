@@ -6790,7 +6790,7 @@ async fn target(&mut self, ctx: &AppCtx) -> Result<Option<String>, AppErr> {
 
 ## within-table-identity
 
-引入提交：`582b7d53`（2026-10-15）、Unreleased
+引入提交：`582b7d53`（2026-10-15）、`6f77d201`（2026-10-15）
 
 Task 的 `.within(&txn)`、`SqlTaskStore::admit_in` 与账户表的 `delete_within`（含 Fly 的 `delete_user_within`）在写入前比对调用方事务与目标表是否在同一个库。原来 MySQL 与 TiDB 只比 `DATABASE()` 库名，PostgreSQL 只比库名与表 OID，两台服务器上同名、按同样迁移顺序建表的库无法区分；任一侧取不到身份时直接放行。现在各处共用 `kxed_core::database::table_identity` 与 `same_table`：PostgreSQL 比库名、`pg_control_system()` 的 `system_identifier` 与表 OID，MySQL 比 `@@server_uuid` 与库名，TiDB 的 `server_uuid` 是固定全零值，改比库名与集群内唯一的 `TIDB_TABLE_ID`；只有一侧取到身份时按别的库拒绝，两侧都是内存 SQLite 时仍不比对。TiDB 没有可查的集群标识，两个 TiDB 集群上的同名库仍无法区分，由部署保证。
 
@@ -6830,7 +6830,7 @@ ctx.require_state::<FlyAccounts>()?.require_admin()?.delete_user_within(&txn, us
 
 ## seaorm-server-identity
 
-引入提交：`590ff5cb`（2026-10-15）、Unreleased
+引入提交：`590ff5cb`（2026-10-15）、`6f77d201`（2026-10-15）
 
 `SeaOrmPlugin::from_connection(pool)` 在 ready 时比对交进来的池与按 `database.url` 新建的复查池，原来 PostgreSQL、MySQL 与 TiDB 只比库名，另一台服务器上的同名库会通过，健康探测与 `require_writable` 随之作用在另一台服务器上。现在比较服务器与库，MySQL 的取法与 Task 的 `.within` 相同，都是 `@@server_uuid` 与库名。`SeaOrmPlugin::new()` 的业务池与复查池按同一个 `database.url` 建立，仍只比库名，经代理按连接分发到多台 MySQL 时不会因两条连接落在不同节点而启动失败。
 
@@ -6845,7 +6845,7 @@ rg -n 'from_connection' -g '*.rs'
 
 ## outbound-public-targets
 
-引入提交：Unreleased
+引入提交：`b6741443`（2026-10-15）
 
 出站地址过滤的配置键改为与方法同名，两种来源的拒绝分开返回。原来显式 `only_public_targets()` 与全局开关被拒都是 422 `outbound_private_target`，配置里的上游解析到内网时，前端会把它当成提交的值有误。现在显式调用被拒仍是 422；只由全局开关拒绝的请求返回新变体 `OutboundErr::PrivateUpstream`，转 500 `outbound_private_upstream`。
 
@@ -6874,7 +6874,7 @@ only_public_targets = true
 
 ## account-by-id
 
-引入提交：Unreleased
+引入提交：`1a8ac3f0`（2026-10-15）
 
 按账户 id 操作的入口原来各走各的。auth 账户表的 `_of` 方法收 subject 字符串，而账户行的 `users::Model::id` 与命令的 `--id` 都是 `i64`，每处调用先 `to_string()`；`change_password_of` 遇到不存在的账户返回 401，同族的 `set_disabled_of` 返回 `false`。`TotpSetup` 的四个方法每次都要另传账户表。`fly member add`、`role` 与 `show` 不收 `--id`，规整迁移冲突留下的旧行没法加进租户或改角色。Fly 管理面的两处应用接线错误报 422，前端会当成表单错误，按 5xx 统计的告警也看不到。
 
