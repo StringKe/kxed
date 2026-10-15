@@ -127,7 +127,8 @@ async fn the_read_buffer_builder_fails_the_config_check_and_the_start_alike() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("objects").display().to_string();
     let overrides = [("object_store.local.root", serde_json::json!(root))];
-    let cases: [(fn() -> ObjectStorePlugin, &str); 3] = [
+    type Case = (fn() -> ObjectStorePlugin, &'static str);
+    let cases: [Case; 3] = [
         (
             || ObjectStorePlugin::memory().read_buffer_bytes(MIB as u64 - 1),
             "read_buffer_bytes must be between",
