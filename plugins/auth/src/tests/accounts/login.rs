@@ -216,7 +216,7 @@ async fn sqlite_a_refused_source_is_turned_away_before_the_lookup() {
 }
 
 /// 同一来源的一批并发登录在查库之前原子地占来源额度：走到查库（401）的不超过 `SOURCE_QUOTA`，其余查库之前就 429。
-/// 用户名各不相同且都存在，按用户名与账户的额度都只用一次，401 只可能来自查过账户表的请求。
+/// 用户名各不相同且都存在，按用户名与账户的额度都只用一次；401 与哈希并发满额的 503 `password_busy` 都来自查过账户表的请求。
 #[cfg(feature = "storage-sqlite")]
 #[tokio::test]
 async fn sqlite_concurrent_attempts_from_one_source_stay_within_its_quota() {
@@ -234,12 +234,13 @@ async fn sqlite_concurrent_attempts_from_one_source_stay_within_its_quota() {
     let mut attempts = tokio::task::JoinSet::new();
     for name in names {
         let source = source.clone();
-        attempts.spawn(async move { refused(source.login(&name, wrong()).await).0 });
+        attempts.spawn(async move { refused(source.login(&name, wrong()).await) });
     }
-    let statuses = attempts.join_all().await;
-    let looked_up = statuses.iter().filter(|status| **status == 401).count();
-    let turned_away = statuses.iter().filter(|status| **status == 429).count();
-    assert_eq!(looked_up + turned_away, statuses.len(), "{statuses:?}");
+    let refusals = attempts.join_all().await;
+    let count = |code: &str| refusals.iter().filter(|(_, got)| got == code).count();
+    let looked_up = count("invalid_credentials") + count("password_busy");
+    let turned_away = count("rate_limited");
+    assert_eq!(looked_up + turned_away, refusals.len(), "{refusals:?}");
     assert!(
         looked_up <= SOURCE_QUOTA.burst() as usize,
         "{looked_up} concurrent attempts reached the account table"
