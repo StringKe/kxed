@@ -108,7 +108,7 @@ async fn export_link(ctx: AppCtx) -> Result<String, AppErr> {
 
 `reader(path)` 先取元数据，之后每段是一个 range 请求：剩余不超过一段上限（默认 8 MiB）时一次读完，所以 8 MiB 以内的对象只有 1 次 GET；更大的对象首段 256 KiB，客户端不用等一整段读完就收到首字节，之后逐段翻倍到上限，例如 20 MiB 是 7 次 GET。`with_chunk_size` 调整这个上限，上限小于 256 KiB 时每段都是上限。`next_chunk()` 交出一段时已经发出下一段的请求，往返时间与调用方处理这一段重叠，丢弃 reader 时取消这个请求。每段单独受 `timeout` 约束，内存占用至多两段。每段请求都带打开时的 ETag，对象在读的途中被改写时返回 `Precondition` 错误，不会拼出新旧混合的内容。
 
-同一个 `ObjectStores`（及其克隆）读进内存、还没被调用方取走的段合计不超过读缓冲额度。`ObjectStorePlugin::new()` 按 `object_store.read_buffer_bytes` 设额度，缺省 256 MiB，范围 1 MiB 到 4 GiB，越界时 `config check` 预检与启动报同一条配置错误；plugin 只发布一个句柄，所以它就是本进程的上限。`ObjectStorePlugin::stores(stores)` 不读这个键，交进来之前用 `with_read_buffer_bytes(bytes)` 设好。额度属于 plugin 发布的那个句柄，不要对 `ctx.object_stores()` 的克隆调用 `with_read_buffer_bytes`：那样得到一份独立的新额度，进程上限随之失效。额度不够时不预取，下一段等到前一段归还额度再读，`timeout` 内等不到返回 `ObjectStoreError::Busy`；单段超过整个额度时按整个额度计。`download` 与 `inline` 准入时按一个完整段取额度，首段读完后只留首段实际长度，差额归还；这只在准入时检查，之后的段仍可能在 `timeout` 内等额度。
+同一个 `ObjectStores`（及其克隆）读进内存、还没被调用方取走的段合计不超过读缓冲额度。`ObjectStorePlugin::new()` 按 `object_store.read_buffer_bytes` 设额度，缺省 256 MiB，范围 1 MiB 到 4 GiB，越界时 `config check` 预检与启动报同一条配置错误。`ObjectStorePlugin::stores(stores)` 与 `memory()` 不读这个键，额度缺省同为 256 MiB，用 `.read_buffer_bytes(bytes)` 设置，范围与校验同配置键；`new()` 上调用它是配置错误。额度只在 plugin 发布句柄之前设定，`ctx.object_stores()` 拿到的句柄没有改额度的方法。额度不够时不预取，下一段等到前一段归还额度再读，`timeout` 内等不到返回 `ObjectStoreError::Busy`；单段超过整个额度时按整个额度计。`download` 与 `inline` 准入时按一个完整段取额度，首段读完后只留首段实际长度，差额归还；这只在准入时检查，之后的段仍可能在 `timeout` 内等额度。
 
 `writer(path)` 开始一次分片上传，`write` 按 8 MiB 一片上传，最多 4 片同时在途，`finish` 合并后对象才可见。中途出错时调用 `abort` 清理已上传的分片。`finish` 超时或进程退出会在存储里留下未完成的分片，bucket 应配置 `AbortIncompleteMultipartUpload` 生命周期规则回收。
 
@@ -209,7 +209,7 @@ root = "storage/app"
 | `object_store.s3.virtual_hosted_style` | `false` | 使用 virtual-hosted 风格寻址 |
 | `object_store.s3.timeout` | `10s` | `1s..=300s`；单次存储请求上限，含客户端重试与读完 body；`get`、`put` 的整个对象与分段读写的每一段都要在这个上限内传完 |
 | `object_store.local.root` | 空 | 写了这一段就改用本机目录、不读 `object_store.s3`；写了但为空时预检与 build 报 `root is required`；与 `object_store.s3` 同时配置时预检与 build 都失败；本机目录请求的上限固定 10s |
-| `object_store.read_buffer_bytes` | `268435456` | 256 MiB，范围 `1048576`（1 MiB）..=`4294967296`（4 GiB），越界时预检与 start 都报 `read_buffer_bytes must be between`；`ObjectStorePlugin::new()` 发布的句柄上读进内存、还没被取走的段合计上限，local 与 s3 两种后端都用它；`stores(..)` 不读，见[分段读写](#分段读写) |
+| `object_store.read_buffer_bytes` | `268435456` | 256 MiB，范围 `1048576`（1 MiB）..=`4294967296`（4 GiB），越界时预检与 start 都报 `read_buffer_bytes must be between`；`ObjectStorePlugin::new()` 发布的句柄上读进内存、还没被取走的段合计上限，local 与 s3 两种后端都用它；`stores(..)` 不读，改用 `.read_buffer_bytes(bytes)`，见[分段读写](#分段读写) |
 
 环境变量按 `KXED__OBJECT_STORE__S3__BUCKET` 这样的双下划线分层。
 

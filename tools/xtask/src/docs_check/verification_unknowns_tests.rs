@@ -4,9 +4,16 @@ use std::collections::BTreeSet;
 
 const DOCUMENT: &str = "docs/verification/2026-10-15-bbbb2222-r51.md";
 const LATER: &str = "docs/verification/2026-10-16-cccc3333-r52.md";
+const SAME_DAY: &str = "docs/verification/2026-10-15-dddd4444-r51-fix.md";
+const EARLIER: &str = "docs/verification/2026-10-14-eeee5555-r50.md";
 
 fn checked(source: &str) -> Vec<String> {
-    let tracked = Tracked::new([DOCUMENT.to_owned(), LATER.to_owned()]);
+    let tracked = Tracked::new([
+        DOCUMENT.to_owned(),
+        LATER.to_owned(),
+        SAME_DAY.to_owned(),
+        EARLIER.to_owned(),
+    ]);
     check(
         DOCUMENT,
         source,
@@ -183,12 +190,44 @@ fn every_not_run_table_needs_a_status_column() {
     );
 }
 
+/// 作为补跑或修复证据的记录日期不能早于本记录，同一天的记录照常算数。
 #[test]
-fn records_before_round_50_and_the_index_are_exempt() {
+fn a_record_dated_before_this_one_is_not_evidence() {
+    for accepted in [
+        "| 事务重放 | UNKNOWN -> PASS | 见 [当天的修正记录](2026-10-15-dddd4444-r51-fix.md#结果) |\n",
+        "| redis-sentinel | FAIL | 修复与复跑见 [当天的修正记录](2026-10-15-dddd4444-r51-fix.md) |\n",
+    ] {
+        assert_eq!(found(accepted), Vec::<String>::new(), "{accepted}");
+    }
+    for (rejected, problem) in [
+        (
+            "| 事务重放 | UNKNOWN -> PASS | 见 [第 50 轮记录](2026-10-14-eeee5555-r50.md#结果) |\n",
+            "an `UNKNOWN -> PASS` row",
+        ),
+        (
+            "| redis-sentinel | FAIL | 修复见 [第 50 轮记录](2026-10-14-eeee5555-r50.md) |\n",
+            "a FAIL without `-> PASS`",
+        ),
+        (
+            "| redis-sentinel | FAIL -> PASS | 复跑见 [第 50 轮记录](2026-10-14-eeee5555-r50.md) |\n",
+            "a `FAIL -> PASS` must",
+        ),
+    ] {
+        let failures = found(rejected);
+        assert_eq!(failures.len(), 1, "{rejected}: {failures:?}");
+        assert!(
+            failures[0].starts_with(&format!("{DOCUMENT}:13: {problem}")),
+            "{failures:?}"
+        );
+    }
+}
+
+#[test]
+fn records_before_round_49_and_the_index_are_exempt() {
     assert!(applies("2026-10-14-8fd2a6ca-r50.md"));
     assert!(applies("2026-10-15-bbbb2222-r51.md"));
     assert!(applies("2026-10-14-d74d980b-r49-wave-r.md"));
-    assert!(applies("2026-10-14-8e613650-r49-r9.md"));
-    assert!(!applies("2026-10-13-071d8120-r49-wave-b.md"));
+    assert!(applies("2026-10-13-071d8120-r49-wave-b.md"));
+    assert!(!applies("2026-10-12-3ac7bfa3-r43-closeout.md"));
     assert!(!applies("README.md"));
 }

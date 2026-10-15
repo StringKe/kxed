@@ -7,8 +7,19 @@ pub(crate) const DEFAULT_READ_BUFFER_BYTES: u64 = 256 * 1024 * 1024;
 const MIN_READ_BUFFER_BYTES: u64 = 1024 * 1024;
 const MAX_READ_BUFFER_BYTES: u64 = 4 * 1024 * 1024 * 1024;
 
+/// 配置键与 [`ObjectStorePlugin::read_buffer_bytes`](crate::ObjectStorePlugin::read_buffer_bytes) 共用的范围。
+pub(crate) fn check_read_buffer_bytes(bytes: u64) -> Result<(), ConfigError> {
+    ConfigError::ensure_range(
+        ObjectStoreSettings::NAMESPACE,
+        "read_buffer_bytes",
+        bytes,
+        MIN_READ_BUFFER_BYTES,
+        MAX_READ_BUFFER_BYTES,
+    )
+}
+
 /// `object_store.*`：两种后端共用的调优键。[`ObjectStorePlugin::new`](crate::ObjectStorePlugin::new) 在 start 时把它应用到发布的句柄上，
-/// `ObjectStorePlugin::stores` 不读它，由调用方用 [`ObjectStores::with_read_buffer_bytes`](crate::ObjectStores::with_read_buffer_bytes) 设置。
+/// `ObjectStorePlugin::stores` 不读它，额度用 [`ObjectStorePlugin::read_buffer_bytes`](crate::ObjectStorePlugin::read_buffer_bytes) 设置。
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ObjectStoreSettings {
@@ -41,12 +52,6 @@ impl ConfigSection for ObjectStoreSettings {
     }
 
     fn validate(&self) -> Result<(), ConfigError> {
-        ConfigError::ensure_range(
-            Self::NAMESPACE,
-            "read_buffer_bytes",
-            self.read_buffer_bytes,
-            MIN_READ_BUFFER_BYTES,
-            MAX_READ_BUFFER_BYTES,
-        )
+        check_read_buffer_bytes(self.read_buffer_bytes)
     }
 }

@@ -9,7 +9,7 @@ pub enum ObjectStoreError {
     /// 句柄由 `ObjectStores::new` 构造且没有 `with_signer`，属于接线错误。
     #[error("this object store cannot sign URLs")]
     Unsigned,
-    /// 进程的读缓冲额度（`ObjectStores::with_read_buffer_bytes`）已被同时进行的下载占满，稍后重试。
+    /// 这个 `ObjectStores` 句柄的读缓冲额度（`object_store.read_buffer_bytes` 或 `ObjectStorePlugin::read_buffer_bytes`）已被同时进行的下载占满，稍后重试。
     #[error("object store read buffer is full")]
     Busy,
     #[error(transparent)]

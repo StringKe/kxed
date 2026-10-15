@@ -24,7 +24,7 @@
 | Presence | [topic-members-busy](#topic-members-busy)、[channel-rules](#channel-rules)、[presence-tracking](#presence-tracking)、[presence-diff](#presence-diff)、[presence-resync](#presence-resync) |
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind)、[fabric-standalone-key](#fabric-standalone-key)、[node-stat-kind](#node-stat-kind) |
-| Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result)、[guard-access-async](#guard-access-async)、[require-identity-async](#require-identity-async)、[auth-store-async](#auth-store-async)、[session-backend-async](#session-backend-async)、[backend-explicit](#backend-explicit)、[session-database-one-way](#session-database-one-way)、[session-key-digest](#session-key-digest)、[auth-token-default-abilities](#auth-token-default-abilities)、[authz-path-methods](#authz-path-methods)、[session-cookie-app-key](#session-cookie-app-key)、[auth-remember-hash](#auth-remember-hash)、[webhook-schemes](#webhook-schemes)、[task-identity](#task-identity)、[totp-verify-last-step](#totp-verify-last-step)、[webhook-once](#webhook-once)、[webhook-scheme-registration](#webhook-scheme-registration)、[task-identity-payload-only](#task-identity-payload-only)、[second-factor-security-stamp](#second-factor-security-stamp)、[pending-login-verify](#pending-login-verify)、[object-store-list-download](#object-store-list-download)、[login-verify-and-upgrade](#login-verify-and-upgrade)、[recent-auth-confirm-password](#recent-auth-confirm-password)、[auth-accounts-handle](#auth-accounts-handle)、[auth-accounts-login-source](#auth-accounts-login-source)、[auth-accounts-app-err](#auth-accounts-app-err)；已并入 require-identity-async 的 [ws-identity-revalidation](#ws-identity-revalidation)、[identity-revalidation-initiator](#identity-revalidation-initiator)；已并入 session-database-one-way 的 [session-backend-database](#session-backend-database) |
+| Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result)、[guard-access-async](#guard-access-async)、[require-identity-async](#require-identity-async)、[auth-store-async](#auth-store-async)、[session-backend-async](#session-backend-async)、[backend-explicit](#backend-explicit)、[session-database-one-way](#session-database-one-way)、[session-key-digest](#session-key-digest)、[auth-token-default-abilities](#auth-token-default-abilities)、[authz-path-methods](#authz-path-methods)、[session-cookie-app-key](#session-cookie-app-key)、[auth-remember-hash](#auth-remember-hash)、[webhook-schemes](#webhook-schemes)、[task-identity](#task-identity)、[totp-verify-last-step](#totp-verify-last-step)、[webhook-once](#webhook-once)、[webhook-scheme-registration](#webhook-scheme-registration)、[task-identity-payload-only](#task-identity-payload-only)、[second-factor-security-stamp](#second-factor-security-stamp)、[pending-login-verify](#pending-login-verify)、[object-store-list-download](#object-store-list-download)、[login-verify-and-upgrade](#login-verify-and-upgrade)、[recent-auth-confirm-password](#recent-auth-confirm-password)、[auth-accounts-handle](#auth-accounts-handle)、[auth-accounts-login-source](#auth-accounts-login-source)、[auth-accounts-app-err](#auth-accounts-app-err)、[object-store-read-buffer-builder](#object-store-read-buffer-builder)；已并入 require-identity-async 的 [ws-identity-revalidation](#ws-identity-revalidation)、[identity-revalidation-initiator](#identity-revalidation-initiator)；已并入 session-database-one-way 的 [session-backend-database](#session-backend-database) |
 | Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-upload-detected-type](#livecell-upload-detected-type)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async)、[fly-new-account-path](#fly-new-account-path)、[fly-terminal-prompt](#fly-terminal-prompt)、[livecell-forward-command-process](#livecell-forward-command-process)、[account-admin-async](#account-admin-async)、[fly-admin](#fly-admin)、[account-error-variants](#account-error-variants)、[fly-seaorm-entry](#fly-seaorm-entry)、[livecell-one-way](#livecell-one-way)、[fly-totp-app-key](#fly-totp-app-key)、[livecell-upload-token-app-key](#livecell-upload-token-app-key)、[account-admin-rekey-totp](#account-admin-rekey-totp)、[fly-account-usernames](#fly-account-usernames)；已并入 account-admin-async 的 [account-admin-set-password](#account-admin-set-password)、[account-admin-roster](#account-admin-roster)；已并入 fly-admin 的 [fly-member-role](#fly-member-role)、[fly-admin-outcomes](#fly-admin-outcomes)、[fly-admin-name-rules](#fly-admin-name-rules)、[fly-require-admin](#fly-require-admin) |
 
 ## dependency-patches
@@ -6673,4 +6673,32 @@ async fn show_user_by_id(&self, user: i64) -> Result<Option<AccountRecord>, Acco
 
 ```bash
 rg -n 'CommandDecl \{|in environment' -g '*.rs'
+```
+
+## object-store-read-buffer-builder
+
+引入提交：`Unreleased`
+
+读缓冲额度只在构造期设定。原来 `ObjectStores::with_read_buffer_bytes` 是句柄上的公开方法，对 `ctx.object_stores()` 的克隆调用会静默得到一份独立额度，plugin 发布的句柄的上限随之失效；它也不按配置键的范围校验，传 1 字节照常接受。
+
+| 改动 | 迁移 |
+|---|---|
+| `ObjectStores::with_read_buffer_bytes` 不再公开 | `stores(..)` 与 `memory()` 路径改写 `ObjectStorePlugin::stores(stores).read_buffer_bytes(bytes)`；`ObjectStorePlugin::new()` 照旧用 `object_store.read_buffer_bytes` |
+| `ObjectStorePlugin::read_buffer_bytes` 与配置键同一范围（1 MiB 到 4 GiB），越界时 `config check` 预检与启动报同一条 `read_buffer_bytes must be between` | 小于 1 MiB 的测试额度放大到 1 MiB 以上，对象与段长按比例放大 |
+| `ObjectStorePlugin::new().read_buffer_bytes(..)` 是配置错误，预检与启动都失败 | 改写配置键 `object_store.read_buffer_bytes` |
+
+```bash
+rg -n 'with_read_buffer_bytes' -g '*.rs'
+```
+
+改前：
+
+```rust
+let plugin = ObjectStorePlugin::stores(ObjectStores::new(store).with_read_buffer_bytes(64 << 20));
+```
+
+改后：
+
+```rust
+let plugin = ObjectStorePlugin::stores(ObjectStores::new(store)).read_buffer_bytes(64 << 20);
 ```

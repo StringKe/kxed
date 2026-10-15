@@ -1,3 +1,4 @@
+use crate::settings::check_read_buffer_bytes;
 use crate::{LocalSettings, ObjectStoreSettings, ObjectStores, S3Settings};
 use kxed_core::plugin::{
     Plugin, PluginBuild, PluginCapability, PluginDeclaration, PluginError, PluginResult, PluginRun,
@@ -14,6 +15,7 @@ impl PluginCapability for ObjectStoreCapability {}
 #[derive(Default)]
 pub struct ObjectStorePlugin {
     stores: Option<ObjectStores>,
+    read_buffer_bytes: Option<u64>,
 }
 
 /// 本 plugin 实际选用的后端；预检、build、进程内数据面判定与 start 都经 [`ObjectStorePlugin::backend`] 得出同一个结论。
@@ -32,16 +34,36 @@ impl ObjectStorePlugin {
         Self::default()
     }
 
-    /// 使用调用方构造的存储，不读 `object_store.*`；读缓冲额度用 [`ObjectStores::with_read_buffer_bytes`] 在交进来之前设好。
+    /// 使用调用方构造的存储，不读 `object_store.*`；读缓冲额度缺省 256 MiB，用 [`Self::read_buffer_bytes`] 设置。
     pub fn stores(stores: ObjectStores) -> Self {
         Self {
             stores: Some(stores),
+            read_buffer_bytes: None,
         }
     }
 
     /// 进程内存存储（[`ObjectStores::memory`]），本机开发与测试不必起 S3 兼容容器；不读 `object_store.s3.*`。
     pub fn memory() -> Self {
         Self::stores(ObjectStores::memory())
+    }
+
+    /// `stores(..)` 与 `memory()` 发布的句柄上读进内存的段合计上限，范围与 `object_store.read_buffer_bytes` 相同（1 MiB 到 4 GiB），
+    /// 越界时预检与 start 报同一条配置错误；`new()` 读配置键，再调用这个方法同样是配置错误。
+    #[must_use]
+    pub fn read_buffer_bytes(mut self, bytes: u64) -> Self {
+        self.read_buffer_bytes = Some(bytes);
+        self
+    }
+
+    fn supplied_read_buffer(&self) -> PluginResult<Option<u64>> {
+        match (&self.stores, self.read_buffer_bytes) {
+            (_, None) => Ok(None),
+            (None, Some(_)) => Err(PluginError::config(READ_BUFFER_ON_NEW)),
+            (Some(_), Some(bytes)) => {
+                check_read_buffer_bytes(bytes)?;
+                Ok(Some(bytes))
+            }
+        }
     }
 
     fn backend(&self, probe: &ProcessLocalProbe) -> PluginResult<Backend> {
@@ -96,6 +118,7 @@ impl Plugin for ObjectStorePlugin {
     /// 预检对没有任何取值的 section 不做校验，整段漏配 `object_store.s3` 要在这里读一次才与 build 同结论。
     fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
         Self::check_type_config(probe)?;
+        self.supplied_read_buffer()?;
         let backend = self.backend(probe)?;
         if matches!(backend, Backend::Supplied { .. }) {
             return Ok(());
@@ -119,8 +142,12 @@ impl Plugin for ObjectStorePlugin {
     }
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
+        let supplied_read_buffer = self.supplied_read_buffer()?;
         let stores = match (&self.stores, self.backend(&ctx.process_local_probe()?)?) {
-            (Some(stores), _) => stores.clone(),
+            (Some(stores), _) => match supplied_read_buffer {
+                Some(bytes) => stores.clone().with_read_buffer_bytes(bytes),
+                None => stores.clone(),
+            },
             (None, backend) => {
                 let read_buffer = ctx.config::<ObjectStoreSettings>()?.read_buffer_bytes;
                 let stores = match backend {
@@ -143,6 +170,7 @@ impl Plugin for ObjectStorePlugin {
     }
 }
 
+const READ_BUFFER_ON_NEW: &str = "ObjectStorePlugin::read_buffer_bytes applies to stores(..) and memory(); ObjectStorePlugin::new() takes the read buffer from object_store.read_buffer_bytes";
 const S3_FEATURE: &str = "object_store: without object_store.local.* the plugin connects to S3, which needs the kxed-plugin-object-store `s3` feature (on by default)";
 
 #[cfg(feature = "s3")]

@@ -1,6 +1,6 @@
 //! 验收记录里没有结论的行必须链到 KNOWN-ISSUES 的行锚点：任何表格里的 UNKNOWN、LEAK、「来源未定」与没有 `-> PASS` 的 FAIL（也可链后续记录）。
 //! FAIL 按单元格里任意位置的词元认，`FAIL -> PASS` 要在同一格写出修复提交或链接，否则换个措辞或位置就绕过登记；状态列以 FAIL 开头时证据可在同一行。
-//! 补跑通过的 `UNKNOWN -> PASS` 链补跑的记录，或链本记录里标题含「复跑」「补跑」的节（同一格写出补跑提交时可链任意节）；2026-10-14 之前的记录是历史，按日期豁免。
+//! 补跑通过的 `UNKNOWN -> PASS` 链日期不早于本记录的补跑记录，或链本记录里标题含「复跑」「补跑」的节（同一格写出补跑提交时可链任意节）；2026-10-13 之前的记录按日期豁免。
 
 use super::commits::is_hash;
 use super::fault_matrix::{links_a_row, row_anchors, KNOWN_ISSUES};
@@ -24,7 +24,7 @@ const UNSETTLED: &str = "来源未定";
 /// 页内锚点含这些词时才算写明补跑的节。
 const RERUN_SECTIONS: &[&str] = &["复跑", "补跑"];
 /// 早于这一天的记录全部豁免。
-const SINCE: &str = "2026-10-14";
+const SINCE: &str = "2026-10-13";
 
 /// `name` 是 `docs/verification/` 下的文件名。
 pub fn applies(name: &str) -> bool {
@@ -172,13 +172,27 @@ fn rerun_section(target: &str, hashed: bool) -> bool {
     hashed || RERUN_SECTIONS.iter().any(|word| anchor.contains(word))
 }
 
-/// 同目录下另一份记录，链接写成 `<文件名>.md` 或带锚点。
+/// 同目录下另一份日期不早于本记录的记录，链接写成 `<文件名>.md` 或带锚点；同一天只比日期。
 fn rerun(document: &str, target: &str, tracked: &Tracked) -> bool {
     let name = target.split('#').next().unwrap_or_default();
     let path = format!("{DIRECTORY}/{name}");
+    let own = document.rsplit('/').next().unwrap_or_default();
     !name.contains('/')
         && name.ends_with(".md")
         && name != "README.md"
         && path != document
         && tracked.is_file(&path)
+        && dated(name)
+            .zip(dated(own))
+            .is_some_and(|(later, own)| later >= own)
+}
+
+/// 文件名开头的 `YYYY-MM-DD`。
+fn dated(name: &str) -> Option<&str> {
+    let date = name.get(..SINCE.len())?;
+    let digits = date.bytes().enumerate().all(|(at, byte)| match at {
+        4 | 7 => byte == b'-',
+        _ => byte.is_ascii_digit(),
+    });
+    digits.then_some(date)
 }

@@ -1,4 +1,4 @@
-//! [`ObjectStores`]：进程共享的对象存储句柄。所有请求都经 [`ObjectStores::bounded`] 套上
+//! [`ObjectStores`]：plugin 发布、各 handler 共用的对象存储句柄。所有请求都经 [`ObjectStores::bounded`] 套上
 //! `timeout`，存储挂起时调用方得到 [`ObjectStoreError::TimedOut`]，不会无限等待。
 
 mod budget;
@@ -173,10 +173,9 @@ impl ObjectStores {
         self
     }
 
-    /// 换一份新额度：此后由本句柄及其克隆读进内存的段合计至多 `bytes` 字节（缺省 256 MiB，上限 4 GiB）。配置驱动的 plugin
-    /// 用 `object_store.read_buffer_bytes`；这个方法给 `ObjectStorePlugin::stores` 的句柄，对已发布句柄的克隆调用会得到独立的额度。
+    /// 只在 plugin 发布句柄之前调用：换额度会让此后的克隆与已有克隆各占一份。
     #[must_use]
-    pub fn with_read_buffer_bytes(mut self, bytes: u64) -> Self {
+    pub(crate) fn with_read_buffer_bytes(mut self, bytes: u64) -> Self {
         self.read_budget = ReadBudget::new(bytes);
         self
     }
@@ -291,7 +290,7 @@ impl ObjectStores {
         self.bounded(self.store.rename(from, to)).await
     }
 
-    /// 分段读取：每段是一次带 `If-Match` 的 range 请求，单独受 `timeout` 约束；读进内存的段占 [`Self::with_read_buffer_bytes`] 的额度。
+    /// 分段读取：每段是一次带 `If-Match` 的 range 请求，单独受 `timeout` 约束；读进内存的段占本句柄的读缓冲额度（`object_store.read_buffer_bytes` 或 [`ObjectStorePlugin::read_buffer_bytes`](crate::ObjectStorePlugin::read_buffer_bytes)）。
     pub async fn reader(&self, path: &Path) -> Result<ObjectReader, ObjectStoreError> {
         let meta = self.head(path).await?;
         Ok(ObjectReader::new(self.clone(), meta))

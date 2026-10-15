@@ -1,5 +1,5 @@
 //! 读缓冲字节预算：`ObjectReader` 读进内存、尚未被调用方取走的段（当前段与预取段）都占它的额度。额度属于一个 `ObjectStores`
-//! 句柄及其克隆，plugin 只发布一个句柄，配置路径下它就是进程上限；与 HttpClient 的回包字节预算同一写法。
+//! 句柄及其克隆，只在 plugin 发布句柄之前设定；与 HttpClient 的回包字节预算同一写法。
 
 use super::ObjectStoreError;
 use std::sync::Arc;

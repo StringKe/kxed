@@ -6,6 +6,7 @@
 
 ### 破坏性变化
 
+- 对象存储的读缓冲额度改在 plugin 上设定：`ObjectStores::with_read_buffer_bytes` 不再公开，`stores(..)` 与 `memory()` 路径改写 `ObjectStorePlugin::read_buffer_bytes(bytes)`，与 `object_store.read_buffer_bytes` 同一范围（1 MiB 到 4 GiB），越界时预检与启动同样失败；`new()` 上调用它是配置错误。见 [object-store-read-buffer-builder](docs/UPGRADING.md#object-store-read-buffer-builder)。
 - Fly `SeaOrmAccountService` 的用户名先 NFKC、转小写、去首尾空白再存储、查找与计入（用户名, 来源）额度，MySQL 与 TiDB 上 `fly_users` 建成 `utf8mb4_bin`，新迁移 `m20261015_000001_fly_usernames` 就地转换旧表并改写旧用户名，重音与全角变体不再在 MySQL 上各得一份额度；`AccountAdmin` 新增必填方法 `delete_user` 与 `show_user_by_id`，新增破坏性命令 `fly user delete`；`fly user` 与 `fly totp` 命令加 `--id <ID>`，规整迁移冲突时报错写出两行的 id；业务表经外键引用账户时删除由 503 改为 409 `account_referenced`，`AccountError` 新增 `Referenced`，新增 `delete_user_within(&txn, user)`；账户名另拒绝零宽等不显示的字符。见 [fly-account-usernames](docs/UPGRADING.md#fly-account-usernames)。
 - `Command` 新增缺省方法 `target`，破坏性命令的确认提示在命令行之后写出它解析到的目标；`fly user`、`fly totp`、`fly member remove`、`auth user` 与 `auth totp reset` 的破坏性命令写出账户 id 与库里存的用户名；手写的 `CommandDecl` 要补字段 `target`。见 [command-target](docs/UPGRADING.md#command-target)。
 - `AuthPlugin::with_accounts()` 的账户表改由 `ctx.accounts()?` 取，`register`、`login`、`change_password` 不再接收 `PasswordVerifier`，`SeaOrmAccounts::new` 删除；`AccountLogin::TwoFactor` 改名 `Challenge`；`login` 计 `LOGIN_QUOTA`，满额 429 `rate_limited`；用户名规整后存储与比较；`MIN_PASSWORD_CHARS` 由 8 改为 12，与 Fly 相同；没配 `app.key` 时预检与启动以配置错误失败。见 [auth-accounts-handle](docs/UPGRADING.md#auth-accounts-handle)。
@@ -582,7 +583,7 @@
 ### 变更
 
 - Fly 的 `SeaOrmAccountService` 密码哈希名额（4 个）满时直接返回 `AccountError::Unavailable`（HTTP 503 带 `Retry-After`），不再在信号量上排队，与 auth 的 `PasswordVerifier` 一致。见 [参考实现 SeaOrmAccountService](docs/FLY.md#参考实现-seaormaccountservice)。
-- `ObjectStores` 的分段读取有了读缓冲额度，属于一个句柄及其克隆；`ObjectStorePlugin::new()` 只发布一个句柄，额度取新配置键 `object_store.read_buffer_bytes`（缺省 256 MiB，范围 1 MiB 到 4 GiB，越界时预检与启动同样失败），`stores(..)` 路径用 `with_read_buffer_bytes` 设置：当前段与预取段都占额度，额度不够时不预取，`download` 与 `inline` 按一个完整段准入，拿不到时在发响应头之前返回 503 `object_store_busy`（新增 `ObjectStoreError::Busy`）。见 [分段读写](plugins/object-store/README.md#分段读写)。
+- `ObjectStores` 的分段读取有了读缓冲额度，属于一个句柄及其克隆；`ObjectStorePlugin::new()` 只发布一个句柄，额度取新配置键 `object_store.read_buffer_bytes`（缺省 256 MiB，范围 1 MiB 到 4 GiB，越界时预检与启动同样失败），`stores(..)` 路径用 `ObjectStorePlugin::read_buffer_bytes` 设置：当前段与预取段都占额度，额度不够时不预取，`download` 与 `inline` 按一个完整段准入，拿不到时在发响应头之前返回 503 `object_store_busy`（新增 `ObjectStoreError::Busy`）。见 [分段读写](plugins/object-store/README.md#分段读写)。
 - `kxed-plugin-object-store` 的 S3 客户端放进默认开启的 `s3` feature；关掉默认 feature 后没写 `object_store.local.*` 的 `ObjectStorePlugin::new()` 在 `config check` 预检与 build 里按配置错误失败。见 [对象存储 plugin](plugins/object-store/README.md)。
 - `ObjectReader` 在剩余不超过一段上限（默认 8 MiB）时一次读完，8 MiB 以内的对象只发 1 次 GET；更大的对象从 256 KiB 起逐段翻倍到上限，`download` 与 `inline` 的首字节不再等一整段 8 MiB 读完；`with_chunk_size` 改为设定上限。`next_chunk` 交出一段时预取下一段，单个下载至多驻留两段。本机目录的 `list` 按整串 key 的字典序遍历，读够一页即停，不再每页列完整个前缀；页内元数据在遍历时读出，不再逐个 `head`，一页超时后后台遍历随即停止。见 [对象存储 plugin 的分段读写](plugins/object-store/README.md#分段读写) 与 [列举](plugins/object-store/README.md#列举)。
 - Task 与 Resident payload 解码用的 `decode_framework_payload` 从 `kxed_core` 根路径移到 `#[doc(hidden)] kxed_core::__private`，应用代码不会照着 codec 把请求体解码包进这个 scope、让请求体自报 `TaskIdentity`。
@@ -808,6 +809,7 @@
 
 ### 仓库
 
+- `verification_unknowns` 的受检范围退到 2026-10-13 起的记录，作为补跑或修复证据链到的其他记录，文件名里的日期不能早于本记录；2026-10-13 的 14 份记录照同一写法回填：已解除的 UNKNOWN 改写成 `UNKNOWN -> PASS` 并链到解除记录，`FAIL -> PASS` 补修复提交，其余 UNKNOWN 与 LEAK 链 KNOWN-ISSUES 行锚点，第 47、48 轮中间提交的单独检出登记为 KNOWN-ISSUES 新行。
 - `cargo xtask docs-check` 的 `verification_unknowns` 删除同日旧记录豁免名单，2026-10-14 起的记录全部受检；第 49 轮 R6 到 R9 与第 50 轮 G8 的记录里已被后续运行解除的 UNKNOWN 改写成 `UNKNOWN -> PASS` 并链到解除记录，`FAIL -> PASS` 补修复提交，其余 UNKNOWN 与 LEAK 链 KNOWN-ISSUES 行锚点。`UNKNOWN -> PASS` 链本记录的节时，只接受标题含「复跑」或「补跑」的节，或在那一格写出补跑提交的短哈希，链到其他节不再放行。
 - SPEC 能力边界补模型事件、PostgreSQL `LISTEN`/`NOTIFY`、响应后执行、快照测试、通用替身、session 闪存、开发期自动重启、提交处改队列、Task 标签、WebSocket 出站改写、加密配置文件、向量检索、多存储复制、浏览器端到端测试与 HTTP Basic 的不做结论与替代写法；Mock 数据库一行改为 SQLite 用 `sqlite::memory:`、PostgreSQL、MySQL、TiDB 用 `TestDatabase`。故障矩阵写明非轮次场景的格子只证明记录里的 revision，`.config/nextest.toml` 的 LEAK 放宽注释改指 KNOWN-ISSUES 的成因与删除条件。
 - `cargo xtask docs-check` 的 `verification_unknowns`：单元格里任意位置的 `FAIL` 词元都要有结论（行内代码里的引文与 `FAIL 0` 计数除外）。紧跟 `-> PASS` 的要在同一格写出修复提交的短哈希或链到后续记录、KNOWN-ISSUES 行锚点，状态列以 `FAIL` 开头时证据可在同一行；没有 `-> PASS` 的要在同一行链行锚点或后续记录。只写归因、把失败写在汇总格中间或写成「x 次中 y 次 FAIL」的行不再放行，第 50 轮起记录里不满足的各行补上提交或链接。`fuzz-check` 在 `cargo check` 之前按本机平台核对 fuzz workspace 的依赖图，普通依赖里出现声明 cdylib 的 lib 时 FAIL，`cargo check` 不链接，发现不了这类插桩链接失败。`.config/nextest.toml` 给报过 LEAK、经核对没有子进程继承输出管道的用例单独设 `leak-timeout = "1s"`，依据见 [KNOWN-ISSUES](docs/KNOWN-ISSUES.md#nextest-leak)。
