@@ -330,7 +330,11 @@ Subscribers still run. Refused publications are not recorded. A publication with
 
 `push` and `broadcast` are recorded too: `app.broadcasts::<E>("room:lobby")` by topic and `app.pushes::<E>(uid)` by user return the `E` values for which `ctx.broadcast` or `ctx.push` returned `Ok`, including no connection on the topic and an offline user (`Ok(false)`), so the test does not need a WebSocket first.
 
-To assert on a condition, write `assert_emitted::<E>(|event| ..)`, `assert_broadcast::<E>(topic, |event| ..)` and `assert_pushed::<E>(uid, |event| ..)`, shaped like `assert_submitted` for Tasks; they list the actual records as JSON when they fail.
+The assertions match the three Task submission assertions one to one and list the actual records as JSON when they fail:
+
+- On a condition: `assert_emitted::<E>(|event| ..)`, `assert_broadcast::<E>(topic, |event| ..)` and `assert_pushed::<E>(uid, |event| ..)`.
+- On a count: `assert_emitted_times::<E>(n)`, `assert_broadcast_times::<E>(topic, n)` and `assert_pushed_times::<E>(uid, n)`.
+- For nothing sent: `assert_nothing_emitted()`, `assert_nothing_broadcast()` and `assert_nothing_pushed()`.
 
 When the application has a Task declaration or durable subscriber and the test configuration overrides only `database.url` (not `sqlite::memory:`), Task storage stays in that business database, so `.within(&txn)` needs no `tasks.storage.url`; an application with only default subscribers sets `tasks.storage.url` explicitly as in [Committing with a business write](#committing-with-a-business-write), otherwise `.within` returns 500 `event_transaction_unsupported`.
 

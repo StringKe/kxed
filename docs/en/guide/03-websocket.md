@@ -212,7 +212,7 @@ An endpoint that must report the user as offline checks the value itself, for ex
 
 Notifications that must be confirmed need a client receipt, or a durable Task or durable subscriber instead. `PushError::Unconfirmed` is a confirmation timeout or disconnect during convergence; the frame may already have been delivered, so the caller must not resend it as is or the user may receive it twice. `Rejected` means it was certainly not delivered (full, too large or the delivery side is closed). When a `push` after a database write gets `Busy`, `?` would make the client resend the completed write on the 503; write `.await.after_side_effect()?` there, see [Returning errors](02-http.md#returning-errors).
 
-In automated tests, `TestApp`'s `broadcasts::<E>(topic)` and `pushes::<E>(uid)` assert which `push` and `broadcast` calls were made, with no WebSocket needed; to assert the frames a client receives, use `app.ws(path)`, see [broadcast and push assertions in the testing README](../../../crates/kxed/src/testing/README.md#eventbroadcast-与-push-断言).
+In automated tests, `TestApp`'s `assert_broadcast::<E>(topic, |event| ..)` and `assert_pushed::<E>(uid, |event| ..)`, their `_times` counterparts and `assert_nothing_broadcast()`, `assert_nothing_pushed()` assert which `push` and `broadcast` calls were made, with no WebSocket needed, and `broadcasts::<E>(topic)`, `pushes::<E>(uid)` return the records; to assert the frames a client receives, use `app.ws(path)`, see [broadcast and push assertions in the testing README](../../../crates/kxed/src/testing/README.md#eventbroadcast-与-push-断言).
 
 ## Channels and the browser client
 

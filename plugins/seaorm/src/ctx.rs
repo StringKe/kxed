@@ -1,4 +1,4 @@
-use crate::NamedConnections;
+use crate::{DatabaseCapability, NamedConnections, SqlDialect};
 use kxed_core::{AppCtx, AppErr};
 use sea_orm::{DatabaseConnection, DatabaseTransaction};
 use std::future::Future;
@@ -10,6 +10,12 @@ pub trait AppCtxDatabase {
 
     /// `database.connections.<name>` 的连接池；名字没有配置时 500 `database_connection_missing`。
     fn db_of(&self, name: &str) -> Result<Arc<DatabaseConnection>, AppErr>;
+
+    /// 启动时检测到的主库方言；TiDB 与 MySQL 同协议，只有这里能区分。
+    fn db_dialect(&self) -> Result<SqlDialect, AppErr>;
+
+    /// 全部具名连接池，`names()` 列出 `database.connections` 里配置的名字。
+    fn db_connections(&self) -> Result<Arc<NamedConnections>, AppErr>;
 
     /// 在 `ctx.db()` 上执行 [`crate::transaction`]：冲突时整段重放，最多 `attempts` 次；退避会越过 `ctx.deadline()` 时不再重放。
     fn transaction<T, F, Fut>(
@@ -32,6 +38,19 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxDatabase for C {
     #[track_caller]
     fn db_of(&self, name: &str) -> Result<Arc<DatabaseConnection>, AppErr> {
         self.as_ref().require_state::<NamedConnections>()?.get(name)
+    }
+
+    #[track_caller]
+    fn db_dialect(&self) -> Result<SqlDialect, AppErr> {
+        Ok(self
+            .as_ref()
+            .require_state::<DatabaseCapability>()?
+            .dialect())
+    }
+
+    #[track_caller]
+    fn db_connections(&self) -> Result<Arc<NamedConnections>, AppErr> {
+        self.as_ref().require_state::<NamedConnections>()
     }
 
     fn transaction<T, F, Fut>(

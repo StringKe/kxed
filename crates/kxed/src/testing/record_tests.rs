@@ -135,7 +135,7 @@ fn failure(assertion: impl FnOnce()) -> String {
         .unwrap_or_default()
 }
 
-/// Event、broadcast 与 push 的 `assert_*` 与 `assert_submitted` 同形：有一条满足即通过，失败时按 JSON 列出该目标上的实际记录。
+/// Event、broadcast 与 push 的按条件断言与 `assert_submitted` 写法相同：有一条满足即通过，失败时按 JSON 列出该目标上的实际记录。
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn event_broadcast_and_push_assertions_list_the_records_when_they_fail() {
     let app = TestApp::start(app()).await.unwrap();
@@ -159,6 +159,40 @@ async fn event_broadcast_and_push_assertions_list_the_records_when_they_fail() {
     assert!(
         stranger.contains("seller") && stranger.ends_with("none"),
         "{stranger}"
+    );
+}
+
+/// 次数断言按类型与目标计数，`assert_nothing_*` 覆盖全部类型与目标；失败时同样列出实际记录。
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn event_count_assertions_cover_every_type_and_target() {
+    let app = TestApp::start(app()).await.unwrap();
+    app.assert_nothing_emitted();
+    app.assert_nothing_broadcast();
+    app.assert_nothing_pushed();
+    post(&app, "/ship/1").await;
+    post(&app, "/notify/2").await;
+    app.assert_emitted_times::<Shipped>(1);
+    app.assert_emitted_times::<Oversized>(0);
+    app.assert_broadcast_times::<Shipped>("orders:2", 1);
+    app.assert_broadcast_times::<Shipped>("orders:1", 0);
+    app.assert_pushed_times::<Shipped>("buyer", 1);
+
+    let times = failure(|| app.assert_emitted_times::<Shipped>(2));
+    let pushes = failure(|| app.assert_pushed_times::<Shipped>("buyer", 2));
+    let emitted = failure(|| app.assert_nothing_emitted());
+    let broadcast = failure(|| app.assert_nothing_broadcast());
+    let pushed = failure(|| app.assert_nothing_pushed());
+    app.shutdown().await.unwrap();
+    assert!(times.contains(r#"{"order":1}"#), "{times}");
+    assert!(pushes.contains(r#"{"order":2}"#), "{pushes}");
+    assert!(emitted.contains(r#"{"order":1}"#), "{emitted}");
+    assert!(
+        broadcast.contains("orders:2") && !broadcast.contains("buyer"),
+        "{broadcast}"
+    );
+    assert!(
+        pushed.contains("buyer") && !pushed.contains("orders:2"),
+        "{pushed}"
     );
 }
 

@@ -100,10 +100,16 @@ user.get("/me").await.assert_status(401);
 | 方法 | 作用 |
 | --- | --- |
 | `assert_emitted::<E>(\|event\| ..)` | 至少一条发布的 `E` 满足条件 |
+| `assert_emitted_times::<E>(n)` | `E` 恰好发布了 `n` 次 |
+| `assert_nothing_emitted()` | 任何类型都没有发布 |
 | `assert_broadcast::<E>(topic, \|event\| ..)` | 投到 `topic` 的 `E` 至少一条满足条件 |
+| `assert_broadcast_times::<E>(topic, n)` | 投到 `topic` 的 `E` 恰好 `n` 条 |
+| `assert_nothing_broadcast()` | 任何 topic 上都没有任何类型的 broadcast |
 | `assert_pushed::<E>(uid, \|event\| ..)` | 推给 `uid` 的 `E` 至少一条满足条件 |
+| `assert_pushed_times::<E>(uid, n)` | 推给 `uid` 的 `E` 恰好 `n` 条 |
+| `assert_nothing_pushed()` | 没有推给任何 uid 的 push |
 
-与 Task 提交断言一样，失败时消息按 JSON 列出同一目标上的实际记录，`E` 不必实现 `Debug`。
+三族与 Task 的 `assert_submitted`、`assert_submitted_times`、`assert_nothing_submitted` 一一对应。失败时消息按 JSON 列出实际记录：按条件与按次数的断言列出同一目标上的 `E`，`assert_nothing_*` 列出全部记录并写出 Event 名与目标；`E` 不必实现 `Debug`。
 
 <!-- 不编译：片段依赖测试里启动的 app 与 OrderShipped 声明 -->
 ```rust,ignore

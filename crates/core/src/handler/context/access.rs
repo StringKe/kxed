@@ -1,6 +1,6 @@
 use super::AppCtx;
 use crate::access::{Decision, Grants};
-use crate::{AppErr, CallFailure, ConfigError, ConfigSection, Identity};
+use crate::{AppErr, CallFailure, ConfigError, ConfigSection, HttpDrainSignal, Identity};
 use std::future::Future;
 use std::sync::Arc;
 
@@ -37,6 +37,12 @@ pub trait AppCtxAccess {
     /// 本进程的配置环境，按环境区分行为时读它，不必取 `ConfigRepository` state。
     fn environment(&self) -> Result<String, ConfigError> {
         self.app().environment()
+    }
+
+    /// HTTP transport 进入 drain 的信号，SSE、long-poll 这类自定义长响应 select 它后主动结束。
+    #[track_caller]
+    fn http_drain_signal(&self) -> Result<Arc<HttpDrainSignal>, AppErr> {
+        self.app().require_state::<HttpDrainSignal>()
     }
 
     /// 没有身份 401，认证存储不可用 503。WebSocket 连接上每次调用都按认证记录复查，升级后的登出与撤销返回 401。

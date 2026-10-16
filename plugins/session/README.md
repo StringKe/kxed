@@ -42,7 +42,7 @@ backend 收到的键是 `SessionKey`：cookie 里 session id 的 SHA-256 摘要�
 
 `kxed::plugins::session` 只是同一 package 的便利 re-export。
 
-Plugin start 同时发布 `SessionReader`。`read(session_key, key)` 按 `SessionKey` 从同一受容量约束的 store 读取未过期记录里的一个值，记录不存在或到期返回 `None`。长连接没有 cookie 原值，用认证记录里存的 `SessionKey` 重新确认 session 是否仍有效，不必沿用 upgrade 时的身份快照。该句柄不创建、延长或恢复 session；读错误必须拒绝依赖此身份的操作。
+Plugin start 同时发布 `SessionReader`，handler 与长连接用 `AppCtxSession` 的 `ctx.session_reader()?` 取得（facade prelude 在 `session` feature 下引入）。`read(session_key, key)` 按 `SessionKey` 从同一受容量约束的 store 读取未过期记录里的一个值，记录不存在或到期返回 `None`。长连接没有 cookie 原值，用认证记录里存的 `SessionKey` 重新确认 session 是否仍有效，不必沿用 upgrade 时的身份快照。该句柄不创建、延长或恢复 session；读错误必须拒绝依赖此身份的操作。
 
 ## Config
 
@@ -159,7 +159,7 @@ SessionPlugin 不探测 backend，也不改 readiness：Redis 后端的连接由
 
 ## N>1 下的进程内 store
 
-Plugin start 发布 `SessionStoreScope`。`locality` 按实际选中的后端决定：进程内 `MemorySessionStore` 与内存 SQLite 是 `ProcessLocal`，Redis 与共享数据库的 `SqlSessionStore` 是 `Shared`，`backend()` 的自定义后端是 `CallerDefined`，框架只判定 `ProcessLocal`。
+Plugin start 发布 `SessionStoreScope`，handler 用 `ctx.session_scope()?` 取得。`locality` 按实际选中的后端决定：进程内 `MemorySessionStore` 与内存 SQLite 是 `ProcessLocal`，Redis 与共享数据库的 `SqlSessionStore` 是 `Shared`，`backend()` 的自定义后端是 `CallerDefined`，框架只判定 `ProcessLocal`。
 
 | 时机 | `ProcessLocal` 且 `fabric.allow_process_local` 没有列出 `session` 时 |
 | --- | --- |

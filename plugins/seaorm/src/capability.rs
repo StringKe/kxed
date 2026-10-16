@@ -3,7 +3,7 @@ use kxed_core::{AppCtx, AppErr, StatusCode};
 
 const PROCESS_LOCAL: &str = "the database is process-local (an in-memory SQLite database); a command process cannot see the serving process's data";
 
-/// 启动时从连接与配置得出的数据库事实，经 `ctx.state::<DatabaseCapability>()` 读取。
+/// 启动时从连接与配置得出的数据库事实；handler 经 `ctx.db_dialect()` 读方言，命令经 [`DatabaseCapability::require_shared`] 判定。
 pub struct DatabaseCapability {
     pub(crate) dialect: kxed_core::audit::SqlDialect,
     pub(crate) process_local: bool,

@@ -48,6 +48,8 @@ pub use crate::plugins::seaorm::PaginateJson as _;
 pub use crate::plugins::search::AppCtxSearch as _;
 #[cfg(feature = "security")]
 pub use crate::plugins::security::AppCtxRateLimiter as _;
+#[cfg(feature = "session")]
+pub use crate::plugins::session::AppCtxSession as _;
 #[cfg(feature = "templates")]
 pub use crate::plugins::templates::AppCtxTemplates as _;
 pub use crate::report::{ErrorEvent, ErrorReporter};
@@ -73,9 +75,7 @@ pub use crate::{App, AppCtx, AppErr};
 pub use ::tokio;
 pub use axum::http::StatusCode;
 pub use bytes::Bytes;
-pub use kxed_core::{
-    source_prefix, ClientIp, Collection, CursorQuery, Form, Json, PageQuery, Path, Query,
-};
+pub use kxed_core::{ClientIp, Collection, CursorQuery, Form, Json, PageQuery, Path, Query};
 // 只引入属性宏：经 `crate::task` 引入会把同名能力模块一起带进用户命名空间。
 pub use kxed_macros::{dispatch, event, handles, on, resident, task};
 pub use kxed_macros::{CallFailure, Deserialize, Serialize};

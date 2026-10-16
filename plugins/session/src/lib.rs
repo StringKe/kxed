@@ -11,6 +11,7 @@ mod commands;
 mod config;
 mod cookie_keys;
 mod csrf;
+mod ctx;
 mod error;
 mod failure;
 mod handle;
@@ -44,6 +45,7 @@ pub use cookie_keys::fuzz_entry;
 pub use csrf::{
     csrf_token, verify_csrf, CsrfError, CsrfToken, RequireCsrfHeader, CSRF_HEADER, CSRF_SESSION_KEY,
 };
+pub use ctx::AppCtxSession;
 pub use error::SessionError;
 pub use handle::Session;
 pub use key::{ParseSessionKeyError, SessionKey};

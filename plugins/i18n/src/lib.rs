@@ -16,12 +16,14 @@
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
 mod config;
+mod ctx;
 mod metrics;
 mod plugin;
 mod request;
 mod validation;
 
 pub use config::I18nConfig;
+pub use ctx::AppCtxI18n;
 pub use kxed_i18n::{
     check_setup, cookie_locale, load_dir, locale_set_cookie, negotiate, Catalog, CatalogBuilder,
     I18n, I18nError, Locale, LocaleInputs, MessageArg, LOCALE_COOKIE, LOCALE_COOKIE_MAX_AGE,
@@ -29,7 +31,7 @@ pub use kxed_i18n::{
 };
 pub use metrics::render_metrics;
 pub use plugin::{I18nCapability, I18nPlugin};
-pub use request::{AppCtxI18n, LocaleCookie, RequestLocale};
+pub use request::{LocaleCookie, RequestLocale};
 
 #[cfg(doctest)]
 #[doc = include_str!("../README.md")]

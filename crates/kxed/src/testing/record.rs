@@ -94,19 +94,62 @@ impl Record {
             .map(|(_, _, payload)| payload);
         listed(payloads)
     }
+
+    pub(super) fn has_emitted(&self) -> bool {
+        !lock(&self.emitted).is_empty()
+    }
+
+    /// 全部类型的发布，每行写出 Event 名，`assert_nothing_emitted` 失败时用。
+    pub(super) fn describe_all_emitted(&self) -> String {
+        let emitted = lock(&self.emitted);
+        lines(
+            emitted
+                .iter()
+                .map(|(name, payload)| format!("{name} {}", json(payload))),
+        )
+    }
+
+    pub(super) fn has_broadcast(&self) -> bool {
+        lock(&self.delivered)
+            .iter()
+            .any(|(to, _, _)| matches!(to, Target::Topic(_)))
+    }
+
+    pub(super) fn has_pushed(&self) -> bool {
+        lock(&self.delivered)
+            .iter()
+            .any(|(to, _, _)| matches!(to, Target::User(_)))
+    }
+
+    /// 全部 topic 或全部 uid 上的投递，每行写出目标与 Event 名。
+    pub(super) fn describe_all_delivered(&self, topics: bool) -> String {
+        let delivered = lock(&self.delivered);
+        let entries = delivered.iter().filter_map(|(to, name, payload)| {
+            let target = match to {
+                Target::Topic(topic) if topics => format!("{topic:?}"),
+                Target::User(uid) if !topics => format!("{:?}", String::from_utf8_lossy(&uid.0)),
+                _ => return None,
+            };
+            Some(format!("{name} to {target} {}", json(payload)))
+        });
+        lines(entries)
+    }
+}
+
+fn json(payload: &Bytes) -> String {
+    let value = kxed_event::decode_payload::<serde_json::Value>(&payload[..]);
+    value.map_or_else(
+        || format!("<{} bytes>", payload.len()),
+        |value| value.to_string(),
+    )
 }
 
 fn listed<'a>(payloads: impl Iterator<Item = &'a Bytes>) -> String {
-    let lines: String = payloads
-        .map(|payload| {
-            let value = kxed_event::decode_payload::<serde_json::Value>(&payload[..]);
-            let json = value.map_or_else(
-                || format!("<{} bytes>", payload.len()),
-                |value| value.to_string(),
-            );
-            format!("\n  {json}")
-        })
-        .collect();
+    lines(payloads.map(json))
+}
+
+fn lines(entries: impl Iterator<Item = String>) -> String {
+    let lines: String = entries.map(|entry| format!("\n  {entry}")).collect();
     if lines.is_empty() {
         "none".to_owned()
     } else {

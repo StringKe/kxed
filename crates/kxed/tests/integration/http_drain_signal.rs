@@ -1,6 +1,5 @@
 //! 长响应 handler 经 `HttpDrainSignal` 得知 HTTP 进入 drain，主动结束响应，而不是被 drain 切片强制取消。
 
-use kxed::http::HttpDrainSignal;
 use kxed::prelude::*;
 use std::sync::Arc;
 use std::time::Duration;
@@ -20,7 +19,7 @@ async fn a_long_poll_handler_finishes_its_response_when_drain_begins() {
             router.get("/poll", move |ctx: AppCtx| {
                 let entered = handler_entered.clone();
                 async move {
-                    let signal = ctx.state::<HttpDrainSignal>().expect("drain signal state");
+                    let signal = ctx.http_drain_signal().expect("drain signal state");
                     assert!(!signal.is_draining());
                     entered.notify_one();
                     // 远长于 drain 切片：只有 drain 信号能让它及时返回。

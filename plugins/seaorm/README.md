@@ -14,7 +14,7 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 
 ## 后端
 
-一级后端是 PostgreSQL、MySQL 与 TiDB，SQLite 用于单机与测试。TiDB Cloud 已实现（连接串见下），真实环境验证 UNKNOWN：证据只来自自建 TiDB v8.5.8（根 `compose.yaml` 的版本），seaorm 与其余 TiDB 轮次在 `23be8e3d` 上全部 PASS（[第 49 轮 R 段记录](../../docs/verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果)），TiDB Cloud 的 TLS、连接与事务限额的实际行为没有运行过，见 [已知问题](../../docs/KNOWN-ISSUES.md#缺少验证证据)。TiDB 走 MySQL 协议，使用 `mysql` feature 与 `mysql://` URL；SeaORM 对 TiDB 报告 `DbBackend::MySql`，所以方言靠 `kxed_plugin_seaorm::dialect(db).await?` 判断：MySQL 协议连接上它执行 `SELECT CAST(VERSION() AS CHAR) AS version`，版本串含 `-TiDB-` 时返回 `SqlDialect::TiDb`。`SeaOrmPlugin` 启动时做一次检测，结果经 `ctx.require_state::<DatabaseCapability>()?.dialect()` 读取。
+一级后端是 PostgreSQL、MySQL 与 TiDB，SQLite 用于单机与测试。TiDB Cloud 已实现（连接串见下），真实环境验证 UNKNOWN：证据只来自自建 TiDB v8.5.8（根 `compose.yaml` 的版本），seaorm 与其余 TiDB 轮次在 `23be8e3d` 上全部 PASS（[第 49 轮 R 段记录](../../docs/verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果)），TiDB Cloud 的 TLS、连接与事务限额的实际行为没有运行过，见 [已知问题](../../docs/KNOWN-ISSUES.md#缺少验证证据)。TiDB 走 MySQL 协议，使用 `mysql` feature 与 `mysql://` URL；SeaORM 对 TiDB 报告 `DbBackend::MySql`，所以方言靠 `kxed_plugin_seaorm::dialect(db).await?` 判断：MySQL 协议连接上它执行 `SELECT CAST(VERSION() AS CHAR) AS version`，版本串含 `-TiDB-` 时返回 `SqlDialect::TiDb`。`SeaOrmPlugin` 启动时做一次检测，结果经 `ctx.db_dialect()?` 读取。
 
 TiDB Cloud 连接串（真实环境验证 UNKNOWN，见上）：
 
@@ -154,7 +154,7 @@ async fn refresh_report(ctx: AppCtx) -> Result<&'static str, AppErr> {
 - `start` 在主连接之后、发布 state 之前逐个建池，共用 `database.startup_timeout`。任一具名连接建不起来时启动失败，已建的具名池与主池都被关闭，错误是 `named database \`<name>\` connection failed`。SQLite 内存库同样在池外保活一条连接。
 - `ready` 之前每个具名连接都要应答一次，失败时启动失败。之后每个 `database.health_check_interval` 探测一次，失败写一条 `warn`（字段 `connection` 是连接名），恢复写 `info`，**不影响 readiness**：报表库这类从属库不可用时摘掉全部实例会让主业务一起停摆，用到它的请求自己得到 503 `database_unavailable`。
 - shutdown 在同一个关池期限内关闭全部具名池，超时记 `database close timed out`（字段 `pool` 是 `named`）。
-- `ctx.db_of(name)` 的名字不在配置里时是 500 `database_connection_missing`（`kxed_plugin_seaorm::DATABASE_CONNECTION_MISSING`）；没有注册 `SeaOrmPlugin` 时是 500 `state_not_registered`。`ctx.require_state::<NamedConnections>()?` 拿到全部具名连接，`names()` 列出名字。
+- `ctx.db_of(name)` 的名字不在配置里时是 500 `database_connection_missing`（`kxed_plugin_seaorm::DATABASE_CONNECTION_MISSING`）；没有注册 `SeaOrmPlugin` 时是 500 `state_not_registered`。`ctx.db_connections()?` 拿到全部具名连接，`names()` 列出名字。
 - 每个具名连接每进程占 `max_connections` 个连接，不另建探测池；总连接数估算把它们加进上节的公式。语句耗时直方图 `kxed_database_query_duration_seconds` 同样装在具名连接上，与主连接共用序列；连接池 gauge 只导出主连接。
 - 迁移、Seeder 与 `migrate` 命令只作用于主连接。具名连接的表结构由那个库的所有者维护。
 
@@ -266,7 +266,7 @@ async fn rename(ctx: AppCtx, id: i64, version: i64, title: String) -> Result<Mod
 
 `migrate down` 只能回滚实现了 `MigrationTrait::down` 的迁移，`down` 由应用自己写，通常是删掉 `up` 建的表或列。没有实现 `down` 的迁移让命令以 1 退出，报 `migration <name> has no down()`（`--json` 的 code 是 `migration_no_down`）。回滚中途失败时，PostgreSQL 与 SQLite 把这一次回滚整体撤回；MySQL 与 TiDB 的 DDL 隐式提交，失败之前回滚掉的迁移保持已回滚，命令先列出它们，再报告失败的迁移。失败之后连迁移状态也读不出来时，命令不列表，在错误里写明留下了哪些回滚未知，先运行 `migrate status` 确认再重试；`RollbackError::state_unknown` 是同一件事。
 
-注册了 `SeaOrmPlugin` 但没有调用 `.migrate::<Migrator>(..)` 时，这些命令仍然出现，执行时报错并以 1 退出（422，`--json` 的 code 是 `migration_not_registered`）。`database.url` 是 SQLite 内存库时它们以 69 拒绝并报 `the database is process-local`：命令进程连到的是它自己的空库，迁移不会落到服务进程。应用自己读写数据库的命令在开头调用 `DatabaseCapability::require_shared(ctx)?` 得到同一个结论，`ctx.state::<DatabaseCapability>()` 的 `is_process_local()` 给出判定本身。应用自己的启动档命令要用到新表时，先运行 `migrate up`，或先启动一次服务。代码里经 state `SeaOrmMigrations` 调用同样的 `status`、`up`、`down`、`reset` 与 `fresh`（refresh 是 `reset` 之后再 `up`），`down` 与 `reset` 失败时返回 `RollbackError`，其中有失败的迁移名与留在库里的已回滚迁移。
+注册了 `SeaOrmPlugin` 但没有调用 `.migrate::<Migrator>(..)` 时，这些命令仍然出现，执行时报错并以 1 退出（422，`--json` 的 code 是 `migration_not_registered`）。`database.url` 是 SQLite 内存库时它们以 69 拒绝并报 `the database is process-local`：命令进程连到的是它自己的空库，迁移不会落到服务进程。应用自己读写数据库的命令在开头调用 `DatabaseCapability::require_shared(ctx)?` 得到同一个结论。应用自己的启动档命令要用到新表时，先运行 `migrate up`，或先启动一次服务。代码里经 state `SeaOrmMigrations` 调用同样的 `status`、`up`、`down`、`reset` 与 `fresh`（refresh 是 `reset` 之后再 `up`），`down` 与 `reset` 失败时返回 `RollbackError`，其中有失败的迁移名与留在库里的已回滚迁移。
 
 `database.url` 是相对路径的 SQLite 文件（例如 `sqlite://app.sqlite?mode=rwc`）时按进程的工作目录解析。命令进程在另一个目录执行、该文件不存在时，`start` 不连库，以 69 退出并写出解析后的绝对路径，不新建一份空库；回到服务进程的工作目录执行，或把 URL 写成绝对路径。服务进程照常按 `mode=rwc` 建库。
 
@@ -599,7 +599,7 @@ pub enum Relation {}
 
 ### 建表与启动检查
 
-`audit::columns(dialect, kind)` 返回九列 `sea_query::ColumnDef`，`dialect` 取自 `kxed_plugin_seaorm::dialect(db).await?` 或 `DatabaseCapability::dialect()`：时刻列默认数据库当前 UTC 时间，id 列默认零值，类型列默认空串，deleted_* 可空。`kind` 取 `<E as Audited>::ID.actor_id_kind()`，与写入时的转换一致。bigint 与 uuid 的类型和默认值与框架内部表相同；字符串 id 在业务表固定为 `VARCHAR(255)`，与框架内部表的 `audit.actor_id_length`（默认 64）无关，两者列宽可以不同：超过 `audit.actor_id_length` 字节的 subject 能写入业务表，但写入框架内部表会被 `ActorIdMismatch` 拒绝。`Schema::create_table_from_entity` 推断的时刻与 uuid 列类型不同，审计实体建表使用 `audit::columns`。
+`audit::columns(dialect, kind)` 返回九列 `sea_query::ColumnDef`，`dialect` 取自 `kxed_plugin_seaorm::dialect(db).await?` 或 `ctx.db_dialect()?`：时刻列默认数据库当前 UTC 时间，id 列默认零值，类型列默认空串，deleted_* 可空。`kind` 取 `<E as Audited>::ID.actor_id_kind()`，与写入时的转换一致。bigint 与 uuid 的类型和默认值与框架内部表相同；字符串 id 在业务表固定为 `VARCHAR(255)`，与框架内部表的 `audit.actor_id_length`（默认 64）无关，两者列宽可以不同：超过 `audit.actor_id_length` 字节的 subject 能写入业务表，但写入框架内部表会被 `ActorIdMismatch` 拒绝。`Schema::create_table_from_entity` 推断的时刻与 uuid 列类型不同，审计实体建表使用 `audit::columns`。
 
 已有业务表接入审计时在 migration 里调用 `audit::add_columns(db, table, kind).await?`，`db` 是连接或事务（需实现 `TransactionTrait`）。九列在每种 backend 上都整体生效或整体失败：PostgreSQL、MySQL 与 TiDB 用一条 `ALTER TABLE`，SQLite 逐列 `ADD COLUMN` 并包在事务里（已在事务中则用 savepoint），中途冲突时表保持原样。SQLite、MySQL 与 TiDB 的 `ADD COLUMN` 只接受常量默认值，`add_columns` 在这些 backend 上把时刻列默认值写成迁移时刻（应用时钟）的字面量，存量行的 created_* 与 updated_* 因此是同一个迁移时刻、零值 id 与空串，之后绕开盖章的原始 insert 也取这个时刻。字面量与 SQLx 绑定 `DateTimeUtc` 的编码逐字一致，SQLite 上读回的值可以直接作为等值或 keyset 条件的参数。PostgreSQL 沿用 `audit::columns` 的定义。`dialect` 与 `add_columns` 在 SeaORM 的其他 backend 上返回 `DbErr::BackendNotSupported`。
 

@@ -4,7 +4,7 @@ use kxed_plugin_auth::jsonwebtoken::{encode, Algorithm, EncodingKey, Header};
 use kxed_plugin_auth::AuthConfig;
 use kxed_plugin_cache::AppCtxCache;
 use kxed_plugin_seaorm::AppCtxDatabase;
-use kxed_plugin_session::{Session, SessionStoreLocality, SessionStoreScope};
+use kxed_plugin_session::{AppCtxSession, Session, SessionStoreLocality};
 
 #[derive(Serialize)]
 pub(crate) struct BackendInfo {
@@ -55,7 +55,7 @@ pub(crate) struct Profile {
 
 pub(crate) async fn index(ctx: AppCtx) -> Result<Json<BackendInfo>, AppErr> {
     let app = ctx.config::<StackConfig>()?;
-    let session_store = ctx.require_state::<SessionStoreScope>()?;
+    let session_store = ctx.session_scope()?;
     Ok(Json(BackendInfo {
         name: app.name.clone(),
         environment: ctx.environment()?,

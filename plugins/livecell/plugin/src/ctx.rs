@@ -15,6 +15,11 @@ pub trait AppCtxLivecell {
     #[cfg(feature = "fly-seaorm")]
     #[cfg_attr(docsrs, doc(cfg(feature = "fly-seaorm")))]
     fn fly_two_factor(&self) -> Result<Arc<crate::FlyTwoFactor>, AppErr>;
+
+    /// `livecell.uploads` 写进对象存储的上传：核对 token 后下发附件或内联显示。
+    #[cfg(feature = "object-store")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "object-store")))]
+    fn livecell_uploads(&self) -> Result<Arc<crate::ObjectStoreUploads>, AppErr>;
 }
 
 impl<C: AsRef<AppCtx> + ?Sized> AppCtxLivecell for C {
@@ -33,5 +38,11 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxLivecell for C {
     #[track_caller]
     fn fly_two_factor(&self) -> Result<Arc<crate::FlyTwoFactor>, AppErr> {
         self.as_ref().require_state::<crate::FlyTwoFactor>()
+    }
+
+    #[cfg(feature = "object-store")]
+    #[track_caller]
+    fn livecell_uploads(&self) -> Result<Arc<crate::ObjectStoreUploads>, AppErr> {
+        self.as_ref().require_state::<crate::ObjectStoreUploads>()
     }
 }

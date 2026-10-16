@@ -17,15 +17,17 @@
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
 mod config;
+mod ctx;
 #[cfg(feature = "autoreload")]
 mod fingerprint;
 mod plugin;
 mod render;
 
 pub use config::TemplatesConfig;
+pub use ctx::AppCtxTemplates;
 pub use minijinja;
 pub use plugin::{TemplatesCapability, TemplatesPlugin};
-pub use render::{AppCtxTemplates, Rendered, Templates};
+pub use render::{Rendered, Templates};
 
 #[cfg(doctest)]
 #[doc = include_str!("../README.md")]

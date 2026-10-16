@@ -132,7 +132,7 @@ cache 的 Redis 连接、健康检查与关闭都由 `RedisPlugin` 负责。
 
 ## N>1 下的进程内 cache
 
-Plugin start 同时发布 `CacheScope`，`locality()` 为 `ProcessLocal`（进程内后端）或 `Shared`（Redis 后端）。只有 `ProcessLocal` 且 `fabric.allow_process_local` 没有列出 `cache` 时：
+Plugin start 同时发布 `CacheScope`，handler 用 `ctx.cache_scope()?` 取得，`locality()` 为 `ProcessLocal`（进程内后端）或 `Shared`（Redis 后端）。只有 `ProcessLocal` 且 `fabric.allow_process_local` 没有列出 `cache` 时：
 
 | 时机 | 行为 |
 | --- | --- |

@@ -1,7 +1,7 @@
 use axum::http::header::CONTENT_TYPE;
 use axum::http::HeaderValue;
 use axum::response::{IntoResponse, Response};
-use kxed_core::{AppCtx, AppErr};
+use kxed_core::AppErr;
 use minijinja::{path_loader, AutoEscape, Environment};
 use serde::Serialize;
 use std::path::Path;
@@ -185,18 +185,4 @@ fn environment(dir: &Path, setup: Option<&EnvSetup>) -> Environment<'static> {
     }
     env.set_auto_escape_callback(|name| Format::of(name).auto_escape());
     env
-}
-
-/// 从任何带 `AppCtx` 的上下文渲染模板；没有安装 `TemplatesPlugin` 时返回 500，code `state_not_registered`。
-pub trait AppCtxTemplates {
-    fn render_template<S: Serialize>(&self, name: &str, context: S) -> Result<Rendered, AppErr>;
-}
-
-impl<C: AsRef<AppCtx> + ?Sized> AppCtxTemplates for C {
-    #[track_caller]
-    fn render_template<S: Serialize>(&self, name: &str, context: S) -> Result<Rendered, AppErr> {
-        self.as_ref()
-            .require_state::<Templates>()?
-            .render(name, context)
-    }
 }

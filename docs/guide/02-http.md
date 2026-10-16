@@ -252,11 +252,12 @@ App::new().routes(|router| {
 
 | 方法 | 返回 | 用途 |
 |---|---|---|
-| `state::<T>()` | `Option<Arc<T>>` | 取 `App::provide`、`App::provide_with` 或 Plugin 装进的 typed state；框架自带 `kxed::config::ConfigRepository`、`kxed::task::TaskService` 与 `kxed::http::HttpDrainSignal` |
+| `state::<T>()` | `Option<Arc<T>>` | 取 `App::provide`、`App::provide_with` 或 Plugin 装进的 typed state；框架自带 `kxed::config::ConfigRepository` 与 `kxed::task::TaskService` |
 | `require_state::<T>()` | `Result<Arc<T>, AppErr>` | 缺失时 500 `state_not_registered`，日志写出调用位置和改法 |
 | `config::<T>()` | `Result<Arc<T>, ConfigError>` | 读一个 `ConfigSection`，结果按类型缓存 |
 | `environment()` | `Result<String, ConfigError>` | 本进程的配置环境（`KXED_ENV`），例如 `local`、`production` |
 | `app()` | `&AppCtx` | 业务辅助函数统一收 `&AppCtx`，调用处写 `ctx.app()` |
+| `http_drain_signal()` | `Result<Arc<HttpDrainSignal>, AppErr>` | HTTP 进入 drain 的信号：SSE、long-poll 这类自定义长响应 select `draining()` 后主动结束，见 [SPEC 的 Server-Sent Events](../SPEC.md#server-sent-events-与长响应) |
 | `client_ip()` | `Option<IpAddr>` | 发起请求的客户端地址，部署在反向代理之后时按 `security.trusted_proxy.*` 还原；HTTP handler 与 WebSocket 连接的 `AppCtx` 上有值（WebSocket 取握手请求的地址），业务 TCP 与 UDP、Task、Resident 的上下文里是 `None`；handler 参数写 `ClientIp`（prelude 已引入）直接得到地址，不要自己读 `X-Forwarded-For`，见 [TLS 与 gRPC 的客户端 IP](15-tls-grpc.md#客户端-ip) |
 | `require_identity().await` / `require_identity_for(guard).await` | `Result<Arc<Identity>, AppErr>` | 必须已登录：没有身份 401，认证存储暂时不可用 503 |
 | `grants().await` / `grants_for(guard).await` | `Result<Grants, AppErr>` | 当前身份的角色与权限，失败时与 `require_identity` 同一判定 |
@@ -264,7 +265,7 @@ App::new().routes(|router| {
 | `authorize(action, &resource).await` / `can(action, &resource).await` | `Result<(), AppErr>` / `Result<bool, AppErr>` | 按 `App::policy` 登记的 Policy 判定这个对象，见 [对象级授权](13-auth.md#对象级授权) |
 | `crypto()` / `signer()` | `Result<Crypto, AppErr>` / `Result<Signer, AppErr>` | 用 `app.key` 加解密、签发签名 URL 与 token，见 [加密与签名](18-signing-webhooks.md#加密与签名) |
 | `push(uid, event).await` / `broadcast(topic, event).await` / `disconnect_user(uid, reason)` | 见 [WebSocket](03-websocket.md#推送与广播) | 推送给用户、广播给 topic、关闭用户在全集群的连接；`submit`、`emit`、`resident` 见第 4、6、7 篇 |
-| plugin 提供的方法 | 各 plugin 的句柄 | 开对应 feature 并注册 plugin 后可用，没注册时 500 `state_not_registered`：`db()`（[关系数据库](16-database.md)）、`cache()`、`object_store()`、`rate_limiter()`、`render_template(..)`、`i18n()`（见 [HTTP 扩展](14-http-extras.md) 各节）、`http()`（[JSON API](19-api.md)）、`search()`（[Search](12-search.md)）、`notify(&to, n)` 与 `notifications(&to)`（[通知](17-notifications.md)）、`auth_sessions()`、`password_verifier()`、`two_factor_login()`、`totp_setup(accounts)`、`recent_auth()` 与 `accounts()`（[认证](13-auth.md)、[JSON API 的用户账户](19-api.md#用户账户与登录)） |
+| plugin 提供的方法 | 各 plugin 的句柄 | 开对应 feature 并注册 plugin 后可用，没注册时 500 `state_not_registered`：`db()`、`db_of(name)`、`db_dialect()`、`db_connections()` 与 `transaction(attempts, work)`（[关系数据库](16-database.md)）、`cache()` 与 `cache_scope()`、`object_store()`、`rate_limiter()`、`render_template(..)`、`i18n()`（见 [HTTP 扩展](14-http-extras.md) 各节）、`session_scope()` 与 `session_reader()`（[Session README](../../plugins/session/README.md)）、`redis()`（[Redis README](../../plugins/redis/README.md)）、`http()`（[JSON API](19-api.md)）、`search()`（[Search](12-search.md)）、`notify(&to, n)` 与 `notifications(&to)`（[通知](17-notifications.md)）、`auth_sessions()`、`password_verifier()`、`two_factor_login()`、`totp_setup(accounts)`、`recent_auth()`、`accounts()` 与 `authorization()`（[认证](13-auth.md)、[JSON API 的用户账户](19-api.md#用户账户与登录)）、`livecell()`、`fly_accounts()`、`fly_two_factor()` 与 `livecell_uploads()`（[Livecell](../LIVECELL.md)、[Fly](../FLY.md)）、`residents()`（[Resident](06-residents.md)，放置观察见 [RESIDENT](../RESIDENT.md)） |
 
 `identity()`、`identity_for(guard)` 与 `request_context()` 只在带请求的上下文上有意义，即 `AppCtx` 与 `Ws`。Task 与 Resident 不继承 HTTP 身份，上面的身份与权限方法在这些上下文上返回 401，全部上下文的对照见 [SPEC 第 5.1 节](../SPEC.md#51-http)。
 
@@ -371,8 +372,8 @@ async fn main() -> kxed::Result<()> {
 | `clock()` | `TestClock`：`freeze()`、`travel(duration)`、`travel_to(time)`、`travel_back()`。签名、认证记录与身份的过期以及进程内限流按它判断，handler 里用 `ctx.now()` 读同一时间；Task 存储的到期与 Cron 不受影响，见 [crates/kxed/src/testing/README.md](../../crates/kxed/src/testing/README.md) |
 | `ws(path)`、`ws_with(path, headers)`、`tcp(name)`、`udp(name)` | WebSocket 握手返回 `TestWs`，被拒时返回 `TestWsError::Rejected`；`tcp`、`udp` 连到具名的业务 TCP、UDP 监听。`TestWs` 有 `send_json`、`recv_json::<T>()`、`assert_receive_json(value)` 与 `assert_no_frame()` |
 | `submissions::<T>()` | `start` 之后本进程准入成功的 Task `T` 提交，按提交顺序，每条带解回的 `input` 与提交选项；`.within(&txn)` 的提交在事务提交、本进程领取时才出现，按领取顺序排，回滚或关掉 `tasks.execution.enabled` 时不出现，见 [Task 的测试](04-tasks.md#测试) |
-| `emitted::<E>()`、`assert_emitted::<E>(\|event\| ..)` | `start` 之后本进程经 `emit` 发布成功的 Event `E`，按发布顺序，断言失败时按 JSON 列出记录；`.within(&txn)` 的发布在事务提交、本进程执行提交后派发时才出现，回滚或关掉 `tasks.execution.enabled` 时不出现，见 [Event 的测试](07-events.md#测试) |
-| `broadcasts::<E>(topic)`、`pushes::<E>(uid)`、`assert_broadcast::<E>(topic, \|event\| ..)`、`assert_pushed::<E>(uid, \|event\| ..)` | `start` 之后本进程 `ctx.broadcast`、`ctx.push` 返回 `Ok` 的 `E`，按投递顺序，断言失败时按 JSON 列出同一目标上的记录；没有连接加入 topic、对方离线（`Ok(false)`）也算，返回错误的不在内 |
+| `emitted::<E>()`、`assert_emitted::<E>(\|event\| ..)`、`assert_emitted_times::<E>(n)`、`assert_nothing_emitted()` | `start` 之后本进程经 `emit` 发布成功的 Event `E`，按发布顺序，断言失败时按 JSON 列出记录；`.within(&txn)` 的发布在事务提交、本进程执行提交后派发时才出现，回滚或关掉 `tasks.execution.enabled` 时不出现，见 [Event 的测试](07-events.md#测试) |
+| `broadcasts::<E>(topic)`、`pushes::<E>(uid)`、`assert_broadcast::<E>(topic, \|event\| ..)`、`assert_pushed::<E>(uid, \|event\| ..)`、`assert_broadcast_times::<E>(topic, n)`、`assert_pushed_times::<E>(uid, n)`、`assert_nothing_broadcast()`、`assert_nothing_pushed()` | `start` 之后本进程 `ctx.broadcast`、`ctx.push` 返回 `Ok` 的 `E`，按投递顺序，断言失败时按 JSON 列出同一目标上的记录；没有连接加入 topic、对方离线（`Ok(false)`）也算，返回错误的不在内 |
 
 测试要给某个配置键赋值时，写 `kxed::testing::config().with_override("auth.jwt.secret", SECRET)?` 再交给 `App::config`，回环绑定照样保留；只覆盖 `database.url` 就能测 `.within(&txn)` 的条件见 [Task 的测试](04-tasks.md#测试)，它的记录异步出现，断言前用 `wait_until(what, |app| ..)` 以 `EVENT_LIMIT` 为上限等待。要读应用自己的配置目录时，把读目录的 loader 交给 `kxed::testing::ephemeral(loader)`：目录里的键保留，监听同样改绑回环临时端口。
 

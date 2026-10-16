@@ -1,4 +1,4 @@
-use kxed::plugins::cache::{CacheLocality, CachePlugin, CacheScope};
+use kxed::plugins::cache::{CacheLocality, CachePlugin};
 use kxed::plugins::openapi::{routes, utoipa};
 use kxed::plugins::redis::RedisPlugin;
 use kxed::plugins::seaorm::SeaOrmPlugin;
@@ -55,7 +55,7 @@ pub(super) async fn status(session: Session, ctx: AppCtx) -> Result<Json<Resourc
         return Err(AppErr::internal("cache verification failed"));
     }
 
-    let backend = match ctx.require_state::<CacheScope>()?.locality() {
+    let backend = match ctx.cache_scope()?.locality() {
         CacheLocality::ProcessLocal => "process_local",
         CacheLocality::Shared => "shared",
     };
