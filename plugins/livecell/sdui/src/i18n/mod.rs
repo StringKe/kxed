@@ -16,7 +16,7 @@ pub const ZH_CN_FTL: &str = include_str!("zh-CN.ftl");
 /// SDUI 内置目录覆盖的语言与 FTL 源。
 pub const SOURCES: &[(&str, &str)] = &[("en", EN_FTL), ("zh-CN", ZH_CN_FTL)];
 
-/// 一个组件库的内置目录与它定义的 key 集合。
+/// 随代码编译进来的一份目录与它定义的 key 集合：组件库的内置文案，或应用在 render 之外也要按语言取的文案。
 pub struct Builtin {
     catalog: Catalog,
     keys: HashSet<String>,
@@ -61,7 +61,7 @@ impl Builtin {
     }
 }
 
-/// 指向某个组件库内置目录的一条文案。错误在取数时还不知道 page locale，带着它到 render 再解析。
+/// 指向某份 `Builtin` 目录的一条文案。错误在取数时还不知道 page locale，带着它到 render 再解析。
 #[derive(Clone, Copy)]
 pub struct BuiltinMessage {
     builtin: &'static Builtin,
@@ -83,6 +83,12 @@ impl BuiltinMessage {
 
     pub fn resolve(&self, ctx: &crate::ClosureCtx<'_>) -> String {
         ctx.builtin(self.builtin, self.key, &[])
+    }
+
+    /// render 之外按已知 locale 取文案：目录不覆盖这种语言时回到英文。
+    pub fn text(&self, locale: &Locale) -> String {
+        let page = RenderCtx::new("", 0).with_locale(locale, None);
+        self.builtin.resolve(&page, self.key, &[])
     }
 }
 

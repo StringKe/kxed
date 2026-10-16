@@ -232,7 +232,7 @@ impl RecordSource for Users {
 
 游标只是查询边界，不是授权凭证，也不提供加密。内存和 SeaORM 游标包含查询条件及排序值，限制为 16 KiB，解析失败或查询不匹配时拒绝加载。数据源仍必须在每次加载时应用可信 scope。删除边界记录不会使下一页失效，但并发修改排序字段可能移动记录；游标不提供跨请求的数据快照保证。自定义 service 可以使用自己的 token 格式。
 
-`RecordError` 的文案原样显示给最终用户，表格不记录日志。组件库自己产生的错误可以用 `with_builtin_message(BuiltinMessage::new(builtin, key))` 带上内置目录 key，表格在 render 时按 page locale 显示 `localized_message(ctx)`，`message()` 仍是给日志用的原文；Fly 把内置的 `ResourceError` 转成 `RecordError` 时用这条路径。数据源自己记录内部错误，再返回不含 SQL、连接串或堆栈的固定文案。`load` 遇到可重试错误时保留上一页记录并额外渲染一行 `role="alert"` 的错误。`RecordError::permanent` 包含权限拒绝，表格会清空记录、总数、分组、展开行数据和选中集合，即使启用了 `keep_selection_on_reload`。后续成功加载可以恢复记录，但只有新的选择事件才能恢复选中集合。`RecordError::denied` 是永久错误的一种，表格只渲染 `data-state="denied"` 的无权限行（`denied_heading` 加错误文案），不再显示空态或错误行。
+`RecordError` 的文案原样显示给最终用户，表格不记录日志。组件库或应用的错误可以用 `with_builtin_message(BuiltinMessage::new(builtin, key))` 带上一份 `Builtin` 目录的 key，表格在 render 时按 page locale 显示 `localized_message(ctx)`，`message()` 仍是给日志用的原文；render 之外已知 locale 时用 `BuiltinMessage::text(locale)` 取同一条文案；Fly 把内置的 `ResourceError` 转成 `RecordError` 时用这条路径。数据源自己记录内部错误，再返回不含 SQL、连接串或堆栈的固定文案。`load` 遇到可重试错误时保留上一页记录并额外渲染一行 `role="alert"` 的错误。`RecordError::permanent` 包含权限拒绝，表格会清空记录、总数、分组、展开行数据和选中集合，即使启用了 `keep_selection_on_reload`。后续成功加载可以恢复记录，但只有新的选择事件才能恢复选中集合。`RecordError::denied` 是永久错误的一种，表格只渲染 `data-state="denied"` 的无权限行（`denied_heading` 加错误文案），不再显示空态或错误行。
 
 表体按状态区分四种行，都带 `data-state`：尚未取回任何一页时渲染 `skeleton_rows` 行骨架（`loading`，第一行带 `loading_label` 读屏提示），取数成功但没有记录时渲染空态（`empty`），读取失败渲染错误行（`error`），无权限渲染 `denied`。可重试错误的错误行带一个重试按钮，点击发出 `TableState::reload_action()`（`$table.<表>.$reload`），`apply_event` 见到它按原查询返回 `Reload`，按钮在往返期间由 runtime 写 `aria-busy`；永久错误重试只会得到同样结果，错误行只有文案。已有数据时重新取数不清空表体，只在滚动区上叠一层半透明遮罩，旧数据保持可读：浏览器在请求往返期间给触发控件（翻页、排序、导航时是页面根）写 `data-kxed-busy="true"`，服务端在 `Loading` 状态下带着上一页渲染时给外层写 `aria-busy="true"`，两者都触发遮罩，遮罩在 `--kxed-delay-busy` 之后才淡入，短往返看不到闪烁。
 
@@ -637,7 +637,7 @@ TextInput::make("email")
 
 空值只触发 `required` 家族、`accepted`、`declined` 与 `custom`；其余规则对空值放行，可选字段留空不会误报格式错误。空值判定是缺席、`null`、只含空白的字符串、空数组与空对象，`false` 与 `0` 不算空。
 
-文案默认是英文并带 `:attribute` 占位，例如 `The :attribute field is required.`。占位取 `validation_attribute`，缺省取 label，再缺省取字段名。整条覆盖用 `Rule::message(...)`，按规则 key 覆盖用 `Field::validation_message(key, ...)`，key 就是 `Rule::key()` 的返回值。
+文案默认是英文并带 `:attribute` 占位，例如 `The :attribute field is required`；校验文案是输入框下的单句，中英文都不带句号，中文的 `:attribute` 与前后文字之间不留空格（`:attribute不能为空`），数字与取值两侧保留空格。占位取 `validation_attribute`，缺省取 label，再缺省取字段名。整条覆盖用 `Rule::message(...)`，按规则 key 覆盖用 `Field::validation_message(key, ...)`，key 就是 `Rule::key()` 的返回值。
 
 `Rule::regex(pattern, description)` 实现的是 HTML `pattern` 属性语义的整串匹配，支持字面量、`.`、字符类与范围、`\d \D \w \W \s \S`、`(...)` 与 `(?:...)` 分组、选择 `|`，以及 `* + ? {n} {n,} {n,m}` 与懒惰后缀。服务端先按浏览器 `v` flag 的语法解析，再翻译给 `regex` crate 以线性时间判定；`v` flag 拒绝的写法（字符类里未转义的 `( ) [ ] { } / - \ |`、双写保留标点、非语法字符的转义、给锚点加量词）服务端同样拒绝，因为浏览器遇到非法 pattern 会静默忽略整条约束。`.` 不匹配 `\n \r    `，`\s` 与 JavaScript 同义，`\d \w` 只含 ASCII。lookahead、lookbehind、反向引用与 `\b` 不在支持范围内，遇到它们一律判不通过。三条 fail-closed 上限是 pattern 最长 512 字符、被判定文本最长 4096 字符、编译后的自动机最大 256 KiB；解析失败或超限同样判不通过。`alpha`、`alpha_num`、`alpha_dash` 与 HTML `pattern` 共用同一份匹配器，两侧结论一致。
 

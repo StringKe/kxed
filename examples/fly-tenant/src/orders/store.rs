@@ -6,7 +6,7 @@ use super::entity::{self as order, Column};
 use crate::db::Db;
 use kxed::plugins::livecell::fly::seaorm::account::tables::{membership, user};
 use kxed::plugins::livecell::fly::seaorm::{ColumnRule, DataScope, SeaOrmStore, StoreError};
-use kxed::plugins::livecell::fly::ResourceError;
+use kxed::plugins::livecell::fly::{ResourceError, ResourceErrorKind};
 use kxed::plugins::livecell::{FlyAccounts, Viewer};
 use kxed::plugins::seaorm::sea_orm::sea_query::{Expr, Query};
 use kxed::plugins::seaorm::sea_orm::{
@@ -25,6 +25,7 @@ pub struct Scope {
     pub admin: bool,
 }
 
+#[derive(Debug)]
 pub struct Draft {
     pub reference: String,
     pub title: String,
@@ -54,7 +55,11 @@ pub async fn scope(
 async fn required(accounts: &FlyAccounts, viewer: &Viewer) -> Result<Scope, ResourceError> {
     scope(accounts, viewer)
         .await?
-        .ok_or_else(|| ResourceError::denied("Select a tenant you belong to"))
+        .ok_or_else(super::tenant_required)
+}
+
+fn conflict(key: &'static str) -> ResourceError {
+    super::failure(ResourceErrorKind::Conflict, key)
 }
 
 /// 本人创建的行，或本租户 admin 可写的行；admin 身份在写语句执行时重新判定。
@@ -207,7 +212,7 @@ impl Store {
             {
                 Ok(row.id)
             }
-            Some(_) => Err(ResourceError::conflict("Order reference is already used")),
+            Some(_) => Err(conflict("order-reference-taken")),
             None => {
                 let cause = ErrorCause::of(&error);
                 kxed::tracing::warn!(
@@ -215,9 +220,7 @@ impl Store {
                     code = cause.code.as_deref(),
                     "order reference conflicted but no row matched"
                 );
-                Err(ResourceError::conflict(
-                    "Order reference changed concurrently; retry",
-                ))
+                Err(conflict("order-reference-changed"))
             }
         }
     }

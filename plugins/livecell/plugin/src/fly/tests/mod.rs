@@ -8,6 +8,7 @@ mod database_lifecycle;
 mod failures;
 mod flows;
 mod guards;
+mod i18n;
 mod lifecycle;
 #[cfg(feature = "fly-seaorm")]
 mod member_commands;

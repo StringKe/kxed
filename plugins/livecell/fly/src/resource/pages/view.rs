@@ -25,6 +25,7 @@ pub struct ViewPage<R: ResourceContract> {
     page: ResourcePage,
     edit_label: Text,
     auto_heading: bool,
+    default_title: bool,
     editable: bool,
     deletable: bool,
     access: ResourceAccess,
@@ -50,6 +51,7 @@ impl<R: ResourceContract> ViewPage<R> {
             page: ResourcePage::new(heading.clone()).title(heading),
             edit_label: Text::msg("fly-edit"),
             auto_heading: true,
+            default_title: true,
             editable: true,
             deletable: false,
             access: ResourceAccess::none(),
@@ -62,6 +64,7 @@ impl<R: ResourceContract> ViewPage<R> {
     pub fn page(mut self, page: ResourcePage) -> Self {
         self.page = page;
         self.auto_heading = false;
+        self.default_title = false;
         self
     }
 
@@ -143,7 +146,7 @@ impl<R: ResourceContract> ViewPage<R> {
                 let deleted = i18n::text(
                     &self.locale,
                     "fly-deleted",
-                    &[("resource", R::label().into())],
+                    &[("resource", R::localized_label(&self.locale).into())],
                 );
                 ctx.notify("success", deleted);
                 ctx.navigate(self.routes.index());
@@ -162,7 +165,7 @@ impl<R: ResourceContract> ViewPage<R> {
                 let heading = i18n::text(
                     &self.locale,
                     "fly-view-heading",
-                    &[("resource", R::label().into())],
+                    &[("resource", R::localized_label(&self.locale).into())],
                 );
                 page = page.heading(heading);
             }
@@ -184,7 +187,7 @@ impl<R: ResourceContract> ViewPage<R> {
             );
         }
         if self.deletable && self.access.allows(ResourceOperation::Delete) {
-            header.delete = Some(header_delete(R::label()));
+            header.delete = Some(header_delete(R::localized_label(&self.locale)));
         }
         self.actions.page(page, Some(&id.to_string()), header)
     }
@@ -209,6 +212,13 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
         self.location = super::location(ctx);
         self.locale = ctx.locale().clone();
         self.actions.localize(&self.locale);
+        if self.default_title {
+            let label = R::localized_label(&self.locale);
+            self.page = self.page.clone().title(label.clone());
+            if self.auto_heading {
+                self.page = self.page.clone().heading(label);
+            }
+        }
         let loaded = match raw.and_then(|raw| raw.parse::<R::Id>().ok()) {
             Some(id) => self.load(ctx.viewer(), id).await,
             None => Err(super::missing_id(&self.locale)),
@@ -290,7 +300,7 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
     fn render(&self, ctx: RenderCtx<'_>) -> Html {
         let body = match &self.error {
             Some(error) => {
-                let back = back_link(R::plural_label(), self.routes.index());
+                let back = back_link(R::localized_plural_label(&self.locale), self.routes.index());
                 ctx.render(failure_view(error, Some(back), self.location.clone()))
             }
             None => ctx.render(R::infolist(&self.record)),

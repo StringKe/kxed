@@ -1,4 +1,5 @@
 use super::source::LoginSource;
+use super::words::Words;
 use super::{forms, pages, protected, session, Failure};
 use crate::fly::FlyAccounts;
 use axum::{
@@ -79,6 +80,7 @@ async fn discard_pending(session: &Session) -> Result<Pending, Failure> {
 pub(super) async fn login(
     State(accounts): State<Arc<FlyAccounts>>,
     LoginSource(source): LoginSource,
+    words: Words,
     session: Session,
     PostedForm(fields): PostedForm,
 ) -> Result<Response, Failure> {
@@ -104,6 +106,7 @@ pub(super) async fn login(
         Err(Failure(error)) => {
             return pages::login_response(
                 &accounts,
+                &words,
                 &session,
                 fields.username.as_deref().unwrap_or(""),
                 remember,
@@ -143,6 +146,7 @@ pub(super) async fn login(
 
 pub(super) async fn challenge(
     State(accounts): State<Arc<FlyAccounts>>,
+    words: Words,
     session: Session,
     PostedForm(fields): PostedForm,
 ) -> Result<Response, Failure> {
@@ -165,7 +169,14 @@ pub(super) async fn challenge(
             Ok(principal) if principal.subject == challenge.subject => principal,
             Ok(_) => return Err(Failure(AccountError::Denied)),
             Err(feedback) => {
-                return pages::challenge_response(&accounts, &session, false, Some(feedback)).await
+                return pages::challenge_response(
+                    &accounts,
+                    &words,
+                    &session,
+                    false,
+                    Some(feedback),
+                )
+                .await
             }
         }
     };
@@ -187,7 +198,11 @@ pub(super) async fn challenge(
             return Err(failure);
         }
         // 通用恢复入口会经账户页绕回登录并新建挑战，已保留的通过结果就用不上了。
-        return Ok(failure.page(Some((accounts.path("challenge"), "Continue signing in"))));
+        let recovery = (
+            accounts.path("challenge"),
+            "fly-account-continue-signing-in",
+        );
+        return Ok(failure.page(&words, Some(recovery)));
     }
     Ok(redirect(&accounts.home(None)))
 }

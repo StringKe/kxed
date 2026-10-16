@@ -62,7 +62,7 @@ fn item_count_bounds_are_also_judged_on_the_server() {
             .validate(ctx)
             .join("|")
     });
-    assert_eq!(short, "The members field must have at least 2 items.");
+    assert_eq!(short, "The members field must have at least 2 items");
 
     let long = with_state(
         json!({"members": [{"id": "1"}, {"id": "2"}]}),
@@ -74,7 +74,7 @@ fn item_count_bounds_are_also_judged_on_the_server() {
                 .join("|")
         },
     );
-    assert_eq!(long, "The members field must not have more than 1 items.");
+    assert_eq!(long, "The members field must not have more than 1 items");
 }
 
 /// 复制按钮只带条目身份：副本由服务端在应用时按身份取条目，按钮上没有渲染时的条目值。

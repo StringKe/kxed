@@ -87,6 +87,33 @@ async fn resource_pages_render_built_in_texts_in_the_negotiated_locale() {
     assert!(html.contains(">Cancel<"), "{html}");
 }
 
+/// 资源名按 page locale 取 `localized_*_label`：导航、页头、新建按钮与新建页标题都跟着换，路由仍用 `plural_label`。
+#[tokio::test]
+async fn resource_labels_follow_the_negotiated_locale() {
+    let (runtime, viewer) = localized_notes();
+    let list = runtime
+        .mount_localized("/admin/notes", None, viewer.clone(), None, zh())
+        .await
+        .unwrap();
+    let html = list.html.__rendered();
+    assert!(html.contains(">便签<"), "{html}");
+    assert!(html.contains("新建便签"), "{html}");
+    assert!(!html.contains(">Notes<"), "{html}");
+    let create = runtime
+        .mount_localized("/admin/notes/create", None, viewer.clone(), None, zh())
+        .await
+        .unwrap();
+    assert_eq!(create.chrome.title.as_deref(), Some("新建便签"));
+
+    let english = runtime
+        .mount_localized("/admin/notes", None, viewer, None, Locale::en())
+        .await
+        .unwrap();
+    let html = english.html.__rendered();
+    assert!(html.contains(">Notes<"), "{html}");
+    assert!(html.contains("New Note"), "{html}");
+}
+
 #[tokio::test]
 async fn validation_errors_follow_the_locale_negotiated_at_mount() {
     let (runtime, viewer) = localized_notes();

@@ -115,7 +115,7 @@ mod database {
         assert_eq!(error.kind(), ResourceErrorKind::Conflict);
         assert_eq!(
             error.message(),
-            "The save conflicted with another change. Try again."
+            "The save conflicted with another change; reload, make your changes again and save"
         );
     }
 

@@ -30,7 +30,7 @@ impl<R: ResourceContract> EditPage<R> {
                 let saved = i18n::text(
                     &self.locale,
                     "fly-saved",
-                    &[("resource", R::label().into())],
+                    &[("resource", R::localized_label(&self.locale).into())],
                 );
                 ctx.notify("success", saved);
             }
@@ -53,7 +53,7 @@ impl<R: ResourceContract> EditPage<R> {
                 let deleted = i18n::text(
                     &self.locale,
                     "fly-deleted",
-                    &[("resource", R::label().into())],
+                    &[("resource", R::localized_label(&self.locale).into())],
                 );
                 ctx.notify("success", deleted);
                 ctx.navigate(self.routes.index());

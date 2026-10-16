@@ -162,7 +162,7 @@ fn submissions_are_normalized_to_the_formatted_value_by_default() {
 #[test]
 fn the_server_rejects_values_that_do_not_match_the_mask() {
     let field = MaskInput::make("phone", PHONE).label("Phone");
-    let message = vec!["The Phone field does not match the format (999) 999-9999.".to_string()];
+    let message = vec!["The Phone field does not match the format (999) 999-9999".to_string()];
     for invalid in ["555123", "(555) 123-456a", "555-123-4567", "   "] {
         assert_eq!(
             errors(&field, json!({"phone": invalid})),
@@ -180,7 +180,7 @@ fn the_server_rejects_values_that_do_not_match_the_mask() {
     assert!(errors(&field, json!({"phone": ""})).is_empty());
     assert_eq!(
         errors(&field.required(), json!({"phone": ""})),
-        vec!["The Phone field is required.".to_string()]
+        vec!["The Phone field is required".to_string()]
     );
 
     let invalid = render_with(

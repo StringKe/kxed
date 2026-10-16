@@ -1,4 +1,5 @@
 use super::forms::FieldIssue;
+use super::words::Words;
 use super::{authenticated, forms, protected, status, Failure};
 use crate::fly::FlyAccounts;
 use axum::{
@@ -7,7 +8,7 @@ use axum::{
 };
 use kxed_livecell::{
     elements::{HtmlA, HtmlP, ToHtml},
-    Html as Content,
+    Html as Content, MessageArg,
 };
 use kxed_livecell_fly::account::{AccountError, AccountForm, AccountInput, AccountPage};
 use kxed_plugin_session::Session;
@@ -15,6 +16,7 @@ use std::sync::Arc;
 
 pub(super) async fn login(
     State(accounts): State<Arc<FlyAccounts>>,
+    words: Words,
     session: Session,
 ) -> Result<Response, Failure> {
     if let Some(viewer) = accounts.current(&session).await? {
@@ -22,37 +24,52 @@ pub(super) async fn login(
             Redirect::to(&accounts.home(viewer.tenant())).into_response(),
         ));
     }
-    login_response(&accounts, &session, "", false, None).await
+    login_response(&accounts, &words, &session, "", false, None).await
 }
 
 pub(super) async fn login_response(
     accounts: &FlyAccounts,
+    words: &Words,
     session: &Session,
     username: &str,
     remember: bool,
     error: Option<AccountError>,
 ) -> Result<Response, Failure> {
-    let page = status::page("Sign in", error).form(
-        AccountForm::new(accounts.path("login"), "Sign in")
+    let t = |key: &str| words.t(key);
+    let page = status::page(words, "fly-account-sign-in", error).form(
+        AccountForm::new(accounts.path("login"), t("fly-account-sign-in"))
             .primary()
-            .input(AccountInput::text("username", "Username", username).autocomplete("username"))
-            .input(AccountInput::password("password", "Password", false))
-            .input(AccountInput::checkbox("remember", "Remember me", remember)),
+            .input(
+                AccountInput::text("username", t("fly-account-username"), username)
+                    .autocomplete("username"),
+            )
+            .input(AccountInput::password(
+                "password",
+                t("fly-account-password"),
+                false,
+            ))
+            .input(AccountInput::checkbox(
+                "remember",
+                t("fly-account-remember"),
+                remember,
+            )),
     );
     response(page, session, error).await
 }
 
 pub(super) async fn challenge(
     State(accounts): State<Arc<FlyAccounts>>,
+    words: Words,
     session: Session,
 ) -> Result<Response, Failure> {
     let verified = super::actions::pending_verified(&accounts, &session).await?;
-    challenge_response(&accounts, &session, verified, None).await
+    challenge_response(&accounts, &words, &session, verified, None).await
 }
 
 /// 代码已通过的挑战只差写入登录记录：不再要求输入代码，提交即重试。
 pub(super) async fn challenge_response(
     accounts: &FlyAccounts,
+    words: &Words,
     session: &Session,
     verified: bool,
     feedback: Option<Feedback>,
@@ -62,20 +79,25 @@ pub(super) async fn challenge_response(
         Some(Feedback::Field(issue)) => (None, Some(issue)),
         None => (None, None),
     };
+    let t = |key: &str| words.t(key);
     let form = if verified {
-        AccountForm::new(accounts.path("challenge"), "Continue signing in").primary()
+        AccountForm::new(
+            accounts.path("challenge"),
+            t("fly-account-continue-signing-in"),
+        )
+        .primary()
     } else {
-        let input = AccountInput::text("code", "Authentication or recovery code", "")
+        let input = AccountInput::text("code", t("fly-account-code-or-recovery"), "")
             .autocomplete("one-time-code");
         let input = match issue {
-            Some(issue) => input.error(issue.message),
+            Some(issue) => input.error(t(issue.message)),
             None => input,
         };
-        AccountForm::new(accounts.path("challenge"), "Verify")
+        AccountForm::new(accounts.path("challenge"), t("fly-account-verify"))
             .primary()
             .input(input)
     };
-    let page = status::page("Verify your identity", error).form(form);
+    let page = status::page(words, "fly-account-verify-title", error).form(form);
     let mut reply = response(page, session, error).await?;
     if issue.is_some() {
         *reply.status_mut() = axum::http::StatusCode::UNPROCESSABLE_ENTITY;
@@ -85,9 +107,10 @@ pub(super) async fn challenge_response(
 
 pub(super) async fn profile(
     State(accounts): State<Arc<FlyAccounts>>,
+    words: Words,
     session: Session,
 ) -> Result<Response, Failure> {
-    profile_response(&accounts, &session, None, None).await
+    profile_response(&accounts, &words, &session, None, None).await
 }
 
 /// 账户页的失败反馈：服务端结论显示在页首，输入问题显示在对应字段旁。
@@ -104,6 +127,7 @@ impl From<AccountError> for Feedback {
 
 pub(super) async fn profile_response(
     accounts: &FlyAccounts,
+    words: &Words,
     session: &Session,
     feedback: Option<Feedback>,
     display_name: Option<&str>,
@@ -113,9 +137,13 @@ pub(super) async fn profile_response(
         Some(Feedback::Field(issue)) => (None, Some(issue)),
         None => (None, None),
     };
+    let t = |key: &str| words.t(key);
     let mark = |input: AccountInput, form: &str, name: &str| match issue {
-        Some(issue) if issue.form == form && issue.field == name => input.error(issue.message),
+        Some(issue) if issue.form == form && issue.field == name => input.error(t(issue.message)),
         _ => input,
+    };
+    let password = |name: &'static str, key: &str, form: &str, new: bool| {
+        mark(AccountInput::password(name, t(key), new), form, name)
     };
     let viewer = match authenticated(accounts, session).await {
         Ok(viewer) => viewer,
@@ -130,9 +158,10 @@ pub(super) async fn profile_response(
     let tenants = accounts.service()?.tenants(&viewer).await?;
     let notice = session.remove::<String>(super::session::NOTICE_KEY).await?;
     let page = match (error, notice) {
-        (None, Some(notice)) => status::notice_page("Account", notice),
-        _ => status::page("Account", error),
+        (None, Some(notice)) => status::notice_page(words, "fly-account-title", &notice),
+        _ => status::page(words, "fly-account-title", error),
     };
+    let display_name = display_name.unwrap_or(&profile.display_name);
     let mut page = page
         .child(
             HtmlP::new()
@@ -140,88 +169,73 @@ pub(super) async fn profile_response(
                 .to_html(),
         )
         .form(
-            AccountForm::new(accounts.path("profile"), "Save profile")
-                .heading("Profile")
+            AccountForm::new(accounts.path("profile"), t("fly-account-save-profile"))
+                .heading(t("fly-account-profile"))
                 .primary()
                 .input(mark(
-                    AccountInput::text(
-                        "display_name",
-                        "Display name",
-                        display_name.unwrap_or(&profile.display_name),
-                    ),
+                    AccountInput::text("display_name", t("fly-account-display-name"), display_name),
                     "profile",
                     "display_name",
                 )),
         )
         .form(
-            AccountForm::new(accounts.path("password"), "Change password")
-                .heading("Password")
-                .input(mark(
-                    AccountInput::password("current_password", "Current password", false),
-                    "password",
+            AccountForm::new(accounts.path("password"), t("fly-account-change-password"))
+                .heading(t("fly-account-password"))
+                .input(password(
                     "current_password",
+                    "fly-account-current-password",
+                    "password",
+                    false,
                 ))
-                .input(mark(
-                    AccountInput::password("password", "New password", true),
+                .input(password(
                     "password",
+                    "fly-account-new-password",
                     "password",
+                    true,
                 ))
-                .input(mark(
-                    AccountInput::password("password_confirmation", "Confirm new password", true),
-                    "password",
+                .input(password(
                     "password_confirmation",
+                    "fly-account-confirm-password",
+                    "password",
+                    true,
                 )),
         );
-    if profile.totp_enabled {
-        page = page.form(
-            AccountForm::new(accounts.path("totp-disable"), "Disable authenticator")
-                .heading("Two-factor authentication")
-                .input(mark(
-                    AccountInput::password("current_password", "Current password", false),
-                    "totp-disable",
-                    "current_password",
-                ))
-                .input(mark(
-                    AccountInput::text("code", "Authentication code", "")
-                        .autocomplete("one-time-code"),
-                    "totp-disable",
-                    "code",
-                )),
-        );
+    let current = "fly-account-current-password";
+    page = page.form(if profile.totp_enabled {
+        AccountForm::new(accounts.path("totp-disable"), t("fly-account-totp-disable"))
+            .heading(t("fly-account-two-factor"))
+            .input(password("current_password", current, "totp-disable", false))
+            .input(mark(
+                AccountInput::text("code", t("fly-account-code"), "").autocomplete("one-time-code"),
+                "totp-disable",
+                "code",
+            ))
     } else {
-        page = page.form(
-            AccountForm::new(accounts.path("totp-start"), "Set up authenticator")
-                .heading("Two-factor authentication")
-                .input(mark(
-                    AccountInput::password("current_password", "Current password", false),
-                    "totp-start",
-                    "current_password",
-                )),
-        );
-    }
+        AccountForm::new(accounts.path("totp-start"), t("fly-account-totp-start"))
+            .heading(t("fly-account-two-factor"))
+            .input(password("current_password", current, "totp-start", false))
+    });
     for tenant in tenants {
+        let name = [("tenant", MessageArg::from(tenant.name.clone()))];
         if viewer.tenant() == Some(tenant.id.as_str()) {
-            page = page.child(
-                HtmlP::new()
-                    .child(Content::text(&format!("Current tenant: {}", tenant.name)))
-                    .to_html(),
-            );
+            let current = words.t_with("fly-account-current-tenant", &name);
+            page = page.child(HtmlP::new().child(Content::text(&current)).to_html());
         } else {
+            let switch = words.t_with("fly-account-switch-tenant", &name);
             page = page.form(
-                AccountForm::new(
-                    accounts.path("tenant"),
-                    format!("Switch to {}", tenant.name),
-                )
-                .hidden("tenant", tenant.id),
+                AccountForm::new(accounts.path("tenant"), switch).hidden("tenant", tenant.id),
             );
         }
     }
-    page = page.form(AccountForm::new(accounts.path("logout"), "Sign out"));
+    page = page.form(AccountForm::new(
+        accounts.path("logout"),
+        t("fly-account-sign-out"),
+    ));
     if viewer.tenant().is_some() || !accounts.home(None).ends_with("/profile") {
         page = page.child(
             HtmlA::new()
                 .href(accounts.home(viewer.tenant()))
-                .child(Content::text("Back to panel"))
+                .child(Content::text(&t("fly-account-back-to-panel")))
                 .to_html(),
         );
     }

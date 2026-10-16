@@ -25,13 +25,13 @@ pub enum ResourceErrorKind {
 }
 
 /// 一次 Resource 操作的失败。`field` 指向出错的表单字段，页面把文案落到该字段下方。
-/// Fly 内置失败带目录 key，页面按 page locale 解析；应用传入的文案原样显示。
+/// 带目录文案的失败（Fly 内置或 [`Self::translated`]）按 page locale 解析；应用传入的纯文本原样显示。
 #[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ResourceError {
     kind: ResourceErrorKind,
     message: String,
-    key: Option<&'static str>,
+    key: Option<BuiltinMessage>,
     field: Option<String>,
 }
 
@@ -45,14 +45,19 @@ impl ResourceError {
         }
     }
 
-    /// Fly 内置文案：`message` 取英文目录，供日志与 Display 使用。
-    pub(crate) fn builtin(kind: ResourceErrorKind, key: &'static str) -> Self {
+    /// 文案来自一份 `Builtin` 目录：页面按 page locale 显示，`message` 取英文，供日志与 Display 使用。
+    /// service 里拿不到页面语言，应用的失败文案要翻译时用它。
+    pub fn translated(kind: ResourceErrorKind, message: BuiltinMessage) -> Self {
         Self {
             kind,
-            message: crate::i18n::text(&Locale::en(), key, &[]),
-            key: Some(key),
+            message: message.text(&Locale::en()),
+            key: Some(message),
             field: None,
         }
+    }
+
+    pub(crate) fn builtin(kind: ResourceErrorKind, key: &'static str) -> Self {
+        Self::translated(kind, BuiltinMessage::new(crate::i18n::builtin(), key))
     }
 
     /// 按种类取 Fly 内置的通用文案，页面按 page locale 显示。调用 kxed 能力失败时由
@@ -107,15 +112,19 @@ impl ResourceError {
         &self.message
     }
 
-    /// Fly 内置失败的目录 key；应用自己构造的失败为 None。
-    pub const fn message_key(&self) -> Option<&'static str> {
+    /// 目录文案的 key；纯文本失败为 None。
+    pub fn message_key(&self) -> Option<&'static str> {
+        self.key.map(|message| message.key())
+    }
+
+    pub const fn builtin_message(&self) -> Option<BuiltinMessage> {
         self.key
     }
 
-    /// 页面实际显示的文案：内置失败按 `locale` 取 Fly 目录，其余原样返回 `message`。
+    /// 页面实际显示的文案：目录文案按 `locale` 取，纯文本原样返回 `message`。
     pub fn localized_message(&self, locale: &Locale) -> String {
         match self.key {
-            Some(key) => crate::i18n::text(locale, key, &[]),
+            Some(message) => message.text(locale),
             None => self.message.clone(),
         }
     }
@@ -217,9 +226,7 @@ impl From<ResourceError> for RecordError {
             _ => Self::permanent(error.message),
         };
         match error.key {
-            Some(key) => {
-                record.with_builtin_message(BuiltinMessage::new(crate::i18n::builtin(), key))
-            }
+            Some(message) => record.with_builtin_message(message),
             None => record,
         }
     }
@@ -236,12 +243,8 @@ impl From<RecordError> for ResourceError {
         } else {
             ResourceErrorKind::Invalid
         };
-        let key = error
-            .builtin_message()
-            .filter(|message| message.defined_by(crate::i18n::builtin()))
-            .map(|message| message.key());
         Self {
-            key,
+            key: error.builtin_message(),
             ..Self::new(kind, error.message())
         }
     }

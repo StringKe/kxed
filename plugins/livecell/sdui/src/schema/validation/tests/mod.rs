@@ -34,7 +34,7 @@ fn rules_report_english_messages_named_after_the_label() {
     email.rules.push(Rule::email());
     assert_eq!(
         email.validate(&ctx),
-        vec!["The Work email field must be a valid email address."]
+        vec!["The Work email field must be a valid email address"]
     );
 
     let mut age = text_field("age");
@@ -42,7 +42,7 @@ fn rules_report_english_messages_named_after_the_label() {
     age.rules.push(Rule::min_value(18.0));
     assert_eq!(
         age.validate(&ctx),
-        vec!["The age in years field must be at least 18."]
+        vec!["The age in years field must be at least 18"]
     );
 }
 
@@ -63,7 +63,7 @@ fn empty_values_only_trip_the_implicit_rules() {
     mandatory.rules.push(Rule::min_length(3));
     assert_eq!(
         mandatory.validate(&ctx),
-        vec!["The nickname field is required."]
+        vec!["The nickname field is required"]
     );
 }
 
@@ -79,7 +79,7 @@ fn cross_field_rules_read_the_whole_state() {
     province.rules.push(Rule::required_if("country", "CN"));
     assert_eq!(
         province.validate(&ctx),
-        vec!["The province field is required when country is CN."]
+        vec!["The province field is required when country is CN"]
     );
     assert!(province.is_required(&ctx));
 
@@ -87,7 +87,7 @@ fn cross_field_rules_read_the_whole_state() {
     password.rules.push(Rule::confirmed());
     assert_eq!(
         password.validate(&ctx),
-        vec!["The password field confirmation does not match."]
+        vec!["The password field confirmation does not match"]
     );
 }
 
@@ -145,7 +145,7 @@ fn regex_rule_matches_the_html_pattern_semantics() {
     ));
     assert_eq!(
         loose.validate(&ctx),
-        vec!["The loose field format is invalid; expected two letters and four digits."]
+        vec!["The loose field format is invalid; expected two letters and four digits"]
     );
 }
 
@@ -294,7 +294,7 @@ fn the_batch_validator_keys_errors_by_qualified_field_name() {
     assert_eq!(
         errors.get("email"),
         Some(&vec![
-            "The email field must be a valid email address.".to_string()
+            "The email field must be a valid email address".to_string()
         ])
     );
     assert!(!Validator::new().field(&email).is_valid(&state));

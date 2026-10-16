@@ -62,7 +62,7 @@ fn max_tags_guards_the_browser_and_fails_on_the_server() {
         .validate(&ctx);
     assert_eq!(
         messages,
-        vec!["The tags field must not have more than 2 tags.".to_string()]
+        vec!["The tags field must not have more than 2 tags".to_string()]
     );
 }
 
@@ -98,7 +98,7 @@ fn unique_tags_dedupe_in_the_browser_and_fail_on_the_server() {
     assert!(validate(&input, json!({"tags": ["a", "b"]})).is_empty());
     assert_eq!(
         validate(&input, json!({"tags": ["a", "b", " a"]})),
-        vec!["The tags field must not contain duplicate tags.".to_string()]
+        vec!["The tags field must not contain duplicate tags".to_string()]
     );
     assert!(validate(&TagsInput::make("tags"), json!({"tags": ["a", "a"]})).is_empty());
 }

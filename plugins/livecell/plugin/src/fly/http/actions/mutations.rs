@@ -1,6 +1,6 @@
 use super::forms::FieldIssue;
 use super::pages::Feedback;
-use super::{forms, pages, redirect, session, Failure, FlyAccounts};
+use super::{forms, pages, redirect, session, Failure, FlyAccounts, Words};
 use axum::response::Response;
 use kxed_livecell_fly::account::AccountError;
 use kxed_plugin_session::Session;
@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 pub(in crate::fly::http) async fn account_action(
     accounts: Arc<FlyAccounts>,
+    words: Words,
     session: Session,
     fields: forms::Fields,
     action: &'static str,
@@ -55,13 +56,17 @@ pub(in crate::fly::http) async fn account_action(
             Err(Failure(error)) => Err(Feedback::Account(error)),
         },
         "totp-start" | "totp-confirm" | "totp-disable" => {
-            return super::totp::action(&accounts, &session, &viewer, &fields, action, limit).await;
+            return super::totp::action(
+                &accounts, &words, &session, &viewer, &fields, action, limit,
+            )
+            .await;
         }
         _ => Err(Feedback::Account(AccountError::Denied)),
     };
     if let Err(feedback) = result {
         return pages::profile_response(
             &accounts,
+            &words,
             &session,
             Some(feedback),
             fields.display_name.as_deref(),
@@ -72,7 +77,10 @@ pub(in crate::fly::http) async fn account_action(
         super::totp::revoke(&accounts, &session, &viewer).await?;
         return Ok(redirect(&accounts.path("login")));
     }
-    session.insert(session::NOTICE_KEY, "Profile saved").await?;
+    // 存文案 key：下一次打开账户页时才按那次请求的语言解析。
+    session
+        .insert(session::NOTICE_KEY, "fly-account-profile-saved")
+        .await?;
     Ok(redirect(&accounts.path("profile")))
 }
 
@@ -88,7 +96,7 @@ fn password_fields(fields: &forms::Fields, limit: usize) -> Result<(&str, &str),
         return Err(FieldIssue::new(
             "password",
             "password_confirmation",
-            "The passwords do not match",
+            "fly-account-password-mismatch",
         ));
     }
     Ok((current, password))

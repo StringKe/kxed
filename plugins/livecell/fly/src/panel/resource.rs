@@ -2,7 +2,7 @@ use super::{routes, Entry, Panel, Visibility};
 use crate::{
     CreatePage, EditPage, ListPage, ResourceContract, ResourceOperation, ResourceRoutes, ViewPage,
 };
-use kxed_livecell_sdui::{ComponentBox, LiveError};
+use kxed_livecell_sdui::{ComponentBox, LiveError, Locale};
 use std::sync::Arc;
 
 #[derive(Clone, Copy)]
@@ -35,6 +35,7 @@ impl Panel {
                 }
             })
         });
+        let label: super::Label = Arc::new(|locale: &Locale| R::localized_plural_label(locale));
         for (kind, path) in [
             (PageKind::List, routes.index_pattern()),
             (PageKind::Create, routes.create_pattern()),
@@ -45,7 +46,7 @@ impl Panel {
             let factory = factory.clone();
             self.shared.entries.push(Entry {
                 path,
-                label: matches!(kind, PageKind::List).then(R::plural_label),
+                label: matches!(kind, PageKind::List).then(|| label.clone()),
                 visible: matches!(kind, PageKind::List).then(|| visibility.clone()),
                 factory: Arc::new(move |context| {
                     let bound = routes.bind(context).ok_or_else(|| {

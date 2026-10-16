@@ -46,7 +46,7 @@ impl<R: ResourceContract> EditPage<R> {
     /// 关联页面的记录参数与返回地址取自绑定后的路由。
     pub fn with_routes(resource: R, routes: ResourceRoutes) -> Self {
         let locale = Locale::en();
-        let heading = Self::edit_heading(&locale, R::label());
+        let heading = Self::default_heading(&locale);
         Self {
             location: routes.index(),
             resource,
@@ -69,6 +69,12 @@ impl<R: ResourceContract> EditPage<R> {
 
     fn edit_heading(locale: &Locale, record: impl Into<MessageArg>) -> String {
         i18n::text(locale, "fly-edit-heading", &[("record", record.into())])
+    }
+
+    /// 记录取回前的标题拼资源名，取回后拼记录名：两者在中文里的空格规则不同，各用一条文案。
+    fn default_heading(locale: &Locale) -> String {
+        let resource = R::localized_label(locale).into();
+        i18n::text(locale, "fly-edit-title", &[("resource", resource)])
     }
 
     pub fn page(mut self, page: ResourcePage) -> Self {
@@ -185,7 +191,7 @@ impl<R: ResourceContract> EditPage<R> {
         }
         let mut header = PageHeader::default();
         if self.deletable && self.id.is_some() && self.access.allows(ResourceOperation::Delete) {
-            header.delete = Some(header_delete(R::label()));
+            header.delete = Some(header_delete(R::localized_label(&self.locale)));
         }
         self.actions.page(
             page,
@@ -217,7 +223,7 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
         self.locale = ctx.locale().clone();
         self.actions.localize(&self.locale);
         if self.auto_heading {
-            let heading = Self::edit_heading(&self.locale, R::label());
+            let heading = Self::default_heading(&self.locale);
             self.page = self.page.clone().heading(heading.clone()).title(heading);
         }
         match raw.and_then(|raw| raw.parse::<R::Id>().ok()) {
@@ -299,7 +305,7 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
     fn render(&self, ctx: RenderCtx<'_>) -> Html {
         let body = match &self.error {
             Some(error) => {
-                let back = back_link(R::plural_label(), self.routes.index());
+                let back = back_link(R::localized_plural_label(&self.locale), self.routes.index());
                 ctx.render(failure_view(error, Some(back), self.location.clone()))
             }
             None => form::render(

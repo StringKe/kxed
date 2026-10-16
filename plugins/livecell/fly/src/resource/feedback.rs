@@ -11,8 +11,8 @@ use kxed_livecell_sdui::{
 /// 终局失败的页面主体。`back` 回到允许访问的上一级，`retry` 重新进入当前地址。
 pub(crate) fn failure_view(error: &ResourceError, back: Option<Link>, retry: String) -> StatusView {
     let message = error.message().to_string();
-    let subtitle = match error.message_key() {
-        Some(key) => msg(key),
+    let subtitle = match error.builtin_message() {
+        Some(text) => Closure::new(move |ctx| text.resolve(ctx)),
         None => Closure::value(message.clone()),
     };
     let title = msg(error.status_heading());

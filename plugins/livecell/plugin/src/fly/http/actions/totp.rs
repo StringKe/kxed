@@ -1,6 +1,6 @@
 use super::forms::FieldIssue;
 use super::pages::Feedback;
-use super::{forms, pages, redirect, Failure, FlyAccounts};
+use super::{forms, pages, redirect, Failure, FlyAccounts, Words};
 use crate::fly::http::status;
 use axum::http::StatusCode;
 use axum::response::Response;
@@ -15,6 +15,7 @@ use kxed_plugin_session::Session;
 
 pub(super) async fn action(
     accounts: &FlyAccounts,
+    words: &Words,
     session: &Session,
     viewer: &Viewer,
     fields: &forms::Fields,
@@ -39,16 +40,26 @@ pub(super) async fn action(
             let enrollment = match result {
                 Ok(enrollment) => enrollment,
                 Err(feedback) => {
-                    return pages::profile_response(accounts, session, Some(feedback), None).await
+                    return pages::profile_response(accounts, words, session, Some(feedback), None)
+                        .await
                 }
             };
-            let page = AccountPage::new("Enable authenticator")
-                .child(HtmlP::new().child(Html::text("Add this secret to your authenticator, then save the recovery codes before enabling it.")).to_html())
-                .child(HtmlPre::new().child(Html::text(&enrollment.secret)).to_html())
+            let text = |key: &str| HtmlP::new().child(Html::text(&words.t(key))).to_html();
+            let page = status::page(words, "fly-account-totp-enable", None)
+                .child(text("fly-account-totp-instructions"))
+                .child(
+                    HtmlPre::new()
+                        .child(Html::text(&enrollment.secret))
+                        .to_html(),
+                )
                 .child(HtmlPre::new().child(Html::text(&enrollment.uri)).to_html())
-                .child(HtmlP::new().child(Html::text("Recovery codes")).to_html())
-                .child(HtmlPre::new().child(Html::text(&enrollment.recovery_codes.join("\n"))).to_html())
-                .form(confirmation_form(accounts, None));
+                .child(text("fly-account-recovery-codes"))
+                .child(
+                    HtmlPre::new()
+                        .child(Html::text(&enrollment.recovery_codes.join("\n")))
+                        .to_html(),
+                )
+                .form(confirmation_form(accounts, words, None));
             pages::render(page, session).await
         }
         "totp-confirm" => {
@@ -63,12 +74,12 @@ pub(super) async fn action(
             match result {
                 Ok(()) => {}
                 Err(Feedback::Account(error)) => {
-                    let page = confirmation(accounts, None, Some(error));
+                    let page = confirmation(accounts, words, None, Some(error));
                     return pages::render_error(page, session, error).await;
                 }
                 Err(Feedback::Field(issue)) => {
-                    let mut response =
-                        pages::render(confirmation(accounts, Some(issue), None), session).await?;
+                    let page = confirmation(accounts, words, Some(issue), None);
+                    let mut response = pages::render(page, session).await?;
                     *response.status_mut() = StatusCode::UNPROCESSABLE_ENTITY;
                     return Ok(response);
                 }
@@ -86,7 +97,8 @@ pub(super) async fn action(
                 Err(issue) => Err(Feedback::Field(issue)),
             };
             if let Err(feedback) = result {
-                return pages::profile_response(accounts, session, Some(feedback), None).await;
+                return pages::profile_response(accounts, words, session, Some(feedback), None)
+                    .await;
             }
             revoke(accounts, session, viewer).await?;
             Ok(redirect(&accounts.path("login")))
@@ -126,21 +138,28 @@ fn disable_fields(fields: &forms::Fields, limit: usize) -> Result<(&str, &str), 
 
 fn confirmation(
     accounts: &FlyAccounts,
+    words: &Words,
     issue: Option<FieldIssue>,
     error: Option<AccountError>,
 ) -> AccountPage {
-    status::page("Enable authenticator", error).form(confirmation_form(accounts, issue))
+    status::page(words, "fly-account-totp-enable", error)
+        .form(confirmation_form(accounts, words, issue))
 }
 
-fn confirmation_form(accounts: &FlyAccounts, issue: Option<FieldIssue>) -> AccountForm {
-    let input = AccountInput::text("code", "Authentication code", "").autocomplete("one-time-code");
+fn confirmation_form(
+    accounts: &FlyAccounts,
+    words: &Words,
+    issue: Option<FieldIssue>,
+) -> AccountForm {
+    let input =
+        AccountInput::text("code", words.t("fly-account-code"), "").autocomplete("one-time-code");
     let input = match issue {
-        Some(issue) => input.error(issue.message),
+        Some(issue) => input.error(words.t(issue.message)),
         None => input,
     };
     AccountForm::new(
         accounts.path("totp-confirm"),
-        "I saved my recovery codes; enable authenticator",
+        words.t("fly-account-totp-confirm"),
     )
     .primary()
     .input(input)

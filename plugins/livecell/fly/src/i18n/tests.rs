@@ -1,5 +1,5 @@
 use super::*;
-use kxed_livecell_sdui::i18n::message_keys;
+use kxed_livecell_sdui::i18n::{message_keys, Builtin};
 use kxed_livecell_sdui::Catalog;
 
 /// 只装一种语言的目录：查不到的 key 没有英文可回退，必然计入 `missing_total`。
@@ -85,6 +85,32 @@ fn built_in_resource_errors_keep_english_text_and_resolve_per_locale() {
     assert_eq!(RecordError::from(custom).builtin_message(), None);
 }
 
+/// 应用目录里的失败文案：service 不知道页面语言，错误带着目录条目到页面再按 locale 解析，经表格错误往返也不丢。
+#[test]
+fn application_errors_with_a_catalog_message_resolve_per_locale() {
+    use crate::{ResourceError, ResourceErrorKind};
+    use kxed_livecell_sdui::i18n::BuiltinMessage;
+    use kxed_livecell_sdui::table::RecordError;
+    static ORDERS: OnceLock<Builtin> = OnceLock::new();
+    let orders = ORDERS.get_or_init(|| {
+        Builtin::new(&[
+            ("en", "order-missing = Order not found"),
+            ("zh-CN", "order-missing = 订单不存在"),
+        ])
+        .unwrap()
+    });
+    let zh = Locale::parse("zh-CN").unwrap();
+    let missing = BuiltinMessage::new(orders, "order-missing");
+    let error = ResourceError::translated(ResourceErrorKind::NotFound, missing);
+    assert_eq!(error.message(), "Order not found");
+    assert_eq!(error.message_key(), Some("order-missing"));
+    assert_eq!(error.localized_message(&zh), "订单不存在");
+    let fr = Locale::parse("fr").unwrap();
+    assert_eq!(error.localized_message(&fr), "Order not found");
+    let back = ResourceError::from(RecordError::from(error));
+    assert_eq!(back.localized_message(&zh), "订单不存在");
+}
+
 #[test]
 fn generic_operation_errors_keep_their_kind_and_translate() {
     use crate::{ResourceError, ResourceErrorKind};
@@ -108,7 +134,7 @@ fn generic_operation_errors_keep_their_kind_and_translate() {
     let unconfirmed = ResourceError::operation(ResourceErrorKind::Unconfirmed);
     assert_eq!(
         unconfirmed.localized_message(&zh),
-        "操作可能已经生效，请先核对结果再重试。"
+        "操作可能已经生效，请先核对结果再决定是否重试"
     );
 }
 

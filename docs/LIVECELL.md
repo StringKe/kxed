@@ -272,7 +272,7 @@ QUERY、POST 和 WebSocket 共享同一个 versioned message、response decoder 
 
 文件字节不编码进 JSON 或 WebSocket frame。`FileUpload` 输出 `data-livecell-upload`，官方 `kxed:upload` extension 通过 `$kxed.request.upload` 上传原始 bytes 并提供 `upload.started/progress/completed/failed` hook；上传成功得到 `UploadedFile { token, name, content_type, size }` 后，通过现有 `$kxed.request.update` 写入字段并触发正常 validation、revision 和 morph；`append_files()` 的字段另带 `data-livecell-upload-mode="append"`，结果改经 `$field.append` 由服务端接在已有列表之后（见 7.2）。
 
-`FileUpload` 的描述符结构检查与 `image()`、`max_size`、`min_size`、`token_prefix`、`verify_token` 同时登记为字段规则（key `file_upload`），被拒描述符除了渲染成被拒说明，也让 `Validator` 报带 `:attribute` 的字段错误（例如 `The :attribute file is larger than allowed.`），handler 据此阻止它进入提交面；`size` 与 `content_type` 是客户端写回的值，真实类型与体积边界必须由 `UploadHandler` 或 `verify_token` 按实际字节判定。
+`FileUpload` 的描述符结构检查与 `image()`、`max_size`、`min_size`、`token_prefix`、`verify_token` 同时登记为字段规则（key `file_upload`），被拒描述符除了渲染成被拒说明，也让 `Validator` 报带 `:attribute` 的字段错误（例如 `The :attribute file is larger than allowed`），handler 据此阻止它进入提交面；`size` 与 `content_type` 是客户端写回的值，真实类型与体积边界必须由 `UploadHandler` 或 `verify_token` 按实际字节判定。
 
 `token` 同样由客户端写回：用户可以把任意形状合法的字符串（例如从别处看到的对象 key）写进字段值，`token_prefix` 只是形状检查。多用户或多租户应用必须让 handler 签发可验证的 token，并在字段上挂 `verify_token`：回调收到 token 与本次渲染或校验的可信 viewer，拿不到 viewer 时条目一律被拒；官方 `ObjectStoreUploads` 签发绑定租户的 MAC token，`ObjectStoreUploads::verifier()` 可直接交给 `verify_token`，见第 8 节「共享存储」。
 

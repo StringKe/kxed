@@ -8,7 +8,7 @@ use crate::{
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
-const UNKNOWN: &str = "The Region field contains an option that does not exist.";
+const UNKNOWN: &str = "The Region field contains an option that does not exist";
 
 fn state() -> TreeState {
     TreeState::new(
@@ -156,7 +156,7 @@ fn unknown_ids_are_rejected_by_the_tree_select_rule() {
     assert_eq!(unknown, [UNKNOWN]);
     assert_eq!(
         validate(json!({"region": ["cn", "jp"]}), &single),
-        ["The Region field accepts only one option."]
+        ["The Region field accepts only one option"]
     );
 
     let multiple = TreeSelect::make("region", &state().multiple()).label("Region");

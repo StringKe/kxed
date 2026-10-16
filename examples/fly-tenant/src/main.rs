@@ -1,11 +1,14 @@
 mod config;
 mod db;
+mod i18n;
 #[cfg(test)]
 mod locales;
 mod orders;
 mod seed;
+mod topbar;
 
 use kxed::plugins::livecell::fly::{self, Panel};
+use kxed::plugins::livecell::sdui::Brand;
 use kxed::plugins::livecell::{FlyAccountPlugin, LivecellPlugin};
 use kxed::plugins::seaorm::SeaOrmPlugin;
 use kxed::plugins::security::SecurityPlugin;
@@ -20,8 +23,11 @@ async fn main() -> kxed::Result<()> {
     let accounts =
         FlyAccountPlugin::seaorm("/account", "/t/{tenant}/orders")?.panels(move |ready| {
             let orders = orders::Orders::new(ready.connection(), ready.accounts())?;
+            let account = ready.accounts().path("profile");
             Panel::new("admin", "/t/{tenant}", ready.accounts())
+                .brand(Brand::make(i18n::label("order-brand")))
                 .tenant_parameter("tenant")
+                .tools(move |ctx, viewer| topbar::render(ctx, viewer, &account))
                 .resource(move || orders.clone())
                 .register(&runtime)?;
             Ok(())

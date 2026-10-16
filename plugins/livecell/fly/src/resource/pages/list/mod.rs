@@ -35,6 +35,8 @@ pub struct ListPage<R: ResourceContract> {
     routes: ResourceRoutes,
     table: TableState,
     page: ResourcePage,
+    default_title: bool,
+    default_heading: bool,
     record_target: RecordTarget,
     row_delete: bool,
     create_link: bool,
@@ -64,6 +66,8 @@ impl<R: ResourceContract> ListPage<R> {
             routes,
             table,
             page,
+            default_title: true,
+            default_heading: true,
             record_target: RecordTarget::Edit,
             row_delete: true,
             create_link: true,
@@ -90,11 +94,14 @@ impl<R: ResourceContract> ListPage<R> {
     pub fn page(mut self, page: ResourcePage) -> Self {
         self.page = page;
         self.create_link = false;
+        self.default_title = false;
+        self.default_heading = false;
         self
     }
 
     pub fn heading(mut self, heading: impl Into<String>) -> Self {
         self.page = self.page.heading(heading);
+        self.default_heading = false;
         self
     }
 
@@ -208,6 +215,13 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
         self.table.read_location(&path, query.as_deref());
         self.locale = ctx.locale().clone();
         self.actions.localize(&self.locale);
+        let plural = R::localized_plural_label(&self.locale);
+        if self.default_title {
+            self.page = self.page.clone().title(plural.clone());
+        }
+        if self.default_heading {
+            self.page = self.page.clone().heading(plural);
+        }
         match self.authorize_list(ctx.viewer()).await {
             Ok(true) => {}
             Ok(false) => return Ok(()),

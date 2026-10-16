@@ -54,12 +54,17 @@ impl<R: ResourceContract> ListPage<R> {
     }
 
     fn empty_state(&self) -> EmptyState {
-        let plural = || vec![("resource", MessageArg::from(R::plural_label()))];
+        let plural = || {
+            vec![(
+                "resource",
+                MessageArg::from(R::localized_plural_label(&self.locale)),
+            )]
+        };
         let empty = EmptyState::make()
             .title(msg_with("fly-list-empty-title", plural()))
             .description(msg_with("fly-list-empty-description", plural()));
         if self.create_link && self.access.allows(ResourceOperation::Create) {
-            return empty.actions([Link::make(create_label::<R>(), self.routes.create())]);
+            return empty.actions([Link::make(self.create_label(), self.routes.create())]);
         }
         empty
     }
@@ -92,7 +97,10 @@ impl<R: ResourceContract> ListPage<R> {
             });
         }
         if filtered(&self.table) {
-            let plural = vec![("resource", MessageArg::from(R::plural_label()))];
+            let plural = vec![(
+                "resource",
+                MessageArg::from(R::localized_plural_label(&self.locale)),
+            )];
             table = table
                 .empty_heading(msg_with("fly-list-no-match", plural))
                 .empty_description(msg("fly-list-no-match-description"))
@@ -103,7 +111,7 @@ impl<R: ResourceContract> ListPage<R> {
         }
         let delete = self.row_delete.then(|| {
             let access = self.row_access.clone();
-            RowDelete::new(R::label(), move |key: &str| {
+            RowDelete::new(R::localized_label(&self.locale), move |key: &str| {
                 access
                     .get(key)
                     .is_some_and(|access| access.allows(ResourceOperation::Delete))
@@ -120,15 +128,18 @@ impl<R: ResourceContract> ListPage<R> {
         let mut header = PageHeader::default();
         if self.create_link && self.access.allows(ResourceOperation::Create) {
             header.primary =
-                Some(Link::make(create_label::<R>(), self.routes.create()).color(Color::Primary));
+                Some(Link::make(self.create_label(), self.routes.create()).color(Color::Primary));
         }
         self.actions.page(page, None, header)
     }
-}
 
-fn create_label<R: ResourceContract>() -> Closure<String> {
-    msg_with(
-        "fly-create-heading",
-        vec![("resource", MessageArg::from(R::label()))],
-    )
+    fn create_label(&self) -> Closure<String> {
+        msg_with(
+            "fly-create-heading",
+            vec![(
+                "resource",
+                MessageArg::from(R::localized_label(&self.locale)),
+            )],
+        )
+    }
 }

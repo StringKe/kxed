@@ -69,7 +69,7 @@ impl<R: ResourceContract> CreatePage<R> {
         i18n::text(
             locale,
             "fly-create-heading",
-            &[("resource", R::label().into())],
+            &[("resource", R::localized_label(locale).into())],
         )
     }
 
@@ -138,7 +138,7 @@ impl<R: ResourceContract> CreatePage<R> {
                 let created = i18n::text(
                     &self.locale,
                     "fly-created",
-                    &[("resource", R::label().into())],
+                    &[("resource", R::localized_label(&self.locale).into())],
                 );
                 ctx.notify("success", created);
                 let url = match self.after_create {
@@ -276,7 +276,7 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
     fn render(&self, ctx: RenderCtx<'_>) -> Html {
         let body = match &self.error {
             Some(error) => {
-                let back = back_link(R::plural_label(), self.routes.index());
+                let back = back_link(R::localized_plural_label(&self.locale), self.routes.index());
                 ctx.render(failure_view(error, Some(back), self.routes.create()))
             }
             None => form::render(

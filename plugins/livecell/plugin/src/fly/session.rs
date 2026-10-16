@@ -17,6 +17,8 @@ pub(super) const NOTICE_KEY: &str = "fly.notice";
 pub(super) struct Installed {
     pub auth: Arc<AuthSessions>,
     pub config: Arc<FlyAccountConfig>,
+    /// 账户页的语言协商与文案目录；没有注册 `LivecellPlugin` 时为 None。
+    pub runtime: Option<Arc<crate::LivecellRuntime>>,
 }
 
 /// 账户句柄：账户路由的前缀与登录后的落点、所属 guard 与账户 service。克隆共享同一份状态。
@@ -98,6 +100,7 @@ impl FlyAccounts {
         &self,
         auth: Arc<AuthSessions>,
         config: Arc<FlyAccountConfig>,
+        runtime: Option<Arc<crate::LivecellRuntime>>,
     ) -> Result<(), String> {
         let mut installed = self
             .installed
@@ -106,7 +109,11 @@ impl FlyAccounts {
         if installed.is_some() {
             return Err("Fly accounts are already installed".to_string());
         }
-        *installed = Some(Arc::new(Installed { auth, config }));
+        *installed = Some(Arc::new(Installed {
+            auth,
+            config,
+            runtime,
+        }));
         Ok(())
     }
 

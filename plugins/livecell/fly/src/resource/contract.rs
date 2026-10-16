@@ -8,7 +8,7 @@ use kxed_livecell_sdui::schema::{Dehydrator, Schema, Validator};
 use kxed_livecell_sdui::table::{
     RecordError, RecordPage, RecordSource, Records, Table, TableQuery, TableState,
 };
-use kxed_livecell_sdui::{cell_text, MountReason, Viewer};
+use kxed_livecell_sdui::{cell_text, Locale, MountReason, Viewer};
 use serde::Serialize;
 use serde_json::{Map, Value};
 use std::fmt::Display;
@@ -36,6 +36,17 @@ pub trait ResourceContract: Send + Sync + 'static {
     /// 复数标题，用于列表页。默认与单数相同：kxed 不做词形变化。
     fn plural_label() -> String {
         Self::label()
+    }
+
+    /// 页面上按 page locale 显示的单数标题，默认取 `label`。`label` 仍是默认路由与日志用的稳定名字，
+    /// 界面要翻译时只实现这一对方法。
+    fn localized_label(_locale: &Locale) -> String {
+        Self::label()
+    }
+
+    /// 页面上按 page locale 显示的复数标题，用于列表页、导航与返回链接，默认取 `plural_label`。
+    fn localized_plural_label(_locale: &Locale) -> String {
+        Self::plural_label()
     }
 
     /// 一条记录在标题里的称呼，例如 `Edit User 01` 里的 `User 01`。

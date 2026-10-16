@@ -4,7 +4,7 @@ use kxed::plugins::livecell::fly::account::NewAccount;
 use kxed::plugins::livecell::fly::seaorm::account::{PasswordParams, TotpKey};
 use kxed::plugins::livecell::fly::seaorm::SeaOrmAccountService;
 use kxed::plugins::livecell::fly::{ResourceContract, ResourceErrorKind, ResourceOperation};
-use kxed::plugins::livecell::sdui::{TableQuery, Viewer};
+use kxed::plugins::livecell::sdui::{Locale, TableQuery, Viewer};
 use kxed::plugins::livecell::FlyAccounts;
 use kxed::serde_json::{json, Value};
 use std::future::Future;
@@ -266,4 +266,36 @@ fn resubmitting_the_same_reference_returns_the_existing_order() {
         assert_eq!(too_much.field(), Some("amount"));
         assert_eq!(total(&orders, &alice).await, 1);
     });
+}
+
+/// 输入框下的说明与服务端退回的文案写的是校验规则用的同一组上限，退回文案按页面语言显示。
+#[test]
+fn form_hints_and_service_failures_state_the_enforced_limits() {
+    use super::form::{draft, MAX_AMOUNT, MAX_REFERENCE_CHARS, MAX_TITLE_CHARS};
+    use crate::i18n::text;
+    let zh = Locale::parse("zh-CN").unwrap();
+    let limits = [
+        ("order-reference", MAX_REFERENCE_CHARS.to_string()),
+        ("order-title", MAX_TITLE_CHARS.to_string()),
+        ("order-amount", MAX_AMOUNT.to_string()),
+    ];
+    for locale in [Locale::en(), zh.clone()] {
+        for (field, limit) in &limits {
+            for key in [format!("{field}-hint"), format!("{field}-invalid")] {
+                let message = text(&locale, &key);
+                assert!(message.contains(limit.as_str()), "{key}: {message}");
+            }
+        }
+    }
+    let rejected = draft(&json!({"reference": "A 1", "title": "t", "amount": 1})).unwrap_err();
+    assert_eq!(rejected.field(), Some("reference"));
+    assert_eq!(
+        rejected.message(),
+        text(&Locale::en(), "order-reference-invalid")
+    );
+    assert_eq!(
+        rejected.localized_message(&zh),
+        text(&zh, "order-reference-invalid")
+    );
+    assert_eq!(Orders::localized_plural_label(&zh), "订单");
 }

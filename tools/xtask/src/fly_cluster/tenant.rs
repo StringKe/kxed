@@ -44,7 +44,7 @@ pub fn occurrences(html: &str, reference: &str) -> usize {
 }
 
 pub fn tenant_total(html: &str) -> Result<u64> {
-    let marker = "Orders in tenant: ";
+    let marker = "Orders in tenant</span>";
     let digits: String = html
         .split_once(marker)
         .context("list page has no tenant total")?

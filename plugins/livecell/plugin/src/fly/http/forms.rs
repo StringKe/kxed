@@ -43,15 +43,16 @@ impl Fields {
         limit: usize,
     ) -> Result<&'a str, FieldIssue> {
         match value.as_deref() {
-            None | Some("") => Err(FieldIssue::new(form, name, "This field is required")),
+            None | Some("") => Err(FieldIssue::new(form, name, "fly-account-field-required")),
             Some(value) if value.len() > limit => {
-                Err(FieldIssue::new(form, name, "This value is too long"))
+                Err(FieldIssue::new(form, name, "fly-account-field-too-long"))
             }
             Some(value) => Ok(value),
         }
     }
 }
 
+/// `message` 是 Fly 目录的文案 key，渲染时按请求语言解析。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct FieldIssue {
     pub form: &'static str,

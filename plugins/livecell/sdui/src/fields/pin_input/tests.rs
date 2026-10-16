@@ -125,15 +125,15 @@ fn the_server_rejects_wrong_length_and_characters_regardless_of_the_browser() {
     let field = PinInput::make("code").label("Code").length(4);
     assert_eq!(
         errors(&field, json!({"code": "12"})),
-        vec!["The Code field must be 4 characters.".to_string()]
+        vec!["The Code field must be 4 characters".to_string()]
     );
     assert_eq!(
         errors(&field, json!({"code": "12a4"})),
-        vec!["The Code field must only contain digits.".to_string()]
+        vec!["The Code field must only contain digits".to_string()]
     );
     assert_eq!(
         errors(&field, json!({"code": "    "})),
-        vec!["The Code field must only contain digits.".to_string()]
+        vec!["The Code field must only contain digits".to_string()]
     );
     assert_eq!(
         errors(&field, json!({"code": ["1", "2", "3", "4"]})).len(),
@@ -143,7 +143,7 @@ fn the_server_rejects_wrong_length_and_characters_regardless_of_the_browser() {
     assert!(errors(&field, json!({})).is_empty());
     assert_eq!(
         errors(&field.required(), json!({"code": ""})),
-        vec!["The Code field is required.".to_string()]
+        vec!["The Code field is required".to_string()]
     );
 
     let letters = PinInput::make("code")
@@ -153,13 +153,13 @@ fn the_server_rejects_wrong_length_and_characters_regardless_of_the_browser() {
     assert!(errors(&letters, json!({"code": "aB3xY9"})).is_empty());
     assert_eq!(
         errors(&letters, json!({"code": "aB3-Y9"})),
-        vec!["The Code field must only contain letters and numbers.".to_string()]
+        vec!["The Code field must only contain letters and numbers".to_string()]
     );
 
     let reordered = PinInput::make("code").alphanumeric().length(2).numeric();
     assert_eq!(
         errors(&reordered, json!({"code": "a1"})),
-        vec!["The code field must only contain digits.".to_string()]
+        vec!["The code field must only contain digits".to_string()]
     );
 }
 

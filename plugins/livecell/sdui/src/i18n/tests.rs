@@ -27,6 +27,25 @@ fn every_english_message_has_a_simplified_chinese_translation() {
     assert_covers("en", EN_FTL, &message_keys(ZH_CN_FTL));
 }
 
+/// 校验文案显示在输入框下，按单句省略句号；中文里字段称呼直接接在文字前后。
+#[test]
+fn validation_messages_are_bare_sentences_in_both_languages() {
+    let zh = Locale::parse("zh-CN").unwrap();
+    let rules: Vec<String> = message_keys(EN_FTL)
+        .into_iter()
+        .filter(|key| key.starts_with("sdui-rule-"))
+        .collect();
+    assert!(rules.len() > 40, "{}", rules.len());
+    for key in &rules {
+        let english = builtin().catalog().message(&Locale::en(), key);
+        assert!(!english.ends_with('.'), "{key}: {english}");
+        let chinese = builtin().catalog().message(&zh, key);
+        assert!(!chinese.ends_with('。'), "{key}: {chinese}");
+        assert!(!chinese.contains(":attribute "), "{key}: {chinese}");
+        assert!(!chinese.contains(" :attribute"), "{key}: {chinese}");
+    }
+}
+
 #[test]
 fn builtin_messages_follow_the_page_locale_and_fall_back_to_english() {
     let zh = Locale::parse("zh-CN").unwrap();

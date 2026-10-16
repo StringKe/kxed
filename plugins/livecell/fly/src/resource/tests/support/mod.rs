@@ -15,7 +15,7 @@ use kxed_livecell_sdui::schema::{Rule, Schema};
 use kxed_livecell_sdui::table::{
     record_loader, MemoryRecords, RecordSource, Records, Table, TableQuery, TableState,
 };
-use kxed_livecell_sdui::{cell_text, MountReason, TextColumn, TextInput, Viewer};
+use kxed_livecell_sdui::{cell_text, Locale, MountReason, TextColumn, TextInput, Viewer};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
@@ -151,6 +151,20 @@ impl ResourceContract for Notes {
 
     fn plural_label() -> String {
         "Notes".to_string()
+    }
+
+    fn localized_label(locale: &Locale) -> String {
+        match locale.to_string().as_str() {
+            "zh-CN" => "便签".to_string(),
+            _ => Self::label(),
+        }
+    }
+
+    fn localized_plural_label(locale: &Locale) -> String {
+        match locale.to_string().as_str() {
+            "zh-CN" => "便签".to_string(),
+            _ => Self::plural_label(),
+        }
     }
 
     fn record_label(record: &Value) -> String {

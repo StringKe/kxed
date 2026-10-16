@@ -462,7 +462,9 @@ Back to Articles
 
 还没有文章时，列表位置显示 `No Articles yet` 空态和 `New Article` 入口；搜索没有结果时表格保留，空行提示 `No matching Articles` 并给出 `Clear filters`。打开不存在的 `/articles/999` 得到 404 结果页和 `Back to Articles`，无权访问得到 403 结果页，service 读取失败得到带 `Try again` 的错误结果页。
 
-按钮、页头、通知与校验文案由 Fly 与 SDUI 的内置目录给出，有 `en` 与 `zh-CN` 两种语言。默认只协商 `en`；要按浏览器语言显示中文时做三步：把 `fly::i18n::catalog()?.build()`（`kxed::plugins::livecell::fly`，预装 SDUI 与 Fly 内置文案，不需要 Panel 实例）交给 `LivecellPlugin::new().catalog(..)`；`LivecellPlugin` 缺省装的 SDUI 通知渲染器按 page 语言显示关闭键；再在 `config/livecell.toml` 的 `[i18n]` 写 `supported = ["en", "zh-CN"]`（要让中文作默认时再写 `default_locale = "zh-CN"`）。语言清单只写在配置里，`supported` 里有目录缺的语言时启动失败。完整接线见 [fly-tenant](../examples/fly-tenant/README.md) 与 [Fly 合同](FLY.md#界面语言)。
+按钮、页头、通知与校验文案由 Fly 与 SDUI 的内置目录给出，有 `en` 与 `zh-CN` 两种语言。默认只协商 `en`；要按浏览器语言显示中文时做三步：把 `fly::i18n::catalog()?.build()`（`kxed::plugins::livecell::fly`，预装 SDUI 与 Fly 内置文案，不需要 Panel 实例）交给 `LivecellPlugin::new().catalog(..)`；`LivecellPlugin` 缺省装的 SDUI 通知渲染器按 page 语言显示关闭键；再在 `config/livecell.toml` 的 `[i18n]` 写 `supported = ["en", "zh-CN"]`（要让中文作默认时再写 `default_locale = "zh-CN"`）。语言清单只写在配置里，`supported` 里有目录缺的语言时启动失败。登录、二次验证与账户页随同一份配置协商，文案同样来自 Fly 内置目录。
+
+上面这些只覆盖框架自带的文案，资源名、列名、字段名、输入说明与 service 退回的失败文案是应用自己写的，要中文界面时同样翻译：资源名实现 `localized_label(locale)` 与 `localized_plural_label(locale)`（`label()` 仍决定路由 `/articles`），列名与字段名传按 locale 取文案的闭包，service 失败用 `ResourceError::translated(kind, message)` 带上目录条目。资源名与失败文案在 render 之外生成，拿不到页面目录，所以应用把自己的 FTL 编译进一份 `Builtin` 目录，render 内外都从它取文案。完整接线见 [fly-tenant](../examples/fly-tenant/README.md) 与 [Fly 合同](FLY.md#界面语言)。
 
 ## 5. 四个页面各自要什么
 
@@ -470,10 +472,10 @@ Back to Articles
 
 | 页面 | 路由 pattern | 调用的契约方法 |
 |---|---|---|
-| `ListPage` | `/articles` | `access`（`None` 检查列表与新建，当前页每行再按 `Some(id)` 检查）、`table`、`table_defaults`、`tree_parent`、`list`、`records`、`key_field`、`plural_label`、`label`、`delete`、`actions`、`authorize_action`、`run_action` |
-| `CreatePage` | `/articles/create` | `access`（`None`）、`form`、`blank_form`、`mount_form`、`validator`、`dehydrator`、`create`、`label`、`plural_label`、`actions`、`authorize_action`、`run_action` |
-| `ViewPage` | `/articles/{id}` | `access`（`Some(id)`）、`find`、`record_value`、`infolist`、`record_label`、`label`、`plural_label`、`delete`（仅 `deletable()` 时）、`actions`、`authorize_action`、`run_action` |
-| `EditPage` | `/articles/{id}/edit` | `access`（`Some(id)`）、`find`、`record_value`、`mount_form`、`form`、`validator`、`dehydrator`、`update`、`delete`、`record_label`、`label`、`plural_label`、`actions`、`authorize_action`、`run_action` |
+| `ListPage` | `/articles` | `access`（`None` 检查列表与新建，当前页每行再按 `Some(id)` 检查）、`table`、`table_defaults`、`tree_parent`、`list`、`records`、`key_field`、`plural_label`、`label`、`localized_plural_label`、`localized_label`、`delete`、`actions`、`authorize_action`、`run_action` |
+| `CreatePage` | `/articles/create` | `access`（`None`）、`form`、`blank_form`、`mount_form`、`validator`、`dehydrator`、`create`、`label`、`plural_label`、`localized_label`、`localized_plural_label`、`actions`、`authorize_action`、`run_action` |
+| `ViewPage` | `/articles/{id}` | `access`（`Some(id)`）、`find`、`record_value`、`infolist`、`record_label`、`label`、`plural_label`、`localized_label`、`localized_plural_label`、`delete`（仅 `deletable()` 时）、`actions`、`authorize_action`、`run_action` |
+| `EditPage` | `/articles/{id}/edit` | `access`（`Some(id)`）、`find`、`record_value`、`mount_form`、`form`、`validator`、`dehydrator`、`update`、`delete`、`record_label`、`label`、`plural_label`、`localized_label`、`localized_plural_label`、`actions`、`authorize_action`、`run_action` |
 
 表里的方法按有没有默认实现分两组。
 

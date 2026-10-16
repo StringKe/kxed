@@ -122,7 +122,9 @@ impl Plugin for FlyAccountPlugin {
         proxy_notice::warn_if_login_source_is_undeclared(&context.app_state());
         let livecell = context.config::<crate::LivecellConfig>()?;
         let csp = crate::hardening::csp_layer(&livecell)?;
-        self.accounts.install(sessions, config.clone())?;
+        // runtime 在 LivecellPlugin 的 build 里装进 app state，全部 build 先于任何 start。
+        let runtime = context.app_state().get::<crate::LivecellRuntime>();
+        self.accounts.install(sessions, config.clone(), runtime)?;
         if let Err(error) = context.provide(self.accounts.as_ref().clone()) {
             self.accounts
                 .uninstall()

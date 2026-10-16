@@ -3,11 +3,13 @@ pub(crate) mod forms;
 mod pages;
 mod source;
 mod status;
+mod words;
 
 use super::{session, FlyAccounts};
 use axum::{
-    extract::{DefaultBodyLimit, State},
+    extract::{DefaultBodyLimit, Request, State},
     http::Method,
+    middleware::Next,
     response::{IntoResponse, Response},
     routing::get,
     Router,
@@ -16,6 +18,7 @@ use kxed_core::command::RouteInfo;
 use kxed_livecell_fly::account::AccountError;
 use kxed_plugin_session::Session;
 use std::sync::Arc;
+use words::Words;
 
 /// 未登录用户必须能打开的账户页面。
 const ENTRY_PAGES: [&str; 2] = ["login", "challenge"];
@@ -63,15 +66,16 @@ pub(super) fn router(accounts: Arc<FlyAccounts>, limit: usize) -> Router {
             &accounts.path(action),
             axum::routing::post(
                 move |State(accounts): State<Arc<FlyAccounts>>,
+                      words: Words,
                       session: Session,
                       forms::PostedForm(fields): forms::PostedForm| async move {
-                    actions::account_action(accounts, session, fields, action).await
+                    actions::account_action(accounts, words, session, fields, action).await
                 },
             ),
         );
     }
     router
-        .layer(axum::middleware::map_response_with_state(
+        .layer(axum::middleware::from_fn_with_state(
             accounts.clone(),
             recover,
         ))
@@ -118,19 +122,22 @@ impl Failure {
     }
 }
 
+/// handler 里没有请求语言时先按英文出页，路由层 `recover` 再按请求语言与恢复入口重出一次。
 impl IntoResponse for Failure {
     fn into_response(self) -> Response {
-        let mut response = self.page(None);
+        let mut response = self.page(&Words::english(), None);
         response.extensions_mut().insert(Failed(self.0));
         response
     }
 }
 
 impl Failure {
-    fn page(&self, recovery: Option<(String, &'static str)>) -> Response {
+    /// `recovery` 是恢复入口的地址与文案 key。
+    fn page(&self, words: &Words, recovery: Option<(String, &'static str)>) -> Response {
+        let title = words.t("fly-account-request-failed");
         let page = status::with(
-            kxed_livecell_fly::account::AccountPage::new("Request could not be completed"),
-            status::failure(self.0, recovery),
+            kxed_livecell_fly::account::AccountPage::new(title).lang(words.locale().to_string()),
+            status::failure(words, self.0, recovery),
         )
         .class("kxed-fly")
         .style(kxed_livecell_fly::ADMIN_STYLE);
@@ -171,7 +178,13 @@ pub(super) fn rejected(status: axum::http::StatusCode) -> Response {
     response
 }
 
-async fn recover(State(accounts): State<Arc<FlyAccounts>>, response: Response) -> Response {
+async fn recover(
+    State(accounts): State<Arc<FlyAccounts>>,
+    request: Request,
+    next: Next,
+) -> Response {
+    let words = Words::negotiate(&accounts, request.headers());
+    let response = next.run(request).await;
     let Some(Failed(error)) = response.extensions().get::<Failed>().copied() else {
         return response;
     };
@@ -180,11 +193,11 @@ async fn recover(State(accounts): State<Arc<FlyAccounts>>, response: Response) -
     // 账户页在未登录时会再转到登录页。
     let recovery = match error {
         AccountError::InvalidCredentials | AccountError::Denied => {
-            (accounts.path("login"), "Sign in again")
+            (accounts.path("login"), "fly-account-sign-in-again")
         }
-        _ => (accounts.path("profile"), "Return to your account"),
+        _ => (accounts.path("profile"), "fly-account-return"),
     };
-    let mut page = Failure(error).page(Some(recovery));
+    let mut page = Failure(error).page(&words, Some(recovery));
     if let Some(Rejected(status)) = rejected {
         *page.status_mut() = status;
     }
@@ -226,7 +239,7 @@ mod tests {
             (AccountError::Denied, None),
             (AccountError::InvalidCredentials, None),
         ] {
-            let response = Failure(error).page(None);
+            let response = Failure(error).page(&Words::english(), None);
             let header = response.headers().get(RETRY_AFTER);
             assert_eq!(header.map(|value| value.to_str().unwrap()), expected);
         }

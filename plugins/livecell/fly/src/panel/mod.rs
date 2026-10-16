@@ -12,8 +12,8 @@ pub use access::PanelAccess;
 use access::ErasedPanelAccess;
 
 use kxed_livecell_sdui::{
-    Brand, ComponentBox, Html, LiveComponent, LiveResult, LivecellRuntime, MountCtx, MountError,
-    Viewer,
+    Brand, ComponentBox, Html, LiveComponent, LiveResult, LivecellRuntime, Locale, MountCtx,
+    MountError, RenderCtx, Viewer,
 };
 use std::sync::Arc;
 
@@ -23,12 +23,13 @@ type Visibility = Arc<
         + Send
         + Sync,
 >;
-type Tools = Arc<dyn Fn(&Viewer) -> Html + Send + Sync>;
+type Tools = Arc<dyn Fn(&RenderCtx<'_>, &Viewer) -> Html + Send + Sync>;
+type Label = Arc<dyn Fn(&Locale) -> String + Send + Sync>;
 
 #[derive(Clone)]
 struct Entry {
     path: String,
-    label: Option<String>,
+    label: Option<Label>,
     factory: Factory,
     visible: Option<Visibility>,
 }
@@ -83,8 +84,12 @@ impl Panel {
         self
     }
 
-    /// 顶部只组合已取得的信息；账户、租户等链接不在 render 期间查询 service。
-    pub fn tools(mut self, render: impl Fn(&Viewer) -> Html + Send + Sync + 'static) -> Self {
+    /// 顶栏末端的账户、租户等入口。render 期间调用，只组合已取得的信息，不查询 service；
+    /// 文案经 `ctx` 按 page locale 解析，组件用 `ctx.render(..)` 渲染。
+    pub fn tools(
+        mut self,
+        render: impl Fn(&RenderCtx<'_>, &Viewer) -> Html + Send + Sync + 'static,
+    ) -> Self {
         self.shared.tools = Some(Arc::new(render));
         self
     }
@@ -100,9 +105,10 @@ impl Panel {
         C: LiveComponent,
         F: Fn() -> C + Send + Sync + 'static,
     {
+        let label: String = label.into();
         self.shared.entries.push(Entry {
             path: routes::join(&self.base, path.as_ref()),
-            label: Some(label.into()),
+            label: Some(Arc::new(move |_: &Locale| label.clone())),
             factory: Arc::new(move |_| Ok(ComponentBox::new(factory()))),
             visible: None,
         });

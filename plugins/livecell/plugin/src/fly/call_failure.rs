@@ -113,7 +113,7 @@ mod tests {
         let zh = Locale::parse("zh-CN").unwrap();
         assert_eq!(
             unknown.localized_message(&zh),
-            "操作可能已经生效，请先核对结果再重试。"
+            "操作可能已经生效，请先核对结果再决定是否重试"
         );
 
         let busy = resource_error_of(Reject::Busy);

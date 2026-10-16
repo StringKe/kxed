@@ -48,16 +48,32 @@ impl Fixture {
     }
 
     pub async fn with_auth_store(store: impl AuthStore) -> Self {
+        Self::assemble(store, LivecellPlugin::new(), PluginHarness::new()).await
+    }
+
+    /// 后台在 en 与 zh-CN 之间协商，目录装 SDUI 与 Fly 的内置文案。
+    pub async fn localized() -> Self {
+        let catalog = kxed_livecell_fly::i18n::catalog().unwrap().build();
+        let harness =
+            PluginHarness::new().config_override("livecell.i18n.supported", json!(["en", "zh-CN"]));
+        let store = Arc::new(MemoryAuthStore::new(256).unwrap());
+        Self::assemble(store, LivecellPlugin::new().catalog(catalog), harness).await
+    }
+
+    async fn assemble(
+        store: impl AuthStore,
+        livecell: LivecellPlugin,
+        harness: PluginHarness,
+    ) -> Self {
         let directory = Arc::new(Directory::default());
         let accounts =
             Arc::new(FlyAccounts::new("/account", "/t/{tenant}/work", directory.clone()).unwrap());
-        let livecell = LivecellPlugin::new();
         Panel::new("admin", "/t/{tenant}", accounts.clone())
             .tenant_parameter("tenant")
             .page("work", "Workbench", || Workbench)
             .register(&livecell.runtime())
             .unwrap();
-        let running = PluginHarness::new()
+        let running = harness
             .config_override("audit.actor_id_type", "varchar")
             .config_override("auth.default_policy", "anonymous")
             .plugin(SessionPlugin::new())
@@ -101,6 +117,11 @@ impl Browser {
         self.request("GET", path, String::new()).await
     }
 
+    /// 带 `Accept-Language` 的 GET，模拟浏览器语言设置。
+    pub async fn get_in(&mut self, path: &str, language: &str) -> Reply {
+        self.send("GET", path, String::new(), Some(language)).await
+    }
+
     pub async fn post(&mut self, path: &str, csrf: &str, fields: &[(&str, &str)]) -> Reply {
         let mut pairs = vec![format!("csrf={}", encode(csrf))];
         pairs.extend(
@@ -122,9 +143,22 @@ impl Browser {
     }
 
     async fn request(&mut self, method: &str, path: &str, body: String) -> Reply {
+        self.send(method, path, body, None).await
+    }
+
+    async fn send(
+        &mut self,
+        method: &str,
+        path: &str,
+        body: String,
+        language: Option<&str>,
+    ) -> Reply {
         let mut request = Request::builder().method(method).uri(path);
         if let Some(cookie) = &self.cookie {
             request = request.header(header::COOKIE, cookie);
+        }
+        if let Some(language) = language {
+            request = request.header(header::ACCEPT_LANGUAGE, language);
         }
         if method == "POST" {
             request = request.header(header::CONTENT_TYPE, "application/x-www-form-urlencoded");

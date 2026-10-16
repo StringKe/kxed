@@ -42,7 +42,7 @@ impl<R: ResourceContract> ListPage<R> {
                 let deleted = i18n::text(
                     &self.locale,
                     "fly-deleted",
-                    &[("resource", R::label().into())],
+                    &[("resource", R::localized_label(&self.locale).into())],
                 );
                 ctx.notify("success", deleted);
             }

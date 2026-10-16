@@ -159,10 +159,7 @@ fn block_ceiling_hides_the_picker_and_still_fails_on_the_server() {
                 .join("|")
         },
     );
-    assert_eq!(
-        errors,
-        "The content field must not have more than 1 blocks."
-    );
+    assert_eq!(errors, "The content field must not have more than 1 blocks");
 }
 
 #[test]

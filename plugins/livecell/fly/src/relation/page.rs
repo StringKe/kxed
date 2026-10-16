@@ -120,7 +120,8 @@ where
                     .extra(
                         Schema::new().component(Link::make(crate::i18n::msg("fly-back-up"), list)),
                     );
-                ResourcePage::new(R::plural_label()).render(&ctx, ctx.render(missing))
+                ResourcePage::new(R::localized_plural_label(ctx.locale()))
+                    .render(&ctx, ctx.render(missing))
             }
         }
     }

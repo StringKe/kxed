@@ -213,7 +213,7 @@ impl LiveComponent for PanelPage {
             layout = layout.breadcrumb(breadcrumb);
         }
         if let (Some(tools), Some(viewer)) = (&self.shared.tools, ctx.viewer()) {
-            layout = layout.topbar_end(tools(viewer));
+            layout = layout.topbar_end(tools(&ctx, viewer));
         }
         HtmlDiv::new()
             .class("kxed-fly")
