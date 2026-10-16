@@ -40,15 +40,15 @@ fn stored_selections_win_over_declared_defaults() {
             .multiple()
     };
     let html = render(json!({"roles": ["editor"]}), roles());
-    assert!(html.contains("checked data-livecell-value=\"array\" name=\"roles\" type=\"checkbox\" value=\"editor\""), "{html}");
-    assert!(!html.contains("checked data-livecell-value=\"array\" name=\"roles\" type=\"checkbox\" value=\"admin\""), "{html}");
+    assert!(html.contains("checked data-livecell-bind=\"field:roles\" data-livecell-value=\"array\" name=\"roles\" type=\"checkbox\" value=\"editor\""), "{html}");
+    assert!(!html.contains("checked data-livecell-bind=\"field:roles\" data-livecell-value=\"array\" name=\"roles\" type=\"checkbox\" value=\"admin\""), "{html}");
     let html = render(
         json!({"agree": false}),
         ToggleButtons::make("agree").boolean().value("true"),
     );
     assert!(
         html.contains(
-            "checked data-livecell-value=\"boolean\" name=\"agree\" type=\"radio\" value=\"0\""
+            "checked data-livecell-bind=\"field:agree\" data-livecell-value=\"boolean\" name=\"agree\" type=\"radio\" value=\"0\""
         ),
         "{html}"
     );

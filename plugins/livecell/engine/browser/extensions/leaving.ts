@@ -1,5 +1,5 @@
 // 服务端删掉的带 key 通知先播放离场再移出 DOM。morph 会直接摘掉不在新 HTML 里的节点，
-// 所以在 morph 前写 data-state="leaving" 并记下位置，morph 后放回原处，过渡时长到点再移除。
+// 所以在 morph 前写 data-state="leaving" 并记下位置，morph 后放回原处，离场动画的 animationend 后再移除。
 // 通知只经 engine 的 livecell-notifications 目标投递，其他 morph 目标不扫描。
 const NOTIFICATIONS = 'livecell-notifications'
 const LEAVING = '.kxed-notification[data-livecell-key]'
@@ -11,6 +11,7 @@ interface Held {
   node: HTMLElement
   parent: Element
   after: Element | null
+  elapsed: number | null
 }
 
 function keysIn(html: string) {
@@ -29,23 +30,23 @@ function anchor(node: Element, kept: Set<string>, held: Set<Element>) {
   return null
 }
 
-// 先钉住当前高度再收到 0，height 才有起点可以过渡；时长为 0（减少动态效果）时不保留，交给 morph 直接移除。
+// 动画时长为 0（减少动态效果时 token 归零）不保留，交给 morph 直接移除。服务端重新给出同一 key 时，
+// morph 用新属性覆盖 data-state，animationend 因此不移除它；子元素冒泡上来的 animationend 不算。
 function leave(node: HTMLElement) {
   if (node.dataset.state === 'leaving') return true
   node.style.height = node.offsetHeight + 'px'
   node.dataset.state = 'leaving'
-  void node.offsetHeight
-  node.style.height = '0px'
-  const duration = (parseFloat(getComputedStyle(node).transitionDuration) || 0) * 1000
-  if (duration <= 0) return false
-  setTimeout(() => {
+  if (!(parseFloat(getComputedStyle(node).animationDuration) > 0)) return false
+  node.addEventListener('animationend', function finish(event) {
+    if (event.target !== node) return
+    node.removeEventListener('animationend', finish)
     if (node.dataset.state === 'leaving') node.remove()
-  }, duration)
+  })
   return true
 }
 
-// 在 morph 之前调用，返回 morph 之后放回离场节点的函数。服务端重新给出同一 key 时，morph 用新属性覆盖
-// data-state，到点的移除因此跳过它。
+// 在 morph 之前调用，返回 morph 之后放回离场节点的函数。放回 DOM 会让 CSS 动画从头播放，
+// 已在离场的节点记下进度续上；第一次离场的节点放回后才把高度收到 0，height 才有起点可以过渡。
 export function holdLeaving(target: string, element: Element, html: string): () => void {
   if (target !== NOTIFICATIONS) return () => {}
   const candidates = Array.from(element.querySelectorAll<HTMLElement>(LEAVING))
@@ -57,14 +58,20 @@ export function holdLeaving(target: string, element: Element, html: string): () 
     if (kept.has(node.getAttribute('data-livecell-key')) || !node.parentElement) continue
     const parent = node.parentElement
     const after = anchor(node, kept, holding)
+    const elapsed = node.dataset.state === 'leaving' ? Number(node.getAnimations()[0]?.currentTime) || 0 : null
     if (!leave(node)) continue
     holding.add(node)
-    held.push({ node, parent, after })
+    held.push({ node, parent, after, elapsed })
   }
   return () => {
-    for (const { node, parent, after } of held) {
-      if (node.isConnected || !parent.isConnected) continue
-      parent.insertBefore(node, after && after.parentElement === parent ? after.nextElementSibling : parent.firstElementChild)
+    for (const { node, parent, after, elapsed } of held) {
+      if (!node.isConnected && parent.isConnected) parent.insertBefore(node, after && after.parentElement === parent ? after.nextElementSibling : parent.firstElementChild)
+      if (elapsed !== null) {
+        for (const animation of node.getAnimations()) animation.currentTime = elapsed
+        continue
+      }
+      void node.offsetHeight
+      node.style.height = '0px'
     }
   }
 }

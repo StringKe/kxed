@@ -644,6 +644,7 @@
 
 ### 变更
 
+- Livecell 通知离场改用与其他浮层相同的动画收尾：`data-state="leaving"` 反向播放 `kxed-fade` 并收拢高度，runtime 在 `animationend` 后移出 DOM，不再按过渡时长计时；离场中再次 morph 时淡出从原进度继续，减少动态效果时直接移除。见 [动效 class 对](docs/LIVECELL.md#主题-token)。
 - `config show` 的名字兜底把相邻两段连起来判定，并补上 `token_key`、`totp_key`、`previous_key`、`protection_key` 组合：去掉 `_base64` 后缀的 `session.cookie.protection.key`、`livecell.uploads.token_key`、`fly.accounts.totp_key` 与三个 `previous_*` 键漏登记时同样显示 `<redacted>`。见 [配置参考](docs/CONFIGURATION.md)。
 - `HttpClientError` 的 `Display` 与 `outbound HTTP call failed` warn 日志里的地址由 host 加完整 path 改为 host 加路径模板：小写词段、数字 id 与 `v1` 这类短段保留，其余路径段只记长度（`{24 bytes}`），webhook 路径里的令牌不再进日志。见 [kxed-plugin-http-client 的失败分类与状态码](plugins/http-client/README.md#失败分类与状态码)。
 - PostgreSQL 上已有部署的 Task 表在维护窗口换成部分 due 索引与 `(id, namespace)` 主键的在线迁移步骤写进 [UPGRADING](docs/UPGRADING.md#task-postgres-index-key)；旧表照常可用，只是统计过期时领取吞吐会在两档之间跳变。
@@ -803,6 +804,7 @@
 
 ### 修复
 
+- Livecell 非 live 字段随表单提交：不带 `.live()` 的 schema 字段在浏览器里改值后点保存，新值不进 field store，Fly 新建报「不能为空」、编辑提示已保存而库里不变。现在这类控件渲染 `data-livecell-bind`（与 `livecell.recovery` 无关，敏感字段也带），click、submit 与 `on(...)` 动作把同一 `<form>` 或 page 里改过的值放进同一批次，多选控件按 `data-livecell-value="array"` 读整组；多选 searchable Select 的值载体不再只在 recovery 开启时带 array 标记，KeyValue 每行的 restore 标记改指该行路径。见 [非 live 字段随表单提交](docs/LIVECELL.md#6-render-和-morph)。
 - MySQL 上 `ctx.submit(..).within(&txn)` 与 `ctx.emit(..).within(&txn)` 的并发接纳不再互相死锁：MySQL 与 TiDB 的接纳改为先用不带冲突子句的 INSERT 直接插入，只在撞上已有 id 或幂等键时才清理过期记录，常见路径不再在调用方的 REPEATABLE READ 事务里取间隙锁；每条记录的语句从 4 条降为 1 条。同一 id 或幂等键在两个调用方事务里并发接纳时仍可能死锁，返回 503，应用重做整个事务，见 [STORAGE 的事务内接纳](capabilities/task/STORAGE.md#事务内接纳)。
 - `templates.autoreload` 的目录复查线程在 plugin 停机与启动回滚时停止并等它结束，不再依赖应用是否还持有 `Templates`。
 

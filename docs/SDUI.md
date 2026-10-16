@@ -136,7 +136,7 @@ TextInput::make("email")
 
 SDUI 字段同样可以用 `on(DomEvent, EventAction)` 绑定原生事件动作；支持的事件、参数规则，以及字段更新与动作同时触发时的合并发送，见 [Livecell 的 Render 和 morph](LIVECELL.md#6-render-和-morph)。业务 handler 仍必须验证参数和权限。
 
-此 API 对齐 Livewire 的常见交互语义，不解析 `wire:*` 属性或 PHP 表达式。Livewire 4.x 的普通 `wire:model` 默认延迟到动作提交，`.blur`、`.change`、`.enter` 与 `.live` 可组合；这里的 `LiveBinding` 专门声明服务端更新，本地联动使用 `$get`/`$set`。对应交互定义见官方文档：[wire:model](https://livewire.laravel.com/docs/4.x/wire-model)、[actions](https://livewire.laravel.com/docs/4.x/actions)。
+此 API 对齐 Livewire 的常见交互语义，不解析 `wire:*` 属性或 PHP 表达式。Livewire 4.x 的普通 `wire:model` 默认延迟到动作提交，`.blur`、`.change`、`.enter` 与 `.live` 可组合；不写 `live` 的 SDUI 字段同样延迟，改过的值随下一次动作批次提交，见 [非 live 字段随表单提交](LIVECELL.md#6-render-和-morph)；这里的 `LiveBinding` 专门声明服务端更新，本地联动使用 `$get`/`$set`。对应交互定义见官方文档：[wire:model](https://livewire.laravel.com/docs/4.x/wire-model)、[actions](https://livewire.laravel.com/docs/4.x/actions)。
 
 底座同时支持：
 
@@ -670,7 +670,7 @@ if !contact::validator().report(&self.form, ctx) {
 
 服务端边界必须记住：
 
-- disabled 字段不带 `data-livecell-restore`，并且 `Field::dehydrated` 默认返回 `None`。浏览器只按 `value != defaultValue` 判脏，devtools 去掉 `disabled` 属性再改值就能写进 field store，因此服务端一侧必须自己排除。需要保留提交时显式写 `.saved(true)`。
+- disabled 字段不带 `data-livecell-restore` 与 `data-livecell-bind`，并且 `Field::dehydrated` 默认返回 `None`。浏览器只按 `value != defaultValue` 判脏，devtools 去掉 `disabled` 属性再改值就能写进 field store，因此服务端一侧必须自己排除。需要保留提交时显式写 `.saved(true)`。
 - `visible` 求值为假的字段不参与 `Validator` 判定，`Field::dehydrated` 也默认返回 `None`：错误无处显示，切换条件之前留下的旧值不进提交面。`.saved(true)` 同样可以保留它。
 - `Repeater` 与 `Builder` 交给 `Validator` 或 `Dehydrator` 时，服务端按 store 里的条目做一次收集渲染，把子字段展开成 `lines.0.qty` 这类限定名，逐条执行 required、规则、disabled 与 visible。`block_previews` 下同样按表单展开，因为预览只改变展示。被排除的容器连同全部子字段一起离开提交面。
 - 表格的选中集合只取当前页记录里存在的 key，去重后最多 `MAX_PER_PAGE` 个；浏览器写进 `$table.<表>.selected` 的其他 key 被丢弃。
@@ -697,7 +697,7 @@ MarkdownEditor::make("readme").label("Readme").rows(16u16);
 # }
 ```
 
-`RichText` 渲染成 `.kxed-rich-text-editor` 容器，里面依次是承载值的 hidden input、`<trix-toolbar>` 与 `<trix-editor>`。wire 属性只挂在 hidden input 上，因为 browser runtime 的取值、防抖与 restore 只认 input、select、textarea 三种元素。回传由字段外壳上的 runtime 组件 `kxedRichtext` 完成：`x-on:trix-change="sync()"` 向 hidden input 派发一个冒泡的 `input` 事件。runtime 委托原生事件，`trix-change` 这样的自定义事件需要先转换成原生 `input`。`RichTextTool` 覆盖十三个工具，默认值等于 Trix 默认工具栏去掉附件按钮。
+`RichText` 渲染成 `.kxed-rich-text-editor` 容器，里面依次是承载值的 hidden input、`<trix-toolbar>` 与 `<trix-editor>`。wire 属性只挂在 hidden input 上，因为 browser runtime 的取值、防抖与 restore 只认 input、select、textarea 三种元素。回传由字段外壳上的 runtime 组件 `kxedRichtext` 完成：`x-on:trix-change="sync()"` 向 hidden input 派发一个冒泡的 `input` 事件。runtime 委托原生事件，`trix-change` 这样的自定义事件需要先转换成原生 `input`。morph 不 patch `<trix-editor>` 的子节点，改过的 hidden input 也保留浏览器侧的值（见 [LIVECELL.md 第 6 节](LIVECELL.md#6-render-和-morph)），同页其他 live 字段的往返不会清掉正在编辑的正文。`RichTextTool` 覆盖十三个工具，默认值等于 Trix 默认工具栏去掉附件按钮。
 
 `CodeEditor` 把 `<pre class="kxed-code-editor-highlight"><code>` 与 `<textarea>` 叠在同一个网格区域，可选的行号列占第一列。`CodeLanguage` 覆盖 core 自带的 markup、css、clike、javascript，以及各带一份 component 的 rust、json、bash、sql、python、yaml、toml。默认值 `PlainText` 输出 `language-none`。语言是构造期取值而不是 `Closure`，因为 component 脚本必须在渲染前登记进字段资产。Tab 插入一级缩进且不跳焦点，Shift+Tab 退一级。行首没有缩进可退时不拦截默认行为，键盘焦点不会被困住。上色、行号、滚动跟随、缩进，以及 morph 后与 DOMContentLoaded 时的重新上色，都由 runtime 的 `kxedCodeEditor` 组件完成。
 
@@ -709,7 +709,7 @@ MarkdownEditor::make("readme").label("Readme").rows(16u16);
 2. Markdown 不透传原始 HTML。过滤器是有状态的：`Tag::HtmlBlock` 开始到结束之间的全部事件整段丢弃，块外的 `Event::Html` 与 `Event::InlineHtml` 逐个丢弃，跨空行的 `<script>`、注释与拆成多个事件的行内标签都不会到达页面，标签之间的文字按普通文本保留。链接与图片只放行 `http`、`https`、`mailto` 与无 scheme 的相对路径，`javascript:` 与 `data:` 连同承载它们的标签一起丢掉；开始标签的判定按嵌套顺序入栈，结束标签取栈顶判定，链接里嵌图片时各自成对放行或丢弃；判定前先剥掉空白与控制字符，认不出的 scheme 按拒绝处理。
 3. 代码高亮是客户端行为，首屏 `<code>` 是转义后的纯文本。浏览器只写 `textContent` 不写 `innerHTML`，代码里的 `<script>` 与 `<img onerror>` 始终是文本节点。morph 会把 token 元素换回纯文本，`kxedCodeEditor` 因此在 `kxed:morph.updated` 后重新上色，组件只写 `textContent`。重新上色派发的 `input` 事件不冒泡，否则它会与 document 上的 model 监听互相触发成环。
 
-两条使用约束：`RichText` 不要配 `.live()`，服务端 patch 触发的 morph 会重建 `<trix-editor>` 的内容；Trix 的附件上传不在合同内，产品侧不要暴露拖拽或粘贴图片入口。
+两条使用约束：`RichText` 保持非 live，正文随下一次动作批次提交，不随每次 `trix-change` 往返服务端；Trix 的附件上传不在合同内，产品侧不要暴露拖拽或粘贴图片入口。
 
 ## 选择器字段
 
@@ -754,7 +754,7 @@ Autocomplete::make("city").options_with(|ctx| suggest_cities(ctx)).min_chars(2us
 
 ### PinInput 与 MaskInput
 
-两者都由可见输入框加一个隐藏的值载体组成。可见输入框只负责编辑，不带 `name` 与 wire 属性；字段的 `name`、`data-livecell-model` 与 `data-livecell-restore` 挂在载体上，载体是带 `hidden` 与 `data-kxed-carrier` 的 text input。browser runtime 的 `pinMaskPlugin` 改写载体后派发 `input`，值填满时再派发 `change`，字段更新与表单提交都从载体读值。载体不用 `type="hidden"`：表单态恢复按 `value` 与 `defaultValue` 判脏，`type="hidden"` 判不出用户改动。`.on(...)` 绑定的动作留在可见输入框上；live 绑定只在 input 与 change 上生效。`$set(name, value)` 只写载体，可见格在下一次服务端渲染时更新。
+两者都由可见输入框加一个隐藏的值载体组成。可见输入框只负责编辑，不带 `name` 与 wire 属性；字段的 `name`、`data-livecell-model`、`data-livecell-bind` 与 `data-livecell-restore` 挂在载体上，载体是带 `hidden` 与 `data-kxed-carrier` 的 text input。browser runtime 的 `pinMaskPlugin` 改写载体后派发 `input`，值填满时再派发 `change`，字段更新与表单提交都从载体读值。载体不用 `type="hidden"`：表单态恢复按 `value` 与 `defaultValue` 判脏，`type="hidden"` 判不出用户改动。`.on(...)` 绑定的动作留在可见输入框上；live 绑定只在 input 与 change 上生效。`$set(name, value)` 只写载体，可见格在下一次服务端渲染时更新。
 
 `PinInput::make(name)` 渲染 `length(n)` 个单字符格，默认 4 格，放在 `role="group"` 容器里。label 的 `for` 指向首格，每格的 `aria-label` 由 `cell_label` 模板生成，`{index}` 与 `{length}` 替换为格序号与格数。`numeric()`（默认）与 `alphanumeric()` 决定每格的 `inputmode`、`pattern` 和服务端字符集。`mask()` 把每格渲染成 password 并按敏感字段处理。`one_time_code(bool)` 控制首格是否带 `autocomplete="one-time-code"`，默认开启。插件负责键入后跳格、空格退格回到前一格、粘贴过滤后分发，以及自动填充整码的分发。服务端注册 `pin_length` 与 `pin_charset` 两条规则：值必须是字符串或数字，字符数等于 `length`，每个字符属于所选字符集；缺席、Null 与空串交给 `required`，纯空白、数组与对象判为不合法。
 

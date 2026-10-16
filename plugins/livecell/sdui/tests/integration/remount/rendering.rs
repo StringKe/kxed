@@ -15,7 +15,10 @@ async fn recovery_off_keeps_restore_markers_out_of_the_output() {
     let mounted = runtime.mount("/form", None, viewer.clone()).await.unwrap();
     let html = mounted.html.__rendered();
     assert!(!html.contains("data-livecell-restore"));
-    assert!(!html.contains("data-livecell-value=\"array\""));
+    // 非 live 字段与多选 combobox 的提交绑定不依赖 recovery：动作批次照样要读到它们的值与形状。
+    assert!(html.contains("data-livecell-bind=\"field:note\""));
+    assert!(!html.contains("data-livecell-bind=\"field:name\""));
+    assert!(html.contains("data-livecell-value=\"array\""));
 
     let response = runtime
         .handle(write(&mounted, 0, "name", "alice"), &viewer)

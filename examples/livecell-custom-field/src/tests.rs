@@ -90,6 +90,6 @@ fn custom_field_composes_into_layouts() {
 #[test]
 fn selected_star_is_checked() {
     let html = render(Rating::make("score").stars(5).value("4"));
-    assert!(html.contains(r#"id="score-4" class="kxed-input demo-rating-star" checked name="score" type="radio" value="4""#), "{html}");
+    assert!(html.contains(r#"id="score-4" class="kxed-input demo-rating-star" checked data-livecell-bind="field:score" name="score" type="radio" value="4""#), "{html}");
     assert_eq!(html.matches("checked").count(), 1, "{html}");
 }

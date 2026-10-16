@@ -112,7 +112,7 @@ Release plan 由 `table::tree_records` 把平铺任务按 `parent` 嵌成树：�
 
 ### `/notes` Resource 四页
 
-列表、新建、详情、编辑共用同一份 `ResourceContract`。列表页能搜 `title` 与 `body`，每行默认带删除动作；新建页的 `title` 带 `Rule::required()` 与 `Rule::min_length(3)`，少于 3 个字符提交不过；保存后回到列表能看到新行；编辑页改完再回详情页能看到新值。四页之间只用 URL 跳转，浏览器后退能回到上一页。数据源是进程内集合，重启进程回到两条种子数据。便签是公开示例，`access` 显式返回 `ResourceAccess::all()`；业务应用应使用传入的可信 `Viewer` 查询当前权限并约束每次数据操作。
+列表、新建、详情、编辑共用同一份 `ResourceContract`。列表页能搜 `title` 与 `body`，每行默认带删除动作；新建页的 `title` 带 `Rule::required()` 与 `Rule::min_length(3)`，少于 3 个字符提交不过；`title` 带 `.live()` 逐键回传，`body` 不带，它的值随 Save 一起提交；保存后回到列表能看到新行；编辑页改完再回详情页能看到新值。四页之间只用 URL 跳转，浏览器后退能回到上一页。数据源是进程内集合，重启进程回到两条种子数据。便签是公开示例，`access` 显式返回 `ResourceAccess::all()`；业务应用应使用传入的可信 `Viewer` 查询当前权限并约束每次数据操作。
 
 `admin::register` 使用 Fly 的 `Panel::resource` 注册这四页，统一添加导航和后台主题。`PublicDemoAccess` 只允许本示例的公开数据。`/panel` 则直接组合 SDUI 组件，两者展示通用组件库与上层应用封装的区别。
 

@@ -11,7 +11,7 @@ fn renders_the_trix_dom_contract() {
         "<trix-editor id=\"body\" class=\"kxed-input kxed-rich-text\" aria-labelledby=\"body-label\" input=\"body-value\" toolbar=\"body-toolbar\"></trix-editor>"
     ));
     assert!(html.contains(
-        "<input id=\"body-value\" name=\"body\" type=\"hidden\" value=\"\" x-ref=\"richTextValue\">"
+        "<input id=\"body-value\" data-livecell-bind=\"field:body\" name=\"body\" type=\"hidden\" value=\"\" x-ref=\"richTextValue\">"
     ));
     // label 的 for 指向 <trix-editor> 让点击落到编辑区；可访问名称另走 aria-labelledby。
     assert!(html.contains("<label id=\"body-label\" class=\"kxed-label\" for=\"body\">"));

@@ -60,6 +60,7 @@ pub(super) fn editor(prepared: &PreparedField<'_>, ctx: &ClosureCtx<'_>, ids: &I
         .without("data-livecell-events")
         .without("data-livecell-debounce")
         .without("data-livecell-restore")
+        .without("data-livecell-bind")
         .without("required")
         .without("disabled")
         .without("readonly");

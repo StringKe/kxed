@@ -7,8 +7,22 @@ use crate::HtmlAttributes;
 
 impl PreparedField<'_> {
     /// 控件元素应该带的全部属性：默认 class、规则约束、required/disabled/readonly、
-    /// aria 关联、live 绑定与 restore 标记，自定义字段直接 `with_attributes` 套上即可。
+    /// aria 关联、字段绑定与 restore 标记，自定义字段直接 `with_attributes` 套上即可。
     pub fn control_attributes(&self) -> HtmlAttributes {
+        self.control_attributes_at(self.wire_target(&self.name))
+    }
+
+    /// `control_attributes` 的变体，把字段绑定与 restore 标记指向另一个 store key，
+    /// 供 repeater 这类一个字段渲染多个子控件的组件使用。`field:` 目标同样按条目身份寻址。
+    pub fn control_attributes_for(&self, target: impl Into<String>) -> HtmlAttributes {
+        let target: String = target.into();
+        match target.strip_prefix("field:") {
+            Some(name) => self.control_attributes_at(self.wire_target(name)),
+            None => self.control_attributes_at(target),
+        }
+    }
+
+    fn control_attributes_at(&self, target: String) -> HtmlAttributes {
         let ctx = self.ctx();
         let mut attributes = self.field.attributes.clone();
         for class in &self.field.extra_classes {
@@ -37,25 +51,11 @@ impl PreparedField<'_> {
             attributes = attributes.title(tooltip);
         }
         attributes = self.accessibility(attributes, &ctx);
-        attributes = self.wire(attributes, &ctx, disabled);
+        attributes = self.wire(attributes, &ctx, disabled, target);
         for (directive, expression) in &self.field.alpine {
             attributes = attributes.attr(directive.get(&ctx), expression.get(&ctx));
         }
         apply_attrs(attributes, &self.field.extra_input_attributes, &ctx)
-    }
-
-    /// `control_attributes` 的变体，把 live 绑定指向另一个 store key，
-    /// 供 repeater 这类一个字段渲染多个子控件的组件使用。`field:` 目标同样按条目身份寻址。
-    pub fn control_attributes_for(&self, target: impl Into<String>) -> HtmlAttributes {
-        let attributes = self.control_attributes();
-        if self.field.live.is_none() {
-            return attributes;
-        }
-        let target: String = target.into();
-        if let Some(name) = target.strip_prefix("field:") {
-            return attributes.data("livecell-model", self.wire_target(name));
-        }
-        attributes.data("livecell-model", target)
     }
 
     /// 规则声明的约束属性。`inputmode` 是 typed setter，不能走 `attr`。
@@ -98,8 +98,8 @@ impl PreparedField<'_> {
         mut attributes: HtmlAttributes,
         ctx: &ClosureCtx<'_>,
         disabled: bool,
+        target: String,
     ) -> HtmlAttributes {
-        let target = self.wire_target(&self.name);
         if let Some(live) = &self.field.live {
             attributes = attributes
                 .data("livecell-model", target.clone())
@@ -112,6 +112,9 @@ impl PreparedField<'_> {
                     self.field.debounce.get(ctx).to_string(),
                 )
             };
+        } else if !disabled {
+            // 非 live 字段的值随下一次动作批次送达，与 recovery 无关；敏感字段同样要提交，所以排在敏感分支之前。
+            attributes = attributes.data("livecell-bind", target.clone());
         }
         if self.field.sensitive {
             crate::store::sensitive::mark(&self.name);

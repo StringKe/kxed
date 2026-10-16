@@ -43,8 +43,8 @@ export function fieldValue(input: BindableElement): unknown {
 }
 
 function sameControlGroup(left: HTMLInputElement, right: BindableElement): boolean {
-  const binding = right.dataset.livecellModel || right.dataset.livecellRestore
-  if (binding) return (left.dataset.livecellModel || left.dataset.livecellRestore) === binding
+  const binding = right.dataset.livecellModel || right.dataset.livecellBind || right.dataset.livecellRestore
+  if (binding) return (left.dataset.livecellModel || left.dataset.livecellBind || left.dataset.livecellRestore) === binding
   return Boolean(right.name) && left.name === right.name
 }
 

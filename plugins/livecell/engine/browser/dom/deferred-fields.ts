@@ -1,0 +1,44 @@
+import { FIELD_PREFIX } from './field-path'
+import { fieldValue, isControlDirty, type BindableElement } from './field-value'
+
+// 非 live 字段（data-livecell-bind）不逐键回传，当前值随下一次动作批次送达（docs/LIVECELL.md 第 6 节）。
+// 只发用户改过或与渲染值不同的控件：没碰过的字段服务端已有同一取值。type="hidden" 的值载体判不出脏值，
+// 靠它冒泡的 input/change 记为改过。
+let touched = new WeakSet<Element>()
+
+// 服务端不知道非 live 字段的当前值，morph 会把改过的 hidden 载体打回渲染值；hooks.morph 据此保留浏览器侧的值。
+export function keepsClientValue(node: Node): node is HTMLInputElement {
+  return node instanceof HTMLInputElement && node.type === 'hidden' && touched.has(node)
+}
+
+export class DeferredFields {
+  note(target: EventTarget | null) {
+    if (bindable(target) && target.dataset.livecellBind && !target.dataset.livecellModel) touched.add(target)
+  }
+
+  clear() {
+    touched = new WeakSet()
+  }
+
+  // scope 是触发元素所在的 form，没有 form 时是整个 page 根：field store 按 page 存，筛选、Modal 与 Wizard 各步都在其中。
+  collect(scope: ParentNode | null): Map<string, unknown> {
+    const groups = new Map<string, BindableElement[]>()
+    for (const element of scope ? scope.querySelectorAll<HTMLElement>('[data-livecell-bind]') : []) {
+      const marker = element.dataset.livecellBind || ''
+      if (!bindable(element) || element.disabled || element.dataset.livecellModel || !marker.startsWith(FIELD_PREFIX)) continue
+      groups.set(marker, [...(groups.get(marker) || []), element])
+    }
+    const values = new Map<string, unknown>()
+    for (const [marker, elements] of groups) {
+      if (!elements.some((element) => touched.has(element) || isControlDirty(element))) continue
+      // 单选组与多选勾选框组由 fieldValue 在同一绑定内收集整组，读任一成员即可。
+      const value = fieldValue(elements[0])
+      if (value !== undefined) values.set(marker, value)
+    }
+    return values
+  }
+}
+
+function bindable(target: EventTarget | null): target is BindableElement {
+  return target instanceof HTMLInputElement || target instanceof HTMLSelectElement || target instanceof HTMLTextAreaElement
+}

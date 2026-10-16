@@ -120,7 +120,6 @@ fn body_field() -> Textarea {
         .label("Body")
         .rows(4u16)
         .rule(Rule::max_length(MAX_BODY_CHARS))
-        .live()
 }
 
 impl ResourceContract for Notes {

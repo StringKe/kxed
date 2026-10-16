@@ -90,6 +90,10 @@ test('$get reads rendered controls first and falls back to the server store snap
 
   assert.equal(store.get('title'), 'Rewritten')
   assert.equal(store.get('meta.locale'), 'en')
+
+  root.controls = [new FakeInput({ livecellBind: 'field:title' }, { value: 'Deferred' })]
+  hooks.emit('morph.updated', { target: 'root' })
+  assert.equal(store.get('title'), 'Deferred', 'recovery 关闭时非 live 字段只带 bind')
 })
 
 test('$get never hands out snapshot values that still reference component state', () => {

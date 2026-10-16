@@ -58,6 +58,34 @@ test('resource create saves on the server and lists the new record', async () =>
   })
 })
 
+// title 带 .live()，body 不带：body 的值只随 Save 的批次送达，新建与编辑后服务端渲染出的都必须是刚输入的值。
+test('a non-live field saves together with a live one on create and edit', async () => {
+  const title = `E2E body ${Date.now()}`
+  const body = 'textarea[name="body"]'
+  const save = 'button[data-livecell-click="$resource.save"]'
+  await within(await open(browser, '/notes/create', LIGHT), async (page) => {
+    const openEdit = async () => {
+      await page.goto(baseUrl() + '/notes')
+      const href = await page.locator('tr', { hasText: title }).locator('a[href$="/edit"]').first().getAttribute('href')
+      await page.goto(baseUrl() + href)
+    }
+    await page.locator('#title').fill(title)
+    await page.locator(body).fill('Typed without live')
+    await page.locator(save).click()
+    await page.waitForURL((url) => url.pathname !== '/notes/create')
+    await openEdit()
+    assert.equal(await page.locator(body).inputValue(), 'Typed without live')
+
+    await page.locator(body).fill('Edited body')
+    await page.locator('#title').fill(`${title} edited`)
+    await page.locator(save).click()
+    await page.locator('.kxed-notification').first().waitFor()
+    await openEdit()
+    assert.equal(await page.locator(body).inputValue(), 'Edited body')
+    assert.equal(await page.locator('#title').inputValue(), `${title} edited`)
+  })
+})
+
 test('a service error stays above the submit area and no toast repeats it', async () => {
   await within(await open(browser, '/notes/create', LIGHT), async (page) => {
     await page.locator('#title').fill('First note')

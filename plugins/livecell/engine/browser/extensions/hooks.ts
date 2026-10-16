@@ -1,4 +1,5 @@
 import { reportError } from '../client/errors'
+import { keepsClientValue } from '../dom/deferred-fields'
 import type { KxedThemeControl } from '../dom/theme'
 import type { KxedRequestBrowser, KxedResult } from '../protocol'
 import { holdLeaving } from './leaving'
@@ -181,6 +182,11 @@ export class KxedHooks {
     window.Alpine.morph(element, html, {
       key: (candidate) => candidate.getAttribute('data-livecell-key') || candidate.getAttribute('data-livecell-id') || candidate.id || null,
       lookahead: true,
+      // <trix-editor> 服务端总渲染成空元素，内容只在浏览器里。
+      updating: (from, to, _childrenOnly, _skip, skipChildren) => {
+        if (from.nodeName === 'TRIX-EDITOR') skipChildren()
+        else if (keepsClientValue(from)) (to as Element).setAttribute('value', from.value)
+      },
     })
     restore()
     this.emit('morph.updated', { target, element })

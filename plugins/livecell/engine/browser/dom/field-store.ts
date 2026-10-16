@@ -86,12 +86,12 @@ export class KxedFieldStore implements KxedFieldState {
     if (this.index) return this.index
     const index = new Map<string, BindableElement[]>()
     const root = this.root()
-    // data-livecell-model 只有 .live() 字段才有；非 live 字段靠 data-livecell-restore 定位。
-    const elements = root ? root.querySelectorAll<HTMLElement>('[data-livecell-model],[data-livecell-restore]') : []
+    // data-livecell-model 只有 .live() 字段才有；非 live 字段靠 data-livecell-bind 定位，Drawer 开合这类框架状态控件只带 restore。
+    const elements = root ? root.querySelectorAll<HTMLElement>('[data-livecell-model],[data-livecell-bind],[data-livecell-restore]') : []
     for (let position = 0; position < elements.length; position += 1) {
       const element = elements[position]
       if (!(element instanceof HTMLInputElement || element instanceof HTMLSelectElement || element instanceof HTMLTextAreaElement)) continue
-      const marker = element.dataset.livecellModel || element.dataset.livecellRestore || ''
+      const marker = element.dataset.livecellModel || element.dataset.livecellBind || element.dataset.livecellRestore || ''
       if (marker.indexOf(FIELD_PREFIX) !== 0) continue
       const group = index.get(marker) || []
       group.push(element)

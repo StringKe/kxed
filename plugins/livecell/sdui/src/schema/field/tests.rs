@@ -253,3 +253,33 @@ fn a_disabled_control_carries_no_restore_marker_and_leaves_the_submission_surfac
         "saved(true) 是显式逃生口"
     );
 }
+
+/// 非 live 字段的值随动作批次提交，浏览器靠 `data-livecell-bind` 找到控件，所以它不随 recovery 开关变化；
+/// 敏感字段同样要提交，live 字段已经逐键回传，disabled 字段不进提交面。
+#[test]
+fn a_non_live_control_carries_its_submit_binding_with_recovery_on_and_off() {
+    for restore in [false, true] {
+        let errors = BTreeMap::new();
+        let state = json!({});
+        let viewer = Viewer::anonymous();
+        let ctx =
+            ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, restore);
+        let html = |field: TextInput| field.render_schema(&ctx).into_string();
+        let plain = html(TextInput::make("motto"));
+        assert!(
+            plain.contains("data-livecell-bind=\"field:motto\""),
+            "{plain}"
+        );
+        assert_eq!(plain.contains("data-livecell-restore"), restore, "{plain}");
+        let secret = html(TextInput::make("motto").password());
+        assert!(
+            secret.contains("data-livecell-bind=\"field:motto\""),
+            "{secret}"
+        );
+        assert!(!secret.contains("data-livecell-restore"), "{secret}");
+        let live = html(TextInput::make("motto").live());
+        assert!(!live.contains("data-livecell-bind"), "{live}");
+        let disabled = html(TextInput::make("motto").disabled());
+        assert!(!disabled.contains("data-livecell-bind"), "{disabled}");
+    }
+}

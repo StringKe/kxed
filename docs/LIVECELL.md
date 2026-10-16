@@ -135,6 +135,7 @@ Alpine CSP 构建不求值字符串，只解析一个表达式子集。服务端
 | 属性 | 行为 |
 |---|---|
 | `data-livecell-update="<路径>"` 加 `data-livecell-update-value="<JSON>"` | 表单控件在 change、其余元素在 click 时走 model 的 update 通道，loading 是元素自身，busy 时忽略 |
+| `data-livecell-bind="field:<路径>"` | 写在没有 `.live()` 的字段控件上，控件值不逐键回传，改过的值随下一次动作批次送达，见第 6 节 |
 | `data-livecell-copy="<文本>"` | 点击时写入剪贴板 |
 | `data-livecell-hide-broken` | 写在 `img` 上，加载失败时隐藏，runtime 加载前已失败的图片也处理 |
 | `data-livecell-indeterminate` | checkbox 首屏与每次 morph 后同步 `indeterminate`，属性不存在时清除 |
@@ -174,7 +175,7 @@ Alpine CSP 构建不求值字符串，只解析一个表达式子集。服务端
 | `kxed-motion-tooltip-enter` / `-leave` | `kxed-zoom` 进、`kxed-fade` 出 | fast | fast | Tooltip |
 | `kxed-motion-slide-enter` / `-leave` | `kxed-slide`，scaleY 从 0.8 起，原点贴上边 | mid，ease-out-quint | fast，ease-in-quint | Dropdown、Menu、Select、Picker、Cascader、TreeSelect、Autocomplete、日期面板、ActionGroup 溢出 |
 | `kxed-motion-drawer-enter` / `-leave` | `kxed-slide`，从行尾整幅位移 | slow，ease-out | slow，ease-in | Drawer；其他三边由面板改写 `--kxed-motion-from-x` 或 `--kxed-motion-from-y` |
-| `kxed-motion-notification-enter` | `kxed-slide`，从右侧 `--kxed-motion-shift` 位移 | mid，ease-out | - | 通知；离开由 leaving 状态处理 |
+| `kxed-motion-notification-enter` | `kxed-slide`，从右侧 `--kxed-motion-shift` 位移 | mid，ease-out | - | 通知；离开不用 class 对：morph 删掉带 key 的通知前 runtime 写 `data-state="leaving"` 并把它放回原位，`notification.css` 对这个状态反向播放 `kxed-fade`（mid，ease-in）并收拢高度，`animationend` 后移出 DOM；时长为 0 时由 morph 直接移除 |
 
 离开 class 反向播放同一关键帧，曲线随之倒转，所以 CSS 里写的是进入方向的 out 曲线，屏幕上看到的是表中的 in 曲线。`--kxed-motion-origin` 改缩放原点，锚点浮层把它指向触发器。class 里写 `transition: none`：Alpine 先读 `transition-duration`，为 0 才按 `animation-duration` 收尾。减少动态效果时时长为 0，开合立即完成。
 
@@ -448,6 +449,8 @@ runtime 调用组件代码的每个入口都截住 panic，panic 不会穿出 ru
 
 同一次事件同时命中字段绑定和动作时，字段更新与动作在一个请求中发送，使用动作的 debounce/throttle。其他待发送字段值在动作调用前一起取当前 DOM 值；显式 `$set` 暂存按既有规则合入。字段更新因超时、断线或 fatal 清队列没有送达时，该控件回到待发送集合，下一条命令按它的 DOM 当前值补发；服务端已执行并返回命令错误的更新不补发。离开页面、runtime 清理或元素脱离 DOM 后，待发送计时器不能把旧值带到新页面。业务 handler 仍必须验证参数和权限。
 
+非 live 字段随表单提交：没有 `.live()` 的字段控件带 `data-livecell-bind="field:<路径>"`，disabled 时不带，与 `livecell.recovery` 开关无关，敏感字段同样带。click、submit 与 `on(...)` 动作发出调用时，浏览器在触发元素所在的 `<form>` 里收集这些控件，没有 `<form>` 时在整个 page 根里收集，Modal、Drawer、Wizard 各步与筛选表单都在其中。只收集用户改过的控件：当前值与服务端渲染值不同，或控件冒泡过 input、change 事件（`type="hidden"` 的值载体只能这样判断）；没碰过的字段服务端已有同一取值。服务端不知道这些值，morph 因此保留冒泡过事件的非 live hidden 载体在浏览器里的 `value`，同页 live 字段的往返不会把它打回渲染值；可见控件的值本来就不受 `value` 属性 patch 影响。取值按 7.2 第 5 条的形状规则读绝对值，同一绑定的单选组与 `data-livecell-value="array"` 勾选框组读成一个值。这些值排在批次的字段更新最前，待发送的 live 值与 `$set` 暂存覆盖同一路径，服务端先应用更新再执行调用，提交面因此拿到页面上的值。8.3 的重挂抓取不读这组值，敏感字段不进重挂回放。
+
 HTML text、attribute、URL 和 JSON script context 分别 escape，不能共用一个不区分上下文的 escape 函数。当前 `LiveComponent::event` 和 `query` 显式匹配 `ComponentEvent.target`；target、params 和 metadata 都来自不可信 request，未识别的 operation 必须由 component handler 明确拒绝。声明式 action registry 不属于当前底座公开 API，底座也不把任意字符串反射成 Rust 方法。
 
 `MountError` 是 `#[non_exhaustive]`，应用按变体 `match` 时要带通配臂。`mount` 返回 `LiveError` 时 runtime 清理组件并以 `MountError::Component` 结束，状态码按上文「组件错误」的表映射，`MountCtx` 上没有单独的拒绝或不可用开关：`LiveError::forbidden` 拒绝挂载（HTTP 403）；组件取数或授权依赖暂时故障时返回 `LiveError::unavailable`，HTTP 为带 `Retry-After` 的 503，mesh 转发为 `LcReply::Busy`，浏览器按暂时故障重试；`LiveError::internal` 表示组件缺陷（HTTP 500）。`Unavailable` 与 `Internal` 的原始错误只进宿主日志。`LiveComponent::authorize_query` 在调用只读 query 或重放查询缓存前异步检查权限，返回 `LiveError::forbidden` 时不会构造业务 query future。这些钩子用于组合层的入口授权，具体记录和写入条件仍由业务 handler 或 service 检查。
@@ -621,7 +624,7 @@ field store 只记客户端写过的路径。下标写入与全部 `$field.*` �
 2. 浏览器的 `$get` 依次读已渲染控件、`$set` 暂存与 store 快照。快照只在开启恢复且客户端写过值后才渲染，N=1 默认没有快照；快照里仍含 `$ref` 的值读出 `undefined`，身份段只在快照条目自带唯一 `id` 时找得到，否则同样读出 `undefined`。所以 `$get` 只用于界面联动，不能当作计算新值的底：浏览器看不到组件 state 里的已有值，自己拼出的整组值写回去会盖掉它们。要在已有值上追加时发 `$field.append`，`request.upload` 的 `append` 选项（FileUpload 渲染为 `data-livecell-upload-mode="append"`）就这样把上传结果交给服务端追加。重挂时快照按根键整值回放，引用由服务端重新绑定（见 8.3）。
 3. SDUI 字段渲染时从合并视图取值，按钮参数只有意图：位置、身份、方向或用户选中的绝对值，不带整组新值。
 
-   - 条目内控件的 `data-livecell-model`、`data-livecell-restore`、上传目标与 `$field.*` 按钮参数里的字段名（首参）都经 `ClosureCtx::item_path`（即以页面合并视图为根的 `store::item_path`）把途经数组的下标换成身份段。例如 `field:members.@2.email`、嵌套 Repeater 内层新增按钮的 `["members.@2.phones"]`：渲染后外层前面的条目被删，写入和调用仍落在原条目上。`PreparedField::wire_target` 是它的 `field:` 形态。
+   - 条目内控件的 `data-livecell-model`、`data-livecell-bind`、`data-livecell-restore`、上传目标与 `$field.*` 按钮参数里的字段名（首参）都经 `ClosureCtx::item_path`（即以页面合并视图为根的 `store::item_path`）把途经数组的下标换成身份段。例如 `field:members.@2.email`、嵌套 Repeater 内层新增按钮的 `["members.@2.phones"]`：渲染后外层前面的条目被删，写入和调用仍落在原条目上。`PreparedField::wire_target` 是它的 `field:` 形态。
    - 自定义（非 `$field.` 开头）动作的参数保持原样，控件的 `name`、校验错误键与组件看到的事件仍按位置。没有唯一身份的条目（标量、null、身份重复或含 `.`）保留位置。
    - 下标必须是条目在合并视图数组里的位置，渲染时跳过的条目也占位。例如 TagsInput 只画字符串条目，chip 的下标仍按整个数组计数。
 
@@ -642,7 +645,7 @@ field store 只记客户端写过的路径。下标写入与全部 `$field.*` �
 5. 以下控件由浏览器从当前 DOM 收集整组值，经 `field:` 整值写回或随表单提交：CheckboxList、ToggleButtons 多选、原生多选 Select、表格筛选的多选 select、表格行选择框、表格列显隐勾选框（这六类渲染为 `data-livecell-value="array"`），以及 TagsInput 的文本框。它们保留整值写入，不改成 `toggle`。
 
    - 整组值的值域是页面此刻渲染出的全部选项、当前页全部行或全部可切换列，每一项的勾选状态都从合并视图渲染。所以收集到的集合就是用户直接表达的绝对值，不是从渲染快照推出的新值；TagsInput 文本框的内容是用户写下的整段文本。
-   - 非 live 字段随表单提交与 8.3 的重挂脏值回放都只能读控件上的绝对值，`toggle` 意图在这两处没有可回放的取值。
+   - 非 live 字段随表单提交（第 6 节）与 8.3 的重挂脏值回放都只能读控件上的绝对值，`toggle` 意图在这两处没有可回放的取值。
    - 收集到的集合只对渲染出的选项是绝对值，所以 CheckboxList、ToggleButtons 多选与原生多选 Select 在字段可见时用 `store::rendered::options(path, values)` 登记渲染出的全部选项取值（登记在 `{path}:options`）。
 
    这三类字段收到写入时按下表落地：
@@ -834,7 +837,7 @@ shutdown 清空 topic 与 session 索引，并发调用各 page 与待释放队�
 
 服务端 store 快照超过 `livecell.recovery.max_store_bytes` 时页面根节点带 `data-livecell-store-truncated`。浏览器消费该标记：超预算时派发 `livecell:restore-truncated`，detail 为 `{paths, store}`；`livecell:remounted` 的 detail 为 `{restored, truncated, store}`。
 
-字段可以用 `.sensitive()` 标记为敏感、用 `.restorable()` 撤销该标记。`TextInput::password()` 默认敏感：值不进 `data-livecell-store` 快照，控件也不带 `data-livecell-restore`，因此重挂后该字段为空。需要旧行为的调用方在 `.password()` 之后显式接 `.restorable()`。
+字段可以用 `.sensitive()` 标记为敏感、用 `.restorable()` 撤销该标记。`TextInput::password()` 默认敏感：值不进 `data-livecell-store` 快照，控件也不带 `data-livecell-restore`，因此重挂后该字段为空；非 live 的敏感字段仍带 `data-livecell-bind`，值照常随动作批次提交。需要旧行为的调用方在 `.password()` 之后显式接 `.restorable()`。
 
 #### 恢复范围
 

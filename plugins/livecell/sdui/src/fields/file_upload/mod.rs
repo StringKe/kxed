@@ -208,6 +208,7 @@ impl FileUpload {
                     .without("data-livecell-debounce")
                     // file input 的 value 是文件名，没有恢复价值；descriptor 已进 store。
                     .without("data-livecell-restore")
+                    .without("data-livecell-bind")
                     .data("livecell-upload", target),
             )
             .id(&prepared.name)

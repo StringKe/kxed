@@ -228,10 +228,11 @@ cargo run
 - `required` 与 `aria-required`、`disabled`、`readonly`、`autofocus`、`placeholder`、`title`；
 - `aria-invalid` 与指向 error、helper、tooltip 的 `aria-describedby`；
 - `.live()` 声明的 `data-livecell-model`、`data-livecell-events`、`data-livecell-debounce`；
+- 没有 `.live()` 且未 disabled 时的 `data-livecell-bind`，浏览器据此把控件当前值放进下一次动作批次，与恢复开关无关；
 - 恢复开关打开且字段未 disabled 时的 `data-livecell-restore`；
 - `.alpine()` 与 `.extra_input_attribute()` 写入的内容。
 
-一个字段渲染多个子控件、每个子控件绑不同 store key 时用 `control_attributes_for(target)`，它把 `data-livecell-model` 改指给定路径。
+一个字段渲染多个子控件、每个子控件绑不同 store key 时用 `control_attributes_for(target)`，它把 `data-livecell-model`、`data-livecell-bind` 与 `data-livecell-restore` 改指给定路径。
 
 `PreparedField::wrap(control, chrome, extra_class)` 是渲染的最后一步。它按 `visible` 决定要不要产出节点，套上 `kxed-field` wrapper、跨列 style、八个内容槽、label、hint、helper、error、tooltip 与复制按钮，并把字段自带的 `Assets` 挂到返回的 `Html` 上。
 
@@ -345,7 +346,7 @@ let submitted = Dehydrator::new()
 
 ### 3.8 敏感字段
 
-`.sensitive()` 把字段标记为敏感：值不进 page root 的 store 快照，控件也不带 `data-livecell-restore`。这样重挂时明文不会被写进 DOM 再经脏值回传灌回 field store。密码、令牌与一次性验证码用它。`.restorable()` 撤销标记。
+`.sensitive()` 把字段标记为敏感：值不进 page root 的 store 快照，控件也不带 `data-livecell-restore`。这样重挂时明文不会被写进 DOM 再经脏值回传灌回 field store。非 live 的敏感字段仍带 `data-livecell-bind`，值照常随动作批次提交。密码、令牌与一次性验证码用它。`.restorable()` 撤销标记。
 
 ## 4. 自定义 Layout
 
@@ -793,7 +794,7 @@ window.$kxed.use({
       if (!(target instanceof Element)) return
       const host = target.closest('[data-acme-swatch]')
       if (!host) return
-      const input = host.querySelector('input[data-livecell-model], input[data-livecell-restore]')
+      const input = host.querySelector('input[data-livecell-model], input[data-livecell-bind]')
       if (!input) return
       input.value = String(event.detail && event.detail.value)
       input.dispatchEvent(new Event('input', { bubbles: true }))

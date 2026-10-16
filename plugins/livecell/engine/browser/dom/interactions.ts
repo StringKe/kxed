@@ -1,5 +1,6 @@
 import { KxedCommandError, reportError } from '../client/errors'
 import type { KxedResult } from '../protocol'
+import { DeferredFields } from './deferred-fields'
 import { fieldValue } from './field-value'
 import { composing, readAction } from './event-action'
 import { eventDelay, EventTiming } from './event-timing'
@@ -17,6 +18,7 @@ export type StagedUpdates = () => { path: string; value: unknown }[]
 export class KxedInteractions {
   private readonly timing = new EventTiming()
   private readonly pending = new Map<Element, string>()
+  private readonly deferred = new DeferredFields()
   private composition = new WeakMap<Element, Event>()
 
   constructor(
@@ -37,6 +39,7 @@ export class KxedInteractions {
       ['dblclick', 'dblclick'],
     ]) {
       document.addEventListener(native, (event) => {
+        if (native === 'input' || native === 'change') this.deferred.note(event.target)
         if (native === 'input' && event.target instanceof Element && !composing(event)) this.composition.delete(event.target)
         this.interact(event, trigger)
       })
@@ -63,6 +66,7 @@ export class KxedInteractions {
   clear() {
     this.timing.clear()
     this.pending.clear()
+    this.deferred.clear()
     this.composition = new WeakMap()
   }
 
@@ -79,7 +83,7 @@ export class KxedInteractions {
       const params = this.json(form.dataset.livecellParams, [])
       const metadata = this.json(form.dataset.livecellMetadata, {})
       if (!Array.isArray(params) || !metadata || Array.isArray(metadata) || typeof metadata !== 'object') throw new Error('Invalid Livecell submit arguments')
-      void this.host.call(target, form, params, metadata as Record<string, unknown>, this.flushPendingTimers()).catch(() => {})
+      void this.host.call(target, form, params, metadata as Record<string, unknown>, this.batch(form)).catch(() => {})
     } catch (error) {
       reportError(error)
     }
@@ -107,7 +111,7 @@ export class KxedInteractions {
       const params = this.json(action.dataset.livecellParams, [])
       const metadata = this.json(action.dataset.livecellMetadata, {})
       if (!Array.isArray(params) || !metadata || Array.isArray(metadata) || typeof metadata !== 'object') throw new Error('Invalid Livecell action arguments')
-      void this.host.call(target, action, params, metadata as Record<string, unknown>, this.flushPendingTimers()).catch(() => {})
+      void this.host.call(target, action, params, metadata as Record<string, unknown>, this.batch(action)).catch(() => {})
     } catch (error) {
       reportError(error)
     }
@@ -127,6 +131,14 @@ export class KxedInteractions {
     this.pending.clear()
     for (const update of this.staged()) if (update.path && update.value !== undefined) pending.set(update.path, update.value)
     return [...pending].map(([path, value]) => ({ path, value }))
+  }
+
+  // 动作批次：同一 form 或 page 里非 live 字段的当前值打底，待发送的 live 值与 $set 暂存覆盖同一路径。
+  // 重挂抓取不走这里，敏感字段的值因此不进重挂回放。
+  private batch(trigger: Element) {
+    const updates = this.deferred.collect(trigger.closest('form, [data-livecell-page]'))
+    for (const update of this.flushPendingTimers()) updates.set(update.path, update.value)
+    return [...updates].map(([path, value]) => ({ path, value }))
   }
 
   private canNavigate(link: HTMLAnchorElement, event: MouseEvent) {
@@ -173,7 +185,7 @@ export class KxedInteractions {
       const scope = this.host.currentPage()
       this.timing.run(element, `action:${trigger}`, action.debounce, action.throttle, () => {
         if (!element.isConnected || scope !== this.host.currentPage()) return
-        void this.host.call(action.method, element, action.params, action.metadata, this.flushPendingTimers()).catch(() => {})
+        void this.host.call(action.method, element, action.params, action.metadata, this.batch(element)).catch(() => {})
       })
     } catch (error) {
       reportError(error)

@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
-import { test, vi } from 'vite-plus/test'
+import { test } from 'vite-plus/test'
 import { KxedHooks } from '../extensions/hooks.ts'
 
-// 只实现离场逻辑用到的 DOM 面：父子关系、兄弟、dataset、style 与按类名和 key 的查询。
+// 只实现离场逻辑用到的 DOM 面：父子关系、兄弟、dataset、style、事件监听、CSS 动画与按类名和 key 的查询。
+// 与浏览器一致，离场中的节点每次插回 DOM 都从头开始一段新动画。
 class FakeNode {
   constructor(key = null) {
     this.key = key
@@ -11,6 +12,20 @@ class FakeNode {
     this.dataset = {}
     this.style = {}
     this.offsetHeight = 48
+    this.listeners = new Map()
+    this.animations = []
+  }
+  addEventListener(type, handler) {
+    this.listeners.set(handler, type)
+  }
+  removeEventListener(_type, handler) {
+    this.listeners.delete(handler)
+  }
+  fire(type, target = this) {
+    for (const [handler, name] of this.listeners) if (name === type) handler({ target })
+  }
+  getAnimations() {
+    return this.animations
   }
   get isConnected() {
     let node = this
@@ -40,6 +55,7 @@ class FakeNode {
     node.parentElement = this
     const at = before ? this.children.indexOf(before) : -1
     this.children.splice(at < 0 ? this.children.length : at, 0, node)
+    if (node.dataset.state === 'leaving') node.animations = [{ currentTime: 0 }]
   }
   remove() {
     if (!this.parentElement) return
@@ -61,7 +77,7 @@ function notificationsPage(duration, keys = ['a', 'b']) {
   const nodes = keys.map((key) => new FakeNode(`notification:${key}`))
   root.append(list.append(...nodes))
   globalThis.CustomEvent = class {}
-  globalThis.getComputedStyle = () => ({ transitionDuration: duration })
+  globalThis.getComputedStyle = () => ({ animationDuration: duration })
   globalThis.window = {
     dispatchEvent: () => true,
     Alpine: {
@@ -81,44 +97,36 @@ function notificationsPage(duration, keys = ['a', 'b']) {
 
 const only = (...keys) => `<div id="lc-livecell-notifications"><section>${keys.map((key) => `<div data-livecell-key="notification:${key}"></div>`).join('')}</section></div>`
 
-test('a notification the server removed leaves in place first and is detached after its transition', () => {
-  vi.useFakeTimers()
-  try {
-    const { root, list, first, second } = notificationsPage('0.2s, 0.2s')
-    const hooks = new KxedHooks()
-    hooks.morph('livecell-notifications', root, only('b'))
-    assert.deepEqual(list.children, [first, second], 'put back in its own place')
-    assert.equal(first.dataset.state, 'leaving')
-    assert.equal(first.style.height, '0px')
-    hooks.morph('livecell-notifications', root, only('b'))
-    assert.deepEqual(list.children, [first, second], 'a second morph keeps one leaving copy')
-    vi.advanceTimersByTime(199)
-    assert.equal(first.isConnected, true)
-    vi.advanceTimersByTime(1)
-    assert.deepEqual(list.children, [second])
-  } finally {
-    vi.useRealTimers()
-  }
+test('a notification the server removed leaves in place first and is detached when its animation ends', () => {
+  const { root, list, first, second } = notificationsPage('0.2s')
+  const hooks = new KxedHooks()
+  hooks.morph('livecell-notifications', root, only('b'))
+  assert.deepEqual(list.children, [first, second], 'put back in its own place')
+  assert.equal(first.dataset.state, 'leaving')
+  assert.equal(first.style.height, '0px')
+  first.animations[0].currentTime = 120
+  hooks.morph('livecell-notifications', root, only('b'))
+  assert.deepEqual(list.children, [first, second], 'a second morph keeps one leaving copy')
+  assert.equal(first.animations[0].currentTime, 120, 'the fade resumes where the second morph found it')
+  first.fire('animationend', new FakeNode())
+  assert.equal(first.isConnected, true, 'an animation of a child does not end the notification')
+  first.fire('animationend')
+  assert.deepEqual(list.children, [second])
 })
 
-test('without a transition the removed notification goes at once and a returning key is not removed later', () => {
-  vi.useFakeTimers()
-  try {
-    const still = notificationsPage('0s')
-    new KxedHooks().morph('livecell-notifications', still.root, only('b'))
-    assert.deepEqual(still.list.children, [still.second])
+test('with zero-length motion the removed notification goes at once and a returning key is not removed later', () => {
+  const still = notificationsPage('0s')
+  new KxedHooks().morph('livecell-notifications', still.root, only('b'))
+  assert.deepEqual(still.list.children, [still.second])
 
-    const back = notificationsPage('0.2s')
-    const hooks = new KxedHooks()
-    hooks.morph('livecell-notifications', back.root, only('b'))
-    assert.equal(back.first.dataset.state, 'leaving')
-    hooks.morph('livecell-notifications', back.root, only('a', 'b'))
-    assert.equal(back.first.dataset.state, undefined)
-    vi.advanceTimersByTime(200)
-    assert.deepEqual(back.list.children, [back.first, back.second])
-  } finally {
-    vi.useRealTimers()
-  }
+  const back = notificationsPage('0.2s')
+  const hooks = new KxedHooks()
+  hooks.morph('livecell-notifications', back.root, only('b'))
+  assert.equal(back.first.dataset.state, 'leaving')
+  hooks.morph('livecell-notifications', back.root, only('a', 'b'))
+  assert.equal(back.first.dataset.state, undefined)
+  back.first.fire('animationend')
+  assert.deepEqual(back.list.children, [back.first, back.second])
 })
 
 test('leaving notifications keep their order and stay above a notification that took their place', () => {

@@ -49,10 +49,10 @@ pub(super) fn render_combobox(
     for child in render_options(ctx, &state) {
         list = list.child(child);
     }
-    // 多选值以逗号拼接进 hidden input；恢复期浏览器按 array 形状拆分，
+    // 多选值以逗号拼接进 hidden input；随动作提交与恢复期回放时浏览器按 array 形状拆分，
     // 不加标记会把 "a,b" 当成单个字符串写回 store。
     let mut hidden_control = state.control;
-    if ctx.restore_enabled() && state.multiple {
+    if state.multiple {
         hidden_control = hidden_control.data("livecell-value", "array");
     }
     let mut panel = HtmlDiv::new()
