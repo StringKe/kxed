@@ -220,8 +220,8 @@ async fn run_datasource_partition() -> Result<(), String> {
 }
 
 fn database_url() -> Result<String, String> {
-    std::env::var("KXED_TASK_BENCH_DATABASE_URL").map_err(|_| {
-        "KXED_TASK_BENCH_DATABASE_URL must select a dedicated PostgreSQL, MySQL, Redis or Valkey datasource".to_string()
+    std::env::var("KXED_BENCH_TASK_DATABASE_URL").map_err(|_| {
+        "KXED_BENCH_TASK_DATABASE_URL must select a dedicated PostgreSQL, MySQL, Redis or Valkey datasource".to_string()
     })
 }
 

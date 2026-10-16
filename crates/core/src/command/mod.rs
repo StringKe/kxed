@@ -1,5 +1,5 @@
 //! 应用 binary 自带的运维命令合同。这里只有静态声明与 trait，不依赖命令行解析库：
-//! facade 用 clap 按 [`CommandDecl`] 建命令树并渲染 [`Output`]，plugin 只依赖 kxed-core 就能贡献命令。
+//! facade 用 clap 按 [`CommandRegistration`] 建命令树并渲染 [`Output`]，plugin 只依赖 kxed-core 就能贡献命令。
 
 mod args;
 mod cell;
@@ -23,9 +23,9 @@ pub use args::{
 };
 pub use cell::Cell;
 pub use decl::{
-    assert_names, command_decls, command_groups, is_path_segment, owner_of, CommandDecl,
-    CommandGroup, CommandTier, COLOR_OPTION, ENV_OPTION, FORCE_OPTION, GLOBAL_OPTIONS, JSON_OPTION,
-    RESERVED_ROOTS, RESERVED_SHORTS, VERBOSE_OPTION, VERBOSE_SHORT,
+    assert_names, command_groups, command_registrations, is_path_segment, owner_of, CommandGroup,
+    CommandRegistration, CommandTier, COLOR_OPTION, ENV_OPTION, FORCE_OPTION, GLOBAL_OPTIONS,
+    JSON_OPTION, RESERVED_ROOTS, RESERVED_SHORTS, VERBOSE_OPTION, VERBOSE_SHORT,
 };
 #[cfg(unix)]
 pub use echo::EchoOff;
@@ -47,7 +47,7 @@ use std::any::Any;
 use std::future::Future;
 use std::pin::Pin;
 
-/// 类型擦除后的命令体 future，[`CommandDecl::run`] 返回它。
+/// 类型擦除后的命令体 future，[`CommandRegistration::run`] 返回它。
 pub type CommandFuture = Pin<Box<dyn Future<Output = Result<Output, AppErr>> + Send + 'static>>;
 
 /// 一条命令的执行体。字段由 `#[derive(Command)]` 从命令行解析出来，`run` 拿到命令进程的上下文：
@@ -79,13 +79,13 @@ pub trait Command: Sized + Send + Sync + 'static {
     fn run(self, ctx: &AppCtx) -> impl Future<Output = Result<Output, AppErr>> + Send;
 }
 
-/// [`CommandDecl::parse`] 装箱的命令值。
+/// [`CommandRegistration::parse`] 装箱的命令值。
 pub type ParsedCommand = Box<dyn Any + Send + Sync>;
 
-/// 类型擦除后的 [`Command::check`] future，[`CommandDecl::check`] 返回它。
+/// 类型擦除后的 [`Command::check`] future，[`CommandRegistration::check`] 返回它。
 pub type CommandCheck<'a> = Pin<Box<dyn Future<Output = Result<(), AppErr>> + Send + 'a>>;
 
-/// 类型擦除后的 [`Command::target`] future，[`CommandDecl::target`] 返回它。
+/// 类型擦除后的 [`Command::target`] future，[`CommandRegistration::target`] 返回它。
 pub type CommandTarget<'a> =
     Pin<Box<dyn Future<Output = Result<Option<String>, AppErr>> + Send + 'a>>;
 
@@ -96,7 +96,7 @@ fn not_parsed<T>() -> AppErr {
     ))
 }
 
-/// derive 给 [`CommandDecl::check`]、[`CommandDecl::target`] 与 [`CommandDecl::run`] 的函数指针。
+/// derive 给 [`CommandRegistration::check`]、[`CommandRegistration::target`] 与 [`CommandRegistration::run`] 的函数指针。
 #[doc(hidden)]
 pub struct ErasedCommand {
     pub check: for<'a> fn(&'a (dyn Any + Send + Sync), &'a AppCtx) -> CommandCheck<'a>,

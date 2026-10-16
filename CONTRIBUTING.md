@@ -51,6 +51,7 @@
 - 能力明确不做：在 SPEC 第 1.1 节能力边界表或该 plugin 的 README 写一行结论与替代写法。
 - 教程一篇接近 400 行：按主题拆出新的编号篇，同步 `docs/guide/README.md` 的分篇列表、英文版与指向旧锚点的链接，不靠压缩段落腾行数。
 - 新增 docs-check 规则：在 `tools/xtask/src/docs_check/registry.rs`、下面的规则表与 `docs/README.md` 的定位表各登记一次。
+- 新增或改名类型、方法、配置键、环境变量、feature、错误码、指标、告警、命令或文件：先查 [命名规范](docs/NAMING.md) 的对应一节与例外表再取名。能机械判定的规则在 `code-shape`（`tools/xtask/src/code_shape/naming/`）、`manifest-check`（`tools/xtask/src/manifest_check/naming.rs`）与 `docs-check`（下表「命名」行与 `guide_pages.rs`、`alerts.rs`）里，各条出处写在 NAMING.md 第 11 节；规则误判时收窄规则，确属例外的名字只登记在 `tools/xtask/src/code_shape/naming/exceptions.rs`，并在 NAMING.md 例外表写理由。
 - 应用从旧 rev 升级：在本仓库的克隆里运行 `cargo xtask upgrading --since <应用固定的 rev>`，按文件顺序列出引入提交不全在该 rev 里的 UPGRADING 小节（含还写着 `Unreleased` 的），主题表里标为「已并入 X」的小节缩进列在 X 之下，X 不需要处理时单独列出并注明并入了哪一节；只读，不改文件。
 
 `cargo xtask docs-check` 把下列文档约定变成门禁，改文档后在本机运行。它扫描 git 跟踪的 Markdown，含 `.stdai/standards/`；`third_party/` 下各副本目录、`.stdai/help/` 与生成物 `.claude/`、`.codex/`、`.agents/` 跳过，`third_party/README.md` 照常检查。入口是 `tools/xtask/src/docs_check/mod.rs`，「规则模块」列是同目录下实现该约定的文件，同名加 `_tests` 的文件或 `tests/` 目录是它的用例；失败信息以 `FAIL: <文件>:<行>:` 开头，按模块名找规则：
@@ -88,11 +89,12 @@
 | 散文重复 | `repetition.rs` | 任意两个散文段落（同一文件或不同文件）有 50 个以上相同的连续字符即失败，每对段落只报一次；比较前只保留字母、数字与汉字，链接只留文字；代码块、表格、标题、HTML 与行内代码不算。`CHANGELOG.md`、`docs/UPGRADING.md`、`docs/verification/`、`docs/en/` 与 stdagent 生成的根 `CLAUDE.md`、`AGENTS.md` 不扫描，`.stdai/standards/` 照常扫描。命中时把细节留在主参考，另一处改成链接；确属多处共用的细节登记进细节归属表，不设豁免清单 |
 | 细节归属 | `ownership.rs` | `docs/README.md` 里表头为 `细节 \| 识别文本 \| 主参考` 的表必须存在；每个识别文本仍出现在自己的主参考里，主参考的锚点能解析，否则判为登记过期；扫描范围同上，主参考之外的散文与表格单元格出现识别文本即失败，代码块内不算 |
 | 段落上限 | `paragraph_length.rs` | `docs/` 下的直接子 Markdown（`UPGRADING.md` 除外）、根 `SECURITY.md`、`CONTRIBUTING.md`、`third_party/README.md`、`capabilities/` 与 `plugins/` 下的全部 Markdown（README 与 `STORAGE.md`、`REDIS.md`、`SYNC.md` 这类合同），以及 `deploy/`、`examples/`、`crates/`、`fuzz/` 下每一层的 `README.md` 里，每个段落与每个列表项不超过 600 字，每个表格单元的散文不超过 350 字；只数字母、数字与汉字，段落与列表项里的行内代码计入，表格单元里的行内代码、链接地址、标题与代码块不计。超出时拆成列表项、表格或几个段落，每段只讲一件事；单元超出时把说明移到表后 |
-| 教程分篇 | `guide_pages.rs` | `docs/guide/` 下的分篇命名为 `NN-<小写主题>.md`，编号从 01 连续；`docs/guide/README.md` 按顺序链接全部分篇与 `troubleshooting.md`；每篇 H1 之后的首段不超过 2 句、120 字，其他散文段不超过 300 字；第一个代码块在第二个 `##` 标题之前，语言是 `toml` 或 `rust`；恰好一个 `## 验证`，其中至少一个 `bash exec` 块；单篇不超过 400 行 |
+| 教程分篇 | `guide_pages.rs` | `docs/guide/` 下的分篇命名为 `NN-<小写主题>.md`，编号从 01 连续；`docs/guide/README.md` 按顺序链接全部分篇与 `troubleshooting.md`；中英文索引编号列表里的链接文字等于该篇 H1 或 H1 冒号前的部分，`troubleshooting.md` 写在编号列表之外；每篇 H1 之后的首段不超过 2 句、120 字，其他散文段不超过 300 字；第一个代码块在第二个 `##` 标题之前，语言是 `toml` 或 `rust`；恰好一个 `## 验证`，其中至少一个 `bash exec` 块；单篇不超过 400 行 |
 | 运维命令名 | `command_names.rs` | 命令清单从代码静态提取，不运行应用 binary：`crates/`（`crates/smoke` 除外）、`capabilities/`、`plugins/` 生产代码里 `#[command(name = "..")]` 的路径与 `destructive` 标记，`crates/kxed/src/app/cli/` 里内建命令的 `path: &[..]`，以及常量 `RESERVED_ROOTS`（`serve`、`help`）与 `CONFIG_CHECK`。`CHANGELOG.md`、`docs/UPGRADING.md` 与 `docs/verification/` 以外的 Markdown 里，行内代码与 `bash`、`sh`、`console` 代码块中 `./app ` 或 `cargo run -- ` 之后连续的小写 kebab-case 词必须以一条命令开头（其后的词是位置参数），或整体是某条命令的前缀（命令组）；`examples/` 声明的命令与文档自己 `rust` 代码块里声明的命令也算存在，后面直接是选项或 `<占位符>` 的调用不检查。`docs/guide/09-commands.md` 与英文版里表头首格是「命令」或 `Command` 的表，第一列的行内代码合起来与编进 binary 的命令逐条相同，多写、漏写、写错都失败。`docs/SPEC.md`「破坏性命令（..）」括号里的行内代码与带 `destructive` 标记的命令逐条相同 |
 | 故障矩阵 | `fault_matrix.rs` | `docs/FAULT-MATRIX.md` 每张证据表里，表头不以「能力」「故障」「放置」开头的列是证据格（表头含「做法」的表不算证据表）。证据格只能是三种写法：以 PASS 为链接文字、链到 `docs/verification/` 下一份存在的记录；以 UNKNOWN 为链接文字、链到 `docs/KNOWN-ISSUES.md` 的行锚点；或「不适用」。行锚点是 KNOWN-ISSUES 表格单元开头的 `<a id="..."></a>`，节标题锚点不算 |
 | 验收记录的 UNKNOWN 登记 | `verification_unknowns.rs` | `docs/verification/` 下日期不早于 2026-10-13 的记录（更早的豁免），节名含「未运行」的表格要有「状态」列。任何表格里，有单元以 `UNKNOWN` 开头、含 `LEAK` 或「来源未定」的行要链到 `docs/KNOWN-ISSUES.md` 的行锚点。单元散文里任意位置的 `FAIL` 词元（行内代码与 `FAIL 0` 计数除外）：后面不是 `-> PASS` 的，所在行链到行锚点或修好它的后续记录；是 `FAIL -> PASS` 的，同一单元在反引号里写出修复提交的短哈希，或链到后续记录、行锚点，状态列以 `FAIL` 开头时这些证据可写在同一行的其他单元，只写归因的不放行。之后补跑通过的项写成 `UNKNOWN -> PASS`，并链到补跑的那份记录；作为证据链到的其他记录，文件名里的日期不能早于本记录；补跑写在同一记录后文时链到标题含「复跑」或「补跑」的节，链到其他节时 `UNKNOWN -> PASS` 那一格要在反引号里写出补跑的提交 |
 | 已知问题行锚点 | `known_issues.rs` | `docs/KNOWN-ISSUES.md` 的每个表格行都要有 `<a id="..."></a>` 行锚点，同一个 id 不能出现在两行，也不能与标题锚点重名；故障矩阵与验收记录只认行锚点 |
+| 命名 | `naming_exceptions.rs`、`doc_names.rs`、`env_names.rs`、`config_names.rs`、`code_names.rs`、`metric_names.rs`、`command_verbs.rs` | `tools/xtask/src/code_shape/naming/exceptions.rs` 的每个例外名字都写在 `docs/NAMING.md` 例外表第一列；`.github/`、`.stdai/`、教程与验收记录以外的 Markdown 叫 `README.md`、`CHANGELOG.md` 或 `UPPER-KEBAB.md`，2026-10-13 起的验收记录叫 `<YYYY-MM-DD>-<8 位小写十六进制>-<kind>.md`，脚本是小写 kebab 加 `.sh`；`deploy/` 下 YAML 的 `KXED__X: ${..}` 不用只差下划线的宿主变量，生产代码以字面量读取或定义的单下划线 `KXED_*` 只有加载器选择器、进程引导变量与 `KXED_TEST_*`；键表里的配置键不带单位后缀、`_deadline`、`_tick`、`inflight` 与否定式开关，旧值键以 `previous_` 开头，`<x>_id` 不与子表 `<x>` 并存；错误码不以 `_error`、`_differs`、`_panicked` 结尾（`app_error` 与上游 `_server_error` 除外）；生产代码产生的 `kxed_*` 指标不写 `inflight`、复数结局后缀与 `_in_flight`、`_limit` 前的复数主语；命令末段是动作表里的动词，单段只给内建命令，删除、清空、撤销与重置类命令带 `destructive` |
 | 规则表 | `rule_tables.rs` | 本表的「规则模块」列、`docs/README.md` 规则定位表的「源文件」列与 `registry.rs` 的 `RULES` 清单，各自列出的文件名合起来必须等于 `tools/xtask/src/docs_check/` 下的规则模块，缺一个或多一个都失败；`mod.rs`、`tests.rs`、以 `_tests.rs` 结尾的用例与下一段的共用工具不算规则模块 |
 
 `markdown.rs`（标题、代码块、行内代码与表格的解析）、`tracked.rs`（git 跟踪的文件集合与相对路径规范化）与 `registry.rs`（`docs-check` 通过时打印的规则清单，每条注明判定与规则模块）是共用部分，不对应单独的约定。新增规则时在 `registry.rs` 加一条、在本表与 `docs/README.md` 定位表各登记一次，漏掉任何一处 `rule_tables.rs` 都会失败。
@@ -396,7 +398,7 @@ cargo xtask reliability
 |---|---|
 | `freeze-linux` | Linux；以 `cargo clippy -p kxed --features testing --lib --tests -- -D warnings`、`cargo nextest run -p kxed --features testing --lib -E 'test(/testing::freeze/)'` 与 `cargo test -p xtask freeze` 编译并运行冻结前读 `/proc` 的写锁检查，后面各步的冻结都依赖它 |
 | `resident-orchestrator` | release 构建；Resident 稳态、冻结、crash 接管与分区场景，见 [BENCH 第 3.5 节](docs/BENCH.md) |
-| `task-partition` | `KXED_TASK_BENCH_DATABASE_URL` 指向共享数据库；网络切断需要 docker 或 ssh 放置的 netfilter；数据源分区只在 docker 放置下运行，URL 主机必须是数据源在放置网络上的 IPv4 地址 |
+| `task-partition` | `KXED_BENCH_TASK_DATABASE_URL` 指向共享数据库；网络切断需要 docker 或 ssh 放置的 netfilter；数据源分区只在 docker 放置下运行，URL 主机必须是数据源在放置网络上的 IPv4 地址 |
 | `db-outage` | docker；黑洞故障需要 `KXED_DB_OUTAGE_NETFILTER_IMAGE`；覆盖 Fred 的 `TCP_USER_TIMEOUT` 需要 Linux 上以 `KXED_DB_OUTAGE_DOCKER_NETWORK` 直连容器地址，见 [BENCH 第 3.5 节](docs/BENCH.md) |
 | `slow-disk` | Linux，root 或无密码 sudo；非 root 时挂载、冻结与卸载经 `sudo -n` 执行，挂载后把卷 chown 给当前用户 |
 | `disk-full`、`mixed-cluster`、`rooms-cluster`、`shutdown-load` | 本机多进程 |
@@ -487,7 +489,7 @@ ignored 测试与本机诊断用的数据库、KV 和检索引擎由仓库根 `c
 
 PostgreSQL、MySQL 与 TiDB 按用途分库：`kxed_task_test`（Task 与 Fly，Fly 只认这个库名）、`kxed_search_test`、`kxed_seaorm_test`、`kxed_auth_test`、`kxed_plugin_stack_test`、`kxed_bench`，各轮次可以并行。PostgreSQL 与 MySQL 的建库脚本只在数据卷首次初始化时执行，需要新库时先 `docker compose rm -sf pg` 再 `docker volume rm kxed-test_pg-data`（MySQL 同理），然后重新 `up`。
 
-测试变量由 `cargo xtask services env` 从 `.env` 生成，输出 `export K='V'` 行。`--sql <pg|mysql|tidb>`（默认 `pg`）决定全部 SQL 测试变量，`--kv <redis|valkey>`（默认 `redis`）决定 `KXED_TEST_TASK_REDIS_URL`、`_CONTAINER` 与 `KXED_TEST_CACHE_REDIS_URL`，`--bench <pg|mysql|redis|valkey>` 额外输出 `KXED_TASK_BENCH_DATABASE_URL`；检索引擎、session、netfilter 镜像、faketime 镜像与 `benchmark/` 的 `KXED_SURFACES_*`、`KXED_SATURATE_REDIS_URL` 每次都输出。只在子 shell 里使用，不要与 `cargo xtask gate` 共用同一个 shell：设置了 `KXED_TEST_TASK_DATABASE_URL` 后，gate 的 nextest 步会改连真实库。
+测试变量由 `cargo xtask services env` 从 `.env` 生成，输出 `export K='V'` 行。`--sql <pg|mysql|tidb>`（默认 `pg`）决定全部 SQL 测试变量，`--kv <redis|valkey>`（默认 `redis`）决定 `KXED_TEST_TASK_REDIS_URL`、`_CONTAINER` 与 `KXED_TEST_CACHE_REDIS_URL`，`--bench <pg|mysql|redis|valkey>` 额外输出 `KXED_BENCH_TASK_DATABASE_URL`；检索引擎、session、netfilter 镜像、faketime 镜像与 `benchmark/` 的 `KXED_SURFACES_*`、`KXED_SATURATE_REDIS_URL` 每次都输出。只在子 shell 里使用，不要与 `cargo xtask gate` 共用同一个 shell：设置了 `KXED_TEST_TASK_DATABASE_URL` 后，gate 的 nextest 步会改连真实库。
 
 真实库轮次的唯一来源是 `cargo xtask services rounds`，它为每一轮自己生成同一组变量再运行测试，不需要先 `eval`：
 

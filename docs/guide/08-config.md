@@ -166,7 +166,7 @@ plugin 的 section（如 `database` 归 `SeaOrmPlugin`）配了值、对应 plug
 | `server.public.enabled` | `KXED__SERVER__PUBLIC__ENABLED` | `true` | 关掉后只保留三个运维 endpoint |
 | `tasks.execution.enabled` | `KXED__TASKS__EXECUTION__ENABLED` | `true` | [后台任务](04-tasks.md)的 Task handler |
 | `tasks.scheduling.enabled` | `KXED__TASKS__SCHEDULING__ENABLED` | `true` | [Cron](05-cron.md) 的 timer |
-| `residents.hosting.enabled` | `KXED__RESIDENTS__HOSTING__ENABLED` | `true` | [Resident](06-resident.md) 的房间实体是否落在本进程 |
+| `residents.hosting.enabled` | `KXED__RESIDENTS__HOSTING__ENABLED` | `true` | [Resident](06-residents.md) 的房间实体是否落在本进程 |
 | `residents.call_timeout` | `KXED__RESIDENTS__CALL_TIMEOUT` | `5s` | `ResidentRef::call` 的默认截止时间 |
 | `fabric.seeds` | `KXED__FABRIC__SEEDS` | 空 | 逗号分隔的其他进程 gossip 地址，见[跑多进程](10-cluster.md) |
 | `chat.max_text_bytes` | `KXED__CHAT__MAX_TEXT_BYTES` | `256` | 本篇的 `ChatConfig` |

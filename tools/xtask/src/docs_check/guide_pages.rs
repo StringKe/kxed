@@ -2,6 +2,7 @@
 //! 编号连续、索引按序列全、首段简短、先给代码、恰好一个带 `bash exec` 的 `## 验证`、篇幅有限。
 
 use super::markdown::{line_of, options, outline};
+use super::translations::ENGLISH_GUIDE_DIR;
 use super::{links, read, Tracked};
 use crate::guide_check::catalog::{self, GUIDE_DIR};
 use anyhow::Result;
@@ -53,7 +54,77 @@ pub(super) fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
     for page in &pages {
         failures.extend(page_shape(page, &read(root, page)?));
     }
+    for dir in [GUIDE_DIR, ENGLISH_GUIDE_DIR] {
+        let index = format!("{dir}/{INDEX}");
+        if !tracked.is_file(&index) {
+            continue;
+        }
+        let mut titles = Vec::new();
+        for name in tracked.files_in(dir) {
+            if name.ends_with(".md") && name != INDEX {
+                let title = h1(&read(root, &format!("{dir}/{name}"))?);
+                titles.push((name, title));
+            }
+        }
+        failures.extend(index_titles(&index, &read(root, &index)?, &titles));
+    }
     Ok(failures)
+}
+
+fn h1(source: &str) -> String {
+    let headings = outline(source).headings;
+    let first = headings.into_iter().find(|heading| heading.level == 1);
+    first
+        .map(|heading| heading.text.trim().to_owned())
+        .unwrap_or_default()
+}
+
+/// 索引里指向分篇的链接文字等于该篇 H1，或 H1 冒号前的部分；排查页不进编号列表。
+/// `titles` 是（文件名, H1）。
+pub(super) fn index_titles(index: &str, source: &str, titles: &[(String, String)]) -> Vec<String> {
+    let mut failures = Vec::new();
+    let mut ordered = Vec::new();
+    let mut link: Option<(usize, String, String)> = None;
+    for (event, range) in Parser::new_ext(source, options()).into_offset_iter() {
+        match event {
+            Event::Start(Tag::List(start)) => ordered.push(start.is_some()),
+            Event::End(TagEnd::List(_)) => {
+                ordered.pop();
+            }
+            Event::Start(Tag::Link { dest_url, .. }) => {
+                let target = dest_url.split('#').next().unwrap_or_default();
+                let target = target.strip_prefix("./").unwrap_or(target).to_owned();
+                link = Some((line_of(source, range.start), target, String::new()));
+            }
+            Event::Text(text) | Event::Code(text) => {
+                if let Some((_, _, words)) = link.as_mut() {
+                    words.push_str(&text);
+                }
+            }
+            Event::End(TagEnd::Link) => {
+                let Some((line, target, words)) = link.take() else {
+                    continue;
+                };
+                if ordered.last() != Some(&true) {
+                    continue;
+                }
+                if target == TROUBLESHOOTING {
+                    failures.push(format!("{index}:{line}: {TROUBLESHOOTING} is not a numbered page; link it after the ordered list"));
+                }
+                let Some((_, title)) = titles.iter().find(|(name, _)| *name == target) else {
+                    continue;
+                };
+                let title: &str = title;
+                let short = title.split(['：', ':']).next().unwrap_or_default().trim();
+                let words = words.trim();
+                if words != title && words != short {
+                    failures.push(format!("{index}:{line}: the numbered link to {target} reads `{words}` but the page title is `{title}`; write the title or the part before its colon"));
+                }
+            }
+            _ => {}
+        }
+    }
+    failures
 }
 
 /// catalog 静默跳过不带编号的文件，这里把写错的文件名报出来。

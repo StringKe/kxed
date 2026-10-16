@@ -53,7 +53,31 @@ pub const RULES: &[Rule] = &[
     },
     Rule {
         modules: &["alerts.rs", "changelog.rs", "upgrading.rs", "releasing.rs", "tools.rs", "metrics.rs", "codes.rs", "sources.rs"],
-        text: "alert counts and tests, breaking-change upgrade links, upgrade-section commits, the publish order table, the prerequisite table, metric names, DESIGN metric labels and error codes match the code",
+        text: "alert counts, tests and Kxed<Domain><Subject><State> alert names, breaking-change upgrade links, upgrade-section commits, the publish order table, the prerequisite table, metric names, DESIGN metric labels and error codes match the code",
+    },
+    Rule {
+        modules: &["naming_exceptions.rs"],
+        text: "every exception the naming rules read from tools/xtask/src/code_shape/naming/exceptions.rs has a row in the docs/NAMING.md exception table",
+    },
+    Rule {
+        modules: &["doc_names.rs"],
+        text: "standalone Markdown files are UPPER-KEBAB.md, verification records dated 2026-10-13 or later are <date>-<rev8>-<kind>.md and scripts are lowercase kebab-case",
+    },
+    Rule {
+        modules: &["env_names.rs"],
+        text: "compose host variables carry the config key name and production code reads only the bootstrap single-underscore KXED_ variables",
+    },
+    Rule {
+        modules: &["config_names.rs"],
+        text: "config keys in key tables use the fixed time, switch, rotation and table words of docs/NAMING.md section 5",
+    },
+    Rule {
+        modules: &["code_names.rs", "metric_names.rs"],
+        text: "error codes end with a situation word, and produced kxed_* metric names write in_flight, singular subjects and singular outcome suffixes",
+    },
+    Rule {
+        modules: &["command_verbs.rs"],
+        text: "command paths end with an action, single segments are built-in commands, and delete, purge, revoke, reset, fresh and refresh commands are destructive",
     },
     Rule {
         modules: &["commits.rs"],
@@ -125,7 +149,7 @@ pub const RULES: &[Rule] = &[
     },
     Rule {
         modules: &["guide_pages.rs"],
-        text: "docs/guide pages are numbered without gaps, listed in order by the index and follow the page structure",
+        text: "docs/guide pages are numbered without gaps, listed in order by the index under their own titles with troubleshooting.md outside the numbered list, and follow the page structure",
     },
     Rule {
         modules: &["command_names.rs"],

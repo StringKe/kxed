@@ -1,6 +1,6 @@
 //! `resident list` 是离线命令：只读编进 binary 的声明，不启动 plugin。
 
-use kxed_core::command::{command_decls, offline_state, CommandTier, ParsedArgs};
+use kxed_core::command::{command_registrations, offline_state, CommandTier, ParsedArgs};
 use kxed_core::{AppCtx, ConfigLoader};
 use kxed_resident::{Resident, ResidentCtx, ResidentRegistration, IDLE_TIMEOUT_UNSET};
 use serde::{Deserialize, Serialize};
@@ -57,7 +57,7 @@ inventory::submit! {
 
 #[tokio::test]
 async fn resident_list_runs_offline_and_lists_every_declaration() {
-    let decl = command_decls()
+    let decl = command_registrations()
         .into_iter()
         .find(|decl| decl.path == ["resident", "list"])
         .expect("resident list is declared");

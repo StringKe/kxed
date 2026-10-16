@@ -23,8 +23,8 @@
 ```bash
 key_file="$(mktemp)"
 openssl rand -base64 48 | tr -d '\n' >"$key_file"
-export KXED_AUTH_JWT_SECRET="$(cat "$key_file")"
-export KXED_APP_KEY="$(openssl rand 64 | base64 | tr -d '\n')"
+export KXED__AUTH__JWT__SECRET="$(cat "$key_file")"
+export KXED__APP__KEY="$(openssl rand 64 | base64 | tr -d '\n')"
 n1=(-f deploy/compose/n1/compose.yaml -f deploy/compose/n1/full-backend.yaml)
 docker compose "${n1[@]}" up --build --wait
 curl --fail http://127.0.0.1:9090/readyz
@@ -36,7 +36,7 @@ docker compose "${n1[@]}" down
 每个应用服务都设 `KXED__SERVER__MANAGEMENT__BIND=0.0.0.0:9090`：HTTP 绑 `0.0.0.0` 的进程不带运维端口会拒绝启动，`/healthz`、`/readyz`、`/metrics` 只在 `9090` 应答，业务端口 `8080` 对它们返回 404。healthcheck 打 `9090`；`n1` 与 `split` 把 `9090` 只发布到 host 的 `127.0.0.1`（`KXED_MANAGEMENT_PORT` 可改 host 端口），代理拓扑不发布它，入口只转发 `/readyz`。
 
 - `auth.jwt.secret` 是 `/ws`、`/push`、`/broadcast`、`/jobs`、`/compute` 等受保护路由的 HS256 JWT 签名密钥，访问规则见 [full-backend 安全边界](../../examples/full-backend/README.md#安全边界)。`app.key` 是标准 base64、解码后至少 64 字节的应用主密钥，session cookie 的签名密钥从它派生，不再单独配置。image 内的配置不带这两项的值，缺失注入时进程拒绝启动。
-- `n1`、`nginx`、`caddy` 分别从 host 环境变量 `KXED_AUTH_JWT_SECRET` 与 `KXED_APP_KEY` 注入，容器内变成 `KXED__AUTH__JWT__SECRET` 与 `KXED__APP__KEY`。`split` 与 `full-stack` 由 `prepare-secrets.sh` 生成 `secrets/jwt_secret`、`secrets/auth.toml`、`secrets/app_key`、`secrets/app.toml` 与 `secrets/session.toml`，作为 Compose secret 挂到 `/etc/kxed/environments/production`。
+- `n1`、`nginx`、`caddy` 从 host 环境变量 `KXED__AUTH__JWT__SECRET` 与 `KXED__APP__KEY` 注入，容器内用同名变量，host 与容器写法一致。`split` 与 `full-stack` 由 `prepare-secrets.sh` 生成 `secrets/jwt_secret`、`secrets/auth.toml`、`secrets/app_key`、`secrets/app.toml` 与 `secrets/session.toml`，作为 Compose secret 挂到 `/etc/kxed/environments/production`。
 - `KXED_ENV=production` 下这个目录是 image 内 `/etc/kxed` 基础层的 overlay，文件只覆盖其中写出的 key，未写的 key（如 cookie 名、`server.http.max_in_flight`、`tasks.admission_timeout`）保持与 `n1` 相同。
 - 应用服务不能设置 `KXED_CONFIG_DIR`，否则整个基础层不再加载。卷、secret、config 与 tmpfs 的挂载目标也不能是 `/etc/kxed`、它的上级目录，或 `/etc/kxed` 下 production overlay 之外的路径，否则基础层被整体或逐文件替换。`cargo xtask compose-contract` 拒绝这些写法，也拒绝缺少这两项注入的应用服务。
 - image 的 production overlay 把 session cookie 设为 `Secure`，浏览器只在 HTTPS 上回传它。这些拓扑都是明文 HTTP 的本机演示，因此 `n1`、`nginx`、`caddy`、`split` 用 `KXED__SESSION__COOKIE__SECURE: "false"` 覆盖，`full-stack` 的 `secrets/session.toml` 写 `secure = false`。放到 HTTPS 入口后面时删掉这项覆盖。

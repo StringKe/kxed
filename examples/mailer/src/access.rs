@@ -36,7 +36,7 @@ pub(crate) fn require_auth(mut loader: ConfigLoader) -> kxed::Result<ConfigLoade
 ///
 /// 离线命令：只读配置，不启动 plugin、不连 SMTP。生产环境由账户服务签发 token。
 #[derive(Command)]
-#[command(name = "token", offline)]
+#[command(name = "token issue", offline)]
 pub(crate) struct IssueToken {
     /// JWT subject，即用户 id
     subject: String,

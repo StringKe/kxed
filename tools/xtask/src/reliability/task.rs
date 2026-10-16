@@ -2,7 +2,7 @@ use super::resident::{build, run_release};
 use crate::support::evidence::Evidence;
 use anyhow::{bail, Result};
 
-const DATABASE: &str = "KXED_TASK_BENCH_DATABASE_URL";
+const DATABASE: &str = "KXED_BENCH_TASK_DATABASE_URL";
 /// Fabric 分区与数据源分区共用同一 binary 与数据源，依次运行；任一 SKIP 记 UNKNOWN，任一失败即失败。
 const MODES: [(&str, &str); 2] = [
     ("--partition", "TASK_PARTITION"),

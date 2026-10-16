@@ -80,14 +80,14 @@ impl Window {
 }
 
 pub fn window_ms() -> Result<u64, String> {
-    match std::env::var("KXED_TASK_BENCH_SUSTAINED_MS") {
+    match std::env::var("KXED_BENCH_TASK_SUSTAINED_MS") {
         Ok(value) => value
             .parse::<u64>()
             .ok()
             .filter(|value| (500..=600_000).contains(value))
-            .ok_or("KXED_TASK_BENCH_SUSTAINED_MS must be 500..=600000".into()),
+            .ok_or("KXED_BENCH_TASK_SUSTAINED_MS must be 500..=600000".into()),
         Err(std::env::VarError::NotPresent) => Ok(DEFAULT_WINDOW_MS),
-        Err(_) => Err("invalid KXED_TASK_BENCH_SUSTAINED_MS".into()),
+        Err(_) => Err("invalid KXED_BENCH_TASK_SUSTAINED_MS".into()),
     }
 }
 

@@ -9,7 +9,7 @@
 3. [WebSocket](03-websocket.md)：连接、topic 广播、推送、浏览器频道订阅、presence channel 成员表、断开用户与连接存活
 4. [后台任务](04-tasks.md)：`#[task]`、提交 builder 与 `output()`、重试、失败钩子、任务链 `.then` 与 `.catch`、唯一任务、批次进度、死信、优先级、队列与暂停、互斥键、限速与全局并发
 5. [Cron](05-cron.md)：周期计划、自定义指标、补跑与重叠、更换与取消
-6. [Resident](06-resident.md)：有状态房间、重建与调用错误
+6. [Resident](06-residents.md)：有状态房间、重建与调用错误
 7. [Event 订阅](07-events.md)：`emit`、三种 `#[on]` 订阅与 durable 去重
 8. [配置](08-config.md)：typed section、来源优先级与预检
 9. [运维命令](09-commands.md)：binary 自带的内建命令、`#[derive(Command)]` 与命令进程
@@ -18,13 +18,14 @@
 12. [Search](12-search.md)：用 `SeaOrmPlugin` 连库、`SeaOrmPlugin::migrate` 建业务表，再做归档与全文检索
 13. [认证](13-auth.md)：登录、受保护路由、撤销、确认密码后才能改密与 TOTP 管理的入口、角色与权限、按 URL 授权、对象级授权与代发起人授权的 `TaskIdentity`
 14. [HTTP 扩展](14-http-extras.md)：SSE、上传、静态文件、多语言文案、模板、按账户限流、缓存与对象存储
-15. [TLS 与 gRPC](15-tls-grpc.md)：HTTP/2、进程内 TLS、反向代理之后的客户端 IP 与 gRPC
+15. [TLS、HTTP/2 与 gRPC](15-tls-grpc.md)：HTTP/2、进程内 TLS、反向代理之后的客户端 IP 与 gRPC
 16. [关系数据库](16-database.md)：分页列表、增删改查、路由模型绑定、请求体校验、按角色保护写操作、按租户隔离、冲突重放事务、第二个数据库与乐观锁
 17. [通知](17-notifications.md)：站内信随业务事务落库、在线推送、已读与死信重放
 18. [签名 URL、加密与 webhook](18-signing-webhooks.md)：`app.key`、签名链接、加密 cookie、入站 webhook 验签与重放去重
 19. [JSON API](19-api.md)：分页列表、`router.api` 生成 OpenAPI 文档、调用第三方 HTTP API 与用户注册登录
 20. [迁移与演示数据](20-migrations.md)：写迁移、`migrate` 命令回滚与重做、Seeder、Factory 与测试库
-21. [排查](troubleshooting.md)：按现象查原因
+
+按现象查原因见 [排查](troubleshooting.md)，它不是独立工程，不编号。
 
 ## 怎么读
 

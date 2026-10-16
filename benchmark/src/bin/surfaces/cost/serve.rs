@@ -10,7 +10,7 @@ use std::time::Instant;
 use tokio::io::AsyncReadExt;
 use tokio::net::TcpListener;
 
-pub(crate) const SERVE_ENV: &str = "KXED_SURFACE_COST_SERVE";
+pub(crate) const SERVE_ENV: &str = "KXED_SURFACES_COST_SERVE";
 const DESCRIPTORS: u64 = 8_192;
 
 /// 子进程启动被测服务，stdout 输出一行 `READY {...}`，stdin 关闭时退出；`ready_ms` 从 `main` 入口计起。

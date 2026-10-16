@@ -12,8 +12,8 @@
 |---|---|
 | 依赖与 feature | [dependency-patches](#dependency-patches)、[fly-sqlx-patch-marker](#fly-sqlx-patch-marker)、[feature-names](#feature-names)、[seaorm-feature-auth-storage](#seaorm-feature-auth-storage) |
 | 本次结构重构（先读） | [facade-paths](#facade-paths)、[context-access](#context-access)、[failure-classes](#failure-classes)、[payload-codec](#payload-codec)、[declaration-names](#declaration-names)、[dev-storage-rebuild](#dev-storage-rebuild)、[app-entry](#app-entry)、[config-section-derive](#config-section-derive) |
-| 运维命令 | [commands](#commands)、[seaorm-command-process](#seaorm-command-process)、[method-route](#method-route)、[command-output](#command-output)、[command-exit](#command-exit)、[task-commands-storage](#task-commands-storage)、[command-non-exhaustive](#command-non-exhaustive)、[dead-letter-commands-bounded](#dead-letter-commands-bounded)、[command-process-refusals](#command-process-refusals)、[command-process-local-database](#command-process-local-database)、[command-check](#command-check)、[command-target](#command-target)、[command-target-write-back](#command-target-write-back)、[serve-global-options](#serve-global-options)、[command-run-context-by-reference](#command-run-context-by-reference)、[plugin-configuration-exit-78](#plugin-configuration-exit-78)、[migrate-down-rollback-error](#migrate-down-rollback-error)、[search-dead-retry-bounded](#search-dead-retry-bounded)、[migrate-command-refusals](#migrate-command-refusals)、[command-paging-convention](#command-paging-convention)、[plugin-preflight-before-build](#plugin-preflight-before-build)、[undispatched-command-exit](#undispatched-command-exit)、[command-registration-codes](#command-registration-codes)、[command-relative-sqlite](#command-relative-sqlite)、[auth-prune-limit](#auth-prune-limit)、[maintenance-scope](#maintenance-scope)、[maintenance-business-database](#maintenance-business-database)、[fly-member-role-option](#fly-member-role-option)、[account-commands-and-keys](#account-commands-and-keys)；已并入 command-paging-convention 的 [cron-list-paged](#cron-list-paged)、[search-dead-list-paged](#search-dead-list-paged)、[task-paging-next](#task-paging-next)；已并入 plugin-preflight-before-build 的 [preflight-without-config-repository](#preflight-without-config-repository)；已并入 commands 的 [config-check-value](#config-check-value) |
-| 配置、进程内实现与部署 | [auth-jwt-secret](#auth-jwt-secret)、[task-queues-default](#task-queues-default)、[config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[config-check-plugin-graph](#config-check-plugin-graph)、[config-check-identities](#config-check-identities)、[durable-identity](#durable-identity)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[object-store-process-local](#object-store-process-local)、[trusted-proxy](#trusted-proxy)、[client-ip-source](#client-ip-source)、[forwarded-header-order](#forwarded-header-order)、[real-ip-inside-cidrs](#real-ip-inside-cidrs)、[second-factor-process-local](#second-factor-process-local)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[trace-field-names](#trace-field-names)、[observability-names](#observability-names)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label)、[proxy-exempt-sources](#proxy-exempt-sources)、[full-backend-local-loopback](#full-backend-local-loopback)、[runtime-shutdown-grace](#runtime-shutdown-grace)、[uses-config](#uses-config)、[deploy-template](#deploy-template)、[deploy-template-security](#deploy-template-security)、[implicit-environment-overlay](#implicit-environment-overlay)、[declared-names-report](#declared-names-report)、[seaorm-from-connection-identity](#seaorm-from-connection-identity)、[seaorm-server-identity](#seaorm-server-identity)、[logging-layer](#logging-layer)、[app-namespace](#app-namespace)、[database-config-non-exhaustive](#database-config-non-exhaustive)、[compose-app-key](#compose-app-key)、[example-binary-names](#example-binary-names)、[benchmark-and-xtask-names](#benchmark-and-xtask-names)；已并入 deploy-template-security 的 [deploy-template-allow-without-security](#deploy-template-allow-without-security)；已并入 implicit-environment-overlay 的 [implicit-environment-release](#implicit-environment-release) |
+| 运维命令 | [commands](#commands)、[seaorm-command-process](#seaorm-command-process)、[method-route](#method-route)、[command-output](#command-output)、[command-exit](#command-exit)、[task-commands-storage](#task-commands-storage)、[command-non-exhaustive](#command-non-exhaustive)、[dead-letter-commands-bounded](#dead-letter-commands-bounded)、[command-process-refusals](#command-process-refusals)、[command-process-local-database](#command-process-local-database)、[command-check](#command-check)、[command-target](#command-target)、[command-target-write-back](#command-target-write-back)、[serve-global-options](#serve-global-options)、[command-run-context-by-reference](#command-run-context-by-reference)、[plugin-configuration-exit-78](#plugin-configuration-exit-78)、[migrate-down-rollback-error](#migrate-down-rollback-error)、[search-dead-retry-bounded](#search-dead-retry-bounded)、[migrate-command-refusals](#migrate-command-refusals)、[command-paging-convention](#command-paging-convention)、[plugin-preflight-before-build](#plugin-preflight-before-build)、[undispatched-command-exit](#undispatched-command-exit)、[command-registration-codes](#command-registration-codes)、[command-relative-sqlite](#command-relative-sqlite)、[auth-prune-limit](#auth-prune-limit)、[maintenance-scope](#maintenance-scope)、[maintenance-business-database](#maintenance-business-database)、[fly-member-role-option](#fly-member-role-option)、[account-commands-and-keys](#account-commands-and-keys)、[mailer-token-issue](#mailer-token-issue)、[command-registration-name](#command-registration-name)；已并入 command-paging-convention 的 [cron-list-paged](#cron-list-paged)、[search-dead-list-paged](#search-dead-list-paged)、[task-paging-next](#task-paging-next)；已并入 plugin-preflight-before-build 的 [preflight-without-config-repository](#preflight-without-config-repository)；已并入 commands 的 [config-check-value](#config-check-value) |
+| 配置、进程内实现与部署 | [auth-jwt-secret](#auth-jwt-secret)、[task-queues-default](#task-queues-default)、[config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[config-check-plugin-graph](#config-check-plugin-graph)、[config-check-identities](#config-check-identities)、[durable-identity](#durable-identity)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[object-store-process-local](#object-store-process-local)、[trusted-proxy](#trusted-proxy)、[client-ip-source](#client-ip-source)、[forwarded-header-order](#forwarded-header-order)、[real-ip-inside-cidrs](#real-ip-inside-cidrs)、[second-factor-process-local](#second-factor-process-local)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[trace-field-names](#trace-field-names)、[observability-names](#observability-names)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label)、[proxy-exempt-sources](#proxy-exempt-sources)、[full-backend-local-loopback](#full-backend-local-loopback)、[runtime-shutdown-grace](#runtime-shutdown-grace)、[uses-config](#uses-config)、[deploy-template](#deploy-template)、[deploy-template-security](#deploy-template-security)、[implicit-environment-overlay](#implicit-environment-overlay)、[declared-names-report](#declared-names-report)、[seaorm-from-connection-identity](#seaorm-from-connection-identity)、[seaorm-server-identity](#seaorm-server-identity)、[logging-layer](#logging-layer)、[app-namespace](#app-namespace)、[database-config-non-exhaustive](#database-config-non-exhaustive)、[compose-app-key](#compose-app-key)、[example-binary-names](#example-binary-names)、[benchmark-and-xtask-names](#benchmark-and-xtask-names)、[host-variable-names](#host-variable-names)；已并入 deploy-template-security 的 [deploy-template-allow-without-security](#deploy-template-allow-without-security)；已并入 implicit-environment-overlay 的 [implicit-environment-release](#implicit-environment-release) |
 | HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection)、[state-extractor](#state-extractor)、[http-route-conflict](#http-route-conflict)、[http-extractors](#http-extractors)、[multipart-extractor](#multipart-extractor)、[multipart-next-file](#multipart-next-file)、[idempotency-key-scope](#idempotency-key-scope)、[prelude-form](#prelude-form)、[router-layer](#router-layer)、[outbound-receive-redirect](#outbound-receive-redirect)、[outbound-public-targets](#outbound-public-targets)、[app-cookie-expiry](#app-cookie-expiry)、[channels-revalidation](#channels-revalidation)、[openapi-routes-one-path](#openapi-routes-one-path)、[openapi-route-docs](#openapi-route-docs)；已并入 csp 的 [csp-form-action](#csp-form-action)；已并入 idempotency-key-scope 的 [idempotency-key-anonymous-scope](#idempotency-key-anonymous-scope)；已并入 router-layer 的 [route-group-layer](#route-group-layer)、[method-route-layer-all-methods](#method-route-layer-all-methods) |
 | 上下文、错误与改名 | [database-errors](#database-errors)、[session-handle](#session-handle)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[app-err-violations](#app-err-violations)、[business-failure-class](#business-failure-class)、[config-repository-config](#config-repository-config)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[non-exhaustive-error-structs](#non-exhaustive-error-structs)、[renames](#renames)、[database-log-kinds](#database-log-kinds)、[after-side-effect-failure](#after-side-effect-failure)、[testing-submissions](#testing-submissions)、[testing-requests](#testing-requests)、[app-err-not-found](#app-err-not-found)、[same-names](#same-names)、[core-method-names](#core-method-names)、[error-code-names](#error-code-names)、[task-resident-names](#task-resident-names)、[seaorm-redis-names](#seaorm-redis-names)、[session-names](#session-names)、[cache-generation-refresh-interval](#cache-generation-refresh-interval)、[object-store-names](#object-store-names)、[http-client-names](#http-client-names)、[search-notify-names](#search-notify-names)、[security-names](#security-names) |
 | 宏与 Plugin API | [task-impl-block](#task-impl-block)、[macros](#macros)、[plugin-api](#plugin-api)、[async-handlers](#async-handlers)、[duplicate-capability-composite](#duplicate-capability-composite)、[seaorm-tenant-defaults](#seaorm-tenant-defaults)、[seaorm-cursor-columns](#seaorm-cursor-columns)、[found-binding](#found-binding) |
@@ -4306,7 +4306,7 @@ rg -n 'AccountError::Conflict' -g '*.rs'
 
 `Command` 新增缺省方法 `async fn check(&self, ctx: &AppCtx) -> Result<(), AppErr>`，并要求 `Sync`。破坏性命令的顺序改为：参数解析，启动 plugin，`check`，确认提示，`run`；此前确认提示在启动 plugin 之前。没有终端又缺 `--force` 时仍在启动 plugin 之前以 64 结束。
 
-手写 `kxed_core::command::CommandDecl` 的代码要补字段 `check`，`parse` 与 `run` 的装箱类型改为 `ParsedCommand`（`Box<dyn Any + Send + Sync>`）；derive 引用的内部函数由 `erased_run` 改为 `erased_entry`。
+手写 `kxed_core::command::CommandDecl` 的代码要补字段 `check`，`parse` 与 `run` 的装箱类型改为 `ParsedCommand`（`Box<dyn Any + Send + Sync>`）；derive 引用的内部函数由 `erased_run` 改为 `erased_entry`。`CommandDecl` 后来改名，见 [command-registration-name](#command-registration-name)。
 
 ```bash
 rg -n 'CommandDecl \{|derive\(Command\)' -g '*.rs'
@@ -4384,7 +4384,7 @@ rg -n '(serve|/app) .*--(json|color)|serve "\$@"' -g '*.sh' -g '*.yaml' -g '*.se
 
 引入提交：`d9769bdc`（2026-10-12）
 
-`Command::run` 的签名从 `async fn run(self, ctx: AppCtx)` 改为 `async fn run(self, ctx: &AppCtx)`，与 `check`、Task、Resident 和 `#[dispatch]` 一致。`CommandDecl::run` 与 `ErasedCommand::run` 仍按值接收 `AppCtx`，直接调用 `(decl.run)(parsed, ctx)` 的测试代码不用改。
+`Command::run` 的签名从 `async fn run(self, ctx: AppCtx)` 改为 `async fn run(self, ctx: &AppCtx)`，与 `check`、Task、Resident 和 `#[dispatch]` 一致。`CommandDecl::run` 与 `ErasedCommand::run` 仍按值接收 `AppCtx`，直接调用 `(decl.run)(parsed, ctx)` 的测试代码不用改。`CommandDecl` 后来改名，见 [command-registration-name](#command-registration-name)。
 
 ```bash
 rg -n 'fn run\(self, .*: AppCtx\)' -g '*.rs'
@@ -5927,7 +5927,7 @@ rg -n 'impl TopicPresenceListener|PresenceRuntime::managed' -g '*.rs'
 
 引入提交：`bd53280e`（2026-10-14）
 
-full-backend image 的配置不再带 `session.cookie.protection.key_base64`（现名 `session.cookie.protection.key`，见 [session-names](#session-names)）的空串占位，session cookie 密钥从 `app.key` 派生。`deploy/compose` 的 `n1`、`nginx`、`caddy` 改从 host 变量 `KXED_APP_KEY` 注入 `KXED__APP__KEY`，不再读 `KXED_SESSION_KEY_BASE64`；`split` 与 `full-stack` 的 `prepare-secrets.sh` 新生成 `secrets/app_key` 与 `secrets/app.toml`，作为 Compose secret `app_config` 挂到 production overlay，`secrets/session.toml` 不再带 key。`cargo xtask compose-contract` 要求每个应用服务都收到 `app.key`。
+full-backend image 的配置不再带 `session.cookie.protection.key_base64`（现名 `session.cookie.protection.key`，见 [session-names](#session-names)）的空串占位，session cookie 密钥从 `app.key` 派生。`deploy/compose` 的 `n1`、`nginx`、`caddy` 改从 host 变量 `KXED_APP_KEY` 注入 `KXED__APP__KEY`，不再读 `KXED_SESSION_KEY_BASE64`；`split` 与 `full-stack` 的 `prepare-secrets.sh` 新生成 `secrets/app_key` 与 `secrets/app.toml`，作为 Compose secret `app_config` 挂到 production overlay，`secrets/session.toml` 不再带 key。`cargo xtask compose-contract` 要求每个应用服务都收到 `app.key`。host 变量后来改名 `KXED__APP__KEY`，见 [host-variable-names](#host-variable-names)。
 
 ```bash
 rg -n 'KXED_SESSION_KEY_BASE64|PROTECTION__KEY_BASE64|session_config' -g '*.yaml' -g '*.env' -g '*.sh'
@@ -6666,7 +6666,7 @@ async fn find_by_id(&self, user: i64) -> Result<Option<AccountRecord>, AccountEr
 
 `Command` 新增缺省方法 `async fn target(&self, ctx: &AppCtx) -> Result<Option<String>, AppErr>`：破坏性命令在 `check` 之后、确认提示之前求值，返回的文字写在提示的命令行之后。按用户名找账户的命令原来只回显命令行，用户名经规整后命中的可能是另一行，运维回车前看不出来；`fly user`、`fly totp`、`fly member remove`、`auth user` 与 `auth totp reset` 的破坏性命令现在写出解析到的账户 id 与库里存的用户名，例如 `Run "fly user delete Alice" (user 2 "alice") in environment "production"? [y/N]`。
 
-`#[derive(Command)]` 的命令不用改。手写 `kxed_core::command::CommandDecl` 的代码要补字段 `target`：`const ERASED: ErasedCommand = erased_entry::<T>();` 之后在 `check: ERASED.check` 旁加 `target: ERASED.target`。按整行比较确认提示的脚本与用例，对实现了 `target` 的命令改为匹配命令行之后多出的 ` (<目标>)`。
+`#[derive(Command)]` 的命令不用改。手写 `kxed_core::command::CommandDecl` 的代码要补字段 `target`：`const ERASED: ErasedCommand = erased_entry::<T>();` 之后在 `check: ERASED.check` 旁加 `target: ERASED.target`。按整行比较确认提示的脚本与用例，对实现了 `target` 的命令改为匹配命令行之后多出的 ` (<目标>)`。`CommandDecl` 后来改名，见 [command-registration-name](#command-registration-name)。
 
 ```bash
 rg -n 'CommandDecl \{|in environment' -g '*.rs'
@@ -6766,7 +6766,7 @@ txn.commit().await?;
 | 改动 | 迁移 |
 |---|---|
 | `fn target(&mut self, ctx: &AppCtx)` | 实现了 `target` 的命令把 `&self` 改成 `&mut self`；解析结果要带到 `run` 时写回参数字段 |
-| `ErasedCommand::target` 与 `CommandDecl::target` 的函数指针收 `&mut (dyn Any + Send + Sync)` | 手写 `CommandDecl` 时照旧写 `target: ERASED.target`，不用改 |
+| `ErasedCommand::target` 与 `CommandDecl::target` 的函数指针收 `&mut (dyn Any + Send + Sync)` | 手写 `CommandDecl`（现名见 [command-registration-name](#command-registration-name)）时照旧写 `target: ERASED.target`，不用改 |
 | `fly member` 四条命令改为租户在前：`fly member add <tenant> <username> <role>`、`role <tenant> <username> <role>`、`remove <tenant> <username>`、`show <tenant> <username>`；`fly member remove` 的用户名可以换成 `--id <ID>`，解析到的 id 写回 `--id`。可选的用户名之后不能再跟必填的租户，所以租户挪到前面，四条命令保持同一顺序 | 脚本与运维手册里的 `fly member` 命令交换用户名与租户两个参数；`fly member add` 角色不同时报错里给出的 `fly member role` 命令已是新顺序；`add` 与 `role` 的角色后来改为 `--role` 选项，见 [fly-member-role-option](#fly-member-role-option)，`role` 的现名见 [account-commands-and-keys](#account-commands-and-keys) |
 
 ```bash
@@ -7843,4 +7843,79 @@ expr: sum without (op) (rate(kxed_session_backend_errors_total[5m])) > 0
 expr: increase(kxed_fabric_dial_failure_total[5m]) > 0
 expr: sum without (operation) (rate(kxed_session_backend_error_total[5m])) > 0
 - matchers: [alertname="KxedFabricLiveNodesDeclined"]
+```
+
+## host-variable-names
+
+引入提交：Unreleased
+
+`deploy/compose` 的 `n1`、`nginx`、`caddy` 从 host 变量 `KXED_APP_KEY`、`KXED_AUTH_JWT_SECRET` 注入容器里的 `KXED__APP__KEY`、`KXED__AUTH__JWT__SECRET`，同一项配置在 host 与容器里是两个名字，只差一个下划线的写法被配置加载器静默忽略。benchmark 的变量也没有统一前缀：性能面 worker 用 `KXED_SURFACE_*`，同一工具的其他变量是 `KXED_SURFACES_*`；Task 与 Event 基准把领域写在 `BENCH` 前面，与 `KXED_BENCH_LAUNCHER` 等变量的顺序相反；S23 的 Meilisearch 变量写成缩写 `MEILI`。这些变量只出现在参考部署与仓库自己的基准里，应用代码不受影响。
+
+| 改动 | 迁移 |
+|---|---|
+| compose 的 host 变量 `KXED_APP_KEY`、`KXED_AUTH_JWT_SECRET` 改为与配置键对应的 `KXED__APP__KEY`、`KXED__AUTH__JWT__SECRET`，`deploy/compose/smoke.sh` 同步 | 启动 `n1`、`nginx`、`caddy` 前按新名字 `export`；`split` 与 `full-stack` 读 secret 文件，不受影响 |
+| `KXED_SURFACE_JOB`、`KXED_SURFACE_SOAK`、`KXED_SURFACE_COST_SERVE` 改为 `KXED_SURFACES_JOB`、`KXED_SURFACES_SOAK`、`KXED_SURFACES_COST_SERVE` | 这三个变量由 `kxed-surfaces` 写给自己的 worker，手工复现 worker 时按新名字设置 |
+| `KXED_TASK_BENCH_*` 改为 `KXED_BENCH_TASK_*`（`DATABASE_URL`、`SUSTAINED_MS`、`EMIT`、`NODES`、`REPS`、`POLL_INTERVAL_MS`、`LEDGER` 与 worker 内部变量），`KXED_EVENT_BENCH_*` 改为 `KXED_BENCH_EVENT_*`（`NODES`、`REPS`、`PAYLOADS` 与 worker 内部变量） | 基准脚本、AWS 分发脚本与 `cargo xtask reliability --only task-partition` 的数据源按新名字设置；`cargo xtask services env --bench` 已输出新名字 |
+| `KXED_SURFACES_SEARCH_MEILI_URL`、`KXED_SURFACES_SEARCH_MEILI_KEY` 改为 `KXED_SURFACES_SEARCH_MEILISEARCH_URL`、`KXED_SURFACES_SEARCH_MEILISEARCH_KEY`，与 `KXED_TEST_SEARCH_MEILISEARCH_URL` 一致 | 同上 |
+
+```bash
+rg -n 'KXED_APP_KEY|KXED_AUTH_JWT_SECRET|KXED_SURFACE_(JOB|SOAK|COST_SERVE)|KXED_(TASK|EVENT)_BENCH_|KXED_SURFACES_SEARCH_MEILI_' -g '*.sh' -g '*.yaml' -g '*.env' -g '*.md' -g '*.rs'
+```
+
+改前：
+
+```bash
+export KXED_APP_KEY="$(openssl rand 64 | base64 | tr -d '\n')"
+KXED_TASK_BENCH_DATABASE_URL=postgres://kxed@127.0.0.1/kxed_bench ./target/release/kxed-task-orchestrator
+```
+
+改后：
+
+```bash
+export KXED__APP__KEY="$(openssl rand 64 | base64 | tr -d '\n')"
+KXED_BENCH_TASK_DATABASE_URL=postgres://kxed@127.0.0.1/kxed_bench ./target/release/kxed-task-orchestrator
+```
+
+## mailer-token-issue
+
+引入提交：Unreleased
+
+mailer 示例签发演示 token 的命令只有一段 `token`，没有动作；应用命令的路径是「域、动作」，单段只留给框架内建命令。命令改为 `token issue`，参数不变。
+
+```bash
+rg -n 'kxed-example-mailer( --)? token [^i]|"token", "[0-9]' -g '*.md' -g '*.sh' -g '*.rs'
+```
+
+改前：
+
+```bash
+cargo run --quiet --locked -p kxed-example-mailer -- token 1 ada@example.com
+```
+
+改后：
+
+```bash
+cargo run --quiet --locked -p kxed-example-mailer -- token issue 1 ada@example.com
+```
+
+## command-registration-name
+
+引入提交：Unreleased
+
+命令的静态登记 `kxed_core::command::CommandDecl` 用了缩写 `Decl`，同类登记项在 Task 与 Resident 里叫 `TaskRegistration`、`ResidentRegistration`。类型改名 `CommandRegistration`，列出全部登记的函数 `command_decls()` 改名 `command_registrations()`，字段与行为不变。`#[derive(Command)]` 的命令不用改；手写登记或在测试里按路径查登记的代码改名。
+
+```bash
+rg -n '\bCommandDecl\b|\bcommand_decls\b' -g '*.rs'
+```
+
+改前：
+
+```rust
+use kxed_core::command::{command_decls, CommandDecl};
+```
+
+改后：
+
+```rust
+use kxed_core::command::{command_registrations, CommandRegistration};
 ```

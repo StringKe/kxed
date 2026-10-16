@@ -4,13 +4,17 @@
 
 mod direction;
 mod driver_storage;
+mod naming;
+#[cfg(test)]
+mod naming_tests;
 #[cfg(test)]
 mod tests;
 
 use crate::support;
 use anyhow::{bail, Context, Result};
 use std::collections::BTreeSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::process::Command;
 use toml::{Table, Value};
 
 const SECTIONS: [&str; 3] = ["dependencies", "dev-dependencies", "build-dependencies"];
@@ -45,23 +49,55 @@ pub fn run() -> Result<()> {
     let facade = std::fs::read_to_string(root.join("crates/kxed/Cargo.toml"))
         .context("reading crates/kxed/Cargo.toml")?;
     let storages = driver_storage::violations(&facade)?;
-    for violation in violations.iter().chain(&directions).chain(&storages) {
+    let names = naming::violations(&tracked_manifests(&root)?)?;
+    for violation in violations
+        .iter()
+        .chain(&directions)
+        .chain(&storages)
+        .chain(&names)
+    {
         eprintln!("FAIL {violation}");
     }
-    if !violations.is_empty() || !directions.is_empty() || !storages.is_empty() {
+    if !violations.is_empty() || !directions.is_empty() || !storages.is_empty() || !names.is_empty()
+    {
         bail!(
-            "{} dependencies must inherit their [workspace.dependencies] entry; {} dependencies break the crate dependency direction in docs/LAYOUT.md; {} facade driver features miss an auth or session storage",
+            "{} dependencies must inherit their [workspace.dependencies] entry; {} dependencies break the crate dependency direction in docs/LAYOUT.md; {} facade driver features miss an auth or session storage; {} package, binary or feature names break docs/NAMING.md",
             violations.len(),
             directions.len(),
-            storages.len()
+            storages.len(),
+            names.len()
         );
     }
     println!(
-        "PASS: {} member manifests inherit every dependency the root declares ({} shared entries) and follow the crate dependency direction",
+        "PASS: {} member manifests inherit every dependency the root declares ({} shared entries), follow the crate dependency direction and name packages, binaries and features as docs/NAMING.md derives them",
         members.len(),
         shared.len()
     );
     Ok(())
+}
+
+/// git 跟踪的全部 `Cargo.toml`（含不在 workspace 里的 fixture 工程），`third_party/` 的上游副本除外。
+fn tracked_manifests(root: &Path) -> Result<Vec<(String, String)>> {
+    let output = support::output(
+        Command::new("git")
+            .args(["ls-files", "-z"])
+            .current_dir(root),
+    )?;
+    let mut manifests = Vec::new();
+    for name in output
+        .stdout
+        .split(|byte| *byte == 0)
+        .filter(|name| !name.is_empty())
+    {
+        let name = std::str::from_utf8(name).context("git returned a non-UTF-8 path")?;
+        let manifest = name == "Cargo.toml" || name.ends_with("/Cargo.toml");
+        if manifest && !name.starts_with("third_party/") {
+            let text = std::fs::read_to_string(root.join(name))
+                .with_context(|| format!("reading {name}"))?;
+            manifests.push((name.to_owned(), text));
+        }
+    }
+    Ok(manifests)
 }
 
 pub(crate) fn shared_dependencies(root: &str) -> Result<BTreeSet<String>> {

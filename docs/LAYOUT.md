@@ -185,7 +185,7 @@ docs/                      产品规格、设计、模型、benchmark 和布局�
 crates/core/src/
   access/                  按 guard 的角色与权限：Grants、GuardAccess 与注册表；对象级授权 Policy、Decision 与 PolicyRegistry
   audit/                   审计 Actor、actor id 类型配置、操作者作用域与审计列 DDL
-  command/                 运维命令合同：Command trait、CommandDecl 登记、ArgSpec 与 ParsedArgs、Output 表格与记录、CommandProcess 标记、RouteInfo 与 /stat 的 StatSections
+  command/                 运维命令合同：Command trait、CommandRegistration 登记、ArgSpec 与 ParsedArgs、Output 表格与记录、CommandProcess 标记、RouteInfo 与 /stat 的 StatSections
   config/                  ConfigSection schema、source precedence、repository、secret 与 validation
   crypto/                  app.key 应用密钥、Crypto 加解密、Signer 签名 URL 与 token、require_signature layer、Cookies 与 CookieLayer、webhook/ 的 VerifiedWebhook 入站验签、四种签名格式与 webhooks 配置
   handler/                 AppCtx 与全部上下文共用的 AppCtxAccess、Authenticated<G> guard extractor、AppErr HTTP 错误域、CallFailure 失败分类、PageQuery/CursorQuery 分页 extractor 与 Collection 响应、`multipart` feature 下的 Multipart 与 FileRule，以及 `sea-orm` feature 下的数据库错误分类与库身份查询（`database_identity`、比对连接池的 `server_identity`，以及按表比对调用方事务的 `table_identity` 与 `same_table`）

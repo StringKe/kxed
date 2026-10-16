@@ -17,7 +17,7 @@ rust-version = "1.98.1"
 kxed = { git = "https://github.com/StringKe/kxed.git" }
 ```
 
-新建 `src/rooms.rs`，房间只在内存里计数，落盘与重建的写法见 [Resident 的落盘与重建](06-resident.md#落盘与重建)：
+新建 `src/rooms.rs`，房间只在内存里计数，落盘与重建的写法见 [Resident 的落盘与重建](06-residents.md#落盘与重建)：
 
 ```rust
 use kxed::prelude::*;

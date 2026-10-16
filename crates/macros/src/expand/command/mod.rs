@@ -125,7 +125,7 @@ fn generate(input: &DeriveInput, private: &TokenStream2) -> syn::Result<TokenStr
             );
 
             #private::__inventory::submit! {
-                #private::command::CommandDecl {
+                #private::command::CommandRegistration {
                     path: &[#(#path),*],
                     about: #about,
                     long_about: #long_about,

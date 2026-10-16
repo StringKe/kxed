@@ -3,7 +3,7 @@
 //! SPEC 的破坏性命令清单与 `destructive` 标记逐条相同，漏改任一处都失败。
 
 use super::markdown::{line_of, outline, Outline};
-use super::{patch_retirement, read, sources, Tracked};
+use super::{command_verbs, patch_retirement, read, sources, Tracked};
 use anyhow::Result;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -65,6 +65,7 @@ pub fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
         Some(path) => catalog.shipped.extend([(path.join(" "), false)]),
         None => failures.push(missing_constant(BUILTIN_MODULE, CONFIG_CHECK)),
     }
+    failures.extend(command_verbs::check(&catalog.shipped, &catalog.samples));
     for guide in GUIDES.iter().filter(|guide| !tracked.is_file(guide)) {
         failures.push(format!("{guide}: is missing; the command table that lists every command the binary has lives in this page"));
     }

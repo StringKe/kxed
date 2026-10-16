@@ -45,6 +45,7 @@ kxed 使用同一份 Rust 业务代码、同一个 binary 和同一套 API 运�
 | 理解内部结构与设计取舍 | [实现设计](DESIGN.md) |
 | 设计 Panel、Dashboard、Manager 和 Admin 页面 | [Fly 设计规范](FLY-DESIGN.md) |
 | 定位职责、依赖方向和测试归属 | [仓库布局](LAYOUT.md) |
+| 给类型、方法、配置键、错误码、指标、命令和文件起名 | [命名规范](NAMING.md) |
 | 理解 Fabric 的内部传输 | [Fabric transport](FABRIC-TRANSPORT.md) |
 | 编写第三方 Plugin | [Plugin 指南](PLUGIN.md) |
 | 从零实现 Fly CRUD 应用 | [Fly 教程](FLY-GUIDE.md) |
@@ -61,12 +62,13 @@ kxed 使用同一份 Rust 业务代码、同一个 binary 和同一套 API 运�
 
 ## 维护与交接
 
-kxed 由单人维护。接手维护或做较大改动前，按下表取得上下文。机器核对只覆盖可比对的事实：目录树、链接、feature、配置键、指标、错误码、补丁清单、发布顺序与已删除 API 名由 `docs-check` 核对，文件形状由 `code-shape` 核对，依赖方向由 `manifest-check` 核对；设计取舍、已知问题与 rustdoc 的语义靠人工复核。
+kxed 由单人维护。接手维护或做较大改动前，按下表取得上下文。机器核对只覆盖可比对的事实：目录树、链接、feature、配置键、指标、错误码、补丁清单、发布顺序与已删除 API 名由 `docs-check` 核对，文件形状由 `code-shape` 核对，依赖方向由 `manifest-check` 核对，能机械判定的命名规则分布在这三步里（出处见 [命名规范](NAMING.md)）；设计取舍、已知问题与 rustdoc 的语义靠人工复核。
 
 | 需要的上下文 | 入口 |
 | --- | --- |
 | 仓库约束、门禁与提交规范 | 根 `CLAUDE.md` 与 `AGENTS.md`（由 `.stdai/standards/` 生成）、[贡献指南](../CONTRIBUTING.md) |
 | 每个目录与 crate 的职责、依赖方向和测试归属 | [仓库布局](LAYOUT.md) |
+| 命名规则、机械检查的出处与例外表 | [命名规范](NAMING.md) |
 | 机制与取舍 | [实现设计](DESIGN.md) |
 | 尚未发布的破坏性变化与迁移方式 | [变更记录](../CHANGELOG.md) 的 Unreleased 与 [升级指南](UPGRADING.md) |
 | 影响应用的已知问题与仓库验证缺口 | [已知问题](KNOWN-ISSUES.md) |
@@ -97,6 +99,7 @@ kxed 由单人维护。接手维护或做较大改动前，按下表取得上下
 | SPEC 错误类型表与 DESIGN session 后端取值对照枚举、SPEC 的 prelude 表、SPEC 的根路径表与模块表、CHANGELOG 新增名字的出处 | `enum_tables.rs`、`prelude.rs`、`spec_modules.rs`、`changelog_names.rs` |
 | 段落重复、细节归属、段落上限、教程页结构 | `repetition.rs`、`ownership.rs`、`paragraph_length.rs`、`guide_pages.rs` |
 | 故障矩阵的证据格、验收记录里没有结论的行到已知问题的链接、已知问题的行锚点 | `fault_matrix.rs`、`verification_unknowns.rs`、`known_issues.rs` |
+| 命名规范：例外表、文档与脚本文件名、环境变量、配置键、错误码、指标名、命令末段动词 | `naming_exceptions.rs`、`doc_names.rs`、`env_names.rs`、`config_names.rs`、`code_names.rs`、`metric_names.rs`、`command_verbs.rs` |
 | 本表、贡献指南的规则模块表、打印的规则清单与规则模块一一对应 | `rule_tables.rs` |
 
 按子系统的阅读顺序：
@@ -122,6 +125,7 @@ kxed 由单人维护。接手维护或做较大改动前，按下表取得上下
 | 执行语义的选择 | [运行模型](MODEL.md) | 不重述合同 |
 | 机制与取舍 | [实现设计](DESIGN.md) | 只写 why，不重述规则 |
 | 术语的一句话定义 | [术语表](GLOSSARY.md) | 不展开 |
+| 命名规则、正反例与例外 | [命名规范](NAMING.md) | 写名字，规则只链接 |
 | 操作步骤与可运行代码 | [上手教程](guide/README.md)、[Fly 教程](FLY-GUIDE.md)、[SDUI 扩展指南](LIVECELL-COMPONENT.md) | 合同只链接；每篇教程先给可运行代码，代码由门禁 `guide-check` 步重建、编译、运行验证命令并执行教程里的测试，标文件的句式见[贡献指南](../CONTRIBUTING.md#本地门禁) |
 | 部署步骤 | [部署指南](../deploy/README.md) 与各环境 README | 预检只写命令，结论链接配置参考 |
 | crate 与目录 README | 本目录用途、依赖、最短运行方法和入口；plugin README 另是本 plugin 配置键表的主参考 | 配置键表以外不写合同细节 |

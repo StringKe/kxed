@@ -42,9 +42,9 @@ if [[ "$topology" == "full-stack" || "$topology" == "split" ]]; then
 else
   jwt_key_file="$key_dir/jwt_secret"
   head -c 48 /dev/urandom | base64 | tr -d '\n' >"$jwt_key_file"
-  KXED_AUTH_JWT_SECRET="$(cat "$jwt_key_file")"
-  KXED_APP_KEY="$(head -c 64 /dev/urandom | base64 | tr -d '\n')"
-  export KXED_AUTH_JWT_SECRET KXED_APP_KEY
+  KXED__AUTH__JWT__SECRET="$(cat "$jwt_key_file")"
+  KXED__APP__KEY="$(head -c 64 /dev/urandom | base64 | tr -d '\n')"
+  export KXED__AUTH__JWT__SECRET KXED__APP__KEY
 fi
 
 # shellcheck source=tests/deploy/docker-hub.sh

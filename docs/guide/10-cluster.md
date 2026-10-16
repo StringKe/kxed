@@ -17,7 +17,7 @@ rust-version = "1.98.1"
 kxed = { git = "https://github.com/StringKe/kxed.git" }
 ```
 
-新建 `src/rooms.rs`，内容与 [Resident 篇第二步「落盘与重建」](06-resident.md#落盘与重建) 的完整代码相同：
+新建 `src/rooms.rs`，内容与 [Resident 篇第二步「落盘与重建」](06-residents.md#落盘与重建) 的完整代码相同：
 
 ```rust
 use kxed::prelude::*;

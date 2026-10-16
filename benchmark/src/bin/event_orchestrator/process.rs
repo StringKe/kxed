@@ -28,10 +28,10 @@ impl Node {
                 std::env::current_exe().map_err(|error| error.to_string())?,
             )
             .arg("--worker")
-            .env("KXED_EVENT_BENCH_NAMESPACE", namespace)
-            .env("KXED_EVENT_BENCH_N", count.to_string())
-            .env("KXED_EVENT_BENCH_GOSSIP", gossip)
-            .env("KXED_EVENT_BENCH_SEED", seed)
+            .env("KXED_BENCH_EVENT_NAMESPACE", namespace)
+            .env("KXED_BENCH_EVENT_N", count.to_string())
+            .env("KXED_BENCH_EVENT_GOSSIP", gossip)
+            .env("KXED_BENCH_EVENT_SEED", seed)
             .env(HOST_ENV, launcher.host(index)?.to_string())
             .stdio(Stdio::piped(), Stdio::piped(), Stdio::inherit())
             .spawn()?;

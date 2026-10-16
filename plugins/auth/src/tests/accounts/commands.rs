@@ -6,7 +6,7 @@ use crate::{
     hash_recovery_code, recovery_codes, AccountLogin, AuthSessions, LoginOptions, TotpAccounts,
     TotpSecret, TwoFactorAccounts,
 };
-use kxed_core::command::{command_decls, CommandDecl, Output, ParsedArgs};
+use kxed_core::command::{command_registrations, CommandRegistration, Output, ParsedArgs};
 use kxed_core::testing::{RunningPluginHarness, EVENT_LIMIT};
 use kxed_core::{AppCtx, AppErr, ExposeSecret, SecretString};
 use serde_json::json;
@@ -19,8 +19,8 @@ pub(super) const PASSWORD_CHILD: &str = "KXED_AUTH_PASSWORD_CHILD_USER";
 pub(super) const CREATE_CHILD: &str = "KXED_AUTH_CREATE_CHILD_USER";
 const RENEWED: &str = "staple battery horse correct";
 
-pub(super) fn declared(path: &[&str]) -> &'static CommandDecl {
-    command_decls()
+pub(super) fn declared(path: &[&str]) -> &'static CommandRegistration {
+    command_registrations()
         .into_iter()
         .find(|decl| decl.path == path)
         .unwrap_or_else(|| panic!("{path:?} is declared"))

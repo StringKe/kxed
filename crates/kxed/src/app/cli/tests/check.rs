@@ -9,8 +9,8 @@ use super::super::tree::Entry;
 use crate::app::config_check_tests::runtime_with;
 use crate::{App, AppCtx, AppErr};
 use kxed_core::command::{
-    erased_entry, ArgError, Command, CommandDecl, CommandExit, CommandTier, ErasedCommand, Output,
-    ParsedArgs, ParsedCommand,
+    erased_entry, ArgError, Command, CommandExit, CommandRegistration, CommandTier, ErasedCommand,
+    Output, ParsedArgs, ParsedCommand,
 };
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
@@ -56,8 +56,8 @@ fn parse(_: &ParsedArgs) -> Result<ParsedCommand, ArgError> {
 const ERASED: ErasedCommand = erased_entry::<DropTarget>();
 
 /// 不经 inventory 登记：这两条声明只在本文件里出现，别的用例看到的命令树不变。
-const fn drop_decl(path: &'static [&'static str], tier: CommandTier) -> CommandDecl {
-    CommandDecl {
+const fn drop_decl(path: &'static [&'static str], tier: CommandTier) -> CommandRegistration {
+    CommandRegistration {
         path,
         about: "Drop the target",
         long_about: "",
@@ -73,12 +73,14 @@ const fn drop_decl(path: &'static [&'static str], tier: CommandTier) -> CommandD
     }
 }
 
-static OFFLINE_DROP: CommandDecl = drop_decl(&["check-order", "drop"], CommandTier::Offline);
-static BOOTED_DROP: CommandDecl = drop_decl(&["check-order", "booted-drop"], CommandTier::Boot);
+static OFFLINE_DROP: CommandRegistration =
+    drop_decl(&["check-order", "drop"], CommandTier::Offline);
+static BOOTED_DROP: CommandRegistration =
+    drop_decl(&["check-order", "booted-drop"], CommandTier::Boot);
 
 /// 返回命令的结局、写到 stderr 的内容，以及这一次里 `check` 与命令体各执行了几次。
 async fn dropped(
-    decl: &'static CommandDecl,
+    decl: &'static CommandRegistration,
     console: (Console, super::super::render::Captured),
     force: bool,
 ) -> Attempt {

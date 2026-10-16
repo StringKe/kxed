@@ -19,7 +19,7 @@ use std::net::SocketAddr;
 use std::time::Duration;
 
 pub const LABEL: &str = "TASK_DATASOURCE_PARTITION";
-pub const LEDGER_ENV: &str = "KXED_TASK_BENCH_LEDGER";
+pub const LEDGER_ENV: &str = "KXED_BENCH_TASK_LEDGER";
 pub const NODES: usize = 3;
 pub const LEASE_MS: u64 = 3_000;
 const ISOLATED: usize = 2;

@@ -1,5 +1,5 @@
 //! 应用 binary 自带的命令行：`#[kxed::main]` 记下 argv，`App::run` 与 `App::supervise` 经 [`dispatch`] 决定启动服务还是执行一条命令。
-//! 命令树由内建命令与 inventory 里本 App 可见的 `CommandDecl` 组成，clap 只在这里使用。
+//! 命令树由内建命令与 inventory 里本 App 可见的 `CommandRegistration` 组成，clap 只在这里使用。
 
 mod args;
 pub(crate) mod builtin;

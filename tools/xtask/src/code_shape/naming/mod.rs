@@ -1,0 +1,80 @@
+//! `docs/NAMING.md` 里能按路径或单行源码判定的命名规则。规则写不准时收窄规则，不按文件豁免；
+//! 确属例外的名字登记在 `exceptions`，NAMING.md 的例外表由 docs-check 对照同一份常量。
+
+mod cases;
+pub(crate) mod exceptions;
+mod modules;
+mod types;
+mod vars;
+
+use std::path::Path;
+
+const PRODUCTION_ROOTS: &[&str] = &["crates/", "capabilities/", "plugins/"];
+
+/// 只看已跟踪路径就能判定的规则：模块名与测试文件布局。
+pub fn path_failures(names: &[String]) -> Vec<String> {
+    modules::path_failures(names)
+}
+
+/// 逐个源文件判定的规则；`path` 是相对仓库根的路径。
+pub fn file_failures(path: &Path, lines: &[&str]) -> Vec<String> {
+    let Some(name) = path.to_str() else {
+        return Vec::new();
+    };
+    let mut failures = vars::env_failures(name, lines);
+    if !name.ends_with(".rs") {
+        return failures;
+    }
+    failures.extend(cases::failures(name, lines));
+    if name == vars::XTASK_MAIN {
+        failures.extend(vars::xtask_command_failures(name, lines));
+    }
+    if is_test_path(name) {
+        return failures;
+    }
+    if is_production(name) {
+        failures.extend(types::failures(name, lines));
+        failures.extend(vars::span_failures(name, lines));
+        failures.extend(modules::concatenated(name, lines));
+    } else if name.starts_with("examples/") {
+        failures.extend(types::config_failures(name, lines));
+    }
+    failures
+}
+
+/// 集成测试目录、`tests.rs` 与 `*_tests.rs`；`fixtures/` 下的 consumer 工程也只为测试存在。
+pub(crate) fn is_test_path(path: &str) -> bool {
+    let file = path.rsplit('/').next().unwrap_or(path);
+    path.starts_with("tests/")
+        || path.contains("/tests/")
+        || path.contains("/benches/")
+        || path.contains("/fixtures/")
+        || file == "tests.rs"
+        || file.ends_with("_tests.rs")
+}
+
+fn is_production(path: &str) -> bool {
+    PRODUCTION_ROOTS.iter().any(|root| path.starts_with(root))
+}
+
+/// 去掉行首空白后以 `//` 开头的行是注释，规则不看。
+fn is_comment(line: &str) -> bool {
+    line.trim_start().starts_with("//")
+}
+
+/// 开头的标识符（ASCII 字母、数字与下划线）。
+fn identifier(text: &str) -> &str {
+    let end = text
+        .find(|character: char| !(character.is_ascii_alphanumeric() || character == '_'))
+        .unwrap_or(text.len());
+    &text[..end]
+}
+
+#[cfg(test)]
+mod cases_tests;
+#[cfg(test)]
+mod modules_tests;
+#[cfg(test)]
+mod types_tests;
+#[cfg(test)]
+mod vars_tests;

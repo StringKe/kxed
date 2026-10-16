@@ -70,7 +70,7 @@ cmd_task() {
     sampler=$!
   fi
   echo "$label start $(now) ctl=$KXED_AWS_CTL_DIR bin=$KXED_BENCH_SSH_BINARY_DIR"
-  (cd "$KXED_AWS_TMP_DIR" && KXED_TASK_BENCH_DATABASE_URL="$url" "$KXED_AWS_CTL_DIR/kxed-task-orchestrator" "$@") >"$log" 2>&1 || ec=$?
+  (cd "$KXED_AWS_TMP_DIR" && KXED_BENCH_TASK_DATABASE_URL="$url" "$KXED_AWS_CTL_DIR/kxed-task-orchestrator" "$@") >"$log" 2>&1 || ec=$?
   echo "$label EXIT=$ec $(now)"
   if [[ -n "$sampler" ]]; then
     kill "$sampler" || true

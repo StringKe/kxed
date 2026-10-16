@@ -563,7 +563,7 @@ C6 全能力混合负载由 `cargo xtask mixed-cluster` 运行，对象与 C2 �
 
 ### 3.6 共享数据源的持久 Task 门禁
 
-`kxed-task-orchestrator` 要求 `KXED_TASK_BENCH_DATABASE_URL` 指向专用 PostgreSQL、MySQL、Redis 或 Valkey 数据源。四种后端分别运行；Redis/Valkey 使用 AOF `always` 和 `noeviction`，持久化边界见 [存储合同](../capabilities/task/REDIS.md)。控制进程启动同一 binary 的 N 个普通 `kxed::App`，其中一个同时提交和执行任务。所有 N 使用相同 handler、Task API、数据源和单实例配置，先等待 Fabric 汇合，再预热和测量。
+`kxed-task-orchestrator` 要求 `KXED_BENCH_TASK_DATABASE_URL` 指向专用 PostgreSQL、MySQL、Redis 或 Valkey 数据源。四种后端分别运行；Redis/Valkey 使用 AOF `always` 和 `noeviction`，持久化边界见 [存储合同](../capabilities/task/REDIS.md)。控制进程启动同一 binary 的 N 个普通 `kxed::App`，其中一个同时提交和执行任务。所有 N 使用相同 handler、Task API、数据源和单实例配置，先等待 Fabric 汇合，再预热和测量。
 
 | 项目 | 固定负载和资源 | 通过条件 |
 |---|---|---|
@@ -579,20 +579,20 @@ C6 全能力混合负载由 `cargo xtask mixed-cluster` 运行，对象与 C2 �
 
 资源读取使用 `getrusage(RUSAGE_SELF)`。macOS 的 RSS 单位为 byte，Linux 的 KiB 转换为 byte；单位依据 [XNU 的 rusage 实现](https://github.com/apple-oss-distributions/xnu/blob/main/bsd/kern/kern_resource.c)、[Mach 类型定义](https://github.com/apple-oss-distributions/xnu/blob/main/osfmk/mach/task_info.h)和 [Linux getrusage 文档](https://github.com/mkerrisk/man-pages/blob/master/man2/getrusage.2)。
 
-Normal 另外报告 `phase_p50_p95_us`：`admission` 是 submit 调用耗时；`submit_to_handler` 从提交前到 handler 开始，包含接纳；`handler` 包含计算与协作调度的墙钟时间；`result_visibility` 从 handler 结束到提交端读回结果，包含持久结果提交和等待通知或轮询。后三段分解同宿主端到端等待，各阶段分位数不能直接相加。`KXED_TASK_BENCH_POLL_INTERVAL_MS` 仅供受控诊断，允许 1..=1000，默认 100；配置会写入 `TASK_CONFIG`，非默认间隔的结果不能混入默认基线。
+Normal 另外报告 `phase_p50_p95_us`：`admission` 是 submit 调用耗时；`submit_to_handler` 从提交前到 handler 开始，包含接纳；`handler` 包含计算与协作调度的墙钟时间；`result_visibility` 从 handler 结束到提交端读回结果，包含持久结果提交和等待通知或轮询。后三段分解同宿主端到端等待，各阶段分位数不能直接相加。`KXED_BENCH_TASK_POLL_INTERVAL_MS` 仅供受控诊断，允许 1..=1000，默认 100；配置会写入 `TASK_CONFIG`，非默认间隔的结果不能混入默认基线。
 
 每轮固定批次之后再测两种稳态模式。提交端在 1s 预热和默认 3s 的测量窗口内保持在途窗口满载，Normal 保持 128 个 Task，MapReduce 保持 16 个 root。计数方式如下：
 
 - Normal 统计窗口内被提交端读回且通过校验的 Task。
 - MapReduce 的 root 同步推进、成批完成，按 root 计数会随窗口边界整批跳变。它统计各进程在窗口开闭两个墙钟时刻的 child 成功数之差，root 延迟取全部已排空的 root。
 
-窗口关闭后停止提交，排空并逐个校验全部已提交任务和参与规则；窗口内没有完成任何分区判为 FAIL。`TASK_SUSTAINED` 输出窗口吞吐、窗口 CPU 与各进程完成数。`TASK_SCALE` 同时输出固定批次与稳态的 N=1 比值，稳态比值为 `INFO`，不参与 D3 判定。`KXED_TASK_BENCH_SUSTAINED_MS` 可把窗口设为 500..=600000ms。`KXED_TASK_BENCH_EMIT=each` 让 mapper 逐个调用 `emit`，只用于对照默认的 `emit_all` 批量接纳。
+窗口关闭后停止提交，排空并逐个校验全部已提交任务和参与规则；窗口内没有完成任何分区判为 FAIL。`TASK_SUSTAINED` 输出窗口吞吐、窗口 CPU 与各进程完成数。`TASK_SCALE` 同时输出固定批次与稳态的 N=1 比值，稳态比值为 `INFO`，不参与 D3 判定。`KXED_BENCH_TASK_SUSTAINED_MS` 可把窗口设为 500..=600000ms。`KXED_BENCH_TASK_EMIT=each` 让 mapper 逐个调用 `emit`，只用于对照默认的 `emit_all` 批量接纳。
 
 `process_started` 和 `process_succeeded` 记录每轮各进程 Normal、Map 和 MapReduce 的实际开始与成功完成次数，来自计时区间外读取的公开指标。child 结果 PID 证明计算完成，root 成功计数证明协调工作完成；只开始而未成功的 root 不能证明参与。两者的数量分别校验，root 成功不能补足缺失的 child。分担失败时另输出 `TASK_DISTRIBUTION_SAMPLE`，保留完成账本及各进程前后资源、执行计数，随后按原规则清理进程和 namespace。
 
 `./target/release/kxed-task-orchestrator --distribution-control` 固定 N=10，使用同一业务负载连续测量 20 轮 Normal 和 MapReduce。第 2 个 App 是唯一具备 scheduling 资格的实例，全部 App 保持 8 个执行槽，用于验证 root 协调位于非提交进程时的分担。子进程回报实际 scheduling 配置，控制进程逐个核对。它保留每轮结果、checksum、每个新增进程贡献和资源归零断言，首个失败处停止；通过输出 `TASK_DISTRIBUTION PASS`。该模式没有 N=1 对照，不替代 D3 扩容验收；`TASK_SCALE` 的 `baseline_nodes` 明确当前比值的基准实例数。
 
-`./target/release/kxed-task-orchestrator --datasource-partition`（T-DS）只运行 docker 放置，需要 `KXED_BENCH_DOCKER_NETFILTER_IMAGE`。`KXED_TASK_BENCH_DATABASE_URL` 的主机必须是 IPv4 字面量，因为规则按 IP 匹配；数据源容器要接在 `KXED_BENCH_DOCKER_NETWORK` 上，并分到固定 IP。三个 App 把 `tasks.storage.lease_duration` 设为 3s。进程 2 提交 8 个 handler，每个持有执行槽 6s，然后向同一数据源的外部账本追加一行；再提交 8 个只持有 1.5s、不写账本就返回的 handler，它们在切断生效之后、本机租约失效之前返回，终态提交在切断期间发出。账本是 SQL 表 `kxed_bench_task_ledger`，在 Redis/Valkey 上是列表键 `kxed-bench-ledger:{namespace}`，不按键去重。进程 2 开始执行后，控制进程在它的网络命名空间里双向丢弃到数据源端口的 TCP 包；Fabric 保持连通。等其余进程读到全部终态后恢复，此时切断已超过三个租期。判据如下：
+`./target/release/kxed-task-orchestrator --datasource-partition`（T-DS）只运行 docker 放置，需要 `KXED_BENCH_DOCKER_NETFILTER_IMAGE`。`KXED_BENCH_TASK_DATABASE_URL` 的主机必须是 IPv4 字面量，因为规则按 IP 匹配；数据源容器要接在 `KXED_BENCH_DOCKER_NETWORK` 上，并分到固定 IP。三个 App 把 `tasks.storage.lease_duration` 设为 3s。进程 2 提交 8 个 handler，每个持有执行槽 6s，然后向同一数据源的外部账本追加一行；再提交 8 个只持有 1.5s、不写账本就返回的 handler，它们在切断生效之后、本机租约失效之前返回，终态提交在切断期间发出。账本是 SQL 表 `kxed_bench_task_ledger`，在 Redis/Valkey 上是列表键 `kxed-bench-ledger:{namespace}`，不按键去重。进程 2 开始执行后，控制进程在它的网络命名空间里双向丢弃到数据源端口的 TCP 包；Fabric 保持连通。等其余进程读到全部终态后恢复，此时切断已超过三个租期。判据如下：
 
 1. 进程 2 在切断时至少持有一个在跑的 handler。
 2. 每个被接管的 TaskId，旧 handler 的撤销时刻都早于新 handler 的开始时刻，时刻由各进程按同一内核时钟记录。
@@ -677,7 +677,7 @@ ssh 模式的前提：
 | S17 | cache 插件 | 自有 key 的 64B insert 后 get | 16 | 直接使用 moka，另起与插件相同的 300ms 周期 maintenance |
 | S18 | redis 插件 | 自有 key 的 64B SET 后 GET | 16 | 直接使用 fred，池大小相同 |
 | S19 | seaorm 插件 | SQLite WAL 上按主键 upsert 后 select | 16 | 直接使用 sea-orm，池大小与 pragma 相同 |
-| S23 | search 插件 | 每进程 5000 行文档（`tenant_id`、`category`、`title`、`views`）建在独立表或索引前缀下；租户 1 内单词检索取第一页 20 条，每第 8 次改为按 `category` 分组计数取前 10；kxed 为 `DatabaseEngine` 查 `KXED_SURFACES_SEARCH_PG_URL` 指向的 PostgreSQL，连接池 4；`Unavailable` 记为有界拒绝；缺任一连接串时在 setup 失败 | 16 | Meilisearch（`KXED_SURFACES_SEARCH_MEILI_URL`、`_KEY`）、Typesense（`KXED_SURFACES_SEARCH_TYPESENSE_URL`、`_KEY`）、ClickHouse（`KXED_SURFACES_SEARCH_CLICKHOUSE_URL`），同数据同请求，均经 `plugins/search` 对应引擎；PostgreSQL 的检索表达式无法建 GIN 索引，kxed 模式是全表扫描 |
+| S23 | search 插件 | 每进程 5000 行文档（`tenant_id`、`category`、`title`、`views`）建在独立表或索引前缀下；租户 1 内单词检索取第一页 20 条，每第 8 次改为按 `category` 分组计数取前 10；kxed 为 `DatabaseEngine` 查 `KXED_SURFACES_SEARCH_PG_URL` 指向的 PostgreSQL，连接池 4；`Unavailable` 记为有界拒绝；缺任一连接串时在 setup 失败 | 16 | Meilisearch（`KXED_SURFACES_SEARCH_MEILISEARCH_URL`、`_KEY`）、Typesense（`KXED_SURFACES_SEARCH_TYPESENSE_URL`、`_KEY`）、ClickHouse（`KXED_SURFACES_SEARCH_CLICKHOUSE_URL`），同数据同请求，均经 `plugins/search` 对应引擎；PostgreSQL 的检索表达式无法建 GIN 索引，kxed 模式是全表扫描 |
 | S24 | Fly Resource 表格事件 | Fly Panel 下一页 Resource 列表（进程内 600 行、5 列、3 列可排序、状态筛选、每页 25 行），每条客户端依次发排序、翻页、筛选三种字段更新之一；查询变化后列表页把查询写回 URL，runtime 导航重挂并整页渲染。校验回执无错误、导航地址带本次参数、morph 含数据行；附报每种事件的服务端耗时与回执字节 | 16 | 无 |
 | S25 | HTTP 请求体 | keep-alive 连接上一次 `POST /ingest`，请求体是 4096 B 的 JSON（`Content-Type: application/json`），handler 读完整个请求体并校验长度后返回 `ok`；校验同 S3。kxed 的请求体经第 2.1 节的在途请求体预算逐帧计量并在请求结束时归还 | 16 | 同一 handler 的裸 `axum::serve` |
 
@@ -968,7 +968,7 @@ AWS 参考环境上的 ssh 授权、NFS 共享目录、binary 分发与摘要核
 
 各 binary 失败时以非零退出码结束并输出 `FAIL` 诊断行；`kxed-gates` 的诊断行在 stdout，按第 3.10 节分为 `FAIL_RATE` 与 `FAIL_CONTRACT`。Event 诊断可用 `--nodes 1` 或 `--nodes 2` 单独复现，单个 N 的结果不能替代完整矩阵。
 
-将 `KXED_TASK_BENCH_DATABASE_URL` 设置为专用 PostgreSQL 测试库连接串后运行：
+将 `KXED_BENCH_TASK_DATABASE_URL` 设置为专用 PostgreSQL 测试库连接串后运行：
 
 ```bash
 ./target/release/kxed-task-orchestrator

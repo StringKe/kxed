@@ -6,11 +6,13 @@ mod changelog_names_tests;
 mod cluster_keys;
 #[cfg(test)]
 mod cluster_keys_tests;
+mod code_names;
 mod code_paths;
 mod codes;
 mod command_names;
 #[cfg(test)]
 mod command_names_tests;
+mod command_verbs;
 mod commits;
 #[cfg(test)]
 mod commits_tests;
@@ -20,11 +22,14 @@ mod config_defaults_tests;
 mod config_keys;
 #[cfg(test)]
 mod config_keys_tests;
+mod config_names;
 mod curl;
 mod diagnostics;
+mod doc_names;
 mod enum_tables;
 #[cfg(test)]
 mod enum_tables_tests;
+mod env_names;
 mod fault_matrix;
 #[cfg(test)]
 mod fault_matrix_tests;
@@ -42,9 +47,11 @@ mod layout;
 mod licenses;
 mod links;
 mod markdown;
+mod metric_names;
 mod metrics;
 #[cfg(test)]
 mod metrics_tests;
+mod naming_exceptions;
 mod non_exhaustive;
 #[cfg(test)]
 mod non_exhaustive_tests;
@@ -236,6 +243,12 @@ fn check(root: &Path, tracked: &Tracked, known: &BTreeSet<String>) -> Result<Vec
     failures.extend(fault_matrix::run(root, tracked)?);
     failures.extend(known_issues::run(root, tracked)?);
     failures.extend(verification_unknowns::run(root, tracked)?);
+    failures.extend(naming_exceptions::run(root, tracked)?);
+    failures.extend(doc_names::run(tracked));
+    failures.extend(env_names::run(root, tracked)?);
+    failures.extend(config_names::run(root, tracked)?);
+    failures.extend(code_names::run(root, tracked)?);
+    failures.extend(metric_names::run(root, tracked)?);
     Ok(failures)
 }
 

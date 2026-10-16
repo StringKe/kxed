@@ -44,18 +44,18 @@ pub enum Reply {
 
 pub async fn run() -> Result<(), String> {
     kxed_bench::init_app_logging();
-    let url = required("KXED_TASK_BENCH_DATABASE_URL")?;
+    let url = required("KXED_BENCH_TASK_DATABASE_URL")?;
     let poll_interval_millis = poll_interval_millis()?;
     emit_mode()?;
-    let scheduling_enabled: bool = required("KXED_TASK_BENCH_SCHEDULING")?
+    let scheduling_enabled: bool = required("KXED_BENCH_TASK_SCHEDULING")?
         .parse()
         .map_err(|_| "invalid scheduling flag")?;
-    let namespace = required("KXED_TASK_BENCH_NAMESPACE")?;
-    let gossip = required("KXED_TASK_BENCH_GOSSIP")?;
-    let nodes: usize = required("KXED_TASK_BENCH_N")?
+    let namespace = required("KXED_BENCH_TASK_NAMESPACE")?;
+    let gossip = required("KXED_BENCH_TASK_GOSSIP")?;
+    let nodes: usize = required("KXED_BENCH_TASK_N")?
         .parse()
         .map_err(|_| "invalid worker count")?;
-    let seed = std::env::var("KXED_TASK_BENCH_SEED").unwrap_or_default();
+    let seed = std::env::var("KXED_BENCH_TASK_SEED").unwrap_or_default();
     let ephemeral = format!("{}:0", kxed_bench::launch::bind_host()?);
     let ledgered = required(LEDGER_ENV)? == "true";
     if ledgered {
@@ -201,23 +201,23 @@ fn required(name: &str) -> Result<String, String> {
 }
 
 pub fn poll_interval_millis() -> Result<u64, String> {
-    match std::env::var("KXED_TASK_BENCH_POLL_INTERVAL_MS") {
+    match std::env::var("KXED_BENCH_TASK_POLL_INTERVAL_MS") {
         Ok(value) => value
             .parse::<u64>()
             .ok()
             .filter(|value| (1..=1000).contains(value))
-            .ok_or("KXED_TASK_BENCH_POLL_INTERVAL_MS must be 1..=1000".into()),
+            .ok_or("KXED_BENCH_TASK_POLL_INTERVAL_MS must be 1..=1000".into()),
         Err(std::env::VarError::NotPresent) => Ok(100),
-        Err(_) => Err("invalid KXED_TASK_BENCH_POLL_INTERVAL_MS".into()),
+        Err(_) => Err("invalid KXED_BENCH_TASK_POLL_INTERVAL_MS".into()),
     }
 }
 
 /// Map 的 child 接纳方式：默认 `batch` 调用 `emit_all`，`each` 逐个 `emit`，只用于对照批量接纳的收益。
 pub fn emit_mode() -> Result<&'static str, String> {
-    match std::env::var("KXED_TASK_BENCH_EMIT").as_deref() {
+    match std::env::var("KXED_BENCH_TASK_EMIT").as_deref() {
         Ok("batch") | Err(std::env::VarError::NotPresent) => Ok("batch"),
         Ok("each") => Ok("each"),
-        _ => Err("KXED_TASK_BENCH_EMIT must be batch or each".into()),
+        _ => Err("KXED_BENCH_TASK_EMIT must be batch or each".into()),
     }
 }
 

@@ -9,7 +9,7 @@ The guide is split into pages by topic; each page is a standalone project that g
 3. [WebSocket](03-websocket.md): connections, topic broadcast, push, browser channel subscriptions, presence channel member lists, disconnecting a user and connection liveness
 4. [Background tasks](04-tasks.md): `#[task]`, the submit builder and `output()`, retries, failed hooks, chains with `.then` and `.catch`, unique Tasks, batch progress, dead letters, priorities, queues and pausing them, exclusive keys, rate limits and global concurrency
 5. [Cron](05-cron.md): periodic schedules, custom metrics, catch-up and overlap, changing and cancelling
-6. [Resident](06-resident.md): stateful rooms, rebuild and call errors
+6. [Resident](06-residents.md): stateful rooms, rebuild and call errors
 7. [Event subscriptions](07-events.md): `emit`, the three kinds of `#[on]` and durable deduplication
 8. [Configuration](08-config.md): typed sections, source precedence and the config check
 9. [Operations commands](09-commands.md): the commands built into the binary, `#[derive(Command)]` and the command process
@@ -18,13 +18,14 @@ The guide is split into pages by topic; each page is a standalone project that g
 12. [Search](12-search.md): connecting a database with `SeaOrmPlugin`, creating business tables with `SeaOrmPlugin::migrate`, then archiving and full-text search
 13. [Authentication](13-auth.md): login, protected routes, revocation, password confirmation before a password change and the entry to TOTP management, roles and permissions, URL-based authorization, object-level authorization and `TaskIdentity` for authorizing on the initiator's behalf
 14. [HTTP extras](14-http-extras.md): SSE, uploads, static files, localized messages, templates, per-account rate limits, cache and object storage
-15. [TLS and gRPC](15-tls-grpc.md): HTTP/2, in-process TLS, the client IP behind reverse proxies and gRPC
+15. [TLS, HTTP/2 and gRPC](15-tls-grpc.md): HTTP/2, in-process TLS, the client IP behind reverse proxies and gRPC
 16. [Relational database](16-database.md): a paginated list, CRUD, route model binding, request body validation, role-protected writes, tenant isolation, transactions replayed on conflict, a second database and optimistic locking
 17. [Notifications](17-notifications.md): an inbox written in the business transaction, online push, read state and dead-letter replay
 18. [Signed URLs, encryption and webhooks](18-signing-webhooks.md): `app.key`, signed links, encrypted cookies, inbound webhook verification and replay deduplication
 19. [JSON API](19-api.md): paginated lists, OpenAPI documents from `router.api`, calling third-party HTTP APIs and user registration and sign-in
 20. [Migrations and demo data](20-migrations.md): writing migrations, rolling back and reapplying with the `migrate` commands, seeders, factories and test databases
-21. [Troubleshooting](troubleshooting.md): from symptom to cause
+
+To go from symptom to cause, see [Troubleshooting](troubleshooting.md); it is not a standalone project and carries no number.
 
 ## How to read
 

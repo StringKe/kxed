@@ -4,7 +4,7 @@ use super::globals;
 use crate::plugin::PluginId;
 use clap::{ArgMatches, Command};
 use kxed_core::command::{
-    command_decls, command_groups, ArgSpec, CommandDecl, CommandGroup, CommandTier,
+    command_groups, command_registrations, ArgSpec, CommandGroup, CommandRegistration, CommandTier,
 };
 use std::collections::BTreeMap;
 
@@ -17,11 +17,11 @@ const BUILTIN_SOURCE: &str = "kxed";
 
 kxed_core::command_group!("config", "Check and show the configuration that serve uses");
 
-/// 命令树里的一条命令：要拿到 `App` 的内建命令，或 inventory 里的 `CommandDecl`。
+/// 命令树里的一条命令：要拿到 `App` 的内建命令，或 inventory 里的 `CommandRegistration`。
 #[derive(Clone, Copy)]
 pub(super) enum Entry {
     Builtin(&'static Builtin),
-    Decl(&'static CommandDecl),
+    Decl(&'static CommandRegistration),
 }
 
 impl Entry {
@@ -110,7 +110,7 @@ impl Tree {
     pub(super) fn collect(readers: &[PluginId]) -> Self {
         let mut all: Vec<Entry> = BUILTINS.iter().map(Entry::Builtin).collect();
         all.extend(
-            command_decls()
+            command_registrations()
                 .into_iter()
                 .filter(|decl| decl.visible(readers))
                 .map(Entry::Decl),
@@ -240,7 +240,7 @@ impl Node {
 /// 编进 binary 却因 owner plugin 没注册而不出现的命令：clap 只会报未知子命令，这里给出原因。
 /// `words` 是命令行上的命令词，与声明的路径一方是另一方的前缀即算指向它。
 pub(super) fn unregistered(words: &[String], readers: &[PluginId]) -> Option<String> {
-    let decl = command_decls().into_iter().find(|decl| {
+    let decl = command_registrations().into_iter().find(|decl| {
         !decl.visible(readers)
             && !words.is_empty()
             && decl

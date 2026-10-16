@@ -1,14 +1,14 @@
 use crate::{
     MemorySessionStore, SessionBackend, SessionClass, SessionKey, SessionPlugin, StoredRecord,
 };
-use kxed_core::command::{command_decls, Output, ParsedArgs};
+use kxed_core::command::{command_registrations, Output, ParsedArgs};
 use kxed_core::testing::PluginHarness;
 use kxed_core::{AppCtx, AppErr, StatusCode};
 use time::{Duration, OffsetDateTime};
 use tower_sessions::session::Id;
 
 async fn session_stat(ctx: &AppCtx) -> Result<Output, AppErr> {
-    let decl = command_decls()
+    let decl = command_registrations()
         .into_iter()
         .find(|decl| decl.path == ["session", "stat"])
         .expect("session stat is declared");

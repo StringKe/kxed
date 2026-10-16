@@ -35,13 +35,13 @@
 docker run --rm --name mailer-mailpit -p 2525:1025 -p 8025:8025 axllent/mailpit
 ```
 
-未设置 `KXED__AUTH__JWT__SECRET` 时拒绝启动。`kxed-example-mailer token <uid> <email>` 用同一把密钥签发 10 分钟有效的本机演示 token，生产环境由账户服务签发。它是 `src/access.rs` 里用 `#[derive(Command)]` 声明的离线命令，只读配置，不启动 plugin、不连 SMTP：
+未设置 `KXED__AUTH__JWT__SECRET` 时拒绝启动。`kxed-example-mailer token issue <uid> <email>` 用同一把密钥签发 10 分钟有效的本机演示 token，生产环境由账户服务签发。它是 `src/access.rs` 里用 `#[derive(Command)]` 声明的离线命令，只读配置，不启动 plugin、不连 SMTP：
 
 ```bash
 export KXED__AUTH__JWT__SECRET="$(openssl rand -base64 32)"
 cargo run --locked -p kxed-example-mailer
 # 另开一个终端，带上同一个 KXED__AUTH__JWT__SECRET
-token="$(cargo run --quiet --locked -p kxed-example-mailer -- token 1 ada@example.com)"
+token="$(cargo run --quiet --locked -p kxed-example-mailer -- token issue 1 ada@example.com)"
 curl -X POST -H "authorization: Bearer $token" http://127.0.0.1:8080/orders/42/paid
 ```
 
@@ -68,7 +68,7 @@ durable 订阅自带上表的重试与死信。Normal Task 默认只执行一次
 
 ## 测试
 
-`src/tests.rs` 起一个最小 SMTP 服务端，验证回执的 `Message-ID`、永久拒收、临时错误与 DATA 后断开三种失败的分类；`/orders/{order}/paid` 经 durable 订阅发出回执、`Message-ID` 来自投递键、同 key 重发被接受；`/orders/{order}/receipt` 经 Task 发信的完整路径只发往 token 里的地址、忽略请求体里的地址；不带 token 或缺 `email` claim 的请求返回 401 且不发信；`token` 命令签出的 token 被服务进程接受，缺 `auth.jwt.secret` 时命令以非零码退出且 stdout 为空。
+`src/tests.rs` 起一个最小 SMTP 服务端，验证回执的 `Message-ID`、永久拒收、临时错误与 DATA 后断开三种失败的分类；`/orders/{order}/paid` 经 durable 订阅发出回执、`Message-ID` 来自投递键、同 key 重发被接受；`/orders/{order}/receipt` 经 Task 发信的完整路径只发往 token 里的地址、忽略请求体里的地址；不带 token 或缺 `email` claim 的请求返回 401 且不发信；`token issue` 命令签出的 token 被服务进程接受，缺 `auth.jwt.secret` 时命令以非零码退出且 stdout 为空。
 
 ```bash
 cargo test --locked -p kxed-example-mailer

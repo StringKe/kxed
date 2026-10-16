@@ -139,7 +139,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn status_roundtrip_keeps_user_gate_and_command_identity() {
+    fn status_round_trip_keeps_user_gate_and_command_identity() {
         let status = NodeStatus {
             node: "abc".into(),
             heartbeat_ms: 7,

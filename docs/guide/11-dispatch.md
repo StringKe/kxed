@@ -111,7 +111,7 @@ curl --silent -H 'content-type: application/json' -d '{"text":"cheap spam here"}
 | 等一次函数结果，失败要知道原因 | Result dispatch |
 | 后台执行，要能查询、取消、重试和持久化 | Task（[后台任务](04-tasks.md)） |
 | 只通知，不等结果 | Event（[Event 订阅](07-events.md)） |
-| 同一实体的状态只在一个进程里修改 | Resident（[Resident](06-resident.md)） |
+| 同一实体的状态只在一个进程里修改 | Resident（[Resident](06-residents.md)） |
 
 ## 函数签名
 

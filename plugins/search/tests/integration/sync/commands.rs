@@ -2,7 +2,7 @@
 
 use super::poison::Poison;
 use crate::sync::support::{item, Item, POISON_TABLE, TABLE};
-use kxed_core::command::{command_decls, CommandProcess, Output, ParsedArgs, USAGE_CODE};
+use kxed_core::command::{command_registrations, CommandProcess, Output, ParsedArgs, USAGE_CODE};
 use kxed_core::testing::PluginHarness;
 use kxed_core::{AppCtx, AppErr, StatusCode};
 use kxed_plugin_seaorm::sea_orm::sea_query::{ColumnDef, Table};
@@ -15,7 +15,7 @@ use kxed_plugin_search::{Scope, Search, SearchPlugin, SearchRequest, Searchable}
 use serde_json::json;
 
 async fn run(ctx: &AppCtx, path: &[&str], args: &ParsedArgs) -> Result<Output, AppErr> {
-    let decl = command_decls()
+    let decl = command_registrations()
         .into_iter()
         .find(|decl| decl.path == path)
         .unwrap_or_else(|| panic!("{path:?} is declared"));

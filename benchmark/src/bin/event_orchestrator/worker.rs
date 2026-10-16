@@ -71,10 +71,10 @@ pub enum Reply {
 }
 
 pub async fn run() -> Result<(), String> {
-    let gossip = required("KXED_EVENT_BENCH_GOSSIP")?;
-    let namespace = required("KXED_EVENT_BENCH_NAMESPACE")?;
-    let seed = required("KXED_EVENT_BENCH_SEED")?;
-    let nodes: usize = required("KXED_EVENT_BENCH_N")?
+    let gossip = required("KXED_BENCH_EVENT_GOSSIP")?;
+    let namespace = required("KXED_BENCH_EVENT_NAMESPACE")?;
+    let seed = required("KXED_BENCH_EVENT_SEED")?;
+    let nodes: usize = required("KXED_BENCH_EVENT_N")?
         .parse()
         .map_err(|_| "invalid node count")?;
     let ephemeral = format!("{}:0", kxed_bench::launch::bind_host()?);

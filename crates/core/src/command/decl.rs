@@ -17,7 +17,7 @@ pub enum CommandTier {
 
 /// 一条命令的静态登记，由 `#[derive(Command)]` 经 inventory 提交。`owners` 为空的命令总是出现；
 /// 否则至少一个 owner 被本 App 注册、声明或内嵌时才出现，与 config section 的读者是同一口径。
-pub struct CommandDecl {
+pub struct CommandRegistration {
     /// 完整路径，例如 `["task", "dead", "list"]`。
     pub path: &'static [&'static str],
     /// 类型 rustdoc 的第一段。
@@ -39,9 +39,9 @@ pub struct CommandDecl {
     pub run: fn(ParsedCommand, AppCtx) -> CommandFuture,
 }
 
-inventory::collect!(CommandDecl);
+inventory::collect!(CommandRegistration);
 
-impl CommandDecl {
+impl CommandRegistration {
     /// 路径用空格连接，例如 `task dead list`。
     pub fn name(&self) -> String {
         self.path.join(" ")
@@ -54,8 +54,9 @@ impl CommandDecl {
 }
 
 /// 全部登记的命令，按路径排序；重名与「叶子又是组」由 facade 建树时判定，这里不去重。
-pub fn command_decls() -> Vec<&'static CommandDecl> {
-    let mut decls: Vec<&'static CommandDecl> = inventory::iter::<CommandDecl>.into_iter().collect();
+pub fn command_registrations() -> Vec<&'static CommandRegistration> {
+    let mut decls: Vec<&'static CommandRegistration> =
+        inventory::iter::<CommandRegistration>.into_iter().collect();
     decls.sort_by(|left, right| {
         left.path
             .cmp(right.path)
@@ -132,7 +133,7 @@ macro_rules! username_or_id_command {
     };
 }
 
-/// derive 生成 [`CommandDecl::owners`] 时用它，宏展开不必命名 `PluginId` 所在路径。
+/// derive 生成 [`CommandRegistration::owners`] 时用它，宏展开不必命名 `PluginId` 所在路径。
 #[doc(hidden)]
 pub fn owner_of<P: 'static>() -> PluginId {
     PluginId::of::<P>()

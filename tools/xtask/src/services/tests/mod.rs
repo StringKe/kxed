@@ -42,7 +42,7 @@ fn default_round_targets_postgres_and_the_dedicated_redis() {
         vars["KXED_TEST_SESSION_REDIS_URL"],
         "redis://:kvsecret@127.0.0.1:25379/0"
     );
-    assert!(!vars.contains_key("KXED_TASK_BENCH_DATABASE_URL"));
+    assert!(!vars.contains_key("KXED_BENCH_TASK_DATABASE_URL"));
 }
 
 #[test]
@@ -85,7 +85,7 @@ fn bench_backend_selects_the_task_bench_url() {
     ];
     for (backend, expected) in cases {
         let vars = lookup(&round(&["--bench", backend]));
-        assert_eq!(vars["KXED_TASK_BENCH_DATABASE_URL"], expected, "{backend}");
+        assert_eq!(vars["KXED_BENCH_TASK_DATABASE_URL"], expected, "{backend}");
     }
 }
 

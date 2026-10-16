@@ -4,7 +4,7 @@ use kxed::prelude::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-pub(crate) const JOB_ENV: &str = "KXED_SURFACE_JOB";
+pub(crate) const JOB_ENV: &str = "KXED_SURFACES_JOB";
 const RECOVERY_WINDOW: Duration = Duration::from_secs(1);
 const RECOVERY_PAUSE: Duration = Duration::from_millis(500);
 

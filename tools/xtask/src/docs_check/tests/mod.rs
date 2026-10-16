@@ -3,6 +3,7 @@ use super::{check, features, links, patches, Tracked};
 use std::collections::BTreeSet;
 use tempfile::TempDir;
 
+mod naming;
 mod references;
 
 fn repository(files: &[(&str, &str)]) -> (TempDir, Tracked) {

@@ -3,6 +3,7 @@
 
 use super::markdown::outline;
 use super::{read, Tracked};
+use crate::code_shape::naming::exceptions::ALERTS;
 use anyhow::{Context, Result};
 use serde_norway::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -11,6 +12,8 @@ use std::path::Path;
 pub const DIR: &str = "deploy/observability";
 pub const README: &str = "deploy/observability/README.md";
 const COUNT_COLUMN: &str = "告警数";
+const ALERT_PREFIX: &str = "Kxed";
+const BARE_ENDINGS: &[&str] = &["Drop", "Reject", "Stall", "Errors"];
 
 pub fn check(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
     let mut rules = BTreeMap::new();
@@ -32,7 +35,33 @@ pub fn check(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
             }
         }
     }
-    Ok(compare(&read(root, README)?, &rules, &tests))
+    let mut failures = compare(&read(root, README)?, &rules, &tests);
+    failures.extend(names(&rules));
+    Ok(failures)
+}
+
+/// 告警名是 `Kxed<域><主语><状态>`；一次性事件用过去分词，所以不以动词原形或复数名词结尾（`docs/NAMING.md` 第 7 节）。
+pub fn names(rules: &BTreeMap<String, Vec<String>>) -> Vec<String> {
+    let mut failures = Vec::new();
+    for (file, alerts) in rules {
+        for alert in alerts
+            .iter()
+            .filter(|alert| !ALERTS.contains(&alert.as_str()))
+        {
+            let body = alert.strip_prefix(ALERT_PREFIX).unwrap_or_default();
+            let shaped = body.starts_with(|character: char| character.is_ascii_uppercase())
+                && body
+                    .chars()
+                    .all(|character| character.is_ascii_alphanumeric());
+            if !shaped {
+                failures.push(format!("{DIR}/{file}: alert {alert} is not named {ALERT_PREFIX}<Domain><Subject><State>"));
+            }
+            if let Some(ending) = BARE_ENDINGS.iter().find(|ending| alert.ends_with(**ending)) {
+                failures.push(format!("{DIR}/{file}: alert {alert} ends with {ending}; a one-off event ends with a past participle (Dropped, Rejected, Stalled) and a rate with Failing or RatioHigh"));
+            }
+        }
+    }
+    failures
 }
 
 pub fn compare(

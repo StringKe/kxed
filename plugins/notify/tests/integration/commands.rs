@@ -2,14 +2,14 @@
 //! `notify dead purge` 删除死信。
 
 use crate::support::{manual, manual_with, serving, FakePush, Paid, Reply};
-use kxed_core::command::{command_decls, Output, ParsedArgs};
+use kxed_core::command::{command_registrations, Output, ParsedArgs};
 use kxed_core::{AppCtx, AppErr, Reject, StatusCode};
 use kxed_plugin_notify::{NotifyRelay, NotifyStore, Recipient};
 use serde_json::{json, Value};
 use std::time::{Duration, SystemTime};
 
 async fn run(ctx: &AppCtx, path: &[&str], args: &ParsedArgs) -> Result<Output, AppErr> {
-    let decl = command_decls()
+    let decl = command_registrations()
         .into_iter()
         .find(|decl| decl.path == path)
         .unwrap_or_else(|| panic!("{path:?} is declared"));

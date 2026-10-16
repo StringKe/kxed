@@ -3,7 +3,7 @@
 //! handler 经 `FlyAdmin::delete_user_within` 在自己的事务里删账户，错误与命令同一组状态码与 code。
 
 use crate::{AppCtxLivecell, FlyAccountPlugin, FlyAccounts};
-use kxed_core::command::{command_decls, CommandDecl, Output, ParsedArgs};
+use kxed_core::command::{command_registrations, CommandRegistration, Output, ParsedArgs};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::{AppCtx, AppErr, StatusCode};
 use kxed_livecell_fly::account::{AccountLogin, AccountService, NewAccount};
@@ -26,8 +26,8 @@ impl MigratorTrait for Migrator {
     }
 }
 
-pub(super) fn decl(path: &[&str]) -> &'static CommandDecl {
-    command_decls()
+pub(super) fn decl(path: &[&str]) -> &'static CommandRegistration {
+    command_registrations()
         .into_iter()
         .find(|decl| decl.path == path)
         .unwrap_or_else(|| panic!("{path:?} is declared"))

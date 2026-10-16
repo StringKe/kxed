@@ -2,6 +2,7 @@ mod comments;
 mod copies;
 mod layout;
 mod limits;
+pub(crate) mod naming;
 mod waits;
 
 use crate::support;
@@ -46,10 +47,11 @@ pub fn run(args: Vec<String>) -> Result<()> {
         .filter_map(|path| path.to_str().map(str::to_owned))
         .collect();
     failures.extend(layout::paired_failures(&names));
+    failures.extend(naming::path_failures(&names));
     failures.extend(copies::failures(&root));
     if failures.is_empty() {
         println!(
-            "PASS: {} code files are <= {MAX_FILE_LINES} lines, comment blocks are <= {MAX_COMMENT_LINES} lines, modules with submodules use mod.rs, #[path] keeps module names, shared test limits are not copied, tests do not wait under literal durations and facade/xtask copies are byte-identical",
+            "PASS: {} code files are <= {MAX_FILE_LINES} lines, comment blocks are <= {MAX_COMMENT_LINES} lines, modules with submodules use mod.rs, #[path] keeps module names, shared test limits are not copied, tests do not wait under literal durations, facade/xtask copies are byte-identical and names follow docs/NAMING.md",
             files.len()
         );
         return Ok(());
@@ -142,6 +144,7 @@ fn audit_path(path: &Path) -> Result<Vec<String>> {
     failures.extend(limits::failures(&shown, &lines));
     failures.extend(waits::failures(&shown, &lines));
     failures.extend(layout::renamed_path_modules(&shown, &lines));
+    failures.extend(naming::file_failures(&shown, &lines));
     Ok(failures)
 }
 

@@ -111,7 +111,7 @@ Some computations need a result on the spot but should not occupy the accepting 
 | Wait for one function result and know why it failed | Result dispatch |
 | Run in the background with query, cancel, retry and persistence | Task ([Background tasks](04-tasks.md)) |
 | Notify without waiting for a result | Event ([Event subscriptions](07-events.md)) |
-| Modify the state of one entity in only one process | Resident ([Resident](06-resident.md)) |
+| Modify the state of one entity in only one process | Resident ([Resident](06-residents.md)) |
 
 ## Function signature
 

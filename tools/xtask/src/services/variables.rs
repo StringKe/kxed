@@ -199,8 +199,11 @@ pub(super) fn variables(round: &Round, secrets: &Secrets) -> Vec<(&'static str, 
             "KXED_SURFACES_SEARCH_PG_URL",
             sql_url(Sql::Pg, secrets, "kxed_bench"),
         ),
-        ("KXED_SURFACES_SEARCH_MEILI_URL", meili),
-        ("KXED_SURFACES_SEARCH_MEILI_KEY", secrets.meili.clone()),
+        ("KXED_SURFACES_SEARCH_MEILISEARCH_URL", meili),
+        (
+            "KXED_SURFACES_SEARCH_MEILISEARCH_KEY",
+            secrets.meili.clone(),
+        ),
         ("KXED_SURFACES_SEARCH_TYPESENSE_URL", typesense),
         (
             "KXED_SURFACES_SEARCH_TYPESENSE_KEY",
@@ -218,7 +221,7 @@ pub(super) fn variables(round: &Round, secrets: &Secrets) -> Vec<(&'static str, 
             Bench::Redis => redis_url(secrets),
             Bench::Valkey => task_kv_url(Kv::Valkey, secrets),
         };
-        out.push(("KXED_TASK_BENCH_DATABASE_URL", url));
+        out.push(("KXED_BENCH_TASK_DATABASE_URL", url));
     }
     out
 }

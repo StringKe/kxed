@@ -111,7 +111,7 @@ async fn rows(db: &DatabaseConnection, table: &str) -> i64 {
 /// 两个库互相看不到对方的表；丢弃时即使还有连接连着也删掉，显式删除同样生效。
 #[tokio::test]
 #[ignore = "requires KXED_TEST_SEAORM_DATABASE_URL pointing to a PostgreSQL, MySQL or TiDB server where the user may create databases"]
-async fn test_databases_are_isolated_and_removed() {
+async fn per_test_databases_are_isolated_and_removed() {
     let admin_url = admin_url();
     let first = TestDatabase::create(&admin_url).await.unwrap();
     let second = TestDatabase::create(&admin_url).await.unwrap();

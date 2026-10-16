@@ -13,15 +13,15 @@ pub struct Selection {
 }
 
 pub const TASK: Selection = Selection {
-    nodes: "KXED_TASK_BENCH_NODES",
-    repetitions: "KXED_TASK_BENCH_REPS",
+    nodes: "KXED_BENCH_TASK_NODES",
+    repetitions: "KXED_BENCH_TASK_REPS",
     baseline: true,
 };
 
 /// Event 矩阵只报各档的回调速率，不算扩容倍率，配对对照可以只跑 N≥2 的档位。
 pub const EVENT: Selection = Selection {
-    nodes: "KXED_EVENT_BENCH_NODES",
-    repetitions: "KXED_EVENT_BENCH_REPS",
+    nodes: "KXED_BENCH_EVENT_NODES",
+    repetitions: "KXED_BENCH_EVENT_REPS",
     baseline: false,
 };
 

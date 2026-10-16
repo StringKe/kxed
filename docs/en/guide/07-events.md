@@ -17,7 +17,7 @@ rust-version = "1.98.1"
 kxed = { git = "https://github.com/StringKe/kxed.git" }
 ```
 
-Create `src/rooms.rs`; the room only counts in memory, and persisting and rebuilding are in [Resident's persistence and rebuild](06-resident.md#persistence-and-rebuild):
+Create `src/rooms.rs`; the room only counts in memory, and persisting and rebuilding are in [Resident's persistence and rebuild](06-residents.md#persistence-and-rebuild):
 
 ```rust
 use kxed::prelude::*;

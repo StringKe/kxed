@@ -2,7 +2,8 @@ use kxed::config::{ConfigLoader, ConfigSection, SecretString};
 use kxed::prelude::Deserialize;
 use kxed::{AppCtx, AppErr};
 use kxed_core::command::{
-    command_decls, offline_state, ArgKind, Command, CommandDecl, CommandTier, Output, ParsedArgs,
+    command_registrations, offline_state, ArgKind, Command, CommandRegistration, CommandTier,
+    Output, ParsedArgs,
 };
 use kxed_core::plugin::PluginId;
 
@@ -94,8 +95,8 @@ struct UiVaultConfig {
     provider: Option<UiProvider>,
 }
 
-fn decl(path: &[&str]) -> &'static CommandDecl {
-    command_decls()
+fn decl(path: &[&str]) -> &'static CommandRegistration {
+    command_registrations()
         .into_iter()
         .find(|decl| decl.path == path)
         .expect("the derive registers the command")

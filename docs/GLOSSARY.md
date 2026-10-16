@@ -242,7 +242,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 
 两者都在 `ctx` 上，按调用的对象区分：前者在 Resident 句柄上，后者直接在上下文上。
 
-- Resident 的 `notify`：`ctx.resident::<R>(id).notify(message)`，给一个 Resident 单向投递消息、不等 reply，至多一次，`Ok` 只表示已交给 owner，handler 是否执行成功调用方不知道。见 [Resident 教程](guide/06-resident.md)。
+- Resident 的 `notify`：`ctx.resident::<R>(id).notify(message)`，给一个 Resident 单向投递消息、不等 reply，至多一次，`Ok` 只表示已交给 owner，handler 是否执行成功调用方不知道。见 [Resident 教程](guide/06-residents.md)。
 - 通知 plugin 的 `notify`：`ctx.notify(&to, notification)`，给一个收件人发一条持久通知，落库后经站内信或在线推送送达。条目是「notify（通知 plugin）」。
 
 ### Notification

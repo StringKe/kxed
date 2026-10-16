@@ -1,4 +1,4 @@
-//! `migrate` 与 `db seed` 命令经登记的 `CommandDecl` 解析与执行：命令进程启动时不自动迁移，并发 `up` 在迁移锁下串行。
+//! `migrate` 与 `db seed` 命令经登记的 `CommandRegistration` 解析与执行：命令进程启动时不自动迁移，并发 `up` 在迁移锁下串行。
 #![cfg(all(feature = "sqlite", feature = "migration"))]
 
 mod reset;
@@ -6,7 +6,8 @@ mod rollback;
 mod seed;
 
 use kxed_core::command::{
-    command_decls, owner_of, Cell, CommandDecl, CommandProcess, CommandTier, Output, ParsedArgs,
+    command_registrations, owner_of, Cell, CommandProcess, CommandRegistration, CommandTier,
+    Output, ParsedArgs,
 };
 use kxed_core::plugin::PluginManager;
 use kxed_core::{AppCtx, AppErr, ConfigLoader, StatusCode};
@@ -89,8 +90,8 @@ fn migrating() -> SeaOrmPlugin {
     SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new("kxed.seaorm.command"))
 }
 
-fn decl(path: &[&str]) -> &'static CommandDecl {
-    command_decls()
+fn decl(path: &[&str]) -> &'static CommandRegistration {
+    command_registrations()
         .into_iter()
         .find(|decl| decl.path == path)
         .unwrap_or_else(|| panic!("command {path:?} is registered"))

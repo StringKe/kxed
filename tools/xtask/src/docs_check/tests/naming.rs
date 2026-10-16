@@ -1,0 +1,179 @@
+use super::super::{
+    alerts, code_names, command_verbs, config_names, doc_names, env_names, metric_names,
+    naming_exceptions,
+};
+use std::collections::{BTreeMap, BTreeSet};
+
+fn set(items: &[&str]) -> BTreeSet<String> {
+    items.iter().map(|item| (*item).to_owned()).collect()
+}
+
+#[test]
+fn every_rule_exception_is_explained_in_the_naming_exception_table() {
+    let naming = "# 命名规范\n\n## 10. 例外表\n\n| 名字 | 规则 | 理由 |\n| --- | --- | --- |\n| `AppErr` | 错误类型后缀 | 核心名字 |\n| `kxed-bench`、`kxed-fuzz` | package 名 | 已定结构 |\n";
+    assert!(naming_exceptions::check(naming, &["AppErr", "kxed-bench", "kxed-fuzz"]).is_empty());
+    assert_eq!(
+        naming_exceptions::check(naming, &["AppErr", "Watchdog"]),
+        ["docs/NAMING.md: the exception `Watchdog` in tools/xtask/src/code_shape/naming/exceptions.rs has no row in the 例外表; write why it is exempt"]
+    );
+    assert_eq!(
+        naming_exceptions::check("# 命名规范\n", &["AppErr"]).len(),
+        1
+    );
+}
+
+#[test]
+fn document_record_and_script_names_follow_their_kind() {
+    let markdown = [
+        "docs/FAULT-MATRIX.md",
+        "docs/guide/06-residents.md",
+        "docs/verification/2026-10-15-807d8616-r63.md",
+        "docs/verification/2026-10-02-aws-cb9c.md",
+        "docs/verification/README.md",
+        "plugins/search/SYNC.md",
+        ".github/pull_request_template.md",
+        "CHANGELOG.md",
+    ];
+    assert!(doc_names::check(&markdown, &["deploy/compose/smoke.sh"]).is_empty());
+    let bad = [
+        "docs/fault_matrix.md",
+        "docs/verification/2026-10-14-aws-r1.md",
+    ];
+    assert_eq!(
+        doc_names::check(&bad, &["tests/deploy/wait_app.sh"]),
+        [
+            "docs/fault_matrix.md: standalone documents are named UPPER-KEBAB.md; rename it to FAULT-MATRIX.md",
+            "docs/verification/2026-10-14-aws-r1.md: verification records dated 2026-10-13 or later are named <YYYY-MM-DD>-<8-hex revision>-<kind>.md",
+            "tests/deploy/wait_app.sh: scripts are named in lowercase kebab-case, for example wait-app.sh",
+        ]
+    );
+}
+
+#[test]
+fn compose_host_variables_carry_the_config_key_name() {
+    let compose = "    environment:\n      KXED__APP__KEY: ${KXED__APP__KEY:-}\n      KXED__FABRIC__CLUSTER__ADVERTISE: ${KXED_PUBLIC_IP:-172.31.0.10}:7900\n      - KXED__AUTH__JWT__SECRET=${KXED_AUTH_JWT_SECRET}\n";
+    assert_eq!(
+        env_names::compose_failures("deploy/compose/n1/compose.yaml", compose),
+        ["deploy/compose/n1/compose.yaml:4: `KXED__AUTH__JWT__SECRET` is filled from host variable `KXED_AUTH_JWT_SECRET`; name the host variable `KXED__AUTH__JWT__SECRET` too"]
+    );
+}
+
+#[test]
+fn production_code_reads_only_bootstrap_single_underscore_variables() {
+    let source = "const FORMAT_VARIABLE: &str = \"KXED_LOG_FORMAT\";\nlet url = std::env::var(\"KXED_REDIS_URL\");\nconst KEEP: &str = \"KXED_TEST_KEEP_DATABASE\";\n// std::env::var(\"KXED_OLD\")\nif details.contains(\"KXED_CONFLICT\") {}\n#[cfg(test)]\nmod tests {\n    fn read() { std::env::var(\"KXED_TEST_SEARCH_DATABASE_URL\"); }\n}\n";
+    assert_eq!(
+        env_names::reader_failures("plugins/x/src/lib.rs", source),
+        ["plugins/x/src/lib.rs:2: reads `KXED_REDIS_URL`; set config keys through `KXED__<NS>__<PATH>`, single-underscore names are only KXED_ENV, KXED_CONFIG_DIR, KXED_LOG_FORMAT, KXED_BUILD_REVISION"]
+    );
+}
+
+#[test]
+fn config_keys_use_the_fixed_time_and_switch_words() {
+    let good = set(&[
+        "fabric.session.retire_timeout",
+        "cache.time_to_idle",
+        "fabric.cluster.id",
+        "fly.accounts.previous_totp_keys",
+        "KXED__APP__KEY",
+    ]);
+    assert!(config_names::check(&good).is_empty());
+    let bad = set(&[
+        "redis.connection_timeout",
+        "livecell.forward.max_inflight",
+        "fly.accounts.totp_previous_keys",
+        "x.disable_csrf",
+        "fabric.cluster_id",
+        "fabric.cluster.bind",
+    ]);
+    assert_eq!(
+        config_names::check(&bad),
+        [
+            "config key `fabric.cluster_id` sits beside the table `fabric.cluster`; move it to `fabric.cluster.id` (docs/NAMING.md section 5)",
+            "config key `fly.accounts.totp_previous_keys` puts `previous` inside the name; rotated values are `previous_<plural>` (docs/NAMING.md section 5)",
+            "config key `livecell.forward.max_inflight` writes `inflight`; write `in_flight` (docs/NAMING.md section 5)",
+            "config key `redis.connection_timeout` ends with `connection_timeout`; write `connect_timeout` (docs/NAMING.md section 5)",
+            "config key `x.disable_csrf` is a negative switch; use `enabled`, `allow_*` or `require_*` (docs/NAMING.md section 5)",
+        ]
+    );
+}
+
+#[test]
+fn error_codes_end_with_a_situation_word() {
+    let good = set(&[
+        "database_failed",
+        "app_error",
+        "http_client_server_error",
+        "fly_role_mismatch",
+    ]);
+    assert!(code_names::check(&good).is_empty());
+    assert_eq!(
+        code_names::check(&set(&["object_store_error", "task_panicked"])),
+        [
+            "error code `object_store_error` ends with `_error`; end it with `_failed`, or `_internal` for a defect (docs/NAMING.md section 6)",
+            "error code `task_panicked` ends with `_panicked`; end it with `_panic` (docs/NAMING.md section 6)",
+        ]
+    );
+}
+
+#[test]
+fn metric_names_use_singular_outcomes_and_in_flight() {
+    let good = set(&[
+        "kxed_http_request_in_flight",
+        "kxed_fabric_tell_reject_total",
+        "kxed_event_in_flight_bytes",
+        "kxed_core",
+    ]);
+    assert!(metric_names::check(&good).is_empty());
+    assert_eq!(
+        metric_names::check(&set(&["kxed_fabric_ask_inflight", "kxed_http_requests_in_flight", "kxed_livecell_push_dropped_total"])),
+        [
+            "metric `kxed_fabric_ask_inflight` writes `inflight`; write `in_flight` (docs/NAMING.md section 7)",
+            "metric `kxed_http_requests_in_flight` puts the plural `requests` before `_in_flight`; the subject is singular (docs/NAMING.md section 7)",
+            "metric `kxed_livecell_push_dropped_total` ends with `_dropped_total`; write `_drop_total` (docs/NAMING.md section 7)",
+        ]
+    );
+}
+
+#[test]
+fn command_paths_end_with_an_action_and_destructive_actions_are_marked() {
+    let shipped: BTreeMap<String, bool> = [
+        ("serve", false),
+        ("auth session revoke", true),
+        ("search status", false),
+        ("fly user password", false),
+    ]
+    .into_iter()
+    .map(|(path, destructive)| (path.to_owned(), destructive))
+    .collect();
+    assert!(command_verbs::check(&shipped, &set(&["token issue"])).is_empty());
+    let bad: BTreeMap<String, bool> = [("auth sessions", false), ("notify dead purge", false)]
+        .into_iter()
+        .map(|(path, destructive)| (path.to_owned(), destructive))
+        .collect();
+    let failures = command_verbs::check(&bad, &set(&["token"]));
+    assert_eq!(failures.len(), 3, "{failures:?}");
+    assert!(failures[0]
+        .starts_with("command `auth sessions` ends with `sessions`, which is not an action"));
+    assert_eq!(failures[1], "command `notify dead purge` ends with `purge` but is not marked destructive; add `destructive` to its #[command(..)]");
+    assert!(failures[2].starts_with("command `token` has a single segment"));
+}
+
+#[test]
+fn alert_names_are_kxed_domain_subject_state() {
+    let rules = BTreeMap::from([(
+        "prometheus-rules.yaml".to_owned(),
+        vec![
+            "KxedFabricInboundDropped".to_owned(),
+            "Watchdog".to_owned(),
+            "KxedFabricInboundDrop".to_owned(),
+            "livecell_down".to_owned(),
+        ],
+    )]);
+    assert_eq!(
+        alerts::names(&rules),
+        [
+            "deploy/observability/prometheus-rules.yaml: alert KxedFabricInboundDrop ends with Drop; a one-off event ends with a past participle (Dropped, Rejected, Stalled) and a rate with Failing or RatioHigh",
+            "deploy/observability/prometheus-rules.yaml: alert livecell_down is not named Kxed<Domain><Subject><State>",
+        ]
+    );
+}

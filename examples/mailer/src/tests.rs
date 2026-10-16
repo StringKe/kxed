@@ -223,13 +223,13 @@ async fn a_receipt_goes_to_the_requesters_own_address() {
     app.shutdown().await.unwrap();
 }
 
-/// `token` 是离线命令：用服务进程校验 token 的同一份配置签发，签出的 token 被服务进程接受。
+/// `token issue` 是离线命令：用服务进程校验 token 的同一份配置签发，签出的 token 被服务进程接受。
 #[kxed::tokio::test(flavor = "multi_thread")]
 async fn the_token_command_signs_with_the_configured_secret() {
     let (address, inbox) = smtp_server(ACCEPT).await;
     let issued = super::app(loader(address).unwrap())
         .unwrap()
-        .call(["token", "5", "ada@example.com"])
+        .call(["token", "issue", "5", "ada@example.com"])
         .await;
     assert_eq!(issued.code, 0, "{}", issued.stderr);
     let token = issued.stdout.trim();
@@ -243,7 +243,7 @@ async fn the_token_command_signs_with_the_configured_secret() {
 
     let unsigned = super::app(kxed::testing::config())
         .unwrap()
-        .call(["token", "5", "ada@example.com"])
+        .call(["token", "issue", "5", "ada@example.com"])
         .await;
     assert_ne!(unsigned.code, 0, "a token without auth.jwt.secret");
     assert!(unsigned.stdout.is_empty(), "{}", unsigned.stdout);

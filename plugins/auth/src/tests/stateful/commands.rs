@@ -2,7 +2,7 @@ use crate::{
     AuthAudit, AuthError, AuthPlugin, AuthPrincipal, AuthSessions, AuthStore, LoginOptions,
     LoginPolicy, MemoryAuthStore, RevokeScope, StoredAuthSession,
 };
-use kxed_core::command::{command_decls, Output, ParsedArgs, MAX_RUN_ROWS};
+use kxed_core::command::{command_registrations, Output, ParsedArgs, MAX_RUN_ROWS};
 use kxed_core::{AppCtx, AppErr, StatusCode};
 use serde_json::json;
 use std::sync::{Arc, Mutex};
@@ -82,7 +82,7 @@ impl AuthStore for Shared {
 
 /// 与分发器同一次序：`check` 通过后才执行命令体。
 async fn run(ctx: &AppCtx, path: &[&str], args: &ParsedArgs) -> Result<Output, AppErr> {
-    let decl = command_decls()
+    let decl = command_registrations()
         .into_iter()
         .find(|decl| decl.path == path)
         .unwrap_or_else(|| panic!("{path:?} is declared"));
@@ -93,7 +93,7 @@ async fn run(ctx: &AppCtx, path: &[&str], args: &ParsedArgs) -> Result<Output, A
 
 /// 只执行 `check`：分发器在确认提示之前看到的结局。
 async fn check(ctx: &AppCtx, path: &[&str], args: &ParsedArgs) -> Result<(), AppErr> {
-    let decl = command_decls()
+    let decl = command_registrations()
         .into_iter()
         .find(|decl| decl.path == path)
         .unwrap_or_else(|| panic!("{path:?} is declared"));

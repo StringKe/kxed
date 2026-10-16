@@ -37,20 +37,20 @@ impl Node {
                 std::env::current_exe().map_err(|error| error.to_string())?,
             )
             .arg("--worker")
-            .env("KXED_TASK_BENCH_DATABASE_URL", spec.url)
-            .env("KXED_TASK_BENCH_NAMESPACE", spec.namespace)
-            .env("KXED_TASK_BENCH_N", spec.nodes.to_string())
-            .env("KXED_TASK_BENCH_GOSSIP", spec.gossip)
-            .env("KXED_TASK_BENCH_SEED", spec.seed)
+            .env("KXED_BENCH_TASK_DATABASE_URL", spec.url)
+            .env("KXED_BENCH_TASK_NAMESPACE", spec.namespace)
+            .env("KXED_BENCH_TASK_N", spec.nodes.to_string())
+            .env("KXED_BENCH_TASK_GOSSIP", spec.gossip)
+            .env("KXED_BENCH_TASK_SEED", spec.seed)
             .env(
-                "KXED_TASK_BENCH_SCHEDULING",
+                "KXED_BENCH_TASK_SCHEDULING",
                 spec.scheduling_enabled.to_string(),
             )
             .env(
-                "KXED_TASK_BENCH_POLL_INTERVAL_MS",
+                "KXED_BENCH_TASK_POLL_INTERVAL_MS",
                 super::worker::poll_interval_millis()?.to_string(),
             )
-            .env("KXED_TASK_BENCH_EMIT", super::worker::emit_mode()?)
+            .env("KXED_BENCH_TASK_EMIT", super::worker::emit_mode()?)
             .env(super::datasource::LEDGER_ENV, spec.ledger.to_string())
             .env(HOST_ENV, launcher.host(index)?.to_string())
             .stdio(Stdio::piped(), Stdio::piped(), Stdio::inherit())

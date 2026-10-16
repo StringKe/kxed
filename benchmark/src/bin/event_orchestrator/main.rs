@@ -32,7 +32,7 @@ async fn main() {
     }
 }
 
-/// `KXED_EVENT_BENCH_NODES` 与 `KXED_EVENT_BENCH_REPS` 未设置时跑默认矩阵。
+/// `KXED_BENCH_EVENT_NODES` 与 `KXED_BENCH_EVENT_REPS` 未设置时跑默认矩阵。
 async fn selected() -> Result<(), String> {
     let nodes = selection::EVENT
         .nodes()?
@@ -139,7 +139,7 @@ async fn exercise(
         );
     }
     if payloads.is_some() {
-        println!("EVENT_FILTERED compute and fault phases skipped by KXED_EVENT_BENCH_PAYLOADS");
+        println!("EVENT_FILTERED compute and fault phases skipped by KXED_BENCH_EVENT_PAYLOADS");
         return faults::drain(nodes, 120).await;
     }
     let expected: Vec<_> = (0..u64::from(compute::EVENTS))
@@ -168,16 +168,16 @@ async fn exercise(
     faults::drain(nodes, 120).await
 }
 
-/// 配对对照只需要矩阵里的个别载荷：`KXED_EVENT_BENCH_PAYLOADS=16384` 只跑这些 payload 的健康轮次。
+/// 配对对照只需要矩阵里的个别载荷：`KXED_BENCH_EVENT_PAYLOADS=16384` 只跑这些 payload 的健康轮次。
 fn payload_filter() -> Result<Option<Vec<usize>>, String> {
-    let Ok(value) = std::env::var("KXED_EVENT_BENCH_PAYLOADS") else {
+    let Ok(value) = std::env::var("KXED_BENCH_EVENT_PAYLOADS") else {
         return Ok(None);
     };
     value
         .split(',')
         .map(|payload| match payload.trim().parse::<usize>() {
             Ok(bytes @ (64 | 1024 | 16_384)) => Ok(bytes),
-            _ => Err("KXED_EVENT_BENCH_PAYLOADS lists 64, 1024 or 16384".to_string()),
+            _ => Err("KXED_BENCH_EVENT_PAYLOADS lists 64, 1024 or 16384".to_string()),
         })
         .collect::<Result<Vec<_>, _>>()
         .map(Some)

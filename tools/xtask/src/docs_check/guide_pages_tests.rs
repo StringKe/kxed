@@ -1,4 +1,4 @@
-use super::guide_pages::{index_order, names_and_numbers, page_shape, run};
+use super::guide_pages::{index_order, index_titles, names_and_numbers, page_shape, run};
 use super::Tracked;
 
 const PAGE: &str = "# 后台任务\n\n本篇做一个后台任务。\n\n## 写代码\n\n新建 `Cargo.toml`：\n\n```toml\n[package]\nname = \"guide-tasks\"\n```\n\n## 验证\n\n```bash exec\ncurl http://127.0.0.1:8080/\n```\n\n## 参考\n\n见规格。\n";
@@ -138,9 +138,49 @@ fn the_repository_rule_reports_gaps_and_a_missing_index() {
             "docs/guide/README.md is missing; it lists every guide page in order"
         ]
     );
-    let index = ("docs/guide/README.md", "1. [起点](01-start.md)\n");
+    let index = ("docs/guide/README.md", "1. [后台任务](01-start.md)\n");
     assert_eq!(repository(&[pages[0], pages[1], index]), [gap]);
     assert!(repository(&[pages[0], index]).is_empty());
+    let renamed = ("docs/guide/README.md", "1. [起点](01-start.md)\n");
+    assert_eq!(
+        repository(&[pages[0], renamed]),
+        ["docs/guide/README.md:1: the numbered link to 01-start.md reads `起点` but the page title is `后台任务`; write the title or the part before its colon"]
+    );
+}
+
+#[test]
+fn numbered_index_links_read_the_page_title_and_troubleshooting_stays_unnumbered() {
+    let titles = vec![
+        (
+            "06-residents.md".to_owned(),
+            "Resident：有状态房间".to_owned(),
+        ),
+        (
+            "15-tls-grpc.md".to_owned(),
+            "TLS、HTTP/2 与 gRPC".to_owned(),
+        ),
+        ("troubleshooting.md".to_owned(), "排查".to_owned()),
+    ];
+    let good = "1. [Resident](06-residents.md)：房间\n2. [TLS、HTTP/2 与 gRPC](15-tls-grpc.md)：证书\n\n按现象查原因见 [排查](troubleshooting.md)，表格里另写 [Resident 的重建](06-residents.md#重建)。\n";
+    assert!(index_titles("docs/guide/README.md", good, &titles).is_empty());
+    let english = vec![(
+        "06-residents.md".to_owned(),
+        "Resident: stateful rooms".to_owned(),
+    )];
+    assert!(index_titles(
+        "docs/en/guide/README.md",
+        "1. [Resident](06-residents.md): rooms\n",
+        &english
+    )
+    .is_empty());
+    let bad = "1. [Resident](06-residents.md)\n2. [TLS 与 gRPC](15-tls-grpc.md)\n3. [排查](troubleshooting.md)\n";
+    assert_eq!(
+        index_titles("docs/guide/README.md", bad, &titles),
+        [
+            "docs/guide/README.md:2: the numbered link to 15-tls-grpc.md reads `TLS 与 gRPC` but the page title is `TLS、HTTP/2 与 gRPC`; write the title or the part before its colon",
+            "docs/guide/README.md:3: troubleshooting.md is not a numbered page; link it after the ordered list",
+        ]
+    );
 }
 
 fn repository(files: &[(&str, &str)]) -> Vec<String> {

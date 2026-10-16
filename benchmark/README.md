@@ -71,7 +71,7 @@ KXED_N=10 KXED_BENCH_SSH_HOSTS=$KXED_BENCH_SSH_HOSTS,10.50.0.10 /data/kxed-ctl/k
 | `kxed-surfaces` | 协议、Presence、Resident、Livecell 与插件各面的吞吐、分位延迟、外部对照、N 倍率与 2 倍过载，以及进程启动与空闲成本 | [性能面](../docs/BENCH.md#39-性能面) |
 | `kxed-livecell-browser` | headless Chrome 中 Livecell 首连、runtime.js 体积、点击到 DOM 的延迟与 morph 耗时，WebSocket echo 对照 | [性能面](../docs/BENCH.md#39-性能面) |
 
-下面三段用到的专用数据源（`KXED_SURFACES_*`、`KXED_SATURATE_REDIS_URL`、`KXED_TASK_BENCH_DATABASE_URL`）在本机诊断时由仓库根 `compose.yaml` 提供，变量由 `cargo xtask services env [--bench <pg|mysql|redis|valkey>]` 输出，见 [贡献指南](../CONTRIBUTING.md#本地测试服务)；正式验收仍使用上面的 AWS 参考环境。
+下面三段用到的专用数据源（`KXED_SURFACES_*`、`KXED_SATURATE_REDIS_URL`、`KXED_BENCH_TASK_DATABASE_URL`）在本机诊断时由仓库根 `compose.yaml` 提供，变量由 `cargo xtask services env [--bench <pg|mysql|redis|valkey>]` 输出，见 [贡献指南](../CONTRIBUTING.md#本地测试服务)；正式验收仍使用上面的 AWS 参考环境。
 
 `kxed-surfaces` 接受性能面编号（`S5 S7 ...`）或 `all`，`--list` 列出编号、面与对照模式。它逐轮输出 `SURFACE`，逐面输出 `SURFACE_SUMMARY` 与 `SURFACE_OVERLOAD`，全部通过时输出 `SURFACES PASS`。
 
@@ -86,11 +86,11 @@ KXED_N=10 KXED_BENCH_SSH_HOSTS=$KXED_BENCH_SSH_HOSTS,10.50.0.10 /data/kxed-ctl/k
 | S12 | `KXED_SURFACES_TASK_PG_URL`、`KXED_SURFACES_TASK_MYSQL_URL` 与 `KXED_SURFACES_TASK_VALKEY_URL` 分别指向专用的 PostgreSQL、MySQL 与 Valkey（AOF `always`、`noeviction`） |
 | S12b | `KXED_SURFACES_TASK_TIDB_URL` 指向专用 TiDB |
 | S18 | `KXED_SURFACES_REDIS_URL` 设为专用单节点 Redis 或 Valkey |
-| S23 | `KXED_SURFACES_SEARCH_PG_URL`、`KXED_SURFACES_SEARCH_MEILI_URL` 与 `_KEY`、`KXED_SURFACES_SEARCH_TYPESENSE_URL` 与 `_KEY`、`KXED_SURFACES_SEARCH_CLICKHOUSE_URL` |
+| S23 | `KXED_SURFACES_SEARCH_PG_URL`、`KXED_SURFACES_SEARCH_MEILISEARCH_URL` 与 `_KEY`、`KXED_SURFACES_SEARCH_TYPESENSE_URL` 与 `_KEY`、`KXED_SURFACES_SEARCH_CLICKHOUSE_URL` |
 
 `kxed-saturate` 接受边界编号（`L1 L5 ...`）或 `all`，`--list` 列出编号与边界。它逐项输出 `SAT <id> ...` 行，全部通过时输出 `SATURATE PASS`，否则退出码为 1。L37 需要把 `KXED_SATURATE_REDIS_URL` 设为专用单节点 Redis 或 Valkey；设置 `KXED_SATURATE_TRACE=1` 后每秒向 stderr 打印一次采样。
 
-持久 Task 门禁需要专用 PostgreSQL、MySQL、Redis 或 Valkey 测试数据源。将 `KXED_TASK_BENCH_DATABASE_URL` 设为 `postgres://`、`mysql://`、`redis://` 或 `valkey://` 连接串后运行：
+持久 Task 门禁需要专用 PostgreSQL、MySQL、Redis 或 Valkey 测试数据源。将 `KXED_BENCH_TASK_DATABASE_URL` 设为 `postgres://`、`mysql://`、`redis://` 或 `valkey://` 连接串后运行：
 
 ```bash
 ./target/release/kxed-task-orchestrator
@@ -146,14 +146,14 @@ cargo xtask bench-compare old.json new.json --tolerance 0.2
 | `KXED_FABRIC_NODE_BIN` | 覆盖 Fabric 节点 binary 路径，默认与 orchestrator 同目录 |
 | `KXED_RESIDENT_NODE_BIN` | 覆盖 Resident 节点 binary 路径，默认与 orchestrator 同目录 |
 | `KXED_RESIDENT_READYZ` | 设为 `1` 时增加 quorum 降级后的 readiness 检查 |
-| `KXED_TASK_BENCH_DATABASE_URL` | 持久 Task 专用测试库连接串 |
-| `KXED_TASK_BENCH_SUSTAINED_MS` | 稳态模式的测量窗口，500 至 600000ms，默认 3000ms |
-| `KXED_TASK_BENCH_EMIT` | 设为 `each` 时 mapper 逐个 `emit`，用于对照默认的 `emit_all` |
-| `KXED_TASK_BENCH_NODES` | 只跑列出的进程数（逗号分隔，1 至 32，多于一个值时必须含 1），用于单面短时复测；只给一个值时不做扩容倍率判定，输出 `DURABLE_TASKS UNKNOWN single N=<n>` |
-| `KXED_TASK_BENCH_REPS` | 每档轮数，1 至 100，默认 3；与 `KXED_TASK_BENCH_NODES` 任一被设置时写入基线 scope，不与默认基线比较 |
-| `KXED_EVENT_BENCH_NODES` | `kxed-event-orchestrator` 只跑列出的进程数（逗号分隔，1 至 32，不要求含 1），未设置时跑 1、2、4、8、10 |
-| `KXED_EVENT_BENCH_REPS` | `kxed-event-orchestrator` 每档轮数，1 至 100，默认 3，各档报中位数（偶数轮取较低的中间值） |
-| `KXED_EVENT_BENCH_PAYLOADS` | `kxed-event-orchestrator` 只跑列出载荷的健康轮次（逗号分隔，可取 64、1024、16384），跳过计算与故障阶段，最后仍跑 drain，供配对对照使用 |
+| `KXED_BENCH_TASK_DATABASE_URL` | 持久 Task 专用测试库连接串 |
+| `KXED_BENCH_TASK_SUSTAINED_MS` | 稳态模式的测量窗口，500 至 600000ms，默认 3000ms |
+| `KXED_BENCH_TASK_EMIT` | 设为 `each` 时 mapper 逐个 `emit`，用于对照默认的 `emit_all` |
+| `KXED_BENCH_TASK_NODES` | 只跑列出的进程数（逗号分隔，1 至 32，多于一个值时必须含 1），用于单面短时复测；只给一个值时不做扩容倍率判定，输出 `DURABLE_TASKS UNKNOWN single N=<n>` |
+| `KXED_BENCH_TASK_REPS` | 每档轮数，1 至 100，默认 3；与 `KXED_BENCH_TASK_NODES` 任一被设置时写入基线 scope，不与默认基线比较 |
+| `KXED_BENCH_EVENT_NODES` | `kxed-event-orchestrator` 只跑列出的进程数（逗号分隔，1 至 32，不要求含 1），未设置时跑 1、2、4、8、10 |
+| `KXED_BENCH_EVENT_REPS` | `kxed-event-orchestrator` 每档轮数，1 至 100，默认 3，各档报中位数（偶数轮取较低的中间值） |
+| `KXED_BENCH_EVENT_PAYLOADS` | `kxed-event-orchestrator` 只跑列出载荷的健康轮次（逗号分隔，可取 64、1024、16384），跳过计算与故障阶段，最后仍跑 drain，供配对对照使用 |
 
 `kxed-dispatch-orchestrator --local-breakdown` 只起 1 个 1 线程 App，对 8,192 次轻量调用交替运行 5 轮四种方式：Tokio 直接执行、Tokio 加参数与应答各一次业务载荷编解码往返（与 `#[dispatch]` 同一编码函数，当前为 CBOR）、完整 `#[dispatch]`、参数与应答都是 `u64` 的 `#[dispatch]`。它逐轮输出 `DISPATCH_SAMPLE`，最后输出 `DISPATCH_BREAKDOWN`：各方式的吞吐与每次调用 App CPU 中位数，以及按差值拆出的编解码往返（`payload_codec`）、其余 dispatch 路径（`dispatch_without_codec`）与结构体参数（`struct_arguments`）的份额。
 
