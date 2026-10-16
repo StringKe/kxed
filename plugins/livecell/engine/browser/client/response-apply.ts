@@ -67,7 +67,7 @@ export class ResponseApply {
       reportError(new Error('Unexpected Livecell response event'))
       return
     }
-    // event 里的 `EventContext::navigate` 在同一回执中挂载新 page，并以 navigate effect 声明目标地址，与 navigate 命令同样换页。
+    // event 里的 `EventCtx::navigate` 在同一回执中挂载新 page，并以 navigate effect 声明目标地址，与 navigate 命令同样换页。
     const navigated = command?.kind === 'event' && response.effects.some((effect: any) => effect?.kind === 'navigate')
     if (response.page !== this.state.page && command?.kind !== 'navigate' && command?.kind !== 'remount' && !navigated) {
       this.rejectResponse(response, new Error('Livecell response changed page outside navigation'))
