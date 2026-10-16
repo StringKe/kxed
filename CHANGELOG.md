@@ -6,6 +6,7 @@
 
 ### 破坏性变化
 
+- Kubernetes 通用基座 `deploy/k8s/template` 与 `deploy/k8s/base` 的 `app.kubernetes.io/name` 改为中性名 `kxed-app`，占位 image 改为 `kxed-app:local`；示例 overlay 经 `deploy/k8s/full-backend` component 换回 `kxed-example-full-backend` 与 `kxed-full-backend`，渲染结果不变。自有应用 overlay 的 `images` 改按 `kxed-app` 替换，并用 `labels` 加 `includeSelectors: true` 换成自己的应用名。见 [k8s-template-labels](docs/UPGRADING.md#k8s-template-labels)。
 - 作用域执行器 `as_actor`、`with_current_actor` 改名 `within_actor`、`within_current_actor`；布尔查询 `identity_unavailable`、`identity_unavailable_for`、`primary_unavailable`、`HealthGate::degraded` 加 `is_` 前缀；`Ws::conn_id`、`with_conn_id` 改名 `connection_id`、`with_connection_id`，`Udp::src` 改名 `peer_addr`，`local_topic_member_count` 改名 `topic_member_count_local`；`ErrorSource`、`EnvironmentSource` 改名 `ErrorOrigin`、`EnvironmentOrigin`。见 [core-method-names](docs/UPGRADING.md#core-method-names)。
 - capability 层的 `kxed_event::AppCtxEvents::emit` 改名 `AppCtxFanout::emit_fanout`，与 facade 的 `AppCtxEvents::emit` 不再同名；隐藏项 `payload_bytes_within` 改名 `payload_bytes_capped`，宏展开的 `DispatchReg`、`EventCodecReg`、`DispatchFut`、`OnFut` 改名 `DispatchRegistration`、`EventCodecRegistration`、`DispatchFuture`、`OnFuture`。见 [event-fanout-names](docs/UPGRADING.md#event-fanout-names)。
 - 配置键 `fabric.cluster_id` 改为 `fabric.cluster.id`（`KXED__FABRIC__CLUSTER__ID`），`fabric.session.retire_deadline` 改为 `fabric.session.retire_timeout`，旧键按未知键启动失败，compose、Kubernetes、EC2 preset 与示例配置随之改；`kxed_fabric::FabricConfig` 改名 `FabricSettings`（字段 `retire_deadline` 改 `retire_timeout`），配置段 `FabricSection` 改名 `FabricConfig`，`CodecErr`、`AskErr`、`AckErr` 改名 `*Error`，`TopicId::as_str` 改名 `as_bytes`，`kxed_fabric::WireShape` 改名 `FabricWireShape`；`from_vars` 的变量名与段路径对齐并删除 `FABRIC_PSK` 别名；facade 内部的 `*Section` 配置段类型改名 `*Config`。见 [fabric-config-names](docs/UPGRADING.md#fabric-config-names)。
@@ -346,6 +347,7 @@
 
 - `TestApp` 新增 `assert_emitted_times`、`assert_nothing_emitted`、`assert_broadcast_times`、`assert_nothing_broadcast`、`assert_pushed_times` 与 `assert_nothing_pushed`，Event、broadcast、push 三族与 Task 的 `assert_submitted`、`assert_submitted_times`、`assert_nothing_submitted` 一一对应。见 [testing README](crates/kxed/src/testing/README.md#eventbroadcast-与-push-断言)。
 - 对应用公开句柄的官方 plugin 都有 ctx 访问器，handler 不再按类型 `require_state` 取官方句柄：`ctx.cache_scope()`（cache）、`AppCtxSession` 的 `ctx.session_scope()` 与 `ctx.session_reader()`（session，facade prelude 在 `session` feature 下引入）、`ctx.db_dialect()` 与 `ctx.db_connections()`（seaorm）、`ctx.livecell_uploads()`（`livecell-object-store`）、`ctx.residents()`（返回 `ResidentService`，运维命令进程里 503 `resident_closed`）与 `AppCtxAccess` 的 `ctx.http_drain_signal()`。`AppCtxI18n` 与 `AppCtxTemplates` 移到各自 crate 的 `src/ctx.rs`，导出路径不变。见 [HTTP 的上下文的方法](docs/guide/02-http.md#上下文的方法)。
+- kxed-plugin-auth 新增路由 layer `redirect_guests_to(login)`（`RedirectGuests`）：没有身份时 `Accept` 含 `text/html` 的请求 302 到登录页，GET 与 HEAD 带 `next`，JSON 请求仍是 401，认证存储不可用时 503 不跳转，对应 Laravel `auth` 中间件的 `redirectTo`。见 [auth README 的未登录跳转](plugins/auth/README.md#服务端渲染页面的未登录跳转)。
 - `ClientIp::bucket()` 返回按来源计数用的 `source_prefix` 结果，教程与 Security README 的限流示例改用它组 key。见 [TLS 与 gRPC 的客户端 IP](docs/guide/15-tls-grpc.md#客户端-ip)。
 - `TestApp` 新增 `assert_emitted`、`assert_broadcast` 与 `assert_pushed`，与 `assert_submitted` 同形，失败时按 JSON 列出同一目标上的实际记录。见 [testing README](crates/kxed/src/testing/README.md#eventbroadcast-与-push-断言)。
 - facade 导出 `kxed::http::source_prefix`（prelude 已引入），与 Security 限流、auth 账户表登录计数用同一个函数按来源聚合：IPv4 取地址，IPv6 取 /64。Security README 的登录锁定示例与 TLS、gRPC 教程的签到限流改为按聚合后的来源组 key，README 示例的用户名先规整再拼 key。见 [SECURITY.md 的 HTTP 与 WebSocket 默认防线](SECURITY.md#http-与-websocket-默认防线)。
@@ -637,6 +639,8 @@
 
 ### 变更
 
+- `config show` 的名字兜底把相邻两段连起来判定，并补上 `token_key`、`totp_key`、`previous_key`、`protection_key` 组合：去掉 `_base64` 后缀的 `session.cookie.protection.key`、`livecell.uploads.token_key`、`fly.accounts.totp_key` 与三个 `previous_*` 键漏登记时同样显示 `<redacted>`。见 [配置参考](docs/CONFIGURATION.md)。
+- `HttpClientError` 的 `Display` 与 `outbound HTTP call failed` warn 日志里的地址由 host 加完整 path 改为 host 加路径模板：小写词段、数字 id 与 `v1` 这类短段保留，其余路径段只记长度（`{24 bytes}`），webhook 路径里的令牌不再进日志。见 [kxed-plugin-http-client 的失败分类与状态码](plugins/http-client/README.md#失败分类与状态码)。
 - Authorization 的 `authorization unavailable` warn 日志字段 `elapsed`（Debug 格式的时长）改为整数毫秒 `elapsed_ms`，与其他日志的 `*_ms` 字段一致。见 [kxed-plugin-authz](plugins/authz/README.md)。
 - Fly 的 `SeaOrmAccountService` 密码哈希名额（4 个）满时直接返回 `AccountError::Unavailable`（HTTP 503 带 `Retry-After`），不再在信号量上排队，与 auth 的 `PasswordVerifier` 一致。见 [参考实现 SeaOrmAccountService](docs/FLY.md#参考实现-seaormaccountservice)。
 - `ObjectStores` 的分段读取有了读缓冲额度，属于一个句柄及其克隆；`ObjectStorePlugin::new()` 只发布一个句柄，额度取新配置键 `object_store.read_buffer_bytes`（缺省 256 MiB，范围 1 MiB 到 4 GiB，越界时预检与启动同样失败），`stores(..)` 路径用 `ObjectStorePlugin::read_buffer_bytes` 设置：当前段与预取段都占额度，额度不够时不预取，`download` 与 `inline` 按一个完整段准入，拿不到时在发响应头之前返回 503 `object_store_busy`（新增 `ObjectStoreError::Busy`）。见 [分段读写](plugins/object-store/README.md#分段读写)。

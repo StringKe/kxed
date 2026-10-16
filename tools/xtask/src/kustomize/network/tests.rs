@@ -132,6 +132,35 @@ fn accepts_restricted_fabric_and_management_rules() {
     .unwrap();
 }
 
+fn renamed(document: &Value, name: &str) -> Value {
+    let text = serde_norway::to_string(document)
+        .unwrap()
+        .replace("kxed-example-full-backend", name);
+    serde_norway::from_str(&text).unwrap()
+}
+
+/// 应用名不固定：通用基座的 `kxed-app` 同样通过，Fabric 规则指向 kxed-egress 没选中的名字时拒绝。
+#[test]
+fn fabric_rules_follow_the_application_name_the_egress_policy_selects() {
+    let rules = || vec![fabric_rule(), public_rule(), management_rule()];
+    let template: Vec<Value> = policy(rules())
+        .iter()
+        .map(|document| renamed(document, "kxed-app"))
+        .collect();
+    validate(&template).unwrap();
+    let mut mixed = policy(rules());
+    mixed[1] = renamed(&mixed[1], "kxed-app");
+    let error = validate(&mixed).unwrap_err().to_string();
+    assert!(error.contains("Fabric ingress must only accept"), "{error}");
+    let mut unnamed = policy(rules());
+    unnamed[1]["spec"]["podSelector"] = serde_norway::to_value(json!({})).unwrap();
+    let error = validate(&unnamed).unwrap_err().to_string();
+    assert!(
+        error.contains("must select the kxed application Pods"),
+        "{error}"
+    );
+}
+
 #[test]
 fn rejects_a_management_port_open_to_every_source() {
     let mut open = public_rule();

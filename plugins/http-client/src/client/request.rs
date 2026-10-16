@@ -167,12 +167,33 @@ impl HttpRequest {
     }
 }
 
-/// 日志与错误里的定位只到 host 与 path，query 可能带签名或令牌。
+/// 日志与错误里的定位只到 host 与路径模板：query 可能带签名或令牌，webhook 也常把令牌放进路径段。
 fn target_of(method: &Method, url: &reqwest::Url) -> String {
     let host = url.host_str().unwrap_or_default();
-    match url.port() {
-        Some(port) => format!("{method} {host}:{port}{}", url.path()),
-        None => format!("{method} {host}{}", url.path()),
+    let port = url
+        .port()
+        .map(|port| format!(":{port}"))
+        .unwrap_or_default();
+    let path: String = match url.path_segments() {
+        Some(segments) => segments
+            .map(|segment| format!("/{}", path_template(segment)))
+            .collect(),
+        None => "/{redacted}".to_owned(),
+    };
+    format!("{method} {host}{port}{path}")
+}
+
+/// 保留小写词段、数字 id 与 `v1` 这类短段；令牌多是长串、大小写混合或带编码字符，只记长度。
+fn path_template(segment: &str) -> String {
+    let bytes = segment.as_bytes();
+    let word = |byte: &u8| byte.is_ascii_lowercase() || matches!(byte, b'-' | b'_' | b'.');
+    let plain = (bytes.len() <= 32 && bytes.iter().all(word))
+        || (bytes.len() <= 20 && bytes.iter().all(u8::is_ascii_digit))
+        || (bytes.len() <= 8 && bytes.iter().all(|byte| word(byte) || byte.is_ascii_digit()));
+    if plain {
+        segment.to_owned()
+    } else {
+        format!("{{{} bytes}}", bytes.len())
     }
 }
 
@@ -210,6 +231,33 @@ mod tests {
         let url =
             reqwest::Url::parse("https://user:secret@api.example.com/v1/rate?token=abc").unwrap();
         assert_eq!(target_of(&Method::GET, &url), "GET api.example.com/v1/rate");
+    }
+
+    #[test]
+    fn path_segments_that_look_like_tokens_keep_only_their_length() {
+        let cases = [
+            (
+                "https://hooks.slack.com/services/T0AB12CD3/B0EF45GH6/xYz9AbCdEfGhIjKlMnOpQrSt",
+                "POST hooks.slack.com/services/{9 bytes}/{9 bytes}/{24 bytes}",
+            ),
+            (
+                "https://discord.com:8443/api/webhooks/123456789012345678/AbC-dEf_ghI",
+                "POST discord.com:8443/api/webhooks/123456789012345678/{11 bytes}",
+            ),
+            (
+                "https://api.telegram.org/bot123456:ABC-DEF/sendMessage",
+                "POST api.telegram.org/{17 bytes}/{11 bytes}",
+            ),
+            (
+                "https://example.com/hooks/3f2a9c0d1e7b4a5f",
+                "POST example.com/hooks/{16 bytes}",
+            ),
+            ("https://example.com/", "POST example.com/"),
+        ];
+        for (url, target) in cases {
+            let url = reqwest::Url::parse(url).unwrap();
+            assert_eq!(target_of(&Method::POST, &url), target);
+        }
     }
 
     #[test]

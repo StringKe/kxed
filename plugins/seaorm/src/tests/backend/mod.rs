@@ -90,20 +90,20 @@ async fn session(db: &DatabaseConnection) -> i64 {
 
 /// 归还在后台任务里完成：连接回到池里之后才能冻结，否则 `begin` 卡在取连接上，BEGIN 根本没有发出。
 async fn idle(db: &DatabaseConnection) {
-    for _ in 0..500 {
-        let idle = match db.get_database_backend() {
-            #[cfg(feature = "postgres")]
-            DbBackend::Postgres => db.get_postgres_connection_pool().num_idle(),
-            #[cfg(feature = "mysql")]
-            DbBackend::MySql => db.get_mysql_connection_pool().num_idle(),
-            backend => panic!("unsupported backend {backend:?}"),
-        };
-        if idle == 1 {
-            return;
+    let idle = || match db.get_database_backend() {
+        #[cfg(feature = "postgres")]
+        DbBackend::Postgres => db.get_postgres_connection_pool().num_idle(),
+        #[cfg(feature = "mysql")]
+        DbBackend::MySql => db.get_mysql_connection_pool().num_idle(),
+        backend => panic!("unsupported backend {backend:?}"),
+    };
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
+        while idle() != 1 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
         }
-        tokio::time::sleep(Duration::from_millis(10)).await;
-    }
-    panic!("the pooled connection never returned to the pool");
+    })
+    .await
+    .expect("the pooled connection never returned to the pool within EVENT_LIMIT");
 }
 
 struct Cancelled {

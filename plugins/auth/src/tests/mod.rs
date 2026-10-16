@@ -3,6 +3,7 @@ mod accounts;
 mod claims;
 mod config;
 mod crypto;
+mod guest_redirect;
 mod http;
 mod issuers;
 mod metrics;

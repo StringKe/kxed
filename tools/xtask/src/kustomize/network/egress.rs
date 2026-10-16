@@ -9,7 +9,7 @@ const DNS_PORT: i64 = 53;
 const DATA_PORTS: [i64; 4] = [3306, 4000, 5432, 6379];
 
 /// 选中 Egress 后未列出的出站一律拒绝，所以每条规则都必须写端口，且只放行 DNS、Fabric 与数据存储。
-pub(super) fn validate(documents: &[Value]) -> Result<()> {
+pub(super) fn validate(documents: &[Value], app: &str) -> Result<()> {
     let policy = one(documents, "NetworkPolicy", POLICY)?;
     let types = sequence(
         policy,
@@ -19,18 +19,6 @@ pub(super) fn validate(documents: &[Value]) -> Result<()> {
     contract(
         types.iter().any(|kind| kind.as_str() == Some("Egress")),
         "NetworkPolicy/kxed-egress must list Egress in policyTypes",
-    )?;
-    contract(
-        text(
-            policy,
-            &[
-                "spec",
-                "podSelector",
-                "matchLabels",
-                "app.kubernetes.io/name",
-            ],
-        ) == Some(super::APP_NAME),
-        "NetworkPolicy/kxed-egress must select the kxed application Pods",
     )?;
     let (mut dns, mut fabric) = (false, false);
     for rule in sequence(
@@ -69,7 +57,7 @@ pub(super) fn validate(documents: &[Value]) -> Result<()> {
                 "Fabric egress must have its own rule with exactly ports 7900 and 7901",
             )?;
             contract(
-                peers.len() == 1 && same_app(&peers[0]),
+                peers.len() == 1 && same_app(&peers[0], app),
                 "Fabric egress must only reach same-namespace kxed application Pods",
             )?;
             fabric = true;

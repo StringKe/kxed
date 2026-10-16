@@ -15,6 +15,7 @@ use serde_json::{json, Value};
 use std::net::SocketAddr;
 
 mod group;
+mod secret_paths;
 mod show;
 
 pub(super) async fn call(builtin: &Builtin, app: App, args: ParsedArgs) -> BuiltinOutcome {

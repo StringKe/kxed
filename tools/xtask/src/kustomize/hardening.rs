@@ -2,6 +2,9 @@ use super::json_path::{boolean, contract, integer, sequence, text};
 use anyhow::{bail, Result};
 use serde_norway::Value;
 
+/// 通用基座的占位 image 与示例 overlay 换成的 kind 本地 image；其余部署必须固定到 digest。
+const LOCAL_IMAGES: [&str; 2] = ["kxed-app:local", "kxed-full-backend:local"];
+
 pub(crate) fn validate_image(container: &Value, name: &str) -> Result<()> {
     let image = text(container, &["image"]).unwrap_or_default();
     let immutable = image.rsplit_once("@sha256:").is_some_and(|(name, digest)| {
@@ -12,7 +15,7 @@ pub(crate) fn validate_image(container: &Value, name: &str) -> Result<()> {
                 .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
     });
     contract(
-        image == "kxed-full-backend:local" || immutable,
+        LOCAL_IMAGES.contains(&image) || immutable,
         format!("Deployment/{name} must use the local image or an immutable sha256 digest"),
     )
 }

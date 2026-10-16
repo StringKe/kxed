@@ -9,9 +9,9 @@ async fn an_old_name_is_claimed_through_an_alias() {
 }
 
 #[tokio::test]
-async fn a_backlog_beyond_one_page_outlasts_the_control_deadline() {
+async fn a_backlog_beyond_one_page_outlasts_the_control_timeout() {
     let fixture = DatabaseFixture::new().await;
-    names::a_backlog_beyond_one_page_outlasts_the_control_deadline(Arc::new(fixture.store.clone()))
+    names::a_backlog_beyond_one_page_outlasts_the_control_timeout(Arc::new(fixture.store.clone()))
         .await;
 }
 

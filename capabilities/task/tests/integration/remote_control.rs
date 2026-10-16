@@ -203,7 +203,7 @@ async fn a_bounded_fanout_asks_each_member_once() {
 }
 
 #[tokio::test]
-async fn a_task_outliving_the_control_deadline_still_returns_its_outcome() {
+async fn a_task_outliving_the_control_timeout_still_returns_its_outcome() {
     let owner = TaskService::new(TaskSettings::default()).unwrap();
     owner.register_normal::<DelayTask>().unwrap();
     let local = owner

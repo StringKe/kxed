@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 use std::time::Duration;
 
 #[tokio::test]
-async fn a_ready_graph_batch_is_claimed_within_the_default_control_deadline() {
+async fn a_ready_graph_batch_is_claimed_within_the_default_control_timeout() {
     let fixture = DatabaseFixture::new().await;
     let mut definition = definition(TaskMode::Map);
     definition.max_children = 32;

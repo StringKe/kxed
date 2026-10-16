@@ -238,7 +238,7 @@ const BULK_COLUMNS: &str = "namespace, id, incarnation, format_version, kind, id
 /// Task 表的格式扫描只读旧格式行；Cron 计划的健康条件是几项 OR，没有索引能跳过有效行，
 /// 扫描读完本 namespace 的全部计划。批量行是保留期内的已取消计划，不会被领取或回收。
 #[tokio::test]
-async fn owned_and_injected_stores_start_when_the_health_scan_outlasts_the_control_deadline() {
+async fn owned_and_injected_stores_start_when_the_health_scan_outlasts_the_control_timeout() {
     let fixture = DatabaseFixture::new().await;
     let backend = fixture.database.get_database_backend();
     let rows = match backend {
@@ -256,7 +256,7 @@ async fn owned_and_injected_stores_start_when_the_health_scan_outlasts_the_contr
         ))
         .await
         .unwrap();
-    let outcome = AssertUnwindSafe(start_past_the_control_deadline(&fixture))
+    let outcome = AssertUnwindSafe(start_past_the_control_timeout(&fixture))
         .catch_unwind()
         .await;
     // SQLite 库随 fixture 的临时目录删除；共享服务器上的表不清理会每轮多出这些行。
@@ -272,7 +272,7 @@ async fn owned_and_injected_stores_start_when_the_health_scan_outlasts_the_contr
     }
 }
 
-async fn start_past_the_control_deadline(fixture: &DatabaseFixture) {
+async fn start_past_the_control_timeout(fixture: &DatabaseFixture) {
     let mut settings = settings();
     settings.control_timeout = Some(Duration::from_millis(10));
     let started = std::time::Instant::now();

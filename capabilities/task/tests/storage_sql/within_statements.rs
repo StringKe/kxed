@@ -3,7 +3,11 @@
 
 use super::support::{admission, connect, row_lock_fixture, DatabaseFixture};
 use kxed_core::audit::ActorIdKind;
-use kxed_task::storage::{within_one_transaction, BeginWrite as _, SqlTaskStore, TaskStore as _};
+use kxed_core::testing::EVENT_LIMIT;
+use kxed_task::storage::{
+    within_one_transaction, BeginWrite as _, SqlTaskStore, TaskAdmission, TaskStore as _,
+    TaskStoreError,
+};
 use std::sync::{Arc, Mutex};
 
 const RECORDS: usize = 2;
@@ -84,4 +88,47 @@ async fn open_caller_transactions_in_two_namespaces_admit_without_waiting_for_ea
     for (store, id) in admitted {
         assert!(store.get(id).await.unwrap().is_some(), "{id} was committed");
     }
+}
+
+fn keyed(key: &str) -> TaskAdmission {
+    let mut task = admission();
+    task.idempotency = Some(*blake3::hash(key.as_bytes()).as_bytes());
+    task
+}
+
+/// 两个调用方事务交叉接纳对方已插入、未提交的幂等键时互相等待，数据库判定死锁并回滚一方：那一方的接纳返回
+/// `Unavailable`，另一方的接纳完成。提交后两个键各有一条记录，都属于完成的一方，被回滚一方的记录不存在。
+#[tokio::test]
+#[ignore = "requires KXED_TEST_TASK_DATABASE_URL (PostgreSQL, MySQL or TiDB)"]
+async fn crossed_keyed_admissions_in_two_caller_transactions_roll_one_back_as_unavailable() {
+    let fixture = row_lock_fixture().await;
+    let store = &fixture.store;
+    let (first, second) = (connect(&fixture.url).await, connect(&fixture.url).await);
+    let first = first.begin_write().await.unwrap();
+    let second = second.begin_write().await.unwrap();
+    let own_first = store.admit_in(&first, keyed("a")).await.unwrap();
+    let own_second = store.admit_in(&second, keyed("b")).await.unwrap();
+    let crossed = async {
+        tokio::join!(
+            store.admit_in(&first, keyed("b")),
+            store.admit_in(&second, keyed("a"))
+        )
+    };
+    let outcomes = tokio::time::timeout(EVENT_LIMIT, crossed)
+        .await
+        .expect("the database breaks the wait cycle within EVENT_LIMIT");
+    let (survivor, victim, kept, crossed_id, lost) = match outcomes {
+        (Ok(id), Err(TaskStoreError::Unavailable)) => (first, second, own_first, id, own_second),
+        (Err(TaskStoreError::Unavailable), Ok(id)) => (second, first, own_second, id, own_first),
+        other => panic!("exactly one crossed admission is rolled back as Unavailable: {other:?}"),
+    };
+    victim.rollback().await.unwrap();
+    survivor.commit().await.unwrap();
+    for id in [kept, crossed_id] {
+        assert!(store.get(id).await.unwrap().is_some(), "{id} was committed");
+    }
+    assert!(
+        store.get(lost).await.unwrap().is_none(),
+        "{lost} was rolled back"
+    );
 }

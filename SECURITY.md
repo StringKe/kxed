@@ -127,7 +127,7 @@ Security 在 `security.trusted_proxy.policy = "forwarded_headers"` 时用它算�
 
 `kxed-plugin-http-client` 只在同一 origin 内跟随重定向（另放行同 host 从 http 升到 https 默认端口），跨 origin 的 3xx 原样返回给调用方，上游不能经 302 把请求转到内网。出站 SSRF 的责任划分：目标地址缺省不检查，本地开发与服务间调用常连回环和私网地址；URL 来自用户输入时（webhook 回调、头像或链接预览抓取），应用用 `ctx.http()?.only_public_targets()` 发出；整进程只调公网 API 时另设 `http_client.only_public_targets = true`。
 
-开启后框架在建连用的 DNS resolver 里拒绝 IANA special-purpose 地址表中不可全局路由的段（回环、私网、链路本地含云元数据地址、ULA、CGNAT、文档、基准测试与保留段等），IPv4 映射、NAT64 与 6to4 地址按内嵌的 IPv4 判定，解析与连接用同一个结果，DNS rebinding 无效，IP 字面量在发出前判定，显式调用被拒时返回 422 `http_client_private_target_denied`；只由全局开关拒绝的请求（多半是配置的上游解析到内网）返回 500 `http_client_private_upstream_denied`；这类请求不经过环境变量代理。应用仍负责决定哪些调用的 URL 来自用户输入，能用 host 白名单的场景先比较 host。本进程在途出站请求受 `http_client.max_in_flight` 约束，正在读入的回包字节合计受 `http_client.max_in_flight_response_bytes` 约束。请求带上当前请求的 `x-request-id` 与 `traceparent`，第三方能看到这两个值。做法见 [http-client README](plugins/http-client/README.md#重定向与-ssrf)。
+开启后框架在建连用的 DNS resolver 里拒绝 IANA special-purpose 地址表中不可全局路由的段（回环、私网、链路本地含云元数据地址、ULA、CGNAT、文档、基准测试与保留段等），IPv4 映射、NAT64 与 6to4 地址按内嵌的 IPv4 判定，解析与连接用同一个结果，DNS rebinding 无效，IP 字面量在发出前判定，显式调用被拒时返回 422 `http_client_private_target_denied`；只由全局开关拒绝的请求（多半是配置的上游解析到内网）返回 500 `http_client_private_upstream_denied`；这类请求不经过环境变量代理。应用仍负责决定哪些调用的 URL 来自用户输入，能用 host 白名单的场景先比较 host。本进程在途出站请求受 `http_client.max_in_flight` 约束，正在读入的回包字节合计受 `http_client.max_in_flight_response_bytes` 约束。请求带上当前请求的 `x-request-id` 与 `traceparent`，第三方能看到这两个值。失败日志与 `HttpClientError` 的 `Display` 只记 host 与路径模板，query 与像令牌的路径段不进日志。做法见 [http-client README](plugins/http-client/README.md#重定向与-ssrf)。
 
 ### 进程内 TLS、压缩与静态文件
 

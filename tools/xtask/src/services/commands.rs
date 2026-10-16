@@ -8,7 +8,7 @@ const STORAGE_SQL_NEXTEST: &str = "nextest run --profile sql --locked -p kxed-ta
 /// 只适用于部分后端的用例在其他后端上 panic，各轮按后端把它们排除，不靠打印 SKIP 计为通过。
 const SQLITE_ONLY: &str = "test(/::sqlite_/)";
 /// 这条 activation 用例在 SQLite 与 PostgreSQL 上都成立，不加后端前缀，按全名排除。
-const PG_ONLY: &str = "test(/^concurrent_index::/) | test(/::postgres_/) | test(=activation::owned_and_injected_stores_start_when_the_health_scan_outlasts_the_control_deadline)";
+const PG_ONLY: &str = "test(/^concurrent_index::/) | test(/::postgres_/) | test(=activation::owned_and_injected_stores_start_when_the_health_scan_outlasts_the_control_timeout)";
 const MYSQL_PROTOCOL_ONLY: &str = "test(/::mysql_/)";
 /// MySQL 的接纳与结算走 group commit，不经逐项提交的接纳许可与放弃续跑。
 const NOT_GROUPED: &str = "test(=storage::sql::transaction::tests::admission::an_admission_abandoned_inside_its_transaction_returns_the_admission_permit) | test(=storage::sql::transaction::tests::settlement::an_abandoned_finish_frees_its_connection_after_one_continuation_and_one_release_probe)";

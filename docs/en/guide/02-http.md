@@ -180,7 +180,8 @@ A handler returns `Result<_, AppErr>`. The common constructors:
 
 | Constructor | HTTP status |
 |---|---|
-| `AppErr::bad_request(m)`, `not_found(m)`, `conflict(m)`, `unprocessable(m)` | 400, 404, 409, 422; `m` is sent to the client verbatim |
+| `AppErr::bad_request(m)`, `conflict(m)`, `unprocessable(m)` | 400, 409, 422; `m` is sent to the client verbatim |
+| `AppErr::not_found()` | 404 `not_found` with the fixed message `not found`, byte-identical to the response for a Policy returning `Decision::NotFound`; for other 404 text write `AppErr::new(StatusCode::NOT_FOUND, m)` |
 | `AppErr::new(status, m)` | Given by `status`; `m` is sent to the client verbatim |
 | `AppErr::unauthorized()`, `AppErr::forbidden()` | 401 `unauthorized`, 403 `forbidden`; business "not signed in" and "no permission" use them too |
 | `AppErr::internal(detail)`, `?` on a `String`, an io error or a configuration error | 500 with the fixed body `internal error`; the original text only goes to the log |

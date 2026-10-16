@@ -16,10 +16,10 @@ pub mod auth {
         TOTP_STEP_SECONDS, TWO_FACTOR_QUOTA,
     };
     pub use kxed_plugin_auth::{
-        require_recent_auth, PasswordCheck, RecentAuth, RequireRecentAuth,
-        RequireRecentAuthService, TotpAccounts, TotpEnrollment, TotpSetup,
-        PASSWORD_CONFIRMATION_QUOTA, RECENT_AUTH_HEADER, RECENT_AUTH_SESSION_KEY, RECENT_AUTH_TTL,
-        RECOVERY_CODE_COUNT, TOTP_SETUP_TTL,
+        redirect_guests_to, require_recent_auth, PasswordCheck, RecentAuth, RedirectGuests,
+        RedirectGuestsService, RequireRecentAuth, RequireRecentAuthService, TotpAccounts,
+        TotpEnrollment, TotpSetup, PASSWORD_CONFIRMATION_QUOTA, RECENT_AUTH_HEADER,
+        RECENT_AUTH_SESSION_KEY, RECENT_AUTH_TTL, RECOVERY_CODE_COUNT, TOTP_SETUP_TTL,
     };
     #[cfg(any(
         feature = "auth-sqlite",

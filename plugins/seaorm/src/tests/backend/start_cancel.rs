@@ -3,11 +3,15 @@ use super::server_with;
 use crate::SeaOrmPlugin;
 use kxed_core::audit::MYSQL_VERSION_QUERY;
 use kxed_core::plugin::PluginManager;
+use kxed_core::testing::{geometric_midpoint, EVENT_LIMIT};
 use kxed_core::ConfigLoader;
 use std::future::Future;
 use std::pin::pin;
 use std::task::Poll;
 use std::time::Duration;
+
+/// 与下面写进 `database.release_ping_timeout` 的 `10s` 相同。
+const RELEASE_PING_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// 两条连接的池在 MySQL 方言检测处被取消：manager 回滚调用的 shutdown 拿得到连接池并关掉空闲连接，
 /// 空闲连接不随卡住的归还检查留到 `release_ping_timeout`。
@@ -35,42 +39,41 @@ async fn a_start_cancelled_during_dialect_detection_closes_its_pool_on_shutdown(
     manager.register(SeaOrmPlugin::new()).unwrap();
     {
         let mut boot = pin!(manager.boot());
-        for _ in 0..500 {
-            let pending = std::future::poll_fn(|cx| match boot.as_mut().poll(cx) {
-                Poll::Ready(result) => Poll::Ready(Some(result)),
-                Poll::Pending => Poll::Ready(None),
-            })
-            .await;
-            if let Some(result) = pending {
-                panic!(
-                    "start finished while its reply was withheld (holds={}): {result:?}",
-                    proxy.holds()
-                );
+        let reached = tokio::time::timeout(EVENT_LIMIT, async {
+            while !(proxy.holds() && proxy.live() == 2) {
+                let pending = std::future::poll_fn(|cx| match boot.as_mut().poll(cx) {
+                    Poll::Ready(result) => Poll::Ready(Some(result)),
+                    Poll::Pending => Poll::Ready(None),
+                })
+                .await;
+                if let Some(result) = pending {
+                    panic!(
+                        "start finished while its reply was withheld (holds={}): {result:?}",
+                        proxy.holds()
+                    );
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
             }
-            if proxy.holds() && proxy.live() == 2 {
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
+        })
+        .await;
         assert!(
+            reached.is_ok(),
+            "dialect detection never held both pooled connections (holds={}, live={})",
             proxy.holds(),
-            "dialect detection never reached the database"
-        );
-        assert_eq!(
-            proxy.live(),
-            2,
-            "the pool never opened its second connection"
+            proxy.live()
         );
     }
     let _ = manager.shutdown().await;
-    for _ in 0..100 {
-        if proxy.live() <= 1 {
-            break;
+    // 关池发生在 shutdown 里；留到 release_ping_timeout 才关的连接要等过这个上界。
+    let bound = geometric_midpoint(Duration::from_secs(1), RELEASE_PING_TIMEOUT);
+    let closed = tokio::time::timeout(bound, async {
+        while proxy.live() > 1 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
         }
-        tokio::time::sleep(Duration::from_millis(10)).await;
-    }
+    })
+    .await;
     assert!(
-        proxy.live() <= 1,
+        closed.is_ok(),
         "the idle pooled connection outlived the shutdown of a cancelled start"
     );
     proxy.thaw();

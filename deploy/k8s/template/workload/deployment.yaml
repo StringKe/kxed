@@ -3,7 +3,7 @@ kind: Deployment
 metadata:
   name: kxed
   labels:
-    app.kubernetes.io/name: kxed-example-full-backend
+    app.kubernetes.io/name: kxed-app
     app.kubernetes.io/component: app
 spec:
   replicas: 3
@@ -14,12 +14,12 @@ spec:
       maxSurge: 0
   selector:
     matchLabels:
-      app.kubernetes.io/name: kxed-example-full-backend
+      app.kubernetes.io/name: kxed-app
       app.kubernetes.io/component: app
   template:
     metadata:
       labels:
-        app.kubernetes.io/name: kxed-example-full-backend
+        app.kubernetes.io/name: kxed-app
         app.kubernetes.io/component: app
       annotations:
         prometheus.io/path: /metrics
@@ -33,7 +33,7 @@ spec:
           whenUnsatisfiable: DoNotSchedule
           labelSelector:
             matchLabels:
-              app.kubernetes.io/name: kxed-example-full-backend
+              app.kubernetes.io/name: kxed-app
               app.kubernetes.io/component: app
           matchLabelKeys:
             - pod-template-hash
@@ -42,7 +42,7 @@ spec:
           whenUnsatisfiable: ScheduleAnyway
           labelSelector:
             matchLabels:
-              app.kubernetes.io/name: kxed-example-full-backend
+              app.kubernetes.io/name: kxed-app
               app.kubernetes.io/component: app
           matchLabelKeys:
             - pod-template-hash
@@ -58,7 +58,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: app
-          image: kxed-full-backend:local
+          image: kxed-app:local
           imagePullPolicy: IfNotPresent
           lifecycle:
             # endpoint 摘除异步传播到 kube-proxy 与负载均衡器，SIGTERM 早于传播完成时新请求仍会落到已停止接纳的进程。

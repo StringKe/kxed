@@ -18,8 +18,12 @@ const SENSITIVE_WORDS: [&str; 10] = [
 ];
 /// 只说明编码的结尾词，判定时先去掉：`jwt_secret_base64`、`private_key_pem` 按 `jwt_secret`、`private_key` 看。
 const ENCODING_WORDS: [&str; 4] = ["base64", "b64", "pem", "hex"];
-/// 末两词的组合；`(key, base)` 对应 Rails 一类框架的主密钥命名 `secret_key_base`。
-const SENSITIVE_PAIRS: [(&str, &str); 14] = [
+/// 末两词的组合；`(key, base)` 对应 Rails 一类框架的主密钥命名 `secret_key_base`，`(previous, key)` 是轮换中的旧密钥。
+const SENSITIVE_PAIRS: [(&str, &str); 18] = [
+    ("token", "key"),
+    ("totp", "key"),
+    ("previous", "key"),
+    ("protection", "key"),
     ("api", "key"),
     ("private", "key"),
     ("secret", "key"),
@@ -98,10 +102,15 @@ pub(super) fn is_secret(field: &str, secret_keys: &[&str]) -> bool {
     secret_keys.iter().any(|secret| is_under(field, secret))
 }
 
-/// 没登记的键按名字兜底：路径里有一段的名字像凭据，且值是字符串。数字与布尔不是凭据，
-/// `auth.password.max_iterations`、`cors.allow_credentials` 这类开关与上限照常显示。
+/// 没登记的键按名字兜底：路径里有一段、或相邻两段连起来（`protection.key` 看作 `protection_key`）像凭据，且值是字符串。
+/// 数字与布尔不是凭据，`auth.password.max_iterations`、`cors.allow_credentials` 这类开关与上限照常显示。
 pub(super) fn looks_secret(leaf: &Leaf) -> bool {
-    leaf.value.is_string() && leaf.field.split('.').any(is_sensitive_name)
+    let segments: Vec<&str> = leaf.field.split('.').collect();
+    leaf.value.is_string()
+        && (segments.iter().copied().any(is_sensitive_name)
+            || segments
+                .windows(2)
+                .any(|pair| is_sensitive_name(&pair.join("_"))))
 }
 
 /// 按 `_`、`-` 分词后看结尾：`refresh_token`、`api_key`、`api_keys` 是，`token_ttl`、`cache_key` 不是。

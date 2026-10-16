@@ -215,14 +215,14 @@ fn rows_with_key<'a>(rows: &'a Value, key: &str) -> Vec<&'a Value> {
         .collect()
 }
 
-fn the_row<'a>(rows: &'a Value, key: &str) -> &'a Value {
+pub(super) fn the_row<'a>(rows: &'a Value, key: &str) -> &'a Value {
     match rows_with_key(rows, key).as_slice() {
         [row] => row,
         other => panic!("expected one row for {key}, got {}: {rows}", other.len()),
     }
 }
 
-async fn shown(overrides: &[(&str, Value)], namespace: Option<&str>) -> Value {
+pub(super) async fn shown(overrides: &[(&str, Value)], namespace: Option<&str>) -> Value {
     let mut args = ParsedArgs::new();
     if let Some(namespace) = namespace {
         args.push("namespace", namespace);

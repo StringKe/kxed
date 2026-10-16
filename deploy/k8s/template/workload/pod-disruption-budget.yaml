@@ -6,5 +6,5 @@ spec:
   minAvailable: 2
   selector:
     matchLabels:
-      app.kubernetes.io/name: kxed-example-full-backend
+      app.kubernetes.io/name: kxed-app
       app.kubernetes.io/component: app

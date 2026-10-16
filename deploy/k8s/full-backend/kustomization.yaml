@@ -2,6 +2,14 @@
 # 只追加不删除；自有应用不引用它，按同样写法另建自己的 component。
 apiVersion: kustomize.config.k8s.io/v1alpha1
 kind: Component
+# 基座的中性名 kxed-app 换成示例自己的标签与 image，自有应用在自己的 overlay 里同样写这两项。
+labels:
+  - pairs:
+      app.kubernetes.io/name: kxed-example-full-backend
+    includeSelectors: true
+images:
+  - name: kxed-app
+    newName: kxed-full-backend
 patches:
   - target:
       kind: Deployment

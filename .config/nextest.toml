@@ -10,7 +10,7 @@ filter = '''
 (package(kxed-resident) & binary(claim))
 | (package(kxed-example-full-backend) & test(compute_serves))
 | (package(kxed) & binary(macro_ui) & test(macro_contract_diagnostics))
-| (package(kxed-plugin-seaorm) & binary(audit_ui) & test(audit_macro_contract))
+| (package(kxed-plugin-seaorm) & binary(audit_ui) & test(audit_and_tenant_macro_contract))
 | (package(kxed) & binary(integration) & (test(/^livecell_socket_detach::/) | test(/^runtime_surface::peer_departure::/)))
 | (package(kxed-resident) & binary(inbound_saturation))
 | (package(kxed-smoke) & binary(process) & test(one_signal_during_terminal_failure_shutdown_does_not_force_exit))

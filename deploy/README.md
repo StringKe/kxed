@@ -307,7 +307,8 @@ Compose 与 Kubernetes 的通用模板要逐行核对下表，只追加，不删
 
 | 取值 | Compose（`compose/n1/compose.yaml`） | Kubernetes（`k8s/template`） |
 |---|---|---|
-| image | 运行前设 `KXED_IMAGE` | overlay 的 `images`（`kustomize edit set image kxed-full-backend=<registry>/<name>@sha256:<digest>`） |
+| image | 运行前设 `KXED_IMAGE` | overlay 的 `images`（`kustomize edit set image kxed-app=<registry>/<name>@sha256:<digest>`；模板的占位 image 是 `kxed-app:local`） |
+| selector 标签 | 不涉及 | 模板的 `app.kubernetes.io/name` 是中性名 `kxed-app`，单个应用可以不改；同一 namespace 部署多个应用时在 overlay 的 `labels` 里写 `includeSelectors: true` 换成各自的应用名，写法照 `k8s/full-backend` |
 | 名字 | `docker compose --project-name my-app` | `namespace` 换 namespace，`namePrefix` 改资源名，同时把 `KXED__FABRIC__SEEDS` 改成新的 mesh Service 地址；`KXED__TASKS__STORAGE__NAMESPACE` 与 `KXED__FABRIC__CLUSTER__ID` 换成应用自己的名字，和其他应用共用一个 Task 库时 namespace 不同才不会互相扫描、领取对方的记录（见下例） |
 | 配置目录 | image 的 `KXED_CONFIG_DIR` 照 Dockerfile 模板用 `/etc/kxed`；`KXED_ENV=production` 要求其下有 `environments/production/` | `kxed-resources` Secret 挂在 `/etc/kxed/environments/production`，image 的 `KXED_CONFIG_DIR` 照模板用 `/etc/kxed` 时不改 |
 | 数据目录与 Task 存储 | 命名卷挂在 `/var/lib/kxed`，`KXED__TASKS__STORAGE__URL` 是其下的 SQLite 文件；image 照 Dockerfile 模板建好归 10001 的 `/var/lib/kxed` 时不改，改用共享库时在 override 里覆盖这个 URL | URL 来自 `kxed-task-storage` Secret 的 `url`，指向全部副本共用的数据库 |
@@ -319,7 +320,7 @@ Compose 与 Kubernetes 的通用模板要逐行核对下表，只追加，不删
 模板只带框架自己的 section，不带任何 plugin 的取值；应用编入的 plugin 要的配置（`auth`、`database`、`session` 等）由自己的 override、component 或 Secret 文件追加，没编入 feature 却写了它的取值时预检报 `config namespaces have no ConfigSection`。Kubernetes 的 `kxed-resources`、`kxed-task-storage`、`kxed-fabric` 三个 Secret 按 [k8s README](k8s/README.md) 的 `kubectl create secret` 命令创建，`kxed-resources` 只放应用实际用到的文件。
 
 - Compose：`docker compose --project-name my-app -f deploy/compose/n1/compose.yaml -f compose.my-app.yaml up`。full-backend 自己就是这样叠加 `compose/n1/full-backend.yaml` 运行的；nginx、caddy、split、full-stack 四个拓扑仍按 full-backend 写成，用作代理与多进程的参考。
-- Kubernetes：在自己的 overlay 里引用 `k8s/template`（kxed 的本地克隆或 git 子模块）。`app.kubernetes.io/name: kxed-example-full-backend` 只用于 selector，保持不变即可；mesh Service 的 DNS 名随 `namespace` 与 `namePrefix` 变化，`KXED__FABRIC__SEEDS` 要按名字替换成新地址，Task 存储 namespace 与 cluster id 同时换成应用自己的名字：
+- Kubernetes：在自己的 overlay 里引用 `k8s/template`（kxed 的本地克隆或 git 子模块）。selector 标签 `app.kubernetes.io/name` 按下例换成应用自己的名字，Deployment、Service、PDB 与 NetworkPolicy 的选择器随之一起改；mesh Service 的 DNS 名随 `namespace` 与 `namePrefix` 变化，`KXED__FABRIC__SEEDS` 要按名字替换成新地址，Task 存储 namespace 与 cluster id 同时换成应用自己的名字：
 
   ```yaml
   apiVersion: kustomize.config.k8s.io/v1beta1
@@ -328,8 +329,12 @@ Compose 与 Kubernetes 的通用模板要逐行核对下表，只追加，不删
     - ../../third_party/kxed/deploy/k8s/template
   namespace: my-app
   namePrefix: my-app-
+  labels:
+    - pairs:
+        app.kubernetes.io/name: my-app
+      includeSelectors: true
   images:
-    - name: kxed-full-backend
+    - name: kxed-app
       newName: registry.example.com/my-app
       digest: sha256:<registry 返回的 digest>
   patches:

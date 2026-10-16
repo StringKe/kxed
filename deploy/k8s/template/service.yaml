@@ -4,7 +4,7 @@ metadata:
   name: kxed-http
 spec:
   selector:
-    app.kubernetes.io/name: kxed-example-full-backend
+    app.kubernetes.io/name: kxed-app
     app.kubernetes.io/component: app
   ports:
     - name: http

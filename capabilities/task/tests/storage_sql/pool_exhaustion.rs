@@ -61,7 +61,7 @@ async fn admission_and_cancel_expiring_while_waiting_for_a_pool_connection_are_o
 /// SQLite 的接纳走 group commit 队列份额，不经这道许可，用例只在 PostgreSQL、MySQL 与 TiDB 上执行。
 #[tokio::test]
 #[ignore = "requires KXED_TEST_TASK_DATABASE_URL (PostgreSQL or MySQL)"]
-async fn lease_renewals_meet_control_deadline_under_an_admission_flood() {
+async fn lease_renewals_meet_control_timeout_under_an_admission_flood() {
     let url = server_url();
     let fixture = DatabaseFixture::new().await;
     let store = SqlTaskStore::connect(&SqlTaskStoreConfig {
@@ -120,18 +120,18 @@ async fn lease_renewals_meet_control_deadline_under_an_admission_flood() {
 
 /// 单连接池里等待 child 的 root 每 1ms 轮询进度，并发的 status 与 inspect 仍在 `control_timeout` 内返回。
 #[tokio::test]
-async fn status_meets_control_deadline_while_root_polls_progress_current_thread() {
+async fn status_meets_control_timeout_while_root_polls_progress_current_thread() {
     status_under_progress_polling(1, 1).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn status_meets_control_deadline_while_root_polls_progress_multi_thread() {
+async fn status_meets_control_timeout_while_root_polls_progress_multi_thread() {
     status_under_progress_polling(1, 1).await;
 }
 
 /// 多个等待 child 的 root 各自每 1ms 轮询进度、占满后台份额，status 与 inspect 仍有前台许可，在 `control_timeout` 内返回。
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn status_meets_control_deadline_while_many_roots_poll_progress() {
+async fn status_meets_control_timeout_while_many_roots_poll_progress() {
     status_under_progress_polling(4, 8).await;
 }
 

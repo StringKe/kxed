@@ -67,8 +67,13 @@ impl Plugin for TemplatesPlugin {
 
     #[cfg(feature = "autoreload")]
     async fn shutdown(&mut self, _ctx: PluginStop) -> PluginResult {
+        // stop 要等监视线程做完正在进行的目录扫描，不能占住 async worker。
         if let Some(watch) = self.watch.take() {
-            watch.stop();
+            tokio::task::spawn_blocking(move || watch.stop())
+                .await
+                .map_err(|error| {
+                    PluginError::message(format!("templates: the watch stop task failed: {error}"))
+                })?;
         }
         Ok(())
     }

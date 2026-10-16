@@ -648,7 +648,7 @@ key = "ZmVkY2JhOTg3NjU0MzIxMGZlZGNiYTk4NzY1NDMyMTBmZWRjYmE5ODc2NTQzMjEwZmVkY2JhO
 
 认证记录（`kxed_auth_subjects`、`kxed_auth_records`）与 session（`kxed_session_records`）三张表不进 `Migrator`，由下文的 `FlyAccountPlugin::seaorm` 在启动时建出。
 
-演示用的三篇文章写成一条迁移，在迁移锁内写入，只执行一次，多个进程同时首次启动也不会各插一份。自己的初始业务数据同样写成迁移，不要在迁移之外「先查空再插入」。账户不写成迁移，开户用 `fly` 命令，见[验证](#验证)。
+演示用的三篇文章写成 `Seeder`，注册 `SeaOrmPlugin` 时用 `.seed::<db::DemoSeeder>()` 登记，由 `cargo run -- db seed` 写入，改过迁移的开发库用 `cargo run -- migrate fresh --seed` 重建，`fresh` 连同 `fly_` 开头的账户表一起删掉，之后要重新开户；服务进程启动时只迁移、不执行 seeder。表结构必需、所有环境都要有的初始行（例如固定字典）才写进迁移。规则与 Laravel 的对照见 [迁移与演示数据](guide/20-migrations.md#演示数据)。账户不写进 seeder，开户用 `fly` 命令，见[验证](#验证)。
 
 新建 `src/db.rs`：
 
@@ -656,15 +656,15 @@ key = "ZmVkY2JhOTg3NjU0MzIxMGZlZGNiYTk4NzY1NDMyMTBmZWRjYmE5ODc2NTQzMjEwZmVkY2JhO
 use crate::store::entity as article;
 use kxed::plugins::livecell::fly::seaorm::SeaOrmAccountService;
 use kxed::plugins::seaorm::async_trait;
-use kxed::plugins::seaorm::sea_orm::{
-    ActiveModelTrait, ActiveValue::Set, ColumnTrait, DbErr, EntityTrait, QueryFilter, Schema,
-};
+use kxed::plugins::seaorm::sea_orm::{ActiveModelTrait, ActiveValue::Set, DbErr, Schema};
 use kxed::plugins::seaorm::sea_orm_migration::prelude::*;
+use kxed::plugins::seaorm::{Seed, Seeder};
+use kxed::prelude::AppErr;
 
 /// 演示文章所属的租户；租户本身用 `fly tenant create` 建出。
 pub(crate) const TENANT: &str = "acme";
 
-/// 演示文章的标题、状态与正文；`up` 写入它们，`down` 按标题删掉它们。
+/// 演示文章的标题、状态与正文，由 `DemoSeeder` 写入。
 const SEED: [(&str, &str, &str); 3] = [
     ("Ship the admin panel", "published", "Panel skeleton, navigation and one resource."),
     ("Draft the release notes", "draft", "Collect the changes worth announcing."),
@@ -678,7 +678,6 @@ impl MigratorTrait for Migrator {
     fn migrations() -> Vec<Box<dyn MigrationTrait>> {
         let mut migrations = SeaOrmAccountService::migrations();
         migrations.push(Box::new(CreateArticles));
-        migrations.push(Box::new(SeedArticles));
         migrations
     }
 }
@@ -704,18 +703,12 @@ impl MigrationTrait for CreateArticles {
     }
 }
 
-struct SeedArticles;
+pub(crate) struct DemoSeeder;
 
-impl MigrationName for SeedArticles {
-    fn name(&self) -> &str {
-        "m20261006_000002_seed_articles"
-    }
-}
-
-/// 演示文章随迁移在迁移锁内写入，只执行一次；多个进程同时首次启动也不会重复插入。
-#[async_trait]
-impl MigrationTrait for SeedArticles {
-    async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+/// `db seed` 每运行一次写入一份；三篇在同一个写事务里，任一条失败时全部回滚。
+impl Seeder for DemoSeeder {
+    async fn run(seed: &Seed<'_>) -> Result<(), AppErr> {
+        let db = seed.db().await?;
         for (title, status, body) in SEED {
             article::ActiveModel {
                 tenant_id: Set(TENANT.to_owned()),
@@ -724,19 +717,9 @@ impl MigrationTrait for SeedArticles {
                 body: Set(body.to_owned()),
                 ..Default::default()
             }
-            .insert(manager.get_connection())
+            .insert(db)
             .await?;
         }
-        Ok(())
-    }
-
-    /// 只删这条迁移写入的三篇，后台里新建的文章留到 `CreateArticles` 的 `down` 删表时才消失。
-    async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
-        article::Entity::delete_many()
-            .filter(article::Column::TenantId.eq(TENANT))
-            .filter(article::Column::Title.is_in(SEED.map(|(title, _, _)| title)))
-            .exec(manager.get_connection())
-            .await?;
         Ok(())
     }
 }
@@ -902,7 +885,11 @@ async fn main() -> kxed::Result<()> {
     App::new()
         .plugin(SecurityPlugin::new())
         .plugin(livecell)
-        .plugin(SeaOrmPlugin::new().migrate::<db::Migrator>(MigrationLock::new("newsroom.migrations")))
+        .plugin(
+            SeaOrmPlugin::new()
+                .migrate::<db::Migrator>(MigrationLock::new("newsroom.migrations"))
+                .seed::<db::DemoSeeder>(),
+        )
         .plugin(accounts)
         .run()
         .await
@@ -911,7 +898,7 @@ async fn main() -> kxed::Result<()> {
 
 `main` 只有一条路径，全部 plugin 直接用 `plugin` 注册。`FlyAccountPlugin::seaorm` 一个 plugin 同时承担 Session 与 Auth：排在 `SeaOrmPlugin` 之后启动，在它的库上建 `kxed_auth_subjects`、`kxed_auth_records` 与 `kxed_session_records` 三张表，审计 id 列的类型取 `audit.actor_id_type`，与 Task 等内部表一致，所以应用不再单独注册 `SessionPlugin` 或 `AuthPlugin`。它自带数据库 session store，`session.backend` 不写或写 `database`，写 `memory` 或 `redis` 时预检与启动都报错。`SeaOrmPlugin` 在 shutdown 阶段关池，那时全部 plugin 的 drain 已经结束，在途请求与后台任务都已收尾。
 
-`panels` 的回调在服务进程与每条启动档命令（`./app fly ..`、`migrate ..`、`task ..` 与应用自己的命令）的 start 里执行一次，离线命令（`config check`、`config show`、`routes`、`about` 等）不执行 start，也就不执行回调。回调里只构造与注册，不写初始数据：初始数据写成迁移，见[表与迁移](#表与迁移)。回调返回错误时启动失败，已启动的部分按回滚收尾。`./app routes` 列出 `/account/*` 这九条账户路由，不列出回调里注册的 Panel 页面。
+`panels` 的回调在服务进程与每条启动档命令（`./app fly ..`、`migrate ..`、`task ..` 与应用自己的命令）的 start 里执行一次，离线命令（`config check`、`config show`、`routes`、`about` 等）不执行 start，也就不执行回调。回调里只构造与注册，不写数据：演示数据写成 `Seeder`、由 `db seed` 写入，所有环境都要有的初始行写进迁移，见[表与迁移](#表与迁移)。回调返回错误时启动失败，已启动的部分按回滚收尾。`./app routes` 列出 `/account/*` 这九条账户路由，不列出回调里注册的 Panel 页面。
 
 后台用户的角色就是当前租户的成员角色：入口缺省把成员角色接成账户 guard 的授权来源，handler 里写 `ctx.require_role("admin").await?` 判的是当前租户里的角色，每次检查都重读成员表；`Store` 里的 `FlyAccounts::member_role(&viewer)` 读的是同一份数据。要换成自己的角色与权限来源时写 `.with_access(roles)`（`roles` 实现 `GuardAccess`，写法见 [认证教程的角色与权限](guide/13-auth.md#角色与权限)）。
 
@@ -925,7 +912,7 @@ async fn main() -> kxed::Result<()> {
 
 ### 验证
 
-数据库、TOTP 密钥与 local 环境的 cookie 设置都已写在配置文件里，启动不用再给环境变量。服务进程启动时执行迁移，建出账户表、文章表与三篇演示文章：
+数据库、TOTP 密钥与 local 环境的 cookie 设置都已写在配置文件里，启动不用再给环境变量。服务进程启动时执行迁移，建出账户表与文章表，演示文章由下文的 `db seed` 写入：
 
 ```bash run
 cargo run
@@ -953,17 +940,16 @@ cargo run -- fly member add acme alice --role admin
 
 开完户删掉 `password.txt`。三条命令在部署后照样运行（`./newsroom fly ..`），新库上先运行 `./newsroom migrate up` 或先启动一次服务，命令进程不自动迁移。用户忘记密码时在终端里运行 `./newsroom fly user password alice`，确认后输入新密码，她原有的会话随之失效；丢了验证器用 `./newsroom fly totp reset alice`，停用账户用 `./newsroom fly user disable alice`，改角色用 `./newsroom fly member update acme alice --role member`，`./newsroom fly user list` 列出账户；轮换 `app.key` 后、从 `app.previous_keys` 删掉旧 key 之前运行一次 `./newsroom fly totp rekey`，它输出 `unreadable 0` 后再删。密码提示读 stdin、写 stderr，不依赖控制终端；经 EC2 的 `kxed-command.sh` 执行时的表现没有在 systemd 主机上实测，见 [已知问题](KNOWN-ISSUES.md#部署拓扑的运行缺口)。全部命令、脚本里的写法与报错见 [Fly 合同的账户运维命令](FLY.md#账户运维命令)。
 
-两条文章迁移的 `down` 也在这里跑一遍：回滚最近执行的两条，看状态，再执行回去，演示文章随 `SeedArticles` 重新写入。`migrate down` 是破坏性命令，终端里运行时确认一次，脚本里带 `--force`：
+文章迁移的 `down` 也在这里跑一遍：回滚最近执行的一条，看状态，再执行回去，最后用 `db seed` 写入演示文章。`migrate down` 与 `db seed` 都是破坏性命令，终端里运行时确认一次，脚本里带 `--force`：
 
 ```bash exec
-cargo run -- migrate down --steps 2 --force
+cargo run -- migrate down --force
 ```
 
-预期输出，最近执行的在前：
+预期输出：
 
 ```text output
 MIGRATION
-m20261006_000002_seed_articles
 m20261006_000001_create_articles
 ```
 
@@ -979,7 +965,6 @@ m20261011_000001_fly_account_tables  applied
 m20261012_000001_fly_users_disabled  applied
 m20261015_000001_fly_usernames       applied
 m20261006_000001_create_articles     pending
-m20261006_000002_seed_articles       pending
 ```
 
 ```bash exec
@@ -991,7 +976,19 @@ cargo run -- migrate up
 ```text output
 MIGRATION
 m20261006_000001_create_articles
-m20261006_000002_seed_articles
+```
+
+写入演示文章：
+
+```bash exec
+cargo run -- db seed --force
+```
+
+预期输出：
+
+```text output
+SEEDER
+DemoSeeder
 ```
 
 未登录时打开文章列表被拒绝；用 `alice` 登录、选租户 `acme` 后再打开同一个地址。登录表单与租户表单都带 CSRF 字段，命令先取表单页里的 `csrf` 再提交，带 cookie 的写请求还要发同源 `Origin`，cookie 存在 `cookies.txt`：
@@ -1044,5 +1041,6 @@ policy = "forwarded_headers"
 | 不开浏览器给页面写测试：挂载组件、触发事件、断言渲染与跳转 | [`LIVECELL.md` 的组件测试驱动](LIVECELL.md#组件测试驱动)（`LiveTest`） |
 | 自定义页面的布局、加载、空态、错误与权限拒绝的设计规范 | [`FLY-DESIGN.md`](FLY-DESIGN.md) |
 | 多进程部署要核对的共享存储与代理设置 | [Livecell 多进程](../deploy/README.md#livecell-多进程) |
+| 迁移命令、Seeder 与 `migrate fresh --seed` | [迁移与演示数据](guide/20-migrations.md) |
 | 多租户、多角色的可运行后台，由真实多进程覆盖 | [fly-tenant 示例](../examples/fly-tenant/README.md) |
 | Livecell 多进程下的页面转发、跨进程推送与共享上传 | [livecell-cluster 示例](../examples/livecell-cluster/README.md) |

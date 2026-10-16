@@ -11,15 +11,22 @@ const FABRIC_PORTS: [i64; 2] = [7900, 7901];
 const HTTP_PORT: i64 = 8080;
 const SCRAPER_LABEL: &str = "kxed.io/metrics-scraper";
 const HTTP_INGRESS_LABEL: &str = "kxed.io/http-ingress";
-const APP_NAME: &str = "kxed-example-full-backend";
+const APP_LABEL: &str = "app.kubernetes.io/name";
 const TRUSTED_PROXY_KEY: &str = "KXED__SECURITY__TRUSTED_PROXY__POLICY";
 
+/// 应用名取自 kxed-egress 选中的 Pod 标签：通用基座写 `kxed-app`，各应用 overlay 换成自己的名字，Fabric 规则都要指向同一个名字。
 pub(super) fn validate(documents: &[Value]) -> Result<()> {
-    validate_ingress(documents)?;
-    egress::validate(documents)
+    let policy = one(documents, "NetworkPolicy", "kxed-egress")?;
+    let app = text(policy, &["spec", "podSelector", "matchLabels", APP_LABEL]).unwrap_or_default();
+    contract(
+        !app.is_empty(),
+        format!("NetworkPolicy/kxed-egress must select the kxed application Pods by {APP_LABEL}"),
+    )?;
+    validate_ingress(documents, app)?;
+    egress::validate(documents, app)
 }
 
-fn validate_ingress(documents: &[Value]) -> Result<()> {
+fn validate_ingress(documents: &[Value], app: &str) -> Result<()> {
     let policy = one(documents, "NetworkPolicy", "kxed-ingress")?;
     let ingress = sequence(
         policy,
@@ -47,7 +54,7 @@ fn validate_ingress(documents: &[Value]) -> Result<()> {
                 "Fabric ingress must have one restricted peer selector",
             )?;
             contract(
-                same_app(&peers[0]),
+                same_app(&peers[0], app),
                 "Fabric ingress must only accept same-namespace kxed application Pods",
             )?;
             fabric = true;
@@ -104,13 +111,10 @@ fn rule_ports(rule: &Value, policy: &str) -> Result<Vec<(i64, i64)>> {
 }
 
 /// 只选中同一 namespace 里本应用 Pod 的 peer：不带 namespaceSelector 与 ipBlock。
-fn same_app(peer: &Value) -> bool {
+fn same_app(peer: &Value, app: &str) -> bool {
     peer.get("namespaceSelector").is_none()
         && peer.get("ipBlock").is_none()
-        && text(
-            peer,
-            &["podSelector", "matchLabels", "app.kubernetes.io/name"],
-        ) == Some(APP_NAME)
+        && text(peer, &["podSelector", "matchLabels", APP_LABEL]) == Some(app)
 }
 
 fn scraper_namespace(peer: &Value) -> bool {

@@ -20,6 +20,7 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 | 密码 | `PasswordVerifier`、`PasswordCheck`、`PasswordVerifyError` |
 | 账户校验与存储 | `AuthSessionValidator`、`StoredAuthSession`、`AuthSessionInfo`、`TokenScope`、`AuthStore`、`SharedAuthStore`、`MemoryAuthStore`，SQL feature 下的 `SqlAuthStore` |
 | 账户表（SQL feature） | `SeaOrmAccounts`、`AccountLogin`、`TotpRekey`、`users`、`user_recovery_codes`、`MIN_PASSWORD_CHARS`、`LOGIN_QUOTA`、`ACCOUNT_LOGIN_QUOTA`、`SOURCE_QUOTA` |
+| 未登录跳转 | `redirect_guests_to`、`RedirectGuests`、`RedirectGuestsService` |
 | 确认密码 | `RecentAuth`、`require_recent_auth`、`RequireRecentAuth`、`RequireRecentAuthService`、`RECENT_AUTH_HEADER`、`RECENT_AUTH_SESSION_KEY`、`RECENT_AUTH_TTL`、`PASSWORD_CONFIRMATION_QUOTA` |
 | TOTP 管理 | `TotpSetup`、`TotpAccounts`、`TotpEnrollment`、`TOTP_SETUP_TTL`、`RECOVERY_CODE_COUNT` |
 | 两步登录 | `TwoFactorLogin`、`PendingLogin`、`TwoFactorAccounts`、`StoredTotp`、`TotpSecret`、`TotpError`、`recovery_codes`、`hash_recovery_code`、`verify_recovery_code`、`LOGIN_CHALLENGE_TTL`、`TWO_FACTOR_QUOTA`、`TOTP_STEP_SECONDS` |
@@ -248,6 +249,32 @@ async fn confirm_form(ctx: AppCtx, session: Session, Form(form): Form<Confirm>) 
 ```
 
 session 里的 token 同样按这次登录校验：同一浏览器换账户或重新登录后，旧的确认不再放行。确认入口另按来源在 `security.rate_limit.routes` 限速。
+
+### 服务端渲染页面的未登录跳转
+
+不用 Fly 的 cookie session 站点，页面路由组挂 `redirect_guests_to("/login")`，对应 Laravel `auth` 中间件的 `redirectTo`：primary guard 没有身份时，`Accept` 含 `text/html` 的请求（浏览器的页面导航与表单提交）302 到登录页，GET 与 HEAD 带上 `next=<原路径与查询串>`；其余请求（`fetch`、curl、API 客户端）仍是 401 `unauthorized`，认证存储不可用时是 503 `authentication_unavailable`，都不跳转。
+
+```rust
+use axum::response::{Html, Redirect};
+use axum::routing::get;
+use axum::Router;
+use kxed_plugin_auth::redirect_guests_to;
+
+/// 登录成功后跳回 `next`：只接受站内路径，`//host`、`/\host` 与带 scheme 的地址落回缺省页，防开放跳转。
+fn after_login(next: Option<&str>) -> Redirect {
+    let internal = |path: &&str| path.starts_with('/') && !path.starts_with("//") && !path.starts_with("/\\");
+    Redirect::to(next.filter(internal).unwrap_or("/dashboard"))
+}
+
+fn page_routes() -> Router {
+    Router::new()
+        .route("/dashboard", get(|| async { Html("<h1>Dashboard</h1>") }))
+        .route("/orders", get(|| async { Html("<h1>Orders</h1>") }))
+        .layer(redirect_guests_to("/login"))
+}
+```
+
+layer 自己判定身份，这些页面路径要放进 `auth.anonymous_paths`，或整站写 `default_policy = "anonymous"`：`required` 路径在进入路由之前就由认证层回 401，layer 看不到这个请求。登录页本身不挂这个 layer，登录 handler 在 `AuthSessions::login` 之后调用 `after_login(next)`。
 
 ### JSON 应用的 TOTP 管理
 

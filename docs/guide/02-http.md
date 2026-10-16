@@ -180,7 +180,8 @@ handler 返回 `Result<_, AppErr>`，常用构造如下：
 
 | 写法 | HTTP 状态 |
 |---|---|
-| `AppErr::bad_request(m)`、`not_found(m)`、`conflict(m)`、`unprocessable(m)` | 400、404、409、422，`m` 原样发给客户端 |
+| `AppErr::bad_request(m)`、`conflict(m)`、`unprocessable(m)` | 400、409、422，`m` 原样发给客户端 |
+| `AppErr::not_found()` | 404 `not_found`，message 固定为 `not found`，与 Policy 返回 `Decision::NotFound` 的响应逐字节相同；要别的 404 文案时写 `AppErr::new(StatusCode::NOT_FOUND, m)` |
 | `AppErr::new(status, m)` | 由 `status` 指定，`m` 原样发给客户端 |
 | `AppErr::unauthorized()`、`AppErr::forbidden()` | 401 `unauthorized`、403 `forbidden`，业务的「未登录」「无权限」也用它们 |
 | `AppErr::internal(detail)`、`?` 一个 `String`、io 错误或配置错误 | 500，响应体固定为 `internal error`，原文只进日志 |

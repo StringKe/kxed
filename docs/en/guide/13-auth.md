@@ -394,6 +394,7 @@ A Livecell page writes `self.app.authorize(viewer, "update", &post).await?`, and
 
 - [Signed URLs, encryption and webhooks](18-signing-webhooks.md): `app.key`, signed links, encrypted cookies and inbound webhook verification
 - [`AUTH.md`](../../AUTH.md): browser cookie login, the boundary between JWT and stateful tokens, and the revocation contract
+- [Guest redirects in the auth README](../../../plugins/auth/README.md#服务端渲染页面的未登录跳转): a server-rendered session site puts `redirect_guests_to("/login")` on its page route group, so a signed-out browser navigation gets a 302 to the login page with `next`, while JSON requests still get 401
 - [JSON two-step login in the auth README](../../../plugins/auth/README.md#json-两步登录): password plus TOTP or a recovery code for SPAs and mobile apps; the challenge is bound to the security stamp and the second step is limited per account, and accounts kept by Fly use `ctx.fly_two_factor()?`; the two branches of the password step and how the tenant is chosen are in [Fly accounts and sessions](../../FLY.md#账户与会话)
 - [Audit fields](../../AUDIT.md): actor ids and `audit.actor_id_type`
 - [fly-tenant example](../../../examples/fly-tenant/README.md): a multi-tenant back office with password plus TOTP login

@@ -122,7 +122,7 @@ kubectl apply -k deploy/k8s/ingress/split
 
 从第一天就以 N=1 运行时，直接选择后文与入口匹配的最终 rollback overlay。它不是另一套 runtime，只是把同一个默认 `app` Deployment 固定为一个 replica 和空 seeds；扩到 N>1 时 apply 普通 `app` 或 `split` overlay。
 
-Pod 用 downward API 的 `status.podIP` 注入 `KXED__FABRIC__POD_IP`，框架据此生成 Fabric 和 gossip advertise 地址，并用 headless `kxed-mesh` 发现 seed。`kxed-mesh` 设 `publishNotReadyAddresses: true`，DNS seed 同时返回未 ready 的 Pod。承载 Resident 放置的 Pod 在放置面第一次收敛前 `/readyz` 返回 503；如果 seed 只返回 ready Pod，空 namespace 首次部署或全部 Pod 同时重建时，各 Pod 都等对方 ready，gossip 永远无法汇合。发布未 ready 地址后，同时启动的 Pod 先经 DNS seed 汇合，放置面达到 quorum 后再各自 ready。该 Service 只承载 Fabric 与 gossip，不接业务流量，未 ready 的地址不会收到用户请求。Fabric TCP `7900` 和 gossip UDP `7901` 只由同 namespace、带 `app.kubernetes.io/name=kxed-example-full-backend` 标签的 Pod 访问，不经过 Gateway、Ingress 或公网 LoadBalancer。
+Pod 用 downward API 的 `status.podIP` 注入 `KXED__FABRIC__POD_IP`，框架据此生成 Fabric 和 gossip advertise 地址，并用 headless `kxed-mesh` 发现 seed。`kxed-mesh` 设 `publishNotReadyAddresses: true`，DNS seed 同时返回未 ready 的 Pod。承载 Resident 放置的 Pod 在放置面第一次收敛前 `/readyz` 返回 503；如果 seed 只返回 ready Pod，空 namespace 首次部署或全部 Pod 同时重建时，各 Pod 都等对方 ready，gossip 永远无法汇合。发布未 ready 地址后，同时启动的 Pod 先经 DNS seed 汇合，放置面达到 quorum 后再各自 ready。该 Service 只承载 Fabric 与 gossip，不接业务流量，未 ready 的地址不会收到用户请求。Fabric TCP `7900` 和 gossip UDP `7901` 只由同 namespace、带同一个 `app.kubernetes.io/name` 标签（基座写 `kxed-app`，示例 overlay 换成 `kxed-example-full-backend`）的 Pod 访问，不经过 Gateway、Ingress 或公网 LoadBalancer。
 
 Fabric TCP 用 `fabric.psk` 做 Noise 握手并加密全部帧，gossip datagram 同样经 PSK 派生的密钥加密；各 overlay 必须从 Secret 注入同一个 PSK，Pod 的 Fabric 端点不是 loopback，缺 PSK 时进程启动即失败。持有 PSK 的任一进程都能加入 mesh，端口暴露面仍要限制在受控私网，跨 namespace 或跨信任域部署必须先提供等价的边界。
 
@@ -135,7 +135,7 @@ base 里有两条 NetworkPolicy。`kxed-ingress` 限制入站，规则见上文�
 | 目的 | 端口 | 放行范围 | 缺少时的现象 |
 |---|---|---|---|
 | 集群 DNS | UDP 与 TCP `53` | `kube-system` namespace | seed 解析失败，mesh 不收敛 |
-| Fabric | TCP `7900`、UDP `7901` | 同一 namespace 内带 `app.kubernetes.io/name=kxed-example-full-backend` 标签的 Pod | mesh 不收敛，放置面 degraded |
+| Fabric | TCP `7900`、UDP `7901` | 同一 namespace 内带同一个 `app.kubernetes.io/name` 标签的 Pod | mesh 不收敛，放置面 degraded |
 | Task 数据库、业务数据库与 Redis | TCP `5432`（PostgreSQL）、`3306`（MySQL）、`4000`（TiDB）、`6379`（Redis 与 Valkey） | 任意地址 | 启动期存储连接超时 |
 
 数据存储的地址来自 `kxed-task-storage` 与 `kxed-resources` 里的 URL，base 不知道，所以第三条只按端口放行。部署方应在自己的 overlay 里给这条规则加上 `to`，收窄到实际的数据库与 Redis 地址；存储用了其他端口时改这条规则的端口。集群用 node-local DNS 这类不在 `kube-system` Pod 上的解析地址时，DNS 规则改成对应的 `ipBlock`。应用还要访问外部检索引擎、对象存储或 OTLP collector 时，为每个目的地补一条带 `to` 与端口的规则。`cargo xtask kustomize-contract` 要求 `kxed-egress` 存在、每条规则写出端口、DNS 只到 `kube-system`、Fabric 只到同 namespace 的应用 Pod，其余规则只开上表的数据存储端口。

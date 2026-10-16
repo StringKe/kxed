@@ -95,7 +95,7 @@ async fn preview(ctx: AppCtx, url: &str) -> Result<String, AppErr> {
 
 ## 失败分类与状态码
 
-`HttpClientError` 实现 `CallFailure`，handler 里 `?` 转成 `AppErr` 时按下表给状态码与 code。响应体只有固定文案，上游地址只写进 `warn` 日志与 `Display`，日志里的地址只到 host 与 path，不含 query。
+`HttpClientError` 实现 `CallFailure`，handler 里 `?` 转成 `AppErr` 时按下表给状态码与 code。响应体只有固定文案，上游地址只写进 `warn` 日志与 `Display`，日志里的地址只到 host 与路径模板，不含 query：小写词段、20 位以内的数字 id 与 `v1` 这类短段原样保留，其余路径段（webhook 路径里的令牌多是长串或大小写混合）只记长度，`getUser` 这类驼峰段同样只记长度，例如 `POST hooks.slack.com/services/{9 bytes}/{9 bytes}/{24 bytes}`。
 
 | 结局 | 变体 | 分类 | 状态码 | code |
 | --- | --- | --- | --- | --- |
