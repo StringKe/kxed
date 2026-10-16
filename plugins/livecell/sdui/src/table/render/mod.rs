@@ -195,11 +195,9 @@ pub(super) fn toggled_on(table: &Table, column: &Column) -> bool {
 }
 
 fn table_element(frame: &Frame<'_>) -> Html {
-    let mut element = HtmlTable::new().class(ElementKind::TABLE.default_classes());
-    let density = frame.density();
-    if density != TableDensity::Default {
-        element = element.data("density", density.as_str());
-    }
+    let mut element = HtmlTable::new()
+        .class(ElementKind::TABLE.default_classes())
+        .data("density", frame.density().as_str());
     if frame.table.view.max_height.is_some() {
         element = element.data("sticky-head", "");
     }

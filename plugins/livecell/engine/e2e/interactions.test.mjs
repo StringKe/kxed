@@ -4,8 +4,8 @@ import { afterAll, beforeAll, test } from 'vite-plus/test'
 import { MODES, baseUrl, launch, open, within } from './support.mjs'
 
 const [LIGHT, , MOBILE] = MODES
-// 预算见 docs/BENCH.md 第 3.9 节：runtime.js 含浮层离场动效、Tabs 与排序键盘操作后实测 118 KB，上限 120 KiB；morph p99 基线 0.4ms。
-const RUNTIME_BYTES_BUDGET = 122_880
+// 预算见 docs/BENCH.md 第 3.9 节：runtime.js 含离开确认对话框后实测 121 KiB，上限 125 KiB；morph p99 基线 0.4ms。
+const RUNTIME_BYTES_BUDGET = 128_000
 const MORPH_P99_BUDGET_MS = 4
 let browser
 
@@ -98,19 +98,29 @@ test('a service error stays above the submit area and no toast repeats it', asyn
   })
 })
 
-test('leaving an unsaved form asks once and stays when declined', async () => {
+test('leaving an unsaved form opens a modal that stays on Escape and leaves on confirm', async () => {
   await within(await open(browser, '/notes/create', LIGHT), async (page) => {
     await page.locator('#title').fill('Draft kept on the page')
     await page.waitForSelector('.kxed-resource-form[data-livecell-guard-active]')
-    const prompts = []
-    page.once('dialog', async (dialog) => {
-      prompts.push(dialog.type())
+    const native = []
+    page.on('dialog', async (dialog) => {
+      native.push(dialog.type())
       await dialog.dismiss()
     })
-    await page.locator('.kxed-resource-form-actions a[data-livecell-navigate]').click()
-    assert.deepEqual(prompts, ['confirm'])
+    const cancel = page.locator('.kxed-resource-form-actions a[data-livecell-navigate]')
+    const dialog = page.locator('#lc-livecell-leave [role="alertdialog"]')
+    await cancel.click()
+    await dialog.waitFor()
+    assert.equal(await page.evaluate(() => document.activeElement?.classList.contains('kxed-color-primary')), true)
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'detached' })
     assert.equal(new URL(page.url()).pathname, '/notes/create')
     assert.equal(await page.locator('#title').inputValue(), 'Draft kept on the page')
+
+    await cancel.click()
+    await dialog.locator('.kxed-button-outlined').click()
+    await page.waitForURL((url) => url.pathname !== '/notes/create')
+    assert.deepEqual(native, [])
   })
 })
 

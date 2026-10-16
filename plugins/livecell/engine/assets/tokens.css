@@ -203,6 +203,7 @@
   --kxed-icon-size-md: 1rem;
   --kxed-icon-size-lg: 1.25rem;
   --kxed-icon-size-xl: 3rem;
+  /* 菜单项、选项与导航项的行高；表格行高由 table-view.css 的 data-density 决定，不读这组。 */
   --kxed-row-height-dense: 2rem;
   --kxed-row-height-default: 2.5rem;
   --kxed-row-height-comfortable: 3rem;

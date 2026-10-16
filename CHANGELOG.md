@@ -645,6 +645,8 @@
 ### 变更
 
 - Livecell 通知离场改用与其他浮层相同的动画收尾：`data-state="leaving"` 反向播放 `kxed-fade` 并收拢高度，runtime 在 `animationend` 后移出 DOM，不再按过渡时长计时；离场中再次 morph 时淡出从原进度继续，减少动态效果时直接移除。见 [动效 class 对](docs/LIVECELL.md#主题-token)。
+- Livecell 离开未保存表单的站内链接不再弹 `window.confirm`，改为 Modal 样式的确认对话框：主按钮「留在此页」获得焦点，Esc 与点遮罩等于留下，选「离开」后照常导航；文案取守卫元素新增的 `data-livecell-guard-title`、`data-livecell-guard-stay` 与 `data-livecell-guard-discard`，Fly 新建与编辑页随之写入。关页签与刷新仍用浏览器原生 `beforeunload` 提示。见 [LIVECELL 第 3 节](docs/LIVECELL.md#alpine-csp-子集)。
+- SDUI `Table` 的缺省密度由 `TableDensity::Default`（行高 55）改为 `TableDensity::Middle`（行高 47），Fly 列表页随之收紧；表格元素总是写 `data-density`，要原来的留白写 `density(TableDensity::Default)`。见 [尺寸体系](docs/SDUI.md#尺寸体系)。
 - `config show` 的名字兜底把相邻两段连起来判定，并补上 `token_key`、`totp_key`、`previous_key`、`protection_key` 组合：去掉 `_base64` 后缀的 `session.cookie.protection.key`、`livecell.uploads.token_key`、`fly.accounts.totp_key` 与三个 `previous_*` 键漏登记时同样显示 `<redacted>`。见 [配置参考](docs/CONFIGURATION.md)。
 - `HttpClientError` 的 `Display` 与 `outbound HTTP call failed` warn 日志里的地址由 host 加完整 path 改为 host 加路径模板：小写词段、数字 id 与 `v1` 这类短段保留，其余路径段只记长度（`{24 bytes}`），webhook 路径里的令牌不再进日志。见 [kxed-plugin-http-client 的失败分类与状态码](plugins/http-client/README.md#失败分类与状态码)。
 - PostgreSQL 上已有部署的 Task 表在维护窗口换成部分 due 索引与 `(id, namespace)` 主键的在线迁移步骤写进 [UPGRADING](docs/UPGRADING.md#task-postgres-index-key)；旧表照常可用，只是统计过期时领取吞吐会在两档之间跳变。
@@ -714,7 +716,7 @@
 - 示例：fly-tenant 改用 `SqlSessionStore` 与 `SessionPlugin::sql`；livecell-foundation 默认装载 SecurityPlugin，页面在 `REQUIRED_CSP` 下运行。
 - `config check` 与 `App::check_config()` 还按 `start` 的同一判定报告 App 登记错误（单值 setter 重复调用、`App::version` 长度、Event 校验、kind 冲突）、路由冲突、具名监听重名或名称非法，以及公开连接进程上 `TcpService::max_frame_len` 越界，这些配置原本就会启动失败，现在预检也以 78 退出。
 - release 的 `deploy-static` 总是带 `KXED_DEPLOY_DOCKER=1` 运行，本机缺的校验工具改在固定 digest 的容器里运行，不再输出 SKIP；`docs-check` 的错误码来源改为自动发现，Session README 纳入错误码文档，UPGRADING 每个小节要求「引入提交」行（未提交时写 `Unreleased`）。
-- Livecell：事件阶段的 `Unavailable` 不自动重发；`runtime.js` 体积预算为 120 KiB；navigate、remount、event、query 与上传都按页面路径复查认证与授权。
+- Livecell：事件阶段的 `Unavailable` 不自动重发；`runtime.js` 体积预算为 125 KiB（站内离开未保存表单的确认对话框替换 `window.confirm` 后由 120 KiB 上调）；navigate、remount、event、query 与上传都按页面路径复查认证与授权。
 - 缺 SecurityPlugin 时的两条 `kxed::runtime` 安全日志在缺项清单里加上 WebSocket Origin check。
 - 没有配 `fabric.psk` 的进程第一次观察到远端成员时写一条 warn，单进程不触发；[SECURITY.md](SECURITY.md#fabricpsk-的安全属性) 写明回环默认 key 由公开常量派生，同机进程都能用它入网，多用户主机与多容器 Pod 必须配 PSK。
 - Livecell：`livecell.forward.enabled` 为 `auto` 时，不接公开连接的进程照常启动且不建转发器，原来在集群里启动失败；显式 `true` 加不接公开连接仍启动失败，`config check` 预检按同一判定报错。

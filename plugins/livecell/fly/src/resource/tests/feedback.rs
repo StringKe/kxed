@@ -37,6 +37,10 @@ async fn a_create_conflict_stays_above_the_submit_area_until_the_next_submit() {
         .unwrap();
     let first = mounted.html.__rendered();
     assert!(first.contains(GUARD) && !first.contains(UNSAVED), "{first}");
+    for copy in ["title", "stay", "discard"] {
+        let attribute = format!("data-livecell-guard-{copy}=");
+        assert!(first.contains(&attribute), "{attribute}: {first}");
+    }
 
     let input = vec![update("field:title", json!("Plan"))];
     let save = vec![call(ACTION_SAVE, vec![])];

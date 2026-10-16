@@ -49,7 +49,7 @@ impl TableView {
             expand_all_label: crate::i18n::msg("sdui-table-expand-all"),
             collapse_all_label: crate::i18n::msg("sdui-table-collapse-all"),
             tree_indent: "1.25rem".to_string(),
-            density: TableDensity::Default,
+            density: TableDensity::Middle,
             density_select: false,
             density_label: crate::i18n::msg("sdui-table-density"),
             density_labels: [
@@ -109,7 +109,7 @@ impl Table {
         self
     }
 
-    /// 默认密度。用户在密度下拉里的选择写进 URL 的 `<表>_density`，优先于它。
+    /// 默认密度，缺省 `TableDensity::Middle`。用户在密度下拉里的选择写进 URL 的 `<表>_density`，优先于它。
     pub fn density(mut self, density: TableDensity) -> Self {
         self.view.density = density;
         self

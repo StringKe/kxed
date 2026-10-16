@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
 import { KxedUiState } from '../dom/ui-state.ts'
 import { KxedHooks } from '../extensions/hooks.ts'
+import { FIELD, guardedPage } from './support/guarded-page.mjs'
 
 test('UI state coalesces DOM writes into animation frames', () => {
   const documentListeners = new Map()
@@ -18,7 +19,7 @@ test('UI state coalesces DOM writes into animation frames', () => {
     }
 
     closest(selector) {
-      return selector === '[data-livecell-model]' && this.dataset.livecellModel ? this : null
+      return selector === FIELD && this.dataset.livecellModel ? this : null
     }
 
     setAttribute(name, value) {
@@ -92,97 +93,6 @@ test('UI state coalesces DOM writes into animation frames', () => {
   assert.equal(offline.hidden, false)
 })
 
-const GUARD = '[data-livecell-guard-leave]'
-
-function guardedPage() {
-  const documentListeners = new Map()
-  const windowListeners = new Map()
-  const frames = []
-  const page = { guard: null, confirmed: false, prompts: [] }
-
-  class FakeElement {
-    constructor(dataset = {}, attributes = {}) {
-      this.dataset = dataset
-      this.attributes = new Map(Object.entries(attributes))
-      this.parent = null
-    }
-
-    closest(selector) {
-      for (let element = this; element; element = element.parent) {
-        if (selector === '[data-livecell-model]' && element.dataset.livecellModel) return element
-        if (selector === GUARD && element.dataset.livecellGuardLeave !== undefined) return element
-        if (selector === 'a[href]' && element.href) return element
-      }
-      return null
-    }
-
-    hasAttribute(name) {
-      return this.attributes.has(name)
-    }
-
-    setAttribute(name, value) {
-      this.attributes.set(name, value)
-    }
-  }
-
-  globalThis.Element = FakeElement
-  globalThis.document = {
-    addEventListener(name, handler) {
-      documentListeners.set(name, handler)
-    },
-    querySelectorAll() {
-      return []
-    },
-    querySelector(selector) {
-      return selector === GUARD ? page.guard : null
-    },
-  }
-  globalThis.CustomEvent = class {
-    constructor(type, options = {}) {
-      this.type = type
-      this.detail = options.detail
-    }
-  }
-  globalThis.window = {
-    Alpine: { morph() {}, magic() {} },
-    location: { href: 'http://localhost/notes/create', pathname: '/notes/create', search: '' },
-    dispatchEvent() {
-      return true
-    },
-    addEventListener(name, handler) {
-      windowListeners.set(name, handler)
-    },
-    removeEventListener(name, handler) {
-      if (windowListeners.get(name) === handler) windowListeners.delete(name)
-    },
-    confirm(prompt) {
-      page.prompts.push(prompt)
-      return page.confirmed
-    },
-  }
-  globalThis.requestAnimationFrame = (callback) => frames.push(callback)
-  globalThis.cancelAnimationFrame = () => {}
-
-  const hooks = new KxedHooks()
-  new KxedUiState(hooks).start()
-  const flush = () => {
-    while (frames.length) frames.shift()(0)
-  }
-  const field = (parent) => {
-    const input = new FakeElement({ livecellModel: 'field:title' })
-    input.parent = parent
-    return input
-  }
-  const click = (target) => {
-    const event = { target, button: 0, defaultPrevented: false, stopped: false }
-    event.preventDefault = () => (event.defaultPrevented = true)
-    event.stopImmediatePropagation = () => (event.stopped = true)
-    documentListeners.get('click')(event)
-    return event
-  }
-  return { FakeElement, documentListeners, windowListeners, hooks, page, flush, field, click }
-}
-
 test('a declared leave guard registers beforeunload only while input is unsaved', () => {
   const { FakeElement, documentListeners, windowListeners, hooks, page, flush, field } = guardedPage()
   documentListeners.get('input')({ target: field(null) })
@@ -210,31 +120,115 @@ test('a declared leave guard registers beforeunload only while input is unsaved'
   assert.equal(windowListeners.has('beforeunload'), false)
 })
 
-test('leaving a guarded form by link asks once and cancels the click when declined', () => {
-  const { FakeElement, documentListeners, windowListeners, page, flush, field, click } = guardedPage()
-  page.guard = new FakeElement({ livecellGuardLeave: 'Leave this page?' })
-  const cancel = new FakeElement()
-  cancel.href = 'http://localhost/notes'
-  cancel.parent = page.guard
-  const declined = click(cancel)
-  assert.equal(declined.defaultPrevented, false)
-  assert.deepEqual(page.prompts, [])
+test('a non-live field in a guarded form stays unsaved until the action batch carrying it is answered', () => {
+  const { FakeElement, documentListeners, windowListeners, hooks, page, flush, field } = guardedPage()
+  page.guard = new FakeElement({ livecellGuardLeave: 'Leave?' })
+  documentListeners.get('input')({ target: field(page.guard, { livecellBind: 'field:amount' }) })
+  flush()
+  assert.equal(windowListeners.has('beforeunload'), true)
 
+  hooks.emit('message.sent', { event_id: 'other', target: 'field:title', updates: [] })
+  hooks.emit('message.received', { event_id: 'other' })
+  flush()
+  assert.equal(windowListeners.has('beforeunload'), true)
+
+  hooks.emit('message.sent', { event_id: 'save', target: 'save', updates: [{ path: 'field:amount', value: '7' }] })
+  hooks.emit('message.received', { event_id: 'save' })
+  flush()
+  assert.equal(windowListeners.has('beforeunload'), false)
+})
+
+function unsavedForm() {
+  const harness = guardedPage()
+  const { FakeElement, documentListeners, page, flush, field } = harness
+  page.guard = new FakeElement({
+    livecellGuardLeave: 'Your changes will be lost.',
+    livecellGuardTitle: 'Unsaved changes',
+    livecellGuardStay: 'Stay',
+    livecellGuardDiscard: 'Leave',
+  })
+  const link = new FakeElement()
+  link.href = 'http://localhost/notes'
+  link.parent = page.guard
   documentListeners.get('input')({ target: field(page.guard) })
   flush()
-  const kept = click(cancel)
-  assert.deepEqual(page.prompts, ['Leave this page?'])
-  assert.equal(kept.defaultPrevented, true)
-  assert.equal(kept.stopped, true)
+  const dialog = () => page.body.children.find((child) => child.id === 'lc-livecell-leave') ?? null
+  return { ...harness, link, dialog }
+}
 
+test('leaving a guarded form by link opens a modal with the guard copy and focus on stay', () => {
+  const { FakeElement, page, click, link, dialog } = unsavedForm()
   const anchor = new FakeElement()
   anchor.href = 'http://localhost/notes/create#body'
   assert.equal(click(anchor).defaultPrevented, false)
+  assert.equal(dialog(), null)
 
-  page.confirmed = true
-  const left = click(cancel)
-  assert.equal(left.defaultPrevented, false)
+  const blocked = click(link)
+  assert.equal(blocked.defaultPrevented, true)
+  assert.equal(blocked.stopped, true)
+  const root = dialog()
+  assert.ok(root)
+  const panel = root.find('kxed-modal-panel')
+  assert.equal(panel.attributes.get('role'), 'alertdialog')
+  assert.equal(panel.attributes.get('aria-modal'), 'true')
+  assert.equal(root.find('kxed-modal-heading').textContent, 'Unsaved changes')
+  assert.equal(root.find('kxed-modal-description').textContent, 'Your changes will be lost.')
+  const footer = root.find('kxed-modal-footer')
+  assert.deepEqual(
+    footer.children.map((button) => [button.textContent, button.className]),
+    [
+      ['Leave', 'kxed-button kxed-color-default kxed-button-outlined'],
+      ['Stay', 'kxed-button kxed-color-primary'],
+    ],
+  )
+  assert.equal(globalThis.document.activeElement, footer.children[1])
+  assert.equal(page.root.attributes.has('inert'), true)
+
+  click(link)
+  assert.equal(page.body.children.length, 1)
+})
+
+test('stay, Escape and the backdrop close the modal and keep the page guarded', () => {
+  const { windowListeners, page, click, link, dialog } = unsavedForm()
+  const dismissals = [(root) => root.find('kxed-color-primary').listeners.get('click')(), (root) => root.listeners.get('keydown')({ key: 'Escape', preventDefault() {} }), (root) => root.find('kxed-modal-backdrop').listeners.get('click')()]
+  for (const dismiss of dismissals) {
+    assert.equal(click(link).defaultPrevented, true)
+    dismiss(dialog())
+    assert.equal(dialog(), null)
+    assert.equal(page.root.attributes.has('inert'), false)
+    assert.equal(globalThis.document.activeElement, link)
+    assert.equal(windowListeners.has('beforeunload'), true)
+  }
+  assert.deepEqual(page.followed, [])
+})
+
+test('Tab stays between the two modal buttons', () => {
+  const { click, link, dialog } = unsavedForm()
+  click(link)
+  const root = dialog()
+  const [leave, stay] = root.find('kxed-modal-footer').children
+  const tab = { key: 'Tab', defaultPrevented: false, preventDefault: () => (tab.defaultPrevented = true) }
+  root.listeners.get('keydown')(tab)
+  assert.equal(tab.defaultPrevented, true)
+  assert.equal(globalThis.document.activeElement, leave)
+  root.listeners.get('keydown')(tab)
+  assert.equal(globalThis.document.activeElement, stay)
+})
+
+test('choosing leave replays the link without the guard and drops beforeunload', () => {
+  const { windowListeners, page, flush, click, link, dialog } = unsavedForm()
+  click(link)
+  dialog().find('kxed-button-outlined').listeners.get('click')()
+  assert.equal(dialog(), null)
+  assert.equal(page.followed.length, 1)
+  assert.equal(page.followed[0].defaultPrevented, false)
   assert.equal(windowListeners.has('beforeunload'), false)
   flush()
   assert.equal(windowListeners.has('beforeunload'), false)
+
+  const detached = unsavedForm()
+  detached.click(detached.link)
+  detached.link.isConnected = false
+  detached.dialog().find('kxed-button-outlined').listeners.get('click')()
+  assert.deepEqual(detached.page.assigned, ['http://localhost/notes'])
 })

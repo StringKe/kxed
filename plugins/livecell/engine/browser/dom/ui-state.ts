@@ -1,16 +1,21 @@
 import { KxedHooks } from '../extensions'
 import type { WireMessage } from '../protocol'
+import { LeaveDialog } from './leave-dialog'
 
 const GUARD = '[data-livecell-guard-leave]'
+const FIELD = '[data-livecell-model],[data-livecell-bind]'
 
 export class KxedUiState {
   private readonly pending = new Map<string, string>()
+  // 非 live 字段随动作批次送达，回执时按批次里的路径清掉它们的未保存标记。
+  private readonly carried = new Map<string, string[]>()
   private readonly dirty = new Set<string>()
   // 守卫表单里尚未回执的输入；回执之后由服务端的 data-livecell-guard-active 接着表达未保存。
   private readonly guarded = new Set<string>()
   private connected = false
   private leaveGuarded = false
   private leaveConfirmed = false
+  private readonly leaveDialog = new LeaveDialog()
   private readonly beforeUnload = (event: BeforeUnloadEvent) => {
     event.preventDefault()
     event.returnValue = ''
@@ -38,19 +43,23 @@ export class KxedUiState {
     return this.guarded.size > 0 || guard.hasAttribute('data-livecell-guard-active')
   }
 
-  // 捕获阶段先于站内导航与默认跳转：取消时整个点击作废，确认后本页不再拦截卸载。
+  // 捕获阶段先于站内导航与默认跳转：先作废这次点击再问；选择离开后重放同一个链接，
+  // 这时本页已不拦截，站内导航照常接手。
   private confirmLeave(event: Event) {
     if (!(event.target instanceof Element) || event.defaultPrevented) return
     const link = event.target.closest<HTMLAnchorElement>('a[href]')
     if (!link || !this.leaves(link, event as MouseEvent) || !this.unsaved()) return
-    const prompt = document.querySelector<HTMLElement>(GUARD)?.dataset.livecellGuardLeave || ''
-    if (window.confirm(prompt)) {
-      this.leaveConfirmed = true
-      this.syncLeaveGuard(false)
-      return
-    }
     event.preventDefault()
     event.stopImmediatePropagation()
+    const text = document.querySelector<HTMLElement>(GUARD)?.dataset ?? {}
+    this.leaveDialog.show(text, link, () => this.leave(link))
+  }
+
+  private leave(link: HTMLAnchorElement) {
+    this.leaveConfirmed = true
+    this.syncLeaveGuard(false)
+    if (link.isConnected) link.click()
+    else window.location.assign(link.href)
   }
 
   private leaves(link: HTMLAnchorElement, event: MouseEvent) {
@@ -69,25 +78,32 @@ export class KxedUiState {
 
   private sent(message: WireMessage) {
     this.pending.set(message.event_id, message.target)
+    if (message.updates?.length)
+      this.carried.set(
+        message.event_id,
+        message.updates.map((update) => update.path),
+      )
     this.render()
   }
 
   private finished(response: { event_id?: string }) {
     if (!response.event_id) return
     const target = this.pending.get(response.event_id)
+    const paths = this.carried.get(response.event_id) ?? []
     this.pending.delete(response.event_id)
-    if (target) {
-      this.dirty.delete(target)
-      this.guarded.delete(target)
+    this.carried.delete(response.event_id)
+    for (const path of target ? [target, ...paths] : paths) {
+      this.dirty.delete(path)
+      this.guarded.delete(path)
     }
     this.render()
   }
 
   private markDirty(event: Event) {
     if (!(event.target instanceof Element)) return
-    const input = event.target.closest<HTMLElement>('[data-livecell-model]')
+    const input = event.target.closest<HTMLElement>(FIELD)
     if (!input) return
-    const model = input.dataset.livecellModel || ''
+    const model = input.dataset.livecellModel || input.dataset.livecellBind || ''
     this.dirty.add(model)
     if (input.closest(GUARD)) {
       this.guarded.add(model)
@@ -103,9 +119,11 @@ export class KxedUiState {
 
   private resetPage() {
     this.pending.clear()
+    this.carried.clear()
     this.dirty.clear()
     this.guarded.clear()
     this.leaveConfirmed = false
+    this.leaveDialog.close(false)
     this.syncLeaveGuard(false)
     this.hooks.cancelFrame('ui')
     this.render()

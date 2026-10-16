@@ -13,7 +13,10 @@ fly-create-heading = New { $resource }
 fly-edit-heading = Edit { $record }
 fly-delete-confirm = Delete this { $resource }?
 fly-delete-irreversible = This cannot be undone.
-fly-leave-unsaved = Leave this page? Your unsaved changes will be lost.
+fly-leave-unsaved-title = You have unsaved changes
+fly-leave-unsaved = If you leave this page, these changes will be lost.
+fly-leave-stay = Stay on page
+fly-leave-discard = Leave
 
 ## Notifications
 

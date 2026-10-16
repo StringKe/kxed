@@ -311,7 +311,7 @@ QueryFilter::make(&filters).filter(status_filter()).visible(2);
 
 汇总与分组由数据源提供，渲染层只负责插行：`RecordPage::with_summaries` 给整表汇总，`RecordGroup` 给一段连续行的组头与组汇总。列用 `summarize()`、`summarize_using(...)` 与 `summary_label(...)` 声明怎么渲染这个值，翻页因此不改变汇总。列显隐用 `toggleable()` 与 `toggleable_hidden()`，可见列写进 `<表>_cols`。`width` 与 `align` 各写一条声明，同时设置时两条都在 `style` 里。
 
-列设置与视图偏好都是 URL 状态，分享链接、浏览器回退与换进程重挂后按同一套设置渲染。`reorderable_columns()` 在列设置面板里给每列加上移、下移按钮，按钮发意图 `{"$move": "<列名>", "by": -1 或 1}`，`handle` 在应用时相对当前顺序挪一格，把完整顺序写回 `$table.<表>.order` 并进入 `<表>_order`；顺序只接受 `Table::capabilities()` 收集的列名。`density(TableDensity::Middle)` 设默认密度，`density_select()` 在工具条放密度下拉，用户选择写进 `<表>_density`，表格元素带 `data-density`，单元格内边距随之收紧。列显隐、列顺序与密度都返回 `Unchanged`，页面在 `!TableState::location_matches()` 时调用 `sync_url` 把它们写回地址。
+列设置与视图偏好都是 URL 状态，分享链接、浏览器回退与换进程重挂后按同一套设置渲染。`reorderable_columns()` 在列设置面板里给每列加上移、下移按钮，按钮发意图 `{"$move": "<列名>", "by": -1 或 1}`，`handle` 在应用时相对当前顺序挪一格，把完整顺序写回 `$table.<表>.order` 并进入 `<表>_order`；顺序只接受 `Table::capabilities()` 收集的列名。表格缺省 middle 密度（行高 47），内容稀疏的独立表用 `density(TableDensity::Default)` 放宽，`density_select()` 在工具条放密度下拉，用户选择写进 `<表>_density`，表格元素的 `data-density` 随之改变，各档取值见 [尺寸体系](#尺寸体系)。列显隐、列顺序与密度都返回 `Unchanged`，页面在 `!TableState::location_matches()` 时调用 `sync_url` 把它们写回地址。
 
 `fixed_start()` 与 `fixed_end()` 把列贴在滚动区起止两侧，渲染时固定列分别移到最前与最后，偏移由服务端按前面固定列声明的 `width` 累加成 `calc()`，所以固定列应声明宽度；有起始侧固定列时选择、展开与拖拽这些前导列一起贴边。`fixed_actions(width)` 让行动作列贴在末尾。`scroll_x(min_width)` 给表格最小宽度，`max_height(height)` 让滚动区纵向滚动并固定表头；横向滚动离开两端时，最内侧的固定列显示阴影。RTL 下起止两侧随书写方向翻转。
 
@@ -1092,7 +1092,17 @@ SDUI、Fly 与第三方组件共用一套设计系统：颜色、阴影、圆角
 | Modal | 380 | 440 | 620，xl 780 | md 8 | - | 内边距 24，shadow-xl，与 Drawer 共用宽度阶梯 |
 | Drawer | 380 | 440 | 620，xl 780，full | 0 | - | 头部最小高 60 |
 
-数值单位都是 px，CSS 里一律写 token。表格的 small、middle、default 密度只在 `table-view.css` 经 `data-density` 定义一次（cell 内边距 8/8、12/8、16/16），同样用于 Descriptions、List 与 Tree；控件尺寸不随密度联动，small 密度下的工具条显式取 sm。
+数值单位都是 px，CSS 里一律写 token。
+
+表格行高由密度决定，不读 `--kxed-row-height-dense/default/comfortable`，那组 32/40/48 只给菜单项、选项、导航项这类非表格行。三档密度与 `TableDensity` 一一对应，只在 `table-view.css` 经 `data-density` 定义一次，同样用于 Descriptions、List 与 Tree；表格元素总是写 `data-density`。
+
+| `TableDensity` | `data-density` | cell 内边距（纵/横） | 行高（含 1px 分隔线） | 用途 |
+|---|---|---|---|---|
+| `Small` | `small` | 8/8 | 39 | 嵌套表、侧栏表 |
+| `Middle`（缺省） | `middle` | 12/8 | 47 | 后台列表，Fly 列表页 |
+| `Default` | `default` | 16/16 | 55 | 内容稀疏的独立表 |
+
+控件尺寸不随密度联动，small 密度下的工具条显式取 sm。
 
 ### 间距与字阶
 

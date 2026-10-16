@@ -47,17 +47,14 @@ async fn every_density_renders_and_round_trips_through_the_url() {
         let state = located(Some(&query)).await;
         assert_eq!(state.query().density(), Some(density));
         let page = html(columns(&state));
-        if density == TableDensity::Default {
-            assert!(!page.contains("data-density="));
-        } else {
-            assert!(page.contains(&format!("data-density=\"{}\"", density.as_str())));
-        }
+        assert!(page.contains(&format!("data-density=\"{}\"", density.as_str())));
         assert!(page.contains(&format!("selected value=\"{}\"", density.as_str())));
         assert!(page.contains("data-livecell-model=\"field:$table.users.density\""));
     }
 
     let mut state = located(None).await;
-    assert!(!html(Table::make(&state).column(TextColumn::make("id"))).contains("data-density"));
+    assert!(html(Table::make(&state).column(TextColumn::make("id")))
+        .contains("data-density=\"middle\""));
     let small = html(
         Table::make(&state)
             .column(TextColumn::make("id"))

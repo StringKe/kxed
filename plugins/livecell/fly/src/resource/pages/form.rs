@@ -22,6 +22,18 @@ pub(super) fn render(ctx: &RenderCtx<'_>, view: FormView<'_>) -> Html {
             "livecell-guard-leave",
             i18n::render_text(ctx, "fly-leave-unsaved", &[]),
         )
+        .data(
+            "livecell-guard-title",
+            i18n::render_text(ctx, "fly-leave-unsaved-title", &[]),
+        )
+        .data(
+            "livecell-guard-stay",
+            i18n::render_text(ctx, "fly-leave-stay", &[]),
+        )
+        .data(
+            "livecell-guard-discard",
+            i18n::render_text(ctx, "fly-leave-discard", &[]),
+        )
         .child(ctx.render(view.schema));
     if view.unsaved {
         form = form.data("livecell-guard-active", "");

@@ -1,3 +1,5 @@
+import { node } from '../dom/node'
+
 const NOTICE_ID = 'lc-livecell-expired'
 const DEFAULT_TEXT = {
   title: '页面已失效',
@@ -14,28 +16,22 @@ export function showExpiredNotice() {
   const body = document.body
   if (!body || document.getElementById(NOTICE_ID)) return
   const root = document.querySelector<HTMLElement>('[data-livecell-page]')
-  const notice = document.createElement('div')
-  notice.id = NOTICE_ID
-  notice.className = 'kxed-expired'
-  notice.setAttribute('role', 'alertdialog')
-  notice.setAttribute('aria-modal', 'true')
-  notice.setAttribute('aria-labelledby', NOTICE_ID + '-title')
-  notice.setAttribute('aria-describedby', NOTICE_ID + '-message')
-  const panel = document.createElement('div')
-  panel.className = 'kxed-expired-panel'
-  const title = document.createElement('h2')
-  title.id = NOTICE_ID + '-title'
-  title.className = 'kxed-expired-title'
-  title.textContent = root?.dataset.livecellExpiredTitle || DEFAULT_TEXT.title
-  const message = document.createElement('p')
-  message.id = NOTICE_ID + '-message'
-  message.className = 'kxed-expired-message'
-  message.textContent = root?.dataset.livecellExpiredMessage || DEFAULT_TEXT.message
-  const reload = document.createElement('button')
-  reload.type = 'button'
-  reload.className = 'kxed-button kxed-color-primary kxed-expired-reload'
-  reload.textContent = root?.dataset.livecellExpiredAction || DEFAULT_TEXT.action
+  const text = root?.dataset ?? {}
+  const reload = node('button', { type: 'button', className: 'kxed-button kxed-color-primary kxed-expired-reload', textContent: text.livecellExpiredAction || DEFAULT_TEXT.action })
   reload.addEventListener('click', () => window.location.reload())
+  const notice = node(
+    'div',
+    { id: NOTICE_ID, className: 'kxed-expired' },
+    { role: 'alertdialog', 'aria-modal': 'true', 'aria-labelledby': NOTICE_ID + '-title', 'aria-describedby': NOTICE_ID + '-message' },
+    node(
+      'div',
+      { className: 'kxed-expired-panel' },
+      {},
+      node('h2', { id: NOTICE_ID + '-title', className: 'kxed-expired-title', textContent: text.livecellExpiredTitle || DEFAULT_TEXT.title }),
+      node('p', { id: NOTICE_ID + '-message', className: 'kxed-expired-message', textContent: text.livecellExpiredMessage || DEFAULT_TEXT.message }),
+      reload,
+    ),
+  )
   // page 已不可操作，Esc 不关闭提示，Tab 始终回到唯一的出口按钮。
   notice.addEventListener('keydown', (event: KeyboardEvent) => {
     if (event.key === 'Escape') event.preventDefault()
@@ -43,8 +39,6 @@ export function showExpiredNotice() {
     event.preventDefault()
     reload.focus()
   })
-  panel.append(title, message, reload)
-  notice.append(panel)
   root?.setAttribute('inert', '')
   body.append(notice)
   reload.focus()

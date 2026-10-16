@@ -199,6 +199,11 @@
   white-space: nowrap;
 }
 
+/* 包着按钮的 Popconfirm、Menu 与动作锚点是 inline-block，行盒按基线多出 3px，改成 flex 才与无操作的行同高。 */
+.kxed-table-row-actions > :is(.kxed-overlay-anchor, .kxed-menu, .kxed-action) {
+  display: flex;
+}
+
 /* 行内操作与 SDUI 自带的行内控件取 compact 档，有操作的行与无操作的行同高；行内浮层与菜单面板里的按钮保持自己的档位。 */
 .kxed-table-row-actions .kxed-button:not(.kxed-overlay-panel *, .kxed-menu-panel *),
 .kxed-button.kxed-table-inline-action {

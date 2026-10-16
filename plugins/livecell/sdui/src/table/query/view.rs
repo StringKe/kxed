@@ -3,11 +3,12 @@
 
 use super::TableQuery;
 
-/// 行高密度，对应 Ant Table 的 `size`：default、middle、small 三档。
+/// 行高密度，对应 Ant Table 的 `size`：default 55、middle 47、small 39 三档，缺省 middle，
+/// 与 Ant 后台列表的常用档一致。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum TableDensity {
-    #[default]
     Default,
+    #[default]
     Middle,
     Small,
 }
