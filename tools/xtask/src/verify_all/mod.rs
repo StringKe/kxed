@@ -7,6 +7,8 @@ mod deploy;
 mod phases;
 mod record;
 #[cfg(test)]
+mod record_tests;
+#[cfg(test)]
 mod tests;
 
 use crate::services::{Kv, Sql};

@@ -167,4 +167,4 @@ The full local gate:
 cargo xtask gate
 ```
 
-Gate order and how to resume after a failure are in [Contributing](../../CONTRIBUTING.md#本地门禁). Performance thresholds are in [Performance and capacity acceptance](../BENCH.md), and actual run results in the [verification records](../verification/README.md). A historical result only proves the revision it records.
+Gate order and how to resume after a failure are in [Contributing](../../CONTRIBUTING.md#本地门禁). Current throughput, latency and resource figures for each scenario are in [Current performance results](../PERFORMANCE.md) (Chinese only). Performance thresholds are in [Performance and capacity acceptance](../BENCH.md), and actual run results in the [verification records](../verification/README.md). A historical result only proves the revision it records.

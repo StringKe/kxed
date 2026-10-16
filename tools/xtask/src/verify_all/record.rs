@@ -1,5 +1,5 @@
 //! verify-all 的验收记录：每次运行写一份 `docs/verification/<日期>-<rev8>-verify-all.md`，附 perf-smoke 与 bench 明细，
-//! 并在 `docs/verification/README.md` 的索引表头之后插入一行；README 的其余部分不由代码改动。
+//! 并在 `docs/verification/README.md` 的「verify-all 运行」节表头之后插入一行；README 的其余部分不由代码改动。
 
 use super::Phase;
 use crate::doctor;
@@ -10,6 +10,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 const DIRECTORY: &str = "docs/verification";
+/// 索引按记录种类分节，verify-all 只往自己那一节的表里登记。
+pub(super) const INDEX_SECTION: &str = "## verify-all 运行";
 const TOOLS: &[(&str, &[&str])] = &[
     ("rustc", &["rustc", "--version"]),
     ("cargo", &["cargo", "--version"]),
@@ -256,7 +258,7 @@ fn render_perf_smoke(out: &mut String, report: Option<&crate::perf_smoke::Report
     }
 }
 
-/// 只在索引表头分隔行之后插入一行；同一份记录再次写入时原地更新那一行，不重复登记。
+/// 只在「verify-all 运行」节的表头分隔行之后插入一行；同一份记录再次写入时原地更新那一行，不重复登记。
 pub(super) fn insert_index(readme: &str, run: &Run) -> Result<String> {
     let file = run.file_name();
     let failed: Vec<String> = run
@@ -287,10 +289,19 @@ pub(super) fn insert_index(readme: &str, run: &Run) -> Result<String> {
     if let Some(existing) = lines.iter().position(|line| line.contains(&link)) {
         lines[existing] = &row;
     } else {
-        let Some(separator) = lines.iter().position(|line| line.starts_with("| --- |")) else {
-            bail!("docs/verification/README.md has no index table");
+        let Some(heading) = lines.iter().position(|line| *line == INDEX_SECTION) else {
+            bail!("docs/verification/README.md has no `{INDEX_SECTION}` section");
         };
-        lines.insert(separator + 1, &row);
+        let Some(separator) = lines[heading + 1..]
+            .iter()
+            .take_while(|line| !line.starts_with('#'))
+            .position(|line| line.starts_with("| --- |"))
+        else {
+            bail!(
+                "the `{INDEX_SECTION}` section of docs/verification/README.md has no index table"
+            );
+        };
+        lines.insert(heading + separator + 2, &row);
     }
     let mut updated = lines.join("\n");
     if readme.ends_with('\n') {

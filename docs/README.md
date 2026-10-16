@@ -15,6 +15,7 @@ kxed 使用同一份 Rust 业务代码、同一个 binary 和同一套 API 运�
 | 查看用户可见的行为变化 | [变更记录](../CHANGELOG.md) |
 | 升级时按破坏性变化逐项迁移 | [升级指南](UPGRADING.md) |
 | 从一个进程扩到多个进程 | [扩容指南](SCALING.md) |
+| 查各场景当前的吞吐、延迟与资源占用 | [当前性能结果](PERFORMANCE.md) |
 | 查影响应用的已知问题与仓库验证缺口 | [已知问题](KNOWN-ISSUES.md) |
 | 选型前确认哪些能力内置、可选或不做 | [产品规格第 1.1 节](SPEC.md#11-能力边界) |
 | 阅读英文版 README、上手教程与运行模型 | [English](en/README.md) |
@@ -36,6 +37,8 @@ kxed 使用同一份 Rust 业务代码、同一个 binary 和同一套 API 运�
 | 全文检索、分析查询与各引擎能力 | [Search](../plugins/search/README.md) |
 | 业务表到检索引擎的 outbox 同步、重建与乱序 | [Search 同步](../plugins/search/SYNC.md) |
 | 容量、deadline 与 release 性能阈值 | [性能与容量验收](BENCH.md) |
+| 有界资源与生命周期期限：每个上限的数值、超限时的行为与实现来源 | [容量与期限上限](LIMITS.md) |
+| 进程崩溃、冻结、网络分区与数据源中断等故障场景的流程与判据 | [可靠性场景](RELIABILITY.md) |
 | 信任边界、密钥与依赖安全 | [安全说明](../SECURITY.md) |
 
 ## 开发与扩展
@@ -58,7 +61,7 @@ kxed 使用同一份 Rust 业务代码、同一个 binary 和同一套 API 运�
 
 部署入口是 [部署指南](../deploy/README.md)。各环境分别维护 [Compose](../deploy/compose/README.md)、[EC2](../deploy/ec2/README.md)、[Kubernetes](../deploy/k8s/README.md) 和 [可观测性](../deploy/observability/README.md) 操作说明。
 
-[测试目录](../tests/README.md) 说明行为验证的归属。[benchmark README](../benchmark/README.md) 说明性能程序的运行方法。[验收记录](verification/README.md) 保存与具体 revision、机器和命令绑定的结果，不能用来推断其他 revision 已通过。
+[测试目录](../tests/README.md) 说明行为验证的归属。[benchmark README](../benchmark/README.md) 说明性能程序的运行方法。[当前性能结果](PERFORMANCE.md) 汇总各场景最近一次实测的数字，每个数字注明来源记录与 revision。[验收记录](verification/README.md) 保存与具体 revision、机器和命令绑定的结果，不能用来推断其他 revision 已通过。
 
 ## 维护与交接
 
@@ -132,8 +135,10 @@ kxed 由单人维护。接手维护或做较大改动前，按下表取得上下
 | 门禁与仓库流程 | [贡献指南](../CONTRIBUTING.md) | 不进产品文档 |
 | 英文版 | `en/` 下的 README、`guide/` 与 MODEL | 只翻译散文，标题层级与编号、代码块与中文版一致，由 `docs-check` 核对 |
 | 升级与变更 | [升级指南](UPGRADING.md) 写迁移步骤，[变更记录](../CHANGELOG.md) 每条一行 | CHANGELOG 的破坏性变化条目必须链接 UPGRADING 的小节 |
+| 有界资源上限与生命周期期限 | [容量与期限上限](LIMITS.md) | 写上限名加一句用途，再链接；验收判据留在 BENCH |
+| 故障与恢复场景的流程与判据 | [可靠性场景](RELIABILITY.md) | [故障矩阵](FAULT-MATRIX.md) 只写各场景的运行状态并链接 |
 | 已知问题 | [已知问题](KNOWN-ISSUES.md)，每行写影响和解除条件 | 修复或补齐证据后删除对应行 |
-| 验收规范与验收记录 | [性能与容量验收](BENCH.md) 写方法与阈值，[验收记录](verification/README.md) 写某次运行 | 规范不混入运行结果，记录保留 revision 与适用范围 |
+| 验收规范与验收记录 | [性能与容量验收](BENCH.md) 写方法与阈值，[当前性能结果](PERFORMANCE.md) 写各场景最近一次的实测数字，[验收记录](verification/README.md) 写某次运行 | 规范不混入运行结果；其他文档写场景名并链接当前性能结果，不抄数字；记录保留 revision 与适用范围 |
 
 合同文档的 `rust` 代码块由 crate 的 `src/lib.rs` 引入 doctest 编译，不能单独编译的写 `rust,ignore` 并在 fence 上一行写理由，由 `docs-check` 核对。
 

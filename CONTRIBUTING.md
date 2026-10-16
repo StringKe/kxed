@@ -42,6 +42,8 @@
 
 每类细节的主参考见 [细节归属](docs/README.md#细节归属)。README 保留用途、最短接入和导航；设计解释机制与选择理由；配置和 API 细节只在主参考文档维护（plugin 配置键的主参考是该 plugin README），别处写名字加链接。教程每篇先给能运行的完整工程，再写操作与预期结果，某次测试结果单独存入 `docs/verification/`。不得把工作日志、修订过程或未采用方案追加进产品文档。
 
+验收记录按被验证代码所在的提交命名：文件名写 `YYYY-MM-DD-<提交前 8 位>-<主题>.md`，主题用小写 kebab，记录里的「代码身份」写同一个提交。在未提交的工作区上运行的验证，等改动提交后、记录入库前，把文件名与代码身份改成包含这些改动的提交，并确认验证时的工作区与该提交的代码一致（验证之后又改过代码时，重跑受影响的项）；不写「基线加未提交改动」。`cargo xtask verify-all` 拒绝不干净的工作区，它写的记录天然符合，`--allow-dirty` 的运行在代码身份里写明。新记录登记到 [验收记录索引](docs/verification/README.md) 里同类记录的那一节，verify-all 由 xtask 自动登记到「verify-all 运行」一节。
+
 移动或拆分文档时同步目录入口、相对链接、标题锚点、PR 模板和 `.stdai/standards/` reference。带 stdagent marker 的文件只通过源生成。仓库只启用 `claude-code` 与 `codex`；改源后执行 `stdagent sync --strict`、`stdagent status` 和 `stdagent budget --rendered`。`stdagent` 由 mise 从 GitHub 仓库 [StringKe/std-agent](https://github.com/StringKe/std-agent) 的 release 安装：`mise use -g github:StringKe/std-agent`，只在修改 `.stdai/standards/` 时需要，不影响 gate。
 
 规则速查，按改动类型对照，细则在本节各段与下面的规则表：
@@ -53,6 +55,7 @@
 - 教程一篇接近 400 行：按主题拆出新的编号篇，同步 `docs/guide/README.md` 的分篇列表、英文版与指向旧锚点的链接，不靠压缩段落腾行数。
 - 新增 docs-check 规则：在 `tools/xtask/src/docs_check/registry.rs`、下面的规则表与 `docs/README.md` 的定位表各登记一次。
 - 新增或改名类型、方法、配置键、环境变量、feature、错误码、指标、告警、命令或文件：先查 [命名规范](docs/NAMING.md) 的对应一节与例外表再取名。能机械判定的规则在 `code-shape`（`tools/xtask/src/code_shape/naming/`）、`manifest-check`（`tools/xtask/src/manifest_check/naming.rs`）与 `docs-check`（下表「命名」行与 `guide_pages.rs`、`alerts.rs`）里，各条出处写在 NAMING.md 第 11 节；规则误判时收窄规则，确属例外的名字只登记在 `tools/xtask/src/code_shape/naming/exceptions.rs`，并在 NAMING.md 例外表写理由。
+- 有了新的性能实测：先写以 revision 命名的验收记录，再把 [当前性能结果](docs/PERFORMANCE.md) 里对应行的数字、revision 与记录链接换成新值；性能数字只出现在那一页，BENCH、README、教程与设计文档写场景名并链接过去。
 - 应用从旧 rev 升级：在本仓库的克隆里运行 `cargo xtask upgrading --since <应用固定的 rev>`，按文件顺序列出引入提交不全在该 rev 里的 UPGRADING 小节（含还写着 `Unreleased` 的），主题表里标为「已并入 X」的小节缩进列在 X 之下，X 不需要处理时单独列出并注明并入了哪一节；只读，不改文件。
 
 `cargo xtask docs-check` 把下列文档约定变成门禁，改文档后在本机运行。它扫描 git 跟踪的 Markdown，含 `.stdai/standards/`；`third_party/` 下各副本目录、`.stdai/help/` 与生成物 `.claude/`、`.codex/`、`.agents/` 跳过，`third_party/README.md` 照常检查。入口是 `tools/xtask/src/docs_check/mod.rs`，「规则模块」列是同目录下实现该约定的文件，同名加 `_tests` 的文件或 `tests/` 目录是它的用例；失败信息以 `FAIL: <文件>:<行>:` 开头，按模块名找规则：

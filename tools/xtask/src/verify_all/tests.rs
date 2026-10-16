@@ -12,7 +12,7 @@ fn parse(args: &[&str]) -> anyhow::Result<Options> {
     )
 }
 
-fn record(name: &str, verdict: Verdict) -> StepRecord {
+pub(super) fn record(name: &str, verdict: Verdict) -> StepRecord {
     StepRecord {
         name: name.into(),
         verdict,
@@ -26,7 +26,7 @@ fn record(name: &str, verdict: Verdict) -> StepRecord {
     }
 }
 
-fn run(results: Vec<(Phase, Vec<StepRecord>)>) -> Run {
+pub(super) fn run(results: Vec<(Phase, Vec<StepRecord>)>) -> Run {
     Run {
         date: "2026-10-06".into(),
         revision: "0123456789abcdef0123456789abcdef01234567".into(),
@@ -274,29 +274,6 @@ fn the_record_lists_every_perf_smoke_ratio_and_the_bench_verdict_lines() {
 }
 
 #[test]
-fn the_index_gets_one_row_after_the_table_header_and_nothing_else_changes() {
-    let readme = "# 验收记录\n\n说明。\n\n| 日期 | 代码身份 | 覆盖范围 |\n| --- | --- | --- |\n| [old](old.md) | `x` | y |\n";
-    let run = run(vec![(
-        Phase::Gate,
-        vec![
-            record("fmt", Verdict::Pass),
-            record("test", Verdict::Unknown),
-        ],
-    )]);
-    let updated = insert_index(readme, &run).unwrap();
-    let lines: Vec<&str> = updated.lines().collect();
-    assert_eq!(lines[6], "| [2026-10-06 本机 01234567 verify-all](2026-10-06-01234567-verify-all.md) | `01234567` | verify-all 完整运行：PASS 1，FAIL 0，UNKNOWN 1，SKIP 0；未通过：gate test |");
-    assert_eq!(lines[7], "| [old](old.md) | `x` | y |");
-    assert_eq!(updated.replace(&format!("{}\n", lines[6]), ""), readme);
-    assert_eq!(
-        insert_index(&updated, &run).unwrap(),
-        updated,
-        "a rerun does not add a second row"
-    );
-    assert!(insert_index("# no table\n", &run).is_err());
-}
-
-#[test]
 fn a_partial_run_is_named_and_concluded_as_partial_and_never_as_a_full_pass() {
     let mut results = initial_results(&[Phase::Gate]);
     results[0].1 = vec![record("fmt", Verdict::Pass)];
@@ -309,7 +286,7 @@ fn a_partial_run_is_named_and_concluded_as_partial_and_never_as_a_full_pass() {
     let rendered = render(&partial);
     assert!(rendered.contains("| 结论 | 局部运行（只含 gate，其余阶段 SKIP，不是完整 verify-all）：PASS 1，FAIL 0，UNKNOWN 0，SKIP 8 |"), "{rendered}");
     outcome(&partial).unwrap();
-    let readme = "| 日期 | 代码身份 | 覆盖范围 |\n| --- | --- | --- |\n";
+    let readme = "## verify-all 运行\n\n| 日期 | 代码身份 | 覆盖范围 |\n| --- | --- | --- |\n";
     let row = insert_index(readme, &partial).unwrap();
     assert!(row.contains("verify-all 局部运行（只含 gate"), "{row}");
     assert!(!row.contains("完整运行"), "{row}");
@@ -330,8 +307,7 @@ fn an_interrupted_run_keeps_finished_phases_and_marks_the_rest_unknown_until_the
     assert!(rendered.contains("| PASS | fmt | 1s |"), "{rendered}");
     assert!(rendered.contains("| UNKNOWN | rounds | 0s | not finished: the phase had not completed when this record was written | `cargo xtask verify-all --only rounds` |"), "{rendered}");
     assert!(outcome(&interrupted).is_err());
-    let readme =
-        "| 日期 | 代码身份 | 覆盖范围 |\n| --- | --- | --- |\n| [old](old.md) | `x` | y |\n";
+    let readme = "## verify-all 运行\n\n| 日期 | 代码身份 | 覆盖范围 |\n| --- | --- | --- |\n| [old](old.md) | `x` | y |\n";
     let first = insert_index(readme, &interrupted).unwrap();
     assert!(first.contains("未完成（release"), "{first}");
     let finished = run(Phase::ALL

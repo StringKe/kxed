@@ -165,4 +165,4 @@ sqlx-core = { git = "https://github.com/StringKe/kxed.git" }
 cargo xtask gate
 ```
 
-门禁顺序与失败续跑方式见 [贡献指南](CONTRIBUTING.md#本地门禁)。性能阈值见 [性能与容量验收](docs/BENCH.md)，实际运行结果见 [验收记录](docs/verification/README.md)。历史结果只证明记录中的 revision。
+门禁顺序与失败续跑方式见 [贡献指南](CONTRIBUTING.md#本地门禁)。各场景当前的吞吐、延迟与资源占用见 [当前性能结果](docs/PERFORMANCE.md)，性能阈值见 [性能与容量验收](docs/BENCH.md)，实际运行结果见 [验收记录](docs/verification/README.md)。历史结果只证明记录中的 revision。
