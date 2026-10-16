@@ -1,6 +1,6 @@
 /* 代码编辑器外观。DOM 是 .kxed-code-editor-wrap 网格：第一列可选 .kxed-code-editor-gutter 行号，
    第二列把 <pre class="kxed-code-editor-highlight"> 与 <textarea class="kxed-input kxed-code-editor">
-   叠在同一个网格区域，textarea 在上层接收输入，pre 在下层显示 Prism 高亮。 */
+   叠在同一个网格区域；两者都是定位元素，textarea 在 DOM 中靠后因此画在上层接收输入。 */
 
 .kxed-code-editor-wrap {
   position: relative;
@@ -56,11 +56,10 @@
   grid-column: 2;
   grid-row: 1;
   position: relative;
-  z-index: 1;
   width: 100%;
   min-width: 0;
-  min-height: 12rem;
-  max-height: 32rem;
+  min-height: var(--kxed-editor-min-height);
+  max-height: var(--kxed-editor-max-height);
   overflow: auto;
   resize: vertical;
   background: transparent;
@@ -78,7 +77,6 @@
   grid-row: 1;
   position: absolute;
   inset: 0;
-  z-index: 0;
   overflow: hidden;
   pointer-events: none;
   color: var(--kxed-text);

@@ -5,15 +5,13 @@ use super::kind::ElementKind;
 impl ElementKind {
     pub const BUTTON: Self = Self::new("kxed-button");
     pub const LINK: Self = Self::new("kxed-link");
-    pub const PASSWORD_REVEAL: Self = Self::new("kxed-button kxed-button-ghost kxed-button-sm");
+    pub const PASSWORD_REVEAL: Self = Self::new("kxed-button kxed-button-ghost");
 }
 
-/// 动作组把多个动作收进一个触发器加面板，避免行内堆一排按钮。
+/// 动作组把多个动作收进一个 Menu，避免行内堆一排按钮。
 /// icon、badge 与 tooltip 是挂在触发器上的三个装饰位，互不嵌套。
 impl ElementKind {
     pub const ACTION_GROUP: Self = Self::new("kxed-action-group");
-    pub const ACTION_GROUP_TRIGGER: Self = Self::new("kxed-action-group-trigger");
-    pub const ACTION_GROUP_PANEL: Self = Self::new("kxed-action-group-panel");
     pub const ACTION_ICON: Self = Self::new("kxed-action-icon");
     pub const ACTION_BADGE: Self = Self::new("kxed-action-badge");
     pub const ACTION_TOOLTIP: Self = Self::new("kxed-action-tooltip");

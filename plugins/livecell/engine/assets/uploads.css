@@ -12,7 +12,7 @@
 .kxed-upload-progress progress {
   flex: 1;
   min-width: 4rem;
-  height: 0.375rem;
+  height: var(--kxed-space-2);
   accent-color: var(--kxed-primary);
 }
 

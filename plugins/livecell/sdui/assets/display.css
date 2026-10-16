@@ -39,40 +39,26 @@
   background: currentcolor;
 }
 
-/* 骨架取 Mantine Skeleton：gray-3 / dark-4 底与 1.5s 淡入淡出。 */
+/* 骨架取 Mantine Skeleton 的底色，呼吸用全局 kxed-pulse，reduced-motion 下由 loop token 停掉。 */
 .kxed-stat-skeleton {
   display: block;
   width: 6rem;
   max-width: 100%;
-  height: 1.75rem;
+  height: calc(var(--kxed-font-size-xl) * var(--kxed-line-height-xl));
   border-radius: var(--kxed-radius);
-  background: var(--kxed-gray-3);
-  background: light-dark(var(--kxed-gray-3), var(--kxed-dark-4));
-  animation: kxed-display-pulse 1.5s var(--kxed-ease-in-out) infinite;
+  background: var(--kxed-divider);
+  animation: kxed-pulse var(--kxed-loop-pulse) var(--kxed-ease-in-out) infinite;
 }
 
 .kxed-stat-countdown {
   font-variant-numeric: tabular-nums;
 }
 
-@keyframes kxed-display-pulse {
-  50% {
-    opacity: 0.4;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .kxed-stat-skeleton {
-    animation: none;
-  }
-}
-
 /* Kbd 取 Mantine Kbd：gray-0 / dark-6 底，gray-3 / dark-4 描边，底边加厚 3px。 */
 .kxed-kbd {
   display: inline-block;
   min-width: 1.5em;
-  border: 1px solid var(--kxed-gray-3);
-  border: 1px solid light-dark(var(--kxed-gray-3), var(--kxed-dark-4));
+  border: 1px solid var(--kxed-divider);
   border-block-end-width: 3px;
   border-radius: var(--kxed-radius);
   padding: 0 var(--kxed-space-1);
@@ -89,7 +75,7 @@
 .kxed-kbd-combo {
   display: inline-flex;
   align-items: center;
-  gap: 0.125rem;
+  gap: var(--kxed-space-half);
   font-family: inherit;
   font-size: var(--kxed-font-size-xs);
 }
@@ -97,7 +83,7 @@
 /* Highlight 取 Mantine Mark：light 方案 yellow-2 实色，dark 方案 yellow-5 的 40%。 */
 .kxed-highlight {
   border-radius: var(--kxed-radius-xs);
-  padding-inline: 0.125rem;
+  padding-inline: var(--kxed-space-half);
   background: var(--kxed-yellow-2);
   background: light-dark(var(--kxed-yellow-2), color-mix(in srgb, var(--kxed-yellow-5) 40%, transparent));
   color: inherit;
@@ -115,7 +101,7 @@
 }
 
 .kxed-spoiler-clipped {
-  max-height: var(--kxed-spoiler-max, 6rem);
+  max-height: var(--kxed-spoiler-max);
   overflow: hidden;
   mask-image: linear-gradient(to bottom, var(--kxed-black) 60%, transparent);
 }

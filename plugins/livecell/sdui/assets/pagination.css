@@ -1,9 +1,9 @@
 /* 分页：总数文案、页码列表与条数下拉排成一行，窄屏时换行。页码按钮等宽，省略号占一个按钮位，
-   翻页时按钮位置不跳动。外观取 Mantine Pagination：32px 方块、gray-4 边框、当前页实心主色。
-   方向图标是两条边框旋转出的折角，RTL 下镜像。 */
+   翻页时按钮位置不跳动。外观取 Mantine Pagination：control-height 方块、默认描边、当前页实心主色。
+   方向图标是两条边框旋转出的折角，RTL 下镜像。Pagination、表格分页条与列表翻页共用这一份。 */
 
 .kxed-pagination {
-  --kxed-pagination-size: 2rem;
+  --kxed-pagination-size: var(--kxed-control-height-md);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -61,8 +61,10 @@
 }
 
 .kxed-pagination-item:disabled {
+  border-color: var(--kxed-disabled-border);
+  background: var(--kxed-disabled);
+  color: var(--kxed-disabled-color);
   cursor: not-allowed;
-  opacity: 0.4;
 }
 
 .kxed-pagination-item:focus-visible,
@@ -90,8 +92,8 @@
 .kxed-pagination-icon {
   position: relative;
   display: inline-block;
-  width: 0.45rem;
-  height: 0.45rem;
+  width: var(--kxed-chevron-size);
+  height: var(--kxed-chevron-size);
   border-bottom: 1.5px solid currentColor;
   border-left: 1.5px solid currentColor;
   transform: translateX(0.1rem) rotate(45deg);
@@ -104,14 +106,14 @@
 
 .kxed-pagination-icon[data-icon="first"],
 .kxed-pagination-icon[data-icon="last"] {
-  margin-inline: 0.2rem;
+  margin-inline: var(--kxed-space-1);
 }
 
 .kxed-pagination-icon[data-icon="first"]::after,
 .kxed-pagination-icon[data-icon="last"]::after {
   position: absolute;
   top: 0.25rem;
-  left: -0.35rem;
+  left: calc(-1 * (var(--kxed-space-1) + var(--kxed-space-half)));
   width: 100%;
   height: 100%;
   border-bottom: 1.5px solid currentColor;
@@ -128,25 +130,31 @@
   align-items: center;
 }
 
-.kxed-pagination-select {
+/* 条数下拉跟页码同档：外框读 --kxed-pagination-size，不另写一套尺寸。 */
+.kxed-pagination .kxed-pagination-select {
+  box-sizing: border-box;
   width: auto;
   min-width: 6.5rem;
+  height: var(--kxed-pagination-size);
+  min-height: 0;
 }
 
-/* 小号取 Mantine sm 档 26px，用在卡片与浮层里。 */
-.kxed-pagination-sm {
-  --kxed-pagination-size: 1.625rem;
+.kxed-pagination[data-kxed-size="xs"] {
+  --kxed-pagination-size: var(--kxed-control-height-xs);
+}
+
+/* sm 是表格分页条与列表翻页的固定档，同一行的页码、下拉与跳页输入一起变矮。 */
+.kxed-pagination[data-kxed-size="sm"] {
+  --kxed-pagination-size: var(--kxed-control-height-sm);
   gap: var(--kxed-space-1) var(--kxed-space-2);
-  font-size: var(--kxed-font-size-xs);
-  line-height: var(--kxed-line-height-xs);
 }
 
-.kxed-pagination-sm .kxed-pagination-list {
+.kxed-pagination[data-kxed-size="sm"] .kxed-pagination-list {
   gap: var(--kxed-space-1);
 }
 
-.kxed-pagination-sm .kxed-pagination-item {
-  padding: 0 var(--kxed-space-1);
+.kxed-pagination[data-kxed-size="lg"] {
+  --kxed-pagination-size: var(--kxed-control-height-lg);
 }
 
 .kxed-pagination[data-disabled] .kxed-pagination-item[aria-current="page"] {

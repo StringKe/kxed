@@ -4,6 +4,7 @@
 pub mod column;
 mod component;
 pub mod filter;
+mod inline;
 pub mod query;
 pub mod records;
 mod render;
@@ -33,6 +34,7 @@ pub use records::{
     record_loader, tree_records, MemoryRecords, PageCursors, Record, RecordError, RecordGroup,
     RecordLoader, RecordPage, RecordSource, Records,
 };
+pub(crate) use render::table_view_style;
 pub use state::{
     LoadStatus, RowCheckState, TableEvent, TableState, COLUMN_MOVE, DRAFT_PREFIX, FILTERS_SEGMENT,
     FILTER_RESET, FILTER_SUBMIT, KEY_DETAILS, KEY_EXPANDED, KEY_FILTERS_OPEN, KEY_SELECTED,

@@ -10,7 +10,7 @@ use serde_json::json;
 
 const PUBLISH: &str = "$resource.action.publish";
 
-fn runtime_for(drafts: &Drafts) -> LivecellRuntime {
+pub(super) fn runtime_for(drafts: &Drafts) -> LivecellRuntime {
     let routes = Drafts::routes();
     let runtime = LivecellRuntime::default();
     let list = drafts.clone();
@@ -30,7 +30,7 @@ fn runtime_for(drafts: &Drafts) -> LivecellRuntime {
     runtime
 }
 
-fn field_errors(reply: &ServerMessage) -> Vec<String> {
+pub(super) fn field_errors(reply: &ServerMessage) -> Vec<String> {
     reply
         .effects
         .iter()
@@ -44,7 +44,7 @@ fn field_errors(reply: &ServerMessage) -> Vec<String> {
         .collect()
 }
 
-fn morphed(reply: &ServerMessage, text: &str) -> bool {
+pub(super) fn morphed(reply: &ServerMessage, text: &str) -> bool {
     reply
         .effects
         .iter()
@@ -122,7 +122,9 @@ async fn an_invalid_service_error_lands_on_its_field_and_keeps_the_form() {
         .await
         .unwrap();
     assert_eq!(field_errors(&reply), ["title"]);
-    assert!(morphed(&reply, "data-level=\"warning\""));
+    // 字段错误只落在字段下方：不再发通知，提交区上方也没有服务错误提示。
+    assert!(!morphed(&reply, "data-notification-id="));
+    assert!(!morphed(&reply, "class=\"kxed-alert"));
     assert!(!reply
         .effects
         .iter()

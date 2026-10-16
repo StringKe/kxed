@@ -152,7 +152,7 @@ fn disabled_readonly_and_size_reach_the_markup() {
         assert!(!html.contains("data-kxed-transfer-item"), "{html}");
         assert!(!html.contains("data-kxed-transfer-move"), "{html}");
     }
-    let html = render_with(&members().size(Size::Large).error("bad"), json!({}));
+    let html = render_with(&members().size(Size::Lg).error("bad"), json!({}));
     assert!(html.contains("data-kxed-size=\"lg\""), "{html}");
     assert!(html.contains("aria-invalid=\"true\""), "{html}");
 }

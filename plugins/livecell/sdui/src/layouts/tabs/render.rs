@@ -8,7 +8,7 @@ use crate::{Html, HtmlA, HtmlButton, HtmlDiv, HtmlSpan, ToHtml};
 
 impl Tabs {
     /// 方向键、Home/End 与 Delete 由 runtime 的 `data-livecell-tabs` 处理：只移动焦点不切换页签，
-    /// Enter 与 Space 经原生 click 切换，与 WAI-ARIA 的手动激活一致。
+    /// Enter 与 Space 经原生 click 切换，与 WAI-ARIA 的手动激活一致；同一扩展把 ink 移到选中页签下。
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
         let name = token(&self.name.get(ctx), "tabs");
         let active = self.resolve_active(ctx);
@@ -24,6 +24,10 @@ impl Tabs {
             let ids = Ids::new(&name, index);
             list = list.child(self.tab_item(tab, index, active, &ids, ctx));
             panels.push(self.panel(tab, index, active, &ids, ctx));
+        }
+        // 卡片形态靠外框标出选中项，只有下划线形态带滑动的 ink。
+        if self.kind == TabsType::Line {
+            list = list.child(HtmlSpan::new().class("kxed-tab-ink").aria("hidden", "true"));
         }
         let mut wrapper = HtmlDiv::new().class(ElementKind::TABS.default_classes());
         match self.kind {

@@ -314,7 +314,7 @@ code 的规则：与 auth `with_accounts()` 同一种失败用 auth 的 code（`
 
 表格要排序、筛选或展示表单外的列，详情要展示表单外的字段时，分别自己实现 `table`、`record_value` 与 `infolist`。
 
-service 的二次校验失败返回 `ResourceError::invalid(message)`，用 `on_field(name)` 标出字段。`Invalid` 是输入问题，改了输入才会成功，不可重试，通知级别为 warning；新建、编辑页与动作弹窗把带字段的 `Invalid` 文案落在该字段下方并保留输入。唯一约束冲突仍是 `Conflict`。`From<RecordError>` 把 permanent 转成 `Invalid`，`Conflict` 经 `RecordError` 往返后因此读作 `Invalid`。
+service 的二次校验失败返回 `ResourceError::invalid(message)`，用 `on_field(name)` 标出字段。`Invalid` 是输入问题，改了输入才会成功，不可重试；新建、编辑页与动作弹窗把带字段的 `Invalid` 文案只落在该字段下方并保留输入，不再弹通知。不带字段的写入失败（`Conflict`、`Failed`、`Denied` 与不带字段的 `Invalid`）显示在提交区上方带 `role="alert"` 的常驻提示里，下次提交时清除。唯一约束冲突仍是 `Conflict`。`From<RecordError>` 把 permanent 转成 `Invalid`，`Conflict` 经 `RecordError` 往返后因此读作 `Invalid`。
 
 `ListPage`、`CreatePage`、`EditPage`、`ViewPage` 通过 `ResourceRoutes` 交换 URL 和记录 ID。记录 ID 按单个路径段转义；ID 恰为 `create` 时，`view` 把首字母写成 `%63`，详情地址因此只匹配 `{id}` 而不落到新建页，但按解码路径裁决的 `AuthPlugin` 与 `AuthorizationPlugin` 规则看到的仍是 `/base/create`。ID 不能是 `.` 或 `..`：WHATWG URL 解析把这两个段及其 `%2E` 转义形式都当作点段折叠，服务端 `canonical_path` 对点段返回 400，因此这类记录没有可用的详情与编辑地址，业务 ID 需避开这两个值。编辑与详情每次 mount 重新取数；`mount_form` 的一次性副作用只在 `MountReason::Initial` 下执行。重挂会恢复表单输入并重新取得记录。
 
@@ -332,7 +332,7 @@ service 的二次校验失败返回 `ResourceError::invalid(message)`，用 `on_
 | 主键文本解析不成 `ResourceContract::Id` 的行 | 同样只收回该行 |
 | 列表页裁决中任一调用返回 `Failed` | 本次检查失败 |
 | 页面权限被拒绝 | 清空当前记录或表单，重新进入页面才能恢复使用 |
-| 事件中的 `access` 或 `authorize_action` 返回 `Failed` | 页面通知错误并跳过本次事件，记录、表单与表格保留，下一个事件重新授权 |
+| 事件中的 `access` 或 `authorize_action` 返回 `Failed` | 跳过本次事件，记录、表单与表格保留，下一个事件重新授权；新建与编辑页把错误显示在提交区上方的常驻提示里，其余页面发通知 |
 | 挂载时 `Failed`，`MountReason::Initial` | 渲染错误页 |
 | 挂载时 `access`、`find`、`mount_form` 或动作裁决返回 `Failed`，`MountReason::Remount` 或 `Navigate` | mount 返回 `LiveError::unavailable`，host 回带 `Retry-After` 的 503；重挂由浏览器保留未保存表单后重试，站内导航停在当前页，不换成错误页 |
 | 列表取数本身失败（含无效游标这类永久错误） | 只作为表格错误态呈现，永久失败清空当前快照；页面不进入拒权状态，用户改查询或回到首页后照常取数 |
@@ -349,11 +349,11 @@ service 的二次校验失败返回 `ResourceError::invalid(message)`，用 `on_
 
 `ResourceContract::actions()` 返回名称唯一的 `ResourceAction`。`ActionScope::Page` 在四种页面的页头显示，目标没有记录 ID；`Record` 显示为列表行操作及详情、编辑页的页头操作；`Bulk` 显示在列表选中记录后出现的 SDUI `ActionBar` 里，操作条同时给出已选数量、全选当前页与清除选择。名称使用字母、数字、`_` 和 `-`。`configure` 复用 SDUI 的 `Action` 外观与 Modal，Fly 绑定事件名、参数和每条记录独立的 modal key。
 
-列表每行最多平铺 3 个操作控件。已授权的 `Record` 动作排在前面，删除固定在末尾；动作与删除合计超过 3 个时，只平铺放得下的动作，其余经 `ActionGroup::overflow` 收进 `More` 菜单，菜单触发按钮占一个位置。行内与页头的 `More` 触发按钮都是 `Color::Default` 的描边按钮，不带色相。行内平铺的动作保留各自色相、改用描边，实心主按钮只留给页头。删除的触发按钮在行内和页头都是 `Color::Danger` 描边，只有确认框里的提交按钮是实心。行内删除不进菜单。
+列表每行最多平铺 3 个操作控件。已授权的 `Record` 动作排在前面，删除固定在末尾；动作与删除合计超过 3 个时，只平铺放得下的动作，其余收进 `More` 菜单，菜单触发按钮占一个位置；行内与页头的 `More` 是同一个 SDUI `Menu`，触发按钮是不带色相的 `Color::Default`。行内平铺的动作是 `--kxed-control-height-compact`（22px）高的 subtle 按钮，保留各自色相，不撑高表格行；实心主按钮只留给页头。删除的触发按钮在行内是 `Color::Danger` subtle、在页头是 `Color::Danger` 描边，只有确认框里的提交按钮是实心。行内删除不进菜单。
 
 页头操作同样最多平铺 3 个。顺序是主入口（列表的 `New <label>`、详情页的编辑链接，两者都是 `Color::Primary`）、已授权的 `Page` 与 `Record` 动作、删除，风险操作始终在最后；合计超过 3 个时主入口保持平铺，动作按顺序补满剩余名额，其余动作与删除收进页头的 `More` 菜单（key `resource-page-header`），删除以 `MenuItem::popconfirm` 排在菜单末尾并用分隔线隔开，确认面板从菜单项左侧弹出。`ResourcePage::action` 直接加入的产品自定义页头控件不计入上限。
 
-列表行、详情页与编辑页的内置删除都用 SDUI `Popconfirm` 贴着触发按钮确认，确认按钮才带 `$resource.delete` 调用，打开后焦点落在取消上。批量动作和自定义动作沿用各自声明的 Modal。
+列表行、详情页与编辑页的内置删除都用 SDUI `Popconfirm` 贴着触发按钮确认，行内的确认面板向行首展开，页头的向下展开；确认按钮才带 `$resource.delete` 调用，打开后焦点落在取消上。批量动作和自定义动作沿用各自声明的 Modal。
 
 <!-- 不编译：ResourceContract 实现里的一个方法 -->
 ```rust,ignore

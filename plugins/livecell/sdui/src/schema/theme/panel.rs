@@ -59,7 +59,7 @@ impl ElementKind {
     pub const SUB_NAV_ITEM: Self = Self::new("kxed-sub-nav-item");
 }
 
-/// 配色切换器：一组互斥按钮，选中态用 `aria-pressed` 表达。
+/// 配色切换器：SegmentedControl sm 档的一组 radio，选项是包住 radio 的 label。
 impl ElementKind {
     pub const THEME_SWITCH: Self = Self::new("kxed-theme-switch");
     pub const THEME_SWITCH_OPTION: Self = Self::new("kxed-theme-switch-option");

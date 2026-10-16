@@ -7,8 +7,10 @@ pub const ALPINE_VERSION: &str = "3.17.4";
 pub const ASSET_VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "-p1");
 pub const STYLE_CSS: &str = concat!(
     include_str!("../../assets/tokens.css"),
+    include_str!("../../assets/motion.css"),
     include_str!("../../assets/livecell.css"),
     include_str!("../../assets/components.css"),
+    include_str!("../../assets/buttons.css"),
     include_str!("../../assets/collections.css"),
     include_str!("../../assets/tables.css"),
     include_str!("../../assets/infolist.css"),

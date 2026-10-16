@@ -58,8 +58,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 1.75rem;
-  height: 1.75rem;
+  min-width: var(--kxed-icon-button-md);
+  height: var(--kxed-icon-button-md);
   padding: 0 var(--kxed-space-2);
   border: 0;
   border-radius: 0;
@@ -80,7 +80,7 @@
 
 .kxed-rich-text-button:focus-visible {
   outline: var(--kxed-focus-outline);
-  outline-offset: -2px;
+  outline-offset: var(--kxed-focus-offset-inset);
 }
 
 /* Trix 用 .trix-active 标记当前光标处已生效的属性，用 [disabled] 标记当前上下文不可用的动作。 */
@@ -105,7 +105,7 @@
 
 .kxed-rich-text-toolbar .trix-dialog {
   position: absolute;
-  z-index: 5;
+  z-index: var(--kxed-z-dropdown);
   top: var(--kxed-space-2);
   left: 0;
   right: 0;
@@ -126,8 +126,8 @@
   box-sizing: border-box;
   flex: 1 1 auto;
   min-width: 0;
-  min-height: 1.875rem;
-  padding: 0 var(--kxed-space-3);
+  min-height: var(--kxed-control-height-sm);
+  padding: 0 var(--kxed-input-px-sm);
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
   background: var(--kxed-surface);
@@ -143,8 +143,8 @@
 
 .kxed-rich-text-toolbar .trix-button--dialog {
   min-width: auto;
-  height: 1.875rem;
-  padding: 0 var(--kxed-space-3);
+  height: var(--kxed-control-height-sm);
+  padding: 0 var(--kxed-button-px-sm);
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
   background: var(--kxed-surface);
@@ -161,8 +161,8 @@
 
 trix-editor.kxed-rich-text {
   display: block;
-  min-height: 9rem;
-  max-height: 30rem;
+  min-height: var(--kxed-editor-min-height);
+  max-height: var(--kxed-editor-max-height);
   overflow-y: auto;
   padding: var(--kxed-space-2) var(--kxed-space-3);
   border: 0;
@@ -211,8 +211,8 @@ trix-editor.kxed-rich-text[placeholder]:empty:not(:focus)::before {
 
 .kxed-rich-text ul,
 .kxed-rich-text ol {
-  margin: 0 0 0.6rem;
-  padding-left: 1.4rem;
+  margin: 0 0 var(--kxed-space-2);
+  padding-inline-start: var(--kxed-space-5);
 }
 
 .kxed-rich-text ul {
@@ -224,7 +224,7 @@ trix-editor.kxed-rich-text[placeholder]:empty:not(:focus)::before {
 }
 
 .kxed-rich-text li {
-  margin: 0.15rem 0;
+  margin: var(--kxed-space-half) 0;
 }
 
 .kxed-rich-text li ul,
@@ -233,16 +233,16 @@ trix-editor.kxed-rich-text[placeholder]:empty:not(:focus)::before {
 }
 
 .kxed-rich-text blockquote {
-  margin: 0.6rem 0;
-  padding: 0.15rem 0 0.15rem 0.85rem;
+  margin: var(--kxed-space-2) 0;
+  padding: var(--kxed-space-half) 0 var(--kxed-space-half) var(--kxed-space-3);
   border-left: 3px solid var(--kxed-border);
   color: var(--kxed-muted);
 }
 
 .kxed-rich-text pre {
-  margin: 0.6rem 0;
+  margin: var(--kxed-space-2) 0;
   overflow-x: auto;
-  padding: 0.6rem 0.75rem;
+  padding: var(--kxed-space-2) var(--kxed-space-3);
   border-radius: var(--kxed-radius);
   background: var(--kxed-subtle);
   font-family: var(--kxed-font-mono);
@@ -253,7 +253,7 @@ trix-editor.kxed-rich-text[placeholder]:empty:not(:focus)::before {
 }
 
 .kxed-rich-text figure {
-  margin: 0.6rem 0;
+  margin: var(--kxed-space-2) 0;
 }
 
 .kxed-rich-text img {
@@ -271,6 +271,6 @@ trix-editor.kxed-rich-text[placeholder]:empty:not(:focus)::before {
 .kxed-rich-text .attachment__progress {
   display: block;
   width: 100%;
-  height: 0.25rem;
+  height: var(--kxed-space-1);
   accent-color: var(--kxed-primary);
 }

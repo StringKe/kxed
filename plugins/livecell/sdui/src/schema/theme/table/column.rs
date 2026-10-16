@@ -6,7 +6,6 @@ use crate::ElementKind;
 
 impl ElementKind {
     pub const TABLE_CELL_ICON: Self = Self::new("kxed-table-cell-icon");
-    pub const TABLE_BADGE: Self = Self::new("kxed-table-badge");
     pub const TABLE_PROGRESS: Self = Self::new("kxed-table-progress");
     pub const TABLE_PROGRESS_BAR: Self = Self::new("kxed-table-progress-bar");
     pub const TABLE_PROGRESS_VALUE: Self = Self::new("kxed-table-progress-value");

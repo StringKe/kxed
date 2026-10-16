@@ -17,7 +17,8 @@
   font-variant-numeric: tabular-nums;
 }
 
-.kxed-fly :is(button, a, input, select, textarea, summary, [tabindex]):focus-visible {
+/* 外圈只给非文本控件；文本输入、select 与 textarea 的焦点由外框换主色表达，不再叠加 outline。 */
+.kxed-fly :is(button, a, summary, input:is([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"]), [tabindex]:not(input, select, textarea)):focus-visible {
   outline: var(--kxed-focus-outline);
   outline-offset: var(--kxed-focus-offset);
 }
@@ -59,8 +60,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-block-size: 2.25rem;
-  padding-inline: var(--kxed-space-4);
+  min-block-size: var(--kxed-control-height-md);
+  padding-inline: var(--kxed-button-px-md);
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
   background: var(--kxed-surface);
@@ -148,15 +149,5 @@
 
   .kxed-fly .kxed-resource-page-body > .kxed-infolist {
     padding: var(--kxed-space-4);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .kxed-fly *,
-  .kxed-fly *::before,
-  .kxed-fly *::after {
-    animation: none !important;
-    transition: none !important;
-    scroll-behavior: auto !important;
   }
 }

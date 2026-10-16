@@ -2,8 +2,9 @@
 //! 拖拽重排只作用于根行，子行的把手列留空。
 
 use super::Frame;
-use crate::schema::{ClosureCtx, Color, ElementKind, Size, Variant};
+use crate::schema::{ClosureCtx, ElementKind};
 use crate::table::column::{css_length, PreparedColumn, RecordLink, TableColumn};
+use crate::table::inline::inline_button;
 use crate::table::records::Record;
 use crate::table::state::{RowCheckState, SET_TOGGLE};
 use crate::{Html, HtmlButton, HtmlDiv, HtmlInput, HtmlSpan, HtmlTd, HtmlTr, ToHtml};
@@ -26,6 +27,9 @@ pub(super) fn render(
     }
     if check == RowCheckState::Checked {
         row = row.aria("selected", "true");
+    }
+    if frame.added.iter().any(|key| key == record.key()) {
+        row = row.data("livecell-added", "");
     }
     let mut lead = 0;
     if frame.table.rows.reorderable {
@@ -211,13 +215,7 @@ fn reorder_cell(frame: &Frame<'_>, lead: u32, index: usize, key: &str) -> Html {
 }
 
 fn step(frame: &Frame<'_>, label: &str, params: Value, enabled: bool) -> Html {
-    let mut button = HtmlButton::new()
-        .class(ElementKind::BUTTON.default_classes())
-        .class(Color::Default.class())
-        .class(Size::Small.class())
-        .class(Variant::Ghost.class().unwrap_or_default())
-        .r#type("button")
-        .child(Html::text(label));
+    let mut button = inline_button().child(Html::text(label));
     if enabled {
         button = button
             .data("livecell-click", frame.state.reorder_action())

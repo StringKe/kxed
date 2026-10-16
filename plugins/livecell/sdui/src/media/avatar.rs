@@ -33,7 +33,7 @@ impl Avatar {
             name: name.into_closure(),
             alt: None,
             color: None,
-            size: Size::Medium,
+            size: Size::Md,
             circle: true,
         }
     }

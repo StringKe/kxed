@@ -11,13 +11,72 @@ mod tests;
 mod tooltip;
 
 pub use affix::{Affix, AffixPosition};
-pub use drawer::{
-    drawer_field, Drawer, DrawerPlacement, DrawerSize, DrawerToggle, DRAWER_FIELD_ROOT,
-};
+pub use drawer::{drawer_field, Drawer, DrawerPlacement, DrawerToggle, DRAWER_FIELD_ROOT};
 pub use hover_card::HoverCard;
 pub use popconfirm::Popconfirm;
 pub use popover::Popover;
 pub use tooltip::Tooltip;
+
+/// Modal 与 Drawer 共用的宽度阶梯：380、440、620、780 与占满。取值写进 `data-kxed-size`，
+/// 默认 `Md` 不写属性，长度只在 engine 的 actions.css 定义一处。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum OverlaySize {
+    Sm,
+    #[default]
+    Md,
+    Lg,
+    Xl,
+    Full,
+}
+
+impl OverlaySize {
+    pub const fn attribute(self) -> Option<&'static str> {
+        match self {
+            Self::Sm => Some("sm"),
+            Self::Md => None,
+            Self::Lg => Some("lg"),
+            Self::Xl => Some("xl"),
+            Self::Full => Some("full"),
+        }
+    }
+}
+
+/// Tooltip 与 HoverCard 默认的开、关延时（毫秒），取 Ant 的 0.1s：指针划过不闪现，停留又不显得迟钝。
+pub(crate) const HOVER_DELAY: u16 = 100;
+
+/// 开合过渡写成 Alpine `x-transition` 的 class 写法，CSP 构建可用。进入与离开成对，
+/// 阶段 class 由 motion.css 的 `kxed-motion-<keyframe>-*` 或组件样式定义。
+pub(crate) type Transition = [(&'static str, &'static str); 6];
+
+/// 下拉类面板：Menu、ActionGroup 菜单与字段下拉共用的 slide 一对。
+pub(crate) const DROPDOWN_TRANSITION: Transition = [
+    ("x-transition:enter", "kxed-motion-slide-enter"),
+    ("x-transition:enter-start", "kxed-motion-slide-enter-start"),
+    ("x-transition:enter-end", "kxed-motion-slide-enter-end"),
+    ("x-transition:leave", "kxed-motion-slide-leave"),
+    ("x-transition:leave-start", "kxed-motion-slide-leave-start"),
+    ("x-transition:leave-end", "kxed-motion-slide-leave-end"),
+];
+
+/// 锚点浮层：Popover、Popconfirm 与 HoverCard 的 zoom 一对。
+pub(crate) const ANCHORED_TRANSITION: Transition = [
+    ("x-transition:enter", "kxed-motion-zoom-enter"),
+    ("x-transition:enter-start", "kxed-motion-zoom-enter-start"),
+    ("x-transition:enter-end", "kxed-motion-zoom-enter-end"),
+    ("x-transition:leave", "kxed-motion-zoom-leave"),
+    ("x-transition:leave-start", "kxed-motion-zoom-leave-start"),
+    ("x-transition:leave-end", "kxed-motion-zoom-leave-end"),
+];
+
+/// Tooltip 进入时缩放，离开只淡出。
+pub(crate) const TOOLTIP_TRANSITION: Transition = [
+    ("x-transition:enter", "kxed-motion-zoom-enter"),
+    ("x-transition:enter-start", "kxed-motion-zoom-enter-start"),
+    ("x-transition:enter-end", "kxed-motion-zoom-enter-end"),
+    ("x-transition:leave", "kxed-motion-fade-leave"),
+    ("x-transition:leave-start", "kxed-motion-fade-leave-start"),
+    ("x-transition:leave-end", "kxed-motion-fade-leave-end"),
+];
 
 /// 浮层面板相对锚点的方向。取值写进 `data-placement`，定位全部由 overlay.css 完成。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -43,6 +102,10 @@ impl OverlayPlacement {
 /// 浮层样式表。`Assets` 按内容哈希去重，同页多个浮层只发一份。
 pub(crate) fn overlay_style() -> crate::Style {
     crate::style!(file: "assets/overlay.css")
+}
+
+pub(crate) fn drawer_style() -> crate::Style {
+    crate::style!(file: "assets/drawer.css")
 }
 
 /// 把 key 规整成 field path 段、DOM id 与 Alpine 字符串字面量三处都安全的标识符。

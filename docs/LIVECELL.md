@@ -140,7 +140,10 @@ Alpine CSP 构建不求值字符串，只解析一个表达式子集。服务端
 | `data-livecell-indeterminate` | checkbox 首屏与每次 morph 后同步 `indeterminate`，属性不存在时清除 |
 | `data-livecell-shortcut='["mod+s"]'` | 写在触发按钮上，window keydown 命中任一绑定时 `preventDefault` 并点击它；`mod` 表示 Meta 或 Ctrl |
 | `data-livecell-tabs` | 写在 tablist 上，方向键（尊重 `aria-orientation`）与 Home/End 移动焦点，带 `aria-keyshortcuts="Delete"` 的页签按 Delete 点击紧邻的关闭按钮 |
-| `data-livecell-reorder="<动作>"` | 写在表格容器上，行带 `draggable="true"`、`data-livecell-reorder-index`、`data-livecell-reorder-key`，drop 时调用 `request.call(动作, [起点, 落点, key])` |
+| `data-livecell-reorder="<动作>"` | 写在表格容器上，行带 `draggable="true"`、`data-livecell-reorder-index`、`data-livecell-reorder-key`，drop 时调用 `request.call(动作, [起点, 落点, key])`；拖动中被拖行带 `data-kxed-dragging="true"`，落点行带 `data-kxed-drop-position`，dragleave 与 dragend 时移除 |
+| `data-livecell-guard-leave` | 写在新建与编辑页的表单上，表单有未确认改动时注册 `beforeunload`，站内导航前确认一次；只读页面不写 |
+
+命令在途时 runtime 立即给 loading 元素（触发按钮、表单或页面根）写 `aria-busy="true"` 与 `data-kxed-busy="true"`，按钮另写 `aria-disabled="true"` 并在结束后恢复原值，不设原生 `disabled`，焦点因此留在按钮上。委托层在 busy 期间吞掉该元素的 click、submit 与 update，页面根 busy 时不发起新的站内导航。外观只在往返超过 `--kxed-delay-busy` 后变化：按钮保持底色与文字，左侧出现 16px 旋转指示；页面根不变暗，视口顶端出现 2px 主色进度条。
 
 ### 主题 token
 
@@ -149,13 +152,31 @@ Alpine CSP 构建不求值字符串，只解析一个表达式子集。服务端
 | 组 | 变量 | 取值 |
 | --- | --- | --- |
 | 色阶 | `--kxed-<color>-0` .. `-9`，color 为 `dark gray red pink grape violet indigo blue cyan teal green lime yellow orange`；`--kxed-white`、`--kxed-black` | Mantine 默认色阶，不随配色方案变化 |
-| 语义色 | `--kxed-<role>`、`-fg`、`-hover`、`-light`、`-light-hover`、`-light-color`、`-text`、`-outline-hover`，role 为 `primary`（blue）、`danger`（red）、`success`（green）、`warning`（orange）、`info`（cyan） | Mantine variant 算法：filled 取 6 档（dark 8 档），hover 再深一档，前景白；light 底是 6 档 10%（dark 15%），hover 12%（dark 20%），文字 6 档（dark 3 档）；text 与 outline 取 6 档（dark 4 档） |
-| 中性色 | `--kxed-body`、`--kxed-surface`、`--kxed-subtle`、`--kxed-text`、`--kxed-bright`、`--kxed-muted`、`--kxed-placeholder`、`--kxed-border`、`--kxed-default-hover`、`--kxed-disabled`、`--kxed-disabled-color`、`--kxed-disabled-border`、`--kxed-overlay` | 对应 Mantine `color-body`、`color-default`、`color-text`、`color-dimmed`、`color-default-border`、`color-default-hover` 等；`subtle` 取 gray-1 / dark-5 |
-| 焦点 | `--kxed-ring`、`--kxed-focus-outline`、`--kxed-focus-offset` | 主色 2px 实线 outline，偏移 2px；输入框聚焦只换边框色 |
-| 阴影与圆角 | `--kxed-shadow-xs` .. `-xl`（`--kxed-shadow` 即 xs），`--kxed-radius-xs` .. `-xl`（`--kxed-radius` 即 sm，4px） | Mantine 默认值 |
+| 语义色 | `--kxed-<role>`、`-fg`、`-hover`、`-light`、`-light-hover`、`-light-color`、`-text`、`-outline-hover`，role 为 `primary`（blue）、`danger`（red）、`success`（green）、`warning`（orange）、`info`（cyan） | 实心与文字取满足 WCAG AA 的最浅一档（primary blue-8、danger red-8、info cyan-9；success 与 warning 保留 6 档并以 gray-9 作 `-fg`），hover 再深一档；light 底是 6 档 10%（dark 15%），hover 12%（dark 20%）；取档依据见 [SDUI 配色与对比度](SDUI.md#配色与对比度) |
+| 中性色 | `--kxed-body`、`--kxed-surface`、`--kxed-subtle`、`--kxed-text`、`--kxed-bright`、`--kxed-muted`、`--kxed-placeholder`、`--kxed-border`、`--kxed-divider`、`--kxed-default-hover`、`--kxed-disabled`、`--kxed-disabled-color`、`--kxed-disabled-border`、`--kxed-overlay` | 对应 Mantine `color-body`、`color-default`、`color-text`、`color-dimmed`、`color-default-border`、`color-default-hover` 等；`subtle` 与 `default-hover` 取 gray-1 / dark-5，`divider` 取 gray-3 / dark-4 |
+| 焦点 | `--kxed-ring`、`--kxed-focus-width`、`--kxed-focus-outline`、`--kxed-focus-offset`、`--kxed-focus-offset-inset` | 主色 2px 实线 outline，偏移 2px，会裁切的容器里偏移 -2px；输入框聚焦只换边框色 |
+| 阴影与圆角 | `--kxed-shadow-xs` .. `-xl`（`--kxed-shadow` 即 xs），`--kxed-radius-xs` .. `-xl`（`--kxed-radius` 即 sm，4px），`--kxed-radius-pill`（999px） | Mantine 默认值；药丸形状只用 `radius-pill` |
 | 字体 | `--kxed-font`、`--kxed-font-mono`，`--kxed-font-size-xs/sm/md/lg/xl/h2/h1` 为 12/14/16/20/24/30/38px，`--kxed-line-height-*` 为字号加 8px，`--kxed-font-weight-regular/medium/semibold` | 字体栈取 Mantine；字阶是 Ant 的 14 × e^(i/5) 取偶数，正文 14/22 写在 `body` 上，rem 基准保持浏览器默认 |
-| 间距 | `--kxed-space-1` .. `-8` 为 4/8/12/16/24/32/48/64px | Ant 8px 网格 |
-| 动效 | `--kxed-duration-fast/mid/slow` 为 0.1/0.2/0.3s，`--kxed-ease-out`、`--kxed-ease-in`、`--kxed-ease-in-out`、`--kxed-ease-out-circ`、`--kxed-ease-out-back` | Ant motion token；`prefers-reduced-motion: reduce` 下三档时长为 0 |
+| 间距 | `--kxed-space-half`、`--kxed-space-1` .. `-8` 为 2/4/8/12/16/24/32/48/64px | Ant 8px 网格；`space-half` 只用于徽标纵向与细缝 |
+| 控件尺寸 | `--kxed-control-height-compact/xs/sm/md/lg` 为 22/24/30/36/42px，`--kxed-button-px-*`、`--kxed-input-px-*`、`--kxed-icon-button-*`、`--kxed-pill-height-*`、`--kxed-check-size-*`、`--kxed-icon-size-*`、`--kxed-row-height-dense/default/comfortable`（32/40/48px） | 组件按 `data-kxed-size` 取档，对照表见 [SDUI 尺寸体系](SDUI.md#尺寸体系) |
+| 图形与媒体尺寸 | `--kxed-chevron-size` 7px，`--kxed-dot-size-sm/md/lg` 为 6/10/12px，`--kxed-checkmark-height` 10px，`--kxed-avatar-size-sm/md/lg` 为 26/38/56px，`--kxed-thumb-size-sm/md/lg` 为 44/72/96px，`--kxed-qr-size` 176px | CSS 画的折角、圆点与勾同一种图形全仓一个边长；头像按 `data-kxed-size` 取档，缩略图、结果图标与骨架图块取 thumb 三档 |
+| 滚动区域上限 | `--kxed-dropdown-max-height` 16rem，`--kxed-panel-max-height` 24rem，`--kxed-editor-min-height/max-height` 为 10rem/32rem | 下拉列表、Transfer 与 TreeSelect 面板取 dropdown；全局搜索、用户菜单与租户切换面板取 panel；代码、Markdown 与富文本编辑器共用 editor 两项 |
+| 层级 | `--kxed-z-sticky/sidebar/overlay/dropdown/notification/tooltip/expired` 为 10/100/1000/1100/1200/1300/2147483000 | 锚点浮层高于 Modal，Modal 里的下拉可见 |
+| 动效 | `--kxed-duration-fast/mid/slow` 为 0.1/0.2/0.3s，`--kxed-delay-busy` 0.3s，`--kxed-delay-hover-open/close` 0.1s；`--kxed-ease-out`、`-in`、`-in-out`、`-out-circ`、`-in-back`、`-out-quint`、`-in-quint`、`-out-back`；`--kxed-motion-scale-from` 0.96、`-scale-y-from` 0.8、`-shift` 0.5rem；`--kxed-loop-spin/pulse/stripes` 为 0.8/1.5/1s | Ant motion token；`prefers-reduced-motion: reduce` 下时长、缩放与位移归零，`loop-pulse` 与 `loop-stripes` 为 0，`loop-spin` 放慢到 1.6s，`delay-busy` 不变 |
+
+`motion.css` 紧跟 `tokens.css` 加载，持有全仓仅有的六个 `@keyframes`：`kxed-fade`、`kxed-zoom`、`kxed-slide`、`kxed-pulse`（0% 与 100% 不透明，50% 为 0.4）、`kxed-spin` 与 `kxed-stripes`（进度条斜纹平移，时长读 `--kxed-loop-stripes`）。循环指示直接写 `animation: kxed-spin var(--kxed-loop-spin) linear infinite`。有开合的元素用 `x-show` 加 Alpine 的 class 写法 `x-transition:enter="kxed-motion-zoom-enter"` 与 `x-transition:leave="kxed-motion-zoom-leave"`，CSP 构建支持这种写法。class 对如下：
+
+| class 对 | 关键帧 | 进入 | 离开 | 用于 |
+|---|---|---|---|---|
+| `kxed-motion-fade-enter` / `-leave` | `kxed-fade` | slow，ease-out | mid，ease-in | Modal 与 Drawer 遮罩 |
+| `kxed-motion-modal-enter` / `-leave` | `kxed-zoom` | slow，ease-out-circ | mid，ease-in-back | Modal 面板、会话过期弹窗 |
+| `kxed-motion-zoom-enter` / `-leave` | `kxed-zoom` | mid，ease-out-circ | fast，ease-in-back | Popover、Popconfirm、HoverCard |
+| `kxed-motion-tooltip-enter` / `-leave` | `kxed-zoom` 进、`kxed-fade` 出 | fast | fast | Tooltip |
+| `kxed-motion-slide-enter` / `-leave` | `kxed-slide`，scaleY 从 0.8 起，原点贴上边 | mid，ease-out-quint | fast，ease-in-quint | Dropdown、Menu、Select、Picker、Cascader、TreeSelect、Autocomplete、日期面板、ActionGroup 溢出 |
+| `kxed-motion-drawer-enter` / `-leave` | `kxed-slide`，从行尾整幅位移 | slow，ease-out | slow，ease-in | Drawer；其他三边由面板改写 `--kxed-motion-from-x` 或 `--kxed-motion-from-y` |
+| `kxed-motion-notification-enter` | `kxed-slide`，从右侧 `--kxed-motion-shift` 位移 | mid，ease-out | - | 通知；离开由 leaving 状态处理 |
+
+离开 class 反向播放同一关键帧，曲线随之倒转，所以 CSS 里写的是进入方向的 out 曲线，屏幕上看到的是表中的 in 曲线。`--kxed-motion-origin` 改缩放原点，锚点浮层把它指向触发器。class 里写 `transition: none`：Alpine 先读 `transition-duration`，为 0 才按 `animation-duration` 收尾。减少动态效果时时长为 0，开合立即完成。
 
 随配色方案变化的 token 先写纯 light 值，再写 `light-dark(light, dark)`。`:root` 声明 `color-scheme: light dark`，`color.css` 的 `:root[data-kxed-theme]` 把它改成单一方案，整页随之换档，组件不写第二套 class。
 

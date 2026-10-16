@@ -6,6 +6,8 @@ use super::{
 use crate::{LiveBinding, Rule, Schema, TextInput};
 
 mod live;
+mod motion;
+mod size;
 mod stored;
 
 #[test]

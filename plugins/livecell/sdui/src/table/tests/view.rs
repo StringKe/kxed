@@ -123,9 +123,16 @@ async fn per_page_options_render_a_bound_select_with_the_current_value() {
     })
     .await;
     assert!(html.contains("data-livecell-model=\"field:$table.users.per_page\""));
-    assert!(html.contains("selected value=\"2\">2</option>"));
-    assert!(html.contains("value=\"5\">5</option>"));
-    assert!(!html.contains(">500</option>"), "超出上限的选项被丢弃");
+    assert!(html.contains("selected value=\"2\">2 / page</option>"));
+    assert!(html.contains("value=\"5\">5 / page</option>"));
+    assert!(
+        !html.contains(">500 / page</option>"),
+        "超出上限的选项被丢弃"
+    );
+    assert!(
+        html.contains("<label class=\"kxed-pagination-size\"><select class=\"kxed-input kxed-select kxed-pagination-select\" aria-label=\"Per page\" data-kxed-size=\"sm\""),
+        "条数下拉与独立 Pagination 同一 DOM，并与页码同取 sm 档：{html}"
+    );
     let pagination = html
         .split("kxed-table-pagination")
         .nth(1)

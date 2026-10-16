@@ -39,10 +39,10 @@ Fly 采用 Ant Design 的四条设计价值观，用它们判断页面取舍。
 | 主色 | Mantine blue；实心 blue-8、hover blue-9、前景白色，light 背景取 blue-6 的 10%（dark 15%），文字 light blue-9、dark blue-3 | `--kxed-primary` 及 `-hover`、`-fg`、`-light`、`-light-hover`、`-text`、`-outline-hover` |
 | 语义色 | 错误 red-8、信息 cyan-9，前景白色；成功 green-6、警告 orange-6，前景 gray-9；light 背景与 hover 透明度规则同主色 | `--kxed-{success,warning,danger,info}*` |
 | 中性色 | 白底黑字；边框 gray-4；次要文字 gray-6；dark 方案用 dark 色阶 | `--kxed-body`、`--kxed-surface`、`--kxed-text`、`--kxed-muted`、`--kxed-border` |
-| 按钮外观 | filled、light、outline、subtle 与 default 五种 variant；中性次要按钮、取消、表头与工具栏操作用 `Color::Default` | `.kxed-color-*` 的 `--kxed-role-*` |
+| 按钮外观 | filled、light、outline、subtle 与 default 五种 variant；SDUI 缺省是中性的 `Color::Default`，Fly 只给页头主入口与表单提交显式取主色，取消、表头与工具栏操作保持中性 | `.kxed-color-*` 的 `--kxed-role-*` |
 | 圆角 | 默认 sm 4px；更大的圆角只用于确实需要的组件 | `--kxed-radius`、`--kxed-radius-xs..xl` |
 | 阴影 | 普通表面不加阴影；浮层与弹出面板按层级取 xs 到 md，模态框取更高一档 | `--kxed-shadow-xs..xl` |
-| 焦点 | 主色 2px 实线 outline，偏移 2px，明暗两档都可见 | `--kxed-focus-outline`、`--kxed-focus-offset` |
+| 焦点 | 非文本控件是主色 2px 实线 outline、偏移 2px，菜单项、页签、树行与导航项这类会裁切的容器里向内偏移；文本输入只把外框换成主色，不叠 outline；明暗两档都可见 | `--kxed-focus-outline`、`--kxed-focus-offset`、`--kxed-focus-offset-inset` |
 | 深浅色 | 同一套语义 token 经 `light-dark()` 切换，`data-kxed-theme` 可强制指定 | `color-scheme` |
 
 排版与空间取 Ant Design 方法论。
@@ -87,6 +87,8 @@ Fly 的 `ADMIN_STYLE` 在 `.kxed-fly` 内只规定后台结构：工作区底色
 
 批量操作只在存在选择时出现，明确当前选择数量和范围，执行前对每条记录重新授权。删除需要就地二次确认；只有实现了真实撤销时才能直接删除并提供撤销。
 
+行内操作不撑高表格行：用 22px 的 subtle 按钮或文字链，每行最多平铺 3 个，删除排在最后，用贴着触发位置的气泡确认，打开后焦点落在取消；放不下的收进「更多」，它与页头的「更多」是同一个 Menu 组件。批量删除用 Modal 确认。toast 只报告行操作、批量操作与后台任务的结果，3 秒后自动消失；需要用户决定下一步的后台结果用常驻通知。
+
 标准分页显示页码与可信总数，结果不超过一页时省略无效翻页按钮。游标分页只显示可用的前后方向和每页数量，不伪造总数、页码或末页。更改查询条件时重置分页边界。加载、首次使用为空、筛选后为空和读取失败必须区分。
 
 ### 新建与编辑页
@@ -99,7 +101,7 @@ Fly 的 `ADMIN_STYLE` 在 `.kxed-fly` 内只规定后台结构：工作区底色
 
 输入控件按数据与选择规模确定。少量互斥选项用 radio，更多选项用 select 或搜索选择。立即生效的 switch 和等待提交的 checkbox 必须让用户能区分。设置类页面每页只选一种生效方式：即时生效或提交生效。密码与验证码使用正确的 autocomplete，密码不回显、不进入可恢复页面快照。
 
-校验错误就近显示在字段旁，同时保留允许恢复的输入。服务错误显示在当前操作区域，说明如何重试或修正，不只弹出短暂 toast。提交期间显示忙碌状态并防止重复提交，成功后给出结果或导航。取消与返回不会静默提交。离开未保存表单时按真实的丢失风险提示，不为只读页面添加确认。
+校验错误只显示在字段下方，同时保留允许恢复的输入，不再另弹 toast。不属于某个字段的服务错误显示在提交区上方的常驻 Alert 里，说明如何重试或修正，下次提交时清除。提交期间按钮保持原样并拦下重复提交，往返较慢时才出现忙碌指示，成功后给出结果或导航。取消与返回不会静默提交。离开有未保存改动的新建或编辑页时提示一次，只读页面不加确认。
 
 ### 详情页
 

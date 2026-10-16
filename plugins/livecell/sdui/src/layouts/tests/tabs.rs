@@ -101,6 +101,43 @@ fn tab_lists_navigate_by_arrow_keys_along_their_orientation() {
 }
 
 #[test]
+fn line_tabs_end_the_tablist_with_a_hidden_ink_and_card_tabs_do_not() {
+    let html = account_tabs().render().into_string();
+    assert_eq!(html.matches("class=\"kxed-tab-ink\"").count(), 1, "{html}");
+    let list_end = html
+        .find("<div id=\"account_tabs-panel-0\"")
+        .expect("first panel");
+    let ink = html.find("<span class=\"kxed-tab-ink\" aria-hidden=\"true\"></span></div>");
+    assert!(ink.is_some_and(|at| at < list_end), "{html}");
+    let persisted = account_tabs()
+        .persist_tab()
+        .placement(TabPlacement::Start)
+        .render()
+        .into_string();
+    assert_eq!(persisted.matches("kxed-tab-ink").count(), 1);
+    assert!(!account_tabs()
+        .card()
+        .render()
+        .into_string()
+        .contains("kxed-tab-ink"));
+}
+
+#[test]
+fn persisted_panels_rely_on_the_hidden_attribute_and_local_panels_on_x_show() {
+    let persisted = account_tabs()
+        .persist_tab()
+        .location("/settings", None)
+        .render()
+        .into_string();
+    assert_eq!(
+        persisted.matches("class=\"kxed-tab-panel\" hidden").count(),
+        1
+    );
+    let local = account_tabs().render().into_string();
+    assert_eq!(local.matches("x-show=\"active === ").count(), 2);
+}
+
+#[test]
 fn card_tabs_and_the_extra_area_sit_outside_the_tablist() {
     let html = account_tabs()
         .card()

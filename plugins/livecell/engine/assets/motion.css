@@ -1,0 +1,150 @@
+/* 全仓唯一的 @keyframes 与 x-transition class 对，组件只引用这里的名字与 tokens.css 的时长、曲线，不另建关键帧。
+   class 对用于 Alpine CSP 的 class 写法 x-transition:enter="kxed-motion-zoom-enter"；Alpine 先读 transition-duration，
+   所以 class 里写 transition: none，让它按动画时长收尾。 */
+
+@keyframes kxed-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes kxed-zoom {
+  from {
+    opacity: 0;
+    transform: scale(var(--kxed-motion-scale-from));
+  }
+}
+
+/* 起点由使用方的 --kxed-motion-from-* 给出：下拉是 scaleY，Drawer 是整幅位移，通知是 shift 位移。 */
+@keyframes kxed-slide {
+  from {
+    opacity: var(--kxed-motion-from-opacity, 0);
+    transform: translate(var(--kxed-motion-from-x, 0), var(--kxed-motion-from-y, 0)) scaleY(var(--kxed-motion-from-scale-y, 1));
+  }
+}
+
+@keyframes kxed-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.4;
+  }
+}
+
+@keyframes kxed-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+/* 斜纹平移一个周期：使用方的 background-size 取 1.25rem 时，2.5rem 正好是两个斜纹宽度，首尾衔接无跳变。 */
+@keyframes kxed-stripes {
+  to {
+    background-position: 2.5rem 0;
+  }
+}
+
+.kxed-motion-fade-enter,
+.kxed-motion-fade-leave,
+.kxed-motion-modal-enter,
+.kxed-motion-modal-leave,
+.kxed-motion-zoom-enter,
+.kxed-motion-zoom-leave,
+.kxed-motion-tooltip-enter,
+.kxed-motion-tooltip-leave,
+.kxed-motion-slide-enter,
+.kxed-motion-slide-leave,
+.kxed-motion-drawer-enter,
+.kxed-motion-drawer-leave,
+.kxed-motion-notification-enter {
+  transition: none;
+  transform-origin: var(--kxed-motion-origin, center);
+}
+
+/* 离开反向播放同一关键帧，曲线随之倒转：写进入方向的 out 曲线，看到的就是 in 曲线，ease-out-back 倒放恰为 ease-in-back。 */
+.kxed-motion-fade-enter {
+  animation: kxed-fade var(--kxed-duration-slow) var(--kxed-ease-out) both;
+}
+
+.kxed-motion-fade-leave {
+  animation: kxed-fade var(--kxed-duration-mid) var(--kxed-ease-out) reverse both;
+}
+
+.kxed-motion-modal-enter {
+  animation: kxed-zoom var(--kxed-duration-slow) var(--kxed-ease-out-circ) both;
+}
+
+.kxed-motion-modal-leave {
+  animation: kxed-zoom var(--kxed-duration-mid) var(--kxed-ease-out-back) reverse both;
+}
+
+.kxed-motion-zoom-enter {
+  animation: kxed-zoom var(--kxed-duration-mid) var(--kxed-ease-out-circ) both;
+}
+
+.kxed-motion-zoom-leave {
+  animation: kxed-zoom var(--kxed-duration-fast) var(--kxed-ease-out-back) reverse both;
+}
+
+.kxed-motion-tooltip-enter {
+  animation: kxed-zoom var(--kxed-duration-fast) var(--kxed-ease-out-circ) both;
+}
+
+.kxed-motion-tooltip-leave {
+  animation: kxed-fade var(--kxed-duration-fast) var(--kxed-ease-out) reverse both;
+}
+
+.kxed-motion-slide-enter,
+.kxed-motion-slide-leave {
+  --kxed-motion-from-scale-y: var(--kxed-motion-scale-y-from);
+  --kxed-motion-origin: top;
+}
+
+.kxed-motion-slide-enter {
+  animation: kxed-slide var(--kxed-duration-mid) var(--kxed-ease-out-quint) both;
+}
+
+.kxed-motion-slide-leave {
+  animation: kxed-slide var(--kxed-duration-fast) var(--kxed-ease-out-quint) reverse both;
+}
+
+/* Drawer 默认从行尾滑入；其他三边由面板自己改写 --kxed-motion-from-x 或 -y。 */
+.kxed-motion-drawer-enter,
+.kxed-motion-drawer-leave {
+  --kxed-motion-from-opacity: 1;
+  --kxed-motion-from-x: 100%;
+}
+
+.kxed-motion-drawer-enter {
+  animation: kxed-slide var(--kxed-duration-slow) var(--kxed-ease-out) both;
+}
+
+.kxed-motion-drawer-leave {
+  animation: kxed-slide var(--kxed-duration-slow) var(--kxed-ease-out) reverse both;
+}
+
+.kxed-motion-notification-enter {
+  --kxed-motion-from-x: var(--kxed-motion-shift);
+  animation: kxed-slide var(--kxed-duration-mid) var(--kxed-ease-out) both;
+}
+
+/* 页面导航不整页变暗：往返超过 --kxed-delay-busy 才在视口顶端出现 2px 主色进度条，结束立即消失。 */
+[data-livecell-page]::before {
+  content: "";
+  position: fixed;
+  z-index: var(--kxed-z-notification);
+  inset: 0 0 auto;
+  height: 2px;
+  background: var(--kxed-primary);
+  visibility: hidden;
+  pointer-events: none;
+}
+
+[data-livecell-page][data-kxed-busy="true"]::before {
+  visibility: visible;
+  transition: visibility 0s var(--kxed-delay-busy);
+  animation: kxed-pulse var(--kxed-loop-pulse) var(--kxed-ease-in-out) var(--kxed-delay-busy) infinite;
+}

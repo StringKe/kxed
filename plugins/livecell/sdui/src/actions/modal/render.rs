@@ -9,6 +9,14 @@ use serde_json::Value;
 /// 面板在 Alpine 作用域里的 `x-ref` 名字，打开时聚焦与焦点陷阱都靠它取到面板。
 const PANEL_REF: &str = "kxedModalPanel";
 
+/// 根整体淡入淡出、面板同时缩放，actions.css 按根上的阶段 class 取起止态。
+const TRANSITION: [(&str, &str); 4] = [
+    ("x-transition:enter", "kxed-modal-enter"),
+    ("x-transition:enter-start", "kxed-modal-hidden"),
+    ("x-transition:leave", "kxed-modal-leave"),
+    ("x-transition:leave-end", "kxed-modal-hidden"),
+];
+
 pub(super) fn render(
     modal: &Modal,
     context: &ClosureCtx<'_>,
@@ -134,6 +142,12 @@ fn root(modal: &Modal, context: &ClosureCtx<'_>, action: &str, panel: HtmlDiv) -
                 .attr("x-on:click", CLOSE_EXPRESSION),
         )
         .child(panel);
+    for (name, value) in TRANSITION {
+        root = root.attr(name, value);
+    }
+    if let Some(size) = modal.size.attribute() {
+        root = root.data("kxed-size", size);
+    }
     if modal.close_on_escape.get(context) {
         root = root.attr("x-on:keydown.escape.window", "escape($event)");
     }

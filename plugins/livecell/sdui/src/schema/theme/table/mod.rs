@@ -19,8 +19,6 @@ impl ElementKind {
     pub const TABLE_EMPTY: Self = Self::new("kxed-table-empty");
     pub const TABLE_ERROR: Self = Self::new("kxed-table-error");
     pub const TABLE_PAGINATION: Self = Self::new("kxed-table-pagination");
-    pub const TABLE_PAGE_LINK: Self = Self::new("kxed-table-page-link");
-    pub const TABLE_PAGE_GAP: Self = Self::new("kxed-table-page-gap");
 }
 
 /// 表格扩展槽位：汇总行、分组表头、列显隐、筛选面板与拖拽把手。

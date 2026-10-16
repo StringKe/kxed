@@ -1,5 +1,6 @@
 mod comments;
 mod copies;
+mod css_tokens;
 mod layout;
 mod limits;
 pub(crate) mod naming;
@@ -51,7 +52,7 @@ pub fn run(args: Vec<String>) -> Result<()> {
     failures.extend(copies::failures(&root));
     if failures.is_empty() {
         println!(
-            "PASS: {} code files are <= {MAX_FILE_LINES} lines, comment blocks are <= {MAX_COMMENT_LINES} lines, modules with submodules use mod.rs, #[path] keeps module names, shared test limits are not copied, tests do not wait under literal durations, facade/xtask copies are byte-identical and names follow docs/NAMING.md",
+            "PASS: {} code files are <= {MAX_FILE_LINES} lines, comment blocks are <= {MAX_COMMENT_LINES} lines, modules with submodules use mod.rs, #[path] keeps module names, shared test limits are not copied, tests do not wait under literal durations, facade/xtask copies are byte-identical, names follow docs/NAMING.md and Livecell CSS reads design tokens",
             files.len()
         );
         return Ok(());
@@ -143,6 +144,7 @@ fn audit_path(path: &Path) -> Result<Vec<String>> {
     failures.extend(comments::failures(&shown, &lines, MAX_COMMENT_LINES));
     failures.extend(limits::failures(&shown, &lines));
     failures.extend(waits::failures(&shown, &lines));
+    failures.extend(css_tokens::failures(&shown, &lines));
     failures.extend(layout::renamed_path_modules(&shown, &lines));
     failures.extend(naming::file_failures(&shown, &lines));
     Ok(failures)
@@ -150,6 +152,8 @@ fn audit_path(path: &Path) -> Result<Vec<String>> {
 
 #[cfg(test)]
 mod copies_tests;
+#[cfg(test)]
+mod css_tokens_tests;
 #[cfg(test)]
 mod layout_tests;
 #[cfg(test)]

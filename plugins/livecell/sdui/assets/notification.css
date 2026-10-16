@@ -3,6 +3,7 @@
 .kxed-notification-region + .kxed-notification-region:not(:empty) { margin-top: var(--kxed-space-3); }
 .kxed-notifications .kxed-notification.kxed-notification-themed {
   --kxed-notification-accent: var(--kxed-role-bg, var(--kxed-primary));
+  --kxed-notification-fg: var(--kxed-role-fg, var(--kxed-primary-fg));
 }
 .kxed-notifications .kxed-notification.kxed-notification-themed:has(.kxed-notification-icon) {
   padding-inline-start: var(--kxed-space-3);
@@ -14,19 +15,20 @@
   align-items: flex-start;
   gap: var(--kxed-space-3);
 }
+/* 图标前景按级别取 --kxed-*-fg：success 与 warning 的实心底上是 gray-9，对比满足 3:1。 */
 .kxed-notification-icon {
   display: inline-flex;
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 1.75rem;
-  height: 1.75rem;
+  width: var(--kxed-icon-button-md);
+  height: var(--kxed-icon-button-md);
   border-radius: 50%;
   background: var(--kxed-notification-accent);
-  color: var(--kxed-white);
+  color: var(--kxed-notification-fg);
 }
-.kxed-notification-icon > svg { width: 1rem; height: 1rem; }
-.kxed-notification-content { display: grid; min-width: 0; gap: 0.125rem; padding-block: var(--kxed-space-1); }
+.kxed-notification-icon > svg { width: var(--kxed-icon-size-md); height: var(--kxed-icon-size-md); }
+.kxed-notification-content { display: grid; min-width: 0; gap: var(--kxed-space-half); padding-block: var(--kxed-space-1); }
 .kxed-notification-title {
   margin: 0;
   color: var(--kxed-bright);

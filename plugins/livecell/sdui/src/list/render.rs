@@ -4,8 +4,8 @@
 use super::status::{self, ListView};
 use super::{list_style, List};
 use crate::action_bar::{ActionBar, ActionBarPosition, ActionBarTexts};
-use crate::schema::{Closure, ClosureCtx, ElementKind, SchemaComponent, Size, Variant};
-use crate::table::{LoadStatus, Record};
+use crate::schema::{Closure, ClosureCtx, ElementKind, SchemaComponent, Variant};
+use crate::table::{table_view_style, LoadStatus, Record};
 use crate::{Color, Html, HtmlA, HtmlButton, HtmlDiv, HtmlInput, HtmlLi, HtmlUl, ToHtml};
 use serde_json::json;
 
@@ -43,13 +43,17 @@ pub(super) fn render(list: &List, ctx: &ClosureCtx<'_>) -> Html {
             wrap = wrap.child(pagination);
         }
     }
-    wrap.to_html().style(list_style()).with_assets(&list.assets)
+    wrap.to_html()
+        .style(table_view_style())
+        .style(list_style())
+        .with_assets(&list.assets)
 }
 
 fn items(list: &List, ctx: &ClosureCtx<'_>, selected: &[String]) -> Html {
     let mut element = HtmlUl::new()
         .class("kxed-list")
-        .aria("label", list.label.get(ctx));
+        .aria("label", list.label.get(ctx))
+        .data("density", list.density.as_str());
     if list.is_grid() {
         element = element.class("kxed-list-grid");
         let declarations = list.grid.declarations(ctx);
@@ -199,7 +203,7 @@ fn toolbar(list: &List, ctx: &ClosureCtx<'_>, selected: &[String]) -> Html {
     let mut button = HtmlButton::new()
         .class(ElementKind::BUTTON.default_classes())
         .class(Color::Default.class())
-        .class(Size::Small.class())
+        .data("kxed-size", "sm")
         .r#type("button")
         .data("livecell-update", list.state.selected_target())
         .data("livecell-update-value", json!(keys).to_string())

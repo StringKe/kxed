@@ -30,21 +30,19 @@
 }
 
 /* 边框：外框画上、左两边，每个格子画右、下两边，相邻格子之间因此只有一条线。
-   线色取 Mantine Table 的 gray-3 / dark-4，内边距取 Ant Descriptions 的 16/24、12/24、8/16。 */
+   格子内边距是表格密度变量，data-density 在 table-view.css 里切换三档。 */
 .kxed-infolist-bordered {
-  --kxed-infolist-line: var(--kxed-gray-3);
-  --kxed-infolist-line: light-dark(var(--kxed-gray-3), var(--kxed-dark-4));
-  --kxed-infolist-pad: var(--kxed-space-3) var(--kxed-space-5);
+  --kxed-infolist-pad: var(--kxed-table-cell-y) var(--kxed-table-cell-x);
   gap: 0;
-  border-block-start: 1px solid var(--kxed-infolist-line);
-  border-inline-start: 1px solid var(--kxed-infolist-line);
+  border-block-start: 1px solid var(--kxed-divider);
+  border-inline-start: 1px solid var(--kxed-divider);
   border-radius: var(--kxed-radius);
   overflow: hidden;
 }
 
 .kxed-infolist-bordered > .kxed-infolist-entry {
-  border-block-end: 1px solid var(--kxed-infolist-line);
-  border-inline-end: 1px solid var(--kxed-infolist-line);
+  border-block-end: 1px solid var(--kxed-divider);
+  border-inline-end: 1px solid var(--kxed-divider);
   padding: var(--kxed-infolist-pad);
 }
 
@@ -60,22 +58,19 @@
 }
 
 .kxed-infolist-bordered.kxed-infolist-horizontal .kxed-infolist-entry-label {
-  border-inline-end: 1px solid var(--kxed-infolist-line);
+  border-inline-end: 1px solid var(--kxed-divider);
   background: var(--kxed-subtle);
 }
 
-.kxed-infolist-sm {
+/* 无边框时 size 只调条目间距；有边框时格子没有间距，疏密由 data-density 决定。 */
+.kxed-infolist[data-kxed-size="sm"] {
   gap: var(--kxed-space-2) var(--kxed-space-4);
 }
 
-.kxed-infolist-sm.kxed-infolist-bordered {
-  --kxed-infolist-pad: var(--kxed-space-2) var(--kxed-space-4);
-}
-
-.kxed-infolist-lg {
+.kxed-infolist[data-kxed-size="lg"] {
   gap: var(--kxed-space-5) var(--kxed-space-6);
 }
 
-.kxed-infolist-lg.kxed-infolist-bordered {
-  --kxed-infolist-pad: var(--kxed-space-4) var(--kxed-space-5);
+.kxed-infolist-bordered[data-kxed-size] {
+  gap: 0;
 }

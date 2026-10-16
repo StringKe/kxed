@@ -47,7 +47,7 @@
   display: flex;
   align-items: center;
   gap: var(--kxed-space-2);
-  min-height: 2.5rem;
+  min-height: var(--kxed-row-height-default);
   min-width: 0;
 }
 
@@ -78,7 +78,7 @@
   background: var(--kxed-body);
   position: sticky;
   top: 0;
-  z-index: 5;
+  z-index: var(--kxed-z-sticky);
 }
 
 .kxed-panel-topbar-start,
@@ -89,14 +89,14 @@
   min-width: 0;
 }
 
-/* 折叠按钮是 Mantine subtle ActionIcon：无边框，悬停才出底色。 */
+/* 折叠按钮是 Mantine subtle ActionIcon：无边框，悬停才出底色，与顶栏其他控件同高。 */
 .kxed-panel-toggle {
   display: inline-flex;
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 2.25rem;
-  height: 2.25rem;
+  width: var(--kxed-control-height-md);
+  height: var(--kxed-control-height-md);
   padding: 0;
   border: 0;
   border-radius: var(--kxed-radius);
@@ -124,7 +124,7 @@
 /* 汉堡图标用 currentcolor 的三条边画，不引图标字体也不塞 inline SVG。 */
 .kxed-panel-toggle-icon {
   width: 1.125rem;
-  height: 0.875rem;
+  height: var(--kxed-icon-size-sm);
   border-top: 2px solid currentcolor;
   border-bottom: 2px solid currentcolor;
   position: relative;
@@ -181,47 +181,9 @@
   line-height: var(--kxed-line-height-sm);
 }
 
-/* Mantine SegmentedControl：灰底轨道里一块白色指示块，深色方案轨道取 dark-8、指示块取 dark-5。 */
+/* 主题切换的外观全部来自 segmented.css 的 sm 档，这里只防止它在顶栏里被压窄。 */
 .kxed-theme-switch {
-  display: inline-flex;
   flex: none;
-  gap: 0;
-  padding: var(--kxed-space-1);
-  border-radius: var(--kxed-radius);
-  background: var(--kxed-gray-1);
-  background: light-dark(var(--kxed-gray-1), var(--kxed-dark-8));
-}
-
-.kxed-theme-switch-option {
-  padding: 0.1875rem 0.625rem;
-  border: 0;
-  border-radius: var(--kxed-radius-xs);
-  background: transparent;
-  color: var(--kxed-gray-7);
-  color: light-dark(var(--kxed-gray-7), var(--kxed-dark-1));
-  font: inherit;
-  font-size: var(--kxed-font-size-sm);
-  font-weight: var(--kxed-font-weight-medium);
-  line-height: var(--kxed-line-height-sm);
-  white-space: nowrap;
-  cursor: pointer;
-  transition: color var(--kxed-duration-mid) var(--kxed-ease-in-out), background-color var(--kxed-duration-mid) var(--kxed-ease-in-out);
-}
-
-.kxed-theme-switch-option:hover {
-  color: var(--kxed-bright);
-}
-
-.kxed-theme-switch-option:focus-visible {
-  outline: var(--kxed-focus-outline);
-  outline-offset: 0;
-}
-
-.kxed-theme-switch-option[aria-pressed='true'] {
-  background: var(--kxed-white);
-  background: light-dark(var(--kxed-white), var(--kxed-dark-5));
-  color: var(--kxed-bright);
-  box-shadow: var(--kxed-shadow-xs);
 }
 
 /* 窄屏没有并排的余地：侧栏改成覆盖层，折叠态直接移出视口。 */
@@ -230,14 +192,14 @@
     display: block;
     position: fixed;
     inset: 0;
-    z-index: 19;
+    z-index: calc(var(--kxed-z-sidebar) - 1);
     background: var(--kxed-overlay);
   }
 
   .kxed-panel-sidebar-close {
     display: block;
     align-self: flex-end;
-    min-height: 2.75rem;
+    min-height: var(--kxed-control-height-lg);
     padding: var(--kxed-space-2) var(--kxed-space-3);
     border: 1px solid var(--kxed-border);
     border-radius: var(--kxed-radius);
@@ -265,7 +227,7 @@
     inset-block: 0;
     inset-inline-start: 0;
     width: min(80vw, var(--kxed-sidebar-width));
-    z-index: 20;
+    z-index: var(--kxed-z-sidebar);
     box-shadow: var(--kxed-shadow-md);
   }
 

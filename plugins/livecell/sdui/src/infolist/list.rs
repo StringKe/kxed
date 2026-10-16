@@ -56,9 +56,11 @@ impl InfolistEntry for ListEntry {
 
 fn badge(body: Html) -> Html {
     HtmlLi::new()
-        .class(ElementKind::INFOLIST_BADGE.default_classes())
+        .class("kxed-badge")
+        .data("variant", "light")
         .child(body)
         .to_html()
+        .style(crate::display::display_style())
 }
 
 /// 空项在展开时丢弃：数组里的 null 会文本化成空串，留着只会渲染出一个空药丸。

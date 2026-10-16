@@ -1,10 +1,11 @@
 //! 一次单元格渲染的已解析态：求值根已换成整条记录，字段路径已按行限定。
 
 use super::chrome::{escape_segment, Column, EDIT_SEGMENT};
-use crate::schema::{ClosureCtx, Color, ElementKind, Size, Variant};
+use crate::schema::{ClosureCtx, ElementKind};
+use crate::table::inline::inline_button;
 use crate::table::records::Record;
 use crate::value::cell_text;
-use crate::{Html, HtmlA, HtmlAttributes, HtmlButton, ToHtml};
+use crate::{Html, HtmlA, HtmlAttributes, ToHtml};
 use serde_json::Value;
 
 /// 整行点击行为。URL 优先于动作：能写成地址的行为要保持可分享、可回退、可粘贴。
@@ -57,12 +58,7 @@ impl RecordLink {
         let Some(action) = &self.action else {
             return content;
         };
-        HtmlButton::new()
-            .class(ElementKind::BUTTON.default_classes())
-            .class(Color::Default.class())
-            .class(Size::Small.class())
-            .class(Variant::Ghost.class().unwrap_or_default())
-            .r#type("button")
+        inline_button()
             .data("livecell-click", action)
             .data("livecell-params", self.params.clone().unwrap_or_default())
             .child(content)

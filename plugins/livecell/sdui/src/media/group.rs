@@ -64,10 +64,7 @@ impl AvatarGroup {
             .map(|avatar| avatar.resolved_label(ctx))
             .collect();
         let summary = format!("+{} more: {}", overflow.len(), labels.join(", "));
-        let size = self
-            .avatars
-            .first()
-            .map_or(Size::Medium, |avatar| avatar.size);
+        let size = self.avatars.first().map_or(Size::Md, |avatar| avatar.size);
         let circle = self.avatars.first().is_none_or(|avatar| avatar.circle);
         let mut badge = HtmlSpan::new()
             .class(AVATAR.default_classes())

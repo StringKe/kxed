@@ -35,10 +35,7 @@ async fn text_cells_escape_record_content_and_fall_back_to_a_placeholder() {
     assert!(!html.contains("<script>"));
     assert!(html.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
     assert!(html.contains(">--<"));
-    assert!(html.contains(&format!(
-        "<span class=\"{}\">&lt;scrip...</span>",
-        ElementKind::TAG.default_classes()
-    )));
+    assert!(html.contains("<span class=\"kxed-badge\" data-variant=\"light\">&lt;scrip...</span>"));
 }
 
 /// Ant 数据格式：数值右对齐带千分位，金额是「货币符号 + 数字」，日期时间是 `YYYY-MM-DD HH:mm:ss`，

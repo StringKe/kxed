@@ -1,20 +1,21 @@
 /* 反馈组件：Result、EmptyState、Skeleton、Alert。版式与字阶按 Ant 结果页、空状态与警告提示，
    外观取 Mantine：Alert 是 light variant，Skeleton 是 gray-3 底加透明度呼吸。
-   颜色一律取语义色的 --kxed-role* 变量，换主题只需改语义色。 */
+   颜色一律取语义色的 --kxed-role* 变量，换主题只需改语义色；动效只引用 motion.css 的关键帧与时长 token。 */
 
+/* 结果页换进来时淡入，交代「刚刚发生了什么」。 */
 .kxed-result {
   display: grid;
   justify-items: center;
   padding: var(--kxed-space-7) var(--kxed-space-6);
   text-align: center;
-  animation: kxed-feedback-enter var(--kxed-duration-slow) var(--kxed-ease-out);
+  animation: kxed-fade var(--kxed-duration-slow) var(--kxed-ease-out);
 }
 
 .kxed-result-icon {
   display: grid;
   place-items: center;
-  width: 4.5rem;
-  height: 4.5rem;
+  width: var(--kxed-thumb-size-md);
+  height: var(--kxed-thumb-size-md);
   margin-bottom: var(--kxed-space-5);
   color: var(--kxed-role, var(--kxed-muted));
 }
@@ -25,7 +26,7 @@
 }
 
 .kxed-result-code {
-  font-size: 3rem;
+  font-size: var(--kxed-font-size-h1);
   font-weight: var(--kxed-font-weight-semibold);
   line-height: 1;
   letter-spacing: 0.02em;
@@ -146,23 +147,24 @@
 }
 
 .kxed-skeleton-round .kxed-skeleton-block {
-  border-radius: 999px;
+  border-radius: var(--kxed-radius-pill);
 }
 
+/* 占位条与它替代的文字同高：标题取 lg 字号，正文取 sm 字号。 */
 .kxed-skeleton-title {
   width: 38%;
-  height: 1.25rem;
+  height: var(--kxed-font-size-lg);
 }
 
 .kxed-skeleton-line {
   width: var(--kxed-skeleton-width, 100%);
-  height: 0.875rem;
+  height: var(--kxed-font-size-sm);
 }
 
 .kxed-skeleton-avatar {
   flex: none;
-  width: 2.5rem;
-  height: 2.5rem;
+  width: var(--kxed-avatar-size-md);
+  height: var(--kxed-avatar-size-md);
 }
 
 .kxed-skeleton-circle,
@@ -172,31 +174,22 @@
 
 .kxed-skeleton-button {
   width: 5rem;
-  height: 2.25rem;
+  height: var(--kxed-control-height-md);
 }
 
 .kxed-skeleton-input {
   width: 100%;
-  height: 2.25rem;
+  height: var(--kxed-control-height-md);
 }
 
 .kxed-skeleton-image {
-  width: 6rem;
-  height: 6rem;
+  width: var(--kxed-thumb-size-lg);
+  height: var(--kxed-thumb-size-lg);
 }
 
+/* 减少动态效果时 --kxed-loop-pulse 为 0s，呼吸停在不透明态。 */
 .kxed-skeleton-active .kxed-skeleton-block {
-  animation: kxed-skeleton-fade 1.5s linear infinite;
-}
-
-@keyframes kxed-skeleton-fade {
-  0%,
-  100% {
-    opacity: 0.4;
-  }
-  50% {
-    opacity: 1;
-  }
+  animation: kxed-pulse var(--kxed-loop-pulse) var(--kxed-ease-in-out) infinite;
 }
 
 /* Mantine light variant：浅色底、透明边框，标题与图标取 light-color，正文保持正文色。 */
@@ -218,11 +211,26 @@
   border-radius: 0;
 }
 
+/* 关闭时淡出并收拢高度：x-show 在根上，根自己的 transition 决定 Alpine 何时把它隐藏。
+   height 从 auto 收到 0 靠 interpolate-size，不支持的浏览器只淡出，到点整块消失。 */
+.kxed-alert-leave {
+  overflow: hidden;
+  interpolate-size: allow-keywords;
+  transition: opacity var(--kxed-duration-mid) var(--kxed-ease-out), height var(--kxed-duration-mid) var(--kxed-ease-out), padding var(--kxed-duration-mid) var(--kxed-ease-out);
+}
+
+.kxed-alert-hidden {
+  height: 0;
+  padding-block: 0;
+  opacity: 0;
+}
+
+/* 图标与首行文字居中对齐：上边距取行高与图标之差的一半。 */
 .kxed-alert-icon {
   flex: none;
-  width: 1.25rem;
-  height: 1.25rem;
-  margin-top: 0.0625rem;
+  width: var(--kxed-icon-size-lg);
+  height: var(--kxed-icon-size-lg);
+  margin-top: calc((var(--kxed-line-height-sm) - var(--kxed-icon-size-lg)) / 2);
 }
 
 .kxed-alert-icon > svg {
@@ -269,12 +277,14 @@
   gap: var(--kxed-space-2);
 }
 
+/* 关闭键取 md 图标按钮，上下负边距抵掉它比文字行高出的部分，Alert 的高度不随它变。 */
 .kxed-alert-close {
   display: inline-grid;
   flex: none;
   place-items: center;
-  width: 1.25rem;
-  height: 1.25rem;
+  width: var(--kxed-icon-button-md);
+  height: var(--kxed-icon-button-md);
+  margin-block: calc((var(--kxed-line-height-sm) - var(--kxed-icon-button-md)) / 2);
   border: 0;
   border-radius: var(--kxed-radius);
   padding: 0;
@@ -294,17 +304,4 @@
 .kxed-alert-close:focus-visible {
   outline: var(--kxed-focus-outline);
   outline-offset: var(--kxed-focus-offset);
-}
-
-/* 结果页换进来时淡入，交代「刚刚发生了什么」；时长 token 在减少动态效果时为 0。 */
-@keyframes kxed-feedback-enter {
-  from {
-    opacity: 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .kxed-skeleton-active .kxed-skeleton-block {
-    animation: none;
-  }
 }

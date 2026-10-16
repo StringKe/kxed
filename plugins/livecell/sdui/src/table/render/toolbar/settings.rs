@@ -2,7 +2,7 @@
 //! 分享链接、浏览器回退与换进程重挂之后按同一套列设置渲染。
 
 use super::super::{toggled_on, Frame};
-use crate::schema::{Color, ElementKind, Size, Variant};
+use crate::schema::{Color, ElementKind, Variant};
 use crate::table::column::Column;
 use crate::table::state::COLUMN_MOVE;
 use crate::{
@@ -106,8 +106,8 @@ fn move_button(frame: &Frame<'_>, column: &Column, by: i64, enabled: bool) -> Ht
     let mut button = HtmlButton::new()
         .class(ElementKind::BUTTON.default_classes())
         .class(Color::Default.class())
-        .class(Size::Small.class())
         .class(Variant::Ghost.class().unwrap_or_default())
+        .data("kxed-size", "sm")
         .r#type("button")
         .aria(
             "label",

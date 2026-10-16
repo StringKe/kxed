@@ -1,0 +1,120 @@
+use crate::code_shape::css_tokens;
+use std::path::Path;
+
+const COMPONENT: &str = "plugins/livecell/sdui/assets/pickers.css";
+
+fn flagged(path: &str, lines: &[&str]) -> Vec<String> {
+    css_tokens::failures(Path::new(path), lines)
+        .iter()
+        .map(|failure| failure.split(':').nth(1).unwrap().to_owned())
+        .collect()
+}
+
+#[test]
+fn literal_heights_durations_layers_colors_and_keyframes_are_rejected() {
+    let lines = [
+        ".kxed-picker {",
+        "  min-height: 2.125rem;",
+        "  transition: opacity 0.2s var(--kxed-ease-out);",
+        "  animation: kxed-picker-spin 700ms linear infinite;",
+        "  z-index: 1100;",
+        "  border-color: #228be6;",
+        "  padding: 0.45rem var(--kxed-space-3);",
+        "}",
+        "@keyframes kxed-picker-spin {",
+    ];
+    assert_eq!(
+        flagged(COMPONENT, &lines),
+        ["2", "3", "4", "5", "6", "7", "9"]
+    );
+}
+
+#[test]
+fn token_references_and_ladder_values_pass() {
+    let lines = [
+        ".kxed-picker {",
+        "  min-height: var(--kxed-control-height-md);",
+        "  height: 1px;",
+        "  transition: opacity var(--kxed-duration-mid) cubic-bezier(0.23, 1, 0.32, 1), width 0s var(--kxed-delay-busy);",
+        "  animation: kxed-spin var(--kxed-loop-spin) linear infinite;",
+        "  z-index: var(--kxed-z-dropdown);",
+        "  z-index: 2;",
+        "  margin: -0.125rem 0 0.75rem;",
+        "  padding-inline: 1.5rem;",
+        "  inset: 0 auto auto 0;",
+        "  color: var(--kxed-primary-text);",
+        "  background: url(#fade-mask);",
+        "  font-size: 0.875rem;",
+        "}",
+        ".kxed-picker:hover,",
+        ".kxed-picker-option:focus-visible { outline-offset: var(--kxed-focus-offset-inset); }",
+    ];
+    assert!(
+        flagged(COMPONENT, &lines).is_empty(),
+        "{:?}",
+        flagged(COMPONENT, &lines)
+    );
+}
+
+#[test]
+fn comments_selectors_and_custom_property_names_are_not_declarations() {
+    let lines = [
+        "/* 折角转动时长与 Mantine Accordion 的 200ms 一致，",
+        "   骨架 1.5s 呼吸，height: 3rem 只是说明。 */",
+        ".kxed-a:hover > .kxed-b { gap: var(--kxed-space-2); } /* z-index: 900 */",
+        "  --kxed-switch-width: 2.375rem;",
+        "  --kxed-tone: #fff;",
+    ];
+    assert_eq!(flagged(COMPONENT, &lines), ["5"]);
+}
+
+#[test]
+fn token_sources_vendor_files_and_other_trees_are_out_of_scope() {
+    let lines = [
+        "  min-height: 2.125rem;",
+        "@keyframes kxed-fade {",
+        "  color: #fff;",
+    ];
+    for path in [
+        "plugins/livecell/engine/assets/tokens.css",
+        "plugins/livecell/engine/assets/motion.css",
+        "plugins/livecell/engine/assets/vendor/trix.css",
+        "plugins/livecell/engine/tests/fixtures/plugin.css",
+        "examples/livecell-custom-field/assets/rating.css",
+        "plugins/livecell/sdui/src/table/render/head.rs",
+    ] {
+        assert!(flagged(path, &lines).is_empty(), "{path}");
+    }
+    assert_eq!(
+        flagged("plugins/livecell/fly/assets/admin.css", &lines),
+        ["1", "2", "3"]
+    );
+}
+
+#[test]
+fn literal_scanners_read_signs_units_and_word_boundaries() {
+    assert_eq!(
+        css_tokens::rem_literals("calc(100% - 1.25rem) -0.5rem .75rem"),
+        [1.25, -0.5, 0.75]
+    );
+    assert!(css_tokens::rem_literals("var(--kxed-space-4) 1em 2remx").is_empty());
+    assert!(css_tokens::has_time_literal("opacity .15s ease"));
+    assert!(css_tokens::has_time_literal("spin 700ms linear"));
+    assert!(!css_tokens::has_time_literal(
+        "width 0s var(--kxed-delay-busy), steps(4) 0ms"
+    ));
+    assert!(!css_tokens::has_time_literal("var(--kxed-loop-2s) h2s"));
+    assert!(css_tokens::has_hex_color("0 0 0 1px #1971C2"));
+    assert!(!css_tokens::has_hex_color("url(#fade-mask) #12345"));
+    let mut in_comment = false;
+    assert_eq!(
+        css_tokens::strip_comments("a /* b */ c /* d", &mut in_comment),
+        "a  c "
+    );
+    assert!(in_comment);
+    assert_eq!(
+        css_tokens::strip_comments("still */ e", &mut in_comment),
+        " e"
+    );
+    assert!(!in_comment);
+}

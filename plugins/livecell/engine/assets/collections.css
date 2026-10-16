@@ -1,19 +1,23 @@
 /* 选项列表取 Mantine Combobox option：悬停 default-hover，选中项是主色 light variant。 */
 .kxed-select-list {
   display: grid;
-  gap: 0.125rem;
-  max-height: 12rem;
+  gap: var(--kxed-space-half);
+  max-height: var(--kxed-dropdown-max-height);
   overflow: auto;
 }
 
 .kxed-select-option {
+  box-sizing: border-box;
+  min-height: var(--kxed-row-height-dense);
   border: 0;
   border-radius: var(--kxed-radius);
-  padding: var(--kxed-space-2) var(--kxed-space-3);
+  padding: 0 var(--kxed-space-3);
   background: transparent;
   color: inherit;
   font: inherit;
   font-size: var(--kxed-font-size-sm);
+  font-weight: var(--kxed-font-weight-regular);
+  line-height: var(--kxed-line-height-sm);
   text-align: start;
   cursor: pointer;
 }
@@ -24,7 +28,7 @@
 
 .kxed-select-option:focus-visible {
   outline: var(--kxed-focus-outline);
-  outline-offset: calc(-1 * var(--kxed-focus-offset));
+  outline-offset: var(--kxed-focus-offset-inset);
 }
 
 .kxed-select-option[aria-selected="true"] {
@@ -58,8 +62,8 @@
   display: grid;
   gap: var(--kxed-space-3);
   border: 1px solid var(--kxed-border);
-  border-radius: var(--kxed-radius);
-  padding: var(--kxed-space-3) var(--kxed-space-4);
+  border-radius: var(--kxed-radius-md);
+  padding: var(--kxed-space-4);
   background: var(--kxed-surface);
 }
 
@@ -81,13 +85,14 @@
 /* 块操作是 Mantine subtle 按钮：主色文字，悬停铺主色 light 底。 */
 .kxed-builder-actions button,
 .kxed-builder-types button {
+  min-height: var(--kxed-icon-button-md);
   border: 0;
   border-radius: var(--kxed-radius);
-  padding: var(--kxed-space-1) var(--kxed-space-2);
+  padding: 0 var(--kxed-space-2);
   background: transparent;
   color: var(--kxed-primary-text);
   font: inherit;
-  font-weight: var(--kxed-font-weight-medium);
+  font-weight: var(--kxed-font-weight-semibold);
   cursor: pointer;
   transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }

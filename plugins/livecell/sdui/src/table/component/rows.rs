@@ -26,6 +26,7 @@ pub(crate) struct TableRows {
     pub reorder_label: Closure<String>,
     pub move_up_label: Closure<String>,
     pub move_down_label: Closure<String>,
+    pub added: Option<Closure<Vec<String>>>,
 }
 
 impl TableRows {
@@ -49,6 +50,7 @@ impl TableRows {
             reorder_label: crate::i18n::msg("sdui-table-reorder-row"),
             move_up_label: crate::i18n::msg("sdui-move-up"),
             move_down_label: crate::i18n::msg("sdui-move-down"),
+            added: None,
         }
     }
 }
@@ -170,6 +172,13 @@ impl Table {
     ) -> Self {
         self.rows.move_up_label = up.into_closure();
         self.rows.move_down_label = down.into_closure();
+        self
+    }
+
+    /// 刚新增的记录 key。这些行带 `data-livecell-added`，浏览器把主色 light 底淡出一次；
+    /// 产品在新增成功的 event 里记下 key，下一次换页或筛选时清掉，重挂就不会再闪。
+    pub fn added_rows(mut self, keys: impl IntoClosure<Vec<String>>) -> Self {
+        self.rows.added = Some(keys.into_closure());
         self
     }
 }

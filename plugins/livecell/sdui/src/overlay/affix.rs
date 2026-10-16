@@ -61,7 +61,7 @@ impl SchemaComponent for Affix {
     fn render_schema(&self, context: &ClosureCtx<'_>) -> Html {
         let (mode, offset) = self.position.parts();
         HtmlDiv::new()
-            .class("kxed-affix")
+            .class("kxed-affix-container")
             .data("affix", mode)
             .attr("style", format!("--kxed-affix-offset:{offset}px"))
             .child(self.schema.get(context).render(context))

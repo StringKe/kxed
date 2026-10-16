@@ -64,7 +64,7 @@ fn avatar_empty_name_falls_back_to_question_mark_and_gray() {
 #[test]
 fn avatar_size_and_shape_toggle_attributes() {
     let large_square = Avatar::make("Ada")
-        .size(Size::Large)
+        .size(Size::Lg)
         .square()
         .render()
         .into_string();

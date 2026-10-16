@@ -8,6 +8,7 @@ mod periods;
 use super::civil::{self, CivilDate, CivilMonth};
 use super::level::{parse_bound, CalendarLevel, PanelView};
 use super::temporal::{Temporal, TemporalKind};
+use crate::fields::autocomplete::listbox::slide_motion;
 use crate::schema::{nested::register_rendered, Closure, ClosureCtx, ElementKind, PreparedField};
 use crate::store::rendered::RenderedCollection;
 use crate::{Html, HtmlButton, HtmlDiv, HtmlSpan, ToHtml};
@@ -212,7 +213,7 @@ impl Calendar {
                 self.years_grid(year),
             ),
         };
-        HtmlDiv::new()
+        slide_motion(HtmlDiv::new())
             .id(panel_id)
             .class(ElementKind::CALENDAR.default_classes())
             .data("kxed-calendar-view", view)

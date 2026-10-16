@@ -4,7 +4,7 @@ use super::render;
 use super::state::PaginationState;
 use crate::i18n::msg;
 use crate::schema::{
-    field_api::component_asset_builders, Closure, ClosureCtx, IntoClosure, SchemaComponent,
+    field_api::component_asset_builders, Closure, ClosureCtx, IntoClosure, SchemaComponent, Size,
 };
 use crate::{Assets, Html, MessageArg};
 use serde_json::Value;
@@ -22,7 +22,7 @@ pub struct Pagination {
     pub(super) show_total: bool,
     pub(super) size_changer: bool,
     pub(super) hide_on_single_page: bool,
-    pub(super) small: bool,
+    pub(super) size: Size,
     pub(super) texts: PaginationTexts,
     pub(super) assets: Assets,
 }
@@ -84,7 +84,7 @@ impl Pagination {
             show_total: false,
             size_changer: true,
             hide_on_single_page: false,
-            small: false,
+            size: Size::Md,
             texts: PaginationTexts::default(),
             assets: Assets::default(),
         }
@@ -140,8 +140,9 @@ impl Pagination {
         self
     }
 
-    pub fn small(mut self) -> Self {
-        self.small = true;
+    /// 页码、每页条数下拉与跳页输入同取这一档；表格分页条固定取 `Size::Sm`。
+    pub fn size(mut self, size: Size) -> Self {
+        self.size = size;
         self
     }
 

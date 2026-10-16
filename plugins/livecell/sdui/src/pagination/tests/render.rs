@@ -1,6 +1,6 @@
 use super::{control_tag, orders, rendered_sequence};
 use crate::pagination::{Pagination, PaginationTexts};
-use crate::schema::{Closure, ClosureCtx};
+use crate::schema::{Closure, ClosureCtx, Size};
 use serde_json::Value;
 
 #[test]
@@ -144,4 +144,29 @@ fn single_pages_can_be_hidden_and_texts_are_replaceable() {
         .into_string();
     assert!(html.contains("aria-label=\"Orders pages\""));
     assert!(control_tag(&html, "Seite 1").contains("aria-current=\"page\""));
+}
+
+#[test]
+fn the_size_is_one_attribute_shared_by_the_pages_and_the_size_changer() {
+    let md = Pagination::make(&orders()).render().into_string();
+    assert!(
+        !md.contains("data-kxed-size"),
+        "md 是缺省档，不写属性：{md}"
+    );
+
+    for (size, token) in [(Size::Sm, "sm"), (Size::Lg, "lg")] {
+        let html = Pagination::make(&orders())
+            .size(size)
+            .render()
+            .into_string();
+        let attribute = format!("data-kxed-size=\"{token}\"");
+        assert!(
+            html.starts_with(&format!(
+                "<nav class=\"kxed-pagination\" aria-label=\"Pagination\" {attribute}"
+            )),
+            "{html}"
+        );
+        assert!(html.contains(&format!("class=\"kxed-input kxed-select kxed-pagination-select\" aria-label=\"Per page\" {attribute}")), "{html}");
+        assert_eq!(html.matches(&attribute).count(), 2, "{html}");
+    }
 }

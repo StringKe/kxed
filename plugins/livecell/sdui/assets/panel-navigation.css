@@ -5,7 +5,7 @@
   display: flex;
   align-items: center;
   gap: var(--kxed-space-2);
-  min-height: 2.5rem;
+  min-height: var(--kxed-row-height-default);
   padding: 0 var(--kxed-space-2);
   border-radius: var(--kxed-radius);
   color: var(--kxed-bright);
@@ -18,14 +18,14 @@
 
 a.kxed-brand:focus-visible {
   outline: var(--kxed-focus-outline);
-  outline-offset: calc(var(--kxed-focus-offset) * -1);
+  outline-offset: var(--kxed-focus-offset-inset);
 }
 
 .kxed-brand-logo {
   display: inline-flex;
   flex: 0 0 auto;
-  width: 2rem;
-  height: 2rem;
+  width: var(--kxed-row-height-dense);
+  height: var(--kxed-row-height-dense);
   align-items: center;
   justify-content: center;
 }
@@ -52,7 +52,7 @@ a.kxed-brand:focus-visible {
   align-items: center;
   gap: var(--kxed-space-2);
   width: 100%;
-  min-height: 2rem;
+  min-height: var(--kxed-row-height-dense);
   padding: var(--kxed-space-1) var(--kxed-space-3);
   border: 0;
   border-radius: var(--kxed-radius);
@@ -77,15 +77,15 @@ button.kxed-nav-group-header:hover {
 button.kxed-nav-group-header:focus-visible,
 .kxed-nav-item:focus-visible {
   outline: var(--kxed-focus-outline);
-  outline-offset: calc(var(--kxed-focus-offset) * -1);
+  outline-offset: var(--kxed-focus-offset-inset);
 }
 
 /* 展开指示是两条边旋转出的折角：展开朝下，收起朝行尾，只随状态轻轻转动。 */
 button.kxed-nav-group-header::after {
   content: '';
   flex: none;
-  width: 0.375rem;
-  height: 0.375rem;
+  width: var(--kxed-chevron-size);
+  height: var(--kxed-chevron-size);
   margin-inline-start: auto;
   border-right: 1.5px solid currentcolor;
   border-bottom: 1.5px solid currentcolor;
@@ -121,12 +121,13 @@ button.kxed-nav-group-header[aria-expanded='false']::after {
   padding-inline-start: var(--kxed-space-5);
 }
 
-/* Mantine NavLink：悬停 default-hover，当前页 primary light variant。 */
+/* Mantine NavLink：悬停 default-hover，当前页 primary light variant；行高与 Ant 侧边菜单同为 40px。 */
 .kxed-nav-item {
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: var(--kxed-space-3);
-  min-height: 2.5rem;
+  min-height: var(--kxed-row-height-default);
   padding: var(--kxed-space-2) var(--kxed-space-3);
   border-radius: var(--kxed-radius);
   color: var(--kxed-text);
@@ -163,8 +164,8 @@ a.kxed-nav-item:hover {
 .kxed-nav-group-icon {
   display: inline-flex;
   flex: 0 0 auto;
-  width: 1.125rem;
-  height: 1.125rem;
+  width: var(--kxed-icon-size-md);
+  height: var(--kxed-icon-size-md);
   align-items: center;
   justify-content: center;
 }
@@ -176,18 +177,11 @@ a.kxed-nav-item:hover {
   white-space: nowrap;
 }
 
-/* 角色变量由 color.css 的 .kxed-color-* 提供，badge 因此白拿同一套语义色。 */
+/* 几何与配色来自 .kxed-badge 的 filled sm 档，这里只让一位数计数保持圆形。 */
 .kxed-nav-badge {
   flex: 0 0 auto;
-  min-width: 1.25rem;
-  padding: 0 var(--kxed-space-2);
-  border-radius: var(--kxed-radius-xl);
-  background: var(--kxed-role-bg, var(--kxed-subtle));
-  color: var(--kxed-role-fg, var(--kxed-text));
-  font-size: var(--kxed-font-size-xs);
-  font-weight: var(--kxed-font-weight-semibold);
-  line-height: 1.25rem;
-  text-align: center;
+  justify-content: center;
+  min-width: var(--kxed-pill-height-sm);
 }
 
 /* 延迟 badge 的空壳先隐藏，推送端 morph 进数字后属性消失，它自己就出现了。 */
@@ -291,9 +285,11 @@ a.kxed-nav-item:hover {
 }
 
 .kxed-sub-nav-item {
+  box-sizing: border-box;
   display: inline-flex;
   align-items: center;
-  padding: 0.625rem var(--kxed-space-4);
+  height: var(--kxed-control-height-md);
+  padding: 0 var(--kxed-space-4);
   border-bottom: 2px solid transparent;
   border-start-start-radius: var(--kxed-radius);
   border-start-end-radius: var(--kxed-radius);
@@ -311,7 +307,7 @@ a.kxed-sub-nav-item:hover {
 
 a.kxed-sub-nav-item:focus-visible {
   outline: var(--kxed-focus-outline);
-  outline-offset: calc(var(--kxed-focus-offset) * -1);
+  outline-offset: var(--kxed-focus-offset-inset);
 }
 
 span.kxed-sub-nav-item {
@@ -320,4 +316,5 @@ span.kxed-sub-nav-item {
 
 .kxed-sub-nav-item[data-kxed-active='true'] {
   border-bottom-color: var(--kxed-primary);
+  font-weight: var(--kxed-font-weight-medium);
 }

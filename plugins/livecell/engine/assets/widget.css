@@ -144,8 +144,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 1.375rem;
-  height: 1.375rem;
+  width: var(--kxed-icon-size-lg);
+  height: var(--kxed-icon-size-lg);
   color: var(--kxed-muted);
   line-height: 1;
 }
@@ -179,7 +179,7 @@
 .kxed-stat-chart {
   display: block;
   width: 100%;
-  height: 2.5rem;
+  height: var(--kxed-row-height-default);
   margin-block: var(--kxed-space-2) var(--kxed-space-1);
   overflow: visible;
 }
@@ -236,8 +236,8 @@
 .kxed-chart-legend-item::before {
   content: "";
   flex: none;
-  width: 0.75rem;
-  height: 0.75rem;
+  width: var(--kxed-dot-size-lg);
+  height: var(--kxed-dot-size-lg);
   border-radius: 50%;
   background: currentcolor;
 }
@@ -246,13 +246,13 @@
   color: var(--kxed-muted);
 }
 
-/* SVG 文字的 font-size 落在 640 宽 viewBox 的用户单位里，随图形缩放；svg 宽度夹在 26rem 到
-   40rem 之间，20 个单位换算成 13px 到 20px，手机单列时约 10px。 */
+/* SVG 文字的 font-size 落在 640 宽 viewBox 的用户单位里，随图形缩放；lg 字号是 20 个单位，svg 宽度
+   夹在 26rem 到 40rem 之间时换算成 13px 到 20px，手机单列时约 10px。 */
 .kxed-chart-axis {
   fill: var(--kxed-muted);
   stroke: var(--kxed-border);
   stroke-width: 1;
-  font-size: 20px;
+  font-size: var(--kxed-font-size-lg);
   font-variant-numeric: tabular-nums;
 }
 
@@ -262,8 +262,7 @@
 }
 
 .kxed-chart-grid {
-  stroke: var(--kxed-gray-3);
-  stroke: light-dark(var(--kxed-gray-3), var(--kxed-dark-4));
+  stroke: var(--kxed-divider);
   stroke-dasharray: 5 5;
 }
 

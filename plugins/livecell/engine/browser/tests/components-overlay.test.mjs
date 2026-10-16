@@ -185,6 +185,61 @@ test('kxedDrawer reads and writes open through the field store and moves focus o
   })
 })
 
+// 阶段 class 的外观由 motion.css 与组件样式提供，这里只给离开阶段一段足够长的过渡，读数落在过渡中间。
+const MOTION = '<style>.kxed-motion-zoom-leave,.kxed-motion-slide-leave,.kxed-drawer-leave{transition:opacity 1s linear}.kxed-motion-zoom-leave-end,.kxed-motion-slide-leave-end,.kxed-drawer-hidden{opacity:0}</style>'
+const leaving = (name) => `x-transition:leave="kxed-motion-${name}-leave" x-transition:leave-end="kxed-motion-${name}-leave-end"`
+
+// 关闭与读数放在同一个 evaluate 里：x-show 在关闭后的 microtask 里挂上离开 class，一个 task 之后过渡远未结束。
+// 关闭方式按名字选：页面 CSP 不允许在页面里求值传进来的代码字符串。
+async function closesThroughLeave(page, panel, leaveClass, close) {
+  const midway = await page.evaluate(
+    async ([id, name, how]) => {
+      if (how === 'drawer') window.$kxed.fields.set('$drawer.edit', false)
+      else window.Alpine.$data(document.getElementById(how)).close()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      const element = document.getElementById(id)
+      return { leaving: element.classList.contains(name), visible: element.getClientRects().length > 0 }
+    },
+    [panel, leaveClass, close],
+  )
+  assert.deepEqual(midway, { leaving: true, visible: true })
+  await shown(page, '#' + panel, false)
+  assert.equal(await page.evaluate(([id, name]) => document.getElementById(id).classList.contains(name), [panel, leaveClass]), false)
+}
+
+test('closing a popover, a menu and a drawer keeps the leave class on until the transition hides the panel', async () => {
+  const popover = `<div id="root" x-data="kxedDisclosure({trigger:'t', panel:'p'})"><button id="trigger" type="button" x-ref="t" x-on:click="toggle()">pop</button><div id="panel" x-ref="p" x-show="open" ${leaving('zoom')}>pop</div></div>`
+  await within(
+    popover,
+    async (page) => {
+      await page.click('#trigger')
+      await shown(page, '#panel', true)
+      await closesThroughLeave(page, 'panel', 'kxed-motion-zoom-leave', 'root')
+    },
+    { head: MOTION },
+  )
+  const menu = MENU.replace('x-ref="kxedMenuPanel" x-show="open"', `x-ref="kxedMenuPanel" x-show="open" ${leaving('slide')}`)
+  await within(
+    menu,
+    async (page) => {
+      await page.click('#trigger')
+      await shown(page, '#panel', true)
+      await closesThroughLeave(page, 'panel', 'kxed-motion-slide-leave', 'menu')
+    },
+    { head: MOTION },
+  )
+  const drawer = DRAWER.replace('x-show="kxedOpen()" x-cloak', 'x-show="kxedOpen()" x-cloak x-transition:leave="kxed-drawer-leave" x-transition:leave-end="kxed-drawer-hidden"')
+  await within(
+    drawer,
+    async (page) => {
+      await page.click('#trigger')
+      await shown(page, '#drawer', true)
+      await closesThroughLeave(page, 'drawer', 'kxed-drawer-leave', 'drawer')
+    },
+    { head: MOTION },
+  )
+})
+
 // 延时开合由真实 setTimeout 驱动；事件与读状态放在同一个 task 里，延时回调不可能插在两者之间，「尚未切换」因此是确定的。
 const hoverAfter = (page, type) =>
   page.evaluate((name) => {

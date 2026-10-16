@@ -117,26 +117,30 @@ async fn pagination_marks_the_current_page_and_disables_the_unreachable_edges() 
         .column(TextColumn::make("name"))
         .render_schema(&context.ctx())
         .into_string();
-    assert!(first.contains(
-        "<button class=\"kxed-table-page-link\" disabled type=\"button\">Previous</button>"
-    ));
-    assert!(
-        first.contains("aria-current=\"page\" data-livecell-navigate=\"\" href=\"/users\">1</a>")
-    );
+    assert!(first.contains("<nav class=\"kxed-pagination kxed-table-pagination\" aria-label=\"Pagination\" data-kxed-size=\"sm\"><ul class=\"kxed-pagination-list\"><li><button class=\"kxed-pagination-item\" aria-label=\"Previous\" disabled type=\"button\"><span class=\"kxed-pagination-icon\" aria-hidden=\"true\" data-icon=\"prev\"></span></button></li>"), "{first}");
+    assert!(first.contains("<a class=\"kxed-pagination-item\" aria-current=\"page\" aria-label=\"Page 1\" data-livecell-navigate=\"\" href=\"/users\">1</a>"));
     assert!(first.contains("href=\"/users?users_page=2\">2</a>"));
     assert!(
         first.contains("href=\"/users?users_page=3\">3</a>"),
         "an ellipsis never hides a single page"
     );
-    assert!(!first.contains("kxed-table-page-gap"), "{first}");
+    assert!(!first.contains("kxed-pagination-ellipsis"), "{first}");
     assert!(first.contains("href=\"/users?users_page=4\">4</a>"));
+    assert!(!first.contains("kxed-table-page-link"));
+    assert!(format!(
+        "{:?}",
+        Table::make(&located(None).await)
+            .render()
+            .assets()
+            .descriptors()
+    )
+    .contains("pagination"));
 
     let last = Table::make(&located(Some("users_page=4")).await)
         .column(TextColumn::make("name"))
         .render_schema(&context.ctx())
         .into_string();
-    assert!(last
-        .contains("<button class=\"kxed-table-page-link\" disabled type=\"button\">Next</button>"));
+    assert!(last.contains("<button class=\"kxed-pagination-item\" aria-label=\"Next\" disabled type=\"button\"><span class=\"kxed-pagination-icon\" aria-hidden=\"true\" data-icon=\"next\"></span></button>"));
     assert!(last.contains("rel=\"prev\""));
 }
 
@@ -155,10 +159,10 @@ async fn many_pages_collapse_into_ellipses_around_the_current_page() {
         }
     };
     let pages = |html: &str| -> Vec<String> {
-        html.split("kxed-table-page")
+        html.split("kxed-pagination-")
             .skip(1)
             .filter_map(|chunk| {
-                if chunk.starts_with("-gap") {
+                if chunk.starts_with("ellipsis") {
                     return Some("...".to_string());
                 }
                 let text = chunk.split('>').nth(1)?.split('<').next()?;
@@ -166,7 +170,7 @@ async fn many_pages_collapse_into_ellipses_around_the_current_page() {
             })
             .collect()
     };
-    let gap = "<span class=\"kxed-table-page-gap\" aria-hidden=\"true\">...</span>";
+    let gap = "<li><span class=\"kxed-pagination-ellipsis\" aria-hidden=\"true\">...</span></li>";
 
     let first = Table::make(&render(None).await)
         .column(TextColumn::make("name"))
@@ -190,7 +194,7 @@ async fn many_pages_collapse_into_ellipses_around_the_current_page() {
     );
     assert!(
         middle.contains(
-            "aria-current=\"page\" data-livecell-navigate=\"\" href=\"/users?users_page=5\">5</a>"
+            "aria-current=\"page\" aria-label=\"Page 5\" data-livecell-navigate=\"\" href=\"/users?users_page=5\">5</a>"
         ),
         "{middle}"
     );

@@ -1,88 +1,68 @@
-//! 分页条贴在表格下方末尾侧：上一页、页码、下一页，最后是每页条数。游标地址由数据源返回，
-//! 不从页码推算；只有页码模式且总数已知时才显示页码窗口。
+//! 分页条贴在表格下方末尾侧，DOM 与独立 `Pagination` 相同，固定取 sm 档：上一页、页码、下一页，
+//! 最后是每页条数。游标地址由数据源返回，不从页码推算；只有页码模式且总数已知时才显示页码窗口。
 
 use super::toolbar::per_page_select;
 use super::Frame;
+use crate::pagination::markup::{self, Step};
 use crate::pagination::{page_items, PageItem};
-use crate::schema::ElementKind;
-use crate::{Html, HtmlA, HtmlButton, HtmlNav, HtmlSpan, ToHtml};
+use crate::schema::{ElementKind, Size};
+use crate::{Html, ToHtml};
 
 /// 页码窗口与独立 `Pagination` 同一套折叠：首尾各留一页，当前页左右各留一页，其余写成省略号。
 const EDGE: u32 = 1;
 const AROUND: u32 = 1;
 
+pub(in crate::table::render) const SIZE: Size = Size::Sm;
+
 /// 内容不足一页时不渲染分页条；声明了每页条数时只要有记录就保留，用户才能把条数改回去。
 pub(super) fn render(frame: &Frame<'_>) -> Option<Html> {
-    let previous = frame.state.has_previous_page();
-    let next = frame.state.has_next_page();
+    let previous = frame.state.previous_url();
+    let next = frame.state.next_url();
     let size = per_page_select(frame).filter(|_| !frame.state.records().is_empty());
-    if !previous && !next && size.is_none() {
+    if previous.is_none() && next.is_none() && size.is_none() {
         return None;
     }
-    let mut nav = HtmlNav::new()
-        .class(ElementKind::TABLE_PAGINATION.default_classes())
-        .aria("label", frame.table.pagination.label.get(&frame.ctx));
+    let texts = &frame.table.pagination;
+    let mut items = vec![step(
+        &texts.previous_label.get(&frame.ctx),
+        previous,
+        Step::Previous,
+    )];
     let current = frame.state.query().page();
-    nav = nav.child(step(
-        &frame.table.pagination.previous_label.get(&frame.ctx),
-        frame.state.previous_url(),
-        "prev",
-    ));
     if let Some(total) = frame.state.total_pages() {
         for item in page_items(current, total, AROUND, EDGE) {
-            nav = nav.child(match item {
+            items.push(match item {
                 PageItem::Page(page) => page_link(frame, page, page == current),
-                PageItem::Gap => gap(),
+                PageItem::Gap => markup::gap(),
             });
         }
     }
-    nav = nav.child(step(
-        &frame.table.pagination.next_label.get(&frame.ctx),
-        frame.state.next_url(),
-        "next",
-    ));
+    items.push(step(&texts.next_label.get(&frame.ctx), next, Step::Next));
+    let mut nav = markup::nav(SIZE, &texts.label.get(&frame.ctx))
+        .class(ElementKind::TABLE_PAGINATION.default_classes())
+        .child(markup::list(items));
     if let Some(size) = size {
         nav = nav.child(size);
     }
-    Some(nav.to_html())
+    Some(nav.to_html().style(markup::pagination_style()))
 }
 
-/// 不可用的上一页与下一页渲染成 disabled 按钮而不是无 href 的链接：
-/// 没有 href 的 `<a>` 不可聚焦，键盘用户会直接跳过它。
-fn step(label: &str, url: Option<String>, relation: &str) -> Html {
-    let Some(url) = url else {
-        return HtmlButton::new()
-            .class(ElementKind::TABLE_PAGE_LINK.default_classes())
-            .r#type("button")
-            .disabled()
-            .child(Html::text(label))
-            .to_html();
+fn step(label: &str, url: Option<String>, kind: Step) -> Html {
+    let control = match url {
+        Some(url) => markup::link(url, label, kind.content(), kind.relation(), false),
+        None => markup::disabled(label, kind.content()),
     };
-    HtmlA::new()
-        .class(ElementKind::TABLE_PAGE_LINK.default_classes())
-        .href(url)
-        .rel(relation)
-        .data("livecell-navigate", "")
-        .child(Html::text(label))
-        .to_html()
+    markup::item(control)
 }
 
 fn page_link(frame: &Frame<'_>, page: u32, current: bool) -> Html {
-    let mut link = HtmlA::new()
-        .class(ElementKind::TABLE_PAGE_LINK.default_classes())
-        .href(frame.state.page_url(page))
-        .data("livecell-navigate", "")
-        .child(Html::text(&page.to_string()));
-    if current {
-        link = link.aria("current", "page");
-    }
-    link.to_html()
-}
-
-fn gap() -> Html {
-    HtmlSpan::new()
-        .class(ElementKind::TABLE_PAGE_GAP.default_classes())
-        .aria("hidden", "true")
-        .child(Html::text("..."))
-        .to_html()
+    let label = format!("{} {page}", frame.ctx.sdui("sdui-pagination-page"));
+    let text = Html::text(&page.to_string());
+    markup::item(markup::link(
+        frame.state.page_url(page),
+        &label,
+        text,
+        None,
+        current,
+    ))
 }

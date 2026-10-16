@@ -28,11 +28,7 @@ const AVATAR_MORE: ElementKind = ElementKind::new("kxed-avatar-more");
 
 /// 头像尺寸映射到 `data-kxed-size`，与 Transfer、Cascader 等选择器字段同一套 token。
 pub(crate) const fn size_token(size: Size) -> &'static str {
-    match size {
-        Size::Small => "sm",
-        Size::Medium => "md",
-        Size::Large => "lg",
-    }
+    size.name()
 }
 
 /// 名字的稳定哈希，FNV-1a 64 位。只用于头像取色，不追求密码学强度，手写几行即可，不必新增依赖。

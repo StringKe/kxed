@@ -53,7 +53,7 @@ impl Wizard {
             next_label: crate::i18n::msg("sdui-next"),
             previous_label: crate::i18n::msg("sdui-wizard-back"),
             vertical: false,
-            size: Size::Medium,
+            size: Size::Md,
             variant: StepsVariant::Default,
             status_labels: StatusLabels::default(),
             span: ColumnSpan::default(),
@@ -101,7 +101,7 @@ impl Wizard {
         self
     }
 
-    /// 步骤条尺寸，只有 `Size::Small` 改变外观。
+    /// 步骤条尺寸，只有 `Size::Xs` 与 `Size::Sm` 改变外观。
     pub fn size(mut self, size: Size) -> Self {
         self.size = size;
         self
@@ -138,7 +138,7 @@ impl Wizard {
         if self.vertical {
             wizard = wizard.class("kxed-wizard-vertical");
         }
-        if self.size == Size::Small {
+        if matches!(self.size, Size::Xs | Size::Sm) {
             wizard = wizard.class("kxed-wizard-small");
         }
         if let Some(class) = self.variant.class() {

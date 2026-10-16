@@ -152,6 +152,12 @@ async fn delete_uses_a_popconfirm_on_rows_and_record_headers() {
         "{list}"
     );
     assert!(list.contains("Delete this Note?"), "{list}");
+    assert_eq!(
+        list.matches("data-placement=\"start\"").count(),
+        2,
+        "{list}"
+    );
+    assert!(!list.contains("data-placement=\"top\""), "{list}");
     assert!(!list.contains("class=\"kxed-modal\""), "{list}");
 
     let edit = mount(&notes, "/notes/1/edit", None).await;
@@ -161,9 +167,9 @@ async fn delete_uses_a_popconfirm_on_rows_and_record_headers() {
     assert!(!edit.contains("class=\"kxed-modal\""), "{edit}");
 }
 
-/// 行内操作与删除触发都是描边按钮，一页里只有页头保留实心主按钮。
+/// 行内操作与删除触发都是小号 ghost 按钮，每行不出现实心或描边的危险按钮；页头删除保持描边。
 #[tokio::test]
-async fn row_operations_and_delete_triggers_are_outlined() {
+async fn row_operations_are_small_ghost_buttons_and_header_delete_is_outlined() {
     let notes = Notes::seed();
     notes.allow_action("rename", Some(1), true);
     let html = mount(&notes, "/notes", None).await;
@@ -177,8 +183,18 @@ async fn row_operations_and_delete_triggers_are_outlined() {
         .collect();
     assert_eq!(tags.len(), 3, "{tags:#?}");
     for tag in tags {
-        assert!(tag.contains("kxed-button-outlined"), "{tag}");
+        assert!(tag.contains("kxed-button-ghost"), "{tag}");
+        assert!(tag.contains("data-kxed-size=\"sm\""), "{tag}");
+        assert!(!tag.contains("kxed-button-outlined"), "{tag}");
     }
+
+    let edit = header(&mount(&notes, "/notes/1/edit", None).await);
+    let delete = edit
+        .split("<button")
+        .map(|rest| &rest[..rest.find('>').unwrap_or(rest.len())])
+        .find(|tag| tag.contains("aria-haspopup=\"dialog\""))
+        .expect("header delete");
+    assert!(delete.contains("kxed-button-outlined"), "{delete}");
 }
 
 #[tokio::test]
@@ -198,8 +214,10 @@ async fn rows_with_more_than_three_operations_fold_the_rest_into_a_menu() {
         .expect("row menu trigger")..];
     assert!(menu.contains(">More</button>"), "{html}");
     assert_eq!(html.matches("role=\"alertdialog\"").count(), 2, "{html}");
+    // 行内与页头的「More」是同一个 Menu 组件，不再经 ActionGroup 外壳。
+    assert!(html.contains("data-livecell-key=\"menu:row-1\""), "{html}");
     assert!(
-        html.contains("data-livecell-key=\"action-group:row-1\""),
+        !html.contains("data-livecell-key=\"action-group:"),
         "{html}"
     );
 }

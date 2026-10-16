@@ -121,7 +121,7 @@ fn entries_escape_record_content_and_fall_back_to_a_placeholder() {
     assert!(!html.contains("<script>"));
     assert!(html.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
     assert!(html.contains("<span class=\"kxed-infolist-placeholder\">--</span>"));
-    assert!(html.contains("<span class=\"kxed-infolist-badge\">&lt;scrip...</span>"));
+    assert!(html.contains("<span class=\"kxed-badge\" data-variant=\"light\">&lt;scrip...</span>"));
     assert!(html.contains(">[&lt;scr...]</dd>"));
 }
 

@@ -3,7 +3,7 @@
 
 mod render;
 
-use super::state_key;
+use super::{state_key, OverlaySize};
 use crate::actions::chrome::ActionChrome;
 use crate::schema::{
     field_api::component_asset_builders, Closure, ClosureCtx, IntoClosure, IntoSchema, Schema,
@@ -39,29 +39,6 @@ impl DrawerPlacement {
             Self::End => "end",
             Self::Top => "top",
             Self::Bottom => "bottom",
-        }
-    }
-}
-
-/// 面板在滑出方向上的尺寸档位，具体长度由 overlay.css 定义，页面不写任意长度。
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum DrawerSize {
-    Small,
-    #[default]
-    Medium,
-    Large,
-    ExtraLarge,
-    Full,
-}
-
-impl DrawerSize {
-    pub const fn token(self) -> &'static str {
-        match self {
-            Self::Small => "sm",
-            Self::Medium => "md",
-            Self::Large => "lg",
-            Self::ExtraLarge => "xl",
-            Self::Full => "full",
         }
     }
 }
@@ -102,7 +79,7 @@ pub struct Drawer {
     pub(super) heading: Closure<String>,
     pub(super) description: Option<Closure<String>>,
     pub(super) placement: DrawerPlacement,
-    pub(super) size: DrawerSize,
+    pub(super) size: OverlaySize,
     pub(super) schema: SchemaSource,
     pub(super) footer: Option<SchemaSource>,
     pub(super) trigger: Option<ActionChrome>,
@@ -125,7 +102,7 @@ impl Drawer {
             heading: Closure::value(String::new()),
             description: None,
             placement: DrawerPlacement::default(),
-            size: DrawerSize::default(),
+            size: OverlaySize::default(),
             schema: Schema::new().into_schema(),
             footer: None,
             trigger: None,
@@ -158,7 +135,8 @@ impl Drawer {
         self
     }
 
-    pub fn size(mut self, size: DrawerSize) -> Self {
+    /// 面板在滑出方向上的尺寸，与 Modal 共用一套宽度阶梯；上下方向时它是高度。
+    pub fn size(mut self, size: OverlaySize) -> Self {
         self.size = size;
         self
     }

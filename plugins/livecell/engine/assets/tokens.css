@@ -1,5 +1,5 @@
-/* 基础主题 token。颜色、阴影、圆角、字体栈取 Mantine 8 默认主题，字阶、行高、间距与动效取 Ant Design spec。
-   语义色按 Mantine variant 算法从色阶派生：light 方案 primaryShade 6，dark 方案 8。
+/* 设计系统唯一来源，分基础、语义、组件三层，组件 CSS 只读语义层与 data-kxed-size 赋值的组件层（docs/SDUI.md#设计系统）。
+   颜色、阴影、圆角、焦点取 Mantine 8，实心与文字取满足 WCAG AA 的最浅一档；字阶、间距、尺寸与动效取 Ant Design spec。
    每条随配色变化的 token 先写纯 light 值，再写 light-dark()，由 color-scheme 与 data-kxed-theme 选档。 */
 :root {
   color-scheme: light dark;
@@ -106,16 +106,28 @@
   --kxed-muted: color-mix(in srgb, var(--kxed-gray-6) 40%, var(--kxed-gray-7)); --kxed-muted: light-dark(color-mix(in srgb, var(--kxed-gray-6) 40%, var(--kxed-gray-7)), var(--kxed-dark-1));
   --kxed-placeholder: var(--kxed-gray-5); --kxed-placeholder: light-dark(var(--kxed-gray-5), var(--kxed-dark-3));
   --kxed-border: var(--kxed-gray-4); --kxed-border: light-dark(var(--kxed-gray-4), var(--kxed-dark-4));
-  --kxed-default-hover: var(--kxed-gray-0); --kxed-default-hover: light-dark(var(--kxed-gray-0), var(--kxed-dark-5));
+  --kxed-divider: var(--kxed-gray-3); --kxed-divider: light-dark(var(--kxed-gray-3), var(--kxed-dark-4));
+  --kxed-default-hover: var(--kxed-gray-1); --kxed-default-hover: light-dark(var(--kxed-gray-1), var(--kxed-dark-5));
   --kxed-disabled: var(--kxed-gray-2); --kxed-disabled: light-dark(var(--kxed-gray-2), var(--kxed-dark-6));
   --kxed-disabled-color: var(--kxed-gray-5); --kxed-disabled-color: light-dark(var(--kxed-gray-5), var(--kxed-dark-3));
   --kxed-disabled-border: var(--kxed-gray-3); --kxed-disabled-border: light-dark(var(--kxed-gray-3), var(--kxed-dark-4));
   --kxed-overlay: rgb(0 0 0 / 0.6);
 
-  /* Mantine 的焦点环是主色实线 outline 加 2px 偏移，不是半透明光晕。 */
+  /* Mantine 的焦点环是主色实线 outline 加 2px 偏移，不是半透明光晕；会裁切的容器里改用向内偏移。 */
   --kxed-ring: var(--kxed-primary);
-  --kxed-focus-outline: 2px solid var(--kxed-ring);
+  --kxed-focus-width: 2px;
+  --kxed-focus-outline: var(--kxed-focus-width) solid var(--kxed-ring);
   --kxed-focus-offset: 2px;
+  --kxed-focus-offset-inset: -2px;
+
+  /* 层级：锚点浮层高于 Modal，Modal 里的下拉因此可见；会话过期提示压住一切。 */
+  --kxed-z-sticky: 10;
+  --kxed-z-sidebar: 100;
+  --kxed-z-overlay: 1000;
+  --kxed-z-dropdown: 1100;
+  --kxed-z-notification: 1200;
+  --kxed-z-tooltip: 1300;
+  --kxed-z-expired: 2147483000;
 
   --kxed-shadow-xs: 0 0.0625rem 0.1875rem rgb(0 0 0 / 0.05), 0 0.0625rem 0.125rem rgb(0 0 0 / 0.1);
   --kxed-shadow-sm: 0 0.0625rem 0.1875rem rgb(0 0 0 / 0.05), rgb(0 0 0 / 0.05) 0 0.625rem 0.9375rem -0.3125rem, rgb(0 0 0 / 0.04) 0 0.4375rem 0.4375rem -0.3125rem;
@@ -130,6 +142,7 @@
   --kxed-radius-lg: 1rem;
   --kxed-radius-xl: 2rem;
   --kxed-radius: var(--kxed-radius-sm);
+  --kxed-radius-pill: 999px;
 
   --kxed-font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
   --kxed-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
@@ -153,6 +166,7 @@
   --kxed-font-weight-medium: 500;
   --kxed-font-weight-semibold: 600;
 
+  --kxed-space-half: 0.125rem;
   --kxed-space-1: 0.25rem;
   --kxed-space-2: 0.5rem;
   --kxed-space-3: 0.75rem;
@@ -162,20 +176,87 @@
   --kxed-space-7: 3rem;
   --kxed-space-8: 4rem;
 
+  /* 控件尺寸 xs/sm/md/lg，md 是默认档；同一行、同一工具条的控件取同一档。 */
+  --kxed-control-height-compact: 1.375rem;
+  --kxed-control-height-xs: 1.5rem;
+  --kxed-control-height-sm: 1.875rem;
+  --kxed-control-height-md: 2.25rem;
+  --kxed-control-height-lg: 2.625rem;
+  --kxed-button-px-sm: 0.75rem;
+  --kxed-button-px-md: 1.125rem;
+  --kxed-button-px-lg: 1.375rem;
+  --kxed-input-px-sm: 0.625rem;
+  --kxed-input-px-md: 0.75rem;
+  --kxed-input-px-lg: 1rem;
+  --kxed-icon-button-xs: 1.125rem;
+  --kxed-icon-button-sm: 1.375rem;
+  --kxed-icon-button-md: 1.75rem;
+  --kxed-icon-button-lg: 2.125rem;
+  --kxed-pill-height-sm: 1.125rem;
+  --kxed-pill-height-md: 1.375rem;
+  --kxed-pill-height-lg: 1.625rem;
+  --kxed-check-size-sm: 1rem;
+  --kxed-check-size-md: 1.25rem;
+  --kxed-check-size-lg: 1.5rem;
+  --kxed-icon-size-sm: 0.875rem;
+  --kxed-icon-size-md: 1rem;
+  --kxed-icon-size-lg: 1.25rem;
+  --kxed-icon-size-xl: 3rem;
+  --kxed-row-height-dense: 2rem;
+  --kxed-row-height-default: 2.5rem;
+  --kxed-row-height-comfortable: 3rem;
+  /* 折角、圆点与勾这类 CSS 画的小图形；同一种图形全仓一个边长。 */
+  --kxed-chevron-size: 0.4375rem;
+  --kxed-dot-size-sm: 0.375rem;
+  --kxed-dot-size-md: 0.625rem;
+  --kxed-dot-size-lg: 0.75rem;
+  --kxed-checkmark-height: 0.625rem;
+  --kxed-avatar-size-sm: 1.625rem;
+  --kxed-avatar-size-md: 2.375rem;
+  --kxed-avatar-size-lg: 3.5rem;
+  --kxed-thumb-size-sm: 2.75rem;
+  --kxed-thumb-size-md: 4.5rem;
+  --kxed-thumb-size-lg: 6rem;
+  --kxed-qr-size: 11rem;
+  /* 可滚动区域的高度上限：下拉列表、浮层面板与多行编辑器。 */
+  --kxed-dropdown-max-height: 16rem;
+  --kxed-panel-max-height: 24rem;
+  --kxed-editor-min-height: 10rem;
+  --kxed-editor-max-height: 32rem;
+
   --kxed-duration-fast: 0.1s;
   --kxed-duration-mid: 0.2s;
   --kxed-duration-slow: 0.3s;
+  --kxed-delay-busy: 0.3s;
+  --kxed-delay-hover-open: 0.1s;
+  --kxed-delay-hover-close: 0.1s;
   --kxed-ease-out: cubic-bezier(0.215, 0.61, 0.355, 1);
   --kxed-ease-in: cubic-bezier(0.55, 0.055, 0.675, 0.19);
   --kxed-ease-in-out: cubic-bezier(0.645, 0.045, 0.355, 1);
   --kxed-ease-out-circ: cubic-bezier(0.08, 0.82, 0.17, 1);
+  --kxed-ease-in-back: cubic-bezier(0.71, -0.46, 0.88, 0.6);
+  --kxed-ease-out-quint: cubic-bezier(0.23, 1, 0.32, 1);
+  --kxed-ease-in-quint: cubic-bezier(0.755, 0.05, 0.855, 0.06);
   --kxed-ease-out-back: cubic-bezier(0.12, 0.4, 0.29, 1.46);
+  --kxed-motion-scale-from: 0.96;
+  --kxed-motion-scale-y-from: 0.8;
+  --kxed-motion-shift: 0.5rem;
+  --kxed-loop-spin: 0.8s;
+  --kxed-loop-pulse: 1.5s;
+  --kxed-loop-stripes: 1s;
 }
 
+/* 减少动态效果只靠 token 归零；旋转指示保留 1.6s 慢转，加载态仍可辨认。忙碌延时不归零，短往返照样不闪。 */
 @media (prefers-reduced-motion: reduce) {
   :root {
     --kxed-duration-fast: 0s;
     --kxed-duration-mid: 0s;
     --kxed-duration-slow: 0s;
+    --kxed-motion-scale-from: 1;
+    --kxed-motion-scale-y-from: 1;
+    --kxed-motion-shift: 0;
+    --kxed-loop-pulse: 0s;
+    --kxed-loop-spin: 1.6s;
+    --kxed-loop-stripes: 0s;
   }
 }

@@ -61,7 +61,7 @@ fn intent_button(target: &str, value: &Value, label: &str) -> Html {
     let mut button = HtmlButton::new()
         .class(ElementKind::BUTTON.default_classes())
         .class(Color::Default.class())
-        .class(Size::Small.class())
+        .data(Size::DATA, "sm")
         .r#type("button")
         .data("livecell-update", target)
         .data("livecell-update-value", value.to_string())

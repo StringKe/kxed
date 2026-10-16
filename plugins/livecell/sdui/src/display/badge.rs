@@ -1,5 +1,5 @@
 //! Badge：独立展示型徽标，对标 Mantine Badge，颜色语义遵循 Ant Design。纯展示，不取数、
-//! 不响应事件；颜色统一走 `Color` 语义色，外观由 `data-variant` 与 `data-size` 驱动样式表。
+//! 不响应事件；颜色统一走 `Color` 语义色，外观由 `data-variant` 与 `data-kxed-size` 驱动样式表。
 
 use super::display_style;
 use crate::schema::{Closure, ClosureCtx, Color, IntoClosure, SchemaComponent, Size};
@@ -39,7 +39,7 @@ impl Badge {
             content: content.into_closure(),
             color: Closure::value(Color::Primary),
             variant: BadgeVariant::default(),
-            size: Size::Medium,
+            size: Size::Md,
         }
     }
 
@@ -75,8 +75,10 @@ impl SchemaComponent for Badge {
         let mut badge = HtmlSpan::new()
             .class("kxed-badge")
             .class(color.class())
-            .data("variant", self.variant.token())
-            .data("size", size_token(self.size));
+            .data("variant", self.variant.token());
+        if let Some(size) = self.size.data_value() {
+            badge = badge.data("kxed-size", size);
+        }
         if self.variant == BadgeVariant::Dot {
             badge = badge.child(
                 HtmlSpan::new()
@@ -89,13 +91,5 @@ impl SchemaComponent for Badge {
             .child(Html::text(&self.content.get(context)))
             .to_html()
             .style(display_style())
-    }
-}
-
-const fn size_token(size: Size) -> &'static str {
-    match size {
-        Size::Small => "sm",
-        Size::Medium => "md",
-        Size::Large => "lg",
     }
 }

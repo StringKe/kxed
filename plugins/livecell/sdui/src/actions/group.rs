@@ -1,4 +1,4 @@
-//! action 分组：一组 action 收进一个下拉面板，触发按钮与面板共用一个 Alpine 作用域。
+//! action 分组：一组 action 收进以分组 chrome 为触发按钮的 `Menu`，页头与表格行的「更多」因此是同一个组件。
 //! 分组本身也是 action，可见性与授权不成立时整组不渲染，组内每个 action 再各自判定。
 
 use super::builders::{action_chrome_builders, action_control_builders};
@@ -6,10 +6,10 @@ use super::chrome::ActionChrome;
 use super::Action;
 use crate::menu::{Menu, MenuItem, MenuPlacement};
 use crate::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
-use crate::{Button, Html, HtmlDiv, ToHtml};
+use crate::{Html, HtmlDiv, ToHtml};
 
-/// 下拉面板相对触发按钮的对齐方向。对齐是每个分组一个取值，写成 inline style，
-/// 不为两个取值新增 utility class；`End` 与 `actions.css` 的默认定位一致，因此不写样式。
+/// 菜单面板相对触发按钮的对齐方向。分组按它选 `MenuPlacement`；账户菜单与租户切换的面板
+/// 仍用 `style` 给出的 inline 定位，`End` 是它们的默认定位，因此不写样式。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ActionGroupAlignment {
     #[default]
@@ -32,13 +32,6 @@ impl ActionGroupAlignment {
         }
     }
 }
-
-/// 面板是 disclosure 而不是 menu：组内是普通按钮与链接，按 Tab 顺序可达，
-/// 声明 menu 语义却不给 menuitem 与方向键模型，读屏会读出空菜单。
-const TRIGGER_REF: &str = "kxedActionGroupTrigger";
-const STATE: &str = "kxedDisclosure({trigger: 'kxedActionGroupTrigger'})";
-// 不拦截冒泡：面板里 action 的确认框挂在 window 上听 Escape，两层一起收起。
-const ESCAPE_EXPRESSION: &str = "open ? dismiss() : null";
 
 pub struct ActionGroup {
     chrome: ActionChrome,
@@ -107,7 +100,7 @@ impl ActionGroup {
         self
     }
 
-    /// 全部 action 收进一个 `role="menu"` 菜单，表格行操作用它。
+    /// 全部 action 收进一个 `role="menu"` 菜单，与默认的 dropdown 形态相同。
     pub fn menu(self) -> Self {
         self.overflow(0)
     }
@@ -123,50 +116,18 @@ impl ActionGroup {
         if let Some(visible) = self.overflow {
             return self.render_overflow(ctx, visible);
         }
-        let items = Html::fragment(
-            self.actions
-                .iter()
-                .map(|action| action.render_with_context(ctx)),
-        );
-        if !self.dropdown.get(ctx) {
-            return HtmlDiv::new()
-                .class(ElementKind::ACTION_GROUP.default_classes())
-                .child(items)
-                .to_html()
-                .with_assets(&self.chrome.assets);
+        if self.dropdown.get(ctx) {
+            return self.render_overflow(ctx, 0);
         }
-        let mut wrapper = HtmlDiv::new()
+        HtmlDiv::new()
             .class(ElementKind::ACTION_GROUP.default_classes())
-            .attr("x-data", STATE)
-            .attr("x-on:keydown.escape", ESCAPE_EXPRESSION)
-            .child(self.trigger(ctx))
-            .child(self.panel(items));
-        if let Some(key) = &self.key {
-            wrapper = wrapper.data("livecell-key", format!("action-group:{}", key.get(ctx)));
-        }
-        wrapper.to_html().with_assets(&self.chrome.assets)
-    }
-
-    fn trigger(&self, ctx: &ClosureCtx<'_>) -> Html {
-        Button::from_chrome(self.chrome.clone())
-            .class(ElementKind::ACTION_GROUP_TRIGGER.default_classes())
-            .alpine("x-ref", TRIGGER_REF)
-            .alpine("x-bind:aria-expanded", "open")
-            .alpine("x-on:click", "toggle()")
-            .render_with_context(ctx)
-    }
-
-    fn panel(&self, items: Html) -> HtmlDiv {
-        let mut panel = HtmlDiv::new()
-            .class(ElementKind::ACTION_GROUP_PANEL.default_classes())
-            .attr("x-show", "open")
-            .attr("x-cloak", "")
-            .attr("x-on:click.outside", "close()")
-            .child(items);
-        if let Some(style) = self.alignment.style() {
-            panel = panel.attr("style", style);
-        }
-        panel
+            .children(
+                self.actions
+                    .iter()
+                    .map(|action| action.render_with_context(ctx)),
+            )
+            .to_html()
+            .with_assets(&self.chrome.assets)
     }
 
     fn render_overflow(&self, ctx: &ClosureCtx<'_>, visible: usize) -> Html {

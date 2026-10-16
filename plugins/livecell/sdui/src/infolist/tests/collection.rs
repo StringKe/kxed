@@ -18,12 +18,12 @@ fn list_entries_expand_arrays_into_badges_and_fold_the_rest() {
 
     assert!(html.contains(concat!(
         "<ul class=\"kxed-infolist-list\">",
-        "<li class=\"kxed-infolist-badge\">alpha</li>",
-        "<li class=\"kxed-infolist-badge\">beta</li>",
-        "<li class=\"kxed-infolist-badge\">+1</li>",
+        "<li class=\"kxed-badge\" data-variant=\"light\">alpha</li>",
+        "<li class=\"kxed-badge\" data-variant=\"light\">beta</li>",
+        "<li class=\"kxed-badge\" data-variant=\"light\">+1</li>",
         "</ul>"
     )));
-    assert!(html.contains("<li class=\"kxed-infolist-badge\">solo</li>"));
+    assert!(html.contains("<li class=\"kxed-badge\" data-variant=\"light\">solo</li>"));
     assert!(html.contains("<span class=\"kxed-infolist-placeholder\">--</span>"));
 }
 
@@ -78,7 +78,7 @@ fn nested_entries_read_the_item_record_not_the_outer_one() {
     assert!(!html.contains("outer owner"));
     assert!(html.contains("<dd class=\"kxed-infolist-entry-value\">inner one</dd>"));
     assert!(html.contains("<span class=\"kxed-infolist-placeholder\">unassigned</span>"));
-    assert!(html.contains("<li class=\"kxed-infolist-badge\">tape</li>"));
+    assert!(html.contains("<li class=\"kxed-badge\" data-variant=\"light\">tape</li>"));
     assert!(html.contains("<span class=\"kxed-infolist-placeholder\">empty</span>"));
     assert_eq!(html.matches("<dl class=\"kxed-infolist\">").count(), 3);
 }

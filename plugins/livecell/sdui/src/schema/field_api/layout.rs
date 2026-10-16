@@ -1,9 +1,14 @@
-//! 排版与内容槽位 builder：焦点、提示、栅格跨列、复制按钮与 label/控件周围的八个槽。
+//! 排版与内容槽位 builder：尺寸、焦点、提示、栅格跨列、复制按钮与 label/控件周围的八个槽。
 
-/// 生成 `autofocus`、`hidden`、`tooltip`、`column_span` 与 `copyable` builder。
+/// 生成 `size`、`autofocus`、`hidden`、`tooltip`、`column_span` 与 `copyable` builder。
 #[macro_export]
 macro_rules! field_layout_builders {
     () => {
+        /// 同一行的字段、按钮取同一档，高度才能对齐。
+        pub fn size(mut self, size: $crate::Size) -> Self {
+            self.field.size = size;
+            self
+        }
         pub fn autofocus(self) -> Self {
             self.autofocus_if(true)
         }

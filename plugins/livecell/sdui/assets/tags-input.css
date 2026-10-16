@@ -1,5 +1,5 @@
-/* TagsInput：外壳沿用输入框的 36px 高度、默认边框与聚焦换主色边框，tag 是 Mantine Pill 形态。
-   外壳与内部 input 同带 kxed-tags-input，因此外壳规则限定在 div 上。 */
+/* TagsInput：外壳与同档输入框等高、默认边框、聚焦换主色边框，tag 是 Mantine Pill 形态。
+   外壳与内部 input 同带 kxed-tags-input，因此外壳规则限定在 div 上；一行 pill 加上下留白正好是控件高。 */
 
 div.kxed-tags-input {
   box-sizing: border-box;
@@ -7,10 +7,10 @@ div.kxed-tags-input {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--kxed-space-1);
-  min-height: 2.25rem;
+  min-height: var(--kxed-input-height);
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
-  padding: 0.1875rem var(--kxed-space-2);
+  padding: calc((var(--kxed-input-height) - 2px - var(--kxed-pill-height)) / 2) var(--kxed-space-2);
   background: var(--kxed-surface);
   transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
@@ -34,13 +34,13 @@ div.kxed-tags-input:has(> input:disabled) {
 .kxed-tags-input input {
   flex: 1 1 8rem;
   min-width: 6rem;
-  min-height: 1.75rem;
+  height: var(--kxed-pill-height);
   border: 0;
   padding: 0 var(--kxed-space-1);
   background: transparent;
   color: inherit;
   font: inherit;
-  font-size: var(--kxed-font-size-sm);
+  font-size: var(--kxed-input-font-size);
   outline: none;
 }
 
@@ -52,8 +52,9 @@ div.kxed-tags-input:has(> input:disabled) {
   display: inline-flex;
   align-items: center;
   gap: var(--kxed-space-1);
-  min-height: 1.375rem;
-  border-radius: 999px;
+  box-sizing: border-box;
+  height: var(--kxed-pill-height);
+  border-radius: var(--kxed-radius-pill);
   padding: 0 var(--kxed-space-1) 0 var(--kxed-space-2);
   background: var(--kxed-subtle);
   color: var(--kxed-text);
@@ -77,13 +78,13 @@ div.kxed-tags-input:has(> input:disabled) {
 }
 
 .kxed-tags-input .kxed-tag button {
-  width: 1rem;
-  height: 1rem;
+  width: var(--kxed-icon-button-xs);
+  height: var(--kxed-icon-button-xs);
 }
 
 .kxed-tags-clear {
-  width: 1.5rem;
-  height: 1.5rem;
+  width: var(--kxed-icon-button-sm);
+  height: var(--kxed-icon-button-sm);
   margin-inline-start: auto;
   font-size: var(--kxed-font-size-md);
 }
@@ -97,5 +98,5 @@ div.kxed-tags-input:has(> input:disabled) {
 .kxed-tags-input .kxed-tag button:focus-visible,
 .kxed-tags-clear:focus-visible {
   outline: var(--kxed-focus-outline);
-  outline-offset: 1px;
+  outline-offset: var(--kxed-focus-offset);
 }

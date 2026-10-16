@@ -51,7 +51,7 @@ impl RingProgress {
             center: None,
             thickness: 10,
             round_caps: false,
-            size: Size::Medium,
+            size: Size::Md,
         }
     }
 
@@ -120,7 +120,7 @@ impl SchemaComponent for RingProgress {
         };
         let mut root = HtmlDiv::new()
             .class("kxed-ring-progress")
-            .data("size", size_token(self.size))
+            .data("kxed-size", size_token(self.size))
             .role("img")
             .aria("label", summary)
             .child(svg);

@@ -90,7 +90,7 @@ impl Progress {
             show_info: true,
             steps: 0,
             sections: Vec::new(),
-            size: Size::Medium,
+            size: Size::Md,
         }
     }
 
@@ -252,7 +252,7 @@ impl SchemaComponent for Progress {
             .class(color.class())
             .data("kind", kind_token(self.kind))
             .data("status", status.token())
-            .data("size", size_token(self.size))
+            .data("kxed-size", size_token(self.size))
             .role("progressbar")
             .aria("label", self.label.get(context))
             .aria("valuemin", "0")
@@ -281,9 +281,5 @@ const fn kind_token(kind: ProgressKind) -> &'static str {
 }
 
 pub(super) const fn size_token(size: Size) -> &'static str {
-    match size {
-        Size::Small => "sm",
-        Size::Medium => "md",
-        Size::Large => "lg",
-    }
+    size.name()
 }

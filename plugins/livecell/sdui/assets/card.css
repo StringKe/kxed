@@ -3,8 +3,6 @@
 
 .kxed-card {
   --kxed-card-pad: var(--kxed-space-4);
-  --kxed-card-line: var(--kxed-gray-3);
-  --kxed-card-line: light-dark(var(--kxed-gray-3), var(--kxed-dark-4));
   display: grid;
   overflow: hidden;
   border: 1px solid var(--kxed-border);
@@ -40,8 +38,8 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--kxed-space-3);
-  min-height: 3rem;
-  border-block-end: 1px solid var(--kxed-card-line);
+  min-height: var(--kxed-space-7);
+  border-block-end: 1px solid var(--kxed-divider);
   padding: var(--kxed-space-2) var(--kxed-card-pad);
 }
 
@@ -69,7 +67,7 @@
   display: flex;
   justify-content: flex-end;
   gap: var(--kxed-space-2);
-  border-block-start: 1px solid var(--kxed-card-line);
+  border-block-start: 1px solid var(--kxed-divider);
   padding: var(--kxed-space-3) var(--kxed-card-pad);
 }
 
@@ -85,6 +83,6 @@
 }
 
 .kxed-card-section-bordered {
-  border-block: 1px solid var(--kxed-card-line);
+  border-block: 1px solid var(--kxed-divider);
   padding-block: var(--kxed-space-3);
 }

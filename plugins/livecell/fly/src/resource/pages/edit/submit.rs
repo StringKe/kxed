@@ -2,13 +2,14 @@
 
 use super::EditPage;
 use crate::i18n;
-use crate::resource::feedback::{notify_error, report_write_error};
+use crate::resource::feedback::form_write_error;
 use crate::resource::{ResourceContract, ResourceOperation};
 use kxed_livecell_sdui::EventCtx;
 use serde_json::Value;
 
 impl<R: ResourceContract> EditPage<R> {
     pub(super) async fn save(&mut self, ctx: &mut EventCtx<'_>) {
+        self.form_error = None;
         let Some(id) = self.id.clone() else {
             return;
         };
@@ -24,6 +25,8 @@ impl<R: ResourceContract> EditPage<R> {
         match outcome {
             Ok(()) => {
                 merge_saved(&mut self.record, data);
+                // 保存后的记录就是新的基准，离开守卫随之解除。
+                self.form.fill(self.record.clone());
                 let saved = i18n::text(
                     &self.locale,
                     "fly-saved",
@@ -31,16 +34,14 @@ impl<R: ResourceContract> EditPage<R> {
                 );
                 ctx.notify("success", saved);
             }
-            Err(error) => report_write_error(ctx, &self.locale, &error, str::to_string),
+            Err(error) => self.form_error = form_write_error(ctx, &self.locale, &error),
         }
     }
 
     pub(super) async fn delete(&mut self, ctx: &mut EventCtx<'_>) {
+        self.form_error = None;
         if !self.deletable || !self.access.allows(ResourceOperation::Delete) {
-            ctx.notify(
-                "warning",
-                i18n::text(&self.locale, "fly-operation-denied", &[]),
-            );
+            self.form_error = Some(i18n::text(&self.locale, "fly-operation-denied", &[]));
             return;
         }
         let Some(id) = self.id.clone() else {
@@ -57,7 +58,7 @@ impl<R: ResourceContract> EditPage<R> {
                 ctx.notify("success", deleted);
                 ctx.navigate(self.routes.index());
             }
-            Err(error) => notify_error(ctx, &self.locale, &error),
+            Err(error) => self.form_error = Some(error.localized_message(&self.locale)),
         }
     }
 }

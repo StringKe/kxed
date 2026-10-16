@@ -1,7 +1,7 @@
 //! HoverCard：指针停留或键盘聚焦在目标上时展开的预览卡片。卡片内容由服务端预先渲染，
 //! 聚焦同样能打开它，键盘用户不会因为没有指针而拿不到这份内容。
 
-use super::{overlay_style, state_key, OverlayPlacement};
+use super::{overlay_style, state_key, OverlayPlacement, ANCHORED_TRANSITION, HOVER_DELAY};
 use crate::schema::{
     Closure, ClosureCtx, IntoClosure, IntoSchema, Schema, SchemaComponent, SchemaSource,
 };
@@ -26,8 +26,8 @@ impl HoverCard {
             schema: Schema::new().into_schema(),
             label: None,
             placement: OverlayPlacement::default(),
-            open_delay: 150,
-            close_delay: 150,
+            open_delay: HOVER_DELAY,
+            close_delay: HOVER_DELAY,
         }
     }
 
@@ -74,8 +74,11 @@ impl SchemaComponent for HoverCard {
             .data("placement", self.placement.token())
             .role("dialog")
             .attr("x-show", "open")
-            .attr("x-cloak", "")
-            .child(self.schema.get(context).render(context));
+            .attr("x-cloak", "");
+        for (name, value) in ANCHORED_TRANSITION {
+            card = card.attr(name, value);
+        }
+        card = card.child(self.schema.get(context).render(context));
         if let Some(label) = &self.label {
             card = card.aria("label", label.get(context));
         }

@@ -112,13 +112,19 @@ fn badge_cells_map_values_to_semantic_colours_and_escape_the_record() {
 
     let open = cell(&column, json!({"status": "open"}));
     assert!(
-        open.contains("class=\"kxed-table-badge kxed-color-success\">open</span>"),
+        open.contains(
+            "<span class=\"kxed-badge kxed-color-success\" data-variant=\"light\">open</span>"
+        ),
         "{open}"
+    );
+    assert!(
+        !open.contains("data-kxed-size"),
+        "表格徽章取 md 档，不写尺寸属性：{open}"
     );
 
     let unmapped = cell(&column, json!({"status": "<script>x</script>"}));
     assert!(
-        unmapped.contains("class=\"kxed-table-badge\">&lt;script&gt;"),
+        unmapped.contains("<span class=\"kxed-badge\" data-variant=\"light\">&lt;script&gt;"),
         "{unmapped}"
     );
     assert!(!unmapped.contains("<script>"), "{unmapped}");
@@ -132,7 +138,7 @@ fn an_empty_badge_value_falls_back_to_the_placeholder_without_a_pill() {
     );
 
     assert!(html.contains(">--</td>"), "{html}");
-    assert!(!html.contains("kxed-table-badge"), "{html}");
+    assert!(!html.contains("kxed-badge"), "{html}");
 }
 
 #[test]

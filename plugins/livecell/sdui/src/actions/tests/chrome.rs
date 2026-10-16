@@ -1,5 +1,5 @@
 use crate::actions::{Action, Button, IconPosition, Link};
-use crate::{ClosureCtx, Color, Html, RenderOperation, Viewer};
+use crate::{ClosureCtx, Color, Html, RenderOperation, Size, Viewer};
 use serde_json::json;
 use std::collections::BTreeMap;
 
@@ -68,8 +68,35 @@ fn chrome_decorations_reach_button_and_link_alike() {
     let icon_at = link.find("kxed-action-icon").expect("link renders an icon");
     let label_at = link.find("Docs").expect("link renders its label");
     assert!(label_at < icon_at, "icon_after must place the icon last");
-    // 链接不叠按钮的尺寸与 variant class，否则正文里的链接会拿到按钮排版。
-    assert!(!link.contains("kxed-button-md"));
+    // 链接不叠按钮的尺寸与 variant，否则正文里的链接会拿到按钮排版。
+    assert!(!link.contains("data-kxed-size"));
+}
+
+#[test]
+fn button_size_is_a_data_attribute_and_md_writes_none() {
+    let sized = |size: Size| Button::make("Save").size(size).render().into_string();
+    assert!(sized(Size::Xs).contains(" data-kxed-size=\"xs\""));
+    assert!(sized(Size::Sm).contains(" data-kxed-size=\"sm\""));
+    assert!(sized(Size::Lg).contains(" data-kxed-size=\"lg\""));
+    let md = sized(Size::Md);
+    assert!(!md.contains("data-kxed-size"), "{md}");
+    assert!(!md.contains("kxed-button-md"), "{md}");
+    assert_eq!(Button::make("Save").render().into_string(), md);
+}
+
+#[test]
+fn buttons_are_neutral_unless_primary_is_explicit() {
+    let plain = Button::make("Cancel").render().into_string();
+    assert!(plain.contains("kxed-color-default"), "{plain}");
+    assert!(!plain.contains("kxed-color-primary"), "{plain}");
+    let action = Action::make("export")
+        .label("Export")
+        .render()
+        .into_string();
+    assert!(action.contains("kxed-color-default"), "{action}");
+    let primary = Button::make("Save").primary().render().into_string();
+    assert!(primary.contains("kxed-color-primary"), "{primary}");
+    assert!(!primary.contains("kxed-color-default"), "{primary}");
 }
 
 #[test]

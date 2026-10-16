@@ -48,7 +48,7 @@
 
 .kxed-select-group {
   display: grid;
-  gap: 0.125rem;
+  gap: var(--kxed-space-half);
 }
 
 .kxed-select-group-label {
@@ -97,14 +97,14 @@
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;
-  min-height: 2.25rem;
+  min-height: var(--kxed-input-height);
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
-  padding: 0 var(--kxed-space-4);
+  padding: 0 var(--kxed-button-px);
   background: var(--kxed-surface);
   color: var(--kxed-text);
-  font-size: var(--kxed-font-size-sm);
-  font-weight: var(--kxed-font-weight-medium);
+  font-size: var(--kxed-input-font-size);
+  font-weight: var(--kxed-font-weight-semibold);
   transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), border-color var(--kxed-duration-fast) var(--kxed-ease-out), color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 

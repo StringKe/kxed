@@ -1,6 +1,6 @@
 use super::{attribute, render_ctx};
 use crate::overlay::{
-    drawer_field, Drawer, DrawerPlacement, DrawerSize, DrawerToggle, DRAWER_FIELD_ROOT,
+    drawer_field, Drawer, DrawerPlacement, DrawerToggle, OverlaySize, DRAWER_FIELD_ROOT,
 };
 use crate::schema::SchemaComponent;
 use crate::store::{apply_field_operation, FieldApply};
@@ -53,6 +53,12 @@ fn closed_drawer_is_a_labelled_modal_dialog_bound_to_the_field_store() {
     assert!(html.contains("&quot;open&quot;:false"));
     assert!(html.contains("x-cloak"));
     assert!(html.contains("x-show=\"kxedOpen()\""));
+    assert!(!html.contains("data-kxed-size"), "md is the default width");
+    assert!(html.contains("x-transition:enter=\"kxed-drawer-enter\""));
+    assert!(html.contains("x-transition:enter-start=\"kxed-drawer-hidden\""));
+    assert!(html.contains("x-transition:leave=\"kxed-drawer-leave\""));
+    assert!(html.contains("x-transition:leave-end=\"kxed-drawer-hidden\""));
+    crate::csp_subset::assert_csp_subset(&html);
     assert!(html.contains("role=\"dialog\""));
     assert!(html.contains("aria-modal=\"true\""));
     assert_eq!(
@@ -166,7 +172,7 @@ fn live_drawer_sends_each_toggle_and_trigger_is_wired_to_the_panel() {
         .live()
         .trigger("Edit")
         .placement(DrawerPlacement::Start)
-        .size(DrawerSize::Large)
+        .size(OverlaySize::Lg)
         .close_after("save")
         .render()
         .into_string();
@@ -186,7 +192,8 @@ fn live_drawer_sends_each_toggle_and_trigger_is_wired_to_the_panel() {
     assert!(html.contains("x-on:click=\"kxedSet(true)\""));
     assert!(html.contains("x-bind:aria-expanded="));
     assert!(html.contains("data-placement=\"start\""));
-    assert!(html.contains("data-size=\"lg\""));
+    assert!(html.contains("data-kxed-size=\"lg\""));
+    assert!(!html.contains("data-size="));
     assert!(
         html.contains(
             "x-on:kxed:message-completed.dot.window=\"kxedCompleted($event, &quot;save&quot;)\""

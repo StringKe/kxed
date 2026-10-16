@@ -1,9 +1,11 @@
-//! Descriptions 形态：边框、label 在值左侧的横排、三档尺寸、按断点的列数与 label 宽度。
-//! 全部是 `<dl>` 上的 class 与 CSS 变量，条目 DOM 不变；没用到任何一项时连样式表都不带。
+//! Descriptions 形态：边框、label 在值左侧的横排、尺寸、按断点的列数与 label 宽度。
+//! 全部是 `<dl>` 上的 class、data 属性与 CSS 变量，条目 DOM 不变；没用到任何一项时连样式表都不带。
 
 use super::component::Infolist;
 use crate::layouts::GridColumns;
+use crate::pagination::markup::size_attr;
 use crate::schema::{Closure, ClosureCtx, IntoClosure, Size};
+use crate::table::TableDensity;
 use crate::widgets::css_length;
 use crate::HtmlDl;
 
@@ -38,14 +40,17 @@ impl Descriptions {
         if self.layout == DescriptionsLayout::Horizontal {
             list = mark(list, "kxed-infolist-horizontal");
         }
-        match self.size {
-            Some(Size::Small) => list = mark(list, "kxed-infolist-sm"),
-            Some(Size::Large) => list = mark(list, "kxed-infolist-lg"),
-            Some(Size::Medium) | None => {}
-        }
         let mut declarations = self.columns.declarations(ctx);
         if !declarations.is_empty() {
             list = mark(list, "kxed-infolist-columns");
+        }
+        let size = self.size.unwrap_or(Size::Md);
+        if let Some(token) = size_attr(size) {
+            styled = true;
+            list = list.data("kxed-size", token);
+        }
+        if self.bordered {
+            list = list.data("density", density(size).as_str());
         }
         // 宽度走白名单，任意字符串进 style 属性会变成 CSS 注入口。
         let width = self.label_width.as_ref().map(|width| width.get(ctx));
@@ -111,4 +116,13 @@ impl Infolist {
 
 pub(super) fn descriptions_style() -> crate::Style {
     crate::style!(file: "assets/descriptions.css")
+}
+
+/// 带边框的格子按 Ant Descriptions 的三档留白换算成表格密度：缺省是 middle，sm 是 small，lg 是 default。
+const fn density(size: Size) -> TableDensity {
+    match size {
+        Size::Xs | Size::Sm => TableDensity::Small,
+        Size::Md => TableDensity::Middle,
+        Size::Lg => TableDensity::Default,
+    }
 }

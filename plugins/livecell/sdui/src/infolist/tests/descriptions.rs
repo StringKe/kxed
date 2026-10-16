@@ -24,19 +24,37 @@ fn the_default_infolist_keeps_its_plain_markup_and_asset_set() {
         .starts_with("<dl class=\"kxed-infolist\">"));
     assert!(!styled(&html));
     assert!(!styled(&descriptions(|infolist| infolist
-        .size(Size::Medium)
+        .size(Size::Md)
         .layout(DescriptionsLayout::Vertical))));
 }
 
 #[test]
-fn bordered_horizontal_and_sized_forms_are_classes_on_the_list() {
-    let html = descriptions(|infolist| infolist.bordered().horizontal().size(Size::Small));
-    assert!(html.__rendered().starts_with("<dl class=\"kxed-infolist kxed-infolist-bordered kxed-infolist-horizontal kxed-infolist-sm\">"));
+fn bordered_and_horizontal_are_classes_and_size_is_the_shared_attribute() {
+    let html = descriptions(|infolist| infolist.bordered().horizontal().size(Size::Sm));
+    assert!(html.__rendered().starts_with("<dl class=\"kxed-infolist kxed-infolist-bordered kxed-infolist-horizontal\" data-density=\"small\" data-kxed-size=\"sm\">"), "{}", html.__rendered());
     assert!(html.__rendered().contains("<dt class=\"kxed-infolist-entry-label\">Name</dt><dd class=\"kxed-infolist-entry-value\">kxed</dd>"));
     assert!(styled(&html));
-    assert!(descriptions(|infolist| infolist.size(Size::Large))
+    assert!(format!("{:?}", html.assets().descriptors()).contains("table-view"));
+    assert!(descriptions(|infolist| infolist.size(Size::Lg))
         .__rendered()
-        .starts_with("<dl class=\"kxed-infolist kxed-infolist-lg\">"));
+        .starts_with("<dl class=\"kxed-infolist\" data-kxed-size=\"lg\">"));
+}
+
+#[test]
+fn bordered_cells_take_the_table_density_of_the_size() {
+    let rendered = |size: Option<Size>| {
+        descriptions(|infolist| match size {
+            Some(size) => infolist.bordered().size(size),
+            None => infolist.bordered(),
+        })
+        .into_string()
+    };
+    assert!(rendered(None).starts_with(
+        "<dl class=\"kxed-infolist kxed-infolist-bordered\" data-density=\"middle\">"
+    ));
+    assert!(rendered(Some(Size::Lg)).starts_with(
+        "<dl class=\"kxed-infolist kxed-infolist-bordered\" data-density=\"default\" data-kxed-size=\"lg\">"
+    ));
 }
 
 #[test]

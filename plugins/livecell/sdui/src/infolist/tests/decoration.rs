@@ -94,7 +94,7 @@ fn badge_size_weight_and_colour_decorate_the_value_element() {
         concat!(
             "<dd class=\"kxed-infolist-entry-value {}\" ",
             "style=\"font-size:1.125rem;font-weight:700;color:{}\">",
-            "<span class=\"kxed-infolist-badge\">pro</span></dd>"
+            "<span class=\"kxed-badge\" data-variant=\"light\">pro</span></dd>"
         ),
         Color::Success.class(),
         Color::Success.text_var(),

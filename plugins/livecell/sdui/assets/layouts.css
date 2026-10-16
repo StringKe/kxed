@@ -33,15 +33,35 @@ details.kxed-section-collapsible {
   display: block;
 }
 
+/* Collapse 与可折叠分节共用的高度过渡：::details-content 加 interpolate-size 是渐进增强，不支持的浏览器直接开合。
+   只在收起时裁切，展开后正文里的下拉与浮层不会被裁掉；reduced-motion 下时长 token 归零。 */
+:is(details.kxed-collapse-panel, details.kxed-section-collapsible) {
+  interpolate-size: allow-keywords;
+}
+
+:is(details.kxed-collapse-panel, details.kxed-section-collapsible)::details-content {
+  height: 0;
+  overflow: clip;
+  opacity: 0;
+  transition: height var(--kxed-duration-mid) var(--kxed-ease-in-out), opacity var(--kxed-duration-mid) var(--kxed-ease-in-out), content-visibility var(--kxed-duration-mid) allow-discrete, overflow var(--kxed-duration-mid) allow-discrete;
+}
+
+:is(details.kxed-collapse-panel, details.kxed-section-collapsible)[open]::details-content {
+  height: auto;
+  overflow: visible;
+  opacity: 1;
+}
+
+/* 用内边距而不是外边距隔开标题：外边距会从高度过渡中的 ::details-content 顶部塌出去。 */
 .kxed-section-collapsible > .kxed-section-body {
   display: grid;
   gap: var(--kxed-space-4);
-  margin-block-start: var(--kxed-space-4);
+  padding-block-start: var(--kxed-space-4);
 }
 
 .kxed-section-compact.kxed-section-collapsible > .kxed-section-body {
   gap: var(--kxed-space-3);
-  margin-block-start: var(--kxed-space-3);
+  padding-block-start: var(--kxed-space-3);
 }
 
 .kxed-section-toggle {
@@ -57,10 +77,10 @@ details.kxed-section-collapsible {
 .kxed-section-toggle::after {
   content: "";
   position: absolute;
-  inset-block-start: 0.375rem;
-  inset-inline-end: 0.125rem;
-  width: 0.4375rem;
-  height: 0.4375rem;
+  inset-block-start: calc(var(--kxed-space-1) + var(--kxed-space-half));
+  inset-inline-end: var(--kxed-space-half);
+  width: var(--kxed-chevron-size);
+  height: var(--kxed-chevron-size);
   border-right: 1.5px solid currentcolor;
   border-bottom: 1.5px solid currentcolor;
   color: var(--kxed-muted);
@@ -74,7 +94,7 @@ details.kxed-section-collapsible {
 }
 
 .kxed-section-collapsible[open] > .kxed-section-toggle::after {
-  inset-block-start: 0.625rem;
+  inset-block-start: calc(var(--kxed-space-2) + var(--kxed-space-half));
   rotate: 225deg;
 }
 

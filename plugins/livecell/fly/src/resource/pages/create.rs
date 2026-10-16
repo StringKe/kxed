@@ -1,14 +1,15 @@
 //! 新建页：一份空表单加保存。保存成功后按 `AfterCreate` 跳转，跳转走 URL，
 //! 因此新建出来的记录在任何进程上都能被同一条地址打开。
 
+use super::form::{self, FormView};
 use crate::i18n;
-use crate::resource::feedback::{back_link, failure_view, notify_error, report_write_error};
+use crate::resource::feedback::{back_link, failure_view, form_write_error, notify_error};
 use crate::resource::{
     access::authorize,
     actions::{ActionState, PageHeader},
     ResourceContract, ResourceError, ResourceOperation, ResourcePage, ResourceRoutes, ACTION_SAVE,
 };
-use kxed_livecell_sdui::{render_form, Button, Color, FormState, Link, SchemaRender};
+use kxed_livecell_sdui::{Button, Color, FormState, Link, SchemaRender};
 use kxed_livecell_sdui::{
     ComponentEvent, ComponentOperation, EventCtx, Html, LiveComponent, LiveError, LiveResult,
     Locale, MountCtx, RenderCtx, Style, Text,
@@ -35,6 +36,7 @@ pub struct CreatePage<R: ResourceContract> {
     after_create: AfterCreate,
     actions: ActionState,
     error: Option<ResourceError>,
+    form_error: Option<String>,
     locale: Locale,
 }
 
@@ -58,6 +60,7 @@ impl<R: ResourceContract> CreatePage<R> {
             after_create: AfterCreate::Index,
             actions: ActionState::new(R::actions()),
             error: None,
+            form_error: None,
             locale,
         }
     }
@@ -110,11 +113,17 @@ impl<R: ResourceContract> CreatePage<R> {
         &self.form
     }
 
+    /// 上一次提交失败的服务错误，显示在提交区上方，下一次提交时清除。
+    pub fn form_error(&self) -> Option<&str> {
+        self.form_error.as_deref()
+    }
+
     pub fn document_title(&self) -> Option<&str> {
         self.page.document_title()
     }
 
     async fn save(&mut self, ctx: &mut EventCtx<'_>) {
+        self.form_error = None;
         let validator = R::validator();
         let dehydrator = R::dehydrator();
         let submitted = self
@@ -143,7 +152,7 @@ impl<R: ResourceContract> CreatePage<R> {
                 notify_error(ctx, &self.locale, &error);
                 ctx.navigate(self.routes.index());
             }
-            Err(error) => report_write_error(ctx, &self.locale, &error, str::to_string),
+            Err(error) => self.form_error = form_write_error(ctx, &self.locale, &error),
         }
     }
 }
@@ -225,7 +234,7 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
             Ok(()) => {}
             // 权限查询暂时失败只拒绝本次事件，表单保留，下一个事件重新授权。
             Err(error) if error.is_retryable() => {
-                notify_error(ctx, &self.locale, &error);
+                self.form_error = Some(error.localized_message(&self.locale));
                 return Ok(());
             }
             Err(error) => {
@@ -270,17 +279,18 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
                 let back = back_link(R::plural_label(), self.routes.index());
                 ctx.render(failure_view(error, Some(back), self.routes.create()))
             }
-            None => {
-                let cancel = self.routes.index();
-                render_form(
-                    &ctx,
-                    R::form(),
-                    Button::make(i18n::label(&ctx, &self.submit_label))
+            None => form::render(
+                &ctx,
+                FormView {
+                    schema: R::form(),
+                    submit: Button::make(i18n::label(&ctx, &self.submit_label))
                         .action(ACTION_SAVE)
                         .color(Color::Primary),
-                    Some(Link::make(i18n::label(&ctx, &self.cancel_label), cancel)),
-                )
-            }
+                    cancel: Link::make(i18n::label(&ctx, &self.cancel_label), self.routes.index()),
+                    error: self.form_error.as_deref(),
+                    unsaved: self.form.is_dirty(),
+                },
+            ),
         };
         let page = if self.error.is_none() {
             self.actions

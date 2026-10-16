@@ -36,7 +36,7 @@
   justify-self: start;
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
-  padding: 0.125rem var(--kxed-space-2);
+  padding: var(--kxed-space-half) var(--kxed-space-2);
   background: var(--kxed-surface);
   color: var(--kxed-role, var(--kxed-text));
   font: inherit;

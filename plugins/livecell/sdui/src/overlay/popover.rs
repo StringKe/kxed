@@ -1,7 +1,7 @@
 //! Popover：点击触发按钮后贴着它展开的非模态面板，内容是服务端预先渲染的任意 schema。
 //! 面板不拦截页面其余部分，焦点离开锚点或按 Escape 就收起，收起时焦点回到触发按钮。
 
-use super::{overlay_style, state_key, OverlayPlacement};
+use super::{overlay_style, state_key, OverlayPlacement, ANCHORED_TRANSITION};
 use crate::actions::chrome::ActionChrome;
 use crate::schema::{
     Closure, ClosureCtx, IntoClosure, IntoSchema, Schema, SchemaComponent, SchemaSource,
@@ -84,6 +84,9 @@ impl SchemaComponent for Popover {
             .attr("x-ref", PANEL_REF)
             .attr("x-show", "open")
             .attr("x-cloak", "");
+        for (name, value) in ANCHORED_TRANSITION {
+            panel = panel.attr(name, value);
+        }
         match &self.heading {
             Some(heading) => {
                 let heading_id = format!("{panel_id}-heading");

@@ -30,6 +30,8 @@ pub(super) struct Frame<'a> {
     pub ctx: ClosureCtx<'a>,
     pub columns: Vec<&'a dyn TableColumn>,
     pub selected: Vec<String>,
+    /// 刚新增、需要高亮一次的行 key。
+    pub added: Vec<String>,
     /// 本表在 field store 里的命名空间，行内编辑路径以它为前缀。
     pub field_root: String,
     pub tree: bool,
@@ -77,6 +79,11 @@ pub(super) fn render(table: &Table, ctx: &ClosureCtx<'_>) -> Html {
         ctx: *ctx,
         columns: visible_columns(table, ctx),
         selected: table.state.selected(ctx),
+        added: table
+            .rows
+            .added
+            .as_ref()
+            .map_or_else(Vec::new, |keys| keys.get(ctx)),
         field_root: table.state.field_root(),
         tree: table.state.is_tree(),
     };

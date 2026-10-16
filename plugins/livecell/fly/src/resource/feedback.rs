@@ -61,17 +61,20 @@ pub(crate) fn notify_error(ctx: &mut EventCtx<'_>, locale: &Locale, error: &Reso
     ctx.notify(error.level(), error.localized_message(locale));
 }
 
-/// 写操作失败的反馈：一律发通知；输入非法且标了字段时，文案再落到 `field_path` 换算出的字段下方。
-pub(crate) fn report_write_error(
+/// 表单写入失败的反馈只落一处：输入非法且标了字段时落在该字段下方，返回 `None`；
+/// 其余错误返回文案，由页面常驻在提交区上方，不发会自动消失的通知。
+pub(crate) fn form_write_error(
     ctx: &mut EventCtx<'_>,
     locale: &Locale,
     error: &ResourceError,
-    field_path: impl Fn(&str) -> String,
-) {
+) -> Option<String> {
     let message = error.localized_message(locale);
-    ctx.notify(error.level(), message.clone());
-    if let (ResourceErrorKind::Invalid, Some(field)) = (error.kind(), error.field()) {
-        ctx.add_error(field_path(field), message);
+    match (error.kind(), error.field()) {
+        (ResourceErrorKind::Invalid, Some(field)) => {
+            ctx.add_error(field.to_string(), message);
+            None
+        }
+        _ => Some(message),
     }
 }
 
@@ -83,11 +86,11 @@ pub(crate) fn back_link(plural: String, url: String) -> Link {
 }
 
 /// 单条记录的删除。确认按钮才带 wire 调用，焦点先落在取消上，回车不会直接删除。
+/// 触发按钮的 variant 由所在位置决定：页头描边，行内 ghost。
 pub(crate) fn delete_confirm(label: String) -> Popconfirm {
     Popconfirm::make(ACTION_DELETE)
         .label(msg("fly-delete"))
         .color(Color::Danger)
-        .outlined()
         .title(msg_with(
             "fly-delete-confirm",
             vec![("resource", label.into())],
@@ -98,5 +101,7 @@ pub(crate) fn delete_confirm(label: String) -> Popconfirm {
 
 /// 页头的删除贴在页面顶部，向下展开才不会被视口上沿截掉。
 pub(crate) fn header_delete(label: String) -> Popconfirm {
-    delete_confirm(label).placement(OverlayPlacement::Bottom)
+    delete_confirm(label)
+        .outlined()
+        .placement(OverlayPlacement::Bottom)
 }

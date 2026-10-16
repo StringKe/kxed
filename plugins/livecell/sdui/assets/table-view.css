@@ -1,21 +1,27 @@
 /* 表格视图：密度、树形缩进与展开区、固定列与固定表头、刷新遮罩、骨架与无权限态。
    单元格水平内边距取 --kxed-table-cell-x，树形首列的缩进在它之上按深度累加。 */
 
-/* 三档密度取 Ant Table 的行高：default 16/16，middle 12/8，small 8/8。 */
-.kxed-table {
+/* 三档密度只在这里定义，取 Ant Table 的行高：default 16/16（55），middle 12/8（47），small 8/8（39）。
+   Descriptions 与 List 写同一个 data-density，读同一对变量。 */
+.kxed-table,
+.kxed-infolist-bordered,
+.kxed-list {
   --kxed-table-cell-x: var(--kxed-space-4);
   --kxed-table-cell-y: var(--kxed-space-4);
-  --kxed-table-lead: 3rem;
 }
 
-.kxed-table[data-density="middle"] {
+[data-density="middle"] {
   --kxed-table-cell-x: var(--kxed-space-2);
   --kxed-table-cell-y: var(--kxed-space-3);
 }
 
-.kxed-table[data-density="small"] {
+[data-density="small"] {
   --kxed-table-cell-x: var(--kxed-space-2);
   --kxed-table-cell-y: var(--kxed-space-2);
+}
+
+.kxed-table {
+  --kxed-table-lead: 3rem;
 }
 
 .kxed-table .kxed-table-cell,
@@ -29,8 +35,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 1.25rem;
-  height: 1.25rem;
+  width: var(--kxed-icon-size-lg);
+  height: var(--kxed-icon-size-lg);
   margin-inline-end: var(--kxed-space-1);
   border: 1px solid transparent;
   border-radius: var(--kxed-radius);
@@ -69,7 +75,7 @@ button.kxed-table-tree-toggle:hover {
 
 .kxed-table-expanded-cell {
   padding: var(--kxed-space-3) var(--kxed-table-cell-x) var(--kxed-space-4);
-  border-top: 1px solid var(--kxed-table-border, var(--kxed-border));
+  border-top: 1px solid var(--kxed-divider);
   background: var(--kxed-default-hover);
 }
 
@@ -101,20 +107,21 @@ button.kxed-table-tree-toggle:hover {
 .kxed-table[data-sticky-head] > .kxed-table-head .kxed-table-header-cell {
   position: sticky;
   top: 0;
-  z-index: 2;
+  z-index: calc(var(--kxed-z-sticky) + 1);
   background: var(--kxed-surface);
 }
 
+/* 表内层级都从 z-sticky 起算：固定列、固定表头、两者的交角、刷新遮罩依次叠高一层。 */
 .kxed-table-fixed-start,
 .kxed-table-fixed-end {
   position: sticky;
-  z-index: 1;
+  z-index: var(--kxed-z-sticky);
   background: var(--kxed-surface);
 }
 
 .kxed-table-head .kxed-table-fixed-start,
 .kxed-table-head .kxed-table-fixed-end {
-  z-index: 3;
+  z-index: calc(var(--kxed-z-sticky) + 2);
 }
 
 .kxed-table-summary .kxed-table-fixed-start,
@@ -159,37 +166,34 @@ button.kxed-table-tree-toggle:hover {
 }
 
 /* 刷新遮罩：保留上一页数据，只盖一层半透明面。服务端在取数中渲染时写 aria-busy，
-   浏览器在表格控件的请求往返期间给触发元素或页面根写 data-kxed-busy。 */
-.kxed-table-wrap[aria-busy="true"] > .kxed-table-scroll::after,
-.kxed-table-wrap:has([data-kxed-busy="true"]) > .kxed-table-scroll::after,
-[data-kxed-busy="true"] .kxed-table-wrap > .kxed-table-scroll::after {
+   浏览器在表格控件的请求往返期间给触发元素或页面根写 data-kxed-busy。遮罩常驻且透明，
+   往返超过 delay-busy 才淡入，结束时立即消失，短请求不闪。 */
+.kxed-table-scroll::after {
   content: "";
   position: absolute;
   inset: 0;
-  z-index: 4;
+  z-index: calc(var(--kxed-z-sticky) + 3);
   background: color-mix(in srgb, var(--kxed-surface) 60%, transparent);
-  cursor: progress;
+  opacity: 0;
+  pointer-events: none;
 }
 
-/* 骨架条取 Mantine Skeleton 的 gray-3 / dark-4 底色与淡入淡出节奏。 */
+.kxed-table-wrap[aria-busy="true"] > .kxed-table-scroll::after,
+.kxed-table-wrap:has([data-kxed-busy="true"]) > .kxed-table-scroll::after,
+[data-kxed-busy="true"] .kxed-table-wrap > .kxed-table-scroll::after {
+  opacity: 1;
+  pointer-events: auto;
+  cursor: progress;
+  transition: opacity var(--kxed-duration-mid) var(--kxed-ease-out) var(--kxed-delay-busy);
+}
+
+/* 骨架条取 Mantine Skeleton 的 gray-3 / dark-4 底色，节奏用共享的 kxed-pulse。 */
 .kxed-table-skeleton .kxed-table-cell > [aria-hidden="true"] {
   display: block;
-  height: 0.75rem;
+  height: var(--kxed-space-3);
   border-radius: var(--kxed-radius);
-  background: var(--kxed-table-border, var(--kxed-subtle));
-  animation: kxed-table-pulse 1.5s var(--kxed-ease-in-out) infinite;
-}
-
-@keyframes kxed-table-pulse {
-  50% {
-    opacity: 0.4;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .kxed-table-skeleton .kxed-table-cell > [aria-hidden="true"] {
-    animation: none;
-  }
+  background: var(--kxed-divider);
+  animation: kxed-pulse var(--kxed-loop-pulse) var(--kxed-ease-in-out) infinite;
 }
 
 .kxed-table-denied {
@@ -204,16 +208,6 @@ button.kxed-table-tree-toggle:hover {
   font-weight: var(--kxed-font-weight-semibold);
 }
 
-/* 分页省略号与页码按钮等宽，翻页时两侧按钮不跳动。 */
-.kxed-table-page-gap {
-  display: inline-flex;
-  justify-content: center;
-  min-width: 2rem;
-  color: var(--kxed-muted);
-  letter-spacing: 0.1em;
-  user-select: none;
-}
-
 /* 表头全选画成与行复选框同一外观；mixed 显示横杠，对应部分选中。 */
 /* 勾号与半选横线的伪元素高度不同，按基线对齐会让表头行随选中状态变高，整张表跟着位移。 */
 .kxed-table-select-all {
@@ -221,8 +215,8 @@ button.kxed-table-tree-toggle:hover {
   display: inline-grid;
   place-content: center;
   vertical-align: middle;
-  width: 1.25rem;
-  height: 1.25rem;
+  width: var(--kxed-check-size-md);
+  height: var(--kxed-check-size-md);
   padding: 0;
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
@@ -234,7 +228,7 @@ button.kxed-table-tree-toggle:hover {
 .kxed-table-select-all::before {
   content: "";
   width: 0.3125rem;
-  height: 0.625rem;
+  height: var(--kxed-checkmark-height);
   margin-top: -0.125rem;
   border: solid var(--kxed-primary-fg);
   border-width: 0 2px 2px 0;

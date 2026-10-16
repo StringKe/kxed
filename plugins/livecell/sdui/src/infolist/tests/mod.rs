@@ -136,7 +136,7 @@ fn the_record_source_is_evaluated_against_the_surrounding_context() {
         .into_string();
 
     assert!(html.contains("<dd class=\"kxed-infolist-entry-value\">a@b.c</dd>"));
-    assert!(html.contains("<li class=\"kxed-infolist-badge\">admin</li>"));
+    assert!(html.contains("<li class=\"kxed-badge\" data-variant=\"light\">admin</li>"));
 }
 
 #[test]

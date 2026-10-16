@@ -1,6 +1,7 @@
 //! 菜单项。`Action`、`Link` 与 `Popconfirm` 只补 `role="menuitem"`、`tabindex="-1"` 与菜单 class，
 //! 渲染、授权、禁用与确认仍走它们自己的路径；分组与子菜单在没有可见子项时整体不渲染。
 
+use crate::overlay::DROPDOWN_TRANSITION;
 use crate::schema::{Closure, ClosureCtx, Color, ElementKind, IntoClosure, SchemaComponent};
 use crate::{Action, Html, HtmlButton, HtmlDiv, HtmlKbd, HtmlSpan, Link, Popconfirm, ToHtml};
 
@@ -271,7 +272,7 @@ impl Submenu {
                 .class("kxed-menu-chevron")
                 .aria("hidden", "true"),
         );
-        let panel = HtmlDiv::new()
+        let mut panel = HtmlDiv::new()
             .id(id)
             .class("kxed-menu-panel kxed-menu-submenu")
             .role("menu")
@@ -280,8 +281,11 @@ impl Submenu {
             .attr("x-show", "sub")
             .attr("x-cloak", "")
             .attr("x-on:keydown.escape", "escape($event)")
-            .attr("x-on:keydown.arrow-left", "back($event)")
-            .children(rows);
+            .attr("x-on:keydown.arrow-left", "back($event)");
+        for (name, value) in DROPDOWN_TRANSITION {
+            panel = panel.attr(name, value);
+        }
+        let panel = panel.children(rows);
         Some(Piece::Row(
             HtmlDiv::new()
                 .class("kxed-menu-row kxed-menu-sub")

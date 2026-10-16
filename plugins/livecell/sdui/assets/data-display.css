@@ -1,15 +1,16 @@
 /* Badge、Tag、Indicator、Divider、Code 与 NumberFormatter 的展示样式。颜色一律读
    .kxed-color-* 写出的 --kxed-role-* 变量，深浅主题因此不需要第二套规则。 */
 
-/* Badge 取 Mantine Badge：xl 圆角药丸，四种 variant 与 --kxed-role-* 一一对应；
-   Ant 字阶最小 12px，因此 sm 与 md 同用 12px，只靠高度区分。 */
+/* Badge 取 Mantine Badge，是徽章与计数药丸的唯一几何：高度读 --kxed-pill-height-*，md 不写 data-kxed-size。
+   四种 variant 与 --kxed-role-* 一一对应；Ant 字阶最小 12px，sm 与 md 只靠高度区分。 */
 .kxed-badge {
+  box-sizing: border-box;
   display: inline-flex;
   align-items: center;
   gap: var(--kxed-space-1);
-  height: 1.375rem;
+  height: var(--kxed-pill-height-md);
   border: 1px solid transparent;
-  border-radius: var(--kxed-radius-xl);
+  border-radius: var(--kxed-radius-pill);
   padding: 0 var(--kxed-space-2);
   font-size: var(--kxed-font-size-xs);
   font-weight: var(--kxed-font-weight-semibold);
@@ -17,13 +18,13 @@
   white-space: nowrap;
 }
 
-.kxed-badge[data-size="sm"] {
-  height: 1.125rem;
-  padding: 0 0.375rem;
+.kxed-badge[data-kxed-size="sm"] {
+  height: var(--kxed-pill-height-sm);
+  padding: 0 calc(var(--kxed-space-1) + var(--kxed-space-half));
 }
 
-.kxed-badge[data-size="lg"] {
-  height: 1.625rem;
+.kxed-badge[data-kxed-size="lg"] {
+  height: var(--kxed-pill-height-lg);
   padding: 0 var(--kxed-space-3);
   font-size: var(--kxed-font-size-sm);
 }
@@ -51,8 +52,8 @@
 }
 
 .kxed-badge-dot {
-  width: 0.375rem;
-  height: 0.375rem;
+  width: var(--kxed-dot-size-sm);
+  height: var(--kxed-dot-size-sm);
   border-radius: 50%;
   background: var(--kxed-role-bg, var(--kxed-primary));
   flex: none;
@@ -72,8 +73,8 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 1rem;
-  height: 1rem;
+  width: var(--kxed-icon-button-xs);
+  height: var(--kxed-icon-button-xs);
   border: 0;
   border-radius: 50%;
   padding: 0;
@@ -99,17 +100,18 @@
   display: inline-flex;
 }
 
-/* 指示器取 Mantine Indicator：filled 底色，外圈用 surface 描边与内容分开。 */
+/* 指示器取 Mantine Indicator：filled 底色，外圈用 surface 描边与内容分开，高度取 sm 档药丸。 */
 .kxed-indicator-badge {
   position: absolute;
+  box-sizing: border-box;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 1.125rem;
-  height: 1.125rem;
+  min-width: var(--kxed-pill-height-sm);
+  height: var(--kxed-pill-height-sm);
   border: 2px solid var(--kxed-surface);
-  border-radius: var(--kxed-radius-xl);
-  padding: 0 0.3125rem;
+  border-radius: var(--kxed-radius-pill);
+  padding: 0 var(--kxed-space-1);
   background: var(--kxed-role-bg, var(--kxed-danger));
   color: var(--kxed-role-fg, var(--kxed-danger-fg));
   font-size: var(--kxed-font-size-xs);
@@ -121,8 +123,8 @@
 
 .kxed-indicator-dot {
   min-width: 0;
-  width: 0.625rem;
-  height: 0.625rem;
+  width: var(--kxed-dot-size-md);
+  height: var(--kxed-dot-size-md);
   padding: 0;
 }
 
@@ -150,21 +152,19 @@
   transform: translate(-35%, 35%);
 }
 
-/* Divider 取 Mantine：线色 gray-3 / dark-4，标签是 dimmed 小字。 */
+/* Divider 取 Mantine：线色读 --kxed-divider，标签是 dimmed 小字。 */
 .kxed-divider {
-  --kxed-divider-color: var(--kxed-gray-3);
-  --kxed-divider-color: light-dark(var(--kxed-gray-3), var(--kxed-dark-4));
   margin: 0;
   border: 0;
-  border-block-start: 1px solid var(--kxed-divider-color);
+  border-block-start: 1px solid var(--kxed-divider);
 }
 
 .kxed-divider-vertical {
   align-self: stretch;
   width: 1px;
-  min-height: 1rem;
+  min-height: var(--kxed-space-4);
   border-block-start: 0;
-  border-inline-start: 1px solid var(--kxed-divider-color);
+  border-inline-start: 1px solid var(--kxed-divider);
 }
 
 .kxed-divider-labelled {
@@ -177,7 +177,7 @@
 .kxed-divider-line {
   flex: 1 1 auto;
   height: 1px;
-  background: var(--kxed-divider-color);
+  background: var(--kxed-divider);
 }
 
 .kxed-divider[data-label-position="left"] .kxed-divider-line:first-child {
@@ -206,7 +206,7 @@
 
 .kxed-code {
   border-radius: var(--kxed-radius);
-  padding: 0.125rem var(--kxed-space-1);
+  padding: var(--kxed-space-half) var(--kxed-space-1);
   font-size: 0.875em;
 }
 

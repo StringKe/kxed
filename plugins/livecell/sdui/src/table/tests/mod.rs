@@ -12,6 +12,7 @@ mod loading;
 mod query;
 mod records;
 mod render;
+mod rows;
 mod state;
 mod support;
 mod tree;

@@ -49,8 +49,8 @@ impl ActionChrome {
             badge: None,
             badge_color: None,
             keybindings: Vec::new(),
-            color: Closure::value(Color::Primary),
-            size: Closure::value(Size::Medium),
+            color: Closure::value(Color::Default),
+            size: Closure::value(Size::Md),
             variant: Closure::value(Variant::Filled),
             disabled: Closure::value(false),
             extra_classes: Vec::new(),
@@ -112,9 +112,9 @@ impl ActionChrome {
         attributes
     }
 
-    /// 按钮属性：在通用属性之上补尺寸、variant 与 disabled。
+    /// 按钮属性：在通用属性之上补 `data-kxed-size`、variant 与 disabled。
     pub fn control_attributes(&self, ctx: &ClosureCtx<'_>, kind: ElementKind) -> HtmlAttributes {
-        let mut attributes = self.attributes(ctx, kind).class(self.size.get(ctx).class());
+        let mut attributes = self.size.get(ctx).apply(self.attributes(ctx, kind));
         if let Some(variant) = self.variant.get(ctx).class() {
             attributes = attributes.class(variant);
         }

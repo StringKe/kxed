@@ -5,7 +5,7 @@
 use crate::schema::{
     field::{Field, FieldChrome},
     field_api::field_builders,
-    Closure, ClosureCtx, ElementKind, IntoClosure, Size,
+    Closure, ClosureCtx, ElementKind, IntoClosure,
 };
 use crate::{Html, HtmlDiv, HtmlInput, HtmlLabel, HtmlSpan, Style, ToHtml};
 
@@ -59,7 +59,6 @@ pub struct SegmentedControl {
     value: Closure<String>,
     options: Vec<SegmentedOption>,
     full_width: Closure<bool>,
-    size: Option<Size>,
 }
 
 impl SegmentedControl {
@@ -71,7 +70,6 @@ impl SegmentedControl {
             value: Closure::value(String::new()),
             options: Vec::new(),
             full_width: Closure::value(false),
-            size: None,
         }
     }
 
@@ -92,11 +90,6 @@ impl SegmentedControl {
 
     pub fn full_width_if(mut self, full: impl IntoClosure<bool>) -> Self {
         self.full_width = full.into_closure();
-        self
-    }
-
-    pub fn size(mut self, size: Size) -> Self {
-        self.size = Some(size);
         self
     }
 
@@ -148,18 +141,7 @@ impl SegmentedControl {
         if self.full_width.get(&ctx) {
             group = group.class(SEGMENTED_FULL_WIDTH.default_classes());
         }
-        if let Some(size) = self.size {
-            group = group.data("kxed-size", size_token(size));
-        }
         prepared.wrap(group.children(options).to_html(), FieldChrome::Group, None)
-    }
-}
-
-fn size_token(size: Size) -> &'static str {
-    match size {
-        Size::Small => "sm",
-        Size::Medium => "md",
-        Size::Large => "lg",
     }
 }
 

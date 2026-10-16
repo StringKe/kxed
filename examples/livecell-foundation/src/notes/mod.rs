@@ -91,6 +91,20 @@ impl Notes {
     }
 }
 
+/// 标题在便签之间唯一。重名是与其他记录的冲突而不是输入格式问题，因此不标字段，页面在提交区上方常驻提示。
+fn unique(data: &NotesData, title: &str, id: Option<u64>) -> Result<(), ResourceError> {
+    let taken = data
+        .rows
+        .iter()
+        .any(|row| cell_text(row.get("title")) == title && Some(Notes::record_id(row)) != id);
+    if taken {
+        return Err(ResourceError::conflict(format!(
+            "A note titled \"{title}\" already exists"
+        )));
+    }
+    Ok(())
+}
+
 fn title_field() -> TextInput {
     TextInput::make("title")
         .label("Title")
@@ -175,7 +189,9 @@ impl ResourceContract for Notes {
         let title = cell_text(data.get("title"));
         let body = cell_text(data.get("body"));
         checked(&title, &body)?;
-        Ok(self.data().insert(title, body))
+        let mut notes = self.data();
+        unique(&notes, &title, None)?;
+        Ok(notes.insert(title, body))
     }
 
     async fn update(&self, _viewer: &Viewer, id: &u64, data: &Value) -> Result<(), ResourceError> {
@@ -183,6 +199,7 @@ impl ResourceContract for Notes {
         let body = cell_text(data.get("body"));
         checked(&title, &body)?;
         let mut notes = self.data();
+        unique(&notes, &title, Some(*id))?;
         let Some(row) = notes
             .rows
             .iter_mut()

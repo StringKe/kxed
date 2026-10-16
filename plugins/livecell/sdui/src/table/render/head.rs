@@ -3,8 +3,9 @@
 
 use super::fixed::Sticky;
 use super::Frame;
-use crate::schema::{Color, ElementKind, Size, Variant};
+use crate::schema::ElementKind;
 use crate::table::column::Column;
+use crate::table::inline::inline_button;
 use crate::table::query::SortDirection;
 use crate::table::state::{SELECT_PAGE, SET_ALL};
 use crate::{
@@ -229,12 +230,7 @@ pub(super) fn intent_button(
     target: &str,
     value: &serde_json::Value,
 ) -> Html {
-    HtmlButton::new()
-        .class(ElementKind::BUTTON.default_classes())
-        .class(Color::Default.class())
-        .class(Size::Small.class())
-        .class(Variant::Ghost.class().unwrap_or_default())
-        .r#type("button")
+    inline_button()
         .aria("pressed", if pressed { "true" } else { "false" })
         .data("livecell-update", target)
         .data("livecell-update-value", value.to_string())

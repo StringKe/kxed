@@ -49,7 +49,7 @@ fn indicator(size: Size, label: &str, tip: Option<String>) -> Html {
     };
     HtmlSpan::new()
         .class("kxed-spin")
-        .data("size", size_token(size))
+        .data("kxed-size", size_token(size))
         .role("status")
         .aria("live", "polite")
         .child(
@@ -82,7 +82,7 @@ impl Spin {
             visibility: Visibility::Server(Closure::value(true)),
             label: crate::i18n::msg("sdui-loading"),
             tip: None,
-            size: Size::Medium,
+            size: Size::Md,
             content: None,
         }
     }
@@ -220,7 +220,7 @@ impl SchemaComponent for LoadingOverlay {
             HtmlDiv::new()
                 .with_attributes(attributes.class("kxed-loading-overlay"))
                 .child(HtmlDiv::new().class("kxed-loading-overlay-backdrop"))
-                .child(indicator(Size::Large, &self.label.get(context), None))
+                .child(indicator(Size::Lg, &self.label.get(context), None))
                 .to_html()
         });
         let Some(content) = &self.content else {

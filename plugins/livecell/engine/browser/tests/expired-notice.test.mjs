@@ -35,7 +35,7 @@ class FakeElement {
 
   find(className) {
     for (const child of this.children) {
-      if (child.className === className) return child
+      if (String(child.className).split(' ').includes(className)) return child
       const nested = child.find(className)
       if (nested) return nested
     }
@@ -105,6 +105,7 @@ test('an expired page shows an accessible notice and moves focus to the reload b
   assert.equal(title.textContent, '页面已失效')
   const reload = notice.find('kxed-expired-reload')
   assert.equal(reload.textContent, '重新加载')
+  assert.equal(reload.className, 'kxed-button kxed-color-primary kxed-expired-reload', 'the exit is a primary SDUI button')
   assert.equal(focused, reload)
   assert.equal(root.getAttribute('inert'), '', 'the dead page no longer takes input')
 })

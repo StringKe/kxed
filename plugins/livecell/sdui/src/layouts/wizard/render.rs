@@ -3,7 +3,7 @@
 
 use super::{Progress, StepsVariant, Wizard};
 use crate::schema::nested::collecting;
-use crate::schema::{Color, ElementKind, Size, Variant};
+use crate::schema::{Color, ElementKind, Variant};
 use crate::{ClosureCtx, Html, HtmlButton, HtmlDiv, HtmlP, HtmlSpan, ToHtml};
 
 impl Wizard {
@@ -181,7 +181,6 @@ fn step_button(label: &str, variant: Variant, color: Color) -> HtmlButton {
     let mut button = HtmlButton::new()
         .class(ElementKind::BUTTON.default_classes())
         .class(color.class())
-        .class(Size::Medium.class())
         .r#type("button")
         .child(Html::text(label));
     if let Some(variant) = variant.class() {

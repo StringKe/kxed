@@ -55,7 +55,7 @@ fn icons_are_hidden_from_assistive_technology() {
 
 #[test]
 fn full_width_and_size_reach_the_markup() {
-    let html = render(&plan().full_width().size(Size::Small), json!({}));
+    let html = render(&plan().full_width().size(Size::Sm), json!({}));
     assert!(html.contains("kxed-segmented-full-width"), "{html}");
     assert!(html.contains("data-kxed-size=\"sm\""), "{html}");
 }

@@ -1,5 +1,7 @@
+// 忙碌不设原生 disabled：disabled 会让按钮立即换成禁用灰并丢掉焦点。点击由派发层按 data-kxed-busy 拦截，
+// 外观由 CSS 在 --kxed-delay-busy 之后才变化，短往返看不到任何闪烁。
 export class BusyState {
-  private readonly disabled = new WeakMap<HTMLElement, boolean>()
+  private readonly ariaDisabled = new WeakMap<HTMLElement, string | null>()
 
   set(target: HTMLElement | null, busy: boolean) {
     if (!target) return
@@ -8,12 +10,14 @@ export class BusyState {
     target.dataset.kxedBusy = busy ? 'true' : 'false'
     if (typeof HTMLButtonElement === 'undefined' || !(target instanceof HTMLButtonElement)) return
     if (busy) {
-      if (!this.disabled.has(target)) this.disabled.set(target, target.disabled)
-      target.disabled = true
+      if (!this.ariaDisabled.has(target)) this.ariaDisabled.set(target, target.getAttribute('aria-disabled'))
+      target.setAttribute('aria-disabled', 'true')
       return
     }
-    const original = this.disabled.get(target)
-    if (original !== undefined) target.disabled = original
-    this.disabled.delete(target)
+    if (!this.ariaDisabled.has(target)) return
+    const original = this.ariaDisabled.get(target)
+    if (original === null || original === undefined) target.removeAttribute('aria-disabled')
+    else target.setAttribute('aria-disabled', original)
+    this.ariaDisabled.delete(target)
   }
 }

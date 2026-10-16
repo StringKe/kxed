@@ -167,9 +167,9 @@
 
 .kxed-wizard-navigation .kxed-wizard-step:not(:last-child)::after {
   flex: none;
-  width: 0.5rem;
+  width: var(--kxed-space-2);
   min-width: 0;
-  height: 0.5rem;
+  height: var(--kxed-space-2);
   margin-inline-start: auto;
   border-top: 1.5px solid var(--kxed-muted);
   border-right: 1.5px solid var(--kxed-muted);

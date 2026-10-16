@@ -62,8 +62,10 @@ impl Infolist {
             list = list.child(render_entry(entry.as_ref(), &record_ctx));
         }
         let html = list.to_html();
+        // 带边框的格子留白读 table-view.css 里的密度变量，两张样式表一起挂。
         let html = if styled {
-            html.style(descriptions_style())
+            html.style(crate::table::table_view_style())
+                .style(descriptions_style())
         } else {
             html
         };

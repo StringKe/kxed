@@ -4,8 +4,8 @@ import { afterAll, beforeAll, test } from 'vite-plus/test'
 import { MODES, baseUrl, launch, open, within } from './support.mjs'
 
 const [LIGHT, , MOBILE] = MODES
-// 预算见 docs/BENCH.md 第 3.9 节：runtime.js 含 Alpine CSP 组件后实测 115 KB，上限 116 KiB；morph p99 基线 0.4ms。
-const RUNTIME_BYTES_BUDGET = 118_784
+// 预算见 docs/BENCH.md 第 3.9 节：runtime.js 含浮层离场动效、Tabs 与排序键盘操作后实测 118 KB，上限 120 KiB；morph p99 基线 0.4ms。
+const RUNTIME_BYTES_BUDGET = 122_880
 const MORPH_P99_BUDGET_MS = 4
 let browser
 
@@ -55,6 +55,34 @@ test('resource create saves on the server and lists the new record', async () =>
     await page.waitForURL((url) => url.pathname !== '/notes/create')
     await page.goto(baseUrl() + '/notes')
     await page.getByText(title).first().waitFor()
+  })
+})
+
+test('a service error stays above the submit area and no toast repeats it', async () => {
+  await within(await open(browser, '/notes/create', LIGHT), async (page) => {
+    await page.locator('#title').fill('First note')
+    await page.locator('button[data-livecell-click="$resource.save"]').click()
+    const alert = page.locator('.kxed-resource-form > .kxed-alert[role="alert"]')
+    await alert.waitFor()
+    assert.match(await alert.textContent(), /already exists/)
+    assert.equal(await page.locator('.kxed-notification').count(), 0)
+    assert.equal(new URL(page.url()).pathname, '/notes/create')
+  })
+})
+
+test('leaving an unsaved form asks once and stays when declined', async () => {
+  await within(await open(browser, '/notes/create', LIGHT), async (page) => {
+    await page.locator('#title').fill('Draft kept on the page')
+    await page.waitForSelector('.kxed-resource-form[data-livecell-guard-active]')
+    const prompts = []
+    page.once('dialog', async (dialog) => {
+      prompts.push(dialog.type())
+      await dialog.dismiss()
+    })
+    await page.locator('.kxed-resource-form-actions a[data-livecell-navigate]').click()
+    assert.deepEqual(prompts, ['confirm'])
+    assert.equal(new URL(page.url()).pathname, '/notes/create')
+    assert.equal(await page.locator('#title').inputValue(), 'Draft kept on the page')
   })
 })
 

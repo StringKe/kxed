@@ -33,7 +33,7 @@ export function showExpiredNotice() {
   message.textContent = root?.dataset.livecellExpiredMessage || DEFAULT_TEXT.message
   const reload = document.createElement('button')
   reload.type = 'button'
-  reload.className = 'kxed-expired-reload'
+  reload.className = 'kxed-button kxed-color-primary kxed-expired-reload'
   reload.textContent = root?.dataset.livecellExpiredAction || DEFAULT_TEXT.action
   reload.addEventListener('click', () => window.location.reload())
   // page 已不可操作，Esc 不关闭提示，Tab 始终回到唯一的出口按钮。

@@ -183,6 +183,13 @@ fn alert_kinds_map_to_roles_colors_and_optional_dismissal() {
     assert!(html.contains("kxed-alert-banner"));
     assert!(html.contains("x-data=\"{shown:true}\""));
     assert!(html.contains("x-show=\"shown\""));
+    assert!(html.contains("x-transition:leave=\"kxed-alert-leave\""));
+    assert!(html.contains("x-transition:leave-end=\"kxed-alert-hidden\""));
+    assert!(
+        !html.contains("x-transition:enter"),
+        "alerts arrive with the page and only animate out"
+    );
+    crate::csp_subset::assert_csp_subset(&html);
     assert!(html.contains("aria-label=\"Dismiss\""));
     assert!(html.contains("data-livecell-click=\"dismissNotice\""));
     assert!(html.contains("<p class=\"kxed-alert-description\">Retry in a minute</p>"));

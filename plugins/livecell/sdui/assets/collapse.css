@@ -34,7 +34,7 @@ details.kxed-collapse-panel {
   display: flex;
   align-items: center;
   gap: var(--kxed-space-3);
-  min-height: 3rem;
+  min-height: var(--kxed-space-7);
   padding: var(--kxed-space-3) var(--kxed-space-4);
   color: var(--kxed-bright);
   font-weight: var(--kxed-font-weight-medium);
@@ -52,21 +52,21 @@ details.kxed-collapse-panel {
 }
 
 .kxed-collapse-has-extra .kxed-collapse-header {
-  padding-inline-end: 7rem;
+  padding-inline-end: calc(var(--kxed-space-8) + var(--kxed-space-7));
 }
 
 .kxed-collapse-header:focus-visible {
   outline: var(--kxed-focus-outline);
-  outline-offset: calc(var(--kxed-focus-offset) * -1);
+  outline-offset: var(--kxed-focus-offset-inset);
 }
 
-/* 折角：收起朝行尾，展开朝下，转动时长与 Mantine Accordion 的 200ms 一致。 */
+/* 折角：收起朝行尾，展开朝下，与正文的高度过渡同用 mid 时长。 */
 .kxed-collapse-icon {
   display: inline-block;
   flex: 0 0 auto;
-  width: 0.4375rem;
-  height: 0.4375rem;
-  margin-inline: 0.125rem;
+  width: var(--kxed-chevron-size);
+  height: var(--kxed-chevron-size);
+  margin-inline: var(--kxed-space-half);
   border-right: 1.5px solid currentcolor;
   border-bottom: 1.5px solid currentcolor;
   color: var(--kxed-muted);
@@ -95,7 +95,7 @@ details.kxed-collapse-panel {
   display: flex;
   align-items: center;
   gap: var(--kxed-space-2);
-  min-height: 2rem;
+  min-height: var(--kxed-row-height-dense);
 }
 
 .kxed-collapse-disabled > .kxed-collapse-header {

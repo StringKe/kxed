@@ -2,7 +2,8 @@ use super::{ActionScope, ActionState, ResourceAction};
 use crate::resource::feedback::delete_confirm;
 use crate::resource::ACTION_DELETE;
 use kxed_livecell_sdui::{
-    cell_text, Action, ActionGroup, ClosureCtx, Color, Html, SchemaComponent, Table,
+    cell_text, Action, ClosureCtx, Color, Html, Menu, MenuItem, OverlayPlacement, SchemaComponent,
+    Size, Table,
 };
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -66,8 +67,8 @@ impl ActionState {
     }
 }
 
-/// 一行的操作：已授权的 Record 动作在前，超过上限时收进「More」菜单；删除固定在末尾平铺，
-/// 与常用操作保持距离，行内一眼可见。
+/// 一行的操作：已授权的 Record 动作在前，超过上限时收进与页头同一套的「More」菜单；删除固定在末尾平铺，
+/// 与常用操作保持距离。行内控件一律是小号 ghost 按钮，不在每行堆实心或描边的色块。
 struct RowActions {
     actions: Vec<(ResourceAction, BTreeSet<Option<String>>)>,
     delete: Option<RowDelete>,
@@ -80,22 +81,30 @@ impl SchemaComponent for RowActions {
         if id.is_empty() {
             return Html::default();
         }
-        let actions: Vec<Action> = self
+        // 先渲染再计数：被 `visible` 或 `authorize` 隐藏的动作不占平铺名额。
+        let actions: Vec<(Action, Html)> = self
             .actions
             .iter()
             .filter(|(_, allowed)| allowed.contains(&Some(id.clone())))
             .map(|(action, _)| {
-                action
-                    .bound(Some(&id), vec![Value::String(id.clone())])
-                    .outlined()
+                row_control(action.bound(Some(&id), vec![Value::String(id.clone())]))
             })
+            .map(|action| {
+                let html = action.render_schema(ctx);
+                (action, html)
+            })
+            .filter(|(_, html)| !html.__rendered().is_empty())
             .collect();
         let delete = self
             .delete
             .as_ref()
             .filter(|delete| (delete.allowed)(id.as_str()))
+            // 操作列在表格行尾，居中向上展开会越出视口右沿，向行首展开才留在视口内。
             .map(|delete| {
                 delete_confirm(delete.label.clone())
+                    .ghost()
+                    .size(Size::Sm)
+                    .placement(OverlayPlacement::Start)
                     .key(format!("{ACTION_DELETE}:{id}"))
                     .arguments([Value::String(id.clone())])
             });
@@ -106,20 +115,33 @@ impl SchemaComponent for RowActions {
             ROW_ACTION_LIMIT - 1 - reserved
         };
         let mut parts = Vec::new();
-        if !actions.is_empty() {
-            let group = ActionGroup::make(actions)
-                .label(crate::i18n::msg("fly-more"))
-                .color(Color::Default)
-                .outlined()
+        let mut folded = Vec::new();
+        for (index, (action, html)) in actions.into_iter().enumerate() {
+            if index < inline {
+                parts.push(html);
+            } else {
+                folded.push(MenuItem::action(action));
+            }
+        }
+        if !folded.is_empty() {
+            let menu = Menu::make(crate::i18n::msg("fly-more"))
                 .key(format!("row-{id}"))
-                .overflow(inline);
-            parts.push(group.render_schema(ctx));
+                .color(Color::Default)
+                .ghost()
+                .size(Size::Sm)
+                .items(folded);
+            parts.push(menu.render_schema(ctx));
         }
         if let Some(delete) = delete {
             parts.push(delete.render_schema(ctx));
         }
         Html::fragment(parts)
     }
+}
+
+/// 行内平铺的动作保留应用给的色相，几何统一成小号 ghost。
+fn row_control(action: Action) -> Action {
+    action.ghost().size(Size::Sm)
 }
 
 /// 渲染时的选中集合只决定按钮是否出现，执行对象在应用时按表格当前选中解析。

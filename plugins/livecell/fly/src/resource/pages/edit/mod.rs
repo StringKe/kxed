@@ -3,15 +3,16 @@
 
 mod submit;
 
+use super::form::{self, FormView};
 use crate::i18n;
-use crate::resource::feedback::{back_link, failure_view, header_delete, notify_error};
+use crate::resource::feedback::{back_link, failure_view, header_delete};
 use crate::resource::{
     access::authorize,
     actions::{ActionState, PageHeader},
     ResourceAccess, ResourceContract, ResourceError, ResourceOperation, ResourcePage,
     ResourceRoutes, ACTION_DELETE, ACTION_SAVE,
 };
-use kxed_livecell_sdui::{render_form, Button, Color, FormState, Link, SchemaRender};
+use kxed_livecell_sdui::{Button, Color, FormState, Link, SchemaRender};
 use kxed_livecell_sdui::{
     ComponentEvent, ComponentOperation, EventCtx, Html, LiveComponent, LiveError, LiveResult,
     Locale, MessageArg, MountCtx, MountReason, RenderCtx, Style, Text, Viewer,
@@ -33,6 +34,7 @@ pub struct EditPage<R: ResourceContract> {
     access: ResourceAccess,
     actions: ActionState,
     error: Option<ResourceError>,
+    form_error: Option<String>,
     locale: Locale,
 }
 
@@ -60,6 +62,7 @@ impl<R: ResourceContract> EditPage<R> {
             access: ResourceAccess::none(),
             actions: ActionState::new(R::actions()),
             error: None,
+            form_error: None,
             locale,
         }
     }
@@ -112,6 +115,11 @@ impl<R: ResourceContract> EditPage<R> {
 
     pub fn form_state(&self) -> &FormState {
         &self.form
+    }
+
+    /// 上一次保存或删除失败的服务错误，显示在提交区上方，下一次提交时清除。
+    pub fn form_error(&self) -> Option<&str> {
+        self.form_error.as_deref()
     }
 
     pub fn document_title(&self) -> Option<&str> {
@@ -251,7 +259,7 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
             Ok(access) => self.access = access,
             // 权限查询暂时失败只拒绝本次事件，表单保留，下一个事件重新授权。
             Err(error) if error.is_retryable() => {
-                notify_error(ctx, &self.locale, &error);
+                self.form_error = Some(error.localized_message(&self.locale));
                 return Ok(());
             }
             Err(error) => {
@@ -298,17 +306,18 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
                 let back = back_link(R::plural_label(), self.routes.index());
                 ctx.render(failure_view(error, Some(back), self.location.clone()))
             }
-            None => {
-                let cancel = self.routes.index();
-                render_form(
-                    &ctx,
-                    R::form(),
-                    Button::make(i18n::label(&ctx, &self.submit_label))
+            None => form::render(
+                &ctx,
+                FormView {
+                    schema: R::form(),
+                    submit: Button::make(i18n::label(&ctx, &self.submit_label))
                         .action(ACTION_SAVE)
                         .color(Color::Primary),
-                    Some(Link::make(i18n::label(&ctx, &self.cancel_label), cancel)),
-                )
-            }
+                    cancel: Link::make(i18n::label(&ctx, &self.cancel_label), self.routes.index()),
+                    error: self.form_error.as_deref(),
+                    unsaved: self.form.is_dirty(),
+                },
+            ),
         };
         self.chrome().render(&ctx, body)
     }

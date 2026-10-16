@@ -1,10 +1,12 @@
 //! 展示型列：文本、图标、图片与颜色。四种列都只读记录，内容一律经 `Html::text` 转义，
 //! 唯一的 trusted HTML 入口是 `TextColumn::html` 这个显式逃生口。
 
+use super::badge::BADGE;
 use super::builders::{column_builders, column_common_builders, column_link_builders};
 use super::chrome::Column;
 use super::prepared::PreparedColumn;
 use super::TableColumn;
+use crate::display::display_style;
 use crate::schema::{Closure, ElementKind, IntoClosure};
 use crate::value::css_color;
 use crate::{Html, HtmlImg, HtmlSpan, ToHtml};
@@ -41,7 +43,7 @@ impl TextColumn {
         self
     }
 
-    /// 用 `kxed-tag` 药丸样式渲染文本。按取值上色的药丸用 `BadgeColumn`。
+    /// 用 Badge 药丸渲染文本，颜色随列的 `color`。按取值上色的药丸用 `BadgeColumn`。
     pub fn badge(mut self) -> Self {
         self.badge = true;
         self
@@ -64,9 +66,11 @@ impl TableColumn for TextColumn {
         let body = Html::text(&text);
         let body = if self.badge {
             HtmlSpan::new()
-                .class(ElementKind::TAG.default_classes())
+                .class(BADGE)
+                .data("variant", "light")
                 .child(body)
                 .to_html()
+                .style(display_style())
         } else {
             body
         };

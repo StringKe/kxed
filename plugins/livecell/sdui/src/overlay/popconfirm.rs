@@ -1,7 +1,7 @@
 //! Popconfirm：贴着触发按钮弹出的轻量确认。触发按钮本身不带任何 wire 属性，结构化 call
 //! 只挂在确认按钮上，因此点一下触发按钮不会执行动作；面板在动作成功完成后才收起。
 
-use super::{overlay_style, state_key, OverlayPlacement};
+use super::{overlay_style, state_key, OverlayPlacement, ANCHORED_TRANSITION};
 use crate::actions::chrome::ActionChrome;
 use crate::schema::{Closure, ClosureCtx, Color, IntoClosure, SchemaComponent};
 use crate::{Button, Html, HtmlDiv, HtmlP, ToHtml};
@@ -120,13 +120,16 @@ impl Popconfirm {
             .attr("x-ref", PANEL_REF)
             .attr("x-show", "open")
             .attr("x-cloak", "")
-            .attr("x-on:keydown.tab", "trap($event)")
-            .child(
-                HtmlP::new()
-                    .id(&title_id)
-                    .class("kxed-popconfirm-title")
-                    .child(Html::text(&self.title.get(context))),
-            );
+            .attr("x-on:keydown.tab", "trap($event)");
+        for (name, value) in ANCHORED_TRANSITION {
+            panel = panel.attr(name, value);
+        }
+        panel = panel.child(
+            HtmlP::new()
+                .id(&title_id)
+                .class("kxed-popconfirm-title")
+                .child(Html::text(&self.title.get(context))),
+        );
         if let Some(description) = &self.description {
             panel = panel.aria("describedby", &description_id).child(
                 HtmlP::new()
@@ -138,12 +141,12 @@ impl Popconfirm {
         let cancel = Button::make(self.cancel_label.get(context))
             .color(Color::Default)
             .outlined()
-            .size(crate::Size::Small)
+            .size(crate::Size::Sm)
             .alpine("x-ref", CANCEL_REF)
             .alpine("x-on:click", "dismiss()");
         let confirm = Button::make(self.confirm_label.get(context))
             .color(self.confirm_color.get(context))
-            .size(crate::Size::Small)
+            .size(crate::Size::Sm)
             .action(action.to_string())
             .arguments(self.arguments.get(context))
             .metadata(self.metadata.get(context));

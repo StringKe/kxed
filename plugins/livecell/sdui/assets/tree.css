@@ -18,8 +18,11 @@
   list-style: none;
 }
 
+/* 子列表只在展开时由服务端渲染，新插入的一层按下拉同款 slide 展开；折叠是服务端移除，没有离场动画。 */
 .kxed-tree-group {
   padding-inline-start: var(--kxed-space-5);
+  transform-origin: top;
+  animation: kxed-slide var(--kxed-duration-mid) var(--kxed-ease-in-out);
 }
 
 .kxed-tree-item {
@@ -28,10 +31,11 @@
 }
 
 .kxed-tree-row {
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: var(--kxed-space-1);
-  min-height: 1.75rem;
+  min-height: var(--kxed-row-height-dense);
   padding: 0 var(--kxed-space-2);
   border-radius: var(--kxed-radius);
   color: var(--kxed-text);
@@ -40,7 +44,7 @@
 
 .kxed-tree-item:focus-visible > .kxed-tree-row {
   outline: var(--kxed-focus-outline);
-  outline-offset: calc(-1 * var(--kxed-focus-offset));
+  outline-offset: var(--kxed-focus-offset-inset);
 }
 
 .kxed-tree-row:hover {
@@ -62,8 +66,8 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 1rem;
-  height: 1rem;
+  width: var(--kxed-icon-size-md);
+  height: var(--kxed-icon-size-md);
   color: var(--kxed-muted);
 }
 
@@ -74,8 +78,8 @@
 .kxed-tree-toggle[data-state="closed"]::before,
 .kxed-tree-toggle[data-state="open"]::before {
   content: "";
-  width: 0.4rem;
-  height: 0.4rem;
+  width: var(--kxed-chevron-size);
+  height: var(--kxed-chevron-size);
   border-block-end: 1.5px solid currentColor;
   border-inline-end: 1.5px solid currentColor;
   transform: rotate(-45deg);
@@ -87,33 +91,20 @@
 }
 
 .kxed-tree-toggle[data-kxed-busy="true"]::before {
-  width: 0.6rem;
-  height: 0.6rem;
+  width: var(--kxed-dot-size-md);
+  height: var(--kxed-dot-size-md);
   border: 1.5px solid var(--kxed-tree-line);
   border-block-start-color: var(--kxed-primary);
   border-radius: 50%;
-  animation: kxed-tree-spin 700ms linear infinite;
+  animation: kxed-spin var(--kxed-loop-spin) linear infinite;
 }
 
-@keyframes kxed-tree-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .kxed-tree-toggle::before {
-    transition: none;
-    animation: none;
-  }
-}
-
-/* 勾选框取 Mantine Checkbox sm：16px、sm 圆角，选中与半选都是主色 filled。 */
+/* 勾选框取 Mantine Checkbox sm：32px 行内的紧凑场景用 16px、sm 圆角，选中与半选都是主色 filled。 */
 .kxed-tree-checkbox {
   position: relative;
   flex: none;
-  width: 1rem;
-  height: 1rem;
+  width: var(--kxed-check-size-sm);
+  height: var(--kxed-check-size-sm);
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
   background: var(--kxed-surface);
@@ -133,10 +124,10 @@
 .kxed-tree-checkbox[data-state="true"]::after {
   content: "";
   position: absolute;
-  inset-block-start: 0.1rem;
-  inset-inline-start: 0.3rem;
+  inset-block-start: calc(var(--kxed-space-half) * 0.8);
+  inset-inline-start: calc(var(--kxed-space-1) * 1.2);
   width: 0.25rem;
-  height: 0.5rem;
+  height: calc(var(--kxed-checkmark-height) * 0.8);
   border-block-end: 2px solid var(--kxed-primary-fg);
   border-inline-end: 2px solid var(--kxed-primary-fg);
   transform: rotate(45deg);
@@ -145,7 +136,7 @@
 .kxed-tree-checkbox[data-state="mixed"]::after {
   content: "";
   position: absolute;
-  inset: 0.4rem 0.2rem auto;
+  inset: calc(50% - 1px) calc(var(--kxed-space-half) * 1.6) auto;
   height: 2px;
   background: var(--kxed-primary-fg);
 }
@@ -189,8 +180,8 @@
 }
 
 .kxed-tree-error {
-  margin: 0.125rem 0 var(--kxed-space-1);
-  padding-inline-start: 1.75rem;
+  margin: var(--kxed-space-half) 0 var(--kxed-space-1);
+  padding-inline-start: calc(var(--kxed-space-2) + var(--kxed-icon-size-md) + var(--kxed-space-1));
   color: var(--kxed-danger-text);
   font-size: var(--kxed-font-size-xs);
   line-height: var(--kxed-line-height-xs);
@@ -198,15 +189,15 @@
 
 /* 连接线：每一层子列表画一条竖线，行首再画一小段横线接到节点上。 */
 .kxed-tree-show-line .kxed-tree-group {
-  margin-inline-start: 0.875rem;
-  padding-inline-start: 0.625rem;
+  margin-inline-start: calc(var(--kxed-space-3) + var(--kxed-space-half));
+  padding-inline-start: calc(var(--kxed-space-2) + var(--kxed-space-half));
   border-inline-start: 1px solid var(--kxed-tree-line);
 }
 
 .kxed-tree-show-line .kxed-tree-group > .kxed-tree-item > .kxed-tree-row::before {
   content: "";
   width: 0.5rem;
-  margin-inline-start: -0.625rem;
+  margin-inline-start: calc(-1 * (var(--kxed-space-2) + var(--kxed-space-half)));
   border-block-start: 1px solid var(--kxed-tree-line);
 }
 
@@ -237,7 +228,7 @@
   align-items: center;
   gap: var(--kxed-space-1);
   width: 100%;
-  min-height: 2.25rem;
+  min-height: var(--kxed-input-height);
   text-align: start;
   cursor: pointer;
 }
@@ -257,14 +248,14 @@
   color: var(--kxed-placeholder);
 }
 
-/* 已选项取 Mantine Pill：gray-1 / dark-7 底、xl 圆角。 */
+/* 已选项取 Mantine Pill：gray-1 / dark-7 底、pill 圆角，高度随字段档位。 */
 .kxed-tree-select-tag {
   display: inline-flex;
   align-items: center;
   gap: var(--kxed-space-1);
-  height: 1.375rem;
+  height: var(--kxed-pill-height);
   padding: 0 var(--kxed-space-2);
-  border-radius: var(--kxed-radius-xl);
+  border-radius: var(--kxed-radius-pill);
   background: var(--kxed-gray-1);
   background: light-dark(var(--kxed-gray-1), var(--kxed-dark-7));
   color: var(--kxed-text);
@@ -282,11 +273,12 @@
 
 .kxed-tree-select-panel {
   position: absolute;
-  z-index: 20;
+  z-index: var(--kxed-z-dropdown);
+  transform-origin: top;
   inset-inline: 0;
   margin-block-start: var(--kxed-space-1);
   padding: var(--kxed-space-1);
-  max-height: 20rem;
+  max-height: var(--kxed-dropdown-max-height);
   overflow: auto;
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);

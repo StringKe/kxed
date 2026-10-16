@@ -7,7 +7,7 @@ pub(crate) use header::PageHeader;
 pub(crate) use presentation::RowDelete;
 pub(crate) use state::ActionState;
 
-use kxed_livecell_sdui::{Action, Dehydrator, IntoSchema, Schema, SchemaSource, Validator};
+use kxed_livecell_sdui::{Action, Color, Dehydrator, IntoSchema, Schema, SchemaSource, Validator};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ActionScope {
@@ -43,8 +43,9 @@ impl ResourceAction {
                     .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-')),
             "resource action name must be a nonempty identifier"
         );
+        // 一个按钮区最多一个主按钮，它属于页面的主入口；动作缺省是 default variant，要强调时在 `configure` 里改色。
         Self {
-            action: Action::make(format!("$resource.action.{name}")),
+            action: Action::make(format!("$resource.action.{name}")).color(Color::Default),
             name,
             scope,
             validator: None,

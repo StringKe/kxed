@@ -1,0 +1,70 @@
+// 服务端删掉的带 key 通知先播放离场再移出 DOM。morph 会直接摘掉不在新 HTML 里的节点，
+// 所以在 morph 前写 data-state="leaving" 并记下位置，morph 后放回原处，过渡时长到点再移除。
+// 通知只经 engine 的 livecell-notifications 目标投递，其他 morph 目标不扫描。
+const NOTIFICATIONS = 'livecell-notifications'
+const LEAVING = '.kxed-notification[data-livecell-key]'
+const KEY = /data-livecell-key="([^"]*)"/g
+const ENTITY = /&(amp|quot|#39|lt|gt);/g
+const ENTITIES: Record<string, string> = { '&amp;': '&', '&quot;': '"', '&#39;': "'", '&lt;': '<', '&gt;': '>' }
+
+interface Held {
+  node: HTMLElement
+  parent: Element
+  after: Element | null
+}
+
+function keysIn(html: string) {
+  const keys = new Set<string>()
+  KEY.lastIndex = 0
+  for (let match = KEY.exec(html); match; match = KEY.exec(html)) keys.add(match[1].replace(ENTITY, (entity) => ENTITIES[entity]))
+  return keys
+}
+
+// 放回时接在前面最近一个仍在或同样离场的兄弟之后，前面没有时放在父元素最前：
+// 同一次 morph 里新插到它原位置的通知排在它后面，连续离场的几条保持原顺序。
+function anchor(node: Element, kept: Set<string>, held: Set<Element>) {
+  for (let sibling = node.previousElementSibling; sibling; sibling = sibling.previousElementSibling) {
+    if (held.has(sibling) || kept.has(sibling.getAttribute('data-livecell-key'))) return sibling
+  }
+  return null
+}
+
+// 先钉住当前高度再收到 0，height 才有起点可以过渡；时长为 0（减少动态效果）时不保留，交给 morph 直接移除。
+function leave(node: HTMLElement) {
+  if (node.dataset.state === 'leaving') return true
+  node.style.height = node.offsetHeight + 'px'
+  node.dataset.state = 'leaving'
+  void node.offsetHeight
+  node.style.height = '0px'
+  const duration = (parseFloat(getComputedStyle(node).transitionDuration) || 0) * 1000
+  if (duration <= 0) return false
+  setTimeout(() => {
+    if (node.dataset.state === 'leaving') node.remove()
+  }, duration)
+  return true
+}
+
+// 在 morph 之前调用，返回 morph 之后放回离场节点的函数。服务端重新给出同一 key 时，morph 用新属性覆盖
+// data-state，到点的移除因此跳过它。
+export function holdLeaving(target: string, element: Element, html: string): () => void {
+  if (target !== NOTIFICATIONS) return () => {}
+  const candidates = Array.from(element.querySelectorAll<HTMLElement>(LEAVING))
+  if (candidates.length === 0) return () => {}
+  const kept = keysIn(html)
+  const held: Held[] = []
+  const holding = new Set<Element>()
+  for (const node of candidates) {
+    if (kept.has(node.getAttribute('data-livecell-key')) || !node.parentElement) continue
+    const parent = node.parentElement
+    const after = anchor(node, kept, holding)
+    if (!leave(node)) continue
+    holding.add(node)
+    held.push({ node, parent, after })
+  }
+  return () => {
+    for (const { node, parent, after } of held) {
+      if (node.isConnected || !parent.isConnected) continue
+      parent.insertBefore(node, after && after.parentElement === parent ? after.nextElementSibling : parent.firstElementChild)
+    }
+  }
+}

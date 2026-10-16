@@ -52,19 +52,10 @@
   color: var(--kxed-muted);
 }
 
-/* badge 取 Mantine Badge light variant，不挂 kxed-button：它不是可点击控件。 */
-.kxed-infolist-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--kxed-space-1);
-  height: 1.375rem;
-  border-radius: var(--kxed-radius-xl);
-  padding: 0 var(--kxed-space-2);
-  background: var(--kxed-subtle);
-  color: var(--kxed-text);
-  font-size: var(--kxed-font-size-xs);
-  font-weight: var(--kxed-font-weight-semibold);
-  line-height: 1;
+/* 值上的徽章是 light variant 的 .kxed-badge，没有语义色时继承 <dd> 的角色变量，再回退中性底色。 */
+.kxed-infolist-entry-value .kxed-badge:not([class*="kxed-color-"]) {
+  background: var(--kxed-role-light, var(--kxed-subtle));
+  color: var(--kxed-role-light-color, var(--kxed-text));
 }
 
 .kxed-infolist-icon {
@@ -90,8 +81,8 @@
 
 .kxed-infolist-color {
   display: inline-block;
-  width: 1rem;
-  height: 1rem;
+  width: var(--kxed-icon-size-md);
+  height: var(--kxed-icon-size-md);
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
   vertical-align: -0.15rem;
@@ -196,7 +187,7 @@
   position: absolute;
   bottom: calc(100% + var(--kxed-space-1));
   left: 0;
-  z-index: 10;
+  z-index: var(--kxed-z-tooltip);
   display: none;
   max-width: 20rem;
   border-radius: var(--kxed-radius);

@@ -1,7 +1,7 @@
 //! Tooltip：悬停或键盘聚焦时显示的一段说明，对标 `title` 属性但键盘可达、可被读屏关联。
 //! `aria-describedby` 在服务端写进目标的根元素，morph 不会把它冲掉，也不依赖 Alpine 初始化。
 
-use super::{overlay_style, state_key, OverlayPlacement};
+use super::{overlay_style, state_key, OverlayPlacement, HOVER_DELAY, TOOLTIP_TRANSITION};
 use crate::schema::{Closure, ClosureCtx, IntoClosure, SchemaComponent, SchemaNode};
 use crate::{escape_attribute, Html, HtmlDiv, HtmlSpan, ToHtml};
 
@@ -16,6 +16,7 @@ pub struct Tooltip {
     placement: OverlayPlacement,
     focusable: bool,
     open_delay: u16,
+    close_delay: u16,
 }
 
 impl Tooltip {
@@ -36,7 +37,8 @@ impl Tooltip {
             key: None,
             placement: OverlayPlacement::Top,
             focusable: false,
-            open_delay: 300,
+            open_delay: HOVER_DELAY,
+            close_delay: HOVER_DELAY,
         }
     }
 
@@ -62,6 +64,11 @@ impl Tooltip {
         self
     }
 
+    pub fn close_delay(mut self, milliseconds: u16) -> Self {
+        self.close_delay = milliseconds;
+        self
+    }
+
     pub fn render(&self) -> Html {
         self.render_schema(&ClosureCtx::empty())
     }
@@ -79,12 +86,24 @@ impl SchemaComponent for Tooltip {
             .as_ref()
             .map_or_else(|| text_key(&text), |key| key.get(context));
         let id = format!("kxed-tooltip-{}", state_key(&key, "tooltip"));
-        let delay = self.open_delay;
+        let mut panel = HtmlSpan::new()
+            .id(&id)
+            .class("kxed-tooltip-panel")
+            .data("placement", self.placement.token())
+            .role("tooltip")
+            .attr("x-show", "open")
+            .attr("x-cloak", "");
+        for (name, value) in TOOLTIP_TRANSITION {
+            panel = panel.attr(name, value);
+        }
         HtmlDiv::new()
             .class("kxed-overlay-anchor kxed-tooltip")
             .attr(
                 "x-data",
-                format!("kxedHover({{openDelay: {delay}, closeDelay: 0}})"),
+                format!(
+                    "kxedHover({{openDelay: {}, closeDelay: {}}})",
+                    self.open_delay, self.close_delay
+                ),
             )
             .attr("x-on:mouseenter", "enter()")
             .attr("x-on:mouseleave", "leave()")
@@ -92,16 +111,7 @@ impl SchemaComponent for Tooltip {
             .attr("x-on:focusout", "focusOut($event)")
             .attr("x-on:keydown.escape", "escape($event)")
             .child(describe(target, &id, self.focusable))
-            .child(
-                HtmlSpan::new()
-                    .id(&id)
-                    .class("kxed-tooltip-panel")
-                    .data("placement", self.placement.token())
-                    .role("tooltip")
-                    .attr("x-show", "open")
-                    .attr("x-cloak", "")
-                    .child(Html::text(&text)),
-            )
+            .child(panel.child(Html::text(&text)))
             .to_html()
             .style(overlay_style())
     }

@@ -67,9 +67,6 @@ pub(super) fn render(
     let mut root = HtmlDiv::new()
         .class(ROOT.default_classes())
         .class("kxed-cascader-root");
-    if let Some(size) = cascader.size {
-        root = root.data("kxed-size", listbox::size_token(size));
-    }
     if multiple {
         root = root.child(chips(&view, &target, interactive));
     }
@@ -172,7 +169,7 @@ fn chips(view: &View<'_>, target: &str, interactive: bool) -> Html {
 fn popup(view: &View<'_>, name: &str, target: &str) -> Html {
     let ctx = &view.ctx;
     let search = listbox::store_text(ctx, &format!("{name}:search"));
-    let mut popup = HtmlDiv::new()
+    let mut popup = listbox::slide_motion(HtmlDiv::new())
         .id(&view.popup_id)
         .class(POPUP.default_classes())
         .class("kxed-cascader-popup")

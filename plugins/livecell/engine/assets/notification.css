@@ -1,8 +1,8 @@
-/* 通知：Ant 规定全局通知在右上角出现，外观取 Mantine Notification：白底、shadow-lg、左侧 6px 语义色条。
-   色条颜色走 --kxed-notification-accent，level 只改这一个变量，富通知的语义色 class 再覆盖它。 */
+/* 通知：Ant 规定全局通知在右上角出现，外观取 Mantine Notification：白底、shadow-lg、左侧语义色条。
+   色条与图标走 --kxed-notification-accent 与 --kxed-notification-fg，level 只改这两个变量，富通知的语义色 class 再覆盖它们。 */
 .kxed-notifications {
   position: fixed;
-  z-index: 1000;
+  z-index: var(--kxed-z-notification);
   top: var(--kxed-space-5);
   right: var(--kxed-space-5);
   display: grid;
@@ -13,60 +13,82 @@
 
 .kxed-notification {
   --kxed-notification-accent: var(--kxed-primary);
+  --kxed-notification-fg: var(--kxed-primary-fg);
   position: relative;
+  box-sizing: border-box;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: start;
   gap: var(--kxed-space-3);
   overflow: hidden;
   border-radius: var(--kxed-radius);
-  padding: var(--kxed-space-2) var(--kxed-space-2) var(--kxed-space-2) 1.375rem;
+  padding: var(--kxed-space-2) var(--kxed-space-2) var(--kxed-space-2) var(--kxed-space-5);
   background: var(--kxed-surface);
   color: var(--kxed-text);
   box-shadow: var(--kxed-shadow-lg);
   font-size: var(--kxed-font-size-sm);
   line-height: var(--kxed-line-height-sm);
   pointer-events: auto;
-  animation: kxed-notification-enter var(--kxed-duration-mid) var(--kxed-ease-out);
-  transition: opacity var(--kxed-duration-mid) var(--kxed-ease-out);
+  transition: opacity var(--kxed-duration-mid) var(--kxed-ease-out), translate var(--kxed-duration-mid) var(--kxed-ease-out);
+}
+
+/* 服务端插入的节点没有 x-show，进场用 @starting-style：从右侧移入交代来源方向。 */
+@starting-style {
+  .kxed-notification {
+    opacity: 0;
+    translate: var(--kxed-motion-shift) 0;
+  }
 }
 
 .kxed-notification::before {
   content: "";
   position: absolute;
   inset-block: var(--kxed-radius);
-  inset-inline-start: 0.25rem;
-  width: 0.375rem;
+  inset-inline-start: var(--kxed-space-1);
+  width: var(--kxed-space-1);
   border-radius: var(--kxed-radius);
   background: var(--kxed-notification-accent);
 }
 
 .kxed-notification[data-level="info"] {
   --kxed-notification-accent: var(--kxed-info);
+  --kxed-notification-fg: var(--kxed-info-fg);
 }
 
 .kxed-notification[data-level="success"] {
   --kxed-notification-accent: var(--kxed-success);
+  --kxed-notification-fg: var(--kxed-success-fg);
 }
 
 .kxed-notification[data-level="warning"] {
   --kxed-notification-accent: var(--kxed-warning);
+  --kxed-notification-fg: var(--kxed-warning-fg);
 }
 
 .kxed-notification[data-level="error"],
 .kxed-notification[data-level="danger"] {
   --kxed-notification-accent: var(--kxed-danger);
+  --kxed-notification-fg: var(--kxed-danger-fg);
 }
 
 .kxed-notification[data-read="true"] {
   opacity: 0.7;
 }
 
+/* 服务端删掉的通知由 runtime 留在原位并写 data-state="leaving"：淡出同时收拢高度与它下方的间距，到点再移出 DOM。 */
+.kxed-notification[data-state="leaving"] {
+  margin-block-end: calc(-1 * var(--kxed-space-3));
+  padding-block: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--kxed-duration-mid) var(--kxed-ease-out), height var(--kxed-duration-mid) var(--kxed-ease-out), padding var(--kxed-duration-mid) var(--kxed-ease-out), margin var(--kxed-duration-mid) var(--kxed-ease-out);
+}
+
 .kxed-notification > button {
   display: inline-grid;
   place-items: center;
-  width: 1.75rem;
-  height: 1.75rem;
+  width: var(--kxed-icon-button-md);
+  height: var(--kxed-icon-button-md);
   border: 0;
   border-radius: var(--kxed-radius);
   padding: 0;
@@ -86,15 +108,7 @@
 
 .kxed-notification > button:focus-visible {
   outline: var(--kxed-focus-outline);
-  outline-offset: calc(-1 * var(--kxed-focus-offset));
-}
-
-/* 从右侧滑入交代来源方向；退场由 morph 直接移除，时长 token 在减少动态效果时为 0。 */
-@keyframes kxed-notification-enter {
-  from {
-    opacity: 0;
-    translate: 1.5rem 0;
-  }
+  outline-offset: var(--kxed-focus-offset-inset);
 }
 
 @media (max-width: 40rem) {

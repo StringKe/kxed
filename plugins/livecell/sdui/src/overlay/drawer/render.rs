@@ -2,7 +2,7 @@
 //! 组件与服务端 morph 都改它，所以浏览器与服务端对开合只有一个来源，批次发出后到响应回来之前也不会回弹。
 
 use super::{drawer_field, Drawer};
-use crate::overlay::{overlay_style, state_key};
+use crate::overlay::{drawer_style, state_key};
 use crate::schema::{ClosureCtx, Color};
 use crate::{
     Button, Html, HtmlButton, HtmlDiv, HtmlFooter, HtmlH2, HtmlHeader, HtmlInput, HtmlP,
@@ -13,6 +13,14 @@ use serde_json::json;
 const PANEL_REF: &str = "kxedDrawerPanel";
 const TRIGGER_REF: &str = "kxedDrawerTrigger";
 const STATE_REF: &str = "kxedDrawerState";
+
+/// 遮罩淡入、面板从所在边滑入，两者在 drawer.css 里按根上的阶段 class 取起止态。
+const TRANSITION: [(&str, &str); 4] = [
+    ("x-transition:enter", "kxed-drawer-enter"),
+    ("x-transition:enter-start", "kxed-drawer-hidden"),
+    ("x-transition:leave", "kxed-drawer-leave"),
+    ("x-transition:leave-end", "kxed-drawer-hidden"),
+];
 
 pub(super) fn render(drawer: &Drawer, context: &ClosureCtx<'_>) -> Html {
     let key = state_key(&drawer.key.get(context), "drawer");
@@ -46,8 +54,13 @@ pub(super) fn render(drawer: &Drawer, context: &ClosureCtx<'_>) -> Html {
     let mut root = HtmlDiv::new()
         .class("kxed-drawer")
         .data("placement", drawer.placement.token())
-        .data("size", drawer.size.token())
         .attr("x-show", "kxedOpen()");
+    if let Some(size) = drawer.size.attribute() {
+        root = root.data("kxed-size", size);
+    }
+    for (name, value) in TRANSITION {
+        root = root.attr(name, value);
+    }
     if !open {
         root = root.attr("x-cloak", "");
     }
@@ -63,7 +76,7 @@ pub(super) fn render(drawer: &Drawer, context: &ClosureCtx<'_>) -> Html {
     scope
         .child(root)
         .to_html()
-        .style(overlay_style())
+        .style(drawer_style())
         .with_assets(&drawer.assets)
 }
 

@@ -97,6 +97,8 @@ fn item(area: &FilterArea<'_>, index: usize, filter: &dyn TableFilter) -> (Html,
         .tabindex(-1)
         .attr("x-ref", PANEL_REF)
         .attr("x-show", "open")
+        .attr("x-transition:enter", "kxed-motion-slide-enter")
+        .attr("x-transition:leave", "kxed-motion-slide-leave")
         .attr("x-cloak", "")
         .child(field(&label, filter.control(&drafted)))
         .child(footer(area, &applied.clear_url(), &clear));

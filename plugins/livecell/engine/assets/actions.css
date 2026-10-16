@@ -2,11 +2,33 @@
   display: inline-block;
 }
 
-/* 对话框：遮罩与面板在 x-show 显示时各自播放一次淡入，面板从上方 8px 落位；按钮区靠右，主按钮在最右。 */
+/* Modal 与 Drawer 共用的宽度阶梯，data-kxed-size 只改这一个变量；Drawer 上下方向时它是高度。 */
+.kxed-modal,
+.kxed-drawer {
+  --kxed-overlay-size: 27.5rem;
+}
+
+:is(.kxed-modal, .kxed-drawer)[data-kxed-size="sm"] {
+  --kxed-overlay-size: 23.75rem;
+}
+
+:is(.kxed-modal, .kxed-drawer)[data-kxed-size="lg"] {
+  --kxed-overlay-size: 38.75rem;
+}
+
+:is(.kxed-modal, .kxed-drawer)[data-kxed-size="xl"] {
+  --kxed-overlay-size: 48.75rem;
+}
+
+:is(.kxed-modal, .kxed-drawer)[data-kxed-size="full"] {
+  --kxed-overlay-size: 100%;
+}
+
+/* 对话框：按钮区靠右，主按钮在最右。 */
 .kxed-modal {
   position: fixed;
   inset: 0;
-  z-index: 1000;
+  z-index: var(--kxed-z-overlay);
   display: grid;
   place-items: center;
   padding: var(--kxed-space-4);
@@ -16,34 +38,42 @@
   position: absolute;
   inset: 0;
   background: var(--kxed-overlay);
-  animation: kxed-modal-fade var(--kxed-duration-mid) var(--kxed-ease-out);
 }
 
 .kxed-modal-panel {
   position: relative;
-  z-index: 1;
   box-sizing: border-box;
-  width: min(32rem, 100%);
-  max-height: calc(100vh - 2rem);
+  width: min(var(--kxed-overlay-size), 100%);
+  max-height: calc(100vh - 2 * var(--kxed-space-4));
   overflow: auto;
-  border-radius: var(--kxed-radius);
+  border-radius: var(--kxed-radius-md);
   padding: var(--kxed-space-5);
   background: var(--kxed-surface);
   color: var(--kxed-text);
   box-shadow: var(--kxed-shadow-xl);
-  animation: kxed-modal-enter var(--kxed-duration-mid) var(--kxed-ease-out-circ);
 }
 
 .kxed-modal-panel:focus-visible {
   outline: none;
 }
 
-@keyframes kxed-modal-fade {
-  from { opacity: 0; }
+/* x-show 在根上，Alpine 按根的过渡时长结束阶段：根整体淡入淡出，面板同步缩放，离开快一档。 */
+.kxed-modal-enter,
+.kxed-modal-enter > .kxed-modal-panel {
+  transition: opacity var(--kxed-duration-slow) var(--kxed-ease-out-circ), scale var(--kxed-duration-slow) var(--kxed-ease-out-circ);
 }
 
-@keyframes kxed-modal-enter {
-  from { opacity: 0; transform: translateY(-0.5rem); }
+.kxed-modal-leave,
+.kxed-modal-leave > .kxed-modal-panel {
+  transition: opacity var(--kxed-duration-mid) var(--kxed-ease-in-back), scale var(--kxed-duration-mid) var(--kxed-ease-in-back);
+}
+
+.kxed-modal-hidden {
+  opacity: 0;
+}
+
+.kxed-modal-hidden > .kxed-modal-panel {
+  scale: var(--kxed-motion-scale-from);
 }
 
 .kxed-modal-header {
@@ -90,8 +120,8 @@
   display: inline-grid;
   flex: none;
   place-items: center;
-  width: 1.75rem;
-  height: 1.75rem;
+  width: var(--kxed-icon-button-md);
+  height: var(--kxed-icon-button-md);
   border: 0;
   border-radius: var(--kxed-radius);
   padding: 0;
@@ -122,35 +152,8 @@
   margin-top: var(--kxed-space-5);
 }
 
-/* 分组的触发器与面板共用一个定位上下文，面板贴着触发器右缘展开，溢出操作因此始终在最右。 */
 .kxed-action-group {
-  position: relative;
   display: inline-flex;
   align-items: center;
   gap: var(--kxed-space-2);
-}
-
-.kxed-action-group-panel {
-  position: absolute;
-  top: calc(100% + var(--kxed-space-1));
-  right: 0;
-  z-index: 20;
-  display: grid;
-  gap: 0.125rem;
-  min-width: 10rem;
-  border: 1px solid var(--kxed-border);
-  border-radius: var(--kxed-radius);
-  padding: var(--kxed-space-1);
-  background: var(--kxed-surface);
-  box-shadow: var(--kxed-shadow-md);
-}
-
-.kxed-action-group-panel > * {
-  display: block;
-  width: 100%;
-}
-
-.kxed-action-group-panel .kxed-button {
-  width: 100%;
-  justify-content: flex-start;
 }

@@ -36,8 +36,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 1.75rem;
-  height: 1.75rem;
+  min-width: var(--kxed-icon-button-md);
+  height: var(--kxed-icon-button-md);
   padding: 0 var(--kxed-space-2);
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
@@ -69,8 +69,8 @@ textarea.kxed-markdown-editor {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  min-height: 10rem;
-  max-height: 32rem;
+  min-height: var(--kxed-editor-min-height);
+  max-height: var(--kxed-editor-max-height);
   margin: 0;
   padding: var(--kxed-space-2) var(--kxed-space-3);
   border: 0;
@@ -186,7 +186,7 @@ textarea.kxed-markdown-editor {
 }
 
 .kxed-markdown-body code {
-  padding: 0.0625rem var(--kxed-space-1);
+  padding: var(--kxed-space-half) var(--kxed-space-1);
   border-radius: var(--kxed-radius);
   background: var(--kxed-subtle);
   font-family: var(--kxed-font-mono);

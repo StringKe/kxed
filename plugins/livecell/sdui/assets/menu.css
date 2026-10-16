@@ -1,5 +1,5 @@
-/* Menu：触发按钮与面板共用 .kxed-menu 定位上下文。面板不用 transform 与 overflow：
-   菜单项里的确认弹窗是 position: fixed，子菜单贴着父面板外侧展开，两者都不能被面板裁切。
+/* Menu：触发按钮与面板共用 .kxed-menu 定位上下文。面板静止时不用 transform 与 overflow：菜单项里的确认弹窗
+   是 position: fixed，子菜单贴着父面板外侧展开，两者都不能被面板裁切；开合缩放只在 slide 过渡期间存在。
    外观取 Mantine Menu：4px 内距面板、md 阴影，条目悬停与键盘聚焦共用同一块底色。 */
 
 .kxed-menu {
@@ -24,10 +24,10 @@
   outline-offset: var(--kxed-focus-offset);
 }
 
-/* 出现只做淡入，收起直接消失：弹出层的出场不需要吸引注意。 */
+/* 开合由 x-transition 的 kxed-motion-slide 一对完成，缩放原点贴着触发边。 */
 .kxed-menu-panel {
   position: absolute;
-  z-index: 1100;
+  z-index: var(--kxed-z-dropdown);
   display: grid;
   gap: 0;
   min-width: 11rem;
@@ -40,13 +40,18 @@
   box-shadow: var(--kxed-shadow-md);
   text-align: start;
   outline: none;
-  transition: opacity var(--kxed-duration-mid) var(--kxed-ease-out-circ);
+  transform-origin: top;
 }
 
-@starting-style {
-  .kxed-menu-panel {
-    opacity: 0;
-  }
+/* 下拉进入 mid、离开 fast；无论 motion.css 用 transition 还是 animation 实现都按这里定档。 */
+.kxed-menu-panel.kxed-motion-slide-enter {
+  transition-duration: var(--kxed-duration-mid);
+  animation-duration: var(--kxed-duration-mid);
+}
+
+.kxed-menu-panel.kxed-motion-slide-leave {
+  transition-duration: var(--kxed-duration-fast);
+  animation-duration: var(--kxed-duration-fast);
 }
 
 .kxed-menu-panel[data-placement^="bottom"] {
@@ -55,6 +60,7 @@
 
 .kxed-menu-panel[data-placement^="top"] {
   bottom: calc(100% + var(--kxed-space-1));
+  transform-origin: bottom;
 }
 
 .kxed-menu-panel[data-placement$="start"] {
@@ -89,17 +95,20 @@
   display: block;
 }
 
-/* 菜单项沿用 Button 与 Link 的元素与 class，两级选择器压过按钮尺寸、variant 与链接下划线。 */
+/* 菜单项沿用 Button 与 Link 的元素与 class，两级选择器压过按钮尺寸、variant 与链接下划线。
+   行高 32 内放 22 的文字行，上下内边距由两者之差得出。 */
 .kxed-menu-panel .kxed-menu-item {
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: flex-start;
   gap: var(--kxed-space-2);
   width: 100%;
-  min-height: 2rem;
+  height: auto;
+  min-height: var(--kxed-row-height-dense);
   border: 0;
   border-radius: var(--kxed-radius);
-  padding: 0.375rem var(--kxed-space-3);
+  padding: calc((var(--kxed-row-height-dense) - var(--kxed-line-height-sm)) / 2) var(--kxed-space-3);
   background: transparent;
   color: var(--kxed-text);
   font: inherit;
@@ -115,13 +124,13 @@
 .kxed-menu-panel .kxed-menu-item:hover,
 .kxed-menu-panel .kxed-menu-item:focus,
 .kxed-menu-panel .kxed-menu-subtrigger[aria-expanded="true"] {
-  background: var(--kxed-subtle);
+  background: var(--kxed-default-hover);
   outline: none;
 }
 
 .kxed-menu-panel .kxed-menu-item:focus-visible {
   outline: var(--kxed-focus-outline);
-  outline-offset: calc(var(--kxed-focus-offset) * -1);
+  outline-offset: var(--kxed-focus-offset-inset);
 }
 
 .kxed-menu-panel .kxed-menu-item:disabled,
@@ -129,7 +138,6 @@
   background: transparent;
   color: var(--kxed-disabled-color);
   cursor: not-allowed;
-  opacity: 0.6;
 }
 
 .kxed-menu-panel .kxed-menu-item.kxed-color-danger {
@@ -146,7 +154,7 @@
 }
 
 .kxed-menu-row[data-shortcut] .kxed-menu-item {
-  padding-inline-end: 5.5rem;
+  padding-inline-end: calc(var(--kxed-space-8) + var(--kxed-space-5));
 }
 
 .kxed-menu-shortcut {
@@ -162,7 +170,7 @@
 }
 
 .kxed-menu-heading {
-  padding: 0.3125rem var(--kxed-space-3);
+  padding: calc((var(--kxed-row-height-dense) - var(--kxed-line-height-sm)) / 2) var(--kxed-space-3);
   color: var(--kxed-muted);
   font-size: var(--kxed-font-size-xs);
   line-height: var(--kxed-line-height-xs);
@@ -183,8 +191,8 @@
 
 .kxed-menu-chevron {
   flex: none;
-  width: 0.4375rem;
-  height: 0.4375rem;
+  width: calc(var(--kxed-icon-size-sm) / 2);
+  height: calc(var(--kxed-icon-size-sm) / 2);
   border-top: 1.5px solid currentColor;
   border-right: 1.5px solid currentColor;
   rotate: 45deg;
@@ -201,5 +209,6 @@
     position: fixed;
     inset: auto var(--kxed-space-4) var(--kxed-space-4);
     max-width: none;
+    transform-origin: bottom;
   }
 }

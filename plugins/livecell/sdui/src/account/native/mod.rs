@@ -1,127 +1,11 @@
+mod input;
+
+pub use input::AccountInput;
+
 use crate::{
     AssetSource, Assets, Html, HtmlBody, HtmlButton, HtmlDiv, HtmlForm, HtmlH2, HtmlHead, HtmlHtml,
-    HtmlInput, HtmlLabel, HtmlLink, HtmlMeta, HtmlP, HtmlSpan, HtmlStyle, HtmlTitle, SimplePage,
-    Style, ToHtml,
+    HtmlInput, HtmlLink, HtmlMeta, HtmlP, HtmlStyle, HtmlTitle, SimplePage, Style, ToHtml,
 };
-
-pub struct AccountInput {
-    name: String,
-    label: String,
-    kind: &'static str,
-    autocomplete: &'static str,
-    value: String,
-    required: bool,
-    error: Option<String>,
-}
-
-impl AccountInput {
-    pub fn text(
-        name: impl Into<String>,
-        label: impl Into<String>,
-        value: impl Into<String>,
-    ) -> Self {
-        Self {
-            name: name.into(),
-            label: label.into(),
-            kind: "text",
-            autocomplete: "off",
-            value: value.into(),
-            required: true,
-            error: None,
-        }
-    }
-
-    pub fn password(name: impl Into<String>, label: impl Into<String>, new: bool) -> Self {
-        Self::text(name, label, "")
-            .kind("password")
-            .autocomplete(if new {
-                "new-password"
-            } else {
-                "current-password"
-            })
-    }
-
-    /// 可选勾选项，勾选时随表单提交 `name=1`，不勾选时不提交该字段。
-    pub fn checkbox(name: impl Into<String>, label: impl Into<String>, checked: bool) -> Self {
-        Self {
-            value: if checked { "1" } else { "" }.to_owned(),
-            required: false,
-            ..Self::text(name, label, "").kind("checkbox")
-        }
-    }
-
-    pub fn autocomplete(mut self, value: &'static str) -> Self {
-        self.autocomplete = value;
-        self
-    }
-
-    pub fn optional(mut self) -> Self {
-        self.required = false;
-        self
-    }
-
-    /// 校验错误就近显示在输入框下方，并经 aria-describedby 关联给读屏。
-    pub fn error(mut self, message: impl Into<String>) -> Self {
-        self.error = Some(message.into());
-        self
-    }
-
-    fn kind(mut self, value: &'static str) -> Self {
-        self.kind = value;
-        self
-    }
-
-    fn render(self, prefix: &str) -> Html {
-        let id = format!("{prefix}-{}", self.name);
-        let mut input = HtmlInput::new()
-            .attr("type", self.kind)
-            .attr("name", &self.name)
-            .attr("id", &id)
-            .attr("autocomplete", self.autocomplete)
-            .attr("maxlength", "4096");
-        if self.required {
-            input = input.attr("required", "");
-        }
-        let checkbox = self.kind == "checkbox";
-        if checkbox {
-            input = input.attr("value", "1");
-            if !self.value.is_empty() {
-                input = input.attr("checked", "");
-            }
-        } else if self.kind != "password" {
-            input = input.attr("value", self.value);
-        }
-        let mut error = None;
-        if let Some(message) = self.error {
-            let error_id = format!("{id}-error");
-            input = input
-                .attr("aria-invalid", "true")
-                .attr("aria-describedby", &error_id);
-            error = Some(
-                HtmlSpan::new()
-                    .attr("id", error_id)
-                    .class("kxed-account-field-error")
-                    .child(Html::text(&message)),
-            );
-        }
-        let label = HtmlLabel::new().attr("for", id);
-        let mut label = if checkbox {
-            label
-                .class("kxed-account-field kxed-account-check")
-                .child(input)
-                .child(Html::text(&self.label))
-        } else {
-            label
-                .class("kxed-account-field")
-                .child(Html::text(&self.label))
-                .child(input)
-        };
-        if let Some(error) = error {
-            label = label.child(error);
-        }
-        label.to_html()
-    }
-}
 
 /// 认证使用原生 POST，密码不会写入 Livecell 可恢复字段快照。
 pub struct AccountForm {
@@ -196,9 +80,9 @@ impl AccountForm {
         let button = HtmlButton::new()
             .attr("type", "submit")
             .class(if self.primary {
-                "kxed-button kxed-button-md kxed-color-primary"
+                "kxed-button kxed-color-primary"
             } else {
-                "kxed-button kxed-button-md kxed-color-default kxed-button-outlined"
+                "kxed-button kxed-color-default"
             })
             .child(Html::text(&self.label));
         form.children(self.inputs.into_iter().map(|input| input.render(&prefix)))
@@ -307,7 +191,7 @@ impl AccountPage {
             Assets::livecell().file("components.css"),
             Assets::livecell().file("color.css"),
             page.assets().file("account.css"),
-            Some(include_str!("../../assets/account-form.css")),
+            Some(include_str!("../../../assets/account-form.css")),
         ]
         .into_iter()
         .flatten()

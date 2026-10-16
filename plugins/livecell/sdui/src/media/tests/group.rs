@@ -34,7 +34,7 @@ fn avatar_group_without_max_shows_every_avatar() {
 #[test]
 fn avatar_group_overflow_badge_inherits_first_avatar_size_and_shape() {
     let html = AvatarGroup::make()
-        .avatar(Avatar::make("Alice").size(Size::Small).square())
+        .avatar(Avatar::make("Alice").size(Size::Sm).square())
         .avatar(Avatar::make("Bob"))
         .max(1)
         .render()

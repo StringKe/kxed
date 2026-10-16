@@ -516,7 +516,7 @@ Back to Articles
 
 本教程不写 `validator()` 与 `dehydrator()`：标题的 `Rule::required()` 与 `min_length(3)` 在服务端照样执行，浏览器多塞的键（例如 `role`）进不了 `create` 与 `update`。`.child(Html)` 里预先渲染好的字段不在派生范围内。要多校验或少收一个字段时，在 `Validator` 与 `Dehydrator` 上用 `field` 追加或替换字段、用 `without` 去掉字段，派生规则见 [Fly 合同的 Resource 与页面](FLY.md#resource-与页面)。
 
-表单规则之外的服务端二次校验（唯一性以外的业务约束、跨字段关系）在 service 里做，失败时返回 `ResourceError::invalid(message).on_field(name)`。页面发出 warning 通知，文案同时落在该字段下方，表单与输入保留；不标字段时只发通知。唯一约束冲突仍用 `ResourceError::conflict`。
+表单规则之外的服务端二次校验（唯一性以外的业务约束、跨字段关系）在 service 里做，失败时返回 `ResourceError::invalid(message).on_field(name)`。文案只落在该字段下方，不另发通知，表单与输入保留；不标字段的错误与其他服务错误显示在提交按钮上方的常驻提示里，下一次提交时清除。唯一约束冲突仍用 `ResourceError::conflict`。
 
 ## 6. 生命周期与部署
 

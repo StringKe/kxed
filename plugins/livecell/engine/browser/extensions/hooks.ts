@@ -1,6 +1,7 @@
 import { reportError } from '../client/errors'
 import type { KxedThemeControl } from '../dom/theme'
 import type { KxedRequestBrowser, KxedResult } from '../protocol'
+import { holdLeaving } from './leaving'
 
 // 第三方脚本注册插件时收到的对象。它描述 runtime 对插件承诺的调用面，
 // 因此与插件合同同层；KxedClient 是它的唯一实现。
@@ -176,10 +177,12 @@ export class KxedHooks {
 
   morph(target: string, element: Element, html: string) {
     this.emit('morph.updating', { target, element, html })
+    const restore = holdLeaving(target, element, html)
     window.Alpine.morph(element, html, {
       key: (candidate) => candidate.getAttribute('data-livecell-key') || candidate.getAttribute('data-livecell-id') || candidate.id || null,
       lookahead: true,
     })
+    restore()
     this.emit('morph.updated', { target, element })
   }
 

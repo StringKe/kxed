@@ -9,7 +9,7 @@ mod tests;
 pub use item::MenuItem;
 
 use crate::actions::chrome::ActionChrome;
-use crate::overlay::state_key;
+use crate::overlay::{state_key, DROPDOWN_TRANSITION};
 use crate::schema::{Closure, ClosureCtx, ElementKind, IntoClosure, SchemaComponent};
 use crate::{Action, Html, HtmlButton, HtmlDiv, Link, Popconfirm, ToHtml};
 
@@ -19,7 +19,7 @@ const PANEL_REF: &str = "kxedMenuPanel";
 const STATE: &str = "kxedMenu({trigger: 'kxedMenuTrigger', panel: 'kxedMenuPanel'})";
 
 /// 面板相对触发按钮的位置。面板不用 transform 定位：菜单项里的确认弹窗是 `position: fixed`，
-/// 祖先带 transform 时弹窗会被限制在面板里。
+/// 祖先带 transform 时弹窗会被限制在面板里；开合的缩放只在过渡阶段存在。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum MenuPlacement {
     BottomStart,
@@ -147,7 +147,7 @@ impl Menu {
             return Html::default();
         }
         let trigger_id = format!("{panel_id}-trigger");
-        let panel = HtmlDiv::new()
+        let mut panel = HtmlDiv::new()
             .id(&panel_id)
             .class("kxed-menu-panel")
             .data("placement", self.placement.token())
@@ -156,8 +156,11 @@ impl Menu {
             .tabindex(-1)
             .attr("x-ref", PANEL_REF)
             .attr("x-show", "open")
-            .attr("x-cloak", "")
-            .children(rows);
+            .attr("x-cloak", "");
+        for (name, value) in DROPDOWN_TRANSITION {
+            panel = panel.attr(name, value);
+        }
+        let panel = panel.children(rows);
         HtmlDiv::new()
             .class("kxed-menu")
             .data("livecell-menu", "")

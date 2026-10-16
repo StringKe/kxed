@@ -344,6 +344,8 @@
 - `ObjectStores::list(prefix, limit)` 改为按 key 字典序分页的 `list(prefix, after, limit)`，返回 `ObjectPage`；`download(path, filename)` 新增请求头参数以应答单段 `Range`；`ObjectStores::local` 与 `ObjectStores::s3` 的错误类型由 `String` 改为 `ConfigError`，本机目录建不成时 start 以配置错误失败。见 [object-store-list-download](docs/UPGRADING.md#object-store-list-download)。
 - `kxed::plugins::openapi` 不再再导出 `RouteDocs`：它只是 `Router::api` 交给 `OpenApiPlugin` 的内部载体，应用经 `router.api(routes!(..))` 登记时用不到；直接操作它的代码改从 `kxed_plugin_openapi::RouteDocs` 引入。见 [openapi-route-docs](docs/UPGRADING.md#openapi-route-docs)。
 - `source_prefix` 移出 `kxed::prelude`，按来源计数只留 `ClientIp::bucket()` 一种 handler 写法；只有 `IpAddr` 的代码写 `kxed::http::source_prefix`。见 [prelude-source-prefix](docs/UPGRADING.md#prelude-source-prefix)。
+- SDUI `Size` 改为全部组件共用的 `Xs`、`Sm`、`Md`、`Lg`，写成 `data-kxed-size`（`Md` 不写），`Size::class()` 与 `kxed-button-sm/md/lg` class 删除；`Button`、`Action`、`Link` 的缺省颜色由 `Color::Primary` 改为 `Color::Default`，主按钮显式写新增的 `primary()`；命令在途的按钮改写 `aria-busy` 与 `aria-disabled`，不再设原生 `disabled`，忙碌外观在 0.3 秒后才出现。见 [sdui-size-and-default-color](docs/UPGRADING.md#sdui-size-and-default-color)。
+- SDUI 组件结构统一：`DrawerSize` 删除，Drawer 与新增的 `Modal::size` 共用 `OverlaySize`；`ActionGroup` 的 dropdown 改为渲染 `Menu`，`.kxed-action-group-panel` 删除；`Pagination::small()` 删除，表格与列表翻页改用 `Pagination` 结构；`TABLE_PAGE_LINK`、`TABLE_PAGE_GAP`、`TABLE_BADGE`、`INFOLIST_BADGE`、`ACTION_GROUP_PANEL`、`ACTION_GROUP_TRIGGER` 槽位删除，徽章统一输出 `.kxed-badge`；字段尺寸写在 `.kxed-field` 外壳上；`Affix` 容器 class 改为 `kxed-affix-container`；Tooltip 与 HoverCard 默认延时改为 100ms；`ThemeSwitch` 改为 radiogroup；Fly `ResourceAction` 缺省 `Color::Default`。见 [sdui-component-markup](docs/UPGRADING.md#sdui-component-markup)。
 
 ### 新增
 
@@ -638,6 +640,7 @@
 - `#[tenant]` 不写 `column` 时取 `tenant_id` 列，`#[kxed::tenant]` 即可声明常见的租户列。
 - `kxed::testing::TestRequest` 新增 `with_basic_auth`、`query`、`form`，与出站 `HttpRequest` 同名同参。
 - `Ws`、`ChannelCtx` 与 `TaskIdentity` 实现 `TenantSource`，WebSocket handler、频道规则与带发起方身份的 Task 直接把自己传给 `#[tenant]` 实体的读写；`TenantSource` 缺失时的编译错误改为 `` `X` is not a tenant source ``，并提示先传租户。见 [SeaORM plugin 的租户从哪里来](plugins/seaorm/README.md#租户从哪里来)。
+- Livecell 设计系统：`tokens.css` 补齐控件尺寸、药丸圆角、分隔线、向内焦点偏移、层级、忙碌延时、离场曲线、缩放与位移、循环周期 token，减少动态效果时一并归零；新增 `motion.css`（全仓仅有的六个关键帧与 `x-transition` class 对）与 `buttons.css`；页面导航不再整页变暗，往返超过 0.3 秒时视口顶端显示 2px 进度条；`cargo xtask code-shape` 拒绝组件 CSS 里的字面高度、阶梯外 rem 间距、时长、层级数字、十六进制颜色与自建关键帧。见 [SDUI 设计系统](docs/SDUI.md#设计系统)。
 
 ### 变更
 
@@ -709,7 +712,7 @@
 - 示例：fly-tenant 改用 `SqlSessionStore` 与 `SessionPlugin::sql`；livecell-foundation 默认装载 SecurityPlugin，页面在 `REQUIRED_CSP` 下运行。
 - `config check` 与 `App::check_config()` 还按 `start` 的同一判定报告 App 登记错误（单值 setter 重复调用、`App::version` 长度、Event 校验、kind 冲突）、路由冲突、具名监听重名或名称非法，以及公开连接进程上 `TcpService::max_frame_len` 越界，这些配置原本就会启动失败，现在预检也以 78 退出。
 - release 的 `deploy-static` 总是带 `KXED_DEPLOY_DOCKER=1` 运行，本机缺的校验工具改在固定 digest 的容器里运行，不再输出 SKIP；`docs-check` 的错误码来源改为自动发现，Session README 纳入错误码文档，UPGRADING 每个小节要求「引入提交」行（未提交时写 `Unreleased`）。
-- Livecell：事件阶段的 `Unavailable` 不自动重发；`runtime.js` 体积预算为 116 KiB；navigate、remount、event、query 与上传都按页面路径复查认证与授权。
+- Livecell：事件阶段的 `Unavailable` 不自动重发；`runtime.js` 体积预算为 120 KiB；navigate、remount、event、query 与上传都按页面路径复查认证与授权。
 - 缺 SecurityPlugin 时的两条 `kxed::runtime` 安全日志在缺项清单里加上 WebSocket Origin check。
 - 没有配 `fabric.psk` 的进程第一次观察到远端成员时写一条 warn，单进程不触发；[SECURITY.md](SECURITY.md#fabricpsk-的安全属性) 写明回环默认 key 由公开常量派生，同机进程都能用它入网，多用户主机与多容器 Pod 必须配 PSK。
 - Livecell：`livecell.forward.enabled` 为 `auto` 时，不接公开连接的进程照常启动且不建转发器，原来在集群里启动失败；显式 `true` 加不接公开连接仍启动失败，`config check` 预检按同一判定报错。

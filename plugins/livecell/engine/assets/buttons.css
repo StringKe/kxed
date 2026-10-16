@@ -1,0 +1,119 @@
+/* 按钮几何、尺寸与状态；配色与 hover 在 color.css。高度读 --kxed-control-height-*，同一行的按钮、输入与分页因此同高。
+   这份文件排在 color.css 之前加载，状态选择器靠更高的特异度覆盖 color.css 的 hover。 */
+
+.kxed-button {
+  --kxed-button-height: var(--kxed-control-height-md);
+  --kxed-button-px: var(--kxed-button-px-md);
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--kxed-space-2);
+  min-height: var(--kxed-button-height);
+  border: 1px solid transparent;
+  border-radius: var(--kxed-radius);
+  padding: 0 var(--kxed-button-px);
+  font: inherit;
+  font-size: var(--kxed-font-size-sm);
+  font-weight: var(--kxed-font-weight-semibold);
+  line-height: 1;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  user-select: none;
+}
+
+.kxed-button[data-kxed-size="xs"] {
+  --kxed-button-height: var(--kxed-control-height-xs);
+  --kxed-button-px: var(--kxed-button-px-sm);
+  font-size: var(--kxed-font-size-xs);
+}
+
+.kxed-button[data-kxed-size="sm"] {
+  --kxed-button-height: var(--kxed-control-height-sm);
+  --kxed-button-px: var(--kxed-button-px-sm);
+  font-size: var(--kxed-font-size-xs);
+}
+
+.kxed-button[data-kxed-size="lg"] {
+  --kxed-button-height: var(--kxed-control-height-lg);
+  --kxed-button-px: var(--kxed-button-px-lg);
+  font-size: var(--kxed-font-size-md);
+}
+
+.kxed-button.kxed-button-light {
+  background: var(--kxed-role-light, var(--kxed-primary-light));
+  color: var(--kxed-role-light-color, var(--kxed-primary-light-color));
+}
+
+.kxed-button.kxed-button-light:hover:not(:disabled) {
+  background: var(--kxed-role-light-hover, var(--kxed-primary-light-hover));
+}
+
+/* 按下比 hover 深一级并下移 1px：实心在 hover 底上混黑，描边、幽灵、浅底与中性按钮叠当前文字色。 */
+.kxed-button:active:not(:disabled):not([aria-disabled="true"]) {
+  background: color-mix(in srgb, var(--kxed-role-hover, var(--kxed-subtle)) 88%, black);
+  transform: translateY(1px);
+}
+
+.kxed-button:is(.kxed-button-outlined, .kxed-button-ghost):active:not(:disabled):not([aria-disabled="true"]) {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.kxed-button.kxed-button-light:active:not(:disabled):not([aria-disabled="true"]) {
+  background: color-mix(in srgb, currentColor 20%, transparent);
+}
+
+.kxed-button.kxed-color-default:not(.kxed-button-ghost):active:not(:disabled):not([aria-disabled="true"]) {
+  background: color-mix(in srgb, var(--kxed-default-hover), currentColor 8%);
+}
+
+.kxed-button:focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset);
+}
+
+.kxed-button:disabled {
+  border-color: transparent;
+  background: var(--kxed-disabled);
+  color: var(--kxed-disabled-color);
+  cursor: not-allowed;
+}
+
+/* 忙碌：runtime 立即写 aria-busy 与 aria-disabled，往返超过 --kxed-delay-busy 才在文字左侧出现 16px 旋转指示，
+   底色与文字不变，结束立即恢复。指示器平时宽 0 并用负外边距抵消 gap，因此不忙时不占位。 */
+.kxed-button::before {
+  content: "";
+  flex: none;
+  box-sizing: border-box;
+  width: 0;
+  height: var(--kxed-icon-size-md);
+  margin-inline-end: calc(var(--kxed-space-2) * -1);
+  border: 0 solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: 50%;
+  visibility: hidden;
+}
+
+.kxed-button[aria-busy="true"] {
+  cursor: progress;
+}
+
+.kxed-button[aria-busy="true"]::before {
+  width: var(--kxed-icon-size-md);
+  margin-inline-end: 0;
+  border-width: 2px;
+  visibility: visible;
+  transition: width 0s var(--kxed-delay-busy), margin-inline-end 0s var(--kxed-delay-busy), border-width 0s var(--kxed-delay-busy), visibility 0s var(--kxed-delay-busy);
+  animation: kxed-spin var(--kxed-loop-spin) linear infinite;
+}
+
+.kxed-link {
+  font-weight: inherit;
+  text-decoration: none;
+  text-underline-offset: 0.15em;
+}
+
+.kxed-link:hover {
+  text-decoration: underline;
+}

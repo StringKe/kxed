@@ -29,7 +29,7 @@ test('runtime keeps page scope, extensions, plugins and returns coherent', async
       return true
     },
   }
-  const notifications = { isConnected: true, dataset: {}, setAttribute() {} }
+  const notifications = { isConnected: true, dataset: {}, setAttribute() {}, querySelectorAll: () => [] }
 
   class BrowserEvent {
     constructor(type, options = {}) {

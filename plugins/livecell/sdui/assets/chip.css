@@ -1,6 +1,6 @@
 /* Chip 字段：`.kxed-chip-field` 同时是单个 Chip 的字段外壳类与 ChipGroup 每一项的
    `<label>` 类，两者内部都是「隐藏的原生控件 + 紧随其后的文案」，因此共用同一套
-   Mantine outline Chip 外观（32px 高、pill 圆角）与 `:has()` 选中态规则。 */
+   Mantine outline Chip 外观（比同档输入框矮 4px：26/32/38、pill 圆角）与 `:has()` 选中态规则。 */
 
 .kxed-chip-field {
   box-sizing: border-box;
@@ -8,13 +8,13 @@
   align-items: center;
   gap: var(--kxed-space-1);
   width: fit-content;
-  min-height: 2rem;
+  min-height: calc(var(--kxed-input-height) - var(--kxed-space-1));
   border: 1px solid var(--kxed-border);
-  border-radius: 999px;
-  padding: 0 var(--kxed-space-4);
+  border-radius: var(--kxed-radius-pill);
+  padding: 0 calc(var(--kxed-input-px) + var(--kxed-space-1));
   background: var(--kxed-surface);
   color: var(--kxed-text);
-  font-size: var(--kxed-font-size-sm);
+  font-size: var(--kxed-input-font-size);
   line-height: 1;
   cursor: pointer;
   user-select: none;

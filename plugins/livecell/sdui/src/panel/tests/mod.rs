@@ -247,10 +247,28 @@ fn theme_switch_only_touches_browser_state() {
     let dark = html.find(">Dark<").expect("dark option");
     let auto = html.find(">Auto<").expect("auto option");
     assert!(light < dark && dark < auto);
-    assert!(html.contains("aria-pressed=\"true\" data-kxed-theme-option=\"system\""));
-    assert!(html.contains("x-bind:aria-pressed"));
     assert!(!html.contains("data-livecell-click"));
     assert!(!html.contains("data-livecell-model"));
+    crate::csp_subset::assert_csp_subset(&html);
+}
+
+#[test]
+fn theme_switch_reuses_the_small_segmented_control() {
+    let html = ThemeSwitch::new().render().into_string();
+    assert!(
+        html.starts_with("<div class=\"kxed-theme-switch kxed-segmented\" role=\"radiogroup\""),
+        "{html}"
+    );
+    assert!(html.contains("data-kxed-size=\"sm\""));
+    assert_eq!(html.matches("class=\"kxed-segmented-item\"").count(), 3);
+    assert_eq!(html.matches("type=\"radio\"").count(), 3);
+    assert_eq!(html.matches(" checked").count(), 1);
+    assert!(
+        html.contains("<label class=\"kxed-theme-switch-option\" data-kxed-theme-option=\"dark\">")
+    );
+    assert!(html.contains("x-on:change=\"mode = $theme.set(&#39;dark&#39;)\""));
+    assert!(html.contains("x-bind:checked=\"mode === &#39;system&#39;\""));
+    assert!(!html.contains("aria-pressed"));
 }
 
 #[test]

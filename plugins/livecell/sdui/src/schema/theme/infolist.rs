@@ -9,7 +9,6 @@ impl ElementKind {
     pub const INFOLIST_ENTRY_VALUE: Self = Self::new("kxed-infolist-entry-value");
     pub const INFOLIST_ENTRY_HELPER: Self = Self::new("kxed-infolist-entry-helper");
     pub const INFOLIST_PLACEHOLDER: Self = Self::new("kxed-infolist-placeholder");
-    pub const INFOLIST_BADGE: Self = Self::new("kxed-infolist-badge");
     pub const INFOLIST_ICON: Self = Self::new("kxed-infolist-icon");
     pub const INFOLIST_IMAGE: Self = Self::new("kxed-infolist-image");
     pub const INFOLIST_COLOR: Self = Self::new("kxed-infolist-color");

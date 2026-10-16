@@ -105,8 +105,8 @@ pub use notification::{
     DEFAULT_NOTIFICATION_LIMIT, LEVEL_DANGER, LEVEL_INFO, LEVEL_SUCCESS, LEVEL_WARNING,
 };
 pub use overlay::{
-    drawer_field, Affix, AffixPosition, Drawer, DrawerPlacement, DrawerSize, DrawerToggle,
-    HoverCard, OverlayPlacement, Popconfirm, Popover, Tooltip, DRAWER_FIELD_ROOT,
+    drawer_field, Affix, AffixPosition, Drawer, DrawerPlacement, DrawerToggle, HoverCard,
+    OverlayPlacement, OverlaySize, Popconfirm, Popover, Tooltip, DRAWER_FIELD_ROOT,
 };
 pub use pagination::{
     page_items, PageItem, Pagination, PaginationEvent, PaginationState, PaginationTexts,

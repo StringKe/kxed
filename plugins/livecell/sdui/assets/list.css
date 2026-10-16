@@ -2,8 +2,6 @@
    断点，视口断点与容器断点同时生效。四种状态面板各有自己的 class，视觉上互不混淆。 */
 
 .kxed-list-wrap {
-  --kxed-list-border: var(--kxed-gray-3);
-  --kxed-list-border: light-dark(var(--kxed-gray-3), var(--kxed-dark-4));
   display: grid;
   gap: var(--kxed-space-4);
   min-width: 0;
@@ -22,26 +20,27 @@
   background: var(--kxed-surface);
 }
 
-/* 列表项取 Ant List：12px 上下留白，头像、标题与描述、附加内容、操作自起始侧排开。 */
+/* 列表项取 Ant List：上下留白是表格密度变量（缺省 middle 12），头像、标题与描述、附加内容、
+   操作自起始侧排开；带边框时左右留白同样取密度。 */
 .kxed-list-item {
   display: flex;
   align-items: flex-start;
   gap: var(--kxed-space-4);
   min-width: 0;
-  padding: var(--kxed-space-3) 0;
+  padding: var(--kxed-table-cell-y) 0;
 }
 
 .kxed-list:not(.kxed-list-grid) > .kxed-list-item + .kxed-list-item {
-  border-block-start: 1px solid var(--kxed-list-border);
+  border-block-start: 1px solid var(--kxed-divider);
 }
 
 .kxed-list-bordered > .kxed-list-item {
-  padding-inline: var(--kxed-space-5);
+  padding-inline: var(--kxed-table-cell-x);
 }
 
 .kxed-list-select {
   flex: none;
-  margin-block-start: 0.1875rem;
+  margin-block-start: calc(var(--kxed-space-half) * 1.5);
 }
 
 .kxed-list-avatar {
@@ -49,8 +48,8 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 2.5rem;
-  height: 2.5rem;
+  width: var(--kxed-row-height-default);
+  height: var(--kxed-row-height-default);
   overflow: hidden;
   border-radius: 50%;
   background: var(--kxed-subtle);
@@ -118,7 +117,7 @@
 .kxed-list-card > .kxed-list-actions {
   flex-basis: 100%;
   justify-content: flex-end;
-  border-block-start: 1px solid var(--kxed-list-border);
+  border-block-start: 1px solid var(--kxed-divider);
   padding-block-start: var(--kxed-space-3);
 }
 
@@ -164,7 +163,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--kxed-space-2);
-  min-height: 2.75rem;
+  min-height: var(--kxed-row-height-comfortable);
 }
 
 /* 状态面板：空态只是中性说明；错误与无权限取 Mantine Alert 的 light variant。 */
@@ -218,22 +217,10 @@
 }
 
 .kxed-list-skeleton-row {
-  height: 3rem;
+  height: var(--kxed-row-height-comfortable);
   border-radius: var(--kxed-radius);
-  background: var(--kxed-list-border);
-  animation: kxed-list-pulse 1.5s var(--kxed-ease-in-out) infinite;
-}
-
-@keyframes kxed-list-pulse {
-  50% {
-    opacity: 0.4;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .kxed-list-skeleton-row {
-    animation: none;
-  }
+  background: var(--kxed-divider);
+  animation: kxed-pulse var(--kxed-loop-pulse) var(--kxed-ease-in-out) infinite;
 }
 
 .kxed-list-more {
@@ -241,42 +228,11 @@
   justify-content: center;
 }
 
+/* 翻页条的控件由 SDUI pagination.css 提供，这里只把它摆到末尾侧。 */
 .kxed-list-pagination {
-  display: flex;
-  align-items: center;
   justify-content: flex-end;
-  gap: var(--kxed-space-2);
-  color: var(--kxed-muted);
-  font-size: var(--kxed-font-size-sm);
-  font-variant-numeric: tabular-nums;
 }
 
-.kxed-list-page-link {
-  display: inline-flex;
-  align-items: center;
-  height: 2rem;
-  border: 1px solid var(--kxed-border);
-  border-radius: var(--kxed-radius);
-  padding: 0 var(--kxed-space-3);
-  background: var(--kxed-surface);
-  color: var(--kxed-text);
-  font: inherit;
-  text-decoration: none;
-  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
-}
-
-.kxed-list-page-link:hover:not(:disabled) {
-  background: var(--kxed-default-hover);
-}
-
-.kxed-list-page-link:disabled {
-  border-color: var(--kxed-disabled-border);
-  background: var(--kxed-disabled);
-  color: var(--kxed-disabled-color);
-  cursor: not-allowed;
-}
-
-.kxed-list-page-link:focus-visible,
 .kxed-list-title a:focus-visible {
   outline: var(--kxed-focus-outline);
   outline-offset: var(--kxed-focus-offset);

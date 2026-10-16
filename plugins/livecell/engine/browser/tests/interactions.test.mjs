@@ -189,6 +189,40 @@ test('submit interception calls the form action without native navigation', () =
   assert.equal(errors.length, 0)
 })
 
+test('clicks on a busy button are swallowed without relying on the disabled attribute', () => {
+  const listeners = new Map()
+  const calls = []
+  const errors = []
+  installInteractionGlobals(listeners, errors)
+  new KxedInteractions({ call: (...values) => (calls.push(values), Promise.resolve()) }).start()
+  const button = new FakeElement({ livecellClick: 'save', kxedBusy: 'true' })
+  button.disabled = false
+
+  const busy = clickEvent(new FakeElement({}, button))
+  listeners.get('click')(busy)
+  assert.equal(busy.prevented, 1)
+  assert.equal(calls.length, 0)
+  assert.equal(button.disabled, false)
+
+  button.dataset.kxedBusy = 'false'
+  listeners.get('click')(clickEvent(button))
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0][0], 'save')
+  assert.equal(errors.length, 0)
+})
+
+test('submits of a busy form are swallowed', () => {
+  const listeners = new Map()
+  const calls = []
+  installInteractionGlobals(listeners, [])
+  new KxedInteractions({ call: (...values) => (calls.push(values), Promise.resolve()) }).start()
+  const form = new FakeElement({ livecellSubmit: 'save', kxedBusy: 'true' })
+  const event = clickEvent(form)
+  listeners.get('submit')(event)
+  assert.equal(event.prevented, 1)
+  assert.equal(calls.length, 0)
+})
+
 test('click flushes pending model updates into the same action', () => {
   const listeners = new Map()
   const errors = []

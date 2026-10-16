@@ -6,6 +6,7 @@ use super::chrome::Column;
 use super::decorate::column_style;
 use super::prepared::PreparedColumn;
 use super::TableColumn;
+use crate::display::display_style;
 use crate::schema::{Closure, Color, ElementKind, IntoClosure};
 use crate::{Assets, Html, HtmlSpan, ToHtml};
 
@@ -21,7 +22,7 @@ pub struct BadgeColumn {
 impl BadgeColumn {
     pub fn make(name: impl Into<String>) -> Self {
         let mut column = Column::new(name, ElementKind::TABLE_CELL);
-        column.assets = Assets::default().styles([column_style()]);
+        column.assets = Assets::default().styles([column_style(), display_style()]);
         Self {
             column,
             text: None,
@@ -77,7 +78,7 @@ impl TableColumn for BadgeColumn {
         if state.is_empty() {
             return cell.decorated(Html::text(&text));
         }
-        let mut badge = HtmlSpan::new().class(ElementKind::TABLE_BADGE.default_classes());
+        let mut badge = HtmlSpan::new().class(BADGE).data("variant", "light");
         if let Some((_, color)) = self.colors.iter().find(|(value, _)| value == &state) {
             badge = badge.class(color.class());
         }
@@ -93,6 +94,9 @@ impl TableColumn for BadgeColumn {
         cell.decorated(badge.child(Html::text(&text)).to_html())
     }
 }
+
+/// 表格里的药丸就是 SDUI Badge 的 light variant 与 md 档，几何只在 Badge 的样式里定义一次。
+pub(crate) const BADGE: &str = "kxed-badge";
 
 column_builders!(BadgeColumn);
 column_link_builders!(BadgeColumn);

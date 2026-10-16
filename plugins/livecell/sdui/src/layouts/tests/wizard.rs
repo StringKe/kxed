@@ -147,7 +147,7 @@ fn steps_number_themselves_and_expose_layout_variants() {
 
     let styled = Wizard::make("setup")
         .vertical()
-        .size(Size::Small)
+        .size(Size::Sm)
         .variant(StepsVariant::Dot)
         .steps([Step::make("One").icon(crate::Html::text("*"))])
         .render()
@@ -160,7 +160,7 @@ fn steps_number_themselves_and_expose_layout_variants() {
 
     let nav = Wizard::make("setup")
         .variant(StepsVariant::Navigation)
-        .size(Size::Large)
+        .size(Size::Lg)
         .steps([Step::make("One")])
         .render()
         .into_string();

@@ -5,6 +5,7 @@
 mod tests;
 mod value;
 
+use crate::fields::autocomplete::listbox::slide_motion;
 use crate::schema::{
     field::{Field, FieldChrome},
     field_api::field_builders,
@@ -263,7 +264,7 @@ impl TreeSelect {
         if let Some(search) = search {
             tree = tree.child(search);
         }
-        HtmlDiv::new()
+        slide_motion(HtmlDiv::new())
             .id(panel_id)
             .class(ElementKind::TREE_SELECT_PANEL.default_classes())
             .attr("x-show", "open")

@@ -77,10 +77,14 @@ pub fn navigation_badge_html(key: &str, text: &str, color: Color) -> Html {
     badge_element(Some(key), text, color, None).to_html()
 }
 
+/// 几何与配色复用 Badge 的 filled sm 档，`kxed-nav-badge` 只承担侧栏折叠与空壳隐藏。
 fn badge_element(key: Option<&str>, text: &str, color: Color, tooltip: Option<&str>) -> HtmlSpan {
     let mut badge = HtmlSpan::new()
         .class(ElementKind::NAV_BADGE.default_classes())
-        .class(color.class());
+        .class("kxed-badge")
+        .class(color.class())
+        .data("variant", "filled")
+        .data("kxed-size", "sm");
     if let Some(key) = key {
         let target = navigation_badge_target(key);
         badge = badge.id(format!("lc-{target}")).data("livecell-id", target);
@@ -139,6 +143,9 @@ mod tests {
             .into_string();
         assert!(!rendered.contains("data-livecell-id"));
         assert!(rendered.contains(">3<"));
+        assert!(rendered.starts_with(
+            "<span class=\"kxed-nav-badge kxed-badge kxed-color-primary\" data-kxed-size=\"sm\" data-variant=\"filled\""
+        ));
         assert!(NavigationBadge::make("")
             .render(&ClosureCtx::empty(), "orders")
             .is_none());

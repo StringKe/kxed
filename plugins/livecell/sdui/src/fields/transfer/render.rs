@@ -4,7 +4,6 @@
 use super::items::list;
 use super::source::Resolved;
 use super::Transfer;
-use crate::fields::autocomplete::listbox::size_token;
 use crate::schema::{Closure, ClosureCtx, ElementKind};
 use crate::{
     Html, HtmlButton, HtmlDiv, HtmlInput, HtmlP, HtmlSection, HtmlSpan, PreparedField, ToHtml,
@@ -74,10 +73,7 @@ pub(super) fn render(transfer: &Transfer, prepared: &PreparedField<'_>, values: 
     if interactive {
         control = control.data("livecell-transfer", &target);
     }
-    let mut root = HtmlDiv::new().with_attributes(control).id(name);
-    if let Some(size) = transfer.size {
-        root = root.data("kxed-size", size_token(size));
-    }
+    let root = HtmlDiv::new().with_attributes(control).id(name);
     let mut source = panel(
         name,
         Panel {

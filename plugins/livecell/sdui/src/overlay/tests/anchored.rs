@@ -32,6 +32,17 @@ fn popover_renders_prerendered_content_in_a_non_modal_dialog() {
     assert!(html.contains("x-on:focusout=\"focusOut($event)\""));
     assert!(html.contains("x-on:keydown.escape=\"escape($event)\""));
     assert!(html.contains("x-on:click=\"toggle(&#39;first&#39;)\""));
+    for (name, class) in [
+        ("enter", "kxed-motion-zoom-enter"),
+        ("enter-start", "kxed-motion-zoom-enter-start"),
+        ("leave", "kxed-motion-zoom-leave"),
+        ("leave-end", "kxed-motion-zoom-leave-end"),
+    ] {
+        assert!(
+            html.contains(&format!("x-transition:{name}=\"{class}\"")),
+            "{html}"
+        );
+    }
     crate::csp_subset::assert_csp_subset(&html);
     let unnamed = Popover::make("More").render().into_string();
     assert_eq!(
@@ -63,6 +74,11 @@ fn hover_card_opens_on_hover_with_delays_and_on_keyboard_focus() {
     assert!(html.contains("aria-label=\"Ada Lovelace\""));
     assert!(html.contains("Mathematician"));
     assert!(html.contains("href=\"/users/7\""));
+    assert!(html.contains("x-transition:leave=\"kxed-motion-zoom-leave\""));
+    let default = HoverCard::make("author-8", Html::text("Grace"))
+        .render()
+        .into_string();
+    assert!(default.contains("kxedHover({openDelay: 100, closeDelay: 100})"));
 }
 
 #[test]
@@ -90,9 +106,18 @@ fn tooltip_describes_the_target_root_element_on_the_server() {
     );
     assert!(html.contains("data-livecell-click=\"delete\""));
     assert!(
-        html.contains("x-data=\"kxedHover({openDelay: 300, closeDelay: 0})\""),
+        html.contains("x-data=\"kxedHover({openDelay: 100, closeDelay: 100})\""),
         "{html}"
     );
+    assert!(html.contains("x-transition:enter=\"kxed-motion-zoom-enter\""));
+    assert!(html.contains("x-transition:leave=\"kxed-motion-fade-leave\""));
+    assert!(html.contains("x-transition:leave-end=\"kxed-motion-fade-leave-end\""));
+    let slow = Tooltip::make("Slow", Button::make("Slow"))
+        .open_delay(400)
+        .close_delay(50)
+        .render()
+        .into_string();
+    assert!(slow.contains("kxedHover({openDelay: 400, closeDelay: 50})"));
     assert!(html.contains("x-on:focusin=\"focusIn()\""));
     assert!(html.contains("x-on:mouseenter=\"enter()\""));
     assert!(html.contains("x-on:keydown.escape=\"escape($event)\""));
@@ -150,6 +175,14 @@ fn affix_writes_only_a_numeric_offset() {
     let sticky = Affix::make(Schema::new().html(Html::text("toolbar")))
         .render()
         .into_string();
+    assert!(
+        sticky.contains("class=\"kxed-affix-container\""),
+        "{sticky}"
+    );
+    assert!(
+        !sticky.contains("class=\"kxed-affix\""),
+        "the input prefix class stays with fields"
+    );
     assert!(sticky.contains("data-affix=\"sticky-top\""));
     assert!(sticky.contains("style=\"--kxed-affix-offset:0px\""));
     let fixed = Affix::make(Schema::new().html(Html::text("help")))

@@ -51,7 +51,7 @@ async fn ready_items_carry_avatar_title_description_extra_and_actions() {
         .into_string();
 
     assert!(html.contains("data-list-state=\"ready\""));
-    assert!(html.contains("<ul class=\"kxed-list\" aria-label=\"People\">"));
+    assert!(html.contains("<ul class=\"kxed-list\" aria-label=\"People\" data-density=\"middle\">"));
     assert!(html.contains("<li class=\"kxed-list-item\" data-livecell-key=\"1\">"));
     assert!(html.contains("<div class=\"kxed-list-avatar\">1</div>"));
     assert!(html.contains("href=\"/people/2\""));

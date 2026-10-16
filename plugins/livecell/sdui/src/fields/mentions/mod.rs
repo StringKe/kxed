@@ -11,7 +11,7 @@ use crate::schema::{
     field_api::field_builders,
     Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::{Html, HtmlDiv, HtmlInput, HtmlTextarea, Size, ToHtml};
+use crate::{Html, HtmlDiv, HtmlInput, HtmlTextarea, ToHtml};
 
 const MENTIONS: ElementKind = ElementKind::input_control("kxed-mentions");
 
@@ -87,7 +87,6 @@ pub struct Mentions {
     loading_message: Closure<String>,
     empty_message: Closure<String>,
     list_label: Closure<String>,
-    size: Option<Size>,
 }
 
 impl Mentions {
@@ -106,7 +105,6 @@ impl Mentions {
             loading_message: crate::i18n::msg("sdui-loading"),
             empty_message: crate::i18n::msg("sdui-mentions-empty"),
             list_label: crate::i18n::msg("sdui-mentions"),
-            size: None,
         }
     }
 
@@ -166,11 +164,6 @@ impl Mentions {
         self
     }
 
-    pub fn size(mut self, size: Size) -> Self {
-        self.size = Some(size);
-        self
-    }
-
     pub fn render(&self) -> Html {
         self.render_with_context(&ClosureCtx::empty())
     }
@@ -200,9 +193,6 @@ impl Mentions {
             .rows(self.rows.get(&ctx))
             .child(Html::text(&text));
         let mut root = HtmlDiv::new().class(ROOT.default_classes()).child(textarea);
-        if let Some(size) = self.size {
-            root = root.data("kxed-size", listbox::size_token(size));
-        }
         if interactive {
             let prefixes: String = self.prefixes.iter().collect();
             let query_target = format!("field:{}:mention", ctx.item_path(&prepared.name));

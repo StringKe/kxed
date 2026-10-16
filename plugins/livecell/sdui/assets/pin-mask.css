@@ -1,4 +1,4 @@
-/* PinInput 与 MaskInput。格子取 Mantine PinInput：36px 方格、默认边框、聚焦只换主色边框。 */
+/* PinInput 与 MaskInput。格子取 Mantine PinInput：边长等于同档输入框高度、默认边框、聚焦只换主色边框。 */
 
 .kxed-pin-input {
   display: flex;
@@ -8,14 +8,14 @@
 
 .kxed-pin-input > .kxed-pin-cell {
   box-sizing: border-box;
-  width: 2.25rem;
-  height: 2.25rem;
+  width: var(--kxed-input-height);
+  height: var(--kxed-input-height);
   padding: 0;
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
   background: var(--kxed-surface);
   color: inherit;
-  font-size: var(--kxed-font-size-sm);
+  font-size: var(--kxed-input-font-size);
   font-variant-numeric: tabular-nums;
   text-align: center;
   transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out);
@@ -25,7 +25,7 @@
   color: var(--kxed-placeholder);
 }
 
-.kxed-pin-input > .kxed-pin-cell:focus {
+.kxed-pin-input > .kxed-pin-cell:is(:focus, :focus-visible) {
   border-color: var(--kxed-primary);
   outline: none;
 }

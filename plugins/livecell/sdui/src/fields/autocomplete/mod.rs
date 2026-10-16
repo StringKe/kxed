@@ -10,7 +10,7 @@ use crate::schema::{
     field_api::field_builders,
     Closure, ClosureCtx, ElementKind, IntoClosure, LiveBinding,
 };
-use crate::{Html, HtmlDiv, HtmlInput, Size, ToHtml};
+use crate::{Html, HtmlDiv, HtmlInput, ToHtml};
 use listbox::{ListOption, CLOSE_ON_PICK, OPEN_SCOPE, POPUP, ROOT};
 
 const AUTOCOMPLETE: ElementKind = ElementKind::input_control("kxed-autocomplete");
@@ -64,7 +64,6 @@ pub struct Autocomplete {
     loading_message: Closure<String>,
     empty_message: Closure<String>,
     list_label: Closure<String>,
-    size: Option<Size>,
 }
 
 impl Autocomplete {
@@ -85,7 +84,6 @@ impl Autocomplete {
             loading_message: crate::i18n::msg("sdui-autocomplete-loading"),
             empty_message: crate::i18n::msg("sdui-autocomplete-empty"),
             list_label: crate::i18n::msg("sdui-autocomplete-list"),
-            size: None,
         }
     }
 
@@ -145,11 +143,6 @@ impl Autocomplete {
         self
     }
 
-    pub fn size(mut self, size: Size) -> Self {
-        self.size = Some(size);
-        self
-    }
-
     pub fn render(&self) -> Html {
         self.render_with_context(&ClosureCtx::empty())
     }
@@ -175,9 +168,6 @@ impl Autocomplete {
             .autocomplete("off")
             .value(&text);
         let mut root = HtmlDiv::new().class(ROOT.default_classes()).child(input);
-        if let Some(size) = self.size {
-            root = root.data("kxed-size", listbox::size_token(size));
-        }
         if interactive {
             let target = ctx.item_path(&prepared.name);
             root = root.child(self.popup(&ctx, &list_id, &target, &text));
@@ -211,7 +201,7 @@ impl Autocomplete {
                 .render()
             })
             .collect();
-        let mut popup = HtmlDiv::new()
+        let mut popup = listbox::slide_motion(HtmlDiv::new())
             .class(POPUP.default_classes())
             .attr("x-show", "open")
             .attr("x-cloak", "")

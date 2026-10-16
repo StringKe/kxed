@@ -4,7 +4,7 @@ mod attributes;
 mod chrome;
 
 use super::field::{Field, FieldChrome};
-use super::{Closure, ClosureCtx, ElementKind};
+use super::{Closure, ClosureCtx, ElementKind, Size};
 use crate::{Html, HtmlAttributes, HtmlDiv, ToHtml};
 
 /// 一次渲染中已解析好的字段：字段名已按 context 前缀限定，校验错误已就位。
@@ -100,6 +100,9 @@ impl<'a> PreparedField<'a> {
         if let Some(extra_class) = extra_class {
             wrapper = wrapper.class(extra_class);
         }
+        if let Some(size) = size_attribute(self.field.size) {
+            wrapper = wrapper.data("kxed-size", size);
+        }
         let control = self.with_chrome(control.into(), chrome, &ctx);
         for child in self.body(control, chrome, &ctx) {
             wrapper = wrapper.child(child);
@@ -113,6 +116,16 @@ impl<'a> PreparedField<'a> {
             attributes = attributes.attr("style", style);
         }
         apply_attrs(attributes, &self.field.extra_attributes, ctx)
+    }
+}
+
+/// md 是默认档，不写属性。
+const fn size_attribute(size: Size) -> Option<&'static str> {
+    match size {
+        Size::Xs => Some("xs"),
+        Size::Sm => Some("sm"),
+        Size::Md => None,
+        Size::Lg => Some("lg"),
     }
 }
 

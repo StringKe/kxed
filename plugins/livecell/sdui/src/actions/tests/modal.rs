@@ -1,6 +1,6 @@
 use crate::actions::{modal_field, modal_scope, Action, Modal, MODAL_FIELD_ROOT};
 use crate::schema::ClosureCtx;
-use crate::{Color, RenderOperation, Schema, SchemaComponent, TextInput, Viewer};
+use crate::{Color, OverlaySize, RenderOperation, Schema, SchemaComponent, TextInput, Viewer};
 
 fn reason_modal(heading: &str) -> Modal {
     Modal::make(heading).schema(Schema::new().component(TextInput::make("reason").live()))
@@ -70,6 +70,46 @@ fn modal_is_a_keyboard_reachable_dialog() {
     ));
     assert!(html.contains("kxed-modal-header"));
     assert!(html.contains("kxed-modal-footer"));
+}
+
+#[test]
+fn modal_width_shares_the_overlay_ladder_and_animates_in_and_out() {
+    let default = Action::make("purge")
+        .modal(Modal::make("Purge"))
+        .render()
+        .into_string();
+    assert!(
+        !default.contains("data-kxed-size"),
+        "md is the default width"
+    );
+    for (name, class) in [
+        ("enter", "kxed-modal-enter"),
+        ("enter-start", "kxed-modal-hidden"),
+        ("leave", "kxed-modal-leave"),
+        ("leave-end", "kxed-modal-hidden"),
+    ] {
+        assert!(
+            default.contains(&format!("x-transition:{name}=\"{class}\"")),
+            "{default}"
+        );
+    }
+    crate::csp_subset::assert_csp_subset(&default);
+    for (size, token) in [
+        (OverlaySize::Sm, "sm"),
+        (OverlaySize::Lg, "lg"),
+        (OverlaySize::Xl, "xl"),
+    ] {
+        let html = Action::make("purge")
+            .modal(Modal::make("Purge").size(size))
+            .render()
+            .into_string();
+        let root = &html[html.find("class=\"kxed-modal\"").expect("modal root")..];
+        let root = &root[..root.find('>').unwrap()];
+        assert!(
+            root.contains(&format!("data-kxed-size=\"{token}\"")),
+            "{root}"
+        );
+    }
 }
 
 #[test]

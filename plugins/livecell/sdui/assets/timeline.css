@@ -1,12 +1,10 @@
 /* 时间线：每项是三列栅格，时间标签、圆点轨道与内容。内容在轴的结束侧（end）或开始侧
    （start），标签总在另一侧；交替布局把两侧宽度设成相等，轴线因此居中。 */
 
-/* 圆点与轴线取 Mantine Timeline：20px 圆点、4px 描边与 gray-3 / dark-4 轴线。 */
+/* 圆点与轴线取 Mantine Timeline：20px 圆点、4px 描边，轴线读 --kxed-divider。 */
 .kxed-timeline {
   --kxed-timeline-bullet: 1.25rem;
-  --kxed-timeline-line: 0.25rem;
-  --kxed-timeline-rail: var(--kxed-gray-3);
-  --kxed-timeline-rail: light-dark(var(--kxed-gray-3), var(--kxed-dark-4));
+  --kxed-timeline-line: var(--kxed-space-1);
   display: grid;
   margin: 0;
   padding: 0;
@@ -20,7 +18,7 @@
   grid-template-areas: "label rail content";
   grid-template-columns: auto var(--kxed-timeline-bullet) minmax(0, 1fr);
   column-gap: var(--kxed-space-3);
-  min-height: 2.5rem;
+  min-height: var(--kxed-row-height-default);
 }
 
 .kxed-timeline-item-start {
@@ -62,8 +60,8 @@
   flex: 1 1 auto;
   width: var(--kxed-timeline-line);
   margin-block: var(--kxed-space-1);
-  border-radius: var(--kxed-radius-xl);
-  background: var(--kxed-timeline-rail);
+  border-radius: var(--kxed-radius-pill);
+  background: var(--kxed-divider);
 }
 
 .kxed-timeline-item:last-child > .kxed-timeline-rail::after {
@@ -78,7 +76,7 @@
   box-sizing: border-box;
   width: var(--kxed-timeline-bullet);
   height: var(--kxed-timeline-bullet);
-  margin-block-start: 0.0625rem;
+  margin-block-start: calc(var(--kxed-space-half) / 2);
   border: var(--kxed-timeline-line) solid var(--kxed-role-bg, var(--kxed-primary));
   border-radius: 50%;
   background: var(--kxed-surface);
@@ -91,22 +89,11 @@
   line-height: 1;
 }
 
+/* 旋转用全局 kxed-spin；reduced-motion 下 loop token 放慢而不停，加载态仍可辨认。 */
 .kxed-timeline-spinner {
-  border-color: var(--kxed-timeline-rail);
+  border-color: var(--kxed-divider);
   border-block-start-color: var(--kxed-primary);
-  animation: kxed-timeline-spin 0.9s linear infinite;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .kxed-timeline-spinner {
-    animation: none;
-  }
-}
-
-@keyframes kxed-timeline-spin {
-  to {
-    transform: rotate(360deg);
-  }
+  animation: kxed-spin var(--kxed-loop-spin) linear infinite;
 }
 
 .kxed-timeline-content {

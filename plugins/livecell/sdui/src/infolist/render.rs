@@ -77,9 +77,11 @@ fn decorated(entry: &Entry, ctx: &ClosureCtx<'_>, value: Html) -> Html {
     let mut content = with_icon(entry, ctx, value);
     if entry.badge.get(ctx) {
         content = HtmlSpan::new()
-            .class(ElementKind::INFOLIST_BADGE.default_classes())
+            .class("kxed-badge")
+            .data("variant", "light")
             .child(content)
-            .to_html();
+            .to_html()
+            .style(crate::display::display_style());
     }
     linked(entry, ctx, content)
 }

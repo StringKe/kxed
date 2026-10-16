@@ -50,7 +50,88 @@ fn native_forms_preserve_composition_order_labels_and_safe_values() {
         .split("<button")
         .find(|button| button.contains(">Save<"))
         .expect("submit button");
-    assert!(submit.contains("kxed-color-default") && submit.contains("kxed-button-outlined"));
+    assert!(
+        submit.contains("kxed-button kxed-color-default"),
+        "{submit}"
+    );
+    assert!(!submit.contains("kxed-button-outlined"), "{submit}");
+    assert!(!submit.contains("kxed-color-primary"), "{submit}");
+}
+
+fn field_of<'a>(html: &'a str, name: &str) -> &'a str {
+    let input = html
+        .find(&format!("name=\"{name}\""))
+        .unwrap_or_else(|| panic!("{name} input"));
+    let start = html[..input]
+        .rfind("<div class=\"kxed-field")
+        .expect("field wrapper");
+    let end = start + html[start..].find("</div>").expect("wrapper end");
+    &html[start..end]
+}
+
+#[test]
+fn native_inputs_reuse_the_sdui_field_shell_and_required_mark() {
+    let html = AccountPage::new("Sign in")
+        .form(
+            AccountForm::new("/login", "Sign in")
+                .primary()
+                .input(AccountInput::text("username", "Username", "ada").error("Unknown user"))
+                .input(AccountInput::password("password", "Password", false))
+                .input(AccountInput::text("nickname", "Nickname", "").optional())
+                .input(AccountInput::checkbox("remember", "Remember me", true)),
+        )
+        .document("csrf");
+    let username = field_of(&html, "username");
+    assert!(
+        username.starts_with("<div class=\"kxed-field kxed-field-invalid\""),
+        "{username}"
+    );
+    let label = username.find("class=\"kxed-label\"").expect("label");
+    let required = username.find("class=\"kxed-required\"").expect("mark");
+    let wrap = username.find("class=\"kxed-input-wrap\"").expect("wrap");
+    let control = username.find("class=\"kxed-input\"").expect("input");
+    assert!(
+        label < required && required < wrap && wrap < control,
+        "{username}"
+    );
+    assert!(username.contains("aria-required=\"true\""), "{username}");
+    assert!(
+        username.contains("aria-describedby=\"kxed-account-0-username-error\""),
+        "{username}"
+    );
+    let error = html
+        .split("<p ")
+        .map(|rest| &rest[..rest.find('>').unwrap_or(rest.len())])
+        .find(|tag| tag.contains("id=\"kxed-account-0-username-error\""))
+        .expect("error paragraph");
+    assert!(error.contains("class=\"kxed-error\""), "{error}");
+    let wrap_at = html.find("kxed-input-wrap").expect("input wrap");
+    let error_at = html.find("Unknown user").expect("error text");
+    assert!(wrap_at < error_at, "the error sits below the control");
+
+    let nickname = field_of(&html, "nickname");
+    assert!(!nickname.contains("kxed-required"), "{nickname}");
+    assert!(!nickname.contains(" required"), "{nickname}");
+
+    let remember = field_of(&html, "remember");
+    assert!(remember.contains("kxed-checkbox-field"), "{remember}");
+    let checkbox = remember.find("class=\"kxed-checkbox\"").expect("checkbox");
+    let label = remember.find("class=\"kxed-label\"").expect("label");
+    assert!(
+        checkbox < label,
+        "the box precedes its label like a SDUI Checkbox"
+    );
+    assert!(!remember.contains("kxed-required"), "{remember}");
+
+    let submit = html
+        .split("<button")
+        .skip(1)
+        .find(|button| button.contains(">Sign in<"))
+        .expect("submit button");
+    assert!(
+        submit.contains("kxed-button kxed-color-primary"),
+        "{submit}"
+    );
 }
 
 #[test]

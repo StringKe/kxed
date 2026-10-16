@@ -196,9 +196,12 @@ impl SchemaComponent for Alert {
             );
         }
         if self.closable {
+            // 只有离开阶段：Alert 随页面渲染出现，关闭是用户刚做的动作，需要交代它去了哪里。
             root = root
                 .attr("x-data", "{shown:true}")
                 .attr("x-show", "shown")
+                .attr("x-transition:leave", "kxed-alert-leave")
+                .attr("x-transition:leave-end", "kxed-alert-hidden")
                 .child(self.close_button(context));
         }
         root.to_html().style(feedback_style())

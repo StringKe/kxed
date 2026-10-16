@@ -1,4 +1,4 @@
-/* 原生账户表单：标签在上、36px 输入框、错误就近在输入框下方；每个表单是一个带标题的分组，
+/* 原生账户表单：字段沿用 SDUI 的 .kxed-field 外壳与输入框规则，这里只排分组。每个表单是一个带标题的分组，
    分组之间用顶边线分隔，提交按钮在分组末尾左对齐。单表单页（登录、TOTP 校验）的主按钮撑满宽度。 */
 
 .kxed-account-form {
@@ -19,62 +19,6 @@
   font-size: var(--kxed-font-size-md);
   font-weight: var(--kxed-font-weight-semibold);
   line-height: var(--kxed-line-height-md);
-}
-
-.kxed-account-field {
-  display: grid;
-  gap: var(--kxed-space-1);
-  font-size: var(--kxed-font-size-sm);
-  font-weight: var(--kxed-font-weight-medium);
-  line-height: var(--kxed-line-height-sm);
-}
-
-.kxed-account-field input {
-  box-sizing: border-box;
-  width: 100%;
-  min-width: 0;
-  min-height: 2.25rem;
-  border: 1px solid var(--kxed-border);
-  border-radius: var(--kxed-radius);
-  padding: 0 var(--kxed-space-3);
-  background: var(--kxed-surface);
-  color: var(--kxed-text);
-  font: inherit;
-  font-weight: var(--kxed-font-weight-regular);
-  outline: none;
-  transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out);
-}
-
-.kxed-account-field input:focus {
-  border-color: var(--kxed-primary);
-}
-
-.kxed-account-field input[aria-invalid="true"] {
-  border-color: var(--kxed-danger);
-  color: var(--kxed-danger-text);
-}
-
-.kxed-account-check {
-  display: flex;
-  align-items: center;
-  gap: var(--kxed-space-2);
-  font-weight: var(--kxed-font-weight-regular);
-}
-
-.kxed-account-check input {
-  width: 1rem;
-  min-height: 0;
-  height: 1rem;
-  margin: 0;
-  padding: 0;
-  accent-color: var(--kxed-primary);
-}
-
-.kxed-account-field-error {
-  color: var(--kxed-danger-text);
-  font-size: var(--kxed-font-size-xs);
-  font-weight: var(--kxed-font-weight-regular);
-  line-height: var(--kxed-line-height-xs);
 }
 
 .kxed-account-form button[type="submit"] {

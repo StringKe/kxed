@@ -143,8 +143,10 @@ impl Assets {
         Self {
             styles: vec![
                 crate::style!(file: "assets/tokens.css"),
+                crate::style!(file: "assets/motion.css"),
                 crate::style!(file: "assets/livecell.css"),
                 crate::style!(file: "assets/components.css"),
+                crate::style!(file: "assets/buttons.css"),
                 crate::style!(file: "assets/collections.css"),
                 crate::style!(file: "assets/tables.css"),
                 crate::style!(file: "assets/infolist.css"),

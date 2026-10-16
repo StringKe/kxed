@@ -1,4 +1,5 @@
 use crate::actions::{Action, ActionGroup};
+use crate::menu::{Menu, MenuPlacement};
 
 fn two_actions() -> [Action; 2] {
     [
@@ -7,56 +8,61 @@ fn two_actions() -> [Action; 2] {
     ]
 }
 
+/// 从菜单根起的片段：分组外壳之外的部分与单独渲染的 Menu 逐字相同。
+fn menu_part(html: &str) -> &str {
+    let at = html.find("<div class=\"kxed-menu\"").expect("menu root");
+    &html[at..html.len() - "</div>".len()]
+}
+
 #[test]
-fn dropdown_group_puts_every_action_behind_one_alpine_panel() {
+fn dropdown_group_renders_the_same_menu_as_menu_itself() {
     let html = ActionGroup::make(two_actions())
         .label("More")
         .key("row-1")
         .align_start()
         .render()
         .into_string();
-    assert!(html.contains("class=\"kxed-action-group\""));
-    assert!(html.contains("kxed-action-group-trigger"));
-    assert!(html.contains("x-bind:aria-expanded=\"open\""));
-    assert!(html.contains("x-on:click=\"toggle()\""));
-    crate::csp_subset::assert_csp_subset(&html);
-    assert!(html.contains("class=\"kxed-action-group-panel\""));
-    assert!(html.contains("x-on:click.outside=\"close()\""));
-    assert!(html.contains("inset-inline-start:0"));
+    assert!(
+        html.starts_with("<div class=\"kxed-action-group\""),
+        "{html}"
+    );
     assert!(html.contains("data-livecell-key=\"action-group:row-1\""));
-    assert!(html.contains("data-livecell-click=\"edit\""));
-    assert!(html.contains("data-livecell-click=\"delete\""));
+    crate::csp_subset::assert_csp_subset(&html);
+    let menu = Menu::make("More")
+        .key("action-group-row-1")
+        .placement(MenuPlacement::BottomStart)
+        .action(Action::make("edit").label("Edit"))
+        .action(Action::make("delete").label("Delete"))
+        .render()
+        .into_string();
+    assert_eq!(menu_part(&html), menu, "{html}");
+    assert!(!html.contains("kxed-action-group-panel"), "{html}");
 }
 
 #[test]
-fn dropdown_group_is_a_disclosure_whose_escape_returns_focus_to_the_trigger() {
+fn dropdown_group_items_are_menu_items_with_the_slide_transition() {
     let html = ActionGroup::make(two_actions())
         .label("More")
         .render()
         .into_string();
-    assert!(!html.contains("role=\"menu\""), "{html}");
-    assert!(!html.contains("aria-haspopup"), "{html}");
-    assert!(html.contains("x-ref=\"kxedActionGroupTrigger\""), "{html}");
-    assert!(
-        html.contains("x-data=\"kxedDisclosure({trigger: &#39;kxedActionGroupTrigger&#39;})\""),
-        "{html}"
-    );
-    assert!(
-        html.contains("x-on:keydown.escape=\"open ? dismiss() : null\""),
-        "{html}"
-    );
+    assert!(html.contains("role=\"menu\""), "{html}");
+    assert_eq!(html.matches("role=\"menuitem\"").count(), 2, "{html}");
+    assert!(html.contains("aria-haspopup=\"menu\""), "{html}");
+    assert!(html.contains("data-placement=\"bottom-end\""), "{html}");
+    assert!(html.contains("x-transition:enter=\"kxed-motion-slide-enter\""));
+    assert!(html.contains("x-transition:leave=\"kxed-motion-slide-leave\""));
 }
 
 #[test]
-fn inline_group_drops_the_trigger_and_the_panel() {
+fn inline_group_drops_the_trigger_and_the_menu() {
     let html = ActionGroup::make(two_actions())
         .inline()
         .render()
         .into_string();
     assert!(html.contains("class=\"kxed-action-group\""));
     assert!(!html.contains("x-data"));
-    assert!(!html.contains("kxed-action-group-panel"));
-    assert!(!html.contains("kxed-action-group-trigger"));
+    assert!(!html.contains("data-livecell-menu"));
+    assert!(!html.contains("role=\"menuitem\""));
     assert!(html.contains("data-livecell-click=\"edit\""));
     assert!(html.contains("data-livecell-click=\"delete\""));
 }

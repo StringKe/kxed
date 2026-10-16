@@ -1,41 +1,23 @@
 /* Autocomplete、Mentions、Cascader 与 Transfer。输入框与下拉面板取 Mantine Input 与 Combobox：
-   36px 高、默认边框、聚焦只换主色边框，面板 md 阴影；尺寸由 data-kxed-size 切换 30/36/42px。 */
+   高度、内边距与字号读字段外壳按 data-kxed-size 给出的 --kxed-input-*，聚焦只换主色边框，面板 md 阴影。 */
 
 .kxed-picker-root {
-  --kxed-picker-pad-y: 0.375rem;
-  --kxed-picker-pad-x: var(--kxed-space-3);
-  --kxed-picker-font: var(--kxed-font-size-sm);
-  --kxed-picker-line: var(--kxed-line-height-sm);
   position: relative;
   display: grid;
   gap: var(--kxed-space-1);
 }
 
-.kxed-picker-root[data-kxed-size="sm"],
-.kxed-transfer[data-kxed-size="sm"] {
-  --kxed-picker-pad-y: 0.25rem;
-  --kxed-picker-pad-x: 0.625rem;
-  --kxed-picker-font: var(--kxed-font-size-xs);
-  --kxed-picker-line: var(--kxed-line-height-xs);
-}
-
-.kxed-picker-root[data-kxed-size="lg"],
-.kxed-transfer[data-kxed-size="lg"] {
-  --kxed-picker-pad-y: var(--kxed-space-2);
-  --kxed-picker-pad-x: var(--kxed-space-4);
-  --kxed-picker-font: var(--kxed-font-size-md);
-  --kxed-picker-line: var(--kxed-line-height-md);
-}
-
 .kxed-picker-root > .kxed-input {
+  min-height: var(--kxed-input-height);
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
-  padding: var(--kxed-picker-pad-y) var(--kxed-picker-pad-x);
   background: var(--kxed-surface);
-  font-size: var(--kxed-picker-font);
-  line-height: var(--kxed-picker-line);
   text-align: start;
   transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-picker-root > textarea.kxed-input {
+  padding-block: calc((var(--kxed-input-height) - 2px - 1lh) / 2);
 }
 
 .kxed-picker-root > .kxed-input:focus {
@@ -60,12 +42,13 @@
 
 .kxed-picker-popup {
   position: absolute;
-  z-index: 30;
+  z-index: var(--kxed-z-dropdown);
   top: calc(100% + var(--kxed-space-1));
   inset-inline-start: 0;
   min-width: 100%;
   display: grid;
-  gap: 0.125rem;
+  gap: var(--kxed-space-half);
+  transform-origin: top;
   box-sizing: border-box;
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
@@ -74,6 +57,7 @@
   box-shadow: var(--kxed-shadow-md);
 }
 
+/* Mentions 没有查询词时由服务端写 hidden，display: grid 会压过 UA 的 hidden 规则。 */
 .kxed-picker-popup[hidden] {
   display: none;
 }
@@ -83,17 +67,21 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  max-height: 16rem;
+  max-height: var(--kxed-dropdown-max-height);
   overflow-y: auto;
 }
 
 .kxed-picker-option {
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: var(--kxed-space-2);
+  min-height: var(--kxed-row-height-dense);
   border-radius: var(--kxed-radius);
-  padding: 0.375rem 0.625rem;
-  font-size: var(--kxed-picker-font, var(--kxed-font-size-sm));
+  padding: 0 var(--kxed-space-3);
+  font-size: var(--kxed-font-size-sm);
+  font-weight: var(--kxed-font-weight-regular);
+  line-height: var(--kxed-line-height-sm);
   cursor: pointer;
 }
 
@@ -117,14 +105,13 @@
 
 .kxed-picker-status {
   margin: 0;
-  padding: 0.375rem 0.625rem;
+  padding: var(--kxed-space-1) var(--kxed-space-3);
   color: var(--kxed-muted);
   font-size: var(--kxed-font-size-xs);
   line-height: var(--kxed-line-height-xs);
 }
 
 .kxed-mentions {
-  min-height: 5rem;
   resize: vertical;
 }
 
@@ -166,8 +153,8 @@
   box-sizing: border-box;
   display: inline-grid;
   place-content: center;
-  width: 1rem;
-  height: 1rem;
+  width: var(--kxed-check-size-md);
+  height: var(--kxed-check-size-md);
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
   background: var(--kxed-surface);
@@ -181,8 +168,8 @@
 
 .kxed-cascader-check[data-kxed-mark="true"]::before {
   content: "";
-  width: 0.25rem;
-  height: 0.5rem;
+  width: 0.3125rem;
+  height: var(--kxed-checkmark-height);
   margin-top: -0.125rem;
   border: solid var(--kxed-primary-fg);
   border-width: 0 2px 2px 0;
@@ -196,14 +183,11 @@
 }
 
 .kxed-transfer {
-  --kxed-picker-pad-y: var(--kxed-space-2);
-  --kxed-picker-pad-x: var(--kxed-space-3);
-  --kxed-picker-font: var(--kxed-font-size-sm);
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: stretch;
   gap: var(--kxed-space-3);
-  font-size: var(--kxed-picker-font);
+  font-size: var(--kxed-input-font-size);
 }
 
 .kxed-transfer-panel {
@@ -214,7 +198,7 @@
   min-width: 0;
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
-  padding: var(--kxed-picker-pad-y) var(--kxed-picker-pad-x);
+  padding: var(--kxed-space-2) var(--kxed-input-px);
   background: var(--kxed-surface);
 }
 
@@ -236,11 +220,13 @@
 }
 
 .kxed-transfer-list li {
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: var(--kxed-space-2);
+  min-height: var(--kxed-row-height-dense);
   border-radius: var(--kxed-radius);
-  padding: var(--kxed-space-1);
+  padding: 0 var(--kxed-space-2);
 }
 
 .kxed-transfer-list li:hover {
@@ -257,8 +243,14 @@
 }
 
 .kxed-transfer-remove {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: var(--kxed-icon-button-sm);
+  height: var(--kxed-icon-button-sm);
   margin-inline-start: auto;
   border: 0;
+  padding: 0;
   border-radius: var(--kxed-radius);
   background: transparent;
   color: var(--kxed-muted);
@@ -278,8 +270,8 @@
 }
 
 .kxed-transfer-actions button {
-  min-width: 2.25rem;
-  min-height: 1.875rem;
+  min-width: var(--kxed-input-height);
+  min-height: var(--kxed-input-height);
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
   padding: 0 var(--kxed-space-2);

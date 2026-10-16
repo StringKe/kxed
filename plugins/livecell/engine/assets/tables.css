@@ -27,7 +27,7 @@
   }
 }
 
-/* 控件同为 2.25rem 高，按顶端对齐；筛选与列显示面板展开后只向下长，同行控件留在原位。 */
+/* 控件同取 control-height-md，按顶端对齐；筛选与列显示面板展开后只向下长，同行控件留在原位。 */
 .kxed-table-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -57,14 +57,16 @@
   flex: 1 1 14rem;
   min-width: 0;
   max-width: 22rem;
-  height: 2.25rem;
+  box-sizing: border-box;
+  height: var(--kxed-control-height-md);
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
-  padding: 0 var(--kxed-space-3);
+  padding: 0 var(--kxed-input-px-md);
   background: var(--kxed-surface);
   color: var(--kxed-text);
   font: inherit;
   font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
   transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
@@ -77,10 +79,9 @@
   border-color: var(--kxed-primary);
 }
 
-/* 桌面保留单元格弹层的溢出空间，窄屏由外层提供局部滚动。数字统一等宽，纵向可比。 */
+/* 桌面保留单元格弹层的溢出空间，窄屏由外层提供局部滚动。数字统一等宽，纵向可比。
+   单元格内边距只来自 table-view.css 的密度变量。 */
 .kxed-table {
-  --kxed-table-border: var(--kxed-gray-3);
-  --kxed-table-border: light-dark(var(--kxed-gray-3), var(--kxed-dark-4));
   width: 100%;
   border-collapse: separate;
   border-spacing: 0;
@@ -102,8 +103,7 @@
 }
 
 .kxed-table-header-cell {
-  padding: var(--kxed-space-3) var(--kxed-space-4);
-  border-bottom: 1px solid var(--kxed-table-border);
+  border-bottom: 1px solid var(--kxed-divider);
   color: var(--kxed-text);
   font-weight: var(--kxed-font-weight-semibold);
   text-align: inherit;
@@ -151,13 +151,12 @@
 }
 
 .kxed-table-cell {
-  padding: var(--kxed-space-3) var(--kxed-space-4);
   vertical-align: middle;
   overflow-wrap: anywhere;
 }
 
 .kxed-table-row + .kxed-table-row .kxed-table-cell {
-  border-top: 1px solid var(--kxed-table-border);
+  border-top: 1px solid var(--kxed-divider);
 }
 
 .kxed-table-body .kxed-table-row .kxed-table-cell {
@@ -179,6 +178,12 @@
   white-space: nowrap;
 }
 
+/* 没有映射到语义色的徽章继承 <td> 上的角色变量，两者都没有时回退中性底色而不是主色。 */
+.kxed-table-cell .kxed-badge:not([class*="kxed-color-"]) {
+  background: var(--kxed-role-light, var(--kxed-subtle));
+  color: var(--kxed-role-light-color, var(--kxed-text));
+}
+
 .kxed-table-row-actions {
   display: flex;
   flex-wrap: nowrap;
@@ -186,6 +191,30 @@
   justify-content: flex-end;
   gap: var(--kxed-space-2);
   white-space: nowrap;
+}
+
+/* 行内操作与 SDUI 自带的行内控件取 compact 档，有操作的行与无操作的行同高；行内浮层与菜单面板里的按钮保持自己的档位。 */
+.kxed-table-row-actions .kxed-button:not(.kxed-overlay-panel *, .kxed-menu-panel *),
+.kxed-button.kxed-table-inline-action {
+  height: var(--kxed-control-height-compact);
+  min-height: 0;
+  padding-inline: var(--kxed-space-2);
+  font-size: var(--kxed-font-size-sm);
+}
+
+/* 新增的行铺一层主色 light 底，按 slow 淡回透明一次；把手等 lead 列也是 <td>，固定列本身是定位容器。 */
+.kxed-table-row[data-livecell-added] > td:not(.kxed-table-fixed-start, .kxed-table-fixed-end) {
+  position: relative;
+}
+
+.kxed-table-row[data-livecell-added] > td::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--kxed-primary-light);
+  opacity: 0;
+  pointer-events: none;
+  animation: kxed-fade var(--kxed-duration-slow) var(--kxed-ease-out) reverse;
 }
 
 .kxed-table-empty,
@@ -202,75 +231,20 @@
   color: var(--kxed-danger-text);
 }
 
+/* 分页条的页码与下拉由 SDUI pagination.css 提供，这里只把它摆到末尾侧。 */
 .kxed-table-pagination {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
   justify-content: flex-end;
-  gap: var(--kxed-space-2);
-  color: var(--kxed-muted);
-  font-size: var(--kxed-font-size-sm);
 }
 
-/* 工具条与分页条里的下拉是「label + select」同一行，不按表单字段纵向堆叠。 */
-.kxed-table-toolbar-options > .kxed-field,
-.kxed-table-pagination > .kxed-field {
+/* 工具条里的下拉是「label + select」同一行，不按表单字段纵向堆叠。 */
+.kxed-table-toolbar-options > .kxed-field {
   display: inline-flex;
   align-items: center;
   gap: var(--kxed-space-2);
 }
 
-.kxed-table-toolbar-options > .kxed-field > .kxed-label,
-.kxed-table-pagination > .kxed-field > .kxed-label {
+.kxed-table-toolbar-options > .kxed-field > .kxed-label {
   color: var(--kxed-muted);
   font-weight: var(--kxed-font-weight-regular);
   white-space: nowrap;
-}
-
-.kxed-table-pagination > .kxed-field {
-  margin-inline-start: var(--kxed-space-2);
-}
-
-/* 页码按钮取 Mantine Pagination control：32px 高、默认描边，当前页是主色 filled。 */
-.kxed-table-page-link {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 2rem;
-  height: 2rem;
-  border: 1px solid var(--kxed-border);
-  border-radius: var(--kxed-radius);
-  padding: 0 var(--kxed-space-2);
-  background: var(--kxed-surface);
-  color: var(--kxed-text);
-  font: inherit;
-  font-size: var(--kxed-font-size-sm);
-  line-height: 1;
-  text-decoration: none;
-  cursor: pointer;
-  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
-}
-
-.kxed-table-page-link:hover:not(:disabled, [aria-current="page"]) {
-  background: var(--kxed-default-hover);
-}
-
-.kxed-table-page-link:focus-visible {
-  outline: var(--kxed-focus-outline);
-  outline-offset: var(--kxed-focus-offset);
-}
-
-.kxed-table-page-link[aria-current="page"] {
-  border-color: transparent;
-  background: var(--kxed-primary);
-  color: var(--kxed-primary-fg);
-  font-weight: var(--kxed-font-weight-medium);
-}
-
-.kxed-table-page-link:disabled,
-.kxed-table-page-link[aria-disabled="true"] {
-  border-color: var(--kxed-disabled-border);
-  background: var(--kxed-disabled);
-  color: var(--kxed-disabled-color);
-  cursor: not-allowed;
 }

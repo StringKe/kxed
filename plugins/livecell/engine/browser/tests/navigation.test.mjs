@@ -117,6 +117,10 @@ function fakeBrowser() {
     setAttribute(name, value) {
       this.attributes.set(name, value)
     }
+
+    querySelectorAll() {
+      return []
+    }
   }
 
   class FakeInput extends FakeElement {

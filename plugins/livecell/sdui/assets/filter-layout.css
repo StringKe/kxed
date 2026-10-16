@@ -41,15 +41,17 @@
   align-items: center;
 }
 
-/* 触发器是 Mantine subtle 按钮；已生效时换成主色 light variant，与未生效项形成状态对比。 */
+/* 触发器是 Mantine subtle 按钮，与工具条其他控件同取 control-height-md；
+   已生效时换成主色 light variant，与未生效项形成状态对比。 */
 .kxed-light-filter-trigger {
   display: inline-flex;
   align-items: center;
   gap: var(--kxed-space-1);
-  height: 2rem;
+  box-sizing: border-box;
+  height: var(--kxed-control-height-md);
   border: 1px solid transparent;
   border-radius: var(--kxed-radius);
-  padding: 0 var(--kxed-space-2);
+  padding: 0 var(--kxed-button-px-md);
   background: transparent;
   color: var(--kxed-text);
   font: inherit;
@@ -104,12 +106,14 @@
   color: var(--kxed-text);
 }
 
-/* 浮层取 Mantine Popover dropdown：描边、sm 圆角、md 阴影。 */
+/* 浮层取 Mantine Popover dropdown：描边、sm 圆角、md 阴影；开合按下拉类的 slide 动效，
+   从触发器所在的上边展开。 */
 .kxed-light-filter-panel {
   position: absolute;
   top: calc(100% + var(--kxed-space-1));
   inset-inline-start: 0;
-  z-index: 1100;
+  z-index: var(--kxed-z-dropdown);
+  transform-origin: top;
   display: grid;
   gap: var(--kxed-space-3);
   width: max-content;
@@ -129,7 +133,6 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--kxed-space-2);
-  border-top: 1px solid var(--kxed-gray-3);
-  border-top: 1px solid light-dark(var(--kxed-gray-3), var(--kxed-dark-4));
+  border-top: 1px solid var(--kxed-divider);
   padding-top: var(--kxed-space-3);
 }

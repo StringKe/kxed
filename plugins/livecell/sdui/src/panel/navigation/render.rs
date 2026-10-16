@@ -31,6 +31,7 @@ pub(crate) fn render_navigation(
         .aria("label", label)
         .child(groups)
         .to_html()
+        .style(crate::display::display_style())
         .style(crate::style!(file: "assets/panel-navigation.css"))
 }
 

@@ -69,6 +69,10 @@ macro_rules! action_chrome_builders {
                 self.chrome.color = color.into_closure();
                 self
             }
+            /// 缺省颜色是中性的 `Color::Default`，主按钮要显式声明；一个按钮区最多一个。
+            pub fn primary(self) -> Self {
+                self.color($crate::Color::Primary)
+            }
             pub fn class(mut self, classes: impl $crate::IntoClosure<String>) -> Self {
                 self.chrome.extra_classes.push(classes.into_closure());
                 self

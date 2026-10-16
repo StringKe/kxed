@@ -16,7 +16,7 @@ use crate::schema::{
     validation::Rule,
     Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::{Html, Size};
+use crate::Html;
 use source::Source;
 use std::sync::Arc;
 
@@ -34,7 +34,6 @@ pub struct Transfer {
     one_way: Closure<bool>,
     titles: [Closure<String>; 2],
     labels: render::Labels,
-    size: Option<Size>,
 }
 
 impl Transfer {
@@ -55,7 +54,6 @@ impl Transfer {
                 crate::i18n::msg("sdui-transfer-target"),
             ],
             labels: render::Labels::default(),
-            size: None,
         };
         transfer.sync_rule();
         transfer
@@ -158,11 +156,6 @@ impl Transfer {
 
     pub fn empty_message(mut self, message: impl IntoClosure<String>) -> Self {
         self.labels.empty = message.into_closure();
-        self
-    }
-
-    pub fn size(mut self, size: Size) -> Self {
-        self.size = Some(size);
         self
     }
 

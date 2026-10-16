@@ -47,6 +47,22 @@ fn contract_operations_change_the_shared_collection() {
 }
 
 #[test]
+fn a_duplicate_title_is_a_conflict_without_a_field() {
+    let notes = Notes::seed();
+    let viewer = Viewer::default();
+    block(async {
+        let taken = json!({"title": "First note", "body": ""});
+        let error = notes.create(&viewer, &taken).await.unwrap_err();
+        assert_eq!(error.kind(), ResourceErrorKind::Conflict);
+        assert_eq!(error.field(), None);
+        let error = notes.update(&viewer, &2, &taken).await.unwrap_err();
+        assert_eq!(error.kind(), ResourceErrorKind::Conflict);
+        notes.update(&viewer, &1, &taken).await.unwrap();
+    });
+    assert_eq!(titles(&notes), [json!("First note"), json!("Second note")]);
+}
+
+#[test]
 fn actions_only_touch_their_declared_targets() {
     let notes = Notes::seed();
     notes

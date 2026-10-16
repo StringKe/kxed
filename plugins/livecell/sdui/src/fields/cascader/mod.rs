@@ -20,7 +20,7 @@ use crate::schema::{
     validation::Rule,
     Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::{Html, ShowChecked, Size};
+use crate::{Html, ShowChecked};
 use checked::Checked;
 use serde_json::Value;
 use std::sync::Arc;
@@ -94,7 +94,6 @@ pub struct Cascader {
     last_level_only: Closure<bool>,
     separator: Closure<String>,
     texts: render::Texts,
-    size: Option<Size>,
 }
 
 impl Cascader {
@@ -119,7 +118,6 @@ impl Cascader {
             last_level_only: Closure::value(false),
             separator: Closure::value(" / ".to_string()),
             texts: render::Texts::default(),
-            size: None,
         }
         .sync_rule()
     }
@@ -239,11 +237,6 @@ impl Cascader {
 
     pub fn empty_message(mut self, message: impl IntoClosure<String>) -> Self {
         self.texts.empty = message.into_closure();
-        self
-    }
-
-    pub fn size(mut self, size: Size) -> Self {
-        self.size = Some(size);
         self
     }
 

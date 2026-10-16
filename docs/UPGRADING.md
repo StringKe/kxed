@@ -25,7 +25,7 @@
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind)、[fabric-standalone-key](#fabric-standalone-key)、[node-stat-kind](#node-stat-kind)、[fabric-config-names](#fabric-config-names) |
 | Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result)、[guard-access-async](#guard-access-async)、[require-identity-async](#require-identity-async)、[auth-store-async](#auth-store-async)、[session-backend-async](#session-backend-async)、[backend-explicit](#backend-explicit)、[session-database-one-way](#session-database-one-way)、[session-key-digest](#session-key-digest)、[auth-token-default-abilities](#auth-token-default-abilities)、[authz-path-methods](#authz-path-methods)、[session-cookie-app-key](#session-cookie-app-key)、[auth-remember-hash](#auth-remember-hash)、[webhook-schemes](#webhook-schemes)、[task-identity](#task-identity)、[totp-verify-last-step](#totp-verify-last-step)、[webhook-once](#webhook-once)、[webhook-scheme-registration](#webhook-scheme-registration)、[task-identity-payload-only](#task-identity-payload-only)、[second-factor-security-stamp](#second-factor-security-stamp)、[pending-login-verify](#pending-login-verify)、[object-store-list-download](#object-store-list-download)、[login-verify-and-upgrade](#login-verify-and-upgrade)、[recent-auth-confirm-password](#recent-auth-confirm-password)、[auth-accounts-handle](#auth-accounts-handle)、[auth-accounts-login-source](#auth-accounts-login-source)、[auth-accounts-app-err](#auth-accounts-app-err)、[object-store-read-buffer-builder](#object-store-read-buffer-builder)、[auth-accounts-identity](#auth-accounts-identity)、[account-by-id](#account-by-id)、[account-method-names](#account-method-names)、[account-error-codes](#account-error-codes)；已并入 require-identity-async 的 [ws-identity-revalidation](#ws-identity-revalidation)、[identity-revalidation-initiator](#identity-revalidation-initiator)；已并入 session-database-one-way 的 [session-backend-database](#session-backend-database) |
-| Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-upload-detected-type](#livecell-upload-detected-type)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async)、[fly-new-account-path](#fly-new-account-path)、[fly-terminal-prompt](#fly-terminal-prompt)、[livecell-forward-command-process](#livecell-forward-command-process)、[account-admin-async](#account-admin-async)、[fly-admin](#fly-admin)、[account-error-variants](#account-error-variants)、[fly-seaorm-entry](#fly-seaorm-entry)、[livecell-one-way](#livecell-one-way)、[fly-totp-app-key](#fly-totp-app-key)、[livecell-upload-token-app-key](#livecell-upload-token-app-key)、[account-admin-rekey-totp](#account-admin-rekey-totp)、[fly-account-usernames](#fly-account-usernames)、[fly-account-transaction-database](#fly-account-transaction-database)、[fly-admin-delete-within](#fly-admin-delete-within)、[sdui-module-names](#sdui-module-names)、[livecell-ctx-names](#livecell-ctx-names)、[livecell-config-names](#livecell-config-names)、[fly-admin-ref](#fly-admin-ref)；已并入 account-admin-async 的 [account-admin-set-password](#account-admin-set-password)、[account-admin-roster](#account-admin-roster)；已并入 fly-admin 的 [fly-member-role](#fly-member-role)、[fly-admin-outcomes](#fly-admin-outcomes)、[fly-admin-name-rules](#fly-admin-name-rules)、[fly-require-admin](#fly-require-admin) |
+| Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-upload-detected-type](#livecell-upload-detected-type)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async)、[fly-new-account-path](#fly-new-account-path)、[fly-terminal-prompt](#fly-terminal-prompt)、[livecell-forward-command-process](#livecell-forward-command-process)、[account-admin-async](#account-admin-async)、[fly-admin](#fly-admin)、[account-error-variants](#account-error-variants)、[fly-seaorm-entry](#fly-seaorm-entry)、[livecell-one-way](#livecell-one-way)、[fly-totp-app-key](#fly-totp-app-key)、[livecell-upload-token-app-key](#livecell-upload-token-app-key)、[account-admin-rekey-totp](#account-admin-rekey-totp)、[fly-account-usernames](#fly-account-usernames)、[fly-account-transaction-database](#fly-account-transaction-database)、[fly-admin-delete-within](#fly-admin-delete-within)、[sdui-module-names](#sdui-module-names)、[livecell-ctx-names](#livecell-ctx-names)、[livecell-config-names](#livecell-config-names)、[fly-admin-ref](#fly-admin-ref)、[sdui-size-and-default-color](#sdui-size-and-default-color)、[sdui-component-markup](#sdui-component-markup)；已并入 account-admin-async 的 [account-admin-set-password](#account-admin-set-password)、[account-admin-roster](#account-admin-roster)；已并入 fly-admin 的 [fly-member-role](#fly-member-role)、[fly-admin-outcomes](#fly-admin-outcomes)、[fly-admin-name-rules](#fly-admin-name-rules)、[fly-require-admin](#fly-require-admin) |
 
 ## dependency-patches
 
@@ -8442,4 +8442,75 @@ KXED_SOAK_HOSTS=10 benchmark/aws/run.sh multi s21 surfaces soak
 ```bash
 KXED_BENCH_FABRIC_N=10 ./target/release/kxed-fabric-orchestrator
 KXED_BENCH_SURFACES_SOAK_HOSTS=10 benchmark/aws/run.sh multi s21 surfaces soak
+```
+
+## sdui-size-and-default-color
+
+引入提交：Unreleased
+
+SDUI 的尺寸原来只有按钮的 `Size::Small/Medium/Large`，经 `kxed-button-*` class 生效，其他组件各写一套 `data-size` 或尺寸 class，同一行控件高度对不齐。`Size` 改为全部组件共用的四档 `Xs`、`Sm`、`Md`、`Lg`，写成 `data-kxed-size="xs|sm|lg"`，`Md` 不写属性，四档高度见 [SDUI 尺寸体系](SDUI.md#尺寸体系)。`ActionChrome` 的缺省颜色原来是 `Color::Primary`，没写颜色的按钮、动作与链接全是主色，一个按钮区出现多个主按钮；缺省改为 `Color::Default`，主按钮显式写 `primary()`。正文里的 `Link` 仍显示主色文字。
+
+命令在途时 runtime 原来给按钮设原生 `disabled`，按钮立即变灰并丢掉焦点；现在只写 `aria-busy="true"` 与 `aria-disabled="true"`，重复点击由委托层拦下，忙碌外观在 `--kxed-delay-busy`（0.3 秒）之后才出现。
+
+| 改动 | 迁移 |
+|---|---|
+| `Size::Small`、`Size::Medium`、`Size::Large` 改名 `Size::Sm`、`Size::Md`、`Size::Lg`，新增 `Size::Xs`；`match` 要补 `Xs` 分支 | 改调用处；需要字符串时用 `Size::name()` |
+| `Size::class()` 删除，`kxed-button-sm`、`kxed-button-md`、`kxed-button-lg` class 不再有样式 | 自绘按钮改写 `data-kxed-size`：`Size::apply(attributes)`，或在元素 builder 上 `.data(Size::DATA, value)`，`value` 取 `Size::data_value()`；手写 class 字符串里的 `kxed-button-md` 直接删掉 |
+| `Button`、`Action`、`Link` 与 `ActionChrome::new` 的缺省颜色改为 `Color::Default` | 要主色的地方加 `.primary()` 或 `.color(Color::Primary)` |
+| 忙碌的按钮不再带 `disabled`，改带 `aria-busy="true"` 与 `aria-disabled="true"` | 应用 CSS 里用 `:disabled` 或 `[data-kxed-busy="true"]` 画忙碌态的，改用 `[aria-busy="true"]`，并加 `transition-delay: var(--kxed-delay-busy)` |
+| `--kxed-default-hover` 由 gray-0 改为 gray-1（暗色仍是 dark-5） | 覆盖过它的主题不用改 |
+
+```bash
+rg -n 'Size::(Small|Medium|Large)\b|\.class\(\)|kxed-button-(sm|md|lg)|Button::make|Action::make|ActionChrome::new|data-kxed-busy|:disabled' -g '*.rs' -g '*.css'
+```
+
+改前：
+
+```rust
+let save = Button::make("Save").action("save").size(Size::Small);
+```
+
+改后：
+
+```rust
+let save = Button::make("Save").action("save").size(Size::Sm).primary();
+```
+
+## sdui-component-markup
+
+引入提交：Unreleased
+
+SDUI 的浮层、表格、分页、字段外壳、主题切换与 Fly 行操作改为同一套组件结构：Drawer 与 Modal 共用一个宽度阶梯，动作组、页头与表格行的「更多」都渲染 `Menu`，表格与列表的翻页都用 `Pagination`，字段尺寸统一写在 `.kxed-field` 外壳上。各组件原来自带的尺寸枚举、class 与主题槽位随之删除，覆盖它们的自定义 CSS 与主题不再生效。尺寸属性 `data-kxed-size` 本身见 [sdui-size-and-default-color](#sdui-size-and-default-color)。
+
+| 改动 | 迁移 |
+|---|---|
+| `DrawerSize` 删除，Drawer 与新增的 `Modal::size` 都取 `OverlaySize`（`Sm`、`Md`、`Lg`、`Xl`、`Full`） | `DrawerSize::Small`、`Medium`、`Large`、`ExtraLarge` 改为 `OverlaySize::Sm`、`Md`、`Lg`、`Xl`，`Full` 不变 |
+| `ActionGroup` 的 dropdown 形态改为渲染 `Menu`（`role="menu"`），`.kxed-action-group-panel` 与 `ElementKind::ACTION_GROUP_PANEL`、`ACTION_GROUP_TRIGGER` 删除 | 对面板的样式改写到 `.kxed-menu-panel`；键盘操作改为菜单的方向键 |
+| `Affix` 的容器 class 由 `kxed-affix` 改为 `kxed-affix-container`；输入框前后缀仍是 `kxed-affix` | 吸附容器的自定义 CSS 改选择器 |
+| Tooltip 默认开、关延时由 300ms、0ms 改为 100ms、100ms，HoverCard 由 150ms、150ms 改为 100ms、100ms，Tooltip 新增 `close_delay` | 依赖旧延时的写 `open_delay`、`close_delay` |
+| `Pagination::small()` 删除；表格与列表的翻页改为 `Pagination` 结构，条数选项文字改为「N / page」 | 改写 `size(Size::Sm)`；`kxed-table-page-link`、`kxed-table-page-gap`、`kxed-list-page-link`、`kxed-pagination-sm` 的样式改写到 `.kxed-pagination-item` 与 `.kxed-pagination-ellipsis` |
+| 主题槽位 `ElementKind::TABLE_PAGE_LINK`、`TABLE_PAGE_GAP`、`TABLE_BADGE`、`INFOLIST_BADGE` 删除，`TextColumn::badge` 与 Infolist 徽章改输出 `.kxed-badge` | 主题覆盖改到 `PAGINATION_ITEM` 与 `.kxed-badge`；`kxed-table-badge`、`kxed-infolist-badge` 的样式改写到 `.kxed-badge` |
+| `kxed-infolist-sm`、`kxed-infolist-lg` 删除，带边框 Descriptions 按 `size` 换算成 `data-density`，留白由 16/24、12/24、8/16 改为 16/16、12/8、8/8；`List` 总是写 `data-density`，缺省 `middle` | 按 `[data-density]` 写样式 |
+| Picker 类字段与 `SegmentedControl` 的 `data-kxed-size` 由 `.kxed-picker-root`、`.kxed-segmented` 移到 `.kxed-field` 外壳 | 选择器改为 `.kxed-field[data-kxed-size] .kxed-picker-root` |
+| 账户表单的 `kxed-account-field`、`kxed-account-check`、`kxed-account-field-error` class 删除，改用 `.kxed-field` 结构；次要账户按钮不再是描边 | 自定义账户页样式改写到 `.kxed-field` |
+| `ThemeSwitch` 由一组 `aria-pressed` 按钮改为 `role="radiogroup"`，每档是包着 radio 的 label | 断言或样式改认 `[role=radio]` 与 `.kxed-segmented-item`；`data-kxed-theme-option` 仍在 label 上 |
+| Fly `ResourceAction` 缺省 `Color::Default`；行内动作、删除与「更多」是 compact 高的 ghost 按钮，行内删除确认向行首展开 | 要强调的动作在 `configure` 里显式改色 |
+
+```bash
+rg -n 'DrawerSize|Pagination::small|TABLE_PAGE_LINK|TABLE_PAGE_GAP|TABLE_BADGE|INFOLIST_BADGE|ACTION_GROUP_PANEL|ACTION_GROUP_TRIGGER' -g '*.rs'
+rg -n 'kxed-action-group-panel|kxed-table-page-(link|gap)|kxed-list-page-link|kxed-pagination-sm|kxed-(table|infolist)-badge|kxed-infolist-(sm|lg)|kxed-account-(field|check)|\.kxed-affix\b|kxed-picker-root\[data-kxed-size|kxed-segmented\[data-kxed-size' -g '*.css'
+```
+
+改前：
+
+```rust
+let panel = Drawer::make("filters").size(DrawerSize::Large);
+let pages = Pagination::make(&self.pager).small();
+```
+
+改后：
+
+```rust
+let panel = Drawer::make("filters").size(OverlaySize::Lg);
+let pages = Pagination::make(&self.pager).size(Size::Sm);
 ```

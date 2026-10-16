@@ -47,8 +47,8 @@
   margin-inline-end: var(--kxed-space-3);
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
-  padding: 0 var(--kxed-space-3);
-  min-height: 1.875rem;
+  padding: 0 var(--kxed-button-px-sm);
+  min-height: var(--kxed-control-height-sm);
   background: var(--kxed-surface);
   color: var(--kxed-text);
   font: inherit;
@@ -90,8 +90,8 @@
 
 .kxed-file-preview {
   flex: none;
-  width: 2.75rem;
-  height: 2.75rem;
+  width: var(--kxed-thumb-size-sm);
+  height: var(--kxed-thumb-size-sm);
   border-radius: var(--kxed-radius-xs);
   object-fit: cover;
   background: var(--kxed-subtle);
@@ -99,17 +99,17 @@
 
 .kxed-file-list-grid .kxed-file-preview {
   width: 100%;
-  height: 6rem;
+  height: var(--kxed-thumb-size-lg);
 }
 
 .kxed-file-avatar .kxed-file-preview {
-  width: 4.5rem;
-  height: 4.5rem;
+  width: var(--kxed-thumb-size-md);
+  height: var(--kxed-thumb-size-md);
 }
 
 .kxed-file-info {
   display: grid;
-  gap: 0.125rem;
+  gap: var(--kxed-space-half);
   flex: 1;
   min-width: 0;
 }
@@ -149,7 +149,7 @@ a.kxed-file-name:hover {
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;
-  min-height: 1.625rem;
+  min-height: var(--kxed-icon-button-md);
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
   padding: 0 var(--kxed-space-2);

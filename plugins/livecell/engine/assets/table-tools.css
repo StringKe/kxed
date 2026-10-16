@@ -1,7 +1,8 @@
 /* 表格工具：列设置与筛选面板、已生效筛选条、分组标题行、汇总行与拖拽把手。
    汇总行和分组标题行都是 <tr>，与数据行同处一个 <tbody>，只改视觉不改表格结构。 */
 
-/* 两个折叠面板收起时是 Mantine default 按钮外观，展开后的内容铺在按钮下方。 */
+/* 两个折叠面板收起时是 Mantine default 按钮外观，展开后的内容铺在按钮下方。
+   外框 1px 描边算进 control-height-md，summary 因此比它矮两条描边。 */
 .kxed-table-column-toggle,
 .kxed-table-filter-panel {
   border: 1px solid var(--kxed-border);
@@ -14,8 +15,8 @@
 .kxed-table-filter-panel > summary {
   display: flex;
   align-items: center;
-  min-height: 2.125rem;
-  padding: 0 var(--kxed-space-3);
+  height: calc(var(--kxed-control-height-md) - 2px);
+  padding: 0 var(--kxed-button-px-md);
   border-radius: var(--kxed-radius);
   font-weight: var(--kxed-font-weight-medium);
   cursor: pointer;
@@ -56,8 +57,8 @@
 .kxed-table-group-header > th {
   position: sticky;
   inset-inline-start: 0;
-  padding: var(--kxed-space-2) var(--kxed-table-cell-x, var(--kxed-space-4));
-  border-top: 1px solid var(--kxed-table-border, var(--kxed-border));
+  padding: var(--kxed-space-2) var(--kxed-table-cell-x);
+  border-top: 1px solid var(--kxed-divider);
   background: var(--kxed-subtle);
   color: var(--kxed-text);
   font-weight: var(--kxed-font-weight-semibold);
@@ -70,8 +71,7 @@
 }
 
 .kxed-table-summary-cell {
-  padding: var(--kxed-space-3) var(--kxed-space-4);
-  border-top: 1px solid var(--kxed-table-border, var(--kxed-border));
+  border-top: 1px solid var(--kxed-divider);
   white-space: nowrap;
 }
 
@@ -88,4 +88,17 @@
   white-space: nowrap;
   color: var(--kxed-muted);
   cursor: grab;
+}
+
+/* 拖动中的行与落点线，属性由浏览器端 reorder 扩展写入，外观与 tree 的拖拽提示相同。 */
+.kxed-table-row[data-kxed-dragging="true"] > td {
+  opacity: 0.5;
+}
+
+.kxed-table-row[data-kxed-drop-position="before"] > td {
+  box-shadow: inset 0 2px 0 var(--kxed-primary);
+}
+
+.kxed-table-row[data-kxed-drop-position="after"] > td {
+  box-shadow: inset 0 -2px 0 var(--kxed-primary);
 }

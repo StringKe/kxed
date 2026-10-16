@@ -1,5 +1,5 @@
 /* 字段控件、按钮与表单分组的外观，取 Mantine Input/Checkbox/Radio/Switch/Button 的尺寸与配色；Slider 样式随字段在 sdui/assets/slider.css。
-   基础输入框在 livecell.css；这里用 input.kxed-* 或双 class 选择器提高特异度，不依赖加载顺序。 */
+   尺寸只经 data-kxed-size 给组件层变量赋值，md 是没有属性时的缺省；这里用双 class 选择器提高特异度，不依赖加载顺序。 */
 
 .kxed-placeholder {
   margin: 0;
@@ -28,7 +28,22 @@
   cursor: not-allowed;
 }
 
-/* 复选框与单选框：20px 方框或圆，选中后整块填主色，勾与圆点是伪元素，开合用缩放过渡。 */
+/* 勾选与开关的尺寸只随自身或所在字段外壳的 data-kxed-size 变化，Modal、Tabs 这类容器的尺寸不传进来：方框 16/20/24，开关轨道 32×16、38×20、46×24。 */
+:root {
+  --kxed-check-size: var(--kxed-check-size-md);
+  --kxed-switch-width: 2.375rem;
+}
+
+:is(.kxed-field, .kxed-checkbox-field, .kxed-toggle-field, .kxed-checkbox-list, .kxed-radio-group, input.kxed-checkbox, input.kxed-radio, input.kxed-toggle):is([data-kxed-size="xs"], [data-kxed-size="sm"]) {
+  --kxed-check-size: var(--kxed-check-size-sm);
+  --kxed-switch-width: 2rem;
+}
+
+:is(.kxed-field, .kxed-checkbox-field, .kxed-toggle-field, .kxed-checkbox-list, .kxed-radio-group, input.kxed-checkbox, input.kxed-radio, input.kxed-toggle)[data-kxed-size="lg"] {
+  --kxed-check-size: var(--kxed-check-size-lg);
+  --kxed-switch-width: 2.875rem;
+}
+
 input.kxed-checkbox,
 input.kxed-radio {
   appearance: none;
@@ -36,8 +51,8 @@ input.kxed-radio {
   display: inline-grid;
   flex: none;
   place-content: center;
-  width: 1.25rem;
-  height: 1.25rem;
+  width: var(--kxed-check-size);
+  height: var(--kxed-check-size);
   margin: 0;
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
@@ -52,9 +67,9 @@ input.kxed-radio {
 
 input.kxed-checkbox::before {
   content: "";
-  width: 0.3125rem;
-  height: 0.625rem;
-  margin-top: -0.125rem;
+  width: calc(var(--kxed-check-size) / 4);
+  height: calc(var(--kxed-check-size) / 2);
+  margin-top: calc(var(--kxed-space-half) * -1);
   border: solid var(--kxed-primary-fg);
   border-width: 0 2px 2px 0;
   transform: rotate(45deg) scale(0);
@@ -63,8 +78,8 @@ input.kxed-checkbox::before {
 
 input.kxed-radio::before {
   content: "";
-  width: 0.5rem;
-  height: 0.5rem;
+  width: calc(var(--kxed-check-size) * 0.4);
+  height: calc(var(--kxed-check-size) * 0.4);
   border-radius: 50%;
   background: var(--kxed-primary-fg);
   transform: scale(0);
@@ -84,7 +99,7 @@ input.kxed-radio:checked::before {
   transform: scale(1);
 }
 
-:is(input.kxed-checkbox, input.kxed-radio):focus-visible {
+:is(input.kxed-checkbox, input.kxed-radio, input.kxed-toggle):focus-visible {
   outline: var(--kxed-focus-outline);
   outline-offset: var(--kxed-focus-offset);
 }
@@ -107,28 +122,39 @@ input.kxed-radio:disabled::before {
   border-color: var(--kxed-danger);
 }
 
-/* Switch：38×20 轨道、14px 拇指，关闭轨道取 gray-2（暗色 dark-5），开关色可由字段注入。 */
+/* Switch：拇指等于轨道高减 4px，开合位移是轨道宽减轨道高；关闭轨道取 gray-2（暗色 dark-5），开关色可由字段注入。 */
 input.kxed-toggle {
   --kxed-switch-off: var(--kxed-gray-2);
   --kxed-switch-off: light-dark(var(--kxed-gray-2), var(--kxed-dark-5));
+  --kxed-switch-thumb: calc(var(--kxed-check-size) - 4px);
+  appearance: none;
+  position: relative;
   box-sizing: border-box;
-  width: 2.375rem;
-  height: 1.25rem;
+  flex: none;
+  width: var(--kxed-switch-width);
+  height: var(--kxed-check-size);
+  margin: 0;
   border: 1px solid var(--kxed-disabled-border);
+  border-radius: var(--kxed-radius-pill);
   background: var(--kxed-toggle-off, var(--kxed-switch-off));
+  cursor: pointer;
   transition: background-color var(--kxed-duration-mid) var(--kxed-ease-in-out), border-color var(--kxed-duration-mid) var(--kxed-ease-in-out);
 }
 
 input.kxed-toggle::after {
+  content: "";
+  position: absolute;
   box-sizing: border-box;
   top: 50%;
-  left: 0.125rem;
-  width: 0.875rem;
-  height: 0.875rem;
+  left: calc((var(--kxed-check-size) - var(--kxed-switch-thumb)) / 2 - 1px);
+  width: var(--kxed-switch-thumb);
+  height: var(--kxed-switch-thumb);
   border: 1px solid var(--kxed-disabled-border);
+  border-radius: 50%;
   background: var(--kxed-white);
   box-shadow: none;
   transform: translateY(-50%);
+  transition: transform var(--kxed-duration-mid) var(--kxed-ease-in-out);
 }
 
 input.kxed-toggle:checked {
@@ -138,7 +164,7 @@ input.kxed-toggle:checked {
 
 input.kxed-toggle:checked::after {
   border-color: transparent;
-  transform: translate(1.125rem, -50%);
+  transform: translate(calc(var(--kxed-switch-width) - var(--kxed-check-size)), -50%);
 }
 
 input.kxed-toggle:disabled {
@@ -154,7 +180,9 @@ input.kxed-toggle:disabled::after {
 /* 布尔字段是「控件 + 右侧标签」一行，说明与错误另起一行并与标签左缘对齐。 */
 .kxed-checkbox-field,
 .kxed-toggle-field {
+  display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: var(--kxed-space-1) var(--kxed-space-3);
 }
 
@@ -165,35 +193,60 @@ input.kxed-toggle:disabled::after {
 
 .kxed-checkbox-field > :is(.kxed-helper, .kxed-error) {
   flex-basis: 100%;
-  padding-inline-start: calc(1.25rem + var(--kxed-space-3));
+  padding-inline-start: calc(var(--kxed-check-size) + var(--kxed-space-3));
 }
 
 .kxed-toggle-field > :is(.kxed-helper, .kxed-error) {
   flex-basis: 100%;
-  padding-inline-start: calc(2.375rem + var(--kxed-space-3));
+  padding-inline-start: calc(var(--kxed-switch-width) + var(--kxed-space-3));
 }
 
 :is(.kxed-radio-group, .kxed-checkbox-list) {
+  display: grid;
   gap: var(--kxed-space-3);
 }
 
 :is(.kxed-radio-group, .kxed-checkbox-list).kxed-options-inline {
+  grid-auto-flow: column;
+  justify-content: start;
   gap: var(--kxed-space-3) var(--kxed-space-5);
 }
 
 :is(.kxed-radio-group, .kxed-checkbox-list) label {
+  display: flex;
+  align-items: center;
   gap: var(--kxed-space-3);
+  font-size: var(--kxed-font-size-sm);
   cursor: pointer;
 }
 
+/* Tag 是药丸的基础几何，Badge、计数徽章与 TagsInput pill 同取 18/22/26 三档高度。 */
 .kxed-tag {
-  border-radius: 999px;
-  padding: 0.2rem 0.55rem;
+  --kxed-pill-height: var(--kxed-pill-height-md);
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: var(--kxed-pill-height);
+  border-radius: var(--kxed-radius-pill);
+  padding: 0 var(--kxed-space-2);
   background: var(--kxed-subtle);
-  font-size: 0.8125rem;
+  font-size: var(--kxed-font-size-xs);
+  font-weight: var(--kxed-font-weight-semibold);
+  line-height: 1;
 }
 
-/* 表单分组：区域内分组与卡片分组都是带标题的边框容器，组内字段间距 24px，标题与首个字段间距 16px。 */
+.kxed-tag:is([data-kxed-size="xs"], [data-kxed-size="sm"]) {
+  --kxed-pill-height: var(--kxed-pill-height-sm);
+  padding: 0 calc(var(--kxed-space-1) + var(--kxed-space-half));
+}
+
+.kxed-tag[data-kxed-size="lg"] {
+  --kxed-pill-height: var(--kxed-pill-height-lg);
+  padding: 0 var(--kxed-space-3);
+  font-size: var(--kxed-font-size-sm);
+}
+
+/* 表单分组：区域内分组与卡片分组都是带标题的边框容器，md 圆角、不带阴影。 */
 .kxed-section,
 .kxed-fieldset {
   display: grid;
@@ -201,7 +254,7 @@ input.kxed-toggle:disabled::after {
   min-inline-size: 0;
   margin: 0;
   border: 1px solid var(--kxed-border);
-  border-radius: var(--kxed-radius);
+  border-radius: var(--kxed-radius-md);
   padding: var(--kxed-space-5);
   background: var(--kxed-surface);
 }
@@ -238,112 +291,18 @@ input.kxed-toggle:disabled::after {
   grid-template-columns: repeat(var(--kxed-cols, 1), minmax(0, 1fr));
 }
 
+/* 页签的条与页签本身只在 sdui/assets/tabs.css 定义一份，这里只排 Tabs 与面板里的字段。 */
 :is(.kxed-group, .kxed-tabs, .kxed-tab-panel) {
   display: grid;
   gap: var(--kxed-space-4);
 }
 
-.kxed-tab-list {
-  display: flex;
-  gap: var(--kxed-space-1);
-  overflow-x: auto;
-  border-bottom: 1px solid var(--kxed-border);
-}
-
-.kxed-tab {
-  border: 0;
-  border-bottom: 2px solid transparent;
-  padding: var(--kxed-space-2) var(--kxed-space-4);
-  background: transparent;
-  color: var(--kxed-muted);
-  font: inherit;
-  font-weight: var(--kxed-font-weight-medium);
-  cursor: pointer;
-}
-
-.kxed-tab[aria-selected="true"] {
-  border-bottom-color: var(--kxed-primary);
-  color: var(--kxed-text);
-}
-
-.kxed-tab:disabled {
-  color: var(--kxed-disabled-color);
-  cursor: not-allowed;
-}
-
-/* 按钮五种 Mantine variant：filled 与 outline、subtle 的配色在 color.css，这里补 default 边框、light 与状态。 */
-.kxed-button {
-  box-sizing: border-box;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--kxed-space-2);
-  border: 1px solid transparent;
-  border-radius: var(--kxed-radius);
-  font: inherit;
-  font-weight: var(--kxed-font-weight-semibold);
-  line-height: 1;
-  white-space: nowrap;
-  text-decoration: none;
-  cursor: pointer;
-  user-select: none;
-}
-
-.kxed-button-sm { min-height: 1.875rem; padding: 0 var(--kxed-space-3); font-size: var(--kxed-font-size-xs); }
-.kxed-button-md { min-height: 2.25rem; padding: 0 1.125rem; font-size: var(--kxed-font-size-sm); }
-.kxed-button-lg { min-height: 2.625rem; padding: 0 1.375rem; font-size: var(--kxed-font-size-md); }
-
-.kxed-button.kxed-color-default:not(.kxed-button-ghost):not(:disabled) {
-  border-color: var(--kxed-border);
-}
-
-.kxed-button.kxed-button-light {
-  background: var(--kxed-role-light, var(--kxed-primary-light));
-  color: var(--kxed-role-light-color, var(--kxed-primary-light-color));
-}
-
-.kxed-button.kxed-button-light:hover:not(:disabled) {
-  background: var(--kxed-role-light-hover, var(--kxed-primary-light-hover));
-}
-
-.kxed-button:active:not(:disabled) {
-  transform: translateY(1px);
-}
-
-.kxed-button:focus-visible {
-  outline: var(--kxed-focus-outline);
-  outline-offset: var(--kxed-focus-offset);
-}
-
-.kxed-button:disabled {
-  border-color: transparent;
-  background: var(--kxed-disabled);
-  color: var(--kxed-disabled-color);
-  cursor: not-allowed;
-}
-
-.kxed-link {
-  font-weight: inherit;
-  text-decoration: none;
-  text-underline-offset: 0.15em;
-}
-
-.kxed-link:hover {
-  text-decoration: underline;
-}
-
 .kxed-color-input {
   box-sizing: border-box;
-  width: 3rem;
-  height: 2.125rem;
+  width: var(--kxed-space-7);
+  height: var(--kxed-control-height-md);
   border: 0;
   padding: var(--kxed-space-1);
   background: transparent;
   cursor: pointer;
-}
-
-[data-livecell-loading="true"],
-[data-kxed-busy="true"] {
-  cursor: progress;
-  opacity: 0.65;
 }

@@ -3,9 +3,10 @@
 
 use super::state::{ListPaging, ListState};
 use super::List;
+use crate::pagination::markup::{self, Step};
 use crate::schema::{ClosureCtx, ElementKind, Size};
 use crate::table::LoadStatus;
-use crate::{Color, Html, HtmlA, HtmlButton, HtmlDiv, HtmlNav, HtmlP, HtmlSpan, ToHtml};
+use crate::{Color, Html, HtmlA, HtmlDiv, HtmlP, HtmlSpan, ToHtml};
 
 /// 一次渲染展示的状态。临时失败保留了上一次的记录时，错误与记录同时展示。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -134,7 +135,6 @@ pub(super) fn pagination(list: &List, ctx: &ClosureCtx<'_>) -> Option<Html> {
         let link = HtmlA::new()
             .class(ElementKind::BUTTON.default_classes())
             .class(Color::Default.class())
-            .class(Size::Medium.class())
             .href(url)
             .data("livecell-navigate", "")
             .child(Html::text(&texts.more.get(ctx)));
@@ -145,43 +145,26 @@ pub(super) fn pagination(list: &List, ctx: &ClosureCtx<'_>) -> Option<Html> {
     if previous.is_none() && next.is_none() {
         return None;
     }
-    let current = match state.total_pages() {
-        Some(total) => format!("{} / {total}", state.query().page()),
-        None => state.query().page().to_string(),
-    };
-    let current = HtmlSpan::new()
-        .aria("current", "page")
-        .child(Html::text(&current));
-    Some(
-        HtmlNav::new()
-            .class("kxed-list-pagination")
-            .aria("label", texts.pagination.get(ctx))
-            .child(step(&texts.previous.get(ctx), previous, "prev"))
-            .child(if state.query().uses_cursor() {
-                Html::default()
-            } else {
-                current.to_html()
-            })
-            .child(step(&texts.next.get(ctx), next, "next"))
-            .to_html(),
-    )
+    let mut items = vec![step(&texts.previous.get(ctx), previous, Step::Previous)];
+    if !state.query().uses_cursor() {
+        let current = match state.total_pages() {
+            Some(total) => format!("{} / {total}", state.query().page()),
+            None => state.query().page().to_string(),
+        };
+        items.push(markup::simple_pager(&current));
+    }
+    items.push(step(&texts.next.get(ctx), next, Step::Next));
+    let nav = markup::nav(Size::Sm, &texts.pagination.get(ctx))
+        .class("kxed-pagination-simple")
+        .class("kxed-list-pagination")
+        .child(markup::list(items));
+    Some(nav.to_html().style(markup::pagination_style()))
 }
 
-/// 不可用的方向渲染成 disabled 按钮：没有 href 的 `<a>` 不可聚焦，键盘用户会跳过它而不知道原因。
-fn step(label: &str, url: Option<String>, relation: &str) -> Html {
-    match url {
-        Some(url) => HtmlA::new()
-            .class("kxed-list-page-link")
-            .href(url)
-            .rel(relation)
-            .data("livecell-navigate", "")
-            .child(Html::text(label))
-            .to_html(),
-        None => HtmlButton::new()
-            .class("kxed-list-page-link")
-            .r#type("button")
-            .disabled()
-            .child(Html::text(label))
-            .to_html(),
-    }
+fn step(label: &str, url: Option<String>, kind: Step) -> Html {
+    let control = match url {
+        Some(url) => markup::link(url, label, kind.content(), kind.relation(), false),
+        None => markup::disabled(label, kind.content()),
+    };
+    markup::item(control)
 }

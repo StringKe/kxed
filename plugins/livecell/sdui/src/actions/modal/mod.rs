@@ -7,7 +7,7 @@ use crate::schema::{
     field_api::component_asset_builders, Closure, ClosureCtx, Color, IntoClosure, IntoSchema,
     Schema, SchemaSource,
 };
-use crate::{Assets, Html};
+use crate::{Assets, Html, OverlaySize};
 
 /// modal 表单在 field store 里的顶层命名空间。它与页面字段分处不同顶层键，
 /// modal 内的 `reason` 因此不会覆盖页面上的 `reason`。
@@ -46,6 +46,7 @@ pub struct Modal {
     color: Closure<Color>,
     close_on_escape: Closure<bool>,
     closable: Closure<bool>,
+    size: OverlaySize,
     assets: Assets,
 }
 
@@ -68,6 +69,7 @@ impl Modal {
             color: Closure::value(Color::Primary),
             close_on_escape: Closure::value(true),
             closable: Closure::value(true),
+            size: OverlaySize::default(),
             assets: Assets::default(),
         }
     }
@@ -123,6 +125,12 @@ impl Modal {
 
     pub fn close_on_escape(mut self, close: impl IntoClosure<bool>) -> Self {
         self.close_on_escape = close.into_closure();
+        self
+    }
+
+    /// 面板宽度，与 Drawer 共用一套阶梯，默认 `Md`。
+    pub fn size(mut self, size: OverlaySize) -> Self {
+        self.size = size;
         self
     }
 

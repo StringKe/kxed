@@ -269,7 +269,7 @@ fn disabled_readonly_and_size_reach_the_markup() {
     }
     let readonly = render_with(&region().readonly(), json!({}));
     assert!(readonly.contains("aria-readonly=\"true\""), "{readonly}");
-    let html = render_with(&region().size(Size::Small).error("bad"), json!({}));
+    let html = render_with(&region().size(Size::Sm).error("bad"), json!({}));
     assert!(html.contains("data-kxed-size=\"sm\""), "{html}");
     assert!(html.contains("aria-invalid=\"true\""), "{html}");
 }

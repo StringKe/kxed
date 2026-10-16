@@ -10,7 +10,7 @@ pub use slots::{ColumnSpan, FieldSlots};
 use super::dehydrate::Dehydrate;
 use super::nested::NestedRender;
 use super::validation::Rule;
-use super::{Closure, ClosureCtx, ElementKind, IntoClosure, LiveBinding};
+use super::{Closure, ClosureCtx, ElementKind, IntoClosure, LiveBinding, Size};
 use crate::{Assets, Html, HtmlAttributes};
 use std::collections::BTreeMap;
 
@@ -66,6 +66,8 @@ pub struct Field {
     pub live: Option<LiveBinding>,
     pub debounce: Closure<u64>,
     pub inline: Closure<bool>,
+    /// 控件档位写在字段外壳的 `data-kxed-size` 上，外壳内的输入框、面板与选项都按它取高度。
+    pub size: Size,
     pub wrapper_data: Closure<String>,
     pub visible: Closure<bool>,
     pub alpine: Vec<(Closure<String>, Closure<String>)>,
@@ -122,6 +124,7 @@ impl Field {
             live: None,
             debounce: Closure::value(150),
             inline: Closure::value(false),
+            size: Size::Md,
             wrapper_data: Closure::value("{}".to_string()),
             visible: Closure::value(true),
             alpine: Vec::new(),

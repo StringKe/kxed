@@ -4,6 +4,7 @@
 
 mod component;
 mod events;
+pub(crate) mod markup;
 mod range;
 mod render;
 mod state;

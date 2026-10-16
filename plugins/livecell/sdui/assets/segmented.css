@@ -6,9 +6,11 @@
   --kxed-segmented-root: light-dark(var(--kxed-gray-1), var(--kxed-dark-8));
   --kxed-segmented-indicator: var(--kxed-white);
   --kxed-segmented-indicator: light-dark(var(--kxed-white), var(--kxed-dark-5));
+  box-sizing: border-box;
   display: inline-flex;
   align-items: stretch;
-  gap: 0.125rem;
+  gap: var(--kxed-space-half);
+  height: var(--kxed-input-height);
   border-radius: var(--kxed-radius);
   padding: var(--kxed-space-1);
   background: var(--kxed-segmented-root);
@@ -26,18 +28,21 @@
   display: inline-flex;
 }
 
+/* 指示块比外壳矮上下两份内边距，外壳与同一行的输入框等高。 */
 .kxed-segmented-item {
+  box-sizing: border-box;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--kxed-space-2);
   width: 100%;
+  height: calc(var(--kxed-input-height) - 2 * var(--kxed-space-1));
   border-radius: var(--kxed-radius);
-  padding: 0.1875rem var(--kxed-space-3);
+  padding: 0 var(--kxed-input-px);
   color: var(--kxed-muted);
-  font-size: var(--kxed-font-size-sm);
+  font-size: var(--kxed-input-font-size);
   font-weight: var(--kxed-font-weight-medium);
-  line-height: var(--kxed-line-height-sm);
+  line-height: var(--kxed-input-line-height);
   white-space: nowrap;
   cursor: pointer;
   transition: background-color var(--kxed-duration-mid) var(--kxed-ease-in-out), color var(--kxed-duration-mid) var(--kxed-ease-in-out), box-shadow var(--kxed-duration-mid) var(--kxed-ease-in-out);
@@ -66,16 +71,4 @@
 .kxed-segmented-icon {
   display: inline-flex;
   align-items: center;
-}
-
-.kxed-segmented[data-kxed-size="sm"] .kxed-segmented-item {
-  padding: 0.125rem var(--kxed-space-2);
-  font-size: var(--kxed-font-size-xs);
-  line-height: var(--kxed-line-height-xs);
-}
-
-.kxed-segmented[data-kxed-size="lg"] .kxed-segmented-item {
-  padding: 0.3125rem var(--kxed-space-4);
-  font-size: var(--kxed-font-size-md);
-  line-height: var(--kxed-line-height-md);
 }

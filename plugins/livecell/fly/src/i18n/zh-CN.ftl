@@ -13,6 +13,7 @@ fly-create-heading = 新建{ $resource }
 fly-edit-heading = 编辑{ $record }
 fly-delete-confirm = 确定删除这条{ $resource }吗？
 fly-delete-irreversible = 删除后无法恢复。
+fly-leave-unsaved = 离开此页？未保存的修改将丢失。
 
 ## 通知
 

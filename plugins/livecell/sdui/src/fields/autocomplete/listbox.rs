@@ -2,7 +2,7 @@
 //! 选项经 aria-activedescendant 指向，方向键与 Enter 由 browser runtime 的 combobox 插件处理。
 
 use crate::schema::{ClosureCtx, ElementKind};
-use crate::{Html, HtmlAttributes, HtmlLi, HtmlP, HtmlUl, Size, Style, ToHtml};
+use crate::{Html, HtmlAttributes, HtmlDiv, HtmlLi, HtmlP, HtmlUl, Style, ToHtml};
 
 /// 控件与浮层的共同容器，边框画在这里：`FieldChrome::Input` 的 overflow 会裁掉浮层。
 pub(in crate::fields) const ROOT: ElementKind = ElementKind::new("kxed-picker-root");
@@ -22,12 +22,11 @@ pub(in crate::fields) fn picker_style() -> Style {
     crate::style!(file: "assets/pickers.css")
 }
 
-pub(in crate::fields) fn size_token(size: Size) -> &'static str {
-    match size {
-        Size::Small => "sm",
-        Size::Medium => "md",
-        Size::Large => "lg",
-    }
+/// 下拉面板的开合过渡：`x-show` 切换时进入与离开各挂一个 class，动画由 engine 的 motion 样式定义。
+pub(crate) fn slide_motion(panel: HtmlDiv) -> HtmlDiv {
+    panel
+        .attr("x-transition:enter", "kxed-motion-slide-enter")
+        .attr("x-transition:leave", "kxed-motion-slide-leave")
 }
 
 pub(in crate::fields) fn list_id(name: &str) -> String {

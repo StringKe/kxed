@@ -164,7 +164,7 @@
 .kxed-button {
   background: var(--kxed-role-bg, var(--kxed-subtle));
   color: var(--kxed-role-fg, var(--kxed-text));
-  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), border-color var(--kxed-duration-fast) var(--kxed-ease-out);
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), border-color var(--kxed-duration-fast) var(--kxed-ease-out), color var(--kxed-duration-fast) var(--kxed-ease-out), transform var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
 .kxed-button:hover:not(:disabled) {
@@ -201,25 +201,27 @@
   color: var(--kxed-text);
 }
 
+/* 链接缺省是中性色，正文里仍显示为主色文字；按钮区里按按钮呈现的链接由所在主题改写。 */
 .kxed-link {
   color: var(--kxed-role, var(--kxed-primary-text));
+}
+
+.kxed-link.kxed-color-default {
+  color: var(--kxed-primary-text);
 }
 
 .kxed-action-badge {
   display: inline-flex;
   align-items: center;
-  border-radius: 999px;
-  padding: 0.05rem 0.45rem;
+  box-sizing: border-box;
+  min-height: var(--kxed-pill-height-sm);
+  border-radius: var(--kxed-radius-pill);
+  padding: 0 calc(var(--kxed-space-1) + var(--kxed-space-half));
   background: var(--kxed-role-light, var(--kxed-subtle));
   color: var(--kxed-role-light-color, var(--kxed-text));
   font-size: var(--kxed-font-size-xs);
   font-weight: var(--kxed-font-weight-semibold);
-  line-height: 1.5;
-}
-
-.kxed-infolist-badge {
-  background: var(--kxed-role-light, var(--kxed-subtle));
-  color: var(--kxed-role-light-color, var(--kxed-text));
+  line-height: 1;
 }
 
 .kxed-action-icon,

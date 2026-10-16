@@ -18,19 +18,19 @@
 .kxed-progress-track {
   display: flex;
   flex: 1;
-  gap: 2px;
-  height: 0.5rem;
+  gap: var(--kxed-space-half);
+  height: var(--kxed-space-2);
   overflow: hidden;
   border-radius: var(--kxed-radius);
   background: var(--kxed-progress-track);
 }
 
-.kxed-progress[data-size="sm"] .kxed-progress-track {
-  height: 0.3125rem;
+.kxed-progress[data-kxed-size="sm"] .kxed-progress-track {
+  height: var(--kxed-space-1);
 }
 
-.kxed-progress[data-size="lg"] .kxed-progress-track {
-  height: 0.75rem;
+.kxed-progress[data-kxed-size="lg"] .kxed-progress-track {
+  height: var(--kxed-space-3);
 }
 
 .kxed-progress-bar {
@@ -40,20 +40,12 @@
   transition: width var(--kxed-duration-slow) var(--kxed-ease-in-out);
 }
 
-/* 进行中用 Mantine 的斜纹流动表示「还在推进」，而不是再加一个旋转指示。 */
+/* 进行中用 Mantine 的斜纹流动表示「还在推进」，而不是再加一个旋转指示。
+   时长读 --kxed-loop-stripes，减少动态效果时为 0s，斜纹静止。 */
 .kxed-progress[data-status="active"] .kxed-progress-bar {
   background-image: linear-gradient(45deg, color-mix(in srgb, var(--kxed-white) 15%, transparent) 25%, transparent 25%, transparent 50%, color-mix(in srgb, var(--kxed-white) 15%, transparent) 50%, color-mix(in srgb, var(--kxed-white) 15%, transparent) 75%, transparent 75%, transparent);
   background-size: 1.25rem 1.25rem;
-  animation: kxed-progress-stripes 1s linear infinite;
-}
-
-@keyframes kxed-progress-stripes {
-  from {
-    background-position: 0 0;
-  }
-  to {
-    background-position: 2.5rem 0;
-  }
+  animation: kxed-stripes var(--kxed-loop-stripes) linear infinite;
 }
 
 .kxed-progress-steps {
@@ -90,15 +82,15 @@
   width: 7.5rem;
 }
 
-.kxed-progress[data-kind="circle"][data-size="sm"],
-.kxed-progress[data-kind="dashboard"][data-size="sm"],
-.kxed-ring-progress[data-size="sm"] {
+.kxed-progress[data-kind="circle"][data-kxed-size="sm"],
+.kxed-progress[data-kind="dashboard"][data-kxed-size="sm"],
+.kxed-ring-progress[data-kxed-size="sm"] {
   width: 5rem;
 }
 
-.kxed-progress[data-kind="circle"][data-size="lg"],
-.kxed-progress[data-kind="dashboard"][data-size="lg"],
-.kxed-ring-progress[data-size="lg"] {
+.kxed-progress[data-kind="circle"][data-kxed-size="lg"],
+.kxed-progress[data-kind="dashboard"][data-kxed-size="lg"],
+.kxed-ring-progress[data-kxed-size="lg"] {
   width: 10rem;
 }
 
@@ -161,34 +153,29 @@
   color: var(--kxed-primary);
 }
 
-.kxed-spin[data-size="sm"] {
+.kxed-spin[data-kxed-size="sm"] {
   --kxed-spin-size: 1.375rem;
 }
 
-.kxed-spin[data-size="lg"] {
+.kxed-spin[data-kxed-size="lg"] {
   --kxed-spin-size: 2.75rem;
 }
 
-/* Mantine oval loader：环宽取尺寸的 1/8，缺口是透明的一段边。 */
+/* Mantine oval loader：环宽取尺寸的 1/8，缺口是透明的一段边。减少动态效果时 --kxed-loop-spin 放慢而不停，
+   加载态仍可辨认。 */
 .kxed-spin-dot {
   width: var(--kxed-spin-size);
   height: var(--kxed-spin-size);
   border: calc(var(--kxed-spin-size) / 8) solid currentcolor;
   border-inline-start-color: transparent;
   border-radius: 50%;
-  animation: kxed-spin-rotate 1.2s linear infinite;
+  animation: kxed-spin var(--kxed-loop-spin) linear infinite;
 }
 
 .kxed-spin-tip {
   color: var(--kxed-muted);
   font-size: var(--kxed-font-size-sm);
   line-height: var(--kxed-line-height-sm);
-}
-
-@keyframes kxed-spin-rotate {
-  to {
-    transform: rotate(1turn);
-  }
 }
 
 .kxed-spin-container,
@@ -210,10 +197,10 @@
 .kxed-loading-overlay {
   position: absolute;
   inset: 0;
-  z-index: 10;
+  z-index: var(--kxed-z-sticky);
   display: grid;
   place-items: center;
-  animation: kxed-loading-fade var(--kxed-duration-mid) var(--kxed-ease-out);
+  animation: kxed-fade var(--kxed-duration-mid) var(--kxed-ease-out);
 }
 
 .kxed-spin-host[hidden],
@@ -230,18 +217,4 @@
 
 .kxed-loading-overlay > .kxed-spin {
   position: relative;
-}
-
-@keyframes kxed-loading-fade {
-  from {
-    opacity: 0;
-  }
-}
-
-/* 无限循环的动画不能靠时长 token 归零关闭，时长为 0 的循环反而会闪烁，这里显式停掉。 */
-@media (prefers-reduced-motion: reduce) {
-  .kxed-progress[data-status="active"] .kxed-progress-bar,
-  .kxed-spin-dot {
-    animation: none;
-  }
 }
