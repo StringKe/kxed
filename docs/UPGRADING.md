@@ -7026,7 +7026,7 @@ cargo xtask db-outage pg
 
 ## core-method-names
 
-引入提交：Unreleased
+引入提交：`70545775`（2026-10-16）
 
 kernel 与 facade 的几个方法和类型名不合命名规范：布尔查询没有 `is_` 前缀，作用域执行器用了表示借用视图的 `as_` 前缀，连接与地址访问器用了缩写，表示来历的枚举用了留给提供方 trait 的 `Source` 后缀，「只看本进程」的限定词放在了开头。只改名字，行为不变。
 
@@ -7062,7 +7062,7 @@ if let ErrorOrigin::Http { route, .. } = &event.source {}
 
 ## event-fanout-names
 
-引入提交：Unreleased
+引入提交：`70545775`（2026-10-16）
 
 `kxed-event` 与 facade 各有一个叫 `AppCtxEvents` 的扩展 trait，方法都叫 `emit`，签名与投递范围却不同：capability 层的同步发布只投递缺省与 `every_process` 订阅者，facade 的 `emit` 返回 future 并投递 durable 订阅者。capability 层的 trait 改名，与 facade 的入口区分开；宏展开用的登记项与 future 别名去掉缩写。facade 的 `AppCtxEvents::emit` 不变，经 `kxed::prelude` 发布的应用不受影响。
 
@@ -7092,7 +7092,7 @@ ctx.emit_fanout(Probe { value: 1 })?;
 
 ## fabric-config-names
 
-引入提交：Unreleased
+引入提交：`70545775`（2026-10-16）
 
 `ConfigSection` 的实现类型统一以 `Config` 结尾，经过校验、可以直接构造的运行期参数以 `Settings` 结尾；Fabric 原来把运行期参数叫 `FabricConfig`，把配置段叫 `FabricSection`，与全仓相反。Fabric 的错误类型去掉 `Err` 缩写，与 `kxed-core` 同名的内部类型加前缀。配置键按规范改：一次操作的期限叫 `*_timeout`，同一层不同时出现标量 `cluster_id` 与子表 `cluster`。
 
@@ -7134,7 +7134,7 @@ retire_timeout = "3s"
 
 ## error-code-names
 
-引入提交：Unreleased
+引入提交：`70545775`（2026-10-16）
 
 错误码的情形词放在末尾并从固定词表选：装配时缺注册写 `_not_registered`，`_missing` 只留给缺配置值或缺请求输入；失败写 `_failed`，超过上限写 `_exceeded`。几个码只有动词或名词，看不出是哪一类失败，按这条改名。HTTP 状态、`FailureClass` 与响应体文案不变。
 
@@ -7165,7 +7165,7 @@ assert_eq!(error.code(), Some("state_not_registered"));
 
 ## trace-field-names
 
-引入提交：Unreleased
+引入提交：`70545775`（2026-10-16）
 
 tracing 的 span 名统一写成点分小写的 `<域>.<动作>`，与 OpenTelemetry 的命名风格一致；时长字段写整数加 `_ms`，不再用 Debug 格式输出 `Duration`；Fabric 的 wire kind 字段叫 `wire_kind`，`kind` 留给错误分类。JSON 日志按字段过滤的查询要改。
 
@@ -7193,7 +7193,7 @@ RUST_LOG='info,[http.request]=debug'
 
 ## task-resident-names
 
-引入提交：Unreleased
+引入提交：`f29708cf`（2026-10-16）
 
 Task 与 Resident 的几个方法和类型改用与同类 API 一致的名字：查找方法名里带对象名，冲突处置与 `UniquePolicy` 同用 `Policy`，布尔谓词带 `is_`，宏生成的登记项不再缩写。行为、存储与 wire 不变。
 
@@ -7226,7 +7226,7 @@ const EXCLUSIVE_POLICY: ExclusivePolicy = ExclusivePolicy::Skip;
 
 ## task-settings-fields
 
-引入提交：Unreleased
+引入提交：`f29708cf`（2026-10-16）
 
 `TaskSettings` 的字段改为与 `tasks.*` 配置键同名，按「组_键」扁平映射，与 `ResidentSettings` 的写法一致；一次操作的期限统一叫 `*_timeout`，`deadline` 只留给绝对时刻。配置键与默认值不变，只有直接构造 `TaskSettings` 的独立 assembly 与测试要改。
 
@@ -7260,7 +7260,7 @@ settings.map_per_root_in_flight = 8;
 
 ## resident-config-keys
 
-引入提交：Unreleased
+引入提交：`f29708cf`（2026-10-16）
 
 Resident 放置租约与调用重试的配置键改用全仓统一的时间与次数词：租约时长叫 `lease_duration`，续约周期叫 `lease_renew_interval`，尝试次数上限叫 `max_attempts`。旧键不再识别，写了旧键的配置在启动与 `config check` 时按未知键报错；取值、默认值与校验规则不变。
 
@@ -7299,7 +7299,7 @@ max_attempts = 3
 
 ## task-error-codes
 
-引入提交：Unreleased
+引入提交：`f29708cf`（2026-10-16）
 
 Task 的三个错误码改为 `<域>_<情形>` 的写法，与 `dispatch_panic`、`resident_panic` 和其余 `task_*` 码一致；HTTP 状态、`FailureClass` 与响应体的其他字段不变。存储时钟跳变日志的字段 `drift_millis` 改名 `drift_ms`，与其余毫秒字段一致。
 
@@ -7332,7 +7332,7 @@ if body["error"] == "task_commit_unknown" {
 
 ## seaorm-redis-names
 
-引入提交：Unreleased
+引入提交：`91202bf3`（2026-10-16）
 
 SeaORM 与 Redis plugin 的几处名字和同类写法不一致：`DatabasePool` 只是 `DatabaseConnection` 的别名，同一个连接池有两个名字；类型 feature 带上游 sea-orm 的 `with-` 前缀；健康探测三个键里只有失败阈值不带 `health_check_`；Redis 的建连期限和重连退避与 Task Redis 存储的 `connect_timeout` 叫法不同；TLS feature 以实现库 rustls 命名，facade 的 `tls` 却以用途命名；Redis 没有 ctx 访问器，handler 要写 `ctx.state::<RedisPool>()`。行为与默认值不变。
 
@@ -7375,7 +7375,7 @@ let redis = ctx.redis()?;
 
 ## session-names
 
-引入提交：Unreleased
+引入提交：`91202bf3`（2026-10-16）
 
 Session plugin 的两个内置 store 以实现库命名（`MokaStore`）或缺领域词（`RedisStore`，与 Cache、限流的 Redis 后端分不开）；`SessionStoreHandle` 只读不写，名字看不出用途；Redis 后端的 feature 叫 `redis`，同 crate 的 SQL 存储却叫 `storage-*`；容量键 `max_capacity` 沿用 Moka 的叫法，与 Cache 的 `max_entries` 不一致；cookie 密钥键带编码后缀 `_base64`，与 `app.key` 写法不同；CSRF 拒绝的错误码 `csrf_token` 与取 token 的函数同名。行为与默认值不变。
 
@@ -7416,7 +7416,7 @@ protection = { mode = "signed", key = "..." }
 
 ## cache-generation-refresh-interval
 
-引入提交：Unreleased
+引入提交：`91202bf3`（2026-10-16）
 
 `cache.redis.generation_refresh` 是一个时间间隔，名字却像一个开关；同类键 `tasks.storage.poll_interval`、`redis.health_check_interval` 都带 `_interval`。改名为 `cache.redis.generation_refresh_interval`，取值、范围与默认值 `1s` 不变；`CacheRedisConfig` 的字段同名改。
 
@@ -7440,7 +7440,7 @@ generation_refresh_interval = "1s"
 
 ## object-store-names
 
-引入提交：Unreleased
+引入提交：`91202bf3`（2026-10-16）
 
 对象存储 plugin 的配置类型叫 `*Settings`，而其他 plugin 的 `ConfigSection` 类型都叫 `*Config`；句柄 `ObjectStores` 只持有一个存储，复数名字让人以为是按名字取的一组 disk；plugin 的 setter `stores`、`read_buffer_bytes` 与其他 plugin 的 `with_*` 写法不同；错误码 `object_store_error` 与同族的 `*_failed` 不一致。行为不变。
 
@@ -7471,7 +7471,7 @@ let bytes = ctx.object_store()?.get(&path).await?;
 
 ## http-client-names
 
-引入提交：Unreleased
+引入提交：`91202bf3`（2026-10-16）
 
 出站 HTTP plugin 的配置类型叫 `HttpClientSettings`，其他 plugin 的 `ConfigSection` 类型都叫 `*Config`；错误类型 `OutboundErr` 与错误码前缀 `outbound_` 不带 crate 的领域名，`Err` 后缀也和其他 plugin 的 `*Error` 不一致。三者改为 `HttpClientConfig`、`HttpClientError` 与 `http_client_*`；变体、状态码与失败分类不变。
 
@@ -7505,7 +7505,7 @@ match ctx.http()?.get(url).send().await {
 
 ## search-notify-names
 
-引入提交：Unreleased
+引入提交：`91202bf3`（2026-10-16）
 
 Search 与 Notify plugin 的几处写法与同族不一致：`search.engine` 的取值类型叫 `EngineKind`，没有领域词；`ElasticsearchOptions` 的 setter 是裸名，同族的 `MeilisearchEngine`、`TypesenseEngine` 都写 `with_*`；租约时长 `search.sync.lease`、`notify.lease` 与 `tasks.storage.lease_duration` 叫法不同；`search dead retry` 与 `notify dead retry` 不带参数就重放全部死信，与要求 `<id>...` 或 `--all` 二选一的 `task dead retry`、`notify dead purge` 不一致，输出字段 `replayed` 也与命令动词 retry 不同。
 
@@ -7538,7 +7538,7 @@ rg -n 'EngineKind|\.(auth|timeout|index_prefix|refresh|analyzer|search_analyzer|
 
 ## security-names
 
-引入提交：Unreleased
+引入提交：`91202bf3`（2026-10-16）
 
 Security plugin 的请求体上限键叫 `security.body_limit_bytes`，host 的同类键是 `server.http.max_body_bytes`；限流后端超时叫 `redis_timeout`，同一个键也约束进程内后端以外的判定期限，名字绑在某一种后端上，与 `session.backend_timeout` 的写法不同；`kxed_security_reject_total` 的 `reason` 取值类型叫 `SecurityReject`，读起来像一次拒绝本身。三处改名，取值与默认值不变。
 
@@ -7574,7 +7574,7 @@ backend_timeout = "200ms"
 
 ## livecell-ctx-names
 
-引入提交：Unreleased
+引入提交：`3a25b567`（2026-10-16）
 
 Livecell 组件 hook 的上下文原来叫 `MountContext`、`EventContext`、`QueryContext`、`RenderContext`，与 `AppCtx`、`TaskCtx` 和同一家族的 `ClosureCtx` 写法不一致，同一个页面里两种后缀并存。给字段追加校验错误的 `invalidate` 与 cache 的「让条目失效」同名而含义相反，改用 Laravel 与 Livewire 的 `add_error`。`LivecellRuntime` 没有不失败的 `new(limits)`，`try_new` 改为 `with_limits`；只读的指标快照 `LivecellStats` 改为 `LivecellMetricsSnapshot`。行为不变。
 
@@ -7609,7 +7609,7 @@ async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> Live
 
 ## livecell-config-names
 
-引入提交：Unreleased
+引入提交：`3a25b567`（2026-10-16）
 
 `kxed-plugin-livecell` 的配置段叫 `LivecellSection`，子段与上传段叫 `*Settings`，其余官方 plugin 的配置类型都以 `Config` 结尾。几个键名与别处的写法不一致：`max_inflight` 在别处写 `in_flight`，`source_rps` 是缩写，`recovery.mode` 与同取值域的 `forward.enabled` 不同名，上传密钥把编码写进键名。两个 feature 名与 facade 的 `livecell-fly-seaorm`、`livecell-object-store` 对不上。
 
@@ -7656,7 +7656,7 @@ token_key = "..."
 
 ## account-method-names
 
-引入提交：Unreleased
+引入提交：`4e4b1617`（2026-10-16）
 
 auth `with_accounts()` 账户表与 Fly 管理面的同一操作原来各叫一个名字：auth 按账户 id 操作的方法以 `_of` 结尾（`delete_of`），Fly 叫 `delete_user`；按 id 读账户 auth 是 `find_of`，Fly 是 `show_user_by_id`，Fly 的 `find_user` 返回的却是 id。两步验证的用户面一半叫 two-factor（`TwoFactorLogin`、`ctx.two_factor_login()`），一半叫 second factor（`SecondFactorAccounts`、`FlySecondFactors`）。返回 `bool` 的判定有 `valid`、`session_valid`、`validate_identity` 几种写法。handler 取 Fly 句柄只能写 `ctx.require_state::<FlyAccounts>()?`，auth 一侧却有 `ctx.accounts()?`。这些名字按同一套规则改齐，行为不变。
 
@@ -7696,7 +7696,7 @@ ctx.accounts()?.delete_current(&ctx.require_identity().await?).await?;
 
 ## account-error-codes
 
-引入提交：Unreleased
+引入提交：`4e4b1617`（2026-10-16）
 
 auth 与 Fly 账户的错误码原来有两种语序：同一个 `login.rs` 里 `username_invalid` 与 `invalid_credentials` 并存，TOTP 的 code 有的带 `totp_` 前缀、有的是 `two_factor_enabled`（读起来像成功状态）；handler 调认证 service 得到的 401 是 `auth_unauthorized`，中间件的同一种 401 是 `unauthorized`，调用方要为同一情形判断两个 code。改后无效输入一律写 `invalid_<物>`，情形词放在末尾，同一情形只有一个 code。状态码不变。
 
@@ -7729,7 +7729,7 @@ if error.code() == Some("invalid_two_factor") {
 
 ## account-commands-and-keys
 
-引入提交：Unreleased
+引入提交：`4e4b1617`（2026-10-16）
 
 auth 的认证记录命令 `auth sessions`、`auth revoke`、`auth prune` 直接挂在域下，同一 plugin 的 `auth user ..`、`auth totp ..` 却是「域、对象、动作」三段，`auth sessions` 还用复数名词当动作；Fly 改角色的命令叫 `fly member role`，最后一段是名词；两条 rekey 命令输出的计数叫 `resealed`，与命令动词不一致。三个配置键与同类键的写法不同：闲置期限在别处都叫 `*idle_timeout`，健康检查的兄弟键是 `health_check_interval`、`health_check_timeout`，轮换旧值的键都以 `previous_` 开头。
 
