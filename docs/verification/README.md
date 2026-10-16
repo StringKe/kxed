@@ -33,6 +33,7 @@
 
 | 日期 | 代码身份 | 覆盖范围 |
 | --- | --- | --- |
+| [2026-10-16 本机 d9292c2b verify-all](2026-10-16-d9292c2b-verify-all-readme-consumer.md) | `d9292c2b` | verify-all 局部运行（只含 readme-consumer，其余阶段 SKIP，不是完整 verify-all）：PASS 1，FAIL 0，UNKNOWN 0，SKIP 8 |
 | [2026-10-16 本机 a2c67b40 verify-all](2026-10-16-a2c67b40-verify-all-readme-consumer.md) | `a2c67b40` | verify-all 局部运行（只含 readme-consumer，其余阶段 SKIP，不是完整 verify-all）：PASS 1，FAIL 0，UNKNOWN 0，SKIP 8 |
 | [2026-10-16 本机 c1aac093 verify-all](2026-10-16-c1aac093-verify-all-readme-consumer.md) | `c1aac093` | verify-all 局部运行（只含 readme-consumer，其余阶段 SKIP，不是完整 verify-all）：PASS 1，FAIL 0，UNKNOWN 0，SKIP 8 |
 | [2026-10-16 本机 eb3ca143 verify-all](2026-10-16-eb3ca143-verify-all-readme-consumer.md) | `eb3ca143` | verify-all 局部运行（只含 readme-consumer，其余阶段 SKIP，不是完整 verify-all）：PASS 1，FAIL 0，UNKNOWN 0，SKIP 8 |
