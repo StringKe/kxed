@@ -132,11 +132,42 @@ Livecell 的 WebSocket 回执与 HTTP 命令响应里的 `error.code`（`page_go
 | 规则 | 正例 | 反例 | 理由 |
 | --- | --- | --- | --- |
 | 指标名是 `kxed_<域>_<主语>[_<事件>]_<单位>`，主语用单数：计数器以 `_total` 结尾，时长用 `_seconds`（直方图）或 `_seconds_total`（累加值），字节用 `_bytes`，时刻用 `_timestamp_seconds`，在途数用 `_in_flight`，上限用 `_limit`，1/0 状态用形容词。（机械：`inflight` 与 `_in_flight`、`_limit` 前的复数主语） | `kxed_http_request_in_flight`、`kxed_resident_tick_in_flight` | `<主语>s_in_flight`、`<主语>_inflight`、`<主语>s_limit` | 与 Prometheus 约定一致，配置键也写 `in_flight` |
-| 结局计数器用单数的动词原形或名词：`_reject_total`、`_drop_total`、`_error_total`、`_failure_total`、`_timeout_total`、`_panic_total`、`_cancel_total`；对象计数用名词复数，如 `_requests_total`、`_deliveries_total`。（机械） | `<主语>_reject_total`、`<主语>_drop_total` | `<主语>_rejected_total`、`<主语>_dropped_total`、`<主语>_errors_total`、`<主语>_failed_total` | 同一个事件只有一种后缀 |
-| 标签名从固定词表选：`outcome`、`reason`、`operation`、`protocol`、`mode`、`scope`、`name`、`guard`、`index`、`channel`、`phase`、`state`、`source`、`panic_strategy`，以及 Prometheus 的 `le` | `{operation}`、`{outcome}` | `{action_kind}`、`{res}` | 告警表达式可以跨 family 复用 |
-| 告警名是 `Kxed<域><主语><状态>`，域取表达式所用指标的域；`increase(..) > 0` 的一次性事件用过去分词（Failed、Rejected、Dropped、Stalled、Retired），`rate` 加 `for` 的持续状态用 Failing、RatioHigh、Sustained、Saturated、Stuck、ProcessLocal；唯一例外是 `Watchdog`。（机械：前缀、字符与 Drop、Reject、Stall、Errors 结尾） | `KxedTaskCronReconcileFailed` | `KxedOrdersQueueDrop`、`KxedOrdersErrors` | 值班人员从告警名就能找到对应指标 |
+| 结局计数器用单数的动词原形或名词，`_total` 前不写过去分词：`_reject_total`、`_drop_total`、`_error_total`、`_failure_total`、`_timeout_total`、`_panic_total`、`_cancel_total`、`_evict_total`、`_retry_total`、`_abandon_total`、`_start_total`、`_ignore_total`、`_skip_total`；结局是一种状态时用名词，如 `_exhaustion_total`、`_saturation_total`；对象计数用名词复数，如 `_requests_total`、`_deliveries_total`、`_records_total`。（机械） | `<主语>_reject_total`、`<主语>_evict_total`、`<主语>_exhaustion_total` | `<主语>_rejected_total`、`<主语>_evicted_total`、`<主语>_errors_total`、`<主语>_exhausted_total` | 同一个事件只有一种后缀 |
+| 标签名从固定词表选，词表与含义见本节表后 | `{operation}`、`{outcome}`、`{state}` | `{action_kind}`、`{res}`、`{status}` | 告警表达式可以跨 family 复用 |
+| 告警名是 `Kxed<域><主语><状态>`，域取表达式所用指标的域，结尾的状态词取本节表后的词表；`increase(..) > 0` 的一次性事件以 `ed` 结尾的过去分词收尾；唯一例外是 `Watchdog`。（机械） | `KxedTaskCronReconcileFailed`、`KxedHttp5xxRatioHigh` | `KxedOrdersQueueDrop`、`KxedOrdersErrors`、`KxedOrdersSkew` | 值班人员从告警名就能找到对应指标 |
 | tracing 字段：错误原文用 `error`，原因枚举用 `reason`，操作名用 `operation`，序号用 `<名>_index`，Fabric 的 wire kind 用 `wire_kind`；时长写整数加 `_ms` 或 `_secs`，不用 Debug 格式 | `warn!(error = %e, reason = "timeout", elapsed_ms = ..)` | `warn!(err_text = %e, elapsed = ?d)` | JSON 日志按字段过滤，日志字段与指标标签同名 |
 | span 名是点分小写的 `<域>.<动作>`。（机械） | `task.attempt`、`http.request` | `orders_sync`、`connection` | 与 OpenTelemetry 风格一致 |
+
+标签名词表：
+
+| 标签 | 含义 |
+| --- | --- |
+| `outcome` | 一次操作的结局 |
+| `reason` | 拒绝、丢弃、失败或不可用的原因 |
+| `operation` | 操作或语句的种类，如存储操作、SQL 首个关键字、Presence 帧种类 |
+| `protocol` | 连接或 listener 的协议，如 `http`、`websocket`、`tcp`、`udp` |
+| `mode`、`trigger` | Task 的执行模式；Task 的接纳方式（`now`、`after`、`cron`） |
+| `scope` | 判定所在的范围，如 `local`、`remote`、`admission` |
+| `name` | 声明名或登记名：Task、Event、plugin、replay ring |
+| `guard`、`index`、`channel`、`queue`、`locale` | auth guard、search 索引、notify 渠道、Task 队列与语言 |
+| `phase`、`state` | 执行阶段（含 Task panic 的 `normal`、`map`、`reduce` 与写超时的 `write`、`drain`）；对象所处的状态（含 Task 终态） |
+| `source` | 工作的来源，如 Resident 的 `call`、`notify` 与 auth 存储调用的 `request`、`background` |
+| `target` | 投递目标的种类，如 Fabric tell 的 `local`、`node`、`user`、`topic` |
+| `class`、`method`、`route` | HTTP 状态码类别（`2xx`）、请求方法与路由模板，与 OpenTelemetry HTTP 语义一致 |
+| `limit` | 触顶的限额，如 `account`、`two_factor` |
+| `direction` | 时钟跳变方向，`forward` 或 `backward` |
+| `peer`、`key` | Fabric 对端节点 id；PSK 轮换中验证所用的钥（`current`、`accept`） |
+| `surface` | 执行 handler 的入口，与 panic 报告的同名字段一致 |
+| `panic_strategy`、`kxed_version`、`app_version`、`hello_version`、`revision` | 只用于 `kxed_build_info` |
+| `le` | Prometheus histogram 的桶上界 |
+
+告警状态词表，结尾按最长匹配取词：
+
+| 场景 | 状态词 |
+| --- | --- |
+| `increase(..) > 0` 的一次性事件 | `Failed`、`Rejected`、`Dropped`、`Stalled`、`Retired`、`Reaped`、`Skipped`、`Cancelled`、`Forced`、`Settled`、`Released`、`Jumped`、`Panicked`、`Skewed`、`Mismatched`、`DeadLettered`、`Saturated`、`Sustained`（事件在每个窗口都出现） |
+| `rate`、比值加 `for` 的持续状态 | `Failing`（失败持续出现或失败比越过阈值）、`RatioHigh`、`RatioCritical`（同一比值的 critical 档，与 `RatioHigh` 成对）、`LatencyHigh`、`LagHigh`、`WaitHigh`、`Sustained`、`Saturated`（有界资源持续触顶并拒绝或排队）、`Stuck`（在途工作不推进）、`Growing`（积压持续变长） |
+| gauge 状态 | `ProcessLocal`、`NotReady`、`Unavailable`、`Degraded`、`Undersized`、`OverCapacity`、`NeverPrimed`、`Down`、`Absent`、`Declined`（比窗口内最大值下降）、`Mismatch`（应当相等的量持续不一致）、`Silent`（对端在期限内没有消息）、`NearLimit`（用量接近上限） |
 
 placement 是跨 Fabric 与 Resident 的独立域：Resident 侧指标前缀 `kxed_placement_`，Fabric 侧 `kxed_fabric_placement_`，告警以 `KxedPlacement` 开头。
 
@@ -215,8 +246,8 @@ placement 是跨 Fabric 与 Resident 的独立域：Resident 侧指标前缀 `kx
 | compose 宿主变量与配置键同名，生产代码的单下划线变量只有引导变量 | `docs-check` | `tools/xtask/src/docs_check/env_names.rs` |
 | 配置键的时间词、`in_flight`、`previous_` 位置、否定式开关、`<x>_id` 与子表并存 | `docs-check` | `tools/xtask/src/docs_check/config_names.rs` |
 | 错误码的域前缀、白名单与末尾情形词 | `docs-check` | `tools/xtask/src/docs_check/code_names.rs` |
-| 指标的 `in_flight`、单数主语与单数结局后缀 | `docs-check` | `tools/xtask/src/docs_check/metric_names.rs` |
-| 告警名的前缀、字符与结尾 | `docs-check` | `tools/xtask/src/docs_check/alerts.rs` |
+| 指标的 `in_flight`、单数主语、结局后缀不写过去分词 | `docs-check` | `tools/xtask/src/docs_check/metric_names.rs` |
+| 告警名的前缀、字符、结尾属于状态词表、`increase(..) > 0` 以过去分词收尾 | `docs-check` | `tools/xtask/src/docs_check/alerts.rs` |
 | 命令末段动词、单段只给内建命令、破坏性动作带 `destructive` | `docs-check` | `tools/xtask/src/docs_check/command_verbs.rs` |
 
 其余规则（域词一致、`require_` 与 `_of` 的语义、访问器形态、标签词表、分页与批量参数、结果字段的过去分词、平行类型登记）靠审查时对照本文。

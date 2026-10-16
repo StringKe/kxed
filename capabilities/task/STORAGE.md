@@ -63,7 +63,7 @@ readiness 失败不会提前执行数据库里的业务，回滚会关闭自建�
 
 Task 存储故障不摘 readiness 是有意的取舍：提交按请求返回可重试错误，领取按存储间隔退避。默认 SQLite 或共享数据库故障时摘掉 readiness 会让全部副本同时下线，与 Task 无关的 HTTP 与 WebSocket 也一起不可用。承载业务主数据的 SeaORM 与 Redis plugin 则摘 readiness。
 
-租约期内存储不可达会让 owner 失去租约，下一个 owner 按接管计一次 attempt（每个 attempt 至多 `MAX_TAKEOVERS` = 2 次接管），连续中断可能把任务结算为 `Lost`。`storage_lease_duration` 应大于预期的存储故障切换时间，排查时看 `kxed_task_settlement_ignored_total{reason="generation"}` 与下文的存储时钟指标。
+租约期内存储不可达会让 owner 失去租约，下一个 owner 按接管计一次 attempt（每个 attempt 至多 `MAX_TAKEOVERS` = 2 次接管），连续中断可能把任务结算为 `Lost`。`storage_lease_duration` 应大于预期的存储故障切换时间，排查时看 `kxed_task_settlement_ignore_total{reason="generation"}` 与下文的存储时钟指标。
 
 `cargo xtask db-outage` 给出了单次中断的放大量。条件：租期 6s，中断持续 10 至 15s（停机或冻结到 `/readyz` 翻为 503 后才恢复），中断前提交 6 个 0.5 至 10s 的任务。
 
@@ -220,8 +220,8 @@ ready、running、result 指标描述本机容量。started、terminal 和耗时
 
 | 条件 | 行为 | 指标或日志 |
 | --- | --- | --- |
-| 信封格式号读不懂（更新的版本，或比前一个格式更旧的版本写入） | 不执行、不计 attempt、不调 `hold_unexplained`、不结算，保留租约到期后交给其他进程；每个租期最多领取一次。混跑期间读不懂对方格式的一侧停在这里，需要整批替换；`N=1` 时没有进程会接手，用 `task list --foreign-format` 列出、`task cancel --foreign-format` 批量结束（`TaskStore::foreign_format_records`） | `outcome="foreign_format"`，写带 `record_format` 与 `binary_format` 的 error 日志，告警 `KxedTaskForeignEnvelopeFormat` |
-| 格式号读得懂，第 1 到 4 次 | 保留租约到期，留给声明可能更新的版本 | `kxed_task_unexplained_total{outcome="held"}` |
+| 信封格式号读不懂（更新的版本，或比前一个格式更旧的版本写入） | 不执行、不计 attempt、不调 `hold_unexplained`、不结算，保留租约到期后交给其他进程；每个租期最多领取一次。混跑期间读不懂对方格式的一侧停在这里，需要整批替换；`N=1` 时没有进程会接手，用 `task list --foreign-format` 列出、`task cancel --foreign-format` 批量结束（`TaskStore::foreign_format_records`） | `outcome="foreign_format"`，写带 `record_format` 与 `binary_format` 的 error 日志，告警 `KxedTaskForeignFormatReleased` |
+| 格式号读得懂，第 1 到 4 次 | 保留租约到期，留给声明可能更新的版本 | `kxed_task_unexplained_records_total{outcome="held"}` |
 | 格式号读得懂，第 5 次（`MAX_UNEXPLAINED_CLAIMS`） | 以 `Failed` 终态、`TaskFailure::Unreadable` 结果和 `result_ttl` 保留期提交，此后按普通终态回收 | `outcome="settled"`，写 error 日志 |
 | 领取阶段就解析失败的行（下文的 SQL 候选隔离与 Redis 隔离集合） | 没有可信的类型与租约，不计数也不写终态，维持按租期隔离 | - |
 

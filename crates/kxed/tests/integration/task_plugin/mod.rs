@@ -177,11 +177,11 @@ const TASK_METRIC_SERIES: &[&str] = &[
     "kxed_task_result_reserved_bytes",
     "kxed_task_cron_schedules",
     "kxed_task_cron_occurrences",
-    "kxed_task_started_total",
+    "kxed_task_start_total",
     "kxed_task_terminal_total",
     "kxed_task_reject_total",
     "kxed_task_attempt_total",
-    "kxed_task_settlement_ignored_total",
+    "kxed_task_settlement_ignore_total",
     "kxed_task_route_total",
     "kxed_task_cancel_total",
     "kxed_task_result_read_total",
@@ -205,8 +205,8 @@ async fn default_assembly_exposes_task_metrics_on_http() {
             "missing {series} before submit: {before}"
         );
     }
-    let started = r#"kxed_task_started_total{mode="normal",trigger="now"}"#;
-    let terminal = r#"kxed_task_terminal_total{mode="normal",status="succeeded"}"#;
+    let started = r#"kxed_task_start_total{mode="normal",trigger="now"}"#;
+    let terminal = r#"kxed_task_terminal_total{mode="normal",state="succeeded"}"#;
     let started_before = metric_line(&before, started);
     let terminal_before = metric_line(&before, terminal);
     let handle = ctx.submit(FacadeTask(41)).await.unwrap();

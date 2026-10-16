@@ -16,8 +16,8 @@ const WARN_EVERY: Duration = Duration::from_secs(60);
 static ANCHOR: OnceLock<Instant> = OnceLock::new();
 static NEXT_WARN: AtomicU64 = AtomicU64::new(0);
 
-const PEER_POLICY: &str = "security: requests carry X-Forwarded-For, X-Real-IP or Forwarded but security.trusted_proxy.policy keys rate limits on the connecting peer; behind a reverse proxy that overwrites these headers set security.trusted_proxy.policy = \"forwarded_headers\"; when clients connect directly the headers are client-supplied and kxed_security_forwarded_header_ignored_total counts them";
-const UNTRUSTED_PEER: &str = "security: requests carry X-Forwarded-For, X-Real-IP or Forwarded from a connecting peer outside security.trusted_proxy.cidrs, so they are keyed on that peer; if the peer is one of your proxies add its network to security.trusted_proxy.cidrs, otherwise the headers are client-supplied and kxed_security_forwarded_header_ignored_total counts them";
+const PEER_POLICY: &str = "security: requests carry X-Forwarded-For, X-Real-IP or Forwarded but security.trusted_proxy.policy keys rate limits on the connecting peer; behind a reverse proxy that overwrites these headers set security.trusted_proxy.policy = \"forwarded_headers\"; when clients connect directly the headers are client-supplied and kxed_security_forwarded_header_ignore_total counts them";
+const UNTRUSTED_PEER: &str = "security: requests carry X-Forwarded-For, X-Real-IP or Forwarded from a connecting peer outside security.trusted_proxy.cidrs, so they are keyed on that peer; if the peer is one of your proxies add its network to security.trusted_proxy.cidrs, otherwise the headers are client-supplied and kxed_security_forwarded_header_ignore_total counts them";
 
 /// 策略按连接对端计 key 时带转发头的请求：放行但计数，反向代理之后漏配会让全站共用代理 IP 一个桶。
 pub(crate) async fn observe(metrics: SecurityMetrics, request: Request, next: Next) -> Response {

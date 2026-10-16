@@ -74,7 +74,7 @@ async fn an_anonymous_flood_does_not_evict_authenticated_sessions() {
     assert_eq!(body(response.into_body()).await, "alice");
     assert!(metrics
         .render_metrics()
-        .contains("kxed_session_anonymous_evicted_total 60\n"));
+        .contains("kxed_session_anonymous_evict_total 60\n"));
     running.shutdown().await.unwrap();
 }
 

@@ -242,7 +242,7 @@ impl SyncHealth {
         );
         let _ = writeln!(
             output,
-            "# HELP kxed_presence_peer_decode_reject_total Presence peer frames rejected because the payload did not decode, by frame kind."
+            "# HELP kxed_presence_peer_decode_reject_total Presence peer frames rejected because the payload did not decode, by frame operation."
         );
         let _ = writeln!(
             output,
@@ -251,7 +251,7 @@ impl SyncHealth {
         for frame in PeerFrame::ALL {
             let _ = writeln!(
                 output,
-                "kxed_presence_peer_decode_reject_total{{kind=\"{}\"}} {}",
+                "kxed_presence_peer_decode_reject_total{{operation=\"{}\"}} {}",
                 frame.label(),
                 self.decode_rejects[frame as usize].load(Ordering::Relaxed)
             );

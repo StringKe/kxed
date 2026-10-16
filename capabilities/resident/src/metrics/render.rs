@@ -90,7 +90,7 @@ impl ResidentMetrics {
         );
         write_counter(
             &mut output,
-            "kxed_resident_deactivate_forced_total",
+            "kxed_resident_deactivate_force_total",
             self.deactivate_forced.load(Ordering::Relaxed),
         );
         write_counter(
@@ -120,7 +120,7 @@ impl ResidentMetrics {
         );
         write_counter(
             &mut output,
-            "kxed_resident_notify_forwarded_total",
+            "kxed_resident_notify_forward_total",
             self.notify_forwarded.load(Ordering::Relaxed),
         );
         write_single_labeled(
@@ -132,7 +132,7 @@ impl ResidentMetrics {
         );
         write_counter(
             &mut output,
-            "kxed_resident_superseded_total",
+            "kxed_resident_supersede_total",
             self.superseded.load(Ordering::Relaxed),
         );
         write_counter(
@@ -154,12 +154,12 @@ impl ResidentMetrics {
         );
         write_counter(
             &mut output,
-            "kxed_resident_call_retried_total",
+            "kxed_resident_call_retry_total",
             self.call_retried.load(Ordering::Relaxed),
         );
         write_counter(
             &mut output,
-            "kxed_resident_call_abandoned_total",
+            "kxed_resident_call_abandon_total",
             self.call_abandoned.load(Ordering::Relaxed),
         );
         write_counter(

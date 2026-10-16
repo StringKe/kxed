@@ -53,8 +53,8 @@ HSTS、CSP、`X-Content-Type-Options` 和 `Referrer-Policy` 位于 `security.hea
 
 | `trusted_proxy.policy` | 来源 | 取不到时 |
 |---|---|---|
-| `unset`（默认）或 `peer` | 连接对端 IP（kxed host 为 HTTP 与独立 WebSocket listener 注入的 `ConnectInfo<SocketAddr>`），不读任何代理 header；带 `X-Forwarded-For`、`X-Real-IP` 或 `Forwarded` 的请求计入 `kxed_security_forwarded_header_ignored_total`，每进程每 60 秒至多一条 warn | host 没有注入 `ConnectInfo` 时全部请求共用一个 key |
-| `forwarded_headers` | `trusted_proxy.cidrs` 为空时只信任一层代理：`X-Forwarded-For` 的最右一项，没有该 header 时取 `Forwarded` 最后一个元素的 `for=`，两者都没有才取 `X-Real-IP`；`cidrs` 非空时连接对端不在其中则取连接对端（带转发头的计入 `kxed_security_forwarded_header_ignored_total`），在其中则从右向左跳过网段内的地址，第一个不可信地址是来源；只有 `X-Real-IP` 且它落在网段内时取不到 | 返回 503，不回落到连接对端，避免入口配置失效后全部请求共用代理 IP 一个 key |
+| `unset`（默认）或 `peer` | 连接对端 IP（kxed host 为 HTTP 与独立 WebSocket listener 注入的 `ConnectInfo<SocketAddr>`），不读任何代理 header；带 `X-Forwarded-For`、`X-Real-IP` 或 `Forwarded` 的请求计入 `kxed_security_forwarded_header_ignore_total`，每进程每 60 秒至多一条 warn | host 没有注入 `ConnectInfo` 时全部请求共用一个 key |
+| `forwarded_headers` | `trusted_proxy.cidrs` 为空时只信任一层代理：`X-Forwarded-For` 的最右一项，没有该 header 时取 `Forwarded` 最后一个元素的 `for=`，两者都没有才取 `X-Real-IP`；`cidrs` 非空时连接对端不在其中则取连接对端（带转发头的计入 `kxed_security_forwarded_header_ignore_total`），在其中则从右向左跳过网段内的地址，第一个不可信地址是来源；只有 `X-Real-IP` 且它落在网段内时取不到 | 返回 503，不回落到连接对端，避免入口配置失效后全部请求共用代理 IP 一个 key |
 
 `unset` 与 `peer` 的行为相同，区别是部署有没有表态：kxed host 在业务端口绑定在回环之外、注册了本 plugin 且取值仍是 `unset` 时启动失败，错误写明键名与两种选法。客户端直连应用 listener 时写 `peer`。`forwarded_headers` 只适用于部署入口已经删除客户端伪造 header 并写入可信来源地址，或 `cidrs` 列全了各层代理网段的环境；三个来源 header 合计最多解析 2048 bytes，超出按取不到处理。ALB 加 nginx 这类两跳部署写：
 
@@ -204,7 +204,7 @@ CSRF 对非安全方法按顺序判定：
 | `csrf` | 403 | 跨站写请求 |
 | `rate_backend` | 503 | Redis 限流后端出错或超过 `security.rate_limit.backend_timeout`，或进程内分档计数表与溢出表都满（见「来源 key 与限流」）；带 `Retry-After: 1` |
 
-另有 gauge `kxed_security_rate_limit_process_local_clustered`：进程内后端所在进程处于集群中时为 1，否则为 0（见「来源 key 与限流」）；counter `kxed_security_forwarded_header_ignored_total`：按连接对端计 key 却带转发头的请求数，即 `trusted_proxy.policy` 为 `unset` 或 `peer`，或连接对端不在非空的 `trusted_proxy.cidrs` 内。
+另有 gauge `kxed_security_rate_limit_process_local_clustered`：进程内后端所在进程处于集群中时为 1，否则为 0（见「来源 key 与限流」）；counter `kxed_security_forwarded_header_ignore_total`：按连接对端计 key 却带转发头的请求数，即 `trusted_proxy.policy` 为 `unset` 或 `peer`，或连接对端不在非空的 `trusted_proxy.cidrs` 内。
 
 Plugin start 把 `SecurityMetrics` 发布到 `AppState`，`rejects(reason)` 读单个计数，`process_local_clustered()` 读 gauge，`forwarded_headers_ignored()` 读转发头计数，`render_metrics()` 输出带 `# HELP` 的全部 reason 与 gauge，零值也输出。`SecurityRejectReason` 标为 `#[non_exhaustive]`，以后增加 reason 不破坏下游 match。启用 kxed facade 的 `security` feature 时固定 renderer 把它写进 `/metrics`；直接依赖本 package 的 host 自行把 `render_metrics()` 接到自己的 exporter。
 

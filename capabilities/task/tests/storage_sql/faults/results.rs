@@ -84,7 +84,7 @@ async fn a_finish_committed_behind_an_unknown_reply_is_counted_once() {
         .unwrap()
         .unwrap();
     assert_eq!(outcome.as_ref(), &TaskOutcome::Succeeded((1, 0)));
-    let counted = "kxed_task_terminal_total{mode=\"normal\",status=\"succeeded\"} 1\n";
+    let counted = "kxed_task_terminal_total{mode=\"normal\",state=\"succeeded\"} 1\n";
     until(|| host.service.render_metrics().contains(counted)).await;
     assert_eq!(store.finish_calls.load(Ordering::Acquire), 2);
     assert_eq!(store.lose_finish_replies.load(Ordering::Acquire), 0);

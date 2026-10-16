@@ -191,7 +191,7 @@ async fn exact_task_frames_are_rejected_before_an_ineligible_session() {
     assert_eq!(public_handler.tells.load(Ordering::Relaxed), 0);
     assert_eq!(sender.outbound_credit(public_id), credit);
     let metrics = sender.render_metrics();
-    assert!(metrics.contains("kxed_fabric_tell_busy_total{dest=\"node\"} 2"));
+    assert!(metrics.contains("kxed_fabric_tell_busy_total{target=\"node\"} 2"));
     assert!(metrics.contains("kxed_fabric_tell_reject_total{reason=\"busy\"} 2"));
     assert!(metrics.contains("kxed_fabric_ask_in_flight 0"));
     assert!(metrics.contains("kxed_fabric_ack_in_flight 0"));

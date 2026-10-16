@@ -105,7 +105,7 @@ fn report(cause: UnavailableCause, detail: Option<&dyn fmt::Display>) {
     COUNTS[cause as usize].fetch_add(1, Ordering::Relaxed);
     if let Some(suppressed) = admit(cause) {
         tracing::warn!(
-            cause = cause.as_str(),
+            reason = cause.as_str(),
             detail = detail.map(tracing::field::display),
             suppressed,
             "authentication unavailable"

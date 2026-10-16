@@ -147,10 +147,7 @@ async fn a_plain_emit_of_a_mixed_event_runs_the_rest_and_counts_the_skip() {
     manager.start().await.unwrap();
     manager.ready().await.unwrap();
     let service = manager.app_state().require::<EventService>().unwrap();
-    let series = format!(
-        "kxed_event_durable_skipped_total{{name=\"{}\"}}",
-        Mixed::NAME
-    );
+    let series = format!("kxed_event_durable_skip_total{{name=\"{}\"}}", Mixed::NAME);
 
     service.emit(Mixed { value: 1 }).unwrap();
     plain_runs(1).await;
@@ -186,7 +183,7 @@ async fn a_plain_emit_skips_durable_subscribers_and_counts_it() {
     manager.ready().await.unwrap();
     let service = manager.app_state().require::<EventService>().unwrap();
     let series = format!(
-        "kxed_event_durable_skipped_total{{name=\"{}\"}}",
+        "kxed_event_durable_skip_total{{name=\"{}\"}}",
         Audited::NAME
     );
     assert!(service.render_metrics().contains(&format!("{series} 0")));

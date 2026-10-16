@@ -41,13 +41,13 @@ impl KeyMetrics {
     pub(super) fn render(&self, out: &mut String) {
         by_key(
             out,
-            "kxed_fabric_psk_accepted_total",
+            "kxed_fabric_psk_accept_total",
             "Inbound Fabric TCP handshakes authenticated, by the key that verified them.",
             &self.psk_accepted,
         );
         by_key(
             out,
-            "kxed_fabric_gossip_accepted_total",
+            "kxed_fabric_gossip_accept_total",
             "Gossip datagrams for this cluster authenticated, by the key that verified them.",
             &self.gossip_accepted,
         );

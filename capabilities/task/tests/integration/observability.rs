@@ -68,7 +68,7 @@ async fn attempt_route_read_and_duration_series_are_recorded() {
     assert!(counter(&metrics, "kxed_task_attempt_total{outcome=\"success\"} ") >= 1.0);
     assert!(counter(&metrics, "kxed_task_route_total{scope=\"local\"} ") >= 1.0);
     assert!(counter(&metrics, "kxed_task_result_read_total{outcome=\"ok\"} ") >= 1.0);
-    let series = "mode=\"normal\",status=\"succeeded\",name=\"test.gate\"";
+    let series = "mode=\"normal\",state=\"succeeded\",name=\"test.gate\"";
     let inf = format!("kxed_task_duration_seconds_bucket{{{series},le=\"+Inf\"}} ");
     assert_eq!(counter(&metrics, &inf), 1.0);
     let fast = format!("kxed_task_duration_seconds_bucket{{{series},le=\"0.025\"}} ");
@@ -170,10 +170,10 @@ async fn cancelling_a_scheduled_task_counts_one_cancelled_terminal() {
     assert_eq!(handle.cancel().await.unwrap(), CancelOutcome::Cancelled);
     assert_eq!(handle.cancel().await.unwrap(), CancelOutcome::Cancelled);
     let metrics = service.render_metrics();
-    let cancelled = "kxed_task_terminal_total{mode=\"normal\",status=\"cancelled\"} ";
+    let cancelled = "kxed_task_terminal_total{mode=\"normal\",state=\"cancelled\"} ";
     assert_eq!(counter(&metrics, cancelled), 1.0);
     let duration =
-        "kxed_task_duration_seconds_count{mode=\"normal\",status=\"cancelled\",name=\"test.echo\"} ";
+        "kxed_task_duration_seconds_count{mode=\"normal\",state=\"cancelled\",name=\"test.echo\"} ";
     assert_eq!(counter(&metrics, duration), 1.0);
     service.shutdown().await.unwrap();
 }

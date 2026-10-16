@@ -7,9 +7,9 @@ tests:
   # app-1 出现一次强制取消；app-2 没有，必须静默；10 分钟窗口过后告警熄灭。
   - interval: 1m
     input_series:
-      - series: 'kxed_resident_deactivate_forced_total{job="kxed",instance="app-1"}'
+      - series: 'kxed_resident_deactivate_force_total{job="kxed",instance="app-1"}'
         values: '0 0 0 1 1x40'
-      - series: 'kxed_resident_deactivate_forced_total{job="kxed",instance="app-2"}'
+      - series: 'kxed_resident_deactivate_force_total{job="kxed",instance="app-2"}'
         values: '0x40'
     alert_rule_test:
       - eval_time: 4m
@@ -149,7 +149,7 @@ tests:
               severity: warning
             exp_annotations:
               summary: kxed runtime stalled longer than the placement probe TTL
-              description: The Fabric mesh tick on this process ran later than the placement probe TTL in the last ten minutes, so its async runtime was blocked by SIGSTOP, CPU throttling or starvation, or blocking code on a runtime worker. During the stall peers saw no placement probe from this process, which explains KxedPlacementSilentPeers and KxedFabricSilentSessionReaped on other instances without any network fault. Inspect CPU limits and throttling, host steal time, and handlers that block the runtime.
+              description: The Fabric mesh tick on this process ran later than the placement probe TTL in the last ten minutes, so its async runtime was blocked by SIGSTOP, CPU throttling or starvation, or blocking code on a runtime worker. During the stall peers saw no placement probe from this process, which explains KxedPlacementPeerSilent and KxedFabricSilentSessionReaped on other instances without any network fault. Inspect CPU limits and throttling, host steal time, and handlers that block the runtime.
       - eval_time: 20m
         alertname: KxedFabricMeshTickStalled
         exp_alerts: []

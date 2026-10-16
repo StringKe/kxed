@@ -107,7 +107,7 @@ async fn archive_expired(ctx: AppCtx) -> Result<&'static str, AppErr> {
 # fn main() {}
 ```
 
-request acquire 不逐次 ping，只对空闲满 60 秒的池内连接在借出前 ping 一次，空闲期被服务端、代理或防火墙断开的连接因此不会借给业务；managed periodic probe 先探测再等待地负责 readiness。探测先在业务池上 ping；在 `database.health_check_timeout` 内拿不到池连接时，改用 ready 阶段建立的独立单连接探测池复查，由复查结果决定这次探测成败，所以业务把池占满不会让 readiness 转红，数据库本身无响应仍会。业务池 ping 遇到连接层错误（`ErrorCause.connection` 为真，池已关闭除外）时同样交给探测池复查：复查成功说明只是这条池内连接已死，这次探测计为成功，死连接在归还时被关闭。开启 `database.require_writable` 时，业务池与复查池的探测都改为查询只读状态，连到只读节点计为一次失败，日志 `kind = "read_only"`，所以主库被降为只读而不断开连接时 readiness 按阈值转红。业务池 ping 超时（拿不到连接，或拿到的连接不应答）而复查成功时，这次探测计为成功，同时 `kxed_database_pool_exhausted_total` 加 1 并写 `pool_exhausted` 告警：池被负载占满与池被卡住的连接占满在探测上无法区分，摘掉 readiness 会在全部实例同时饱和时放大成整体不可用，所以只暴露指标，由告警规则按该计数的持续增长判断池被卡住。
+request acquire 不逐次 ping，只对空闲满 60 秒的池内连接在借出前 ping 一次，空闲期被服务端、代理或防火墙断开的连接因此不会借给业务；managed periodic probe 先探测再等待地负责 readiness。探测先在业务池上 ping；在 `database.health_check_timeout` 内拿不到池连接时，改用 ready 阶段建立的独立单连接探测池复查，由复查结果决定这次探测成败，所以业务把池占满不会让 readiness 转红，数据库本身无响应仍会。业务池 ping 遇到连接层错误（`ErrorCause.connection` 为真，池已关闭除外）时同样交给探测池复查：复查成功说明只是这条池内连接已死，这次探测计为成功，死连接在归还时被关闭。开启 `database.require_writable` 时，业务池与复查池的探测都改为查询只读状态，连到只读节点计为一次失败，日志 `kind = "read_only"`，所以主库被降为只读而不断开连接时 readiness 按阈值转红。业务池 ping 超时（拿不到连接，或拿到的连接不应答）而复查成功时，这次探测计为成功，同时 `kxed_database_pool_exhaustion_total` 加 1 并写 `pool_exhausted` 告警：池被负载占满与池被卡住的连接占满在探测上无法区分，摘掉 readiness 会在全部实例同时饱和时放大成整体不可用，所以只暴露指标，由告警规则按该计数的持续增长判断池被卡住。
 
 连接归还池时先执行以 `database.release_ping_timeout` 为上限的归还检查，超时即硬关闭该连接，归还时已经半开的连接不会无限期占住池名额。
 
@@ -117,7 +117,7 @@ request acquire 不逐次 ping，只对空闲满 60 秒的池内连接在借出�
 
 SQLx 0.9 在 `after_release` 通过后仍执行一次自带的归还 ping，它没有期限，`PoolOptions` 也没有关闭它的选项（`test_before_acquire` 只作用于 acquire），每次归还因此多一次数据库往返；归还在后台任务里完成，不阻塞请求。剩余窗口在归还检查与这次 ping 之间：检查刚得到应答、连接随即变成半开或数据库在这一刻停止应答时，SQLx 的 ping 会占住这个池名额，直到操作系统判定 TCP 断开。请求取消了执行中的语句时，归还检查要先读完该语句剩余的结果，所以慢库上归还检查的耗时接近被取消语句的剩余执行时间；期限默认取健康探测与 acquire 期限中较大者，不跟随更短的健康探测期限。
 
-归还检查超时或出错时连接被硬关闭，`kxed_database_release_closed_total{reason="timeout"|"error"}` 加 1，SQLx 另写一条 `error from after_release` 的 `warn`；发现残留事务或只读节点时连接被正常关闭，分别记 `reason="transaction"` 与 `reason="read_only"`。硬关闭只断开客户端一侧，数据库仍在执行被取消的语句直到它结束或服务端发现断开，这段时间内服务端看到的连接数可以超过 `database.max_connections`；该计数持续增长说明语句经常在执行中被取消且数据库偏慢，应调大 `database.release_ping_timeout` 或调小 `database.statement_timeout`（默认 30s）限制语句在服务端的存续时间（MySQL 的 `max_execution_time` 只约束只读 `SELECT`），并按这部分余量预留服务端连接上限。执行中的语句卡在半开连接上时仍占用名额，直到操作系统判定 TCP 断开；服务端的 `statement_timeout` 对半开连接不起作用。
+归还检查超时或出错时连接被硬关闭，`kxed_database_release_close_total{reason="timeout"|"error"}` 加 1，SQLx 另写一条 `error from after_release` 的 `warn`；发现残留事务或只读节点时连接被正常关闭，分别记 `reason="transaction"` 与 `reason="read_only"`。硬关闭只断开客户端一侧，数据库仍在执行被取消的语句直到它结束或服务端发现断开，这段时间内服务端看到的连接数可以超过 `database.max_connections`；该计数持续增长说明语句经常在执行中被取消且数据库偏慢，应调大 `database.release_ping_timeout` 或调小 `database.statement_timeout`（默认 30s）限制语句在服务端的存续时间（MySQL 的 `max_execution_time` 只约束只读 `SELECT`），并按这部分余量预留服务端连接上限。执行中的语句卡在半开连接上时仍占用名额，直到操作系统判定 TCP 断开；服务端的 `statement_timeout` 对半开连接不起作用。
 
 readiness 按连续失败 `database.health_check_failure_threshold` 次转红、一次成功恢复，降级的作用范围与 [kxed-plugin-redis](../redis/README.md) 的健康检查相同：只摘 LB 流量，不关闭 admission，也不触发 Resident 冷迁移。
 
@@ -776,11 +776,11 @@ slow_statement_threshold = "500ms"
 
 | 指标 | 类型 | label | 含义 |
 |---|---|---|---|
-| `kxed_database_query_duration_seconds` | histogram | `kind`、`outcome` | 每条经 SeaORM 执行的语句的耗时，单位秒 |
+| `kxed_database_query_duration_seconds` | histogram | `operation`、`outcome` | 每条经 SeaORM 执行的语句的耗时，单位秒 |
 | `kxed_database_pool_connections` | gauge | `state` | 业务池里的连接数，`state="in_use"` 是被业务代码借出的，`state="idle"` 是空闲的 |
 | `kxed_database_pool_max_connections` | gauge | 无 | 业务池的上限，即 `database.max_connections` |
 
-- `kind` 取语句的首个关键字，归到 `select`、`insert`、`update`、`delete`、`other` 五个值；`WITH` 开头的 CTE、DDL 与 `PRAGMA` 是 `other`。`outcome` 是 `ok` 或 `error`。SQL 文本与绑定参数不进 label。
+- `operation` 取语句的首个关键字，归到 `select`、`insert`、`update`、`delete`、`other` 五个值；`WITH` 开头的 CTE、DDL 与 `PRAGMA` 是 `other`。`outcome` 是 `ok` 或 `error`。SQL 文本与绑定参数不进 label。
 - 计入直方图的是 `ConnectionTrait` 的 `execute`、`query_one`、`query_all` 及其 `_raw` 版本，也就是实体 API 与 `Statement` 走的路径，事务里的语句同样计入。`execute_unprepared`、连接池自己的 ping、归还检查与健康探测池的语句不计入；开启 `database.require_writable` 时健康探测在业务池上的只读状态查询计为一条 `select`。
 - 直方图装在 `DatabaseConfig::connect()` 返回的连接上，`SeaOrmPlugin::new()` 与交给 `SeaOrmPlugin::from_connection` 的 `connect()` 连接都带它。应用绕过 `connect()` 用 `sea_orm::Database::connect` 自建的池没有这项指标。
 - facade 的 Prometheus exporter 没有配置桶，直方图按 summary 导出：同名的分位数序列（label `quantile`），以及加 `_sum` 与 `_count` 后缀的累计耗时与语句数。
@@ -788,6 +788,6 @@ slow_statement_threshold = "500ms"
 
 这些指标与日志都是每个进程自己的：N 个进程各有一组序列，由 Prometheus 按 `instance` 区分，没有经共享存储汇总的部分。全部进程对数据库的总连接数是各进程 `in_use` 与 `idle` 之和，再加每进程 1 条探测连接。
 
-`deploy/observability/prometheus-overload.yaml` 有两条对应的告警：`KxedDatabasePoolNearLimit`（`in_use` 连续 10 分钟不低于上限的九成）与 `KxedDatabaseSlowQueries`（某一类语句的平均耗时连续 10 分钟超过 1 秒，每秒不到 0.05 条的类别不参与）。池被完全占满由原有的 `kxed_database_pool_exhausted_total` 与 `KxedDatabasePoolExhausted` 报告。
+`deploy/observability/prometheus-overload.yaml` 有两条对应的告警：`KxedDatabasePoolNearLimit`（`in_use` 连续 10 分钟不低于上限的九成）与 `KxedDatabaseQueryLatencyHigh`（某一类语句的平均耗时连续 10 分钟超过 1 秒，每秒不到 0.05 条的类别不参与）。池被完全占满由原有的 `kxed_database_pool_exhaustion_total` 与 `KxedDatabasePoolSaturated` 报告。
 
 API 文档在本地用 `cargo doc --locked -p kxed-plugin-seaorm --open` 生成。

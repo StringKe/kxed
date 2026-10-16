@@ -105,16 +105,16 @@ fn render(evicted: u64, anonymous: u64, write: u64, load: u64, backend: [u64; 4]
     let mut output = String::new();
     family(
         &mut output,
-        "kxed_session_evicted_total",
+        "kxed_session_evict_total",
         "Authenticated sessions evicted by the memory store capacity limit.",
     );
-    let _ = writeln!(output, "kxed_session_evicted_total {evicted}");
+    let _ = writeln!(output, "kxed_session_evict_total {evicted}");
     family(
         &mut output,
-        "kxed_session_anonymous_evicted_total",
+        "kxed_session_anonymous_evict_total",
         "Anonymous sessions evicted by the memory store capacity limit.",
     );
-    let _ = writeln!(output, "kxed_session_anonymous_evicted_total {anonymous}");
+    let _ = writeln!(output, "kxed_session_anonymous_evict_total {anonymous}");
     family(
         &mut output,
         "kxed_session_record_reject_total",

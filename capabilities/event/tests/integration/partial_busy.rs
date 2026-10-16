@@ -207,7 +207,7 @@ async fn emit_reports_peer_dead_when_the_only_peer_lost_its_session() {
     let peer_dead = "kxed_fabric_tell_reject_total{reason=\"peer_dead\"}";
     assert!(counter(&after, peer_dead) > counter(&before, peer_dead));
     assert_eq!(
-        counter(&after, "kxed_fabric_tell_busy_total{dest=\"topic\"}"),
+        counter(&after, "kxed_fabric_tell_busy_total{target=\"topic\"}"),
         0
     );
     tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {

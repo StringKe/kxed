@@ -183,7 +183,7 @@ MySQL 5.7 在重启后把自增值重置为 `MAX(id) + 1`；outbox 清空后重�
 
 - 目标整批 `Unavailable` 或任一条目为 `Unavailable`：这一批按不可达退避、不计 attempts，保证目标不漏写。
 - 目标写入超过本轮截止时间：这一批按租约将尽处理。
-- 目标返回其他错误，或任一条目为 `Retryable`、`Failed`：放弃该重建，进度改为 `failed`，本 relay 与此后各轮不再双写，以 `error` 日志与 `kxed_search_sync_rebuilds_abandoned_total{index}` 记录。日志与计数只由把进度改为 `failed` 的 relay 记一次：改进度的语句报错时重读进度，已是 `failed` 即按本 relay 完成放弃记录，否则这一轮返回错误；进度已被其他 relay 放弃时只停止双写。主索引照常结算，不因目标被删除或映射不兼容而把变更推进 dead letter。漏写的目标不会被切换：进行中的 `reindex` 在切换前发现进度已是 `failed`，在独立 task 里删除该目标后返回错误，再次调用 `reindex` 从新的物理索引开始。
+- 目标返回其他错误，或任一条目为 `Retryable`、`Failed`：放弃该重建，进度改为 `failed`，本 relay 与此后各轮不再双写，以 `error` 日志与 `kxed_search_sync_rebuild_abandon_total{index}` 记录。日志与计数只由把进度改为 `failed` 的 relay 记一次：改进度的语句报错时重读进度，已是 `failed` 即按本 relay 完成放弃记录，否则这一轮返回错误；进度已被其他 relay 放弃时只停止双写。主索引照常结算，不因目标被删除或映射不兼容而把变更推进 dead letter。漏写的目标不会被切换：进行中的 `reindex` 在切换前发现进度已是 `failed`，在独立 task 里删除该目标后返回错误，再次调用 `reindex` 从新的物理索引开始。
 - 目标已进入 `switching` 时拒绝写入：它即将服务别名，不能放弃，这一批按不可达退避、不计 attempts；切换完成后重领的变更经别名写入，得到的结果按主索引的规则结算。进程在 `switching` 中崩溃时这些变更一直退避，直到再次调用 `reindex` 完成切换。
 
 `SyncRelay::abandon_rebuild(index)` 供运维放弃进行中的重建，例如调用方在重建中途崩溃、进度一直停在 `running` 而 relay 持续双写：进度改为 `failed`，删除未切换的物理索引，返回它的名字；没有进行中的重建时返回 `None`。进度为 `switching`、改指向的引擎上别名已经服务该索引、或别名与同名索引都不存在（目标是唯一的副本）时拒绝放弃，再次调用 `reindex` 即可完成它。放弃只接受 `running` 与 `preparing` 的进度（relay 的放弃只接受 `running`），切换只从 `running` 或 `switching` 出发，两者由同一行的条件 UPDATE 互斥：放弃成功后切换不会发生，切换开始后放弃不会生效。放弃 `preparing` 的重建时导入可能仍在建索引，它建完后发现进度已是 `failed`，删除刚建的目标并返回错误；建索引、改进度与这次删除在独立 task 里完成，调用方中途丢弃 future 时目标同样被删除。`Search::sync_status(index).import.updated_at` 显示重建最近一次推进的时间。
@@ -232,11 +232,11 @@ Elasticsearch 与 OpenSearch 不能就地改已有字段的类型（例如 `keyw
 | `kxed_search_sync_relay_last_success_timestamp_seconds` | gauge | 最近一次成功轮次结束的 Unix 秒 |
 | `kxed_search_sync_status_failure_total` | counter | 积压统计查询失败或超时的次数 |
 | `kxed_search_sync_status_last_success_timestamp_seconds` | gauge | 最近一次积压统计成功的 Unix 秒，只在成功时更新 |
-| `kxed_search_sync_rebuilds_abandoned_total{index}` | counter | 因目标拒绝写入而放弃的重建 |
+| `kxed_search_sync_rebuild_abandon_total{index}` | counter | 因目标拒绝写入而放弃的重建 |
 | `kxed_search_dead_letters_total{index}` | counter | 进入 dead letter 的 key 数 |
 | `kxed_search_import_rows_total{index}` | counter | 导入扫描的业务行数，按提交了断点的页计 |
 
-轮次失败时积压 gauge 停在最近一次成功刷新的值，数据库故障期间 lag 不会上涨。告警应同时看 `kxed_search_sync_relay_round_failure_total` 的增量与 `time() - kxed_search_sync_relay_last_success_timestamp_seconds`，`deploy/observability/prometheus-overload.yaml` 的 `KxedSearchSyncRelayStalled` 按此判定。relay 轮次成功而积压统计持续失败时 gauge 同样冻结，`KxedSearchSyncStatusStale` 按 `time() - kxed_search_sync_status_last_success_timestamp_seconds` 与 `kxed_search_sync_status_failure_total` 的增量判定。
+轮次失败时积压 gauge 停在最近一次成功刷新的值，数据库故障期间 lag 不会上涨。告警应同时看 `kxed_search_sync_relay_round_failure_total` 的增量与 `time() - kxed_search_sync_relay_last_success_timestamp_seconds`，`deploy/observability/prometheus-overload.yaml` 的 `KxedSearchSyncRelayStalled` 按此判定。relay 轮次成功而积压统计持续失败时 gauge 同样冻结，`KxedSearchSyncStatusStalled` 按 `time() - kxed_search_sync_status_last_success_timestamp_seconds` 与 `kxed_search_sync_status_failure_total` 的增量判定。
 
 `Search::sync_status(index)` 返回积压行数、最旧积压年龄、dead letter 数与最近一次导入进度。
 

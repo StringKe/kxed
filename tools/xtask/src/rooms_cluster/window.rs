@@ -178,7 +178,7 @@ pub fn task_counters(client: &Client, cluster: &Cluster) -> Result<Vec<(usize, f
         }
         let started = series(
             &text,
-            "kxed_task_started_total{mode=\"normal\",trigger=\"now\"}",
+            "kxed_task_start_total{mode=\"normal\",trigger=\"now\"}",
         )?;
         counters.push((node.index, failed, started));
     }

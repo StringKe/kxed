@@ -118,12 +118,12 @@ pub(crate) fn render_tls_metrics(output: &mut String) {
             value.load(Ordering::Relaxed)
         );
     }
-    let _ = writeln!(output, "# HELP kxed_tls_handshake_failure_total TLS handshakes that failed or timed out, by listener.");
+    let _ = writeln!(output, "# HELP kxed_tls_handshake_failure_total TLS handshakes that failed or timed out, by listener protocol.");
     let _ = writeln!(output, "# TYPE kxed_tls_handshake_failure_total counter");
-    for (listener, value) in LISTENERS.iter().zip(&HANDSHAKE_FAILURES) {
+    for (protocol, value) in LISTENERS.iter().zip(&HANDSHAKE_FAILURES) {
         let _ = writeln!(
             output,
-            "kxed_tls_handshake_failure_total{{listener=\"{listener}\"}} {}",
+            "kxed_tls_handshake_failure_total{{protocol=\"{protocol}\"}} {}",
             value.load(Ordering::Relaxed)
         );
     }

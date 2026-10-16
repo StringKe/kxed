@@ -30,8 +30,8 @@ impl PanicMetrics {
         super::render::write_single_labeled(
             output,
             "kxed_task_panic_total",
-            "Task handler panics caught, by stage.",
-            "stage",
+            "Task handler panics caught, by phase.",
+            "phase",
             &STAGES,
             &self.0,
         );
@@ -51,7 +51,7 @@ impl TaskMetrics {
         let index = stage.index();
         self.panics.0[index].fetch_add(1, Ordering::Relaxed);
         tracing::error!(
-            stage = STAGES[index],
+            phase = STAGES[index],
             mode = ?mode,
             kind,
             task_id = %id,

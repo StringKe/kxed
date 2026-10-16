@@ -14,7 +14,7 @@ pub(crate) struct ResultLedger {
     /// `used_bytes`（按声明上限预留的 ownership）是两个量，pending 期间必然不等。
     published_bytes: usize,
     /// 因 generation 已被更新的结算取代而丢弃的条目数，由调用方取走并计入
-    /// `kxed_task_settlement_ignored_total{reason="generation"}`。
+    /// `kxed_task_settlement_ignore_total{reason="generation"}`。
     stale_generations: usize,
 }
 

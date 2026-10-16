@@ -181,15 +181,20 @@ fn metric_names_use_singular_outcomes_and_in_flight() {
         "kxed_http_request_in_flight",
         "kxed_fabric_tell_reject_total",
         "kxed_event_in_flight_bytes",
+        "kxed_session_evict_total",
+        "kxed_database_pool_exhaustion_total",
+        "kxed_http_responses_total",
         "kxed_core",
     ]);
     assert!(metric_names::check(&good).is_empty());
     assert_eq!(
-        metric_names::check(&set(&["kxed_fabric_ask_inflight", "kxed_http_requests_in_flight", "kxed_livecell_push_dropped_total"])),
+        metric_names::check(&set(&["kxed_fabric_ask_inflight", "kxed_http_requests_in_flight", "kxed_livecell_push_dropped_total", "kxed_session_evicted_total", "kxed_task_unexplained_total"])),
         [
             "metric `kxed_fabric_ask_inflight` writes `inflight`; write `in_flight` (docs/NAMING.md section 7)",
             "metric `kxed_http_requests_in_flight` puts the plural `requests` before `_in_flight`; the subject is singular (docs/NAMING.md section 7)",
             "metric `kxed_livecell_push_dropped_total` ends with `_dropped_total`; write `_drop_total` (docs/NAMING.md section 7)",
+            "metric `kxed_session_evicted_total` ends with `_evicted_total`; write `_evict_total` (docs/NAMING.md section 7)",
+            "metric `kxed_task_unexplained_total` ends with the past participle `unexplained`; write the base verb or a noun before `_total` (docs/NAMING.md section 7)",
         ]
     );
 }
@@ -220,20 +225,41 @@ fn command_paths_end_with_an_action_and_destructive_actions_are_marked() {
 
 #[test]
 fn alert_names_are_kxed_domain_subject_state() {
+    let rule = |alert: &str, expr: &str| (alert.to_owned(), expr.to_owned());
     let rules = BTreeMap::from([(
         "prometheus-rules.yaml".to_owned(),
         vec![
-            "KxedFabricInboundDropped".to_owned(),
-            "Watchdog".to_owned(),
-            "KxedFabricInboundDrop".to_owned(),
-            "livecell_down".to_owned(),
+            rule("KxedFabricInboundDropped", "increase(kxed_fabric_inbound_drop_total[5m]) > 0"),
+            rule("KxedRuntimePanicked", "sum without (phase) (increase(kxed_task_panic_total[5m])) > 0"),
+            rule("KxedResidentTickStuck", "(kxed_resident_tick_in_flight > 0) and (increase(kxed_resident_tick_total[10m]) == 0)"),
+            rule("KxedHttp5xxRatioCritical", "rate(kxed_http_responses_total[5m]) > 0.25"),
+            rule("KxedHttp5xxRatioHigh", "increase(kxed_http_responses_total[5m]) > 0.05"),
+            rule("Watchdog", "vector(1)"),
+            rule("KxedFabricInboundDrop", "rate(kxed_fabric_inbound_drop_total[5m]) > 0"),
+            rule("KxedBuildSkew", "count(kxed_build_info) > 1"),
+            rule("KxedSearchSyncStatusStale", "(increase(kxed_search_sync_status_failure_total[5m]) > 0)"),
+            rule("livecell_down", "up == 0"),
         ],
     )]);
     assert_eq!(
         alerts::names(&rules),
         [
-            "deploy/observability/prometheus-rules.yaml: alert KxedFabricInboundDrop ends with Drop; a one-off event ends with a past participle (Dropped, Rejected, Stalled) and a rate with Failing or RatioHigh",
+            "deploy/observability/prometheus-rules.yaml: alert KxedFabricInboundDrop does not end with a state word listed in docs/NAMING.md section 7",
+            "deploy/observability/prometheus-rules.yaml: alert KxedBuildSkew does not end with a state word listed in docs/NAMING.md section 7",
+            "deploy/observability/prometheus-rules.yaml: alert KxedSearchSyncStatusStale does not end with a state word listed in docs/NAMING.md section 7",
+            "deploy/observability/prometheus-rules.yaml: alert KxedSearchSyncStatusStale fires on increase(..) > 0, so it ends with a past participle such as Failed or Dropped",
             "deploy/observability/prometheus-rules.yaml: alert livecell_down is not named Kxed<Domain><Subject><State>",
         ]
+    );
+    let silent = BTreeMap::from([(
+        "prometheus-rules.yaml".to_owned(),
+        vec![rule(
+            "KxedPlacementPeerSilent",
+            "increase(kxed_fabric_silent_total[5m]) > 0",
+        )],
+    )]);
+    assert_eq!(
+        alerts::names(&silent),
+        ["deploy/observability/prometheus-rules.yaml: alert KxedPlacementPeerSilent fires on increase(..) > 0, so it ends with a past participle such as Failed or Dropped"]
     );
 }

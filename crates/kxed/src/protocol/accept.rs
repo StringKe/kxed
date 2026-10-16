@@ -166,7 +166,7 @@ mod tests {
         let mut rendered = String::new();
         render_write_timeout_metrics(&mut rendered);
         assert!(rendered
-            .contains("kxed_connection_write_timeout_total{protocol=\"tcp\",lifecycle=\"write\"}"));
+            .contains("kxed_connection_write_timeout_total{protocol=\"tcp\",phase=\"write\"}"));
     }
 
     #[test]

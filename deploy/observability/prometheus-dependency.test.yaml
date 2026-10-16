@@ -7,13 +7,13 @@ tests:
   # app-1 归还检查持续超时；app-2 只有 transaction 与 read_only 的正常关闭，app-3 只出错 3 分钟，都必须静默。
   - interval: 1m
     input_series:
-      - series: 'kxed_database_release_closed_total{job="kxed",instance="app-1",reason="timeout"}'
+      - series: 'kxed_database_release_close_total{job="kxed",instance="app-1",reason="timeout"}'
         values: '0+1x40'
-      - series: 'kxed_database_release_closed_total{job="kxed",instance="app-2",reason="transaction"}'
+      - series: 'kxed_database_release_close_total{job="kxed",instance="app-2",reason="transaction"}'
         values: '0+1x40'
-      - series: 'kxed_database_release_closed_total{job="kxed",instance="app-2",reason="read_only"}'
+      - series: 'kxed_database_release_close_total{job="kxed",instance="app-2",reason="read_only"}'
         values: '0+1x40'
-      - series: 'kxed_database_release_closed_total{job="kxed",instance="app-3",reason="error"}'
+      - series: 'kxed_database_release_close_total{job="kxed",instance="app-3",reason="error"}'
         values: '0 1 2 3 3x40'
     alert_rule_test:
       - eval_time: 8m
@@ -54,10 +54,10 @@ tests:
         values: '0+12x40'
     alert_rule_test:
       - eval_time: 3m
-        alertname: KxedSearchSyncStatusStale
+        alertname: KxedSearchSyncStatusStalled
         exp_alerts: []
       - eval_time: 15m
-        alertname: KxedSearchSyncStatusStale
+        alertname: KxedSearchSyncStatusStalled
         exp_alerts:
           - exp_labels:
               instance: app-1
@@ -250,13 +250,13 @@ tests:
 
   - interval: 1m
     input_series:
-      - series: 'kxed_fly_login_limit_saturated_total{job="kxed",instance="app-1",limit="two_factor"}'
+      - series: 'kxed_fly_login_limit_saturation_total{job="kxed",instance="app-1",limit="two_factor"}'
         values: '0 0 0 2 2 2 2 2 2 2 2 2 2'
-      - series: 'kxed_fly_login_limit_saturated_total{job="kxed",instance="app-2",limit="account"}'
+      - series: 'kxed_fly_login_limit_saturation_total{job="kxed",instance="app-2",limit="account"}'
         values: '0+0x12'
-      - series: 'kxed_fly_login_limit_saturated_total{job="kxed",instance="app-3",limit="account"}'
+      - series: 'kxed_fly_login_limit_saturation_total{job="kxed",instance="app-3",limit="account"}'
         values: '_x3 1x10'
-      - series: 'kxed_fly_login_limit_saturated_total{job="kxed",instance="app-4",limit="two_factor"}'
+      - series: 'kxed_fly_login_limit_saturation_total{job="kxed",instance="app-4",limit="two_factor"}'
         values: '_x3 1 3x8'
     alert_rule_test:
       - eval_time: 2m
@@ -297,17 +297,17 @@ tests:
   # app-3 的账户维度重启后首个样本已非零，由 unless offset 分支报出；app-4 只有第二因素满额，同一条规则照样报出。
   - interval: 1m
     input_series:
-      - series: 'kxed_auth_login_limit_saturated_total{job="kxed",instance="app-1",limit="account"}'
+      - series: 'kxed_auth_login_limit_saturation_total{job="kxed",instance="app-1",limit="account"}'
         values: '0 0 0 2 2 2 2 2 2 2 2 2 2'
-      - series: 'kxed_auth_login_limit_saturated_total{job="kxed",instance="app-2",limit="account"}'
+      - series: 'kxed_auth_login_limit_saturation_total{job="kxed",instance="app-2",limit="account"}'
         values: '0+0x12'
-      - series: 'kxed_auth_login_limit_saturated_total{job="kxed",instance="app-2",limit="two_factor"}'
+      - series: 'kxed_auth_login_limit_saturation_total{job="kxed",instance="app-2",limit="two_factor"}'
         values: '0+0x12'
-      - series: 'kxed_auth_login_limit_saturated_total{job="kxed",instance="app-3",limit="account"}'
+      - series: 'kxed_auth_login_limit_saturation_total{job="kxed",instance="app-3",limit="account"}'
         values: '_x3 1x10'
-      - series: 'kxed_auth_login_limit_saturated_total{job="kxed",instance="app-4",limit="account"}'
+      - series: 'kxed_auth_login_limit_saturation_total{job="kxed",instance="app-4",limit="account"}'
         values: '0+0x12'
-      - series: 'kxed_auth_login_limit_saturated_total{job="kxed",instance="app-4",limit="two_factor"}'
+      - series: 'kxed_auth_login_limit_saturation_total{job="kxed",instance="app-4",limit="two_factor"}'
         values: '0 0 0 1 1 1 1 1 1 1 1 1 1'
     alert_rule_test:
       - eval_time: 2m

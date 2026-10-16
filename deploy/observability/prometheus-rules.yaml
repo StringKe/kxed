@@ -8,7 +8,7 @@ groups:
           severity: critical
         annotations:
           summary: kxed process is not ready
-          description: The runtime has rejected readiness for 30 seconds. First find the unready plugin with kxed_plugin_ready{plugin} == 0 (KxedPluginNotReady), then read the reason lines in the /readyz 503 body, then inspect lifecycle, Fabric task, and cluster capacity logs.
+          description: The runtime has rejected readiness for 30 seconds. First find the unready plugin with kxed_plugin_ready{name} == 0 (KxedPluginNotReady), then read the reason lines in the /readyz 503 body, then inspect lifecycle, Fabric task, and cluster capacity logs.
 
       - alert: KxedTaskStorageFailing
         expr: (sum without (operation) (rate(kxed_task_storage_error_total[2m])) > 0) or (sum without (scope, reason) (rate(kxed_task_reject_total{reason="storage"}[2m])) > 0)
@@ -20,7 +20,7 @@ groups:
           description: Task storage errors or submissions rejected for storage have remained in the two-minute window for three minutes. Inspect database availability, free disk space, transaction timeouts, and the operation label. Cron and task recovery depend on this storage. Query existing TaskIds before resubmitting uncertain work.
 
       # 分子含失败与超时调用，分母只含成功调用；分母为 0 时由 KxedTaskStorageFailing 覆盖。
-      - alert: KxedTaskStorageSlow
+      - alert: KxedTaskStorageLatencyHigh
         expr: (rate(kxed_task_storage_operation_seconds_total[5m]) / rate(kxed_task_storage_operation_total[5m]) > 0.5) and (rate(kxed_task_storage_operation_total[5m]) > 0)
         for: 10m
         labels:
@@ -58,7 +58,7 @@ groups:
           description: This process observes more than 32 live nodes, so its allowed projection is truncated and HRW placement is no longer consistent across the cluster. Placement is fail-closed while the connection surface keeps serving, so readiness does not report this. Scale the cluster back under 32 processes.
 
       - alert: KxedFabricSilentSessionReaped
-        expr: increase(kxed_fabric_silent_session_reaped_total[15m]) > 0
+        expr: increase(kxed_fabric_silent_session_reap_total[15m]) > 0
         labels:
           severity: warning
         annotations:
@@ -108,13 +108,13 @@ groups:
           description: A bounded remote mailbox replaced or rejected work, or a mesh session closed while admitted frames were still queued, in the last five minutes. Treat the affected at-most-once operation as potentially lost. The reason label separates capacity drops from session_closed, which follows a peer crash or a torn-down session.
 
       # 每次 bind 到 Presence Put 之间都会产生一次 fallback，所以判据是比例而不是出现与否。
-      - alert: KxedFabricUserConvergenceFanout
+      - alert: KxedFabricUserConvergenceFanoutRatioHigh
         expr: |
           sum by (job) (rate(kxed_fabric_user_convergence_fanout_total[5m]))
           /
           clamp_min(
-            sum by (job) (rate(kxed_fabric_tell_ok_total{dest="user"}[5m]))
-            + sum by (job) (rate(kxed_fabric_tell_busy_total{dest="user"}[5m])),
+            sum by (job) (rate(kxed_fabric_tell_ok_total{target="user"}[5m]))
+            + sum by (job) (rate(kxed_fabric_tell_busy_total{target="user"}[5m])),
             0.000001
           ) > 0.1
         for: 10m
@@ -124,21 +124,21 @@ groups:
           summary: kxed Fabric user push convergence fallback exceeds 10 percent
           description: More than 10 percent of Dest::User deliveries found no canonical Presence route for ten minutes, so those pushes cost N-1 frames instead of 1. A low steady share is the normal bind to Presence Put window; this ratio means Presence reconciliation is not converging after a member left or changed generation. Inspect kxed_presence_sync_failure_total by reason and kxed_presence_sync_failing_peers for failing snapshot sync, then gossip convergence and the connection ownership of the affected users.
 
-      - alert: KxedRuntimePanic
+      - alert: KxedRuntimePanicked
         expr: |
           increase(kxed_event_panic_total[5m]) > 0
           or increase(kxed_handler_panic_total[5m]) > 0
           or increase(kxed_resident_deactivate_panic_total[5m]) > 0
           or sum without (source, outcome) (increase(kxed_resident_handle_total{outcome="panic"}[5m])) > 0
           or sum without (outcome) (increase(kxed_resident_activate_total{outcome="panic"}[5m])) > 0
-          or sum without (stage) (increase(kxed_task_panic_total[5m])) > 0
+          or sum without (phase) (increase(kxed_task_panic_total[5m])) > 0
         labels:
           severity: critical
         annotations:
           summary: a kxed application handler panicked
-          description: A Task handler, mapper, reducer, Event handler, protocol handler, or Resident activate, handle, or deactivate callback panicked in the last five minutes. Inspect the task stage and structured logs, and verify retries and business state before replaying work.
+          description: A Task handler, mapper, reducer, Event handler, protocol handler, or Resident activate, handle, or deactivate callback panicked in the last five minutes. Inspect the task phase and structured logs, and verify retries and business state before replaying work.
 
-      - alert: KxedLivecellForwardFailureHigh
+      - alert: KxedLivecellForwardFailing
         expr: |
           sum by (job) (rate(kxed_livecell_forward_total{outcome!="ok"}[2m]))
           /
@@ -153,7 +153,7 @@ groups:
           summary: kxed Livecell forwarding failure ratio exceeds 5 percent
           description: More than 5 percent of forwarded Livecell HTTP or WebSocket operations failed in the last minute. Inspect peer liveness, cluster mesh, and admission budgets.
 
-      - alert: KxedFabricForeignSettle
+      - alert: KxedFabricForeignSettled
         expr: increase(kxed_fabric_foreign_settle_total[5m]) > 0
         labels:
           severity: critical
@@ -188,7 +188,7 @@ groups:
           description: fabric.placement.quorum is not greater than half of the highest live-node count this process has ever observed, so a symmetric partition can elect two owners for the same entity. The criterion uses that high-water mark rather than the current count, so the alert keeps firing on the minority side of a partition. Raise fabric.placement.quorum above half of the deployed replica count. The high-water mark drops by itself when a peer departs gracefully (Departing on SIGTERM), so rollouts and planned scale-downs follow the new size; after a crash, SIGKILL or a partition it stays put until the process restarts or the application calls Running::reset_fabric_peak_live_nodes.
 
       # 静默排除生效之前候选集只读 gossip，多数派的放置面保持非 degraded，其他放置告警都不触发。
-      - alert: KxedPlacementSilentPeers
+      - alert: KxedPlacementPeerSilent
         expr: kxed_fabric_placement_silent_peers > 0
         for: 1m
         labels:
@@ -227,7 +227,7 @@ groups:
           description: This process has not refreshed its placement lease once since start, so every Resident call returns Unavailable and every notify is dropped with reason=bootstrapping. The Fabric view can still look healthy while this is true, so KxedPlacementUnavailable does not cover it. Inspect the placement watch task, fabric.psk agreement, gossip reachability, and whether this process advertises both resident hosting and tasks.execution.
 
       # 计数来源包括前任回报的 fence，偏斜的时钟可能在任一主机上，不一定是告警所在主机。
-      - alert: KxedPlacementFenceSkew
+      - alert: KxedPlacementFenceSkewed
         expr: increase(kxed_placement_fence_skew_total[15m]) > 0
         labels:
           severity: critical
@@ -238,7 +238,7 @@ groups:
       # 成员变化窗口里框架本来就会重试，判据是每次调用的平均重试次数；分子按重试计数，比值可以超过 1。
       - alert: KxedResidentCallRetryRatioHigh
         expr: |
-          sum by (job) (rate(kxed_resident_call_retried_total[5m]))
+          sum by (job) (rate(kxed_resident_call_retry_total[5m]))
           /
           clamp_min(
             sum by (job) (rate(kxed_resident_call_total[5m])),
@@ -252,7 +252,7 @@ groups:
           description: Resident calls averaged more than 0.2 framework retries per call for ten minutes. Every retry is counted, so one call that retried three times contributes three and the ratio can exceed 1. A short burst is the normal placement convergence window after a member joined or left; a sustained ratio means the view is not converging and callers are paying the retry backoff on every call. Inspect gossip convergence, fabric.placement.quorum, residents.placement.lease_renew_interval, and whether one process keeps losing its lease.
 
       # 分母只取逐次 release 应答计数的结果；skipped、lease_wait、timeout、stale 的计数粒度不同，混入会稀释比值。
-      - alert: KxedPlacementClaimBackpressure
+      - alert: KxedPlacementClaimBackpressureRatioHigh
         expr: |
           sum by (job) (rate(kxed_placement_claim_total{outcome="backpressure"}[5m]))
           /
@@ -295,7 +295,7 @@ groups:
 
       # 满载时淘汰最久未访问的 session，偶发一次是容量边缘的正常现象，持续淘汰才说明容量不足。
       - alert: KxedSessionEvictionSustained
-        expr: increase(kxed_session_evicted_total[10m]) > 0
+        expr: increase(kxed_session_evict_total[10m]) > 0
         for: 15m
         labels:
           severity: warning
@@ -309,7 +309,7 @@ groups:
           severity: warning
         annotations:
           summary: kxed rejected a session record over session.max_record_bytes
-          description: A session write exceeded session.max_record_bytes and the request failed with 500 without a cookie, or the store returned an oversized record (op=load) that kxed deleted, so that user continues with a new empty session and loses the stored session data including the sign-in. Load rejections usually follow a lowered session.max_record_bytes or a rolling upgrade with mixed limits; decide whether to restore the previous limit. Inspect which handler stores large values in the session and move them to server-side storage keyed by the session.
+          description: A session write exceeded session.max_record_bytes and the request failed with 500 without a cookie, or the store returned an oversized record (operation=load) that kxed deleted, so that user continues with a new empty session and loses the stored session data including the sign-in. Load rejections usually follow a lowered session.max_record_bytes or a rolling upgrade with mixed limits; decide whether to restore the previous limit. Inspect which handler stores large values in the session and move them to server-side storage keyed by the session.
 
   - name: kxed-availability
     rules:

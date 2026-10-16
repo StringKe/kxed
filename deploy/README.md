@@ -85,7 +85,7 @@ Task 存储的表结构、索引与格式标记见 [Task 存储合同](../capabi
 | Task SQL 表结构新增列或新终态 | 以 [Task 存储合同](../capabilities/task/STORAGE.md) 的降级与回退一节为准 | 按该节处理 |
 | Durable 帧版本升级 | 新 binary 能读旧版本的帧（v3 仍能读 v2 与 v1），旧 binary 读不懂新版本写出的帧 | 同 `format_version` 变化 |
 | Fabric Hello version 变化 | 新旧进程之间建不成 session | 整批替换：全部停掉再启动旧 binary，不能滚动 |
-| Task 执行信封格式（`ENVELOPE_FORMAT`）变化 | 能组成集群、`/readyz` 照常就绪，但读不懂新格式的 Task 记录：本版本起的 binary 领到后不执行、不结算，租约到期再交给其他进程，计入 `kxed_task_unexplained_total{outcome="foreign_format"}` 并写 error 日志；更早的 binary 累计 5 次领取后把它结算为 `Failed`。新 binary 读得懂前一个格式 | 整批替换，不能滚动；回退前先让新 binary 把待执行与重试中的 Task 跑完，回退后仍有读不懂的记录时用 `task list --foreign-format` 列出、`task cancel --foreign-format` 结束，见 [Task 存储合同](../capabilities/task/STORAGE.md) 的 TaskService 接入一节 |
+| Task 执行信封格式（`ENVELOPE_FORMAT`）变化 | 能组成集群、`/readyz` 照常就绪，但读不懂新格式的 Task 记录：本版本起的 binary 领到后不执行、不结算，租约到期再交给其他进程，计入 `kxed_task_unexplained_records_total{outcome="foreign_format"}` 并写 error 日志；更早的 binary 累计 5 次领取后把它结算为 `Failed`。新 binary 读得懂前一个格式 | 整批替换，不能滚动；回退前先让新 binary 把待执行与重试中的 Task 跑完，回退后仍有读不懂的记录时用 `task list --foreign-format` 列出、`task cancel --foreign-format` 结束，见 [Task 存储合同](../capabilities/task/STORAGE.md) 的 TaskService 接入一节 |
 | dispatch、Task、Event 或 Resident 的业务类型改了字段类型或加了枚举变体 | 业务载荷按字段名编码，这类变化在对端解码时明确失败，不错位执行；`KxedFabricWireShapeMismatch` 只做诊断。只加带 `#[serde(default)]` 的字段或删字段时新旧互通 | 整批替换，或只回退没有改这些业务类型的 release；兼容规则见 [SPEC 第 7.10 节](../docs/SPEC.md#710-载荷编码与兼容) |
 | 框架信封布局变化（如 `AppErr` 增减元素） | 旧 -> 新为 502 `dispatch_reply_undecodable`，新 -> 旧静默丢掉多出的字段 | 整批替换。`AppErr`、`Uid`、Resident 帧、Event 信封、Presence 控制帧与成员查询、Task 远端执行请求与应答、Task 控制帧（owner 查询、读结果与取消）、Cron 准入、取消与交接帧、dispatch 请求与应答都有 wire golden（清单见 [FABRIC-TRANSPORT.md](../docs/FABRIC-TRANSPORT.md#wire-golden)），这些类型的布局变化必须抬升 `HELLO_VERSION`，此后表现同「Fabric Hello version 变化」一行；Task 结算唤醒帧同样有 golden，它只是唤醒提示，解不开时由存储轮询兜底，结局不变 |
 | 新版本增删或改了 `App::cron` | 代次缺省是构建时刻（构建环境设了 `SOURCE_DATE_EPOCH` 时取它，这个值必须随发布递增，例如取提交时间；固定为常量的可复现构建每次发布都显式设 `KXED__TASKS__CRON__GENERATION`，否则新旧代次相同，下面的保证不成立），旧 binary 的代次更低，不改写、不取消新版本声明的计划：新版本加的计划只要旧 binary 也注册了它的 Task 类型就继续触发，改过的计划停在新内容 | 需要保留新计划时直接回退；要让旧声明重新生效，回退时把 `KXED__TASKS__CRON__GENERATION` 设成回退时刻的 `date +%s`（大于新版本构建时刻），同一份旧产物不必重新构建；再次发布前删掉这个变量，发布回退之后重新构建的产物，否则新版本对 `App::cron` 的改动不生效，见 [SPEC 第 7.5 节](../docs/SPEC.md#75-trigger-和-cron-occurrence)。旧 binary 不认识的 Task 类型的计划不被扫描也不被对账，再升级时按其 misfire 策略处理积压 |
@@ -109,7 +109,7 @@ full-backend 对外服务 HTTP 的清单都显式写 `KXED__SECURITY__TRUSTED_PR
 | Kubernetes `forwarded-headers` overlay（Ingress 与 Gateway API） | `forwarded_headers` | controller 把对端地址追加到 header 末尾，最右一项是 controller 看到的客户端地址；controller 前面还有一层 L4 负载均衡时，要让它保留客户端地址（如 `externalTrafficPolicy: Local` 或 PROXY protocol），否则最右一项是负载均衡节点。apply 前给入口 namespace 打 `kxed.io/http-ingress=true` 标签，不打时经 controller 的 HTTP 全部超时，见 [Kubernetes 部署](k8s/README.md#选择一个最终-overlay) |
 | Compose `n1`、`split` 等直连拓扑，Kubernetes 的 `app` 与 `split` 直连 overlay | `peer` | 没有可信代理，header 完全由客户端控制 |
 
-EC2 代理前面还有 ALB 时，代理看到的对端是 ALB 节点，要在代理上配置 ALB 网段的真实来源还原，否则同一 ALB 节点后的客户端共用一个桶。`peer` 拓扑在入口之后时，`security.rate_limit` 实际是整个进程公开 HTTP 与 WebSocket upgrade 的合并上限（默认 100 rps、burst 200），按容量把它调到与 `server.http.max_in_flight` 相称的值；进程收到却不采信的转发头计入 `kxed_security_forwarded_header_ignored_total`。
+EC2 代理前面还有 ALB 时，代理看到的对端是 ALB 节点，要在代理上配置 ALB 网段的真实来源还原，否则同一 ALB 节点后的客户端共用一个桶。`peer` 拓扑在入口之后时，`security.rate_limit` 实际是整个进程公开 HTTP 与 WebSocket upgrade 的合并上限（默认 100 rps、burst 200），按容量把它调到与 `server.http.max_in_flight` 相称的值；进程收到却不采信的转发头计入 `kxed_security_forwarded_header_ignore_total`。
 
 WebSocket、SSE、流式 gRPC 与业务 TCP 的连接准入按连接对端计来源，不读转发头。经代理接入时全部连接的对端都是代理，所以代理网段要写进 `KXED__SERVER__CONNECTIONS__EXEMPT_SOURCES`，单个客户端的长连接上限改由代理承担；不豁免时全体客户端共用 `max_per_source`（默认 256）一份配额，把它调到 `connections.max` 又让一个客户端能占满整个进程。
 
@@ -272,7 +272,7 @@ PSK 的轮换分三阶段滚动重启，流程见 [Fabric 密钥轮换](../docs/
 
 ### 构建参数、数据目录与依赖锁
 
-- 构建时传入 revision：`docker build --build-arg KXED_REVISION="$(git rev-parse HEAD)" -t my-app:local .`。builder 阶段的 `KXED_BUILD_REVISION` 在编译期写进 `kxed_build_info` 的 `revision` label，运行阶段的 LABEL 标在 image 上；不传时两处都是 `unknown`，`deploy/observability` 的 `KxedBuildSkew` 告警认不出新旧版本并存。
+- 构建时传入 revision：`docker build --build-arg KXED_REVISION="$(git rev-parse HEAD)" -t my-app:local .`。builder 阶段的 `KXED_BUILD_REVISION` 在编译期写进 `kxed_build_info` 的 `revision` label，运行阶段的 LABEL 标在 image 上；不传时两处都是 `unknown`，`deploy/observability` 的 `KxedBuildRevisionMismatch` 告警认不出新旧版本并存。
 - `/var/lib/kxed` 是镜像里预先建好、归运行用户 10001 所有的数据目录，也是 `WORKDIR`：默认的 Task 存储文件 `kxed-tasks.sqlite` 按工作目录解析，Compose 通用模板把命名卷挂在这个目录、把 `tasks.storage.url` 设为其下的 `tasks.sqlite`。多实例部署把 `tasks.storage.url` 指向共享数据库。
 - Docker 第一次挂载空命名卷时沿用镜像里这个目录的属主；镜像里没有这个目录时卷由 root 创建，只读根文件系统下的 10001 写不进去，构建期预检照样通过，启动时打开 Task 存储失败，所以改目录时要和改造清单的「数据目录」一行一起改。
 - 提交 `Cargo.lock`，`--locked` 才能构建。应用启用 PostgreSQL 或 MySQL 的 feature 时，根 `Cargo.toml` 还要带上 [README 的 `[patch.crates-io]`](../README.md#依赖补丁)；默认组合与 SQLite 不需要。

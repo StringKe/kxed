@@ -263,7 +263,7 @@ pub fn fence_total(metrics: &str, outcome: &str) -> u64 {
 pub fn tombstone_evicted(metrics: &str, state: &str) -> u64 {
     metric_value(
         metrics,
-        &format!("kxed_task_cron_tombstone_evicted_total{{state=\"{state}\"}} "),
+        &format!("kxed_task_cron_tombstone_evict_total{{state=\"{state}\"}} "),
     )
 }
 

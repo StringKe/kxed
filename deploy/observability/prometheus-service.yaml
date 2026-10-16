@@ -21,8 +21,8 @@ groups:
           description: More than 25% of the HTTP responses of this process have been 5xx for five minutes. Users are seeing failures on a large share of requests. Break the errors down by route on the dashboard, check kxed_plugin_ready and the dependency alerts, and roll back the latest release if the ratio rose with it.
 
       # 依赖变慢时客户端或负载均衡器先断开，请求没有状态码，5xx 比例不涨，只能从放弃比例看见。
-      - alert: KxedHttpRequestsAbandoned
-        expr: sum by (job, instance) (rate(kxed_http_requests_abandoned_total{reason="client_gone"}[5m])) / clamp_min(sum by (job, instance) (rate(kxed_http_responses_total[5m])) + sum by (job, instance) (rate(kxed_http_requests_abandoned_total[5m])), 1e-6) > 0.05 and (sum by (job, instance) (rate(kxed_http_responses_total[5m])) + sum by (job, instance) (rate(kxed_http_requests_abandoned_total[5m]))) > 0.1
+      - alert: KxedHttpRequestAbandonRatioHigh
+        expr: sum by (job, instance) (rate(kxed_http_request_abandon_total{reason="client_gone"}[5m])) / clamp_min(sum by (job, instance) (rate(kxed_http_responses_total[5m])) + sum by (job, instance) (rate(kxed_http_request_abandon_total[5m])), 1e-6) > 0.05 and (sum by (job, instance) (rate(kxed_http_responses_total[5m])) + sum by (job, instance) (rate(kxed_http_request_abandon_total[5m]))) > 0.1
         for: 10m
         labels:
           severity: warning
@@ -36,11 +36,11 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: kxed plugin {{ $labels.plugin }} is not ready
+          summary: kxed plugin {{ $labels.name }} is not ready
           description: The plugin has reported not ready for one minute, which also makes /readyz answer 503 and fires KxedNotReady. For redis or seaorm this is the dependency probe failing redis.health_check_failure_threshold or database.health_check_failure_threshold times in a row, so inspect that store first. For other plugins, read the reason lines in the /readyz body and the plugin's own logs.
 
       # 版本不符的对端连不上 mesh，单靠计数一次增长分不出滚动中的瞬时握手与持续的版本错配，所以要求持续 5 分钟。
-      - alert: KxedFabricHelloVersionMismatch
+      - alert: KxedFabricHelloVersionMismatched
         expr: increase(kxed_fabric_hello_version_mismatch_total[5m]) > 0
         for: 5m
         labels:
@@ -51,7 +51,7 @@ groups:
 
       # 分母只取 topic 目的地的 tell；单个订阅者忙会让一次发布部分投递失败，只看 tell_busy 看不出发布级的影响。
       - alert: KxedTopicPartialDeliveryFailing
-        expr: sum by (job) (rate(kxed_topic_partial_busy_total[5m])) / clamp_min(sum by (job) (rate(kxed_fabric_tell_ok_total{dest="topic"}[5m])) + sum by (job) (rate(kxed_fabric_tell_busy_total{dest="topic"}[5m])), 1e-6) > 0.01
+        expr: sum by (job) (rate(kxed_topic_partial_busy_total[5m])) / clamp_min(sum by (job) (rate(kxed_fabric_tell_ok_total{target="topic"}[5m])) + sum by (job) (rate(kxed_fabric_tell_busy_total{target="topic"}[5m])), 1e-6) > 0.01
         for: 10m
         labels:
           severity: warning
@@ -59,7 +59,7 @@ groups:
           summary: kxed topic publishes keep reaching only part of their subscribers
           description: More than 1% of topic deliveries in this job have been partial, with at least one subscriber node busy, for ten minutes. Topic delivery is at-most-once, so those subscribers missed the messages. Find the busy nodes with kxed_fabric_tell_busy_total and kxed_fabric_inbound_drop_total and reduce their load or scale out.
 
-      - alert: KxedBuildSkew
+      - alert: KxedBuildRevisionMismatch
         expr: count by (job) (count by (job, revision) (kxed_build_info)) > 1
         for: 30m
         labels:
@@ -114,8 +114,8 @@ groups:
           summary: kxed rate limits are counted per process in a cluster
           description: This process is in a multi-node mesh while SecurityPlugin counts rate limits in process memory, so a client spread over N processes gets N times the configured budget. Listing rate_limit in fabric.allow_process_local only lets such a process start and does not clear this gauge; set security.rate_limit.backend = "redis" with redis.url to share one counter in Redis (facade feature security-redis), or silence this alert where the multiplied budget is intended.
 
-      - alert: KxedTaskResultUnreadable
-        expr: increase(kxed_task_unexplained_total{outcome="settled"}[1h]) > 0
+      - alert: KxedTaskUnexplainedSettled
+        expr: increase(kxed_task_unexplained_records_total{outcome="settled"}[1h]) > 0
         for: 1m
         labels:
           severity: warning
@@ -123,8 +123,8 @@ groups:
           summary: kxed settled a Task whose stored record could not be read
           description: A Task record failed to decode on every claim until the limit, so the Task was settled as failed with an unreadable result. Usually a binary of another version wrote the record or the row was edited by hand. Find the task type in the error log, compare the deployed revisions, and resubmit the work if it is still needed.
 
-      - alert: KxedTaskForeignEnvelopeFormat
-        expr: increase(kxed_task_unexplained_total{outcome="foreign_format"}[15m]) > 0
+      - alert: KxedTaskForeignFormatReleased
+        expr: increase(kxed_task_unexplained_records_total{outcome="foreign_format"}[15m]) > 0
         for: 1m
         labels:
           severity: warning
@@ -132,7 +132,7 @@ groups:
           summary: kxed claimed Task records in an envelope format this binary cannot read
           description: In the last 15 minutes this process claimed Task records written by a binary whose envelope format it cannot read, either a newer binary or one older than the previous format. It neither runs nor settles them and releases each once per lease, so they stay unfinished. During a batch replacement this ends when the old processes are gone; if it persists, no process can run them. List them with ./app task list --foreign-format, then end them with ./app task cancel --foreign-format and resubmit the work if it is still needed.
 
-      - alert: KxedTaskStorageClockJump
+      - alert: KxedTaskStorageClockJumped
         expr: increase(kxed_task_storage_clock_jump_total[10m]) > 0
         for: 1m
         labels:

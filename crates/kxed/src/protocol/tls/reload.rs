@@ -27,7 +27,7 @@ impl TlsHandshake {
         self.timeout
     }
 
-    /// 握手失败或超时都计入 `kxed_tls_handshake_failure_total{listener}`，调用方随即关闭连接。
+    /// 握手失败或超时都计入 `kxed_tls_handshake_failure_total{protocol}`，调用方随即关闭连接。
     pub(crate) async fn accept<IO>(&self, io: IO, timeout: Duration) -> Option<TlsStream<IO>>
     where
         IO: AsyncRead + AsyncWrite + Unpin,

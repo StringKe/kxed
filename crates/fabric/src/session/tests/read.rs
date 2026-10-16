@@ -85,11 +85,11 @@ async fn an_invalid_length_prefix_closes_the_session_as_a_protocol_error() {
         assert!(session.is_closed());
         let metrics = session.metrics.render(&[]);
         assert!(
-            metrics.contains("kxed_fabric_session_closed_total{reason=\"protocol\"} 1"),
+            metrics.contains("kxed_fabric_session_close_total{reason=\"protocol\"} 1"),
             "{length}"
         );
         assert!(
-            metrics.contains("kxed_fabric_session_closed_total{reason=\"read_error\"} 0"),
+            metrics.contains("kxed_fabric_session_close_total{reason=\"read_error\"} 0"),
             "{length}"
         );
         drop(input);

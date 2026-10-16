@@ -162,8 +162,8 @@ async fn durable_storage_calls_expose_successes_and_cumulative_time() {
     );
 }
 
-fn terminal(service: &TaskService, status: &str) -> u64 {
-    let prefix = format!("kxed_task_terminal_total{{mode=\"normal\",status=\"{status}\"}} ");
+fn terminal(service: &TaskService, state: &str) -> u64 {
+    let prefix = format!("kxed_task_terminal_total{{mode=\"normal\",state=\"{state}\"}} ");
     let metrics = service.render_metrics();
     let value = metrics.lines().find_map(|line| line.strip_prefix(&prefix));
     value.unwrap().parse().unwrap()

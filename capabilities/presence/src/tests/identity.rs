@@ -170,9 +170,9 @@ async fn undecodable_peer_frames_are_counted_by_kind() {
     );
     let rendered = presence.render_metrics();
     for line in [
-        "kxed_presence_peer_decode_reject_total{kind=\"put\"} 2\n",
-        "kxed_presence_peer_decode_reject_total{kind=\"evict\"} 0\n",
-        "kxed_presence_peer_decode_reject_total{kind=\"sync\"} 1\n",
+        "kxed_presence_peer_decode_reject_total{operation=\"put\"} 2\n",
+        "kxed_presence_peer_decode_reject_total{operation=\"evict\"} 0\n",
+        "kxed_presence_peer_decode_reject_total{operation=\"sync\"} 1\n",
     ] {
         assert!(rendered.contains(line), "{rendered}");
     }

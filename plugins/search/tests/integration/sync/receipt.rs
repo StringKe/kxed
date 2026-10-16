@@ -96,7 +96,7 @@ async fn a_lost_abandon_receipt_still_records_the_abandon() {
         (import.target.as_str(), import.state),
         (TARGET, ImportState::Failed)
     );
-    let abandoned = "kxed_search_sync_rebuilds_abandoned_total";
+    let abandoned = "kxed_search_sync_rebuild_abandon_total";
     assert_eq!(
         sample(&handle, abandoned, "index=\"sync_items\""),
         Some(1.0)

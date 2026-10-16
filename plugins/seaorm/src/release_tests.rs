@@ -75,7 +75,7 @@ async fn closed_releases_are_counted_by_reason() {
     }
 
     for reason in ["timeout", "error", "transaction", "read_only"] {
-        let name = format!("kxed_database_release_closed_total{{reason={reason}}}");
+        let name = format!("kxed_database_release_close_total{{reason={reason}}}");
         assert_eq!(counters.value(&name), 1, "{reason}");
     }
 }

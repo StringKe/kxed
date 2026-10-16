@@ -4,10 +4,10 @@ use std::time::Duration;
 
 const FAMILY: (&str, &str) = (
     "kxed_task_duration_seconds",
-    "Task time from admission to its terminal state, by mode, terminal status and Task name.",
+    "Task time from admission to its terminal state, by mode, terminal state and Task name.",
 );
 
-/// 键是 `labels::terminal_index` 给出的 (mode, status) 下标与 Task 名。
+/// 键是 `labels::terminal_index` 给出的 (mode, state) 下标与 Task 名。
 #[derive(Default)]
 pub(super) struct DurationHistogram(LabeledHistogram<(usize, &'static str)>);
 
@@ -19,9 +19,9 @@ impl DurationHistogram {
     pub fn render(&self, output: &mut String) {
         self.0.render(output, FAMILY, |(series, name)| {
             let mode = MODES[series / TERMINALS.len()];
-            let status = TERMINALS[series % TERMINALS.len()];
+            let state = TERMINALS[series % TERMINALS.len()];
             let name = escape(name);
-            format!("mode=\"{mode}\",status=\"{status}\",name=\"{name}\"")
+            format!("mode=\"{mode}\",state=\"{state}\",name=\"{name}\"")
         });
     }
 }

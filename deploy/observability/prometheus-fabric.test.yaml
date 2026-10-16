@@ -62,13 +62,13 @@ tests:
 
   - interval: 15s
     input_series:
-      - series: 'kxed_fabric_tell_ok_total{job="kxed",instance="node-1",dest="local"}'
+      - series: 'kxed_fabric_tell_ok_total{job="kxed",instance="node-1",target="local"}'
         values: '0+9x40'
-      - series: 'kxed_fabric_tell_busy_total{job="kxed",instance="node-1",dest="local"}'
+      - series: 'kxed_fabric_tell_busy_total{job="kxed",instance="node-1",target="local"}'
         values: '0+2x40'
-      - series: 'kxed_fabric_tell_ok_total{job="healthy",instance="node-2",dest="local"}'
+      - series: 'kxed_fabric_tell_ok_total{job="healthy",instance="node-2",target="local"}'
         values: '0+10x40'
-      - series: 'kxed_fabric_tell_busy_total{job="healthy",instance="node-2",dest="local"}'
+      - series: 'kxed_fabric_tell_busy_total{job="healthy",instance="node-2",target="local"}'
         values: '0+0x40'
     alert_rule_test:
       - eval_time: 0m

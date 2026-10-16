@@ -223,7 +223,7 @@ runtime_assert_private_metrics() {
     '^kxed_fabric_sessions' \
     '^kxed_fabric_live_nodes' \
     '^kxed_task_scheduled_items' \
-    '^kxed_task_started_total' \
+    '^kxed_task_start_total' \
     '^kxed_task_ready_items' \
     '^kxed_task_cron_occurrence_total'; do
     runtime_require_metric_line "$pattern" "$metrics" || return 1

@@ -109,6 +109,6 @@ async fn a_tampered_record_closes_the_session_before_the_handler_sees_it() {
     assert!(session
         .metrics
         .render(&[])
-        .contains("kxed_fabric_session_closed_total{reason=\"protocol\"} 1"));
+        .contains("kxed_fabric_session_close_total{reason=\"protocol\"} 1"));
     session.shutdown().await;
 }

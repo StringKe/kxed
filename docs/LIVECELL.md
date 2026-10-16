@@ -541,7 +541,7 @@ WebSocket 断线重连采用 full jitter：第 n 次的等待在 0 到 min(30 s,
 | `sweep_interval` | 30 s |
 | WS 回推通道字节（接入节点常量，不是 `LivecellLimits` 字段） | 32 MiB |
 
-`notification_channel_capacity` 按条数、`max_session_push_bytes` 按字节限制每个 session 的推送通道。一次 `push`、`realtime`、`broadcast` 只构造一份载荷，发给多个 session 时共享同一份；每条推送按校验时算出的序列化字节计入目标 session 的预算，直到全部 receiver 读走并处理完或槽位被覆盖才归还。通道里已有未归还的字节、再加这一条会越过 `max_session_push_bytes` 时，这条推送不进入通道，改投一个落后标记，adapter 按通道 lagging 处理，向适用的连接投递 `livecell:realtime-lagged`，次数计入 `kxed_livecell_session_push_lagged_total`；空通道总接纳一条，单条最大的推送不会被永远拒绝，被改投的 session 不计入 `push` 等方法返回的投递数。
+`notification_channel_capacity` 按条数、`max_session_push_bytes` 按字节限制每个 session 的推送通道。一次 `push`、`realtime`、`broadcast` 只构造一份载荷，发给多个 session 时共享同一份；每条推送按校验时算出的序列化字节计入目标 session 的预算，直到全部 receiver 读走并处理完或槽位被覆盖才归还。通道里已有未归还的字节、再加这一条会越过 `max_session_push_bytes` 时，这条推送不进入通道，改投一个落后标记，adapter 按通道 lagging 处理，向适用的连接投递 `livecell:realtime-lagged`，次数计入 `kxed_livecell_session_push_lag_total`；空通道总接纳一条，单条最大的推送不会被永远拒绝，被改投的 session 不计入 `push` 等方法返回的投递数。
 
 `connection_ttl` 是活跃连接被视为存活的窗口：有连接且 `connection_seen` 在窗口内的 page 不按 `resume_ttl` 过期，`push`、`realtime`、`broadcast` 与 `notify` 也只把这样的 page 与 `resume_ttl` 内有活动的 page 当作投递目标。本地 WebSocket 每 `connection_ttl / 3` 刷新一次；跨节点代理的连接只靠接入节点的 keepalive 刷新，其周期是 `livecell.forward.connection_ttl / 3`，必须短于 owner 的 `connection_ttl`。
 

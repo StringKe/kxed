@@ -30,10 +30,10 @@ impl Logs {
     pub fn verify(&self) {
         let logs = self.0.lock().unwrap();
         assert_eq!(logs.len(), 9);
-        for (stage, expected) in [("normal", 4), ("map", 3), ("reduce", 2)] {
+        for (phase, expected) in [("normal", 4), ("map", 3), ("reduce", 2)] {
             assert_eq!(
                 logs.iter()
-                    .filter(|fields| fields["stage"] == stage)
+                    .filter(|fields| fields["phase"] == phase)
                     .count(),
                 expected
             );
@@ -41,7 +41,7 @@ impl Logs {
         for fields in logs.iter() {
             assert_eq!(
                 fields.keys().map(String::as_str).collect::<Vec<_>>(),
-                ["identity", "kind", "location", "message", "mode", "stage", "task_id"]
+                ["identity", "kind", "location", "message", "mode", "phase", "task_id"]
             );
             assert_eq!(fields["message"], "Task panicked");
             assert!(fields["identity"].starts_with("test.observed-"));

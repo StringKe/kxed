@@ -29,7 +29,7 @@ GitHub 私密报告流程见 [Privately reporting a security vulnerability](http
 | WebSocket Origin（`security.cors.enforce_websocket_origin`） | 开 | upgrade 的 `Origin` 的 host 与端口等于 `Host`（不比较 scheme），或按字节等于 `security.cors.allow_origins` 的某个非 `*` 条目；缺 `Origin` 返回 403 | 入口代理必须转发原始 `Host`；非浏览器客户端要发送同源 `Origin` |
 | CSRF（`security.csrf.enabled`） | 开 | 只判 GET、HEAD、OPTIONS、TRACE 以外的方法，按顺序取第一条成立的规则：(1) 有 `Sec-Fetch-Site`：`same-origin` 或 `none` 放行，否则 `Origin` 在 allowlist 放行，其余 403；(2) 没有 `Sec-Fetch-Site`、有 `Origin`：同源或在 allowlist 放行，其余 403；(3) 两者都没有且不带 `Cookie` 头：放行；(4) 两者都没有且带 `Cookie` 头：403。拒绝计入 `kxed_security_reject_total{reason="csrf"}`。无状态，不发 token | 同上；GET 等安全方法不能有副作用，`kxed::http::any` 与 `Router::any` 注册的路由同样接收 GET，读 cookie 且有副作用的 handler 用 `post` 或 `on` 限定方法；带 cookie 的非浏览器客户端要发与 `Host` 同源的 `Origin`。不发 `Origin` 的旧浏览器提交同源表单会被拒绝；必须支持这类浏览器时关闭 `security.csrf.enabled`，并让每个带 cookie 的写路由都校验 SessionPlugin 的 CSRF token |
 | 限流 | 开 | 来源 key 默认取连接对端 IP，`SecurityPlugin::rate_limit_key` 可换成本层能确认的业务 key（返回 `None` 的请求仍按来源地址计数），见 [来源 key 与限流](plugins/security/README.md#来源-key-与限流)；`security.rate_limit.routes` 按最长路径前缀叠加一档，与 auth、authz 一样按解码后的路径（`kxed_core::canonical_path`）匹配，无法唯一解码的路径按原始路径匹配（限流层不拒绝，400 由 auth、authz 返回）。计数后端由 `security.rate_limit.backend`（`memory`、`redis`，默认 `memory`）选择：`memory` 按进程计数，N 个副本时整个部署的上限是 N 倍；`redis` 把计数放进 `RedisPlugin` 的 Redis，全集群共用一个上限，Redis 不可用时返回 503，缺连接池时预检与启动失败。进程内计数在启动时已在集群中（配置了 `fabric.seeds`）且 `fabric.allow_process_local` 没有列出 `rate_limit` 时 start 失败；运行期才被加入集群的进程只写 warn，gauge `kxed_security_rate_limit_process_local_clustered` 在进程内计数处于集群中时为 1，承认不清零它 | 集群部署设 `security.rate_limit.backend = "redis"` 与 `redis.url`，或在 `fabric.allow_process_local` 列出 `rate_limit` 并在入口层限流 |
-| 转发头 | 不信任 | `security.trusted_proxy.policy` 默认 `unset`，与 `peer` 一样只认连接对端；带 `X-Forwarded-For`、`X-Real-IP` 或 `Forwarded` 的请求计入 `kxed_security_forwarded_header_ignored_total`，每进程每 60 秒至多一条 warn | 业务端口绑在回环之外时必须显式写 `peer` 或 `forwarded_headers`，否则启动失败 |
+| 转发头 | 不信任 | `security.trusted_proxy.policy` 默认 `unset`，与 `peer` 一样只认连接对端；带 `X-Forwarded-For`、`X-Real-IP` 或 `Forwarded` 的请求计入 `kxed_security_forwarded_header_ignore_total`，每进程每 60 秒至多一条 warn | 业务端口绑在回环之外时必须显式写 `peer` 或 `forwarded_headers`，否则启动失败 |
 | 全站 CSP | `default-src 'none'; frame-ancestors 'none'; base-uri 'none'` | `security.headers.content_security_policy` 只在响应没有 `Content-Security-Policy` 时补上，路由自带的值优先 | Livecell 页面带自己的 `livecell.content_security_policy`，不必为它放宽全站值 |
 | handler 期限（核心 `server.http.handler_timeout`） | 30s | 超时返回 504 并关闭连接，handler 可能已执行 | 无 |
 
@@ -38,7 +38,7 @@ GitHub 私密报告流程见 [Privately reporting a security vulnerability](http
 Security 在 `security.trusted_proxy.policy = "forwarded_headers"` 时用它算限流 key，并把结果交给 handler 的 `ClientIp` 与 `ctx.client_ip()`，两者对同一请求得出同一个地址；其余取值下两者都是连接对端。`security.trusted_proxy.cidrs` 列出可信代理的 IP 或网段（默认空，最多 64 项）：
 
 - 为空时连接对端就是唯一一层可信代理，取 `X-Forwarded-For` 最右一项（`kxed_core::forwarded_client`）。经过多层代理时，最外层之后的各层必须原样透传而不追加，否则最右一项是内层代理的地址。
-- 非空时连接对端不在其中的请求忽略全部转发头、按连接对端计，带转发头的计入 `kxed_security_forwarded_header_ignored_total` 并每进程每 60 秒至多一条 warn，漏写某一层代理的网段由此可见；对端在其中时从右向左跳过网段内的地址，ALB 加 nginx、CDN 加负载均衡这类多跳部署把各层代理的网段都写进来。
+- 非空时连接对端不在其中的请求忽略全部转发头、按连接对端计，带转发头的计入 `kxed_security_forwarded_header_ignore_total` 并每进程每 60 秒至多一条 warn，漏写某一层代理的网段由此可见；对端在其中时从右向左跳过网段内的地址，ALB 加 nginx、CDN 加负载均衡这类多跳部署把各层代理的网段都写进来。
 - 只能与 `forwarded_headers` 同时写，其他取值下写了 `cidrs` 预检与启动都失败；条目既不是 IP 也不是 CIDR 时报出下标，不回显原值。
 
 取不到来源时 Security 的限流返回 503，handler 的 `ClientIp` 回落到连接对端。`security.trusted_proxy` 是唯一的可信代理配置，`ClientIp` 是唯一的客户端地址：Security 的限流 key 读外层写入的同一个扩展，同一请求只解析一次转发头；Livecell 的转发准入与本机首屏闸、Fly 的登录限流来源、WebSocket 的按来源连接配额与 `ws.client_ip()` 都读它。没有 Security 写入的地址时，Livecell 依次回落到 viewer 身份与连接对端，Fly 与 WebSocket 回落到连接对端，转发头一概不读。SSE、流式 gRPC 与业务 TCP 的按来源配额在 Security 之前判定，按连接对端计。
@@ -193,8 +193,8 @@ navigate、remount、已打开页面上的 event、query 与上传都按页面�
 
 | 项 | 边界 |
 |---|---|
-| 登录失败计数 | 查库之前先原子地占一次来源额度，同一来源用满后不再查库，并发请求也越不过上限；之后按（用户名, 来源）与账户两维计数，账户维度满额后只放行窗口内第一次尝试这个账户的来源，分散来源连错锁不住真实用户；满额计入 `kxed_auth_login_limit_saturated_total{limit="account"}` |
-| 第二因素失败计数 | 计数在账户上，第二步与 TOTP 确认共用；满额写 warn 并计入 `kxed_auth_login_limit_saturated_total{limit="two_factor"}`，同一账户反复满额时视为密码已泄露，强制改密码 |
+| 登录失败计数 | 查库之前先原子地占一次来源额度，同一来源用满后不再查库，并发请求也越不过上限；之后按（用户名, 来源）与账户两维计数，账户维度满额后只放行窗口内第一次尝试这个账户的来源，分散来源连错锁不住真实用户；满额计入 `kxed_auth_login_limit_saturation_total{limit="account"}` |
+| 第二因素失败计数 | 计数在账户上，第二步与 TOTP 确认共用；满额写 warn 并计入 `kxed_auth_login_limit_saturation_total{limit="two_factor"}`，同一账户反复满额时视为密码已泄露，强制改密码 |
 | 用户名枚举 | 不存在的用户名走同成本的占位哈希校验，但只计入来源共用的额度：没在入口按来源给 `/login` 配分档时，同一来源对不存在的用户名先拿到 429，能据此区分用户名是否存在；注册的 409 `username_taken` 同样透露这一点 |
 | 进程内计数表 | 每个额度至多 65,536 个键，满表时需要新键的登录 503 而不是放行。来源按 IPv6 /64 计，一个 /48 含 65,536 个 /64，控制一个 /48 的攻击者能让表持续是满的；在入口的反向代理按 /48 限流，或设 `security.rate_limit.backend = "redis"` |
 
@@ -202,9 +202,9 @@ navigate、remount、已打开页面上的 event、query 与上传都按页面�
 
 | 项 | 合同 | 参考实现 `SeaOrmAccountService` |
 |---|---|---|
-| 登录失败计数 | 按（用户名, 来源）、来源、账户三个维度计数。不存在的用户名走同一串计数与同成本的占位哈希校验，第 6 次同样返回限流，响应序列与耗时不透露用户名是否存在。硬锁只落在出过错的来源上：账户维度满额后不整体锁账户，只放行窗口内第一次尝试这个账户的来源，否则任何人用分散来源连错几次就能把已知用户名锁住。剩余风险：控制 K 个来源的攻击者每个窗口能对一个账户猜约 `账户上限 + K` 次，密码哈希成本是另一层约束；运维在入口按 IPv4 地址段与 IPv6 /48 限流，并监控账户维度满额的 warn | 同一来源对同一用户名 5 次、同一来源 20 次、同一账户 50 次，窗口 300 s；来源按 IPv4 地址或 IPv6 /64 计。账户满额时写 `account-wide login failures reached the limit` warn（带 `bucket`、`limit` 与 `suppressed`），每进程每 60 秒至多一条，其余计入下一条的 `suppressed`，日志量不随攻击来源数增长；每次满额计入 `kxed_fly_login_limit_saturated_total{limit="account"}`，由告警 `KxedFlyLoginLimitSaturated` 报出；要逐个账户排查时查 `fly_login_limits` 表里 `failures` 达到上限的 `account:` 行；真实用户在满额期间从同一来源输错一次后，要等这个窗口过去 |
+| 登录失败计数 | 按（用户名, 来源）、来源、账户三个维度计数。不存在的用户名走同一串计数与同成本的占位哈希校验，第 6 次同样返回限流，响应序列与耗时不透露用户名是否存在。硬锁只落在出过错的来源上：账户维度满额后不整体锁账户，只放行窗口内第一次尝试这个账户的来源，否则任何人用分散来源连错几次就能把已知用户名锁住。剩余风险：控制 K 个来源的攻击者每个窗口能对一个账户猜约 `账户上限 + K` 次，密码哈希成本是另一层约束；运维在入口按 IPv4 地址段与 IPv6 /48 限流，并监控账户维度满额的 warn | 同一来源对同一用户名 5 次、同一来源 20 次、同一账户 50 次，窗口 300 s；来源按 IPv4 地址或 IPv6 /64 计。账户满额时写 `account-wide login failures reached the limit` warn（带 `bucket`、`limit` 与 `suppressed`），每进程每 60 秒至多一条，其余计入下一条的 `suppressed`，日志量不随攻击来源数增长；每次满额计入 `kxed_fly_login_limit_saturation_total{limit="account"}`，由告警 `KxedFlyLoginLimitSaturated` 报出；要逐个账户排查时查 `fly_login_limits` 表里 `failures` 达到上限的 `account:` 行；真实用户在满额期间从同一来源输错一次后，要等这个窗口过去 |
 | 登录来源 | 与 handler 的 `ClientIp` 同一个地址：Security 按 `security.trusted_proxy` 还原的客户端，没有注册 Security、策略不是 `forwarded_headers` 或取不到来源时是连接对端 | 同左 |
-| 第二因素失败计数 | 计数在账户上，不按来源：触发第二因素要先通过密码，按来源计会被换来源绕过。固定窗口，没有递增锁定；第二因素成功后清零，重新用密码登录不清零。剩余风险：已知密码的攻击者每个窗口能猜 5 次，6 位码前后各容忍一步，每次命中概率约百万分之三，持续一天约 1,440 次，30 天累计命中约 12%；运维监控满额 warn，同一账户反复满额时视为密码已泄露，强制改密码 | 每账户 5 次，窗口 300 s，从上一个窗口过去后的第一次尝试起算；满额时写 `two-factor failures reached the limit` warn（带 `user`、`limit` 与 `suppressed`），每进程每 60 秒至多一条，其余计入下一条的 `suppressed`，每次满额计入 `kxed_fly_login_limit_saturated_total{limit="two_factor"}`；同一账户是否反复满额查 `fly_users` 的 `challenge_failures` |
+| 第二因素失败计数 | 计数在账户上，不按来源：触发第二因素要先通过密码，按来源计会被换来源绕过。固定窗口，没有递增锁定；第二因素成功后清零，重新用密码登录不清零。剩余风险：已知密码的攻击者每个窗口能猜 5 次，6 位码前后各容忍一步，每次命中概率约百万分之三，持续一天约 1,440 次，30 天累计命中约 12%；运维监控满额 warn，同一账户反复满额时视为密码已泄露，强制改密码 | 每账户 5 次，窗口 300 s，从上一个窗口过去后的第一次尝试起算；满额时写 `two-factor failures reached the limit` warn（带 `user`、`limit` 与 `suppressed`），每进程每 60 秒至多一条，其余计入下一条的 `suppressed`，每次满额计入 `kxed_fly_login_limit_saturation_total{limit="two_factor"}`；同一账户是否反复满额查 `fly_users` 的 `challenge_failures` |
 | 待启用的 TOTP | 有期限，过期后确认被拒，待启用状态与对应恢复码一并清除；确认码、停用 TOTP 时复核的验证码与第二因素共用每账户失败计数 | 600 s |
 | TOTP 密钥落库 | 加密保存，数据库泄露时第二因素不随之泄露 | AES-256-GCM，AAD 绑定用户 id；32 字节密钥由应用经 `TotpKey` 传入，全部进程用同一把；`FlyAccountPlugin::seaorm` 取自 `fly.accounts.totp_key`（环境变量 `KXED__FLY__ACCOUNTS__TOTP_KEY`），未写时从 `app.key` 按用途 `fly totp` 派生 |
 | 恢复码 | 足够的熵，只存逐条加盐摘要，每条只能用一次 | 80 bit，格式 `xxxxx-xxxxx-xxxxx-xxxxx`，每条用独立 16 字节盐做 HMAC-SHA256 |

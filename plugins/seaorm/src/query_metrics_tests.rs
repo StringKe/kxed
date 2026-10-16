@@ -34,7 +34,7 @@ struct Observed {
 
 impl Observed {
     fn samples(&self, kind: &str, outcome: &str) -> usize {
-        let series = format!("{QUERY_DURATION}{{kind={kind},outcome={outcome}}}");
+        let series = format!("{QUERY_DURATION}{{operation={kind},outcome={outcome}}}");
         let histograms = self.histograms.lock().unwrap();
         histograms
             .get(&series)

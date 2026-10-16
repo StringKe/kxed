@@ -302,7 +302,7 @@ impl Runtime {
         for status in &statuses {
             let _ = writeln!(
                 output,
-                "kxed_plugin_ready{{plugin=\"{}\"}} {}",
+                "kxed_plugin_ready{{name=\"{}\"}} {}",
                 metric_label(status.plugin),
                 u8::from(status.ready)
             );
@@ -316,7 +316,7 @@ impl Runtime {
         for status in &statuses {
             let _ = writeln!(
                 output,
-                "kxed_plugin_failure_total{{plugin=\"{}\"}} {}",
+                "kxed_plugin_failure_total{{name=\"{}\"}} {}",
                 metric_label(status.plugin),
                 status.failure_count
             );

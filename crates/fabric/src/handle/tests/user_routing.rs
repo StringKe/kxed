@@ -110,8 +110,8 @@ async fn ack_table_overload_is_counted_as_busy_tell() {
     }
     let metrics = source.render_metrics();
     assert!(metrics.contains("kxed_fabric_ack_table_full_total 2"));
-    assert!(metrics.contains("kxed_fabric_tell_busy_total{dest=\"node\"} 1"));
-    assert!(metrics.contains("kxed_fabric_tell_busy_total{dest=\"user\"} 1"));
+    assert!(metrics.contains("kxed_fabric_tell_busy_total{target=\"node\"} 1"));
+    assert!(metrics.contains("kxed_fabric_tell_busy_total{target=\"user\"} 1"));
 
     drop(occupied);
     source.shutdown().await;

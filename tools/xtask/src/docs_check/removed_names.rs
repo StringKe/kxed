@@ -2,9 +2,8 @@
 //! Markdown、告警规则与生产 `.rs` 的 `///`、`//!` 行。历史记录（CHANGELOG、UPGRADING、verification）照旧保留原文，
 //! UPGRADING「改后」的代码块会被读者照抄，按现行写法检查，散文提到旧名字时要链接现行小节（`upgrading_links`）。
 
-use super::code_renames::CODE_RENAMES;
+use super::observability_renames::all_renames;
 use super::patch_retirement::HISTORY;
-use super::renames::RENAMES;
 use super::{markdown, read, upgrading_links, Tracked};
 use anyhow::Result;
 use std::path::Path;
@@ -112,7 +111,7 @@ pub(super) const REMOVED: &[(&str, &str)] = &[
     ("ConfigReport::identities", "ConfigReport::names"),
     ("`identity:` 段", "`name:` 段"),
     ("kxed_task_unregistered_identity_records", "kxed_task_unregistered_name_records"),
-    ("KxedTaskUnregisteredIdentityRecords", "KxedTaskUnregisteredNameRecords"),
+    ("KxedTaskUnregisteredIdentityRecords", "KxedTaskUnregisteredNameStuck"),
     ("SeaOrmAccountService::migrate", "SeaOrmAccountService::migrations()"),
     ("identity_census", "TaskStore::name_census"),
     ("IdentityCount", "NameCount"),
@@ -124,7 +123,7 @@ pub(super) const REMOVED: &[(&str, &str)] = &[
     ("ResidentIdentity", "DeclaredResident"),
     ("SessionPlugin::with_backend", "SessionPlugin::backend"),
     ("kxed_event_drop_total{identity", "kxed_event_drop_total{name}"),
-    ("kxed_event_durable_skipped_total{identity", "kxed_event_durable_skipped_total{name}"),
+    ("kxed_event_durable_skipped_total{identity", "kxed_event_durable_skip_total{name}"),
     ("kxed_event_handler_total{identity", "kxed_event_handler_total{name}"),
     ("kxed_event_handler_seconds_total{identity", "kxed_event_handler_seconds_total{name}"),
     ("kxed_event_handler_in_flight{identity", "kxed_event_handler_in_flight{name}"),
@@ -237,11 +236,10 @@ pub(super) fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
     for path in tracked.files().filter(|path| is_production_rust(path)) {
         documents.push((path.to_owned(), doc_lines(&read(root, path)?)));
     }
-    let renames = || RENAMES.iter().chain(CODE_RENAMES);
     let removed: Vec<(&str, &str)> = REMOVED
         .iter()
         .copied()
-        .chain(renames().map(|(name, current, _)| (*name, *current)))
+        .chain(all_renames().map(|(name, current, _)| (*name, *current)))
         .collect();
     let mut failures = Vec::new();
     if tracked.is_file(UPGRADING) {
@@ -250,7 +248,7 @@ pub(super) fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
         let sections: Vec<(&str, &str)> = upgrading_links::CURRENT_SECTIONS
             .iter()
             .copied()
-            .chain(renames().map(|(name, _, section)| (*name, *section)))
+            .chain(all_renames().map(|(name, _, section)| (*name, *section)))
             .collect();
         failures.extend(upgrading_links::check(&source, &removed, &sections));
     }

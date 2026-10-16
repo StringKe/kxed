@@ -63,19 +63,19 @@ tests:
     input_series:
       - series: 'kxed_http_responses_total{job="kxed",instance="app-1",class="2xx"}'
         values: '0+600x20'
-      - series: 'kxed_http_requests_abandoned_total{job="kxed",instance="app-1",reason="client_gone"}'
+      - series: 'kxed_http_request_abandon_total{job="kxed",instance="app-1",reason="client_gone"}'
         values: '0+60x20'
       - series: 'kxed_http_responses_total{job="kxed",instance="app-2",class="2xx"}'
         values: '0x20'
-      - series: 'kxed_http_requests_abandoned_total{job="kxed",instance="app-2",reason="client_gone"}'
+      - series: 'kxed_http_request_abandon_total{job="kxed",instance="app-2",reason="client_gone"}'
         values: '0 0 1x19'
       - series: 'kxed_http_responses_total{job="kxed",instance="app-3",class="2xx"}'
         values: '0+600x20'
-      - series: 'kxed_http_requests_abandoned_total{job="kxed",instance="app-3",reason="shutdown_abort"}'
+      - series: 'kxed_http_request_abandon_total{job="kxed",instance="app-3",reason="shutdown_abort"}'
         values: '0+60x20'
     alert_rule_test:
       - eval_time: 12m
-        alertname: KxedHttpRequestsAbandoned
+        alertname: KxedHttpRequestAbandonRatioHigh
         exp_alerts:
           - exp_labels:
               job: kxed
@@ -88,9 +88,9 @@ tests:
   # redis 在启动的前 30 秒未就绪随后恢复；seaorm 在 45 秒后持续未就绪。
   - interval: 15s
     input_series:
-      - series: 'kxed_plugin_ready{job="kxed",instance="app-1",plugin="redis"}'
+      - series: 'kxed_plugin_ready{job="kxed",instance="app-1",name="redis"}'
         values: '0 0 1x14'
-      - series: 'kxed_plugin_ready{job="kxed",instance="app-1",plugin="seaorm"}'
+      - series: 'kxed_plugin_ready{job="kxed",instance="app-1",name="seaorm"}'
         values: '1 1 1 0x13'
     alert_rule_test:
       - eval_time: 1m
@@ -102,7 +102,7 @@ tests:
           - exp_labels:
               job: kxed
               instance: app-1
-              plugin: seaorm
+              name: seaorm
               severity: warning
             exp_annotations:
               summary: kxed plugin seaorm is not ready
@@ -117,10 +117,10 @@ tests:
         values: '0+1x15'
     alert_rule_test:
       - eval_time: 5m
-        alertname: KxedFabricHelloVersionMismatch
+        alertname: KxedFabricHelloVersionMismatched
         exp_alerts: []
       - eval_time: 8m
-        alertname: KxedFabricHelloVersionMismatch
+        alertname: KxedFabricHelloVersionMismatched
         exp_alerts:
           - exp_labels:
               job: kxed
@@ -135,17 +135,17 @@ tests:
     input_series:
       - series: 'kxed_topic_partial_busy_total{job="kxed",instance="app-1"}'
         values: '0+60x20'
-      - series: 'kxed_fabric_tell_ok_total{job="kxed",instance="app-1",dest="topic"}'
+      - series: 'kxed_fabric_tell_ok_total{job="kxed",instance="app-1",target="topic"}'
         values: '0+600x20'
-      - series: 'kxed_fabric_tell_busy_total{job="kxed",instance="app-1",dest="topic"}'
+      - series: 'kxed_fabric_tell_busy_total{job="kxed",instance="app-1",target="topic"}'
         values: '0x20'
-      - series: 'kxed_fabric_tell_ok_total{job="kxed",instance="app-1",dest="node"}'
+      - series: 'kxed_fabric_tell_ok_total{job="kxed",instance="app-1",target="node"}'
         values: '0+6000x20'
       - series: 'kxed_topic_partial_busy_total{job="kxed-b",instance="app-1"}'
         values: '0 0 60 120x18'
-      - series: 'kxed_fabric_tell_ok_total{job="kxed-b",instance="app-1",dest="topic"}'
+      - series: 'kxed_fabric_tell_ok_total{job="kxed-b",instance="app-1",target="topic"}'
         values: '0+600x20'
-      - series: 'kxed_fabric_tell_busy_total{job="kxed-b",instance="app-1",dest="topic"}'
+      - series: 'kxed_fabric_tell_busy_total{job="kxed-b",instance="app-1",target="topic"}'
         values: '0x20'
     alert_rule_test:
       - eval_time: 12m
@@ -171,10 +171,10 @@ tests:
         values: '1x40'
     alert_rule_test:
       - eval_time: 25m
-        alertname: KxedBuildSkew
+        alertname: KxedBuildRevisionMismatch
         exp_alerts: []
       - eval_time: 35m
-        alertname: KxedBuildSkew
+        alertname: KxedBuildRevisionMismatch
         exp_alerts:
           - exp_labels:
               job: kxed-b
@@ -211,11 +211,11 @@ tests:
         values: '1x10'
       - series: 'kxed_task_storage_degraded{job="kxed",instance="app-2"}'
         values: '0x10'
-      - series: 'kxed_task_unexplained_total{job="kxed",instance="app-1",outcome="settled"}'
+      - series: 'kxed_task_unexplained_records_total{job="kxed",instance="app-1",outcome="settled"}'
         values: '0 0 1x10'
-      - series: 'kxed_task_unexplained_total{job="kxed",instance="app-2",outcome="held"}'
+      - series: 'kxed_task_unexplained_records_total{job="kxed",instance="app-2",outcome="held"}'
         values: '0 1 2 3 4x8'
-      - series: 'kxed_task_unexplained_total{job="kxed",instance="app-2",outcome="foreign_format"}'
+      - series: 'kxed_task_unexplained_records_total{job="kxed",instance="app-2",outcome="foreign_format"}'
         values: '0 0 1 2x10'
       - series: 'kxed_task_storage_clock_jump_total{job="kxed",instance="app-1",direction="backward"}'
         values: '0 0 1x10'
@@ -231,7 +231,7 @@ tests:
               summary: kxed Task storage is local to one process in a cluster
               description: This process runs in a multi-node mesh while its Task storage is an in-memory or relative-path SQLite database, so tasks, results and Cron state are invisible to the other processes and lost with this one. Point tasks.storage.url at a shared PostgreSQL, MySQL, TiDB or Redis, or list task_storage in fabric.allow_process_local if that is intended.
       - eval_time: 4m
-        alertname: KxedTaskResultUnreadable
+        alertname: KxedTaskUnexplainedSettled
         exp_alerts:
           - exp_labels:
               job: kxed
@@ -242,7 +242,7 @@ tests:
               summary: kxed settled a Task whose stored record could not be read
               description: A Task record failed to decode on every claim until the limit, so the Task was settled as failed with an unreadable result. Usually a binary of another version wrote the record or the row was edited by hand. Find the task type in the error log, compare the deployed revisions, and resubmit the work if it is still needed.
       - eval_time: 4m
-        alertname: KxedTaskForeignEnvelopeFormat
+        alertname: KxedTaskForeignFormatReleased
         exp_alerts:
           - exp_labels:
               job: kxed
@@ -253,10 +253,10 @@ tests:
               summary: kxed claimed Task records in an envelope format this binary cannot read
               description: In the last 15 minutes this process claimed Task records written by a binary whose envelope format it cannot read, either a newer binary or one older than the previous format. It neither runs nor settles them and releases each once per lease, so they stay unfinished. During a batch replacement this ends when the old processes are gone; if it persists, no process can run them. List them with ./app task list --foreign-format, then end them with ./app task cancel --foreign-format and resubmit the work if it is still needed.
       - eval_time: 1m
-        alertname: KxedTaskForeignEnvelopeFormat
+        alertname: KxedTaskForeignFormatReleased
         exp_alerts: []
       - eval_time: 4m
-        alertname: KxedTaskStorageClockJump
+        alertname: KxedTaskStorageClockJumped
         exp_alerts:
           - exp_labels:
               job: kxed

@@ -63,7 +63,7 @@ impl HttpAbandonedRequests {
     pub(crate) fn render(&self, output: &mut String) {
         write_family(
             output,
-            "kxed_http_requests_abandoned_total",
+            "kxed_http_request_abandon_total",
             "counter",
             "HTTP requests dropped before a response because the client left or shutdown cancelled the connection.",
         );
@@ -76,7 +76,7 @@ impl HttpAbandonedRequests {
         ] {
             let _ = writeln!(
                 output,
-                "kxed_http_requests_abandoned_total{{reason=\"{reason}\"}} {value}"
+                "kxed_http_request_abandon_total{{reason=\"{reason}\"}} {value}"
             );
         }
     }

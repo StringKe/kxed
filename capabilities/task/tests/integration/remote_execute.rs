@@ -232,7 +232,7 @@ async fn a_remote_handler_panic_is_reported_as_a_panic_failure() {
         handle.outcome().await.unwrap().as_ref(),
         &TaskOutcome::Failed(kxed_task::TaskFailure::Panic)
     );
-    let metric = "kxed_task_panic_total{stage=\"normal\"}";
+    let metric = "kxed_task_panic_total{phase=\"normal\"}";
     assert_eq!(
         support::metrics::gauge(&source.render_metrics(), metric),
         Some(1)

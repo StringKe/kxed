@@ -61,7 +61,7 @@ async fn a_task_that_keeps_killing_its_owner_settles_lost_after_bounded_takeover
         .unwrap()
         .unwrap();
     assert_eq!(outcome.as_ref(), &TaskOutcome::Lost);
-    let lost = "kxed_task_terminal_total{mode=\"normal\",status=\"lost\"} 1";
+    let lost = "kxed_task_terminal_total{mode=\"normal\",state=\"lost\"} 1";
     until(|| last.render_metrics().lines().any(|line| line == lost)).await;
     last.shutdown().await.unwrap();
 }

@@ -44,7 +44,7 @@ pub async fn settled(service: &TaskService) -> Result<Sample, String> {
                     .map(|mode| {
                         metric_sum(
                             &metrics,
-                            &format!("kxed_task_started_total{{mode=\"{mode}\","),
+                            &format!("kxed_task_start_total{{mode=\"{mode}\","),
                         )
                         .map(|count| (mode.to_owned(), count))
                     })
@@ -101,7 +101,7 @@ pub fn succeeded(service: &TaskService, mode: &str) -> Result<u64, String> {
 }
 
 fn succeeded_prefix(mode: &str) -> String {
-    format!("kxed_task_terminal_total{{mode=\"{mode}\",status=\"succeeded\"}}")
+    format!("kxed_task_terminal_total{{mode=\"{mode}\",state=\"succeeded\"}}")
 }
 
 fn metric_sum(metrics: &str, prefix: &str) -> Result<u64, String> {

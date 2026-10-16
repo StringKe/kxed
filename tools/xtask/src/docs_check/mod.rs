@@ -56,6 +56,7 @@ mod naming_exceptions;
 mod non_exhaustive;
 #[cfg(test)]
 mod non_exhaustive_tests;
+mod observability_renames;
 mod ownership;
 #[cfg(test)]
 mod ownership_tests;

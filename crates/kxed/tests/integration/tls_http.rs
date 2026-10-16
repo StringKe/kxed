@@ -166,7 +166,7 @@ async fn a_client_that_never_says_hello_is_closed_at_the_handshake_timeout() {
     let management = running.management_addr().expect("management");
     let failures = metric(
         management,
-        "kxed_tls_handshake_failure_total{listener=\"http\"}",
+        "kxed_tls_handshake_failure_total{protocol=\"http\"}",
     )
     .await;
     let mut silent = tokio::net::TcpStream::connect(running.http_addr())
@@ -176,7 +176,7 @@ async fn a_client_that_never_says_hello_is_closed_at_the_handshake_timeout() {
     let closed = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, silent.read(&mut buf)).await;
     let after = metric(
         management,
-        "kxed_tls_handshake_failure_total{listener=\"http\"}",
+        "kxed_tls_handshake_failure_total{protocol=\"http\"}",
     )
     .await;
     running.shutdown().await.expect("shutdown");

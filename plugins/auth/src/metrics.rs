@@ -10,8 +10,8 @@ const FAMILY: &str = "kxed_auth_decisions_total";
 const UNAVAILABLE_FAMILY: &str = "kxed_auth_unavailable_total";
 const TIMEOUT_FAMILY: &str = "kxed_auth_store_timeout_total";
 const RENEW_FAMILY: &str = "kxed_auth_renew_failure_total";
-const EXHAUSTED_FAMILY: &str = "kxed_auth_store_pool_exhausted_total";
-const SATURATED_FAMILY: &str = "kxed_auth_login_limit_saturated_total";
+const EXHAUSTED_FAMILY: &str = "kxed_auth_store_pool_exhaustion_total";
+const SATURATED_FAMILY: &str = "kxed_auth_login_limit_saturation_total";
 
 /// HTTP authentication stage 对一次请求给出的结果。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -82,7 +82,7 @@ impl AuthMetrics {
         self
     }
 
-    /// `path` 为 `request`（请求与管理 API）或 `background`（后台清理、存储健康探测与旧 cookie ID 重试）。
+    /// `path` 即指标的 `source` 标签，为 `request`（请求与管理 API）或 `background`（后台清理、存储健康探测与旧 cookie ID 重试）。
     pub fn store_timeouts(&self, guard: &str, path: &str) -> u64 {
         self.timeouts
             .get(guard)
@@ -122,7 +122,7 @@ impl AuthMetrics {
         for cause in UnavailableCause::ALL {
             let _ = writeln!(
                 output,
-                "{UNAVAILABLE_FAMILY}{{cause=\"{cause}\"}} {}",
+                "{UNAVAILABLE_FAMILY}{{reason=\"{cause}\"}} {}",
                 cause.count()
             );
         }
@@ -132,7 +132,7 @@ impl AuthMetrics {
                 let value = timeouts.count(path);
                 let _ = writeln!(
                     output,
-                    "{TIMEOUT_FAMILY}{{guard=\"{guard}\",path=\"{path}\"}} {value}"
+                    "{TIMEOUT_FAMILY}{{guard=\"{guard}\",source=\"{path}\"}} {value}"
                 );
             }
         }
@@ -194,7 +194,7 @@ impl AuthMetrics {
 fn header(output: &mut String, family: &str) {
     let help = match family {
         FAMILY => "HTTP authentication results by primary guard and outcome.",
-        UNAVAILABLE_FAMILY => "Authentication unavailable results by cause.",
+        UNAVAILABLE_FAMILY => "Authentication unavailable results by reason.",
         TIMEOUT_FAMILY => "Authentication store operations that exceeded their timeout.",
         RENEW_FAMILY => "Authentication record renewals that failed while the request still succeeded.",
         SATURATED_FAMILY => "Sign-ins that hit the account-wide or two-factor failure limit, by limit.",

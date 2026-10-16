@@ -63,7 +63,7 @@ fn unknown_metrics_and_families_missing_from_the_design_table_fail() {
 
 #[test]
 fn the_design_table_is_read_from_section_18_2_only() {
-    let design = "## 18. Metrics\n\n### 18.2 Metrics\n\n| 领域 | Series |\n|---|---|\n| Runtime | `kxed_ready`、`kxed_plugin_ready{plugin}` |\n\n### 18.3 Logging\n\n| a | b |\n|---|---|\n| x | `kxed_log_total` |\n";
+    let design = "## 18. Metrics\n\n### 18.2 Metrics\n\n| 领域 | Series |\n|---|---|\n| Runtime | `kxed_ready`、`kxed_plugin_ready{name}` |\n\n### 18.3 Logging\n\n| a | b |\n|---|---|\n| x | `kxed_log_total` |\n";
     assert_eq!(
         metrics::design_table(design),
         set(&["kxed_ready", "kxed_plugin_ready"])
@@ -135,8 +135,8 @@ fn yaml(source: &str) -> serde_norway::Value {
     serde_norway::from_str(source).unwrap()
 }
 
-const RULES: &str = "groups:\n  - name: kxed\n    rules:\n      - alert: KxedDown\n        expr: up == 0\n      - alert: KxedSlow\n        expr: x > 1\n";
-const TEST: &str = "rule_files:\n  - prometheus-rules.yaml\ntests:\n  - interval: 1m\n    alert_rule_test:\n      - alertname: KxedDown\n        eval_time: 1m\n      - alertname: KxedSlow\n        eval_time: 1m\n";
+const RULES: &str = "groups:\n  - name: kxed\n    rules:\n      - alert: KxedDown\n        expr: up == 0\n      - alert: KxedLatencyHigh\n        expr: x > 1\n";
+const TEST: &str = "rule_files:\n  - prometheus-rules.yaml\ntests:\n  - interval: 1m\n    alert_rule_test:\n      - alertname: KxedDown\n        eval_time: 1m\n      - alertname: KxedLatencyHigh\n        eval_time: 1m\n";
 const README: &str = "# 告警\n\n| 文件 | 告警数 | 覆盖 |\n|---|---|---|\n| [`prometheus-rules.yaml`](prometheus-rules.yaml) | 两条 | 宕机与变慢 |\n";
 
 #[test]
@@ -180,7 +180,7 @@ fn a_wrong_count_an_untested_alert_or_an_unlisted_file_fails() {
     let tests = BTreeMap::from([
         (
             "prometheus-rules.test.yaml".to_owned(),
-            yaml(&TEST.replace("alertname: KxedSlow", "alertname: KxedDown")),
+            yaml(&TEST.replace("alertname: KxedLatencyHigh", "alertname: KxedDown")),
         ),
         ("prometheus-extra.test.yaml".to_owned(), yaml(&other)),
     ]);
@@ -191,7 +191,7 @@ fn a_wrong_count_an_untested_alert_or_an_unlisted_file_fails() {
             "deploy/observability/README.md has no 告警数 row for prometheus-extra.yaml",
             "deploy/observability/prometheus-extra.yaml: alert KxedExtra has no alertname case in a *.test.yaml that loads prometheus-extra.yaml",
             "deploy/observability/README.md:5: prometheus-rules.yaml has 2 alerts but the table says 3",
-            "deploy/observability/prometheus-rules.yaml: alert KxedSlow has no alertname case in a *.test.yaml that loads prometheus-rules.yaml",
+            "deploy/observability/prometheus-rules.yaml: alert KxedLatencyHigh has no alertname case in a *.test.yaml that loads prometheus-rules.yaml",
         ]
     );
 }

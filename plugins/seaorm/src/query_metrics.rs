@@ -16,7 +16,7 @@ fn record(info: &Info<'_>) {
     let outcome = if info.failed { "error" } else { "ok" };
     metrics::histogram!(
         QUERY_DURATION,
-        "kind" => kind(&info.statement.sql),
+        "operation" => kind(&info.statement.sql),
         "outcome" => outcome
     )
     .record(info.elapsed.as_secs_f64());

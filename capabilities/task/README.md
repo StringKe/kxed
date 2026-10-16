@@ -67,7 +67,7 @@ async fn sum(ctx: &AppCtx) -> Result<u64, AppErr> {
 
 `Submit` 的链式方法控制单次提交：`.deadline` 绝对截止、`.timeout` 总执行时限（两者二选一）、`.retry` 重试策略、`.key` 幂等键、`.affinity` 放置亲和、`.cancellation` 取消令牌。结果上限跟随声明的 `max_result`，`.max_result(bytes)` 只用于把这次提交的上限收得比声明更紧。单次尝试时限由 `RetryPolicy::with_attempt_timeout` 设置。上限是硬约束，构造时不报错，`.await` 时超出即 `TaskSubmitError::InvalidOptions(TaskOptionsError)`：总尝试至多 16 次、退避至多 1 小时、单次尝试与总执行时限各至多 24 小时、幂等键 1 到 256 字节（code `task_invalid_idempotency_key`）、结果编码至少 64 字节。
 
-`kxed_task_attempt_total{outcome}` 统计 Normal 和子任务的每次执行，包括触发重试的失败。`kxed_task_panic_total{stage="normal|map|reduce"}` 统计协调者观测到的 panic，普通任务与子任务使用 `normal`。Mapper 和 Reducer 的 panic 不冒充 Normal attempt。panic 同时输出带 stage、mode、kind、TaskId 和声明名字的 ERROR 日志，不输出 panic message、payload 或 result。远端执行的 panic 在协调者收到结果后计数，持久任务的接管和重试分别按实际观测计数。
+`kxed_task_attempt_total{outcome}` 统计 Normal 和子任务的每次执行，包括触发重试的失败。`kxed_task_panic_total{phase="normal|map|reduce"}` 统计协调者观测到的 panic，普通任务与子任务使用 `normal`。Mapper 和 Reducer 的 panic 不冒充 Normal attempt。panic 同时输出带 phase、mode、kind、TaskId 和声明名字的 ERROR 日志，不输出 panic message、payload 或 result。远端执行的 panic 在协调者收到结果后计数，持久任务的接管和重试分别按实际观测计数。
 
 ## 容量与背压
 

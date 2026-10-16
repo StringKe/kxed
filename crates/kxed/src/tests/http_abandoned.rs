@@ -57,11 +57,11 @@ async fn a_request_abandoned_by_its_client_is_counted_outside_the_status_classes
     abandon_pending_request(&runtime, false).await;
     wait_for_metrics_line(
         &runtime,
-        "kxed_http_requests_abandoned_total{reason=\"client_gone\"} 1\n",
+        "kxed_http_request_abandon_total{reason=\"client_gone\"} 1\n",
     )
     .await;
     let metrics = runtime.render_metrics();
-    assert!(metrics.contains("kxed_http_requests_abandoned_total{reason=\"shutdown_abort\"} 0\n"));
+    assert!(metrics.contains("kxed_http_request_abandon_total{reason=\"shutdown_abort\"} 0\n"));
     assert!(metrics.contains("kxed_http_responses_total{class=\"5xx\"} 0\n"));
     assert!(metrics.contains("kxed_handler_panic_total 0\n"));
     runtime.shutdown().await.expect("shutdown");
@@ -74,7 +74,7 @@ async fn a_panic_while_dropping_an_abandoned_handler_is_counted() {
     abandon_pending_request(&runtime, true).await;
     wait_for_metrics_line(
         &runtime,
-        "kxed_http_requests_abandoned_total{reason=\"client_gone\"} 1\n",
+        "kxed_http_request_abandon_total{reason=\"client_gone\"} 1\n",
     )
     .await;
     wait_for_metrics_line(&runtime, "kxed_handler_panic_total 1\n").await;

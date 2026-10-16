@@ -175,7 +175,7 @@ fn run_isolated(
             // 协调者只收到 Panic 分类并由它计数；源码位置只在执行进程里，这里记下。
             Ok(Ok(Guarded::Completed(Err(panic)))) => {
                 tracing::error!(
-                    stage = "normal",
+                    phase = "normal",
                     task_id = %task_id,
                     identity,
                     location = panic.location.as_deref(),

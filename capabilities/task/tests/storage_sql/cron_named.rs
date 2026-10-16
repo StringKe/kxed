@@ -182,7 +182,7 @@ async fn reconciliation_cancels_only_app_plans_that_are_no_longer_declared() {
     assert_eq!(retired, vec![dropped.id()]);
     let metrics = scheduler.service.render_metrics();
     assert!(
-        metrics.contains("\nkxed_task_cron_reconcile_retired_total 1\n"),
+        metrics.contains("\nkxed_task_cron_reconcile_retire_total 1\n"),
         "{metrics}"
     );
     let schedules = listed(&scheduler.service).await;

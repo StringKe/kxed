@@ -13,12 +13,12 @@ const REPLY_MISMATCH: &str = "Redis reply does not belong to this call";
 const COUNTERS: [(&str, &str); 8] = [
     (
         "lost",
-        "kxed_task_terminal_total{mode=\"normal\",status=\"lost\"}",
+        "kxed_task_terminal_total{mode=\"normal\",state=\"lost\"}",
     ),
     ("attempt_lost", "kxed_task_attempt_total{outcome=\"lost\"}"),
     (
         "generation_ignored",
-        "kxed_task_settlement_ignored_total{reason=\"generation\"}",
+        "kxed_task_settlement_ignore_total{reason=\"generation\"}",
     ),
     ("handoff", "kxed_task_handoff_total{outcome=\"released\"}"),
     (

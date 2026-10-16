@@ -120,7 +120,7 @@ async fn acked_topic_fanout_is_ok_while_any_peer_acks_and_busy_only_when_none_do
     );
     let metrics = source.render_metrics();
     assert!(
-        metrics.contains("kxed_fabric_tell_busy_total{dest=\"topic\"} 1"),
+        metrics.contains("kxed_fabric_tell_busy_total{target=\"topic\"} 1"),
         "全部失败必须与 tell 一样计入 Busy"
     );
     assert!(metrics.contains("kxed_fabric_tell_reject_total{reason=\"busy\"} 1"));
@@ -190,7 +190,7 @@ async fn topic_fanout_to_disconnected_peers_reports_peer_dead_not_busy() {
     );
     let metrics = source.render_metrics();
     assert!(metrics.contains("kxed_fabric_tell_reject_total{reason=\"peer_dead\"} 2"));
-    assert!(metrics.contains("kxed_fabric_tell_busy_total{dest=\"topic\"} 0"));
+    assert!(metrics.contains("kxed_fabric_tell_busy_total{target=\"topic\"} 0"));
     assert!(metrics.contains("kxed_fabric_tell_reject_total{reason=\"busy\"} 0"));
     assert_eq!(
         source.metrics().topic_partial_busy.load(Ordering::Relaxed),

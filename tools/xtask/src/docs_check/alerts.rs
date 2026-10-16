@@ -13,10 +13,20 @@ pub const DIR: &str = "deploy/observability";
 pub const README: &str = "deploy/observability/README.md";
 const COUNT_COLUMN: &str = "告警数";
 const ALERT_PREFIX: &str = "Kxed";
-const BARE_ENDINGS: &[&str] = &["Drop", "Reject", "Stall", "Errors"];
+/// `docs/NAMING.md` 第 7 节的告警状态词表。
+#[rustfmt::skip]
+const STATES: &[&str] = &[
+    "Failed", "Rejected", "Dropped", "Stalled", "Retired", "Reaped", "Skipped", "Cancelled",
+    "Forced", "Settled", "Released", "Jumped", "Panicked", "Skewed", "Mismatched", "DeadLettered",
+    "Declined", "Failing", "RatioHigh", "RatioCritical", "LatencyHigh", "LagHigh", "WaitHigh",
+    "Sustained", "Saturated", "Stuck", "Growing", "ProcessLocal", "NotReady", "Unavailable",
+    "Degraded", "Undersized", "OverCapacity", "NeverPrimed", "Down", "Absent", "Mismatch",
+    "Silent", "NearLimit",
+];
 
 pub fn check(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
     let mut rules = BTreeMap::new();
+    let mut expressions = BTreeMap::new();
     let mut tests = BTreeMap::new();
     for name in tracked
         .files_in(DIR)
@@ -29,24 +39,28 @@ pub fn check(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
         if name.ends_with(".test.yaml") {
             tests.insert(name, value);
         } else {
-            let alerts = alert_names(&value);
+            let alerts = alert_rules(&value);
             if !alerts.is_empty() {
-                rules.insert(name, alerts);
+                rules.insert(
+                    name.clone(),
+                    alerts.iter().map(|(alert, _)| alert.clone()).collect(),
+                );
+                expressions.insert(name, alerts);
             }
         }
     }
     let mut failures = compare(&read(root, README)?, &rules, &tests);
-    failures.extend(names(&rules));
+    failures.extend(names(&expressions));
     Ok(failures)
 }
 
-/// 告警名是 `Kxed<域><主语><状态>`；一次性事件用过去分词，所以不以动词原形或复数名词结尾（`docs/NAMING.md` 第 7 节）。
-pub fn names(rules: &BTreeMap<String, Vec<String>>) -> Vec<String> {
+/// 告警名是 `Kxed<域><主语><状态>`，状态取词表；`increase(..) > 0` 的一次性事件以过去分词结尾（`docs/NAMING.md` 第 7 节）。
+pub fn names(rules: &BTreeMap<String, Vec<(String, String)>>) -> Vec<String> {
     let mut failures = Vec::new();
     for (file, alerts) in rules {
-        for alert in alerts
+        for (alert, expr) in alerts
             .iter()
-            .filter(|alert| !ALERTS.contains(&alert.as_str()))
+            .filter(|(alert, _)| !ALERTS.contains(&alert.as_str()))
         {
             let body = alert.strip_prefix(ALERT_PREFIX).unwrap_or_default();
             let shaped = body.starts_with(|character: char| character.is_ascii_uppercase())
@@ -55,13 +69,44 @@ pub fn names(rules: &BTreeMap<String, Vec<String>>) -> Vec<String> {
                     .all(|character| character.is_ascii_alphanumeric());
             if !shaped {
                 failures.push(format!("{DIR}/{file}: alert {alert} is not named {ALERT_PREFIX}<Domain><Subject><State>"));
+                continue;
             }
-            if let Some(ending) = BARE_ENDINGS.iter().find(|ending| alert.ends_with(**ending)) {
-                failures.push(format!("{DIR}/{file}: alert {alert} ends with {ending}; a one-off event ends with a past participle (Dropped, Rejected, Stalled) and a rate with Failing or RatioHigh"));
+            if !STATES.iter().any(|state| body.ends_with(state)) {
+                failures.push(format!("{DIR}/{file}: alert {alert} does not end with a state word listed in docs/NAMING.md section 7"));
+            }
+            let last = body
+                .rfind(|character: char| character.is_ascii_uppercase())
+                .map_or(body, |at| &body[at..]);
+            if counts_events(expr) && !last.ends_with("ed") {
+                failures.push(format!("{DIR}/{file}: alert {alert} fires on increase(..) > 0, so it ends with a past participle such as Failed or Dropped"));
             }
         }
     }
     failures
+}
+
+/// 表达式里有一处 `increase(..)` 紧跟（可隔着外层右括号）`> 0`。
+fn counts_events(expr: &str) -> bool {
+    expr.match_indices("increase(").any(|(start, call)| {
+        let mut depth = 0usize;
+        let rest = &expr[start + call.len() - 1..];
+        let Some(end) = rest.char_indices().find_map(|(at, character)| {
+            match character {
+                '(' => depth += 1,
+                ')' => depth -= 1,
+                _ => {}
+            }
+            (depth == 0).then_some(at)
+        }) else {
+            return false;
+        };
+        rest[end + 1..]
+            .trim_start_matches(|character: char| character == ')' || character.is_whitespace())
+            .strip_prefix("> 0")
+            .is_some_and(|after| {
+                !after.starts_with(|character: char| character == '.' || character.is_ascii_digit())
+            })
+    })
 }
 
 pub fn compare(
@@ -103,7 +148,16 @@ pub fn compare(
     failures
 }
 
+#[cfg(test)]
 pub fn alert_names(rules: &Value) -> Vec<String> {
+    alert_rules(rules)
+        .into_iter()
+        .map(|(alert, _)| alert)
+        .collect()
+}
+
+/// （告警名, 表达式）。
+pub fn alert_rules(rules: &Value) -> Vec<(String, String)> {
     let groups = rules
         .get("groups")
         .and_then(Value::as_sequence)
@@ -112,7 +166,11 @@ pub fn alert_names(rules: &Value) -> Vec<String> {
     groups
         .filter_map(|group| group.get("rules")?.as_sequence())
         .flatten()
-        .filter_map(|rule| Some(rule.get("alert")?.as_str()?.to_owned()))
+        .filter_map(|rule| {
+            let alert = rule.get("alert")?.as_str()?.to_owned();
+            let expr = rule.get("expr").and_then(Value::as_str).unwrap_or_default();
+            Some((alert, expr.to_owned()))
+        })
         .collect()
 }
 

@@ -13,7 +13,7 @@ const REJECT_HELP: &str =
 const CLUSTERED_METRIC: &str = "kxed_security_rate_limit_process_local_clustered";
 const CLUSTERED_HELP: &str =
     "1 when the security plugin counts rate limits per process in a clustered process.";
-const FORWARDED_IGNORED_METRIC: &str = "kxed_security_forwarded_header_ignored_total";
+const FORWARDED_IGNORED_METRIC: &str = "kxed_security_forwarded_header_ignore_total";
 const FORWARDED_IGNORED_HELP: &str = "Requests carrying X-Forwarded-For, X-Real-IP or Forwarded that are keyed on the connecting peer: security.trusted_proxy.policy is unset or peer, or the peer is outside security.trusted_proxy.cidrs.";
 const RATE_LIMIT_AFTER: &str = "x-ratelimit-after";
 const REASONS: usize = 6;

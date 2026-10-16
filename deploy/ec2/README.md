@@ -12,7 +12,7 @@ binary_sha256="$(sha256sum target/release/kxed-example-full-backend | awk '{prin
 printf '%s  /opt/kxed/bin/kxed-example-full-backend\n' "$binary_sha256" > kxed.sha256
 ```
 
-`KXED_BUILD_REVISION` 在编译期写进 `kxed_build_info` 的 `revision` label，同一 job 的实例跑着不同 revision 时 `KxedBuildSkew` 据此告警。把 `kxed.sha256` 与 binary 一起作为同一 release artifact 发布。systemd 在每次启动前执行 `sha256sum --check`，checksum 不一致或文件缺失时拒绝启动；不要从实例本地重新编译不同产物。
+`KXED_BUILD_REVISION` 在编译期写进 `kxed_build_info` 的 `revision` label，同一 job 的实例跑着不同 revision 时 `KxedBuildRevisionMismatch` 据此告警。把 `kxed.sha256` 与 binary 一起作为同一 release artifact 发布。systemd 在每次启动前执行 `sha256sum --check`，checksum 不一致或文件缺失时拒绝启动；不要从实例本地重新编译不同产物。
 
 在每台 EC2 创建系统用户，把产物装进按 revision 分开的目录，再让 `/opt/kxed/bin/kxed-example-full-backend` 指向它。checksum 文件里写的是这个链接路径，`sha256sum --check` 跟随链接校验当前 release 的 binary；上一版的目录保留在原处，回退时把链接指回去，见 [`deploy/README.md`](../README.md#数据层运维)：
 

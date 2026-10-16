@@ -162,7 +162,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | 接管门控 | 新 owner 冷激活 Resident 前的等待：完成与前任的 release 握手，或等满接管跨度（见第三节 takeover window、接管跨度）。门控第一次放行即 takeover settled | [RESIDENT 第 6 节](RESIDENT.md#6-接管门控) |
 | 进程内承认 | `fabric.allow_process_local` 列出的数据（`session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth`、`object_store`）：承认集群里它们按进程各存一份。未列出而落到进程内实现时，带 seeds 启动的进程拒绝启动 | [SCALING](SCALING.md#进程内数据的判定) |
 | 运维端口 | `server.management.bind`：`/healthz`、`/readyz`、`/metrics` 只在这里应答，`stat --remote` 读的 `/stat` 只挂在这里；业务端口离开回环时必须配置 | [deploy](../deploy/README.md#运维端口) |
-| 执行信封格式（ENVELOPE_FORMAT） | Task 记录里执行信封首字节的格式号（`kxed_task::storage::ENVELOPE_FORMAT`）。binary 读得懂本格式与前一个格式；读不懂的记录不执行、不结算，计入 `kxed_task_unexplained_total{outcome="foreign_format"}`，用 `task list --foreign-format` 列出、`task cancel --foreign-format` 结束。格式变化的发布整批替换。与 Event 的 WebSocket JSON 信封无关 | [deploy 的回退到上一版 binary](../deploy/README.md#回退到上一版-binary)，记录格式见 [Task 存储合同](../capabilities/task/STORAGE.md) |
+| 执行信封格式（ENVELOPE_FORMAT） | Task 记录里执行信封首字节的格式号（`kxed_task::storage::ENVELOPE_FORMAT`）。binary 读得懂本格式与前一个格式；读不懂的记录不执行、不结算，计入 `kxed_task_unexplained_records_total{outcome="foreign_format"}`，用 `task list --foreign-format` 列出、`task cancel --foreign-format` 结束。格式变化的发布整批替换。与 Event 的 WebSocket JSON 信封无关 | [deploy 的回退到上一版 binary](../deploy/README.md#回退到上一版-binary)，记录格式见 [Task 存储合同](../capabilities/task/STORAGE.md) |
 
 ## 框架内部机制
 

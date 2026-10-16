@@ -36,7 +36,7 @@ tests:
         values: '0 0 1 1 1 1 0 0'
     alert_rule_test:
       - eval_time: 4m
-        alertname: KxedPlacementSilentPeers
+        alertname: KxedPlacementPeerSilent
         exp_alerts:
           - exp_labels:
               instance: background-1
@@ -47,7 +47,7 @@ tests:
               description: 'Gossip still reports 1 member(s) as live, but no placement probe has arrived from them over the Fabric session for more than three seconds. Until a quorum of members has reported them silent for fifteen seconds they stay in the HRW candidate set, so the entities they own are unavailable from this process while its own placement view stays healthy; after that kxed_fabric_placement_excluded_peers rises and their entities move to the remaining members. Inspect the Fabric cluster port, NetworkPolicy or Security Group rules, and one-way packet loss between the processes.'
       # 探针恢复后立刻熄灭。
       - eval_time: 7m
-        alertname: KxedPlacementSilentPeers
+        alertname: KxedPlacementPeerSilent
         exp_alerts: []
 
   - interval: 1m
@@ -58,7 +58,7 @@ tests:
         values: '0 0 0 0 0 4 4 4'
     alert_rule_test:
       - eval_time: 7m
-        alertname: KxedPlacementFenceSkew
+        alertname: KxedPlacementFenceSkewed
         exp_alerts:
           - exp_labels:
               instance: background-1
@@ -75,12 +75,12 @@ tests:
         values: '0 0 0 0 0 0 0 0'
     alert_rule_test:
       - eval_time: 7m
-        alertname: KxedPlacementFenceSkew
+        alertname: KxedPlacementFenceSkewed
         exp_alerts: []
 
   - interval: 1m
     input_series:
-      - series: 'kxed_resident_call_retried_total{job="kxed",instance="background-1"}'
+      - series: 'kxed_resident_call_retry_total{job="kxed",instance="background-1"}'
         values: '0 30 60 90 120 150 180 210 240 270 300 330 360'
       - series: 'kxed_resident_call_total{job="kxed",instance="background-1",outcome="ok"}'
         values: '0 100 200 300 400 500 600 700 800 900 1000 1100 1200'
@@ -102,7 +102,7 @@ tests:
   # 常态收敛：重试只占少数调用，比例判据必须全程静默。
   - interval: 1m
     input_series:
-      - series: 'kxed_resident_call_retried_total{job="kxed",instance="background-1"}'
+      - series: 'kxed_resident_call_retry_total{job="kxed",instance="background-1"}'
         values: '0 1 2 3 4 5 6 7 8 9 10 11 12'
       - series: 'kxed_resident_call_total{job="kxed",instance="background-1",outcome="ok"}'
         values: '0 100 200 300 400 500 600 700 800 900 1000 1100 1200'
@@ -122,7 +122,7 @@ tests:
         values: '0 1000 2000 3000 4000 5000 6000 7000 8000 9000 10000 11000 12000'
     alert_rule_test:
       - eval_time: 12m
-        alertname: KxedPlacementClaimBackpressure
+        alertname: KxedPlacementClaimBackpressureRatioHigh
         exp_alerts:
           - exp_labels:
               job: kxed
@@ -140,7 +140,7 @@ tests:
         values: '0 100 200 300 400 500 600 700 800 900 1000 1100 1200'
     alert_rule_test:
       - eval_time: 12m
-        alertname: KxedPlacementClaimBackpressure
+        alertname: KxedPlacementClaimBackpressureRatioHigh
         exp_alerts: []
 
   - interval: 1m

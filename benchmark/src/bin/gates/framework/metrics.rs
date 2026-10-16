@@ -33,12 +33,12 @@ fn parse(body: &str) -> Result<Metrics, String> {
     Ok(Metrics {
         delayed_started: value(
             body,
-            "kxed_task_started_total{mode=\"normal\",trigger=\"after\"}",
+            "kxed_task_start_total{mode=\"normal\",trigger=\"after\"}",
         )?,
         cancel_requests: value(body, "kxed_task_cancel_total{outcome=\"cancelled\"}")?,
         normal_success: value(
             body,
-            "kxed_task_terminal_total{mode=\"normal\",status=\"succeeded\"}",
+            "kxed_task_terminal_total{mode=\"normal\",state=\"succeeded\"}",
         )?,
         admission_closed: value(
             body,
@@ -48,11 +48,11 @@ fn parse(body: &str) -> Result<Metrics, String> {
         remote_routes: value(body, "kxed_task_route_total{scope=\"remote\"}")?,
         map_success: value(
             body,
-            "kxed_task_terminal_total{mode=\"map_reduce\",status=\"succeeded\"}",
+            "kxed_task_terminal_total{mode=\"map_reduce\",state=\"succeeded\"}",
         )?,
         map_started: value(
             body,
-            "kxed_task_started_total{mode=\"map_reduce\",trigger=\"now\"}",
+            "kxed_task_start_total{mode=\"map_reduce\",trigger=\"now\"}",
         )?,
         storage_errors: [
             "claim",

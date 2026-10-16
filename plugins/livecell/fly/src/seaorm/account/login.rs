@@ -11,7 +11,7 @@ use std::net::IpAddr;
 use subtle::ConstantTimeEq;
 
 /// warn 按窗口合并，告警规则按这个计数判断满额是否持续。
-const SATURATED_METRIC: &str = "kxed_fly_login_limit_saturated_total";
+const SATURATED_METRIC: &str = "kxed_fly_login_limit_saturation_total";
 
 async fn reserved<C: ConnectionTrait>(
     db: &C,

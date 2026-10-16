@@ -9,7 +9,7 @@ use serde_json::json;
 use tower::ServiceExt;
 
 const CSP: &str = "content-security-policy";
-const IGNORED: &str = "kxed_security_forwarded_header_ignored_total";
+const IGNORED: &str = "kxed_security_forwarded_header_ignore_total";
 
 #[test]
 fn trusted_proxy_policy_defaults_to_unset_and_accepts_only_the_three_values() {

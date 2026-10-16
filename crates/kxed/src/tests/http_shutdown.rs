@@ -168,7 +168,7 @@ async fn a_pending_http_handler_is_released_when_the_http_drain_slice_elapses() 
     assert_eq!(PENDING_HANDLER_DROPS.load(Ordering::Acquire), 1);
     let metrics = runtime.render_metrics();
     assert!(metrics.contains("kxed_http_request_in_flight 0\n"));
-    assert!(metrics.contains("kxed_http_requests_abandoned_total{reason=\"shutdown_abort\"} 1\n"));
+    assert!(metrics.contains("kxed_http_request_abandon_total{reason=\"shutdown_abort\"} 1\n"));
     assert!(
         probe_socket_is_released(&mut client).await,
         "the client socket must be closed once the HTTP drain slice elapses"

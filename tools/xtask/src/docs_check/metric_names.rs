@@ -1,5 +1,5 @@
 //! 生产代码产生的 `kxed_*` 指标名按 Prometheus 约定书写：在途数是 `_in_flight`，结局计数器用单数的动词原形或名词
-//! （`_reject_total`、`_drop_total`），`_in_flight` 与 `_limit` 之前的主语用单数，同一个事件只有一种后缀。
+//! （`_reject_total`、`_evict_total`），`_in_flight` 与 `_limit` 之前的主语用单数，同一个事件只有一种后缀。
 
 use super::metrics::PREFIX;
 use super::{sources, Tracked};
@@ -7,14 +7,37 @@ use anyhow::Result;
 use std::collections::BTreeSet;
 use std::path::Path;
 
-/// （结局后缀, 现行写法）。
+/// `_total` 前最后一个词的（旧写法, 现行写法）；表外以 `ed` 结尾的词同样是过去分词。
 const OUTCOMES: &[(&str, &str)] = &[
-    ("_rejected_total", "_reject_total"),
-    ("_dropped_total", "_drop_total"),
-    ("_errors_total", "_error_total"),
-    ("_failures_total", "_failure_total"),
-    ("_failed_total", "_failure_total"),
-    ("_timeouts_total", "_timeout_total"),
+    ("rejected", "reject"),
+    ("dropped", "drop"),
+    ("errors", "error"),
+    ("failures", "failure"),
+    ("failed", "failure"),
+    ("timeouts", "timeout"),
+    ("panicked", "panic"),
+    ("cancelled", "cancel"),
+    ("evicted", "evict"),
+    ("eviction", "evict"),
+    ("retried", "retry"),
+    ("abandoned", "abandon"),
+    ("started", "start"),
+    ("ignored", "ignore"),
+    ("skipped", "skip"),
+    ("accepted", "accept"),
+    ("closed", "close"),
+    ("reaped", "reap"),
+    ("lagged", "lag"),
+    ("expired", "expire"),
+    ("forwarded", "forward"),
+    ("superseded", "supersede"),
+    ("retired", "retire"),
+    ("forced", "force"),
+    ("received", "receive"),
+    ("sent", "send"),
+    ("exhausted", "exhaustion"),
+    ("saturated", "saturation"),
+    ("suppressed", "suppression"),
 ];
 const SINGULAR_BEFORE: &[&str] = &["_in_flight", "_limit"];
 /// 单位词本身以 s 结尾，不是复数主语。
@@ -31,10 +54,8 @@ pub fn check(produced: &BTreeSet<String>) -> Vec<String> {
         if metric.contains("inflight") {
             problems.push("writes `inflight`; write `in_flight`".to_owned());
         }
-        if let Some((ending, current)) =
-            OUTCOMES.iter().find(|(ending, _)| metric.ends_with(ending))
-        {
-            problems.push(format!("ends with `{ending}`; write `{current}`"));
+        if let Some(problem) = outcome(metric) {
+            problems.push(problem);
         }
         for ending in SINGULAR_BEFORE {
             let Some(subject) = metric.strip_suffix(ending) else {
@@ -54,4 +75,18 @@ pub fn check(produced: &BTreeSet<String>) -> Vec<String> {
         );
     }
     failures
+}
+
+fn outcome(metric: &str) -> Option<String> {
+    let word = metric.strip_suffix("_total")?.rsplit('_').next()?;
+    if let Some((_, current)) = OUTCOMES.iter().find(|(old, _)| *old == word) {
+        return Some(format!(
+            "ends with `_{word}_total`; write `_{current}_total`"
+        ));
+    }
+    word.ends_with("ed").then(|| {
+        format!(
+            "ends with the past participle `{word}`; write the base verb or a noun before `_total`"
+        )
+    })
 }

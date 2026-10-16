@@ -107,7 +107,7 @@ pub(super) async fn many_sources(db: &DatabaseConnection) {
     assert!(authenticated(
         accounts.login("bob", PASSWORD, source(9)).await
     ));
-    let saturated = "kxed_fly_login_limit_saturated_total{limit=\"account\"} ";
+    let saturated = "kxed_fly_login_limit_saturation_total{limit=\"account\"} ";
     let rendered = exported.render();
     let count = rendered
         .lines()

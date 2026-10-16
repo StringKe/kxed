@@ -188,7 +188,7 @@ tick 对超过 30 次 tick 仍无回执的回合按同一幂等键重交，每�
 
 `N>1` 下同一份代码不变：每个 `(GameRoom::NAME, room_id)` 由放置视图上的 HRW 决定归属，只有 owner 进程激活该房间并触发它的 tick；带 affinity 的结算 Task 被路由到同一个进程。放置视图变化时房间以 `Relocated` 停用，新 owner 重跑 `activate` 从业务存储重建状态。框架不搬运内存，这个示例没有持久层，所以重建就是从零开始。视图 degraded 或 quorum 不成立时，激活与调用一律 `Unavailable`，重试预算耗尽后 HTTP 返回 503。
 
-`/metrics` 上 `kxed_resident_tick_total`、`kxed_resident_tick_error_total`、`kxed_resident_call_retried_total` 与 `kxed_placement_primed` 覆盖这条链路；`cargo xtask default-process-smoke` 在真实进程上断言结算结果与这几个计数器。
+`/metrics` 上 `kxed_resident_tick_total`、`kxed_resident_tick_error_total`、`kxed_resident_call_retry_total` 与 `kxed_placement_primed` 覆盖这条链路；`cargo xtask default-process-smoke` 在真实进程上断言结算结果与这几个计数器。
 
 ## 跨进程 Task 与 Cron 控制面
 

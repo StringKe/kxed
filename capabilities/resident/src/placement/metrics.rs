@@ -189,7 +189,7 @@ impl PlacementMetrics {
         );
         write_counter(
             &mut output,
-            "kxed_placement_lease_expired_total",
+            "kxed_placement_lease_expire_total",
             self.lease_expired_total.load(Ordering::Relaxed),
         );
         write_counter(
@@ -199,7 +199,7 @@ impl PlacementMetrics {
         );
         write_counter(
             &mut output,
-            "kxed_placement_left_at_evicted_total",
+            "kxed_placement_left_at_evict_total",
             self.left_at_evicted_total.load(Ordering::Relaxed),
         );
         write_counter(

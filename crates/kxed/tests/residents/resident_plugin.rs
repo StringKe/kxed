@@ -106,11 +106,11 @@ const RESIDENT_METRIC_SERIES: &[&str] = &[
     "kxed_resident_activate_total",
     "kxed_resident_activate_reject_total",
     "kxed_resident_deactivate_total",
-    "kxed_resident_deactivate_forced_total",
+    "kxed_resident_deactivate_force_total",
     "kxed_resident_call_total",
     "kxed_resident_mailbox_reject_total",
     "kxed_resident_mailbox_drop_total",
-    "kxed_resident_superseded_total",
+    "kxed_resident_supersede_total",
 ];
 
 #[tokio::test]

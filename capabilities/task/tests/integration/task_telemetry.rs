@@ -153,7 +153,7 @@ async fn each_started_attempt_records_its_wait_by_queue_and_name() {
     assert_eq!(sample(&service, echo_wait), 1.0);
     let report_wait = "kxed_task_queue_wait_seconds_count{queue=\"telemetry-reports\",name=\"test.telemetry-report\"} ";
     assert_eq!(sample(&service, report_wait), 1.0);
-    let duration = "kxed_task_duration_seconds_count{mode=\"normal\",status=\"succeeded\",name=\"test.telemetry-report\"} ";
+    let duration = "kxed_task_duration_seconds_count{mode=\"normal\",state=\"succeeded\",name=\"test.telemetry-report\"} ";
     assert_eq!(sample(&service, duration), 1.0);
 }
 

@@ -7,7 +7,7 @@ use anyhow::{bail, ensure, Context, Result};
 use serde_json::Value;
 use std::time::{Duration, Instant};
 
-const STARTED: &str = "kxed_task_started_total{mode=\"normal\",trigger=\"now\"}";
+const STARTED: &str = "kxed_task_start_total{mode=\"normal\",trigger=\"now\"}";
 
 /// 一次请求的结局：`status` 为 `None` 表示没有拿到 HTTP 应答（连接失败、读超时或应答畸形）。
 pub struct Probe {

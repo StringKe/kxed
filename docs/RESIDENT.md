@@ -144,7 +144,7 @@ tick 与 `handle` 在同一个 actor loop 的同一个 `select!` 里竞争，因
 
 tick 不重置空闲计时。空闲判定用循环外维护的绝对截止点，只有真正收到调用才前移；tick 分支不碰它。当前回调结束后，已到期的 idle 优先于下一次 tick，连续逾期的 tick 不会阻止空闲回收。需要常驻必须显式声明 `idle = "0s"` 或把进程级 `residents.idle_timeout` 设为 `0s`。tick 内调用 `ctx.stop()` 或 `ctx.supersede()` 时，在本次回调结束后立即按对应原因停用，不等待下一次业务调用。
 
-tick 没有执行时限，框架不用 `call_timeout` 或其他时长截断它。tick 执行期间同一实体的 actor 不从邮箱取调用，也不做空闲回收：排在后面的 `call` 与 `notify` 一直等到 tick 返回，调用方的截止时间先到时得到 `Timeout`，这些已放弃的 Call 在 tick 返回后出队时被跳过并计入 `kxed_resident_call_abandoned_total`；空闲截止在 tick 期间到期时，本次回调结束后才按 `Idle` 停用。只有让出信号、shutdown 信号与归属失效会打断正在执行的 tick。耗时长或要等外部事件的周期工作不能直接写在 tick 里，应交给 Task 或 `activate` 里 spawn 的后台任务，tick 只做有界的状态推进。`kxed_resident_tick_in_flight` 报告正在执行的 tick 数，`kxed_resident_tick_seconds_total` 累计执行时长，卡住的 tick 表现为前者持续不归零而 `kxed_resident_tick_total` 不再增长。
+tick 没有执行时限，框架不用 `call_timeout` 或其他时长截断它。tick 执行期间同一实体的 actor 不从邮箱取调用，也不做空闲回收：排在后面的 `call` 与 `notify` 一直等到 tick 返回，调用方的截止时间先到时得到 `Timeout`，这些已放弃的 Call 在 tick 返回后出队时被跳过并计入 `kxed_resident_call_abandon_total`；空闲截止在 tick 期间到期时，本次回调结束后才按 `Idle` 停用。只有让出信号、shutdown 信号与归属失效会打断正在执行的 tick。耗时长或要等外部事件的周期工作不能直接写在 tick 里，应交给 Task 或 `activate` 里 spawn 的后台任务，tick 只做有界的状态推进。`kxed_resident_tick_in_flight` 报告正在执行的 tick 数，`kxed_resident_tick_seconds_total` 累计执行时长，卡住的 tick 表现为前者持续不归零而 `kxed_resident_tick_total` 不再增长。
 
 tick 返回 `Err` 只让 `kxed_resident_tick_error_total` 加一并写一条 warn，不停用实体：一次周期性业务错误让整个实体掉线是错的，调用方也观察不到它。tick 里 panic 被独立的 unwind boundary 兜住，同样只计数并写 error，因为 actor task 死掉会在本机表里留下一个不可达 slot。
 
@@ -193,16 +193,16 @@ fence 的高 32 位是**本次激活时刻**的 unix 秒，低 32 位是同一�
 
 `budget_ms` 按毫秒截断：发送侧剩余不足 1ms 时不发出 ask，直接返回 `Timeout`；owner 侧解码帧之后、选路之前预算已经耗尽的同样回 `Timeout`，不冷激活实体。
 
-Call 在邮箱里排队时调用方已经放弃（本地调用方截止时间已过，或远端 owner 的入站等待已到期），actor 出队时不再把它交给 handler，只计入 `kxed_resident_call_abandoned_total`：慢 handler 或长 tick 造成的积压不会让后续已放弃的调用继续执行、把仍在等待的调用一并拖到超时。handler 开始执行之后调用方才放弃的，照常执行完。`budget_ms` 是不兼容的 wire 变更，滚动升级必须整批替换。
+Call 在邮箱里排队时调用方已经放弃（本地调用方截止时间已过，或远端 owner 的入站等待已到期），actor 出队时不再把它交给 handler，只计入 `kxed_resident_call_abandon_total`：慢 handler 或长 tick 造成的积压不会让后续已放弃的调用继续执行、把仍在等待的调用一并拖到超时。handler 开始执行之后调用方才放弃的，照常执行完。`budget_ms` 是不兼容的 wire 变更，滚动升级必须整批替换。
 
 调用方先做本地编码尺寸检查，再按第 5 节的 `route()` 判定：本机 owner 直接投递 inbox；远端 owner 经 Fabric `ask` 发送 `KIND_RESIDENT_CALL`。下表各条都证明 handler 没执行过，区别在于怎么重试：
 
 | 条件 | 处理 | 指标 |
 |---|---|---|
 | 收到 `NotOwner`，或发送前发现对端已退休、session 未建立、Fabric 已关闭（`PeerDead`、`NoRoute`、`Closed`），且选路之后本机视图 epoch 已变 | 按新视图重新 `route`，最多 `residents.placement.max_redirects` 次，全程共享同一个截止时间 | `kxed_resident_redirect_total` |
-| 同上，但视图没变 | 重新选路仍选中同一个节点，因此按 `Unavailable` 走第 4.1 节的退避重试，不消耗重定向预算 | `kxed_resident_call_retried_total` |
+| 同上，但视图没变 | 重新选路仍选中同一个节点，因此按 `Unavailable` 走第 4.1 节的退避重试，不消耗重定向预算 | `kxed_resident_call_retry_total` |
 | owner 侧接管握手未完成、drain、视图 degraded、租约过期或归属已陈旧 | owner 回 `NotOwner`，调用方按上两行处理，不会在接管跨度内对同一 owner 零等待连发 | 同上 |
-| 传输层背压（`AskError::is_backpressure`：本机或对端的 peer credit、在途上限已满） | 按 `Busy` 走第 4.1 节的退避重试，不消耗重定向预算 | `kxed_resident_call_retried_total`；预算耗尽时 `kxed_resident_call_total{outcome="busy"}` |
+| 传输层背压（`AskError::is_backpressure`：本机或对端的 peer credit、在途上限已满） | 按 `Busy` 走第 4.1 节的退避重试，不消耗重定向预算 | `kxed_resident_call_retry_total`；预算耗尽时 `kxed_resident_call_total{outcome="busy"}` |
 
 接收侧在业务解码、冷激活和投递前独立检查本机声明的 `MAX_ENCODED_CALL_BYTES`，`call` 与 `notify` 使用同一上限。超过声明的 call 返回 `TooLarge`；notify 被丢弃并计入 `kxed_resident_notify_drop_total{reason="codec"}`。发送侧已编码成功不替代接收侧检查。
 
@@ -259,7 +259,7 @@ owner 侧 handler 超时在 wire 上编码为独立的 `ResidentCallReply::Timeo
 
 Resident 的全部帧（Call、Notify、Release 及其应答，以及其中的业务 Call、Reply 与错误载荷）都按有界解码，解出一个完整值之后仍有剩余字节时按 `Codec` 处理，不丢弃尾部继续执行。业务错误类型取 `AppErr` 时按 `(status, message, code, retry_after_secs, details)` 五元组编码，见 [`SPEC.md`](SPEC.md) 第 12 节。
 
-`ResidentRef::notify` 是单向 at-most-once 投递：本机 owner 时 `Ok` 表示已进 inbox；远端时 `Ok` 只表示 owner 进程的传输层已收下。视图切换窗口内接收方若已不是 owner，会按自己的视图转发恰好一跳；第二跳仍不命中则丢弃并计入 `kxed_resident_notify_drop_total{reason="relocated"}`。notify 与 `call` 共用第 4.1 节的有界重试，只重试确定没投递出去的 `Unavailable` 与 `Busy`（传输层背压报 `Busy`，对端已退休或 session 未建立报 `Unavailable`），at-most-once 不变；它不参与 `kxed_resident_call_total` 与 `kxed_resident_call_retried_total`。
+`ResidentRef::notify` 是单向 at-most-once 投递：本机 owner 时 `Ok` 表示已进 inbox；远端时 `Ok` 只表示 owner 进程的传输层已收下。视图切换窗口内接收方若已不是 owner，会按自己的视图转发恰好一跳；第二跳仍不命中则丢弃并计入 `kxed_resident_notify_drop_total{reason="relocated"}`。notify 与 `call` 共用第 4.1 节的有界重试，只重试确定没投递出去的 `Unavailable` 与 `Busy`（传输层背压报 `Busy`，对端已退休或 session 未建立报 `Unavailable`），at-most-once 不变；它不参与 `kxed_resident_call_total` 与 `kxed_resident_call_retry_total`。
 
 ### 4.1 框架级有界重试
 
@@ -269,7 +269,7 @@ Resident 的全部帧（Call、Notify、Release 及其应答，以及其中的�
 
 退避从 `initial_backoff` 按指数增长到 `max_backoff`，并叠加半程抖动：实际等待落在基数的 50% 到 100% 之间，被同一次视图变化唤醒的一批调用因此不会在同一时刻再次一起撞上放置面。抖动的熵源是这个 key 的放置 digest 加进程内逐次调用的序号，不用随机数：同一个 key 的并发调用方也各自错开，重试节奏因此不可复现。
 
-重试全程受同一个调用 deadline 约束。次数没用完不代表还等得起：下一次退避会越过 deadline 时立刻返回上一次的错误，绝不为了重试而让调用超时。`call` 每次真正发生的重试让 `kxed_resident_call_retried_total` 加一。
+重试全程受同一个调用 deadline 约束。次数没用完不代表还等得起：下一次退避会越过 deadline 时立刻返回上一次的错误，绝不为了重试而让调用超时。`call` 每次真正发生的重试让 `kxed_resident_call_retry_total` 加一。
 
 `ResidentCallError::Unavailable` 的公开语义没有变，它仍表示暂时没有可用的托管进程，只是现在框架已经替调用方重试过。业务仍可以按自己的策略再重试。
 
@@ -325,7 +325,7 @@ quorum 由 `fabric.placement.expected_nodes` 推出：seeds 非空时取 `expect
 | 条件 | 行为 | 信号 |
 |---|---|---|
 | A、C 之间的 gossip 经 B 转发 | 三方 membership 投影与指纹相同；A 凭 B 推来的探针、C 同样凭 B 的探针满足 agreement，放置照常成立，owner 唯一 | `kxed_placement_degraded` 为 0 |
-| A 与 C 连续 15 秒收不到对方的探针 | A、C 互相报告对方静默，每个被报告者只有一票，`fabric.placement.quorum` 不小于 2 时谁都不被排除，C 留在 A 的候选集里 | 两端 `kxed_fabric_placement_silent_peers` 大于 0，`kxed_fabric_placement_excluded_peers` 为 0，告警 `KxedPlacementSilentPeers` |
+| A 与 C 连续 15 秒收不到对方的探针 | A、C 互相报告对方静默，每个被报告者只有一票，`fabric.placement.quorum` 不小于 2 时谁都不被排除，C 留在 A 的候选集里 | 两端 `kxed_fabric_placement_silent_peers` 大于 0，`kxed_fabric_placement_excluded_peers` 为 0，告警 `KxedPlacementPeerSilent` |
 | A 发往 C 名下 key 的调用（反向同理） | Fabric 不做隐式转发，A、C 之间没有 session，调用按第 4 节视图未变的发送前拒绝退避，截止时间内仍不可达时返回 `Unavailable` 或 `Timeout`；B 上的调用不受影响 | `kxed_resident_call_total{outcome="unavailable"}` 或 `{outcome="timeout"}` |
 | B 也报告 C 静默 | 报告数达到 quorum，C 按角色退出候选集，按第 6 节接管 | `kxed_fabric_placement_excluded_peers` 大于 0 |
 
@@ -462,18 +462,18 @@ takeover window 是 `max(lease_duration + claim_grace, 1s)`，也是 `Cleared` �
 | `kxed_resident_activate_total` | counter | `outcome` = ok/business/panic/timeout/interrupted，`interrupted` 是 `activate` 未开始或未返回时收到让出、关停或租约失效 |
 | `kxed_resident_activate_reject_total` | counter | `reason` = capacity/degraded/stale/draining/lease_expired，`draining` 是 `begin_drain` 之后拒绝的冷激活，`lease_expired` 是本机租约失效时拒绝的冷激活；等待接管握手的冷激活不计入，见 `kxed_placement_claim_total` |
 | `kxed_resident_deactivate_total` | counter | `reason` = idle/relocated/stopped/shutdown/superseded/interrupted |
-| `kxed_resident_deactivate_forced_total` | counter | `deactivate` 超过 `deactivate_timeout` 被 abort 的次数 |
+| `kxed_resident_deactivate_force_total` | counter | `deactivate` 超过 `deactivate_timeout` 被 abort 的次数 |
 | `kxed_resident_deactivate_panic_total` | counter | `deactivate` panic 的次数 |
 | `kxed_resident_call_total` | counter | `outcome` = ok/business/activate/unavailable/busy/timeout/too_large/codec/superseded/closed/panic/not_registered/interrupted/reply_undeliverable，记在调用方进程 |
 | `kxed_resident_handle_total` | counter | `source` = call/notify，`outcome` = ok/business/timeout/panic/too_large/codec，记在执行 handler 的 owner 进程；notify 的业务错误、超时与 panic 只在这里可见 |
 | `kxed_resident_mailbox_reject_total` | counter | `reason` = full/closed/bytes/remote_calls |
 | `kxed_resident_mailbox_drop_total` | counter | |
-| `kxed_resident_notify_forwarded_total` | counter | |
+| `kxed_resident_notify_forward_total` | counter | |
 | `kxed_resident_notify_drop_total` | counter | `reason` = relocated/unavailable/codec/unregistered/mailbox/forward_failed/bootstrapping/capacity，`capacity` 是 notify 派生任务预算已满，或本机冷激活时实例数、id 字节预算、握手占位已满；接收侧丢弃不回传给发送方，发送方的 `Ok` 只表示传输层已收下 |
-| `kxed_resident_superseded_total`、`kxed_resident_redirect_total` | counter | |
-| `kxed_resident_call_retried_total` | counter | 框架在 `Unavailable`/`Busy` 上真正发生的重试次数；一次调用重试多次就记多次，与 `kxed_resident_call_total` 之比是每次调用的平均重试次数，可以超过 1 |
+| `kxed_resident_supersede_total`、`kxed_resident_redirect_total` | counter | |
+| `kxed_resident_call_retry_total` | counter | 框架在 `Unavailable`/`Busy` 上真正发生的重试次数；一次调用重试多次就记多次，与 `kxed_resident_call_total` 之比是每次调用的平均重试次数，可以超过 1 |
 | `kxed_resident_call_from_event_total` | counter | 在 `every_process` 订阅（`ExecutionOrigin::EventHandler`）里发起的 `call`/`call_until`/`notify` 次数，也包括 `every_process` 订阅里 `emit` 触发的缺省订阅；其余缺省订阅与全部 `durable` 订阅不计，见第 4 节 |
-| `kxed_resident_call_abandoned_total` | counter | Call 出队时调用方已放弃等待（本地调用方截止时间已过，或远端 owner 的入站等待已到期），因此没有交给 handler 的次数，记在 owner 进程；见第 4 节 |
+| `kxed_resident_call_abandon_total` | counter | Call 出队时调用方已放弃等待（本地调用方截止时间已过，或远端 owner 的入站等待已到期），因此没有交给 handler 的次数，记在 owner 进程；见第 4 节 |
 | `kxed_resident_tick_total`、`kxed_resident_tick_error_total` | counter | tick 调用次数与其中失败（业务 `Err` 或 panic）次数，tick 结束后计数 |
 | `kxed_resident_tick_in_flight` | gauge | 本机正在执行的 tick 数；tick 持续不归零而 `kxed_resident_tick_total` 不再增长，说明有 tick 卡住并挡住了对应实体的调用，见第 3.1 节 |
 | `kxed_resident_tick_seconds_total` | counter | 全部 tick 的累计执行秒数，含被让出、关停或归属失效取消的 tick；与 `kxed_resident_tick_total` 的增量之比是平均单次耗时 |
@@ -485,9 +485,9 @@ takeover window 是 `max(lease_duration + claim_grace, 1s)`，也是 `Cleared` �
 | `kxed_placement_epoch`、`kxed_placement_candidates`、`kxed_placement_degraded` | gauge | |
 | `kxed_placement_degraded_reason` | gauge | `reason` = empty/over_limit/quorum/quorum_undersized |
 | `kxed_placement_quorum_agreeing`、`kxed_placement_quorum_required` | gauge | |
-| `kxed_placement_lease_expired_total` | counter | 按判定计数：租约失效期间每次放置判定（冷激活与已激活实体的调用）各记一次，不是租约失效的次数；失效次数看 `kxed_placement_lease_teardown_total` |
+| `kxed_placement_lease_expire_total` | counter | 按判定计数：租约失效期间每次放置判定（冷激活与已激活实体的调用）各记一次，不是租约失效的次数；失效次数看 `kxed_placement_lease_teardown_total` |
 | `kxed_placement_lease_teardown_total` | counter | 租约失效后视图恢复时的全量回收次数 |
-| `kxed_placement_left_at_evicted_total` | counter | 离开视图的前任记录被窗口挤掉的累计次数；被挤掉的前任不进握手目标集，这是一条 fail-open 路径 |
+| `kxed_placement_left_at_evict_total` | counter | 离开视图的前任记录被窗口挤掉的累计次数；被挤掉的前任不进握手目标集，这是一条 fail-open 路径 |
 | `kxed_placement_fence_skew_total` | counter | 本机墙钟落在一个已知 fence 的秒基数之后的累计次数 |
 | `kxed_placement_fence_skew_max_seconds` | gauge | 观察到的最大落后秒数；非零表示第 3.2 节的时钟前提正在被破坏 |
 | `kxed_placement_primed` | gauge | 1 表示本进程已经算出过第一份放置视图，0 表示仍在 bootstrapping；没有放置面的进程（未声明 Resident 或未加入集群）恒为 1 |

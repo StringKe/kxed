@@ -45,15 +45,15 @@ tests:
     input_series:
       - series: 'kxed_event_panic_total{job="kxed",instance="public-1"}'
         values: '0 0 0 0 0 1 1'
-      - series: 'kxed_task_panic_total{job="kxed",instance="normal-1",stage="normal"}'
+      - series: 'kxed_task_panic_total{job="kxed",instance="normal-1",phase="normal"}'
         values: '0 0 0 0 0 1 1'
-      - series: 'kxed_task_panic_total{job="kxed",instance="normal-1",stage="map"}'
+      - series: 'kxed_task_panic_total{job="kxed",instance="normal-1",phase="map"}'
         values: '0 0 0 0 0 1 1'
-      - series: 'kxed_task_panic_total{job="kxed",instance="map-1",stage="map"}'
+      - series: 'kxed_task_panic_total{job="kxed",instance="map-1",phase="map"}'
         values: '0 0 0 0 0 1 1'
-      - series: 'kxed_task_panic_total{job="kxed",instance="reduce-1",stage="reduce"}'
+      - series: 'kxed_task_panic_total{job="kxed",instance="reduce-1",phase="reduce"}'
         values: '0 0 0 0 0 1 1'
-      - series: 'kxed_task_panic_total{job="kxed",instance="healthy-1",stage="normal"}'
+      - series: 'kxed_task_panic_total{job="kxed",instance="healthy-1",phase="normal"}'
         values: '0+0x6'
       - series: 'kxed_resident_handle_total{job="kxed",instance="owner-1",source="notify",outcome="panic"}'
         values: '0 0 0 0 0 1 1'
@@ -65,7 +65,7 @@ tests:
         values: '0 0 0 0 0 1 1'
     alert_rule_test:
       - eval_time: 6m
-        alertname: KxedRuntimePanic
+        alertname: KxedRuntimePanicked
         exp_alerts:
           - exp_labels:
               instance: public-1
@@ -73,42 +73,42 @@ tests:
               severity: critical
             exp_annotations:
               summary: a kxed application handler panicked
-              description: A Task handler, mapper, reducer, Event handler, protocol handler, or Resident activate, handle, or deactivate callback panicked in the last five minutes. Inspect the task stage and structured logs, and verify retries and business state before replaying work.
+              description: A Task handler, mapper, reducer, Event handler, protocol handler, or Resident activate, handle, or deactivate callback panicked in the last five minutes. Inspect the task phase and structured logs, and verify retries and business state before replaying work.
           - exp_labels:
               instance: normal-1
               job: kxed
               severity: critical
             exp_annotations:
               summary: a kxed application handler panicked
-              description: A Task handler, mapper, reducer, Event handler, protocol handler, or Resident activate, handle, or deactivate callback panicked in the last five minutes. Inspect the task stage and structured logs, and verify retries and business state before replaying work.
+              description: A Task handler, mapper, reducer, Event handler, protocol handler, or Resident activate, handle, or deactivate callback panicked in the last five minutes. Inspect the task phase and structured logs, and verify retries and business state before replaying work.
           - exp_labels:
               instance: map-1
               job: kxed
               severity: critical
             exp_annotations:
               summary: a kxed application handler panicked
-              description: A Task handler, mapper, reducer, Event handler, protocol handler, or Resident activate, handle, or deactivate callback panicked in the last five minutes. Inspect the task stage and structured logs, and verify retries and business state before replaying work.
+              description: A Task handler, mapper, reducer, Event handler, protocol handler, or Resident activate, handle, or deactivate callback panicked in the last five minutes. Inspect the task phase and structured logs, and verify retries and business state before replaying work.
           - exp_labels:
               instance: reduce-1
               job: kxed
               severity: critical
             exp_annotations:
               summary: a kxed application handler panicked
-              description: A Task handler, mapper, reducer, Event handler, protocol handler, or Resident activate, handle, or deactivate callback panicked in the last five minutes. Inspect the task stage and structured logs, and verify retries and business state before replaying work.
+              description: A Task handler, mapper, reducer, Event handler, protocol handler, or Resident activate, handle, or deactivate callback panicked in the last five minutes. Inspect the task phase and structured logs, and verify retries and business state before replaying work.
           - exp_labels:
               instance: owner-1
               job: kxed
               severity: critical
             exp_annotations:
               summary: a kxed application handler panicked
-              description: A Task handler, mapper, reducer, Event handler, protocol handler, or Resident activate, handle, or deactivate callback panicked in the last five minutes. Inspect the task stage and structured logs, and verify retries and business state before replaying work.
+              description: A Task handler, mapper, reducer, Event handler, protocol handler, or Resident activate, handle, or deactivate callback panicked in the last five minutes. Inspect the task phase and structured logs, and verify retries and business state before replaying work.
           - exp_labels:
               instance: owner-2
               job: kxed
               severity: critical
             exp_annotations:
               summary: a kxed application handler panicked
-              description: A Task handler, mapper, reducer, Event handler, protocol handler, or Resident activate, handle, or deactivate callback panicked in the last five minutes. Inspect the task stage and structured logs, and verify retries and business state before replaying work.
+              description: A Task handler, mapper, reducer, Event handler, protocol handler, or Resident activate, handle, or deactivate callback panicked in the last five minutes. Inspect the task phase and structured logs, and verify retries and business state before replaying work.
 
   - interval: 1m
     input_series:
@@ -118,7 +118,7 @@ tests:
         values: '0 2 4 6 8 10 12'
     alert_rule_test:
       - eval_time: 6m
-        alertname: KxedLivecellForwardFailureHigh
+        alertname: KxedLivecellForwardFailing
         exp_alerts:
           - exp_labels:
               job: kxed
@@ -133,7 +133,7 @@ tests:
         values: '0 0 0 0 0 3 3'
     alert_rule_test:
       - eval_time: 6m
-        alertname: KxedFabricForeignSettle
+        alertname: KxedFabricForeignSettled
         exp_alerts:
           - exp_labels:
               instance: public-1
@@ -183,7 +183,7 @@ tests:
 
   - interval: 1m
     input_series:
-      - series: 'kxed_fabric_silent_session_reaped_total{job="kxed",instance="public-1"}'
+      - series: 'kxed_fabric_silent_session_reap_total{job="kxed",instance="public-1"}'
         values: '0 0 0 0 0 1 1'
     alert_rule_test:
       - eval_time: 6m
@@ -207,9 +207,9 @@ tests:
         values: '0 1 1 1 1 1 1 1 1 1 1 1 1'
       - series: 'kxed_fabric_user_convergence_fanout_total{job="kxed",instance="public-1"}'
         values: '0 4 8 12 16 20 24 28 32 36 40 44 48'
-      - series: 'kxed_fabric_tell_ok_total{job="kxed",instance="public-1",dest="user"}'
+      - series: 'kxed_fabric_tell_ok_total{job="kxed",instance="public-1",target="user"}'
         values: '0 10 20 30 40 50 60 70 80 90 100 110 120'
-      - series: 'kxed_fabric_tell_busy_total{job="kxed",instance="public-1",dest="user"}'
+      - series: 'kxed_fabric_tell_busy_total{job="kxed",instance="public-1",target="user"}'
         values: '0 0 0 0 0 0 0 0 0 0 0 0 0'
     alert_rule_test:
       - eval_time: 12m
@@ -233,7 +233,7 @@ tests:
               summary: kxed Fabric cannot resolve its seeds
               description: Seed lookups have kept failing, timing out, or resolving to no address for ten minutes. An isolated process stays at one live node and is not ready; a formed cluster cannot merge partitions through its hostname seeds. The process log names the seed and the resolver error. Inspect fabric.seeds, the headless Service name, and cluster DNS.
       - eval_time: 12m
-        alertname: KxedFabricUserConvergenceFanout
+        alertname: KxedFabricUserConvergenceFanoutRatioHigh
         exp_alerts:
           - exp_labels:
               job: kxed
@@ -243,7 +243,7 @@ tests:
               description: More than 10 percent of Dest::User deliveries found no canonical Presence route for ten minutes, so those pushes cost N-1 frames instead of 1. A low steady share is the normal bind to Presence Put window; this ratio means Presence reconciliation is not converging after a member left or changed generation. Inspect kxed_presence_sync_failure_total by reason and kxed_presence_sync_failing_peers for failing snapshot sync, then gossip convergence and the connection ownership of the affected users.
       # 一次孤立的 fanout 不会持续满足 for: 10m，避免把正常的 bind 传播窗口报成故障。
       - eval_time: 4m
-        alertname: KxedFabricUserConvergenceFanout
+        alertname: KxedFabricUserConvergenceFanoutRatioHigh
         exp_alerts: []
 
   # 常态 bind 传播窗口下 fallback 只占少数，比例判据必须让它保持静默。
@@ -251,11 +251,11 @@ tests:
     input_series:
       - series: 'kxed_fabric_user_convergence_fanout_total{job="kxed",instance="public-1"}'
         values: '0 1 2 3 4 5 6 7 8 9 10 11 12'
-      - series: 'kxed_fabric_tell_ok_total{job="kxed",instance="public-1",dest="user"}'
+      - series: 'kxed_fabric_tell_ok_total{job="kxed",instance="public-1",target="user"}'
         values: '0 100 200 300 400 500 600 700 800 900 1000 1100 1200'
     alert_rule_test:
       - eval_time: 12m
-        alertname: KxedFabricUserConvergenceFanout
+        alertname: KxedFabricUserConvergenceFanoutRatioHigh
         exp_alerts: []
 
   # 对端重启或短暂不可达只留下几次 dial 失败，持续不满 5 分钟不得告警。

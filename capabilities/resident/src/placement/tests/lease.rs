@@ -69,7 +69,7 @@ async fn bootstrapping_does_not_increment_lease_expired_metric() {
     let verified_epoch = AtomicU64::new(0);
 
     // 从未 primed：两条查询路径都必须走 `Bootstrapping`，不能碰
-    // `kxed_placement_lease_expired_total`——那个计数器专属于「曾经就绪、
+    // `kxed_placement_lease_expire_total`——那个计数器专属于「曾经就绪、
     // 之后被冻结」。
     assert_eq!(
         state.locate_new(&key, Instant::now()),

@@ -87,7 +87,7 @@ impl CronControlMetrics {
         );
         write_counter(
             output,
-            "kxed_task_cron_reconcile_retired_total",
+            "kxed_task_cron_reconcile_retire_total",
             "App::cron schedules cancelled at start because this process no longer declares them.",
             self.reconcile_retired.load(Ordering::Relaxed),
         );
@@ -115,7 +115,7 @@ impl CronControlMetrics {
         );
         write_single_labeled(
             output,
-            "kxed_task_cron_tombstone_evicted_total",
+            "kxed_task_cron_tombstone_evict_total",
             "Cron cancellation tombstones evicted, by state.",
             "state",
             &TOMBSTONES,

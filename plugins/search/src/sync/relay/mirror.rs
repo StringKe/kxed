@@ -69,7 +69,7 @@ impl<E: IndexWriter> SyncRelay<E> {
                 "search rebuild target rejected a write; the rebuild is abandoned"
             );
             metrics::counter!(
-                "kxed_search_sync_rebuilds_abandoned_total",
+                "kxed_search_sync_rebuild_abandon_total",
                 "index" => index.to_owned()
             )
             .increment(1);

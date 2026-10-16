@@ -408,7 +408,7 @@ async fn delete_me(ctx: &AppCtx) -> Result<(), AppErr> {
 
 `login` 在校验密码之前计额度，按 Fly 登录限流的（用户名, 来源）、来源、账户三维做法。来源是 `ctx.accounts()` 取句柄时请求的 `ClientIp`，按 `source_prefix` 规整（IPv4 取地址，IPv6 取 /64）；没有 HTTP 请求的上下文共用一个来源。查库之前先原子地占一次来源额度 `SOURCE_QUOTA`：同一来源 60 秒内没成功的尝试已满 20 次时直接 429 `rate_limited`，不再占用连接池，同一来源同时发出的一批失败尝试也只有 20 个走到查库；登录成功用 `RateLimiter::refund` 原子地退回自己占的这一次，与并发的失败尝试不互相覆盖，同一出口地址后面的多个真实用户不互相挤占。Fly 的来源额度是 300 秒 20 次，窗口不同。
 
-已存在的用户名按 guard、规整后的用户名与来源计 `LOGIN_QUOTA`（每分钟补 5 次、最多连续 5 次），满额 429 `rate_limited` 且不再校验密码；另按账户计 `ACCOUNT_LOGIN_QUOTA`（300 秒 50 次），满额时不整体拒绝，每个来源每 300 秒仍放行一次，同时写 `account-wide login failures reached the limit` warn（每进程每 60 秒至多一条，其余计入 `suppressed`）并计入 `kxed_auth_login_limit_saturated_total{limit="account"}`。登录成功清零这个（用户名, 来源）与账户的计数。外人从一个来源连错只锁住自己，真实用户换个来源照常登录。
+已存在的用户名按 guard、规整后的用户名与来源计 `LOGIN_QUOTA`（每分钟补 5 次、最多连续 5 次），满额 429 `rate_limited` 且不再校验密码；另按账户计 `ACCOUNT_LOGIN_QUOTA`（300 秒 50 次），满额时不整体拒绝，每个来源每 300 秒仍放行一次，同时写 `account-wide login failures reached the limit` warn（每进程每 60 秒至多一条，其余计入 `suppressed`）并计入 `kxed_auth_login_limit_saturation_total{limit="account"}`。登录成功清零这个（用户名, 来源）与账户的计数。外人从一个来源连错只锁住自己，真实用户换个来源照常登录。
 
 不存在的用户名不按用户名计，只计入这个来源共用的一份同样 5 次的额度，随机用户名因此撑不大进程内计数表。计数表（每个额度 65,536 个键）满了以后，需要新键的登录 503 `rate_limit_unavailable`，不在不计数的情况下放行；已在表里的来源照常计数。来源按 /64 计，一个 IPv6 /48 含 65,536 个 /64，控制一个 /48 的攻击者轮换 /64 就能让表持续是满的，期间真实用户第一次登录得到 503；缓解是在入口的反向代理按 IPv6 /48 限流，或用 `security.rate_limit.backend = "redis"` 让计数不受进程内表容量限制。剩余风险：没配按来源分档时，同一来源对不存在的用户名先拿到 429，能据此区分用户名是否存在，注册的 409 `username_taken` 同样透露这一点；控制 K 个来源的攻击者每 300 秒能对一个账户猜约 50 + K 次，密码哈希成本是另一层约束。
 
@@ -457,11 +457,11 @@ start 发布 `AuthMetrics`，把 HTTP authentication stage 的每个请求计为
 
 | 指标 | 计入条件 |
 | --- | --- |
-| `kxed_auth_unavailable_total{cause}` | 每个 `UnavailableCause` 都从 0 输出 |
-| `kxed_auth_store_timeout_total{guard,path}` | 每个带 AuthStore 的 guard，按 `path="request"` 与 `path="background"` 区分 |
+| `kxed_auth_unavailable_total{reason}` | 每个 `UnavailableCause` 都从 0 输出 |
+| `kxed_auth_store_timeout_total{guard,source}` | 每个带 AuthStore 的 guard，按 `source="request"` 与 `source="background"` 区分 |
 | `kxed_auth_renew_failure_total` | 续期写入失败但认证仍成功 |
-| `kxed_auth_store_pool_exhausted_total` | `SqlAuthStore` 健康探测取不到业务池连接、由探测连接应答 |
-| `kxed_auth_login_limit_saturated_total{limit}` | `limit="account"`：`with_accounts()` 账户表登录撞上账户维度额度 `ACCOUNT_LOGIN_QUOTA`；`limit="two_factor"`：两步登录第二步或 TOTP 确认撞上 `TWO_FACTOR_QUOTA`，同时写 `two-factor failures reached the limit` warn（带 `user`、`limit` 与 `suppressed`，每进程每 60 秒至多一条）。每个请求计 1 |
+| `kxed_auth_store_pool_exhaustion_total` | `SqlAuthStore` 健康探测取不到业务池连接、由探测连接应答 |
+| `kxed_auth_login_limit_saturation_total{limit}` | `limit="account"`：`with_accounts()` 账户表登录撞上账户维度额度 `ACCOUNT_LOGIN_QUOTA`；`limit="two_factor"`：两步登录第二步或 TOTP 确认撞上 `TWO_FACTOR_QUOTA`，同时写 `two-factor failures reached the limit` warn（带 `user`、`limit` 与 `suppressed`，每进程每 60 秒至多一条）。每个请求计 1 |
 
 请求热路径借用 `RequestContext`，并用 `has_identity()` 检查身份存在性，不 clone context 或 identity。JWT payload 大小先受 `max_bearer_bytes` 限制；claim 字符串随后受 framework `Identity` 的 subject、tenant 与 metadata 上限约束。
 

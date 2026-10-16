@@ -306,8 +306,8 @@ async fn a_write_failure_closes_the_session_with_a_counted_reason() {
     assert!(session.is_closed());
     session.close(CloseReason::Shutdown);
     let metrics = session.metrics.render(&[]);
-    assert!(metrics.contains("kxed_fabric_session_closed_total{reason=\"write_error\"} 1"));
-    assert!(metrics.contains("kxed_fabric_session_closed_total{reason=\"shutdown\"} 0"));
+    assert!(metrics.contains("kxed_fabric_session_close_total{reason=\"write_error\"} 1"));
+    assert!(metrics.contains("kxed_fabric_session_close_total{reason=\"shutdown\"} 0"));
 }
 
 #[test]

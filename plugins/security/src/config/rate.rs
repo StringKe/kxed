@@ -57,7 +57,7 @@ pub struct TrustedProxyConfig {
 }
 
 /// `unset` 与 `peer` 都按连接对端计限流 key；`unset` 表示部署还没声明是否在反向代理之后。
-/// 这两种策略下带转发头的请求计入 `kxed_security_forwarded_header_ignored_total` 并限速告警。
+/// 这两种策略下带转发头的请求计入 `kxed_security_forwarded_header_ignore_total` 并限速告警。
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum TrustedProxyPolicy {

@@ -15,7 +15,7 @@ use subtle::ConstantTimeEq;
 pub const LOGIN_CHALLENGE_TTL: Duration = Duration::from_secs(300);
 
 /// 第二步按账户计数的额度：300 秒内 5 次，与 Fly 的二次验证相同；验过即清零，满额返回 429 `rate_limited`，
-/// 同时写 `two-factor failures reached the limit` warn 并计入 `kxed_auth_login_limit_saturated_total{limit="two_factor"}`。
+/// 同时写 `two-factor failures reached the limit` warn 并计入 `kxed_auth_login_limit_saturation_total{limit="two_factor"}`。
 pub const TWO_FACTOR_QUOTA: RateQuota =
     RateQuota::per("auth-two-factor", 5, Duration::from_secs(300), 5);
 
@@ -175,7 +175,7 @@ impl PendingLogin {
     }
 }
 
-/// 按 [`TWO_FACTOR_QUOTA`] 计一次；满额时计入 `kxed_auth_login_limit_saturated_total{limit="two_factor"}` 并限频写 warn。
+/// 按 [`TWO_FACTOR_QUOTA`] 计一次；满额时计入 `kxed_auth_login_limit_saturation_total{limit="two_factor"}` 并限频写 warn。
 pub(crate) async fn admit_two_factor(limiter: &RateLimiter, key: &str) -> Result<(), AppErr> {
     let admitted = limiter.check(&TWO_FACTOR_QUOTA, key).await;
     if matches!(admitted, Err(RateLimitError::Limited { .. })) {

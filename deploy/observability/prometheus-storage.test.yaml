@@ -20,10 +20,10 @@ tests:
         values: '0+20x20'
     alert_rule_test:
       - eval_time: 8m
-        alertname: KxedTaskStorageSlow
+        alertname: KxedTaskStorageLatencyHigh
         exp_alerts: []
       - eval_time: 12m
-        alertname: KxedTaskStorageSlow
+        alertname: KxedTaskStorageLatencyHigh
         exp_alerts:
           - exp_labels:
               instance: slow-1
@@ -34,5 +34,5 @@ tests:
               summary: kxed Task storage calls are slow
               description: The average wall time of successful Task storage calls in one operation label has stayed above half a second for ten minutes. Inspect database load, lock waits, connection pool saturation, disk latency and network latency to the database. Slow claim and renew calls shorten the remaining lease and end in lease loss and duplicate attempts.
       - eval_time: 18m
-        alertname: KxedTaskStorageSlow
+        alertname: KxedTaskStorageLatencyHigh
         exp_alerts: []

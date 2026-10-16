@@ -66,7 +66,7 @@ let plugin = AuthPlugin::new()
 
 认证层并发认证 cookie session 上登录的每个 guard，耗时取最慢的一个而不随 guard 数累加。某个 guard 的存储或 validator 返回 `Unavailable` 或 `Capacity` 时：请求路径要求身份（`auth.required_paths` 或 `default_policy = "required"`）则整条请求返回 503，因为 handler 会看到全部 guard 的身份，缺一个就不能按完整身份裁决；匿名路径不依赖 cookie 身份，该 guard 的身份缺席，其余 guard 照常认证，请求继续执行。
 
-缺席的 guard 记入 `IdentitySet` 的不可用标记（`RequestContext::is_identity_unavailable_for(guard)`，升级后的 WebSocket 连接沿用同一份标记），公开路径与不读身份的 handler 不受影响；读身份的一方把「身份缺席且被标记」当作暂时故障而不是未登录：authz 的非 public 路径、`Authenticated<G>`、`AppCtx` 的 `require_identity`、`require_identity_for`、`grants`、`grants_for` 与 `require_*` 返回带 `Retry-After: 1` 的 503，Livecell 的命令、首屏与上传同样回 503，WebSocket 首帧按断线处理，浏览器退避重试，不会把已登录用户当成匿名整页重载。显式携带的 bearer 凭据认证失败时仍返回 503。故障 guard 的 `store_timeout` 仍计入它自己的 `kxed_auth_store_timeout_total{guard,path="request"}`。
+缺席的 guard 记入 `IdentitySet` 的不可用标记（`RequestContext::is_identity_unavailable_for(guard)`，升级后的 WebSocket 连接沿用同一份标记），公开路径与不读身份的 handler 不受影响；读身份的一方把「身份缺席且被标记」当作暂时故障而不是未登录：authz 的非 public 路径、`Authenticated<G>`、`AppCtx` 的 `require_identity`、`require_identity_for`、`grants`、`grants_for` 与 `require_*` 返回带 `Retry-After: 1` 的 503，Livecell 的命令、首屏与上传同样回 503，WebSocket 首帧按断线处理，浏览器退避重试，不会把已登录用户当成匿名整页重载。显式携带的 bearer 凭据认证失败时仍返回 503。故障 guard 的 `store_timeout` 仍计入它自己的 `kxed_auth_store_timeout_total{guard,source="request"}`。
 
 ### 身份合同
 
@@ -209,7 +209,7 @@ App::new()
 | 全部 guard 改绑成功，删除旧 ID 失败 | 不再重试，改绑后的认证记录只认新 ID，旧 record 按自身到期时间清除 | session 存储的 backend 错误 |
 | 部分 guard 改绑失败 | 这些 guard 的记录仍绑定旧 ID，旧 cookie 对它们仍然有效；auth plugin 在受管 task 里退避重试：每次先删除旧 ID，失败再并发撤销这些仍绑定旧 ID 的记录，旧 ID 删除成功或这些记录全部撤销（或已不存在、已改绑到其他 cookie ID）即停止 | 无 |
 | 重试节奏 | 从 100ms 开始逐次翻倍，单次间隔至多 10s，最多 8 次且总时限 60s，到时限时进行中的删除或撤销一并放弃；同一 plugin 同时在飞的重试至多 64 个，与 `PasswordVerifier::verify` 共用 1024 个受管 task 名额，存储故障期间密码验证仍有余量 | 无 |
-| 重试用尽、名额已满或登记失败、drain 中止 | 这些 guard 的旧 cookie 在认证记录到期或被撤销前仍可认证；重试结束即归还名额 | `kxed_auth_unavailable_total{cause="cookie_store"}`，加一条按类别限频的 warn |
+| 重试用尽、名额已满或登记失败、drain 中止 | 这些 guard 的旧 cookie 在认证记录到期或被撤销前仍可认证；重试结束即归还名额 | `kxed_auth_unavailable_total{reason="cookie_store"}`，加一条按类别限频的 warn |
 | 认证记录写入失败 | 移除本 guard 的 key，同一 cookie 上没有其他 guard 登录时清空整个 cookie session；存储故障不能降级成匿名签发或 JWT | 无 |
 | 轮换后返回 5xx（包括响应阶段 session 层保存失败的 503、核心 `server.http.handler_timeout` 在新 ID 创建之后到期的 504） | 仍下发新 cookie ID（504 经 `kxed_core::DeadlineSetCookie` 登记），其他 guard 保持登录，见 `kxed-plugin-session` README | 无 |
 | 客户端在响应到达前断开 | 新 ID 无法送达，同一 cookie 上的其他 guard 需要重新登录 | 无 |
@@ -323,12 +323,12 @@ plugin 所有的后台任务每个 `cleanup_interval` 分批删除过期认证�
 
 | 业务池上的结果 | 处理 | 这次探测 | 指标或日志 |
 | --- | --- | --- | --- |
-| 在本次 `operation_timeout` 的一半内取不到连接或没有应答（池被占满或连接被慢语句占住） | 改用探测连接复查 | 复查成功计为成功 | `kxed_auth_store_pool_exhausted_total` 加 1（`AuthMetrics::store_pool_exhausted()` 读取），写一条 `kind = "pool_exhausted"` 的 warn |
-| 借出的连接在连接层快速失败（主备切换或代理重置后空闲死连接被 RST、读到 EOF，建连失败，TLS 或协议错乱） | 改用探测连接复查，这只说明那条连接已死 | 复查成功计为成功 | 不计 `kxed_auth_store_pool_exhausted_total` |
+| 在本次 `operation_timeout` 的一半内取不到连接或没有应答（池被占满或连接被慢语句占住） | 改用探测连接复查 | 复查成功计为成功 | `kxed_auth_store_pool_exhaustion_total` 加 1（`AuthMetrics::store_pool_exhausted()` 读取），写一条 `kind = "pool_exhausted"` 的 warn |
+| 借出的连接在连接层快速失败（主备切换或代理重置后空闲死连接被 RST、读到 EOF，建连失败，TLS 或协议错乱） | 改用探测连接复查，这只说明那条连接已死 | 复查成功计为成功 | 不计 `kxed_auth_store_pool_exhaustion_total` |
 | 复查时数据库拒绝连接、无应答或表不可读 | 复查同样失败 | 计为失败，连续失败照常让 readiness 转红 | - |
 | 业务池已关闭，或语句错误（含服务端返回的数据库错误码） | 不经复查 | 直接计为失败 | - |
 
-池被占满时只暴露计数：全部实例同时被负载占满时摘掉 readiness 会把过载放大成整体不可用（与 [SeaORM plugin](../plugins/seaorm/README.md) 的 `kxed_database_pool_exhausted_total` 同一原则），由告警按它的持续增长判断池被卡住。
+池被占满时只暴露计数：全部实例同时被负载占满时摘掉 readiness 会把过载放大成整体不可用（与 [SeaORM plugin](../plugins/seaorm/README.md) 的 `kxed_database_pool_exhaustion_total` 同一原则），由告警按它的持续增长判断池被卡住。
 
 探测连接归 `SqlAuthStore` 所有，只沿用业务池的驱动级连接选项（URL、PG 的 `statement_timeout`、`map_sqlx_*_opts` 设定的驱动参数与 SQLite pragma），不带池级设置。`database.statement_timeout` 默认 `30s`：PostgreSQL 上它是连接参数 `statement_timeout`，探测连接同样受 30 秒约束；MySQL 与 TiDB 上它是池级 `after_connect` 执行的 `SET SESSION max_execution_time`，不在探测连接上执行。同样不在探测连接上执行的还有 SeaORM 的 `schema_search_path`（PG 上由池级 `after_connect` 执行 `SET search_path`）与 `map_sqlx_*_pool_opts` 装的连接钩子。业务连接依赖它们才能找到两张表时，池占满后的复查查不到表，这次探测会被误判为失败，复查因此不可靠。
 
@@ -336,7 +336,7 @@ plugin 所有的后台任务每个 `cleanup_interval` 分批删除过期认证�
 
 `AuthError::Unavailable` 对外只表现为 `503` 与 `Unavailable`。认证层、授权层与 session 层的存储不可用 `503` 都带 `Retry-After: 1`，客户端与负载均衡据此短暂退避，不在存储故障期间立即重试放大负载。
 
-产生它的唯一入口是 `AuthError::unavailable(cause)` 与 `AuthError::unavailable_by(cause, detail)`。每次调用都把进程内计数 `kxed_auth_unavailable_total{cause}` 加 1（`UnavailableCause::count()` 读取），并以 warn 写 `authentication unavailable` 日志，字段 `cause` 取闭集 `UnavailableCause`，`detail` 只放错误文本或 guard 名，不放记录内容与凭据。
+产生它的唯一入口是 `AuthError::unavailable(cause)` 与 `AuthError::unavailable_by(cause, detail)`。每次调用都把进程内计数 `kxed_auth_unavailable_total{reason}` 加 1（`UnavailableCause::count()` 读取），并以 warn 写 `authentication unavailable` 日志，字段 `reason` 取闭集 `UnavailableCause`，`detail` 只放错误文本或 guard 名，不放记录内容与凭据。
 
 `SqlAuthStore` 的数据库错误按 kxed-core `ErrorCause` 只写类别与错误码，`detail` 是 `<kind>` 或 `<kind> code=<code>`（例如 `database code=1`）。类别取 `pool_timeout`、`pool_closed`、`database`、`io`、`tls`、`configuration`、`protocol`、`worker_crashed`、`internal`、`driver`、`other`；code 是数据库返回的 SQLSTATE 或 SQLite 结果码，`io` 类别下是 IO 错误的 `ErrorKind`。不写驱动错误原文：原文可能带出 SQL 片段、约束冲突的键值与连接地址。续期失败日志的 `detail` 同样只写类别与错误码。旧词表见 [database-log-kinds](UPGRADING.md#database-log-kinds)。
 
@@ -344,12 +344,12 @@ plugin 所有的后台任务每个 `cleanup_interval` 分批删除过期认证�
 
 自行实现 `AuthStore` 或 `AuthSessionValidator` 时也经这两个构造函数返回 `Unavailable`。
 
-`store_timeout` 同时来自请求路径与后台任务，二者对运维的含义不同：请求路径的超时立即表现为 503；后台清理的超时不影响 readiness，健康探测的超时（复查也没有应答）才经 `health_check_failure_threshold` 影响 readiness，最长滞后一个 `cleanup_interval` 才被发现。`kxed_auth_store_timeout_total{guard,path}` 把每个带 AuthStore 的 guard 的超时按 `path="request"`（认证、签发、换租户、改绑、列出与撤销）和 `path="background"`（清理、`AuthStore::health` 与改绑失败后旧 cookie ID 重试里的读取与撤销）分开计数，`AuthMetrics::store_timeouts(guard, path)` 读取单项；存储变慢时按 `path="request"` 的增长定位故障 guard，不必等 readiness 转红。`deploy/observability/prometheus-overload.yaml` 的 `KxedAuthSessionStoreFailing` 在 `kxed_auth_unavailable_total`、`kxed_authz_decisions_total{outcome="unavailable"}` 或 `kxed_session_backend_error_total` 连续 5 分钟增长时告警，覆盖 readiness 仍为绿时的请求级 503。
+`store_timeout` 同时来自请求路径与后台任务，二者对运维的含义不同：请求路径的超时立即表现为 503；后台清理的超时不影响 readiness，健康探测的超时（复查也没有应答）才经 `health_check_failure_threshold` 影响 readiness，最长滞后一个 `cleanup_interval` 才被发现。`kxed_auth_store_timeout_total{guard,source}` 把每个带 AuthStore 的 guard 的超时按 `source="request"`（认证、签发、换租户、改绑、列出与撤销）和 `source="background"`（清理、`AuthStore::health` 与改绑失败后旧 cookie ID 重试里的读取与撤销）分开计数，`AuthMetrics::store_timeouts(guard, source)` 读取单项；存储变慢时按 `source="request"` 的增长定位故障 guard，不必等 readiness 转红。`deploy/observability/prometheus-overload.yaml` 的 `KxedAuthSessionStoreFailing` 在 `kxed_auth_unavailable_total`、`kxed_authz_decisions_total{outcome="unavailable"}` 或 `kxed_session_backend_error_total` 连续 5 分钟增长时告警，覆盖 readiness 仍为绿时的请求级 503。
 
-| `cause` | 含义 |
+| `reason` | 含义 |
 | --- | --- |
 | `store_query` | 存储查询失败 |
-| `store_timeout` | 存储调用或 `with_accounts()` 账户表的读写超过 `operation_timeout`；AuthStore 的超时按来源另计 `kxed_auth_store_timeout_total{guard,path}` |
+| `store_timeout` | 存储调用或 `with_accounts()` 账户表的读写超过 `operation_timeout`；AuthStore 的超时按来源另计 `kxed_auth_store_timeout_total{guard,source}` |
 | `store_poisoned` | `MemoryAuthStore` 的锁已中毒 |
 | `store_corrupt` | 存储交回的记录无法解析、与所在行不一致或组不成身份 |
 | `foreign_guard` | 存储交回了另一个 guard 的记录 |
@@ -435,7 +435,7 @@ cookie 登录要求 `HttpOnly` 和 path `/`，生产环境启用 `Secure`。使�
 
 凭据验证、来源及账户限流、持久化 TOTP 与恢复码原子消费由业务和入口安全层负责；凡是校验 TOTP 码或恢复码的入口（登录第二因素、启用确认、停用）都要计入同一份每账户失败计数，密码复核成功不能清零它。密码登录的账户维度计数不能做成整账户硬锁：外人从分散来源连错就能触发它，硬锁只落在出过错的来源或已通过密码的二次验证上。Fly 参考实现的口径与剩余风险见 [Fly 账户合同](FLY.md#账户与会话)。
 
-`with_accounts()` 账户表的 `login` 按 Fly 的（用户名, 来源）、来源、账户三维做法自带计数，与两步登录用同一个限流器；每次登录在查库之前原子地占一次来源额度 `SOURCE_QUOTA`，同一来源 60 秒内没成功的尝试满 20 次后查库之前就 429，并发请求也越不过这个数，成功的登录退回占的这一次。硬性额度是 `LOGIN_QUOTA`，按 guard、规整后的用户名与 `ClientIp` 来源（IPv6 按 /64）计，每分钟补 5 次、最多连续 5 次，满额 429 `rate_limited`；账户维度的 `ACCOUNT_LOGIN_QUOTA`（300 秒 50 次）满额后每个来源每 300 秒仍放行一次，并计入 `kxed_auth_login_limit_saturated_total{limit="account"}`；成功清零这两份计数。不存在的用户名只计入来源共用的一份 5 次额度。来源与路径的分档仍由应用在 `security.rate_limit.routes` 给登录与注册入口配，键的构成与剩余风险见 [auth README 的 SeaORM 账户表](../plugins/auth/README.md#seaorm-账户表)。
+`with_accounts()` 账户表的 `login` 按 Fly 的（用户名, 来源）、来源、账户三维做法自带计数，与两步登录用同一个限流器；每次登录在查库之前原子地占一次来源额度 `SOURCE_QUOTA`，同一来源 60 秒内没成功的尝试满 20 次后查库之前就 429，并发请求也越不过这个数，成功的登录退回占的这一次。硬性额度是 `LOGIN_QUOTA`，按 guard、规整后的用户名与 `ClientIp` 来源（IPv6 按 /64）计，每分钟补 5 次、最多连续 5 次，满额 429 `rate_limited`；账户维度的 `ACCOUNT_LOGIN_QUOTA`（300 秒 50 次）满额后每个来源每 300 秒仍放行一次，并计入 `kxed_auth_login_limit_saturation_total{limit="account"}`；成功清零这两份计数。不存在的用户名只计入来源共用的一份 5 次额度。来源与路径的分档仍由应用在 `security.rate_limit.routes` 给登录与注册入口配，键的构成与剩余风险见 [auth README 的 SeaORM 账户表](../plugins/auth/README.md#seaorm-账户表)。
 
 非 Fly 应用用 `TotpSecret`（RFC 6238，HMAC-SHA1、30 秒、6 位，`verify(code, now, last_step)` 前后各容忍一步，只接受晚于上次成功 step 的码）与 `recovery_codes`、`hash_recovery_code`、`verify_recovery_code` 做第二因素。JSON 两步登录用 `ctx.two_factor_login()?`：密码通过后 `challenge` 给出 `app.key` 签名的 5 分钟 challenge（不进认证存储，bearer 认证不认它），第二步 `open` 还原待验证的登录，`verify(&accounts, code)` 验过才交出要签发的 `AuthPrincipal`，写法见 [auth README](../plugins/auth/README.md#json-两步登录)。
 

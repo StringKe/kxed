@@ -61,7 +61,7 @@ pub(super) fn check_metrics(options: &Options) -> Result<()> {
         "kxed_fabric_sessions",
         "kxed_fabric_live_nodes",
         "kxed_presence_uids",
-        "kxed_task_started_total",
+        "kxed_task_start_total",
         "kxed_task_terminal_total",
         "kxed_task_ready_items",
     ] {
@@ -94,7 +94,7 @@ pub fn check_cron(options: &Options) -> Result<()> {
         )?;
         let started = metric_value(
             &metrics,
-            "kxed_task_started_total{mode=\"normal\",trigger=\"cron\"}",
+            "kxed_task_start_total{mode=\"normal\",trigger=\"cron\"}",
         )?;
         ensure!(
             accepted > 0.0 && started > 0.0,

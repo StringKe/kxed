@@ -59,7 +59,7 @@ async fn until(condition: impl AsyncFn() -> bool, what: &str) {
         .expect(what);
 }
 
-const FOREIGN: &str = "kxed_task_unexplained_total{outcome=\"foreign_format\"}";
+const FOREIGN: &str = "kxed_task_unexplained_records_total{outcome=\"foreign_format\"}";
 
 /// 本格式而信封解不开的记录：前四次领取保留租约到期，第五次结算为失败并进入保留期回收。
 /// 读不懂格式的记录（更新的 binary，或比前一个格式更旧的 binary 写入）在同样多的租期里不执行、不计次、不结算，
@@ -89,7 +89,7 @@ async fn an_unreadable_record_is_settled_as_failed_and_a_foreign_format_is_left_
         &TaskOutcome::Failed(TaskFailure::Unreadable)
     );
     // 计数在结算提交之后才加，读到 Failed 时可能还没加上。
-    let settled = "kxed_task_unexplained_total{outcome=\"settled\"}";
+    let settled = "kxed_task_unexplained_records_total{outcome=\"settled\"}";
     let metric = |series| counter(&host.service.render_metrics(), series);
     until(
         async || metric(settled) > 0,
@@ -106,7 +106,7 @@ async fn an_unreadable_record_is_settled_as_failed_and_a_foreign_format_is_left_
         assert_eq!(record.admission.input, input(format));
     }
     // held 的四次全来自本格式那一条：异格式记录不调用 hold_unexplained。
-    let held = "kxed_task_unexplained_total{outcome=\"held\"}";
+    let held = "kxed_task_unexplained_records_total{outcome=\"held\"}";
     assert_eq!(metric(held), 4);
     assert_eq!(metric(settled), 1);
     assert!(metric(FOREIGN) >= 2);

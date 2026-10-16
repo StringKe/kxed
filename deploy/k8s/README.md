@@ -335,7 +335,7 @@ PodDisruptionBudget 约束 node drain 这类自愿驱逐，滚动更新不受它
 
 滚动更新只适用于 wire 兼容的 release。跨越 Fabric Hello version（见 [Fabric 传输](../../docs/FABRIC-TRANSPORT.md)）或其他不兼容 wire 变更时，新旧 Pod 之间建不成 session：第一个新 Pod 连不上任何旧 Pod，冷启动时放置面从未收敛，`/readyz` 一直返回 503，rollout 停在第一个 Pod 直到 `progressDeadlineSeconds`。这类 release 必须整批替换：在停服窗口内先把 overlay 内全部 Deployment 缩到 0，等旧 Pod 全部退出，再 apply 新 overlay，由它恢复副本数。版本不一致时两侧都写 warn 日志并累加 `kxed_fabric_hello_version_mismatch_total`，rollout 卡住时先查这个计数。
 
-Task 执行信封格式（`ENVELOPE_FORMAT`）变化同样必须整批替换，但不触发上面的自我保护：新旧 Pod 能组成集群、`/readyz` 照常 200，rollout 会一路走完，混跑期间旧 Pod 领到新格式的 Task 记录不执行，这些 Task 一直等待；新 Pod 照常读前一个格式。这类 release 先让待执行与重试中的 Task 跑完，再按上面的命令整批替换；判断依据见 [deploy 的回退表](../README.md#回退到上一版-binary)。滚动中出现这种情况时，`kxed_task_unexplained_total{outcome="foreign_format"}` 持续增长、告警 `KxedTaskForeignEnvelopeFormat` 成立，error 日志写明记录与本进程的格式号。
+Task 执行信封格式（`ENVELOPE_FORMAT`）变化同样必须整批替换，但不触发上面的自我保护：新旧 Pod 能组成集群、`/readyz` 照常 200，rollout 会一路走完，混跑期间旧 Pod 领到新格式的 Task 记录不执行，这些 Task 一直等待；新 Pod 照常读前一个格式。这类 release 先让待执行与重试中的 Task 跑完，再按上面的命令整批替换；判断依据见 [deploy 的回退表](../README.md#回退到上一版-binary)。滚动中出现这种情况时，`kxed_task_unexplained_records_total{outcome="foreign_format"}` 持续增长、告警 `KxedTaskForeignFormatReleased` 成立，error 日志写明记录与本进程的格式号。
 
 新旧版本混跑由 `cargo xtask upgrade-mix` 在本机 docker 上验证：上一份收口 revision 与 HEAD 的 full-backend image 共用一份 SQLite Task 库，`HELLO_VERSION` 与 `ENVELOPE_FORMAT` 都相同时逐台替换；Hello 不同时确认新进程报出版本不一致且一直不就绪后整批替换；只有信封格式不同时先让在途 Task 跑完再整批替换。判据与代表范围见 [`docs/BENCH.md`](../../docs/BENCH.md) 第 4 节。
 

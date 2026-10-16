@@ -112,7 +112,7 @@ impl StorageMetrics {
         );
         write_single_labeled(
             output,
-            "kxed_task_unexplained_total",
+            "kxed_task_unexplained_records_total",
             "Claimed Task records this version could not interpret: held until the lease expires, settled as failed, or left for a binary of their foreign envelope format.",
             "outcome",
             &UNEXPLAINED,

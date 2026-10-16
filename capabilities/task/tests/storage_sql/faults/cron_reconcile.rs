@@ -92,10 +92,7 @@ async fn reconciliation_retries_transient_cancel_failures_before_giving_up() {
         counter(&host, "kxed_task_cron_reconcile_failure_total"),
         "0"
     );
-    assert_eq!(
-        counter(&host, "kxed_task_cron_reconcile_retired_total"),
-        "2"
-    );
+    assert_eq!(counter(&host, "kxed_task_cron_reconcile_retire_total"), "2");
     host.service.shutdown().await.unwrap();
 }
 
@@ -119,9 +116,6 @@ async fn reconciliation_that_keeps_failing_is_counted_and_finished_in_the_backgr
         .cron_cancels_before_failure
         .store(usize::MAX, Ordering::Release);
     until_async(async || remaining(&host).await.is_empty()).await;
-    assert_eq!(
-        counter(&host, "kxed_task_cron_reconcile_retired_total"),
-        "2"
-    );
+    assert_eq!(counter(&host, "kxed_task_cron_reconcile_retire_total"), "2");
     host.service.shutdown().await.unwrap();
 }

@@ -182,9 +182,9 @@ pub async fn verify(service: &TaskService) {
     );
     let metrics = service.render_metrics();
     for expected in [
-        "kxed_task_panic_total{stage=\"normal\"} 4",
-        "kxed_task_panic_total{stage=\"map\"} 3",
-        "kxed_task_panic_total{stage=\"reduce\"} 2",
+        "kxed_task_panic_total{phase=\"normal\"} 4",
+        "kxed_task_panic_total{phase=\"map\"} 3",
+        "kxed_task_panic_total{phase=\"reduce\"} 2",
         "kxed_task_attempt_total{outcome=\"panic\"} 4",
         "kxed_task_attempt_total{outcome=\"success\"} 5",
     ] {

@@ -44,17 +44,17 @@ fn render(stats: &LivecellMetricsSnapshot) -> String {
     header(
         &mut out,
         "kxed_livecell_replay_bytes",
-        "Bytes held by the process-wide Livecell replay rings.",
+        "Bytes held by the process-wide Livecell replay rings, by ring name.",
         "gauge",
     );
     let _ = writeln!(
         out,
-        "kxed_livecell_replay_bytes{{ring=\"retired\"}} {}",
+        "kxed_livecell_replay_bytes{{name=\"retired\"}} {}",
         stats.retired_replay_bytes
     );
     let _ = writeln!(
         out,
-        "kxed_livecell_replay_bytes{{ring=\"remount\"}} {}",
+        "kxed_livecell_replay_bytes{{name=\"remount\"}} {}",
         stats.remount_replay_bytes
     );
     counter(
@@ -77,7 +77,7 @@ fn render(stats: &LivecellMetricsSnapshot) -> String {
     );
     counter(
         &mut out,
-        "kxed_livecell_session_push_lagged_total",
+        "kxed_livecell_session_push_lag_total",
         "Livecell session pushes replaced by a lag marker because the byte budget was full.",
         stats.session_push_lagged,
     );
@@ -203,7 +203,7 @@ mod tests {
         for family in [
             "kxed_livecell_retiring_components 0",
             "kxed_livecell_command_busy_reject_total 0",
-            "kxed_livecell_session_push_lagged_total 0",
+            "kxed_livecell_session_push_lag_total 0",
             "kxed_livecell_upload_budget_reject_total 0",
             "kxed_livecell_upload_handler_total{outcome=\"invalid\"} 0",
             "kxed_livecell_upload_handler_total{outcome=\"unavailable\"} 0",

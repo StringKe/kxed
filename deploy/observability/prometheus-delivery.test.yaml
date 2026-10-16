@@ -6,9 +6,9 @@ evaluation_interval: 1m
 tests:
   - interval: 1m
     input_series:
-      - series: 'kxed_event_durable_skipped_total{job="kxed",instance="app-1",name="OrderPlaced"}'
+      - series: 'kxed_event_durable_skip_total{job="kxed",instance="app-1",name="OrderPlaced"}'
         values: '0x5 1x20'
-      - series: 'kxed_event_durable_skipped_total{job="kxed",instance="app-2",name="OrderPlaced"}'
+      - series: 'kxed_event_durable_skip_total{job="kxed",instance="app-2",name="OrderPlaced"}'
         values: '0x25'
       - series: 'kxed_task_unregistered_name_records{job="kxed",instance="app-1"}'
         values: '3x25'
@@ -38,10 +38,10 @@ tests:
               summary: kxed skipped durable Event subscribers on a capability-layer emit
               description: An emit that bypasses the kxed facade (kxed_event::EventService::emit or kxed_event::AppCtxFanout) reached an Event that has durable subscribers; that path skips them, so those subscribers did not run and nothing was persisted, while other subscribers of a mixed Event still ran. The name label names the Event. Change the emitting code to kxed's ctx.emit(event).await, which delivers every subscriber (add .within(&txn) inside a business transaction), and replay the missed events from the business record if their effects are still needed.
       - eval_time: 10m
-        alertname: KxedTaskUnregisteredNameRecords
+        alertname: KxedTaskUnregisteredNameStuck
         exp_alerts: []
       - eval_time: 16m
-        alertname: KxedTaskUnregisteredNameRecords
+        alertname: KxedTaskUnregisteredNameStuck
         exp_alerts:
           - exp_labels:
               job: kxed
@@ -51,10 +51,10 @@ tests:
               summary: kxed Task storage holds unfinished records no declaration claims
               description: At startup this process found unfinished stored Tasks whose name matches no registered declaration or alias, usually because a task type was renamed or removed while work was still queued. No process will run them. Add the old name to aliases on the new declaration, or cancel the records once the work is known to be obsolete; the warn log names each name and its count.
       - eval_time: 8m
-        alertname: KxedHttpSseDropped
+        alertname: KxedHttpSseDropSustained
         exp_alerts: []
       - eval_time: 16m
-        alertname: KxedHttpSseDropped
+        alertname: KxedHttpSseDropSustained
         exp_alerts:
           - exp_labels:
               job: kxed
@@ -79,13 +79,13 @@ tests:
 
   - interval: 1m
     input_series:
-      - series: 'kxed_task_cron_reconcile_retired_total{job="kxed",instance="app-1"}'
+      - series: 'kxed_task_cron_reconcile_retire_total{job="kxed",instance="app-1"}'
         values: '0x5 1x30'
-      - series: 'kxed_task_cron_reconcile_retired_total{job="kxed",instance="app-2"}'
+      - series: 'kxed_task_cron_reconcile_retire_total{job="kxed",instance="app-2"}'
         values: '0x35'
-      - series: 'kxed_task_cron_reconcile_retired_total{job="kxed",instance="app-3"}'
+      - series: 'kxed_task_cron_reconcile_retire_total{job="kxed",instance="app-3"}'
         values: '_x6 2x29'
-      - series: 'kxed_task_cron_reconcile_retired_total{job="kxed",instance="app-4"}'
+      - series: 'kxed_task_cron_reconcile_retire_total{job="kxed",instance="app-4"}'
         values: '_x6 1 2x28'
     alert_rule_test:
       - eval_time: 5m
@@ -154,9 +154,9 @@ tests:
 
   - interval: 1m
     input_series:
-      - series: 'kxed_task_terminal_total{job="kxed",instance="app-1",mode="normal",status="dead"}'
+      - series: 'kxed_task_terminal_total{job="kxed",instance="app-1",mode="normal",state="dead"}'
         values: '0x5 1x20'
-      - series: 'kxed_task_terminal_total{job="kxed",instance="app-2",mode="normal",status="succeeded"}'
+      - series: 'kxed_task_terminal_total{job="kxed",instance="app-2",mode="normal",state="succeeded"}'
         values: '0+10x25'
     alert_rule_test:
       - eval_time: 5m
@@ -169,7 +169,7 @@ tests:
               job: kxed
               instance: app-1
               mode: normal
-              status: dead
+              state: dead
               severity: warning
             exp_annotations:
               summary: kxed moved Tasks to the dead letters

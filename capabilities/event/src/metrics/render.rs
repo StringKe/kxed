@@ -74,13 +74,13 @@ impl EventMetrics {
         );
         render_by_name(
             &mut output,
-            "kxed_event_durable_skipped_total",
+            "kxed_event_durable_skip_total",
             "EventService::emit calls on an Event that has durable subscribers, which it skips; kxed's ctx.emit runs every subscriber, by Event name.",
             &self.durable_skipped_by_name,
             |output, name, value| {
                 let _ = writeln!(
                     output,
-                    "kxed_event_durable_skipped_total{{name=\"{name}\"}} {value}"
+                    "kxed_event_durable_skip_total{{name=\"{name}\"}} {value}"
                 );
             },
         );

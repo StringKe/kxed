@@ -114,7 +114,7 @@ pub(crate) async fn bounded_release(
 
 #[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlite"))]
 fn closed(reason: &'static str) {
-    metrics::counter!("kxed_database_release_closed_total", "reason" => reason).increment(1);
+    metrics::counter!("kxed_database_release_close_total", "reason" => reason).increment(1);
 }
 
 /// simple query 协议下事务外语句自成事务，两个时刻相同；不同说明被取消的 `BEGIN` 已开了事务而 SQLx 没计深度。

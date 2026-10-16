@@ -1,4 +1,4 @@
-/// session 第一次关闭的原因，作为 `kxed_fabric_session_closed_total` 的固定低基数标签。
+/// session 第一次关闭的原因，作为 `kxed_fabric_session_close_total` 的固定低基数标签。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum CloseReason {
     WriteError,

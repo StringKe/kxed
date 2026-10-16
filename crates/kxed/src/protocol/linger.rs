@@ -66,11 +66,11 @@ pub(crate) fn render_linger_metrics(output: &mut String) {
     let _ = writeln!(output, "kxed_http_linger_active {active}");
     let _ = writeln!(
         output,
-        "# HELP kxed_http_linger_skipped_total Connections closed without lingering because the linger capacity was full."
+        "# HELP kxed_http_linger_skip_total Connections closed without lingering because the linger capacity was full."
     );
-    let _ = writeln!(output, "# TYPE kxed_http_linger_skipped_total counter");
+    let _ = writeln!(output, "# TYPE kxed_http_linger_skip_total counter");
     let skipped = LINGER.skipped.load(Ordering::Relaxed);
-    let _ = writeln!(output, "kxed_http_linger_skipped_total {skipped}");
+    let _ = writeln!(output, "kxed_http_linger_skip_total {skipped}");
 }
 
 async fn linger(

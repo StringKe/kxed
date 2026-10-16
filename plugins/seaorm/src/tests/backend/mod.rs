@@ -160,7 +160,7 @@ async fn a_cancelled_begin_does_not_leak_its_transaction_on_postgres() {
         "the autocommit INSERT landed in a leaked transaction"
     );
     assert_ne!(outcome.before, outcome.after);
-    let closed = "kxed_database_release_closed_total{reason=transaction}";
+    let closed = "kxed_database_release_close_total{reason=transaction}";
     assert_eq!(counters.value(closed), 1);
 }
 
@@ -182,7 +182,7 @@ async fn a_cancelled_begin_does_not_leak_its_transaction_on_mysql() {
         "the rolled back connection stays pooled"
     );
     for reason in ["timeout", "error"] {
-        let name = format!("kxed_database_release_closed_total{{reason={reason}}}");
+        let name = format!("kxed_database_release_close_total{{reason={reason}}}");
         assert_eq!(counters.value(&name), 0, "{reason}");
     }
 }

@@ -80,7 +80,7 @@ impl Capture {
             })
             .map(|fields| {
                 assert_eq!(fields["level"], "WARN", "{fields:?}");
-                (fields["cause"].clone(), fields.get("detail").cloned())
+                (fields["reason"].clone(), fields.get("detail").cloned())
             })
             .collect()
     }
@@ -146,7 +146,7 @@ fn repeated_unavailable_errors_are_counted_but_logged_once_per_cause() {
     let metrics = crate::AuthMetrics::new(kxed_core::GuardName::new("user").unwrap(), []);
     let rendered = metrics.render_metrics();
     let line = format!(
-        "kxed_auth_unavailable_total{{cause=\"entropy\"}} {}\n",
+        "kxed_auth_unavailable_total{{reason=\"entropy\"}} {}\n",
         UnavailableCause::Entropy.count()
     );
     assert!(rendered.contains(&line), "{rendered}");

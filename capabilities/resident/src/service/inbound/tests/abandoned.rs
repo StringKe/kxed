@@ -1,4 +1,4 @@
-//! 排队期间调用方已经放弃的 Call 出队时不交给 handler，只计 `kxed_resident_call_abandoned_total`；
+//! 排队期间调用方已经放弃的 Call 出队时不交给 handler，只计 `kxed_resident_call_abandon_total`；
 //! 远端 owner 的入站等待以帧里携带的调用方剩余预算为界。
 
 use super::*;

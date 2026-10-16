@@ -1,6 +1,6 @@
 //! 框架内部 serde 类型的 postcard 字节。类型名不变而布局变化时 dispatch 与 Resident 的 WireShape 指纹不变，
 //! 混版本节点只会在解码处失败（502 `dispatch_reply_undecodable`）或静默丢掉尾部字段；字节一变就必须
-//! 抬升 `HELLO_VERSION`，让 Hello 握手拒绝混版本对端并触发 `KxedFabricHelloVersionMismatch` 告警。
+//! 抬升 `HELLO_VERSION`，让 Hello 握手拒绝混版本对端并触发 `KxedFabricHelloVersionMismatched` 告警。
 
 use bytes::Bytes;
 use kxed_core::{AppErr, FieldViolation, Reject, StatusCode, Uid};

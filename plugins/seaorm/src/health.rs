@@ -52,7 +52,7 @@ pub(crate) enum PoolState {
 }
 
 /// 业务池的 ping 要先取池内连接；取不到时用独立单连接池复查，池被业务占满不算数据库故障，
-/// 只计入 `kxed_database_pool_exhausted_total` 并告警，readiness 不因负载转红。
+/// 只计入 `kxed_database_pool_exhaustion_total` 并告警，readiness 不因负载转红。
 pub(crate) async fn probe(
     connection: &DatabaseConnection,
     fallback: &DatabaseConnection,
@@ -79,7 +79,7 @@ pub(crate) async fn probe(
     timeout(duration, check(fallback, writable))
         .await
         .map_err(|_| ProbeError::TimedOut)??;
-    metrics::counter!("kxed_database_pool_exhausted_total").increment(1);
+    metrics::counter!("kxed_database_pool_exhaustion_total").increment(1);
     tracing::warn!(
         reason = "pool_exhausted",
         "database business pool gave no responsive connection; the probe pool answered"

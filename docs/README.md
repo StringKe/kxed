@@ -83,7 +83,7 @@ kxed 由单人维护。接手维护或做较大改动前，按下表取得上下
 | 目录树与 LAYOUT 一致 | `layout.rs` |
 | 链接、锚点、仓库路径与 feature 名 | `links.rs`、`slug.rs`、`code_paths.rs`、`features.rs` |
 | 补丁表、补丁退役与编译期标记使用方、副本与 vendor 浏览器构建的许可证 | `patches.rs`、`patch_retirement.rs`、`patch_markers.rs`、`licenses.rs` |
-| 已删除 API 名、升级指南到现行小节的链接 | `removed_names.rs`、`renames.rs`、`code_renames.rs`、`upgrading_links.rs` |
+| 已删除 API 名、升级指南到现行小节的链接 | `removed_names.rs`、`renames.rs`、`code_renames.rs`、`observability_renames.rs`、`upgrading_links.rs` |
 | 运维命令名、教程命令表与破坏性命令清单 | `command_names.rs` |
 | Rust 代码块接入 doctest | `snippets.rs` |
 | 英文版与原文对应 | `translations.rs` |

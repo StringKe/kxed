@@ -173,7 +173,7 @@ async fn acked_tell_pre_send_rejects_are_counted_like_tell() {
     );
     let metrics = handle.render_metrics();
     assert!(metrics.contains("kxed_fabric_tell_reject_total{reason=\"too_large\"} 1"));
-    assert!(metrics.contains("kxed_fabric_tell_busy_total{dest=\"node\"} 1"));
+    assert!(metrics.contains("kxed_fabric_tell_busy_total{target=\"node\"} 1"));
     assert!(metrics.contains("kxed_fabric_tell_reject_total{reason=\"busy\"} 1"));
     assert!(metrics.contains("kxed_fabric_tell_reject_total{reason=\"closed\"} 1"));
 }

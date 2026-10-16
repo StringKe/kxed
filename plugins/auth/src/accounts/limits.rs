@@ -13,7 +13,7 @@ use std::time::Duration;
 pub const LOGIN_QUOTA: RateQuota = RateQuota::per("auth-login", 5, Duration::from_secs(60), 5);
 
 /// 全部来源对同一账户：300 秒内 50 次。满额时不整体拒绝，每个来源每 300 秒仍放行一次，同时写 warn 并计入
-/// `kxed_auth_login_limit_saturated_total{limit="account"}`；登录成功清零。
+/// `kxed_auth_login_limit_saturation_total{limit="account"}`；登录成功清零。
 pub const ACCOUNT_LOGIN_QUOTA: RateQuota =
     RateQuota::per("auth-login-account", 50, Duration::from_secs(300), 50);
 

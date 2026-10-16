@@ -91,7 +91,7 @@ impl TaskMetrics {
         write_labeled(
             output,
             (
-                "kxed_task_started_total",
+                "kxed_task_start_total",
                 "Tasks admitted, by mode and trigger.",
             ),
             ("mode", &MODES),
@@ -102,10 +102,10 @@ impl TaskMetrics {
             output,
             (
                 "kxed_task_terminal_total",
-                "Tasks settled, by mode and terminal status.",
+                "Tasks settled, by mode and terminal state.",
             ),
             ("mode", &MODES),
-            ("status", &TERMINALS),
+            ("state", &TERMINALS),
             &self.terminal,
         );
         let single: [SingleLabeled<'_>; 10] = [
@@ -124,7 +124,7 @@ impl TaskMetrics {
                 &self.attempt,
             ),
             (
-                "kxed_task_settlement_ignored_total",
+                "kxed_task_settlement_ignore_total",
                 "Late or fenced settlements ignored, by reason.",
                 "reason",
                 &IGNORED,
