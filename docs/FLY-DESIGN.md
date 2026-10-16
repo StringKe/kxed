@@ -38,10 +38,10 @@ Fly 采用 Ant Design 的四条设计价值观，用它们判断页面取舍。
 | --- | --- | --- |
 | 主色 | Mantine blue；实心 blue-8、hover blue-9、前景白色，light 背景取 blue-6 的 10%（dark 15%），文字 light blue-9、dark blue-3 | `--kxed-primary` 及 `-hover`、`-fg`、`-light`、`-light-hover`、`-text`、`-outline-hover` |
 | 语义色 | 错误 red-8、信息 cyan-9，前景白色；成功 green-6、警告 orange-6，前景 gray-9；light 背景与 hover 透明度规则同主色 | `--kxed-{success,warning,danger,info}*` |
-| 中性色 | 白底黑字；边框 gray-4；次要文字 gray-6；dark 方案用 dark 色阶 | `--kxed-body`、`--kxed-surface`、`--kxed-text`、`--kxed-muted`、`--kxed-border` |
+| 中性色 | 白底黑字；控件与浮层边框 gray-4；卡片、查询区、表单分组与详情纸面的外框以及分隔线 gray-3；次要文字 gray-6；dark 方案用 dark 色阶 | `--kxed-body`、`--kxed-surface`、`--kxed-text`、`--kxed-muted`、`--kxed-border`、`--kxed-divider` |
 | 按钮外观 | filled、light、outline、subtle 与 default 五种 variant；SDUI 缺省是中性的 `Color::Default`，Fly 只给页头主入口与表单提交显式取主色，取消、表头与工具栏操作保持中性 | `.kxed-color-*` 的 `--kxed-role-*` |
-| 圆角 | 默认 sm 4px；更大的圆角只用于确实需要的组件 | `--kxed-radius`、`--kxed-radius-xs..xl` |
-| 阴影 | 普通表面不加阴影；浮层与弹出面板按层级取 xs 到 md，模态框取更高一档 | `--kxed-shadow-xs..xl` |
+| 圆角 | 控件与浮层 sm 4px；卡片、查询区、表单分组、折叠面板、详情纸面与模态框 md 8px | `--kxed-radius`、`--kxed-radius-md` |
+| 阴影 | 查询区、表单分组与详情纸面不加阴影，卡片取 xs；浮层与弹出面板取 md，模态框取 xl | `--kxed-shadow-xs..xl` |
 | 焦点 | 非文本控件是主色 2px 实线 outline、偏移 2px，菜单项、页签、树行与导航项这类会裁切的容器里向内偏移；文本输入只把外框换成主色，不叠 outline；明暗两档都可见 | `--kxed-focus-outline`、`--kxed-focus-offset`、`--kxed-focus-offset-inset` |
 | 深浅色 | 同一套语义 token 经 `light-dark()` 切换，`data-kxed-theme` 可强制指定 | `color-scheme` |
 
@@ -87,7 +87,7 @@ Fly 的 `ADMIN_STYLE` 在 `.kxed-fly` 内只规定后台结构：工作区底色
 
 批量操作只在存在选择时出现，明确当前选择数量和范围，执行前对每条记录重新授权。删除需要就地二次确认；只有实现了真实撤销时才能直接删除并提供撤销。
 
-行内操作不撑高表格行：用 22px 的 subtle 按钮或文字链，每行最多平铺 3 个，删除排在最后，用贴着触发位置的气泡确认，打开后焦点落在取消；放不下的收进「更多」，它与页头的「更多」是同一个 Menu 组件。批量删除用 Modal 确认。toast 只报告行操作、批量操作与后台任务的结果，3 秒后自动消失；需要用户决定下一步的后台结果用常驻通知。
+行内操作不撑高表格行：Fly 的行操作、「更多」触发按钮与 SDUI 表格自带的行内控件都是 22px（`--kxed-control-height-compact`）的 subtle 按钮，即 SDUI 的 `ghost()` variant，不用描边、实心或文字链。动作保留各自色相，每行最多平铺 3 个；删除是 `Color::Danger` 的 subtle 按钮，排在最后，用贴着触发位置的气泡确认（Popconfirm），打开后焦点落在取消；放不下的收进「更多」，它与页头的「更多」是同一个 Menu 组件。批量删除用 Modal 确认。toast 只报告行操作、批量操作与后台任务的结果，3 秒后自动消失；需要用户决定下一步的后台结果用常驻通知。
 
 标准分页显示页码与可信总数，结果不超过一页时省略无效翻页按钮。游标分页只显示可用的前后方向和每页数量，不伪造总数、页码或末页。更改查询条件时重置分页边界。加载、首次使用为空、筛选后为空和读取失败必须区分。
 

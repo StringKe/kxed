@@ -91,11 +91,11 @@
   max-inline-size: var(--kxed-fly-form-width);
 }
 
-/* 基础详情把平铺的条目放进一张有边框的纸面，分组仍由应用声明的 section 表达。 */
+/* 基础详情把平铺的条目放进一张与表单分组同样的纸面，分组仍由应用声明的 section 表达。 */
 .kxed-fly .kxed-resource-page-body > .kxed-infolist {
   padding: var(--kxed-space-5);
-  border: 1px solid var(--kxed-border);
-  border-radius: var(--kxed-radius);
+  border: 1px solid var(--kxed-divider);
+  border-radius: var(--kxed-radius-md);
   background: var(--kxed-surface);
 }
 

@@ -1,17 +1,16 @@
 /* 查询表单与浮层筛选。查询表单按列宽自动铺开，操作区贴在最后一行末尾；
    折叠的筛选项带 hidden 留在 DOM 里，这里保证语义 class 的 display 不会把它们重新显示出来。 */
 
-/* 查询区是 Ant 列表页最上方的独占区域，外观取 Mantine Card：白底、描边、xs 阴影、md 圆角。 */
+/* 查询区是 Ant 列表页最上方的独占区域，与表单分组同为贴地表面：白底、分隔线色描边、md 圆角，不带阴影。 */
 .kxed-query-filter {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr));
   gap: var(--kxed-space-4) var(--kxed-space-5);
   align-items: end;
-  border: 1px solid var(--kxed-border);
+  border: 1px solid var(--kxed-divider);
   border-radius: var(--kxed-radius-md);
   padding: var(--kxed-space-5);
   background: var(--kxed-surface);
-  box-shadow: var(--kxed-shadow-xs);
 }
 
 .kxed-query-filter > [hidden] {

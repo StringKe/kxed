@@ -21,7 +21,7 @@
   gap: 0;
   overflow-x: auto;
   border-bottom: 0;
-  box-shadow: inset 0 -2px 0 var(--kxed-border);
+  box-shadow: inset 0 -2px 0 var(--kxed-divider);
 }
 
 .kxed-tab {
@@ -51,7 +51,7 @@
 }
 
 .kxed-tab:hover:not(:disabled):not([aria-selected="true"]) {
-  border-color: var(--kxed-border);
+  border-color: var(--kxed-divider);
 }
 
 .kxed-tab[aria-selected="true"] {
@@ -102,7 +102,7 @@ a.kxed-tab-link {
   display: flex;
   align-items: center;
   gap: var(--kxed-space-2);
-  box-shadow: inset 0 -2px 0 var(--kxed-border);
+  box-shadow: inset 0 -2px 0 var(--kxed-divider);
 }
 
 .kxed-tab-bar > .kxed-tab-list {
@@ -121,7 +121,7 @@ a.kxed-tab-link {
 /* 卡片形态：未选中页签没有外框，选中页签三边描框、底边露出正文底色，与下方内容连成一块。 */
 .kxed-tabs-card .kxed-tab-list,
 .kxed-tabs-card .kxed-tab-bar {
-  box-shadow: inset 0 -1px 0 var(--kxed-border);
+  box-shadow: inset 0 -1px 0 var(--kxed-divider);
 }
 
 .kxed-tabs-card .kxed-tab {
@@ -136,7 +136,7 @@ a.kxed-tab-link {
 }
 
 .kxed-tabs-card .kxed-tab[aria-selected="true"] {
-  border-color: var(--kxed-border);
+  border-color: var(--kxed-divider);
   background: var(--kxed-body);
 }
 
@@ -159,7 +159,7 @@ a.kxed-tab-link {
 }
 
 .kxed-tabs-editable .kxed-tab-item:has(> [aria-selected="true"]) {
-  border-color: var(--kxed-border);
+  border-color: var(--kxed-divider);
   background: var(--kxed-body);
 }
 
@@ -207,7 +207,7 @@ a.kxed-tab-link {
 }
 
 .kxed-tabs-bottom .kxed-tab-list {
-  box-shadow: inset 0 2px 0 var(--kxed-border);
+  box-shadow: inset 0 2px 0 var(--kxed-divider);
 }
 
 .kxed-tabs-bottom .kxed-tab {
@@ -248,7 +248,7 @@ a.kxed-tab-link {
 }
 
 .kxed-tabs-start .kxed-tab-list {
-  box-shadow: inset -2px 0 0 var(--kxed-border);
+  box-shadow: inset -2px 0 0 var(--kxed-divider);
 }
 
 .kxed-tabs-start .kxed-tab {
@@ -259,7 +259,7 @@ a.kxed-tab-link {
 }
 
 .kxed-tabs-end .kxed-tab-list {
-  box-shadow: inset 2px 0 0 var(--kxed-border);
+  box-shadow: inset 2px 0 0 var(--kxed-divider);
 }
 
 .kxed-tabs-end .kxed-tab {
@@ -270,11 +270,11 @@ a.kxed-tab-link {
 }
 
 [dir="rtl"] .kxed-tabs-start .kxed-tab-list {
-  box-shadow: inset 2px 0 0 var(--kxed-border);
+  box-shadow: inset 2px 0 0 var(--kxed-divider);
 }
 
 [dir="rtl"] .kxed-tabs-end .kxed-tab-list {
-  box-shadow: inset -2px 0 0 var(--kxed-border);
+  box-shadow: inset -2px 0 0 var(--kxed-divider);
 }
 
 :is(.kxed-tabs-start, .kxed-tabs-end) .kxed-tab-list[data-kxed-ink] > .kxed-tab-ink {

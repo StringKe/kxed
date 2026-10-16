@@ -244,14 +244,14 @@ input.kxed-toggle:disabled::after {
   font-size: var(--kxed-font-size-sm);
 }
 
-/* 表单分组：区域内分组与卡片分组都是带标题的边框容器，md 圆角、不带阴影。 */
+/* 表单分组：区域内分组与卡片分组都是带标题的边框容器，分隔线色描边、md 圆角、不带阴影，与 Mantine Fieldset 一致。 */
 .kxed-section,
 .kxed-fieldset {
   display: grid;
   gap: var(--kxed-space-4);
   min-inline-size: 0;
   margin: 0;
-  border: 1px solid var(--kxed-border);
+  border: 1px solid var(--kxed-divider);
   border-radius: var(--kxed-radius-md);
   padding: var(--kxed-space-5);
   background: var(--kxed-surface);

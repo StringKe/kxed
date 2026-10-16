@@ -1,9 +1,9 @@
-/* 折叠面板：外观取 Mantine Accordion contained variant，折角按 Ant Collapse 放在标题行首。
+/* 折叠面板：外观取 Mantine Accordion contained variant，md 圆角、分隔线色描边；折角与 32px 标题行按 Ant Collapse。
    每个 <details> 保持 block 盒，额外操作区浮在标题行末端，不进 summary。 */
 .kxed-collapse {
   display: grid;
-  border: 1px solid var(--kxed-border);
-  border-radius: var(--kxed-radius);
+  border: 1px solid var(--kxed-divider);
+  border-radius: var(--kxed-radius-md);
   background: var(--kxed-surface);
 }
 
@@ -13,17 +13,17 @@
 }
 
 .kxed-collapse-item:first-child .kxed-collapse-header {
-  border-start-start-radius: var(--kxed-radius);
-  border-start-end-radius: var(--kxed-radius);
+  border-start-start-radius: var(--kxed-radius-md);
+  border-start-end-radius: var(--kxed-radius-md);
 }
 
 .kxed-collapse-item:last-child .kxed-collapse-panel:not([open]) > .kxed-collapse-header {
-  border-end-start-radius: var(--kxed-radius);
-  border-end-end-radius: var(--kxed-radius);
+  border-end-start-radius: var(--kxed-radius-md);
+  border-end-end-radius: var(--kxed-radius-md);
 }
 
 .kxed-collapse-item + .kxed-collapse-item {
-  border-block-start: 1px solid var(--kxed-border);
+  border-block-start: 1px solid var(--kxed-divider);
 }
 
 details.kxed-collapse-panel {
@@ -31,11 +31,13 @@ details.kxed-collapse-panel {
 }
 
 .kxed-collapse-header {
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: var(--kxed-space-3);
-  min-height: var(--kxed-space-7);
-  padding: var(--kxed-space-3) var(--kxed-space-4);
+  min-height: var(--kxed-row-height-dense);
+  padding: var(--kxed-space-1) var(--kxed-space-4);
+  line-height: var(--kxed-line-height-sm);
   color: var(--kxed-bright);
   font-weight: var(--kxed-font-weight-medium);
   cursor: pointer;
@@ -90,7 +92,7 @@ details.kxed-collapse-panel {
 
 .kxed-collapse-extra {
   position: absolute;
-  inset-block-start: var(--kxed-space-2);
+  inset-block-start: 0;
   inset-inline-end: var(--kxed-space-4);
   display: flex;
   align-items: center;
@@ -116,7 +118,7 @@ details.kxed-collapse-panel {
 
 /* 无外框形态对应 Mantine Accordion default variant：每个条目下方一条分隔线。 */
 .kxed-collapse-borderless .kxed-collapse-item {
-  border-block-end: 1px solid var(--kxed-border);
+  border-block-end: 1px solid var(--kxed-divider);
 }
 
 .kxed-collapse-borderless .kxed-collapse-item + .kxed-collapse-item {

@@ -163,13 +163,19 @@
   transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
-.kxed-table-body .kxed-table-row:hover .kxed-table-cell {
+/* 行本身不进 tab 序，键盘焦点落在行内控件上时整行取 hover 底色，焦点所在的记录一眼可辨。 */
+.kxed-table-body .kxed-table-row:is(:hover, :has(:focus-visible)) .kxed-table-cell {
   background: var(--kxed-default-hover);
 }
 
-/* 选中行叠一层主色 light 底，再垫上 surface，固定列在横向滚动时不会透出下面的内容。 */
-.kxed-table-row[aria-selected="true"] .kxed-table-cell {
+/* 选中行叠一层主色 light 底，再垫上 surface，固定列在横向滚动时不会透出下面的内容；悬停时仍是选中色，只加深一档。 */
+.kxed-table-body .kxed-table-row[aria-selected="true"] .kxed-table-cell {
   background: linear-gradient(var(--kxed-primary-light), var(--kxed-primary-light)) var(--kxed-surface);
+  color: var(--kxed-primary-light-color);
+}
+
+.kxed-table-body .kxed-table-row[aria-selected="true"]:is(:hover, :has(:focus-visible)) .kxed-table-cell {
+  background: linear-gradient(var(--kxed-primary-light-hover), var(--kxed-primary-light-hover)) var(--kxed-surface);
 }
 
 /* Ant 数据展示：时间、状态与操作栏保持词语完整，不折行。 */

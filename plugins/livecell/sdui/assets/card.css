@@ -1,11 +1,11 @@
-/* Card：内容卡片容器，外观取 Mantine Card：白底、默认描边、xs 阴影、md 圆角、16px 内边距。
+/* Card：内容卡片容器，外观取 Mantine Card：白底、分隔线色描边、xs 阴影、md 圆角、16px 内边距。
    bordered 去掉阴影只留描边；加载态复用 Skeleton 自己的样式，这里只负责外壳、分区与 hover 抬升。 */
 
 .kxed-card {
   --kxed-card-pad: var(--kxed-space-4);
   display: grid;
   overflow: hidden;
-  border: 1px solid var(--kxed-border);
+  border: 1px solid var(--kxed-divider);
   border-radius: var(--kxed-radius-md);
   background: var(--kxed-surface);
   box-shadow: var(--kxed-shadow-xs);

@@ -6,7 +6,7 @@
   gap: var(--kxed-space-4);
   margin: 0;
   padding-block: var(--kxed-space-5);
-  border-top: 1px solid var(--kxed-border);
+  border-top: 1px solid var(--kxed-divider);
 }
 
 .kxed-account-form:first-of-type {

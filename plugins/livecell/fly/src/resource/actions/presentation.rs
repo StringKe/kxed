@@ -68,7 +68,7 @@ impl ActionState {
 }
 
 /// 一行的操作：已授权的 Record 动作在前，超过上限时收进与页头同一套的「More」菜单；删除固定在末尾平铺，
-/// 与常用操作保持距离。行内控件一律是小号 ghost 按钮，不在每行堆实心或描边的色块。
+/// 与常用操作保持距离。行内控件一律是 ghost（Mantine subtle）按钮，表格样式再压到 compact 高，与 SDUI 自带的行内控件一致。
 struct RowActions {
     actions: Vec<(ResourceAction, BTreeSet<Option<String>>)>,
     delete: Option<RowDelete>,
@@ -139,7 +139,7 @@ impl SchemaComponent for RowActions {
     }
 }
 
-/// 行内平铺的动作保留应用给的色相，几何统一成小号 ghost。
+/// 行内平铺的动作保留应用给的色相，外观统一成 ghost。
 fn row_control(action: Action) -> Action {
     action.ghost().size(Size::Sm)
 }

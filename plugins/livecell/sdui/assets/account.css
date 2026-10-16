@@ -33,7 +33,7 @@
 
 .kxed-global-search-group + .kxed-global-search-group {
   margin-top: var(--kxed-space-1);
-  border-top: 1px solid var(--kxed-border);
+  border-top: 1px solid var(--kxed-divider);
   padding-top: var(--kxed-space-1);
 }
 
@@ -180,7 +180,7 @@
   display: grid;
   gap: var(--kxed-space-half);
   margin-bottom: var(--kxed-space-1);
-  border-bottom: 1px solid var(--kxed-border);
+  border-bottom: 1px solid var(--kxed-divider);
   padding: var(--kxed-space-2) var(--kxed-space-3);
 }
 
@@ -198,7 +198,7 @@
 .kxed-user-menu-divider {
   margin: var(--kxed-space-1) 0;
   border: 0;
-  border-top: 1px solid var(--kxed-border);
+  border-top: 1px solid var(--kxed-divider);
 }
 
 .kxed-tenant-switcher-item {
@@ -239,11 +239,11 @@
   display: grid;
   gap: var(--kxed-space-4);
   width: min(24rem, 100%);
-  border: 1px solid var(--kxed-border);
+  border: 1px solid var(--kxed-divider);
   border-radius: var(--kxed-radius-md);
   padding: var(--kxed-space-6);
   background: var(--kxed-surface);
-  box-shadow: var(--kxed-shadow-sm);
+  box-shadow: var(--kxed-shadow-xs);
 }
 
 .kxed-simple-page-brand {
@@ -275,7 +275,7 @@
   display: flex;
   justify-content: center;
   gap: var(--kxed-space-3);
-  border-top: 1px solid var(--kxed-border);
+  border-top: 1px solid var(--kxed-divider);
   padding-top: var(--kxed-space-4);
   font-size: var(--kxed-font-size-sm);
 }

@@ -142,6 +142,13 @@ span.kxed-nav-item {
   color: var(--kxed-muted);
 }
 
+/* 没有目标也没有子项的条目点不动，按禁用态呈现；带子项的容器条目仍是普通的次要文字。 */
+li > span.kxed-nav-item:only-child,
+span.kxed-sub-nav-item {
+  color: var(--kxed-disabled-color);
+  cursor: not-allowed;
+}
+
 a.kxed-nav-item:hover {
   background: var(--kxed-default-hover);
 }
@@ -281,7 +288,7 @@ a.kxed-nav-item:hover {
   display: flex;
   align-items: stretch;
   flex-wrap: wrap;
-  box-shadow: inset 0 -2px 0 var(--kxed-border);
+  box-shadow: inset 0 -2px 0 var(--kxed-divider);
 }
 
 .kxed-sub-nav-item {
