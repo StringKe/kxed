@@ -1,7 +1,7 @@
 //! Tooltip：悬停或键盘聚焦时显示的一段说明，对标 `title` 属性但键盘可达、可被读屏关联。
 //! `aria-describedby` 在服务端写进目标的根元素，morph 不会把它冲掉，也不依赖 Alpine 初始化。
 
-use super::{overlay_style, state_key, OverlayPlacement, HOVER_DELAY, TOOLTIP_TRANSITION};
+use super::{hover_data, overlay_style, state_key, OverlayPlacement, TOOLTIP_TRANSITION};
 use crate::schema::{Closure, ClosureCtx, IntoClosure, SchemaComponent, SchemaNode};
 use crate::{escape_attribute, Html, HtmlDiv, HtmlSpan, ToHtml};
 
@@ -15,8 +15,8 @@ pub struct Tooltip {
     key: Option<Closure<String>>,
     placement: OverlayPlacement,
     focusable: bool,
-    open_delay: u16,
-    close_delay: u16,
+    open_delay: Option<u16>,
+    close_delay: Option<u16>,
 }
 
 impl Tooltip {
@@ -37,8 +37,8 @@ impl Tooltip {
             key: None,
             placement: OverlayPlacement::Top,
             focusable: false,
-            open_delay: HOVER_DELAY,
-            close_delay: HOVER_DELAY,
+            open_delay: None,
+            close_delay: None,
         }
     }
 
@@ -59,13 +59,15 @@ impl Tooltip {
         self
     }
 
+    /// 覆盖 `--kxed-delay-hover-open`。
     pub fn open_delay(mut self, milliseconds: u16) -> Self {
-        self.open_delay = milliseconds;
+        self.open_delay = Some(milliseconds);
         self
     }
 
+    /// 覆盖 `--kxed-delay-hover-close`。
     pub fn close_delay(mut self, milliseconds: u16) -> Self {
-        self.close_delay = milliseconds;
+        self.close_delay = Some(milliseconds);
         self
     }
 
@@ -98,13 +100,7 @@ impl SchemaComponent for Tooltip {
         }
         HtmlDiv::new()
             .class("kxed-overlay-anchor kxed-tooltip")
-            .attr(
-                "x-data",
-                format!(
-                    "kxedHover({{openDelay: {}, closeDelay: {}}})",
-                    self.open_delay, self.close_delay
-                ),
-            )
+            .attr("x-data", hover_data(self.open_delay, self.close_delay))
             .attr("x-on:mouseenter", "enter()")
             .attr("x-on:mouseleave", "leave()")
             .attr("x-on:focusin", "focusIn()")

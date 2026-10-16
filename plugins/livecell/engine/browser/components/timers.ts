@@ -18,9 +18,12 @@ interface HoverState {
 }
 
 // Tooltip 与 HoverCard：指针进入按 openDelay 延时显示、离开按 closeDelay 延时收起，聚焦立即显示。
+// 没传的延时读 --kxed-delay-hover-open/close，主题改 token 即可统一调整。
 export function hover(options: HoverOptions = {}): Component<HoverState> {
   let self: HoverState & AlpineMagics
   let timer: ReturnType<typeof setTimeout> | undefined
+  let openDelay = 0
+  let closeDelay = 0
   const schedule = (open: boolean, delay: number) => {
     clearTimeout(timer)
     if (delay <= 0) self.open = open
@@ -30,15 +33,18 @@ export function hover(options: HoverOptions = {}): Component<HoverState> {
     open: false,
     init() {
       self = this
+      const style = getComputedStyle(this.$el)
+      openDelay = options.openDelay ?? cssMilliseconds(style, '--kxed-delay-hover-open')
+      closeDelay = options.closeDelay ?? cssMilliseconds(style, '--kxed-delay-hover-close')
     },
     destroy() {
       clearTimeout(timer)
     },
     enter() {
-      schedule(true, options.openDelay || 0)
+      schedule(true, openDelay)
     },
     leave() {
-      schedule(false, options.closeDelay || 0)
+      schedule(false, closeDelay)
     },
     focusIn() {
       schedule(true, 0)
@@ -52,6 +58,14 @@ export function hover(options: HoverOptions = {}): Component<HoverState> {
       schedule(false, 0)
     },
   }
+}
+
+// CSS 时间值 0.1s 或 100ms 换成毫秒；变量缺失或写错时按 0 处理，即不延时。
+export function cssMilliseconds(style: CSSStyleDeclaration, name: string) {
+  const value = style.getPropertyValue(name).trim()
+  const amount = Number.parseFloat(value)
+  if (!Number.isFinite(amount)) return 0
+  return value.endsWith('ms') ? amount : amount * 1000
 }
 
 export interface NotificationOptions {

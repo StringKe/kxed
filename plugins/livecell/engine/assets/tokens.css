@@ -139,7 +139,6 @@
   --kxed-radius-xs: 0.125rem;
   --kxed-radius-sm: 0.25rem;
   --kxed-radius-md: 0.5rem;
-  --kxed-radius-lg: 1rem;
   --kxed-radius-xl: 2rem;
   --kxed-radius: var(--kxed-radius-sm);
   --kxed-radius-pill: 999px;
@@ -191,7 +190,6 @@
   --kxed-icon-button-xs: 1.125rem;
   --kxed-icon-button-sm: 1.375rem;
   --kxed-icon-button-md: 1.75rem;
-  --kxed-icon-button-lg: 2.125rem;
   --kxed-pill-height-sm: 1.125rem;
   --kxed-pill-height-md: 1.375rem;
   --kxed-pill-height-lg: 1.625rem;
@@ -239,7 +237,6 @@
   --kxed-ease-out-circ: cubic-bezier(0.08, 0.82, 0.17, 1);
   --kxed-ease-in-back: cubic-bezier(0.71, -0.46, 0.88, 0.6);
   --kxed-ease-out-quint: cubic-bezier(0.23, 1, 0.32, 1);
-  --kxed-ease-in-quint: cubic-bezier(0.755, 0.05, 0.855, 0.06);
   --kxed-ease-out-back: cubic-bezier(0.12, 0.4, 0.29, 1.46);
   --kxed-motion-scale-from: 0.96;
   --kxed-motion-scale-y-from: 0.8;

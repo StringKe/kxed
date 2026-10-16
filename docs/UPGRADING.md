@@ -8513,7 +8513,7 @@ SDUI 的浮层、表格、分页、字段外壳、主题切换与 Fly 行操作�
 | `DrawerSize` 删除，Drawer 与新增的 `Modal::size` 都取 `OverlaySize`（`Sm`、`Md`、`Lg`、`Xl`、`Full`） | `DrawerSize::Small`、`Medium`、`Large`、`ExtraLarge` 改为 `OverlaySize::Sm`、`Md`、`Lg`、`Xl`，`Full` 不变 |
 | `ActionGroup` 的 dropdown 形态改为渲染 `Menu`（`role="menu"`），`.kxed-action-group-panel` 与 `ElementKind::ACTION_GROUP_PANEL`、`ACTION_GROUP_TRIGGER` 删除 | 对面板的样式改写到 `.kxed-menu-panel`；键盘操作改为菜单的方向键 |
 | `Affix` 的容器 class 由 `kxed-affix` 改为 `kxed-affix-container`；输入框前后缀仍是 `kxed-affix` | 吸附容器的自定义 CSS 改选择器 |
-| Tooltip 默认开、关延时由 300ms、0ms 改为 100ms、100ms，HoverCard 由 150ms、150ms 改为 100ms、100ms，Tooltip 新增 `close_delay` | 依赖旧延时的写 `open_delay`、`close_delay` |
+| Tooltip 默认开、关延时由 300ms、0ms 改为 100ms、100ms，HoverCard 由 150ms、150ms 改为 100ms、100ms，Tooltip 新增 `close_delay`；缺省延时不再写进 `x-data`，由 runtime 读 `--kxed-delay-hover-open` 与 `--kxed-delay-hover-close` | 依赖旧延时的写 `open_delay`、`close_delay`，或在主题里改这两个 token；断言 `kxedHover({openDelay: 100, closeDelay: 100})` 的测试改认 `kxedHover()` |
 | `Pagination::small()` 删除；表格与列表的翻页改为 `Pagination` 结构，条数选项文字改为「N / page」 | 改写 `size(Size::Sm)`；`kxed-table-page-link`、`kxed-table-page-gap`、`kxed-list-page-link`、`kxed-pagination-sm` 的样式改写到 `.kxed-pagination-item` 与 `.kxed-pagination-ellipsis` |
 | 主题槽位 `ElementKind::TABLE_PAGE_LINK`、`TABLE_PAGE_GAP`、`TABLE_BADGE`、`INFOLIST_BADGE` 删除，`TextColumn::badge` 与 Infolist 徽章改输出 `.kxed-badge` | 主题覆盖改到 `PAGINATION_ITEM` 与 `.kxed-badge`；`kxed-table-badge`、`kxed-infolist-badge` 的样式改写到 `.kxed-badge` |
 | `kxed-infolist-sm`、`kxed-infolist-lg` 删除，带边框 Descriptions 按 `size` 换算成 `data-density`，留白由 16/24、12/24、8/16 改为 16/16、12/8、8/8；`List` 总是写 `data-density`，缺省 `middle` | 按 `[data-density]` 写样式 |
@@ -8521,6 +8521,7 @@ SDUI 的浮层、表格、分页、字段外壳、主题切换与 Fly 行操作�
 | 账户表单的 `kxed-account-field`、`kxed-account-check`、`kxed-account-field-error` class 删除，改用 `.kxed-field` 结构；次要账户按钮不再是描边 | 自定义账户页样式改写到 `.kxed-field` |
 | `ThemeSwitch` 由一组 `aria-pressed` 按钮改为 `role="radiogroup"`，每档是包着 radio 的 label | 断言或样式改认 `[role=radio]` 与 `.kxed-segmented-item`；`data-kxed-theme-option` 仍在 label 上 |
 | Fly `ResourceAction` 缺省 `Color::Default`；行内动作、删除与「更多」是 compact 高的 ghost 按钮，行内删除确认向行首展开 | 要强调的动作在 `configure` 里显式改色 |
+| motion.css 的 `kxed-motion-fade-enter`、`kxed-motion-modal-*`、`kxed-motion-tooltip-*`、`kxed-motion-drawer-*`、`kxed-motion-notification-enter` 与变量 `--kxed-motion-from-x/y/opacity`、`--kxed-motion-origin` 删除；token `--kxed-radius-lg`、`--kxed-icon-button-lg`、`--kxed-ease-in-quint` 删除 | 自定义浮层的开合改用 `kxed-motion-zoom-*`、`kxed-motion-slide-*` 或组件自己的 `transition`；三个 token 改用相邻档 `--kxed-radius-md` 或 `-xl`、`--kxed-icon-button-md`、`--kxed-ease-in` |
 
 ```bash
 rg -n 'DrawerSize|Pagination::small|TABLE_PAGE_LINK|TABLE_PAGE_GAP|TABLE_BADGE|INFOLIST_BADGE|ACTION_GROUP_PANEL|ACTION_GROUP_TRIGGER' -g '*.rs'

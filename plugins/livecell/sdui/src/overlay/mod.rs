@@ -41,8 +41,19 @@ impl OverlaySize {
     }
 }
 
-/// Tooltip 与 HoverCard 默认的开、关延时（毫秒），取 Ant 的 0.1s：指针划过不闪现，停留又不显得迟钝。
-pub(crate) const HOVER_DELAY: u16 = 100;
+/// Tooltip 与 HoverCard 的 `x-data`：只写显式设置的延时（毫秒），其余由 runtime 读
+/// `--kxed-delay-hover-open/close`，主题改 token 就能统一调整。
+pub(crate) fn hover_data(open_delay: Option<u16>, close_delay: Option<u16>) -> String {
+    let options: Vec<String> = [("openDelay", open_delay), ("closeDelay", close_delay)]
+        .into_iter()
+        .filter_map(|(name, delay)| delay.map(|milliseconds| format!("{name}: {milliseconds}")))
+        .collect();
+    if options.is_empty() {
+        "kxedHover()".to_owned()
+    } else {
+        format!("kxedHover({{{}}})", options.join(", "))
+    }
+}
 
 /// 开合过渡写成 Alpine `x-transition` 的 class 写法，CSP 构建可用。进入与离开成对，
 /// 阶段 class 由 motion.css 的 `kxed-motion-<keyframe>-*` 或组件样式定义。

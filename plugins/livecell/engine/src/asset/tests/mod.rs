@@ -43,6 +43,8 @@ fn default_assets_publish_the_theme_token_contract() {
     }
     for size in ["xs", "sm", "md", "lg", "xl"] {
         names.push(format!("--kxed-shadow-{size}"));
+    }
+    for size in ["xs", "sm", "md", "xl"] {
         names.push(format!("--kxed-radius-{size}"));
     }
     for size in ["xs", "sm", "md", "lg", "xl", "h2", "h1"] {

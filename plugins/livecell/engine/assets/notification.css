@@ -82,7 +82,7 @@
   padding-block: 0;
   pointer-events: none;
   animation: kxed-fade var(--kxed-duration-mid) var(--kxed-ease-out) reverse both;
-  transition: height var(--kxed-duration-mid) var(--kxed-ease-out), padding var(--kxed-duration-mid) var(--kxed-ease-out), margin var(--kxed-duration-mid) var(--kxed-ease-out);
+  transition: height var(--kxed-duration-mid) var(--kxed-ease-in), padding var(--kxed-duration-mid) var(--kxed-ease-in), margin var(--kxed-duration-mid) var(--kxed-ease-in);
 }
 
 .kxed-notification > button {

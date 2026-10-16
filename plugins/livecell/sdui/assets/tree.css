@@ -20,9 +20,10 @@
 
 /* 子列表只在展开时由服务端渲染，新插入的一层按下拉同款 slide 展开；折叠是服务端移除，没有离场动画。 */
 .kxed-tree-group {
+  --kxed-motion-from-scale-y: var(--kxed-motion-scale-y-from);
   padding-inline-start: var(--kxed-space-5);
   transform-origin: top;
-  animation: kxed-slide var(--kxed-duration-mid) var(--kxed-ease-in-out);
+  animation: kxed-slide var(--kxed-duration-mid) var(--kxed-ease-out-quint);
 }
 
 .kxed-tree-item {

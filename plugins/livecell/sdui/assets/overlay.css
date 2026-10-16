@@ -1,5 +1,5 @@
-/* 锚点浮层：Popconfirm、Popover、HoverCard、Tooltip 与 Affix。外观取 Mantine：面板白底描边加 shadow-md，
-   Tooltip 深色底。开合由 Alpine 的 x-show 加 x-transition 控制，进入与离开都按 motion.css 的 zoom、fade 一对播放；
+/* 锚点浮层：Popconfirm、Popover、HoverCard、Tooltip 与 Affix。外观取 Mantine：面板白底描边、Tooltip 深色底，都带 shadow-md。
+   开合由 Alpine 的 x-show 加 x-transition 控制，进入与离开都按 motion.css 的 zoom、fade 一对播放；
    锚点型浮层以 .kxed-overlay-anchor 为定位上下文。Drawer 的样式在 drawer.css。 */
 
 .kxed-overlay-anchor {
@@ -130,6 +130,7 @@
   background: light-dark(var(--kxed-gray-9), var(--kxed-gray-2));
   color: var(--kxed-white);
   color: light-dark(var(--kxed-white), var(--kxed-black));
+  box-shadow: var(--kxed-shadow-md);
   font-size: var(--kxed-font-size-sm);
   line-height: var(--kxed-line-height-sm);
   pointer-events: none;

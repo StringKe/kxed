@@ -942,7 +942,7 @@ StatusView::make(self.state.clone()).content(Schema::new().component(orders_tabl
 
 浮层内容全部由服务端预先渲染，开合与焦点由 runtime 注册的 Alpine CSP 组件管理：Popover、Popconfirm 与浮层筛选用 `kxedDisclosure`，Menu 用 `kxedMenu` 与 `kxedSubmenu`，Drawer 用 `kxedDrawer`，HoverCard 与 Tooltip 用 `kxedHover`。样式由 `plugins/livecell/sdui/assets/overlay.css` 随 `Html` 上浮，Menu 另用 `plugins/livecell/sdui/assets/menu.css`。
 
-外观取 Mantine：Drawer 遮罩是 `--kxed-overlay`，面板是页面底色加 shadow-xl，宽度与 Modal 共用尺寸表里的阶梯；Popover、Popconfirm 与 HoverCard 是白底、默认边框、sm 圆角与 shadow-md；Tooltip 在浅色方案是 gray-9 底白字，深色方案是 gray-2 底黑字。开合都有动效，只动透明度、位移与缩放：进入与离开成对，离开同档或快一档，各浮层取哪一对 class 见[设计系统的动效表](#动效)。系统开启减少动态效果时时长 token 为 0，开合立即完成。
+外观取 Mantine：Drawer 遮罩是 `--kxed-overlay`，面板是页面底色加 shadow-xl，宽度与 Modal 共用尺寸表里的阶梯；Popover、Popconfirm 与 HoverCard 是白底、默认边框、sm 圆角与 shadow-md；Tooltip 在浅色方案是 gray-9 底白字，深色方案是 gray-2 底黑字，同样带 shadow-md。开合都有动效，只动透明度、位移与缩放：进入与离开成对，进入取 out 曲线、离开取 in 曲线，离开同档或快一档，各浮层取哪一对 class 见[设计系统的动效表](#动效)。系统开启减少动态效果时时长 token 为 0，开合立即完成。
 
 `Drawer` 从视口一侧滑出，`DrawerPlacement` 取 `Start`、`End`、`Top`、`Bottom`，其中 `Start` 与 `End` 跟随书写方向；`size(OverlaySize)` 取 `Sm`、`Md`、`Lg`、`Xl`、`Full`，与 `Modal::size` 共用同一宽度阶梯，写进 `data-kxed-size`，`Md` 不写。`heading`、`description`、`schema` 与 `footer` 组成面板，`trigger(label)` 或 `trigger_chrome(ActionChrome)` 在旁边渲染打开按钮。Drawer 字段是页面字段，不像 Modal 那样放进独立命名空间；Drawer 表单用 `close_after(action)` 在该动作成功完成后收起，校验失败时保持打开。
 
@@ -952,7 +952,7 @@ Drawer 的开合是服务端状态，写在 field store 的 `$drawer.<key>` 下�
 
 `Popconfirm::make(action)` 是贴着触发按钮弹出的轻量确认，对标 Ant Popconfirm，只用于不可逆操作。标题用问句写清对象与后果，取消按钮是中性的 `Color::Default` 描边按钮，确认按钮默认 `Color::Danger`。触发按钮不带任何 wire 属性，结构化 call（`arguments`、`arguments_with`、`metadata`）只挂在面板里的确认按钮上，因此点开浮层不会执行动作。面板是带 `aria-labelledby` 与可选 `aria-describedby` 的 `alertdialog`，打开时焦点落在取消按钮上，回车不会直接执行破坏性动作；Escape 与取消收起并把焦点还给触发按钮；点击外部同样收起，焦点落在 body 或已收起的面板里时还给触发按钮，点到其他可聚焦控件时焦点留在该控件上。面板只在匹配动作的校验通过的 `message.completed` 上收起，与 Modal 一致。默认 key 是动作名，同一动作在一页出现多次时用 `key` 区分。
 
-`Popover` 点击触发按钮后展开非模态 `role="dialog"` 面板，`heading` 同时是面板的可访问名，缺省时以触发按钮文字命名。打开时焦点移到面板内第一个可聚焦元素，焦点离开锚点、点击外部或 Escape 都会收起。`HoverCard::make(key, target)` 在指针停留或键盘聚焦时展开预览卡片，`open_delay` 与 `close_delay` 调整悬停延迟，聚焦立即展开。`Tooltip::make(text, component)` 与 `Tooltip::html(text, html)` 在悬停或聚焦时显示 `role="tooltip"` 的说明，`aria-describedby` 在服务端写进目标的根元素，morph 不会冲掉它；目标根元素不是原生可聚焦元素时用 `focusable()` 补 `tabindex="0"`。默认 id 由说明文字导出，同一文字的多个 tooltip 共用同一份说明。`ActionChrome::tooltip` 仍输出原生 `title`。
+`Popover` 点击触发按钮后展开非模态 `role="dialog"` 面板，`heading` 同时是面板的可访问名，缺省时以触发按钮文字命名。打开时焦点移到面板内第一个可聚焦元素，焦点离开锚点、点击外部或 Escape 都会收起。`HoverCard::make(key, target)` 在指针停留或键盘聚焦时展开预览卡片，悬停延迟缺省由 runtime 读 `--kxed-delay-hover-open` 与 `--kxed-delay-hover-close`（都是 0.1s），`open_delay` 与 `close_delay` 以毫秒覆盖单个组件，Tooltip 同样；聚焦立即展开。`Tooltip::make(text, component)` 与 `Tooltip::html(text, html)` 在悬停或聚焦时显示 `role="tooltip"` 的说明，`aria-describedby` 在服务端写进目标的根元素，morph 不会冲掉它；目标根元素不是原生可聚焦元素时用 `focusable()` 补 `tabindex="0"`。默认 id 由说明文字导出，同一文字的多个 tooltip 共用同一份说明。`ActionChrome::tooltip` 仍输出原生 `title`。
 
 `OverlayPlacement` 取 `Bottom`、`Top`、`Start`、`End`，写进 `data-placement`，定位全部由 CSS 完成，不做视口碰撞检测。视口不超过 40rem 时 Popover、Popconfirm 与 HoverCard 的面板不再贴锚点，改为贴视口底部、左右各留 `--kxed-space-4` 展开，任何位置的触发按钮都不会让面板越出视口；Tooltip 不受影响。`Affix` 把内容钉在视口里：`StickyTop` 与 `StickyBottom` 是粘性吸附，`FixedEnd` 与 `FixedStart` 固定在视口下角，偏移量是写进 `--kxed-affix-offset` 的像素数，不监听滚动事件，容器 class 是 `kxed-affix-container`。Tooltip 与 HoverCard 默认开、关延时都是 100ms，用 `open_delay`、`close_delay` 覆盖。
 
@@ -1083,7 +1083,7 @@ SDUI、Fly 与第三方组件共用一套设计系统：颜色、阴影、圆角
 | Badge、Tag、Pill、计数徽章、TagsInput pill | 18 | 22 | 26 | `--kxed-radius-pill` | 12（lg 14），字重 600 | 左右内边距 6 / 8 / 12，几何只有 `.kxed-tag` 一份 |
 | Chip | 26 | 32 | 38 | pill | 同输入 | 对标 Mantine Chip |
 | Pagination 页码 | 30 | 36 | 42 | 4 | 14 | 页码、每页条数下拉与跳页输入取同一档；表格底栏统一 sm |
-| 图标按钮（关闭、页签关闭与新增、Tag 移除、清空） | 22 | 28 | 34 | 4（Tag 内 50%） | - | `--kxed-icon-button-*`；Tag 移除取 xs 18，页签关闭与清空取 sm，其余取 md |
+| 图标按钮（关闭、页签关闭与新增、Tag 移除、清空） | 22 | 28 | - | 4（Tag 内 50%） | - | `--kxed-icon-button-*`；Tag 移除取 xs 18，页签关闭与清空取 sm，其余取 md，没有 lg 档 |
 | Tabs 页签 | - | 36 | - | 顶部两角 4 | 14，行高 1 | 内边距 10/16，底线 2px，定义只在 `tabs.css` |
 | 下拉菜单项、Combobox 选项、Transfer 行、树行 | - | 32 | - | 4 | 14/22，字重 400 | `--kxed-row-height-dense`，纵向内边距 5、横向 12 |
 | 侧边导航项 | - | 40 | - | 4 | 14/22 | `--kxed-row-height-default` |
@@ -1134,14 +1134,14 @@ SDUI、Fly 与第三方组件共用一套设计系统：颜色、阴影、圆角
 
 | 交互 | 进入 | 离开 | 写法 |
 |---|---|---|---|
-| Modal | 面板与遮罩 slow 淡入，面板从 0.96 放大 | mid 反向 | 面板 `kxed-motion-modal-*`，遮罩 `kxed-motion-fade-*` |
-| Drawer | slow 从所在边滑入，遮罩淡入 | slow 向同侧滑出 | `kxed-motion-drawer-*`，遮罩 `kxed-motion-fade-*` |
+| Modal | 面板与遮罩 slow ease-out-circ 淡入，面板从 0.96 放大 | mid ease-in-back 反向 | `kxed-modal-enter`、`kxed-modal-leave` 与 `kxed-modal-hidden` |
+| Drawer | slow ease-out 从所在边滑入，遮罩淡入 | slow ease-in 向同侧滑出 | `kxed-drawer-enter`、`kxed-drawer-leave` 与 `kxed-drawer-hidden` |
 | Popover、Popconfirm、HoverCard | mid 淡入加缩放，原点指向触发器 | fast | `kxed-motion-zoom-*` |
 | 下拉、菜单与选择器面板 | mid 从触发边展开 | fast 收回 | 面板由 `hidden` 改为 `x-show` 加 `kxed-motion-slide-*` |
-| Tooltip | fast，开与关各延时 `--kxed-delay-hover-open/close` | fast 淡出 | `kxed-motion-tooltip-*` |
-| 通知 | mid 从右侧滑入 | mid 淡出并收拢高度 | `kxed-motion-notification-enter`；morph 删除带 key 的通知前先写 `data-state="leaving"`，`animationend` 后再移除 |
+| Tooltip | fast 淡入加缩放，开与关各延时 `--kxed-delay-hover-open/close` | fast 淡出 | `kxed-motion-zoom-enter` 与 `kxed-motion-fade-leave` |
+| 通知 | mid ease-out 从右侧滑入 | 反向播放 `kxed-fade` 淡出（mid，屏幕上是 in 曲线），mid ease-in 收拢高度 | 进入用 `@starting-style`；morph 删除带 key 的通知前先写 `data-state="leaving"`，`animationend` 后再移除，时长为 0 时由 morph 直接移除 |
 | Alert 关闭、Spoiler | - | mid 淡出并收拢高度 | `x-transition` 的 leave |
-| Collapse、Accordion、Section、JsonView、Tree 展开 | mid 高度从 0 到 auto，箭头同步旋转 | 同档反向 | `::details-content` 加 `interpolate-size: allow-keywords` 渐进增强；Tree 用 `grid-template-rows` 从 0fr 到 1fr |
+| Collapse、Accordion、Section、JsonView、Tree 展开 | mid 高度从 0 到 auto，箭头同步旋转 | 同档反向 | `::details-content` 加 `interpolate-size: allow-keywords` 渐进增强；Tree 的子层用 `kxed-slide` 从 `--kxed-motion-scale-y-from` 纵向展开，mid ease-out-quint |
 | Tabs | 指示条 slow 滑到新页签，面板 fast 淡入 | 旧面板直接隐藏 | 单独的指示条元素读 `--kxed-ink-left` 与 `--kxed-ink-width` |
 | 按钮 hover 与按下 | fast，ease-out | - | `transition` 含 background-color、border-color、color 与 transform |
 | 按钮忙碌 | 往返超过 `--kxed-delay-busy` 才显示旋转指示 | 结束立即恢复 | runtime 写 `aria-busy`，见 [LIVECELL 委托属性](LIVECELL.md#alpine-csp-子集) |
@@ -1150,7 +1150,7 @@ SDUI、Fly 与第三方组件共用一套设计系统：颜色、阴影、圆角
 | 拖拽排序 | 被拖行透明度 0.5，落点画 2px 主色线 | drop 后立即消失 | `data-kxed-dragging` 与 `data-kxed-drop-position`，表格与树共用 |
 | 页面导航转场 | 不做 | - | Ant「高效」原则 |
 
-进入与离开成对，离开与进入同档或快一档；方向说明来源，Drawer 从所在边进出，下拉从触发边展开；只动 opacity、transform 与受控高度，表格列宽的过渡保留。服务端直接删除的节点做不到 leaving 状态时保持直接移除，不做半截动画。系统开启减少动态效果时只靠 token 归零，组件不写 `animation: none !important`，旋转指示以 1.6s 慢转保留，加载态仍可辨认。
+进入与离开成对，进入取 ease-out 一族、离开取 ease-in 一族，离开与进入同档或快一档；方向说明来源，Drawer 从所在边进出，下拉从触发边展开；只动 opacity、transform 与受控高度，表格列宽的过渡保留。服务端直接删除的节点做不到 leaving 状态时保持直接移除，不做半截动画。系统开启减少动态效果时只靠 token 归零，组件不写 `animation: none !important`，旋转指示以 1.6s 慢转保留，加载态仍可辨认。
 
 ### 交互状态
 

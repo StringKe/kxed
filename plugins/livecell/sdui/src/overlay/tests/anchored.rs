@@ -78,7 +78,10 @@ fn hover_card_opens_on_hover_with_delays_and_on_keyboard_focus() {
     let default = HoverCard::make("author-8", Html::text("Grace"))
         .render()
         .into_string();
-    assert!(default.contains("kxedHover({openDelay: 100, closeDelay: 100})"));
+    assert!(
+        default.contains("x-data=\"kxedHover()\""),
+        "unset delays come from the hover tokens: {default}"
+    );
 }
 
 #[test]
@@ -105,10 +108,7 @@ fn tooltip_describes_the_target_root_element_on_the_server() {
         "{html}"
     );
     assert!(html.contains("data-livecell-click=\"delete\""));
-    assert!(
-        html.contains("x-data=\"kxedHover({openDelay: 100, closeDelay: 100})\""),
-        "{html}"
-    );
+    assert!(html.contains("x-data=\"kxedHover()\""), "{html}");
     assert!(html.contains("x-transition:enter=\"kxed-motion-zoom-enter\""));
     assert!(html.contains("x-transition:leave=\"kxed-motion-fade-leave\""));
     assert!(html.contains("x-transition:leave-end=\"kxed-motion-fade-leave-end\""));
@@ -118,6 +118,15 @@ fn tooltip_describes_the_target_root_element_on_the_server() {
         .render()
         .into_string();
     assert!(slow.contains("kxedHover({openDelay: 400, closeDelay: 50})"));
+    let lingering = Tooltip::make("Lingering", Button::make("Lingering"))
+        .close_delay(300)
+        .render()
+        .into_string();
+    assert!(
+        lingering.contains("x-data=\"kxedHover({closeDelay: 300})\""),
+        "{lingering}"
+    );
+    crate::csp_subset::assert_csp_subset(&lingering);
     assert!(html.contains("x-on:focusin=\"focusIn()\""));
     assert!(html.contains("x-on:mouseenter=\"enter()\""));
     assert!(html.contains("x-on:keydown.escape=\"escape($event)\""));

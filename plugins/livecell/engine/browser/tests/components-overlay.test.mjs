@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { cssMilliseconds } from '../components/timers.ts'
 import { launchBrowser, openPage, reaches } from './support/real-browser.mjs'
 
 let browser
@@ -260,4 +261,17 @@ test('kxedHover shows after the open delay, hides after the close delay and on E
     await page.keyboard.press('Escape')
     await shown(page, '#tip', false)
   })
+})
+
+test('kxedHover without options reads the hover delay tokens', async () => {
+  const body = `<span id="hover" style="--kxed-delay-hover-open: 0s; --kxed-delay-hover-close: 80ms" x-data="kxedHover()" x-on:mouseenter="enter()" x-on:mouseleave="leave()"><button id="anchor" type="button">a</button><span id="tip" x-show="open">tip</span></span>`
+  await within(body, async (page) => {
+    assert.equal(await hoverAfter(page, 'mouseenter'), true)
+    assert.equal(await hoverAfter(page, 'mouseleave'), true)
+    await shown(page, '#tip', false)
+  })
+  const style = (value) => ({ getPropertyValue: () => value })
+  assert.equal(cssMilliseconds(style(' 0.1s'), '--kxed-delay-hover-open'), 100)
+  assert.equal(cssMilliseconds(style('100ms'), '--kxed-delay-hover-open'), 100)
+  assert.equal(cssMilliseconds(style(''), '--kxed-delay-hover-open'), 0)
 })

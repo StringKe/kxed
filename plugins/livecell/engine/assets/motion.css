@@ -15,11 +15,11 @@
   }
 }
 
-/* 起点由使用方的 --kxed-motion-from-* 给出：下拉是 scaleY，Drawer 是整幅位移，通知是 shift 位移。 */
+/* 起点的纵向缩放由使用方的 --kxed-motion-from-scale-y 给出，下拉面板与树的子层都取 --kxed-motion-scale-y-from。 */
 @keyframes kxed-slide {
   from {
-    opacity: var(--kxed-motion-from-opacity, 0);
-    transform: translate(var(--kxed-motion-from-x, 0), var(--kxed-motion-from-y, 0)) scaleY(var(--kxed-motion-from-scale-y, 1));
+    opacity: 0;
+    transform: scaleY(var(--kxed-motion-from-scale-y, 1));
   }
 }
 
@@ -47,38 +47,17 @@
   }
 }
 
-.kxed-motion-fade-enter,
 .kxed-motion-fade-leave,
-.kxed-motion-modal-enter,
-.kxed-motion-modal-leave,
 .kxed-motion-zoom-enter,
 .kxed-motion-zoom-leave,
-.kxed-motion-tooltip-enter,
-.kxed-motion-tooltip-leave,
 .kxed-motion-slide-enter,
-.kxed-motion-slide-leave,
-.kxed-motion-drawer-enter,
-.kxed-motion-drawer-leave,
-.kxed-motion-notification-enter {
+.kxed-motion-slide-leave {
   transition: none;
-  transform-origin: var(--kxed-motion-origin, center);
 }
 
 /* 离开反向播放同一关键帧，曲线随之倒转：写进入方向的 out 曲线，看到的就是 in 曲线，ease-out-back 倒放恰为 ease-in-back。 */
-.kxed-motion-fade-enter {
-  animation: kxed-fade var(--kxed-duration-slow) var(--kxed-ease-out) both;
-}
-
 .kxed-motion-fade-leave {
   animation: kxed-fade var(--kxed-duration-mid) var(--kxed-ease-out) reverse both;
-}
-
-.kxed-motion-modal-enter {
-  animation: kxed-zoom var(--kxed-duration-slow) var(--kxed-ease-out-circ) both;
-}
-
-.kxed-motion-modal-leave {
-  animation: kxed-zoom var(--kxed-duration-mid) var(--kxed-ease-out-back) reverse both;
 }
 
 .kxed-motion-zoom-enter {
@@ -89,18 +68,10 @@
   animation: kxed-zoom var(--kxed-duration-fast) var(--kxed-ease-out-back) reverse both;
 }
 
-.kxed-motion-tooltip-enter {
-  animation: kxed-zoom var(--kxed-duration-fast) var(--kxed-ease-out-circ) both;
-}
-
-.kxed-motion-tooltip-leave {
-  animation: kxed-fade var(--kxed-duration-fast) var(--kxed-ease-out) reverse both;
-}
-
 .kxed-motion-slide-enter,
 .kxed-motion-slide-leave {
   --kxed-motion-from-scale-y: var(--kxed-motion-scale-y-from);
-  --kxed-motion-origin: top;
+  transform-origin: top;
 }
 
 .kxed-motion-slide-enter {
@@ -109,26 +80,6 @@
 
 .kxed-motion-slide-leave {
   animation: kxed-slide var(--kxed-duration-fast) var(--kxed-ease-out-quint) reverse both;
-}
-
-/* Drawer 默认从行尾滑入；其他三边由面板自己改写 --kxed-motion-from-x 或 -y。 */
-.kxed-motion-drawer-enter,
-.kxed-motion-drawer-leave {
-  --kxed-motion-from-opacity: 1;
-  --kxed-motion-from-x: 100%;
-}
-
-.kxed-motion-drawer-enter {
-  animation: kxed-slide var(--kxed-duration-slow) var(--kxed-ease-out) both;
-}
-
-.kxed-motion-drawer-leave {
-  animation: kxed-slide var(--kxed-duration-slow) var(--kxed-ease-out) reverse both;
-}
-
-.kxed-motion-notification-enter {
-  --kxed-motion-from-x: var(--kxed-motion-shift);
-  animation: kxed-slide var(--kxed-duration-mid) var(--kxed-ease-out) both;
 }
 
 /* 页面导航不整页变暗：往返超过 --kxed-delay-busy 才在视口顶端出现 2px 主色进度条，结束立即消失。 */
