@@ -8446,7 +8446,7 @@ KXED_BENCH_SURFACES_SOAK_HOSTS=10 benchmark/aws/run.sh multi s21 surfaces soak
 
 ## sdui-size-and-default-color
 
-引入提交：Unreleased
+引入提交：`6162a0ad`（2026-10-16）
 
 SDUI 的尺寸原来只有按钮的 `Size::Small/Medium/Large`，经 `kxed-button-*` class 生效，其他组件各写一套 `data-size` 或尺寸 class，同一行控件高度对不齐。`Size` 改为全部组件共用的四档 `Xs`、`Sm`、`Md`、`Lg`，写成 `data-kxed-size="xs|sm|lg"`，`Md` 不写属性，四档高度见 [SDUI 尺寸体系](SDUI.md#尺寸体系)。`ActionChrome` 的缺省颜色原来是 `Color::Primary`，没写颜色的按钮、动作与链接全是主色，一个按钮区出现多个主按钮；缺省改为 `Color::Default`，主按钮显式写 `primary()`。正文里的 `Link` 仍显示主色文字。
 
@@ -8504,7 +8504,7 @@ ALTER TABLE kxed_cron_schedules DROP CONSTRAINT kxed_cron_schedules_pkey, ADD CO
 
 ## sdui-component-markup
 
-引入提交：Unreleased
+引入提交：`6162a0ad`（2026-10-16）
 
 SDUI 的浮层、表格、分页、字段外壳、主题切换与 Fly 行操作改为同一套组件结构：Drawer 与 Modal 共用一个宽度阶梯，动作组、页头与表格行的「更多」都渲染 `Menu`，表格与列表的翻页都用 `Pagination`，字段尺寸统一写在 `.kxed-field` 外壳上。各组件原来自带的尺寸枚举、class 与主题槽位随之删除，覆盖它们的自定义 CSS 与主题不再生效。尺寸属性 `data-kxed-size` 本身见 [sdui-size-and-default-color](#sdui-size-and-default-color)。
 
