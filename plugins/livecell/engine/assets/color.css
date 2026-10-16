@@ -195,8 +195,9 @@
   background: var(--kxed-role-light-hover, var(--kxed-default-hover));
 }
 
-/* default 的 outline 色是边框灰，不能兼作文字色；实心 default 也要带边框才是 Mantine 外观。 */
-.kxed-button.kxed-color-default:not(.kxed-button-ghost) {
+/* default 的 outline 色是边框灰，不能兼作文字色；实心 default 也要带边框才是 Mantine 外观。
+   这条比 buttons.css 的 :disabled 特异度高，必须排除禁用态，否则禁用的 default 按钮仍是正常外观。 */
+.kxed-button.kxed-color-default:not(.kxed-button-ghost, :disabled) {
   border-color: var(--kxed-border);
   color: var(--kxed-text);
 }

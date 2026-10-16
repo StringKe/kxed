@@ -1079,7 +1079,7 @@ SDUI、Fly 与第三方组件共用一套设计系统：颜色、阴影、圆角
 | TextInput、Select、Textarea 最小高、DatePicker、NumberInput、TagsInput 外壳、TreeSelect、Autocomplete、Cascader、ColorInput、PinInput 方格、表格搜索、OptionsSearch、账户表单输入 | 30 | 36 | 42 | 4 | sm 12/20、md 14/22、lg 16/24 | `box-sizing: border-box`，高度读 control-height，不靠 padding 凑，左右内边距读 `--kxed-input-px-*` |
 | SegmentedControl（含主题切换） | 30 | 36 | 42 | 外壳与指示块 4 | 同输入 | 外壳内边距 4，选项高等于 control-height 减 8 |
 | Checkbox、Radio、表头全选、Cascader 勾选 | 16 | 20 | 24 | 4 / 50% | - | `--kxed-check-size-*`；菜单内的紧凑场景显式取 sm |
-| Switch 轨道 | 32×16 | 38×20 | 46×24 | pill | - | 拇指等于轨道高减 4 |
+| Switch 轨道 | 32×16 | 38×20 | 46×24 | pill | - | 宽读 `--kxed-switch-width-*`，高读 `--kxed-check-size-*`，拇指等于轨道高减 `--kxed-space-1`；与 Checkbox 的档位只在 `plugins/livecell/engine/assets/components.css` 定义 |
 | Badge、Tag、Pill、计数徽章、TagsInput pill | 18 | 22 | 26 | `--kxed-radius-pill` | 12（lg 14），字重 600 | 左右内边距 6 / 8 / 12，几何只有 `.kxed-tag` 一份 |
 | Chip | 26 | 32 | 38 | pill | 同输入 | 对标 Mantine Chip |
 | Pagination 页码 | 30 | 36 | 42 | 4 | 14 | 页码、每页条数下拉与跳页输入取同一档；表格底栏统一 sm |
@@ -1157,10 +1157,10 @@ SDUI、Fly 与第三方组件共用一套设计系统：颜色、阴影、圆角
 | hover | default 与 outline 用 `--kxed-default-hover`，行用同值，`--kxed-duration-fast` |
 | active | 按钮下移 1px，底色深一级 |
 | focus-visible | 见上文焦点规则 |
-| disabled | 只用 `--kxed-disabled`、`--kxed-disabled-color`、`--kxed-disabled-border` 与 `cursor: not-allowed`，不降透明度 |
+| disabled | 只用 `--kxed-disabled`、`--kxed-disabled-color`、`--kxed-disabled-border` 与 `cursor: not-allowed`，不降透明度；颜色变体、选中与 hover 规则都不盖过禁用态，按钮的每种 variant 与颜色（含 `Color::Default`）禁用时都是 disabled 底、disabled 边框与 disabled 文字 |
 | busy | `aria-busy` 加 `aria-disabled`，不设原生 `disabled`，往返超过 `--kxed-delay-busy` 才有视觉变化 |
 | selected | primary-light 底加 light-color 文字；页签 2px 主色底线、字重 500；分页当前页是主色 filled |
-| invalid | 外框 `--kxed-danger`，字段下方 12px `--kxed-danger-text`，控件带 `aria-invalid` 与指向错误的 `aria-describedby` |
+| invalid | 外框 `--kxed-danger`，输入文字与占位符保持原色；Checkbox、Radio 与 Switch 在未勾选时换边框，Switch 即轨道边框；字段下方 12px `--kxed-danger-text`，控件带 `aria-invalid` 与指向错误的 `aria-describedby` |
 | loading | 首屏用 Skeleton，占位尺寸等于真实内容；已有数据时局部遮罩加 `aria-busy`，不清空旧数据，布局不跳动 |
 | empty、filtered-empty、error、denied | 分开渲染：首次使用给新建动作，筛选为空给清除筛选，读取失败给重试，无权给返回路径 |
 

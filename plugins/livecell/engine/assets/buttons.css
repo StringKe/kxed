@@ -74,7 +74,7 @@
 }
 
 .kxed-button:disabled {
-  border-color: transparent;
+  border-color: var(--kxed-disabled-border);
   background: var(--kxed-disabled);
   color: var(--kxed-disabled-color);
   cursor: not-allowed;

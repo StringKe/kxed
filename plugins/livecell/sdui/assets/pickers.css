@@ -36,10 +36,6 @@
   border-color: var(--kxed-danger);
 }
 
-.kxed-field-invalid .kxed-picker-root > .kxed-input {
-  color: var(--kxed-danger-text);
-}
-
 .kxed-picker-popup {
   position: absolute;
   z-index: var(--kxed-z-dropdown);

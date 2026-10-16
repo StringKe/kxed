@@ -133,20 +133,20 @@
   outline-offset: var(--kxed-focus-offset-inset);
 }
 
+.kxed-menu-panel .kxed-menu-item.kxed-color-danger {
+  color: var(--kxed-danger-text);
+}
+
+.kxed-menu-panel .kxed-menu-item.kxed-color-danger:not(:disabled, [aria-disabled="true"]):is(:hover, :focus) {
+  background: var(--kxed-danger-light-hover);
+}
+
+/* 禁用项排在危险色之后、特异度相同，危险色盖不住禁用态。 */
 .kxed-menu-panel .kxed-menu-item:disabled,
 .kxed-menu-panel .kxed-menu-item[aria-disabled="true"] {
   background: transparent;
   color: var(--kxed-disabled-color);
   cursor: not-allowed;
-}
-
-.kxed-menu-panel .kxed-menu-item.kxed-color-danger {
-  color: var(--kxed-danger-text);
-}
-
-.kxed-menu-panel .kxed-menu-item.kxed-color-danger:hover,
-.kxed-menu-panel .kxed-menu-item.kxed-color-danger:focus {
-  background: var(--kxed-danger-light-hover);
 }
 
 .kxed-menu-panel .kxed-action-badge {

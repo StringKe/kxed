@@ -22,7 +22,7 @@
   cursor: pointer;
 }
 
-.kxed-select-option:hover {
+.kxed-select-option:hover:not(:disabled) {
   background: var(--kxed-default-hover);
 }
 
@@ -35,6 +35,12 @@
   background: var(--kxed-primary-light);
   color: var(--kxed-primary-light-color);
   font-weight: var(--kxed-font-weight-medium);
+}
+
+.kxed-select-option:disabled {
+  background: transparent;
+  color: var(--kxed-disabled-color);
+  cursor: not-allowed;
 }
 
 .kxed-wizard,

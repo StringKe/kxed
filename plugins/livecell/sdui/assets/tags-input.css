@@ -21,7 +21,6 @@ div.kxed-tags-input:focus-within {
 
 .kxed-field-invalid div.kxed-tags-input {
   border-color: var(--kxed-danger);
-  color: var(--kxed-danger-text);
 }
 
 div.kxed-tags-input:has(> input:disabled) {

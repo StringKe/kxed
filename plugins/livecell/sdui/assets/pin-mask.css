@@ -39,7 +39,6 @@
 
 .kxed-field-invalid .kxed-pin-input > .kxed-pin-cell {
   border-color: var(--kxed-danger);
-  color: var(--kxed-danger-text);
 }
 
 input[data-kxed-carrier] {

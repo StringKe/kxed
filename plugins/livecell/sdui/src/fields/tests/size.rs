@@ -65,6 +65,30 @@ fn every_field_writes_its_size_on_the_field_wrapper() {
 }
 
 #[test]
+fn boolean_controls_mark_the_error_on_the_sized_field_wrapper() {
+    let fields = [
+        (
+            "Checkbox",
+            boxed(Checkbox::make("agree").size(Size::Lg).error("Required")),
+        ),
+        (
+            "Toggle",
+            boxed(Toggle::make("active").size(Size::Lg).error("Required")),
+        ),
+    ];
+    for (name, field) in fields {
+        let html = render(field.as_ref());
+        let (wrapper, inner) = html.split_once('>').expect("field wrapper tag");
+        assert!(wrapper.contains("kxed-field-invalid"), "{name}: {wrapper}");
+        assert!(
+            wrapper.contains("data-kxed-size=\"lg\""),
+            "{name}: {wrapper}"
+        );
+        assert!(inner.contains("aria-invalid=\"true\""), "{name}: {inner}");
+    }
+}
+
+#[test]
 fn the_default_size_writes_no_attribute() {
     for (name, field) in sized(Size::Md) {
         let html = render(field.as_ref());

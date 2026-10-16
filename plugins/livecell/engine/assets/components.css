@@ -13,11 +13,6 @@
   color: var(--kxed-placeholder);
 }
 
-.kxed-field-invalid :is(.kxed-input, .kxed-select, .kxed-textarea),
-.kxed-field-invalid :is(.kxed-input, .kxed-textarea)::placeholder {
-  color: var(--kxed-danger-text);
-}
-
 .kxed-input-wrap:has(> :is(.kxed-input, .kxed-select, .kxed-textarea):disabled) {
   border-color: var(--kxed-disabled-border);
   background: var(--kxed-disabled);
@@ -28,20 +23,22 @@
   cursor: not-allowed;
 }
 
-/* 勾选与开关的尺寸只随自身或所在字段外壳的 data-kxed-size 变化，Modal、Tabs 这类容器的尺寸不传进来：方框 16/20/24，开关轨道 32×16、38×20、46×24。 */
-:root {
+/* 勾选与开关档位只在这里定义：尺寸只随自身或所在字段外壳的 data-kxed-size 变化，Modal、Tabs 这类容器的尺寸不传进来，
+   每个字段外壳回到 md，嵌套字段不继承外层档位。方框 16/20/24，开关轨道 32×16、38×20、46×24。 */
+:root,
+.kxed-field {
   --kxed-check-size: var(--kxed-check-size-md);
-  --kxed-switch-width: 2.375rem;
+  --kxed-switch-width: var(--kxed-switch-width-md);
 }
 
 :is(.kxed-field, .kxed-checkbox-field, .kxed-toggle-field, .kxed-checkbox-list, .kxed-radio-group, input.kxed-checkbox, input.kxed-radio, input.kxed-toggle):is([data-kxed-size="xs"], [data-kxed-size="sm"]) {
   --kxed-check-size: var(--kxed-check-size-sm);
-  --kxed-switch-width: 2rem;
+  --kxed-switch-width: var(--kxed-switch-width-sm);
 }
 
 :is(.kxed-field, .kxed-checkbox-field, .kxed-toggle-field, .kxed-checkbox-list, .kxed-radio-group, input.kxed-checkbox, input.kxed-radio, input.kxed-toggle)[data-kxed-size="lg"] {
   --kxed-check-size: var(--kxed-check-size-lg);
-  --kxed-switch-width: 2.875rem;
+  --kxed-switch-width: var(--kxed-switch-width-lg);
 }
 
 input.kxed-checkbox,
@@ -118,15 +115,11 @@ input.kxed-radio:disabled::before {
   background: var(--kxed-disabled-color);
 }
 
-.kxed-field-invalid :is(input.kxed-checkbox, input.kxed-radio):not(:checked) {
-  border-color: var(--kxed-danger);
-}
-
-/* Switch：拇指等于轨道高减 4px，开合位移是轨道宽减轨道高；关闭轨道取 gray-2（暗色 dark-5），开关色可由字段注入。 */
+/* Switch：拇指比轨道高少 --kxed-space-1，四周各留一半，开合位移是轨道宽减轨道高；关闭轨道取 gray-2（暗色 dark-5），开关色可由字段注入。 */
 input.kxed-toggle {
   --kxed-switch-off: var(--kxed-gray-2);
   --kxed-switch-off: light-dark(var(--kxed-gray-2), var(--kxed-dark-5));
-  --kxed-switch-thumb: calc(var(--kxed-check-size) - 4px);
+  --kxed-switch-thumb: calc(var(--kxed-check-size) - var(--kxed-space-1));
   appearance: none;
   position: relative;
   box-sizing: border-box;
@@ -175,6 +168,11 @@ input.kxed-toggle:disabled {
 
 input.kxed-toggle:disabled::after {
   background: var(--kxed-disabled-color);
+}
+
+/* 错误态只换未勾选控件的外框，Switch 即轨道边框；勾选后的主色与禁用态不被覆盖。 */
+.kxed-field-invalid :is(input.kxed-checkbox, input.kxed-radio, input.kxed-toggle):not(:checked, :disabled) {
+  border-color: var(--kxed-danger);
 }
 
 /* 布尔字段是「控件 + 右侧标签」一行，说明与错误另起一行并与标签左缘对齐。 */
