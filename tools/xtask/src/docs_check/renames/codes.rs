@@ -1,9 +1,7 @@
-//! 错误码按 NAMING 第 6 节补域前缀与情形词时的改名，格式与匹配规则同 `renames::RENAMES`，
-//! 由 `removed_names` 与 `upgrading_links` 一并读取。
+//! 错误码按 NAMING 第 6 节补域前缀与情形词时的改名。
 
-/// （已删除的名字, 现行写法, 现行小节）。
 #[rustfmt::skip]
-pub(super) const CODE_RENAMES: &[(&str, &str, &str)] = &[
+pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("ambiguous_request_path", "invalid_request_path", "error-code-domains"),
     ("conflicting_credentials", "auth_credentials_conflict", "error-code-domains"),
     ("reauthentication_required", "auth_password_confirmation_required", "error-code-domains"),

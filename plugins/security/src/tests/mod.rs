@@ -11,7 +11,7 @@ mod rate_backend;
 mod rate_key;
 mod rejections;
 mod route_rate;
-#[cfg(feature = "redis")]
+#[cfg(feature = "storage-redis")]
 mod shared;
 mod support;
 mod websocket;

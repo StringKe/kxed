@@ -1,13 +1,13 @@
 //! handler 内按任意 key（账户、租户、操作）限流，与 HTTP 层同一个后端与 GCRA 算法。
 
 mod process;
-#[cfg(feature = "redis")]
+#[cfg(feature = "storage-redis")]
 mod shared;
 mod status;
 #[cfg(test)]
 mod tests;
 
-#[cfg(feature = "redis")]
+#[cfg(feature = "storage-redis")]
 pub(crate) use status::emission_micros;
 pub use status::RateStatus;
 
@@ -198,7 +198,7 @@ pub struct RateLimiter {
 
 enum Backend {
     Process(process::Limiters),
-    #[cfg(feature = "redis")]
+    #[cfg(feature = "storage-redis")]
     Shared(shared::SharedCounter),
 }
 
@@ -209,7 +209,7 @@ impl RateLimiter {
         stage: &RateStage,
         config: &SecurityConfig,
     ) -> PluginResult<Self> {
-        #[cfg(feature = "redis")]
+        #[cfg(feature = "storage-redis")]
         if let RateStage::Shared(_) = stage {
             let pool = ctx.require_state::<kxed_plugin_redis::RedisPool>()?;
             let counter = shared::SharedCounter::new(
@@ -242,7 +242,7 @@ impl RateLimiter {
     pub async fn peek(&self, quota: &RateQuota, key: &str) -> Result<RateStatus, RateLimitError> {
         match self.backend.as_ref() {
             Backend::Process(limiters) => limiters.peek(quota, key),
-            #[cfg(feature = "redis")]
+            #[cfg(feature = "storage-redis")]
             Backend::Shared(counter) => counter.hit(quota, key, 0).await,
         }
     }
@@ -263,7 +263,7 @@ impl RateLimiter {
         }
         match self.backend.as_ref() {
             Backend::Process(limiters) => limiters.hit(quota, key, cost),
-            #[cfg(feature = "redis")]
+            #[cfg(feature = "storage-redis")]
             Backend::Shared(counter) => counter.hit(quota, key, cost).await,
         }
     }
@@ -281,7 +281,7 @@ impl RateLimiter {
         }
         match self.backend.as_ref() {
             Backend::Process(limiters) => limiters.refund(quota, key, count),
-            #[cfg(feature = "redis")]
+            #[cfg(feature = "storage-redis")]
             Backend::Shared(counter) => counter.refund(quota, key, count).await,
         }
     }
@@ -293,7 +293,7 @@ impl RateLimiter {
                 limiters.clear(quota, key);
                 Ok(())
             }
-            #[cfg(feature = "redis")]
+            #[cfg(feature = "storage-redis")]
             Backend::Shared(counter) => counter.clear(quota, key).await,
         }
     }

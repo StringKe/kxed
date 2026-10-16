@@ -5,7 +5,7 @@ use kxed::serde_json::json;
 use std::io::Write;
 use std::time::Duration;
 
-pub(crate) const SOAK_ENV: &str = "KXED_SURFACES_SOAK";
+pub(crate) const SOAK_ENV: &str = "KXED_BENCH_SURFACES_SOAK";
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(crate) struct SoakJob {

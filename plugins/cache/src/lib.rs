@@ -9,7 +9,7 @@ mod error;
 mod handle;
 mod local;
 mod plugin;
-#[cfg(feature = "redis")]
+#[cfg(feature = "storage-redis")]
 mod redis;
 mod topology;
 mod webhook;

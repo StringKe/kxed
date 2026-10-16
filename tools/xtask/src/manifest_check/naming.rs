@@ -8,6 +8,12 @@ use toml::{Table, Value};
 const FACADE: &str = "crates/kxed/Cargo.toml";
 const FIXTURES: &str = "fixtures";
 const FUZZ: &str = "fuzz";
+/// crate 内的这些 feature 选的是存储后端，名字写 `storage-<db>`，facade 转发时再去掉 `storage-`。
+const BACKENDS: &[&str] = &[
+    "redis", "valkey", "sql", "sqlite", "postgres", "mysql", "tidb",
+];
+/// 数据库与 Redis 驱动 crate 的 feature 选的是驱动本身，不是某个 plugin 的存储后端。
+const DRIVERS: &[&str] = &["plugins/seaorm", "plugins/redis"];
 
 /// `manifests` 是（相对仓库根的 `Cargo.toml` 路径, 内容）；没有 `[package]` 的 workspace 根不检查。
 pub(crate) fn violations(manifests: &[(String, String)]) -> Result<Vec<String>> {
@@ -39,6 +45,11 @@ pub(crate) fn violations(manifests: &[(String, String)]) -> Result<Vec<String>> 
         for feature in features.into_iter().flat_map(|table| table.keys()) {
             if !is_kebab(feature) {
                 found.push(format!("{path}: feature `{feature}` is not kebab-case"));
+            }
+            let backend =
+                path != FACADE && !DRIVERS.contains(&dir) && BACKENDS.contains(&feature.as_str());
+            if backend {
+                found.push(format!("{path}: feature `{feature}` selects a storage backend; name it `storage-{feature}`"));
             }
         }
         if path == FACADE {

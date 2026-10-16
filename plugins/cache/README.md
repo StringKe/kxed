@@ -5,7 +5,7 @@
 ```toml
 [dependencies]
 kxed-core = { git = "https://github.com/StringKe/kxed.git" }
-kxed-plugin-cache = { git = "https://github.com/StringKe/kxed.git", features = ["redis"] }
+kxed-plugin-cache = { git = "https://github.com/StringKe/kxed.git", features = ["storage-redis"] }
 ```
 
 kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 README 快速开始](../../README.md#快速开始)。不需要 Redis 后端时去掉 `features`。
@@ -17,9 +17,9 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 | `cache.backend` | 行为 |
 |---|---|
 | `memory`（缺省） | 进程内 Moka 后端；注册了 `RedisPlugin` 也不改变 |
-| `redis` | Redis 后端，需要编入 `redis` feature（facade 为 `cache-redis` 或 `cluster-backends`）并注册提供连接池的 `RedisPlugin`；没有连接池时预检与启动报 `cache.backend = "redis" requires redis.url: register RedisPlugin and set redis.url`，没编入 `redis` feature 时报出 facade feature `cache-redis` |
+| `redis` | Redis 后端，需要编入 `storage-redis` feature（facade 为 `cache-redis` 或 `cluster-backends`）并注册提供连接池的 `RedisPlugin`；没有连接池时预检与启动报 `cache.backend = "redis" requires redis.url: register RedisPlugin and set redis.url`，没编入 `storage-redis` feature 时报出 facade feature `cache-redis` |
 
-在 `redis` feature 下，plugin 对 `RedisPlugin` 只声明排序软边（`after::<RedisPlugin>()`），不要求 `RedisCapability`；`redis.url` 为空串时 `RedisPlugin` 不提供连接池。选中的后端由 `CacheBackendKind` 表示，后端对照见 [扩容指南](../../docs/SCALING.md#cache-后端对照)。
+在 `storage-redis` feature 下，plugin 对 `RedisPlugin` 只声明排序软边（`after::<RedisPlugin>()`），不要求 `RedisCapability`；`redis.url` 为空串时 `RedisPlugin` 不提供连接池。选中的后端由 `CacheBackendKind` 表示，后端对照见 [扩容指南](../../docs/SCALING.md#cache-后端对照)。
 
 ## `Cache` 句柄
 

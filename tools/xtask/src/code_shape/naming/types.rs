@@ -12,6 +12,7 @@ const SUFFIXES: &[(&str, &str)] = &[
     ("Reg", "Registration"),
     ("Decl", "Registration"),
     ("Opts", "Options"),
+    ("Params", "Options"),
     ("Stats", "MetricsSnapshot"),
     ("Context", "Ctx"),
 ];
@@ -84,7 +85,7 @@ pub(super) fn config_failures(name: &str, lines: &[&str]) -> Vec<String> {
 }
 
 /// 非注释行，到内联的 `#[cfg(test)] mod .. {` 为止；返回（0 起行号, 行）。
-fn production<'a>(lines: &'a [&'a str]) -> impl Iterator<Item = (usize, &'a str)> + 'a {
+pub(super) fn production<'a>(lines: &'a [&'a str]) -> impl Iterator<Item = (usize, &'a str)> + 'a {
     let end = lines
         .windows(2)
         .position(|pair| {

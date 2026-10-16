@@ -595,7 +595,7 @@ root 锁次数减少约 70% 至 80%，锁累计耗时减少约 90%。吞吐变�
 
 Map 汇总与 Reduce 使用有界分页，最多 64 条，额外内存不足时缩小到逐条读取。预算允许整页时，32 个 child 的结果读取从 33 次存储请求降为 2 次。完成提示在接收进程按 TaskId 唤醒等待者，重复提示合并，丢失提示仍由轮询恢复。
 
-`MapContext::emit_all` 把一批 child 按 64 个与 1 MiB 分块，每块一次存储往返原子接纳；`emit` 是单个 child 的同一路径。批量接纳减少 mapper 的逐个持久往返，不改变 ordinal、TaskId 派生或重放语义。`KXED_BENCH_TASK_EMIT=each` 可切回逐个接纳做对照。
+`MapCtx::emit_children` 把一批 child 按 64 个与 1 MiB 分块，每块一次存储往返原子接纳；`emit_child` 是单个 child 的同一路径。批量接纳减少 mapper 的逐个持久往返，不改变 ordinal、TaskId 派生或重放语义。`KXED_BENCH_TASK_EMIT=each` 可切回逐个接纳做对照。
 
 ## 分担稳定性
 

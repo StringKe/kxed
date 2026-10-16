@@ -6,14 +6,14 @@ task_url() {
   case "$kind" in
   pg | mysql)
     require_db_password
-    enc=$(jq -rn --arg p "$KXED_AWS_DB_PASSWORD" '$p | @uri')
+    enc=$(jq -rn --arg p "$KXED_BENCH_AWS_DB_PASSWORD" '$p | @uri')
     if [[ "$kind" == pg ]]; then
-      printf 'postgres://postgres:%s@%s:5432/%s' "$enc" "$KXED_AWS_CTL_HOST" "$KXED_AWS_DB_NAME"
+      printf 'postgres://postgres:%s@%s:5432/%s' "$enc" "$KXED_BENCH_AWS_CTL_HOST" "$KXED_BENCH_AWS_DB_NAME"
     else
-      printf 'mysql://root:%s@%s:3306/%s' "$enc" "$KXED_AWS_CTL_HOST" "$KXED_AWS_DB_NAME"
+      printf 'mysql://root:%s@%s:3306/%s' "$enc" "$KXED_BENCH_AWS_CTL_HOST" "$KXED_BENCH_AWS_DB_NAME"
     fi
     ;;
-  redis | valkey) printf '%s://%s:6379' "$kind" "$KXED_AWS_CTL_HOST" ;;
+  redis | valkey) printf '%s://%s:6379' "$kind" "$KXED_BENCH_AWS_CTL_HOST" ;;
   esac
 }
 
@@ -32,13 +32,13 @@ task_residue() {
   local kind=$1 t db n
   case "$kind" in
   pg)
-    for t in $(docker exec kxed-bench-pg psql -U postgres -d "$KXED_AWS_DB_NAME" -At -c "select tablename from pg_tables where schemaname='public'"); do
-      echo "rows $t $(docker exec kxed-bench-pg psql -U postgres -d "$KXED_AWS_DB_NAME" -At -c "select count(*) from $t")"
+    for t in $(docker exec kxed-bench-pg psql -U postgres -d "$KXED_BENCH_AWS_DB_NAME" -At -c "select tablename from pg_tables where schemaname='public'"); do
+      echo "rows $t $(docker exec kxed-bench-pg psql -U postgres -d "$KXED_BENCH_AWS_DB_NAME" -At -c "select count(*) from $t")"
     done
     ;;
   mysql)
-    for t in $(mysql_exec -N -e "select table_name from information_schema.tables where table_schema='$KXED_AWS_DB_NAME'" 2>/dev/null); do
-      echo "rows $t $(mysql_exec -N -e "select count(*) from $KXED_AWS_DB_NAME.$t" 2>/dev/null)"
+    for t in $(mysql_exec -N -e "select table_name from information_schema.tables where table_schema='$KXED_BENCH_AWS_DB_NAME'" 2>/dev/null); do
+      echo "rows $t $(mysql_exec -N -e "select count(*) from $KXED_BENCH_AWS_DB_NAME.$t" 2>/dev/null)"
     done
     ;;
   redis | valkey)
@@ -56,7 +56,7 @@ task_residue() {
 }
 
 cmd_task() {
-  local kind=${1:-} label=${2:?label required} url log before slow0=0 sampler="" ec=0 logs=$KXED_AWS_LOG_DIR
+  local kind=${1:-} label=${2:?label required} url log before slow0=0 sampler="" ec=0 logs=$KXED_BENCH_AWS_LOG_DIR
   db_kind_valid "$kind"
   shift 2
   url=$(task_url "$kind")
@@ -69,8 +69,8 @@ cmd_task() {
     lock_sample "$logs/locks-$label.txt" &
     sampler=$!
   fi
-  echo "$label start $(now) ctl=$KXED_AWS_CTL_DIR bin=$KXED_BENCH_SSH_BINARY_DIR"
-  (cd "$KXED_AWS_TMP_DIR" && KXED_BENCH_TASK_DATABASE_URL="$url" "$KXED_AWS_CTL_DIR/kxed-task-orchestrator" "$@") >"$log" 2>&1 || ec=$?
+  echo "$label start $(now) ctl=$KXED_BENCH_AWS_CTL_DIR bin=$KXED_BENCH_SSH_BINARY_DIR"
+  (cd "$KXED_BENCH_AWS_TMP_DIR" && KXED_BENCH_TASK_DATABASE_URL="$url" "$KXED_BENCH_AWS_CTL_DIR/kxed-task-orchestrator" "$@") >"$log" 2>&1 || ec=$?
   echo "$label EXIT=$ec $(now)"
   if [[ -n "$sampler" ]]; then
     kill "$sampler" || true
@@ -90,7 +90,7 @@ cmd_task() {
 # 单项失败不中断批次，结束时列出失败项并以非零退出。
 cmd_batch() {
   local tag=${1:-cur} failed=() kind r kinds
-  read -r -a kinds <<<"${KXED_AWS_DB_KINDS:-pg mysql redis valkey}"
+  read -r -a kinds <<<"${KXED_BENCH_AWS_DB_KINDS:-pg mysql redis valkey}"
   for kind in "${kinds[@]}"; do
     db_kind_valid "$kind"
     if [[ "$kind" == pg || "$kind" == mysql ]]; then require_db_password; fi
@@ -100,9 +100,9 @@ cmd_batch() {
   cmd_multi "gates-$tag" gates || failed+=("gates-$tag")
   cmd_multi "http-$tag" gates --http-control || failed+=("http-$tag")
   cmd_multi "net-$tag" gates --network-control || failed+=("net-$tag")
-  KXED_AWS_IDLE_SECS=0 cmd_single one "chan-$tag" --channel-control || failed+=("chan-$tag")
+  KXED_BENCH_AWS_IDLE_SECS=0 cmd_single one "chan-$tag" --channel-control || failed+=("chan-$tag")
   cmd_multi "orch-$tag" orch || failed+=("orch-$tag")
-  for r in $(seq 1 "${KXED_AWS_RESIDENT_REPS:-3}"); do
+  for r in $(seq 1 "${KXED_BENCH_AWS_RESIDENT_REPS:-3}"); do
     cmd_multi "resident-$tag-$r" resident || failed+=("resident-$tag-$r")
   done
   cmd_multi "event-$tag" event || failed+=("event-$tag")

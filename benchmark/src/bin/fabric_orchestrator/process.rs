@@ -5,13 +5,13 @@ use std::process::{ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
 pub(super) fn node_bin() -> Result<PathBuf, String> {
-    if let Some(path) = std::env::var_os("KXED_FABRIC_NODE_BIN") {
+    if let Some(path) = std::env::var_os("KXED_BENCH_FABRIC_NODE_BIN") {
         let path = PathBuf::from(path);
         if path.is_file() {
             return Ok(path);
         }
         return Err(format!(
-            "KXED_FABRIC_NODE_BIN does not exist: {}",
+            "KXED_BENCH_FABRIC_NODE_BIN does not exist: {}",
             path.display()
         ));
     }
@@ -156,9 +156,9 @@ pub(super) fn spawn_node(
         .env("KXED__FABRIC__SEEDS", spec.seed)
         .env("KXED__FABRIC__PLACEMENT__QUORUM", spec.quorum.to_string())
         .env("KXED__FABRIC__CLUSTER__ID", spec.cluster_id)
-        .env("KXED_ANNOUNCE", &announce)
-        .env("KXED_STATUS", &status)
-        .env("KXED_COMMAND", &command)
+        .env("KXED_BENCH_FABRIC_ANNOUNCE", &announce)
+        .env("KXED_BENCH_FABRIC_STATUS", &status)
+        .env("KXED_BENCH_FABRIC_COMMAND", &command)
         .stdio(Stdio::null(), Stdio::null(), Stdio::from(stderr_file))
         .spawn()?;
     Ok(NodeProcess {

@@ -436,7 +436,7 @@ chitchat 的 delta 只带版本号与删除标记。这层封装让不持 PSK �
 ```bash
 cargo build --locked --release -p kxed-bench --bins
 ./target/release/kxed-gates
-KXED_N=10 ./target/release/kxed-fabric-orchestrator
+KXED_BENCH_FABRIC_N=10 ./target/release/kxed-fabric-orchestrator
 ./target/release/kxed-resident-orchestrator
 ```
 

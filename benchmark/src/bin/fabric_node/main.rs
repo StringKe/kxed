@@ -45,9 +45,9 @@ async fn run() -> Result<(), String> {
     println!("FABRIC {fabric_addr}");
     println!("NODE {}", fabric.local_id());
 
-    let announce_path = required_path("KXED_ANNOUNCE")?;
-    let status_path = required_path("KXED_STATUS")?;
-    let command_path = required_path("KXED_COMMAND")?;
+    let announce_path = required_path("KXED_BENCH_FABRIC_ANNOUNCE")?;
+    let status_path = required_path("KXED_BENCH_FABRIC_STATUS")?;
+    let command_path = required_path("KXED_BENCH_FABRIC_COMMAND")?;
     atomic_write(
         &announce_path,
         &format!(

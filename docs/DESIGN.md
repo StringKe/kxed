@@ -272,7 +272,7 @@ wire 与存储按声明的 `name` 派生的 64 位键（`kxed_core::key_of`）�
 
 名字缺省取类型名、不含 crate 与 module 路径，规则见 [SPEC 第 7.12 节](SPEC.md#712-跨进程名字与改名)。早先缺省值带 crate 名，`src/bin/*.rs` 的 crate 名与包名不同，教程只能劝用户给已上线的 Task 写显式名字；五种声明还各用一个参数名（`identity`、`namespace`、`message`）和两种缺省口径。统一成 `name` 加类型名之后一个概念一种写法，代价是不同 crate 的同名类型会撞名，撞名在启动前失败并给出改法；框架自己的声明用 `kxed.` 前缀，不与应用撞名。宏另从声明 token 计算 wire 形状指纹登记到 `kxed_core::wire_shapes()`，只用于诊断，见 [Fabric transport 的 wire 形状表](FABRIC-TRANSPORT.md#wire-形状表)。
 
-宏不能创建第四种 mode 或第五种 trigger family member，也不能把 `CronSchedule` 塞入一次性 `InstanceTrigger`。Map 和 MapReduce 的 mapper 通过 `MapCtx::emit` 或 `MapCtx::emit_all` 接纳 Normal child；Map 没有 reducer bridge，MapReduce 恰好有一个 ordered streaming reducer bridge。facade 与 direct package consumer 调用相同 registration cache 和 `TaskService`。
+宏不能创建第四种 mode 或第五种 trigger family member，也不能把 `CronSchedule` 塞入一次性 `InstanceTrigger`。Map 和 MapReduce 的 mapper 通过 `MapCtx::emit_child` 或 `MapCtx::emit_children` 接纳 Normal child；Map 没有 reducer bridge，MapReduce 恰好有一个 ordered streaming reducer bridge。facade 与 direct package consumer 调用相同 registration cache 和 `TaskService`。
 
 ### 4.2 `#[event]` 和 `#[on]`
 
@@ -692,7 +692,7 @@ Normal worker 与 graph stage 的执行选择优先处理已经成立的 cancell
 
 取消与 deadline 只控制后续 poll。已经进入且不让出的同步代码不能被 Tokio 抢占，已经提交的外部写入也不自动回滚。
 
-Map mapper 通过 `MapCtx::emit` 或批量的 `MapCtx::emit_all` 产生 Normal child，完成后调用 `seal`；批量接纳让持久模式每块只付一次存储提交，合同见 [`SPEC.md`](SPEC.md) 第 7.3 节。框架限制每 root/process 的 child 数量和载荷字节，`tasks.map.per_root_in_flight` 限制每个 root 的并发执行数，result 容量与 reorder window 约束结果保留。每个 accepted child 最终产生一个 settlement。全部 child terminal 后生成固定大小 `MapReport { accepted, succeeded, failed, cancelled, deadline_exceeded, lost, attempts }`，五个 terminal 计数之和等于 accepted。全部 child 成功时 root 发布 `Succeeded(report)`；任一 child 非成功时发布 `Failed(TaskFailure::Children { report })`，报告仍可由调用方取得。报告不含 child list、key、result 或 error。Map 没有 reducer；mapper failure、root cancel、root deadline 或 root Lost 产生各自 root outcome。
+Map mapper 通过 `MapCtx::emit_child` 或批量的 `MapCtx::emit_children` 产生 Normal child，完成后调用 `seal`；批量接纳让持久模式每块只付一次存储提交，合同见 [`SPEC.md`](SPEC.md) 第 7.3 节。框架限制每 root/process 的 child 数量和载荷字节，`tasks.map.per_root_in_flight` 限制每个 root 的并发执行数，result 容量与 reorder window 约束结果保留。每个 accepted child 最终产生一个 settlement。全部 child terminal 后生成固定大小 `MapReport { accepted, succeeded, failed, cancelled, deadline_exceeded, lost, attempts }`，五个 terminal 计数之和等于 accepted。全部 child 成功时 root 发布 `Succeeded(report)`；任一 child 非成功时发布 `Failed(TaskFailure::Children { report })`，报告仍可由调用方取得。报告不含 child list、key、result 或 error。Map 没有 reducer；mapper failure、root cancel、root deadline 或 root Lost 产生各自 root outcome。
 
 MapReduce 复用相同 mapper、Normal child、route、retry 和 ledger。mapper sealed 且全部 accepted child terminal 后，coordinator 恰好进入一次 `Reducing`，即使 child outcome 混合成功、业务失败、取消、deadline exceeded 或 Lost 也不跳过。reducer 读取按 child ordinal 排序的 bounded async stream `MapChildOutcome<R> { child_key, attempts, outcome: Arc<TaskOutcome<R>> }`；stream 每次只 pin 和 decode 一个受预算保护的 outcome，不会把全部 output 再收集成 `Vec`。消费后的前缀释放 graph pin，reducer output 执行一次 bounded encode。root cancel、root deadline、root Lost、shutdown、mapper failure或未 seal 跳过 reducer；最后一个 child settlement 与 cancel 并发时，只有 terminal/state CAS winner 可以开始或提交 reducer，late settlement不能把 `Cancelled`、`DeadlineExceeded` 或 `Lost` 改回成功。
 

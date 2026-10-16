@@ -37,9 +37,9 @@ const SETUP: Duration = Duration::from_secs(10);
 const SPAWN_GAP: Duration = Duration::from_millis(50);
 
 pub(crate) async fn run(launcher: &Launcher) -> Result<Vec<String>, String> {
-    let hosts = integer("KXED_SOAK_HOSTS", 1)? as usize;
-    let seconds = integer("KXED_SOAK_SECS", 7_200)?;
-    let window = integer("KXED_SOAK_WINDOW_SECS", 60)?;
+    let hosts = integer("KXED_BENCH_SURFACES_SOAK_HOSTS", 1)? as usize;
+    let seconds = integer("KXED_BENCH_SURFACES_SOAK_SECS", 7_200)?;
+    let window = integer("KXED_BENCH_SURFACES_SOAK_WINDOW_SECS", 60)?;
     let windows = (seconds / window).max(4);
     let setup = SETUP + SPAWN_GAP * (hosts * MIX.len()) as u32 + launcher.startup_allowance();
     let start_ms = kxed_bench::epoch_ms() + setup.as_millis() as u64;

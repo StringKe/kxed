@@ -9,15 +9,15 @@ use std::sync::atomic::Ordering;
 use tokio::io::{AsyncBufReadExt, BufReader};
 
 pub async fn run() -> Result<(), String> {
-    let count = required("KXED_DISPATCH_N")?
+    let count = required("KXED_BENCH_DISPATCH_N")?
         .parse::<usize>()
         .map_err(|_| "invalid node count")?;
-    let index = required("KXED_DISPATCH_INDEX")?
+    let index = required("KXED_BENCH_DISPATCH_INDEX")?
         .parse::<usize>()
         .map_err(|_| "invalid node index")?;
-    let seed = required("KXED_DISPATCH_SEED")?;
-    let gossip = required("KXED_DISPATCH_GOSSIP")?;
-    let namespace = required("KXED_DISPATCH_NAMESPACE")?;
+    let seed = required("KXED_BENCH_DISPATCH_SEED")?;
+    let gossip = required("KXED_BENCH_DISPATCH_GOSSIP")?;
+    let namespace = required("KXED_BENCH_DISPATCH_NAMESPACE")?;
     let ephemeral = format!("{}:0", kxed_bench::launch::bind_host()?);
     let loader = ConfigLoader::testing()
         .with_override("fabric.cluster.bind", ephemeral.as_str())

@@ -24,12 +24,12 @@ pub const RULES: &[Rule] = &[
         text: "no document outside the history files mentions a retired patch table, patch marker or removed renamed copy",
     },
     Rule {
-        modules: &["removed_names.rs", "renames.rs", "metric_renames.rs", "code_renames.rs", "observability_renames.rs"],
-        text: "outside the history files, no document, alert rule or production rustdoc line mentions a removed API name",
+        modules: &["removed_names.rs"],
+        text: "outside the history files, no document, script, dashboard, config file, or comment or string literal of production Rust mentions a removed API name",
     },
     Rule {
         modules: &["upgrading_links.rs"],
-        text: "an UPGRADING section whose prose mentions a removed API name links the section with its current form",
+        text: "an UPGRADING section whose prose mentions a removed API name links the section with its current form, and only that section writes it in a migration column",
     },
     Rule {
         modules: &["patch_markers.rs"],

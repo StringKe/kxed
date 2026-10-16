@@ -3,6 +3,7 @@
 
 mod cases;
 pub(crate) mod exceptions;
+mod methods;
 mod modules;
 mod types;
 mod vars;
@@ -34,6 +35,7 @@ pub fn file_failures(path: &Path, lines: &[&str]) -> Vec<String> {
     }
     if is_production(name) {
         failures.extend(types::failures(name, lines));
+        failures.extend(methods::failures(name, lines));
         failures.extend(vars::span_failures(name, lines));
         failures.extend(modules::concatenated(name, lines));
     } else if name.starts_with("examples/") {
@@ -72,6 +74,8 @@ fn identifier(text: &str) -> &str {
 
 #[cfg(test)]
 mod cases_tests;
+#[cfg(test)]
+mod methods_tests;
 #[cfg(test)]
 mod modules_tests;
 #[cfg(test)]

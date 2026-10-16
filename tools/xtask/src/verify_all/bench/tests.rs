@@ -22,14 +22,14 @@ fn the_bench_phase_runs_the_absolute_gates_and_three_saturate_rounds() {
     );
     assert_eq!(
         plan[1].replay(),
-        "KXED_N=10 ./target/release/kxed-fabric-orchestrator"
+        "KXED_BENCH_FABRIC_N=10 ./target/release/kxed-fabric-orchestrator"
     );
     assert_eq!(
         plan[3].replay(),
         "./target/release/kxed-saturate L17 L49-search"
     );
     assert!(
-        plan[2].replay().contains("KXED_SURFACES_N=1 "),
+        plan[2].replay().contains("KXED_BENCH_SURFACES_N=1 "),
         "{}",
         plan[2].replay()
     );

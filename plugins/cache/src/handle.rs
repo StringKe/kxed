@@ -18,7 +18,7 @@ pub struct Cache {
 #[derive(Clone)]
 pub(crate) enum Backend {
     Local(LocalBackend),
-    #[cfg(feature = "redis")]
+    #[cfg(feature = "storage-redis")]
     Redis(crate::redis::RedisCache),
 }
 
@@ -43,7 +43,7 @@ impl Cache {
         check_key(key)?;
         match &self.backend {
             Backend::Local(local) => Ok(local.get(key).await),
-            #[cfg(feature = "redis")]
+            #[cfg(feature = "storage-redis")]
             Backend::Redis(redis) => redis.get(key).await,
         }
     }
@@ -76,7 +76,7 @@ impl Cache {
         check_key(&key)?;
         match &self.backend {
             Backend::Local(local) => local.insert(key, value, ttl).await,
-            #[cfg(feature = "redis")]
+            #[cfg(feature = "storage-redis")]
             Backend::Redis(redis) => redis.insert(&key, &value, ttl).await,
         }
     }
@@ -94,7 +94,7 @@ impl Cache {
         check_key(&key)?;
         match &self.backend {
             Backend::Local(local) => local.insert_if_absent(key, value, ttl).await,
-            #[cfg(feature = "redis")]
+            #[cfg(feature = "storage-redis")]
             Backend::Redis(redis) => redis.insert_if_absent(&key, &value, ttl).await,
         }
     }
@@ -122,7 +122,7 @@ impl Cache {
         check_key(&key)?;
         match &self.backend {
             Backend::Local(local) => local.increment(key, delta, ttl).await,
-            #[cfg(feature = "redis")]
+            #[cfg(feature = "storage-redis")]
             Backend::Redis(redis) => redis.increment(&key, delta, ttl).await,
         }
     }
@@ -134,7 +134,7 @@ impl Cache {
                 local.invalidate(key).await;
                 Ok(())
             }
-            #[cfg(feature = "redis")]
+            #[cfg(feature = "storage-redis")]
             Backend::Redis(redis) => redis.invalidate(key).await,
         }
     }
@@ -148,7 +148,7 @@ impl Cache {
         check_key(key)?;
         match &self.backend {
             Backend::Local(local) => Ok(local.remove_if_equal(key, expected.as_bytes()).await),
-            #[cfg(feature = "redis")]
+            #[cfg(feature = "storage-redis")]
             Backend::Redis(redis) => redis.remove_if_equal(key, expected).await,
         }
     }
@@ -160,7 +160,7 @@ impl Cache {
                 local.cache.invalidate_all();
                 Ok(())
             }
-            #[cfg(feature = "redis")]
+            #[cfg(feature = "storage-redis")]
             Backend::Redis(redis) => redis.invalidate_all().await,
         }
     }
@@ -175,7 +175,7 @@ impl Cache {
                     weighted_bytes: local.cache.weighted_size(),
                 })
             }
-            #[cfg(feature = "redis")]
+            #[cfg(feature = "storage-redis")]
             Backend::Redis(_) => None,
         }
     }

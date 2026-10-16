@@ -18,8 +18,31 @@ fn variables_lead_with_test_or_bench_before_the_domain() {
             format!("deploy/x.sh:1: `{MILLIS}` ends with _MILLIS; integer durations end with _MS or _SECS"),
         ]
     );
-    let registry = "tools/xtask/src/docs_check/renames.rs";
+    let registry = "tools/xtask/src/docs_check/renames/variables.rs";
     assert!(env_failures(registry, &[line.as_str()]).is_empty());
+}
+
+const SECONDS: &str = concat!("KXED_TEST_TASK_WAIT", "_SECONDS");
+const SURFACES: &str = concat!("KXED_SUR", "FACES_JOB");
+const AWS: &str = concat!("KXED_A", "WS_LOG_DIR");
+
+#[test]
+fn integer_durations_use_secs_or_ms_and_benchmark_variables_lead_with_bench() {
+    let good = "KXED_TEST_TASK_WAIT_SECS=1 KXED_BENCH_SURFACES_JOB=x KXED_BENCH_AWS_IDLE_SECS=5 KXED_TEST_X_MS=1 KXED_BROWSER_CHROME=/c KXED_ENV=production KXED__FABRIC__PSK=k";
+    assert!(env_failures("benchmark/src/bin/surfaces/worker.rs", &[good]).is_empty());
+    let line = format!("{SECONDS} {SURFACES} {AWS}");
+    assert_eq!(
+        env_failures("benchmark/aws/env.sh", &[line.as_str()]),
+        [
+            format!("benchmark/aws/env.sh:1: `{SECONDS}` ends with _SECONDS; integer durations end with _MS or _SECS"),
+            format!("benchmark/aws/env.sh:1: `{SURFACES}` is a benchmark variable; name it `KXED_BENCH_<tool or domain>_*`"),
+            format!("benchmark/aws/env.sh:1: `{AWS}` is a benchmark variable; name it `KXED_BENCH_<tool or domain>_*`"),
+        ]
+    );
+    assert_eq!(
+        env_failures("deploy/x.sh", &[line.as_str()]),
+        [format!("deploy/x.sh:1: `{SECONDS}` ends with _SECONDS; integer durations end with _MS or _SECS")]
+    );
 }
 
 #[test]

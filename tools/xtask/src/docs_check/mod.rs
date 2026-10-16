@@ -8,7 +8,6 @@ mod cluster_keys;
 mod cluster_keys_tests;
 mod code_names;
 mod code_paths;
-mod code_renames;
 mod codes;
 mod command_names;
 #[cfg(test)]
@@ -30,7 +29,7 @@ mod doc_names;
 mod enum_tables;
 #[cfg(test)]
 mod enum_tables_tests;
-mod env_names;
+pub(crate) mod env_names;
 mod fault_matrix;
 #[cfg(test)]
 mod fault_matrix_tests;
@@ -49,7 +48,6 @@ mod licenses;
 mod links;
 mod markdown;
 mod metric_names;
-mod metric_renames;
 mod metrics;
 #[cfg(test)]
 mod metrics_tests;
@@ -57,7 +55,6 @@ mod naming_exceptions;
 mod non_exhaustive;
 #[cfg(test)]
 mod non_exhaustive_tests;
-mod observability_renames;
 mod ownership;
 #[cfg(test)]
 mod ownership_tests;
@@ -128,17 +125,20 @@ use anyhow::{bail, Context, Result};
 use registry::RULES;
 use std::collections::BTreeSet;
 use std::path::Path;
+use std::time::Instant;
 pub use tracked::{join, Tracked};
 
 const LAYOUT: &str = "docs/LAYOUT.md";
 
 pub fn run() -> Result<()> {
+    let started = Instant::now();
     let root = support::workspace_root();
     let tracked = Tracked::from_git(&root)?;
     let known = features::known(&root)?;
     let failures = check(&root, &tracked, &known)?;
     if failures.is_empty() {
-        println!("PASS: docs check ({} rules)", RULES.len());
+        let seconds = started.elapsed().as_secs_f64();
+        println!("PASS: docs check ({} rules, {seconds:.1}s)", RULES.len());
         for rule in RULES {
             println!("  - {} ({})", rule.text, rule.modules.join(", "));
         }
@@ -166,7 +166,12 @@ fn check(root: &Path, tracked: &Tracked, known: &BTreeSet<String>) -> Result<Vec
     if tracked.is_file(patch_markers::README) {
         failures.extend(patch_markers::run(root, tracked)?);
     }
+    let scan = Instant::now();
     failures.extend(removed_names::run(root, tracked)?);
+    eprintln!(
+        "docs check: removed-name scan {:.1}s",
+        scan.elapsed().as_secs_f64()
+    );
     failures.extend(command_names::run(root, tracked)?);
     failures.extend(licenses::run(root, tracked)?);
     failures.extend(snippets::run(root, tracked)?);

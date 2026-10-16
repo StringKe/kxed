@@ -1,5 +1,5 @@
 //! 边界超限稳定性：对单个上限持续施加超限负载，按秒采样 RSS 与 fd，报告 p50/p99/p999，撤负载后探测恢复。
-//! 用法 `kxed-saturate <L编号>...`、`kxed-saturate all` 或 `--list`；`KXED_SATURATE_SECS` 覆盖默认 60s 窗口。
+//! 用法 `kxed-saturate <L编号>...`、`kxed-saturate all` 或 `--list`；`KXED_BENCH_SATURATE_SECS` 覆盖默认 60s 窗口。
 
 mod drivers;
 mod run;
@@ -36,11 +36,11 @@ fn main() {
         }
         selected
     };
-    let window = match std::env::var("KXED_SATURATE_SECS") {
+    let window = match std::env::var("KXED_BENCH_SATURATE_SECS") {
         Ok(value) => match value.parse::<u64>() {
             Ok(seconds) if seconds >= 2 => Duration::from_secs(seconds),
             _ => {
-                eprintln!("KXED_SATURATE_SECS must be an integer of at least 2");
+                eprintln!("KXED_BENCH_SATURATE_SECS must be an integer of at least 2");
                 std::process::exit(2);
             }
         },

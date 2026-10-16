@@ -90,13 +90,16 @@ impl Tracked {
             .iter()
             .map(String::as_str)
             .filter(|path| path.ends_with(".md"))
-            .filter(|path| {
-                !SKIPPED_PREFIXES
-                    .iter()
-                    .any(|prefix| path.starts_with(prefix))
-            })
-            .filter(|path| !in_copy(path))
+            .filter(|path| is_authored(path))
     }
+}
+
+/// 本仓库维护的文件：不在 agent 生成目录与上游副本里。
+pub(super) fn is_authored(path: &str) -> bool {
+    !SKIPPED_PREFIXES
+        .iter()
+        .any(|prefix| path.starts_with(prefix))
+        && !in_copy(path)
 }
 
 fn in_copy(path: &str) -> bool {

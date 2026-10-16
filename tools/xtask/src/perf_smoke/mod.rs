@@ -79,7 +79,7 @@ fn run_in(mode: &Mode) -> Result<()> {
     ];
     let channel_removed = [
         BASELINE_VARIABLES.as_slice(),
-        &["KXED_CHANNEL_DURATION_MS"][..],
+        &["KXED_BENCH_GATES_CHANNEL_CONTROL_DURATION_MS"][..],
     ]
     .concat();
     let channel =
@@ -142,9 +142,9 @@ fn surfaces_command(launcher: &Launcher, surfaces: &[&str]) -> Command {
         .map(|surface| (*surface).to_owned())
         .collect();
     let envs = [
-        ("KXED_SURFACES_N", "1"),
-        ("KXED_SURFACES_SECS", "2"),
-        ("KXED_SURFACES_REPS", "3"),
+        ("KXED_BENCH_SURFACES_N", "1"),
+        ("KXED_BENCH_SURFACES_SECS", "2"),
+        ("KXED_BENCH_SURFACES_REPS", "3"),
         ("KXED_BENCH_LAUNCHER", "local"),
     ];
     launcher.command("kxed-surfaces", &args, &envs, &BASELINE_VARIABLES)

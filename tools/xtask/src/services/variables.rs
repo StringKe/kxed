@@ -178,38 +178,38 @@ pub(super) fn variables(round: &Round, secrets: &Secrets) -> Vec<(&'static str, 
         ("KXED_TEST_SEARCH_TYPESENSE_URL", typesense.clone()),
         ("KXED_TEST_SEARCH_TYPESENSE_KEY", secrets.typesense.clone()),
         (
-            "KXED_SURFACES_TASK_PG_URL",
+            "KXED_BENCH_SURFACES_TASK_PG_URL",
             sql_url(Sql::Pg, secrets, "kxed_bench"),
         ),
         (
-            "KXED_SURFACES_TASK_MYSQL_URL",
+            "KXED_BENCH_SURFACES_TASK_MYSQL_URL",
             sql_url(Sql::Mysql, secrets, "kxed_bench"),
         ),
         (
-            "KXED_SURFACES_TASK_TIDB_URL",
+            "KXED_BENCH_SURFACES_TASK_TIDB_URL",
             sql_url(Sql::Tidb, secrets, "kxed_bench"),
         ),
         (
-            "KXED_SURFACES_TASK_VALKEY_URL",
+            "KXED_BENCH_SURFACES_TASK_VALKEY_URL",
             task_kv_url(Kv::Valkey, secrets),
         ),
-        ("KXED_SURFACES_REDIS_URL", redis_url(secrets)),
-        ("KXED_SATURATE_REDIS_URL", redis_url(secrets)),
+        ("KXED_BENCH_SURFACES_REDIS_URL", redis_url(secrets)),
+        ("KXED_BENCH_SATURATE_REDIS_URL", redis_url(secrets)),
         (
-            "KXED_SURFACES_SEARCH_PG_URL",
+            "KXED_BENCH_SURFACES_SEARCH_PG_URL",
             sql_url(Sql::Pg, secrets, "kxed_bench"),
         ),
-        ("KXED_SURFACES_SEARCH_MEILISEARCH_URL", meili),
+        ("KXED_BENCH_SURFACES_SEARCH_MEILISEARCH_URL", meili),
         (
-            "KXED_SURFACES_SEARCH_MEILISEARCH_KEY",
+            "KXED_BENCH_SURFACES_SEARCH_MEILISEARCH_KEY",
             secrets.meili.clone(),
         ),
-        ("KXED_SURFACES_SEARCH_TYPESENSE_URL", typesense),
+        ("KXED_BENCH_SURFACES_SEARCH_TYPESENSE_URL", typesense),
         (
-            "KXED_SURFACES_SEARCH_TYPESENSE_KEY",
+            "KXED_BENCH_SURFACES_SEARCH_TYPESENSE_KEY",
             secrets.typesense.clone(),
         ),
-        ("KXED_SURFACES_SEARCH_CLICKHOUSE_URL", clickhouse),
+        ("KXED_BENCH_SURFACES_SEARCH_CLICKHOUSE_URL", clickhouse),
     ]);
     if let (Some(S3::Rustfs), Some(secret)) = (round.s3, &secrets.s3) {
         out.extend(s3(secret));

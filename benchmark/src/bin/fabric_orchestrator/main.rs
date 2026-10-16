@@ -27,15 +27,17 @@ async fn main() {
 }
 
 async fn run() -> Result<(), String> {
-    let count = match std::env::var("KXED_N") {
+    let count = match std::env::var("KXED_BENCH_FABRIC_N") {
         Err(std::env::VarError::NotPresent) => 10,
-        Ok(value) => value
-            .parse::<usize>()
-            .map_err(|error| format!("KXED_N={value:?} is not a process count: {error}"))?,
-        Err(error) => return Err(format!("KXED_N: {error}")),
+        Ok(value) => value.parse::<usize>().map_err(|error| {
+            format!("KXED_BENCH_FABRIC_N={value:?} is not a process count: {error}")
+        })?,
+        Err(error) => return Err(format!("KXED_BENCH_FABRIC_N: {error}")),
     };
     if !(10..=31).contains(&count) {
-        return Err("KXED_N must be in 10..=31 so the late node remains within 32".into());
+        return Err(
+            "KXED_BENCH_FABRIC_N must be in 10..=31 so the late node remains within 32".into(),
+        );
     }
     let node_bin = node_bin()?;
     let launcher = Launcher::from_env_measuring(count)?;

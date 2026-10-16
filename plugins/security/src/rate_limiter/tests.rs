@@ -260,7 +260,7 @@ async fn the_plugin_publishes_a_limiter_for_handlers() {
     running.shutdown().await.unwrap();
 }
 
-#[cfg(feature = "redis")]
+#[cfg(feature = "storage-redis")]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "requires KXED_TEST_REDIS_URL pointing to a dedicated Redis or Valkey"]
 async fn processes_share_one_handler_counter_in_redis() {
@@ -292,7 +292,7 @@ async fn processes_share_one_handler_counter_in_redis() {
 }
 
 /// Redis 后端的退回是一段 Lua 脚本，与进程内后端同一份合同；名字含 `shared`，由 `security-shared` 轮次选中。
-#[cfg(feature = "redis")]
+#[cfg(feature = "storage-redis")]
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "requires KXED_TEST_REDIS_URL pointing to a dedicated Redis or Valkey"]
 async fn shared_redis_refunds_are_atomic_and_capped_at_the_burst() {
@@ -302,7 +302,7 @@ async fn shared_redis_refunds_are_atomic_and_capped_at_the_burst() {
     running.shutdown().await.unwrap();
 }
 
-#[cfg(feature = "redis")]
+#[cfg(feature = "storage-redis")]
 async fn redis_harness() -> kxed_core::testing::RunningPluginHarness {
     let url = std::env::var("KXED_TEST_REDIS_URL")
         .expect("set KXED_TEST_REDIS_URL to a dedicated Redis or Valkey");
@@ -318,7 +318,7 @@ async fn redis_harness() -> kxed_core::testing::RunningPluginHarness {
 }
 
 /// 共享库上多次运行互不冲突。
-#[cfg(feature = "redis")]
+#[cfg(feature = "storage-redis")]
 fn fresh_account() -> String {
     use std::time::{SystemTime, UNIX_EPOCH};
     let nanos = SystemTime::now()

@@ -20,7 +20,7 @@ impl SqlTaskStore {
     }
 
     /// 按已读到的行取值，不与外层表关联：TiDB 会把投影里的关联 EXISTS 改写成扫全表的半连接。
-    pub(in crate::storage::sql) fn retained_graph_child_of(
+    pub(in crate::storage::sql) fn retained_graph_child_for(
         &self,
         id: &str,
         incarnation: &str,

@@ -41,9 +41,9 @@ pub(super) struct Account;
 )]
 impl Resident for Account {
     async fn activate(ctx: &ResidentCtx) -> Result<Self, AccountError> {
-        let upstream = *UPSTREAM
-            .get()
-            .ok_or_else(|| AccountError("KXED_ACCOUNT_UPSTREAM is not set".into()))?;
+        let upstream = *UPSTREAM.get().ok_or_else(|| {
+            AccountError("KXED_BENCH_RESIDENT_ACCOUNT_UPSTREAM is not set".into())
+        })?;
         let mut stream = TcpStream::connect(upstream)
             .await
             .map_err(|error| AccountError(error.to_string()))?;

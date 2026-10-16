@@ -19,8 +19,8 @@ const REDIS_CLUSTER_NODES: &str = "redis-cluster-net redis-cluster-1 redis-clust
 const REDIS_SENTINEL_NODES: &str = "redis-sentinel-net redis-sentinel-master redis-sentinel-replica redis-sentinel-1 redis-sentinel-2 redis-sentinel-3";
 const REDIS_TOPOLOGY_TEST: &str = "test --locked -p kxed-plugin-redis --all-features --test topology -- --ignored --test-threads=1 --nocapture";
 /// sentinel URL 带 `sentinelPassword`，缺 `kxed-plugin-redis/sentinel` 时 boot 拒绝；cluster 轮次用同一条命令。
-const CACHE_TOPOLOGY_TEST: &str = "test --locked -p kxed-plugin-cache --features redis,kxed-plugin-redis/sentinel --test topology -- --ignored --test-threads=1 --nocapture";
-const SECURITY_TOPOLOGY_TEST: &str = "test --locked -p kxed-plugin-security --features redis,kxed-plugin-redis/sentinel --test topology -- --ignored --test-threads=1 --nocapture";
+const CACHE_TOPOLOGY_TEST: &str = "test --locked -p kxed-plugin-cache --features storage-redis,kxed-plugin-redis/sentinel --test topology -- --ignored --test-threads=1 --nocapture";
+const SECURITY_TOPOLOGY_TEST: &str = "test --locked -p kxed-plugin-security --features storage-redis,kxed-plugin-redis/sentinel --test topology -- --ignored --test-threads=1 --nocapture";
 /// `use_log` 是每进程只能设置一次的 `OnceLock`，这组用例必须一进程一用例，所以用 nextest 而不是 `cargo test`。
 const EVENT_DURABLE_NEXTEST: &str =
     "nextest run --locked -p kxed --all-features --run-ignored only --test integration -E";
@@ -117,7 +117,7 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
         ("cache", _) => vec![
             step("docker", TASK_KV_UP),
             cargo(WEBHOOK_REPLAY_NEXTEST),
-            cargo("test --locked -p kxed-plugin-cache --features redis --lib --test redis -- --include-ignored --test-threads=1"),
+            cargo("test --locked -p kxed-plugin-cache --features storage-redis --lib --test redis -- --include-ignored --test-threads=1"),
         ],
         // 轮次同时设置 SQL 与 Redis 变量，按用例名选族；中断用例停掉轮次存储容器，单独一步串行跑，TiDB 没有容器变量不跑。
         ("event-durable", Target::Sql(sql)) => {
@@ -134,7 +134,7 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
         ],
         ("session", _) => vec![cargo("test --locked -p kxed-plugin-session --features storage-redis -- --ignored")],
         ("redis", _) => vec![cargo("test --locked -p kxed-plugin-redis --all-features --test real_server -- --ignored")],
-        ("security-shared", _) => vec![cargo("test --locked -p kxed-plugin-security --features redis --lib -- --ignored shared processes_share_one_handler_counter_in_redis")],
+        ("security-shared", _) => vec![cargo("test --locked -p kxed-plugin-security --features storage-redis --lib -- --ignored shared processes_share_one_handler_counter_in_redis")],
         ("plugin-stack", _) => vec![cargo("test --locked -p kxed-example-plugin-stack --test integration notes_schema -- --include-ignored")],
         // 故障转移用例会 kill 节点，每轮重建拿到干净的拓扑；cluster 的 nodes.conf 在匿名卷里，必须随之丢弃。
         ("redis-cluster", _) => vec![

@@ -21,7 +21,7 @@ mod rate_limiter;
 mod reject;
 mod route_rate;
 mod same_origin;
-#[cfg(feature = "redis")]
+#[cfg(feature = "storage-redis")]
 mod shared_rate;
 
 pub use config::{

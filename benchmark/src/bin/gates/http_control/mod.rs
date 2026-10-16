@@ -17,7 +17,7 @@ struct Sample {
 
 pub(super) fn requested() -> bool {
     std::env::args().any(|arg| arg == "--http-control")
-        || std::env::var_os("KXED_HTTP_CONTROL_WORKER").is_some()
+        || std::env::var_os("KXED_BENCH_GATES_HTTP_CONTROL_WORKER").is_some()
 }
 
 pub(super) fn main() {
@@ -26,7 +26,7 @@ pub(super) fn main() {
         .build()
         .expect("HTTP control runtime");
     let result = runtime.block_on(async {
-        if let Ok(mode) = std::env::var("KXED_HTTP_CONTROL_WORKER") {
+        if let Ok(mode) = std::env::var("KXED_BENCH_GATES_HTTP_CONTROL_WORKER") {
             let sample = worker::run(&mode).await?;
             println!(
                 "{}",
@@ -100,9 +100,12 @@ async fn trial(
     for index in 0..n {
         let mut child = launcher
             .launch(index, &executable)
-            .env("KXED_HTTP_CONTROL_WORKER", mode)
-            .env("KXED_HTTP_CONTROL_CONNECTIONS", connections.to_string())
-            .env("KXED_HTTP_CONTROL_START", start.to_string())
+            .env("KXED_BENCH_GATES_HTTP_CONTROL_WORKER", mode)
+            .env(
+                "KXED_BENCH_GATES_HTTP_CONTROL_CONNECTIONS",
+                connections.to_string(),
+            )
+            .env("KXED_BENCH_GATES_HTTP_CONTROL_START", start.to_string())
             .env(HOST_ENV, launcher.host(index)?.to_string())
             .stdio(Stdio::null(), Stdio::piped(), Stdio::piped())
             .spawn()?;

@@ -126,7 +126,7 @@ async fn the_default_memory_backend_fails_closed_in_an_unacknowledged_cluster() 
     running.shutdown().await.unwrap();
 }
 
-#[cfg(not(feature = "redis"))]
+#[cfg(not(feature = "storage-redis"))]
 #[tokio::test]
 async fn redis_without_the_feature_names_the_facade_feature() {
     let error = PluginHarness::new()
@@ -140,7 +140,7 @@ async fn redis_without_the_feature_names_the_facade_feature() {
     assert!(error.contains("security-redis"), "{error}");
 }
 
-#[cfg(feature = "redis")]
+#[cfg(feature = "storage-redis")]
 mod redis {
     use super::counts_per_process;
     use crate::SecurityPlugin;

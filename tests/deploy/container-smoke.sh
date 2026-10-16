@@ -70,14 +70,14 @@ stop_container() {
 }
 
 # 一次性容器带服务容器的环境与卷，命令进程读到同一份配置与 Task 存储。
-run_command() {
+run_in_container() {
   docker run --rm "${secrets[@]}" "${sandbox[@]}" --volumes-from "$container" "$image" "$@"
 }
 
 # 运维命令不预检：stdout 只能是一份 JSON 文档，混进预检报告时脚本接不住。
 assert_json_command() {
   local output
-  if ! output="$(run_command "$@")"; then
+  if ! output="$(run_in_container "$@")"; then
     echo "FAIL: docker run <image> $* did not exit 0" >&2
     exit 1
   fi

@@ -17,7 +17,7 @@ pub fn evidence() -> Result<Evidence> {
         let (success, output) = run_release(
             "kxed-resident-orchestrator",
             &[],
-            &[("KXED_RESIDENT_READYZ", "1")],
+            &[("KXED_BENCH_RESIDENT_READYZ", "1")],
         )?;
         let verdict = resident_evidence(success, &output)
             .with_context(|| format!("resident-orchestrator run {run}/{RUNS}"))?;

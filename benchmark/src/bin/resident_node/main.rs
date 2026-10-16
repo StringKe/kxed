@@ -1,5 +1,5 @@
 //! Resident 多进程 harness 的被测进程：一个普通 `kxed::App`，声明一个 `Counter`
-//! Resident，状态经 `KXED_RESIDENT_STORE` 目录里的文件「存储」重建，接管后计数
+//! Resident，状态经 `KXED_BENCH_RESIDENT_STORE` 目录里的文件「存储」重建，接管后计数
 //! 必须从存储值延续；写入按 fence 做 CAS，旧 owner 的迟到写入因此被拒绝。
 
 mod account;
@@ -102,15 +102,15 @@ fn stale(ctx: &ResidentCtx) -> CounterError {
 async fn main() -> kxed::Result<()> {
     kxed_bench::require_release_build();
     kxed_bench::init_app_logging();
-    let root = std::env::var_os("KXED_RESIDENT_STORE")
+    let root = std::env::var_os("KXED_BENCH_RESIDENT_STORE")
         .map(PathBuf::from)
-        .expect("KXED_RESIDENT_STORE must point at a shared directory");
+        .expect("KXED_BENCH_RESIDENT_STORE must point at a shared directory");
     store::install(root)?;
-    if let Some(upstream) = std::env::var_os("KXED_ACCOUNT_UPSTREAM") {
+    if let Some(upstream) = std::env::var_os("KXED_BENCH_RESIDENT_ACCOUNT_UPSTREAM") {
         let upstream = upstream
             .to_str()
             .and_then(|text| text.parse().ok())
-            .expect("KXED_ACCOUNT_UPSTREAM must be a socket address");
+            .expect("KXED_BENCH_RESIDENT_ACCOUNT_UPSTREAM must be a socket address");
         account::install(upstream);
     }
     App::new()

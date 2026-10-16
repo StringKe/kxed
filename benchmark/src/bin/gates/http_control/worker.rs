@@ -8,11 +8,11 @@ use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
 pub(super) async fn run(mode: &str) -> Result<Sample, String> {
-    let connections: usize = std::env::var("KXED_HTTP_CONTROL_CONNECTIONS")
+    let connections: usize = std::env::var("KXED_BENCH_GATES_HTTP_CONTROL_CONNECTIONS")
         .map_err(|error| error.to_string())?
         .parse()
         .map_err(|_| "invalid HTTP connection count")?;
-    let start: u64 = std::env::var("KXED_HTTP_CONTROL_START")
+    let start: u64 = std::env::var("KXED_BENCH_GATES_HTTP_CONTROL_START")
         .map_err(|error| error.to_string())?
         .parse()
         .map_err(|_| "invalid HTTP barrier")?;

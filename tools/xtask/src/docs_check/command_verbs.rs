@@ -1,4 +1,4 @@
-//! 运维命令路径是 `<域> [<子对象>] <动作>`：末段是动词表里的动作，名词动作只有 `status` 与 `stat`；单段路径只留给框架内建命令；
+//! 运维命令路径是 `<域> [<子对象>] <动作>`：末段是动词表里的动作，名词动作只有 `status`、`stat` 与 `password`；单段路径只留给框架内建命令；
 //! 末段是删除、清空或撤销类动词的命令必须标 `destructive`。命令清单与 `command_names` 收集的相同。
 
 use std::collections::{BTreeMap, BTreeSet};

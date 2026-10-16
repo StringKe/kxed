@@ -98,7 +98,7 @@ pub(super) struct Settings<'a> {
     pub store: &'a Path,
     pub cluster_id: &'a str,
     pub quorum: usize,
-    /// C1 假账号服务的地址；只有 account 场景设置，写进 `KXED_ACCOUNT_UPSTREAM`。
+    /// C1 假账号服务的地址；只有 account 场景设置，写进 `KXED_BENCH_RESIDENT_ACCOUNT_UPSTREAM`。
     pub upstream: Option<String>,
     /// false 时进程不带 `fabric.node_id`，R12 用它模拟每个 Pod 都是新身份的滚动发布。
     pub explicit_identity: bool,
@@ -197,7 +197,7 @@ fn start(settings: &Settings<'_>, node: &mut Node) -> Result<(), String> {
         .launcher
         .launch(node.index, settings.bin)
         .workdir(settings.store)
-        .env("KXED_RESIDENT_STORE", settings.store.join("store"))
+        .env("KXED_BENCH_RESIDENT_STORE", settings.store.join("store"))
         .env("KXED__SERVER__HTTP__BIND", ports.http.to_string())
         .env(
             "KXED__SERVER__MANAGEMENT__BIND",
@@ -232,7 +232,7 @@ fn start(settings: &Settings<'_>, node: &mut Node) -> Result<(), String> {
         launch = launch.env(key, *value);
     }
     if let Some(upstream) = &settings.upstream {
-        launch = launch.env("KXED_ACCOUNT_UPSTREAM", upstream);
+        launch = launch.env("KXED_BENCH_RESIDENT_ACCOUNT_UPSTREAM", upstream);
     }
     node.child = Some(launch.spawn()?);
     Ok(())
@@ -319,7 +319,7 @@ impl Drop for TempWorkspace {
 }
 
 pub(super) fn node_bin() -> Result<PathBuf, String> {
-    if let Some(path) = std::env::var_os("KXED_RESIDENT_NODE_BIN") {
+    if let Some(path) = std::env::var_os("KXED_BENCH_RESIDENT_NODE_BIN") {
         return Ok(PathBuf::from(path));
     }
     let current = std::env::current_exe().map_err(|error| error.to_string())?;

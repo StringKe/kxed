@@ -1,9 +1,7 @@
-//! 指标、标签与告警的改名单列一张表：它们出现在告警规则、看板与运维手册里，与 API 改名分开维护，
-//! 由 `removed_names` 与 `upgrading_links` 和 `renames::RENAMES` 一起并入名单。
+//! 指标、标签与告警的改名：它们出现在告警规则、看板与运维手册里，与 API 改名分开维护。
 
-/// （已删除的名字, 现行写法, 现行小节）；匹配规则与 `removed_names::REMOVED` 相同。
 #[rustfmt::skip]
-pub(super) const METRIC_RENAMES: &[(&str, &str, &str)] = &[
+pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("kxed_livecell_command_busy_rejected_total", "kxed_livecell_command_busy_reject_total", "observability-names"),
     ("kxed_livecell_forward_inflight_rejected_total", "kxed_livecell_forward_in_flight_reject_total", "observability-names"),
     ("kxed_livecell_forward_rate_rejected_total", "kxed_livecell_forward_rate_reject_total", "observability-names"),

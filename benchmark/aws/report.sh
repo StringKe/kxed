@@ -134,7 +134,7 @@ cmd_ena() {
 cmd_mysql() {
   local LC_ALL=C l=${1:?label required} slow locks
   export LC_ALL
-  slow="$KXED_AWS_LOG_DIR/slow-$l.log" locks="$KXED_AWS_LOG_DIR/locks-$l.txt"
+  slow="$KXED_BENCH_AWS_LOG_DIR/slow-$l.log" locks="$KXED_BENCH_AWS_LOG_DIR/locks-$l.txt"
   echo "== $l slow log: entries=$(grep -c '^# Query_time' "$slow" || true)"
   awk '/^# Query_time/ { qt=$3; lt=$5; getline; while ($0 ~ /^(SET timestamp|use )/) getline;
          s=substr($0, 1, 48); n[s]++; t[s]+=qt; l[s]+=lt; if (qt>m[s]) m[s]=qt }

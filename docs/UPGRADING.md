@@ -10,10 +10,10 @@
 
 | 主题 | 小节 |
 |---|---|
-| 依赖与 feature | [dependency-patches](#dependency-patches)、[fly-sqlx-patch-marker](#fly-sqlx-patch-marker)、[feature-names](#feature-names)、[seaorm-feature-auth-storage](#seaorm-feature-auth-storage) |
+| 依赖与 feature | [dependency-patches](#dependency-patches)、[fly-sqlx-patch-marker](#fly-sqlx-patch-marker)、[feature-names](#feature-names)、[seaorm-feature-auth-storage](#seaorm-feature-auth-storage)、[cache-security-storage-features](#cache-security-storage-features) |
 | 本次结构重构（先读） | [facade-paths](#facade-paths)、[context-access](#context-access)、[failure-classes](#failure-classes)、[payload-codec](#payload-codec)、[declaration-names](#declaration-names)、[dev-storage-rebuild](#dev-storage-rebuild)、[app-entry](#app-entry)、[config-section-derive](#config-section-derive) |
 | 运维命令 | [commands](#commands)、[seaorm-command-process](#seaorm-command-process)、[method-route](#method-route)、[command-output](#command-output)、[command-exit](#command-exit)、[task-commands-storage](#task-commands-storage)、[command-non-exhaustive](#command-non-exhaustive)、[dead-letter-commands-bounded](#dead-letter-commands-bounded)、[command-process-refusals](#command-process-refusals)、[command-process-local-database](#command-process-local-database)、[command-check](#command-check)、[command-target](#command-target)、[command-target-write-back](#command-target-write-back)、[serve-global-options](#serve-global-options)、[command-run-context-by-reference](#command-run-context-by-reference)、[plugin-configuration-exit-78](#plugin-configuration-exit-78)、[migrate-down-rollback-error](#migrate-down-rollback-error)、[search-dead-retry-bounded](#search-dead-retry-bounded)、[migrate-command-refusals](#migrate-command-refusals)、[command-paging-convention](#command-paging-convention)、[plugin-preflight-before-build](#plugin-preflight-before-build)、[undispatched-command-exit](#undispatched-command-exit)、[command-registration-codes](#command-registration-codes)、[command-relative-sqlite](#command-relative-sqlite)、[auth-prune-limit](#auth-prune-limit)、[maintenance-scope](#maintenance-scope)、[maintenance-business-database](#maintenance-business-database)、[fly-member-role-option](#fly-member-role-option)、[account-commands-and-keys](#account-commands-and-keys)、[mailer-token-issue](#mailer-token-issue)、[command-registration-name](#command-registration-name)、[username-or-id-command](#username-or-id-command)；已并入 command-paging-convention 的 [cron-list-paged](#cron-list-paged)、[search-dead-list-paged](#search-dead-list-paged)、[task-paging-next](#task-paging-next)；已并入 plugin-preflight-before-build 的 [preflight-without-config-repository](#preflight-without-config-repository)；已并入 commands 的 [config-check-value](#config-check-value) |
-| 配置、进程内实现与部署 | [auth-jwt-secret](#auth-jwt-secret)、[task-queues-default](#task-queues-default)、[config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[config-check-plugin-graph](#config-check-plugin-graph)、[config-check-identities](#config-check-identities)、[durable-identity](#durable-identity)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[object-store-process-local](#object-store-process-local)、[trusted-proxy](#trusted-proxy)、[client-ip-source](#client-ip-source)、[forwarded-header-order](#forwarded-header-order)、[real-ip-inside-cidrs](#real-ip-inside-cidrs)、[second-factor-process-local](#second-factor-process-local)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[trace-field-names](#trace-field-names)、[observability-names](#observability-names)、[observability-vocabulary](#observability-vocabulary)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label)、[proxy-exempt-sources](#proxy-exempt-sources)、[full-backend-local-loopback](#full-backend-local-loopback)、[runtime-shutdown-grace](#runtime-shutdown-grace)、[uses-config](#uses-config)、[deploy-template](#deploy-template)、[deploy-template-security](#deploy-template-security)、[implicit-environment-overlay](#implicit-environment-overlay)、[declared-names-report](#declared-names-report)、[seaorm-from-connection-identity](#seaorm-from-connection-identity)、[seaorm-server-identity](#seaorm-server-identity)、[logging-layer](#logging-layer)、[app-namespace](#app-namespace)、[database-config-non-exhaustive](#database-config-non-exhaustive)、[compose-app-key](#compose-app-key)、[example-binary-names](#example-binary-names)、[benchmark-and-xtask-names](#benchmark-and-xtask-names)、[host-variable-names](#host-variable-names)、[k8s-template-labels](#k8s-template-labels)；已并入 deploy-template-security 的 [deploy-template-allow-without-security](#deploy-template-allow-without-security)；已并入 implicit-environment-overlay 的 [implicit-environment-release](#implicit-environment-release) |
+| 配置、进程内实现与部署 | [auth-jwt-secret](#auth-jwt-secret)、[task-queues-default](#task-queues-default)、[config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[config-check-plugin-graph](#config-check-plugin-graph)、[config-check-identities](#config-check-identities)、[durable-identity](#durable-identity)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[object-store-process-local](#object-store-process-local)、[trusted-proxy](#trusted-proxy)、[client-ip-source](#client-ip-source)、[forwarded-header-order](#forwarded-header-order)、[real-ip-inside-cidrs](#real-ip-inside-cidrs)、[second-factor-process-local](#second-factor-process-local)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[trace-field-names](#trace-field-names)、[observability-names](#observability-names)、[observability-vocabulary](#observability-vocabulary)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label)、[proxy-exempt-sources](#proxy-exempt-sources)、[full-backend-local-loopback](#full-backend-local-loopback)、[runtime-shutdown-grace](#runtime-shutdown-grace)、[uses-config](#uses-config)、[deploy-template](#deploy-template)、[deploy-template-security](#deploy-template-security)、[implicit-environment-overlay](#implicit-environment-overlay)、[declared-names-report](#declared-names-report)、[seaorm-from-connection-identity](#seaorm-from-connection-identity)、[seaorm-server-identity](#seaorm-server-identity)、[logging-layer](#logging-layer)、[app-namespace](#app-namespace)、[database-config-non-exhaustive](#database-config-non-exhaustive)、[compose-app-key](#compose-app-key)、[example-binary-names](#example-binary-names)、[benchmark-and-xtask-names](#benchmark-and-xtask-names)、[host-variable-names](#host-variable-names)、[bench-variable-names](#bench-variable-names)、[k8s-template-labels](#k8s-template-labels)；已并入 deploy-template-security 的 [deploy-template-allow-without-security](#deploy-template-allow-without-security)；已并入 implicit-environment-overlay 的 [implicit-environment-release](#implicit-environment-release) |
 | HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection)、[state-extractor](#state-extractor)、[http-route-conflict](#http-route-conflict)、[http-extractors](#http-extractors)、[multipart-extractor](#multipart-extractor)、[multipart-next-file](#multipart-next-file)、[idempotency-key-scope](#idempotency-key-scope)、[prelude-form](#prelude-form)、[router-layer](#router-layer)、[outbound-receive-redirect](#outbound-receive-redirect)、[outbound-public-targets](#outbound-public-targets)、[app-cookie-expiry](#app-cookie-expiry)、[channels-revalidation](#channels-revalidation)、[openapi-routes-one-path](#openapi-routes-one-path)、[openapi-route-docs](#openapi-route-docs)、[prelude-source-prefix](#prelude-source-prefix)、[h2-send-buffer-bytes](#h2-send-buffer-bytes)；已并入 csp 的 [csp-form-action](#csp-form-action)；已并入 idempotency-key-scope 的 [idempotency-key-anonymous-scope](#idempotency-key-anonymous-scope)；已并入 router-layer 的 [route-group-layer](#route-group-layer)、[method-route-layer-all-methods](#method-route-layer-all-methods) |
 | 上下文、错误与改名 | [database-errors](#database-errors)、[session-handle](#session-handle)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[app-err-violations](#app-err-violations)、[business-failure-class](#business-failure-class)、[config-repository-config](#config-repository-config)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[non-exhaustive-error-structs](#non-exhaustive-error-structs)、[renames](#renames)、[database-log-kinds](#database-log-kinds)、[after-side-effect-failure](#after-side-effect-failure)、[testing-submissions](#testing-submissions)、[testing-requests](#testing-requests)、[app-err-not-found](#app-err-not-found)、[same-names](#same-names)、[core-method-names](#core-method-names)、[error-code-names](#error-code-names)、[error-code-domains](#error-code-domains)、[task-resident-names](#task-resident-names)、[seaorm-redis-names](#seaorm-redis-names)、[session-names](#session-names)、[cache-generation-refresh-interval](#cache-generation-refresh-interval)、[object-store-names](#object-store-names)、[http-client-names](#http-client-names)、[search-notify-names](#search-notify-names)、[security-names](#security-names)、[metrics-snapshot-names](#metrics-snapshot-names)、[search-engine-names](#search-engine-names)、[predicate-names](#predicate-names) |
 | 宏与 Plugin API | [task-impl-block](#task-impl-block)、[macros](#macros)、[plugin-api](#plugin-api)、[async-handlers](#async-handlers)、[duplicate-capability-composite](#duplicate-capability-composite)、[seaorm-tenant-defaults](#seaorm-tenant-defaults)、[seaorm-cursor-columns](#seaorm-cursor-columns)、[found-binding](#found-binding) |
@@ -1314,7 +1314,7 @@ let entry = TextEntry::make("bio").html();
 | `security.request_timeout_ms` 与 `SecurityReject::Timeout` 删除，handler 期限由 `server.http.handler_timeout`（默认 30s，到期 504）约束 | 把配置值换算到 `server.http.handler_timeout` |
 | CSRF 与 WebSocket Origin 校验默认开启；`Origin` 与 `Sec-Fetch-Site` 都缺失且带 `Cookie` 的写请求返回 403 | 带 cookie 发写请求的脚本补发同源 `Origin`；部署入口保留原始 `Host` |
 | 注册 SecurityPlugin 后 extractor 的请求体上限跟随 `security.body_limit_bytes` | 按需调大 |
-| `security.body_limit_bytes` 默认值由 1MiB 放宽为 2MiB，与 `server.http.max_body_bytes` 和 Livecell 默认上传上限相同；仓库的 NGINX 模板 `client_max_body_size` 同步为 `2m` | 要保持原上限时在 `security` 段写 `body_limit_bytes = 1048576`，入口代理同步改回 `1m`；同时装 LivecellPlugin 时这个值不能小于 `max_upload_bytes` |
+| `security.body_limit_bytes` 默认值由 1MiB 放宽为 2MiB，与 `server.http.max_body_bytes` 和 Livecell 默认上传上限相同；仓库的 NGINX 模板 `client_max_body_size` 同步为 `2m` | 要保持原上限时在 `security` 段写 `max_body_bytes = 1048576`（键名现行写法见 [security-names](#security-names)），入口代理同步改回 `1m`；同时装 LivecellPlugin 时这个值不能小于 `max_upload_bytes` |
 | `security.rate_limit.routes` 的分档改按解码后的路径匹配（与 auth、authz 同用 `canonical_path`），`/api/%61dmin` 与 `/api/admin` 扣同一档；`path_prefix` 含 `%XX` 百分号转义时启动失败 | 前缀改写成解码后的文本，例如 `/log%69n` 改为 `/login` |
 | `SecurityPlugin` 用 `SecurityPlugin::new()` 构造，start 读取 framework state `ProcessTopology` | 直接用 `PluginManager` 的宿主提供 `ProcessTopology::single_process()` |
 | 公开连接的 HTTP 或 WebSocket 绑定非回环地址时，没有 SecurityPlugin（且未设 `server.http.allow_without_security`）或没有 `server.management.bind` 都启动失败 | 注册 SecurityPlugin 并配置 management 端口 |
@@ -6087,7 +6087,7 @@ rg -n '\.(bearer|basic_auth|body_json|body_form|bearer_auth)\(|app\.tasks\(\)\.'
 | 改动 | 迁移 |
 |---|---|
 | 内存模式下带 `unique` 或 `exclusive` 声明的 Task 注册失败 | 测试改用 `kxed::testing::config()`（内存 SQLite 存储），或把键移到提交处的 `.unique(..)`、`.exclusive(..)` |
-| `TaskDeclaration` 新增 `storage_refusal: fn() -> Option<TaskRegistrationError>` | 手写 `TaskDeclaration` 字面量补上 `storage_refusal: <T as TaskSpec>::storage_refusal`，或返回 `None` 的函数；类型现在叫 `TaskRegistration`，见 [task-resident-names](#task-resident-names)，错误类型现在叫 `TaskRegisterError`，见 [task-registration-names](#task-registration-names) |
+| `TaskDeclaration` 新增 `storage_refusal: fn() -> Option<TaskRegistrationError>` | 手写 `TaskRegistration` 字面量补上 `storage_refusal: <T as TaskSpec>::storage_refusal`，或返回 `None` 的函数；类型名的现行写法见 [task-resident-names](#task-resident-names)，错误类型的现行写法见 [task-registration-names](#task-registration-names) |
 
 ```bash
 rg -n 'TaskDeclaration \{|TaskService::new\(|TaskPlugin::new\(' -g '*.rs'
@@ -6130,7 +6130,7 @@ rg -n 'request_id|task\.attempt' -g '*.rs' -g '*.yaml'
 |---|---|
 | 执行信封格式变化的 release 混跑时，双方的在途 Task 都停在领取上，不再丢成 `Failed` | 照旧整批替换，不做逐台滚动，升级与回退前都先让待执行与重试中的 Task 跑完；部署文档的不能滚动条件与回退表已列入这一项，见 [deploy 的回退表](../deploy/README.md#回退到上一版-binary) |
 | 全部换成新格式后，本 binary 读不懂的残留记录不会再被执行，每个租期写一次 error 日志 | 用 `./app task list --foreign-format` 列出、`./app task cancel --foreign-format` 结束，需要时重新提交；前一个格式自 [task-envelope-previous-format](#task-envelope-previous-format) 起直接读出 |
-| `kxed_task_unexplained_records_total` 多一个 `outcome="foreign_format"` 取值 | 按 outcome 求和的看板与告警排除它；单独告警用 `deploy/observability/prometheus-service.yaml` 的 `KxedTaskForeignEnvelopeFormat`；告警现名与指标原名见 [observability-vocabulary](#observability-vocabulary) |
+| `kxed_task_unexplained_records_total` 多一个 `outcome="foreign_format"` 取值 | 按 outcome 求和的看板与告警排除它；单独告警用 `deploy/observability/prometheus-service.yaml` 的 `KxedTaskForeignFormatReleased` |
 | `cargo xtask upgrade-mix` 按两个 revision 的 `HELLO_VERSION` 与 `ENVELOPE_FORMAT` 选择逐台或整批替换；只有信封格式不同时先让在途 Task 跑完再整批替换 | 无 |
 
 ```bash
@@ -6253,7 +6253,7 @@ webhook 的签名格式在代码 `WebhookSource::SCHEME` 与配置 `webhooks.<na
 |---|---|
 | 配置键 `webhooks.<name>.scheme`（`KXED__WEBHOOKS__<NAME>__SCHEME`）删除，写了时配置校验以未知字段失败；500 `webhook_scheme_mismatch` 删除 | 删掉配置与部署清单里的 `scheme`，在 `impl WebhookSource` 里写 `const SCHEME: WebhookScheme = WebhookScheme::Stripe;` 等 |
 | 新增 `App::webhook::<S>()`：登记的来源缺 `secret`、解不开或 `kxed` 格式两种密钥都没有时，`config check` 与启动报同一条 `App::webhook at <位置> failed: ..` | 每个来源在 `App::new()` 上登记一次，例如 `.webhook::<Billing>()`；原来靠配置里的 `scheme` 换取预检的部署改用这一行 |
-| `WebhookScheme` 进 prelude；`Webhook::configured::<S>(&config)` 与 `WebhookConfigError` 公开；`InvalidWebhookSecret` 的消息改为同时说明缺失与解不开 | 无需改动；断言过 `InvalidWebhookSecret` 消息原文的测试改成断言 code `webhook_secret_invalid` |
+| `WebhookScheme` 进 prelude；`Webhook::configured::<S>(&config)` 与 `WebhookConfigError` 公开；`InvalidWebhookSecret` 的消息改为同时说明缺失与解不开 | 无需改动；断言过 `InvalidWebhookSecret` 消息原文的测试改成断言 code `webhook_invalid_secret` |
 | `Cache::once` 处理前写 `WEBHOOK_PROCESSING_TTL`（60 秒）的处理中标记，成功后改为保留 `replay_window()`；进程崩溃后最长 60 秒内的重投按重放返回，之后再处理；处理超过 60 秒时之后到达的重投会再处理一次 | 处理耗时可能超过 60 秒的 webhook 改成把工作交给 Task，handler 只提交并返回；业务仍按事件 id 幂等 |
 
 ```bash
@@ -6370,8 +6370,8 @@ async fn show(Found(team): Found<team::Entity>, Found(note): Found<note::Entity>
 | 改动 | 迁移 |
 |---|---|
 | `.exclusive(key, ExclusiveMode::Queue)` 与 `.exclusive(key, ExclusiveMode::Skip)` 删除 | 分别改为 `.exclusive(key)` 与 `.exclusive_or_skip(key)` |
-| 只能在提交处选 `Skip` | 每个提交点都写 `Skip` 的 Task 改在声明里写 `exclusive_mode = "skip"`，提交处不再重复 |
-| `ExclusiveMode` 与 `UniquePolicy` 移出 `kxed::prelude`，提交处已没有接收它们的方法 | 手写 `TaskSpec` 常量或读 `Exclusive::mode` 时改为 `use kxed::task::{ExclusiveMode, UniquePolicy};` |
+| 只能在提交处选 `Skip` | 每个提交点都写 `Skip` 的 Task 改在声明里写 `exclusive_policy = "skip"`，提交处不再重复 |
+| `ExclusiveMode` 与 `UniquePolicy` 移出 `kxed::prelude`，提交处已没有接收它们的方法 | 手写 `TaskSpec` 常量或读 `Exclusive::policy` 时写 `use kxed::task::{ExclusivePolicy, UniquePolicy};`，现行类型名见 [task-resident-names](#task-resident-names) |
 
 ```bash
 rg -n '\.exclusive\(|ExclusiveMode|UniquePolicy' -g '*.rs'
@@ -6489,11 +6489,11 @@ let matched = match ctx.password_verifier()?.verify_and_upgrade(password, stored
 
 | 改动 | 迁移 |
 |---|---|
-| `confirm(&identity) -> Result<String, AppErr>` | 改为 `confirm(&identity, password, stored).await?`，`stored` 是账户行的密码哈希；删掉 handler 里自己的 `verify` 与 422 分支，密码不符由它返回 422 `password_invalid` |
+| `confirm(&identity) -> Result<String, AppErr>` | 改为 `confirm(&identity, password, stored).await?`，`stored` 是账户行的密码哈希；删掉 handler 里自己的 `verify` 与 422 分支，密码不符由它返回 422 `invalid_password`（code 现名见 [account-error-codes](#account-error-codes)） |
 | 新的每账户计数 `PASSWORD_CONFIRMATION_QUOTA`（300 秒 5 次） | 满额 429 `rate_limited`；与两步登录用同一个限流器，集群里照 [second-factor-process-local](#second-factor-process-local) 注册 `SecurityPlugin` |
 | 认证记录、`jti` 与到期时刻都没有的身份（关掉 `auth.jwt.require_expiration` 后不带 `exp` 与 `jti` 的 JWT）`confirm` 返回 500 `password_confirmation_unbound` | 给 JWT 带上 `exp` 或 `jti`，或改用 token 与 cookie session 登录 |
 | `RecentAuth::new(signer)` 改为 `RecentAuth::new(signer, limiter, passwords)` | 改用 `ctx.recent_auth()?` |
-| `ctx.totp_setup()?.confirm` 码不符由 422 `second_factor_invalid` 改为 422 `totp_code_invalid` | 客户端按 code 分支时改认新 code，取 `TotpSetup` 的现行写法见 [account-by-id](#account-by-id)；登录第二步仍是 401 `second_factor_invalid` |
+| `ctx.totp_setup()?.confirm` 码不符由 422 `second_factor_invalid` 改为 422 `totp_code_invalid` | 客户端按 code 分支时改认新 code，取 `TotpSetup` 的现行写法见 [account-by-id](#account-by-id)；登录第二步仍是 401 `invalid_two_factor`（code 现名见 [account-error-codes](#account-error-codes)） |
 | 表单应用 | 新常量 `RECENT_AUTH_SESSION_KEY`：确认入口把 token 存进 session，layer 在请求头缺失时读它 |
 
 ```bash
@@ -6525,7 +6525,7 @@ let token = ctx.recent_auth()?.confirm(&identity, password, stored).await?;
 
 | 改动 | 迁移 |
 |---|---|
-| `ctx.require_state::<SeaOrmAccounts>()?` | 改为 `ctx.accounts()?`；没用 `with_accounts()` 时 500 `state_missing`（现名见 [error-code-names](#error-code-names)） |
+| `ctx.require_state::<SeaOrmAccounts>()?` | 改为 `ctx.accounts()?`；没用 `with_accounts()` 时 500 `state_not_registered`（现名见 [error-code-names](#error-code-names)） |
 | `register(&passwords, username, password)`、`login(&passwords, username, password)`、`change_password(&passwords, subject, password)` | 删掉第一个参数 |
 | `AccountLogin::TwoFactor(principal)` | 改名 `AccountLogin::Challenge(principal)`，载荷不变 |
 | `SeaOrmAccounts::new(db, crypto)` 与「自己管理连接再 `with_store`」的写法删除 | 改用 `AuthPlugin::new().with_accounts()` 加 `SeaOrmPlugin` |
@@ -6631,7 +6631,7 @@ let token = ctx.recent_auth()?.confirm(&identity, form.password, user.password_h
 | 改动 | 迁移 |
 |---|---|
 | `find`、`find_by_username`、`list`、`set_disabled`、`reset_totp`、`delete` 与 `rekey_totp` 的错误类型由 `AuthError` 改为 `AppErr` | 在 handler 里 `?` 照旧；`match` 了 `AuthError` 的代码改看 `AppErr::status()` 与 `code()` |
-| 业务表经外键引用账户时 `delete` 与 `auth user delete` 返回 409 `account_referenced`，账户不动 | 先删引用行；要与业务行同一事务提交时改用新增的 `delete_within(&txn, subject)`，事务用 `ctx.db()?.begin_write().await?` 开，开在别的库上返回 500 `account_transaction_wrong_database` |
+| 业务表经外键引用账户时 `delete` 与 `auth user delete` 返回 409 `account_referenced`，账户不动 | 先删引用行；要与业务行同一事务提交时改用新增的事务内删除（现名 `delete_current_within(&txn)` 与 `delete_user_within(&txn, id)`，见 [account-method-names](#account-method-names)），事务用 `ctx.db()?.begin_write().await?` 开，开在别的库上返回 500 `account_transaction_database_mismatch` |
 | `login` 在查库之前原子地占一次 `SOURCE_QUOTA`：同一来源 60 秒内没成功的尝试满 20 次后查库之前就 429 `rate_limited`，并发请求也越不过上限；成功的登录退回自己占的一次 | 客户端按 429 与 `Retry-After` 提示稍后再试；测试里断言来源满额时引用 `SOURCE_QUOTA.burst()` |
 | MySQL 与 TiDB 上账户表的启动 DDL 在同一会话里设 `lock_wait_timeout = 5`，并用 `GET_LOCK('kxed_accounts_ddl', 5)` 串行同时启动的进程；业务事务占着 `kxed_users` 或另一个进程持锁超过 5 秒时启动失败 | 结构已完整的库不执行 DDL，不受影响；要把旧表转成 `utf8mb4_bin` 的大表在低峰期先手工执行 `ALTER TABLE kxed_users CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_bin` |
 | `deploy/observability/prometheus-overload.yaml` 新增告警 `KxedAuthLoginLimitSaturated`，`limit` 的 `account` 与 `second_factor` 两个取值都会触发 | 加载这份规则；按告警说明里各自的 warn 文本排查，同一账户反复满额时强制改密码 |
@@ -6712,7 +6712,7 @@ rg -n 'CommandDecl \{|in environment' -g '*.rs'
 
 | 改动 | 迁移 |
 |---|---|
-| `ObjectStores::with_read_buffer_bytes` 不再公开 | 改写 `ObjectStorePlugin::stores(stores).read_buffer_bytes(bytes)`，或改配置键 `object_store.read_buffer_bytes` |
+| `ObjectStores::with_read_buffer_bytes` 不再公开 | 改写 `ObjectStorePlugin::with_stores(stores).with_read_buffer_bytes(bytes)`（方法名现行写法见 [object-store-names](#object-store-names)），或改配置键 `object_store.read_buffer_bytes` |
 | `stores(..)` 与 `memory()` 也读 `object_store` section，原来只有 `new()` 读；`read_buffer_bytes` 越界或 `object_store` 下有拼错的键时，这两条路径的预检与启动同样失败 | 把越界值改到 1 MiB 到 4 GiB 之内，删掉或改正拼错的键 |
 | `ObjectStorePlugin::read_buffer_bytes` 与配置键同一范围（1 MiB 到 4 GiB），越界时 `config check` 预检与启动报同一条 `read_buffer_bytes must be between` | 小于 1 MiB 的测试额度放大到 1 MiB 以上，对象与段长按比例放大 |
 
@@ -6741,7 +6741,7 @@ let plugin = ObjectStorePlugin::with_stores(ObjectStoreClient::new(store)).with_
 | 改动 | 迁移 |
 |---|---|
 | `change_password(subject, password)` 改为 `change_password(&identity, password)`，`delete(subject)` 改为 `delete(&identity)`；按 subject 的写法改名 `change_password_of(subject, password)` 与 `delete_of(subject)` | handler 里传 `&ctx.require_identity().await?`；seeder、Task 与自写命令按账户 id 操作时改调 `_of` 版本 |
-| `delete_within(&txn, subject)` 改为 `delete_within(&txn, &identity)`，身份属于别的 guard 时 401 且不碰事务；按 subject 的写法改名 `delete_within_of(&txn, subject)` | handler 里把 `identity.subject()` 换成 `&identity`；seeder 与命令改调 `delete_within_of` |
+| `delete_within(&txn, subject)` 改为 `delete_within(&txn, &identity)`，身份属于别的 guard 时 401 且不碰事务；按 subject 的写法改名 `delete_within_of(&txn, subject)` | handler 里把 `identity.subject()` 换成 `&identity`；seeder 与命令按账户 id 删除，现行写法 `delete_user_within` 见 [account-method-names](#account-method-names) |
 | `find(subject)`、`set_disabled(subject, disabled)`、`reset_totp(subject)` 改名 `find_of`、`set_disabled_of`、`reset_totp_of`，参数与结果不变 | 改调新名字；读当前登录者的账户行用 `current(&identity)`；`_of` 一族的参数后来改为 `i64` 账户 id，见 [account-by-id](#account-by-id) |
 | `current`、`confirm_password`、`change_password`、`delete`、`delete_within` 遇到别的 guard 的身份返回 401，与 `TotpSetup` 相同 | 账户路由挂在非缺省 guard 的 `auth.guard_paths` 前缀下时，改挂到缺省 guard 的路径 |
 | `TotpSetup` 的 `begin`、`confirm`、`disable`、`regenerate_recovery_codes` 与 `AuthSessions::revoke_current` 的身份参数改收 `impl AsRef<Identity>` | 传 `&identity` 的代码不用改；现在也可以按值传 `Arc<Identity>`；`TotpSetup` 后来改为取得时绑定账户表，见 [account-by-id](#account-by-id) |
@@ -6773,7 +6773,7 @@ Fly 账户表在 auth `with_accounts()` 账户表已有的两处合同上补齐�
 | 改动 | 迁移 |
 |---|---|
 | `AccountError` 新增 `WrongDatabase`：`delete_user_within(&txn, user)` 先比对事务所在的库（PostgreSQL 比库名、`system_identifier` 与 `fly_users` 的 OID，见 [within-table-identity](#within-table-identity)，MySQL 比 `@@server_uuid` 与当前库，TiDB 比当前库与 `TIDB_TABLE_ID`，SQLite 比主库文件，两侧都是内存 SQLite 时不比对，只有一侧取到库身份时拒绝），开在账户表以外的库上返回它、什么都不删；`FlyAdmin` 与 `fly` 命令的映射是 500 `account_transaction_wrong_database`，`ResourceError` 归为 `Failed` | 事务用 `ctx.db()?.begin_write().await?` 开在账户表所在的库上；`AccountError` 是 `#[non_exhaustive]`，`match` 已带通配分支 |
-| 新增 `FlySecondFactors::delete_user_within(&txn, user) -> Result<(), AppErr>`，错误与 `FlyAdmin` 同一份映射；它已移到 `FlyAdmin`，见 [fly-admin-delete-within](#fly-admin-delete-within) | handler 里写 `ctx.require_state::<FlyAccounts>()?.require_admin()?.delete_user_within(&txn, user).await?` |
+| 新增 `FlySecondFactors::delete_user_within(&txn, user) -> Result<(), AppErr>`，错误与 `FlyAdmin` 同一份映射；它已移到 `FlyAdmin`，见 [fly-admin-delete-within](#fly-admin-delete-within) | handler 里写 `ctx.fly_accounts()?.admin()?.delete_user_within(&txn, user).await?` |
 | `SeaOrmAccountService::new` 改为 `async`，构造时查一次账户表所在库的身份，库不可达返回 `Unavailable`：比对时不再从池里另取连接，事务占着内存 SQLite 唯一的连接或池已占满时不会等到取连接超时 | 构造处加 `.await` |
 | `FlyAdmin` 与 `fly` 命令的 code：`fly_username_taken` 改为 `username_taken`，`fly_password_rejected` 改为 `password_too_short`，与 auth 同码；`USERNAME_TAKEN_CODE` 的值随之改变。只有 Fly 有的失败保留 `fly_` 前缀，`fly_invalid_name`、`fly_role_differs` 与 `fly_tenant_name_differs` 不变 | 按 `USERNAME_TAKEN_CODE` 比较的代码不用改；按字面量匹配 `--json` 输出的脚本改用新 code |
 
@@ -6800,8 +6800,8 @@ txn.commit().await?;
 | 改动 | 迁移 |
 |---|---|
 | `fn target(&mut self, ctx: &AppCtx)` | 实现了 `target` 的命令把 `&self` 改成 `&mut self`；解析结果要带到 `run` 时写回参数字段 |
-| `ErasedCommand::target` 与 `CommandDecl::target` 的函数指针收 `&mut (dyn Any + Send + Sync)` | 手写 `CommandDecl`（现名见 [command-registration-name](#command-registration-name)）时照旧写 `target: ERASED.target`，不用改 |
-| `fly member` 四条命令改为租户在前：`fly member add <tenant> <username> <role>`、`role <tenant> <username> <role>`、`remove <tenant> <username>`、`show <tenant> <username>`；`fly member remove` 的用户名可以换成 `--id <ID>`，解析到的 id 写回 `--id`。可选的用户名之后不能再跟必填的租户，所以租户挪到前面，四条命令保持同一顺序 | 脚本与运维手册里的 `fly member` 命令交换用户名与租户两个参数；`fly member add` 角色不同时报错里给出的 `fly member role` 命令已是新顺序；`add` 与 `role` 的角色后来改为 `--role` 选项，见 [fly-member-role-option](#fly-member-role-option)，`role` 的现名见 [account-commands-and-keys](#account-commands-and-keys) |
+| `ErasedCommand::target` 与 `CommandDecl::target` 的函数指针收 `&mut (dyn Any + Send + Sync)` | 手写 `CommandRegistration`（类型名现行写法见 [command-registration-name](#command-registration-name)）时照旧写 `target: ERASED.target`，不用改 |
+| `fly member` 四条命令改为租户在前：`fly member add <tenant> <username> <role>`、`role <tenant> <username> <role>`、`remove <tenant> <username>`、`show <tenant> <username>`；`fly member remove` 的用户名可以换成 `--id <ID>`，解析到的 id 写回 `--id`。可选的用户名之后不能再跟必填的租户，所以租户挪到前面，四条命令保持同一顺序 | 脚本与运维手册里的 `fly member` 命令交换用户名与租户两个参数；`fly member add` 角色不同时报错里给出的改角色命令已是新顺序；`add` 与改角色命令的角色后来改为 `--role` 选项，见 [fly-member-role-option](#fly-member-role-option)，改角色命令现名 `fly member update`，见 [account-commands-and-keys](#account-commands-and-keys) |
 
 ```bash
 rg -n 'fn target\(&self, ctx: &AppCtx\)|fly member (add|role|remove|show)' -g '*.rs' -g '*.sh' -g '*.md'
@@ -6840,7 +6840,7 @@ Fly 事务内删账户的 handler 入口原来挂在 `FlySecondFactors` 上：�
 
 | 改动 | 迁移 |
 |---|---|
-| `FlySecondFactors::delete_user_within` 删除，改为 `FlyAdmin::delete_user_within(&txn, user) -> Result<(), AppErr>`（feature `fly-database`），错误映射不变；账户 service 不是 `SeaOrmAccountService` 时返回 422，现行是 500 `fly_account_service_mismatch`，见 [account-by-id](#account-by-id) | handler 里写 `ctx.require_state::<FlyAccounts>()?.require_admin()?.delete_user_within(&txn, user).await?` |
+| `FlySecondFactors::delete_user_within` 删除，改为 `FlyAdmin::delete_user_within(&txn, user) -> Result<(), AppErr>`（feature `fly-database`），错误映射不变；账户 service 不是 `SeaOrmAccountService` 时返回 422，现行是 500 `fly_account_service_mismatch`，见 [account-by-id](#account-by-id) | handler 里写 `ctx.fly_accounts()?.admin()?.delete_user_within(&txn, user).await?` |
 | `AccountAdminRef` 新增 `downcast_ref::<T>()`，宿主据此取回具体的 service | 不用改 |
 
 ```bash
@@ -7037,7 +7037,7 @@ benchmark 的 `kxed-node`、`kxed-orchestrator` 缺领域词，`kxed-browser` �
 
 | 改动 | 迁移 |
 |---|---|
-| benchmark 二进制 `kxed-node`、`kxed-orchestrator`、`kxed-browser` 改为 `kxed-fabric-node`、`kxed-fabric-orchestrator`、`kxed-livecell-browser`；覆盖节点路径的变量 `KXED_NODE_BIN` 改为 `KXED_FABRIC_NODE_BIN` | 基准脚本与 AWS 分发目录按新名字取 |
+| benchmark 二进制 `kxed-node`、`kxed-orchestrator`、`kxed-browser` 改为 `kxed-fabric-node`、`kxed-fabric-orchestrator`、`kxed-livecell-browser`；覆盖节点路径的变量 `KXED_NODE_BIN` 改为 `KXED_FABRIC_NODE_BIN`（后来与 `KXED_N` 一起改为 `KXED_BENCH_FABRIC_*`，见 [bench-variable-names](#bench-variable-names)） | 基准脚本与 AWS 分发目录按新名字取 |
 | `cargo xtask k8s-runtime-prepare` 改为 `kustomize-prepare`，`cargo xtask yaml-parse` 改为 `kustomize-parse` | 改命令名，参数不变 |
 | `cargo xtask db-outage postgres` 的格子名改为 `pg`，与 `services rounds --sql pg` 一致 | 单跑 PostgreSQL 格子时写 `db-outage pg` |
 | 宏测试 fixture 的 package 名改为 `kxed-renamed-<x>` | `cargo check -p` 按新名字写 |
@@ -7056,7 +7056,7 @@ cargo xtask db-outage postgres
 改后：
 
 ```bash
-KXED_N=10 ./target/release/kxed-fabric-orchestrator
+KXED_BENCH_FABRIC_N=10 ./target/release/kxed-fabric-orchestrator
 cargo xtask db-outage pg
 ```
 
@@ -7889,7 +7889,7 @@ expr: sum without (operation) (rate(kxed_session_backend_error_total[5m])) > 0
 
 引入提交：`f0482c3f`（2026-10-16）
 
-`deploy/compose` 的 `n1`、`nginx`、`caddy` 从 host 变量 `KXED_APP_KEY`、`KXED_AUTH_JWT_SECRET` 注入容器里的 `KXED__APP__KEY`、`KXED__AUTH__JWT__SECRET`，同一项配置在 host 与容器里是两个名字，只差一个下划线的写法被配置加载器静默忽略。benchmark 的变量也没有统一前缀：性能面 worker 用 `KXED_SURFACE_*`，同一工具的其他变量是 `KXED_SURFACES_*`；Task 与 Event 基准把领域写在 `BENCH` 前面，与 `KXED_BENCH_LAUNCHER` 等变量的顺序相反；S23 的 Meilisearch 变量写成缩写 `MEILI`。这些变量只出现在参考部署与仓库自己的基准里，应用代码不受影响。
+`deploy/compose` 的 `n1`、`nginx`、`caddy` 从 host 变量 `KXED_APP_KEY`、`KXED_AUTH_JWT_SECRET` 注入容器里的 `KXED__APP__KEY`、`KXED__AUTH__JWT__SECRET`，同一项配置在 host 与容器里是两个名字，只差一个下划线的写法被配置加载器静默忽略。benchmark 的变量也没有统一前缀：性能面 worker 用 `KXED_SURFACE_*`，同一工具的其他变量是 `KXED_SURFACES_*`；Task 与 Event 基准把领域写在 `BENCH` 前面，与 `KXED_BENCH_LAUNCHER` 等变量的顺序相反；S23 的 Meilisearch 变量写成缩写 `MEILI`。这些变量只出现在参考部署与仓库自己的基准里，应用代码不受影响。下表的 `KXED_SURFACES_*` 后来改为 `KXED_BENCH_SURFACES_*`，见 [bench-variable-names](#bench-variable-names)。
 
 | 改动 | 迁移 |
 |---|---|
@@ -8383,4 +8383,63 @@ labels:
 images:
   - name: kxed-app
     newName: registry.example.com/my-app
+```
+
+## cache-security-storage-features
+
+引入提交：Unreleased
+
+`kxed-plugin-cache` 与 `kxed-plugin-security` 选 Redis 后端的 feature 叫 `redis`，同类的 `kxed-plugin-session`、`kxed-plugin-auth` 与 `kxed-task` 叫 `storage-redis`。两个 feature 改为 `storage-redis`，facade 的 `cache-redis`、`security-redis` 与 `cluster-backends` 不变，只经 facade 使用的应用不用改。
+
+| 改动 | 迁移 |
+|---|---|
+| `kxed-plugin-cache` 与 `kxed-plugin-security` 的 feature `redis` 改为 `storage-redis` | 直接依赖这两个 crate 时，`features = ["redis"]` 改为 `["storage-redis"]`，`cargo -p kxed-plugin-cache --features redis` 改为 `--features storage-redis` |
+
+```bash
+rg -n 'kxed-plugin-(cache|security).*"redis"|kxed-plugin-(cache|security)\??/redis|plugin-(cache|security) --features redis' -g '*.toml' -g '*.sh' -g '*.md'
+```
+
+改前：
+
+```toml
+kxed-plugin-cache = { git = "https://github.com/StringKe/kxed.git", features = ["redis"] }
+```
+
+改后：
+
+```toml
+kxed-plugin-cache = { git = "https://github.com/StringKe/kxed.git", features = ["storage-redis"] }
+```
+
+## bench-variable-names
+
+引入提交：Unreleased
+
+`benchmark/` 的环境变量有七种前缀：`KXED_SURFACES_*`、`KXED_DISPATCH_*`、`KXED_CAPACITY_*`、`KXED_SATURATE_*`、`KXED_RESIDENT_*`、`KXED_AWS_*` 与不带工具名的 `KXED_N`、`KXED_ANNOUNCE`，同一类 orchestrator 的子进程变量在 Task 与 Event 里已是 `KXED_BENCH_<工具>_*`。全部改为 `KXED_BENCH_<工具或域>_*`，同一个二进制的变量共用一个前缀，`code-shape` 拦截 `benchmark/` 下其他前缀的单下划线变量。本机 Chrome 路径 `KXED_BROWSER_CHROME` 同时给 doctor、gate 与 Livecell 浏览器用例使用，属于宿主专属项，不改。这些变量只出现在仓库自己的基准与 AWS 脚本里，应用代码不受影响。
+
+| 改动 | 迁移 |
+|---|---|
+| `kxed-fabric-orchestrator` 的 `KXED_N`、`KXED_FABRIC_NODE_BIN` 与 `kxed-fabric-node` 的 `KXED_ANNOUNCE`、`KXED_STATUS`、`KXED_COMMAND` 改为 `KXED_BENCH_FABRIC_N`、`KXED_BENCH_FABRIC_NODE_BIN`、`KXED_BENCH_FABRIC_ANNOUNCE`、`KXED_BENCH_FABRIC_STATUS`、`KXED_BENCH_FABRIC_COMMAND` | 手工运行 orchestrator 时按新名字设置进程数与节点路径 |
+| `kxed-resident-orchestrator` 与 `kxed-resident-node` 的 `KXED_RESIDENT_NODE_BIN`、`KXED_RESIDENT_READYZ`、`KXED_RESIDENT_STORE`、`KXED_ACCOUNT_UPSTREAM` 改为 `KXED_BENCH_RESIDENT_*`（`ACCOUNT_UPSTREAM` 改为 `KXED_BENCH_RESIDENT_ACCOUNT_UPSTREAM`） | 同上 |
+| `kxed-surfaces` 的 `KXED_SURFACES_*` 改为 `KXED_BENCH_SURFACES_*`，soak 的 `KXED_SOAK_HOSTS`、`KXED_SOAK_SECS`、`KXED_SOAK_WINDOW_SECS` 改为 `KXED_BENCH_SURFACES_SOAK_*` | 数据源变量由 `cargo xtask services env` 按新名字输出，AWS 参考环境的 soak 按新名字传主机数 |
+| `kxed-dispatch-orchestrator` 的 `KXED_DISPATCH_*` 改为 `KXED_BENCH_DISPATCH_*`；`kxed-saturate` 的 `KXED_SATURATE_*` 改为 `KXED_BENCH_SATURATE_*` | 同上 |
+| `kxed-gates` 的 `KXED_CAPACITY_*`、`KXED_HTTP_CONTROL_*`、`KXED_NETWORK_CONTROL_*` 与 `KXED_CHANNEL_DURATION_MS` 改为 `KXED_BENCH_GATES_CAPACITY_*`、`KXED_BENCH_GATES_HTTP_CONTROL_*`、`KXED_BENCH_GATES_NETWORK_CONTROL_*` 与 `KXED_BENCH_GATES_CHANNEL_CONTROL_DURATION_MS` | 采样运行延长发送阶段时按新名字设置 |
+| `benchmark/aws` 脚本的 `KXED_AWS_*` 改为 `KXED_BENCH_AWS_*` | `benchmark/aws/env.sh` 已按新名字读取，本机覆盖值按新名字导出 |
+
+```bash
+rg -n '\bKXED_(N|ANNOUNCE|STATUS|COMMAND|FABRIC_NODE_BIN|ACCOUNT_UPSTREAM|CHANNEL_DURATION_MS)\b|\bKXED_(SURFACES|SOAK|DISPATCH|CAPACITY|HTTP_CONTROL|NETWORK_CONTROL|SATURATE|RESIDENT|AWS)_' -g '*.sh' -g '*.md' -g '*.rs'
+```
+
+改前：
+
+```bash
+KXED_N=10 ./target/release/kxed-fabric-orchestrator
+KXED_SOAK_HOSTS=10 benchmark/aws/run.sh multi s21 surfaces soak
+```
+
+改后：
+
+```bash
+KXED_BENCH_FABRIC_N=10 ./target/release/kxed-fabric-orchestrator
+KXED_BENCH_SURFACES_SOAK_HOSTS=10 benchmark/aws/run.sh multi s21 surfaces soak
 ```

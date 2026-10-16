@@ -1,7 +1,7 @@
 //! 真实 Redis/Valkey 上的共享 cache：`cargo xtask services rounds --kv <redis|valkey> --only cache`。
 //! 每个用例用自己的 `cache.redis.prefix`，不碰其他 key。
 
-#![cfg(feature = "redis")]
+#![cfg(feature = "storage-redis")]
 
 mod lifecycle;
 mod primitives;

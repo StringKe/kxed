@@ -1,10 +1,24 @@
-use super::removed_names::REMOVED;
-use super::upgrading_links::{check, CURRENT_SECTIONS};
+use super::removed_names::Matcher;
+use super::renames::{CURRENT_SECTIONS, REMOVED};
+use super::upgrading_links::check;
 
 const SECTIONS: &[(&str, &str)] = &[("emit_durable", "events"), ("TaskOptions", "task-submit")];
 
 fn found(source: &str) -> Vec<String> {
-    check(source, REMOVED, SECTIONS)
+    check(source, &Matcher::new(REMOVED).unwrap(), SECTIONS)
+}
+
+#[test]
+fn the_migration_column_writes_the_current_form_outside_the_current_section() {
+    let source = "## durable-payload\n\n引入提交：Unreleased\n\n见 [events](#events)。\n\n| 改动 | 迁移 |\n|---|---|\n| 上限先判定 | 改写 `ctx.emit_durable(event)` |\n\n## events\n\n引入提交：Unreleased\n\n| 改动 | 迁移 |\n|---|---|\n| 并入 `emit` | `emit_durable` 改为 `emit` |\n";
+    let failures = found(source);
+    assert_eq!(failures.len(), 1, "{failures:?}");
+    assert!(failures[0].starts_with("docs/UPGRADING.md:9: section `durable-payload` writes the removed API `emit_durable` in its 迁移 column"));
+    let other = source.replace(
+        "| 改动 | 迁移 |\n|---|---|\n| 上限先判定",
+        "| 迁移 | 改动 |\n|---|---|\n| 上限先判定",
+    );
+    assert_eq!(found(&other), Vec::<String>::new());
 }
 
 #[test]

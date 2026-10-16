@@ -10,7 +10,7 @@ readme = "README.md"
 
 [features]
 fuzz = []
-redis = ["dep:blake3", "dep:fred", "dep:kxed-plugin-redis", "dep:tokio"]
+storage-redis = ["dep:blake3", "dep:fred", "dep:kxed-plugin-redis", "dep:tokio"]
 
 [dependencies]
 axum = { workspace = true, default-features = true }

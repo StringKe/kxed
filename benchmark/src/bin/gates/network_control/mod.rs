@@ -13,8 +13,8 @@ use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines};
 use tokio::process::{ChildStdin, ChildStdout};
 
-const WORKER_ENV: &str = "KXED_NETWORK_CONTROL_WORKER";
-const PORT_ENV: &str = "KXED_NETWORK_CONTROL_PORT";
+const WORKER_ENV: &str = "KXED_BENCH_GATES_NETWORK_CONTROL_WORKER";
+const PORT_ENV: &str = "KXED_BENCH_GATES_NETWORK_CONTROL_PORT";
 const LEVELS: [usize; 5] = [1, 2, 4, 8, 10];
 const WINDOWS: [usize; 2] = [1, 32];
 const VARIANTS: [&str; 2] = ["local_pair", "cross_instance"];

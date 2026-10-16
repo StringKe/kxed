@@ -12,7 +12,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use uuid::Uuid;
 
-const URL_ENV: &str = "KXED_SURFACES_REDIS_URL";
+const URL_ENV: &str = "KXED_BENCH_SURFACES_REDIS_URL";
 const POOL_SIZE: usize = 16;
 const VALUE_BYTES: usize = 64;
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(10);

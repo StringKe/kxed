@@ -1,7 +1,10 @@
-use super::removed_names::{after_blocks, check, doc_lines, is_production_rust, REMOVED};
+use super::removed_names::{
+    after_blocks, check, comments_and_strings, is_production_rust, is_scanned,
+};
+use super::renames::{renames, REMOVED};
 
 fn found(path: &str, source: &str) -> Vec<String> {
-    check(REMOVED, &[(path.to_owned(), source.to_owned())])
+    check(REMOVED, &[(path.to_owned(), source.to_owned())]).unwrap()
 }
 
 fn names(failures: &[String]) -> Vec<&str> {
@@ -100,7 +103,7 @@ fn upgrading_checks_only_the_blocks_readers_copy() {
 #[test]
 fn rustdoc_lines_keep_their_line_numbers_and_code_is_ignored() {
     let source = "use a::AxumRouter;\n\n  /// 见 [`AxumRouter`]。\n//! 见 TaskOptions。\n";
-    let failures = found("src/router.rs", &doc_lines(source));
+    let failures = found("src/router.rs", &comments_and_strings(source));
     assert_eq!(failures.len(), 2);
     assert!(failures[0].starts_with("src/router.rs:3: mentions the removed API `AxumRouter`"));
     assert!(failures[1].starts_with("src/router.rs:4: mentions the removed API `TaskOptions`"));
@@ -122,10 +125,87 @@ fn only_production_rust_files_are_scanned() {
         "plugins/seaorm/src/tests/log.rs",
         "crates/core/src/handler/error/tests.rs",
         "third_party/fred/src/lib.rs",
-        "tools/xtask/src/docs_check/removed_names.rs",
+        "tools/xtask/src/docs_check/renames/removed.rs",
         "fuzz/src/lib.rs",
         "docs/SPEC.md",
     ] {
         assert!(!is_production_rust(path), "{path}");
+    }
+}
+
+#[test]
+fn line_comments_and_string_literals_of_production_rust_are_scanned() {
+    let source = "let router = AxumRouter::new(); // 旧的 TaskOptions\nlet path = \"kxed.toml\";\nlet quote = '\"'; let raw = r#\"submit_at \"x\"\"#;\nlet text = \"跨行\n  emit_durable_in\";\n/* AxumRouter\n   EmitDurable */ let lifetime: &'static str = \"\";\n#[cfg(test)]\nmod tests {\n    // TaskOptions\n}\n";
+    let failures = found("crates/x/src/lib.rs", &comments_and_strings(source));
+    let lines: Vec<&str> = failures
+        .iter()
+        .map(|failure| failure.split(": mentions").next().unwrap())
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            "crates/x/src/lib.rs:1",
+            "crates/x/src/lib.rs:2",
+            "crates/x/src/lib.rs:3",
+            "crates/x/src/lib.rs:5",
+            "crates/x/src/lib.rs:6",
+            "crates/x/src/lib.rs:7",
+        ]
+    );
+    assert_eq!(
+        names(&failures),
+        [
+            "TaskOptions",
+            "kxed.toml",
+            "submit_at",
+            "emit_durable_in",
+            "AxumRouter",
+            "EmitDurable"
+        ]
+    );
+}
+
+#[test]
+fn a_comment_in_the_browser_runtime_is_scanned() {
+    let source =
+        "export function bind(root: Element): void {\n  // 与 EventContext 的字段一一对应\n}\n";
+    let renamed: Vec<(&str, &str)> = renames()
+        .map(|(name, current, _)| (*name, *current))
+        .collect();
+    let document = (
+        "plugins/livecell/engine/browser/events.ts".to_owned(),
+        source.to_owned(),
+    );
+    let failures = check(&renamed, &[document]).unwrap();
+    assert_eq!(names(&failures), ["EventContext"]);
+    assert!(failures[0].starts_with("plugins/livecell/engine/browser/events.ts:2:"));
+}
+
+#[test]
+fn scripts_dashboards_and_configs_are_scanned_but_history_and_generated_files_are_not() {
+    for path in [
+        "deploy/compose/smoke.sh",
+        "plugins/livecell/engine/browser/index.ts",
+        "plugins/livecell/engine/e2e/support.mjs",
+        "deploy/observability/grafana-kxed.json",
+        "examples/hello/config/default.toml",
+        "deploy/observability/prometheus-rules.yaml",
+        "docs/SPEC.md",
+        "crates/core/src/lib.rs",
+    ] {
+        assert!(is_scanned(path), "{path}");
+    }
+    for path in [
+        "CHANGELOG.md",
+        "docs/UPGRADING.md",
+        "docs/verification/2026-10-16-f0482c3f-naming-c.md",
+        "plugins/livecell/engine/assets/runtime.js.map",
+        "plugins/livecell/engine/assets/vendor/alpine.json",
+        "plugins/livecell/engine/pnpm-lock.yaml",
+        "third_party/fred/Cargo.toml",
+        "tools/xtask/src/docs_check/renames/api.rs",
+        ".claude/rules/code-shape.md",
+    ] {
+        assert!(!is_scanned(path), "{path}");
     }
 }

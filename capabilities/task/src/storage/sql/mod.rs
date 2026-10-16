@@ -237,7 +237,7 @@ impl SqlTaskStore {
     }
 
     async fn retained_child(&self, id: TaskId, incarnation: &str) -> Result<bool, TaskStoreError> {
-        let query = self.retained_graph_child_of(&id.to_string(), incarnation);
+        let query = self.retained_graph_child_for(&id.to_string(), incarnation);
         let row = self
             .database
             .query_one_raw(self.limited(&query, 1))

@@ -22,7 +22,7 @@ pub(super) fn install(root: PathBuf) -> std::io::Result<()> {
 
 fn path(id: &str) -> PathBuf {
     ROOT.get()
-        .expect("KXED_RESIDENT_STORE is installed before the App starts")
+        .expect("KXED_BENCH_RESIDENT_STORE is installed before the App starts")
         .join(id)
 }
 

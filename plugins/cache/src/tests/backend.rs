@@ -96,7 +96,7 @@ async fn an_explicit_redis_backend_without_a_pool_fails_the_same_in_check_and_st
     assert!(error.to_string().contains(&checked), "{error}\n{checked}");
 }
 
-#[cfg(not(feature = "redis"))]
+#[cfg(not(feature = "storage-redis"))]
 #[tokio::test]
 async fn redis_without_the_feature_names_the_facade_feature() {
     let harness = PluginHarness::new()
@@ -106,7 +106,7 @@ async fn redis_without_the_feature_names_the_facade_feature() {
     assert!(error.contains("cache-redis"), "{error}");
 }
 
-#[cfg(feature = "redis")]
+#[cfg(feature = "storage-redis")]
 mod redis {
     use super::boot;
     use crate::{CacheLocality, CachePlugin};

@@ -1,7 +1,7 @@
 //! `security.rate_limit.backend = "redis"` 在真实 Redis Cluster 与 Sentinel 上的共享计数与主节点故障切换；
 //! 拓扑由仓库根 `compose.yaml` 的 `redis-cluster`、`redis-sentinel` profile 提供，两个独立启动的 harness 代表两个进程。
 
-#![cfg(feature = "redis")]
+#![cfg(feature = "storage-redis")]
 
 mod cluster;
 mod sentinel;

@@ -18,7 +18,7 @@ const DEGRADE_WINDOW: Duration = Duration::from_secs(8);
 
 /// `/readyz` 翻转需要连续 degraded 满
 /// `crates/kxed/src/runtime/placement.rs` 的 `PLACEMENT_DEGRADED_GRACE`（30s），
-/// 没有环境变量可以缩短，因此默认跳过，置 `KXED_RESIDENT_READYZ=1` 才跑。
+/// 没有环境变量可以缩短，因此默认跳过，置 `KXED_BENCH_RESIDENT_READYZ=1` 才跑。
 const READINESS_GRACE: Duration = Duration::from_secs(30);
 
 pub(super) async fn contraction(nodes: &[Node], ledger: &mut Ledger) -> Result<(), String> {
@@ -117,8 +117,8 @@ async fn reject_round(node: &Node, phase: &str) -> Result<u32, String> {
 /// `/readyz` 的 30s 翻转是可选断言：默认跳过，因为等满 grace 会把 R6 从十几秒
 /// 拉到接近一分钟。开启后同时校验 `kxed_placement_readiness` 归零。
 async fn readiness(node: &Node, degraded_since: Instant) -> Result<(), String> {
-    if std::env::var_os("KXED_RESIDENT_READYZ").is_none() {
-        println!("R6 readyz=SKIP grace=30s set KXED_RESIDENT_READYZ=1 to assert");
+    if std::env::var_os("KXED_BENCH_RESIDENT_READYZ").is_none() {
+        println!("R6 readyz=SKIP grace=30s set KXED_BENCH_RESIDENT_READYZ=1 to assert");
         return Ok(());
     }
     let wait = (degraded_since + READINESS_GRACE + Duration::from_secs(2))

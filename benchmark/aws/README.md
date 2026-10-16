@@ -17,36 +17,36 @@
 | 变量 | 默认值 | 说明 |
 | --- | --- | --- |
 | `KXED_BENCH_LAUNCHER` | `ssh` | 见 [实例放置](../../docs/BENCH.md#38-实例放置与单实例基线) |
-| `KXED_BENCH_SSH_HOSTS` | `10.50.0.11` 至 `10.50.0.20` | 测试机内网 IP，逗号分隔；主机数同时决定 `orch` 的 `KXED_N`、PID 起点、ENA 采集与 NFS 挂载范围 |
+| `KXED_BENCH_SSH_HOSTS` | `10.50.0.11` 至 `10.50.0.20` | 测试机内网 IP，逗号分隔；主机数同时决定 `orch` 的 `KXED_BENCH_FABRIC_N`、PID 起点、ENA 采集与 NFS 挂载范围 |
 | `KXED_BENCH_SSH_USER` | `ec2-user` | |
 | `KXED_BENCH_SSH_BINARY_DIR` | `/data/kxed-bin` | 每台测试机与控制机上的实例 binary 目录 |
 | `KXED_BENCH_SSH_NETFILTER` | 未设置 | 设为 `1` 时 Resident 的 R10 在测试机上用 `iptables-restore` 注入分区（C7b），测试机需安装 `iptables-nft` 并允许免密 `sudo`，结束后卸载。launcher 在启动前与释放时对 `KXED_BENCH_SSH_HOSTS` 的全部主机执行 `sudo -n iptables-restore`，带分区注入的运行要么全部主机都装 `iptables-nft`，要么把主机列表限定为实际用到的三台 |
 | `KXED_BENCH_SHARED_DIR` | `/data/kxed-shared` | 控制机导出、测试机以同一路径挂载的 NFS 目录 |
-| `KXED_N` | 主机数 | 只影响 `multi ... orch` |
+| `KXED_BENCH_FABRIC_N` | 主机数 | 只影响 `multi ... orch` |
 
 只由脚本使用的变量：
 
 | 变量 | 默认值 | 说明 |
 | --- | --- | --- |
-| `KXED_AWS_DB_PASSWORD` | 无 | PostgreSQL 与 MySQL 的口令。`db up pg/mysql`、`task pg/mysql` 与含这两种数据源的 `batch` 未设置时直接失败 |
-| `KXED_AWS_CTL_HOST` | `10.50.0.10` | 控制机内网 IP：NFS 服务端、数据库地址、Redis/Valkey 绑定地址、`orch` 的第 N+1 个实例位 |
-| `KXED_AWS_CTL_DIR` | `/data/kxed-ctl` | 控制进程的 binary 目录，必须与 `KXED_BENCH_SSH_BINARY_DIR` 不同 |
-| `KXED_AWS_SUBNET` | `10.50.0.0/24` | NFS 导出范围 |
-| `KXED_AWS_SSH_KEY` | `~/.ssh/kxed-bench-ctl` | 控制机登录测试机与自身的专用密钥 |
-| `KXED_AWS_LOG_DIR` | `/data/kxed-runlogs` | 全部日志 |
-| `KXED_AWS_TMP_DIR` | `/data/kxed-tmp` | 运行目录与 SQLite 的 `TMPDIR` |
-| `KXED_AWS_DB_DIR` | `/data/kxed-db` | 数据库数据目录，每种数据源一个子目录 |
-| `KXED_AWS_STATE_DIR` | `/data/kxed-db-state` | `setup` 前的 `authorized_keys` 与 `~/.ssh/config` 副本 |
-| `KXED_AWS_TRASH_DIR` | `/data/.trash` | `db down` 与 `teardown` 把目录移到这里，不直接删除 |
-| `KXED_AWS_ENA_IFACE` | `ens5` | ENA 网卡名 |
-| `KXED_AWS_IDLE_SECS` | `30` | `single one` 运行前的空闲等待 |
-| `KXED_AWS_PID_STEP` | `300000` | 第 i 台测试机的 PID 起点为 i × 步长，控制机为（主机数 + 2）× 步长 |
-| `KXED_AWS_DB_NAME` | `kxed_bench` | |
-| `KXED_AWS_PG_IMAGE` 等 | 见 `env.sh` | 四种数据库镜像，默认版本与 [测试配置](../README.md#测试配置) 一致 |
-| `KXED_AWS_DB_KINDS` | `pg mysql redis valkey` | `batch` 依次运行的数据源 |
-| `KXED_AWS_RESIDENT_REPS` | `3` | `batch` 中 Resident 的重复次数 |
+| `KXED_BENCH_AWS_DB_PASSWORD` | 无 | PostgreSQL 与 MySQL 的口令。`db up pg/mysql`、`task pg/mysql` 与含这两种数据源的 `batch` 未设置时直接失败 |
+| `KXED_BENCH_AWS_CTL_HOST` | `10.50.0.10` | 控制机内网 IP：NFS 服务端、数据库地址、Redis/Valkey 绑定地址、`orch` 的第 N+1 个实例位 |
+| `KXED_BENCH_AWS_CTL_DIR` | `/data/kxed-ctl` | 控制进程的 binary 目录，必须与 `KXED_BENCH_SSH_BINARY_DIR` 不同 |
+| `KXED_BENCH_AWS_SUBNET` | `10.50.0.0/24` | NFS 导出范围 |
+| `KXED_BENCH_AWS_SSH_KEY` | `~/.ssh/kxed-bench-ctl` | 控制机登录测试机与自身的专用密钥 |
+| `KXED_BENCH_AWS_LOG_DIR` | `/data/kxed-runlogs` | 全部日志 |
+| `KXED_BENCH_AWS_TMP_DIR` | `/data/kxed-tmp` | 运行目录与 SQLite 的 `TMPDIR` |
+| `KXED_BENCH_AWS_DB_DIR` | `/data/kxed-db` | 数据库数据目录，每种数据源一个子目录 |
+| `KXED_BENCH_AWS_STATE_DIR` | `/data/kxed-db-state` | `setup` 前的 `authorized_keys` 与 `~/.ssh/config` 副本 |
+| `KXED_BENCH_AWS_TRASH_DIR` | `/data/.trash` | `db down` 与 `teardown` 把目录移到这里，不直接删除 |
+| `KXED_BENCH_AWS_ENA_IFACE` | `ens5` | ENA 网卡名 |
+| `KXED_BENCH_AWS_IDLE_SECS` | `30` | `single one` 运行前的空闲等待 |
+| `KXED_BENCH_AWS_PID_STEP` | `300000` | 第 i 台测试机的 PID 起点为 i × 步长，控制机为（主机数 + 2）× 步长 |
+| `KXED_BENCH_AWS_DB_NAME` | `kxed_bench` | |
+| `KXED_BENCH_AWS_PG_IMAGE` 等 | 见 `env.sh` | 四种数据库镜像，默认版本与 [测试配置](../README.md#测试配置) 一致 |
+| `KXED_BENCH_AWS_DB_KINDS` | `pg mysql redis valkey` | `batch` 依次运行的数据源 |
+| `KXED_BENCH_AWS_RESIDENT_REPS` | `3` | `batch` 中 Resident 的重复次数 |
 
-口令只从 `KXED_AWS_DB_PASSWORD` 读取：容器通过 `docker run -e POSTGRES_PASSWORD` 这类只带变量名的参数继承，MySQL 客户端通过 `MYSQL_PWD` 继承，连接串中的口令做 URL 编码后只传给 `kxed-task-orchestrator`，不写入日志和命令行参数。建议用 `read -rs KXED_AWS_DB_PASSWORD && export KXED_AWS_DB_PASSWORD` 输入，不写进 shell 历史。
+口令只从 `KXED_BENCH_AWS_DB_PASSWORD` 读取：容器通过 `docker run -e POSTGRES_PASSWORD` 这类只带变量名的参数继承，MySQL 客户端通过 `MYSQL_PWD` 继承，连接串中的口令做 URL 编码后只传给 `kxed-task-orchestrator`，不写入日志和命令行参数。建议用 `read -rs KXED_BENCH_AWS_DB_PASSWORD && export KXED_BENCH_AWS_DB_PASSWORD` 输入，不写进 shell 历史。
 
 ## 前置条件
 
@@ -63,7 +63,7 @@
    ```
 
    rustup 不装默认工具链，在 `/work` 下由 `rust-toolchain.toml` 选定并自动安装固定版本。之后复用同一容器与两个卷。`target/release` 里与 binary 同名的 `.d` 依赖文件不要复制。
-2. 把 binary 放到控制机的 `KXED_AWS_CTL_DIR`，把本目录放到控制机，例如 `/data/kxed-run`：
+2. 把 binary 放到控制机的 `KXED_BENCH_AWS_CTL_DIR`，把本目录放到控制机，例如 `/data/kxed-run`：
 
    ```bash
    docker cp kxed-al2023-build:/target/release/kxed-gates ./out/   # 其余 kxed-* 同样复制
@@ -81,7 +81,7 @@
    done
    ```
 
-5. 在控制机运行 `./run.sh setup`，再运行 `./run.sh push-bin`。`setup` 写入控制机的 `~/.ssh/config`（保留原有内容），授权控制机登录自身（`orch` 的第 N+1 个实例位在控制机上），启动 NFS 导出并在测试机挂载。`push-bin` 把 `KXED_AWS_CTL_DIR` 的全部 `kxed-*` 复制到每台测试机与控制机的 `KXED_BENCH_SSH_BINARY_DIR`，逐台比对 SHA-256，输出的摘要写进验收记录，然后在全部测试机与控制机上执行一次 `sync; echo 3 | sudo tee /proc/sys/vm/drop_caches` 并打印各机的 `Cached`（[BENCH 第 3.8 节](../../docs/BENCH.md#38-实例放置与单实例基线)的测量前提）。之后每次运行时 ssh launcher 还会在首次启动某个 binary 前核对远端摘要与控制机本地文件一致，漏跑 `push-bin` 的机器会被拒绝。
+5. 在控制机运行 `./run.sh setup`，再运行 `./run.sh push-bin`。`setup` 写入控制机的 `~/.ssh/config`（保留原有内容），授权控制机登录自身（`orch` 的第 N+1 个实例位在控制机上），启动 NFS 导出并在测试机挂载。`push-bin` 把 `KXED_BENCH_AWS_CTL_DIR` 的全部 `kxed-*` 复制到每台测试机与控制机的 `KXED_BENCH_SSH_BINARY_DIR`，逐台比对 SHA-256，输出的摘要写进验收记录，然后在全部测试机与控制机上执行一次 `sync; echo 3 | sudo tee /proc/sys/vm/drop_caches` 并打印各机的 `Cached`（[BENCH 第 3.8 节](../../docs/BENCH.md#38-实例放置与单实例基线)的测量前提）。之后每次运行时 ssh launcher 还会在首次启动某个 binary 前核对远端摘要与控制机本地文件一致，漏跑 `push-bin` 的机器会被拒绝。
 
 ## 子命令与门禁
 
@@ -92,8 +92,8 @@
 | `run.sh single all <label>` | 每台测试机同时运行 `kxed-gates --single-process` | 3.1、3.2 的单实例指标，按 3.8 取 10 台均值、最小值与最大值 |
 | `run.sh single one <label> [args]` | 第 1 台测试机运行 `kxed-gates`，默认 `--single-process` | 同机 A/B 对照；`--channel-control` 等只需一台机器的对照 |
 | `run.sh multi <label> gates [args]` | `kxed-gates`，可加 `--http-control`、`--network-control` | 3.1 至 3.3 |
-| `run.sh multi <label> orch` | `kxed-fabric-orchestrator`，主机列表追加控制机作 late process 的实例位；画像预检只要求前 `KXED_N` 台同画像，控制机画像写进 `ORCH_CONFIG` 的 `launcher_settings.late_hosts_profile` | 3.3、3.4 |
-| `run.sh multi <label> resident [args]` | `kxed-resident-orchestrator`，`KXED_RESIDENT_READYZ=1` | 3.5（R10 与 R11 需要 `KXED_BENCH_SSH_NETFILTER=1`；launcher 对 `KXED_BENCH_SSH_HOSTS` 的全部主机执行 `sudo -n iptables-restore`，全部主机都装 `iptables-nft`，或运行时设 `KXED_BENCH_SSH_HOSTS=10.50.0.11,10.50.0.12,10.50.0.13` 只列实际用到的三台） |
+| `run.sh multi <label> orch` | `kxed-fabric-orchestrator`，主机列表追加控制机作 late process 的实例位；画像预检只要求前 `KXED_BENCH_FABRIC_N` 台同画像，控制机画像写进 `ORCH_CONFIG` 的 `launcher_settings.late_hosts_profile` | 3.3、3.4 |
+| `run.sh multi <label> resident [args]` | `kxed-resident-orchestrator`，`KXED_BENCH_RESIDENT_READYZ=1` | 3.5（R10 与 R11 需要 `KXED_BENCH_SSH_NETFILTER=1`；launcher 对 `KXED_BENCH_SSH_HOSTS` 的全部主机执行 `sudo -n iptables-restore`，全部主机都装 `iptables-nft`，或运行时设 `KXED_BENCH_SSH_HOSTS=10.50.0.11,10.50.0.12,10.50.0.13` 只列实际用到的三台） |
 | `run.sh multi <label> event [args]` | `kxed-event-orchestrator` | 3.7 |
 | `run.sh multi <label> dispatch [args]` | `kxed-dispatch-orchestrator` | 诊断入口，不替代门禁 |
 | `run.sh multi <label> surfaces [args]` | `kxed-surfaces`，S12、S18 等所需连接串按 [benchmark README](../README.md) 另行设置；`all` 含只接受本机放置的 S20，ssh 放置下按编号列出 S20 以外的面 | 3.9 |
@@ -114,7 +114,7 @@
 | `report.sh dispatch <log>` | `multi ... dispatch` 的日志 | dispatch 对照表格行 |
 | `report.sh dispatch-n1 <log>...` | 同上 | 轻量 dispatch N=1 各轮样本与中位数 |
 | `report.sh ena <file>...` | `ena-<label>.txt` | 每台机器每个计数的非零增量 |
-| `report.sh mysql <label>` | `KXED_AWS_LOG_DIR` 下的 `slow-<label>.log` 与 `locks-<label>.txt` | slow log 按语句聚合、耗时分桶与行锁等待汇总 |
+| `report.sh mysql <label>` | `KXED_BENCH_AWS_LOG_DIR` 下的 `slow-<label>.log` 与 `locks-<label>.txt` | slow log 按语句聚合、耗时分桶与行锁等待汇总 |
 
 ## 示例
 
@@ -122,7 +122,7 @@
 
 ```bash
 cd /data/kxed-run
-read -rs KXED_AWS_DB_PASSWORD && export KXED_AWS_DB_PASSWORD
+read -rs KXED_BENCH_AWS_DB_PASSWORD && export KXED_BENCH_AWS_DB_PASSWORD
 ./run.sh batch cur 2>&1 | tee -a /data/kxed-runlogs/batch-cur.log
 ./report.sh single /data/kxed-runlogs/single-cur
 ./report.sh task /data/kxed-runlogs/mysql-cur.log
@@ -134,11 +134,11 @@ read -rs KXED_AWS_DB_PASSWORD && export KXED_AWS_DB_PASSWORD
 
 ```bash
 for v in base head; do
-  KXED_AWS_CTL_DIR=/data/kxed-ctl-$v KXED_BENCH_SSH_BINARY_DIR=/data/kxed-bin-$v ./run.sh push-bin
+  KXED_BENCH_AWS_CTL_DIR=/data/kxed-ctl-$v KXED_BENCH_SSH_BINARY_DIR=/data/kxed-bin-$v ./run.sh push-bin
 done
 for r in 1 2 3; do
   for v in base head; do
-    KXED_AWS_CTL_DIR=/data/kxed-ctl-$v KXED_BENCH_SSH_BINARY_DIR=/data/kxed-bin-$v ./run.sh single one ab-$v-$r
+    KXED_BENCH_AWS_CTL_DIR=/data/kxed-ctl-$v KXED_BENCH_SSH_BINARY_DIR=/data/kxed-bin-$v ./run.sh single one ab-$v-$r
   done
 done
 ```
@@ -153,7 +153,7 @@ for r in $(seq 1 20); do ./run.sh task pg pg-rep-$r; done
 
 ## 产出
 
-全部写在控制机 `KXED_AWS_LOG_DIR`：
+全部写在控制机 `KXED_BENCH_AWS_LOG_DIR`：
 
 | 文件 | 内容 |
 | --- | --- |
@@ -171,9 +171,9 @@ for r in $(seq 1 20); do ./run.sh task pg pg-rep-$r; done
 写完验收记录后，先把需要保留的日志复制到本机：`scp -r ec2-user@<控制机公网 IP>:/data/kxed-runlogs ./`。然后在控制机运行 `./run.sh teardown`，它依次：
 
 1. 对仍在运行的数据库执行 `db down`。
-2. 在每台测试机卸载并移除共享目录，把 `KXED_AWS_TMP_DIR` 移入回收站，从 `authorized_keys` 删除专用公钥。
+2. 在每台测试机卸载并移除共享目录，把 `KXED_BENCH_AWS_TMP_DIR` 移入回收站，从 `authorized_keys` 删除专用公钥。
 3. 停止 `nfs-server`，移走 `/etc/exports.d/kxed.exports` 并重新加载导出。
 4. 还原控制机的 `authorized_keys` 与 `~/.ssh/config`。
-5. 把专用密钥、日志、运行目录、共享目录与状态目录移入 `KXED_AWS_TRASH_DIR/run-<时间>`。
+5. 把专用密钥、日志、运行目录、共享目录与状态目录移入 `KXED_BENCH_AWS_TRASH_DIR/run-<时间>`。
 
 `teardown` 保留测试机与控制机的 binary 目录。不再需要时在 `teardown` 之前移入回收站，那时专用密钥仍可登录测试机，例如 `ssh 10.50.0.11 'sudo mkdir -p /data/.trash && sudo mv /data/kxed-bin /data/.trash/'`。

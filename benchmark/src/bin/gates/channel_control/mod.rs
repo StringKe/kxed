@@ -41,7 +41,7 @@ async fn run() -> Result<(), String> {
         )),
         None => None,
     };
-    let duration_ms = std::env::var("KXED_CHANNEL_DURATION_MS")
+    let duration_ms = std::env::var("KXED_BENCH_GATES_CHANNEL_CONTROL_DURATION_MS")
         .unwrap_or_else(|_| "500".into())
         .parse::<u64>()
         .map_err(|_| "invalid channel duration")?;

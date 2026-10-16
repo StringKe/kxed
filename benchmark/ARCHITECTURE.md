@@ -116,7 +116,7 @@ PowerJob 的 `MapProcessor.map` 接收一批 child，通过一次请求交给 Ta
 
 HeavyTaskTracker 分批查询待派发任务，并根据可用 worker 和线程并发限制派发量。但该路径仍逐项更新派发状态，CommonTaskTracker 使用定时派发；不能把 PowerJob 当作所有阶段都已批量化的低延迟范本。工作节点使用本地 H2，与 kxed 的共享存储租约接管也不等价。[派发实现](https://github.com/PowerJob/PowerJob/blob/332179de26b44f0a949f7594ce9f57ee26fb6b27/powerjob-worker/src/main/java/tech/powerjob/worker/core/tracker/task/heavy/HeavyTaskTracker.java)、[调度周期](https://github.com/PowerJob/PowerJob/blob/332179de26b44f0a949f7594ce9f57ee26fb6b27/powerjob-worker/src/main/java/tech/powerjob/worker/core/tracker/task/heavy/CommonTaskTracker.java)、[H2 存储](https://github.com/PowerJob/PowerJob/blob/332179de26b44f0a949f7594ce9f57ee26fb6b27/powerjob-worker/src/main/java/tech/powerjob/worker/persistence/db/ConnectionFactory.java)。
 
-kxed 的每次 `emit().await` 等待持久接纳。调用者逐个等待时，仅在连接层打开 pipeline 无法消除调用依赖。`MapContext::emit_all` 提供显式批量接纳：整批先在本机校验，再按 64 个 child 与 1 MiB 分块，每块一次存储往返原子接纳；后续块失败时前面的块已持久接纳，重放按相同 ordinal 复用。合同见 [SPEC](../docs/SPEC.md) 第 7.3 节。
+kxed 的每次 `emit().await` 等待持久接纳。调用者逐个等待时，仅在连接层打开 pipeline 无法消除调用依赖。`MapCtx::emit_children` 提供显式批量接纳：整批先在本机校验，再按 64 个 child 与 1 MiB 分块，每块一次存储往返原子接纳；后续块失败时前面的块已持久接纳，重放按相同 ordinal 复用。合同见 [SPEC](../docs/SPEC.md) 第 7.3 节。
 
 ## Ray 的数据路径与任务粒度
 
@@ -135,7 +135,7 @@ Temporal 将 Task Queue、worker polling、执行槽和持久工作流状态分�
 | 评估项 | 当前依据 | 有效证据 |
 | --- | --- | --- |
 | 公共图结果读取 | Map 汇总与 Reduce 按最多 64 条分页，预算不足时逐条读取 | SQL MapReduce 扩容仍明显低于 Redis/Valkey；需要按存储调用数、字节预算和 root 协调耗时分开归因 |
-| child 接纳批次 | `emit_all` 每块最多 64 个 child、1 MiB，一次存储往返 | 与 `KXED_BENCH_TASK_EMIT=each` 相同负载的 map 阶段耗时、fsync 批次和完成吞吐；部分失败与重放已有合同测试 |
+| child 接纳批次 | `emit_children` 每块最多 64 个 child、1 MiB，一次存储往返 | 与 `KXED_BENCH_TASK_EMIT=each` 相同负载的 map 阶段耗时、fsync 批次和完成吞吐；部分失败与重放已有合同测试 |
 | 完成通知与轮询 | 完成提示按 TaskId 唤醒结果等待者和父图，领取按 lane 唤醒；丢失提示由 100ms 轮询恢复 | 每次完成唤醒的 waiter 数、查询次数、完成发现延迟和提示丢失后的恢复 |
 | 本机队列与执行 | Tokio/Tower 将队列、容量预留和 worker 选择分别处理 | 相同计算核的直接 Tokio、内存 Task 与持久 Task 对照，附队列等待、分配和 CPU |
 | Fabric 共享连接 | 优先队列最终写入同一 session，当前批次写完后重新调度 | bulk 与控制流混合时各自的 p99、队列字节、信用等待、慢接收端和退出行为 |

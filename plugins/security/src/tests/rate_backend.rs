@@ -183,7 +183,7 @@ async fn addresses_in_one_ipv6_64_share_the_login_key() {
     running.shutdown().await.unwrap();
 }
 
-#[cfg(feature = "redis")]
+#[cfg(feature = "storage-redis")]
 mod shared {
     use super::{attempt, login, peek_hit_clear};
     use crate::{

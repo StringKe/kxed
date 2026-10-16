@@ -38,7 +38,7 @@ pub(crate) struct PreparedSecurity {
 /// 限流计数所在：进程内 governor，或 Redis 后端的集群共享计数。
 pub(crate) enum RateStage {
     Process(ClientKey),
-    #[cfg(feature = "redis")]
+    #[cfg(feature = "storage-redis")]
     Shared(std::sync::Arc<crate::shared_rate::SharedLimits>),
 }
 
@@ -105,7 +105,10 @@ pub(crate) fn build_transform(
 type GraphLayer = Box<dyn FnOnce(PublicHttpGraphs) -> PublicHttpGraphs + Send>;
 
 /// 分档在内、全局在外：两档都按同一个来源 key 计数，全局先扣。
-#[cfg_attr(not(feature = "redis"), allow(clippy::infallible_destructuring_match))]
+#[cfg_attr(
+    not(feature = "storage-redis"),
+    allow(clippy::infallible_destructuring_match)
+)]
 fn rate_layers(
     config: &SecurityConfig,
     prepared: &PreparedSecurity,
@@ -114,7 +117,7 @@ fn rate_layers(
 ) -> PluginResult<GraphLayer> {
     let key = match rate {
         RateStage::Process(key) => key,
-        #[cfg(feature = "redis")]
+        #[cfg(feature = "storage-redis")]
         RateStage::Shared(limits) => {
             return Ok(Box::new(move |graphs: PublicHttpGraphs| {
                 graphs.layer_all(from_fn(move |request: Request, next: Next| {

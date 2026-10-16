@@ -51,9 +51,9 @@ pub(super) async fn setup(mode: String) -> Result<Target, String> {
 /// 共享存储面：kxed 是 PostgreSQL，mysql 与 valkey 为另两种后端；每个 worker 用自己的 namespace，N 个进程只共享数据库实例，不互相领取。
 pub(super) async fn setup_shared(mode: String) -> Result<Target, String> {
     let variable = match mode.as_str() {
-        "kxed" => "KXED_SURFACES_TASK_PG_URL",
-        "mysql" => "KXED_SURFACES_TASK_MYSQL_URL",
-        "valkey" => "KXED_SURFACES_TASK_VALKEY_URL",
+        "kxed" => "KXED_BENCH_SURFACES_TASK_PG_URL",
+        "mysql" => "KXED_BENCH_SURFACES_TASK_MYSQL_URL",
+        "valkey" => "KXED_BENCH_SURFACES_TASK_VALKEY_URL",
         other => return Err(format!("S12 has no mode {other}")),
     };
     let url = std::env::var(variable).map_err(|_| format!("{variable} is not set"))?;
@@ -65,8 +65,8 @@ pub(super) async fn setup_tidb(mode: String) -> Result<Target, String> {
     if mode != "kxed" {
         return Err(format!("S12b has no mode {mode}"));
     }
-    let url = std::env::var("KXED_SURFACES_TASK_TIDB_URL")
-        .map_err(|_| "KXED_SURFACES_TASK_TIDB_URL is not set".to_string())?;
+    let url = std::env::var("KXED_BENCH_SURFACES_TASK_TIDB_URL")
+        .map_err(|_| "KXED_BENCH_SURFACES_TASK_TIDB_URL is not set".to_string())?;
     start_app(&url, Some(format!("s12b-{}", std::process::id())), None).await
 }
 

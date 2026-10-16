@@ -21,7 +21,10 @@ pub(super) const CPU_MS: u64 = 700;
 pub(super) const HTTP_MS: u64 = 700;
 
 pub(super) fn worker_mode() -> bool {
-    std::env::var("KXED_CAPACITY_WORKER").ok().as_deref() == Some("1")
+    std::env::var("KXED_BENCH_GATES_CAPACITY_WORKER")
+        .ok()
+        .as_deref()
+        == Some("1")
 }
 
 pub(super) fn worker_main() {
@@ -64,13 +67,16 @@ async fn run(launcher: &Launcher, processes: usize) -> Result<Trial, String> {
         let child = launcher
             .launch(index, &executable)
             .inherit_env()
-            .env("KXED_CAPACITY_WORKER", "1")
-            .env("KXED_CAPACITY_START_MS", start_ms.to_string())
-            .env("KXED_CAPACITY_TELL_MS", TELL_MS.to_string())
-            .env("KXED_CAPACITY_ASK_MS", ASK_MS.to_string())
-            .env("KXED_CAPACITY_CPU_MS", CPU_MS.to_string())
-            .env("KXED_CAPACITY_HTTP_MS", HTTP_MS.to_string())
-            .env("KXED_CAPACITY_PHASE_GAP_MS", PHASE_GAP_MS.to_string())
+            .env("KXED_BENCH_GATES_CAPACITY_WORKER", "1")
+            .env("KXED_BENCH_GATES_CAPACITY_START_MS", start_ms.to_string())
+            .env("KXED_BENCH_GATES_CAPACITY_TELL_MS", TELL_MS.to_string())
+            .env("KXED_BENCH_GATES_CAPACITY_ASK_MS", ASK_MS.to_string())
+            .env("KXED_BENCH_GATES_CAPACITY_CPU_MS", CPU_MS.to_string())
+            .env("KXED_BENCH_GATES_CAPACITY_HTTP_MS", HTTP_MS.to_string())
+            .env(
+                "KXED_BENCH_GATES_CAPACITY_PHASE_GAP_MS",
+                PHASE_GAP_MS.to_string(),
+            )
             .env(HOST_ENV, launcher.host(index)?.to_string())
             .stdio(Stdio::null(), Stdio::piped(), Stdio::piped())
             .spawn();

@@ -1,7 +1,5 @@
-//! 一轮改名同时给出旧名、现行写法与现行 UPGRADING 小节，三者记在同一行，
-//! 由 `removed_names` 与 `upgrading_links` 并入各自的名单，免得两张表各登记一半。
+//! 公开 API、配置键、错误码、指标、告警与命令的改名。
 
-/// （已删除的名字, 现行写法, 现行小节）；匹配规则与 `removed_names::REMOVED` 相同。
 #[rustfmt::skip]
 pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("as_actor", "within_actor", "core-method-names"),
@@ -240,32 +238,6 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("stateful.health_failure_threshold", "stateful.health_check_failure_threshold", "account-commands-and-keys"),
     ("totp_previous_keys", "previous_totp_keys", "account-commands-and-keys"),
     ("TOTP_PREVIOUS_KEYS", "PREVIOUS_TOTP_KEYS", "account-commands-and-keys"),
-    ("KXED_APP_KEY", "KXED__APP__KEY", "host-variable-names"),
-    ("KXED_AUTH_JWT_SECRET", "KXED__AUTH__JWT__SECRET", "host-variable-names"),
-    ("KXED_SURFACE_JOB", "KXED_SURFACES_JOB", "host-variable-names"),
-    ("KXED_SURFACE_SOAK", "KXED_SURFACES_SOAK", "host-variable-names"),
-    ("KXED_SURFACE_COST_SERVE", "KXED_SURFACES_COST_SERVE", "host-variable-names"),
-    ("KXED_SURFACES_SEARCH_MEILI_URL", "KXED_SURFACES_SEARCH_MEILISEARCH_URL", "host-variable-names"),
-    ("KXED_SURFACES_SEARCH_MEILI_KEY", "KXED_SURFACES_SEARCH_MEILISEARCH_KEY", "host-variable-names"),
-    ("KXED_TASK_BENCH_DATABASE_URL", "KXED_BENCH_TASK_DATABASE_URL", "host-variable-names"),
-    ("KXED_TASK_BENCH_SUSTAINED_MS", "KXED_BENCH_TASK_SUSTAINED_MS", "host-variable-names"),
-    ("KXED_TASK_BENCH_EMIT", "KXED_BENCH_TASK_EMIT", "host-variable-names"),
-    ("KXED_TASK_BENCH_NODES", "KXED_BENCH_TASK_NODES", "host-variable-names"),
-    ("KXED_TASK_BENCH_REPS", "KXED_BENCH_TASK_REPS", "host-variable-names"),
-    ("KXED_TASK_BENCH_POLL_INTERVAL_MS", "KXED_BENCH_TASK_POLL_INTERVAL_MS", "host-variable-names"),
-    ("KXED_TASK_BENCH_LEDGER", "KXED_BENCH_TASK_LEDGER", "host-variable-names"),
-    ("KXED_TASK_BENCH_SCHEDULING", "KXED_BENCH_TASK_SCHEDULING", "host-variable-names"),
-    ("KXED_TASK_BENCH_NAMESPACE", "KXED_BENCH_TASK_NAMESPACE", "host-variable-names"),
-    ("KXED_TASK_BENCH_GOSSIP", "KXED_BENCH_TASK_GOSSIP", "host-variable-names"),
-    ("KXED_TASK_BENCH_SEED", "KXED_BENCH_TASK_SEED", "host-variable-names"),
-    ("KXED_TASK_BENCH_N", "KXED_BENCH_TASK_N", "host-variable-names"),
-    ("KXED_EVENT_BENCH_NODES", "KXED_BENCH_EVENT_NODES", "host-variable-names"),
-    ("KXED_EVENT_BENCH_REPS", "KXED_BENCH_EVENT_REPS", "host-variable-names"),
-    ("KXED_EVENT_BENCH_PAYLOADS", "KXED_BENCH_EVENT_PAYLOADS", "host-variable-names"),
-    ("KXED_EVENT_BENCH_NAMESPACE", "KXED_BENCH_EVENT_NAMESPACE", "host-variable-names"),
-    ("KXED_EVENT_BENCH_GOSSIP", "KXED_BENCH_EVENT_GOSSIP", "host-variable-names"),
-    ("KXED_EVENT_BENCH_SEED", "KXED_BENCH_EVENT_SEED", "host-variable-names"),
-    ("KXED_EVENT_BENCH_N", "KXED_BENCH_EVENT_N", "host-variable-names"),
     ("kxed-example-mailer token <", "kxed-example-mailer token issue <uid> <email>", "mailer-token-issue"),
     ("kxed-example-mailer -- token 1", "kxed-example-mailer -- token issue 1", "mailer-token-issue"),
     ("CommandDecl", "CommandRegistration", "command-registration-name"),

@@ -159,7 +159,7 @@ where
     let mut samples = Vec::with_capacity(seconds);
     let mut tick = tokio::time::interval(Duration::from_secs(1));
     tick.tick().await;
-    let trace = std::env::var_os("KXED_SATURATE_TRACE").is_some();
+    let trace = std::env::var_os("KXED_BENCH_SATURATE_TRACE").is_some();
     for second in 0..seconds {
         tick.tick().await;
         let sample = usage()?;

@@ -212,7 +212,7 @@ pub fn poll_interval_millis() -> Result<u64, String> {
     }
 }
 
-/// Map 的 child 接纳方式：默认 `batch` 调用 `emit_all`，`each` 逐个 `emit`，只用于对照批量接纳的收益。
+/// Map 的 child 接纳方式：默认 `batch` 调用 `emit_children`，`each` 逐个 `emit_child`，只用于对照批量接纳的收益。
 pub fn emit_mode() -> Result<&'static str, String> {
     match std::env::var("KXED_BENCH_TASK_EMIT").as_deref() {
         Ok("batch") | Err(std::env::VarError::NotPresent) => Ok("batch"),

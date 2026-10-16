@@ -31,12 +31,12 @@ pub(super) fn main() {
 }
 
 async fn run() -> Result<WorkerResult, String> {
-    let start_ms = parse_env("KXED_CAPACITY_START_MS")?;
-    let tell_ms = parse_env("KXED_CAPACITY_TELL_MS")?;
-    let ask_ms = parse_env("KXED_CAPACITY_ASK_MS")?;
-    let cpu_ms = parse_env("KXED_CAPACITY_CPU_MS")?;
-    let http_ms = parse_env("KXED_CAPACITY_HTTP_MS")?;
-    let gap_ms = parse_env("KXED_CAPACITY_PHASE_GAP_MS")?;
+    let start_ms = parse_env("KXED_BENCH_GATES_CAPACITY_START_MS")?;
+    let tell_ms = parse_env("KXED_BENCH_GATES_CAPACITY_TELL_MS")?;
+    let ask_ms = parse_env("KXED_BENCH_GATES_CAPACITY_ASK_MS")?;
+    let cpu_ms = parse_env("KXED_BENCH_GATES_CAPACITY_CPU_MS")?;
+    let http_ms = parse_env("KXED_BENCH_GATES_CAPACITY_HTTP_MS")?;
+    let gap_ms = parse_env("KXED_BENCH_GATES_CAPACITY_PHASE_GAP_MS")?;
     if tell_ms != TELL_MS
         || ask_ms != ASK_MS
         || cpu_ms != CPU_MS

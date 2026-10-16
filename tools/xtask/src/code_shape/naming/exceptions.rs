@@ -1,13 +1,15 @@
 //! `docs/NAMING.md` 例外表里由机械规则读取的条目只在这里登记一次；code-shape、manifest-check 与 docs-check
 //! 都从这里取例外，docs-check 的 `naming_exceptions` 要求每个名字都出现在 NAMING.md 例外表的第一列。
 
-/// 允许违反类型后缀规则的公开类型：`AppErr` 是全仓核心名字，两个 `Context` 是只携带数据的行业名，两个 `Source` 取 HTML src 语义。
+/// 允许违反类型后缀规则的公开类型：`AppErr` 是全仓核心名字，两个 `Context` 是只携带数据的行业名，两个 `Source` 取 HTML src 语义，
+/// `ChannelParams` 是频道模式匹配出的路由参数，不是选项包。
 pub(crate) const TYPE_NAMES: &[&str] = &[
     "AppErr",
     "RequestContext",
     "TraceContext",
     "AssetSource",
     "AssetDescriptorSource",
+    "ChannelParams",
 ];
 
 /// （manifest 所在目录, package 名）：facade 本名、benchmark 与 fuzz 的包名、xtask 惯例与 livecell 四 crate 布局。
@@ -26,11 +28,14 @@ pub(crate) const XTASK_COMMANDS: &[(&str, &str)] = &[("release", "gate::release"
 /// 文件名由外部工具规定的 Markdown 目录。
 pub(crate) const DOC_DIRECTORIES: &[&str] = &[".github/", ".stdai/"];
 
-/// 登记已删除旧名的名单，内容本来就是旧写法。
-pub(crate) const HISTORY_REGISTRIES: &[&str] = &[
-    "tools/xtask/src/docs_check/removed_names.rs",
-    "tools/xtask/src/docs_check/renames.rs",
-];
+/// 登记已删除旧名的名单目录，内容本来就是旧写法；按路径前缀匹配。
+pub(crate) const HISTORY_REGISTRIES: &[&str] = &["tools/xtask/src/docs_check/renames/"];
+
+/// `benchmark/` 里读取、但不属于某个基准工具的宿主专属变量：本机 Chrome 路径同时给 doctor、gate 与 Livecell 浏览器用例使用。
+pub(crate) const HOST_VARIABLES: &[&str] = &["KXED_BROWSER_CHROME"];
+
+/// 只给进程测试用的夹具 crate：命令名是测试场景名，不编进任何应用，不按运维命令的动作表命名。
+pub(crate) const COMMAND_FIXTURES: &[&str] = &["crates/smoke/"];
 
 /// Alertmanager dead-man's switch 的约定名。
 pub(crate) const ALERTS: &[&str] = &["Watchdog"];
@@ -52,6 +57,8 @@ pub(crate) fn names() -> Vec<&'static str> {
         .chain(commands)
         .chain(DOC_DIRECTORIES.iter().copied())
         .chain(HISTORY_REGISTRIES.iter().copied())
+        .chain(HOST_VARIABLES.iter().copied())
+        .chain(COMMAND_FIXTURES.iter().copied())
         .chain(ALERTS.iter().copied())
         .chain(ERROR_CODES.iter().copied())
         .chain(CONFIG_KEYS.iter().copied())

@@ -29,8 +29,8 @@
 ```bash
 cargo build --locked --release -p kxed-bench --bins
 ./target/release/kxed-gates
-KXED_N=10 ./target/release/kxed-fabric-orchestrator
-KXED_RESIDENT_READYZ=1 ./target/release/kxed-resident-orchestrator
+KXED_BENCH_FABRIC_N=10 ./target/release/kxed-fabric-orchestrator
+KXED_BENCH_RESIDENT_READYZ=1 ./target/release/kxed-resident-orchestrator
 ./target/release/kxed-resident-orchestrator account
 ./target/release/kxed-resident-orchestrator rolling
 ./target/release/kxed-event-orchestrator
@@ -52,7 +52,7 @@ export KXED_BENCH_LAUNCHER=ssh
 export KXED_BENCH_SSH_HOSTS=10.50.0.11,10.50.0.12,10.50.0.13,10.50.0.14,10.50.0.15,10.50.0.16,10.50.0.17,10.50.0.18,10.50.0.19,10.50.0.20
 export KXED_BENCH_SSH_USER=ec2-user KXED_BENCH_SSH_BINARY_DIR=/data/kxed-bin KXED_BENCH_SHARED_DIR=/data/kxed-shared
 /data/kxed-ctl/kxed-gates
-KXED_N=10 KXED_BENCH_SSH_HOSTS=$KXED_BENCH_SSH_HOSTS,10.50.0.10 /data/kxed-ctl/kxed-fabric-orchestrator
+KXED_BENCH_FABRIC_N=10 KXED_BENCH_SSH_HOSTS=$KXED_BENCH_SSH_HOSTS,10.50.0.10 /data/kxed-ctl/kxed-fabric-orchestrator
 ```
 
 单实例基线在每台测试机上同时运行 `kxed-gates --single-process`，SQLite 临时目录用 `TMPDIR` 指向本地磁盘。
@@ -71,11 +71,11 @@ KXED_N=10 KXED_BENCH_SSH_HOSTS=$KXED_BENCH_SSH_HOSTS,10.50.0.10 /data/kxed-ctl/k
 | `kxed-surfaces` | 协议、Presence、Resident、Livecell 与插件各面的吞吐、分位延迟、外部对照、N 倍率与 2 倍过载，以及进程启动与空闲成本 | [性能面](../docs/BENCH.md#39-性能面) |
 | `kxed-livecell-browser` | headless Chrome 中 Livecell 首连、runtime.js 体积、点击到 DOM 的延迟与 morph 耗时，WebSocket echo 对照 | [性能面](../docs/BENCH.md#39-性能面) |
 
-下面三段用到的专用数据源（`KXED_SURFACES_*`、`KXED_SATURATE_REDIS_URL`、`KXED_BENCH_TASK_DATABASE_URL`）在本机诊断时由仓库根 `compose.yaml` 提供，变量由 `cargo xtask services env [--bench <pg|mysql|redis|valkey>]` 输出，见 [贡献指南](../CONTRIBUTING.md#本地测试服务)；正式验收仍使用上面的 AWS 参考环境。
+下面三段用到的专用数据源（`KXED_BENCH_SURFACES_*`、`KXED_BENCH_SATURATE_REDIS_URL`、`KXED_BENCH_TASK_DATABASE_URL`）在本机诊断时由仓库根 `compose.yaml` 提供，变量由 `cargo xtask services env [--bench <pg|mysql|redis|valkey>]` 输出，见 [贡献指南](../CONTRIBUTING.md#本地测试服务)；正式验收仍使用上面的 AWS 参考环境。
 
 `kxed-surfaces` 接受性能面编号（`S5 S7 ...`）或 `all`，`--list` 列出编号、面与对照模式。它逐轮输出 `SURFACE`，逐面输出 `SURFACE_SUMMARY` 与 `SURFACE_OVERLOAD`，全部通过时输出 `SURFACES PASS`。
 
-- `KXED_SURFACES_N`（默认 `1,10`）、`KXED_SURFACES_SECS`（默认 3）与 `KXED_SURFACES_REPS`（默认 3）分别覆盖档位、窗口与重复次数，实例放置同样由 `KXED_BENCH_LAUNCHER` 选择。
+- `KXED_BENCH_SURFACES_N`（默认 `1,10`）、`KXED_BENCH_SURFACES_SECS`（默认 3）与 `KXED_BENCH_SURFACES_REPS`（默认 3）分别覆盖档位、窗口与重复次数，实例放置同样由 `KXED_BENCH_LAUNCHER` 选择。
 - 参照画像上另按 BENCH 第 3.9 节的 N=1 下限与 N=10 倍率下限判定，见下文「基线记录与比较」；S24 另按同节的每事件成本上限判定，逐项输出 `SURFACE_BUDGET`。
 - S20 测进程启动、空闲与每连接成本，逐模式输出 `SURFACE_COST`，只接受本机放置。
 
@@ -83,12 +83,12 @@ KXED_N=10 KXED_BENCH_SSH_HOSTS=$KXED_BENCH_SSH_HOSTS,10.50.0.10 /data/kxed-ctl/k
 
 | 面 | 变量 |
 |---|---|
-| S12 | `KXED_SURFACES_TASK_PG_URL`、`KXED_SURFACES_TASK_MYSQL_URL` 与 `KXED_SURFACES_TASK_VALKEY_URL` 分别指向专用的 PostgreSQL、MySQL 与 Valkey（AOF `always`、`noeviction`） |
-| S12b | `KXED_SURFACES_TASK_TIDB_URL` 指向专用 TiDB |
-| S18 | `KXED_SURFACES_REDIS_URL` 设为专用单节点 Redis 或 Valkey |
-| S23 | `KXED_SURFACES_SEARCH_PG_URL`、`KXED_SURFACES_SEARCH_MEILISEARCH_URL` 与 `_KEY`、`KXED_SURFACES_SEARCH_TYPESENSE_URL` 与 `_KEY`、`KXED_SURFACES_SEARCH_CLICKHOUSE_URL` |
+| S12 | `KXED_BENCH_SURFACES_TASK_PG_URL`、`KXED_BENCH_SURFACES_TASK_MYSQL_URL` 与 `KXED_BENCH_SURFACES_TASK_VALKEY_URL` 分别指向专用的 PostgreSQL、MySQL 与 Valkey（AOF `always`、`noeviction`） |
+| S12b | `KXED_BENCH_SURFACES_TASK_TIDB_URL` 指向专用 TiDB |
+| S18 | `KXED_BENCH_SURFACES_REDIS_URL` 设为专用单节点 Redis 或 Valkey |
+| S23 | `KXED_BENCH_SURFACES_SEARCH_PG_URL`、`KXED_BENCH_SURFACES_SEARCH_MEILISEARCH_URL` 与 `_KEY`、`KXED_BENCH_SURFACES_SEARCH_TYPESENSE_URL` 与 `_KEY`、`KXED_BENCH_SURFACES_SEARCH_CLICKHOUSE_URL` |
 
-`kxed-saturate` 接受边界编号（`L1 L5 ...`）或 `all`，`--list` 列出编号与边界。它逐项输出 `SAT <id> ...` 行，全部通过时输出 `SATURATE PASS`，否则退出码为 1。L37 需要把 `KXED_SATURATE_REDIS_URL` 设为专用单节点 Redis 或 Valkey；设置 `KXED_SATURATE_TRACE=1` 后每秒向 stderr 打印一次采样。
+`kxed-saturate` 接受边界编号（`L1 L5 ...`）或 `all`，`--list` 列出编号与边界。它逐项输出 `SAT <id> ...` 行，全部通过时输出 `SATURATE PASS`，否则退出码为 1。L37 需要把 `KXED_BENCH_SATURATE_REDIS_URL` 设为专用单节点 Redis 或 Valkey；设置 `KXED_BENCH_SATURATE_TRACE=1` 后每秒向 stderr 打印一次采样。
 
 持久 Task 门禁需要专用 PostgreSQL、MySQL、Redis 或 Valkey 测试数据源。将 `KXED_BENCH_TASK_DATABASE_URL` 设为 `postgres://`、`mysql://`、`redis://` 或 `valkey://` 连接串后运行：
 
@@ -140,15 +140,17 @@ cargo xtask bench-compare old.json new.json --tolerance 0.2
 
 ## 编排与诊断
 
+基准变量都写 `KXED_BENCH_<工具或域>_*`，同一个二进制的变量共用一个前缀（`kxed-surfaces` 用 `KXED_BENCH_SURFACES_*`，`kxed-gates` 的子进程用 `KXED_BENCH_GATES_*`），`cargo xtask code-shape` 拦截 `benchmark/` 下其他前缀的单下划线变量；规则见 [命名规范](../docs/NAMING.md#5-配置键环境变量与-feature)。
+
 | 环境变量 | 用途 |
 |---|---|
-| `KXED_N` | Fabric 编排的进程数，正式容量验收使用 10 |
-| `KXED_FABRIC_NODE_BIN` | 覆盖 Fabric 节点 binary 路径，默认与 orchestrator 同目录 |
-| `KXED_RESIDENT_NODE_BIN` | 覆盖 Resident 节点 binary 路径，默认与 orchestrator 同目录 |
-| `KXED_RESIDENT_READYZ` | 设为 `1` 时增加 quorum 降级后的 readiness 检查 |
+| `KXED_BENCH_FABRIC_N` | Fabric 编排的进程数，正式容量验收使用 10 |
+| `KXED_BENCH_FABRIC_NODE_BIN` | 覆盖 Fabric 节点 binary 路径，默认与 orchestrator 同目录 |
+| `KXED_BENCH_RESIDENT_NODE_BIN` | 覆盖 Resident 节点 binary 路径，默认与 orchestrator 同目录 |
+| `KXED_BENCH_RESIDENT_READYZ` | 设为 `1` 时增加 quorum 降级后的 readiness 检查 |
 | `KXED_BENCH_TASK_DATABASE_URL` | 持久 Task 专用测试库连接串 |
 | `KXED_BENCH_TASK_SUSTAINED_MS` | 稳态模式的测量窗口，500 至 600000ms，默认 3000ms |
-| `KXED_BENCH_TASK_EMIT` | 设为 `each` 时 mapper 逐个 `emit`，用于对照默认的 `emit_all` |
+| `KXED_BENCH_TASK_EMIT` | 设为 `each` 时 mapper 逐个 `emit_child`，用于对照默认的 `emit_children` |
 | `KXED_BENCH_TASK_NODES` | 只跑列出的进程数（逗号分隔，1 至 32，多于一个值时必须含 1），用于单面短时复测；只给一个值时不做扩容倍率判定，输出 `DURABLE_TASKS UNKNOWN single N=<n>` |
 | `KXED_BENCH_TASK_REPS` | 每档轮数，1 至 100，默认 3；与 `KXED_BENCH_TASK_NODES` 任一被设置时写入基线 scope，不与默认基线比较 |
 | `KXED_BENCH_EVENT_NODES` | `kxed-event-orchestrator` 只跑列出的进程数（逗号分隔，1 至 32，不要求含 1），未设置时跑 1、2、4、8、10 |

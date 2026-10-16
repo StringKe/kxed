@@ -55,7 +55,7 @@ fn rate_stage(
     key: ClientKey,
     metrics: SecurityMetrics,
 ) -> PluginResult<RateStage> {
-    #[cfg(feature = "redis")]
+    #[cfg(feature = "storage-redis")]
     if process_local.is_empty() {
         let pool = ctx.require_state::<kxed_plugin_redis::RedisPool>()?;
         let limits = crate::shared_rate::SharedLimits::new(
@@ -66,7 +66,7 @@ fn rate_stage(
         );
         return Ok(RateStage::Shared(limits));
     }
-    #[cfg(not(feature = "redis"))]
+    #[cfg(not(feature = "storage-redis"))]
     let _ = (config, process_local);
     let topology = ctx.require_state::<ProcessTopology>()?;
     // seeds 为空、运行期才被加入集群的进程已经在服务，不能再失败，只能告警。
@@ -82,20 +82,22 @@ fn shared_counter(probe: &ProcessLocalProbe, kind: RateLimitBackendKind) -> Plug
     match kind {
         RateLimitBackendKind::Memory => Ok(false),
         RateLimitBackendKind::Redis if pool_provided(probe)? => Ok(true),
-        RateLimitBackendKind::Redis => Err(PluginError::message(if cfg!(feature = "redis") {
-            "security.rate_limit.backend = \"redis\" requires redis.url: register RedisPlugin and set redis.url"
-        } else {
-            "security.rate_limit.backend = \"redis\" requires the kxed feature `security-redis` (kxed-plugin-security feature `redis`)"
-        })),
+        RateLimitBackendKind::Redis => {
+            Err(PluginError::message(if cfg!(feature = "storage-redis") {
+                "security.rate_limit.backend = \"redis\" requires redis.url: register RedisPlugin and set redis.url"
+            } else {
+                "security.rate_limit.backend = \"redis\" requires the kxed feature `security-redis` (kxed-plugin-security feature `storage-redis`)"
+            }))
+        }
     }
 }
 
-#[cfg(feature = "redis")]
+#[cfg(feature = "storage-redis")]
 fn pool_provided(probe: &ProcessLocalProbe) -> PluginResult<bool> {
     kxed_plugin_redis::RedisPlugin::provides_pool(probe)
 }
 
-#[cfg(not(feature = "redis"))]
+#[cfg(not(feature = "storage-redis"))]
 fn pool_provided(_: &ProcessLocalProbe) -> PluginResult<bool> {
     Ok(false)
 }
@@ -105,7 +107,7 @@ const PROCESS_LOCAL: &str = "security rate limits are counted per process, so th
 impl Plugin for SecurityPlugin {
     fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.provide_capability::<SecurityCapability>();
-        #[cfg(feature = "redis")]
+        #[cfg(feature = "storage-redis")]
         dependencies.after::<kxed_plugin_redis::RedisPlugin>();
     }
 

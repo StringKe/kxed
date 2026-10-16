@@ -7,7 +7,7 @@ use kxed::plugins::redis::{RedisPlugin, RedisPool};
 use kxed::serde_json::json;
 use std::time::Duration;
 
-const URL_ENV: &str = "KXED_SATURATE_REDIS_URL";
+const URL_ENV: &str = "KXED_BENCH_SATURATE_REDIS_URL";
 const POOL: usize = 256;
 /// 256 条连接乘以每条 4096 恰好等于 1048576 的合计 command buffer 上限。
 const BUFFER: usize = 4_096;

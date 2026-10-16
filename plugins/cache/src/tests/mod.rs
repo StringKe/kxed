@@ -16,7 +16,7 @@ mod scope;
 fn local(cache: &Cache) -> Arc<LocalCache> {
     match cache.backend() {
         Backend::Local(local) => local.cache.clone(),
-        #[cfg(feature = "redis")]
+        #[cfg(feature = "storage-redis")]
         Backend::Redis(_) => panic!("expected the local backend"),
     }
 }

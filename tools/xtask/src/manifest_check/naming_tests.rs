@@ -41,7 +41,8 @@ fn misnamed_packages_binaries_and_features_fail() {
         manifest("examples/grpc/Cargo.toml", "[package]\nname = \"kxed-example-grpc\"\n\n[[bin]]\nname = \"kxed-grpc\"\npath = \"src/main.rs\"\n"),
         manifest("benchmark/Cargo.toml", "[package]\nname = \"kxed-bench\"\n\n[[bin]]\nname = \"kxed-bench-compare\"\npath = \"src/bin/compare/main.rs\"\n\n[[bin]]\nname = \"kxed-fabric-node\"\npath = \"src/bin/fabric_node/main.rs\"\n"),
         manifest("fuzz/Cargo.toml", "[package]\nname = \"kxed-fuzz\"\n\n[[bin]]\nname = \"task_payload\"\npath = \"fuzz_targets/task_payload.rs\"\n\n[[bin]]\nname = \"totp_input\"\npath = \"src/bin/totp_input/main.rs\"\n"),
-        manifest("plugins/seaorm/Cargo.toml", "[package]\nname = \"kxed-plugin-seaorm\"\n\n[features]\nrust_decimal = []\ndecimal = []\n"),
+        manifest("plugins/seaorm/Cargo.toml", "[package]\nname = \"kxed-plugin-seaorm\"\n\n[features]\nrust_decimal = []\ndecimal = []\npostgres = []\n"),
+        manifest("plugins/cache/Cargo.toml", "[package]\nname = \"kxed-plugin-cache\"\n\n[features]\nredis = []\nstorage-sql = []\n"),
     ];
     assert_eq!(
         violations(&manifests).unwrap(),
@@ -51,6 +52,7 @@ fn misnamed_packages_binaries_and_features_fail() {
             "benchmark/Cargo.toml: [[bin]] `kxed-bench-compare` lives at `src/bin/compare/main.rs`; put it at `src/bin/bench_compare/main.rs`",
             "fuzz/Cargo.toml: [[bin]] `totp_input` lives at `src/bin/totp_input/main.rs`; put it at `fuzz_targets/totp_input.rs`",
             "plugins/seaorm/Cargo.toml: feature `rust_decimal` is not kebab-case",
+            "plugins/cache/Cargo.toml: feature `redis` selects a storage backend; name it `storage-redis`",
         ]
     );
 }

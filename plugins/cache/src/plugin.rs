@@ -66,7 +66,7 @@ impl CachePlugin {
 impl Plugin for CachePlugin {
     fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.provide_capability::<CacheCapability>();
-        #[cfg(feature = "redis")]
+        #[cfg(feature = "storage-redis")]
         dependencies.after::<kxed_plugin_redis::RedisPlugin>();
     }
 
@@ -108,12 +108,12 @@ impl Plugin for CachePlugin {
                 )?;
                 Backend::Local(local)
             }
-            #[cfg(feature = "redis")]
+            #[cfg(feature = "storage-redis")]
             Choice::Redis => {
                 let pool = ctx.require_state::<kxed_plugin_redis::RedisPool>()?;
                 Backend::Redis(redis_backend(pool.as_ref().clone(), &config))
             }
-            #[cfg(not(feature = "redis"))]
+            #[cfg(not(feature = "storage-redis"))]
             Choice::Redis => return Err(redis_missing()),
         };
         ctx.provide(Cache::new(backend))?;
@@ -147,25 +147,25 @@ fn choose(probe: &ProcessLocalProbe, kind: CacheBackendKind) -> PluginResult<Cho
 }
 
 fn redis_missing() -> PluginError {
-    PluginError::message(if cfg!(feature = "redis") {
+    PluginError::message(if cfg!(feature = "storage-redis") {
         "cache.backend = \"redis\" requires redis.url: register RedisPlugin and set redis.url"
     } else {
-        "cache.backend = \"redis\" requires the kxed feature `cache-redis` (kxed-plugin-cache feature `redis`)"
+        "cache.backend = \"redis\" requires the kxed feature `cache-redis` (kxed-plugin-cache feature `storage-redis`)"
     })
 }
 
-#[cfg(feature = "redis")]
+#[cfg(feature = "storage-redis")]
 fn pool_provided(probe: &ProcessLocalProbe) -> PluginResult<bool> {
     kxed_plugin_redis::RedisPlugin::provides_pool(probe)
 }
 
-#[cfg(not(feature = "redis"))]
+#[cfg(not(feature = "storage-redis"))]
 fn pool_provided(_: &ProcessLocalProbe) -> PluginResult<bool> {
     Ok(false)
 }
 
 /// 期限已由 [`Plugin::check_type_config`] 保证至少有一个。
-#[cfg(feature = "redis")]
+#[cfg(feature = "storage-redis")]
 fn redis_backend(
     pool: kxed_plugin_redis::RedisPool,
     config: &CacheConfig,

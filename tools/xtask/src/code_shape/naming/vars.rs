@@ -1,20 +1,46 @@
-//! 环境变量、span 与 xtask 命令名：测试与基准变量写 `KXED_TEST_<域>_*`、`KXED_BENCH_<域>_*`，整数时长的后缀只用 `_SECS`、`_MS`；
-//! span 名是点分小写的 `<域>.<动作>`；xtask 命令以实现模块名开头，入口函数叫 `run`。
+//! 环境变量、span 与 xtask 命令名：测试与基准变量写 `KXED_TEST_<域>_*`、`KXED_BENCH_<工具或域>_*`，`benchmark/` 下的单下划线变量
+//! 都是基准变量，整数时长的单位后缀只用 `_SECS`、`_MS`；span 名是点分小写的 `<域>.<动作>`；xtask 命令以实现模块名开头，入口函数叫 `run`。
 
-use super::exceptions::{HISTORY_REGISTRIES, XTASK_COMMANDS};
+use super::exceptions::{HISTORY_REGISTRIES, HOST_VARIABLES, XTASK_COMMANDS};
+use crate::docs_check::env_names::BOOTSTRAP;
 
 pub(super) const XTASK_MAIN: &str = "tools/xtask/src/main.rs";
 const PREFIX: &str = "KXED_";
 const ORDERED: &[&str] = &["TEST", "BENCH"];
+const BENCHMARK: &str = "benchmark/";
+const BENCH_PREFIXES: &[&str] = &["KXED_BENCH_", "KXED_TEST_"];
+/// 整数时长只写这两个单位后缀。
+const DURATION_UNITS: &[&str] = &["SECS", "MS"];
+/// 其余写法的时间单位后缀。
+const OTHER_UNITS: &[&str] = &[
+    "MILLIS",
+    "MILLISECONDS",
+    "MSEC",
+    "MSECS",
+    "SEC",
+    "SECOND",
+    "SECONDS",
+    "MINUTE",
+    "MINUTES",
+    "MINS",
+    "HOUR",
+    "HOURS",
+    "MICROS",
+    "NANOS",
+];
 const SPAN_MACRO: &str = "span!(";
 /// 名字前面的 `parent:`、`Level::INFO,` 最多占这么多行。
 const SPAN_LINES: usize = 3;
 
 /// 单下划线的 `KXED_<X>_TEST_..` 与 `KXED_<X>_BENCH_..` 把域写在了前面，gate 按 `KXED_TEST_` 前缀清除变量时清不到。
 pub(super) fn env_failures(name: &str, lines: &[&str]) -> Vec<String> {
-    if HISTORY_REGISTRIES.contains(&name) {
+    if HISTORY_REGISTRIES
+        .iter()
+        .any(|registry| name.starts_with(registry))
+    {
         return Vec::new();
     }
+    let benchmark = name.starts_with(BENCHMARK);
     let mut failures = Vec::new();
     for (index, line) in lines.iter().enumerate() {
         for variable in variables(line) {
@@ -35,8 +61,17 @@ pub(super) fn env_failures(name: &str, lines: &[&str]) -> Vec<String> {
                     segments[2]
                 ));
             }
-            if variable.ends_with("_MILLIS") {
-                failures.push(format!("{name}:{}: `{variable}` ends with _MILLIS; integer durations end with _MS or _SECS", index + 1));
+            let unit = segments.last().copied().unwrap_or_default();
+            if segments.len() > 2 && OTHER_UNITS.contains(&unit) {
+                failures.push(format!("{name}:{}: `{variable}` ends with _{unit}; integer durations end with _{} or _{}", index + 1, DURATION_UNITS[1], DURATION_UNITS[0]));
+            }
+            let bench = BENCH_PREFIXES
+                .iter()
+                .any(|prefix| variable.starts_with(prefix));
+            let allowed =
+                bench || BOOTSTRAP.contains(&variable) || HOST_VARIABLES.contains(&variable);
+            if benchmark && !allowed {
+                failures.push(format!("{name}:{}: `{variable}` is a benchmark variable; name it `KXED_BENCH_<tool or domain>_*`", index + 1));
             }
         }
     }

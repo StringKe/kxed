@@ -1,24 +1,8 @@
-//! 指标结局后缀、标签与告警按 `docs/NAMING.md` 第 7 节词表改名的一轮，与 `renames::RENAMES` 同样并入
-//! `removed_names` 与 `upgrading_links` 的名单；标签改名按「指标名{旧标签」登记，`{a,b}` 列表写法另登一条。
+//! 指标结局后缀、标签与告警按 `docs/NAMING.md` 第 7 节词表改名的一轮；标签改名按「指标名{旧标签」登记，
+//! `{a,b}` 列表写法另登一条。
 
-use super::code_renames::CODE_RENAMES;
-use super::metric_renames::METRIC_RENAMES;
-use super::renames::RENAMES;
-
-type Rename = (&'static str, &'static str, &'static str);
-
-/// `RENAMES`、`METRIC_RENAMES`、`CODE_RENAMES` 与本轮登记的全部改名。
-pub(super) fn all_renames() -> impl Iterator<Item = &'static Rename> {
-    RENAMES
-        .iter()
-        .chain(METRIC_RENAMES)
-        .chain(CODE_RENAMES)
-        .chain(OBSERVABILITY_RENAMES)
-}
-
-/// （已删除的名字, 现行写法, 现行小节）。
 #[rustfmt::skip]
-const OBSERVABILITY_RENAMES: &[Rename] = &[
+pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("kxed_auth_login_limit_saturated_total", "kxed_auth_login_limit_saturation_total", "observability-vocabulary"),
     ("kxed_fly_login_limit_saturated_total", "kxed_fly_login_limit_saturation_total", "observability-vocabulary"),
     ("kxed_auth_store_pool_exhausted_total", "kxed_auth_store_pool_exhaustion_total", "observability-vocabulary"),

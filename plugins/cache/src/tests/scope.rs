@@ -101,7 +101,7 @@ fn the_reported_surface_follows_the_cache_backend() {
     assert_eq!(uses[0].surface, ProcessLocalSurface::Cache);
     let missing = ProcessLocalProbe::new(config("redis"), Vec::new());
     assert!(CachePlugin::new().process_local_surfaces(&missing).is_err());
-    #[cfg(feature = "redis")]
+    #[cfg(feature = "storage-redis")]
     {
         let registered = || {
             vec![kxed_core::plugin::PluginId::of::<

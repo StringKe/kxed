@@ -167,7 +167,7 @@ mod tests {
     #[test]
     fn the_measuring_container_is_pinned_to_one_cpu_and_receives_the_environment_with_docker_e() {
         let program = strings(&["/target/release/kxed-surfaces", "S3"]);
-        let envs = [("KXED_SURFACES_N", "1")];
+        let envs = [("KXED_BENCH_SURFACES_N", "1")];
         let args = docker_args("bench:local", Path::new("/repo"), true, &envs, &program);
         let expected = strings(&[
             "run",
@@ -189,7 +189,7 @@ mod tests {
             "-e",
             "CARGO_HOME=/cargo",
             "-e",
-            "KXED_SURFACES_N=1",
+            "KXED_BENCH_SURFACES_N=1",
             "bench:local",
             "/target/release/kxed-surfaces",
             "S3",

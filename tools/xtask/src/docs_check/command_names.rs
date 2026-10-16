@@ -4,6 +4,7 @@
 
 use super::markdown::{line_of, outline, Outline};
 use super::{command_verbs, patch_retirement, read, sources, Tracked};
+use crate::code_shape::naming::exceptions::COMMAND_FIXTURES;
 use anyhow::Result;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -11,7 +12,6 @@ use std::path::Path;
 const DECLARATIONS: &str = "crates/core/src/command/registration.rs";
 const BUILTIN_MODULE: &str = "crates/kxed/src/app/cli/builtin/mod.rs";
 const BUILTINS: &str = "crates/kxed/src/app/cli/";
-const FIXTURE_CRATE: &str = "crates/smoke/";
 const EXAMPLES: &str = "examples/";
 pub const GUIDES: &[&str] = &["docs/guide/09-commands.md", "docs/en/guide/09-commands.md"];
 pub const SPEC: &str = "docs/SPEC.md";
@@ -38,7 +38,10 @@ pub fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
     let mut failures = Vec::new();
     let mut catalog = Catalog::default();
     for path in tracked.files().filter(|path| path.ends_with(".rs")) {
-        let shipped = sources::is_production(path) && !path.starts_with(FIXTURE_CRATE);
+        let fixture = COMMAND_FIXTURES
+            .iter()
+            .any(|crate_dir| path.starts_with(crate_dir));
+        let shipped = sources::is_production(path) && !fixture;
         if !shipped && !path.starts_with(EXAMPLES) {
             continue;
         }

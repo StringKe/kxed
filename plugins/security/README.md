@@ -17,7 +17,7 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 | 无 | `security` | 进程内计数 |
 | `redis` | `security-redis` | 另有 Redis 后端，计数存在 `RedisPlugin` 的 Redis 里，见 [集群共享限流](#集群共享限流)；设 `security.rate_limit.backend = "redis"` 选它 |
 
-在 `redis` feature 下，plugin 对 `RedisPlugin` 只声明排序软边，不要求 `RedisCapability`。
+在 `storage-redis` feature 下，plugin 对 `RedisPlugin` 只声明排序软边，不要求 `RedisCapability`。
 
 ## Config
 
@@ -27,7 +27,7 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 | `security.rate_limit.requests_per_second` | `100` | `1..=1000000`，每个来源 key 的全局速率 |
 | `security.rate_limit.burst` | `200` | `1..=1000000` |
 | `security.rate_limit.routes` | `[]` | 最多 32 档；每档 `path_prefix`（以 `/` 开头，最多 256 bytes，不含 `?`、`#`、`%XX` 百分号转义、空白与控制字符，不重复）、速率与 `burst`；速率在 `requests_per_second`、`requests_per_minute`、`requests_per_hour` 中恰好写一个，例如登录每分钟 5 次写 `{ path_prefix = "/login", requests_per_minute = 5, burst = 5 }`；速率与 `burst` 均为 `1..=1000000` |
-| `security.rate_limit.backend` | `memory` | `memory` 或 `redis`；`memory` 在进程内计数，注册了 `RedisPlugin` 也不改变；`redis` 用 `RedisPlugin` 连接池上的集群共享计数，需要编入 `redis` feature（facade 为 `security-redis` 或 `cluster-backends`），缺连接池时预检与启动报 `security.rate_limit.backend = "redis" requires redis.url` |
+| `security.rate_limit.backend` | `memory` | `memory` 或 `redis`；`memory` 在进程内计数，注册了 `RedisPlugin` 也不改变；`redis` 用 `RedisPlugin` 连接池上的集群共享计数，需要编入 `storage-redis` feature（facade 为 `security-redis` 或 `cluster-backends`），缺连接池时预检与启动报 `security.rate_limit.backend = "redis" requires redis.url` |
 | `security.rate_limit.backend_timeout` | `"100ms"` | `1ms..=5s`；Redis 后端每次限流判定等待 Redis 的上限 |
 | `security.cors.allow_origins` | `[]` | 最多 128 个 WHATWG URL 序列化形式的 HTTP origin（小写 `scheme://host[:port]`，省略默认端口，没有尾部 `/`、path、query 与 fragment；IPv4 写完整点分十进制，IPv6 写压缩形式，IDN 写 punycode，host 不含百分号编码），每个最多 2048 bytes；不符合时启动失败并在错误中给出应写的形式 |
 | `security.cors.allow_credentials` | `false` | 不能与 wildcard origin 组合 |
