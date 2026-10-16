@@ -103,7 +103,7 @@ async fn admit_root(
         return Err(TaskSubmitError::CancelledBeforeAdmission);
     }
     let id = root.fixed_id.unwrap_or_else(next_id);
-    if shared.lookup(id).is_some() {
+    if shared.get(id).is_some() {
         return Err(TaskSubmitError::IdempotencyConflict);
     }
     let priority = root

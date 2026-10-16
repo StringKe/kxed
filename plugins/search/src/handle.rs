@@ -1,10 +1,10 @@
 use crate::sync::SyncSettings;
 use crate::unprepared::Unprepared;
 use crate::{
-    hydrate, AnalyticsEngine, AnalyticsQuery, AnalyticsRows, Engine, EngineCaps, IndexSchema,
-    IndexWriter, OpOutcome, RawQuery, SearchBackend, SearchEngine, SearchError, SearchHits,
-    SearchRequest, Searchable, Total, DEFAULT_ANALYTICS_ROWS, DEFAULT_LIMIT, MAX_ANALYTICS_ROWS,
-    MAX_LIMIT,
+    hydrate, AnalyticsEngine, AnalyticsQuery, AnalyticsRows, ConfiguredSearchEngine, Engine,
+    EngineCapabilities, IndexSchema, IndexWriter, OperationOutcome, RawQuery, SearchEngine,
+    SearchError, SearchHits, SearchRequest, Searchable, Total, DEFAULT_ANALYTICS_ROWS,
+    DEFAULT_LIMIT, MAX_ANALYTICS_ROWS, MAX_LIMIT,
 };
 use kxed_plugin_seaorm::sea_orm::{DatabaseConnection, EntityTrait};
 use std::sync::Arc;
@@ -38,7 +38,7 @@ pub struct SearchPage<M: EntityTrait> {
 
 /// 业务代码使用的入口。可用的方法由引擎实现的能力 trait 决定：只读引擎没有 `sync`，
 /// 只实现检索的引擎没有 `analyze`，这些限制在编译期生效。
-pub struct Search<E = SearchBackend> {
+pub struct Search<E = ConfiguredSearchEngine> {
     engine: E,
     db: Arc<DatabaseConnection>,
     limits: SearchLimits,
@@ -94,8 +94,8 @@ impl<E: Engine> Search<E> {
         &self.engine
     }
 
-    pub fn caps(&self) -> EngineCaps {
-        self.engine.caps()
+    pub fn capabilities(&self) -> EngineCapabilities {
+        self.engine.capabilities()
     }
 
     pub fn limits(&self) -> SearchLimits {
@@ -139,9 +139,9 @@ impl<E: AnalyticsEngine> Search<E> {
         self.engine.analyze(&query).await
     }
 
-    /// 只对 `caps().raw_sql` 为 true 的引擎开放；租户条件由调用方写进 SQL。
+    /// 只对 `capabilities().raw_sql` 为 true 的引擎开放；租户条件由调用方写进 SQL。
     pub async fn raw(&self, query: RawQuery) -> Result<AnalyticsRows, SearchError> {
-        if !self.engine.caps().raw_sql {
+        if !self.engine.capabilities().raw_sql {
             return Err(SearchError::unsupported("raw SQL"));
         }
         let query = query.with_default_limit(self.limits.max_rows.min(DEFAULT_ANALYTICS_ROWS));
@@ -174,7 +174,7 @@ impl<E: IndexWriter> Search<E> {
         &self,
         model: &M::Model,
         version: u64,
-    ) -> Result<OpOutcome, SearchError> {
+    ) -> Result<OperationOutcome, SearchError> {
         self.ready(M::INDEX).await?;
         let key = M::key(model);
         match M::document(model) {
@@ -192,7 +192,7 @@ impl<E: IndexWriter> Search<E> {
         &self,
         key: &str,
         version: u64,
-    ) -> Result<OpOutcome, SearchError> {
+    ) -> Result<OperationOutcome, SearchError> {
         self.ready(M::INDEX).await?;
         self.engine.delete(M::INDEX, key, version).await
     }

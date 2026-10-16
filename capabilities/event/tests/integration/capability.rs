@@ -167,9 +167,9 @@ async fn plugin_gates_admission_isolates_handlers_and_drains_accepted_work() {
 
     let undecodable = encode_event_frame(Probe::NAME, &Bytes::from_static(&[0xff])).unwrap();
     service.accept(Probe::NAME, undecodable).unwrap();
-    wait_metric(|| service.metrics().decode_reject_total == 1).await;
+    wait_metric(|| service.metrics_snapshot().decode_reject_total == 1).await;
     ctx.emit_fanout(Probe { value: 7 }).unwrap();
-    wait_metric(|| service.metrics().panic_total == 1).await;
+    wait_metric(|| service.metrics_snapshot().panic_total == 1).await;
     ctx.emit_fanout(Probe { value: 2 }).unwrap();
     wait_handled(2).await;
 
@@ -188,7 +188,7 @@ async fn plugin_gates_admission_isolates_handlers_and_drains_accepted_work() {
         service.accept(Probe::NAME, Bytes::new()),
         Err(Reject::Closed)
     );
-    let metrics = service.metrics();
+    let metrics = service.metrics_snapshot();
     assert_eq!(metrics.decode_reject_total, 1);
     assert_eq!(metrics.panic_total, 1);
     wait_metric(|| !capture.envelopes.lock().unwrap().is_empty()).await;

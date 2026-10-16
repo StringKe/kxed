@@ -25,7 +25,7 @@ async fn search_follows_pages_counts_and_releases() {
     stub.get("/v1/query/q-count/final", FINAL);
     let table = LakeTable::in_database("analytics", "orders_v2");
     let lake = serve(&stub).await.with_table("orders", table);
-    assert!(lake.caps().relevance && lake.caps().raw_sql);
+    assert!(lake.capabilities().relevance && lake.capabilities().raw_sql);
     let request = SearchRequest::new(Scope::tenant("tenant_id", 7))
         .text("Rust O'Brien")
         .filter(Filter::any_of("status", ["paid", "sent"]))
@@ -60,7 +60,7 @@ async fn substring_mode_has_no_relevance() {
     stub.post(200, SEARCH_PAGE1);
     stub.get("/v1/query/q-search/final", FINAL);
     let lake = serve(&stub).await.with_text_match(TextMatch::Substring);
-    assert!(!lake.caps().relevance && !lake.caps().full_text);
+    assert!(!lake.capabilities().relevance && !lake.capabilities().full_text);
     let request = SearchRequest::new(Scope::global()).text("Rust");
     let hits = lake.search(&schema(), &request).await.unwrap();
     assert_eq!(

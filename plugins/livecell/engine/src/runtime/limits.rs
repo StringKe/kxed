@@ -50,10 +50,10 @@ pub struct LivecellLimits {
     /// 等待 `drop_component` 的组件队列上限；超出的组件直接放弃并计数，队列因此有界。
     pub max_retiring_components: usize,
     /// 全进程已申报、尚未交还的上传 body 字节，读 body 之前预留，handler 结束后释放。
-    pub max_inflight_upload_bytes: usize,
+    pub max_in_flight_upload_bytes: usize,
     /// 全进程同时在途（读 body 到 handler 结束）的上传条数。存储挂起时 handler 卡住不返回，
     /// 这个上限让它们占不满宿主执行命令的 task 名额。
-    pub max_inflight_uploads: usize,
+    pub max_in_flight_uploads: usize,
     /// 单个 page 同时挂起的上传票据数，防止一个 page 占满全进程的票据表。
     pub max_pending_uploads_per_page: usize,
 }
@@ -91,8 +91,8 @@ impl Default for LivecellLimits {
             command_timeout: Duration::from_secs(20),
             drop_timeout: Duration::from_secs(10),
             max_retiring_components: 8192,
-            max_inflight_upload_bytes: 256 * 1024 * 1024,
-            max_inflight_uploads: 128,
+            max_in_flight_upload_bytes: 256 * 1024 * 1024,
+            max_in_flight_uploads: 128,
             max_pending_uploads_per_page: 8,
         }
     }
@@ -143,7 +143,7 @@ impl LivecellLimits {
                 self.max_queued_commands_per_session,
             ),
             ("max_retiring_components", self.max_retiring_components),
-            ("max_inflight_uploads", self.max_inflight_uploads),
+            ("max_in_flight_uploads", self.max_in_flight_uploads),
             (
                 "max_pending_uploads_per_page",
                 self.max_pending_uploads_per_page,
@@ -162,9 +162,9 @@ impl LivecellLimits {
         if self.max_upload_bytes > 64 * 1024 * 1024 {
             return Err("Livecell max_upload_bytes must not exceed 67108864".to_string());
         }
-        if self.max_inflight_upload_bytes < self.max_upload_bytes {
+        if self.max_in_flight_upload_bytes < self.max_upload_bytes {
             return Err(
-                "Livecell max_inflight_upload_bytes must be >= max_upload_bytes".to_string(),
+                "Livecell max_in_flight_upload_bytes must be >= max_upload_bytes".to_string(),
             );
         }
         if self.max_response_bytes > crate::MAX_BROWSER_RESPONSE_BYTES {

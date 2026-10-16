@@ -112,7 +112,7 @@ async fn commands_on_an_open_page_are_reauthorized_against_its_path() {
             resource: "navigation authorization"
         })
     );
-    assert_eq!(runtime.stats().navigation_unavailable, 1);
+    assert_eq!(runtime.metrics_snapshot().navigation_unavailable, 1);
     assert_eq!(events.load(Ordering::Acquire), 1);
 
     // 撤权后 pagehide 仍能回收 page，Drop 不经路径裁决。
@@ -122,7 +122,7 @@ async fn commands_on_an_open_page_are_reauthorized_against_its_path() {
         .handle(message(&mounted, ClientKind::Drop, "drop"), &viewer)
         .await
         .expect("a revoked viewer can still release its page");
-    assert_eq!(runtime.stats().pages, 0);
+    assert_eq!(runtime.metrics_snapshot().pages, 0);
     assert_eq!(seen.lock().unwrap().len(), checks);
     assert!(seen
         .lock()

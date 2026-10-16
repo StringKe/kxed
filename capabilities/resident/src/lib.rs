@@ -5,7 +5,6 @@ mod actor;
 mod commands;
 mod contract;
 mod ctx;
-mod declaration;
 mod error;
 mod fence;
 #[cfg(feature = "fuzz")]
@@ -21,6 +20,7 @@ mod placement;
 mod plugin;
 mod probe;
 mod reference;
+mod registration;
 mod service;
 mod settings;
 mod table;
@@ -29,7 +29,6 @@ mod wire;
 pub(crate) use contract::ResidentFuture;
 pub use contract::{DeactivateReason, Resident, ResidentCtx, IDLE_TIMEOUT_UNSET};
 pub use ctx::AppCtxResidents;
-pub use declaration::MAX_RESIDENT_MESSAGE_BYTES;
 pub use error::{DeclaredResident, ResidentCallError, ResidentError, ResidentRegistrationError};
 pub use id::{ResidentId, ResidentIdError, MAX_RESIDENT_ID_BYTES};
 pub use kxed_macros::{handles, resident};
@@ -48,6 +47,7 @@ pub use plugin::{ResidentCapability, ResidentPlugin};
 #[doc(hidden)]
 pub use probe::__ResidentResult;
 pub use reference::{ResidentCallFuture, ResidentNotifyFuture, ResidentRef};
+pub use registration::MAX_RESIDENT_MESSAGE_BYTES;
 pub use service::ResidentService;
 pub use settings::{
     ResidentCallRetry, ResidentSettingBound, ResidentSettingRule, ResidentSettings,
@@ -60,7 +60,7 @@ pub use settings::{
 };
 
 #[doc(hidden)]
-pub use declaration::{validate_residents, ResidentRegistration};
+pub use registration::{validate_residents, ResidentRegistration};
 #[doc(hidden)]
 pub use service::inbound::{dispatch_call, dispatch_notify, dispatch_release, erased_resident};
 #[doc(hidden)]

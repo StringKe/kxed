@@ -1,7 +1,7 @@
 //! OpenSearch 原生 SQL 在集群默认 `plugins.query.size_limit`（10000）下的截断报告，需要 `KXED_TEST_SEARCH_OPENSEARCH_URL`。
 
 use kxed_plugin_search::{
-    AnalyticsEngine, ElasticsearchOptions, FieldType, IndexOp, IndexSchema, IndexWriter,
+    AnalyticsEngine, ElasticsearchOptions, FieldType, IndexOperation, IndexSchema, IndexWriter,
     OpenSearchEngine, RawQuery, Refresh,
 };
 use serde_json::json;
@@ -30,8 +30,8 @@ async fn seeded() -> (OpenSearchEngine, String) {
         .filterable(["n"])
         .types([("n", FieldType::Int)]);
     engine.ensure_index(&schema).await.unwrap();
-    let ops: Vec<IndexOp> = (0..DOCS)
-        .map(|n| IndexOp::Upsert {
+    let ops: Vec<IndexOperation> = (0..DOCS)
+        .map(|n| IndexOperation::Upsert {
             key: n.to_string(),
             version: 1,
             document: json!({ "n": n }),

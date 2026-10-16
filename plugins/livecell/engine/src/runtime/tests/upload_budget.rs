@@ -17,7 +17,7 @@ fn credentials(name: &str) -> UploadCredentials {
 fn upload_reservations_share_one_process_byte_budget() {
     let runtime = LivecellRuntime::with_limits(LivecellLimits {
         max_upload_bytes: 8192,
-        max_inflight_upload_bytes: 12288,
+        max_in_flight_upload_bytes: 12288,
         ..LivecellLimits::default()
     })
     .unwrap();
@@ -29,26 +29,26 @@ fn upload_reservations_share_one_process_byte_budget() {
         }
     );
     let second = runtime.upload_reserve(4096).unwrap();
-    assert_eq!(runtime.stats().upload_inflight_bytes, 12288);
-    assert_eq!(runtime.stats().upload_budget_rejected, 1);
+    assert_eq!(runtime.metrics_snapshot().upload_in_flight_bytes, 12288);
+    assert_eq!(runtime.metrics_snapshot().upload_budget_rejected, 1);
     drop(first);
     let third = runtime.upload_reserve(8192).unwrap();
     drop((second, third));
-    assert_eq!(runtime.stats().upload_inflight_bytes, 0);
+    assert_eq!(runtime.metrics_snapshot().upload_in_flight_bytes, 0);
 }
 
 /// 申报 0 字节的上传同样占预算与在途名额：否则在途条数只剩宿主 task 名额约束。
 #[test]
-fn empty_uploads_are_charged_a_fixed_overhead_and_an_inflight_slot() {
+fn empty_uploads_are_charged_a_fixed_overhead_and_an_in_flight_slot() {
     let runtime = LivecellRuntime::with_limits(LivecellLimits {
         max_upload_bytes: 8192,
-        max_inflight_upload_bytes: 12288,
-        max_inflight_uploads: 2,
+        max_in_flight_upload_bytes: 12288,
+        max_in_flight_uploads: 2,
         ..LivecellLimits::default()
     })
     .unwrap();
     let first = runtime.upload_reserve(0).unwrap();
-    assert_eq!(runtime.stats().upload_inflight_bytes, 4096);
+    assert_eq!(runtime.metrics_snapshot().upload_in_flight_bytes, 4096);
     let second = runtime.upload_reserve(0).unwrap();
     assert_eq!(
         runtime.upload_reserve(0).unwrap_err(),
@@ -56,12 +56,12 @@ fn empty_uploads_are_charged_a_fixed_overhead_and_an_inflight_slot() {
             resource: "upload byte budget"
         }
     );
-    assert_eq!(runtime.stats().upload_inflight_bytes, 8192);
+    assert_eq!(runtime.metrics_snapshot().upload_in_flight_bytes, 8192);
     drop(first);
     let third = runtime.upload_reserve(1).unwrap();
     drop((second, third));
-    assert_eq!(runtime.stats().upload_inflight_bytes, 0);
-    assert_eq!(runtime.stats().upload_budget_rejected, 1);
+    assert_eq!(runtime.metrics_snapshot().upload_in_flight_bytes, 0);
+    assert_eq!(runtime.metrics_snapshot().upload_budget_rejected, 1);
 }
 
 /// 小于固定开销的 `max_upload_bytes` 仍能放行一次满额上传。
@@ -69,25 +69,25 @@ fn empty_uploads_are_charged_a_fixed_overhead_and_an_inflight_slot() {
 fn the_fixed_overhead_never_exceeds_one_full_upload() {
     let runtime = LivecellRuntime::with_limits(LivecellLimits {
         max_upload_bytes: 4,
-        max_inflight_upload_bytes: 4,
+        max_in_flight_upload_bytes: 4,
         ..LivecellLimits::default()
     })
     .unwrap();
     let only = runtime.upload_reserve(0).unwrap();
-    assert_eq!(runtime.stats().upload_inflight_bytes, 4);
+    assert_eq!(runtime.metrics_snapshot().upload_in_flight_bytes, 4);
     drop(only);
 }
 
 #[test]
-fn the_inflight_budget_must_admit_one_full_upload() {
+fn the_in_flight_budget_must_admit_one_full_upload() {
     let error = LivecellRuntime::with_limits(LivecellLimits {
         max_upload_bytes: 8,
-        max_inflight_upload_bytes: 7,
+        max_in_flight_upload_bytes: 7,
         ..LivecellLimits::default()
     })
     .err()
     .expect("a budget below one upload is rejected");
-    assert!(error.contains("max_inflight_upload_bytes"), "{error}");
+    assert!(error.contains("max_in_flight_upload_bytes"), "{error}");
 }
 
 #[tokio::test]
@@ -134,7 +134,7 @@ async fn handler_and_discard_outcomes_are_counted() {
             }
         );
     }
-    let stats = runtime.stats();
+    let stats = runtime.metrics_snapshot();
     assert_eq!(
         (
             stats.upload_handler_ok,
@@ -150,5 +150,5 @@ async fn handler_and_discard_outcomes_are_counted() {
     );
 
     runtime.record_upload_cleanup_fallback();
-    assert_eq!(runtime.stats().upload_cleanup_fallback, 1);
+    assert_eq!(runtime.metrics_snapshot().upload_cleanup_fallback, 1);
 }

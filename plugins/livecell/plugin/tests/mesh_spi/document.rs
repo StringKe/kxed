@@ -35,11 +35,19 @@ async fn a_first_document_that_fails_to_render_releases_the_mounted_page() {
         .unwrap();
     let body: Value = serde_json::from_slice(&body).expect("JSON error body");
     assert_eq!(body, json!({"error": "livecell document render failed"}));
-    assert_eq!(runtime.stats().pages, 0, "local first render leaked a page");
+    assert_eq!(
+        runtime.metrics_snapshot().pages,
+        0,
+        "local first render leaked a page"
+    );
 
     let render = json!({"path": "/probe", "query": null, "session": null});
     let reply = ask(&inbound, PEER, "Render", 0, render).await;
     assert_eq!(reply["Inline"]["http_status"], 500, "{reply}");
-    assert_eq!(runtime.stats().pages, 0, "owner first render leaked a page");
+    assert_eq!(
+        runtime.metrics_snapshot().pages,
+        0,
+        "owner first render leaked a page"
+    );
     running.shutdown().await.expect("shutdown livecell");
 }

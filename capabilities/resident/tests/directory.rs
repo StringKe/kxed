@@ -82,7 +82,7 @@ async fn a_placement_change_wakes_the_subscriber_and_ownership_queries_never_act
     .await;
 
     let account = service.of::<Account>(ResidentId::new("account-1").unwrap());
-    assert_eq!(account.owned_locally(), Ok(true));
+    assert_eq!(account.is_owned_locally(), Ok(true));
     assert_eq!(service.active(), 0, "归属查询不得触发冷激活");
     assert_eq!(service.metrics_snapshot().activate_ok, 0);
 
@@ -111,7 +111,7 @@ async fn a_placement_change_wakes_the_subscriber_and_ownership_queries_never_act
         "placement degraded",
     )
     .await;
-    assert_eq!(account.owned_locally(), Err(ResidentError::Unavailable));
+    assert_eq!(account.is_owned_locally(), Err(ResidentError::Unavailable));
 
     // 订阅循环自己持有 service：关闭信号只能来自 drain 与 shutdown，不能等 service 被 drop。
     manager.begin_shutdown();

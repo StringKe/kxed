@@ -244,7 +244,7 @@ impl AccountService for SeaOrmAccountService {
         self.remove_totp(viewer, password, code).await
     }
 
-    fn admin(&self) -> Option<AccountAdminRef<'_>> {
+    fn admin_ref(&self) -> Option<AccountAdminRef<'_>> {
         Some(AccountAdminRef::new(self))
     }
 }

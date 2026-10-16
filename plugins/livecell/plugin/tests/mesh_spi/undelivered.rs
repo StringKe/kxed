@@ -100,13 +100,13 @@ async fn an_executed_command_whose_reply_cannot_be_staged_is_not_reported_as_rej
         "an executed command must ask the browser to resync, not to resend: {reply}"
     );
 
-    let pages = runtime.stats().pages;
+    let pages = runtime.metrics_snapshot().pages;
     let remount = message(&page, "remount", "/big");
     let forwarded = json!({"session": page.session, "body": remount});
     let reply = ask(&inbound, PEER, "Message", 0, forwarded).await;
     assert_eq!(reply, json!("Busy"));
     assert_eq!(
-        runtime.stats().pages,
+        runtime.metrics_snapshot().pages,
         pages - 1,
         "the replaced page is retired and the undeliverable new page is dropped"
     );

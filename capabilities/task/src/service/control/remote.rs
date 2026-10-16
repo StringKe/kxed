@@ -6,7 +6,7 @@ use crate::handle::{TaskControl, TaskResult};
 use crate::metrics::ResultReadOutcome;
 use crate::service::{ServiceInner, TaskService};
 use crate::{
-    CancelOutcome, ResultReadError, TaskControlError, TaskControlOp, TaskControlUnreachable,
+    CancelOutcome, ResultReadError, TaskControlError, TaskControlOperation, TaskControlUnreachable,
     TaskFuture, TaskHandle, TaskId, TaskLookupError, TaskOutcome, TaskOwnerTag, TaskSpec,
     TaskStatus, TaskStatusError,
 };
@@ -34,7 +34,7 @@ pub(in crate::service) struct RemoteControl<T: TaskSpec> {
 impl<T: TaskSpec> RemoteControl<T> {
     async fn ask<R: DeserializeOwned>(
         &self,
-        op: TaskControlOp,
+        op: TaskControlOperation,
     ) -> Result<R, TaskControlUnreachable> {
         let deadline = self.local.settings.control_timeout();
         let Some(request) = encode_request::<T>(self.id, deadline) else {
@@ -53,7 +53,7 @@ impl<T: TaskSpec> TaskControl<T> for RemoteControl<T> {
     fn status(&self) -> TaskFuture<'_, Result<TaskStatus, TaskStatusError>> {
         Box::pin(async move {
             let reply: TaskStatusReply = self
-                .ask(TaskControlOp::Status)
+                .ask(TaskControlOperation::Status)
                 .await
                 .map_err(|_| TaskStatusError::OwnerUnavailable)?;
             match reply {
@@ -76,7 +76,7 @@ impl<T: TaskSpec> TaskControl<T> for RemoteControl<T> {
             loop {
                 let started = tokio::time::Instant::now();
                 let reply: TaskResultReply = self
-                    .ask(TaskControlOp::Result)
+                    .ask(TaskControlOperation::Result)
                     .await
                     .map_err(|_| ResultReadError::OwnerUnavailable)?;
                 match reply {
@@ -105,7 +105,7 @@ impl<T: TaskSpec> TaskControl<T> for RemoteControl<T> {
     fn cancel(&self) -> TaskFuture<'_, Result<CancelOutcome, TaskControlError>> {
         Box::pin(async move {
             let reply: TaskCancelReply = self
-                .ask(TaskControlOp::Cancel)
+                .ask(TaskControlOperation::Cancel)
                 .await
                 .map_err(|_| TaskControlError::OwnerUnavailable)?;
             match reply {
@@ -151,10 +151,10 @@ impl TaskService {
         let Some(request) = encode_request::<T>(id, deadline) else {
             return Err(TaskLookupError::OwnerUnavailable);
         };
-        let mut replies = self
-            .inner
-            .control
-            .broadcast(TaskControlOp::Status, request, deadline);
+        let mut replies =
+            self.inner
+                .control
+                .broadcast(TaskControlOperation::Status, request, deadline);
         let mut unresolved = false;
         let mut mismatch: Option<TaskControlMismatch> = None;
         while let Some((tag, reply)) = replies.next().await {

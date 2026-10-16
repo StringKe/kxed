@@ -2,7 +2,7 @@ use bytes::Bytes;
 use futures_util::stream::FuturesUnordered;
 use kxed_task::{
     InstalledTaskAdapter, LocalCronPlacement, RemoteExecuteError, RemoteExecuteFuture,
-    TaskAffinity, TaskControlAdapter, TaskControlFanout, TaskControlFuture, TaskControlOp,
+    TaskAffinity, TaskControlAdapter, TaskControlFanout, TaskControlFuture, TaskControlOperation,
     TaskControlUnreachable, TaskHandle, TaskId, TaskLookupError, TaskOwnerTag, TaskRoute,
     TaskRouteAdapter, TaskService, TaskSettings, TaskSpec,
 };
@@ -74,19 +74,19 @@ pub struct ControlCounts {
 }
 
 impl ControlCounts {
-    fn record(&self, op: TaskControlOp) {
+    fn record(&self, op: TaskControlOperation) {
         self.counter(op).fetch_add(1, Ordering::AcqRel);
     }
 
-    pub fn get(&self, op: TaskControlOp) -> usize {
+    pub fn get(&self, op: TaskControlOperation) -> usize {
         self.counter(op).load(Ordering::Acquire)
     }
 
-    fn counter(&self, op: TaskControlOp) -> &AtomicUsize {
+    fn counter(&self, op: TaskControlOperation) -> &AtomicUsize {
         match op {
-            TaskControlOp::Status => &self.status,
-            TaskControlOp::Result => &self.result,
-            TaskControlOp::Cancel => &self.cancel,
+            TaskControlOperation::Status => &self.status,
+            TaskControlOperation::Result => &self.result,
+            TaskControlOperation::Cancel => &self.cancel,
         }
     }
 }
@@ -126,7 +126,7 @@ fn unreachable_for(code: u8) -> Option<TaskControlUnreachable> {
 /// adapter 必须同样在期限处截断，否则 owner 侧等待预算算错在这里看不出来。
 async fn forward(
     service: TaskService,
-    op: TaskControlOp,
+    op: TaskControlOperation,
     request: Bytes,
     deadline: Duration,
 ) -> Result<Bytes, TaskControlUnreachable> {
@@ -140,7 +140,7 @@ async fn forward(
 impl TaskControlAdapter for ForwardControlAdapter {
     fn broadcast(
         &self,
-        op: TaskControlOp,
+        op: TaskControlOperation,
         request: Bytes,
         deadline: Duration,
     ) -> TaskControlFanout {
@@ -169,7 +169,7 @@ impl TaskControlAdapter for ForwardControlAdapter {
     fn send_to(
         &self,
         target: TaskOwnerTag,
-        op: TaskControlOp,
+        op: TaskControlOperation,
         request: Bytes,
         deadline: Duration,
     ) -> TaskControlFuture {

@@ -19,7 +19,7 @@ pub use opensearch::OpenSearchEngine;
 pub use options::{ClusterAuth, ElasticsearchOptions, OpenSearchOptions, Refresh};
 
 use crate::http::{HttpClient, Reply};
-use crate::{EngineCaps, SearchError};
+use crate::{EngineCapabilities, SearchError};
 use options::name_byte;
 use reqwest::Method;
 use serde_json::Value;
@@ -75,8 +75,8 @@ impl Cluster {
     }
 
     /// CountDistinct 用 cardinality 聚合，基数超过 40000 时是近似值。
-    pub(crate) fn caps(&self) -> EngineCaps {
-        EngineCaps {
+    pub(crate) fn capabilities(&self) -> EngineCapabilities {
+        EngineCapabilities {
             relevance: true,
             full_text: true,
             filters: true,
@@ -186,8 +186,8 @@ pub(crate) fn missing_index(index: &str) -> SearchError {
 macro_rules! delegate_engine {
     ($engine:ident) => {
         impl $crate::Engine for $engine {
-            fn caps(&self) -> $crate::EngineCaps {
-                self.0.caps()
+            fn capabilities(&self) -> $crate::EngineCapabilities {
+                self.0.capabilities()
             }
         }
 
@@ -231,7 +231,7 @@ macro_rules! delegate_engine {
                 key: &str,
                 version: u64,
                 document: serde_json::Value,
-            ) -> Result<$crate::OpOutcome, $crate::SearchError> {
+            ) -> Result<$crate::OperationOutcome, $crate::SearchError> {
                 self.0.upsert(index, key, version, document).await
             }
 
@@ -240,15 +240,15 @@ macro_rules! delegate_engine {
                 index: &str,
                 key: &str,
                 version: u64,
-            ) -> Result<$crate::OpOutcome, $crate::SearchError> {
+            ) -> Result<$crate::OperationOutcome, $crate::SearchError> {
                 self.0.delete(index, key, version).await
             }
 
             async fn upsert_batch(
                 &self,
                 index: &str,
-                ops: Vec<$crate::IndexOp>,
-            ) -> Result<Vec<$crate::OpOutcome>, $crate::SearchError> {
+                ops: Vec<$crate::IndexOperation>,
+            ) -> Result<Vec<$crate::OperationOutcome>, $crate::SearchError> {
                 self.0.write_batch(index, ops).await
             }
 

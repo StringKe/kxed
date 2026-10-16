@@ -77,7 +77,7 @@ async fn dropping_remote_ask_drops_a_running_handler_and_releases_capacity() {
     task.abort();
     let _ = task.await;
     wait_for(handler.dropped.as_ref(), 1).await;
-    wait_for(&receiver.inner.metrics.remote_ask_inflight, 0).await;
+    wait_for(&receiver.inner.metrics.remote_ask_in_flight, 0).await;
     assert_eq!(receiver.inner.ask_handlers.available_permits(), ASK_SLOTS);
     assert_eq!(
         sender.inner.metrics.ask_cancel_sent.load(Ordering::Acquire),
@@ -115,10 +115,10 @@ async fn cancel_before_handler_prevents_execution_and_releases_registry_slot() {
             .ask(Dest::Node(peer), 40, Bytes::new(), Duration::from_secs(30))
             .await
     });
-    wait_for(&receiver.inner.metrics.remote_ask_inflight, 1).await;
+    wait_for(&receiver.inner.metrics.remote_ask_in_flight, 1).await;
     task.abort();
     let _ = task.await;
-    wait_for(&receiver.inner.metrics.remote_ask_inflight, 0).await;
+    wait_for(&receiver.inner.metrics.remote_ask_in_flight, 0).await;
     assert_eq!(handler.started.load(Ordering::Acquire), 0);
     drop(permits);
     assert_eq!(receiver.inner.ask_handlers.available_permits(), ASK_SLOTS);
@@ -174,7 +174,7 @@ async fn remote_deadline_cancels_and_drops_the_running_handler() {
         .await;
     assert_eq!(result, Err(AskError::Timeout));
     wait_for(handler.dropped.as_ref(), 1).await;
-    wait_for(&receiver.inner.metrics.remote_ask_inflight, 0).await;
+    wait_for(&receiver.inner.metrics.remote_ask_in_flight, 0).await;
     sender.shutdown().await;
     receiver.shutdown().await;
 }
@@ -242,7 +242,10 @@ async fn an_ask_rejected_at_enqueue_is_never_delivered_and_sends_no_cancel() {
         sender.inner.metrics.ask_cancel_sent.load(Ordering::Acquire),
         0
     );
-    assert_eq!(sender.inner.metrics.ask_inflight.load(Ordering::Acquire), 0);
+    assert_eq!(
+        sender.inner.metrics.ask_in_flight.load(Ordering::Acquire),
+        0
+    );
     assert_eq!(handler.started.load(Ordering::Acquire), 0);
     sender.shutdown().await;
     receiver.shutdown().await;

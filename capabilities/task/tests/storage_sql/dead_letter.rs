@@ -5,7 +5,7 @@ use kxed_core::AppCtxAccess as _;
 use kxed_task::storage::{Inspection, TaskStore};
 use kxed_task::{
     DeadLetterQuery, DeadLetterReplay, NormalTask, ParseTaskIdError, RetryPolicy, TaskControlError,
-    TaskCtx, TaskFailure, TaskHandle, TaskId, TaskMode, TaskOutcome, TaskRegistrationError,
+    TaskCtx, TaskFailure, TaskHandle, TaskId, TaskMode, TaskOutcome, TaskRegisterError,
     TaskService, TaskSpec, TaskStatus,
 };
 use serde::{Deserialize, Serialize};
@@ -173,7 +173,7 @@ async fn dead_letter_declarations_require_durable_storage() {
     let service = TaskService::new(settings()).unwrap();
     assert_eq!(
         service.register_normal::<Doomed>(),
-        Err(TaskRegistrationError::DeadLetterRequiresDurable { key: Doomed::KEY })
+        Err(TaskRegisterError::DeadLetterRequiresDurable { key: Doomed::KEY })
     );
     service.register_normal::<Plain>().unwrap();
     assert!(service

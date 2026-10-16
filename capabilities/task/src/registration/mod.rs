@@ -1,10 +1,10 @@
 use crate::identity::{key_of, RESERVED_TASK_KEY_MAX};
-use crate::{TaskMode, TaskRegistrationError, TaskService};
+use crate::{TaskMode, TaskRegisterError, TaskService};
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
 #[doc(hidden)]
-pub type TaskRegister = fn(&TaskService) -> Result<(), TaskRegistrationError>;
+pub type TaskRegister = fn(&TaskService) -> Result<(), TaskRegisterError>;
 
 #[doc(hidden)]
 pub struct TaskRegistration {
@@ -25,7 +25,7 @@ pub struct TaskRegistration {
     pub dead_letter: bool,
     pub register: TaskRegister,
     /// `TaskSpec::storage_refusal`；没有持久存储时预检与注册据此给出同一个错误。
-    pub storage_refusal: fn() -> Option<TaskRegistrationError>,
+    pub storage_refusal: fn() -> Option<TaskRegisterError>,
 }
 
 inventory::collect!(TaskRegistration);
@@ -243,7 +243,7 @@ pub enum TaskRegistryError {
     #[error("Task declaration `{name}` cannot be installed: {source}")]
     Registration {
         name: &'static str,
-        source: TaskRegistrationError,
+        source: TaskRegisterError,
     },
 }
 

@@ -95,7 +95,7 @@ async fn a_navigation_mount_past_the_deadline_is_judged_by_the_mount_itself() {
     .await
     .expect("the navigation mount is cut off at the command deadline");
     assert_eq!(answered, Err(RuntimeError::Navigation(MountError::Timeout)));
-    let stats = runtime.stats();
+    let stats = runtime.metrics_snapshot();
     assert_eq!((stats.mount_timeouts, stats.command_timeouts), (1, 0));
     assert_eq!(stats.retiring_components, 1);
     assert!(
@@ -156,7 +156,7 @@ async fn a_navigation_whose_old_drop_outlives_the_deadline_still_returns_the_new
         .lock()
         .unwrap()
         .contains_key(&mounted.page));
-    let stats = runtime.stats();
+    let stats = runtime.metrics_snapshot();
     assert_eq!((stats.pages, stats.command_timeouts), (1, 0));
     assert_eq!(
         stats.retiring_components, 1,
@@ -192,7 +192,7 @@ async fn a_command_past_its_deadline_hands_a_stalled_drop_to_the_retiring_queue(
         })
     );
     assert_eq!(probe.drops.load(Ordering::SeqCst), 1);
-    let stats = runtime.stats();
+    let stats = runtime.metrics_snapshot();
     assert_eq!((stats.pages, stats.command_timeouts), (0, 1));
     assert_eq!(
         stats.retiring_components, 1,
@@ -228,7 +228,7 @@ async fn a_cancelled_retire_requeues_the_component_and_clears_the_session_entry(
         .get(&mounted.session)
         .is_none_or(|session| !session.pages.contains_key(&mounted.page)));
     assert_eq!(
-        runtime.stats().retiring_components,
+        runtime.metrics_snapshot().retiring_components,
         1,
         "the component returns to the retiring queue"
     );
@@ -249,9 +249,9 @@ async fn a_first_mount_cancelled_by_its_caller_hands_the_component_to_the_retiri
     mounting.abort();
     assert!(mounting.await.is_err_and(|error| error.is_cancelled()));
 
-    let stats = runtime.stats();
+    let stats = runtime.metrics_snapshot();
     assert_eq!((stats.pages, stats.retiring_components), (0, 1));
     runtime.sweep_expired().await;
     assert_eq!(probe.drops.load(Ordering::SeqCst), 1);
-    assert_eq!(runtime.stats().retiring_components, 0);
+    assert_eq!(runtime.metrics_snapshot().retiring_components, 0);
 }

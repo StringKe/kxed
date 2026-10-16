@@ -2,7 +2,7 @@ use crate::TaskMode;
 
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-pub enum TaskRegistrationError {
+pub enum TaskRegisterError {
     #[error("Task key {0} is already registered")]
     DuplicateKey(u64),
     #[error("Task name `{name}` is declared twice; give one of them #[task(name = \"..\")]")]

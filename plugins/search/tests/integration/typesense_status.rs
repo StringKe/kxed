@@ -5,7 +5,7 @@ use axum::http::{Method, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::Router;
 use kxed_plugin_search::{
-    IndexOp, IndexSchema, IndexWriter, Scope, SearchEngine, SearchError, SearchRequest,
+    IndexOperation, IndexSchema, IndexWriter, Scope, SearchEngine, SearchError, SearchRequest,
     TypesenseEngine,
 };
 use serde_json::json;
@@ -119,7 +119,7 @@ async fn a_failed_alias_put_after_dropping_the_collection_is_retried() {
 #[tokio::test]
 async fn writes_to_a_missing_collection_are_unavailable() {
     let (engine, _) = serve(false, 0).await;
-    let upsert = vec![IndexOp::Upsert {
+    let upsert = vec![IndexOperation::Upsert {
         key: "1".into(),
         version: 1,
         document: json!({"title": "a"}),
@@ -128,7 +128,7 @@ async fn writes_to_a_missing_collection_are_unavailable() {
         engine.upsert_batch("docs", upsert).await,
         Err(SearchError::Unavailable)
     );
-    let delete = vec![IndexOp::Delete {
+    let delete = vec![IndexOperation::Delete {
         key: "1".into(),
         version: 1,
     }];
@@ -142,7 +142,7 @@ async fn writes_to_a_missing_collection_are_unavailable() {
 #[tokio::test]
 async fn resource_exhaustion_rejections_are_unavailable() {
     let (engine, stub) = serve_with(true, 0, true).await;
-    let upsert = vec![IndexOp::Upsert {
+    let upsert = vec![IndexOperation::Upsert {
         key: "1".into(),
         version: 1,
         document: json!({"title": "a"}),
@@ -151,7 +151,7 @@ async fn resource_exhaustion_rejections_are_unavailable() {
         engine.upsert_batch("docs", upsert).await,
         Err(SearchError::Unavailable)
     );
-    let delete = vec![IndexOp::Delete {
+    let delete = vec![IndexOperation::Delete {
         key: "1".into(),
         version: 1,
     }];
@@ -206,12 +206,12 @@ async fn a_batch_whose_requests_together_outlast_the_timeout_is_unavailable() {
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
     let engine = TypesenseEngine::new(&url, "key", Duration::from_millis(500)).unwrap();
     let ops = vec![
-        IndexOp::Upsert {
+        IndexOperation::Upsert {
             key: "1".into(),
             version: 1,
             document: json!({"title": "a"}),
         },
-        IndexOp::Delete {
+        IndexOperation::Delete {
             key: "2".into(),
             version: 1,
         },

@@ -214,7 +214,7 @@ async fn a_file_written_after_its_request_was_dropped_is_handed_back_for_deletio
     assert!(uploads.discarded.lock().unwrap().is_empty());
     uploads.release.notify_one();
     uploads.discarded_eventually("stored/stall.txt").await;
-    let stats = uploads.runtime.stats();
+    let stats = uploads.runtime.metrics_snapshot();
     assert_eq!((stats.upload_handler_ok, stats.upload_discard_ok), (1, 1));
     uploads.shutdown().await;
 }
@@ -222,16 +222,16 @@ async fn a_file_written_after_its_request_was_dropped_is_handed_back_for_deletio
 /// 字节预算在读 body 之前判定；请求断开后仍在写入的 handler 继续占着它的字节。
 /// 每条上传至少按 min(4096, max_upload_bytes) 计费，申报 3 字节在这里扣 4。
 #[tokio::test]
-async fn an_upload_beyond_the_inflight_byte_budget_is_refused_before_its_body_is_read() {
+async fn an_upload_beyond_the_in_flight_byte_budget_is_refused_before_its_body_is_read() {
     let uploads = Uploads::boot_with(LivecellLimits {
         max_upload_bytes: 4,
-        max_inflight_upload_bytes: 4,
+        max_in_flight_upload_bytes: 4,
         ..LivecellLimits::default()
     })
     .await;
     let page = uploads.open().await;
     uploads.drop_mid_handler(&page).await;
-    assert_eq!(uploads.runtime.stats().upload_inflight_bytes, 4);
+    assert_eq!(uploads.runtime.metrics_snapshot().upload_in_flight_bytes, 4);
 
     let page = uploads.open().await;
     let refused = uploads
@@ -242,12 +242,12 @@ async fn an_upload_beyond_the_inflight_byte_budget_is_refused_before_its_body_is
         .unwrap();
     assert_eq!(refused.status(), StatusCode::SERVICE_UNAVAILABLE);
     assert!(refused.headers().contains_key(header::RETRY_AFTER));
-    assert_eq!(uploads.runtime.stats().upload_budget_rejected, 1);
+    assert_eq!(uploads.runtime.metrics_snapshot().upload_budget_rejected, 1);
 
     uploads.release.notify_one();
     uploads.discarded_eventually("stored/stall.txt").await;
     let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
-    while uploads.runtime.stats().upload_inflight_bytes != 0 {
+    while uploads.runtime.metrics_snapshot().upload_in_flight_bytes != 0 {
         assert!(
             tokio::time::Instant::now() < deadline,
             "budget never returned"
@@ -260,9 +260,9 @@ async fn an_upload_beyond_the_inflight_byte_budget_is_refused_before_its_body_is
 
 /// 上传在途名额加收尾名额超过 plugin task group 的一半时 build 期拒绝，命令不会被上传挤占。
 #[tokio::test]
-async fn too_many_inflight_uploads_fail_the_build() {
+async fn too_many_in_flight_uploads_fail_the_build() {
     let limits = LivecellLimits {
-        max_inflight_uploads: 257,
+        max_in_flight_uploads: 257,
         ..LivecellLimits::default()
     };
     let livecell = LivecellPlugin::limits(limits).unwrap();
@@ -271,7 +271,7 @@ async fn too_many_inflight_uploads_fail_the_build() {
         .boot_http(Router::new(), None)
         .await;
     let error = format!("{:?}", booted.err().expect("the build must fail closed"));
-    assert!(error.contains("max_inflight_uploads"), "{error}");
+    assert!(error.contains("max_in_flight_uploads"), "{error}");
 }
 
 /// handler 声明存储暂时满载：浏览器得到可重试的 503，不计入 handler 失败。
@@ -287,7 +287,7 @@ async fn a_busy_upload_handler_answers_a_retryable_503() {
         .unwrap();
     assert_eq!(busy.status(), StatusCode::SERVICE_UNAVAILABLE);
     assert!(busy.headers().contains_key(header::RETRY_AFTER));
-    let stats = uploads.runtime.stats();
+    let stats = uploads.runtime.metrics_snapshot();
     assert_eq!(stats.upload_handler_failed, 0);
     assert_eq!(stats.upload_handler_unavailable, 1);
     assert_eq!(uploads.upload("ok.txt", 3, "abc").await, StatusCode::OK);
@@ -298,7 +298,7 @@ async fn a_busy_upload_handler_answers_a_retryable_503() {
 #[tokio::test]
 async fn a_stalled_upload_handler_leaves_commands_running() {
     let uploads = Uploads::boot_with(LivecellLimits {
-        max_inflight_uploads: 1,
+        max_in_flight_uploads: 1,
         ..LivecellLimits::default()
     })
     .await;
@@ -313,7 +313,7 @@ async fn a_stalled_upload_handler_leaves_commands_running() {
         .unwrap();
     assert_eq!(refused.status(), StatusCode::SERVICE_UNAVAILABLE);
     assert!(refused.headers().contains_key(header::RETRY_AFTER));
-    assert_eq!(uploads.runtime.stats().upload_budget_rejected, 1);
+    assert_eq!(uploads.runtime.metrics_snapshot().upload_budget_rejected, 1);
 
     let event = json!({
         "version": PROTOCOL_VERSION, "connection": page[1], "page": page[0], "csrf": page[2],
@@ -326,7 +326,7 @@ async fn a_stalled_upload_handler_leaves_commands_running() {
         .unwrap();
     let response = uploads.router.clone().oneshot(command).await.unwrap();
     assert_eq!(response.status(), StatusCode::OK);
-    assert_eq!(uploads.runtime.stats().command_busy_rejected, 0);
+    assert_eq!(uploads.runtime.metrics_snapshot().command_busy_rejected, 0);
 
     uploads.release.notify_one();
     uploads.discarded_eventually("stored/stall.txt").await;

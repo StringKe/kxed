@@ -79,13 +79,13 @@ pub(in crate::drivers) async fn session_push(window: Duration) -> Result<Report,
         move || -> LoadFuture {
             let (runtime, html) = (runtime.clone(), html.clone());
             Box::pin(async move {
-                let before = runtime.stats().session_push_lagged;
+                let before = runtime.metrics_snapshot().session_push_lagged;
                 runtime
                     .realtime(TOPIC, "feed", html)
                     .await
                     .map_err(|error| format!("push: {error:?}"))?;
                 tokio::task::yield_now().await;
-                if runtime.stats().session_push_lagged > before {
+                if runtime.metrics_snapshot().session_push_lagged > before {
                     Ok(Outcome::Rejected)
                 } else {
                     Ok(Outcome::Accepted)

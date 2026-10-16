@@ -27,7 +27,7 @@
 | 宏 | 参数，都可省 |
 |---|---|
 | `#[kxed::main]` | 不接受参数 |
-| `#[task]` | `name`、`aliases`、`max_input`、`max_result`、`dead_letter`、`priority`、`queue`、`retry`、`exclusive`、`exclusive_mode`、`unique`、`unique_until`、`rate`、`global_concurrency` |
+| `#[task]` | `name`、`aliases`、`max_input`、`max_result`、`dead_letter`、`priority`、`queue`、`retry`、`exclusive`、`exclusive_policy`、`unique`、`unique_until`、`rate`、`global_concurrency` |
 | `#[event]` | `name` |
 | `#[on]` | 事件类型路径必填；`every_process` 或 `durable`；`durable` 另可写 `name`、`aliases` |
 | `#[dispatch]` | `name` |
@@ -57,7 +57,7 @@ impl NormalTask for WordCount {
 | error | `run`、`map` 或 `reduce` 返回的 `Result<O, E>` 的 `E`；写 `Result<O>` 这类单参数别名（如应用自己的 `type Result<T> = std::result::Result<T, MyError>`）时取别名里的错误类型；错误类型要能序列化，`kxed::Result` 的 `Box<dyn Error>` 不能作 Task 错误；错误类型不能序列化时首条报错是宏生成的 ``cannot be a Task error: Task errors are stored with the task record and must be Serialize + Deserialize``，标签写出改法，其后的 `serde::Deserialize`、`serde::Serialize` 约束报错是同一个原因，改成 `Result<O, AppErr>` 或给错误类型 derive `Serialize` 与 `Deserialize` |
 | child | impl 块里的 `type Child = ..;` |
 
-impl 块里写了 `async fn failed(self, ctx: &TaskCtx, failure: TaskFailure<E>)` 的 `NormalTask` 生成 `TaskSpec::FAILED_HOOK = true`，最终失败时运行这个钩子，见 [SPEC 第 7.1 节](../../docs/SPEC.md#71-封闭类型和声明)。`exclusive` 与 `unique` 模板写错时编译失败并给出改法，引用不存在的字段由 rustc 报 E0026；`unique` 生成 `TaskSpec::unique_key`。`exclusive_mode = "skip"` 让同键后来者以 `Cancelled` 结束，`unique_until = "started"` 只挡到同键那一条开始执行；`exclusive_mode` 必须与 `exclusive` 一起写，`unique_until` 必须与 `unique` 一起写，单独写时编译失败并给出改法。`rate = "60/1m"` 生成 `TaskSpec::RATE`（`TaskRate`，窗口展开成毫秒常量），`global_concurrency = 2` 生成 `TaskSpec::GLOBAL_CONCURRENCY`，两者写错或写在 Map 与 MapReduce 上时编译失败。
+impl 块里写了 `async fn failed(self, ctx: &TaskCtx, failure: TaskFailure<E>)` 的 `NormalTask` 生成 `TaskSpec::FAILED_HOOK = true`，最终失败时运行这个钩子，见 [SPEC 第 7.1 节](../../docs/SPEC.md#71-封闭类型和声明)。`exclusive` 与 `unique` 模板写错时编译失败并给出改法，引用不存在的字段由 rustc 报 E0026；`unique` 生成 `TaskSpec::unique_key`。`exclusive_policy = "skip"` 让同键后来者以 `Cancelled` 结束，`unique_until = "started"` 只挡到同键那一条开始执行；`exclusive_policy` 必须与 `exclusive` 一起写，`unique_until` 必须与 `unique` 一起写，单独写时编译失败并给出改法。`rate = "60/1m"` 生成 `TaskSpec::RATE`（`TaskRate`，窗口展开成毫秒常量），`global_concurrency = 2` 生成 `TaskSpec::GLOBAL_CONCURRENCY`，两者写错或写在 Map 与 MapReduce 上时编译失败。
 
 struct 自己 derive `Serialize` 与 `Deserialize`。在 struct 上写 `#[task]`，或在属性里写 `mode`、`output`、`error`、`child`，编译失败并说明这些项取自 impl 块。
 
@@ -125,7 +125,7 @@ fn check_chat(config: &ChatConfig) -> Result<(), String> { .. }
 ```rust,ignore
 /// 为一张订单提交扣款，由服务进程执行。
 #[derive(Command)]
-#[command(name = "orders charge")]
+#[command(name = "orders charge create")]
 pub(crate) struct ChargeOrder {
     /// 订单号
     order: u64,
@@ -140,11 +140,11 @@ impl Command for ChargeOrder {
 }
 ```
 
-这条命令写成 `./app orders charge 7 --attempts 3 --dry-run`，`--attempts` 也可以写 `-a`。derive 生成参数声明与登记，命令体写在 `impl Command` 里；漏写 `impl Command` 时编译失败。结构体不能带泛型，字段要有名字或是 unit struct。
+这条命令写成 `./app orders charge create 7 --attempts 3 --dry-run`，`--attempts` 也可以写 `-a`。derive 生成参数声明与登记，命令体写在 `impl Command` 里；漏写 `impl Command` 时编译失败。结构体不能带泛型，字段要有名字或是 unit struct。
 
 | `#[command(..)]` | 含义 |
 |---|---|
-| `name = "orders charge"` | 必填。空格分隔的命令路径，每段小写 kebab-case、以字母开头；首段不能是 `serve` 或 `help` |
+| `name = "orders charge create"` | 必填。空格分隔的命令路径，每段小写 kebab-case、以字母开头；首段不能是 `serve` 或 `help` |
 | `about = ".."`、`long_about = ".."` | `--help` 里的说明；缺省取类型 rustdoc 的第一段与其余各段 |
 | `offline` | 只读编进 binary 的声明与配置，不启动 plugin；不写时是启动档 |
 | `destructive` | 终端上确认一次，非终端要带 `--force`；`--force` 由框架加，选项不能叫 `force` |
@@ -173,7 +173,7 @@ impl Command for ChargeOrder {
 | `conflicts_with = "field"`、`requires = "field"` | 写本命令另一个字段的名字，可重复写；名字不是本命令的另一个字段时，报错点出写错的那个属性 |
 | `required_unless = "field"` | 所列字段一个都没给时本参数必填，表达「id 或 `--all`」这类二选一；只能写在 `Option<T>` 或 `Vec<T>` 字段上，可重复写 |
 
-选项名不能是全局选项 `json`、`color`、`env`、`verbose`、`help`、`version`，短名不能是 `v`、`h`、`V`，破坏性命令另保留 `force`；位置参数的字段名不受保留名约束。两个字段不能用同一个选项名或短名。字段类型不能从命令行文本解析时，报错首行是 `` `T` cannot be a command argument `` 并给出改法。这些都在编译期失败并给出改法，原文见 [`command_declaration.stderr`](../kxed/tests/ui/fail/command_declaration.stderr)。命令的两档、输出与退出码见 [SPEC 第 2 节](../../docs/SPEC.md#2-应用依赖和入口)，写法教程见 [运维命令](../../docs/guide/09-commands.md)。
+选项名不能是全局选项 `json`、`color`、`env`、`verbose`、`help`、`version`，短名不能是 `v`、`h`、`V`，破坏性命令另保留 `force`；位置参数的字段名不受保留名约束。两个字段不能用同一个选项名或短名。字段类型不能从命令行文本解析时，报错首行是 `` `T` cannot be a command argument `` 并给出改法。这些都在编译期失败并给出改法，原文见 [`command_registration.stderr`](../kxed/tests/ui/fail/command_registration.stderr)。命令的两档、输出与退出码见 [SPEC 第 2 节](../../docs/SPEC.md#2-应用依赖和入口)，写法教程见 [运维命令](../../docs/guide/09-commands.md)。
 
 ## `#[dispatch]`
 

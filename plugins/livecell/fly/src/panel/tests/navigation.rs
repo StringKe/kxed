@@ -68,7 +68,7 @@ async fn a_failed_panel_access_query_is_a_retryable_unavailable_mount() {
             if error.kind() == LiveErrorKind::Unavailable
                 && error.detail().contains("Session store timed out")
     ));
-    assert_eq!(runtime.stats().pages, 0);
+    assert_eq!(runtime.metrics_snapshot().pages, 0);
     let page = runtime.mount("/admin/work", None, viewer).await.unwrap();
     assert!(page.html.__rendered().contains("Protected workbench"));
 }

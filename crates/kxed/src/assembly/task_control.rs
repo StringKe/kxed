@@ -5,8 +5,8 @@ use kxed_fabric::{
     KIND_TASK_STATUS,
 };
 use kxed_task::{
-    TaskControlAdapter, TaskControlFanout, TaskControlFuture, TaskControlOp, TaskControlReply,
-    TaskControlUnreachable, TaskOwnerTag,
+    TaskControlAdapter, TaskControlFanout, TaskControlFuture, TaskControlOperation,
+    TaskControlReply, TaskControlUnreachable, TaskOwnerTag,
 };
 use std::future::Future;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -70,7 +70,7 @@ impl TaskControlAdapter for FabricTaskControlAdapter {
 
     fn broadcast(
         &self,
-        op: TaskControlOp,
+        op: TaskControlOperation,
         request: Bytes,
         deadline: Duration,
     ) -> TaskControlFanout {
@@ -98,7 +98,7 @@ impl TaskControlAdapter for FabricTaskControlAdapter {
     fn send_to(
         &self,
         target: TaskOwnerTag,
-        op: TaskControlOp,
+        op: TaskControlOperation,
         request: Bytes,
         deadline: Duration,
     ) -> TaskControlFuture {
@@ -137,11 +137,11 @@ where
         .buffer_unordered(FANOUT_CONCURRENCY)
 }
 
-const fn wire_kind(op: TaskControlOp) -> u16 {
+const fn wire_kind(op: TaskControlOperation) -> u16 {
     match op {
-        TaskControlOp::Status => KIND_TASK_STATUS,
-        TaskControlOp::Result => KIND_TASK_RESULT,
-        TaskControlOp::Cancel => KIND_TASK_CANCEL,
+        TaskControlOperation::Status => KIND_TASK_STATUS,
+        TaskControlOperation::Result => KIND_TASK_RESULT,
+        TaskControlOperation::Cancel => KIND_TASK_CANCEL,
     }
 }
 
@@ -171,9 +171,9 @@ mod tests {
     fn an_owner_tag_round_trips_without_exposing_a_node_identity() {
         let node = NodeId(0x0123_4567_89ab_cdef_0011_2233_4455_6677);
         assert_eq!(node_of(tag_of(node)), node);
-        assert_eq!(wire_kind(TaskControlOp::Status), KIND_TASK_STATUS);
-        assert_eq!(wire_kind(TaskControlOp::Result), KIND_TASK_RESULT);
-        assert_eq!(wire_kind(TaskControlOp::Cancel), KIND_TASK_CANCEL);
+        assert_eq!(wire_kind(TaskControlOperation::Status), KIND_TASK_STATUS);
+        assert_eq!(wire_kind(TaskControlOperation::Result), KIND_TASK_RESULT);
+        assert_eq!(wire_kind(TaskControlOperation::Cancel), KIND_TASK_CANCEL);
     }
 
     #[tokio::test(start_paused = true)]

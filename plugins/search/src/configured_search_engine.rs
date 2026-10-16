@@ -1,12 +1,12 @@
 use crate::{
-    AnalyticsEngine, AnalyticsQuery, AnalyticsRows, DatabaseEngine, Engine, EngineCaps, IndexOp,
-    IndexSchema, IndexWriter, MemoryEngine, OpOutcome, RawQuery, SearchEngine, SearchError,
-    SearchHits, SearchRequest,
+    AnalyticsEngine, AnalyticsQuery, AnalyticsRows, DatabaseEngine, Engine, EngineCapabilities,
+    IndexOperation, IndexSchema, IndexWriter, MemoryEngine, OperationOutcome, RawQuery,
+    SearchEngine, SearchError, SearchHits, SearchRequest,
 };
 use serde_json::Value;
 
 /// `SearchPlugin` 按 `search.engine` 选出的引擎，经 `Search` 句柄暴露给业务代码。
-pub enum SearchBackend {
+pub enum ConfiguredSearchEngine {
     Memory(MemoryEngine),
     Database(DatabaseEngine),
     #[cfg(feature = "elasticsearch")]
@@ -25,29 +25,29 @@ pub enum SearchBackend {
 macro_rules! each {
     ($self:ident, $engine:ident => $body:expr) => {
         match $self {
-            SearchBackend::Memory($engine) => $body,
-            SearchBackend::Database($engine) => $body,
+            ConfiguredSearchEngine::Memory($engine) => $body,
+            ConfiguredSearchEngine::Database($engine) => $body,
             #[cfg(feature = "elasticsearch")]
-            SearchBackend::Elasticsearch($engine) => $body,
+            ConfiguredSearchEngine::Elasticsearch($engine) => $body,
             #[cfg(feature = "opensearch")]
-            SearchBackend::OpenSearch($engine) => $body,
+            ConfiguredSearchEngine::OpenSearch($engine) => $body,
             #[cfg(feature = "clickhouse")]
-            SearchBackend::ClickHouse($engine) => $body,
+            ConfiguredSearchEngine::ClickHouse($engine) => $body,
             #[cfg(feature = "meilisearch")]
-            SearchBackend::Meilisearch($engine) => $body,
+            ConfiguredSearchEngine::Meilisearch($engine) => $body,
             #[cfg(feature = "typesense")]
-            SearchBackend::Typesense($engine) => $body,
+            ConfiguredSearchEngine::Typesense($engine) => $body,
         }
     };
 }
 
-impl Engine for SearchBackend {
-    fn caps(&self) -> EngineCaps {
-        each!(self, engine => engine.caps())
+impl Engine for ConfiguredSearchEngine {
+    fn capabilities(&self) -> EngineCapabilities {
+        each!(self, engine => engine.capabilities())
     }
 }
 
-impl SearchEngine for SearchBackend {
+impl SearchEngine for ConfiguredSearchEngine {
     async fn search(
         &self,
         schema: &IndexSchema,
@@ -57,7 +57,7 @@ impl SearchEngine for SearchBackend {
     }
 }
 
-impl AnalyticsEngine for SearchBackend {
+impl AnalyticsEngine for ConfiguredSearchEngine {
     async fn analyze(&self, query: &AnalyticsQuery) -> Result<AnalyticsRows, SearchError> {
         each!(self, engine => engine.analyze(query).await)
     }
@@ -67,7 +67,7 @@ impl AnalyticsEngine for SearchBackend {
     }
 }
 
-impl IndexWriter for SearchBackend {
+impl IndexWriter for ConfiguredSearchEngine {
     async fn ensure_index(&self, schema: &IndexSchema) -> Result<(), SearchError> {
         each!(self, engine => engine.ensure_index(schema).await)
     }
@@ -78,19 +78,24 @@ impl IndexWriter for SearchBackend {
         key: &str,
         version: u64,
         document: Value,
-    ) -> Result<OpOutcome, SearchError> {
+    ) -> Result<OperationOutcome, SearchError> {
         each!(self, engine => engine.upsert(index, key, version, document).await)
     }
 
-    async fn delete(&self, index: &str, key: &str, version: u64) -> Result<OpOutcome, SearchError> {
+    async fn delete(
+        &self,
+        index: &str,
+        key: &str,
+        version: u64,
+    ) -> Result<OperationOutcome, SearchError> {
         each!(self, engine => engine.delete(index, key, version).await)
     }
 
     async fn upsert_batch(
         &self,
         index: &str,
-        ops: Vec<IndexOp>,
-    ) -> Result<Vec<OpOutcome>, SearchError> {
+        ops: Vec<IndexOperation>,
+    ) -> Result<Vec<OperationOutcome>, SearchError> {
         each!(self, engine => engine.upsert_batch(index, ops).await)
     }
 

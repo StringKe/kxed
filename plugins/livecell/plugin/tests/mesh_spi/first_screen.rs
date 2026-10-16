@@ -54,6 +54,6 @@ async fn local_first_screens_are_rate_limited_per_source_with_forward_on() {
         ]
     );
     assert!(retry_after.is_some());
-    assert_eq!(runtime.stats().pages, 2);
+    assert_eq!(runtime.metrics_snapshot().pages, 2);
     running.shutdown().await.expect("shutdown livecell");
 }

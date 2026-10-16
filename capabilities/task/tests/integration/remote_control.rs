@@ -1,9 +1,9 @@
 use crate::support;
 
 use kxed_task::{
-    CancelOutcome, NormalTask, ResultReadError, TaskControlError, TaskControlOp, TaskCtx, TaskId,
-    TaskLookupError, TaskMode, TaskOutcome, TaskOwnerTag, TaskService, TaskSettings, TaskSpec,
-    TaskStatus, TaskStatusError,
+    CancelOutcome, NormalTask, ResultReadError, TaskControlError, TaskControlOperation, TaskCtx,
+    TaskId, TaskLookupError, TaskMode, TaskOutcome, TaskOwnerTag, TaskService, TaskSettings,
+    TaskSpec, TaskStatus, TaskStatusError,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -66,7 +66,7 @@ async fn remote_result_long_polls_until_terminal_without_busy_looping() {
         &TaskOutcome::Succeeded(200)
     );
     // owner 侧挂在 entry 的变更通知上等到终态，调用方不靠轮询逼近结果。
-    let asks = follower.counts.get(TaskControlOp::Result);
+    let asks = follower.counts.get(TaskControlOperation::Result);
     assert!(asks <= 2, "{asks} result asks");
 
     follower.service.shutdown().await.unwrap();
@@ -191,10 +191,10 @@ async fn a_bounded_fanout_asks_each_member_once() {
     let follower = Follower::new(peers);
 
     let remote = follower.lookup_task::<GateTask>(local.id()).await.unwrap();
-    assert_eq!(follower.counts.get(TaskControlOp::Status), 2);
+    assert_eq!(follower.counts.get(TaskControlOperation::Status), 2);
     // owner 已经解析出来，后续控制请求只打单目标，不再扇出。
     assert_eq!(remote.status().await.unwrap(), TaskStatus::Running);
-    assert_eq!(follower.counts.get(TaskControlOp::Status), 3);
+    assert_eq!(follower.counts.get(TaskControlOperation::Status), 3);
 
     assert_eq!(remote.cancel().await.unwrap(), CancelOutcome::Cancelled);
     follower.service.shutdown().await.unwrap();
@@ -222,7 +222,7 @@ async fn a_task_outliving_the_control_deadline_still_returns_its_outcome() {
     );
     // owner 的等待预算短于调用方期限，每一轮 `Pending` 都赶在期限前回到调用方，
     // 几轮之后拿到真实结局，而不是把「还没结束」读成 owner 不可达。
-    let asks = follower.counts.get(TaskControlOp::Result);
+    let asks = follower.counts.get(TaskControlOperation::Result);
     assert!((3..=6).contains(&asks), "{asks} result asks");
 
     follower.service.shutdown().await.unwrap();

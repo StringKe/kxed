@@ -216,12 +216,14 @@ impl EventService {
         }
     }
 
-    pub fn metrics(&self) -> EventMetricsSnapshot {
-        self.fanout.metrics().snapshot(self.fanout.inflight_bytes())
+    pub fn metrics_snapshot(&self) -> EventMetricsSnapshot {
+        self.fanout
+            .metrics()
+            .snapshot(self.fanout.in_flight_bytes())
     }
 
     pub fn render_metrics(&self) -> String {
-        self.fanout.metrics().render(self.fanout.inflight_bytes())
+        self.fanout.metrics().render(self.fanout.in_flight_bytes())
     }
 
     pub(crate) fn activate(&self) {
@@ -315,7 +317,7 @@ mod tests {
         ] {
             let (service, _runners) = single_process(name, delivery).await;
             assert_eq!(emit_until_rejected(&service, name), Reject::Busy);
-            assert_eq!(service.metrics().drop_total, 1, "{name}");
+            assert_eq!(service.metrics_snapshot().drop_total, 1, "{name}");
         }
     }
 
@@ -340,7 +342,7 @@ mod tests {
                 let refused = service.emit_encoded(name, Bytes::from_static(b"x"));
                 assert_eq!(refused, Err(Reject::Closed), "{name}");
             }
-            assert_eq!(service.metrics().drop_total, 0, "{name}");
+            assert_eq!(service.metrics_snapshot().drop_total, 0, "{name}");
             let unheard = service.emit_encoded("service::tests::command_unheard", Bytes::new());
             assert_eq!(unheard, Ok(()), "{name}");
         }

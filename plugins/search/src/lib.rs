@@ -4,12 +4,12 @@
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
 mod analytics;
-mod backend;
 #[cfg(feature = "clickhouse")]
 mod clickhouse;
 mod commands;
 mod condition;
 mod config;
+mod configured_search_engine;
 mod ctx;
 mod database;
 #[cfg(any(feature = "elasticsearch", feature = "opensearch"))]
@@ -46,12 +46,12 @@ pub use analytics::{
     AnalyticsOrder, AnalyticsQuery, AnalyticsRows, ColumnMeta, ColumnRole, Comparison, Dimension,
     Having, Interval, Metric, RawQuery, DEFAULT_ANALYTICS_ROWS, MAX_ANALYTICS_ROWS,
 };
-pub use backend::SearchBackend;
 #[cfg(feature = "clickhouse")]
 #[cfg_attr(docsrs, doc(cfg(feature = "clickhouse")))]
 pub use clickhouse::{ClickHouseConfig, ClickHouseEngine, ClickHouseOptions};
 pub use condition::scope_condition;
 pub use config::{AnalyticsConfig, SearchConfig, SearchEngineKind};
+pub use configured_search_engine::ConfiguredSearchEngine;
 pub use ctx::AppCtxSearch;
 pub use database::{DatabaseEngine, DEFAULT_TEXT_SEARCH_CONFIG};
 #[cfg(feature = "elasticsearch")]
@@ -69,7 +69,8 @@ pub use elasticsearch::{
     ClusterAuth, ClusterConfig, ElasticsearchOptions, OpenSearchOptions, Refresh, RefreshSetting,
 };
 pub use engine::{
-    AnalyticsEngine, Engine, EngineCaps, IndexOp, IndexWriter, OpOutcome, SearchEngine,
+    AnalyticsEngine, Engine, EngineCapabilities, IndexOperation, IndexWriter, OperationOutcome,
+    SearchEngine,
 };
 pub use error::SearchError;
 pub use handle::{Search, SearchLimits, SearchPage};

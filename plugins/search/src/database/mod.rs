@@ -8,9 +8,9 @@ mod sql;
 mod tidb_fts;
 
 use crate::{
-    AnalyticsEngine, AnalyticsQuery, AnalyticsRows, Engine, EngineCaps, IndexSchema, IndexWriter,
-    OpOutcome, RawQuery, SearchEngine, SearchError, SearchHits, SearchRequest, Total,
-    MAX_ANALYTICS_ROWS, MAX_LIMIT,
+    AnalyticsEngine, AnalyticsQuery, AnalyticsRows, Engine, EngineCapabilities, IndexSchema,
+    IndexWriter, OperationOutcome, RawQuery, SearchEngine, SearchError, SearchHits, SearchRequest,
+    Total, MAX_ANALYTICS_ROWS, MAX_LIMIT,
 };
 use kxed_plugin_seaorm::sea_orm::{ConnectionTrait, DatabaseConnection};
 use kxed_plugin_seaorm::SqlDialect;
@@ -22,7 +22,7 @@ use std::time::Instant;
 pub const DEFAULT_TEXT_SEARCH_CONFIG: &str = "simple";
 
 /// PostgreSQL 与 MySQL 走各自的全文检索；TiDB 按索引探测 `fts_match_word`，不支持时与 SQLite
-/// 一样退化为 `LIKE` 子串匹配且没有相关度，由 `caps()` 如实声明。分析查询可以指向单独的连接。
+/// 一样退化为 `LIKE` 子串匹配且没有相关度，由 `capabilities()` 如实声明。分析查询可以指向单独的连接。
 pub struct DatabaseEngine {
     db: Arc<DatabaseConnection>,
     dialect: SqlDialect,
@@ -176,13 +176,13 @@ impl DatabaseEngine {
 }
 
 impl Engine for DatabaseEngine {
-    fn caps(&self) -> EngineCaps {
+    fn capabilities(&self) -> EngineCapabilities {
         let full_text = match self.dialect {
             SqlDialect::Postgres | SqlDialect::MySql => true,
             SqlDialect::TiDb => self.full_text.all_available(),
             SqlDialect::Sqlite => false,
         };
-        EngineCaps {
+        EngineCapabilities {
             relevance: full_text,
             full_text,
             filters: true,
@@ -227,8 +227,8 @@ impl IndexWriter for DatabaseEngine {
         _key: &str,
         _version: u64,
         _document: Value,
-    ) -> Result<OpOutcome, SearchError> {
-        Ok(OpOutcome::Applied)
+    ) -> Result<OperationOutcome, SearchError> {
+        Ok(OperationOutcome::Applied)
     }
 
     async fn delete(
@@ -236,8 +236,8 @@ impl IndexWriter for DatabaseEngine {
         _index: &str,
         _key: &str,
         _version: u64,
-    ) -> Result<OpOutcome, SearchError> {
-        Ok(OpOutcome::Applied)
+    ) -> Result<OperationOutcome, SearchError> {
+        Ok(OperationOutcome::Applied)
     }
 
     async fn flush(&self, _index: &str) -> Result<(), SearchError> {

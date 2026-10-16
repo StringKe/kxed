@@ -6,7 +6,7 @@ use std::future::Future;
 
 /// 引擎能力声明，调用方据此决定是否提供相关度排序、原生 SQL、批量大小或提示降级。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct EngineCaps {
+pub struct EngineCapabilities {
     /// 未指定排序时按相关度返回。
     pub relevance: bool,
     /// 按词匹配；为 false 时是子串匹配，没有分词与词干。
@@ -22,7 +22,7 @@ pub struct EngineCaps {
 }
 
 pub trait Engine: Send + Sync + 'static {
-    fn caps(&self) -> EngineCaps;
+    fn capabilities(&self) -> EngineCapabilities;
 }
 
 /// 检索面：返回有序 key，由 `hydrate` 回表取业务行。
@@ -51,7 +51,7 @@ pub trait AnalyticsEngine: Engine {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum IndexOp {
+pub enum IndexOperation {
     Upsert {
         key: String,
         version: u64,
@@ -65,7 +65,7 @@ pub enum IndexOp {
 
 /// 单条写入的结果。`Ignored` 表示版本不高于已存版本而被丢弃，不是错误。
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum OpOutcome {
+pub enum OperationOutcome {
     Applied,
     Ignored,
     Retryable(String),
@@ -89,37 +89,39 @@ pub trait IndexWriter: SearchEngine {
         key: &str,
         version: u64,
         document: Value,
-    ) -> impl Future<Output = Result<OpOutcome, SearchError>> + Send;
+    ) -> impl Future<Output = Result<OperationOutcome, SearchError>> + Send;
 
     fn delete(
         &self,
         index: &str,
         key: &str,
         version: u64,
-    ) -> impl Future<Output = Result<OpOutcome, SearchError>> + Send;
+    ) -> impl Future<Output = Result<OperationOutcome, SearchError>> + Send;
 
     /// 结果与 `ops` 一一对应。整批无法提交（例如引擎不可达）时返回 `Err`；
     /// 默认实现逐条调用，有原生 bulk API 的引擎应覆盖它。
     fn upsert_batch(
         &self,
         index: &str,
-        ops: Vec<IndexOp>,
-    ) -> impl Future<Output = Result<Vec<OpOutcome>, SearchError>> + Send {
+        ops: Vec<IndexOperation>,
+    ) -> impl Future<Output = Result<Vec<OperationOutcome>, SearchError>> + Send {
         async move {
             let mut outcomes = Vec::with_capacity(ops.len());
             for op in ops {
                 let result = match op {
-                    IndexOp::Upsert {
+                    IndexOperation::Upsert {
                         key,
                         version,
                         document,
                     } => self.upsert(index, &key, version, document).await,
-                    IndexOp::Delete { key, version } => self.delete(index, &key, version).await,
+                    IndexOperation::Delete { key, version } => {
+                        self.delete(index, &key, version).await
+                    }
                 };
                 outcomes.push(match result {
                     Ok(outcome) => outcome,
                     Err(SearchError::Unavailable) => return Err(SearchError::Unavailable),
-                    Err(error) => OpOutcome::Failed(error.to_string()),
+                    Err(error) => OperationOutcome::Failed(error.to_string()),
                 });
             }
             Ok(outcomes)

@@ -51,7 +51,7 @@ impl TaskService {
             .inner
             .runtime
             .cron
-            .lookup(id)
+            .get(id)
             .filter(|record| record.is_active());
         if let Some(existing) = existing {
             if input

@@ -209,7 +209,7 @@ async fn stalled_acked_pushes(count: usize) -> StalledPushes {
         }));
     }
     tokio::time::timeout(EVENT_LIMIT, async {
-        while source.metrics().ack_inflight.load(Ordering::Acquire) < count as u64 {
+        while source.metrics().ack_in_flight.load(Ordering::Acquire) < count as u64 {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
     })
@@ -278,7 +278,7 @@ async fn aborting_an_acked_user_push_releases_its_fanout_and_peer_quota() {
     task.abort();
     assert!(task.await.unwrap_err().is_cancelled());
 
-    assert_eq!(source.metrics().ack_inflight.load(Ordering::Acquire), 0);
+    assert_eq!(source.metrics().ack_in_flight.load(Ordering::Acquire), 0);
     assert_eq!(source.inner.acks.peer_quota_used(peer), 0);
     let held: Vec<_> = (0..ACKED_IN_FLIGHT)
         .map(|_| {

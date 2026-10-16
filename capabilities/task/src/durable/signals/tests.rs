@@ -1,6 +1,7 @@
 use super::*;
 use crate::{
-    LocalTaskControlAdapter, TaskControlFanout, TaskControlFuture, TaskControlOp, TaskOwnerTag,
+    LocalTaskControlAdapter, TaskControlFanout, TaskControlFuture, TaskControlOperation,
+    TaskOwnerTag,
 };
 use futures_util::FutureExt;
 use std::sync::Mutex;
@@ -14,14 +15,19 @@ impl TaskControlAdapter for Recorder {
         self.0.lock().unwrap().push(wire);
     }
 
-    fn broadcast(&self, op: TaskControlOp, wire: Bytes, deadline: Duration) -> TaskControlFanout {
+    fn broadcast(
+        &self,
+        op: TaskControlOperation,
+        wire: Bytes,
+        deadline: Duration,
+    ) -> TaskControlFanout {
         LocalTaskControlAdapter.broadcast(op, wire, deadline)
     }
 
     fn send_to(
         &self,
         target: TaskOwnerTag,
-        op: TaskControlOp,
+        op: TaskControlOperation,
         wire: Bytes,
         deadline: Duration,
     ) -> TaskControlFuture {
@@ -189,7 +195,7 @@ async fn admissions_due_later_do_not_wake_claims() {
 }
 
 #[tokio::test]
-async fn completion_wakes_only_matching_readers_and_retains_inflight_notifications() {
+async fn completion_wakes_only_matching_readers_and_retains_in_flight_notifications() {
     let (signals, _) = Signals::new();
     let id = TaskId::from_bytes([1; 16]);
     let mut first = signals.subscribe(id);

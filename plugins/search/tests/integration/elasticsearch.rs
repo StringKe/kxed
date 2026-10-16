@@ -3,8 +3,8 @@
 //! 每个用例使用随机索引前缀并在结束时删除自己的索引。
 
 use kxed_plugin_search::{
-    ElasticsearchOptions, Engine, IndexOp, IndexSchema, IndexWriter, OpOutcome, Refresh, Scope,
-    SearchEngine, SearchError, SearchRequest, SortOrder,
+    ElasticsearchOptions, Engine, IndexOperation, IndexSchema, IndexWriter, OperationOutcome,
+    Refresh, Scope, SearchEngine, SearchError, SearchRequest, SortOrder,
 };
 use serde_json::json;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -40,12 +40,12 @@ async fn keys<E: SearchEngine>(engine: &E, index: &str, text: &str) -> Vec<Strin
     engine.search(&schema(index), &request).await.unwrap().keys
 }
 
-async fn upsert<E: IndexWriter>(engine: &E, key: &str, version: u64) -> OpOutcome {
+async fn upsert<E: IndexWriter>(engine: &E, key: &str, version: u64) -> OperationOutcome {
     let document = json!({"tenant_id": 1, "title": "first", "rank": 1});
     engine.upsert(INDEX, key, version, document).await.unwrap()
 }
 
-async fn delete<E: IndexWriter>(engine: &E, key: &str, version: u64) -> OpOutcome {
+async fn delete<E: IndexWriter>(engine: &E, key: &str, version: u64) -> OperationOutcome {
     engine.delete(INDEX, key, version).await.unwrap()
 }
 
@@ -63,24 +63,27 @@ async fn out_of_order_versions_are_ignored<E: IndexWriter>(engine: &E) {
 
     engine.ensure_index(&schema(INDEX)).await.unwrap();
     engine.ensure_index(&schema(INDEX)).await.unwrap();
-    assert_eq!(upsert(engine, "1", 5).await, OpOutcome::Applied);
-    assert_eq!(upsert(engine, "1", 5).await, OpOutcome::Ignored);
-    assert_eq!(upsert(engine, "1", 3).await, OpOutcome::Ignored);
-    assert_eq!(delete(engine, "1", 4).await, OpOutcome::Ignored);
+    assert_eq!(upsert(engine, "1", 5).await, OperationOutcome::Applied);
+    assert_eq!(upsert(engine, "1", 5).await, OperationOutcome::Ignored);
+    assert_eq!(upsert(engine, "1", 3).await, OperationOutcome::Ignored);
+    assert_eq!(delete(engine, "1", 4).await, OperationOutcome::Ignored);
     assert_eq!(keys(engine, INDEX, "").await, ["1"]);
 
-    assert_eq!(delete(engine, "1", 6).await, OpOutcome::Applied);
+    assert_eq!(delete(engine, "1", 6).await, OperationOutcome::Applied);
     assert!(keys(engine, INDEX, "").await.is_empty());
-    assert_eq!(upsert(engine, "1", 6).await, OpOutcome::Ignored);
-    assert_eq!(upsert(engine, "1", 7).await, OpOutcome::Applied);
-    assert_eq!(delete(engine, "never-written", 1).await, OpOutcome::Applied);
+    assert_eq!(upsert(engine, "1", 6).await, OperationOutcome::Ignored);
+    assert_eq!(upsert(engine, "1", 7).await, OperationOutcome::Applied);
+    assert_eq!(
+        delete(engine, "never-written", 1).await,
+        OperationOutcome::Applied
+    );
     assert_eq!(keys(engine, INDEX, "first").await, ["1"]);
 }
 
 async fn bulk_reports_each_item<E: IndexWriter>(engine: &E) {
     engine.ensure_index(&schema(INDEX)).await.unwrap();
-    assert_eq!(upsert(engine, "seed", 1).await, OpOutcome::Applied);
-    let upsert_op = |key: &str, version: u64, document| IndexOp::Upsert {
+    assert_eq!(upsert(engine, "seed", 1).await, OperationOutcome::Applied);
+    let upsert_op = |key: &str, version: u64, document| IndexOperation::Upsert {
         key: key.to_owned(),
         version,
         document,
@@ -91,23 +94,23 @@ async fn bulk_reports_each_item<E: IndexWriter>(engine: &E) {
         upsert_op("2", 1, json!(["not", "an", "object"])),
         upsert_op("3", 1, json!({"tenant_id": 1, "rank": "not a number"})),
         upsert_op("4", u64::MAX, json!({"tenant_id": 1, "rank": 4})),
-        IndexOp::Delete {
+        IndexOperation::Delete {
             key: "5".to_owned(),
             version: 1,
         },
     ];
     let outcomes = engine.upsert_batch(INDEX, ops).await.unwrap();
     assert_eq!(outcomes.len(), 6);
-    assert_eq!(outcomes[0], OpOutcome::Applied);
-    assert_eq!(outcomes[1], OpOutcome::Ignored);
-    assert!(matches!(outcomes[2], OpOutcome::Failed(_)));
-    assert!(matches!(outcomes[3], OpOutcome::Failed(_)));
-    assert!(matches!(outcomes[4], OpOutcome::Failed(_)));
-    assert_eq!(outcomes[5], OpOutcome::Applied);
+    assert_eq!(outcomes[0], OperationOutcome::Applied);
+    assert_eq!(outcomes[1], OperationOutcome::Ignored);
+    assert!(matches!(outcomes[2], OperationOutcome::Failed(_)));
+    assert!(matches!(outcomes[3], OperationOutcome::Failed(_)));
+    assert!(matches!(outcomes[4], OperationOutcome::Failed(_)));
+    assert_eq!(outcomes[5], OperationOutcome::Applied);
     assert_eq!(keys(engine, INDEX, "").await, ["seed", "1"]);
 
-    let oversized = (0..=engine.caps().max_batch_docs)
-        .map(|n| IndexOp::Delete {
+    let oversized = (0..=engine.capabilities().max_batch_docs)
+        .map(|n| IndexOperation::Delete {
             key: n.to_string(),
             version: 1,
         })
@@ -115,12 +118,12 @@ async fn bulk_reports_each_item<E: IndexWriter>(engine: &E) {
     let error = engine.upsert_batch(INDEX, oversized).await.unwrap_err();
     assert!(matches!(error, SearchError::InvalidRequest(_)), "{error}");
 
-    let delete_op = vec![IndexOp::Delete {
+    let delete_op = vec![IndexOperation::Delete {
         key: "1".to_owned(),
         version: 9,
     }];
     let missing = engine.upsert_batch("missing", delete_op).await.unwrap();
-    assert!(matches!(missing[0], OpOutcome::Failed(_)));
+    assert!(matches!(missing[0], OperationOutcome::Failed(_)));
 }
 
 async fn cjk_matches_with_the_standard_analyzer<E: IndexWriter>(engine: &E) {
@@ -128,7 +131,7 @@ async fn cjk_matches_with_the_standard_analyzer<E: IndexWriter>(engine: &E) {
     for (key, title, rank) in [("1", "全文搜索引擎", 1), ("2", "搜狗输入法", 2)] {
         let document = json!({"tenant_id": 1, "title": title, "rank": rank});
         let outcome = engine.upsert(INDEX, key, 1, document).await.unwrap();
-        assert_eq!(outcome, OpOutcome::Applied);
+        assert_eq!(outcome, OperationOutcome::Applied);
     }
     engine.flush(INDEX).await.unwrap();
     assert_eq!(keys(engine, INDEX, "搜索").await, ["1"]);
@@ -137,11 +140,16 @@ async fn cjk_matches_with_the_standard_analyzer<E: IndexWriter>(engine: &E) {
 }
 
 fn caps_describe_the_cluster<E: Engine>(engine: &E) {
-    let caps = engine.caps();
-    assert!(caps.relevance && caps.full_text && caps.filters && caps.external_versions);
-    assert!(caps.raw_sql);
+    let capabilities = engine.capabilities();
+    assert!(
+        capabilities.relevance
+            && capabilities.full_text
+            && capabilities.filters
+            && capabilities.external_versions
+    );
+    assert!(capabilities.raw_sql);
     assert_eq!(
-        (caps.max_batch_docs, caps.max_batch_bytes),
+        (capabilities.max_batch_docs, capabilities.max_batch_bytes),
         (10, 1024 * 1024)
     );
 }
@@ -191,7 +199,7 @@ macro_rules! cluster_tests {
                     engine.ensure_index(&schema(index)).await.unwrap();
                     let document = json!({"tenant_id": 1, "title": key, "rank": 1});
                     let outcome = engine.upsert(index, key, 1, document).await.unwrap();
-                    assert_eq!(outcome, OpOutcome::Applied);
+                    assert_eq!(outcome, OperationOutcome::Applied);
                 }
                 assert_eq!(engine.swap_alias(INDEX, "docs_v1").await.unwrap(), None);
                 assert_eq!(keys(&engine, INDEX, "").await, ["a"]);

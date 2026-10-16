@@ -132,7 +132,7 @@ async fn exclusive_submissions_need_task_storage_and_a_valid_key() {
 /// `.then`、`.catch` 与 failed 钩子随前一条的终态一起写进存储，显式内存模式没有这一步：提交与注册时直接拒绝。
 #[tokio::test]
 async fn chains_and_failed_hooks_need_task_storage() {
-    use crate::{TaskFailure, TaskOptionsError, TaskRegistrationError, TaskService, TaskSettings};
+    use crate::{TaskFailure, TaskOptionsError, TaskRegisterError, TaskService, TaskSettings};
 
     #[derive(Serialize, Deserialize)]
     struct Hooked;
@@ -157,7 +157,7 @@ async fn chains_and_failed_hooks_need_task_storage() {
     }
 
     let service = TaskService::new(TaskSettings::default()).unwrap();
-    let refused = TaskRegistrationError::FailedHookRequiresDurable { key: Hooked::KEY };
+    let refused = TaskRegisterError::FailedHookRequiresDurable { key: Hooked::KEY };
     assert_eq!(service.register_normal::<Hooked>(), Err(refused));
     service.register_normal::<Unawaited>().unwrap();
     let needs_storage = TaskOptionsError::ChainNeedsStorage;
@@ -175,7 +175,7 @@ async fn chains_and_failed_hooks_need_task_storage() {
 /// 唯一键、限速与全局并发都经共用的 Task 存储判定，显式内存模式在提交与注册时拒绝；键不合规或同时带取消令牌在提交时报错，限额越界在注册时报错。
 #[tokio::test]
 async fn unique_keys_and_limits_need_task_storage() {
-    use crate::{CancellationToken, TaskOptionsError, TaskRate, TaskRegistrationError};
+    use crate::{CancellationToken, TaskOptionsError, TaskRate, TaskRegisterError};
     use crate::{TaskService, TaskSettings};
     use std::time::Duration;
 
@@ -201,9 +201,9 @@ async fn unique_keys_and_limits_need_task_storage() {
     }
 
     let service = TaskService::new(TaskSettings::default()).unwrap();
-    let refused = TaskRegistrationError::LimitRequiresDurable { key: Limited::KEY };
+    let refused = TaskRegisterError::LimitRequiresDurable { key: Limited::KEY };
     assert_eq!(service.register_normal::<Limited>(), Err(refused));
-    let invalid = TaskRegistrationError::InvalidLimit { key: Limited::KEY };
+    let invalid = TaskRegisterError::InvalidLimit { key: Limited::KEY };
     let registry = crate::registry::Registry::default();
     assert_eq!(registry.register_normal::<Limited>(), Err(invalid));
     service.register_normal::<Unawaited>().unwrap();
@@ -248,7 +248,7 @@ async fn the_submit_site_names_the_unique_stage_with_the_method() {
 /// 声明里的唯一键与互斥键同死信、限额一样在注册时拒绝，而不是等到第一次提交才返回 500。
 #[tokio::test]
 async fn declared_unique_and_exclusive_keys_are_refused_at_registration() {
-    use crate::{TaskRegistrationError, TaskService, TaskSettings};
+    use crate::{TaskRegisterError, TaskService, TaskSettings};
 
     #[derive(Serialize, Deserialize)]
     struct Declared;
@@ -272,7 +272,7 @@ async fn declared_unique_and_exclusive_keys_are_refused_at_registration() {
     }
 
     let service = TaskService::new(TaskSettings::default()).unwrap();
-    let refused = TaskRegistrationError::UniqueRequiresDurable { key: Declared::KEY };
+    let refused = TaskRegisterError::UniqueRequiresDurable { key: Declared::KEY };
     assert_eq!(service.register_normal::<Declared>(), Err(refused));
     assert_eq!(Declared::storage_refusal(), Some(refused));
     service.shutdown().await.unwrap();

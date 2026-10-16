@@ -126,7 +126,7 @@ impl Dispatcher {
                     memory,
                     result,
                     started,
-                    _inflight: inflight,
+                    _in_flight: inflight,
                 }
             }));
             self.lanes[index].claiming = true;

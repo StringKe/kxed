@@ -115,7 +115,7 @@ impl TaskService {
             .inner
             .runtime
             .cron
-            .lookup(id)
+            .get(id)
             .ok_or(CronLookupError::NotFound)?;
         if record.kind != T::KEY || record.type_id != TypeId::of::<T>() {
             return Err(CronLookupError::TypeMismatch {
@@ -248,7 +248,7 @@ impl<T: TaskSpec> CronControl<T> for LocalCronControl<T> {
                 .into_iter()
                 .filter(|occurrence| after.is_none_or(|after| occurrence.id > after))
                 .filter_map(|occurrence| {
-                    let entry = self.owner.runtime.lookup(occurrence.task_id)?;
+                    let entry = self.owner.runtime.get(occurrence.task_id)?;
                     Some(CronOccurrence::new(
                         occurrence.id,
                         service.make_handle(entry),

@@ -26,7 +26,7 @@ account_command! {
         tenant: String,
         #[arg(long, value_name = "ROLE", help = "Member role")]
         role: String,
-    };
+    }
 }
 
 impl Command for MemberAdd {
@@ -74,7 +74,7 @@ account_command! {
         tenant: String,
         #[arg(long, value_name = "ROLE", help = "New member role")]
         role: String,
-    };
+    }
 }
 
 impl Command for MemberUpdate {
@@ -110,7 +110,7 @@ account_command! {
     struct MemberRemove {
         #[arg(help = "Tenant id")]
         tenant: String,
-    };
+    }
 }
 
 impl Command for MemberRemove {
@@ -152,7 +152,7 @@ account_command! {
     struct MemberShow {
         #[arg(help = "Tenant id")]
         tenant: String,
-    };
+    }
 }
 
 impl Command for MemberShow {

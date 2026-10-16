@@ -267,7 +267,7 @@ QUERY、POST 和 WebSocket 共享同一个 versioned message、response decoder 
 | 请求被取消时 handler 仍在写 | 文件落地后同样交给删除回调 | 同上 |
 | 停机时 Transport 的 HTTP drain 切片（剩余窗口的 10%，至少 100 ms，见 [`SPEC.md`](SPEC.md) 第 13 节第 3 步）到期 | 连接被取消，浏览器看到连接错误而不是 HTTP 状态，Transport 记为退出错误，进程以非零状态退出；handler 到停机 deadline 仍未结束时由 task group 中止，已写出的字节交给存储回收策略 | 无 |
 | 删除回调与跨节点票据归还 | 登记为 `livecell-upload-cleanup` managed task，plugin drain 在 transport 关闭连接之后按剩余 shutdown 窗口等它们完成；窗口耗尽时中止并记录超时，未删除的文件交给存储回收策略 | 无 |
-| 收尾 task 的 `max_inflight_uploads` 条名额用尽，或 task group 已停止接纳 | 收尾改为当前 tokio runtime 上的普通 task | `kxed_livecell_upload_cleanup_fallback_total` |
+| 收尾 task 的 `max_in_flight_uploads` 条名额用尽，或 task group 已停止接纳 | 收尾改为当前 tokio runtime 上的普通 task | `kxed_livecell_upload_cleanup_fallback_total` |
 
 handler 的耗时以秒累计进 `kxed_livecell_upload_handler_seconds_total`。
 
@@ -286,9 +286,9 @@ N>1 下 handler 必须写全集群可读的共享存储，否则 owner 之外的
 
 浏览器上传没有固定总时长，按两段期限判超时：发送期两次进度之间超过 `upload_idle_timeout_ms` 没有进展即中止；字节全部交出后等待响应至多 `upload_response_timeout_ms`。两者由 GET capability 的 `limits` 下发，取值为 `server.http.body_idle_timeout` 加 10 s 与 `server.http.body_timeout` 加 30 s（默认 40 s 与 330 s），浏览器因此不会先于服务端读 body 的期限放弃；capability 未取到或旧节点不下发时用同样的默认值。浏览器中止后服务端按客户端断开处理，已写下的文件交给 `on_discard`。整条上传请求另受核心 `server.http.handler_timeout`（默认 30 s）约束，等待请求体的时间不计入，所以它只约束读完 body 之后的 handler 与 commit 耗时；到期回 504，浏览器不重试。
 
-forward 开启时上传在读 body 之前先经接入节点与命令共用的准入闸（见 8.2），名额只持有到下文的字节预留成功：此后读 body、handler 与 commit 只受 `max_inflight_uploads` 与字节预算约束，挂在慢存储上的上传不占命令的准入名额，`forward.max_in_flight` 不必大于 `max_inflight_uploads`。
+forward 开启时上传在读 body 之前先经接入节点与命令共用的准入闸（见 8.2），名额只持有到下文的字节预留成功：此后读 body、handler 与 commit 只受 `max_in_flight_uploads` 与字节预算约束，挂在慢存储上的上传不占命令的准入名额，`forward.max_in_flight` 不必大于 `max_in_flight_uploads`。
 
-上传在读 body 之前按申报的 `Content-Length` 从进程级字节预算 `max_inflight_upload_bytes` 预留，同时占一个进程级在途名额 `max_inflight_uploads`；每条上传至少按 4096 字节（不超过 `max_upload_bytes`）计入预算，`Content-Length: 0` 也不例外。预留与名额一直保留到 handler 结束并删完请求已放弃时写下的文件，请求先断开时 handler 手里的字节仍然计入；存储挂起时卡住的 handler 因此至多占 `max_inflight_uploads` 个 plugin task，加上收尾名额也只占 plugin task group 1024 个名额的一半以内，命令始终有名额可用，`max_inflight_uploads` 大于 256 时 plugin build 失败。预算或名额不足时回带 `Retry-After` 的 503，不读 body，计入 `kxed_livecell_upload_budget_reject_total`，当前占用见 `kxed_livecell_upload_in_flight_bytes`。预留发生在票据或 owner 凭据校验之后，凭据不符的请求不占预算。上传前后都重新校验 page、connection、CSRF、revision 和 viewer，页面已关闭或 revision 已变化时 fail closed；请求头 `X-Kxed-Guard` 回显页面 guard，作用与消息的 `guard` 字段相同。
+上传在读 body 之前按申报的 `Content-Length` 从进程级字节预算 `max_in_flight_upload_bytes` 预留，同时占一个进程级在途名额 `max_in_flight_uploads`；每条上传至少按 4096 字节（不超过 `max_upload_bytes`）计入预算，`Content-Length: 0` 也不例外。预留与名额一直保留到 handler 结束并删完请求已放弃时写下的文件，请求先断开时 handler 手里的字节仍然计入；存储挂起时卡住的 handler 因此至多占 `max_in_flight_uploads` 个 plugin task，加上收尾名额也只占 plugin task group 1024 个名额的一半以内，命令始终有名额可用，`max_in_flight_uploads` 大于 256 时 plugin build 失败。预算或名额不足时回带 `Retry-After` 的 503，不读 body，计入 `kxed_livecell_upload_budget_reject_total`，当前占用见 `kxed_livecell_upload_in_flight_bytes`。预留发生在票据或 owner 凭据校验之后，凭据不符的请求不占预算。上传前后都重新校验 page、connection、CSRF、revision 和 viewer，页面已关闭或 revision 已变化时 fail closed；请求头 `X-Kxed-Guard` 回显页面 guard，作用与消息的 `guard` 字段相同。
 
 ## 5. Wire protocol
 
@@ -512,7 +512,7 @@ WebSocket 断线重连采用 full jitter：第 n 次的等待在 0 到 min(30 s,
 
 有在途命令时不发探活帧：服务端在当前命令返回后才读下一帧，推送渲染等页锁期间同样不读帧，而 POST 与 QUERY 执行时持有页锁；在途命令由它自己的期限判定半开。
 
-`LivecellLimits` 对全局 page、每 session page、每 page topic、request/response/HTML、每批 operation、dedup/retired event、每 page 排队命令、命令与 mount 期限、`drop_component` 期限、待释放队列、进程在途上传字节与条数、每 page 上传票据、session notification、notification channel、session 推送字节、resume TTL、未连接 page 的 TTL、活跃连接存活窗口和 sweep 周期设置显式上限。`max_inflight_upload_bytes` 不能小于 `max_upload_bytes`，否则一次满额上传永远无法获准。默认值：
+`LivecellLimits` 对全局 page、每 session page、每 page topic、request/response/HTML、每批 operation、dedup/retired event、每 page 排队命令、命令与 mount 期限、`drop_component` 期限、待释放队列、进程在途上传字节与条数、每 page 上传票据、session notification、notification channel、session 推送字节、resume TTL、未连接 page 的 TTL、活跃连接存活窗口和 sweep 周期设置显式上限。`max_in_flight_upload_bytes` 不能小于 `max_upload_bytes`，否则一次满额上传永远无法获准。默认值：
 
 | 字段 | 默认 |
 |---|---:|
@@ -529,8 +529,8 @@ WebSocket 断线重连采用 full jitter：第 n 次的等待在 0 到 min(30 s,
 | `command_timeout` | 20 s |
 | `drop_timeout` | 10 s |
 | `max_retiring_components` | 8192 |
-| `max_inflight_upload_bytes` | 256 MiB |
-| `max_inflight_uploads` | 128 |
+| `max_in_flight_upload_bytes` | 256 MiB |
+| `max_in_flight_uploads` | 128 |
 | `max_pending_uploads_per_page` | 8 |
 | `max_notifications_per_session` | 128 |
 | `notification_channel_capacity` | 128 |
@@ -770,7 +770,7 @@ session 之上没有按来源的在途上限，各模式只多出上文的准入
 | forward 关闭、recovery 开启 | 本机闸覆盖首屏 GET 与 POST 命令，QUERY 不计入 |
 | 两者都关闭 | 只有首屏 GET 经本机闸，POST 命令不经任何闸 |
 
-本机 WebSocket 连接上的命令帧在任何模式下都不经闸。一个来源铸造多个 session 只受首屏闸的 `source_requests_per_second` 与 `max_pages` 约束，足够多的 session 合计仍能占满 task group，这时其他命令同样回 Busy，浏览器按 Busy 的重试预算退避，慢命令最迟在 `command_timeout` 结束后归还名额。上传的 handler 另受 `max_inflight_uploads` 约束（见第 4 节上传）。
+本机 WebSocket 连接上的命令帧在任何模式下都不经闸。一个来源铸造多个 session 只受首屏闸的 `source_requests_per_second` 与 `max_pages` 约束，足够多的 session 合计仍能占满 task group，这时其他命令同样回 Busy，浏览器按 Busy 的重试预算退避，慢命令最迟在 `command_timeout` 结束后归还名额。上传的 handler 另受 `max_in_flight_uploads` 约束（见第 4 节上传）。
 
 ### 8.3 状态恢复
 

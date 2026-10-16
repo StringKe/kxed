@@ -1,8 +1,8 @@
 use super::wire::TaskStatusReply;
 use crate::{
     InstalledTaskAdapter, LocalCronPlacement, TaskControlAdapter, TaskControlFanout,
-    TaskControlFuture, TaskControlOp, TaskControlUnreachable, TaskId, TaskOwnerTag, TaskService,
-    TaskSettings, TaskStatus,
+    TaskControlFuture, TaskControlOperation, TaskControlUnreachable, TaskId, TaskOwnerTag,
+    TaskService, TaskSettings, TaskStatus,
 };
 use bytes::Bytes;
 use futures_util::stream;
@@ -30,7 +30,12 @@ struct StuckThenFound {
 }
 
 impl TaskControlAdapter for StuckThenFound {
-    fn broadcast(&self, _op: TaskControlOp, _wire: Bytes, deadline: Duration) -> TaskControlFanout {
+    fn broadcast(
+        &self,
+        _op: TaskControlOperation,
+        _wire: Bytes,
+        deadline: Duration,
+    ) -> TaskControlFanout {
         let flag = DropFlag(self.stuck_dropped.clone());
         let stuck = stream::once(async move {
             let _flag = flag;
@@ -47,7 +52,7 @@ impl TaskControlAdapter for StuckThenFound {
     fn send_to(
         &self,
         _target: TaskOwnerTag,
-        _op: TaskControlOp,
+        _op: TaskControlOperation,
         _wire: Bytes,
         _deadline: Duration,
     ) -> TaskControlFuture {

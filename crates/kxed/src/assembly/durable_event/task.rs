@@ -4,7 +4,7 @@ use kxed_event::{
 };
 use kxed_fabric::Reject;
 use kxed_task::{
-    NormalTask, RetryPolicy, TaskCtx, TaskMode, TaskRegistrationError, TaskService, TaskSpec,
+    NormalTask, RetryPolicy, TaskCtx, TaskMode, TaskRegisterError, TaskService, TaskSpec,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -262,15 +262,15 @@ fn throttled() -> bool {
 }
 
 /// 死信需要持久存储：没有存储的显式内存模式跳过注册，有 durable 订阅者的 `emit` 在那里直接返回 `DurableStorageRequired`。
-fn register(service: &TaskService) -> Result<(), TaskRegistrationError> {
+fn register(service: &TaskService) -> Result<(), TaskRegisterError> {
     match service.register_normal::<DurableEventDelivery>() {
-        Err(TaskRegistrationError::DeadLetterRequiresDurable { .. }) => Ok(()),
+        Err(TaskRegisterError::DeadLetterRequiresDurable { .. }) => Ok(()),
         registered => registered,
     }
 }
 
 /// 与 `register` 同一规则：显式内存模式不拒绝，`emit` 在那里返回 `DurableStorageRequired`。
-fn storage_refusal() -> Option<TaskRegistrationError> {
+fn storage_refusal() -> Option<TaskRegisterError> {
     None
 }
 

@@ -75,6 +75,6 @@ mod tests {
             .await
             .expect("the sweep observes stop while a drop is in flight")
             .expect("sweep task");
-        assert_eq!(runtime.stats().retiring_components, 1);
+        assert_eq!(runtime.metrics_snapshot().retiring_components, 1);
     }
 }

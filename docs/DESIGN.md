@@ -48,7 +48,7 @@ facade 是便利面。根路径只放 `App`、`AppCtx`、`AppErr`、`Result`、`
 - core：`Reject`、`PushError`、`GuardNameError`、`IdentitySetError`、`IdentityError`、`AuditError`、`GrantsError`、`AccessError`、`PluginHarnessError`、`PluginError`、`ConfigError`、`ReportingError`、`CryptoError`、`SignatureError`、`AppErr`、`ArgError`、`AppKeyError`、`WebhookScheme`、`WebhookConfigError`
 - facade：`EmitError`、`DispatchError`、`LoggingError` 与 `testing` 的 `TestWsError`
 - resident：`ResidentCallError`、`ResidentError`、`ResidentRegistrationError`、`ResidentIdError`、`WireError`、`ResidentSettingsError`
-- Task：`TaskSubmitError`、`TaskStatusError`、`ResultReadError`、`TaskControlError`、`QueueControlError`、`MaintenanceError`、`MaintenanceSnapshot`、`TaskLookupError`、`CronScheduleError`、`CronReadError`、`CronTriggerError`、`CronControlError`、`CronLookupError`、`CronReconcileError`、`MapEmitError`、`TaskStoreError`、`TaskKeyError`、`TaskOptionsError`、`TaskRegistryError`、`TaskRegistrationError`、`TaskServiceError`、`TriggerError`、`TaskFailure`、`TaskOutputError`、`TaskSettingsError`、`ParseTaskIdError`、`ParseCronScheduleIdError`、`ParseCronOccurrenceIdError` 与 `ParseDeadLetterCursorError`
+- Task：`TaskSubmitError`、`TaskStatusError`、`ResultReadError`、`TaskControlError`、`QueueControlError`、`MaintenanceError`、`MaintenanceSnapshot`、`TaskLookupError`、`CronScheduleError`、`CronReadError`、`CronTriggerError`、`CronControlError`、`CronLookupError`、`CronReconcileError`、`MapEmitError`、`TaskStoreError`、`TaskKeyError`、`TaskOptionsError`、`TaskRegistryError`、`TaskRegisterError`、`TaskServiceError`、`TriggerError`、`TaskFailure`、`TaskOutputError`、`TaskSettingsError`、`ParseTaskIdError`、`ParseCronScheduleIdError`、`ParseCronOccurrenceIdError` 与 `ParseDeadLetterCursorError`
 - Event：`EventJsonError`
 - Presence：`PresenceStartError`、`PresenceShutdownError`、`TopicMembersError`、`BroadcastError`
 - Fabric 交给 Presence 适配：`UserPushError`
@@ -846,7 +846,7 @@ facade 的 Fabric accepting closure 读取 PluginReadiness，全图 Active 提�
 
 入站 Resident call 与 notify 在业务解码和 route 之前检查本机声明的 call 字节上限。call 超限使用既有 `TooLarge` 应答；notify 超限使用既有 codec drop 指标，不冷激活、不入邮箱、不转发。调用方的声明或编码检查不能替代 owner 的容量边界。
 
-`route()` 是唯一冷激活入口，框架不保存实体清单，因此没有「获得归属即自动 activate」的因果链；`ResidentService::subscribe_placement()` 发布视图 epoch 变化，`ResidentRef::owned_locally()` 是不触发冷激活的纯归属查询，两者组合让业务在自己维护的清单上驱动重建，见 `docs/RESIDENT.md` 5.4 节。`ResidentCtx::ownership()` 提供归属失效信号（`OwnershipToken`），供业务的自驱读循环与 `deactivate` 之外的外部 IO 竞争，见 `docs/RESIDENT.md` 3.3 节；`fence()` 只保护外部存储 CAS，不覆盖这一层。
+`route()` 是唯一冷激活入口，框架不保存实体清单，因此没有「获得归属即自动 activate」的因果链；`ResidentService::subscribe_placement()` 发布视图 epoch 变化，`ResidentRef::is_owned_locally()` 是不触发冷激活的纯归属查询，两者组合让业务在自己维护的清单上驱动重建，见 `docs/RESIDENT.md` 5.4 节。`ResidentCtx::ownership()` 提供归属失效信号（`OwnershipToken`），供业务的自驱读循环与 `deactivate` 之外的外部 IO 竞争，见 `docs/RESIDENT.md` 3.3 节；`fence()` 只保护外部存储 CAS，不覆盖这一层。
 
 冷激活在分片锁内提交 slot 前再次检查 closed、冷激活准入、视图 epoch 与租约代次。slot 提交完成并释放分片锁后才 spawn actor。actor 的 cleanup guard 在 spawn 前构造，覆盖尚未被 poll 就取消的路径；正常结束、panic、取消或 runtime 销毁都撤销归属，并按 fence 移除本次 slot、归还容量。最后一个 ResidentService 被 Drop 时同步关闭准入并广播归属撤销与 Shutdown，避免 actor 保留的 table 让 inbox 永远保持打开。同步 Drop 不等待 async deactivate。
 
@@ -1199,7 +1199,7 @@ N=1 不等待其他节点出现。业务 handler 的返回错误或已被隔离�
 
 Livecell 一行只在启用 `livecell` feature 时出现，其余 family 在所有 capability preset 上稳定存在。接公开连接且 `livecell.forward.enabled` 不是 `false` 的进程（含 N=1 下的 `auto`）都持有 `LivecellForward`，输出全部 forward family 与由其 stream stage 产出的三个 `kxed_livecell_stream_*`；只有 `livecell.forward.enabled = false` 或进程不接公开连接时走 `idle_metrics`，不输出 `kxed_livecell_stream_*`。三个 `*_seconds_total` 单位为秒（6 位小数）。
 
-`kxed_livecell_pages`、`kxed_livecell_sessions`、`kxed_livecell_replay_bytes{name="retired|remount"}`、`kxed_livecell_mount_capacity_reject_total` 以及待释放组件、命令排队拒绝、上传字节预算、上传 handler 与删除回调结局这八个 family 来自 `LivecellRuntime::stats()`，`outcome` 分别取 `ok|failed|invalid` 与 `ok|failed`，合同见 [`LIVECELL.md`](LIVECELL.md)；每 page 的已处理 outcome 队列在 page 锁内，采集不逐页等锁，因此不在其中。`max_pages` 满载拒绝 mount 时同时写一条 `kxed::livecell` warn 日志。
+`kxed_livecell_pages`、`kxed_livecell_sessions`、`kxed_livecell_replay_bytes{name="retired|remount"}`、`kxed_livecell_mount_capacity_reject_total` 以及待释放组件、命令排队拒绝、上传字节预算、上传 handler 与删除回调结局这八个 family 来自 `LivecellRuntime::metrics_snapshot()`，`outcome` 分别取 `ok|failed|invalid` 与 `ok|failed`，合同见 [`LIVECELL.md`](LIVECELL.md)；每 page 的已处理 outcome 队列在 page 锁内，采集不逐页等锁，因此不在其中。`max_pages` 满载拒绝 mount 时同时写一条 `kxed::livecell` warn 日志。
 
 `kxed_livecell_forward_total` 与 `kxed_livecell_forward_seconds_total` 只记接入节点视角，每次转发恰好一次，大响应的每个分块另记 `operation="fetch"`；owner 处理同一次转发记进 `kxed_livecell_forward_owner_*`，两侧不相加。outcome 按 owner 实际回的信号归类：owner 给出的 4xx/5xx 是业务结论，记 `ok`；`missing`、`draining`、`busy` 与传输失败才是转发失败。
 

@@ -33,7 +33,7 @@ impl TaskService {
             // 不查记录、不改任何状态。
             SeenHandoffReply::Stale
         } else {
-            match self.inner.runtime.cron.lookup(request.schedule_id) {
+            match self.inner.runtime.cron.get(request.schedule_id) {
                 None => SeenHandoffReply::Unknown,
                 Some(record) => record.apply_seen_handoff(
                     request.incarnation,

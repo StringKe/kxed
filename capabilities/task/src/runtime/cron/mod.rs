@@ -217,7 +217,7 @@ impl CronRuntime {
         Some((slot, bytes))
     }
 
-    pub fn lookup(&self, id: CronScheduleId) -> Option<Arc<CronRecord>> {
+    pub fn get(&self, id: CronScheduleId) -> Option<Arc<CronRecord>> {
         self.lock().schedules.get(&id).cloned()
     }
 

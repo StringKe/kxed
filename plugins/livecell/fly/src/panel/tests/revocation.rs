@@ -93,7 +93,7 @@ async fn published_messages_reach_the_page_only_while_the_panel_allows_it() {
     assert_eq!(second.unwrap_err(), RuntimeError::PageNotFound);
     assert_eq!(calls.load(Ordering::SeqCst), 3);
     assert_eq!(drops.load(Ordering::SeqCst), 1);
-    assert_eq!(runtime.stats().pages, 0);
+    assert_eq!(runtime.metrics_snapshot().pages, 0);
 }
 
 #[tokio::test]

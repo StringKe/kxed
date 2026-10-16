@@ -12,7 +12,7 @@ pub(super) struct H2Section {
     max_concurrent_streams: usize,
     max_header_list_size: usize,
     initial_stream_window_size: usize,
-    max_send_buf_size: usize,
+    max_send_buffer_bytes: usize,
     #[serde(with = "humantime_serde")]
     keep_alive_interval: Duration,
     #[serde(with = "humantime_serde")]
@@ -27,7 +27,7 @@ pub(crate) struct H2Settings {
     pub(crate) max_concurrent_streams: u32,
     pub(crate) max_header_list_size: u32,
     pub(crate) initial_stream_window_size: u32,
-    pub(crate) max_send_buf_size: usize,
+    pub(crate) max_send_buffer_bytes: usize,
     pub(crate) keep_alive_interval: Duration,
     pub(crate) keep_alive_timeout: Duration,
     pub(crate) idle_timeout: Duration,
@@ -40,7 +40,7 @@ pub(super) fn defaults() -> serde_json::Value {
         "max_concurrent_streams": 128,
         "max_header_list_size": HTTP_CONNECTION_BUFFER_BYTES,
         "initial_stream_window_size": 1024 * 1024,
-        "max_send_buf_size": 1024 * 1024,
+        "max_send_buffer_bytes": 1024 * 1024,
         "keep_alive_interval": "20s",
         "keep_alive_timeout": "20s",
         "idle_timeout": "60s"
@@ -90,7 +90,11 @@ impl H2Section {
                 self.initial_stream_window_size,
                 65_535,
             )?),
-            max_send_buf_size: window("max_send_buf_size", self.max_send_buf_size, 16 * 1024)?,
+            max_send_buffer_bytes: window(
+                "max_send_buffer_bytes",
+                self.max_send_buffer_bytes,
+                16 * 1024,
+            )?,
             keep_alive_interval: seconds(
                 "http.h2.keep_alive_interval",
                 self.keep_alive_interval,

@@ -101,7 +101,7 @@ fn command(mounted: &MountedPage, kind: ClientKind, target: &str) -> ClientMessa
 }
 
 fn assert_nothing_left(runtime: &LivecellRuntime) {
-    let stats = runtime.stats();
+    let stats = runtime.metrics_snapshot();
     assert_eq!((stats.pages, stats.sessions), (0, 0), "{stats:?}");
 }
 
@@ -169,7 +169,7 @@ async fn a_navigation_target_panicking_in_mount_keeps_the_origin_page() {
         ),
         "{outcome:?}"
     );
-    assert_eq!(runtime.stats().pages, 1);
+    assert_eq!(runtime.metrics_snapshot().pages, 1);
     let mut probe = command(&mounted, ClientKind::Query, "value");
     probe.event_id = "probe".to_string();
     assert!(runtime.handle(probe, &viewer).await.is_ok());

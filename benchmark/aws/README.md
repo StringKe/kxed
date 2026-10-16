@@ -108,7 +108,7 @@
 
 | 命令 | 输入 | 输出 |
 | --- | --- | --- |
-| `report.sh single <dir>` | `single all` 的日志目录 | B0 至 F3 各指标的 n、均值、最小值、最大值，`max_inflight` 与 `GATES PASS` 计数 |
+| `report.sh single <dir>` | `single all` 的日志目录 | B0 至 F3 各指标的 n、均值、最小值、最大值，`max_in_flight` 与 `GATES PASS` 计数 |
 | `report.sh task <log>` | `task` 的日志 | FIXED、SUST、PHASE、GRAPH、IDLE 表格行，清理残留与存储错误行数 |
 | `report.sh event <log>` | `multi ... event` 的日志 | 传播与纯计算表格行 |
 | `report.sh dispatch <log>` | `multi ... dispatch` 的日志 | dispatch 对照表格行 |

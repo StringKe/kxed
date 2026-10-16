@@ -272,7 +272,6 @@ capabilities/task/src/
   commands/                `task list/show/cancel`、`task dead list/retry/purge`、`task queue pause/resume/list` 与 `cron list/run` 运维命令
   context/                 TaskCtx、MapCtx、ReduceCtx、投递键与 CancellationToken
   cron/                    Cron schedule/occurrence 身份派生、control 与 error
-  declaration/             Tasks、TaskRegistration、registry 收集与校验
   durable/                 持久执行领取、租约保护、重试检查点、存储时钟、Cron 补跑与结果确认
   entry/                   task entry lifecycle、outcome 与 result 记账
   error/                   公开错误、`CallFailure::class()` 分类与到 AppErr 的 HTTP 映射
@@ -283,7 +282,8 @@ capabilities/task/src/
   idempotency/             idempotency fingerprint 与 reservation
   metrics/                 kxed_task_* families、按标签分组的直方图（耗时与队列等待）、label 与渲染
   options/                 crate 内的提交选项、RetryPolicy 两档、IdempotencyKey 与 Cron 计划身份
-  registry/                registration error 与 child graph registry
+  registration/            Tasks、TaskRegistration、registry 收集与校验
+  registry/                TaskRegisterError 与 child graph registry
   runtime/                 engine、queues、deadline、cron owner 与 graph 记账
     cron/                  显式内存模式的 Cron owner、交接、fence 与 tombstone
     engine/                执行启动与 linked cancellation
@@ -434,7 +434,7 @@ Fly 账户命令在 `plugins/livecell/plugin/src/fly/commands/`（`mod.rs` 放�
 
 `plugins/seaorm/src/paginate/` 拥有 `PaginateJson`：`keyset.rs` 把游标列值按字段类型转成 SQL 值，`fuzz_entry.rs` 只在 `fuzz` feature 下编译；`seed/` 拥有 `Seeder`、`Seeders` 与 `db seed`；`testing/` 只在 `testing` feature 下编译，拥有 `Factory` 与 `TestDatabase`。
 
-`plugins/search/src/` 中 `engine.rs` 定义能力 trait 与 `EngineCaps`，`request.rs` 与 `analytics/` 拥有检索请求与分析查询 DSL，`plugins/search/src/analytics/guard.rs` 拥有原生 SQL 的只读语句检查；`hydrate.rs` 负责按引擎顺序回表与 stale 计数；`memory/` 与 `database/` 分别实现进程内引擎与业务库引擎，`database/` 按检索 SQL、分析 SQL、原生 SQL 与结果解码拆分；`elasticsearch/`（同时实现 OpenSearch）、`clickhouse/`、`meilisearch/`、`typesense/` 与只读的 `lake/` 各自拥有外部引擎的请求构造、配置段与写入，共用 `http.rs` 的 HTTP 接入；`backend.rs` 的 `SearchBackend` 按 `search.engine` 包装已编译的可写引擎；`handle.rs` 的 `Search` 按引擎实现的 trait 开放方法。`sync/` 拥有 outbox、relay、导入、重建与 dead letter，机制见 `plugins/search/SYNC.md`。
+`plugins/search/src/` 中 `engine.rs` 定义能力 trait 与 `EngineCapabilities`，`request.rs` 与 `analytics/` 拥有检索请求与分析查询 DSL，`plugins/search/src/analytics/guard.rs` 拥有原生 SQL 的只读语句检查；`hydrate.rs` 负责按引擎顺序回表与 stale 计数；`memory/` 与 `database/` 分别实现进程内引擎与业务库引擎，`database/` 按检索 SQL、分析 SQL、原生 SQL 与结果解码拆分；`elasticsearch/`（同时实现 OpenSearch）、`clickhouse/`、`meilisearch/`、`typesense/` 与只读的 `lake/` 各自拥有外部引擎的请求构造、配置段与写入，共用 `http.rs` 的 HTTP 接入；`configured_search_engine.rs` 的 `ConfiguredSearchEngine` 按 `search.engine` 包装已编译的可写引擎；`handle.rs` 的 `Search` 按引擎实现的 trait 开放方法。`sync/` 拥有 outbox、relay、导入、重建与 dead letter，机制见 `plugins/search/SYNC.md`。
 
 `plugins/auth/src/jwt/` 管理 JWT 配置与校验；`ctx.rs` 是 handler 取 `PasswordVerifier`、`AuthSessions`、`TwoFactorLogin`、`TotpSetup` 与 `RecentAuth` 的 `AppCtxAuth`；`password_upgrade.rs` 是登录时的密码校验与哈希升级，`recent_auth.rs` 是确认密码的 token、每账户失败计数与路由 layer，`totp_setup.rs` 是 JSON 应用的 TOTP 启用、停用与恢复码；`stateful/` 管理 token、cookie 认证绑定、有效期与撤销，`stateful/store/` 管理有界内存和 SQL 存储，`totp.rs` 是给非 Fly 应用的 TOTP 与恢复码辅助，`two_factor.rs` 是 JSON 两步登录的 challenge、安全戳比对与第二因素校验，失败计数用 `kxed-plugin-security` 的 `RateLimiter`；`saturation.rs` 是账户维度与第二因素满额的计数和按 60 秒窗口限频的 warn，`metrics.rs` 从它读出 `kxed_auth_login_limit_saturation_total{limit}`；`topology.rs` 报出进程内认证存储与没注册 `SecurityPlugin` 时账户表登录、两步登录、TOTP 启用与确认密码的失败计数这两类进程内数据面，并在后者时把进程内计数发布到本 App。
 
@@ -481,7 +481,7 @@ auth `with_accounts()` 的 `kxed_users`（`plugins/auth/src/accounts/`，命令�
 | 合同 | auth `with_accounts()` | Fly `SeaOrmAccountService` | 差异理由 |
 |---|---|---|---|
 | 取句柄 | `ctx.accounts()?` 取 `SeaOrmAccounts` | `ctx.fly_accounts()?` 取 `FlyAccounts`，管理面再 `.admin()?` 取 `FlyAdmin`；JSON 两步登录的存取用 `ctx.fly_two_factor()?` | 无差异：两边都经 ctx 访问器取，handler 不写 `require_state` |
-| 方法名 | 按 id：`find_by_id`、`find_by_username`、`list_users`、`set_disabled`、`set_password`、`reset_totp`、`delete_user`、`delete_user_within`、`rekey_totp`；当前登录者：`current`、`change_password`、`confirm_password`、`delete_current`、`delete_current_within` | 按 id：`find_by_id`、`find_by_username`、`user_id`、`require_user_id`、`list_users`、`set_disabled`、`set_password`、`reset_totp`、`delete_user`、`delete_user_within`、`rekey_totp`，另有租户与成员的方法 | 同一操作同一个名字；Fly 的管理面没有面向当前登录者的方法，那部分在 `AccountService` 上 |
+| 方法名 | 按 id：`find_by_id`、`find_by_username`、`list_users`、`set_disabled`、`set_password`、`reset_totp`、`delete_user`、`delete_user_within`、`rekey_totp`；当前登录者：`current`、`change_password`、`confirm_password`、`delete_current`、`delete_current_within` | 按 id：`find_by_id`、`find_by_username`、`user_id`、`require_user_id`、`list_users`、`set_disabled`、`set_password`、`reset_totp`、`delete_user`、`delete_user_within`、`rekey_totp`，另有租户与成员的方法 | 同一操作同一个名字，参数也相同：账户 id 是 `i64`，`set_password` 的新密码是 `SecretString`；返回类型不同，auth 返回 `Option` 或 `bool`，`FlyAdmin` 返回 `()`，原因见「账户不存在」一行。Fly 的管理面没有面向当前登录者的方法，那部分在 `AccountService` 上 |
 | 登录结论与结果类型 | `AccountLogin::{Authenticated, Challenge}(AuthPrincipal)`，`TotpRekey { rekeyed, unreadable }` | `AccountLogin::{Authenticated, Challenge}(AccountPrincipal)`，`TotpRekey` 字段相同 | Fly 不依赖 auth，两边各有一份同形类型，见 [GLOSSARY 的平行类型](GLOSSARY.md#平行类型) |
 | 用户名规整 | NFKC、转小写、去首尾空白，写入、查找与限流键只用规整值 | 相同 | 无差异 |
 | 拒绝字符 | 用户名拒绝控制字符、双向控制符与 `Default_Ignorable_Code_Point`（`plugins/auth/src/accounts/login.rs` 的 `invisible`） | 用户名、显示名、租户 id、租户名与角色同一条规则，字符集合与 auth 相同（`plugins/livecell/fly/src/account/admin.rs` 的 `invisible`） | auth 没有显示名、租户与角色；Fly 不能依赖 auth，auth 也没有到 `kxed-i18n` 的依赖边，两份 `invisible` 各自的用例逐码位核对同一份清单 `plugins/livecell/fly/src/account/invisible.txt`，改集合时先改它 |

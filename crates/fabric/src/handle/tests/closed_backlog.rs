@@ -34,7 +34,7 @@ async fn queue_ask_then_acked_tells(
     wait_until("the Ask never reached the paused receiver", || {
         receiver
             .metrics()
-            .remote_ask_inflight
+            .remote_ask_in_flight
             .load(Ordering::Relaxed)
             == 1
     })

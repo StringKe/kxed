@@ -10,13 +10,13 @@ pub(super) enum HandlerOutcome {
     Unavailable,
 }
 
-/// 命令与上传的运行计数，宿主经 `LivecellRuntime::stats` 导出。
+/// 命令与上传的运行计数，宿主经 `LivecellRuntime::metrics_snapshot` 导出。
 #[derive(Default)]
 pub(super) struct RuntimeCounters {
     pub(super) command_busy: AtomicU64,
     pub(super) upload_budget_rejected: AtomicU64,
-    pub(super) upload_inflight_bytes: AtomicUsize,
-    pub(super) upload_inflight: AtomicUsize,
+    pub(super) upload_in_flight_bytes: AtomicUsize,
+    pub(super) upload_in_flight: AtomicUsize,
     upload_handler: [AtomicU64; 4],
     upload_handler_micros: AtomicU64,
     upload_discard_ok: AtomicU64,
@@ -67,7 +67,7 @@ impl RuntimeCounters {
     pub(super) fn fill(&self, stats: &mut super::LivecellMetricsSnapshot) {
         stats.command_busy_rejected = self.command_busy.load(Ordering::Relaxed);
         stats.upload_budget_rejected = self.upload_budget_rejected.load(Ordering::Relaxed);
-        stats.upload_inflight_bytes = self.upload_inflight_bytes.load(Ordering::Relaxed);
+        stats.upload_in_flight_bytes = self.upload_in_flight_bytes.load(Ordering::Relaxed);
         stats.upload_handler_ok = self.upload_handler[0].load(Ordering::Relaxed);
         stats.upload_handler_failed = self.upload_handler[1].load(Ordering::Relaxed);
         stats.upload_handler_invalid = self.upload_handler[2].load(Ordering::Relaxed);

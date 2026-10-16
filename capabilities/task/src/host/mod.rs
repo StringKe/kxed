@@ -4,7 +4,8 @@ mod routing;
 
 pub use control::{
     InstalledTaskControlAdapter, LocalTaskControlAdapter, TaskControlAdapter, TaskControlFanout,
-    TaskControlFuture, TaskControlOp, TaskControlReply, TaskControlUnreachable, TaskOwnerTag,
+    TaskControlFuture, TaskControlOperation, TaskControlReply, TaskControlUnreachable,
+    TaskOwnerTag,
 };
 pub use cron::{
     CronAnnounceFuture, CronHandoffError, CronHandoffFuture, CronOwnership, CronPlacement,

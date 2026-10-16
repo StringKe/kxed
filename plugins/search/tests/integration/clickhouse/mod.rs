@@ -6,9 +6,9 @@ mod bulk;
 
 use crate::contract::{analytics_contract, engine_contract, support};
 use kxed_plugin_search::{
-    AnalyticsEngine, AnalyticsQuery, ClickHouseEngine, ClickHouseOptions, Dimension, FieldType,
-    Filter, FilterValue, IndexOp, IndexSchema, IndexWriter, Interval, Metric, OpOutcome, RawQuery,
-    Scope, SearchBackend, SearchEngine, SearchError, SearchRequest, Total,
+    AnalyticsEngine, AnalyticsQuery, ClickHouseEngine, ClickHouseOptions, ConfiguredSearchEngine,
+    Dimension, FieldType, Filter, FilterValue, IndexOperation, IndexSchema, IndexWriter, Interval,
+    Metric, OperationOutcome, RawQuery, Scope, SearchEngine, SearchError, SearchRequest, Total,
 };
 use serde_json::{json, Value};
 use std::future::Future;
@@ -56,7 +56,7 @@ where
 }
 
 async fn contract_fixture(prefix: &str) -> support::Fixture {
-    let backend = SearchBackend::ClickHouse(engine(prefix));
+    let backend = ConfiguredSearchEngine::ClickHouse(engine(prefix));
     support::fill(support::sqlite().await, backend, support::Kind::External).await
 }
 
@@ -115,15 +115,19 @@ fn document(title: &str, published_at: &str) -> Value {
     json!({"tenant_id": 1, "title": title, "views": 1, "published_at": published_at})
 }
 
-fn op(key: &str, version: u64, title: &str) -> IndexOp {
-    IndexOp::Upsert {
+fn op(key: &str, version: u64, title: &str) -> IndexOperation {
+    IndexOperation::Upsert {
         key: key.to_owned(),
         version,
         document: document(title, "2026-09-28T00:00:00Z"),
     }
 }
 
-async fn write(engine: &ClickHouseEngine, index: &str, ops: Vec<IndexOp>) -> Vec<OpOutcome> {
+async fn write(
+    engine: &ClickHouseEngine,
+    index: &str,
+    ops: Vec<IndexOperation>,
+) -> Vec<OperationOutcome> {
     engine.upsert_batch(index, ops).await.unwrap()
 }
 
@@ -153,9 +157,12 @@ async fn out_of_order_versions_keep_the_highest() {
             vec![op("1", 3, "third"), op("1", 1, "first")],
         )
         .await;
-        assert_eq!(first, [OpOutcome::Applied, OpOutcome::Ignored]);
+        assert_eq!(
+            first,
+            [OperationOutcome::Applied, OperationOutcome::Ignored]
+        );
         let late = write(&engine, DOCS, vec![op("1", 2, "second")]).await;
-        assert_eq!(late, [OpOutcome::Ignored]);
+        assert_eq!(late, [OperationOutcome::Ignored]);
         assert_eq!(keys(&engine, DOCS, "third").await, ["1"]);
         assert!(keys(&engine, DOCS, "second").await.is_empty());
 
@@ -166,8 +173,11 @@ async fn out_of_order_versions_keep_the_highest() {
                 write(&engine, DOCS, vec![op(key, 9, "newest")]),
                 write(&other, DOCS, vec![op(key, 8, "stale")]),
             );
-            assert_eq!(high, [OpOutcome::Applied]);
-            assert!(matches!(low[0], OpOutcome::Applied | OpOutcome::Ignored));
+            assert_eq!(high, [OperationOutcome::Applied]);
+            assert!(matches!(
+                low[0],
+                OperationOutcome::Applied | OperationOutcome::Ignored
+            ));
         }
         let newest = ["2", "3", "4", "5"];
         assert_eq!(keys(&engine, DOCS, "newest").await, newest);
@@ -188,23 +198,23 @@ async fn tombstones_hide_deleted_keys() {
             let doc = document("kept", "2026-09-28T00:00:00Z");
             shared.upsert(DOCS, key, version, doc)
         };
-        assert_eq!(upsert("1", 1).await.unwrap(), OpOutcome::Applied);
-        assert_eq!(upsert("2", 1).await.unwrap(), OpOutcome::Applied);
+        assert_eq!(upsert("1", 1).await.unwrap(), OperationOutcome::Applied);
+        assert_eq!(upsert("2", 1).await.unwrap(), OperationOutcome::Applied);
         assert_eq!(
             engine.delete(DOCS, "1", 2).await.unwrap(),
-            OpOutcome::Applied
+            OperationOutcome::Applied
         );
         assert_eq!(keys(&engine, DOCS, "kept").await, ["2"]);
 
-        assert_eq!(upsert("1", 2).await.unwrap(), OpOutcome::Ignored);
+        assert_eq!(upsert("1", 2).await.unwrap(), OperationOutcome::Ignored);
         assert_eq!(
             engine.delete(DOCS, "2", 0).await.unwrap(),
-            OpOutcome::Ignored
+            OperationOutcome::Ignored
         );
         let count = AnalyticsQuery::new(schema(DOCS), Scope::global()).metric(Metric::Count);
         assert_eq!(engine.analyze(&count).await.unwrap().rows, [[json!(1)]]);
 
-        assert_eq!(upsert("1", 3).await.unwrap(), OpOutcome::Applied);
+        assert_eq!(upsert("1", 3).await.unwrap(), OperationOutcome::Applied);
         assert_eq!(keys(&engine, DOCS, "kept").await, ["1", "2"]);
         engine.flush(DOCS).await.unwrap();
         let missing = engine.flush("absent").await.unwrap_err();
@@ -232,7 +242,7 @@ async fn exchange_tables_swaps_the_alias() {
         assert_eq!(again.as_deref(), Some("next"));
         assert_eq!(keys(&engine, "live", "new").await, ["2"]);
         let written = write(&engine, "live", vec![op("3", 1, "new")]).await;
-        assert_eq!(written, [OpOutcome::Applied]);
+        assert_eq!(written, [OperationOutcome::Applied]);
         engine.drop_index("next").await.unwrap();
 
         assert_eq!(engine.swap_alias("fresh", "live").await.unwrap(), None);
@@ -306,7 +316,7 @@ async fn time_buckets_use_utc() {
     isolated(|prefix| async move {
         let engine = prepared(&prefix, &[DOCS]).await;
         // 本地日期与 UTC 日期不同：key 1 是 UTC 周一 01:30，key 2 是 UTC 周日 16:10。
-        let at = |key: &str, published_at| IndexOp::Upsert {
+        let at = |key: &str, published_at| IndexOperation::Upsert {
             key: key.to_owned(),
             version: 1,
             document: document("event", published_at),

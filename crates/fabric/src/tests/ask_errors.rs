@@ -31,7 +31,7 @@ async fn local_ask_uses_the_shared_deadline_table() {
     assert_eq!(result, Err(crate::AskError::Timeout));
     assert_eq!(
         h.metrics()
-            .ask_inflight
+            .ask_in_flight
             .load(std::sync::atomic::Ordering::Relaxed),
         0
     );
@@ -113,7 +113,7 @@ async fn panicking_handler_is_reported_locally_and_remotely() {
     assert_eq!(
         local
             .metrics()
-            .ask_inflight
+            .ask_in_flight
             .load(std::sync::atomic::Ordering::Relaxed),
         0
     );
@@ -139,7 +139,7 @@ async fn panicking_handler_is_reported_locally_and_remotely() {
     );
     assert_eq!(
         a.metrics()
-            .ask_inflight
+            .ask_in_flight
             .load(std::sync::atomic::Ordering::Relaxed),
         0
     );

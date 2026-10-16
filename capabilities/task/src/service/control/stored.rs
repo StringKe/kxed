@@ -176,7 +176,7 @@ pub(in crate::service) async fn cancel_snapshot(
         })?
         .ok_or(TaskControlError::NotFound)?;
     if status == TaskStatus::Cancelled {
-        if let Some(entry) = owner.runtime.lookup(id) {
+        if let Some(entry) = owner.runtime.get(id) {
             owner.runtime.cancel(&entry);
         }
     }

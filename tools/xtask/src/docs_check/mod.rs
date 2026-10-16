@@ -49,6 +49,7 @@ mod licenses;
 mod links;
 mod markdown;
 mod metric_names;
+mod metric_renames;
 mod metrics;
 #[cfg(test)]
 mod metrics_tests;

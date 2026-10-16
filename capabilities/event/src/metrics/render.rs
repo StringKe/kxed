@@ -4,8 +4,8 @@ use std::fmt::Write as _;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 impl EventMetrics {
-    pub(crate) fn render(&self, inflight_bytes: usize) -> String {
-        let snapshot = self.snapshot(inflight_bytes);
+    pub(crate) fn render(&self, in_flight_bytes: usize) -> String {
+        let snapshot = self.snapshot(in_flight_bytes);
         let mut output = String::new();
         render_by_name(
             &mut output,
@@ -25,7 +25,7 @@ impl EventMetrics {
         let _ = writeln!(
             output,
             "kxed_event_in_flight_bytes {}",
-            snapshot.inflight_bytes
+            snapshot.in_flight_bytes
         );
         header(
             &mut output,

@@ -275,10 +275,10 @@ async fn one_connected_page_does_not_keep_a_disconnected_sibling_alive() {
     assert!(!second_push.applies_to(&second.page));
     // push 只摘除过期 page，组件释放排队给周期 sweep。
     assert_eq!(drops.load(Ordering::Acquire), 0);
-    assert_eq!(runtime.stats().retiring_components, 1);
+    assert_eq!(runtime.metrics_snapshot().retiring_components, 1);
     assert_eq!(runtime.sweep_expired().await, 0);
     assert_eq!(drops.load(Ordering::Acquire), 1);
-    assert_eq!(runtime.stats().retiring_components, 0);
+    assert_eq!(runtime.metrics_snapshot().retiring_components, 0);
     assert!(runtime
         .inner
         .pages

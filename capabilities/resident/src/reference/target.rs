@@ -72,7 +72,7 @@ impl<'a, R: Resident> Target<'a, R> {
         }
     }
 
-    pub(super) fn owned_locally(&self) -> Result<bool, ResidentError> {
+    pub(super) fn is_owned_locally(&self) -> Result<bool, ResidentError> {
         let digest = self.id.digest::<R>();
         let now = Instant::now();
         match self.service.placement().locate_new(&digest, now) {

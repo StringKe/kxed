@@ -3,7 +3,7 @@ use super::task::backlog_table;
 use super::{command_service, dead_name_known, maintenance_service, process_local, NOT_OPEN};
 use crate::{
     CronScheduleId, CronScheduleInfo, CronSchedulePage, CronScheduleRow, DeadCensus, TaskBacklog,
-    TaskMode, TaskRegistration, TaskRegistrationError, TaskService, TaskSettings,
+    TaskMode, TaskRegisterError, TaskRegistration, TaskService, TaskSettings,
 };
 use kxed_core::command::{CommandExit, USAGE_CODE};
 use kxed_core::plugin::AppState;
@@ -13,11 +13,11 @@ use serde_json::json;
 #[cfg(feature = "storage-sqlite")]
 mod foreign;
 
-fn no_op(_: &TaskService) -> Result<(), TaskRegistrationError> {
+fn no_op(_: &TaskService) -> Result<(), TaskRegisterError> {
     Ok(())
 }
 
-fn storable() -> Option<TaskRegistrationError> {
+fn storable() -> Option<TaskRegisterError> {
     None
 }
 

@@ -40,8 +40,8 @@ async fn duration_max_deadline_completes_instead_of_panicking() {
         .await;
     assert_eq!(acked, Ok(()));
     wait_for_tells(&peer_handler, 1).await;
-    assert_eq!(source.metrics().ask_inflight.load(Ordering::Relaxed), 0);
-    assert_eq!(source.metrics().ack_inflight.load(Ordering::Relaxed), 0);
+    assert_eq!(source.metrics().ask_in_flight.load(Ordering::Relaxed), 0);
+    assert_eq!(source.metrics().ack_in_flight.load(Ordering::Relaxed), 0);
 
     source.shutdown().await;
     peer.shutdown().await;

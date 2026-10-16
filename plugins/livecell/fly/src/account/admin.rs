@@ -33,7 +33,7 @@ pub struct TotpRekey {
 }
 
 /// 登录页之外的账户来源（初始化、迁移、后台开户与运维命令）经它写入，实现方把方法写成 `async fn`；
-/// 宿主经 [`super::AccountService::admin`] 取得，不必知道具体 service 类型。
+/// 宿主经 [`super::AccountService::admin_ref`] 取得，不必知道具体 service 类型。
 pub trait AccountAdmin: Send + Sync + 'static {
     /// 租户已存在时保留原名，返回 `Ok`。id 不合 [`is_valid_tenant_id`] 或名字不合 [`is_valid_account_name`] 返回 `InvalidName`。
     fn create_tenant(

@@ -55,7 +55,7 @@ trait ErasedAccountService: Send + Sync + 'static {
         password: &'a str,
         code: &'a str,
     ) -> AccountFuture<'a, ()>;
-    fn admin(&self) -> Option<AccountAdminRef<'_>>;
+    fn admin_ref(&self) -> Option<AccountAdminRef<'_>>;
 }
 
 impl<S: AccountService> ErasedAccountService for S {
@@ -141,8 +141,8 @@ impl<S: AccountService> ErasedAccountService for S {
         Box::pin(AccountService::disable_totp(self, viewer, password, code))
     }
 
-    fn admin(&self) -> Option<AccountAdminRef<'_>> {
-        AccountService::admin(self)
+    fn admin_ref(&self) -> Option<AccountAdminRef<'_>> {
+        AccountService::admin_ref(self)
     }
 }
 
@@ -235,7 +235,7 @@ impl SharedAccountService {
         ErasedAccountService::disable_totp(&*self.0, viewer, password, code).await
     }
 
-    pub fn admin(&self) -> Option<AccountAdminRef<'_>> {
-        ErasedAccountService::admin(&*self.0)
+    pub fn admin_ref(&self) -> Option<AccountAdminRef<'_>> {
+        ErasedAccountService::admin_ref(&*self.0)
     }
 }

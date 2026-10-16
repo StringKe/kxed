@@ -5,13 +5,16 @@ use crate::sync::progress;
 use crate::sync::snapshot::Rows;
 use crate::sync::sql::{begin, failed};
 use crate::sync::{batch, outbox};
-use crate::{EngineCaps, IndexOp, IndexWriter, OpOutcome, Search, SearchError, Searchable};
+use crate::{
+    EngineCapabilities, IndexOperation, IndexWriter, OperationOutcome, Search, SearchError,
+    Searchable,
+};
 use kxed_plugin_seaorm::sea_orm::DatabaseConnection;
 use std::sync::Arc;
 
 pub(super) struct Page {
     pub target: String,
-    pub ops: Vec<IndexOp>,
+    pub ops: Vec<IndexOperation>,
     pub dead: Vec<Entry>,
     pub next_key: String,
     /// 本页扫描的业务行数。
@@ -54,7 +57,7 @@ async fn commit<E: IndexWriter, M: Searchable>(
     } = page;
     let db = search.database().clone();
     let written = write_page::<E, M>(&search, &target, &rows, ops, &mut dead).await?;
-    let changed = if search.engine().caps().external_versions {
+    let changed = if search.engine().capabilities().external_versions {
         Vec::new()
     } else {
         rows.stale(&db, &written).await?
@@ -92,14 +95,14 @@ async fn write_page<E: IndexWriter, M: Searchable>(
     search: &Search<E>,
     target: &str,
     rows: &Rows<M>,
-    ops: Vec<IndexOp>,
+    ops: Vec<IndexOperation>,
     dead: &mut Vec<Entry>,
-) -> Result<Vec<IndexOp>, SearchError> {
+) -> Result<Vec<IndexOperation>, SearchError> {
     let mut written = Vec::with_capacity(ops.len());
     match retry_page(search, target, rows, ops, dead, &mut written).await {
         Ok(()) => Ok(written),
         Err(error) => {
-            if !search.engine().caps().external_versions && !written.is_empty() {
+            if !search.engine().capabilities().external_versions && !written.is_empty() {
                 if let Err(requeue) = requeue_stale(search, rows, &written).await {
                     tracing::warn!(error = %requeue, "search import could not requeue rows changed during a failed page");
                 }
@@ -113,7 +116,7 @@ async fn write_page<E: IndexWriter, M: Searchable>(
 async fn requeue_stale<E: IndexWriter, M: Searchable>(
     search: &Search<E>,
     rows: &Rows<M>,
-    written: &[IndexOp],
+    written: &[IndexOperation],
 ) -> Result<(), SearchError> {
     let db = search.database();
     let changed = rows.stale(db, written).await?;
@@ -136,13 +139,13 @@ async fn retry_page<E: IndexWriter, M: Searchable>(
     search: &Search<E>,
     target: &str,
     rows: &Rows<M>,
-    ops: Vec<IndexOp>,
+    ops: Vec<IndexOperation>,
     dead: &mut Vec<Entry>,
-    written: &mut Vec<IndexOp>,
+    written: &mut Vec<IndexOperation>,
 ) -> Result<(), SearchError> {
     let settings = *search.sync_settings();
-    let caps = search.engine().caps();
-    let mut work = chunks::<M>(ops, caps, rows.version, 0, dead);
+    let capabilities = search.engine().capabilities();
+    let mut work = chunks::<M>(ops, capabilities, rows.version, 0, dead);
     while let Some((pending, attempt)) = work.pop() {
         let attempt = attempt + 1;
         let expected = pending.len();
@@ -151,15 +154,15 @@ async fn retry_page<E: IndexWriter, M: Searchable>(
                 let mut retry = Vec::new();
                 for (op, outcome) in pending.into_iter().zip(outcomes) {
                     match outcome {
-                        OpOutcome::Applied | OpOutcome::Ignored => written.push(op),
-                        OpOutcome::Unavailable if attempt >= settings.max_attempts => {
+                        OperationOutcome::Applied | OperationOutcome::Ignored => written.push(op),
+                        OperationOutcome::Unavailable if attempt >= settings.max_attempts => {
                             return Err(SearchError::Unavailable)
                         }
-                        OpOutcome::Unavailable => retry.push(op),
-                        OpOutcome::Retryable(_) if attempt < settings.max_attempts => {
+                        OperationOutcome::Unavailable => retry.push(op),
+                        OperationOutcome::Retryable(_) if attempt < settings.max_attempts => {
                             retry.push(op)
                         }
-                        OpOutcome::Retryable(reason) | OpOutcome::Failed(reason) => {
+                        OperationOutcome::Retryable(reason) | OperationOutcome::Failed(reason) => {
                             let key = batch::key(&op).to_owned();
                             dead.push(entry::<M>(key, rows.version, &reason, attempt));
                         }
@@ -179,7 +182,7 @@ async fn retry_page<E: IndexWriter, M: Searchable>(
             continue;
         }
         tokio::time::sleep(settings.backoff(attempt)).await;
-        let retry = if caps.external_versions {
+        let retry = if capabilities.external_versions {
             retry
         } else {
             let keys = retry.iter().map(|op| batch::key(op).to_owned()).collect();
@@ -192,23 +195,29 @@ async fn retry_page<E: IndexWriter, M: Searchable>(
             }
             current
         };
-        work.extend(chunks::<M>(retry, caps, rows.version, attempt, dead));
+        work.extend(chunks::<M>(
+            retry,
+            capabilities,
+            rows.version,
+            attempt,
+            dead,
+        ));
     }
     Ok(())
 }
 
 /// 按引擎单批上限切分，倒序返回供出栈；单个就超过字节上限的进 dead letter。
 fn chunks<M: Searchable>(
-    ops: Vec<IndexOp>,
-    caps: EngineCaps,
+    ops: Vec<IndexOperation>,
+    capabilities: EngineCapabilities,
     version: u64,
     attempt: u32,
     dead: &mut Vec<Entry>,
-) -> Vec<(Vec<IndexOp>, u32)> {
+) -> Vec<(Vec<IndexOperation>, u32)> {
     let mut items = Vec::with_capacity(ops.len());
     for op in ops {
         let size = batch::size(&op);
-        if size > caps.max_batch_bytes {
+        if size > capabilities.max_batch_bytes {
             let key = batch::key(&op).to_owned();
             let reason = "document exceeds the engine batch limit";
             dead.push(entry::<M>(key, version, reason, attempt.max(1)));
@@ -216,7 +225,7 @@ fn chunks<M: Searchable>(
             items.push((op, size));
         }
     }
-    let mut split: Vec<_> = batch::split(items, caps)
+    let mut split: Vec<_> = batch::split(items, capabilities)
         .into_iter()
         .map(|chunk| (chunk, attempt))
         .collect();

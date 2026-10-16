@@ -49,13 +49,13 @@ async fn single_subscriber_keeps_allocation_and_budgets_until_completion() {
     let delivery = receiver.recv().await.unwrap();
 
     assert_eq!(delivery.payload.as_ptr(), pointer);
-    assert_eq!(fanout.inflight_bytes(), 64);
+    assert_eq!(fanout.in_flight_bytes(), 64);
     assert_eq!(
         subscriber.bytes.available_permits(),
         EVENT_SUBSCRIBER_BYTE_CAPACITY - 64
     );
     drop(delivery);
-    assert_eq!(fanout.inflight_bytes(), 0);
+    assert_eq!(fanout.in_flight_bytes(), 0);
     assert_eq!(
         subscriber.bytes.available_permits(),
         EVENT_SUBSCRIBER_BYTE_CAPACITY
@@ -81,11 +81,11 @@ async fn multiple_subscribers_share_payload_and_one_process_lease() {
 
     assert_eq!(first.payload.as_ptr(), pointer);
     assert_eq!(second.payload.as_ptr(), pointer);
-    assert_eq!(fanout.inflight_bytes(), 128);
+    assert_eq!(fanout.in_flight_bytes(), 128);
     drop(first);
-    assert_eq!(fanout.inflight_bytes(), 128);
+    assert_eq!(fanout.in_flight_bytes(), 128);
     drop(second);
-    assert_eq!(fanout.inflight_bytes(), 0);
+    assert_eq!(fanout.in_flight_bytes(), 0);
 }
 
 #[test]
@@ -104,7 +104,7 @@ fn item_and_subscriber_byte_limits_drop_only_rejected_delivery() {
         dispatch(&fanout, "event::bytes", payload.clone());
     }
 
-    let snapshot = metrics.snapshot(fanout.inflight_bytes());
+    let snapshot = metrics.snapshot(fanout.in_flight_bytes());
     assert_eq!(snapshot.subscriber_item_reject_total, 1);
     assert_eq!(snapshot.subscriber_byte_reject_total, 1);
     assert_eq!(snapshot.drop_total, 2);
@@ -129,14 +129,14 @@ fn process_budget_is_shared_and_hard_bounded() {
             dispatch(&fanout, &name, payload.clone());
         }
     }
-    assert_eq!(fanout.inflight_bytes(), EVENT_PROCESS_BYTE_CAPACITY);
+    assert_eq!(fanout.in_flight_bytes(), EVENT_PROCESS_BYTE_CAPACITY);
 
     dispatch(&fanout, "event::budget::0", payload);
 
-    let snapshot = metrics.snapshot(fanout.inflight_bytes());
+    let snapshot = metrics.snapshot(fanout.in_flight_bytes());
     assert_eq!(snapshot.process_byte_reject_total, 2);
     assert_eq!(snapshot.drop_total, 2);
-    let rendered = metrics.render(fanout.inflight_bytes());
+    let rendered = metrics.render(fanout.in_flight_bytes());
     assert!(rendered.contains("kxed_event_admission_reject_total{scope=\"process_bytes\"} 2"));
     assert!(rendered.contains("kxed_event_drop_total{name=\"event::budget::0\"} 2"));
     assert!(rendered.contains("kxed_event_drop_total{name=\"event::budget::1\"} 0"));
@@ -169,7 +169,7 @@ async fn remote_payload_is_queued_in_its_own_allocation() {
 
     assert_eq!(delivery.payload, frame);
     assert!(!buffer.contains(&delivery.payload.as_ptr()));
-    assert_eq!(fanout.inflight_bytes(), 10);
+    assert_eq!(fanout.in_flight_bytes(), 10);
 }
 
 const PROBE_ALLOC: usize = 1_234_567;
@@ -255,13 +255,13 @@ async fn handler_duration_and_in_flight_are_reported_per_name() {
     while !SLOW_STARTED.load(SeqCst) {
         tokio::task::yield_now().await;
     }
-    assert_eq!(metrics.snapshot(0).handler_inflight, 1);
+    assert_eq!(metrics.snapshot(0).handler_in_flight, 1);
     let rendered = metrics.render(0);
     assert!(rendered.contains(r#"kxed_event_handler_in_flight{name="event::timed::slow"} 1"#));
 
     assert!(runner.await.unwrap().is_ok());
     let snapshot = metrics.snapshot(0);
-    assert_eq!(snapshot.handler_inflight, 0);
+    assert_eq!(snapshot.handler_in_flight, 0);
     assert_eq!(snapshot.handler_total, 1);
     assert!(snapshot.handler_nanos_total >= 200_000_000, "{snapshot:?}");
     let rendered = metrics.render(0);
@@ -335,5 +335,5 @@ async fn in_flight_abandon_counts_the_queued_events_it_drops() {
 
     assert!(runner.await.unwrap().is_err());
     assert_eq!(metrics.snapshot(0).drop_total, 2);
-    assert_eq!(fanout.inflight_bytes(), 0);
+    assert_eq!(fanout.in_flight_bytes(), 0);
 }

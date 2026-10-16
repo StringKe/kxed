@@ -158,8 +158,8 @@ mod tests {
         let hits = engine.search(&schema(), &request).await.unwrap();
         assert_eq!(hits.keys, ["1"]);
         assert!(!engine.full_text_available(&schema()).await.unwrap());
-        assert!(!engine.caps().full_text);
-        assert!(!engine.caps().relevance);
+        assert!(!engine.capabilities().full_text);
+        assert!(!engine.capabilities().relevance);
     }
 
     /// SQLite 没有 `fts_match_word`，以 TiDB 方言运行即走探测失败回退 `LIKE` 的路径。
@@ -233,8 +233,8 @@ mod tests {
             .filterable(["tenant_id"]);
         let engine = DatabaseEngine::new(db.clone(), SqlDialect::TiDb);
         assert!(engine.full_text_available(&schema).await.unwrap());
-        assert!(engine.caps().full_text);
-        assert!(engine.caps().relevance);
+        assert!(engine.capabilities().full_text);
+        assert!(engine.capabilities().relevance);
 
         let request = SearchRequest::new(Scope::tenant("tenant_id", 1)).text("rust");
         let hits = engine.search(&schema, &request).await.unwrap();

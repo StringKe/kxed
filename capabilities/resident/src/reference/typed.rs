@@ -263,6 +263,9 @@ mod tests {
         let missing = ctx.resident::<Room>("room-1");
         assert_eq!(missing.call(Probe).await, Err(ResidentCallError::Closed));
         assert_eq!(missing.stop().await, Err(ResidentCallError::Closed));
-        assert_eq!(missing.owned_locally(), Err(crate::ResidentError::Closed));
+        assert_eq!(
+            missing.is_owned_locally(),
+            Err(crate::ResidentError::Closed)
+        );
     }
 }

@@ -5,9 +5,9 @@ mod matching;
 mod text;
 
 use crate::{
-    AnalyticsEngine, AnalyticsQuery, AnalyticsRows, Engine, EngineCaps, IndexSchema, IndexWriter,
-    OpOutcome, SearchEngine, SearchError, SearchHits, SearchRequest, Total, MAX_ANALYTICS_ROWS,
-    MAX_LIMIT,
+    AnalyticsEngine, AnalyticsQuery, AnalyticsRows, Engine, EngineCapabilities, IndexSchema,
+    IndexWriter, OperationOutcome, SearchEngine, SearchError, SearchHits, SearchRequest, Total,
+    MAX_ANALYTICS_ROWS, MAX_LIMIT,
 };
 use serde_json::Value;
 use std::collections::HashMap;
@@ -54,7 +54,7 @@ impl MemoryEngine {
         key: &str,
         version: u64,
         document: Option<Value>,
-    ) -> Result<OpOutcome, SearchError> {
+    ) -> Result<OperationOutcome, SearchError> {
         let name = self.resolve(index);
         let mut indexes = self.indexes.write().unwrap_or_else(PoisonError::into_inner);
         let index = indexes.get_mut(&name).ok_or_else(|| missing_index(&name))?;
@@ -63,12 +63,12 @@ impl MemoryEngine {
             .get(key)
             .is_some_and(|entry| entry.version >= version);
         if outdated {
-            return Ok(OpOutcome::Ignored);
+            return Ok(OperationOutcome::Ignored);
         }
         index
             .entries
             .insert(key.to_owned(), Entry { version, document });
-        Ok(OpOutcome::Applied)
+        Ok(OperationOutcome::Applied)
     }
 
     fn search_now(
@@ -134,8 +134,8 @@ impl MemoryEngine {
 }
 
 impl Engine for MemoryEngine {
-    fn caps(&self) -> EngineCaps {
-        EngineCaps {
+    fn capabilities(&self) -> EngineCapabilities {
+        EngineCapabilities {
             relevance: true,
             full_text: true,
             filters: true,
@@ -188,14 +188,19 @@ impl IndexWriter for MemoryEngine {
         key: &str,
         version: u64,
         document: Value,
-    ) -> Result<OpOutcome, SearchError> {
+    ) -> Result<OperationOutcome, SearchError> {
         if !document.is_object() {
             return Err(SearchError::invalid("a document must be a JSON object"));
         }
         self.write(index, key, version, Some(document))
     }
 
-    async fn delete(&self, index: &str, key: &str, version: u64) -> Result<OpOutcome, SearchError> {
+    async fn delete(
+        &self,
+        index: &str,
+        key: &str,
+        version: u64,
+    ) -> Result<OperationOutcome, SearchError> {
         self.write(index, key, version, None)
     }
 

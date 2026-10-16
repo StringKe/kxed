@@ -58,7 +58,7 @@ pub(super) fn container(input: &DeriveInput) -> syn::Result<Container> {
     let Some(name) = name else {
         return Err(syn::Error::new_spanned(
             &input.ident,
-            "#[derive(Command)] needs the command path: #[command(name = \"orders replay\")]",
+            "#[derive(Command)] needs the command path: #[command(name = \"orders retry\")]",
         ));
     };
     Ok(Container {

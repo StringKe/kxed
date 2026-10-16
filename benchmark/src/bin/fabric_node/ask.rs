@@ -4,7 +4,7 @@ use kxed_fabric::{AskError, Dest, FabricHandle};
 use std::future::Future;
 use std::time::{Duration, Instant};
 
-const ASK_INFLIGHT: usize = 32;
+const ASK_IN_FLIGHT: usize = 32;
 
 enum AskOutcome {
     Ok,
@@ -23,7 +23,7 @@ struct AskRun {
     busy: u64,
     errors: u64,
     latencies: Vec<u64>,
-    max_inflight: usize,
+    max_in_flight: usize,
 }
 
 impl AskRun {
@@ -67,7 +67,7 @@ pub(super) async fn run_ask(fabric: FabricHandle, command: BenchCommand) -> Comm
     };
     let launch_deadline = Instant::now() + Duration::from_millis(command.duration_ms);
     drive_bounded(
-        ASK_INFLIGHT,
+        ASK_IN_FLIGHT,
         || Instant::now() < launch_deadline,
         || {
             let handle = fabric.clone();
@@ -111,7 +111,7 @@ where
     loop {
         while tasks.len() < limit && within_window() {
             tasks.push(launch());
-            run.max_inflight = run.max_inflight.max(tasks.len());
+            run.max_in_flight = run.max_in_flight.max(tasks.len());
         }
         let Some(sample) = tasks.next().await else {
             return run;
@@ -128,7 +128,7 @@ mod tests {
     use tokio::sync::Semaphore;
 
     #[tokio::test]
-    async fn bounded_driver_caps_inflight_and_aggregates_results() {
+    async fn bounded_driver_caps_in_flight_and_aggregates_results() {
         const TOTAL: usize = 70;
         let launched = Arc::new(AtomicUsize::new(0));
         let active = Arc::new(AtomicUsize::new(0));
@@ -137,7 +137,7 @@ mod tests {
         let release_active = active.clone();
         let release_gate = gate.clone();
         let release = tokio::spawn(async move {
-            while release_active.load(Ordering::SeqCst) < ASK_INFLIGHT {
+            while release_active.load(Ordering::SeqCst) < ASK_IN_FLIGHT {
                 tokio::task::yield_now().await;
             }
             release_gate.add_permits(TOTAL);
@@ -149,7 +149,7 @@ mod tests {
         let launch_peak = peak.clone();
         let launch_gate = gate.clone();
         let run = drive_bounded(
-            ASK_INFLIGHT,
+            ASK_IN_FLIGHT,
             move || within_launched.load(Ordering::SeqCst) < TOTAL,
             move || {
                 let index = launch_count.fetch_add(1, Ordering::SeqCst);
@@ -175,8 +175,8 @@ mod tests {
         .await;
         release.await.unwrap();
 
-        assert_eq!(run.max_inflight, ASK_INFLIGHT);
-        assert_eq!(peak.load(Ordering::SeqCst), ASK_INFLIGHT);
+        assert_eq!(run.max_in_flight, ASK_IN_FLIGHT);
+        assert_eq!(peak.load(Ordering::SeqCst), ASK_IN_FLIGHT);
         assert_eq!(active.load(Ordering::SeqCst), 0);
         let result = run.into_command(7);
         assert_eq!((result.ok, result.busy, result.errors), (24, 23, 23));

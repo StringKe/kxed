@@ -56,7 +56,7 @@ async fn cookieless_first_screens_are_rate_limited_per_source_without_forward() 
         ]
     );
     assert!(retry_after.is_some());
-    assert_eq!(runtime.stats().pages, 2);
+    assert_eq!(runtime.metrics_snapshot().pages, 2);
     running.shutdown().await.unwrap();
 }
 
@@ -98,6 +98,6 @@ async fn cookieless_remounts_are_rate_limited_per_source_without_forward() {
             StatusCode::TOO_MANY_REQUESTS
         ]
     );
-    assert_eq!(runtime.stats().pages, 2);
+    assert_eq!(runtime.metrics_snapshot().pages, 2);
     running.shutdown().await.unwrap();
 }

@@ -3,7 +3,7 @@
 
 use super::task;
 use crate::http::HttpClient;
-use crate::{IndexOp, OpOutcome, SearchError};
+use crate::{IndexOperation, OperationOutcome, SearchError};
 use reqwest::Method;
 use serde_json::Value;
 use std::time::{Duration, Instant};
@@ -36,15 +36,15 @@ pub(super) async fn write_ops(
     timeout: Duration,
     index: &str,
     key_field: &str,
-    ops: Vec<IndexOp>,
-) -> Result<Vec<OpOutcome>, SearchError> {
+    ops: Vec<IndexOperation>,
+) -> Result<Vec<OperationOutcome>, SearchError> {
     let deadline = Instant::now() + timeout;
-    let mut outcomes = vec![OpOutcome::Applied; ops.len()];
+    let mut outcomes = vec![OperationOutcome::Applied; ops.len()];
     let mut upserts = (Vec::new(), Vec::new());
     let mut deletes = (Vec::new(), Vec::new());
     for (position, op) in ops.into_iter().enumerate() {
         match op {
-            IndexOp::Upsert { key, document, .. } => match document {
+            IndexOperation::Upsert { key, document, .. } => match document {
                 Value::Object(mut object) => {
                     // 文档自带同值主键时保留原类型，数值主键才能按数值过滤与排序。
                     let same = object.get(key_field).and_then(super::value_key).as_deref()
@@ -57,10 +57,10 @@ pub(super) async fn write_ops(
                 }
                 _ => {
                     outcomes[position] =
-                        OpOutcome::Failed("a document must be a JSON object".to_owned());
+                        OperationOutcome::Failed("a document must be a JSON object".to_owned());
                 }
             },
-            IndexOp::Delete { key, .. } => {
+            IndexOperation::Delete { key, .. } => {
                 deletes.0.push(position);
                 deletes.1.push(Value::String(key));
             }
@@ -77,7 +77,7 @@ async fn submit(
     index: &str,
     kind: Kind,
     batch: (Vec<usize>, Vec<Value>),
-    outcomes: &mut [OpOutcome],
+    outcomes: &mut [OperationOutcome],
 ) -> Result<(), SearchError> {
     let mut pending = vec![batch];
     while let Some((positions, items)) = pending.pop() {
@@ -106,7 +106,7 @@ async fn submit(
         }
         if positions.len() == 1 || INDEX_LEVEL_CODES.contains(&failure.code.as_str()) {
             for &position in &positions {
-                outcomes[position] = OpOutcome::Failed(failure.reason("upsert_batch"));
+                outcomes[position] = OperationOutcome::Failed(failure.reason("upsert_batch"));
             }
             continue;
         }

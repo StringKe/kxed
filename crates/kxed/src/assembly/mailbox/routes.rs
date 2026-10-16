@@ -10,7 +10,7 @@ use kxed_fabric::{
     KIND_TASK_CRON_CANCEL, KIND_TASK_CRON_SEEN_HANDOFF, KIND_TASK_EXECUTE, KIND_TASK_RESULT,
     KIND_TASK_SETTLE, KIND_TASK_STATUS,
 };
-use kxed_task::{TaskControlOp, TaskService};
+use kxed_task::{TaskControlOperation, TaskService};
 use std::sync::Arc;
 
 pub(super) fn build_app_mailbox(view: &RuntimeViewState) -> Arc<AppMailbox> {
@@ -140,9 +140,9 @@ pub(super) fn register_task_routes(
     // 跨进程控制面的接收端：没有它，业务只能在接纳 Task 的那个进程上读状态、
     // 读结果与取消。三个 op 都是纯读或幂等取消，重发安全。
     for (kind, op) in [
-        (KIND_TASK_STATUS, TaskControlOp::Status),
-        (KIND_TASK_RESULT, TaskControlOp::Result),
-        (KIND_TASK_CANCEL, TaskControlOp::Cancel),
+        (KIND_TASK_STATUS, TaskControlOperation::Status),
+        (KIND_TASK_RESULT, TaskControlOperation::Result),
+        (KIND_TASK_CANCEL, TaskControlOperation::Cancel),
     ] {
         let control_service = service.clone();
         router.register_ask(kind, owner, move |envelope| {

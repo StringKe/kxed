@@ -130,7 +130,7 @@ impl FlyAccounts {
     /// `fly` 运维命令经它开户与管理成员；没有管理面的 service 是应用接线错误，500 `fly_admin_unavailable`，文案指向带管理面的参考实现。
     pub fn admin(&self) -> Result<FlyAdmin<'_>, kxed_core::AppErr> {
         let service = self.service().map_err(super::account_error_of)?;
-        service.admin().map(FlyAdmin::from).ok_or_else(|| {
+        service.admin_ref().map(FlyAdmin::from).ok_or_else(|| {
             kxed_core::AppErr::internal("the AccountService in use has no admin operations; FlyAccountPlugin::seaorm(..) provides them")
                 .with_code(super::admin::ADMIN_UNAVAILABLE_CODE)
         })
@@ -153,7 +153,7 @@ impl FlyAccounts {
         ) else {
             return Ok(None);
         };
-        match self.service()?.admin() {
+        match self.service()?.admin_ref() {
             Some(admin) => admin.role(user, tenant).await,
             None => Ok(None),
         }

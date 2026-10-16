@@ -190,7 +190,7 @@ impl LivecellRuntime {
             .map(crate::UploadHandler::declared_locality)
     }
 
-    /// 宿主判定进程已进入集群而 handler 没有声明共享存储时调用，经 stats 导出为 gauge。
+    /// 宿主判定进程已进入集群而 handler 没有声明共享存储时调用，经指标快照导出为 gauge。
     pub fn report_upload_store_degraded(&self) {
         self.inner
             .upload_store_degraded

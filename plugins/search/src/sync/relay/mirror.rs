@@ -3,7 +3,7 @@
 use super::apply::Round;
 use super::SyncRelay;
 use crate::sync::progress::{self, ImportState};
-use crate::{IndexOp, IndexWriter, OpOutcome, SearchError};
+use crate::{IndexOperation, IndexWriter, OperationOutcome, SearchError};
 
 pub(super) enum Mirror {
     Written,
@@ -20,7 +20,7 @@ impl<E: IndexWriter> SyncRelay<E> {
         round: &Round<'_>,
         index: &str,
         targets: &mut Vec<String>,
-        ops: &[IndexOp],
+        ops: &[IndexOperation],
     ) -> Result<Mirror, SearchError> {
         let mut position = 0;
         while position < targets.len() {
@@ -31,7 +31,7 @@ impl<E: IndexWriter> SyncRelay<E> {
                 None => return Ok(Mirror::TimedOut),
                 Some(Err(SearchError::Unavailable)) => return Ok(Mirror::Unavailable),
                 Some(Err(error)) => error.to_string(),
-                Some(Ok(outcomes)) if outcomes.contains(&OpOutcome::Unavailable) => {
+                Some(Ok(outcomes)) if outcomes.contains(&OperationOutcome::Unavailable) => {
                     return Ok(Mirror::Unavailable);
                 }
                 Some(Ok(outcomes)) => match rejection(outcomes) {
@@ -78,9 +78,11 @@ impl<E: IndexWriter> SyncRelay<E> {
     }
 }
 
-fn rejection(outcomes: Vec<OpOutcome>) -> Option<String> {
+fn rejection(outcomes: Vec<OperationOutcome>) -> Option<String> {
     outcomes.into_iter().find_map(|outcome| match outcome {
-        OpOutcome::Applied | OpOutcome::Ignored | OpOutcome::Unavailable => None,
-        OpOutcome::Retryable(reason) | OpOutcome::Failed(reason) => Some(reason),
+        OperationOutcome::Applied | OperationOutcome::Ignored | OperationOutcome::Unavailable => {
+            None
+        }
+        OperationOutcome::Retryable(reason) | OperationOutcome::Failed(reason) => Some(reason),
     })
 }

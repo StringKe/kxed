@@ -18,7 +18,7 @@ pub struct LivecellMetricsSnapshot {
     pub command_busy_rejected: u64,
     /// 上传字节预算不足、读 body 之前被拒的上传累计次数。
     pub upload_budget_rejected: u64,
-    pub upload_inflight_bytes: usize,
+    pub upload_in_flight_bytes: usize,
     pub upload_handler_ok: u64,
     pub upload_handler_failed: u64,
     pub upload_handler_invalid: u64,
@@ -50,8 +50,8 @@ pub struct LivecellMetricsSnapshot {
 }
 
 impl LivecellRuntime {
-    pub fn stats(&self) -> LivecellMetricsSnapshot {
-        let mut stats = LivecellMetricsSnapshot {
+    pub fn metrics_snapshot(&self) -> LivecellMetricsSnapshot {
+        let mut snapshot = LivecellMetricsSnapshot {
             pages: self.inner.pages.lock().expect("Livecell pages").len(),
             sessions: self.inner.sessions.lock().expect("Livecell sessions").len(),
             retired_replay_bytes: self.inner.retired.lock().expect("Livecell retired").bytes(),
@@ -66,8 +66,8 @@ impl LivecellRuntime {
             upload_store_degraded: self.inner.upload_store_degraded.load(Ordering::Acquire),
             ..LivecellMetricsSnapshot::default()
         };
-        self.inner.counters.fill(&mut stats);
-        stats
+        self.inner.counters.fill(&mut snapshot);
+        snapshot
     }
 
     /// 宿主的上传清理没能登记进 task group 时计一次，退化路径因此可观测。

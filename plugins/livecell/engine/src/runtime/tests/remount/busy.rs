@@ -116,12 +116,12 @@ async fn a_remount_that_finds_the_old_page_busy_retires_it_once_the_command_ends
         .await
         .unwrap();
     assert_ne!(remounted.response.page, old.page);
-    assert_eq!(runtime.stats().pages, 2);
+    assert_eq!(runtime.metrics_snapshot().pages, 2);
 
     parked.release.notify_one();
     let _ = command.await.unwrap();
     let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
-    while runtime.stats().pages != 1 {
+    while runtime.metrics_snapshot().pages != 1 {
         assert!(
             tokio::time::Instant::now() < deadline,
             "the old page outlived its command"
@@ -182,7 +182,7 @@ async fn old_page_stuck_in_a_deferred_drop(
 async fn shutdown_waits_for_an_old_page_retired_after_its_command() {
     let (runtime, _template) = old_page_stuck_in_a_deferred_drop(Duration::from_millis(100)).await;
     runtime.shutdown().await.unwrap();
-    let stats = runtime.stats();
+    let stats = runtime.metrics_snapshot();
     assert_eq!(
         stats.drop_timeouts, 1,
         "shutdown returned before the old page's drop_component ran out its drop_timeout"
@@ -230,7 +230,7 @@ async fn a_busy_old_page_that_outlasts_the_lock_wait_is_counted_and_kept() {
         .await
         .unwrap();
     let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
-    while runtime.stats().command_lock_timeouts != 1 {
+    while runtime.metrics_snapshot().command_lock_timeouts != 1 {
         assert!(
             tokio::time::Instant::now() < deadline,
             "the abandoned lock wait was not counted"
@@ -239,7 +239,7 @@ async fn a_busy_old_page_that_outlasts_the_lock_wait_is_counted_and_kept() {
     }
     drop(held);
     assert_eq!(
-        runtime.stats().pages,
+        runtime.metrics_snapshot().pages,
         2,
         "the old page stays until resume_ttl"
     );

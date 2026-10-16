@@ -70,7 +70,7 @@ async fn forwarded_viewers_must_match_a_live_authentication_record() {
 
     let reply = render(&inbound, genuine.clone()).await;
     assert_eq!(reply["Inline"]["http_status"], 200, "{reply}");
-    let pages = runtime.stats().pages;
+    let pages = runtime.metrics_snapshot().pages;
 
     let mut forged = Vec::new();
     for (key, value) in [
@@ -88,7 +88,11 @@ async fn forwarded_viewers_must_match_a_live_authentication_record() {
         let reply = render(&inbound, viewer.clone()).await;
         let status = reply["Inline"]["http_status"].as_u64();
         assert!(matches!(status, Some(401 | 403)), "{viewer} -> {reply}");
-        assert_eq!(runtime.stats().pages, pages, "{viewer} mounted a page");
+        assert_eq!(
+            runtime.metrics_snapshot().pages,
+            pages,
+            "{viewer} mounted a page"
+        );
     }
 
     let anonymous = render(&inbound, json!({})).await;

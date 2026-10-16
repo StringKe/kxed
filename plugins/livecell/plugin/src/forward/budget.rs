@@ -46,7 +46,7 @@ impl AdmissionGate {
         let now = Instant::now();
         Self {
             inflight: Arc::new(Semaphore::new(max_in_flight)),
-            sessions: Arc::new(Semaphore::new(session_inflight(max_in_flight))),
+            sessions: Arc::new(Semaphore::new(session_in_flight(max_in_flight))),
             source_requests_per_second: source_requests_per_second as f64,
             source_burst: burst,
             sources: Mutex::new(vec![
@@ -147,7 +147,7 @@ impl AdmissionGate {
 
 /// 会话面额度取 HTTP 面的一半（至少 1）：代理会话是长连接，占满它不应该
 /// 连带把同进程的 HTTP 命令面一起压到 503。
-fn session_inflight(max_in_flight: usize) -> usize {
+fn session_in_flight(max_in_flight: usize) -> usize {
     (max_in_flight / 2).max(1)
 }
 
@@ -174,7 +174,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_saturated_bucket_rejects_the_rate_before_it_touches_inflight() {
+    async fn a_saturated_bucket_rejects_the_rate_before_it_touches_in_flight() {
         let gate = Arc::new(AdmissionGate::new(1024, 1));
         let mut held = Vec::new();
         for _ in 0..2 {

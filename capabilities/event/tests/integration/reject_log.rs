@@ -45,13 +45,13 @@ async fn remote_reject_bursts_log_once_per_event_and_kind() {
         service.accept(name, undecodable).unwrap();
     }
     tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
-        while service.metrics().decode_reject_total < BURST {
+        while service.metrics_snapshot().decode_reject_total < BURST {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
     })
     .await
     .expect("every undecodable payload reaches the subscriber");
-    assert_eq!(service.metrics().wire_reject_total, 2 * BURST);
+    assert_eq!(service.metrics_snapshot().wire_reject_total, 2 * BURST);
     manager.shutdown().await.unwrap();
     fabric.shutdown().await;
 

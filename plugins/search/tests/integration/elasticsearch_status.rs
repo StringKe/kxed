@@ -9,8 +9,8 @@ use axum::response::{IntoResponse, Response};
 use axum::Router;
 use kxed_plugin_search::sync::{ImportOptions, ImportState};
 use kxed_plugin_search::{
-    ElasticsearchEngine, ElasticsearchOptions, IndexOp, IndexWriter, OpOutcome, Search,
-    SearchError, Searchable,
+    ElasticsearchEngine, ElasticsearchOptions, IndexOperation, IndexWriter, OperationOutcome,
+    Search, SearchError, Searchable,
 };
 use serde_json::json;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -46,8 +46,8 @@ async fn engine(stub: Stub) -> ElasticsearchEngine {
     ElasticsearchEngine::new(&url, ElasticsearchOptions::new()).unwrap()
 }
 
-fn ops() -> Vec<IndexOp> {
-    vec![IndexOp::Upsert {
+fn ops() -> Vec<IndexOperation> {
+    vec![IndexOperation::Upsert {
         key: "1".into(),
         version: 1,
         document: json!({"title": "a"}),
@@ -99,9 +99,9 @@ async fn a_bulk_item_denied_by_the_cluster_is_unavailable_not_a_dead_letter() {
     );
 }
 
-fn two_ops() -> Vec<IndexOp> {
+fn two_ops() -> Vec<IndexOperation> {
     let mut ops = ops();
-    ops.push(IndexOp::Delete {
+    ops.push(IndexOperation::Delete {
         key: "2".into(),
         version: 1,
     });
@@ -143,13 +143,13 @@ async fn a_partially_overloaded_bulk_marks_overloaded_items_unavailable() {
     .await;
     let mut ops = Vec::new();
     for key in ["1", "2", "3", "4"] {
-        ops.push(IndexOp::Upsert {
+        ops.push(IndexOperation::Upsert {
             key: key.into(),
             version: 1,
             document: json!({"title": "a"}),
         });
     }
-    ops.push(IndexOp::Delete {
+    ops.push(IndexOperation::Delete {
         key: "5".into(),
         version: 1,
     });
@@ -158,11 +158,11 @@ async fn a_partially_overloaded_bulk_marks_overloaded_items_unavailable() {
         matches!(
             outcomes.as_slice(),
             [
-                OpOutcome::Unavailable,
-                OpOutcome::Unavailable,
-                OpOutcome::Unavailable,
-                OpOutcome::Retryable(_),
-                OpOutcome::Applied
+                OperationOutcome::Unavailable,
+                OperationOutcome::Unavailable,
+                OperationOutcome::Unavailable,
+                OperationOutcome::Retryable(_),
+                OperationOutcome::Applied
             ]
         ),
         "{outcomes:?}"
@@ -179,7 +179,7 @@ async fn a_missing_index_fails_each_operation_permanently() {
     .await;
     let outcomes = engine.upsert_batch("docs", ops()).await.unwrap();
     assert!(
-        matches!(outcomes.as_slice(), [OpOutcome::Failed(_)]),
+        matches!(outcomes.as_slice(), [OperationOutcome::Failed(_)]),
         "{outcomes:?}"
     );
 }
@@ -313,12 +313,12 @@ async fn deleting_an_absent_document_is_applied() {
         bulk_body: body,
     })
     .await;
-    let delete = vec![IndexOp::Delete {
+    let delete = vec![IndexOperation::Delete {
         key: "1".into(),
         version: 2,
     }];
     assert_eq!(
         engine.upsert_batch("docs", delete).await.unwrap(),
-        [OpOutcome::Applied]
+        [OperationOutcome::Applied]
     );
 }

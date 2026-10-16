@@ -93,7 +93,7 @@ impl Cluster {
             .into_iter()
             .map(|key| setting(&settings, key))
             .collect::<Option<Vec<_>>>()
-            .and_then(|caps| caps.into_iter().min())
+            .and_then(|capabilities| capabilities.into_iter().min())
             .ok_or_else(|| SearchError::Engine("opensearch SQL row limits are unreadable".into()))
     }
 }

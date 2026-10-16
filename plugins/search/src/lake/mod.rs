@@ -14,8 +14,8 @@ pub use config::{LakeConfig, TextMatchSetting};
 use crate::analytics::guard::read_only_statement;
 use crate::{
     AnalyticsEngine, AnalyticsQuery, AnalyticsRows, ColumnMeta, ColumnRole, Dimension, Engine,
-    EngineCaps, IndexSchema, RawQuery, SearchEngine, SearchError, SearchHits, SearchRequest, Total,
-    MAX_ANALYTICS_ROWS, MAX_LIMIT,
+    EngineCapabilities, IndexSchema, RawQuery, SearchEngine, SearchError, SearchHits,
+    SearchRequest, Total, MAX_ANALYTICS_ROWS, MAX_LIMIT,
 };
 use client::LakeClient;
 use kxed_plugin_seaorm::SqlDialect;
@@ -118,9 +118,9 @@ impl LakeEngine {
 }
 
 impl Engine for LakeEngine {
-    fn caps(&self) -> EngineCaps {
+    fn capabilities(&self) -> EngineCapabilities {
         let indexed = self.text_match == TextMatch::InvertedIndex;
-        EngineCaps {
+        EngineCapabilities {
             relevance: indexed,
             full_text: indexed,
             filters: true,

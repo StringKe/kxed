@@ -2,9 +2,9 @@ use super::support::{text, IO_LIMIT};
 use crate::load::{CallFuture, Client, Outcome, StopFuture, Target};
 use kxed::plugins::seaorm::SqlDialect;
 use kxed::plugins::search::{
-    AnalyticsEngine, AnalyticsQuery, DatabaseEngine, Dimension, Engine, FieldType, IndexOp,
-    IndexSchema, IndexWriter, MeilisearchEngine, Metric, OpOutcome, Scope, SearchBackend,
-    SearchEngine, SearchError, SearchRequest, SortOrder, TypesenseEngine,
+    AnalyticsEngine, AnalyticsQuery, ConfiguredSearchEngine, DatabaseEngine, Dimension, Engine,
+    FieldType, IndexOperation, IndexSchema, IndexWriter, MeilisearchEngine, Metric,
+    OperationOutcome, Scope, SearchEngine, SearchError, SearchRequest, SortOrder, TypesenseEngine,
 };
 use kxed::plugins::search::{ClickHouseEngine, ClickHouseOptions};
 use kxed::serde_json::{json, Value};
@@ -35,7 +35,7 @@ const WORDS: [&str; 16] = [
     "kilo", "lima", "mike", "november", "oscar", "papa",
 ];
 
-type Backend = (Arc<SearchBackend>, IndexSchema, StopFuture);
+type Backend = (Arc<ConfiguredSearchEngine>, IndexSchema, StopFuture);
 
 /// 一次操作是租户 1 内的单词检索（第一页 20 条）；每第 8 次改为按 category 的分组计数取前 10。
 /// kxed 模式经 DatabaseEngine 查 PostgreSQL 业务表，其余模式经对应外部引擎；每个进程独立表名或索引前缀。
@@ -138,7 +138,8 @@ async fn postgres(tag: &str) -> Result<Backend, String> {
     db.execute_unprepared(&format!("ANALYZE {table}"))
         .await
         .map_err(text)?;
-    let backend = SearchBackend::Database(DatabaseEngine::new(db.clone(), SqlDialect::Postgres));
+    let backend =
+        ConfiguredSearchEngine::Database(DatabaseEngine::new(db.clone(), SqlDialect::Postgres));
     let schema = schema(&table);
     let stop: StopFuture = Box::pin(async move {
         db.execute_unprepared(&drop_sql).await.map_err(text)?;
@@ -153,36 +154,39 @@ async fn external(mode: &str, tag: &str) -> Result<Backend, String> {
         "meilisearch" => {
             let engine = MeilisearchEngine::new(&var(MEILI_URL)?, &var(MEILI_KEY)?, ENGINE_TIMEOUT)
                 .and_then(|engine| engine.with_index_prefix(prefix));
-            SearchBackend::Meilisearch(engine.map_err(text)?)
+            ConfiguredSearchEngine::Meilisearch(engine.map_err(text)?)
         }
         "typesense" => {
             let engine =
                 TypesenseEngine::new(&var(TYPESENSE_URL)?, &var(TYPESENSE_KEY)?, ENGINE_TIMEOUT)
                     .and_then(|engine| engine.with_index_prefix(prefix));
-            SearchBackend::Typesense(engine.map_err(text)?)
+            ConfiguredSearchEngine::Typesense(engine.map_err(text)?)
         }
         _ => {
             let mut options = ClickHouseOptions::new(var(CLICKHOUSE_URL)?);
             options.table_prefix = prefix;
             options.timeout = ENGINE_TIMEOUT;
-            SearchBackend::ClickHouse(ClickHouseEngine::new(options).map_err(text)?)
+            ConfiguredSearchEngine::ClickHouse(ClickHouseEngine::new(options).map_err(text)?)
         }
     };
     let schema = schema(INDEX);
     backend.ensure_index(&schema).await.map_err(text)?;
-    let batch = (backend.caps().max_batch_docs as usize).min(LOAD_BATCH);
+    let batch = (backend.capabilities().max_batch_docs as usize).min(LOAD_BATCH);
     let ids: Vec<u64> = (0..ROWS).collect();
     for chunk in ids.chunks(batch) {
         let ops = chunk
             .iter()
-            .map(|&id| IndexOp::Upsert {
+            .map(|&id| IndexOperation::Upsert {
                 key: id.to_string(),
                 version: 1,
                 document: document(id),
             })
             .collect();
         for outcome in backend.upsert_batch(INDEX, ops).await.map_err(text)? {
-            if !matches!(outcome, OpOutcome::Applied | OpOutcome::Ignored) {
+            if !matches!(
+                outcome,
+                OperationOutcome::Applied | OperationOutcome::Ignored
+            ) {
                 return Err(format!("S23 load failed: {outcome:?}"));
             }
         }
@@ -195,7 +199,7 @@ async fn external(mode: &str, tag: &str) -> Result<Backend, String> {
 }
 
 struct Retrieve {
-    backend: Arc<SearchBackend>,
+    backend: Arc<ConfiguredSearchEngine>,
     schema: IndexSchema,
     offset: u64,
     sequence: u64,

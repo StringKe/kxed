@@ -4,8 +4,8 @@
 mod writer;
 
 use kxed_plugin_search::{
-    Engine, EngineCaps, IndexSchema, IndexWriter, MemoryEngine, OpOutcome, Scope, SearchEngine,
-    SearchError, SearchHits, SearchRequest,
+    Engine, EngineCapabilities, IndexSchema, IndexWriter, MemoryEngine, OperationOutcome, Scope,
+    SearchEngine, SearchError, SearchHits, SearchRequest,
 };
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -15,7 +15,7 @@ use tokio::sync::Notify;
 pub enum KeyFault {
     Retryable,
     Failed,
-    /// 与 Elasticsearch bulk 中单条 `429` 一样按条回 `OpOutcome::Unavailable`。
+    /// 与 Elasticsearch bulk 中单条 `429` 一样按条回 `OperationOutcome::Unavailable`。
     Unavailable,
 }
 
@@ -42,7 +42,7 @@ pub struct Write {
     pub key: String,
     pub version: u64,
     pub delete: bool,
-    pub outcome: OpOutcome,
+    pub outcome: OperationOutcome,
 }
 
 #[derive(Default)]
@@ -212,7 +212,7 @@ impl FaultEngine {
     pub fn applied(&self, key: &str) -> Vec<Write> {
         self.writes()
             .into_iter()
-            .filter(|write| write.key == key && write.outcome == OpOutcome::Applied)
+            .filter(|write| write.key == key && write.outcome == OperationOutcome::Applied)
             .collect()
     }
 
@@ -254,16 +254,16 @@ impl FaultEngine {
 }
 
 impl Engine for FaultEngine {
-    fn caps(&self) -> EngineCaps {
-        let mut caps = self.inner.memory.caps();
+    fn capabilities(&self) -> EngineCapabilities {
+        let mut capabilities = self.inner.memory.capabilities();
         if let Some(docs) = *lock(&self.inner.max_batch_docs) {
-            caps.max_batch_docs = docs;
+            capabilities.max_batch_docs = docs;
         }
         if let Some(bytes) = *lock(&self.inner.max_batch_bytes) {
-            caps.max_batch_bytes = bytes;
+            capabilities.max_batch_bytes = bytes;
         }
-        caps.external_versions &= !*lock(&self.inner.unversioned);
-        caps
+        capabilities.external_versions &= !*lock(&self.inner.unversioned);
+        capabilities
     }
 }
 

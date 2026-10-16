@@ -272,7 +272,7 @@ async fn wait(
             }
             if counts.delivered[0] >= first
                 && counts.delivered[1] >= second
-                && (!settled || counts.inflight_bytes == 0)
+                && (!settled || counts.in_flight_bytes == 0)
             {
                 return Ok(counts);
             }

@@ -52,13 +52,13 @@ pub trait TaskSpec: Serialize + DeserializeOwned + Send + Sync + 'static {
     const UNIQUE_POLICY: crate::UniquePolicy = crate::UniquePolicy::UntilFinished;
     #[doc(hidden)]
     const EXCLUSIVE: bool = false;
-    /// 声明的互斥键被占用时后到的怎么处置，`#[task(exclusive = "..", exclusive_mode = "skip")]` 改为 `Skip`。
+    /// 声明的互斥键被占用时后到的怎么处置，`#[task(exclusive = "..", exclusive_policy = "skip")]` 改为 `Skip`。
     const EXCLUSIVE_POLICY: crate::ExclusivePolicy = crate::ExclusivePolicy::Queue;
 
     /// 需要持久 Task 存储的声明：显式内存模式的注册与 `config check` 预检按它给出同一个错误。
     #[doc(hidden)]
-    fn storage_refusal() -> Option<crate::TaskRegistrationError> {
-        use crate::TaskRegistrationError as Refused;
+    fn storage_refusal() -> Option<crate::TaskRegisterError> {
+        use crate::TaskRegisterError as Refused;
         let key = Self::KEY;
         if Self::DEAD_LETTER {
             Some(Refused::DeadLetterRequiresDurable { key })

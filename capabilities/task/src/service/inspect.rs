@@ -29,7 +29,7 @@ impl TaskService {
             let entry = self
                 .inner
                 .runtime
-                .lookup(id)
+                .get(id)
                 .ok_or(TaskLookupError::NotFound)?;
             let failure = match entry.result_snapshot() {
                 ResultSnapshot::Stored { wire, .. } => describe(registry, &wire),
@@ -66,7 +66,7 @@ impl TaskService {
             let entry = self
                 .inner
                 .runtime
-                .lookup(id)
+                .get(id)
                 .ok_or(TaskControlError::NotFound)?;
             return cancel_local(&self.inner, &entry).await;
         };

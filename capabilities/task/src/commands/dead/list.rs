@@ -19,7 +19,11 @@ struct DeadList {
     name: Option<String>,
     #[arg(long, default = 64, range = 1..=256, help = "Rows per page")]
     limit: usize,
-    #[arg(long, help = "The next cursor printed by the previous page")]
+    #[arg(
+        long,
+        value_name = "CURSOR",
+        help = "The next cursor printed by the previous page"
+    )]
     after: Option<DeadLetterCursor>,
     #[arg(help = "Keep reading pages until the last one, at most 10000 rows per run")]
     all: bool,

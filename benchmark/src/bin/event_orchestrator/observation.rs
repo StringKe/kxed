@@ -113,7 +113,7 @@ pub struct Counts {
     pub byte_rejects: u64,
     pub process_rejects: u64,
     pub panics: u64,
-    pub inflight_bytes: usize,
+    pub in_flight_bytes: usize,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -166,7 +166,7 @@ pub fn now_micros() -> u64 {
 
 pub fn counts(service: &EventService) -> Counts {
     let ledger = ledger().lock().expect("benchmark ledger");
-    let metrics = service.metrics();
+    let metrics = service.metrics_snapshot();
     Counts {
         delivered: std::array::from_fn(|index| ledger.listeners[index].latencies.len()),
         duplicates: ledger
@@ -188,7 +188,7 @@ pub fn counts(service: &EventService) -> Counts {
         byte_rejects: metrics.subscriber_byte_reject_total,
         process_rejects: metrics.process_byte_reject_total,
         panics: metrics.panic_total,
-        inflight_bytes: metrics.inflight_bytes,
+        in_flight_bytes: metrics.in_flight_bytes,
     }
 }
 

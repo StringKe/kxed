@@ -8,9 +8,9 @@ use kxed_plugin_seaorm::sea_orm::{
 };
 use kxed_plugin_search::sync::{self, ReindexOptions, SyncRegistry, SyncRelay, SyncSettings};
 use kxed_plugin_search::{
-    ClickHouseEngine, ClickHouseOptions, ElasticsearchEngine, ElasticsearchOptions, FieldType,
-    IndexSchema, IndexWriter, MeilisearchEngine, OpenSearchEngine, Refresh, Scope, Search,
-    SearchBackend, SearchRequest, Searchable, TypesenseEngine,
+    ClickHouseEngine, ClickHouseOptions, ConfiguredSearchEngine, ElasticsearchEngine,
+    ElasticsearchOptions, FieldType, IndexSchema, IndexWriter, MeilisearchEngine, OpenSearchEngine,
+    Refresh, Scope, Search, SearchRequest, Searchable, TypesenseEngine,
 };
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -87,7 +87,7 @@ struct Fixture {
     _dir: tempfile::TempDir,
 }
 
-async fn fixture(backend: SearchBackend) -> Fixture {
+async fn fixture(backend: ConfiguredSearchEngine) -> Fixture {
     let dir = tempfile::tempdir().unwrap();
     let url = format!(
         "sqlite://{}?mode=rwc",
@@ -167,7 +167,7 @@ impl Fixture {
 }
 
 /// 重建期间持续写入与隐藏行，两次重建后别名下的内容与业务表逐行一致。
-async fn reindex_scenario(backend: SearchBackend) {
+async fn reindex_scenario(backend: ConfiguredSearchEngine) {
     let fixture = fixture(backend).await;
     for id in 1..=6 {
         fixture.write(id, "original", false, true).await;
@@ -221,7 +221,7 @@ async fn elasticsearch_reindexes_through_the_shared_scenario() {
         .with_refresh(Refresh::WaitFor);
     let engine =
         ElasticsearchEngine::new(&env("KXED_TEST_SEARCH_ELASTICSEARCH_URL"), options).unwrap();
-    reindex_scenario(SearchBackend::Elasticsearch(engine)).await;
+    reindex_scenario(ConfiguredSearchEngine::Elasticsearch(engine)).await;
 }
 
 #[tokio::test]
@@ -231,7 +231,7 @@ async fn opensearch_reindexes_through_the_shared_scenario() {
         .with_index_prefix(prefix())
         .with_refresh(Refresh::WaitFor);
     let engine = OpenSearchEngine::new(&env("KXED_TEST_SEARCH_OPENSEARCH_URL"), options).unwrap();
-    reindex_scenario(SearchBackend::OpenSearch(engine)).await;
+    reindex_scenario(ConfiguredSearchEngine::OpenSearch(engine)).await;
 }
 
 #[tokio::test]
@@ -239,7 +239,7 @@ async fn opensearch_reindexes_through_the_shared_scenario() {
 async fn clickhouse_reindexes_through_the_shared_scenario() {
     let mut options = ClickHouseOptions::new(env("KXED_TEST_SEARCH_CLICKHOUSE_URL"));
     options.table_prefix = prefix();
-    reindex_scenario(SearchBackend::ClickHouse(
+    reindex_scenario(ConfiguredSearchEngine::ClickHouse(
         ClickHouseEngine::new(options).unwrap(),
     ))
     .await;
@@ -257,7 +257,7 @@ async fn meilisearch_reindexes_through_the_shared_scenario() {
     .unwrap()
     .with_index_prefix(prefix())
     .unwrap();
-    reindex_scenario(SearchBackend::Meilisearch(engine)).await;
+    reindex_scenario(ConfiguredSearchEngine::Meilisearch(engine)).await;
 }
 
 #[tokio::test]
@@ -272,5 +272,5 @@ async fn typesense_reindexes_through_the_shared_scenario() {
     .unwrap()
     .with_index_prefix(prefix())
     .unwrap();
-    reindex_scenario(SearchBackend::Typesense(engine)).await;
+    reindex_scenario(ConfiguredSearchEngine::Typesense(engine)).await;
 }

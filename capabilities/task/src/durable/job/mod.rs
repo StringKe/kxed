@@ -42,7 +42,7 @@ pub(super) fn run(
 ) -> TaskFuture<'static, Result<Ran, TaskStoreError>> {
     let inflight = InflightGuard::new(shared.inflight.clone(), shared.idle.clone());
     Box::pin(async move {
-        let _inflight = inflight;
+        let _in_flight = inflight;
         let token = record.lease.ok_or(TaskStoreError::CorruptRecord)?;
         if let Some(format) = super::envelope::foreign_format(&record.admission.input) {
             unexplained::foreign(&shared, token, &record.admission.task_type, format);

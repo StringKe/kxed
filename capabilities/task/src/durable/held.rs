@@ -58,7 +58,7 @@ impl Held {
         let (shared, store) = (self.shared.clone(), self.store.clone());
         let inflight = InflightGuard::new(shared.inflight.clone(), shared.idle.clone());
         async move {
-            let _inflight = inflight;
+            let _in_flight = inflight;
             release_all(&shared, &*store, leases.clone()).await;
             leases
         }

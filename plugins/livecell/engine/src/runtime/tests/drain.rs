@@ -82,5 +82,5 @@ async fn a_navigate_command_reloads_the_target_while_draining() {
         }]
     );
     assert_eq!(response.page, mounted.page);
-    assert_eq!(runtime.stats().pages, 1);
+    assert_eq!(runtime.metrics_snapshot().pages, 1);
 }

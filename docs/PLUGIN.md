@@ -850,7 +850,7 @@ use kxed_core::{AppCtx, AppErr};
 kxed_core::command_group!("mail", "Inspect the outgoing mail queue");
 
 #[derive(Command)]
-#[command(name = "mail pending", plugin = MailPlugin, about = "Show how many mails wait to be sent")]
+#[command(name = "mail queue stat", plugin = MailPlugin, about = "Show how many mails wait to be sent")]
 pub struct MailPending {
     #[arg(long, default = 100, range = 1..=1000, help = "Most queues to count")]
     limit: usize,

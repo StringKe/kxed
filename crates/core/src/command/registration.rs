@@ -98,38 +98,48 @@ macro_rules! command_group {
     };
 }
 
-/// 按用户名或 `--id` 指定一条记录的命令共用的参数组：位置参数 `username: Option<String>` 与 `--id <ID>` 的 `id: Option<i64>` 二选一。
-/// 参数依次是 `--id` 的说明、可省略的位置参数说明（缺省 `Login username`）与 `#[command]` 属性加 `struct Name;`；`struct Name { .. };` 的花括号里
-/// 是排在用户名之前的必填位置参数，每个字段以逗号结尾，不能叫 `username` 或 `id`。可选的用户名之后不能再跟必填位置参数，其余参数写成 `--` 选项。
+/// 按用户名或 `--id` 指定一条记录的命令共用的参数组：位置参数 `username: Option<String>` 与 `--id <ID>` 的 `id: Option<I>` 二选一，`I` 缺省 `i64`。
+/// 参数依次是可省略的 `id: <类型>,`、`--id` 的说明、可省略的位置参数说明（缺省 `Login username`）与 `#[command]` 属性加 `struct Name;` 或 `struct Name { .. }`；
+/// 花括号里是排在用户名之前的必填位置参数，写法同普通 struct 字段，不能叫 `username` 或 `id`。可选的用户名之后不能再跟必填位置参数，其余参数写成 `--` 选项。
 /// ```ignore
 /// kxed::username_or_id_command! {
+///     id: uuid::Uuid,
 ///     "Customer id from orders customer list",
 ///     "Customer login name",
-///     #[command(name = "orders assign", destructive)]
+///     #[command(name = "orders customer update", destructive)]
 ///     struct AssignCustomer {
 ///         #[arg(help = "Queue name")]
 ///         queue: String,
-///     };
+///     }
 /// }
 /// ```
 #[macro_export]
 macro_rules! username_or_id_command {
-    (@declare $id_help:literal, $username_help:literal, $(#[$meta:meta])* struct $name:ident $({ $($leading:tt)* })?;) => {
+    (@declare $id:ty, $id_help:literal, $username_help:literal, $(#[$meta:meta])* struct $name:ident;) => {
+        $crate::username_or_id_command!(@declare $id, $id_help, $username_help, $(#[$meta])* struct $name {});
+    };
+    (@declare $id:ty, $id_help:literal, $username_help:literal, $(#[$meta:meta])* struct $name:ident { $($leading:tt)* }) => {
         #[derive($crate::command::Command)]
         $(#[$meta])*
         struct $name {
-            $($($leading)*)?
+            $($leading)*
             #[arg(required_unless = "id", help = $username_help)]
             username: Option<String>,
             #[arg(long, value_name = "ID", conflicts_with = "username", help = $id_help)]
-            id: Option<i64>,
+            id: Option<$id>,
         }
     };
+    (id: $id:ty, $id_help:literal, $username_help:literal, $($rest:tt)*) => {
+        $crate::username_or_id_command!(@declare $id, $id_help, $username_help, $($rest)*);
+    };
+    (id: $id:ty, $id_help:literal, $($rest:tt)*) => {
+        $crate::username_or_id_command!(@declare $id, $id_help, "Login username", $($rest)*);
+    };
     ($id_help:literal, $username_help:literal, $($rest:tt)*) => {
-        $crate::username_or_id_command!(@declare $id_help, $username_help, $($rest)*);
+        $crate::username_or_id_command!(@declare i64, $id_help, $username_help, $($rest)*);
     };
     ($id_help:literal, $($rest:tt)*) => {
-        $crate::username_or_id_command!(@declare $id_help, "Login username", $($rest)*);
+        $crate::username_or_id_command!(@declare i64, $id_help, "Login username", $($rest)*);
     };
 }
 

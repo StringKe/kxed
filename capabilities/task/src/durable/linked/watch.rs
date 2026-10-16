@@ -128,7 +128,7 @@ async fn watch(
                             .record_cancel(status != TaskStatus::Cancelled);
                     }
                     if status == Some(TaskStatus::Cancelled) {
-                        if let Some(entry) = shared.lookup(id) {
+                        if let Some(entry) = shared.get(id) {
                             shared.cancel(&entry);
                         }
                     }

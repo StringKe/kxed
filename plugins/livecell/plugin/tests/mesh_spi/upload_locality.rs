@@ -52,10 +52,13 @@ async fn joining_a_cluster_marks_an_undeclared_store_degraded() {
             .boot()
             .await
             .expect("a single process boots with any upload locality");
-        assert!(!runtime.stats().upload_store_degraded, "{locality:?}");
+        assert!(
+            !runtime.metrics_snapshot().upload_store_degraded,
+            "{locality:?}"
+        );
         topology.mark_clustered();
         assert_eq!(
-            runtime.stats().upload_store_degraded,
+            runtime.metrics_snapshot().upload_store_degraded,
             degraded,
             "{locality:?}"
         );

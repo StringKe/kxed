@@ -6,7 +6,9 @@ use std::fmt::Write as _;
 
 /// runtime 未注册时按零值渲染，N=1 与未启用 Livecell 的进程同样保有这组时间序列。
 pub fn runtime_metrics(runtime: Option<&LivecellRuntime>) -> String {
-    let stats = runtime.map(LivecellRuntime::stats).unwrap_or_default();
+    let stats = runtime
+        .map(LivecellRuntime::metrics_snapshot)
+        .unwrap_or_default();
     let mut out = render(&stats);
     header(
         &mut out,
@@ -85,7 +87,7 @@ fn render(stats: &LivecellMetricsSnapshot) -> String {
         &mut out,
         "kxed_livecell_upload_in_flight_bytes",
         "Livecell upload bytes currently reserved.",
-        stats.upload_inflight_bytes,
+        stats.upload_in_flight_bytes,
     );
     counter(
         &mut out,

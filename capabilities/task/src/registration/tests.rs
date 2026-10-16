@@ -2,7 +2,7 @@ use super::*;
 use crate::RetryPolicy;
 use std::time::Duration;
 
-fn no_op(_: &TaskService) -> Result<(), TaskRegistrationError> {
+fn no_op(_: &TaskService) -> Result<(), TaskRegisterError> {
     Ok(())
 }
 
@@ -224,7 +224,7 @@ fn retried_tasks_that_lose_or_never_retry_their_failures_are_listed() {
 fn a_declaration_that_needs_storage_is_refused_with_its_name() {
     let plain = leak(declaration(5001, "tests::Plain", TaskMode::Normal));
     let unique = leak(TaskRegistration {
-        storage_refusal: || Some(TaskRegistrationError::UniqueRequiresDurable { key: 5002 }),
+        storage_refusal: || Some(TaskRegisterError::UniqueRequiresDurable { key: 5002 }),
         ..declaration(5002, "tests::Unique", TaskMode::Normal)
     });
     assert_eq!(
@@ -239,7 +239,7 @@ fn a_declaration_that_needs_storage_is_refused_with_its_name() {
         error,
         TaskRegistryError::Registration {
             name: "tests::Unique",
-            source: TaskRegistrationError::UniqueRequiresDurable { key: 5002 },
+            source: TaskRegisterError::UniqueRequiresDurable { key: 5002 },
         }
     );
     assert!(error.to_string().contains("tasks.storage.url"), "{error}");

@@ -13,7 +13,7 @@ struct Billing;
 ///
 /// 只处理已经进入死信的订单。
 #[derive(Command)]
-#[command(name = "ui-orders replay", destructive, plugin = Billing)]
+#[command(name = "ui-orders retry", destructive, plugin = Billing)]
 struct ReplayOrder {
     /// 订单号
     order: u64,
@@ -105,7 +105,7 @@ fn decl(path: &[&str]) -> &'static CommandRegistration {
 /// derive 登记路径、rustdoc、档位、owner 与参数形态；facade 只按这份声明建 clap 命令树。
 #[test]
 fn derive_registers_the_declaration() {
-    let replay = decl(&["ui-orders", "replay"]);
+    let replay = decl(&["ui-orders", "retry"]);
     assert_eq!(replay.about, "重放一张订单的死信。");
     assert_eq!(replay.long_about, "只处理已经进入死信的订单。");
     assert_eq!(replay.tier, CommandTier::Boot);
@@ -212,7 +212,7 @@ async fn attributes_override_rustdoc_and_ranges_are_validated() {
 /// `parse` 按字段类型取回命令值，`run` 执行 `impl Command`；取值不合法时报出字段名。
 #[kxed::tokio::test]
 async fn parsed_arguments_build_and_run_the_command() {
-    let replay = decl(&["ui-orders", "replay"]);
+    let replay = decl(&["ui-orders", "retry"]);
     let mut args = ParsedArgs::new();
     args.push("order", "7")
         .push("limit", "64")
@@ -272,7 +272,7 @@ kxed::username_or_id_command! {
     struct AssignCustomer {
         #[arg(help = "Queue name")]
         queue: String,
-    };
+    }
 }
 
 impl Command for AssignCustomer {
@@ -283,7 +283,8 @@ impl Command for AssignCustomer {
 }
 
 kxed::username_or_id_command! {
-    "Customer id from ui-customers list",
+    id: String,
+    "Customer code from ui-customers list",
     #[command(name = "ui-customers show", offline)]
     struct ShowCustomer;
 }
@@ -313,10 +314,12 @@ async fn username_or_id_commands_take_leading_fields_and_help() {
     assert_eq!(assign.args[2].help, "Customer id from ui-customers list");
     let show = decl(&["ui-customers", "show"]);
     assert_eq!(show.args[0].help, "Login username");
-
     let parsed = (assign.parse)(ParsedArgs::new().push("queue", "vip").push("id", "7"))
         .expect("--id stands in for the username");
     let ctx = AppCtx::new(offline_state(ConfigLoader::testing().load().unwrap()).unwrap());
+    let code = (show.parse)(ParsedArgs::new().push("id", "c-7")).expect("the id type is String");
+    let shown = (show.run)(code, ctx.clone()).await.unwrap();
+    assert_eq!(shown, Output::text("None Some(\"c-7\")"));
     let output = (assign.run)(parsed, ctx).await.expect("the command runs");
     assert_eq!(output, Output::text("vip None Some(7)"));
     let Err(neither) = (assign.parse)(ParsedArgs::new().push("queue", "vip")) else {

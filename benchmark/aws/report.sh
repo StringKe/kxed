@@ -45,7 +45,7 @@ cmd_single() {
   single_show F2 'cancel=[0-9.e+]+' F2_cancel
   single_show F2 'due_latency=[0-9.]+' F2_due_us
   single_show F3 'rate=[0-9.e+]+' F3
-  { grep -h 'max_inflight' "$single_dir"/*.log | grep -oE 'max_inflight=[0-9]+' | sort | uniq -c; } || true
+  { grep -h 'max_in_flight' "$single_dir"/*.log | grep -oE 'max_in_flight=[0-9]+' | sort | uniq -c; } || true
   { grep -hc 'GATES PASS' "$single_dir"/*.log | sort | uniq -c; } || true
 }
 

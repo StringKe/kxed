@@ -97,7 +97,7 @@ async fn a_saturated_peer_rejects_asks_instead_of_queueing_them() {
     assert!(rejected.unwrap_err().is_backpressure());
     assert_eq!(
         a.metrics()
-            .ask_inflight
+            .ask_in_flight
             .load(std::sync::atomic::Ordering::Relaxed),
         0,
         "被背压拒绝的 ask 不得占住 ask table"

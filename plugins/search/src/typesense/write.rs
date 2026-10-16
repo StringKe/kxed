@@ -1,6 +1,8 @@
 use super::{filter, missing_index, TypesenseEngine, ID_FIELD};
 use crate::http::Reply;
-use crate::{FieldType, FilterValue, IndexOp, IndexSchema, IndexWriter, OpOutcome, SearchError};
+use crate::{
+    FieldType, FilterValue, IndexOperation, IndexSchema, IndexWriter, OperationOutcome, SearchError,
+};
 use reqwest::{header, Method, StatusCode};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -54,31 +56,36 @@ impl IndexWriter for TypesenseEngine {
         key: &str,
         version: u64,
         document: Value,
-    ) -> Result<OpOutcome, SearchError> {
-        let ops = vec![IndexOp::Upsert {
+    ) -> Result<OperationOutcome, SearchError> {
+        let ops = vec![IndexOperation::Upsert {
             key: key.to_owned(),
             version,
             document,
         }];
         let mut outcomes = write_ops(self, &self.name(index), ops).await?;
-        Ok(outcomes.pop().unwrap_or(OpOutcome::Applied))
+        Ok(outcomes.pop().unwrap_or(OperationOutcome::Applied))
     }
 
-    async fn delete(&self, index: &str, key: &str, version: u64) -> Result<OpOutcome, SearchError> {
-        let ops = vec![IndexOp::Delete {
+    async fn delete(
+        &self,
+        index: &str,
+        key: &str,
+        version: u64,
+    ) -> Result<OperationOutcome, SearchError> {
+        let ops = vec![IndexOperation::Delete {
             key: key.to_owned(),
             version,
         }];
         let mut outcomes = write_ops(self, &self.name(index), ops).await?;
-        Ok(outcomes.pop().unwrap_or(OpOutcome::Applied))
+        Ok(outcomes.pop().unwrap_or(OperationOutcome::Applied))
     }
 
     /// 导入与删除两个请求合计以 `timeout` 为界，与同步配置校验的单次写入期限一致。
     async fn upsert_batch(
         &self,
         index: &str,
-        ops: Vec<IndexOp>,
-    ) -> Result<Vec<OpOutcome>, SearchError> {
+        ops: Vec<IndexOperation>,
+    ) -> Result<Vec<OperationOutcome>, SearchError> {
         let name = self.name(index);
         tokio::time::timeout(self.timeout, write_ops(self, &name, ops))
             .await
@@ -114,15 +121,15 @@ impl IndexWriter for TypesenseEngine {
 async fn write_ops(
     engine: &TypesenseEngine,
     index: &str,
-    ops: Vec<IndexOp>,
-) -> Result<Vec<OpOutcome>, SearchError> {
-    let mut outcomes = vec![OpOutcome::Applied; ops.len()];
+    ops: Vec<IndexOperation>,
+) -> Result<Vec<OperationOutcome>, SearchError> {
+    let mut outcomes = vec![OperationOutcome::Applied; ops.len()];
     let mut upsert_positions = Vec::new();
     let mut upsert_lines = Vec::new();
     let mut delete_ids = Vec::new();
     for (position, op) in ops.into_iter().enumerate() {
         match op {
-            IndexOp::Upsert { key, document, .. } => match document {
+            IndexOperation::Upsert { key, document, .. } => match document {
                 Value::Object(mut object) => {
                     object.insert(ID_FIELD.to_owned(), Value::String(key));
                     upsert_positions.push(position);
@@ -130,10 +137,10 @@ async fn write_ops(
                 }
                 _ => {
                     outcomes[position] =
-                        OpOutcome::Failed("a document must be a JSON object".to_owned());
+                        OperationOutcome::Failed("a document must be a JSON object".to_owned());
                 }
             },
-            IndexOp::Delete { key, .. } => delete_ids.push(key),
+            IndexOperation::Delete { key, .. } => delete_ids.push(key),
         }
     }
     if !upsert_lines.is_empty() {
@@ -148,7 +155,7 @@ async fn write_ops(
 
 /// 结果行与提交的文档逐一对应；行数不符时无法知道哪些文档落了地，整批按失败返回，relay 不结算这批 outbox。
 fn settle_imports(
-    outcomes: &mut [OpOutcome],
+    outcomes: &mut [OperationOutcome],
     positions: &[usize],
     results: &[ImportResult],
 ) -> Result<(), SearchError> {
@@ -161,9 +168,9 @@ fn settle_imports(
     }
     for (position, result) in positions.iter().zip(results) {
         outcomes[*position] = if result.success {
-            OpOutcome::Applied
+            OperationOutcome::Applied
         } else {
-            OpOutcome::Failed("typesense import rejected the document".to_owned())
+            OperationOutcome::Failed("typesense import rejected the document".to_owned())
         };
     }
     Ok(())
@@ -297,11 +304,11 @@ fn fields_of<'a>(
 #[cfg(test)]
 mod tests {
     use super::{settle_imports, ImportResult};
-    use crate::{OpOutcome, SearchError};
+    use crate::{OperationOutcome, SearchError};
 
     #[test]
     fn import_results_must_cover_every_submitted_document() {
-        let mut outcomes = vec![OpOutcome::Applied; 3];
+        let mut outcomes = vec![OperationOutcome::Applied; 3];
         let short = [ImportResult { success: true }];
         assert!(matches!(
             settle_imports(&mut outcomes, &[0, 2], &short),
@@ -312,7 +319,7 @@ mod tests {
             ImportResult { success: false },
         ];
         settle_imports(&mut outcomes, &[0, 2], &full).unwrap();
-        assert_eq!(outcomes[0], OpOutcome::Applied);
-        assert!(matches!(outcomes[2], OpOutcome::Failed(_)));
+        assert_eq!(outcomes[0], OperationOutcome::Applied);
+        assert!(matches!(outcomes[2], OperationOutcome::Failed(_)));
     }
 }

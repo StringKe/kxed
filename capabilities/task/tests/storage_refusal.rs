@@ -3,9 +3,7 @@
 use kxed_core::plugin::{Plugin, ProcessLocalProbe};
 use kxed_core::testing::PluginHarness;
 use kxed_core::{AppErr, ConfigLoader};
-use kxed_task::{
-    task, NormalTask, TaskCtx, TaskPlugin, TaskRegistrationError, TaskSettings, TaskSpec,
-};
+use kxed_task::{task, NormalTask, TaskCtx, TaskPlugin, TaskRegisterError, TaskSettings, TaskSpec};
 use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize)]
@@ -39,7 +37,7 @@ async fn a_declaration_that_needs_storage_fails_the_check_and_the_start_alike() 
     assert!(booted.is_configuration(), "{booted}");
     let booted = booted.to_string();
     let key = <Deduplicated as TaskSpec>::KEY;
-    let expected = TaskRegistrationError::UniqueRequiresDurable { key }.to_string();
+    let expected = TaskRegisterError::UniqueRequiresDurable { key }.to_string();
     for message in [&checked, &booted] {
         assert!(message.contains(&expected), "{message}");
         assert!(message.contains("Deduplicated"), "{message}");

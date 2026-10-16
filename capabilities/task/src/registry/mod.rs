@@ -21,7 +21,7 @@ mod stored;
 #[cfg(test)]
 mod tests;
 mod validate;
-pub use error::TaskRegistrationError;
+pub use error::TaskRegisterError;
 use graph::{MapReduceRunner, MapRunner};
 pub(crate) use normal::encode_result;
 use normal::NormalRunner;
@@ -148,19 +148,19 @@ impl Registry {
             .collect()
     }
 
-    pub fn register_normal<T: NormalTask>(&self) -> Result<(), TaskRegistrationError> {
+    pub fn register_normal<T: NormalTask>(&self) -> Result<(), TaskRegisterError> {
         validate_spec::<T>()?;
         self.insert::<T>(TaskMode::Normal, Arc::new(NormalRunner::<T>(PhantomData)))
     }
 
-    pub fn register_map<T: MapTask>(&self) -> Result<(), TaskRegistrationError> {
+    pub fn register_map<T: MapTask>(&self) -> Result<(), TaskRegisterError> {
         validate_spec::<T>()?;
         validate_spec::<T::Child>()?;
         let child = self.checked_child::<T::Child>()?;
         self.insert::<T>(TaskMode::Map, Arc::new(MapRunner::<T>::new(child)))
     }
 
-    pub fn register_map_reduce<T: MapReduceTask>(&self) -> Result<(), TaskRegistrationError> {
+    pub fn register_map_reduce<T: MapReduceTask>(&self) -> Result<(), TaskRegisterError> {
         validate_spec::<T>()?;
         validate_spec::<T::Child>()?;
         let child = self.checked_child::<T::Child>()?;
@@ -170,14 +170,14 @@ impl Registry {
         )
     }
 
-    fn checked_child<C: NormalTask>(&self) -> Result<Arc<dyn ErasedRunner>, TaskRegistrationError> {
+    fn checked_child<C: NormalTask>(&self) -> Result<Arc<dyn ErasedRunner>, TaskRegisterError> {
         let key = C::KEY;
         let entries = self.0.read().unwrap_or_else(|error| error.into_inner());
         let Some(entry) = entries.get(&key) else {
-            return Err(TaskRegistrationError::ChildNotRegistered { key });
+            return Err(TaskRegisterError::ChildNotRegistered { key });
         };
         if entry.mode != TaskMode::Normal {
-            return Err(TaskRegistrationError::ChildModeMismatch {
+            return Err(TaskRegisterError::ChildModeMismatch {
                 key,
                 declared: entry.mode,
             });
@@ -186,10 +186,10 @@ impl Registry {
             || entry.identity != C::NAME
             || entry.version != C::VERSION
         {
-            return Err(TaskRegistrationError::ChildTypeMismatch { key });
+            return Err(TaskRegisterError::ChildTypeMismatch { key });
         }
         if entry.dead_letter {
-            return Err(TaskRegistrationError::DeadLetterNotNormal { key });
+            return Err(TaskRegisterError::DeadLetterNotNormal { key });
         }
         Ok(entry.runner.clone())
     }
@@ -198,10 +198,10 @@ impl Registry {
         &self,
         expected: TaskMode,
         runner: Arc<dyn ErasedRunner>,
-    ) -> Result<(), TaskRegistrationError> {
+    ) -> Result<(), TaskRegisterError> {
         let key = T::KEY;
         if T::MODE != expected {
-            return Err(TaskRegistrationError::ModeMismatch {
+            return Err(TaskRegisterError::ModeMismatch {
                 key,
                 declared: T::MODE,
             });
@@ -216,10 +216,10 @@ impl Registry {
             .collect::<Vec<_>>();
         for (name_key, name) in &names {
             if entries.contains_key(name_key) {
-                return Err(TaskRegistrationError::DuplicateKey(*name_key));
+                return Err(TaskRegisterError::DuplicateKey(*name_key));
             }
             if entries.values().any(|entry| entry.identity == *name) {
-                return Err(TaskRegistrationError::DuplicateName {
+                return Err(TaskRegisterError::DuplicateName {
                     name,
                     version: T::VERSION,
                 });
@@ -227,7 +227,7 @@ impl Registry {
         }
         // 领取与 Cron 扫描一次携带全部声明，超出存储请求上限的注册必须在启动前拒绝。
         if entries.len() + names.len() > crate::storage::MAX_STORE_DECLARATIONS {
-            return Err(TaskRegistrationError::TooManyDeclarations { key });
+            return Err(TaskRegisterError::TooManyDeclarations { key });
         }
         let registration = Registration {
             type_id: TypeId::of::<T>(),

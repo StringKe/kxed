@@ -1,6 +1,6 @@
 use crate::sync::{self, SyncRegistry, SyncRelay};
+use crate::{ConfiguredSearchEngine, SearchConfig, SearchError};
 use crate::{DatabaseEngine, IndexSchema, IndexWriter, MemoryEngine, Search, SearchEngineKind};
-use crate::{SearchBackend, SearchConfig, SearchError};
 use kxed_core::command::CommandProcess;
 use kxed_core::plugin::{
     Plugin, PluginCapability, PluginDeclaration, PluginError, PluginResult, PluginRun, PluginStop,
@@ -83,7 +83,7 @@ impl Plugin for SearchPlugin {
                 if !topology.acknowledges_process_local(ProcessLocalSurface::Search) {
                     topology.when_clustered(warn_memory_in_cluster);
                 }
-                SearchBackend::Memory(MemoryEngine::new())
+                ConfiguredSearchEngine::Memory(MemoryEngine::new())
             }
             SearchEngineKind::Database => {
                 let dialect = ctx.require_state::<DatabaseCapability>()?.dialect();
@@ -98,12 +98,12 @@ impl Plugin for SearchPlugin {
                     self.analytics = Some(analytics.clone());
                     engine = engine.with_analytics_connection(analytics);
                 }
-                SearchBackend::Database(engine)
+                ConfiguredSearchEngine::Database(engine)
             }
             #[cfg(feature = "elasticsearch")]
             SearchEngineKind::Elasticsearch => {
                 let section = &config.elasticsearch;
-                SearchBackend::Elasticsearch(
+                ConfiguredSearchEngine::Elasticsearch(
                     crate::ElasticsearchEngine::new(section.url(), section.options())
                         .map_err(engine_error)?,
                 )
@@ -111,22 +111,22 @@ impl Plugin for SearchPlugin {
             #[cfg(feature = "opensearch")]
             SearchEngineKind::OpenSearch => {
                 let section = &config.opensearch;
-                SearchBackend::OpenSearch(
+                ConfiguredSearchEngine::OpenSearch(
                     crate::OpenSearchEngine::new(section.url(), section.options())
                         .map_err(engine_error)?,
                 )
             }
             #[cfg(feature = "clickhouse")]
-            SearchEngineKind::ClickHouse => {
-                SearchBackend::ClickHouse(config.clickhouse.engine().map_err(engine_error)?)
-            }
+            SearchEngineKind::ClickHouse => ConfiguredSearchEngine::ClickHouse(
+                config.clickhouse.engine().map_err(engine_error)?,
+            ),
             #[cfg(feature = "meilisearch")]
-            SearchEngineKind::Meilisearch => {
-                SearchBackend::Meilisearch(config.meilisearch.engine().map_err(engine_error)?)
-            }
+            SearchEngineKind::Meilisearch => ConfiguredSearchEngine::Meilisearch(
+                config.meilisearch.engine().map_err(engine_error)?,
+            ),
             #[cfg(feature = "typesense")]
             SearchEngineKind::Typesense => {
-                SearchBackend::Typesense(config.typesense.engine().map_err(engine_error)?)
+                ConfiguredSearchEngine::Typesense(config.typesense.engine().map_err(engine_error)?)
             }
         };
         let unprepared = match &self.registry {
@@ -189,7 +189,7 @@ impl Plugin for SearchPlugin {
 /// `with_sync` 登记的实体在启动时建好索引。引擎暂时不可达不影响 readiness，返回没建成的索引，
 /// 由 `Search` 在首次读写前补建；mapping 冲突等其他错误让启动失败，不带着与 schema 不符的索引运行。
 async fn prepare_indexes(
-    backend: &SearchBackend,
+    backend: &ConfiguredSearchEngine,
     registry: &SyncRegistry,
 ) -> PluginResult<Vec<IndexSchema>> {
     let mut unprepared = Vec::new();

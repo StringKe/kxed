@@ -1,6 +1,6 @@
 # 运维命令
 
-本篇用应用 binary 自带的 `task dead list` 查看死信，再写一条自己的命令 `orders charge <order>`。
+本篇用应用 binary 自带的 `task dead list` 查看死信，再写一条自己的命令 `orders charge create <order>`。
 
 应用 binary 不带参数或带 `serve` 时启动服务，带子命令时执行一条命令后退出。命令带着服务进程的同一份环境变量、在同一个工作目录下执行时，读到的是同一份配置和 Task 存储，`./app task dead list` 看到的就是服务进程留下的死信；systemd、容器与 Kubernetes 下的写法见 [执行运维命令](../../deploy/README.md#执行运维命令)。
 
@@ -45,7 +45,7 @@ pub(crate) async fn charge(ctx: AppCtx, Path(order): Path<u64>) -> Result<String
 
 /// 为一张订单提交扣款，由服务进程执行。
 #[derive(Command)]
-#[command(name = "orders charge")]
+#[command(name = "orders charge create")]
 pub(crate) struct ChargeOrder {
     /// 订单号
     order: u64,
@@ -103,7 +103,7 @@ No dead letters.
 自己的命令在另一个进程里提交扣款，由服务进程执行：
 
 ```bash exec
-cargo run -- orders charge 7
+cargo run -- orders charge create 7
 ```
 
 预期输出：
@@ -185,7 +185,7 @@ order  7
 
 ## 写一条命令
 
-- `#[command(name = "orders charge")]` 是命令路径，每段小写 kebab-case，首段不能是 `serve` 或 `help`。plugin 的命令另写 `plugin = P`，只在 `P` 注册时出现。
+- `#[command(name = "orders charge create")]` 是命令路径，每段小写 kebab-case，首段不能是 `serve` 或 `help`。plugin 的命令另写 `plugin = P`，只在 `P` 注册时出现。
 - 保留名只约束选项：长名不能是 `json`、`color`、`env`、`verbose`、`help`、`version`，短名不能是 `-v`、`-h`、`-V`，破坏性命令另保留 `--force`；位置参数的字段名不受限。
 - 类型 rustdoc 的第一段是 `--help` 里的说明，字段 rustdoc 是参数说明；`#[command(about = "..", long_about = "..")]` 与 `#[arg(help = "..")]` 覆盖 rustdoc。`kxed::command_group!("orders", "订单运维")` 给 `orders` 这个组写一行说明。
 - 没有 `long`、`short` 的字段是位置参数，`bool` 是 flag，`Option<T>` 可省，`Vec<T>` 可重复；`#[arg(long, short, default = 64)]` 写选项。字段类型要实现 `FromStr`，解析失败时以 64 退出并报出参数名。
@@ -193,12 +193,12 @@ order  7
 - `#[command(offline)]` 的命令只读配置、不启动 plugin，命令体里只有 `ctx.config` 与 `ctx.environment` 可用；不写 `offline` 的命令是[启动档命令](../GLOSSARY.md#部署与运维)，按下一节启动全部 plugin 后再执行命令体。`#[command(destructive)]` 的命令在终端上确认一次（提示带环境名、完整命令行与 `target` 解析到的目标，答否时以 1 退出），非终端要带 `--force`。
 - 目标是否存在这类只读校验写在 `async fn check(&self, ctx: &AppCtx) -> Result<(), AppErr>` 里，缺省不校验。它在 `run` 之前、确认提示之前执行，运维不会先对一条注定失败的命令答 `y`。`check` 与 `run` 拿到的是同一个上下文，都按引用；要把它带进 `tokio::spawn` 时写 `ctx.clone()`。
 - 破坏性命令按名字找目标时，写 `async fn target(&mut self, ctx: &AppCtx) -> Result<Option<String>, AppErr>` 返回解析到的目标，提示把它写在命令行之后，运维回车前能核对改的是哪一条；`fly user delete` 写出账户 id 与库里存的用户名。它在 `check` 之后、只在要提示时执行，缺省不写。解析到的 id 写回自己的参数（`fly user delete` 与 `fly member remove` 写进 `--id` 字段），`run` 按它执行，改的就是提示里核对过的那一条。带 `--force` 或没有终端时不提示，`target` 不执行，这些字段可能仍是空的，`run` 要按同一规则自己解析（先看 `--id`，再按用户名查），不能对它们直接 `expect`。
-- 按用户名或 `--id` 指定一条记录的命令不必手写这两个参数：`kxed::username_or_id_command! { "Customer id from orders customer list", "Customer login name", #[command(..)] struct Name { queue: String, }; }` 声明位置参数 `username: Option<String>` 与 `--id <ID>` 的 `id: Option<i64>`，两者二选一。第一个参数是 `--id` 的说明，第二个是位置参数的说明，可以省略，缺省 `Login username`；花括号里是排在用户名之前的字段（必填位置参数或选项，如 `fly member` 的 `--role`），每个字段以逗号结尾，没有时写 `struct Name;`。可选的用户名之后不能再跟必填位置参数，其余参数写成选项。`auth user`、`auth totp reset`、`fly user`、`fly member` 与 `fly totp` 都这样声明。
+- 按用户名或 `--id` 指定一条记录的命令不必手写这两个参数：`kxed::username_or_id_command! { "Customer id from orders customer list", "Customer login name", #[command(..)] struct Name { queue: String } }` 声明位置参数 `username: Option<String>` 与 `--id <ID>` 的 `id: Option<i64>`，两者二选一。主键不是 `i64` 时在最前面写 `id: uuid::Uuid,`，`id` 字段随之是 `Option<uuid::Uuid>`。接下来是 `--id` 的说明，再后面是位置参数的说明，可以省略，缺省 `Login username`；花括号里是排在用户名之前的字段（必填位置参数或选项，如 `fly member` 的 `--role`），写法同普通 struct，没有时写 `struct Name;`。可选的用户名之后不能再跟必填位置参数，其余参数写成选项。`auth user`、`auth totp reset`、`fly user`、`fly member` 与 `fly totp` 都这样声明。
 - 密码与密钥不放进参数，argv 会留在进程列表与 shell 历史里。命令体里用 `kxed::command::prompt_password(min_chars).await?` 读密码，终端上不回显地输入两次并比对；只输一次的密钥用 `prompt_secret(what, label)`。没有终端时两者都读 stdin 的第一行，只在 unix 上提供，`auth user create` 与 `fly user create` 就是这样读的。
 - `run` 返回 `Output`：`Table`、`Record`（两者与 `Cell` 从 `kxed::command` 引入）、`Output::value(&serializable)?` 或 `Output::text`，`--json` 时框架输出 JSON。`Table` 与 `Record` 经 `.into()` 成为 `Output`，`Output::text` 直接返回 `Output`；只有 `Output::value` 返回 `Result<Output, AppErr>`，序列化失败是错误，所以写 `Ok(Output::value(&report)?)`。表格行写元组 `table.push((order.id, order.name, order.total))`，各格经 `Into<Cell>`，只实现 `Display` 的值写 `Cell::display(value)`。结果只有一两个值时用 `Record`，`--json` 下是带键的对象；`Output::text` 在 `--json` 下只是一个 JSON 字符串，留给结果本身就是一个要被 shell 原样接走的值的命令（`token="$(./app token ..)"`）。部分成功时返回 `output.failed()`，结果照常输出，命令以 1 退出。做到一半被错误打断时返回 `output.interrupted(error)`，已完成的部分照常输出，退出码按 `error` 算。
 - 返回 `AppErr` 时退出码按错误决定，`usage_error(..)`（在 prelude 里）以 64 退出。命令体里直接用 `?`：`AppErr::internal(..)`、`String`、`io::Error` 与 `ctx.config::<T>()?` 的原因显示在 `error:` 行，不必为了让运维看到原因再包一层。
 
-测试里用 `testing` feature 的 `App::call(["orders", "charge", "7"])` 执行命令，得到退出码、stdout 与 stderr。
+测试里用 `testing` feature 的 `App::call(["orders", "charge", "create", "7"])` 执行命令，得到退出码、stdout 与 stderr。
 
 ## 命令进程里各能力的结局
 

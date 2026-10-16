@@ -99,7 +99,7 @@ pub async fn dispatch_call(service: Arc<ResidentService>, payload: Bytes) -> Byt
         Ok(frame) => frame,
         Err(_) => return encode_reply(&ResidentCallReply::Codec),
     };
-    match crate::declaration::lookup(frame.kind) {
+    match crate::registration::lookup(frame.kind) {
         Some(entry) => {
             let budget = Duration::from_millis(frame.budget_ms);
             entry
@@ -124,7 +124,7 @@ pub async fn dispatch_release(
         let undecided = ResidentReleaseReply::new(ResidentReleaseOutcome::Busy, fence);
         return encode_release(&undecided);
     };
-    match crate::declaration::lookup(frame.kind) {
+    match crate::registration::lookup(frame.kind) {
         Some(entry) => entry.erased.release(service, frame.id, source).await,
         None => encode_release(&absent(fence)),
     }

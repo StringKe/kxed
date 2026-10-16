@@ -23,7 +23,7 @@ enum Completed {
         memory: Vec<crate::capacity::ByteLease>,
         result: Result<(Vec<StoredTask>, bool), TaskStoreError>,
         started: Instant,
-        _inflight: InflightGuard,
+        _in_flight: InflightGuard,
     },
     Settled {
         id: crate::TaskId,
@@ -132,7 +132,7 @@ impl Dispatcher {
             let signals = self.signals.clone();
             let skipped = self.skipped.clone();
             self.pending.push(Box::pin(async move {
-                let _inflight = inflight;
+                let _in_flight = inflight;
                 Completed::Cron(cron::tick(store, shared, registry, signals, skipped).await)
             }));
             self.cron_running = true;
@@ -193,7 +193,7 @@ impl Dispatcher {
                 memory,
                 result,
                 started,
-                _inflight,
+                _in_flight,
             } => self.claimed(lane, limit, memory, result, started, stopping),
             Completed::Settled {
                 id,

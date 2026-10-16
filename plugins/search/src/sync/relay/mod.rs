@@ -15,7 +15,7 @@ use super::outbox::{self, Claimed};
 use super::progress;
 use super::sql::{millis, now_ms};
 use super::{SyncRegistry, SyncSettings};
-use crate::{IndexWriter, Search, SearchBackend, SearchError};
+use crate::{ConfiguredSearchEngine, IndexWriter, Search, SearchError};
 use apply::Round;
 use report::accumulate;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -35,7 +35,7 @@ pub(crate) struct Pending {
     pub attempts: i64,
 }
 
-pub struct SyncRelay<E = SearchBackend> {
+pub struct SyncRelay<E = ConfiguredSearchEngine> {
     pub(super) search: Arc<Search<E>>,
     pub(super) registry: Arc<SyncRegistry>,
     owner: String,

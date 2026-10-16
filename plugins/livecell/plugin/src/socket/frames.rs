@@ -55,14 +55,14 @@ pub(super) fn decode_frame_bytes(
         .map_err(|error| AppErr::new(axum::http::StatusCode::BAD_REQUEST, error.to_string()))
 }
 
-/// 上传 handler 与 cleanup 各占至多 max_inflight_uploads 个 plugin task；plugin task group
+/// 上传 handler 与 cleanup 各占至多 max_in_flight_uploads 个 plugin task；plugin task group
 /// 共 1024 个名额，两者合计不超过一半，命令始终有名额可用。
-const MAX_INFLIGHT_UPLOADS: usize = 256;
+const MAX_IN_FLIGHT_UPLOADS: usize = 256;
 
 pub(crate) fn validate_limits(config: LivecellLimits) -> kxed_core::plugin::PluginResult {
-    if config.max_inflight_uploads > MAX_INFLIGHT_UPLOADS {
+    if config.max_in_flight_uploads > MAX_IN_FLIGHT_UPLOADS {
         return Err(format!(
-            "Livecell max_inflight_uploads must not exceed {MAX_INFLIGHT_UPLOADS}"
+            "Livecell max_in_flight_uploads must not exceed {MAX_IN_FLIGHT_UPLOADS}"
         )
         .into());
     }

@@ -1,5 +1,5 @@
 use super::{lock, BatchFault, FaultEngine, KeyFault, Write};
-use kxed_plugin_search::{IndexOp, IndexSchema, IndexWriter, OpOutcome, SearchError};
+use kxed_plugin_search::{IndexOperation, IndexSchema, IndexWriter, OperationOutcome, SearchError};
 use serde_json::Value;
 
 /// 卡住的写入 future 被丢弃时计数。
@@ -24,8 +24,8 @@ impl IndexWriter for FaultEngine {
         key: &str,
         version: u64,
         document: Value,
-    ) -> Result<OpOutcome, SearchError> {
-        let op = IndexOp::Upsert {
+    ) -> Result<OperationOutcome, SearchError> {
+        let op = IndexOperation::Upsert {
             key: key.to_owned(),
             version,
             document,
@@ -33,8 +33,13 @@ impl IndexWriter for FaultEngine {
         Ok(self.upsert_batch(index, vec![op]).await?.remove(0))
     }
 
-    async fn delete(&self, index: &str, key: &str, version: u64) -> Result<OpOutcome, SearchError> {
-        let op = IndexOp::Delete {
+    async fn delete(
+        &self,
+        index: &str,
+        key: &str,
+        version: u64,
+    ) -> Result<OperationOutcome, SearchError> {
+        let op = IndexOperation::Delete {
             key: key.to_owned(),
             version,
         };
@@ -44,8 +49,8 @@ impl IndexWriter for FaultEngine {
     async fn upsert_batch(
         &self,
         index: &str,
-        ops: Vec<IndexOp>,
-    ) -> Result<Vec<OpOutcome>, SearchError> {
+        ops: Vec<IndexOperation>,
+    ) -> Result<Vec<OperationOutcome>, SearchError> {
         let fault = lock(&self.inner.batch_faults).pop_front();
         match fault {
             Some(BatchFault::Unavailable) => return Err(SearchError::Unavailable),
@@ -72,19 +77,21 @@ impl IndexWriter for FaultEngine {
         }
         lock(&self.inner.batch_sizes).push(ops.len());
         if lock(&self.inner.rejected).contains(index) {
-            let rejected = OpOutcome::Failed("scripted index rejection".to_owned());
+            let rejected = OperationOutcome::Failed("scripted index rejection".to_owned());
             return Ok(vec![rejected; ops.len()]);
         }
         let mut outcomes = Vec::with_capacity(ops.len());
         for op in ops {
             let (key, version, delete) = match &op {
-                IndexOp::Upsert { key, version, .. } => (key.clone(), *version, false),
-                IndexOp::Delete { key, version } => (key.clone(), *version, true),
+                IndexOperation::Upsert { key, version, .. } => (key.clone(), *version, false),
+                IndexOperation::Delete { key, version } => (key.clone(), *version, true),
             };
             let outcome = match self.key_fault(&key) {
-                Some(KeyFault::Retryable) => OpOutcome::Retryable("scripted retryable".to_owned()),
-                Some(KeyFault::Failed) => OpOutcome::Failed("scripted failure".to_owned()),
-                Some(KeyFault::Unavailable) => OpOutcome::Unavailable,
+                Some(KeyFault::Retryable) => {
+                    OperationOutcome::Retryable("scripted retryable".to_owned())
+                }
+                Some(KeyFault::Failed) => OperationOutcome::Failed("scripted failure".to_owned()),
+                Some(KeyFault::Unavailable) => OperationOutcome::Unavailable,
                 None => {
                     let op = self.arrival_order(op);
                     let written = self.inner.memory.upsert_batch(index, vec![op]).await?;
@@ -140,7 +147,7 @@ impl IndexWriter for FaultEngine {
 
 impl FaultEngine {
     /// 无外部版本时内存引擎按到达顺序生效：版本号换成递增的到达序号，后到的写入总是覆盖先到的。
-    fn arrival_order(&self, op: IndexOp) -> IndexOp {
+    fn arrival_order(&self, op: IndexOperation) -> IndexOperation {
         if !*lock(&self.inner.unversioned) {
             return op;
         }
@@ -150,12 +157,12 @@ impl FaultEngine {
             *arrivals
         };
         match op {
-            IndexOp::Upsert { key, document, .. } => IndexOp::Upsert {
+            IndexOperation::Upsert { key, document, .. } => IndexOperation::Upsert {
                 key,
                 version,
                 document,
             },
-            IndexOp::Delete { key, .. } => IndexOp::Delete { key, version },
+            IndexOperation::Delete { key, .. } => IndexOperation::Delete { key, version },
         }
     }
 }

@@ -1,14 +1,14 @@
 use crate::clickhouse::{document, isolated, prepared, schema, write, DOCS};
 use kxed_plugin_search::{
-    AnalyticsEngine, AnalyticsQuery, Filter, IndexOp, Metric, OpOutcome, Scope, SearchEngine,
-    SearchRequest, Total,
+    AnalyticsEngine, AnalyticsQuery, Filter, IndexOperation, Metric, OperationOutcome, Scope,
+    SearchEngine, SearchRequest, Total,
 };
 use serde_json::json;
 
-fn ops(version: u64) -> Vec<IndexOp> {
+fn ops(version: u64) -> Vec<IndexOperation> {
     let keys = (0..2_500).map(|n| format!("k{n}"));
     keys.chain(["a'b\\c\td".to_owned()])
-        .map(|key| IndexOp::Upsert {
+        .map(|key| IndexOperation::Upsert {
             key,
             version,
             document: document("bulk", "2026-09-28T00:00:00Z"),
@@ -23,10 +23,14 @@ async fn large_batches_look_up_every_stored_version() {
     isolated(|prefix| async move {
         let engine = prepared(&prefix, &[DOCS]).await;
         let applied = write(&engine, DOCS, ops(2)).await;
-        assert!(applied.iter().all(|outcome| *outcome == OpOutcome::Applied));
+        assert!(applied
+            .iter()
+            .all(|outcome| *outcome == OperationOutcome::Applied));
         let stale = write(&engine, DOCS, ops(1)).await;
         assert_eq!(stale.len(), 2_501);
-        assert!(stale.iter().all(|outcome| *outcome == OpOutcome::Ignored));
+        assert!(stale
+            .iter()
+            .all(|outcome| *outcome == OperationOutcome::Ignored));
 
         let count = AnalyticsQuery::new(schema(DOCS), Scope::global()).metric(Metric::Count);
         assert_eq!(engine.analyze(&count).await.unwrap().rows, [[json!(2_501)]]);

@@ -243,7 +243,7 @@ impl Plugin for LivecellPlugin {
         let runtime = ctx.require_state::<LivecellRuntime>()?;
         let stats = runtime.clone();
         ctx.require_state::<StatSections>()?
-            .register("livecell", move || stat_section(&stats.stats()))?;
+            .register("livecell", move || stat_section(&stats.metrics_snapshot()))?;
         #[cfg(feature = "fly")]
         ctx.provide(FlyRecordAudit::new(
             ctx.config::<kxed_core::audit::AuditConfig>()?

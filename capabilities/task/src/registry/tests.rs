@@ -1,4 +1,4 @@
-use super::{NormalRunner, Registration, Registry, TaskRegistrationError};
+use super::{NormalRunner, Registration, Registry, TaskRegisterError};
 use crate::storage::MAX_STORE_DECLARATIONS;
 use crate::{NormalTask, TaskCtx, TaskMode, TaskSpec};
 use serde::{Deserialize, Serialize};
@@ -103,7 +103,7 @@ fn registration_beyond_the_store_declaration_limit_is_rejected() {
     );
     assert_eq!(
         registry.register_normal::<Overflow>(),
-        Err(TaskRegistrationError::TooManyDeclarations { key: Overflow::KEY })
+        Err(TaskRegisterError::TooManyDeclarations { key: Overflow::KEY })
     );
     assert!(registry.runner::<Overflow>().is_none());
 }

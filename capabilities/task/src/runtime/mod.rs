@@ -245,7 +245,7 @@ impl RuntimeShared {
         )
     }
 
-    pub fn lookup(&self, id: TaskId) -> Option<Arc<Entry>> {
+    pub fn get(&self, id: TaskId) -> Option<Arc<Entry>> {
         let mut entries = self
             .entries
             .lock()

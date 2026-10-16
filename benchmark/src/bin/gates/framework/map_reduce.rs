@@ -190,7 +190,7 @@ fn rate(count: usize, elapsed: Duration) -> f64 {
 
 pub(super) fn print(measurement: &MapReduceMeasurement) {
     println!(
-        "F3 durable_map_reduce_partitions={} rate={:.3e}/s max_inflight={} per_root_max={:?} cancelled_completed={}",
+        "F3 durable_map_reduce_partitions={} rate={:.3e}/s max_in_flight={} per_root_max={:?} cancelled_completed={}",
         PARTITIONS_PER_OPERATION * OPERATION_COUNT,
         measurement.partitions_per_second,
         measurement.max_in_flight,

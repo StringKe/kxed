@@ -1,6 +1,6 @@
 //! Typesense v28+/v29 引擎：检索、同步写入与 facet_by 分组计数/数值 stats 分析。
 //! 认证走 `X-TYPESENSE-API-KEY` 头，不经 `HttpClient` 的 `Authorization` 机制；写入没有外部
-//! 版本号（`caps().external_versions = false`），乱序写入的防护交给同步层按 key 串行处理。
+//! 版本号（`capabilities().external_versions = false`），乱序写入的防护交给同步层按 key 串行处理。
 
 mod alias;
 mod analytics;
@@ -12,7 +12,7 @@ mod write;
 pub use config::TypesenseConfig;
 
 use crate::http::{HttpClient, Reply};
-use crate::{Engine, EngineCaps, SearchError};
+use crate::{Engine, EngineCapabilities, SearchError};
 use reqwest::{Method, RequestBuilder};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -119,8 +119,8 @@ impl TypesenseEngine {
 }
 
 impl Engine for TypesenseEngine {
-    fn caps(&self) -> EngineCaps {
-        EngineCaps {
+    fn capabilities(&self) -> EngineCapabilities {
+        EngineCapabilities {
             relevance: true,
             full_text: true,
             filters: true,

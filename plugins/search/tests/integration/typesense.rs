@@ -1,7 +1,7 @@
 use kxed_plugin_search::{
-    AnalyticsEngine, AnalyticsQuery, Comparison, Dimension, FieldType, Filter, IndexOp,
-    IndexSchema, IndexWriter, Metric, OpOutcome, Scope, SearchEngine, SearchError, SearchRequest,
-    SortOrder, Total, TypesenseEngine,
+    AnalyticsEngine, AnalyticsQuery, Comparison, Dimension, FieldType, Filter, IndexOperation,
+    IndexSchema, IndexWriter, Metric, OperationOutcome, Scope, SearchEngine, SearchError,
+    SearchRequest, SortOrder, Total, TypesenseEngine,
 };
 use serde_json::json;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -60,34 +60,34 @@ async fn seed() -> Fixture {
     let index = random_index();
     engine.ensure_index(&schema(&index)).await.unwrap();
     let ops = vec![
-        IndexOp::Upsert {
+        IndexOperation::Upsert {
             key: "1".to_owned(),
             version: 1,
             document: json!({"tenant_id": 1, "title": "Rust search engine", "body": "fast", "status": "published", "views": 10}),
         },
-        IndexOp::Upsert {
+        IndexOperation::Upsert {
             key: "2".to_owned(),
             version: 1,
             document: json!({"tenant_id": 1, "title": "Rust analytics", "body": "buckets", "status": "draft", "views": 20}),
         },
-        IndexOp::Upsert {
+        IndexOperation::Upsert {
             key: "3".to_owned(),
             version: 1,
             document: json!({"tenant_id": 1, "title": "Rust, (fast) engine", "body": "offset limit", "status": "published", "views": 30}),
         },
-        IndexOp::Upsert {
+        IndexOperation::Upsert {
             key: "4".to_owned(),
             version: 1,
             document: json!({"tenant_id": 2, "title": "Rust tenants", "body": "isolation", "status": "published", "views": 40}),
         },
-        IndexOp::Upsert {
+        IndexOperation::Upsert {
             key: "5".to_owned(),
             version: 1,
             document: json!({"tenant_id": 1, "title": "backtick test", "body": "other", "status": "draft", "views": 50}),
         },
     ];
     let outcomes = engine.upsert_batch(&index, ops).await.unwrap();
-    assert_eq!(outcomes, vec![OpOutcome::Applied; 5]);
+    assert_eq!(outcomes, vec![OperationOutcome::Applied; 5]);
     Fixture { engine, index }
 }
 
@@ -156,10 +156,10 @@ async fn filters_and_escaping() {
 async fn delete_and_missing_index() {
     let fixture = seed().await;
     let outcome = fixture.engine.delete(&fixture.index, "1", 2).await.unwrap();
-    assert_eq!(outcome, OpOutcome::Applied);
+    assert_eq!(outcome, OperationOutcome::Applied);
     // 删除一个原本就不存在的 id 不算失败。
     let again = fixture.engine.delete(&fixture.index, "1", 3).await.unwrap();
-    assert_eq!(again, OpOutcome::Applied);
+    assert_eq!(again, OperationOutcome::Applied);
 
     let schema = schema(&fixture.index);
     let hits = fixture
@@ -199,12 +199,12 @@ async fn batch_partial_failure() {
         .unwrap();
 
     let ops = vec![
-        IndexOp::Upsert {
+        IndexOperation::Upsert {
             key: "good".to_owned(),
             version: 1,
             document: json!({"tenant_id": 1, "title": "a", "body": "b", "status": "draft", "views": 2}),
         },
-        IndexOp::Upsert {
+        IndexOperation::Upsert {
             key: "bad".to_owned(),
             version: 1,
             document: json!({"tenant_id": 1, "title": "a", "body": "b", "status": "draft", "views": "not-a-number"}),
@@ -212,9 +212,9 @@ async fn batch_partial_failure() {
     ];
     let outcomes = engine.upsert_batch(&index, ops).await.unwrap();
     assert_eq!(outcomes.len(), 2);
-    assert_eq!(outcomes[0], OpOutcome::Applied);
+    assert_eq!(outcomes[0], OperationOutcome::Applied);
     assert!(
-        matches!(outcomes[1], OpOutcome::Failed(_)),
+        matches!(outcomes[1], OperationOutcome::Failed(_)),
         "{:?}",
         outcomes[1]
     );

@@ -209,7 +209,7 @@ mod tests {
                 AppErr::from(ConfigError::Unavailable),
                 CONFIG,
             ),
-            ("panic", panicked("orders replay", None), SOFTWARE),
+            ("panic", panicked("orders retry", None), SOFTWARE),
             ("conflict", conflict("x".to_owned()), SOFTWARE),
             ("interrupted", interrupted(), INTERRUPTED),
             ("cancelled", cancelled(), FAILURE),

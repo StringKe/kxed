@@ -4,7 +4,7 @@ use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::{ConfigLoader, ProcessTopology};
 use kxed_plugin_seaorm::SeaOrmPlugin;
 use kxed_plugin_search::{
-    AnalyticsQuery, IndexSchema, Metric, Scope, Search, SearchBackend, SearchConfig,
+    AnalyticsQuery, ConfiguredSearchEngine, IndexSchema, Metric, Scope, Search, SearchConfig,
     SearchEngineKind, SearchError, SearchLimits, SearchPlugin,
 };
 
@@ -39,8 +39,11 @@ async fn defaults_provide_a_database_engine_and_become_ready() {
     assert!(running.readiness().is_ready());
     assert!(running.status::<SearchPlugin>().is_some());
     let search = running.require_state::<Search>().unwrap();
-    assert!(matches!(search.engine(), SearchBackend::Database(_)));
-    assert!(search.caps().raw_sql);
+    assert!(matches!(
+        search.engine(),
+        ConfiguredSearchEngine::Database(_)
+    ));
+    assert!(search.capabilities().raw_sql);
     assert_eq!(search.limits(), SearchLimits::default());
     running.shutdown().await.unwrap();
     assert!(running.is_shutdown());
@@ -141,8 +144,8 @@ async fn memory_engine_rejects_an_unacknowledged_cluster() {
         .await
         .unwrap();
     let search = single.require_state::<Search>().unwrap();
-    assert!(matches!(search.engine(), SearchBackend::Memory(_)));
-    assert!(!search.caps().raw_sql);
+    assert!(matches!(search.engine(), ConfiguredSearchEngine::Memory(_)));
+    assert!(!search.capabilities().raw_sql);
     single.shutdown().await.unwrap();
 
     let message = boot_error(
@@ -166,7 +169,7 @@ async fn memory_engine_rejects_an_unacknowledged_cluster() {
         .await
         .unwrap();
     let search = acknowledged.require_state::<Search>().unwrap();
-    assert!(matches!(search.engine(), SearchBackend::Memory(_)));
+    assert!(matches!(search.engine(), ConfiguredSearchEngine::Memory(_)));
     acknowledged.shutdown().await.unwrap();
 }
 

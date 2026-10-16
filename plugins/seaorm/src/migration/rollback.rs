@@ -33,7 +33,7 @@ impl RollbackError {
     }
 
     /// 失败的迁移没有实现 `MigrationTrait::down`。
-    pub fn missing_down(&self) -> bool {
+    pub fn is_missing_down(&self) -> bool {
         self.migration.is_some() && matches!(&self.error, DbErr::Migration(text) if text == NO_DOWN)
     }
 }
@@ -41,7 +41,7 @@ impl RollbackError {
 impl Display for RollbackError {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> std::fmt::Result {
         match &self.migration {
-            Some(name) if self.missing_down() => write!(
+            Some(name) if self.is_missing_down() => write!(
                 formatter,
                 "migration {name} has no down(); implement MigrationTrait::down for it to roll it back"
             ),

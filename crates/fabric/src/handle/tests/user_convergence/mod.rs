@@ -186,7 +186,7 @@ async fn convergence_fallback_aggregates_busy_before_peer_dead() {
             .await,
         Err(AckError::PeerDead)
     );
-    assert_eq!(source.metrics().ack_inflight.load(Ordering::Relaxed), 0);
+    assert_eq!(source.metrics().ack_in_flight.load(Ordering::Relaxed), 0);
 
     blocked.pause_all_peers(false);
     source.shutdown().await;
@@ -251,7 +251,7 @@ async fn convergence_acked_owner_success_wins_over_non_owner_no_route() {
         "owner 已 ack，非 owner 的 NoRoute 不能让调用方按未送达重发"
     );
     wait_for_tells(&owner_handler, 1).await;
-    assert_eq!(source.metrics().ack_inflight.load(Ordering::Relaxed), 0);
+    assert_eq!(source.metrics().ack_in_flight.load(Ordering::Relaxed), 0);
 
     source.shutdown().await;
     owner.shutdown().await;

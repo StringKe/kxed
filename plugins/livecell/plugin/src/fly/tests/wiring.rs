@@ -77,7 +77,7 @@ mod elsewhere {
         async fn disable_totp(&self, _: &Viewer, _: &str, _: &str) -> Result<(), AccountError> {
             Err(UNUSED)
         }
-        fn admin(&self) -> Option<AccountAdminRef<'_>> {
+        fn admin_ref(&self) -> Option<AccountAdminRef<'_>> {
             Some(AccountAdminRef::new(self))
         }
     }

@@ -355,11 +355,11 @@ readiness 只挡外部负载均衡的流量：候选集按 `accepting` 计算，
 
 框架不保存实体清单，因此没有「本机新获得某个 key 的归属就自动 `activate`」的因果链：`route()` 是唯一冷激活入口，只在有调用或入站帧命中时触发。视图变化后新 owner 上的实体在被第一次调用之前保持缺席，这对账号、房间这类需要在拿到归属后主动重建（例如恢复定时器、重新订阅上游）的业务是不够的。
 
-框架提供的是查询与唤醒信号，重建逻辑由业务驱动：`ResidentService::subscribe_placement()` 返回 `PlacementWatch`，`changed().await` 在每次视图发布后返回 `Ok(())`，`ResidentService` 进入 drain（plugin drain、shutdown 或被 drop）后返回 `Err(ResidentError::Closed)`，订阅循环自己持有 service 时同样如此，据此退出；`epoch()` 只用于判重；`ResidentRef::owned_locally()` 是纯查询，不走接管门控、不 reserve、不装 slot，因此不会触发冷激活，视图 degraded 时返回 `Err(Unavailable)` 而不是 `false`，「不知道」与「确定不是我」是不同的结论。
+框架提供的是查询与唤醒信号，重建逻辑由业务驱动：`ResidentService::subscribe_placement()` 返回 `PlacementWatch`，`changed().await` 在每次视图发布后返回 `Ok(())`，`ResidentService` 进入 drain（plugin drain、shutdown 或被 drop）后返回 `Err(ResidentError::Closed)`，订阅循环自己持有 service 时同样如此，据此退出；`epoch()` 只用于判重；`ResidentRef::is_owned_locally()` 是纯查询，不走接管门控、不 reserve、不装 slot，因此不会触发冷激活，视图 degraded 时返回 `Err(Unavailable)` 而不是 `false`，「不知道」与「确定不是我」是不同的结论。
 
-推荐模式：业务在自己的存储里维护实体清单，起一个常驻任务订阅 `subscribe_placement()`，每次唤醒后扫描清单，对 `owned_locally()` 为 `true` 且尚未激活的 key 发 `notify` 触发 `activate`。N>1 下冷 key 的第一次路由要经过第 6 节的接管握手，notify 在自己的重试预算里等握手清除；进程就绪或重新持有租约后的一个接管跨度内握手不会放行，这段时间可能长于 `call_timeout`。notify 用尽重试仍返回 `Unavailable` 或 `Busy` 的 key，业务要在自己的定时器上继续重发，直到返回 `Ok` 或 `owned_locally()` 不再为 `true`；`PlacementWatch` 只在视图变化时唤醒，视图稳定后不会再提醒。
+推荐模式：业务在自己的存储里维护实体清单，起一个常驻任务订阅 `subscribe_placement()`，每次唤醒后扫描清单，对 `is_owned_locally()` 为 `true` 且尚未激活的 key 发 `notify` 触发 `activate`。N>1 下冷 key 的第一次路由要经过第 6 节的接管握手，notify 在自己的重试预算里等握手清除；进程就绪或重新持有租约后的一个接管跨度内握手不会放行，这段时间可能长于 `call_timeout`。notify 用尽重试仍返回 `Unavailable` 或 `Busy` 的 key，业务要在自己的定时器上继续重发，直到返回 `Ok` 或 `is_owned_locally()` 不再为 `true`；`PlacementWatch` 只在视图变化时唤醒，视图稳定后不会再提醒。
 
-这条路径的三个入口都可以从 facade 直接用：`kxed::resident::ResidentService`、`kxed::resident::PlacementWatch` 与 `ResidentRef::owned_locally`。`ResidentService` 由 `ResidentPlugin::start` 放进 plugin state，取用方式是 handler 里的 `ctx.residents()?`（返回 `Result<Arc<_>, AppErr>`），或依赖它的 plugin 在 `start(&mut self, ctx: PluginRun)` 里 `ctx.require_state::<ResidentService>()`（返回 `PluginResult<Arc<_>>`）。没有任何 `#[resident]` 声明时 `ResidentPlugin` 不 provide service，两个入口都取不到，`ctx.residents()` 返回 500 `state_not_registered`；运维命令的进程不承载 Resident，`ctx.residents()` 返回 503 `resident_closed`。
+这条路径的三个入口都可以从 facade 直接用：`kxed::resident::ResidentService`、`kxed::resident::PlacementWatch` 与 `ResidentRef::is_owned_locally`。`ResidentService` 由 `ResidentPlugin::start` 放进 plugin state，取用方式是 handler 里的 `ctx.residents()?`（返回 `Result<Arc<_>, AppErr>`），或依赖它的 plugin 在 `start(&mut self, ctx: PluginRun)` 里 `ctx.require_state::<ResidentService>()`（返回 `PluginResult<Arc<_>>`）。没有任何 `#[resident]` 声明时 `ResidentPlugin` 不 provide service，两个入口都取不到，`ctx.residents()` 返回 500 `state_not_registered`；运维命令的进程不承载 Resident，`ctx.residents()` 返回 503 `resident_closed`。
 
 ## 6. 接管门控
 

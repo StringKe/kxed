@@ -1,6 +1,6 @@
 use kxed::plugins::search::{
-    Engine, EngineCaps, IndexSchema, IndexWriter, MemoryEngine, OpOutcome, SearchEngine,
-    SearchError, SearchHits, SearchRequest,
+    Engine, EngineCapabilities, IndexSchema, IndexWriter, MemoryEngine, OperationOutcome,
+    SearchEngine, SearchError, SearchHits, SearchRequest,
 };
 use kxed::serde_json::Value;
 
@@ -22,11 +22,11 @@ impl Capped {
 }
 
 impl Engine for Capped {
-    fn caps(&self) -> EngineCaps {
-        EngineCaps {
+    fn capabilities(&self) -> EngineCapabilities {
+        EngineCapabilities {
             max_batch_docs: MAX_BATCH_DOCS,
             max_batch_bytes: self.max_batch_bytes,
-            ..self.inner.caps()
+            ..self.inner.capabilities()
         }
     }
 }
@@ -52,11 +52,16 @@ impl IndexWriter for Capped {
         key: &str,
         version: u64,
         document: Value,
-    ) -> Result<OpOutcome, SearchError> {
+    ) -> Result<OperationOutcome, SearchError> {
         self.inner.upsert(index, key, version, document).await
     }
 
-    async fn delete(&self, index: &str, key: &str, version: u64) -> Result<OpOutcome, SearchError> {
+    async fn delete(
+        &self,
+        index: &str,
+        key: &str,
+        version: u64,
+    ) -> Result<OperationOutcome, SearchError> {
         self.inner.delete(index, key, version).await
     }
 

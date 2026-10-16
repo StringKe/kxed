@@ -24,7 +24,7 @@ pub const RULES: &[Rule] = &[
         text: "no document outside the history files mentions a retired patch table, patch marker or removed renamed copy",
     },
     Rule {
-        modules: &["removed_names.rs", "renames.rs", "code_renames.rs", "observability_renames.rs"],
+        modules: &["removed_names.rs", "renames.rs", "metric_renames.rs", "code_renames.rs", "observability_renames.rs"],
         text: "outside the history files, no document, alert rule or production rustdoc line mentions a removed API name",
     },
     Rule {

@@ -73,7 +73,7 @@ async fn panics_once_and_retires(method: &str) {
         matches!(first, Err(RuntimeError::Component(_))),
         "{first:?}"
     );
-    assert_eq!(runtime.stats().pages, 0);
+    assert_eq!(runtime.metrics_snapshot().pages, 0);
     assert_eq!(
         runtime.handle(message, &viewer).await,
         Err(RuntimeError::PageNotFound)

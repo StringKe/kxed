@@ -176,7 +176,7 @@ impl<T> Submit<'_, T> {
     }
 
     /// 同键的 Task 同一时刻至多执行一条，后到的这一条等同键的那一条结束，对应 Laravel 的 `WithoutOverlapping`；
-    /// 对共用 Task 存储的全部进程生效。只换 `#[task(exclusive = ..)]` 声明的键，处置沿用 `exclusive_mode`。需要持久 Task 存储。
+    /// 对共用 Task 存储的全部进程生效。只换 `#[task(exclusive = ..)]` 声明的键，处置沿用 `exclusive_policy`。需要持久 Task 存储。
     pub fn exclusive(mut self, key: impl Into<String>) -> Self {
         self.exclusive = Some(key.into());
         self
@@ -189,7 +189,7 @@ impl<T> Submit<'_, T> {
         self
     }
 
-    /// 与 `.exclusive` 相同，但不论声明的 `exclusive_mode` 是什么，后到的这一条都排队。
+    /// 与 `.exclusive` 相同，但不论声明的 `exclusive_policy` 是什么，后到的这一条都排队。
     pub fn exclusive_or_queue(mut self, key: impl Into<String>) -> Self {
         self.exclusive = Some(key.into());
         self.exclusive_policy = ExclusivePolicy::Queue;

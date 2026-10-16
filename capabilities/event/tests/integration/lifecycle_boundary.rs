@@ -168,10 +168,10 @@ async fn event_shutdown_waits_for_a_cancelled_handler_to_release_its_resources()
     tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, ENTERED.notified())
         .await
         .unwrap();
-    assert!(service.metrics().inflight_bytes > 0);
+    assert!(service.metrics_snapshot().in_flight_bytes > 0);
     let cleanup = manager.shutdown().await;
     let released = DROPPED.load(Ordering::Acquire);
-    let bytes = service.metrics().inflight_bytes;
+    let bytes = service.metrics_snapshot().in_flight_bytes;
     let rejected = app.emit_fanout(LifecycleEvent { held: false });
     fabric.shutdown().await;
     assert!(cleanup.is_err(), "the handler exceeded the drain window");

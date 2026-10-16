@@ -10,7 +10,7 @@ fn decl(key: u64, name: &'static str) -> &'static mut ResidentRegistration {
     Box::leak(Box::new(ResidentRegistration {
         key,
         name,
-        type_path: "kxed_resident::declaration::tests::Decl",
+        type_path: "kxed_resident::registration::tests::Decl",
         max_call_bytes: 1_024,
         max_reply_bytes: 1_024,
         idle_timeout: Duration::from_secs(60),

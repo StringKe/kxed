@@ -229,16 +229,16 @@ struct Nightly {
     account_id: u64,
 }
 
-#[task(exclusive = "account:{account_id}", exclusive_mode = "skip")]
+#[task(exclusive = "account:{account_id}", exclusive_policy = "skip")]
 impl NormalTask for Nightly {
     async fn run(self, _ctx: &TaskCtx) -> Result<(), AppErr> {
         Ok(())
     }
 }
 
-/// 互斥键模板按字段展开，`exclusive_mode` 缺省排队；处置方式是执行策略，不进入形状指纹。
+/// 互斥键模板按字段展开，`exclusive_policy` 缺省排队；处置方式是执行策略，不进入形状指纹。
 #[test]
-fn exclusive_mode_sets_the_declared_disposition() {
+fn exclusive_policy_sets_the_declared_disposition() {
     let key = Nightly { account_id: 9 }.exclusive_key();
     assert_eq!(key.as_deref(), Some("account:9"));
     assert_eq!(

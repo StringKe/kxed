@@ -5,7 +5,7 @@ use crate::log_gate::LogGate;
 use crate::sync::progress::Fence;
 use crate::sync::registry::Loaded;
 use crate::sync::{batch, outbox};
-use crate::{EngineCaps, IndexOp, IndexWriter, OpOutcome, SearchError};
+use crate::{EngineCapabilities, IndexOperation, IndexWriter, OperationOutcome, SearchError};
 use kxed_plugin_seaorm::sea_orm::DatabaseConnection;
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -21,7 +21,7 @@ pub(in crate::sync) struct Round<'a> {
     pub kept: &'a mut Vec<i64>,
 }
 
-type Chunk = Vec<(String, IndexOp)>;
+type Chunk = Vec<(String, IndexOperation)>;
 
 impl Round<'_> {
     /// 超时的请求仍可能在引擎生效，这些行保持租约到期，不能被数据库错误或停止提前交还给接手者。
@@ -76,11 +76,18 @@ impl<E: IndexWriter> SyncRelay<E> {
                 return self.finish(round, index, settle).await;
             }
         };
-        let caps = self.search.engine().caps();
+        let capabilities = self.search.engine().capabilities();
         let mut targets = fence.map_or_else(Vec::new, |fence| fence.targets.clone());
         let mut unreachable = false;
         let abandoned_before = round.report.abandoned;
-        for chunk in chunks(index, loaded, &keys, caps, &mut settle, max_attempts) {
+        for chunk in chunks(
+            index,
+            loaded,
+            &keys,
+            capabilities,
+            &mut settle,
+            max_attempts,
+        ) {
             if unreachable {
                 for (key, _) in &chunk {
                     settle.unavailable(&keys[key]);
@@ -91,10 +98,10 @@ impl<E: IndexWriter> SyncRelay<E> {
                 round.report.abandoned += chunk.len() as u64;
                 continue;
             }
-            let ops: Vec<IndexOp> = chunk.iter().map(|(_, op)| op.clone()).collect();
+            let ops: Vec<IndexOperation> = chunk.iter().map(|(_, op)| op.clone()).collect();
             // 没有外部版本时在途写入可能覆盖接手者的新写入：这一轮在写入中途被停止或丢弃，这批行也不提前交还。
             let in_flight = round.kept.len();
-            if !caps.external_versions {
+            if !capabilities.external_versions {
                 round.kept.extend(chunk_ids(&chunk, &keys));
             }
             let Some(mut outcome) = self.bounded_write(round.deadline, index, ops.clone()).await
@@ -134,23 +141,23 @@ impl<E: IndexWriter> SyncRelay<E> {
             };
             if outcomes
                 .iter()
-                .any(|outcome| *outcome != OpOutcome::Unavailable)
+                .any(|outcome| *outcome != OperationOutcome::Unavailable)
             {
                 round.report.written += 1;
             }
-            if !outcomes.contains(&OpOutcome::Unavailable) {
+            if !outcomes.contains(&OperationOutcome::Unavailable) {
                 self.reachable(index);
             }
             for ((key, _), outcome) in chunk.iter().zip(outcomes) {
                 let pending = &keys[key];
                 match outcome {
-                    OpOutcome::Applied => settle.applied(pending),
-                    OpOutcome::Ignored => settle.ignored(pending),
-                    OpOutcome::Retryable(error) => {
+                    OperationOutcome::Applied => settle.applied(pending),
+                    OperationOutcome::Ignored => settle.ignored(pending),
+                    OperationOutcome::Retryable(error) => {
                         settle.retry(index, key, pending, error, max_attempts);
                     }
-                    OpOutcome::Failed(reason) => settle.dead(index, key, pending, reason),
-                    OpOutcome::Unavailable => settle.unavailable(pending),
+                    OperationOutcome::Failed(reason) => settle.dead(index, key, pending, reason),
+                    OperationOutcome::Unavailable => settle.unavailable(pending),
                 }
             }
         }
@@ -198,14 +205,18 @@ impl<E: IndexWriter> SyncRelay<E> {
         &self,
         deadline: Instant,
         index: &str,
-        ops: Vec<IndexOp>,
-    ) -> Option<Result<Vec<OpOutcome>, SearchError>> {
+        ops: Vec<IndexOperation>,
+    ) -> Option<Result<Vec<OperationOutcome>, SearchError>> {
         tokio::time::timeout_at(deadline.into(), self.write(index, ops))
             .await
             .ok()
     }
 
-    async fn write(&self, index: &str, ops: Vec<IndexOp>) -> Result<Vec<OpOutcome>, SearchError> {
+    async fn write(
+        &self,
+        index: &str,
+        ops: Vec<IndexOperation>,
+    ) -> Result<Vec<OperationOutcome>, SearchError> {
         let expected = ops.len();
         let outcomes = self.search.engine().upsert_batch(index, ops).await?;
         if outcomes.len() == expected {
@@ -290,7 +301,7 @@ fn chunks(
     index: &str,
     loaded: Vec<(String, Loaded)>,
     keys: &BTreeMap<String, Pending>,
-    caps: EngineCaps,
+    capabilities: EngineCapabilities,
     settle: &mut Settle,
     max_attempts: u32,
 ) -> Vec<Chunk> {
@@ -301,12 +312,12 @@ fn chunks(
         };
         let version = u64::try_from(pending.seq).unwrap_or_default();
         let op = match loaded {
-            Loaded::Document(document) => IndexOp::Upsert {
+            Loaded::Document(document) => IndexOperation::Upsert {
                 key: key.clone(),
                 version,
                 document,
             },
-            Loaded::Missing => IndexOp::Delete {
+            Loaded::Missing => IndexOperation::Delete {
                 key: key.clone(),
                 version,
             },
@@ -320,12 +331,12 @@ fn chunks(
             }
         };
         let size = batch::size(&op);
-        if size > caps.max_batch_bytes {
+        if size > capabilities.max_batch_bytes {
             let reason = format!("document of {size} bytes exceeds the engine batch limit");
             settle.dead(index, &key, pending, reason);
             continue;
         }
         items.push(((key, op), size));
     }
-    batch::split(items, caps)
+    batch::split(items, capabilities)
 }

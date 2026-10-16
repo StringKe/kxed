@@ -2,7 +2,7 @@ use crate::entry::{Entry, ResultSnapshot};
 use crate::metrics::{ControlRejection, TaskMetrics};
 use crate::service::TaskService;
 use crate::{
-    CancelOutcome, TaskControlOp, TaskId, TaskSpec, TaskStatus, TaskSubmitError,
+    CancelOutcome, TaskControlOperation, TaskId, TaskSpec, TaskStatus, TaskSubmitError,
     MAX_REMOTE_ENCODED_BYTES,
 };
 use bytes::Bytes;
@@ -106,7 +106,7 @@ impl TaskService {
     /// 本进程没有记录只回 `NotFound`，绝不代替 owner 编造 outcome。
     pub async fn accept_task_control(
         &self,
-        op: TaskControlOp,
+        op: TaskControlOperation,
         wire: Bytes,
     ) -> Result<Bytes, TaskSubmitError> {
         let request: TaskControlRequest =
@@ -114,12 +114,12 @@ impl TaskService {
         let target = self.resolve_control_target(&request);
         let wait = self.owner_budget(&request);
         match op {
-            TaskControlOp::Status => encode(&status_reply(target)),
-            TaskControlOp::Result => {
+            TaskControlOperation::Status => encode(&status_reply(target)),
+            TaskControlOperation::Result => {
                 let runtime = &self.inner.runtime;
                 encode(&result_reply(target, wait, &runtime.result_polls, &runtime.metrics).await)
             }
-            TaskControlOp::Cancel => encode(&self.cancel_reply(target, wait).await),
+            TaskControlOperation::Cancel => encode(&self.cancel_reply(target, wait).await),
         }
     }
 
@@ -131,7 +131,7 @@ impl TaskService {
     }
 
     fn resolve_control_target(&self, request: &TaskControlRequest) -> Target {
-        let Some(entry) = self.inner.runtime.lookup(request.task_id) else {
+        let Some(entry) = self.inner.runtime.get(request.task_id) else {
             return Target::NotFound;
         };
         let identity_differs = entry.identity != request.identity;
@@ -240,7 +240,7 @@ fn encode<T: Serialize>(reply: &T) -> Result<Bytes, TaskSubmitError> {
 #[cfg(test)]
 mod tests {
     use super::{
-        owner_wait, Arc, Bytes, Duration, TaskControlOp, TaskService, TaskSubmitError,
+        owner_wait, Arc, Bytes, Duration, TaskControlOperation, TaskService, TaskSubmitError,
         MIN_OWNER_WAIT, OWNER_WAIT_RATIO,
     };
     use crate::{InstalledTaskAdapter, LocalCronPlacement, TaskSettings};
@@ -266,7 +266,10 @@ mod tests {
         )
         .unwrap();
         let result = service
-            .accept_task_control(TaskControlOp::Status, Bytes::from_static(b"\xff\xffnope"))
+            .accept_task_control(
+                TaskControlOperation::Status,
+                Bytes::from_static(b"\xff\xffnope"),
+            )
             .await;
         assert_eq!(result.unwrap_err(), TaskSubmitError::Serialization);
         service.shutdown().await.unwrap();

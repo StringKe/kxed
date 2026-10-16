@@ -132,13 +132,13 @@ async fn not_found_and_conflict_replies_are_not_logged() {
 #[cfg(feature = "typesense")]
 #[tokio::test]
 async fn a_typesense_import_with_rejected_credentials_logs_an_error() {
-    use crate::{IndexOp, IndexWriter, TypesenseEngine};
+    use crate::{IndexOperation, IndexWriter, TypesenseEngine};
     let url = serve(vec![
         "HTTP/1.1 401 Unauthorized\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}",
     ]);
     let (_guard, errors) = count(Level::ERROR);
     let engine = TypesenseEngine::new(&url, "key", Duration::from_secs(5)).unwrap();
-    let ops = vec![IndexOp::Upsert {
+    let ops = vec![IndexOperation::Upsert {
         key: "1".into(),
         version: 1,
         document: serde_json::json!({"title": "a"}),

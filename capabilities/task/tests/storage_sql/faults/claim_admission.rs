@@ -6,7 +6,7 @@ use kxed_core::testing::PluginHarness;
 use kxed_task::storage::{TaskStore, TaskStoreError};
 use kxed_task::{
     InstanceTrigger, LocalTaskControlAdapter, RemoteExecuteRequest, TaskControlAdapter,
-    TaskControlFanout, TaskControlFuture, TaskControlOp, TaskId, TaskOrigin, TaskOutcome,
+    TaskControlFanout, TaskControlFuture, TaskControlOperation, TaskId, TaskOrigin, TaskOutcome,
     TaskOwnerTag, TaskPlugin, TaskService, TaskSpec, TaskSubmitError,
 };
 use std::sync::atomic::Ordering;
@@ -27,14 +27,19 @@ impl TaskControlAdapter for SettledHints {
 
     fn notify_admission(&self, _wire: Bytes) {}
 
-    fn broadcast(&self, op: TaskControlOp, wire: Bytes, deadline: Duration) -> TaskControlFanout {
+    fn broadcast(
+        &self,
+        op: TaskControlOperation,
+        wire: Bytes,
+        deadline: Duration,
+    ) -> TaskControlFanout {
         LocalTaskControlAdapter.broadcast(op, wire, deadline)
     }
 
     fn send_to(
         &self,
         target: TaskOwnerTag,
-        op: TaskControlOp,
+        op: TaskControlOperation,
         wire: Bytes,
         deadline: Duration,
     ) -> TaskControlFuture {

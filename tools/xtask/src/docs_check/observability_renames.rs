@@ -2,14 +2,16 @@
 //! `removed_names` 与 `upgrading_links` 的名单；标签改名按「指标名{旧标签」登记，`{a,b}` 列表写法另登一条。
 
 use super::code_renames::CODE_RENAMES;
+use super::metric_renames::METRIC_RENAMES;
 use super::renames::RENAMES;
 
 type Rename = (&'static str, &'static str, &'static str);
 
-/// `RENAMES`、`CODE_RENAMES` 与本轮登记的全部改名。
+/// `RENAMES`、`METRIC_RENAMES`、`CODE_RENAMES` 与本轮登记的全部改名。
 pub(super) fn all_renames() -> impl Iterator<Item = &'static Rename> {
     RENAMES
         .iter()
+        .chain(METRIC_RENAMES)
         .chain(CODE_RENAMES)
         .chain(OBSERVABILITY_RENAMES)
 }

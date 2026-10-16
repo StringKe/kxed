@@ -114,7 +114,7 @@ async fn a_drop_that_never_returns_is_abandoned_at_its_deadline() {
         .expect("the sweep does not wait on a drop that never returns");
     assert_eq!(expired, 1);
     assert_eq!(stuck.drops.load(Ordering::SeqCst), 1);
-    let stats = runtime.stats();
+    let stats = runtime.metrics_snapshot();
     assert_eq!(stats.retiring_components, 0);
     assert_eq!(stats.drop_timeouts, 1);
 }
@@ -142,7 +142,7 @@ async fn the_retiring_queue_abandons_components_beyond_its_cap() {
     age_out(&runtime, &second);
 
     assert_eq!(runtime.expire_idle_pages(), 2);
-    let stats = runtime.stats();
+    let stats = runtime.metrics_snapshot();
     assert_eq!(stats.retiring_components, 1);
     assert_eq!(stats.retiring_overflow, 1);
     assert_eq!(stats.pages, 0);
@@ -173,7 +173,7 @@ async fn a_command_past_its_deadline_retires_the_page_and_answers_busy() {
             resource: "page command deadline"
         })
     );
-    let stats = runtime.stats();
+    let stats = runtime.metrics_snapshot();
     assert_eq!(stats.command_timeouts, 1);
     assert_eq!(stats.pages, 0);
     assert_eq!(stuck.drops.load(Ordering::SeqCst), 1);
@@ -203,7 +203,7 @@ async fn a_mount_past_its_deadline_fails_as_a_retryable_timeout() {
     .await
     .expect("a stuck mount is cut off at the deadline");
     assert!(matches!(mounted, Err(MountError::Timeout)));
-    let stats = runtime.stats();
+    let stats = runtime.metrics_snapshot();
     assert_eq!(stats.mount_timeouts, 1);
     assert_eq!(stats.pages, 0);
     assert_eq!(stats.retiring_components, 1);
@@ -235,7 +235,7 @@ async fn concurrent_mounts_reserve_their_slots_before_running_component_mount() 
         2,
         "only the reserved slots reach the component"
     );
-    assert_eq!(runtime.stats().capacity_rejected, 2);
+    assert_eq!(runtime.metrics_snapshot().capacity_rejected, 2);
 
     stuck.gate.add_permits(2);
     let mut mounted = 0;
@@ -248,7 +248,7 @@ async fn concurrent_mounts_reserve_their_slots_before_running_component_mount() 
         }
     }
     assert_eq!((mounted, full), (2, 2));
-    assert_eq!(runtime.stats().pages, 2);
+    assert_eq!(runtime.metrics_snapshot().pages, 2);
 }
 
 #[tokio::test]
@@ -278,7 +278,7 @@ async fn only_a_full_process_scans_leases_on_mount() {
         .await
         .unwrap();
     assert!(!runtime.inner.pages.lock().unwrap().contains_key(&idle.page));
-    assert_eq!(runtime.stats().capacity_rejected, 0);
+    assert_eq!(runtime.metrics_snapshot().capacity_rejected, 0);
 }
 
 #[tokio::test]

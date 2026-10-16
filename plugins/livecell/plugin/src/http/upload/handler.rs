@@ -17,7 +17,7 @@ pub(super) struct HandlerRun {
     pub(super) credentials: UploadCredentials,
     pub(super) bytes: Vec<u8>,
     /// 字节预留与在途名额随 handler 留存到它结束：请求先断开时 body 仍在 handler 手里，
-    /// 卡住的 handler 也只能占满 max_inflight_uploads，占不满命令共用的 task group。
+    /// 卡住的 handler 也只能占满 max_in_flight_uploads，占不满命令共用的 task group。
     pub(super) reservation: UploadReservation,
     pub(super) written: WrittenSlot,
 }
@@ -77,7 +77,7 @@ pub(super) async fn run_handler(
                 let _ = as_viewer(&viewer, runtime.upload_discard(orphan, &viewer)).await;
             }
         }
-        // 在途名额覆盖到孤儿删除结束：存储挂起时卡在删除上的 task 同样受 max_inflight_uploads 约束。
+        // 在途名额覆盖到孤儿删除结束：存储挂起时卡在删除上的 task 同样受 max_in_flight_uploads 约束。
         drop(reservation);
         if let Err(Err(_panic)) = sender.send(outcome) {
             tracing::error!(target: "kxed::livecell", "livecell upload handler panicked after its request ended");

@@ -105,7 +105,7 @@ impl<A: AccountAdmin> ErasedAccountAdmin for A {
     }
 }
 
-/// 装箱后的管理面，[`super::AccountService::admin`] 返回它；方法与 [`AccountAdmin`] 一一对应。
+/// 装箱后的管理面，[`super::AccountService::admin_ref`] 返回它；方法与 [`AccountAdmin`] 一一对应。
 #[derive(Clone, Copy)]
 pub struct AccountAdminRef<'a>(&'a dyn ErasedAccountAdmin);
 

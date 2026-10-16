@@ -14,8 +14,9 @@ pub use config::ClickHouseConfig;
 
 use crate::http::{Auth, HttpClient};
 use crate::{
-    AnalyticsEngine, AnalyticsQuery, AnalyticsRows, Engine, EngineCaps, IndexOp, IndexSchema,
-    IndexWriter, OpOutcome, RawQuery, SearchEngine, SearchError, SearchHits, SearchRequest,
+    AnalyticsEngine, AnalyticsQuery, AnalyticsRows, Engine, EngineCapabilities, IndexOperation,
+    IndexSchema, IndexWriter, OperationOutcome, RawQuery, SearchEngine, SearchError, SearchHits,
+    SearchRequest,
 };
 use client::{Failure, Params, Rows};
 use columns::{ident, Column};
@@ -192,8 +193,8 @@ fn no_index(index: &str) -> SearchError {
 }
 
 impl Engine for ClickHouseEngine {
-    fn caps(&self) -> EngineCaps {
-        EngineCaps {
+    fn capabilities(&self) -> EngineCapabilities {
+        EngineCapabilities {
             relevance: false,
             full_text: false,
             filters: true,
@@ -237,11 +238,11 @@ impl IndexWriter for ClickHouseEngine {
         key: &str,
         version: u64,
         document: Value,
-    ) -> Result<OpOutcome, SearchError> {
+    ) -> Result<OperationOutcome, SearchError> {
         if !document.is_object() {
             return Err(SearchError::invalid("a document must be a JSON object"));
         }
-        let op = IndexOp::Upsert {
+        let op = IndexOperation::Upsert {
             key: key.to_owned(),
             version,
             document,
@@ -249,8 +250,13 @@ impl IndexWriter for ClickHouseEngine {
         self.single(index, op).await
     }
 
-    async fn delete(&self, index: &str, key: &str, version: u64) -> Result<OpOutcome, SearchError> {
-        let op = IndexOp::Delete {
+    async fn delete(
+        &self,
+        index: &str,
+        key: &str,
+        version: u64,
+    ) -> Result<OperationOutcome, SearchError> {
+        let op = IndexOperation::Delete {
             key: key.to_owned(),
             version,
         };
@@ -261,14 +267,14 @@ impl IndexWriter for ClickHouseEngine {
     async fn upsert_batch(
         &self,
         index: &str,
-        ops: Vec<IndexOp>,
-    ) -> Result<Vec<OpOutcome>, SearchError> {
+        ops: Vec<IndexOperation>,
+    ) -> Result<Vec<OperationOutcome>, SearchError> {
         let count = ops.len();
         let written = tokio::time::timeout(self.timeout, self.write(index, ops)).await;
         match written.unwrap_or(Err(SearchError::Unavailable)) {
             Ok(outcomes) => Ok(outcomes),
             Err(SearchError::Unavailable) => Err(SearchError::Unavailable),
-            Err(error) => Ok(vec![OpOutcome::Failed(error.to_string()); count]),
+            Err(error) => Ok(vec![OperationOutcome::Failed(error.to_string()); count]),
         }
     }
 
@@ -287,7 +293,11 @@ impl IndexWriter for ClickHouseEngine {
 }
 
 impl ClickHouseEngine {
-    async fn single(&self, index: &str, op: IndexOp) -> Result<OpOutcome, SearchError> {
+    async fn single(
+        &self,
+        index: &str,
+        op: IndexOperation,
+    ) -> Result<OperationOutcome, SearchError> {
         let mut outcomes = self.write(index, vec![op]).await?;
         outcomes
             .pop()

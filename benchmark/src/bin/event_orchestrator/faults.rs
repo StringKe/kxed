@@ -26,7 +26,7 @@ pub async fn overload(nodes: &mut [Node], run: u64, payload_bytes: usize) -> Res
     }
     let fast_seconds = started.elapsed().as_secs_f64();
     for report in reports(nodes).await? {
-        if report.counts.delivered != [total as usize, 0] || report.counts.inflight_bytes == 0 {
+        if report.counts.delivered != [total as usize, 0] || report.counts.in_flight_bytes == 0 {
             return Err(format!(
                 "blocked subscriber was not isolated: {:?}",
                 report.counts
@@ -54,7 +54,7 @@ pub async fn overload(nodes: &mut [Node], run: u64, payload_bytes: usize) -> Res
             || dropped != total as u64 - state.delivered[1] as u64
             || dropped != items + bytes
             || state.process_rejects != old.counts.process_rejects
-            || state.inflight_bytes != 0
+            || state.in_flight_bytes != 0
             || (payload_bytes == 64 && (items == 0 || bytes != 0))
             || (payload_bytes == 16_384 && (bytes == 0 || items != 0))
         {
@@ -87,7 +87,7 @@ pub async fn panic_isolation(nodes: &mut [Node]) -> Result<(), String> {
             let complete = before.iter().zip(&after).all(|(old, new)| {
                 new.counts.panics == old.counts.panics + 1
                     && new.counts.faults == [old.counts.faults[0] + 1, old.counts.faults[1] + 2]
-                    && new.counts.inflight_bytes == 0
+                    && new.counts.in_flight_bytes == 0
             });
             if complete {
                 return Ok::<_, String>(());
@@ -159,7 +159,7 @@ pub async fn drain(nodes: &mut [Node], run: u64) -> Result<(), String> {
         verify(&result?.ok_or("worker stopped before drain")?, 64)?;
     }
     println!(
-        "EVENT_DRAIN n={} callbacks={} shutdown_ms={:.3} inflight_bytes=0 status=PASS",
+        "EVENT_DRAIN n={} callbacks={} shutdown_ms={:.3} in_flight_bytes=0 status=PASS",
         nodes.len(),
         nodes.len() * 128,
         started.elapsed().as_secs_f64() * 1000.0

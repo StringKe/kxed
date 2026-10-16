@@ -3,12 +3,12 @@
 
 mod args;
 mod cell;
-mod decl;
 #[cfg(unix)]
 mod echo;
 mod output;
 mod page;
 mod process;
+mod registration;
 mod route;
 mod row;
 #[cfg(unix)]
@@ -22,11 +22,6 @@ pub use args::{
     validate_in, ArgError, ArgKind, ArgSpec, CommandArg, ParseArg, ParsedArgs, Validate,
 };
 pub use cell::Cell;
-pub use decl::{
-    assert_names, command_groups, command_registrations, is_path_segment, owner_of, CommandGroup,
-    CommandRegistration, CommandTier, COLOR_OPTION, ENV_OPTION, FORCE_OPTION, GLOBAL_OPTIONS,
-    JSON_OPTION, RESERVED_ROOTS, RESERVED_SHORTS, VERBOSE_OPTION, VERBOSE_SHORT,
-};
 #[cfg(unix)]
 pub use echo::EchoOff;
 /// trait 与 derive 同名：`#[derive(Command)]` 生成参数声明与登记，`impl Command` 写命令体。
@@ -34,6 +29,11 @@ pub use kxed_macros::Command;
 pub use output::{Output, Record, Table};
 pub use page::{assert_page_limits, empty_page, page_of, MAX_PAGE_LIMIT, MAX_RUN_ROWS, PAGE_LIMIT};
 pub use process::{offline_state, CommandProcess};
+pub use registration::{
+    assert_names, command_groups, command_registrations, is_path_segment, owner_of, CommandGroup,
+    CommandRegistration, CommandTier, COLOR_OPTION, ENV_OPTION, FORCE_OPTION, GLOBAL_OPTIONS,
+    JSON_OPTION, RESERVED_ROOTS, RESERVED_SHORTS, VERBOSE_OPTION, VERBOSE_SHORT,
+};
 pub use route::{RouteInfo, RouteKind};
 pub use row::IntoRow;
 #[cfg(unix)]

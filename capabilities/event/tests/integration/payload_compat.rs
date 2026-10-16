@@ -139,18 +139,18 @@ async fn remote_payloads_follow_serde_compatibility_and_bad_frames_are_counted()
 
     let elsewhere = encode_event_frame(UNSUBSCRIBED, &body).unwrap();
     service.accept(UNSUBSCRIBED, elsewhere.clone()).unwrap();
-    assert_eq!(service.metrics().wire_reject_total, 0);
+    assert_eq!(service.metrics_snapshot().wire_reject_total, 0);
 
     service.accept(Probe::NAME, body.clone()).unwrap();
-    assert_eq!(service.metrics().wire_reject_total, 1);
+    assert_eq!(service.metrics_snapshot().wire_reject_total, 1);
     service.accept(Probe::NAME, elsewhere).unwrap();
-    assert_eq!(service.metrics().wire_reject_total, 2);
+    assert_eq!(service.metrics_snapshot().wire_reject_total, 2);
     assert_eq!(HANDLED.load(Ordering::Relaxed), 2);
 
     service.emit(Probe { value: 9 }).unwrap();
     wait_until(|| HANDLED.load(Ordering::Relaxed) >= 3).await;
     assert_eq!(LAST_VALUE.load(Ordering::Relaxed), 9);
-    assert_eq!(service.metrics().decode_reject_total, 0);
+    assert_eq!(service.metrics_snapshot().decode_reject_total, 0);
 
     // 改了字段类型：解码明确失败，不错位执行。
     let retyped = payload_bytes(&serde_json::json!({ "value": "eleven" })).unwrap();
@@ -160,13 +160,13 @@ async fn remote_payloads_follow_serde_compatibility_and_bad_frames_are_counted()
             encode_event_frame(Probe::NAME, &retyped).unwrap(),
         )
         .unwrap();
-    wait_until(|| service.metrics().decode_reject_total >= 1).await;
+    wait_until(|| service.metrics_snapshot().decode_reject_total >= 1).await;
     // 尾随字节同样按解码失败拒绝。
     let mut longer = payload_bytes(&Probe { value: 11 }).unwrap().to_vec();
     longer.push(0);
     let longer = encode_event_frame(Probe::NAME, &Bytes::from(longer)).unwrap();
     service.accept(Probe::NAME, longer).unwrap();
-    wait_until(|| service.metrics().decode_reject_total >= 2).await;
+    wait_until(|| service.metrics_snapshot().decode_reject_total >= 2).await;
     assert_eq!(HANDLED.load(Ordering::Relaxed), 3);
     assert_eq!(LAST_VALUE.load(Ordering::Relaxed), 9);
 

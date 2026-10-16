@@ -2,7 +2,7 @@
 //! 每个场景使用随机索引前缀，结束时删除该前缀下的 `articles`；环境变量与 `tests/integration/meilisearch.rs`、`tests/integration/typesense.rs` 相同。
 
 use crate::contract::{analytics_contract, engine_contract, support};
-use kxed_plugin_search::{MeilisearchEngine, SearchBackend, Searchable, TypesenseEngine};
+use kxed_plugin_search::{ConfiguredSearchEngine, MeilisearchEngine, Searchable, TypesenseEngine};
 use std::future::Future;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -40,16 +40,20 @@ fn typesense(prefix: &str) -> TypesenseEngine {
 }
 
 /// 场景在独立任务里运行，断言失败时也先删索引再把 panic 传出去。
-async fn isolated<F, Fut>(backend: fn(&str) -> SearchBackend, scenario: F)
+async fn isolated<F, Fut>(backend: fn(&str) -> ConfiguredSearchEngine, scenario: F)
 where
-    F: FnOnce(SearchBackend) -> Fut,
+    F: FnOnce(ConfiguredSearchEngine) -> Fut,
     Fut: Future<Output = ()> + Send + 'static,
 {
     let prefix = prefix();
     let outcome = tokio::spawn(scenario(backend(&prefix))).await;
     match backend(&prefix) {
-        SearchBackend::Meilisearch(engine) => engine.delete_index(support::Article::INDEX).await,
-        SearchBackend::Typesense(engine) => engine.delete_index(support::Article::INDEX).await,
+        ConfiguredSearchEngine::Meilisearch(engine) => {
+            engine.delete_index(support::Article::INDEX).await
+        }
+        ConfiguredSearchEngine::Typesense(engine) => {
+            engine.delete_index(support::Article::INDEX).await
+        }
         _ => unreachable!(),
     }
     .unwrap();
@@ -58,7 +62,7 @@ where
     }
 }
 
-async fn contract_fixture(backend: SearchBackend) -> support::Fixture {
+async fn contract_fixture(backend: ConfiguredSearchEngine) -> support::Fixture {
     support::fill(support::sqlite().await, backend, support::Kind::External).await
 }
 
@@ -70,7 +74,7 @@ macro_rules! contract {
                 #[ignore = concat!("requires ", $env, " pointing to a disposable server")]
                 async fn $name() {
                     let backend = |prefix: &str| {
-                        kxed_plugin_search::SearchBackend::$variant(
+                        kxed_plugin_search::ConfiguredSearchEngine::$variant(
                             crate::external_contract::$engine(prefix),
                         )
                     };

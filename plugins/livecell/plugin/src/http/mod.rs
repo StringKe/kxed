@@ -66,7 +66,7 @@ pub(super) fn router(
         }
     });
     let mut router = Router::new().route(endpoint, methods);
-    let upload_tasks = upload::UploadTasks::new(tasks, runtime.config().max_inflight_uploads);
+    let upload_tasks = upload::UploadTasks::new(tasks, runtime.config().max_in_flight_uploads);
     router = router.route(
         &format!("{endpoint}/upload"),
         post(move |ctx: AppCtx, request: Request| {

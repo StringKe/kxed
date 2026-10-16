@@ -1,6 +1,6 @@
 # Operations commands
 
-This page looks at dead letters with the built-in `task dead list`, then writes a command of its own, `orders charge <order>`.
+This page looks at dead letters with the built-in `task dead list`, then writes a command of its own, `orders charge create <order>`.
 
 With no arguments or with `serve` the application binary starts the service, and with a subcommand it runs that one command and exits. Run with the same environment variables and in the same working directory as the service processes, a command reads the same configuration and Task storage, so `./app task dead list` shows the dead letters the service processes left behind; for systemd, containers and Kubernetes see [running operations commands](../../../deploy/README.md#执行运维命令).
 
@@ -45,7 +45,7 @@ pub(crate) async fn charge(ctx: AppCtx, Path(order): Path<u64>) -> Result<String
 
 /// Submits a charge for one order; a service process runs it.
 #[derive(Command)]
-#[command(name = "orders charge")]
+#[command(name = "orders charge create")]
 pub(crate) struct ChargeOrder {
     /// The order number
     order: u64,
@@ -103,7 +103,7 @@ No dead letters.
 The command of our own submits a charge from another process, and a service process runs it:
 
 ```bash exec
-cargo run -- orders charge 7
+cargo run -- orders charge create 7
 ```
 
 Expected output:
@@ -185,7 +185,7 @@ Every list command that pages takes `--limit` with a default of 64 and a maximum
 
 ## Write a command
 
-- `#[command(name = "orders charge")]` is the command path. Each segment is lowercase kebab-case, and the first one cannot be `serve` or `help`. A plugin's command adds `plugin = P` and appears only when `P` is registered.
+- `#[command(name = "orders charge create")]` is the command path. Each segment is lowercase kebab-case, and the first one cannot be `serve` or `help`. A plugin's command adds `plugin = P` and appears only when `P` is registered.
 - Reserved names apply to options only: a long name cannot be `json`, `color`, `env`, `verbose`, `help` or `version`, a short name cannot be `-v`, `-h` or `-V`, and a destructive command also reserves `--force`; the field name of a positional argument is unrestricted.
 - The first paragraph of the type's rustdoc is its description in `--help`, and a field's rustdoc describes the argument; `#[command(about = "..", long_about = "..")]` and `#[arg(help = "..")]` override the rustdoc. `kxed::command_group!("orders", "Order operations")` gives the `orders` group its one-line description.
 - A field without `long` or `short` is positional, `bool` is a flag, `Option<T>` may be left out and `Vec<T>` repeats; `#[arg(long, short, default = 64)]` writes an option. Field types implement `FromStr`; a value that does not parse exits 64 and names the argument.
@@ -193,12 +193,12 @@ Every list command that pages takes `--limit` with a default of 64 and a maximum
 - A `#[command(offline)]` command reads only the configuration and starts no plugin, so its body can use only `ctx.config` and `ctx.environment`; a command without `offline` is a [boot command](../../GLOSSARY.md#部署与运维), which starts every plugin as the next section describes and then runs its body. A `#[command(destructive)]` command asks once on a terminal (the prompt shows the environment, the full command line and the target that `target` resolved, and answering no exits 1) and needs `--force` elsewhere.
 - Read-only checks such as whether the target exists go into `async fn check(&self, ctx: &AppCtx) -> Result<(), AppErr>`, which checks nothing by default. It runs before `run` and before the confirmation prompt, so an operator never answers `y` to a command that is bound to fail. `check` and `run` receive the same context, both by reference; write `ctx.clone()` to move it into `tokio::spawn`.
 - When a destructive command finds its target by name, return the resolved target from `async fn target(&mut self, ctx: &AppCtx) -> Result<Option<String>, AppErr>`; the prompt shows it after the command line, so the operator can see which record is about to change before answering. `fly user delete` shows the account id and the stored username. It runs after `check` and only when a prompt is shown; by default nothing is added. Write the resolved id back into the command's own arguments (`fly user delete` and `fly member remove` set their `--id` field) and let `run` act on it, so `run` changes the record the operator confirmed. With `--force` or without a terminal there is no prompt and `target` does not run, so those fields may still be empty; `run` resolves them by the same rule itself (`--id` first, then the username) and must not `expect` them.
-- A command that names one record by username or `--id` does not write those two arguments by hand: `kxed::username_or_id_command! { "Customer id from orders customer list", "Customer login name", #[command(..)] struct Name { queue: String, }; }` declares the positional `username: Option<String>` and the `--id <ID>` field `id: Option<i64>`, exactly one of them required. The first argument is the help text of `--id` and the second, which may be left out, is the help text of the positional argument, `Login username` by default; the braces hold the fields declared before the username (required positional arguments or options, such as `--role` of `fly member`), each field ending with a comma, and a command without any writes `struct Name;`. A required positional argument cannot follow the optional username, so further arguments are options. `auth user`, `auth totp reset`, `fly user`, `fly member` and `fly totp` are declared this way.
+- A command that names one record by username or `--id` does not write those two arguments by hand: `kxed::username_or_id_command! { "Customer id from orders customer list", "Customer login name", #[command(..)] struct Name { queue: String } }` declares the positional `username: Option<String>` and the `--id <ID>` field `id: Option<i64>`, exactly one of them required. When the key is not an `i64`, write `id: uuid::Uuid,` first and the field becomes `Option<uuid::Uuid>`. Next comes the help text of `--id`, then the help text of the positional argument, which may be left out and is `Login username` by default; the braces hold the fields declared before the username (required positional arguments or options, such as `--role` of `fly member`), written as in a plain struct, and a command without any writes `struct Name;`. A required positional argument cannot follow the optional username, so further arguments are options. `auth user`, `auth totp reset`, `fly user`, `fly member` and `fly totp` are declared this way.
 - Keep passwords and secrets out of the arguments, because argv stays in the process list and the shell history. Read a password in the command body with `kxed::command::prompt_password(min_chars).await?`, which takes it twice without echo on a terminal and compares the two; a secret entered once uses `prompt_secret(what, label)`. Without a terminal both read the first line of stdin. They exist on unix only, and `auth user create` and `fly user create` read their passwords this way.
 - `run` returns an `Output`: a `Table`, a `Record` (both, and `Cell`, come from `kxed::command`), `Output::value(&serializable)?` or `Output::text`, rendered as JSON under `--json`. A `Table` or a `Record` becomes an `Output` through `.into()` and `Output::text` returns an `Output` directly; only `Output::value` returns `Result<Output, AppErr>`, because serialization can fail, so write `Ok(Output::value(&report)?)`. A table row is a tuple, `table.push((order.id, order.name, order.total))`, each cell converted through `Into<Cell>`; a value that only implements `Display` is written `Cell::display(value)`. Use a `Record` for a result of one or two values, so `--json` yields an object with keys; `Output::text` is only a JSON string under `--json`, and suits a command whose whole result is one value a shell captures as is (`token="$(./app token ..)"`). For a partial success return `output.failed()`: the result is printed as usual and the command exits 1. When an error interrupts the command halfway, return `output.interrupted(error)`: the completed part is printed as usual and the exit code follows `error`.
 - An `AppErr` decides the exit code, and `usage_error(..)` (in the prelude) exits 64. Use `?` directly in the command body: the cause of `AppErr::internal(..)`, a `String`, an `io::Error` and `ctx.config::<T>()?` is shown on the `error:` line, so there is no need to wrap it again for the operator to see it.
 
-In tests, `App::call(["orders", "charge", "7"])` from the `testing` feature runs a command and returns the exit code, stdout and stderr.
+In tests, `App::call(["orders", "charge", "create", "7"])` from the `testing` feature runs a command and returns the exit code, stdout and stderr.
 
 ## What each capability does in the command process
 

@@ -23,7 +23,7 @@ impl TaskOwnerTag {
 /// 三种控制操作各自占一条 wire kind，由 facade 负责映射。status 与 result 是
 /// 纯读，cancel 幂等，因此三者重发都安全。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TaskControlOp {
+pub enum TaskControlOperation {
     Status,
     Result,
     Cancel,
@@ -61,13 +61,18 @@ pub trait TaskControlAdapter: Send + Sync + 'static {
     /// 向除本机以外的全部成员各发一次，按应答到达顺序逐个产出，并发上限由实现者施加。
     /// 不可达的成员也要产出一项：少一个成员的结论，`lookup_task` 就不能断言记录不存在。
     /// 调用方 drop 流即取消尚未完成的请求。
-    fn broadcast(&self, op: TaskControlOp, wire: Bytes, deadline: Duration) -> TaskControlFanout;
+    fn broadcast(
+        &self,
+        op: TaskControlOperation,
+        wire: Bytes,
+        deadline: Duration,
+    ) -> TaskControlFanout;
 
     /// 已经解析出 owner 之后的单目标投递。
     fn send_to(
         &self,
         target: TaskOwnerTag,
-        op: TaskControlOp,
+        op: TaskControlOperation,
         wire: Bytes,
         deadline: Duration,
     ) -> TaskControlFuture;
@@ -81,7 +86,7 @@ pub struct LocalTaskControlAdapter;
 impl TaskControlAdapter for LocalTaskControlAdapter {
     fn broadcast(
         &self,
-        _op: TaskControlOp,
+        _op: TaskControlOperation,
         _wire: Bytes,
         _deadline: Duration,
     ) -> TaskControlFanout {
@@ -91,7 +96,7 @@ impl TaskControlAdapter for LocalTaskControlAdapter {
     fn send_to(
         &self,
         _target: TaskOwnerTag,
-        _op: TaskControlOp,
+        _op: TaskControlOperation,
         _wire: Bytes,
         _deadline: Duration,
     ) -> TaskControlFuture {
@@ -129,7 +134,7 @@ mod tests {
         let adapter = LocalTaskControlAdapter;
         let wire = Bytes::from_static(b"x");
         let budget = Duration::from_secs(1);
-        let op = TaskControlOp::Status;
+        let op = TaskControlOperation::Status;
         let fanout: Vec<_> = adapter.broadcast(op, wire.clone(), budget).collect().await;
         assert!(fanout.is_empty());
         let tag = TaskOwnerTag::from_bytes([0; 16]);

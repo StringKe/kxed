@@ -3,9 +3,9 @@
 //! owner：这里转发恰好一跳，其余情况计入 `kxed_resident_notify_drop_total`。
 
 use super::ResidentService;
-use crate::declaration::lookup;
-use crate::declaration::RegisteredResident;
 use crate::metrics::NotifyDropReason;
+use crate::registration::lookup;
+use crate::registration::RegisteredResident;
 use crate::wire::{self, ResidentCallFrame, MAX_PAYLOAD};
 use bytes::Bytes;
 use kxed_fabric::{Dest, NodeId, Reject, KIND_RESIDENT_NOTIFY};

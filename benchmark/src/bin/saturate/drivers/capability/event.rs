@@ -84,9 +84,9 @@ fn emit(service: &EventService, turn: u64) -> Result<Outcome, String> {
         1 => (STALLED, BULK_PAYLOAD),
         slot => (BULK[slot - 2], BULK_PAYLOAD),
     };
-    let dropped = service.metrics().drop_total;
+    let dropped = service.metrics_snapshot().drop_total;
     match service.emit_encoded(identity, Bytes::from(vec![turn as u8; len])) {
-        Ok(()) if service.metrics().drop_total > dropped => Ok(Outcome::Rejected),
+        Ok(()) if service.metrics_snapshot().drop_total > dropped => Ok(Outcome::Rejected),
         Ok(()) => Ok(Outcome::Accepted),
         Err(Reject::Busy) => Ok(Outcome::Rejected),
         Err(other) => Err(format!("emit {identity}: {other:?}")),
@@ -129,7 +129,7 @@ async fn drive(window: Duration, service: Arc<EventService>) -> Result<Report, S
 }
 
 async fn recovered(service: Arc<EventService>) -> Result<(), String> {
-    let metrics = service.metrics();
+    let metrics = service.metrics_snapshot();
     if metrics.process_byte_reject_total == 0
         || metrics.subscriber_byte_reject_total == 0
         || metrics.subscriber_item_reject_total == 0
@@ -137,7 +137,7 @@ async fn recovered(service: Arc<EventService>) -> Result<(), String> {
         return Err(format!("not every Event budget rejected: {metrics:?}"));
     }
     SLOWED.store(false, Ordering::Release);
-    while service.metrics().inflight_bytes != 0 {
+    while service.metrics_snapshot().in_flight_bytes != 0 {
         tokio::time::sleep(Duration::from_millis(5)).await;
     }
     let handled = HANDLED.load(Ordering::Acquire);

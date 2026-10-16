@@ -43,7 +43,7 @@ async fn acked_tell_completes_when_remote_mailbox_accepts() {
     assert_eq!(result, Ok(()));
     assert_eq!(
         a.metrics()
-            .ack_inflight
+            .ack_in_flight
             .load(std::sync::atomic::Ordering::Relaxed),
         0
     );
@@ -61,7 +61,7 @@ async fn cancelled_acked_tell_releases_its_ack_slot_before_the_deadline() {
         .await
         .unwrap();
     let peer = b.local_id();
-    let inflight = || a.metrics().ack_inflight.load(Ordering::Relaxed);
+    let inflight = || a.metrics().ack_in_flight.load(Ordering::Relaxed);
     {
         // current_thread runtime 下 poll 与 drop 之间不让出，AckBatch 没有机会先结算槽位。
         let mut pending = std::pin::pin!(a.tell_acked(
@@ -105,7 +105,7 @@ async fn ack_batch_queue_completes_many_pending_tells() {
     }
     assert_eq!(
         a.metrics()
-            .ack_inflight
+            .ack_in_flight
             .load(std::sync::atomic::Ordering::Relaxed),
         0
     );

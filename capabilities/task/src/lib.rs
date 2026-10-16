@@ -7,7 +7,6 @@ mod context;
 mod contract;
 mod cron;
 mod ctx;
-mod declaration;
 mod durable;
 mod entry;
 mod error;
@@ -24,6 +23,7 @@ mod mode;
 mod options;
 mod outcome;
 mod output_error;
+mod registration;
 mod registry;
 mod result_store;
 mod runtime;
@@ -50,9 +50,6 @@ pub use cron::{
     MAX_CRON_OCCURRENCE_PAGE, MAX_CRON_SCHEDULE_PAGE,
 };
 pub use ctx::{AppCtxTasks, IntoCronScheduleId, IntoTaskId};
-pub use declaration::{
-    validate_registry, RetentionWarnings, TaskRegistration, TaskRegistryError, Tasks,
-};
 pub use error::{
     MapEmitError, ResultReadError, TaskControlError, TaskLookupError, TaskStatusError,
     TaskSubmitError, TriggerError,
@@ -70,7 +67,8 @@ pub use host::{
 };
 pub use host::{
     InstalledTaskControlAdapter, LocalTaskControlAdapter, TaskControlAdapter, TaskControlFanout,
-    TaskControlFuture, TaskControlOp, TaskControlReply, TaskControlUnreachable, TaskOwnerTag,
+    TaskControlFuture, TaskControlOperation, TaskControlReply, TaskControlUnreachable,
+    TaskOwnerTag,
 };
 #[doc(hidden)]
 pub use identity::key_of;
@@ -89,7 +87,10 @@ pub use options::{
 };
 pub use outcome::{CancelOutcome, MapChildOutcome, MapReport, TaskFailure, TaskOutcome};
 pub use output_error::TaskOutputError;
-pub use registry::TaskRegistrationError;
+pub use registration::{
+    validate_registry, RetentionWarnings, TaskRegistration, TaskRegistryError, Tasks,
+};
+pub use registry::TaskRegisterError;
 pub use service::{
     DeadCensus, DeadLetter, DeadLetterCursor, DeadLetterFailure, DeadLetterPage, DeadLetterQuery,
     DeadLetterReplay, Maintenance, MaintenanceError, MaintenanceSnapshot,

@@ -1,7 +1,7 @@
 //! 命令与 handler 用的账户管理面：`FlyAccounts::admin()` 返回 [`FlyAdmin`]，它的失败已经是带状态码的 `AppErr`。
 //! `AccountError` 属于不依赖 kxed-core 的 Fly，两个 crate 之间写不出 `From`，所以转换放在这一层的方法里。
 
-use kxed_core::{AppErr, StatusCode};
+use kxed_core::{AppErr, ExposeSecret, SecretString, StatusCode};
 use kxed_livecell_fly::account::{
     is_valid_account_name, is_valid_tenant_id, AccountAdminRef, AccountError, AccountRecord,
     AccountTenant, NewAccount, TotpRekey, MAX_ACCOUNT_NAME_CHARS,
@@ -110,8 +110,8 @@ impl FlyAdmin<'_> {
         updated.map_err(|error| self.failure(error))
     }
 
-    pub async fn set_password(&self, user: i64, password: &str) -> Result<(), AppErr> {
-        let updated = self.0.set_password(user, password).await;
+    pub async fn set_password(&self, user: i64, password: SecretString) -> Result<(), AppErr> {
+        let updated = self.0.set_password(user, password.expose_secret()).await;
         updated.map_err(|error| self.failure(error))
     }
 

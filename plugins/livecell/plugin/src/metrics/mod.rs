@@ -22,7 +22,7 @@ pub(crate) struct LivecellMetrics {
     remount: [AtomicU64; RemountOutcome::ALL.len()],
     relay: [[AtomicU64; RELAY_OUTCOMES.len()]; RELAY_TARGETS.len()],
     push_dropped: [AtomicU64; PushDrop::ALL.len()],
-    inflight_rejected: AtomicU64,
+    in_flight_rejected: AtomicU64,
     rate_rejected: AtomicU64,
     asset_dropped: AtomicU64,
 }
@@ -43,7 +43,7 @@ impl LivecellMetrics {
             remount: Default::default(),
             relay: Default::default(),
             push_dropped: Default::default(),
-            inflight_rejected: AtomicU64::new(0),
+            in_flight_rejected: AtomicU64::new(0),
             rate_rejected: AtomicU64::new(0),
             asset_dropped: AtomicU64::new(0),
         }
@@ -90,8 +90,8 @@ impl LivecellMetrics {
         self.push_dropped[reason.index()].fetch_add(1, Ordering::Relaxed);
     }
 
-    pub(crate) fn record_inflight_rejected(&self) {
-        self.inflight_rejected.fetch_add(1, Ordering::Relaxed);
+    pub(crate) fn record_in_flight_rejected(&self) {
+        self.in_flight_rejected.fetch_add(1, Ordering::Relaxed);
     }
 
     pub(crate) fn record_rate_rejected(&self) {
@@ -190,7 +190,7 @@ impl LivecellMetrics {
             &mut out,
             "kxed_livecell_forward_in_flight_reject_total",
             "Livecell forwards rejected because the in-flight limit was reached.",
-            &self.inflight_rejected,
+            &self.in_flight_rejected,
         );
         render_counter(
             &mut out,

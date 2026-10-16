@@ -46,7 +46,7 @@ impl TaskService {
             version: T::VERSION,
         };
         let deadline = deadline_after(self.inner.settings.admission_timeout);
-        let _inflight = self.stored_cron_inflight(durable)?;
+        let _in_flight = self.stored_cron_in_flight(durable)?;
         loop {
             let existing = tokio::time::timeout_at(deadline, durable.store.get_cron(id))
                 .await
@@ -127,7 +127,7 @@ impl TaskService {
         }
     }
 
-    fn stored_cron_inflight(
+    fn stored_cron_in_flight(
         &self,
         durable: &DurableRuntime,
     ) -> Result<InflightGuard, CronScheduleError> {

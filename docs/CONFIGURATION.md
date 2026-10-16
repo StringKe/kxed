@@ -531,7 +531,7 @@ HTTP/2（facade feature `http2`）：
 | `server.http.h2.max_concurrent_streams` | `128`，范围 1..=1024 |
 | `server.http.h2.max_header_list_size` | `16384`，范围 1024..=16777216 |
 | `server.http.h2.initial_stream_window_size` | `1048576`，范围 65535..=16777216 |
-| `server.http.h2.max_send_buf_size` | `1048576`，范围 16384..=16777216 |
+| `server.http.h2.max_send_buffer_bytes` | `1048576`，范围 16384..=16777216；每条 stream 的发送缓冲字节上限 |
 | `server.http.h2.keep_alive_interval`、`keep_alive_timeout` | `20s`，范围 `1s`..=`1h` |
 | `server.http.h2.idle_timeout` | `60s`，范围 `1s`..=`24h`；在途 stream 归零持续这么久后发 GOAWAY |
 

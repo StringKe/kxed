@@ -188,13 +188,13 @@ pub mod search {
     pub use kxed_plugin_search::{
         hydrate, scope_condition, sync, AnalyticsConfig, AnalyticsEngine, AnalyticsOrder,
         AnalyticsQuery, AnalyticsRows, AppCtxSearch, ColumnMeta, ColumnRole, Comparison,
-        DatabaseEngine, Dimension, Engine, EngineCaps, FieldType, Filter, FilterValue, Having,
-        Hydrated, IndexOp, IndexSchema, IndexWriter, Interval, MemoryEngine, Metric, OpOutcome,
-        RawQuery, Scope, Search, SearchBackend, SearchCapability, SearchConfig, SearchEngine,
-        SearchEngineKind, SearchError, SearchHits, SearchLimits, SearchPage, SearchPlugin,
-        SearchRequest, Searchable, Sort, SortOrder, Total, DEFAULT_ANALYTICS_ROWS, DEFAULT_LIMIT,
-        DEFAULT_TEXT_SEARCH_CONFIG, MAX_ANALYTICS_ROWS, MAX_IN_VALUES, MAX_LIMIT, MAX_TEXT_BYTES,
-        MAX_WINDOW,
+        ConfiguredSearchEngine, DatabaseEngine, Dimension, Engine, EngineCapabilities, FieldType,
+        Filter, FilterValue, Having, Hydrated, IndexOperation, IndexSchema, IndexWriter, Interval,
+        MemoryEngine, Metric, OperationOutcome, RawQuery, Scope, Search, SearchCapability,
+        SearchConfig, SearchEngine, SearchEngineKind, SearchError, SearchHits, SearchLimits,
+        SearchPage, SearchPlugin, SearchRequest, Searchable, Sort, SortOrder, Total,
+        DEFAULT_ANALYTICS_ROWS, DEFAULT_LIMIT, DEFAULT_TEXT_SEARCH_CONFIG, MAX_ANALYTICS_ROWS,
+        MAX_IN_VALUES, MAX_LIMIT, MAX_TEXT_BYTES, MAX_WINDOW,
     };
     #[cfg(feature = "search-clickhouse")]
     #[cfg_attr(docsrs, doc(cfg(feature = "search-clickhouse")))]

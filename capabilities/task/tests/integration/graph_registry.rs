@@ -1,7 +1,7 @@
 use crate::support;
 
 use kxed_task::{
-    TaskRegistrationError, TaskService, TaskSettingRule, TaskSettings, TaskSettingsError, TaskSpec,
+    TaskRegisterError, TaskService, TaskSettingRule, TaskSettings, TaskSettingsError, TaskSpec,
 };
 use std::time::Duration;
 use support::graph::{GraphChild, MapPlan, ReducePlan};
@@ -11,13 +11,13 @@ async fn graph_registration_requires_an_exact_registered_normal_child() {
     let service = TaskService::new(TaskSettings::default()).unwrap();
     assert_eq!(
         service.register_map::<MapPlan>(),
-        Err(TaskRegistrationError::ChildNotRegistered {
+        Err(TaskRegisterError::ChildNotRegistered {
             key: GraphChild::KEY,
         })
     );
     assert_eq!(
         service.register_map_reduce::<ReducePlan>(),
-        Err(TaskRegistrationError::ChildNotRegistered {
+        Err(TaskRegisterError::ChildNotRegistered {
             key: GraphChild::KEY,
         })
     );

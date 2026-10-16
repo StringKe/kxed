@@ -60,14 +60,14 @@ pub struct Metrics {
     pub(crate) tell_reject: AtomicU64,
     pub(crate) ask_ok: AtomicU64,
     pub(crate) ask_timeout: AtomicU64,
-    pub(crate) ask_inflight: AtomicU64,
-    pub(crate) remote_ask_inflight: AtomicU64,
+    pub(crate) ask_in_flight: AtomicU64,
+    pub(crate) remote_ask_in_flight: AtomicU64,
     pub(crate) ask_cancel_sent: AtomicU64,
     pub(crate) ask_cancel_received: AtomicU64,
     pub(crate) ask_cancel_unknown: AtomicU64,
     pub(crate) ask_cancel_queue_reject: AtomicU64,
     pub(crate) ask_cancel_tombstone_evicted: AtomicU64,
-    pub(crate) ack_inflight: AtomicU64,
+    pub(crate) ack_in_flight: AtomicU64,
     /// ask 表满而被拒绝的 ask 数：inflight gauge 停在上限时只有它能说明拒绝了多少。
     pub(crate) ask_table_full: AtomicU64,
     pub(crate) ack_table_full: AtomicU64,
@@ -140,14 +140,14 @@ impl Default for Metrics {
             tell_reject: AtomicU64::new(0),
             ask_ok: AtomicU64::new(0),
             ask_timeout: AtomicU64::new(0),
-            ask_inflight: AtomicU64::new(0),
-            remote_ask_inflight: AtomicU64::new(0),
+            ask_in_flight: AtomicU64::new(0),
+            remote_ask_in_flight: AtomicU64::new(0),
             ask_cancel_sent: AtomicU64::new(0),
             ask_cancel_received: AtomicU64::new(0),
             ask_cancel_unknown: AtomicU64::new(0),
             ask_cancel_queue_reject: AtomicU64::new(0),
             ask_cancel_tombstone_evicted: AtomicU64::new(0),
-            ack_inflight: AtomicU64::new(0),
+            ack_in_flight: AtomicU64::new(0),
             ask_table_full: AtomicU64::new(0),
             ack_table_full: AtomicU64::new(0),
             ask_peer_quota_full: AtomicU64::new(0),
@@ -277,11 +277,11 @@ impl Metrics {
 
     /// 每条 session 各持一个远端 ask 表，进程级 gauge 只能按登记与移除增减。
     pub(crate) fn remote_ask_started(&self) {
-        self.remote_ask_inflight.fetch_add(1, Ordering::Relaxed);
+        self.remote_ask_in_flight.fetch_add(1, Ordering::Relaxed);
     }
 
     pub(crate) fn remote_ask_finished(&self) {
-        self.remote_ask_inflight.fetch_sub(1, Ordering::Relaxed);
+        self.remote_ask_in_flight.fetch_sub(1, Ordering::Relaxed);
     }
 }
 

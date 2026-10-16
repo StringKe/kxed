@@ -89,7 +89,7 @@ async fn a_mount_failure_keeps_its_kind_and_message() {
             panic!("{kind:?} mount must fail as a component error");
         };
         assert_eq!(error, error_of(kind));
-        assert_eq!(runtime.stats().pages, 0);
+        assert_eq!(runtime.metrics_snapshot().pages, 0);
     }
 }
 

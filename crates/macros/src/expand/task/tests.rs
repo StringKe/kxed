@@ -1,5 +1,5 @@
 use super::args::{
-    parse_exclusive, parse_exclusive_mode, parse_template, parse_unique_until, Exclusive,
+    parse_exclusive, parse_exclusive_policy, parse_template, parse_unique_until, Exclusive,
     ExclusivePolicy, UniqueUntil, EXCLUSIVE_FORM, UNIQUE_FORM,
 };
 use super::signature::inspect;
@@ -67,12 +67,12 @@ fn unique_until_takes_started_or_finished() {
 }
 
 #[test]
-fn exclusive_mode_takes_queue_or_skip() {
-    let mode = |text: &str| parse_exclusive_mode(LitStr::new(text, Span::call_site()));
+fn exclusive_policy_takes_queue_or_skip() {
+    let mode = |text: &str| parse_exclusive_policy(LitStr::new(text, Span::call_site()));
     assert_eq!(mode("skip").unwrap(), ExclusivePolicy::Skip);
     assert_eq!(mode("queue").unwrap().variant(), "Queue");
     let error = mode("drop").err().unwrap().to_string();
-    assert!(error.contains("exclusive_mode = \"skip\""), "{error}");
+    assert!(error.contains("exclusive_policy = \"skip\""), "{error}");
 }
 
 #[test]

@@ -92,7 +92,7 @@ impl Load {
     }
 
     /// 每个调用者都再完成一次调用：退役前选中的地址只可能出现在这之前的那一次在途调用里。
-    pub async fn settle_inflight(&self, phase: &str) -> Result<(), String> {
+    pub async fn settle_in_flight(&self, phase: &str) -> Result<(), String> {
         let base = self.counts(|key| &key.completed);
         self.wait(phase, "finish the call in flight", |load| {
             load.counts(|key| &key.completed)

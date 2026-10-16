@@ -6,8 +6,8 @@ use kxed_plugin_seaorm::sea_orm::{
 };
 use kxed_plugin_seaorm::SqlDialect;
 use kxed_plugin_search::{
-    DatabaseEngine, FieldType, IndexSchema, MemoryEngine, OpOutcome, Scope, Search, SearchBackend,
-    Searchable,
+    ConfiguredSearchEngine, DatabaseEngine, FieldType, IndexSchema, MemoryEngine, OperationOutcome,
+    Scope, Search, Searchable,
 };
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -197,7 +197,12 @@ pub fn actor() -> Actor {
 
 pub async fn memory() -> Fixture {
     let db = sqlite().await;
-    fill(db, SearchBackend::Memory(MemoryEngine::new()), Kind::Memory).await
+    fill(
+        db,
+        ConfiguredSearchEngine::Memory(MemoryEngine::new()),
+        Kind::Memory,
+    )
+    .await
 }
 
 pub async fn sqlite_engine() -> Fixture {
@@ -205,7 +210,7 @@ pub async fn sqlite_engine() -> Fixture {
     let engine = DatabaseEngine::new(db.clone(), SqlDialect::Sqlite);
     fill(
         db,
-        SearchBackend::Database(engine),
+        ConfiguredSearchEngine::Database(engine),
         Kind::Database(SqlDialect::Sqlite),
     )
     .await
@@ -220,14 +225,23 @@ pub async fn shared() -> Fixture {
     let db = Arc::new(Database::connect(options).await.unwrap());
     let engine = DatabaseEngine::detect(db.clone()).await.unwrap();
     let dialect = engine.dialect();
-    fill(db, SearchBackend::Database(engine), Kind::Database(dialect)).await
+    fill(
+        db,
+        ConfiguredSearchEngine::Database(engine),
+        Kind::Database(dialect),
+    )
+    .await
 }
 
 pub async fn sqlite() -> Arc<DatabaseConnection> {
     Arc::new(Database::connect("sqlite::memory:").await.unwrap())
 }
 
-pub async fn fill(db: Arc<DatabaseConnection>, backend: SearchBackend, kind: Kind) -> Fixture {
+pub async fn fill(
+    db: Arc<DatabaseConnection>,
+    backend: ConfiguredSearchEngine,
+    kind: Kind,
+) -> Fixture {
     let dialect = kxed_plugin_seaorm::dialect(&*db).await.unwrap();
     create_table(&db, dialect).await;
     let search = Search::new(backend, db.clone());
@@ -245,7 +259,7 @@ pub async fn fill(db: Arc<DatabaseConnection>, backend: SearchBackend, kind: Kin
         };
         let model = within_actor(actor(), row.insert(&*db)).await.unwrap();
         let outcome = search.sync::<Article>(&model, 1).await.unwrap();
-        assert_eq!(outcome, OpOutcome::Applied);
+        assert_eq!(outcome, OperationOutcome::Applied);
     }
     Fixture {
         db,

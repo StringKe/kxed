@@ -30,13 +30,13 @@ pub(super) fn command_path(name: &LitStr) -> syn::Result<Vec<String>> {
     if path.is_empty() {
         return Err(syn::Error::new_spanned(
             name,
-            "#[command] name is empty; write the space-separated path, for example name = \"orders replay\"",
+            "#[command] name is empty; write the space-separated path, for example name = \"orders retry\"",
         ));
     }
     if let Some(segment) = path.iter().find(|segment| !is_path_segment(segment)) {
         return Err(syn::Error::new_spanned(
             name,
-            format!("command path segment `{segment}` must be lowercase kebab-case starting with a letter, for example name = \"orders replay\""),
+            format!("command path segment `{segment}` must be lowercase kebab-case starting with a letter, for example name = \"orders retry\""),
         ));
     }
     if RESERVED_ROOTS.contains(&path[0].as_str()) {

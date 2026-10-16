@@ -92,19 +92,19 @@ async fn an_expired_page_is_released_even_when_the_releasing_sweep_is_cancelled(
     .expect("mount does not wait on expired drops")
     .unwrap();
     assert!(!runtime.inner.pages.lock().unwrap().contains_key(&idle.page));
-    assert_eq!(runtime.stats().retiring_components, 1);
+    assert_eq!(runtime.metrics_snapshot().retiring_components, 1);
 
     tokio::select! {
         _ = runtime.sweep_expired() => panic!("the drop must stay parked on the release gate"),
         () = slow.entered.notified() => {}
     }
     assert_eq!(slow.drops.load(Ordering::SeqCst), 0);
-    assert_eq!(runtime.stats().retiring_components, 1);
+    assert_eq!(runtime.metrics_snapshot().retiring_components, 1);
 
     slow.release.add_permits(1);
     runtime.sweep_expired().await;
     assert_eq!(slow.drops.load(Ordering::SeqCst), 1);
-    assert_eq!(runtime.stats().retiring_components, 0);
+    assert_eq!(runtime.metrics_snapshot().retiring_components, 0);
 }
 
 #[tokio::test]
@@ -119,15 +119,15 @@ async fn a_retiring_drop_discarded_before_its_first_poll_requeues_the_component(
         .take_retiring()
         .pop()
         .expect("queued component");
-    assert_eq!(runtime.stats().retiring_components, 0);
+    assert_eq!(runtime.metrics_snapshot().retiring_components, 0);
 
     drop(crate::runtime::retiring::drop_one(&runtime.inner, job));
-    assert_eq!(runtime.stats().retiring_components, 1);
+    assert_eq!(runtime.metrics_snapshot().retiring_components, 1);
 
     slow.release.add_permits(1);
     runtime.sweep_expired().await;
     assert_eq!(slow.drops.load(Ordering::SeqCst), 1);
-    assert_eq!(runtime.stats().retiring_components, 0);
+    assert_eq!(runtime.metrics_snapshot().retiring_components, 0);
 }
 
 #[tokio::test]
@@ -146,11 +146,11 @@ async fn shutdown_releases_components_still_waiting_in_the_retiring_queue() {
     let idle = runtime.mount("/slow", None, viewer.clone()).await.unwrap();
     age_out(&runtime, &idle);
     runtime.mount("/slow", None, viewer).await.unwrap();
-    assert_eq!(runtime.stats().retiring_components, 1);
+    assert_eq!(runtime.metrics_snapshot().retiring_components, 1);
 
     runtime.shutdown().await.unwrap();
     assert_eq!(slow.drops.load(Ordering::SeqCst), 2);
-    assert_eq!(runtime.stats().retiring_components, 0);
+    assert_eq!(runtime.metrics_snapshot().retiring_components, 0);
 }
 
 #[tokio::test]
@@ -172,5 +172,5 @@ async fn a_full_process_rejects_a_mount_before_the_component_mount_runs() {
         Err(MountError::Capacity)
     ));
     assert_eq!(slow.mounts.load(Ordering::SeqCst), 1);
-    assert_eq!(runtime.stats().capacity_rejected, 1);
+    assert_eq!(runtime.metrics_snapshot().capacity_rejected, 1);
 }

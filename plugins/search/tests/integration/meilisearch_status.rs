@@ -7,7 +7,7 @@ use axum::http::{Method, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::Router;
 use kxed_plugin_search::{
-    IndexOp, IndexSchema, IndexWriter, MeilisearchEngine, OpOutcome, SearchError,
+    IndexOperation, IndexSchema, IndexWriter, MeilisearchEngine, OperationOutcome, SearchError,
 };
 use serde_json::json;
 use std::sync::{Arc, Mutex};
@@ -119,7 +119,7 @@ async fn serve_stalled() -> (MeilisearchEngine, Log) {
 #[tokio::test]
 async fn a_dropped_write_cancels_its_queued_task() {
     let (engine, log) = serve_stalled().await;
-    let upsert = vec![IndexOp::Upsert {
+    let upsert = vec![IndexOperation::Upsert {
         key: "1".into(),
         version: 1,
         document: json!({"title": "a"}),
@@ -213,12 +213,12 @@ async fn upsert_and_delete_tasks_share_one_wait_budget() {
         .unwrap()
         .with_task_timeout(task_timeout);
     let ops = vec![
-        IndexOp::Upsert {
+        IndexOperation::Upsert {
             key: "1".into(),
             version: 1,
             document: json!({"title": "a"}),
         },
-        IndexOp::Delete {
+        IndexOperation::Delete {
             key: "2".into(),
             version: 1,
         },
@@ -309,7 +309,7 @@ async fn rejected_documents_keep_the_raw_reply_out_of_the_outcome() {
         .await
         .unwrap();
     let reason = match outcome {
-        OpOutcome::Failed(reason) => reason,
+        OperationOutcome::Failed(reason) => reason,
         other => panic!("expected a failed outcome, got {other:?}"),
     };
     assert!(reason.contains("invalid_document_fields"), "{reason}");

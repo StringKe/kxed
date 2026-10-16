@@ -2,7 +2,8 @@ use super::support::{actor, article, tenant, Article, Fixture};
 use kxed_plugin_seaorm::audit::{self, within_actor};
 use kxed_plugin_seaorm::sea_orm::{ColumnTrait, EntityTrait};
 use kxed_plugin_search::{
-    hydrate, Filter, FilterValue, OpOutcome, Scope, SearchError, SearchRequest, SortOrder, Total,
+    hydrate, Filter, FilterValue, OperationOutcome, Scope, SearchError, SearchRequest, SortOrder,
+    Total,
 };
 use std::ops::Bound;
 
@@ -127,7 +128,7 @@ pub async fn soft_deleted_rows_are_not_hydrated(fixture: &Fixture) {
         .unwrap()
         .unwrap();
     let outcome = fixture.search.sync::<Article>(&deleted, 2).await.unwrap();
-    assert_eq!(outcome, OpOutcome::Applied);
+    assert_eq!(outcome, OperationOutcome::Applied);
     assert_eq!(keys(fixture, by_views(tenant(1)).text("rust")).await, ["2"]);
 }
 

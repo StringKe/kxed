@@ -203,7 +203,7 @@ async fn result_long_polls_beyond_the_limit_return_pending_immediately() {
             let wire = wire.clone();
             tokio::spawn(async move {
                 service
-                    .accept_task_control(kxed_task::TaskControlOp::Result, wire)
+                    .accept_task_control(kxed_task::TaskControlOperation::Result, wire)
                     .await
             })
         })

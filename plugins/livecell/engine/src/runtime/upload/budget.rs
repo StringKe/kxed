@@ -18,9 +18,9 @@ impl Drop for UploadReservation {
     fn drop(&mut self) {
         let counters = &self.inner.counters;
         counters
-            .upload_inflight_bytes
+            .upload_in_flight_bytes
             .fetch_sub(self.bytes, Ordering::AcqRel);
-        counters.upload_inflight.fetch_sub(1, Ordering::AcqRel);
+        counters.upload_in_flight.fetch_sub(1, Ordering::AcqRel);
     }
 }
 
@@ -35,29 +35,28 @@ impl std::fmt::Debug for UploadReservation {
 
 impl LivecellRuntime {
     /// 按申报大小预留上传字节与一个在途名额：并发上传的 body 与 handler 期间常驻的字节合计不超过
-    /// `max_inflight_upload_bytes`，同时在途的上传不超过 `max_inflight_uploads`，超出回 Busy 让浏览器稍后重试。
+    /// `max_in_flight_upload_bytes`，同时在途的上传不超过 `max_in_flight_uploads`，超出回 Busy 让浏览器稍后重试。
     pub fn upload_reserve(&self, bytes: usize) -> Result<UploadReservation, RuntimeError> {
         let config = &self.inner.config;
         let counters = &self.inner.counters;
         let charge = bytes.max(MIN_UPLOAD_CHARGE.min(config.max_upload_bytes));
-        let slot =
-            counters
-                .upload_inflight
-                .fetch_update(Ordering::AcqRel, Ordering::Acquire, |current| {
-                    (current < config.max_inflight_uploads).then_some(current + 1)
-                });
+        let slot = counters.upload_in_flight.fetch_update(
+            Ordering::AcqRel,
+            Ordering::Acquire,
+            |current| (current < config.max_in_flight_uploads).then_some(current + 1),
+        );
         let reserved = slot.is_ok()
             && counters
-                .upload_inflight_bytes
+                .upload_in_flight_bytes
                 .fetch_update(Ordering::AcqRel, Ordering::Acquire, |current| {
                     current
                         .checked_add(charge)
-                        .filter(|total| *total <= config.max_inflight_upload_bytes)
+                        .filter(|total| *total <= config.max_in_flight_upload_bytes)
                 })
                 .is_ok();
         if !reserved {
             if slot.is_ok() {
-                counters.upload_inflight.fetch_sub(1, Ordering::AcqRel);
+                counters.upload_in_flight.fetch_sub(1, Ordering::AcqRel);
             }
             counters
                 .upload_budget_rejected

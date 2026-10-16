@@ -83,7 +83,7 @@ impl AckTable {
         id: u128,
         deadline: Duration,
     ) -> Result<oneshot::Receiver<Result<(), AckError>>, AckError> {
-        if !self.slots.try_reserve(&self.metrics.ack_inflight) {
+        if !self.slots.try_reserve(&self.metrics.ack_in_flight) {
             self.metrics.ack_table_full.fetch_add(1, Ordering::Relaxed);
             return Err(AckError::Overloaded);
         }
@@ -107,7 +107,7 @@ impl AckTable {
     }
 
     fn release(&self, count: usize) {
-        shards::release(&self.metrics.ack_inflight, count);
+        shards::release(&self.metrics.ack_in_flight, count);
     }
 
     fn take_all(&self, slots: Vec<AckSlot>) -> Vec<AckSlot> {
@@ -218,7 +218,7 @@ impl AckTable {
     /// 在途计数在登记前预占、移出后归还，读到 0 时表里没有可过期的项；
     /// 与并发插入的竞争至多把新项的超时推迟一个清扫周期。
     pub fn sweep(&self) {
-        if self.metrics.ack_inflight.load(Ordering::Acquire) == 0 {
+        if self.metrics.ack_in_flight.load(Ordering::Acquire) == 0 {
             return;
         }
         for slot in self.take_all(self.slots.expired(Instant::now())) {

@@ -1,7 +1,7 @@
 use super::{missing_index, Cluster};
 use crate::http::Reply;
 use crate::log_gate::LogGate;
-use crate::{IndexOp, OpOutcome, SearchError};
+use crate::{IndexOperation, OperationOutcome, SearchError};
 use reqwest::{header, Method};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -34,11 +34,11 @@ impl Cluster {
         key: &str,
         version: u64,
         document: Value,
-    ) -> Result<OpOutcome, SearchError> {
+    ) -> Result<OperationOutcome, SearchError> {
         if !document.is_object() {
             return Err(SearchError::invalid("a document must be a JSON object"));
         }
-        let op = IndexOp::Upsert {
+        let op = IndexOperation::Upsert {
             key: key.to_owned(),
             version,
             document,
@@ -51,15 +51,19 @@ impl Cluster {
         index: &str,
         key: &str,
         version: u64,
-    ) -> Result<OpOutcome, SearchError> {
-        let op = IndexOp::Delete {
+    ) -> Result<OperationOutcome, SearchError> {
+        let op = IndexOperation::Delete {
             key: key.to_owned(),
             version,
         };
         self.single(index, op).await
     }
 
-    async fn single(&self, index: &str, op: IndexOp) -> Result<OpOutcome, SearchError> {
+    async fn single(
+        &self,
+        index: &str,
+        op: IndexOperation,
+    ) -> Result<OperationOutcome, SearchError> {
         let physical = self.physical(index)?;
         self.require(index, &physical).await?;
         let mut outcomes = self.bulk(&physical, vec![op]).await?;
@@ -73,8 +77,8 @@ impl Cluster {
     pub(crate) async fn write_batch(
         &self,
         index: &str,
-        ops: Vec<IndexOp>,
-    ) -> Result<Vec<OpOutcome>, SearchError> {
+        ops: Vec<IndexOperation>,
+    ) -> Result<Vec<OperationOutcome>, SearchError> {
         if ops.is_empty() {
             return Ok(Vec::new());
         }
@@ -89,7 +93,7 @@ impl Cluster {
             match self.require(index, &physical).await {
                 Ok(()) => self.bulk(&physical, ops).await,
                 Err(SearchError::InvalidRequest(message)) => {
-                    Ok(vec![OpOutcome::Failed(message); ops.len()])
+                    Ok(vec![OperationOutcome::Failed(message); ops.len()])
                 }
                 Err(error) => Err(error),
             }
@@ -101,8 +105,12 @@ impl Cluster {
 
     /// 版本号按 `version_type=external` 写入：集群只接受严格更大的版本，其余返回 409 并计为 `Ignored`。
     /// 删除后的版本墓碑只保留 `index.gc_deletes`（默认 60 秒），更晚到达的旧版本 upsert 不再能被识别。
-    async fn bulk(&self, physical: &str, ops: Vec<IndexOp>) -> Result<Vec<OpOutcome>, SearchError> {
-        let mut outcomes: Vec<Option<OpOutcome>> = Vec::with_capacity(ops.len());
+    async fn bulk(
+        &self,
+        physical: &str,
+        ops: Vec<IndexOperation>,
+    ) -> Result<Vec<OperationOutcome>, SearchError> {
+        let mut outcomes: Vec<Option<OperationOutcome>> = Vec::with_capacity(ops.len());
         let mut body = String::new();
         let mut sent = 0_usize;
         for op in &ops {
@@ -111,7 +119,7 @@ impl Cluster {
                     outcomes.push(None);
                     sent += 1;
                 }
-                Err(message) => outcomes.push(Some(OpOutcome::Failed(message))),
+                Err(message) => outcomes.push(Some(OperationOutcome::Failed(message))),
             }
         }
         if body.len() as u64 > self.options.max_batch_bytes {
@@ -188,22 +196,27 @@ impl Cluster {
                 let item = items.next().and_then(|item| item.into_values().next());
                 *slot = Some(match item {
                     Some(item) => self.outcome(item),
-                    None => OpOutcome::Failed(format!("{} bulk item is empty", self.http.engine())),
+                    None => OperationOutcome::Failed(format!(
+                        "{} bulk item is empty",
+                        self.http.engine()
+                    )),
                 });
             }
         }
         Ok(outcomes.into_iter().flatten().collect())
     }
 
-    fn outcome(&self, item: BulkItem) -> OpOutcome {
+    fn outcome(&self, item: BulkItem) -> OperationOutcome {
         let kind = item.error.map(|error| error.kind);
         match (item.status, kind.as_deref()) {
-            (200 | 201, None) => OpOutcome::Applied,
-            (404, None) if item.result.as_deref() == Some("not_found") => OpOutcome::Applied,
-            (409, Some("version_conflict_engine_exception")) => OpOutcome::Ignored,
-            (429 | 503, _) | (_, Some("es_rejected_execution_exception")) => OpOutcome::Unavailable,
-            (500..=599, kind) => OpOutcome::Retryable(self.item_message(item.status, kind)),
-            (status, kind) => OpOutcome::Failed(self.item_message(status, kind)),
+            (200 | 201, None) => OperationOutcome::Applied,
+            (404, None) if item.result.as_deref() == Some("not_found") => OperationOutcome::Applied,
+            (409, Some("version_conflict_engine_exception")) => OperationOutcome::Ignored,
+            (429 | 503, _) | (_, Some("es_rejected_execution_exception")) => {
+                OperationOutcome::Unavailable
+            }
+            (500..=599, kind) => OperationOutcome::Retryable(self.item_message(item.status, kind)),
+            (status, kind) => OperationOutcome::Failed(self.item_message(status, kind)),
         }
     }
 
@@ -305,15 +318,17 @@ impl Cluster {
 }
 
 /// 在本地拒绝集群必然拒绝的写入：非对象文档与超出 long 范围的版本号。
-fn encode(op: &IndexOp, body: &mut String) -> Result<(), String> {
+fn encode(op: &IndexOperation, body: &mut String) -> Result<(), String> {
     let (key, version) = match op {
-        IndexOp::Upsert { key, version, .. } | IndexOp::Delete { key, version } => (key, *version),
+        IndexOperation::Upsert { key, version, .. } | IndexOperation::Delete { key, version } => {
+            (key, *version)
+        }
     };
     let version = i64::try_from(version)
         .map_err(|_| "version must not exceed i64::MAX for external versioning".to_owned())?;
     let meta = json!({"_id": key, "version": version, "version_type": "external"});
     match op {
-        IndexOp::Upsert { document, .. } => {
+        IndexOperation::Upsert { document, .. } => {
             if !document.is_object() {
                 return Err("a document must be a JSON object".to_owned());
             }
@@ -321,7 +336,7 @@ fn encode(op: &IndexOp, body: &mut String) -> Result<(), String> {
             body.push('\n');
             body.push_str(&document.to_string());
         }
-        IndexOp::Delete { .. } => body.push_str(&json!({ "delete": meta }).to_string()),
+        IndexOperation::Delete { .. } => body.push_str(&json!({ "delete": meta }).to_string()),
     }
     body.push('\n');
     Ok(())

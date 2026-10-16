@@ -18,10 +18,10 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 | 能力 | trait | 入口 | 约束 |
 |---|---|---|---|
 | 检索 | `SearchEngine` | `Search::keys`、`Search::search` | 返回有序 key；`search` 回表时叠加 `Searchable::visible()` 与 scope 条件 |
-| 分析 | `AnalyticsEngine` | `Search::analyze`、`Search::raw` | 分组、指标、UTC 时间分桶、having、排序与截断；`raw` 只在 `caps().raw_sql` 为 true 时开放 |
-| 写入同步 | `IndexWriter` | `Search::prepare`、`Search::sync`、`Search::remove`、`Search::flush`、`upsert_batch` | 调用方给出单调 `version`，不高于已存版本的写入返回 `OpOutcome::Ignored` |
+| 分析 | `AnalyticsEngine` | `Search::analyze`、`Search::raw` | 分组、指标、UTC 时间分桶、having、排序与截断；`raw` 只在 `capabilities().raw_sql` 为 true 时开放 |
+| 写入同步 | `IndexWriter` | `Search::prepare`、`Search::sync`、`Search::remove`、`Search::flush`、`upsert_batch` | 调用方给出单调 `version`，不高于已存版本的写入返回 `OperationOutcome::Ignored` |
 
-写入 API 由 trait bound 限定：只实现 `SearchEngine` 或 `AnalyticsEngine` 的只读引擎没有 `sync`，调用在编译期失败。`EngineCaps` 声明相关度、全文、外部版本、原生 SQL 与单批文档数和字节数上限，同步方据此切分批次或提示降级。
+写入 API 由 trait bound 限定：只实现 `SearchEngine` 或 `AnalyticsEngine` 的只读引擎没有 `sync`，调用在编译期失败。`EngineCapabilities` 声明相关度、全文、外部版本、原生 SQL 与单批文档数和字节数上限，同步方据此切分批次或提示降级。
 
 ## 引擎
 
@@ -38,7 +38,7 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 | `TypesenseEngine` | Typesense 相关度；中文需要 `locale = "zh"` | 单字段分组 `Count`，或不分组的 `Count`、`Sum`、`Avg`、`Min`、`Max` | 不开放 | 无外部版本；原生别名切换 |
 | `LakeEngine`（只读） | `text_match = "inverted_index"` 用 `MATCH` 并按 `SCORE()` 排相关度，`substring` 为子串匹配 | `GROUP BY` | 词法只读检查，连接应使用只读角色 | 无，数据由用户自己的管道导入 |
 
-MySQL 的 `MATCH` 列清单必须与一个 FULLTEXT 索引的列完全一致，中文内容需要该索引使用 `WITH PARSER ngram`。PostgreSQL 的文本搜索配置名由 `search.postgres_text_search_config` 设置。TiDB 的全文索引只在部分云部署可用，引擎按索引探测并缓存结果，`caps()` 如实声明是否有相关度。探测语句被拒绝时按不支持缓存，10 分钟后重新探测；探测遇到连接类或暂时性错误（分类同「错误」一节）时这次检索返回 `SearchError::Unavailable`，不写缓存。
+MySQL 的 `MATCH` 列清单必须与一个 FULLTEXT 索引的列完全一致，中文内容需要该索引使用 `WITH PARSER ngram`。PostgreSQL 的文本搜索配置名由 `search.postgres_text_search_config` 设置。TiDB 的全文索引只在部分云部署可用，引擎按索引探测并缓存结果，`capabilities()` 如实声明是否有相关度。探测语句被拒绝时按不支持缓存，10 分钟后重新探测；探测遇到连接类或暂时性错误（分类同「错误」一节）时这次检索返回 `SearchError::Unavailable`，不写缓存。
 
 外部引擎各自由 crate feature 选入：`elasticsearch`、`opensearch`、`clickhouse`、`meilisearch`、`typesense`、`lake`；facade 对应 `search-elasticsearch`、`search-opensearch`、`search-clickhouse`、`search-meilisearch`、`search-typesense`、`search-lake`。`search.engine` 只接受已编译的引擎名，其余值启动失败。
 

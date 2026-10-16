@@ -1,5 +1,5 @@
 //! activate、handle 与 deactivate 慢但成功时不出现在任何结局计数里，只能从
-//! `*_inflight` 与 `*_seconds_total` 上看到；owner 侧日志按 Resident 名字与事件类别限频。
+//! `*_in_flight` 与 `*_seconds_total` 上看到；owner 侧日志按 Resident 名字与事件类别限频。
 
 use super::*;
 use crate::error::ResidentCallError;
@@ -64,7 +64,7 @@ async fn slow_callbacks_are_reported_in_flight_and_their_durations_accumulate() 
     let call = tokio::spawn(async move { room.call(Unit).await });
 
     gates.entered.notified().await;
-    assert_eq!(service.metrics_snapshot().activate_inflight, 1);
+    assert_eq!(service.metrics_snapshot().activate_in_flight, 1);
     assert!(service
         .render_metrics()
         .contains("kxed_resident_activate_in_flight 1\n"));
@@ -73,9 +73,9 @@ async fn slow_callbacks_are_reported_in_flight_and_their_durations_accumulate() 
 
     gates.entered.notified().await;
     let snapshot = service.metrics_snapshot();
-    assert_eq!(snapshot.activate_inflight, 0, "{snapshot:?}");
+    assert_eq!(snapshot.activate_in_flight, 0, "{snapshot:?}");
     assert!(at_least(snapshot.activate_nanos_total, 300), "{snapshot:?}");
-    assert_eq!(snapshot.handle_call_inflight, 1, "{snapshot:?}");
+    assert_eq!(snapshot.handle_call_in_flight, 1, "{snapshot:?}");
     let rendered = service.render_metrics();
     assert!(rendered.contains("kxed_resident_handle_in_flight{source=\"call\"} 1\n"));
     assert!(rendered.contains("kxed_resident_handle_in_flight{source=\"notify\"} 0\n"));
@@ -85,7 +85,7 @@ async fn slow_callbacks_are_reported_in_flight_and_their_durations_accumulate() 
     assert_eq!(call.await.unwrap(), Ok(Unit));
 
     let snapshot = service.metrics_snapshot();
-    assert_eq!(snapshot.handle_call_inflight, 0, "{snapshot:?}");
+    assert_eq!(snapshot.handle_call_in_flight, 0, "{snapshot:?}");
     assert!(
         at_least(snapshot.handle_call_nanos_total, 400),
         "{snapshot:?}"
@@ -94,14 +94,14 @@ async fn slow_callbacks_are_reported_in_flight_and_their_durations_accumulate() 
 
     assert_eq!(service.of::<Gated>(id).stop().await, Ok(true));
     gates.entered.notified().await;
-    assert_eq!(service.metrics_snapshot().deactivate_inflight, 1);
+    assert_eq!(service.metrics_snapshot().deactivate_in_flight, 1);
     assert!(service
         .render_metrics()
         .contains("kxed_resident_deactivate_in_flight 1\n"));
     tokio::time::sleep(Duration::from_millis(200)).await;
     gates.release.notify_one();
     wait_until(
-        || service.metrics_snapshot().deactivate_inflight == 0,
+        || service.metrics_snapshot().deactivate_in_flight == 0,
         "deactivate 返回后在途数没有归零",
     )
     .await;

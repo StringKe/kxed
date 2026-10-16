@@ -2,7 +2,7 @@ use kxed_core::command::Command;
 
 /// 声明了参数却忘了写 `impl Command`。
 #[derive(Command)]
-#[command(name = "orders replay")]
+#[command(name = "orders retry")]
 struct ReplayOrder {
     order: u64,
 }

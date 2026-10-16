@@ -63,7 +63,7 @@ impl HasDeadline for Slot {
     }
 }
 
-/// 按 corr 分片，每次结算只锁一个分片；全表上限与在途 gauge 由 `ask_inflight` 原子计数统一记账。
+/// 按 corr 分片，每次结算只锁一个分片；全表上限与在途 gauge 由 `ask_in_flight` 原子计数统一记账。
 pub struct AskTable {
     slots: ShardedSlots<u128, Slot>,
     metrics: Arc<Metrics>,
@@ -85,7 +85,7 @@ impl AskTable {
         owner: AskOwner,
         deadline: Duration,
     ) -> Result<oneshot::Receiver<Result<ReplyParts, AskError>>, AskError> {
-        if !self.slots.try_reserve(&self.metrics.ask_inflight) {
+        if !self.slots.try_reserve(&self.metrics.ask_in_flight) {
             self.metrics.ask_table_full.fetch_add(1, Ordering::Relaxed);
             return Err(AskError::Overloaded);
         }
@@ -116,7 +116,7 @@ impl AskTable {
     }
 
     fn release(&self, count: usize) {
-        shards::release(&self.metrics.ask_inflight, count);
+        shards::release(&self.metrics.ask_in_flight, count);
     }
 
     fn take(&self, corr: u128) -> Option<Slot> {
@@ -192,7 +192,7 @@ impl AskTable {
     /// 空闲时不取锁：在途计数在登记前预占、移出后归还，读到 0 时表里没有可过期的项；
     /// 与并发插入的竞争至多把新项的超时推迟一个清扫周期。
     pub fn sweep(&self) {
-        if self.metrics.ask_inflight.load(Ordering::Acquire) == 0 {
+        if self.metrics.ask_in_flight.load(Ordering::Acquire) == 0 {
             return;
         }
         let expired = self.take_all(self.slots.expired(Instant::now()));

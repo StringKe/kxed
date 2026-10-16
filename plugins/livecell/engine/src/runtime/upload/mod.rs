@@ -111,7 +111,7 @@ impl LivecellRuntime {
             .release(ticket);
     }
 
-    /// 已写入存储、但浏览器没有拿到 200 的文件交回 handler 删除。结局计入 stats，
+    /// 已写入存储、但浏览器没有拿到 200 的文件交回 handler 删除。结局计入指标快照，
     /// 失败按窗口合并成一条 warn，调用方不必再逐条记录。
     pub async fn upload_discard(
         &self,

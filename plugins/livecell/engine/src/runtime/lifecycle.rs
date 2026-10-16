@@ -192,7 +192,7 @@ mod tests {
             .await
             .expect("a page skipped at the window end is not a drop failure");
         assert_eq!(drops.load(Ordering::Acquire), 2);
-        assert_eq!(runtime.stats().pages, 0);
+        assert_eq!(runtime.metrics_snapshot().pages, 0);
     }
 
     struct FailingDropComponent;
@@ -226,6 +226,6 @@ mod tests {
             .shutdown()
             .await
             .expect("a failed drop does not fail shutdown");
-        assert_eq!(runtime.stats().pages, 0);
+        assert_eq!(runtime.metrics_snapshot().pages, 0);
     }
 }

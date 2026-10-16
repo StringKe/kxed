@@ -54,7 +54,7 @@ async fn a_blocking_tick_is_reported_in_flight_and_its_duration_accumulates() {
     probe.started.notified().await;
 
     let snapshot = service.metrics_snapshot();
-    assert_eq!(snapshot.tick_inflight, 1);
+    assert_eq!(snapshot.tick_in_flight, 1);
     assert_eq!(snapshot.tick_total, 0);
     let rendered = service.render_metrics();
     assert!(rendered.contains("kxed_resident_tick_in_flight 1\n"));
@@ -70,7 +70,7 @@ async fn a_blocking_tick_is_reported_in_flight_and_its_duration_accumulates() {
     )
     .await;
     let snapshot = service.metrics_snapshot();
-    assert_eq!(snapshot.tick_inflight, 0);
+    assert_eq!(snapshot.tick_in_flight, 0);
     assert!(snapshot.tick_total >= 1, "{snapshot:?}");
     assert!(
         snapshot.tick_nanos_total >= Duration::from_secs(2).as_nanos() as u64,

@@ -5,8 +5,8 @@ use crate::registry::Registry;
 use crate::runtime::{run_scheduler, RuntimeShared};
 use crate::{
     CronPlacement, LocalCronPlacement, LocalTaskControlAdapter, MapReduceTask, MapTask, NormalTask,
-    TaskControlAdapter, TaskHandle, TaskId, TaskLookupError, TaskRegistrationError,
-    TaskRegistryError, TaskSettings, TaskSettingsError, TaskSpec, TaskSubmitError,
+    TaskControlAdapter, TaskHandle, TaskId, TaskLookupError, TaskRegisterError, TaskRegistryError,
+    TaskSettings, TaskSettingsError, TaskSpec, TaskSubmitError,
 };
 use std::any::TypeId;
 use std::marker::PhantomData;
@@ -232,14 +232,14 @@ impl TaskService {
         error
     }
 
-    fn check_storage<T: TaskSpec>(&self) -> Result<(), TaskRegistrationError> {
+    fn check_storage<T: TaskSpec>(&self) -> Result<(), TaskRegisterError> {
         match T::storage_refusal() {
             Some(refused) if !self.inner.durable_storage => Err(refused),
             _ => Ok(()),
         }
     }
 
-    pub fn register_normal<T: NormalTask>(&self) -> Result<(), TaskRegistrationError> {
+    pub fn register_normal<T: NormalTask>(&self) -> Result<(), TaskRegisterError> {
         self.check_storage::<T>()?;
         self.inner.registry.register_normal::<T>()?;
         if T::QUEUE != crate::DEFAULT_TASK_QUEUE {
@@ -252,12 +252,12 @@ impl TaskService {
         Ok(())
     }
 
-    pub fn register_map<T: MapTask>(&self) -> Result<(), TaskRegistrationError> {
+    pub fn register_map<T: MapTask>(&self) -> Result<(), TaskRegisterError> {
         self.check_storage::<T>()?;
         self.inner.registry.register_map::<T>()
     }
 
-    pub fn register_map_reduce<T: MapReduceTask>(&self) -> Result<(), TaskRegistrationError> {
+    pub fn register_map_reduce<T: MapReduceTask>(&self) -> Result<(), TaskRegisterError> {
         self.check_storage::<T>()?;
         self.inner.registry.register_map_reduce::<T>()
     }
@@ -277,7 +277,7 @@ impl TaskService {
         if let Some(durable) = self.inner.durable.get() {
             return self.lookup_stored::<T>(durable, id).await;
         }
-        let Some(entry) = self.inner.runtime.lookup(id) else {
+        let Some(entry) = self.inner.runtime.get(id) else {
             return self.lookup_remote::<T>(id).await;
         };
         if entry.kind != T::KEY || entry.type_id != TypeId::of::<T>() {

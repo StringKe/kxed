@@ -121,20 +121,23 @@ async fn stats_report_live_pages_and_count_global_capacity_rejections() {
             dropped: Arc::new(AtomicUsize::new(0)),
         })
         .unwrap();
-    assert_eq!(runtime.stats(), LivecellMetricsSnapshot::default());
+    assert_eq!(
+        runtime.metrics_snapshot(),
+        LivecellMetricsSnapshot::default()
+    );
     let viewer = Viewer::anonymous();
     let mounted = runtime.mount("/a", None, viewer.clone()).await.unwrap();
     assert_eq!(
         runtime.mount("/a", None, viewer).await.err(),
         Some(MountError::Capacity)
     );
-    let stats = runtime.stats();
+    let stats = runtime.metrics_snapshot();
     assert_eq!((stats.pages, stats.sessions), (1, 1));
     assert_eq!(stats.capacity_rejected, 1);
 
     runtime.drop_page(&mounted.page).await.unwrap();
-    assert_eq!(runtime.stats().pages, 0);
-    assert_eq!(runtime.stats().capacity_rejected, 1);
+    assert_eq!(runtime.metrics_snapshot().pages, 0);
+    assert_eq!(runtime.metrics_snapshot().capacity_rejected, 1);
 }
 
 #[tokio::test]

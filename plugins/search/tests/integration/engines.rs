@@ -4,7 +4,7 @@ use kxed_core::testing::PluginHarness;
 use kxed_core::ConfigLoader;
 use kxed_plugin_seaorm::SeaOrmPlugin;
 use kxed_plugin_search::{
-    IndexSchema, LakeEngine, RefreshSetting, Scope, Search, SearchBackend, SearchConfig,
+    ConfiguredSearchEngine, IndexSchema, LakeEngine, RefreshSetting, Scope, Search, SearchConfig,
     SearchEngine, SearchEngineKind, SearchError, SearchPlugin, SearchRequest, TextMatchSetting,
 };
 use std::fs;
@@ -155,11 +155,11 @@ async fn plugin_builds_the_selected_engine_without_connecting() {
         assert!(running.readiness().is_ready(), "{engine}");
         let search = running.require_state::<Search>().unwrap();
         let expected = match search.engine() {
-            SearchBackend::Elasticsearch(_) => "elasticsearch",
-            SearchBackend::OpenSearch(_) => "opensearch",
-            SearchBackend::ClickHouse(_) => "clickhouse",
-            SearchBackend::Meilisearch(_) => "meilisearch",
-            SearchBackend::Typesense(_) => "typesense",
+            ConfiguredSearchEngine::Elasticsearch(_) => "elasticsearch",
+            ConfiguredSearchEngine::OpenSearch(_) => "opensearch",
+            ConfiguredSearchEngine::ClickHouse(_) => "clickhouse",
+            ConfiguredSearchEngine::Meilisearch(_) => "meilisearch",
+            ConfiguredSearchEngine::Typesense(_) => "typesense",
             _ => "other",
         };
         assert_eq!(expected, engine);
@@ -186,9 +186,9 @@ async fn lake_is_published_beside_the_main_engine() {
         .await
         .unwrap();
     let main = running.require_state::<Search>().unwrap();
-    assert!(matches!(main.engine(), SearchBackend::Database(_)));
+    assert!(matches!(main.engine(), ConfiguredSearchEngine::Database(_)));
     let lake = running.require_state::<Search<LakeEngine>>().unwrap();
-    assert!(lake.caps().raw_sql);
+    assert!(lake.capabilities().raw_sql);
     running.shutdown().await.unwrap();
 
     let mut without = harness().boot().await.unwrap();

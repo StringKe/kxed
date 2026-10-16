@@ -8,7 +8,7 @@ mod first {
     use kxed::prelude::*;
 
     #[derive(Command)]
-    #[command(name = "orders replay")]
+    #[command(name = "orders retry")]
     pub struct Replay {}
 
     impl Command for Replay {
@@ -22,7 +22,7 @@ mod second {
     use kxed::prelude::*;
 
     #[derive(Command)]
-    #[command(name = "orders replay")]
+    #[command(name = "orders retry")]
     pub struct Replay {}
 
     impl Command for Replay {
@@ -63,7 +63,7 @@ impl Command for TaskExport {
     }
 }
 
-const DUPLICATE: &str = "command \"orders replay\" is declared by command_conflict::first::Replay and command_conflict::second::Replay";
+const DUPLICATE: &str = "command \"orders retry\" is declared by command_conflict::first::Replay and command_conflict::second::Replay";
 
 fn app() -> App {
     let loader = ConfigLoader::testing()
@@ -110,7 +110,7 @@ fn assert_all_conflicts(text: &str) {
 async fn every_dispatch_exits_70_and_names_both_declarations() {
     // 裸 `orders` 是被冲突挤出命令树的叶子：也要报冲突，不能被当成缺子命令的用法错误。
     for argv in [
-        &["orders", "replay"][..],
+        &["orders", "retry"][..],
         &["orders"][..],
         &["orders", "--help"][..],
         &["about"][..],

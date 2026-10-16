@@ -3,7 +3,7 @@ use crate::support;
 use kxed_task::{
     CancellationToken, ChildKey, CronSchedule, IdempotencyKey, InstanceTrigger, MapChildOutcome,
     MapReport, NormalTask, RetryPolicy, TaskCtx, TaskFailure, TaskMode, TaskOptionsError,
-    TaskOutcome, TaskRegistrationError, TaskService, TaskServiceError, TaskSettings, TaskSpec,
+    TaskOutcome, TaskRegisterError, TaskService, TaskServiceError, TaskSettings, TaskSpec,
     TaskStatus, TaskSubmitError, MAX_REMOTE_ENCODED_BYTES, MAX_TASK_INPUT_BYTES,
     MAX_TASK_RESULT_BYTES, MIN_ENCODED_RESULT_BYTES, REQUEST_ENVELOPE_OVERHEAD,
 };
@@ -72,23 +72,23 @@ async fn registry_rejects_duplicate_mode_and_schema_declarations() {
     service.register_normal::<EchoTask>().unwrap();
     assert_eq!(
         service.register_normal::<EchoTask>(),
-        Err(TaskRegistrationError::DuplicateKey(EchoTask::KEY))
+        Err(TaskRegisterError::DuplicateKey(EchoTask::KEY))
     );
     assert!(matches!(
         service.register_normal::<WrongMode>(),
-        Err(TaskRegistrationError::ModeMismatch { .. })
+        Err(TaskRegisterError::ModeMismatch { .. })
     ));
     assert!(matches!(
         service.register_normal::<DuplicateName>(),
-        Err(TaskRegistrationError::DuplicateName { .. })
+        Err(TaskRegisterError::DuplicateName { .. })
     ));
     assert!(matches!(
         service.register_normal::<InvalidSchema>(),
-        Err(TaskRegistrationError::InvalidVersion { .. })
+        Err(TaskRegisterError::InvalidVersion { .. })
     ));
     assert!(matches!(
         service.register_normal::<ReservedKind>(),
-        Err(TaskRegistrationError::ReservedKey { key: 31 })
+        Err(TaskRegisterError::ReservedKey { key: 31 })
     ));
     service.shutdown().await.unwrap();
 }
@@ -283,7 +283,7 @@ async fn declared_limits_above_the_remote_frame_are_rejected_at_registration() {
     let huge_input = service.register_normal::<HugeInput>().unwrap_err();
     assert_eq!(
         huge_input,
-        TaskRegistrationError::InvalidInputLimit {
+        TaskRegisterError::InvalidInputLimit {
             name: "test.huge-input",
             declared: HugeInput::MAX_ENCODED_INPUT_BYTES,
             limit: MAX_TASK_INPUT_BYTES,
@@ -297,7 +297,7 @@ async fn declared_limits_above_the_remote_frame_are_rejected_at_registration() {
     );
     assert_eq!(
         service.register_normal::<HugeResult>(),
-        Err(TaskRegistrationError::InvalidResultLimit {
+        Err(TaskRegisterError::InvalidResultLimit {
             name: "test.huge-result",
             declared: MAX_REMOTE_ENCODED_BYTES + 1,
             min: MIN_ENCODED_RESULT_BYTES,
@@ -306,7 +306,7 @@ async fn declared_limits_above_the_remote_frame_are_rejected_at_registration() {
     );
     assert_eq!(
         service.register_normal::<EnvelopeResult>(),
-        Err(TaskRegistrationError::InvalidResultLimit {
+        Err(TaskRegisterError::InvalidResultLimit {
             name: "test.envelope-result",
             declared: MAX_REMOTE_ENCODED_BYTES,
             min: MIN_ENCODED_RESULT_BYTES,
@@ -315,7 +315,7 @@ async fn declared_limits_above_the_remote_frame_are_rejected_at_registration() {
     );
     assert_eq!(
         service.register_normal::<EnvelopeInput>(),
-        Err(TaskRegistrationError::InvalidInputLimit {
+        Err(TaskRegisterError::InvalidInputLimit {
             name: "test.envelope-input",
             declared: MAX_TASK_INPUT_BYTES + 1,
             limit: MAX_TASK_INPUT_BYTES,

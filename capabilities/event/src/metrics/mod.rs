@@ -8,7 +8,7 @@ mod render;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct EventMetricsSnapshot {
     pub drop_total: u64,
-    pub inflight_bytes: usize,
+    pub in_flight_bytes: usize,
     pub process_byte_reject_total: u64,
     pub subscriber_byte_reject_total: u64,
     pub subscriber_item_reject_total: u64,
@@ -18,7 +18,7 @@ pub struct EventMetricsSnapshot {
     pub durable_skipped_total: u64,
     pub handler_total: u64,
     pub handler_nanos_total: u64,
-    pub handler_inflight: u64,
+    pub handler_in_flight: u64,
 }
 
 /// handler 调用的完成数、累计耗时与在途数；handler 没有执行时限，卡住只能从这三项看出来。
@@ -169,10 +169,10 @@ impl EventMetrics {
         self.panic_total.fetch_add(1, Ordering::Relaxed);
     }
 
-    pub(crate) fn snapshot(&self, inflight_bytes: usize) -> EventMetricsSnapshot {
+    pub(crate) fn snapshot(&self, in_flight_bytes: usize) -> EventMetricsSnapshot {
         EventMetricsSnapshot {
             drop_total: self.drop_total.load(Ordering::Relaxed),
-            inflight_bytes,
+            in_flight_bytes,
             process_byte_reject_total: self.process_byte_reject_total.load(Ordering::Relaxed),
             subscriber_byte_reject_total: self.subscriber_byte_reject_total.load(Ordering::Relaxed),
             subscriber_item_reject_total: self.subscriber_item_reject_total.load(Ordering::Relaxed),
@@ -182,7 +182,7 @@ impl EventMetrics {
             durable_skipped_total: self.durable_skipped_total.load(Ordering::Relaxed),
             handler_total: self.handlers.completed.load(Ordering::Relaxed),
             handler_nanos_total: self.handlers.nanos.load(Ordering::Relaxed),
-            handler_inflight: self.handlers.inflight.load(Ordering::Relaxed),
+            handler_in_flight: self.handlers.inflight.load(Ordering::Relaxed),
         }
     }
 

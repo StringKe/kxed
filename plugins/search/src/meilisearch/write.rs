@@ -2,7 +2,8 @@ use super::batch::write_ops;
 use super::{missing_index, task, MeilisearchEngine};
 use crate::http::{HttpClient, Reply};
 use crate::{
-    IndexOp, IndexSchema, IndexWriter, OpOutcome, SearchError, MAX_ANALYTICS_ROWS, MAX_WINDOW,
+    IndexOperation, IndexSchema, IndexWriter, OperationOutcome, SearchError, MAX_ANALYTICS_ROWS,
+    MAX_WINDOW,
 };
 use reqwest::Method;
 use serde::{Deserialize, Serialize};
@@ -67,31 +68,36 @@ impl IndexWriter for MeilisearchEngine {
         key: &str,
         version: u64,
         document: Value,
-    ) -> Result<OpOutcome, SearchError> {
-        let ops = vec![IndexOp::Upsert {
+    ) -> Result<OperationOutcome, SearchError> {
+        let ops = vec![IndexOperation::Upsert {
             key: key.to_owned(),
             version,
             document,
         }];
         let mut outcomes = self.upsert_batch(index, ops).await?;
-        Ok(outcomes.pop().unwrap_or(OpOutcome::Applied))
+        Ok(outcomes.pop().unwrap_or(OperationOutcome::Applied))
     }
 
-    async fn delete(&self, index: &str, key: &str, version: u64) -> Result<OpOutcome, SearchError> {
-        let ops = vec![IndexOp::Delete {
+    async fn delete(
+        &self,
+        index: &str,
+        key: &str,
+        version: u64,
+    ) -> Result<OperationOutcome, SearchError> {
+        let ops = vec![IndexOperation::Delete {
             key: key.to_owned(),
             version,
         }];
         let mut outcomes = self.upsert_batch(index, ops).await?;
-        Ok(outcomes.pop().unwrap_or(OpOutcome::Applied))
+        Ok(outcomes.pop().unwrap_or(OperationOutcome::Applied))
     }
 
     /// 整次写入以 `timeout + task_timeout` 为界，与同步配置校验的单次写入期限一致；到期丢弃的 task 在后台取消。
     async fn upsert_batch(
         &self,
         index: &str,
-        ops: Vec<IndexOp>,
-    ) -> Result<Vec<OpOutcome>, SearchError> {
+        ops: Vec<IndexOperation>,
+    ) -> Result<Vec<OperationOutcome>, SearchError> {
         let write = async {
             let key_field = self.primary_key(index).await?;
             let uid = self.uid(index);

@@ -1,5 +1,5 @@
 //! Meilisearch v1.x 引擎：检索、写入与单字段 facet 分布分析。
-//! 写入没有外部版本号（`caps().external_versions = false`）：Meilisearch 不支持乐观并发写入，
+//! 写入没有外部版本号（`capabilities().external_versions = false`）：Meilisearch 不支持乐观并发写入，
 //! 乱序写入的防护完全交给同步层按 key 串行处理，引擎不做读后写探测（见 upsert_batch 的说明）。
 
 mod analytics;
@@ -13,7 +13,7 @@ mod write;
 pub use config::MeilisearchConfig;
 
 use crate::http::{Auth, HttpClient};
-use crate::{Engine, EngineCaps, SearchError};
+use crate::{Engine, EngineCapabilities, SearchError};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::{PoisonError, RwLock};
@@ -108,8 +108,8 @@ impl MeilisearchEngine {
 }
 
 impl Engine for MeilisearchEngine {
-    fn caps(&self) -> EngineCaps {
-        EngineCaps {
+    fn capabilities(&self) -> EngineCapabilities {
+        EngineCapabilities {
             relevance: true,
             full_text: true,
             filters: true,
@@ -127,7 +127,7 @@ fn missing_index(index: &str) -> SearchError {
     ))
 }
 
-/// Meilisearch 返回的主键值折成字符串，与 `SearchHits.keys`、`IndexOp` 的字符串 key 对齐。
+/// Meilisearch 返回的主键值折成字符串，与 `SearchHits.keys`、`IndexOperation` 的字符串 key 对齐。
 fn value_key(value: &Value) -> Option<String> {
     match value {
         Value::String(text) => Some(text.clone()),

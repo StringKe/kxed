@@ -49,7 +49,7 @@ pub(super) fn http2_builder(
         .max_concurrent_streams(settings.max_concurrent_streams)
         .max_header_list_size(settings.max_header_list_size)
         .initial_stream_window_size(settings.initial_stream_window_size)
-        .max_send_buf_size(settings.max_send_buf_size)
+        .max_send_buf_size(settings.max_send_buffer_bytes)
         .keep_alive_interval(settings.keep_alive_interval)
         .keep_alive_timeout(settings.keep_alive_timeout)
         .max_pending_accept_reset_streams(MAX_PENDING_ACCEPT_RESETS)

@@ -136,7 +136,7 @@ async fn steps_and_rollbacks_keep_records_and_tables_in_step() {
     let cause = failed.error.to_string();
     assert!(cause.contains("scripted down failure"), "{cause}");
     assert_eq!(failed.migration.as_deref(), Some(TAGS));
-    assert!(!failed.missing_down());
+    assert!(!failed.is_missing_down());
     // PostgreSQL 把已经回滚的 `links` 一起撤回；MySQL 系的 DROP TABLE 已隐式提交，`links` 保持已回滚。
     let expected = if mysql {
         [true, true, false]
@@ -213,7 +213,7 @@ async fn a_migration_without_down_is_reported_by_name_and_stays_applied() {
     assert_eq!(migrations.up(None).await.unwrap(), names(&[ONE_WAY]));
 
     let failed = migrations.down(1).await.unwrap_err();
-    assert!(failed.missing_down(), "{:?}", failed.error);
+    assert!(failed.is_missing_down(), "{:?}", failed.error);
     assert_eq!(failed.migration.as_deref(), Some(ONE_WAY));
     assert!(failed.rolled_back.is_empty(), "{:?}", failed.rolled_back);
     assert!(failed.to_string().contains("has no down()"), "{failed}");

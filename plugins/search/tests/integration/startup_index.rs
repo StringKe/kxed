@@ -9,7 +9,7 @@ use axum::Router;
 use kxed_core::testing::PluginHarness;
 use kxed_plugin_seaorm::SeaOrmPlugin;
 use kxed_plugin_search::sync::SyncRegistry;
-use kxed_plugin_search::{OpOutcome, Search, SearchError, SearchPlugin};
+use kxed_plugin_search::{OperationOutcome, Search, SearchError, SearchPlugin};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use tempfile::TempDir;
@@ -111,8 +111,14 @@ async fn an_engine_unreachable_at_startup_gets_the_index_before_the_first_write(
     assert_eq!(cluster.position(BULK), None);
 
     cluster.down.store(false, Ordering::SeqCst);
-    assert_eq!(search.sync::<Item>(&model, 2).await, Ok(OpOutcome::Applied));
-    assert_eq!(search.sync::<Item>(&model, 3).await, Ok(OpOutcome::Applied));
+    assert_eq!(
+        search.sync::<Item>(&model, 2).await,
+        Ok(OperationOutcome::Applied)
+    );
+    assert_eq!(
+        search.sync::<Item>(&model, 3).await,
+        Ok(OperationOutcome::Applied)
+    );
     assert_eq!(cluster.creates.load(Ordering::SeqCst), 1);
     let created = cluster.position(CREATE).expect("the index is created");
     let written = cluster.position(BULK).expect("the document is written");
@@ -143,7 +149,7 @@ async fn concurrent_first_writes_share_one_index_creation() {
         })
     });
     for write in futures_util::future::join_all(writes).await {
-        assert_eq!(write.unwrap(), Ok(OpOutcome::Applied));
+        assert_eq!(write.unwrap(), Ok(OperationOutcome::Applied));
     }
     let probes = cluster.requests.lock().unwrap()[recovered..]
         .iter()

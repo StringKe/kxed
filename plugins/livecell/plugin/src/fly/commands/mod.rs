@@ -1,4 +1,4 @@
-//! Fly 账户的运维命令：开户、查询、停用、重置密码、建租户、管理成员与 TOTP 的迁入、清除和换密钥后的重新加密。写入经 `AccountService::admin`，
+//! Fly 账户的运维命令：开户、查询、停用、重置密码、建租户、管理成员与 TOTP 的迁入、清除和换密钥后的重新加密。写入经 `AccountService::admin_ref`，
 //! 与后台开户走同一套密码哈希与密钥加密；密码和密钥不出现在 argv 与进程列表里，读法见 `kxed_core::command::prompt_password`。
 
 mod member;

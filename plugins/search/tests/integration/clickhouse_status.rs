@@ -5,8 +5,8 @@ use axum::http::{StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::Router;
 use kxed_plugin_search::{
-    AnalyticsEngine, ClickHouseEngine, ClickHouseOptions, FieldType, Filter, IndexOp, IndexSchema,
-    IndexWriter, RawQuery, Scope, SearchEngine, SearchError, SearchRequest,
+    AnalyticsEngine, ClickHouseEngine, ClickHouseOptions, FieldType, Filter, IndexOperation,
+    IndexSchema, IndexWriter, RawQuery, Scope, SearchEngine, SearchError, SearchRequest,
 };
 use serde_json::json;
 use std::sync::{Arc, Mutex};
@@ -67,8 +67,8 @@ async fn engine() -> (ClickHouseEngine, Log) {
     (engine, stub.queries)
 }
 
-fn ops() -> Vec<IndexOp> {
-    vec![IndexOp::Upsert {
+fn ops() -> Vec<IndexOperation> {
+    vec![IndexOperation::Upsert {
         key: "1".into(),
         version: 1,
         document: json!({"title": "a"}),
@@ -239,13 +239,13 @@ fn array_params(query: &str) -> Vec<String> {
 #[tokio::test]
 async fn version_lookups_pass_keys_as_one_array_parameter() {
     let (engine, stub) = engine_with((StatusCode::INTERNAL_SERVER_ERROR, "252")).await;
-    let mut ops: Vec<IndexOp> = (0..2_500)
-        .map(|n| IndexOp::Delete {
+    let mut ops: Vec<IndexOperation> = (0..2_500)
+        .map(|n| IndexOperation::Delete {
             key: format!("k{n}"),
             version: 1,
         })
         .collect();
-    ops.push(IndexOp::Delete {
+    ops.push(IndexOperation::Delete {
         key: "a'b\\c\td".into(),
         version: 1,
     });

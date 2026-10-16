@@ -58,7 +58,7 @@ fn defaults_are_the_literal_text() {
 fn a_declaration_using_every_argument_form_expands() {
     let input: DeriveInput = parse_quote! {
         /// 重放。
-        #[command(name = "orders replay", destructive, plugin = Billing, about = "Replay", long_about = "More.")]
+        #[command(name = "orders retry", destructive, plugin = Billing, about = "Replay", long_about = "More.")]
         struct Replay {
             /// 订单号
             order: u64,

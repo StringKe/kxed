@@ -9,7 +9,7 @@ pub(super) async fn through_the_shared_service(db: &DatabaseConnection) {
     let fixture = fixture(db).await;
     let shared = SharedAccountService::new(fixture.accounts);
     let admin = shared
-        .admin()
+        .admin_ref()
         .expect("SeaOrmAccountService provides admin operations");
     admin.create_tenant("initech", "Initech").await.unwrap();
     let account = NewAccount {
@@ -102,7 +102,7 @@ pub(super) async fn through_the_shared_service(db: &DatabaseConnection) {
 /// 管理员重置不需要当前密码：旧密码与旧安全戳随之失效，新密码可以登录。
 async fn reset_password(shared: &SharedAccountService, alice: i64) {
     const RESET: &str = "reset-password-for-unit-tests";
-    let admin = shared.admin().unwrap();
+    let admin = shared.admin_ref().unwrap();
     let viewer = Fixture::viewer(alice);
     let AccountLogin::Authenticated(before) = shared.login("alice", PASSWORD, None).await.unwrap()
     else {

@@ -202,7 +202,7 @@ pub async fn empty_sources_return_empty_groups(fixture: &Fixture) {
 
 /// 语句没写 `LIMIT` 时只取回 `limit` 行并置 `truncated`。
 pub async fn raw_rows_stop_at_the_limit(fixture: &Fixture) {
-    if !fixture.search.caps().raw_sql {
+    if !fixture.search.capabilities().raw_sql {
         return;
     }
     let result = fixture
@@ -216,7 +216,7 @@ pub async fn raw_rows_stop_at_the_limit(fixture: &Fixture) {
 
 /// 一亿行的结果集上 `limit` 约束调用耗时：调用不等服务端产出或传完其余行。
 pub async fn raw_limit_bounds_the_call_on_a_large_result(fixture: &Fixture) {
-    if !fixture.search.caps().raw_sql {
+    if !fixture.search.capabilities().raw_sql {
         return;
     }
     let digits = "(SELECT 0 AS n UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7 UNION ALL SELECT 8 UNION ALL SELECT 9)";
@@ -251,7 +251,7 @@ pub async fn analytics_and_raw_limits_are_capped(fixture: &Fixture) {
         .unwrap_err();
     assert!(matches!(error, SearchError::InvalidRequest(_)), "{error}");
 
-    if !fixture.search.caps().raw_sql {
+    if !fixture.search.capabilities().raw_sql {
         return;
     }
     let accepted = fixture
@@ -282,13 +282,13 @@ pub async fn raw_sql_is_read_only(fixture: &Fixture) {
     ];
     for sql in writes {
         let error = fixture.search.raw(RawQuery::new(sql)).await.unwrap_err();
-        if fixture.search.caps().raw_sql {
+        if fixture.search.capabilities().raw_sql {
             assert!(matches!(error, SearchError::InvalidRequest(_)), "{error}");
         } else {
             assert!(matches!(error, SearchError::Unsupported(_)), "{error}");
         }
     }
-    if !fixture.search.caps().raw_sql {
+    if !fixture.search.capabilities().raw_sql {
         return;
     }
     let sql = fixture.raw_status_sql();

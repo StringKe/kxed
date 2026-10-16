@@ -74,7 +74,7 @@ impl Command for UserPassword {
         let accounts = accounts(ctx)?;
         let admin = accounts.admin()?;
         let password = prompt_password(admin.min_password_chars()).await?;
-        admin.set_password(user, password.expose_secret()).await?;
+        admin.set_password(user, password).await?;
         Ok(Record::new()
             .field("user", user)
             .field("reset", true)

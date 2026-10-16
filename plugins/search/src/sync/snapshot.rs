@@ -3,7 +3,7 @@
 
 use super::batch;
 use crate::hydrate::key_value;
-use crate::{IndexOp, SearchError, Searchable};
+use crate::{IndexOperation, SearchError, Searchable};
 use kxed_plugin_seaorm::sea_orm::sea_query::ColumnType;
 use kxed_plugin_seaorm::sea_orm::{ColumnTrait, DatabaseConnection, QueryFilter};
 use std::collections::HashMap;
@@ -25,15 +25,15 @@ impl<M: Searchable> Rows<M> {
     }
 
     /// 文档无法序列化时返回它的 key。
-    pub(super) fn op(&self, model: &M::Model) -> Result<IndexOp, String> {
+    pub(super) fn op(&self, model: &M::Model) -> Result<IndexOperation, String> {
         let (key, version) = (M::key(model), self.version);
         match M::document(model).map(serde_json::to_value) {
-            Some(Ok(document)) => Ok(IndexOp::Upsert {
+            Some(Ok(document)) => Ok(IndexOperation::Upsert {
                 key,
                 version,
                 document,
             }),
-            None => Ok(IndexOp::Delete { key, version }),
+            None => Ok(IndexOperation::Delete { key, version }),
             Some(Err(_)) => Err(key),
         }
     }
@@ -43,7 +43,7 @@ impl<M: Searchable> Rows<M> {
         &self,
         db: &DatabaseConnection,
         keys: Vec<String>,
-    ) -> Result<Vec<(String, Option<IndexOp>)>, SearchError> {
+    ) -> Result<Vec<(String, Option<IndexOperation>)>, SearchError> {
         let mut values = Vec::with_capacity(keys.len());
         for key in &keys {
             if let Some(value) = key_value(&self.column_type, key)? {
@@ -69,7 +69,7 @@ impl<M: Searchable> Rows<M> {
             .into_iter()
             .map(|key| {
                 let op = found.remove(&key).unwrap_or_else(|| {
-                    Some(IndexOp::Delete {
+                    Some(IndexOperation::Delete {
                         key: key.clone(),
                         version,
                     })
@@ -83,7 +83,7 @@ impl<M: Searchable> Rows<M> {
     pub(super) async fn stale(
         &self,
         db: &DatabaseConnection,
-        written: &[IndexOp],
+        written: &[IndexOperation],
     ) -> Result<Vec<(String, String)>, SearchError> {
         let keys = written.iter().map(|op| batch::key(op).to_owned()).collect();
         let current = self.reload(db, keys).await?;

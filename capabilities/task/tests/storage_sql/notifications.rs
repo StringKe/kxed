@@ -5,7 +5,7 @@ use bytes::Bytes;
 use kxed_core::testing::{geometric_midpoint, PluginHarness, RunningPluginHarness};
 use kxed_task::{
     LocalTaskControlAdapter, TaskControlAdapter, TaskControlFanout, TaskControlFuture,
-    TaskControlOp, TaskOutcome, TaskOwnerTag, TaskPlugin, TaskService, TaskSettings,
+    TaskControlOperation, TaskOutcome, TaskOwnerTag, TaskPlugin, TaskService, TaskSettings,
 };
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
@@ -24,14 +24,19 @@ impl TaskControlAdapter for Link {
         }
     }
 
-    fn broadcast(&self, op: TaskControlOp, wire: Bytes, deadline: Duration) -> TaskControlFanout {
+    fn broadcast(
+        &self,
+        op: TaskControlOperation,
+        wire: Bytes,
+        deadline: Duration,
+    ) -> TaskControlFanout {
         LocalTaskControlAdapter.broadcast(op, wire, deadline)
     }
 
     fn send_to(
         &self,
         target: TaskOwnerTag,
-        op: TaskControlOp,
+        op: TaskControlOperation,
         wire: Bytes,
         deadline: Duration,
     ) -> TaskControlFuture {

@@ -207,7 +207,7 @@ impl EventFanout {
         &self.inner.metrics
     }
 
-    pub(crate) fn inflight_bytes(&self) -> usize {
+    pub(crate) fn in_flight_bytes(&self) -> usize {
         EVENT_PROCESS_BYTE_CAPACITY - self.inner.process_bytes.available_permits()
     }
 

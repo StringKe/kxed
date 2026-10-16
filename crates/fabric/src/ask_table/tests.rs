@@ -281,11 +281,11 @@ fn concurrent_inserts_respect_table_and_peer_limits() {
     let local = accepted(AskOwner::Local, 1 << 20);
     assert_eq!(remote.len() + local.len(), ASK_SLOTS);
     assert_eq!(
-        metrics.ask_inflight.load(Ordering::Acquire),
+        metrics.ask_in_flight.load(Ordering::Acquire),
         ASK_SLOTS as u64
     );
     table.fail_all(AskError::Closed);
-    assert_eq!(metrics.ask_inflight.load(Ordering::Acquire), 0);
+    assert_eq!(metrics.ask_in_flight.load(Ordering::Acquire), 0);
     assert_eq!(table.quota.used(NodeId(1)), 0);
 }
 

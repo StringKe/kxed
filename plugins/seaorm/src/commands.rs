@@ -212,7 +212,7 @@ fn rollback_failed(failure: &RollbackError) -> AppErr {
     } else {
         ""
     };
-    if failure.missing_down() {
+    if failure.is_missing_down() {
         return AppErr::unprocessable(format!("{failure}{unknown}")).with_code(NO_DOWN_CODE);
     }
     crate::cause::warn("database migration rollback failed", &failure.error);

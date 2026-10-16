@@ -15,7 +15,7 @@ struct Restock {
     unique = "restock:{sku}",
     unique_until = "started",
     exclusive = "shelf:{sku}",
-    exclusive_mode = "skip"
+    exclusive_policy = "skip"
 )]
 impl NormalTask for Restock {
     async fn run(self, _: &TaskCtx) -> Result<(), AppErr> {

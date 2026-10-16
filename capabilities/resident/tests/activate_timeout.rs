@@ -125,7 +125,7 @@ async fn queued_calls_time_out_with_the_activation_and_the_next_call_reactivates
     let snapshot = service.metrics_snapshot();
     assert_eq!(snapshot.activate_timeout, 1);
     assert_eq!(snapshot.activate_ok, 0);
-    assert_eq!(snapshot.activate_inflight, 0);
+    assert_eq!(snapshot.activate_in_flight, 0);
     assert_eq!(snapshot.call_retried_total, 0, "Timeout is terminal");
     assert_eq!(
         snapshot.handle_call_ok, 0,
@@ -173,7 +173,7 @@ async fn a_remote_caller_gets_timeout_when_the_owner_activate_stalls() {
     );
     let snapshot = service.metrics_snapshot();
     assert_eq!(snapshot.activate_timeout, 1);
-    assert_eq!(snapshot.activate_inflight, 0);
+    assert_eq!(snapshot.activate_in_flight, 0);
 
     service.drain();
     assert!(service.wait_drained(kxed_core::testing::EVENT_LIMIT).await);

@@ -87,14 +87,14 @@ async fn a_remount_with_an_unknown_forward_outcome_does_not_fork_the_session() {
     let remount = json!({"version": 1, "connection": "c", "page": foreign, "csrf": "x",
                          "revision": 3, "event_id": "remount-1", "kind": "remount", "target": "/probe",
                          "payload": {}, "updates": [], "calls": []});
-    let pages = runtime.stats().pages;
+    let pages = runtime.metrics_snapshot().pages;
     let request = Request::post("/_livecell")
         .header(header::CONTENT_TYPE, "application/json")
         .header(header::COOKIE, format!("kxed_livecell_session={foreign}"))
         .body(Body::from(remount.to_string()))
         .unwrap();
     let response = router.oneshot(request).await.unwrap();
-    let after = runtime.stats().pages;
+    let after = runtime.metrics_snapshot().pages;
     let metrics = forward.render_metrics();
     running.shutdown().await.expect("shutdown livecell");
 
@@ -133,7 +133,7 @@ async fn a_first_screen_refused_by_a_stopped_owner_renders_locally() {
         .body(Body::empty())
         .unwrap();
     let response = router.oneshot(request).await.unwrap();
-    let pages = runtime.stats().pages;
+    let pages = runtime.metrics_snapshot().pages;
     running.shutdown().await.expect("shutdown livecell");
 
     assert_eq!(response.status(), StatusCode::OK);

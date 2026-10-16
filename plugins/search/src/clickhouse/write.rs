@@ -1,7 +1,7 @@
 use super::client::{text_cell, Failure, Params, UNKNOWN_TABLE};
 use super::columns::{self, KEY, VERSION};
 use super::{no_index, ClickHouseEngine};
-use crate::{IndexOp, OpOutcome, SearchError};
+use crate::{IndexOperation, OperationOutcome, SearchError};
 use serde_json::Value;
 use std::collections::HashMap;
 
@@ -15,8 +15,8 @@ impl ClickHouseEngine {
     pub(super) async fn write(
         &self,
         index: &str,
-        ops: Vec<IndexOp>,
-    ) -> Result<Vec<OpOutcome>, SearchError> {
+        ops: Vec<IndexOperation>,
+    ) -> Result<Vec<OperationOutcome>, SearchError> {
         if ops.len() > self.max_batch_docs as usize {
             return Err(SearchError::invalid(format!(
                 "a clickhouse batch takes at most {} operations",
@@ -40,21 +40,23 @@ impl ClickHouseEngine {
         let mut body = String::new();
         for (position, op) in ops.iter().enumerate() {
             let (key, version, document) = match op {
-                IndexOp::Upsert {
+                IndexOperation::Upsert {
                     key,
                     version,
                     document,
                 } => (key, *version, Some(document)),
-                IndexOp::Delete { key, version } => (key, *version, None),
+                IndexOperation::Delete { key, version } => (key, *version, None),
             };
             if latest.get(key).is_some_and(|stored| *stored >= version) {
-                outcomes.push(OpOutcome::Ignored);
+                outcomes.push(OperationOutcome::Ignored);
                 continue;
             }
             let object = match document {
                 Some(Value::Object(object)) => Some(object),
                 Some(_) => {
-                    outcomes.push(OpOutcome::Failed("a document must be a JSON object".into()));
+                    outcomes.push(OperationOutcome::Failed(
+                        "a document must be a JSON object".into(),
+                    ));
                     continue;
                 }
                 None => None,
@@ -68,9 +70,9 @@ impl ClickHouseEngine {
                     body.push('\n');
                     latest.insert(key.clone(), version);
                     accepted.push(position);
-                    outcomes.push(OpOutcome::Applied);
+                    outcomes.push(OperationOutcome::Applied);
                 }
-                Err(message) => outcomes.push(OpOutcome::Failed(message)),
+                Err(message) => outcomes.push(OperationOutcome::Failed(message)),
             }
         }
         if accepted.is_empty() {
@@ -97,7 +99,7 @@ impl ClickHouseEngine {
             Err(Failure::Rejected(Some(UNKNOWN_TABLE), _)) => {
                 return Err(self.absent(index, no_index(index)))
             }
-            Err(Failure::Rejected(_, error)) => OpOutcome::Failed(error.to_string()),
+            Err(Failure::Rejected(_, error)) => OperationOutcome::Failed(error.to_string()),
         };
         for position in accepted {
             outcomes[position] = failed.clone();
@@ -119,12 +121,14 @@ impl ClickHouseEngine {
         &self,
         index: &str,
         table: &str,
-        ops: &[IndexOp],
+        ops: &[IndexOperation],
     ) -> Result<HashMap<String, u64>, SearchError> {
         let mut keys: Vec<&str> = ops
             .iter()
             .map(|op| match op {
-                IndexOp::Upsert { key, .. } | IndexOp::Delete { key, .. } => key.as_str(),
+                IndexOperation::Upsert { key, .. } | IndexOperation::Delete { key, .. } => {
+                    key.as_str()
+                }
             })
             .collect();
         keys.sort_unstable();

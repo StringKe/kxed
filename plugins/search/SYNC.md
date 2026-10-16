@@ -36,8 +36,8 @@ outbox 只记录 key，不记录内容与操作类型。relay 处理时回读当
 2. 读取导入进度，得到每个索引的导入版本 `fence` 与进行中的重建目标。进度在领取之后读：领到的行都已提交，这一轮读不到的导入必然在这些行提交之后才开始扫描，读到的是它们的新状态。
 3. 按 `(index, key)` 合并，版本取该 key 本轮领到的最大序号，按索引分组。
 4. 序号不超过 `fence` 的 key 换发新序号：追加新行后删除旧行，本轮不写入。原因见「导入」。
-5. 首次遇到的索引调用 `ensure_index`，再按 key 批量回读业务行生成 `IndexOp`。主索引写入整批 `Unavailable` 时（引擎把写入缺失索引也归为这一类，见下文）丢掉该索引已 ensure 的记录，下一轮重新调用，索引被外部删除或端点换了实例后由此自愈。该索引有双写中（进度为 `running` 或 `switching`）的重建时不调用 `ensure_index`，原因见「重建」。
-6. 按 `EngineCaps::max_batch_docs` 与 `max_batch_bytes` 切批调用 `upsert_batch`，版本号为序号。主索引某一批整批 `Unavailable` 后，同一索引本轮余下的批次不再发送，直接按不可达退避、不计 attempts。有进行中的重建时，主索引写入成功或整批 `Unavailable` 后同一批再写入重建目标，规则见「重建」。
+5. 首次遇到的索引调用 `ensure_index`，再按 key 批量回读业务行生成 `IndexOperation`。主索引写入整批 `Unavailable` 时（引擎把写入缺失索引也归为这一类，见下文）丢掉该索引已 ensure 的记录，下一轮重新调用，索引被外部删除或端点换了实例后由此自愈。该索引有双写中（进度为 `running` 或 `switching`）的重建时不调用 `ensure_index`，原因见「重建」。
+6. 按 `EngineCapabilities::max_batch_docs` 与 `max_batch_bytes` 切批调用 `upsert_batch`，版本号为序号。主索引某一批整批 `Unavailable` 后，同一索引本轮余下的批次不再发送，直接按不可达退避、不计 attempts。有进行中的重建时，主索引写入成功或整批 `Unavailable` 后同一批再写入重建目标，规则见「重建」。
 7. 结算后刷新积压指标。统计要扫描整个 outbox，无论是否领取满一批，每个 relay 至多每 5 秒刷新一次（`SyncRelay::with_status_interval` 可调整，`Duration::ZERO` 表示每个成功轮次都刷新），积压清零后 gauge 最多滞后一个间隔。统计有独立期限（2 秒，且不超过四分之一租约），不占用本轮剩余租约；失败或超时同样计入节流，只记 `warn` 与计数，不改变已结算的本轮结果。慢盘大积压下统计持续超时也不会让每个成功轮次都重跑全表扫描，代价是积压 gauge 停在旧值，由 `kxed_search_sync_status_last_success_timestamp_seconds` 发现。
 
 本地截止时间是租约开始后四分之三租约。提交每一批之前检查它，过了就不再提交；每次引擎写入也以它为期限，超时的请求被放弃。两种情况下剩余 key 都保持租约，计入 `RelayReport::abandoned` 与 `kxed_search_sync_ops_total{outcome="abandoned"}`，并记一条限频的 `warn`（`search sync relay abandoned keys at the round deadline`），到期后被任意 relay 重领；领取时已加的 attempts 不退还。
@@ -114,7 +114,7 @@ dead letter --replay_dead_letters--> pending（新序号）
 | 引擎 | 条件 | 行为 |
 |---|---|---|
 | Elasticsearch、OpenSearch | bulk 回包里每一条都是 `429` 或 `5xx` | 整批返回 `Unavailable` |
-| Elasticsearch、OpenSearch | 只有部分条目为 `429`、`503` 或错误类型为 `es_rejected_execution_exception` | 这些条目逐条返回 `OpOutcome::Unavailable`，relay 按不可达退避、不计 attempts，导入按整批不可达重试；其余 `5xx` 条目逐条 `Retryable` |
+| Elasticsearch、OpenSearch | 只有部分条目为 `429`、`503` 或错误类型为 `es_rejected_execution_exception` | 这些条目逐条返回 `OperationOutcome::Unavailable`，relay 按不可达退避、不计 attempts，导入按整批不可达重试；其余 `5xx` 条目逐条 `Retryable` |
 | ClickHouse | 写入是一条 INSERT，遇到可重试的异常码：过载，含 CPU 过载 `745` `SERVER_OVERLOADED`、配额超限 `201`、超时、副本暂不可用，以及磁盘空间不足 `243` 与写盘 IO 失败 `75`、`204`、`275`、`294` | 整批返回 `Unavailable`，写入前的版本预查遇到这些码时同样如此 |
 | Typesense | 磁盘或内存越过阈值后以 `422` 和 `running out of resource type` 拒绝写入 | 导入、按 id 删除、建 collection 与 `PUT /aliases` 同样返回 `Unavailable` |
 

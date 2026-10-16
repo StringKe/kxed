@@ -52,7 +52,7 @@ pub(super) async fn run(launcher: &Launcher, temp: &TempWorkspace) -> Result<(),
             .pid()
             .ok_or("R12: a running node has no pid")?;
         load.retire(nodes[leaving].http);
-        load.settle_inflight("R12").await?;
+        load.settle_in_flight("R12").await?;
         signal(retired, "-TERM").await?;
         let terminated = Instant::now();
         wait_exit(&mut nodes[leaving], EXIT).await?;

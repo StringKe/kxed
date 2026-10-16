@@ -285,7 +285,10 @@ impl RuntimeShared {
             _result: result,
             _running: running,
             _queue: queue,
-            _inflight: crate::runtime::InflightGuard::new(self.inflight.clone(), self.idle.clone()),
+            _in_flight: crate::runtime::InflightGuard::new(
+                self.inflight.clone(),
+                self.idle.clone(),
+            ),
         })
     }
 }

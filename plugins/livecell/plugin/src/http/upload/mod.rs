@@ -45,7 +45,7 @@ pub(super) async fn upload(
         Ok(viewer) => viewer,
         Err(error) => return error.into_response(),
     };
-    // 准入闸只覆盖到字节预留成功：此后读 body 与 handler 由 max_inflight_uploads 与字节预算约束，
+    // 准入闸只覆盖到字节预留成功：此后读 body 与 handler 由 max_in_flight_uploads 与字节预算约束，
     // 慢存储不再占着与命令共用的准入名额。
     let admission = match forward.as_ref() {
         Some(forward) => {

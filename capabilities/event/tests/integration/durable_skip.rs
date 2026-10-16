@@ -190,9 +190,9 @@ async fn a_plain_emit_skips_durable_subscribers_and_counts_it() {
 
     service.emit(Audited { value: 1 }).unwrap();
     service.emit(Audited { value: 2 }).unwrap();
-    assert_eq!(service.metrics().durable_skipped_total, 2);
+    assert_eq!(service.metrics_snapshot().durable_skipped_total, 2);
     assert!(service.render_metrics().contains(&format!("{series} 2")));
-    assert_eq!(service.metrics().drop_total, 0);
+    assert_eq!(service.metrics_snapshot().drop_total, 0);
 
     let outcome = kxed_event::invoke_durable(
         found,

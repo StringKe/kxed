@@ -193,7 +193,7 @@ pub fn verify(report: &Report, expected: usize) -> Result<(), String> {
     if counts.delivered != [expected; 2]
         || counts.duplicates != 0
         || counts.invalid != 0
-        || counts.inflight_bytes != 0
+        || counts.in_flight_bytes != 0
     {
         return Err(format!(
             "Event listener ledger mismatch: expected={expected}, {counts:?}"
@@ -221,7 +221,7 @@ mod tests {
                 byte_rejects: 0,
                 process_rejects: 0,
                 panics: 0,
-                inflight_bytes: 0,
+                in_flight_bytes: 0,
             },
             latencies: vec![],
             completion_latencies: vec![],

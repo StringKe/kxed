@@ -100,7 +100,7 @@ mod tests {
         .await;
 
         assert!(spent >= drop_timeout && spent < WINDOW_FLOOR, "{spent:?}");
-        assert_eq!(runtime.stats().drop_timeouts, 1);
+        assert_eq!(runtime.metrics_snapshot().drop_timeouts, 1);
     }
 
     #[tokio::test(start_paused = true)]
@@ -108,7 +108,7 @@ mod tests {
         let (spent, runtime) = shutdown_with_a_stuck_page(LivecellLimits::default()).await;
 
         assert!(spent >= WINDOW_FLOOR && spent < TOTAL, "{spent:?}");
-        assert_eq!(runtime.stats().drop_timeouts, 0);
+        assert_eq!(runtime.metrics_snapshot().drop_timeouts, 0);
     }
 
     #[derive(Clone, Default)]
