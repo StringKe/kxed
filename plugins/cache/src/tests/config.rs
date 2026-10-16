@@ -120,7 +120,7 @@ fn environment_values_override_the_file_and_defaults() {
     .unwrap();
     std::fs::write(
         root.path().join(".env"),
-        "KXED__CACHE__REDIS__PREFIX=from-env\nKXED__CACHE__REDIS__GENERATION_REFRESH=2s\n",
+        "KXED__CACHE__REDIS__PREFIX=from-env\nKXED__CACHE__REDIS__GENERATION_REFRESH_INTERVAL=2s\n",
     )
     .unwrap();
     let loader = || ConfigLoader::testing().root(root.path()).read_files(true);

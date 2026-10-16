@@ -317,5 +317,5 @@ async fn a_timed_out_source_is_logged_with_its_elapsed_time() {
         .find(|fields| fields["message"] == "authorization unavailable")
         .unwrap_or_else(|| panic!("missing unavailable log: {events:?}"));
     assert_eq!(event["timed_out"], "true");
-    assert!(event["elapsed"].starts_with('5'), "{event:?}");
+    assert!(event["elapsed_ms"].starts_with('5'), "{event:?}");
 }

@@ -111,7 +111,7 @@ fn unregistered_keys_with_sensitive_names_are_secret() {
         "private_keys_pem",
         // 编码过的 key 只能是密钥材料。
         "key_base64",
-        "token_key",
+        "token_key_base64",
         "app_key",
         "master_key",
         "hmac_key",
