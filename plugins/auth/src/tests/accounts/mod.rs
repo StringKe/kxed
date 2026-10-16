@@ -22,7 +22,7 @@ use kxed_core::crypto::MIN_APP_KEY_BYTES;
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::{AppErr, ExposeSecret, SecretString};
 use kxed_plugin_seaorm::SeaOrmPlugin;
-use sea_orm::DatabaseConnection;
+use sea_orm::{ConnectionTrait, DatabaseConnection};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const KEY: u8 = 7;
@@ -82,9 +82,14 @@ fn accounts(running: &RunningPluginHarness) -> SeaOrmAccounts {
 /// 合在一起会超出测试线程 2 MiB 的栈（MySQL 连接再叠一层 TLS 握手）。
 async fn contract(url: &str) {
     let mut running = Box::pin(harness(url).boot()).await.unwrap();
+    let database = running.require_state::<DatabaseConnection>().unwrap();
+    // 账户表每轮重建、id 从 1 重来，前几轮留在 `user` 命名空间的会话会计入同一 subject 的会话上限。
+    for table in ["kxed_auth_records", "kxed_auth_subjects"] {
+        let delete = format!("DELETE FROM {table} WHERE namespace = 'user'");
+        database.execute_unprepared(&delete).await.unwrap();
+    }
     let alice = unique("alice");
     let changed = Box::pin(basics(&running, &alice)).await;
-    let database = running.require_state::<DatabaseConnection>().unwrap();
     let accounts = accounts(&running);
     Box::pin(second_factor::contract(
         &accounts, &database, &alice, changed,
