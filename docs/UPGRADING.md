@@ -7962,7 +7962,7 @@ use kxed_core::command::{command_registrations, CommandRegistration};
 
 ## error-code-domains
 
-引入提交：Unreleased
+引入提交：`98c78fa7`（2026-10-16）
 
 错误码按 [NAMING 第 6 节](NAMING.md#6-错误码)改为「域前缀加末尾情形词」：前缀说明错误来自哪一层，末尾说明是哪一类失败。原来有的码没有域前缀（`conflicting_credentials`、`policy_missing`），有的只写了名词（`task_codec`、`database_duplicate`），同一种无法解释的请求路径在认证层和授权层还是两个码。HTTP 状态、`FailureClass` 与响应文案不变；`docs-check` 按域词与情形词表检查生产代码里的全部码。
 
@@ -8002,7 +8002,7 @@ if error.code() == Some(VERSION_CONFLICT) || error.code() == Some("policy_not_re
 
 ## observability-vocabulary
 
-引入提交：Unreleased
+引入提交：`7952a1d6`（2026-10-16）
 
 [observability-names](#observability-names) 之后仍有一批指标的结局写成过去分词（`_evicted_total`、`_retried_total`、`_started_total`），与 `_evict_total` 一类的原形并存；标签名有词表外的 `status`、`stage`、`cause`、`dest`、`plugin`、`listener`、`lifecycle`、`path`、`ring`、`kind`；告警名的结尾不在状态词表里（`KxedBuildSkew`、`KxedRuntimePanic`）。现在三者都按 [命名规范第 7 节](NAMING.md#7-指标告警日志与-span) 的词表书写，`docs-check` 拦截词表外的结尾。指标取值、标签取值与告警判据都不变，只有名字变化。
 
@@ -8115,7 +8115,7 @@ expr: sum by (target) (rate(kxed_fabric_tell_busy_total[5m]))
 
 ## prelude-source-prefix
 
-引入提交：Unreleased
+引入提交：`bdcef4ac`（2026-10-16）
 
 prelude 同时引入了 `ClientIp` 与 `source_prefix`，按来源组限流 key 有 `client.bucket()` 与 `source_prefix(ip)` 两种写法，结果相同。`source_prefix` 移出 `kxed::prelude`，handler 只用 `ClientIp::bucket()`；函数本身留在 `kxed::http::source_prefix`，只有 `IpAddr` 的代码写全路径。
 
@@ -8145,7 +8145,7 @@ async fn sign_in(client: ClientIp) -> String {
 
 ## metrics-snapshot-names
 
-引入提交：Unreleased
+引入提交：`2d4c4199`（2026-10-16）
 
 类型化指标快照的取值方法有三种写法：Resident 是 `metrics_snapshot()`，Livecell 是 `LivecellRuntime::stats()`，Event 是 `EventService::metrics()`。快照与限额的公开字段写 `inflight`，对应的指标、配置键与 `ForwardConfig` 字段写 `in_flight`。取值方法统一为 `metrics_snapshot()`（placement 仍是 `placement_metrics_snapshot()`），字段统一写 `in_flight`，取值与语义不变。
 
@@ -8177,7 +8177,7 @@ let limits = LivecellLimits { max_in_flight_uploads: 64, ..LivecellLimits::defau
 
 ## task-registration-names
 
-引入提交：Unreleased
+引入提交：`2d4c4199`（2026-10-16）
 
 `#[task]` 的处置属性键叫 `exclusive_mode`，它设置的类型、常量与方法已经叫 `ExclusivePolicy`、`TaskSpec::EXCLUSIVE_POLICY` 与 `Exclusive::policy`。`kxed-task` 的 `TaskRegistrationError` 是 `TaskRegister` 函数往 service 里登记单个类型时的失败，与登记项 `TaskRegistration` 无关，和校验全部登记项的 `TaskRegistryError` 只差一个词。跨进程控制面的 `TaskControlOp` 用了缩写。三处按作用对象改名，变体与行为不变；存储列 `exclusive_mode` 不变。
 
@@ -8206,7 +8206,7 @@ rg -n 'exclusive_mode\s*=|\bTaskRegistrationError\b|\bTaskControlOp\b' -g '*.rs'
 
 ## fly-admin-ref
 
-引入提交：Unreleased
+引入提交：`2d4c4199`（2026-10-16）
 
 Fly 里有两个 `admin()`：`FlyAccounts::admin()` 返回 `Result<FlyAdmin, AppErr>`，账户 service 契约的 `AccountService::admin()` 返回 `Option<AccountAdminRef>`，[fly-admin](#fly-admin) 当初为这个冲突删过一次同名方法。契约一侧改名 `admin_ref()`，与返回类型对应，`SharedAccountService::admin()` 同步改名；handler 与命令里的 `ctx.fly_accounts()?.admin()?` 不变。`FlyAdmin::set_password` 的密码参数由 `&str` 改为 `SecretString`，与 auth 账户表的 `set_password` 同型。
 
@@ -8240,7 +8240,7 @@ admin.set_password(user, password).await?;
 
 ## search-engine-names
 
-引入提交：Unreleased
+引入提交：`2d4c4199`（2026-10-16）
 
 search plugin 的公开类型与能力方法带缩写（`EngineCaps`、`IndexOp`、`OpOutcome`、`caps()`），按 `search.engine` 选出的引擎枚举叫 `SearchBackend`，与配置枚举 `SearchEngineKind`、trait `SearchEngine` 用了两个域词。改名后只用 engine 一个词，字段、变体与行为不变。
 
@@ -8270,7 +8270,7 @@ let raw_sql = search.capabilities().raw_sql;
 
 ## predicate-names
 
-引入提交：Unreleased
+引入提交：`2d4c4199`（2026-10-16）
 
 两个返回 `bool` 的公开方法没有谓词前缀：`ResidentRef::owned_locally()` 与 SeaORM 回滚错误的 `RollbackError::missing_down()`。改名 `is_owned_locally()` 与 `is_missing_down()`，返回值不变。
 
@@ -8294,7 +8294,7 @@ let unsupported = failure.is_missing_down();
 
 ## h2-send-buffer-bytes
 
-引入提交：Unreleased
+引入提交：`2d4c4199`（2026-10-16）
 
 配置键 `server.http.h2.max_send_buf_size` 照抄 hyper builder 的参数名，带缩写 `buf`，值又是字节数；它不是 HTTP/2 SETTINGS，不在照抄上游名的范围内。改名 `server.http.h2.max_send_buffer_bytes`，环境变量随之改为 `KXED__SERVER__HTTP__H2__MAX_SEND_BUFFER_BYTES`，取值与范围不变；旧键按未知键启动失败。
 
@@ -8320,7 +8320,7 @@ max_send_buffer_bytes = 1048576
 
 ## username-or-id-command
 
-引入提交：Unreleased
+引入提交：`2d4c4199`（2026-10-16）
 
 `username_or_id_command!` 的花括号字段后要多写一个分号（`struct Name { .. };`），`id` 写死为 `i64`。花括号现在与普通 struct 写法相同，末尾不写分号；主键不是 `i64` 的应用在最前面写 `id: <类型>,`，缺省仍是 `i64`。`struct Name;` 的写法不变。
 
@@ -8357,7 +8357,7 @@ kxed::username_or_id_command! {
 
 ## k8s-template-labels
 
-引入提交：Unreleased
+引入提交：`8740397f`（2026-10-16）
 
 Kubernetes 通用基座 `deploy/k8s/template` 与 `deploy/k8s/base` 的 `app.kubernetes.io/name` 由示例名 `kxed-example-full-backend` 改为中性名 `kxed-app`，占位 image 由 `kxed-full-backend:local` 改为 `kxed-app:local`。示例 overlay 经 `deploy/k8s/full-backend` component 的 `labels` 与 `images` 换回示例名，渲染结果的选择器与 image 不变。引用基座的自有应用 overlay 里 `images` 的 `name` 要改成 `kxed-app`，否则 image 不会被替换、Pod 拉不到 `kxed-app:local`；按 `app.kubernetes.io/name=kxed-example-full-backend` 选 Pod 的脚本、告警与 NetworkPolicy 改按应用自己的标签。
 
@@ -8387,7 +8387,7 @@ images:
 
 ## cache-security-storage-features
 
-引入提交：Unreleased
+引入提交：`2e4b7b85`（2026-10-16）
 
 `kxed-plugin-cache` 与 `kxed-plugin-security` 选 Redis 后端的 feature 叫 `redis`，同类的 `kxed-plugin-session`、`kxed-plugin-auth` 与 `kxed-task` 叫 `storage-redis`。两个 feature 改为 `storage-redis`，facade 的 `cache-redis`、`security-redis` 与 `cluster-backends` 不变，只经 facade 使用的应用不用改。
 
@@ -8413,7 +8413,7 @@ kxed-plugin-cache = { git = "https://github.com/StringKe/kxed.git", features = [
 
 ## bench-variable-names
 
-引入提交：Unreleased
+引入提交：`2e4b7b85`（2026-10-16）
 
 `benchmark/` 的环境变量有七种前缀：`KXED_SURFACES_*`、`KXED_DISPATCH_*`、`KXED_CAPACITY_*`、`KXED_SATURATE_*`、`KXED_RESIDENT_*`、`KXED_AWS_*` 与不带工具名的 `KXED_N`、`KXED_ANNOUNCE`，同一类 orchestrator 的子进程变量在 Task 与 Event 里已是 `KXED_BENCH_<工具>_*`。全部改为 `KXED_BENCH_<工具或域>_*`，同一个二进制的变量共用一个前缀，`code-shape` 拦截 `benchmark/` 下其他前缀的单下划线变量。本机 Chrome 路径 `KXED_BROWSER_CHROME` 同时给 doctor、gate 与 Livecell 浏览器用例使用，属于宿主专属项，不改。这些变量只出现在仓库自己的基准与 AWS 脚本里，应用代码不受影响。
 
