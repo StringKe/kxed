@@ -37,7 +37,7 @@ pub(super) async fn require_user(
 ) -> Result<users::Model, AppErr> {
     let accounts = accounts(ctx)?;
     let (found, named) = match (id, username) {
-        (Some(id), _) => (accounts.find_of(id).await?, format!("id {id}")),
+        (Some(id), _) => (accounts.find_by_id(id).await?, format!("id {id}")),
         (None, Some(name)) => (accounts.find_by_username(name).await?, name.to_owned()),
         (None, None) => return Err(usage_error("pass a username or --id")),
     };
@@ -94,7 +94,7 @@ impl Command for UserCreate {
         let principal = accounts(ctx)?.register(&self.username, password).await?;
         let id: i64 = principal.subject.parse().map_err(AppErr::internal)?;
         let user = accounts(ctx)?
-            .find_of(id)
+            .find_by_id(id)
             .await?
             .ok_or_else(|| AppErr::internal("the created account is gone"))?;
         Ok(Record::new()
@@ -135,7 +135,7 @@ impl Command for UserPassword {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let user = require_user(ctx, self.username.as_deref(), self.id).await?;
         let password = prompt_password(MIN_PASSWORD_CHARS).await?;
-        let changed = accounts(ctx)?.change_password_of(user.id, password).await?;
+        let changed = accounts(ctx)?.set_password(user.id, password).await?;
         Ok(Record::new()
             .field("user", user.id)
             .field("reset", changed.is_some())
@@ -147,7 +147,7 @@ account_command! {
     #[command(
         name = "auth user show",
         plugin = AuthPlugin,
-        about = "Show an account by username or --id; `user` is the account id that auth sessions and auth revoke take as the subject"
+        about = "Show an account by username or --id; `user` is the account id that auth session list and auth session revoke take as the subject"
     )]
     struct UserShow;
 }
@@ -187,7 +187,7 @@ impl Command for UserList {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         // 多取一个只为判断后面还有没有：有才给出 `next`，脚本读到 `null` 就停。
         let read = accounts(ctx)?
-            .list(self.after, self.limit as u64 + 1)
+            .list_users(self.after, self.limit as u64 + 1)
             .await?;
         let (page, more) = page_of(read, self.limit);
         let next = page.last().filter(|_| more).map(|last| last.id.to_string());
@@ -257,7 +257,7 @@ impl Command for UserDelete {
 
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let user = require_user(ctx, self.username.as_deref(), self.id).await?;
-        let deleted = accounts(ctx)?.delete_of(user.id).await?;
+        let deleted = accounts(ctx)?.delete_user(user.id).await?;
         Ok(Record::new()
             .field("user", user.id)
             .field("deleted", deleted)
@@ -272,7 +272,7 @@ async fn set_disabled(
     disabled: bool,
 ) -> Result<Output, AppErr> {
     let user = require_user(ctx, username, id).await?;
-    accounts(ctx)?.set_disabled_of(user.id, disabled).await?;
+    accounts(ctx)?.set_disabled(user.id, disabled).await?;
     Ok(Record::new()
         .field("user", user.id)
         .field("disabled", disabled)

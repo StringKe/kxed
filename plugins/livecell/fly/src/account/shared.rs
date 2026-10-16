@@ -1,7 +1,7 @@
 use super::service::AccountService;
 use super::{
-    AccountAdminRef, AccountChallenge, AccountError, AccountLogin, AccountPrincipal,
-    AccountProfile, AccountTenant, TotpEnrollment,
+    AccountAdminRef, AccountError, AccountLogin, AccountPrincipal, AccountProfile, AccountTenant,
+    PendingTotp,
 };
 use kxed_livecell_sdui::{ComponentFuture, Viewer};
 use std::net::IpAddr;
@@ -19,10 +19,14 @@ trait ErasedAccountService: Send + Sync + 'static {
     ) -> AccountFuture<'a, AccountLogin>;
     fn challenge<'a>(
         &'a self,
-        challenge: &'a AccountChallenge,
+        principal: &'a AccountPrincipal,
         code: &'a str,
     ) -> AccountFuture<'a, AccountPrincipal>;
-    fn session_valid<'a>(&'a self, viewer: &'a Viewer, stamp: &'a str) -> AccountFuture<'a, bool>;
+    fn is_session_valid<'a>(
+        &'a self,
+        viewer: &'a Viewer,
+        stamp: &'a str,
+    ) -> AccountFuture<'a, bool>;
     fn allows<'a>(
         &'a self,
         panel: &'a str,
@@ -43,7 +47,7 @@ trait ErasedAccountService: Send + Sync + 'static {
         &'a self,
         viewer: &'a Viewer,
         password: &'a str,
-    ) -> AccountFuture<'a, TotpEnrollment>;
+    ) -> AccountFuture<'a, PendingTotp>;
     fn confirm_totp<'a>(&'a self, viewer: &'a Viewer, code: &'a str) -> AccountFuture<'a, ()>;
     fn disable_totp<'a>(
         &'a self,
@@ -66,14 +70,18 @@ impl<S: AccountService> ErasedAccountService for S {
 
     fn challenge<'a>(
         &'a self,
-        challenge: &'a AccountChallenge,
+        principal: &'a AccountPrincipal,
         code: &'a str,
     ) -> AccountFuture<'a, AccountPrincipal> {
-        Box::pin(AccountService::challenge(self, challenge, code))
+        Box::pin(AccountService::challenge(self, principal, code))
     }
 
-    fn session_valid<'a>(&'a self, viewer: &'a Viewer, stamp: &'a str) -> AccountFuture<'a, bool> {
-        Box::pin(AccountService::session_valid(self, viewer, stamp))
+    fn is_session_valid<'a>(
+        &'a self,
+        viewer: &'a Viewer,
+        stamp: &'a str,
+    ) -> AccountFuture<'a, bool> {
+        Box::pin(AccountService::is_session_valid(self, viewer, stamp))
     }
 
     fn allows<'a>(
@@ -116,7 +124,7 @@ impl<S: AccountService> ErasedAccountService for S {
         &'a self,
         viewer: &'a Viewer,
         password: &'a str,
-    ) -> AccountFuture<'a, TotpEnrollment> {
+    ) -> AccountFuture<'a, PendingTotp> {
         Box::pin(AccountService::begin_totp(self, viewer, password))
     }
 
@@ -158,14 +166,18 @@ impl SharedAccountService {
 
     pub async fn challenge(
         &self,
-        challenge: &AccountChallenge,
+        principal: &AccountPrincipal,
         code: &str,
     ) -> Result<AccountPrincipal, AccountError> {
-        ErasedAccountService::challenge(&*self.0, challenge, code).await
+        ErasedAccountService::challenge(&*self.0, principal, code).await
     }
 
-    pub async fn session_valid(&self, viewer: &Viewer, stamp: &str) -> Result<bool, AccountError> {
-        ErasedAccountService::session_valid(&*self.0, viewer, stamp).await
+    pub async fn is_session_valid(
+        &self,
+        viewer: &Viewer,
+        stamp: &str,
+    ) -> Result<bool, AccountError> {
+        ErasedAccountService::is_session_valid(&*self.0, viewer, stamp).await
     }
 
     pub async fn allows(
@@ -206,7 +218,7 @@ impl SharedAccountService {
         &self,
         viewer: &Viewer,
         password: &str,
-    ) -> Result<TotpEnrollment, AccountError> {
+    ) -> Result<PendingTotp, AccountError> {
         ErasedAccountService::begin_totp(&*self.0, viewer, password).await
     }
 

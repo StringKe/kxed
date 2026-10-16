@@ -9,7 +9,7 @@ use kxed::serde_json::{json, Value};
 pub struct Accounts;
 
 impl AuthSessionValidator for Accounts {
-    async fn valid(&self, _: &StoredAuthSession) -> Result<bool, AuthError> {
+    async fn is_valid(&self, _: &StoredAuthSession) -> Result<bool, AuthError> {
         Ok(true)
     }
 }

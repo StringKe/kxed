@@ -50,21 +50,21 @@ fn a_tenant_an_account_and_its_membership_are_created_from_the_command_line() {
     // 已有成员保留原角色：请求别的角色不报成功，报错给出改角色的命令。
     let differs = member("add", "initech", "member");
     let fix = format!(
-        "fly member role initech --id {} --role member",
+        "fly member update initech --id {} --role member",
         erin["user"]
     );
     refused(&differs, 1, &fix);
     assert!(differs.stdout.is_empty(), "{}", text(&differs.stdout));
     let show = ["fly", "member", "show", "initech", "erin", "--json"];
     assert_eq!(json(&run(&show, ""))["role"], "admin");
-    let changed = json(&member("role", "initech", "member"));
+    let changed = json(&member("update", "initech", "member"));
     assert_eq!(changed["role"], "member", "{changed}");
     assert_eq!(changed["changed"], true, "{changed}");
     assert_eq!(json(&run(&show, ""))["role"], "member");
     // 按位置写角色的旧脚本以 64 结束，角色不变。
     for old in [
-        ["fly", "member", "role", "initech", "admin", "erin"],
-        ["fly", "member", "role", "initech", "erin", "admin"],
+        ["fly", "member", "update", "initech", "admin", "erin"],
+        ["fly", "member", "update", "initech", "erin", "admin"],
     ] {
         let rejected = run(&old, "");
         assert_eq!(
@@ -75,7 +75,7 @@ fn a_tenant_an_account_and_its_membership_are_created_from_the_command_line() {
         );
     }
     assert_eq!(json(&run(&show, ""))["role"], "member");
-    refused(&member("role", "globex", "admin"), 1, "not a member");
+    refused(&member("update", "globex", "admin"), 1, "not a member");
     // 拼错的租户 id 不留下成员关系。
     let missing = "tenant initechh does not exist";
     refused(&member("add", "initechh", "admin"), 1, missing);

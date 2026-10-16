@@ -2,8 +2,8 @@
 //! 待确认的密钥放进 `app.key` 签名的 setup token 交给客户端，确认之前不写账户行。
 
 use crate::totp::{hash_recovery_code, recovery_codes, TotpSecret};
-use crate::two_factor::admit_second_factor;
-use crate::{AuthError, SecondFactorAccounts, UnavailableCause, SECOND_FACTOR_QUOTA};
+use crate::two_factor::admit_two_factor;
+use crate::{AuthError, TwoFactorAccounts, UnavailableCause, TWO_FACTOR_QUOTA};
 use kxed_core::crypto::Signer;
 use kxed_core::{AppErr, GuardName, Identity, StatusCode};
 use kxed_plugin_security::RateLimiter;
@@ -17,8 +17,8 @@ pub const TOTP_SETUP_TTL: Duration = Duration::from_secs(600);
 /// 确认与重新生成时一次给出的恢复码条数，与 Fortify 相同。
 pub const RECOVERY_CODE_COUNT: usize = 8;
 
-/// 启用、停用与恢复码的持久化；读当前状态沿用 [`SecondFactorAccounts::totp`]，subject 都来自已认证的身份。
-pub trait TotpAccounts: SecondFactorAccounts {
+/// 启用、停用与恢复码的持久化；读当前状态沿用 [`TwoFactorAccounts::totp`]，subject 都来自已认证的身份。
+pub trait TotpAccounts: TwoFactorAccounts {
     /// 账户还没启用 TOTP 时在一个事务里写入密钥（应用加密后落库）、`last_step = step` 与恢复码摘要并返回 `true`；
     /// 已经启用时不写、返回 `false`，并发确认只有一个成功。
     fn enable_totp(
@@ -76,7 +76,7 @@ impl<A: TotpAccounts> TotpSetup<A> {
         }
     }
 
-    /// 生成新密钥；已启用的账户返回 409 `two_factor_enabled`，要换密钥先停用。`account` 是验证器 App 里显示的账户名。
+    /// 生成新密钥；已启用的账户返回 409 `totp_already_enabled`，要换密钥先停用。`account` 是验证器 App 里显示的账户名。
     pub async fn begin(
         &self,
         identity: impl AsRef<Identity>,
@@ -102,8 +102,8 @@ impl<A: TotpAccounts> TotpSetup<A> {
     }
 
     /// 用验证器 App 给出的第一个码确认，成功后写入账户并返回恢复码明文，只在这一次返回。
-    /// setup token 被改、过期或属于别的账户 422 `totp_setup_invalid`；码不符 422 `totp_code_invalid`，
-    /// 与登录第二步共用 [`SECOND_FACTOR_QUOTA`] 的每账户计数，满额 429 `rate_limited`；已被并发确认启用时 409 `two_factor_enabled`。
+    /// setup token 被改、过期或属于别的账户 422 `totp_invalid_setup`；码不符 422 `totp_invalid_code`，
+    /// 与登录第二步共用 [`TWO_FACTOR_QUOTA`] 的每账户计数，满额 429 `rate_limited`；已被并发确认启用时 409 `totp_already_enabled`。
     pub async fn confirm(
         &self,
         identity: impl AsRef<Identity>,
@@ -120,7 +120,7 @@ impl<A: TotpAccounts> TotpSetup<A> {
         }
         let secret = TotpSecret::from_base32(&setup.secret)?;
         let limit_key = format!("{}:{subject}", self.guard);
-        admit_second_factor(&self.limiter, &limit_key).await?;
+        admit_two_factor(&self.limiter, &limit_key).await?;
         let Some(step) = secret.verify(code, unix_seconds()?, None) else {
             return Err(code_invalid());
         };
@@ -132,7 +132,7 @@ impl<A: TotpAccounts> TotpSetup<A> {
         {
             return Err(already_enabled());
         }
-        if let Err(error) = self.limiter.clear(&SECOND_FACTOR_QUOTA, &limit_key).await {
+        if let Err(error) = self.limiter.clear(&TWO_FACTOR_QUOTA, &limit_key).await {
             tracing::warn!(%error, "totp setup failure count was not cleared");
         }
         Ok(codes)
@@ -146,7 +146,7 @@ impl<A: TotpAccounts> TotpSetup<A> {
             .await?)
     }
 
-    /// 旧恢复码全部作废，返回新的一组明文；账户没启用 TOTP 时 409 `two_factor_not_enabled`。
+    /// 旧恢复码全部作废，返回新的一组明文；账户没启用 TOTP 时 409 `totp_not_enabled`。
     /// 与 `disable` 一样不验密码，路由要挂在 [`require_recent_auth`](crate::require_recent_auth) 之后。
     pub async fn regenerate_recovery_codes(
         &self,
@@ -163,7 +163,7 @@ impl<A: TotpAccounts> TotpSetup<A> {
                 StatusCode::CONFLICT,
                 "two-factor authentication is not enabled",
             )
-            .with_code("two_factor_not_enabled"));
+            .with_code("totp_not_enabled"));
         }
         Ok(codes)
     }
@@ -194,7 +194,7 @@ fn already_enabled() -> AppErr {
         StatusCode::CONFLICT,
         "two-factor authentication is already enabled",
     )
-    .with_code("two_factor_enabled")
+    .with_code("totp_already_enabled")
 }
 
 fn setup_invalid() -> AppErr {
@@ -202,12 +202,12 @@ fn setup_invalid() -> AppErr {
         StatusCode::UNPROCESSABLE_ENTITY,
         "totp setup is invalid or expired",
     )
-    .with_code("totp_setup_invalid")
+    .with_code("totp_invalid_setup")
 }
 
 fn code_invalid() -> AppErr {
     AppErr::new(StatusCode::UNPROCESSABLE_ENTITY, "invalid totp code")
-        .with_code("totp_code_invalid")
+        .with_code("totp_invalid_code")
 }
 
 fn unix_seconds() -> Result<i64, AuthError> {

@@ -74,7 +74,7 @@ const ACCOUNTS: [Account; 2] = [
 pub(crate) struct Accounts;
 
 impl AuthSessionValidator for Accounts {
-    async fn valid(&self, session: &StoredAuthSession) -> Result<bool, AuthError> {
+    async fn is_valid(&self, session: &StoredAuthSession) -> Result<bool, AuthError> {
         Ok(ACCOUNTS
             .iter()
             .any(|account| account.id == session.principal.subject))
@@ -91,7 +91,7 @@ pub(crate) async fn login(ctx: AppCtx, Json(login): Json<Login>) -> Result<Strin
     let account = ACCOUNTS.iter().find(|account| account.name == login.name);
     let hash = account.map(|account| account.password_hash.to_owned());
     let check = ctx
-        .passwords()?
+        .password_verifier()?
         .verify_and_upgrade(login.password, hash)
         .await?;
     let Some(account) = account.filter(|_| check.is_valid()) else {
@@ -162,7 +162,7 @@ pub(crate) async fn change_password(
     ctx: AppCtx,
     Json(form): Json<Password>,
 ) -> Result<StatusCode, AppErr> {
-    let _new_hash = ctx.passwords()?.hash(form.password).await?;
+    let _new_hash = ctx.password_verifier()?.hash(form.password).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 ```
@@ -205,7 +205,7 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-`AuthPlugin` does three things: it recognizes the token in the `Authorization: Bearer` header and puts the identity into the request, rejects requests without an identity according to the path policy, and publishes `AuthSessions`, which issues and revokes tokens. A handler takes it with `ctx.auth_sessions()?` and the `PasswordVerifier` with `ctx.passwords()?`.
+`AuthPlugin` does three things: it recognizes the token in the `Authorization: Bearer` header and puts the identity into the request, rejects requests without an identity according to the path policy, and publishes `AuthSessions`, which issues and revokes tokens. A handler takes it with `ctx.auth_sessions()?` and the `PasswordVerifier` with `ctx.password_verifier()?`.
 
 The account table and password hashes belong to the application: the plugin provides `PasswordVerifier` to hash and check Argon2id passwords, and on every authentication calls the `AuthSessionValidator` the application implements to confirm the account is still valid, so deleting an account invalidates its tokens immediately. To skip writing your own users table, `with_accounts()` provides a ready accounts table with registration and sign-in, see [User accounts and sign-in in JSON API](19-api.md#user-accounts-and-sign-in).
 
@@ -263,7 +263,7 @@ reports
 
 ## Generating password hashes
 
-On sign-up and password change, generate the password hash with `PasswordVerifier::hash`: `ctx.passwords()?.hash(form.password).await?` returns the PHC string with the `auth.password.hash_*` parameters, computed on a managed blocking task. With cookie login (`AuthSessions::login`), pass the login form's "remember me" checkbox as `LoginOptions { remember, ..LoginOptions::default() }`; the auth record and the cookie then last `auth.stateful.remember_lifetime`. Token issuance does not accept it.
+On sign-up and password change, generate the password hash with `PasswordVerifier::hash`: `ctx.password_verifier()?.hash(form.password).await?` returns the PHC string with the `auth.password.hash_*` parameters, computed on a managed blocking task. With cookie login (`AuthSessions::login`), pass the login form's "remember me" checkbox as `LoginOptions { remember, ..LoginOptions::default() }`; the auth record and the cookie then last `auth.stateful.remember_lifetime`. Token issuance does not accept it.
 
 When the password is right but the stored hash uses parameters other than `auth.password.hash_*`, `verify_and_upgrade` returns `PasswordCheck::Rehashed(new_hash)`: a real application writes it back to the account row on the condition that the old hash is still stored, so after a change of hash parameters old accounts move to the new ones at their next login. The accounts in this chapter are constants, so `login` only looks at `is_valid()`; `is_valid()` drops the new hash, so when accounts live in a table, match `Rehashed` and write it back as shown in [upgrading hashes at login in the auth README](../../../plugins/auth/README.md#登录时升级哈希).
 
@@ -271,7 +271,7 @@ When the password is right but the stored hash uses parameters other than `auth.
 
 `/me/password` carries `require_recent_auth(Duration::from_secs(900))`: the `x-password-confirmation` header must hold a confirmation token issued for this login within the last 15 minutes, otherwise the answer is 403 `reauthentication_required` and the client asks for the password.
 
-`confirm_password` hands the current account's hash to `ctx.recent_auth()?.confirm(..)`: a wrong password returns 422 `password_invalid`, and 5 failures for one account within 300 seconds return 429 `rate_limited`. The token is signed with `app.key`, which is why the verification section generates one first; how a form application keeps the token in its session is in [password confirmation in the auth README](../../../plugins/auth/README.md#确认密码).
+`confirm_password` hands the current account's hash to `ctx.recent_auth()?.confirm(..)`: a wrong password returns 422 `invalid_password`, and 5 failures for one account within 300 seconds return 429 `rate_limited`. The token is signed with `app.key`, which is why the verification section generates one first; how a form application keeps the token in its session is in [password confirmation in the auth README](../../../plugins/auth/README.md#确认密码).
 
 Apps without Fly manage TOTP with `begin`, `confirm`, `disable` and `regenerate_recovery_codes` on `TotpSetup`, and the four routes also go behind `require_recent_auth`. When the accounts live in the `with_accounts()` table, take it with `ctx.accounts()?.totp_setup()` and pass no table; for your own accounts table implement `TotpAccounts` and use `ctx.totp_setup(accounts)?`, see [TOTP management for JSON apps](../../../plugins/auth/README.md#json-应用的-totp-管理). The complete routes are in [User accounts and sign-in in JSON API](19-api.md#user-accounts-and-sign-in), and the first step of enabling is:
 
@@ -394,6 +394,6 @@ A Livecell page writes `self.app.authorize(viewer, "update", &post).await?`, and
 
 - [Signed URLs, encryption and webhooks](18-signing-webhooks.md): `app.key`, signed links, encrypted cookies and inbound webhook verification
 - [`AUTH.md`](../../AUTH.md): browser cookie login, the boundary between JWT and stateful tokens, and the revocation contract
-- [JSON two-step login in the auth README](../../../plugins/auth/README.md#json-两步登录): password plus TOTP or a recovery code for SPAs and mobile apps; the challenge is bound to the security stamp and the second step is limited per account, and accounts kept by Fly use `FlySecondFactors`; the two branches of the password step and how the tenant is chosen are in [Fly accounts and sessions](../../FLY.md#账户与会话)
+- [JSON two-step login in the auth README](../../../plugins/auth/README.md#json-两步登录): password plus TOTP or a recovery code for SPAs and mobile apps; the challenge is bound to the security stamp and the second step is limited per account, and accounts kept by Fly use `ctx.fly_two_factor()?`; the two branches of the password step and how the tenant is chosen are in [Fly accounts and sessions](../../FLY.md#账户与会话)
 - [Audit fields](../../AUDIT.md): actor ids and `audit.actor_id_type`
 - [fly-tenant example](../../../examples/fly-tenant/README.md): a multi-tenant back office with password plus TOTP login

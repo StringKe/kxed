@@ -15,8 +15,8 @@ pub(crate) struct Saturation {
 /// `with_accounts()` 账户表登录的账户维度额度 `ACCOUNT_LOGIN_QUOTA`。
 pub(crate) static ACCOUNT: Saturation = Saturation::new();
 
-/// 两步登录第二步与 TOTP 确认共用的 `SECOND_FACTOR_QUOTA`。
-pub(crate) static SECOND_FACTOR: Saturation = Saturation::new();
+/// 两步登录第二步与 TOTP 确认共用的 `TWO_FACTOR_QUOTA`。
+pub(crate) static TWO_FACTOR: Saturation = Saturation::new();
 
 impl Saturation {
     const fn new() -> Self {

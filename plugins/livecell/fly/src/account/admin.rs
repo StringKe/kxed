@@ -27,7 +27,7 @@ pub struct AccountRecord {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct TotpRekey {
     /// 这次按当前密钥重新加密写回的密钥数。
-    pub resealed: u64,
+    pub rekeyed: u64,
     /// 当前与旧密钥都解不开的密钥数，这些账户只能由运维 `fly totp reset` 后重新绑定。
     pub unreadable: u64,
 }
@@ -35,7 +35,7 @@ pub struct TotpRekey {
 /// 登录页之外的账户来源（初始化、迁移、后台开户与运维命令）经它写入，实现方把方法写成 `async fn`；
 /// 宿主经 [`super::AccountService::admin`] 取得，不必知道具体 service 类型。
 pub trait AccountAdmin: Send + Sync + 'static {
-    /// 租户已存在时保留原名，返回 `Ok`。id 不合 [`valid_tenant_id`] 或名字不合 [`valid_account_name`] 返回 `InvalidName`。
+    /// 租户已存在时保留原名，返回 `Ok`。id 不合 [`is_valid_tenant_id`] 或名字不合 [`is_valid_account_name`] 返回 `InvalidName`。
     fn create_tenant(
         &self,
         id: &str,
@@ -51,24 +51,25 @@ pub trait AccountAdmin: Send + Sync + 'static {
     fn min_password_chars(&self) -> usize;
 
     /// 返回新账户的 id，它就是 `Viewer::subject`。用户名已被占用返回 `UsernameTaken`，密码不合长度返回 `PasswordRejected`，
-    /// 用户名或显示名不合 [`valid_account_name`] 返回 `InvalidName`。
+    /// 用户名或显示名不合 [`is_valid_account_name`] 返回 `InvalidName`。
     fn create_user(
         &self,
         account: NewAccount<'_>,
     ) -> impl Future<Output = Result<i64, AccountError>> + Send;
 
-    fn find_user(
+    /// 按规整后的用户名取账户 id。
+    fn user_id(
         &self,
         username: &str,
     ) -> impl Future<Output = Result<Option<i64>, AccountError>> + Send;
 
-    fn show_user(
+    fn find_by_username(
         &self,
         username: &str,
     ) -> impl Future<Output = Result<Option<AccountRecord>, AccountError>> + Send;
 
     /// 按账户 id 读，不经用户名规整：存下的用户名已不是规整形式的旧行（规整迁移冲突时的两行）按用户名定位不到。
-    fn show_user_by_id(
+    fn find_by_id(
         &self,
         user: i64,
     ) -> impl Future<Output = Result<Option<AccountRecord>, AccountError>> + Send;
@@ -100,7 +101,7 @@ pub trait AccountAdmin: Send + Sync + 'static {
     fn delete_user(&self, user: i64) -> impl Future<Output = Result<(), AccountError>> + Send;
 
     /// 成员关系已存在时保留原角色，返回 `Ok`；调用方用 [`AccountAdmin::role`] 回读生效的角色。
-    /// 租户 id 不合 [`valid_tenant_id`] 或角色不合 [`valid_account_name`] 返回 `InvalidName`。
+    /// 租户 id 不合 [`is_valid_tenant_id`] 或角色不合 [`is_valid_account_name`] 返回 `InvalidName`。
     fn add_member(
         &self,
         user: i64,
@@ -108,7 +109,7 @@ pub trait AccountAdmin: Send + Sync + 'static {
         role: &str,
     ) -> impl Future<Output = Result<(), AccountError>> + Send;
 
-    /// 改已有成员的角色，新角色在该账户的下一次校验时生效；不是成员返回 `Denied`，角色不合 [`valid_account_name`] 返回 `InvalidName`。
+    /// 改已有成员的角色，新角色在该账户的下一次校验时生效；不是成员返回 `Denied`，角色不合 [`is_valid_account_name`] 返回 `InvalidName`。
     fn set_role(
         &self,
         user: i64,
@@ -148,7 +149,7 @@ pub trait AccountAdmin: Send + Sync + 'static {
 /// 用户名、显示名、租户 id、租户名与成员角色的共同规则：非空、首尾没有空白、不超过 [`MAX_ACCOUNT_NAME_CHARS`] 个字符，
 /// 不含控制字符、双向控制符与 `Default_Ignorable_Code_Point`。这些值会出现在别人的页面与运维终端上：换行与方向控制符能伪造出另一行内容，
 /// 零宽字符让 `admin\u{200B}` 看起来与 `admin` 相同。
-pub fn valid_account_name(name: &str) -> bool {
+pub fn is_valid_account_name(name: &str) -> bool {
     !name.is_empty()
         && name.trim() == name
         && name.chars().count() <= MAX_ACCOUNT_NAME_CHARS
@@ -156,8 +157,8 @@ pub fn valid_account_name(name: &str) -> bool {
 }
 
 /// 租户 id 另要能作一个路径段：它替换账户 home 里的 `{tenant}`，含 `/` 或等于点段的 id 入库后没有可达的地址。
-pub fn valid_tenant_id(id: &str) -> bool {
-    valid_account_name(id) && !id.contains('/') && !matches!(id, "." | "..")
+pub fn is_valid_tenant_id(id: &str) -> bool {
+    is_valid_account_name(id) && !id.contains('/') && !matches!(id, "." | "..")
 }
 
 /// 双向控制符加 Unicode `Default_Ignorable_Code_Point`，与 auth `with_accounts()` 的 `invisible` 同一份集合；
@@ -191,7 +192,7 @@ mod tests {
     #[test]
     fn account_names_reject_control_direction_and_invisible_characters() {
         for name in ["alice", "Alice Admin", "张伟", "a".repeat(80).as_str()] {
-            assert!(valid_account_name(name), "{name:?}");
+            assert!(is_valid_account_name(name), "{name:?}");
         }
         let too_long = "a".repeat(81);
         for name in [
@@ -210,7 +211,7 @@ mod tests {
             "\u{FEFF}bom",
             too_long.as_str(),
         ] {
-            assert!(!valid_account_name(name), "{name:?}");
+            assert!(!is_valid_account_name(name), "{name:?}");
         }
     }
 
@@ -236,10 +237,10 @@ mod tests {
     #[test]
     fn tenant_ids_must_also_fit_one_path_segment() {
         for id in ["acme", "Acme Inc", "租户-1", "a.b", "a?b#c", "100%"] {
-            assert!(valid_tenant_id(id), "{id:?}");
+            assert!(is_valid_tenant_id(id), "{id:?}");
         }
         for id in ["a/b", "/", ".", "..", "", " acme", "x\n1"] {
-            assert!(!valid_tenant_id(id), "{id:?}");
+            assert!(!is_valid_tenant_id(id), "{id:?}");
         }
     }
 }

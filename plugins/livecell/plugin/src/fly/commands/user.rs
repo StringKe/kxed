@@ -4,7 +4,7 @@ use kxed_core::command::{
     assert_page_limits, empty_page, page_of, prompt_password, Command, Output, Record, Table,
 };
 use kxed_core::{AppCtx, AppErr, ExposeSecret};
-use kxed_livecell_fly::account::{valid_account_name, AccountError, AccountRecord, NewAccount};
+use kxed_livecell_fly::account::{is_valid_account_name, AccountError, AccountRecord, NewAccount};
 use kxed_plugin_auth::RevokeScope;
 
 #[derive(Command)]
@@ -24,13 +24,13 @@ struct UserCreate {
 impl Command for UserCreate {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let accounts = accounts(ctx)?;
-        let admin = accounts.require_admin()?;
+        let admin = accounts.admin()?;
         let display_name = self.display_name.as_deref().unwrap_or(&self.username);
         // 先于密码提示：名字不合规与用户名占用不必等输完两遍密码才知道。
-        if !valid_account_name(&self.username) || !valid_account_name(display_name) {
+        if !is_valid_account_name(&self.username) || !is_valid_account_name(display_name) {
             return Err(account_error_of(AccountError::InvalidName));
         }
-        if admin.find_user(&self.username).await?.is_some() {
+        if admin.user_id(&self.username).await?.is_some() {
             return Err(account_error_of(AccountError::UsernameTaken));
         }
         let password = prompt_password(admin.min_password_chars()).await?;
@@ -41,7 +41,7 @@ impl Command for UserCreate {
         };
         let id = admin.create_user(account).await?;
         // service 可能规整用户名（参考实现转小写、全角转半角），输出存下的写法。
-        let stored = admin.show_user(&self.username).await?;
+        let stored = admin.find_by_username(&self.username).await?;
         let username = stored.map_or(self.username, |record| record.username);
         Ok(Record::new()
             .field("user", id)
@@ -72,7 +72,7 @@ impl Command for UserPassword {
             .await?
             .id;
         let accounts = accounts(ctx)?;
-        let admin = accounts.require_admin()?;
+        let admin = accounts.admin()?;
         let password = prompt_password(admin.min_password_chars()).await?;
         admin.set_password(user, password.expose_secret()).await?;
         Ok(Record::new()
@@ -86,7 +86,7 @@ account_command! {
     #[command(
         name = "fly user show",
         plugin = FlyAccountPlugin,
-        about = "Show an account by username or --id; `user` is the account id that auth sessions and auth revoke take as the subject"
+        about = "Show an account by username or --id; `user` is the account id that auth session list and auth session revoke take as the subject"
     )]
     struct UserShow;
 }
@@ -126,7 +126,7 @@ const _: () = assert_page_limits(64, 256);
 impl Command for UserList {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let accounts = accounts(ctx)?;
-        let admin = accounts.require_admin()?;
+        let admin = accounts.admin()?;
         // 多取一个只为判断后面还有没有：有才给出 `next`，脚本读到 `null` 就停。
         let read = admin.list_users(self.after, self.limit as u64 + 1);
         let (page, more) = page_of(read.await?, self.limit);
@@ -206,7 +206,7 @@ impl Command for UserDelete {
             .await?
             .id;
         let accounts = accounts(ctx)?;
-        accounts.require_admin()?.delete_user(user).await?;
+        accounts.admin()?.delete_user(user).await?;
         // 账户行已删，validator 查不到账户照样让 session 失效；撤销只是立即清掉认证记录，失败记 warn 不改结论。
         let revoked = match accounts.installed() {
             Ok(installed) => installed
@@ -234,10 +234,7 @@ async fn set_disabled(
 ) -> Result<Output, AppErr> {
     let user = require_user(ctx, username, id).await?.id;
     let accounts = accounts(ctx)?;
-    accounts
-        .require_admin()?
-        .set_disabled(user, disabled)
-        .await?;
+    accounts.admin()?.set_disabled(user, disabled).await?;
     Ok(Record::new()
         .field("user", user)
         .field("disabled", disabled)

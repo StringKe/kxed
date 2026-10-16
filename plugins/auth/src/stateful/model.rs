@@ -30,9 +30,9 @@ impl std::error::Error for AuthError {}
 impl kxed_core::CallFailure for AuthError {
     fn code(&self) -> &'static str {
         match self {
-            Self::Invalid => "auth_invalid",
-            Self::Unauthorized => "auth_unauthorized",
-            Self::Capacity => "auth_capacity",
+            Self::Invalid => "auth_invalid_request",
+            Self::Unauthorized => "unauthorized",
+            Self::Capacity => "auth_capacity_exceeded",
             Self::Unavailable => "auth_unavailable",
         }
     }
@@ -192,7 +192,7 @@ pub struct StoredAuthSession {
 }
 
 impl StoredAuthSession {
-    pub fn active(&self, now: i64) -> bool {
+    pub fn is_active(&self, now: i64) -> bool {
         self.info.expires_at > now
             && (self.info.idle_seconds == 0
                 || self
@@ -253,33 +253,33 @@ impl RevokeScope {
     }
 }
 
-/// 应用的账户检查，实现时直接写 `async fn valid`；`Arc<V>` 同样可以传给 `with_store`。
+/// 应用的账户检查，实现时直接写 `async fn is_valid`；`Arc<V>` 同样可以传给 `with_store`。
 pub trait AuthSessionValidator: Send + Sync + 'static {
-    fn valid(
+    fn is_valid(
         &self,
         session: &StoredAuthSession,
     ) -> impl Future<Output = Result<bool, AuthError>> + Send;
 }
 
 impl<V: AuthSessionValidator> AuthSessionValidator for std::sync::Arc<V> {
-    fn valid(
+    fn is_valid(
         &self,
         session: &StoredAuthSession,
     ) -> impl Future<Output = Result<bool, AuthError>> + Send {
-        AuthSessionValidator::valid(&**self, session)
+        AuthSessionValidator::is_valid(&**self, session)
     }
 }
 
 /// `async fn` 的 trait 不能做成 trait object，guard 内部经这一层装箱后统一存放。
 pub(crate) trait ErasedValidator: Send + Sync + 'static {
-    fn valid<'a>(&'a self, session: &'a StoredAuthSession) -> ValidFuture<'a>;
+    fn is_valid<'a>(&'a self, session: &'a StoredAuthSession) -> ValidFuture<'a>;
 }
 
 type ValidFuture<'a> = Pin<Box<dyn Future<Output = Result<bool, AuthError>> + Send + 'a>>;
 
 impl<V: AuthSessionValidator> ErasedValidator for V {
-    fn valid<'a>(&'a self, session: &'a StoredAuthSession) -> ValidFuture<'a> {
-        Box::pin(AuthSessionValidator::valid(self, session))
+    fn is_valid<'a>(&'a self, session: &'a StoredAuthSession) -> ValidFuture<'a> {
+        Box::pin(AuthSessionValidator::is_valid(self, session))
     }
 }
 
@@ -298,16 +298,20 @@ mod error_tests {
     #[test]
     fn auth_errors_map_by_their_failure_class() {
         let cases = [
-            (AuthError::Invalid, StatusCode::BAD_REQUEST, "auth_invalid"),
+            (
+                AuthError::Invalid,
+                StatusCode::BAD_REQUEST,
+                "auth_invalid_request",
+            ),
             (
                 AuthError::Unauthorized,
                 StatusCode::UNAUTHORIZED,
-                "auth_unauthorized",
+                "unauthorized",
             ),
             (
                 AuthError::Capacity,
                 StatusCode::TOO_MANY_REQUESTS,
-                "auth_capacity",
+                "auth_capacity_exceeded",
             ),
             (
                 AuthError::Unavailable,

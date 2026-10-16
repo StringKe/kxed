@@ -77,8 +77,8 @@ async fn contract(url: &str) {
         .unwrap();
     assert!(status.success(), "authentication subprocess failed");
     let observer = super::sessions(two, StatefulAuthConfig::default());
-    assert!(!observer.validate_identity(&identity).await.unwrap());
-    assert!(!auth.validate_identity(&identity).await.unwrap());
+    assert!(!observer.is_identity_valid(&identity).await.unwrap());
+    assert!(!auth.is_identity_valid(&identity).await.unwrap());
     cleanup(&reopened, &namespace).await;
     second.close().await.unwrap();
     reopened.close().await.unwrap();

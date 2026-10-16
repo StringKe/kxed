@@ -41,7 +41,7 @@ schema_account!(
     TenantSwitcher,
     UserMenu,
     auth::LoginForm,
-    auth::TotpChallenge,
-    auth::TotpDisable,
-    auth::TotpSetup
+    auth::TotpChallengeForm,
+    auth::TotpDisableForm,
+    auth::TotpSetupForm
 );

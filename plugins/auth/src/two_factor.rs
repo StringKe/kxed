@@ -15,9 +15,9 @@ use subtle::ConstantTimeEq;
 pub const LOGIN_CHALLENGE_TTL: Duration = Duration::from_secs(300);
 
 /// 第二步按账户计数的额度：300 秒内 5 次，与 Fly 的二次验证相同；验过即清零，满额返回 429 `rate_limited`，
-/// 同时写 `second-factor failures reached the limit` warn 并计入 `kxed_auth_login_limit_saturated_total{limit="second_factor"}`。
-pub const SECOND_FACTOR_QUOTA: RateQuota =
-    RateQuota::per("auth-second-factor", 5, Duration::from_secs(300), 5);
+/// 同时写 `second-factor failures reached the limit` warn 并计入 `kxed_auth_login_limit_saturated_total{limit="two_factor"}`。
+pub const TWO_FACTOR_QUOTA: RateQuota =
+    RateQuota::per("auth-two-factor", 5, Duration::from_secs(300), 5);
 
 /// 账户已存的 TOTP 密钥（应用落库前加密，读出时解密）与最近一次成功的 step。
 pub struct StoredTotp {
@@ -26,7 +26,7 @@ pub struct StoredTotp {
 }
 
 /// 第二因素的持久化由应用实现；各方法都只按 challenge 里已签名的 subject 查询与写入。
-pub trait SecondFactorAccounts: Send + Sync {
+pub trait TwoFactorAccounts: Send + Sync {
     /// 账户当前的安全戳；不用安全戳时返回 `None`。账户已删除或停用时返回 `None`，签过戳的 challenge 随之作废。
     fn security_stamp(
         &self,
@@ -93,7 +93,7 @@ impl TwoFactorLogin {
             .sign_token(&self.purpose, &challenge, LOGIN_CHALLENGE_TTL)?)
     }
 
-    /// 被改过、过期或属于其他 guard 的 challenge 返回 401 `login_challenge_invalid`，客户端回到密码那一步。
+    /// 被改过、过期或属于其他 guard 的 challenge 返回 401 `invalid_login_challenge`，客户端回到密码那一步。
     pub fn open(&self, challenge: &str) -> Result<PendingLogin, AppErr> {
         let challenge: Challenge = self
             .signer
@@ -130,18 +130,18 @@ impl PendingLogin {
     }
 
     /// 验过才交出要签发的 principal，带 challenge 里签过的安全戳；先比对戳，改过密码、停用或删除的账户 401
-    /// `login_challenge_invalid` 且不消费码。再按 [`SECOND_FACTOR_QUOTA`] 计一次额度（满额 429 `rate_limited`），
-    /// 6 位数字按 TOTP 校验并推进 step，其他按恢复码消费；不符、重放或没启用 TOTP 都是 401 `second_factor_invalid`。
+    /// `invalid_login_challenge` 且不消费码。再按 [`TWO_FACTOR_QUOTA`] 计一次额度（满额 429 `rate_limited`），
+    /// 6 位数字按 TOTP 校验并推进 step，其他按恢复码消费；不符、重放或没启用 TOTP 都是 401 `invalid_two_factor`。
     pub async fn verify(
         self,
-        accounts: &impl SecondFactorAccounts,
+        accounts: &impl TwoFactorAccounts,
         code: &str,
     ) -> Result<AuthPrincipal, AppErr> {
         let current = accounts.security_stamp(&self.subject).await?;
         if !same_stamp(current.as_deref(), self.security_stamp.as_deref()) {
             return Err(challenge_invalid());
         }
-        admit_second_factor(&self.limiter, &self.limit_key).await?;
+        admit_two_factor(&self.limiter, &self.limit_key).await?;
         let code = code.trim();
         let accepted = if is_totp_code(code) {
             match accounts.totp(&self.subject).await? {
@@ -160,15 +160,11 @@ impl PendingLogin {
         if !accepted {
             return Err(
                 AppErr::new(StatusCode::UNAUTHORIZED, "invalid second factor")
-                    .with_code("second_factor_invalid"),
+                    .with_code("invalid_two_factor"),
             );
         }
         // 码已消费：清零失败时额度照常按时间补回，这次登录仍然成立。
-        if let Err(error) = self
-            .limiter
-            .clear(&SECOND_FACTOR_QUOTA, &self.limit_key)
-            .await
-        {
+        if let Err(error) = self.limiter.clear(&TWO_FACTOR_QUOTA, &self.limit_key).await {
             tracing::warn!(%error, "second-factor failure count was not cleared");
         }
         Ok(AuthPrincipal {
@@ -179,14 +175,14 @@ impl PendingLogin {
     }
 }
 
-/// 按 [`SECOND_FACTOR_QUOTA`] 计一次；满额时计入 `kxed_auth_login_limit_saturated_total{limit="second_factor"}` 并限频写 warn。
-pub(crate) async fn admit_second_factor(limiter: &RateLimiter, key: &str) -> Result<(), AppErr> {
-    let admitted = limiter.check(&SECOND_FACTOR_QUOTA, key).await;
+/// 按 [`TWO_FACTOR_QUOTA`] 计一次；满额时计入 `kxed_auth_login_limit_saturated_total{limit="two_factor"}` 并限频写 warn。
+pub(crate) async fn admit_two_factor(limiter: &RateLimiter, key: &str) -> Result<(), AppErr> {
+    let admitted = limiter.check(&TWO_FACTOR_QUOTA, key).await;
     if matches!(admitted, Err(RateLimitError::Limited { .. })) {
-        if let Some(suppressed) = crate::saturation::SECOND_FACTOR.hit() {
+        if let Some(suppressed) = crate::saturation::TWO_FACTOR.hit() {
             tracing::warn!(
                 user = key,
-                limit = SECOND_FACTOR_QUOTA.burst(),
+                limit = TWO_FACTOR_QUOTA.burst(),
                 suppressed,
                 "second-factor failures reached the limit"
             );
@@ -208,7 +204,7 @@ fn challenge_invalid() -> AppErr {
         StatusCode::UNAUTHORIZED,
         "login challenge is invalid or expired",
     )
-    .with_code("login_challenge_invalid")
+    .with_code("invalid_login_challenge")
 }
 
 fn unix_seconds() -> Result<i64, AuthError> {

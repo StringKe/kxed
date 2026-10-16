@@ -1,4 +1,4 @@
-use crate::ctx::ProcessSecondFactors;
+use crate::ctx::ProcessTwoFactor;
 use crate::AuthGuard;
 use kxed_core::plugin::{PluginResult, PluginRun, ProcessLocalProbe};
 use kxed_core::{GuardName, ProcessLocalSurface, ProcessLocalUse, ProcessTopology};
@@ -26,14 +26,14 @@ pub(crate) fn process_local_uses(
     if issues_tokens && !probe.registered::<SecurityPlugin>() {
         uses.push(ProcessLocalUse::new(
             ProcessLocalSurface::RateLimit,
-            format!("{SECOND_FACTORS} {SECOND_FACTOR_REMEDY}"),
+            format!("{TWO_FACTOR_COUNTS} {TWO_FACTOR_REMEDY}"),
         ));
     }
     Ok(uses)
 }
 
 /// 没注册 `SecurityPlugin` 时把第二步失败计数挂在本 App 上；启动时已在集群里的拒绝由预检先行判定，运行期才加入只写 warn。
-pub(crate) fn provide_second_factor_counter(
+pub(crate) fn provide_two_factor_counter(
     ctx: &PluginRun,
     probe: &ProcessLocalProbe,
     process_local: &[ProcessLocalUse],
@@ -42,7 +42,7 @@ pub(crate) fn provide_second_factor_counter(
     if probe.registered::<SecurityPlugin>() {
         return Ok(());
     }
-    ctx.provide(ProcessSecondFactors(RateLimiter::process_local()))?;
+    ctx.provide(ProcessTwoFactor(RateLimiter::process_local()))?;
     let counted_here = process_local
         .iter()
         .any(|used| used.surface == ProcessLocalSurface::RateLimit);
@@ -50,7 +50,7 @@ pub(crate) fn provide_second_factor_counter(
         if !topology.acknowledges_process_local(ProcessLocalSurface::RateLimit) {
             topology.when_clustered(|| {
                 tracing::warn!(
-                    "auth: this process joined a cluster but {SECOND_FACTORS} {SECOND_FACTOR_REMEDY}"
+                    "auth: this process joined a cluster but {TWO_FACTOR_COUNTS} {TWO_FACTOR_REMEDY}"
                 );
             });
         }
@@ -89,11 +89,11 @@ const REMEDY: &str = "Use SqlAuthStore on a shared PostgreSQL, MySQL or TiDB dat
      or `auth-mysql`), or set `fabric.allow_process_local = [\"auth\"]` to record that per-process \
      authentication records are intended.";
 
-const SECOND_FACTORS: &str = "without SecurityPlugin the failure counts of account-table login, JSON \
+const TWO_FACTOR_COUNTS: &str = "without SecurityPlugin the failure counts of account-table login, JSON \
      two-factor login, TOTP setup and password confirmation (ctx.accounts(), ctx.two_factor_login(), ctx.totp_setup(..), \
      ctx.recent_auth()) are kept in process memory, so each process allows LOGIN_QUOTA, ACCOUNT_LOGIN_QUOTA, \
-     SECOND_FACTOR_QUOTA and PASSWORD_CONFIRMATION_QUOTA on its own.";
+     TWO_FACTOR_QUOTA and PASSWORD_CONFIRMATION_QUOTA on its own.";
 
-const SECOND_FACTOR_REMEDY: &str = "Register SecurityPlugin with security.rate_limit.backend = \"redis\" \
+const TWO_FACTOR_REMEDY: &str = "Register SecurityPlugin with security.rate_limit.backend = \"redis\" \
      (kxed feature `security-redis`), or set `fabric.allow_process_local = [\"rate_limit\"]` if these entries \
      are not used or per-process counts are intended.";

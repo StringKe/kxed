@@ -58,7 +58,7 @@ impl Records {
         let expired = self
             .sessions
             .iter()
-            .filter(|(_, record)| !record.active(now))
+            .filter(|(_, record)| !record.is_active(now))
             .take(limit)
             .map(|(id, _)| id.clone())
             .collect::<Vec<_>>();
@@ -100,13 +100,13 @@ impl AuthStore for MemoryAuthStore {
         audit: &AuthAudit,
     ) -> Result<(), AuthError> {
         let now = audit.now;
-        if !(1..=1_024).contains(&limit) || !session.active(now) {
+        if !(1..=1_024).contains(&limit) || !session.is_active(now) {
             return Err(AuthError::Invalid);
         }
         let mut records = self.records.lock().map_err(poisoned)?;
         let (mut expired, mut superseded, mut count) = (Vec::new(), Vec::new(), 0);
         for record in records.of_subject(&session.principal.subject) {
-            if !record.active(now) {
+            if !record.is_active(now) {
                 expired.push(record.info.id.clone());
             } else if replaced(policy, record, &session) {
                 superseded.push(record.info.id.clone());
@@ -140,12 +140,12 @@ impl AuthStore for MemoryAuthStore {
         audit: &AuthAudit,
     ) -> Result<bool, AuthError> {
         let now = audit.now;
-        if !session.active(now) {
+        if !session.is_active(now) {
             return Err(AuthError::Invalid);
         }
         let mut records = self.records.lock().map_err(poisoned)?;
         if !records.sessions.get(current).is_some_and(|record| {
-            record.active(now) && record.principal.subject == session.principal.subject
+            record.is_active(now) && record.principal.subject == session.principal.subject
         }) {
             return Ok(false);
         }
@@ -162,7 +162,7 @@ impl AuthStore for MemoryAuthStore {
         let Some(record) = records
             .sessions
             .get_mut(id)
-            .filter(|record| record.active(now) && record.cookie_id.as_deref() == Some(from))
+            .filter(|record| record.is_active(now) && record.cookie_id.as_deref() == Some(from))
         else {
             return Ok(false);
         };
@@ -180,7 +180,7 @@ impl AuthStore for MemoryAuthStore {
         let Some(record) = records
             .sessions
             .get_mut(id)
-            .filter(|record| record.active(now))
+            .filter(|record| record.is_active(now))
         else {
             return Ok(None);
         };
@@ -194,7 +194,7 @@ impl AuthStore for MemoryAuthStore {
         let records = self.records.lock().map_err(poisoned)?;
         Ok(records
             .of_subject(subject)
-            .filter(|record| record.active(now))
+            .filter(|record| record.is_active(now))
             .cloned()
             .collect())
     }

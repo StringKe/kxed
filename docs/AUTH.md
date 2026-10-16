@@ -21,7 +21,7 @@ JWT 默认关闭。框架不维护 JWT 黑名单，不把清除客户端 JWT 描
 <!-- 不编译：Accounts 是应用自己的账户表 -->
 ```rust,ignore
 impl AuthSessionValidator for Accounts {
-    async fn valid(&self, session: &StoredAuthSession) -> Result<bool, AuthError> {
+    async fn is_valid(&self, session: &StoredAuthSession) -> Result<bool, AuthError> {
         self.is_active(&session.principal.subject).await.map_err(|_| AuthError::Unavailable)
     }
 }
@@ -194,7 +194,7 @@ App::new()
 
 ## 签发与使用
 
-`AuthPrincipal` 包含 subject、可选 tenant 和安全戳。签发前由业务验证密码、TOTP、账户状态与租户资格。签发、每次认证与长连接复查都调用 validator，validator 结束后再读一次认证记录，校验期间被撤销的记录不会因活动续期复活。`AuthSessionValidator::valid` 每次查询当前账户状态，不能使用长期缓存绕过撤销。
+`AuthPrincipal` 包含 subject、可选 tenant 和安全戳。签发前由业务验证密码、TOTP、账户状态与租户资格。签发、每次认证与长连接复查都调用 validator，validator 结束后再读一次认证记录，校验期间被撤销的记录不会因活动续期复活。`AuthSessionValidator::is_valid` 每次查询当前账户状态，不能使用长期缓存绕过撤销。
 
 `issue_token(principal, options)` 返回 `IssuedToken`，含认证记录摘要和原文 `SecretString`。token 使用随机 128-bit 记录 ID 与 256-bit secret，数据库只保存完整 token 的 SHA-256 摘要。原文不能从存储恢复，不进入 Debug、日志或 URL。
 
@@ -253,7 +253,7 @@ device 是应用提供的管理标签，不是可信设备指纹。设备标签�
 | `RevokeScope::All` | 全端下线，包括所有 token 和 session |
 | `logout(session)` | 撤销当前 cookie 上本 guard 的认证记录。其他 guard 仍登录时只移除本 guard 的 key；否则 flush session |
 | `change_session_tenant(session, tenant)` | 用新租户重新验证 principal，轮换 cookie，由 `AuthStore::replace` 把旧记录原子换成新记录，保留原绝对到期时间；旧记录已被并发撤销时不签发新记录，移除本 guard 的认证 key，没有其他 guard 登录时 flush session，并返回 `Unauthorized` |
-| `validate_identity(identity)` | 为长连接重新验证身份，不延长闲置期限 |
+| `is_identity_valid(identity)` | 为长连接重新验证身份，不延长闲置期限 |
 | `record_activity(identity)` | 重新验证并记录客户端活动 |
 
 这些管理 API 供可信服务端代码使用，不自动暴露 HTTP 路由。管理其他 subject 或设备前由业务检查权限。请求身份不能从表单中的 subject、tenant 或 session ID 构造。
@@ -264,17 +264,17 @@ device 是应用提供的管理标签，不是可信设备指纹。设备标签�
 
 HTTP 每次认证刷新活动时间；活动时间精确到秒，同一秒内的重复认证只读不写存储。Livecell WebSocket 在接入、命令、推送和保活时复查；接入、客户端命令与保活逐次查认证存储，服务端推送（含 lag 回执）对同一连接至多每秒查一次存储，间隔内只检查凭据本地过期时刻，撤销最迟在下一个间隔或保活时生效。只有客户端命令记录活动，服务端推送和内部保活不延长闲置期限。
 
-普通 WebSocket 上的 async `require_identity`、`grants` 与 `require_*` 每次调用都经 `record_activity` 复查并记录活动，只用 WebSocket 的客户端因此不会被闲置期限登出；服务端主动发起的检查同样延长闲置期限，不想延长时直接调用 `validate_identity`；只靠 `recv` 收发、不做这些检查的连接与业务协议在操作前自己调用 `validate_identity` 或 `record_activity`。这两个方法对带认证记录的身份复查记录，对没有认证记录的身份只在带到期时间且尚未到期时返回 `true`；Livecell 同样在每次复查时拒绝已到期的 JWT 身份；复查失败时先写一条 `unauthorized` 回执再关闭连接，浏览器据此走 `livecell:unauthorized` 而不是断线重连（见 [Livecell](LIVECELL.md)）。
+普通 WebSocket 上的 async `require_identity`、`grants` 与 `require_*` 每次调用都经 `record_activity` 复查并记录活动，只用 WebSocket 的客户端因此不会被闲置期限登出；服务端主动发起的检查同样延长闲置期限，不想延长时直接调用 `is_identity_valid`；只靠 `recv` 收发、不做这些检查的连接与业务协议在操作前自己调用 `is_identity_valid` 或 `record_activity`。这两个方法对带认证记录的身份复查记录，对没有认证记录的身份只在带到期时间且尚未到期时返回 `true`；Livecell 同样在每次复查时拒绝已到期的 JWT 身份；复查失败时先写一条 `unauthorized` 回执再关闭连接，浏览器据此走 `livecell:unauthorized` 而不是断线重连（见 [Livecell](LIVECELL.md)）。
 
-primary guard 上 `revoke(subject, RevokeScope::All)` 成功后，经 `ConnectionControlHandle` 断开全集群 uid 等于该 subject 的连接，close code 4001，只靠 `recv` 收发、不做检查的连接因此也随之关闭；应用 `bind` 的 uid 要取该 guard 的 subject。断开失败只写 warn，不回滚撤销。按会话、设备或 `Except` 撤销分不出是哪条连接，仍靠上述复查生效：`kxed::net::channels()` 的连接由框架每秒以 `Initiator::Server` 调用一次 `validate_identity`，失效时先退出全部 topic，再发 `{"type":"unauthorized"}` 后关闭，认证存储连续 3 次复查不可用才关闭且不发这一帧；运维命令进程里的 `revoke` 只撤销记录，不断开连接。
+primary guard 上 `revoke(subject, RevokeScope::All)` 成功后，经 `ConnectionControlHandle` 断开全集群 uid 等于该 subject 的连接，close code 4001，只靠 `recv` 收发、不做检查的连接因此也随之关闭；应用 `bind` 的 uid 要取该 guard 的 subject。断开失败只写 warn，不回滚撤销。按会话、设备或 `Except` 撤销分不出是哪条连接，仍靠上述复查生效：`kxed::net::channels()` 的连接由框架每秒以 `Initiator::Server` 调用一次 `is_identity_valid`，失效时先退出全部 topic，再发 `{"type":"unauthorized"}` 后关闭，认证存储连续 3 次复查不可用才关闭且不发这一帧；运维命令进程里的 `revoke` 只撤销记录，不断开连接。
 
-cookie 本身的 SessionStore expiry 仍是独立上限。HTTP cookie 认证用本请求已加载的 cookie session 与认证记录的 cookie ID 核对绑定，不额外回读 SessionStore；`validate_identity` 与 `record_activity` 没有请求中的 cookie session，对 cookie 登录的身份回读 SessionStore，确认该 cookie 仍绑定这条认证记录。认证记录的 cookie ID 字段（`cookie_id`）存的是 session id 的 SHA-256 摘要 `SessionKey`，与 SessionStore 的存储键相同：HTTP 认证把请求 cookie 的 id 算成摘要后比较，长连接复查按摘要回读，读到认证存储也拼不出可用的 cookie。
+cookie 本身的 SessionStore expiry 仍是独立上限。HTTP cookie 认证用本请求已加载的 cookie session 与认证记录的 cookie ID 核对绑定，不额外回读 SessionStore；`is_identity_valid` 与 `record_activity` 没有请求中的 cookie session，对 cookie 登录的身份回读 SessionStore，确认该 cookie 仍绑定这条认证记录。认证记录的 cookie ID 字段（`cookie_id`）存的是 session id 的 SHA-256 摘要 `SessionKey`，与 SessionStore 的存储键相同：HTTP 认证把请求 cookie 的 id 算成摘要后比较，长连接复查按摘要回读，读到认证存储也拼不出可用的 cookie。
 
 普通 WebSocket 上每次检查的成本按身份类型计。token 身份的 `require_identity` 经 `record_activity` 做两次认证存储读取（validator 前后各一次，同一秒内的重复检查只读不写）并调用一次 validator，与一次 HTTP token 认证相同；cookie 登录的身份再加一次 SessionStore 回读；没有认证记录的 JWT 身份不访问存储。`grants` 与 `require_*` 在此之上调用一次 `GuardAccess`，token 身份为取 abilities 再读一次记录，不再调用 validator 与重读；cookie 与 JWT 身份不再读。合计一次 token 身份的 `require_role` 是三次认证存储读取、一次 validator 与一次 `GuardAccess`。
 
-认证存储是 SQL 库时，检查频率就是认证存储的读取频率；validator 查账户表时，账户查询也按同一频率发生。消息很密的连接（聊天、实时协作）在进入循环前调用 `socket.revalidate_every(Duration::from_secs(1))`，循环里照常对每条消息写 `require_identity` 或 `require_*`：间隔内的检查只查本地到期，不调用 `record_activity`、validator 与 `GuardAccess`，角色与权限复用间隔内上次读到的结果；间隔内的登出、撤销与授权变更在下一个间隔的第一次检查时生效，闲置期限的活动记录也按这个间隔的粒度更新。缺省不设间隔，每次检查都复查。间隔没有上限，取值要远小于[配置](#配置)里的 `session_idle`（缺省 30 分钟），否则活跃的连接会在两次复查之间被闲置期限登出，撤销窗口也随之拉长。`ws.app()` 取出的 `&AppCtx` 与连接共用同一个间隔。1 秒与 Livecell 服务端推送每秒至多查一次的取舍相同。
+认证存储是 SQL 库时，检查频率就是认证存储的读取频率；validator 查账户表时，账户查询也按同一频率发生。消息很密的连接（聊天、实时协作）在进入循环前调用 `socket.revalidate_every(Duration::from_secs(1))`，循环里照常对每条消息写 `require_identity` 或 `require_*`：间隔内的检查只查本地到期，不调用 `record_activity`、validator 与 `GuardAccess`，角色与权限复用间隔内上次读到的结果；间隔内的登出、撤销与授权变更在下一个间隔的第一次检查时生效，闲置期限的活动记录也按这个间隔的粒度更新。缺省不设间隔，每次检查都复查。间隔没有上限，取值要远小于[配置](#配置)里的 `session_idle_timeout`（缺省 30 分钟），否则活跃的连接会在两次复查之间被闲置期限登出，撤销窗口也随之拉长。`ws.app()` 取出的 `&AppCtx` 与连接共用同一个间隔。1 秒与 Livecell 服务端推送每秒至多查一次的取舍相同。
 
-带身份的 SSE（`Sse::new` 与 `Sse::from_topic`）按同一取舍复查 primary guard 的身份：每发出一个事件前检查，没有事件时每秒也检查一次，同一条流至多每秒经 `IdentityRevalidation` 以 `Initiator::Server` 调用一次 `validate_identity`，间隔内只检查凭据本地过期时刻。推送由服务端发起，与 Livecell 服务端推送一样不延长闲置期限，后台标签页照样在闲置期限到达后结束。身份失效时发一帧 `event: kxed.unauthorized`、`data: unauthorized` 后结束流；认证存储不可用时先放行，连续 3 次复查不可用才结束流，`EventSource` 重连时由 HTTP 准入重新认证，秒级抖动因此不会同时断开全部长连接。`kxed::net::channels()` 连接按同一规则处理，见 [channels README](../crates/kxed/src/protocol/ws/channels/README.md#身份复查)。匿名流不复查。流式 gRPC 只在建立时认证，撤销不终止已建立的流；长流在 service 里用 `AppCtx::from_extensions(request.extensions())?.on_connection()` 取上下文，按间隔调用 `require_identity().await`，返回 401 时以 `UNAUTHENTICATED` 结束。
+带身份的 SSE（`Sse::new` 与 `Sse::from_topic`）按同一取舍复查 primary guard 的身份：每发出一个事件前检查，没有事件时每秒也检查一次，同一条流至多每秒经 `IdentityRevalidation` 以 `Initiator::Server` 调用一次 `is_identity_valid`，间隔内只检查凭据本地过期时刻。推送由服务端发起，与 Livecell 服务端推送一样不延长闲置期限，后台标签页照样在闲置期限到达后结束。身份失效时发一帧 `event: kxed.unauthorized`、`data: unauthorized` 后结束流；认证存储不可用时先放行，连续 3 次复查不可用才结束流，`EventSource` 重连时由 HTTP 准入重新认证，秒级抖动因此不会同时断开全部长连接。`kxed::net::channels()` 连接按同一规则处理，见 [channels README](../crates/kxed/src/protocol/ws/channels/README.md#身份复查)。匿名流不复查。流式 gRPC 只在建立时认证，撤销不终止已建立的流；长流在 service 里用 `AppCtx::from_extensions(request.extensions())?.on_connection()` 取上下文，按间隔调用 `require_identity().await`，返回 401 时以 `UNAUTHENTICATED` 结束。
 
 撤销保证下一次认证检查拒绝，不能撤回已经进入业务 service 的操作。密码或 TOTP 变更应在业务事务中同时更新安全戳，再撤销该 subject 的认证记录；即使撤销清理暂时失败，旧安全戳也必须使验证失败。应用需要同步各实例时钟，有效期比较使用 UTC Unix seconds。
 
@@ -304,7 +304,7 @@ plugin 所有的后台任务每个 `cleanup_interval` 分批删除过期认证�
 | --- | --- | --- |
 | 清理失败 | 从 1 秒起按指数退避重试（上限为该 guard 的间隔），并开始每秒一次的存储健康探测（`AuthStore::health`），直到探测或清理成功 | 以 warn 记录错误；清理失败本身不计入 readiness |
 | 探测失败 | 计入该 guard 的 `HealthGate` | 只写 debug |
-| 连续探测失败达到 `health_failure_threshold`（默认 3） | 以 `not_ready_soft` 把该 guard 的 readiness 转为 NotReady | 写一条 warn |
+| 连续探测失败达到 `health_check_failure_threshold`（默认 3） | 以 `not_ready_soft` 把该 guard 的 readiness 转为 NotReady | 写一条 warn |
 | 降级后任意一次探测或清理成功 | 恢复 Ready，恢复时间不随清理退避增长 | 写 info |
 | 存储健康而清理本身失败 | readiness 不转红 | 只留清理的 warn |
 
@@ -314,8 +314,8 @@ plugin 所有的后台任务每个 `cleanup_interval` 分批删除过期认证�
 
 | 存储故障 | 降级时间 |
 | --- | --- |
-| 快速失败（拒绝连接、表不可读）：每次调用立即返回，探测每秒一次 | 清理首次失败后约 `health_failure_threshold` 秒内，默认约 3 秒 |
-| 无应答：每次清理与探测都要等满 `operation_timeout` 才失败，且同一轮里先执行已到期的清理、再执行探测 | 退避初期每次探测前都有一次清理先占满一个期限，至多在清理首次失败后 `1s + health_failure_threshold × 2 × operation_timeout`，默认（`5s`、阈值 3）约 31 秒；阈值较大时退避拉长、清理变稀，后面的探测间隔缩短到约 `operation_timeout + 1s` |
+| 快速失败（拒绝连接、表不可读）：每次调用立即返回，探测每秒一次 | 清理首次失败后约 `health_check_failure_threshold` 秒内，默认约 3 秒 |
+| 无应答：每次清理与探测都要等满 `operation_timeout` 才失败，且同一轮里先执行已到期的清理、再执行探测 | 退避初期每次探测前都有一次清理先占满一个期限，至多在清理首次失败后 `1s + health_check_failure_threshold × 2 × operation_timeout`，默认（`5s`、阈值 3）约 31 秒；阈值较大时退避拉长、清理变稀，后面的探测间隔缩短到约 `operation_timeout + 1s` |
 
 与其他官方 plugin 一样，降级只摘 readiness，不关闭 admission。shutdown 和启动回滚取消该任务；drain 开始时正在进行的存储调用立即放弃，未删完的记录留给下一次清理，挂住的存储不会占用其后 Resident 停用的预算。数据库连接、validator 与存储错误对外统一为稳定类别，不回显原始连接字符串。
 
@@ -344,7 +344,7 @@ plugin 所有的后台任务每个 `cleanup_interval` 分批删除过期认证�
 
 自行实现 `AuthStore` 或 `AuthSessionValidator` 时也经这两个构造函数返回 `Unavailable`。
 
-`store_timeout` 同时来自请求路径与后台任务，二者对运维的含义不同：请求路径的超时立即表现为 503；后台清理的超时不影响 readiness，健康探测的超时（复查也没有应答）才经 `health_failure_threshold` 影响 readiness，最长滞后一个 `cleanup_interval` 才被发现。`kxed_auth_store_timeouts_total{guard,path}` 把每个带 AuthStore 的 guard 的超时按 `path="request"`（认证、签发、换租户、改绑、列出与撤销）和 `path="background"`（清理、`AuthStore::health` 与改绑失败后旧 cookie ID 重试里的读取与撤销）分开计数，`AuthMetrics::store_timeouts(guard, path)` 读取单项；存储变慢时按 `path="request"` 的增长定位故障 guard，不必等 readiness 转红。`deploy/observability/prometheus-overload.yaml` 的 `KxedAuthSessionStoreFailing` 在 `kxed_auth_unavailable_total`、`kxed_authz_decisions_total{outcome="unavailable"}` 或 `kxed_session_backend_errors_total` 连续 5 分钟增长时告警，覆盖 readiness 仍为绿时的请求级 503。
+`store_timeout` 同时来自请求路径与后台任务，二者对运维的含义不同：请求路径的超时立即表现为 503；后台清理的超时不影响 readiness，健康探测的超时（复查也没有应答）才经 `health_check_failure_threshold` 影响 readiness，最长滞后一个 `cleanup_interval` 才被发现。`kxed_auth_store_timeouts_total{guard,path}` 把每个带 AuthStore 的 guard 的超时按 `path="request"`（认证、签发、换租户、改绑、列出与撤销）和 `path="background"`（清理、`AuthStore::health` 与改绑失败后旧 cookie ID 重试里的读取与撤销）分开计数，`AuthMetrics::store_timeouts(guard, path)` 读取单项；存储变慢时按 `path="request"` 的增长定位故障 guard，不必等 readiness 转红。`deploy/observability/prometheus-overload.yaml` 的 `KxedAuthSessionStoreFailing` 在 `kxed_auth_unavailable_total`、`kxed_authz_decisions_total{outcome="unavailable"}` 或 `kxed_session_backend_errors_total` 连续 5 分钟增长时告警，覆盖 readiness 仍为绿时的请求级 503。
 
 | `cause` | 含义 |
 | --- | --- |
@@ -382,13 +382,13 @@ plugin 所有的后台任务每个 `cleanup_interval` 分批删除过期认证�
 | --- | ---: | --- |
 | `token_lifetime` | `7d` | `1s..=365d`，token 默认及单次签发最大有效期 |
 | `session_lifetime` | `24h` | `1s..=365d`，session 默认及单次签发最大有效期 |
-| `session_idle` | `30m` | `0s..=`session 有效期，`0s` 关闭闲置限制；token 默认无闲置限制 |
-| `remember_lifetime` | `30d` | `session_lifetime..=365d`，「记住我」登录的 cookie 认证记录有效期，期间不按 `session_idle` 闲置过期 |
+| `session_idle_timeout` | `30m` | `0s..=`session 有效期，`0s` 关闭闲置限制；token 默认无闲置限制 |
+| `remember_lifetime` | `30d` | `session_lifetime..=365d`，「记住我」登录的 cookie 认证记录有效期，期间不按 `session_idle_timeout` 闲置过期 |
 | `max_sessions_per_subject` | 64 | 1..=1024，token 与 session 合计 |
 | `operation_timeout` | `5s` | `1s..=60s`，单次 AuthStore、账户 validator、cookie 有效性复查或 `GuardAccess` 调用的期限，`AppCtx` 与 `AuthorizationPlugin` 共用；缺省 guard 的值也是 `with_accounts()` 账户表每次读写的期限 |
 | `cleanup_interval` | `5m` | `1s..=1h`，后台清理间隔 |
 | `cleanup_batch_size` | 1000 | 1..=10000，每批最多删除记录数；删满一批时立即清理下一批 |
-| `health_failure_threshold` | 3 | 1..=100，清理失败后的存储健康探测连续失败达到该次数才让 readiness 转为 NotReady |
+| `health_check_failure_threshold` | 3 | 1..=100，清理失败后的存储健康探测连续失败达到该次数才让 readiness 转为 NotReady |
 | `revoked_retention` | `7d` | `0s..=365d`，SQL 中已撤销记录的保留期；`0s` 表示撤销时直接删除 |
 
 签发 options 可以缩短有效期，闲置超时不得大于本次有效期。密码验证、JWT 和路径策略配置见 [Auth README](../plugins/auth/README.md)。
@@ -412,7 +412,7 @@ JWT 的签名与验签使用 ring，与 TLS 共用同一份密码学库，featur
 
 认证不提供密码重置、邮箱验证与邮件 MFA（邮件验证码作为第二因素）。框架不发送邮件，不保存重置令牌或验证码，不定义对应的路由、表单与存储。Fly 账户流程只覆盖登录、已登录用户用当前密码修改密码、TOTP 与租户切换，见 [Fly](FLY.md#账户与会话)。账户恢复不经邮件，由运维按账户来源用命令完成：
 
-| 账户来源 | 忘记密码 | 丢了验证器又用完恢复码 | 收回账户 | 查账户 id（`auth sessions` 与 `auth revoke` 的 subject） |
+| 账户来源 | 忘记密码 | 丢了验证器又用完恢复码 | 收回账户 | 查账户 id（`auth session list` 与 `auth session revoke` 的 subject） |
 | --- | --- | --- | --- | --- |
 | Fly（`SeaOrmAccountService`） | `fly user password` | `fly totp reset` | `fly user disable` | `fly user show <username>`，见 [Fly 账户运维命令](FLY.md#账户运维命令) |
 | `AuthPlugin::with_accounts()` | `auth user password` | `auth totp reset` | `auth user disable` | `auth user show <username>`，见 [运维命令](guide/09-commands.md#内建命令) |
@@ -423,7 +423,7 @@ JWT 的签名与验签使用 ring，与 TLS 共用同一份密码学库，featur
 | 步骤 | 应用负责 | 使用的认证接口 |
 | --- | --- | --- |
 | 发起重置或验证 | 生成一次性令牌，只存摘要并设到期与使用次数，限流；用自己的 Task 或 Event 发送邮件 | 无 |
-| 确认身份 | 校验令牌后写入新密码哈希，同时更换账户的安全戳 | `AuthSessionValidator::valid` 每次比较安全戳，旧 token 与 session 在下一次验证时失效，见[签发与使用](#签发与使用) |
+| 确认身份 | 校验令牌后写入新密码哈希，同时更换账户的安全戳 | `AuthSessionValidator::is_valid` 每次比较安全戳，旧 token 与 session 在下一次验证时失效，见[签发与使用](#签发与使用) |
 | 立即下线 | 改密后调用 `AuthSessions::revoke(subject, RevokeScope::All)`，不等下一次验证 | `revoke` 与 `RevokeScope`，见[撤销与活动](#撤销与活动) |
 | 生成与校验密码 | 保存 Argon2id PHC 哈希 | `PasswordVerifier::hash(password)` 按 `auth.password.hash_*`（缺省 19 MiB、2 轮、1 路）生成 Argon2id PHC 哈希，`verify` 与 `verify_and_upgrade` 校验，三者共用 `auth.password.max_concurrency` 名额与受管阻塞 task，名额满返回 `Busy`，drain 后返回 `Unavailable`；登录时用 `PasswordVerifier::verify_and_upgrade`，账户不存在传 `None` 得到 `Invalid`，占位运算取最近一次真实校验的哈希参数，容量拒绝不随账户是否存在而变；进程内第一次真实校验之前按 Argon2 缺省参数运算，应用调高了参数时这段时间里两类账户的耗时不同 |
 | 重置后登录 | 令牌通过后由业务验证账户与租户资格 | `login` 或 `issue_token`，见[签发与使用](#签发与使用) |
@@ -439,9 +439,9 @@ cookie 登录要求 `HttpOnly` 和 path `/`，生产环境启用 `Secure`。使�
 
 非 Fly 应用用 `TotpSecret`（RFC 6238，HMAC-SHA1、30 秒、6 位，`verify(code, now, last_step)` 前后各容忍一步，只接受晚于上次成功 step 的码）与 `recovery_codes`、`hash_recovery_code`、`verify_recovery_code` 做第二因素。JSON 两步登录用 `ctx.two_factor_login()?`：密码通过后 `challenge` 给出 `app.key` 签名的 5 分钟 challenge（不进认证存储，bearer 认证不认它），第二步 `open` 还原待验证的登录，`verify(&accounts, code)` 验过才交出要签发的 `AuthPrincipal`，写法见 [auth README](../plugins/auth/README.md#json-两步登录)。
 
-challenge 带签发时的安全戳，`verify` 先与账户当前的戳比对，改过密码、停用或删除的账户返回 401 `login_challenge_invalid`，验过返回的 principal 带回这个戳；随后按 `SECOND_FACTOR_QUOTA`（每账户 300 秒 5 次）计数，满额 429 `rate_limited`，验过清零，计数用 `SecurityPlugin` 发布的 `RateLimiter`，没注册它时按进程计数，集群里按进程内数据面 `rate_limit` 判定，见 [SCALING](SCALING.md#进程内数据的判定)。应用实现的 `SecondFactorAccounts` 负责读当前安全戳、按条件推进 step、原子删除恢复码与读出解密后的密钥；账户在 Fly 的 `SeaOrmAccountService` 里时用 `FlyAccountPlugin::seaorm` 发布的 `FlySecondFactors`；它的计数与网页挑战码的库内计数是两份，上一段「同一份每账户失败计数」的要求在这里不成立，两个入口都开放时每个窗口合计最多 10 次，见 [Fly 的账户与会话](FLY.md#账户与会话)。
+challenge 带签发时的安全戳，`verify` 先与账户当前的戳比对，改过密码、停用或删除的账户返回 401 `invalid_login_challenge`，验过返回的 principal 带回这个戳；随后按 `TWO_FACTOR_QUOTA`（每账户 300 秒 5 次）计数，满额 429 `rate_limited`，验过清零，计数用 `SecurityPlugin` 发布的 `RateLimiter`，没注册它时按进程计数，集群里按进程内数据面 `rate_limit` 判定，见 [SCALING](SCALING.md#进程内数据的判定)。应用实现的 `TwoFactorAccounts` 负责读当前安全戳、按条件推进 step、原子删除恢复码与读出解密后的密钥；账户在 Fly 的 `SeaOrmAccountService` 里时用 `FlyAccountPlugin::seaorm` 发布、经 `ctx.fly_two_factor()?` 取得的 `FlyTwoFactor`；它的计数与网页挑战码的库内计数是两份，上一段「同一份每账户失败计数」的要求在这里不成立，两个入口都开放时每个窗口合计最多 10 次，见 [Fly 的账户与会话](FLY.md#账户与会话)。
 
-非 Fly 应用的 TOTP 启用确认经 `TotpSetup::confirm`，与登录第二步按同一个 guard 加 subject 计 `SECOND_FACTOR_QUOTA`，满足上面「同一份每账户失败计数」。改密、停用两步验证与重新生成恢复码要先确认密码：路由挂 `require_recent_auth(max_age)`，确认入口经 `ctx.recent_auth()?.confirm(&identity, password, stored)` 重新校验密码，按 guard 加 subject 计 `PASSWORD_CONFIRMATION_QUOTA`（每账户 300 秒 5 次，与第二因素的计数分开，确认成功只清零它自己）。
+非 Fly 应用的 TOTP 启用确认经 `TotpSetup::confirm`，与登录第二步按同一个 guard 加 subject 计 `TWO_FACTOR_QUOTA`，满足上面「同一份每账户失败计数」。改密、停用两步验证与重新生成恢复码要先确认密码：路由挂 `require_recent_auth(max_age)`，确认入口经 `ctx.recent_auth()?.confirm(&identity, password, stored)` 重新校验密码，按 guard 加 subject 计 `PASSWORD_CONFIRMATION_QUOTA`（每账户 300 秒 5 次，与第二因素的计数分开，确认成功只清零它自己）。
 
 确认 token 由 `app.key` 签名、不进认证存储，绑定 guard、subject 与这次登录。token 与 cookie session 身份绑的是认证记录，撤销认证记录后身份先失效，token 随之没用；JWT 身份带非空字符串 `jti`（不超过 256 字节）时绑定 `jti`，否则绑定 JWT 的到期时刻（整秒），换一张 `jti` 或到期时刻不同的 JWT 就过不了校验；没有 `jti` 时同一账户同一秒签发、TTL 相同的两张 JWT 无法区分。JWT 本身不可撤销，所以确认要到 JWT 过期或超过 `max_age` 才失效；认证记录、`jti` 与到期时刻都没有的身份 `confirm` 返回 500 `password_confirmation_unbound`。layer 先读请求头 `x-password-confirmation`，没有时读 session 的 `RECENT_AUTH_SESSION_KEY`，写法见 [auth README](../plugins/auth/README.md#确认密码)。
 

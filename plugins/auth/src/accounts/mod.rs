@@ -7,7 +7,7 @@ mod limits;
 mod login;
 mod rekey;
 mod schema;
-mod second_factor;
+mod two_factor;
 
 pub use entity::{user_recovery_codes, users};
 pub use limits::{ACCOUNT_LOGIN_QUOTA, LOGIN_QUOTA, SOURCE_QUOTA};
@@ -33,8 +33,8 @@ use std::time::Duration;
 use subtle::ConstantTimeEq;
 
 /// SeaORM 账户表：`ctx.accounts()?` 每次取一份，带着缺省 guard、`PasswordVerifier`、登录失败计数用的限流器与请求来源。
-/// 它同时是两步登录第二步的 `SecondFactorAccounts` 与 `ctx.accounts()?.totp_setup()` 绑定的 `TotpAccounts`；除启动时调用的 `migrate` 返回 `AuthError` 外，公开方法的错误都是 `AppErr`。
-/// 方法命名：收 `impl AsRef<Identity>` 的作用于当前登录者并按 guard 判定，收 `i64` 账户 id 的一律以 `_of` 结尾、账户不存在时返回 `None` 或 `false`。
+/// 它同时是两步登录第二步的 `TwoFactorAccounts` 与 `ctx.accounts()?.totp_setup()` 绑定的 `TotpAccounts`；除启动时调用的 `migrate` 返回 `AuthError` 外，公开方法的错误都是 `AppErr`。
+/// 方法命名与 Fly 的 `FlyAdmin` 相同：作用于当前登录者的收 `impl AsRef<Identity>` 并按 guard 判定，按账户 id 操作的收 `i64`、账户不存在时返回 `None` 或 `false`。
 #[derive(Clone)]
 pub struct SeaOrmAccounts {
     table: Arc<AccountTable>,
@@ -47,7 +47,7 @@ pub struct SeaOrmAccounts {
 }
 
 /// start 时建好并发布的连接与 TOTP 密钥加密；校验认证记录只用它。
-/// `current` 只含 `app.key`，它解不开而 `crypto` 解得开的密文要按当前 key 重新加密；`identity` 供 `delete_within` 比对调用方事务的库。
+/// `current` 只含 `app.key`，它解不开而 `crypto` 解得开的密文要按当前 key 重新加密；`identity` 供 `delete_user_within` 比对调用方事务的库。
 pub(crate) struct AccountTable {
     db: DatabaseConnection,
     crypto: Crypto,
@@ -94,7 +94,7 @@ impl SeaOrmAccounts {
     }
 
     /// 按账户 id 查找，账户不存在时返回 `None`；停用的账户照常返回，由调用方看 `disabled`。
-    pub async fn find_of(&self, id: i64) -> Result<Option<users::Model>, AppErr> {
+    pub async fn find_by_id(&self, id: i64) -> Result<Option<users::Model>, AppErr> {
         Ok(self.table.find_id(id).await?)
     }
 
@@ -189,7 +189,7 @@ impl AccountTable {
 
 /// 没有安全戳的记录不是本表签出的，按失效处理；停用或改过密码的账户随即失效。
 impl AuthSessionValidator for AccountTable {
-    async fn valid(&self, session: &StoredAuthSession) -> Result<bool, AuthError> {
+    async fn is_valid(&self, session: &StoredAuthSession) -> Result<bool, AuthError> {
         let Some(signed) = &session.principal.security_stamp else {
             return Ok(false);
         };
@@ -269,9 +269,9 @@ impl AccountSlot {
 }
 
 impl AuthSessionValidator for AccountSlot {
-    async fn valid(&self, session: &StoredAuthSession) -> Result<bool, AuthError> {
+    async fn is_valid(&self, session: &StoredAuthSession) -> Result<bool, AuthError> {
         match self.0.get() {
-            Some(table) => table.valid(session).await,
+            Some(table) => table.is_valid(session).await,
             None => Err(AuthError::unavailable(UnavailableCause::ValidatorFailed)),
         }
     }

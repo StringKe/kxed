@@ -10,13 +10,13 @@ async fn ctx_accessors_reach_the_installed_auth_services() {
         .unwrap();
     let ctx = running.app().clone();
     let hash = ctx
-        .passwords()
+        .password_verifier()
         .unwrap()
         .hash(SecretString::from("correct horse"))
         .await
         .unwrap();
     assert!(ctx
-        .passwords()
+        .password_verifier()
         .unwrap()
         .verify(SecretString::from("correct horse"), hash)
         .await
@@ -36,7 +36,7 @@ async fn ctx_accessors_without_the_plugin_are_a_missing_state() {
     let mut running = super::harness().boot().await.unwrap();
     let ctx = running.app().clone();
     for error in [
-        ctx.passwords().map(drop).unwrap_err(),
+        ctx.password_verifier().map(drop).unwrap_err(),
         ctx.auth_sessions().map(drop).unwrap_err(),
     ] {
         assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);

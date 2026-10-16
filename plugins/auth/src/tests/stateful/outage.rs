@@ -21,7 +21,7 @@ use tower::ServiceExt;
 struct Outage(AtomicBool);
 
 impl AuthSessionValidator for Outage {
-    async fn valid(&self, _: &StoredAuthSession) -> Result<bool, AuthError> {
+    async fn is_valid(&self, _: &StoredAuthSession) -> Result<bool, AuthError> {
         if self.0.load(Ordering::SeqCst) {
             Err(AuthError::Unavailable)
         } else {
@@ -159,7 +159,7 @@ struct Rendezvous {
 }
 
 impl AuthSessionValidator for Rendezvous {
-    async fn valid(&self, _: &StoredAuthSession) -> Result<bool, AuthError> {
+    async fn is_valid(&self, _: &StoredAuthSession) -> Result<bool, AuthError> {
         if self.armed.load(Ordering::SeqCst) {
             self.barrier.wait().await;
         }

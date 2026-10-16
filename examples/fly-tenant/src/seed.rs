@@ -3,7 +3,7 @@
 
 use crate::config::FlyTenantConfig;
 use kxed::plugins::livecell::fly::account::NewAccount;
-use kxed::plugins::livecell::{FlyAccounts, FlyAdmin, USERNAME_TAKEN_CODE};
+use kxed::plugins::livecell::{FlyAdmin, USERNAME_TAKEN_CODE};
 use kxed::plugins::seaorm::{Seed, Seeder};
 use kxed::prelude::*;
 
@@ -32,8 +32,8 @@ impl Seeder for DemoSeeder {
         let password = config.seed_password.as_ref().ok_or_else(|| {
             usage_error("db seed needs fly_tenant.seed_password: set KXED__FLY_TENANT__SEED_PASSWORD for this command")
         })?;
-        let accounts = ctx.require_state::<FlyAccounts>()?;
-        demo_accounts(accounts.require_admin()?, password.expose_secret()).await
+        let accounts = ctx.fly_accounts()?;
+        demo_accounts(accounts.admin()?, password.expose_secret()).await
     }
 }
 
@@ -49,7 +49,7 @@ pub async fn demo_accounts(accounts: FlyAdmin<'_>, password: &str) -> Result<(),
         accounts.create_tenant(id, name).await?;
     }
     for (username, display_name, tenant, role) in USERS {
-        let id = match accounts.find_user(username).await? {
+        let id = match accounts.user_id(username).await? {
             Some(id) => id,
             None => {
                 let account = NewAccount {
@@ -66,7 +66,7 @@ pub async fn demo_accounts(accounts: FlyAdmin<'_>, password: &str) -> Result<(),
                     }
                     // 另一个进程同时创建了同名账户，用它的。
                     Err(error) if error.code() == Some(USERNAME_TAKEN_CODE) => {
-                        accounts.require_user(username).await?
+                        accounts.require_user_id(username).await?
                     }
                     Err(error) => return Err(error),
                 }
@@ -107,12 +107,12 @@ mod tests {
                     .unwrap();
                 let admin = FlyAdmin::from(AccountAdminRef::new(&accounts));
                 demo_accounts(admin, PASSWORD).await.unwrap();
-                let alice = accounts.find_user("alice").await.unwrap();
+                let alice = accounts.user_id("alice").await.unwrap();
                 demo_accounts(admin, PASSWORD).await.unwrap();
-                assert_eq!(accounts.find_user("alice").await.unwrap(), alice);
+                assert_eq!(accounts.user_id("alice").await.unwrap(), alice);
                 assert!(demo_accounts(admin, "short").await.is_err());
                 for (username, _, tenant, role) in USERS {
-                    let id = accounts.find_user(username).await.unwrap().unwrap();
+                    let id = accounts.user_id(username).await.unwrap().unwrap();
                     assert_eq!(
                         accounts.role(id, tenant).await.unwrap().as_deref(),
                         Some(role)
@@ -122,7 +122,7 @@ mod tests {
                     accounts.login("alice", PASSWORD, None).await,
                     Ok(AccountLogin::Authenticated(_))
                 ));
-                let AccountLogin::Challenge(challenge) =
+                let AccountLogin::Challenge(principal) =
                     accounts.login("dave", PASSWORD, None).await.unwrap()
                 else {
                     panic!("dave must be challenged for a second factor");
@@ -132,7 +132,7 @@ mod tests {
                     .unwrap()
                     .as_secs() as i64;
                 let code = totp_code(DAVE_TOTP_SECRET, now.div_euclid(STEP_SECONDS));
-                assert!(accounts.challenge(&challenge, &code).await.is_ok());
+                assert!(accounts.challenge(&principal, &code).await.is_ok());
             });
     }
 }

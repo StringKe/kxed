@@ -11,7 +11,7 @@ use kxed::testing::{config, TestApp};
 struct Active;
 
 impl AuthSessionValidator for Active {
-    async fn valid(&self, session: &StoredAuthSession) -> Result<bool, AuthError> {
+    async fn is_valid(&self, session: &StoredAuthSession) -> Result<bool, AuthError> {
         Ok(session.principal.subject != "13")
     }
 }

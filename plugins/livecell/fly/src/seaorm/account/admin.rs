@@ -7,8 +7,8 @@ use super::tables::{login_limit, membership, recovery_code, tenant, user};
 use super::username::normalized;
 use super::{new_stamp, unavailable, SeaOrmAccountService};
 use crate::account::{
-    valid_account_name, valid_tenant_id, AccountAdmin, AccountError, AccountRecord, AccountTenant,
-    NewAccount, TotpRekey,
+    is_valid_account_name, is_valid_tenant_id, AccountAdmin, AccountError, AccountRecord,
+    AccountTenant, NewAccount, TotpRekey,
 };
 use sea_orm::sea_query::Table;
 use sea_orm::{
@@ -75,9 +75,9 @@ impl SeaOrmAccountService {
         discard(db, tenant::Entity).await
     }
 
-    /// 租户已存在时保留原名，返回 `Ok`。id 不合 [`valid_tenant_id`] 或名字不合 [`valid_account_name`] 返回 `InvalidName`。
+    /// 租户已存在时保留原名，返回 `Ok`。id 不合 [`is_valid_tenant_id`] 或名字不合 [`is_valid_account_name`] 返回 `InvalidName`。
     pub async fn create_tenant(&self, id: &str, name: &str) -> Result<(), AccountError> {
-        if !valid_tenant_id(id) || !valid_account_name(name) {
+        if !is_valid_tenant_id(id) || !is_valid_account_name(name) {
             return Err(AccountError::InvalidName);
         }
         let row = tenant::ActiveModel {
@@ -93,10 +93,10 @@ impl SeaOrmAccountService {
     }
 
     /// 返回新账户的 id，它就是 `Viewer::subject`。`password` 至少 `MIN_PASSWORD_CHARS` 个字符，否则返回 `PasswordRejected`；
-    /// 用户名先 NFKC、转小写、去首尾空白再存，规整后已被占用返回 `UsernameTaken`，用户名或显示名不合 [`valid_account_name`] 返回 `InvalidName`。
+    /// 用户名先 NFKC、转小写、去首尾空白再存，规整后已被占用返回 `UsernameTaken`，用户名或显示名不合 [`is_valid_account_name`] 返回 `InvalidName`。
     pub async fn create_user(&self, account: NewAccount<'_>) -> Result<i64, AccountError> {
         let username = normalized(account.username);
-        if !valid_account_name(&username) || !valid_account_name(account.display_name) {
+        if !is_valid_account_name(&username) || !is_valid_account_name(account.display_name) {
             return Err(AccountError::InvalidName);
         }
         let hash = self.passwords.hash(account.password).await?;
@@ -123,7 +123,7 @@ impl SeaOrmAccountService {
     }
 
     /// 按规整后的用户名查找，全角半角、大小写与首尾空白不影响结果。
-    pub async fn find_user(&self, username: &str) -> Result<Option<i64>, AccountError> {
+    pub async fn user_id(&self, username: &str) -> Result<Option<i64>, AccountError> {
         let found = user::Entity::find()
             .filter(user::Column::Username.eq(normalized(username)))
             .one(&self.db)
@@ -150,16 +150,19 @@ impl AccountAdmin for SeaOrmAccountService {
         Self::create_user(self, account).await
     }
 
-    async fn find_user(&self, username: &str) -> Result<Option<i64>, AccountError> {
-        Self::find_user(self, username).await
+    async fn user_id(&self, username: &str) -> Result<Option<i64>, AccountError> {
+        Self::user_id(self, username).await
     }
 
-    async fn show_user(&self, username: &str) -> Result<Option<AccountRecord>, AccountError> {
-        Self::show_user(self, username).await
+    async fn find_by_username(
+        &self,
+        username: &str,
+    ) -> Result<Option<AccountRecord>, AccountError> {
+        Self::find_by_username(self, username).await
     }
 
-    async fn show_user_by_id(&self, user: i64) -> Result<Option<AccountRecord>, AccountError> {
-        Self::show_user_by_id(self, user).await
+    async fn find_by_id(&self, user: i64) -> Result<Option<AccountRecord>, AccountError> {
+        Self::find_by_id(self, user).await
     }
 
     async fn list_users(

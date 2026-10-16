@@ -3,8 +3,8 @@
 use super::commands::run;
 use super::{accounts, harness, keyed, password, unique, KEY};
 use crate::{
-    users, AccountLogin, AppCtxAuth, SeaOrmAccounts, SecondFactorAccounts, TotpAccounts,
-    TotpSecret, TOTP_STEP_SECONDS,
+    users, AccountLogin, AppCtxAuth, SeaOrmAccounts, TotpAccounts, TotpSecret, TwoFactorAccounts,
+    TOTP_STEP_SECONDS,
 };
 use kxed_core::command::ParsedArgs;
 use kxed_core::testing::RunningPluginHarness;
@@ -96,14 +96,14 @@ pub(super) async fn contract(url: &str) {
     );
     assert_eq!(
         rekey(&running).await,
-        json!({ "resealed": 1, "unreadable": 1 })
+        json!({ "rekeyed": 1, "unreadable": 1 })
     );
     let rekeyed = accounts(&running);
     let carol_id: i64 = carol_id.parse().unwrap();
-    assert!(rekeyed.reset_totp_of(carol_id).await.unwrap());
+    assert!(rekeyed.reset_totp(carol_id).await.unwrap());
     assert_eq!(
         rekey(&running).await,
-        json!({ "resealed": 0, "unreadable": 0 })
+        json!({ "rekeyed": 0, "unreadable": 0 })
     );
     running.shutdown().await.unwrap();
 

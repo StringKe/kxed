@@ -49,7 +49,7 @@ pub(super) async fn memberships(db: &DatabaseConnection) {
     };
     let session = carol.with_tenant("globex");
     assert!(accounts
-        .session_valid(&session, &principal.security_stamp)
+        .is_session_valid(&session, &principal.security_stamp)
         .await
         .unwrap());
     accounts
@@ -57,7 +57,7 @@ pub(super) async fn memberships(db: &DatabaseConnection) {
         .await
         .unwrap();
     assert!(!accounts
-        .session_valid(&session, &principal.security_stamp)
+        .is_session_valid(&session, &principal.security_stamp)
         .await
         .unwrap());
     assert!(accounts

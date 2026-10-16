@@ -15,7 +15,7 @@ const PAGE_ROWS: u64 = 500;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct TotpRekey {
     /// 这次按当前 key 重新加密写回的行数。
-    pub resealed: u64,
+    pub rekeyed: u64,
     /// 哪把已配置的 key 都解不开的行数，这些账户只能 `auth totp reset`。
     pub unreadable: u64,
 }
@@ -50,7 +50,7 @@ impl SeaOrmAccounts {
                     report.unreadable += 1;
                     continue;
                 }
-                report.resealed += self.reseal_row(row.id, &sealed).await?;
+                report.rekeyed += self.reseal_row(row.id, &sealed).await?;
             }
         }
     }

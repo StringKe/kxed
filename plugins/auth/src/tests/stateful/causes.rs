@@ -89,7 +89,7 @@ impl Capture {
 struct HangingValidator;
 
 impl AuthSessionValidator for HangingValidator {
-    async fn valid(&self, _: &StoredAuthSession) -> Result<bool, AuthError> {
+    async fn is_valid(&self, _: &StoredAuthSession) -> Result<bool, AuthError> {
         std::future::pending().await
     }
 }

@@ -3,8 +3,8 @@
 
 use super::{accounts, password, unique};
 use crate::{
-    hash_recovery_code, recovery_codes, AccountLogin, AuthSessions, LoginOptions,
-    SecondFactorAccounts, TotpAccounts, TotpSecret,
+    hash_recovery_code, recovery_codes, AccountLogin, AuthSessions, LoginOptions, TotpAccounts,
+    TotpSecret, TwoFactorAccounts,
 };
 use kxed_core::command::{command_decls, CommandDecl, Output, ParsedArgs};
 use kxed_core::testing::{RunningPluginHarness, EVENT_LIMIT};

@@ -208,7 +208,7 @@ struct CountingValidator {
 }
 
 impl AuthSessionValidator for CountingValidator {
-    async fn valid(&self, _record: &StoredAuthSession) -> Result<bool, AuthError> {
+    async fn is_valid(&self, _record: &StoredAuthSession) -> Result<bool, AuthError> {
         self.calls.fetch_add(1, Ordering::SeqCst);
         Ok(!self.reject.load(Ordering::SeqCst))
     }

@@ -10,7 +10,7 @@ use crate::{Action, Checkbox, Html, HtmlDiv, HtmlLi, HtmlUl, Placeholder, TextIn
 
 /// TOTP 启用表单。密钥与 URI 只读展示且不进提交面：服务端已经持有它们，
 /// 让它们从浏览器回来等于开放一个由客户端指定密钥的写入口。
-pub struct TotpSetup {
+pub struct TotpSetupForm {
     secret: Closure<String>,
     uri: Closure<String>,
     qr: Option<Closure<Html>>,
@@ -23,7 +23,7 @@ pub struct TotpSetup {
     submit: Option<Action>,
 }
 
-impl TotpSetup {
+impl TotpSetupForm {
     pub fn make(secret: impl IntoClosure<String>, uri: impl IntoClosure<String>) -> Self {
         Self {
             secret: secret.into_closure(),

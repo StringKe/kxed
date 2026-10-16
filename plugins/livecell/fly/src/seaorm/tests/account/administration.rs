@@ -38,10 +38,10 @@ pub(super) async fn administration(db: &DatabaseConnection) {
         );
     }
     assert_eq!(
-        accounts.find_user("alice").await.unwrap(),
+        accounts.user_id("alice").await.unwrap(),
         Some(fixture.alice)
     );
-    assert_eq!(accounts.find_user("erin").await.unwrap(), None);
+    assert_eq!(accounts.user_id("erin").await.unwrap(), None);
     accounts
         .add_member(fixture.alice, "acme", "member")
         .await
@@ -108,7 +108,7 @@ pub(super) async fn administration(db: &DatabaseConnection) {
         .await
         .unwrap();
     assert!(!accounts
-        .session_valid(&alice, &before.security_stamp)
+        .is_session_valid(&alice, &before.security_stamp)
         .await
         .unwrap());
     assert_eq!(

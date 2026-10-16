@@ -25,7 +25,7 @@ impl AuthSessions {
         options: LoginOptions,
     ) -> Result<IssuedToken, AuthError> {
         let mut record = self.prepare(principal, AuthKind::Token, &options)?;
-        if !self.principal_valid(&record).await? {
+        if !self.is_principal_valid(&record).await? {
             return Err(AuthError::Unauthorized);
         }
         let mut secret = [0_u8; 32];
@@ -57,7 +57,7 @@ impl AuthSessions {
         let (id, secret) = token[token.len() - SUFFIX_BYTES + 1..]
             .split_once('.')
             .ok_or(AuthError::Unauthorized)?;
-        if !valid_id(id)
+        if !is_valid_id(id)
             || URL_SAFE_NO_PAD
                 .decode(secret)
                 .map_or(true, |bytes| bytes.len() != 32)
@@ -92,7 +92,7 @@ pub(super) fn random_id() -> Result<String, AuthError> {
     Ok(const_hex::encode(bytes))
 }
 
-pub(super) fn valid_id(id: &str) -> bool {
+pub(super) fn is_valid_id(id: &str) -> bool {
     id.len() == 32
         && id
             .bytes()

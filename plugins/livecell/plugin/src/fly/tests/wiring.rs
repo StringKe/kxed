@@ -1,5 +1,5 @@
 //! 应用接线错误在 handler 里与 core 的 `state_not_registered` 同类：500 带 code，文案只进命令行与日志。
-//! 账户 service 没有管理面时 `require_admin` 报 `fly_admin_unavailable`，管理面不是 `SeaOrmAccountService` 时 `delete_user_within` 报 `fly_account_service_mismatch`。
+//! 账户 service 没有管理面时 `admin` 报 `fly_admin_unavailable`，管理面不是 `SeaOrmAccountService` 时 `delete_user_within` 报 `fly_account_service_mismatch`。
 
 use super::service::Directory;
 use crate::FlyAccounts;
@@ -8,7 +8,7 @@ use kxed_core::StatusCode;
 #[test]
 fn a_service_without_admin_operations_is_a_wiring_error() {
     let accounts = FlyAccounts::new("/account", "/admin", Directory::default()).unwrap();
-    let Err(error) = accounts.require_admin() else {
+    let Err(error) = accounts.admin() else {
         panic!("Directory has no admin operations");
     };
     assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
@@ -42,12 +42,12 @@ mod elsewhere {
         }
         async fn challenge(
             &self,
-            _: &AccountChallenge,
+            _: &AccountPrincipal,
             _: &str,
         ) -> Result<AccountPrincipal, AccountError> {
             Err(UNUSED)
         }
-        async fn session_valid(&self, _: &Viewer, _: &str) -> Result<bool, AccountError> {
+        async fn is_session_valid(&self, _: &Viewer, _: &str) -> Result<bool, AccountError> {
             Err(UNUSED)
         }
         async fn allows(&self, _: &str, _: &Viewer, _: &str) -> Result<bool, AccountError> {
@@ -68,7 +68,7 @@ mod elsewhere {
         async fn select_tenant(&self, _: &Viewer, _: &str) -> Result<(), AccountError> {
             Err(UNUSED)
         }
-        async fn begin_totp(&self, _: &Viewer, _: &str) -> Result<TotpEnrollment, AccountError> {
+        async fn begin_totp(&self, _: &Viewer, _: &str) -> Result<PendingTotp, AccountError> {
             Err(UNUSED)
         }
         async fn confirm_totp(&self, _: &Viewer, _: &str) -> Result<(), AccountError> {
@@ -95,13 +95,13 @@ mod elsewhere {
         async fn create_user(&self, _: NewAccount<'_>) -> Result<i64, AccountError> {
             Err(UNUSED)
         }
-        async fn find_user(&self, _: &str) -> Result<Option<i64>, AccountError> {
+        async fn user_id(&self, _: &str) -> Result<Option<i64>, AccountError> {
             Err(UNUSED)
         }
-        async fn show_user(&self, _: &str) -> Result<Option<AccountRecord>, AccountError> {
+        async fn find_by_username(&self, _: &str) -> Result<Option<AccountRecord>, AccountError> {
             Err(UNUSED)
         }
-        async fn show_user_by_id(&self, _: i64) -> Result<Option<AccountRecord>, AccountError> {
+        async fn find_by_id(&self, _: i64) -> Result<Option<AccountRecord>, AccountError> {
             Err(UNUSED)
         }
         async fn list_users(
@@ -146,7 +146,7 @@ mod elsewhere {
     #[tokio::test]
     async fn deleting_within_a_transaction_needs_the_seaorm_service() {
         let accounts = FlyAccounts::new("/account", "/admin", Ledger).unwrap();
-        let admin = accounts.require_admin().unwrap();
+        let admin = accounts.admin().unwrap();
         let db = Database::connect("sqlite::memory:").await.unwrap();
         let txn = db.begin().await.unwrap();
         let error = admin.delete_user_within(&txn, 1).await.unwrap_err();

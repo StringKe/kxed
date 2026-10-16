@@ -39,7 +39,7 @@ impl Janitor {
                     due: start + interval,
                     retry: FIRST_RETRY.min(interval),
                     probe: None,
-                    gate: HealthGate::new(stateful.health_failure_threshold),
+                    gate: HealthGate::new(stateful.health_check_failure_threshold),
                 }
             })
             .collect();

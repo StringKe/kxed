@@ -116,9 +116,9 @@ Security 在 `security.trusted_proxy.policy = "forwarded_headers"` 时用它算�
 
 | 项 | 边界 |
 |---|---|
-| 账户与认证记录 | `fly user create`、`fly user password`、`fly user disable`、`fly user delete`、`fly member add`、`fly member role`、`fly totp import` 与 `fly totp reset` 不校验任何现有凭据，就能开户、重置密码、停用或删除账户、把账户加进租户并指定或改掉角色、替换第二因素；`fly user delete` 删掉账户、成员关系与第二因素并撤销它的认证记录，与 `fly totp import`、`fly totp reset` 一样是破坏性命令，`fly totp reset` 等于无凭据移除一个账户的第二因素，之后只凭密码就能登录；`AuthPlugin::with_accounts()` 的 `auth user create`、`auth user password`、`auth user disable`、`auth user delete` 与 `auth totp reset` 对 `kxed_users` 账户同样无凭据生效，`auth user delete` 删掉账户与恢复码，是破坏性命令；`auth totp rekey` 用 `app.previous_keys` 里仍在的旧 key 解开密钥后按当前 key 重写，不改变任何账户能否登录；`auth revoke` 撤销一个主体的全部 token 与 session。密码与 TOTP 密钥在终端上不回显地提示输入，没有终端时从 stdin 读，都不进 argv，见 [账户运维命令](docs/FLY.md#账户运维命令) |
+| 账户与认证记录 | `fly user create`、`fly user password`、`fly user disable`、`fly user delete`、`fly member add`、`fly member update`、`fly totp import` 与 `fly totp reset` 不校验任何现有凭据，就能开户、重置密码、停用或删除账户、把账户加进租户并指定或改掉角色、替换第二因素；`fly user delete` 删掉账户、成员关系与第二因素并撤销它的认证记录，与 `fly totp import`、`fly totp reset` 一样是破坏性命令，`fly totp reset` 等于无凭据移除一个账户的第二因素，之后只凭密码就能登录；`AuthPlugin::with_accounts()` 的 `auth user create`、`auth user password`、`auth user disable`、`auth user delete` 与 `auth totp reset` 对 `kxed_users` 账户同样无凭据生效，`auth user delete` 删掉账户与恢复码，是破坏性命令；`auth totp rekey` 用 `app.previous_keys` 里仍在的旧 key 解开密钥后按当前 key 重写，不改变任何账户能否登录；`auth session revoke` 撤销一个主体的全部 token 与 session。密码与 TOTP 密钥在终端上不回显地提示输入，没有终端时从 stdin 读，都不进 argv，见 [账户运维命令](docs/FLY.md#账户运维命令) |
 | 数据 | `migrate down` 回滚迁移，`task dead purge` 删除死信，`task cancel`、`task dead retry` 与 `cron run` 改变 Task 的执行；应用自己写的命令能做命令体里的任何事 |
-| 能读到的内容 | `config show` 输出生效的配置：登记为 secret 的键显示 `<redacted>`，没登记的键只按键名与取值形状兜底，未认领的 namespace 只列键名。输出会留在终端与 CI 日志里，应用自定义 section 的 secret 必须登记，规则见 [配置预检](docs/CONFIGURATION.md#配置预检)。`auth sessions` 列出认证记录的 id，不是 token 或 cookie 的值。`stat --remote` 读上文不带认证的 `/stat`，只能从够得着 management 端口的网络执行 |
+| 能读到的内容 | `config show` 输出生效的配置：登记为 secret 的键显示 `<redacted>`，没登记的键只按键名与取值形状兜底，未认领的 namespace 只列键名。输出会留在终端与 CI 日志里，应用自定义 section 的 secret 必须登记，规则见 [配置预检](docs/CONFIGURATION.md#配置预检)。`auth session list` 列出认证记录的 id，不是 token 或 cookie 的值。`stat --remote` 读上文不带认证的 `/stat`，只能从够得着 management 端口的网络执行 |
 | 破坏性命令的确认 | 终端上确认一次，提示带环境名、完整命令行与命令解析到的目标（账户命令写账户 id 与库里存的用户名，按表格单元格清理控制字符）；没有终端时必须带 `--force`。确认只防误操作，不是第二道授权，脚本带上 `--force` 就直接执行。哪些命令属于这一类见 [SPEC 第 2 节](docs/SPEC.md#2-应用依赖和入口) |
 | 命令进程 | 不领取 Task、不接公开连接、不加入集群，别的进程连不进它的 Fabric，部署配置里的集群 PSK 与 advertise 在命令进程里被拿掉，监听与 key 见上文后台进程一段和 [`fabric.psk` 的安全属性](#fabricpsk-的安全属性)。EC2 的包装脚本让它带着 `kxed.service` 的沙箱属性运行，容器与 Pod 里的命令继承所在容器的限制 |
 | 终端输出 | 全部文本结果（含文本模式下 `Output::Value` 的键与字符串值）里的控制字符与 Unicode 双向控制符换成 U+FFFD，存储与远端节点返回的内容不能向终端注入转义序列或翻转显示方向。表格与键值结果的单元格连换行与制表符也换掉，账户自己能改的显示名伪造不出另一行记录；`--json` 的文档不清理，靠 JSON 转义；`SeaOrmAccountService` 与 `with_accounts()` 的账户表在写入时都拒绝含这些字符与零宽等不显示字符的用户名，前者同样拒绝这样的显示名、租户名与角色 |
@@ -194,7 +194,7 @@ navigate、remount、已打开页面上的 event、query 与上传都按页面�
 | 项 | 边界 |
 |---|---|
 | 登录失败计数 | 查库之前先原子地占一次来源额度，同一来源用满后不再查库，并发请求也越不过上限；之后按（用户名, 来源）与账户两维计数，账户维度满额后只放行窗口内第一次尝试这个账户的来源，分散来源连错锁不住真实用户；满额计入 `kxed_auth_login_limit_saturated_total{limit="account"}` |
-| 第二因素失败计数 | 计数在账户上，第二步与 TOTP 确认共用；满额写 warn 并计入 `kxed_auth_login_limit_saturated_total{limit="second_factor"}`，同一账户反复满额时视为密码已泄露，强制改密码 |
+| 第二因素失败计数 | 计数在账户上，第二步与 TOTP 确认共用；满额写 warn 并计入 `kxed_auth_login_limit_saturated_total{limit="two_factor"}`，同一账户反复满额时视为密码已泄露，强制改密码 |
 | 用户名枚举 | 不存在的用户名走同成本的占位哈希校验，但只计入来源共用的额度：没在入口按来源给 `/login` 配分档时，同一来源对不存在的用户名先拿到 429，能据此区分用户名是否存在；注册的 409 `username_taken` 同样透露这一点 |
 | 进程内计数表 | 每个额度至多 65,536 个键，满表时需要新键的登录 503 而不是放行。来源按 IPv6 /64 计，一个 /48 含 65,536 个 /64，控制一个 /48 的攻击者能让表持续是满的；在入口的反向代理按 /48 限流，或设 `security.rate_limit.backend = "redis"` |
 
@@ -204,7 +204,7 @@ navigate、remount、已打开页面上的 event、query 与上传都按页面�
 |---|---|---|
 | 登录失败计数 | 按（用户名, 来源）、来源、账户三个维度计数。不存在的用户名走同一串计数与同成本的占位哈希校验，第 6 次同样返回限流，响应序列与耗时不透露用户名是否存在。硬锁只落在出过错的来源上：账户维度满额后不整体锁账户，只放行窗口内第一次尝试这个账户的来源，否则任何人用分散来源连错几次就能把已知用户名锁住。剩余风险：控制 K 个来源的攻击者每个窗口能对一个账户猜约 `账户上限 + K` 次，密码哈希成本是另一层约束；运维在入口按 IPv4 地址段与 IPv6 /48 限流，并监控账户维度满额的 warn | 同一来源对同一用户名 5 次、同一来源 20 次、同一账户 50 次，窗口 300 s；来源按 IPv4 地址或 IPv6 /64 计。账户满额时写 `account-wide login failures reached the limit` warn（带 `bucket`、`limit` 与 `suppressed`），每进程每 60 秒至多一条，其余计入下一条的 `suppressed`，日志量不随攻击来源数增长；每次满额计入 `kxed_fly_login_limit_saturated_total{limit="account"}`，由告警 `KxedFlyLoginLimitSaturated` 报出；要逐个账户排查时查 `fly_login_limits` 表里 `failures` 达到上限的 `account:` 行；真实用户在满额期间从同一来源输错一次后，要等这个窗口过去 |
 | 登录来源 | 与 handler 的 `ClientIp` 同一个地址：Security 按 `security.trusted_proxy` 还原的客户端，没有注册 Security、策略不是 `forwarded_headers` 或取不到来源时是连接对端 | 同左 |
-| 第二因素失败计数 | 计数在账户上，不按来源：触发第二因素要先通过密码，按来源计会被换来源绕过。固定窗口，没有递增锁定；第二因素成功后清零，重新用密码登录不清零。剩余风险：已知密码的攻击者每个窗口能猜 5 次，6 位码前后各容忍一步，每次命中概率约百万分之三，持续一天约 1,440 次，30 天累计命中约 12%；运维监控满额 warn，同一账户反复满额时视为密码已泄露，强制改密码 | 每账户 5 次，窗口 300 s，从上一个窗口过去后的第一次尝试起算；满额时写 `second-factor failures reached the limit` warn（带 `user`、`limit` 与 `suppressed`），每进程每 60 秒至多一条，其余计入下一条的 `suppressed`，每次满额计入 `kxed_fly_login_limit_saturated_total{limit="second_factor"}`；同一账户是否反复满额查 `fly_users` 的 `challenge_failures` |
+| 第二因素失败计数 | 计数在账户上，不按来源：触发第二因素要先通过密码，按来源计会被换来源绕过。固定窗口，没有递增锁定；第二因素成功后清零，重新用密码登录不清零。剩余风险：已知密码的攻击者每个窗口能猜 5 次，6 位码前后各容忍一步，每次命中概率约百万分之三，持续一天约 1,440 次，30 天累计命中约 12%；运维监控满额 warn，同一账户反复满额时视为密码已泄露，强制改密码 | 每账户 5 次，窗口 300 s，从上一个窗口过去后的第一次尝试起算；满额时写 `second-factor failures reached the limit` warn（带 `user`、`limit` 与 `suppressed`），每进程每 60 秒至多一条，其余计入下一条的 `suppressed`，每次满额计入 `kxed_fly_login_limit_saturated_total{limit="two_factor"}`；同一账户是否反复满额查 `fly_users` 的 `challenge_failures` |
 | 待启用的 TOTP | 有期限，过期后确认被拒，待启用状态与对应恢复码一并清除；确认码、停用 TOTP 时复核的验证码与第二因素共用每账户失败计数 | 600 s |
 | TOTP 密钥落库 | 加密保存，数据库泄露时第二因素不随之泄露 | AES-256-GCM，AAD 绑定用户 id；32 字节密钥由应用经 `TotpKey` 传入，全部进程用同一把；`FlyAccountPlugin::seaorm` 取自 `fly.accounts.totp_key`（环境变量 `KXED__FLY__ACCOUNTS__TOTP_KEY`），未写时从 `app.key` 按用途 `fly totp` 派生 |
 | 恢复码 | 足够的熵，只存逐条加盐摘要，每条只能用一次 | 80 bit，格式 `xxxxx-xxxxx-xxxxx-xxxxx`，每条用独立 16 字节盐做 HMAC-SHA256 |
@@ -217,7 +217,7 @@ Auth 的 token 只保存 SHA-256 摘要，session cookie 关联独立的服务�
 
 共享 AuthStore 或 SessionStore 撤销、删除或过期后，Panel、Livecell WebSocket、普通 WebSocket 与带身份的 SSE 在下一次检查时拒绝继续操作。普通 WebSocket 连接上的身份与权限方法会复查认证记录，`Ws::revalidate_every(interval)` 设置的间隔会推迟撤销生效，取值约束见 [AUTH 撤销与活动](docs/AUTH.md#撤销与活动)。`kxed::net::channels()` 连接与带身份的 SSE 流不等客户端操作，每秒复查一次：登出、按会话撤销与闲置到期后，最迟一秒退出全部 topic 并结束；认证存储连续不可用时放行至多 3 次复查（约 3 秒），故障期间撤销最多晚约 3 秒生效，见 [channels 的身份复查](crates/kxed/src/protocol/ws/channels/README.md#身份复查)。
 
-只用 `recv` 收发而不做检查的连接要在操作前自己调用 `validate_identity`；`Sse::new`、`Sse::from_topic` 与 `kxed::net::channels()` 在推送前与空闲期间复查，同一条流至多每秒查一次存储，失效时发一帧 `event: kxed.unauthorized` 后结束流。流式 gRPC 只在建立时认证，撤销不终止已建立的流，长流在 service 里用 `AppCtx::from_extensions(request.extensions())?.on_connection()` 取上下文，按间隔调用 `require_identity().await`。已经进入 service 的写入仍须检查当前权限。机制见 [认证合同](docs/AUTH.md#角色与权限)。
+只用 `recv` 收发而不做检查的连接要在操作前自己调用 `is_identity_valid`；`Sse::new`、`Sse::from_topic` 与 `kxed::net::channels()` 在推送前与空闲期间复查，同一条流至多每秒查一次存储，失效时发一帧 `event: kxed.unauthorized` 后结束流。流式 gRPC 只在建立时认证，撤销不终止已建立的流，长流在 service 里用 `AppCtx::from_extensions(request.extensions())?.on_connection()` 取上下文，按间隔调用 `require_identity().await`。已经进入 service 的写入仍须检查当前权限。机制见 [认证合同](docs/AUTH.md#角色与权限)。
 
 Fly 登录和租户切换轮换 session ID，密码与 TOTP 变更要求账户 service 原子更新安全戳，并撤销账户全部 token 与 session。多实例的认证、session、账户与限流数据源由应用选择为共享存储，完整责任见 [Fly 账户合同](docs/FLY.md#账户与会话)。
 

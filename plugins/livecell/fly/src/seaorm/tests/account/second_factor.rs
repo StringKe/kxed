@@ -8,7 +8,7 @@ pub(super) async fn storage_for_json_login(db: &DatabaseConnection) {
     let fixture = fixture(db).await;
     let accounts = &fixture.accounts;
     let dave = fixture.dave.to_string();
-    let signed = challenge(accounts, "dave").await.principal.security_stamp;
+    let signed = challenge(accounts, "dave").await.security_stamp;
     assert_eq!(accounts.security_stamp(&dave).await.unwrap(), Some(signed));
     let enrolled = accounts.enrolled_totp(&dave).await.unwrap().unwrap();
     assert_eq!(enrolled.secret, DAVE_SECRET);

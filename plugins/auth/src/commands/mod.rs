@@ -12,21 +12,22 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 kxed_core::command_group!("auth", "Inspect and revoke tokens and sessions");
+kxed_core::command_group!("auth session", "List, revoke and prune tokens and sessions");
 
 #[derive(Command)]
 #[command(
-    name = "auth sessions",
+    name = "auth session list",
     plugin = AuthPlugin,
     about = "List the tokens and sessions of a subject that are still valid"
 )]
-struct AuthSessionsList {
+struct SessionList {
     #[arg(help = "Authentication subject, the account id")]
     subject: String,
     #[arg(long, help = "Guard name; defaults to auth.default_guard")]
     guard: Option<String>,
 }
 
-impl Command for AuthSessionsList {
+impl Command for SessionList {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let sessions = guard_sessions(ctx, self.guard.as_deref())?;
         let mut table = Table::new([
@@ -62,12 +63,12 @@ fn session_row(info: AuthSessionInfo) -> [Cell; 8] {
 
 #[derive(Command)]
 #[command(
-    name = "auth revoke",
+    name = "auth session revoke",
     destructive,
     plugin = AuthPlugin,
     about = "Revoke the tokens and sessions of a subject; without a scope, revoke all of them"
 )]
-struct AuthRevoke {
+struct SessionRevoke {
     #[arg(help = "Authentication subject, the account id")]
     subject: String,
     #[arg(
@@ -89,7 +90,7 @@ struct AuthRevoke {
     guard: Option<String>,
 }
 
-impl Command for AuthRevoke {
+impl Command for SessionRevoke {
     async fn check(&self, ctx: &AppCtx) -> Result<(), AppErr> {
         guard_sessions(ctx, self.guard.as_deref()).map(drop)
     }
@@ -109,17 +110,17 @@ impl Command for AuthRevoke {
 
 #[derive(Command)]
 #[command(
-    name = "auth prune",
+    name = "auth session prune",
     plugin = AuthPlugin,
     about = "Delete records that expired or whose revocation retention has passed, at most 10000 per run",
     long_about = "When the run stops at 10000 records, the result says more, meaning more may remain; running the same command again deletes the next 10000."
 )]
-struct AuthPrune {
+struct SessionPrune {
     #[arg(long, help = "Guard name; defaults to auth.default_guard")]
     guard: Option<String>,
 }
 
-impl Command for AuthPrune {
+impl Command for SessionPrune {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let sessions = guard_sessions(ctx, self.guard.as_deref())?;
         let config = ctx.config::<AuthConfig>()?;

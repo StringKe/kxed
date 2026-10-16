@@ -14,7 +14,7 @@ pub trait AppCtxAuth {
     fn auth_sessions(&self) -> Result<Arc<AuthSessions>, AppErr>;
 
     /// 按 `auth.password.*` 参数生成与校验密码哈希。
-    fn passwords(&self) -> Result<Arc<PasswordVerifier>, AppErr>;
+    fn password_verifier(&self) -> Result<Arc<PasswordVerifier>, AppErr>;
 
     /// 缺省 guard 的两步登录；challenge 用 `app.key` 签名，未配置时 500 `app_key_missing`。
     /// 第二步失败计数用 `SecurityPlugin` 发布的 `RateLimiter`，没装时用 `AuthPlugin` 发布的本 App 进程内计数。
@@ -41,7 +41,7 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxAuth for C {
     }
 
     #[track_caller]
-    fn passwords(&self) -> Result<Arc<PasswordVerifier>, AppErr> {
+    fn password_verifier(&self) -> Result<Arc<PasswordVerifier>, AppErr> {
         self.as_ref().require_state::<PasswordVerifier>()
     }
 
@@ -71,7 +71,7 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxAuth for C {
         Ok(RecentAuth::new(
             self.as_ref().signer()?,
             limiter(self.as_ref())?,
-            self.passwords()?,
+            self.password_verifier()?,
         ))
     }
 
@@ -87,7 +87,7 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxAuth for C {
         })?;
         Ok(SeaOrmAccounts::new(
             table,
-            self.passwords()?,
+            self.password_verifier()?,
             limiter(ctx)?,
             self.auth_sessions()?,
             ctx.signer()?,
@@ -100,9 +100,9 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxAuth for C {
 fn limiter(ctx: &AppCtx) -> Result<RateLimiter, AppErr> {
     match ctx.state::<RateLimiter>() {
         Some(shared) => Ok((*shared).clone()),
-        None => Ok(ctx.require_state::<ProcessSecondFactors>()?.0.clone()),
+        None => Ok(ctx.require_state::<ProcessTwoFactor>()?.0.clone()),
     }
 }
 
 /// 没注册 `SecurityPlugin` 时 `AuthPlugin` 在 start 发布的登录、第二因素与确认密码失败计数；集群里由 `rate_limit` 面把关。
-pub(crate) struct ProcessSecondFactors(pub(crate) RateLimiter);
+pub(crate) struct ProcessTwoFactor(pub(crate) RateLimiter);

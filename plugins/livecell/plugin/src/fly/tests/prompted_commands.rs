@@ -21,7 +21,7 @@ async fn confirmed_commands_act_on_the_account_shown_in_the_prompt() {
     let mut running = booted(&directory).await;
     let ctx = running.app().clone();
     let accounts = running.require_state::<FlyAccounts>().unwrap();
-    let admin = accounts.require_admin().unwrap();
+    let admin = accounts.admin().unwrap();
     let paths: [&[&str]; 5] = [
         &["fly", "user", "password"],
         &["fly", "user", "disable"],
@@ -53,7 +53,7 @@ async fn confirmed_commands_act_on_the_account_shown_in_the_prompt() {
             gone.to_string().contains(&format!("id {first}")),
             "{path:?}: {gone}"
         );
-        let kept = admin.show_user_by_id(second).await.unwrap().unwrap();
+        let kept = admin.find_by_id(second).await.unwrap().unwrap();
         assert!(!kept.disabled, "{path:?}");
         assert_eq!(kept.username, name, "{path:?}");
     }

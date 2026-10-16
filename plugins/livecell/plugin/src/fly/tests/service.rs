@@ -97,7 +97,7 @@ impl AccountService for Directory {
         }
         let principal = Self::principal(&state);
         Ok(if state.totp {
-            AccountLogin::Challenge(AccountChallenge { principal })
+            AccountLogin::Challenge(principal)
         } else {
             AccountLogin::Authenticated(principal)
         })
@@ -105,17 +105,14 @@ impl AccountService for Directory {
 
     async fn challenge(
         &self,
-        challenge: &AccountChallenge,
+        principal: &AccountPrincipal,
         code: &str,
     ) -> Result<AccountPrincipal, AccountError> {
         let mut state = self.state.lock().unwrap();
         if state.challenge_failures >= CHALLENGE_FAILURES {
             return Err(AccountError::RateLimited);
         }
-        if challenge.principal != Self::principal(&state)
-            || code != "recovery-code"
-            || !state.recovery
-        {
+        if *principal != Self::principal(&state) || code != "recovery-code" || !state.recovery {
             state.challenge_failures += 1;
             return Err(AccountError::InvalidCredentials);
         }
@@ -124,7 +121,7 @@ impl AccountService for Directory {
         Ok(Self::principal(&state))
     }
 
-    async fn session_valid(&self, viewer: &Viewer, stamp: &str) -> Result<bool, AccountError> {
+    async fn is_session_valid(&self, viewer: &Viewer, stamp: &str) -> Result<bool, AccountError> {
         self.session_checks.fetch_add(1, Ordering::SeqCst);
         let state = self.state.lock().unwrap();
         Ok(viewer.subject() == Some("alice")
@@ -197,14 +194,14 @@ impl AccountService for Directory {
         &self,
         viewer: &Viewer,
         password: &str,
-    ) -> Result<TotpEnrollment, AccountError> {
+    ) -> Result<PendingTotp, AccountError> {
         Self::known(viewer)?;
         let mut state = self.state.lock().unwrap();
         if password != state.password {
             return Err(AccountError::InvalidCredentials);
         }
         state.enrollment = true;
-        Ok(TotpEnrollment {
+        Ok(PendingTotp {
             secret: "test-secret".into(),
             uri: "otpauth://totp/test?secret=test-secret".into(),
             recovery_codes: vec!["recovery-code".into()],

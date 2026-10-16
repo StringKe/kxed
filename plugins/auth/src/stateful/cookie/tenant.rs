@@ -33,7 +33,7 @@ impl AuthSessions {
             ..LoginOptions::default()
         };
         let mut replacement = self.prepare(record.principal, AuthKind::Session, &options)?;
-        if !self.principal_valid(&replacement).await? {
+        if !self.is_principal_valid(&replacement).await? {
             return Err(AuthError::Unauthorized);
         }
         session

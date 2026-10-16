@@ -11,7 +11,7 @@ use std::sync::Arc;
 struct Accounts;
 
 impl AuthSessionValidator for Accounts {
-    async fn valid(&self, _: &StoredAuthSession) -> Result<bool, AuthError> {
+    async fn is_valid(&self, _: &StoredAuthSession) -> Result<bool, AuthError> {
         Ok(true)
     }
 }
@@ -39,8 +39,12 @@ pub async fn verify() -> Result<(), Box<dyn std::error::Error>> {
         .await?;
     let identity = auth.authenticate_token(token.token.expose_secret()).await?;
     let session = Session::new(None, Arc::new(SessionRecords::new(cookies)), None);
-    auth.login(&session, AuthPrincipal::new("1001"), LoginOptions::default())
-        .await?;
+    auth.login(
+        &session,
+        AuthPrincipal::new("1001"),
+        LoginOptions::default(),
+    )
+    .await?;
     assert_eq!(
         auth.authenticate_session(&session)
             .await?
@@ -49,7 +53,7 @@ pub async fn verify() -> Result<(), Box<dyn std::error::Error>> {
         "1001"
     );
     assert_eq!(auth.revoke("1001", RevokeScope::All).await?, 2);
-    assert!(!auth.validate_identity(&identity).await?);
+    assert!(!auth.is_identity_valid(&identity).await?);
     assert!(auth.authenticate_session(&session).await?.is_none());
     running.shutdown().await?;
     database.close().await?;

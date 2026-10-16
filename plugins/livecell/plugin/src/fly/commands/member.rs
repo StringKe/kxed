@@ -5,7 +5,7 @@ use kxed_core::command::{Command, Output, Record};
 use kxed_core::{AppCtx, AppErr, StatusCode};
 
 /// 请求的角色与已有角色不同时 `AppErr` 的 code。
-const ROLE_DIFFERS_CODE: &str = "fly_role_differs";
+const ROLE_MISMATCH_CODE: &str = "fly_role_mismatch";
 
 fn not_a_member(username: &str, tenant: &str) -> AppErr {
     AppErr::new(
@@ -19,7 +19,7 @@ account_command! {
     #[command(
         name = "fly member add",
         plugin = FlyAccountPlugin,
-        about = "Add an account to an existing tenant; an existing member keeps its role, use fly member role to change it"
+        about = "Add an account to an existing tenant; an existing member keeps its role, use fly member update to change it"
     )]
     struct MemberAdd {
         #[arg(help = "Tenant id")]
@@ -35,7 +35,7 @@ impl Command for MemberAdd {
         check_names(&[self.role.as_str()])?;
         let user = require_user(ctx, self.username.as_deref(), self.id).await?;
         let accounts = accounts(ctx)?;
-        let admin = accounts.require_admin()?;
+        let admin = accounts.admin()?;
         admin.require_tenant(&self.tenant).await?;
         let before = admin.role(user.id, &self.tenant).await?;
         if before.is_none() {
@@ -48,10 +48,10 @@ impl Command for MemberAdd {
             .ok_or_else(|| not_a_member(&user.username, &self.tenant))?;
         if role != self.role {
             return Err(AppErr::conflict(format!(
-                "user {} is already a member of tenant {} with role {role}; nothing was changed, run `fly member role {} --id {} --role {}` to change the role",
+                "user {} is already a member of tenant {} with role {role}; nothing was changed, run `fly member update {} --id {} --role {}` to change the role",
                 user.username, self.tenant, self.tenant, user.id, self.role
             ))
-            .with_code(ROLE_DIFFERS_CODE));
+            .with_code(ROLE_MISMATCH_CODE));
         }
         Ok(Record::new()
             .field("user", user.id)
@@ -65,11 +65,11 @@ impl Command for MemberAdd {
 account_command! {
     /// 不是 `destructive`：改角色不结束会话、不丢数据，再运行一次就改回来。
     #[command(
-        name = "fly member role",
+        name = "fly member update",
         plugin = FlyAccountPlugin,
         about = "Change the role of a tenant member; the new role applies at the account's next check"
     )]
-    struct MemberRole {
+    struct MemberUpdate {
         #[arg(help = "Tenant id")]
         tenant: String,
         #[arg(long, value_name = "ROLE", help = "New member role")]
@@ -77,12 +77,12 @@ account_command! {
     };
 }
 
-impl Command for MemberRole {
+impl Command for MemberUpdate {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         check_names(&[self.role.as_str()])?;
         let user = require_user(ctx, self.username.as_deref(), self.id).await?;
         let accounts = accounts(ctx)?;
-        let admin = accounts.require_admin()?;
+        let admin = accounts.admin()?;
         let before = admin
             .role(user.id, &self.tenant)
             .await?
@@ -118,10 +118,7 @@ impl Command for MemberRemove {
     async fn check(&self, ctx: &AppCtx) -> Result<(), AppErr> {
         let user = require_user(ctx, self.username.as_deref(), self.id).await?;
         let accounts = accounts(ctx)?;
-        let role = accounts
-            .require_admin()?
-            .role(user.id, &self.tenant)
-            .await?;
+        let role = accounts.admin()?.role(user.id, &self.tenant).await?;
         role.map(drop)
             .ok_or_else(|| not_a_member(&user.username, &self.tenant))
     }
@@ -133,7 +130,7 @@ impl Command for MemberRemove {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let user = require_user(ctx, self.username.as_deref(), self.id).await?;
         let accounts = accounts(ctx)?;
-        let admin = accounts.require_admin()?;
+        let admin = accounts.admin()?;
         // `check` 之后成员关系可能已被另一条命令移除：没有删到行就不报 `removed`。
         if !admin.remove_member(user.id, &self.tenant).await? {
             return Err(not_a_member(&user.username, &self.tenant));
@@ -163,7 +160,7 @@ impl Command for MemberShow {
         let user = require_user(ctx, self.username.as_deref(), self.id).await?;
         let accounts = accounts(ctx)?;
         let role = accounts
-            .require_admin()?
+            .admin()?
             .role(user.id, &self.tenant)
             .await?
             .ok_or_else(|| not_a_member(&user.username, &self.tenant))?;

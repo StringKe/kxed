@@ -173,7 +173,7 @@ fn stateful_configuration_has_precedence_bounds_and_redacted_errors() {
     assert!(config.default_policy == crate::AuthPolicy::Required);
     for (key, value) in [
         ("stateful.session_lifetime", json!("0s")),
-        ("stateful.session_idle", json!("24h 1s")),
+        ("stateful.session_idle_timeout", json!("24h 1s")),
         ("stateful.session_lifetime", json!("1500ms")),
         ("stateful.max_sessions_per_subject", json!(1_025)),
         ("stateful.operation_timeout", json!("61s")),

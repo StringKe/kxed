@@ -116,7 +116,7 @@ async fn isolated_cleanup_failures_do_not_degrade_readiness() {
 /// 若恢复也要连续成功达到阈值，按 1s 间隔要约 3s，上界必须短于它。
 const BEFORE_THREE_INTERVALS: Duration = Duration::from_millis(2_500);
 
-/// 存储整体不可用时，清理与探测连续失败达到 `health_failure_threshold` 才降级，一次成功即恢复。
+/// 存储整体不可用时，清理与探测连续失败达到 `health_check_failure_threshold` 才降级，一次成功即恢复。
 #[tokio::test]
 async fn consecutive_store_failures_reach_the_threshold_before_degrading() {
     let store = FlakyStore::new();
@@ -149,10 +149,13 @@ async fn consecutive_store_failures_reach_the_threshold_before_degrading() {
 }
 
 #[test]
-fn health_failure_threshold_is_typed_and_bounded() {
+fn health_check_failure_threshold_is_typed_and_bounded() {
     let load = |value: u32| {
         ConfigLoader::testing()
-            .with_override("auth.guards.admin.stateful.health_failure_threshold", value)
+            .with_override(
+                "auth.guards.admin.stateful.health_check_failure_threshold",
+                value,
+            )
             .unwrap()
             .load()
             .unwrap()
@@ -160,12 +163,12 @@ fn health_failure_threshold_is_typed_and_bounded() {
     };
     let defaults = ConfigLoader::testing().load().unwrap();
     let config = defaults.config::<AuthConfig>().unwrap();
-    assert_eq!(config.stateful.health_failure_threshold, 3);
+    assert_eq!(config.stateful.health_check_failure_threshold, 3);
     assert_eq!(
         load(7)
             .unwrap()
             .stateful_for("admin")
-            .health_failure_threshold,
+            .health_check_failure_threshold,
         7
     );
     for rejected in [0, 101] {

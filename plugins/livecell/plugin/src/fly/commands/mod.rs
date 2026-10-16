@@ -38,10 +38,10 @@ async fn require_user(
     id: Option<i64>,
 ) -> Result<AccountRecord, AppErr> {
     let accounts = accounts(ctx)?;
-    let admin = accounts.require_admin()?;
+    let admin = accounts.admin()?;
     let (found, named) = match (id, username) {
-        (Some(id), _) => (admin.show_user_by_id(id).await?, format!("id {id}")),
-        (None, Some(name)) => (admin.show_user(name).await?, name.to_owned()),
+        (Some(id), _) => (admin.find_by_id(id).await?, format!("id {id}")),
+        (None, Some(name)) => (admin.find_by_username(name).await?, name.to_owned()),
         (None, None) => return Err(usage_error("pass a username or --id")),
     };
     found.ok_or_else(|| unknown_user(&named))

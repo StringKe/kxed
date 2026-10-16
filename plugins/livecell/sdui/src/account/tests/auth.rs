@@ -1,7 +1,7 @@
 use super::support::Render;
 use crate::account::auth::{
-    LoginForm, TotpChallenge, TotpDisable, TotpSetup, FIELD_CURRENT_PASSWORD, FIELD_PASSWORD,
-    FIELD_RECOVERY_ACKNOWLEDGED, FIELD_TOTP_CODE, FIELD_USERNAME,
+    LoginForm, TotpChallengeForm, TotpDisableForm, TotpSetupForm, FIELD_CURRENT_PASSWORD,
+    FIELD_PASSWORD, FIELD_RECOVERY_ACKNOWLEDGED, FIELD_TOTP_CODE, FIELD_USERNAME,
 };
 use crate::{AsField, Html};
 use serde_json::json;
@@ -43,7 +43,7 @@ fn login_can_drop_remember_me() {
 
 #[test]
 fn totp_challenge_asks_for_a_six_digit_one_time_code() {
-    let challenge = TotpChallenge::make();
+    let challenge = TotpChallengeForm::make();
     let html = challenge.render().into_string();
 
     assert!(html.contains("inputmode=\"numeric\""));
@@ -67,8 +67,8 @@ fn totp_challenge_asks_for_a_six_digit_one_time_code() {
         .is_empty());
 }
 
-fn setup() -> TotpSetup {
-    TotpSetup::make(
+fn setup() -> TotpSetupForm {
+    TotpSetupForm::make(
         "JBSWY3DPEHPK3PXP",
         "otpauth://totp/kxed:ada?secret=JBSWY3DPEHPK3PXP",
     )
@@ -123,7 +123,7 @@ fn recovery_codes_must_be_acknowledged_before_totp_is_enabled() {
         .run(&json!({"totp_code": "123456", "recovery_codes_saved": true}));
     assert!(accepted.is_empty());
 
-    let without_codes = TotpSetup::make("JBSWY3DPEHPK3PXP", "otpauth://x");
+    let without_codes = TotpSetupForm::make("JBSWY3DPEHPK3PXP", "otpauth://x");
     assert!(without_codes.acknowledge_field().is_none());
     assert!(without_codes
         .validator()
@@ -133,7 +133,7 @@ fn recovery_codes_must_be_acknowledged_before_totp_is_enabled() {
 
 #[test]
 fn disabling_totp_accepts_either_the_password_or_a_code() {
-    let form = TotpDisable::make();
+    let form = TotpDisableForm::make();
 
     let neither = form.validator().run(&json!({}));
     assert_eq!(neither.get(FIELD_CURRENT_PASSWORD).map(Vec::len), Some(1));
@@ -155,7 +155,7 @@ fn disabling_totp_accepts_either_the_password_or_a_code() {
 
 #[test]
 fn the_two_of_them_message_is_customisable() {
-    let form = TotpDisable::make().requirement_message("Need proof");
+    let form = TotpDisableForm::make().requirement_message("Need proof");
     let errors = form.validator().run(&json!({}));
 
     assert_eq!(

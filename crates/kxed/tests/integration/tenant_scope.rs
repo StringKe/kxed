@@ -32,7 +32,7 @@ mod note {
 struct Active;
 
 impl AuthSessionValidator for Active {
-    async fn valid(&self, _: &StoredAuthSession) -> Result<bool, AuthError> {
+    async fn is_valid(&self, _: &StoredAuthSession) -> Result<bool, AuthError> {
         Ok(true)
     }
 }

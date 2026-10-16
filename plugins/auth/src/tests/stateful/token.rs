@@ -41,7 +41,7 @@ async fn opaque_tokens_store_only_a_digest_and_support_scoped_revocation() {
             .unwrap(),
         0
     );
-    assert!(auth.validate_identity(&identity).await.unwrap());
+    assert!(auth.is_identity_valid(&identity).await.unwrap());
     let tampered = format!(
         "{}{}",
         &raw[..raw.len() - 1],
@@ -52,7 +52,7 @@ async fn opaque_tokens_store_only_a_digest_and_support_scoped_revocation() {
         Some(AuthError::Unauthorized)
     );
     assert!(auth.revoke_current(&identity).await.unwrap());
-    assert!(!auth.validate_identity(&identity).await.unwrap());
+    assert!(!auth.is_identity_valid(&identity).await.unwrap());
     assert_eq!(
         auth.authenticate_token(raw).await.err(),
         Some(AuthError::Unauthorized)
@@ -67,15 +67,15 @@ async fn a_self_contained_identity_is_valid_only_until_it_expires() {
         StatefulAuthConfig::default(),
     );
     let bearer = kxed_core::Identity::new(super::user(), "alice", "bearer").unwrap();
-    assert!(!auth.validate_identity(&bearer).await.unwrap());
+    assert!(!auth.is_identity_valid(&bearer).await.unwrap());
     let now = std::time::SystemTime::now();
     let live = bearer
         .clone()
         .with_expires_at(now + std::time::Duration::from_secs(60));
-    assert!(auth.validate_identity(&live).await.unwrap());
+    assert!(auth.is_identity_valid(&live).await.unwrap());
     assert!(auth.record_activity(&live).await.unwrap());
     let expired = bearer.with_expires_at(now - std::time::Duration::from_secs(1));
-    assert!(!auth.validate_identity(&expired).await.unwrap());
+    assert!(!auth.is_identity_valid(&expired).await.unwrap());
 }
 
 #[tokio::test]
@@ -223,7 +223,7 @@ struct RevokeDuringCheck {
 }
 
 impl crate::AuthSessionValidator for RevokeDuringCheck {
-    async fn valid(&self, record: &crate::StoredAuthSession) -> Result<bool, crate::AuthError> {
+    async fn is_valid(&self, record: &crate::StoredAuthSession) -> Result<bool, crate::AuthError> {
         if self.revoke.load(Ordering::SeqCst) {
             self.store
                 .revoke(

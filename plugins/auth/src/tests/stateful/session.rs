@@ -45,13 +45,13 @@ async fn logout_does_not_allow_an_in_flight_session_save_to_restore_authenticati
     assert_ne!(info.id, id.to_string());
     let stale = Session::new(Some(id), cookie_store.clone(), None);
     assert!(auth.authenticate_session(&stale).await.unwrap().is_some());
-    assert!(auth.validate_identity(&identity).await.unwrap());
+    assert!(auth.is_identity_valid(&identity).await.unwrap());
     auth.logout(&session).await.unwrap();
     stale.insert("draft", "late response").await.unwrap();
     stale.save().await.unwrap();
     assert!(cookie_store.load(&id).await.unwrap().is_some());
     assert!(auth.authenticate_session(&stale).await.unwrap().is_none());
-    assert!(!auth.validate_identity(&identity).await.unwrap());
+    assert!(!auth.is_identity_valid(&identity).await.unwrap());
     let reopened = Session::new(Some(id), cookie_store, None);
     assert!(auth
         .authenticate_session(&reopened)
@@ -94,7 +94,7 @@ async fn shared_auth_records_revoke_sessions_and_tokens_without_cookie_deletion(
         .unwrap();
     let identity = two.authenticate_session(&session).await.unwrap().unwrap();
     assert_eq!(two.revoke("alice", RevokeScope::All).await.unwrap(), 2);
-    assert!(!one.validate_identity(&identity).await.unwrap());
+    assert!(!one.is_identity_valid(&identity).await.unwrap());
     assert!(SessionRecords::new(cookies.clone())
         .load(&session.id().unwrap())
         .await
@@ -135,7 +135,7 @@ struct RevokeDuringSwitch {
 }
 
 impl AuthSessionValidator for RevokeDuringSwitch {
-    async fn valid(&self, record: &StoredAuthSession) -> Result<bool, AuthError> {
+    async fn is_valid(&self, record: &StoredAuthSession) -> Result<bool, AuthError> {
         let armed = self
             .armed
             .lock()
@@ -268,7 +268,7 @@ async fn http_cookie_authentication_reads_the_cookie_store_once() {
     let identity = auth.authenticate_session(&request).await.unwrap().unwrap();
     assert_eq!(cookies.loads.load(Ordering::SeqCst), 1);
     cookies.loads.store(0, Ordering::SeqCst);
-    assert!(auth.validate_identity(&identity).await.unwrap());
+    assert!(auth.is_identity_valid(&identity).await.unwrap());
     assert_eq!(cookies.loads.load(Ordering::SeqCst), 1);
     running.shutdown().await.unwrap();
 }
@@ -300,7 +300,7 @@ async fn long_connection_validation_bounds_cookie_store_reads() {
     cookies.stalled.store(true, Ordering::SeqCst);
     let result = tokio::time::timeout(
         kxed_core::testing::EVENT_LIMIT,
-        auth.validate_identity(&identity),
+        auth.is_identity_valid(&identity),
     )
     .await
     .expect("cookie validation must finish within its configured deadline");

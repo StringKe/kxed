@@ -157,7 +157,7 @@ impl Identity {
 }
 
 /// 面向当前登录者的方法统一收 `impl AsRef<Identity>`，同时接受 `&Identity` 与 `ctx.require_identity()` 返回的 `Arc<Identity>`，
-/// 并按身份的 guard 判定归属；只收账户 id 的方法（如账户表的 `change_password_of`）是运维命令与 seeder 的显式入口。
+/// 并按身份的 guard 判定归属；只收账户 id 的方法（如账户表的 `set_password`）是运维命令与 seeder 的显式入口。
 impl AsRef<Identity> for Identity {
     fn as_ref(&self) -> &Identity {
         self

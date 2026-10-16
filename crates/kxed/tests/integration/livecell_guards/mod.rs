@@ -90,7 +90,7 @@ pub(super) fn accepting() -> Arc<CountingValidator> {
 pub(super) struct CountingValidator(Arc<AtomicUsize>);
 
 impl AuthSessionValidator for CountingValidator {
-    async fn valid(&self, _: &StoredAuthSession) -> Result<bool, AuthError> {
+    async fn is_valid(&self, _: &StoredAuthSession) -> Result<bool, AuthError> {
         self.0.fetch_add(1, Ordering::SeqCst);
         Ok(true)
     }

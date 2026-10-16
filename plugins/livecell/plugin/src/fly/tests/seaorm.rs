@@ -1,7 +1,7 @@
 //! `FlyAccountPlugin::seaorm` 的一站式合同：缺 `SeaOrmPlugin` 或 `fly.accounts.totp_key` 时预检与启动给出同一结论；
 //! start 用 `SeaOrmPlugin` 的连接自建账户 service 再交给 `panels`，回调失败时启动回滚；成员角色缺省就是账户 guard 的 `Grants`。
 
-use crate::{FlyAccountPlugin, FlyAccounts, FlyDatabaseAccountPlugin, FlySecondFactors};
+use crate::{AppCtxLivecell, FlyAccountPlugin, FlyAccounts, FlyDatabaseAccountPlugin};
 use kxed_core::access::{GuardAccess, GuardAccessRegistry};
 use kxed_core::plugin::{Plugin, PluginId, ProcessLocalProbe};
 use kxed_core::testing::PluginHarness;
@@ -10,7 +10,7 @@ use kxed_livecell::Viewer;
 use kxed_livecell_fly::account::{AccountLogin, AccountPrincipal, AccountService, NewAccount};
 use kxed_livecell_fly::seaorm::SeaOrmAccountService;
 use kxed_plugin_auth::{
-    AppCtxAuth, AuthError, AuthPrincipal, LoginOptions, SecondFactorAccounts, TotpSecret,
+    AppCtxAuth, AuthError, AuthPrincipal, LoginOptions, TotpSecret, TwoFactorAccounts,
     TOTP_STEP_SECONDS,
 };
 use kxed_plugin_seaorm::sea_orm_migration::{MigrationTrait, MigratorTrait};
@@ -91,7 +91,7 @@ async fn a_missing_seaorm_plugin_or_totp_key_fails_the_check_and_start_alike() {
     let app_key = format!("{}AQ==", "AQEB".repeat(21));
     preflight(&[("app.key", app_key.as_str())], seaorm())
         .expect("without totp_key the TOTP key is derived from app.key");
-    let orphan = [("fly.accounts.totp_previous_keys", TOTP_KEY)];
+    let orphan = [("fly.accounts.previous_totp_keys", TOTP_KEY)];
     assert!(preflight(&orphan, seaorm()).is_err());
 }
 
@@ -112,7 +112,7 @@ async fn start_builds_the_service_and_member_roles_become_grants() {
         .await
         .unwrap();
     let accounts = handed.lock().unwrap().clone().expect("panels ran in start");
-    let admin = accounts.require_admin().unwrap();
+    let admin = accounts.admin().unwrap();
     admin.create_tenant("acme", "Acme").await.unwrap();
     let account = NewAccount {
         username: "alice",
@@ -145,7 +145,7 @@ async fn start_builds_the_service_and_member_roles_become_grants() {
     running.shutdown().await.unwrap();
 }
 
-/// JSON 登录从 `service().login` 起：没启用 TOTP 的账户直接签发，启用了的经 challenge 与 `FlySecondFactors` 验码；
+/// JSON 登录从 `service().login` 起：没启用 TOTP 的账户直接签发，启用了的经 challenge 与 `FlyTwoFactor` 验码；
 /// 租户经 `with_tenant` 进 token，签发时按成员资格核对，角色随之可用；账户停用后签过的 challenge 作废。
 #[tokio::test]
 async fn json_login_runs_from_the_password_step_through_both_branches() {
@@ -163,7 +163,7 @@ async fn json_login_runs_from_the_password_step_through_both_branches() {
         .await
         .unwrap();
     let accounts = handed.lock().unwrap().clone().expect("panels ran in start");
-    let admin = accounts.require_admin().unwrap();
+    let admin = accounts.admin().unwrap();
     admin.create_tenant("acme", "Acme").await.unwrap();
     let mut ids = Vec::new();
     for username in ["erin", "dave"] {
@@ -179,7 +179,7 @@ async fn json_login_runs_from_the_password_step_through_both_branches() {
     let secret = TotpSecret::from_bytes(b"kxed-fly-json-second").unwrap();
     admin.import_totp(ids[1], secret.as_bytes()).await.unwrap();
 
-    let factors = running.require_state::<FlySecondFactors>().unwrap();
+    let factors = running.app().fly_two_factor().unwrap();
     let sessions = running.app().auth_sessions().unwrap();
     let login = running.app().two_factor_login().unwrap();
     let service = factors.service();
@@ -210,7 +210,7 @@ async fn json_login_runs_from_the_password_step_through_both_branches() {
     else {
         panic!("an account with TOTP gets a challenge");
     };
-    let challenge = login.challenge(&signed(pending.principal, "acme")).unwrap();
+    let challenge = login.challenge(&signed(pending, "acme")).unwrap();
     let now = kxed_core::clock::now().duration_since(UNIX_EPOCH).unwrap();
     let code = secret.code(now.as_secs() as i64 / TOTP_STEP_SECONDS);
     let verified = login
@@ -240,7 +240,7 @@ async fn json_login_runs_from_the_password_step_through_both_branches() {
         .verify(&*factors, &code)
         .await
         .unwrap_err();
-    assert_eq!(replay.code(), Some("second_factor_invalid"));
+    assert_eq!(replay.code(), Some("invalid_two_factor"));
 
     admin.set_disabled(ids[1], true).await.unwrap();
     let voided = login
@@ -249,7 +249,7 @@ async fn json_login_runs_from_the_password_step_through_both_branches() {
         .verify(&*factors, "000000")
         .await
         .unwrap_err();
-    assert_eq!(voided.code(), Some("login_challenge_invalid"));
+    assert_eq!(voided.code(), Some("invalid_login_challenge"));
     running.shutdown().await.unwrap();
 }
 

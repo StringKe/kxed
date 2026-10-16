@@ -148,7 +148,9 @@ async fn rollback_and_shutdown_release_account_state_for_a_new_application() {
         assert!(running.state::<FlyAccounts>().is_some());
         running.shutdown().await.unwrap();
         assert!(accounts
-            .valid(&kxed_livecell::Viewer::authenticated("alice").with_auth_session("invalid"))
+            .is_session_valid(
+                &kxed_livecell::Viewer::authenticated("alice").with_auth_session("invalid")
+            )
             .await
             .is_err());
     }

@@ -17,7 +17,7 @@ use std::sync::Arc;
 struct Anyone;
 
 impl AuthSessionValidator for Anyone {
-    async fn valid(&self, _: &StoredAuthSession) -> Result<bool, AuthError> {
+    async fn is_valid(&self, _: &StoredAuthSession) -> Result<bool, AuthError> {
         Ok(true)
     }
 }
@@ -143,12 +143,11 @@ async fn accounts_on_a_named_guard_pass_a_challenge_without_signing_out_other_gu
     let viewer = Viewer::authenticated("alice")
         .with_guard("admin")
         .with_auth_session(alice["session"].as_str().unwrap());
-    assert!(FlyAccounts::valid(&accounts, &viewer).await.unwrap());
-    assert!(
-        !FlyAccounts::valid(&accounts, &viewer.clone().with_guard("user"))
-            .await
-            .unwrap()
-    );
+    assert!(accounts.is_session_valid(&viewer).await.unwrap());
+    assert!(!accounts
+        .is_session_valid(&viewer.clone().with_guard("user"))
+        .await
+        .unwrap());
     running.shutdown().await.unwrap();
 }
 

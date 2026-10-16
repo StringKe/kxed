@@ -22,7 +22,7 @@ impl AuthSessions {
         let lifetime = options.lifetime_seconds.unwrap_or(max_lifetime);
         let idle = options.idle_seconds.unwrap_or(match kind {
             AuthKind::Session if !options.remember => {
-                self.config.session_idle.as_secs().min(lifetime)
+                self.config.session_idle_timeout.as_secs().min(lifetime)
             }
             _ => 0,
         });

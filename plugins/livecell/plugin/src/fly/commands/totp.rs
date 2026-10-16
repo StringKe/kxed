@@ -26,7 +26,7 @@ impl Command for TotpImport {
             .await?
             .id;
         let accounts = accounts(ctx)?;
-        let admin = accounts.require_admin()?;
+        let admin = accounts.admin()?;
         let text = prompt_secret("base32 TOTP secret", "Base32 TOTP secret: ").await?;
         let secret = decode_totp_secret(text.expose_secret())
             .ok_or_else(|| usage_error("the input is not a base32 TOTP secret"))?;
@@ -60,7 +60,7 @@ impl Command for TotpReset {
             .await?
             .id;
         let accounts = accounts(ctx)?;
-        accounts.require_admin()?.reset_totp(user).await?;
+        accounts.admin()?.reset_totp(user).await?;
         Ok(Record::new()
             .field("user", user)
             .field("reset", true)
@@ -74,16 +74,16 @@ impl Command for TotpReset {
     name = "fly totp rekey",
     plugin = FlyAccountPlugin,
     about = "Re-encrypt stored TOTP secrets under the current key after a key rotation",
-    long_about = "Run it after every process has restarted with the new app.key (or fly.accounts.totp_key) and still has the old key in app.previous_keys (or fly.accounts.totp_previous_keys). Secrets only an old key could open are re-encrypted under the current key; running it again changes nothing. Once it reports unreadable 0, no stored secret depends on the old key and the old key can be removed. Accounts counted as unreadable could not be opened by any configured key; reset them with fly totp reset."
+    long_about = "Run it after every process has restarted with the new app.key (or fly.accounts.totp_key) and still has the old key in app.previous_keys (or fly.accounts.previous_totp_keys). Secrets only an old key could open are re-encrypted under the current key; running it again changes nothing. Once it reports unreadable 0, no stored secret depends on the old key and the old key can be removed. Accounts counted as unreadable could not be opened by any configured key; reset them with fly totp reset."
 )]
 struct TotpRekey;
 
 impl Command for TotpRekey {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let accounts = accounts(ctx)?;
-        let report = accounts.require_admin()?.rekey_totp().await?;
+        let report = accounts.admin()?.rekey_totp().await?;
         Ok(Record::new()
-            .field("resealed", report.resealed)
+            .field("rekeyed", report.rekeyed)
             .field("unreadable", report.unreadable)
             .into())
     }

@@ -41,7 +41,7 @@ pub(super) async fn contract(running: &RunningPluginHarness) {
         let wrong = SecretString::from("wrong horse battery");
         assert_eq!(
             refused(accounts.confirm_password(&identity, wrong).await),
-            (422, "password_invalid".to_owned())
+            (422, "invalid_password".to_owned())
         );
     }
     assert_eq!(
@@ -52,7 +52,7 @@ pub(super) async fn contract(running: &RunningPluginHarness) {
 
     let other = signed_in(running, &unique("liam")).await;
     assert!(accounts
-        .set_disabled_of(account_id(other.subject()), true)
+        .set_disabled(account_id(other.subject()), true)
         .await
         .unwrap());
     assert_eq!(
@@ -61,10 +61,10 @@ pub(super) async fn contract(running: &RunningPluginHarness) {
         "a disabled account cannot confirm"
     );
     assert!(accounts
-        .set_disabled_of(account_id(other.subject()), false)
+        .set_disabled(account_id(other.subject()), false)
         .await
         .unwrap());
-    assert!(accounts.delete(&other).await.unwrap());
+    assert!(accounts.delete_current(&other).await.unwrap());
     assert_eq!(
         refused(accounts.confirm_password(&other, password()).await).0,
         401,
@@ -89,7 +89,7 @@ async fn foreign_guard(running: &RunningPluginHarness) {
         refused(accounts.change_password(&foreign, changed).await).0,
         401
     );
-    assert_eq!(refused(accounts.delete(&foreign).await).0, 401);
+    assert_eq!(refused(accounts.delete_current(&foreign).await).0, 401);
     let user = accounts.current(&own).await.unwrap();
     assert_eq!(
         user.id.to_string(),

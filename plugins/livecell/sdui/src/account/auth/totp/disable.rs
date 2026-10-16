@@ -12,7 +12,7 @@ pub const RULE_PASSWORD_OR_CODE: &str = "password_or_code";
 
 /// TOTP 停用表单。停用是降低账号安全等级的操作，因此必须重新证明身份：
 /// 要么给出当前密码，要么给出一枚当前有效的验证码。
-pub struct TotpDisable {
+pub struct TotpDisableForm {
     password_label: Closure<String>,
     code_label: Closure<String>,
     requirement_message: Closure<String>,
@@ -20,7 +20,7 @@ pub struct TotpDisable {
     submit: Option<Action>,
 }
 
-impl TotpDisable {
+impl TotpDisableForm {
     pub fn make() -> Self {
         Self {
             password_label: crate::i18n::msg("sdui-totp-current-password"),

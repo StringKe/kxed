@@ -250,13 +250,13 @@ tests:
 
   - interval: 1m
     input_series:
-      - series: 'kxed_fly_login_limit_saturated_total{job="kxed",instance="app-1",limit="second_factor"}'
+      - series: 'kxed_fly_login_limit_saturated_total{job="kxed",instance="app-1",limit="two_factor"}'
         values: '0 0 0 2 2 2 2 2 2 2 2 2 2'
       - series: 'kxed_fly_login_limit_saturated_total{job="kxed",instance="app-2",limit="account"}'
         values: '0+0x12'
       - series: 'kxed_fly_login_limit_saturated_total{job="kxed",instance="app-3",limit="account"}'
         values: '_x3 1x10'
-      - series: 'kxed_fly_login_limit_saturated_total{job="kxed",instance="app-4",limit="second_factor"}'
+      - series: 'kxed_fly_login_limit_saturated_total{job="kxed",instance="app-4",limit="two_factor"}'
         values: '_x3 1 3x8'
     alert_rule_test:
       - eval_time: 2m
@@ -268,11 +268,11 @@ tests:
           - exp_labels:
               instance: app-1
               job: kxed
-              limit: second_factor
+              limit: two_factor
               severity: warning
             exp_annotations:
               summary: kxed Fly login limit is saturated
-              description: An account reached its account-wide login failure limit (limit=account) or its second-factor failure limit (limit=second_factor) in the last five minutes, which usually means password guessing from many sources or a leaked password. The warn log is merged to one line per minute per process, so find the accounts in the account-prefixed bucket rows of fly_login_limits and in fly_users.challenge_failures. Throttle the attacking address ranges at the ingress; force a password change for accounts that keep hitting the second-factor limit.
+              description: An account reached its account-wide login failure limit (limit=account) or its two-factor failure limit (limit=two_factor) in the last five minutes, which usually means password guessing from many sources or a leaked password. The warn log is merged to one line per minute per process, so find the accounts in the account-prefixed bucket rows of fly_login_limits and in fly_users.challenge_failures. Throttle the attacking address ranges at the ingress; force a password change for accounts that keep hitting the two-factor limit.
           - exp_labels:
               instance: app-3
               job: kxed
@@ -280,15 +280,15 @@ tests:
               severity: warning
             exp_annotations:
               summary: kxed Fly login limit is saturated
-              description: An account reached its account-wide login failure limit (limit=account) or its second-factor failure limit (limit=second_factor) in the last five minutes, which usually means password guessing from many sources or a leaked password. The warn log is merged to one line per minute per process, so find the accounts in the account-prefixed bucket rows of fly_login_limits and in fly_users.challenge_failures. Throttle the attacking address ranges at the ingress; force a password change for accounts that keep hitting the second-factor limit.
+              description: An account reached its account-wide login failure limit (limit=account) or its two-factor failure limit (limit=two_factor) in the last five minutes, which usually means password guessing from many sources or a leaked password. The warn log is merged to one line per minute per process, so find the accounts in the account-prefixed bucket rows of fly_login_limits and in fly_users.challenge_failures. Throttle the attacking address ranges at the ingress; force a password change for accounts that keep hitting the two-factor limit.
           - exp_labels:
               instance: app-4
               job: kxed
-              limit: second_factor
+              limit: two_factor
               severity: warning
             exp_annotations:
               summary: kxed Fly login limit is saturated
-              description: An account reached its account-wide login failure limit (limit=account) or its second-factor failure limit (limit=second_factor) in the last five minutes, which usually means password guessing from many sources or a leaked password. The warn log is merged to one line per minute per process, so find the accounts in the account-prefixed bucket rows of fly_login_limits and in fly_users.challenge_failures. Throttle the attacking address ranges at the ingress; force a password change for accounts that keep hitting the second-factor limit.
+              description: An account reached its account-wide login failure limit (limit=account) or its two-factor failure limit (limit=two_factor) in the last five minutes, which usually means password guessing from many sources or a leaked password. The warn log is merged to one line per minute per process, so find the accounts in the account-prefixed bucket rows of fly_login_limits and in fly_users.challenge_failures. Throttle the attacking address ranges at the ingress; force a password change for accounts that keep hitting the two-factor limit.
       - eval_time: 12m
         alertname: KxedFlyLoginLimitSaturated
         exp_alerts: []
@@ -301,13 +301,13 @@ tests:
         values: '0 0 0 2 2 2 2 2 2 2 2 2 2'
       - series: 'kxed_auth_login_limit_saturated_total{job="kxed",instance="app-2",limit="account"}'
         values: '0+0x12'
-      - series: 'kxed_auth_login_limit_saturated_total{job="kxed",instance="app-2",limit="second_factor"}'
+      - series: 'kxed_auth_login_limit_saturated_total{job="kxed",instance="app-2",limit="two_factor"}'
         values: '0+0x12'
       - series: 'kxed_auth_login_limit_saturated_total{job="kxed",instance="app-3",limit="account"}'
         values: '_x3 1x10'
       - series: 'kxed_auth_login_limit_saturated_total{job="kxed",instance="app-4",limit="account"}'
         values: '0+0x12'
-      - series: 'kxed_auth_login_limit_saturated_total{job="kxed",instance="app-4",limit="second_factor"}'
+      - series: 'kxed_auth_login_limit_saturated_total{job="kxed",instance="app-4",limit="two_factor"}'
         values: '0 0 0 1 1 1 1 1 1 1 1 1 1'
     alert_rule_test:
       - eval_time: 2m
@@ -323,7 +323,7 @@ tests:
               severity: warning
             exp_annotations:
               summary: kxed auth account table login limit is saturated
-              description: An account reached the account-wide login failure limit ACCOUNT_LOGIN_QUOTA of the AuthPlugin with_accounts() table (limit=account) or the second-factor failure limit SECOND_FACTOR_QUOTA of a two-step login or TOTP confirmation (limit=second_factor) in the last five minutes, which usually means password guessing from many sources or a leaked password. The counts live in the rate limiter, not in a table. For limit=account the warn log "account-wide login failures reached the limit" names the guard and account id in its bucket field and each source is still admitted once per window; for limit=second_factor the warn log "second-factor failures reached the limit" names the guard and account id in its user field. Both are merged to one line per minute per process. Throttle the attacking address ranges at the ingress; force a password change for accounts that keep hitting either limit.
+              description: An account reached the account-wide login failure limit ACCOUNT_LOGIN_QUOTA of the AuthPlugin with_accounts() table (limit=account) or the two-factor failure limit TWO_FACTOR_QUOTA of a two-step login or TOTP confirmation (limit=two_factor) in the last five minutes, which usually means password guessing from many sources or a leaked password. The counts live in the rate limiter, not in a table. For limit=account the warn log "account-wide login failures reached the limit" names the guard and account id in its bucket field and each source is still admitted once per window; for limit=two_factor the warn log "second-factor failures reached the limit" names the guard and account id in its user field. Both are merged to one line per minute per process. Throttle the attacking address ranges at the ingress; force a password change for accounts that keep hitting either limit.
           - exp_labels:
               instance: app-3
               job: kxed
@@ -331,15 +331,15 @@ tests:
               severity: warning
             exp_annotations:
               summary: kxed auth account table login limit is saturated
-              description: An account reached the account-wide login failure limit ACCOUNT_LOGIN_QUOTA of the AuthPlugin with_accounts() table (limit=account) or the second-factor failure limit SECOND_FACTOR_QUOTA of a two-step login or TOTP confirmation (limit=second_factor) in the last five minutes, which usually means password guessing from many sources or a leaked password. The counts live in the rate limiter, not in a table. For limit=account the warn log "account-wide login failures reached the limit" names the guard and account id in its bucket field and each source is still admitted once per window; for limit=second_factor the warn log "second-factor failures reached the limit" names the guard and account id in its user field. Both are merged to one line per minute per process. Throttle the attacking address ranges at the ingress; force a password change for accounts that keep hitting either limit.
+              description: An account reached the account-wide login failure limit ACCOUNT_LOGIN_QUOTA of the AuthPlugin with_accounts() table (limit=account) or the two-factor failure limit TWO_FACTOR_QUOTA of a two-step login or TOTP confirmation (limit=two_factor) in the last five minutes, which usually means password guessing from many sources or a leaked password. The counts live in the rate limiter, not in a table. For limit=account the warn log "account-wide login failures reached the limit" names the guard and account id in its bucket field and each source is still admitted once per window; for limit=two_factor the warn log "second-factor failures reached the limit" names the guard and account id in its user field. Both are merged to one line per minute per process. Throttle the attacking address ranges at the ingress; force a password change for accounts that keep hitting either limit.
           - exp_labels:
               instance: app-4
               job: kxed
-              limit: second_factor
+              limit: two_factor
               severity: warning
             exp_annotations:
               summary: kxed auth account table login limit is saturated
-              description: An account reached the account-wide login failure limit ACCOUNT_LOGIN_QUOTA of the AuthPlugin with_accounts() table (limit=account) or the second-factor failure limit SECOND_FACTOR_QUOTA of a two-step login or TOTP confirmation (limit=second_factor) in the last five minutes, which usually means password guessing from many sources or a leaked password. The counts live in the rate limiter, not in a table. For limit=account the warn log "account-wide login failures reached the limit" names the guard and account id in its bucket field and each source is still admitted once per window; for limit=second_factor the warn log "second-factor failures reached the limit" names the guard and account id in its user field. Both are merged to one line per minute per process. Throttle the attacking address ranges at the ingress; force a password change for accounts that keep hitting either limit.
+              description: An account reached the account-wide login failure limit ACCOUNT_LOGIN_QUOTA of the AuthPlugin with_accounts() table (limit=account) or the two-factor failure limit TWO_FACTOR_QUOTA of a two-step login or TOTP confirmation (limit=two_factor) in the last five minutes, which usually means password guessing from many sources or a leaked password. The counts live in the rate limiter, not in a table. For limit=account the warn log "account-wide login failures reached the limit" names the guard and account id in its bucket field and each source is still admitted once per window; for limit=two_factor the warn log "second-factor failures reached the limit" names the guard and account id in its user field. Both are merged to one line per minute per process. Throttle the attacking address ranges at the ingress; force a password change for accounts that keep hitting either limit.
       - eval_time: 12m
         alertname: KxedAuthLoginLimitSaturated
         exp_alerts: []

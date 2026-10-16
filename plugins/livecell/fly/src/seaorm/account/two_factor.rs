@@ -1,4 +1,4 @@
-//! 给 JSON 两步登录用的账户存取：host adapter 把它们接到 auth plugin 的 `SecondFactorAccounts`，
+//! 给 JSON 两步登录用的账户存取：host adapter 把它们接到 auth plugin 的 `TwoFactorAccounts`，
 //! TOTP 校验与失败计数在 auth 一侧，这里只读写 `fly_users` 与 `fly_recovery_codes`。
 
 use super::login::{advance_step, consume_recovery};

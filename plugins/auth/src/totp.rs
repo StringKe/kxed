@@ -37,7 +37,7 @@ impl std::error::Error for TotpError {}
 impl kxed_core::CallFailure for TotpError {
     fn code(&self) -> &'static str {
         match self {
-            Self::InvalidSecret => "totp_secret_invalid",
+            Self::InvalidSecret => "totp_invalid_secret",
             Self::Unavailable => "random_unavailable",
         }
     }
@@ -277,7 +277,7 @@ mod tests {
             invalid.status(),
             kxed_core::StatusCode::INTERNAL_SERVER_ERROR
         );
-        assert_eq!(invalid.code(), Some("totp_secret_invalid"));
+        assert_eq!(invalid.code(), Some("totp_invalid_secret"));
     }
 
     #[test]

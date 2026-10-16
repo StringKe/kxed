@@ -100,7 +100,7 @@ async fn validator_keeps_the_post_validation_reread() {
 struct Checks(AtomicUsize);
 
 impl AuthSessionValidator for Checks {
-    async fn valid(&self, _: &StoredAuthSession) -> Result<bool, AuthError> {
+    async fn is_valid(&self, _: &StoredAuthSession) -> Result<bool, AuthError> {
         self.0.fetch_add(1, Ordering::SeqCst);
         Ok(true)
     }

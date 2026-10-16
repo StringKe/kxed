@@ -59,7 +59,7 @@ impl LiveComponent for Probe {
 pub(super) struct Outage(pub AtomicBool);
 
 impl AuthSessionValidator for Outage {
-    async fn valid(&self, _: &StoredAuthSession) -> Result<bool, AuthError> {
+    async fn is_valid(&self, _: &StoredAuthSession) -> Result<bool, AuthError> {
         if self.0.load(Ordering::SeqCst) {
             Err(AuthError::Unavailable)
         } else {

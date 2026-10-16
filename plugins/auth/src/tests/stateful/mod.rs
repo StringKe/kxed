@@ -89,7 +89,7 @@ pub(crate) fn accepting() -> impl AuthSessionValidator {
 struct Accepting;
 
 impl AuthSessionValidator for Accepting {
-    async fn valid(&self, _: &StoredAuthSession) -> Result<bool, AuthError> {
+    async fn is_valid(&self, _: &StoredAuthSession) -> Result<bool, AuthError> {
         Ok(true)
     }
 }
@@ -113,7 +113,7 @@ pub(super) fn audit(now: i64) -> AuthAudit {
 struct AccountVersion(AtomicUsize);
 
 impl AuthSessionValidator for AccountVersion {
-    async fn valid(&self, record: &StoredAuthSession) -> Result<bool, AuthError> {
+    async fn is_valid(&self, record: &StoredAuthSession) -> Result<bool, AuthError> {
         let Some(stamp) = &record.principal.security_stamp else {
             return Err(AuthError::Unavailable);
         };

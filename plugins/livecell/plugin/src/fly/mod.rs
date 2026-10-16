@@ -12,11 +12,11 @@ mod public_paths;
 mod record_access;
 #[cfg(feature = "fly-seaorm")]
 mod seaorm;
-#[cfg(feature = "fly-seaorm")]
-mod second_factor;
 mod session;
 #[cfg(test)]
 mod tests;
+#[cfg(feature = "fly-seaorm")]
+mod two_factor;
 
 pub(crate) use admin::account_error_of;
 pub use admin::{FlyAdmin, USERNAME_TAKEN_CODE};
@@ -27,9 +27,9 @@ pub use config::FlyAccountConfig;
 pub use database::FlyDatabaseAccountPlugin;
 #[cfg(feature = "fly-seaorm")]
 pub use seaorm::FlyPanels;
-#[cfg(feature = "fly-seaorm")]
-pub use second_factor::FlySecondFactors;
 pub use session::FlyAccounts;
+#[cfg(feature = "fly-seaorm")]
+pub use two_factor::FlyTwoFactor;
 
 use kxed_core::command::RouteInfo;
 use kxed_core::plugin::{

@@ -131,7 +131,7 @@ async fn token_abilities_cap_the_registered_grants() {
 struct Switch(Arc<AtomicBool>);
 
 impl AuthSessionValidator for Switch {
-    async fn valid(&self, _: &StoredAuthSession) -> Result<bool, AuthError> {
+    async fn is_valid(&self, _: &StoredAuthSession) -> Result<bool, AuthError> {
         Ok(self.0.load(Ordering::SeqCst))
     }
 }

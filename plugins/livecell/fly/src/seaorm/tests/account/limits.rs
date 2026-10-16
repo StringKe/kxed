@@ -206,7 +206,11 @@ pub(super) async fn username_variants_share_one_quota(db: &DatabaseConnection) {
         AccountError::UsernameTaken
     );
     let accented = accounts.create_user(account("b\u{f6}b")).await.unwrap();
-    let shown = accounts.show_user("B\u{d6}B").await.unwrap().unwrap();
+    let shown = accounts
+        .find_by_username("B\u{d6}B")
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!((shown.id, shown.username.as_str()), (accented, "b\u{f6}b"));
 }
 

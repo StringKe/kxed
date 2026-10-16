@@ -19,7 +19,7 @@ const PEER: OwnerId = OwnerId::new(9);
 struct Anyone;
 
 impl AuthSessionValidator for Anyone {
-    async fn valid(&self, _: &StoredAuthSession) -> Result<bool, AuthError> {
+    async fn is_valid(&self, _: &StoredAuthSession) -> Result<bool, AuthError> {
         Ok(true)
     }
 }

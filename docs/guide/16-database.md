@@ -174,7 +174,7 @@ const ACCOUNTS: [(&str, &str); 2] = [("1", "alice"), ("2", "bob")];
 pub(crate) struct Accounts;
 
 impl AuthSessionValidator for Accounts {
-    async fn valid(&self, session: &StoredAuthSession) -> Result<bool, AuthError> {
+    async fn is_valid(&self, session: &StoredAuthSession) -> Result<bool, AuthError> {
         Ok(ACCOUNTS.iter().any(|(id, _)| *id == session.principal.subject))
     }
 }
@@ -198,7 +198,7 @@ pub(crate) async fn login(ctx: AppCtx, Json(login): Json<Login>) -> Result<Strin
     let account = ACCOUNTS.iter().find(|(_, name)| *name == login.name);
     let hash = account.map(|_| PASSWORD_HASH.to_owned());
     let matched = ctx
-        .passwords()?
+        .password_verifier()?
         .verify_and_upgrade(login.password, hash)
         .await?
         .is_valid();

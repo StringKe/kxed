@@ -44,7 +44,7 @@ pub(super) async fn rekey_moves_old_secrets_to_the_new_key(db: &DatabaseConnecti
     assert_eq!(
         first,
         TotpRekey {
-            resealed: 2,
+            rekeyed: 2,
             unreadable: 1
         },
         "dave's secret and alice's pending enrollment move, carol's cannot"
@@ -53,7 +53,7 @@ pub(super) async fn rekey_moves_old_secrets_to_the_new_key(db: &DatabaseConnecti
     assert_eq!(
         again,
         TotpRekey {
-            resealed: 0,
+            rekeyed: 0,
             unreadable: 1
         }
     );

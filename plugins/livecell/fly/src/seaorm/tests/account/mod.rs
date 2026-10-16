@@ -14,7 +14,7 @@ mod upgrade;
 #[cfg(feature = "seaorm-sqlite")]
 mod within;
 
-use crate::account::{AccountChallenge, AccountLogin, AccountService, NewAccount};
+use crate::account::{AccountLogin, AccountPrincipal, AccountService, NewAccount};
 use crate::seaorm::account::tables::{login_limit, membership, recovery_code, tenant, user};
 use crate::seaorm::account::{
     totp_code, PasswordParams, SeaOrmAccountService, TotpKey, STEP_SECONDS,
@@ -154,13 +154,13 @@ fn current_code(secret: &[u8]) -> String {
     totp_code(secret, now().div_euclid(STEP_SECONDS))
 }
 
-async fn challenge(accounts: &SeaOrmAccountService, username: &str) -> AccountChallenge {
+async fn challenge(accounts: &SeaOrmAccountService, username: &str) -> AccountPrincipal {
     match accounts
         .login(username, PASSWORD, source(1))
         .await
         .expect("password accepted")
     {
-        AccountLogin::Challenge(challenge) => challenge,
+        AccountLogin::Challenge(principal) => principal,
         AccountLogin::Authenticated(_) => {
             panic!("{username} must be challenged for a second factor")
         }

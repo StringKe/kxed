@@ -169,7 +169,7 @@ async fn wrong_passwords_count_per_account_and_a_confirmation_clears_them() {
     let wrong = || SecretString::from("wrong horse");
     let invalid = (
         StatusCode::UNPROCESSABLE_ENTITY,
-        Some("password_invalid".to_owned()),
+        Some("invalid_password".to_owned()),
     );
     for _ in 1..PASSWORD_CONFIRMATION_QUOTA.burst() {
         assert_eq!(

@@ -59,7 +59,7 @@ target/debug/kxed-example-fly-tenant
 target/debug/kxed-example-fly-tenant fly tenant create initech "Initech"
 target/debug/kxed-example-fly-tenant fly user create erin
 target/debug/kxed-example-fly-tenant fly member add initech erin --role admin
-target/debug/kxed-example-fly-tenant fly member role initech erin --role member
+target/debug/kxed-example-fly-tenant fly member update initech erin --role member
 target/debug/kxed-example-fly-tenant fly user list
 target/debug/kxed-example-fly-tenant fly user password erin
 target/debug/kxed-example-fly-tenant fly totp reset dave
@@ -103,7 +103,7 @@ KXED_FLY_CLUSTER_NETFILTER_IMAGE=kxed-test-netfilter:local cargo xtask fly-clust
 
 ## 配置
 
-配置全部经 `ConfigLoader` 的 typed section 读取：`database` 是 `kxed-plugin-seaorm` 的 `DatabaseConfig`，`config/database.toml` 写了连接池大小，`sqlite_journal_mode = "wal"` 只接受 `sqlite:` 地址，写在 `config/environments/local/database.toml`；`fly.accounts` 是 Fly 账户入口的配置；`fly_tenant` 是本示例的 `FlyTenantConfig`（`src/config.rs`），只有种子密码。已保存的 TOTP 密钥按当前 key 加密，换 `app.key` 时把旧 key 移进 `app.previous_keys`（显式的 `totp_key` 移进 `fly.accounts.totp_previous_keys`），删旧 key 之前运行一次 `target/debug/kxed-example-fly-tenant fly totp rekey`，步骤见 [Fly 合同的账户运维命令](../../docs/FLY.md#账户运维命令)；直接换掉而不保留旧 key 时，相关账户的二次验证返回服务不可用。
+配置全部经 `ConfigLoader` 的 typed section 读取：`database` 是 `kxed-plugin-seaorm` 的 `DatabaseConfig`，`config/database.toml` 写了连接池大小，`sqlite_journal_mode = "wal"` 只接受 `sqlite:` 地址，写在 `config/environments/local/database.toml`；`fly.accounts` 是 Fly 账户入口的配置；`fly_tenant` 是本示例的 `FlyTenantConfig`（`src/config.rs`），只有种子密码。已保存的 TOTP 密钥按当前 key 加密，换 `app.key` 时把旧 key 移进 `app.previous_keys`（显式的 `totp_key` 移进 `fly.accounts.previous_totp_keys`），删旧 key 之前运行一次 `target/debug/kxed-example-fly-tenant fly totp rekey`，步骤见 [Fly 合同的账户运维命令](../../docs/FLY.md#账户运维命令)；直接换掉而不保留旧 key 时，相关账户的二次验证返回服务不可用。
 
 `security` 是 `SecurityPlugin` 的配置，只有 local 环境的 `config/environments/local/security.toml` 把 `trusted_proxy.policy` 设为 `peer`，部署环境由清单按拓扑写这个键；`max_body_bytes` 的默认值与 Livecell 上传上限同为 2 MiB，不用写。登录限流的来源是 Security 按这个策略还原的客户端地址（与 handler 的 `ClientIp` 相同）。`peer` 适合客户端直连本进程。前面放同机 Caddy 或 NGINX 时，所有连接的对端都是代理 IP，任何人连续输错密码都会让全部用户一起被拒绝登录；这时把策略改成 `forwarded_headers`（`KXED__SECURITY__TRUSTED_PROXY__POLICY=forwarded_headers`），并让代理改写 `X-Forwarded-For`，见 [Fly 教程的部署到反向代理之后](../../docs/FLY-GUIDE.md#部署到反向代理之后)。
 
@@ -127,7 +127,7 @@ SQLite 只适合同一台机器上的多个进程。跨机器部署时把 `seaor
 
 - `src/main.rs`：Panel 文案目录、插件组装与 Panel 注册。全部 plugin 直接注册，`config check` 预检判定它们的实例级配置（上传上限、语言清单、CSP、TOTP 加密密钥）。`FlyAccountPlugin::seaorm` 同时承担 Session、Auth 与成员角色授权，审计 id 类型取 `audit.actor_id_type`；订单 Resource 要连上库才能构造，所以写在它的 `panels` 回调里，回调在 start 时拿到账户句柄与连接池，经 `LivecellRuntime` 句柄注册 Panel。`routes` 这类离线命令不执行 start，所以列出 `/account/*` 账户路由而不列出 Panel 页面。`auth.default_policy` 保持默认的要求登录，`/account` 下的账户路由由 `FlyAccountPlugin` 逐条登记为匿名路径，Panel 与新增路由（包括挂在 `/account` 下的）都要求登录。应用新增的 handler 里写 `ctx.require_role("admin").await?`，判的就是当前租户的成员角色。
 - `src/db/`：`Migrator` 与迁移锁，账户表在订单表之前。
-- `src/seed.rs`：`DemoSeeder`，写入种子租户、账户与成员关系；`FlyAccounts::require_admin()` 取得 `FlyAdmin`，它的方法直接返回带状态码的 `AppErr`，应用自己的账户命令照这个写法逐步 `?`。
+- `src/seed.rs`：`DemoSeeder`，写入种子租户、账户与成员关系；`ctx.fly_accounts()?.admin()?` 取得 `FlyAdmin`，它的方法直接返回带状态码的 `AppErr`，应用自己的账户命令照这个写法逐步 `?`。
 - `tests/commands/`：`migrate`（含 `migrate down`）、`db seed` 与 `fly` 命令的进程级用例，包括内存库上的拒绝、没有种子密码与没带 `--force` 时的 `db seed`。
 - `src/orders/`：订单 `ResourceContract`，数据操作写成 `async fn`，校验与提交面由 `form()` 派生。
   - `store.rs`：全部带租户与行级条件的 SQL；SeaORM 的 `DbErr` 经 `From<DbErr> for ResourceError` 直接 `?`，约束冲突、记录缺失、确定未执行与结果未知分别显示。

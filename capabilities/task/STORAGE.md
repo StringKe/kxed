@@ -648,7 +648,7 @@ Map 汇总和 Reduce 按 ordinal 读取最多 64 条子结果。预取先从同�
 
 ## 事务内接纳
 
-`SqlTaskStore::admit_in(&connection, admission)` 在调用方的 sea-orm 连接或事务里执行与 `admit` 相同的插入与幂等比对，提交权在调用方。表名不带库与 schema 限定，插入落在调用方连接自己解析到的那张表上，所以写入前先比较一次[库身份](../../docs/GLOSSARY.md#db-identity)，与账户表的 `delete_within` 同一比法。
+`SqlTaskStore::admit_in(&connection, admission)` 在调用方的 sea-orm 连接或事务里执行与 `admit` 相同的插入与幂等比对，提交权在调用方。表名不带库与 schema 限定，插入落在调用方连接自己解析到的那张表上，所以写入前先比较一次[库身份](../../docs/GLOSSARY.md#db-identity)，与账户表的 `delete_user_within` 同一比法。
 
 库身份的取法：PostgreSQL 取 `current_database()`、`pg_control_system()` 的 `system_identifier` 与 `to_regclass('kxed_task_records')` 的 OID（按连接的 search_path 解析），MySQL 取 `@@server_uuid` 与 `DATABASE()`，TiDB 的 `server_uuid` 是固定全零值，改取 `DATABASE()` 与 `information_schema.TABLES` 里集群内唯一的 `TIDB_TABLE_ID`，SQLite 取 `pragma_database_list` 里主库的文件路径；一侧取不到身份（MySQL 连接没选库）按别的库拒绝，只有两侧都是内存 SQLite 时不比对、只靠错误码判定。本 store 一侧在健康检查（`connect` 建表之后、注入的存储在 start 时）取一次并缓存，MySQL 协议的连接这时多查一次 `VERSION()` 区分 TiDB；调用方一侧每次接纳多一条查询；同一次 `emit(..).within(..)` 的全部投递记录写进同一个事务，只在第一条前查询一次。
 

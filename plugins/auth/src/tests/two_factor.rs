@@ -1,7 +1,7 @@
 use crate::{
-    hash_recovery_code, recovery_codes, verify_recovery_code, AuthError, AuthPrincipal,
-    SecondFactorAccounts, StoredTotp, TotpSecret, TwoFactorLogin, LOGIN_CHALLENGE_TTL,
-    SECOND_FACTOR_QUOTA, TOTP_STEP_SECONDS,
+    hash_recovery_code, recovery_codes, verify_recovery_code, AuthError, AuthPrincipal, StoredTotp,
+    TotpSecret, TwoFactorAccounts, TwoFactorLogin, LOGIN_CHALLENGE_TTL, TOTP_STEP_SECONDS,
+    TWO_FACTOR_QUOTA,
 };
 use kxed_core::crypto::{AppKey, Signer, MIN_APP_KEY_BYTES};
 use kxed_core::testing::TestClock;
@@ -17,7 +17,7 @@ struct Account {
     recovery: Mutex<Vec<String>>,
 }
 
-impl SecondFactorAccounts for Account {
+impl TwoFactorAccounts for Account {
     async fn security_stamp(&self, subject: &str) -> Result<Option<String>, AuthError> {
         assert_eq!(subject, "7");
         Ok(self.stamp.lock().unwrap().clone())
@@ -94,14 +94,14 @@ fn code_of(result: Result<AuthPrincipal, AppErr>) -> (StatusCode, Option<String>
 fn invalid_factor() -> (StatusCode, Option<String>) {
     (
         StatusCode::UNAUTHORIZED,
-        Some("second_factor_invalid".to_owned()),
+        Some("invalid_two_factor".to_owned()),
     )
 }
 
 fn invalid_challenge() -> (StatusCode, Option<String>) {
     (
         StatusCode::UNAUTHORIZED,
-        Some("login_challenge_invalid".to_owned()),
+        Some("invalid_login_challenge".to_owned()),
     )
 }
 
@@ -130,7 +130,7 @@ async fn a_challenge_opens_only_for_the_guard_and_key_that_signed_it() {
     ] {
         let error = opener.open(&token).unwrap_err();
         assert_eq!(error.status(), StatusCode::UNAUTHORIZED);
-        assert_eq!(error.code(), Some("login_challenge_invalid"));
+        assert_eq!(error.code(), Some("invalid_login_challenge"));
     }
 }
 
@@ -181,7 +181,7 @@ async fn second_factor_failures_are_counted_per_account_and_cleared_on_success()
     let accounts = account(Some(secret.clone()), &[]);
     let user = login(1, "user");
     let challenge = user.challenge(&AuthPrincipal::new("7")).unwrap();
-    for _ in 0..SECOND_FACTOR_QUOTA.burst() - 1 {
+    for _ in 0..TWO_FACTOR_QUOTA.burst() - 1 {
         assert_eq!(
             code_of(submit(&user, &challenge, &accounts, "not-a-code").await),
             invalid_factor()
@@ -190,7 +190,7 @@ async fn second_factor_failures_are_counted_per_account_and_cleared_on_success()
     submit(&user, &challenge, &accounts, &current_code(&secret))
         .await
         .unwrap();
-    for _ in 0..SECOND_FACTOR_QUOTA.burst() {
+    for _ in 0..TWO_FACTOR_QUOTA.burst() {
         assert_eq!(
             code_of(submit(&user, &challenge, &accounts, "not-a-code").await),
             invalid_factor(),
@@ -198,11 +198,11 @@ async fn second_factor_failures_are_counted_per_account_and_cleared_on_success()
         );
     }
     let fresh = user.challenge(&AuthPrincipal::new("7")).unwrap();
-    let saturated = crate::AuthMetrics::second_factor_limit_saturated();
+    let saturated = crate::AuthMetrics::two_factor_limit_saturated();
     let limited = code_of(submit(&user, &fresh, &accounts, "not-a-code").await);
     assert!(
-        crate::AuthMetrics::second_factor_limit_saturated() > saturated,
-        "a full second-factor quota is counted under limit=\"second_factor\""
+        crate::AuthMetrics::two_factor_limit_saturated() > saturated,
+        "a full two-factor quota is counted under limit=\"two_factor\""
     );
     assert_eq!(
         limited,

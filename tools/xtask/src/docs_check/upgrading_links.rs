@@ -158,7 +158,6 @@ pub(super) const CURRENT_SECTIONS: &[(&str, &str)] = &[
     ("LivecellPlugin::with_config", "livecell-one-way"),
     ("LivecellAppCtx::require", "livecell-one-way"),
     ("LivecellAppCtx::get", "livecell-one-way"),
-    ("FlyAccounts::admin", "fly-admin"),
     ("account_error_of", "livecell-one-way"),
     ("KXED__FLY_TENANT__TOTP_KEY", "fly-seaorm-entry"),
     ("undeclared_listed", "cron-catalog"),

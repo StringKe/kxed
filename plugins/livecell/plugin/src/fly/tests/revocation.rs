@@ -107,7 +107,7 @@ async fn a_committed_password_change_survives_a_failed_session_revocation() {
         .await;
     assert_eq!(changed.status, StatusCode::SEE_OTHER, "{}", changed.html);
     assert_eq!(changed.location.as_deref(), Some("/account/login"));
-    assert!(!fixture.accounts.valid(&before).await.unwrap());
+    assert!(!fixture.accounts.is_session_valid(&before).await.unwrap());
     assert!(other.get("/who").await.html.contains("\"subject\":null"));
     fixture.running.shutdown().await.unwrap();
 }

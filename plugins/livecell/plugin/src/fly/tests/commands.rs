@@ -2,7 +2,7 @@
 //! 删除提交后立即撤销这个 subject 的认证记录；业务表经外键引用账户时 409 `account_referenced`，账户与认证记录都不动。
 //! handler 经 `FlyAdmin::delete_user_within` 在自己的事务里删账户，错误与命令同一组状态码与 code。
 
-use crate::{FlyAccountPlugin, FlyAccounts, FlySecondFactors};
+use crate::{AppCtxLivecell, FlyAccountPlugin, FlyAccounts};
 use kxed_core::command::{command_decls, CommandDecl, Output, ParsedArgs};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::{AppCtx, AppErr, StatusCode};
@@ -71,14 +71,14 @@ pub(super) async fn booted(directory: &Path) -> RunningPluginHarness {
         .await
         .unwrap();
     let accounts = running.require_state::<FlyAccounts>().unwrap();
-    let admin = accounts.require_admin().unwrap();
+    let admin = accounts.admin().unwrap();
     admin.create_tenant("acme", "Acme").await.unwrap();
     running
 }
 
 /// 开户、加入租户并签出一个 token，返回账户 id（也是 token 的 subject）。
 async fn signed_in(ctx: &AppCtx, accounts: &FlyAccounts, username: &str) -> String {
-    let admin = accounts.require_admin().unwrap();
+    let admin = accounts.admin().unwrap();
     let account = NewAccount {
         username,
         display_name: username,
@@ -86,8 +86,8 @@ async fn signed_in(ctx: &AppCtx, accounts: &FlyAccounts, username: &str) -> Stri
     };
     let id = admin.create_user(account).await.unwrap();
     admin.add_member(id, "acme", "member").await.unwrap();
-    let factors = ctx.state::<FlySecondFactors>().unwrap();
-    let login = factors.service().login(username, PASSWORD, None).await;
+    let two_factor = ctx.fly_two_factor().unwrap();
+    let login = two_factor.service().login(username, PASSWORD, None).await;
     let Ok(AccountLogin::Authenticated(principal)) = login else {
         panic!("{username} signs in with the password alone");
     };
@@ -112,7 +112,7 @@ async fn deleting_an_account_revokes_its_sessions_and_a_reference_keeps_it() {
     let mut running = booted(&directory).await;
     let ctx = running.app().clone();
     let accounts = running.require_state::<FlyAccounts>().unwrap();
-    let admin = accounts.require_admin().unwrap();
+    let admin = accounts.admin().unwrap();
     let sessions = ctx.auth_sessions().unwrap();
 
     let erin = signed_in(&ctx, &accounts, "erin").await;
@@ -154,12 +154,12 @@ async fn deleting_an_account_revokes_its_sessions_and_a_reference_keeps_it() {
     assert_eq!(referenced.status(), StatusCode::CONFLICT);
     assert_eq!(referenced.code(), Some("account_referenced"));
     assert_eq!(sessions.sessions(&frank).await.unwrap().len(), 1);
-    assert!(admin.find_user("frank").await.unwrap().is_some());
+    assert!(admin.user_id("frank").await.unwrap().is_some());
 
     // handler 的写法：账户与引用它的业务行在同一个事务里删，提交后一起消失。
     let frank: i64 = frank.parse().unwrap();
-    let published = ctx.require_state::<FlyAccounts>().unwrap();
-    let within = published.require_admin().unwrap();
+    let published = ctx.fly_accounts().unwrap();
+    let within = published.admin().unwrap();
     let txn = db.begin().await.unwrap();
     let missing = within.delete_user_within(&txn, frank + 1000).await;
     assert_eq!(missing.unwrap_err().status(), StatusCode::NOT_FOUND);
@@ -169,7 +169,7 @@ async fn deleting_an_account_revokes_its_sessions_and_a_reference_keeps_it() {
     txn.execute_unprepared(&unlink).await.unwrap();
     within.delete_user_within(&txn, frank).await.unwrap();
     txn.commit().await.unwrap();
-    assert_eq!(admin.find_user("frank").await.unwrap(), None);
+    assert_eq!(admin.user_id("frank").await.unwrap(), None);
 
     running.shutdown().await.unwrap();
     std::fs::remove_dir_all(directory).unwrap();

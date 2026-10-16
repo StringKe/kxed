@@ -20,7 +20,7 @@ use std::sync::Arc;
 struct Outage(AtomicBool);
 
 impl AuthSessionValidator for Outage {
-    async fn valid(&self, _: &StoredAuthSession) -> Result<bool, AuthError> {
+    async fn is_valid(&self, _: &StoredAuthSession) -> Result<bool, AuthError> {
         if self.0.load(Ordering::SeqCst) {
             Err(AuthError::Unavailable)
         } else {

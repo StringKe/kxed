@@ -31,7 +31,7 @@ pub(crate) fn normalized(username: &str) -> String {
 
 impl SeaOrmAccounts {
     /// 用户名规整后为空、超过 191 个字符、含控制字符、双向控制符或零宽等不显示的字符（Unicode `Default_Ignorable_Code_Point`）时
-    /// 422 `username_invalid`，已被占用 409 `username_taken`；密码短于 [`MIN_PASSWORD_CHARS`] 422 `password_too_short`。
+    /// 422 `invalid_username`，已被占用 409 `username_taken`；密码短于 [`MIN_PASSWORD_CHARS`] 422 `password_too_short`。
     /// 返回新账户的 principal，可直接签发 token。
     pub async fn register(
         &self,
@@ -47,7 +47,7 @@ impl SeaOrmAccounts {
                 StatusCode::UNPROCESSABLE_ENTITY,
                 "username is empty, too long or contains control or invisible characters",
             )
-            .with_code("username_invalid"));
+            .with_code("invalid_username"));
         }
         long_enough(&password)?;
         let hash = self.passwords.hash(password).await?;
@@ -106,7 +106,7 @@ impl SeaOrmAccounts {
             {
                 Ok(Ok(_)) => {}
                 Ok(Err(error)) => {
-                    tracing::warn!(cause = %db_error_cause(&error), "password hash upgrade is deferred to the next login");
+                    tracing::warn!(error = %db_error_cause(&error), "password hash upgrade is deferred to the next login");
                 }
                 Err(_) => tracing::warn!(
                     "password hash upgrade timed out and is deferred to the next login"
@@ -136,13 +136,13 @@ impl SeaOrmAccounts {
     ) -> Result<AuthPrincipal, AppErr> {
         let id = self.id_of(identity.as_ref())?;
         let id = id.ok_or_else(AppErr::unauthorized)?;
-        self.change_password_of(id, password)
+        self.set_password(id, password)
             .await?
             .ok_or_else(AppErr::unauthorized)
     }
 
-    /// 运维与 seeder 按账户 id 改密，`auth user password` 经它写入；账户不存在返回 `None`，与同族的 `_of` 方法一致，其余同 [`Self::change_password`]。
-    pub async fn change_password_of(
+    /// 运维与 seeder 按账户 id 设置密码，不核对旧密码，`auth user password` 经它写入；账户不存在返回 `None`，与同族按 id 操作的方法一致，其余同 [`Self::change_password`]。
+    pub async fn set_password(
         &self,
         id: i64,
         password: SecretString,
@@ -185,7 +185,7 @@ impl SeaOrmAccounts {
     }
 }
 
-/// 双向控制符能翻转显示方向，零宽与其他不显示的字符让两个名字在页面上看起来相同；与 Fly 的 `valid_account_name` 一同拒绝。
+/// 双向控制符能翻转显示方向，零宽与其他不显示的字符让两个名字在页面上看起来相同；与 Fly 的 `is_valid_account_name` 一同拒绝。
 /// 集合的来源是 `plugins/livecell/fly/src/account/invisible.txt`，两侧的用例逐码位核对它。
 fn invisible(ch: char) -> bool {
     matches!(ch,

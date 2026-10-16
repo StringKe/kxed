@@ -5,9 +5,9 @@ mod challenge;
 mod disable;
 mod setup;
 
-pub use challenge::TotpChallenge;
-pub use disable::{TotpDisable, RULE_PASSWORD_OR_CODE};
-pub use setup::TotpSetup;
+pub use challenge::TotpChallengeForm;
+pub use disable::{TotpDisableForm, RULE_PASSWORD_OR_CODE};
+pub use setup::TotpSetupForm;
 
 use crate::schema::{Closure, Rule};
 use crate::TextInput;

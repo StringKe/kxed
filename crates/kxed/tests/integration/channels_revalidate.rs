@@ -28,7 +28,7 @@ pub struct OrderPacked {
 struct Active;
 
 impl AuthSessionValidator for Active {
-    async fn valid(&self, _: &StoredAuthSession) -> Result<bool, AuthError> {
+    async fn is_valid(&self, _: &StoredAuthSession) -> Result<bool, AuthError> {
         Ok(true)
     }
 }
@@ -42,7 +42,7 @@ struct Outage {
 }
 
 impl AuthSessionValidator for Outage {
-    async fn valid(&self, _: &StoredAuthSession) -> Result<bool, AuthError> {
+    async fn is_valid(&self, _: &StoredAuthSession) -> Result<bool, AuthError> {
         if self.down.load(SeqCst) {
             self.failures.fetch_add(1, SeqCst);
             return Err(AuthError::Unavailable);

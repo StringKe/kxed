@@ -27,7 +27,7 @@ const RECOVERY_POLL: Duration = Duration::from_millis(200);
 struct Accepting;
 
 impl AuthSessionValidator for Accepting {
-    async fn valid(&self, _: &StoredAuthSession) -> Result<bool, AuthError> {
+    async fn is_valid(&self, _: &StoredAuthSession) -> Result<bool, AuthError> {
         Ok(true)
     }
 }

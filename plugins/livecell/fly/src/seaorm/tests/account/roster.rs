@@ -43,7 +43,7 @@ pub(super) async fn accounts_are_shown_and_listed_in_pages(db: &DatabaseConnecti
     let fixture = fixture(db).await;
     let accounts = &fixture.accounts;
     assert_eq!(
-        accounts.show_user("dave").await.unwrap(),
+        accounts.find_by_username("dave").await.unwrap(),
         Some(AccountRecord {
             id: fixture.dave,
             username: "dave".to_owned(),
@@ -52,7 +52,7 @@ pub(super) async fn accounts_are_shown_and_listed_in_pages(db: &DatabaseConnecti
             totp_enabled: true,
         })
     );
-    assert_eq!(accounts.show_user("nobody").await.unwrap(), None);
+    assert_eq!(accounts.find_by_username("nobody").await.unwrap(), None);
 
     let first = accounts.list_users(None, 3).await.unwrap();
     assert_eq!(ids(&first), [fixture.alice, fixture.bob, fixture.carol]);
@@ -84,7 +84,14 @@ pub(super) async fn a_disabled_account_cannot_sign_in(db: &DatabaseConnection) {
     );
     accounts.set_disabled(fixture.alice, true).await.unwrap();
     accounts.set_disabled(fixture.dave, true).await.unwrap();
-    assert!(accounts.show_user("alice").await.unwrap().unwrap().disabled);
+    assert!(
+        accounts
+            .find_by_username("alice")
+            .await
+            .unwrap()
+            .unwrap()
+            .disabled
+    );
     assert_eq!(
         accounts.login("alice", PASSWORD, source(1)).await,
         Err(AccountError::Denied)
@@ -94,7 +101,7 @@ pub(super) async fn a_disabled_account_cannot_sign_in(db: &DatabaseConnection) {
         Err(AccountError::InvalidCredentials)
     );
     assert!(!accounts
-        .session_valid(&viewer, &before.security_stamp)
+        .is_session_valid(&viewer, &before.security_stamp)
         .await
         .unwrap());
     // 停用前通过密码、还没交验证码的挑战同样作废。
@@ -113,7 +120,7 @@ pub(super) async fn a_disabled_account_cannot_sign_in(db: &DatabaseConnection) {
         Ok(AccountLogin::Authenticated(_))
     ));
     assert!(!accounts
-        .session_valid(&viewer, &before.security_stamp)
+        .is_session_valid(&viewer, &before.security_stamp)
         .await
         .unwrap());
 }
@@ -139,7 +146,7 @@ pub(super) async fn an_administrator_clears_a_lost_second_factor(db: &DatabaseCo
         Ok(AccountLogin::Authenticated(_))
     ));
     assert!(!accounts
-        .session_valid(&Fixture::viewer(fixture.dave), &before)
+        .is_session_valid(&Fixture::viewer(fixture.dave), &before)
         .await
         .unwrap());
 }
@@ -152,11 +159,11 @@ pub(super) async fn a_deleted_account_frees_its_username(db: &DatabaseConnection
     let stamp = stored(db, fixture.dave).await.stamp;
 
     accounts.delete_user(fixture.dave).await.unwrap();
-    assert_eq!(accounts.find_user("dave").await.unwrap(), None);
+    assert_eq!(accounts.user_id("dave").await.unwrap(), None);
     assert_eq!(accounts.role(fixture.dave, "acme").await.unwrap(), None);
     assert_eq!(recovery_codes(db, fixture.dave).await, 0);
     assert!(!accounts
-        .session_valid(&Fixture::viewer(fixture.dave), &stamp)
+        .is_session_valid(&Fixture::viewer(fixture.dave), &stamp)
         .await
         .unwrap());
     assert_eq!(
@@ -197,7 +204,7 @@ pub(super) async fn a_referenced_account_is_kept(db: &DatabaseConnection) {
         accounts.delete_user(fixture.bob).await,
         Err(AccountError::Referenced)
     );
-    assert_eq!(accounts.find_user("bob").await.unwrap(), Some(fixture.bob));
+    assert_eq!(accounts.user_id("bob").await.unwrap(), Some(fixture.bob));
     assert_eq!(
         accounts.role(fixture.bob, "acme").await.unwrap().as_deref(),
         Some("member")
@@ -211,7 +218,7 @@ pub(super) async fn a_referenced_account_is_kept(db: &DatabaseConnection) {
         .await
         .unwrap();
     txn.commit().await.unwrap();
-    assert_eq!(accounts.find_user("bob").await.unwrap(), None);
+    assert_eq!(accounts.user_id("bob").await.unwrap(), None);
     assert_eq!(accounts.role(fixture.bob, "acme").await.unwrap(), None);
 
     let txn = db.begin().await.unwrap();
@@ -221,7 +228,7 @@ pub(super) async fn a_referenced_account_is_kept(db: &DatabaseConnection) {
         .unwrap();
     txn.rollback().await.unwrap();
     assert_eq!(
-        accounts.find_user("carol").await.unwrap(),
+        accounts.user_id("carol").await.unwrap(),
         Some(fixture.carol),
         "a rolled back transaction keeps the account"
     );

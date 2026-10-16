@@ -71,7 +71,7 @@ pub(super) async fn recovery_codes_and_stamp_rotation(db: &DatabaseConnection) {
         .await
         .unwrap();
     assert!(!accounts
-        .session_valid(&alice, &before.security_stamp)
+        .is_session_valid(&alice, &before.security_stamp)
         .await
         .unwrap());
     assert_eq!(
@@ -179,7 +179,7 @@ pub(super) async fn disable_requires_a_code(db: &DatabaseConnection) {
     accounts.disable_totp(&dave, PASSWORD, &code).await.unwrap();
     assert!(!accounts.profile(&dave).await.unwrap().totp_enabled);
     assert!(!accounts
-        .session_valid(&dave, &challenged.principal.security_stamp)
+        .is_session_valid(&dave, &challenged.security_stamp)
         .await
         .unwrap());
     assert_eq!(

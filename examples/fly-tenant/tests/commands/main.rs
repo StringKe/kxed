@@ -155,7 +155,7 @@ fn an_administrator_resets_a_password_from_stdin() {
     );
 }
 
-/// 按用户名查到的 `user` 就是 `auth sessions`、`auth revoke` 要的 subject；列表按 id 分页，还有下一页时 `next` 是续接的 id。
+/// 按用户名查到的 `user` 就是 `auth session list`、`auth session revoke` 要的 subject；列表按 id 分页，还有下一页时 `next` 是续接的 id。
 #[test]
 fn accounts_are_shown_and_listed() {
     let directory = seeded();

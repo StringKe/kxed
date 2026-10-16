@@ -12,9 +12,9 @@ mod password;
 mod profile;
 mod rekey;
 mod roster;
-mod second_factor;
 mod secrets;
 pub mod tables;
+mod two_factor;
 mod username;
 
 pub use argon2::Params as PasswordParams;
@@ -23,13 +23,13 @@ pub use limits::{
     MAX_ACCOUNT_FAILURES, MAX_CHALLENGE_FAILURES, MAX_PAIR_FAILURES, MAX_SOURCE_FAILURES,
 };
 pub use password::MIN_PASSWORD_CHARS;
-pub use second_factor::EnrolledTotp;
 pub use secrets::{InvalidTotpKey, TotpKey};
+pub use two_factor::EnrolledTotp;
 
 use super::error::log_cause;
 use crate::account::{
-    AccountAdminRef, AccountChallenge, AccountError, AccountLogin, AccountPrincipal,
-    AccountProfile, AccountService, AccountTenant, TotpEnrollment,
+    AccountAdminRef, AccountError, AccountLogin, AccountPrincipal, AccountProfile, AccountService,
+    AccountTenant, PendingTotp,
 };
 use kxed_livecell_sdui::{Viewer, WarnWindow};
 use password::Passwords;
@@ -170,18 +170,18 @@ impl AccountService for SeaOrmAccountService {
 
     async fn challenge(
         &self,
-        challenge: &AccountChallenge,
+        principal: &AccountPrincipal,
         code: &str,
     ) -> Result<AccountPrincipal, AccountError> {
-        self.second_factor(challenge, code).await
+        self.two_factor(principal, code).await
     }
 
-    async fn session_valid(
+    async fn is_session_valid(
         &self,
         viewer: &Viewer,
         security_stamp: &str,
     ) -> Result<bool, AccountError> {
-        self.valid(viewer, security_stamp).await
+        self.is_stamp_current(viewer, security_stamp).await
     }
 
     /// 已选租户且仍是其成员即放行；按 Panel 或路径细分权限的应用自己实现 `AccountService`。
@@ -227,7 +227,7 @@ impl AccountService for SeaOrmAccountService {
         &self,
         viewer: &Viewer,
         password: &str,
-    ) -> Result<TotpEnrollment, AccountError> {
+    ) -> Result<PendingTotp, AccountError> {
         self.start_totp(viewer, password).await
     }
 

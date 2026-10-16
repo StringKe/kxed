@@ -67,7 +67,7 @@ pub use fly::{
 };
 #[cfg(feature = "fly-seaorm")]
 #[cfg_attr(docsrs, doc(cfg(feature = "fly-seaorm")))]
-pub use fly::{FlyDatabaseAccountPlugin, FlyPanels, FlySecondFactors};
+pub use fly::{FlyDatabaseAccountPlugin, FlyPanels, FlyTwoFactor};
 pub(crate) mod fanout;
 mod forward;
 #[cfg(feature = "fuzz")]

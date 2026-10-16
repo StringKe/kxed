@@ -5,13 +5,13 @@ use crate::account::auth::submit_html;
 use crate::schema::{Closure, ClosureCtx, IntoClosure, Rule, Schema, Validator};
 use crate::{Action, Html, TextInput};
 
-pub struct TotpChallenge {
+pub struct TotpChallengeForm {
     label: Closure<String>,
     helper_text: Option<Closure<String>>,
     submit: Option<Action>,
 }
 
-impl TotpChallenge {
+impl TotpChallengeForm {
     pub fn make() -> Self {
         Self {
             label: crate::i18n::msg("sdui-authentication-code"),

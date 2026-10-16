@@ -115,7 +115,7 @@ async fn basics(running: &RunningPluginHarness, alice: &str) -> SecretString {
     );
     assert_eq!(
         refused(accounts.register(" ", password()).await),
-        (422, "username_invalid".to_owned())
+        (422, "invalid_username".to_owned())
     );
     let short = SecretString::from("eleven char");
     assert_eq!(
@@ -147,7 +147,7 @@ async fn basics(running: &RunningPluginHarness, alice: &str) -> SecretString {
     let changed = SecretString::from("battery staple horse");
     let id = account_id(&subject);
     let renewed = accounts
-        .change_password_of(id, changed.clone())
+        .set_password(id, changed.clone())
         .await
         .unwrap()
         .expect("the account exists");
@@ -167,7 +167,7 @@ async fn basics(running: &RunningPluginHarness, alice: &str) -> SecretString {
     let token = token.token.expose_secret().to_owned();
     assert!(auth.authenticate_token(&token).await.is_ok());
 
-    assert!(accounts.set_disabled_of(id, true).await.unwrap());
+    assert!(accounts.set_disabled(id, true).await.unwrap());
     assert!(
         auth.authenticate_token(&token).await.is_err(),
         "disabling revokes the account's tokens"
@@ -176,13 +176,13 @@ async fn basics(running: &RunningPluginHarness, alice: &str) -> SecretString {
         refused(accounts.login(alice, changed.clone()).await),
         (401, "invalid_credentials".to_owned())
     );
-    assert!(accounts.set_disabled_of(id, false).await.unwrap());
-    // 收账户 id 的 `_of` 方法遇到不存在的账户一律不报错，与当前登录者入口的 401 分开。
+    assert!(accounts.set_disabled(id, false).await.unwrap());
+    // 按账户 id 操作的方法遇到不存在的账户一律不报错，与当前登录者入口的 401 分开。
     let missing = i64::MAX;
-    assert!(!accounts.set_disabled_of(missing, true).await.unwrap());
-    let unchanged = accounts.change_password_of(missing, changed.clone()).await;
+    assert!(!accounts.set_disabled(missing, true).await.unwrap());
+    let unchanged = accounts.set_password(missing, changed.clone()).await;
     assert!(unchanged.unwrap().is_none());
-    assert!(accounts.find_of(missing).await.unwrap().is_none());
+    assert!(accounts.find_by_id(missing).await.unwrap().is_none());
     changed
 }
 
@@ -210,7 +210,7 @@ async fn sqlite_a_full_login_table_refuses_new_sources() {
         (401, "invalid_credentials".to_owned())
     );
     let limiter = running
-        .require_state::<crate::ctx::ProcessSecondFactors>()
+        .require_state::<crate::ctx::ProcessTwoFactor>()
         .unwrap()
         .0
         .clone();

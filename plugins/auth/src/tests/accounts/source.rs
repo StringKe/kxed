@@ -10,7 +10,7 @@ use sea_orm::DatabaseConnection;
 /// 没注册 `SecurityPlugin` 时账户表用 `AuthPlugin` 发布的进程内计数。
 fn limiter(running: &RunningPluginHarness) -> RateLimiter {
     running
-        .require_state::<crate::ctx::ProcessSecondFactors>()
+        .require_state::<crate::ctx::ProcessTwoFactor>()
         .unwrap()
         .0
         .clone()

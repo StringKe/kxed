@@ -1,5 +1,5 @@
-//! 删除账户：旧 token 随即失效、恢复码一并删掉、同名可以重新注册；`auth user delete` 同样经 `delete_of` 写入，
-//! 外键引用时 409，`delete_within` 跟随调用方的事务，事务开在别的库上时 500。
+//! 删除账户：旧 token 随即失效、恢复码一并删掉、同名可以重新注册；`auth user delete` 同样经 `delete_user` 写入，
+//! 外键引用时 409，`delete_user_within` 跟随调用方的事务，事务开在别的库上时 500。
 
 use super::commands::{declared, run, username};
 use super::confirm::signed_in;
@@ -38,7 +38,7 @@ pub(super) async fn contract(running: &RunningPluginHarness, database: &Database
         .await
         .unwrap());
 
-    assert!(accounts.delete_of(id).await.unwrap());
+    assert!(accounts.delete_user(id).await.unwrap());
     assert!(
         auth.authenticate_token(&token).await.is_err(),
         "the deleted account's tokens end"
@@ -50,7 +50,7 @@ pub(super) async fn contract(running: &RunningPluginHarness, database: &Database
         .await
         .unwrap();
     assert_eq!(left, 0, "recovery codes go with the account");
-    assert!(!accounts.delete_of(id).await.unwrap());
+    assert!(!accounts.delete_user(id).await.unwrap());
     let again = accounts.register(&grace, password()).await.unwrap();
     assert_ne!(again.subject, principal.subject);
 
@@ -95,7 +95,7 @@ async fn confirmed_target(ctx: &AppCtx, accounts: &SeaOrmAccounts, database: &Da
         deleted.to_json(),
         json!({ "user": first_id, "deleted": true })
     );
-    assert!(accounts.find_of(first_id).await.unwrap().is_none());
+    assert!(accounts.find_by_id(first_id).await.unwrap().is_none());
     let kept = accounts.find_by_username(&name).await.unwrap().unwrap();
     assert_eq!(
         kept.id.to_string(),
@@ -112,20 +112,23 @@ async fn within_by_identity(running: &RunningPluginHarness, database: &DatabaseC
     let foreign = Identity::new(partner, own.subject(), "token").unwrap();
     let transaction = database.begin().await.unwrap();
     assert_eq!(
-        refused(accounts.delete_within(&transaction, &foreign).await).0,
+        refused(accounts.delete_current_within(&transaction, &foreign).await).0,
         401
     );
     transaction.commit().await.unwrap();
     assert!(
         accounts
-            .find_of(account_id(own.subject()))
+            .find_by_id(account_id(own.subject()))
             .await
             .unwrap()
             .is_some(),
         "the account is untouched"
     );
     let transaction = database.begin().await.unwrap();
-    assert!(accounts.delete_within(&transaction, &own).await.unwrap());
+    assert!(accounts
+        .delete_current_within(&transaction, &own)
+        .await
+        .unwrap());
     transaction.commit().await.unwrap();
     assert_eq!(refused(accounts.current(&own).await).0, 401);
 }
@@ -159,7 +162,7 @@ async fn by_id(ctx: &AppCtx, database: &DatabaseConnection) {
     assert_eq!(deleted.to_json(), json!({ "user": id, "deleted": true }));
 }
 
-/// 业务表经外键引用账户时 409 `account_referenced` 且账户不动；`delete_within` 与业务行同一事务提交或回滚。
+/// 业务表经外键引用账户时 409 `account_referenced` 且账户不动；`delete_user_within` 与业务行同一事务提交或回滚。
 async fn referenced(running: &RunningPluginHarness, database: &DatabaseConnection) {
     let accounts = accounts(running);
     let table = "kxed_test_account_refs";
@@ -176,19 +179,22 @@ async fn referenced(running: &RunningPluginHarness, database: &DatabaseConnectio
     let insert = format!("INSERT INTO {table} (id, user_id) VALUES (1, {ida})");
     database.execute_unprepared(&insert).await.unwrap();
     assert_eq!(
-        refused(accounts.delete_of(ida).await),
+        refused(accounts.delete_user(ida).await),
         (409, "account_referenced".to_owned())
     );
-    assert!(accounts.find_of(ida).await.unwrap().is_some());
+    assert!(accounts.find_by_id(ida).await.unwrap().is_some());
 
     let transaction = database.begin().await.unwrap();
     transaction
         .execute_unprepared(&format!("DELETE FROM {table} WHERE id = 1"))
         .await
         .unwrap();
-    assert!(accounts.delete_within_of(&transaction, ida).await.unwrap());
+    assert!(accounts
+        .delete_user_within(&transaction, ida)
+        .await
+        .unwrap());
     transaction.commit().await.unwrap();
-    assert!(accounts.find_of(ida).await.unwrap().is_none());
+    assert!(accounts.find_by_id(ida).await.unwrap().is_none());
 
     let kept = accounts
         .register(&unique("jill"), password())
@@ -196,10 +202,13 @@ async fn referenced(running: &RunningPluginHarness, database: &DatabaseConnectio
         .unwrap();
     let kept = account_id(&kept.subject);
     let transaction = database.begin().await.unwrap();
-    assert!(accounts.delete_within_of(&transaction, kept).await.unwrap());
+    assert!(accounts
+        .delete_user_within(&transaction, kept)
+        .await
+        .unwrap());
     transaction.rollback().await.unwrap();
     assert!(
-        accounts.find_of(kept).await.unwrap().is_some(),
+        accounts.find_by_id(kept).await.unwrap().is_some(),
         "a rolled back transaction keeps the account"
     );
     database
@@ -208,7 +217,7 @@ async fn referenced(running: &RunningPluginHarness, database: &DatabaseConnectio
         .unwrap();
 }
 
-/// 事务开在另一个库上时 `delete_within` 500 `account_transaction_wrong_database`，不在那个库里执行删除，账户不动。
+/// 事务开在另一个库上时 `delete_user_within` 500 `account_transaction_wrong_database`，不在那个库里执行删除，账户不动。
 #[cfg(feature = "storage-sqlite")]
 #[tokio::test]
 async fn sqlite_delete_within_refuses_a_transaction_on_another_database() {
@@ -229,11 +238,11 @@ async fn sqlite_delete_within_refuses_a_transaction_on_another_database() {
         .unwrap();
     let transaction = elsewhere.begin().await.unwrap();
     assert_eq!(
-        refused(accounts.delete_within_of(&transaction, mona).await),
+        refused(accounts.delete_user_within(&transaction, mona).await),
         (500, "account_transaction_wrong_database".to_owned())
     );
     transaction.rollback().await.unwrap();
-    assert!(accounts.find_of(mona).await.unwrap().is_some());
+    assert!(accounts.find_by_id(mona).await.unwrap().is_some());
     elsewhere.close().await.unwrap();
     running.shutdown().await.unwrap();
     std::fs::remove_file(path).unwrap();

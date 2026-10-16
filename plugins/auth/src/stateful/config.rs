@@ -13,8 +13,8 @@ pub struct StatefulAuthConfig {
     #[serde(with = "humantime_serde")]
     pub session_lifetime: Duration,
     #[serde(with = "humantime_serde")]
-    pub session_idle: Duration,
-    /// 「记住我」登录的 cookie 认证记录有效期，期间不按 `session_idle` 闲置过期，浏览器重启后仍保持登录。
+    pub session_idle_timeout: Duration,
+    /// 「记住我」登录的 cookie 认证记录有效期，期间不按 `session_idle_timeout` 闲置过期，浏览器重启后仍保持登录。
     #[serde(with = "humantime_serde")]
     pub remember_lifetime: Duration,
     pub max_sessions_per_subject: usize,
@@ -24,7 +24,7 @@ pub struct StatefulAuthConfig {
     pub cleanup_interval: Duration,
     pub cleanup_batch_size: usize,
     /// 清理与存储探测连续失败达到该次数才让 readiness 转红，一次抖动不摘流量。
-    pub health_failure_threshold: u32,
+    pub health_check_failure_threshold: u32,
     /// 撤销的记录软删除后保留多久再物理删除；0 表示撤销时直接删除。
     #[serde(with = "humantime_serde")]
     pub revoked_retention: Duration,
@@ -35,13 +35,13 @@ impl Default for StatefulAuthConfig {
         Self {
             token_lifetime: Duration::from_secs(604_800),
             session_lifetime: Duration::from_secs(86_400),
-            session_idle: Duration::from_secs(1_800),
+            session_idle_timeout: Duration::from_secs(1_800),
             remember_lifetime: Duration::from_secs(2_592_000),
             max_sessions_per_subject: 64,
             operation_timeout: Duration::from_secs(5),
             cleanup_interval: Duration::from_secs(300),
             cleanup_batch_size: 1_000,
-            health_failure_threshold: 3,
+            health_check_failure_threshold: 3,
             revoked_retention: Duration::from_secs(604_800),
         }
     }
@@ -66,8 +66,8 @@ impl StatefulAuthConfig {
             MAX_LIFETIME,
         )?;
         range(
-            "stateful.session_idle",
-            self.session_idle,
+            "stateful.session_idle_timeout",
+            self.session_idle_timeout,
             Duration::ZERO,
             self.session_lifetime,
         )?;
@@ -98,12 +98,12 @@ impl StatefulAuthConfig {
         // 有效期、闲置期限与保留期按整秒写入认证记录，小数秒会被静默截断。
         whole_seconds("stateful.token_lifetime", self.token_lifetime)?;
         whole_seconds("stateful.session_lifetime", self.session_lifetime)?;
-        whole_seconds("stateful.session_idle", self.session_idle)?;
+        whole_seconds("stateful.session_idle_timeout", self.session_idle_timeout)?;
         whole_seconds("stateful.remember_lifetime", self.remember_lifetime)?;
         whole_seconds("stateful.revoked_retention", self.revoked_retention)?;
         if !(1..=1_024).contains(&self.max_sessions_per_subject)
             || !(1..=10_000).contains(&self.cleanup_batch_size)
-            || !(1..=100).contains(&self.health_failure_threshold)
+            || !(1..=100).contains(&self.health_check_failure_threshold)
         {
             return Err(section_error(
                 "stateful authentication capacity is out of range",

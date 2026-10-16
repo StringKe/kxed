@@ -3,7 +3,7 @@
 
 use super::config::TOTP_KEY_RULE;
 use super::{
-    FlyAccountConfig, FlyAccountPlugin, FlyAccounts, FlyDatabaseAccountPlugin, FlySecondFactors,
+    FlyAccountConfig, FlyAccountPlugin, FlyAccounts, FlyDatabaseAccountPlugin, FlyTwoFactor,
 };
 use kxed_core::crypto::AppConfig;
 use kxed_core::plugin::{PluginError, PluginResult, PluginRun};
@@ -67,7 +67,7 @@ pub(super) fn totp_key(config: &FlyAccountConfig, app: &AppConfig) -> PluginResu
         TotpKey::from_hex(secret.expose_secret()).map_err(|_| PluginError::config(TOTP_KEY_RULE))
     };
     let mut key = hex(explicit)?;
-    for previous in &config.totp_previous_keys {
+    for previous in &config.previous_totp_keys {
         let mut bytes = [0u8; 32];
         const_hex::decode_to_slice(previous.expose_secret(), &mut bytes)
             .map_err(|_| PluginError::config(TOTP_KEY_RULE))?;
@@ -77,7 +77,7 @@ pub(super) fn totp_key(config: &FlyAccountConfig, app: &AppConfig) -> PluginResu
 }
 
 /// 连接只在 `SeaOrmPlugin` start 之后存在，所以 service 在这里才构造并填进账户句柄；
-/// 同库的另一份 service 作为 `FlySecondFactors` 发布，供 JSON 两步登录使用。
+/// 同库的另一份 service 作为 `FlyTwoFactor` 发布，供 JSON 两步登录使用。
 pub(super) async fn install_service(accounts: &FlyAccounts, context: &PluginRun) -> PluginResult {
     let config = context.config::<FlyAccountConfig>()?;
     let key = totp_key(&config, &*context.config::<AppConfig>()?)?;
@@ -91,7 +91,7 @@ pub(super) async fn install_service(accounts: &FlyAccounts, context: &PluginRun)
             })
     };
     let service = build(key.clone()).await?;
-    context.provide(FlySecondFactors::new(build(key).await?))?;
+    context.provide(FlyTwoFactor::new(build(key).await?))?;
     accounts
         .provide_service(service)
         .map_err(PluginError::config)

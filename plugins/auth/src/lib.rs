@@ -68,8 +68,8 @@ pub use totp_setup::{
     TotpAccounts, TotpEnrollment, TotpSetup, RECOVERY_CODE_COUNT, TOTP_SETUP_TTL,
 };
 pub use two_factor::{
-    PendingLogin, SecondFactorAccounts, StoredTotp, TwoFactorLogin, LOGIN_CHALLENGE_TTL,
-    SECOND_FACTOR_QUOTA,
+    PendingLogin, StoredTotp, TwoFactorAccounts, TwoFactorLogin, LOGIN_CHALLENGE_TTL,
+    TWO_FACTOR_QUOTA,
 };
 
 pub use argon2;

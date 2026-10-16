@@ -137,13 +137,13 @@ impl ConfigSection for AuthConfig {
             "stateful": {
                 "token_lifetime": "7d",
                 "session_lifetime": "24h",
-                "session_idle": "30m",
+                "session_idle_timeout": "30m",
                 "remember_lifetime": "30d",
                 "max_sessions_per_subject": 64,
                 "operation_timeout": "5s",
                 "cleanup_interval": "5m",
                 "cleanup_batch_size": 1_000,
-                "health_failure_threshold": 3,
+                "health_check_failure_threshold": 3,
                 "revoked_retention": "7d"
             },
             "guards": {},

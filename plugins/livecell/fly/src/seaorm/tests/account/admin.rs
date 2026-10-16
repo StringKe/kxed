@@ -18,7 +18,7 @@ pub(super) async fn through_the_shared_service(db: &DatabaseConnection) {
         password: PASSWORD,
     };
     let erin = admin.create_user(account).await.unwrap();
-    assert_eq!(admin.find_user("erin").await.unwrap(), Some(erin));
+    assert_eq!(admin.user_id("erin").await.unwrap(), Some(erin));
     assert_eq!(
         admin.find_tenant("initech").await.unwrap().unwrap().name,
         "Initech"
@@ -117,12 +117,12 @@ async fn reset_password(shared: &SharedAccountService, alice: i64) {
         Err(AccountError::Denied)
     );
     assert!(shared
-        .session_valid(&viewer, &before.security_stamp)
+        .is_session_valid(&viewer, &before.security_stamp)
         .await
         .unwrap());
     admin.set_password(alice, RESET).await.unwrap();
     assert!(!shared
-        .session_valid(&viewer, &before.security_stamp)
+        .is_session_valid(&viewer, &before.security_stamp)
         .await
         .unwrap());
     assert_eq!(

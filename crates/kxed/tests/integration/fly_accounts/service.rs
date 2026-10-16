@@ -21,7 +21,7 @@ impl AccountService for Directory {
         }))
     }
 
-    async fn session_valid(&self, viewer: &Viewer, stamp: &str) -> Result<bool, AccountError> {
+    async fn is_session_valid(&self, viewer: &Viewer, stamp: &str) -> Result<bool, AccountError> {
         Ok(viewer.subject() == Some("1001") && stamp == self.0.load(Ordering::SeqCst).to_string())
     }
 
@@ -43,7 +43,7 @@ impl AccountService for Directory {
 
     async fn challenge(
         &self,
-        _: &AccountChallenge,
+        _: &AccountPrincipal,
         _: &str,
     ) -> Result<AccountPrincipal, AccountError> {
         Err(AccountError::Denied)
@@ -61,7 +61,7 @@ impl AccountService for Directory {
         Err(AccountError::Denied)
     }
 
-    async fn begin_totp(&self, _: &Viewer, _: &str) -> Result<TotpEnrollment, AccountError> {
+    async fn begin_totp(&self, _: &Viewer, _: &str) -> Result<PendingTotp, AccountError> {
         Err(AccountError::Denied)
     }
 

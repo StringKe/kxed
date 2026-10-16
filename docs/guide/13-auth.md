@@ -74,7 +74,7 @@ const ACCOUNTS: [Account; 2] = [
 pub(crate) struct Accounts;
 
 impl AuthSessionValidator for Accounts {
-    async fn valid(&self, session: &StoredAuthSession) -> Result<bool, AuthError> {
+    async fn is_valid(&self, session: &StoredAuthSession) -> Result<bool, AuthError> {
         Ok(ACCOUNTS
             .iter()
             .any(|account| account.id == session.principal.subject))
@@ -91,7 +91,7 @@ pub(crate) async fn login(ctx: AppCtx, Json(login): Json<Login>) -> Result<Strin
     let account = ACCOUNTS.iter().find(|account| account.name == login.name);
     let hash = account.map(|account| account.password_hash.to_owned());
     let check = ctx
-        .passwords()?
+        .password_verifier()?
         .verify_and_upgrade(login.password, hash)
         .await?;
     let Some(account) = account.filter(|_| check.is_valid()) else {
@@ -162,7 +162,7 @@ pub(crate) async fn change_password(
     ctx: AppCtx,
     Json(form): Json<Password>,
 ) -> Result<StatusCode, AppErr> {
-    let _new_hash = ctx.passwords()?.hash(form.password).await?;
+    let _new_hash = ctx.password_verifier()?.hash(form.password).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 ```
@@ -205,7 +205,7 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-`AuthPlugin` 负责三件事：从 `Authorization: Bearer` 头里认出 token 并把身份放进请求，按路径策略拒绝没有身份的请求，以及发布签发与撤销 token 的 `AuthSessions`。handler 里用 `ctx.auth_sessions()?` 取它，用 `ctx.passwords()?` 取 `PasswordVerifier`。
+`AuthPlugin` 负责三件事：从 `Authorization: Bearer` 头里认出 token 并把身份放进请求，按路径策略拒绝没有身份的请求，以及发布签发与撤销 token 的 `AuthSessions`。handler 里用 `ctx.auth_sessions()?` 取它，用 `ctx.password_verifier()?` 取 `PasswordVerifier`。
 
 账户表与密码哈希属于应用：插件提供 `PasswordVerifier` 生成与校验 Argon2id 哈希，并在每次认证时调用应用实现的 `AuthSessionValidator` 确认账户仍然有效，删掉账户后它的 token 立即失效。不想自己建用户表时，`with_accounts()` 提供现成的账户表、注册与登录，见 [JSON API 的用户账户与登录](19-api.md#用户账户与登录)。
 
@@ -263,7 +263,7 @@ reports
 
 ## 生成密码哈希
 
-注册与改密时用 `PasswordVerifier::hash` 生成密码哈希：`ctx.passwords()?.hash(form.password).await?` 返回 PHC 字符串，参数取 `auth.password.hash_*`，运算在受管阻塞 task 里进行。改用 cookie 登录（`AuthSessions::login`）时，登录表单的「记住我」勾选传给 `LoginOptions { remember, ..LoginOptions::default() }`，认证记录与 cookie 的期限改取 `auth.stateful.remember_lifetime`；token 签发不接受它。
+注册与改密时用 `PasswordVerifier::hash` 生成密码哈希：`ctx.password_verifier()?.hash(form.password).await?` 返回 PHC 字符串，参数取 `auth.password.hash_*`，运算在受管阻塞 task 里进行。改用 cookie 登录（`AuthSessions::login`）时，登录表单的「记住我」勾选传给 `LoginOptions { remember, ..LoginOptions::default() }`，认证记录与 cookie 的期限改取 `auth.stateful.remember_lifetime`；token 签发不接受它。
 
 密码正确而存储哈希的参数与 `auth.password.hash_*` 不同时，`verify_and_upgrade` 返回 `PasswordCheck::Rehashed(new_hash)`：真实应用以旧哈希为条件把它写回账户行，改过哈希参数后旧账户在下一次登录时升级。本篇的账户是常量，`login` 只看 `is_valid()`；`is_valid()` 丢掉新哈希，账户存在表里时要 match `Rehashed` 写回，写法见 [auth README 的登录时升级哈希](../../plugins/auth/README.md#登录时升级哈希)。
 
@@ -271,7 +271,7 @@ reports
 
 `/me/password` 挂了 `require_recent_auth(Duration::from_secs(900))`：请求头 `x-password-confirmation` 里要有 15 分钟内签发、属于这次登录的确认 token，否则返回 403 `reauthentication_required`，客户端据此弹出密码确认。
 
-`confirm_password` 把当前账户的哈希交给 `ctx.recent_auth()?.confirm(..)`：密码不符 422 `password_invalid`，同一账户 300 秒内错满 5 次 429 `rate_limited`。token 用 `app.key` 签名，所以验证一节先生成它；表单应用把 token 存进 session 的写法见 [auth README 的确认密码](../../plugins/auth/README.md#确认密码)。
+`confirm_password` 把当前账户的哈希交给 `ctx.recent_auth()?.confirm(..)`：密码不符 422 `invalid_password`，同一账户 300 秒内错满 5 次 429 `rate_limited`。token 用 `app.key` 签名，所以验证一节先生成它；表单应用把 token 存进 session 的写法见 [auth README 的确认密码](../../plugins/auth/README.md#确认密码)。
 
 不用 Fly 的应用用 `TotpSetup` 的 `begin`、`confirm`、`disable` 与 `regenerate_recovery_codes` 管理 TOTP，四个路由同样挂在 `require_recent_auth` 之后。账户在 `with_accounts()` 的账户表里时用 `ctx.accounts()?.totp_setup()` 取，不必另传账户表；自己的账户表实现 `TotpAccounts` 后用 `ctx.totp_setup(accounts)?`，见 [JSON 应用的 TOTP 管理](../../plugins/auth/README.md#json-应用的-totp-管理)。完整路由见 [JSON API 的用户账户与登录](19-api.md#用户账户与登录)，启用的第一步是：
 
@@ -394,6 +394,6 @@ Livecell 页面写 `self.app.authorize(viewer, "update", &post).await?`，Fly Re
 
 - [签名 URL、加密与 webhook](18-signing-webhooks.md)：`app.key`、签名链接、加密 cookie 与入站 webhook 验签
 - [`AUTH.md`](../AUTH.md)：浏览器 cookie 登录、JWT 与有状态 token 的边界、撤销合同
-- [auth README 的 JSON 两步登录](../../plugins/auth/README.md#json-两步登录)：SPA 与移动端的密码加 TOTP 或恢复码登录，challenge 绑定安全戳，第二步按账户限次；账户在 Fly 时用 `FlySecondFactors`，密码一步的两个分支与租户的取法见 [Fly 的账户与会话](../FLY.md#账户与会话)
+- [auth README 的 JSON 两步登录](../../plugins/auth/README.md#json-两步登录)：SPA 与移动端的密码加 TOTP 或恢复码登录，challenge 绑定安全戳，第二步按账户限次；账户在 Fly 时用 `ctx.fly_two_factor()?`，密码一步的两个分支与租户的取法见 [Fly 的账户与会话](../FLY.md#账户与会话)
 - [审计字段](../AUDIT.md)：操作者 id 与 `audit.actor_id_type`
 - [fly-tenant 示例](../../examples/fly-tenant/README.md)：密码加 TOTP 登录的多租户后台

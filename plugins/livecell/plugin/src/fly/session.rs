@@ -128,7 +128,7 @@ impl FlyAccounts {
 
     /// 只取账户 service 的管理面句柄，不检查调用者是谁、有没有权限：handler 先用 Fly 的 `access` 或 `require_role` 判定，`user` 取自可信的 `Viewer`。
     /// `fly` 运维命令经它开户与管理成员；没有管理面的 service 是应用接线错误，500 `fly_admin_unavailable`，文案指向带管理面的参考实现。
-    pub fn require_admin(&self) -> Result<FlyAdmin<'_>, kxed_core::AppErr> {
+    pub fn admin(&self) -> Result<FlyAdmin<'_>, kxed_core::AppErr> {
         let service = self.service().map_err(super::account_error_of)?;
         service.admin().map(FlyAdmin::from).ok_or_else(|| {
             kxed_core::AppErr::internal("the AccountService in use has no admin operations; FlyAccountPlugin::seaorm(..) provides them")
@@ -192,7 +192,7 @@ impl FlyAccounts {
             .map(|identity| crate::assembly::viewer(Some(identity))))
     }
 
-    pub async fn valid(&self, viewer: &Viewer) -> Result<bool, AccountError> {
+    pub async fn is_session_valid(&self, viewer: &Viewer) -> Result<bool, AccountError> {
         let Some(session) = viewer.auth_session() else {
             return Ok(false);
         };
@@ -211,7 +211,7 @@ impl FlyAccounts {
 }
 
 impl AuthSessionValidator for FlyAccounts {
-    async fn valid(&self, session: &StoredAuthSession) -> Result<bool, AuthError> {
+    async fn is_valid(&self, session: &StoredAuthSession) -> Result<bool, AuthError> {
         let Some(stamp) = &session.principal.security_stamp else {
             return Ok(false);
         };
@@ -221,7 +221,7 @@ impl AuthSessionValidator for FlyAccounts {
         };
         self.service()
             .map_err(unavailable)?
-            .session_valid(&viewer, stamp)
+            .is_session_valid(&viewer, stamp)
             .await
             .map_err(unavailable)
     }
@@ -240,7 +240,7 @@ pub(super) fn auth_error(error: AuthError) -> AccountError {
 impl PanelAccess for FlyAccounts {
     async fn allows(&self, panel: &str, viewer: &Viewer, path: &str) -> Result<bool, String> {
         if !self
-            .valid(viewer)
+            .is_session_valid(viewer)
             .await
             .map_err(|error| error.to_string())?
         {
@@ -260,7 +260,7 @@ impl PanelAccess for FlyAccounts {
         paths: &[String],
     ) -> Result<Vec<bool>, String> {
         if !self
-            .valid(viewer)
+            .is_session_valid(viewer)
             .await
             .map_err(|error| error.to_string())?
         {

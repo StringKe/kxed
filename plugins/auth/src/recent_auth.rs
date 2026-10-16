@@ -78,7 +78,7 @@ impl RecentAuth {
     }
 
     /// 重新校验当前账户的密码（`stored` 是账户行的哈希），通过后返回交给客户端的确认 token。按 guard 加 subject
-    /// 计 [`PASSWORD_CONFIRMATION_QUOTA`]，满额 429 `rate_limited`；密码不符 422 `password_invalid`。身份没有认证记录、
+    /// 计 [`PASSWORD_CONFIRMATION_QUOTA`]，满额 429 `rate_limited`；密码不符 422 `invalid_password`。身份没有认证记录、
     /// 凭据标识与到期时刻时 500 `password_confirmation_unbound`，这样的 token 分不出同一账户的另一次登录。
     pub async fn confirm(
         &self,
@@ -94,7 +94,7 @@ impl RecentAuth {
         if !self.passwords.verify(password, stored).await? {
             return Err(
                 AppErr::new(StatusCode::UNPROCESSABLE_ENTITY, "password is incorrect")
-                    .with_code("password_invalid"),
+                    .with_code("invalid_password"),
             );
         }
         if let Err(error) = self

@@ -147,7 +147,7 @@ impl AuthMetrics {
         header(&mut output, SATURATED_FAMILY);
         for (limit, value) in [
             ("account", Self::login_limit_saturated()),
-            ("second_factor", Self::second_factor_limit_saturated()),
+            ("two_factor", Self::two_factor_limit_saturated()),
         ] {
             let _ = writeln!(output, "{SATURATED_FAMILY}{{limit=\"{limit}\"}} {value}");
         }
@@ -159,9 +159,9 @@ impl AuthMetrics {
         crate::saturation::ACCOUNT.count()
     }
 
-    /// 进程内两步登录第二步与 TOTP 确认撞上 `SECOND_FACTOR_QUOTA` 的请求数，指标的 `limit="second_factor"`。
-    pub fn second_factor_limit_saturated() -> u64 {
-        crate::saturation::SECOND_FACTOR.count()
+    /// 进程内两步登录第二步与 TOTP 确认撞上 `TWO_FACTOR_QUOTA` 的请求数，指标的 `limit="two_factor"`。
+    pub fn two_factor_limit_saturated() -> u64 {
+        crate::saturation::TWO_FACTOR.count()
     }
 
     /// 进程内续期写入失败或超出预算、认证仍然成功的次数。

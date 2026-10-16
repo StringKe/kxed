@@ -201,7 +201,7 @@ impl Plugin for AuthPlugin {
         } else {
             Some(ctx.require_state::<ProcessTopology>()?)
         };
-        crate::topology::provide_second_factor_counter(
+        crate::topology::provide_two_factor_counter(
             &ctx,
             &probe,
             &process_local,

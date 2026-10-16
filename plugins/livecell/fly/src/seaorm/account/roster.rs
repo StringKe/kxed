@@ -22,8 +22,11 @@ fn record(row: user::Model) -> AccountRecord {
 }
 
 impl SeaOrmAccountService {
-    /// 与 [`Self::find_user`] 同样按规整后的用户名查找。
-    pub async fn show_user(&self, username: &str) -> Result<Option<AccountRecord>, AccountError> {
+    /// 与 [`Self::user_id`] 同样按规整后的用户名查找。
+    pub async fn find_by_username(
+        &self,
+        username: &str,
+    ) -> Result<Option<AccountRecord>, AccountError> {
         let found = user::Entity::find()
             .filter(user::Column::Username.eq(normalized(username)))
             .one(&self.db)
@@ -33,7 +36,7 @@ impl SeaOrmAccountService {
     }
 
     /// 按账户 id 读，不经用户名规整。
-    pub async fn show_user_by_id(&self, user: i64) -> Result<Option<AccountRecord>, AccountError> {
+    pub async fn find_by_id(&self, user: i64) -> Result<Option<AccountRecord>, AccountError> {
         let found = user::Entity::find_by_id(user)
             .one(&self.db)
             .await

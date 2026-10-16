@@ -75,7 +75,7 @@ App::new()
     .plugin(accounts)
 ```
 
-它返回组合 plugin `FlyDatabaseAccountPlugin`，依赖 `SeaOrmPlugin`：`livecell-fly-seaorm` 单独不导出 `kxed::plugins::seaorm`，经 facade 还要开任一 `seaorm-*`，没注册 `SeaOrmPlugin` 时预检与启动都报出这两个 feature。start 时用 `SeaOrmPlugin` 发布的连接、`fly.accounts.totp_key` 与 `fly.accounts.totp_issuer` 构造 `SeaOrmAccountService`，账户表的迁移由应用并进自己的 `Migrator`（见[参考实现 SeaOrmAccountService](#参考实现-seaormaccountservice)）。`totp_key` 不写时从 `app.key` 按用途 `fly totp` 派生并随 `app.previous_keys` 轮换；显式值的旧值写 `fly.accounts.totp_previous_keys`。旧 key 加密的 TOTP 密钥在本人下一次通过第二因素时按当前 key 重新加密写回；删掉旧 key 之前由运维运行 `fly totp rekey` 批量重新加密，步骤见 [账户运维命令](#账户运维命令)。`totp_key` 与 `app.key` 都没配，或取值不是 64 个十六进制字符时，预检与启动给出同一条报错，报错不回显取值。
+它返回组合 plugin `FlyDatabaseAccountPlugin`，依赖 `SeaOrmPlugin`：`livecell-fly-seaorm` 单独不导出 `kxed::plugins::seaorm`，经 facade 还要开任一 `seaorm-*`，没注册 `SeaOrmPlugin` 时预检与启动都报出这两个 feature。start 时用 `SeaOrmPlugin` 发布的连接、`fly.accounts.totp_key` 与 `fly.accounts.totp_issuer` 构造 `SeaOrmAccountService`，账户表的迁移由应用并进自己的 `Migrator`（见[参考实现 SeaOrmAccountService](#参考实现-seaormaccountservice)）。`totp_key` 不写时从 `app.key` 按用途 `fly totp` 派生并随 `app.previous_keys` 轮换；显式值的旧值写 `fly.accounts.previous_totp_keys`。旧 key 加密的 TOTP 密钥在本人下一次通过第二因素时按当前 key 重新加密写回；删掉旧 key 之前由运维运行 `fly totp rekey` 批量重新加密，步骤见 [账户运维命令](#账户运维命令)。`totp_key` 与 `app.key` 都没配，或取值不是 64 个十六进制字符时，预检与启动给出同一条报错，报错不回显取值。
 
 `panels` 的回调在服务进程与每条启动档命令的 start 里执行一次，参数 `FlyPanels` 的 `accounts()` 是账户句柄（`Arc<FlyAccounts>`，交给 `Panel::new` 的 access 参数与业务 service），`connection()` 是 `SeaOrmPlugin` 的连接池。回调返回错误时启动失败，已启动的 Session、Auth 与账户路由按回滚收尾。离线命令不执行 start，`./app routes` 列出九条账户路由，不列出回调里注册的 Panel 页面。
 
@@ -83,14 +83,14 @@ start 时在 `SeaOrmPlugin` 的库上建认证记录（`kxed_auth_subjects`、`k
 
 账户 guard 的角色就是当前租户的成员角色：`FlyAccounts` 实现 `GuardAccess`，入口缺省把它挂到账户 guard 上，`ctx.require_role("admin").await?` 判的是当前租户里的角色。没选租户或不是成员时没有角色，每次检查都重读成员表，移出租户或改角色在下一次检查时生效。业务 service 要按角色判定行级权限时调 `FlyAccounts::member_role(&viewer)`，返回 `Option<String>`。
 
-同一批账户也给 SPA 或移动端开 JSON 登录时，用 start 时发布到 AppState 的 `FlySecondFactors` 与 auth 的 `ctx.two_factor_login()?`。由 doctest 编译的完整写法在 `FlySecondFactors` 的 rustdoc（`plugins/livecell/plugin/src/fly/second_factor.rs`），步骤如下：
+同一批账户也给 SPA 或移动端开 JSON 登录时，用 start 时发布、经 `ctx.fly_two_factor()?` 取得的 `FlyTwoFactor` 与 auth 的 `ctx.two_factor_login()?`。由 doctest 编译的完整写法在 `FlyTwoFactor` 的 rustdoc（`plugins/livecell/plugin/src/fly/two_factor.rs`），步骤如下：
 
-- 密码一步调 `factors.service().login(username, password, ctx.client_ip())`（`AccountService::login`，与网页登录共用库内限流），返回 `AccountLogin`：`Authenticated(account)` 是没启用 TOTP 的账户，直接签发；`Challenge(challenge)` 是启用了 TOTP 的账户，取 `challenge.principal` 交给 `ctx.two_factor_login()?.challenge(..)`，返回 challenge 而不签发。
+- 密码一步调 `ctx.fly_two_factor()?.service().login(username, password, ctx.client_ip())`（`AccountService::login`，与网页登录共用库内限流），返回 `AccountLogin`：`Authenticated(account)` 是没启用 TOTP 的账户，直接签发；`Challenge(account)` 是启用了 TOTP 的账户，把它交给 `ctx.two_factor_login()?.challenge(..)`，返回 challenge 而不签发。
 - 两支都把 `AccountPrincipal` 转成 `AuthPrincipal::new(subject).with_security_stamp(security_stamp)`，带上安全戳，改密码、停用都会撤销签出的 token。
 - 角色按当前租户判定，JSON 客户端在登录请求里带上要进入的租户，用 `with_tenant(tenant)` 写进 principal：challenge 签名时带着它，第二步验过后原样带回。签发时账户 validator 核对成员资格，不是该租户成员时 `issue_token` 返回 401；不带租户签出的 token 没有角色，`require_role` 返回 403。
-- 第二步 `open(challenge)?.verify(&*ctx.require_state::<FlySecondFactors>()?, code)` 读写网页登录用的安全戳、TOTP 密钥、step 与恢复码，验过才交出要签发的 principal，停用账户的 challenge 随之作废。
+- 第二步 `open(challenge)?.verify(&*ctx.fly_two_factor()?, code)` 读写网页登录用的安全戳、TOTP 密钥、step 与恢复码，验过才交出要签发的 principal，停用账户的 challenge 随之作废。
 
-JSON 入口的失败按 `SECOND_FACTOR_QUOTA` 计数，与网页挑战码的库内计数分开，同一账户两个入口都开放时每个窗口合计最多 10 次。自己构造 service 的应用用 `FlySecondFactors::new(service)` 包一份同库的 `SeaOrmAccountService` 再发布。
+JSON 入口的失败按 `TWO_FACTOR_QUOTA` 计数，与网页挑战码的库内计数分开，同一账户两个入口都开放时每个窗口合计最多 10 次。自己构造 service 的应用用 `FlyTwoFactor::new(service)` 包一份同库的 `SeaOrmAccountService` 再发布。
 
 `FlyDatabaseAccountPlugin` 另有两个 builder，对应 `AuthPlugin` 的同名 builder；`FlyAccountPlugin::new` 返回的类型没有它们，写在它上面编译失败：
 
@@ -146,7 +146,7 @@ cookie 必须为 `HttpOnly` 且 path 为 `/`；Secure、SameSite 与 expiry 使�
 
 账户页的状态由 SDUI 反馈组件呈现。表单仍可重新提交时，服务端结论以 `Alert` 显示在表单上方：`RateLimited` 是警告，其余错误是错误提示，保存成功是成功提示。无法回到表单的失败页由 `StatusView` 换成 `ResultView`：`Denied` 是 403 结论，`RateLimited` 是警告结论，其余是错误结论，恢复入口放在结论的操作区。文案只取 `AccountError` 的公开描述，未知用户名与错误密码得到同一提示。`RateLimited`（429）与 `Unavailable`（503）的表单页和结论页都带 `Retry-After`，分别为 30 s 与 1 s；其余失败是终局结论，不带该头。
 
-HTTP 每次通过 AuthSessions 读取认证记录并调用 `session_valid`。Panel 每次授权也复查当前认证记录，且只接受 cookie 登录建立的 session 记录：`Viewer` 不携带 token 的 abilities 上限，同一账户签发的 `kxt2_` token 与 JWT 访问 Panel 一律被拒，token 只用于应用自己检查 abilities 的 API。WebSocket 在接入、命令、推送和保活时重新检查；认证记录或 cookie 删除、到期、凭据撤销后停止执行与输出。旧请求迟到的 session 写回不能恢复已撤销的认证记录。已经交给业务 service 的操作不能被这次检查撤回；写入仍需由 service 检查当前账户、成员资格及业务条件。
+HTTP 每次通过 AuthSessions 读取认证记录并调用 `is_session_valid`。Panel 每次授权也复查当前认证记录，且只接受 cookie 登录建立的 session 记录：`Viewer` 不携带 token 的 abilities 上限，同一账户签发的 `kxt2_` token 与 JWT 访问 Panel 一律被拒，token 只用于应用自己检查 abilities 的 API。WebSocket 在接入、命令、推送和保活时重新检查；认证记录或 cookie 删除、到期、凭据撤销后停止执行与输出。旧请求迟到的 session 写回不能恢复已撤销的认证记录。已经交给业务 service 的操作不能被这次检查撤回；写入仍需由 service 检查当前账户、成员资格及业务条件。
 
 service 必须承担以下持久化与并发合同：
 
@@ -158,9 +158,9 @@ service 必须承担以下持久化与并发合同：
 
   来源按 IPv4 单个地址或 IPv6 /64 前缀计数，IPv4-mapped IPv6 按其 IPv4 地址：按完整 IPv6 地址计数时，同一 /64 换后缀就能绕过来源上限并耗尽账户额度。自行实现 `AccountService` 时同样按这个口径聚合 `login` 收到的来源。
 
-- `session_valid` 检查账户可用性、安全戳与当前租户成员资格。`allows` 判断具体 Panel 和路径的权限，不能只检查是否登录。
+- `is_session_valid` 检查账户可用性、安全戳与当前租户成员资格。`allows` 判断具体 Panel 和路径的权限，不能只检查是否登录。
 - `change_password`、`confirm_totp`、`disable_totp` 原子改变凭据与安全戳，使旧 session 在下一次验证时失效。
-- `challenge` 验证挑战的安全戳，并在共享存储中原子消费 TOTP 时间步或恢复码。并发请求不得重复使用同一代码；挑战默认 300 秒到期。验证失败按账户在共享存储中原子计数，超过上限返回 `AccountError::RateLimited`（HTTP 429）。计数不能只记在单个挑战或 session 上：已知密码的一方每次重新登录都得到新挑战，同一挑战的并发请求在 session 写回前也会各自通过读取。
+- `challenge` 收 `AccountLogin::Challenge` 给出的 `AccountPrincipal`，验证它的安全戳，并在共享存储中原子消费 TOTP 时间步或恢复码。并发请求不得重复使用同一代码；挑战默认 300 秒到期。验证失败按账户在共享存储中原子计数，超过上限返回 `AccountError::RateLimited`（HTTP 429）。计数不能只记在单个挑战或 session 上：已知密码的一方每次重新登录都得到新挑战，同一挑战的并发请求在 session 写回前也会各自通过读取。
 - `begin_totp` 验证当前密码，保存有期限的待启用密钥与恢复码；过期后 `confirm_totp` 拒绝启用并清掉待启用状态。`confirm_totp` 校验成功之前不能启用。凡是校验 TOTP 码或恢复码的入口（`challenge`、`confirm_totp`、`disable_totp`）都计入同一份每账户失败计数，超过上限返回 `RateLimited`；`disable_totp` 的密码复核成功不能清零这份计数，否则已知密码的一方每次带上正确密码就能无限次猜 6 位码。TOTP 密钥加密后落库，数据库泄露时第二因素不随之泄露。恢复码要有足够的熵（参考实现 80 bit），只保存逐条加盐的摘要，并且逐个只能使用一次。
 - 每次资料、密码、TOTP 与租户写入都验证可信 Viewer 和当前权限。`tenants` 的展示结果不替代 `select_tenant` 的授权。
 
@@ -171,7 +171,7 @@ service 必须承担以下持久化与并发合同：
 接线分两步：
 
 1. 把 `SeaOrmAccountService::migrations()` 并进应用 `Migrator::migrations()` 的最前面，注册 `SeaOrmPlugin` 时用 `.migrate::<Migrator>(lock)` 登记：服务进程启动时执行，命令进程由 `migrate up` 执行（见 [SeaORM plugin 的业务表迁移](../plugins/seaorm/README.md#业务表迁移)）。已存在的表与索引保持不动；迁移锁让多个进程同时启动时只有一个建表，PostgreSQL 上并发执行 `CREATE TABLE IF NOT EXISTS` 同一张表会报唯一约束冲突。
-2. 注册 `FlyAccountPlugin::seaorm(base, home)`，按需设 `fly.accounts.totp_key`（加密 TOTP 密钥用的 32 字节密钥，64 个十六进制字符，全部进程与前后各次启动都用同一把；不写时从 `app.key` 派生并随 `app.previous_keys` 轮换，显式值的旧值写 `totp_previous_keys`）与 `fly.accounts.totp_issuer`（验证器 App 里显示的服务名，缺省 `kxed`）。入口在 start 时用这两项与 `SeaOrmPlugin` 的连接调 `SeaOrmAccountService::new(connection, totp_key, issuer).await`；自己构造 service 时同样调它，它查一次账户表所在库的身份供 `delete_user_within` 比对，库不可达返回 `Unavailable`；`TotpKey::from_hex` 读入密钥，`with_previous` 加入只用于解密的旧 key。业务 service 每次操作用 `FlyAccounts::member_role(&viewer)` 重新读取成员角色。
+2. 注册 `FlyAccountPlugin::seaorm(base, home)`，按需设 `fly.accounts.totp_key`（加密 TOTP 密钥用的 32 字节密钥，64 个十六进制字符，全部进程与前后各次启动都用同一把；不写时从 `app.key` 派生并随 `app.previous_keys` 轮换，显式值的旧值写 `previous_totp_keys`）与 `fly.accounts.totp_issuer`（验证器 App 里显示的服务名，缺省 `kxed`）。入口在 start 时用这两项与 `SeaOrmPlugin` 的连接调 `SeaOrmAccountService::new(connection, totp_key, issuer).await`；自己构造 service 时同样调它，它查一次账户表所在库的身份供 `delete_user_within` 比对，库不可达返回 `Unavailable`；`TotpKey::from_hex` 读入密钥，`with_previous` 加入只用于解密的旧 key。业务 service 每次操作用 `FlyAccounts::member_role(&viewer)` 重新读取成员角色。
 
 | 表 | 内容 |
 | --- | --- |
@@ -181,31 +181,31 @@ service 必须承担以下持久化与并发合同：
 | `fly_login_limits` | 登录失败分桶计数 |
 | `fly_recovery_codes` | 恢复码的盐与 HMAC-SHA256 摘要，`pending` 标记待启用 |
 
-管理面不经过登录页：`create_tenant`、`find_tenant`、`create_user`、`find_user`、`show_user`、按 id 读而不经用户名规整的 `show_user_by_id`、`list_users`、`set_disabled`、`set_password`、`delete_user`、`add_member`、`set_role`、`remove_member`、`role`、`min_password_chars`，从旧系统迁移已绑定密钥的 `import_totp`，清除第二因素的 `reset_totp`，以及换 TOTP 加密密钥后批量重新加密的 `rekey_totp`（返回 `TotpRekey { resealed, unreadable }`，只在库里仍是读到的那份密文时写回，并发的重新绑定不被覆盖）。这组方法也是 `account::AccountAdmin` 合同，实现方把它们写成 `async fn`。`AccountService::admin()` 返回 `Option<AccountAdminRef>`：实现了 `AccountAdmin` 的 service 返回 `Some(AccountAdminRef::new(self))`，缺省 `None`。[账户运维命令](#账户运维命令)经 `FlyAccounts::require_admin()` 写入。
+管理面不经过登录页：`create_tenant`、`find_tenant`、`create_user`、按用户名取账户 id 的 `user_id`、`find_by_username`、按 id 读而不经用户名规整的 `find_by_id`、`list_users`、`set_disabled`、`set_password`、`delete_user`、`add_member`、`set_role`、`remove_member`、`role`、`min_password_chars`，从旧系统迁移已绑定密钥的 `import_totp`，清除第二因素的 `reset_totp`，以及换 TOTP 加密密钥后批量重新加密的 `rekey_totp`（返回 `TotpRekey { rekeyed, unreadable }`，只在库里仍是读到的那份密文时写回，并发的重新绑定不被覆盖）。这组方法也是 `account::AccountAdmin` 合同，实现方把它们写成 `async fn`；按 id 操作的名字与 auth `with_accounts()` 账户表相同，见 [LAYOUT 的两套账户表对照](LAYOUT.md#两套账户表对照)。`AccountService::admin()` 返回 `Option<AccountAdminRef>`：实现了 `AccountAdmin` 的 service 返回 `Some(AccountAdminRef::new(self))`，缺省 `None`。[账户运维命令](#账户运维命令)经 `FlyAccounts::admin()` 写入。
 
-用户名规整：`create_user`、`find_user`、`show_user` 与 `login` 都先对用户名做 NFKC、转小写、去首尾空白，再存储、比较与计入（用户名, 来源）额度。`Alice`、全角 `Ａｌｉｃｅ` 与 ` alice ` 是同一个账户，重音字母保留（`josé` 与 `jose` 是两个账户）。MySQL 与 TiDB 上账户表建成 `utf8mb4_bin`，用户名只按规整后的字节比较，各后端结论相同。迁移 `m20261015_000001_fly_usernames` 把旧表就地转成 `utf8mb4_bin`（MySQL 上 `lock_wait_timeout` 为 5 秒，业务事务占着表时迁移失败而不是让写入排在 DDL 之后），并把已存的用户名改写成规整形式。auth `with_accounts()` 账户表用同一条规则。
+用户名规整：`create_user`、`user_id`、`find_by_username` 与 `login` 都先对用户名做 NFKC、转小写、去首尾空白，再存储、比较与计入（用户名, 来源）额度。`Alice`、全角 `Ａｌｉｃｅ` 与 ` alice ` 是同一个账户，重音字母保留（`josé` 与 `jose` 是两个账户）。MySQL 与 TiDB 上账户表建成 `utf8mb4_bin`，用户名只按规整后的字节比较，各后端结论相同。迁移 `m20261015_000001_fly_usernames` 把旧表就地转成 `utf8mb4_bin`（MySQL 上 `lock_wait_timeout` 为 5 秒，业务事务占着表时迁移失败而不是让写入排在 DDL 之后），并把已存的用户名改写成规整形式。auth `with_accounts()` 账户表用同一条规则。
 
 两个旧用户名规整后相同（PostgreSQL 或 SQLite 上的 `Alice` 与 `alice`）时，迁移在改写任何一行之前失败，报错写出两行的 id 与原写法，例如 `fly_users id 1 "Alice" and id 2 "alice" both normalize to "alice"`。这时按用户名定位只会命中已是规整形式的那一行，要按 id 选：`./app fly user show --id 1` 核对要舍弃的是哪一行，`./app fly user delete --id 1` 删掉它后重跑 `./app migrate up`。两行都要保留时给其中一行改名并保留它的 id：`UPDATE fly_users SET username = 'alice2' WHERE id = 1`，新名字取规整形式（小写、半角、无首尾空白）且不与别的账户冲突。
 
 `create_user` 返回的 id 就是 `Viewer::subject`；规整后的用户名已占用返回 `UsernameTaken`，密码不足 `MIN_PASSWORD_CHARS`（12）个字符返回 `PasswordRejected`，用户名或显示名不合规返回 `InvalidName`：两者都要非空、首尾没有空白、不超过 80 个字符，不含控制字符、Unicode 双向控制符与 `Default_Ignorable_Code_Point`（U+200B 零宽空格、U+00AD 软连字符、U+FEFF、U+FE0F 等变体选择符），改显示名用同一条规则；这组字符与 auth `with_accounts()` 的注册校验相同，页面上 `admin\u{200B}` 看起来与 `admin` 一样，所以一并拒绝，带 emoji 变体选择符的显示名因此也不合规。
 
-`create_tenant` 的租户名、`add_member` 与 `set_role` 的角色按同一条规则校验，不合规同样返回 `InvalidName`；角色没有固定集合，由应用自己定义。`create_tenant` 与 `add_member` 的租户 id 在这条规则之上还要能作一个路径段（`valid_tenant_id`）：不能含 `/`，不能是 `.` 或 `..`，因为它替换账户 home 里的 `{tenant}`。`set_password` 不校验当前密码，新哈希与新安全戳同一条 `UPDATE` 写入，账户不存在返回 `Denied`，新密码不足长度返回 `PasswordRejected`。`create_tenant` 与 `add_member` 遇到已存在的记录保持原值，改已有成员的角色用 `set_role`，不是成员时它返回 `Denied`。
+`create_tenant` 的租户名、`add_member` 与 `set_role` 的角色按同一条规则校验，不合规同样返回 `InvalidName`；角色没有固定集合，由应用自己定义。`create_tenant` 与 `add_member` 的租户 id 在这条规则之上还要能作一个路径段（`is_valid_tenant_id`）：不能含 `/`，不能是 `.` 或 `..`，因为它替换账户 home 里的 `{tenant}`。`set_password` 不校验当前密码，新哈希与新安全戳同一条 `UPDATE` 写入，账户不存在返回 `Denied`，新密码不足长度返回 `PasswordRejected`。`create_tenant` 与 `add_member` 遇到已存在的记录保持原值，改已有成员的角色用 `set_role`，不是成员时它返回 `Denied`。
 
-`show_user` 与 `list_users` 返回 `AccountRecord`（id、用户名、显示名、是否停用、是否启用 TOTP），`list_users(after, limit)` 按 id 升序分页。`set_disabled(user, true)` 让账户不能登录：密码正确时登录返回 `Denied`，停用与换安全戳是同一条 `UPDATE`，已有会话与还没交验证码的挑战在下一次校验时失效；`set_disabled(user, false)` 只恢复登录，不换安全戳。`import_totp` 与 `reset_totp` 把写密钥、清待启用状态、删恢复码与换安全戳放在一个事务里，任何一步失败都整体回滚；两者与 `set_disabled` 在账户不存在时返回 `Denied`。`delete_user` 在一个事务里删账户行、成员关系、恢复码与这个账户的失败计数，用户名随即可以重新开户，账户不存在返回 `Denied`；账户行没了，它的会话在下一次校验时失效，`fly user delete` 提交后另外按 `RevokeScope::All` 撤销这个 subject 的认证记录。
+`find_by_username`、`find_by_id` 与 `list_users` 返回 `AccountRecord`（id、用户名、显示名、是否停用、是否启用 TOTP），`list_users(after, limit)` 按 id 升序分页。`set_disabled(user, true)` 让账户不能登录：密码正确时登录返回 `Denied`，停用与换安全戳是同一条 `UPDATE`，已有会话与还没交验证码的挑战在下一次校验时失效；`set_disabled(user, false)` 只恢复登录，不换安全戳。`import_totp` 与 `reset_totp` 把写密钥、清待启用状态、删恢复码与换安全戳放在一个事务里，任何一步失败都整体回滚；两者与 `set_disabled` 在账户不存在时返回 `Denied`。`delete_user` 在一个事务里删账户行、成员关系、恢复码与这个账户的失败计数，用户名随即可以重新开户，账户不存在返回 `Denied`；账户行没了，它的会话在下一次校验时失效，`fly user delete` 提交后另外按 `RevokeScope::All` 撤销这个 subject 的认证记录。
 
 应用业务表里按账户 id 记下的数据不在删除范围内。业务表经外键（`REFERENCES fly_users (id)`，缺省 `RESTRICT`）引用这个账户时，`delete_user` 返回 `Referenced`，账户、成员关系与认证记录都不动，`FlyAdmin` 与 `fly user delete` 报 409 `account_referenced`（命令以 1 退出），与 auth `with_accounts()` 的删除同码；先删掉或改掉引用行再删账户。
 
-要与业务行的删除一起提交时用 `SeaOrmAccountService::delete_user_within(&txn, user)`，事务与 Task 的 `.within` 同一写法，用 `ctx.db()?.begin_write().await?` 开；handler 里经管理面调同名方法，它与 `delete_user` 在同一个句柄上，错误已转成 `AppErr`：`ctx.require_state::<FlyAccounts>()?.require_admin()?.delete_user_within(&txn, user).await?`。这个方法只在 facade 的 `livecell-fly-seaorm`（plugin 的 `fly-seaorm`）下编译，`seaorm`、`database` 与 `new` 三个入口都能这样取；账户 service 不是 `SeaOrmAccountService` 是应用接线错误，返回 500 `fly_account_service_mismatch`，与 core 的 `state_not_registered` 同类。
+要与业务行的删除一起提交时用 `SeaOrmAccountService::delete_user_within(&txn, user)`，事务与 Task 的 `.within` 同一写法，用 `ctx.db()?.begin_write().await?` 开；handler 里经管理面调同名方法，它与 `delete_user` 在同一个句柄上，错误已转成 `AppErr`：`ctx.fly_accounts()?.admin()?.delete_user_within(&txn, user).await?`。这个方法只在 facade 的 `livecell-fly-seaorm`（plugin 的 `fly-seaorm`）下编译，`seaorm`、`database` 与 `new` 三个入口都能这样取；账户 service 不是 `SeaOrmAccountService` 是应用接线错误，返回 500 `fly_account_service_mismatch`，与 core 的 `state_not_registered` 同类。
 
 事务开在账户表以外的库上时返回 `WrongDatabase`、什么都不删，映射为 500 `account_transaction_wrong_database`；按 `fly_users` 表的[库身份](GLOSSARY.md#db-identity)判定，比法同 auth。TiDB 没有可查的集群标识，两个 TiDB 集群上的同名库无法区分，由部署保证业务事务与账户表连着同一个集群；经代理按连接分发到多台 MySQL 时随机被拒，要固定连到同一台主库。PostgreSQL 的连接角色被收回 `pg_control_system()` 的执行权限时取身份的查询报错，不按别的库拒绝：`SeaOrmAccountService::new` 返回 `Unavailable`，运行期 `delete_user_within` 同样返回 `Unavailable`，修法见 [排查表](guide/troubleshooting.md)。回滚时账户也不删；它不撤销认证记录，提交后会话在下一次校验时失效。
 
-`require_admin()` 只取管理面句柄，不检查调用者是谁、有没有权限：handler 先用 Fly 的 `access` 或 `require_role` 判定权限，`user` 取自可信的 `Viewer`，不直接用请求里传来的 id。
+`admin()` 只取管理面句柄，不检查调用者是谁、有没有权限：handler 先用 Fly 的 `access` 或 `require_role` 判定权限，`user` 取自可信的 `Viewer`，不直接用请求里传来的 id。
 
 | 机制 | 规则 |
 | --- | --- |
 | 密码 | argon2id，默认 `PasswordParams::default()`，`password_params` 可替换；换参数后旧哈希先按自身记录的参数校验，登录成功时以旧哈希为条件写回新参数的哈希（不换安全戳）；最多 4 个哈希并发，在阻塞线程执行，名额满时登录、改密与开户直接返回 `AccountError::Unavailable`，不排队；用户名不存在时校验占位哈希 |
 | 登录限流 | 窗口 300 s；同一来源对同一用户名 5 次，同一来源对全部账户 20 次，全部来源对同一账户 50 次；账户满额后只放行窗口内第一次尝试这个账户的来源，并写 `account-wide login failures reached the limit` warn（每进程每 60 秒至多一条，其余计入下一条的 `suppressed`），每次满额计入 `kxed_fly_login_limit_saturated_total{limit="account"}`；成功登录清掉账户计数，来源计数只退回这一次；来源按 IPv4 地址或 IPv6 /64 计。剩余风险：控制 K 个来源的攻击者每个窗口能对一个账户猜约 50 + K 次，入口按 IPv4 地址段与 IPv6 /48 限流可以压低 K；满额期间真实用户从同一来源输错一次后要等窗口过去 |
-| 二次验证 | 挑战码、TOTP 确认码与停用 TOTP 的验证码共用每账户计数，窗口 300 s 内最多失败 5 次，成功校验后清零，重新用密码登录不清零；满额时写 `second-factor failures reached the limit` warn（每进程每 60 秒至多一条，其余计入下一条的 `suppressed`），每次满额计入 `kxed_fly_login_limit_saturated_total{limit="second_factor"}`。剩余风险：已知密码的攻击者每个窗口能猜 5 次，30 天累计命中约 12%，见 [SECURITY.md](../SECURITY.md)；改密码与启停 TOTP 的密码复核另有一个 5 次的桶，不计入账户总数，分散来源撞满账户额度时已登录会话照常复核 |
+| 二次验证 | 挑战码、TOTP 确认码与停用 TOTP 的验证码共用每账户计数，窗口 300 s 内最多失败 5 次，成功校验后清零，重新用密码登录不清零；满额时写 `second-factor failures reached the limit` warn（每进程每 60 秒至多一条，其余计入下一条的 `suppressed`），每次满额计入 `kxed_fly_login_limit_saturated_total{limit="two_factor"}`。剩余风险：已知密码的攻击者每个窗口能猜 5 次，30 天累计命中约 12%，见 [SECURITY.md](../SECURITY.md)；改密码与启停 TOTP 的密码复核另有一个 5 次的桶，不计入账户总数，分散来源撞满账户额度时已登录会话照常复核 |
 | TOTP | RFC 6238，HMAC-SHA1、30 s、6 位，前后容忍一步；码按 step 单调消费，同一个码只能用一次 |
 | 密钥落库 | AES-256-GCM，随机 nonce，附加数据绑定用户 id；解不开时返回 `Unavailable` |
 | 待启用 | 待启用密钥 600 s 有效，过期后确认返回 `Conflict` 并清掉待启用密钥与恢复码 |
@@ -218,33 +218,33 @@ SDUI 的 `AccountPage`、`AccountForm`、`AccountInput` 只提供可组合的原
 
 ### 账户运维命令
 
-注册了 `FlyAccountPlugin`（`seaorm`、`database` 与 `new` 三个入口都算）的应用 binary 带一组 `fly` 命令，用来开户、查询、停用与删除账户、重置密码、管理成员、迁入与清除 TOTP。写入经 `FlyAccounts::require_admin()` 返回的 `FlyAdmin`，与登录页用同一套密码哈希与密钥加密。命令的通用规则（`--json`、`--force`）见[运维命令教程](guide/09-commands.md)；表里的「以 1 退出」指进程退出码，取值见 [SPEC 第 2 节的退出码表](SPEC.md#2-应用依赖和入口)。
+注册了 `FlyAccountPlugin`（`seaorm`、`database` 与 `new` 三个入口都算）的应用 binary 带一组 `fly` 命令，用来开户、查询、停用与删除账户、重置密码、管理成员、迁入与清除 TOTP。写入经 `FlyAccounts::admin()` 返回的 `FlyAdmin`，与登录页用同一套密码哈希与密钥加密。命令的通用规则（`--json`、`--force`）见[运维命令教程](guide/09-commands.md)；表里的「以 1 退出」指进程退出码，取值见 [SPEC 第 2 节的退出码表](SPEC.md#2-应用依赖和入口)。
 
 | 命令 | 作用 | 输入 |
 | --- | --- | --- |
-| `fly tenant create <id> <name>` | 建租户，输出 `tenant`、`name` 与 `changed`；id 与名字要满足账户名的规则，id 另不能含 `/`、不能是 `.` 或 `..`；租户已存在且名字相同时 `changed` 为 false，以 0 退出；名字不同时不改名、以 1 退出（`--json` 的 code 是 `fly_tenant_name_differs`） | 无 |
+| `fly tenant create <tenant> <name>` | 建租户，输出 `tenant`、`name` 与 `changed`；租户 id 与名字要满足账户名的规则，租户 id 另不能含 `/`、不能是 `.` 或 `..`；租户已存在且名字相同时 `changed` 为 false，以 0 退出；名字不同时不改名、以 1 退出（`--json` 的 code 是 `fly_tenant_name_mismatch`） | 无 |
 | `fly user create <username> [--display-name <name>]` | 建账户并输出账户 id；显示名缺省取用户名 | 密码 |
-| `fly user show <username>` | 输出账户 id（`user`）、用户名、显示名、是否停用与是否启用 TOTP；`user` 就是 `auth sessions` 与 `auth revoke` 要的 subject | 无 |
+| `fly user show <username>` | 输出账户 id（`user`）、用户名、显示名、是否停用与是否启用 TOTP；`user` 就是 `auth session list` 与 `auth session revoke` 要的 subject | 无 |
 | `fly user list [--after <id>] [--limit <n>]` | 按 id 升序列出账户，缺省 64 个、至多 256 个；后面还有账户时结果带 `next`（`--json` 是 `{items, next}`），把它传给 `--after` | 无 |
 | `fly user password <username>` | 不校验当前密码，重置密码并更换安全戳，这个账户的会话在下一次校验时失效；破坏性命令 | 新密码 |
 | `fly user disable <username>` | 停用账户：不能再登录，已有会话在下一次校验时失效，成员关系与数据保留；破坏性命令 | 无 |
 | `fly user enable <username>` | 让停用的账户重新可以登录；停用前的会话不恢复 | 无 |
 | `fly user delete <username>` | 删除账户连同成员关系与第二因素，撤销它的全部认证记录，输出 `user` 与 `deleted`；用户名随即可以重新开户，应用业务表里按账户 id 记下的数据保留，经外键引用账户时什么都不删、以 1 退出（code `account_referenced`）；破坏性命令 | 无 |
-| `fly member add <tenant> <username> --role <ROLE>` | 把账户加入已存在的租户，输出生效的角色与 `changed`；租户 id 与角色要满足 `fly tenant create` 对 id 与名字的同一组规则；租户不存在时以 1 退出；已是成员且角色相同时 `changed` 为 false，角色不同时什么都不改、以 1 退出（`--json` 的 code 是 `fly_role_differs`） | 无 |
-| `fly member role <tenant> <username> --role <ROLE>` | 改已有成员的角色并输出 `changed`，新角色要满足账户名的规则，在这个账户的下一次校验时生效；不是成员时以 1 退出。它不要求确认：改角色不结束会话、不丢数据，再运行一次就改回来 | 无 |
+| `fly member add <tenant> <username> --role <ROLE>` | 把账户加入已存在的租户，输出生效的角色与 `changed`；租户 id 与角色要满足 `fly tenant create` 对 id 与名字的同一组规则；租户不存在时以 1 退出；已是成员且角色相同时 `changed` 为 false，角色不同时什么都不改、以 1 退出（`--json` 的 code 是 `fly_role_mismatch`） | 无 |
+| `fly member update <tenant> <username> --role <ROLE>` | 改已有成员的角色并输出 `changed`，新角色要满足账户名的规则，在这个账户的下一次校验时生效；不是成员时以 1 退出。它不要求确认：改角色不结束会话、不丢数据，再运行一次就改回来 | 无 |
 | `fly member remove <tenant> <username>` | 把账户移出租户，它在这个租户下的会话在下一次校验时失效；账户不是这个租户的成员（含写错的租户 id）时以 1 退出，在确认提示之前；破坏性命令 | 无 |
 | `fly member show <tenant> <username>` | 输出账户在租户里的角色；不是成员时以 1 退出 | 无 |
 | `fly totp import <username>` | 迁入旧系统已绑定的 TOTP 密钥，清掉恢复码并结束这个账户的会话；破坏性命令 | base32 密钥 |
 | `fly totp reset <username>` | 清除 TOTP 密钥与恢复码并结束这个账户的会话，之后只凭密码登录；破坏性命令 | 无 |
-| `fly totp rekey` | 换 TOTP 加密密钥后，把只有旧 key 解得开的已存密钥（含未过期的待启用密钥）按当前 key 重新加密，输出 `resealed` 与 `unreadable` 两个计数；只改写密文、可重复执行，不要求确认 | 无 |
+| `fly totp rekey` | 换 TOTP 加密密钥后，把只有旧 key 解得开的已存密钥（含未过期的待启用密钥）按当前 key 重新加密，输出 `rekeyed` 与 `unreadable` 两个计数；只改写密文、可重复执行，不要求确认 | 无 |
 
-`fly member` 的四条命令都是租户在前、账户在后，`add` 与 `role` 的角色只能经 `--role` 给出：角色与用户名都是自由字符串，写成位置参数时顺序写错会被静默解析成另一组参数，多写的位置参数以 64 退出。`fly user show`、`password`、`disable`、`enable`、`delete`、`fly member` 的四条命令与 `fly totp import`、`reset` 的 `<username>` 都可以换成 `--id <ID>`，取值是 `fly user list` 输出的 `user`，两者只能给一个。用户名按规整后的形式查，规整迁移冲突时没规整的旧行只能按 id 选中。破坏性命令的确认提示写出解析到的账户 id 与库里存的用户名，例如 `Run "fly user delete Alice" (user 2 "alice") in environment "production"? [y/N]`，回车前核对改的是不是要改的那一行。
+`fly member` 的四条命令都是租户在前、账户在后，`add` 与 `update` 的角色只能经 `--role` 给出：角色与用户名都是自由字符串，写成位置参数时顺序写错会被静默解析成另一组参数，多写的位置参数以 64 退出。`fly user show`、`password`、`disable`、`enable`、`delete`、`fly member` 的四条命令与 `fly totp import`、`reset` 的 `<username>` 都可以换成 `--id <ID>`，取值是 `fly user list` 输出的 `user`，两者只能给一个。用户名按规整后的形式查，规整迁移冲突时没规整的旧行只能按 id 选中。破坏性命令的确认提示写出解析到的账户 id 与库里存的用户名，例如 `Run "fly user delete Alice" (user 2 "alice") in environment "production"? [y/N]`，回车前核对改的是不是要改的那一行。
 
 认证不发邮件，这组命令是账户恢复的唯一通道：忘记密码用 `fly user password`；丢了验证器又用完恢复码用 `fly totp reset`，用户再登录后在账户页重新启用 TOTP；离职或被盗的账户用 `fly user disable`，确定不再需要、要释放用户名时用 `fly user delete`。执行前先在带外确认申请人的身份，命令本身不做这项核对。
 
 auth `with_accounts()` 账户表的 `auth user` 与 `auth totp` 命令写法相近，差别有两处：它没有租户，所以没有 `member` 命令；它没有 `totp import` 命令，从旧系统迁入已绑定密钥的应用在自己的 seeder 或迁移里对 `ctx.accounts()?` 调 `TotpAccounts::enable_totp`（`TotpSecret::from_base32` 读入密钥）。两边都有 `user delete`、`totp reset` 与 `totp rekey`，都可以按用户名或 `--id` 指定账户。删除时撤销认证记录的位置、账户不存在时的结局、登录计数维度等合同差异见 [LAYOUT 的两套账户表对照](LAYOUT.md#两套账户表对照)。
 
-换 TOTP 加密密钥（`app.key`，或显式的 `fly.accounts.totp_key`）按三步走：新 key 写进当前值、旧 key 移进 `app.previous_keys`（显式值移进 `fly.accounts.totp_previous_keys`），全部进程滚动重启；运行一次 `fly totp rekey`；它输出 `unreadable 0` 后从列表里删掉旧 key。`unreadable` 计的是当前与旧 key 都解不开的密钥，删不删旧 key 都救不回来，这些账户用 `fly totp reset` 后重新绑定。只靠本人登录时顺带重新加密的话，期间没登录过的账户在旧 key 删掉后就过不了第二因素。
+换 TOTP 加密密钥（`app.key`，或显式的 `fly.accounts.totp_key`）按三步走：新 key 写进当前值、旧 key 移进 `app.previous_keys`（显式值移进 `fly.accounts.previous_totp_keys`），全部进程滚动重启；运行一次 `fly totp rekey`；它输出 `unreadable 0` 后从列表里删掉旧 key。`unreadable` 计的是当前与旧 key 都解不开的密钥，删不删旧 key 都救不回来，这些账户用 `fly totp reset` 后重新绑定。只靠本人登录时顺带重新加密的话，期间没登录过的账户在旧 key 删掉后就过不了第二因素。
 
 密码与 TOTP 密钥不接受命令行参数，日志与输出里不出现。在终端上直接运行，命令不回显地提示输入，密码输两次并比对。命令在第一个密码或密钥提示之前关闭回显，同时丢弃此前已到达而未读的输入，交互期间一直不回显，退出时（含 Ctrl-C）恢复终端设置；提示之前预先键入或粘贴的内容不会被当成密码，要在提示出现之后输入。破坏性命令的 y/N 确认同样不回显，并丢弃提示之前到达的输入。提示写 stderr，与破坏性命令的确认提示用同一判定：stdin 是终端而 stderr 被重定向时提示不可见，命令以 64 退出，不读输入：
 
@@ -270,9 +270,9 @@ pass show app/alice | ./app fly user create alice
 | 密码不合长度要求 | `the password must have at least 12 characters`（数字取所用 service 的 `min_password_chars`，code `password_too_short`） | 1 |
 | 用户名、显示名、租户 id、租户名或成员角色为空、首尾有空白、超过 80 个字符或含控制字符与不显示的字符，或租户 id 含 `/`、等于 `.` 或 `..` | `the username, display name, tenant id, tenant name or member role is empty, starts or ends with a space, is longer than 80 characters, or contains control or invisible characters; a tenant id also cannot contain a slash or be . or ..`（code `fly_invalid_name`） | 1 |
 | `fly user delete` 的账户仍被业务表经外键引用 | `other rows still reference the account through a foreign key; delete them first, nothing was changed`（code `account_referenced`） | 1 |
-| `fly member add` 的账户已是成员而角色不同 | `user <name> is already a member of tenant <tenant> with role <role>; nothing was changed`，后接按 `--id` 改角色的 `fly member role` 命令（code `fly_role_differs`） | 1 |
+| `fly member add` 的账户已是成员而角色不同 | `user <name> is already a member of tenant <tenant> with role <role>; nothing was changed`，后接按 `--id` 改角色的 `fly member update` 命令（code `fly_role_mismatch`） | 1 |
 | 租户不存在（`fly member add`） | `tenant <id> does not exist` | 1 |
-| `fly tenant create` 的租户已存在而名字不同 | `tenant <id> already exists with the name "<name>"; nothing was changed`（code `fly_tenant_name_differs`） | 1 |
+| `fly tenant create` 的租户已存在而名字不同 | `tenant <id> already exists with the name "<name>"; nothing was changed`（code `fly_tenant_name_mismatch`） | 1 |
 | 账户不存在，或账户不是这个租户的成员 | `user <name> does not exist`（按 `--id` 指定时是 `user id <ID> does not exist`）、`user <name> is not a member of tenant <tenant>` | 1 |
 | 账户存储不可用，包括账户表还没建或缺列 | `Account service unavailable; the warn log names the cause, and a missing table or column means the migrations have not run (migrate up)` | 69 |
 | `database.url` 是 SQLite 内存库（开了 `livecell-fly-seaorm` 并注册 `SeaOrmPlugin` 时判定） | `the database is process-local (an in-memory SQLite database); a command process cannot see the serving process's data` | 69 |
@@ -283,9 +283,9 @@ pass show app/alice | ./app fly user create alice
 | --- | --- | --- |
 | `AccountAdmin` | 自己实现 `AccountService`、要支持这组命令的应用 | 实现这个 trait，方法写成 `async fn` |
 | `AccountAdminRef` | 同一个实现方 | `AccountService::admin` 返回 `Some(AccountAdminRef::new(self))`，框架经它调用实现 |
-| `FlyAdmin` | 写自己的账户命令的应用 | 用 `FlyAccounts::require_admin()` 取得，它只取句柄、不做授权检查；方法直接返回 `AppErr` |
+| `FlyAdmin` | 写自己的账户命令的应用 | 用 `ctx.fly_accounts()?.admin()?` 取得，它只取句柄、不做授权检查；方法直接返回 `AppErr` |
 
-应用自己的账户命令在命令体里逐步写 `?`：`accounts.require_admin()?.create_user(account).await?`。`FlyAdmin` 返回的 `AppErr` 与这组命令用同一份映射，退出码因此相同：`Unavailable` 退出 69，`Denied`、`Conflict`、`UsernameTaken`、`Referenced`、`PasswordRejected`、`InvalidName`、`RateLimited` 与 `WrongDatabase` 退出 1，需要区分原因时读 `--json` 的 code；同一批错误在 HTTP handler 里的状态码是 `Denied` 404，`Conflict`、`UsernameTaken` 与 `Referenced` 409，`PasswordRejected` 与 `InvalidName` 422，`RateLimited` 429，`WrongDatabase` 500，`Unavailable` 503；应用接线错误（service 没有管理面的 `fly_admin_unavailable`、`delete_user_within` 遇到别的 service 的 `fly_account_service_mismatch`）是 500。`FlyAdmin` 的方法都按账户 id 操作，没有面向当前登录者的对应方法，所以不像 auth 账户表那样用 `_of` 后缀区分；账户不存在是 404，见 [LAYOUT 的两套账户表对照](LAYOUT.md#两套账户表对照)。
+应用自己的账户命令在命令体里逐步写 `?`：`ctx.fly_accounts()?.admin()?.create_user(account).await?`。`FlyAdmin` 返回的 `AppErr` 与这组命令用同一份映射，退出码因此相同：`Unavailable` 退出 69，`Denied`、`Conflict`、`UsernameTaken`、`Referenced`、`PasswordRejected`、`InvalidName`、`RateLimited` 与 `WrongDatabase` 退出 1，需要区分原因时读 `--json` 的 code；同一批错误在 HTTP handler 里的状态码是 `Denied` 404，`Conflict`、`UsernameTaken` 与 `Referenced` 409，`PasswordRejected` 与 `InvalidName` 422，`RateLimited` 429，`WrongDatabase` 500，`Unavailable` 503；应用接线错误（service 没有管理面的 `fly_admin_unavailable`、`delete_user_within` 遇到别的 service 的 `fly_account_service_mismatch`）是 500。`FlyAdmin` 的方法都按账户 id 操作，名字与 auth 账户表的同类方法相同；auth 账户表另有面向当前登录者、带 `current` 的方法，Fly 没有对应方法；账户不存在是 404，见 [LAYOUT 的两套账户表对照](LAYOUT.md#两套账户表对照)。
 
 code 的规则：与 auth `with_accounts()` 同一种失败用 auth 的 code（`username_taken`、`password_too_short`、`account_referenced`、`account_transaction_wrong_database`），只有 Fly 有的失败带 `fly_` 前缀（名字规则还管显示名、租户与角色，所以是 `fly_invalid_name`）。直接持有 `AccountService` 的调用方写 `FlyAdmin::from(service.admin().ok_or(..)?)`，密码被拒时报错同样写出最短长度。
 

@@ -50,7 +50,7 @@ async fn login_survives_an_anonymous_session_flood() {
     let request = Session::new(session.id(), records.clone(), None);
     let identity = auth.authenticate_session(&request).await.unwrap().unwrap();
     assert_eq!(identity.subject(), "alice");
-    assert!(auth.validate_identity(&identity).await.unwrap());
+    assert!(auth.is_identity_valid(&identity).await.unwrap());
 
     auth.logout(&request).await.unwrap();
     assert!(records

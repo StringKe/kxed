@@ -2,7 +2,7 @@
 
 kxed 文档里反复出现的术语在这里各给一句定义和主文档位置。定义只说明是什么，行为细节以主文档为准。
 
-`AccountLogin`、`generation`、`kind`、`key`、`notify`、`Notification`、`policy`、`routes`、`scheme`、`tenant`、`TotpRekey`、`webhook` 与「删除账户」各有几个含义，文末的[多义词](#多义词)逐条分开，并说明 `push`、`broadcast` 与 `notify` 怎么选。术语按读者分三节：写业务代码的人读第一节；部署和值班的人再读第二节；第三节是框架内部机制，排查 Fabric 与放置问题或改框架时才需要。第一节又分两部分：只写 HTTP、WebSocket、Task、Event 与 Resident 的后端读「后端能力」，用 Livecell、SDUI 或 Fly 写页面时再读「Livecell、SDUI 与 Fly」。每张表里英文术语按字母序在前，中文术语按拼音序在后。
+`generation`、`kind`、`key`、`notify`、`Notification`、`policy`、`routes`、`scheme`、`tenant`、`webhook` 与「删除账户」各有几个含义，文末的[多义词](#多义词)逐条分开；`AccountLogin` 与 `TotpRekey` 在 auth 与 Fly 各有一份同形的类型，见[平行类型](#平行类型)；多义词一节另说明 `push`、`broadcast` 与 `notify` 怎么选。术语按读者分三节：写业务代码的人读第一节；部署和值班的人再读第二节；第三节是框架内部机制，排查 Fabric 与放置问题或改框架时才需要。第一节又分两部分：只写 HTTP、WebSocket、Task、Event 与 Resident 的后端读「后端能力」，用 Livecell、SDUI 或 Fly 写页面时再读「Livecell、SDUI 与 Fly」。每张表里英文术语按字母序在前，中文术语按拼音序在后。
 
 第一次用 kxed、跟着 [上手教程](guide/README.md) 写单进程应用时，先读这 9 条就够：facade、Reject、CallFailure、[失败分类](#失败分类)（NotExecuted、Indeterminate、Settled）、Resident、topic、Uid、name（跨进程名字）、持久模式。其余条目在用到对应能力或排查时再查；跑多进程前再读第二节的 seeds、expected_nodes、quorum、degraded、readiness、takeover settled 与进程内承认。
 
@@ -16,7 +16,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | aliases | `#[task(aliases = ["OldName"])]` 与 `#[on(E, durable, aliases = [".."])]`：改名后的声明按旧名字接回已落库的记录与在途投递 | [SPEC 第 7.12 节](SPEC.md#712-跨进程名字与改名) |
 | App::health_check | 应用自己的就绪检查：`App::health_check(name, check)` 登记一个探测支付网关、内部服务这类外部依赖的异步闭包，全图 Active 后按 `health_checks.interval` 周期运行，连续失败 `health_checks.failure_threshold` 次后 `/readyz` 返回 503 并列出 `health check <name>`，一次成功即恢复；只摘流量，不关闭 admission。官方 plugin 的连接（如 `SeaOrmPlugin` 的数据库）已有内置探测，不用再登记 | [配置教程的就绪检查](guide/08-config.md#就绪检查)，合同见 [SPEC 第 3.2 节](SPEC.md#32-官方插件和请求-pipeline) |
 | attempt | Task 的一次执行尝试，在重试与接管之间单调递增；旧 attempt 的结算不能覆盖当前执行 | [SPEC 第 7.4 节](SPEC.md#74-deadlineretry-和幂等) |
-| AuthSessions、PasswordVerifier | `auth` feature 的两个句柄：`ctx.auth_sessions()?` 取默认 guard 的 `AuthSessions`，签发与撤销 token、cookie 登录（`issue_token`、`login`、`revoke`），对应 Laravel 的 `Auth::login`；`ctx.passwords()?` 取 `PasswordVerifier`，生成与校验 Argon2id 密码哈希（`hash`、`verify`），对应 Laravel 的 `Hash`；登录用 `verify_and_upgrade`，账户不存在传 `None`，返回 `PasswordCheck` 的三种结果：`Invalid`（密码不符或账户不存在）、`Valid`（正确且哈希参数是当前的）与 `Rehashed(new_hash)`（正确但参数过时，应用以旧哈希为条件写回新哈希），对应 `Hash::check` 加 rehash_on_login；只看对错时用 `is_valid()`，但会丢掉升级 | [认证教程的生成密码哈希](guide/13-auth.md#生成密码哈希)，合同见 [AUTH 签发与使用](AUTH.md#签发与使用) |
+| AuthSessions、PasswordVerifier | `auth` feature 的两个句柄：`ctx.auth_sessions()?` 取默认 guard 的 `AuthSessions`，签发与撤销 token、cookie 登录（`issue_token`、`login`、`revoke`），对应 Laravel 的 `Auth::login`；`ctx.password_verifier()?` 取 `PasswordVerifier`，生成与校验 Argon2id 密码哈希（`hash`、`verify`），对应 Laravel 的 `Hash`；登录用 `verify_and_upgrade`，账户不存在传 `None`，返回 `PasswordCheck` 的三种结果：`Invalid`（密码不符或账户不存在）、`Valid`（正确且哈希参数是当前的）与 `Rehashed(new_hash)`（正确但参数过时，应用以旧哈希为条件写回新哈希），对应 `Hash::check` 加 rehash_on_login；只看对错时用 `is_valid()`，但会丢掉升级 | [认证教程的生成密码哈希](guide/13-auth.md#生成密码哈希)，合同见 [AUTH 签发与使用](AUTH.md#签发与使用) |
 | BatchProgress | Map 与 MapReduce 一批子任务的进度：`handle.progress().await?` 返回 `Option<BatchProgress>`，带 `total`、`sealed`、`succeeded`、`failed`、`cancelled`，派生 `pending()`、`is_finished()`、`percent()`；Normal Task 与显式内存模式是 `None`。对应 Laravel `Bus::batch` 的进度，整批结束的回调写 root 上的 `.then` 与 `.catch` | [SPEC 第 7.3 节](SPEC.md#73-normalmap-和-mapreduce) |
 | begin_drain、drain | 停机的两轮逆拓扑遍历。`begin_drain` 只停止接纳新工作，全部返回后才执行 `drain` 等已接纳工作收尾 | [SPEC 第 3.1 节](SPEC.md#31-plugin-系统) |
 | CallFailure | 跨能力出站调用错误共用的分类 trait：`class()`、`may_have_executed()`、`code()`，分工见下方 [失败分类](#失败分类) | [SPEC 第 12.1 节](SPEC.md#121-跨能力调用一览) |
@@ -73,7 +73,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | Resident | 进程集合上的有状态长期实体：每个 `(NAME, ResidentId)` 至多在一个进程上激活，调用严格串行；每种消息写一个带 `#[handles]` 的 `impl Handles<M>` | [RESIDENT](RESIDENT.md) |
 | Result dispatch | `#[dispatch]` 标注的一次请求响应函数，在具备执行资格的进程上执行并等待结果，不创建 TaskId | [SPEC 第 7.8 节](SPEC.md#78-result-dispatch) |
 | RouteGroup | `kxed::http::RouteGroup`：`router.group(prefix, \|group\| ..)` 的闭包拿到的路由表，登记路由的写法与顶层 `Router` 相同，路径接在前缀之后，`layer` 只包这一组；`map_axum`、`merge_axum` 与 `fallback` 只在顶层 | [上手教程的路由分组与局部中间件](guide/02-http.md#路由分组与局部中间件) |
-| SeaOrmAccounts、with_accounts（账户表） | `auth` 加任一 `seaorm-*` 时 `AuthPlugin::new().with_accounts()` 在 `SeaOrmPlugin` 的库上建 `kxed_users` 与恢复码表，对应 Laravel Fortify 的 users 表与注册、登录 action；handler、seeder 与命令用 `ctx.accounts()?` 取 `SeaOrmAccounts`：`register`、`login`（返回 `AccountLogin` 的 `Authenticated` 或 `Challenge`，查库前按来源占 `SOURCE_QUOTA`（60 秒 20 次，Fly 的来源额度是 300 秒 20 次，窗口不同）、按用户名加来源计 `LOGIN_QUOTA`、按账户计 `ACCOUNT_LOGIN_QUOTA`，见 [AUTH 的应用责任](AUTH.md#应用责任)）；面向当前登录者的方法收身份，身份属于别的 guard 时 401：`current`（当前登录者的账户行，停用或已删除 401）、`confirm_password`、`change_password`、`delete`（外键引用时 409）与 `delete_within`（在应用事务里删）；收 `i64` 账户 id 的方法以 `_of` 结尾，账户不存在时返回 `None` 或 `false`，留给运维与 seeder：`find_of`、`change_password_of`、`set_disabled_of`、`reset_totp_of`、`delete_of` 与 `delete_within_of`；`rekey_totp` 不按 id，按当前 `app.key` 重新加密全部账户的 TOTP 密钥（返回 `TotpRekey`，见多义词）；用户名按 NFKC 加小写规整，它也是两步登录与 TOTP 管理的持久化；运维命令是 `auth user` 与 `auth totp`，测试用 `TestApp::create_account`。Fly 后台的账户是另一张表，由 `SeaOrmAccountService` 管理 | [JSON API 教程的用户账户与登录](guide/19-api.md#用户账户与登录)，合同见 [auth README 的 SeaORM 账户表](../plugins/auth/README.md#seaorm-账户表) |
+| SeaOrmAccounts、with_accounts（账户表） | `auth` 加任一 `seaorm-*` 时 `AuthPlugin::new().with_accounts()` 在 `SeaOrmPlugin` 的库上建 `kxed_users` 与恢复码表，对应 Laravel Fortify 的 users 表与注册、登录 action；handler、seeder 与命令用 `ctx.accounts()?` 取 `SeaOrmAccounts`：`register`、`login`（返回 `AccountLogin` 的 `Authenticated` 或 `Challenge`，查库前按来源占 `SOURCE_QUOTA`（60 秒 20 次，Fly 的来源额度是 300 秒 20 次，窗口不同）、按用户名加来源计 `LOGIN_QUOTA`、按账户计 `ACCOUNT_LOGIN_QUOTA`，见 [AUTH 的应用责任](AUTH.md#应用责任)）；面向当前登录者的方法收身份，身份属于别的 guard 时 401：`current`（当前登录者的账户行，停用或已删除 401）、`confirm_password`、`change_password`、`delete_current`（外键引用时 409）与 `delete_current_within`（在应用事务里删）；按 `i64` 账户 id 操作的方法与 Fly 的 `FlyAdmin` 同名，账户不存在时返回 `None` 或 `false`，留给运维与 seeder：`find_by_id`、`set_password`、`set_disabled`、`reset_totp`、`delete_user` 与 `delete_user_within`，`list_users` 按 id 分页；`rekey_totp` 不按 id，按当前 `app.key` 重新加密全部账户的 TOTP 密钥（返回 `TotpRekey`，见平行类型）；用户名按 NFKC 加小写规整，它也是两步登录与 TOTP 管理的持久化；运维命令是 `auth user` 与 `auth totp`，测试用 `TestApp::create_account`。Fly 后台的账户是另一张表，由 `SeaOrmAccountService` 管理 | [JSON API 教程的用户账户与登录](guide/19-api.md#用户账户与登录)，合同见 [auth README 的 SeaORM 账户表](../plugins/auth/README.md#seaorm-账户表) |
 | SecretString、ExposeSecret | 密码、token 与密钥的类型，从 `kxed::config` 引入：能直接从 JSON 与配置反序列化，`Debug` 与报错只显示 `<redacted>`；取值调用 `expose_secret()`，`ExposeSecret` 经 `kxed::prelude` 引入。请求体的密码字段与配置里的密钥用同一个类型 | [认证与授权教程](guide/13-auth.md)，配置里的脱敏见 [配置预检](CONFIGURATION.md#配置预检) |
 | Seeder | 演示与开发数据：实现 `Seeder::run(seed)`，用 `seed.db().await?` 取本次运行的写事务，注册时写 `SeaOrmPlugin::new().seed::<DemoSeeder>()`；`./app db seed` 按登记顺序执行，任一失败整体回滚。服务进程启动时不执行 | [迁移与演示数据教程的演示数据](guide/20-migrations.md#演示数据)，规则见 [SeaORM plugin 的 Seeder](../plugins/seaorm/README.md#seeder) |
 | Settled | 结局已定，原样重发得到同样结果，例如 4xx 业务拒绝、`resident_invalid_id`、结果编解码失败。任何重试都不重发 | [失败分类](#失败分类) |
@@ -84,7 +84,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | TokenScope | 有状态 token 的授权范围：`Account`、`Abilities` 或 `Revoked`，受限 token 的权限是账户权限与 abilities 的交集 | [AUTH](AUTH.md#签发与使用) |
 | topic | `Ws::join(topic)` 加入的命名连接组，成员只登记在连接所在进程；`broadcast(topic, event)` 投递到全部进程上加入了该 topic 的连接，尽力投递、不保证顺序 | [SPEC 第 8 节](SPEC.md#8-presencepush-和-broadcast) |
 | totp_setup、TotpAccounts（TOTP 管理） | `auth` feature 里用户自己管理 TOTP，对应 Laravel Fortify 的两步验证启用、停用与恢复码端点：`TotpSetup` 在取得时绑定账户表，`with_accounts()` 的账户表用 `ctx.accounts()?.totp_setup()`，自己的账户表实现 `TotpAccounts` 后用 `ctx.totp_setup(accounts)?`；`begin` 给出密钥与二维码内容，`confirm` 用第一个码确认后写入并返回恢复码，`disable` 停用，`regenerate_recovery_codes` 换一组恢复码。四个路由挂在 `require_recent_auth` 之后，登录时的第二步见 two_factor_login 条目 | [auth README 的 JSON 应用的 TOTP 管理](../plugins/auth/README.md#json-应用的-totp-管理) |
-| two_factor_login、TwoFactorLogin、TotpSecret | `auth` feature 的 JSON 两步登录：密码验过、账户启用了 TOTP 时，`ctx.two_factor_login()?` 返回的 `TwoFactorLogin` 用 `challenge(&principal)` 签出 challenge，不签发 token；第二步 `open(challenge)` 得到 `PendingLogin`，`verify(&accounts, code)` 校验 6 位 TOTP 码或恢复码，验过才交出要签发的 principal。`TotpSecret` 是应用经 `SecondFactorAccounts::totp` 交回的密钥。对应 Laravel Fortify 的 two-factor challenge；Fly 后台的账户页自带同一流程。用户自己启用与停用 TOTP 见 totp_setup 条目 | [auth README 的 JSON 两步登录](../plugins/auth/README.md#json-两步登录) |
+| two_factor_login、TwoFactorLogin、TotpSecret | `auth` feature 的 JSON 两步登录：密码验过、账户启用了 TOTP 时，`ctx.two_factor_login()?` 返回的 `TwoFactorLogin` 用 `challenge(&principal)` 签出 challenge，不签发 token；第二步 `open(challenge)` 得到 `PendingLogin`，`verify(&accounts, code)` 校验 6 位 TOTP 码或恢复码，验过才交出要签发的 principal。`TotpSecret` 是应用经 `TwoFactorAccounts::totp` 交回的密钥。对应 Laravel Fortify 的 two-factor challenge；Fly 后台的账户页自带同一流程。用户自己启用与停用 TOTP 见 totp_setup 条目 | [auth README 的 JSON 两步登录](../plugins/auth/README.md#json-两步登录) |
 | Uid | `kxed::net::Uid(Bytes)`：业务自定的用户标识，`Ws::bind` 绑定、`push` 寻址，`&str` 与 `String` 可直接传入；同一 uid 可以同时绑定多条连接 | [SPEC 第 8 节](SPEC.md#8-presencepush-和-broadcast) |
 | Unconfirmed（push） | `push` 的结局之一：推送已交出但没有拿到投递确认，可能已送达也可能没有，错误码 `push_unconfirmed`，HTTP 504 | [SPEC 第 8 节](SPEC.md#8-presencepush-和-broadcast) |
 | unique（唯一键）、UniquePolicy、Unique | `#[task(unique = "order:{order_id}")]` 或提交处 `.unique(key)`：同一个 Task 同键的那一条结束前再提交拿回它、不重复入队，对应 Laravel 的 `ShouldBeUnique`。声明加 `unique_until = "started"` 或提交处写 `.unique_until_started(key)` 时只挡到它开始执行，对应 `ShouldBeUniqueUntilProcessing`；两档即 `UniquePolicy::UntilFinished` 与 `UntilStarted`，提交处 `.unique(key)` 只换键、阶段沿用声明，`.unique_until_finished(key)` 不看声明固定挡到结束。测试记录里的键与阶段是 `Unique`，与互斥键的 `Exclusive` 同形。与只认客户端重发的幂等键 `.key` 不同，需要持久 Task 存储 | [后台任务的去重与并发限制](guide/04-tasks.md#去重与并发限制)，合同见 [SPEC 第 7.11 节](SPEC.md#711-死信优先级与队列分组) |
@@ -96,7 +96,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | 队列分组（queue） | `#[task(queue = "..")]` 把一类 Normal Task 的本进程并发限制在该队列的并发之内，名额用尽时其他队列照常执行；声明即存在，不需要配置 | [SPEC 第 7.11 节](SPEC.md#711-死信优先级与队列分组) |
 | 具名监听 | `App::tcp(name, ..)` 与 `App::udp(name, ..)` 注册的业务 TCP、UDP listener，地址取 `server.tcp.listeners.<name>.bind` 与 `server.udp.listeners.<name>.bind` | [SPEC 第 3 节](SPEC.md#3-app-组合根) |
 | 角色与权限 | `Grants` 的两类名字：角色精确匹配；权限 `*` 覆盖全部，以 `.*` 结尾的覆盖该前缀下的权限。handler 用 `require_role`、`require_permission` 判定，缺少时 403 `forbidden`；按 URL 路径与 HTTP method 的策略由 `AuthorizationPlugin` 裁决 | [AUTH 角色与权限](AUTH.md#角色与权限) |
-| <a id="db-identity"></a>库身份 | 事务内写入前判定调用方事务与目标表是否在同一个库的依据，Task 的 `.within` 与 `SqlTaskStore::admit_in`、auth 的 `delete_within`、Fly 的 `delete_user_within` 共用同一比法：PostgreSQL 比库名、`pg_control_system()` 的 `system_identifier` 与表 OID，MySQL 比 `@@server_uuid` 与库名，TiDB 的 `server_uuid` 是固定全零值，改比库名与集群内唯一的 `TIDB_TABLE_ID`，SQLite 比主库文件；只有一侧取到身份时按别的库拒绝，两侧都是内存 SQLite 时不比对。`@@server_uuid` 区分服务器，所以业务事务与目标表要固定连在同一台 MySQL 上，`database.url` 经代理按连接分发到多台时随机被拒。`SeaOrmPlugin::from_connection` 启动时的比对只比服务器与库，不比表 | [Task 存储的事务内接纳](../capabilities/task/STORAGE.md#事务内接纳)，取不到身份时的结局见 [排查表](guide/troubleshooting.md) |
+| <a id="db-identity"></a>库身份 | 事务内写入前判定调用方事务与目标表是否在同一个库的依据，Task 的 `.within` 与 `SqlTaskStore::admit_in`、auth 的 `delete_current_within` 与 `delete_user_within`、Fly 的 `delete_user_within` 共用同一比法：PostgreSQL 比库名、`pg_control_system()` 的 `system_identifier` 与表 OID，MySQL 比 `@@server_uuid` 与库名，TiDB 的 `server_uuid` 是固定全零值，改比库名与集群内唯一的 `TIDB_TABLE_ID`，SQLite 比主库文件；只有一侧取到身份时按别的库拒绝，两侧都是内存 SQLite 时不比对。`@@server_uuid` 区分服务器，所以业务事务与目标表要固定连在同一台 MySQL 上，`database.url` 经代理按连接分发到多台时随机被拒。`SeaOrmPlugin::from_connection` 启动时的比对只比服务器与库，不比表 | [Task 存储的事务内接纳](../capabilities/task/STORAGE.md#事务内接纳)，取不到身份时的结局见 [排查表](guide/troubleshooting.md) |
 | 事务内提交 | `ctx.submit(task).within(&txn)` 与 `ctx.emit(event).within(&txn)` 在调用方的 sea-orm 事务里接纳，事务回滚则 Task 不存在、Event 的订阅者一个都不执行；`emit` 带 `.within` 时全部订阅者（含缺省与 `every_process`）在提交后才执行。事务用 `db.begin_write()` 开在 Task 存储所在的库上，只支持 SQL 存储，自建或经 `App::task_store` 注入都可以；沿用的 `database.url` 只在应用有 Task 声明或 durable 订阅者时打开，否则要显式写 `tasks.storage.url`；方言不同、连接落在同一服务器的别的库或 schema 上（那个库里残留同名 Task 表也算），或语句因缺表被拒时返回 500 `task_transaction_wrong_database`，比法见 [库身份](#db-identity)，连接固定在同一台服务器时重试不会成功；Redis 与显式内存模式返回 500 `task_transaction_unsupported` 或 `event_transaction_unsupported` | [SPEC 第 7.4 节](SPEC.md#74-deadlineretry-和幂等) |
 | 死信（Dead） | `#[task(dead_letter)]` 与 durable 订阅投递的失败终态：重试用尽、业务错误、panic、超时、编解码失败或接管用尽丢失时进入，按 `tasks.dead_letter_retention` 保留。`TaskService::dead_letters` 列出时每条带最后一次失败的 code 与文本（`failure`），可经 `TaskService::requeue_dead` 单条或 `requeue_dead_letters` 逐页重新入队；逐页时第一页按存储时钟定下这一轮，翻页游标 `DeadLetterCursor` 带着这一轮的边界 | [SPEC 第 7.11 节](SPEC.md#711-死信优先级与队列分组) |
 | 显式内存模式 | Task 没有安装 TaskStore 的模式：状态只在进程内存里，Cron 按 Fabric HRW 选 owner，进程消失即丢失 | [SPEC 第 7.5 节](SPEC.md#75-trigger-和-cron-occurrence) |
@@ -195,16 +195,20 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | 视图指纹 | 每个进程每个 mesh tick 算出的 membership 投影指纹（`id`、`generation`、`accepting`、task gates、capabilities、`resident_hosting`），经 Fabric session 推送给每个成员。指纹与本机相同且 3 秒内新鲜的成员数（含本机）达到 quorum 时，放置视图才有效 | [RESIDENT 第 5.2 节](RESIDENT.md#52-视图一致性-quorum) |
 | wire 键 | 声明的 `name` 经 `kxed_core::key_of` 派生的 64 位键，跨进程帧与 Task 存储用它区分声明；两条声明的键相同时启动失败。宏不接受 `kind` 参数 | [SPEC 第 7.12 节](SPEC.md#712-跨进程名字与改名) |
 
+## 平行类型
+
+下面的名字在 auth 与 Fly 各有一份：Fly 不依赖 `kxed-core` 与 auth plugin，同一个业务概念只能各写一个类型。两份的变体与字段一一对应，只差载荷里的 principal 类型；同时 glob 导入时按路径写。
+
+| 名字 | auth（`kxed::plugins::auth`） | Fly（`kxed::plugins::livecell::fly::account`） |
+| --- | --- | --- |
+| `AccountLogin` | `with_accounts()` 账户表 `login` 的结论：`Authenticated(AuthPrincipal)` 直接签发，`Challenge(AuthPrincipal)` 交给 `ctx.two_factor_login()?.challenge(..)`。条目是「SeaOrmAccounts、with_accounts（账户表）」 | `AccountService::login` 的结论：`Authenticated(AccountPrincipal)` 与 `Challenge(AccountPrincipal)`，后者交回 `AccountService::challenge`；Fly 的账户页与 `FlyTwoFactor` 消费它。见 [Fly 的账户与会话](FLY.md#账户与会话) |
+| `TotpRekey` | `SeaOrmAccounts::rekey_totp` 的结果，字段 `rekeyed` 与 `unreadable`，`auth totp rekey` 输出它 | `AccountAdmin::rekey_totp` 的结果，字段相同，`fly totp rekey` 输出它 |
+
+两套账户表上的方法同样按同一组名字对齐，完整对照见 [LAYOUT 的两套账户表对照](LAYOUT.md#两套账户表对照)。
+
 ## 多义词
 
-`AccountLogin`、`generation`、`kind`、`key`、`notify`、`Notification`、`policy`、`routes`、`scheme`、`tenant`、`TotpRekey`、`webhook` 与「删除账户」各有几个互不相关的含义。下面每个词一小节，每个含义一条，写明它出现在哪里；遇到时先按出处认出是哪一个，再查上面表里的对应条目。
-
-### AccountLogin
-
-两个枚举的变体名相同，载荷不同，按 crate 区分；同时 glob 导入时按路径写。
-
-- `kxed::plugins::auth::AccountLogin`：`with_accounts()` 账户表 `login` 的结论，`Authenticated(AuthPrincipal)` 直接签发，`Challenge(AuthPrincipal)` 交给 `ctx.two_factor_login()?.challenge(..)`。条目是「SeaOrmAccounts、with_accounts（账户表）」。
-- Fly 的 `account::AccountLogin`：`AccountService::login` 的结论，`Authenticated(AccountPrincipal)` 与 `Challenge(AccountChallenge)`，Fly 的账户页与 `FlySecondFactors` 消费它。见 [Fly 的账户与会话](FLY.md#账户与会话)。
+`generation`、`kind`、`key`、`notify`、`Notification`、`policy`、`routes`、`scheme`、`tenant`、`webhook` 与「删除账户」各有几个互不相关的含义。下面每个词一小节，每个含义一条，写明它出现在哪里；遇到时先按出处认出是哪一个，再查上面表里的对应条目。
 
 ### generation 与代次
 
@@ -278,13 +282,6 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 - `CurrentTenant` 与 `tenant_route`：从身份取出租户并核对路径参数。条目是「CurrentTenant、tenant_route」。
 - `#[tenant]`：SeaORM 实体上的租户列声明，列名缺省 `tenant_id`，此后 `Entity::find(&ctx)?`、`model.insert(&ctx, &*db)` 这类读写都先传租户，自动加当前租户的条件，不带租户的 `Entity::find()` 编译失败。它是查询构造时加的条件，不是数据库的行级安全。见 [SeaORM plugin 的多租户作用域](../plugins/seaorm/README.md#多租户作用域)。
 
-### TotpRekey
-
-两个结构体的字段同为 `resealed` 与 `unreadable`，属于两个类型，按产生它的账户表区分；同时 glob 导入时按路径写。
-
-- `kxed::plugins::auth::TotpRekey`：`with_accounts()` 账户表 `SeaOrmAccounts::rekey_totp` 的结果，`auth totp rekey` 输出它。条目是「SeaOrmAccounts、with_accounts（账户表）」。
-- `kxed::plugins::fly::account::TotpRekey`：Fly 的 `AccountAdmin::rekey_totp` 的结果，`fly totp rekey` 输出它。见 [Fly 的账户与会话](FLY.md#账户与会话)。
-
 ### webhook
 
 三者都以来源类型 `S: WebhookSource` 为参数，按写在哪里区分：组装 App 时、handler 里调用时、handler 参数里。
@@ -295,10 +292,10 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 
 ### 删除账户
 
-两套账户表各有删除入口，方法名与结局不同，按账户表区分；外键引用时两边都是 409 `account_referenced`，完整对照见 [LAYOUT 的两套账户表对照](LAYOUT.md#两套账户表对照)。
+两套账户表的删除入口同名，结局不同，按账户表区分；外键引用时两边都是 409 `account_referenced`，完整对照见 [LAYOUT 的两套账户表对照](LAYOUT.md#两套账户表对照)。
 
-- `with_accounts()` 账户表的 `SeaOrmAccounts::delete(&identity)`、按 id 的 `delete_of(id)` 与事务内的 `delete_within(&txn, &identity)`、`delete_within_of(&txn, id)`：账户不存在返回 `Ok(false)`，`delete` 与 `delete_of` 在方法内撤销这个账户的认证记录，两个 `delete_within` 随应用事务提交、不撤销。运维命令是 `auth user delete`。条目是「SeaOrmAccounts、with_accounts（账户表）」。
-- Fly 的 `AccountAdmin::delete_user(user)` 与 `SeaOrmAccountService::delete_user_within(&txn, user)`：账户不存在返回 `Denied`，方法只删账户、成员关系与第二因素，认证记录在下一次校验时失效；`delete_user_within` 的事务开在别的库上时返回 `WrongDatabase`（500 `account_transaction_wrong_database`），与 auth 的 `delete_within` 同一比法；handler 里经 `FlyAdmin::delete_user_within` 调用，错误已是 `AppErr`。运维命令 `fly user delete` 在提交后另外撤销认证记录。见 [Fly 的参考实现](FLY.md#参考实现-seaormaccountservice)。
+- `with_accounts()` 账户表的 `SeaOrmAccounts::delete_current(&identity)`、按 id 的 `delete_user(id)` 与事务内的 `delete_current_within(&txn, &identity)`、`delete_user_within(&txn, id)`：账户不存在返回 `Ok(false)`，`delete_current` 与 `delete_user` 在方法内撤销这个账户的认证记录，两个事务内的入口随应用事务提交、不撤销。运维命令是 `auth user delete`。条目是「SeaOrmAccounts、with_accounts（账户表）」。
+- Fly 的 `AccountAdmin::delete_user(user)` 与 `SeaOrmAccountService::delete_user_within(&txn, user)`：账户不存在返回 `Denied`，方法只删账户、成员关系与第二因素，认证记录在下一次校验时失效；`delete_user_within` 的事务开在别的库上时返回 `WrongDatabase`（500 `account_transaction_wrong_database`），与 auth 的同名方法同一比法；handler 里经 `FlyAdmin::delete_user_within` 调用，错误已是 `AppErr`。运维命令 `fly user delete` 在提交后另外撤销认证记录。见 [Fly 的参考实现](FLY.md#参考实现-seaormaccountservice)。
 
 ### push、broadcast 与 notify
 

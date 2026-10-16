@@ -41,7 +41,7 @@ pub(super) async fn an_older_users_table_gains_the_disabled_column(db: &Database
         password: PASSWORD,
     };
     accounts.create_user(account).await.unwrap();
-    let erin = accounts.show_user("erin").await.unwrap().unwrap();
+    let erin = accounts.find_by_username("erin").await.unwrap().unwrap();
     assert!(!erin.disabled);
 }
 
@@ -170,8 +170,8 @@ pub(super) async fn older_usernames_are_normalized(db: &DatabaseConnection) {
             assert!(error.contains(&part), "{part}: {error}");
         }
         // 按用户名定位到的是规整形式的那一行，没规整的旧行只能按 id 选中。
-        assert_eq!(accounts.find_user("Frank").await.unwrap(), Some(lower));
-        let shown = accounts.show_user_by_id(frank).await.unwrap().unwrap();
+        assert_eq!(accounts.user_id("Frank").await.unwrap(), Some(lower));
+        let shown = accounts.find_by_id(frank).await.unwrap().unwrap();
         assert_eq!(shown.username, "Frank");
         accounts.delete_user(frank).await.unwrap();
     }
@@ -183,7 +183,7 @@ pub(super) async fn older_usernames_are_normalized(db: &DatabaseConnection) {
                       AND table_name = 'fly_users' AND column_name = 'username' AND collation_name = 'utf8mb4_bin'";
         assert_eq!(scalar::<i64>(db, binary).await, 1);
     }
-    assert_eq!(accounts.find_user("ERIN").await.unwrap(), Some(erin));
-    let shown = accounts.show_user("erin").await.unwrap().unwrap();
+    assert_eq!(accounts.user_id("ERIN").await.unwrap(), Some(erin));
+    let shown = accounts.find_by_username("erin").await.unwrap().unwrap();
     assert_eq!(shown.username, "erin");
 }

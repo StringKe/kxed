@@ -6,7 +6,7 @@ use axum::{
     response::{IntoResponse, Redirect, Response},
 };
 use forms::PostedForm;
-use kxed_livecell_fly::account::{AccountChallenge, AccountError, AccountLogin, AccountPrincipal};
+use kxed_livecell_fly::account::{AccountError, AccountLogin, AccountPrincipal};
 use kxed_plugin_auth::{AuthPrincipal, LoginOptions};
 use kxed_plugin_session::Session;
 use serde::{Deserialize, Serialize};
@@ -30,12 +30,10 @@ struct Pending {
 }
 
 impl Pending {
-    fn challenge(&self) -> AccountChallenge {
-        AccountChallenge {
-            principal: AccountPrincipal {
-                subject: self.subject.clone(),
-                security_stamp: self.security_stamp.clone(),
-            },
+    fn principal(&self) -> AccountPrincipal {
+        AccountPrincipal {
+            subject: self.subject.clone(),
+            security_stamp: self.security_stamp.clone(),
         }
     }
 }
@@ -63,7 +61,7 @@ async fn load_pending(accounts: &FlyAccounts, session: &Session) -> Result<Pendi
         kxed_livecell::Viewer::authenticated(pending.subject.clone()).with_guard(guard.as_str());
     if !accounts
         .service()?
-        .session_valid(&viewer, &pending.security_stamp)
+        .is_session_valid(&viewer, &pending.security_stamp)
         .await?
     {
         return discard_pending(session).await;
@@ -119,17 +117,17 @@ pub(super) async fn login(
             establish(&accounts, &session, principal, remember).await?;
             Ok(redirect(&accounts.home(None)))
         }
-        AccountLogin::Challenge(challenge) => {
+        AccountLogin::Challenge(principal) => {
             let auth = &accounts.installed()?.auth;
-            validate_principal(&challenge.principal, auth.guard())?;
+            validate_principal(&principal, auth.guard())?;
             auth.logout(&session).await?;
             auth.cycle_session(&session).await?;
             session
                 .insert(
                     session::PENDING_KEY,
                     Pending {
-                        subject: challenge.principal.subject,
-                        security_stamp: challenge.principal.security_stamp,
+                        subject: principal.subject,
+                        security_stamp: principal.security_stamp,
                         expires_at: time::OffsetDateTime::now_utc().unix_timestamp()
                             + accounts.installed()?.config.challenge_ttl.as_secs() as i64,
                         verified: false,
@@ -150,9 +148,9 @@ pub(super) async fn challenge(
 ) -> Result<Response, Failure> {
     forms::verify(&session, &fields).await?;
     let pending = load_pending(&accounts, &session).await?;
-    let challenge = pending.challenge();
+    let challenge = pending.principal();
     let principal = if pending.verified {
-        challenge.principal
+        challenge
     } else {
         let limit = accounts.installed()?.config.max_credential_bytes;
         let result = match fields.field(&fields.code, "challenge", "code", limit) {
@@ -164,7 +162,7 @@ pub(super) async fn challenge(
             Err(issue) => Err(pages::Feedback::Field(issue)),
         };
         match result {
-            Ok(principal) if principal.subject == challenge.principal.subject => principal,
+            Ok(principal) if principal.subject == challenge.subject => principal,
             Ok(_) => return Err(Failure(AccountError::Denied)),
             Err(feedback) => {
                 return pages::challenge_response(&accounts, &session, false, Some(feedback)).await

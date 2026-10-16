@@ -160,7 +160,7 @@ impl SqlAuthStore {
         session: StoredAuthSession,
         audit: &AuthAudit,
     ) -> Result<InsertStatement, AuthError> {
-        if !session.active(audit.now) {
+        if !session.is_active(audit.now) {
             return Err(AuthError::Invalid);
         }
         let body = serde_json::to_string(&session).map_err(|_| AuthError::Invalid)?;

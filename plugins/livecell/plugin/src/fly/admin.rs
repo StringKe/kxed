@@ -1,17 +1,17 @@
-//! 命令与 handler 用的账户管理面：`FlyAccounts::require_admin()` 返回 [`FlyAdmin`]，它的失败已经是带状态码的 `AppErr`。
+//! 命令与 handler 用的账户管理面：`FlyAccounts::admin()` 返回 [`FlyAdmin`]，它的失败已经是带状态码的 `AppErr`。
 //! `AccountError` 属于不依赖 kxed-core 的 Fly，两个 crate 之间写不出 `From`，所以转换放在这一层的方法里。
 
 use kxed_core::{AppErr, StatusCode};
 use kxed_livecell_fly::account::{
-    valid_account_name, valid_tenant_id, AccountAdminRef, AccountError, AccountRecord,
+    is_valid_account_name, is_valid_tenant_id, AccountAdminRef, AccountError, AccountRecord,
     AccountTenant, NewAccount, TotpRekey, MAX_ACCOUNT_NAME_CHARS,
 };
 
 /// 用户名已被占用时 `AppErr` 的 code，并发开户的调用方据此改为取已有账户。
 /// 与 auth `with_accounts()` 同一种失败用 auth 的 code，管两套账户表的脚本按一个 code 判断；只有 Fly 有的失败带 `fly_` 前缀，
-/// 名字规则还管显示名、租户与角色，不同于 auth 的 `username_invalid`。
+/// 名字规则还管显示名、租户与角色，不同于 auth 的 `invalid_username`。
 pub const USERNAME_TAKEN_CODE: &str = "username_taken";
-const PASSWORD_REJECTED_CODE: &str = "password_too_short";
+const PASSWORD_TOO_SHORT_CODE: &str = "password_too_short";
 const INVALID_NAME_CODE: &str = "fly_invalid_name";
 const ACCOUNT_REFERENCED_CODE: &str = "account_referenced";
 const WRONG_DATABASE_CODE: &str = "account_transaction_wrong_database";
@@ -38,7 +38,7 @@ impl FlyAdmin<'_> {
                 "the password must have at least {} characters",
                 self.min_password_chars()
             ))
-            .with_code(PASSWORD_REJECTED_CODE),
+            .with_code(PASSWORD_TOO_SHORT_CODE),
             other => account_error_of(other),
         }
     }
@@ -71,26 +71,27 @@ impl FlyAdmin<'_> {
         created.map_err(|error| self.failure(error))
     }
 
-    pub async fn find_user(&self, username: &str) -> Result<Option<i64>, AppErr> {
-        let found = self.0.find_user(username).await;
+    /// 用户名对应的账户 id，账户不存在时为 `None`。
+    pub async fn user_id(&self, username: &str) -> Result<Option<i64>, AppErr> {
+        let found = self.0.user_id(username).await;
         found.map_err(|error| self.failure(error))
     }
 
     /// 用户名对应的账户 id，账户不存在是 404。
-    pub async fn require_user(&self, username: &str) -> Result<i64, AppErr> {
-        self.find_user(username)
+    pub async fn require_user_id(&self, username: &str) -> Result<i64, AppErr> {
+        self.user_id(username)
             .await?
             .ok_or_else(|| unknown_user(username))
     }
 
-    pub async fn show_user(&self, username: &str) -> Result<Option<AccountRecord>, AppErr> {
-        let found = self.0.show_user(username).await;
+    pub async fn find_by_username(&self, username: &str) -> Result<Option<AccountRecord>, AppErr> {
+        let found = self.0.find_by_username(username).await;
         found.map_err(|error| self.failure(error))
     }
 
-    /// 按账户 id 读，不经用户名规整，见 `AccountAdmin::show_user_by_id`。
-    pub async fn show_user_by_id(&self, user: i64) -> Result<Option<AccountRecord>, AppErr> {
-        let found = self.0.show_user_by_id(user).await;
+    /// 按账户 id 读，不经用户名规整，见 `AccountAdmin::find_by_id`。
+    pub async fn find_by_id(&self, user: i64) -> Result<Option<AccountRecord>, AppErr> {
+        let found = self.0.find_by_id(user).await;
         found.map_err(|error| self.failure(error))
     }
 
@@ -189,15 +190,15 @@ pub(super) fn unknown_user(username: &str) -> AppErr {
 
 /// 命令在读写账户库之前校验写进库的名字：租户 id、租户名与成员角色和账户名同一口径，不合规是 422。
 pub(super) fn check_names(names: &[&str]) -> Result<(), AppErr> {
-    if names.iter().all(|name| valid_account_name(name)) {
+    if names.iter().all(|name| is_valid_account_name(name)) {
         return Ok(());
     }
     Err(account_error_of(AccountError::InvalidName))
 }
 
-/// 租户 id 另要能作一个路径段，见 [`valid_tenant_id`]。
+/// 租户 id 另要能作一个路径段，见 [`is_valid_tenant_id`]。
 pub(super) fn check_tenant_id(id: &str) -> Result<(), AppErr> {
-    if valid_tenant_id(id) {
+    if is_valid_tenant_id(id) {
         return Ok(());
     }
     Err(account_error_of(AccountError::InvalidName))
@@ -216,7 +217,7 @@ pub(crate) fn account_error_of(error: AccountError) -> AppErr {
         }
         AccountError::PasswordRejected => {
             AppErr::unprocessable("the password does not meet the account service's length rule")
-                .with_code(PASSWORD_REJECTED_CODE)
+                .with_code(PASSWORD_TOO_SHORT_CODE)
         }
         AccountError::InvalidName => AppErr::unprocessable(format!(
             "the username, display name, tenant id, tenant name or member role is empty, starts or ends with a space, is longer than {MAX_ACCOUNT_NAME_CHARS} characters, or contains control or invisible characters; a tenant id also cannot contain a slash or be . or .."

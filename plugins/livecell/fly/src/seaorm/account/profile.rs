@@ -1,6 +1,6 @@
 use super::tables::{membership, tenant, user};
 use super::{new_stamp, unavailable, user_id, SeaOrmAccountService};
-use crate::account::{valid_account_name, AccountError, AccountProfile, AccountTenant};
+use crate::account::{is_valid_account_name, AccountError, AccountProfile, AccountTenant};
 use kxed_livecell_sdui::Viewer;
 use sea_orm::sea_query::Expr;
 use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder};
@@ -8,7 +8,11 @@ use subtle::ConstantTimeEq;
 
 impl SeaOrmAccountService {
     /// 每个请求与 WebSocket 帧都会走到这里：安全戳变了或成员关系被撤销，旧 session 立即失效。
-    pub(super) async fn valid(&self, viewer: &Viewer, stamp: &str) -> Result<bool, AccountError> {
+    pub(super) async fn is_stamp_current(
+        &self,
+        viewer: &Viewer,
+        stamp: &str,
+    ) -> Result<bool, AccountError> {
         let Ok(id) = user_id(viewer) else {
             return Ok(false);
         };
@@ -55,7 +59,7 @@ impl SeaOrmAccountService {
     ) -> Result<(), AccountError> {
         let id = user_id(viewer)?;
         let display_name = display_name.trim();
-        if !valid_account_name(display_name) {
+        if !is_valid_account_name(display_name) {
             return Err(AccountError::InvalidName);
         }
         user::Entity::update_many()

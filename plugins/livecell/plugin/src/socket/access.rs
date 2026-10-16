@@ -115,7 +115,7 @@ async fn check(socket: &Ws, viewer: &Viewer, activity: bool) -> Result<(), AppEr
         let result = if activity {
             auth.record_activity(identity.as_ref()).await
         } else {
-            auth.validate_identity(identity.as_ref()).await
+            auth.is_identity_valid(identity.as_ref()).await
         };
         match result {
             Ok(true) => {}

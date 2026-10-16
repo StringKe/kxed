@@ -300,7 +300,7 @@ impl AuthGuards {
                 let sessions = guards.get(identity.guard().as_str())?;
                 match initiator {
                     Initiator::Client => sessions.record_activity(&identity).await.ok(),
-                    Initiator::Server => sessions.validate_identity(&identity).await.ok(),
+                    Initiator::Server => sessions.is_identity_valid(&identity).await.ok(),
                 }
             }
         })

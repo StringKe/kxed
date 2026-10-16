@@ -34,7 +34,7 @@ async fn login_rotates_the_session_and_logout_revokes_the_original_viewer() {
     assert_eq!(fixture.browser.login().await.status, StatusCode::SEE_OTHER);
     assert_ne!(fixture.browser.cookie, original);
     let viewer = fixture.viewer().await;
-    assert!(fixture.accounts.valid(&viewer).await.unwrap());
+    assert!(fixture.accounts.is_session_valid(&viewer).await.unwrap());
     let profile = fixture.browser.get("/account/profile").await;
     assert_eq!(
         fixture
@@ -44,7 +44,7 @@ async fn login_rotates_the_session_and_logout_revokes_the_original_viewer() {
             .status,
         StatusCode::SEE_OTHER
     );
-    assert!(!fixture.accounts.valid(&viewer).await.unwrap());
+    assert!(!fixture.accounts.is_session_valid(&viewer).await.unwrap());
     assert!(!fixture
         .accounts
         .allows("admin", &viewer, "/admin")
@@ -64,13 +64,13 @@ async fn tenant_switch_is_authorized_and_old_page_identity_is_revoked() {
         .post("/account/tenant", &profile.csrf(), &[("tenant", "beta")])
         .await;
     assert_eq!(denied.status, StatusCode::FORBIDDEN);
-    assert!(fixture.accounts.valid(&original).await.unwrap());
+    assert!(fixture.accounts.is_session_valid(&original).await.unwrap());
     let switched = fixture
         .browser
         .post("/account/tenant", &denied.csrf(), &[("tenant", "alpha")])
         .await;
     assert_eq!(switched.location.as_deref(), Some("/t/alpha/work"));
-    assert!(!fixture.accounts.valid(&original).await.unwrap());
+    assert!(!fixture.accounts.is_session_valid(&original).await.unwrap());
     let viewer = fixture.viewer().await;
     assert_eq!(viewer.tenant(), Some("alpha"));
     assert_eq!(
@@ -82,7 +82,7 @@ async fn tenant_switch_is_authorized_and_old_page_identity_is_revoked() {
         StatusCode::OK
     );
     fixture.directory.revoke_tenant();
-    assert!(!fixture.accounts.valid(&viewer).await.unwrap());
+    assert!(!fixture.accounts.is_session_valid(&viewer).await.unwrap());
     assert_eq!(
         fixture.browser.get("/t/alpha/work").await.status,
         StatusCode::FORBIDDEN
@@ -123,7 +123,7 @@ async fn challenge_requires_the_second_factor_and_consumes_recovery_once() {
         StatusCode::SEE_OTHER
     );
     let viewer = fixture.viewer().await;
-    assert!(fixture.accounts.valid(&viewer).await.unwrap());
+    assert!(fixture.accounts.is_session_valid(&viewer).await.unwrap());
     let mut second = Browser {
         router: fixture.browser.router.clone(),
         cookie: None,
@@ -142,7 +142,7 @@ async fn challenge_requires_the_second_factor_and_consumes_recovery_once() {
         StatusCode::UNAUTHORIZED
     );
     fixture.directory.revoke();
-    assert!(!fixture.accounts.valid(&viewer).await.unwrap());
+    assert!(!fixture.accounts.is_session_valid(&viewer).await.unwrap());
     fixture.running.shutdown().await.unwrap();
 }
 
@@ -292,7 +292,7 @@ async fn totp_setup_is_pending_until_confirmation_and_disable_revokes_authentica
         .await;
     assert!(setup.html.contains("test-secret"));
     assert!(setup.html.contains("recovery-code"));
-    assert!(fixture.accounts.valid(&before).await.unwrap());
+    assert!(fixture.accounts.is_session_valid(&before).await.unwrap());
     let invalid = fixture
         .browser
         .post(
@@ -315,7 +315,7 @@ async fn totp_setup_is_pending_until_confirmation_and_disable_revokes_authentica
             .as_deref(),
         Some("/account/login")
     );
-    assert!(!fixture.accounts.valid(&before).await.unwrap());
+    assert!(!fixture.accounts.is_session_valid(&before).await.unwrap());
     fixture.browser.login().await;
     let challenge = fixture.browser.get("/account/challenge").await;
     fixture
@@ -337,6 +337,6 @@ async fn totp_setup_is_pending_until_confirmation_and_disable_revokes_authentica
             &[("current_password", "correct-password"), ("code", "123456")],
         )
         .await;
-    assert!(!fixture.accounts.valid(&viewer).await.unwrap());
+    assert!(!fixture.accounts.is_session_valid(&viewer).await.unwrap());
     fixture.running.shutdown().await.unwrap();
 }

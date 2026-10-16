@@ -69,7 +69,7 @@ impl SeaOrmAccountService {
             .exec(&self.db)
             .await
             .map_err(unavailable)?;
-        report.resealed += written.rows_affected;
+        report.rekeyed += written.rows_affected;
         Ok(())
     }
 }

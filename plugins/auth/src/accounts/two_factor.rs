@@ -1,11 +1,11 @@
-//! `SecondFactorAccounts` 与 `TotpAccounts` 的 SeaORM 实现：登录第二步直接收 `&SeaOrmAccounts`，TOTP 管理经 `totp_setup()` 绑定这张表。
+//! `TwoFactorAccounts` 与 `TotpAccounts` 的 SeaORM 实现：登录第二步直接收 `&SeaOrmAccounts`，TOTP 管理经 `totp_setup()` 绑定这张表。
 
 use super::entity::{user_recovery_codes, users};
 use super::{unavailable, user_id, SeaOrmAccounts};
 use crate::stateful::store::begin_detached;
 use crate::{
-    verify_recovery_code, AuthError, SecondFactorAccounts, StoredTotp, TotpAccounts, TotpSecret,
-    TotpSetup, UnavailableCause,
+    verify_recovery_code, AuthError, StoredTotp, TotpAccounts, TotpSecret, TotpSetup,
+    TwoFactorAccounts, UnavailableCause,
 };
 use sea_orm::sea_query::Expr;
 use sea_orm::{ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter, Set, TransactionOptions};
@@ -65,7 +65,7 @@ impl SeaOrmAccounts {
     }
 }
 
-impl SecondFactorAccounts for SeaOrmAccounts {
+impl TwoFactorAccounts for SeaOrmAccounts {
     async fn security_stamp(&self, subject: &str) -> Result<Option<String>, AuthError> {
         Ok(self
             .table

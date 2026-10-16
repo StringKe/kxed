@@ -1,6 +1,6 @@
 use super::{
-    AccountAdminRef, AccountChallenge, AccountError, AccountLogin, AccountPrincipal,
-    AccountProfile, AccountTenant, TotpEnrollment,
+    AccountAdminRef, AccountError, AccountLogin, AccountPrincipal, AccountProfile, AccountTenant,
+    PendingTotp,
 };
 use kxed_livecell_sdui::Viewer;
 use std::future::Future;
@@ -19,15 +19,15 @@ pub trait AccountService: Send + Sync + 'static {
         source: Option<IpAddr>,
     ) -> impl Future<Output = Result<AccountLogin, AccountError>> + Send;
 
-    /// 验证码和恢复码只允许消费一次，过期挑战和已变更的安全戳必须拒绝。
+    /// `principal` 是 `AccountLogin::Challenge` 给出的那一个。验证码和恢复码只允许消费一次，过期挑战和已变更的安全戳必须拒绝。
     /// 失败次数按账户计数并限流，新挑战不重置计数。
     fn challenge(
         &self,
-        challenge: &AccountChallenge,
+        principal: &AccountPrincipal,
         code: &str,
     ) -> impl Future<Output = Result<AccountPrincipal, AccountError>> + Send;
 
-    fn session_valid(
+    fn is_session_valid(
         &self,
         viewer: &Viewer,
         security_stamp: &str,
@@ -75,7 +75,7 @@ pub trait AccountService: Send + Sync + 'static {
         &self,
         viewer: &Viewer,
         password: &str,
-    ) -> impl Future<Output = Result<TotpEnrollment, AccountError>> + Send;
+    ) -> impl Future<Output = Result<PendingTotp, AccountError>> + Send;
 
     fn confirm_totp(
         &self,
@@ -111,18 +111,18 @@ impl<S: AccountService> AccountService for Arc<S> {
 
     fn challenge(
         &self,
-        challenge: &AccountChallenge,
+        principal: &AccountPrincipal,
         code: &str,
     ) -> impl Future<Output = Result<AccountPrincipal, AccountError>> + Send {
-        S::challenge(self, challenge, code)
+        S::challenge(self, principal, code)
     }
 
-    fn session_valid(
+    fn is_session_valid(
         &self,
         viewer: &Viewer,
         security_stamp: &str,
     ) -> impl Future<Output = Result<bool, AccountError>> + Send {
-        S::session_valid(self, viewer, security_stamp)
+        S::is_session_valid(self, viewer, security_stamp)
     }
 
     fn allows(
@@ -177,7 +177,7 @@ impl<S: AccountService> AccountService for Arc<S> {
         &self,
         viewer: &Viewer,
         password: &str,
-    ) -> impl Future<Output = Result<TotpEnrollment, AccountError>> + Send {
+    ) -> impl Future<Output = Result<PendingTotp, AccountError>> + Send {
         S::begin_totp(self, viewer, password)
     }
 

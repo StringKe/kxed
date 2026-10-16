@@ -4,7 +4,7 @@ use super::limits::{
 use super::tables::{recovery_code, user};
 use super::username::normalized;
 use super::{codes, now, unavailable, SeaOrmAccountService};
-use crate::account::{AccountChallenge, AccountError, AccountLogin, AccountPrincipal};
+use crate::account::{AccountError, AccountLogin, AccountPrincipal};
 use sea_orm::sea_query::Expr;
 use sea_orm::{ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter};
 use std::net::IpAddr;
@@ -148,7 +148,7 @@ impl SeaOrmAccountService {
             security_stamp: found.stamp,
         };
         Ok(if found.totp_secret.is_some() {
-            AccountLogin::Challenge(AccountChallenge { principal })
+            AccountLogin::Challenge(principal)
         } else {
             AccountLogin::Authenticated(principal)
         })
@@ -175,12 +175,11 @@ impl SeaOrmAccountService {
         Ok(())
     }
 
-    pub(super) async fn second_factor(
+    pub(super) async fn two_factor(
         &self,
-        challenge: &AccountChallenge,
+        principal: &AccountPrincipal,
         code: &str,
     ) -> Result<AccountPrincipal, AccountError> {
-        let principal = &challenge.principal;
         let id: i64 = principal
             .subject
             .parse()
@@ -201,7 +200,7 @@ impl SeaOrmAccountService {
             .await
             .map_err(unavailable)?
         {
-            metrics::counter!(SATURATED_METRIC, "limit" => "second_factor").increment(1);
+            metrics::counter!(SATURATED_METRIC, "limit" => "two_factor").increment(1);
             if let Some(suppressed) = self.challenge_saturated_warnings.admit() {
                 tracing::warn!(
                     user = id,

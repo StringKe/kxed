@@ -110,7 +110,7 @@ impl AuthSessions {
         self.store.health().await
     }
 
-    pub async fn validate_identity(&self, identity: &Identity) -> Result<bool, AuthError> {
+    pub async fn is_identity_valid(&self, identity: &Identity) -> Result<bool, AuthError> {
         self.check_identity(identity, false).await
     }
 
@@ -215,7 +215,7 @@ impl AuthSessions {
         &self,
         id: &str,
     ) -> Result<Option<StoredAuthSession>, AuthError> {
-        if !token::valid_id(id) {
+        if !token::is_valid_id(id) {
             return Ok(None);
         }
         self.store.load(id, now()?, false).await
@@ -226,12 +226,12 @@ impl AuthSessions {
         record: StoredAuthSession,
         touch: bool,
     ) -> Result<Option<StoredAuthSession>, AuthError> {
-        if !self.owned_and_valid(&record).await? {
+        if !self.is_owned_and_valid(&record).await? {
             return Ok(None);
         }
         if record.info.kind == AuthKind::Session {
             #[cfg(feature = "session")]
-            if !self.cookie_valid(&record).await? {
+            if !self.is_cookie_valid(&record).await? {
                 return Ok(None);
             }
             #[cfg(not(feature = "session"))]
@@ -240,7 +240,7 @@ impl AuthSessions {
         self.reread(record, touch).await
     }
 
-    async fn owned_and_valid(&self, record: &StoredAuthSession) -> Result<bool, AuthError> {
+    async fn is_owned_and_valid(&self, record: &StoredAuthSession) -> Result<bool, AuthError> {
         // 两个 guard 误用同一存储 namespace 时，拒绝把另一套用户体系的记录当成本 guard 的身份。
         if record.info.guard != self.guard {
             return Err(AuthError::unavailable_by(
@@ -248,7 +248,7 @@ impl AuthSessions {
                 &self.guard,
             ));
         }
-        self.principal_valid(record).await
+        self.is_principal_valid(record).await
     }
 
     async fn reread(
@@ -260,8 +260,8 @@ impl AuthSessions {
         self.store.load(&record.info.id, now()?, touch).await
     }
 
-    async fn principal_valid(&self, record: &StoredAuthSession) -> Result<bool, AuthError> {
-        let check = ErasedValidator::valid(&*self.validator, record);
+    async fn is_principal_valid(&self, record: &StoredAuthSession) -> Result<bool, AuthError> {
+        let check = ErasedValidator::is_valid(&*self.validator, record);
         tokio::time::timeout(self.config.operation_timeout, check)
             .await
             .map_err(|_| {
@@ -269,7 +269,7 @@ impl AuthSessions {
             })?
     }
 
-    /// 调用方已用 `principal_valid` 校验过 record；这里不再调用验证器，避免一次签发触发两次账户查询。
+    /// 调用方已用 `is_principal_valid` 校验过 record；这里不再调用验证器，避免一次签发触发两次账户查询。
     async fn persist(
         &self,
         record: StoredAuthSession,

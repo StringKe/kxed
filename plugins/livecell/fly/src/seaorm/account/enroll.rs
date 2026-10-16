@@ -5,7 +5,7 @@ use super::{
     codes, new_stamp, now, random_bytes, unavailable, user_id, SeaOrmAccountService,
     TOTP_ENROLLMENT_SECONDS,
 };
-use crate::account::{AccountError, TotpEnrollment};
+use crate::account::{AccountError, PendingTotp};
 use kxed_livecell_sdui::Viewer;
 use sea_orm::sea_query::Expr;
 use sea_orm::{ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter, Set, TransactionTrait};
@@ -63,7 +63,7 @@ impl SeaOrmAccountService {
         &self,
         viewer: &Viewer,
         password: &str,
-    ) -> Result<TotpEnrollment, AccountError> {
+    ) -> Result<PendingTotp, AccountError> {
         let id = user_id(viewer)?;
         self.confirm_password(id, password).await?;
         let found = self.user(id).await?;
@@ -91,7 +91,7 @@ impl SeaOrmAccountService {
         delete_codes(&txn, id, Some(true)).await?;
         insert_codes(&txn, id, &codes).await?;
         txn.commit().await.map_err(unavailable)?;
-        Ok(TotpEnrollment {
+        Ok(PendingTotp {
             secret: codes::encoded_secret(&secret),
             uri: codes::provisioning_uri(&self.issuer, &found.username, &secret),
             recovery_codes: codes.into_iter().map(|(code, _, _)| code).collect(),

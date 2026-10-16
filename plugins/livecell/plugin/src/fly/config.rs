@@ -12,11 +12,11 @@ pub struct FlyAccountConfig {
     pub max_form_bytes: usize,
     pub max_credential_bytes: usize,
     /// `FlyAccountPlugin::seaorm` 加密 TOTP 密钥用的 32 字节密钥，64 个十六进制字符。不写时从 `app.key` 派生，
-    /// 随 `app.previous_keys` 轮换；写了就只用它，轮换前的旧值写进 `totp_previous_keys`。
+    /// 随 `app.previous_keys` 轮换；写了就只用它，轮换前的旧值写进 `previous_totp_keys`。
     pub totp_key: Option<SecretString>,
     /// 只用于解开旧密文的 `totp_key`，校验通过的账户按当前密钥重新加密。
     #[serde(default)]
-    pub totp_previous_keys: Vec<SecretString>,
+    pub previous_totp_keys: Vec<SecretString>,
     /// 验证器 App 里显示的服务名。
     pub totp_issuer: String,
 }
@@ -25,13 +25,13 @@ pub struct FlyAccountConfig {
 kxed_core::config_section!(
     FlyAccountConfig,
     plugins = [crate::FlyAccountPlugin],
-    secret_keys = ["totp_key", "totp_previous_keys"]
+    secret_keys = ["totp_key", "previous_totp_keys"]
 );
 #[cfg(feature = "fly-seaorm")]
 kxed_core::config_section!(
     FlyAccountConfig,
     plugins = [crate::FlyAccountPlugin, crate::FlyDatabaseAccountPlugin],
-    secret_keys = ["totp_key", "totp_previous_keys"]
+    secret_keys = ["totp_key", "previous_totp_keys"]
 );
 
 impl ConfigSection for FlyAccountConfig {
@@ -65,13 +65,13 @@ impl ConfigSection for FlyAccountConfig {
         if self
             .totp_key
             .iter()
-            .chain(&self.totp_previous_keys)
+            .chain(&self.previous_totp_keys)
             .any(|key| !is_totp_key(key.expose_secret()))
         {
             return Err(invalid(TOTP_KEY_RULE));
         }
-        if self.totp_key.is_none() && !self.totp_previous_keys.is_empty() {
-            return Err(invalid("totp_previous_keys requires totp_key; keys derived from app.key rotate with app.previous_keys"));
+        if self.totp_key.is_none() && !self.previous_totp_keys.is_empty() {
+            return Err(invalid("previous_totp_keys requires totp_key; keys derived from app.key rotate with app.previous_keys"));
         }
         if self.totp_issuer.trim().is_empty() || self.totp_issuer.chars().any(char::is_control) {
             return Err(invalid(
@@ -83,7 +83,7 @@ impl ConfigSection for FlyAccountConfig {
 }
 
 pub(crate) const TOTP_KEY_RULE: &str =
-    "totp_key and totp_previous_keys must be 64 hexadecimal characters shared by every process";
+    "totp_key and previous_totp_keys must be 64 hexadecimal characters shared by every process";
 
 fn is_totp_key(key: &str) -> bool {
     key.len() == 64 && key.bytes().all(|byte| byte.is_ascii_hexdigit())

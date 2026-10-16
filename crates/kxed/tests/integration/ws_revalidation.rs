@@ -21,7 +21,7 @@ type Client =
 struct Active;
 
 impl AuthSessionValidator for Active {
-    async fn valid(&self, _: &StoredAuthSession) -> Result<bool, AuthError> {
+    async fn is_valid(&self, _: &StoredAuthSession) -> Result<bool, AuthError> {
         Ok(true)
     }
 }
@@ -109,7 +109,7 @@ async fn a_revoked_token_fails_the_next_role_check_on_an_upgraded_socket() {
 struct Counted(Arc<AtomicUsize>);
 
 impl AuthSessionValidator for Counted {
-    async fn valid(&self, _: &StoredAuthSession) -> Result<bool, AuthError> {
+    async fn is_valid(&self, _: &StoredAuthSession) -> Result<bool, AuthError> {
         self.0.fetch_add(1, Ordering::SeqCst);
         Ok(true)
     }

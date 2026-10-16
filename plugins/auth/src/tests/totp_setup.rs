@@ -1,7 +1,7 @@
 use crate::{
-    verify_recovery_code, AuthError, AuthPrincipal, SecondFactorAccounts, StoredTotp, TotpAccounts,
-    TotpSecret, TotpSetup, TwoFactorLogin, RECOVERY_CODE_COUNT, SECOND_FACTOR_QUOTA,
-    TOTP_STEP_SECONDS,
+    verify_recovery_code, AuthError, AuthPrincipal, StoredTotp, TotpAccounts, TotpSecret,
+    TotpSetup, TwoFactorAccounts, TwoFactorLogin, RECOVERY_CODE_COUNT, TOTP_STEP_SECONDS,
+    TWO_FACTOR_QUOTA,
 };
 use kxed_core::crypto::{AppKey, Signer, MIN_APP_KEY_BYTES};
 use kxed_core::{AppErr, GuardName, Identity, StatusCode};
@@ -18,7 +18,7 @@ struct Account {
     recovery: Arc<Mutex<Vec<String>>>,
 }
 
-impl SecondFactorAccounts for Account {
+impl TwoFactorAccounts for Account {
     async fn security_stamp(&self, _subject: &str) -> Result<Option<String>, AuthError> {
         Ok(None)
     }
@@ -139,7 +139,7 @@ async fn enabling_takes_effect_only_after_the_first_code_and_burns_its_step() {
         code_of(totp.confirm(&alice, &enrollment.setup, "abcdef").await),
         (
             StatusCode::UNPROCESSABLE_ENTITY,
-            Some("totp_code_invalid".to_owned())
+            Some("totp_invalid_code".to_owned())
         )
     );
     let code = current_code(&enrollment.secret);
@@ -150,11 +150,11 @@ async fn enabling_takes_effect_only_after_the_first_code_and_burns_its_step() {
     assert_eq!(codes.len(), RECOVERY_CODE_COUNT);
     assert_eq!(
         code_of(totp.begin(&alice, "Acme", "alice").await),
-        conflict("two_factor_enabled")
+        conflict("totp_already_enabled")
     );
     assert_eq!(
         code_of(totp.confirm(&alice, &enrollment.setup, &code).await),
-        conflict("two_factor_enabled")
+        conflict("totp_already_enabled")
     );
 
     let login = TwoFactorLogin::new(
@@ -171,7 +171,7 @@ async fn enabling_takes_effect_only_after_the_first_code_and_burns_its_step() {
             .await
             .unwrap_err()
             .code(),
-        Some("second_factor_invalid"),
+        Some("invalid_two_factor"),
         "the confirming code cannot be replayed at login"
     );
     login
@@ -190,7 +190,7 @@ async fn a_setup_token_belongs_to_one_account_and_guard() {
     let code = current_code(&enrollment.secret);
     let invalid = (
         StatusCode::UNPROCESSABLE_ENTITY,
-        Some("totp_setup_invalid".to_owned()),
+        Some("totp_invalid_setup".to_owned()),
     );
     assert_eq!(
         code_of(totp.confirm(&user("8"), &enrollment.setup, &code).await),
@@ -224,7 +224,7 @@ async fn confirmation_failures_share_the_login_second_factor_count() {
         .open(&login.challenge(&AuthPrincipal::new("7")).unwrap())
         .unwrap();
     pending.verify(&accounts, "123456").await.unwrap_err();
-    for _ in 1..SECOND_FACTOR_QUOTA.burst() {
+    for _ in 1..TWO_FACTOR_QUOTA.burst() {
         assert_eq!(
             code_of(totp.confirm(&alice, &enrollment.setup, "000000x").await).0,
             StatusCode::UNPROCESSABLE_ENTITY
@@ -246,7 +246,7 @@ async fn regenerating_replaces_every_recovery_code_and_disabling_clears_them() {
     let (totp, alice) = (setup(&accounts), user("7"));
     assert_eq!(
         code_of(totp.regenerate_recovery_codes(&alice).await),
-        conflict("two_factor_not_enabled")
+        conflict("totp_not_enabled")
     );
     let enrollment = totp.begin(&alice, "Acme", "alice").await.unwrap();
     let code = current_code(&enrollment.secret);

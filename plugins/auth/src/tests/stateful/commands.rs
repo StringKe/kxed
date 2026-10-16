@@ -126,23 +126,25 @@ async fn sessions_and_revoke_act_on_one_subject_in_a_shared_store() {
             .unwrap();
     }
     let ctx = running.app().clone();
-    let listed = run(&ctx, &["auth", "sessions"], &subject("alice"))
+    let listed = run(&ctx, &["auth", "session", "list"], &subject("alice"))
         .await
         .unwrap();
     assert_eq!(listed.to_json().as_array().unwrap().len(), 2);
 
     let mut phone = subject("alice");
     phone.push("device", "phone");
-    let revoked = run(&ctx, &["auth", "revoke"], &phone).await.unwrap();
+    let revoked = run(&ctx, &["auth", "session", "revoke"], &phone)
+        .await
+        .unwrap();
     assert_eq!(revoked.to_json(), json!({ "revoked": 1 }));
-    let left = run(&ctx, &["auth", "sessions"], &subject("alice"))
+    let left = run(&ctx, &["auth", "session", "list"], &subject("alice"))
         .await
         .unwrap()
         .to_json();
     assert_eq!(left.as_array().unwrap().len(), 1);
     assert_eq!(left[0]["device"], json!("laptop"));
     assert!(left[0]["expires_at_ms"].is_u64());
-    let bob = run(&ctx, &["auth", "sessions"], &subject("bob"))
+    let bob = run(&ctx, &["auth", "session", "list"], &subject("bob"))
         .await
         .unwrap();
     assert_eq!(bob.to_json().as_array().unwrap().len(), 1);
@@ -150,7 +152,7 @@ async fn sessions_and_revoke_act_on_one_subject_in_a_shared_store() {
     // 写错的 guard 在 `check` 里就结束：确认提示之前，一条记录都没有撤销。
     let mut mistyped = subject("bob");
     mistyped.push("guard", "amdin");
-    let error = check(&ctx, &["auth", "revoke"], &mistyped)
+    let error = check(&ctx, &["auth", "session", "revoke"], &mistyped)
         .await
         .unwrap_err();
     assert_eq!(error.code(), Some(kxed_core::command::USAGE_CODE));
@@ -159,7 +161,7 @@ async fn sessions_and_revoke_act_on_one_subject_in_a_shared_store() {
         "{error}"
     );
     assert!(error.to_string().contains("declared: "), "{error}");
-    let bob = run(&ctx, &["auth", "sessions"], &subject("bob"))
+    let bob = run(&ctx, &["auth", "session", "list"], &subject("bob"))
         .await
         .unwrap();
     assert_eq!(bob.to_json().as_array().unwrap().len(), 1);
@@ -174,9 +176,13 @@ async fn a_process_local_store_is_refused() {
         .boot()
         .await
         .unwrap();
-    let error = run(running.app(), &["auth", "prune"], &ParsedArgs::new())
-        .await
-        .unwrap_err();
+    let error = run(
+        running.app(),
+        &["auth", "session", "prune"],
+        &ParsedArgs::new(),
+    )
+    .await
+    .unwrap_err();
     assert_eq!(error.status(), StatusCode::SERVICE_UNAVAILABLE);
     assert!(error.to_string().contains("process memory"), "{error}");
     running.shutdown().await.unwrap();
@@ -190,9 +196,13 @@ async fn prune_reports_more_only_when_a_run_reaches_the_row_bound() {
         .boot()
         .await
         .unwrap();
-    let nothing = run(running.app(), &["auth", "prune"], &ParsedArgs::new())
-        .await
-        .unwrap();
+    let nothing = run(
+        running.app(),
+        &["auth", "session", "prune"],
+        &ParsedArgs::new(),
+    )
+    .await
+    .unwrap();
     assert_eq!(nothing.to_json(), json!({ "pruned": 0, "more": false }));
     running.shutdown().await.unwrap();
 
@@ -235,10 +245,14 @@ async fn prune_runs_in_cleanup_batches_up_to_the_row_bound() {
             .boot()
             .await
             .unwrap();
-        let pruned = run(running.app(), &["auth", "prune"], &ParsedArgs::new())
-            .await
-            .unwrap()
-            .to_json();
+        let pruned = run(
+            running.app(),
+            &["auth", "session", "prune"],
+            &ParsedArgs::new(),
+        )
+        .await
+        .unwrap()
+        .to_json();
         running.shutdown().await.unwrap();
         assert_eq!(*prunes.limits.lock().unwrap(), limits);
         assert_eq!(pruned["more"], json!(more), "{pruned}");
@@ -251,7 +265,7 @@ async fn prune_runs_in_cleanup_batches_up_to_the_row_bound() {
 #[tokio::test]
 async fn missing_registrations_have_stable_codes() {
     let bare = AppCtx::new(kxed_core::plugin::AppState::default());
-    let error = run(&bare, &["auth", "sessions"], &subject("alice"))
+    let error = run(&bare, &["auth", "session", "list"], &subject("alice"))
         .await
         .unwrap_err();
     assert_eq!(error.status(), StatusCode::UNPROCESSABLE_ENTITY);
@@ -261,9 +275,13 @@ async fn missing_registrations_have_stable_codes() {
         .boot()
         .await
         .unwrap();
-    let error = run(running.app(), &["auth", "sessions"], &subject("alice"))
-        .await
-        .unwrap_err();
+    let error = run(
+        running.app(),
+        &["auth", "session", "list"],
+        &subject("alice"),
+    )
+    .await
+    .unwrap_err();
     assert_eq!(error.status(), StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(error.code(), Some("auth_store_not_registered"));
     running.shutdown().await.unwrap();

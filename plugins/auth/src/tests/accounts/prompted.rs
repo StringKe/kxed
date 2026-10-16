@@ -26,7 +26,7 @@ pub(super) async fn contract(running: &RunningPluginHarness) {
         let shown = (decl.target)(&mut *parsed, &ctx).await.unwrap();
         assert_eq!(shown, Some(format!("user {first} {name:?}")), "{path:?}");
 
-        assert!(accounts.delete_of(first).await.unwrap());
+        assert!(accounts.delete_user(first).await.unwrap());
         let second = accounts.register(&name, password()).await.unwrap();
         let gone = (decl.run)(parsed, ctx.clone()).await.unwrap_err();
         assert_eq!(gone.status().as_u16(), 404, "{path:?}");
@@ -34,7 +34,7 @@ pub(super) async fn contract(running: &RunningPluginHarness) {
             gone.to_string().contains(&format!("id {first}")),
             "{path:?}: {gone}"
         );
-        let kept = accounts.find_of(account_id(&second.subject)).await;
+        let kept = accounts.find_by_id(account_id(&second.subject)).await;
         assert!(!kept.unwrap().unwrap().disabled, "{path:?}");
         assert!(accounts.login(&name, password()).await.is_ok(), "{path:?}");
     }

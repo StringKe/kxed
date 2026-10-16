@@ -10,7 +10,7 @@
 
 ## 身份复查
 
-带身份的连接按 subject 登记，`revoke(subject, RevokeScope::All)` 与 `disconnect_user` 立即以 close code 4001 关闭它。登出、按会话、设备或 `Except` 撤销与闲置到期分不出是哪条连接，由 handler 每秒复查一次发现：经 `IdentityRevalidation` 以 `Initiator::Server` 调用 `validate_identity`，不延长闲置期限。身份失效时先退出全部 topic（presence 成员随之离开）、解除登记，再发 `{"type":"unauthorized"}` 并关闭连接，`KxedChannels` 收到后不重连，按 `onClosed(4001, "unauthorized")` 交给应用。匿名连接不复查。
+带身份的连接按 subject 登记，`revoke(subject, RevokeScope::All)` 与 `disconnect_user` 立即以 close code 4001 关闭它。登出、按会话、设备或 `Except` 撤销与闲置到期分不出是哪条连接，由 handler 每秒复查一次发现：经 `IdentityRevalidation` 以 `Initiator::Server` 调用 `is_identity_valid`，不延长闲置期限。身份失效时先退出全部 topic（presence 成员随之离开）、解除登记，再发 `{"type":"unauthorized"}` 并关闭连接，`KxedChannels` 收到后不重连，按 `onClosed(4001, "unauthorized")` 交给应用。匿名连接不复查。
 
 认证存储不可用（复查超时或报错）与身份失效分开处理：
 

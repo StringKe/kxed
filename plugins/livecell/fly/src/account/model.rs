@@ -14,15 +14,12 @@ impl std::fmt::Debug for AccountPrincipal {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct AccountChallenge {
-    pub principal: AccountPrincipal,
-}
-
+/// 两支都带账户当前的安全戳；变体与 auth 的 `AccountLogin` 同形。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AccountLogin {
     Authenticated(AccountPrincipal),
-    Challenge(AccountChallenge),
+    /// 账户启用了 TOTP：第二步把它交回 `AccountService::challenge`，验过才签发。
+    Challenge(AccountPrincipal),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -39,7 +36,7 @@ pub struct AccountTenant {
 }
 
 /// 密钥只在设置页面显示，服务必须在确认验证码前保留为待启用状态。
-pub struct TotpEnrollment {
+pub struct PendingTotp {
     pub secret: String,
     pub uri: String,
     pub recovery_codes: Vec<String>,

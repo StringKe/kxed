@@ -885,11 +885,11 @@ async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
 
 TOTP 分三个表单。
 
-`TotpChallenge` 是六位数字验证。控件带 `inputmode="numeric"` 与 `autocomplete="one-time-code"`，`Rule::regex("[0-9]{6}")` 同时产出 `pattern` 属性与服务端判定。
+`TotpChallengeForm` 是六位数字验证。控件带 `inputmode="numeric"` 与 `autocomplete="one-time-code"`，`Rule::regex("[0-9]{6}")` 同时产出 `pattern` 属性与服务端判定。
 
-`TotpSetup` 展示密钥与 otpauth URI，两者只读可复制并排除在提交面之外。二维码是 `qr(Html)` 插槽，不引入二维码库。恢复码列表配一个 `Rule::accepted()` 的确认框。
+`TotpSetupForm` 展示密钥与 otpauth URI，两者只读可复制并排除在提交面之外。二维码是 `qr(Html)` 插槽，不引入二维码库。恢复码列表配一个 `Rule::accepted()` 的确认框。
 
-`TotpDisable` 要求当前密码或验证码二选一。判定挂在密码字段上，错误因此只出现一次。
+`TotpDisableForm` 要求当前密码或验证码二选一。判定挂在密码字段上，错误因此只出现一次。
 
 四个表单各自给出 `schema()`、`validator()` 与可选的 `submit(Action)`。`SimplePage` 是配套的窄页面壳，用于登录这类不在面板骨架里的页面。
 

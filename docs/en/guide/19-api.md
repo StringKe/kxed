@@ -185,7 +185,7 @@ pub(crate) struct Credentials {
 }
 
 #[derive(Deserialize)]
-pub(crate) struct SecondFactor {
+pub(crate) struct TwoFactor {
     challenge: String,
     code: String,
 }
@@ -220,7 +220,7 @@ pub(crate) async fn login(ctx: AppCtx, Json(form): Json<Credentials>) -> Result<
     }
 }
 
-pub(crate) async fn two_factor(ctx: AppCtx, Json(form): Json<SecondFactor>) -> Result<Json<Value>, AppErr> {
+pub(crate) async fn two_factor(ctx: AppCtx, Json(form): Json<TwoFactor>) -> Result<Json<Value>, AppErr> {
     let principal = ctx.two_factor_login()?.open(&form.challenge)?.verify(&ctx.accounts()?, &form.code).await?;
     token(&ctx, principal).await
 }
@@ -275,7 +275,7 @@ pub(crate) async fn logout(ctx: AppCtx) -> Result<(), AppErr> {
 }
 
 pub(crate) async fn delete_me(ctx: AppCtx) -> Result<StatusCode, AppErr> {
-    ctx.accounts()?.delete(&ctx.require_identity().await?).await?;
+    ctx.accounts()?.delete_current(&ctx.require_identity().await?).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 ```
@@ -341,7 +341,7 @@ At startup `with_accounts()` creates `kxed_users` and the recovery code table; h
 
 Password changes and TOTP management run like this: `POST /me/confirm-password` returns a confirmation token, then `PUT /me/password` with the `x-password-confirmation` header returns a new token. To enable TOTP, `POST /me/two-factor` returns the QR code data and `POST /me/two-factor/confirm` takes the first code of the authenticator app; after that sign-in returns `two_factor`, and the second step calls `/login/two-factor`. `POST /logout` revokes only the current token; deleting the account, turning TOTP off and replacing the recovery codes need a confirmation token first as well.
 
-When your tables reference the account through a foreign key, the delete returns 409 `account_referenced` and the account stays: delete the referencing rows first, or in your own transaction delete the business rows and then call `ctx.accounts()?.delete_within(&txn, &identity)`, so both commit together; like `delete` it takes the identity and returns 401 when the identity belongs to another guard. Open that transaction the same way as for Task's `.within`, with `ctx.db()?.begin_write().await?`; a transaction on another database returns 500 `account_transaction_wrong_database`.
+When your tables reference the account through a foreign key, the delete returns 409 `account_referenced` and the account stays: delete the referencing rows first, or in your own transaction delete the business rows and then call `ctx.accounts()?.delete_current_within(&txn, &identity)`, so both commit together; like `delete_current` it takes the identity and returns 401 when the identity belongs to another guard. Open that transaction the same way as for Task's `.within`, with `ctx.db()?.begin_write().await?`; a transaction on another database returns 500 `account_transaction_wrong_database`.
 
 Why a password change needs a confirmation token first and how long it lasts are in [Password confirmation and two-factor setup](13-auth.md#password-confirmation-and-two-factor-setup); the challenge lifetime and when it becomes invalid are in [JSON 两步登录 in the auth README](../../../plugins/auth/README.md#json-两步登录); disabling TOTP and regenerating recovery codes are in [JSON 应用的 TOTP 管理 in the auth README](../../../plugins/auth/README.md#json-应用的-totp-管理).
 
@@ -386,7 +386,7 @@ Expected output, in order: a successful registration, a duplicate username that 
 401
 ```
 
-Usernames are NFKC-normalized, lowercased and trimmed before they are stored and compared: names that differ only in case or in full-width and half-width forms are one account, names that differ in accents are two; an empty one, one longer than 191 characters or one with control characters, bidirectional controls or zero-width characters returns 422 `username_invalid`. Passwords need at least 12 characters (`MIN_PASSWORD_CHARS`); a shorter one returns 422 `password_too_short`.
+Usernames are NFKC-normalized, lowercased and trimmed before they are stored and compared: names that differ only in case or in full-width and half-width forms are one account, names that differ in accents are two; an empty one, one longer than 191 characters or one with control characters, bidirectional controls or zero-width characters returns 422 `invalid_username`. Passwords need at least 12 characters (`MIN_PASSWORD_CHARS`); a shorter one returns 422 `password_too_short`.
 
 On sign-in an unknown username, a wrong password and a disabled account all return 401 `invalid_credentials`. Attempts are also counted per username and source address under `LOGIN_QUOTA`, which regains 5 attempts per minute with at most 5 in a row, returns 429 `rate_limited` beyond that and resets on a successful sign-in, on top of the tiers in `security.toml`. Mistakes from one address do not lock the account: the user can still sign in from another address. Attempts on unknown usernames share one such quota per address. Every sign-in also takes one attempt from the address's `SOURCE_QUOTA` before the lookup: an address with 20 unsuccessful attempts within 60 seconds gets 429 before the lookup, concurrent requests cannot exceed that number, and a successful sign-in returns the attempt it took. The account-wide count and the remaining risks are in [SeaORM 账户表 in the auth README](../../../plugins/auth/README.md#seaorm-账户表).
 

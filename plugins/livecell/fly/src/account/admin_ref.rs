@@ -11,9 +11,9 @@ trait ErasedAccountAdmin: Send + Sync {
     fn find_tenant<'a>(&'a self, id: &'a str) -> AdminFuture<'a, Option<AccountTenant>>;
     fn min_password_chars(&self) -> usize;
     fn create_user<'a>(&'a self, account: NewAccount<'a>) -> AdminFuture<'a, i64>;
-    fn find_user<'a>(&'a self, username: &'a str) -> AdminFuture<'a, Option<i64>>;
-    fn show_user<'a>(&'a self, username: &'a str) -> AdminFuture<'a, Option<AccountRecord>>;
-    fn show_user_by_id(&self, user: i64) -> AdminFuture<'_, Option<AccountRecord>>;
+    fn user_id<'a>(&'a self, username: &'a str) -> AdminFuture<'a, Option<i64>>;
+    fn find_by_username<'a>(&'a self, username: &'a str) -> AdminFuture<'a, Option<AccountRecord>>;
+    fn find_by_id(&self, user: i64) -> AdminFuture<'_, Option<AccountRecord>>;
     fn list_users(&self, after: Option<i64>, limit: u64) -> AdminFuture<'_, Vec<AccountRecord>>;
     fn set_disabled(&self, user: i64, disabled: bool) -> AdminFuture<'_, ()>;
     fn set_password<'a>(&'a self, user: i64, password: &'a str) -> AdminFuture<'a, ()>;
@@ -48,16 +48,16 @@ impl<A: AccountAdmin> ErasedAccountAdmin for A {
         Box::pin(AccountAdmin::create_user(self, account))
     }
 
-    fn find_user<'a>(&'a self, username: &'a str) -> AdminFuture<'a, Option<i64>> {
-        Box::pin(AccountAdmin::find_user(self, username))
+    fn user_id<'a>(&'a self, username: &'a str) -> AdminFuture<'a, Option<i64>> {
+        Box::pin(AccountAdmin::user_id(self, username))
     }
 
-    fn show_user<'a>(&'a self, username: &'a str) -> AdminFuture<'a, Option<AccountRecord>> {
-        Box::pin(AccountAdmin::show_user(self, username))
+    fn find_by_username<'a>(&'a self, username: &'a str) -> AdminFuture<'a, Option<AccountRecord>> {
+        Box::pin(AccountAdmin::find_by_username(self, username))
     }
 
-    fn show_user_by_id(&self, user: i64) -> AdminFuture<'_, Option<AccountRecord>> {
-        Box::pin(AccountAdmin::show_user_by_id(self, user))
+    fn find_by_id(&self, user: i64) -> AdminFuture<'_, Option<AccountRecord>> {
+        Box::pin(AccountAdmin::find_by_id(self, user))
     }
 
     fn list_users(&self, after: Option<i64>, limit: u64) -> AdminFuture<'_, Vec<AccountRecord>> {
@@ -136,16 +136,19 @@ impl<'a> AccountAdminRef<'a> {
         self.0.create_user(account).await
     }
 
-    pub async fn find_user(&self, username: &str) -> Result<Option<i64>, AccountError> {
-        self.0.find_user(username).await
+    pub async fn user_id(&self, username: &str) -> Result<Option<i64>, AccountError> {
+        self.0.user_id(username).await
     }
 
-    pub async fn show_user(&self, username: &str) -> Result<Option<AccountRecord>, AccountError> {
-        self.0.show_user(username).await
+    pub async fn find_by_username(
+        &self,
+        username: &str,
+    ) -> Result<Option<AccountRecord>, AccountError> {
+        self.0.find_by_username(username).await
     }
 
-    pub async fn show_user_by_id(&self, user: i64) -> Result<Option<AccountRecord>, AccountError> {
-        self.0.show_user_by_id(user).await
+    pub async fn find_by_id(&self, user: i64) -> Result<Option<AccountRecord>, AccountError> {
+        self.0.find_by_id(user).await
     }
 
     pub async fn list_users(
