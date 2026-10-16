@@ -105,8 +105,12 @@ async fn empty_and_retryable_failed_states_span_the_whole_row_and_keep_the_last_
         .render_schema(&context.ctx())
         .into_string();
     assert!(html.contains(
-        "<td class=\"kxed-table-error\" colspan=\"1\"><div role=\"alert\">upstream unavailable</div></td>"
+        "<td class=\"kxed-table-error\" colspan=\"1\"><div role=\"alert\">upstream unavailable</div><div class=\"kxed-table-row-actions\">"
     ));
+    assert!(html.contains(&format!(
+        "data-livecell-click=\"{}\"",
+        flaky.reload_action()
+    )));
     assert!(html.contains(">Ada</td>"));
 }
 

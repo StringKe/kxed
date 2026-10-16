@@ -9,6 +9,8 @@ use crate::{ComponentEvent, ComponentOperation, EventCtx};
 use serde_json::Value;
 use std::collections::BTreeSet;
 
+const RELOAD_SEGMENT: &str = "$reload";
+
 /// 一次行内编辑：哪一列、哪一行、改成了什么。
 #[derive(Clone, Debug, PartialEq)]
 pub struct TableEdit {
@@ -91,6 +93,12 @@ impl TableState {
     /// 重排动作的 wire 目标。它不是 `$field.*`，runtime 因此把事件原样交给组件。
     pub fn reorder_action(&self) -> String {
         format!("{}.{}", self.field_root(), REORDER_SEGMENT)
+    }
+
+    /// 按当前查询重新取数的 wire 目标，读取失败行的重试按钮发它。查询没变，所以不能走
+    /// `same_data` 比较，`apply_event` 见到它直接返回 `Reload`。
+    pub fn reload_action(&self) -> String {
+        format!("{}.{}", self.field_root(), RELOAD_SEGMENT)
     }
 
     /// 从事件 `[from, to, key?]` 里解出这次行重排，按应用时的这一页解析：带 key 时被拖的行按 key 找，

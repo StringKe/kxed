@@ -19,7 +19,7 @@
   box-shadow: var(--kxed-shadow-xs);
 }
 
-/* 统计卡片组里每块数字自己就是一张卡片，外壳只保留标题与页脚，避免卡片套卡片。 */
+/* 统计卡片组里每块数字自己就是一张贴地的指标卡，外壳只保留标题与页脚，避免卡片套卡片。 */
 .kxed-widget:has(> .kxed-widget-body > .kxed-stat-grid) {
   border: 0;
   padding: 0;
@@ -107,7 +107,6 @@
   border-radius: var(--kxed-radius-md);
   padding: var(--kxed-space-4);
   background: var(--kxed-surface);
-  box-shadow: var(--kxed-shadow-xs);
   transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 

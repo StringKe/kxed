@@ -4,6 +4,7 @@ mod authorization;
 mod bulk;
 mod derived;
 mod errors;
+mod failure_pages;
 mod feedback;
 mod pages;
 mod projection;

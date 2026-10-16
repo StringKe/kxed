@@ -21,7 +21,7 @@ pub(in crate::table::render) fn render(frame: &Frame<'_>) -> Html {
         }
         LoadStatus::Failed(error) => {
             let message = error.localized_message(&frame.ctx);
-            body = body.child(empty::error(frame, &message));
+            body = body.child(empty::error(frame, &message, error.is_retryable()));
             if records.is_empty() {
                 return body.to_html();
             }

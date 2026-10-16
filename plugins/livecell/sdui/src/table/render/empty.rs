@@ -4,13 +4,22 @@
 
 use super::Frame;
 use crate::schema::ElementKind;
-use crate::{Html, HtmlDiv, HtmlP, HtmlSpan, HtmlTd, HtmlTr, ToHtml};
+use crate::{Button, Html, HtmlDiv, HtmlP, HtmlSpan, HtmlTd, HtmlTr, ToHtml};
 
-pub(super) fn error(frame: &Frame<'_>, message: &str) -> Html {
-    let cell = HtmlTd::new()
+/// 临时失败带重试按钮，按原查询重新取数；永久失败（坏游标、非法筛选）重试只会得到同样结果，只留文案。
+pub(super) fn error(frame: &Frame<'_>, message: &str, retryable: bool) -> Html {
+    let mut cell = HtmlTd::new()
         .class(ElementKind::TABLE_ERROR.default_classes())
         .colspan(frame.span())
         .child(HtmlDiv::new().role("alert").child(Html::text(message)));
+    if retryable {
+        let retry = Button::make(frame.ctx.sdui("sdui-retry")).action(frame.state.reload_action());
+        cell = cell.child(
+            HtmlDiv::new()
+                .class(ElementKind::TABLE_ROW_ACTIONS.default_classes())
+                .child(retry.render_with_context(&frame.ctx)),
+        );
+    }
     line(cell, "error")
 }
 

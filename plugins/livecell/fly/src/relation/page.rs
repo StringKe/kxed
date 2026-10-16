@@ -1,9 +1,9 @@
 use super::Factory;
 use crate::{CreatePage, EditPage, ListPage, ResourceContract, ResourceRoutes, ViewPage};
 use kxed_livecell_sdui::{
-    ComponentBox, ComponentEvent, ComponentFuture, EventCtx, Html, LiveComponent, LiveError,
-    LiveResult, MountCtx, QueryCtx, RenderCtx, ResourcePage, ResultView, SchemaRender, Script,
-    Style,
+    ComponentBox, ComponentEvent, ComponentFuture, EventCtx, Html, Link, LiveComponent, LiveError,
+    LiveResult, MountCtx, QueryCtx, RenderCtx, ResourcePage, ResultView, Schema, SchemaRender,
+    Script, Style,
 };
 use serde_json::Value;
 use std::future::Future;
@@ -108,9 +108,18 @@ where
         match &self.inner {
             Some(inner) => inner.render(ctx),
             None => {
+                // 父记录参数解析不了，上一级只能是父资源的列表：父记录段之前的路径。
+                let owner = format!("/{{{}}}", self.owner_param);
+                let list = match self.routes.base().split_once(&owner) {
+                    Some((list, _)) if !list.is_empty() => list.to_string(),
+                    _ => "/".to_string(),
+                };
                 let missing = ResultView::not_found()
                     .title(crate::i18n::msg("fly-record-not-found"))
-                    .subtitle(crate::i18n::msg("fly-record-id-missing"));
+                    .subtitle(crate::i18n::msg("fly-record-id-missing"))
+                    .extra(
+                        Schema::new().component(Link::make(crate::i18n::msg("fly-back-up"), list)),
+                    );
                 ResourcePage::new(R::plural_label()).render(&ctx, ctx.render(missing))
             }
         }

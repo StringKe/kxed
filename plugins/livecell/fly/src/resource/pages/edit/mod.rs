@@ -173,16 +173,12 @@ impl<R: ResourceContract> EditPage<R> {
 
     fn chrome(&self) -> ResourcePage {
         let mut page = self.page.clone();
-        if self.auto_heading {
-            if !self.record.is_null() {
-                page = page.heading(Self::edit_heading(
-                    &self.locale,
-                    R::record_label(&self.record),
-                ));
-            } else if let Some(error) = &self.error {
-                // 没有记录时不退回资源名：那正是列表页面包屑段用的文案，退回会和它相邻重复。
-                page = page.heading(i18n::text(&self.locale, error.status_heading(), &[]));
-            }
+        // 没有记录时页头保留 mount 设好的「编辑 + 资源名」，状态标题只出现在结果页。
+        if self.auto_heading && !self.record.is_null() {
+            page = page.heading(Self::edit_heading(
+                &self.locale,
+                R::record_label(&self.record),
+            ));
         }
         if self.error.is_some() {
             return page;

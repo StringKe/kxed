@@ -157,9 +157,14 @@ impl<R: ResourceContract> ViewPage<R> {
         if self.auto_heading {
             if !self.record.is_null() {
                 page = page.heading(R::record_label(&self.record));
-            } else if let Some(error) = &self.error {
-                // 没有记录时不退回资源名：那正是列表页面包屑段用的文案，退回会和它相邻重复。
-                page = page.heading(i18n::text(&self.locale, error.status_heading(), &[]));
+            } else if self.error.is_some() {
+                // 状态标题归结果页；页头保留资源上下文，但不用裸资源名，那是列表面包屑段的文案。
+                let heading = i18n::text(
+                    &self.locale,
+                    "fly-view-heading",
+                    &[("resource", R::label().into())],
+                );
+                page = page.heading(heading);
             }
         }
         let Some(id) = &self.id else {

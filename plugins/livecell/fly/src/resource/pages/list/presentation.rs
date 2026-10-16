@@ -30,11 +30,15 @@ fn filtered(state: &TableState) -> bool {
 }
 
 impl<R: ResourceContract> ListPage<R> {
-    /// 页面主体的四种状态：终局失败换成结果页，首次使用换成空态，其余交给表格。
+    /// 页面主体的四种状态：终局失败换成结果页并给出回上一级的出路，首次使用换成空态，其余交给表格。
     /// 筛选后为空、读取失败与服务拒绝留在表格里，工具条和筛选仍可操作。
     pub(super) fn body(&self) -> StatusView {
         if let Some(error) = &self.error {
-            return failure_view(error, None, self.table.url_for(self.table.query()));
+            let back = self
+                .routes
+                .parent()
+                .map(|url| Link::make(msg("fly-back-up"), url));
+            return failure_view(error, back, self.table.url_for(self.table.query()));
         }
         if self.first_use() {
             return StatusView::make(ViewState::Empty).empty(self.empty_state());

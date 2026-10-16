@@ -234,7 +234,7 @@ impl RecordSource for Users {
 
 `RecordError` 的文案原样显示给最终用户，表格不记录日志。组件库自己产生的错误可以用 `with_builtin_message(BuiltinMessage::new(builtin, key))` 带上内置目录 key，表格在 render 时按 page locale 显示 `localized_message(ctx)`，`message()` 仍是给日志用的原文；Fly 把内置的 `ResourceError` 转成 `RecordError` 时用这条路径。数据源自己记录内部错误，再返回不含 SQL、连接串或堆栈的固定文案。`load` 遇到可重试错误时保留上一页记录并额外渲染一行 `role="alert"` 的错误。`RecordError::permanent` 包含权限拒绝，表格会清空记录、总数、分组、展开行数据和选中集合，即使启用了 `keep_selection_on_reload`。后续成功加载可以恢复记录，但只有新的选择事件才能恢复选中集合。`RecordError::denied` 是永久错误的一种，表格只渲染 `data-state="denied"` 的无权限行（`denied_heading` 加错误文案），不再显示空态或错误行。
 
-表体按状态区分四种行，都带 `data-state`：尚未取回任何一页时渲染 `skeleton_rows` 行骨架（`loading`，第一行带 `loading_label` 读屏提示），取数成功但没有记录时渲染空态（`empty`），可重试错误渲染错误行（`error`），无权限渲染 `denied`。已有数据时重新取数不清空表体，只在滚动区上叠一层半透明遮罩，旧数据保持可读：浏览器在请求往返期间给触发控件（翻页、排序、导航时是页面根）写 `data-kxed-busy="true"`，服务端在 `Loading` 状态下带着上一页渲染时给外层写 `aria-busy="true"`，两者都触发遮罩，遮罩在 `--kxed-delay-busy` 之后才淡入，短往返看不到闪烁。
+表体按状态区分四种行，都带 `data-state`：尚未取回任何一页时渲染 `skeleton_rows` 行骨架（`loading`，第一行带 `loading_label` 读屏提示），取数成功但没有记录时渲染空态（`empty`），读取失败渲染错误行（`error`），无权限渲染 `denied`。可重试错误的错误行带一个重试按钮，点击发出 `TableState::reload_action()`（`$table.<表>.$reload`），`apply_event` 见到它按原查询返回 `Reload`，按钮在往返期间由 runtime 写 `aria-busy`；永久错误重试只会得到同样结果，错误行只有文案。已有数据时重新取数不清空表体，只在滚动区上叠一层半透明遮罩，旧数据保持可读：浏览器在请求往返期间给触发控件（翻页、排序、导航时是页面根）写 `data-kxed-busy="true"`，服务端在 `Loading` 状态下带着上一页渲染时给外层写 `aria-busy="true"`，两者都触发遮罩，遮罩在 `--kxed-delay-busy` 之后才淡入，短往返看不到闪烁。
 
 每张表以表名为前缀独占一组 URL 键：
 
@@ -392,7 +392,7 @@ Infolist 同时承担 Descriptions 的排版：`bordered()` 把每个条目画�
 
 `Widgets` 是卡片容器，列数由容器宽度决定，卡片只用 `column_span` 表达自己想占几列，页面不声明断点。`WidgetChrome` 拥有 heading、description、extra、footer、跨度与可见性，所有卡片共用同一套外壳。卡片外观对标 Mantine Card：`--kxed-divider` 边框、`--kxed-radius-md` 圆角、`--kxed-shadow-xs` 阴影与 `--kxed-space-4` 内边距。标题行左侧是标题与说明，右侧 `extra` 放「查看详情」这类下钻入口或时间范围切换；`footer` 画在通栏分割线下，放数据来源与更新时间这类注释。
 
-`StatWidget` 铺一组 `Stat` 指标卡，每张指标卡自己就是一张卡片，外壳只保留标题与页脚，不再套一层卡片边框。指标卡自上而下是标签、主数值、sparkline 与描述：主数值取 `--kxed-font-size-h2` 与等宽数字，标签与描述是 muted 辅助文字，图标贴右上角。`url` 把标签包成站内导航链接，点击区铺满整张卡片，地址过 `safe_href` 白名单，被拒时卡片不可点。
+`StatWidget` 铺一组 `Stat` 指标卡，每张指标卡自己就是一张带边框、无阴影的贴地卡片，外壳只保留标题与页脚，不再套一层卡片边框。指标卡自上而下是标签、主数值、sparkline 与描述：主数值取 `--kxed-font-size-h2` 与等宽数字，标签与描述是 muted 辅助文字，图标贴右上角。`url` 把标签包成站内导航链接，点击区铺满整张卡片，地址过 `safe_href` 白名单，被拒时卡片不可点。
 
 `Stat::number(label, value)` 在服务端按 `precision`、`group_separator` 与 `decimal_separator` 写成文本，不依赖浏览器 locale；`prefix` 与 `suffix` 贴在数值两侧，`trend(StatTrend::Up | Down | Flat)` 给出趋势色与读屏文字（上升取 `Success`、下降取 `Danger`、持平取中性的 `Color::Default`），`trend_inverse` 用于成本这类越低越好的指标；`loading(true)` 渲染带 `aria-busy` 的骨架；`Stat::countdown(label, deadline_ms)` 只交截止时刻（Unix 毫秒），渲染成带 `datetime` 与 `role="timer"` 的 `<time>`，并写 `x-data="kxedCountdown()"` 与 `data-kxed-deadline`、`data-kxed-format`、`data-kxed-finish`；runtime 按 `countdown_format`（`D`、`HH`、`mm`、`ss`）逐秒显示剩余时间，`countdown_finish(action)` 到点时发一次 action。sdui 不再自带计时脚本。
 
@@ -873,7 +873,7 @@ async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
 
 `FusedGroup::make()` 把若干字段熔接成一个视觉整体：内侧圆角去掉，只保留整组外缘的圆角，聚焦的控件抬到同级之上让焦点环可见。子项经 `schema(..)` 或 `child(..)` 给出，效果全部由 CSS 完成，服务端只给外壳一个 class；`label(..)` 写成整组的 `aria-label`，让屏幕阅读器知道它们是一组，没有 label 时不写空属性。列跨度与可见性 builder 与其他布局组件相同。
 
-`Dashboard` 是 header、body、footer 三段 widget 栅格，可配基础与三档断点的列数以及 widget 排序，复用 本文的 widget 与响应式栅格，不新造断点体系。
+`Dashboard` 是 header、body、footer 三段 widget 栅格，可配基础与三档断点的列数以及 widget 排序，复用 本文的 widget 与响应式栅格，不新造断点体系。取数的结论用 `status(ViewState)` 或在 mount 与 event 里 `set_status` 交代，缺省 `Ready`；其余状态按 `StatusView` 的默认呈现换掉三段栅格、保留页头：`Loading` 是活动骨架，`Empty` 是 `empty(..)` 给的空态（缺省 `EmptyState`，工作台用它介绍用途并给出开始工作的入口），`Error(message)` 是错误结果页，`retry(action)` 在其中放重试按钮，`Forbidden` 与 `NotFound` 是 403 与 404 结果页。指标因此不会在没取到数据时显示成一排 0。
 
 `ResourcePage` 提供标题和页头动作，`FormState` 管理表单回填与恢复，`render_form` 接收应用提供的提交按钮和取消链接。它们不调用业务 service。Resource、CRUD、关联及租户数据约束由 [Fly](FLY.md) 定义。
 
@@ -1126,7 +1126,7 @@ SDUI、Fly 与第三方组件共用一套设计系统：颜色、阴影、圆角
 |---|---|---|
 | 控件、Popover、Menu、Combobox、Notification、Tooltip | 4 | 贴地无阴影；浮层 shadow-md；Notification shadow-lg |
 | Card、Widget、列表卡片 | md 8 | shadow-xs |
-| 查询区、表单 Section、Fieldset、折叠面板、Fly 详情纸面 | md 8 | 无 |
+| 查询区、表单 Section、Fieldset、折叠面板、Fly 详情纸面、Stat 指标卡 | md 8 | 无 |
 | Modal、会话过期弹窗 | md 8 | shadow-xl |
 | Drawer | 0 | shadow-xl |
 

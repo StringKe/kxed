@@ -1,10 +1,11 @@
 //! 仪表盘页面骨架：header、body、footer 三段 widget 栅格。widget 自己不取数，
-//! 数据在装载时给定；需要异步取数的仪表盘把它放进自己的组件，在 mount 里取好后 `set_state`。
+//! 数据在装载时给定；需要异步取数的仪表盘把它放进自己的组件，在 mount 里取好后 `set_state`，
+//! 取数的结论用 `set_status` 交代，加载、无数据、读取失败与无权不会被画成一排 0。
 
 use super::ResourcePage;
-use crate::schema::{ClosureCtx, ElementKind, SchemaComponent};
+use crate::schema::{ClosureCtx, ElementKind, SchemaComponent, SchemaNode};
 use crate::widgets::{render_widget, Widget};
-use crate::{Html, HtmlDiv, LiveComponent, RenderCtx, Style, ToHtml};
+use crate::{Html, HtmlDiv, LiveComponent, RenderCtx, StatusView, Style, ToHtml, ViewState};
 use serde_json::Value;
 
 struct Slot {
@@ -43,6 +44,9 @@ pub struct Dashboard {
     footer: Vec<Slot>,
     columns: Columns,
     state: Value,
+    status: ViewState,
+    empty: Option<SchemaNode>,
+    retry: Option<String>,
 }
 
 impl Dashboard {
@@ -55,7 +59,36 @@ impl Dashboard {
             footer: Vec::new(),
             columns: Columns::default(),
             state: Value::Null,
+            status: ViewState::Ready,
+            empty: None,
+            retry: None,
         }
+    }
+
+    /// 栅格区此刻的状态，缺省 `Ready`。其余状态按 `StatusView` 的默认呈现换掉三段栅格，页头保留。
+    pub fn status(mut self, status: ViewState) -> Self {
+        self.status = status;
+        self
+    }
+
+    pub fn set_status(&mut self, status: ViewState) {
+        self.status = status;
+    }
+
+    pub fn current_status(&self) -> &ViewState {
+        &self.status
+    }
+
+    /// `Empty` 时的呈现，例如介绍工作台用途并给出开始工作的入口。
+    pub fn empty(mut self, empty: impl SchemaComponent) -> Self {
+        self.empty = Some(SchemaNode::component(empty));
+        self
+    }
+
+    /// 读取失败时结果页里的重试按钮，点击发出 `action`，由页面在 event 里重新取数。
+    pub fn retry(mut self, action: impl Into<String>) -> Self {
+        self.retry = Some(action.into());
+        self
     }
 
     pub fn page(mut self, page: ResourcePage) -> Self {
@@ -139,8 +172,18 @@ impl Dashboard {
         self.page.document_title()
     }
 
-    /// 三段栅格，不含页头。把仪表盘嵌进别的页面时用它。
+    /// 三段栅格，不含页头。把仪表盘嵌进别的页面时用它；非 `Ready` 时是对应的状态呈现。
     pub fn render_widgets(&self, ctx: &ClosureCtx<'_>) -> Html {
+        if self.status != ViewState::Ready {
+            let mut status = StatusView::make(self.status.clone());
+            if let Some(empty) = &self.empty {
+                status = status.empty(empty.clone());
+            }
+            if let Some(action) = &self.retry {
+                status = status.retry(action.clone());
+            }
+            return status.render_schema(ctx);
+        }
         HtmlDiv::new()
             .class(ElementKind::RESOURCE_DASHBOARD.default_classes())
             .child(self.section(ElementKind::RESOURCE_DASHBOARD_HEADER, &self.header, ctx))

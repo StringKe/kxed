@@ -39,6 +39,12 @@ impl TableState {
     /// 应用一条事件。返回 `Reload` 时选中集合同时作废，否则批量动作会作用到
     /// 当前结果集里已经不存在的记录上；`keep_selection_on_reload` 关闭这条清空。
     pub fn apply_event(&mut self, event: &ComponentEvent) -> TableEvent {
+        if event.target == self.reload_action() {
+            if self.deselect_on_reload {
+                self.selection_stale = true;
+            }
+            return TableEvent::Reload;
+        }
         let before = self.query.clone();
         let applied = match &event.operation {
             ComponentOperation::Update { value } => self

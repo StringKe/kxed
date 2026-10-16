@@ -187,9 +187,11 @@ async fn a_missing_record_keeps_the_breadcrumb_free_of_a_duplicate_tail_segment(
     let html = page.html.__rendered();
     let start = html.find("class=\"kxed-breadcrumbs\"").expect("breadcrumb");
     let trail = &html[start..start + html[start..].find("</ol>").expect("breadcrumb end")];
-    assert_eq!(trail.matches("Widget").count(), 1, "{trail}");
+    assert_eq!(trail.matches(">Widget<").count(), 1, "{trail}");
+    assert_eq!(trail.matches(">Widget details<").count(), 1, "{trail}");
+    assert!(!trail.contains("Record not found"), "{trail}");
     assert!(
-        html.contains("<h1 class=\"kxed-resource-page-heading\">Record not found</h1>"),
+        html.contains("<h1 class=\"kxed-resource-page-heading\">Widget details</h1>"),
         "{html}"
     );
 }

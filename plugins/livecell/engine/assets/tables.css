@@ -242,6 +242,11 @@
   color: var(--kxed-danger-text);
 }
 
+.kxed-table-error > .kxed-table-row-actions {
+  justify-content: center;
+  margin-block-start: var(--kxed-space-3);
+}
+
 /* 分页条的页码与下拉由 SDUI pagination.css 提供，这里只把它摆到末尾侧。 */
 .kxed-table-pagination {
   justify-content: flex-end;

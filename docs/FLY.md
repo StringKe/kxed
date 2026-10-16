@@ -6,7 +6,7 @@ Fly 是基于 `kxed-livecell-sdui` 的独立应用层 crate，提供 Panel、Res
 
 ## Panel
 
-`Panel::new(id, base, access)` 接收稳定的 Panel ID、路由前缀和显式的 `Arc<impl PanelAccess>`；`PanelAccess` 的 `allows` 与 `allows_paths` 直接写成 `async fn`。`page(path, label, factory)` 注册有导航入口的页面，`hidden_page(path, factory)` 注册不出现在导航中的页面，`resource(factory)` 按 Resource 契约注册列表、新建、详情和编辑页。`register(&runtime)` 完成注册；失败必须中止应用启动。
+`Panel::new(id, base, access)` 接收稳定的 Panel ID、路由前缀和显式的 `Arc<impl PanelAccess>`；`PanelAccess` 的 `allows` 与 `allows_paths` 直接写成 `async fn`。`page(path, label, factory)` 注册有导航入口的页面，`hidden_page(path, factory)` 注册不出现在导航中的页面，`resource(factory)` 按 Resource 契约注册列表、新建、详情和编辑页。`register(&runtime)` 完成注册；失败必须中止应用启动。仪表盘与工作台用 `page` 注册持有 SDUI `Dashboard` 的组件，它在 mount 与 event 里取数后用 `set_status` 交代加载、无数据、读取失败（带 `retry`）或无权，不把没取到的指标画成 0，见 [SDUI 仪表盘](SDUI.md)。
 
 Panel 在挂载、事件和只读查询前重新授权。挂载与事件调用一次 `PanelAccess::allows_paths`，第一条路径是当前页，其余是导航条目，结果按路径顺序返回；只读查询调用 `allows`。
 
@@ -335,13 +335,21 @@ service 的二次校验失败返回 `ResourceError::invalid(message)`，用 `on_
 | 事件中的 `access` 或 `authorize_action` 返回 `Failed` | 跳过本次事件，记录、表单与表格保留，下一个事件重新授权；新建与编辑页把错误显示在提交区上方的常驻提示里，其余页面发通知 |
 | 挂载时 `Failed`，`MountReason::Initial` | 渲染错误页 |
 | 挂载时 `access`、`find`、`mount_form` 或动作裁决返回 `Failed`，`MountReason::Remount` 或 `Navigate` | mount 返回 `LiveError::unavailable`，host 回带 `Retry-After` 的 503；重挂由浏览器保留未保存表单后重试，站内导航停在当前页，不换成错误页 |
-| 列表取数本身失败（含无效游标这类永久错误） | 只作为表格错误态呈现，永久失败清空当前快照；页面不进入拒权状态，用户改查询或回到首页后照常取数 |
+| 列表取数本身失败（含无效游标这类永久错误） | 只作为表格错误态呈现，永久失败清空当前快照；可重试失败的错误行带重试按钮，按原查询重新取数；页面不进入拒权状态，用户改查询或回到首页后照常取数 |
 | service 取数返回 `ResourceErrorKind::Denied` | 表格渲染无权限行，而不是空态或错误行 |
 | 无效游标、无效筛选值这类输入问题，service 返回 `Invalid` | 表格渲染错误行，而不是无权限行 |
 
 拒权只由列表级 `access` 判定。
 
-页面状态由 SDUI 反馈组件呈现，四种状态互不冒充。页面进入终局失败后，主体换成 `StatusView`：`Denied` 是 `ViewState::Forbidden` 的 403 `ResultView`，`NotFound`（详情或编辑页的记录不存在）是 `ViewState::NotFound` 的 404 `ResultView`，只给回到列表的出路、不给重试，`Invalid` 是标题为 `Invalid request` 的错误 `ResultView`，同样只给回到列表的出路，`Conflict` 与首次进入时的 `Failed` 是带 `Try again` 的错误 `ResultView`，重试链接重新进入当前地址；详情、新建与编辑页另给出回到列表的 `Back to <plural_label>`。副标题取自 `ResourceError::localized_message`（Fly 内置失败按 page locale 解析，应用文案原样显示，见上文「界面语言」），不能带 SQL 或内部细节。列表首次使用时（取数成功、没有记录、没有搜索与用户筛选、位于第一页）渲染 `EmptyState`，有新建权限时带新建入口。搜索或筛选后为空、取数失败与 service 拒绝仍在表格内呈现，工具条与筛选保持可用，筛选为空时空行给出 `Clear filters`。Panel 在事件中失去权限后，内容区换成 403 `ResultView`。
+页面状态由 SDUI 反馈组件呈现，四种状态互不冒充。页面进入终局失败后，主体换成 `StatusView`：
+
+- `Denied` 是 `ViewState::Forbidden` 的 403 `ResultView`。
+- `NotFound`（详情或编辑页的记录不存在）是 `ViewState::NotFound` 的 404 `ResultView`，只给回到列表的出路、不给重试。
+- `Invalid` 是标题为 `Invalid request` 的错误 `ResultView`，同样只给回到列表的出路。
+- `Conflict` 与首次进入时的 `Failed` 是带 `Try again` 的错误 `ResultView`，重试链接重新进入当前地址。
+- 详情、新建与编辑页另给出回到列表的 `Back to <plural_label>`；列表页给出 `Up one level`，指向列表地址的上一级：Panel 下是面板首页，关联列表是父记录详情页，Panel 前缀没有注册页面时这条链接落到 404。
+
+状态标题只出现在结果页里，页头保留资源上下文：列表是 `plural_label`，新建是 `New <label>`，编辑是 `Edit <label>`，详情是 `<label> details`，面包屑末段与它相同，不会和列表段或结果页标题重复。副标题取自 `ResourceError::localized_message`（Fly 内置失败按 page locale 解析，应用文案原样显示，见上文「界面语言」），不能带 SQL 或内部细节。列表首次使用时（取数成功、没有记录、没有搜索与用户筛选、位于第一页）渲染 `EmptyState`，有新建权限时带新建入口。搜索或筛选后为空、取数失败与 service 拒绝仍在表格内呈现，工具条与筛选保持可用，筛选为空时空行给出 `Clear filters`。Panel 在事件中失去权限后，内容区换成 403 `ResultView`。
 
 所有数据操作和 `mount_form` 接收 runtime 提供的可信 `Viewer`。service 必须将 tenant 与行级条件应用于查询、总数及每次写入，不能使用表单或事件 metadata 里的身份。写入时的条件不能由先前的权限检查替代。可运行示例见 [livecell-foundation](../examples/livecell-foundation/README.md)；其中便签是公开示例，显式使用 `ResourceAccess::all()`。
 
@@ -378,7 +386,7 @@ service 仍须显式接受字段，在写入时检查租户、归属和业务条
 
 `RelationPages::new(routes, owner_param, factory).register(&runtime)` 注册父记录下的列表、新建、详情和编辑页。`routes` 的 base 包含父参数，例如 `ResourceRoutes::new("/projects/{project}/notes")`，`owner_param` 为 `"project"`。factory 接收实现 `FromStr` 的父 ID，返回绑定该父记录的 `ResourceContract`；可使用自定义 service，或在契约方法里调用 `HasMany`、`ManyToMany`。
 
-父 ID 每次 mount 都从路由重新解析，factory 只负责构造 service，不执行一次性业务副作用。不能解析的 ID 不构造 service，也不派发数据操作。父参数必须存在于 base 中，且不能与子记录的 `id_param` 同名。base 中的其他参数也从本次路由绑定，逐段编码，生成的创建、查看、编辑和返回地址始终保留父记录路径。
+父 ID 每次 mount 都从路由重新解析，factory 只负责构造 service，不执行一次性业务副作用。不能解析的 ID 不构造 service，也不派发数据操作，页面渲染 404 结果页，`Up one level` 指向父记录段之前的父资源列表。父参数必须存在于 base 中，且不能与子记录的 `id_param` 同名。base 中的其他参数也从本次路由绑定，逐段编码，生成的创建、查看、编辑和返回地址始终保留父记录路径。
 
 关联页面复用四种 CRUD 页面的权限、校验、表单恢复和事件流程。service 的 `access` 必须检查当前父记录和子记录的操作权限；查询、总数与写入必须包含真实父归属条件。路由中的父 ID 只定位记录，不代表授权，表单里的同名字段不能更改绑定。四个页面也提供 `with_routes(resource, routes)` 构造函数，便于宿主显式指定已绑定的地址。
 

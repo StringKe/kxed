@@ -75,6 +75,12 @@ impl ResourceRoutes {
         }
     }
 
+    /// 列表页的上一级：Panel 下是面板首页，关联列表是父记录页。列表本身就在根路径时没有上一级。
+    pub(crate) fn parent(&self) -> Option<String> {
+        let (parent, _) = self.base.rsplit_once('/')?;
+        Some(if parent.is_empty() { "/" } else { parent }.to_string())
+    }
+
     pub fn create(&self) -> String {
         format!("{}/{CREATE_SEGMENT}", self.base)
     }
