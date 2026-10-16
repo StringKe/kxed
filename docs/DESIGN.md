@@ -1415,4 +1415,4 @@ Pod 通过 downward API 注入 `KXED__FABRIC__POD_IP`，bind 使用 wildcard，�
 | Release benchmark | 固定负载下的吞吐、延迟、资源与扩展收益 | 只计发送成功、内存与持久化混测、隐藏失败样本 |
 | 部署验证 | 镜像、代理、manifest、协议与退出配置一致 | 静态渲染通过但真实连接或退出失败 |
 
-测试归属见 [LAYOUT](LAYOUT.md#10-测试所有权)。本地门禁顺序与诊断操作只在 [贡献指南](../CONTRIBUTING.md#本地门禁) 维护。性能预算和阈值见 [BENCH](BENCH.md)，某次运行结果见 [验收记录](verification/README.md)。静态检查与真实进程证据分别判定。
+测试归属见 [LAYOUT](LAYOUT.md#10-测试所有权)。本地门禁顺序与诊断操作只在 [贡献指南](../CONTRIBUTING.md#本地门禁) 维护。资源上限与生命周期预算见 [LIMITS](LIMITS.md)，性能阈值见 [BENCH](BENCH.md)，故障场景判据见 [RELIABILITY](RELIABILITY.md)，某次运行结果见 [验收记录](verification/README.md)。静态检查与真实进程证据分别判定。

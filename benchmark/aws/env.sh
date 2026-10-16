@@ -23,7 +23,7 @@ export MALLOC_ARENA_MAX="${MALLOC_ARENA_MAX:-2}"
 : "${KXED_BENCH_AWS_PID_STEP:=300000}"
 : "${KXED_BENCH_AWS_DB_NAME:=kxed_bench}"
 : "${KXED_BENCH_AWS_PG_IMAGE:=postgres:18.6-alpine}"
-: "${KXED_BENCH_AWS_MYSQL_IMAGE:=mysql:8.4}"
+: "${KXED_BENCH_AWS_MYSQL_IMAGE:=mysql:8.4.11}"
 : "${KXED_BENCH_AWS_REDIS_IMAGE:=redis:8.10.1-alpine}"
 : "${KXED_BENCH_AWS_VALKEY_IMAGE:=valkey/valkey:9.0.4-alpine}"
 

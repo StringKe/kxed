@@ -1005,7 +1005,7 @@ Fly Resource service 里 `?` 把 `call` 的失败按 `resource_error_of(error)`�
 
 多进程场景由 `crates/kxed/tests/integration/livecell_forward`、`livecell_fanout`、`livecell_publish` 与 `cargo xtask livecell-cluster-smoke` 证明。cluster smoke 启动两个真实 OS 进程，等 `kxed_fabric_live_nodes` 收敛后依次断言：非 owner 节点上的事件转发、三段式上传落共享目录、转发指标非零、owner 被 SIGKILL 后 gone 信号携带 `event_id`、带 store 快照与 DOM 脏值的 `ClientKind::Remount` POST 拿回真 morph 并恢复表单值、同 `event_id` 重放返回同一结果、以及新 mount 的 token 仍是 48 hex 且指向存活节点。
 
-cluster smoke 包含跨进程 push 到目标节点本地 WebSocket 的断言。落在非 owner 节点上的 WebSocket 双向代理另由 `cargo xtask fly-cluster`（[BENCH 第 3.5 节](BENCH.md#35-resident-多进程门禁) C3）在真实多进程下验证：WebSocket 连在节点 2、page 归节点 0，经代理发出的命令得到保存结果；SIGKILL 节点 0 后，同一条代理连接收到 gone 信号；page 归节点 1 时 SIGTERM 节点 1，同一条代理连接上的下一条命令收到 `unavailable` 信号。最近的运行记录见 [`d12a3841` Linux reliability](verification/2026-10-08-d12a3841-linux-reliability.md)。owner 产生的 push 经非 owner 代理送达浏览器这一项没有跨进程断言，状态 `UNKNOWN`，登记在 [已知问题](KNOWN-ISSUES.md#缺少验证证据)。
+cluster smoke 包含跨进程 push 到目标节点本地 WebSocket 的断言。落在非 owner 节点上的 WebSocket 双向代理另由 `cargo xtask fly-cluster`（[RELIABILITY 的 C3](RELIABILITY.md#c3-fly-多租户后台)）在真实多进程下验证：WebSocket 连在节点 2、page 归节点 0，经代理发出的命令得到保存结果；SIGKILL 节点 0 后，同一条代理连接收到 gone 信号；page 归节点 1 时 SIGTERM 节点 1，同一条代理连接上的下一条命令收到 `unavailable` 信号。最近的运行记录见 [`d12a3841` Linux reliability](verification/2026-10-08-d12a3841-linux-reliability.md)。owner 产生的 push 经非 owner 代理送达浏览器这一项没有跨进程断言，状态 `UNKNOWN`，登记在 [已知问题](KNOWN-ISSUES.md#缺少验证证据)。
 
 Fly 的页面组装、授权、校验、保存、动作与 URL 行为由框架测试验证。具体 service 的业务权限、租户条件、事务和副作用由应用验证，详见 [Fly 合同](FLY.md)。
 

@@ -157,4 +157,4 @@ dispatch 与 Resident 的 `ReplyUndeliverable`（`dispatch_reply_undeliverable`�
 
 ## 扩容收益
 
-增加进程增加的是接入与执行能力，不会把一个 handler 内部的串行计算拆开，需要并行的数据由业务用 Map 或 MapReduce 分片。收益受共享数据库、网络与硬件资源限制：同一台 macOS 主机的回环网络上增加进程只能得到很小的收益，扩容数字要在 Linux 容器或独立主机上测。性能阈值与测量方法见 [BENCH](BENCH.md)，当前 revision 的证据边界见 [BENCH 第 1.1 节](BENCH.md#11-证据边界)。
+增加进程增加的是接入与执行能力，不会把一个 handler 内部的串行计算拆开，需要并行的数据由业务用 Map 或 MapReduce 分片。收益受共享数据库、网络与硬件资源限制：同一台 macOS 主机的回环网络上增加进程只能得到很小的收益，扩容数字要在 Linux 容器或独立主机上测。性能阈值与测量方法见 [BENCH](BENCH.md)，各 revision 的实测见 [验收记录](verification/README.md)，资源上限见 [LIMITS](LIMITS.md)。

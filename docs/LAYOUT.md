@@ -532,18 +532,35 @@ auth `with_accounts()` 的 `kxed_users`（`plugins/auth/src/accounts/`，命令�
 
 ## 10. 测试所有权
 
-测试只验证行为和公开合同：
+测试只验证行为和公开合同，性能数字不能替代下表的行为证明：
 
-| 层级 | 责任 |
-|---|---|
-| crate unit/integration | registry、state machine、capacity、error、owned resource release |
-| `kxed-core` harness | dependency graph、rollback、health、request hook、managed task、shutdown |
-| `kxed-task` harness | virtual time、四种 trigger、三种 mode、retry、cancel、ordered reduce |
-| `kxed-fabric` / `kxed-resident` tests | quorum 判定、接管门控边界、真实 gossip 上的 release 握手与 notify 转发、wire round-trip |
-| facade process tests | HTTP、WS、TCP、UDP、Event、Presence、Task、signals、metrics |
-| direct consumer tests | 不依赖 `kxed` 的 capability/plugin package 编译和运行，含只依赖 `kxed-core` 的 plugin 注册 HTTP 路由与 WebSocket handler |
-| benchmark gates | release binary 的性能、内存、N=1/N>1 和退化阈值 |
-| deployment QA | example 文件、image、proxy 和 manifest 静态自洽 |
+| 层级或范围 | 必须证明 | 命令入口 |
+|---|---|---|
+| crate unit/integration | registry、state machine、capacity、error、owned resource release | `cargo xtask gate --only test` |
+| `kxed-core` harness | dependency graph、rollback、health、request hook、managed task、shutdown | `cargo xtask gate --only test` |
+| Framework 与 plugin | dependency/capability graph、typed state、lifecycle rollback、async abort/join、blocking queued cancel 与有界返回、health 和 request pipeline | `cargo xtask gate --only test` |
+| `kxed-task` harness | virtual time、四种 trigger、三种 mode、retry、cancel、ordered reduce | `cargo xtask gate --only test` |
+| Task modes与trigger | Normal、Map、MapReduce恰好三种mode；Now、At、After、Cron恰好四种trigger；过去At立即、After(0)非法；Map只产生Normal child并以固定计数MapReport区分all-success与Children failure；MapReduce复用同一map流程后对mixed child outcomes只做一次ordered bounded streaming reduce | workspace tests、`cargo xtask default-process-smoke` |
+| Task typed API与result | opaque TaskId的typed lookup与type mismatch；一次Task返回`TaskHandle<T>`，一次Cron schedule返回`CronHandle<T>`；handle result为共享`Arc<TaskOutcome<T>>`；公开status含Lost；ResultExpired是ResultReadError，另有TaskLookupError::Expired与TaskStatusError::Expired；持久结果、TTL、租约接管与声明版本隔离 | workspace Task contract tests、SQL storage tests |
+| Task options与Cron | `Submit` builder 的 execution deadline、retry、idempotency和linked cancellation；UTC 5/6/7 Cron normalization、`CRON_TZ=` 命名时区与夏令时 gap/fold 语义、`TZ=` 与未知时区名拒绝；schedule/occurrence一对多cardinality、typed lookup、稳定occurrence id和schedule cancel边界 | workspace Task contract tests、controlled-clock tests |
+| Task竞态与ownership | cancel/deadline/shutdown与最后result/reducer、stale/duplicate settlement、external/internal gate drain、admission预留result ownership、pending非TTL eviction、graph pin、所有terminal与rollback路径permit release、exact byte accounting、input一次encode为Bytes、N=1/N>1 O(1) clone | workspace deterministic race tests、N=2 behavior tests |
+| Task capability | `tasks.execution.enabled`与`tasks.scheduling.enabled`独立；execution-only、scheduling-only、全开和全关保持同一TaskPlugin、typed client、lookup、health与metrics合同 | workspace config matrix tests、N=2 behavior tests |
+| Task metrics family | 公开`/metrics`的Task指标只使用`kxed_task_*` family，至少覆盖ready/scheduled items和bytes、running、roots、children、result items/bytes/reserved bytes、Cron schedules/occurrences、mode/trigger start、terminal status、reject、attempt、ignored settlement、route、cancel、result read、Cron occurrence/migration与duration，不得用分散任务指标或应用counter代替 | workspace Task contract tests |
+| `kxed-fabric` / `kxed-resident` tests | quorum 判定、接管门控边界、真实 gossip 上的 release 握手与 notify 转发、wire round-trip | `cargo xtask gate --only test` |
+| facade process tests | HTTP、WS、TCP、UDP、Event、Presence、Task、signals、metrics | `cargo xtask gate --only test` |
+| 真实进程产品表面 | 单个零环境 full-backend 进程的协议、Task、Event、Presence、Resident tick 与 `TaskAffinity` 结算回写、placement primed 和 SIGTERM 退出，完整判据见 [`tests/runtime/README.md`](../tests/runtime/README.md) | `cargo xtask default-process-smoke` |
+| Livecell 集群表面 | Pinned 归址、跨节点消息代理、三段式上传落共享存储、owner SIGKILL 后 gone 信号携带 `event_id`、带 store 快照的真实重挂与同 `event_id` 重放幂等、48 hex token 换节点与转发指标 | `cargo xtask livecell-cluster-smoke` |
+| Task 集群控制面 | 共享持久存储的跨进程 lookup/status/result/cancel、实际执行进程 SIGKILL 后的租约接管与结果、存活进程继续运行及取消 Cron、同内容重建新代次 | `cargo xtask task-cluster-smoke` |
+| Fabric task 终局失败的进程退出 | 正式 `kxed-smoke` binary 以 `fabric-failure` feature 构建，ready 后注入一次 Fabric 自有 task 失败：进程不等信号自行停机，以非零码退出，日志含 `plugin failed terminally` 与 `fabric: <原因>` | `cargo xtask fabric-failure-smoke`、`cargo xtask gate --only test` |
+| Event 集群传播 | 独立监听者完整序号集合、单/多发布者、慢监听者隔离、队列拒绝计数、panic 后继续处理、SIGKILL 后无重放与重新加入、排空 | `kxed-event-orchestrator` |
+| 资源与退出 | queue full、item/精确byte/TTL budget、panic、deadline、async abort/join、blocking 不可抢占边界、PluginManager 先于 Fabric cleanup | workspace behavior tests |
+| direct consumer tests | 不依赖 `kxed` 的 capability/plugin package 编译和运行，含只依赖 `kxed-core` 的 plugin 注册 HTTP 路由与 WebSocket handler；facade 私有默认 assembly 与直接 `kxed-core`/`kxed-task`/官方 plugin 依赖都从真实 archive 编译运行，两条路径使用同一 `TaskPlugin` 合同 | `cargo xtask package` |
+| Livecell browser runtime | `plugins/livecell/engine/browser/index.ts` 单入口产出的 `plugins/livecell/engine/assets/runtime.js` 与 source map 可复现且与仓库内产物逐字节一致 | `cd plugins/livecell/engine && vp check && vp test && vp run bundle && test -z "$(git status --porcelain --untracked-files=all -- assets/)"` |
+| Livecell 真实浏览器回归 | foundation example 全部页面在亮色、暗色与 375px 移动视口下无脚本错误、失败请求、横向溢出和 axe-core WCAG 2.1 AA 违规；morph、导航、表格搜索、Resource 保存、主题切换、移动侧栏与匿名 403；SDUI 交互组件在 CSP 下的真实操作；runtime 体积与 morph p99 预算 | `cargo xtask gate --only browser-regression` |
+| benchmark gates | release binary 的性能、内存、N=1/N>1 和退化阈值，判据见 [BENCH](BENCH.md)；驱动自身的 protocol round-trip、trailing field reject、percentile、容量判定和 bounded ask driver | `cargo test --locked -p kxed-bench`，release 门禁见 BENCH 第 5 节 |
+| deployment QA | example 文件、image、proxy 和 manifest 静态自洽：Compose、EC2、Kustomize 契约，含运维端口隔离、PSK 只经引用注入、滚动策略与 quorum 的静态不变量 | `deploy/compose/validate.sh`、`tests/deploy/static.sh` |
+
+真实应用进程上的故障注入、停机与滚动发布场景见 [故障与恢复场景](RELIABILITY.md)。`tests/deploy/static.sh` 是 deployment example QA，只检查 Compose、EC2、Kustomize、入口隔离和退出窗口示例是否自洽，其结果不进入 framework PASS，也不证明任意实际集群或生产环境可用。
 
 测试不得读取 Rust 源代码内容、字符串或文件排版来推断 API 正确性。compile-fail test 验证真实 consumer 编译结果；runtime test 调用公开 API 并观察返回值、socket、metrics、health 和 shutdown。
 

@@ -1,6 +1,6 @@
 # 2026-10-06 本机 cc4cbfa9 S16 回退二分
 
-在本机对 S16 Livecell 事件往返做同机二分，定位 [2026-10-02 AWS 记录](2026-10-02-aws-cb9c.md#s16-n1-低于下限) 中 S16 N=1 低于下限的来源；修复提交为 `cc4cbfa9`。分析与归因见 [benchmark ANALYSIS](../../benchmark/ANALYSIS.md#s16-livecell-事件往返的回退)。运行时间为 2026-10-06 17:07 起（本机 +04 时区）。
+在本机对 S16 Livecell 事件往返做同机二分，定位 [2026-10-02 AWS 记录](2026-10-02-aws-cb9c.md#s16-n1-低于下限) 中 S16 N=1 低于下限的来源；修复提交为 `cc4cbfa9`。分析与归因见 [benchmark ANALYSIS](#归因s16-livecell-事件往返的回退)。运行时间为 2026-10-06 17:07 起（本机 +04 时区）。
 
 ## 代码与环境
 
@@ -96,3 +96,34 @@ base 第 3 轮退出码 1，原因是过载阶段的恢复吞吐 49,733/s 低于
 | `_platform_memmove` 占活跃样本 | 2.3% | 9.0%；第二次 9.7% | 5.8% |
 
 `4a0a9df6` 的 `swtch_pri` 全部位于 `kxed_core::plugin::task_group` 的 `PluginTasks::detachable` 与 `finish_task` 之下。`cc4cbfa9` 与 `4a0a9df6` 的第二次采样在同一时段先后运行，窗口完成数分别为 454,720 与 465,563。
+
+## 归因：S16 Livecell 事件往返的回退
+
+本节由原性能分析文档与已知问题的 `livecell-s16-residual-cost` 细节并入，数据见上文各表。
+
+AWS `cb9cede9` 的 S16 N=1 低于下限，当时怀疑的是 `18f73438`（WS 命令接收确认帧）、`43d95048`（推送通道字节预算与共享载荷）与 `579b769d`（通知渲染移出 sessions 锁）。本机二分的结论是这三个提交都不在 S16 的每事件路径上，回退来自更早的命令执行面与 WebSocket 读泵改动。
+
+- 确认帧只在 connect 帧的 payload 带 `ack: true` 时才发送。浏览器 runtime 会带上这个字段，S16 驱动的 connect payload 是 `{}`，所以 S16 每个事件仍只有一次写出，确认帧不在计时路径里。确认帧必须早于 handler 执行写出，浏览器的命令期限据此区分半开 socket 与慢 handler，因此不能并入随后的 morph 回执。
+- `43d95048` 只改推送路径，S16 不产生推送；`579b769d` 改的是每条连接一次的 connect，以及导航时传入的期限参数。
+
+二分以每操作退休指令数为主，各点相对上一点的差（千条每操作）：`a1df8e2a` +24、`359ec3ea^` +18、`359ec3ea` +19、`ef1a5ed0` +6、`df44e3bc` +20、`041fce6d^` +12、`18f73438^` +13、`4a0a9df6` -47、`cc4cbfa9` -28，其余各点在 ±9 内。
+
+- `a1df8e2a` 让 WS 命令在 `tokio::spawn` 出的独立 task 里执行，调用方 await 它的 JoinHandle，每个事件多一次 task 创建与跨 task 唤醒。
+- `359ec3ea` 让连接 owner 驱动读泵，入站帧经一条容量为 1 的 mpsc 交给 handler，每帧多一次 channel 往返与唤醒。
+- `df44e3bc` 把 Remount 等写命令也登记进 task group，`ef1a5ed0` 给每条命令加了页锁与执行两个 `tokio::time::timeout`。
+- `df44e3bc..041fce6d^` 与 `041fce6d..18f73438^` 两段各多约 12k，区间内与 S16 路径直接相关的提交没有找到，可能来自 binary 布局，归因为 UNKNOWN。
+- `18f73438`、`43d95048`、`579b769d` 三步的差在 ±9k 内，与 3 次运行的波动同量级。
+- `579b769d..4a0a9df6` 下降 47k，主要来自 `7c14d89b`：写命令改用 `PluginTasks::detachable` 在调用方 task 里执行，只在调用方离开时才转交 task group。
+
+`4a0a9df6` 的采样中 `swtch_pri` 来自 task group 每个事件两次取 `TaskGroup.state` 的 parking_lot 锁，`_platform_memmove` 来自命令 future 按值经过 `catch_unwind`、tracing span 与 `detachable` 时的整块拷贝。`cc4cbfa9` 在 plugin 内消除了两处：命令 future 在创建时装箱，之后各层只搬一个指针；WS 入站的每条命令帧原来都先按探活帧做一次整帧 JSON 反序列化（`a62da427` 引入），现在先查 `"$kxed"` 键名，不含时直接跳过。线格式与浏览器 runtime 没有变化。修复后每操作指令数比 `4a0a9df6` 少 8%，仍比 `bcbec996` 多 9.8%。剩余部分的归属：
+
+| 来源 | 位置 | 估计 | 结论 |
+| --- | --- | --- | --- |
+| task group 每事件两次加锁、HashMap 插入删除与并发下的锁让出 | `crates/core/src/plugin/task_group/` | 本机约 5% 的活跃样本在锁让出上；AWS 1 vCPU 上约 1.3% | 功能补齐（`df44e3bc`）：写命令登记进 task group，drain 才能等到调用方中途离开后转交的命令跑完，不截断已写 store 的副作用。准入必须与登记在同一把锁内，否则 `request_stop` 之后仍可能插入晚到的 task；保留 |
+| 读泵的每帧 mpsc 往返 | `crates/core/src/transport/ws/pump.rs` | 本机约 +19k 条每操作；AWS 约 0.6% | 功能补齐（`359ec3ea`）：tungstenite 只在读 socket 时写出 pong 与 close 回复，读泵由连接 owner 驱动，只推送不读取的 handler 也能应答 ping 与 close；mpsc 容量 1 同时承担背压，保留 |
+| 两个命令期限的 timeout 包装与 engine 内部的 future 拷贝 | `plugins/livecell/engine/src/runtime/dispatch/` | 本机约 +6k 条每操作，engine 内 memmove 仍占约 3% | 功能补齐（`ef1a5ed0`），期限已合并为一个截止时刻；等锁超时只拒绝等锁者，执行超时要摘除 page，两层 timeout 保留。合并前后本机 S16 `cpu_us_per_op` 各跑一次为 58.13µs 与 56.98µs，差距在噪声内；AWS 数字 UNKNOWN |
+| 响应侧的重复计长、成功路径的整份校验与去重环的整条响应克隆 | `plugins/livecell/engine/src/runtime/dispatch/mod.rs`、`plugins/livecell/engine/src/runtime/budget.rs` | AWS 约 2.2% 与 2.6% | 已改：每事件只编码一次，去重环与返回值共享同一个 `Arc<ServerMessage>`，`LivecellRuntime::handle_decoded` 把这份字节交给宿主发送 |
+| 请求侧解码后的第二次字段校验与两次计长 | `plugins/livecell/engine/src/protocol/client.rs`、`plugins/livecell/engine/src/runtime/dispatch/mod.rs` | 未单列 | 已改：`LivecellRuntime::decode_command` 校验一次并记下原始字节长度，HTTP、WebSocket 与跨节点转发都走这条路径 |
+| 未定位的两段 | `df44e3bc..18f73438^` | 约 +25k 条每操作 | UNKNOWN |
+
+每事件 ack 帧不在这张表里：S16 驱动不请求确认帧，它不在 S16 的计时路径上。吞吐对照只能在负载低时比较：第一次二分在 load 8 至 17 下运行，`bcbec996` 3 次中位数为 96,165/s，`4a0a9df6` 为 82,821/s，比值 0.86；修复后的配对测量各轮负载不同，「`cc4cbfa9` 不低于 `bcbec996` 的 0.95 倍」为 UNKNOWN。按每操作指令数折算的比值约为 0.91，前提是两者 IPC 相同、吞吐受 CPU 限制。每事件回执在全部 revision 上都是 326 至 327 字节，没有变化。AWS 上的 profile 与之后的复测见 [2026-10-08 AWS S4 与 S16 profile](2026-10-08-aws-s4-s16-profile.md#归因s16-的-aws-剩余差距)。

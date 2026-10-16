@@ -167,3 +167,11 @@ S4 修复版指令比 cb9c 少 16%，周期相当，前端停顿多约 3k 周期
 
 - 测试机：libc 的 uprobe 已删除，运行目录与临时 binary 移入 `/data/.trash/httpfix-20261008`；`/data/kxed-bin-cb9c` 与 `/data/kxed-bin-5acc` 未改动。
 - 控制机：构建容器 `kxed-al2023-build-httpfix` 已删除；源码包、binary 中转目录与缓存卷里本次新建的 `httpfix-prof` 构建目录移入 `/data/.trash/httpfix-20261008`。缓存卷的 `release` 目录照常复用，其中的产物现在是 `c32bea97` 的；其他目录、容器与缓存卷未改动。
+
+## 归因：无鉴权公共路径
+
+本节由原性能分析文档并入，数据见上文。
+
+无鉴权公共路径的增量有三处：每请求读 6 次 vDSO 时钟（`cb9cede9` 为 1 次）；`DefaultBodyLimit` 单独一层 route，每请求多 3 次分配并让 axum 多深拷贝一次下层 service；准入 service 每请求被克隆时 `CancellationToken` 的克隆与析构各加一次锁，连接每次唤醒还要 poll 停机与 goaway 两个 future。`c32bea97` 让准入只读一次时钟并复用到慢 poll、直方图与期限，body 上限并入准入层，取消 token 按需分配，连接信号只在自身被唤醒时 poll，冷路径标 `#[cold]`。修复后 S3 每请求 malloc 从 34.0 次降到 28.7 次（`cb9cede9` 30.1），S4 指令 111k 至 113k、malloc 94.8 次（`cb9cede9` 133k、157.9）；c7gd.medium 本机放置五轮交替中，S3 为 `cb9cede9` 的 0.984 倍，HTTP 对照 0.961 与 0.965 倍，S4 kxed 为 1.093 倍。剩余差距在前端停顿与 iTLB 缺失（S3 用户态 104 对 84 次/请求）。测量时刚写入磁盘的 binary 未经页缓存预读，iTLB 缺失是预读后的 3 到 4 倍，A/B 前要先清页缓存，做法见 [benchmark README 的实例放置](../../benchmark/README.md#实例放置)。ssh 放置的复测结果见 [2026-10-08 `d12a3841` AWS 记录](2026-10-08-aws-d12a.md)；单实例 HTTP 与轻量 dispatch 相对 `cb9cede9` 剩余的差距登记在 [已知问题](../KNOWN-ISSUES.md) 的 `http-1vcpu-fixed-cost` 与 `dispatch-1vcpu-regression`。
+
+`d12a3841` 之后公共路径又加了每请求与每响应的工作，主体在 `f44105c8`（提交说明见 `3f9ce0ca`），`c558e69b` 与 `7bda5753` 有后续修改：每个非 operations 请求查一次来源 extension、构造长响应并发闸门，有请求体时接上进程级请求体字节计量（`7bda5753` 起为原子计数）；每个非 gRPC 响应读 Content-Type 比较前缀，`AdmittedResponse` 多一个字段，future 随之变大；连接 IO 外加写期限包装。这些是功能补齐，按上文的机制在 Graviton3 上可能再增加前端停顿，AWS 上的实测见 [`fac7c6e6` 记录](2026-10-12-fac7c6e6-aws-targeted.md#证据边界s4-下限的候选)。

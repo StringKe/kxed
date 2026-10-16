@@ -108,6 +108,8 @@ async fn export_link(ctx: AppCtx) -> Result<String, AppErr> {
 
 `reader(path)` 先取元数据，之后每段是一个 range 请求：剩余不超过一段上限（默认 8 MiB）时一次读完，所以 8 MiB 以内的对象只有 1 次 GET；更大的对象首段 256 KiB，客户端不用等一整段读完就收到首字节，之后逐段翻倍到上限，例如 20 MiB 是 7 次 GET。`with_chunk_size` 调整这个上限，上限小于 256 KiB 时每段都是上限。`next_chunk()` 交出一段时已经发出下一段的请求，往返时间与调用方处理这一段重叠，丢弃 reader 时取消这个请求。每段单独受 `timeout` 约束，内存占用至多两段。每段请求都带打开时的 ETag，对象在读的途中被改写时返回 `Precondition` 错误，不会拼出新旧混合的内容。
 
+分段大小是请求数与首字节之间的取舍：跨区 S3 每次往返 30 至 80ms，GET 按次计费，中小对象按请求数与完成时间优先，一段读完再交出；大对象按首字节优先，首段从 256 KiB 起，响应头之后很快开始写出 body。性能面不覆盖对象存储，首字节与完成时间没有基准测量。
+
 同一个 `ObjectStoreClient`（及其克隆）读进内存、还没被调用方取走的段合计不超过读缓冲额度。额度取配置键 `object_store.read_buffer_bytes`，缺省 256 MiB，范围 1 MiB 到 4 GiB，越界时 `config check` 预检与启动报同一条配置错误。`ObjectStorePlugin::new()`、`with_stores(stores)` 与 `memory()` 都读这个键；代码里写 `.with_read_buffer_bytes(bytes)` 时覆盖它，范围与校验同配置键。额度只在 plugin 发布句柄之前设定，`ctx.object_store()` 拿到的句柄没有改额度的方法。额度不够时不预取，下一段等到前一段归还额度再读，`timeout` 内等不到返回 `ObjectStoreError::Busy`；单段超过整个额度时按整个额度计。`download` 与 `inline` 准入时按一个完整段取额度，首段读完后只留首段实际长度，差额归还；这只在准入时检查，之后的段仍可能在 `timeout` 内等额度。
 
 `writer(path)` 开始一次分片上传，`write` 按 8 MiB 一片上传，最多 4 片同时在途，`finish` 合并后对象才可见。中途出错时调用 `abort` 清理已上传的分片。`finish` 超时或进程退出会在存储里留下未完成的分片，bucket 应配置 `AbortIncompleteMultipartUpload` 生命周期规则回收。

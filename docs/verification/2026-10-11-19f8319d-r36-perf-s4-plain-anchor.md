@@ -1,6 +1,6 @@
 # 2026-10-11 本机 S4-plain 锚点对照
 
-本记录按 [BENCH「S4 下限的证据与复测」](../BENCH.md#s4-下限的证据与复测) 把工作区与锚点 `ce0ccf10` 交替各跑 3 次 `kxed-surfaces S3 S4`，预判 S4-plain 相对 `ce0ccf10` 的升幅归属。测量时工作区未提交，不满足 BENCH 写的工作区干净前提，结论只作预判，不解除 UNKNOWN。
+本记录按 [BENCH「S4 下限的证据与复测」](../../benchmark/README.md#锚点交替对照) 把工作区与锚点 `ce0ccf10` 交替各跑 3 次 `kxed-surfaces S3 S4`，预判 S4-plain 相对 `ce0ccf10` 的升幅归属。测量时工作区未提交，不满足 BENCH 写的工作区干净前提，结论只作预判，不解除 UNKNOWN。
 
 | 项 | 结论 |
 | --- | --- |

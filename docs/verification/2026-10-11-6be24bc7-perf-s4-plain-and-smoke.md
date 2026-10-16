@@ -1,6 +1,6 @@
 # 2026-10-11 本机 S4-plain 锚点对照与 perf-smoke
 
-本记录按 [BENCH「S4 下限的证据与复测」](../BENCH.md#s4-下限的证据与复测) 在工作区干净的 `6be24bc7` 上与锚点 `ce0ccf10` 交替各跑 3 次 `kxed-surfaces S3 S4`，共两组，再在 `6be24bc7` 上运行一次 `cargo xtask perf-smoke`。
+本记录按 [BENCH「S4 下限的证据与复测」](../../benchmark/README.md#锚点交替对照) 在工作区干净的 `6be24bc7` 上与锚点 `ce0ccf10` 交替各跑 3 次 `kxed-surfaces S3 S4`，共两组，再在 `6be24bc7` 上运行一次 `cargo xtask perf-smoke`。
 
 | 项 | 结论 |
 | --- | --- |

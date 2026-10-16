@@ -6,6 +6,8 @@ Fabric 是 kxed runtime 的底层 substrate，不是 Plugin、业务 API 或可�
 
 N=1 与 N>1 使用同一套 App 和 handler。N=1 的本机投递直接走 mailbox，不进入 socket；增加相同 binary 后，只有下文列出的 wire kind 需要通过私网 session 到达其他执行面。业务代码不选择 node、不操作成员、不调用 `tell` 或 `ask`。
 
+Fabric 拥有成员、传输、放置视图和背压，Task 拥有持久任务语义，Resident 拥有实体状态与执行顺序。传输层的任何改动都要保留本机短路、有界内存、取消、deadline、session 换代与退出回收，保留接纳与执行结果两种证据的区别和 `Interrupted` 的结果未知语义；Task 的持久接纳、租约、fencing 与至少一次执行不由 Fabric 的 Ack 代替。候选改动与验证矩阵见 [Fabric 重构评估](FABRIC-REVIEW.md)。
+
 ## 传输结论
 
 kxed 的 Fabric 复用通用基础库，自持有业务语义和协议。产品实现位于 `crates/fabric`：
@@ -31,6 +33,7 @@ kxed 的 Fabric 复用通用基础库，自持有业务语义和协议。产品�
 - control、Reply 和应用流量分队列调度。
   - writer 在追加完整帧后达到 32 帧或 64KiB 时写出：整批帧拷贝进一段连续缓冲，按 record 上限切开加密，一次 `write_all` 写出。未满的纯 Tell 批次让出调度后补充就绪帧，只有帧数增加才继续合批，没有新增就写出，次数受帧数上限约束；不使用合批定时器。Ask、Reply 和 control 直接写出。
   - 读取缓冲从 8KiB 按需增长，不随写入门槛预分配。
+  - reader 解码出应用帧时，如果这条 session 没有已交给 consumer 而尚未处理完的帧，也没有暂停应用消费，就在 reader 里直接执行 Tell，或在两级 Ask 额度都能立即取得时直接交给执行器；其余情况帧进入 consumer 队列。直接分派省去一次队列投递与 consumer 唤醒，同一 session 的 Tell 顺序、Ask 排队顺序、信用、字节预算与执行额度都不变（`crates/fabric/src/session/dispatch.rs`）。
   - Ask 保留 application FIFO 和信用限制，Reply 保留独立队列的优先级。`CancelAsk` 以独立 control queue 抢占并立即 flush。Credit 自己在累计 32 条或 1ms 时发送。
   - 信用窗口 256 条分档使用：
 
@@ -264,6 +267,8 @@ fail-closed 用**当前**活节点数并带 30 秒 grace：`quorum <= 当前活�
 
 wire item 保留固定 header、destination 与原始 `Bytes` payload 三段所有权，queue budget 按完整 wire bytes 计量，fan-out 不为每个 peer 深复制 payload。writer 在写出时把一个批次拷贝进该 session 的连续缓冲，逐条 record 加密后一次写出，这是写侧加密带来的唯一一次拷贝。读侧在明文缓冲为空时，把 record 从密文缓冲 `split_to` 切出后原地解密，直接作为明文使用，不再拷贝；明文缓冲里还有半帧时才追加拷贝一次。读缓冲每次至少预留 `LEN_PREFIX + MAX_RECORD_PLAIN + TAG_LEN`（65537 字节）。代价是零拷贝切出的小帧让整块分配一直存活到 handler 释放该帧，进程 RSS 由 bench-gate 观察。解密失败的 record 不推进 nonce。reader 只有在 length-prefix、完整 frame 和 codec 都通过后才交付 `Envelope`；EOF 半帧或非法 frame 会拆除 session，不把半条消息交给 handler。
 
+`tell_topic` 只编码一次帧，再把同一份帧投递到各 peer 的队列。consumer 只并发等待入站 Ask 的准入额度，取得全局 handler 额度与 session 额度后，handler 在独立的 Tokio task 里执行，同一 consumer 收到的多个调用因此能同时占用多个核；TaskTracker 与取消 token 保证关闭时析构这些 future，请求字节、信用与执行额度随调用持有，关闭要等 consumer 与执行任务全部结束（`crates/fabric/src/executor.rs`）。发起端的 `PendingAsk` 记下 receiver 是否已得到结果：请求表总是先移除表项再结算，已得到结果的 Ask 析构时不再按 correlation 取消，少取一次请求表锁。
+
 全部路径都有条数与 byte budget。credit、count slot 和 byte permit 在 admission 时一起保留，并由 queued 或 in-flight owner 持有到完成或 drop。成功接纳、mailbox Ack 和业务 handler 完成是三种不同证据；任何一个都不提供 crash durability。session 关闭时接收端取尽 inbound queue：对端先发 Departing 再断开时，排队的 Tell（包括已回 Ack 的）照常路由；其余关闭原因下的 Tell 与全部排队 Ask 不再执行，每帧计入 `kxed_fabric_inbound_drop_total{reason="session_closed"}`，不会无声消失。`ask` 与 `tell_acked` 的 `Interrupted` 表示帧已交给传输层但应答未到达，对端 handler 可能已经执行，调用方只能按业务幂等性决定是否重试。
 
 ### 投递结局的三分类
@@ -431,17 +436,10 @@ chitchat 的 delta 只带版本号与删除标记。这层封装让不持 PSK �
 
 ## 产品验证
 
-传输结论由顶层 [`benchmark/`](../benchmark/README.md) 直接链接当前产品代码验证，不保留或执行已被替代的 transport prototype。所有命令从仓库根目录运行，并共享根 `Cargo.lock`：
+传输结论由顶层 [`benchmark/`](../benchmark/README.md) 直接链接当前产品代码验证，不保留或执行已被替代的 transport prototype；构建与运行命令见 [benchmark README 的运行一节](../benchmark/README.md#运行)。
 
-```bash
-cargo build --locked --release -p kxed-bench --bins
-./target/release/kxed-gates
-KXED_BENCH_FABRIC_N=10 ./target/release/kxed-fabric-orchestrator
-./target/release/kxed-resident-orchestrator
-```
-
-B0-B4b、N=1/2/4/8/10 容量、F0-F3、O1-O6、R0-R11、固定参数、实测结果和证据边界只以 [`BENCH.md`](BENCH.md) 为准。运行时性能与多进程结论必须对应实际运行的 revision、环境、命令和结果；缺少对应验证时为 `UNKNOWN`，不以历史结果代替。
+B0-B4b、N=1/2/4/8/10 容量、F0-F3 的判据见 [BENCH 第 3.1 至 3.3 节](BENCH.md#3-release-性能门禁)，O 系列与 R 系列分别见 [第 3.4 节](BENCH.md#34-多进程-fabric-门禁) 与 [第 3.5 节](BENCH.md#35-resident-多进程门禁)。运行时性能与多进程结论必须对应实际运行的 revision、环境、命令和结果；缺少对应验证时为 `UNKNOWN`，不以历史结果代替。Resident 网络分区场景的运行证据见 [RESIDENT 第 7 节](RESIDENT.md)。
 
 Fabric 只有一条加密路径。benchmark 的 launcher 给全部被测进程注入同一个 harness PSK（`kxed_bench::launch::FABRIC_PSK`），O1-O6 与 R0-R11 都在带 PSK 的路径上运行。
 
-Resident 的多进程 harness 覆盖进程冻结、crash 与网络分区。R10 在 docker 放置下分别切断 TCP session、UDP gossip、两者、单向入站与被隔离进程发出的 gossip，证明执行者唯一，五种分区下多数派都接管被隔离进程名下的 key 且接管之后被隔离进程不再执行调用，除只丢出向 gossip 外探针 TTL 之后分区两侧至多一侧的 `PlacementAgreement` 成立；只断 session 或只断入站时接管经静默排除，不早于 15 秒。间接连通分区由同一 harness 的 R11 注入（只切断 owner 与第三个进程之间的两个平面，经中间进程的路径保持连通），放置面不 degraded、互报静默的两端不被排除这组结论已由 `crates/fabric` 的单元测试证明，见 [`RESIDENT.md`](RESIDENT.md) 第 5.2 节。R11 已在 `629ed117` 的 docker 放置下连续运行 3 次，安全性判据全部通过，见 [2026-10-03 本机记录](verification/2026-10-03-629ed117-local.md)。多机 ssh 放置的 R10 与 R11 分区已在 `e3868034` 的 3 台物理测试机上连续 3 次通过，状态以 [BENCH 第 1.1 节](BENCH.md#11-证据边界)「R10 与 R11 多机网络分区」一行为准。
+Fabric 相对裸 TCP 的快慢要分两项报告。多核主机上客户端、服务端与 writer 分布在多个核上，合批收益可以大于每条消息的固定成本；1 vCPU 主机上这些任务共用一个核，只剩 framing、信用、队列、handler 调度与 record 加密的固定成本，载荷越小这部分占比越高。`--channel-control` 的对照因此在多核与 1 vCPU 上分别解读，不能用一种结果概括另一种。

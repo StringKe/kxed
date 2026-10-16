@@ -354,6 +354,8 @@ SQLite 把 LIMIT 写成字面量，因为绑定的 LIMIT 参数每次换值都�
 
 主键以 id 开头，其余索引在 SQLite 与 PostgreSQL 上都是部分索引；没有格式索引时格式扫描读整张表，共享表上任一 namespace 启动都要读完所有 namespace 的行。格式索引不能收录全部记录：以 namespace 开头的全索引会让领取、接纳和结算语句的 `namespace = ? AND format_version = 1` 两个等值条件完整命中，新 namespace 统计下 PostgreSQL 会用它代替 due 索引，领取退化为扫描整个 namespace。部分索引的谓词与 `format_version = 1` 互斥，这些语句选不中它。当前格式升级时，谓词字面量与迁移一起改。
 
+主键以 id 开头、due 索引只收录未结束状态，都是为了新 namespace 的统计过期时 PostgreSQL 不选错计划。主键以 namespace 开头时，领取窗口走主键与走 due 索引的估价几乎相同，选择随统计翻转，走主键时每个状态分支都逐行扫描整个 namespace；due 索引收录全部记录时，按主键读取 child 状态的语句又会误选 due 索引的 skip scan，成本随两次 autovacuum 之间积累的死条目增长，因为 `state` 是索引列，状态更新都不是 HOT。已有部署的旧表启动时不改，PostgreSQL 上的在线迁移见 [UPGRADING](../../docs/UPGRADING.md#task-postgres-index-key)。
+
 MySQL 与 TiDB 不支持部分索引，不建格式索引。那里幂等、due、租约、保留索引都收录全部记录并以 namespace 开头，格式扫描只读本 namespace，耗时随本 namespace 的记录数线性增长，不读其他 namespace 的行。改以 `format_version` 开头的 `(format_version, namespace)` 全索引同样会被领取的两个等值条件命中，且新 namespace 下 index dive 与 TiDB 统计对它和 due 索引给出的行数估计相同，不能排除它被选中。
 
 Running、Mapping、WaitingChildren 与 Reducing 只由领取写入，行上一直带着领取时写下的正 `lease_until`，直到释放或结束才清零。领取窗口在这四个分段带上字面谓词 `lease_until > 0`，按租约索引只读租约已过期的行。只走 due 索引时，这些分段的每一行都满足 `due_unix_millis <= now`，数据库要逐行回表检查 `lease_until`，读取量随集群内执行中的任务数增长。
@@ -425,7 +427,7 @@ PostgreSQL 的 session 级设置让外部事务持有行锁时，事务外语句
 | 探测判定关闭，或探测超时、出错 | 同上 |
 | 探测通过 | 直接回池，不再追加 ping：探测本身已排空被放弃语句的回复并证明连接可用 |
 
-每次回池因此只多一次有期限的往返，名额最晚在一个 `connect_timeout` 后放出。补丁的回归用例是 `faults::blackholed` 的两条黑洞用例，由 `cargo xtask services rounds --only task-sql-blackhole` 运行；补丁内容与删除条件见 [`third_party/README.md`](../../third_party/README.md#sqlx-core-090)。
+每次回池因此只多一次有期限的往返，名额最晚在一个 `connect_timeout` 后放出。刚交还的连接已被探测证明可用，PostgreSQL 与 MySQL 的连接池只对空闲 1s 以上的连接在取出前探活，热连接不为每次借用多付一次往返。补丁的回归用例是 `faults::blackholed` 的两条黑洞用例，由 `cargo xtask services rounds --only task-sql-blackhole` 运行；补丁内容与删除条件见 [`third_party/README.md`](../../third_party/README.md#sqlx-core-090)。
 
 TLS 连接的优雅关闭在没有待写数据时立即返回。sqlx-core 0.9.0 的 rustls 套接字在 flush 时即使没有待写数据也会等服务端回包，被放弃的语句仍在执行或连接黑洞时关闭永远不返回、名额放不出；仓库因此在 `third_party/sqlx-core` 中打了补丁，flush 与 shutdown 只写出待发送的 TLS 记录。
 
@@ -628,7 +630,7 @@ schema 的记录格式为 `format_version = 1`。未知版本、非法声明、�
 
 子任务使用普通 Task 租约和终态协议。`claim` 在同一存储原子操作中校验整张图的有效子租约数与最早未完成 ordinal，所有进程共享 `max_in_flight` 和 `reorder_window`。root 的暂时失联不阻止子任务执行；root 已结束后禁止领取其子任务。
 
-所有子任务提交终态后，`begin_graph_reduce` 才能把 MapReduce 推进为 `Reducing`。`graph_children` 按 ordinal 分页，单页最多 64 条，读取不会消费结果。重启后的 reducer 可以从保存的 mapper 完成态和相同结果序列重新执行。`graph_progress` 返回图状态与终态子任务数；缺失记录或不连续的结果页返回 `CorruptRecord`。
+所有子任务提交终态后，`begin_graph_reduce` 才能把 MapReduce 推进为 `Reducing`。`graph_children` 按 ordinal 分页，单页最多 64 条，读取不会消费结果。重启后的 reducer 可以从保存的 mapper 完成态和相同结果序列重新执行。`graph_progress` 返回图状态与终态子任务数；缺失记录或不连续的结果页返回 `CorruptRecord`。协调者每个轮询间隔对每个 root 调用一次 `graph_progress`，SQL 后端上它与 `graph_children` 在 REPEATABLE READ 只读事务里读取，同一快照内核对租约与 fence，不取 root 锁：被进度读取持有的 root 不会让领取者跳过整张图，进度读取也不排在领取事务之后。
 
 图修改和读取均校验有效 root 租约。旧 owner 被 fencing 后，写入不会生效，读取不会交出可继续执行的状态。图根成功提交要求 mapper 检查点与全部子任务终态都已存在，MapReduce 还要求进入 `Reducing`。失败、取消或 deadline 终态会在事务中取消其未完成子任务，按子任务主键分批关闭，不扫描或锁住 namespace 内的其他记录。子任务结果仍保留到 root 不再需要它，随后与图状态一起有界回收。
 
@@ -717,7 +719,7 @@ MySQL 调用方事务默认 REPEATABLE READ，按不存在的键清理会取间�
 
 `cargo test --locked -p kxed-task --all-features --test storage_sql` 默认对临时 SQLite 文件执行相同的公开协议测试。测试覆盖独立连接竞争、重连读取、幂等冲突、过期接管、旧租约拒绝、取消与完成竞争、保留回收、声明过滤、namespace 隔离和错误脱敏。
 
-设置 `KXED_TEST_TASK_DATABASE_URL` 后，同一组测试连接指定的专用 PostgreSQL 或 MySQL 测试库；本机测试库由仓库根 `compose.yaml` 提供，变量由 `cargo xtask services env --sql <pg|mysql>` 生成，见 [贡献指南](../../CONTRIBUTING.md#本地测试服务)。每个测试使用独立 namespace。TaskService 测试覆盖重试进度、启动屏障、跨实例取消、结果提交确认和 drain；Unix 下启动独立测试进程，验证 SIGKILL 接管、SIGSTOP 恢复时的旧租约保护，以及多个进程自动领取同一数据库中的任务。Fabric 网络分区由 `cargo xtask reliability` 的 `task-partition` 步验证：三个进程共享一个数据源，切断进程 2 与其余进程之间的 Fabric 后提交 Normal 与 MapReduce，docker 放置下各 512 个 Task 全部完成、结果校验一致、恢复后 Fabric 重新汇合，见 [2026-10-04 Linux 记录](../../docs/verification/2026-10-04-65070a3a-linux.md)。同一步还运行数据源分区（T-DS，判据见 [BENCH 第 3.6 节](../../docs/BENCH.md)）：只切断一个进程与数据源之间的 TCP，验证接管前旧 handler 已撤销、每个 TaskId 只有一次已提交的外部副作用，以及恢复后终态不变。两种分区在 PostgreSQL、MySQL、TiDB、Redis 与 Valkey 上都 PASS，见 [f81f68ee 记录](../../docs/verification/2026-10-13-f81f68ee-r49-r2.md)。多机 ssh 放置下的分区没有运行记录，为 UNKNOWN，登记与解除条件见 [已知问题](../../docs/KNOWN-ISSUES.md#缺少验证证据)。
+设置 `KXED_TEST_TASK_DATABASE_URL` 后，同一组测试连接指定的专用 PostgreSQL 或 MySQL 测试库；本机测试库由仓库根 `compose.yaml` 提供，变量由 `cargo xtask services env --sql <pg|mysql>` 生成，见 [贡献指南](../../CONTRIBUTING.md#本地测试服务)。每个测试使用独立 namespace。TaskService 测试覆盖重试进度、启动屏障、跨实例取消、结果提交确认和 drain；Unix 下启动独立测试进程，验证 SIGKILL 接管、SIGSTOP 恢复时的旧租约保护，以及多个进程自动领取同一数据库中的任务。Fabric 网络分区由 `cargo xtask reliability` 的 `task-partition` 步验证：三个进程共享一个数据源，切断进程 2 与其余进程之间的 Fabric 后提交 Normal 与 MapReduce，docker 放置下各 512 个 Task 全部完成、结果校验一致、恢复后 Fabric 重新汇合，见 [2026-10-04 Linux 记录](../../docs/verification/2026-10-04-65070a3a-linux.md)。同一步还运行数据源分区（T-DS，判据见 [RELIABILITY](../../docs/RELIABILITY.md#t-ds-task-数据源分区)）：只切断一个进程与数据源之间的 TCP，验证接管前旧 handler 已撤销、每个 TaskId 只有一次已提交的外部副作用，以及恢复后终态不变。两种分区在 PostgreSQL、MySQL、TiDB、Redis 与 Valkey 上都 PASS，见 [f81f68ee 记录](../../docs/verification/2026-10-13-f81f68ee-r49-r2.md)。多机 ssh 放置下的分区没有运行记录，为 UNKNOWN，登记与解除条件见 [已知问题](../../docs/KNOWN-ISSUES.md#缺少验证证据)。
 
 Redis/Valkey 独立后端测试使用 `cargo test --locked -p kxed-task --features storage-redis --test storage_redis -- --include-ignored --test-threads=1 --skip process::worker_entry`，设置专用 `KXED_TEST_TASK_REDIS_URL` 和可重启的 `KXED_TEST_TASK_REDIS_CONTAINER`；本机由根 `compose.yaml` 的 `task` profile 提供 `kxed-task-test-redis` 与 `kxed-task-test-valkey`，每轮重建，变量由 `cargo xtask services env --kv <redis|valkey>` 生成。测试包含 Task/Cron/Graph 协议、SIGKILL/SIGSTOP 接管和 AOF 重启；详细运行要求见 [Redis/Valkey Task 存储](REDIS.md)。
 

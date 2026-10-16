@@ -1,5 +1,5 @@
 //! 冒烟的判定只读测量输出、不启动进程：`mod.rs` 跑完测量后交给 `judge`，注入回退的样本输出走同一条判定，
-//! 复跑、多数表决与预算的拦截能力因此能用样本证明（`judge_tests.rs`，`docs/BENCH.md` 第 1.1 节的反例）。
+//! 复跑、多数表决与预算的拦截能力因此能用样本证明（`judge_tests.rs` 注入三种稳定回退，真实运行的反例见 `docs/KNOWN-ISSUES.md`）。
 
 use super::launcher::Mode;
 use super::report::{self, Check, GateRun, Report};

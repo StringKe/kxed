@@ -400,10 +400,10 @@ cargo xtask reliability
 | `freeze-linux` | Linux；以 `cargo clippy -p kxed --features testing --lib --tests -- -D warnings`、`cargo nextest run -p kxed --features testing --lib -E 'test(/testing::freeze/)'` 与 `cargo test -p xtask freeze` 编译并运行冻结前读 `/proc` 的写锁检查，后面各步的冻结都依赖它 |
 | `resident-orchestrator` | release 构建；Resident 稳态、冻结、crash 接管与分区场景，见 [BENCH 第 3.5 节](docs/BENCH.md) |
 | `task-partition` | `KXED_BENCH_TASK_DATABASE_URL` 指向共享数据库；网络切断需要 docker 或 ssh 放置的 netfilter；数据源分区只在 docker 放置下运行，URL 主机必须是数据源在放置网络上的 IPv4 地址 |
-| `db-outage` | docker；黑洞故障需要 `KXED_DB_OUTAGE_NETFILTER_IMAGE`；覆盖 Fred 的 `TCP_USER_TIMEOUT` 需要 Linux 上以 `KXED_DB_OUTAGE_DOCKER_NETWORK` 直连容器地址，见 [BENCH 第 3.5 节](docs/BENCH.md) |
+| `db-outage` | docker；黑洞故障需要 `KXED_DB_OUTAGE_NETFILTER_IMAGE`；覆盖 Fred 的 `TCP_USER_TIMEOUT` 需要 Linux 上以 `KXED_DB_OUTAGE_DOCKER_NETWORK` 直连容器地址，见 [RELIABILITY 的 C4](docs/RELIABILITY.md#c4-数据源断连与恢复) |
 | `slow-disk` | Linux，root 或无密码 sudo；非 root 时挂载、冻结与卸载经 `sudo -n` 执行，挂载后把卷 chown 给当前用户 |
 | `disk-full`、`mixed-cluster`、`rooms-cluster`、`shutdown-load` | 本机多进程 |
-| `fly-cluster` | 本机多进程段（`cargo xtask fly-cluster host`）；分区段（`cargo xtask fly-cluster partition`）需要 docker 与 `KXED_FLY_CLUSTER_NETFILTER_IMAGE`（`docker compose --profile tools build netfilter` 构建的 `kxed-test-netfilter:local`），未设置时记 UNKNOWN；分区段先在 `KXED_FLY_CLUSTER_RUST_IMAGE`（默认 `<KXED_SERVICES_REGISTRY 或 docker.io>/library/rust:1.98.1-bookworm`）里构建 fly-tenant，首次构建可先单独运行 `cargo xtask fly-cluster linux-build`；完整用法 `fly-cluster [host\|partition\|linux-build]`，见 [BENCH 第 3.5 节](docs/BENCH.md) |
+| `fly-cluster` | 本机多进程段（`cargo xtask fly-cluster host`）；分区段（`cargo xtask fly-cluster partition`）需要 docker 与 `KXED_FLY_CLUSTER_NETFILTER_IMAGE`（`docker compose --profile tools build netfilter` 构建的 `kxed-test-netfilter:local`），未设置时记 UNKNOWN；分区段先在 `KXED_FLY_CLUSTER_RUST_IMAGE`（默认 `<KXED_SERVICES_REGISTRY 或 docker.io>/library/rust:1.98.1-bookworm`）里构建 fly-tenant，首次构建可先单独运行 `cargo xtask fly-cluster linux-build`；完整用法 `fly-cluster [host\|partition\|linux-build]`，见 [RELIABILITY 的 C3](docs/RELIABILITY.md#c3-fly-多租户后台) |
 | `upgrade-mix` | docker；`KXED_UPGRADE_MIX_BASE` 设为上一份收口 revision，并先用 `cargo xtask upgrade-mix build <rev>` 分别构建基线与 HEAD 的 image |
 
 | 结果 | 退出 |
@@ -428,7 +428,7 @@ cargo xtask verify-all
 |---|---|
 | `gate` | 完整 `cargo xtask gate` |
 | `release` | 完整 `cargo xtask release`，含 perf-smoke；perf-smoke 的每个比值、上限、S16 预算与每次 `kxed-gates` 的结局写进记录的「perf-smoke 明细」 |
-| `bench` | 约 20 分钟的本机 release 门禁子集，判据见 [BENCH 第 1.1 节](docs/BENCH.md#11-证据边界)：`cargo build --locked --release -p kxed-bench --bins` 后依次运行完整 `kxed-gates`（含 N=1/2/4/8/10 容量 sweep）、`KXED_BENCH_FABRIC_N=10 kxed-fabric-orchestrator`、N=1 的 `kxed-surfaces S4 S6 S8 S9 S11 S13 S17 S19 S20 S24`（每面 2s、3 次）与 3 次 `kxed-saturate L17 L49-search`；每个 binary 一步，输出成功标记且退出码为 0 才 PASS；`kxed-surfaces` 打印 `SURFACES THRESHOLDS UNKNOWN`（本机放置不判 N=1 下限）时另记 `kxed-surfaces N=1 floors` 一行 UNKNOWN，本机的 verify-all 因此以非零退出。判定行写进记录的「bench 明细」。不需要测试服务 |
+| `bench` | 约 20 分钟的本机 release 门禁子集，判据见 [BENCH 第 5 节](docs/BENCH.md#5-可重复运行命令)：`cargo build --locked --release -p kxed-bench --bins` 后依次运行完整 `kxed-gates`（含 N=1/2/4/8/10 容量 sweep）、`KXED_BENCH_FABRIC_N=10 kxed-fabric-orchestrator`、N=1 的 `kxed-surfaces S4 S6 S8 S9 S11 S13 S17 S19 S20 S24`（每面 2s、3 次）与 3 次 `kxed-saturate L17 L49-search`；每个 binary 一步，输出成功标记且退出码为 0 才 PASS；`kxed-surfaces` 打印 `SURFACES THRESHOLDS UNKNOWN`（本机放置不判 N=1 下限）时另记 `kxed-surfaces N=1 floors` 一行 UNKNOWN，本机的 verify-all 因此以非零退出。判定行写进记录的「bench 明细」。不需要测试服务 |
 | `deploy` | 按 HEAD 构建 `kxed-full-backend:local`（`--build-arg KXED_REVISION`，不加 `--pull`，基础镜像本机已有时不访问 registry；设了 `KXED_IMAGE` 时改用该 image 不构建），要求 image 的 `org.opencontainers.image.revision` 等于 HEAD，再依次跑 `deploy/compose/smoke.sh` 的 `n1`、`nginx`、`caddy`、`split`、`full-stack`、`tests/deploy/container-smoke.sh` 与 `tests/deploy/ec2-proxy-smoke.sh`，拓扑与 EC2 proxy 引用的第三方镜像设了 `KXED_SERVICES_REGISTRY` 时按原 digest 从镜像源拉取，Compose 拓扑经临时 override 换镜像引用，`compose.yaml` 不改；Docker 不可用时每步记 UNKNOWN；最后照 [打包自有应用](deploy/README.md#打包自有应用) 的默认组合与注册了 `SecurityPlugin` 的两条路径各构建一个 image 并检查 `9090` 上的 `/readyz`（`template` 一步，与 release 的 `deploy-template` 相同），它自己构建 image；image 步失败时 `template` 以外的各步记 UNKNOWN |
 | `services-up` | 构建轮次用的工具镜像，启动 `pg`、`mysql`、`redis`、`rustfs` 与 `search` profile 的五个检索引擎（选了 tidb 时加 `tidb`），建 bucket 与 TiDB 测试库 |
 | `rounds` | `--sql` 与 `--kv` 选中的每个后端都跑一遍它参与的真实库轮次，另跑 `upload-s3`、`search-engines`、`redis-cluster` 与 `redis-sentinel`；`.env` 没有 `KXED_SERVICES_S3_SECRET_KEY` 时 `upload-s3` 记 UNKNOWN，其余照跑；本次运行含 `services-up` 时，轮次结束后 `docker compose stop` 这些共享服务（保留数据卷） |
@@ -573,7 +573,7 @@ deploy/compose/smoke.sh n1
 
 部署镜像的 `/healthz`、`/readyz`、`/metrics` 只在 management 端口 9090 应答：`deploy/compose/smoke.sh` 的 `n1` 与 `split` 给协议检查传 `--management-port`，`tests/deploy/ec2-proxy-smoke.sh` 全部经 9090 读 readiness。Compose 还可选择 `nginx`、`caddy`、`split` 或 `full-stack`。Gateway API schema 使用固定 v1.6.1 standard CRD；真实 Gateway runtime、Ingress、EC2 proxy 和 N=1 rollback 按对应部署 README 复现。
 
-性能或 Fabric hot path 变化必须运行 release 门禁并保留原始输出，完整命令、覆盖范围与成功标记见 [性能与容量验收第 5 节](docs/BENCH.md#5-可重复运行命令)。
+性能或 Fabric hot path 变化必须运行 release 门禁并保留原始输出，覆盖范围与成功标记见 [性能与容量验收第 5 节](docs/BENCH.md#5-可重复运行命令)，命令见 [benchmark README 的运行一节](benchmark/README.md#运行)。
 
 Resident 放置、租约、接管门控或 fence 变化必须包含 `kxed-resident-orchestrator`：它是唯一用 3 个真实进程覆盖 SIGSTOP 接管、SIGCONT 残留回收、SIGKILL 接管与 fence 单调的门禁，并在 `KXED__FABRIC__PSK` 下运行。
 

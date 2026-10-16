@@ -16,11 +16,11 @@
 
 | 变量 | 默认值 | 说明 |
 | --- | --- | --- |
-| `KXED_BENCH_LAUNCHER` | `ssh` | 见 [实例放置](../../docs/BENCH.md#38-实例放置与单实例基线) |
+| `KXED_BENCH_LAUNCHER` | `ssh` | 各放置的全部变量与 ssh 前提见 [实例放置](../README.md#实例放置)，下面只列脚本给出的默认值 |
 | `KXED_BENCH_SSH_HOSTS` | `10.50.0.11` 至 `10.50.0.20` | 测试机内网 IP，逗号分隔；主机数同时决定 `orch` 的 `KXED_BENCH_FABRIC_N`、PID 起点、ENA 采集与 NFS 挂载范围 |
 | `KXED_BENCH_SSH_USER` | `ec2-user` | |
 | `KXED_BENCH_SSH_BINARY_DIR` | `/data/kxed-bin` | 每台测试机与控制机上的实例 binary 目录 |
-| `KXED_BENCH_SSH_NETFILTER` | 未设置 | 设为 `1` 时 Resident 的 R10 在测试机上用 `iptables-restore` 注入分区（C7b），测试机需安装 `iptables-nft` 并允许免密 `sudo`，结束后卸载。launcher 在启动前与释放时对 `KXED_BENCH_SSH_HOSTS` 的全部主机执行 `sudo -n iptables-restore`，带分区注入的运行要么全部主机都装 `iptables-nft`，要么把主机列表限定为实际用到的三台 |
+| `KXED_BENCH_SSH_NETFILTER` | 未设置 | 设为 `1` 时 Resident 的 R10 与 R11 在测试机上注入分区，测试机需安装 `iptables-nft` 并允许免密 `sudo`；launcher 对 `KXED_BENCH_SSH_HOSTS` 的全部主机替换 filter 表，带分区注入的运行要么全部主机都装 `iptables-nft`，要么把主机列表限定为实际用到的三台 |
 | `KXED_BENCH_SHARED_DIR` | `/data/kxed-shared` | 控制机导出、测试机以同一路径挂载的 NFS 目录 |
 | `KXED_BENCH_FABRIC_N` | 主机数 | 只影响 `multi ... orch` |
 
@@ -81,7 +81,7 @@
    done
    ```
 
-5. 在控制机运行 `./run.sh setup`，再运行 `./run.sh push-bin`。`setup` 写入控制机的 `~/.ssh/config`（保留原有内容），授权控制机登录自身（`orch` 的第 N+1 个实例位在控制机上），启动 NFS 导出并在测试机挂载。`push-bin` 把 `KXED_BENCH_AWS_CTL_DIR` 的全部 `kxed-*` 复制到每台测试机与控制机的 `KXED_BENCH_SSH_BINARY_DIR`，逐台比对 SHA-256，输出的摘要写进验收记录，然后在全部测试机与控制机上执行一次 `sync; echo 3 | sudo tee /proc/sys/vm/drop_caches` 并打印各机的 `Cached`（[BENCH 第 3.8 节](../../docs/BENCH.md#38-实例放置与单实例基线)的测量前提）。之后每次运行时 ssh launcher 还会在首次启动某个 binary 前核对远端摘要与控制机本地文件一致，漏跑 `push-bin` 的机器会被拒绝。
+5. 在控制机运行 `./run.sh setup`，再运行 `./run.sh push-bin`。`setup` 写入控制机的 `~/.ssh/config`（保留原有内容），授权控制机登录自身（`orch` 的第 N+1 个实例位在控制机上），启动 NFS 导出并在测试机挂载。`push-bin` 把 `KXED_BENCH_AWS_CTL_DIR` 的全部 `kxed-*` 复制到每台测试机与控制机的 `KXED_BENCH_SSH_BINARY_DIR`，逐台比对 SHA-256，输出的摘要写进验收记录，然后在全部测试机与控制机上执行一次 `sync; echo 3 | sudo tee /proc/sys/vm/drop_caches` 并打印各机的 `Cached`（[实例放置](../README.md#实例放置) 的测量前提）。之后每次运行时 ssh launcher 还会在首次启动某个 binary 前核对远端摘要与控制机本地文件一致，漏跑 `push-bin` 的机器会被拒绝。
 
 ## 子命令与门禁
 
@@ -101,8 +101,8 @@
 | `run.sh db up\|down <kind>` | 无；启停数据库容器，`up` 打印实际配置 | 3.6 的数据源配置 |
 | `run.sh task <kind> <label> [args]` | `kxed-task-orchestrator`；MySQL 另采 slow log 与行锁等待 | 3.6，四种数据源各一次 |
 | `run.sh batch [tag]` | 依次运行上面除 `surfaces`、`saturate` 外的全部项，再逐个数据源 `db up`、`task`、`db down` | 3.1 至 3.7 一个完整批次；单项失败不中断，结束时列出失败项并以非零退出 |
-| `run.sh ena <label>` / `run.sh pids` | 无 | 3.8 的 PID 起点；ENA 用于解释 3.7 的大载荷结果 |
-| `run.sh drop-caches` | 无；在全部测试机与控制机上清页缓存，`push-bin` 结束时已自动执行一次 | 3.8 的测量前提；换 binary 目录做 A/B 前单独运行 |
+| `run.sh ena <label>` / `run.sh pids` | 无 | ssh 放置要求的不重叠 PID 起点；ENA 用于解释 3.7 的大载荷结果 |
+| `run.sh drop-caches` | 无；在全部测试机与控制机上清页缓存，`push-bin` 结束时已自动执行一次 | ssh 放置的测量前提；换 binary 目录做 A/B 前单独运行 |
 
 `report.sh` 把日志汇总成记录用的表格行：
 
@@ -150,6 +150,10 @@ done
 for r in $(seq 1 20); do ./run.sh task pg pg-rep-$r; done
 ./run.sh db down pg
 ```
+
+## 新 revision 取证
+
+依赖 AWS 参考环境的门槛在新 revision 上取得证据的步骤：按前置条件构建并 `push-bin`（结束时清页缓存），再依次运行 `batch`、`multi <label> surfaces`、`multi <label> saturate`、S21 soak（`KXED_BENCH_SURFACES_SOAK_HOSTS=10 ./run.sh multi <label> surfaces soak`，约 2 小时）、带 `KXED_BENCH_SSH_NETFILTER=1` 的 3 次 `multi <label> resident` 与 `multi <label> dispatch --local-breakdown`，最后写一份以该 revision 命名的验收记录并登记索引。只复测部分面时，记录开头写明复测范围与没有复测的项。
 
 ## 产出
 

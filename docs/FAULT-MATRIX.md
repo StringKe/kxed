@@ -1,6 +1,6 @@
 # 故障矩阵
 
-本页按能力、故障与后端列出故障场景的最近运行证据。PASS 链接运行记录，UNKNOWN 链接 [已知问题](KNOWN-ISSUES.md) 里的对应行，后端不支持该能力或该故障对它没有意义时写「不适用」。判据写在各自的轮次、命令与用例里，本页只做索引。
+本页按能力、故障与后端列出故障场景的最近运行证据。PASS 链接运行记录，UNKNOWN 链接 [已知问题](KNOWN-ISSUES.md) 里的对应行，后端不支持该能力或该故障对它没有意义时写「不适用」。判据写在各自的轮次、命令与用例里，真实应用进程上的故障场景判据见 [故障与恢复场景](RELIABILITY.md)，本页只做索引。
 
 新增故障场景、给轮次加后端或补齐证据时，在同一提交里改本页对应的格子。格子只写 PASS、UNKNOWN 或不适用：PASS 链到 `docs/verification/` 下的记录，UNKNOWN 链到已知问题表格里用 `<a id>` 标出的那一行，写明缺少的条件与解除方法。`cargo xtask docs-check` 的 `fault_matrix.rs` 核对这三种写法。PASS 格链的运行早于之后只按第一个后端运行的轮次时，在链接后写出运行的 revision 并链到 [first-backend-rounds](KNOWN-ISSUES.md#first-backend-rounds)，读者据此知道当前 HEAD 上这一格没有重跑。
 
@@ -74,7 +74,7 @@ SQLite 是本机文件，没有连接可停、可冻结或可断，停机、冻�
 | Search 同步 relay（`search-engines` 轮次的 `sync_processes`，业务库 PostgreSQL） | relay SIGKILL 与 SIGSTOP、relay 与业务库或 Elasticsearch 分区、业务库停机与冻结 | 单机 docker | [PASS](verification/2026-10-16-f0482c3f-naming-c.md#结果) |
 | Search 同步 relay（`sync_processes`，业务库 MySQL 与 TiDB） | 同上 | 单机 docker | [UNKNOWN](KNOWN-ISSUES.md#search-relay-mysql-tidb) |
 | Cache 与 Security 限流（`redis-cluster`、`redis-sentinel` 轮次的 `topology` 用例） | 两个进程共享读写与计数时 kill 主节点，故障切换期间有界失败、之后恢复 | 单机 docker | [PASS](verification/2026-10-16-f0482c3f-naming-c.md#结果) |
-| 游戏房间（`cargo xtask rooms-cluster`，判据见 [BENCH 第 3.5 节](BENCH.md#35-resident-多进程门禁) 的 C2） | N=1 冻结与 SIGKILL 后重启，N=3 SIGSTOP 与 SIGKILL | 本机真实进程 | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果) |
+| 游戏房间（`cargo xtask rooms-cluster`，判据见 [RELIABILITY 的 C2](RELIABILITY.md#c2-游戏房间)） | N=1 冻结与 SIGKILL 后重启，N=3 SIGSTOP 与 SIGKILL | 本机真实进程 | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果) |
 | Fly 集群（`cargo xtask fly-cluster host` 与 `partition`） | owner SIGKILL、SIGSTOP、SIGTERM drain 与 Fabric 分区 | 单机 docker | [PASS](verification/2026-10-13-63179339-r49-r4.md) |
 | 新旧版本混跑（`cargo xtask upgrade-mix`，含 cookie 登录、`LC_VERSION` 与 durable 投递） | 逐台替换与整批替换（`HELLO_VERSION` 或 `ENVELOPE_FORMAT` 不同） | 本机真实进程 | [UNKNOWN](KNOWN-ISSUES.md#upgrade-mix-envelope-format) |
 

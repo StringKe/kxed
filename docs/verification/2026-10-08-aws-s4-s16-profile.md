@@ -180,3 +180,37 @@ S4 进程的 cycles 样本中 SQLite 占 2.0%（`cb9cede9` 为 0.9%），含启�
 
 - 测试机：perf 保留，libc 的 uprobe 已删除，运行目录与临时 binary 移入 `/data/.trash/s4fix-20261008`。
 - 控制机：两个构建容器已删除；源码目录、binary 中转目录、构建日志与缓存卷里本次新建的 7 个构建目录移入 `/data/.trash/s4fix-20261008`。其他目录与容器未改动。
+
+## 归因：S4 在 Graviton3 上的缓存缺失
+
+本节与下一节由原性能分析文档并入，数据见上文。
+
+AWS 上 S4 在 `e3868034` 为 `cb9cede9` 的 0.68 倍，含 [1 vCPU 容器二分](2026-10-07-perf-1vcpu-bisect.md#归因相对-cb9cede9-的-1-vcpu-单实例回退) 四个修复的 `ca70bcb7` 为 0.654 倍，容器里只有 0.88 倍。c7gd.medium 上同机交替计数给出多出的部分（每请求，S4 kxed）：
+
+| 每请求，S4 kxed | `cb9cede9` | `ca70bcb7` |
+| --- | ---: | ---: |
+| 周期 | 85k | 122k |
+| 指令 | 146k | 164k |
+| 前端停顿周期 | 36k | 66k |
+| L1i refill | 8.0k | 10.2k |
+| L1i TLB refill | 233 | 512 |
+| L2 refill | 410 | 780 |
+| 内核周期（内核指令两边都约 32k） | 26k | 35k |
+
+- 第一层是多出的约 17k 条指令，与容器里的 12% 对应。
+- 第二层是缓存缺失：每请求经过的代码变多后超出 Graviton3 的 64 KiB L1i 与 1 MiB L2，前端停顿多约 30k 周期，内核执行同样的指令也慢约 40%。容器所在的 Apple M 系列 L1i 为 192 KiB，看不到这一层。
+- fat LTO 只收回 11%，用 1.98.1 重编 `cb9cede9` 不变慢，所以布局与编译器都不是主因。
+
+修复是 `88ed7a11`（`serve` 前 `with_state`，handler 不再每请求转换成 `Route` 并重放 layer）与 `d48d3375`（session、auth、authz 的 `from_fn` 改为手写 tower Service，session 三层收口合成一层）。S4 每请求分配从 205 次降到 119 次，指令降到 131k，c7gd.medium 本机放置的吞吐为 `cb9cede9` 的 0.90 至 0.99 倍；前端停顿仍比 `cb9cede9` 多约 5k 周期，同一 binary 相邻几分钟相差约 10%。再加上 [HTTP 公共路径记录](2026-10-08-aws-http-path.md#归因无鉴权公共路径) 的 `c32bea97` 之后，`d12a3841` 的 ssh 放置达到 32,000/s 下限。
+
+## 归因：S16 的 AWS 剩余差距
+
+`5ee01122` 去掉了三处：tungstenite 每次读 socket 前把 128 KiB 默认读缓冲清零（memset 占 3.07%），读缓冲改为 8 KiB；`encode_response` 在校验时与编码时各序列化一次响应，现在只序列化一次；`validate_with_limits` 为比较长度分配整份 JSON，现在只计数。S16 从 17,604/s 升到 19,284/s，仍低于 21,000/s。每事件指令比 `cb9cede9` 少 54k，前端停顿多 15k 至 20k 周期，与 S4 的第二层同源。剩余可去掉的序列化（`remember_processed` 的两次计长约 2.2%，`finalize_command_response` 的校验约 2.6%）不足以补上 8% 的差距；基准驱动的客户端占 25.7%，task group 的两次加锁约 1.3%，读泵 mpsc 约 0.6%。
+
+`d12a3841` 的 AWS 3 轮中位数 20,603/s，比 21,000/s 下限低 1.9%。下限按 BENCH 第 3.9 节的规则取基线 26,908/s 的 80%，基线来自 2026-09-29 的 AWS 运行，测于确认帧引入之前；S16 驱动不请求确认帧，基线与当前代码的每事件写出次数相同。下限暂不调整，理由如下：
+
+- `remember_processed` 计长与 `finalize_command_response` 校验在 AWS 上合计约 4.8%，已大于 1.9% 的差距。这两项与请求侧的重复校验、重复计长都已在 engine 里改掉（见 [cc4cbfa9 记录的归属表](2026-10-06-cc4cbfa9-local.md#归因s16-livecell-事件往返的回退)），改后的 AWS 复测 [`c0474457`](2026-10-12-aws-c0474457.md#s16) 没有测到回升（`d12a3841` 的 0.986 倍，每操作 CPU 49.2us 对 48.5us），之后 [`fac7c6e6`](2026-10-12-fac7c6e6-aws-targeted.md#s16) 为 18,981/s，三轮都低于下限。
+- 两层命令期限已合并为一个截止时刻，改后只有一次本机对照，差距在噪声内；AWS 占比 UNKNOWN，不计入这 4.8%。
+- 还有一段约 25k 条每操作的来源是 UNKNOWN。
+
+剩余部分没有全部归到已接受的功能补齐，按「门禁 FAIL 要追」保留登记，复测流程与解除条件见 [已知问题](../KNOWN-ISSUES.md#livecell-s16-residual-cost)。

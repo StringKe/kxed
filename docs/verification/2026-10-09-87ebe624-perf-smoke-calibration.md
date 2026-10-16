@@ -89,3 +89,7 @@ INFO rerun S10 首轮 SURFACE_FAIL: overload: median recovery 622224/s stayed be
 ```bash
 cargo xtask perf-smoke
 ```
+
+## 证据边界：S16 每操作 CPU 的负载样本
+
+本节由原 BENCH 第 3.9 节并入。主机重负载时每操作 CPU 会升高：`ba54b834` 在 verify-all 的 release 阶段（1 分钟 load average 15 以上，含其他会话的编译）测得 75.09µs，同一 revision 在 load average 13 左右单独运行 3 次为 66.4、63.5、64.4µs，`20c8bb35` 同条件为 66.1、65.7、68.4µs；这些样本与复跑口径见 [a7edde7c 校准记录](2026-10-07-a7edde7c-perf-smoke-calibration.md)。`ba54b834` 在重负载下的 75.09µs 一级会让首轮超限，verify-all 的 release 阶段因此更可能出现 `INFO rerun S16`，由复跑判定。

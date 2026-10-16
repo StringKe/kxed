@@ -16,7 +16,7 @@ use std::time::Instant;
 pub(super) const SURFACES: [&str; 10] = [
     "S4", "S6", "S8", "S9", "S11", "S13", "S17", "S19", "S20", "S24",
 ];
-/// 两者的内存判定曾间歇 FAIL，单次 PASS 证明不了稳定；`docs/BENCH.md` 第 1.1 节按同一 revision 3 次都 PASS 记录。
+/// 两者的内存判定曾间歇 FAIL，单次 PASS 证明不了稳定，按同一 revision 3 次都 PASS 判定（`docs/BENCH.md` 第 5 节）。
 pub(super) const SATURATE: [&str; 2] = ["L17", "L49-search"];
 const SATURATE_RUNS: usize = 3;
 

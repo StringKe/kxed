@@ -153,3 +153,42 @@ docker exec kxed-al2023-build-fac7 bash -lc 'cd /work && CARGO_TARGET_DIR=/targe
 - `run.sh teardown`（14:04:45）卸载了 10 台测试机的 NFS，撤销了专用公钥，停止 `nfs-server`，还原了控制机的 `authorized_keys`（1 行）与 `~/.ssh/config`（运行前不存在，运行后同样不存在），把日志、运行临时目录、共享目录、状态目录、导出文件与专用密钥移入 `/data/.trash/run-20261012-140445`。之后逐台核对 10 台测试机：`authorized_keys` 回到运行前的 1 行，其中没有 `kxed-bench-ctl-fac7`，没有 `kxed-shared` 挂载与 kxed 进程；用该密钥登录 10.50.0.11 与 10.50.0.20 都是 `Permission denied`。控制机没有 kxed 进程，`nfs-server` 为 `inactive`。
 - 本轮没有启动数据库与外部服务容器，没有口令文件。`run-20261012-140445` 内检索 `SURFACE` 命中 1 个文件，日志已在移动前复制到本机。
 - 保留控制机 `/data/kxed-ctl-fac7`、`/data/kxed-src-fac7`、`/data/kxed-run-fac7`，以及控制机与 10 台测试机上的 `/data/kxed-bin-fac7`；构建容器 `kxed-al2023-build-fac7` 已停止，容器、镜像 `kxed-al2023-build:e386` 与两个缓存卷保留。
+
+## 证据边界：复测范围
+
+本节与下面各节由原 BENCH 第 1.1 节并入，写的是本记录完成时各门槛项的状态与候选，之后的状态以已知问题的对应行为准。
+
+- 本记录复测 S4、S9、S13、S15、S16 与 `dispatch --local-breakdown`：S13 回到 N=1 下限之上，S4、S9、S16 未达到，五个面的 N=10 倍率全部达到。
+- [`c0474457`](2026-10-12-aws-c0474457.md) 复测单实例 B/F、HTTP 对照、dispatch 与不需要外部数据库的 16 个性能面（S1-S11、S13、S15-S17、S19），S5-S8、S17、S19 的 N=1 下限与其余面的 N=10 倍率以它为准；再上一次 [`d12a3841`](2026-10-08-aws-d12a.md) 只有 S16 未达到。
+- 完整多机批次截至 [`e3868034`](2026-10-07-aws-e386.md)，它包含 Fabric 加密、S16 修复与 MySQL group commit；需要外部数据库的面（S12、S12b、S18、S23）、S24 与 BENCH 第 3.5 至 3.7 节仍以它为准。S24 的数据在进程内，没有 AWS N=1 下限，AWS 上只判回执字节，所以不在 `d12a3841` 与 `c0474457` 的复测范围内。
+- 这些倍率与 N=1 实测只代表所标 revision，不能当作当前 HEAD 的容量用于规划；本机回环测不出扩容倍率。
+
+## 证据边界：S4 下限的候选
+
+- 参考环境 ssh 放置 3 次 N=1 中位数在本记录为 28,455/s（三轮 26,135、28,455、29,242），低于 32,000/s 下限 11.1%。上一次 `c0474457` 的 28,120/s 在同一轮稍后复跑仍低于下限，排除了单次波动；同轮无鉴权的 S3 与 `--http-control` kxed 单实例与 `d12a3841` 相差不超过 3.3%，走授权层的 S4 `jwt` 为 0.845 倍，下降集中在鉴权链，见 [记录](2026-10-12-aws-c0474457.md#s4)。最近一次达到下限的是 `d12a3841` 的 32,424/s，见 [记录](2026-10-08-aws-d12a.md#s4)；同一 binary 相邻几分钟可相差约 10%。这些运行都以「分发后清一次页缓存」为测量前提。
+- S4-plain 本机归属 UNKNOWN：在校准画像主机上与锚点 `ce0ccf10` 交替过两次，都不足以归属。[第 36 轮记录](2026-10-11-19f8319d-r36-perf-s4-plain-anchor.md)在未提交工作区上各跑 3 次 `kxed-surfaces S3 S4`，S4-plain 中位数 1.1471 比锚点 1.1313 高 1.4%，升幅来自 `plain` 一侧更快，但不满足工作区干净的前提；干净的 `6be24bc7` 上各跑 3 次，S4-plain 中位数高 4.9%，同一 revision 3 次之间的离散（7.1% 与 15.2%）大于这个差，同一 revision 的 perf-smoke PASS，S4-plain 为 1.1410，上限 1.588，见 [记录](2026-10-11-6be24bc7-perf-s4-plain-and-smoke.md)。更早工作区干净的 `87ebe624` 上 3 次 perf-smoke 的比值中位数 S3 1.0540、S25 1.0832、S4-plain 1.1454，都在上限内，见 [校准记录](2026-10-09-87ebe624-perf-smoke-calibration.md#比值)。本机测不到 Graviton3 的前端停顿。
+
+候选：
+
+- `d12a3841` 之后给每个请求和响应加了工作的 `f44105c8`（提交说明见 `3f9ce0ca`）、`c558e69b` 与 `7bda5753`：长响应并发闸门、请求体字节计量、Content-Type 前缀比较与写期限，见 [HTTP 公共路径记录](2026-10-08-aws-http-path.md#归因无鉴权公共路径)。
+- 改了鉴权链的 `7caeea58`（`GuardAccess` 改为 async fn 并装箱）、`d0154515`（`require_identity` 改为 async）、`1310bad4`（`AuthStore` 经 `SharedAuthStore` 装箱）、`43ca3c63`（`SessionBackend` 装箱）与 `8a4f4b66`（token 身份的 `grants` 只读一次认证记录）。
+- 第 49 轮给每个公网 HTTP 请求加的两层，都落在 S3、S4 的公共 HTTP 路径上：`c62bb314` 的 `CookieLayer`（`crates/kxed/src/protocol/http/admission.rs` 对全部请求挂载，每个请求分配一个 `Arc<Mutex<CookieJar>>` 并解析全部 Cookie 头，handler 不用 `Cookies` 时也执行）；`071d8120` 的维护 stage（`crates/kxed/src/protocol/http/maintenance/mod.rs`，有 `TaskService` 就以 `from_fn_with_state` 安装，每个请求 clone 一次状态接收端并 await 一次）。
+- `467eea2d` 的 `ClientIp` 层：安装 `SecurityPlugin` 时 `plugins/security/src/layer.rs` 对全部请求挂一层 `from_fn`，每个请求 clone 一次 `Arc` 并装箱一次 future；`trusted_proxy.policy = "forwarded_headers"` 时它解析一次可信转发头（合计至多 2048 bytes），对至多 64 个 CIDR 线性匹配，限流 key（`plugins/security/src/rate.rs`）读这层写入的扩展，不再解析第二遍。`benchmark/src/launch/mod.rs` 的裸 kxed 对照组不注册 `SecurityPlugin`，S3、S4 与 perf-smoke 因此测不到这一层的成本，记 UNKNOWN。
+
+## 证据边界：S9 下限的候选
+
+参考环境 ssh 放置 3 次 N=1 中位数在本记录为 43,406/s（三轮 43,345、43,406、45,647），低于 49,000/s 下限 11.4%，是 `d12a3841` 49,474/s 的 0.877 倍。本记录把驱动的每次 CBOR 解码（`57564e37` 起计入吞吐）改为按前缀比较字节，与 `d12a3841` 的驱动口径一致。`c0474457` 上同轮单实例 B0 与 S1 为 `d12a3841` 的 0.999 与 1.003 倍，主机没有变慢，见 [记录](2026-10-12-aws-c0474457.md#s9)。S9 走业务 TCP，不经过身份复查，服务端 handler 不做载荷解码，被测路径上的候选是服务端 Event 编码改为 CBOR 的 `977d90d9`；没有同机 A/B，归属 UNKNOWN。
+
+## 证据边界：S16 下限
+
+参考环境 ssh 放置 3 次 N=1 中位数在本记录为 18,981/s，三轮都低于 21,000/s 下限，低 9.6%。上一次 `c0474457` 为 20,313/s，同轮复跑 21,264/s，见 [记录](2026-10-12-aws-c0474457.md#复跑)；`d12a3841` 为 20,603/s，与修复前 `cb9cede9` 的 18,448/s 接近，更早的数字见 [`5acc4b23` 记录](2026-10-08-aws-5acc.md#s16)。c7gd.medium 本机放置与 ssh 放置一致，见 [profile 记录](2026-10-08-aws-s4-s16-profile.md#s16)。本记录相对 `c0474457` 的两个新提交不在 S16 路径上，剩余部分是每事件代码量带来的前端停顿，还有一段归属 UNKNOWN，没有全部归到已接受的功能补齐，见 [profile 记录的归因](2026-10-08-aws-s4-s16-profile.md#归因s16-的-aws-剩余差距)。
+
+## 证据边界：之后未测的改动
+
+本记录之后落在每请求路径上、没有 AWS 复测的提交：
+
+- session 摘要：`0b7150fe` 让 session store 与认证记录只存 session id 的摘要，`SessionKey::of`（`plugins/session/src/key.rs`）在每次 session 读写时多一次 id 字符串化与一次 SHA-256，落在 S4 鉴权链的每请求路径上。
+- 第 52 轮的热路径：`c8e83c69` 给每个 Task 信封加提交方 `request_id`（至多 128 字节，信封格式升到 5，`capabilities/task/src/durable/envelope/mod.rs`），落在 F1 与 F3 的提交与领取路径上；`10536025` 让 WebSocket 准入改读 `ClientIp`（`crates/kxed/src/protocol/ws/runtime.rs`）；`2cdfb3c2` 给每个出站回包加一次字节预算 acquire（`plugins/http-client/src/client/response.rs`）。
+- 第 53 轮的热路径：`20650fea` 让进程出站预算的每个许可在释放时唤醒等预算的发送方（`crates/kxed/src/outbound/budget.rs` 的 `ProcessPermit`），落在 S9、S10、S15、S16 的出站帧写出路径上；第 54 轮改为只在有等待者时调用 `Notify::notify_one`，没有等待者时每帧多一次原子读。
+
+本机 perf-smoke 对这些路径的观察见 [`518e3ffb` 记录](2026-10-12-518e3ffb-perf-smoke.md#证据边界命令进程判定之后的调用路径)。

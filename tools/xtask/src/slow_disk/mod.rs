@@ -1,5 +1,5 @@
 //! C5 慢盘：full-backend 的 SQLite Task 库放在本轮专用的 loop ext4 卷上，周期 `fsfreeze` 让写入阻塞。
-//! 判据与覆盖范围见 `docs/BENCH.md` 的 C5；只覆盖 Task 存储，Livecell 上传路径不在卷上。
+//! 判据与覆盖范围见 `docs/RELIABILITY.md` 的 C5；只覆盖 Task 存储，Livecell 上传路径不在卷上。
 
 mod probe;
 mod verdict;

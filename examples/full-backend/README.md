@@ -43,7 +43,7 @@ KXED__AUTH__JWT__SECRET="${AUTH_JWT_SECRET:?AUTH_JWT_SECRET is required}" \
 
 这些值由 secret 管理设施提供。`config/environments/local/` 中的固定 `app.key` 与 JWT 签名密钥只用于本机示例，不是部署 secret；image 默认 `KXED_ENV=production`，构建时经 `.dockerignore` 排除 local overlay，因此两把密钥都必须由部署注入。选中 `local` 环境而任一对外监听（`server.http.bind`、`server.websocket.bind`、业务 TCP 与 UDP 的 `server.tcp.bind`、`server.udp.bind`、`server.tcp.listeners.<name>.bind` 与 `server.udp.listeners.<name>.bind`）不是回环地址时，`access.rs` 经 `App::config_rule` 登记的判定让进程以配置错误拒绝启动（[预检](../../docs/CONFIGURATION.md#配置预检)执行同一判定），公开的演示密钥不会出现在对外端口上。
 
-`cargo xtask db-outage` 以 external 模式连接自建的专用 PostgreSQL、MySQL、TiDB、Redis 与 Valkey 容器，在 N=1 与 N=3 下注入数据源停止、暂停与黑洞（iptables 丢包，需 `KXED_DB_OUTAGE_NETFILTER_IMAGE`），验证请求有界失败、readiness 翻转与无重启恢复，判据见 [`docs/BENCH.md`](../../docs/BENCH.md) 第 3.5 节 C4。
+`cargo xtask db-outage` 以 external 模式连接自建的专用 PostgreSQL、MySQL、TiDB、Redis 与 Valkey 容器，在 N=1 与 N=3 下注入数据源停止、暂停与黑洞（iptables 丢包，需 `KXED_DB_OUTAGE_NETFILTER_IMAGE`），验证请求有界失败、readiness 翻转与无重启恢复，判据见 [`docs/RELIABILITY.md`](../../docs/RELIABILITY.md#c4-数据源断连与恢复) 的 C4。
 
 ## 运行
 

@@ -57,3 +57,11 @@ MapReduce 吞吐，child/s，失败的 N 没有数据：
 ## 覆盖边界
 
 失败率在 5 次样本内不能区分两个 binary。领取超过 `control_deadline` 的具体语句未捕获，为 `UNKNOWN`。MySQL 的吞吐变化未在 AWS 测量，为 `UNKNOWN`。此记录不替代 D 门禁或完整仓库门禁。
+
+## 归因：root 锁读取改快照
+
+本节由原性能分析文档并入，数据见上文各表。
+
+协调者每 100ms 对每个 root 调用一次 `graph_progress`，此前它与 `graph_children` 都先取阻塞的 root `FOR UPDATE`。领取对 root 使用 `FOR UPDATE SKIP LOCKED`，被进度读取持有的 root 会让整张图在这一轮被跳过；进度读取也要排在持有 root 的领取事务之后。改动后两者在 REPEATABLE READ 只读事务里读取，同一快照内先核对租约与 fence，不取 root 锁。打开图、接纳、封口、检查点与进入 reduce 仍取 root 锁，SQLite 不变。领取后来改为锁图记录行，见 [2026-10-02 `cb9cede9` 记录](2026-10-02-aws-cb9c.md#归因sql-领取修复的代价)。
+
+root 锁次数减少约 70% 至 80%，锁累计耗时减少约 90%。吞吐变化落在双峰范围之内：N=10 固定批次改动前为 284.0 至 445.2，改动后为 256.0 至 482.6。失败的矩阵在失败的 N 没有吞吐，中位数只来自完成的运行。两个 binary 都出现过领取超过 1s 的 `control_timeout`，记为 `operation="claim"` 存储错误，D4 判为 FAIL，都发生在 N≥8；失败率不能区分两个 binary。这批运行没有开启 `auto_explain`，超过期限的具体语句为 UNKNOWN。双峰的来源见 [2026-09-29 PostgreSQL 领取计划双峰](2026-09-29-aws-b633-6d3ac394.md#归因postgresql-的双峰吞吐)。

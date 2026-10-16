@@ -39,3 +39,38 @@ KXED_TASK_BENCH_DATABASE_URL=mysql://... ./target/release/kxed-task-orchestrator
 ## 覆盖边界
 
 本机提交延迟低于 AWS，读取成本在总耗时中的占比不同；AWS 上的恢复幅度、PostgreSQL 与 SQLite 的吞吐变化为 `UNKNOWN`。MySQL MapReduce map 阶段中 root 锁等待与读取成本的拆分同样为 `UNKNOWN`。此记录不替代 D 门禁或完整仓库门禁。
+
+## 归因：SQL 领取修复的代价
+
+本节由原性能分析文档并入。之后各 revision 上的复测按时间分别并入 [2026-09-27 AWS](2026-09-27-aws.md#归因sql-领取修复后的-aws-复测)、[2026-09-27 `0bcf2b0d`](2026-09-27-aws-0bcf2b0.md#归因1d3c0249-的-mysql-回退)、[2026-09-27 `4ce8a5ab`](2026-09-27-aws-4ce8a5a.md#归因mysql-领取分段聚合) 与 [2026-10-02 `cb9cede9`](2026-10-02-aws-cb9c.md#归因sql-领取修复的代价) 四份记录。
+
+[2026-09-24 AWS](2026-09-24-aws.md#归因sql-领取) 的修复让 PostgreSQL 矩阵从 FAIL 变为 PASS，存储错误为 0，但 MySQL 与 SQLite 的吞吐下降。下表在同一 AWS 环境、相同负载与配置下对照同日较早的 binary。MySQL 两个 binary 之间的产品代码差异只有图候选统计改写；SQLite 的较早数据来自更早一次构建，其间还有其他 Task 改动。
+
+| 测量 | 较早 binary | 最终 binary | 最终 / 较早 |
+| --- | ---: | ---: | ---: |
+| MySQL Normal N=1，Task/s | 109.00 | 102.40 | 0.939 |
+| MySQL Normal N=10，Task/s | 790.38 | 731.94 | 0.926 |
+| MySQL MapReduce N=1，child/s | 105.92 | 80.87 | 0.763 |
+| MySQL MapReduce N=4，child/s | 372.13 | 182.74 | 0.491 |
+| MySQL MapReduce N=10，child/s | 385.53 | 236.37 | 0.613 |
+| SQLite F1d，Task/s，10 台均值 | 1,602 | 1,469 | 0.917 |
+| SQLite F3，child/s，10 台均值 | 354.1 | 274.5 | 0.775 |
+| SQLite F2 接纳，Task/s，10 台均值 | 1,150 | 912 | 0.793 |
+
+较早 binary 的 PostgreSQL 矩阵因领取超时没有完成，无法给出同口径对照；最终 binary 的 PostgreSQL N=1 Normal 与 MapReduce 分别为 125.07 Task/s 和 116.43 child/s。较早的 MySQL 结果只有一次完整矩阵，SQLite 为同样 10 台机器的均值。
+
+本机 MySQL 8.4 的全量语句日志给出了分项成本。表中最终 binary 在一次领取里读两遍整图 child：root 锁之前的配额预过滤读一遍，锁住 root 之后的配额核对再读一遍。一次完整矩阵中，child 链接读取 99,951 次、返回 7,766,238 行，child 状态读取 55,805 次、返回 7,423,680 行，平均每次约 78 行和 133 行。root 锁持有到领取事务提交，这些读取与进程内解码直接延长同一张图其他 child 的领取与结算等待。
+
+MySQL 与 SQLite 随后改为一条聚合语句：child 表按主键左连接任务记录，再按 root 分组，每张图只返回一行。EXPLAIN 显示 MySQL 以主键 range 读取 child、以主键 eq_ref 读取任务记录，4 张图读 128 个 child 与 128 条任务记录；SQLite 在 ANALYZE 前后都走两张表的主键。PostgreSQL 保留两条单表语句。
+
+本记录的本机对照在 Docker 中的 MySQL 8.4.11 上进行，binlog 与每次提交刷盘均开启，改动前后的 release binary 交替各运行 2 次：
+
+| N | MapReduce 固定批次，child/s，改动前 -> 改动后 | 稳态，child/s，改动前 -> 改动后 |
+| --- | --- | --- |
+| 1 | 124.3 -> 130.6（+5.1%） | 135.8 -> 141.7（+4.3%） |
+| 2 | 215.0 -> 233.4（+8.6%） | 219.8 -> 243.2（+10.6%） |
+| 4 | 313.2 -> 328.5（+4.9%） | 314.2 -> 352.2（+12.1%） |
+| 8 | 391.4 -> 446.6（+14.1%） | 401.8 -> 461.5（+14.9%） |
+| 10 | 401.4 -> 453.6（+13.0%） | 411.2 -> 462.7（+12.5%） |
+
+每个 N 下，改动后的每一次结果都高于改动前的每一次结果。Normal 不经过图统计，差异在噪声内。

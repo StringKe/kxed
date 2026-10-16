@@ -180,7 +180,7 @@ i18n 一行里错误响应与校验文案的本地化，以及框架不做的日
 - CI 托管：仓库不带 GitHub Actions workflow 与 dependabot 配置，门禁与定时验证由本地 `cargo xtask gate` 与 `cargo xtask verify-all` 执行，见 [CONTRIBUTING](../CONTRIBUTING.md)。
 - 文档以简体中文为主，API、命令与术语保持英文；README、上手教程与运行模型另有[英文版](en/README.md)。
 - AWS 上的扩容倍率与 2 小时 soak（S21）复测不在当前 revision 的验收里，结论见 [验收记录](verification/README.md)。
-- 框架开销相对裸 axum 的差距不作为缺陷修改，取舍见 [benchmark 分析](../benchmark/ANALYSIS.md)。
+- 框架开销相对裸 axum 的差距不作为缺陷修改，取舍见 [BENCH 第 3.11 节](BENCH.md#311-框架固定开销)。
 
 ## 2. 应用依赖和入口
 
@@ -1833,6 +1833,8 @@ Task 的公开错误（`TaskSubmitError`、`TaskControlError`、`ResultReadError
 
 本机调用不经过 TCP，也不构造请求信封，但与远端遵守同一份帧合同：参数与应答都经编码再解码后交给函数与调用方；只有返回类型写字面 `Result<T, E>`、参数与 `T` 都由基础类型、`String`、`Bytes` 及它们的 `Vec`、`Option`、元组组成时，本机按精确编码长度判定上限而不做这一轮往返，只省分配，结局不变；参数信封按远端会发送的完整长度判定，信封与应答编码后各自不超过 Fabric 单帧 payload 上限 64 KiB。
 
+其余类型的这一轮往返不能换成类型检查或尺寸计算：`#[serde(skip)]` 字段与自定义 serde 实现会在往返中改变值，编码或解码也可能失败，省掉它本机就会得到远端得不到的值或结局。`crates/kxed/src/tests/dispatch_parity.rs` 在本机与远端对照帧上限两侧的边界值、参数解码 panic、handler panic、应答编码 panic 与交错创建的调用。
+
 因此同一次调用在 N=1 与 N>1 下得到相同结局：
 
 - 参数信封超出帧上限为 413，函数不执行。
@@ -1965,7 +1967,7 @@ Event payload 用 CBOR 编码，`#[serde(flatten)]`、`serde_json::Value` 等 se
 
 投递记录只保存 Event 名字、订阅者名字与 payload，执行时按订阅者名字找回 handler。订阅者名字的缺省值、`name` 与 `aliases` 的写法、找回顺序与重名报错见第 7.12 节。`HandlerMissing` 与 `EventMismatch` 共用全进程每 10 秒一条的 warn：找不到订阅者时写出补 `aliases` 与 `requeue_dead` 的改法，订阅者改听了别的 Event 时写出记录与订阅者两边的 Event 名字。服务进程在 TaskPlugin 之后启动 RuntimeView 时，扫描至多 16 页 `kxed.event.durable` 死信：最后一次失败是 `HandlerMissing` 或 `EventMismatch`、且本 binary 此刻仍找不回订阅者的，按（订阅者, Event）分组各写一条 warn，并设置 `kxed_event_durable_handler_missing`；补了 `aliases` 后已能 requeue 的不算。命令进程不扫描。在途记录仍只在投递时发现。
 
-成本按订阅者计：一次 `emit` 为每个 durable 订阅者各提交一条持久 Task，依次 await，延迟约为订阅者数乘单次存储提交；依次提交是为了让 `PartiallyAdmitted` 能准确列出已接纳的订阅者。`.within(..)` 的各条提交（每个 durable 订阅者一条，加一条 `after commit`）在调用方同一事务里，随事务一次落盘，缺省与 `every_process` 订阅者的执行因此多一次 Task 领取的延迟；事务内各后端的语句数见 [Task 存储的事务内接纳](../capabilities/task/STORAGE.md#事务内接纳)。这条路径没有性能面，吞吐与 p99 记为 UNKNOWN，见 [BENCH 第 2.1 节](BENCH.md#21-有界资源)。
+成本按订阅者计：一次 `emit` 为每个 durable 订阅者各提交一条持久 Task，依次 await，延迟约为订阅者数乘单次存储提交；依次提交是为了让 `PartiallyAdmitted` 能准确列出已接纳的订阅者。`.within(..)` 的各条提交（每个 durable 订阅者一条，加一条 `after commit`）在调用方同一事务里，随事务一次落盘，缺省与 `every_process` 订阅者的执行因此多一次 Task 领取的延迟；事务内各后端的语句数见 [Task 存储的事务内接纳](../capabilities/task/STORAGE.md#事务内接纳)。这条路径没有性能面，吞吐与 p99 记为 UNKNOWN，见 [已知问题](KNOWN-ISSUES.md#durable-emit-latency)。
 
 `EmitError` 实现到 `AppErr` 的转换。持久订阅的执行与恢复语义同第 7.7 节的持久 Task，Event 的历史与离线补收仍不做。`.within(..)` 的事务约定：
 

@@ -1,6 +1,6 @@
 //! T-DS：三个 App 共享同一数据源，只切断进程 2 与数据源之间的 TCP，进程 2 的 Fabric 与其余两个进程保持正常。
 //! 判据：接管前旧 handler 已被撤销、每个 TaskId 只有一次已提交的外部副作用、终态来自接管方且恢复后不变、
-//! 进程 2 不重启即可重新使用数据源。时序与判据说明见 docs/BENCH.md 第 3.6 节。
+//! 进程 2 不重启即可重新使用数据源。时序与判据说明见 docs/RELIABILITY.md 的 T-DS 一节。
 
 mod endpoint;
 pub mod events;

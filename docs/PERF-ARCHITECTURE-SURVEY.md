@@ -1,8 +1,10 @@
-# 性能架构对照
+# 性能架构对照调研
+
+基线日期 2026-09-24，kxed 一侧的代码身份是 [2026-09-24 AWS 验收记录](verification/2026-09-24-aws.md) 所测的 revision。本文是外部系统的设计调研，不是验收合同：门禁判据见 [性能与容量验收](BENCH.md)，kxed 现行的传输机制见 [Fabric 传输选择](FABRIC-TRANSPORT.md)。
 
 kxed 的性能评估覆盖调度、连接、数据移动和持久状态。比较其他项目时，先确认它们减少了什么工作，以及相应的顺序、容量和恢复约束。外部项目的吞吐数字不能直接替代 kxed 的验收。
 
-本文依据官方文档和源码，源码链接固定到具体 commit；设计文章中的版本与当前实现分开说明。资料核对日期为 2026-09-24，kxed 对照基线是 [AWS 验收记录](../docs/verification/2026-09-24-aws.md) 中的代码身份。Fabric 的源码诊断、重构建议和验证条件见 [Fabric 重构评估](FABRIC-REVIEW.md)。
+本文依据官方文档和源码，源码链接固定到具体 commit；设计文章中的版本与当前实现分开说明。Fabric 的源码诊断、重构候选和验证条件见 [Fabric 重构评估](FABRIC-REVIEW.md)。
 
 比较范围包括电信运行时、Web 实时通信、actor、网络框架、消息系统、流计算、持久任务和内存数据源。项目的编程模型、投递语义、部署要求和许可分别判断；公开设计资料不等于可以直接作为 kxed 依赖。
 
@@ -18,13 +20,7 @@ kxed 的性能评估覆盖调度、连接、数据移动和持久状态。比较
 | 持久任务与计算 | PowerJob、Ray、Temporal | 批量接纳、执行调度、结果路径、存储依据 |
 | 内存数据源 | Valkey、Dragonfly | I/O 并行、分片所有权、事务协调 |
 
-## 指标与合同
-
-- `child/s` 包含业务计算、协调、持久写入与结果读取，不能当作 Redis 命令 QPS。
-- 轻量任务用于测量调度容量，固定计算任务用于测量计算成本与扩容。两者使用独立结果表。
-- 增加进程时同时记录 runtime 线程和数据源资源。固定总工作量的完成时间与持续负载的饱和吞吐分开测量。
-- 缓冲扩大、批量增加和连接增加，都必须同时报告内存、尾延迟和背压行为。
-- kxed 持久接纳、至少一次执行、租约与 fencing、图并发及顺序窗口属于比较前提。内存执行或异步持久化的数据不能证明相同合同的性能。
+对照外部系统时使用的指标口径见 [BENCH 第 7 节](BENCH.md#7-结果记录格式)。
 
 ## Erlang/OTP 与 Phoenix
 
@@ -116,7 +112,7 @@ PowerJob 的 `MapProcessor.map` 接收一批 child，通过一次请求交给 Ta
 
 HeavyTaskTracker 分批查询待派发任务，并根据可用 worker 和线程并发限制派发量。但该路径仍逐项更新派发状态，CommonTaskTracker 使用定时派发；不能把 PowerJob 当作所有阶段都已批量化的低延迟范本。工作节点使用本地 H2，与 kxed 的共享存储租约接管也不等价。[派发实现](https://github.com/PowerJob/PowerJob/blob/332179de26b44f0a949f7594ce9f57ee26fb6b27/powerjob-worker/src/main/java/tech/powerjob/worker/core/tracker/task/heavy/HeavyTaskTracker.java)、[调度周期](https://github.com/PowerJob/PowerJob/blob/332179de26b44f0a949f7594ce9f57ee26fb6b27/powerjob-worker/src/main/java/tech/powerjob/worker/core/tracker/task/heavy/CommonTaskTracker.java)、[H2 存储](https://github.com/PowerJob/PowerJob/blob/332179de26b44f0a949f7594ce9f57ee26fb6b27/powerjob-worker/src/main/java/tech/powerjob/worker/persistence/db/ConnectionFactory.java)。
 
-kxed 的每次 `emit().await` 等待持久接纳。调用者逐个等待时，仅在连接层打开 pipeline 无法消除调用依赖。`MapCtx::emit_children` 提供显式批量接纳：整批先在本机校验，再按 64 个 child 与 1 MiB 分块，每块一次存储往返原子接纳；后续块失败时前面的块已持久接纳，重放按相同 ordinal 复用。合同见 [SPEC](../docs/SPEC.md) 第 7.3 节。
+kxed 的每次 `emit().await` 等待持久接纳。调用者逐个等待时，仅在连接层打开 pipeline 无法消除调用依赖；kxed 的批量接纳是 `MapCtx::emit_children`，合同见 [SPEC](SPEC.md) 第 7.3 节。
 
 ## Ray 的数据路径与任务粒度
 
@@ -130,7 +126,7 @@ Temporal 将 Task Queue、worker polling、执行槽和持久工作流状态分�
 
 ## kxed 的评估项
 
-下表把机制对照转成可证伪的诊断。它不表示已经选定替代实现，也不修改 [BENCH](../docs/BENCH.md) 的验收合同。
+下表把机制对照转成可证伪的诊断。它不表示已经选定替代实现，也不修改 [BENCH](BENCH.md) 的验收合同。
 
 | 评估项 | 当前依据 | 有效证据 |
 | --- | --- | --- |

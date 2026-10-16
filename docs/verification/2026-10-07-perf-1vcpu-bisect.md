@@ -1,6 +1,6 @@
 # 2026-10-07 1 vCPU 容器回退二分
 
-在 OrbStack Linux 容器里限定 1 个 CPU，对 [2026-10-07 AWS 记录](2026-10-07-aws-e386.md) 中相对 `cb9cede9` 的单实例回退做同机二分。修复提交为 `b37455b4`、`72442e05`、`1b2a8ae1`、`eca4d8a2`，归属与取舍见 [benchmark ANALYSIS](../../benchmark/ANALYSIS.md#相对-cb9cede9-的-1-vcpu-单实例回退)。运行时间为 2026-10-07 22:40 至 2026-10-08 03:30（本机 +04 时区）。
+在 OrbStack Linux 容器里限定 1 个 CPU，对 [2026-10-07 AWS 记录](2026-10-07-aws-e386.md) 中相对 `cb9cede9` 的单实例回退做同机二分。修复提交为 `b37455b4`、`72442e05`、`1b2a8ae1`、`eca4d8a2`，归属与取舍见 [benchmark ANALYSIS](#归因相对-cb9cede9-的-1-vcpu-单实例回退)。运行时间为 2026-10-07 22:40 至 2026-10-08 03:30（本机 +04 时区）。
 
 结论：
 
@@ -217,3 +217,34 @@ S4（3 轮交替，每轮 3s 窗口，中位数）：
 - AWS 参考环境的复测为 UNKNOWN。S4、S13 的 N=1 下限需要在 c7gd.medium 上用包含本次修复的 binary 重跑 `run.sh multi ... surfaces S4 S13` 后才能判定。
 - AWS 上 S4 为 `cb9cede9` 的 0.68 倍，容器里为 0.88 倍。AWS 每请求比按容器比例折算多约 10us，来源为 UNKNOWN。
 - S16 N=1 与 `cb9cede9` 持平，本次没有处理。
+
+## 归因：相对 cb9cede9 的 1 vCPU 单实例回退
+
+本节由原性能分析文档与原 BENCH 第 1.1、3.10 节并入，数字只代表所标的 revision。
+
+AWS `e3868034` 记录中 S4、S13 的 N=1 低于下限，单实例 HTTP 与轻量 dispatch 也下降。本记录的同机二分给出：
+
+| 面 | 容器内 `d4e17c46` / `cb9cede9` | 来源 | 修复后 / `cb9cede9` |
+| --- | ---: | --- | ---: |
+| S13 | 0.905 | `b797d009` 约 7.6%，`efe29e85` 约 2% | 1.054 |
+| 单实例 HTTP（1 连接） | 0.834 | `b61515b8` 约 3%，`cb6aa339..6c3fb552` 约 5%，`b32fb342` 约 7% | 0.886 |
+| S4 kxed | 0.882 | 分散在多个区间，约四分之三与 plain 同源；AWS 上另有缓存缺失一层 | 0.913 |
+| dispatch | 0.93 | 未定位；AWS 上的下降更大，见 [已知问题](../KNOWN-ISSUES.md#dispatch-1vcpu-regression) | 未修改 |
+
+- `b797d009` 把 Resident 本机调用从 `#[resident]` 生成的类型化枚举改为「消息键加 postcard 消息体」，经登记表找到处理函数。每次调用多出消息与 reply 的编码、一次装箱的处理函数 future、一次 SipHash 查表和 reply 转 `Bytes` 时的共享头分配。
+- `efe29e85` 的慢 poll 计数让每次 handler poll 多读两次时钟。容器里时钟读取占 S13 全部样本的 29%。
+- `b32fb342` 让 HTTP 对照组开启 management 端口，与生产部署一致。此时公网端口多一层 `from_fn`，每个请求克隆并装箱下游 service、再装箱两层 future。
+- `b61515b8` 起每个 HTTP 请求有 request id、trace 解析、handler 期限、延迟直方图和慢 poll 计时，比 `cb9cede9` 多 5 次时钟读取、多次头查找与分配。这些是功能补齐，只收回了头名解析一项。`cb6aa339..6c3fb552` 的 110 个提交没有继续二分，归属为 UNKNOWN。
+
+修复：
+
+- `b37455b4`：业务端口的 operations 路径隔离改在 `HttpAdmission` 内、准入之前判断，去掉 `from_fn` 层，行为不变。
+- `72442e05`：`x-request-id` 与 `traceparent` 用预构造的 `HeaderName` 查找与写入。
+- `1b2a8ae1`：重试退避的熵在第一次退避时才计算，成功的调用少一次 blake3 key digest；本机调用的应答等待与 owner 侧 handle 期限复用已读的时刻；消息与 reply 按编码长度一次分配；处理函数表改为有序表二分。
+- `eca4d8a2`：只有一个 cookie guard 时直接等待会话认证，不分配 `join_all` 槽位。
+
+[2026-10-08 AWS 记录](2026-10-08-aws-ca70.md) 在 `ca70bcb7` 上复测：S13 N=1 为 323,996/s，是 `cb9cede9` 的 1.027 倍，回到 290,000/s 下限之上；单实例 HTTP 的 kxed 为 Axum 的 70.4% 与 68.8%（`e3868034` 为 66.0% 与 62.6%）；S4 与 `e3868034` 持平，多出的一层见 [S4 与 S16 profile 记录](2026-10-08-aws-s4-s16-profile.md#归因s4-在-graviton3-上的缓存缺失)。AWS 的 dispatch 拆分每个样本只有 8,192 次调用，在 1 vCPU 上窗口只有十几毫秒，结构体参数的 2.165us 在容器里是 0.29us，可信度为 UNKNOWN。
+
+这次二分说明 Linux 容器限 1 个 CPU 能复现这类回退的方向（S4 0.88 倍、S13 0.90 倍），而本机 18 核上的 perf-smoke 比值在 S4 降到 `cb9cede9` 的 0.68 倍、S13 慢约 10%、轻量 dispatch 降到 0.75 倍时都在上限内，这是 `perf-smoke --one-vcpu` 的来由。
+
+之后的定向复测里，`c0474457` 上 10 台 `kxed-gates --single-process` 的均值中 F1d 为 `cb9cede9` 的 0.840 倍、F3 为 0.860 倍（[记录](2026-10-12-aws-c0474457.md#单实例-10-台)），ssh 放置 N=1 的 S9 为 0.720 倍、S10 为 0.746 倍、S15 为 0.496 倍（[记录](2026-10-12-aws-c0474457.md#性能面)）；`fac7c6e6` 上 S9 为 0.753 倍、S15 为 0.527 倍（[记录](2026-10-12-fac7c6e6-aws-targeted.md#性能面)），F1d、F3、S10 没有复测。F1d 与 F3 与 `d12a3841`（0.840 与 0.868 倍）持平；S9、S10、S15 在 `d12a3841` 为 0.858、0.861、0.823 倍，之后又下降。没有同机 A/B，下降来自代码还是来自 `cb9cede9` 与之后各次记录的环境差异（含页缓存前提）不能区分，归属 UNKNOWN，登记在 [已知问题](../KNOWN-ISSUES.md#single-process-vs-cb9cede9)。
