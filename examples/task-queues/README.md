@@ -34,13 +34,23 @@
 KXED__TASKS__QUEUES__REPORTS__CONCURRENCY=2 cargo run --locked -p kxed-example-task-queues
 ```
 
-制造一条死信：
+进程监听 `127.0.0.1:8080`，业务库与 Task 存储都在工作目录的 `task-queues.sqlite`，不需要外部服务。
+
+制造一条死信：先让模拟网关下线，再提交一笔扣款，最后恢复网关：
 
 ```bash
 curl --fail -X POST http://127.0.0.1:8080/gateway/down
 curl --fail -X POST http://127.0.0.1:8080/charges/42
 curl --fail -X POST http://127.0.0.1:8080/gateway/up
 ```
+
+`/gateway/*` 以 204 结束、没有响应体；扣款返回 202 与新 Task 的 id，`ChargeCard` 随即以业务错误失败并进入 `Dead`：
+
+```text
+{"task_id":"<TaskId>"}
+```
+
+`GET /charges/<TaskId>/status` 读这笔扣款的状态，进入死信后是 `{"status":"dead"}`。
 
 ## 死信运维
 
@@ -55,6 +65,14 @@ cargo run --locked -p kxed-example-task-queues -- task list
 cargo run --locked -p kxed-example-task-queues -- cron list
 ```
 
+服务进程刚启动、还没有死信时，`task dead list` 输出 `No dead letters.`。制造一条死信之后，`task dead list --json` 列出它，`message` 带上 `payment gateway declined order 42`：
+
+```text
+{"items":[{"id":"<TaskId>","name":"ChargeCard","dead_at_ms":<ms>,"code":<code>,"message":"<message>"}],"next":null}
+```
+
+`task dead retry <TaskId>` 在网关恢复后重放这一条，输出旧 id 与新 id；重放出的 Task 由服务进程执行并成功。
+
 | 命令 | 作用 |
 |---|---|
 | `task dead list [--name <task>] [--limit <n>] [--after <cursor>] [--all]` | 按死信时刻升序分页，没翻完时末行给出 `next: <cursor>` |
@@ -65,11 +83,10 @@ cargo run --locked -p kxed-example-task-queues -- cron list
 
 加 `--json` 时结果是一份 JSON 文档，分页结果是 `{"items": [...], "next": ...}`，时间字段写成 `*_ms`。`next` 在 `task dead list` 里是下一页的起点，在 `task dead retry --all` 里是这一次没处理到的起点：它不为空时命令仍以 0 退出，脚本要判断 `next` 并带 `--after` 再跑，直到它为空。命令清单见 [运维命令教程的命令表](../../docs/guide/09-commands.md#内建命令)，退出码与命令进程的结局见同一篇。需要远程 HTTP 运维接口时，可以在应用里自己写路由调用 `TaskService` 的死信 API，写法见 [kxed-task 的在自己的路由里处理死信](../../capabilities/task/README.md#在自己的路由里处理死信)。
 
-## 验证
+## 测试
 
 ```bash
 cargo test --locked -p kxed-example-task-queues
-cargo xtask code-shape
 ```
 
 测试让服务进程在一个 SQLite 文件上产生三条扣款死信后停机，再用 `App::call` 执行与命令行相同的分发：`task dead list --json` 列出这三条且按名字过滤生效，非法 id 退出 64，`task dead retry <id>` 返回新 id，`purge` 不带 `--force` 时退出 64、带上后清理一条，`retry --all --name ChargeCard` 重放剩下的一条，列表随后为空；服务进程重启后两条新 Task 成功，旧 id 读作不存在。另有三个用例：`cron list` 列出两份按名字登记的报表计划及其下次触发时间；`reports` 队列里的报表在单次提升优先级后完成；`POST /orders/42` 返回的扣款 Task 在提交后成功，`OrderPlaced` 随后发布，`TestApp` 记录里各有一条。测试的业务库与 Task 存储是同一个临时 SQLite 文件。

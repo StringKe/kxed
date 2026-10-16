@@ -29,7 +29,7 @@
 
 ## 怎么读
 
-每篇从空目录开始，按「写代码」一节建出 `Cargo.toml` 与 `src/main.rs` 等文件即可运行，可以从任意一篇读起。把多数后端能力组合进一个 binary 的参考实现是 [`examples/full-backend`](../../examples/full-backend/README.md)，它的 README 列出覆盖了哪些能力，没覆盖的指向各自可运行的出处。
+每篇从空目录开始，按「写代码」一节建出 `Cargo.toml` 与 `src/main.rs` 等文件即可运行，可以从任意一篇读起。把多数后端能力组合进一个 binary 的参考实现是 [`examples/full-backend`](../../examples/full-backend/README.md)，其余可运行的示例按任务分组列在 [示例索引](../../examples/README.md)。
 
 各篇的验证命令假设进程在另一个终端里用 `cargo run` 运行，`127.0.0.1:8080/tcp` 没有被别的程序占用。改完代码要重启进程再验证。预期输出里的 `<n>` 代表一个正整数，例如随运行时长增长的计数或进程 pid。验证结果与预期不一致时看[排查](troubleshooting.md)。
 
@@ -60,29 +60,15 @@
 | 给用户发站内信与在线通知，分清 push、broadcast 与 notify | [通知](17-notifications.md)，三者的区别见 [术语表的 push、broadcast 与 notify](../GLOSSARY.md#pushbroadcast-与-notify) |
 | 发布或迁移时让业务路由回 503，自己的浏览器照常访问 | [内建命令](09-commands.md#内建命令) 的 `down` 与 `up`，范围与多进程行为见 [维护模式](../../crates/kxed/src/protocol/http/maintenance/README.md) |
 | 把 5xx、panic、最终失败的 Task 送到告警或 Sentry | [排查](troubleshooting.md) 开头的错误上报一段，事件来源与投递见 [错误上报合同](../../crates/core/src/report/README.md) |
-| 网关与 worker 分开部署，按错误 code 重发 dispatch 调用 | [result-dispatch 示例](../../examples/result-dispatch/README.md) |
-| SSE、上传、静态文件、进程内 TLS 与 HTTP/2 的独立应用与测试 | [http-features 示例](../../examples/http-features/README.md) |
-| 发事务邮件，按 SMTP 结果重试或进死信 | [mailer 示例](../../examples/mailer/README.md) |
-| 用 `.proto` 生成的 gRPC 服务与 HTTP 共用端口 | [grpc 示例](../../examples/grpc/README.md) |
-| 换外部检索引擎、删除后同步索引、全量导入 | [search 示例](../../examples/search/README.md)，引擎与配置见 [Search](../../plugins/search/README.md) |
+| 找一个能直接运行的完整应用：网关与 worker 分开的 dispatch、事务邮件、gRPC、换检索引擎、Resident 状态放进 SQL、多租户后台、Livecell 多进程、自定义 TCP 分帧、Plugin 生命周期、Task 死信运维、官方插件组合或自定义 SDUI 字段 | [示例索引](../../examples/README.md)，按读者任务分组，每行写端口与验证命令 |
 | 搞清楚框架给了什么、边界在哪、Task 与 Event 的生命周期差别 | [`MODEL.md`](../MODEL.md) 是心智模型，[`SPEC.md`](../SPEC.md) 是逐条产品行为 |
 | 编写 CRUD 与关联页面 | [Fly 教程](../FLY-GUIDE.md) 与 [Fly 合同](../FLY.md) |
 | 只用 Livecell 写自有组件，理解 mount、event、render 与重挂 | [Livecell 运行时合同](../LIVECELL.md) 与 [livecell-foundation 示例](../../examples/livecell-foundation/README.md) |
 | 使用表格、字段、动作与面板组件 | [SDUI 合同](../SDUI.md)，自定义字段与主题见 [扩展指南](../LIVECELL-COMPONENT.md) |
 | 给业务表加创建、修改与软删除的审计列，操作者取自 `current_actor()` | [审计字段](../AUDIT.md) |
-| 把 Resident 状态放进 SQL，用 fence 挡住前任的迟到写入 | [`examples/resident-sql`](../../examples/resident-sql/README.md) |
-| 密码加 TOTP 登录、租户与行级授权、跨节点重挂的完整多租户后台 | [fly-tenant 示例](../../examples/fly-tenant/README.md) |
-| Livecell 在多进程下的页面转发、跨进程推送、共享上传与重挂 | [livecell-cluster 示例](../../examples/livecell-cluster/README.md) |
-| 给业务 TCP 换成自己的分帧协议 | [custom-tcp-framer 示例](../../examples/custom-tcp-framer/README.md) |
-| 自定义 Plugin 的依赖、资源、托管任务与退出 | [plugin-lifecycle 示例](../../examples/plugin-lifecycle/README.md) |
-| Task 的优先级、队列隔离与死信运维 | [task-queues 示例](../../examples/task-queues/README.md) |
-| 在一个 binary 里组合 Security、Session 等官方 plugin | [plugin-stack 示例](../../examples/plugin-stack/README.md) |
-| 在应用自己的 crate 里定义 SDUI 字段 | [livecell-custom-field 示例](../../examples/livecell-custom-field/README.md) |
 | 部署到容器、EC2 或 Kubernetes | [`deploy/`](../../deploy/README.md)，自有应用的镜像见 [打包自有应用](../../deploy/README.md#打包自有应用)，以及 [`README.md`](../../README.md#多进程与数据) 的「多进程与数据」 |
 | 定容量、看性能门槛和当前证据 | [`BENCH.md`](../BENCH.md) |
 | 从一个进程扩到多个进程，换掉进程内的数据并核对配置 | [扩容指南](../SCALING.md) |
 | 跨机组网、PSK 轮换与跨版本 wire 兼容 | [Fabric 传输](../FABRIC-TRANSPORT.md) |
 | 升级 kxed 后按破坏性变化逐项迁移 | [升级指南](../UPGRADING.md) |
 | 查会影响应用的未修复缺陷与缺少验证证据的行为 | [已知问题](../KNOWN-ISSUES.md) 的「影响应用的已知问题」 |
-
-[`examples/full-backend`](../../examples/full-backend/README.md) 在一个 binary 里组合第 2 到 10 篇的能力（自定义命令除外）、分页列表、对象级授权与出站 HTTP，另加业务 TCP、业务 UDP、Map 与 MapReduce、放置亲和的结算 Task，以及 Security、Session、Cache、SeaORM、Auth、HTTP client 官方插件。自定义命令、Result dispatch、检索、第 14 篇的 HTTP 扩展、通知、第 16 篇的租户与第 20 篇的 Seeder、Factory 不在其中，各篇本身是可运行的工程，对应示例见上表与 full-backend README。

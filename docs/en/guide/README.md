@@ -29,7 +29,7 @@ To go from symptom to cause, see [Troubleshooting](troubleshooting.md); it is no
 
 ## How to read
 
-Every page starts from an empty directory: create `Cargo.toml`, `src/main.rs` and the other files from its "Write the code" section and it runs, so you can start from any page. The reference implementation that combines most backend capabilities in one binary is [`examples/full-backend`](../../../examples/full-backend/README.md); its README lists what it covers and points the rest to their own runnable sources.
+Every page starts from an empty directory: create `Cargo.toml`, `src/main.rs` and the other files from its "Write the code" section and it runs, so you can start from any page. The reference implementation that combines most backend capabilities in one binary is [`examples/full-backend`](../../../examples/full-backend/README.md); the other runnable examples are grouped by task in the [example index](../../../examples/README.md).
 
 The verification commands assume the process runs with `cargo run` in another terminal, and that `127.0.0.1:8080/tcp` is not taken by another program. Restart the process after changing code before verifying. `<n>` in the expected output stands for a positive integer, such as a counter that grows with uptime or a process pid. When the result differs from the expectation, see [Troubleshooting](troubleshooting.md).
 
@@ -60,29 +60,15 @@ The guide answers "how". Capability boundaries, state machines and capacity cont
 | Send inbox messages and online notifications, and tell push, broadcast and notify apart | [Notifications](17-notifications.md); the difference between the three is in [push、broadcast 与 notify in the glossary](../../GLOSSARY.md#pushbroadcast-与-notify) |
 | Answer 503 on business routes during a release or migration while your own browser still gets through | `down` and `up` in [Built-in commands](09-commands.md#built-in-commands); scope and multi-process behaviour are in [maintenance mode](../../../crates/kxed/src/protocol/http/maintenance/README.md) |
 | Send 5xx responses, panics and finally failed Tasks to alerting or Sentry | The error reporting paragraph at the top of [Troubleshooting](troubleshooting.md); event sources and delivery are in the [error reporting contract](../../../crates/core/src/report/README.md) |
-| Deploy gateways and workers separately and resend dispatch calls by error code | The [result-dispatch example](../../../examples/result-dispatch/README.md) |
-| A standalone application with tests for SSE, uploads, static files, in-process TLS and HTTP/2 | The [http-features example](../../../examples/http-features/README.md) |
-| Send transactional mail, retrying or dead-lettering by the SMTP result | The [mailer example](../../../examples/mailer/README.md) |
-| Share the HTTP port with a gRPC service generated from `.proto` | The [grpc example](../../../examples/grpc/README.md) |
-| Switch to an external search engine, sync deletions and run a full import | The [search example](../../../examples/search/README.md); engines and configuration are in [Search](../../../plugins/search/README.md) |
+| Find a complete application that runs as is: dispatch with separate gateways and workers, transactional mail, gRPC, switching search engines, Resident state in SQL, a multi-tenant back office, Livecell across processes, custom TCP framing, the Plugin lifecycle, Task dead-letter operations, combining official plugins or a custom SDUI field | The [example index](../../../examples/README.md), grouped by reader task, with the port and verification command of each example |
 | Understand what the framework provides, where its boundaries are, and how the lifecycles of Task and Event differ | [`MODEL.md`](../MODEL.md) is the mental model and [`SPEC.md`](../../SPEC.md) the itemized product behaviour |
 | Write CRUD and related pages | The [Fly tutorial](../../FLY-GUIDE.md) and the [Fly contract](../../FLY.md) |
 | Write your own components with Livecell alone and understand mount, event, render and remount | The [Livecell runtime contract](../../LIVECELL.md) and the [livecell-foundation example](../../../examples/livecell-foundation/README.md) |
 | Use table, field, action and panel components | The [SDUI contract](../../SDUI.md); custom fields and themes are in the [extension guide](../../LIVECELL-COMPONENT.md) |
 | Add created, updated and soft-deleted audit columns to business tables, with the actor from `current_actor()` | [Audit fields](../../AUDIT.md) |
-| Keep Resident state in SQL and reject late writes from the predecessor with the fence | [`examples/resident-sql`](../../../examples/resident-sql/README.md) |
-| A complete multi-tenant back office with password plus TOTP login, tenant and row-level authorization, and remounting across nodes | The [fly-tenant example](../../../examples/fly-tenant/README.md) |
-| Livecell page forwarding, cross-process push, shared uploads and remounting with several processes | The [livecell-cluster example](../../../examples/livecell-cluster/README.md) |
-| Replace business TCP framing with your own protocol | The [custom-tcp-framer example](../../../examples/custom-tcp-framer/README.md) |
-| Dependencies, resources, managed tasks and exit of a custom Plugin | The [plugin-lifecycle example](../../../examples/plugin-lifecycle/README.md) |
-| Task priorities, queue isolation and dead-letter operations | The [task-queues example](../../../examples/task-queues/README.md) |
-| Combine official plugins such as Security and Session in one binary | The [plugin-stack example](../../../examples/plugin-stack/README.md) |
-| Define an SDUI field in the application's own crate | The [livecell-custom-field example](../../../examples/livecell-custom-field/README.md) |
 | Deploy to containers, EC2 or Kubernetes | [`deploy/`](../../../deploy/README.md); the image of your own application is in [Packaging your own application](../../../deploy/README.md#打包自有应用), together with "Multiple processes and data" in the [`README.md`](../README.md#multiple-processes-and-data) |
 | Size capacity and check the performance gates and current evidence | [`BENCH.md`](../../BENCH.md) |
 | Grow from one process to several, replacing process-local data and checking configuration | The [scaling guide](../../SCALING.md) |
 | Cross-machine networking, PSK rotation and wire compatibility across versions | [Fabric transport](../../FABRIC-TRANSPORT.md) |
 | Migrate breaking changes one by one after upgrading kxed | The [upgrade guide](../../UPGRADING.md) |
 | Look up unfixed defects that affect applications and behaviour without verification evidence | "Known issues that affect applications" in [known issues](../../KNOWN-ISSUES.md) |
-
-[`examples/full-backend`](../../../examples/full-backend/README.md) combines the capabilities of pages 2 to 10 (except custom commands), a paginated list, object-level authorization and outbound HTTP in one binary, adding business TCP, business UDP, Map and MapReduce, a settlement Task with placement affinity, and the Security, Session, Cache, SeaORM, Auth and HTTP client official plugins. Custom commands, Result dispatch, search, the HTTP extras of page 14, notifications, the tenants of page 16 and the Seeder and Factory of page 20 are not in it; each page is a runnable project itself, and the matching examples are in the table above and the full-backend README.

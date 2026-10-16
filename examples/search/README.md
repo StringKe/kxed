@@ -32,7 +32,7 @@ App::new()
     .plugin(CatalogPlugin)
 ```
 
-`SeaOrmPlugin::migrate` 在发布连接之前用 `src/migration.rs` 的 `Migrator` 迁移业务表，多个进程同时启动时只有取得迁移锁的进程执行。`SearchPlugin` 按 `search.engine` 建引擎并发布 `Search` state。`with_sync` 告诉 relay 索引名 `articles` 对应哪个实体，`SearchPlugin` 启动时也按它建好索引。`search.sync.enabled = true` 时，plugin 建 outbox 表并在后台运行 relay。
+`SeaOrmPlugin::migrate` 在发布连接之前用 `src/migration.rs` 的 `Migrator` 迁移业务表，多进程同时启动的规则见 [SeaORM plugin 的业务表迁移](../../plugins/seaorm/README.md#业务表迁移)。`SearchPlugin` 按 `search.engine` 建引擎并发布 `Search` state。`with_sync` 告诉 relay 索引名 `articles` 对应哪个实体，`SearchPlugin` 启动时也按它建好索引。`search.sync.enabled = true` 时，plugin 建 outbox 表并在后台运行 relay。
 
 `src/catalog.rs` 的 `CatalogPlugin` 依赖 `SearchPlugin`，只为内存引擎存在：内存引擎的索引随进程退出消失，所以它在每次启动时用 `Search::import` 从业务表全量导入一次。数据库引擎直接查业务表，外部引擎自己持久保存索引，都不需要每次启动导入。
 

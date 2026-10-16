@@ -1,8 +1,16 @@
 # Fly tenant
 
-Fly 多租户后台的完整接线，是 `cargo xtask fly-cluster` 的被测应用。
+给要做多租户后台的开发者：一个完整的 Fly 后台，密码加可选 TOTP 登录，订单 CRUD 按租户与行级规则授权，开户与改密用 binary 自带的 `fly` 命令。
 
-这个 example 用一个真实 `kxed::App` 组装以下插件：
+## 演示的能力
+
+- `FlyAccountPlugin::seaorm` 一个入口接好账户、cookie session 与认证记录，见 [Fly 合同的账户与会话](../../docs/FLY.md#账户与会话)
+- 租户只取自认证 session，每条查询、计数与写入带租户与行级条件，见 [租户权限与数据条件](../../docs/FLY.md#租户权限与数据条件)
+- `DemoSeeder` 经 `db seed` 写演示账户，`fly` 命令做日常账户运维
+- `en` 与 `zh-CN` 两种界面语言
+- 同一份代码跑多个进程，登录态与数据经共享库在进程之间共享
+
+一个真实 `kxed::App` 组装以下插件：
 
 - `SecurityPlugin`
 - `SeaOrmPlugin::new()`（按 `database.url` 建连接池，`.migrate` 登记迁移，负责 readiness 探测与停机关池）
@@ -82,7 +90,7 @@ target/debug/kxed-example-fly-tenant fly user disable bob
 
 账户由 `FlyAccountPlugin::seaorm`（`kxed` 的 `livecell-fly-seaorm` feature）一个入口接好，它在 start 时构造框架的参考实现 `SeaOrmAccountService`。密码哈希、三维登录限流、TOTP 密钥加密与恢复码的规则见 [`docs/FLY.md`](../../docs/FLY.md#参考实现-seaormaccountservice)。示例只做三件事：
 
-- 注册 `SeaOrmPlugin::new().migrate::<Migrator>(lock)`：它按 `database.url` 建连接池，按 `database.health_check_*` 探测，业务池占满时用复查池确认数据库仍能应答，连续失败达到阈值时 `/readyz` 返回 503，停机时按关停预算关池。`src/db/` 的 `Migrator` 先列 `SeaOrmAccountService::migrations()` 的账户表，再列订单表，服务进程启动时由 `SeaOrmPlugin` 在迁移锁下执行。几个进程同时启动时，只有取得迁移锁的进程建表，其余进程拿到锁时看到迁移已经记录。各数据库的取锁方式见 [SeaORM plugin 的业务表迁移](../../plugins/seaorm/README.md#业务表迁移)。
+- 注册 `SeaOrmPlugin::new().migrate::<Migrator>(lock)`：它按 `database.url` 建连接池，按 `database.health_check_*` 探测，业务池占满时用复查池确认数据库仍能应答，连续失败达到阈值时 `/readyz` 返回 503，停机时按关停预算关池。`src/db/` 的 `Migrator` 先列 `SeaOrmAccountService::migrations()` 的账户表，再列订单表，服务进程启动时由 `SeaOrmPlugin` 在迁移锁下执行，规则见 [SeaORM plugin 的业务表迁移](../../plugins/seaorm/README.md#业务表迁移)。
 - `DemoSeeder` 用管理面写入种子租户、账户与成员关系，dave 的 TOTP 种子经 `import_totp` 导入。
 - 订单的 `Scope` 每次经 `FlyAccounts::member_role` 重新读取成员角色。
 
@@ -90,16 +98,9 @@ target/debug/kxed-example-fly-tenant fly user disable bob
 
 加密 TOTP 密钥用的密钥从应用主密钥 `app.key`（环境变量 `KXED__APP__KEY`）按用途派生，手动运行只设这一个变量；也可以显式写 `fly.accounts.totp_key`（`KXED__FLY__ACCOUNTS__TOTP_KEY`，64 个十六进制字符），`cargo xtask fly-cluster` 等门禁走这条路径。验证器 App 里显示的服务名由 `config/fly.toml` 的 `totp_issuer` 设为 `kxed-fly-tenant`。
 
-## 门禁
+## 镜像
 
-```bash
-cargo xtask fly-cluster host
-KXED_FLY_CLUSTER_NETFILTER_IMAGE=kxed-test-netfilter:local cargo xtask fly-cluster partition
-```
-
-`host` 自己构建二进制，并先后以 N=1 与 N=3 拉起真实进程，逐行输出 `C3 N=1 ...` 与 `C3 N=3 ...`，全部通过后输出 `PASS: fly-cluster host`。`partition` 在 Linux 容器里构建并以三个容器运行，切断 page owner 与其他进程之间的 Fabric，需要 Docker 与 `docker compose --profile tools build netfilter` 构建的镜像；首次构建较慢时可先单独运行 `cargo xtask fly-cluster linux-build`。不带参数时两段依次运行，没有设置镜像变量时分区段记 UNKNOWN。判据见 [`docs/RELIABILITY.md`](../../docs/RELIABILITY.md#c3-fly-多租户后台) 的 C3。门禁只在 POSIX 上运行。
-
-`Dockerfile` 构建以 `KXED_ENV=production` 启动的 image，业务 HTTP 在 8080，`/readyz` 与 `/metrics` 在 9090；`KXED__DATABASE__URL`、`KXED__APP__KEY`（或显式的 `KXED__FLY__ACCOUNTS__TOTP_KEY`）与 `KXED__SECURITY__TRUSTED_PROXY__POLICY` 由部署注入，种子密码只在运行 `db seed` 的那次注入。`cargo xtask upgrade-mix` 用它为基线与 HEAD 各构建一个 image，做 cookie 登录与 Livecell 转发的新旧版本混跑，判据见 RELIABILITY 的「新旧版本混跑」。
+`Dockerfile` 构建以 `KXED_ENV=production` 启动的 image，业务 HTTP 在 8080，`/readyz` 与 `/metrics` 在 9090；`KXED__DATABASE__URL`、`KXED__APP__KEY`（或显式的 `KXED__FLY__ACCOUNTS__TOTP_KEY`）与 `KXED__SECURITY__TRUSTED_PROXY__POLICY` 由部署注入，种子密码只在运行 `db seed` 的那次注入。
 
 ## 配置
 
@@ -109,17 +110,13 @@ KXED_FLY_CLUSTER_NETFILTER_IMAGE=kxed-test-netfilter:local cargo xtask fly-clust
 
 后台界面有 `en` 与 `zh-CN` 两种语言。`src/main.rs` 把 `fly::i18n::catalog()` 构造的 SDUI 与 Fly 内置目录交给 `LivecellPlugin::catalog`；开了 `sdui` 的 `LivecellPlugin` 缺省装 SDUI 的通知渲染器，通知关闭键按 page 语言显示；`config/livecell.toml` 的 `[i18n]` 是唯一的语言清单：`supported = ["en", "zh-CN"]`、`default_locale = "en"`。浏览器按 `kxed_locale` cookie、账户偏好、`Accept-Language` 的顺序协商；要让中文作默认，设 `KXED__LIVECELL__I18N__DEFAULT_LOCALE=zh-CN`。清单里写了目录没有的语言时启动失败。
 
-配置根按编译期的 crate 目录定位（`src/main.rs` 里的 `App::config(ConfigLoader::new().root(env!("CARGO_MANIFEST_DIR")))`），所以从仓库任何目录启动都读到本示例的 `config/` 与 `.env`，这是仓库内示例专用的写法。自己的应用不调用 `App::config`，框架按工作目录读取，部署时用 `KXED_CONFIG_DIR` 指定配置目录，见 [配置教程](../../docs/guide/08-config.md)。
-
 浏览器打开 `http://127.0.0.1:8080/account/login` 登录，选择租户后进入 `/t/<tenant>/orders`。
 
 多进程运行时，每个进程的 `SERVER` 与 `FABRIC` 绑定、`KXED__FABRIC__SEEDS` 与 `KXED__FABRIC__PLACEMENT__EXPECTED_NODES` 的写法与 [`examples/livecell-cluster`](../livecell-cluster/README.md) 相同，`KXED__DATABASE__URL` 指向同一个文件，`KXED__APP__KEY` 取同一个值。示例注册了 `SecurityPlugin`，限流按进程计数，所以每个进程还要设 `KXED__FABRIC__ALLOW_PROCESS_LOCAL=rate_limit`，否则集群里启动失败；要让各进程共用一个计数，改为启用 `security-redis`、注册 `RedisPlugin`，设 `KXED__REDIS__URL` 并设 `KXED__SECURITY__RATE_LIMIT__BACKEND=redis`（缺省 `memory` 不随注册的 plugin 改变）。session 由 `FlyAccountPlugin::seaorm` 存在共享库里，示例没有注册 `CachePlugin`，这两项不用改。
 
-`database.url` 没有默认值，`app.key` 与显式的 `fly.accounts.totp_key` 至少要配一项，都缺或格式不对时进程直接退出，`config check` 预检同样报出，报错不回显配置值。`fly_tenant.seed_password` 也没有默认值，但只有 `db seed` 要它：不设时服务进程与其余命令照常运行，设了而不足 12 个字符时同样拒绝启动。`fly_tenant` 由 `#[derive(ConfigSection)]` 登记，预检总是读它；`database` 归 `SeaOrmPlugin`，`fly.accounts` 归 `FlyAccountPlugin::seaorm`，两者都直接注册，预检执行它们的判定。缺省值留空的原因：
+`database.url` 没有默认值，`app.key` 与显式的 `fly.accounts.totp_key` 至少要配一项，都缺或格式不对时进程直接退出，`config check` 预检同样报出，报错不回显配置值。`fly_tenant.seed_password` 也没有默认值，但只有 `db seed` 要它：不设时服务进程与其余命令照常运行，设了而不足 12 个字符时同样拒绝启动。`fly_tenant` 由 `#[derive(ConfigSection)]` 登记，预检总是读它；`database` 归 `SeaOrmPlugin`，`fly.accounts` 归 `FlyAccountPlugin::seaorm`，两者都直接注册，预检执行它们的判定。
 
-- 如果各进程各开一个默认文件，登录态、限流计数和订单会按进程分裂，而且不会报错。
-- 如果给种子密码设默认值，就等于在源码里写了真实凭据；把它做成每个进程的必填项，又会让服务进程一直带着一个用不到的凭据。
-- 如果各进程的 TOTP 密钥不同，一个进程写入的密钥另一个进程解不开；写进源码的默认密钥又等于没有加密。
+这三项不给默认值：各进程各开一个默认库文件时，登录态、限流计数和订单按进程分裂而不报错；种子密码的默认值等于把凭据写进源码；各进程的 TOTP 密钥不同时，一个进程写入的密钥另一个进程解不开。
 
 SQLite 只适合同一台机器上的多个进程。跨机器部署时把 `seaorm-sqlite` 换成 `seaorm-postgres` 或 `seaorm-mysql`，`database.url` 指向共享库，账户、认证记录与 session 随之落在那个库里，驱动 feature 同时带上认证与 session 存储的同名驱动，不用另开 `auth-*` 或 `session-*`；`src/db/` 的迁移不用改，迁移锁按数据库选取；换成 MySQL 后建表只保证串行，不随失败回滚，见 [SeaORM plugin 的业务表迁移](../../plugins/seaorm/README.md#业务表迁移)。
 
@@ -133,11 +130,16 @@ SQLite 只适合同一台机器上的多个进程。跨机器部署时把 `seaor
   - `store.rs`：全部带租户与行级条件的 SQL；SeaORM 的 `DbErr` 经 `From<DbErr> for ResourceError` 直接 `?`，约束冲突、记录缺失、确定未执行与结果未知分别显示。
   - `form.rs`：表单字段与服务端二次校验，不合格的字段以 `ResourceError::invalid(..).on_field(..)` 退回表单。
 
-## 验证
+## 测试
 
 ```bash
 cargo test --locked -p kxed-example-fly-tenant
-cargo clippy --locked -p kxed-example-fly-tenant --all-targets -- -D warnings
-cargo xtask code-shape
 cargo xtask fly-cluster
 ```
+
+第一条含 `tests/commands/` 的进程级命令用例。第二条用多个真实进程覆盖登录、TOTP、CRUD、行级授权、跨节点转发与 WebSocket 重挂，以及 SIGSTOP、SIGKILL 下的幂等，判据见 [RELIABILITY 的 C3](../../docs/RELIABILITY.md#c3-fly-多租户后台)；子命令与输出见 [xtask README 的 fly-cluster](../../tools/xtask/README.md#fly-cluster)。
+
+## 相关教程
+
+- [Fly 教程](../../docs/FLY-GUIDE.md)
+- [迁移与演示数据](../../docs/guide/20-migrations.md)

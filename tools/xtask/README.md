@@ -49,9 +49,24 @@ cargo xtask help
 | `k8s-rolling` | 构建 full-backend image，建独占的 kind 集群 `kxed-rolling` 部署 `deploy/k8s/app`，宿主经 NodePort 持续发请求与持久 Task 时执行 `rollout restart`，判定流量、Task、旧 Pod 退出码与终止时长、endpoint 摘除时延，结束删除集群；需要 docker、kind、kubectl，不在 gate 里 |
 | `kustomize-parse <path>...` | 解析 YAML 并报告语法错误，供其他门禁复用 |
 
-六个场景命令的负载与判定见 [性能与容量验收](../../docs/BENCH.md) 的场景表（C2 房间、C6 混合、C3 Fly、C4 断连、C5b 写满、C5 慢盘）。
+六个场景命令的负载与判定见 [故障与恢复场景](../../docs/RELIABILITY.md#场景索引) 的场景表（C2 房间、C6 混合、C3 Fly、C4 断连、C5b 写满、C5 慢盘）。
 
 `code-shape` 的扫描范围与限额见 `.claude/rules/code-shape.md`（源文件 `.stdai/standards/rules/code-shape.md`）。
+
+## fly-cluster
+
+被测应用是 [`examples/fly-tenant`](../../examples/fly-tenant/README.md)，只在 POSIX 上运行：
+
+```bash
+cargo xtask fly-cluster host
+KXED_FLY_CLUSTER_NETFILTER_IMAGE=kxed-test-netfilter:local cargo xtask fly-cluster partition
+```
+
+- `host` 自己构建二进制，先后以 N=1 与 N=3 拉起真实进程，逐行输出 `C3 N=1 ...` 与 `C3 N=3 ...`，全部通过后输出 `PASS: fly-cluster host`。
+- `partition` 在 Linux 容器里构建并以三个容器运行，切断 page owner 与其他进程之间的 Fabric，需要 Docker 与 `docker compose --profile tools build netfilter` 构建的镜像，通过后输出 `PASS: fly-cluster partition`；首次构建较慢时先单独运行 `cargo xtask fly-cluster linux-build`。
+- 不带参数时两段依次运行；没有设置 `KXED_FLY_CLUSTER_NETFILTER_IMAGE` 时分区段记 UNKNOWN，输出 `PASS: fly-cluster host; UNKNOWN: <原因>`。
+
+`upgrade-mix` 逐台替换时另用 fly-tenant 的 `Dockerfile` 为基线与 HEAD 各构建一个 image，做 cookie 登录与 Livecell 转发的新旧版本混跑，判据见 [RELIABILITY 的新旧版本混跑](../../docs/RELIABILITY.md#停机滚动发布与新旧版本混跑)。
 
 ## 在门禁里的位置
 

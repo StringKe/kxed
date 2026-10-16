@@ -47,6 +47,32 @@ docker build -f examples/full-backend/Dockerfile \
   -t kxed-full-backend:local .
 ```
 
+build context 必须是仓库根目录，Cargo workspace 的 path 依赖才可见。本机单容器运行这个 image：
+
+```bash
+export KXED__AUTH__JWT__SECRET="$(head -c 48 /dev/urandom | base64)"
+export KXED__APP__KEY="$(head -c 64 /dev/urandom | base64 | tr -d '\n')"
+docker run --rm --detach --name kxed-full-backend \
+  --env KXED__AUTH__JWT__SECRET \
+  --env KXED__APP__KEY \
+  --env KXED__SECURITY__TRUSTED_PROXY__POLICY=peer \
+  --mount type=volume,source=kxed-example-tasks,target=/var/lib/kxed \
+  -p 8080:8080 -p 9090:9090 -p 9443:9443 -p 9444:9444/udp \
+  kxed-full-backend:local
+```
+
+容器就绪后 `curl --fail http://127.0.0.1:9090/readyz` 以 200 结束，用完 `docker stop kxed-full-backend`。
+
+- image 默认 `KXED_ENV=production`，`.dockerignore` 排除 local overlay，两把密钥都必须注入，缺一个就拒绝启动；给这个容器签 token 用 `cargo xtask full-backend-token --jwt-key-file <保存同一密钥的文件>`。
+- 容器里业务端口绑 `0.0.0.0`，`/healthz`、`/readyz` 与 `/metrics` 只在运维端口 `9090` 上应答，见下文「运维端口」；Fabric 仍按 `config/fabric.toml` 绑回环且 `seeds` 为空，所以单容器直接是 N=1 backend。volume 保存默认的 SQLite Task 库。
+- `kxed-full-backend:local` 只用于本机，生产 workload 引用 registry 返回的 `@sha256:` digest，多实例的共享 Task 库、私网 Fabric 与 seed 见 [EC2](ec2/README.md) 与 [Kubernetes](k8s/README.md)。
+
+同一 image 的全协议与 SIGTERM 冒烟：
+
+```bash
+tests/deploy/container-smoke.sh
+```
+
 ## 数据层运维
 
 ### 备份范围

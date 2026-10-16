@@ -1,4 +1,4 @@
-# 与 livecell-foundation 的 18080 错开，两个示例可以同时运行；业务 TCP 与 UDP 没有路由，取临时端口。
+# 与 plugin-stack 的 18080、livecell-foundation 的 18082 错开，三个示例可以同时运行；业务 TCP 与 UDP 没有路由，取临时端口。
 [http]
 bind = "127.0.0.1:18081"
 

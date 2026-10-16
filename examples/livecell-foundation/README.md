@@ -1,8 +1,17 @@
 # Livecell foundation
 
-单进程 SDUI 示例：一个 binary 注册 15 条 Livecell 页面路由，覆盖字段与声明式校验、原生事件动作、表格、树形与可重排表格、只读详情、仪表盘、三个编辑器、交互组件、面板骨架与 Resource 四页，以及 morph、navigate、notify、upload 与 topic push。
+给要用 Livecell、SDUI 与 Fly 写页面的开发者：一个单进程 binary 注册 15 条页面路由，覆盖字段与声明式校验、原生事件动作、表格、树形与可重排表格、只读详情、仪表盘、三个编辑器、交互组件、面板骨架与 Resource 四页，以及 morph、navigate、notify、upload 与 topic push。
 
-这个普通示例通过 facade crate `kxed` 的 `livecell-sdui` 与 `livecell-fly` feature 使用页面组件，并开启 `security` 装载 `SecurityPlugin`：每个响应带 `REQUIRED_CSP`，页面在 `script-src 'self'` 下运行。它不引入认证、数据库或外部服务，所有数据都是进程内内存集合。
+## 演示的能力
+
+- 字段、声明式校验与提交面，见 [SDUI 的校验与提交面](../../docs/SDUI.md#校验与提交面)
+- 表格的查询状态进 URL、批量动作、树形与重排，见 [SDUI 合同](../../docs/SDUI.md)
+- 异步取数放在 `mount`，`render` 只读快照，见 [Livecell 运行时合同](../../docs/LIVECELL.md)
+- topic push 与通知，见 [通知和 realtime](../../docs/LIVECELL.md#10-通知和-realtime)
+- Fly `Panel` 注册 Resource 四页与自定义动作，见 [Fly 合同](../../docs/FLY.md)
+- 页面动作经 `LivecellAppCtx` 提交持久 Task
+
+示例经 facade 的 `livecell-sdui` 与 `livecell-fly` feature 使用页面组件，并开启 `security` 装载 `SecurityPlugin`：每个响应带 `REQUIRED_CSP`，页面在 `script-src 'self'` 下运行。它不引入认证、数据库或外部服务，所有数据都是进程内内存集合，重启进程回到种子数据。
 
 ## 运行
 
@@ -10,17 +19,21 @@
 cargo run --locked -p kxed-example-livecell-foundation
 ```
 
-进程默认监听 `127.0.0.1:18080`，浏览器打开 `http://127.0.0.1:18080/` 即可。配置与其他示例一样经 `ConfigLoader` 读 `config/`、`.env` 与 `KXED__*` 环境变量：`server.toml` 给出 HTTP 端口，业务 TCP、UDP 与 Fabric 内部端口取回环上的临时端口；`tasks.toml` 把 Task 存储放在内存 SQLite；`security.toml` 放宽本机限流，供浏览器回归并发打开页面。端口被占用时设 `KXED__SERVER__HTTP__BIND=127.0.0.1:18082`。配置根按编译期的 crate 目录定位（`App::config(ConfigLoader::new().root(env!("CARGO_MANIFEST_DIR")))`），只为仓库内从任意目录启动；自己的应用不调用 `App::config`，框架按工作目录读取，见 [配置教程](../../docs/guide/08-config.md)。
+进程监听 `127.0.0.1:18082`，浏览器打开 `http://127.0.0.1:18082/`。`config/server.toml` 给出 HTTP 端口，业务 TCP、UDP 与 Fabric 内部端口取回环上的临时端口；`tasks.toml` 把 Task 存储放在内存 SQLite；`security.toml` 放宽本机限流，供浏览器回归并发打开页面。端口被占用时用 `KXED__SERVER__HTTP__BIND` 换一个。
 
 浏览器 runtime 由进程自己提供，没有 npm 或前端构建步骤：
 
 ```bash
-curl --fail --silent --output /dev/null http://127.0.0.1:18080/_livecell/runtime.js
-curl --fail --silent --output /dev/null http://127.0.0.1:18080/_livecell/style.css
-curl --fail --silent http://127.0.0.1:18080/ | grep -o 'data-livecell-page="[0-9a-f]\{32\}"'
+curl --fail --silent --output /dev/null http://127.0.0.1:18082/_livecell/runtime.js
+curl --fail --silent --output /dev/null http://127.0.0.1:18082/_livecell/style.css
+curl --fail --silent http://127.0.0.1:18082/ | grep -o 'data-livecell-page="[0-9a-f]\{32\}"'
 ```
 
-最后一条打印页面根节点的 page token。单进程模式下它是 32 个十六进制字符，`N>1` 才会变成 48 个。
+前两条以 200 结束、不打印内容。最后一条打印页面根节点的 page token，单进程下是 32 个十六进制字符，`N>1` 才会变成 48 个：
+
+```text
+data-livecell-page="<32 个十六进制字符>"
+```
 
 ## 页面
 
@@ -67,7 +80,7 @@ Avatar 字段的 `UploadHandler`（`src/upload.rs`）按文件头判定类型，
 查询状态全部进 URL，键名由表名 `users` 加前缀构成，可以直接粘贴：
 
 ```bash
-curl --fail --silent 'http://127.0.0.1:18080/users?users_sort=name&users_dir=desc&users_page=2&users_f_role=admin' \
+curl --fail --silent 'http://127.0.0.1:18082/users?users_sort=name&users_dir=desc&users_page=2&users_f_role=admin' \
   | grep -o 'data-livecell-page="[0-9a-f]\{32\}"'
 ```
 
@@ -121,15 +134,18 @@ Release plan 由 `table::tree_records` 把平铺任务按 `parent` 嵌成树：�
 
 组件树里没有 SQL：写操作在 `event` 里经普通 Rust 函数完成，换成真实数据库时只替换这几个函数体。
 
-## 验证
+## 测试
 
 ```bash
-cargo check --locked -p kxed-example-livecell-foundation
 cargo test --locked -p kxed-example-livecell-foundation
-cargo clippy --locked -p kxed-example-livecell-foundation --all-targets -- -D warnings
-cargo xtask code-shape
+cargo xtask gate --only browser-regression
 ```
 
-单元测试直接调用服务端函数：上传按文件头判定、单文件、总字节与条目数上限；便签 Resource 的 create、update、delete 与 find，`rename`、`append_suffix`、`add_sample` 三个动作的目标与授权；`export` 在 LivecellPlugin 启动前失败、经 `TestApp` 启动后提交的 Task 写回导出便签；用户表的行归档、批量归档与汇总。浏览器交互由 `cargo xtask gate --only browser-regression` 在真实 Chrome 里逐页执行，用例在 `plugins/livecell/engine/e2e/`。
+单元测试直接调用服务端函数：上传按文件头判定、单文件、总字节与条目数上限；便签 Resource 的 create、update、delete 与 find，`rename`、`append_suffix`、`add_sample` 三个动作的目标与授权；`export` 在 LivecellPlugin 启动前失败、经 `TestApp` 启动后提交的 Task 写回导出便签；用户表的行归档、批量归档与汇总。第二条在本机 Chrome 里逐页执行浏览器交互，用例在 `plugins/livecell/engine/e2e/`，进程端口由门禁另选，不占 18082。
 
-多进程行为不在这个 example 的范围内，由 [`examples/livecell-cluster`](../livecell-cluster/README.md) 与 `cargo xtask livecell-cluster-smoke` 证明。SDUI 扩展点由 [`examples/livecell-custom-field`](../livecell-custom-field/README.md) 证明。
+真实 SQL 上的 CRUD、关联与租户条件由 [Fly SeaORM consumer](../../tests/repo/fixtures/fly-seaorm-consumer) 验证。多进程见 [livecell-cluster](../livecell-cluster/README.md)，SDUI 扩展点见 [livecell-custom-field](../livecell-custom-field/README.md)。
+
+## 相关教程
+
+- [Fly 教程](../../docs/FLY-GUIDE.md)
+- [扩展指南](../../docs/LIVECELL-COMPONENT.md)

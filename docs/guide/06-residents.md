@@ -330,4 +330,5 @@ kxed_resident_tick_total <n>
 
 - [`RESIDENT.md`](../RESIDENT.md)：声明、放置、接管门控与容错边界
 - [`examples/resident-sql`](../../examples/resident-sql/README.md)：状态放进 SQL，用 fence 挡住前任的迟到写入
+- [full-backend 的游戏房间](../../examples/full-backend/README.md#游戏房间resident-tick-与放置亲和)：`tick` 周期封盘、带放置亲和的结算 Task 与按 `(fence, round)` 去重的回执
 - [Event 订阅](07-events.md)：WebSocket 消息先写房间再发布 Event

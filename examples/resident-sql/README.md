@@ -1,15 +1,31 @@
 # resident-sql
 
-Resident 的状态放在 SQL 里，用 `ctx.fence()` 做条件写。归属迁移后，前任 owner 的迟到写入会被数据库拒绝。
+给要把 Resident 状态放进数据库的开发者：计数器 Resident 的权威值在 SQL 里，用 `ctx.fence()` 做条件写，归属迁移后前任 owner 的迟到写入被数据库拒绝。
+
+## 演示的能力
+
+- `activate` 用 fence 认领一行再读状态，见 [RESIDENT 的生命周期](../../docs/RESIDENT.md#3-生命周期)
+- 每次写入带 fence 条件，被更新的激活抢先时 `ctx.supersede()` 让出
+- `SeaOrmPlugin::migrate` 启动迁移建表，`activate` 里不执行 DDL
+- 数据库停机、冻结与黑洞期间调用有界结束，恢复后不重启
 
 ## 运行
 
-单进程默认使用当前目录下的 SQLite 文件 `resident-sql.sqlite`：
+单进程默认使用当前目录下的 SQLite 文件 `resident-sql.sqlite`，进程监听 `127.0.0.1:8080`：
 
 ```bash
 cargo run --locked -p kxed-example-resident-sql
 curl -X POST http://127.0.0.1:8080/counters/visits
+curl -X POST http://127.0.0.1:8080/counters/visits
 curl http://127.0.0.1:8080/counters/visits
+```
+
+预期输出，每次 POST 返回加一之后的值，GET 返回当前值；值存在文件里，重启进程后从库里读回：
+
+```text
+1
+2
+2
 ```
 
 多进程时，所有进程把 `KXED__DATABASE__URL` 指向同一个 PostgreSQL，Fabric 端口与 seeds 的设置见 [教程的多进程一篇](../../docs/guide/10-cluster.md)：
@@ -20,7 +36,7 @@ KXED__DATABASE__URL=postgres://kxed:kxed@127.0.0.1:5432/kxed cargo run --locked 
 
 ## 建表
 
-表 `resident_counters(id, value, fence)` 每个计数器一行，由启动迁移建出，`activate` 里不执行 DDL。`SeaOrmPlugin::new().migrate::<schema::Migrator>(schema::lock())` 在发布连接之前执行 `sea_orm_migration` 的 `Migrator`，迁移失败即启动失败。多个进程同时首次启动时只有取得迁移锁的进程迁移，其余进程拿到锁时看到迁移已记录；各数据库的取锁方式见 [SeaORM plugin 的业务表迁移](../../plugins/seaorm/README.md#业务表迁移)。
+表 `resident_counters(id, value, fence)` 每个计数器一行，由启动迁移建出，`activate` 里不执行 DDL。`SeaOrmPlugin::new().migrate::<schema::Migrator>(schema::lock())` 在发布连接之前执行 `sea_orm_migration` 的 `Migrator`，迁移失败即启动失败；多个进程同时首次启动的规则见 [SeaORM plugin 的业务表迁移](../../plugins/seaorm/README.md#业务表迁移)。
 
 ## fence 条件写
 
@@ -40,7 +56,7 @@ KXED__DATABASE__URL=postgres://kxed:kxed@127.0.0.1:5432/kxed cargo run --locked 
 | 停机 | 建连被拒，`database.acquire_timeout` 内得到 503 `database_unavailable`；池里已被服务端断开的连接在执行期报错，得到 504 `database_connection_lost` |
 | 冻结、黑洞 | 连接不报错。池里空闲不足 60 秒的连接不探活，语句一直挂到 `residents.call_timeout`，得到 504 `resident_timeout`，结果未知的写入可能稍后落地，本次激活随之结束；之后的冷激活取不到连接得到 503 `database_unavailable`，拿到挂起的连接则在 `residents.activate_timeout` 得到 504 `resident_timeout` |
 
-`database.acquire_timeout` 短于 `residents.activate_timeout` 时，连不上数据库的冷激活是 503，调用方可以直接重试；反过来则先撞上激活超时，得到可能已执行的 504。这些结局由 `src/tests/outage/` 在 PostgreSQL 与 MySQL 上实测，轮次命令见 [CONTRIBUTING](../../CONTRIBUTING.md) 的「本地测试服务」。
+`database.acquire_timeout` 短于 `residents.activate_timeout` 时，连不上数据库的冷激活是 503，调用方可以直接重试；反过来则先撞上激活超时，得到可能已执行的 504。这些结局由 `src/tests/outage/` 在 PostgreSQL 与 MySQL 上实测，命令见下文「测试」。
 
 ## HTTP 状态码
 
@@ -52,3 +68,28 @@ KXED__DATABASE__URL=postgres://kxed:kxed@127.0.0.1:5432/kxed cargo run --locked 
 | 增量写入出错 | 同上分类：数据库暂不可用或繁忙 503，未执行；连接中断 504 与其他错误 500 可能已经落库，不要盲目重发 |
 | 超时 | 504，可能已经执行 |
 | 中断、应答无法送达 | 502，可能已经执行 |
+
+## 关键代码
+
+- [src/counter.rs](src/counter.rs)：`Counter` Resident 的 `activate`、`Increment` 与 `Get`。
+- [src/store.rs](src/store.rs)：`claim` 与 `commit` 两条带 fence 的 SQL。
+- [src/schema.rs](src/schema.rs)：`resident_counters` 的迁移与迁移锁。
+- [src/main.rs](src/main.rs)：默认数据库地址、`SeaOrmPlugin` 与两条 HTTP 路由。
+
+## 测试
+
+```bash
+cargo test --locked -p kxed-example-resident-sql
+```
+
+存储中断用例要专用的 PostgreSQL 与 MySQL，并要 `docker compose --profile tools build netfilter` 构建的镜像，由真实库轮次运行；测试服务的启动方式见 [贡献指南的本地测试服务](../../CONTRIBUTING.md#本地测试服务)：
+
+```bash
+cargo xtask services rounds --sql pg --only resident-sql
+cargo xtask services rounds --sql mysql --only resident-sql
+```
+
+## 相关教程
+
+- [Resident](../../docs/guide/06-residents.md)
+- [关系数据库](../../docs/guide/16-database.md)

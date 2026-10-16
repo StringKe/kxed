@@ -330,4 +330,5 @@ At `N=1` a room activates in this process on its first call. At `N>1` the code s
 
 - [`RESIDENT.md`](../../RESIDENT.md): declaration, placement, the takeover gate and fault-tolerance boundaries
 - [`examples/resident-sql`](../../../examples/resident-sql/README.md): state in SQL, with the fence rejecting late writes from the predecessor
+- [The game room in full-backend](../../../examples/full-backend/README.md#游戏房间resident-tick-与放置亲和): periodic sealing in `tick`, a settlement Task with placement affinity, and receipts deduplicated by `(fence, round)`
 - [Event subscriptions](07-events.md): write WebSocket messages into the room before publishing an Event
