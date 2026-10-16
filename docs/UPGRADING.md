@@ -8544,7 +8544,7 @@ let pages = Pagination::make(&self.pager).size(Size::Sm);
 
 ## fly-panel-tools-render-ctx
 
-引入提交：Unreleased
+引入提交：`a0082c6e`（2026-10-16）
 
 `Panel::tools` 的闭包原来只收 `&Viewer`，在 render 里调用却拿不到页面语言，顶栏菜单只能写死一种语言的文案；现在收 `(&RenderCtx, &Viewer)`，用 `ctx.render(..)` 渲染 `UserMenu` 这类组件，标签闭包按 page locale 解析。`ResourceError::message_key` 不再是 `const fn`，带目录文案的失败可以来自应用自己的 `Builtin` 目录（`ResourceError::translated`）。资源名翻译经新增的 `ResourceContract::localized_label` 与 `localized_plural_label`，不实现时行为不变。
 
