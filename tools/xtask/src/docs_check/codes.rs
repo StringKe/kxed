@@ -23,7 +23,7 @@ const PRODUCERS: &[&str] = &[
 ];
 
 /// 内联测试模块之前、去掉注释行的生产代码；`#[cfg(test)] mod tests;` 这类外置声明不截断。
-fn production(source: &str) -> String {
+pub fn production(source: &str) -> String {
     let mut kept = Vec::new();
     let mut lines = source.lines().peekable();
     while let Some(line) = lines.next() {

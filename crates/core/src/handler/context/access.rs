@@ -72,7 +72,7 @@ pub trait AppCtxAccess {
         self.app().require_permission(permission)
     }
 
-    /// 按 `App::policy` 登记的 Policy 判定请求身份：`Deny` 403，`NotFound` 404，`Unavailable` 503，未登记 500 `policy_missing`；
+    /// 按 `App::policy` 登记的 Policy 判定请求身份：`Deny` 403，`NotFound` 404，`Unavailable` 503，未登记 500 `policy_not_registered`；
     /// 没有请求的上下文 401，Task 与 Resident 用 [`AppCtxAccess::authorize_as`]。
     #[track_caller]
     fn authorize<'a, R>(

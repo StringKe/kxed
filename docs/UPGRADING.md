@@ -15,7 +15,7 @@
 | 运维命令 | [commands](#commands)、[seaorm-command-process](#seaorm-command-process)、[method-route](#method-route)、[command-output](#command-output)、[command-exit](#command-exit)、[task-commands-storage](#task-commands-storage)、[command-non-exhaustive](#command-non-exhaustive)、[dead-letter-commands-bounded](#dead-letter-commands-bounded)、[command-process-refusals](#command-process-refusals)、[command-process-local-database](#command-process-local-database)、[command-check](#command-check)、[command-target](#command-target)、[command-target-write-back](#command-target-write-back)、[serve-global-options](#serve-global-options)、[command-run-context-by-reference](#command-run-context-by-reference)、[plugin-configuration-exit-78](#plugin-configuration-exit-78)、[migrate-down-rollback-error](#migrate-down-rollback-error)、[search-dead-retry-bounded](#search-dead-retry-bounded)、[migrate-command-refusals](#migrate-command-refusals)、[command-paging-convention](#command-paging-convention)、[plugin-preflight-before-build](#plugin-preflight-before-build)、[undispatched-command-exit](#undispatched-command-exit)、[command-registration-codes](#command-registration-codes)、[command-relative-sqlite](#command-relative-sqlite)、[auth-prune-limit](#auth-prune-limit)、[maintenance-scope](#maintenance-scope)、[maintenance-business-database](#maintenance-business-database)、[fly-member-role-option](#fly-member-role-option)、[account-commands-and-keys](#account-commands-and-keys)、[mailer-token-issue](#mailer-token-issue)、[command-registration-name](#command-registration-name)；已并入 command-paging-convention 的 [cron-list-paged](#cron-list-paged)、[search-dead-list-paged](#search-dead-list-paged)、[task-paging-next](#task-paging-next)；已并入 plugin-preflight-before-build 的 [preflight-without-config-repository](#preflight-without-config-repository)；已并入 commands 的 [config-check-value](#config-check-value) |
 | 配置、进程内实现与部署 | [auth-jwt-secret](#auth-jwt-secret)、[task-queues-default](#task-queues-default)、[config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[config-check-plugin-graph](#config-check-plugin-graph)、[config-check-identities](#config-check-identities)、[durable-identity](#durable-identity)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[object-store-process-local](#object-store-process-local)、[trusted-proxy](#trusted-proxy)、[client-ip-source](#client-ip-source)、[forwarded-header-order](#forwarded-header-order)、[real-ip-inside-cidrs](#real-ip-inside-cidrs)、[second-factor-process-local](#second-factor-process-local)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[trace-field-names](#trace-field-names)、[observability-names](#observability-names)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label)、[proxy-exempt-sources](#proxy-exempt-sources)、[full-backend-local-loopback](#full-backend-local-loopback)、[runtime-shutdown-grace](#runtime-shutdown-grace)、[uses-config](#uses-config)、[deploy-template](#deploy-template)、[deploy-template-security](#deploy-template-security)、[implicit-environment-overlay](#implicit-environment-overlay)、[declared-names-report](#declared-names-report)、[seaorm-from-connection-identity](#seaorm-from-connection-identity)、[seaorm-server-identity](#seaorm-server-identity)、[logging-layer](#logging-layer)、[app-namespace](#app-namespace)、[database-config-non-exhaustive](#database-config-non-exhaustive)、[compose-app-key](#compose-app-key)、[example-binary-names](#example-binary-names)、[benchmark-and-xtask-names](#benchmark-and-xtask-names)、[host-variable-names](#host-variable-names)；已并入 deploy-template-security 的 [deploy-template-allow-without-security](#deploy-template-allow-without-security)；已并入 implicit-environment-overlay 的 [implicit-environment-release](#implicit-environment-release) |
 | HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection)、[state-extractor](#state-extractor)、[http-route-conflict](#http-route-conflict)、[http-extractors](#http-extractors)、[multipart-extractor](#multipart-extractor)、[multipart-next-file](#multipart-next-file)、[idempotency-key-scope](#idempotency-key-scope)、[prelude-form](#prelude-form)、[router-layer](#router-layer)、[outbound-receive-redirect](#outbound-receive-redirect)、[outbound-public-targets](#outbound-public-targets)、[app-cookie-expiry](#app-cookie-expiry)、[channels-revalidation](#channels-revalidation)、[openapi-routes-one-path](#openapi-routes-one-path)、[openapi-route-docs](#openapi-route-docs)；已并入 csp 的 [csp-form-action](#csp-form-action)；已并入 idempotency-key-scope 的 [idempotency-key-anonymous-scope](#idempotency-key-anonymous-scope)；已并入 router-layer 的 [route-group-layer](#route-group-layer)、[method-route-layer-all-methods](#method-route-layer-all-methods) |
-| 上下文、错误与改名 | [database-errors](#database-errors)、[session-handle](#session-handle)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[app-err-violations](#app-err-violations)、[business-failure-class](#business-failure-class)、[config-repository-config](#config-repository-config)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[non-exhaustive-error-structs](#non-exhaustive-error-structs)、[renames](#renames)、[database-log-kinds](#database-log-kinds)、[after-side-effect-failure](#after-side-effect-failure)、[testing-submissions](#testing-submissions)、[testing-requests](#testing-requests)、[app-err-not-found](#app-err-not-found)、[same-names](#same-names)、[core-method-names](#core-method-names)、[error-code-names](#error-code-names)、[task-resident-names](#task-resident-names)、[seaorm-redis-names](#seaorm-redis-names)、[session-names](#session-names)、[cache-generation-refresh-interval](#cache-generation-refresh-interval)、[object-store-names](#object-store-names)、[http-client-names](#http-client-names)、[search-notify-names](#search-notify-names)、[security-names](#security-names) |
+| 上下文、错误与改名 | [database-errors](#database-errors)、[session-handle](#session-handle)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[app-err-violations](#app-err-violations)、[business-failure-class](#business-failure-class)、[config-repository-config](#config-repository-config)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[non-exhaustive-error-structs](#non-exhaustive-error-structs)、[renames](#renames)、[database-log-kinds](#database-log-kinds)、[after-side-effect-failure](#after-side-effect-failure)、[testing-submissions](#testing-submissions)、[testing-requests](#testing-requests)、[app-err-not-found](#app-err-not-found)、[same-names](#same-names)、[core-method-names](#core-method-names)、[error-code-names](#error-code-names)、[error-code-domains](#error-code-domains)、[task-resident-names](#task-resident-names)、[seaorm-redis-names](#seaorm-redis-names)、[session-names](#session-names)、[cache-generation-refresh-interval](#cache-generation-refresh-interval)、[object-store-names](#object-store-names)、[http-client-names](#http-client-names)、[search-notify-names](#search-notify-names)、[security-names](#security-names) |
 | 宏与 Plugin API | [task-impl-block](#task-impl-block)、[macros](#macros)、[plugin-api](#plugin-api)、[async-handlers](#async-handlers)、[duplicate-capability-composite](#duplicate-capability-composite)、[seaorm-tenant-defaults](#seaorm-tenant-defaults)、[seaorm-cursor-columns](#seaorm-cursor-columns)、[found-binding](#found-binding) |
 | Task 与 Cron | [task-submit](#task-submit)、[task-output](#task-output)、[retry-idempotency](#retry-idempotency)、[payload-limits-default](#payload-limits-default)、[task-storage](#task-storage)、[task-input-errors](#task-input-errors)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday)、[cron-named](#cron-named)、[cron-preflight](#cron-preflight)、[cron-reconcile](#cron-reconcile)、[cron-generation](#cron-generation)、[cron-list-index](#cron-list-index)、[cron-policy-store](#cron-policy-store)、[task-backlog-status](#task-backlog-status)、[task-name-fields](#task-name-fields)、[task-retry-call-failure](#task-retry-call-failure)、[task-limit-errors](#task-limit-errors)、[task-retry-child-error](#task-retry-child-error)、[dead-letter-failure](#dead-letter-failure)、[cron-reconcile-error](#cron-reconcile-error)、[task-transaction-unsupported](#task-transaction-unsupported)、[task-transaction-wrong-database](#task-transaction-wrong-database)、[task-storage-open](#task-storage-open)、[dead-letter-replay](#dead-letter-replay)、[task-id-text](#task-id-text)、[task-spec-name](#task-spec-name)、[cron-read-error-not-copy](#cron-read-error-not-copy)、[dead-purge-bounded](#dead-purge-bounded)、[task-storage-database-default](#task-storage-database-default)、[cron-misfire-latest](#cron-misfire-latest)、[cron-catalog](#cron-catalog)、[task-control-plane](#task-control-plane)、[task-observability](#task-observability)、[maintenance-error](#maintenance-error)、[task-followers](#task-followers)、[task-unique-limits](#task-unique-limits)、[task-storage-declarations](#task-storage-declarations)、[task-envelope-request-id](#task-envelope-request-id)、[task-envelope-foreign-format](#task-envelope-foreign-format)、[task-unique-method](#task-unique-method)、[task-exclusive-method](#task-exclusive-method)、[task-envelope-previous-format](#task-envelope-previous-format)、[task-submit-key-only](#task-submit-key-only)、[within-table-identity](#within-table-identity)、[task-settings-fields](#task-settings-fields)、[task-error-codes](#task-error-codes)；已并入 task-id-text 的 [lookup-schedule-str](#lookup-schedule-str)；已并入 task-transaction-wrong-database 的 [task-transaction-identity](#task-transaction-identity)；已并入 dead-letter-replay 的 [dead-letter-replay-interrupted](#dead-letter-replay-interrupted)；已并入 cron-catalog 的 [cron-list-undeclared](#cron-list-undeclared) |
 | Event | [events](#events)、[event-on-default](#event-on-default)、[emit-local-busy](#emit-local-busy)、[durable-handler-missing](#durable-handler-missing)、[event-fanout-names](#event-fanout-names)；已并入 events 的 [durable-emit](#durable-emit)、[durable-payload-limit](#durable-payload-limit)、[emit-durable-fanout](#emit-durable-fanout)、[emit-unified](#emit-unified)、[command-process-emit](#command-process-emit)；分别并入 events 与 broadcast-error 的 [event-publishing](#event-publishing) |
@@ -418,6 +418,8 @@ return Err(AppErr::message(format!("upstream failed: {error}")));
 ```rust
 return Err(AppErr::internal(format!("upstream failed: {error}")));
 ```
+
+本节的 `task_storage_overloaded` 后来改名，现行写法见 [error-code-domains](#error-code-domains)。
 
 ## app-err-failure-class
 
@@ -834,6 +836,8 @@ return Err(AppErr::new(StatusCode::UNPROCESSABLE_ENTITY, "order was deleted"));
 
 缺省 `#[on(E)]` 与 `durable` 订阅里的 `ctx.submit`、`schedule_cron` 不返回 `ForbiddenOrigin`，只有 `#[on(E, every_process)]` 与由它里面的 `emit` 触发的订阅返回它（订阅缺省的变化见 [event-on-default](#event-on-default)）。原先为了绕开限制在发出 Event 一侧提交的 Task，可以改成在 durable 订阅里派生（outbox 写法）。`kxed_resident_call_from_event_total` 只统计这两种订阅里发起的 Resident 调用。
 
+本节的 `task_forbidden_origin`、`event_committed_not_accepted` 后来改名，现行写法见 [error-code-domains](#error-code-domains)。
+
 ## templates-rendered
 
 引入提交：`da6d8008`（2026-10-07）
@@ -946,6 +950,8 @@ let user = ctx.identity().ok_or_else(|| AppErr::new(StatusCode::UNAUTHORIZED, "u
 ```rust
 let user = ctx.require_identity().await?;
 ```
+
+本节的 `ambiguous_request_path`、`conflicting_credentials` 后来改名，现行写法见 [error-code-domains](#error-code-domains)。
 
 ## object-store-errors
 
@@ -1698,6 +1704,8 @@ max_body_bytes = 8388608
 max_in_flight_body_bytes = 268435456
 ```
 
+本节的 `request_body_budget_exhausted` 后来改名，现行写法见 [error-code-domains](#error-code-domains)。
+
 ## fly-account-public-paths
 
 引入提交：`311fcc95`（2026-10-08）、`f44105c8`（2026-10-08）、`3a3be0c5`（2026-10-09）、`7bda5753`（2026-10-09）
@@ -1880,6 +1888,8 @@ rg -n '\.is_retryable\(\)|\.may_have_executed\(\)' -g '*.rs'
 ```bash
 rg -n 'task_internal|ForbiddenOrigin' -g '*.rs' -g '*.yaml' -g '*.ts'
 ```
+
+本节的 `task_forbidden_origin` 后来改名，现行写法见 [error-code-domains](#error-code-domains)。
 
 ## emit-local-busy
 
@@ -2632,6 +2642,8 @@ rg -n '\.db\(\)|DbError|DbResultExt' -g '*.rs'
 
 迁移：删掉 `.db()` 与 `DbResultExt` 的 import，直接写 `?`；只依赖 kxed-core 的 plugin 打开 `kxed-core` 的 `sea-orm` feature。
 
+本节的 `database_duplicate`、`database_foreign_key` 后来改名，现行写法见 [error-code-domains](#error-code-domains)。
+
 ## session-handle
 
 引入提交：`850f16f5`（2026-10-09）
@@ -2661,6 +2673,8 @@ rg -n '#\[(kxed::)?on\(' -g '*.rs'
 ```
 
 迁移：逐处判断。每个进程都要执行的订阅（清本机缓存、推送给本进程持有的 WebSocket 连接）加 `every_process`；原来写 `once` 的删掉 `once`。这一项编译不会报错，漏改的每进程订阅会静默变成只执行一次。
+
+本节的 `task_forbidden_origin` 后来改名，现行写法见 [error-code-domains](#error-code-domains)。
 
 ## durable-emit
 
@@ -3175,6 +3189,8 @@ rg -n 'SqliteTransactionMode::Immediate|begin_with_options' -g '*.rs'
 ```
 
 迁移：把 `tasks.storage.url` 指到业务事务所在的库（或经 `App::task_store` 注入同库的 `SqlTaskStore`），业务库里残留的旧 kxed Task 表确认没有未结束记录后删除；按 `task_storage_unavailable` 重试 `.within` 请求的客户端和告警，把 `task_transaction_wrong_database` 当作配置错误处理，不要重试。带 `.within` 的业务事务改用 `db.begin_write().await?` 开，手写的 `begin_with_options(TransactionOptions { sqlite_transaction_mode: Some(SqliteTransactionMode::Immediate), .. })` 换成它。
+
+本节的 `task_transaction_wrong_database` 后来改名，现行写法见 [error-code-domains](#error-code-domains)。
 
 ## task-transaction-identity
 
@@ -4022,6 +4038,8 @@ done
 ```
 
 迁移：把这些命令的空输出当作「没有记录」的脚本改为检查退出码；存储没有打开时声明 Task，是内存 SQLite 时把 `tasks.storage.url` 指向服务进程用的库，只想看运行中进程的快照用 `stat --remote`。读 `stat --json` 的脚本接受计数字段为 null，原因读 `errors`。
+
+本节的 `task_process_local` 后来改名，现行写法见 [error-code-domains](#error-code-domains)。
 
 ## account-admin-set-password
 
@@ -5578,6 +5596,8 @@ rg -n '\.(authorize|allows)\(&' -g '*.rs'
 
 迁移：`service.authorize(&identity, "/reports/1", "GET").await?` 改为 `service.authorize_path(&identity, "/reports/1", "GET").await?`，`allows` 同理改 `allows_path`。按业务对象（作者本人才能改）判定的代码改用 `App::policy` 登记 Policy 与 `ctx.authorize("update", &post)`。
 
+本节的 `policy_missing` 后来改名，现行写法见 [error-code-domains](#error-code-domains)。
+
 ## app-err-not-found
 
 引入提交：`b087eb77`（2026-10-14）
@@ -6129,6 +6149,8 @@ rg -n 'kxed_task_unexplained_total' -g '*.yaml' -g '*.yml' -g '*.json'
 rg -n 'first_delivery|impl WebhookSource|webhooks\.[a-z_]+\.scheme|WEBHOOKS__.*__SCHEME' -g '*.rs' -g '*.toml' -g '*.env' -g '*.yaml'
 ```
 
+本节的 `webhook_secret_invalid` 后来改名，现行写法见 [error-code-domains](#error-code-domains)。
+
 ## task-identity-payload-only
 
 引入提交：`a4a7d1d7`（2026-10-14）
@@ -6233,6 +6255,8 @@ webhook 的签名格式在代码 `WebhookSource::SCHEME` 与配置 `webhooks.<na
 ```bash
 rg -n 'webhooks\.[a-z_]+\.scheme|WEBHOOKS__.*__SCHEME|webhook_scheme_mismatch|impl WebhookSource|\.once\(&' -g '*.rs' -g '*.toml' -g '*.env' -g '*.yaml'
 ```
+
+本节的 `webhook_secret_invalid` 后来改名，现行写法见 [error-code-domains](#error-code-domains)。
 
 ## pending-login-verify
 
@@ -6487,6 +6511,8 @@ let token = ctx.recent_auth()?.confirm(&identity)?;
 let token = ctx.recent_auth()?.confirm(&identity, password, stored).await?;
 ```
 
+本节的 `password_confirmation_unbound` 后来改名，现行写法见 [error-code-domains](#error-code-domains)。
+
 ## auth-accounts-handle
 
 引入提交：`3d604fc0`（2026-10-15）
@@ -6627,6 +6653,8 @@ let token = ctx.recent_auth()?.confirm(&identity, form.password, user.password_h
 let token = ctx.accounts()?.confirm_password(&identity, form.password).await?;
 ```
 
+本节的 `account_transaction_wrong_database`、`second-factor failures reached the limit` 后来改名，现行写法见 [error-code-domains](#error-code-domains)。
+
 ## fly-account-usernames
 
 引入提交：`96606e3f`（2026-10-15）、`e167f7a0`（2026-10-15）
@@ -6757,6 +6785,8 @@ ctx.fly_accounts()?.admin()?.delete_user_within(&txn, user).await?;
 txn.commit().await?;
 ```
 
+本节的 `account_transaction_wrong_database` 后来改名，现行写法见 [error-code-domains](#error-code-domains)。
+
 ## command-target-write-back
 
 引入提交：`173f2b36`（2026-10-15）、`590ff5cb`（2026-10-15）
@@ -6795,6 +6825,8 @@ Task 的 `.within(&txn)`、`SqlTaskStore::admit_in` 与账户表的 `delete_with
 | PostgreSQL 上 Task 存储的健康检查、auth 账户表的启动与 Fly `SeaOrmAccountService::new` 都执行 `pg_control_system()` | 连接角色要能执行它（缺省对所有角色开放）；被收回时用 `GRANT EXECUTE ON FUNCTION pg_control_system() TO <角色>` 补回，否则 Task 存储不可用、账户表启动失败 |
 | 调用方连接没选库（MySQL 的 `DATABASE()` 为空）或只有一侧是内存 SQLite 时同样拒绝，原来放行 | 连接串写上库名；业务库与 Task 存储同为文件库或同为内存库 |
 | 存储一侧在健康检查时多一次 `VERSION()` 查询以区分 TiDB，调用方一侧仍是一次查询 | 不用改 |
+
+本节的 `task_transaction_wrong_database`、`account_transaction_wrong_database` 后来改名，现行写法见 [error-code-domains](#error-code-domains)。
 
 ## fly-admin-delete-within
 
@@ -7503,6 +7535,8 @@ match ctx.http()?.get(url).send().await {
 }
 ```
 
+本节的 `http_client_private_target` 后来改名，现行写法见 [error-code-domains](#error-code-domains)。
+
 ## search-notify-names
 
 引入提交：`91202bf3`（2026-10-16）
@@ -7665,7 +7699,7 @@ auth `with_accounts()` 账户表与 Fly 管理面的同一操作原来各叫一�
 | auth `SeaOrmAccounts` 按账户 id 操作的方法与 Fly 的 `FlyAdmin` 同名：`find_of` 改 `find_by_id`，`change_password_of` 改 `set_password`，`set_disabled_of` 改 `set_disabled`，`reset_totp_of` 改 `reset_totp`，`delete_of` 改 `delete_user`，`delete_within_of` 改 `delete_user_within`，`list` 改 `list_users`；面向当前登录者的 `delete` 与 `delete_within` 改为 `delete_current` 与 `delete_current_within` | 按新名字改调用处，参数与返回值不变 |
 | Fly 的 `AccountAdmin`、`AccountAdminRef`、`FlyAdmin` 与 `SeaOrmAccountService`：`find_user` 改 `user_id`，`show_user` 改 `find_by_username`，`show_user_by_id` 改 `find_by_id`，`FlyAdmin::require_user` 改 `require_user_id`；`FlyAccounts::require_admin()` 改 `admin()`，它只取管理面句柄、不做授权，新名字不再读成授权检查 | 自己实现 `AccountAdmin` 的应用同时改方法名 |
 | `AppCtxLivecell` 新增 `ctx.fly_accounts()?`（`livecell-fly`）与 `ctx.fly_two_factor()?`（`livecell-fly-seaorm`），经 prelude 引入；`ctx.passwords()` 改 `ctx.password_verifier()` | `ctx.require_state::<FlyAccounts>()?` 改 `ctx.fly_accounts()?`，`ctx.require_state::<FlySecondFactors>()?` 改 `ctx.fly_two_factor()?` |
-| 两步验证统一叫 two-factor：`SecondFactorAccounts` 改 `TwoFactorAccounts`，`SECOND_FACTOR_QUOTA` 改 `TWO_FACTOR_QUOTA`，`FlySecondFactors` 改 `FlyTwoFactor`，`AuthMetrics::second_factor_limit_saturated` 改 `two_factor_limit_saturated`；`kxed_auth_login_limit_saturated_total` 与 `kxed_fly_login_limit_saturated_total` 的 `limit="second_factor"` 改为 `limit="two_factor"`；限流键由 `auth-second-factor` 改为 `auth-two-factor`，升级那一刻进行中的第二步失败计数从零开始；`TwoFactorLogin` 与 `ctx.two_factor_login()` 不变 | 改 `impl` 与 `use`；按 `limit` 过滤的自有告警与看板改标签值，仓库自带的规则已改 |
+| 两步验证统一叫 two-factor：`SecondFactorAccounts` 改 `TwoFactorAccounts`，`SECOND_FACTOR_QUOTA` 改 `TWO_FACTOR_QUOTA`，`FlySecondFactors` 改 `FlyTwoFactor`，`AuthMetrics::second_factor_limit_saturated` 改 `two_factor_limit_saturated`；`kxed_auth_login_limit_saturated_total` 与 `kxed_fly_login_limit_saturated_total` 的 `limit="second_factor"` 改为 `limit="two_factor"`；限流键由 `auth-second-factor` 改为 `auth-two-factor`，升级那一刻进行中的第二步失败计数从零开始；滚动升级期间新旧进程各按自己的键计数，同一账户在 300 秒窗口内最多能失败 10 次而不是 5 次；对暴力猜测敏感的部署整批替换进程，或接受这个窗口内的上限翻倍；`TwoFactorLogin` 与 `ctx.two_factor_login()` 不变 | 改 `impl` 与 `use`；按 `limit` 过滤的自有告警与看板改标签值，仓库自带的规则已改 |
 | 返回 `bool` 的判定以 `is_` 开头：`AuthSessionValidator::valid` 改 `is_valid`，`AuthSessions::validate_identity` 改 `is_identity_valid`，`StoredAuthSession::active` 改 `is_active`，Fly `AccountService::session_valid` 改 `is_session_valid`，`FlyAccounts::valid` 改 `is_session_valid`，`valid_account_name` 与 `valid_tenant_id` 改 `is_valid_account_name` 与 `is_valid_tenant_id` | 自己实现 validator 的应用把 `async fn valid` 改为 `async fn is_valid`，实现 `AccountService` 的应用同样改名 |
 | Fly `AccountLogin::Challenge` 的载荷由 `AccountChallenge { principal }` 改为 `AccountPrincipal`，与 auth 的 `AccountLogin::Challenge(AuthPrincipal)` 同形，`AccountChallenge` 删除；`AccountService::challenge` 改收 `&AccountPrincipal` | `Challenge(challenge)` 分支里的 `challenge.principal` 改为直接用绑定的值 |
 | Fly 的 `account::TotpEnrollment` 改名 `PendingTotp`，与 auth 带 setup token 的 `TotpEnrollment` 分开；SDUI 表单 `TotpSetup`、`TotpChallenge`、`TotpDisable` 改名 `TotpSetupForm`、`TotpChallengeForm`、`TotpDisableForm`，与 auth 的 `TotpSetup` 服务分开 | 实现 `AccountService::begin_totp` 的应用改返回类型，用到 SDUI 表单的页面改类型名 |
@@ -7726,6 +7760,8 @@ if error.code() == Some("invalid_two_factor") {
     return retry_code();
 }
 ```
+
+本节的 `totp_already_enabled`、`totp_not_enabled` 后来改名，现行写法见 [error-code-domains](#error-code-domains)。
 
 ## account-commands-and-keys
 
@@ -7918,4 +7954,44 @@ use kxed_core::command::{command_decls, CommandDecl};
 
 ```rust
 use kxed_core::command::{command_registrations, CommandRegistration};
+```
+
+## error-code-domains
+
+引入提交：Unreleased
+
+错误码按 [NAMING 第 6 节](NAMING.md#6-错误码)改为「域前缀加末尾情形词」：前缀说明错误来自哪一层，末尾说明是哪一类失败。原来有的码没有域前缀（`conflicting_credentials`、`policy_missing`），有的只写了名词（`task_codec`、`database_duplicate`），同一种无法解释的请求路径在认证层和授权层还是两个码。HTTP 状态、`FailureClass` 与响应文案不变；`docs-check` 按域词与情形词表检查生产代码里的全部码。
+
+| 改动 | 迁移 |
+|---|---|
+| 认证与授权：认证层的 `ambiguous_request_path` 并入授权层的 `invalid_request_path`，两层同码；`conflicting_credentials` 改 `auth_credentials_conflict`，`reauthentication_required` 改 `auth_password_confirmation_required`，`password_confirmation_unbound` 改 `auth_password_confirmation_unsupported`，`policy_missing` 改 `policy_not_registered`，`webhook_secret_invalid` 改 `webhook_invalid_secret` | 按 code 分支的客户端改字面量；原来分别处理两个路径码的分支合成一支 |
+| HTTP 与数据库：`request_body_budget_exhausted` 改 `http_request_body_budget_exhausted`；`database_duplicate` 改 `database_unique_violation`，`database_foreign_key` 改 `database_foreign_key_violation`；SeaORM 的 `stale_record` 改 `database_version_conflict`，常量 `lock_version::STALE_RECORD` 改 `VERSION_CONFLICT`，`database_connection_unknown` 改 `database_connection_missing`，常量 `DATABASE_CONNECTION_UNKNOWN` 改 `DATABASE_CONNECTION_MISSING` | 同上；用常量比较的代码改 `use` |
+| Task：`task_codec` 改 `task_codec_failed`，`task_forbidden_origin` 改 `task_origin_forbidden`，`task_storage_overloaded` 改 `task_storage_busy`，`task_results_full` 改 `task_result_capacity_exceeded`，`task_process_local` 改 `task_shared_storage_required`，`task_map_duplicate_key` 改 `task_map_key_conflict`，`task_map_sealed` 改 `task_map_seal_conflict`，`task_map_not_sealed` 改 `task_map_seal_required`，`task_transaction_wrong_database` 改 `task_transaction_database_mismatch`；账户表的 `account_transaction_wrong_database` 改 `account_transaction_database_mismatch` | 按 code 筛选死信与告警的脚本改字面量 |
+| Resident、Event 与其他域：`resident_codec` 改 `resident_codec_failed`，`resident_activate` 改 `resident_activate_failed`，`event_committed_not_accepted` 改 `event_committed_not_executed`，`cache_not_a_counter` 改 `cache_type_mismatch`，`http_client_private_target` 与 `http_client_private_upstream` 改 `http_client_private_target_denied` 与 `http_client_private_upstream_denied`，`http_client_stray_request` 改 `http_client_fake_route_not_found`，`totp_already_enabled` 与 `totp_not_enabled` 改 `totp_enabled_conflict` 与 `totp_disabled_conflict` | 同上 |
+| 两步验证的运行期文本统一写 two-factor：warn `second-factor failures reached the limit` 改为 `two-factor failures reached the limit`，`second-factor failure count was not cleared` 改为 `two-factor failure count was not cleared`，401 文案 `invalid second factor` 改为 `invalid two-factor code`；`kxed_auth_login_limit_saturated_total` 的 HELP、`auth totp reset`、`fly totp reset` 与 `fly user delete` 的帮助随之改 | 按日志文本建的告警与查询改关键字，见下面的搜索式 |
+
+`busy`、`source_busy` 与 `maintenance` 是不属于某一个域的接入与维护结论，登记在 HTTP 通用白名单里不改；Livecell 回执里的 `page_gone`、`revision_conflict` 与 `finalization_error` 是浏览器 runtime 按字面量分支的 wire 合同，不在本节改名。
+
+```bash
+rg -n '\b(ambiguous_request_path|conflicting_credentials|reauthentication_required|password_confirmation_unbound|policy_missing|webhook_secret_invalid|request_body_budget_exhausted|database_duplicate|database_foreign_key|stale_record|STALE_RECORD|database_connection_unknown|DATABASE_CONNECTION_UNKNOWN|task_codec|task_forbidden_origin|task_storage_overloaded|task_results_full|task_process_local|task_map_duplicate_key|task_map_sealed|task_map_not_sealed|task_transaction_wrong_database|account_transaction_wrong_database|resident_codec|resident_activate|event_committed_not_accepted|cache_not_a_counter|http_client_private_target|http_client_private_upstream|http_client_stray_request|totp_already_enabled|totp_not_enabled)\b|second-factor|invalid second factor' -g '*.rs' -g '*.ts' -g '*.js' -g '*.yaml' -g '*.sh'
+```
+
+改前：
+
+```rust
+use kxed::lock_version::STALE_RECORD;
+
+if error.code() == Some(STALE_RECORD) || error.code() == Some("policy_missing") {
+    return reload();
+}
+```
+
+改后：
+
+```rust
+use kxed::lock_version::VERSION_CONFLICT;
+
+if error.code() == Some(VERSION_CONFLICT) || error.code() == Some("policy_not_registered") {
+    return reload();
+}
 ```

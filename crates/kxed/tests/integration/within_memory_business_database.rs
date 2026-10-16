@@ -1,5 +1,5 @@
 //! 有 Task 声明的应用把 `database.url` 设成内存 SQLite 时 Task 存储不沿用它：每个连接池各是一个库，
-//! `.within(&txn)` 的事务不在 Task 存储的库上，发布返回 `task_transaction_wrong_database`；沿用的相对路径库在集群中被拒绝。
+//! `.within(&txn)` 的事务不在 Task 存储的库上，发布返回 `task_transaction_database_mismatch`；沿用的相对路径库在集群中被拒绝。
 
 use kxed::plugins::seaorm::SeaOrmPlugin;
 use kxed::prelude::*;
@@ -36,7 +36,11 @@ async fn an_in_memory_business_database_is_not_joined_by_within() {
         .await
         .expect_err("the Task storage is another in-memory database");
     transaction.rollback().await.expect("rollback");
-    assert_eq!(error.code(), "task_transaction_wrong_database", "{error}");
+    assert_eq!(
+        error.code(),
+        "task_transaction_database_mismatch",
+        "{error}"
+    );
     running.shutdown().await.expect("shutdown");
 }
 

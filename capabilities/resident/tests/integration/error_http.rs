@@ -59,7 +59,7 @@ const FRAMEWORK: [(CallError, StatusCode, &str, FailureClass); 12] = [
     (
         ResidentCallError::Codec,
         StatusCode::INTERNAL_SERVER_ERROR,
-        "resident_codec",
+        "resident_codec_failed",
         FailureClass::Settled,
     ),
     (

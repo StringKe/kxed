@@ -156,7 +156,7 @@ fn every_failure_variant_keeps_its_bytes_and_code() {
                 reason: "busy".to_owned(),
             },
             NOT_ACCEPTED,
-            "event_committed_not_accepted",
+            "event_committed_not_executed",
         ),
     ];
     for (error, pinned, code) in cases {

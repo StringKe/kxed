@@ -269,7 +269,7 @@ reports
 
 ## 确认密码与两步验证设置
 
-`/me/password` 挂了 `require_recent_auth(Duration::from_secs(900))`：请求头 `x-password-confirmation` 里要有 15 分钟内签发、属于这次登录的确认 token，否则返回 403 `reauthentication_required`，客户端据此弹出密码确认。
+`/me/password` 挂了 `require_recent_auth(Duration::from_secs(900))`：请求头 `x-password-confirmation` 里要有 15 分钟内签发、属于这次登录的确认 token，否则返回 403 `auth_password_confirmation_required`，客户端据此弹出密码确认。
 
 `confirm_password` 把当前账户的哈希交给 `ctx.recent_auth()?.confirm(..)`：密码不符 422 `invalid_password`，同一账户 300 秒内错满 5 次 429 `rate_limited`。token 用 `app.key` 签名，所以验证一节先生成它；表单应用把 token 存进 session 的写法见 [auth README 的确认密码](../../plugins/auth/README.md#确认密码)。
 
@@ -355,7 +355,7 @@ App::new()
     .gate_before(|_, grants| grants.has_role("super-admin").then_some(Decision::Allow));
 ```
 
-`Decision::Deny` 返回 403，`Decision::NotFound` 返回 404，不让对方知道对象存在。`gate_before` 的规则先于全部 Policy 执行，返回 `Some` 时直接生效，适合超级管理员这类全局放行。只想决定界面上是否显示某个按钮时写 `ctx.can("update", &post).await?`，拒绝时得到 `false`。忘记登记 Policy 的类型返回 500 `policy_missing`，结论与状态码的完整表见 [认证合同的对象级授权](../AUTH.md#对象级授权)。
+`Decision::Deny` 返回 403，`Decision::NotFound` 返回 404，不让对方知道对象存在。`gate_before` 的规则先于全部 Policy 执行，返回 `Some` 时直接生效，适合超级管理员这类全局放行。只想决定界面上是否显示某个按钮时写 `ctx.can("update", &post).await?`，拒绝时得到 `false`。忘记登记 Policy 的类型返回 500 `policy_not_registered`，结论与状态码的完整表见 [认证合同的对象级授权](../AUTH.md#对象级授权)。
 
 Task、Resident、durable 订阅与 `#[dispatch]` 函数里没有请求身份，`require_*` 与 `authorize` 总是返回 401。handler 用 `who.for_task()` 把当前身份写成 `TaskIdentity` 字段放进 Task，Task 里代它判定（对应 Laravel 的 `Gate::forUser($user)`）：
 

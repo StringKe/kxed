@@ -18,7 +18,7 @@ fn submission_errors_map_to_their_http_class() {
     check(E::Closed, unavailable, "task_closed");
     check(E::NoExecutor, unavailable, "task_no_executor");
     check(E::AdmissionTimeout, unavailable, "task_admission_timeout");
-    check(E::ResultsFull, unavailable, "task_results_full");
+    check(E::ResultsFull, unavailable, "task_result_capacity_exceeded");
     check(E::TooLarge, StatusCode::PAYLOAD_TOO_LARGE, "task_too_large");
     check(
         E::InvalidTrigger(TriggerError::ZeroDelay),
@@ -38,7 +38,7 @@ fn submission_errors_map_to_their_http_class() {
     check(
         E::Storage(TaskStoreError::Overloaded),
         unavailable,
-        "task_storage_overloaded",
+        "task_storage_busy",
     );
     check(
         E::Storage(TaskStoreError::Unavailable),
@@ -47,11 +47,11 @@ fn submission_errors_map_to_their_http_class() {
     );
     let internal = StatusCode::INTERNAL_SERVER_ERROR;
     for forbidden in [
-        check(E::ForbiddenOrigin, internal, "task_forbidden_origin"),
+        check(E::ForbiddenOrigin, internal, "task_origin_forbidden"),
         check(
             CronScheduleError::ForbiddenOrigin,
             internal,
-            "task_forbidden_origin",
+            "task_origin_forbidden",
         ),
     ] {
         assert_eq!(
@@ -82,7 +82,7 @@ fn submission_errors_map_to_their_http_class() {
     let wrong = check(
         E::Storage(TaskStoreError::TransactionWrongDatabase),
         internal,
-        "task_transaction_wrong_database",
+        "task_transaction_database_mismatch",
     );
     assert_eq!(CallFailure::class(&wrong), kxed_core::FailureClass::Settled);
     assert!(wrong.to_string().contains("tasks.storage.url"), "{wrong}");

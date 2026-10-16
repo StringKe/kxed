@@ -69,5 +69,5 @@ async fn an_unrouted_call_never_reaches_the_network() {
     running.shutdown().await.expect("shutdown");
     let (status, body) = split_response(&response);
     assert_eq!(status, 500, "{response}");
-    assert!(body.contains("http_client_stray_request"), "{body}");
+    assert!(body.contains("http_client_fake_route_not_found"), "{body}");
 }

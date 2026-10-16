@@ -119,7 +119,7 @@ fn dead_letter_names_must_be_declared_or_present_in_storage() {
 async fn commands_refuse_a_task_service_without_shared_storage() {
     let error = process_local(NOT_OPEN);
     assert_eq!(error.status(), StatusCode::SERVICE_UNAVAILABLE);
-    assert_eq!(error.code(), Some("task_process_local"));
+    assert_eq!(error.code(), Some("task_shared_storage_required"));
     let message = error.to_string();
     assert!(message.contains("not open in this process"), "{message}");
     assert!(!message.contains("is not set"), "{message}");

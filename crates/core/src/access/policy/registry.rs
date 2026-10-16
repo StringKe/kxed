@@ -96,7 +96,7 @@ impl<R> Resolved<R>
 where
     R: Send + Sync + 'static,
 {
-    /// 未登记是装配错误而不是授权结论：500、code `policy_missing`，before 规则也不能放行它，漏写在开发期就会暴露。
+    /// 未登记是装配错误而不是授权结论：500、code `policy_not_registered`，before 规则也不能放行它，漏写在开发期就会暴露。
     #[track_caller]
     pub(super) fn find(registry: Option<Arc<PolicyRegistry>>) -> Result<Self, AppErr> {
         let policy = registry.as_deref().and_then(PolicyRegistry::policy::<R>);
@@ -106,7 +106,7 @@ where
                 "no Policy is registered for {resource}; register one with App::new().policy::<{resource}>(..)",
                 resource = type_name::<R>()
             ))
-            .with_code("policy_missing")),
+            .with_code("policy_not_registered")),
         }
     }
 

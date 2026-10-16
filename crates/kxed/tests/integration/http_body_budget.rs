@@ -1,5 +1,5 @@
 //! `server.http.max_in_flight_body_bytes`：已读入、尚未随请求结束的请求体合计受进程预算约束，
-//! 超出的请求得到 503 与 code `request_body_budget_exhausted`，持有预算的请求结束后预算归还。
+//! 超出的请求得到 503 与 code `http_request_body_budget_exhausted`，持有预算的请求结束后预算归还。
 
 use kxed::app::Running;
 use kxed::prelude::*;
@@ -87,7 +87,7 @@ async fn bodies_beyond_the_process_budget_answer_503_until_held_bodies_finish() 
     let refused = post(addr).await;
     assert!(refused.starts_with("HTTP/1.1 503"), "{refused:?}");
     assert!(
-        refused.contains("request_body_budget_exhausted"),
+        refused.contains("http_request_body_budget_exhausted"),
         "{refused:?}"
     );
     let head = format!("GET /ping HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n");

@@ -18,7 +18,7 @@ pub enum EmitError {
     Encode(Reject),
     /// 不带 `.within` 且事件没有 durable 订阅者时，缺省与 `every_process` 订阅者没有一方接纳；code 与分类沿用内层 `Reject`。
     Emit(Reject),
-    /// durable 投递的 Task 接纳错误；在 `every_process` 订阅里发布时是 `ForbiddenOrigin`（500 `task_forbidden_origin`）。
+    /// durable 投递的 Task 接纳错误；在 `every_process` 订阅里发布时是 `ForbiddenOrigin`（500 `task_origin_forbidden`）。
     Submit(TaskSubmitError),
     /// `admitted` 里的订阅者已接纳、会执行，之后的订阅者接纳失败；带同一个 `.key(..)` 重发只补投其余订阅者，
     /// 不带 key 的重发会让已接纳的再执行一次。

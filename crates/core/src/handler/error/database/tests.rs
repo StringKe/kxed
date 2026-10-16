@@ -125,13 +125,13 @@ fn every_kind_maps_to_one_status_code_and_class() {
         (
             violation(true),
             409,
-            "database_duplicate",
+            "database_unique_violation",
             FailureClass::Settled,
         ),
         (
             violation(false),
             409,
-            "database_foreign_key",
+            "database_foreign_key_violation",
             FailureClass::Settled,
         ),
         (

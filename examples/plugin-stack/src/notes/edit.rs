@@ -16,7 +16,7 @@ pub(crate) struct NoteImport {
     titles: Vec<String>,
 }
 
-/// 请求带回读出记录时的 `lock_version`；期间别人改过或删掉时 409 `stale_record`，不覆盖对方的修改。
+/// 请求带回读出记录时的 `lock_version`；期间别人改过或删掉时 409 `database_version_conflict`，不覆盖对方的修改。
 pub(crate) async fn update_note(
     Path(id): Path<i64>,
     ctx: AppCtx,

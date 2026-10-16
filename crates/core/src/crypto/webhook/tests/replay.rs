@@ -104,6 +104,6 @@ fn an_invalid_secret_converts_to_a_500_without_echoing_it() {
     }
     let error = build("whsec_do_not_echo!").unwrap_err();
     assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
-    assert_eq!(error.code(), Some("webhook_secret_invalid"));
+    assert_eq!(error.code(), Some("webhook_invalid_secret"));
     assert!(!format!("{error:?}").contains("do_not_echo"));
 }

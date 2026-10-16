@@ -101,7 +101,7 @@ fn target(ctx: &AppCtx) -> Result<(Arc<TaskService>, Option<PathBuf>), AppErr> {
     if ctx.state::<ClusteredDeployment>().is_some() {
         return Err(
             AppErr::new(StatusCode::SERVICE_UNAVAILABLE, CLUSTERED_LOCAL_FILE)
-                .with_code("task_process_local"),
+                .with_code("task_shared_storage_required"),
         );
     }
     let file = std::path::absolute(&file).unwrap_or(file);

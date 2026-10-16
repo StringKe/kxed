@@ -6,7 +6,7 @@ use kxed_core::plugin::{Plugin, PluginError, PluginManager, PluginPhase, Process
 use kxed_core::{AppCtx, ConfigLoader, ConfigRepository, ExposeSecret, StatusCode};
 use kxed_plugin_seaorm::sea_orm::{ConnectionTrait, DbBackend, Statement};
 use kxed_plugin_seaorm::{
-    AppCtxDatabase, DatabaseConfig, SeaOrmPlugin, DATABASE_CONNECTION_UNKNOWN,
+    AppCtxDatabase, DatabaseConfig, SeaOrmPlugin, DATABASE_CONNECTION_MISSING,
 };
 use std::path::Path;
 use std::process::Command;
@@ -62,7 +62,7 @@ async fn named_connections_are_separate_databases() {
         (error.status(), error.code()),
         (
             StatusCode::INTERNAL_SERVER_ERROR,
-            Some(DATABASE_CONNECTION_UNKNOWN)
+            Some(DATABASE_CONNECTION_MISSING)
         )
     );
     manager.shutdown().await.unwrap();

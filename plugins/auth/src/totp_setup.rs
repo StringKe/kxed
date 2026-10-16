@@ -76,7 +76,7 @@ impl<A: TotpAccounts> TotpSetup<A> {
         }
     }
 
-    /// 生成新密钥；已启用的账户返回 409 `totp_already_enabled`，要换密钥先停用。`account` 是验证器 App 里显示的账户名。
+    /// 生成新密钥；已启用的账户返回 409 `totp_enabled_conflict`，要换密钥先停用。`account` 是验证器 App 里显示的账户名。
     pub async fn begin(
         &self,
         identity: impl AsRef<Identity>,
@@ -103,7 +103,7 @@ impl<A: TotpAccounts> TotpSetup<A> {
 
     /// 用验证器 App 给出的第一个码确认，成功后写入账户并返回恢复码明文，只在这一次返回。
     /// setup token 被改、过期或属于别的账户 422 `totp_invalid_setup`；码不符 422 `totp_invalid_code`，
-    /// 与登录第二步共用 [`TWO_FACTOR_QUOTA`] 的每账户计数，满额 429 `rate_limited`；已被并发确认启用时 409 `totp_already_enabled`。
+    /// 与登录第二步共用 [`TWO_FACTOR_QUOTA`] 的每账户计数，满额 429 `rate_limited`；已被并发确认启用时 409 `totp_enabled_conflict`。
     pub async fn confirm(
         &self,
         identity: impl AsRef<Identity>,
@@ -146,7 +146,7 @@ impl<A: TotpAccounts> TotpSetup<A> {
             .await?)
     }
 
-    /// 旧恢复码全部作废，返回新的一组明文；账户没启用 TOTP 时 409 `totp_not_enabled`。
+    /// 旧恢复码全部作废，返回新的一组明文；账户没启用 TOTP 时 409 `totp_disabled_conflict`。
     /// 与 `disable` 一样不验密码，路由要挂在 [`require_recent_auth`](crate::require_recent_auth) 之后。
     pub async fn regenerate_recovery_codes(
         &self,
@@ -163,7 +163,7 @@ impl<A: TotpAccounts> TotpSetup<A> {
                 StatusCode::CONFLICT,
                 "two-factor authentication is not enabled",
             )
-            .with_code("totp_not_enabled"));
+            .with_code("totp_disabled_conflict"));
         }
         Ok(codes)
     }
@@ -194,7 +194,7 @@ fn already_enabled() -> AppErr {
         StatusCode::CONFLICT,
         "two-factor authentication is already enabled",
     )
-    .with_code("totp_already_enabled")
+    .with_code("totp_enabled_conflict")
 }
 
 fn setup_invalid() -> AppErr {

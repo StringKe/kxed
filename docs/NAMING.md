@@ -91,13 +91,39 @@
 
 | 规则 | 正例 | 反例 | 理由 |
 | --- | --- | --- | --- |
-| 错误码只用 `[a-z0-9_]`，格式为 `<域>_<情形>`，域取产生它的 crate 的域名词；不带域前缀的只有下面两张白名单 | `task_not_found`、`http_client_timeout`、`unauthorized` | `payment_rejected` 出自 http-client | 调用方按 code 分支处理，前缀说明错误来源 |
-| 情形词放在末尾，从固定词表选：`_unavailable`、`_not_found`、`_not_registered`（装配时缺注册）、`_missing`（只用于缺配置值或缺请求输入）、`_taken`、`_mismatch`、`_too_large`、`_too_long`、`_too_short`、`_exceeded`、`_timeout`、`_conflict`、`_failed`、`_panic`、`_internal`；无效输入写 `[<域>_]invalid_<物>`，对象就是域本身时写 `<域>_invalid`。（机械：`_error`、`_differs`、`_panicked` 结尾） | `state_not_registered`、`invalid_username`、`topic_limit_exceeded`、`database_failed` | `payment_error`、`coupon_differs`、`job_panicked` | 看 code 的末尾就能判断类别 |
-| `violations` 数组里的字段规则 code 与 SDUI 文案键是另一个命名空间 | `file_type` | 把 SDUI 文案键当成 AppErr code 检查 | 机械检查只看 `with_code` 与 `fn code()` |
+| 错误码只用 `[a-z0-9_]`，格式为 `<域>_<情形>`，前缀取下面「域词」一行里产生它的那个域；不带域前缀的只有下面三张白名单。（机械） | `task_not_found`、`http_client_timeout`、`unauthorized` | `payment_rejected` 出自 http-client，`credentials_conflict` 缺域 | 调用方按 code 分支处理，前缀说明错误来源 |
+| 情形词放在末尾，从「情形词」一行选；无效输入写 `[<域>_]invalid_<物>`，对象就是域本身时写 `<域>_invalid`；没有可用对象写 `<域>_no_<物>`；对象无法完成某个动作写 `<域>_<物>_un<动词>able`。（机械） | `state_not_registered`、`invalid_username`、`task_no_executor`、`task_unreadable` | `payment_error`、`coupon_differs`、`job_panicked`、`queue_full` | 看 code 的末尾就能判断类别 |
+| `violations` 数组里的字段规则 code、SDUI 文案键与 Livecell 回执里的 `error.code` 是另外的命名空间 | `file_type`、`page_gone` | 把 SDUI 文案键当成 AppErr code 检查 | 机械检查只看 `with_code` 的实参与 `code()`、`*_code()` 函数体 |
 
-HTTP 通用白名单：`not_found`、`unauthorized`、`forbidden`、`conflict`、`rate_limited`、`validation_failed`、`invalid_json`、`invalid_form`、`invalid_query`、`invalid_path`、`invalid_body`、`invalid_multipart`、`invalid_page`、`unsupported_media_type`、`file_too_large`、`too_many_fields`、`busy`、`closed`、`peer_dead`、`no_route`、`too_large`、`encode_failed`、`app_error`、`random_unavailable`、`request_context_unavailable`、`state_not_registered`、`app_key_missing`、`encrypt_failed`、`decrypt_failed`、`tenant_mismatch`。
+域词：`auth`、`authentication`、`authorization`、`cache`、`channel`、`command`、`component`、`cookies`、`csrf`、`database`、`dispatch`、`event`、`fly`、`http`、`http_client`、`maintenance`、`migration`、`notify`、`object_store`、`password`、`policy`、`presence`、`push`、`rate_limit`、`resident`、`search`、`seeder`、`session`、`signature`、`task`、`tenant`、`topic`、`totp`、`webhook`。
 
-账户白名单（auth 与 Fly 共用）：`username_taken`、`password_too_short`、`account_referenced`、`account_transaction_wrong_database`、`invalid_credentials`、`invalid_username`、`invalid_password`、`invalid_login_challenge`、`invalid_two_factor`。
+一个 crate 可以有几个域词：auth 产生 `auth_`、`password_`、`totp_`，core 产生 `authentication_`、`authorization_`、`cookies_`、`database_`、`policy_`、`push_`、`signature_`、`tenant_`、`topic_`、`webhook_`，seaorm 产生 `database_`、`migration_`、`seeder_`。多个域词都匹配时取最长的一个，`http_client_timeout` 的域是 `http_client`。
+
+情形词：`_unavailable`、`_not_found`、`_not_registered`、`_not_declared`、`_missing`、`_required`、`_taken`、`_mismatch`、`_too_large`、`_too_long`、`_too_short`、`_exceeded`、`_exhausted`、`_timeout`、`_conflict`、`_violation`、`_failed`、`_panic`、`_internal`、`_busy`、`_rate_limited`、`_closed`、`_cancelled`、`_interrupted`、`_superseded`、`_expired`、`_lost`、`_denied`、`_forbidden`、`_rejected`、`_unsupported`、`_unconfirmed`、`_indeterminate`、`_unknown`、`_not_executed`、`_partially_admitted`、`_settled`、`_business`。
+
+| 情形词 | 用于 |
+| --- | --- |
+| `_not_registered`、`_not_declared` | 装配时缺注册；`_not_declared` 专指本 binary 没有声明这种 Resident 类型，与滚动升级期远端不认识的 `resident_not_registered` 分开 |
+| `_missing`、`_required` | `_missing` 只用于缺配置值或缺请求输入；`_required` 是缺前置步骤或前置条件，如 `auth_password_confirmation_required`、`tenant_required` |
+| `_exceeded`、`_exhausted` | `_exceeded` 是单次请求超过上限；`_exhausted` 是共享预算或重试次数用尽，如 `task_retry_exhausted` |
+| `_conflict`、`_violation` | `_conflict` 是与当前状态冲突（409）；`_violation` 只用于数据库约束，取 PostgreSQL 的条件名 `unique_violation`、`foreign_key_violation` |
+| `_busy`、`_rate_limited` | 容量或并发占满、对方限流，确定未执行，稍后重发可能成功 |
+| `_closed`、`_cancelled`、`_interrupted`、`_superseded`、`_expired`、`_lost` | 对象已关闭或正在 drain、调用方取消、进程退出打断、被新的持有者取代、保留期已过、连接或归属丢失 |
+| `_denied`、`_forbidden`、`_rejected`、`_unsupported` | 规则判定不放行、禁止的用法或来源、对方拒绝、不支持这种用法 |
+| `_unconfirmed`、`_indeterminate`、`_unknown`、`_not_executed`、`_partially_admitted` | 已发出但没有确认、结局无法判定、提交结局未知、确定没有执行、多个接收方只有一部分接纳 |
+| `_settled`、`_business` | 结局已定的失败、业务错误原样透传，类别看业务自己的 code |
+
+HTTP 通用白名单：`not_found`、`unauthorized`、`forbidden`、`conflict`、`rate_limited`、`validation_failed`、`invalid_json`、`invalid_form`、`invalid_query`、`invalid_path`、`invalid_body`、`invalid_multipart`、`invalid_page`、`unsupported_media_type`、`file_too_large`、`too_many_fields`、`busy`、`source_busy`、`maintenance`、`closed`、`peer_dead`、`no_route`、`too_large`、`encode_failed`、`app_error`、`random_unavailable`、`request_context_unavailable`、`state_not_registered`、`app_key_missing`、`encrypt_failed`、`decrypt_failed`、`tenant_mismatch`。
+
+`source_busy` 与 `busy` 是同一对接入结论，WebSocket、SSE 与流式 gRPC 共用，也是 `kxed_connection_admission_reject_total` 的 `reason` 标签值，不属于某一种协议；`maintenance` 是维护模式下全部路由的 503，与 `busy` 一样不属于某个域。
+
+账户白名单（auth 与 Fly 共用）：`username_taken`、`password_too_short`、`account_referenced`、`account_transaction_database_mismatch`、`invalid_credentials`、`invalid_username`、`invalid_password`、`invalid_login_challenge`、`invalid_two_factor`。
+
+命令白名单：`usage`、`config`、`unavailable`、`error`、`interrupted`、`cancelled`、`panic`。
+
+命令白名单是编译出的应用命令 `--json` 错误按退出类别给出的 code，见 [SPEC 的命令退出码](SPEC.md#命令的两档与退出码)；业务自带 code 时用业务的 code。
+
+Livecell 的 WebSocket 回执与 HTTP 命令响应里的 `error.code`（`page_gone`、`revision_conflict`、`busy`、`unauthorized`、`finalization_error`）是浏览器 runtime 按字面量分支的 wire 合同，由 [LIVECELL 第 7 节](LIVECELL.md#7-页面和状态生命周期)约束，跟随 browser runtime 一起改，不按本节的域前缀规则改名。
 
 上游返回 HTTP 5xx 时 http-client 的 code 是 `http_client_server_error`，`server_error` 是 HTTP 的行业叫法，不算本域失败。
 
@@ -188,7 +214,7 @@ placement 是跨 Fabric 与 Resident 的独立域：Resident 侧指标前缀 `kx
 | 教程索引的链接文字等于 H1，排查页不进编号列表 | `docs-check` | `tools/xtask/src/docs_check/guide_pages.rs` |
 | compose 宿主变量与配置键同名，生产代码的单下划线变量只有引导变量 | `docs-check` | `tools/xtask/src/docs_check/env_names.rs` |
 | 配置键的时间词、`in_flight`、`previous_` 位置、否定式开关、`<x>_id` 与子表并存 | `docs-check` | `tools/xtask/src/docs_check/config_names.rs` |
-| 错误码末尾的情形词 | `docs-check` | `tools/xtask/src/docs_check/code_names.rs` |
+| 错误码的域前缀、白名单与末尾情形词 | `docs-check` | `tools/xtask/src/docs_check/code_names.rs` |
 | 指标的 `in_flight`、单数主语与单数结局后缀 | `docs-check` | `tools/xtask/src/docs_check/metric_names.rs` |
 | 告警名的前缀、字符与结尾 | `docs-check` | `tools/xtask/src/docs_check/alerts.rs` |
 | 命令末段动词、单段只给内建命令、破坏性动作带 `destructive` | `docs-check` | `tools/xtask/src/docs_check/command_verbs.rs` |

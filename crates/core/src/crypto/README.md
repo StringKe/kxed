@@ -75,7 +75,7 @@ MAC 输入的每个字段带 8 字节长度前缀，并以用途域名开头（`
 
 `VerifiedWebhook<S>` 是 handler 参数，`S: WebhookSource` 的 `NAME` 选配置 `webhooks.<name>`。它读完原始 body（受 `server.http.max_body_bytes` 约束）后验签，验过才交给 handler；`json::<T>()` 在验签之后才解码，不信任的字节不会先进 serde。
 
-`S::SCHEME`（`WebhookScheme`，缺省 `kxed`）选格式，配置只给密钥。`App::webhook::<S>()` 把 `S` 登记进预检：`config check` 与启动按 `S::SCHEME` 检查第三方格式缺 `secret` 或解不开，没登记的来源到请求时才返回 500 `webhook_secret_invalid`，第一次用到时每进程写一条 warn 提示登记。MAC 都是 HMAC-SHA256，时间戳都是十进制 Unix 秒，只收数字，最多 20 位：
+`S::SCHEME`（`WebhookScheme`，缺省 `kxed`）选格式，配置只给密钥。`App::webhook::<S>()` 把 `S` 登记进预检：`config check` 与启动按 `S::SCHEME` 检查第三方格式缺 `secret` 或解不开，没登记的来源到请求时才返回 500 `webhook_invalid_secret`，第一次用到时每进程写一条 warn 提示登记。MAC 都是 HMAC-SHA256，时间戳都是十进制 Unix 秒，只收数字，最多 20 位：
 
 | `scheme` | 签名头 | MAC 输入 | 密钥 |
 | --- | --- | --- | --- |
@@ -90,7 +90,7 @@ MAC 输入的每个字段带 8 字节长度前缀，并以用途域名开头（`
 
 kxed-plugin-cache 的 `Cache::once(&hook, future)` 分两步写键：先用 `insert_if_absent` 写 `WEBHOOK_PROCESSING_TTL`（60 秒）的处理中标记再运行 `future`，成功后把键改为保留 `replay_window()`；`future` 返回 `Err`、panic 或被取消时撤销标记。进程在处理途中崩溃时撤销执行不到，标记最长保留 `WEBHOOK_PROCESSING_TTL`，这段时间内的重投按重放返回，之后再处理。`standard_webhooks` 与 `github` 的重投与首次投递是同一个键，靠撤销或标记过期才能再处理；`kxed` 与 `stripe` 重投时带新时间戳重新签名，键随之变化。N>1 要用 Redis 后端；主节点故障切换期间写入的键可能丢失，业务幂等仍按事件 id。
 
-`InvalidWebhookSecret`（`Webhook::new` 的密钥为空或解不开，或来源缺 `secret`、`secret` 解不开）能用 `?` 转成 500 `webhook_secret_invalid`，响应不回显密钥。`WebhookScheme` 标了 `#[non_exhaustive]`，新增格式不是破坏性变化。
+`InvalidWebhookSecret`（`Webhook::new` 的密钥为空或解不开，或来源缺 `secret`、`secret` 解不开）能用 `?` 转成 500 `webhook_invalid_secret`，响应不回显密钥。`WebhookScheme` 标了 `#[non_exhaustive]`，新增格式不是破坏性变化。
 
 `secret` 签发，它与 `previous_secrets` 都用来验证，对方轮换时旧值放进 `previous_secrets`。`previous_secrets` 没有 `secret` 时 `config check` 与启动拒绝；登记过的来源在 `kxed` 以外的格式没有 `secret`、`standard_webhooks` 的密钥解不开时同样被拒绝，错误不回显密钥。`Webhook::configured::<S>(&config)` 是这项检查与请求时取句柄共用的入口，失败是 `WebhookConfigError`。只有 `kxed` 格式在没写 `secret` 时从 `app.key` 派生：用 `app.key` 的派生结果签发，`app.key` 与 `app.previous_keys` 的派生结果都用来验证；派生密钥只用于同一应用的进程之间，跨应用配显式 `secret`，不为此共用 `app.key`。
 

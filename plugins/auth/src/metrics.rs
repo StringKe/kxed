@@ -197,7 +197,7 @@ fn header(output: &mut String, family: &str) {
         UNAVAILABLE_FAMILY => "Authentication unavailable results by cause.",
         TIMEOUT_FAMILY => "Authentication store operations that exceeded their timeout.",
         RENEW_FAMILY => "Authentication record renewals that failed while the request still succeeded.",
-        SATURATED_FAMILY => "Sign-ins that hit the account-wide or second-factor failure limit, by limit.",
+        SATURATED_FAMILY => "Sign-ins that hit the account-wide or two-factor failure limit, by limit.",
         _ => "SqlAuthStore health probes answered by the probe connection because the pool was exhausted.",
     };
     let _ = writeln!(output, "# HELP {family} {help}");

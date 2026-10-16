@@ -31,7 +31,7 @@ async fn an_undeclared_committed_event_is_retried_as_not_executed() {
     };
     assert_eq!(event, "Unknown");
     assert!(reason.contains("not declared"), "{reason}");
-    assert_eq!(error.code(), "event_committed_not_accepted");
+    assert_eq!(error.code(), "event_committed_not_executed");
     assert_eq!(error.class(), FailureClass::NotExecuted);
     let policy = <DurableEventDelivery as kxed_task::TaskSpec>::RETRY;
     assert!(error.class().can_retry(policy.is_idempotent()));

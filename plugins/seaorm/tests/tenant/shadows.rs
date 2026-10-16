@@ -3,7 +3,7 @@
 
 use crate::entities::{document, order, refusal, tenant, NOT_FOUND};
 use kxed_core::StatusCode;
-use kxed_plugin_seaorm::lock_version::STALE_RECORD;
+use kxed_plugin_seaorm::lock_version::VERSION_CONFLICT;
 use kxed_plugin_seaorm::sea_orm::{
     ActiveValue::Set, DatabaseConnection, DbErr, EntityTrait, IntoActiveModel, QueryOrder,
 };
@@ -103,13 +103,19 @@ pub async fn stale_lock_versions_are_refused(db: &DatabaseConnection) {
     let saved = first.update_checked(&acme, db).await.unwrap();
     assert_eq!((saved.title.as_str(), saved.lock_version), ("first", 1));
     let error = second.update_checked(&acme, db).await.unwrap_err();
-    assert_eq!(refusal(&error), (StatusCode::CONFLICT, Some(STALE_RECORD)));
+    assert_eq!(
+        refusal(&error),
+        (StatusCode::CONFLICT, Some(VERSION_CONFLICT))
+    );
 
     let mut foreign = saved.clone().into_active_model();
     foreign.title = Set("taken".to_owned());
     foreign.tenant_id = Set("globex".to_owned());
     let error = foreign.update_checked(&globex, db).await.unwrap_err();
-    assert_eq!(refusal(&error), (StatusCode::CONFLICT, Some(STALE_RECORD)));
+    assert_eq!(
+        refusal(&error),
+        (StatusCode::CONFLICT, Some(VERSION_CONFLICT))
+    );
 
     let mut moved = saved.clone().into_active_model();
     moved.title = Set("moved".to_owned());

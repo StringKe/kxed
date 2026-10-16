@@ -46,7 +46,7 @@ mod tests {
             (
                 TaskStoreError::Overloaded,
                 StatusCode::SERVICE_UNAVAILABLE,
-                "task_storage_overloaded",
+                "task_storage_busy",
                 FailureClass::NotExecuted,
             ),
             (

@@ -54,13 +54,13 @@ fn map_emission_and_key_errors_map_by_whether_the_child_was_admitted() {
         ),
         (
             duplicate,
-            "task_map_duplicate_key",
+            "task_map_key_conflict",
             FailureClass::Settled,
             StatusCode::CONFLICT,
         ),
         (
             MapEmitError::AlreadySealed,
-            "task_map_sealed",
+            "task_map_seal_conflict",
             FailureClass::Settled,
             StatusCode::CONFLICT,
         ),
@@ -114,7 +114,7 @@ fn immediate_cron_triggers_report_the_step_that_failed() {
     let cases = [
         (
             CronTriggerError::ProcessLocal,
-            "task_process_local",
+            "task_shared_storage_required",
             StatusCode::SERVICE_UNAVAILABLE,
         ),
         (

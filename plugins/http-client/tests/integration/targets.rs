@@ -1,5 +1,5 @@
 //! `only_public_targets()` 与 `http_client.only_public_targets`：解析到回环的域名、内网 IP 字面量都在发出前被拒，分类是 `Settled`；
-//! 显式调用被拒转 422 `http_client_private_target`，只由配置打开时转 500 `http_client_private_upstream`；缺省不过滤，`HttpFake` 路由命中的请求不经过过滤。
+//! 显式调用被拒转 422 `http_client_private_target_denied`，只由配置打开时转 500 `http_client_private_upstream_denied`；缺省不过滤，`HttpFake` 路由命中的请求不经过过滤。
 
 use crate::{client, Upstream};
 use axum::http::StatusCode;
@@ -22,7 +22,7 @@ fn assert_rejected(error: HttpClientError) {
         matches!(error, HttpClientError::PrivateTarget { .. }),
         "{error}"
     );
-    assert_refused(error, 422, "http_client_private_target");
+    assert_refused(error, 422, "http_client_private_target_denied");
 }
 
 fn assert_refused(error: HttpClientError, status: u16, code: &str) {
@@ -93,7 +93,7 @@ async fn the_setting_filters_every_request_and_answers_apart_from_an_explicit_ca
             matches!(error, HttpClientError::PrivateUpstream { .. }),
             "{error}"
         );
-        assert_refused(error, 500, "http_client_private_upstream");
+        assert_refused(error, 500, "http_client_private_upstream_denied");
         let error = http
             .only_public_targets()
             .get(&url)

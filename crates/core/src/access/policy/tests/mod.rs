@@ -174,14 +174,14 @@ async fn an_unregistered_resource_type_fails_closed_as_policy_missing() {
     for ctx in cases {
         let missing = ctx.authorize("view", &Draft).await.unwrap_err();
         assert_eq!(missing.status(), StatusCode::INTERNAL_SERVER_ERROR);
-        assert_eq!(missing.code(), Some("policy_missing"));
+        assert_eq!(missing.code(), Some("policy_not_registered"));
         assert_eq!(
             ctx.can("view", &Draft).await.unwrap_err().code(),
-            Some("policy_missing")
+            Some("policy_not_registered")
         );
         assert_eq!(
             ctx.inspect("view", &Draft).await.unwrap_err().code(),
-            Some("policy_missing")
+            Some("policy_not_registered")
         );
     }
 }

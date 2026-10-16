@@ -98,7 +98,7 @@ Security 在 `security.trusted_proxy.policy = "forwarded_headers"` 时用它算�
 
 ### 对象级授权与租户作用域
 
-`App::policy` 与 `ctx.authorize` 只判定 handler 已经取出的对象：没有调用 `authorize` 的 handler 不受 Policy 约束，列表、总数与批量写入的行级条件仍写在查询里。`Decision::NotFound` 让别人的对象与不存在的对象同为 404，id 可以枚举的资源用它，不用 `Deny`。没有登记 Policy 的资源类型返回 500 `policy_missing`，不会默认放行。合同见 [AUTH 的对象级授权](docs/AUTH.md#对象级授权)。
+`App::policy` 与 `ctx.authorize` 只判定 handler 已经取出的对象：没有调用 `authorize` 的 handler 不受 Policy 约束，列表、总数与批量写入的行级条件仍写在查询里。`Decision::NotFound` 让别人的对象与不存在的对象同为 404，id 可以枚举的资源用它，不用 `Deny`。没有登记 Policy 的资源类型返回 500 `policy_not_registered`，不会默认放行。合同见 [AUTH 的对象级授权](docs/AUTH.md#对象级授权)。
 
 `#[tenant]` 是查询构造时加的条件，不是数据库的行级安全：实体上的默认写法 `Entity::find(&ctx)?`、`model.insert(&ctx, db)` 这类都带当前租户的条件，不带租户的 `Entity::find()` 编译失败；显式的 trait 路径与泛型代码、关联加载、`audit` 模块的泛型函数与原生 SQL 不带，要自己加 `tenant_condition`，清单见 [SeaORM plugin 的多租户作用域](plugins/seaorm/README.md#多租户作用域)。租户只取自可信身份，路径、查询串与请求体里的值不能当作租户；`tenant_route` 把路径参数与身份的租户比对，不一致时 403。要在数据库层强制隔离时，由应用启用数据库的行级安全或按租户分库。
 
@@ -127,7 +127,7 @@ Security 在 `security.trusted_proxy.policy = "forwarded_headers"` 时用它算�
 
 `kxed-plugin-http-client` 只在同一 origin 内跟随重定向（另放行同 host 从 http 升到 https 默认端口），跨 origin 的 3xx 原样返回给调用方，上游不能经 302 把请求转到内网。出站 SSRF 的责任划分：目标地址缺省不检查，本地开发与服务间调用常连回环和私网地址；URL 来自用户输入时（webhook 回调、头像或链接预览抓取），应用用 `ctx.http()?.only_public_targets()` 发出；整进程只调公网 API 时另设 `http_client.only_public_targets = true`。
 
-开启后框架在建连用的 DNS resolver 里拒绝 IANA special-purpose 地址表中不可全局路由的段（回环、私网、链路本地含云元数据地址、ULA、CGNAT、文档、基准测试与保留段等），IPv4 映射、NAT64 与 6to4 地址按内嵌的 IPv4 判定，解析与连接用同一个结果，DNS rebinding 无效，IP 字面量在发出前判定，显式调用被拒时返回 422 `http_client_private_target`；只由全局开关拒绝的请求（多半是配置的上游解析到内网）返回 500 `http_client_private_upstream`；这类请求不经过环境变量代理。应用仍负责决定哪些调用的 URL 来自用户输入，能用 host 白名单的场景先比较 host。本进程在途出站请求受 `http_client.max_in_flight` 约束，正在读入的回包字节合计受 `http_client.max_in_flight_response_bytes` 约束。请求带上当前请求的 `x-request-id` 与 `traceparent`，第三方能看到这两个值。做法见 [http-client README](plugins/http-client/README.md#重定向与-ssrf)。
+开启后框架在建连用的 DNS resolver 里拒绝 IANA special-purpose 地址表中不可全局路由的段（回环、私网、链路本地含云元数据地址、ULA、CGNAT、文档、基准测试与保留段等），IPv4 映射、NAT64 与 6to4 地址按内嵌的 IPv4 判定，解析与连接用同一个结果，DNS rebinding 无效，IP 字面量在发出前判定，显式调用被拒时返回 422 `http_client_private_target_denied`；只由全局开关拒绝的请求（多半是配置的上游解析到内网）返回 500 `http_client_private_upstream_denied`；这类请求不经过环境变量代理。应用仍负责决定哪些调用的 URL 来自用户输入，能用 host 白名单的场景先比较 host。本进程在途出站请求受 `http_client.max_in_flight` 约束，正在读入的回包字节合计受 `http_client.max_in_flight_response_bytes` 约束。请求带上当前请求的 `x-request-id` 与 `traceparent`，第三方能看到这两个值。做法见 [http-client README](plugins/http-client/README.md#重定向与-ssrf)。
 
 ### 进程内 TLS、压缩与静态文件
 
@@ -145,7 +145,7 @@ WebSocket 的来源是握手请求的 `ClientIp`，Security 按 `forwarded_heade
 
 SSE 与流式 gRPC 不受 `handler_timeout` 约束，request permit 一直持有到流结束，因此与 WebSocket 共用同一份来源配额和 `server.connections.max`：同一来源超额的 SSE 返回 429（code `source_busy`），流式 gRPC 返回 RESOURCE_EXHAUSTED。单个来源至多持有 `max_per_source` 条长响应，靠不断开流占不满 `server.http.max_in_flight`，其余客户端的请求照常准入。豁免网段不计来源配额，代理后的长响应只受全局名额约束，单客户端的限制要在代理上做。普通 HTTP 请求不按来源计数，由 `max_in_flight`、SecurityPlugin 限流与 handler、请求体、写出期限约束。
 
-已读入的请求体合计受 `server.http.max_in_flight_body_bytes` 约束（默认 `max(64MiB, max_body_bytes, grpc.max_message_bytes)`），满额时带请求体的新请求返回 503（code `request_body_budget_exhausted`）。并发上传大请求体的客户端因此不能让请求体占用的内存超出这项预算，代价是预算耗尽期间其他带请求体的请求也被拒绝，需要按来源区分时在 SecurityPlugin 或代理上限流。
+已读入的请求体合计受 `server.http.max_in_flight_body_bytes` 约束（默认 `max(64MiB, max_body_bytes, grpc.max_message_bytes)`），满额时带请求体的新请求返回 503（code `http_request_body_budget_exhausted`）。并发上传大请求体的客户端因此不能让请求体占用的内存超出这项预算，代价是预算耗尽期间其他带请求体的请求也被拒绝，需要按来源区分时在 SecurityPlugin 或代理上限流。
 
 UDP 来源地址可以伪造，攻击者伪造受害者地址发小包、诱使服务端回大包，就是反射放大攻击。框架的限制是：`Udp::reply`、`reply_bytes` 与 `bind` 只作用于当前数据报的来源，不能把回复发往任意地址；来源尚未 `bind` 时，同一数据报触发的回复累计不超过入站字节的 3 倍，超出返回 `Reject::TooLarge` 并计入 `kxed_udp_reply_reject_total{reason="amplification"}`。`bind(uid)` 表示业务已经认证这个来源，之后不再受 3 倍预算约束，所以业务必须在认证之后才 `bind`。数据报里的 token 只证明发包人持有它，不证明来源地址属于他：攻击者用自己的合法 token 伪造受害者地址发包，就能让受害者地址被 bind 并解除预算，明文 UDP 里的 token 还可能被嗅探后重放。公网上要证明地址归属，先向来源回一个随机 nonce，收到带同一 nonce 的回包后再 `bind`。
 
@@ -204,7 +204,7 @@ navigate、remount、已打开页面上的 event、query 与上传都按页面�
 |---|---|---|
 | 登录失败计数 | 按（用户名, 来源）、来源、账户三个维度计数。不存在的用户名走同一串计数与同成本的占位哈希校验，第 6 次同样返回限流，响应序列与耗时不透露用户名是否存在。硬锁只落在出过错的来源上：账户维度满额后不整体锁账户，只放行窗口内第一次尝试这个账户的来源，否则任何人用分散来源连错几次就能把已知用户名锁住。剩余风险：控制 K 个来源的攻击者每个窗口能对一个账户猜约 `账户上限 + K` 次，密码哈希成本是另一层约束；运维在入口按 IPv4 地址段与 IPv6 /48 限流，并监控账户维度满额的 warn | 同一来源对同一用户名 5 次、同一来源 20 次、同一账户 50 次，窗口 300 s；来源按 IPv4 地址或 IPv6 /64 计。账户满额时写 `account-wide login failures reached the limit` warn（带 `bucket`、`limit` 与 `suppressed`），每进程每 60 秒至多一条，其余计入下一条的 `suppressed`，日志量不随攻击来源数增长；每次满额计入 `kxed_fly_login_limit_saturated_total{limit="account"}`，由告警 `KxedFlyLoginLimitSaturated` 报出；要逐个账户排查时查 `fly_login_limits` 表里 `failures` 达到上限的 `account:` 行；真实用户在满额期间从同一来源输错一次后，要等这个窗口过去 |
 | 登录来源 | 与 handler 的 `ClientIp` 同一个地址：Security 按 `security.trusted_proxy` 还原的客户端，没有注册 Security、策略不是 `forwarded_headers` 或取不到来源时是连接对端 | 同左 |
-| 第二因素失败计数 | 计数在账户上，不按来源：触发第二因素要先通过密码，按来源计会被换来源绕过。固定窗口，没有递增锁定；第二因素成功后清零，重新用密码登录不清零。剩余风险：已知密码的攻击者每个窗口能猜 5 次，6 位码前后各容忍一步，每次命中概率约百万分之三，持续一天约 1,440 次，30 天累计命中约 12%；运维监控满额 warn，同一账户反复满额时视为密码已泄露，强制改密码 | 每账户 5 次，窗口 300 s，从上一个窗口过去后的第一次尝试起算；满额时写 `second-factor failures reached the limit` warn（带 `user`、`limit` 与 `suppressed`），每进程每 60 秒至多一条，其余计入下一条的 `suppressed`，每次满额计入 `kxed_fly_login_limit_saturated_total{limit="two_factor"}`；同一账户是否反复满额查 `fly_users` 的 `challenge_failures` |
+| 第二因素失败计数 | 计数在账户上，不按来源：触发第二因素要先通过密码，按来源计会被换来源绕过。固定窗口，没有递增锁定；第二因素成功后清零，重新用密码登录不清零。剩余风险：已知密码的攻击者每个窗口能猜 5 次，6 位码前后各容忍一步，每次命中概率约百万分之三，持续一天约 1,440 次，30 天累计命中约 12%；运维监控满额 warn，同一账户反复满额时视为密码已泄露，强制改密码 | 每账户 5 次，窗口 300 s，从上一个窗口过去后的第一次尝试起算；满额时写 `two-factor failures reached the limit` warn（带 `user`、`limit` 与 `suppressed`），每进程每 60 秒至多一条，其余计入下一条的 `suppressed`，每次满额计入 `kxed_fly_login_limit_saturated_total{limit="two_factor"}`；同一账户是否反复满额查 `fly_users` 的 `challenge_failures` |
 | 待启用的 TOTP | 有期限，过期后确认被拒，待启用状态与对应恢复码一并清除；确认码、停用 TOTP 时复核的验证码与第二因素共用每账户失败计数 | 600 s |
 | TOTP 密钥落库 | 加密保存，数据库泄露时第二因素不随之泄露 | AES-256-GCM，AAD 绑定用户 id；32 字节密钥由应用经 `TotpKey` 传入，全部进程用同一把；`FlyAccountPlugin::seaorm` 取自 `fly.accounts.totp_key`（环境变量 `KXED__FLY__ACCOUNTS__TOTP_KEY`），未写时从 `app.key` 按用途 `fly totp` 派生 |
 | 恢复码 | 足够的熵，只存逐条加盐摘要，每条只能用一次 | 80 bit，格式 `xxxxx-xxxxx-xxxxx-xxxxx`，每条用独立 16 字节盐做 HMAC-SHA256 |

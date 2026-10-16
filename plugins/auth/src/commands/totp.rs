@@ -16,7 +16,7 @@ account_command! {
         name = "auth totp reset",
         destructive,
         plugin = AuthPlugin,
-        about = "Clear the TOTP secret and recovery codes of an account that lost its second factor; its tokens and sessions end at their next check",
+        about = "Clear the TOTP secret and recovery codes of an account that lost its two-factor device; its tokens and sessions end at their next check",
         long_about = "After the reset the account signs in with its password alone and can enable TOTP again. Verify who is asking before you run it."
     )]
     struct TotpReset;

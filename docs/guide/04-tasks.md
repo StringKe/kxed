@@ -130,7 +130,7 @@ use std::time::Duration;
 
 例如 `ctx.submit(task).after(Duration::from_secs(5)).key(order_key).await?`。键的合法性在 `.await` 时判定，非法时返回 400 `task_invalid_idempotency_key`。
 
-任何上下文都能提交：HTTP、WebSocket、业务 TCP 与 UDP、Task、Resident 与 Event 订阅里写法相同。唯一的例外是 `#[on(E, every_process)]` 订阅，它在每个进程各执行一次，在里面提交返回 500 `task_forbidden_origin`，见 [Event 订阅](07-events.md)。
+任何上下文都能提交：HTTP、WebSocket、业务 TCP 与 UDP、Task、Resident 与 Event 订阅里写法相同。唯一的例外是 `#[on(E, every_process)]` 订阅，它在每个进程各执行一次，在里面提交返回 500 `task_origin_forbidden`，见 [Event 订阅](07-events.md)。
 
 Livecell 页面动作没有 `AppCtx`，先经 `LivecellPlugin::app_ctx()` 取得的 `LivecellAppCtx` 拿到它，调用写 `self.app.call(|app| async move { app.submit(task).await }).await?`：在页面 `event` 里 `?` 成 `LiveError`，在 Fly Resource service 里 `?` 成 `ResourceError`，见 [页面动作调用 kxed 能力](../LIVECELL.md#页面动作调用-kxed-能力)。
 
@@ -374,7 +374,7 @@ async fn main() -> kxed::Result<()> {
 
 Task 照常执行。只想断言提交、不想执行 handler 时，在 `kxed::testing::config()` 上覆盖 `tasks.execution.enabled = false` 再交给 `App::config`。被拒的提交（例如输入超过 `max_input`）不在记录里，`TestCluster` 子进程里的提交也不在。`.within(&txn)` 的提交在事务提交、本进程领取执行时才出现在记录里，按领取顺序排在其他提交之后，带 `.after(..)` 或 `.at(..)` 的要到期领取后才出现；事务回滚则不出现，与 Task 本身的去留一致；覆盖了 `tasks.execution.enabled = false` 时它也不出现。
 
-测试配置只覆盖 `database.url` 时 Task 存储沿用这个业务库，与部署同一规则，`.within(&txn)` 不用再写 `tasks.storage.url`；`database.url` 是 `sqlite::memory:` 时不沿用（每个连接池各是一个库，`.within` 返回 500 `task_transaction_wrong_database`），要测 `.within` 就把业务库指向临时文件。两者都没写时 Task 存储是内存 SQLite。
+测试配置只覆盖 `database.url` 时 Task 存储沿用这个业务库，与部署同一规则，`.within(&txn)` 不用再写 `tasks.storage.url`；`database.url` 是 `sqlite::memory:` 时不沿用（每个连接池各是一个库，`.within` 返回 500 `task_transaction_database_mismatch`），要测 `.within` 就把业务库指向临时文件。两者都没写时 Task 存储是内存 SQLite。
 
 `.within` 的提交异步进入记录，断言前写 `app.wait_until("the word count is admitted", |app| app.submissions::<jobs::WordCount>().len() == 1).await;`，上限是 `EVENT_LIMIT`。
 

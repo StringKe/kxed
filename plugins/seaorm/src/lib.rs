@@ -53,7 +53,7 @@ pub use migration::{
     down_serialized, migrate_serialized, MigrationLock, MigrationState, RollbackError,
     SeaOrmMigrations, SerializedMigration,
 };
-pub use named::{NamedConnections, DATABASE_CONNECTION_UNKNOWN};
+pub use named::{NamedConnections, DATABASE_CONNECTION_MISSING};
 #[cfg(feature = "fuzz")]
 #[doc(hidden)]
 pub use paginate::fuzz_entry;

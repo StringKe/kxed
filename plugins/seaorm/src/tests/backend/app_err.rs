@@ -39,7 +39,12 @@ async fn postgres_errors_convert_to_app_err_by_class() {
     let db = Database::connect(server_with("postgres")).await.unwrap();
     let table = table_with_one_row(&db).await;
     let duplicate = insert_first_row(&db, &table).await.unwrap_err();
-    assert_app_err(duplicate, 409, "database_duplicate", FailureClass::Settled);
+    assert_app_err(
+        duplicate,
+        409,
+        "database_unique_violation",
+        FailureClass::Settled,
+    );
     let raised = db
         .execute_unprepared("DO $$ BEGIN RAISE EXCEPTION '1205: raised by the application'; END $$")
         .await
@@ -59,7 +64,12 @@ async fn mysql_errors_convert_to_app_err_by_class() {
     let db = Database::connect(&url).await.unwrap();
     let table = table_with_one_row(&db).await;
     let duplicate = insert_first_row(&db, &table).await.unwrap_err();
-    assert_app_err(duplicate, 409, "database_duplicate", FailureClass::Settled);
+    assert_app_err(
+        duplicate,
+        409,
+        "database_unique_violation",
+        FailureClass::Settled,
+    );
 
     let lock = format!("SELECT id FROM {table} WHERE id = 1 FOR UPDATE");
     let holder = db.begin().await.unwrap();

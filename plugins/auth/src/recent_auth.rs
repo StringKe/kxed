@@ -79,7 +79,7 @@ impl RecentAuth {
 
     /// 重新校验当前账户的密码（`stored` 是账户行的哈希），通过后返回交给客户端的确认 token。按 guard 加 subject
     /// 计 [`PASSWORD_CONFIRMATION_QUOTA`]，满额 429 `rate_limited`；密码不符 422 `invalid_password`。身份没有认证记录、
-    /// 凭据标识与到期时刻时 500 `password_confirmation_unbound`，这样的 token 分不出同一账户的另一次登录。
+    /// 凭据标识与到期时刻时 500 `auth_password_confirmation_unsupported`，这样的 token 分不出同一账户的另一次登录。
     pub async fn confirm(
         &self,
         identity: &Identity,
@@ -116,7 +116,7 @@ impl RecentAuth {
     }
 
     /// token 属于这个身份（同一 guard、subject 与这次登录）且确认时刻距今不到 `max_age` 才放行；
-    /// 缺失、被改、过期或属于别的身份与登录都是 403 `reauthentication_required`，客户端据此弹出密码确认。
+    /// 缺失、被改、过期或属于别的身份与登录都是 403 `auth_password_confirmation_required`，客户端据此弹出密码确认。
     pub fn check(
         &self,
         identity: &Identity,
@@ -135,7 +135,7 @@ fn check(
 ) -> Result<(), AppErr> {
     let confirmation: Confirmation = token
         .and_then(|token| signer.verify_token(PURPOSE, token).ok())
-        .ok_or_else(reauthentication_required)?;
+        .ok_or_else(auth_password_confirmation_required)?;
     let owned = confirmation.guard == identity.guard().as_str()
         && confirmation.subject == identity.subject()
         && Credential::of(identity).is_some_and(|credential| credential == confirmation.credential);
@@ -143,12 +143,12 @@ fn check(
     if owned && fresh {
         Ok(())
     } else {
-        Err(reauthentication_required())
+        Err(auth_password_confirmation_required())
     }
 }
 
 /// 路由 layer：放行前要求 primary guard 的身份带着 `max_age` 内的确认 token，先读请求头，没有时读 session 的
-/// [`RECENT_AUTH_SESSION_KEY`]。没有身份 401，存储不可用 503，确认不成立 403 `reauthentication_required`，
+/// [`RECENT_AUTH_SESSION_KEY`]。没有身份 401，存储不可用 503，确认不成立 403 `auth_password_confirmation_required`，
 /// `app.key` 未配置 500 `app_key_missing`：`put(change).layer(require_recent_auth(Duration::from_secs(900)))`。
 #[must_use = "a route layer does nothing until passed to `.layer(..)`"]
 pub fn require_recent_auth(max_age: Duration) -> RequireRecentAuth {
@@ -261,14 +261,14 @@ async fn session_token(_session: SessionHandle) -> Result<Option<String>, AppErr
     Ok(None)
 }
 
-fn reauthentication_required() -> AppErr {
+fn auth_password_confirmation_required() -> AppErr {
     AppErr::new(StatusCode::FORBIDDEN, "password confirmation is required")
-        .with_code("reauthentication_required")
+        .with_code("auth_password_confirmation_required")
 }
 
 fn unbound() -> AppErr {
     AppErr::internal("identity has no authentication record, credential id or expiry to bind a password confirmation to")
-        .with_code("password_confirmation_unbound")
+        .with_code("auth_password_confirmation_unsupported")
 }
 
 fn unix_seconds() -> u64 {

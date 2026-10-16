@@ -7,7 +7,7 @@ use sea_orm::{
 };
 
 /// 版本冲突：记录在读出之后被别人改过或删掉。409，客户端重新读取再提交。
-pub const STALE_RECORD: &str = "stale_record";
+pub const VERSION_CONFLICT: &str = "database_version_conflict";
 
 type ModelOf<A> = <<A as ActiveModelTrait>::Entity as EntityTrait>::Model;
 type ColumnOf<A> = <<A as ActiveModelTrait>::Entity as EntityTrait>::Column;
@@ -17,7 +17,7 @@ pub trait LockVersion: EntityTrait {
     const VERSION: Self::Column;
 }
 
-/// `model.update_checked(db)` 的泛型版本：WHERE 带「版本等于 `model` 里的版本」与主键，SET 把版本加一，版本不符或行已删除时 409 `stale_record`。
+/// `model.update_checked(db)` 的泛型版本：WHERE 带「版本等于 `model` 里的版本」与主键，SET 把版本加一，版本不符或行已删除时 409 `database_version_conflict`。
 /// 版本列要带读到的值，没有时 500。不带租户条件：`#[tenant]` 实体用 `model.update_checked(&ctx, db)`，
 /// 泛型代码用 [`crate::tenant::update_checked_in`]。
 pub async fn update_checked<A, C>(db: &C, model: A) -> Result<ModelOf<A>, AppErr>
@@ -64,7 +64,7 @@ where
     let updated = match update.filter(condition).exec(db).await {
         Err(DbErr::RecordNotUpdated) => {
             let message = "record was changed or deleted after it was read";
-            return Err(AppErr::new(StatusCode::CONFLICT, message).with_code(STALE_RECORD));
+            return Err(AppErr::new(StatusCode::CONFLICT, message).with_code(VERSION_CONFLICT));
         }
         updated => updated?,
     };

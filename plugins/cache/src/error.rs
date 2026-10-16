@@ -40,7 +40,7 @@ impl CallFailure for CacheError {
             Self::Indeterminate => "cache_indeterminate",
             Self::ValueTooLarge => "cache_value_too_large",
             Self::KeyTooLarge => "cache_key_too_large",
-            Self::NotACounter => "cache_not_a_counter",
+            Self::NotACounter => "cache_type_mismatch",
         }
     }
 
@@ -91,7 +91,7 @@ mod tests {
             (
                 CacheError::NotACounter,
                 StatusCode::CONFLICT,
-                "cache_not_a_counter",
+                "cache_type_mismatch",
             ),
         ];
         for (error, status, code) in cases {

@@ -68,7 +68,11 @@ fn task_commands_refuse_an_in_memory_sqlite_storage() {
     }
     let json = cli_with(&work, &["task", "list", "--json"], &memory);
     json.expect_code(69);
-    assert_eq!(json_error(&json)["code"], "task_process_local", "{json}");
+    assert_eq!(
+        json_error(&json)["code"],
+        "task_shared_storage_required",
+        "{json}"
+    );
 }
 
 /// 启动档命令在启动 plugin 时就连 Task 存储：存储打不开时以 69 结束，stderr 的 `error:` 行指到 Task 存储，stdout 没有内容。

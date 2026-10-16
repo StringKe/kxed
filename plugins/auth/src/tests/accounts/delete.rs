@@ -217,7 +217,7 @@ async fn referenced(running: &RunningPluginHarness, database: &DatabaseConnectio
         .unwrap();
 }
 
-/// 事务开在另一个库上时 `delete_user_within` 500 `account_transaction_wrong_database`，不在那个库里执行删除，账户不动。
+/// 事务开在另一个库上时 `delete_user_within` 500 `account_transaction_database_mismatch`，不在那个库里执行删除，账户不动。
 #[cfg(feature = "storage-sqlite")]
 #[tokio::test]
 async fn sqlite_delete_within_refuses_a_transaction_on_another_database() {
@@ -239,7 +239,7 @@ async fn sqlite_delete_within_refuses_a_transaction_on_another_database() {
     let transaction = elsewhere.begin().await.unwrap();
     assert_eq!(
         refused(accounts.delete_user_within(&transaction, mona).await),
-        (500, "account_transaction_wrong_database".to_owned())
+        (500, "account_transaction_database_mismatch".to_owned())
     );
     transaction.rollback().await.unwrap();
     assert!(accounts.find_by_id(mona).await.unwrap().is_some());

@@ -93,7 +93,7 @@ fn assert_wrong_database(errors: Vec<TaskSubmitError>) {
         assert_eq!(error.class(), FailureClass::Settled);
         let response = AppErr::from(error);
         assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
-        assert_eq!(response.code(), Some("task_transaction_wrong_database"));
+        assert_eq!(response.code(), Some("task_transaction_database_mismatch"));
     }
 }
 

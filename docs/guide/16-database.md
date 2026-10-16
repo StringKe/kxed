@@ -331,7 +331,7 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' -X DELETE -H "auth
 | 全局 scope 加 `tenant_id`（如 `BelongsToTenant` trait） | 实体写 `#[kxed::tenant]`（租户列缺省 `tenant_id`），读 `Entity::find(&ctx)?`，写 `model.insert(&ctx, &*db)`、`update`、`delete`；漏写租户编译不过 |
 | `DB::transaction(fn, 3)` | `ctx.transaction(3, \|txn\| async move { .. })`，冲突时整段重放 |
 | `DB::connection('analytics')` | `ctx.db_of("analytics")?` |
-| 乐观锁（版本列，并发编辑不互相覆盖） | 实体写 `#[kxed::lock_version]`，更新用 `model.update_checked(&*db)`，租户实体是 `model.update_checked(&ctx, &*db)`，版本不符返回 409 `stale_record`；这三行见 [事务、第二个数据库与乐观锁](#事务第二个数据库与乐观锁) |
+| 乐观锁（版本列，并发编辑不互相覆盖） | 实体写 `#[kxed::lock_version]`，更新用 `model.update_checked(&*db)`，租户实体是 `model.update_checked(&ctx, &*db)`，版本不符返回 409 `database_version_conflict`；这三行见 [事务、第二个数据库与乐观锁](#事务第二个数据库与乐观锁) |
 
 ## 实体与迁移
 
@@ -373,9 +373,9 @@ handler 用 `ctx.db()?` 取连接，SeaORM 返回的 `DbErr` 直接用 `?` 转�
 
 `ctx.transaction(3, |txn| async move { .. })` 遇到死锁、序列化冲突、锁等待超时或 SQLite BUSY（503 `database_busy`）时回滚，把整个闭包从头重放，最多 3 次。闭包是 `FnMut`，捕获的值先在闭包里 clone 再 move 进 `async` 块：`|txn| { let title = title.clone(); async move { .. } }`。发消息、调外部接口放到它返回之后，见 [事务与冲突重试](../../plugins/seaorm/README.md#事务与冲突重试)。
 
-报表库这类第二个数据库写在 `database.connections.<name>` 下，handler 用 `ctx.db_of("analytics")?` 取连接池，名字没配置时是 500 `database_connection_unknown`。在它上面开重放事务写 `kxed::plugins::seaorm::transaction(&*ctx.db_of("analytics")?, 3, work)`，见 [具名连接](../../plugins/seaorm/README.md#具名连接)。
+报表库这类第二个数据库写在 `database.connections.<name>` 下，handler 用 `ctx.db_of("analytics")?` 取连接池，名字没配置时是 500 `database_connection_missing`。在它上面开重放事务写 `kxed::plugins::seaorm::transaction(&*ctx.db_of("analytics")?, 3, work)`，见 [具名连接](../../plugins/seaorm/README.md#具名连接)。
 
-并发编辑同一条记录时，实体加 `#[kxed::lock_version]` 与 `lock_version: i64` 列，表单带上读出的版本，提交时用宏生成的 `model.update_checked(&*db)`：版本不符返回 409 `stale_record`，不写入，客户端重新读取后再提交。实体同时写了 `#[kxed::tenant]` 时这个方法是 `model.update_checked(&ctx, &*db)`，与 `insert`、`update` 一样漏传租户编译不过，别的租户的行同样得到 409。规则见 [乐观锁](../../plugins/seaorm/README.md#乐观锁)，这一节的三种写法连同测试在 [plugin-stack 示例](../../examples/plugin-stack/README.md#审计业务表) 里可以直接运行。
+并发编辑同一条记录时，实体加 `#[kxed::lock_version]` 与 `lock_version: i64` 列，表单带上读出的版本，提交时用宏生成的 `model.update_checked(&*db)`：版本不符返回 409 `database_version_conflict`，不写入，客户端重新读取后再提交。实体同时写了 `#[kxed::tenant]` 时这个方法是 `model.update_checked(&ctx, &*db)`，与 `insert`、`update` 一样漏传租户编译不过，别的租户的行同样得到 409。规则见 [乐观锁](../../plugins/seaorm/README.md#乐观锁)，这一节的三种写法连同测试在 [plugin-stack 示例](../../examples/plugin-stack/README.md#审计业务表) 里可以直接运行。
 
 plugin-stack 示例直接依赖各个 plugin crate，写的是 `#[kxed_plugin_seaorm::lock_version]` 与 `kxed_plugin_seaorm::AppCtxDatabase`；只依赖 facade 的应用对应写 `#[kxed::lock_version]` 与 `kxed::plugins::seaorm::AppCtxDatabase`，两者是同一个实现。
 

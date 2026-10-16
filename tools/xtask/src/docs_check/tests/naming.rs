@@ -98,19 +98,79 @@ fn config_keys_use_the_fixed_time_and_switch_words() {
 }
 
 #[test]
-fn error_codes_end_with_a_situation_word() {
+fn error_codes_carry_a_domain_and_end_with_a_situation_word() {
     let good = set(&[
         "database_failed",
         "app_error",
         "http_client_server_error",
+        "http_client_timeout",
         "fly_role_mismatch",
+        "invalid_request_path",
+        "maintenance_invalid",
+        "task_invalid_page",
+        "task_no_executor",
+        "task_unreadable",
+        "source_busy",
+        "usage",
+        "account_referenced",
     ]);
-    assert!(code_names::check(&good).is_empty());
+    assert!(
+        code_names::check(&good).is_empty(),
+        "{:?}",
+        code_names::check(&good)
+    );
     assert_eq!(
-        code_names::check(&set(&["object_store_error", "task_panicked"])),
+        code_names::check(&set(&[
+            "object_store_error",
+            "task_panicked",
+            "conflicting_credentials",
+            "task_results_full",
+            "webhook_secret_invalid",
+            "page_gone",
+        ])),
         [
+            "error code `conflicting_credentials` has no domain prefix and is not in a whitelist (docs/NAMING.md section 6)",
             "error code `object_store_error` ends with `_error`; end it with `_failed`, or `_internal` for a defect (docs/NAMING.md section 6)",
+            "error code `page_gone` has no domain prefix and is not in a whitelist (docs/NAMING.md section 6)",
             "error code `task_panicked` ends with `_panicked`; end it with `_panic` (docs/NAMING.md section 6)",
+            "error code `task_results_full` does not end with a situation word (docs/NAMING.md section 6)",
+            "error code `webhook_secret_invalid` does not end with a situation word (docs/NAMING.md section 6)",
+        ]
+    );
+}
+
+#[test]
+fn error_codes_are_collected_from_with_code_and_code_functions() {
+    let source = "const BUSY: &str = \"queue_busy\";\nconst LABEL: &str = \"queue_label\";\nfn kind(&self) -> &'static str { match self { A => \"value\" } }\nimpl CallFailure for E {\n    fn code(&self) -> &'static str {\n        match self {\n            Self::A => \"queue_closed\",\n            Self::B { .. } => BUSY,\n        }\n    }\n}\nfn reject() -> AppErr { AppErr::new(s, m).with_code(\"queue_full\") }\n#[cfg(test)]\nmod tests {\n    fn x() { y.with_code(\"test_only\"); }\n}\n";
+    assert_eq!(
+        code_names::collect(source),
+        set(&["queue_busy", "queue_closed", "queue_full"])
+    );
+}
+
+#[test]
+fn naming_lists_every_word_the_code_check_reads() {
+    let mut naming = String::new();
+    for (label, words) in [
+        ("域词：", code_names::DOMAINS),
+        ("情形词：", code_names::SITUATIONS),
+        ("HTTP 通用白名单：", code_names::GENERAL),
+        ("账户白名单（auth 与 Fly 共用）：", code_names::ACCOUNT),
+        ("命令白名单：", code_names::COMMAND),
+    ] {
+        let listed: Vec<String> = words.iter().map(|word| format!("`{word}`")).collect();
+        naming.push_str(&format!("{label}{}。\n\n", listed.join("、")));
+    }
+    assert!(code_names::listed(&naming).is_empty());
+    let drifted = naming
+        .replace("`busy`、", "")
+        .replace("命令白名单：", "命令白名单：`teapot`、");
+    assert_eq!(
+        code_names::listed(&drifted),
+        [
+            "docs/NAMING.md: `busy` is checked by docs_check/code_names.rs but missing from the `情形词：` line",
+            "docs/NAMING.md: `busy` is checked by docs_check/code_names.rs but missing from the `HTTP 通用白名单：` line",
+            "docs/NAMING.md: `teapot` on the `命令白名单：` line is not in docs_check/code_names.rs",
         ]
     );
 }

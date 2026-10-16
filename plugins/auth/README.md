@@ -213,9 +213,9 @@ fn account_routes() -> Router {
 
 密码不符返回 422 `invalid_password`。`confirm` 按 guard 加 subject 计 `PASSWORD_CONFIRMATION_QUOTA`（每账户 300 秒 5 次），满额 429 `rate_limited`，确认成功清零；持有被盗会话的一方换来源也只能在这个额度内猜密码。计数与两步登录用同一个限流器（`SecurityPlugin` 发布的 `RateLimiter`，没注册时按进程计数），额度是单独的一份，确认成功不会清掉第二因素的失败计数。
 
-客户端把确认 token 放进请求头 `x-password-confirmation`（`RECENT_AUTH_HEADER`）。layer 在确认时刻距今不到 `max_age` 时放行，token 自身最长 3 小时（`RECENT_AUTH_TTL`，与 Laravel 缺省的 `password_timeout` 相同）。没有身份 401，确认缺失、被改、过期或属于别的登录 403 `reauthentication_required`，客户端据此弹出密码确认。token 由 `app.key` 签名，不写认证存储，多进程配同一把 `app.key` 即可。
+客户端把确认 token 放进请求头 `x-password-confirmation`（`RECENT_AUTH_HEADER`）。layer 在确认时刻距今不到 `max_age` 时放行，token 自身最长 3 小时（`RECENT_AUTH_TTL`，与 Laravel 缺省的 `password_timeout` 相同）。没有身份 401，确认缺失、被改、过期或属于别的登录 403 `auth_password_confirmation_required`，客户端据此弹出密码确认。token 由 `app.key` 签名，不写认证存储，多进程配同一把 `app.key` 即可。
 
-token 绑定 guard、subject 与这次登录：token 与 cookie session 身份绑定认证记录，同一账户的另一次登录、别的账户与别的 guard 都用不了它，登出或撤销后身份本身失效，token 随之没用。JWT 没有认证记录，带非空字符串 `jti`（不超过 256 字节）时绑定 `jti`，否则绑定这张 JWT 的到期时刻（整秒）：`jti` 或到期时刻不同的另一张 JWT 用不了它；没有 `jti` 时，同一账户在同一秒签发、TTL 相同的两张 JWT 无法区分，需要区分多端登录的发行方应签发 `jti`。JWT 不能撤销，token 在 JWT 到期或 `max_age` 之前一直有效。身份既没有认证记录也没有 `jti` 与到期时刻（例如关掉 `auth.jwt.require_expiration` 后不带 `exp` 与 `jti` 的 JWT）时 `confirm` 返回 500 `password_confirmation_unbound`，不签发只绑 subject 的 token。
+token 绑定 guard、subject 与这次登录：token 与 cookie session 身份绑定认证记录，同一账户的另一次登录、别的账户与别的 guard 都用不了它，登出或撤销后身份本身失效，token 随之没用。JWT 没有认证记录，带非空字符串 `jti`（不超过 256 字节）时绑定 `jti`，否则绑定这张 JWT 的到期时刻（整秒）：`jti` 或到期时刻不同的另一张 JWT 用不了它；没有 `jti` 时，同一账户在同一秒签发、TTL 相同的两张 JWT 无法区分，需要区分多端登录的发行方应签发 `jti`。JWT 不能撤销，token 在 JWT 到期或 `max_age` 之前一直有效。身份既没有认证记录也没有 `jti` 与到期时刻（例如关掉 `auth.jwt.require_expiration` 后不带 `exp` 与 `jti` 的 JWT）时 `confirm` 返回 500 `auth_password_confirmation_unsupported`，不签发只绑 subject 的 token。
 
 服务端渲染的表单应用发不了自定义请求头：注册了 `SessionPlugin`（auth 的 `session` feature）时，layer 在请求头缺失时读 session 里 `RECENT_AUTH_SESSION_KEY` 的值，确认入口把 token 存进去即可：
 
@@ -337,7 +337,7 @@ fn two_factor_routes() -> Router {
 }
 ```
 
-`begin` 生成新密钥，不写账户行：待确认的密钥放在 `app.key` 签名的 `setup` token 里，10 分钟（`TOTP_SETUP_TTL`）内有效；已启用的账户返回 409 `totp_already_enabled`，要换密钥先停用。`confirm` 用验证器 App 给出的第一个码确认，通过后经 `enable_totp` 写入密钥、命中的 step 与 8 条（`RECOVERY_CODE_COUNT`）恢复码摘要，这个码在登录第二步不能再用。`regenerate_recovery_codes` 让旧恢复码全部作废，没启用时 409 `totp_not_enabled`。别的 guard 的身份一律 401。
+`begin` 生成新密钥，不写账户行：待确认的密钥放在 `app.key` 签名的 `setup` token 里，10 分钟（`TOTP_SETUP_TTL`）内有效；已启用的账户返回 409 `totp_enabled_conflict`，要换密钥先停用。`confirm` 用验证器 App 给出的第一个码确认，通过后经 `enable_totp` 写入密钥、命中的 step 与 8 条（`RECOVERY_CODE_COUNT`）恢复码摘要，这个码在登录第二步不能再用。`regenerate_recovery_codes` 让旧恢复码全部作废，没启用时 409 `totp_disabled_conflict`。别的 guard 的身份一律 401。
 
 setup token 被改、过期或属于别的账户返回 422 `totp_invalid_setup`，码不符 422 `totp_invalid_code`。它与登录第二步的 401 `invalid_two_factor` 是两个 code：这里用户已登录，是表单校验失败，客户端不应回到登录页。确认与登录第二步共用同一份每账户 `TWO_FACTOR_QUOTA` 计数（300 秒 5 次），满额 429 `rate_limited`，确认成功清零。`disable` 与 `regenerate_recovery_codes` 本身不验密码也不验第二因素，所以四个入口像上面的 `two_factor_routes` 一样挂在 `require_recent_auth` 之后。
 
@@ -424,7 +424,7 @@ token 与 session 记下签发时的安全戳。`change_password(&identity, pass
 
 `delete_current(&identity)` 与 `delete_user(id)` 在一个事务里删掉账户行与它的恢复码，提交后按 `RevokeScope::All` 撤销这个账户的认证记录，用户名随即可以重新注册；账户不存在返回 `false`。业务表经外键引用这个账户时返回 409 `account_referenced`，账户不动：先删业务表里按 `users::Column::Id` 引用它的行，再删账户。删除账户的路由同样挂在 `require_recent_auth` 之后，写法见上面的 `delete_me`。
 
-要让两边一起提交，handler 用 `delete_current_within(&txn, &identity)`，运维与 seeder 按 id 用 `delete_user_within(&txn, id)`：在应用自己开的事务里删账户行与恢复码，事务回滚时账户仍在，账户不存在返回 `false`。事务与 Task 的 `.within` 同一写法，用 `ctx.db()?.begin_write().await?` 开；事务开在别的库上时返回 500 `account_transaction_wrong_database`。这两个方法不撤销认证记录，提交后 validator 查不到账户，这些 token 与 session 在下一次认证时失效。
+要让两边一起提交，handler 用 `delete_current_within(&txn, &identity)`，运维与 seeder 按 id 用 `delete_user_within(&txn, id)`：在应用自己开的事务里删账户行与恢复码，事务回滚时账户仍在，账户不存在返回 `false`。事务与 Task 的 `.within` 同一写法，用 `ctx.db()?.begin_write().await?` 开；事务开在别的库上时返回 500 `account_transaction_database_mismatch`。这两个方法不撤销认证记录，提交后 validator 查不到账户，这些 token 与 session 在下一次认证时失效。
 
 同库按 `kxed_users` 表的[库身份](../../docs/GLOSSARY.md#db-identity)判定，与 Task 的 `.within` 同一比法：MySQL 连接没选库时按别的库拒绝；经代理把同一个连接池分到多台 MySQL 主库时两侧的 `server_uuid` 可能不同，随机按别的库拒绝，要固定连到同一台主库。PostgreSQL 的连接角色被收回 `pg_control_system()` 的执行权限时，取身份的查询报错：启动时 auth 账户表启动失败（`account table database identity`），运行期 `delete_current_within` 与 `delete_user_within` 返回 503，修法见 [排查表](../../docs/guide/troubleshooting.md)。
 
@@ -461,7 +461,7 @@ start 发布 `AuthMetrics`，把 HTTP authentication stage 的每个请求计为
 | `kxed_auth_store_timeout_total{guard,path}` | 每个带 AuthStore 的 guard，按 `path="request"` 与 `path="background"` 区分 |
 | `kxed_auth_renew_failure_total` | 续期写入失败但认证仍成功 |
 | `kxed_auth_store_pool_exhausted_total` | `SqlAuthStore` 健康探测取不到业务池连接、由探测连接应答 |
-| `kxed_auth_login_limit_saturated_total{limit}` | `limit="account"`：`with_accounts()` 账户表登录撞上账户维度额度 `ACCOUNT_LOGIN_QUOTA`；`limit="two_factor"`：两步登录第二步或 TOTP 确认撞上 `TWO_FACTOR_QUOTA`，同时写 `second-factor failures reached the limit` warn（带 `user`、`limit` 与 `suppressed`，每进程每 60 秒至多一条）。每个请求计 1 |
+| `kxed_auth_login_limit_saturated_total{limit}` | `limit="account"`：`with_accounts()` 账户表登录撞上账户维度额度 `ACCOUNT_LOGIN_QUOTA`；`limit="two_factor"`：两步登录第二步或 TOTP 确认撞上 `TWO_FACTOR_QUOTA`，同时写 `two-factor failures reached the limit` warn（带 `user`、`limit` 与 `suppressed`，每进程每 60 秒至多一条）。每个请求计 1 |
 
 请求热路径借用 `RequestContext`，并用 `has_identity()` 检查身份存在性，不 clone context 或 identity。JWT payload 大小先受 `max_bearer_bytes` 限制；claim 字符串随后受 framework `Identity` 的 subject、tenant 与 metadata 上限约束。
 

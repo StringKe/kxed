@@ -206,7 +206,7 @@ impl SeaOrmAccountService {
                     user = id,
                     limit = MAX_CHALLENGE_FAILURES,
                     suppressed,
-                    "second-factor failures reached the limit"
+                    "two-factor failures reached the limit"
                 );
             }
             return Err(AccountError::RateLimited);

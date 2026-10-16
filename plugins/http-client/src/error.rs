@@ -135,8 +135,8 @@ impl CallFailure for HttpClientError {
         match self {
             Self::InvalidRequest { .. } => "http_client_invalid_request",
             Self::Connect { .. } => "http_client_unavailable",
-            Self::PrivateTarget { .. } => "http_client_private_target",
-            Self::PrivateUpstream { .. } => "http_client_private_upstream",
+            Self::PrivateTarget { .. } => "http_client_private_target_denied",
+            Self::PrivateUpstream { .. } => "http_client_private_upstream_denied",
             Self::DeadlineExceeded { .. } => "http_client_deadline_exceeded",
             Self::Busy { .. } => "http_client_busy",
             Self::Timeout { .. } => "http_client_timeout",
@@ -151,7 +151,7 @@ impl CallFailure for HttpClientError {
             },
             Self::TooLarge { .. } => "http_client_response_too_large",
             Self::Decode { .. } => "http_client_invalid_response",
-            Self::Stray { .. } => "http_client_stray_request",
+            Self::Stray { .. } => "http_client_fake_route_not_found",
         }
     }
 

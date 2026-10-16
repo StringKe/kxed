@@ -48,7 +48,7 @@ pub struct InvalidWebhookSecret;
 
 impl CallFailure for InvalidWebhookSecret {
     fn code(&self) -> &'static str {
-        "webhook_secret_invalid"
+        "webhook_invalid_secret"
     }
 
     fn class(&self) -> FailureClass {
@@ -186,7 +186,7 @@ pub enum WebhookConfigError {
     AppKeyMissing(&'static str),
 }
 
-/// 请求里的配置错误都在服务端：500，code 分别是 `webhook_secret_invalid` 与 `app_key_missing`。
+/// 请求里的配置错误都在服务端：500，code 分别是 `webhook_invalid_secret` 与 `app_key_missing`。
 impl From<WebhookConfigError> for AppErr {
     #[track_caller]
     fn from(error: WebhookConfigError) -> Self {

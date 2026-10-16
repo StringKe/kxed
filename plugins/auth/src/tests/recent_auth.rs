@@ -64,7 +64,7 @@ pub(super) fn code_of<T>(result: Result<T, AppErr>) -> (StatusCode, Option<Strin
 pub(super) fn required() -> (StatusCode, Option<String>) {
     (
         StatusCode::FORBIDDEN,
-        Some("reauthentication_required".to_owned()),
+        Some("auth_password_confirmation_required".to_owned()),
     )
 }
 
@@ -129,7 +129,7 @@ async fn a_jwt_confirmation_is_bound_to_that_jwt_and_an_unbound_identity_is_refu
         code_of(auth.confirm(&bare, password(), stored).await),
         (
             StatusCode::INTERNAL_SERVER_ERROR,
-            Some("password_confirmation_unbound".to_owned())
+            Some("auth_password_confirmation_unsupported".to_owned())
         )
     );
     assert_eq!(code_of(auth.check(&bare, Some(&token), WINDOW)), required());

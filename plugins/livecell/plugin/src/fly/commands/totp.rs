@@ -44,7 +44,7 @@ account_command! {
         name = "fly totp reset",
         destructive,
         plugin = FlyAccountPlugin,
-        about = "Clear the TOTP secret and recovery codes of an account that lost its second factor; its sessions end at their next check",
+        about = "Clear the TOTP secret and recovery codes of an account that lost its two-factor device; its sessions end at their next check",
         long_about = "After the reset the account signs in with its password alone and can enable TOTP again on its account page. Verify who is asking before you run it."
     )]
     struct TotpReset;

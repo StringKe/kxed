@@ -130,7 +130,7 @@ use std::time::Duration;
 
 For example `ctx.submit(task).after(Duration::from_secs(5)).key(order_key).await?`. The key is validated at `.await`, and an invalid one returns 400 `task_invalid_idempotency_key`.
 
-Any context can submit: HTTP, WebSocket, business TCP and UDP, Task, Resident and Event subscriptions all write it the same way. The only exception is an `#[on(E, every_process)]` subscription, which runs once on every process; submitting inside it returns 500 `task_forbidden_origin`, see [Event subscriptions](07-events.md).
+Any context can submit: HTTP, WebSocket, business TCP and UDP, Task, Resident and Event subscriptions all write it the same way. The only exception is an `#[on(E, every_process)]` subscription, which runs once on every process; submitting inside it returns 500 `task_origin_forbidden`, see [Event subscriptions](07-events.md).
 
 A Livecell page action has no `AppCtx` and gets one through the `LivecellAppCtx` from `LivecellPlugin::app_ctx()`, and calls kxed as `self.app.call(|app| async move { app.submit(task).await }).await?`: `?` turns a failure into a `LiveError` in a page `event` and into a `ResourceError` in a Fly Resource service, see [page actions calling kxed capabilities](../../LIVECELL.md#页面动作调用-kxed-能力).
 
@@ -374,7 +374,7 @@ Then run `cargo test`. The test lives in the binary's own modules, not under `te
 
 Tasks still run. To assert the submission without running the handler, override `tasks.execution.enabled = false` on `kxed::testing::config()` and pass it to `App::config`. Refused submissions (for example an input over `max_input`) are not recorded, and neither are submissions in `TestCluster` child processes. A submission with `.within(&txn)` appears in the record when the transaction has committed and this process claims it for execution, so it follows claim order after the other submissions, and one with `.after(..)` or `.at(..)` appears only once it is due and claimed; it never appears after a rollback, matching whether the Task itself exists; with `tasks.execution.enabled = false` it does not appear either.
 
-When the test configuration overrides only `database.url`, Task storage stays in that business database by the same rule as a deployment, so `.within(&txn)` needs no `tasks.storage.url`; a `sqlite::memory:` `database.url` is not followed (each pool is its own database, and `.within` returns 500 `task_transaction_wrong_database`), so point the business database at a temporary file to test `.within`. With neither set, Task storage is an in-memory SQLite.
+When the test configuration overrides only `database.url`, Task storage stays in that business database by the same rule as a deployment, so `.within(&txn)` needs no `tasks.storage.url`; a `sqlite::memory:` `database.url` is not followed (each pool is its own database, and `.within` returns 500 `task_transaction_database_mismatch`), so point the business database at a temporary file to test `.within`. With neither set, Task storage is an in-memory SQLite.
 
 Submissions with `.within` reach the record asynchronously; before asserting, write `app.wait_until("the word count is admitted", |app| app.submissions::<jobs::WordCount>().len() == 1).await;`, bounded by `EVENT_LIMIT`.
 

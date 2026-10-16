@@ -83,11 +83,11 @@ async fn preview(ctx: AppCtx, url: &str) -> Result<String, AppErr> {
 - IP 字面量（含 `http://2130706433/` 这类整数写法与 `[::ffff:127.0.0.1]`）在发出前判定。
 - 拒绝的段以 IANA special-purpose 地址表里不可全局路由的条目为准：回环、私网、链路本地（含 `169.254.169.254` 元数据地址）、ULA、CGNAT `100.64.0.0/10`（含阿里云元数据 `100.100.100.200`）、`0.0.0.0/8`、`192.0.0.0/24`、文档段（`192.0.2.0/24`、`198.51.100.0/24`、`203.0.113.0/24`、`2001:db8::/32`、`3fff::/20`）、基准测试段 `198.18.0.0/15`、保留段 `240.0.0.0/4`（含广播）、多播、`100::/64`、`2001::/23`（含 Teredo `2001::/32`）、本地 NAT64 `64:ff9b:1::/48`、SRv6 `5f00::/16`、废弃的 IPv4 兼容 `::/96`（含 `::1` 与 `::`）与站点本地 `fec0::/10`。
 - IPv4 映射（`::ffff:0:0/96`）、NAT64 `64:ff9b::/96` 与 6to4 `2002::/16` 按内嵌的 IPv4 判定，`::ffff:8.8.8.8` 放行，`::ffff:127.0.0.1` 拒绝。
-- 被拒时返回 `HttpClientError::PrivateTarget`，请求没有发出，不重试，转 422 `http_client_private_target`。
+- 被拒时返回 `HttpClientError::PrivateTarget`，请求没有发出，不重试，转 422 `http_client_private_target_denied`。
 - 只放行公网的请求不经过 `HTTP_PROXY` 等环境变量代理，直接连接目标：经代理时 resolver 只看到代理地址，判定不了目标。
 - 重定向仍只在同一 origin 内跟随，每一跳新建的连接重新解析并判定。
 
-整个进程只调用第三方公网 API 时，设 `http_client.only_public_targets = true`，`ctx.http()` 的全部请求都按同一套规则过滤：没有显式调用 `only_public_targets()` 的请求被拒时返回 `HttpClientError::PrivateUpstream`，转 500 `http_client_private_upstream`，因为这时多半是配置里写的上游或服务间调用解析到了内网，是部署问题；内网调用多的进程不要打开它。打开它之后，URL 来自用户输入的调用仍显式写 `only_public_targets()`，被拒时得到 422，客户端据此区分两种来源。另外：
+整个进程只调用第三方公网 API 时，设 `http_client.only_public_targets = true`，`ctx.http()` 的全部请求都按同一套规则过滤：没有显式调用 `only_public_targets()` 的请求被拒时返回 `HttpClientError::PrivateUpstream`，转 500 `http_client_private_upstream_denied`，因为这时多半是配置里写的上游或服务间调用解析到了内网，是部署问题；内网调用多的进程不要打开它。打开它之后，URL 来自用户输入的调用仍显式写 `only_public_targets()`，被拒时得到 422，客户端据此区分两种来源。另外：
 
 - host 能按业务白名单或可信域名后缀比较时（支付、短信回调），先比较 host 再发出，比地址过滤更严。
 - 抓取放到 Task 里执行，用 `.timeout(..)` 缩短期限，回包上限沿用 16 MiB 或在应用侧更早截断。
@@ -111,11 +111,11 @@ async fn preview(ctx: AppCtx, url: &str) -> Result<String, AppErr> {
 | 2xx 回包超过上限 | `TooLarge` | `Settled`，已执行 | 502 | `http_client_response_too_large` |
 | 2xx 回包不是期望的 JSON | `Decode` | `Settled`，已执行 | 502 | `http_client_invalid_response` |
 | URL、header 或请求体不合法 | `InvalidRequest` | `Settled` | 500 | `http_client_invalid_request` |
-| 经 `only_public_targets()` 发出、目标不是公网地址 | `PrivateTarget` | `Settled`，未发出 | 422 | `http_client_private_target` |
-| 只由 `http_client.only_public_targets` 过滤、目标不是公网地址 | `PrivateUpstream` | `Settled`，未发出 | 500 | `http_client_private_upstream` |
-| 测试里 `HttpFake` 没有路由匹配 | `Stray` | `Settled` | 500 | `http_client_stray_request` |
+| 经 `only_public_targets()` 发出、目标不是公网地址 | `PrivateTarget` | `Settled`，未发出 | 422 | `http_client_private_target_denied` |
+| 只由 `http_client.only_public_targets` 过滤、目标不是公网地址 | `PrivateUpstream` | `Settled`，未发出 | 500 | `http_client_private_upstream_denied` |
+| 测试里 `HttpFake` 没有路由匹配 | `Stray` | `Settled` | 500 | `http_client_fake_route_not_found` |
 
-`PrivateTarget` 转 422：显式调用 `only_public_targets()` 说明 URL 来自用户提交，被拒说明提交的值不可用。`PrivateUpstream` 转 500：只由全局开关拒绝的请求没有声明 URL 来自用户，多半是配置的上游解析到了内网，排查时按 code `http_client_private_upstream` 与 `warn` 日志里的 host 定位。上游的 4xx 是本服务调用第三方失败，不是调用方的请求有错，所以统一转 502，前端不会把上游的 401 当成自己未登录。`HttpClientError::status()` 与 `response()` 取回上游的状态码与回包，要按上游的错误体分支（例如把 422 转成自己的字段错误）时在 `?` 之前处理。`Decode` 的原因只有错误类别与行列，不带上游字段值。调用放进带死信的 Task 或 durable 订阅时，同一个分类决定是否重试和是否进死信。
+`PrivateTarget` 转 422：显式调用 `only_public_targets()` 说明 URL 来自用户提交，被拒说明提交的值不可用。`PrivateUpstream` 转 500：只由全局开关拒绝的请求没有声明 URL 来自用户，多半是配置的上游解析到了内网，排查时按 code `http_client_private_upstream_denied` 与 `warn` 日志里的 host 定位。上游的 4xx 是本服务调用第三方失败，不是调用方的请求有错，所以统一转 502，前端不会把上游的 401 当成自己未登录。`HttpClientError::status()` 与 `response()` 取回上游的状态码与回包，要按上游的错误体分支（例如把 422 转成自己的字段错误）时在 `?` 之前处理。`Decode` 的原因只有错误类别与行列，不带上游字段值。调用放进带死信的 Task 或 durable 订阅时，同一个分类决定是否重试和是否进死信。
 
 ## 重试
 
@@ -136,7 +136,7 @@ async fn preview(ctx: AppCtx, url: &str) -> Result<String, AppErr> {
 | `http_client.user_agent` | `kxed/` 加 crate 版本 | 非空的合法 header 文本 |
 | `http_client.max_in_flight` | `128` | `1` 到 `65536`；本进程同时在途的出站请求上限，含读回包的时间 |
 | `http_client.max_in_flight_response_bytes` | `268435456`（256MiB） | `16777216`（16MiB）到 `68719476736`（64GiB）；本进程正在读入的回包字节合计上限 |
-| `http_client.only_public_targets` | `false` | `true` 时全部请求只发往公网地址，没有显式 `only_public_targets()` 的请求被拒时是 500 `http_client_private_upstream`，见[重定向与 SSRF](#重定向与-ssrf) |
+| `http_client.only_public_targets` | `false` | `true` 时全部请求只发往公网地址，没有显式 `only_public_targets()` 的请求被拒时是 500 `http_client_private_upstream_denied`，见[重定向与 SSRF](#重定向与-ssrf) |
 
 环境变量写作 `KXED__HTTP_CLIENT__TIMEOUT=5s`。取值越界、键名拼错、`only_public_targets` 不是 bool 或 `user_agent` 不是合法 header 文本时，`config check` 与启动给出同一个配置错误。
 

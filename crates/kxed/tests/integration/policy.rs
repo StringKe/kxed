@@ -1,5 +1,5 @@
 //! `App::policy` 与 `App::gate_before` 经真实 App 与 `AuthPlugin`：handler 里 `ctx.authorize` 的四种结论各回各自的状态码，
-//! before 规则先于 Policy 生效，未登记的资源类型 500 `policy_missing`，受限 token 只带收窄后的权限，WebSocket 撤销之后 401。
+//! before 规则先于 Policy 生效，未登记的资源类型 500 `policy_not_registered`，受限 token 只带收窄后的权限，WebSocket 撤销之后 401。
 
 use futures_util::{SinkExt, StreamExt};
 use kxed::access::{AccessError, Decision, Grants, GuardAccess, Policy};
@@ -270,7 +270,7 @@ async fn each_policy_decision_and_the_before_gate_reach_the_http_response() {
     for caller in [author, admin, None] {
         assert_eq!(
             http.code("/draft", caller).await,
-            (500, "policy_missing".to_owned())
+            (500, "policy_not_registered".to_owned())
         );
     }
     running.shutdown().await.expect("shutdown");

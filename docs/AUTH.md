@@ -62,7 +62,7 @@ let plugin = AuthPlugin::new()
 | token | 前缀 `kxt2_<guard>_` 选择 guard 的存储；改写前缀不能把 token 换到另一个 guard |
 | JWT | 属于验签 key 的 `guard`，其次 `auth.jwt.guard`，都未设置时属于默认 guard；不同 issuer 的 key 必须属于不同 guard；默认 guard 有 AuthStore 时不能靠缺省落入，见下文 |
 
-同一 guard 同时由 cookie 与 bearer 认证时返回 400 `conflicting_credentials`。
+同一 guard 同时由 cookie 与 bearer 认证时返回 400 `auth_credentials_conflict`。
 
 认证层并发认证 cookie session 上登录的每个 guard，耗时取最慢的一个而不随 guard 数累加。某个 guard 的存储或 validator 返回 `Unavailable` 或 `Capacity` 时：请求路径要求身份（`auth.required_paths` 或 `default_policy = "required"`）则整条请求返回 503，因为 handler 会看到全部 guard 的身份，缺一个就不能按完整身份裁决；匿名路径不依赖 cookie 身份，该 guard 的身份缺席，其余 guard 照常认证，请求继续执行。
 
@@ -93,7 +93,7 @@ let plugin = AuthPlugin::new()
 
 三类路径规则都按 `kxed_core::canonical_path` percent-decode 后的路径匹配，与 axum 路由参数看到的值一致，因此配置写解码后的形式。auth 与 authz 的全部路径规则（`auth.anonymous_paths`、`auth.required_paths`、`auth.guard_paths`、`authorization.public_paths`、`authorization.protected_paths` 与 policy `object`）都由 `kxed_core::is_path_rule` 校验，不成立时启动失败：以 `/` 开头，除 `/` 本身外不以 `/` 结尾，最多 `kxed_core::MAX_PATH_RULE_BYTES`（512）bytes，不含 `?`、`#`、控制字符与 `%XX` 转义，没有空段、`.` 或 `..` 段。
 
-请求路径最多带一个尾斜杠，`/x/` 与 `/x` 由同一组规则裁决：prefix 规则 `/x` 覆盖 `/x/`，authz 中 `object_match = "exact"` 的 policy `/x` 同样覆盖 `/x/`，因此只写 exact deny 也不能靠尾斜杠绕过。规则文本不能含 `%XX`、`?` 或 `#`，所以解码后仍含这些字符的路径（例如原始 `/files/100%2541.txt` 解码为 `/files/100%41.txt`）不能单独写规则，只能由父前缀覆盖；含编码的 `/`、点段、中间空段、残缺转义或非 UTF-8 的路径无法唯一解释，返回 400（认证层 code `ambiguous_request_path`，授权层 `invalid_request_path`）。
+请求路径最多带一个尾斜杠，`/x/` 与 `/x` 由同一组规则裁决：prefix 规则 `/x` 覆盖 `/x/`，authz 中 `object_match = "exact"` 的 policy `/x` 同样覆盖 `/x/`，因此只写 exact deny 也不能靠尾斜杠绕过。规则文本不能含 `%XX`、`?` 或 `#`，所以解码后仍含这些字符的路径（例如原始 `/files/100%2541.txt` 解码为 `/files/100%41.txt`）不能单独写规则，只能由父前缀覆盖；含编码的 `/`、点段、中间空段、残缺转义或非 UTF-8 的路径无法唯一解释，认证层与授权层都返回 400 `invalid_request_path`。
 
 ### 租户
 
@@ -165,7 +165,7 @@ App::new()
 
 `ctx.authorize(action, &resource).await?` 的结局：`Allow` 放行；`Deny` 403 `forbidden`；`NotFound` 404 `not_found`，用于不让调用方知道对象存在；`Unavailable` 503 `authorization_unavailable`，用于判定要读的依赖故障；没有身份 401，认证存储不可用 503 `authentication_unavailable`，取 grants 失败同角色与权限一节。布尔值经 `into()` 转成 `Allow` 或 `Deny`。`ctx.can` 把 `Allow` 映射为 `Ok(true)`，`Deny`、`NotFound` 与没有身份映射为 `Ok(false)`，`Unavailable` 与未登记仍返回错误；`ctx.inspect` 返回 `Decision` 本身。隐藏对象的 404 与记录不存在逐字节相同只在 handler 的找不到分支也返回 `AppErr::not_found()`（或 `?` 上来的 `DbErr::RecordNotFound`）时成立；找不到时写别的文案或 code，调用方就能凭响应区分对象是否存在。
 
-`App::gate_before(rule)` 的规则在任何 Policy 之前按登记顺序执行，第一个返回 `Some(decision)` 的结论直接生效，全部返回 `None` 才交给 Policy。没有登记 Policy 的资源类型调用这三个方法一律返回 500 `policy_missing`，before 规则也不能放行它，漏写在开发期就会暴露；同一资源类型登记两次时 `start` 失败。
+`App::gate_before(rule)` 的规则在任何 Policy 之前按登记顺序执行，第一个返回 `Some(decision)` 的结论直接生效，全部返回 `None` 才交给 Policy。没有登记 Policy 的资源类型调用这三个方法一律返回 500 `policy_not_registered`，before 规则也不能放行它，漏写在开发期就会暴露；同一资源类型登记两次时 `start` 失败。
 
 判定在 `AppCtxAccess` 上，`AppCtx`、`Ws`、`TaskCtx` 与 `ResidentCtx` 写法相同：WebSocket 连接上每次判定都按认证记录复查身份，撤销之后返回 401。Task 与 Resident 不带发起方的请求，`authorize` 返回 401、`can` 返回 false；要在后台判定时，发起方把 `identity.for_task()` 得到的 `TaskIdentity` 作为字段放进 Task payload，Task 里写 `ctx.authorize_as(&self.who, action, &resource)`、`can_as`、`inspect_as`（`TaskIdentity` 按 `&Identity` 解引用，对应 Laravel 的 `Gate::forUser`），角色与权限向该身份所属 guard 的 `GuardAccess` 读取，不复查登出与撤销。
 
@@ -443,7 +443,7 @@ challenge 带签发时的安全戳，`verify` 先与账户当前的戳比对，�
 
 非 Fly 应用的 TOTP 启用确认经 `TotpSetup::confirm`，与登录第二步按同一个 guard 加 subject 计 `TWO_FACTOR_QUOTA`，满足上面「同一份每账户失败计数」。改密、停用两步验证与重新生成恢复码要先确认密码：路由挂 `require_recent_auth(max_age)`，确认入口经 `ctx.recent_auth()?.confirm(&identity, password, stored)` 重新校验密码，按 guard 加 subject 计 `PASSWORD_CONFIRMATION_QUOTA`（每账户 300 秒 5 次，与第二因素的计数分开，确认成功只清零它自己）。
 
-确认 token 由 `app.key` 签名、不进认证存储，绑定 guard、subject 与这次登录。token 与 cookie session 身份绑的是认证记录，撤销认证记录后身份先失效，token 随之没用；JWT 身份带非空字符串 `jti`（不超过 256 字节）时绑定 `jti`，否则绑定 JWT 的到期时刻（整秒），换一张 `jti` 或到期时刻不同的 JWT 就过不了校验；没有 `jti` 时同一账户同一秒签发、TTL 相同的两张 JWT 无法区分。JWT 本身不可撤销，所以确认要到 JWT 过期或超过 `max_age` 才失效；认证记录、`jti` 与到期时刻都没有的身份 `confirm` 返回 500 `password_confirmation_unbound`。layer 先读请求头 `x-password-confirmation`，没有时读 session 的 `RECENT_AUTH_SESSION_KEY`，写法见 [auth README](../plugins/auth/README.md#确认密码)。
+确认 token 由 `app.key` 签名、不进认证存储，绑定 guard、subject 与这次登录。token 与 cookie session 身份绑的是认证记录，撤销认证记录后身份先失效，token 随之没用；JWT 身份带非空字符串 `jti`（不超过 256 字节）时绑定 `jti`，否则绑定 JWT 的到期时刻（整秒），换一张 `jti` 或到期时刻不同的 JWT 就过不了校验；没有 `jti` 时同一账户同一秒签发、TTL 相同的两张 JWT 无法区分。JWT 本身不可撤销，所以确认要到 JWT 过期或超过 `max_age` 才失效；认证记录、`jti` 与到期时刻都没有的身份 `confirm` 返回 500 `auth_password_confirmation_unsupported`。layer 先读请求头 `x-password-confirmation`，没有时读 session 的 `RECENT_AUTH_SESSION_KEY`，写法见 [auth README](../plugins/auth/README.md#确认密码)。
 
 登录用 `PasswordVerifier::verify_and_upgrade`，返回 `Rehashed` 时应用以旧哈希为条件写回新哈希，写法见 [auth README](../plugins/auth/README.md#登录时升级哈希)；Fly 的 `SeaOrmAccountService` 在登录成功时自己写回。
 

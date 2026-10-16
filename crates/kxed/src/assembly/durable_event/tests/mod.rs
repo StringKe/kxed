@@ -124,7 +124,7 @@ fn emit_errors_classify_and_map_with_their_code() {
     assert_eq!(forbidden.class(), FailureClass::Settled);
     let error = AppErr::from(forbidden);
     assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
-    assert_eq!(error.code(), Some("task_forbidden_origin"));
+    assert_eq!(error.code(), Some("task_origin_forbidden"));
 }
 
 #[crate::event]
@@ -148,7 +148,7 @@ async fn an_emit_inside_every_process_is_refused_without_durable_subscribers() {
         matches!(refused, EmitError::Submit(TaskSubmitError::ForbiddenOrigin)),
         "{refused:?}"
     );
-    assert_eq!(AppErr::from(refused).code(), Some("task_forbidden_origin"));
+    assert_eq!(AppErr::from(refused).code(), Some("task_origin_forbidden"));
 
     let outside = app
         .emit(NoDurableSubscriber { n: 2 })

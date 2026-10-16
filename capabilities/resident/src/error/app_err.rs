@@ -8,7 +8,7 @@ impl<E: CallFailure> CallFailure for ResidentCallError<E> {
     fn code(&self) -> &'static str {
         match self {
             Self::Business(_) => "resident_business",
-            Self::Activate(_) => "resident_activate",
+            Self::Activate(_) => "resident_activate_failed",
             Self::Unavailable => "resident_unavailable",
             Self::Busy => "resident_busy",
             Self::Superseded => "resident_superseded",
@@ -17,7 +17,7 @@ impl<E: CallFailure> CallFailure for ResidentCallError<E> {
             Self::Interrupted => "resident_interrupted",
             Self::ReplyUndeliverable => "resident_reply_undeliverable",
             Self::TooLarge => "resident_too_large",
-            Self::Codec => "resident_codec",
+            Self::Codec => "resident_codec_failed",
             Self::NotRegistered => "resident_not_registered",
             Self::Panic => "resident_panic",
             Self::InvalidId(_) => "resident_invalid_id",
@@ -172,7 +172,7 @@ mod tests {
         for (status, class) in cases {
             let error = ResidentCallError::Activate(AppErr::new(status, "activate failed"));
             assert_eq!(error.class(), class, "{status}");
-            assert_eq!(CallFailure::code(&error), "resident_activate");
+            assert_eq!(CallFailure::code(&error), "resident_activate_failed");
             assert_eq!(
                 CallFailure::may_have_executed(&error),
                 class == FailureClass::Indeterminate

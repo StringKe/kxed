@@ -13,7 +13,7 @@ use kxed_core::{CallFailure, FailureClass};
 pub(super) const INTERNAL: &str = "task_internal";
 
 /// 每进程订阅里提交 Task 是代码写法问题，与存储故障分开计数与告警。
-pub(super) const FORBIDDEN_ORIGIN: &str = "task_forbidden_origin";
+pub(super) const FORBIDDEN_ORIGIN: &str = "task_origin_forbidden";
 
 pub(super) fn storage_code(error: &TaskStoreError) -> &'static str {
     match error {
@@ -21,9 +21,9 @@ pub(super) fn storage_code(error: &TaskStoreError) -> &'static str {
             "task_commit_unknown"
         }
         TaskStoreError::Unavailable => "task_storage_unavailable",
-        TaskStoreError::Overloaded => "task_storage_overloaded",
+        TaskStoreError::Overloaded => "task_storage_busy",
         TaskStoreError::IdempotencyConflict => "task_idempotency_conflict",
-        TaskStoreError::TransactionWrongDatabase => "task_transaction_wrong_database",
+        TaskStoreError::TransactionWrongDatabase => "task_transaction_database_mismatch",
         _ => INTERNAL,
     }
 }
@@ -44,7 +44,7 @@ impl CallFailure for TaskSubmitError {
             Self::Closed => "task_closed",
             Self::NoExecutor => "task_no_executor",
             Self::AdmissionTimeout => "task_admission_timeout",
-            Self::ResultsFull => "task_results_full",
+            Self::ResultsFull => "task_result_capacity_exceeded",
             Self::TooLarge => "task_too_large",
             Self::InvalidTrigger(_) => "task_invalid_trigger",
             Self::IdempotencyConflict => "task_idempotency_conflict",
@@ -73,8 +73,8 @@ impl CallFailure for TaskSubmitError {
 impl CallFailure for MapEmitError {
     fn code(&self) -> &'static str {
         match self {
-            Self::DuplicateKey(_) => "task_map_duplicate_key",
-            Self::Sealed | Self::AlreadySealed => "task_map_sealed",
+            Self::DuplicateKey(_) => "task_map_key_conflict",
+            Self::Sealed | Self::AlreadySealed => "task_map_seal_conflict",
             Self::Cancelled => "task_cancelled",
             Self::DeadlineExceeded => "task_deadline_exceeded",
             Self::Capacity => "task_map_capacity_exceeded",
@@ -266,7 +266,7 @@ impl CallFailure for CronTriggerError {
         match self {
             Self::Lookup(error) => error.code(),
             Self::Submit(error) => error.code(),
-            Self::ProcessLocal => "task_process_local",
+            Self::ProcessLocal => "task_shared_storage_required",
         }
     }
 

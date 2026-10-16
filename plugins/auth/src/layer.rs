@@ -291,10 +291,10 @@ impl IntoResponse for Rejection {
     fn into_response(self) -> Response {
         match self {
             Self::BadRequest => AppErr::new(StatusCode::BAD_REQUEST, "ambiguous request path")
-                .with_code("ambiguous_request_path"),
+                .with_code("invalid_request_path"),
             Self::Unauthorized => AppErr::unauthorized(),
             Self::Conflict => AppErr::new(StatusCode::BAD_REQUEST, "conflicting credentials")
-                .with_code("conflicting_credentials"),
+                .with_code("auth_credentials_conflict"),
             Self::Unavailable => AppErr::authentication_unavailable(),
         }
         .into_response()

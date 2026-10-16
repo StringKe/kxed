@@ -150,11 +150,11 @@ async fn enabling_takes_effect_only_after_the_first_code_and_burns_its_step() {
     assert_eq!(codes.len(), RECOVERY_CODE_COUNT);
     assert_eq!(
         code_of(totp.begin(&alice, "Acme", "alice").await),
-        conflict("totp_already_enabled")
+        conflict("totp_enabled_conflict")
     );
     assert_eq!(
         code_of(totp.confirm(&alice, &enrollment.setup, &code).await),
-        conflict("totp_already_enabled")
+        conflict("totp_enabled_conflict")
     );
 
     let login = TwoFactorLogin::new(
@@ -246,7 +246,7 @@ async fn regenerating_replaces_every_recovery_code_and_disabling_clears_them() {
     let (totp, alice) = (setup(&accounts), user("7"));
     assert_eq!(
         code_of(totp.regenerate_recovery_codes(&alice).await),
-        conflict("totp_not_enabled")
+        conflict("totp_disabled_conflict")
     );
     let enrollment = totp.begin(&alice, "Acme", "alice").await.unwrap();
     let code = current_code(&enrollment.secret);

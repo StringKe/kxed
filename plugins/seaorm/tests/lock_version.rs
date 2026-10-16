@@ -1,9 +1,9 @@
-//! `#[lock_version]` 的乐观锁合同：两份旧模型先后提交，后到的 409 `stale_record` 且不写入；与审计盖章共存。
+//! `#[lock_version]` 的乐观锁合同：两份旧模型先后提交，后到的 409 `database_version_conflict` 且不写入；与审计盖章共存。
 #![cfg(feature = "sqlite")]
 
 use kxed_core::StatusCode;
 use kxed_plugin_seaorm::audit::{self, ActorIdKind};
-use kxed_plugin_seaorm::lock_version::{self, STALE_RECORD};
+use kxed_plugin_seaorm::lock_version::{self, VERSION_CONFLICT};
 use kxed_plugin_seaorm::sea_orm::sea_query::{ColumnDef, Table};
 use kxed_plugin_seaorm::sea_orm::{
     ActiveModelTrait, ActiveValue::Set, ColumnTrait, ConnectionTrait, Database, DatabaseConnection,
@@ -73,7 +73,7 @@ async fn the_second_of_two_stale_updates_is_refused() {
     let error = second.update_checked(&db).await.unwrap_err();
     assert_eq!(
         (error.status(), error.code()),
-        (StatusCode::CONFLICT, Some(STALE_RECORD))
+        (StatusCode::CONFLICT, Some(VERSION_CONFLICT))
     );
 
     // 表单回传的版本是客户端读到的那个，过期的版本同样被拒绝。
@@ -84,7 +84,7 @@ async fn the_second_of_two_stale_updates_is_refused() {
     };
     posted.lock_version = Set(0);
     let error = posted.clone().update_checked(&db).await.unwrap_err();
-    assert_eq!(error.code(), Some(STALE_RECORD));
+    assert_eq!(error.code(), Some(VERSION_CONFLICT));
     posted.lock_version = Set(1);
     let current = posted.update_checked(&db).await.unwrap();
     assert_eq!(
@@ -112,5 +112,5 @@ async fn a_deleted_record_is_stale_too() {
     let error = lock_version::update_checked(&db, created.into_active_model())
         .await
         .unwrap_err();
-    assert_eq!(error.code(), Some(STALE_RECORD));
+    assert_eq!(error.code(), Some(VERSION_CONFLICT));
 }

@@ -215,7 +215,7 @@ async fn declared_scheme_is_used<S: WebhookSource>() {
         deliver_to::<S>(&missing, sender.sign(BODY), BODY).await,
         (
             StatusCode::INTERNAL_SERVER_ERROR,
-            "webhook_secret_invalid".to_owned()
+            "webhook_invalid_secret".to_owned()
         )
     );
 }

@@ -8,7 +8,7 @@ use std::any::type_name;
 impl App {
     /// 为资源类型 `R` 登记授权规则：handler 与 WebSocket 里写 `ctx.authorize("update", &post).await?`，Task 与 Resident 代发起方写
     /// `ctx.authorize_as(&identity, "update", &post)`，Livecell 页面与 Fly 写 `app.authorize(viewer, ..)`、`app.record_access(viewer, &post)`。
-    /// 一种资源只登记一个 Policy，重复时 `start` 失败；对没有登记的类型调用 `authorize` 返回 500 `policy_missing`。
+    /// 一种资源只登记一个 Policy，重复时 `start` 失败；对没有登记的类型调用 `authorize` 返回 500 `policy_not_registered`。
     pub fn policy<R>(mut self, policy: impl Policy<R>) -> Self
     where
         R: Send + Sync + 'static,
@@ -32,7 +32,7 @@ impl App {
         self
     }
 
-    /// 没有登记任何规则时不发布注册表，`authorize` 照样按未登记返回 `policy_missing`。
+    /// 没有登记任何规则时不发布注册表，`authorize` 照样按未登记返回 `policy_not_registered`。
     pub(crate) fn provide_policies(&mut self) {
         if self.policies.is_empty() {
             return;

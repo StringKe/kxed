@@ -21,7 +21,7 @@ pub struct HttpClientConfig {
     pub max_in_flight: usize,
     /// 本进程正在读入的回包字节合计上限；回包整读进内存，单个回包另受 `MAX_RESPONSE_BYTES` 约束。
     pub max_in_flight_response_bytes: usize,
-    /// 全部请求都只发往公网地址，被拒时是 500 `http_client_private_upstream`；缺省关闭，本地开发与内网服务调用常连回环和私网地址。
+    /// 全部请求都只发往公网地址，被拒时是 500 `http_client_private_upstream_denied`；缺省关闭，本地开发与内网服务调用常连回环和私网地址。
     pub only_public_targets: bool,
 }
 

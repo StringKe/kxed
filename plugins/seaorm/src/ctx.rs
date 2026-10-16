@@ -8,7 +8,7 @@ use std::sync::Arc;
 pub trait AppCtxDatabase {
     fn db(&self) -> Result<Arc<DatabaseConnection>, AppErr>;
 
-    /// `database.connections.<name>` 的连接池；名字没有配置时 500 `database_connection_unknown`。
+    /// `database.connections.<name>` 的连接池；名字没有配置时 500 `database_connection_missing`。
     fn db_of(&self, name: &str) -> Result<Arc<DatabaseConnection>, AppErr>;
 
     /// 在 `ctx.db()` 上执行 [`crate::transaction`]：冲突时整段重放，最多 `attempts` 次；退避会越过 `ctx.deadline()` 时不再重放。

@@ -211,7 +211,7 @@ Call 在邮箱里排队时调用方已经放弃（本地调用方截止时间已
 | 错误 | 含义 | 重试 | 转成 `AppErr` |
 |---|---|---|---|
 | `Business(E)` | `handle` 返回 `Err` | 由业务决定 | 按 `E: Into<AppErr>` 透传；`CallFailure::code()` 为 `resident_business` |
-| `Activate(E)` | `activate` 返回 `Err`，`handle` 没有运行 | 由业务错误的分类决定：`CallFailure::class()` 取 `E` 自己的分类，业务 503 时 `CallRetry` 重发，由新激活从存储重建 | 按 `E: Into<AppErr>` 透传；`CallFailure::code()` 为 `resident_activate` |
+| `Activate(E)` | `activate` 返回 `Err`，`handle` 没有运行 | 由业务错误的分类决定：`CallFailure::class()` 取 `E` 自己的分类，业务 503 时 `CallRetry` 重发，由新激活从存储重建 | 按 `E: Into<AppErr>` 透传；`CallFailure::code()` 为 `resident_activate_failed` |
 | `Unavailable` | owner 不可达、视图 degraded、接管门控进行中或租约过期 | 是，框架自动重试 | 503 `resident_unavailable` |
 | `Busy` | 实例数、mailbox 深度或 id 字节预算已满，或同一实体的远端在途 call 已达上限（第 3 节）；远端 owner 的同一组预算耗尽时按原样透传，不折成 `Unavailable`；发往远端 owner 的传输层背压同样报 `Busy` | 是，框架自动重试 | 503 `resident_busy` |
 | `Superseded` | 业务调用 `ctx.supersede()` 停用本次激活时，排在 mailbox 里的调用从未进入 handler，统一收到此错误；触发 `supersede()` 的那次调用照常返回 handler 的结果 | 是，框架不自动重试，业务重新调用时由新激活从存储重建状态 | 503 `resident_superseded` |
@@ -220,7 +220,7 @@ Call 在邮箱里排队时调用方已经放弃（本地调用方截止时间已
 | `Interrupted` | 请求已交给传输层，答复到达前 session 或进程关闭；或本机 owner 的 actor 在 handler 执行中被 drain 预算耗尽后 abort；owner 可能已执行 | 按幂等性 | 502 `resident_interrupted` |
 | `ReplyUndeliverable` | handler 已执行（或无法证明未执行），但 reply 或 `handle` 的业务错误超过 `MAX_ENCODED_REPLY_BYTES`、编码失败、超过调用方帧携带的 `reply_limit`，或调用方解不开应答；副作用可能已提交。owner 在本机与在别的进程时返回同一结局 | 按幂等性 | 502 `resident_reply_undeliverable` |
 | `TooLarge` | handler 未执行：call 超过 `MAX_ENCODED_CALL_BYTES`（调用方发送前与 owner 接收侧都检查），或 `activate` 的错误超过 `MAX_ENCODED_REPLY_BYTES` | 否，缩小请求后可重发 | 413 `resident_too_large` |
-| `Codec` | handler 未执行：call 编解码失败，或 `activate` 的错误编码失败 | 否，修正类型后可重发 | 500 `resident_codec` |
+| `Codec` | handler 未执行：call 编解码失败，或 `activate` 的错误编码失败 | 否，修正类型后可重发 | 500 `resident_codec_failed` |
 | `NotRegistered` | handler 未执行：owner 进程未声明该 Resident 名或没有这个消息名，滚动升级期新旧 binary 并存时出现 | 是，框架不自动重试，owner 换成新版本后重发可能成功 | 503 `resident_not_registered` |
 | `Panic` | owner 侧 handler panic | 由业务决定 | 500 `resident_panic` |
 | `InvalidId` | handler 未执行：`ctx.resident::<R>(id)` 的 id 为空或超过 `MAX_RESIDENT_ID_BYTES`，调用时才报出 | 否，修正 id 后可重发 | 400 `resident_invalid_id` |

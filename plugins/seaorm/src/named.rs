@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use tokio::time::timeout;
 
 /// `ctx.db_of(name)` 的名字不在 `database.connections` 里：500，名字拼错是部署或代码错误，不是客户端的。
-pub const DATABASE_CONNECTION_UNKNOWN: &str = "database_connection_unknown";
+pub const DATABASE_CONNECTION_MISSING: &str = "database_connection_missing";
 
 /// 已建好的具名连接池，没有配置具名连接时为空；经 `ctx.db_of(name)` 或 `ctx.require_state::<NamedConnections>()` 读取。
 pub struct NamedConnections(BTreeMap<String, Arc<DatabaseConnection>>);
@@ -24,7 +24,7 @@ impl NamedConnections {
             AppErr::internal(format!(
                 "database connection `{name}` is not configured under database.connections"
             ))
-            .with_code(DATABASE_CONNECTION_UNKNOWN)
+            .with_code(DATABASE_CONNECTION_MISSING)
         })
     }
 

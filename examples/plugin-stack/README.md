@@ -87,7 +87,7 @@ curl --fail -H "authorization: Bearer ${TOKEN}" \
 |---|---|
 | `POST /private/notes` | 在请求的操作者作用域内插入，created_* 与 updated_* 记为登录身份 |
 | `GET /private/notes/{id}` | 返回未软删除的记录，含 `lock_version`、`created_by_type`、`created_by_id`、`updated_by_type`、`updated_by_id` |
-| `PUT /private/notes/{id}` | 请求体 `{"title":..,"lock_version":..}` 带回读出时的版本，`src/notes/edit.rs` 用 `#[lock_version]` 生成的 `update_checked` 更新；期间别人改过时 409 `stale_record`，不覆盖对方的修改 |
+| `PUT /private/notes/{id}` | 请求体 `{"title":..,"lock_version":..}` 带回读出时的版本，`src/notes/edit.rs` 用 `#[lock_version]` 生成的 `update_checked` 更新；期间别人改过时 409 `database_version_conflict`，不覆盖对方的修改 |
 | `POST /private/notes/import` | 请求体 `{"titles":[..]}`，最多 100 条，在 `ctx.transaction(3, ..)` 里逐条校验并插入；任一条不合格时 400，同批已写入的行一起回滚，遇到死锁这类冲突时整批重放 |
 | `POST /private/notes/{id}/touch` | 提交 `TouchNote` Task 并等待终态后返回记录；Task handler 以提交者为操作者更新，updated_* 仍是发起请求的用户 |
 | `POST /private/notes/export` | 按账户限流的演示：`src/notes/export.rs` 用 `SecurityPlugin` 发布的 `RateLimiter` 按登录身份的 subject 计数，配额 `RateQuota::per_minute("notes-export", 1, 2)`（每分钟补 1 次、最多攒 2 次），放行回 `202`，超限回 429、code `rate_limited` 并带 `Retry-After` |
@@ -141,6 +141,6 @@ KXED_TEST_PLUGIN_STACK_DATABASE_URL=postgres://... \
 
 最后一条需要专用 PostgreSQL 库：它反复删除 `notes` 与 `seaql_migrations` 表并让 8 个连接同时执行 `notes::migrate`，证明多副本首次启动不会因建表竞争失败。
 
-测试使用 `config/environments/test/stack.toml` 验证 environment overlay，通过 ephemeral HTTP listener 启动真实 App，并发送 wire request 验证 session cookie `1 -> 2`、cache PUT/GET、主连接与具名连接 `reporting` 的 ping、无 token `401`、JWT 签发和 RBAC private `200`、按 `role` claim 判定的 `/private/admin` `200`，以及 notes 审计列：创建后 created_* 与 updated_* 是登录用户，touch Task 完成后 updated_* 仍是该用户且 updated_at 前进，created_* 不变；两次编辑带同一个旧版本时后到的 409 `stale_record`，记录保持先到的值；整批导入里有一条标题不合格时 400，同批先写入的行读不到；同一账户连续导出时前两次 `202`，额度补回之前回 429 `rate_limited` 并带 `Retry-After`，没有 token 时 `401`。
+测试使用 `config/environments/test/stack.toml` 验证 environment overlay，通过 ephemeral HTTP listener 启动真实 App，并发送 wire request 验证 session cookie `1 -> 2`、cache PUT/GET、主连接与具名连接 `reporting` 的 ping、无 token `401`、JWT 签发和 RBAC private `200`、按 `role` claim 判定的 `/private/admin` `200`，以及 notes 审计列：创建后 created_* 与 updated_* 是登录用户，touch Task 完成后 updated_* 仍是该用户且 updated_at 前进，created_* 不变；两次编辑带同一个旧版本时后到的 409 `database_version_conflict`，记录保持先到的值；整批导入里有一条标题不合格时 400，同批先写入的行读不到；同一账户连续导出时前两次 `202`，额度补回之前回 429 `rate_limited` 并带 `Retry-After`，没有 token 时 `401`。
 
 `commands` 测试用 `App::call` 在 test 配置上执行 `notes touch 1`，证明命令进程能启动整套 plugin、提交 Task 并停机；非整数 id 与拼错的命令退出 64，后者给出近似名建议。另一个行为测试检查官方 plugin readiness、zero-copy cache value、RBAC service、Argon2 work boundary 和 shutdown cleanup。测试不检查源代码文本，也不声称覆盖外部 PostgreSQL 或 Redis runtime。

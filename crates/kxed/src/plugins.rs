@@ -312,6 +312,6 @@ pub mod seaorm {
         SeaOrmMigrations, SerializedMigration,
     };
     pub use kxed_plugin_seaorm::{
-        lock_version, transaction, NamedConnections, DATABASE_CONNECTION_UNKNOWN,
+        lock_version, transaction, NamedConnections, DATABASE_CONNECTION_MISSING,
     };
 }

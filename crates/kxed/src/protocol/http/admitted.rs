@@ -201,7 +201,7 @@ fn body_fault_response(fault: BodyFault) -> Response {
         BodyFault::MessageTooLarge => return resource_exhausted_response(),
         BodyFault::BudgetExhausted => {
             AppErr::new(StatusCode::SERVICE_UNAVAILABLE, BODY_BUDGET_EXHAUSTED)
-                .with_code("request_body_budget_exhausted")
+                .with_code("http_request_body_budget_exhausted")
                 .into_response()
         }
     };

@@ -92,7 +92,7 @@ async fn a_stray_request_fails_settled_with_500_and_is_still_recorded() {
     let app = AppErr::from(error);
     assert_eq!(
         (app.status().as_u16(), app.code()),
-        (500, Some("http_client_stray_request"))
+        (500, Some("http_client_fake_route_not_found"))
     );
     fake.assert_sent(|sent| sent.is(Method::GET, "https://unlisted.example.com/v1"));
 }

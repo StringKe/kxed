@@ -24,7 +24,7 @@ pub const RULES: &[Rule] = &[
         text: "no document outside the history files mentions a retired patch table, patch marker or removed renamed copy",
     },
     Rule {
-        modules: &["removed_names.rs", "renames.rs"],
+        modules: &["removed_names.rs", "renames.rs", "code_renames.rs"],
         text: "outside the history files, no document, alert rule or production rustdoc line mentions a removed API name",
     },
     Rule {
@@ -73,7 +73,7 @@ pub const RULES: &[Rule] = &[
     },
     Rule {
         modules: &["code_names.rs", "metric_names.rs"],
-        text: "error codes end with a situation word, and produced kxed_* metric names write in_flight, singular subjects and singular outcome suffixes",
+        text: "error codes carry a domain word or a whitelist entry and end with a situation word listed in docs/NAMING.md section 6, and produced kxed_* metric names write in_flight, singular subjects and singular outcome suffixes",
     },
     Rule {
         modules: &["command_verbs.rs"],

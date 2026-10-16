@@ -6,7 +6,7 @@ use std::future::Future;
 impl AppCtx {
     /// 按 `R` 登记的 Policy 判定当前身份能否对 `resource` 做 `action`：放行 `Ok(())`，`Deny` 403，`NotFound` 404，`Unavailable` 503；
     /// 没有身份 401（Task 与 Resident 没有请求身份，改用 [`AppCtx::authorize_as`]），认证存储不可用 503，长连接上撤销之后 401；
-    /// `R` 没有登记 Policy 时 500 `policy_missing`。
+    /// `R` 没有登记 Policy 时 500 `policy_not_registered`。
     #[track_caller]
     pub fn authorize<'a, R>(
         &'a self,

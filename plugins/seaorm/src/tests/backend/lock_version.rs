@@ -1,8 +1,8 @@
-//! `update_checked` 在真实库上的乐观锁：两份旧模型先后提交，后到的 409 `stale_record` 且不写入，行被删掉后同样 409。
+//! `update_checked` 在真实库上的乐观锁：两份旧模型先后提交，后到的 409 `database_version_conflict` 且不写入，行被删掉后同样 409。
 //! PostgreSQL 的 UPDATE 带 RETURNING，MySQL 与 TiDB 先 UPDATE 再按主键回读，0 行更新在两条路径上都必须报冲突。
 
 use super::server;
-use crate::lock_version::{update_checked, STALE_RECORD};
+use crate::lock_version::{update_checked, VERSION_CONFLICT};
 use kxed_core::StatusCode;
 use sea_orm::sea_query::{ColumnDef, Table};
 use sea_orm::{
@@ -64,7 +64,7 @@ async fn stale_lock_versions_are_refused_on_a_real_database() {
     let error = update_checked(&db, second).await.unwrap_err();
     assert_eq!(
         (error.status(), error.code()),
-        (StatusCode::CONFLICT, Some(STALE_RECORD))
+        (StatusCode::CONFLICT, Some(VERSION_CONFLICT))
     );
     let stored = post::Entity::find_by_id(1_i64).one(&db).await.unwrap();
     assert_eq!(
@@ -77,7 +77,7 @@ async fn stale_lock_versions_are_refused_on_a_real_database() {
     let error = update_checked(&db, saved.into_active_model())
         .await
         .unwrap_err();
-    assert_eq!(error.code(), Some(STALE_RECORD));
+    assert_eq!(error.code(), Some(VERSION_CONFLICT));
 
     db.execute(&drop).await.unwrap();
     db.close().await.unwrap();

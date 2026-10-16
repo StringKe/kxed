@@ -112,7 +112,7 @@ async fn deciding_for_an_identity_keeps_before_gates_outages_and_missing_policie
         .await
         .unwrap_err();
     assert_eq!(missing.status(), StatusCode::INTERNAL_SERVER_ERROR);
-    assert_eq!(missing.code(), Some("policy_missing"));
+    assert_eq!(missing.code(), Some("policy_not_registered"));
 }
 
 /// 隐藏对象的 404 是固定的 JSON，不带资源名与对象 ID，handler 的找不到分支返回同一个 `AppErr` 就逐字节相同。

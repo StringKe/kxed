@@ -190,7 +190,7 @@ account_command! {
         name = "fly user delete",
         destructive,
         plugin = FlyAccountPlugin,
-        about = "Delete an account with its memberships and second factor; its sessions are revoked and the username can be used again",
+        about = "Delete an account with its memberships and two-factor secret; its sessions are revoked and the username can be used again",
         long_about = "Rows that the application keeps for this account id (orders, audit entries) stay. When such rows reference the account through a foreign key, the command fails with account_referenced and changes nothing; delete or reassign those rows first. To keep the account but stop sign-ins, use fly user disable."
     )]
     struct UserDelete;

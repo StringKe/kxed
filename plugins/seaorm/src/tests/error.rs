@@ -89,7 +89,7 @@ async fn real_constraint_violations_are_409() {
     let response = AppErr::from(duplicate);
     assert_eq!(response.class(), FailureClass::Settled);
     assert_eq!(response.status(), StatusCode::CONFLICT);
-    assert_eq!(response.code(), Some("database_duplicate"));
+    assert_eq!(response.code(), Some("database_unique_violation"));
 
     let orphan = db
         .execute_unprepared("INSERT INTO notes (id, owner) VALUES (1, 2)")
@@ -97,7 +97,7 @@ async fn real_constraint_violations_are_409() {
         .unwrap_err();
     let response = AppErr::from(orphan);
     assert_eq!(response.status(), StatusCode::CONFLICT);
-    assert_eq!(response.code(), Some("database_foreign_key"));
+    assert_eq!(response.code(), Some("database_foreign_key_violation"));
 }
 
 /// 另一连接持有写锁时的 `SQLITE_BUSY` 是语句被拒，原样重发可能成功。

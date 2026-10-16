@@ -269,7 +269,7 @@ When the password is right but the stored hash uses parameters other than `auth.
 
 ## Password confirmation and two-factor setup
 
-`/me/password` carries `require_recent_auth(Duration::from_secs(900))`: the `x-password-confirmation` header must hold a confirmation token issued for this login within the last 15 minutes, otherwise the answer is 403 `reauthentication_required` and the client asks for the password.
+`/me/password` carries `require_recent_auth(Duration::from_secs(900))`: the `x-password-confirmation` header must hold a confirmation token issued for this login within the last 15 minutes, otherwise the answer is 403 `auth_password_confirmation_required` and the client asks for the password.
 
 `confirm_password` hands the current account's hash to `ctx.recent_auth()?.confirm(..)`: a wrong password returns 422 `invalid_password`, and 5 failures for one account within 300 seconds return 429 `rate_limited`. The token is signed with `app.key`, which is why the verification section generates one first; how a form application keeps the token in its session is in [password confirmation in the auth README](../../../plugins/auth/README.md#确认密码).
 
@@ -355,7 +355,7 @@ App::new()
     .gate_before(|_, grants| grants.has_role("super-admin").then_some(Decision::Allow));
 ```
 
-`Decision::Deny` returns 403, and `Decision::NotFound` returns 404 so the caller does not learn that the object exists. The rules of `gate_before` run before every Policy and take effect when they return `Some`, which suits a global allow such as a super admin. To decide only whether to show a button, write `ctx.can("update", &post).await?`, which gives `false` on refusal. A type without a registered Policy returns 500 `policy_missing`; the full table of decisions and status codes is in [object-level authorization in the authentication contract](../../AUTH.md#对象级授权).
+`Decision::Deny` returns 403, and `Decision::NotFound` returns 404 so the caller does not learn that the object exists. The rules of `gate_before` run before every Policy and take effect when they return `Some`, which suits a global allow such as a super admin. To decide only whether to show a button, write `ctx.can("update", &post).await?`, which gives `false` on refusal. A type without a registered Policy returns 500 `policy_not_registered`; the full table of decisions and status codes is in [object-level authorization in the authentication contract](../../AUTH.md#对象级授权).
 
 Tasks, Residents, durable subscribers and `#[dispatch]` functions have no request identity, so `require_*` and `authorize` always return 401. The handler turns the current identity into a `TaskIdentity` field with `who.for_task()` and puts it into the Task, and the Task decides on its behalf (Laravel's `Gate::forUser($user)`):
 

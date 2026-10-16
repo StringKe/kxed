@@ -2,6 +2,7 @@
 //! Markdown、告警规则与生产 `.rs` 的 `///`、`//!` 行。历史记录（CHANGELOG、UPGRADING、verification）照旧保留原文，
 //! UPGRADING「改后」的代码块会被读者照抄，按现行写法检查，散文提到旧名字时要链接现行小节（`upgrading_links`）。
 
+use super::code_renames::CODE_RENAMES;
 use super::patch_retirement::HISTORY;
 use super::renames::RENAMES;
 use super::{markdown, read, upgrading_links, Tracked};
@@ -236,10 +237,11 @@ pub(super) fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
     for path in tracked.files().filter(|path| is_production_rust(path)) {
         documents.push((path.to_owned(), doc_lines(&read(root, path)?)));
     }
+    let renames = || RENAMES.iter().chain(CODE_RENAMES);
     let removed: Vec<(&str, &str)> = REMOVED
         .iter()
         .copied()
-        .chain(RENAMES.iter().map(|(name, current, _)| (*name, *current)))
+        .chain(renames().map(|(name, current, _)| (*name, *current)))
         .collect();
     let mut failures = Vec::new();
     if tracked.is_file(UPGRADING) {
@@ -248,7 +250,7 @@ pub(super) fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
         let sections: Vec<(&str, &str)> = upgrading_links::CURRENT_SECTIONS
             .iter()
             .copied()
-            .chain(RENAMES.iter().map(|(name, _, section)| (*name, *section)))
+            .chain(renames().map(|(name, _, section)| (*name, *section)))
             .collect();
         failures.extend(upgrading_links::check(&source, &removed, &sections));
     }

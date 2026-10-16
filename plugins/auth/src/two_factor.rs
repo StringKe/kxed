@@ -15,7 +15,7 @@ use subtle::ConstantTimeEq;
 pub const LOGIN_CHALLENGE_TTL: Duration = Duration::from_secs(300);
 
 /// 第二步按账户计数的额度：300 秒内 5 次，与 Fly 的二次验证相同；验过即清零，满额返回 429 `rate_limited`，
-/// 同时写 `second-factor failures reached the limit` warn 并计入 `kxed_auth_login_limit_saturated_total{limit="two_factor"}`。
+/// 同时写 `two-factor failures reached the limit` warn 并计入 `kxed_auth_login_limit_saturated_total{limit="two_factor"}`。
 pub const TWO_FACTOR_QUOTA: RateQuota =
     RateQuota::per("auth-two-factor", 5, Duration::from_secs(300), 5);
 
@@ -159,13 +159,13 @@ impl PendingLogin {
         };
         if !accepted {
             return Err(
-                AppErr::new(StatusCode::UNAUTHORIZED, "invalid second factor")
+                AppErr::new(StatusCode::UNAUTHORIZED, "invalid two-factor code")
                     .with_code("invalid_two_factor"),
             );
         }
         // 码已消费：清零失败时额度照常按时间补回，这次登录仍然成立。
         if let Err(error) = self.limiter.clear(&TWO_FACTOR_QUOTA, &self.limit_key).await {
-            tracing::warn!(%error, "second-factor failure count was not cleared");
+            tracing::warn!(%error, "two-factor failure count was not cleared");
         }
         Ok(AuthPrincipal {
             subject: self.subject,
@@ -184,7 +184,7 @@ pub(crate) async fn admit_two_factor(limiter: &RateLimiter, key: &str) -> Result
                 user = key,
                 limit = TWO_FACTOR_QUOTA.burst(),
                 suppressed,
-                "second-factor failures reached the limit"
+                "two-factor failures reached the limit"
             );
         }
     }

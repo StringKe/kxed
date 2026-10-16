@@ -82,8 +82,8 @@ Cron 侧另有九项：`cron_schedules`、`cron_occurrences`、`cron_scan_limit`
 | 错误 | 触发条件 | 等待 | HTTP code | 指标 | `class() == NotExecuted` |
 | --- | --- | --- | --- | --- | --- |
 | `TaskSubmitError::AdmissionTimeout`（Cron 注册与 Map emit 同名） | ready 或 scheduled 队列满 | 等到 `admission_timeout` | 503 `task_admission_timeout` | `kxed_task_reject_total{reason="timeout"}` | true |
-| `TaskSubmitError::ResultsFull` | 结果保留区满 | 不等 | 503 `task_results_full` | `kxed_task_reject_total{reason="results_full"}` | true |
-| `TaskStoreError::Overloaded` | SQLite 与 MySQL 的 group commit 队列满，或接纳在所在批次开始前到期；PostgreSQL、TiDB 接纳在取得许可、连接、BEGIN 前到期；SQL 连接池已满且没有空闲连接时等连接超时（包括 `connect` 自建池上 BEGIN 的本地期限到期），数据库黑洞期间连接被挂住的语句占满也算。池未满时的超时来自新建连接失败，仍是 `Unavailable` | 队列满不等；等许可或连接时到调用方期限为止 | 503 `task_storage_overloaded` | `kxed_task_reject_total{reason="overload"}` | true |
+| `TaskSubmitError::ResultsFull` | 结果保留区满 | 不等 | 503 `task_result_capacity_exceeded` | `kxed_task_reject_total{reason="results_full"}` | true |
+| `TaskStoreError::Overloaded` | SQLite 与 MySQL 的 group commit 队列满，或接纳在所在批次开始前到期；PostgreSQL、TiDB 接纳在取得许可、连接、BEGIN 前到期；SQL 连接池已满且没有空闲连接时等连接超时（包括 `connect` 自建池上 BEGIN 的本地期限到期），数据库黑洞期间连接被挂住的语句占满也算。池未满时的超时来自新建连接失败，仍是 `Unavailable` | 队列满不等；等许可或连接时到调用方期限为止 | 503 `task_storage_busy` | `kxed_task_reject_total{reason="overload"}` | true |
 | 远端执行 `Busy`（内部应答） | 接收端 ready、result 或 running 额度不足 | 不等 | 不出现在 HTTP，协调者回落本机或交给 `RetryPolicy` | `kxed_task_remote_execute_total{outcome="fallback"}` 或 `{outcome="affinity_unavailable"}` | - |
 | Resident `Busy` | 实例数、mailbox 深度或 id 字节预算已满 | 不等 | 503 `resident_busy` | `kxed_resident_activate_reject_total`、`kxed_resident_mailbox_reject_total` | true |
 | dispatch `Reject::Busy` | 发送队列、在途预算或对端容量已满 | 不等 | 503 | - | true |
@@ -107,7 +107,7 @@ Cron 侧另有九项：`cron_schedules`、`cron_occurrences`、`cron_scan_limit`
 
 后台领取、续租、检查点、结算、清理与 Cron 扫描把 `Overloaded` 与 `Unavailable` 同样当作瞬时错误，按存储重试间隔退避。
 
-提交、读取与控制错误的分类只有 `CallFailure` 一份实现（prelude 已匿名引入），错误类型上没有同名的 inherent 方法：`class()` 给出分类，只有确定没生效、稍后原样重试可能成功的错误（含存储 `Overloaded`）是 `NotExecuted`。`TaskSubmitError` 的 `may_have_executed()` 只对存储确认丢失（`CommitUnknown`）为 true，此时 `commit_unknown_id()` 给出 TaskId，应按它查询或用同一幂等键重提，而不是当作失败重做。在 `#[on(E, every_process)]` 订阅里提交得到的 `ForbiddenOrigin` 是写法问题，code 为 `task_forbidden_origin`（500，`Settled`），由这类订阅里 emit 触发的订阅沿用发布方来源，同样得到它；改法是改用缺省的 `#[on(E)]`、`#[on(E, durable)]`，或在发出 Event 的一侧提交。这些错误都实现 `From<_> for kxed_core::AppErr`：确定未执行的容量与关闭类为 503，确认丢失为 504 并带 `task_id`，请求本身非法为 4xx，存储内部错误为响应体固定 `internal error` 的 500，原文只写日志。
+提交、读取与控制错误的分类只有 `CallFailure` 一份实现（prelude 已匿名引入），错误类型上没有同名的 inherent 方法：`class()` 给出分类，只有确定没生效、稍后原样重试可能成功的错误（含存储 `Overloaded`）是 `NotExecuted`。`TaskSubmitError` 的 `may_have_executed()` 只对存储确认丢失（`CommitUnknown`）为 true，此时 `commit_unknown_id()` 给出 TaskId，应按它查询或用同一幂等键重提，而不是当作失败重做。在 `#[on(E, every_process)]` 订阅里提交得到的 `ForbiddenOrigin` 是写法问题，code 为 `task_origin_forbidden`（500，`Settled`），由这类订阅里 emit 触发的订阅沿用发布方来源，同样得到它；改法是改用缺省的 `#[on(E)]`、`#[on(E, durable)]`，或在发出 Event 的一侧提交。这些错误都实现 `From<_> for kxed_core::AppErr`：确定未执行的容量与关闭类为 503，确认丢失为 504 并带 `task_id`，请求本身非法为 4xx，存储内部错误为响应体固定 `internal error` 的 500，原文只写日志。
 
 ## 事务内提交
 
@@ -117,7 +117,7 @@ SQL 存储下 `ctx.submit(task).within(&txn).await?` 把接纳写进调用方的
 
 - 事务与 Task 存储（或注入的 SQL 存储）必须是同一个库、同一个 schema，sea-orm 版本与框架一致。
 - 经 `kxed::App` 运行时，没写 `tasks.storage.url`、开了 `seaorm-*` 且 `database.url` 指向 SQL 库（内存 SQLite 除外）时 Task 存储就是业务库，只写 `database.url` 即可；都没有时 Task 存储是单独的 SQLite 文件 `kxed-tasks.sqlite`，业务数据在另一个库时把 `tasks.storage.url` 指到那个库。规则见 [配置参考](../../docs/CONFIGURATION.md) 的 `tasks.storage.url` 行。事务用 `kxed_task::storage::BeginWrite` 的 `db.begin_write()` 开（SQLite 上以 IMMEDIATE 开始，其他数据库等同 `begin()`）。
-- 事务开在别的库上（方言、库或 schema 不同，同一服务器上另一个库里残留同名 Task 表也算；另一台 PostgreSQL 或 MySQL 服务器上的同名库也算，另一个 TiDB 集群上的同名库查不出来，见 [STORAGE.md](STORAGE.md#事务内接纳)）时，`.within` 返回 `TaskSubmitError::Storage(TaskStoreError::TransactionWrongDatabase)`（500，`Settled`，code `task_transaction_wrong_database`），记录确定没有写入，重试同一个库不会成功。
+- 事务开在别的库上（方言、库或 schema 不同，同一服务器上另一个库里残留同名 Task 表也算；另一台 PostgreSQL 或 MySQL 服务器上的同名库也算，另一个 TiDB 集群上的同名库查不出来，见 [STORAGE.md](STORAGE.md#事务内接纳)）时，`.within` 返回 `TaskSubmitError::Storage(TaskStoreError::TransactionWrongDatabase)`（500，`Settled`，code `task_transaction_database_mismatch`），记录确定没有写入，重试同一个库不会成功。
 - 调用方连接断开或语句因锁等待被拒时返回 `Unavailable`（503），调用方事务随之回滚。
 - 不支持 `.cancellation`（返回 `InvalidOptions(TransactionLinkedCancellation)`）。
 - 显式内存模式或 Redis 存储返回 `TransactionUnsupported`（500，code `task_transaction_unsupported`，文案写明改法）。

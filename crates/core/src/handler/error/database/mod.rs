@@ -69,8 +69,8 @@ impl Kind {
             Self::Unavailable => "database_unavailable",
             Self::Busy => "database_busy",
             Self::ConnectionLost => "database_connection_lost",
-            Self::Duplicate => "database_duplicate",
-            Self::ForeignKey => "database_foreign_key",
+            Self::Duplicate => "database_unique_violation",
+            Self::ForeignKey => "database_foreign_key_violation",
             Self::NotFound => "not_found",
             Self::Other => "database_failed",
         }

@@ -133,7 +133,7 @@ async fn audited_notes_record_the_requesting_user(user: &TestClient) {
     assert_eq!(touched["created_at"], created["created_at"]);
 }
 
-/// 两人读到同一版本后先后提交：后到的 409 `stale_record`，记录保持先提交的人写下的值。
+/// 两人读到同一版本后先后提交：后到的 409 `database_version_conflict`，记录保持先提交的人写下的值。
 async fn stale_edits_are_refused(user: &TestClient) {
     let created: Value = user
         .post_json("/private/notes", &json!({ "title": "draft" }))
@@ -154,7 +154,7 @@ async fn stale_edits_are_refused(user: &TestClient) {
     user.put_json(&path, &json!({ "title": "second", "lock_version": 0 }))
         .await
         .assert_status(409)
-        .assert_error_code("stale_record");
+        .assert_error_code("database_version_conflict");
     user.get_json(&path)
         .await
         .assert_status(200)

@@ -116,7 +116,7 @@ impl CallFailure for DurableDeliveryError {
             Self::Rejected { .. } => "event_durable_rejected",
             Self::Failed { .. } => "event_durable_failed",
             Self::Settled { .. } => "event_durable_settled",
-            Self::NotAccepted { .. } => "event_committed_not_accepted",
+            Self::NotAccepted { .. } => "event_committed_not_executed",
         }
     }
 
