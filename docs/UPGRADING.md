@@ -7764,7 +7764,7 @@ KXED__FLY__ACCOUNTS__PREVIOUS_TOTP_KEYS='["<64 hex>"]' ./app serve
 
 ## observability-names
 
-引入提交：Unreleased
+引入提交：`b85fee45`（2026-10-16）
 
 指标名按 `kxed_<域>_<主语>[_<事件>]_<单位>` 统一：结局计数器原来同时有 `_reject_total` 与 `_rejected_total`、`_failure_total` 与 `_failures_total`、`_failed_total` 几种写法，在途 gauge 有 `_inflight` 与 `_in_flight` 两种拼法，主语单复数混用，TLS 证书过期时刻没有用 Prometheus 的 `_timestamp_seconds` 后缀，连接写出的两个指标挂在与 HTTP 客户端同名的 `outbound` 域下。标签与告警名同样只保留一种写法：操作名叫 `operation`，结局叫 `outcome`；告警名带上表达式所用指标的域，`increase(..) > 0` 的一次性事件用过去分词。指标的取值、标签取值与告警表达式的判据都不变，只有名字变化。`kxed_authz_*` 与 `kxed_placement_*`、`kxed_fabric_placement_*` 不在此列。
 
@@ -7847,7 +7847,7 @@ expr: sum without (operation) (rate(kxed_session_backend_error_total[5m])) > 0
 
 ## host-variable-names
 
-引入提交：Unreleased
+引入提交：`f0482c3f`（2026-10-16）
 
 `deploy/compose` 的 `n1`、`nginx`、`caddy` 从 host 变量 `KXED_APP_KEY`、`KXED_AUTH_JWT_SECRET` 注入容器里的 `KXED__APP__KEY`、`KXED__AUTH__JWT__SECRET`，同一项配置在 host 与容器里是两个名字，只差一个下划线的写法被配置加载器静默忽略。benchmark 的变量也没有统一前缀：性能面 worker 用 `KXED_SURFACE_*`，同一工具的其他变量是 `KXED_SURFACES_*`；Task 与 Event 基准把领域写在 `BENCH` 前面，与 `KXED_BENCH_LAUNCHER` 等变量的顺序相反；S23 的 Meilisearch 变量写成缩写 `MEILI`。这些变量只出现在参考部署与仓库自己的基准里，应用代码不受影响。
 
@@ -7878,7 +7878,7 @@ KXED_BENCH_TASK_DATABASE_URL=postgres://kxed@127.0.0.1/kxed_bench ./target/relea
 
 ## mailer-token-issue
 
-引入提交：Unreleased
+引入提交：`f0482c3f`（2026-10-16）
 
 mailer 示例签发演示 token 的命令只有一段 `token`，没有动作；应用命令的路径是「域、动作」，单段只留给框架内建命令。命令改为 `token issue`，参数不变。
 
@@ -7900,7 +7900,7 @@ cargo run --quiet --locked -p kxed-example-mailer -- token issue 1 ada@example.c
 
 ## command-registration-name
 
-引入提交：Unreleased
+引入提交：`f0482c3f`（2026-10-16）
 
 命令的静态登记 `kxed_core::command::CommandDecl` 用了缩写 `Decl`，同类登记项在 Task 与 Resident 里叫 `TaskRegistration`、`ResidentRegistration`。类型改名 `CommandRegistration`，列出全部登记的函数 `command_decls()` 改名 `command_registrations()`，字段与行为不变。`#[derive(Command)]` 的命令不用改；手写登记或在测试里按路径查登记的代码改名。
 
