@@ -192,7 +192,7 @@ fn assert_forward_metrics(port: u16) -> Result<()> {
     ensure!(resp.status == 200, "metrics returned {}", resp.status);
     let body = std::str::from_utf8(&resp.body)?;
     for op in ["message", "upload_auth", "upload_commit"] {
-        let prefix = format!("kxed_livecell_forward_total{{op=\"{op}\",outcome=\"ok\"}}");
+        let prefix = format!("kxed_livecell_forward_total{{operation=\"{op}\",outcome=\"ok\"}}");
         let val = metric_value(body, &prefix).context(format!("missing metric {prefix}"))?;
         ensure!(val >= 1.0, "metric {prefix} expected >= 1, got {val}");
     }

@@ -106,7 +106,7 @@ async fn server_errors_and_handler_panics_are_reported_once_each() {
     let running = reporting_app(sender).start().await.expect("start");
     let metrics = http_get(running.http, "/metrics", "").await;
     assert!(
-        metrics.contains("\nkxed_error_report_dropped_total 0\n"),
+        metrics.contains("\nkxed_error_report_drop_total 0\n"),
         "{metrics}"
     );
 

@@ -126,7 +126,7 @@ async fn an_inbound_hello_from_another_version_is_counted_separately() {
     .expect("a Hello version mismatch was not counted");
     assert!(handle
         .render_metrics()
-        .contains("kxed_fabric_accept_handshake_failed_total 0"));
+        .contains("kxed_fabric_accept_handshake_failure_total 0"));
     drop(stream);
     handle.shutdown().await;
 }

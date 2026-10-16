@@ -75,7 +75,7 @@ async fn concurrent_graphs_make_progress_with_one_database_connection() {
     assert_eq!(host.children.finished.load(Ordering::Acquire), 128);
     host.service.shutdown().await.unwrap();
     for line in host.service.render_metrics().lines().filter(|line| {
-        line.starts_with("kxed_task_storage_errors_total{")
+        line.starts_with("kxed_task_storage_error_total{")
             || [
                 "kxed_task_running ",
                 "kxed_task_roots ",

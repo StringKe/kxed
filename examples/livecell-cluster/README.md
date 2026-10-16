@@ -18,7 +18,7 @@ cargo xtask livecell-cluster-smoke
 
 1. **Pinned 归址转发**。Node A 铸造的 page token 是 48 个十六进制字符，前 16 位是 Node A 的 pinned tag。带这个 token 向 Node B 发一次 `kind:"event"` 的 `POST /_livecell`，Node B 判定自己不是 owner，经 Fabric 向 Node A 发起 `ask_owner`，把 Node A 执行出的 morph 结果回给浏览器。
 2. **共享存储上传**。同样带 Node A 的 token 向 Node B 发 `POST /_livecell/upload`。Node B 先向 Node A 申请票据，再在本机调 `UploadHandler` 把字节写进共享目录，最后向 Node A 发起 commit 挂载。文件字节不过 mesh，断言检查共享目录里真的出现了 `<page token>-avatar.png` 且内容一致。
-3. **转发指标**。Node B 的 `/metrics` 上 `kxed_livecell_forward_total{op="message",outcome="ok"}`、`op="upload_auth"` 与 `op="upload_commit"` 三条都不小于 1。
+3. **转发指标**。Node B 的 `/metrics` 上 `kxed_livecell_forward_total{operation="message",outcome="ok"}`、`operation="upload_auth"` 与 `operation="upload_commit"` 三条都不小于 1。
 4. **push 跨进程扇出**。在 Node B 上建立一条真实 WebSocket 连接并 connect 到 Node B 自己的 page，先确认 Node A 的 `/cluster-broadcast` 对匿名 POST、错误 token 返回 `401`，对 GET 返回 `405`，再带门禁注入的 token 请求 `POST /cluster-broadcast`。Node A 上的 `runtime.push("cluster:broadcast", ...)` 必须经 Fabric relay 到 Node B，并投递到那条连接上。接着在同一条连接上验证 publish：`POST /cluster-publish` 让 Node A 调 `runtime.publish("cluster:announcements", ...)`，只有消息过 mesh，Node B 的 page 在本机执行 `info` 后重渲染，连接收到带 `Announcement: cluster-publish-smoke` 的 morph；匿名 POST 同样是 `401`。
 5. **owner SIGKILL 之后的重挂**。给 Node A 发 SIGKILL，不给它任何清理机会。此后带旧 token 向 Node B 发普通 event，Node B 走完 `gone_grace` 后返回 `200` 且体为 `{"kind":"remount",...}`，并回显触发它的 `event_id`；浏览器据此让在途命令失败。接着带同一个旧 token 与表单快照发 `kind:"remount"`，必须拿回真正的 morph、一个新的 48 hex token，以及快照里 `field:note` 的原值。同一个 `(page, event_id)` 再发一次返回同一个 token，不新铸 page。
 6. **新 mount 归属存活节点**。SIGKILL 之后重新 `GET /`，新 token 仍是 48 hex，且前 16 位与 Node B 的 tag 相同。

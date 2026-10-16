@@ -59,7 +59,7 @@ tests:
               severity: warning
             exp_annotations:
               summary: kxed keeps dropping UDP datagrams because every handler slot is busy
-              description: Inbound UDP datagrams have been dropped with reason handler_capacity in every five-minute window for ten minutes. Compare kxed_udp_handlers_in_flight with the handler limit, look for a slow business handler or a datagram flood, and scale out. UDP delivery is at-most-once, so the dropped datagrams are lost.
+              description: Inbound UDP datagrams have been dropped with reason handler_capacity in every five-minute window for ten minutes. Compare kxed_udp_handler_in_flight with the handler limit, look for a slow business handler or a datagram flood, and scale out. UDP delivery is at-most-once, so the dropped datagrams are lost.
 
   - interval: 1m
     input_series:
@@ -82,7 +82,7 @@ tests:
               severity: warning
             exp_annotations:
               summary: kxed Resident mailboxes keep rejecting calls
-              description: Resident mailboxes have rejected calls (reason full, bytes or closed) in every five-minute window for ten minutes, and callers get Busy. Check kxed_resident_mailbox_depth for the hot entity, kxed_resident_handle_inflight and kxed_resident_handle_seconds_total for a slow handler, and whether one key receives disproportionate traffic. Closed rejections also follow an entity that is being deactivated or relocated repeatedly.
+              description: Resident mailboxes have rejected calls (reason full, bytes or closed) in every five-minute window for ten minutes, and callers get Busy. Check kxed_resident_mailbox_depth for the hot entity, kxed_resident_handle_in_flight and kxed_resident_handle_seconds_total for a slow handler, and whether one key receives disproportionate traffic. Closed rejections also follow an entity that is being deactivated or relocated repeatedly.
 
   # app-1 平均 2 次每秒；app-2 平均 0.5 次每秒低于阈值，app-3 只持续 3 分钟，都必须静默。
   - interval: 1m
@@ -155,26 +155,26 @@ tests:
               severity: warning
             exp_annotations:
               summary: kxed search index is more than five minutes behind its outbox
-              description: The oldest unprocessed search outbox row of one index has been older than five minutes for ten minutes, so search results miss recent writes. Check kxed_search_sync_relay_round_failures_total and kxed_search_sync_relay_last_success_timestamp_seconds for a stalled relay, the engine availability, and kxed_search_sync_pending for a backlog that outpaces the relay.
+              description: The oldest unprocessed search outbox row of one index has been older than five minutes for ten minutes, so search results miss recent writes. Check kxed_search_sync_relay_round_failure_total and kxed_search_sync_relay_last_success_timestamp_seconds for a stalled relay, the engine availability, and kxed_search_sync_pending for a backlog that outpaces the relay.
 
   # app-1 的 relay 持续失败而 lag 冻结在阈值以下，app-4 从未成功过，都必须告警；app-2 失败但仍有成功轮次，app-3 没有失败，都必须静默。
   - interval: 1m
     input_series:
       - series: 'kxed_search_sync_lag_seconds{job="kxed",instance="app-1",index="items"}'
         values: '100x40'
-      - series: 'kxed_search_sync_relay_round_failures_total{job="kxed",instance="app-1"}'
+      - series: 'kxed_search_sync_relay_round_failure_total{job="kxed",instance="app-1"}'
         values: '0+1x40'
       - series: 'kxed_search_sync_relay_last_success_timestamp_seconds{job="kxed",instance="app-1"}'
         values: '60x40'
-      - series: 'kxed_search_sync_relay_round_failures_total{job="kxed",instance="app-2"}'
+      - series: 'kxed_search_sync_relay_round_failure_total{job="kxed",instance="app-2"}'
         values: '0+1x40'
       - series: 'kxed_search_sync_relay_last_success_timestamp_seconds{job="kxed",instance="app-2"}'
         values: '0+60x40'
-      - series: 'kxed_search_sync_relay_round_failures_total{job="kxed",instance="app-3"}'
+      - series: 'kxed_search_sync_relay_round_failure_total{job="kxed",instance="app-3"}'
         values: '0x40'
       - series: 'kxed_search_sync_relay_last_success_timestamp_seconds{job="kxed",instance="app-3"}'
         values: '60x40'
-      - series: 'kxed_search_sync_relay_round_failures_total{job="kxed",instance="app-4"}'
+      - series: 'kxed_search_sync_relay_round_failure_total{job="kxed",instance="app-4"}'
         values: '0+1x40'
     alert_rule_test:
       - eval_time: 8m
@@ -230,11 +230,11 @@ tests:
         values: '0+1x40'
       - series: 'kxed_authz_decisions_total{job="kxed",instance="app-2",guard="user",outcome="unavailable"}'
         values: '0+1x40'
-      - series: 'kxed_session_backend_errors_total{job="kxed",instance="app-3",op="load"}'
+      - series: 'kxed_session_backend_error_total{job="kxed",instance="app-3",operation="load"}'
         values: '0+1x40'
       - series: 'kxed_auth_unavailable_total{job="kxed",instance="app-4",cause="store"}'
         values: '0+0x40'
-      - series: 'kxed_session_backend_errors_total{job="kxed",instance="app-5",op="save"}'
+      - series: 'kxed_session_backend_error_total{job="kxed",instance="app-5",operation="save"}'
         values: '0 1 2 3 3x40'
     alert_rule_test:
       - eval_time: 3m
@@ -249,34 +249,34 @@ tests:
               severity: critical
             exp_annotations:
               summary: kxed authentication or session storage keeps failing
-              description: The authentication store or validator, an authorization grants source, or the HTTP session backend has failed in every five-minute window for five minutes, so the affected requests end in 503 with Retry-After although readiness may stay green. Read kxed_auth_unavailable_total by cause, kxed_auth_store_timeouts_total by guard and path, kxed_authz_decisions_total with outcome unavailable and kxed_session_backend_errors_total by op to find the failing store, then check its database or Redis availability, credentials and latency.
+              description: The authentication store or validator, an authorization grants source, or the HTTP session backend has failed in every five-minute window for five minutes, so the affected requests end in 503 with Retry-After although readiness may stay green. Read kxed_auth_unavailable_total by cause, kxed_auth_store_timeout_total by guard and path, kxed_authz_decisions_total with outcome unavailable and kxed_session_backend_error_total by op to find the failing store, then check its database or Redis availability, credentials and latency.
           - exp_labels:
               instance: app-2
               job: kxed
               severity: critical
             exp_annotations:
               summary: kxed authentication or session storage keeps failing
-              description: The authentication store or validator, an authorization grants source, or the HTTP session backend has failed in every five-minute window for five minutes, so the affected requests end in 503 with Retry-After although readiness may stay green. Read kxed_auth_unavailable_total by cause, kxed_auth_store_timeouts_total by guard and path, kxed_authz_decisions_total with outcome unavailable and kxed_session_backend_errors_total by op to find the failing store, then check its database or Redis availability, credentials and latency.
+              description: The authentication store or validator, an authorization grants source, or the HTTP session backend has failed in every five-minute window for five minutes, so the affected requests end in 503 with Retry-After although readiness may stay green. Read kxed_auth_unavailable_total by cause, kxed_auth_store_timeout_total by guard and path, kxed_authz_decisions_total with outcome unavailable and kxed_session_backend_error_total by op to find the failing store, then check its database or Redis availability, credentials and latency.
           - exp_labels:
               instance: app-3
               job: kxed
               severity: critical
             exp_annotations:
               summary: kxed authentication or session storage keeps failing
-              description: The authentication store or validator, an authorization grants source, or the HTTP session backend has failed in every five-minute window for five minutes, so the affected requests end in 503 with Retry-After although readiness may stay green. Read kxed_auth_unavailable_total by cause, kxed_auth_store_timeouts_total by guard and path, kxed_authz_decisions_total with outcome unavailable and kxed_session_backend_errors_total by op to find the failing store, then check its database or Redis availability, credentials and latency.
+              description: The authentication store or validator, an authorization grants source, or the HTTP session backend has failed in every five-minute window for five minutes, so the affected requests end in 503 with Retry-After although readiness may stay green. Read kxed_auth_unavailable_total by cause, kxed_auth_store_timeout_total by guard and path, kxed_authz_decisions_total with outcome unavailable and kxed_session_backend_error_total by op to find the failing store, then check its database or Redis availability, credentials and latency.
 
   # 三个有界资源各有一个进程持续拒绝；app-4 没有拒绝，app-5 只拒绝 3 分钟，必须静默。
   - interval: 1m
     input_series:
-      - series: 'kxed_livecell_mount_capacity_rejected_total{job="kxed",instance="app-1"}'
+      - series: 'kxed_livecell_mount_capacity_reject_total{job="kxed",instance="app-1"}'
         values: '0+1x40'
-      - series: 'kxed_livecell_command_busy_rejected_total{job="kxed",instance="app-2"}'
+      - series: 'kxed_livecell_command_busy_reject_total{job="kxed",instance="app-2"}'
         values: '0+1x40'
-      - series: 'kxed_livecell_upload_budget_rejected_total{job="kxed",instance="app-3"}'
+      - series: 'kxed_livecell_upload_budget_reject_total{job="kxed",instance="app-3"}'
         values: '0+1x40'
-      - series: 'kxed_livecell_mount_capacity_rejected_total{job="kxed",instance="app-4"}'
+      - series: 'kxed_livecell_mount_capacity_reject_total{job="kxed",instance="app-4"}'
         values: '0+0x40'
-      - series: 'kxed_livecell_command_busy_rejected_total{job="kxed",instance="app-5"}'
+      - series: 'kxed_livecell_command_busy_reject_total{job="kxed",instance="app-5"}'
         values: '0 1 2 3 3x40'
     alert_rule_test:
       - eval_time: 8m
@@ -291,18 +291,18 @@ tests:
               severity: warning
             exp_annotations:
               summary: kxed Livecell keeps rejecting mounts, commands or uploads
-              description: Livecell has rejected page mounts for capacity, commands for a full page queue, or uploads for the in-flight byte budget in every five-minute window for ten minutes. Compare the three kxed_livecell_*_rejected_total counters to find the exhausted bound, then scale out or raise the matching livecell limit within the memory budget.
+              description: Livecell has rejected page mounts for capacity, commands for a full page queue, or uploads for the in-flight byte budget in every five-minute window for ten minutes. Compare the three kxed_livecell_*_reject_total counters to find the exhausted bound, then scale out or raise the matching livecell limit within the memory budget.
           - exp_labels:
               instance: app-2
               job: kxed
               severity: warning
             exp_annotations:
               summary: kxed Livecell keeps rejecting mounts, commands or uploads
-              description: Livecell has rejected page mounts for capacity, commands for a full page queue, or uploads for the in-flight byte budget in every five-minute window for ten minutes. Compare the three kxed_livecell_*_rejected_total counters to find the exhausted bound, then scale out or raise the matching livecell limit within the memory budget.
+              description: Livecell has rejected page mounts for capacity, commands for a full page queue, or uploads for the in-flight byte budget in every five-minute window for ten minutes. Compare the three kxed_livecell_*_reject_total counters to find the exhausted bound, then scale out or raise the matching livecell limit within the memory budget.
           - exp_labels:
               instance: app-3
               job: kxed
               severity: warning
             exp_annotations:
               summary: kxed Livecell keeps rejecting mounts, commands or uploads
-              description: Livecell has rejected page mounts for capacity, commands for a full page queue, or uploads for the in-flight byte budget in every five-minute window for ten minutes. Compare the three kxed_livecell_*_rejected_total counters to find the exhausted bound, then scale out or raise the matching livecell limit within the memory budget.
+              description: Livecell has rejected page mounts for capacity, commands for a full page queue, or uploads for the in-flight byte budget in every five-minute window for ten minutes. Compare the three kxed_livecell_*_reject_total counters to find the exhausted bound, then scale out or raise the matching livecell limit within the memory budget.

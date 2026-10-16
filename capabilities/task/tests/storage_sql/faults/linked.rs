@@ -211,7 +211,7 @@ async fn transient_cancellation_failure_and_lost_reply_are_retried() {
     let metric = host.service.render_metrics();
     let errors: u64 = metric
         .lines()
-        .find_map(|line| line.strip_prefix("kxed_task_storage_errors_total{operation=\"cancel\"} "))
+        .find_map(|line| line.strip_prefix("kxed_task_storage_error_total{operation=\"cancel\"} "))
         .unwrap()
         .parse()
         .unwrap();
@@ -313,7 +313,7 @@ async fn a_corrupt_linked_record_stops_only_its_own_watch() {
     until(|| {
         host.service
             .render_metrics()
-            .contains("kxed_task_storage_errors_total{operation=\"record\"} 1\n")
+            .contains("kxed_task_storage_error_total{operation=\"record\"} 1\n")
     })
     .await;
     let other = host.service.submit(probe()).max_result(128).await.unwrap();

@@ -94,8 +94,8 @@ async fn a_claim_committed_after_its_deadline_releases_the_leases_it_took() {
     assert_eq!(outcome.as_ref(), &TaskOutcome::Succeeded((1, 0)));
     assert_eq!(store.delay_claim_reply_millis.load(Ordering::Acquire), 0);
     let metrics = host.service.render_metrics();
-    assert!(metrics.contains("kxed_task_storage_errors_total{operation=\"claim\"}"));
-    assert!(!metrics.contains("kxed_task_storage_errors_total{operation=\"claim\"} 0\n"));
+    assert!(metrics.contains("kxed_task_storage_error_total{operation=\"claim\"}"));
+    assert!(!metrics.contains("kxed_task_storage_error_total{operation=\"claim\"} 0\n"));
     host.service.shutdown().await.unwrap();
 }
 
@@ -111,8 +111,8 @@ async fn a_lane_waits_for_its_timed_out_claim_before_claiming_again() {
     let host = Host::with_settings(store.clone(), 1, config).await;
     tokio::time::sleep(deadline * 7).await;
     let metrics = host.service.render_metrics();
-    assert!(metrics.contains("kxed_task_storage_errors_total{operation=\"claim\"}"));
-    assert!(!metrics.contains("kxed_task_storage_errors_total{operation=\"claim\"} 0\n"));
+    assert!(metrics.contains("kxed_task_storage_error_total{operation=\"claim\"}"));
+    assert!(!metrics.contains("kxed_task_storage_error_total{operation=\"claim\"} 0\n"));
     assert_eq!(store.max_claims_in_flight.load(Ordering::Acquire), 1);
     store.slow_claim_millis.store(0, Ordering::Release);
     let task = host

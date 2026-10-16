@@ -105,7 +105,7 @@ groups:
           summary: kxed cache is local to one process in a cluster
           description: This process joined a multi-node mesh while its cache lives in process memory, so an invalidation on another process does not reach it and the hit ratio is split across processes. Set cache.backend = "redis" with redis.url (facade feature cache-redis), or list cache in fabric.allow_process_local if stale reads across processes are acceptable.
 
-      - alert: KxedRateLimitProcessLocal
+      - alert: KxedSecurityRateLimitProcessLocal
         expr: kxed_security_rate_limit_process_local_clustered == 1
         for: 5m
         labels:
@@ -142,7 +142,7 @@ groups:
           description: Between two samples the Task storage clock drifted by more than one second plus two round trips against this process's monotonic clock; the direction label says which way. Leases, due times and Cron occurrences use that clock, so a jump can expire leases early or fire schedules late. Check NTP on the database host and any failover that switched to a server with another clock.
 
       - alert: KxedLogLinesDropped
-        expr: increase(kxed_log_dropped_lines_total[10m]) > 0
+        expr: increase(kxed_log_line_drop_total[10m]) > 0
         for: 1m
         labels:
           severity: warning

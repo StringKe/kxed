@@ -9,7 +9,7 @@ use kxed_plugin_seaorm::sea_orm::{ConnectionTrait, Database};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-const FAILURES: &str = "kxed_search_sync_relay_round_failures_total";
+const FAILURES: &str = "kxed_search_sync_relay_round_failure_total";
 const LAST_SUCCESS: &str = "kxed_search_sync_relay_last_success_timestamp_seconds";
 const POLL: Duration = Duration::from_millis(100);
 

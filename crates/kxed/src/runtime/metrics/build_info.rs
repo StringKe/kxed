@@ -29,7 +29,7 @@ pub(crate) fn render(output: &mut String, app_version: &str) {
     );
     let _ = writeln!(
         output,
-        "kxed_build_info{{kxed_version=\"{}\",app_version=\"{}\",hello_version=\"{}\",revision=\"{}\",panic=\"{PANIC_STRATEGY}\"}} 1",
+        "kxed_build_info{{kxed_version=\"{}\",app_version=\"{}\",hello_version=\"{}\",revision=\"{}\",panic_strategy=\"{PANIC_STRATEGY}\"}} 1",
         metric_label(KXED_VERSION),
         metric_label(app_version),
         kxed_fabric::HELLO_VERSION,

@@ -17,7 +17,7 @@ use tokio_tungstenite::tungstenite::Message;
 /// 每条消息 24 个 48KiB 分块约 1.1MiB，30 条即越过 32MiB，字节上限先于 32 条的排队上限触发。
 const CHUNKS: usize = 24;
 const CHUNK_BYTES: usize = 48 * 1024;
-const DROPPED: &str = "kxed_livecell_push_dropped_total{reason=\"channel\"} ";
+const DROPPED: &str = "kxed_livecell_push_drop_total{reason=\"channel\"} ";
 
 type Socket =
     tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;

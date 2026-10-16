@@ -231,14 +231,14 @@ perf-smoke 的两项放宽是 S16 预算或任一面过载恢复首次 FAIL 时�
 | Task 放置亲和 key | namespace 与 key 各最多 256 bytes，key 必须非空且是合法 UTF-8 | `capabilities/task/src/identity/affinity.rs` |
 | Process blocking pool | 1..=32 worker，global queue 1024 项，满载同步拒绝 | `crates/core/src/plugin/task_group/blocking.rs` |
 | Security request | body 最多 1GiB；可信转发 header 合计最多 2048 bytes；rate key bucket 最多 65536 | `plugins/security/src/config/mod.rs`、`plugins/security/src/rate.rs` |
-| Session | record 最多 1MiB；memory store 已登录池与匿名池各最多 1000000 条；两池容量之和乘 record 上限的逻辑 payload 最多 256MiB。database 与 Redis 后端不设条数上限：存量约为新建速率 × 存活期 × `session.max_record_bytes`，存活期对已登录 record 是 `session.expiry`，对匿名 record 是它与 `session.anonymous.ttl` 的较早者；Redis 按 key 的 `EXAT` 到期，SQL 过期行没有独立清理任务，每次 create 前至多删 64 条（`EXPIRED_SWEEP_BATCH`），每次 create 因此多一次 DELETE 往返；清理失败计入 `kxed_session_sweep_failures_total` 并写限频 warn，不阻断这次 INSERT，长期没有新建时过期行留在表里 | `plugins/session/src/config/mod.rs`、`plugins/session/src/sql/mod.rs` |
+| Session | record 最多 1MiB；memory store 已登录池与匿名池各最多 1000000 条；两池容量之和乘 record 上限的逻辑 payload 最多 256MiB。database 与 Redis 后端不设条数上限：存量约为新建速率 × 存活期 × `session.max_record_bytes`，存活期对已登录 record 是 `session.expiry`，对匿名 record 是它与 `session.anonymous.ttl` 的较早者；Redis 按 key 的 `EXAT` 到期，SQL 过期行没有独立清理任务，每次 create 前至多删 64 条（`EXPIRED_SWEEP_BATCH`），每次 create 因此多一次 DELETE 往返；清理失败计入 `kxed_session_sweep_failure_total` 并写限频 warn，不阻断这次 INSERT，长期没有新建时过期行留在表里 | `plugins/session/src/config/mod.rs`、`plugins/session/src/sql/mod.rs` |
 | 普通 WebSocket 上的 `require_identity`、`grants` 与 `require_*` | 每次检查的认证存储读取、validator 与 `GuardAccess` 调用次数按身份类型计，检查频率由应用决定，见 [AUTH 撤销与活动](AUTH.md#撤销与活动)；Livecell 服务端推送、带身份的 SSE 与 `kxed::net::channels()` 的带身份连接对同一连接至多每秒一次，channels 连接空闲时也按这个频率复查，N 条带身份的 channels 连接对认证存储约为每秒 N 次读取。没有性能面，吞吐与 p99 UNKNOWN，见 [已知问题](KNOWN-ISSUES.md#缺少验证证据) | `crates/core/src/access/revalidation.rs`、`plugins/auth/src/guards.rs`、`plugins/auth/src/scope.rs` |
 | Auth password | 最多 32 并发；组合 memory 最多 524288KiB；组合 work 最多 4194304KiB-passes | `plugins/auth/src/config.rs` |
 | Authorization | 全部 guard 合计 policy 和 grouping 各最多 8192 条，public 与 protected path 合计最多 128 条；启动时每个带 policy 的 guard 编译一份按 principal 与 object 建索引的表和按 domain 分组的 grouping 链接，规模与该 guard 的配置条数成正比；运行期不缓存裁决结果；name 最多 256 bytes，object 与 path 最多 512 bytes，action 最多 32 bytes | `plugins/authz/src/config.rs`、`plugins/authz/src/engine.rs` |
 | Local cache | weighted bytes `1..=1GiB`；entry `1..=1048576`；最小 weight 同时执行两种上限 | `plugins/cache/src/config.rs` |
 | Redis | URL 最多 8192 bytes；pool 最多 256；总 command buffer 最多 1048576 | `plugins/redis/src/config.rs` |
 | SeaORM | URL 最多 8192 bytes；pool 最多 256 connections，每个具名连接各自一个 pool | `plugins/seaorm/src/config/mod.rs` |
-| 错误上报队列 | 1024 条，写满时丢弃新事件并计入 `kxed_error_report_dropped_total`；reporter 在一条专用线程上逐条串行调用 | `crates/core/src/report/pipeline.rs` |
+| 错误上报队列 | 1024 条，写满时丢弃新事件并计入 `kxed_error_report_drop_total`；reporter 在一条专用线程上逐条串行调用 | `crates/core/src/report/pipeline.rs` |
 | handler 内限流（`RateLimiter`） | 进程内后端每进程最多 64 个 quota，每个 quota 最多跟踪 65536 个 key；表满时只拒绝新 key（503 `rate_limit_unavailable`），回收已回满的 key 至多每秒一次全表扫描 | `plugins/security/src/rate_limiter/process.rs`、`plugins/security/src/keyed_counter.rs` |
 | 账户表登录计数（`with_accounts()`） | 用同一个 `RateLimiter`，五个 quota：查库之前先占的来源额度按来源一个 key，已存在的用户名按（用户名, 来源）一个 key，账户维度按账户一个 key，不存在的用户名只占来源一个 key，账户满额时的放行按（账户, 来源）一个 key；随机用户名不增加按用户名的 key。进程内后端表满时需要新 key 的登录 503 `rate_limit_unavailable`，不在不计数的情况下放行。每次登录的限流调用：成功 6 次（三维各占一次、原子退回来源一次、清零用户名与账户各一次），已存在用户名的失败 3 次，不存在用户名的失败 2 次，账户满额时再加一次放行检查；Redis 后端上每次调用是一次串行往返 | `plugins/auth/src/accounts/limits.rs` |
 | 出站 HTTP 回包 | 每个回包整读进内存，最多 `MAX_RESPONSE_BYTES`（16MiB），超出返回 `HttpClientError::TooLarge`；每进程同时在途至多 `http_client.max_in_flight`（缺省 128，上限 65536）个请求；正在读入的回包字节合计至多 `http_client.max_in_flight_response_bytes`（缺省 256MiB，范围 16MiB..=64GiB），声明长度的回包一次取足、其余逐块取，读完归还，本次尝试期限内等不到预算返回 `Timeout`；读完交给调用方的回包不再计入；每次尝试的期限不超过 `http_client.timeout`（上限 300s）与 handler 或 Task 剩余期限 | `plugins/http-client/src/client/response.rs`、`plugins/http-client/src/config.rs` |
@@ -536,7 +536,7 @@ C5b 磁盘写满由 `cargo xtask disk-full` 运行，与 C5 慢盘互补：C5 �
 
 - 基线 Task 成功，结果等于提交的毫秒数。
 - 用 1 MiB、4 KiB、1 字节递减写入填满卷，最后一字节也返回 ENOSPC。之后 30s 内至少 3 次提交失败，且每次耗时不超过 2s；失败是 503，或语句已发出后失败时带 TaskId 的 504 `task_commit_unknown`。已有 WAL 空间可能吸收前几次提交，所以按次数而不是按第一次判定；耗时上限远小于 5s 的 admission 期限，阻塞写入造成的超时不会被算作立即报错。
-- 写满期间进程存活，`/healthz` 与 `/readyz` 仍为 200：运行期存储错误折叠为 `Unavailable`，不改变 readiness，见 [`STORAGE.md`](../capabilities/task/STORAGE.md)。`kxed_task_storage_errors_total` 与 `kxed_task_reject_total{reason="storage"}` 之和大于写满前，与 `KxedTaskStorageFailing` 同口径。
+- 写满期间进程存活，`/healthz` 与 `/readyz` 仍为 200：运行期存储错误折叠为 `Unavailable`，不改变 readiness，见 [`STORAGE.md`](../capabilities/task/STORAGE.md)。`kxed_task_storage_error_total` 与 `kxed_task_reject_total{reason="storage"}` 之和大于写满前，与 `KxedTaskStorageFailing` 同口径。
 - 恢复检查完成后，进程日志里有 `Task storage backend call failed`。full-backend 默认以 warn 级别经有界非阻塞写入器输出到 stdout，告警手册依赖这条日志；日志里带错误分类 `kind` 与 `code`，分类不作为判据。
 - 删除填充文件后不重启进程，20s 内提交恢复为 200，新 Task 成功且结果正确；写满期间的 504 按 C4 的同键对账判据处理。`/readyz` 仍为 200，进程用 SIGTERM 在 20s 内以 0 退出。
 
@@ -598,7 +598,7 @@ Normal 另外报告 `phase_p50_p95_us`：`admission` 是 submit 调用耗时；`
 2. 每个被接管的 TaskId，旧 handler 的撤销时刻都早于新 handler 的开始时刻，时刻由各进程按同一内核时钟记录。
 3. 旧 handler 在切断后没有走到副作用，恢复后也没有任何活动。
 4. 每个 TaskId 恰好一行账本，写入方的 pid 与 attempt 等于终态里的值，被接管任务的账本行晚于旧 handler 撤销。
-5. 进程 2 的 `kxed_task_storage_errors_total{operation="renew"}` 大于 0，证明切断确实落到了它的 Task 存储。
+5. 进程 2 的 `kxed_task_storage_error_total{operation="renew"}` 大于 0，证明切断确实落到了它的 Task 存储。
 6. 恢复后进程 2 不重启，再提交并读回 32 个 Task；过一个租期后重读终态，结果不变，迟到的续租、检查点与结算没有改写结果。
 7. Fabric 重新汇合。
 8. 不写账本的那批里，凡是切断期间在进程 2 上返回的 Task，终态都来自接管方（另一个 pid、更大的 attempt），恢复后进程 2 上不再有它们的活动。至少有一个这样的 Task 是场景前提，与第 1 条同类，不成立时判 harness 失败，不是框架判据。切断期间发出的终态提交在恢复后是否送达存储，客户端看不到，这一条只以终态作证据，缺口见[已知问题](KNOWN-ISSUES.md#缺少运行记录的验证项)。

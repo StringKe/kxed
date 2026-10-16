@@ -114,7 +114,7 @@ async fn an_unanswered_write_is_outcome_unknown_while_an_unanswered_query_stays_
     assert!(
         metric_value(
             &metrics,
-            "kxed_livecell_forward_total{op=\"message\",outcome=\"timeout\"}"
+            "kxed_livecell_forward_total{operation=\"message\",outcome=\"timeout\"}"
         ) >= Some(2)
     );
     running.shutdown().await.unwrap();

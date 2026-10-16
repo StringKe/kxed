@@ -237,7 +237,7 @@ async fn a_relayed_file_asset_missing_from_the_local_registry_is_counted_not_sil
     assert_eq!(pushed["assets"], json!([]), "{pushed}");
     let metrics = http(running.http, "GET", "/metrics", None).await.body;
     assert_eq!(
-        metric_value(&metrics, "kxed_livecell_relay_asset_dropped_total "),
+        metric_value(&metrics, "kxed_livecell_relay_asset_drop_total "),
         Some(1),
         "{metrics}"
     );

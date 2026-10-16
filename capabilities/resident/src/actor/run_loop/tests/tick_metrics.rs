@@ -1,5 +1,5 @@
 //! tick 没有执行时限，执行期间同一实体的邮箱与空闲回收都在等它；这段阻塞必须能从
-//! `kxed_resident_tick_inflight` 与 `kxed_resident_tick_seconds_total` 上看到。
+//! `kxed_resident_tick_in_flight` 与 `kxed_resident_tick_seconds_total` 上看到。
 
 use super::*;
 use crate::error::ResidentCallError;
@@ -57,7 +57,7 @@ async fn a_blocking_tick_is_reported_in_flight_and_its_duration_accumulates() {
     assert_eq!(snapshot.tick_inflight, 1);
     assert_eq!(snapshot.tick_total, 0);
     let rendered = service.render_metrics();
-    assert!(rendered.contains("kxed_resident_tick_inflight 1\n"));
+    assert!(rendered.contains("kxed_resident_tick_in_flight 1\n"));
     // tick 执行期间调用在邮箱里等，调用方的截止时间先到。
     let blocked = room.call_until(Unit, Duration::from_millis(500)).await;
     assert_eq!(blocked, Err(ResidentCallError::Timeout));

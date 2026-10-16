@@ -138,13 +138,13 @@ async fn durable_storage_calls_expose_successes_and_cumulative_time() {
     assert!(
         sample(
             service,
-            "kxed_task_storage_operations_total{operation=\"claim\"} "
+            "kxed_task_storage_operation_total{operation=\"claim\"} "
         ) >= 1.0
     );
     assert_eq!(
         sample(
             service,
-            "kxed_task_storage_operations_total{operation=\"finish\"} "
+            "kxed_task_storage_operation_total{operation=\"finish\"} "
         ),
         1.0
     );

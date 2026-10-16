@@ -30,7 +30,7 @@ fn write_scalar(
 }
 
 impl Runtime {
-    /// 持有业务请求 permit 的 HTTP 请求数，与 kxed_http_requests_in_flight 同一个数。
+    /// 持有业务请求 permit 的 HTTP 请求数，与 kxed_http_request_in_flight 同一个数。
     pub(crate) fn http_in_flight(&self) -> usize {
         self.limits
             .http_max_in_flight
@@ -117,7 +117,7 @@ impl Runtime {
         let http_in_flight = self.http_in_flight();
         write_scalar(
             &mut output,
-            "kxed_http_requests_in_flight",
+            "kxed_http_request_in_flight",
             "gauge",
             "Business HTTP requests holding a request permit.",
             http_in_flight,
@@ -142,21 +142,21 @@ impl Runtime {
             HTTP_OPERATIONS_CAPACITY.saturating_sub(self.http_operations_slots.available_permits());
         write_scalar(
             &mut output,
-            "kxed_http_operations_in_flight",
+            "kxed_http_operation_in_flight",
             "gauge",
             "Requests to /healthz, /readyz and /metrics holding an operations permit.",
             operations_in_flight,
         );
         write_scalar(
             &mut output,
-            "kxed_http_operations_limit",
+            "kxed_http_operation_limit",
             "gauge",
             "Operations permit capacity shared by probes and scrapes.",
             HTTP_OPERATIONS_CAPACITY,
         );
         self.http_operations_admission_rejects.render(
             &mut output,
-            "kxed_http_operations_admission_reject_total",
+            "kxed_http_operation_admission_reject_total",
             "Operations requests refused at admission, by reason.",
         );
         self.topics.render_metrics(&mut output);

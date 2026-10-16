@@ -48,9 +48,9 @@ tests:
         values: '0+60x40'
       - series: 'kxed_search_sync_relay_last_success_timestamp_seconds{job="kxed",instance="app-4"}'
         values: '0+60x40'
-      - series: 'kxed_search_sync_status_failures_total{job="kxed",instance="app-4"}'
+      - series: 'kxed_search_sync_status_failure_total{job="kxed",instance="app-4"}'
         values: '0+12x40'
-      - series: 'kxed_search_sync_status_failures_total{job="kxed",instance="app-5"}'
+      - series: 'kxed_search_sync_status_failure_total{job="kxed",instance="app-5"}'
         values: '0+12x40'
     alert_rule_test:
       - eval_time: 3m
@@ -65,14 +65,14 @@ tests:
               severity: warning
             exp_annotations:
               summary: kxed search sync backlog statistics have not refreshed for five minutes
-              description: Search sync relay rounds keep succeeding, but the backlog statistics query has not succeeded for more than five minutes (or never since start), sustained for five minutes. kxed_search_sync_lag_seconds and kxed_search_sync_pending stay frozen at their last values, so KxedSearchSyncLagHigh cannot fire. Check kxed_search_sync_status_failures_total and the warn log "search sync status refresh failed", then the outbox table size, its indexes and the database latency of the GROUP BY scan.
+              description: Search sync relay rounds keep succeeding, but the backlog statistics query has not succeeded for more than five minutes (or never since start), sustained for five minutes. kxed_search_sync_lag_seconds and kxed_search_sync_pending stay frozen at their last values, so KxedSearchSyncLagHigh cannot fire. Check kxed_search_sync_status_failure_total and the warn log "search sync status refresh failed", then the outbox table size, its indexes and the database latency of the GROUP BY scan.
           - exp_labels:
               instance: app-4
               job: kxed
               severity: warning
             exp_annotations:
               summary: kxed search sync backlog statistics have not refreshed for five minutes
-              description: Search sync relay rounds keep succeeding, but the backlog statistics query has not succeeded for more than five minutes (or never since start), sustained for five minutes. kxed_search_sync_lag_seconds and kxed_search_sync_pending stay frozen at their last values, so KxedSearchSyncLagHigh cannot fire. Check kxed_search_sync_status_failures_total and the warn log "search sync status refresh failed", then the outbox table size, its indexes and the database latency of the GROUP BY scan.
+              description: Search sync relay rounds keep succeeding, but the backlog statistics query has not succeeded for more than five minutes (or never since start), sustained for five minutes. kxed_search_sync_lag_seconds and kxed_search_sync_pending stay frozen at their last values, so KxedSearchSyncLagHigh cannot fire. Check kxed_search_sync_status_failure_total and the warn log "search sync status refresh failed", then the outbox table size, its indexes and the database latency of the GROUP BY scan.
 
   # app-1 一半上传失败，app-6 失败比相同但另有大量 invalid，都必须告警；
   # app-2 全部失败但每分钟不到 1 次，app-3 是常态的零星失败，app-5 只失败 3 分钟，都必须静默。
@@ -210,7 +210,7 @@ tests:
         values: '0x40'
     alert_rule_test:
       - eval_time: 4m
-        alertname: KxedListenerErrors
+        alertname: KxedListenerFailed
         exp_alerts:
           - exp_labels:
               instance: app-1
@@ -221,7 +221,7 @@ tests:
               summary: a kxed public listener hit a local accept or receive error (tcp)
               description: The HTTP, TCP or UDP listener on this process failed to accept a connection or receive a datagram with a local error such as EMFILE, ENFILE or ENOBUFS in the last ten minutes. The listener backs off one second and retries, so new clients wait or time out while readiness stays green. Read the error log "listener I/O failed; retrying after backoff" for the error, compare open file descriptors with the process and host limits, and look for leaked connections or file handles.
       - eval_time: 20m
-        alertname: KxedListenerErrors
+        alertname: KxedListenerFailed
         exp_alerts: []
 
   # app-1 上传存储持续按进程分裂；app-2 为 0，app-3 只置 1 两分钟，都必须静默。

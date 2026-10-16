@@ -106,9 +106,9 @@ async fn backend_outages_answer_503_and_are_counted_by_operation() {
     assert_eq!(metrics.backend_errors("save"), 0);
     let text = metrics.render_metrics();
     for line in [
-        "kxed_session_backend_errors_total{op=\"create\"} 1\n",
-        "kxed_session_backend_errors_total{op=\"load\"} 1\n",
-        "kxed_session_backend_errors_total{op=\"delete\"} 0\n",
+        "kxed_session_backend_error_total{operation=\"create\"} 1\n",
+        "kxed_session_backend_error_total{operation=\"load\"} 1\n",
+        "kxed_session_backend_error_total{operation=\"delete\"} 0\n",
     ] {
         assert!(text.contains(line), "{text}");
     }

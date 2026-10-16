@@ -228,15 +228,15 @@ Elasticsearch 与 OpenSearch 不能就地改已有字段的类型（例如 `keyw
 | `kxed_search_sync_pending{index}` | gauge | 未处理 outbox 行数，含退避与租用中的行，刷新时机同上 |
 | `kxed_search_sync_ops_total{index,outcome}` | counter | `outcome` 为 `applied`、`ignored`、`retryable`、`failed`、`unavailable`、`reissued`、`abandoned`（本轮截止时放弃、保持租约等待重领的 key） |
 | `kxed_search_sync_batches_total` | counter | 提交给引擎的批次数 |
-| `kxed_search_sync_relay_round_failures_total` | counter | 返回错误的 relay 轮次，多为数据库不可用 |
+| `kxed_search_sync_relay_round_failure_total` | counter | 返回错误的 relay 轮次，多为数据库不可用 |
 | `kxed_search_sync_relay_last_success_timestamp_seconds` | gauge | 最近一次成功轮次结束的 Unix 秒 |
-| `kxed_search_sync_status_failures_total` | counter | 积压统计查询失败或超时的次数 |
+| `kxed_search_sync_status_failure_total` | counter | 积压统计查询失败或超时的次数 |
 | `kxed_search_sync_status_last_success_timestamp_seconds` | gauge | 最近一次积压统计成功的 Unix 秒，只在成功时更新 |
 | `kxed_search_sync_rebuilds_abandoned_total{index}` | counter | 因目标拒绝写入而放弃的重建 |
 | `kxed_search_dead_letters_total{index}` | counter | 进入 dead letter 的 key 数 |
 | `kxed_search_import_rows_total{index}` | counter | 导入扫描的业务行数，按提交了断点的页计 |
 
-轮次失败时积压 gauge 停在最近一次成功刷新的值，数据库故障期间 lag 不会上涨。告警应同时看 `kxed_search_sync_relay_round_failures_total` 的增量与 `time() - kxed_search_sync_relay_last_success_timestamp_seconds`，`deploy/observability/prometheus-overload.yaml` 的 `KxedSearchSyncRelayStalled` 按此判定。relay 轮次成功而积压统计持续失败时 gauge 同样冻结，`KxedSearchSyncStatusStale` 按 `time() - kxed_search_sync_status_last_success_timestamp_seconds` 与 `kxed_search_sync_status_failures_total` 的增量判定。
+轮次失败时积压 gauge 停在最近一次成功刷新的值，数据库故障期间 lag 不会上涨。告警应同时看 `kxed_search_sync_relay_round_failure_total` 的增量与 `time() - kxed_search_sync_relay_last_success_timestamp_seconds`，`deploy/observability/prometheus-overload.yaml` 的 `KxedSearchSyncRelayStalled` 按此判定。relay 轮次成功而积压统计持续失败时 gauge 同样冻结，`KxedSearchSyncStatusStale` 按 `time() - kxed_search_sync_status_last_success_timestamp_seconds` 与 `kxed_search_sync_status_failure_total` 的增量判定。
 
 `Search::sync_status(index)` 返回积压行数、最旧积压年龄、dead letter 数与最近一次导入进度。
 
@@ -292,7 +292,7 @@ PostgreSQL、MySQL 与 TiDB 需要把 `KXED_TEST_SEARCH_DATABASE_URL` 指向隔�
 | 场景 | 故障 | 另外断言 |
 |---|---|---|
 | `kill_stop::relays_survive_kill_and_stop` | 三个 relay 中 SIGKILL 一个，SIGSTOP 另一个超过三倍租约再恢复 | - |
-| `partition::relays_survive_partitions_from_the_database_and_the_engine` | 三个 relay 中的一个先与业务库分区四个租约以上，恢复后再与 Elasticsearch 分区三个租约以上，其余 relay 与父进程不受影响 | 分区期间其余 relay 排空积压；与业务库分区时被隔离者没有新的成功写入、`kxed_search_sync_relay_round_failures_total` 增长，恢复后不重启即再次完成成功轮次；与引擎分区时被隔离者的 `kxed_search_sync_ops_total{outcome="unavailable"}` 或 `abandoned` 增长 |
+| `partition::relays_survive_partitions_from_the_database_and_the_engine` | 三个 relay 中的一个先与业务库分区四个租约以上，恢复后再与 Elasticsearch 分区三个租约以上，其余 relay 与父进程不受影响 | 分区期间其余 relay 排空积压；与业务库分区时被隔离者没有新的成功写入、`kxed_search_sync_relay_round_failure_total` 增长，恢复后不重启即再次完成成功轮次；与引擎分区时被隔离者的 `kxed_search_sync_ops_total{outcome="unavailable"}` 或 `abandoned` 增长 |
 | `outage::relays_recover_from_a_stopped_and_a_paused_database` | 两个 relay 共用一个专用数据库容器，在积压未排空时先 `docker stop`、再 `docker pause`，各保持三个租约以上 | 每次中断期间每个 relay 的轮次失败计数增长，恢复后每个 relay 不重启即再次完成成功轮次，积压排空 |
 
 分区由测试进程内的 TCP 转发注入，被隔离的 relay 经它连接业务库与引擎：切断期间新连接被本地接受但不连上游，已有连接两个方向都不再搬运字节，也不传递关闭，两端看到的是链路无响应而不是拒绝或断开；恢复后积压的字节按原顺序送达，等同分区短于 TCP 重传上限的链路。宿主机上的 relay 进程对容器而言是同一个源地址，容器内的 iptables 无法只隔离其中一个，所以不用 netfilter 镜像。

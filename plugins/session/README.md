@@ -34,7 +34,7 @@ async fn sessions(database: sea_orm::DatabaseConnection) -> Result<SessionPlugin
 }
 ```
 
-`migrate` 建 `kxed_session_records` 表与 `expires_at` 索引，可以和业务迁移放进同一个事务。表与索引都已存在时它只读目录、不执行 DDL；缺结构时 PostgreSQL 在带 5s `lock_timeout` 的事务里建，写事务持锁超过上限时启动失败，不排在锁队列里阻塞后续 session 写入。create 前顺带清理至多 64 条过期行，每次 create 因此多一次 DELETE 往返；清理失败计入 `kxed_session_sweep_failures_total`，warn 按进程每 10 秒至多一条，字段 `suppressed` 是其间省略的次数，这次 create 照常写入。save 只改写未过期的行，logout 之后晚到的保存不会让 session 复活。共享数据库按 `Shared` 处理；内存 SQLite 按 `ProcessLocal` 处理（`is_process_local()` 为真，`session.backend = "database"` 按 `database.url` 判定），集群中未在 `fabric.allow_process_local` 列出 `session` 时启动失败。
+`migrate` 建 `kxed_session_records` 表与 `expires_at` 索引，可以和业务迁移放进同一个事务。表与索引都已存在时它只读目录、不执行 DDL；缺结构时 PostgreSQL 在带 5s `lock_timeout` 的事务里建，写事务持锁超过上限时启动失败，不排在锁队列里阻塞后续 session 写入。create 前顺带清理至多 64 条过期行，每次 create 因此多一次 DELETE 往返；清理失败计入 `kxed_session_sweep_failure_total`，warn 按进程每 10 秒至多一条，字段 `suppressed` 是其间省略的次数，这次 create 照常写入。save 只改写未过期的行，logout 之后晚到的保存不会让 session 复活。共享数据库按 `Shared` 处理；内存 SQLite 按 `ProcessLocal` 处理（`is_process_local()` 为真，`session.backend = "database"` 按 `database.url` 判定），集群中未在 `fabric.allow_process_local` 列出 `session` 时启动失败。
 
 `SessionBackend` 是字节级接口：`create` 只在键不存在时写入并返回是否成功，`save` 覆盖，`load(key, max_bytes)` 返回 `Missing`、`Oversized` 或原始字节 `Encoded`，`delete` 删除。写入参数 `StoredRecord` 带编码后的字节、到期时间与 `SessionClass`。record 的 JSON 编码、解码和大小门禁都在 `SessionRecords` 里完成，backend 不接触 `Record`。
 
@@ -89,7 +89,7 @@ Plugin start 同时发布 `SessionReader`。`read(session_key, key)` 按 `Sessio
 
 只有 backend 本身不可用才让请求失败为 `503`：`SessionRecords` 给每次 backend 调用加 `session.backend_timeout` 期限，超时即丢弃调用 future 并按 backend 错误处理，所以 custom backend 不必自带期限，但必须能在任意 `.await` 点被取消；`SessionRecords` 记下本次请求里 backend 返回的错误或超时，session 层外侧的中间件把这类请求的 `500` 改成带 `Retry-After: 1` 的 `503`，包括 Tower Sessions 在响应后保存失败时换上的空 `500`，以及 handler 读取 session 失败后自行返回的 `500`。这种响应不下发 cookie，handler 已轮换 id 的情况除外，见下一段。
 
-backend 错误按进程每 10 秒至多记一条 `warn`（`session backend call failed`，字段 `op`、`kind` 与期间省略的次数 `suppressed`，不写错误文本；超时的 `kind` 为 `timeout`）。Tower Sessions 自身另有两类不限频的 `error` 日志，每次 backend 失败都会出现，plugin 无法关闭：target `tower_sessions_core::session` 来自 `Session` 读写方法上的 `#[tracing::instrument(err)]`（tower-sessions-core 0.15.0 仍保留），handler 或认证层每次 `get`、`insert`、`save` 等调用失败各写一条；target `tower_sessions::service` 是响应阶段保存失败的 `failed to save session`。需要时在应用的 tracing 过滤里按这两个 target 降级，例如 `EnvFilter` 写 `tower_sessions_core::session=off,tower_sessions::service=off`，plugin 的限频 `warn` 与 backend 错误计数不受影响。
+backend 错误按进程每 10 秒至多记一条 `warn`（`session backend call failed`，字段 `operation`、`kind` 与期间省略的次数 `suppressed`，不写错误文本；超时的 `kind` 为 `timeout`）。Tower Sessions 自身另有两类不限频的 `error` 日志，每次 backend 失败都会出现，plugin 无法关闭：target `tower_sessions_core::session` 来自 `Session` 读写方法上的 `#[tracing::instrument(err)]`（tower-sessions-core 0.15.0 仍保留），handler 或认证层每次 `get`、`insert`、`save` 等调用失败各写一条；target `tower_sessions::service` 是响应阶段保存失败的 `failed to save session`。需要时在应用的 tracing 过滤里按这两个 target 降级，例如 `EnvFilter` 写 `tower_sessions_core::session=off,tower_sessions::service=off`，plugin 的限频 `warn` 与 backend 错误计数不受影响。
 
 同一请求里某个 id 的 load 已失败时（包括读出超限或无法解码的记录后删除失败），`SessionRecords` 对该 id 的后续 load 直接返回错误，不再调用 backend，也不再计入 backend 错误，多个 guard 读同一个 cookie session 时请求只等一次 `session.backend_timeout`；每次失败的读取仍各写一条 `tower_sessions_core::session` 日志。`RedisSessionStore` 用 `GETRANGE key 0 max_bytes` 读取，最多取回上限加一字节，超大值不会整条进入进程内存。
 
@@ -149,13 +149,13 @@ Plugin start 发布 `SessionMetrics`。`render_metrics()` 输出下表四个 fam
 | --- | --- | --- |
 | `kxed_session_evicted_total` | 进程内 `MemorySessionStore` 已登录池因容量淘汰 session | 不含到期与显式删除；直接使用 `MemorySessionStore` 时读 `MemorySessionStore::evicted()` |
 | `kxed_session_anonymous_evicted_total` | 同一 `MemorySessionStore` 的匿名池因容量淘汰 session | 不含到期与显式删除；直接使用 `MemorySessionStore` 时读 `MemorySessionStore::anonymous_evicted()` |
-| `kxed_session_record_reject_total{op}` | `SessionRecords` 的拒绝：`op="write"` 是 create 或 save 超过 `session.max_record_bytes`；`op="load"` 是 backend 按原始字节报告超限 record 并被删除 | - |
-| `kxed_session_backend_errors_total{op}` | backend 调用返回的错误与超过 `session.backend_timeout` 的调用，`op` 为 `create`、`save`、`load` 或 `delete`；经 `SessionReader` 的读取同样计入 `load` | 编码失败与大小拒绝不计入；`backend_errors(op)` 读取单项 |
-| `kxed_session_sweep_failures_total` | 进程内任一 `SqlSessionStore`（含 `session.backend = "database"` 与 `FlyAccountPlugin::database` 内部构造的）在 create 前清理过期行失败，这次 create 照常写入 | 不随 store 区分；`SessionMetrics::sweep_failures()` 读取 |
+| `kxed_session_record_reject_total{operation}` | `SessionRecords` 的拒绝：`operation="write"` 是 create 或 save 超过 `session.max_record_bytes`；`operation="load"` 是 backend 按原始字节报告超限 record 并被删除 | - |
+| `kxed_session_backend_error_total{operation}` | backend 调用返回的错误与超过 `session.backend_timeout` 的调用，`operation` 为 `create`、`save`、`load` 或 `delete`；经 `SessionReader` 的读取同样计入 `load` | 编码失败与大小拒绝不计入；`backend_errors(operation)` 读取单项 |
+| `kxed_session_sweep_failure_total` | 进程内任一 `SqlSessionStore`（含 `session.backend = "database"` 与 `FlyAccountPlugin::database` 内部构造的）在 create 前清理过期行失败，这次 create 照常写入 | 不随 store 区分；`SessionMetrics::sweep_failures()` 读取 |
 
 Moka 在后续读写的维护步骤里结算淘汰，两个淘汰计数随之推进。Redis、SQL 与自定义后端的淘汰由各自 backend 负责，这两个计数保持 0。
 
-SessionPlugin 不探测 backend，也不改 readiness：Redis 后端的连接由 RedisPlugin 的 readiness 覆盖，SQL 与 `backend` 的连接由提供它的应用或 plugin 负责。backend 故障让所有共用该 backend 的实例同时 503，摘流量不能恢复。请求级 503 由 `kxed_session_backend_errors_total` 经 `deploy/observability/prometheus-overload.yaml` 的 `KxedAuthSessionStoreFailing` 告警发现。
+SessionPlugin 不探测 backend，也不改 readiness：Redis 后端的连接由 RedisPlugin 的 readiness 覆盖，SQL 与 `backend` 的连接由提供它的应用或 plugin 负责。backend 故障让所有共用该 backend 的实例同时 503，摘流量不能恢复。请求级 503 由 `kxed_session_backend_error_total` 经 `deploy/observability/prometheus-overload.yaml` 的 `KxedAuthSessionStoreFailing` 告警发现。
 
 ## N>1 下的进程内 store
 

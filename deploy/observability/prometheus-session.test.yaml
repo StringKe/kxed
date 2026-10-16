@@ -27,11 +27,11 @@ tests:
 
   - interval: 1m
     input_series:
-      - series: 'kxed_session_record_reject_total{job="kxed",instance="app-1",op="write"}'
+      - series: 'kxed_session_record_reject_total{job="kxed",instance="app-1",operation="write"}'
         values: '0 0 0 1 1 1 1 1 1 1 1 1 1'
-      - series: 'kxed_session_record_reject_total{job="kxed",instance="app-1",op="load"}'
+      - series: 'kxed_session_record_reject_total{job="kxed",instance="app-1",operation="load"}'
         values: '0 0 0 1 1 1 1 1 1 1 1 1 1'
-      - series: 'kxed_session_record_reject_total{job="kxed",instance="app-2",op="write"}'
+      - series: 'kxed_session_record_reject_total{job="kxed",instance="app-2",operation="write"}'
         values: '0+0x12'
     alert_rule_test:
       - eval_time: 2m

@@ -14,9 +14,9 @@ tests:
         values: '3x25'
       - series: 'kxed_task_unregistered_name_records{job="kxed",instance="app-2"}'
         values: '0x25'
-      - series: 'kxed_http_sse_dropped_total{job="kxed",instance="app-1"}'
+      - series: 'kxed_http_sse_drop_total{job="kxed",instance="app-1"}'
         values: '0+5x25'
-      - series: 'kxed_http_sse_dropped_total{job="kxed",instance="app-2"}'
+      - series: 'kxed_http_sse_drop_total{job="kxed",instance="app-2"}'
         values: '0x25'
       - series: 'kxed_http_grpc_stream_drain_cancel_total{job="kxed",instance="app-1"}'
         values: '0x5 2x20'
@@ -51,10 +51,10 @@ tests:
               summary: kxed Task storage holds unfinished records no declaration claims
               description: At startup this process found unfinished stored Tasks whose name matches no registered declaration or alias, usually because a task type was renamed or removed while work was still queued. No process will run them. Add the old name to aliases on the new declaration, or cancel the records once the work is known to be obsolete; the warn log names each name and its count.
       - eval_time: 8m
-        alertname: KxedSseEventsDropped
+        alertname: KxedHttpSseDropped
         exp_alerts: []
       - eval_time: 16m
-        alertname: KxedSseEventsDropped
+        alertname: KxedHttpSseDropped
         exp_alerts:
           - exp_labels:
               job: kxed
@@ -64,10 +64,10 @@ tests:
               summary: kxed keeps dropping Server-Sent Events for slow subscribers
               description: Topic events have been dropped for SSE subscribers whose buffer of 64 events was full in every five-minute window for ten minutes. Those clients miss updates without an error. Check client network quality and proxy buffering, lower the publish rate of the topic, or have clients resynchronise state after reconnecting.
       - eval_time: 5m
-        alertname: KxedGrpcStreamsCancelledAtDrain
+        alertname: KxedHttpGrpcStreamDrainCancelled
         exp_alerts: []
       - eval_time: 8m
-        alertname: KxedGrpcStreamsCancelledAtDrain
+        alertname: KxedHttpGrpcStreamDrainCancelled
         exp_alerts:
           - exp_labels:
               job: kxed
@@ -89,10 +89,10 @@ tests:
         values: '_x6 1 2x28'
     alert_rule_test:
       - eval_time: 5m
-        alertname: KxedCronPlansRetiredAtStart
+        alertname: KxedTaskCronReconcileRetired
         exp_alerts: []
       - eval_time: 8m
-        alertname: KxedCronPlansRetiredAtStart
+        alertname: KxedTaskCronReconcileRetired
         exp_alerts:
           - exp_labels:
               job: kxed
@@ -116,7 +116,7 @@ tests:
               summary: kxed cancelled App::cron plans at startup
               description: A starting process cancelled named App::cron plans that its build no longer declares. This is expected when a release removed those plans. If a newer build still declares them, this process runs with a tasks.cron.generation override at or above that build's generation; remove the override and restart a process of the newer build so its plans are declared again. The warn log of that start lists the cancelled schedule ids.
       - eval_time: 30m
-        alertname: KxedCronPlansRetiredAtStart
+        alertname: KxedTaskCronReconcileRetired
         exp_alerts: []
 
   - interval: 1m

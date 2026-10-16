@@ -104,7 +104,7 @@ async fn a_corrupt_cron_scan_pauses_cron_without_stopping_task_claims() {
     let store = FaultStore::new(fixture.store.clone());
     let host = Host::new(store.clone(), 1).await;
     store.corrupt_cron_scan.store(true, Ordering::Release);
-    let healthy = "kxed_task_storage_errors_total{operation=\"cron\"} 0\n";
+    let healthy = "kxed_task_storage_error_total{operation=\"cron\"} 0\n";
     until(|| !host.service.render_metrics().contains(healthy)).await;
     let task = host
         .service
@@ -215,7 +215,7 @@ async fn claim_rows_beyond_the_limit_are_released_instead_of_overfilling_the_lan
     assert!(!host
         .service
         .render_metrics()
-        .contains("kxed_task_storage_errors_total{operation=\"claim\"} 0\n"));
+        .contains("kxed_task_storage_error_total{operation=\"claim\"} 0\n"));
     assert_eq!(host.service.shutdown().await, Ok(()));
 }
 

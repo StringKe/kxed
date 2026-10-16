@@ -215,7 +215,7 @@ async fn result_long_polls_beyond_the_limit_return_pending_immediately() {
     let rejected = metrics
         .lines()
         .find_map(|line| {
-            line.strip_prefix("kxed_task_control_rejected_total{reason=\"result_polls\"} ")
+            line.strip_prefix("kxed_task_control_reject_total{reason=\"result_polls\"} ")
         })
         .and_then(|value| value.parse::<usize>().ok())
         .unwrap();

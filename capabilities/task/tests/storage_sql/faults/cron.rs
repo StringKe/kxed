@@ -205,7 +205,7 @@ async fn lost_occurrence_commit_reply_does_not_repeat_work_after_restart() {
     assert!(host
         .service
         .render_metrics()
-        .contains("kxed_task_storage_errors_total{operation=\"cron\"} 1"));
+        .contains("kxed_task_storage_error_total{operation=\"cron\"} 1"));
     host.service.shutdown().await.unwrap();
     let recovered = Host::new(Arc::new(fixture.reconnect().await), 2).await;
     let queried = recovered

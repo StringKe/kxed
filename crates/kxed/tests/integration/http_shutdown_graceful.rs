@@ -89,7 +89,7 @@ async fn wait_for_in_flight(addr: SocketAddr, expected: u64) {
     let observed = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         loop {
             let metrics = scrape(addr).await;
-            let value = metric_value(&metrics, "kxed_http_requests_in_flight");
+            let value = metric_value(&metrics, "kxed_http_request_in_flight");
             if value == expected {
                 return value;
             }
@@ -100,7 +100,7 @@ async fn wait_for_in_flight(addr: SocketAddr, expected: u64) {
     assert_eq!(
         observed.ok(),
         Some(expected),
-        "kxed_http_requests_in_flight never reached {expected}"
+        "kxed_http_request_in_flight never reached {expected}"
     );
 }
 

@@ -68,7 +68,7 @@ async fn a_stopped_dispatcher_still_commits_a_linked_cancellation_already_raised
     token.cancel();
     until(|| store.cancel_calls.load(Ordering::Acquire) >= 1).await;
     store.corrupt_claim.store(true, Ordering::Release);
-    let stopped = "kxed_task_storage_errors_total{operation=\"claim\"} 0\n";
+    let stopped = "kxed_task_storage_error_total{operation=\"claim\"} 0\n";
     until(|| !host.service.render_metrics().contains(stopped)).await;
     let late = host
         .service

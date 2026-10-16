@@ -70,7 +70,7 @@ pub(crate) fn note(op: BackendOp, kind: &'static str) {
             let suppressed = SUPPRESSED.swap(0, Ordering::AcqRel);
             NEXT_LOG.store(now + LOG_EVERY_SECS, Ordering::Release);
             tracing::warn!(
-                op = op.as_str(),
+                operation = op.as_str(),
                 kind,
                 suppressed,
                 "session backend call failed"

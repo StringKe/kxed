@@ -21,12 +21,15 @@ pub(crate) fn evictions() -> u64 {
 pub(crate) fn render_outbound_metrics(output: &mut String) {
     let _ = writeln!(
         output,
-        "# HELP kxed_outbound_stall_eviction_total Connections evicted because their outbound queue stopped draining."
+        "# HELP kxed_connection_stall_eviction_total Connections evicted because their outbound queue stopped draining."
     );
-    let _ = writeln!(output, "# TYPE kxed_outbound_stall_eviction_total counter");
     let _ = writeln!(
         output,
-        "kxed_outbound_stall_eviction_total {}",
+        "# TYPE kxed_connection_stall_eviction_total counter"
+    );
+    let _ = writeln!(
+        output,
+        "kxed_connection_stall_eviction_total {}",
         EVICTIONS.load(Ordering::Relaxed)
     );
 }

@@ -150,7 +150,7 @@ async fn a_failing_backlog_refresh_is_throttled_and_tracked() {
     for _ in 0..3 {
         relay.run_once().await.unwrap();
     }
-    let failures = "kxed_search_sync_status_failures_total";
+    let failures = "kxed_search_sync_status_failure_total";
     let success = "kxed_search_sync_status_last_success_timestamp_seconds";
     assert_eq!(sample_plain(&handle, failures), Some(1.0));
     assert_eq!(sample_plain(&handle, success), None);
@@ -183,7 +183,7 @@ async fn relay_round_failures_and_last_success_are_exported() {
     fixture.db.execute(&drop).await.unwrap();
     assert!(relay.run_once().await.is_err());
     assert!(relay.run_once().await.is_err());
-    let failures = "kxed_search_sync_relay_round_failures_total";
+    let failures = "kxed_search_sync_relay_round_failure_total";
     assert_eq!(sample_plain(&handle, failures), Some(2.0));
     assert_eq!(sample_plain(&handle, success), Some(first));
 
@@ -227,7 +227,7 @@ async fn failing_rounds_back_off_in_the_managed_loop() {
     let (_signal, stop) = PluginStopSignal::new();
     let running = tokio::time::timeout(ROUND_WINDOW, relay.clone().run(stop)).await;
     assert!(running.is_err(), "the loop runs until stopped");
-    let failures = sample_plain(&handle, "kxed_search_sync_relay_round_failures_total").unwrap();
+    let failures = sample_plain(&handle, "kxed_search_sync_relay_round_failure_total").unwrap();
     assert!((1.0..=12.0).contains(&failures), "{failures}");
 }
 

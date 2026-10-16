@@ -107,13 +107,13 @@ async fn http_admission_holds_capacity_until_streaming_body_drop() {
     assert!(body.contains("not accepting HTTP requests"));
     let (status, metrics) = http_get(http, "/metrics").await;
     assert_eq!(status, 200);
-    assert_eq!(metric_value(&metrics, "kxed_http_requests_in_flight"), 1);
+    assert_eq!(metric_value(&metrics, "kxed_http_request_in_flight"), 1);
     assert_eq!(metric_value(&metrics, "kxed_http_request_limit"), 1);
-    assert_eq!(metric_value(&metrics, "kxed_http_operations_in_flight"), 1);
-    assert_eq!(metric_value(&metrics, "kxed_http_operations_limit"), 64);
+    assert_eq!(metric_value(&metrics, "kxed_http_operation_in_flight"), 1);
+    assert_eq!(metric_value(&metrics, "kxed_http_operation_limit"), 64);
     assert!(metrics.contains("kxed_http_request_admission_reject_total{reason=\"busy\"} 1"));
     assert!(metrics.contains("kxed_http_request_admission_reject_total{reason=\"closed\"} 0"));
-    assert!(metrics.contains("kxed_http_operations_admission_reject_total{reason=\"busy\"} 0"));
+    assert!(metrics.contains("kxed_http_operation_admission_reject_total{reason=\"busy\"} 0"));
 
     let shutdown = tokio::spawn(running.shutdown());
     tokio::time::sleep(Duration::from_millis(20)).await;

@@ -54,10 +54,10 @@ impl Drop for PhaseTimer<'_> {
     }
 }
 
-/// 写出 `{prefix}_inflight` gauge 与 `{prefix}_seconds_total` counter。
+/// 写出 `{prefix}_in_flight` gauge 与 `{prefix}_seconds_total` counter。
 pub(super) fn write_clock(output: &mut String, prefix: &str, clock: &PhaseClock) {
-    write_header(output, &format!("{prefix}_inflight"), "gauge");
-    let _ = writeln!(output, "{prefix}_inflight {}", clock.inflight());
+    write_header(output, &format!("{prefix}_in_flight"), "gauge");
+    let _ = writeln!(output, "{prefix}_in_flight {}", clock.inflight());
     write_header(output, &format!("{prefix}_seconds_total"), "counter");
     let _ = writeln!(output, "{prefix}_seconds_total {}", clock.seconds());
 }
@@ -70,11 +70,11 @@ pub(super) fn write_labeled_clocks(
     values: &[&str],
     clocks: &[PhaseClock],
 ) {
-    write_header(output, &format!("{prefix}_inflight"), "gauge");
+    write_header(output, &format!("{prefix}_in_flight"), "gauge");
     for (value, clock) in values.iter().zip(clocks) {
         let _ = writeln!(
             output,
-            "{prefix}_inflight{{{label}=\"{value}\"}} {}",
+            "{prefix}_in_flight{{{label}=\"{value}\"}} {}",
             clock.inflight()
         );
     }

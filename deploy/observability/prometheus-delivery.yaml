@@ -21,8 +21,8 @@ groups:
           description: At startup this process found unfinished stored Tasks whose name matches no registered declaration or alias, usually because a task type was renamed or removed while work was still queued. No process will run them. Add the old name to aliases on the new declaration, or cancel the records once the work is known to be obsolete; the warn log names each name and its count.
 
       # SSE 订阅缓冲满时丢帧而不是阻塞广播方，持续丢帧说明客户端或网络跟不上推送速率。
-      - alert: KxedSseEventsDropped
-        expr: rate(kxed_http_sse_dropped_total[5m]) > 0
+      - alert: KxedHttpSseDropped
+        expr: rate(kxed_http_sse_drop_total[5m]) > 0
         for: 10m
         labels:
           severity: warning
@@ -30,7 +30,7 @@ groups:
           summary: kxed keeps dropping Server-Sent Events for slow subscribers
           description: Topic events have been dropped for SSE subscribers whose buffer of 64 events was full in every five-minute window for ten minutes. Those clients miss updates without an error. Check client network quality and proxy buffering, lower the publish rate of the topic, or have clients resynchronise state after reconnecting.
 
-      - alert: KxedGrpcStreamsCancelledAtDrain
+      - alert: KxedHttpGrpcStreamDrainCancelled
         expr: increase(kxed_http_grpc_stream_drain_cancel_total[30m]) > 0
         for: 1m
         labels:
@@ -41,7 +41,7 @@ groups:
 
       # 取消计划会停掉业务调度，日志只有一条 warn；发布删掉计划时是预期结果，代次覆盖配错时则会撤掉新版本的计划。
       # 对账在首次抓取前完成，新 instance 的首个样本就非零而 increase 为 0，由 unless offset 分支覆盖。
-      - alert: KxedCronPlansRetiredAtStart
+      - alert: KxedTaskCronReconcileRetired
         expr: increase(kxed_task_cron_reconcile_retired_total[15m]) > 0 or (kxed_task_cron_reconcile_retired_total > 0 unless kxed_task_cron_reconcile_retired_total offset 15m)
         labels:
           severity: warning

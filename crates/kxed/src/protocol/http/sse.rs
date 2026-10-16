@@ -32,7 +32,7 @@ pub const DRAIN_RETRY: Duration = Duration::from_secs(1);
 pub const UNAUTHORIZED_EVENT: &str = "kxed.unauthorized";
 /// `from_topic` 在进程内缓冲的事件数；客户端读得慢、缓冲满时丢新帧并计数。
 pub const TOPIC_QUEUE_CAPACITY: usize = 64;
-pub(crate) const DROPPED_METRIC: &str = "kxed_http_sse_dropped_total";
+pub(crate) const DROPPED_METRIC: &str = "kxed_http_sse_drop_total";
 
 type BoxError = Box<dyn std::error::Error + Send + Sync>;
 type Drained = Pin<Box<dyn Future<Output = ()> + Send>>;

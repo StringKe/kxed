@@ -40,7 +40,7 @@ Task 的 panic 每次 attempt 报一条 `Panic { surface: "task" }`。任务因 
 ## 投递
 
 - reporter 在名为 `kxed-error-report` 的专用线程上逐条串行调用，不阻塞请求、Task 与 Event。
-- 队列上限 1024 条。写满时丢弃新事件，计入 `kxed_error_report_dropped_total`；注册了 reporter 的进程在启动后以 0 导出这个计数。
+- 队列上限 1024 条。写满时丢弃新事件，计入 `kxed_error_report_drop_total`；注册了 reporter 的进程在启动后以 0 导出这个计数。
 - reporter panic 时跳过这条事件，写一条限频的 error 日志，不再上报成新事件。
 - `dont_report` 按 code 过滤，`report_sample` 按比例抽样，都在入队前判断。`report_sample` 超出 `0..=1` 时 `start` 与 `config check` 同样失败。
 - 进程内同时只运行一个 App，`App::start` 用本 App 的设置替换上一个 App 的设置。没有 reporter 时不构造事件。

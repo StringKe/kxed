@@ -83,7 +83,7 @@ pub async fn outcomes(ctx: &AppCtx, ids: &[&str]) -> Result<Vec<Settled>, String
 }
 
 pub fn storage_errors(service: &TaskService) -> Vec<(String, u64)> {
-    const PREFIX: &str = "kxed_task_storage_errors_total{operation=\"";
+    const PREFIX: &str = "kxed_task_storage_error_total{operation=\"";
     service
         .render_metrics()
         .lines()

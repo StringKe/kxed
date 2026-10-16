@@ -122,21 +122,21 @@ fn render(evicted: u64, anonymous: u64, write: u64, load: u64, backend: [u64; 4]
     );
     let _ = writeln!(
         output,
-        "kxed_session_record_reject_total{{op=\"write\"}} {write}"
+        "kxed_session_record_reject_total{{operation=\"write\"}} {write}"
     );
     let _ = writeln!(
         output,
-        "kxed_session_record_reject_total{{op=\"load\"}} {load}"
+        "kxed_session_record_reject_total{{operation=\"load\"}} {load}"
     );
     family(
         &mut output,
-        "kxed_session_backend_errors_total",
+        "kxed_session_backend_error_total",
         "Session store backend calls that returned an error, by operation.",
     );
     for (op, value) in BackendOp::ALL.into_iter().zip(backend) {
         let _ = writeln!(
             output,
-            "kxed_session_backend_errors_total{{op=\"{}\"}} {value}",
+            "kxed_session_backend_error_total{{operation=\"{}\"}} {value}",
             op.as_str()
         );
     }
@@ -153,7 +153,7 @@ fn render(evicted: u64, anonymous: u64, write: u64, load: u64, backend: [u64; 4]
     output
 }
 
-const SWEEP_FAMILY: &str = "kxed_session_sweep_failures_total";
+const SWEEP_FAMILY: &str = "kxed_session_sweep_failure_total";
 
 fn family(output: &mut String, name: &str, help: &str) {
     let _ = writeln!(output, "# HELP {name} {help}");

@@ -52,12 +52,12 @@ async fn queued_bytes_up_to_the_channel_limit_are_admitted_and_one_more_is_dropp
     assert!(!receiver.take_lagged());
     assert!(metrics
         .render()
-        .contains("kxed_livecell_push_dropped_total{reason=\"channel\"} 0"));
+        .contains("kxed_livecell_push_drop_total{reason=\"channel\"} 0"));
     channels.deliver(channel, "z".to_string());
     assert!(receiver.take_lagged());
     assert!(metrics
         .render()
-        .contains("kxed_livecell_push_dropped_total{reason=\"channel\"} 1"));
+        .contains("kxed_livecell_push_drop_total{reason=\"channel\"} 1"));
     let received = drain(&mut receiver);
     assert_eq!(received.len(), 2);
     assert_eq!(received[1], vec!["y".repeat(16)]);

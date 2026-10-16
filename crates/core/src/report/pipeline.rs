@@ -8,7 +8,7 @@ use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
 use std::sync::{Arc, LazyLock};
 use std::time::Instant;
 
-pub const DROPPED_METRIC: &str = "kxed_error_report_dropped_total";
+pub const DROPPED_METRIC: &str = "kxed_error_report_drop_total";
 /// 上报线程跟不上时最多积压的事件数；事件只有分类与定位字段，满载约占几百 KiB。
 const QUEUE_CAPACITY: usize = 1024;
 

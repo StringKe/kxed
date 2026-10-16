@@ -144,7 +144,7 @@ pub(super) const CURRENT_SECTIONS: &[(&str, &str)] = &[
         "declared-names-report",
     ),
     (
-        "kxed_event_handler_inflight{identity",
+        "kxed_event_handler_in_flight{identity",
         "declared-names-report",
     ),
     ("SessionPlugin::database()", "session-database-one-way"),

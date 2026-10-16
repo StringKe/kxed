@@ -68,13 +68,13 @@ async fn foreign_upload_runs_the_handler_locally_and_commits_with_the_owner() {
     assert!(
         metric_value(
             &metrics,
-            "kxed_livecell_forward_total{op=\"upload_auth\",outcome=\"ok\"}"
+            "kxed_livecell_forward_total{operation=\"upload_auth\",outcome=\"ok\"}"
         ) >= Some(1)
     );
     assert!(
         metric_value(
             &metrics,
-            "kxed_livecell_forward_total{op=\"upload_commit\",outcome=\"ok\"}"
+            "kxed_livecell_forward_total{operation=\"upload_commit\",outcome=\"ok\"}"
         ) >= Some(1)
     );
     running.shutdown().await.unwrap();

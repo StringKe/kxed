@@ -18,13 +18,13 @@ impl EventMetrics {
         );
         header(
             &mut output,
-            "kxed_event_inflight_bytes",
+            "kxed_event_in_flight_bytes",
             "gauge",
             "Event payload bytes queued for local subscribers.",
         );
         let _ = writeln!(
             output,
-            "kxed_event_inflight_bytes {}",
+            "kxed_event_in_flight_bytes {}",
             snapshot.inflight_bytes
         );
         header(
@@ -123,7 +123,7 @@ fn render_handlers(output: &mut String, handlers: &HashMap<&'static str, Handler
     }
     header(
         output,
-        "kxed_event_handler_inflight",
+        "kxed_event_handler_in_flight",
         "gauge",
         "Event handler invocations currently running, by Event name.",
     );
@@ -131,7 +131,7 @@ fn render_handlers(output: &mut String, handlers: &HashMap<&'static str, Handler
         let value = counters.inflight.load(Ordering::Relaxed);
         let _ = writeln!(
             output,
-            "kxed_event_handler_inflight{{name=\"{name}\"}} {value}"
+            "kxed_event_handler_in_flight{{name=\"{name}\"}} {value}"
         );
     }
 }

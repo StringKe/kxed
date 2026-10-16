@@ -96,34 +96,34 @@ pub(crate) fn render_tls_metrics(output: &mut String) {
     if !cfg!(any(feature = "tls", feature = "tls-ring")) {
         return;
     }
-    let _ = writeln!(output, "# HELP kxed_tls_certificate_not_after_seconds Unix time when the served certificate expires; 0 before one is loaded.");
+    let _ = writeln!(output, "# HELP kxed_tls_certificate_expiry_timestamp_seconds Unix time when the served certificate expires; 0 before one is loaded.");
     let _ = writeln!(
         output,
-        "# TYPE kxed_tls_certificate_not_after_seconds gauge"
+        "# TYPE kxed_tls_certificate_expiry_timestamp_seconds gauge"
     );
     let _ = writeln!(
         output,
-        "kxed_tls_certificate_not_after_seconds {}",
+        "kxed_tls_certificate_expiry_timestamp_seconds {}",
         NOT_AFTER_SECONDS.load(Ordering::Relaxed)
     );
     let _ = writeln!(
         output,
-        "# HELP kxed_tls_reload_total Certificate file polls, by result."
+        "# HELP kxed_tls_reload_total Certificate file polls, by outcome."
     );
     let _ = writeln!(output, "# TYPE kxed_tls_reload_total counter");
-    for (result, value) in RELOAD_RESULTS.iter().zip(&RELOADS) {
+    for (outcome, value) in RELOAD_RESULTS.iter().zip(&RELOADS) {
         let _ = writeln!(
             output,
-            "kxed_tls_reload_total{{result=\"{result}\"}} {}",
+            "kxed_tls_reload_total{{outcome=\"{outcome}\"}} {}",
             value.load(Ordering::Relaxed)
         );
     }
-    let _ = writeln!(output, "# HELP kxed_tls_handshake_failures_total TLS handshakes that failed or timed out, by listener.");
-    let _ = writeln!(output, "# TYPE kxed_tls_handshake_failures_total counter");
+    let _ = writeln!(output, "# HELP kxed_tls_handshake_failure_total TLS handshakes that failed or timed out, by listener.");
+    let _ = writeln!(output, "# TYPE kxed_tls_handshake_failure_total counter");
     for (listener, value) in LISTENERS.iter().zip(&HANDSHAKE_FAILURES) {
         let _ = writeln!(
             output,
-            "kxed_tls_handshake_failures_total{{listener=\"{listener}\"}} {}",
+            "kxed_tls_handshake_failure_total{{listener=\"{listener}\"}} {}",
             value.load(Ordering::Relaxed)
         );
     }

@@ -100,7 +100,7 @@ async fn an_uninterpretable_cron_schedule_is_skipped_without_stopping_the_others
         .unwrap()
         .is_empty());
     let metrics = upgraded.service.render_metrics();
-    assert!(!metrics.contains("kxed_task_storage_errors_total{operation=\"cron\"} 0\n"));
+    assert!(!metrics.contains("kxed_task_storage_error_total{operation=\"cron\"} 0\n"));
     healthy.cancel().await.unwrap();
     upgraded.service.shutdown().await.unwrap();
 }
@@ -156,7 +156,7 @@ async fn a_corrupt_cron_row_is_skipped_until_repaired_while_the_others_keep_firi
     assert!(host
         .service
         .render_metrics()
-        .contains("kxed_task_storage_errors_total{operation=\"cron\"} 0\n"));
+        .contains("kxed_task_storage_error_total{operation=\"cron\"} 0\n"));
     fixture
         .database
         .execute(&fingerprint(const_hex::encode(
@@ -250,6 +250,6 @@ async fn retried_after_its_lease<T: TaskSpec>(
     assert!(host
         .service
         .render_metrics()
-        .contains("kxed_task_storage_errors_total{operation=\"record\"} 1\n"));
+        .contains("kxed_task_storage_error_total{operation=\"record\"} 1\n"));
     host.service.shutdown().await.unwrap();
 }

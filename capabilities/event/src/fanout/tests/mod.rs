@@ -257,7 +257,7 @@ async fn handler_duration_and_in_flight_are_reported_per_name() {
     }
     assert_eq!(metrics.snapshot(0).handler_inflight, 1);
     let rendered = metrics.render(0);
-    assert!(rendered.contains(r#"kxed_event_handler_inflight{name="event::timed::slow"} 1"#));
+    assert!(rendered.contains(r#"kxed_event_handler_in_flight{name="event::timed::slow"} 1"#));
 
     assert!(runner.await.unwrap().is_ok());
     let snapshot = metrics.snapshot(0);
@@ -266,7 +266,7 @@ async fn handler_duration_and_in_flight_are_reported_per_name() {
     assert!(snapshot.handler_nanos_total >= 200_000_000, "{snapshot:?}");
     let rendered = metrics.render(0);
     assert!(rendered.contains(r#"kxed_event_handler_total{name="event::timed::slow"} 1"#));
-    assert!(rendered.contains(r#"kxed_event_handler_inflight{name="event::timed::slow"} 0"#));
+    assert!(rendered.contains(r#"kxed_event_handler_in_flight{name="event::timed::slow"} 0"#));
 }
 
 fn count_queued<'a>(

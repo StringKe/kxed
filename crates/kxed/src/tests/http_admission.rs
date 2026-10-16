@@ -60,8 +60,8 @@ async fn http_operations_admission_has_independent_capacity() {
             .expect("business capacity is independent"),
     );
     let metrics = runtime.render_metrics();
-    assert!(metrics.contains("kxed_http_operations_in_flight 64"));
-    assert!(metrics.contains("kxed_http_operations_admission_reject_total{reason=\"busy\"} 1"));
+    assert!(metrics.contains("kxed_http_operation_in_flight 64"));
+    assert!(metrics.contains("kxed_http_operation_admission_reject_total{reason=\"busy\"} 1"));
 
     drop(permits);
     runtime.shutdown().await.expect("shutdown");

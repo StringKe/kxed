@@ -17,11 +17,11 @@ pub async fn settled(service: &TaskService) -> Result<Sample, String> {
     tokio::time::timeout(Duration::from_secs(5), async {
         loop {
             let metrics = service.render_metrics();
-            let errors = metric_sum(&metrics, "kxed_task_storage_errors_total{")?;
+            let errors = metric_sum(&metrics, "kxed_task_storage_error_total{")?;
             if errors != 0 {
                 let operations: Vec<&str> = metrics
                     .lines()
-                    .filter(|line| line.starts_with("kxed_task_storage_errors_total{"))
+                    .filter(|line| line.starts_with("kxed_task_storage_error_total{"))
                     .filter(|line| !line.ends_with(" 0"))
                     .collect();
                 return Err(format!(
@@ -127,10 +127,10 @@ mod tests {
 
     #[test]
     fn metrics_require_evidence_and_sum_all_label_sets() {
-        let body = "kxed_task_storage_errors_total{operation=\"claim\"} 2\n".to_owned()
-            + "kxed_task_storage_errors_total{operation=\"renew\"} 3\n";
+        let body = "kxed_task_storage_error_total{operation=\"claim\"} 2\n".to_owned()
+            + "kxed_task_storage_error_total{operation=\"renew\"} 3\n";
         assert_eq!(
-            metric_sum(&body, "kxed_task_storage_errors_total{").unwrap(),
+            metric_sum(&body, "kxed_task_storage_error_total{").unwrap(),
             5
         );
         assert!(metric_sum("", "kxed_task_running ").is_err());

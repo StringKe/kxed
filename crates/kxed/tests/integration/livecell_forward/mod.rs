@@ -60,12 +60,12 @@ async fn n1_without_forward_keeps_today_behavior() {
 
     let metrics = get_metrics(running.http).await;
     assert_eq!(
-        metric_value(&metrics, "kxed_livecell_locate_total{result=\"local\"}"),
+        metric_value(&metrics, "kxed_livecell_locate_total{outcome=\"local\"}"),
         Some(0),
         "forward 关闭时不产生任何 locate 记录"
     );
     assert_eq!(
-        metric_value(&metrics, "kxed_livecell_locate_total{result=\"foreign\"}"),
+        metric_value(&metrics, "kxed_livecell_locate_total{outcome=\"foreign\"}"),
         Some(0)
     );
     running.shutdown().await.unwrap();
@@ -145,7 +145,7 @@ async fn clustered_forward_sends_foreign_messages_to_the_owner_node() {
     assert_eq!(token.len(), 48, "clustered token carries the pinned tag");
 
     let metrics = get_metrics(running.http).await;
-    assert!(metric_value(&metrics, "kxed_livecell_locate_total{result=\"local\"}") >= Some(1));
+    assert!(metric_value(&metrics, "kxed_livecell_locate_total{outcome=\"local\"}") >= Some(1));
 
     let foreign_token = format!("{}0123456789abcdef0123456789abcdef", peer_tag(&peer));
     let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
@@ -164,11 +164,11 @@ async fn clustered_forward_sends_foreign_messages_to_the_owner_node() {
     assert_eq!(response.body, "canned-owner-reply", "{}", response.body);
 
     let metrics = get_metrics(running.http).await;
-    assert!(metric_value(&metrics, "kxed_livecell_locate_total{result=\"foreign\"}") >= Some(1));
+    assert!(metric_value(&metrics, "kxed_livecell_locate_total{outcome=\"foreign\"}") >= Some(1));
     assert!(
         metric_value(
             &metrics,
-            "kxed_livecell_forward_total{op=\"message\",outcome=\"ok\"}"
+            "kxed_livecell_forward_total{operation=\"message\",outcome=\"ok\"}"
         ) >= Some(1)
     );
     running.shutdown().await.unwrap();
@@ -272,9 +272,9 @@ async fn forward_on_in_a_single_process_mints_pinned_tokens_but_stays_local() {
     let own = post_message(running.http, &event_body(&token, &connection, &csrf, 0)).await;
     assert_eq!(own.status, 200, "{}", own.body);
     let metrics = get_metrics(running.http).await;
-    assert!(metric_value(&metrics, "kxed_livecell_locate_total{result=\"local\"}") >= Some(1));
+    assert!(metric_value(&metrics, "kxed_livecell_locate_total{outcome=\"local\"}") >= Some(1));
     assert_eq!(
-        metric_value(&metrics, "kxed_livecell_locate_total{result=\"foreign\"}"),
+        metric_value(&metrics, "kxed_livecell_locate_total{outcome=\"foreign\"}"),
         Some(0)
     );
     running.shutdown().await.unwrap();

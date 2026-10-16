@@ -193,7 +193,7 @@ async fn an_initiator_refusal_is_counted_as_a_peer_reject() {
     .await;
     assert!(handle
         .render_metrics()
-        .contains("kxed_fabric_accept_handshake_failed_total 0"));
+        .contains("kxed_fabric_accept_handshake_failure_total 0"));
     drop(stream);
     handle.shutdown().await;
     stranger.shutdown().await;

@@ -126,7 +126,7 @@ impl NotifyRelay {
                 self.publish_status().await;
             }
             Err(_) => {
-                metrics::counter!("kxed_notify_relay_round_failures_total").increment(1);
+                metrics::counter!("kxed_notify_relay_round_failure_total").increment(1);
                 // 数据库错误不是这些通知的失败：交还并退还本次尝试，反复抖动不能把正常通知推向死信。
                 let until = Instant::now() + self.settings.lease_duration / 4;
                 self.surrender(&[token.to_owned()], until).await;

@@ -117,7 +117,7 @@ Task 提交错误按类别映射：参数或触发器非法 400，超出声明�
 
 每 30 秒的心跳 Cron 用 `App::cron` 登记，启动时排程，排程失败则启动失败；`/cron/tick` 在运行中用 `ctx.schedule_cron("* * * * * *", CronTick)` 排程并返回 schedule id。两者都持久接纳，重启后从已提交游标继续。Task 重试在提交点用 `.retry(RetryPolicy::..)` 设置，业务副作用使用稳定幂等键（`.key(..)`）处理恢复和重试。`AuditEvent` 的订阅者把 `full_backend_audit_events_total` 加一，这个 counter 在本进程首次计数后出现在 `/metrics`。另有 `ledger` 与 `archive` 两个 durable 订阅者按投递键各写一行 `full_backend_audit_deliveries`；`POST /audit` 接受 `Idempotency-Key`，503 或 504 之后按原 key 重发不会重复投递。`CronTick` 每次触发按 TaskId 写一行 `full_backend_cron_runs`。两张表在首次读写时建。
 
-`run()` 按默认设置安装进程日志：默认输出 info 及以上，`RUST_LOG` 可覆盖，`KXED_LOG_FORMAT=json` 改为 JSON 行，两者取值非法时进程拒绝启动；日志经非阻塞写入器写 stdout，缓冲 8192 行，写满时丢弃新行而不阻塞请求线程，丢弃行数是 `/metrics` 的 `kxed_log_dropped_lines_total`。启动时 target `kxed::config` 的 info「configuration loaded」列出所选环境、配置目录与读到的文件。取舍见 [`DESIGN.md`](../../docs/DESIGN.md) 的 Logging 一节。
+`run()` 按默认设置安装进程日志：默认输出 info 及以上，`RUST_LOG` 可覆盖，`KXED_LOG_FORMAT=json` 改为 JSON 行，两者取值非法时进程拒绝启动；日志经非阻塞写入器写 stdout，缓冲 8192 行，写满时丢弃新行而不阻塞请求线程，丢弃行数是 `/metrics` 的 `kxed_log_line_drop_total`。启动时 target `kxed::config` 的 info「configuration loaded」列出所选环境、配置目录与读到的文件。取舍见 [`DESIGN.md`](../../docs/DESIGN.md) 的 Logging 一节。
 
 HTTP handler 把 `Reject` 转成 `AppErr`，因此过载、关闭、无路由和 payload 超限使用框架定义的 503、404 或 413，而不是返回伪成功的 200 文本。
 

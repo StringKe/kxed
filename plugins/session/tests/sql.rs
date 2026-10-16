@@ -126,7 +126,7 @@ async fn an_expired_record_reads_as_missing_and_the_next_create_removes_it() {
     assert_eq!(rows(&database, expired).await, 0);
 }
 
-/// 清理过期行的语句失败时，新建照常写入，失败计入 `/metrics` 的 `kxed_session_sweep_failures_total`。
+/// 清理过期行的语句失败时，新建照常写入，失败计入 `/metrics` 的 `kxed_session_sweep_failure_total`。
 #[tokio::test]
 async fn a_failed_expired_sweep_does_not_block_the_create() {
     let directory = tempfile::tempdir().unwrap();
@@ -146,7 +146,7 @@ async fn a_failed_expired_sweep_does_not_block_the_create() {
     let after = SessionMetrics::sweep_failures();
     assert!(after > before);
     assert!(SessionMetrics::idle_metrics()
-        .contains(&format!("kxed_session_sweep_failures_total {after}\n")));
+        .contains(&format!("kxed_session_sweep_failure_total {after}\n")));
     assert_eq!(rows(&database, id).await, 1);
     assert_eq!(rows(&database, expired).await, 1);
 }

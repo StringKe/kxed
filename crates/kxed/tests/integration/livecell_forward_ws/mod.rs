@@ -115,7 +115,7 @@ async fn n1_websocket_stays_on_the_local_path() {
 
     let metrics = support::get_metrics(running.http).await;
     assert_eq!(
-        support::metric_value(&metrics, "kxed_livecell_locate_total{result=\"foreign\"}"),
+        support::metric_value(&metrics, "kxed_livecell_locate_total{outcome=\"foreign\"}"),
         Some(0),
         "forward 关闭时 WS 不做任何归址"
     );

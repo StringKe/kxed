@@ -118,7 +118,7 @@ async fn management_requests_carry_the_same_request_tracking_as_public_operation
     let (status, head, body) = http_request(mgmt_addr, "GET /metrics", "").await;
     assert_eq!(status, 200);
     assert!(head.contains("x-request-id:"), "{head}");
-    assert!(body.contains("kxed_http_operations_limit"), "{body}");
+    assert!(body.contains("kxed_http_operation_limit"), "{body}");
 
     running.shutdown().await.expect("shutdown");
 }

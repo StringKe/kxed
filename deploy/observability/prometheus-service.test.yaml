@@ -303,7 +303,7 @@ tests:
               summary: kxed cache is local to one process in a cluster
               description: This process joined a multi-node mesh while its cache lives in process memory, so an invalidation on another process does not reach it and the hit ratio is split across processes. Set cache.backend = "redis" with redis.url (facade feature cache-redis), or list cache in fabric.allow_process_local if stale reads across processes are acceptable.
       - eval_time: 8m
-        alertname: KxedRateLimitProcessLocal
+        alertname: KxedSecurityRateLimitProcessLocal
         exp_alerts:
           - exp_labels:
               job: kxed
@@ -316,9 +316,9 @@ tests:
   # app-1 在第 2 分钟开始丢行；app-2 的计数不变。
   - interval: 1m
     input_series:
-      - series: 'kxed_log_dropped_lines_total{job="kxed",instance="app-1"}'
+      - series: 'kxed_log_line_drop_total{job="kxed",instance="app-1"}'
         values: '0 0 40 40x8'
-      - series: 'kxed_log_dropped_lines_total{job="kxed",instance="app-2"}'
+      - series: 'kxed_log_line_drop_total{job="kxed",instance="app-2"}'
         values: '3x10'
     alert_rule_test:
       - eval_time: 1m

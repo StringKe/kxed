@@ -60,7 +60,7 @@ async fn a_partial_claim_cut_short_by_a_later_round_still_counts_a_claim_error()
     assert!(!store.interrupt_claims.load(Ordering::Acquire));
     let metrics = host.service.render_metrics();
     assert!(
-        metrics.contains("kxed_task_storage_errors_total{operation=\"claim\"} 1\n"),
+        metrics.contains("kxed_task_storage_error_total{operation=\"claim\"} 1\n"),
         "{metrics}"
     );
     host.service.shutdown().await.unwrap();

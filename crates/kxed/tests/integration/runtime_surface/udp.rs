@@ -45,7 +45,7 @@ async fn udp_handler_saturation_drops_and_counts_without_blocking_receive() {
     .await
     .expect("UDP overload was not counted");
     let (_, metrics) = http_get(running.http, "/metrics").await;
-    assert_eq!(metric_value(&metrics, "kxed_udp_handlers_in_flight"), 256);
+    assert_eq!(metric_value(&metrics, "kxed_udp_handler_in_flight"), 256);
     assert_eq!(
         metric_value(&metrics, "kxed_udp_drop_total{reason=\"not_accepting\"}"),
         0
@@ -186,7 +186,7 @@ async fn unbound_sources_get_at_most_three_times_their_inbound_bytes() {
         loop {
             let (_, metrics) = http_get(running.http, "/metrics").await;
             if metric_value(&metrics, "kxed_udp_bindings") == 1
-                && metric_value(&metrics, "kxed_udp_handlers_in_flight") == 0
+                && metric_value(&metrics, "kxed_udp_handler_in_flight") == 0
             {
                 return metrics;
             }

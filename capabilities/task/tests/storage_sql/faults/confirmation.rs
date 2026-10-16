@@ -66,8 +66,8 @@ async fn result_and_drain_wait_for_database_confirmation_while_renewing_the_leas
     assert_eq!(task.status().await.unwrap(), TaskStatus::Running);
     store.block_finish.store(false, Ordering::Release);
     let metrics = host.service.render_metrics();
-    assert!(metrics.contains("kxed_task_storage_errors_total{operation=\"finish\"}"));
-    assert!(!metrics.contains("kxed_task_storage_errors_total{operation=\"finish\"} 0\n"));
+    assert!(metrics.contains("kxed_task_storage_error_total{operation=\"finish\"}"));
+    assert!(!metrics.contains("kxed_task_storage_error_total{operation=\"finish\"} 0\n"));
     assert_eq!(
         tokio::time::timeout(EVENT_LIMIT, settled(&task))
             .await

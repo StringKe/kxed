@@ -78,7 +78,7 @@ impl<E: IndexWriter> SyncRelay<E> {
                 if let Some(suppressed) = GATE.admit() {
                     tracing::warn!(error = %error, suppressed, "search sync status refresh failed");
                 }
-                metrics::counter!("kxed_search_sync_status_failures_total").increment(1);
+                metrics::counter!("kxed_search_sync_status_failure_total").increment(1);
             }
         }
     }

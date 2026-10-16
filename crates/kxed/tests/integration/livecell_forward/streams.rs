@@ -135,7 +135,7 @@ async fn an_absurd_stream_chunk_count_is_rejected_before_it_is_allocated() {
         let metrics = get_metrics(running.http).await;
         if metric_value(
             &metrics,
-            "kxed_livecell_forward_total{op=\"message\",outcome=\"too_large\"}",
+            "kxed_livecell_forward_total{operation=\"message\",outcome=\"too_large\"}",
         ) >= Some(1)
         {
             assert_eq!(response.status, 413, "{}", response.body);

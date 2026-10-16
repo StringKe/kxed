@@ -1,6 +1,6 @@
 //! 错误上报合同：框架在 HTTP 5xx、Task 失败结算、Event 订阅者失败与被兜住的 handler panic 处产生 [`ErrorEvent`]，
 //! 业务经 `ctx.report(&error)` 上报自己处理掉的失败，都交给 `App::report_errors` 注册的 [`ErrorReporter`]。
-//! 上报在独立线程上执行，队列满时丢弃并计入 `kxed_error_report_dropped_total`。
+//! 上报在独立线程上执行，队列满时丢弃并计入 `kxed_error_report_drop_total`。
 
 mod context;
 mod pipeline;

@@ -13,7 +13,7 @@
 | 依赖与 feature | [dependency-patches](#dependency-patches)、[fly-sqlx-patch-marker](#fly-sqlx-patch-marker)、[feature-names](#feature-names)、[seaorm-feature-auth-storage](#seaorm-feature-auth-storage) |
 | 本次结构重构（先读） | [facade-paths](#facade-paths)、[context-access](#context-access)、[failure-classes](#failure-classes)、[payload-codec](#payload-codec)、[declaration-names](#declaration-names)、[dev-storage-rebuild](#dev-storage-rebuild)、[app-entry](#app-entry)、[config-section-derive](#config-section-derive) |
 | 运维命令 | [commands](#commands)、[seaorm-command-process](#seaorm-command-process)、[method-route](#method-route)、[command-output](#command-output)、[command-exit](#command-exit)、[task-commands-storage](#task-commands-storage)、[command-non-exhaustive](#command-non-exhaustive)、[dead-letter-commands-bounded](#dead-letter-commands-bounded)、[command-process-refusals](#command-process-refusals)、[command-process-local-database](#command-process-local-database)、[command-check](#command-check)、[command-target](#command-target)、[command-target-write-back](#command-target-write-back)、[serve-global-options](#serve-global-options)、[command-run-context-by-reference](#command-run-context-by-reference)、[plugin-configuration-exit-78](#plugin-configuration-exit-78)、[migrate-down-rollback-error](#migrate-down-rollback-error)、[search-dead-retry-bounded](#search-dead-retry-bounded)、[migrate-command-refusals](#migrate-command-refusals)、[command-paging-convention](#command-paging-convention)、[plugin-preflight-before-build](#plugin-preflight-before-build)、[undispatched-command-exit](#undispatched-command-exit)、[command-registration-codes](#command-registration-codes)、[command-relative-sqlite](#command-relative-sqlite)、[auth-prune-limit](#auth-prune-limit)、[maintenance-scope](#maintenance-scope)、[maintenance-business-database](#maintenance-business-database)、[fly-member-role-option](#fly-member-role-option)、[account-commands-and-keys](#account-commands-and-keys)；已并入 command-paging-convention 的 [cron-list-paged](#cron-list-paged)、[search-dead-list-paged](#search-dead-list-paged)、[task-paging-next](#task-paging-next)；已并入 plugin-preflight-before-build 的 [preflight-without-config-repository](#preflight-without-config-repository)；已并入 commands 的 [config-check-value](#config-check-value) |
-| 配置、进程内实现与部署 | [auth-jwt-secret](#auth-jwt-secret)、[task-queues-default](#task-queues-default)、[config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[config-check-plugin-graph](#config-check-plugin-graph)、[config-check-identities](#config-check-identities)、[durable-identity](#durable-identity)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[object-store-process-local](#object-store-process-local)、[trusted-proxy](#trusted-proxy)、[client-ip-source](#client-ip-source)、[forwarded-header-order](#forwarded-header-order)、[real-ip-inside-cidrs](#real-ip-inside-cidrs)、[second-factor-process-local](#second-factor-process-local)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[trace-field-names](#trace-field-names)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label)、[proxy-exempt-sources](#proxy-exempt-sources)、[full-backend-local-loopback](#full-backend-local-loopback)、[runtime-shutdown-grace](#runtime-shutdown-grace)、[uses-config](#uses-config)、[deploy-template](#deploy-template)、[deploy-template-security](#deploy-template-security)、[implicit-environment-overlay](#implicit-environment-overlay)、[declared-names-report](#declared-names-report)、[seaorm-from-connection-identity](#seaorm-from-connection-identity)、[seaorm-server-identity](#seaorm-server-identity)、[logging-layer](#logging-layer)、[app-namespace](#app-namespace)、[database-config-non-exhaustive](#database-config-non-exhaustive)、[compose-app-key](#compose-app-key)、[example-binary-names](#example-binary-names)、[benchmark-and-xtask-names](#benchmark-and-xtask-names)；已并入 deploy-template-security 的 [deploy-template-allow-without-security](#deploy-template-allow-without-security)；已并入 implicit-environment-overlay 的 [implicit-environment-release](#implicit-environment-release) |
+| 配置、进程内实现与部署 | [auth-jwt-secret](#auth-jwt-secret)、[task-queues-default](#task-queues-default)、[config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[config-check-plugin-graph](#config-check-plugin-graph)、[config-check-identities](#config-check-identities)、[durable-identity](#durable-identity)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[object-store-process-local](#object-store-process-local)、[trusted-proxy](#trusted-proxy)、[client-ip-source](#client-ip-source)、[forwarded-header-order](#forwarded-header-order)、[real-ip-inside-cidrs](#real-ip-inside-cidrs)、[second-factor-process-local](#second-factor-process-local)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[trace-field-names](#trace-field-names)、[observability-names](#observability-names)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label)、[proxy-exempt-sources](#proxy-exempt-sources)、[full-backend-local-loopback](#full-backend-local-loopback)、[runtime-shutdown-grace](#runtime-shutdown-grace)、[uses-config](#uses-config)、[deploy-template](#deploy-template)、[deploy-template-security](#deploy-template-security)、[implicit-environment-overlay](#implicit-environment-overlay)、[declared-names-report](#declared-names-report)、[seaorm-from-connection-identity](#seaorm-from-connection-identity)、[seaorm-server-identity](#seaorm-server-identity)、[logging-layer](#logging-layer)、[app-namespace](#app-namespace)、[database-config-non-exhaustive](#database-config-non-exhaustive)、[compose-app-key](#compose-app-key)、[example-binary-names](#example-binary-names)、[benchmark-and-xtask-names](#benchmark-and-xtask-names)；已并入 deploy-template-security 的 [deploy-template-allow-without-security](#deploy-template-allow-without-security)；已并入 implicit-environment-overlay 的 [implicit-environment-release](#implicit-environment-release) |
 | HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection)、[state-extractor](#state-extractor)、[http-route-conflict](#http-route-conflict)、[http-extractors](#http-extractors)、[multipart-extractor](#multipart-extractor)、[multipart-next-file](#multipart-next-file)、[idempotency-key-scope](#idempotency-key-scope)、[prelude-form](#prelude-form)、[router-layer](#router-layer)、[outbound-receive-redirect](#outbound-receive-redirect)、[outbound-public-targets](#outbound-public-targets)、[app-cookie-expiry](#app-cookie-expiry)、[channels-revalidation](#channels-revalidation)、[openapi-routes-one-path](#openapi-routes-one-path)、[openapi-route-docs](#openapi-route-docs)；已并入 csp 的 [csp-form-action](#csp-form-action)；已并入 idempotency-key-scope 的 [idempotency-key-anonymous-scope](#idempotency-key-anonymous-scope)；已并入 router-layer 的 [route-group-layer](#route-group-layer)、[method-route-layer-all-methods](#method-route-layer-all-methods) |
 | 上下文、错误与改名 | [database-errors](#database-errors)、[session-handle](#session-handle)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[app-err-violations](#app-err-violations)、[business-failure-class](#business-failure-class)、[config-repository-config](#config-repository-config)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[non-exhaustive-error-structs](#non-exhaustive-error-structs)、[renames](#renames)、[database-log-kinds](#database-log-kinds)、[after-side-effect-failure](#after-side-effect-failure)、[testing-submissions](#testing-submissions)、[testing-requests](#testing-requests)、[app-err-not-found](#app-err-not-found)、[same-names](#same-names)、[core-method-names](#core-method-names)、[error-code-names](#error-code-names)、[task-resident-names](#task-resident-names)、[seaorm-redis-names](#seaorm-redis-names)、[session-names](#session-names)、[cache-generation-refresh-interval](#cache-generation-refresh-interval)、[object-store-names](#object-store-names)、[http-client-names](#http-client-names)、[search-notify-names](#search-notify-names)、[security-names](#security-names) |
 | 宏与 Plugin API | [task-impl-block](#task-impl-block)、[macros](#macros)、[plugin-api](#plugin-api)、[async-handlers](#async-handlers)、[duplicate-capability-composite](#duplicate-capability-composite)、[seaorm-tenant-defaults](#seaorm-tenant-defaults)、[seaorm-cursor-columns](#seaorm-cursor-columns)、[found-binding](#found-binding) |
@@ -1166,7 +1166,7 @@ rg -n 'config_check_requested|declare_plugin' -g '*.rs'
 
 引入提交：`bd69b9c6`（2026-10-06）
 
-`run()` 与 `supervise()` 在启动前按 `RUST_LOG` 与 `KXED_LOG_FORMAT` 安装进程日志，进程已有全局 subscriber 时沿用；`start()` 不安装。`App::logging(Logging)` 替换默认设置，遇到已有 subscriber 时启动失败；`App::without_logging()` 不安装。示例与教程不再调用 `kxed::logging::init()`。默认安装的日志丢弃行数由 `/metrics` 的 `kxed_log_dropped_lines_total` 导出，只为暴露这个计数而自己调用 `init()` 并写 `.without_logging()` 的应用删掉这两处，改用 `run()` 的默认安装。
+`run()` 与 `supervise()` 在启动前按 `RUST_LOG` 与 `KXED_LOG_FORMAT` 安装进程日志，进程已有全局 subscriber 时沿用；`start()` 不安装。`App::logging(Logging)` 替换默认设置，遇到已有 subscriber 时启动失败；`App::without_logging()` 不安装。示例与教程不再调用 `kxed::logging::init()`。默认安装的日志丢弃行数由 `/metrics` 的 `kxed_log_line_drop_total` 导出（现名，见 [observability-names](#observability-names)），只为暴露这个计数而自己调用 `init()` 并写 `.without_logging()` 的应用删掉这两处，改用 `run()` 的默认安装。
 
 ```bash
 rg -n 'logging::init' -g '*.rs'
@@ -3402,7 +3402,7 @@ Ok((SeaOrmPlugin::from_connection(database), FlyAccountPlugin::database(accounts
 | `kxed_event_durable_skipped_total{identity}` | `kxed_event_durable_skipped_total{name}` |
 | `kxed_event_handler_total{identity}` | `kxed_event_handler_total{name}` |
 | `kxed_event_handler_seconds_total{identity}` | `kxed_event_handler_seconds_total{name}` |
-| `kxed_event_handler_inflight{identity}` | `kxed_event_handler_inflight{name}` |
+| `kxed_event_handler_in_flight{identity}` | `kxed_event_handler_in_flight{name}`（指标名的现行写法，见 [observability-names](#observability-names)） |
 
 Task 存储 SPI、注册错误与 Resident 的公开类型同样改名，自定义或包装 `TaskStore` 的实现方与按变体匹配错误的代码受影响；存储列名与 Redis 记录字段不变，已落库的数据不用迁移：
 
@@ -7760,4 +7760,87 @@ KXED__FLY__ACCOUNTS__TOTP_PREVIOUS_KEYS='["<64 hex>"]' ./app serve
 ./app auth session revoke 42 --force
 ./app fly member update acme alice --role member
 KXED__FLY__ACCOUNTS__PREVIOUS_TOTP_KEYS='["<64 hex>"]' ./app serve
+```
+
+## observability-names
+
+引入提交：Unreleased
+
+指标名按 `kxed_<域>_<主语>[_<事件>]_<单位>` 统一：结局计数器原来同时有 `_reject_total` 与 `_rejected_total`、`_failure_total` 与 `_failures_total`、`_failed_total` 几种写法，在途 gauge 有 `_inflight` 与 `_in_flight` 两种拼法，主语单复数混用，TLS 证书过期时刻没有用 Prometheus 的 `_timestamp_seconds` 后缀，连接写出的两个指标挂在与 HTTP 客户端同名的 `outbound` 域下。标签与告警名同样只保留一种写法：操作名叫 `operation`，结局叫 `outcome`；告警名带上表达式所用指标的域，`increase(..) > 0` 的一次性事件用过去分词。指标的取值、标签取值与告警表达式的判据都不变，只有名字变化。`kxed_authz_*` 与 `kxed_placement_*`、`kxed_fabric_placement_*` 不在此列。
+
+| 改动 | 迁移 |
+|---|---|
+| 下面第一个代码块列出的 46 个指标改名 | Prometheus 规则、recording rule、Grafana 看板与读 `/metrics` 的脚本按新名字改；Prometheus 里旧名字的历史序列不会改名，跨发布查询时用 `or` 同时查新旧两个名字，或接受断点 |
+| 标签改名：`kxed_livecell_forward_total`、`kxed_livecell_forward_seconds_total`、`kxed_livecell_forward_owner_total`、`kxed_livecell_forward_owner_seconds_total`、`kxed_session_record_reject_total` 与 `kxed_session_backend_error_total` 的操作标签改为 `operation`；`kxed_livecell_locate_total` 与 `kxed_tls_reload_total` 的结局标签改为 `outcome`；`kxed_build_info` 的 panic 策略标签改为 `panic_strategy`，取值仍是 `abort` 或 `unwind`，就绪日志 `kxed ready` 的同名字段一起改 | 规则里的 `by (..)`、`without (..)`、标签匹配与看板图例按新标签名写 |
+| session backend 失败日志 `session backend call failed` 的操作字段改为 `operation` | 按字段过滤日志的规则改名 |
+| 告警改名：`KxedLiveNodesDeclined` -> `KxedFabricLiveNodesDeclined`，`KxedMeshSessionMismatch` -> `KxedFabricSessionMismatch`，`KxedCronPlansRetiredAtStart` -> `KxedTaskCronReconcileRetired`，`KxedSseEventsDropped` -> `KxedHttpSseDropped`，`KxedGrpcStreamsCancelledAtDrain` -> `KxedHttpGrpcStreamDrainCancelled`，`KxedRateLimitProcessLocal` -> `KxedSecurityRateLimitProcessLocal`，`KxedFabricInboundDrop` -> `KxedFabricInboundDropped`，`KxedFabricAuthReject` -> `KxedFabricAuthRejected`，`KxedFabricGossipAuthReject` -> `KxedFabricGossipAuthRejected`，`KxedFabricMeshTickStall` -> `KxedFabricMeshTickStalled`，`KxedListenerErrors` -> `KxedListenerFailed` | 换用仓库 `deploy/observability/` 的新规则文件；Alertmanager 路由、inhibit 规则、silence 与值班手册里按告警名匹配的地方改名 |
+
+```text
+kxed_livecell_command_busy_rejected_total     -> kxed_livecell_command_busy_reject_total
+kxed_livecell_forward_inflight_rejected_total -> kxed_livecell_forward_in_flight_reject_total
+kxed_livecell_forward_rate_rejected_total     -> kxed_livecell_forward_rate_reject_total
+kxed_livecell_mount_capacity_rejected_total   -> kxed_livecell_mount_capacity_reject_total
+kxed_livecell_stream_rejected_total           -> kxed_livecell_stream_reject_total
+kxed_livecell_upload_budget_rejected_total    -> kxed_livecell_upload_budget_reject_total
+kxed_task_control_rejected_total              -> kxed_task_control_reject_total
+kxed_error_report_dropped_total               -> kxed_error_report_drop_total
+kxed_http_sse_dropped_total                   -> kxed_http_sse_drop_total
+kxed_livecell_push_dropped_total              -> kxed_livecell_push_drop_total
+kxed_livecell_relay_asset_dropped_total       -> kxed_livecell_relay_asset_drop_total
+kxed_resident_mailbox_dropped_total           -> kxed_resident_mailbox_drop_total
+kxed_resident_notify_dropped_total            -> kxed_resident_notify_drop_total
+kxed_log_dropped_lines_total                  -> kxed_log_line_drop_total
+kxed_task_storage_errors_total                -> kxed_task_storage_error_total
+kxed_session_backend_errors_total             -> kxed_session_backend_error_total
+kxed_auth_renew_failures_total                -> kxed_auth_renew_failure_total
+kxed_notify_relay_round_failures_total        -> kxed_notify_relay_round_failure_total
+kxed_search_sync_relay_round_failures_total   -> kxed_search_sync_relay_round_failure_total
+kxed_search_sync_status_failures_total        -> kxed_search_sync_status_failure_total
+kxed_session_sweep_failures_total             -> kxed_session_sweep_failure_total
+kxed_tls_handshake_failures_total             -> kxed_tls_handshake_failure_total
+kxed_fabric_accept_handshake_failed_total     -> kxed_fabric_accept_handshake_failure_total
+kxed_fabric_dial_failed_total                 -> kxed_fabric_dial_failure_total
+kxed_fabric_seed_resolve_failed_total         -> kxed_fabric_seed_resolve_failure_total
+kxed_auth_store_timeouts_total                -> kxed_auth_store_timeout_total
+kxed_event_handler_inflight                   -> kxed_event_handler_in_flight
+kxed_event_inflight_bytes                     -> kxed_event_in_flight_bytes
+kxed_fabric_ack_inflight                      -> kxed_fabric_ack_in_flight
+kxed_fabric_ask_inflight                      -> kxed_fabric_ask_in_flight
+kxed_fabric_remote_ask_inflight               -> kxed_fabric_remote_ask_in_flight
+kxed_livecell_upload_inflight_bytes           -> kxed_livecell_upload_in_flight_bytes
+kxed_resident_activate_inflight               -> kxed_resident_activate_in_flight
+kxed_resident_deactivate_inflight             -> kxed_resident_deactivate_in_flight
+kxed_resident_handle_inflight                 -> kxed_resident_handle_in_flight
+kxed_resident_tick_inflight                   -> kxed_resident_tick_in_flight
+kxed_http_requests_in_flight                  -> kxed_http_request_in_flight
+kxed_http_operations_in_flight                -> kxed_http_operation_in_flight
+kxed_udp_handlers_in_flight                   -> kxed_udp_handler_in_flight
+kxed_http_operations_limit                    -> kxed_http_operation_limit
+kxed_http_operations_admission_reject_total   -> kxed_http_operation_admission_reject_total
+kxed_resident_instances_limit                 -> kxed_resident_instance_limit
+kxed_task_storage_operations_total            -> kxed_task_storage_operation_total
+kxed_tls_certificate_not_after_seconds        -> kxed_tls_certificate_expiry_timestamp_seconds
+kxed_outbound_stall_eviction_total            -> kxed_connection_stall_eviction_total
+kxed_outbound_write_timeout_total             -> kxed_connection_write_timeout_total
+```
+
+```bash
+rg -n 'kxed_[a-z_]+_(rejected|dropped|errors|failures|failed|timeouts)_total|kxed_[a-z_]*inflight|kxed_(http_requests|http_operations|udp_handlers)_in_flight|kxed_http_operations_|kxed_resident_instances_limit|kxed_task_storage_operations_total|kxed_tls_certificate_not_after_seconds|kxed_outbound_|kxed_log_dropped_lines_total' -g '*.yaml' -g '*.yml' -g '*.json' -g '*.sh' -g '*.rs'
+rg -n '\bop="|\(op\)|\{\{op\}\}|result="|panic="|KxedLiveNodesDeclined|KxedMeshSessionMismatch|KxedCronPlansRetiredAtStart|KxedSseEventsDropped|KxedGrpcStreamsCancelledAtDrain|KxedRateLimitProcessLocal|KxedFabricInboundDrop\b|KxedFabricAuthReject\b|KxedFabricGossipAuthReject\b|KxedFabricMeshTickStall\b|KxedListenerErrors' -g '*.yaml' -g '*.yml' -g '*.json'
+```
+
+改前：
+
+```yaml
+expr: increase(kxed_fabric_dial_failed_total[5m]) > 0
+expr: sum without (op) (rate(kxed_session_backend_errors_total[5m])) > 0
+- matchers: [alertname="KxedLiveNodesDeclined"]
+```
+
+改后：
+
+```yaml
+expr: increase(kxed_fabric_dial_failure_total[5m]) > 0
+expr: sum without (operation) (rate(kxed_session_backend_error_total[5m])) > 0
+- matchers: [alertname="KxedFabricLiveNodesDeclined"]
 ```

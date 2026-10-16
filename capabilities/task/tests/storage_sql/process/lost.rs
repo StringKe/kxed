@@ -76,7 +76,7 @@ async fn a_lost_settlement_rejected_as_corrupt_holds_the_lease_and_counts_the_re
         .await
         .unwrap();
     last.register_normal::<ProcessTask>().unwrap();
-    let record = "kxed_task_storage_errors_total{operation=\"record\"} 1";
+    let record = "kxed_task_storage_error_total{operation=\"record\"} 1";
     until(|| last.render_metrics().lines().any(|line| line == record)).await;
     assert_eq!(store.finish_calls.load(Ordering::Acquire), 1);
     let held = fixture.store.get(task.id()).await.unwrap().unwrap();

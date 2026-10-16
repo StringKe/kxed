@@ -113,7 +113,7 @@ async fn a_slow_topic_reader_drops_frames_and_counts_them() {
     let dropped = |metrics: &str| {
         metrics
             .lines()
-            .find_map(|line| line.strip_prefix("kxed_http_sse_dropped_total "))
+            .find_map(|line| line.strip_prefix("kxed_http_sse_drop_total "))
             .and_then(|value| value.trim().parse::<f64>().ok())
     };
     let before = client()

@@ -50,12 +50,12 @@ impl UdpInboundStats {
         }
         let _ = writeln!(
             output,
-            "# HELP kxed_udp_handlers_in_flight Datagram handlers currently running."
+            "# HELP kxed_udp_handler_in_flight Datagram handlers currently running."
         );
-        let _ = writeln!(output, "# TYPE kxed_udp_handlers_in_flight gauge");
+        let _ = writeln!(output, "# TYPE kxed_udp_handler_in_flight gauge");
         let _ = writeln!(
             output,
-            "kxed_udp_handlers_in_flight {}",
+            "kxed_udp_handler_in_flight {}",
             self.in_flight.load(Ordering::Relaxed)
         );
     }
@@ -77,6 +77,6 @@ mod tests {
         assert!(output.contains("kxed_udp_drop_total{reason=\"not_accepting\"} 0\n"));
         assert!(output.contains("kxed_udp_drop_total{reason=\"too_large\"} 1\n"));
         assert!(output.contains("kxed_udp_drop_total{reason=\"handler_capacity\"} 2\n"));
-        assert!(output.contains("kxed_udp_handlers_in_flight 5\n"));
+        assert!(output.contains("kxed_udp_handler_in_flight 5\n"));
     }
 }

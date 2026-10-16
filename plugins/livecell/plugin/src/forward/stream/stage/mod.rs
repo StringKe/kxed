@@ -194,13 +194,13 @@ impl StreamStage {
         );
         header(
             &mut out,
-            "kxed_livecell_stream_rejected_total",
+            "kxed_livecell_stream_reject_total",
             "Livecell replies rejected because the stream budget was exhausted.",
             "counter",
         );
         let _ = writeln!(
             out,
-            "kxed_livecell_stream_rejected_total {}",
+            "kxed_livecell_stream_reject_total {}",
             self.rejected_total.load(Ordering::Relaxed)
         );
         out

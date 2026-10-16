@@ -8,8 +8,8 @@ use std::sync::Arc;
 
 const FAMILY: &str = "kxed_auth_decisions_total";
 const UNAVAILABLE_FAMILY: &str = "kxed_auth_unavailable_total";
-const TIMEOUT_FAMILY: &str = "kxed_auth_store_timeouts_total";
-const RENEW_FAMILY: &str = "kxed_auth_renew_failures_total";
+const TIMEOUT_FAMILY: &str = "kxed_auth_store_timeout_total";
+const RENEW_FAMILY: &str = "kxed_auth_renew_failure_total";
 const EXHAUSTED_FAMILY: &str = "kxed_auth_store_pool_exhausted_total";
 const SATURATED_FAMILY: &str = "kxed_auth_login_limit_saturated_total";
 

@@ -53,7 +53,7 @@ async fn a_failed_inbound_handshake_is_counted() {
     tokio::time::timeout(EVENT_LIMIT, async {
         while !handle
             .render_metrics()
-            .contains("kxed_fabric_accept_handshake_failed_total 1")
+            .contains("kxed_fabric_accept_handshake_failure_total 1")
         {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
@@ -193,8 +193,8 @@ async fn exact_task_frames_are_rejected_before_an_ineligible_session() {
     let metrics = sender.render_metrics();
     assert!(metrics.contains("kxed_fabric_tell_busy_total{dest=\"node\"} 2"));
     assert!(metrics.contains("kxed_fabric_tell_reject_total{reason=\"busy\"} 2"));
-    assert!(metrics.contains("kxed_fabric_ask_inflight 0"));
-    assert!(metrics.contains("kxed_fabric_ack_inflight 0"));
+    assert!(metrics.contains("kxed_fabric_ask_in_flight 0"));
+    assert!(metrics.contains("kxed_fabric_ack_in_flight 0"));
 
     sender.shutdown().await;
     public.shutdown().await;

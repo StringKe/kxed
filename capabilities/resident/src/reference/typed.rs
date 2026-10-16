@@ -43,7 +43,7 @@ impl<R: Resident> ResidentRef<R> {
         }
     }
 
-    /// 单向 at-most-once 投递：本机 owner 时 `Ok` 表示已进 mailbox；远端时 `Ok` 只表示 owner 进程的传输层已收下，接收方已不是 owner 时转发恰好一跳，再不命中则丢弃并计入 `kxed_resident_notify_dropped_total`。
+    /// 单向 at-most-once 投递：本机 owner 时 `Ok` 表示已进 mailbox；远端时 `Ok` 只表示 owner 进程的传输层已收下，接收方已不是 owner 时转发恰好一跳，再不命中则丢弃并计入 `kxed_resident_notify_drop_total`。
     /// 与 `call` 共用 `residents.call_retry` 预算，只重试确定没投递出去的 `Unavailable` 与 `Busy`，冷 key 的接管握手因此能在同一次 notify 里完成。
     /// 不参与 `kxed_resident_call_total` 与 `kxed_resident_call_retried_total`。
     pub fn notify<M: ResidentMessage<R>>(&self, message: M) -> ResidentNotifyFuture<'_, R> {

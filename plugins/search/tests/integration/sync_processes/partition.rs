@@ -8,7 +8,7 @@ use super::{
 use crate::support::until;
 
 const VICTIM: usize = 0;
-const FAILURES: &str = "kxed_search_sync_relay_round_failures_total";
+const FAILURES: &str = "kxed_search_sync_relay_round_failure_total";
 const OPS: &str = "kxed_search_sync_ops_total";
 const LAST_SUCCESS: &str = "kxed_search_sync_relay_last_success_timestamp_seconds";
 

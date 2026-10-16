@@ -71,7 +71,7 @@ fn parse(body: &str) -> Result<Metrics, String> {
         .map(|operation| {
             value(
                 body,
-                &format!("kxed_task_storage_errors_total{{operation=\"{operation}\"}}"),
+                &format!("kxed_task_storage_error_total{{operation=\"{operation}\"}}"),
             )
             .map(|count| (operation, count))
         })

@@ -6,15 +6,15 @@ evaluation_interval: 1m
 tests:
   - interval: 1m
     input_series:
-      - series: 'kxed_task_storage_operations_total{job="kxed",instance="slow-1",operation="claim"}'
+      - series: 'kxed_task_storage_operation_total{job="kxed",instance="slow-1",operation="claim"}'
         values: '0+10x20'
       - series: 'kxed_task_storage_operation_seconds_total{job="kxed",instance="slow-1",operation="claim"}'
         values: '0+9x11 100+1x8'
-      - series: 'kxed_task_storage_operations_total{job="kxed",instance="healthy-1",operation="claim"}'
+      - series: 'kxed_task_storage_operation_total{job="kxed",instance="healthy-1",operation="claim"}'
         values: '0+10x20'
       - series: 'kxed_task_storage_operation_seconds_total{job="kxed",instance="healthy-1",operation="claim"}'
         values: '0+4x20'
-      - series: 'kxed_task_storage_operations_total{job="kxed",instance="idle-1",operation="renew"}'
+      - series: 'kxed_task_storage_operation_total{job="kxed",instance="idle-1",operation="renew"}'
         values: '0+0x20'
       - series: 'kxed_task_storage_operation_seconds_total{job="kxed",instance="idle-1",operation="renew"}'
         values: '0+20x20'

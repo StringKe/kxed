@@ -41,7 +41,7 @@ fn sample(metrics: &str, series: &str) -> Option<u64> {
 fn count(metrics: &str, op: &str, outcome: &str) -> Option<u64> {
     sample(
         metrics,
-        &format!("kxed_livecell_forward_total{{op=\"{op}\",outcome=\"{outcome}\"}}"),
+        &format!("kxed_livecell_forward_total{{operation=\"{op}\",outcome=\"{outcome}\"}}"),
     )
 }
 
@@ -89,7 +89,9 @@ async fn an_owner_side_client_error_is_an_owner_ok_not_an_ingress_busy() {
     let owner = |outcome: &str| {
         sample(
             &metrics,
-            &format!("kxed_livecell_forward_owner_total{{op=\"message\",outcome=\"{outcome}\"}}"),
+            &format!(
+                "kxed_livecell_forward_owner_total{{operation=\"message\",outcome=\"{outcome}\"}}"
+            ),
         )
     };
     assert_eq!(owner("ok"), Some(1), "{metrics}");
@@ -166,7 +168,7 @@ async fn a_push_the_mesh_rejects_is_counted_as_dropped() {
         payload: serde_json::json!({}),
     };
     runtime.push("room", effect).await.unwrap();
-    let series = "kxed_livecell_push_dropped_total{reason=\"tell\"}";
+    let series = "kxed_livecell_push_drop_total{reason=\"tell\"}";
     let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     while sample(&metrics.render(), series) != Some(1) {
         assert!(

@@ -12,10 +12,10 @@ tests:
         values: '3x15'
     alert_rule_test:
       - eval_time: 5m
-        alertname: KxedLiveNodesDeclined
+        alertname: KxedFabricLiveNodesDeclined
         exp_alerts: []
       - eval_time: 7m
-        alertname: KxedLiveNodesDeclined
+        alertname: KxedFabricLiveNodesDeclined
         exp_alerts:
           - exp_labels:
               instance: node-1
@@ -25,7 +25,7 @@ tests:
               summary: kxed live-node view declined
               description: The process has observed fewer live nodes than its five-minute maximum for 30 seconds. Confirm that the removal was planned and that the remaining mesh converged.
       - eval_time: 13m
-        alertname: KxedLiveNodesDeclined
+        alertname: KxedFabricLiveNodesDeclined
         exp_alerts: []
 
   - interval: 1m
@@ -44,10 +44,10 @@ tests:
         values: '0x8'
     alert_rule_test:
       - eval_time: 2m
-        alertname: KxedMeshSessionMismatch
+        alertname: KxedFabricSessionMismatch
         exp_alerts: []
       - eval_time: 4m
-        alertname: KxedMeshSessionMismatch
+        alertname: KxedFabricSessionMismatch
         exp_alerts:
           - exp_labels:
               instance: partial-1
@@ -57,7 +57,7 @@ tests:
               summary: kxed Fabric session count does not match the live-node view
               description: A full mesh process should have one session for every other live process. Inspect gossip convergence, advertise addresses, NetworkPolicy, and Security Group rules.
       - eval_time: 7m
-        alertname: KxedMeshSessionMismatch
+        alertname: KxedFabricSessionMismatch
         exp_alerts: []
 
   - interval: 15s
@@ -92,10 +92,10 @@ tests:
         values: '0+0x13'
     alert_rule_test:
       - eval_time: 2m
-        alertname: KxedFabricInboundDrop
+        alertname: KxedFabricInboundDropped
         exp_alerts: []
       - eval_time: 4m
-        alertname: KxedFabricInboundDrop
+        alertname: KxedFabricInboundDropped
         exp_alerts:
           - exp_labels:
               instance: node-1
@@ -106,5 +106,5 @@ tests:
               summary: kxed Fabric dropped an inbound frame
               description: A bounded remote mailbox replaced or rejected work, or a mesh session closed while admitted frames were still queued, in the last five minutes. Treat the affected at-most-once operation as potentially lost. The reason label separates capacity drops from session_closed, which follows a peer crash or a torn-down session.
       - eval_time: 10m
-        alertname: KxedFabricInboundDrop
+        alertname: KxedFabricInboundDropped
         exp_alerts: []

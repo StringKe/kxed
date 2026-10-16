@@ -12,7 +12,7 @@ use tokio::time::Instant;
 const STRESS: Duration = Duration::from_secs(3);
 const FLOOD: Duration = Duration::from_secs(2);
 const FLOOD_ADMISSION_DEADLINE: Duration = Duration::from_secs(1);
-const GRAPH_OPERATIONS: &str = "kxed_task_storage_operations_total{operation=\"graph\"} ";
+const GRAPH_OPERATIONS: &str = "kxed_task_storage_operation_total{operation=\"graph\"} ";
 
 /// 连接池用例只在真实库轮次运行；变量缺失或指向 SQLite 都是轮次配置错误。
 fn server_url() -> String {
@@ -209,7 +209,7 @@ async fn status_under_progress_polling(max_connections: u32, roots: usize) {
         .service
         .render_metrics()
         .lines()
-        .filter(|line| line.starts_with("kxed_task_storage_errors_total{"))
+        .filter(|line| line.starts_with("kxed_task_storage_error_total{"))
         .filter(|line| !line.contains("operation=\"health\""))
     {
         assert!(line.ends_with(" 0"), "{line}");

@@ -105,7 +105,7 @@ fn prometheus_has_required_fabric_series() {
     assert!(text.contains("kxed_fabric_ack_peer_quota_full_total 0"));
     assert!(text.contains("kxed_fabric_user_convergence_suppressed_total 0"));
     assert!(text.contains("kxed_fabric_user_convergence_acked_full_total 0"));
-    assert!(text.contains("kxed_fabric_remote_ask_inflight 0"));
+    assert!(text.contains("kxed_fabric_remote_ask_in_flight 0"));
     assert!(text.contains("kxed_fabric_ask_cancel_sent_total 0"));
     assert!(text.contains("kxed_fabric_ask_cancel_received_total 0"));
     assert!(text.contains("kxed_fabric_ask_cancel_unknown_total 0"));
@@ -118,8 +118,8 @@ fn prometheus_has_required_fabric_series() {
     assert!(text.contains("kxed_fabric_placement_excluded_peers 0"));
     assert!(text.contains("kxed_fabric_peak_live_nodes 1"));
     assert!(text.contains("kxed_fabric_over_capacity 0"));
-    assert!(text.contains("kxed_fabric_dial_failed_total 0"));
-    assert!(text.contains("kxed_fabric_seed_resolve_failed_total 0"));
+    assert!(text.contains("kxed_fabric_dial_failure_total 0"));
+    assert!(text.contains("kxed_fabric_seed_resolve_failure_total 0"));
     assert!(text.contains("kxed_fabric_accept_peer_reject_total 0"));
     assert!(text.contains("kxed_fabric_silent_session_reaped_total 0"));
     assert!(text.contains("kxed_fabric_mesh_tick_stall_total 0"));

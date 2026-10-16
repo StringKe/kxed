@@ -458,8 +458,8 @@ start 发布 `AuthMetrics`，把 HTTP authentication stage 的每个请求计为
 | 指标 | 计入条件 |
 | --- | --- |
 | `kxed_auth_unavailable_total{cause}` | 每个 `UnavailableCause` 都从 0 输出 |
-| `kxed_auth_store_timeouts_total{guard,path}` | 每个带 AuthStore 的 guard，按 `path="request"` 与 `path="background"` 区分 |
-| `kxed_auth_renew_failures_total` | 续期写入失败但认证仍成功 |
+| `kxed_auth_store_timeout_total{guard,path}` | 每个带 AuthStore 的 guard，按 `path="request"` 与 `path="background"` 区分 |
+| `kxed_auth_renew_failure_total` | 续期写入失败但认证仍成功 |
 | `kxed_auth_store_pool_exhausted_total` | `SqlAuthStore` 健康探测取不到业务池连接、由探测连接应答 |
 | `kxed_auth_login_limit_saturated_total{limit}` | `limit="account"`：`with_accounts()` 账户表登录撞上账户维度额度 `ACCOUNT_LOGIN_QUOTA`；`limit="two_factor"`：两步登录第二步或 TOTP 确认撞上 `TWO_FACTOR_QUOTA`，同时写 `second-factor failures reached the limit` warn（带 `user`、`limit` 与 `suppressed`，每进程每 60 秒至多一条）。每个请求计 1 |
 

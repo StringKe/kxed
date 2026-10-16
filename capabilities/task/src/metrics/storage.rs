@@ -96,7 +96,7 @@ impl StorageMetrics {
     pub fn render(&self, output: &mut String) {
         write_single_labeled(
             output,
-            "kxed_task_storage_errors_total",
+            "kxed_task_storage_error_total",
             "Task storage calls that failed, by operation.",
             "operation",
             &OPERATIONS,
@@ -104,7 +104,7 @@ impl StorageMetrics {
         );
         write_single_labeled(
             output,
-            "kxed_task_storage_operations_total",
+            "kxed_task_storage_operation_total",
             "Task storage calls that succeeded, by operation.",
             "operation",
             &OPERATIONS[..TIMED],

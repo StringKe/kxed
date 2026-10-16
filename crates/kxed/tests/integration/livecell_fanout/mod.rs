@@ -232,7 +232,7 @@ async fn foreign_notify_served_by_owner_and_missing_sessions_stay_not_found() {
     assert!(
         metric_value(
             &metrics,
-            "kxed_livecell_forward_total{op=\"notify\",outcome=\"ok\"}"
+            "kxed_livecell_forward_total{operation=\"notify\",outcome=\"ok\"}"
         ) >= Some(1)
     );
 

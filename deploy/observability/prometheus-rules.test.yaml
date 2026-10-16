@@ -6,11 +6,11 @@ evaluation_interval: 1m
 tests:
   - interval: 1m
     input_series:
-      - series: 'kxed_task_storage_errors_total{job="kxed",instance="background-1",operation="claim"}'
+      - series: 'kxed_task_storage_error_total{job="kxed",instance="background-1",operation="claim"}'
         values: '0+1x5 5+0x6'
-      - series: 'kxed_task_storage_errors_total{job="kxed",instance="background-1",operation="renew"}'
+      - series: 'kxed_task_storage_error_total{job="kxed",instance="background-1",operation="renew"}'
         values: '0+2x5 10+0x6'
-      - series: 'kxed_task_storage_errors_total{job="kxed",instance="background-2",operation="claim"}'
+      - series: 'kxed_task_storage_error_total{job="kxed",instance="background-2",operation="claim"}'
         values: '0 0 0 1+0x8'
       - series: 'kxed_task_reject_total{job="kxed",instance="public-1",scope="admission",reason="storage"}'
         values: '0+3x5 15+0x6'
@@ -112,9 +112,9 @@ tests:
 
   - interval: 1m
     input_series:
-      - series: 'kxed_livecell_forward_total{job="kxed",instance="public-1",op="message",outcome="ok"}'
+      - series: 'kxed_livecell_forward_total{job="kxed",instance="public-1",operation="message",outcome="ok"}'
         values: '0 10 20 30 40 50 60'
-      - series: 'kxed_livecell_forward_total{job="kxed",instance="public-1",op="message",outcome="timeout"}'
+      - series: 'kxed_livecell_forward_total{job="kxed",instance="public-1",operation="message",outcome="timeout"}'
         values: '0 2 4 6 8 10 12'
     alert_rule_test:
       - eval_time: 6m
@@ -199,11 +199,11 @@ tests:
 
   - interval: 1m
     input_series:
-      - series: 'kxed_fabric_dial_failed_total{job="kxed",instance="public-1"}'
+      - series: 'kxed_fabric_dial_failure_total{job="kxed",instance="public-1"}'
         values: '0 1 2 3 4 5 6 7 8 9 10 11 12'
-      - series: 'kxed_fabric_seed_resolve_failed_total{job="kxed",instance="public-1"}'
+      - series: 'kxed_fabric_seed_resolve_failure_total{job="kxed",instance="public-1"}'
         values: '0 120 240 360 480 600 720 840 960 1080 1200 1320 1440'
-      - series: 'kxed_fabric_seed_resolve_failed_total{job="kxed",instance="public-2"}'
+      - series: 'kxed_fabric_seed_resolve_failure_total{job="kxed",instance="public-2"}'
         values: '0 1 1 1 1 1 1 1 1 1 1 1 1'
       - series: 'kxed_fabric_user_convergence_fanout_total{job="kxed",instance="public-1"}'
         values: '0 4 8 12 16 20 24 28 32 36 40 44 48'
@@ -261,7 +261,7 @@ tests:
   # 对端重启或短暂不可达只留下几次 dial 失败，持续不满 5 分钟不得告警。
   - interval: 1m
     input_series:
-      - series: 'kxed_fabric_dial_failed_total{job="kxed",instance="public-1"}'
+      - series: 'kxed_fabric_dial_failure_total{job="kxed",instance="public-1"}'
         values: '0 3 3 3 3 3 3 3 3 3 3 3 3'
     alert_rule_test:
       - eval_time: 5m
@@ -291,7 +291,7 @@ tests:
               summary: kxed placement surface is unavailable
               description: This process hosts residents and its placement view has been degraded past the readiness window, so every Resident call returns Unavailable. Inspect fabric.psk agreement, placement quorum, tasks.execution, and gossip convergence.
       - eval_time: 4m
-        alertname: KxedFabricGossipAuthReject
+        alertname: KxedFabricGossipAuthRejected
         exp_alerts:
           - exp_labels:
               instance: public-1
@@ -302,10 +302,10 @@ tests:
               description: This process dropped gossip datagrams for its own cluster name that were sealed with a different fabric.psk in the last five minutes. Those members are excluded from membership. Inspect for a PSK mismatch or a missing PSK file during rollout, or for an unauthorised process on the gossip port.
       # 计数停止增长即轮换窗口结束，告警必须熄灭，后续新的拒绝才能再次触发。
       - eval_time: 11m
-        alertname: KxedFabricGossipAuthReject
+        alertname: KxedFabricGossipAuthRejected
         exp_alerts: []
       - eval_time: 5m
-        alertname: KxedFabricAuthReject
+        alertname: KxedFabricAuthRejected
         exp_alerts:
           - exp_labels:
               instance: public-1
@@ -315,7 +315,7 @@ tests:
               summary: kxed Fabric rejected an unauthenticated cluster connection
               description: A Fabric TCP Noise handshake on the cluster port failed because the two sides hold different fabric.psk values in the last five minutes, on either the accepting or the dialling side. Inspect for a PSK mismatch during rollout, or for an unauthorised process that can reach the Fabric cluster port through NetworkPolicy or Security Group rules.
       - eval_time: 11m
-        alertname: KxedFabricAuthReject
+        alertname: KxedFabricAuthRejected
         exp_alerts: []
 
   - interval: 1m

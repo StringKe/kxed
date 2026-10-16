@@ -59,7 +59,7 @@ fn render(stats: &LivecellMetricsSnapshot) -> String {
     );
     counter(
         &mut out,
-        "kxed_livecell_mount_capacity_rejected_total",
+        "kxed_livecell_mount_capacity_reject_total",
         "Livecell mounts rejected because max_pages was reached.",
         stats.capacity_rejected,
     );
@@ -71,7 +71,7 @@ fn render(stats: &LivecellMetricsSnapshot) -> String {
     );
     counter(
         &mut out,
-        "kxed_livecell_command_busy_rejected_total",
+        "kxed_livecell_command_busy_reject_total",
         "Livecell commands rejected as busy before execution.",
         stats.command_busy_rejected,
     );
@@ -83,13 +83,13 @@ fn render(stats: &LivecellMetricsSnapshot) -> String {
     );
     gauge(
         &mut out,
-        "kxed_livecell_upload_inflight_bytes",
+        "kxed_livecell_upload_in_flight_bytes",
         "Livecell upload bytes currently reserved.",
         stats.upload_inflight_bytes,
     );
     counter(
         &mut out,
-        "kxed_livecell_upload_budget_rejected_total",
+        "kxed_livecell_upload_budget_reject_total",
         "Livecell uploads rejected because the byte budget was exhausted.",
         stats.upload_budget_rejected,
     );
@@ -196,15 +196,15 @@ mod tests {
             "{rendered}"
         );
         assert!(
-            rendered.contains("kxed_livecell_upload_inflight_bytes 8192"),
+            rendered.contains("kxed_livecell_upload_in_flight_bytes 8192"),
             "{rendered}"
         );
         let idle = runtime_metrics(None);
         for family in [
             "kxed_livecell_retiring_components 0",
-            "kxed_livecell_command_busy_rejected_total 0",
+            "kxed_livecell_command_busy_reject_total 0",
             "kxed_livecell_session_push_lagged_total 0",
-            "kxed_livecell_upload_budget_rejected_total 0",
+            "kxed_livecell_upload_budget_reject_total 0",
             "kxed_livecell_upload_handler_total{outcome=\"invalid\"} 0",
             "kxed_livecell_upload_handler_total{outcome=\"unavailable\"} 0",
             "kxed_livecell_upload_handler_seconds_total 0.000000",

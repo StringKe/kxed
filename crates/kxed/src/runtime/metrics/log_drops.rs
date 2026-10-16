@@ -1,6 +1,6 @@
 use crate::logging::LogDropCounter;
 
-pub(crate) const NAME: &str = "kxed_log_dropped_lines_total";
+pub(crate) const NAME: &str = "kxed_log_line_drop_total";
 
 /// 只在 `kxed::logging` 安装了 writer 时导出：应用自装 subscriber 时框架看不到丢行，写 0 会被当成日志完整。
 pub(crate) fn render(output: &mut String, counter: Option<&LogDropCounter>) {

@@ -276,7 +276,7 @@ mod tests {
             );
         }
         assert!(runtime.render_metrics().lines().any(|line| {
-            line == "kxed_http_operations_admission_reject_total{reason=\"busy\"} 1"
+            line == "kxed_http_operation_admission_reject_total{reason=\"busy\"} 1"
         }));
 
         drop(held);

@@ -1,6 +1,6 @@
 //! `KIND_RESIDENT_NOTIFY` 的接收侧：notify 是 at-most-once。发送方在 ack 到达
 //! 时只知道「owner 进程的传输层收下了」，视图切换窗口内接收方可能已不是
-//! owner：这里转发恰好一跳，其余情况计入 `kxed_resident_notify_dropped_total`。
+//! owner：这里转发恰好一跳，其余情况计入 `kxed_resident_notify_drop_total`。
 
 use super::ResidentService;
 use crate::declaration::lookup;

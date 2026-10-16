@@ -66,7 +66,7 @@ let plugin = AuthPlugin::new()
 
 认证层并发认证 cookie session 上登录的每个 guard，耗时取最慢的一个而不随 guard 数累加。某个 guard 的存储或 validator 返回 `Unavailable` 或 `Capacity` 时：请求路径要求身份（`auth.required_paths` 或 `default_policy = "required"`）则整条请求返回 503，因为 handler 会看到全部 guard 的身份，缺一个就不能按完整身份裁决；匿名路径不依赖 cookie 身份，该 guard 的身份缺席，其余 guard 照常认证，请求继续执行。
 
-缺席的 guard 记入 `IdentitySet` 的不可用标记（`RequestContext::is_identity_unavailable_for(guard)`，升级后的 WebSocket 连接沿用同一份标记），公开路径与不读身份的 handler 不受影响；读身份的一方把「身份缺席且被标记」当作暂时故障而不是未登录：authz 的非 public 路径、`Authenticated<G>`、`AppCtx` 的 `require_identity`、`require_identity_for`、`grants`、`grants_for` 与 `require_*` 返回带 `Retry-After: 1` 的 503，Livecell 的命令、首屏与上传同样回 503，WebSocket 首帧按断线处理，浏览器退避重试，不会把已登录用户当成匿名整页重载。显式携带的 bearer 凭据认证失败时仍返回 503。故障 guard 的 `store_timeout` 仍计入它自己的 `kxed_auth_store_timeouts_total{guard,path="request"}`。
+缺席的 guard 记入 `IdentitySet` 的不可用标记（`RequestContext::is_identity_unavailable_for(guard)`，升级后的 WebSocket 连接沿用同一份标记），公开路径与不读身份的 handler 不受影响；读身份的一方把「身份缺席且被标记」当作暂时故障而不是未登录：authz 的非 public 路径、`Authenticated<G>`、`AppCtx` 的 `require_identity`、`require_identity_for`、`grants`、`grants_for` 与 `require_*` 返回带 `Retry-After: 1` 的 503，Livecell 的命令、首屏与上传同样回 503，WebSocket 首帧按断线处理，浏览器退避重试，不会把已登录用户当成匿名整页重载。显式携带的 bearer 凭据认证失败时仍返回 503。故障 guard 的 `store_timeout` 仍计入它自己的 `kxed_auth_store_timeout_total{guard,path="request"}`。
 
 ### 身份合同
 
@@ -260,7 +260,7 @@ device 是应用提供的管理标签，不是可信设备指纹。设备标签�
 
 认证记录与 cookie 数据分开保存。并发请求即使在登出之后把旧 cookie 数据写回，也不能重建已经撤销的认证记录。活动续期只更新现存且未过期的记录，不执行 upsert。退出结果成功返回之前必须完成存储撤销；存储故障返回错误。
 
-`SqlAuthStore` 的续期写入发生在读取已确认记录有效之后。续期预算取 500 ms 与本次存储调用 `operation_timeout` 剩余期限减 100 ms 中的较小者，剩余期限不足 100 ms 时跳过本次续期。这次 UPDATE 失败、超出预算或被跳过时，认证照常成功，只是本次活动时间没有写入：闲置期限仍按上一次成功续期计算，数据库写入持续失败时 session 会在闲置期限到达后失效。每次这样的失败让 `kxed_auth_renew_failures_total` 加 1（`AuthMetrics::renew_failures()` 读取），并按进程每 10 秒至多写一条 `authentication activity renewal failed` 的 warn，字段 `suppressed` 是其间省略的次数。续期在外层期限前至少 100 ms 放弃，写入变慢时，无论读取本身用掉多少期限，读取在期限内确认有效的请求都不会因为续期拖满操作期限而得到 503。续期 UPDATE 在独立 task 中执行到结束，每个 store 同时至多 4 条；名额用尽时跳过本次续期并按同样方式计数。超出预算的请求不再等待，但写入仍占着自己的连接，因此慢写时续期至多占住 4 个连接，其余连接留给认证读取。读取本身失败或超时仍返回 `Unavailable`。
+`SqlAuthStore` 的续期写入发生在读取已确认记录有效之后。续期预算取 500 ms 与本次存储调用 `operation_timeout` 剩余期限减 100 ms 中的较小者，剩余期限不足 100 ms 时跳过本次续期。这次 UPDATE 失败、超出预算或被跳过时，认证照常成功，只是本次活动时间没有写入：闲置期限仍按上一次成功续期计算，数据库写入持续失败时 session 会在闲置期限到达后失效。每次这样的失败让 `kxed_auth_renew_failure_total` 加 1（`AuthMetrics::renew_failures()` 读取），并按进程每 10 秒至多写一条 `authentication activity renewal failed` 的 warn，字段 `suppressed` 是其间省略的次数。续期在外层期限前至少 100 ms 放弃，写入变慢时，无论读取本身用掉多少期限，读取在期限内确认有效的请求都不会因为续期拖满操作期限而得到 503。续期 UPDATE 在独立 task 中执行到结束，每个 store 同时至多 4 条；名额用尽时跳过本次续期并按同样方式计数。超出预算的请求不再等待，但写入仍占着自己的连接，因此慢写时续期至多占住 4 个连接，其余连接留给认证读取。读取本身失败或超时仍返回 `Unavailable`。
 
 HTTP 每次认证刷新活动时间；活动时间精确到秒，同一秒内的重复认证只读不写存储。Livecell WebSocket 在接入、命令、推送和保活时复查；接入、客户端命令与保活逐次查认证存储，服务端推送（含 lag 回执）对同一连接至多每秒查一次存储，间隔内只检查凭据本地过期时刻，撤销最迟在下一个间隔或保活时生效。只有客户端命令记录活动，服务端推送和内部保活不延长闲置期限。
 
@@ -344,12 +344,12 @@ plugin 所有的后台任务每个 `cleanup_interval` 分批删除过期认证�
 
 自行实现 `AuthStore` 或 `AuthSessionValidator` 时也经这两个构造函数返回 `Unavailable`。
 
-`store_timeout` 同时来自请求路径与后台任务，二者对运维的含义不同：请求路径的超时立即表现为 503；后台清理的超时不影响 readiness，健康探测的超时（复查也没有应答）才经 `health_check_failure_threshold` 影响 readiness，最长滞后一个 `cleanup_interval` 才被发现。`kxed_auth_store_timeouts_total{guard,path}` 把每个带 AuthStore 的 guard 的超时按 `path="request"`（认证、签发、换租户、改绑、列出与撤销）和 `path="background"`（清理、`AuthStore::health` 与改绑失败后旧 cookie ID 重试里的读取与撤销）分开计数，`AuthMetrics::store_timeouts(guard, path)` 读取单项；存储变慢时按 `path="request"` 的增长定位故障 guard，不必等 readiness 转红。`deploy/observability/prometheus-overload.yaml` 的 `KxedAuthSessionStoreFailing` 在 `kxed_auth_unavailable_total`、`kxed_authz_decisions_total{outcome="unavailable"}` 或 `kxed_session_backend_errors_total` 连续 5 分钟增长时告警，覆盖 readiness 仍为绿时的请求级 503。
+`store_timeout` 同时来自请求路径与后台任务，二者对运维的含义不同：请求路径的超时立即表现为 503；后台清理的超时不影响 readiness，健康探测的超时（复查也没有应答）才经 `health_check_failure_threshold` 影响 readiness，最长滞后一个 `cleanup_interval` 才被发现。`kxed_auth_store_timeout_total{guard,path}` 把每个带 AuthStore 的 guard 的超时按 `path="request"`（认证、签发、换租户、改绑、列出与撤销）和 `path="background"`（清理、`AuthStore::health` 与改绑失败后旧 cookie ID 重试里的读取与撤销）分开计数，`AuthMetrics::store_timeouts(guard, path)` 读取单项；存储变慢时按 `path="request"` 的增长定位故障 guard，不必等 readiness 转红。`deploy/observability/prometheus-overload.yaml` 的 `KxedAuthSessionStoreFailing` 在 `kxed_auth_unavailable_total`、`kxed_authz_decisions_total{outcome="unavailable"}` 或 `kxed_session_backend_error_total` 连续 5 分钟增长时告警，覆盖 readiness 仍为绿时的请求级 503。
 
 | `cause` | 含义 |
 | --- | --- |
 | `store_query` | 存储查询失败 |
-| `store_timeout` | 存储调用或 `with_accounts()` 账户表的读写超过 `operation_timeout`；AuthStore 的超时按来源另计 `kxed_auth_store_timeouts_total{guard,path}` |
+| `store_timeout` | 存储调用或 `with_accounts()` 账户表的读写超过 `operation_timeout`；AuthStore 的超时按来源另计 `kxed_auth_store_timeout_total{guard,path}` |
 | `store_poisoned` | `MemoryAuthStore` 的锁已中毒 |
 | `store_corrupt` | 存储交回的记录无法解析、与所在行不一致或组不成身份 |
 | `foreign_guard` | 存储交回了另一个 guard 的记录 |

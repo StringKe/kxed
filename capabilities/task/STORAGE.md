@@ -59,7 +59,7 @@ TaskPlugin 在 start 检查存储健康，在整个 Plugin 图激活后才领取
 
 readiness 失败不会提前执行数据库里的业务，回滚会关闭自建连接。健康检查只在启动时执行一次。
 
-运行期的驱动错误（认证失败、DNS、库不存在、只读副本、Redis 的 `NOPERM` 或 `OOM` 等）都按暂时的 `Unavailable` 退避重试，不改变 readiness，由 `kxed_task_storage_errors_total` 与 `KxedTaskStorageFailing` 告警暴露。错误原因写入 warn 日志：SQL 存储的 `DbErr` 只记 `kind` 与 `code`（SQLSTATE 或 SQLite 扩展码），不含连接串与 SQL，Redis 与 Valkey 记驱动原文；每进程每 30 秒至多一条，期间其余错误降为 debug 并计入下一条的 `suppressed` 字段。读到损坏或格式不支持的记录时写 error 日志并带 `task_id`，元数据本身无法解析的 Redis 记录无法给出 id。
+运行期的驱动错误（认证失败、DNS、库不存在、只读副本、Redis 的 `NOPERM` 或 `OOM` 等）都按暂时的 `Unavailable` 退避重试，不改变 readiness，由 `kxed_task_storage_error_total` 与 `KxedTaskStorageFailing` 告警暴露。错误原因写入 warn 日志：SQL 存储的 `DbErr` 只记 `kind` 与 `code`（SQLSTATE 或 SQLite 扩展码），不含连接串与 SQL，Redis 与 Valkey 记驱动原文；每进程每 30 秒至多一条，期间其余错误降为 debug 并计入下一条的 `suppressed` 字段。读到损坏或格式不支持的记录时写 error 日志并带 `task_id`，元数据本身无法解析的 Redis 记录无法给出 id。
 
 Task 存储故障不摘 readiness 是有意的取舍：提交按请求返回可重试错误，领取按存储间隔退避。默认 SQLite 或共享数据库故障时摘掉 readiness 会让全部副本同时下线，与 Task 无关的 HTTP 与 WebSocket 也一起不可用。承载业务主数据的 SeaORM 与 Redis plugin 则摘 readiness。
 
@@ -146,7 +146,7 @@ SIGSTOP 恢复后先检查已观察到的截止时间。执行期间的观察间
 | 本机准入时限内没拿到 ready、result 容量（例如入站远端执行占满了容量） | 记录随即 release，不发完成提示；所属 lane 按存储重试间隔退避后再领取，不立即重领，退避期间到达的接纳提示也不提前这次领取 | 计入 `kxed_task_reject_total{scope="admission"}`；写一条 warn（每 30 秒至多一条，其余计入下一条的 `suppressed`） |
 | drain 或停机已关闭本机准入，准入中的记录返回 `Closed` 或准入超时 | 属于正常摘流：记录同样 release，lane 不退避 | 不计入拒绝、不写 warn |
 
-批次领取到部分任务后，仍有空闲执行槽时立即继续领取，直到执行容量填满或存储返回空批次。一次领取可能由多轮各自提交的事务或脚本组成，例如 PostgreSQL/MySQL 的续领事务、Redis/Valkey 的逐声明脚本。已领到租约之后，如果后续某一轮失败，领取照常返回已领到的部分，交给本机执行；失败的那一轮计入 `kxed_task_storage_errors_total{operation="claim"}`，并写一条 warn 日志。自定义存储可实现 `TaskStore::claim_rounds`，用 `ClaimedTasks::interrupted` 报告这种情况，用 `ClaimedTasks::contended` 报告有任务因其他事务持锁被跳过而没有领到；默认实现转发 `claim`，两者都不报告。
+批次领取到部分任务后，仍有空闲执行槽时立即继续领取，直到执行容量填满或存储返回空批次。一次领取可能由多轮各自提交的事务或脚本组成，例如 PostgreSQL/MySQL 的续领事务、Redis/Valkey 的逐声明脚本。已领到租约之后，如果后续某一轮失败，领取照常返回已领到的部分，交给本机执行；失败的那一轮计入 `kxed_task_storage_error_total{operation="claim"}`，并写一条 warn 日志。自定义存储可实现 `TaskStore::claim_rounds`，用 `ClaimedTasks::interrupted` 报告这种情况，用 `ClaimedTasks::contended` 报告有任务因其他事务持锁被跳过而没有领到；默认实现转发 `claim`，两者都不报告。
 
 单次领取超过 `control_timeout` 时计为 `Unavailable` 存储错误，已发出的领取仍在后台完成。PostgreSQL 与 MySQL 上的终态提交（含 root 终态连带关闭图子任务）、图子任务写入与 Cron 推进同样如此：超过 `control_timeout` 时调用方只停止等待，事务体在后台继续执行到提交，不因调用方期限回滚。自建连接池上调用方放弃后的续跑以 `connect_timeout` 为限，事务体、提交与到期回滚共用从放弃时刻算起的同一个截止时刻。重试按 fence 读到已提交的结果：终态提交返回 false，图子任务写入返回 `Existing`，Cron 推进返回 false。
 
@@ -212,7 +212,7 @@ ready、running、result 指标描述本机容量。started、terminal 和耗时
 
 `kxed_task_graph_phase_seconds_total{phase}` 和 `kxed_task_graph_phase_observations_total{phase}` 记录持久图各阶段已结束执行的累计墙钟时间与次数。固定阶段为 `prepare`、`map`、`children`、`reduce` 和 `settle`，依次覆盖恢复和容量检查、Mapper 与接纳及检查点、等待子任务终态、Map 汇总或 Reducer、根结果持久提交。阶段包含自身的容量等待与存储往返，失败或取消也计入已开始阶段；不同图可以重叠，累计时间不能当作进程 CPU 时间或整批耗时。
 
-后台存储失败按固定 operation 标签进入 `kxed_task_storage_errors_total`，包含 claim、renew、checkpoint、finish、inspect、release、prune、cron、graph、cancel、health 和 record。瞬时错误不会被当成业务终态。已领取的记录遇到非暂时错误时只停止这条记录：本机无法解释它（格式损坏、声明或上限与本版本不符），或存储对它的续租、检查点、图操作、结果提交返回损坏、冲突或非法记录。执行器不释放它的租约，租约到期后由任一进程重试，因此每个租期最多重试一次；`record` 计数加一，错误日志带 `task_id`，本机继续领取其他任务、推进 Cron 与清理。
+后台存储失败按固定 operation 标签进入 `kxed_task_storage_error_total`，包含 claim、renew、checkpoint、finish、inspect、release、prune、cron、graph、cancel、health 和 record。瞬时错误不会被当成业务终态。已领取的记录遇到非暂时错误时只停止这条记录：本机无法解释它（格式损坏、声明或上限与本版本不符），或存储对它的续租、检查点、图操作、结果提交返回损坏、冲突或非法记录。执行器不释放它的租约，租约到期后由任一进程重试，因此每个租期最多重试一次；`record` 计数加一，错误日志带 `task_id`，本机继续领取其他任务、推进 Cron 与清理。
 
 已领到租约之后才发现无法解释的记录（信封解不开，或声明、mode、上限与本版本不符）在租约下记一次 `TaskStore::hold_unexplained`。计数写在记录上（SQL 的 `unexplained` 列，Redis/Valkey 记录元数据的同名字段），租约失效时不计。
 
@@ -238,9 +238,9 @@ Cron 计划与领取结果的异常按能否定位到单条记录处理：
 
 第三方 store 用 `CronDue::new(now, schedules).with_corrupt(keys)` 构造结果；不按行上报的 store 让扫描返回 `CorruptRecord`，退回整次暂停。健康检查仍对未知 `format_version` 返回 `CorruptRecord`。Redis 存储能定位到单条损坏的领取候选或到期条目，把它移入隔离集合后照常返回，见 [REDIS.md](REDIS.md)。指标不包含 TaskId、输入、结果或连接串。
 
-持久执行面的每次存储调用还按同一组 operation 标签（不含 `record`）进入 `kxed_task_storage_operations_total`（成功返回的次数）与 `kxed_task_storage_operation_seconds_total`（全部调用的累计墙钟时间，包括失败和被调用方超时丢弃的调用）。两者之比是平均单次耗时，数据库变慢时它先于错误计数上升。`get`、`inspect` 与 `observe_lease` 归入 `inspect`，Cron 与图的全部调用分别归入 `cron` 与 `graph`，`hold_unexplained` 归入 `checkpoint`，存储时钟采样归入 `health`；接纳写入与启动健康检查不计入，接纳失败见 `kxed_task_reject_total`。
+持久执行面的每次存储调用还按同一组 operation 标签（不含 `record`）进入 `kxed_task_storage_operation_total`（成功返回的次数）与 `kxed_task_storage_operation_seconds_total`（全部调用的累计墙钟时间，包括失败和被调用方超时丢弃的调用）。两者之比是平均单次耗时，数据库变慢时它先于错误计数上升。`get`、`inspect` 与 `observe_lease` 归入 `inspect`，Cron 与图的全部调用分别归入 `cron` 与 `graph`，`hold_unexplained` 归入 `checkpoint`，存储时钟采样归入 `health`；接纳写入与启动健康检查不计入，接纳失败见 `kxed_task_reject_total`。
 
-持久 runtime 每 `storage_lease_duration / 3` 用 `TaskStore::clock` 采样一次存储时钟。`kxed_task_storage_clock_offset_seconds` 是最近一次采样的存储时钟减本机墙钟（秒，可为负）。相邻两次采样之间存储时钟的走动与本机单调时钟相差超过 1 秒加两次往返时，`kxed_task_storage_clock_jump_total{direction="forward|backward"}` 加一并写 warn。采样失败只计 `kxed_task_storage_errors_total{operation="health"}`，不影响领取。
+持久 runtime 每 `storage_lease_duration / 3` 用 `TaskStore::clock` 采样一次存储时钟。`kxed_task_storage_clock_offset_seconds` 是最近一次采样的存储时钟减本机墙钟（秒，可为负）。相邻两次采样之间存储时钟的走动与本机单调时钟相差超过 1 秒加两次往返时，`kxed_task_storage_clock_jump_total{direction="forward|backward"}` 加一并写 warn。采样失败只计 `kxed_task_storage_error_total{operation="health"}`，不影响领取。
 
 linked token 的接纳与后续监听由持久 runtime 持有，丢弃提交 future 或 TaskHandle 不会移除已登记的关联。首次接纳的 token 是 canonical linkage，重复幂等提交不会替换或合并 token。token 触发后，runtime 向共享存储提交取消；瞬时失败和确认丢失会重试，已经确认的终态不会被覆盖。
 

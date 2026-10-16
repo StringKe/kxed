@@ -166,7 +166,7 @@ impl Node {
             let storage_reject =
                 line.starts_with("kxed_task_reject_total{") && line.contains("reason=\"storage\"");
             if let Some(rest) = line
-                .strip_prefix("kxed_task_storage_errors_total{")
+                .strip_prefix("kxed_task_storage_error_total{")
                 .or(storage_reject.then_some(line))
             {
                 let value = rest.rsplit(' ').next().unwrap_or_default();

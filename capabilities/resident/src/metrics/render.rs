@@ -66,11 +66,7 @@ impl ResidentMetrics {
         write_gauge(&mut output, "kxed_resident_active", active);
         write_gauge(&mut output, "kxed_resident_mailbox_depth", mailbox_depth);
         write_gauge(&mut output, "kxed_resident_mailbox_bytes", mailbox_bytes);
-        write_gauge(
-            &mut output,
-            "kxed_resident_instances_limit",
-            instances_limit,
-        );
+        write_gauge(&mut output, "kxed_resident_instance_limit", instances_limit);
         write_single_labeled(
             &mut output,
             "kxed_resident_activate_total",
@@ -119,7 +115,7 @@ impl ResidentMetrics {
         );
         write_counter(
             &mut output,
-            "kxed_resident_mailbox_dropped_total",
+            "kxed_resident_mailbox_drop_total",
             self.mailbox_dropped.load(Ordering::Relaxed),
         );
         write_counter(
@@ -129,7 +125,7 @@ impl ResidentMetrics {
         );
         write_single_labeled(
             &mut output,
-            "kxed_resident_notify_dropped_total",
+            "kxed_resident_notify_drop_total",
             "reason",
             &NOTIFY_DROP_REASONS,
             &self.notify_dropped,

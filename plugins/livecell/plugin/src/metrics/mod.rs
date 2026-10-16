@@ -115,7 +115,7 @@ impl LivecellMetrics {
         for (index, label) in LOCATE_RESULTS.iter().enumerate() {
             let _ = writeln!(
                 out,
-                "kxed_livecell_locate_total{{result=\"{label}\"}} {}",
+                "kxed_livecell_locate_total{{outcome=\"{label}\"}} {}",
                 self.locate[index].load(Ordering::Relaxed)
             );
         }
@@ -174,33 +174,33 @@ impl LivecellMetrics {
         }
         header(
             &mut out,
-            "kxed_livecell_push_dropped_total",
+            "kxed_livecell_push_drop_total",
             "Livecell server pushes dropped as a whole, by reason.",
             "counter",
         );
         for reason in PushDrop::ALL {
             let _ = writeln!(
                 out,
-                "kxed_livecell_push_dropped_total{{reason=\"{}\"}} {}",
+                "kxed_livecell_push_drop_total{{reason=\"{}\"}} {}",
                 reason.as_str(),
                 self.push_dropped[reason.index()].load(Ordering::Relaxed)
             );
         }
         render_counter(
             &mut out,
-            "kxed_livecell_forward_inflight_rejected_total",
+            "kxed_livecell_forward_in_flight_reject_total",
             "Livecell forwards rejected because the in-flight limit was reached.",
             &self.inflight_rejected,
         );
         render_counter(
             &mut out,
-            "kxed_livecell_forward_rate_rejected_total",
+            "kxed_livecell_forward_rate_reject_total",
             "Livecell forwards rejected by the per-source rate limit.",
             &self.rate_rejected,
         );
         render_counter(
             &mut out,
-            "kxed_livecell_relay_asset_dropped_total",
+            "kxed_livecell_relay_asset_drop_total",
             "Relayed Livecell assets dropped because the local registry lacks them.",
             &self.asset_dropped,
         );
@@ -219,7 +219,7 @@ fn render_outcomes(out: &mut String, family: &str, help: &str, rows: &[OutcomeRo
         for outcome in ForwardOutcome::ALL {
             let _ = writeln!(
                 out,
-                "{family}{{op=\"{}\",outcome=\"{}\"}} {}",
+                "{family}{{operation=\"{}\",outcome=\"{}\"}} {}",
                 op.as_str(),
                 outcome.as_str(),
                 rows[op_index][outcome.index()].load(Ordering::Relaxed)
@@ -234,7 +234,7 @@ fn render_seconds(out: &mut String, family: &str, help: &str, micros: &[AtomicU6
     for (op_index, op) in ForwardOp::ALL.iter().enumerate() {
         let _ = writeln!(
             out,
-            "{family}{{op=\"{}\"}} {}",
+            "{family}{{operation=\"{}\"}} {}",
             op.as_str(),
             seconds(micros[op_index].load(Ordering::Relaxed))
         );
@@ -266,12 +266,14 @@ mod tests {
         metrics.record_forward_micros(ForwardOp::Render, 1500);
         let rendered = metrics.render();
         assert!(
-            rendered.contains("kxed_livecell_forward_seconds_total{op=\"render\"} 0.001500\n"),
+            rendered
+                .contains("kxed_livecell_forward_seconds_total{operation=\"render\"} 0.001500\n"),
             "{rendered}"
         );
         assert!(
-            rendered
-                .contains("kxed_livecell_forward_owner_seconds_total{op=\"render\"} 0.000000\n"),
+            rendered.contains(
+                "kxed_livecell_forward_owner_seconds_total{operation=\"render\"} 0.000000\n"
+            ),
             "{rendered}"
         );
         assert!(!rendered.contains("micros"), "{rendered}");

@@ -126,7 +126,7 @@ pub(super) const REMOVED: &[(&str, &str)] = &[
     ("kxed_event_durable_skipped_total{identity", "kxed_event_durable_skipped_total{name}"),
     ("kxed_event_handler_total{identity", "kxed_event_handler_total{name}"),
     ("kxed_event_handler_seconds_total{identity", "kxed_event_handler_seconds_total{name}"),
-    ("kxed_event_handler_inflight{identity", "kxed_event_handler_inflight{name}"),
+    ("kxed_event_handler_in_flight{identity", "kxed_event_handler_in_flight{name}"),
     ("SessionPlugin::database()", "SessionPlugin::new() with session.backend = database"),
     ("session-sqlite", "session plus seaorm-sqlite"),
     ("session-postgres", "session plus seaorm-postgres"),

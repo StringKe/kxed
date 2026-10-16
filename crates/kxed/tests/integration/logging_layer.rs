@@ -49,8 +49,5 @@ async fn an_added_layer_sees_server_error_warnings_beside_the_stdout_writer() {
         warnings.0.load(Ordering::SeqCst) > before,
         "the extra layer saw the 5xx warning"
     );
-    assert!(
-        metrics.contains("\nkxed_log_dropped_lines_total "),
-        "{metrics}"
-    );
+    assert!(metrics.contains("\nkxed_log_line_drop_total "), "{metrics}");
 }

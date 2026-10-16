@@ -15,13 +15,13 @@ kxed 的 Fabric 复用通用基础库，自持有业务语义和协议。产品�
 
   | 条件 | 行为 | 指标或日志 |
   |---|---|---|
-  | 接纳确认与安装 session 用同一组条件：对端在自己当前的成员视图里且 generation 与 capability 一致、本机尚未开始停机、本机没有同一对端未关闭的同代或更新代 session、session 数未到上限；任一条不成立 | 回拒绝并断开，双方都不安装 session，发起方的 dial 按失败计入 | `kxed_fabric_dial_failed_total`；日志只到 debug |
+  | 接纳确认与安装 session 用同一组条件：对端在自己当前的成员视图里且 generation 与 capability 一致、本机尚未开始停机、本机没有同一对端未关闭的同代或更新代 session、session 数未到上限；任一条不成立 | 回拒绝并断开，双方都不安装 session，发起方的 dial 按失败计入 | `kxed_fabric_dial_failure_total`；日志只到 debug |
   | 对同一对端（按 NodeId、generation 与 capability）连续 dial 失败，原因是连接失败、密钥不一致或版本不同 | 逐 peer 指数退避：首次失败仍在下一个 mesh tick 重拨，之后间隔从 200ms 翻倍，封顶 5 秒；session 装上、对端换代或 capability 变化时清零 | 每次失败照常计数 |
   | dial 因接纳被拒失败（任一侧的成员视图还没有对端） | 用独立错误类型识别，重拨间隔封顶一个 mesh tick（100ms），不按连续失败翻倍；gossip 收敛后下一次重拨即可装上 session | 每次失败照常计数 |
   | 对端已宣告 Departing 的同一代 | 不再重拨，直到 membership 把它移出视图或它以新 generation 重新加入 | - |
   | 确认写出之后、安装之前（响应方一次写，发起方一次往返）本机才开始停机 | 安装仍会拒绝，对端只读到 EOF，这个窗口内发出的 ask 按 `Interrupted` 结算 | - |
   | preamble magic 不是 `KXEN` | 按 `InvalidData` 断开 | 计入握手失败 |
-  | Hello version 不同 | 当前 Hello version 为 15（crate 根导出 `kxed_fabric::HELLO_VERSION`），版本不同的进程先在 gossip 层互相丢弃对方的 datagram，进不了成员视图，不会发起连接；仍然连到 cluster 端口的，读到明文 preamble 就校验版本，不进入 Noise 握手；版本不同 fail closed | 两侧都写 warn 并累加 `kxed_fabric_hello_version_mismatch_total`（gossip 丢弃与握手被拒都计入），握手出站一侧同时计入 `kxed_fabric_dial_failed_total` |
+  | Hello version 不同 | 当前 Hello version 为 15（crate 根导出 `kxed_fabric::HELLO_VERSION`），版本不同的进程先在 gossip 层互相丢弃对方的 datagram，进不了成员视图，不会发起连接；仍然连到 cluster 端口的，读到明文 preamble 就校验版本，不进入 Noise 握手；版本不同 fail closed | 两侧都写 warn 并累加 `kxed_fabric_hello_version_mismatch_total`（gossip 丢弃与握手被拒都计入），握手出站一侧同时计入 `kxed_fabric_dial_failure_total` |
   | 版本不同与密钥不一致（不会随重拨自愈） | 日志按原因限频：出站侧按对端在首次失败和失败原因变化时写 warn，入站侧无可信对端身份，按原因全进程共用窗口 | 同一窗口内每 30 秒至多一条 warn，其余降为 debug 并计入下一条 warn 的 `suppressed`，计数照常累加 |
 
   跨越 Hello version 的升级是不兼容的 wire 变更，新旧 binary 之间建不成 session，滚动升级必须整批替换，Kubernetes 的做法见 [deploy/k8s](../deploy/k8s/README.md) 的滚动策略一节。
@@ -282,7 +282,7 @@ wire item 保留固定 header、destination 与原始 `Bytes` payload 三段所�
 
 这是 Fabric 内部合同，不进入 `kxed::prelude`。Resident 接管握手和 Task 远端执行都直接用这三个谓词决定「换目标、退避重试还是判未清除」。
 
-ask 表与 ack 表各有 1024 个进程级槽位，另有按 peer 的份额：单个 peer 最多占 256 个，等于信用窗口。接收端要等 Reply、Reject 或 AckBatch 离开写队列才归还对应请求的信用，结算帧因此先于这条信用到达发送端，单条 session 上的在途 ask 与 ack 都不超过窗口，守信用的对端不会触及份额；只有替换 session 时新旧两条短暂并存才可能越过。超出返回 `Overloaded` 并累加 `kxed_fabric_ask_peer_quota_full_total` 或 `kxed_fabric_ack_peer_quota_full_total`，全表满仍累加 `ask_table_full` 与 `ack_table_full`。一个慢 owner 因此只能耗尽自己的份额，至少要 4 个慢 peer 才能占满整表；发往健康 peer 与 `Dest::Local` 的请求不受它影响。份额随槽位一起释放，结算、取消、超时与 session 关闭都走同一条路径。两张表都分成 16 个分片，ask 按 corr、ack 按 peer 与 id 选分片，登记与结算只锁一个分片；全表 1024 的上限由在途计数 `kxed_fabric_ask_inflight` 与 `kxed_fabric_ack_inflight` 在登记前原子预占，peer 份额同样以原子比较交换占用，分片后两项上限仍是全进程精确值，不会因并发登记越过。deadline wheel 读到在途计数为 0 时不取任何分片锁，否则逐个分片弹出已到期的槽位。
+ask 表与 ack 表各有 1024 个进程级槽位，另有按 peer 的份额：单个 peer 最多占 256 个，等于信用窗口。接收端要等 Reply、Reject 或 AckBatch 离开写队列才归还对应请求的信用，结算帧因此先于这条信用到达发送端，单条 session 上的在途 ask 与 ack 都不超过窗口，守信用的对端不会触及份额；只有替换 session 时新旧两条短暂并存才可能越过。超出返回 `Overloaded` 并累加 `kxed_fabric_ask_peer_quota_full_total` 或 `kxed_fabric_ack_peer_quota_full_total`，全表满仍累加 `ask_table_full` 与 `ack_table_full`。一个慢 owner 因此只能耗尽自己的份额，至少要 4 个慢 peer 才能占满整表；发往健康 peer 与 `Dest::Local` 的请求不受它影响。份额随槽位一起释放，结算、取消、超时与 session 关闭都走同一条路径。两张表都分成 16 个分片，ask 按 corr、ack 按 peer 与 id 选分片，登记与结算只锁一个分片；全表 1024 的上限由在途计数 `kxed_fabric_ask_in_flight` 与 `kxed_fabric_ack_in_flight` 在登记前原子预占，peer 份额同样以原子比较交换占用，分片后两项上限仍是全进程精确值，不会因并发登记越过。deadline wheel 读到在途计数为 0 时不取任何分片锁，否则逐个分片弹出已到期的槽位。
 
 在途 ask 与 ack 的归属键是 `(NodeId, session route token)` 而不是单独的 `NodeId`。因此 `Interrupted` 的粒度是 session：只有登记在被关闭那条 session 上的条目被结算，同一 peer 上另一条健康 session 的在途请求不受影响，重复 session 被拒绝时也不会误杀先建立的那条。不是本 session 登记的 Reply、Reject 或 AckBatch 一律丢弃并累加 `kxed_fabric_foreign_settle_total`；该 series 的 rate 大于 0 表示协议违规或有人在伪造结算。每次丢弃都计数，warn 全进程共用一个窗口，每 30 秒至多一条，其余降为 debug 并计入下一条 warn 的 `suppressed`。
 
@@ -304,11 +304,11 @@ ask 表与 ack 表各有 1024 个进程级槽位，另有按 peer 的份额：�
 
 | 条件 | 行为 | 指标或日志 |
 | --- | --- | --- |
-| 入站握手 I/O 失败或 2 秒超时 | 握手失败 | `kxed_fabric_accept_handshake_failed_total` |
+| 入站握手 I/O 失败或 2 秒超时 | 握手失败 | `kxed_fabric_accept_handshake_failure_total` |
 | 对端持不同密钥（responder 解不开 Noise 第一条消息） | 握手失败，除 preamble 外不写出任何字节 | 另计 `kxed_fabric_auth_reject_total` |
 | 对端 Hello 版本不同 | gossip datagram 在 AEAD 之前丢弃；握手失败 | 另计 `kxed_fabric_hello_version_mismatch_total`（gossip、入站与出站都计，warn 按上文限频） |
 | 握手成功但接纳条件不成立（对端不在当前 membership、generation 过期、本机已开始停机、已有同一对端的未关闭 session 或 session 数已满） | 在接纳确认里明确拒绝 | `kxed_fabric_accept_peer_reject_total`，日志只到 debug |
-| 发起方在接纳确认里拒绝本机（`REFUSED`） | 不安装 session | `kxed_fabric_accept_peer_reject_total`，不计 `kxed_fabric_accept_handshake_failed_total`，日志只到 debug |
+| 发起方在接纳确认里拒绝本机（`REFUSED`） | 不安装 session | `kxed_fabric_accept_peer_reject_total`，不计 `kxed_fabric_accept_handshake_failure_total`，日志只到 debug |
 
 这两种接纳拒绝在 gossip 收敛前随对端每次重拨出现。发起方收到拒绝后不安装 session，这段窗口里发往该对端的 ask 在发送前就得到 never-delivered 的 `PeerDead`，不会被结算成 `Interrupted`。
 
@@ -343,7 +343,7 @@ Fabric 自有 task 的失败不可恢复：service 在停机前退出（membersh
 
 chitchat 0.13.0 用的是仓库内 [`third_party/chitchat`](../third_party/README.md) 的补丁副本：以多字节 UTF-8 字符开头的 gossip key 不再越界 panic。副本带 `#![forbid(unsafe_code)]`，改名为 `kxed-chitchat` 作 path 依赖随 kxed 一起解析，应用不需要补丁表，也不会解析到上游原版。
 
-hostname seed 由 Fabric 自己的 seed 循环解析。每个 hostname seed 至多一个在途系统 resolver 线程，单轮限时 5 秒，超时计入 `kxed_fabric_seed_resolve_failed_total`；超时的 lookup future 留到下一轮继续 poll，不新起线程，挂起的 resolver 因此不会按轮数累积线程。
+hostname seed 由 Fabric 自己的 seed 循环解析。每个 hostname seed 至多一个在途系统 resolver 线程，单轮限时 5 秒，超时计入 `kxed_fabric_seed_resolve_failure_total`；超时的 lookup future 留到下一轮继续 poll，不新起线程，挂起的 resolver 因此不会按轮数累积线程。
 
 ## 安全与可观测性
 

@@ -288,7 +288,7 @@ N>1 下 handler 必须写全集群可读的共享存储，否则 owner 之外的
 
 forward 开启时上传在读 body 之前先经接入节点与命令共用的准入闸（见 8.2），名额只持有到下文的字节预留成功：此后读 body、handler 与 commit 只受 `max_inflight_uploads` 与字节预算约束，挂在慢存储上的上传不占命令的准入名额，`forward.max_in_flight` 不必大于 `max_inflight_uploads`。
 
-上传在读 body 之前按申报的 `Content-Length` 从进程级字节预算 `max_inflight_upload_bytes` 预留，同时占一个进程级在途名额 `max_inflight_uploads`；每条上传至少按 4096 字节（不超过 `max_upload_bytes`）计入预算，`Content-Length: 0` 也不例外。预留与名额一直保留到 handler 结束并删完请求已放弃时写下的文件，请求先断开时 handler 手里的字节仍然计入；存储挂起时卡住的 handler 因此至多占 `max_inflight_uploads` 个 plugin task，加上收尾名额也只占 plugin task group 1024 个名额的一半以内，命令始终有名额可用，`max_inflight_uploads` 大于 256 时 plugin build 失败。预算或名额不足时回带 `Retry-After` 的 503，不读 body，计入 `kxed_livecell_upload_budget_rejected_total`，当前占用见 `kxed_livecell_upload_inflight_bytes`。预留发生在票据或 owner 凭据校验之后，凭据不符的请求不占预算。上传前后都重新校验 page、connection、CSRF、revision 和 viewer，页面已关闭或 revision 已变化时 fail closed；请求头 `X-Kxed-Guard` 回显页面 guard，作用与消息的 `guard` 字段相同。
+上传在读 body 之前按申报的 `Content-Length` 从进程级字节预算 `max_inflight_upload_bytes` 预留，同时占一个进程级在途名额 `max_inflight_uploads`；每条上传至少按 4096 字节（不超过 `max_upload_bytes`）计入预算，`Content-Length: 0` 也不例外。预留与名额一直保留到 handler 结束并删完请求已放弃时写下的文件，请求先断开时 handler 手里的字节仍然计入；存储挂起时卡住的 handler 因此至多占 `max_inflight_uploads` 个 plugin task，加上收尾名额也只占 plugin task group 1024 个名额的一半以内，命令始终有名额可用，`max_inflight_uploads` 大于 256 时 plugin build 失败。预算或名额不足时回带 `Retry-After` 的 503，不读 body，计入 `kxed_livecell_upload_budget_reject_total`，当前占用见 `kxed_livecell_upload_in_flight_bytes`。预留发生在票据或 owner 凭据校验之后，凭据不符的请求不占预算。上传前后都重新校验 page、connection、CSRF、revision 和 viewer，页面已关闭或 revision 已变化时 fail closed；请求头 `X-Kxed-Guard` 回显页面 guard，作用与消息的 `guard` 字段相同。
 
 ## 5. Wire protocol
 
@@ -396,7 +396,7 @@ plugin drain 等在途命令的期限是剩余停机预算减去一段预留，�
 
 每个 page 同时排队或执行的命令不超过 `max_queued_commands_per_page`：runtime 在等待 page 锁之前先比对不可变的 connection、CSRF 与 viewer，凭据不符直接 Unauthorized，名额已满直接 Busy，因此一个执行缓慢的 page 不会堆积无界的后台 task；同一 session 全部 page 合计同时排队或执行的命令另不超过 `max_queued_commands_per_session`，按同样的时机判定，超出同样直接 Busy，一个 session 的这些命令因此占不满全进程共用的 plugin task 名额。Remount 同样作为 `livecell-command` 占 task 名额，但不经这两级队列，它的在途上界由来源闸的 `source_requests_per_second` 与 `command_timeout` 决定；重挂的上界与各模式下的公平边界见 8.2。
 
-Busy 在 HTTP 上是带 `Retry-After` 的 503，在 mesh 转发上是 `LcReply::Busy`；在 WebSocket 上（本机连接与跨节点代理相同）是一条回显 page、revision 与 `event_id`、`error.code` 为 `busy` 的命令错误回执，连接保持，浏览器在原连接上以同一 `event_id` 按 POST 遇 503 的节拍（见第 9 节）退避重发，重试用尽、或剩余命令预算容不下退避加服务端再等一轮 `command_timeout` 页锁时按命令错误失败，期间不断线、不改走 POST，也不派发 `livecell:disconnected` 与 `livecell:realtime-lagged`；connect 握手遇 Busy 时还没有可保的连接，仍关闭连接并由浏览器按断线退避重连。Busy 计入 `kxed_livecell_command_busy_rejected_total`。
+Busy 在 HTTP 上是带 `Retry-After` 的 503，在 mesh 转发上是 `LcReply::Busy`；在 WebSocket 上（本机连接与跨节点代理相同）是一条回显 page、revision 与 `event_id`、`error.code` 为 `busy` 的命令错误回执，连接保持，浏览器在原连接上以同一 `event_id` 按 POST 遇 503 的节拍（见第 9 节）退避重发，重试用尽、或剩余命令预算容不下退避加服务端再等一轮 `command_timeout` 页锁时按命令错误失败，期间不断线、不改走 POST，也不派发 `livecell:disconnected` 与 `livecell:realtime-lagged`；connect 握手遇 Busy 时还没有可保的连接，仍关闭连接并由浏览器按断线退避重连。Busy 计入 `kxed_livecell_command_busy_reject_total`。
 
 等页锁、命令与只读 query 的执行以及组件 `mount` 都以 `command_timeout` 为期限。一条命令的等锁与执行共用同一个截止时刻，从开始等锁算起，服务端总耗时不超过 `command_timeout` 加 100 ms mount 判定余量。排在慢命令后面的命令拿到页锁时，剩余时间不到 `command_timeout` 的一半就不执行（pagehide 发出的 Drop 不重发，照常执行），与等锁超时一样回 Busy、计入 `command_lock_timeouts`，page 不摘除，结局是未执行，浏览器按 Busy 退避后以同一 `event_id` 重发；剩余时间够一半的命令照常执行，执行到期才摘除 page。要让排队命令也有完整执行时间的应用，把 `command_timeout` 设为不小于「页锁上最长持有时间 + 自身执行时间」。
 
@@ -703,8 +703,8 @@ pinned tag 是固定 context 的 blake3 派生值，不具有完整性认证。�
    | 发送侧序号表满 | 整表清空，被清掉的 topic 从本进程已发出的最大序号续号，同一进程内序号只增不减 | - |
    | 发送节点以同一 NodeId 重启 | epoch 改变，接收侧重置该来源记录并补 lagged | - |
    | 同一 epoch 内不大于已投递序号的帧 | 是被超车的旧帧，放弃投递并同样补 lagged。大载荷的拉取并发进行，序号判定与本地投递串行 | - |
-   | 通道满或组装冲突 | 整条丢弃并补 `livecell:realtime-lagged`，不会出现半份组装 | `kxed_livecell_push_dropped_total{reason="channel"}` |
-   | owner 回推配额耗尽或某一帧 tell 被拒 | 整条推送丢弃、不再发送剩余分块，下一条推送前先补 lagged | `kxed_livecell_push_dropped_total{reason}` |
+   | 通道满或组装冲突 | 整条丢弃并补 `livecell:realtime-lagged`，不会出现半份组装 | `kxed_livecell_push_drop_total{reason="channel"}` |
+   | owner 回推配额耗尽或某一帧 tell 被拒 | 整条推送丢弃、不再发送剩余分块，下一条推送前先补 lagged | `kxed_livecell_push_drop_total{reason}` |
 
    owner 回推的帧携带接入节点 epoch，接入节点校验后才投递。
 
@@ -758,7 +758,7 @@ HTTP 面的限流 key 依次取：
 
 身份 key 按 [`AUTH.md`](AUTH.md) 的身份合同带 guard，不同 guard 下的同名 subject 不共用桶；地址与身份使用不同前缀，subject 取值与某个 IP 相同时也不落进该 IP 的桶。请求自带的 page 或 session token 由客户端决定，不参与分桶。部署在 L7 代理之后而 Security 策略不是 `forwarded_headers` 时，匿名请求共享代理 IP 的同一个桶。WebSocket 中继按本机通道号分桶。
 
-命令执行的公平边界：会写状态的命令在 owner 上作为 `livecell-command` 与其他 plugin task 共用 task group 的 1024 个名额（见第 5 节）。本机 POST、本机 WebSocket 连接上的命令帧与经 mesh 转发进来的命令走同一个执行入口，在等页锁之前依次判定每 page 的 `max_queued_commands_per_page` 与每 session 的 `max_queued_commands_per_session`，超出回 Busy、计入 `kxed_livecell_command_busy_rejected_total`，被拒命令占用的 task 名额随即归还；QUERY 同样计入这两级队列，但不占 task 名额。这一层在 forward 与 recovery 的四种组合下都生效，保证单个 session 的这些命令占不满 task group，同进程其他 session 的命令仍被接纳。
+命令执行的公平边界：会写状态的命令在 owner 上作为 `livecell-command` 与其他 plugin task 共用 task group 的 1024 个名额（见第 5 节）。本机 POST、本机 WebSocket 连接上的命令帧与经 mesh 转发进来的命令走同一个执行入口，在等页锁之前依次判定每 page 的 `max_queued_commands_per_page` 与每 session 的 `max_queued_commands_per_session`，超出回 Busy、计入 `kxed_livecell_command_busy_reject_total`，被拒命令占用的 task 名额随即归还；QUERY 同样计入这两级队列，但不占 task 名额。这一层在 forward 与 recovery 的四种组合下都生效，保证单个 session 的这些命令占不满 task group，同进程其他 session 的命令仍被接纳。
 
 Remount 不计入这两级队列：它在 owner 上同样占 task 名额，每条至多执行 `command_timeout`，只受上文的准入闸约束（forward 开启时是接入节点的闸，forward 关闭而 recovery 开启时是本机闸；recovery 关闭时没有 Remount），单个来源同时在途的重挂因此约为 `source_requests_per_second × command_timeout` 加令牌桶突发，与一个来源铸造多个 session 的情形同属来源闸的上界。
 

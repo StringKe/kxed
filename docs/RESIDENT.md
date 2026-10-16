@@ -54,7 +54,7 @@ impl Handles<Score> for Room {
 
 `#[handles]` 可写 `name = "Name"` 固定消息名。`#[resident]` 与 `#[handles]` 都不接受 `kind`，写了编译失败。`config check` 预检报告的 `name:` 段列出每个 Resident 与它的消息名，改类型名或消息类型名前后各跑一次对比，格式见 [配置参考的报告格式](CONFIGURATION.md#报告格式)。
 
-`NAME` 是实体类别的唯一身份：它参与放置 key digest，也是 wire 键的唯一派生来源（`kxed_core::key_of`，64 位）。因此把类型移到另一个 module 不会改变 wire 键，改 `NAME` 才等于换一类实体。启动期 `validate_residents` 对全部声明做 fail-closed 校验：`NAME` 重复、两条声明的键相同、非法名字（空、含空白、非 ASCII、超长）或字节上限越界都阻止启动，不静默改写，重名的报错写出两处类型路径。消息按消息名派生的 64 位消息键分派，同一 Resident 的两种消息派生出同一个键时启动失败；帧格式、键与上限不随消息数变化。两端消息集合不一致时，owner 没有这个消息名的 call 在冷激活之前返回 `ResidentCallError::NotRegistered`，notify 被丢弃并计入 `kxed_resident_notify_dropped_total{reason="codec"}`。消息与 reply 按 CBOR 编码，兼容只按 serde 规则判断：加字段写 `#[serde(default)]` 与旧进程互通，改类型时 owner 解不开，call 返回 `Codec`，规则见 [SPEC 第 7.10 节](SPEC.md#710-载荷编码与兼容)。
+`NAME` 是实体类别的唯一身份：它参与放置 key digest，也是 wire 键的唯一派生来源（`kxed_core::key_of`，64 位）。因此把类型移到另一个 module 不会改变 wire 键，改 `NAME` 才等于换一类实体。启动期 `validate_residents` 对全部声明做 fail-closed 校验：`NAME` 重复、两条声明的键相同、非法名字（空、含空白、非 ASCII、超长）或字节上限越界都阻止启动，不静默改写，重名的报错写出两处类型路径。消息按消息名派生的 64 位消息键分派，同一 Resident 的两种消息派生出同一个键时启动失败；帧格式、键与上限不随消息数变化。两端消息集合不一致时，owner 没有这个消息名的 call 在冷激活之前返回 `ResidentCallError::NotRegistered`，notify 被丢弃并计入 `kxed_resident_notify_drop_total{reason="codec"}`。消息与 reply 按 CBOR 编码，兼容只按 serde 规则判断：加字段写 `#[serde(default)]` 与旧进程互通，改类型时 owner 解不开，call 返回 `Codec`，规则见 [SPEC 第 7.10 节](SPEC.md#710-载荷编码与兼容)。
 
 直接依赖 `kxed-resident` 的 consumer 手写全部常量并自行 `inventory::submit!` 一个 `ResidentRegistration`；facade 宏生成同一份声明。
 
@@ -75,7 +75,7 @@ Active -> Idle | Relocated | Stopped | Shutdown | Superseded | Interrupted -> de
 - `handle`（Call 与 Notify）超过 `call_timeout` 被取消或 panic 后，框架以 `Interrupted` 结束本次激活：这次调用照常得到 `Timeout` 或 `Panic`，排在后面的调用从未进过 handler，按下文的停用规则交回 `Unavailable` 重试，下一次调用以更大的 fence 重新 `activate`。原因是两件框架之外无法判定的事：实例的字段可能只更新了一部分；外部写入在提交途中被取消时结果未知，存储里可能已经是新值，发出的语句也可能还停在网络或冻结的数据库里，稍后才落地。同一个 fence 的下一次写入挡不住这条迟到写入，换一次激活后，新激活在 `activate` 里抬高存储里的 fence，迟到的旧写入随之被 CAS 拒绝。`deactivate(Interrupted, ..)` 仍会运行，用来释放连接与后台任务；字段在 `await` 前后分步修改的类型，在这个原因下不要把内存状态写回存储，以存储为准由新激活重读，只在同步代码里一次性改完字段的类型可以照常写回。示例见 [`examples/resident-sql`](../examples/resident-sql/README.md#存储中断)。tick 不受 `call_timeout` 约束，返回 `Err` 或 panic 时不停用实体，见第 3.1 节。
 - `activate` 可能被取消：进程 shutdown 或本机失去归属时，框架丢弃正在执行的 `activate` future。同一轮里它已经完成也会被丢弃，这时不调用 `deactivate`；排队中的调用原样交回，按 `Unavailable` 重试到新的激活上。`activate` 与 tick 一样必须支持被取消，已经提交到外部系统的副作用由 fence CAS 兜底。
 - `deactivate` 超过 `residents.deactivate_timeout` 被 abort；该值不得大于 `call_timeout`。
-- 任何原因的停用都先关闭 inbox 并处理排队中、handler 从未见过的消息，再调用 `deactivate`：`Superseded` 下 Call 收到 `Superseded`，其余原因下 Call 原样交回，按 `Unavailable` 重试；Notify 计入 `kxed_resident_mailbox_dropped_total`。`deactivate` 运行期间新到的 Call 被 inbox 拒绝，同样按 `Unavailable` 重试或重定向。排队调用因此不会等收尾跑完，也不会在调用方截止时刻到期后被报成终局 `Timeout`。
+- 任何原因的停用都先关闭 inbox 并处理排队中、handler 从未见过的消息，再调用 `deactivate`：`Superseded` 下 Call 收到 `Superseded`，其余原因下 Call 原样交回，按 `Unavailable` 重试；Notify 计入 `kxed_resident_mailbox_drop_total`。`deactivate` 运行期间新到的 Call 被 inbox 拒绝，同样按 `Unavailable` 重试或重定向。排队调用因此不会等收尾跑完，也不会在调用方截止时刻到期后被报成终局 `Timeout`。
 - 生效的 idle timeout 是 `R::IDLE_TIMEOUT`，声明省略 `idle` 时改用进程级 `residents.idle_timeout`；在该时长内没有调用即以 `Idle` 停用，`Duration::ZERO` 表示常驻。直接实现 trait 时写出的 `IDLE_TIMEOUT` 或 `TICK_INTERVAL` 超出 `Instant` 表示范围（例如 `Duration::from_secs(u64::MAX)`），分别按常驻与不安排 tick 处理。
 - `ctx.stop()` 与 `ResidentRef::stop` 以 `Stopped` 停用，下一次调用重新 `activate`。`ResidentRef::stop` 只作用于本机，不重定向；停用请求排在已入队的调用之后，等待回复最多 `residents.call_timeout`，超时返回 `Timeout`，请求仍留在邮箱里按序生效。`activate` 拿到的 `ctx` 可以交给后台任务，在 actor 外调用 `stop()` 或 `supersede()` 同样会唤醒正在等待的 actor，之后出队的调用不再在本次激活上执行。
 - `ctx.fence()` 是 64 位 token，供业务对外部存储做 `UPDATE ... SET fence = $fence, ... WHERE id = $1 AND fence <= $fence` 的乐观锁防脑裂写入，语义见第 3.2 节。同一次激活内 `ctx.fence()` 不变，多次写入与 `deactivate(reason, ctx)` 的保存都带同一个值，所以相等必须放行；存储里的 fence 更大才表示已被新 owner 接管，此时更新 0 行。业务发现 CAS 被抢占时调用 `ctx.supersede()`，本次激活以 `Superseded` 停用，排队中的调用收到 `Superseded`。`activate` 必须先做一次带本次 fence 的条件写，把存储里的 fence 抬到本次激活的值，再读回状态；最直接的写法是单条 `UPDATE ... SET fence = $fence WHERE id = $1 AND fence <= $fence RETURNING state`，更新 0 行即已被接管。只读不写的新 owner 挡不住前任的迟到写入；先读后抬 fence 同样不行，前任在读与抬 fence 之间提交的写入会被新 owner 基于旧读取的下一次写入覆盖，这次更新就此丢失。
@@ -144,7 +144,7 @@ tick 与 `handle` 在同一个 actor loop 的同一个 `select!` 里竞争，因
 
 tick 不重置空闲计时。空闲判定用循环外维护的绝对截止点，只有真正收到调用才前移；tick 分支不碰它。当前回调结束后，已到期的 idle 优先于下一次 tick，连续逾期的 tick 不会阻止空闲回收。需要常驻必须显式声明 `idle = "0s"` 或把进程级 `residents.idle_timeout` 设为 `0s`。tick 内调用 `ctx.stop()` 或 `ctx.supersede()` 时，在本次回调结束后立即按对应原因停用，不等待下一次业务调用。
 
-tick 没有执行时限，框架不用 `call_timeout` 或其他时长截断它。tick 执行期间同一实体的 actor 不从邮箱取调用，也不做空闲回收：排在后面的 `call` 与 `notify` 一直等到 tick 返回，调用方的截止时间先到时得到 `Timeout`，这些已放弃的 Call 在 tick 返回后出队时被跳过并计入 `kxed_resident_call_abandoned_total`；空闲截止在 tick 期间到期时，本次回调结束后才按 `Idle` 停用。只有让出信号、shutdown 信号与归属失效会打断正在执行的 tick。耗时长或要等外部事件的周期工作不能直接写在 tick 里，应交给 Task 或 `activate` 里 spawn 的后台任务，tick 只做有界的状态推进。`kxed_resident_tick_inflight` 报告正在执行的 tick 数，`kxed_resident_tick_seconds_total` 累计执行时长，卡住的 tick 表现为前者持续不归零而 `kxed_resident_tick_total` 不再增长。
+tick 没有执行时限，框架不用 `call_timeout` 或其他时长截断它。tick 执行期间同一实体的 actor 不从邮箱取调用，也不做空闲回收：排在后面的 `call` 与 `notify` 一直等到 tick 返回，调用方的截止时间先到时得到 `Timeout`，这些已放弃的 Call 在 tick 返回后出队时被跳过并计入 `kxed_resident_call_abandoned_total`；空闲截止在 tick 期间到期时，本次回调结束后才按 `Idle` 停用。只有让出信号、shutdown 信号与归属失效会打断正在执行的 tick。耗时长或要等外部事件的周期工作不能直接写在 tick 里，应交给 Task 或 `activate` 里 spawn 的后台任务，tick 只做有界的状态推进。`kxed_resident_tick_in_flight` 报告正在执行的 tick 数，`kxed_resident_tick_seconds_total` 累计执行时长，卡住的 tick 表现为前者持续不归零而 `kxed_resident_tick_total` 不再增长。
 
 tick 返回 `Err` 只让 `kxed_resident_tick_error_total` 加一并写一条 warn，不停用实体：一次周期性业务错误让整个实体掉线是错的，调用方也观察不到它。tick 里 panic 被独立的 unwind boundary 兜住，同样只计数并写 error，因为 actor task 死掉会在本机表里留下一个不可达 slot。
 
@@ -204,7 +204,7 @@ Call 在邮箱里排队时调用方已经放弃（本地调用方截止时间已
 | owner 侧接管握手未完成、drain、视图 degraded、租约过期或归属已陈旧 | owner 回 `NotOwner`，调用方按上两行处理，不会在接管跨度内对同一 owner 零等待连发 | 同上 |
 | 传输层背压（`AskError::is_backpressure`：本机或对端的 peer credit、在途上限已满） | 按 `Busy` 走第 4.1 节的退避重试，不消耗重定向预算 | `kxed_resident_call_retried_total`；预算耗尽时 `kxed_resident_call_total{outcome="busy"}` |
 
-接收侧在业务解码、冷激活和投递前独立检查本机声明的 `MAX_ENCODED_CALL_BYTES`，`call` 与 `notify` 使用同一上限。超过声明的 call 返回 `TooLarge`；notify 被丢弃并计入 `kxed_resident_notify_dropped_total{reason="codec"}`。发送侧已编码成功不替代接收侧检查。
+接收侧在业务解码、冷激活和投递前独立检查本机声明的 `MAX_ENCODED_CALL_BYTES`，`call` 与 `notify` 使用同一上限。超过声明的 call 返回 `TooLarge`；notify 被丢弃并计入 `kxed_resident_notify_drop_total{reason="codec"}`。发送侧已编码成功不替代接收侧检查。
 
 框架只对 Task 提交做 `every_process` 订阅的 origin 闸门（见 [`SPEC.md`](SPEC.md) 第 7 节），不拦截 `ResidentRef` 调用：`every_process` 订阅在每个进程各触发一次，里面的 `call`/`call_until`/`notify` 会随之放大 N 次，需要单点执行的副作用写在缺省或 `durable` 订阅里，或由发出 Event 的业务路径直接调用；`call_until`/`notify` 在 `ExecutionOrigin::EventHandler` 下会让 `kxed_resident_call_from_event_total` 加一，供运维观察这类放大，不改变调用结果。
 
@@ -259,7 +259,7 @@ owner 侧 handler 超时在 wire 上编码为独立的 `ResidentCallReply::Timeo
 
 Resident 的全部帧（Call、Notify、Release 及其应答，以及其中的业务 Call、Reply 与错误载荷）都按有界解码，解出一个完整值之后仍有剩余字节时按 `Codec` 处理，不丢弃尾部继续执行。业务错误类型取 `AppErr` 时按 `(status, message, code, retry_after_secs, details)` 五元组编码，见 [`SPEC.md`](SPEC.md) 第 12 节。
 
-`ResidentRef::notify` 是单向 at-most-once 投递：本机 owner 时 `Ok` 表示已进 inbox；远端时 `Ok` 只表示 owner 进程的传输层已收下。视图切换窗口内接收方若已不是 owner，会按自己的视图转发恰好一跳；第二跳仍不命中则丢弃并计入 `kxed_resident_notify_dropped_total{reason="relocated"}`。notify 与 `call` 共用第 4.1 节的有界重试，只重试确定没投递出去的 `Unavailable` 与 `Busy`（传输层背压报 `Busy`，对端已退休或 session 未建立报 `Unavailable`），at-most-once 不变；它不参与 `kxed_resident_call_total` 与 `kxed_resident_call_retried_total`。
+`ResidentRef::notify` 是单向 at-most-once 投递：本机 owner 时 `Ok` 表示已进 inbox；远端时 `Ok` 只表示 owner 进程的传输层已收下。视图切换窗口内接收方若已不是 owner，会按自己的视图转发恰好一跳；第二跳仍不命中则丢弃并计入 `kxed_resident_notify_drop_total{reason="relocated"}`。notify 与 `call` 共用第 4.1 节的有界重试，只重试确定没投递出去的 `Unavailable` 与 `Busy`（传输层背压报 `Busy`，对端已退休或 session 未建立报 `Unavailable`），at-most-once 不变；它不参与 `kxed_resident_call_total` 与 `kxed_resident_call_retried_total`。
 
 ### 4.1 框架级有界重试
 
@@ -273,7 +273,7 @@ Resident 的全部帧（Call、Notify、Release 及其应答，以及其中的�
 
 `ResidentCallError::Unavailable` 的公开语义没有变，它仍表示暂时没有可用的托管进程，只是现在框架已经替调用方重试过。业务仍可以按自己的策略再重试。
 
-入站路径同样等待收敛：远端来的 `KIND_RESIDENT_CALL` 与 `KIND_RESIDENT_NOTIFY` 命中一个还没算过第一次放置视图的进程时，不立刻拒绝，而是等待视图 primed 后重判一次。`call` 的等待窗口是 `residents.placement.release_timeout`，它严格小于本机 `call_timeout`，等待因此不会把调用方的 ask 拖成语义更差的 `Timeout`；`notify` 在有界的后台任务里等待，不占用调用方，窗口取 `call_timeout`。等满仍未就绪的 notify 计入 `kxed_resident_notify_dropped_total{reason="bootstrapping"}`，与「已知没有可用 owner」的 `unavailable` 分开统计。
+入站路径同样等待收敛：远端来的 `KIND_RESIDENT_CALL` 与 `KIND_RESIDENT_NOTIFY` 命中一个还没算过第一次放置视图的进程时，不立刻拒绝，而是等待视图 primed 后重判一次。`call` 的等待窗口是 `residents.placement.release_timeout`，它严格小于本机 `call_timeout`，等待因此不会把调用方的 ask 拖成语义更差的 `Timeout`；`notify` 在有界的后台任务里等待，不占用调用方，窗口取 `call_timeout`。等满仍未就绪的 notify 计入 `kxed_resident_notify_drop_total{reason="bootstrapping"}`，与「已知没有可用 owner」的 `unavailable` 分开统计。
 
 ## 5. 放置
 
@@ -456,7 +456,7 @@ takeover window 是 `max(lease_duration + claim_grace, 1s)`，也是 `Cleared` �
 
 | 指标 | 类型 | 标签 |
 |---|---|---|
-| `kxed_resident_active`、`kxed_resident_instances_limit` | gauge | |
+| `kxed_resident_active`、`kxed_resident_instance_limit` | gauge | |
 | `kxed_resident_mailbox_depth` | gauge | 本机全部在册实体 mailbox 中已投递、actor 尚未取走的消息数之和，抓取时按 slot 求和；`ResidentMetricsSnapshot::mailbox_depth` 读同一个值 |
 | `kxed_resident_mailbox_bytes` | gauge | 当前被排队与处理中消息占用的邮箱字节预算，口径与 `residents.capacity.mailbox_bytes` 的计费相同；空闲时回到 0，持续不回落说明许可证泄漏。`ResidentMetricsSnapshot::mailbox_bytes` 读同一个值 |
 | `kxed_resident_activate_total` | counter | `outcome` = ok/business/panic/timeout/interrupted，`interrupted` 是 `activate` 未开始或未返回时收到让出、关停或租约失效 |
@@ -467,19 +467,19 @@ takeover window 是 `max(lease_duration + claim_grace, 1s)`，也是 `Cleared` �
 | `kxed_resident_call_total` | counter | `outcome` = ok/business/activate/unavailable/busy/timeout/too_large/codec/superseded/closed/panic/not_registered/interrupted/reply_undeliverable，记在调用方进程 |
 | `kxed_resident_handle_total` | counter | `source` = call/notify，`outcome` = ok/business/timeout/panic/too_large/codec，记在执行 handler 的 owner 进程；notify 的业务错误、超时与 panic 只在这里可见 |
 | `kxed_resident_mailbox_reject_total` | counter | `reason` = full/closed/bytes/remote_calls |
-| `kxed_resident_mailbox_dropped_total` | counter | |
+| `kxed_resident_mailbox_drop_total` | counter | |
 | `kxed_resident_notify_forwarded_total` | counter | |
-| `kxed_resident_notify_dropped_total` | counter | `reason` = relocated/unavailable/codec/unregistered/mailbox/forward_failed/bootstrapping/capacity，`capacity` 是 notify 派生任务预算已满，或本机冷激活时实例数、id 字节预算、握手占位已满；接收侧丢弃不回传给发送方，发送方的 `Ok` 只表示传输层已收下 |
+| `kxed_resident_notify_drop_total` | counter | `reason` = relocated/unavailable/codec/unregistered/mailbox/forward_failed/bootstrapping/capacity，`capacity` 是 notify 派生任务预算已满，或本机冷激活时实例数、id 字节预算、握手占位已满；接收侧丢弃不回传给发送方，发送方的 `Ok` 只表示传输层已收下 |
 | `kxed_resident_superseded_total`、`kxed_resident_redirect_total` | counter | |
 | `kxed_resident_call_retried_total` | counter | 框架在 `Unavailable`/`Busy` 上真正发生的重试次数；一次调用重试多次就记多次，与 `kxed_resident_call_total` 之比是每次调用的平均重试次数，可以超过 1 |
 | `kxed_resident_call_from_event_total` | counter | 在 `every_process` 订阅（`ExecutionOrigin::EventHandler`）里发起的 `call`/`call_until`/`notify` 次数，也包括 `every_process` 订阅里 `emit` 触发的缺省订阅；其余缺省订阅与全部 `durable` 订阅不计，见第 4 节 |
 | `kxed_resident_call_abandoned_total` | counter | Call 出队时调用方已放弃等待（本地调用方截止时间已过，或远端 owner 的入站等待已到期），因此没有交给 handler 的次数，记在 owner 进程；见第 4 节 |
 | `kxed_resident_tick_total`、`kxed_resident_tick_error_total` | counter | tick 调用次数与其中失败（业务 `Err` 或 panic）次数，tick 结束后计数 |
-| `kxed_resident_tick_inflight` | gauge | 本机正在执行的 tick 数；tick 持续不归零而 `kxed_resident_tick_total` 不再增长，说明有 tick 卡住并挡住了对应实体的调用，见第 3.1 节 |
+| `kxed_resident_tick_in_flight` | gauge | 本机正在执行的 tick 数；tick 持续不归零而 `kxed_resident_tick_total` 不再增长，说明有 tick 卡住并挡住了对应实体的调用，见第 3.1 节 |
 | `kxed_resident_tick_seconds_total` | counter | 全部 tick 的累计执行秒数，含被让出、关停或归属失效取消的 tick；与 `kxed_resident_tick_total` 的增量之比是平均单次耗时 |
-| `kxed_resident_activate_inflight`、`kxed_resident_deactivate_inflight` | gauge | 本机正在执行的 `activate` 与 `deactivate` 数 |
+| `kxed_resident_activate_in_flight`、`kxed_resident_deactivate_in_flight` | gauge | 本机正在执行的 `activate` 与 `deactivate` 数 |
 | `kxed_resident_activate_seconds_total`、`kxed_resident_deactivate_seconds_total` | counter | `activate` 与 `deactivate` 的累计执行秒数，含超时、panic 与被打断的回调；与 `kxed_resident_activate_total`、`kxed_resident_deactivate_total` 的增量之比是平均单次耗时，慢但成功的回调只在这里可见 |
-| `kxed_resident_handle_inflight` | gauge | `source` = call/notify，本机正在执行的 handler 数，记在 owner 进程 |
+| `kxed_resident_handle_in_flight` | gauge | `source` = call/notify，本机正在执行的 handler 数，记在 owner 进程 |
 | `kxed_resident_handle_seconds_total` | counter | `source` = call/notify，handler 的累计执行秒数，含超时与 panic，不含 reply 编码检查；与 `kxed_resident_handle_total` 同一 `source` 的增量之比是平均单次耗时 |
 | `kxed_resident_release_total` | counter | `outcome` = released/retained/absent/busy |
 | `kxed_placement_epoch`、`kxed_placement_candidates`、`kxed_placement_degraded` | gauge | |

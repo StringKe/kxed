@@ -63,7 +63,7 @@ async fn capacity_evictions_and_oversized_writes_are_counted() {
         "kxed_session_evicted_total",
         "kxed_session_anonymous_evicted_total",
         "kxed_session_record_reject_total",
-        "kxed_session_backend_errors_total",
+        "kxed_session_backend_error_total",
     ] {
         assert!(text.contains(&format!("# HELP {family} ")), "{text}");
     }
@@ -73,7 +73,7 @@ async fn capacity_evictions_and_oversized_writes_are_counted() {
     );
     assert!(text.contains("kxed_session_evicted_total 0\n"), "{text}");
     assert!(
-        text.contains("kxed_session_record_reject_total{op=\"write\"} 1\n"),
+        text.contains("kxed_session_record_reject_total{operation=\"write\"} 1\n"),
         "{text}"
     );
     running.shutdown().await.unwrap();

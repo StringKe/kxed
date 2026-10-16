@@ -67,7 +67,7 @@ async fn slow_callbacks_are_reported_in_flight_and_their_durations_accumulate() 
     assert_eq!(service.metrics_snapshot().activate_inflight, 1);
     assert!(service
         .render_metrics()
-        .contains("kxed_resident_activate_inflight 1\n"));
+        .contains("kxed_resident_activate_in_flight 1\n"));
     tokio::time::sleep(Duration::from_millis(300)).await;
     gates.release.notify_one();
 
@@ -77,8 +77,8 @@ async fn slow_callbacks_are_reported_in_flight_and_their_durations_accumulate() 
     assert!(at_least(snapshot.activate_nanos_total, 300), "{snapshot:?}");
     assert_eq!(snapshot.handle_call_inflight, 1, "{snapshot:?}");
     let rendered = service.render_metrics();
-    assert!(rendered.contains("kxed_resident_handle_inflight{source=\"call\"} 1\n"));
-    assert!(rendered.contains("kxed_resident_handle_inflight{source=\"notify\"} 0\n"));
+    assert!(rendered.contains("kxed_resident_handle_in_flight{source=\"call\"} 1\n"));
+    assert!(rendered.contains("kxed_resident_handle_in_flight{source=\"notify\"} 0\n"));
     assert!(rendered.contains("# TYPE kxed_resident_handle_seconds_total counter\n"));
     tokio::time::sleep(Duration::from_millis(400)).await;
     gates.release.notify_one();
@@ -97,7 +97,7 @@ async fn slow_callbacks_are_reported_in_flight_and_their_durations_accumulate() 
     assert_eq!(service.metrics_snapshot().deactivate_inflight, 1);
     assert!(service
         .render_metrics()
-        .contains("kxed_resident_deactivate_inflight 1\n"));
+        .contains("kxed_resident_deactivate_in_flight 1\n"));
     tokio::time::sleep(Duration::from_millis(200)).await;
     gates.release.notify_one();
     wait_until(
