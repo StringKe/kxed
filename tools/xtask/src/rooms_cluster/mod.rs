@@ -201,7 +201,7 @@ fn three(client: &Client, cluster: &mut Cluster) -> Result<()> {
     Ok(())
 }
 
-/// 冷激活前后比较各进程的 `kxed_resident_active`，增加的那个进程就是房间 owner。
+/// 冷激活前后比较各进程的 `kxed_resident_instances`，增加的那个进程就是房间 owner。
 fn map_owners(client: &Client, cluster: &Cluster, rooms: &[String]) -> Result<()> {
     let mut owned = vec![0; cluster.nodes.len()];
     for room in rooms {

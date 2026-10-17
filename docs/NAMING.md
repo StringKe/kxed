@@ -54,8 +54,9 @@
 | 转换前缀：`as_x` 有 self receiver 并返回借用视图（`as_str` 返回 `&str`，`as_bytes` 返回 `&[u8]`），`to_x` 做计算或复制，`into_x` 消耗 self | `status.as_str()`、`topic.as_bytes()` | 自由函数 `as_tenant(tenant, fut)` | 与 std 的读法一致 |
 | `within` 只表示「在调用方给的事务或作用域里执行」：builder 写 `.within(&txn)`，方法写 `<verb>_within(&txn, ..)`，作用域执行器写 `within_<scope>(.., future)`；数量上限写 `_capped` | `submit.within(&txn)`、`within_actor(actor, fut)`、`payload_bytes_capped` | `body_bytes_within(value, limit)` | `within` 只剩事务与作用域一种含义 |
 | `x_for(target)` 是指向某个目标的变体，`x_for(Duration)` 是限时变体（同 Laravel `pauseFor`），截止时刻写 `x_by(Instant)` | `identity_for("admin")`、`shutdown_by(deadline)` | 接收 `Instant` 的 `drain_for(instant)` | 防止 `Instant` 混进 `_for` |
-| 带参数的失败构造器写成返回 Result 的 `new` 或 `with_x`；`try_x` 只用于同一类型已有不会失败的同名 `x`，或非阻塞的尝试获取 | `RateQuota::per` 与 `try_per`；`LivecellRuntime::with_limits(l)?` | 没有 `new` 却有 `try_new` 的类型 | 与 std `try_` 的惯例一致 |
+| 带参数的失败构造器写成返回 Result 的 `new` 或 `with_x`；`try_x` 只用于同一类型已有不会失败的同名 `x`，或非阻塞的尝试获取 | `RateQuota::per` 与 `try_per`；`LivecellRuntime::with_limits(l)?` 与 `LivecellPlugin::with_limits(l)?` | 没有 `new` 却有 `try_new` 的类型；只写裸名 `limits(l)?` 的失败构造器 | 与 std `try_` 的惯例一致 |
 | Builder setter：fluent DSL（App、查询条件、SDUI 与 Fly 组件、submit 与 emit 选项）用裸名；plugin、service、engine、options 与值类型的配置项写 `with_x`；同一 crate 里并列类型的同一配置项同名 | `TextInput::make("t").label(..)`；`ElasticsearchOptions::with_index_prefix` | 同一 options 同时有 `prefix` 与 `with_prefix` | 两种写法各有适用范围 |
+| SDUI 与 Fly 组件的 `size`、`color` 这类外观 setter 收 `impl IntoClosure<T>`，同一组件里两者签名一致；传值的写法照常编译，按行数据取档时传闭包 | `Tag::make(..).color(..).size(\|ctx: &ClosureCtx\| ..)`、`Button::make(..).size(Size::Sm)` | `Tag::color` 收闭包而 `Tag::size` 只收 `Size` | 表格单元格里按行决定外观时，各组件用同一种写法 |
 | SDUI 与 Fly 的构造器：实现 `SchemaComponent`、`LiveComponent` 或 `Widget`，或自带公开 `render` 的渲染组件用 `make`（同 Filament）；值类型、选项与子项、状态和声明树用 `new` | `TextInput::make`、`Dashboard::make`、`Widgets::make`、`Breadcrumb::make`；`SelectOption::new`、`TableState::new`、`Navigation::new` | 同一 crate 里一个渲染组件叫 `make`、另一个叫 `new` | 看类型是不是渲染组件就知道构造器叫什么 |
 | 时长参数收 `std::time::Duration`，不收毫秒整数，也不另造时长类型；wire 与 HTML 属性要整数毫秒时在渲染处换算 | `debounce(Duration::from_millis(300))`、`Notification::duration(Duration::from_secs(8))` | `close_delay(milliseconds: u16)`、`search_debounce(milliseconds: u64)` | 同一页里的延时、防抖与存活时长只有一种写法 |
 | 删除与读取动词按语义选：`delete` 删持久记录，`remove` 从集合或关系中移除，`clear` 清空，`reset` 恢复初始状态，`revoke` 只用于认证记录，`invalidate` 只用于缓存条目，校验错误写 `add_error`；读取用 `get`、`find`、`lookup`、`load`。包装上游库的 handle 沿用上游动词 | `event.add_error("email", "已被占用")`；`cache.invalidate(key)` | 用 `invalidate` 给表单字段加错误 | 一个动词在全仓只对应一种副作用 |
@@ -77,7 +78,7 @@
 | 规则 | 正例 | 反例 | 理由 |
 | --- | --- | --- | --- |
 | 时长值用 humantime 文本，键名不带单位后缀；一次操作的期限叫 `*_timeout`，`deadline` 只用于绝对时刻。（机械） | `fabric.session.retire_timeout` | `orders.retry_secs`、`orders.drain_deadline` | 见 [配置参考](CONFIGURATION.md) 的时长写法 |
-| 时间概念的固定词：周期间隔 `*_interval`，租约时长 `lease_duration`，存储记录到期 `ttl`，凭据有效期 `*_lifetime`，终态保留期 `*_retention`，宽限期 `*_grace`，闲置期限 `*idle_timeout`，退避 `initial_backoff` 与 `max_backoff`，尝试次数上限 `max_attempts`，建连期限 `connect_timeout`，调用后端的期限 `backend_timeout`；带前缀的 `*_ttl` 不用。（机械） | `residents.placement.lease_renew_interval`、`redis.connect_timeout`、`tasks.results.ttl`、`fly.accounts.challenge_lifetime`、`livecell.forward.connection_idle_timeout` | `orders.sync_tick`、`orders.retry.attempts`、`orders.min_delay`、`orders.token_ttl` | 一个时间概念对应一个词 |
+| 时间概念的固定词：周期间隔 `*_interval`，租约时长 `lease_duration`，存储记录到期 `ttl`，凭据有效期 `*_lifetime`，终态保留期 `*_retention`，宽限期 `*_grace`，闲置期限 `*idle_timeout`，退避 `initial_backoff` 与 `max_backoff`，尝试次数上限 `max_attempts`，建连期限 `connect_timeout`，调用后端的期限 `backend_timeout`；带前缀的 `*_ttl` 不用。公开的时长常量与限额字段用同一组词。（机械：配置键；常量与字段靠审查） | `residents.placement.lease_renew_interval`、`redis.connect_timeout`、`tasks.results.ttl`、`fly.accounts.challenge_lifetime`、`livecell.forward.connection_idle_timeout`；签名 token 的 `TOTP_SETUP_LIFETIME`、`RECENT_AUTH_LIFETIME`，`LivecellLimits::resume_idle_timeout` | `orders.sync_tick`、`orders.retry.attempts`、`orders.min_delay`、`orders.token_ttl` | 一个时间概念对应一个词 |
 | 字节数键以 `_bytes` 结尾，容量组里与 `items` 成对时可以写裸 `bytes`；条数上限写 `max_<名词>` 或 `max_entries`；一批的条数沿用行业叫法 `batch_size`（`notify.batch_size`、`search.sync.batch_size`），滑动窗口的跨度写 `*_window`（`tasks.map.reorder_window`、`livecell.forward.stream_window`）；只有 h2 SETTINGS 与 Argon2 的 `*_kib` 照抄上游名，hyper builder 的非 SETTINGS 参数按本规则改写（`server.http.h2.max_send_buffer_bytes`） | `server.http.max_body_bytes`、`session.memory.max_entries` | 表示条数的 `orders.max_size` | 字节和条数不用猜 |
 | 键名不缩写，`in_flight` 拆成两个词，速率写 `requests_per_<单位>`。（机械） | `max_in_flight`、`source_requests_per_second` | `orders.max_inflight`、`orders.rps` | 同一个词只有一种拼法，与指标一致 |
 | 开关放在子表里叫 `enabled`，`auto`、`true`、`false` 三态也叫 `enabled`；放宽限制用 `allow_*`，强制要求用 `require_*`，不写否定式。（机械：否定式） | `server.http.h2.enabled` | `orders.mode = "auto"`、`orders.disable_audit` | 同一类型只用一个键名 |
@@ -122,7 +123,7 @@ HTTP 通用白名单：`not_found`、`unauthorized`、`forbidden`、`conflict`�
 
 账户白名单（auth 与 Fly 共用）：`username_taken`、`password_too_short`、`account_referenced`、`account_transaction_database_mismatch`。
 
-不带域前缀的无效输入码按 `invalid_<物>` 放行，不进白名单：HTTP 的 `invalid_json`、`invalid_form`、`invalid_query`、`invalid_path`、`invalid_body`、`invalid_multipart`、`invalid_page`，账户的 `invalid_credentials`、`invalid_username`、`invalid_password`、`invalid_login_challenge`、`invalid_two_factor`；对象属于某个域时写 `<域>_invalid_<物>`，对象就是域本身时写 `<域>_invalid`。
+不带域前缀的无效输入码按 `invalid_<物>` 放行，不进白名单：HTTP 的 `invalid_json`、`invalid_form`、`invalid_query`、`invalid_path`、`invalid_body`、`invalid_multipart`、`invalid_page`，账户的 `invalid_credentials`、`invalid_username`、`invalid_password`、`invalid_login_challenge`、`invalid_two_factor`；对象属于某个域时写 `<域>_invalid_<物>`（`tenant_invalid_route`），对象就是域本身时写 `<域>_invalid`（`signature_invalid`）。`invalid_` 之后以域词开头的码由机械检查拒绝，账户表单字段 `invalid_password` 除外。
 
 命令白名单：`usage`、`config`、`unavailable`、`error`、`interrupted`、`cancelled`、`panic`。
 
@@ -136,7 +137,7 @@ Livecell 的 WebSocket 回执与 HTTP 命令响应里的 `error.code`（`page_go
 
 | 规则 | 正例 | 反例 | 理由 |
 | --- | --- | --- | --- |
-| 指标名是 `kxed_<域>_<主语>[_<事件>]_<单位>`，主语用单数：计数器以 `_total` 结尾，时长用 `_seconds`（直方图）或 `_seconds_total`（累加值），字节用 `_bytes`，时刻用 `_timestamp_seconds`，在途数用 `_in_flight`，上限用 `_limit`，1/0 状态用形容词；有 `<主语>_limit` 时同主语的 gauge 也写单数主语，对象计数的 `_total` 计数器见下一行。（机械：`inflight`、`_in_flight` 与 `_limit` 前的复数主语，以及与 `<主语>_limit` 同主语的复数 gauge） | `kxed_http_request_in_flight` 与 `kxed_http_request_limit`、`kxed_connection_in_flight` 与 `kxed_connection_limit` | `<主语>s_in_flight`、`<主语>_inflight`、`<主语>s_limit`、与 `<主语>_limit` 并列的 `<主语>s_open` | 与 Prometheus 约定一致，配置键也写 `in_flight` |
+| 指标名是 `kxed_<域>_<主语>[_<事件>]_<单位>`，主语用单数：计数器以 `_total` 结尾，时长用 `_seconds`（直方图）或 `_seconds_total`（累加值），字节用 `_bytes`，时刻用 `_timestamp_seconds`，上限用 `_limit`。gauge 只有三种写法：已接纳、尚未结束、占着准入名额的请求、操作、handler 与长连接写 `<主语>_in_flight`；当前持有的对象数（会话、page、实例、绑定、待处理行）以名词复数结尾，与 `<主语>_limit` 成对时也是复数；形容词或分词结尾只表示 1/0 状态。对象计数的 `_total` 计数器见下一行。（机械：`inflight`，`_in_flight` 与 `_limit` 前的复数主语，以及以 `active`、`registered`、`open`、`running`、`pending` 结尾的 gauge） | `kxed_http_request_in_flight` 与 `kxed_http_request_limit`、`kxed_connection_in_flight` 与 `kxed_connection_limit`；`kxed_resident_instances` 与 `kxed_resident_instance_limit`、`kxed_udp_bindings`、`kxed_fabric_sessions`、`kxed_task_running_items`；`kxed_plugin_ready`、`kxed_cache_degraded` | `<主语>s_in_flight`、`<主语>_inflight`、`<主语>s_limit`、表示实例数的 `<主语>_active`、表示连接数的 `<主语>_registered` | 与 Prometheus 约定一致（node_exporter 的 `nf_conntrack_entries` 与 `nf_conntrack_entries_limit`），配置键也写 `in_flight`；1/0 开关与计数读法不同，告警不会把计数当开关比较 |
 | 结局计数器用单数的动词原形或名词，`_total` 前不写过去分词：`_reject_total`、`_drop_total`、`_error_total`、`_failure_total`、`_timeout_total`、`_panic_total`、`_cancel_total`、`_evict_total`、`_retry_total`、`_abandon_total`、`_start_total`、`_ignore_total`、`_skip_total`；结局是一种状态时用名词，如 `_exhaustion_total`、`_saturation_total`；对象计数用名词复数，如 `_requests_total`、`_deliveries_total`、`_records_total`。（机械） | `<主语>_reject_total`、`<主语>_evict_total`、`<主语>_exhaustion_total` | `<主语>_rejected_total`、`<主语>_evicted_total`、`<主语>_errors_total`、`<主语>_exhausted_total` | 同一个事件只有一种后缀 |
 | 标签名从固定词表选，词表与含义见本节表后 | `{operation}`、`{outcome}`、`{state}` | `{action_kind}`、`{res}`、`{status}` | 告警表达式可以跨 family 复用 |
 | 告警名是 `Kxed<域><主语><状态>`，域取表达式所用指标的域，结尾的状态词取本节表后的词表；`increase(..) > 0` 的一次性事件以 `ed` 结尾的过去分词收尾；唯一例外是 `Watchdog`。（机械） | `KxedTaskCronReconcileFailed`、`KxedHttp5xxRatioHigh` | `KxedOrdersQueueDrop`、`KxedOrdersErrors`、`KxedOrdersSkew` | 值班人员从告警名就能找到对应指标 |
@@ -291,8 +292,8 @@ placement 是跨 Fabric 与 Resident 的独立域：Resident 侧指标前缀 `kx
 | 教程索引的链接文字等于 H1，排查页不进编号列表 | `docs-check` | `tools/xtask/src/docs_check/guide_pages.rs` |
 | compose 宿主变量与配置键同名，生产代码的单下划线变量只有引导变量 | `docs-check` | `tools/xtask/src/docs_check/env_names.rs` |
 | 配置键的时间词、`in_flight`、`previous_` 位置、否定式开关、`<x>_id` 与子表并存 | `docs-check` | `tools/xtask/src/docs_check/config_names.rs` |
-| 错误码的域前缀、白名单与末尾情形词 | `docs-check` | `tools/xtask/src/docs_check/code_names.rs` |
-| 指标的 `in_flight`、`_in_flight` 与 `_limit` 前的单数主语、`<主语>_limit` 同主语 gauge 的单数主语、结局后缀不写过去分词 | `docs-check` | `tools/xtask/src/docs_check/metric_names.rs` |
+| 错误码的域前缀、白名单、末尾情形词与 `invalid_` 之后的域词 | `docs-check` | `tools/xtask/src/docs_check/code_names.rs` |
+| 指标的 `in_flight`、`_in_flight` 与 `_limit` 前的单数主语、对象计数 gauge 不以状态词结尾、结局后缀不写过去分词 | `docs-check` | `tools/xtask/src/docs_check/metric_names.rs` |
 | 告警名的前缀、字符、结尾属于状态词表、`increase(..) > 0` 以过去分词收尾 | `docs-check` | `tools/xtask/src/docs_check/alerts.rs` |
 | 命令末段是动作表里的词、单段只给内建命令、破坏性动作带 `destructive`；夹具 crate 的命令不查 | `docs-check` | `tools/xtask/src/docs_check/command_verbs.rs`、`tools/xtask/src/docs_check/command_names.rs` |
 

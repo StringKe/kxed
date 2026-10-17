@@ -220,7 +220,7 @@ fn signature_failures_are_forbidden_without_saying_why() {
     ] {
         let rejected = AppErr::from(error);
         assert_eq!(rejected.status(), StatusCode::FORBIDDEN);
-        assert_eq!(rejected.code(), Some("invalid_signature"));
+        assert_eq!(rejected.code(), Some("signature_invalid"));
     }
     let internal = AppErr::from(SignatureError::Unsignable("x".into()));
     assert_eq!(internal.status(), StatusCode::INTERNAL_SERVER_ERROR);

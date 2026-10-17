@@ -16,7 +16,7 @@ impl RuntimeInner {
                     .filter(|(_, lease)| {
                         !lease.is_live(
                             now,
-                            self.config.resume_ttl,
+                            self.config.resume_idle_timeout,
                             self.config.connection_idle_timeout,
                         )
                     })
@@ -35,7 +35,7 @@ impl RuntimeInner {
                 .is_some_and(|lease| {
                     !lease.is_live(
                         now,
-                        self.config.resume_ttl,
+                        self.config.resume_idle_timeout,
                         self.config.connection_idle_timeout,
                     )
                 });
@@ -137,7 +137,7 @@ impl LivecellRuntime {
                         .is_some_and(|lease| {
                             !lease.is_live(
                                 now,
-                                self.inner.config.resume_ttl,
+                                self.inner.config.resume_idle_timeout,
                                 self.inner.config.connection_idle_timeout,
                             )
                         })

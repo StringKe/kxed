@@ -329,9 +329,6 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("NotificationDuration::Milliseconds", "NotificationDuration::After", "sdui-size-vocabulary"),
     ("auto_dismiss_milliseconds", "NotificationDuration::auto_dismiss", "sdui-size-vocabulary"),
     ("DEFAULT_MILLISECONDS", "NotificationDuration::DEFAULT", "sdui-size-vocabulary"),
-    ("`Default`、`Middle`、`Small`", "`Large`、`Middle`、`Small`", "sdui-size-vocabulary"),
-    ("`default`、`middle`", "`large`、`middle`", "sdui-size-vocabulary"),
     ("_density=default", "_density=large", "sdui-size-vocabulary"),
-    ("`seconds`", "`duration(..)`", "sdui-size-vocabulary"),
     ("AppCtxFanout", "AppCtxEventFanout", "event-fanout-trait"),
 ];

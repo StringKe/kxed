@@ -23,7 +23,7 @@ pub const RECENT_AUTH_HEADER: &str = "x-password-confirmation";
 pub const RECENT_AUTH_SESSION_KEY: &str = "kxed.auth.password_confirmation";
 
 /// 确认 token 自身的有效期，与 Laravel `auth.password_timeout` 的缺省值相同；`max_age` 更短时以 `max_age` 为准。
-pub const RECENT_AUTH_TTL: Duration = Duration::from_secs(3 * 60 * 60);
+pub const RECENT_AUTH_LIFETIME: Duration = Duration::from_secs(3 * 60 * 60);
 
 /// 确认密码按账户计数的额度：300 秒内 5 次，确认成功即清零，满额返回 429 `rate_limited`。
 pub const PASSWORD_CONFIRMATION_QUOTA: RateQuota =
@@ -112,7 +112,7 @@ impl RecentAuth {
         };
         Ok(self
             .signer
-            .sign_token(PURPOSE, &confirmation, RECENT_AUTH_TTL)?)
+            .sign_token(PURPOSE, &confirmation, RECENT_AUTH_LIFETIME)?)
     }
 
     /// token 属于这个身份（同一 guard、subject 与这次登录）且确认时刻距今不到 `max_age` 才放行；

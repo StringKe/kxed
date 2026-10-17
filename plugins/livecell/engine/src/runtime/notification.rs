@@ -38,7 +38,7 @@ impl RuntimeInner {
         let state = sessions.get(session).ok_or(RuntimeError::SessionNotFound)?;
         Ok(state.live_pages(
             Instant::now(),
-            self.config.resume_ttl,
+            self.config.resume_idle_timeout,
             self.config.connection_idle_timeout,
         ))
     }

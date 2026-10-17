@@ -75,7 +75,7 @@ pub struct Progress {
     show_info: bool,
     steps: u8,
     sections: Vec<Section>,
-    size: Size,
+    size: Closure<Size>,
 }
 
 impl Progress {
@@ -90,7 +90,7 @@ impl Progress {
             show_info: true,
             steps: 0,
             sections: Vec::new(),
-            size: Size::Md,
+            size: Closure::value(Size::Md),
         }
     }
 
@@ -158,8 +158,8 @@ impl Progress {
         self
     }
 
-    pub fn size(mut self, size: Size) -> Self {
-        self.size = size;
+    pub fn size(mut self, size: impl IntoClosure<Size>) -> Self {
+        self.size = size.into_closure();
         self
     }
 
@@ -259,7 +259,7 @@ impl SchemaComponent for Progress {
             .aria("valuenow", svg_number(percent))
             .aria("valuetext", text.clone())
             .child(figure);
-        if let Some(size) = self.size.data_value() {
+        if let Some(size) = self.size.get(context).data_value() {
             root = root.data(Size::DATA, size);
         }
         if self.show_info {

@@ -32,7 +32,7 @@ impl LiveComponent for LeakyPage {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_capability_endpoint_reports_the_configured_limits() {
-    let plugin = LivecellPlugin::limits(kxed::plugins::livecell::LivecellLimits {
+    let plugin = LivecellPlugin::with_limits(kxed::plugins::livecell::LivecellLimits {
         max_operations_per_message: 16,
         max_request_bytes: 8192,
         ..kxed::plugins::livecell::LivecellLimits::default()

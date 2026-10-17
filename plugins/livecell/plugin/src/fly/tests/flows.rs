@@ -91,7 +91,7 @@ async fn tenant_switch_is_authorized_and_old_page_identity_is_revoked() {
 }
 
 #[tokio::test]
-async fn challenge_requires_the_second_factor_and_consumes_recovery_once() {
+async fn challenge_requires_two_factor_and_consumes_recovery_once() {
     let mut fixture = Fixture::boot().await;
     fixture.directory.require_totp();
     assert_eq!(

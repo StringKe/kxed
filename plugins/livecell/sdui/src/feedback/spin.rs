@@ -65,7 +65,7 @@ pub struct Spin {
     visibility: Visibility,
     label: Closure<String>,
     tip: Option<Closure<String>>,
-    size: Size,
+    size: Closure<Size>,
     content: Option<SchemaSource>,
 }
 
@@ -82,7 +82,7 @@ impl Spin {
             visibility: Visibility::Server(Closure::value(true)),
             label: crate::i18n::msg("sdui-loading"),
             tip: None,
-            size: Size::Md,
+            size: Closure::value(Size::Md),
             content: None,
         }
     }
@@ -111,8 +111,8 @@ impl Spin {
         self
     }
 
-    pub fn size(mut self, size: Size) -> Self {
-        self.size = size;
+    pub fn size(mut self, size: impl IntoClosure<Size>) -> Self {
+        self.size = size.into_closure();
         self
     }
 
@@ -132,7 +132,7 @@ impl SchemaComponent for Spin {
         let attributes = self.visibility.attributes(context);
         let spinner = || {
             indicator(
-                self.size,
+                self.size.get(context),
                 &self.label.get(context),
                 self.tip.as_ref().map(|tip| tip.get(context)),
             )

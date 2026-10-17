@@ -131,7 +131,7 @@ impl LivecellRuntime {
     }
 
     /// 重放命中即回放同一份产物：再 mount 一次会让第一次建出的 page 无人 drop，
-    /// 每次重放净泄漏一个 session 槽位直到 resume_ttl 到期。守卫与 Event 回放同形，
+    /// 每次重放净泄漏一个 session 槽位直到 resume_idle_timeout 到期。守卫与 Event 回放同形，
     /// 否则拿到 page token 与 event_id 就能领走以受害者 viewer 渲染的 HTML 与凭据。
     fn replay_remount(
         &self,
@@ -139,7 +139,9 @@ impl LivecellRuntime {
         viewer: &Viewer,
     ) -> Option<Result<Remounted, RuntimeError>> {
         let mut echoes = self.inner.remounts.lock().expect("Livecell remount echoes");
-        echoes.expire_while(|echo| echo.completed_at.elapsed() >= self.inner.config.resume_ttl);
+        echoes.expire_while(|echo| {
+            echo.completed_at.elapsed() >= self.inner.config.resume_idle_timeout
+        });
         let echo = echoes.get(&(message.page.clone(), message.event_id.clone()))?;
         if &echo.viewer != viewer {
             return Some(Err(RuntimeError::Unauthorized));

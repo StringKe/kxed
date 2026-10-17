@@ -39,6 +39,7 @@ fn bool_functions_without_a_predicate_or_action_verb_fail() {
         "        &self,",
         "        column: &str,",
         "    ) -> bool {",
+        "    pub const fn are_filters_open(&self) -> bool {",
     ];
     let found = check("plugins/x/src/lib.rs", &source);
     let functions: Vec<&str> = found
@@ -52,7 +53,8 @@ fn bool_functions_without_a_predicate_or_action_verb_fail() {
             "restore",
             "permission_matches",
             "activated",
-            "column_visible"
+            "column_visible",
+            "are_filters_open"
         ]
     );
     assert!(found[0].starts_with("plugins/x/src/lib.rs:2: `flag` returns bool;"));

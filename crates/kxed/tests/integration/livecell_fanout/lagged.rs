@@ -8,7 +8,7 @@ use kxed::plugins::livecell::{Html, LivecellLimits, LivecellPlugin};
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_lagging_session_channel_reaches_the_local_socket_as_realtime_lagged() {
-    let plugin = LivecellPlugin::limits(LivecellLimits {
+    let plugin = LivecellPlugin::with_limits(LivecellLimits {
         notification_channel_capacity: 1,
         ..LivecellLimits::default()
     })

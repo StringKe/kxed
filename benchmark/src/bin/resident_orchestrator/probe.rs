@@ -17,7 +17,7 @@ pub(super) const CLAIM_LEASE_WAIT: &str = r#"kxed_placement_claim_total{outcome=
 pub(super) const CLAIM_SKIPPED: &str = r#"kxed_placement_claim_total{outcome="skipped"}"#;
 pub(super) const RELOCATED: &str = r#"kxed_resident_deactivate_total{reason="relocated"}"#;
 pub(super) const SUPERSEDED: &str = r#"kxed_resident_deactivate_total{reason="superseded"}"#;
-pub(super) const ACTIVE: &str = "kxed_resident_active";
+pub(super) const ACTIVE: &str = "kxed_resident_instances";
 
 /// 接管握手的结局组合。`released` 与 `absent` 是前任给出的确定结论，
 /// `lease_wait` 只是等租约自然过期，交接干净与否靠这三个数一起判断。
@@ -104,7 +104,7 @@ pub(super) async fn stored(node: &Node, id: &str) -> Result<http::Stored, String
         .ok_or_else(|| format!("node {} did not serve /stored/{id}", node.index))
 }
 
-/// harness 只激活过 `ROOM` 一个实体，全集群 `kxed_resident_active` 求和为 1 才算
+/// harness 只激活过 `ROOM` 一个实体，全集群 `kxed_resident_instances` 求和为 1 才算
 /// 单 owner。迁移窗口内可能短暂为 0 或 2，因此在 `timeout` 内等它收敛。
 pub(super) async fn wait_single_active(nodes: &[Node], timeout: Duration) -> Result<usize, String> {
     let deadline = Instant::now() + timeout;
@@ -125,7 +125,7 @@ pub(super) async fn wait_single_active(nodes: &[Node], timeout: Duration) -> Res
     }
 }
 
-/// `(进程下标, kxed_resident_active)`，`None` 表示这次抓取失败。
+/// `(进程下标, kxed_resident_instances)`，`None` 表示这次抓取失败。
 fn single_holder(samples: &[(usize, Option<f64>)]) -> Option<usize> {
     let mut total = 0f64;
     let mut holder = None;

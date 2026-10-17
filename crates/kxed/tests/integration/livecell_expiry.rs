@@ -35,8 +35,8 @@ impl LiveComponent for ExpiringPage {
 async fn plugin_managed_sweep_expires_an_unconnected_page() {
     let drops = Arc::new(AtomicUsize::new(0));
     let component_drops = drops.clone();
-    let plugin = LivecellPlugin::limits(LivecellLimits {
-        resume_ttl: Duration::from_millis(5),
+    let plugin = LivecellPlugin::with_limits(LivecellLimits {
+        resume_idle_timeout: Duration::from_millis(5),
         sweep_interval: Duration::from_millis(5),
         ..LivecellLimits::default()
     })
@@ -74,8 +74,8 @@ async fn plugin_managed_sweep_expires_an_unconnected_page() {
 async fn a_websocket_connect_to_a_swept_page_answers_page_gone() {
     let drops = Arc::new(AtomicUsize::new(0));
     let component_drops = drops.clone();
-    let plugin = LivecellPlugin::limits(LivecellLimits {
-        resume_ttl: Duration::from_millis(5),
+    let plugin = LivecellPlugin::with_limits(LivecellLimits {
+        resume_idle_timeout: Duration::from_millis(5),
         sweep_interval: Duration::from_millis(5),
         ..LivecellLimits::default()
     })
@@ -118,8 +118,8 @@ async fn a_websocket_connect_to_a_swept_page_answers_page_gone() {
 async fn an_idle_local_websocket_keeps_its_page_past_both_ttls() {
     let drops = Arc::new(AtomicUsize::new(0));
     let component_drops = drops.clone();
-    let plugin = LivecellPlugin::limits(LivecellLimits {
-        resume_ttl: Duration::from_millis(80),
+    let plugin = LivecellPlugin::with_limits(LivecellLimits {
+        resume_idle_timeout: Duration::from_millis(80),
         connection_idle_timeout: Duration::from_millis(80),
         sweep_interval: Duration::from_millis(20),
         ..LivecellLimits::default()
@@ -148,7 +148,7 @@ async fn an_idle_local_websocket_keeps_its_page_past_both_ttls() {
         .expect("connect ack")
         .expect("ack frame");
 
-    // 远超 resume_ttl 与 connection_idle_timeout 的空闲：连接一直开着，什么都不发。
+    // 远超 resume_idle_timeout 与 connection_idle_timeout 的空闲：连接一直开着，什么都不发。
     tokio::time::sleep(Duration::from_millis(600)).await;
 
     send(&mut socket, &frame(&mounted, "event", "e-1")).await;
@@ -193,7 +193,7 @@ impl Plugin for ExpiringCredential {
 async fn a_websocket_closes_once_its_self_contained_credential_expires() {
     let drops = Arc::new(AtomicUsize::new(0));
     let component_drops = drops.clone();
-    let plugin = LivecellPlugin::limits(LivecellLimits {
+    let plugin = LivecellPlugin::with_limits(LivecellLimits {
         connection_idle_timeout: Duration::from_millis(150),
         ..LivecellLimits::default()
     })

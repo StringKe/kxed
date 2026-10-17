@@ -20,7 +20,9 @@ impl LivecellRuntime {
         viewer: &Viewer,
     ) -> Option<Result<Arc<ServerMessage>, RuntimeError>> {
         let mut retired = self.inner.retired.lock().expect("Livecell retired events");
-        retired.expire_while(|event| event.completed_at.elapsed() >= self.inner.config.resume_ttl);
+        retired.expire_while(|event| {
+            event.completed_at.elapsed() >= self.inner.config.resume_idle_timeout
+        });
         let event = retired.get(&(message.page.clone(), message.event_id.clone()))?;
         if !super::credentials::credentials_match(
             &event.connection,

@@ -456,7 +456,7 @@ takeover window 是 `max(lease_duration + claim_grace, 1s)`，也是 `Cleared` �
 
 | 指标 | 类型 | 标签 |
 |---|---|---|
-| `kxed_resident_active`、`kxed_resident_instance_limit` | gauge | |
+| `kxed_resident_instances`、`kxed_resident_instance_limit` | gauge | |
 | `kxed_resident_mailbox_depth` | gauge | 本机全部在册实体 mailbox 中已投递、actor 尚未取走的消息数之和，抓取时按 slot 求和；`ResidentMetricsSnapshot::mailbox_depth` 读同一个值 |
 | `kxed_resident_mailbox_bytes` | gauge | 当前被排队与处理中消息占用的邮箱字节预算，口径与 `residents.capacity.mailbox_bytes` 的计费相同；空闲时回到 0，持续不回落说明许可证泄漏。`ResidentMetricsSnapshot::mailbox_bytes` 读同一个值 |
 | `kxed_resident_activate_total` | counter | `outcome` = ok/business/panic/timeout/interrupted，`interrupted` 是 `activate` 未开始或未返回时收到让出、关停或租约失效 |

@@ -12,7 +12,7 @@
 | kind 滚动发布 | 单节点 kind 集群按 `deploy/k8s/app` 原清单（3 副本、quorum 2、`maxUnavailable: 1`、`maxSurge: 0`、preStop `sleep 5`、宽限 25 s）部署，PostgreSQL Task 存储与 Redis 由 `kustomize-prepare` 提供；宿主经 kind 端口映射与 NodePort（kube-proxy 按连接选 endpoint）持续 2 路每 40 ms 一次 `GET /`，并每 700 ms 提交一个 3 s 持久 Task，执行 `rollout restart` 直到旧 Pod 全部退出：全部请求与提交只见 200，出现其他结局时报告失败数、时间窗及相对 restart 的位置后 FAIL，相邻成功响应间隔不超过 2 s；每个旧 Pod 由 kubelet 记录退出码 0，从删除请求到容器结束不短于 preStop、不长于宽限期，没有 `FailedPreStopHook` 事件；每个旧 Pod 在 EndpointSlice 中失去 ready 的时刻距 watch 看到其删除不超过 preStop；三个 Pod 全部换新，滚动期间提交的持久 Task 在 90 s 内全部 `succeeded` 且结果值正确 | `cargo xtask k8s-rolling` |
 | 账号长连接 | Resident 持有的外部长连接在冻结、SIGKILL 与接管后前任不再发心跳、旧连接按时关闭，判据见 [C1](#c1-账号长连接) | `kxed-resident-orchestrator account` |
 | 游戏房间集群结算 | full-backend `GameRoom` 在 N=1 冻结与重启、N=3 SIGSTOP 与 SIGKILL 下每分只落账一次，每个回合只有一个结算 Task 且亲和转发全部执行成功，判据见 [C2](#c2-游戏房间) | `cargo xtask rooms-cluster` |
-| Fly 多租户后台 | `examples/fly-tenant` 在 N=1 与 N=3 下经真实表单与 CSRF 登录，TOTP 码只能使用一次，同一账户按失败次数限流；订单按租户与行级规则读写，总数只统计本租户；SIGKILL 后 session 仍有效，重挂带回表单快照且重放幂等，WebSocket 可经非 owner 进程代理，SIGSTOP 期间重提同一订单只落一行；SIGTERM 的 owner 以 0 退出，代理 WebSocket 收到 remount 信号，重挂后保存只一行；owner 与其他进程 Fabric 分区时重提同一订单只一行，旧 page 在 `resume_ttl` 内回收，判据见 [C3](#c3-fly-多租户后台) | `cargo xtask fly-cluster host`、`cargo xtask fly-cluster partition` |
+| Fly 多租户后台 | `examples/fly-tenant` 在 N=1 与 N=3 下经真实表单与 CSRF 登录，TOTP 码只能使用一次，同一账户按失败次数限流；订单按租户与行级规则读写，总数只统计本租户；SIGKILL 后 session 仍有效，重挂带回表单快照且重放幂等，WebSocket 可经非 owner 进程代理，SIGSTOP 期间重提同一订单只落一行；SIGTERM 的 owner 以 0 退出，代理 WebSocket 收到 remount 信号，重挂后保存只一行；owner 与其他进程 Fabric 分区时重提同一订单只一行，旧 page 在 `resume_idle_timeout` 内回收，判据见 [C3](#c3-fly-多租户后台) | `cargo xtask fly-cluster host`、`cargo xtask fly-cluster partition` |
 | 数据源断连与恢复 | external 模式的 full-backend 在 PostgreSQL、MySQL、TiDB、Redis、Valkey 五个格子与 N=1、N=3 下经历数据源 stop、pause 与黑洞（黑洞需 `KXED_DB_OUTAGE_NETFILTER_IMAGE`）：请求在 12s 内以 503 失败（确认未知时提交为带 TaskId 的 504），`/readyz` 在推导上限内转 503，进程存活；数据源回来后不重启即恢复，持久 Task 各自恰好成功一次，504 按原键重提只落一个 Task，session 计数不丢不重，Cron 恢复后继续接纳且每个 occurrence 只有一个 Task，带 key 的 durable 发布重发后每个订阅者恰好一行；postgres 与 mysql 格子另跑 fly-tenant 的 cookie 登录、保存与撤销，判据见 [C4](#c4-数据源断连与恢复) | `cargo xtask db-outage` |
 | 慢盘 | full-backend 在 N=1 与 N=3 下，SQLite Task 库所在 loop ext4 卷周期 fsfreeze：冻结期间提交在 3s 内以 503 或带 TaskId 的 504 有界失败，`/healthz` 为 200，存活成员数不降；解冻后不重启即恢复，504 按原键重提只落一个 Task，503 的键换内容重提被接纳（放弃的积压不落盘）。只覆盖 Task，Livecell 慢盘路径覆盖不到；仅 Linux root，其余环境 UNKNOWN，判据见 [C5](#c5-慢盘)；SQL 与 Redis/Valkey 服务器侧慢盘没有运行，登记在 [已知问题](KNOWN-ISSUES.md#缺少验证证据) | `cargo xtask slow-disk` |
 | 磁盘写满 | 单进程 full-backend 的 SQLite Task 库所在卷写满后，提交在 2s 内以 503 或带 TaskId 的 504 立即失败，存储错误计数增加，`/healthz` 与 `/readyz` 保持 200，日志有 `Task storage backend call failed`；释放空间后不重启即恢复，504 按原键重提只落一个 Task，判据见 [C5b](#c5b-磁盘写满)；PostgreSQL、MySQL、TiDB、Redis 与 Valkey 的数据卷写满没有运行，登记在 [已知问题](KNOWN-ISSUES.md#缺少验证证据) | `cargo xtask disk-full` |
@@ -43,7 +43,7 @@ C2 游戏房间由 `cargo xtask rooms-cluster` 运行，对象是真实 full-bac
 - 计分结局未知时不重发：响应体 `error` 为 `resident_interrupted`、`resident_reply_undeliverable`、`resident_timeout` 或 `resident_panic`（`ResidentCallError::may_have_executed()` 的结局，按 code 判定）时，这笔分计入该房间的未知额，投递继续下一个房间。同一 fence 内 `settled` 落在 [期望, 期望 + 未知额] 即算落账，超过上限判重复入账；fence 变了，未知额与上窗口末尾残留计分一样只留在旧激活。每个窗口落账后未知额清零，输出打印每个窗口的未知笔数。
 - N=1 与 N=3 在全部 `/readyz` 返回 200 时 `kxed_placement_takeover_settled` 已为 1：承载 Resident 的进程在接管门控第一次放行前 `/readyz` 返回 503。
 - 全部 `/readyz` 返回 200 之后，每个房间的第一次调用直接返回 200，不在 HTTP 层重试。
-- 冷激活时每个房间只在一个进程上增加 `kxed_resident_active`。
+- 冷激活时每个房间只在一个进程上增加 `kxed_resident_instances`。
 - 共享库里的持久结算 Task 由任一进程领取，`kxed_task_start_total` 记在领取方，领取者按亲和转发回 owner。首个窗口里全集群新开始的 Normal Task 数等于房间数。
 - 首个窗口和 SIGCONT 后的稳态窗口里，`kxed_task_remote_execute_total` 除 `executed` 以外的结局都不增加。
 - SIGSTOP 与 SIGKILL 都至少有一个房间换到新激活。
@@ -88,7 +88,7 @@ C3 分区由 `cargo xtask fly-cluster partition` 运行，需要 `KXED_FLY_CLUST
 - 经进程 1 带表单快照重挂（窗口 60 s），新 page 的 tag 不是进程 0 的。在新 page 上保存成功。
 - 用 P 铸造时的 cookie 直接向进程 0 对 P 重发同一条保存。保存成立，或者回带 `Retry-After` 的 503，或者回 remount 信号，都算通过。`C3-PARTITION` 在列表里只有一行。
 - 清空规则后三个进程都看到 3 个存活成员，经进程 0 与进程 1 查看，`C3-PARTITION` 都只有一行。
-- 之后不再向 P 发命令。进程 0 的 `kxed_livecell_pages` 在 P 最后一条命令之后 `resume_ttl` 300 s 加 `sweep_interval` 30 s 再加 30 s 之内归零，再探一次 P，得到 remount 信号或 404、410。
+- 之后不再向 P 发命令。进程 0 的 `kxed_livecell_pages` 在 P 最后一条命令之后 `resume_idle_timeout` 300 s 加 `sweep_interval` 30 s 再加 30 s 之内归零，再探一次 P，得到 remount 信号或 404、410。
 - 结束时对每个容器 `docker stop -t 30`，退出码都为 0。
 
 ## C4 数据源断连与恢复

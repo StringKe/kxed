@@ -65,14 +65,14 @@ tests:
               severity: warning
             exp_annotations:
               summary: kxed search sync backlog statistics have not refreshed for five minutes
-              description: Search sync relay rounds keep succeeding, but the backlog statistics query has not succeeded for more than five minutes (or never since start), sustained for five minutes. kxed_search_sync_lag_seconds and kxed_search_sync_pending stay frozen at their last values, so KxedSearchSyncLagHigh cannot fire. Check kxed_search_sync_status_failure_total and the warn log "search sync status refresh failed", then the outbox table size, its indexes and the database latency of the GROUP BY scan.
+              description: Search sync relay rounds keep succeeding, but the backlog statistics query has not succeeded for more than five minutes (or never since start), sustained for five minutes. kxed_search_sync_lag_seconds and kxed_search_sync_pending_rows stay frozen at their last values, so KxedSearchSyncLagHigh cannot fire. Check kxed_search_sync_status_failure_total and the warn log "search sync status refresh failed", then the outbox table size, its indexes and the database latency of the GROUP BY scan.
           - exp_labels:
               instance: app-4
               job: kxed
               severity: warning
             exp_annotations:
               summary: kxed search sync backlog statistics have not refreshed for five minutes
-              description: Search sync relay rounds keep succeeding, but the backlog statistics query has not succeeded for more than five minutes (or never since start), sustained for five minutes. kxed_search_sync_lag_seconds and kxed_search_sync_pending stay frozen at their last values, so KxedSearchSyncLagHigh cannot fire. Check kxed_search_sync_status_failure_total and the warn log "search sync status refresh failed", then the outbox table size, its indexes and the database latency of the GROUP BY scan.
+              description: Search sync relay rounds keep succeeding, but the backlog statistics query has not succeeded for more than five minutes (or never since start), sustained for five minutes. kxed_search_sync_lag_seconds and kxed_search_sync_pending_rows stay frozen at their last values, so KxedSearchSyncLagHigh cannot fire. Check kxed_search_sync_status_failure_total and the warn log "search sync status refresh failed", then the outbox table size, its indexes and the database latency of the GROUP BY scan.
 
   # app-1 一半上传失败，app-6 失败比相同但另有大量 invalid，都必须告警；
   # app-2 全部失败但每分钟不到 1 次，app-3 是常态的零星失败，app-5 只失败 3 分钟，都必须静默。

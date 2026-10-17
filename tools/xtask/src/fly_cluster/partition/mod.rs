@@ -1,6 +1,6 @@
 //! C3 分区：只切断 page owner 与其他进程之间的 Fabric（session 与 gossip），HTTP 与共享 SQLite 都不断。
 //! 判据是经非 owner 的写命令按结果未知或暂时不可用结束、重挂到存活进程后同一 reference 只落一行，
-//! owner 一侧仍可保存的旧 page 也不写第二行，恢复后旧 page 在 `resume_ttl` 内被回收。
+//! owner 一侧仍可保存的旧 page 也不写第二行，恢复后旧 page 在 `resume_idle_timeout` 内被回收。
 
 mod command;
 mod docker;
@@ -23,7 +23,7 @@ const REFERENCE: &str = "C3-PARTITION";
 const STARTUP: Duration = Duration::from_secs(120);
 /// 被隔离的 owner 要先被 Fabric 判死，再走完 `gone_grace`，存活进程才在本机重挂。
 const PARTITION_REMOUNT: Duration = Duration::from_secs(60);
-/// `LivecellLimits` 的默认 `resume_ttl` 与 `sweep_interval`，fly-tenant 不改它们；再留一个清扫周期的余量。
+/// `LivecellLimits` 的默认 `resume_idle_timeout` 与 `sweep_interval`，fly-tenant 不改它们；再留一个清扫周期的余量。
 const RECLAIM: Duration = Duration::from_secs(300 + 30 + 30);
 
 pub fn evidence() -> Result<Evidence> {

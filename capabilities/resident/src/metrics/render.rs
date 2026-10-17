@@ -63,7 +63,7 @@ impl ResidentMetrics {
         mailbox_bytes: usize,
     ) -> String {
         let mut output = String::new();
-        write_gauge(&mut output, "kxed_resident_active", active);
+        write_gauge(&mut output, "kxed_resident_instances", active);
         write_gauge(&mut output, "kxed_resident_mailbox_depth", mailbox_depth);
         write_gauge(&mut output, "kxed_resident_mailbox_bytes", mailbox_bytes);
         write_gauge(&mut output, "kxed_resident_instance_limit", instances_limit);

@@ -186,7 +186,7 @@ pub fn task_counters(client: &Client, cluster: &Cluster) -> Result<Vec<(usize, f
 }
 
 pub fn active_rooms(client: &Client, port: u16) -> Result<f64> {
-    series(&client.metrics(port)?, "kxed_resident_active")
+    series(&client.metrics(port)?, "kxed_resident_instances")
 }
 
 /// 等全部在线进程的 `kxed_placement_takeover_settled` 变为 1，返回等待途中是否有进程报过 0。

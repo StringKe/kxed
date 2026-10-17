@@ -7,7 +7,7 @@ use serde::de::DeserializeOwned;
 use std::marker::PhantomData;
 use std::time::Duration;
 
-/// 验过签名的原始 body。签名无效、缺头、时间戳超出窗口都返回 403、code `invalid_signature`，
+/// 验过签名的原始 body。签名无效、缺头、时间戳超出窗口都返回 403、code `signature_invalid`，
 /// 读 body 失败按 axum 的状态码返回、code `invalid_body`；密钥来源见 [`super::Webhook`]。
 pub struct VerifiedWebhook<S> {
     body: Bytes,

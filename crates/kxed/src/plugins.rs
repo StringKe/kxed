@@ -19,7 +19,7 @@ pub mod auth {
         redirect_guests_to, require_recent_auth, PasswordCheck, RecentAuth, RedirectGuests,
         RedirectGuestsService, RequireRecentAuth, RequireRecentAuthService, TotpAccounts,
         TotpEnrollment, TotpSetup, PASSWORD_CONFIRMATION_QUOTA, RECENT_AUTH_HEADER,
-        RECENT_AUTH_SESSION_KEY, RECENT_AUTH_TTL, RECOVERY_CODE_COUNT, TOTP_SETUP_TTL,
+        RECENT_AUTH_LIFETIME, RECENT_AUTH_SESSION_KEY, RECOVERY_CODE_COUNT, TOTP_SETUP_LIFETIME,
     };
     #[cfg(any(
         feature = "auth-sqlite",

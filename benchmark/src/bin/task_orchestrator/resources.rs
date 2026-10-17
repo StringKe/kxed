@@ -32,7 +32,7 @@ pub async fn settled(service: &TaskService) -> Result<Sample, String> {
             let mut idle = true;
             for name in [
                 "kxed_task_ready_items ",
-                "kxed_task_running ",
+                "kxed_task_running_items ",
                 "kxed_task_roots ",
                 "kxed_task_children ",
             ] {
@@ -133,7 +133,7 @@ mod tests {
             metric_sum(&body, "kxed_task_storage_error_total{").unwrap(),
             5
         );
-        assert!(metric_sum("", "kxed_task_running ").is_err());
-        assert!(metric_sum("kxed_task_running NaN", "kxed_task_running ").is_err());
+        assert!(metric_sum("", "kxed_task_running_items ").is_err());
+        assert!(metric_sum("kxed_task_running_items NaN", "kxed_task_running_items ").is_err());
     }
 }

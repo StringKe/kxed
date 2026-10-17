@@ -135,7 +135,7 @@ async fn a_challenge_opens_only_for_the_guard_and_key_that_signed_it() {
 }
 
 #[test]
-fn a_challenge_expires_after_its_ttl() {
+fn a_challenge_expires_after_its_lifetime() {
     let clock = TestClock::new();
     clock.freeze();
     let user = login(1, "user");

@@ -11,8 +11,8 @@ async fn worker_entry() {
         url: std::env::var("KXED_TEST_TASK_REDIS_URL")
             .expect("KXED_TEST_TASK_REDIS_URL is inherited from the test process")
             .into(),
-        namespace: std::env::var("KXED_TEST_TASK_WORKER_NAMESPACE")
-            .expect("KXED_TEST_TASK_WORKER_NAMESPACE is set by Backend::command"),
+        namespace: std::env::var("KXED_TEST_TASK_CHILD_WORKER_NAMESPACE")
+            .expect("KXED_TEST_TASK_CHILD_WORKER_NAMESPACE is set by Backend::command"),
         ..Default::default()
     };
     let store = RedisTaskStore::connect(config).await.unwrap();
@@ -34,7 +34,10 @@ impl Backend for Fixture {
                 "--include-ignored",
                 "--nocapture",
             ])
-            .env("KXED_TEST_TASK_WORKER_NAMESPACE", &self.config.namespace);
+            .env(
+                "KXED_TEST_TASK_CHILD_WORKER_NAMESPACE",
+                &self.config.namespace,
+            );
         command
     }
 }

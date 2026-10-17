@@ -195,7 +195,7 @@ async fn tenant_routes_and_scoped_entities_keep_tenants_apart() {
     }
     let (status, body) = send("GET", "/teams/acme/notes", acme, None).await;
     assert_eq!(status, 500);
-    assert!(body.contains("invalid_tenant_route"), "{body}");
+    assert!(body.contains("tenant_invalid_route"), "{body}");
     let anonymous = client
         .get(format!("{base}/tenants/acme/notes"))
         .send()

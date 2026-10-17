@@ -172,13 +172,13 @@ impl StreamStage {
         let mut out = String::new();
         header(
             &mut out,
-            "kxed_livecell_stream_active",
+            "kxed_livecell_streams",
             "Staged Livecell reply streams waiting to be fetched.",
             "gauge",
         );
         let _ = writeln!(
             out,
-            "kxed_livecell_stream_active {}",
+            "kxed_livecell_streams {}",
             self.active.load(Ordering::Relaxed)
         );
         header(

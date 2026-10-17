@@ -11,7 +11,7 @@ pub(crate) fn write_header(output: &mut String, name: &str, kind: &str) {
 
 fn help(name: &str) -> &'static str {
     match name {
-        "kxed_resident_active" => "Resident instances currently active in this process.",
+        "kxed_resident_instances" => "Resident instances currently active in this process.",
         "kxed_resident_instance_limit" => "Configured limit of active Resident instances in this process.",
         "kxed_resident_mailbox_depth" => "Messages queued in Resident mailboxes and not yet taken by an actor.",
         "kxed_resident_mailbox_bytes" => "Mailbox byte budget held by queued and in-progress Resident messages.",

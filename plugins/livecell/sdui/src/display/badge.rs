@@ -30,7 +30,7 @@ pub struct Badge {
     content: Closure<String>,
     color: Closure<Color>,
     variant: BadgeVariant,
-    size: Size,
+    size: Closure<Size>,
 }
 
 impl Badge {
@@ -39,7 +39,7 @@ impl Badge {
             content: content.into_closure(),
             color: Closure::value(Color::Primary),
             variant: BadgeVariant::default(),
-            size: Size::Md,
+            size: Closure::value(Size::Md),
         }
     }
 
@@ -59,8 +59,8 @@ impl Badge {
         self
     }
 
-    pub fn size(mut self, size: Size) -> Self {
-        self.size = size;
+    pub fn size(mut self, size: impl IntoClosure<Size>) -> Self {
+        self.size = size.into_closure();
         self
     }
 
@@ -76,7 +76,7 @@ impl SchemaComponent for Badge {
             .class("kxed-badge")
             .class(color.class())
             .data("variant", self.variant.token());
-        if let Some(size) = self.size.data_value() {
+        if let Some(size) = self.size.get(context).data_value() {
             badge = badge.data("kxed-size", size);
         }
         if self.variant == BadgeVariant::Dot {

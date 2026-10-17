@@ -23,4 +23,7 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("kxed-list-denied", "kxed-list-forbidden", "sdui-forbidden-names"),
     ("sdui-table-denied", "sdui-table-forbidden", "sdui-forbidden-names"),
     ("sdui-list-denied", "sdui-list-forbidden", "sdui-forbidden-names"),
+    ("LivecellPlugin::limits", "LivecellPlugin::with_limits", "livecell-plugin-with-limits"),
+    ("data-level=\"error\"", "data-level=\"danger\"", "notification-level-danger"),
+    ("level(\"error\")", "Notification::danger", "notification-level-danger"),
 ];

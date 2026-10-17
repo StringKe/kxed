@@ -185,7 +185,7 @@ async fn unbound_sources_get_at_most_three_times_their_inbound_bytes() {
     let handled = async {
         loop {
             let (_, metrics) = http_get(running.http, "/metrics").await;
-            if metric_value(&metrics, "kxed_udp_binding_in_flight") == 1
+            if metric_value(&metrics, "kxed_udp_bindings") == 1
                 && metric_value(&metrics, "kxed_udp_handler_in_flight") == 0
             {
                 return metrics;

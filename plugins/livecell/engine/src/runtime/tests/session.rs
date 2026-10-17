@@ -249,7 +249,7 @@ async fn custom_notification_renderer_owns_the_server_html() {
 #[tokio::test]
 async fn explicit_drop_unsubscribes_while_disconnect_can_resume_until_ttl() {
     let runtime = LivecellRuntime::with_limits(LivecellLimits {
-        resume_ttl: Duration::from_secs(60),
+        resume_idle_timeout: Duration::from_secs(60),
         ..LivecellLimits::default()
     })
     .unwrap();
@@ -293,7 +293,7 @@ async fn explicit_drop_unsubscribes_while_disconnect_can_resume_until_ttl() {
 #[tokio::test]
 async fn expired_session_drops_its_resumable_page() {
     let runtime = LivecellRuntime::with_limits(LivecellLimits {
-        resume_ttl: Duration::from_nanos(1),
+        resume_idle_timeout: Duration::from_nanos(1),
         ..LivecellLimits::default()
     })
     .unwrap();

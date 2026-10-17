@@ -13,9 +13,9 @@
 | 依赖与 feature | [dependency-patches](#dependency-patches)、[fly-sqlx-patch-marker](#fly-sqlx-patch-marker)、[feature-names](#feature-names)、[seaorm-feature-auth-storage](#seaorm-feature-auth-storage)、[cache-security-storage-features](#cache-security-storage-features) |
 | 本次结构重构（先读） | [facade-paths](#facade-paths)、[context-access](#context-access)、[failure-classes](#failure-classes)、[payload-codec](#payload-codec)、[declaration-names](#declaration-names)、[dev-storage-rebuild](#dev-storage-rebuild)、[app-entry](#app-entry)、[config-section-derive](#config-section-derive) |
 | 运维命令 | [commands](#commands)、[seaorm-command-process](#seaorm-command-process)、[method-route](#method-route)、[command-output](#command-output)、[command-exit](#command-exit)、[task-commands-storage](#task-commands-storage)、[command-non-exhaustive](#command-non-exhaustive)、[dead-letter-commands-bounded](#dead-letter-commands-bounded)、[command-process-refusals](#command-process-refusals)、[command-process-local-database](#command-process-local-database)、[command-check](#command-check)、[command-target](#command-target)、[command-target-write-back](#command-target-write-back)、[serve-global-options](#serve-global-options)、[command-run-context-by-reference](#command-run-context-by-reference)、[plugin-configuration-exit-78](#plugin-configuration-exit-78)、[migrate-down-rollback-error](#migrate-down-rollback-error)、[search-dead-retry-bounded](#search-dead-retry-bounded)、[migrate-command-refusals](#migrate-command-refusals)、[command-paging-convention](#command-paging-convention)、[plugin-preflight-before-build](#plugin-preflight-before-build)、[undispatched-command-exit](#undispatched-command-exit)、[command-registration-codes](#command-registration-codes)、[command-relative-sqlite](#command-relative-sqlite)、[auth-prune-limit](#auth-prune-limit)、[maintenance-scope](#maintenance-scope)、[maintenance-business-database](#maintenance-business-database)、[fly-member-role-option](#fly-member-role-option)、[account-commands-and-keys](#account-commands-and-keys)、[mailer-token-issue](#mailer-token-issue)、[command-registration-name](#command-registration-name)、[username-or-id-command](#username-or-id-command)；已并入 command-paging-convention 的 [cron-list-paged](#cron-list-paged)、[search-dead-list-paged](#search-dead-list-paged)、[task-paging-next](#task-paging-next)；已并入 plugin-preflight-before-build 的 [preflight-without-config-repository](#preflight-without-config-repository)；已并入 commands 的 [config-check-value](#config-check-value) |
-| 配置、进程内实现与部署 | [auth-jwt-secret](#auth-jwt-secret)、[task-queues-default](#task-queues-default)、[config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[config-check-plugin-graph](#config-check-plugin-graph)、[config-check-identities](#config-check-identities)、[durable-identity](#durable-identity)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[object-store-process-local](#object-store-process-local)、[trusted-proxy](#trusted-proxy)、[client-ip-source](#client-ip-source)、[forwarded-header-order](#forwarded-header-order)、[real-ip-inside-cidrs](#real-ip-inside-cidrs)、[second-factor-process-local](#second-factor-process-local)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[trace-field-names](#trace-field-names)、[log-error-fields](#log-error-fields)、[observability-names](#observability-names)、[observability-vocabulary](#observability-vocabulary)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label)、[proxy-exempt-sources](#proxy-exempt-sources)、[full-backend-local-loopback](#full-backend-local-loopback)、[runtime-shutdown-grace](#runtime-shutdown-grace)、[uses-config](#uses-config)、[deploy-template](#deploy-template)、[deploy-template-security](#deploy-template-security)、[implicit-environment-overlay](#implicit-environment-overlay)、[declared-names-report](#declared-names-report)、[seaorm-from-connection-identity](#seaorm-from-connection-identity)、[seaorm-server-identity](#seaorm-server-identity)、[logging-layer](#logging-layer)、[app-namespace](#app-namespace)、[database-config-non-exhaustive](#database-config-non-exhaustive)、[compose-app-key](#compose-app-key)、[example-binary-names](#example-binary-names)、[benchmark-and-xtask-names](#benchmark-and-xtask-names)、[host-variable-names](#host-variable-names)、[bench-variable-names](#bench-variable-names)、[k8s-template-labels](#k8s-template-labels)、[connection-metric-names](#connection-metric-names)、[time-word-config-keys](#time-word-config-keys)、[seaorm-keep-database-variable](#seaorm-keep-database-variable)；已并入 deploy-template-security 的 [deploy-template-allow-without-security](#deploy-template-allow-without-security)；已并入 implicit-environment-overlay 的 [implicit-environment-release](#implicit-environment-release) |
+| 配置、进程内实现与部署 | [auth-jwt-secret](#auth-jwt-secret)、[task-queues-default](#task-queues-default)、[config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[config-check-plugin-graph](#config-check-plugin-graph)、[config-check-identities](#config-check-identities)、[durable-identity](#durable-identity)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[object-store-process-local](#object-store-process-local)、[trusted-proxy](#trusted-proxy)、[client-ip-source](#client-ip-source)、[forwarded-header-order](#forwarded-header-order)、[real-ip-inside-cidrs](#real-ip-inside-cidrs)、[second-factor-process-local](#second-factor-process-local)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[trace-field-names](#trace-field-names)、[log-error-fields](#log-error-fields)、[observability-names](#observability-names)、[observability-vocabulary](#observability-vocabulary)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label)、[proxy-exempt-sources](#proxy-exempt-sources)、[full-backend-local-loopback](#full-backend-local-loopback)、[runtime-shutdown-grace](#runtime-shutdown-grace)、[uses-config](#uses-config)、[deploy-template](#deploy-template)、[deploy-template-security](#deploy-template-security)、[implicit-environment-overlay](#implicit-environment-overlay)、[declared-names-report](#declared-names-report)、[seaorm-from-connection-identity](#seaorm-from-connection-identity)、[seaorm-server-identity](#seaorm-server-identity)、[logging-layer](#logging-layer)、[app-namespace](#app-namespace)、[database-config-non-exhaustive](#database-config-non-exhaustive)、[compose-app-key](#compose-app-key)、[example-binary-names](#example-binary-names)、[benchmark-and-xtask-names](#benchmark-and-xtask-names)、[host-variable-names](#host-variable-names)、[bench-variable-names](#bench-variable-names)、[k8s-template-labels](#k8s-template-labels)、[connection-metric-names](#connection-metric-names)、[time-word-config-keys](#time-word-config-keys)、[credential-lifetime-names](#credential-lifetime-names)、[object-count-gauges](#object-count-gauges)、[seaorm-keep-database-variable](#seaorm-keep-database-variable)、[test-child-variables](#test-child-variables)；已并入 deploy-template-security 的 [deploy-template-allow-without-security](#deploy-template-allow-without-security)；已并入 implicit-environment-overlay 的 [implicit-environment-release](#implicit-environment-release) |
 | HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection)、[state-extractor](#state-extractor)、[http-route-conflict](#http-route-conflict)、[http-extractors](#http-extractors)、[multipart-extractor](#multipart-extractor)、[multipart-next-file](#multipart-next-file)、[idempotency-key-scope](#idempotency-key-scope)、[prelude-form](#prelude-form)、[router-layer](#router-layer)、[outbound-receive-redirect](#outbound-receive-redirect)、[outbound-public-targets](#outbound-public-targets)、[app-cookie-expiry](#app-cookie-expiry)、[channels-revalidation](#channels-revalidation)、[openapi-routes-one-path](#openapi-routes-one-path)、[openapi-route-docs](#openapi-route-docs)、[prelude-source-prefix](#prelude-source-prefix)、[h2-send-buffer-bytes](#h2-send-buffer-bytes)；已并入 csp 的 [csp-form-action](#csp-form-action)；已并入 idempotency-key-scope 的 [idempotency-key-anonymous-scope](#idempotency-key-anonymous-scope)；已并入 router-layer 的 [route-group-layer](#route-group-layer)、[method-route-layer-all-methods](#method-route-layer-all-methods) |
-| 上下文、错误与改名 | [database-errors](#database-errors)、[session-handle](#session-handle)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[app-err-violations](#app-err-violations)、[business-failure-class](#business-failure-class)、[config-repository-config](#config-repository-config)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[non-exhaustive-error-structs](#non-exhaustive-error-structs)、[renames](#renames)、[database-log-kinds](#database-log-kinds)、[after-side-effect-failure](#after-side-effect-failure)、[testing-submissions](#testing-submissions)、[testing-requests](#testing-requests)、[app-err-not-found](#app-err-not-found)、[same-names](#same-names)、[core-method-names](#core-method-names)、[error-code-names](#error-code-names)、[error-code-domains](#error-code-domains)、[task-resident-names](#task-resident-names)、[seaorm-redis-names](#seaorm-redis-names)、[session-names](#session-names)、[cache-generation-refresh-interval](#cache-generation-refresh-interval)、[object-store-names](#object-store-names)、[http-client-names](#http-client-names)、[search-notify-names](#search-notify-names)、[security-names](#security-names)、[metrics-snapshot-names](#metrics-snapshot-names)、[search-engine-names](#search-engine-names)、[predicate-names](#predicate-names)、[ctx-trait-names](#ctx-trait-names)、[lookup-get-names](#lookup-get-names)、[plugin-setter-names](#plugin-setter-names)、[bool-method-names](#bool-method-names)、[error-type-names](#error-type-names)、[event-fanout-trait](#event-fanout-trait)、[bool-predicate-check](#bool-predicate-check) |
+| 上下文、错误与改名 | [database-errors](#database-errors)、[session-handle](#session-handle)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[app-err-violations](#app-err-violations)、[business-failure-class](#business-failure-class)、[config-repository-config](#config-repository-config)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[non-exhaustive-error-structs](#non-exhaustive-error-structs)、[renames](#renames)、[database-log-kinds](#database-log-kinds)、[after-side-effect-failure](#after-side-effect-failure)、[testing-submissions](#testing-submissions)、[testing-requests](#testing-requests)、[app-err-not-found](#app-err-not-found)、[same-names](#same-names)、[core-method-names](#core-method-names)、[error-code-names](#error-code-names)、[error-code-domains](#error-code-domains)、[task-resident-names](#task-resident-names)、[seaorm-redis-names](#seaorm-redis-names)、[session-names](#session-names)、[cache-generation-refresh-interval](#cache-generation-refresh-interval)、[object-store-names](#object-store-names)、[http-client-names](#http-client-names)、[search-notify-names](#search-notify-names)、[security-names](#security-names)、[metrics-snapshot-names](#metrics-snapshot-names)、[search-engine-names](#search-engine-names)、[predicate-names](#predicate-names)、[ctx-trait-names](#ctx-trait-names)、[lookup-get-names](#lookup-get-names)、[plugin-setter-names](#plugin-setter-names)、[bool-method-names](#bool-method-names)、[error-type-names](#error-type-names)、[event-fanout-trait](#event-fanout-trait)、[bool-predicate-check](#bool-predicate-check)、[error-code-domain-objects](#error-code-domain-objects) |
 | 宏与 Plugin API | [task-impl-block](#task-impl-block)、[macros](#macros)、[plugin-api](#plugin-api)、[async-handlers](#async-handlers)、[duplicate-capability-composite](#duplicate-capability-composite)、[seaorm-tenant-defaults](#seaorm-tenant-defaults)、[seaorm-cursor-columns](#seaorm-cursor-columns)、[found-binding](#found-binding) |
 | Task 与 Cron | [task-submit](#task-submit)、[task-output](#task-output)、[retry-idempotency](#retry-idempotency)、[payload-limits-default](#payload-limits-default)、[task-storage](#task-storage)、[task-input-errors](#task-input-errors)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday)、[cron-named](#cron-named)、[cron-preflight](#cron-preflight)、[cron-reconcile](#cron-reconcile)、[cron-generation](#cron-generation)、[cron-list-index](#cron-list-index)、[cron-policy-store](#cron-policy-store)、[task-backlog-status](#task-backlog-status)、[task-name-fields](#task-name-fields)、[task-retry-call-failure](#task-retry-call-failure)、[task-limit-errors](#task-limit-errors)、[task-retry-child-error](#task-retry-child-error)、[dead-letter-failure](#dead-letter-failure)、[cron-reconcile-error](#cron-reconcile-error)、[task-transaction-unsupported](#task-transaction-unsupported)、[task-transaction-wrong-database](#task-transaction-wrong-database)、[task-storage-open](#task-storage-open)、[dead-letter-replay](#dead-letter-replay)、[task-id-text](#task-id-text)、[task-spec-name](#task-spec-name)、[cron-read-error-not-copy](#cron-read-error-not-copy)、[dead-purge-bounded](#dead-purge-bounded)、[task-storage-database-default](#task-storage-database-default)、[cron-misfire-latest](#cron-misfire-latest)、[cron-catalog](#cron-catalog)、[task-control-plane](#task-control-plane)、[task-observability](#task-observability)、[maintenance-error](#maintenance-error)、[task-followers](#task-followers)、[task-unique-limits](#task-unique-limits)、[task-storage-declarations](#task-storage-declarations)、[task-envelope-request-id](#task-envelope-request-id)、[task-envelope-foreign-format](#task-envelope-foreign-format)、[task-unique-method](#task-unique-method)、[task-exclusive-method](#task-exclusive-method)、[task-envelope-previous-format](#task-envelope-previous-format)、[task-submit-key-only](#task-submit-key-only)、[within-table-identity](#within-table-identity)、[task-settings-fields](#task-settings-fields)、[task-error-codes](#task-error-codes)、[task-postgres-index-key](#task-postgres-index-key)、[task-registration-names](#task-registration-names)、[dead-letter-shapes](#dead-letter-shapes)；已并入 task-id-text 的 [lookup-schedule-str](#lookup-schedule-str)；已并入 task-transaction-wrong-database 的 [task-transaction-identity](#task-transaction-identity)；已并入 dead-letter-replay 的 [dead-letter-replay-interrupted](#dead-letter-replay-interrupted)；已并入 cron-catalog 的 [cron-list-undeclared](#cron-list-undeclared) |
 | Event | [events](#events)、[event-on-default](#event-on-default)、[emit-local-busy](#emit-local-busy)、[durable-handler-missing](#durable-handler-missing)、[event-fanout-names](#event-fanout-names)；已并入 events 的 [durable-emit](#durable-emit)、[durable-payload-limit](#durable-payload-limit)、[emit-durable-fanout](#emit-durable-fanout)、[emit-unified](#emit-unified)、[command-process-emit](#command-process-emit)；分别并入 events 与 broadcast-error 的 [event-publishing](#event-publishing) |
@@ -25,7 +25,7 @@
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind)、[fabric-standalone-key](#fabric-standalone-key)、[node-stat-kind](#node-stat-kind)、[fabric-config-names](#fabric-config-names) |
 | Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result)、[guard-access-async](#guard-access-async)、[require-identity-async](#require-identity-async)、[auth-store-async](#auth-store-async)、[session-backend-async](#session-backend-async)、[backend-explicit](#backend-explicit)、[session-database-one-way](#session-database-one-way)、[session-key-digest](#session-key-digest)、[auth-token-default-abilities](#auth-token-default-abilities)、[authz-path-methods](#authz-path-methods)、[session-cookie-app-key](#session-cookie-app-key)、[auth-remember-hash](#auth-remember-hash)、[webhook-schemes](#webhook-schemes)、[task-identity](#task-identity)、[totp-verify-last-step](#totp-verify-last-step)、[webhook-once](#webhook-once)、[webhook-scheme-registration](#webhook-scheme-registration)、[task-identity-payload-only](#task-identity-payload-only)、[second-factor-security-stamp](#second-factor-security-stamp)、[pending-login-verify](#pending-login-verify)、[object-store-list-download](#object-store-list-download)、[login-verify-and-upgrade](#login-verify-and-upgrade)、[recent-auth-confirm-password](#recent-auth-confirm-password)、[auth-accounts-handle](#auth-accounts-handle)、[auth-accounts-login-source](#auth-accounts-login-source)、[auth-accounts-app-err](#auth-accounts-app-err)、[object-store-read-buffer-builder](#object-store-read-buffer-builder)、[auth-accounts-identity](#auth-accounts-identity)、[account-by-id](#account-by-id)、[account-method-names](#account-method-names)、[account-error-codes](#account-error-codes)；已并入 require-identity-async 的 [ws-identity-revalidation](#ws-identity-revalidation)、[identity-revalidation-initiator](#identity-revalidation-initiator)；已并入 session-database-one-way 的 [session-backend-database](#session-backend-database) |
-| Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-upload-detected-type](#livecell-upload-detected-type)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async)、[fly-new-account-path](#fly-new-account-path)、[fly-terminal-prompt](#fly-terminal-prompt)、[livecell-forward-command-process](#livecell-forward-command-process)、[account-admin-async](#account-admin-async)、[fly-admin](#fly-admin)、[account-error-variants](#account-error-variants)、[fly-seaorm-entry](#fly-seaorm-entry)、[livecell-one-way](#livecell-one-way)、[fly-totp-app-key](#fly-totp-app-key)、[livecell-upload-token-app-key](#livecell-upload-token-app-key)、[account-admin-rekey-totp](#account-admin-rekey-totp)、[fly-account-usernames](#fly-account-usernames)、[fly-account-transaction-database](#fly-account-transaction-database)、[fly-admin-delete-within](#fly-admin-delete-within)、[sdui-module-names](#sdui-module-names)、[livecell-ctx-names](#livecell-ctx-names)、[livecell-config-names](#livecell-config-names)、[fly-admin-ref](#fly-admin-ref)、[sdui-size-and-default-color](#sdui-size-and-default-color)、[sdui-component-markup](#sdui-component-markup)、[fly-panel-tools-render-ctx](#fly-panel-tools-render-ctx)、[fly-admin-unsupported](#fly-admin-unsupported)、[sdui-active-attribute](#sdui-active-attribute)、[sdui-size-vocabulary](#sdui-size-vocabulary)、[sdui-fly-messages-inputs](#sdui-fly-messages-inputs)、[fly-panel-tools-profile](#fly-panel-tools-profile)、[fly-record-label-locale](#fly-record-label-locale)、[sdui-link-button](#sdui-link-button)、[fly-store-find-option](#fly-store-find-option)、[account-error-not-found](#account-error-not-found)、[fly-page-make](#fly-page-make)、[sdui-forbidden-names](#sdui-forbidden-names)、[livecell-log-target](#livecell-log-target)、[livecell-plugin-setters](#livecell-plugin-setters)、[viewer-profile-single-source](#viewer-profile-single-source)；已并入 account-admin-async 的 [account-admin-set-password](#account-admin-set-password)、[account-admin-roster](#account-admin-roster)；已并入 fly-admin 的 [fly-member-role](#fly-member-role)、[fly-admin-outcomes](#fly-admin-outcomes)、[fly-admin-name-rules](#fly-admin-name-rules)、[fly-require-admin](#fly-require-admin) |
+| Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-upload-detected-type](#livecell-upload-detected-type)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async)、[fly-new-account-path](#fly-new-account-path)、[fly-terminal-prompt](#fly-terminal-prompt)、[livecell-forward-command-process](#livecell-forward-command-process)、[account-admin-async](#account-admin-async)、[fly-admin](#fly-admin)、[account-error-variants](#account-error-variants)、[fly-seaorm-entry](#fly-seaorm-entry)、[livecell-one-way](#livecell-one-way)、[fly-totp-app-key](#fly-totp-app-key)、[livecell-upload-token-app-key](#livecell-upload-token-app-key)、[account-admin-rekey-totp](#account-admin-rekey-totp)、[fly-account-usernames](#fly-account-usernames)、[fly-account-transaction-database](#fly-account-transaction-database)、[fly-admin-delete-within](#fly-admin-delete-within)、[sdui-module-names](#sdui-module-names)、[livecell-ctx-names](#livecell-ctx-names)、[livecell-config-names](#livecell-config-names)、[fly-admin-ref](#fly-admin-ref)、[sdui-size-and-default-color](#sdui-size-and-default-color)、[sdui-component-markup](#sdui-component-markup)、[fly-panel-tools-render-ctx](#fly-panel-tools-render-ctx)、[fly-admin-unsupported](#fly-admin-unsupported)、[sdui-active-attribute](#sdui-active-attribute)、[sdui-size-vocabulary](#sdui-size-vocabulary)、[sdui-fly-messages-inputs](#sdui-fly-messages-inputs)、[fly-panel-tools-profile](#fly-panel-tools-profile)、[fly-record-label-locale](#fly-record-label-locale)、[sdui-link-button](#sdui-link-button)、[fly-store-find-option](#fly-store-find-option)、[account-error-not-found](#account-error-not-found)、[fly-page-make](#fly-page-make)、[sdui-forbidden-names](#sdui-forbidden-names)、[livecell-log-target](#livecell-log-target)、[livecell-plugin-setters](#livecell-plugin-setters)、[viewer-profile-single-source](#viewer-profile-single-source)、[livecell-plugin-with-limits](#livecell-plugin-with-limits)、[table-filters-expanded](#table-filters-expanded)、[notification-level-danger](#notification-level-danger)、[sdui-size-closures](#sdui-size-closures)；已并入 account-admin-async 的 [account-admin-set-password](#account-admin-set-password)、[account-admin-roster](#account-admin-roster)；已并入 fly-admin 的 [fly-member-role](#fly-member-role)、[fly-admin-outcomes](#fly-admin-outcomes)、[fly-admin-name-rules](#fly-admin-name-rules)、[fly-require-admin](#fly-require-admin) |
 
 ## dependency-patches
 
@@ -4934,7 +4934,7 @@ let livecell = LivecellPlugin::with_config(limits)?;
 self.app.call(|app| async move { app.submit(task).await }).await?;
 FlyAdmin::from(service.admin_ref().ok_or(missing)?).create_user(account).await?;
 let objects = ObjectStorePlugin::with_stores(stores);
-let livecell = LivecellPlugin::limits(limits)?;
+let livecell = LivecellPlugin::with_limits(limits)?;
 ```
 
 迁移：`call` 的失败在页面 `event` 里 `?` 成 `LiveError`，在 Fly Resource service 里 `?` 成 `ResourceError`，并按进程级窗口记错误码；经 `FlyAdmin` 的密码被拒报错会写出最短长度。
@@ -9063,6 +9063,8 @@ ctx.emit_fanout(Probe { value: 1 })?;
 | SDUI：`kxed_livecell_sdui::truthy` 改名 `is_truthy`；`TableState::location_matches`、`FilterState::location_matches` 改名 `matches_location`；`TableState::selection_is_stale`、`filters_open` 改名 `is_selection_stale`、`are_filters_open`；`TableQuery::column_visible`、`same_data` 改名 `is_column_visible`、`has_same_data`；`BuiltinMessage::defined_by` 改名 `is_defined_by` | 页面里 `!state.location_matches()` 改为 `!state.matches_location()`，其余改调用 |
 | `LivecellMesh::cluster_configured`、`cluster_observed` 改名 `is_cluster_configured`、`is_cluster_observed` | 自己实现 `LivecellMesh` 的 host 改方法名 |
 
+本节的 `are_filters_open` 后来改名，现行写法见 [table-filters-expanded](#table-filters-expanded)。
+
 ```bash
 rg -n '\.(flag|registered::<[^>]*>|activated|all_succeeded|work_intake_of)\(|CommandProcess::(active|offline)|permission_matches|(connection|transient)_(sqlstate|number|sqlite)|peer_departed_io|in_event_handler' -g '*.rs'
 rg -n '\.(restore|restore_enabled|recovery_enabled|location_matches|selection_is_stale|filters_open|column_visible|same_data|defined_by)\(|\b(safe_href|truthy|command_ack_requested|cluster_configured|cluster_observed)\b' -g '*.rs'
@@ -9089,8 +9091,10 @@ if CommandProcess::is_active(&ctx.app_state()) || args.has_flag("json") {}
 | 改动 | 迁移 |
 |---|---|
 | `kxed_connections_open` 改名 `kxed_connection_in_flight`（WebSocket、业务 TCP、SSE 与流式 gRPC 占用的 `server.connections.max` 槽位） | 告警、看板与脚本里的 `kxed_connections_open` 改为 `kxed_connection_in_flight` |
-| `kxed_udp_bindings` 改名 `kxed_udp_binding_in_flight` | 同上 |
-| `kxed_connections` 改名 `kxed_connection_registered`（connection registry 里的全部连接，含 HTTP 请求的活动期） | 告警、看板与部署 smoke 里的 `kxed_connections` 改为 `kxed_connection_registered` |
+| `kxed_udp_bindings` 改名 `kxed_udp_binding_in_flight` | 不需要改，现行名见下文 |
+| `kxed_connections` 改名 `kxed_connection_registered`（connection registry 里的全部连接，含 HTTP 请求的活动期） | 告警、看板与部署 smoke 里的 `kxed_connections` 改为 [object-count-gauges](#object-count-gauges) 给出的现行名 |
+
+本节的 `kxed_connection_registered`、`kxed_udp_binding_in_flight` 后来改名，`kxed_udp_bindings` 恢复为现行名，见 [object-count-gauges](#object-count-gauges)。
 
 ```bash
 rg -n 'kxed_connections|kxed_udp_bindings' -g '*.yaml' -g '*.yml' -g '*.json' -g '*.sh' -g '*.rs'
@@ -9376,4 +9380,223 @@ let menu = UserMenu::from_profile(&ctx.viewer().unwrap().profile());
 
 ```rust
 let menu = UserMenu::from_profile(ctx.viewer_profile());
+```
+
+## credential-lifetime-names
+
+引入提交：Unreleased
+
+NAMING 第 5 节的 `ttl` 只用于存储记录的到期。TOTP 启用时的 setup token 与密码确认 token 都由 `app.key` 签名、不进存储，是凭据有效期，与 `LOGIN_CHALLENGE_LIFETIME` 同类；`LivecellLimits` 的两个 page 保留窗口按距最近一次活动的时长判定，是闲置期限，与同一结构体的 `connection_idle_timeout` 同类。四个名字按固定词改名，取值与语义不变。
+
+| 改动 | 迁移 |
+|---|---|
+| `kxed_plugin_auth::TOTP_SETUP_TTL` 改名 `TOTP_SETUP_LIFETIME`，`RECENT_AUTH_TTL` 改名 `RECENT_AUTH_LIFETIME`；facade `kxed::plugins::auth` 的导出同名 | 读这两个常量的代码改名 |
+| `LivecellLimits::resume_ttl` 改名 `resume_idle_timeout`，`unconnected_ttl` 改名 `unconnected_idle_timeout`；校验失败的报错里写新字段名 | 构造 `LivecellLimits` 的代码改字段名 |
+
+```bash
+rg -n 'TOTP_SETUP_TTL|RECENT_AUTH_TTL|resume_ttl|unconnected_ttl' -g '*.rs'
+```
+
+改前：
+
+```rust
+let limits = LivecellLimits { resume_ttl: Duration::from_secs(600), unconnected_ttl: Duration::from_secs(30), ..LivecellLimits::default() };
+```
+
+改后：
+
+```rust
+let limits = LivecellLimits { resume_idle_timeout: Duration::from_secs(600), unconnected_idle_timeout: Duration::from_secs(30), ..LivecellLimits::default() };
+```
+
+## object-count-gauges
+
+引入提交：Unreleased
+
+当前对象数的 gauge 原来有形容词、分词、`_in_flight` 与名词复数四种结尾，`kxed_resident_active` 这类名字会被读成 1/0 开关，写出 `== 0` 的告警。现在 NAMING 第 7 节只留三种 gauge 写法：在途的请求、操作、handler 与长连接写 `_in_flight`，当前持有的对象数以名词复数结尾（与 `<主语>_limit` 成对时也是复数），形容词结尾只表示 1/0 状态。下列指标按这条规则改名，取值、HELP 含义与标签不变；docs-check 拒绝以 `active`、`registered`、`open`、`running`、`pending` 结尾的 gauge。
+
+| 改动 | 迁移 |
+|---|---|
+| `kxed_connection_registered` 改名 `kxed_connection_registry_entries`（connection registry 里的全部登记，含 HTTP 请求与运维端口请求的活动期） | 告警、看板与部署 smoke 里的 `kxed_connection_registered` 改为 `kxed_connection_registry_entries` |
+| `kxed_udp_binding_in_flight` 改名 `kxed_udp_bindings`，与 `kxed_udp_binding_limit` 成对 | `kxed_udp_binding_in_flight` 改为 `kxed_udp_bindings` |
+| `kxed_resident_active` 改名 `kxed_resident_instances`，与 `kxed_resident_instance_limit` 成对 | `kxed_resident_active` 改为 `kxed_resident_instances` |
+| `kxed_http_linger_active` 改名 `kxed_http_linger_connections`，`kxed_livecell_stream_active` 改名 `kxed_livecell_streams` | 按新名查询 |
+| `kxed_task_running` 改名 `kxed_task_running_items`，与 `kxed_task_ready_items`、`kxed_task_scheduled_items` 同形 | 看板与脚本里的 `kxed_task_running` 改为 `kxed_task_running_items` |
+| `kxed_search_sync_pending` 改名 `kxed_search_sync_pending_rows{index}`，`kxed_notify_outbox_pending` 改名 `kxed_notify_outbox_pending_rows{channel}` | 告警与看板里的旧名改为 `*_pending_rows` |
+
+```bash
+rg -n 'kxed_connection_registered|kxed_udp_binding_in_flight|kxed_resident_active|kxed_http_linger_active|kxed_livecell_stream_active|kxed_task_running\b|kxed_search_sync_pending\b|kxed_notify_outbox_pending\b' -g '*.yaml' -g '*.yml' -g '*.json' -g '*.sh' -g '*.rs'
+```
+
+改前：
+
+```promql
+sum by (job) (kxed_resident_active) / sum by (job) (kxed_resident_instance_limit) > 0.9
+```
+
+改后：
+
+```promql
+sum by (job) (kxed_resident_instances) / sum by (job) (kxed_resident_instance_limit) > 0.9
+```
+
+## error-code-domain-objects
+
+引入提交：Unreleased
+
+NAMING 第 6 节规定对象属于某个域时写 `<域>_invalid_<物>`，对象就是域本身时写 `<域>_invalid`；`signature` 与 `tenant` 都在域词表里，原来的 `invalid_signature` 与 `invalid_tenant_route` 按前缀归不到所属的域，与同一函数里的 `signature_unsignable`、同一域的 `tenant_required` 也不一致。两个码改名，HTTP 状态、失败分类与报错文案不变；docs-check 拒绝 `invalid_` 之后以域词开头的码，账户表单字段 `invalid_password` 除外。
+
+| 改动 | 迁移 |
+|---|---|
+| 签名无效、过期或载荷不符（`SignatureError` 转 `AppErr`、`require_signature()`、`VerifiedWebhook`）的 403 code `invalid_signature` 改为 `signature_invalid` | 按 code 分支的客户端与测试改认 `signature_invalid` |
+| `tenant_route` 的参数名不在路由模板里时的 500 code `invalid_tenant_route` 改为 `tenant_invalid_route` | 按 code 断言的测试改认 `tenant_invalid_route` |
+
+```bash
+rg -n 'invalid_signature|invalid_tenant_route' -g '*.rs' -g '*.ts' -g '*.json'
+```
+
+改前：
+
+```rust
+assert_eq!(rejected.code(), Some("invalid_signature"));
+```
+
+改后：
+
+```rust
+assert_eq!(rejected.code(), Some("signature_invalid"));
+```
+
+## livecell-plugin-with-limits
+
+引入提交：Unreleased
+
+NAMING 第 3 节规定带参数的失败构造器写返回 `Result` 的 `new` 或 `with_x`；`LivecellRuntime::with_limits` 是这种写法，`LivecellPlugin` 的同一个构造器原来叫 `limits`，与同一 impl 里的 `with_catalog`、`with_endpoint` 也不同形。现在改为 `with_limits`，参数、返回的 `Result<Self, String>` 与校验不变。
+
+| 改动 | 迁移 |
+|---|---|
+| `LivecellPlugin::limits(limits)` 改名 `LivecellPlugin::with_limits(limits)` | 改调用处 |
+
+```bash
+rg -n 'LivecellPlugin::limits' -g '*.rs'
+```
+
+改前：
+
+```rust
+let livecell = LivecellPlugin::limits(limits)?.with_endpoint("/live");
+```
+
+改后：
+
+```rust
+let livecell = LivecellPlugin::with_limits(limits)?.with_endpoint("/live");
+```
+
+## table-filters-expanded
+
+引入提交：Unreleased
+
+code-shape 的谓词检查原来放行 NAMING 没有列出的 `are_` 前缀，唯一的用户是 SDUI 表格查询表单的展开状态。现在检查只认 NAMING 第 3 节的 `is_`、`has_`、`can_`、`should_`、`may_`，这个方法改名为与 `aria-expanded` 同义的 `is_filters_expanded`，返回值与 store 路径 `$table.<表>.filters_open` 不变。
+
+| 改动 | 迁移 |
+|---|---|
+| `TableState::are_filters_open` 改名 `TableState::is_filters_expanded` | 改调用处 |
+
+```bash
+rg -n 'are_filters_open' -g '*.rs'
+```
+
+改前：
+
+```rust
+let open = state.are_filters_open();
+```
+
+改后：
+
+```rust
+let open = state.is_filters_expanded();
+```
+
+## notification-level-danger
+
+引入提交：Unreleased
+
+通知的危险级只有 `danger` 一个名字：`Notification::danger` 与 browser runtime 的失败提示都写它，文档也只写它。SDUI 原来另外把 `level("error")` 当作危险级打断读屏，`notification.css` 也给 `[data-level="error"]` 配了危险色，这个取值不在合同里。现在两处别名删除，level 只有 `info`、`success`、`warning`、`danger` 四个取值。
+
+| 改动 | 迁移 |
+|---|---|
+| `Notification::level("error")` 不再按危险级推断 `assertive`，也没有危险色 | 改用 `Notification::danger(title)` 或 `level(LEVEL_DANGER)` |
+| `notification.css` 删除 `.kxed-notification[data-level="error"]` 选择器 | 自写 `NotificationRenderer` 输出 `data-level="error"` 的改为 `data-level="danger"`；主题样式里针对 `error` 的覆盖改写到 `danger` |
+
+```bash
+rg -n 'level\("error"\)|data-level="error"' -g '*.rs' -g '*.css' -g '*.ts'
+```
+
+改前：
+
+```rust
+Notification::make("Payment failed").level("error").send(ctx);
+```
+
+改后：
+
+```rust
+Notification::danger("Payment failed").send(ctx);
+```
+
+## sdui-size-closures
+
+引入提交：Unreleased
+
+SDUI 的 `size` 原来有两种签名：Button、Action 与 Link 收 `impl IntoClosure<Size>`，展示类组件只收 `Size`，同一个 Tag 上 `color` 收闭包、`size` 只收值，表格单元格里按行数据决定尺寸的 `.size(|ctx| ..)` 只在按钮上能编译。现在全部组件的 `size` 收 `impl IntoClosure<Size>`，Modal 与 Drawer 收 `impl IntoClosure<OverlaySize>`，`Avatar::color` 与其他组件的 `color` 一样收 `impl IntoClosure<Color>`；`Size::Sm` 这类值的写法照常编译，渲染结果不变。
+
+| 改动 | 迁移 |
+|---|---|
+| Tag、Badge、Avatar、Progress、RingProgress、Spin、Skeleton、Pagination、Wizard、Infolist 与 schema 字段的 `size` 改收 `impl IntoClosure<Size>`；Modal 与 Drawer 的 `size` 改收 `impl IntoClosure<OverlaySize>`；`Avatar::color` 改收 `impl IntoClosure<Color>` | 传值的调用不需要改；把这些方法当作 `fn(Self, Size) -> Self` 函数指针传递的代码改写成闭包 |
+| 公开字段 `Field::size` 的类型由 `Size` 改为 `Closure<Size>` | 自定义字段直接读写 `field.size` 的代码改为 `field.size.get(ctx)` 读取、`Closure::value(size)` 写入，或改用 `size(..)` builder |
+
+```bash
+rg -n '\.size\b[^(]' -g '*.rs'
+```
+
+改前：
+
+```rust
+let tag = Tag::make(status.label()).color(move |_: &ClosureCtx| status.color());
+```
+
+改后：
+
+```rust
+let tag = Tag::make(status.label()).color(move |_: &ClosureCtx| status.color()).size(move |_: &ClosureCtx| status.size());
+```
+
+## test-child-variables
+
+引入提交：Unreleased
+
+测试父进程交给子进程的变量原来与服务变量同形，`KXED_TEST_TASK_WORKER_HOST` 读起来像本机要设的 worker 地址。现在这类只由测试父进程写入、子进程读取的变量在域词后带 `_CHILD_`；服务变量（如 `KXED_TEST_TASK_DATABASE_URL`）不变。
+
+| 改动 | 迁移 |
+|---|---|
+| `KXED_TEST_TASK_WORKER_HOST`、`KXED_TEST_TASK_WORKER_DIRECTORY`、`KXED_TEST_TASK_WORKER_NAMESPACE`、`KXED_TEST_TASK_WORKER_SHUTDOWN_MS` 改名 `KXED_TEST_TASK_CHILD_WORKER_*` | 复制了 kxed 多进程测试写法的应用测试改用新名 |
+| `KXED_TEST_TASK_CRON_WORKER` 改名 `KXED_TEST_TASK_CHILD_CRON_WORKER`，`KXED_TEST_TASK_REMOTE_RECEIVER` 改名 `KXED_TEST_TASK_CHILD_REMOTE_RECEIVER` | 同上 |
+| `KXED_TEST_PRESENCE_CRASH_STORAGE`、`KXED_TEST_PRESENCE_CRASH_ADDR`、`KXED_TEST_PRESENCE_CRASH_NAME`、`KXED_TEST_PRESENCE_CRASH_SEED` 改名 `KXED_TEST_PRESENCE_CHILD_*` | 同上 |
+
+```bash
+rg -n 'KXED_TEST_TASK_WORKER_|KXED_TEST_TASK_CRON_WORKER|KXED_TEST_TASK_REMOTE_RECEIVER|KXED_TEST_PRESENCE_CRASH_' -g '*.rs' -g '*.sh'
+```
+
+改前：
+
+```rust
+let host: u32 = std::env::var("KXED_TEST_TASK_WORKER_HOST")?.parse()?;
+```
+
+改后：
+
+```rust
+let host: u32 = std::env::var("KXED_TEST_TASK_CHILD_WORKER_HOST")?.parse()?;
 ```

@@ -82,7 +82,7 @@ fn parse(body: &str) -> Result<Metrics, String> {
 fn gauges_are_zero(body: &str) -> Result<bool, String> {
     for metric in [
         "kxed_task_ready_items",
-        "kxed_task_running",
+        "kxed_task_running_items",
         "kxed_task_roots",
         "kxed_task_children",
     ] {

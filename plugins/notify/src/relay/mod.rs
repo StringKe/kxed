@@ -213,7 +213,7 @@ impl NotifyRelay {
         };
         for status in channels {
             let oldest = status.oldest_pending.map_or(0.0, |age| age.as_secs_f64());
-            metrics::gauge!("kxed_notify_outbox_pending", "channel" => status.channel.clone())
+            metrics::gauge!("kxed_notify_outbox_pending_rows", "channel" => status.channel.clone())
                 .set(status.pending as f64);
             metrics::gauge!("kxed_notify_outbox_oldest_age_seconds", "channel" => status.channel)
                 .set(oldest);

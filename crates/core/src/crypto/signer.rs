@@ -51,7 +51,7 @@ impl CallFailure for SignatureError {
     fn code(&self) -> &'static str {
         match self {
             Self::Unsignable(_) => "signature_unsignable",
-            _ => "invalid_signature",
+            _ => "signature_invalid",
         }
     }
 
@@ -60,7 +60,7 @@ impl CallFailure for SignatureError {
     }
 }
 
-/// 无效、过期与载荷类型不符都是 403、code `invalid_signature`，不告诉调用方是哪一种；签发侧的失败是 500。
+/// 无效、过期与载荷类型不符都是 403、code `signature_invalid`，不告诉调用方是哪一种；签发侧的失败是 500。
 impl From<SignatureError> for AppErr {
     #[track_caller]
     fn from(error: SignatureError) -> Self {

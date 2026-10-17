@@ -93,7 +93,7 @@ async fn connection_count_tracks_stream_and_udp_mapping_lifecycle() {
     assert!(runtime.udp_out.read().is_empty());
     assert!(runtime
         .render_metrics()
-        .contains("kxed_connection_registered 0"));
+        .contains("kxed_connection_registry_entries 0"));
     runtime.shutdown().await.expect("shutdown");
 }
 
@@ -189,7 +189,7 @@ async fn concurrent_udp_binding_and_expiry_leave_no_connection_count_after_shutd
     assert_eq!(runtime.fabric.connection_count(), 0);
     assert!(runtime
         .render_metrics()
-        .contains("kxed_connection_registered 0"));
+        .contains("kxed_connection_registry_entries 0"));
     runtime.shutdown().await.unwrap();
 }
 

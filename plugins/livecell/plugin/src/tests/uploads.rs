@@ -48,7 +48,7 @@ impl Uploads {
         let discarded: Arc<Mutex<Vec<String>>> = Arc::default();
         let stalled = Arc::new(Notify::new());
         let release = Arc::new(Notify::new());
-        let livecell = LivecellPlugin::limits(limits).unwrap();
+        let livecell = LivecellPlugin::with_limits(limits).unwrap();
         let runtime = livecell.runtime();
         runtime.page("/upload", || Plain).unwrap();
         let racer = runtime.clone();
@@ -265,7 +265,7 @@ async fn too_many_in_flight_uploads_fail_the_build() {
         max_in_flight_uploads: 257,
         ..LivecellLimits::default()
     };
-    let livecell = LivecellPlugin::limits(limits).unwrap();
+    let livecell = LivecellPlugin::with_limits(limits).unwrap();
     let booted = PluginHarness::new()
         .plugin(livecell)
         .boot_http(Router::new(), None)

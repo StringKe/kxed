@@ -23,7 +23,7 @@ const GAUGES: [(&str, &str); 12] = [
         "Encoded bytes held by scheduled Tasks.",
     ),
     (
-        "kxed_task_running",
+        "kxed_task_running_items",
         "Task attempts currently executing in this process.",
     ),
     ("kxed_task_roots", "Map and MapReduce roots currently open."),

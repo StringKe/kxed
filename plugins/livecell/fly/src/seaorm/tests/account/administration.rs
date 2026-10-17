@@ -86,7 +86,7 @@ pub(super) async fn administration(db: &DatabaseConnection) {
     let AccountLogin::Authenticated(before) =
         accounts.login("alice", PASSWORD, source(1)).await.unwrap()
     else {
-        panic!("alice has no second factor");
+        panic!("alice has no two-factor secret");
     };
     let replaced = "replaced-password-for-tests";
     assert_eq!(

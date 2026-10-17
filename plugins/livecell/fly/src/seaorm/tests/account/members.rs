@@ -45,7 +45,7 @@ pub(super) async fn memberships(db: &DatabaseConnection) {
     let AccountLogin::Authenticated(principal) =
         accounts.login("carol", PASSWORD, source(1)).await.unwrap()
     else {
-        panic!("carol has no second factor");
+        panic!("carol has no two-factor secret");
     };
     let session = carol.with_tenant("globex");
     assert!(accounts

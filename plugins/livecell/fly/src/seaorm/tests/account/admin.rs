@@ -106,7 +106,7 @@ async fn reset_password(shared: &SharedAccountService, alice: i64) {
     let viewer = Fixture::viewer(alice);
     let AccountLogin::Authenticated(before) = shared.login("alice", PASSWORD, None).await.unwrap()
     else {
-        panic!("alice has no second factor");
+        panic!("alice has no two-factor secret");
     };
     assert_eq!(
         admin.set_password(alice, "short").await,

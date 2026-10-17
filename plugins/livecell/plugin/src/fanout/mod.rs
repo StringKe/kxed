@@ -189,7 +189,7 @@ fn enqueue_relay(
 }
 
 /// 重挂成功后的 page 作废广播。Gone 只是活性超时而不是「对端已死」的证明，
-/// 原 owner 仍可能持有同一个 page；不广播就要等 resume_ttl 才收敛，期间两份
+/// 原 owner 仍可能持有同一个 page；不广播就要等 resume_idle_timeout 才收敛，期间两份
 /// 页面同时存活。tell 是尽力而为，分区期间送不到，边界见 docs/LIVECELL.md 8.1。
 pub(crate) fn broadcast_retire(forward: &Arc<LivecellForward>, page: &str, session: &str) {
     let peers = forward.live_peers();

@@ -170,7 +170,7 @@ impl Runtime {
         crate::outbound::render_outbound_metrics(&mut output);
         write_scalar(
             &mut output,
-            "kxed_udp_binding_in_flight",
+            "kxed_udp_bindings",
             "gauge",
             "UDP sources currently bound to a uid.",
             self.udp_bindings.count(),

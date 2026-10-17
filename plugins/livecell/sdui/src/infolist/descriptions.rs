@@ -20,7 +20,7 @@ pub enum DescriptionsLayout {
 pub(super) struct Descriptions {
     bordered: bool,
     layout: DescriptionsLayout,
-    size: Option<Size>,
+    size: Option<Closure<Size>>,
     density: Option<TableDensity>,
     columns: GridColumns,
     label_width: Option<Closure<String>>,
@@ -47,7 +47,11 @@ impl Descriptions {
         if self.bordered {
             list = list.data("density", self.density.unwrap_or_default().as_str());
         }
-        if let Some(token) = self.size.and_then(Size::data_value) {
+        if let Some(token) = self
+            .size
+            .as_ref()
+            .and_then(|size| size.get(ctx).data_value())
+        {
             styled = true;
             list = list.data(Size::DATA, token);
         }
@@ -82,8 +86,8 @@ impl Infolist {
     }
 
     /// 无边框时条目之间的间距档位；带边框的格子没有间距，疏密用 `density`。
-    pub fn size(mut self, size: Size) -> Self {
-        self.descriptions.size = Some(size);
+    pub fn size(mut self, size: impl IntoClosure<Size>) -> Self {
+        self.descriptions.size = Some(size.into_closure());
         self
     }
 

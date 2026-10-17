@@ -166,9 +166,7 @@ impl Notification {
     /// 未显式声明紧急度时按 level 推断：只有危险级打断读屏。
     fn resolved(&self) -> NotificationPayload {
         let mut payload = self.payload.clone();
-        payload.assertive = self
-            .assertive
-            .unwrap_or(self.level == LEVEL_DANGER || self.level == "error");
+        payload.assertive = self.assertive.unwrap_or(self.level == LEVEL_DANGER);
         payload
     }
 }

@@ -109,6 +109,9 @@ fn error_codes_carry_a_domain_and_end_with_a_situation_word() {
         "http_client_timeout",
         "fly_role_mismatch",
         "invalid_request_path",
+        "invalid_password",
+        "signature_invalid",
+        "tenant_invalid_route",
         "maintenance_invalid",
         "task_invalid_page",
         "task_no_executor",
@@ -130,9 +133,13 @@ fn error_codes_carry_a_domain_and_end_with_a_situation_word() {
             "task_results_full",
             "webhook_secret_invalid",
             "page_gone",
+            "invalid_signature",
+            "invalid_tenant_route",
         ])),
         [
             "error code `conflicting_credentials` has no domain prefix, is not `invalid_<thing>` and is not in a whitelist (docs/NAMING.md section 6)",
+            "error code `invalid_signature` puts a domain word after `invalid_`; write `<domain>_invalid_<thing>`, or `<domain>_invalid` when the thing is the domain (docs/NAMING.md section 6)",
+            "error code `invalid_tenant_route` puts a domain word after `invalid_`; write `<domain>_invalid_<thing>`, or `<domain>_invalid` when the thing is the domain (docs/NAMING.md section 6)",
             "error code `object_store_error` ends with `_error`; end it with `_failed`, or `_internal` for a defect (docs/NAMING.md section 6)",
             "error code `page_gone` has no domain prefix, is not `invalid_<thing>` and is not in a whitelist (docs/NAMING.md section 6)",
             "error code `task_panicked` ends with `_panicked`; end it with `_panic` (docs/NAMING.md section 6)",
@@ -203,23 +210,28 @@ fn metric_names_use_singular_outcomes_and_in_flight() {
 }
 
 #[test]
-fn gauges_beside_a_limit_use_its_singular_subject() {
+fn object_count_gauges_end_with_a_plural_noun() {
     let good = set(&[
         "kxed_connection_limit",
         "kxed_connection_in_flight",
-        "kxed_connection_registered",
+        "kxed_connection_registry_entries",
+        "kxed_udp_binding_limit",
+        "kxed_udp_bindings",
+        "kxed_plugin_ready",
+        "kxed_session_store_degraded",
         "kxed_connections_total",
     ]);
     assert!(metric_names::check(&good).is_empty());
     assert_eq!(
         metric_names::check(&set(&[
-            "kxed_udp_binding_limit",
-            "kxed_udp_bindings",
+            "kxed_connection_registered",
+            "kxed_resident_active",
             "kxed_udp_bindings_open"
         ])),
         [
-            "metric `kxed_udp_bindings` puts the plural subject of `kxed_udp_binding_limit` first; write `kxed_udp_binding_in_flight` or another `kxed_udp_binding_*` name (docs/NAMING.md section 7)",
-            "metric `kxed_udp_bindings_open` puts the plural subject of `kxed_udp_binding_limit` first; write `kxed_udp_binding_in_flight` or another `kxed_udp_binding_*` name (docs/NAMING.md section 7)",
+            "metric `kxed_connection_registered` ends with the state word `registered`; a count of objects ends with a plural noun, and an adjective ending is only for a 1/0 gauge (docs/NAMING.md section 7)",
+            "metric `kxed_resident_active` ends with the state word `active`; a count of objects ends with a plural noun, and an adjective ending is only for a 1/0 gauge (docs/NAMING.md section 7)",
+            "metric `kxed_udp_bindings_open` ends with the state word `open`; a count of objects ends with a plural noun, and an adjective ending is only for a 1/0 gauge (docs/NAMING.md section 7)",
         ]
     );
 }

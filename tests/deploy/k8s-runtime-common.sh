@@ -219,7 +219,7 @@ runtime_assert_private_metrics() {
   local metrics="$1" split="$2" pattern
   for pattern in \
     '^kxed_ready' \
-    '^kxed_connection_registered' \
+    '^kxed_connection_registry_entries' \
     '^kxed_fabric_sessions' \
     '^kxed_fabric_live_nodes' \
     '^kxed_task_scheduled_items' \
@@ -229,7 +229,7 @@ runtime_assert_private_metrics() {
     runtime_require_metric_line "$pattern" "$metrics" || return 1
   done
   if [[ "$split" -ne 0 ]]; then
-    runtime_require_metric_line '^kxed_task_running 0$' "$metrics" || return 1
+    runtime_require_metric_line '^kxed_task_running_items 0$' "$metrics" || return 1
     runtime_require_metric_line '^kxed_task_cron_occurrence_total{outcome="accepted"} 0$' "$metrics" || return 1
   fi
 }

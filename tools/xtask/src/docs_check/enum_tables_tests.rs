@@ -1,4 +1,6 @@
-use super::enum_tables::{check_errors, check_session, error_table, session_values, Enums};
+use super::enum_tables::{
+    check_density, check_errors, check_session, error_table, session_values, Enums,
+};
 
 const SOURCE: &str = r#"
 #[non_exhaustive]
@@ -20,7 +22,18 @@ pub enum SessionBackendKind {
     Redis,
     Database,
 }
+
+pub enum TableDensity {
+    Large,
+    #[default]
+    Middle,
+    Small,
+}
 "#;
+
+const GLOSSARY: &str = "| Size、TableDensity | `Size` 是四档；`TableDensity` 是表格行高的 `Large`、`Middle`、`Small` 三档，缺省 `Middle` |\n";
+
+const SDUI: &str = "| `TableDensity` | `data-density` | 行高 |\n|---|---|---|\n| `Small` | `small` | 39 |\n| `Middle`（缺省，`TableDensity::default()`） | `middle` | 47 |\n| `Large` | `large` | 55 |\n\n正文\n";
 
 const SPEC: &str = "# Spec\n\n| 错误 | 变体 | HTTP 状态 | code |\n|---|---|---|---|\n| `AuthorizationError` | `Forbidden`（只由 `Authorize` 返回）、`InvalidRequest` | 403、400 | `forbidden`、`authorization_invalid_request` |\n| `AuthorizationError` | `Limited`：调用方 `Settled` | 429 | `rate_limited` |\n\n正文\n";
 
@@ -104,6 +117,30 @@ fn session_values_follow_the_backend_enum() {
     assert_eq!(failures.len(), 1, "{failures:?}");
     assert!(
         failures[0].starts_with("docs/DESIGN.md:3: `SessionBackendKind::database` is missing"),
+        "{failures:?}"
+    );
+}
+
+#[test]
+fn density_lists_matching_the_enum_pass() {
+    let failures = check_density(Some(GLOSSARY), Some(SDUI), &enums());
+    assert_eq!(failures, Vec::<String>::new());
+}
+
+#[test]
+fn a_renamed_density_variant_is_reported_however_the_list_is_punctuated() {
+    let glossary = GLOSSARY.replace("`Large`、", "`Default`、");
+    let sdui = SDUI.replace("| `Large` | `large` |", "| `Default` | `default` |");
+    let failures = check_density(Some(&glossary), Some(&sdui), &enums());
+    assert_eq!(failures.len(), 6, "{failures:?}");
+    assert!(
+        failures[0].starts_with("docs/GLOSSARY.md:1: `TableDensity::Large` is missing"),
+        "{failures:?}"
+    );
+    assert!(
+        failures
+            .iter()
+            .any(|failure| failure.starts_with("docs/SDUI.md:1: `data-density::default` is listed")),
         "{failures:?}"
     );
 }

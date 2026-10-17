@@ -38,4 +38,6 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("second-factor failure count was not cleared", "two-factor failure count was not cleared", "error-code-domains"),
     ("invalid second factor", "invalid two-factor code", "error-code-domains"),
     ("fly_admin_unavailable", "fly_admin_unsupported", "fly-admin-unsupported"),
+    ("invalid_signature", "signature_invalid", "error-code-domain-objects"),
+    ("invalid_tenant_route", "tenant_invalid_route", "error-code-domain-objects"),
 ];

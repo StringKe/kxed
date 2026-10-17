@@ -71,7 +71,7 @@ fn age_out(runtime: &LivecellRuntime, mounted: &MountedPage) {
 async fn an_expired_page_is_released_even_when_the_releasing_sweep_is_cancelled() {
     // 满载时 mount 才扫描过期 page：max_pages = 1 让第二次 mount 走这条回收路径。
     let runtime = LivecellRuntime::with_limits(LivecellLimits {
-        resume_ttl: Duration::from_secs(1),
+        resume_idle_timeout: Duration::from_secs(1),
         max_pages: 1,
         ..LivecellLimits::default()
     })
@@ -133,7 +133,7 @@ async fn a_retiring_drop_discarded_before_its_first_poll_requeues_the_component(
 #[tokio::test]
 async fn shutdown_releases_components_still_waiting_in_the_retiring_queue() {
     let runtime = LivecellRuntime::with_limits(LivecellLimits {
-        resume_ttl: Duration::from_secs(1),
+        resume_idle_timeout: Duration::from_secs(1),
         max_pages: 1,
         ..LivecellLimits::default()
     })

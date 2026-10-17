@@ -65,7 +65,6 @@
   --kxed-notification-fg: var(--kxed-warning-fg);
 }
 
-.kxed-notification[data-level="error"],
 .kxed-notification[data-level="danger"] {
   --kxed-notification-accent: var(--kxed-danger);
   --kxed-notification-fg: var(--kxed-danger-fg);

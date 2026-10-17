@@ -46,7 +46,7 @@ pub struct Modal {
     color: Closure<Color>,
     close_on_escape: Closure<bool>,
     closable: Closure<bool>,
-    size: OverlaySize,
+    size: Closure<OverlaySize>,
     assets: Assets,
 }
 
@@ -69,7 +69,7 @@ impl Modal {
             color: Closure::value(Color::Primary),
             close_on_escape: Closure::value(true),
             closable: Closure::value(true),
-            size: OverlaySize::default(),
+            size: Closure::value(OverlaySize::default()),
             assets: Assets::default(),
         }
     }
@@ -129,8 +129,8 @@ impl Modal {
     }
 
     /// 面板宽度，与 Drawer 共用一套阶梯，默认 `Md`。
-    pub fn size(mut self, size: OverlaySize) -> Self {
-        self.size = size;
+    pub fn size(mut self, size: impl IntoClosure<OverlaySize>) -> Self {
+        self.size = size.into_closure();
         self
     }
 

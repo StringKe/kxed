@@ -217,6 +217,6 @@ async fn a_tenant_route_without_its_parameter_fails_closed() {
             StatusCode::INTERNAL_SERVER_ERROR,
             "{path}"
         );
-        assert_eq!(code(&response), Some("invalid_tenant_route"), "{path}");
+        assert_eq!(code(&response), Some("tenant_invalid_route"), "{path}");
     }
 }

@@ -34,7 +34,7 @@ pub struct RingProgress {
     center: Option<Closure<Html>>,
     thickness: u8,
     round_caps: bool,
-    size: Size,
+    size: Closure<Size>,
 }
 
 impl RingProgress {
@@ -50,7 +50,7 @@ impl RingProgress {
             center: None,
             thickness: 10,
             round_caps: false,
-            size: Size::Md,
+            size: Closure::value(Size::Md),
         }
     }
 
@@ -77,8 +77,8 @@ impl RingProgress {
         self
     }
 
-    pub fn size(mut self, size: Size) -> Self {
-        self.size = size;
+    pub fn size(mut self, size: impl IntoClosure<Size>) -> Self {
+        self.size = size.into_closure();
         self
     }
 
@@ -122,7 +122,7 @@ impl SchemaComponent for RingProgress {
             .role("img")
             .aria("label", summary)
             .child(svg);
-        if let Some(size) = self.size.data_value() {
+        if let Some(size) = self.size.get(context).data_value() {
             root = root.data(Size::DATA, size);
         }
         if let Some(center) = &self.center {

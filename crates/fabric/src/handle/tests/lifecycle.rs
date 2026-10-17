@@ -215,7 +215,7 @@ async fn connection_count_updates_metrics_and_membership_source() {
     assert_eq!(handle.connection_count(), 7);
     assert!(handle
         .render_metrics()
-        .contains("kxed_connection_registered 7\n"));
+        .contains("kxed_connection_registry_entries 7\n"));
     handle.shutdown().await;
 }
 

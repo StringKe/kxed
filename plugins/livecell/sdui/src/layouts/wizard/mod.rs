@@ -27,7 +27,7 @@ pub struct Wizard {
     next_label: Closure<String>,
     previous_label: Closure<String>,
     vertical: bool,
-    size: Size,
+    size: Closure<Size>,
     variant: StepsVariant,
     status_labels: StatusLabels,
     span: ColumnSpan,
@@ -53,7 +53,7 @@ impl Wizard {
             next_label: crate::i18n::msg("sdui-next"),
             previous_label: crate::i18n::msg("sdui-wizard-back"),
             vertical: false,
-            size: Size::Md,
+            size: Closure::value(Size::Md),
             variant: StepsVariant::Default,
             status_labels: StatusLabels::default(),
             span: ColumnSpan::default(),
@@ -102,8 +102,8 @@ impl Wizard {
     }
 
     /// 步骤条尺寸，写进 `data-kxed-size`：xs 与 sm 收紧序号与字号，lg 放大，md 不写。
-    pub fn size(mut self, size: Size) -> Self {
-        self.size = size;
+    pub fn size(mut self, size: impl IntoClosure<Size>) -> Self {
+        self.size = size.into_closure();
         self
     }
 
@@ -138,7 +138,7 @@ impl Wizard {
         if self.vertical {
             wizard = wizard.class("kxed-wizard-vertical");
         }
-        if let Some(size) = self.size.data_value() {
+        if let Some(size) = self.size.get(ctx).data_value() {
             wizard = wizard.data(Size::DATA, size);
         }
         if let Some(class) = self.variant.class() {

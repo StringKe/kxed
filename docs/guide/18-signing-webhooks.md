@@ -152,7 +152,7 @@ async fn cart(cookies: Cookies) -> Result<&'static str, AppErr> {
 router.route("/unsubscribe", get(|| async { "unsubscribed" }).layer(require_signature()));
 ```
 
-签名无效、被改过或过期返回 403 `invalid_signature`；`require_signature()` 挂在路由上，handler 只会收到签过名的请求。`sign_token` 只签不加密，持有者能读到载荷，需要保密的内容用 `encrypt_json`。`sign_url` 默认返回站内地址，配置 `app.url` 后返回绝对地址。轮换时新 key 写进 `app.key`、旧 key 放进 `app.previous_keys`，旧 key 签发的内容在过渡期仍能验过。格式与轮换步骤见 [crypto README](../../crates/core/src/crypto/README.md)。
+签名无效、被改过或过期返回 403 `signature_invalid`；`require_signature()` 挂在路由上，handler 只会收到签过名的请求。`sign_token` 只签不加密，持有者能读到载荷，需要保密的内容用 `encrypt_json`。`sign_url` 默认返回站内地址，配置 `app.url` 后返回绝对地址。轮换时新 key 写进 `app.key`、旧 key 放进 `app.previous_keys`，旧 key 签发的内容在过渡期仍能验过。格式与轮换步骤见 [crypto README](../../crates/core/src/crypto/README.md)。
 
 `Cookies::add` 系列缺省带 `Secure`，`app.url` 写明 `http://` 时不带；`add_signed` 与 `add_private` 把 `Max-Age` 或 `Expires` 写进值里，过期后 `get_signed`、`get_private` 返回 `None`。
 
@@ -169,7 +169,7 @@ router.route("/unsubscribe", get(|| async { "unsubscribed" }).layer(require_sign
 
 对方是 Stripe 时，在 `impl WebhookSource for Billing` 里加一行 `const SCHEME: WebhookScheme = WebhookScheme::Stripe;`，`WebhookScheme` 也在 prelude 里。格式只在这里声明，配置只给密钥。`kxed` 以外的格式必须配置 `secret`：登记过 `.webhook::<Billing>()` 时，缺了或解不开会让 `config check` 与启动失败；没登记时要到请求才返回 500 `webhook_invalid_secret`，首次用到时写一条 warn 提示登记。
 
-对方轮换密钥时，新值写进 `secret`，旧值放进 `webhooks.<name>.previous_secrets`，过渡期内两把签的回调都能验过。签名按原始 body 计算，验过之后 `json()` 才解码。签名不符、缺头或时间戳与本机相差超过 5 分钟都返回 403 `invalid_signature`。GitHub 的签名不带时间戳，没有时间窗。
+对方轮换密钥时，新值写进 `secret`，旧值放进 `webhooks.<name>.previous_secrets`，过渡期内两把签的回调都能验过。签名按原始 body 计算，验过之后 `json()` 才解码。签名不符、缺头或时间戳与本机相差超过 5 分钟都返回 403 `signature_invalid`。GitHub 的签名不带时间戳，没有时间窗。
 
 5 分钟内的重放不拦截。开 `cache` feature 后用 `ctx.cache()?.once(&hook, async { .. }).await?` 去重：第一次见到时运行 `async` 块，返回 `Some`；原样重放和处理中到达的同一份投递返回 `None`。块返回 `Err`、panic 或请求被取消时撤销去重键，对方原样重投会再处理。进程在处理途中崩溃时撤销执行不到，处理中标记最长保留 `WEBHOOK_PROCESSING_TTL`（60 秒），这段时间内的重投按重放返回，之后再处理。
 

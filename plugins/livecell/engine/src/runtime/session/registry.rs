@@ -48,7 +48,7 @@ impl RuntimeInner {
             let claimed = replacing_page
                 .and_then(|old| state.pages.get(old))
                 .is_some_and(|lease| lease.claimed);
-            let mut lease = PageLease::new(self.config.unconnected_ttl, locale.clone());
+            let mut lease = PageLease::new(self.config.unconnected_idle_timeout, locale.clone());
             lease.claimed = claimed;
             state.pages.insert(page.to_string(), lease);
             return Ok((session.to_string(), Arc::clone(&state.queued_commands)));
@@ -64,7 +64,7 @@ impl RuntimeInner {
         let mut pages = HashMap::new();
         pages.insert(
             page.to_string(),
-            PageLease::new(self.config.unconnected_ttl, locale.clone()),
+            PageLease::new(self.config.unconnected_idle_timeout, locale.clone()),
         );
         let queued_commands = Arc::new(AtomicUsize::new(0));
         let previous = sessions.insert(
@@ -100,7 +100,7 @@ impl RuntimeInner {
     }
 
     /// 调用方都已核对本页 connection 与 CSRF：HTTP-only 页面据此得到与 WS 连接相同的
-    /// 恢复窗口，不按 `unconnected_ttl` 过期。
+    /// 恢复窗口，不按 `unconnected_idle_timeout` 过期。
     pub(in super::super) fn touch_page(
         &self,
         session: &str,

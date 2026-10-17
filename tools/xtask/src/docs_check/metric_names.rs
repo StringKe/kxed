@@ -1,5 +1,5 @@
-//! 生产代码产生的 `kxed_*` 指标名按 Prometheus 约定书写：在途数是 `_in_flight`，结局计数器用单数的动词原形或名词
-//! （`_reject_total`、`_evict_total`），`_in_flight` 与 `_limit` 之前的主语用单数，同一个事件只有一种后缀。
+//! 生产代码产生的 `kxed_*` 指标名按 Prometheus 约定书写：在途数是 `_in_flight`，对象数以名词复数结尾，结局计数器用单数的
+//! 动词原形或名词（`_reject_total`、`_evict_total`），`_in_flight` 与 `_limit` 之前的主语用单数，同一个事件只有一种后缀。
 
 use super::metrics::PREFIX;
 use super::{sources, Tracked};
@@ -42,6 +42,8 @@ const OUTCOMES: &[(&str, &str)] = &[
 const SINGULAR_BEFORE: &[&str] = &["_in_flight", "_limit"];
 /// 单位词本身以 s 结尾，不是复数主语。
 const UNITS: &[&str] = &["bytes", "seconds"];
+/// 读作 1/0 状态的词，不给对象计数的 gauge 收尾。
+const STATE_WORDS: &[&str] = &["active", "registered", "open", "running", "pending"];
 
 pub fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
     Ok(check(&sources::words(root, tracked, &[PREFIX])?))
@@ -68,7 +70,7 @@ pub fn check(produced: &BTreeSet<String>) -> Vec<String> {
                 ));
             }
         }
-        if let Some(problem) = paired(metric, produced) {
+        if let Some(problem) = state_word(metric) {
             problems.push(problem);
         }
         failures.extend(
@@ -80,17 +82,14 @@ pub fn check(produced: &BTreeSet<String>) -> Vec<String> {
     failures
 }
 
-/// 有 `<主语>_limit` 时，同一主语的 gauge 也写单数主语：`kxed_connection_limit` 配 `kxed_connection_in_flight`；
-/// `_total` 计数器按对象计数时本来就用复数（`_requests_total`），不在此列。
-fn paired(metric: &str, produced: &BTreeSet<String>) -> Option<String> {
+/// 形容词结尾的 gauge 读作 1/0 开关；当前对象数以名词复数结尾（`kxed_resident_instances`）。
+fn state_word(metric: &str) -> Option<String> {
     if metric.ends_with("_total") {
         return None;
     }
-    produced.iter().find_map(|limit| {
-        let subject = limit.strip_suffix("_limit")?;
-        let plural = format!("{subject}s");
-        let counts = metric == plural || metric.starts_with(&format!("{plural}_"));
-        counts.then(|| format!("puts the plural subject of `{limit}` first; write `{subject}_in_flight` or another `{subject}_*` name"))
+    let word = metric.rsplit('_').next()?;
+    STATE_WORDS.contains(&word).then(|| {
+        format!("ends with the state word `{word}`; a count of objects ends with a plural noun, and an adjective ending is only for a 1/0 gauge")
     })
 }
 

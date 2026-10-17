@@ -327,7 +327,7 @@ async fn main() -> kxed::Result<()> {
 | `kxed::lock_version`（任一 `seaorm-*` feature） | SeaORM plugin 的 `lock_version` 模块：`LockVersion`、`update_checked`、`VERSION_CONFLICT`，同名属性宏 `#[kxed::lock_version]` 声明版本列；乐观锁一律写这条根路径，`kxed::plugins::seaorm::lock_version` 是同一个模块 |
 | `kxed::report` | `ErrorReporter`、`ErrorEvent`、`ErrorOrigin` 与上报设置不合法时的 `ReportingError`；reporter 只经 `App::report_errors` 注册，见 [错误上报合同](../crates/core/src/report/README.md) |
 | 其他 | `logging`、`plugin`、`plugins`、`access`、`audit`、`tokio`，`testing`（feature） |
-| `kxed::plugins::auth`（feature） | Plugin 与配置（`AuthPlugin`、`AuthConfig`、`AuthGuard`、`AuthGuardConfig`、`AuthGuards`、`GuardPathConfig`、`StatefulAuthConfig`、`PasswordConfig`、`JwtConfig`、`JwtKeyConfig`、`JwtKeyMaterial`、`JwtAlgorithm`、`IdentityClaimConfig`、`AnonymousPaths`、`AnonymousRule`、`AuthPolicy`、`LoginPolicy`、`AuthCapability`、`AuthMetrics`、`AuthAudit`、`AuthKind`、`AuthOutcome`、`UnavailableCause`）、签发与会话（`AppCtxAuth`、`AuthSessions`、`AuthPrincipal`、`AuthSessionInfo`、`AuthSessionValidator`、`IssuedToken`、`LoginOptions`、`RevokeScope`、`TokenScope`、`StoredAuthSession`）、存储（`AuthStore`、`SharedAuthStore`、`MemoryAuthStore`，SQL feature 下的 `SqlAuthStore` 与 `sea_orm`）、账户表（SQL feature 下的 `SeaOrmAccounts`、`AccountLogin`、`TotpRekey`、`users`、`user_recovery_codes`、`MIN_PASSWORD_CHARS`、`LOGIN_QUOTA`、`ACCOUNT_LOGIN_QUOTA`、`SOURCE_QUOTA`，经 `ctx.accounts()?` 取）、密码（`PasswordVerifier`、`PasswordCheck`、`PasswordVerifyError`、`argon2`）、未登录跳转（`redirect_guests_to`、`RedirectGuests`、`RedirectGuestsService`）、确认密码（`RecentAuth`、`require_recent_auth`、`RequireRecentAuth`、`RequireRecentAuthService`、`RECENT_AUTH_HEADER`、`RECENT_AUTH_SESSION_KEY`、`RECENT_AUTH_TTL`、`PASSWORD_CONFIRMATION_QUOTA`）、TOTP 管理（`TotpSetup`、`TotpAccounts`、`TotpEnrollment`、`TOTP_SETUP_TTL`、`RECOVERY_CODE_COUNT`）、两步登录（`TwoFactorLogin`、`PendingLogin`、`TwoFactorAccounts`、`StoredTotp`、`TotpSecret`、`TotpError`、`LOGIN_CHALLENGE_LIFETIME`、`TWO_FACTOR_QUOTA`、`TOTP_STEP_SECONDS`、`recovery_codes`、`hash_recovery_code`、`verify_recovery_code`）、`AuthError`、`jsonwebtoken`、`install_crypto_provider` |
+| `kxed::plugins::auth`（feature） | Plugin 与配置（`AuthPlugin`、`AuthConfig`、`AuthGuard`、`AuthGuardConfig`、`AuthGuards`、`GuardPathConfig`、`StatefulAuthConfig`、`PasswordConfig`、`JwtConfig`、`JwtKeyConfig`、`JwtKeyMaterial`、`JwtAlgorithm`、`IdentityClaimConfig`、`AnonymousPaths`、`AnonymousRule`、`AuthPolicy`、`LoginPolicy`、`AuthCapability`、`AuthMetrics`、`AuthAudit`、`AuthKind`、`AuthOutcome`、`UnavailableCause`）、签发与会话（`AppCtxAuth`、`AuthSessions`、`AuthPrincipal`、`AuthSessionInfo`、`AuthSessionValidator`、`IssuedToken`、`LoginOptions`、`RevokeScope`、`TokenScope`、`StoredAuthSession`）、存储（`AuthStore`、`SharedAuthStore`、`MemoryAuthStore`，SQL feature 下的 `SqlAuthStore` 与 `sea_orm`）、账户表（SQL feature 下的 `SeaOrmAccounts`、`AccountLogin`、`TotpRekey`、`users`、`user_recovery_codes`、`MIN_PASSWORD_CHARS`、`LOGIN_QUOTA`、`ACCOUNT_LOGIN_QUOTA`、`SOURCE_QUOTA`，经 `ctx.accounts()?` 取）、密码（`PasswordVerifier`、`PasswordCheck`、`PasswordVerifyError`、`argon2`）、未登录跳转（`redirect_guests_to`、`RedirectGuests`、`RedirectGuestsService`）、确认密码（`RecentAuth`、`require_recent_auth`、`RequireRecentAuth`、`RequireRecentAuthService`、`RECENT_AUTH_HEADER`、`RECENT_AUTH_SESSION_KEY`、`RECENT_AUTH_LIFETIME`、`PASSWORD_CONFIRMATION_QUOTA`）、TOTP 管理（`TotpSetup`、`TotpAccounts`、`TotpEnrollment`、`TOTP_SETUP_LIFETIME`、`RECOVERY_CODE_COUNT`）、两步登录（`TwoFactorLogin`、`PendingLogin`、`TwoFactorAccounts`、`StoredTotp`、`TotpSecret`、`TotpError`、`LOGIN_CHALLENGE_LIFETIME`、`TWO_FACTOR_QUOTA`、`TOTP_STEP_SECONDS`、`recovery_codes`、`hash_recovery_code`、`verify_recovery_code`）、`AuthError`、`jsonwebtoken`、`install_crypto_provider` |
 | `kxed::plugins::authz`（feature） | `AuthorizationPlugin`、`AuthorizationConfig`、`AuthorizationCapability`、`AppCtxAuthorization`、`AuthorizationService`、`AuthorizationOutcome`、`AuthorizationMetrics`、`AuthorizationError`，策略（`PolicyRule`、`PolicyAction`、`PolicyEffect`、`PolicyPrincipal`、`GroupingRule`、`ObjectMatch`） |
 | `kxed::plugins::cache`（feature） | `CachePlugin`、`CacheConfig`、`CacheRedisConfig`、`CacheBackendKind`、`CacheCapability`、`AppCtxCache`、`Cache`、`CacheKey`、`CacheValue`、`CacheScope`、`CacheLocality`、`CacheUsage`、`CacheError`、`MAX_KEY_BYTES`、`MAX_TTL`、`WEBHOOK_PROCESSING_TTL` |
 | `kxed::plugins::http_client`（feature） | `HttpClientPlugin`、`HttpClientConfig`、`HttpClientCapability`、`AppCtxHttp`、`HttpClient`、`HttpRequest`、`HttpResponse`、`Method`、`HttpClientError`、`MAX_RESPONSE_BYTES`，另有 `testing` feature 下的 `HttpFake`、`FakeResponse`、`RecordedRequest` |
@@ -819,7 +819,7 @@ code 只用 `[a-z0-9_]`，是给程序判断的稳定机器码；message 给人�
 | `Guard::NAME` 不合 guard 名规则 | 500 | `invalid_guard_declaration` | `Authenticated<G>` 提取器 |
 | 身份不属于任何租户，或它的租户不是租户列的规范写法 | 403 | `tenant_required` | `CurrentTenant`、`tenant_route`、`TenantSource::tenant_id` 与 `kxed::tenant` 的读写函数 |
 | 路径参数里的租户与身份的租户不一致 | 403 | `tenant_mismatch` | `tenant_route` |
-| `tenant_route` 所在路由的模板里没有它声明的路径参数 | 500 | `invalid_tenant_route` | `tenant_route` |
+| `tenant_route` 所在路由的模板里没有它声明的路径参数 | 500 | `tenant_invalid_route` | `tenant_route` |
 | `AuthPlugin` 收到无法规范化的路径、多个 Bearer 凭据或已带身份的请求 | 400 | `invalid_request_path`、`auth_credentials_conflict` | `AuthPlugin` 中间件 |
 | `AuthorizationPlugin` 收到无法规范化的路径 | 400 | `invalid_request_path` | `AuthorizationPlugin` 中间件 |
 
@@ -894,7 +894,7 @@ HTTP handler 或其 pipeline middleware panic 时返回 500，同一连接继续
 
 #### HTTP 请求准入
 
-每个 HTTP request 在进入 route graph 时获得内部短期 `ConnId`，response、错误或 future cancel 时由 request guard 释放。该活动期计入 `conn_count` 和 `kxed_connection_registered`。`AppCtx` extractor 绑定 request 自己的 Runtime，不会在进程内下一次 App 启动后串到另一生命周期。
+每个 HTTP request 在进入 route graph 时获得内部短期 `ConnId`，response、错误或 future cancel 时由 request guard 释放。该活动期计入 `conn_count` 和 `kxed_connection_registry_entries`。`AppCtx` extractor 绑定 request 自己的 Runtime，不会在进程内下一次 App 启动后串到另一生命周期。
 
 HTTP 请求按三个 semaphore 准入，都在最外层同步 `try_acquire`，满载时固定返回 503，不创建等待 future、queue、per-request task 或 monitor：
 
@@ -908,7 +908,7 @@ request id 在取得 permit 之后才随 request context 分配，所以取得 p
 
 #### 运维端口与公网暴露检查
 
-配置 `server.management.bind` 后三个运维路径在独立运维端口提供；`server.public.enabled = true` 时同时从业务端口移除，`false` 时业务 listener 本身就是运维面，两个端口都提供。运维端口的请求仍然建立 request context、带 `x-request-id`、计入 `kxed_connection_registered` 并持有同一个 operations permit，不绕过计量。
+配置 `server.management.bind` 后三个运维路径在独立运维端口提供；`server.public.enabled = true` 时同时从业务端口移除，`false` 时业务 listener 本身就是运维面，两个端口都提供。运维端口的请求仍然建立 request context、带 `x-request-id`、计入 `kxed_connection_registry_entries` 并持有同一个 operations permit，不绕过计量。
 
 公开连接进程的 `server.http.bind` 或 `server.websocket.bind` 不是回环地址（`0.0.0.0`、`[::]` 同样算非回环）时，绑定前检查以下各条，任一不满足即启动失败，错误原文与部署要求见 [`SECURITY.md`](../SECURITY.md)：
 
@@ -959,7 +959,7 @@ request permit 在请求头解析完成后才获取，连接本身另有几道�
 | handler 读取的请求体累计超过 `server.http.max_body_bytes`（无论有无 `Content-Length`，至多读入这么多字节） | 读取返回错误，response 改为 413 并带 `Connection: close`，不再读取剩余请求体；handler 自己已返回 413 时保留它的响应（例如路由为超限渲染的页面）；`Json`、`Bytes` 等 extractor 同样回 413 | `kxed_http_responses_total{class="4xx"}` |
 | 全进程在途请求体合计达到 `server.http.max_in_flight_body_bytes` | 读取返回错误，response 改为 503、code `http_request_body_budget_exhausted`、`Retry-After: 1` 并带 `Connection: close`，不再读取剩余请求体；没有请求体的请求不受影响 | `kxed_http_responses_total{class="5xx"}` 与 5xx warn 日志的 `code` |
 | 连接上的一次写（响应头、响应体、升级后的 WebSocket 帧）持续无进展超过 `server.http.write_idle_timeout` | 关闭连接，停止读取响应的对端不能让 response body 与 request permit 一直存活 | `kxed_connection_write_timeout_total{phase="write"}` |
-| 服务端先结束连接（handler 未读完请求体就应答、`Connection: close` 或上述超时） | 写端关闭后仍在 1s、1 MiB 以内读掉对端已在路上的数据再释放 socket（RFC 9112 §9.6），迟到的请求体不会触发 RST 让对端丢弃已写出的响应；这段读取不占连接名额 | `kxed_http_linger_active` 报告收尾 task 占用 |
+| 服务端先结束连接（handler 未读完请求体就应答、`Connection: close` 或上述超时） | 写端关闭后仍在 1s、1 MiB 以内读掉对端已在路上的数据再释放 socket（RFC 9112 §9.6），迟到的请求体不会触发 RST 让对端丢弃已写出的响应；这段读取不占连接名额 | `kxed_http_linger_connections` 报告收尾 task 占用 |
 | 收尾 task 的进程级 256 个名额用尽 | 直接关闭 socket，不再读取；业务 TCP 连接的收尾（第 5.2 节）共用这 256 个名额 | `kxed_http_linger_skip_total` |
 
 收尾 task 计入 HTTP 连接 drain：停机在 HTTP drain 切片内等它结束，切片到期时与连接一同取消并立即关闭 socket，shutdown 返回前它一定已经不存在。它对应的响应已经写完，被取消不计入「cancelled N open connection(s)」，不让停机报错。
@@ -1017,7 +1017,7 @@ HTTP/2（feature `http2`）由 `server.http.h2.enabled` 打开，只作用于公
 
 | 来源 | HTTP 状态 | code |
 |---|---|---|
-| `SignatureError` 的 `Invalid`、`Expired`、`Payload`，`require_signature()` 拒绝，以及 `VerifiedWebhook` 缺头、签名不符或时间戳超出窗口；不区分是哪一种 | 403 | `invalid_signature` |
+| `SignatureError` 的 `Invalid`、`Expired`、`Payload`，`require_signature()` 拒绝，以及 `VerifiedWebhook` 缺头、签名不符或时间戳超出窗口；不区分是哪一种 | 403 | `signature_invalid` |
 | `CryptoError` 的 `Malformed`、`Invalid`、`Decode` | 400 | `decrypt_failed` |
 | `SignatureError::Unsignable`：签发的 URL 或载荷不能签名 | 500 | `signature_unsignable` |
 | `CryptoError::Encode`：明文不能序列化 | 500 | `encrypt_failed` |
@@ -1120,7 +1120,7 @@ handler 签名是 `async fn(Ws) -> Result<(), AppErr>`，facade 的 `App::ws` �
 
 业务 TCP 的 write shutdown 成功且 handler 已交还 `Tcp`（返回或被停止时随 handler 丢弃；被移进别的 task 时不交还，该 task 里的 `recv` 随终止返回 `None`，`Tcp` 被 drop 后 socket 关闭）后，连接与 HTTP 一样做 lingering close：再用至多 1s、1 MiB 读掉对端在途数据才关闭 socket，对端在关闭前后继续发送也不会让 RST 冲掉已写出的尾帧；这段收尾不占 connection slot，名额、停机 drain 与取消规则同 5.1 节 HTTP 连接。
 
-Presence unbind、topic leave、Runtime connection removal、`kxed_connection_registered` 计数和 connection slot 都保留到 writer 完成或被 drop，再由独立 once guard 只清理一次；Runtime shutdown 同时受更早的全局绝对 deadline 约束。
+Presence unbind、topic leave、Runtime connection removal、`kxed_connection_registry_entries` 计数和 connection slot 都保留到 writer 完成或被 drop，再由独立 once guard 只清理一次；Runtime shutdown 同时受更早的全局绝对 deadline 约束。
 
 每个 Runtime 同时接纳的业务 WebSocket/TCP 连接数由 `server.connections.max`（默认 4096，1..=262144）决定，两种协议共用；`kxed_connection_limit` 输出上限，`kxed_connection_in_flight` 输出占用数。WebSocket 在产生 upgrade response 前、TCP 在 accept 后但在 split、connection queue、ConnMap 和 handler task 创建前执行 `try_acquire`：
 
@@ -1262,7 +1262,7 @@ UDP 不保证交付、顺序或不重复；需要确认和重试的业务在 pay
 - 停机：shutdown 在 binding cleanup 前原子 swap 为 `None`，之后的新 snapshot 同步返回 `Reject::Closed`；swap 前已取得的 snapshot 仍服从相同 queue 和 byte admission。
 - permit：byte permit 从 queue 跨 dequeue 持有到 `send_to` 完成或 datagram drop。Presence push 直接进入同一个 datagram queue，不创建每地址中间 channel 或 writer task。
 
-每个 Runtime 保留的 UDP 地址绑定数由 `server.udp.max_bindings`（默认 4096，1..=262144）决定，`kxed_udp_binding_in_flight` 输出当前数量，`kxed_udp_binding_limit` 输出上限，按 64 个 shard 存储；新地址容量用尽时 `bind` 返回 `Reject::Busy`，不会创建 Presence entry 或 per-address byte budget；被拒的 bind 按 `reason="capacity|closed|too_large"` 计入 `kxed_udp_binding_admission_reject_total`。同一地址 rebind 不额外占用容量：uid 不变且映射未被单登录抢占时只刷新活动时间，不分配新 `ConnId`，也不广播 Presence Put；uid 变化或旧映射已被抢占时用新 `ConnId` 替换旧映射。被单登录抢占的映射在该地址下一个入站数据报到达时解除，不再续期。地址默认 30 秒无新入站数据报后解除绑定。反向代理或 Load Balancer 的 UDP association timeout 必须覆盖该活动期，否则 server push 无法回到客户端。
+每个 Runtime 保留的 UDP 地址绑定数由 `server.udp.max_bindings`（默认 4096，1..=262144）决定，`kxed_udp_bindings` 输出当前数量，`kxed_udp_binding_limit` 输出上限，按 64 个 shard 存储；新地址容量用尽时 `bind` 返回 `Reject::Busy`，不会创建 Presence entry 或 per-address byte budget；被拒的 bind 按 `reason="capacity|closed|too_large"` 计入 `kxed_udp_binding_admission_reject_total`。同一地址 rebind 不额外占用容量：uid 不变且映射未被单登录抢占时只刷新活动时间，不分配新 `ConnId`，也不广播 Presence Put；uid 变化或旧映射已被抢占时用新 `ConnId` 替换旧映射。被单登录抢占的映射在该地址下一个入站数据报到达时解除，不再续期。地址默认 30 秒无新入站数据报后解除绑定。反向代理或 Load Balancer 的 UDP association timeout 必须覆盖该活动期，否则 server push 无法回到客户端。
 
 每个入站数据报只锁定它所在的 binding shard 来刷新 `last_seen`，不争用全局 binding mutex。expiry task 每 tick 最多从一个 shard 取出 64 个到期映射，复用回收 buffer，并在锁外执行 Presence unbind；满批时继续同一 shard，否则推进到下一 shard。因此清理成本有固定单次上限，不每秒扫描或复制整张表。
 
@@ -2316,7 +2316,7 @@ Resident 是进程集合上的有状态长期实体：每个 `(NAME, ResidentId)
 
 显式内存模式的 Task 放置每次调用读取 members 快照，短暂持有 sessions 锁，扫描至多 31 个远端成员，从已连接、当前 generation、external accepting、work intake 打开且具备 Task execution 资格的进程中取 `(queue_depth, NodeId)`，连同本机 queue depth 组成固定容量的负载快照。选路取最小 queue depth，按 NodeId 稳定打破同深度平局。默认持久 Normal 由数据库租约分配，不经这条负载路由。快照不持有 Session；尚未建立 Session 的成员不会替代可立即执行的本机或其他远端。实际发送只短暂读取当前 session map，并由 Session 内的 admission gate 原子镜像及不可变 capability mask 防御成员变化。成员离开、换 generation 或关闭 external admission 时先关闭镜像再退休 Session，因此过期选择返回 `Busy` 或 `PeerDead`，不会向已退休 generation 新增入队。
 
-发布的 Task queue depth 包含本机 ready、运行中的本机 Task，以及已取得 running 槽的入站远端执行；未到期的 scheduled Task 不计入。`kxed_task_running` 同时计入本机和远端执行，远端容量只在 handler 结束或取消完成后归还。
+发布的 Task queue depth 包含本机 ready、运行中的本机 Task，以及已取得 running 槽的入站远端执行；未到期的 scheduled Task 不计入。`kxed_task_running_items` 同时计入本机和远端执行，远端容量只在 handler 结束或取消完成后归还。
 
 产品支持最多 32 个活进程，运维视角的说明与超限时的表现见 [扩容指南](SCALING.md#32-个活进程上限)。32 来自全网状 session 与放置 agreement 探针的 O(N²) 代价：N=64 时每 tick 要发 4032 条探针、每进程 63 条 TCP session，ask 槽位与固定数组也要成倍放大，并重跑性能门禁；N>32 没有验证证据。每次成员采样按 NodeId 选择全局一致的最小 32 个节点作为有界 allowed projection；其中的进程最多保存 31 个远端成员，projection 外的本机不保存远端路由。观测到的完整活节点数仍进入 metric 和容量判断。topic、Presence 和 Task 都只消费有界 projection，session 也不超过 31 条。晚加入、进程退出和同 `fabric.node_id` 新 generation 都通过成员视图收敛。
 
@@ -2497,12 +2497,12 @@ standalone `PresenceRuntime::new` 的 shutdown 等待自有 reconcile task。调
 - Runtime：
   - 进程：`kxed_ready`、`kxed_build_info{kxed_version,app_version,hello_version,revision,panic_strategy}`（值恒为 1，`app_version` 来自 `App::version`，`revision` 来自编译期 `KXED_BUILD_REVISION`，缺省 `unknown`，`panic_strategy` 为 `abort` 或 `unwind`，就绪日志 `kxed ready` 带同名字段）、`kxed_handler_panic_total`、`kxed_handler_slow_polls_total{surface}`（单次 poll 超过 `server.slow_poll_threshold` 的次数）、`kxed_log_line_drop_total`（`kxed::logging` 安装的 stdout 写入器因缓冲写满丢弃的行数，应用自装 subscriber 时不导出）、`kxed_error_report_drop_total`（错误上报队列写满丢弃的事件数，没有注册 `ErrorReporter` 时不导出）、`kxed_dispatch_schema_mismatch_total{reason="decode|name|version"}`。
   - 长响应：`kxed_http_sse_drop_total`（`Sse::from_topic` 缓冲满丢弃的帧）、`kxed_http_grpc_stream_drain_cancel_total`（停机时以 CANCELLED 结束的流式 gRPC）。
-  - 连接：`kxed_connection_registered`、`kxed_connection_in_flight`、`kxed_connection_limit`、`kxed_connection_admission_reject_total{protocol,reason}`（reason 含 `busy` 与 `source_busy`）、`kxed_connection_read_timeout_total{protocol="tcp|websocket",reason="first_frame|read_idle"}`、`kxed_listener_error_total{protocol}`。
+  - 连接：`kxed_connection_registry_entries`、`kxed_connection_in_flight`、`kxed_connection_limit`、`kxed_connection_admission_reject_total{protocol,reason}`（reason 含 `busy` 与 `source_busy`）、`kxed_connection_read_timeout_total{protocol="tcp|websocket",reason="first_frame|read_idle"}`、`kxed_listener_error_total{protocol}`。
   - HTTP 请求：`kxed_http_request_in_flight`、`kxed_http_request_limit`、`kxed_http_request_admission_reject_total{reason}`、`kxed_http_responses_total{class}`、`kxed_http_handler_timeout_total`、`kxed_http_request_abandon_total{reason}`。
   - HTTP 耗时：`kxed_http_request_duration_seconds{method,route,class}`（histogram，桶 0.005..60 秒；route 取 `MatchedPath` 模板，未匹配为 `unmatched`，超过 1024 个 (method, route) 之后归入 `overflow`；计时从准入到 handler 返回响应头）。
   - HTTP operation：`kxed_http_operation_in_flight`、`kxed_http_operation_limit`、`kxed_http_operation_admission_reject_total{reason}`。
 - Task：
-  - 队列与容量：`kxed_task_ready_items`、`kxed_task_ready_bytes`、`kxed_task_scheduled_items`、`kxed_task_scheduled_bytes`、`kxed_task_running`、`kxed_task_roots`、`kxed_task_children`、`kxed_task_results_items`、`kxed_task_results_bytes`、`kxed_task_result_reserved_bytes`。
+  - 队列与容量：`kxed_task_ready_items`、`kxed_task_ready_bytes`、`kxed_task_scheduled_items`、`kxed_task_scheduled_bytes`、`kxed_task_running_items`、`kxed_task_roots`、`kxed_task_children`、`kxed_task_results_items`、`kxed_task_results_bytes`、`kxed_task_result_reserved_bytes`。
   - 执行与结果：`kxed_task_start_total{mode,trigger}`、`kxed_task_terminal_total{mode,state}`、`kxed_task_reject_total{scope,reason}`、`kxed_task_attempt_total{outcome}`、`kxed_task_panic_total{phase}`、`kxed_task_settlement_ignore_total{reason}`、`kxed_task_cancel_total{outcome}`、`kxed_task_result_read_total{outcome}`、`kxed_task_control_reject_total{reason}`、`kxed_task_duration_seconds{mode,state,name}`（histogram）、`kxed_task_queue_wait_seconds{queue,name}`（histogram）、`kxed_task_unexplained_records_total{outcome="held|settled|foreign_format"}`。
   - 路由与跨进程：`kxed_task_route_total{scope}`、`kxed_task_remote_execute_total{outcome}`、`kxed_task_remote_reject_total{reason}`、`kxed_task_handoff_total{outcome}`。
   - 存储：`kxed_task_storage_error_total{operation}`、`kxed_task_storage_operation_total{operation}`、`kxed_task_storage_operation_seconds_total{operation}`、`kxed_task_storage_degraded`、`kxed_task_storage_clock_jump_total{direction="forward|backward"}`、`kxed_task_storage_clock_offset_seconds`、`kxed_task_unregistered_name_records`（启动普查时没有声明或别名认领的未结束记录数）。
@@ -2516,7 +2516,7 @@ standalone `PresenceRuntime::new` 的 shutdown 等待自有 reconcile task。调
   - `kxed_fabric_peak_live_nodes` 在对端优雅退出（Departing）时下降，crash 缩容后由 `Running::reset_fabric_peak_live_nodes()` 复位。
 - Presence：uid 数、远端 connection push reject、`kxed_connection_wire_drop_total`，以及快照同步的 `kxed_presence_sync_failure_total{reason}`、`kxed_presence_sync_complete_total`、`kxed_presence_sync_failing_peers`、`kxed_presence_resync_request_total`、`kxed_presence_missed_delivery_total`、`kxed_presence_peer_decode_reject_total{operation}`、`kxed_presence_sequence_ahead_reject_total` 和 `kxed_presence_clock_rebase_total`。
 - Resident 与放置：
-  - 实体与邮箱：`kxed_resident_active`、`kxed_resident_instance_limit`、`kxed_resident_mailbox_depth`、`kxed_resident_mailbox_bytes`、`kxed_resident_mailbox_reject_total{reason}`、`kxed_resident_mailbox_drop_total`。
+  - 实体与邮箱：`kxed_resident_instances`、`kxed_resident_instance_limit`、`kxed_resident_mailbox_depth`、`kxed_resident_mailbox_bytes`、`kxed_resident_mailbox_reject_total{reason}`、`kxed_resident_mailbox_drop_total`。
   - 激活与停用：`kxed_resident_activate_total{outcome}`、`kxed_resident_activate_reject_total{reason}`、`kxed_resident_activate_in_flight`、`kxed_resident_activate_seconds_total`、`kxed_resident_deactivate_total{reason}`、`kxed_resident_deactivate_force_total`、`kxed_resident_deactivate_panic_total`、`kxed_resident_deactivate_in_flight`、`kxed_resident_deactivate_seconds_total`、`kxed_resident_supersede_total`。
   - 调用：`kxed_resident_call_total{outcome}`、`kxed_resident_handle_total{source,outcome}`、`kxed_resident_handle_in_flight{source}`、`kxed_resident_handle_seconds_total{source}`、`kxed_resident_call_from_event_total`、`kxed_resident_notify_forward_total`、`kxed_resident_notify_drop_total{reason}`、`kxed_resident_redirect_total`、`kxed_resident_release_total{outcome}`、`kxed_resident_call_retry_total`、`kxed_resident_call_abandon_total`。
   - tick：`kxed_resident_tick_total`、`kxed_resident_tick_error_total`、`kxed_resident_tick_in_flight`、`kxed_resident_tick_seconds_total`。
@@ -2527,10 +2527,10 @@ standalone `PresenceRuntime::new` 的 shutdown 等待自有 reconcile task。调
   - 转发与扇出：`kxed_livecell_locate_total{outcome}`、`kxed_livecell_forward_total{operation,outcome}`、`kxed_livecell_forward_seconds_total{operation}`、`kxed_livecell_forward_owner_total{operation,outcome}`、`kxed_livecell_forward_owner_seconds_total{operation}`、`kxed_livecell_forward_in_flight_reject_total`、`kxed_livecell_forward_rate_reject_total`、`kxed_livecell_relay_total{target,outcome}`、`kxed_livecell_relay_asset_drop_total`、`kxed_livecell_push_drop_total{reason}`、`kxed_livecell_remount_total{outcome}`。
   - 页面与会话：`kxed_livecell_pages`、`kxed_livecell_sessions`、`kxed_livecell_replay_bytes{name}`、`kxed_livecell_mount_capacity_reject_total`、`kxed_livecell_retiring_components`、`kxed_livecell_command_busy_reject_total`、`kxed_livecell_session_push_lag_total`。
   - 上传：`kxed_livecell_upload_in_flight_bytes`、`kxed_livecell_upload_budget_reject_total`、`kxed_livecell_upload_handler_total{outcome}`、`kxed_livecell_upload_handler_seconds_total`、`kxed_livecell_upload_store_degraded`、`kxed_livecell_upload_discard_total{outcome}`、`kxed_livecell_upload_cleanup_fallback_total`。
-  - 分块流：`kxed_livecell_stream_active`、`kxed_livecell_stream_bytes_total`、`kxed_livecell_stream_reject_total`。
+  - 分块流：`kxed_livecell_streams`、`kxed_livecell_stream_bytes_total`、`kxed_livecell_stream_reject_total`。
   - i18n：`kxed_livecell_i18n_missing_total{locale}`，文案回退到 key 本身时计数，回退到默认语言或 `en` 不计。
   - 三个 `*_seconds_total` 单位为秒（6 位小数）。
-  - 接公开连接且 `livecell.forward.enabled` 不是 `false` 的进程（含 N=1 下的 `auto`）输出全部 forward family 与三个 `kxed_livecell_stream_*`；`livecell.forward.enabled = false` 或不接公开连接的进程不输出 `kxed_livecell_stream_*`。
+  - 接公开连接且 `livecell.forward.enabled` 不是 `false` 的进程（含 N=1 下的 `auto`）输出全部 forward family 与分块流的 `kxed_livecell_streams`、`kxed_livecell_stream_*`；`livecell.forward.enabled = false` 或不接公开连接的进程不输出这三个 family。
 - 官方 HTTP plugin（分别在启用 `security`、任一 session feature、`auth` 与 `authz` feature 时输出，plugin 未注册也以零值或 `# TYPE` 行占位），标签取值见 [DESIGN 18.2](DESIGN.md#182-metrics)：
   - security：`kxed_security_reject_total{reason}`，reason 只有 `body_limit`、`rate_limit`、`forwarded_header`、`websocket_origin`、`csrf`、`rate_backend` 六个；`kxed_security_forwarded_header_ignore_total` 统计按连接对端计 key 却带转发头的请求：`trusted_proxy.policy` 为 `unset` 或 `peer`，或连接对端不在非空的 `trusted_proxy.cidrs` 内。
   - session：`kxed_session_evict_total`、`kxed_session_anonymous_evict_total`、`kxed_session_record_reject_total{operation}`、`kxed_session_backend_error_total{operation}`、`kxed_session_sweep_failure_total`。

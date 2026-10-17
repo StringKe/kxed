@@ -72,7 +72,7 @@ pub(super) async fn pages(window: Duration) -> Result<Report, String> {
         max_pages_per_session: MAX_PAGES_PER_SESSION,
         ..LivecellLimits::default()
     };
-    let plugin = LivecellPlugin::limits(limits)?
+    let plugin = LivecellPlugin::with_limits(limits)?
         .page(pages::PAGE_PATH, || Tick { count: 0 })
         .map_err(|error| error.to_string())?;
     let running = App::new()

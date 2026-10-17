@@ -241,6 +241,6 @@ async fn a_busy_old_page_that_outlasts_the_lock_wait_is_counted_and_kept() {
     assert_eq!(
         runtime.metrics_snapshot().pages,
         2,
-        "the old page stays until resume_ttl"
+        "the old page stays until resume_idle_timeout"
     );
 }

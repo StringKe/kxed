@@ -58,7 +58,7 @@ pub struct Skeleton {
     blocks: Vec<SkeletonBlock>,
     active: bool,
     round: bool,
-    size: Size,
+    size: Closure<Size>,
     label: Closure<String>,
     loading: Closure<bool>,
     content: Option<SchemaSource>,
@@ -80,7 +80,7 @@ impl Skeleton {
             blocks: Vec::new(),
             active: false,
             round: false,
-            size: Size::Md,
+            size: Closure::value(Size::Md),
             label: crate::i18n::msg("sdui-loading"),
             loading: Closure::value(true),
             content: None,
@@ -148,8 +148,8 @@ impl Skeleton {
     }
 
     /// 按钮与输入占位条的高度档位，取它替代的控件同一档；不设时跟随所在字段或工具条的档位。
-    pub fn size(mut self, size: Size) -> Self {
-        self.size = size;
+    pub fn size(mut self, size: impl IntoClosure<Size>) -> Self {
+        self.size = size.into_closure();
         self
     }
 
@@ -229,7 +229,7 @@ impl SchemaComponent for Skeleton {
         if self.round {
             root = root.class("kxed-skeleton-round");
         }
-        if let Some(size) = self.size.data_value() {
+        if let Some(size) = self.size.get(context).data_value() {
             root = root.data("kxed-size", size);
         }
         root.child(screen_reader_text(&self.label.get(context)))

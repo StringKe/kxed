@@ -5,7 +5,7 @@ const FRAMES: u32 = 200;
 async fn open_connections(http: std::net::SocketAddr) -> u64 {
     metric_value(
         &http_get(http, "/metrics").await.1,
-        "kxed_connection_registered",
+        "kxed_connection_registry_entries",
     )
 }
 

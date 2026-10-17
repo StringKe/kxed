@@ -189,8 +189,8 @@ fn wait_for_sleep_executor(id: &str) -> Result<u16> {
     while Instant::now() < deadline {
         let response = get(http_a(), &format!("/tasks/{id}"))?;
         let status = json_string(&body_text(&response)?, "status")?;
-        let running_a = metric(http_a(), "kxed_task_running")?;
-        let running_b = metric(http_b(), "kxed_task_running")?;
+        let running_a = metric(http_a(), "kxed_task_running_items")?;
+        let running_b = metric(http_b(), "kxed_task_running_items")?;
         let observed = match (status.as_str(), running_a, running_b) {
             ("running", 1.0, 0.0) => Some(http_a()),
             ("running", 0.0, 1.0) => Some(http_b()),

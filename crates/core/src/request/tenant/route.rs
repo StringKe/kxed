@@ -109,5 +109,5 @@ fn misconfigured(param: &str) -> AppErr {
         StatusCode::INTERNAL_SERVER_ERROR,
         "invalid tenant route declaration",
     )
-    .with_code("invalid_tenant_route")
+    .with_code("tenant_invalid_route")
 }

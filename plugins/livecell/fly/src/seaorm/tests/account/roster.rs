@@ -74,7 +74,7 @@ pub(super) async fn a_disabled_account_cannot_sign_in(db: &DatabaseConnection) {
     let AccountLogin::Authenticated(before) =
         accounts.login("alice", PASSWORD, source(1)).await.unwrap()
     else {
-        panic!("alice has no second factor");
+        panic!("alice has no two-factor secret");
     };
     let pending = challenge(accounts, "dave").await;
 
@@ -126,7 +126,7 @@ pub(super) async fn a_disabled_account_cannot_sign_in(db: &DatabaseConnection) {
 }
 
 /// 清除第二因素后只凭密码登录，恢复码一并清掉，清除前的 session 失效。
-pub(super) async fn an_administrator_clears_a_lost_second_factor(db: &DatabaseConnection) {
+pub(super) async fn an_administrator_clears_a_lost_two_factor_secret(db: &DatabaseConnection) {
     let fixture = fixture(db).await;
     let accounts = &fixture.accounts;
     add_recovery_code(db, fixture.dave).await;
@@ -236,7 +236,7 @@ pub(super) async fn a_referenced_account_is_kept(db: &DatabaseConnection) {
 }
 
 /// 清恢复码失败时新密钥与新安全戳一并回滚：旧密钥、旧 session 与旧恢复码保持原样，重跑命令才整体生效。
-pub(super) async fn a_failed_import_keeps_the_previous_second_factor(db: &DatabaseConnection) {
+pub(super) async fn a_failed_import_keeps_the_previous_two_factor_secret(db: &DatabaseConnection) {
     let fixture = fixture(db).await;
     let accounts = &fixture.accounts;
     let before = stored(db, fixture.dave).await;

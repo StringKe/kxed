@@ -12,7 +12,7 @@ use std::future::Future;
 use std::time::{Duration, UNIX_EPOCH};
 
 /// 从开始启用到提交第一个码之间允许的时长，过期后重新开始。
-pub const TOTP_SETUP_TTL: Duration = Duration::from_secs(600);
+pub const TOTP_SETUP_LIFETIME: Duration = Duration::from_secs(600);
 
 /// 确认与重新生成时一次给出的恢复码条数，与 Fortify 相同。
 pub const RECOVERY_CODE_COUNT: usize = 8;
@@ -95,7 +95,7 @@ impl<A: TotpAccounts> TotpSetup<A> {
         Ok(TotpEnrollment {
             setup: self
                 .signer
-                .sign_token(&self.purpose, &setup, TOTP_SETUP_TTL)?,
+                .sign_token(&self.purpose, &setup, TOTP_SETUP_LIFETIME)?,
             uri: secret.provisioning_uri(issuer, account),
             secret: setup.secret,
         })

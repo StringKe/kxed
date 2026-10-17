@@ -225,7 +225,7 @@ Elasticsearch 与 OpenSearch 不能就地改已有字段的类型（例如 `keyw
 | 指标 | 类型 | 含义 |
 |---|---|---|
 | `kxed_search_sync_lag_seconds{index}` | gauge | 最旧未处理 outbox 行的年龄，无积压为 0；成功的一轮结束时刷新，每个 relay 至多每 5 秒刷新一次 |
-| `kxed_search_sync_pending{index}` | gauge | 未处理 outbox 行数，含退避与租用中的行，刷新时机同上 |
+| `kxed_search_sync_pending_rows{index}` | gauge | 未处理 outbox 行数，含退避与租用中的行，刷新时机同上 |
 | `kxed_search_sync_ops_total{index,outcome}` | counter | `outcome` 为 `applied`、`ignored`、`retryable`、`failed`、`unavailable`、`reissued`、`abandoned`（本轮截止时放弃、保持租约等待重领的 key） |
 | `kxed_search_sync_batches_total` | counter | 提交给引擎的批次数 |
 | `kxed_search_sync_relay_round_failure_total` | counter | 返回错误的 relay 轮次，多为数据库不可用 |

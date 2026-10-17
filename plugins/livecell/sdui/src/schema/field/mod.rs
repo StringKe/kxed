@@ -68,7 +68,7 @@ pub struct Field {
     pub debounce: Closure<Duration>,
     pub inline: Closure<bool>,
     /// 控件档位写在字段外壳的 `data-kxed-size` 上，外壳内的输入框、面板与选项都按它取高度。
-    pub size: Size,
+    pub size: Closure<Size>,
     pub wrapper_data: Closure<String>,
     pub visible: Closure<bool>,
     pub alpine: Vec<(Closure<String>, Closure<String>)>,
@@ -125,7 +125,7 @@ impl Field {
             live: None,
             debounce: Closure::value(Duration::from_millis(150)),
             inline: Closure::value(false),
-            size: Size::Md,
+            size: Closure::value(Size::Md),
             wrapper_data: Closure::value("{}".to_string()),
             visible: Closure::value(true),
             alpine: Vec::new(),

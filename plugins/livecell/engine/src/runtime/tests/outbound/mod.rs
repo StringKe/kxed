@@ -44,7 +44,7 @@ fn try_new_rejects_every_zero_runtime_budget() {
             ..base
         },
         LivecellLimits {
-            resume_ttl: Duration::ZERO,
+            resume_idle_timeout: Duration::ZERO,
             ..base
         },
         LivecellLimits {

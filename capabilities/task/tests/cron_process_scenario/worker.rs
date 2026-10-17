@@ -10,9 +10,9 @@ use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
 use std::time::Duration;
 
-const HOST: &str = "KXED_TEST_TASK_WORKER_HOST";
-const DIRECTORY: &str = "KXED_TEST_TASK_WORKER_DIRECTORY";
-const SHUTDOWN_WINDOW: &str = "KXED_TEST_TASK_WORKER_SHUTDOWN_MS";
+const HOST: &str = "KXED_TEST_TASK_CHILD_WORKER_HOST";
+const DIRECTORY: &str = "KXED_TEST_TASK_CHILD_WORKER_DIRECTORY";
+const SHUTDOWN_WINDOW: &str = "KXED_TEST_TASK_CHILD_WORKER_SHUTDOWN_MS";
 /// 场景断言每个 occurrence 只执行一次，前提是在跑的租约不丢：共享 TiDB 在并发 DDL 下单条续租可编译 0.5s 以上，
 /// 超过 400ms 的 control_timeout；1.5s 租期只容得下约 1s 的连续未确认，这里留出约 3s。
 const WORKER_LEASE: Duration = Duration::from_millis(4500);
@@ -36,7 +36,7 @@ pub(super) fn append(path: &Path, value: &str) {
 /// 子进程入口：看到 `{host}.drain` 时走 `PluginManager::shutdown`，与 App 收到 SIGTERM 后的 begin_drain、drain、shutdown 同一条路径。
 pub async fn serve(store: Arc<dyn TaskStore>) {
     let host: u32 = std::env::var(HOST)
-        .expect("KXED_TEST_TASK_WORKER_HOST is set by CronWorker::start")
+        .expect("KXED_TEST_TASK_CHILD_WORKER_HOST is set by CronWorker::start")
         .parse()
         .unwrap();
     let directory = PathBuf::from(std::env::var_os(DIRECTORY).expect("worker directory"));

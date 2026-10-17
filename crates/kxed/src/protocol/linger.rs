@@ -59,11 +59,11 @@ impl LingerBudget {
 pub(crate) fn render_linger_metrics(output: &mut String) {
     let _ = writeln!(
         output,
-        "# HELP kxed_http_linger_active Closed connections still draining unread peer input."
+        "# HELP kxed_http_linger_connections Closed connections still draining unread peer input."
     );
-    let _ = writeln!(output, "# TYPE kxed_http_linger_active gauge");
+    let _ = writeln!(output, "# TYPE kxed_http_linger_connections gauge");
     let active = LINGER.capacity - LINGER.slots.available_permits();
-    let _ = writeln!(output, "kxed_http_linger_active {active}");
+    let _ = writeln!(output, "kxed_http_linger_connections {active}");
     let _ = writeln!(
         output,
         "# HELP kxed_http_linger_skip_total Connections closed without lingering because the linger capacity was full."

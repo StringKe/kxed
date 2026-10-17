@@ -7,7 +7,7 @@ use futures_util::future::{ready, Either, Ready};
 use std::task::{Context, Poll};
 use tower::{Layer, Service};
 
-/// 只放行带有效签名的请求，签名由 [`super::Signer::sign_url`] 签发：无效或过期返回 403、code `invalid_signature`，
+/// 只放行带有效签名的请求，签名由 [`super::Signer::sign_url`] 签发：无效或过期返回 403、code `signature_invalid`，
 /// `app.key` 未配置返回 500、code `app_key_missing`。挂在嵌套路由上时按原始 URI 校验，与签发时的地址一致。
 pub fn require_signature() -> RequireSignatureLayer {
     RequireSignatureLayer

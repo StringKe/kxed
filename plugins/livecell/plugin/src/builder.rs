@@ -17,7 +17,7 @@ impl LivecellPlugin {
     }
 
     /// 按给定的 page、连接与上传上限构造；上限不合法时返回原因。
-    pub fn limits(limits: LivecellLimits) -> Result<Self, String> {
+    pub fn with_limits(limits: LivecellLimits) -> Result<Self, String> {
         Ok(Self::from_runtime(LivecellRuntime::with_limits(limits)?))
     }
 

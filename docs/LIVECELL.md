@@ -566,23 +566,23 @@ WebSocket 断线重连采用 full jitter：第 n 次的等待在 0 到 min(30 s,
 | `max_notifications_per_session` | 128 |
 | `notification_channel_capacity` | 128 |
 | `max_session_push_bytes` | 16 MiB |
-| `resume_ttl` | 300 s |
-| `unconnected_ttl` | 60 s |
+| `resume_idle_timeout` | 300 s |
+| `unconnected_idle_timeout` | 60 s |
 | `connection_idle_timeout` | 30 s |
 | `sweep_interval` | 30 s |
 | WS 回推通道字节（接入节点常量，不是 `LivecellLimits` 字段） | 32 MiB |
 
 `notification_channel_capacity` 按条数、`max_session_push_bytes` 按字节限制每个 session 的推送通道。一次 `push`、`realtime`、`broadcast` 只构造一份载荷，发给多个 session 时共享同一份；每条推送按校验时算出的序列化字节计入目标 session 的预算，直到全部 receiver 读走并处理完或槽位被覆盖才归还。通道里已有未归还的字节、再加这一条会越过 `max_session_push_bytes` 时，这条推送不进入通道，改投一个落后标记，adapter 按通道 lagging 处理，向适用的连接投递 `livecell:realtime-lagged`，次数计入 `kxed_livecell_session_push_lag_total`；空通道总接纳一条，单条最大的推送不会被永远拒绝，被改投的 session 不计入 `push` 等方法返回的投递数。
 
-`connection_idle_timeout` 是活跃连接被视为存活的窗口：有连接且 `connection_seen` 在窗口内的 page 不按 `resume_ttl` 过期，`push`、`realtime`、`broadcast` 与 `notify` 也只把这样的 page 与 `resume_ttl` 内有活动的 page 当作投递目标。本地 WebSocket 每 `connection_idle_timeout / 3` 刷新一次；跨节点代理的连接只靠接入节点的 keepalive 刷新，其周期是 `livecell.forward.connection_idle_timeout / 3`，必须短于 owner 的 `connection_idle_timeout`。
+`connection_idle_timeout` 是活跃连接被视为存活的窗口：有连接且 `connection_seen` 在窗口内的 page 不按 `resume_idle_timeout` 过期，`push`、`realtime`、`broadcast` 与 `notify` 也只把这样的 page 与 `resume_idle_timeout` 内有活动的 page 当作投递目标。本地 WebSocket 每 `connection_idle_timeout / 3` 刷新一次；跨节点代理的连接只靠接入节点的 keepalive 刷新，其周期是 `livecell.forward.connection_idle_timeout / 3`，必须短于 owner 的 `connection_idle_timeout`。
 
 接入节点的 WebSocket 回推通道不在 `LivecellLimits` 里，每通道排队 32 条完整消息、组装中至多 4 条，排队中与组装中消息的帧字节合计不超过 32 MiB（2 × 浏览器 response 硬上限 16 MiB）；空通道总接纳一条消息，超出时与排队满一样整条丢弃并在下一次写出前补一条 `livecell:realtime-lagged`。
 
-自定义配置只能通过 `LivecellRuntime::with_limits` 或 `LivecellPlugin::limits` 进入运行时，零容量、零时长和超出 browser protocol 硬上限的组合会在启动前返回错误；`LivecellPlugin::build` 再次执行同一校验并追加 WebSocket chunk capacity 检查。任意业务 component 内部 Rust state 的内存大小不由 Livecell 自动计量，component 自身仍必须采用有界集合。
+自定义配置只能通过 `LivecellRuntime::with_limits` 或 `LivecellPlugin::with_limits` 进入运行时，零容量、零时长和超出 browser protocol 硬上限的组合会在启动前返回错误；`LivecellPlugin::build` 再次执行同一校验并追加 WebSocket chunk capacity 检查。任意业务 component 内部 Rust state 的内存大小不由 Livecell 自动计量，component 自身仍必须采用有界集合。
 
 重放用的三个回放环按条数和序列化字节同时限额：每个 page 的已处理 outcome 队列不超过 `max_dedup_events` 条与 `max_processed_bytes` 字节，全局 retired 队列与 remount 回放队列各自不超过 `max_retired_events` 条与 `max_replay_bytes` 字节；超出时淘汰最旧条目，最新一条总保留。已处理 outcome 队列只服务浏览器对最近命令的重放，进程为它常驻的内存上界约为 `max_pages ×（max_processed_bytes + 一条 request 加 response）`，默认约 4096 × 1 MiB 再加每 page 最新一条。store 快照预算与待提交上传票据上限不在 `LivecellLimits` 里，唯一入口是 `LivecellRuntime::host_limits`，未调用时分别为 256 KiB 与 256。retired 队列只收退役 page 的结果：Navigate、Drop 与事件内导航写入自身结果，page 被摘除时只把它已处理 outcome 队列里最新的一条迁入（浏览器每个 page 同一时刻只有一条命令在途，更早的结果都已送达），普通事件不直接写入这只全局队列，每次退役至多占用两条名额。全局两只回放环按 page token 加 event_id 建索引，page 内队列按 event_id 建索引，每条命令查回放不随队列长度线性扫描。
 
-resume lease 按 page 记录最近有效请求时间和活动连接数，page 在仍有连接或距最近活动不足 `resume_ttl` 时视为存活；浏览器从未出示过本页凭据的 page 改按 `resume_ttl` 与 `unconnected_ttl` 的较小值判定，不带凭据的首屏 GET 因此不能按完整恢复窗口占住名额；WebSocket 握手与核对过 connection 和 CSRF 的 HTTP 命令都算出示凭据，导航与重挂产物继承同 session 旧 page 的这一状态，降级为 HTTP-only 的页面因此按 `resume_ttl` 保留；同一 session 的在线 page 不能延长其他 page 的生命周期。
+resume lease 按 page 记录最近有效请求时间和活动连接数，page 在仍有连接或距最近活动不足 `resume_idle_timeout` 时视为存活；浏览器从未出示过本页凭据的 page 改按 `resume_idle_timeout` 与 `unconnected_idle_timeout` 的较小值判定，不带凭据的首屏 GET 因此不能按完整恢复窗口占住名额；WebSocket 握手与核对过 connection 和 CSRF 的 HTTP 命令都算出示凭据，导航与重挂产物继承同 session 旧 page 的这一状态，降级为 HTTP-only 的页面因此按 `resume_idle_timeout` 保留；同一 session 的在线 page 不能延长其他 page 的生命周期。
 
 adapter 以 `livecell-page-sweep` managed task 按 `sweep_interval` 周期调用 `sweep_expired`，sweep 的睡眠与释放两段都响应 plugin stop，被打断的释放回到队列由 shutdown 收尾。runtime 只在 mount 遇到满载时全量清理过期 page 后再判定一次名额，常态 mount 不扫描 lease；connect 与 command handle 前只复核命令指向的 page（重放退役 page 时连同其后继 page），topic push 前只复核该 topic 的订阅 page；断线不能永久保留 component 或 topic membership。
 
@@ -686,7 +686,7 @@ field store 只记客户端写过的路径。下标写入与全部 `$field.*` �
 | 同上，启动时是单进程 | 在运行期首次观察到集群成员（`is_cluster_observed`）时激活上述三项，`recovery = auto` 同时打开 |
 | `forward.enabled` 不激活，`recovery = auto` | recovery 单独等待 membership 出现集群成员后打开 |
 | `forward.enabled = true` 而进程不接公开连接 | build 失败，`config check` 预检同样报错 |
-| `forward.enabled = false`，或 `auto` 且不接公开连接 | 不建转发器，不输出 `kxed_livecell_stream_*` |
+| `forward.enabled = false`，或 `auto` 且不接公开连接 | 不建转发器，不输出 `kxed_livecell_streams` 与 `kxed_livecell_stream_*` |
 | 命令进程（`./app <command>` 的启动档命令） | 不建转发器，`forward.enabled` 的取值不参与判定 |
 
 这几行由 `SwitchMode::forward_builds` 一处判定，build、start 与预检共用。命令进程读的是服务进程的部署配置，又总是不接公开连接、不加入集群：配置里显式的 `forward.enabled = true` 在命令进程里按 `false` 处理，同一份配置下 `config check` 与每条启动档命令的结论一致，不必为命令另备一份配置。split 拓扑的后台进程（`server.public.enabled = false`、带 `fabric.seeds`）保持缺省 `auto` 即可启动：它不铸造 token，没有 page 会被转发进来。
@@ -695,7 +695,7 @@ field store 只记客户端写过的路径。下标写入与全部 `$field.*` �
 
 pinned tag 是固定 context 的 blake3 派生值，不具有完整性认证。客户端可以从合法 token 读出 tag，因此它只用于归址，不能作为身份凭证。owner 校验 page、session、connection、CSRF 与 Viewer；不存在的 page 返回 `PageNotFound`，不存在的 session 不能指定远端创建页面。接入节点的转发和重挂仍受并发、来源速率与 page 容量限制。
 
-`Locality::Gone` 是活性超时，不证明 owner 已经终止。本机旧 page 在重挂时仍有命令持锁的，重挂照常建新页，旧页在命令结束后按同一 viewer 与 session 摘除；等锁至多 `command_timeout`，期限内拿不到锁时计入 `command_lock_timeouts` 并按窗口合并告警，旧页留到 `resume_ttl`；拿到锁时 runtime 已进入 drain 就不在这里摘除，旧页交给 shutdown 统一释放；摘除开始后才进入 drain 的，shutdown 在停机窗口内等这次 `drop_component` 结束，超过 `drop_timeout` 时计入 `drop_timeouts`。重挂成功后，adapter 向可见 peer 发送旧 page 的 Retire 消息，消息携带发起重挂的浏览器 session cookie；接收方只在该 page 登记于这个 session 时幂等 drop，只知道 page token 的请求摘不掉别人的页面，没有 session cookie 的重挂不广播。该投递尽力而为，不是 fencing 或一致性屏障；分区、暂停或背压可能阻止作废到达，旧 page 仍按自己的 lease 与 `resume_ttl` 回收。
+`Locality::Gone` 是活性超时，不证明 owner 已经终止。本机旧 page 在重挂时仍有命令持锁的，重挂照常建新页，旧页在命令结束后按同一 viewer 与 session 摘除；等锁至多 `command_timeout`，期限内拿不到锁时计入 `command_lock_timeouts` 并按窗口合并告警，旧页留到 `resume_idle_timeout`；拿到锁时 runtime 已进入 drain 就不在这里摘除，旧页交给 shutdown 统一释放；摘除开始后才进入 drain 的，shutdown 在停机窗口内等这次 `drop_component` 结束，超过 `drop_timeout` 时计入 `drop_timeouts`。重挂成功后，adapter 向可见 peer 发送旧 page 的 Retire 消息，消息携带发起重挂的浏览器 session cookie；接收方只在该 page 登记于这个 session 时幂等 drop，只知道 page token 的请求摘不掉别人的页面，没有 session cookie 的重挂不广播。该投递尽力而为，不是 fencing 或一致性屏障；分区、暂停或背压可能阻止作废到达，旧 page 仍按自己的 lease 与 `resume_idle_timeout` 回收。
 
 因此短暂的页面并存仍然可能发生。页面 mount 不能承担全局唯一资源占用；业务副作用需要 service 的持久幂等约束。有状态实体的唯一归属与接管由独立的 [Resident 合同](RESIDENT.md) 保证。
 
@@ -838,7 +838,7 @@ shutdown 清空 topic 与 session 索引，并发调用各 page 与待释放队�
 - 当代理节点确认 owner 节点已离线并走完 `gone_grace` 时，返回 `StatusCode::OK` 且携带 `{"kind":"remount","reason":"gone"}` 的 remount 信号；owner 可达但拒绝服务时 `reason` 为 `unavailable`；
 - 信号体回显触发命令的 `event_id`。HTTP 转发、WebSocket 代理与本机死 page 三条合成路径都回显，没有触发命令的推送帧不带该字段。浏览器靠它让在途命令失败并复位命令队列；缺了它 remount 命令发不出去；
 - 浏览器 runtime 拦截 remount 信号后，抓取当前 DOM 表单脏值并与服务端此前同步的 `data-livecell-store` 快照合并，发起全新的 `remount` 请求。合并结果展开成 `field:` 更新时，对象只在每个键都是普通路径段（非空、不含 `.`、不是 `$ref`、数字键或以 `@` 开头的键）且子路径不超出段数上限时逐键展开，否则与数组一样整值写回；根层无法寻址的键（含 `.`、空串或 `$ref`）不回放。超出条数或字节预算时整个集合一起丢弃、由新组件 state 生效，不会在数组中间留下空条目；指向快照里没有的数组的脏值下标路径单独发送，由服务端按新 page 首屏渲染的集合登记建立数组。带身份段的脏值路径不写进快照数组，单独发送并排在它所在的整份数组之后，由服务端在回放时按身份找条目。回放数组里的引用按 7.1 绑定到新取回的组件 state，绑不上的集合整份丢弃；某条更新会使 store 越过 `max_field_store_bytes`，或路径超出段数、单个下标与可新建元素总量上限时只丢弃这一条，store 保持该条之前的样子、对应字段显示新组件 state，后续放得下的更新照常回放，重挂不因这些上限失败（浏览器原样重发同一份快照只会耗尽重挂预算）。`Remounted::restored` 只计实际写入的更新；
-- 新节点重新 `mount` 组件，重挂后恢复表单输入值与页面布局。重挂在 `resume_ttl` 内按 `(旧 page token, event_id)` 幂等回放，重复提交返回同一结果而不新建 page。本机旧 page 仍存活时，只有同一 viewer 且携带同一 session cookie 的重挂才摘除它并复用它的容量名额，缺 cookie 的请求只新建自己的 page；
+- 新节点重新 `mount` 组件，重挂后恢复表单输入值与页面布局。重挂在 `resume_idle_timeout` 内按 `(旧 page token, event_id)` 幂等回放，重复提交返回同一结果而不新建 page。本机旧 page 仍存活时，只有同一 viewer 且携带同一 session cookie 的重挂才摘除它并复用它的容量名额，缺 cookie 的请求只新建自己的 page；
 - `livecell.forward` 关闭而 `livecell.recovery` 开启时，`ClientKind::Remount` 的 POST 直接走本地重挂并返回 morph，不会再回一条 remount 信号。
 - 一次重挂进行中时，后到的重挂请求（上传 Gone、revision 分叉、另一条 remount 信号）不另起一次，等待同一次重挂的结论；重挂在抓取表单态阶段抛错时按一次失败计入预算，命令泵恢复。
 
@@ -944,7 +944,7 @@ topic 消息转换为核心可消费的结果：
 | 输出 | `effect`、`morph`、`patch`、`notify` 与 `write_field` 生效；`navigate`、`dispatch` 与 `add_error` 只属于命令回执，在 `info` 里被丢弃，换页用 `redirect` |
 | 大小 | `topic`、`name` 与序列化后的 `payload` 合计不超过 `MAX_TOPIC_MESSAGE_BYTES`（32 KiB），超出时返回 `RuntimeError::ResourceLimit`，本机与集群都不投递 |
 | 没有实现 `info` 的页面 | 收到消息时什么也不做，不重渲染 |
-| WebSocket 断开、page 仍在 `resume_ttl` 内 | `info` 照常执行、组件状态已变，渲染与推送一样随断线丢失，`connect` 不补发，浏览器页面到下一条命令的整页渲染或下一次 `publish` 才追上 |
+| WebSocket 断开、page 仍在 `resume_idle_timeout` 内 | `info` 照常执行、组件状态已变，渲染与推送一样随断线丢失，`connect` 不补发，浏览器页面到下一条命令的整页渲染或下一次 `publish` 才追上 |
 
 N>1 时 `publish` 在本机分发之后，经 relay tell 把消息本身发给其余存活节点，接收节点调 `LivecellRuntime::publish_relayed` 只在本机分发、不再扇出，渲染始终发生在持有 page 的节点上，同一份按某个 viewer 渲染的 HTML 不会离开本机。发送与投递计入 `kxed_livecell_relay_total{target="topic"}`；tell 尽力而为，丢失的消息不补发；新旧节点混跑时旧节点按畸形帧丢弃这类 relay。
 
@@ -1006,7 +1006,7 @@ Fly Resource service 里 `?` 把 `call` 的失败按 `resource_error_of(error)`�
 6. page close/drop 后退订，后续 push 不投递到已关闭 page。
 7. WebSocket 断线重连、重新认证和订阅后能接收下一条消息。
 8. anonymous connection 订阅 private topic 得到明确拒绝且没有 membership 残留。
-9. 浏览器从未出示过凭据的 page 在 `resume_ttl` 与 `unconnected_ttl` 的较小值后被 managed sweep 丢弃，`drop_component` 被调用；只走 HTTP 命令的页面按 `resume_ttl` 保留。
+9. 浏览器从未出示过凭据的 page 在 `resume_idle_timeout` 与 `unconnected_idle_timeout` 的较小值后被 managed sweep 丢弃，`drop_component` 被调用；只走 HTTP 命令的页面按 `resume_idle_timeout` 保留。
 10. 第三方 crate 不改 schema 层源码就能定义字段类型与 `ElementKind` 主题槽位，并拿到框架 chrome、kxed-input 基类、全套链式 builder 与 `Schema` 组合能力。
 11. 导航在 mount 里 `resolve` 出可见树，被拒条目连同子树不出现在渲染结果里，`render` 期间不发起任何裁决。
 12. `MountReason::Remount` 下不重复执行 `Initial` 的一次性副作用。

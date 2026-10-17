@@ -20,8 +20,8 @@ pub struct Avatar {
     src: Option<Closure<String>>,
     name: Closure<String>,
     alt: Option<Closure<String>>,
-    color: Option<Color>,
-    pub(crate) size: Size,
+    color: Option<Closure<Color>>,
+    pub(crate) size: Closure<Size>,
     pub(crate) circle: bool,
 }
 
@@ -33,7 +33,7 @@ impl Avatar {
             name: name.into_closure(),
             alt: None,
             color: None,
-            size: Size::Md,
+            size: Closure::value(Size::Md),
             circle: true,
         }
     }
@@ -49,8 +49,8 @@ impl Avatar {
         self
     }
 
-    pub fn size(mut self, size: Size) -> Self {
-        self.size = size;
+    pub fn size(mut self, size: impl IntoClosure<Size>) -> Self {
+        self.size = size.into_closure();
         self
     }
 
@@ -61,8 +61,8 @@ impl Avatar {
     }
 
     /// 覆盖按名字哈希得到的首字母背景色。
-    pub fn color(mut self, color: Color) -> Self {
-        self.color = Some(color);
+    pub fn color(mut self, color: impl IntoClosure<Color>) -> Self {
+        self.color = Some(color.into_closure());
         self
     }
 
@@ -74,13 +74,16 @@ impl Avatar {
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
         let name = self.name.get(ctx);
         let label = self.resolved_label(ctx);
-        let color = self.color.unwrap_or_else(|| avatar_color(&name));
+        let color = self
+            .color
+            .as_ref()
+            .map_or_else(|| avatar_color(&name), |color| color.get(ctx));
         let mut root = HtmlSpan::new()
             .class(AVATAR.default_classes())
             .class(color.class())
             .role("img")
             .aria("label", label);
-        if let Some(size) = self.size.data_value() {
+        if let Some(size) = self.size.get(ctx).data_value() {
             root = root.data(Size::DATA, size);
         }
         if !self.circle {

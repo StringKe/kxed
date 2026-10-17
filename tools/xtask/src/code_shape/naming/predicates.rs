@@ -4,7 +4,7 @@
 use super::identifier;
 use super::types::production;
 
-const PREDICATES: &[&str] = &["is", "has", "can", "should", "may", "are"];
+const PREDICATES: &[&str] = &["is", "has", "can", "should", "may"];
 /// 改变状态后返回「是否生效」的动作首词；谓词不用这些词开头。
 #[rustfmt::skip]
 const ACTIONS: &[&str] = &[

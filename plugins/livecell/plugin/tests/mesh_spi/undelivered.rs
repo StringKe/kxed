@@ -35,7 +35,7 @@ fn plugin() -> LivecellPlugin {
         max_html_bytes: BUDGET,
         ..LivecellLimits::default()
     };
-    LivecellPlugin::limits(limits)
+    LivecellPlugin::with_limits(limits)
         .expect("limits")
         .page("/filler", || Padded {
             bytes: 70 * 1024,

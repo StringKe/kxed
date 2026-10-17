@@ -97,7 +97,7 @@ async fn a_drop_that_never_returns_is_abandoned_at_its_deadline() {
     let stuck = Stuck::new(Mode::HangDrop);
     let runtime = runtime_with(
         LivecellLimits {
-            resume_ttl: Duration::from_secs(1),
+            resume_idle_timeout: Duration::from_secs(1),
             drop_timeout: Duration::from_millis(50),
             ..LivecellLimits::default()
         },
@@ -124,7 +124,7 @@ async fn the_retiring_queue_abandons_components_beyond_its_cap() {
     let stuck = Stuck::new(Mode::Plain);
     let runtime = runtime_with(
         LivecellLimits {
-            resume_ttl: Duration::from_secs(1),
+            resume_idle_timeout: Duration::from_secs(1),
             max_retiring_components: 1,
             ..LivecellLimits::default()
         },
@@ -256,7 +256,7 @@ async fn only_a_full_process_scans_leases_on_mount() {
     let stuck = Stuck::new(Mode::Plain);
     let runtime = runtime_with(
         LivecellLimits {
-            resume_ttl: Duration::from_secs(1),
+            resume_idle_timeout: Duration::from_secs(1),
             max_pages: 2,
             ..LivecellLimits::default()
         },
@@ -284,7 +284,7 @@ async fn only_a_full_process_scans_leases_on_mount() {
 #[tokio::test]
 async fn a_page_that_never_connected_expires_on_the_shorter_ttl() {
     let runtime = LivecellRuntime::with_limits(LivecellLimits {
-        unconnected_ttl: Duration::from_secs(1),
+        unconnected_idle_timeout: Duration::from_secs(1),
         ..LivecellLimits::default()
     })
     .unwrap();

@@ -62,7 +62,7 @@ impl LivecellRuntime {
                             .is_some_and(|lease| {
                                 lease.is_live(
                                     now,
-                                    self.inner.config.resume_ttl,
+                                    self.inner.config.resume_idle_timeout,
                                     self.inner.config.connection_idle_timeout,
                                 )
                             })

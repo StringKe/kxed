@@ -36,7 +36,7 @@ async fn lag_and_outcome_metrics_follow_the_backlog() {
     relay.run_once().await.unwrap();
     let index = "index=\"sync_items\"";
     assert_eq!(
-        sample(&handle, "kxed_search_sync_pending", index),
+        sample(&handle, "kxed_search_sync_pending_rows", index),
         Some(2.0)
     );
     let lag = sample(&handle, "kxed_search_sync_lag_seconds", index).unwrap();
@@ -51,7 +51,7 @@ async fn lag_and_outcome_metrics_follow_the_backlog() {
     let report = relay.run_once().await.unwrap();
     assert_eq!(report.applied, 2);
     assert_eq!(
-        sample(&handle, "kxed_search_sync_pending", index),
+        sample(&handle, "kxed_search_sync_pending_rows", index),
         Some(0.0)
     );
     assert_eq!(
@@ -111,13 +111,13 @@ async fn backlog_refresh_is_throttled_on_every_round() {
     for _ in 0..3 {
         assert_eq!(relay.run_once().await.unwrap().claimed, 1);
         assert_eq!(
-            sample(&handle, "kxed_search_sync_pending", index),
+            sample(&handle, "kxed_search_sync_pending_rows", index),
             Some(2.0)
         );
     }
     assert_eq!(relay.run_once().await.unwrap().claimed, 0);
     assert_eq!(
-        sample(&handle, "kxed_search_sync_pending", index),
+        sample(&handle, "kxed_search_sync_pending_rows", index),
         Some(2.0)
     );
 
@@ -125,7 +125,7 @@ async fn backlog_refresh_is_throttled_on_every_round() {
         .with_status_interval(Duration::ZERO);
     assert_eq!(eager.run_once().await.unwrap().claimed, 0);
     assert_eq!(
-        sample(&handle, "kxed_search_sync_pending", index),
+        sample(&handle, "kxed_search_sync_pending_rows", index),
         Some(0.0)
     );
 }

@@ -27,11 +27,11 @@ pub struct LivecellLimits {
     /// 单 session 推送通道里尚未被全部 receiver 读走的推送序列化字节上限。空通道总接纳一条，
     /// 超出时这条推送改发落后标记，宿主向浏览器投递 `livecell:realtime-lagged`。
     pub max_session_push_bytes: usize,
-    pub resume_ttl: Duration,
-    /// 浏览器从未出示过本页凭据（WS 握手或带凭据的 HTTP 命令）的 page 的存活上限，与 `resume_ttl`
+    pub resume_idle_timeout: Duration,
+    /// 浏览器从未出示过本页凭据（WS 握手或带凭据的 HTTP 命令）的 page 的存活上限，与 `resume_idle_timeout`
     /// 取较小值。首屏 GET 不带凭据也会占一个 page 名额，浏览器通常在几秒内连上，无人认领的 page
     /// 没有理由按恢复窗口保留。
-    pub unconnected_ttl: Duration,
+    pub unconnected_idle_timeout: Duration,
     pub sweep_interval: Duration,
     /// 活跃连接被视为存活的窗口；本地连接每帧刷新，远端连接由宿主 keepalive 刷新。
     pub connection_idle_timeout: Duration,
@@ -81,8 +81,8 @@ impl Default for LivecellLimits {
             max_notifications_per_session: 128,
             notification_channel_capacity: 128,
             max_session_push_bytes: 16 * 1024 * 1024,
-            resume_ttl: Duration::from_secs(300),
-            unconnected_ttl: Duration::from_secs(60),
+            resume_idle_timeout: Duration::from_secs(300),
+            unconnected_idle_timeout: Duration::from_secs(60),
             sweep_interval: Duration::from_secs(30),
             connection_idle_timeout: Duration::from_secs(30),
             max_field_store_bytes: 1024 * 1024,
@@ -222,8 +222,8 @@ impl LivecellLimits {
             ));
         }
         for (name, value) in [
-            ("resume_ttl", self.resume_ttl),
-            ("unconnected_ttl", self.unconnected_ttl),
+            ("resume_idle_timeout", self.resume_idle_timeout),
+            ("unconnected_idle_timeout", self.unconnected_idle_timeout),
             ("sweep_interval", self.sweep_interval),
             ("connection_idle_timeout", self.connection_idle_timeout),
             ("command_timeout", self.command_timeout),

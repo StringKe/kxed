@@ -45,6 +45,7 @@ const RETIRED: &[(&str, &str)] = &[
     ("_differs", "`_mismatch`"),
     ("_panicked", "`_panic`"),
 ];
+const ACCOUNT_INPUT: &str = "invalid_password";
 /// HTTP 5xx 的行业叫法，`http_client_server_error` 说的是上游返回了 server error，不是本域失败。
 const SERVER_ERROR: &str = "_server_error";
 
@@ -199,6 +200,15 @@ pub fn collect(source: &str) -> BTreeSet<String> {
     found
 }
 
+/// `invalid_<物>` 的物以域词开头时属于那个域；账户表单的 `invalid_password` 与 `invalid_username` 成对，是字段输入。
+fn names_a_domain(code: &str) -> bool {
+    let thing = &code["invalid_".len()..];
+    code != ACCOUNT_INPUT
+        && DOMAINS
+            .iter()
+            .any(|domain| thing == *domain || thing.starts_with(&format!("{domain}_")))
+}
+
 /// 域之后的部分：`invalid`、`invalid_<物>`、`no_<物>`，或以情形词、`un<动词>able` 结尾。
 fn ends_with_situation(rest: &str) -> bool {
     let last = rest.rsplit('_').next().unwrap_or(rest);
@@ -235,6 +245,9 @@ pub fn check(produced: &BTreeSet<String>) -> Vec<String> {
             }
             None if !code.starts_with("invalid_") => {
                 "has no domain prefix, is not `invalid_<thing>` and is not in a whitelist"
+            }
+            None if names_a_domain(code) => {
+                "puts a domain word after `invalid_`; write `<domain>_invalid_<thing>`, or `<domain>_invalid` when the thing is the domain"
             }
             _ => continue,
         };

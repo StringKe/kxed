@@ -8,8 +8,8 @@ mod members;
 mod rehash;
 mod rekey;
 mod roster;
-mod second_factor;
 mod totp;
+mod two_factor;
 mod upgrade;
 #[cfg(feature = "seaorm-sqlite")]
 mod within;
@@ -36,7 +36,7 @@ pub(super) async fn run(db: &DatabaseConnection) {
     totp::confirmation_rate_limit(db).await;
     totp::disable_requires_a_code(db).await;
     totp::disable_rate_limit(db).await;
-    second_factor::storage_for_json_login(db).await;
+    two_factor::storage_for_json_login(db).await;
     limits::pair(db).await;
     limits::source_spray(db).await;
     limits::many_sources(db).await;
@@ -53,8 +53,8 @@ pub(super) async fn run(db: &DatabaseConnection) {
     roster::a_disabled_account_cannot_sign_in(db).await;
     roster::a_deleted_account_frees_its_username(db).await;
     roster::a_referenced_account_is_kept(db).await;
-    roster::an_administrator_clears_a_lost_second_factor(db).await;
-    roster::a_failed_import_keeps_the_previous_second_factor(db).await;
+    roster::an_administrator_clears_a_lost_two_factor_secret(db).await;
+    roster::a_failed_import_keeps_the_previous_two_factor_secret(db).await;
     rekey::rekey_moves_old_secrets_to_the_new_key(db).await;
     rehash::a_login_upgrades_a_hash_with_old_parameters(db).await;
     upgrade::an_older_users_table_gains_the_disabled_column(db).await;
@@ -162,7 +162,7 @@ async fn challenge(accounts: &SeaOrmAccountService, username: &str) -> AccountPr
     {
         AccountLogin::Challenge(principal) => principal,
         AccountLogin::Authenticated(_) => {
-            panic!("{username} must be challenged for a second factor")
+            panic!("{username} must be challenged for two-factor")
         }
     }
 }

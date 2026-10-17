@@ -208,7 +208,7 @@ async fn declared_scheme_is_used<S: WebhookSource>() {
     let kxed = Webhook::new(WebhookScheme::Kxed, secret).unwrap();
     assert_eq!(
         deliver_to::<S>(&secret_only, kxed.sign(BODY), BODY).await,
-        (StatusCode::FORBIDDEN, "invalid_signature".to_owned())
+        (StatusCode::FORBIDDEN, "signature_invalid".to_owned())
     );
     let missing = configured(&[]);
     assert_eq!(
@@ -229,7 +229,7 @@ async fn declared_scheme_selects_the_provider_format() {
     let sender = Webhook::new(WebhookScheme::Stripe, "whsec_shared").unwrap();
     assert_eq!(
         deliver_to::<Billing>(&ctx, sender.sign(BODY), BODY).await,
-        (StatusCode::FORBIDDEN, "invalid_signature".to_owned()),
+        (StatusCode::FORBIDDEN, "signature_invalid".to_owned()),
         "a source without SCHEME is kxed"
     );
 }

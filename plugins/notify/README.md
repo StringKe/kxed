@@ -223,7 +223,7 @@ fn database() -> SeaOrmPlugin {
 | --- | --- |
 | `kxed_notify_deliveries_total{channel,outcome}` | 通道投递结局：`delivered`、`offline`、`unconfirmed`、`retried`、`unavailable`、`failed` |
 | `kxed_notify_dead_letters_total{channel}` | 写入死信的条数 |
-| `kxed_notify_outbox_pending{channel}` | 待投递行数，relay 每 5 秒至多刷新一次 |
+| `kxed_notify_outbox_pending_rows{channel}` | 待投递行数，relay 每 5 秒至多刷新一次 |
 | `kxed_notify_outbox_oldest_age_seconds{channel}` | 最早一条待投递行的等待秒数 |
 | `kxed_notify_relay_round_failure_total` | 因数据库错误或超过租约而失败的轮数 |
 | `kxed_notify_relay_last_success_timestamp_seconds` | 最近一轮成功的 Unix 时间 |

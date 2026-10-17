@@ -100,7 +100,7 @@ impl<'a> PreparedField<'a> {
         if let Some(extra_class) = extra_class {
             wrapper = wrapper.class(extra_class);
         }
-        if let Some(size) = self.field.size.data_value() {
+        if let Some(size) = self.field.size.get(&ctx).data_value() {
             wrapper = wrapper.data(Size::DATA, size);
         }
         let control = self.with_chrome(control.into(), chrome, &ctx);

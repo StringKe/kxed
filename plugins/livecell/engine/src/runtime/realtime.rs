@@ -39,7 +39,7 @@ impl LivecellRuntime {
                 state.pages.get(page).is_some_and(|lease| {
                     lease.is_live(
                         now,
-                        self.inner.config.resume_ttl,
+                        self.inner.config.resume_idle_timeout,
                         self.inner.config.connection_idle_timeout,
                     )
                 })
@@ -81,7 +81,7 @@ impl LivecellRuntime {
         for state in sessions.values() {
             let include_pages = state.live_pages(
                 now,
-                self.inner.config.resume_ttl,
+                self.inner.config.resume_idle_timeout,
                 self.inner.config.connection_idle_timeout,
             );
             if include_pages.is_empty() {

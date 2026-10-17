@@ -99,7 +99,7 @@ async fn default_assembly_installs_the_resident_plugin_and_activates_on_first_ca
 }
 
 const RESIDENT_METRIC_SERIES: &[&str] = &[
-    "kxed_resident_active",
+    "kxed_resident_instances",
     "kxed_resident_instance_limit",
     "kxed_resident_mailbox_depth",
     "kxed_resident_mailbox_bytes",
@@ -124,7 +124,7 @@ async fn default_assembly_exposes_resident_metrics_on_http_with_real_value_chang
             "missing {series} before activation: {before}"
         );
     }
-    let active_before = metric_line(&before, "kxed_resident_active");
+    let active_before = metric_line(&before, "kxed_resident_instances");
     let call_ok = r#"kxed_resident_call_total{outcome="ok"}"#;
     let call_ok_before = metric_line(&before, call_ok);
     let stopped = r#"kxed_resident_deactivate_total{reason="stopped"}"#;
@@ -136,7 +136,7 @@ async fn default_assembly_exposes_resident_metrics_on_http_with_real_value_chang
     let (status, after_call) = http_get(running.http, "/metrics").await;
     assert_eq!(status, 200);
     assert_eq!(
-        metric_line(&after_call, "kxed_resident_active"),
+        metric_line(&after_call, "kxed_resident_instances"),
         active_before + 1
     );
     assert_eq!(metric_line(&after_call, call_ok), call_ok_before + 1);
@@ -147,7 +147,7 @@ async fn default_assembly_exposes_resident_metrics_on_http_with_real_value_chang
         let (_, after_stop) = http_get(running.http, "/metrics").await;
         if metric_line(&after_stop, stopped) == stopped_before + 1 {
             assert_eq!(
-                metric_line(&after_stop, "kxed_resident_active"),
+                metric_line(&after_stop, "kxed_resident_instances"),
                 active_before
             );
             break;

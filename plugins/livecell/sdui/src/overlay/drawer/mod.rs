@@ -79,7 +79,7 @@ pub struct Drawer {
     pub(super) heading: Closure<String>,
     pub(super) description: Option<Closure<String>>,
     pub(super) placement: DrawerPlacement,
-    pub(super) size: OverlaySize,
+    pub(super) size: Closure<OverlaySize>,
     pub(super) schema: SchemaSource,
     pub(super) footer: Option<SchemaSource>,
     pub(super) trigger: Option<ActionChrome>,
@@ -102,7 +102,7 @@ impl Drawer {
             heading: Closure::value(String::new()),
             description: None,
             placement: DrawerPlacement::default(),
-            size: OverlaySize::default(),
+            size: Closure::value(OverlaySize::default()),
             schema: Schema::new().into_schema(),
             footer: None,
             trigger: None,
@@ -136,8 +136,8 @@ impl Drawer {
     }
 
     /// 面板在滑出方向上的尺寸，与 Modal 共用一套宽度阶梯；上下方向时它是高度。
-    pub fn size(mut self, size: OverlaySize) -> Self {
-        self.size = size;
+    pub fn size(mut self, size: impl IntoClosure<OverlaySize>) -> Self {
+        self.size = size.into_closure();
         self
     }
 

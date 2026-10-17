@@ -169,7 +169,7 @@ const TASK_METRIC_SERIES: &[&str] = &[
     "kxed_task_ready_bytes",
     "kxed_task_scheduled_items",
     "kxed_task_scheduled_bytes",
-    "kxed_task_running",
+    "kxed_task_running_items",
     "kxed_task_roots",
     "kxed_task_children",
     "kxed_task_results_items",

@@ -12,6 +12,11 @@ const ERROR_HEADER: &str = "| 错误 | 变体 | HTTP 状态 | code |";
 const SESSION_ROW: &str = "| `SessionPlugin` |";
 const SESSION_VALUES: &str = "`session.backend` 的 ";
 const SESSION_ENUM: &str = "SessionBackendKind";
+pub const GLOSSARY: &str = "docs/GLOSSARY.md";
+pub const SDUI: &str = "docs/SDUI.md";
+const DENSITY_ENUM: &str = "TableDensity";
+const DENSITY_VALUES: &str = "`TableDensity` 是表格行高的 ";
+const DENSITY_HEADER: &str = "| `TableDensity` | `data-density` |";
 
 type Table = BTreeMap<String, (usize, BTreeSet<String>)>;
 
@@ -190,7 +195,12 @@ pub fn session_values(design: &str) -> Option<(usize, BTreeSet<String>)> {
         .lines()
         .enumerate()
         .find(|(_, line)| line.starts_with(SESSION_ROW))?;
-    let mut rest = &line[line.find(SESSION_VALUES)? + SESSION_VALUES.len()..];
+    Some((index + 1, joined_after(line, SESSION_VALUES)?))
+}
+
+/// `marker` 之后用「、」连接的反引号取值，遇到第一个不是「、」的连接处为止。
+fn joined_after(line: &str, marker: &str) -> Option<BTreeSet<String>> {
+    let mut rest = &line[line.find(marker)? + marker.len()..];
     let mut values = BTreeSet::new();
     while let Some(text) = rest.strip_prefix('`') {
         let Some((value, after)) = text.split_once('`') else {
@@ -202,7 +212,7 @@ pub fn session_values(design: &str) -> Option<(usize, BTreeSet<String>)> {
             None => break,
         }
     }
-    Some((index + 1, values))
+    Some(values)
 }
 
 pub fn check_session(design: &str, enums: &Enums) -> Vec<String> {
@@ -217,6 +227,67 @@ pub fn check_session(design: &str, enums: &Enums) -> Vec<String> {
         }
         Err(problem) => vec![format!("{at}: {problem}")],
     }
+}
+
+/// GLOSSARY 尺寸行与 SDUI 密度表各列一遍 `TableDensity` 的档名，SDUI 表的第二列是 `data-density` 取值。
+pub fn check_density(glossary: Option<&str>, sdui: Option<&str>, enums: &Enums) -> Vec<String> {
+    let variants = match enums.lookup(DENSITY_ENUM) {
+        Ok(variants) => variants,
+        Err(problem) => return vec![format!("{SDUI}: {problem}")],
+    };
+    let mut failures = Vec::new();
+    if let Some(glossary) = glossary {
+        let row = glossary
+            .lines()
+            .enumerate()
+            .find_map(|(index, line)| Some((index + 1, joined_after(line, DENSITY_VALUES)?)));
+        failures.extend(match row {
+            Some((line, listed)) => {
+                compare(&format!("{GLOSSARY}:{line}"), DENSITY_ENUM, &listed, variants)
+            }
+            None => vec![format!("{GLOSSARY} lists no values after {DENSITY_VALUES}; update docs_check/enum_tables.rs to find them")],
+        });
+    }
+    if let Some(sdui) = sdui {
+        failures.extend(match density_table(sdui) {
+            Some((line, listed, values)) => {
+                let at = format!("{SDUI}:{line}");
+                let wire: BTreeSet<String> = variants
+                    .iter()
+                    .map(|name| name.to_ascii_lowercase())
+                    .collect();
+                let mut found = compare(&at, DENSITY_ENUM, &listed, variants);
+                found.extend(compare(&at, "data-density", &values, &wire));
+                found
+            }
+            None => vec![format!("{SDUI} has no density table with the header `{DENSITY_HEADER}`; update docs_check/enum_tables.rs to find it")],
+        });
+    }
+    failures
+}
+
+/// 表头行号，以及各行首列与第二列的第一个反引号取值。
+fn density_table(sdui: &str) -> Option<(usize, BTreeSet<String>, BTreeSet<String>)> {
+    let lines: Vec<&str> = sdui.lines().collect();
+    let header = lines
+        .iter()
+        .position(|line| line.starts_with(DENSITY_HEADER))?;
+    let mut variants = BTreeSet::new();
+    let mut values = BTreeSet::new();
+    for line in lines
+        .iter()
+        .skip(header + 2)
+        .take_while(|line| line.starts_with('|'))
+    {
+        let cells: Vec<&str> = line.split('|').map(str::trim).collect();
+        let first_span = |cell: Option<&&str>| {
+            cell.and_then(|cell| cell.split('`').nth(1))
+                .map(str::to_owned)
+        };
+        variants.extend(first_span(cells.get(1)));
+        values.extend(first_span(cells.get(2)));
+    }
+    Some((header + 1, variants, values))
 }
 
 /// 与 serde `rename_all = "snake_case"` 相同的配置取值。
@@ -234,7 +305,15 @@ fn snake_case(variant: &str) -> String {
 pub fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
     let spec = tracked.is_file(SPEC);
     let design = tracked.is_file(DESIGN);
-    if !spec && !design {
+    let glossary = tracked
+        .is_file(GLOSSARY)
+        .then(|| read(root, GLOSSARY))
+        .transpose()?;
+    let sdui = tracked
+        .is_file(SDUI)
+        .then(|| read(root, SDUI))
+        .transpose()?;
+    if !spec && !design && glossary.is_none() && sdui.is_none() {
         return Ok(Vec::new());
     }
     let mut enums = Enums::default();
@@ -247,6 +326,9 @@ pub fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
     }
     if design {
         failures.extend(check_session(&read(root, DESIGN)?, &enums));
+    }
+    if glossary.is_some() || sdui.is_some() {
+        failures.extend(check_density(glossary.as_deref(), sdui.as_deref(), &enums));
     }
     Ok(failures)
 }

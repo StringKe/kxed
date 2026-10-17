@@ -57,20 +57,21 @@ pub(super) fn append(path: &Path, value: &str) {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "child process entry of the storage_sql process tests"]
 async fn worker_entry() {
-    let host: u32 = std::env::var("KXED_TEST_TASK_WORKER_HOST")
-        .expect("KXED_TEST_TASK_WORKER_HOST is set by Worker::start")
+    let host: u32 = std::env::var("KXED_TEST_TASK_CHILD_WORKER_HOST")
+        .expect("KXED_TEST_TASK_CHILD_WORKER_HOST is set by Worker::start")
         .parse()
         .unwrap();
-    let directory = PathBuf::from(std::env::var_os("KXED_TEST_TASK_WORKER_DIRECTORY").unwrap());
+    let directory =
+        PathBuf::from(std::env::var_os("KXED_TEST_TASK_CHILD_WORKER_DIRECTORY").unwrap());
     let database = connect(&std::env::var("KXED_TEST_TASK_DATABASE_URL").unwrap()).await;
     let store = SqlTaskStore::new(
         database,
-        std::env::var("KXED_TEST_TASK_WORKER_NAMESPACE").unwrap(),
+        std::env::var("KXED_TEST_TASK_CHILD_WORKER_NAMESPACE").unwrap(),
         kxed_core::audit::ActorIdKind::BigInt,
     )
     .await
     .unwrap();
-    if std::env::var_os("KXED_TEST_TASK_CRON_WORKER").is_some() {
+    if std::env::var_os("KXED_TEST_TASK_CHILD_CRON_WORKER").is_some() {
         crate::cron_process_scenario::serve(Arc::new(store)).await;
         return;
     }
@@ -81,7 +82,7 @@ async fn worker_entry() {
             log: directory.join(format!("{host}.log")),
         })
         .unwrap();
-    if std::env::var_os("KXED_TEST_TASK_REMOTE_RECEIVER").is_some() {
+    if std::env::var_os("KXED_TEST_TASK_CHILD_REMOTE_RECEIVER").is_some() {
         super::remote::serve(store, manager, &directory, host).await;
         return;
     }
@@ -129,7 +130,7 @@ impl Worker {
     ) -> Self {
         let mut command = Command::new(std::env::current_exe().unwrap());
         if remote {
-            command.env("KXED_TEST_TASK_REMOTE_RECEIVER", "1");
+            command.env("KXED_TEST_TASK_CHILD_REMOTE_RECEIVER", "1");
         }
         let child = command
             .args([
@@ -139,9 +140,9 @@ impl Worker {
                 "--nocapture",
             ])
             .env("KXED_TEST_TASK_DATABASE_URL", &fixture.url)
-            .env("KXED_TEST_TASK_WORKER_NAMESPACE", &fixture.namespace)
-            .env("KXED_TEST_TASK_WORKER_HOST", host.to_string())
-            .env("KXED_TEST_TASK_WORKER_DIRECTORY", directory)
+            .env("KXED_TEST_TASK_CHILD_WORKER_NAMESPACE", &fixture.namespace)
+            .env("KXED_TEST_TASK_CHILD_WORKER_HOST", host.to_string())
+            .env("KXED_TEST_TASK_CHILD_WORKER_DIRECTORY", directory)
             .stdout(Stdio::null())
             .stderr(Stdio::inherit())
             .spawn()

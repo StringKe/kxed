@@ -155,7 +155,7 @@ tests:
               severity: warning
             exp_annotations:
               summary: kxed search index is more than five minutes behind its outbox
-              description: The oldest unprocessed search outbox row of one index has been older than five minutes for ten minutes, so search results miss recent writes. Check kxed_search_sync_relay_round_failure_total and kxed_search_sync_relay_last_success_timestamp_seconds for a stalled relay, the engine availability, and kxed_search_sync_pending for a backlog that outpaces the relay.
+              description: The oldest unprocessed search outbox row of one index has been older than five minutes for ten minutes, so search results miss recent writes. Check kxed_search_sync_relay_round_failure_total and kxed_search_sync_relay_last_success_timestamp_seconds for a stalled relay, the engine availability, and kxed_search_sync_pending_rows for a backlog that outpaces the relay.
 
   # app-1 的 relay 持续失败而 lag 冻结在阈值以下，app-4 从未成功过，都必须告警；app-2 失败但仍有成功轮次，app-3 没有失败，都必须静默。
   - interval: 1m

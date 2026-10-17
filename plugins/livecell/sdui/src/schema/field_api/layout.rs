@@ -5,8 +5,8 @@
 macro_rules! field_layout_builders {
     () => {
         /// 同一行的字段、按钮取同一档，高度才能对齐。
-        pub fn size(mut self, size: $crate::Size) -> Self {
-            self.field.size = size;
+        pub fn size(mut self, size: impl $crate::IntoClosure<$crate::Size>) -> Self {
+            self.field.size = size.into_closure();
             self
         }
         pub fn autofocus(self) -> Self {

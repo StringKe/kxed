@@ -48,8 +48,8 @@ mod tests {
     async fn a_stuck_release_does_not_keep_the_sweep_from_stopping() {
         let runtime = Arc::new(
             LivecellRuntime::with_limits(LivecellLimits {
-                resume_ttl: Duration::from_millis(1),
-                unconnected_ttl: Duration::from_millis(1),
+                resume_idle_timeout: Duration::from_millis(1),
+                unconnected_idle_timeout: Duration::from_millis(1),
                 drop_timeout: Duration::from_secs(60),
                 ..LivecellLimits::default()
             })

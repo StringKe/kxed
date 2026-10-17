@@ -14,7 +14,7 @@ pub(super) fn render(pagination: &Pagination, ctx: &ClosureCtx<'_>) -> Html {
     if pagination.hide_on_single_page && pages <= 1 {
         return Html::default();
     }
-    let mut nav = markup::nav(pagination.size, &pagination.texts.label.get(ctx))
+    let mut nav = markup::nav(pagination.size.get(ctx), &pagination.texts.label.get(ctx))
         .data("livecell-key", format!("pagination:{}", state.name()));
     if pagination.simple {
         nav = nav.class("kxed-pagination-simple");
@@ -175,5 +175,5 @@ fn size_changer(pagination: &Pagination, ctx: &ClosureCtx<'_>) -> Option<Html> {
         }
         select = select.child(element.child(Html::text(&format!("{value} {unit}"))));
     }
-    Some(markup::size_select(select, pagination.size))
+    Some(markup::size_select(select, pagination.size.get(ctx)))
 }

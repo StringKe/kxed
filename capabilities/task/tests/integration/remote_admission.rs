@@ -98,12 +98,12 @@ async fn a_remote_execution_occupies_a_running_slot() {
     );
     assert!(metrics_while_running
         .lines()
-        .any(|line| line == "kxed_task_running 1"));
+        .any(|line| line == "kxed_task_running_items 1"));
     assert_eq!(service.queue_depth(), 0);
     assert!(service
         .render_metrics()
         .lines()
-        .any(|line| line == "kxed_task_running 0"));
+        .any(|line| line == "kxed_task_running_items 0"));
 }
 
 /// 额度用尽时立即拒绝而不是等到 admission_timeout，否则同一 session 的其他 kind 会被这次 ask 占着排队。

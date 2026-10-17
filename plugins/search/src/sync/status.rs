@@ -85,7 +85,8 @@ pub(crate) async fn publish<C: ConnectionTrait>(
     for (index, backlog) in seen {
         let lag = backlog.oldest.map_or(0.0, |age| age.as_secs_f64());
         metrics::gauge!("kxed_search_sync_lag_seconds", "index" => index.clone()).set(lag);
-        metrics::gauge!("kxed_search_sync_pending", "index" => index).set(backlog.pending as f64);
+        metrics::gauge!("kxed_search_sync_pending_rows", "index" => index)
+            .set(backlog.pending as f64);
     }
     Ok(())
 }

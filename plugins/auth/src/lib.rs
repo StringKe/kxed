@@ -51,7 +51,7 @@ pub use password_upgrade::PasswordCheck;
 pub use plugin::{AuthCapability, AuthPlugin};
 pub use recent_auth::{
     require_recent_auth, RecentAuth, RequireRecentAuth, RequireRecentAuthService,
-    PASSWORD_CONFIRMATION_QUOTA, RECENT_AUTH_HEADER, RECENT_AUTH_SESSION_KEY, RECENT_AUTH_TTL,
+    PASSWORD_CONFIRMATION_QUOTA, RECENT_AUTH_HEADER, RECENT_AUTH_LIFETIME, RECENT_AUTH_SESSION_KEY,
 };
 pub use scope::TokenScope;
 #[cfg(feature = "storage-sql")]
@@ -67,7 +67,7 @@ pub use totp::{
     TOTP_STEP_SECONDS,
 };
 pub use totp_setup::{
-    TotpAccounts, TotpEnrollment, TotpSetup, RECOVERY_CODE_COUNT, TOTP_SETUP_TTL,
+    TotpAccounts, TotpEnrollment, TotpSetup, RECOVERY_CODE_COUNT, TOTP_SETUP_LIFETIME,
 };
 pub use two_factor::{
     PendingLogin, StoredTotp, TwoFactorAccounts, TwoFactorLogin, LOGIN_CHALLENGE_LIFETIME,

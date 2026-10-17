@@ -17,6 +17,7 @@ pub use popconfirm::Popconfirm;
 pub use popover::Popover;
 pub use tooltip::Tooltip;
 
+use crate::schema::{Closure, ClosureCtx, IntoClosure};
 use std::time::Duration;
 
 /// Modal 与 Drawer 共用的宽度阶梯：380、440、620、780 与占满。取值写进 `data-kxed-size`，
@@ -41,6 +42,15 @@ impl OverlaySize {
             Self::Xl => Some("xl"),
             Self::Full => Some("full"),
         }
+    }
+}
+
+impl<F> IntoClosure<OverlaySize> for F
+where
+    F: Fn(&ClosureCtx<'_>) -> OverlaySize + Send + Sync + 'static,
+{
+    fn into_closure(self) -> Closure<OverlaySize> {
+        Closure::new(self)
     }
 }
 

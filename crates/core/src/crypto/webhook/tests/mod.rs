@@ -311,7 +311,7 @@ async fn verified_webhook_extractor_admits_signed_bodies_and_rejects_the_rest() 
         deliver(&ctx, sender.sign(BODY), BODY).await,
         (StatusCode::OK, "invoice.paid".to_owned())
     );
-    let rejected = (StatusCode::FORBIDDEN, "invalid_signature".to_owned());
+    let rejected = (StatusCode::FORBIDDEN, "signature_invalid".to_owned());
     let tampered: &[u8] = br#"{"id":"evt_1","type":"invoice.void"}"#;
     assert_eq!(deliver(&ctx, sender.sign(BODY), tampered).await, rejected);
     assert_eq!(deliver(&ctx, HeaderMap::new(), BODY).await, rejected);

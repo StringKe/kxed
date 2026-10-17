@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 #[tokio::test]
 async fn websocket_navigation_moves_the_connection_lease_to_the_new_page() {
     let runtime = LivecellRuntime::with_limits(LivecellLimits {
-        resume_ttl: Duration::from_secs(1),
+        resume_idle_timeout: Duration::from_secs(1),
         ..LivecellLimits::default()
     })
     .unwrap();
@@ -105,7 +105,7 @@ async fn websocket_navigation_moves_the_connection_lease_to_the_new_page() {
 #[tokio::test]
 async fn stale_connections_only_survive_through_their_connection_freshness() {
     let runtime = LivecellRuntime::with_limits(LivecellLimits {
-        resume_ttl: Duration::from_secs(1),
+        resume_idle_timeout: Duration::from_secs(1),
         connection_idle_timeout: Duration::from_millis(50),
         ..LivecellLimits::default()
     })
@@ -207,7 +207,7 @@ fn age_lease(runtime: &LivecellRuntime, session: &str, page: &str) {
 #[tokio::test]
 async fn http_only_pages_with_page_credentials_keep_the_full_resume_window() {
     let runtime = LivecellRuntime::with_limits(LivecellLimits {
-        unconnected_ttl: Duration::from_secs(1),
+        unconnected_idle_timeout: Duration::from_secs(1),
         ..LivecellLimits::default()
     })
     .unwrap();
@@ -246,7 +246,7 @@ async fn http_only_pages_with_page_credentials_keep_the_full_resume_window() {
 #[tokio::test]
 async fn commands_leave_unrelated_stale_pages_to_the_periodic_sweep() {
     let runtime = LivecellRuntime::with_limits(LivecellLimits {
-        resume_ttl: Duration::from_secs(1),
+        resume_idle_timeout: Duration::from_secs(1),
         ..LivecellLimits::default()
     })
     .unwrap();

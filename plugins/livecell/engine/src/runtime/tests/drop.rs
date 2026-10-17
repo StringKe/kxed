@@ -27,7 +27,7 @@ impl LiveComponent for FailingDrop {
 }
 
 /// pagehide beacon 带的是在途命令推进前的 revision：凭据正确就必须摘除 page，
-/// 否则 page 与 topic 订阅要滞留到 resume_ttl；凭据不对仍然拒绝。
+/// 否则 page 与 topic 订阅要滞留到 resume_idle_timeout；凭据不对仍然拒绝。
 #[tokio::test]
 async fn a_drop_with_a_stale_revision_still_retires_the_page() {
     use super::session::{message, Subscribed};

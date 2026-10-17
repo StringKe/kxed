@@ -56,7 +56,7 @@ MAC 输入的每个字段带 8 字节长度前缀，并以用途域名开头（`
 | 来源 | HTTP | code |
 | --- | --- | --- |
 | 未配置 `app.key` | 500 | `app_key_missing` |
-| 签名无效、过期、用途不符或载荷类型不符（`SignatureError` 转 `AppErr`，`require_signature()`，`VerifiedWebhook`） | 403 | `invalid_signature` |
+| 签名无效、过期、用途不符或载荷类型不符（`SignatureError` 转 `AppErr`，`require_signature()`，`VerifiedWebhook`） | 403 | `signature_invalid` |
 | 解密失败（`CryptoError` 的 `Malformed`、`Invalid`、`Decode` 转 `AppErr`） | 400 | `decrypt_failed` |
 | 取不到系统随机数（`CryptoError::Random`，`NotExecuted`） | 503 | `random_unavailable` |
 | 明文序列化失败（`CryptoError::Encode`） | 500 | `encrypt_failed` |
@@ -84,7 +84,7 @@ MAC 输入的每个字段带 8 字节长度前缀，并以用途域名开头（`
 | `github` | `X-Hub-Signature-256: sha256=<hex>` | body | `secret` 原文字节 |
 | `standard_webhooks` | `webhook-signature: v1,<base64>`，空格分隔多个，`v1a` 等其他版本跳过；另有 `webhook-id`、`webhook-timestamp`。没有 `webhook-signature` 时读 `svix-id`、`svix-timestamp`、`svix-signature` | id 原文、`.`、时间戳原文、`.`、body | `secret` 去掉可选的 `whsec_` 后按标准 base64 解码 |
 
-先用常量时间比较验 MAC，再看时间戳与本机时间的差，超过 `WEBHOOK_TOLERANCE`（300 秒）按过期拒绝，前后两个方向都算，`github` 没有时间戳不做这一步；缺头、同名头出现多次、签名不符与过期都是 403 `invalid_signature`。窗口内的重放不拦截。
+先用常量时间比较验 MAC，再看时间戳与本机时间的差，超过 `WEBHOOK_TOLERANCE`（300 秒）按过期拒绝，前后两个方向都算，`github` 没有时间戳不做这一步；缺头、同名头出现多次、签名不符与过期都是 403 `signature_invalid`。窗口内的重放不拦截。
 
 去重键 `replay_key()` 是 `webhook:<NAME>:` 加一段 SHA-256 十六进制，只取签名覆盖的内容：`standard_webhooks` 取已签的 `webhook-id`，对方重投同一消息时不变；其余格式取 MAC 输入（上表的前缀与 body）。未签名的头（例如 `X-GitHub-Delivery`）不参与，改写它们不会换出新键。`replay_window()` 是这个键需要保留的时长：带时间戳的格式 600 秒（2 × `WEBHOOK_TOLERANCE`），之后同一份投递已按过期拒绝；`github` 没有时间窗，取 `UNTIMED_REPLAY_RETENTION`（72 小时），更早的重放挡不住。
 

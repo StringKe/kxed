@@ -195,7 +195,7 @@ groups:
           severity: warning
         annotations:
           summary: kxed search index is more than five minutes behind its outbox
-          description: The oldest unprocessed search outbox row of one index has been older than five minutes for ten minutes, so search results miss recent writes. Check kxed_search_sync_relay_round_failure_total and kxed_search_sync_relay_last_success_timestamp_seconds for a stalled relay, the engine availability, and kxed_search_sync_pending for a backlog that outpaces the relay.
+          description: The oldest unprocessed search outbox row of one index has been older than five minutes for ten minutes, so search results miss recent writes. Check kxed_search_sync_relay_round_failure_total and kxed_search_sync_relay_last_success_timestamp_seconds for a stalled relay, the engine availability, and kxed_search_sync_pending_rows for a backlog that outpaces the relay.
 
       # 轮次失败时 lag gauge 冻结在旧值，上一条看不到停滞；从未成功过的 relay 没有 last_success 序列，由 unless 分支覆盖。
       - alert: KxedSearchSyncRelayStalled
@@ -221,7 +221,7 @@ groups:
           severity: warning
         annotations:
           summary: kxed search sync backlog statistics have not refreshed for five minutes
-          description: Search sync relay rounds keep succeeding, but the backlog statistics query has not succeeded for more than five minutes (or never since start), sustained for five minutes. kxed_search_sync_lag_seconds and kxed_search_sync_pending stay frozen at their last values, so KxedSearchSyncLagHigh cannot fire. Check kxed_search_sync_status_failure_total and the warn log "search sync status refresh failed", then the outbox table size, its indexes and the database latency of the GROUP BY scan.
+          description: Search sync relay rounds keep succeeding, but the backlog statistics query has not succeeded for more than five minutes (or never since start), sustained for five minutes. kxed_search_sync_lag_seconds and kxed_search_sync_pending_rows stay frozen at their last values, so KxedSearchSyncLagHigh cannot fire. Check kxed_search_sync_status_failure_total and the warn log "search sync status refresh failed", then the outbox table size, its indexes and the database latency of the GROUP BY scan.
 
       - alert: KxedSearchDeadLettered
         expr: increase(kxed_search_dead_letters_total[10m]) > 0

@@ -66,7 +66,7 @@ async fn require_signature_admits_signed_urls_under_a_nested_router() {
 #[tokio::test]
 async fn require_signature_rejects_missing_tampered_and_foreign_signatures() {
     let state = state(Some(1));
-    let rejected = (StatusCode::FORBIDDEN, Some("invalid_signature".to_owned()));
+    let rejected = (StatusCode::FORBIDDEN, Some("signature_invalid".to_owned()));
     assert_eq!(call(&state, "/mail/unsubscribe?u=7").await, rejected);
     let url = signed(&state, "/mail/unsubscribe?u=7", None);
     assert_eq!(call(&state, &url.replace("u=7", "u=8")).await, rejected);

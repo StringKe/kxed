@@ -18,10 +18,10 @@ type Socket =
 
 const ROOM: &str = "presence.room";
 const POLL: Duration = Duration::from_millis(20);
-const STORAGE_ENV: &str = "KXED_TEST_PRESENCE_CRASH_STORAGE";
-const ADDR_ENV: &str = "KXED_TEST_PRESENCE_CRASH_ADDR";
-const NAME_ENV: &str = "KXED_TEST_PRESENCE_CRASH_NAME";
-const SEED_ENV: &str = "KXED_TEST_PRESENCE_CRASH_SEED";
+const STORAGE_ENV: &str = "KXED_TEST_PRESENCE_CHILD_STORAGE";
+const ADDR_ENV: &str = "KXED_TEST_PRESENCE_CHILD_ADDR";
+const NAME_ENV: &str = "KXED_TEST_PRESENCE_CHILD_NAME";
+const SEED_ENV: &str = "KXED_TEST_PRESENCE_CHILD_SEED";
 const NODE: &str = "presence_crash::node_entry";
 
 /// 以本进程名作 uid 登记进 `ROOM`，之后只等对端。

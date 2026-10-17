@@ -110,7 +110,7 @@ async fn a_signed_url_passes_require_signature_and_a_bare_one_is_403() {
     assert_eq!(split_response(&accepted), (200, "guarded"), "{accepted}");
     for response in [&tampered, &bare] {
         assert_eq!(split_response(response).0, 403, "{response}");
-        assert!(response.contains("invalid_signature"), "{response}");
+        assert!(response.contains("signature_invalid"), "{response}");
     }
 }
 

@@ -51,7 +51,7 @@ pub(super) async fn recovery_codes_and_stamp_rotation(db: &DatabaseConnection) {
         .await
         .unwrap()
     else {
-        panic!("alice has no second factor yet");
+        panic!("alice has no two-factor secret yet");
     };
     let alice = Fixture::viewer(fixture.alice);
     let enrollment = accounts.begin_totp(&alice, PASSWORD).await.unwrap();

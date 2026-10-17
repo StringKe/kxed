@@ -10,7 +10,7 @@ impl Backend for DatabaseFixture {
         Arc::new(self.store.clone())
     }
 
-    /// 复用 `process::worker::worker_entry`，`KXED_TEST_TASK_CRON_WORKER` 让它进入共用场景的 worker。
+    /// 复用 `process::worker::worker_entry`，`KXED_TEST_TASK_CHILD_CRON_WORKER` 让它进入共用场景的 worker。
     fn command(&self) -> Command {
         let mut command = Command::new(std::env::current_exe().unwrap());
         command
@@ -20,9 +20,9 @@ impl Backend for DatabaseFixture {
                 "--include-ignored",
                 "--nocapture",
             ])
-            .env("KXED_TEST_TASK_CRON_WORKER", "1")
+            .env("KXED_TEST_TASK_CHILD_CRON_WORKER", "1")
             .env("KXED_TEST_TASK_DATABASE_URL", &self.url)
-            .env("KXED_TEST_TASK_WORKER_NAMESPACE", &self.namespace);
+            .env("KXED_TEST_TASK_CHILD_WORKER_NAMESPACE", &self.namespace);
         command
     }
 

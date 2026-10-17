@@ -36,7 +36,7 @@ impl TableState {
     }
 
     /// 查询表单是否展开了折叠的筛选项。
-    pub const fn are_filters_open(&self) -> bool {
+    pub const fn is_filters_expanded(&self) -> bool {
         self.filters_open
     }
 
