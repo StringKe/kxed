@@ -19,7 +19,7 @@ fn account_errors_become_builtin_resource_failures() {
     ] {
         let converted = ResourceError::from(error);
         assert_eq!(converted.kind(), kind, "{error:?}");
-        assert!(converted.message_key().is_some(), "{error:?}");
+        assert!(converted.builtin_message().is_some(), "{error:?}");
     }
 }
 
@@ -37,7 +37,7 @@ fn live_errors_keep_public_messages_and_hide_private_causes() {
     let unavailable = ResourceError::from(LiveError::unavailable("postgres://secret@db"));
     assert_eq!(unavailable.kind(), ResourceErrorKind::Failed);
     assert_eq!(
-        unavailable.message_key(),
+        unavailable.builtin_message().map(|message| message.key()),
         Some("fly-error-operation-failed")
     );
     assert!(!unavailable.message().contains("secret"));

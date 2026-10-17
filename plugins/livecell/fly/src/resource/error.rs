@@ -1,12 +1,13 @@
-//! Resource 操作的失败面。六类失败对应六种页面反应：找不到渲染空态，无权渲染拒绝，输入非法落到字段上，
-//! 冲突提示重试，结果未确认回列表核对，其余按失败提示。错误文案会直接进通知，实现方不要把内部细节写进来。
+//! Resource 操作的失败面。打开页面时的失败按种类渲染结果页：找不到是 404，无权是 403，其余带返回或重试；
+//! 事件里的失败按种类发通知，输入非法落到字段上。错误文案会直接进页面，实现方不要把内部细节写进来。
+//! 无权在这一层叫 `Denied`，转成 runtime 的 `LiveError` 与 SDUI 的 `ViewState` 时跟随 HTTP 403 叫 `Forbidden`。
 
 use kxed_livecell_sdui::i18n::BuiltinMessage;
 use kxed_livecell_sdui::table::RecordError;
-use kxed_livecell_sdui::{LiveError, LiveErrorKind, Locale};
+use kxed_livecell_sdui::{ClosureCtx, LiveError, LiveErrorKind, Locale};
 use std::fmt;
 
-/// 失败的种类。页面据此决定渲染空态还是发通知，产品据此决定要不要重试。
+/// 失败的种类。页面据此选结果页（`NotFound` 是 404 结果页，不是空态）或通知，产品据此决定要不要重试。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum ResourceErrorKind {
@@ -25,7 +26,7 @@ pub enum ResourceErrorKind {
 }
 
 /// 一次 Resource 操作的失败。`field` 指向出错的表单字段，页面把文案落到该字段下方。
-/// 带目录文案的失败（Fly 内置或 [`Self::translated`]）按 page locale 解析；应用传入的纯文本原样显示。
+/// 带目录文案的失败（Fly 内置或 [`Self::with_builtin_message`]）按 page locale 解析；应用传入的纯文本原样显示。
 #[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ResourceError {
@@ -45,15 +46,17 @@ impl ResourceError {
         }
     }
 
-    /// 文案来自一份 `Builtin` 目录：页面按 page locale 显示，`message` 取英文，供日志与 Display 使用。
+    /// `new(kind, ..).with_builtin_message(message)` 的简写，`message()` 取目录条目的英文。
     /// service 里拿不到页面语言，应用的失败文案要翻译时用它。
     pub fn translated(kind: ResourceErrorKind, message: BuiltinMessage) -> Self {
-        Self {
-            kind,
-            message: message.text(&Locale::en()),
-            key: Some(message),
-            field: None,
-        }
+        Self::new(kind, message.text(&Locale::en())).with_builtin_message(message)
+    }
+
+    /// 带上一份 `Builtin` 目录的条目，页面按 page locale 显示；`message()` 仍是日志与 Display 用的原文。
+    /// 与 `RecordError::with_builtin_message` 同名同义。
+    pub fn with_builtin_message(mut self, message: BuiltinMessage) -> Self {
+        self.key = Some(message);
+        self
     }
 
     pub(crate) fn builtin(kind: ResourceErrorKind, key: &'static str) -> Self {
@@ -112,19 +115,23 @@ impl ResourceError {
         &self.message
     }
 
-    /// 目录文案的 key；纯文本失败为 None。
-    pub fn message_key(&self) -> Option<&'static str> {
-        self.key.map(|message| message.key())
-    }
-
+    /// 目录文案的条目，`.key()` 取 key；纯文本失败为 None。
     pub const fn builtin_message(&self) -> Option<BuiltinMessage> {
         self.key
     }
 
-    /// 页面实际显示的文案：目录文案按 `locale` 取，纯文本原样返回 `message`。
+    /// render 之外按已知 `locale` 取显示文案：目录文案按 locale 取，纯文本原样返回 `message`。
     pub fn localized_message(&self, locale: &Locale) -> String {
         match self.key {
             Some(message) => message.text(locale),
+            None => self.message.clone(),
+        }
+    }
+
+    /// render 里按 page locale 取显示文案，目录不覆盖的语言还会查 runtime 目录。
+    pub fn localized_message_in(&self, ctx: &ClosureCtx<'_>) -> String {
+        match self.key {
+            Some(message) => message.resolve(ctx),
             None => self.message.clone(),
         }
     }
@@ -183,6 +190,7 @@ impl From<ResourceError> for LiveError {
     fn from(error: ResourceError) -> Self {
         let live = match error.kind {
             ResourceErrorKind::NotFound => Self::not_found(error.message),
+            // Fly 的 Denied 即 runtime 的 Forbidden（HTTP 403），反向转换在下方 `From<LiveError>`。
             ResourceErrorKind::Denied => Self::forbidden(error.message),
             ResourceErrorKind::Invalid => Self::invalid(error.message),
             ResourceErrorKind::Conflict => Self::conflict(error.message),
@@ -243,9 +251,10 @@ impl From<RecordError> for ResourceError {
         } else {
             ResourceErrorKind::Invalid
         };
-        Self {
-            key: error.builtin_message(),
-            ..Self::new(kind, error.message())
+        let resource = Self::new(kind, error.message());
+        match error.builtin_message() {
+            Some(message) => resource.with_builtin_message(message),
+            None => resource,
         }
     }
 }

@@ -82,7 +82,7 @@ pub(super) fn banner(list: &List, ctx: &ClosureCtx<'_>, view: ListView) -> Optio
             let error = state.status().error()?;
             let mut alert = panel("kxed-list-error", Some("alert"))
                 .child(title(&texts.error.get(ctx)))
-                .child(HtmlP::new().child(Html::text(&error.localized_message(ctx))));
+                .child(HtmlP::new().child(Html::text(&error.localized_message_in(ctx))));
             if error.is_retryable() {
                 alert = alert.child(
                     HtmlA::new()

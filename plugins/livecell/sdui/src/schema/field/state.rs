@@ -116,16 +116,16 @@ impl Field {
         messages
     }
 
-    /// 字段在提交面上的最终取值。`None` 表示该字段整条路径都不该进提交面：
-    /// disabled 字段没有服务端边界时，攻击者去掉属性改值就能写进 store，因此默认排除；
-    /// 不可见字段的值是切换条件之前留下的，同样默认排除。显式 `saved` 覆盖这两条。
+    /// 字段在提交面上的最终取值。`None` 表示该字段整条路径都不该进提交面：disabled 与 readonly
+    /// 只是浏览器属性，攻击者去掉属性改值就能写进 store，因此默认排除；不可见字段的值是切换条件
+    /// 之前留下的，同样默认排除。显式 `saved` 覆盖这三条。
     pub fn dehydrated(&self, value: Option<&Value>, context: &ClosureCtx<'_>) -> Option<Value> {
         let prepared = self.prepare(context);
         let prepared = prepared.with_state(cell_text(value));
         let ctx = prepared.ctx();
         let saved = match &self.dehydrate.saved {
             Some(saved) => saved.get(&ctx),
-            None => self.visible.get(&ctx) && !self.disabled.get(&ctx),
+            None => self.visible.get(&ctx) && !self.disabled.get(&ctx) && !self.readonly.get(&ctx),
         };
         saved.then(|| self.dehydrate.apply(value, &ctx))
     }

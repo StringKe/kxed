@@ -23,7 +23,7 @@ macro_rules! field_state_builders {
             self.field.dehydrate.state_using = Some(state.into_closure());
             self
         }
-        /// 字段是否进提交面。缺省跟随 `disabled`，显式声明后不再跟随。
+        /// 字段是否进提交面。缺省排除不可见、disabled 与 readonly 的字段，显式声明后不再跟随。
         pub fn saved(mut self, saved: impl $crate::IntoClosure<bool>) -> Self {
             self.field.dehydrate.saved = Some(saved.into_closure());
             self

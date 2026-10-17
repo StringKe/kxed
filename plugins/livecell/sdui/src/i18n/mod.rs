@@ -17,6 +17,7 @@ pub const ZH_CN_FTL: &str = include_str!("zh-CN.ftl");
 pub const SOURCES: &[(&str, &str)] = &[("en", EN_FTL), ("zh-CN", ZH_CN_FTL)];
 
 /// 随代码编译进来的一份目录与它定义的 key 集合：组件库的内置文案，或应用在 render 之外也要按语言取的文案。
+/// 应用声明一行 `static MESSAGES: LazyLock<Builtin>`，再把同一组 FTL 经 `CatalogBuilder::add_sources` 交给 runtime。
 pub struct Builtin {
     catalog: Catalog,
     keys: HashSet<String>,
@@ -59,6 +60,33 @@ impl Builtin {
         }
         self.catalog.message_with(&Locale::en(), key, args)
     }
+
+    /// render 之外按已知 locale 取文案：本目录不覆盖这种语言时回到英文。
+    pub fn text(&self, locale: &Locale, key: &str) -> String {
+        self.text_with(locale, key, &[])
+    }
+
+    pub fn text_with(&self, locale: &Locale, key: &str, args: &[(&str, MessageArg)]) -> String {
+        self.resolve(&RenderCtx::new("", 0).with_locale(locale, None), key, args)
+    }
+
+    /// 带到 render 再按 page locale 解析的一条文案，用于 `ResourceError` 与 `RecordError`。
+    pub const fn message(&'static self, key: &'static str) -> BuiltinMessage {
+        BuiltinMessage::new(self, key)
+    }
+
+    /// 组件标签：render 时按 page locale 解析。
+    pub fn label(&'static self, key: &'static str) -> crate::Closure<String> {
+        self.label_with(key, Vec::new())
+    }
+
+    pub fn label_with(
+        &'static self,
+        key: &'static str,
+        args: Vec<(&'static str, MessageArg)>,
+    ) -> crate::Closure<String> {
+        crate::Closure::new(move |ctx| ctx.builtin(self, key, &args))
+    }
 }
 
 /// 指向某份 `Builtin` 目录的一条文案。错误在取数时还不知道 page locale，带着它到 render 再解析。
@@ -87,8 +115,7 @@ impl BuiltinMessage {
 
     /// render 之外按已知 locale 取文案：目录不覆盖这种语言时回到英文。
     pub fn text(&self, locale: &Locale) -> String {
-        let page = RenderCtx::new("", 0).with_locale(locale, None);
-        self.builtin.resolve(&page, self.key, &[])
+        self.builtin.text(locale, self.key)
     }
 }
 
@@ -148,11 +175,7 @@ pub(crate) fn count(ctx: &crate::ClosureCtx<'_>, key: &str, count: usize) -> Str
     ctx.sdui_with(key, &[("count", MessageArg::Number(count as f64))])
 }
 
-/// 预装 SDUI 文案的目录构建器：应用再加自己的 FTL 后交给 runtime。
+/// 预装 SDUI 文案的目录构建器：应用再用 `add_sources` 加上自己的 FTL 后交给 runtime。
 pub fn catalog() -> Result<CatalogBuilder, I18nError> {
-    SOURCES
-        .iter()
-        .try_fold(Catalog::builder(), |builder, (locale, source)| {
-            builder.add_ftl(locale, *source)
-        })
+    Catalog::builder().add_sources(SOURCES)
 }

@@ -151,8 +151,9 @@ fn confirmation_form(
     words: &Words,
     issue: Option<FieldIssue>,
 ) -> AccountForm {
-    let input =
-        AccountInput::text("code", words.t("fly-account-code"), "").autocomplete("one-time-code");
+    let input = AccountInput::text("code", words.t("fly-account-code"), "")
+        .autocomplete("one-time-code")
+        .required();
     let input = match issue {
         Some(issue) => input.error(words.t(issue.message)),
         None => input,

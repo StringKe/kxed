@@ -20,7 +20,7 @@ impl Dehydrator {
         Self::default()
     }
 
-    /// 只输出 schema 渲染时出现的字段：disabled、不可见字段与表单外的键都不进提交面。
+    /// 只输出 schema 渲染时出现的字段：disabled、readonly、不可见字段与表单外的键都不进提交面。
     pub fn from_schema(schema: impl IntoSchema) -> Self {
         Self::new().schema(schema)
     }

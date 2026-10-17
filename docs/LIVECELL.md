@@ -184,7 +184,7 @@ Modal、Drawer 与通知要同时动遮罩和面板，或要按书写方向换�
 
 ### 界面语言
 
-界面文案用 Fluent（FTL）目录书写。`Locale`、`Catalog`、协商与回退由 [`kxed-i18n`](../plugins/i18n/catalog/README.md) 实现，`kxed_livecell::i18n` 再导出同一批类型，普通 HTTP 的 i18n plugin 用的也是它。`Catalog::builder().add_ftl(locale, source)` 逐份加入，语法错误或重复定义让构建失败，不带残缺目录启动。应用经 `LivecellPlugin::catalog(catalog)` 把目录交给 runtime，`livecell.i18n.default_locale`（默认 `en`）与 `livecell.i18n.supported`（默认 `["en"]`，环境变量可写逗号分隔文本）给出默认语言与可协商集合。集合必须包含默认语言，集合里每种语言都必须在目录里，否则 build 失败；`LivecellPlugin::check_config` 用同一个 `kxed_livecell::i18n::check_setup` 判定，注册了实例时 `config check` 预检同样失败。
+界面文案用 Fluent（FTL）目录书写。`Locale`、`Catalog`、协商与回退由 [`kxed-i18n`](../plugins/i18n/catalog/README.md) 实现，`kxed_livecell::i18n` 再导出同一批类型，普通 HTTP 的 i18n plugin 用的也是它。`Catalog::builder().add_ftl(locale, source)` 逐份加入（`add_sources(&[(locale, source)])` 一次加入一张源表），语法错误或重复定义让构建失败，不带残缺目录启动。应用经 `LivecellPlugin::catalog(catalog)` 把目录交给 runtime，`livecell.i18n.default_locale`（默认 `en`）与 `livecell.i18n.supported`（默认 `["en"]`，环境变量可写逗号分隔文本）给出默认语言与可协商集合。集合必须包含默认语言，集合里每种语言都必须在目录里，否则 build 失败；`LivecellPlugin::check_config` 用同一个 `kxed_livecell::i18n::check_setup` 判定，注册了实例时 `config check` 预检同样失败。
 
 首屏与重挂各自按请求协商一次 locale，结果随 page 保存。协商顺序：
 

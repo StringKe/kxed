@@ -94,7 +94,8 @@ impl KeyValue {
         self
     }
 
-    /// 键是否可改。关掉时键输入框只读，值仍可编辑，两列都照常提交。
+    /// 键是否可改。关掉时键输入框只读，值仍可编辑，两列都照常提交。它不是服务端边界：提交面里没有可信原值，
+    /// 浏览器改写或增删的键照样提交，固定键要在 service 里按记录原值复核。
     pub fn editable_keys(mut self, editable: impl IntoClosure<bool>) -> Self {
         self.editable_keys = editable.into_closure();
         self

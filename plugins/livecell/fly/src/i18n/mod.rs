@@ -21,10 +21,7 @@ pub fn builtin() -> &'static Builtin {
 
 /// 预装 SDUI 与 Fly 文案的目录构建器。
 pub fn catalog() -> Result<CatalogBuilder, I18nError> {
-    SOURCES.iter().try_fold(
-        kxed_livecell_sdui::i18n::catalog()?,
-        |builder, (locale, source)| builder.add_ftl(locale, *source),
-    )
+    kxed_livecell_sdui::i18n::catalog()?.add_sources(SOURCES)
 }
 
 /// 组件属性里的缺省文案：render 时按 page 的 locale 解析。
@@ -47,7 +44,7 @@ pub(crate) fn render_text(ctx: &RenderCtx<'_>, key: &str, args: &[(&str, Message
 /// mount 记下的 locale 下的文案：通知与页头在 render 之外生成，只认内置目录，
 /// 内置目录不覆盖的语言回到英文。
 pub(crate) fn text(locale: &Locale, key: &str, args: &[(&str, MessageArg)]) -> String {
-    render_text(&RenderCtx::new("", 0).with_locale(locale, None), key, args)
+    builtin().text_with(locale, key, args)
 }
 
 /// 页面上可由应用覆盖的标签：`Text::Plain` 原样输出，`Text::Message` 按 Fly 内置目录与页面目录解析。

@@ -4,7 +4,7 @@
 use super::group::{summaries_value, RecordGroup};
 use super::PageCursors;
 use crate::i18n::BuiltinMessage;
-use crate::ClosureCtx;
+use crate::{ClosureCtx, Locale};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::fmt;
@@ -273,8 +273,16 @@ impl RecordError {
         self.builtin
     }
 
-    /// 表格实际渲染的文案。
-    pub fn localized_message(&self, ctx: &ClosureCtx<'_>) -> String {
+    /// render 之外按已知 `locale` 取显示文案，与 `ResourceError::localized_message` 同义。
+    pub fn localized_message(&self, locale: &Locale) -> String {
+        match &self.builtin {
+            Some(message) => message.text(locale),
+            None => self.message.clone(),
+        }
+    }
+
+    /// 表格 render 时实际显示的文案：按 page locale 解析，目录不覆盖的语言还会查 runtime 目录。
+    pub fn localized_message_in(&self, ctx: &ClosureCtx<'_>) -> String {
         match &self.builtin {
             Some(message) => message.resolve(ctx),
             None => self.message.clone(),

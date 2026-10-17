@@ -41,13 +41,10 @@ pub(super) async fn login_response(
             .primary()
             .input(
                 AccountInput::text("username", t("fly-account-username"), username)
-                    .autocomplete("username"),
+                    .autocomplete("username")
+                    .required(),
             )
-            .input(AccountInput::password(
-                "password",
-                t("fly-account-password"),
-                false,
-            ))
+            .input(AccountInput::current_password("password", t("fly-account-password")).required())
             .input(AccountInput::checkbox(
                 "remember",
                 t("fly-account-remember"),
@@ -88,7 +85,8 @@ pub(super) async fn challenge_response(
         .primary()
     } else {
         let input = AccountInput::text("code", t("fly-account-code-or-recovery"), "")
-            .autocomplete("one-time-code");
+            .autocomplete("one-time-code")
+            .required();
         let input = match issue {
             Some(issue) => input.error(t(issue.message)),
             None => input,
@@ -143,7 +141,12 @@ pub(super) async fn profile_response(
         _ => input,
     };
     let password = |name: &'static str, key: &str, form: &str, new: bool| {
-        mark(AccountInput::password(name, t(key), new), form, name)
+        let input = if new {
+            AccountInput::new_password(name, t(key))
+        } else {
+            AccountInput::current_password(name, t(key))
+        };
+        mark(input.required(), form, name)
     };
     let viewer = match authenticated(accounts, session).await {
         Ok(viewer) => viewer,
@@ -173,7 +176,8 @@ pub(super) async fn profile_response(
                 .heading(t("fly-account-profile"))
                 .primary()
                 .input(mark(
-                    AccountInput::text("display_name", t("fly-account-display-name"), display_name),
+                    AccountInput::text("display_name", t("fly-account-display-name"), display_name)
+                        .required(),
                     "profile",
                     "display_name",
                 )),
@@ -206,7 +210,9 @@ pub(super) async fn profile_response(
             .heading(t("fly-account-two-factor"))
             .input(password("current_password", current, "totp-disable", false))
             .input(mark(
-                AccountInput::text("code", t("fly-account-code"), "").autocomplete("one-time-code"),
+                AccountInput::text("code", t("fly-account-code"), "")
+                    .autocomplete("one-time-code")
+                    .required(),
                 "totp-disable",
                 "code",
             ))

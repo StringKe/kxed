@@ -13,6 +13,7 @@ pub struct AccountInput {
     error: Option<String>,
 }
 
+/// 输入项缺省可选，与 schema 字段同向，必填项写 `.required()`。
 impl AccountInput {
     pub fn text(
         name: impl Into<String>,
@@ -25,26 +26,29 @@ impl AccountInput {
             kind: "text",
             autocomplete: "off",
             value: value.into(),
-            required: true,
+            required: false,
             error: None,
         }
     }
 
-    pub fn password(name: impl Into<String>, label: impl Into<String>, new: bool) -> Self {
+    /// 设置新密码的输入，浏览器据 `autocomplete="new-password"` 提示生成密码。
+    pub fn new_password(name: impl Into<String>, label: impl Into<String>) -> Self {
         Self::text(name, label, "")
             .kind("password")
-            .autocomplete(if new {
-                "new-password"
-            } else {
-                "current-password"
-            })
+            .autocomplete("new-password")
     }
 
-    /// 可选勾选项，勾选时随表单提交 `name=1`，不勾选时不提交该字段。
+    /// 校验已有密码的输入，浏览器据 `autocomplete="current-password"` 填入已保存的密码。
+    pub fn current_password(name: impl Into<String>, label: impl Into<String>) -> Self {
+        Self::text(name, label, "")
+            .kind("password")
+            .autocomplete("current-password")
+    }
+
+    /// 勾选项，勾选时随表单提交 `name=1`，不勾选时不提交该字段。
     pub fn checkbox(name: impl Into<String>, label: impl Into<String>, checked: bool) -> Self {
         Self {
             value: if checked { "1" } else { "" }.to_owned(),
-            required: false,
             ..Self::text(name, label, "").kind("checkbox")
         }
     }
@@ -54,8 +58,8 @@ impl AccountInput {
         self
     }
 
-    pub fn optional(mut self) -> Self {
-        self.required = false;
+    pub fn required(mut self) -> Self {
+        self.required = true;
         self
     }
 

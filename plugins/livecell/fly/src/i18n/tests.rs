@@ -69,7 +69,10 @@ fn built_in_resource_errors_keep_english_text_and_resolve_per_locale() {
         .unwrap_err();
     assert_eq!(denied.kind(), ResourceErrorKind::Denied);
     assert_eq!(denied.message(), "This operation is not allowed");
-    assert_eq!(denied.message_key(), Some("fly-operation-denied"));
+    assert_eq!(
+        denied.builtin_message().map(|message| message.key()),
+        Some("fly-operation-denied")
+    );
     assert_eq!(denied.localized_message(&zh), "无权执行此操作");
     assert_eq!(denied.localized_message(&Locale::en()), denied.message());
 
@@ -77,10 +80,13 @@ fn built_in_resource_errors_keep_english_text_and_resolve_per_locale() {
     assert!(record.is_denied());
     assert_eq!(record.message(), denied.message());
     let back = ResourceError::from(record);
-    assert_eq!(back.message_key(), Some("fly-operation-denied"));
+    assert_eq!(
+        back.builtin_message().map(|message| message.key()),
+        Some("fly-operation-denied")
+    );
 
     let custom = ResourceError::denied("Only owners may edit");
-    assert_eq!(custom.message_key(), None);
+    assert_eq!(custom.builtin_message().map(|message| message.key()), None);
     assert_eq!(custom.localized_message(&zh), "Only owners may edit");
     assert_eq!(RecordError::from(custom).builtin_message(), None);
 }
@@ -103,12 +109,22 @@ fn application_errors_with_a_catalog_message_resolve_per_locale() {
     let missing = BuiltinMessage::new(orders, "order-missing");
     let error = ResourceError::translated(ResourceErrorKind::NotFound, missing);
     assert_eq!(error.message(), "Order not found");
-    assert_eq!(error.message_key(), Some("order-missing"));
+    assert_eq!(
+        error.builtin_message().map(|message| message.key()),
+        Some("order-missing")
+    );
     assert_eq!(error.localized_message(&zh), "订单不存在");
     let fr = Locale::parse("fr").unwrap();
     assert_eq!(error.localized_message(&fr), "Order not found");
-    let back = ResourceError::from(RecordError::from(error));
+    let built = ResourceError::not_found("Order not found").with_builtin_message(missing);
+    assert_eq!(built, error);
+    let record = RecordError::from(error);
+    assert_eq!(record.localized_message(&zh), "订单不存在");
+    let back = ResourceError::from(record);
     assert_eq!(back.localized_message(&zh), "订单不存在");
+    let page = kxed_livecell_sdui::ClosureCtx::empty()
+        .localized(RenderCtx::new("p", 0).with_locale(&zh, None));
+    assert_eq!(back.localized_message_in(&page), "订单不存在");
 }
 
 #[test]
@@ -124,7 +140,10 @@ fn generic_operation_errors_keep_their_kind_and_translate() {
         ResourceErrorKind::Failed,
     ] {
         let error = ResourceError::operation(kind);
-        let key = error.message_key().unwrap();
+        let key = error
+            .builtin_message()
+            .map(|message| message.key())
+            .unwrap();
         assert_eq!(error.kind(), kind);
         assert_eq!(error.message(), text(&Locale::en(), key, &[]));
         let translated = error.localized_message(&zh);

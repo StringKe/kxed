@@ -81,10 +81,12 @@ macro_rules! field_builders {
                 self.field.disabled = disabled.into_closure();
                 self
             }
+            /// 只读展示：控件不可编辑，值与 disabled 一样不进提交面；要提交时显式写 `saved(true)` 并在 service 里复核。
             pub fn readonly(mut self) -> Self {
                 self.field.readonly = $crate::Closure::value(true);
                 self
             }
+            /// 条件只读，提交面规则同 `readonly`。
             pub fn readonly_if(mut self, readonly: impl $crate::IntoClosure<bool>) -> Self {
                 self.field.readonly = readonly.into_closure();
                 self

@@ -104,7 +104,8 @@ impl FileUpload {
         self
     }
 
-    /// 条目是否带删除按钮，默认开启。
+    /// 条目是否带删除按钮，默认开启。它只决定渲染：浏览器移除的描述符照样不在提交面里，
+    /// 附件不允许删除时要在 service 里按记录原值复核。
     pub fn deletable_if(mut self, deletable: impl IntoClosure<bool>) -> Self {
         self.view.deletable = deletable.into_closure();
         self

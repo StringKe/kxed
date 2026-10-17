@@ -64,6 +64,13 @@ impl CatalogBuilder {
         Ok(self)
     }
 
+    /// 逐份加入 `(locale, FTL)`，与编译进 `include_str!` 的源表同形。
+    pub fn add_sources(self, sources: &[(&str, &str)]) -> Result<Self, I18nError> {
+        sources.iter().try_fold(self, |builder, (locale, source)| {
+            builder.add_ftl(locale, *source)
+        })
+    }
+
     pub fn build(self) -> Catalog {
         Catalog {
             bundles: self.bundles,

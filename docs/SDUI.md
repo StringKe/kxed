@@ -83,7 +83,7 @@ action 外观由 `ActionChrome` 一次给全：label 与 `hidden_label`、`visib
 
 自定义字段是普通 Rust 类型，schema 层没有字段注册表。类型持有一个名为 `field` 的 `Field`，在构造函数里用 `Field::new(name, kind)` 拿到全部通用 chrome 状态；render 时用 `Field::bind`、`Field::bind_bool` 或 `Field::prepare` 得到 `PreparedField`，把 `control_attributes()` 套到真实控件元素上，再交给 `PreparedField::wrap(control, chrome, extra_class)` 补上 wrapper、label、hint、helper、error 与 assets。
 
-`kxed_livecell_sdui::schema::field_api::field_builders!(MyField)` 一次生成与内置字段一致的链式 builder，覆盖 label、helper_text、hint、error、required、disabled、readonly、placeholder、prefix/suffix、live、debounce、visible、inline、alpine、class、extra_attribute、style、script、sensitive，以及校验（`rule`、`rules`、`validation_attribute`、`validation_message`、`mark_as_required`）、状态钩子（`format_state_using`、`after_state_hydrated`、`dehydrate_state_using`、`saved`、`trim`、`strip_characters`、`transform`）与排版（`autofocus`、`hidden`、`tooltip`、`column_span[_sm|_md|_lg]`、`copyable`、八个内容槽）。
+`kxed_livecell_sdui::schema::field_api::field_builders!(MyField)` 一次生成与内置字段一致的链式 builder，覆盖 label、helper_text、hint、error、required、disabled、readonly、placeholder、prefix/suffix、live、debounce、visible、inline、alpine、class、extra_attribute、style、script、sensitive，以及校验（`rule`、`rules`、`validation_attribute`、`validation_message`、`mark_as_required`）、状态钩子（`format_state_using`、`after_state_hydrated`、`dehydrate_state_using`、`saved`、`trim`、`strip_characters`、`transform`）与排版（`autofocus`、`hidden`、`tooltip`、`column_span[_sm|_md|_lg]`、`copyable`、八个内容槽）。disabled、readonly 与不可见的字段缺省不进提交面，规则见[校验与提交面](#校验与提交面)。
 
 只需要其中一组时用 `field_class_builders!`、`field_input_attribute_builders!`、`field_live_builders!`、`field_visibility_builders!`、`field_alpine_builders!` 或 `field_asset_builders!`，不持有 `Field` 的布局与动作组件用 `component_asset_builders!(assets)`。
 
@@ -233,7 +233,7 @@ impl RecordSource for Users {
 
 游标只是查询边界，不是授权凭证，也不提供加密。内存和 SeaORM 游标包含查询条件及排序值，限制为 16 KiB，解析失败或查询不匹配时拒绝加载。数据源仍必须在每次加载时应用可信 scope。删除边界记录不会使下一页失效，但并发修改排序字段可能移动记录；游标不提供跨请求的数据快照保证。自定义 service 可以使用自己的 token 格式。
 
-`RecordError` 的文案原样显示给最终用户，表格不记录日志。组件库或应用的错误可以用 `with_builtin_message(BuiltinMessage::new(builtin, key))` 带上一份 `Builtin` 目录的 key，表格在 render 时按 page locale 显示 `localized_message(ctx)`，`message()` 仍是给日志用的原文；render 之外已知 locale 时用 `BuiltinMessage::text(locale)` 取同一条文案；Fly 把内置的 `ResourceError` 转成 `RecordError` 时用这条路径。数据源自己记录内部错误，再返回不含 SQL、连接串或堆栈的固定文案。`load` 遇到可重试错误时保留上一页记录并额外渲染一行 `role="alert"` 的错误。`RecordError::permanent` 包含权限拒绝，表格会清空记录、总数、分组、展开行数据和选中集合，即使启用了 `keep_selection_on_reload`。后续成功加载可以恢复记录，但只有新的选择事件才能恢复选中集合。`RecordError::denied` 是永久错误的一种，表格只渲染 `data-state="denied"` 的无权限行（`denied_heading` 加错误文案），不再显示空态或错误行。
+`RecordError` 的文案原样显示给最终用户，表格不记录日志。组件库或应用的错误可以用 `with_builtin_message(builtin.message(key))` 带上一份 `Builtin` 目录的条目，表格在 render 时按 page locale 显示 `localized_message_in(ctx)`，`message()` 仍是给日志用的原文；render 之外已知 locale 时用 `localized_message(locale)`。Fly 的 `ResourceError` 有同名同义的一组方法，两者互相转换时带着目录条目。数据源自己记录内部错误，再返回不含 SQL、连接串或堆栈的固定文案。`load` 遇到可重试错误时保留上一页记录并额外渲染一行 `role="alert"` 的错误。`RecordError::permanent` 包含权限拒绝，表格会清空记录、总数、分组、展开行数据和选中集合，即使启用了 `keep_selection_on_reload`。后续成功加载可以恢复记录，但只有新的选择事件才能恢复选中集合。`RecordError::denied` 是永久错误的一种，表格只渲染 `data-state="denied"` 的无权限行（`denied_heading` 加错误文案），不再显示空态或错误行。
 
 表体按状态区分四种行，都带 `data-state`：尚未取回任何一页时渲染 `skeleton_rows` 行骨架（`loading`，第一行带 `loading_label` 读屏提示），取数成功但没有记录时渲染空态（`empty`），读取失败渲染错误行（`error`），无权限渲染 `denied`。可重试错误的错误行带一个重试按钮，点击发出 `TableState::reload_action()`（`$table.<表>.$reload`），`apply_event` 见到它按原查询返回 `Reload`，按钮在往返期间由 runtime 写 `aria-busy`；永久错误重试只会得到同样结果，错误行只有文案。已有数据时重新取数不清空表体，只在滚动区上叠一层半透明遮罩，旧数据保持可读：浏览器在请求往返期间给触发控件（翻页、排序、导航时是页面根）写 `data-kxed-busy="true"`，服务端在 `Loading` 状态下带着上一页渲染时给外层写 `aria-busy="true"`，两者都触发遮罩，遮罩在 `--kxed-delay-busy` 之后才淡入，短往返看不到闪烁。
 
@@ -655,7 +655,7 @@ if !contact::validator().report(&self.form, ctx) {
 
 字段集合有两种来源。`Validator::new().field(&x)` 逐个列出字段；`Validator::from_schema(schema)` 从表单派生，判定时按当前取值把 schema 收集渲染一遍（HTML 丢弃），取回渲染中经过 `Field::prepare`、`bind`、`bind_bool` 或 `bind_values` 的全部字段，非当前页签、折叠面板与 `Repeater`、`Builder` 条目里的字段都在内；`Wizard` 在收集渲染时渲染全部步骤，正常渲染仍只渲染当前步。不可见容器（`visible(false)` 的 `Group`、`FusedGroup`、`Collapse` 面板与容器字段）下的字段不校验。名字以 `$` 开头的框架命名空间字段（modal、表格状态）不在派生范围内。`.child(Html)` 里预先渲染好的字段没有经过这次渲染，也不在派生范围内，需要时用 `.field(&x)` 补上。两种来源可以组合：`.field(&x)` 追加字段或替换同名派生字段的声明，`.without("name")` 去掉一个字段及其子字段，`.schema(...)` 再追加一份派生来源。
 
-提交面由 `Dehydrate` 与 `Dehydrator` 表达。声明式管线先按 `sanitize_html` 字段清洗 HTML（`RichText` 默认打开），再跑 `trim`、`strip_characters`、`transform`，作者闭包 `dehydrate_state_using` 后跑且能从 `ctx.state()` 读到管线结果。`Dehydrator::from_schema(schema)` 是白名单模式：提交面从空对象开始，只写入留在提交面上的字段，disabled 字段、不可见字段与浏览器写入的表单外键都不出现；store 里缺席且转换结果为 `null` 的字段不写；容器字段按自身取值写入，再逐条应用子字段声明。只用 `.field(&x)` 构造的 `Dehydrator` 逐字段改写而不是重建 store，因此 table state 这类非字段条目原样保留。两种模式下被排除的字段整条路径消失，数组下标越界时直接放弃而不替 store 扩容。
+提交面由 `Dehydrate` 与 `Dehydrator` 表达。声明式管线先按 `sanitize_html` 字段清洗 HTML（`RichText` 默认打开），再跑 `trim`、`strip_characters`、`transform`，作者闭包 `dehydrate_state_using` 后跑且能从 `ctx.state()` 读到管线结果。`Dehydrator::from_schema(schema)` 是白名单模式：提交面从空对象开始，只写入留在提交面上的字段，disabled 字段、readonly 字段、不可见字段与浏览器写入的表单外键都不出现；store 里缺席且转换结果为 `null` 的字段不写；容器字段按自身取值写入，再逐条应用子字段声明。只用 `.field(&x)` 构造的 `Dehydrator` 逐字段改写而不是重建 store，因此 table state 这类非字段条目原样保留。两种模式下被排除的字段整条路径消失，数组下标越界时直接放弃而不替 store 扩容。
 
 集合字段与标量字段用同一条取值规则：field store 与组件 state 的合并视图里已有该路径的数组时以它为准，`TagsInput::tags`/`values`、`KeyValue::entries`、`Repeater::items` 与 `Builder::blocks` 的声明值只是 default。可见的集合字段在渲染时把渲染方式登记给 runtime（按视图或按声明值，见 [LIVECELL 7.1](LIVECELL.md#71-field-store-与集合引用)），第一次 `$field.*` 或下标写入之前 runtime 据此在 store 里建立数组，删除第一个声明项因此只删掉这一项。`Repeater` 与 `Builder` 的条目 key 取 `id`，其次 `key`（字符串或整数），缺席时退回下标，与 runtime 引用条目的身份同一规则；从 store 重建条目时按 key 对回声明项，沿用其 schema 与标题。`FormState::current(context.fields())` 与 `submit` 取 `FieldView::merge`：runtime 的 field store 按渲染的同一规则叠在装载值上，再补上按声明值展示的集合，因此同一条消息里 runtime 消费的 `$field.*`、声明值物化、重挂回放以及用户没动过的声明值集合都进入提交面。
 
@@ -672,6 +672,7 @@ if !contact::validator().report(&self.form, ctx) {
 服务端边界必须记住：
 
 - disabled 字段不带 `data-livecell-restore` 与 `data-livecell-bind`，并且 `Field::dehydrated` 默认返回 `None`。浏览器只按 `value != defaultValue` 判脏，devtools 去掉 `disabled` 属性再改值就能写进 field store，因此服务端一侧必须自己排除。需要保留提交时显式写 `.saved(true)`。
+- readonly 与 `readonly_if` 求值为真的字段同样默认不进提交面：控件仍带 `data-livecell-bind`，浏览器去掉 `readonly` 属性或直接发 `field:` 写入就能改值。显式 `.saved(true)` 后值照常提交，service 要按记录原值复核。`KeyValue::editable_keys(false)` 与 `FileUpload::deletable_if(false)` 只影响渲染，键与描述符照常提交，提交面里没有可信原值，不允许改动的键或附件由 service 按记录原值复核。
 - `visible` 求值为假的字段不参与 `Validator` 判定，`Field::dehydrated` 也默认返回 `None`：错误无处显示，切换条件之前留下的旧值不进提交面。`.saved(true)` 同样可以保留它。
 - `Repeater` 与 `Builder` 交给 `Validator` 或 `Dehydrator` 时，服务端按 store 里的条目做一次收集渲染，把子字段展开成 `lines.0.qty` 这类限定名，逐条执行 required、规则、disabled 与 visible。`block_previews` 下同样按表单展开，因为预览只改变展示。被排除的容器连同全部子字段一起离开提交面。
 - 表格的选中集合只取当前页记录里存在的 key，去重后最多 `MAX_PER_PAGE` 个；浏览器写进 `$table.<表>.selected` 的其他 key 被丢弃。
@@ -882,7 +883,9 @@ async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
 
 这里的组件只负责呈现。用户名、密码和可选 TOTP 的业务流程由应用或 Fly 提供。`LoginForm` 给出 username、password 与 remember 三个字段，autocomplete 分别是 `username` 与 `current-password`。密码走 `TextInput::password()`，因此默认敏感：值不进 `data-livecell-store` 快照，重挂后为空。remember 字段由提交 handler 交给 `kxed_plugin_auth::LoginOptions::remember`，见 [认证配置](AUTH.md#配置)。
 
-原生 HTTP 表单可以使用 `AccountPage`、`AccountForm` 和 `AccountInput`。页面按 builder 调用顺序组合内容与表单，生成标题、标签、错误或成功反馈，支持 `lang`、`class` 和应用自有 `style`。`document(csrf)` 把宿主提供的 token 写入每个 POST 表单；组件不生成或验证 token，也不建立 session。密码输入不回显值，不进入 Livecell 字段模型。`AccountInput::checkbox(name, label, checked)` 是勾选项，勾选时提交 `name=1`。`AccountInput::error` 把校验错误渲染在该输入下方，并以 `aria-invalid` 与 `aria-describedby` 关联。Fly host 使用这些通用组件，并显式附加自己的后台主题。页面自带 runtime 的 `tokens.css`，因此不经 Livecell 渲染也能读到 `--kxed-*` 主题变量。版式按 Ant 表单页：标签在输入框上方，错误文案紧贴输入框下方；多个表单之间用分隔线隔开，每个表单末尾的提交按钮左对齐；页面只有一个表单时，主色提交按钮撑满宽度。非主色提交按钮渲染成 `Color::Default` 描边按钮。
+原生 HTTP 表单可以使用 `AccountPage`、`AccountForm` 和 `AccountInput`。页面按 builder 调用顺序组合内容与表单，生成标题、标签、错误或成功反馈，支持 `lang`、`class` 和应用自有 `style`。`document(csrf)` 把宿主提供的 token 写入每个 POST 表单；组件不生成或验证 token，也不建立 session。输入项与 schema 字段同向，缺省可选，必填项写 `.required()`，标签后出现必填标记并带 `required` 与 `aria-required`。密码输入分 `AccountInput::new_password(name, label)` 与 `current_password(name, label)`，分别带 `autocomplete="new-password"` 与 `"current-password"`，不回显值，不进入 Livecell 字段模型。`AccountInput::checkbox(name, label, checked)` 是勾选项，勾选时提交 `name=1`。`AccountInput::error` 把校验错误渲染在该输入下方，并以 `aria-invalid` 与 `aria-describedby` 关联。
+
+Fly host 使用这些通用组件，并显式附加自己的后台主题。页面自带 runtime 的 `tokens.css`，因此不经 Livecell 渲染也能读到 `--kxed-*` 主题变量。版式按 Ant 表单页：标签在输入框上方，错误文案紧贴输入框下方；多个表单之间用分隔线隔开，每个表单末尾的提交按钮左对齐；页面只有一个表单时，主色提交按钮撑满宽度。非主色提交按钮渲染成 `Color::Default` 描边按钮。
 
 TOTP 分三个表单。
 
@@ -1047,7 +1050,7 @@ SDUI 自带 `en` 与 `zh-CN` 两份 FTL 目录（`kxed_livecell_sdui::i18n::SOUR
 | 2 | 应用装进 runtime 的目录，内置目录不覆盖的语言在这里补齐 `sdui-*` 文案 |
 | 3 | 内置英文目录 |
 
-`kxed_livecell_sdui::i18n::catalog()` 返回预装 SDUI 文案的 `CatalogBuilder`，应用再 `add_ftl` 自己的文案后交给 `LivecellPlugin::catalog`。schema 闭包里用 `ClosureCtx::t(key)` 与 `ClosureCtx::locale()`，组件标签写 `Text::msg(key)`。数字在服务端按 `NumberFormatter` 的设置格式化，不依赖浏览器 locale。运行时的协商顺序、`livecell.i18n.*` 配置与切换端点见 [Livecell 界面语言](LIVECELL.md#界面语言)。
+`kxed_livecell_sdui::i18n::catalog()` 返回预装 SDUI 文案的 `CatalogBuilder`，应用再用 `add_sources(SOURCES)` 加上自己的 `(locale, FTL)` 源表后交给 `LivecellPlugin::catalog`，render 里的 `ctx.t(key)` 由此取到应用 key。render 之外也要按语言取的应用文案，把同一张源表编译进 `static MESSAGES: LazyLock<Builtin>`：`MESSAGES.text(locale, key)` 取文案，`MESSAGES.message(key)` 给错误带上目录条目，`MESSAGES.label(key)` 给组件标签。schema 闭包里用 `ClosureCtx::t(key)` 与 `ClosureCtx::locale()`，组件标签写 `Text::msg(key)`。数字在服务端按 `NumberFormatter` 的设置格式化，不依赖浏览器 locale。运行时的协商顺序、`livecell.i18n.*` 配置与切换端点见 [Livecell 界面语言](LIVECELL.md#界面语言)。
 
 render 拿得到 page locale，事件与通知渲染拿不到，下面两处要由应用处理：
 

@@ -47,13 +47,15 @@ Fly 的 `ADMIN_STYLE` 只作用于 `.kxed-fly` 范围，遵守 [Fly 设计规范
 
 Fly 自带 `en` 与 `zh-CN` 目录，key 以 `fly-` 开头，查找顺序与 [SDUI 界面语言](SDUI.md#界面语言)相同。可协商的语言与默认语言只在 `livecell.i18n.supported` 与 `livecell.i18n.default_locale` 声明（见 [Livecell 界面语言](LIVECELL.md#界面语言)），Panel 不另列一份。`Panel::catalog(locale, ftl)` 追加应用自己的 FTL，内置目录不覆盖的语言要在这里补齐全部 `sdui-*` 与 `fly-*` 文案。`Panel::build_catalog()` 组装 SDUI 与 Fly 内置的 `en`、`zh-CN` 文案和应用追加的全部语言，同一语言重复定义同一个 key 时返回 `I18nError::Duplicate`。产出的目录交给 `LivecellPlugin::catalog`；`livecell.i18n.supported` 里任一语言不在目录里时启动失败，注册了 `LivecellPlugin` 实例时预检同样失败，目录里有而配置没列的语言不参与协商。
 
-`kxed_livecell_fly::i18n::catalog()` 返回预装 SDUI 与 Fly 内置文案的 `CatalogBuilder`，不需要 Panel 实例：Panel 要连库才能构造、在 `FlyAccountPlugin::seaorm(..).panels(..)` 的回调里注册时，在 `main` 里用它（再 `add_ftl` 应用自己的语言）构造目录并直接注册 `LivecellPlugin`，预检才能判定语言清单。
+`kxed_livecell_fly::i18n::catalog()` 返回预装 SDUI 与 Fly 内置文案的 `CatalogBuilder`，不需要 Panel 实例：Panel 要连库才能构造、在 `FlyAccountPlugin::seaorm(..).panels(..)` 的回调里注册时，在 `main` 里用它（再 `add_sources` 应用自己的 FTL 源表）构造目录并直接注册 `LivecellPlugin`，预检才能判定语言清单。
 
 通知由 host 的渲染器输出：开了 `sdui` 的 `LivecellPlugin` 构造时缺省装 SDUI 的 `notification_renderer()`，通知有自动消失、条数上限与排队，关闭键按 page locale 显示；`LivecellPlugin::notification_renderer` 换成应用自己的渲染器。可运行的 `zh-CN` 接线见 [fly-tenant](../examples/fly-tenant/README.md)。
 
-Fly 自己产生的 `ResourceError`（`ResourceAccess::require` 的权限拒绝、`ResourceContract::run_action` 的默认拒绝、动作目标 ID 无效，以及 `SeaOrmStore`、`HasMany`、`ManyToMany` 的找不到、范围、筛选、游标、冲突、未确认与数据库失败）带 `fly-error-*`、`fly-operation-denied`、`fly-action-denied` 或 `fly-record-not-found` key：`message_key()` 返回 key，`message()` 是英文原文，供日志与 `Display` 使用；结果页副标题、通知、弹窗字段错误与表格错误行按 page locale 显示 `localized_message(locale)`。应用用 `ResourceError::denied(...)` 等构造器传入的文案没有 key，原样显示；要翻译时用 `ResourceError::translated(kind, message)`，`message` 是指向应用自己 `Builtin` 目录的 `BuiltinMessage`，`message()` 取它的英文。service 里拿不到页面语言，所以失败带着目录条目到页面再按 locale 解析。转成 `RecordError` 时目录条目随 `BuiltinMessage` 一起带过去，表格 render 时解析。SeaORM 实体配置错误（审计列、外键映射、中间表这类开发期失败）与 `LiveError` 级的协议错误只有英文。
+Fly 自己产生的 `ResourceError`（`ResourceAccess::require` 的权限拒绝、`ResourceContract::run_action` 的默认拒绝、动作目标 ID 无效，以及 `SeaOrmStore`、`HasMany`、`ManyToMany` 的找不到、范围、筛选、游标、冲突、未确认与数据库失败）带 `fly-error-*`、`fly-operation-denied`、`fly-action-denied` 或 `fly-record-not-found` key：`builtin_message()` 返回这条目录条目（`.key()` 取 key），`message()` 是英文原文，供日志与 `Display` 使用；通知与弹窗字段错误显示 `localized_message(locale)`，结果页副标题与表格错误行在 render 里显示 `localized_message_in(ctx)`。SeaORM 实体配置错误（审计列、外键映射、中间表这类开发期失败）与 `LiveError` 级的协议错误只有英文。
 
-资源名按 page locale 显示：`ResourceContract::localized_label(locale)` 与 `localized_plural_label(locale)` 用于导航、页头、文档标题、新建按钮、返回链接、删除确认与通知，默认取 `label()` 与 `plural_label()`。`label()` 与 `plural_label()` 仍是默认路由与日志用的稳定名字，界面翻译只改这一对方法。列名、字段名与说明文字收 `IntoClosure<String>`，写成在 render 时按 locale 取文案的闭包。资源名与失败文案在 render 之外生成，拿不到页面目录，应用把自己的 FTL 编译进一份 `kxed_livecell_sdui::i18n::Builtin`，在 render 内外都按 locale 取同一份文案，写法见 [fly-tenant 的 `i18n` 模块](../examples/fly-tenant/src/i18n/mod.rs)。
+应用用 `ResourceError::denied(...)` 等构造器传入的文案没有目录条目，原样显示；要翻译时接 `.with_builtin_message(message)`，或用简写 `ResourceError::translated(kind, message)`（`message()` 取条目的英文），`message` 是指向应用自己 `Builtin` 目录的 `BuiltinMessage`。service 里拿不到页面语言，所以失败带着目录条目到页面再按 locale 解析。`RecordError` 的这组方法同名同义，互相转换时目录条目一起带过去。
+
+资源名按 page locale 显示：`ResourceContract::localized_label(locale)` 与 `localized_plural_label(locale)` 用于导航、页头、文档标题、新建按钮、返回链接、删除确认与通知，默认取 `label()` 与 `plural_label()`。`label()` 与 `plural_label()` 仍是默认路由与日志用的稳定名字，界面翻译只改这一对方法。列名、字段名与说明文字收 `IntoClosure<String>`，写成在 render 时按 locale 取文案的闭包。资源名与失败文案在 render 之外生成，拿不到页面目录，应用把自己的 FTL 源表编译进一份 `static MESSAGES: LazyLock<kxed_livecell_sdui::i18n::Builtin>`，再经 `add_sources` 交给 runtime 目录，render 内外与 `ctx.t` 取到同一份文案，写法见 [SDUI 界面语言](SDUI.md#界面语言)与 [fly-tenant 的 `i18n` 模块](../examples/fly-tenant/src/i18n/mod.rs)。
 
 账户页（登录、二次验证、账户资料、租户切换与失败结论页）是普通 HTTP 页面，同样只在 `livecell.i18n.supported` 里协商：依次看 `kxed_locale` cookie 与 `Accept-Language`，协商不到时用 `livecell.i18n.default_locale`，`<html lang>` 随之写入。文案取 Fly 内置目录的 `fly-account-*`，内置目录不覆盖的语言查交给 `LivecellPlugin::catalog` 的目录，都没有时回到英文；没有注册 `LivecellPlugin` 时账户页是英文。
 
@@ -313,7 +315,7 @@ code 的规则：与 auth `with_accounts()` 同一种失败用 auth 的 code（`
 `validator` 与 `dehydrator` 默认从 `form()` 派生。保存时服务端按当前取值把表单收集渲染一遍，非当前页签、向导非当前步、折叠面板与 Repeater 条目里的字段都在内。
 
 - 字段规则在服务端执行，不可见容器下的字段不校验。
-- 提交面从空对象开始，只写入留在提交面上的字段。disabled 字段、不可见字段与表单外的键（包括浏览器写入的任意 `field:` 路径）不进 `create` 与 `update`。
+- 提交面从空对象开始，只写入留在提交面上的字段。disabled 字段、readonly 字段、不可见字段与表单外的键（包括浏览器写入的任意 `field:` 路径）不进 `create` 与 `update`。`KeyValue::editable_keys(false)` 与 `FileUpload::deletable_if(false)` 只影响渲染，键与附件描述符照常提交，不允许改动的部分由 service 按记录原值复核。
 - 容器字段按自身取值写入，再逐条应用子字段声明。
 - 手写时用 `Validator::from_schema(Self::form()).field(&extra).without("name")` 增减字段。
 
@@ -354,7 +356,7 @@ service 的二次校验失败返回 `ResourceError::invalid(message)`，用 `on_
 - `Conflict` 与首次进入时的 `Failed` 是带 `Try again` 的错误 `ResultView`，重试链接重新进入当前地址。
 - 详情、新建与编辑页另给出回到列表的 `Back to <localized_plural_label>`；列表页给出 `Up one level`，指向列表地址的上一级：Panel 下是面板首页，关联列表是父记录详情页，Panel 前缀没有注册页面时这条链接落到 404。
 
-状态标题只出现在结果页里，页头保留资源上下文：列表是 `localized_plural_label`，新建是 `New <localized_label>`，编辑是 `Edit <localized_label>`，详情是 `<localized_label> details`，面包屑末段与它相同，不会和列表段或结果页标题重复。副标题取自 `ResourceError::localized_message`（Fly 内置失败按 page locale 解析，应用文案原样显示，见上文「界面语言」），不能带 SQL 或内部细节。列表首次使用时（取数成功、没有记录、没有搜索与用户筛选、位于第一页）渲染 `EmptyState`，有新建权限时带新建入口。搜索或筛选后为空、取数失败与 service 拒绝仍在表格内呈现，工具条与筛选保持可用，筛选为空时空行给出 `Clear filters`。Panel 在事件中失去权限后，内容区换成 403 `ResultView`。
+状态标题只出现在结果页里，页头保留资源上下文：列表是 `localized_plural_label`，新建是 `New <localized_label>`，编辑是 `Edit <localized_label>`，详情是 `<localized_label> details`，面包屑末段与它相同，不会和列表段或结果页标题重复。副标题取自 `ResourceError::localized_message_in`（Fly 内置失败按 page locale 解析，应用文案原样显示，见上文「界面语言」），不能带 SQL 或内部细节。列表首次使用时（取数成功、没有记录、没有搜索与用户筛选、位于第一页）渲染 `EmptyState`，有新建权限时带新建入口。搜索或筛选后为空、取数失败与 service 拒绝仍在表格内呈现，工具条与筛选保持可用，筛选为空时空行给出 `Clear filters`。Panel 在事件中失去权限后，内容区换成 403 `ResultView`。
 
 所有数据操作和 `mount_form` 接收 runtime 提供的可信 `Viewer`。service 必须将 tenant 与行级条件应用于查询、总数及每次写入，不能使用表单或事件 metadata 里的身份。写入时的条件不能由先前的权限检查替代。可运行示例见 [livecell-foundation](../examples/livecell-foundation/README.md)；其中便签是公开示例，显式使用 `ResourceAccess::all()`。
 

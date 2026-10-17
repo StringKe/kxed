@@ -102,6 +102,29 @@ fn disabled_fields_stay_out_of_the_submission_surface() {
     assert_eq!(excluded.dehydrated(state.get("plan"), &ctx), None);
 }
 
+/// readonly 与 disabled 一样只是浏览器属性：篡改后写进 store 的值默认不进提交面。
+#[test]
+fn readonly_fields_stay_out_of_the_submission_surface() {
+    let errors = BTreeMap::new();
+    let state = json!({"price": "0.01"});
+    let viewer = Viewer::anonymous();
+    let ctx = render_ctx(&errors, &state, &viewer);
+
+    let locked = TextInput::make("price").readonly();
+    assert_eq!(locked.as_field().dehydrated(state.get("price"), &ctx), None);
+    let conditional =
+        TextInput::make("price").readonly_if(|ctx: &ClosureCtx<'_>| ctx.get("price").is_some());
+    assert_eq!(
+        conditional.as_field().dehydrated(state.get("price"), &ctx),
+        None
+    );
+    let opted_in = TextInput::make("price").readonly().saved(true);
+    assert_eq!(
+        opted_in.as_field().dehydrated(state.get("price"), &ctx),
+        Some(json!("0.01"))
+    );
+}
+
 #[test]
 fn the_batch_dehydrator_rewrites_fields_and_keeps_everything_else() {
     let store = json!({
@@ -136,6 +159,7 @@ fn the_schema_dehydrator_keeps_only_submitted_form_fields() {
     let form = Schema::new()
         .component(TextInput::make("name").trim())
         .component(TextInput::make("plan").disabled())
+        .component(TextInput::make("owner").readonly())
         .component(TextInput::make("secret").visible(false))
         .component(Wizard::make("flow").steps([
             Step::make("One").schema(Schema::new().component(TextInput::make("first"))),
@@ -144,6 +168,7 @@ fn the_schema_dehydrator_keeps_only_submitted_form_fields() {
     let store = json!({
         "name": "  Ada  ",
         "plan": "enterprise",
+        "owner": "mallory",
         "secret": "x",
         "role": "admin",
         "$table": {"page": 2},

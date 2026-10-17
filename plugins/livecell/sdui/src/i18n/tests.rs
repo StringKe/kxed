@@ -93,12 +93,35 @@ fn record_errors_with_a_builtin_message_render_in_the_page_locale() {
     let error = RecordError::denied("Loading")
         .with_builtin_message(BuiltinMessage::new(builtin(), "sdui-loading"));
     let page = crate::ClosureCtx::empty().localized(RenderCtx::new("p", 0).with_locale(&zh, None));
-    assert_eq!(error.localized_message(&page), "加载中");
+    assert_eq!(error.localized_message_in(&page), "加载中");
     assert_eq!(error.message(), "Loading");
     assert!(error.builtin_message().unwrap().defined_by(builtin()));
     let plain = RecordError::denied("No access to orders");
-    assert_eq!(plain.localized_message(&page), "No access to orders");
+    assert_eq!(plain.localized_message_in(&page), "No access to orders");
     assert_ne!(plain, error);
+}
+
+/// 应用的一份 FTL 同时编译进 `Builtin` 与 runtime 目录：render 之外、闭包标签与 `ctx.t` 取到同一条文案。
+#[test]
+fn one_application_catalog_serves_render_closures_and_text_outside_render() {
+    const APP: &[(&str, &str)] = &[
+        ("en", "order-missing = Order not found"),
+        ("zh-CN", "order-missing = 订单不存在"),
+    ];
+    static MESSAGES: std::sync::LazyLock<Builtin> =
+        std::sync::LazyLock::new(|| Builtin::new(APP).unwrap());
+    let zh = Locale::parse("zh-CN").unwrap();
+    assert_eq!(MESSAGES.text(&zh, "order-missing"), "订单不存在");
+    assert_eq!(
+        MESSAGES.message("order-missing").text(&Locale::en()),
+        "Order not found"
+    );
+    let runtime = catalog().unwrap().add_sources(APP).unwrap().build();
+    let page = RenderCtx::new("p", 0).with_locale(&zh, Some(&runtime));
+    assert_eq!(page.t("order-missing"), "订单不存在");
+    let ctx = crate::ClosureCtx::empty().localized(page);
+    assert_eq!(MESSAGES.label("order-missing").get(&ctx), "订单不存在");
+    assert_eq!(ctx.t("sdui-search"), "搜索");
 }
 
 #[test]

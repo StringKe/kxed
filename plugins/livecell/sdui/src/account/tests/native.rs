@@ -9,7 +9,7 @@ fn native_forms_preserve_composition_order_labels_and_safe_values() {
             AccountForm::new("/account/profile", "Save")
                 .heading("Profile")
                 .input(AccountInput::text("display_name", "Display name", "A\"<B>"))
-                .input(AccountInput::password("password", "Password", true)),
+                .input(AccountInput::new_password("password", "Password")),
         )
         .child(Html::text("After form"))
         .error("Invalid <name>")
@@ -75,9 +75,13 @@ fn native_inputs_reuse_the_sdui_field_shell_and_required_mark() {
         .form(
             AccountForm::new("/login", "Sign in")
                 .primary()
-                .input(AccountInput::text("username", "Username", "ada").error("Unknown user"))
-                .input(AccountInput::password("password", "Password", false))
-                .input(AccountInput::text("nickname", "Nickname", "").optional())
+                .input(
+                    AccountInput::text("username", "Username", "ada")
+                        .required()
+                        .error("Unknown user"),
+                )
+                .input(AccountInput::current_password("password", "Password").required())
+                .input(AccountInput::text("nickname", "Nickname", ""))
                 .input(AccountInput::checkbox("remember", "Remember me", true)),
         )
         .document("csrf");
@@ -108,6 +112,13 @@ fn native_inputs_reuse_the_sdui_field_shell_and_required_mark() {
     let wrap_at = html.find("kxed-input-wrap").expect("input wrap");
     let error_at = html.find("Unknown user").expect("error text");
     assert!(wrap_at < error_at, "the error sits below the control");
+
+    let password = field_of(&html, "password");
+    assert!(
+        password.contains("autocomplete=\"current-password\""),
+        "{password}"
+    );
+    assert!(password.contains("aria-required=\"true\""), "{password}");
 
     let nickname = field_of(&html, "nickname");
     assert!(!nickname.contains("kxed-required"), "{nickname}");
