@@ -2,6 +2,19 @@
    因此某颗星被选中或悬停时，它自己与它之后的全部兄弟（视觉上分值更低的星）
    都能被一条通用兄弟选择器一次点亮，不依赖 JS。 */
 
+/* 星号字号随字段或所在容器的 data-kxed-size 换档，md 不写属性。 */
+:is(.kxed-rating, .kxed-rating-display) {
+  --kxed-rating-size: var(--kxed-font-size-lg);
+}
+
+:is([data-kxed-size="xs"], [data-kxed-size="sm"]) :is(.kxed-rating, .kxed-rating-display) {
+  --kxed-rating-size: var(--kxed-font-size-md);
+}
+
+[data-kxed-size="lg"] :is(.kxed-rating, .kxed-rating-display) {
+  --kxed-rating-size: var(--kxed-font-size-xl);
+}
+
 .kxed-rating {
   --kxed-rating-empty: var(--kxed-gray-3);
   --kxed-rating-empty: light-dark(var(--kxed-gray-3), var(--kxed-dark-3));
@@ -23,7 +36,7 @@
   align-items: center;
   justify-content: center;
   color: var(--kxed-rating-empty);
-  font-size: var(--kxed-font-size-lg);
+  font-size: var(--kxed-rating-size);
   line-height: 1;
   cursor: pointer;
   transition: color var(--kxed-duration-fast) var(--kxed-ease-out), transform var(--kxed-duration-fast) var(--kxed-ease-out);
@@ -80,7 +93,7 @@
   gap: var(--kxed-space-half);
   color: var(--kxed-gray-3);
   color: light-dark(var(--kxed-gray-3), var(--kxed-dark-3));
-  font-size: var(--kxed-font-size-lg);
+  font-size: var(--kxed-rating-size);
   line-height: 1;
 }
 

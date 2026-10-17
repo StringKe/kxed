@@ -1,4 +1,4 @@
-/* Repeater 与 KeyValue：可编辑列表。条目卡片用默认边框与 sm 圆角，行内按钮是 subtle 形态，
+/* Repeater 与 KeyValue：可编辑列表。条目卡片用分隔线色边框与 sm 圆角，行内按钮是 subtle 形态，
    新增入口是撑满列表宽度的虚线按钮，删除类按钮取 danger 文字色。 */
 
 .kxed-repeater {
@@ -9,7 +9,7 @@
 .kxed-repeater-item {
   display: grid;
   gap: var(--kxed-space-4);
-  border: 1px solid var(--kxed-border);
+  border: 1px solid var(--kxed-divider);
   border-radius: var(--kxed-radius);
   padding: var(--kxed-space-4);
   background: var(--kxed-surface);
@@ -128,7 +128,7 @@
 }
 
 .kxed-repeater-table th {
-  border-bottom: 1px solid var(--kxed-border);
+  border-bottom: 1px solid var(--kxed-divider);
   padding: var(--kxed-space-2) var(--kxed-space-3);
   font-weight: var(--kxed-font-weight-semibold);
   text-align: start;
@@ -136,7 +136,7 @@
 }
 
 .kxed-repeater-table td {
-  border-bottom: 1px solid var(--kxed-border);
+  border-bottom: 1px solid var(--kxed-divider);
   padding: var(--kxed-space-2) var(--kxed-space-3);
   vertical-align: top;
 }

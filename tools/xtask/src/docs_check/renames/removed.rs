@@ -228,7 +228,6 @@ pub(in crate::docs_check) const REMOVED: &[(&str, &str)] = &[
     ("kxed-infolist-lg", "Infolist::density(TableDensity) on bordered Descriptions"),
     ("kxed-account-field", "the .kxed-field structure"),
     ("kxed-account-check", "the .kxed-field structure"),
-    ("kxed-motion-fade-enter", "kxed-motion-zoom-enter or the component transition"),
     ("kxed-motion-modal-enter", "kxed-modal-enter"),
     ("kxed-motion-modal-leave", "kxed-modal-leave"),
     ("kxed-motion-tooltip-enter", "kxed-motion-zoom-enter"),

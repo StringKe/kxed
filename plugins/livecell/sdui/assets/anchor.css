@@ -70,7 +70,7 @@
 }
 
 .kxed-anchor[data-variant="line"][data-direction="vertical"] > .kxed-anchor-list {
-  border-inline-start: 2px solid var(--kxed-border);
+  border-inline-start: 2px solid var(--kxed-divider);
 }
 
 .kxed-anchor[data-variant="line"][data-direction="vertical"] .kxed-anchor-link {
@@ -94,7 +94,7 @@
 
 .kxed-anchor[data-direction="horizontal"][data-variant="line"] > .kxed-anchor-list {
   gap: 0;
-  box-shadow: inset 0 -2px 0 var(--kxed-border);
+  box-shadow: inset 0 -2px 0 var(--kxed-divider);
 }
 
 /* 横向 line 形态与页签同高，读 control-height-md。 */

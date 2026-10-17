@@ -64,7 +64,7 @@
   background: var(--kxed-default-hover);
 }
 
-.kxed-global-search-result[data-kxed-active="true"] {
+.kxed-global-search-result[data-kxed-active="true"], .kxed-user-menu-panel .kxed-user-menu-items > [role="menuitem"]:focus-visible, .kxed-tenant-switcher-item:focus-visible {
   outline: var(--kxed-focus-outline);
   outline-offset: var(--kxed-focus-offset-inset);
 }
@@ -245,7 +245,7 @@
   text-decoration: none;
 }
 
-.kxed-tenant-switcher-item:hover {
+.kxed-tenant-switcher-item:is(:hover, :focus-visible) {
   background: var(--kxed-default-hover);
 }
 

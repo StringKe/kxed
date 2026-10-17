@@ -25,6 +25,13 @@ body {
   white-space: nowrap;
 }
 
+/* 非文本控件的缺省焦点环。:where 让特指度为 0，页签、菜单项与导航项这类组件写的内偏移总能覆盖它；
+   文本输入、select 与 textarea 的焦点由外框换主色表达，不叠加 outline。 */
+:where(:is(button, a, summary, input:is([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"]), [tabindex]:not(input, select, textarea)):focus-visible) {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset);
+}
+
 /* 控件档位：字段外壳（或 SegmentedControl 这类独立控件）的 data-kxed-size 给内部控件同一组高度、
    内边距与字号，md 不写属性。:root 给一份 md，不在字段外壳里的控件同样取默认档；勾选与开关档位在 components.css。 */
 :root,

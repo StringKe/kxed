@@ -47,12 +47,17 @@
   }
 }
 
+.kxed-motion-fade-enter,
 .kxed-motion-fade-leave,
 .kxed-motion-zoom-enter,
 .kxed-motion-zoom-leave,
 .kxed-motion-slide-enter,
 .kxed-motion-slide-leave {
   transition: none;
+}
+
+.kxed-motion-fade-enter {
+  animation: kxed-fade var(--kxed-duration-mid) var(--kxed-ease-out) both;
 }
 
 /* 离开反向播放同一关键帧，曲线随之倒转：写进入方向的 out 曲线，看到的就是 in 曲线，ease-out-back 倒放恰为 ease-in-back。 */

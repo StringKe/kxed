@@ -2,7 +2,9 @@
 //! 外层以 `role="status"` 加 `aria-busy` 宣告「正在加载」；`loading(false)` 时直接渲染真实内容。
 
 use super::{feedback_style, screen_reader_text};
-use crate::schema::{Closure, ClosureCtx, IntoClosure, IntoSchema, SchemaComponent, SchemaSource};
+use crate::schema::{
+    Closure, ClosureCtx, IntoClosure, IntoSchema, SchemaComponent, SchemaSource, Size,
+};
 use crate::{Html, HtmlDiv, HtmlSpan, ToHtml};
 
 /// 段落最多行数。骨架只示意版式，行数再多也不会更像真实内容，反而拉长首屏。
@@ -56,6 +58,7 @@ pub struct Skeleton {
     blocks: Vec<SkeletonBlock>,
     active: bool,
     round: bool,
+    size: Size,
     label: Closure<String>,
     loading: Closure<bool>,
     content: Option<SchemaSource>,
@@ -77,6 +80,7 @@ impl Skeleton {
             blocks: Vec::new(),
             active: false,
             round: false,
+            size: Size::Md,
             label: crate::i18n::msg("sdui-loading"),
             loading: Closure::value(true),
             content: None,
@@ -140,6 +144,12 @@ impl Skeleton {
     /// 占位块用胶囊圆角。
     pub fn round(mut self) -> Self {
         self.round = true;
+        self
+    }
+
+    /// 按钮与输入占位条的高度档位，取它替代的控件同一档；不设时跟随所在字段或工具条的档位。
+    pub fn size(mut self, size: Size) -> Self {
+        self.size = size;
         self
     }
 
@@ -218,6 +228,9 @@ impl SchemaComponent for Skeleton {
         }
         if self.round {
             root = root.class("kxed-skeleton-round");
+        }
+        if let Some(size) = self.size.data_value() {
+            root = root.data("kxed-size", size);
         }
         root.child(screen_reader_text(&self.label.get(context)))
             .child(body)

@@ -1,5 +1,5 @@
-//! 链接：导航形态的 action，有文字链与按钮两种外观。缺省是文字链，不叠尺寸与 variant，
-//! 否则正文里的每个链接都会拿到按钮的内边距与字号；`button()` 换成 `Button` 的同一套几何与状态。
+//! 链接：导航形态的 action，有文字链与按钮两种外观。缺省是文字链，不带尺寸与 variant，
+//! 否则正文里的每个链接都会拿到按钮的内边距与字号；`button()`、`size` 或 `variant` 换成 `Button` 的同一套几何与状态。
 
 use super::builders::action_chrome_builders;
 use super::chrome::ActionChrome;
@@ -33,16 +33,16 @@ impl Link {
         self
     }
 
-    /// 按钮外观的尺寸，文字链不读它。
+    /// 尺寸只属于按钮外观，设了即换成 `button()`。
     pub fn size(mut self, size: impl IntoClosure<Size>) -> Self {
         self.chrome.size = size.into_closure();
-        self
+        self.button()
     }
 
-    /// 按钮外观的 variant，文字链不读它。
+    /// variant 只属于按钮外观，设了即换成 `button()`；`outlined`、`ghost`、`light` 同理。
     pub fn variant(mut self, variant: impl IntoClosure<Variant>) -> Self {
         self.chrome.variant = variant.into_closure();
-        self
+        self.button()
     }
 
     pub fn outlined(self) -> Self {

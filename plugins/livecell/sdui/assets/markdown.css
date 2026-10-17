@@ -116,14 +116,14 @@ textarea.kxed-markdown-editor {
 
 .kxed-markdown-body h1 {
   padding-bottom: var(--kxed-space-1);
-  border-bottom: 1px solid var(--kxed-border);
+  border-bottom: 1px solid var(--kxed-divider);
   font-size: var(--kxed-font-size-xl);
   line-height: var(--kxed-line-height-xl);
 }
 
 .kxed-markdown-body h2 {
   padding-bottom: var(--kxed-space-1);
-  border-bottom: 1px solid var(--kxed-border);
+  border-bottom: 1px solid var(--kxed-divider);
   font-size: var(--kxed-font-size-lg);
   line-height: var(--kxed-line-height-lg);
 }
@@ -220,7 +220,7 @@ textarea.kxed-markdown-editor {
 
 .kxed-markdown-body :is(th, td) {
   padding: var(--kxed-space-2) var(--kxed-space-3);
-  border: 1px solid var(--kxed-border);
+  border: 1px solid var(--kxed-divider);
   text-align: left;
   vertical-align: top;
 }
@@ -233,7 +233,7 @@ textarea.kxed-markdown-editor {
 .kxed-markdown-body hr {
   margin: var(--kxed-space-4) 0;
   border: 0;
-  border-top: 1px solid var(--kxed-border);
+  border-top: 1px solid var(--kxed-divider);
 }
 
 .kxed-markdown-body img {

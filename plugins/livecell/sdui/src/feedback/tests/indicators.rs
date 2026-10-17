@@ -2,7 +2,7 @@ use super::attribute;
 use crate::feedback::{
     Alert, AlertKind, EmptyState, LoadingOverlay, Skeleton, SkeletonBlock, Spin,
 };
-use crate::{Button, Schema, TextInput};
+use crate::{Button, Schema, Size, TextInput};
 
 #[test]
 fn skeleton_announces_loading_and_hides_its_placeholder_blocks() {
@@ -50,6 +50,9 @@ fn skeleton_blocks_clamp_widths_and_loaded_skeleton_renders_its_content() {
     assert!(html.contains("--kxed-skeleton-width:100%"));
     assert!(html.contains("kxed-skeleton-button"));
     assert!(!html.contains("kxed-skeleton-title"));
+    assert_eq!(attribute(&html, "data-kxed-size"), None);
+    let small = Skeleton::input().size(Size::Sm).render().into_string();
+    assert_eq!(attribute(&small, "data-kxed-size"), Some("sm"));
     let loaded = Skeleton::make()
         .loading(false)
         .content(Schema::new().component(TextInput::make("name")))

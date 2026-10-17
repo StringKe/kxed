@@ -96,6 +96,14 @@ fn a_collapsible_sidebar_behaves_as_a_keyboard_reachable_overlay() {
         backdrop.contains("x-show=\"narrow &amp;&amp; sidebar\""),
         "{backdrop}"
     );
+    assert!(
+        backdrop.contains("x-transition:enter=\"kxed-motion-fade-enter\""),
+        "{backdrop}"
+    );
+    assert!(
+        backdrop.contains("x-transition:leave=\"kxed-motion-fade-leave\""),
+        "{backdrop}"
+    );
     assert!(tag("kxed-panel-main").contains("x-bind:inert=\"narrow &amp;&amp; sidebar\""));
     assert!(tag("kxed-panel-sidebar-close").contains("x-on:click=\"close()\""));
     assert!(tag("kxed-panel-toggle").contains("x-ref=\"toggle\""));

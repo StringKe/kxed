@@ -17,12 +17,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* 外圈只给非文本控件；文本输入、select 与 textarea 的焦点由外框换主色表达，不再叠加 outline。 */
-.kxed-fly :is(button, a, summary, input:is([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"]), [tabindex]:not(input, select, textarea)):focus-visible {
-  outline: var(--kxed-focus-outline);
-  outline-offset: var(--kxed-focus-offset);
-}
-
 .kxed-fly .kxed-panel {
   background: var(--kxed-body);
 }

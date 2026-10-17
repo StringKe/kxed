@@ -2,6 +2,7 @@
 //! 渲染路径上不再有任何裁决，也不再有 await。
 
 use super::resolved::{ResolvedGroup, ResolvedItem, ResolvedNavigation};
+use crate::overlay::DROPDOWN_TRANSITION;
 use crate::schema::{ClosureCtx, ElementKind, SchemaComponent};
 use crate::{Html, HtmlA, HtmlButton, HtmlDiv, HtmlLi, HtmlNav, HtmlSpan, HtmlUl, ToHtml};
 
@@ -95,6 +96,9 @@ fn render_items(
     let mut list = HtmlUl::new().class(kind.default_classes());
     if let Some(expression) = show {
         list = list.attr("x-show", expression);
+        for (name, value) in DROPDOWN_TRANSITION {
+            list = list.attr(name, value);
+        }
     }
     list.children(
         items

@@ -3,7 +3,7 @@
 
 use super::{admin_navigation, DenyPrefix};
 use crate::panel::navigation::NavigationAccess;
-use crate::panel::{Navigation, NavigationItem};
+use crate::panel::{Navigation, NavigationGroup, NavigationItem};
 use crate::{ClosureCtx, Viewer};
 use std::future::Ready;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -35,6 +35,32 @@ fn a_child_declared_before_its_parent_still_nests_under_it() {
     assert_eq!(labels(top), ["Admin"]);
     assert_eq!(labels(top[0].children()), ["Roles"]);
     assert_eq!(labels(top[0].children()[0].children()), ["Grants"]);
+}
+
+#[test]
+fn a_collapsible_group_opens_and_closes_with_the_dropdown_slide_pair() {
+    let tree = Navigation::new()
+        .group(
+            NavigationGroup::make("Admin")
+                .collapsible()
+                .item(NavigationItem::make("Users", "/admin/users")),
+        )
+        .resolve_public("/");
+    let html = crate::panel::navigation::render_navigation(&tree, &ClosureCtx::empty(), "Main")
+        .into_string();
+    let list = html
+        .split('<')
+        .find(|tag| tag.starts_with("ul ") && tag.contains("x-show=\"open\""))
+        .expect("collapsible group list");
+    assert!(
+        list.contains("x-transition:enter=\"kxed-motion-slide-enter\""),
+        "{list}"
+    );
+    assert!(
+        list.contains("x-transition:leave=\"kxed-motion-slide-leave\""),
+        "{list}"
+    );
+    crate::csp_subset::assert_csp_subset(&html);
 }
 
 #[tokio::test]

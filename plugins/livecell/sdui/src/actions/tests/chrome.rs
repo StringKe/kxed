@@ -84,7 +84,7 @@ fn button_size_is_a_data_attribute_and_md_writes_none() {
     assert_eq!(Button::make("Save").render().into_string(), md);
 }
 
-/// 按钮外观的链接与 `Button` 同一套 class，导航属性不变；文字链忽略尺寸与 variant。
+/// 按钮外观的链接与 `Button` 同一套 class，导航属性不变；设尺寸或 variant 即换成按钮外观。
 #[test]
 fn a_link_drawn_as_a_button_shares_the_button_geometry() {
     let primary = Link::make("New order", "/orders/create")
@@ -108,13 +108,17 @@ fn a_link_drawn_as_a_button_shares_the_button_geometry() {
         .render()
         .into_string();
     assert!(outlined.contains("kxed-button-outlined"), "{outlined}");
-    let text = Link::make("Docs", "/docs")
+    let implied = Link::make("Docs", "/docs")
         .size(Size::Sm)
         .outlined()
         .render()
         .into_string();
+    assert!(implied.starts_with("<a class=\"kxed-button"), "{implied}");
+    assert!(implied.contains("kxed-button-outlined"), "{implied}");
+    assert!(implied.contains("data-kxed-size=\"sm\""), "{implied}");
+    assert!(!implied.contains("kxed-link"), "{implied}");
+    let text = Link::make("Docs", "/docs").render().into_string();
     assert!(text.starts_with("<a class=\"kxed-link"), "{text}");
-    assert!(!text.contains("data-kxed-size"), "{text}");
     assert!(!text.contains("kxed-button"), "{text}");
 }
 

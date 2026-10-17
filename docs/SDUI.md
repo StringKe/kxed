@@ -453,7 +453,7 @@ Widgets::make()
 
 `Badge::make(text)` 对标 Mantine Badge，`color(Color)` 取语义色，`variant(BadgeVariant::Filled | Light | Outline | Dot)` 写进 `data-variant`，`size(Size)` 写进 `data-kxed-size`，高度是尺寸表里的 18、22、26px。`dot()` 是 `variant(BadgeVariant::Dot)` 的简写，对标 Ant `Badge status`：显示语义色圆点加文字。
 
-`Tag::make(text)` 对标 Ant Tag，`color(Color)` 取语义色，外观复用 `kxed-tag` 药丸（与 `TagsInput`、表格筛选、Cascader 的 chip 同一套样式）。不调用 `closable` 时是纯展示；`closable(action)` 加关闭按钮，点击时以 `data-livecell-click` 回传该动作，`close_arguments(values)` 附带参数，wire 约定与 `Action`、`Button` 相同。`close_label` 覆盖关闭按钮的可访问名，默认 `Remove tag`。
+`Tag::make(text)` 对标 Ant Tag，`color(Color)` 取语义色，`size(Size)` 写进 `data-kxed-size`，高度与 Badge 同为尺寸表里的 18、22、26px，外观复用 `kxed-tag` 药丸（与 `TagsInput`、表格筛选、Cascader 的 chip 同一套样式）。不调用 `closable` 时是纯展示；`closable(action)` 加关闭按钮，点击时以 `data-livecell-click` 回传该动作，`close_arguments(values)` 附带参数，wire 约定与 `Action`、`Button` 相同。`close_label` 覆盖关闭按钮的可访问名，默认 `Remove tag`。
 
 `Indicator::make(content)` 对标 Mantine Indicator，在 `content` 角落叠一个语义色圆点或数字。`value(n)` 切到数字形态，超过 `max`（默认 99）显示 `<max>+`；取值为 0 时默认隐藏，`show_zero()` 强制显示。`position(IndicatorPosition::TopEnd | TopStart | BottomEnd | BottomStart)` 写进 `data-placement`。指示器本身 `aria-hidden`，`label(text)` 附加一段只供读屏的说明。
 
@@ -777,7 +777,7 @@ ChipGroup::make("colors").options([ChipOption::new("red", "Red"), ChipOption::ne
 # }
 ```
 
-`Rating` 渲染 `role="radiogroup"`，每颗星是一个视觉隐藏的 radio 加一个倒序排布的 `<label>`，选中时 CSS 用通用兄弟选择器点亮它和视觉上更低的星。`count(u16)` 控制星数，默认 5；`allow_half()` 把精度改为 0.5。原生 radio 不能再点取消，`allow_clear()` 因此额外渲染取值为 `"0"` 的清零项。`readonly()` 不渲染表单控件，改为 `role="img"`、`aria-label="{值} / {满分}"` 的静态展示。`color(Color)` 覆盖选中色，默认 warning 色。字段值是文本形式的分数（如 `"3.5"`）。
+`Rating` 渲染 `role="radiogroup"`，每颗星是一个视觉隐藏的 radio 加一个倒序排布的 `<label>`，选中时 CSS 用通用兄弟选择器点亮它和视觉上更低的星。`count(u16)` 控制星数，默认 5；`allow_half()` 把精度改为 0.5。原生 radio 不能再点取消，`allow_clear()` 因此额外渲染取值为 `"0"` 的清零项。`readonly()` 不渲染表单控件，改为 `role="img"`、`aria-label="{值} / {满分}"` 的静态展示。`color(Color)` 覆盖选中色，默认 warning 色。字段的 `size(Size)` 换星号字号，sm 16、md 20、lg 24px。字段值是文本形式的分数（如 `"3.5"`）。
 
 `SegmentedControl` 是单选分段控件，结构与 `ToggleButtons` 同源，选中态靠 `input:checked + span` 点亮。`SegmentedOption::icon(Html)` 在文案前插入 `aria-hidden` 图标，`disabled()` 与 `disabled_if(...)` 只禁用该选项。`full_width()` 让各项均分整行，`size(Size)` 输出 `data-kxed-size`。
 
@@ -919,7 +919,7 @@ TOTP 分三个表单。
 
 `ResultView` 对标 Ant Result，`ResultStatus` 取 `Success`、`Error`、`Info`、`Warning`、`Forbidden`（403）、`NotFound`（404）与 `ServerError`（500）。状态写进 `data-status`，颜色取对应语义色，404 取中性的 `Color::Default`。403、404、500 以状态码本身作图形，不画装饰插图。`Error` 与 `ServerError` 带 `role="alert"`，其余带 `role="status"`。版式自上而下是 72px 图形、24px 标题、14px 弱化说明、操作区与补充内容，补充内容放在浅底块里。标题缺省取 `ResultStatus::default_title`，自定义标题按「对象 + 动作 + 结果」组织，失败类写「无法完成」而不是笼统的失败；`extra` 放操作，按 Ant 建议不超过 2 个且主操作在前，`content` 放补充内容，例如失败明细。结果页插入时淡入，时长取 `--kxed-duration-slow`。
 
-`EmptyState` 对标 Ant Empty 与 Mantine EmptyState，给出图形、标题、说明与动作，`simple()` 是用于狭小位置的紧凑形态。说明要写清为什么为空，无数据与首次使用的空态在 `actions` 里给出下一步，例如新建第一条记录或清除筛选；用户清空后的完成态只给说明。`Skeleton` 按最终版式占位：默认是标题加三行段落，`avatar`、`rows`（上限 12）、`round` 与 `active` 调整形态，`Skeleton::blocks` 组合头像、按钮、输入框与图片占位块。占位块取 Mantine 的 gray-3（深色 dark-4）。骨架外层带 `role="status"`、`aria-busy="true"` 与读屏文案，占位块整体 `aria-hidden`。`active` 的透明度呼吸动画在系统开启减少动态效果时关闭。`loading(false)` 时直接渲染 `content`。
+`EmptyState` 对标 Ant Empty 与 Mantine EmptyState，给出图形、标题、说明与动作，`simple()` 是用于狭小位置的紧凑形态。说明要写清为什么为空，无数据与首次使用的空态在 `actions` 里给出下一步，例如新建第一条记录或清除筛选；用户清空后的完成态只给说明。`Skeleton` 按最终版式占位：默认是标题加三行段落，`avatar`、`rows`（上限 12）、`round` 与 `active` 调整形态，`Skeleton::blocks` 组合头像、按钮、输入框与图片占位块。按钮与输入框占位的高度等于同档控件，跟随所在字段或工具条的 `data-kxed-size`，`size(Size)` 显式指定档位。占位块取 Mantine 的 gray-3（深色 dark-4）。骨架外层带 `role="status"`、`aria-busy="true"` 与读屏文案，占位块整体 `aria-hidden`。`active` 的透明度呼吸动画在系统开启减少动态效果时关闭。`loading(false)` 时直接渲染 `content`。
 
 `Progress` 覆盖线形、环形（`Progress::circle`）与仪表盘（`Progress::dashboard`）。百分比先夹进 `0..=100`，非有限值按 0 处理，然后才写进 `--kxed-progress`、SVG 属性与 `aria-valuenow`，越界输入不会画出溢出的条。根元素是带 `aria-label`、`aria-valuemin`、`aria-valuemax`、`aria-valuenow` 与 `aria-valuetext` 的 `progressbar`。状态缺省时满 100 视为 `Success`，`status` 与 `color` 可以覆盖。`steps(n)` 把线形条分成 n 格（上限 50），`section(value, color, label)` 组成多段条，累计超过 100 的部分被截掉。线形条取 Mantine Progress 的取值：高度 5/8/12px、sm 圆角、gray-2（深色 dark-4）底轨、实色填充，进行中状态画流动斜纹。`RingProgress` 对标 Mantine RingProgress：多段环加环心内容，整张图以 `role="img"` 加「名称: 段名 百分比」的汇总文字暴露给读屏。
 
@@ -1088,6 +1088,8 @@ SDUI、Fly 与第三方组件共用一套设计系统：颜色、阴影、圆角
 | Switch 轨道 | 32×16 | 38×20 | 46×24 | pill | - | 宽读 `--kxed-switch-width-*`，高读 `--kxed-check-size-*`，拇指等于轨道高减 `--kxed-space-1`；与 Checkbox 的档位只在 `plugins/livecell/engine/assets/components.css` 定义 |
 | Badge、Tag、Pill、计数徽章、TagsInput pill | 18 | 22 | 26 | `--kxed-radius-pill` | 12（lg 14），字重 600 | 左右内边距 6 / 8 / 12，几何只有 `.kxed-tag` 一份 |
 | Chip | 26 | 32 | 38 | pill | 同输入 | 对标 Mantine Chip |
+| Rating 星号 | 16 | 20 | 24 | - | 字号即星号边长 | `--kxed-rating-size` 取 `--kxed-font-size-md/lg/xl`，xs 与 sm 同档 |
+| Skeleton 按钮与输入占位 | 30 | 36 | 42 | 4 | - | 读 `--kxed-input-height`，与替代的控件同高；xs 是 24 |
 | Pagination 页码 | 30 | 36 | 42 | 4 | 14 | 页码、每页条数下拉与跳页输入取同一档；表格底栏统一 sm |
 | 图标按钮（关闭、页签关闭与新增、Tag 移除、清空） | 22 | 28 | - | 4（Tag 内 50%） | - | `--kxed-icon-button-*`；Tag 移除取 xs 18，页签关闭与清空取 sm，其余取 md，没有 lg 档 |
 | Tabs 页签 | - | 36 | - | 顶部两角 4 | 14，行高 1 | 内边距 10/16，底线 2px，定义只在 `tabs.css` |
@@ -1127,7 +1129,7 @@ URL 的 `<表>_density` 与密度下拉只认这三个取值。Table、List 与�
 
 ### 颜色、圆角、阴影与焦点
 
-`Button`、`Action` 与 `Link` 缺省都是中性的 `Color::Default`，只有显式写 `primary()` 或 `color(Color::Primary)` 才是主色；一个按钮区最多一个主按钮。variant 的 hover 与按下：default 与 outline 的 hover 是 `--kxed-default-hover`，表格行 hover 取同值，键盘焦点落在行内控件上时整行同样取这个底色；选中行是 `--kxed-primary-light` 底加 `--kxed-primary-light-color` 文字，悬停或聚焦时换成 `--kxed-primary-light-hover`，不被 hover 底色盖掉；按下比 hover 深一级并下移 1px。`Link` 有两种外观：缺省是文字链，正文里显示主色文字，hover 出下划线，不读尺寸与 variant；`.button()` 换成 `Button` 的同一套 class（`kxed-button`、尺寸、variant 与颜色），几何、hover、按下与焦点都与按钮一致，用于按钮区、结果页与空态操作区里的导航入口。
+`Button`、`Action` 与 `Link` 缺省都是中性的 `Color::Default`，只有显式写 `primary()` 或 `color(Color::Primary)` 才是主色；一个按钮区最多一个主按钮。variant 的 hover 与按下：default 与 outline 的 hover 是 `--kxed-default-hover`，表格行 hover 取同值，键盘焦点落在行内控件上时整行同样取这个底色；选中行是 `--kxed-primary-light` 底加 `--kxed-primary-light-color` 文字，悬停或聚焦时换成 `--kxed-primary-light-hover`，不被 hover 底色盖掉；按下比 hover 深一级并下移 1px。`Link` 有两种外观：缺省是文字链，正文里显示主色文字，hover 出下划线，不带尺寸与 variant；`.button()` 换成 `Button` 的同一套 class（`kxed-button`、尺寸、variant 与颜色），几何、hover、按下与焦点都与按钮一致，用于按钮区、结果页与空态操作区里的导航入口。尺寸与 variant 只属于按钮外观，`size`、`variant`、`outlined`、`ghost` 与 `light` 都隐含 `.button()`。
 
 | 表面 | 圆角 | 阴影 |
 |---|---|---|
@@ -1137,9 +1139,9 @@ URL 的 `<表>_density` 与密度下拉只认这三个取值。Table、List 与�
 | Modal、会话过期弹窗 | md 8 | shadow-xl |
 | Drawer | 0 | shadow-xl |
 
-上表 Card 一行与查询区一行的表面外框、页头与表单动作条的分隔线、账户页与卡片内的分隔线、Tabs 与二级导航的底线轨道都用 `--kxed-divider`；`--kxed-border` 只给输入框、按钮、Popover 与 Menu 这类控件和浮层的外框。
+上表 Card 一行与查询区一行的表面外框，带边框 List、Repeater 与 Builder 条目、上传文件行、Infolist 对象数组条目这类条目卡片的外框，侧栏右缘、侧栏底部与顶栏底线，页头与表单动作条的分隔线，账户页与卡片内的分隔线，Markdown 正文的标题线、表格线与 `hr`，以及 Tabs、二级导航、line 形态 Anchor 与导航式 Wizard 的底线轨道都用 `--kxed-divider`；`--kxed-border` 只给输入框、按钮、Popover 与 Menu 这类控件和浮层的外框。
 
-所有非文本控件聚焦时显示 `--kxed-focus-outline`（2px 主色实线）并偏移 `--kxed-focus-offset`。会裁切内容的容器里（菜单项、页签、树行、通知关闭键、导航项）改用 `--kxed-focus-offset-inset`。文本类输入只在外框换主色边框，`.kxed-input-wrap:focus-within` 或输入框本身，不再叠加 outline。
+所有非文本控件聚焦时显示 `--kxed-focus-outline`（2px 主色实线）并偏移 `--kxed-focus-offset`，缺省规则在 `plugins/livecell/engine/assets/livecell.css`，覆盖 button、链接（含文字链）、summary、勾选类 input 与带 `tabindex` 的元素，不挂 Fly 也生效。它包在 `:where()` 里，特指度为 0，组件自己的焦点规则总能覆盖它：会裁切内容的容器里（菜单项、页签、树行、通知关闭键、导航项）改用 `--kxed-focus-offset-inset`。文本类输入只在外框换主色边框，`.kxed-input-wrap:focus-within` 或输入框本身，不再叠加 outline。
 
 ### 层级
 
@@ -1155,6 +1157,8 @@ URL 的 `<表>_density` 与密度下拉只认这三个取值。Table、List 与�
 | Drawer | slow ease-out 从所在边滑入，遮罩淡入 | slow ease-in 向同侧滑出 | `kxed-drawer-enter`、`kxed-drawer-leave` 与 `kxed-drawer-hidden` |
 | Popover、Popconfirm、HoverCard | mid 淡入加缩放，原点指向触发器 | fast | `kxed-motion-zoom-*` |
 | 下拉、菜单与选择器面板 | mid 从触发边展开 | fast 收回 | 面板由 `hidden` 改为 `x-show` 加 `kxed-motion-slide-*` |
+| 侧栏可折叠导航分组 | mid 从分组头向下展开 | fast 收回 | 条目列表 `x-show` 加 `kxed-motion-slide-*`，与下拉同一对 |
+| 窄屏侧栏 | 侧栏 mid 从所在边滑入，遮罩 mid 淡入 | 侧栏同档滑出，遮罩 mid 淡出 | 侧栏是 panel.css 的 `transform` 过渡；遮罩 `x-show` 加 `kxed-motion-fade-enter` 与 `kxed-motion-fade-leave` |
 | Tooltip | fast 淡入加缩放，开与关各延时 `--kxed-delay-hover-open/close` | fast 淡出 | `kxed-motion-zoom-enter` 与 `kxed-motion-fade-leave` |
 | 通知 | mid ease-out 从右侧滑入 | 反向播放 `kxed-fade` 淡出（mid，屏幕上是 in 曲线），mid ease-in 收拢高度 | 进入用 `@starting-style`；morph 删除带 key 的通知前先写 `data-state="leaving"`，`animationend` 后再移除，时长为 0 时由 morph 直接移除 |
 | Alert 关闭 | - | mid 淡出并收拢高度 | `x-transition` 的 leave |

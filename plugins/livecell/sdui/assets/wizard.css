@@ -170,7 +170,7 @@
 
 /* 导航式：步骤之间用折角分隔，当前步用底部主色线标出，不画连线。 */
 .kxed-wizard-navigation .kxed-wizard-list {
-  box-shadow: inset 0 -2px 0 var(--kxed-border);
+  box-shadow: inset 0 -2px 0 var(--kxed-divider);
 }
 
 .kxed-wizard-navigation .kxed-wizard-step {

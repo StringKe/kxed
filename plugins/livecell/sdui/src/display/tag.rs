@@ -2,13 +2,14 @@
 //! 通过 `data-livecell-click` 回传一次动作，wire 约定与 `Action`、`Button` 共用同一套。
 
 use super::display_style;
-use crate::schema::{Closure, ClosureCtx, Color, ElementKind, IntoClosure, SchemaComponent};
+use crate::schema::{Closure, ClosureCtx, Color, ElementKind, IntoClosure, SchemaComponent, Size};
 use crate::{Html, HtmlButton, HtmlSpan, ToHtml};
 use serde_json::Value;
 
 pub struct Tag {
     content: Closure<String>,
     color: Closure<Color>,
+    size: Size,
     close_action: Option<Closure<String>>,
     close_arguments: Closure<Vec<Value>>,
     close_label: Closure<String>,
@@ -19,6 +20,7 @@ impl Tag {
         Self {
             content: content.into_closure(),
             color: Closure::value(Color::Gray),
+            size: Size::Md,
             close_action: None,
             close_arguments: Closure::value(Vec::new()),
             close_label: crate::i18n::msg("sdui-remove-tag"),
@@ -27,6 +29,11 @@ impl Tag {
 
     pub fn color(mut self, color: impl IntoClosure<Color>) -> Self {
         self.color = color.into_closure();
+        self
+    }
+
+    pub fn size(mut self, size: Size) -> Self {
+        self.size = size;
         self
     }
 
@@ -72,8 +79,11 @@ impl SchemaComponent for Tag {
         let color = self.color.get(context);
         let mut tag = HtmlSpan::new()
             .class(ElementKind::TAG.default_classes())
-            .class(color.class())
-            .child(Html::text(&self.content.get(context)));
+            .class(color.class());
+        if let Some(size) = self.size.data_value() {
+            tag = tag.data("kxed-size", size);
+        }
+        tag = tag.child(Html::text(&self.content.get(context)));
         if let Some(action) = &self.close_action {
             tag = tag.child(self.close_button(&action.get(context), context));
         }

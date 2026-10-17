@@ -172,14 +172,15 @@
   border-radius: 50%;
 }
 
+/* 按钮与输入占位读所在档位的控件高度，加载完换成真实控件时布局不跳。 */
 .kxed-skeleton-button {
   width: 5rem;
-  height: var(--kxed-control-height-md);
+  height: var(--kxed-input-height);
 }
 
 .kxed-skeleton-input {
   width: 100%;
-  height: var(--kxed-control-height-md);
+  height: var(--kxed-input-height);
 }
 
 .kxed-skeleton-image {

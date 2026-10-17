@@ -37,6 +37,8 @@ impl PanelLayout {
                             .class("kxed-panel-backdrop")
                             .attr("x-cloak", "")
                             .attr("x-show", "narrow && sidebar")
+                            .attr("x-transition:enter", "kxed-motion-fade-enter")
+                            .attr("x-transition:leave", "kxed-motion-fade-leave")
                             .attr("x-on:click", "close()")
                             .attr("aria-hidden", "true"),
                     );

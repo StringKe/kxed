@@ -35,7 +35,7 @@
   gap: var(--kxed-space-4);
   padding: var(--kxed-space-3);
   overflow: hidden auto;
-  border-inline-end: 1px solid var(--kxed-border);
+  border-inline-end: 1px solid var(--kxed-divider);
   background: var(--kxed-body);
   position: sticky;
   top: 0;
@@ -58,7 +58,7 @@
 
 .kxed-panel-sidebar-footer {
   padding-top: var(--kxed-space-3);
-  border-top: 1px solid var(--kxed-border);
+  border-top: 1px solid var(--kxed-divider);
 }
 
 .kxed-panel-main {
@@ -74,7 +74,7 @@
   gap: var(--kxed-space-4);
   min-height: var(--kxed-topbar-height);
   padding: var(--kxed-space-2) var(--kxed-space-4);
-  border-bottom: 1px solid var(--kxed-border);
+  border-bottom: 1px solid var(--kxed-divider);
   background: var(--kxed-body);
   position: sticky;
   top: 0;

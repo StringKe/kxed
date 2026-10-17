@@ -67,7 +67,7 @@
 .kxed-builder-block {
   display: grid;
   gap: var(--kxed-space-3);
-  border: 1px solid var(--kxed-border);
+  border: 1px solid var(--kxed-divider);
   border-radius: var(--kxed-radius-md);
   padding: var(--kxed-space-4);
   background: var(--kxed-surface);

@@ -255,7 +255,6 @@ pub(in crate::docs_check) const CURRENT_SECTIONS: &[(&str, &str)] = &[
     ("kxed-infolist-lg", "sdui-component-markup"),
     ("kxed-account-field", "sdui-component-markup"),
     ("kxed-account-check", "sdui-component-markup"),
-    ("kxed-motion-fade-enter", "sdui-component-markup"),
     ("kxed-motion-modal-enter", "sdui-component-markup"),
     ("kxed-motion-modal-leave", "sdui-component-markup"),
     ("kxed-motion-tooltip-enter", "sdui-component-markup"),
