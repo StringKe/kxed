@@ -58,12 +58,12 @@ async fn auto_forward_and_recovery_activate_when_a_peer_joins_at_runtime() {
     let router = running.http().expect("http router");
     let before = mount(&runtime).await;
     assert_eq!(before.page.len(), 32, "{}", before.page);
-    assert!(!runtime.recovery_enabled());
+    assert!(!runtime.is_recovery_enabled());
 
     mesh.observe_peer();
     let after = wait_for_pinned_token(&runtime).await;
     assert_eq!(&after.page[..16], const_hex::encode(PINNED_TAG));
-    assert!(runtime.recovery_enabled());
+    assert!(runtime.is_recovery_enabled());
 
     let response = router.oneshot(event(&before)).await.unwrap();
     let status = response.status();
@@ -91,6 +91,6 @@ async fn a_disabled_forward_stays_off_when_a_peer_joins() {
     mesh.observe_peer();
     tokio::time::sleep(Duration::from_millis(100)).await;
     assert_eq!(mount(&runtime).await.page.len(), 32);
-    assert!(!runtime.recovery_enabled());
+    assert!(!runtime.is_recovery_enabled());
     running.shutdown().await.expect("shutdown livecell");
 }

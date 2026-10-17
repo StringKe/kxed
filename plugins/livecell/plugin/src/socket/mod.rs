@@ -56,7 +56,7 @@ pub(super) async fn websocket(
             }
             // recovery 开启时本机未命中的死 page 转成一条可回显的 Remount 帧：
             // 发完即正常关闭，浏览器带表单态原地重挂。
-            Locality::Gone if forward.recovery_enabled() => {
+            Locality::Gone if forward.is_recovery_enabled() => {
                 let body =
                     gone_response_body(&message.page, message.revision, Some(&message.event_id));
                 chunks::send_body(&socket, runtime.as_ref(), &body)
@@ -86,7 +86,7 @@ async fn local_websocket(
         message.revision,
         message.event_id.clone(),
     );
-    let ack = kxed_livecell::command_ack_requested(&message);
+    let ack = kxed_livecell::is_command_ack_requested(&message);
     let outcome = match runtime.connect(message, &viewer).await {
         Err(RuntimeError::PageNotFound) => {
             let body = expired_response_body(&page, revision, &event_id);
@@ -159,8 +159,9 @@ async fn connected_loop(
     }
     // 本地连接的可达性由 socket 自身证明：不周期刷新 connection_seen，engine 会
     // 按「远端连接失联」的规则把一条完全健康的空闲连接连同 page 一起回收。
-    // 下限只防止极小 ttl 把刷新变成热循环，必须始终短于它保护的 connection_ttl。
-    let period = (runtime.config().connection_ttl / 3).max(std::time::Duration::from_millis(10));
+    // 下限只防止极小 ttl 把刷新变成热循环，必须始终短于它保护的 connection_idle_timeout。
+    let period =
+        (runtime.config().connection_idle_timeout / 3).max(std::time::Duration::from_millis(10));
     let mut keepalive = tokio::time::interval(period);
     keepalive.tick().await;
     let mut push_gate = access::PushGate::default();

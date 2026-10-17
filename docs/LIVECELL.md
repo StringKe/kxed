@@ -55,7 +55,7 @@ kxed host 拥有 listener、request pipeline、身份、连接准入、Presence 
 
 样式使用普通 CSS 文件、语义 class 或组件内 `style!`，不使用 Tailwind CSS、utility CSS framework 或 PostCSS。HTML 可使用普通 builder 或 `html!`，两者必须保持 text 与 attribute 的上下文 escape：`html!` 在文本位置用 `@text`，在带引号的属性值里用 `@attr`，`@text` 不转义引号，不能用于属性值。
 
-普通 builder 是 `HtmlAttributes`、`HtmlElement` 和 typed `HtmlXXXX`。`HtmlAttributes` 统一处理全局属性、boolean、`data-*`、`aria-*`、Alpine `x-*`、稳定排序和 attribute escape。属性名在运行期才确定时用 `attr(name, value)`，命中 `id`、`class`、`role`、`tabindex` 这类具名槽位的写进那个槽位而不是额外属性表，同一个属性因此只被写出一次。container 元素只接收 `Html` 子节点，void 元素不提供 child；未单独建模的 container tag 使用 `HtmlElement`。typed `href`、`src`、`action` setter 只做 attribute escape，不过滤 scheme：值来自用户输入或记录时先用 `kxed_livecell::url::safe_href` 判定（只放行相对路径与 http、https），不通过时不输出链接；SDUI 的 `Link`、表格链接列与动作链接已经这样做。页面 CSP 拒绝 `'unsafe-inline'` 脚本，是 `javascript:` 链接的第二道闸，不能代替这一步。
+普通 builder 是 `HtmlAttributes`、`HtmlElement` 和 typed `HtmlXXXX`。`HtmlAttributes` 统一处理全局属性、boolean、`data-*`、`aria-*`、Alpine `x-*`、稳定排序和 attribute escape。属性名在运行期才确定时用 `attr(name, value)`，命中 `id`、`class`、`role`、`tabindex` 这类具名槽位的写进那个槽位而不是额外属性表，同一个属性因此只被写出一次。container 元素只接收 `Html` 子节点，void 元素不提供 child；未单独建模的 container tag 使用 `HtmlElement`。typed `href`、`src`、`action` setter 只做 attribute escape，不过滤 scheme：值来自用户输入或记录时先用 `kxed_livecell::url::is_safe_href` 判定（只放行相对路径与 http、https），不通过时不输出链接；SDUI 的 `Link`、表格链接列与动作链接已经这样做。页面 CSP 拒绝 `'unsafe-inline'` 脚本，是 `javascript:` 链接的第二道闸，不能代替这一步。
 
 `Style` 与 `Script` 共用 `AssetSource::File` 与 `Remote` 两种来源，`style!`/`script!` 只接受 `file:` 与 `remote:`，一次性样式也写成 crate 内的文件，页面因此没有内联脚本与内联 `<style>`。`file:` 只接受相对调用方 crate 根的字符串字面量，宏展开为 `include_str!`，所以 rust-analyzer 可跳文件且缺文件会编译失败；不允许运行时磁盘路径。宏同时经 inventory 在链接期把资产登记进编译期资产表，任一节点都能按 `<hash>/<public path>` 服务它。Layout 先输出全部 Style，再输出 Script，并按 file content hash 或 remote URL 去重。
 
@@ -76,7 +76,7 @@ Alpine CSP 构建在模块求值那一刻把 `window` 上全部属性记成禁�
 
 browser toolchain 统一使用 `vp run bundle`、`vp test` 和 `vp check`。bundle task 对 browser source、配置、lockfile、`runtime.js` 和 source map 做 Vite Task 缓存；一次 `vp pack` 只产生页面 IIFE，不生成也不发布类型声明；`vp test` 使用 Vite+ 内置 Vitest；`vp check` 执行 Oxfmt 和 Oxlint，Oxfmt 使用 `printWidth = 320`。`vite.config.ts` 的 pack 段固定 `dts: false`、`clean: false`、`hash: false`，不设 `globalName`，`outDir` 是与 vendor IIFE 和主题 CSS 共用的 `assets/`；类型检查用该目录唯一的 `tsconfig.json` 执行 `tsc --noEmit`，不产出任何 `.d.ts`。
 
-浏览器公开 API 统一为 `window.$kxed`，在 `alpine:init` 时同时注册 Alpine magic `$kxed`、`$get`、`$set` 与 `$theme`。`$get(path)` 与 `$set(path, value)` 读写 field store 且不发请求，`$set` 写勾选框、开关与布尔单选（`data-livecell-value="boolean"`）时与服务端 `truthy` 用同一套真值集合。
+浏览器公开 API 统一为 `window.$kxed`，在 `alpine:init` 时同时注册 Alpine magic `$kxed`、`$get`、`$set` 与 `$theme`。`$get(path)` 与 `$set(path, value)` 读写 field store 且不发请求，`$set` 写勾选框、开关与布尔单选（`data-livecell-value="boolean"`）时与服务端 `is_truthy` 用同一套真值集合。
 
 `$theme` 是深色模式开关，`$theme.mode` 是当前档位（`system`、`light` 或 `dark`），`$theme.resolved` 是生效配色，`$theme.set(mode)` 与 `$theme.toggle()` 改档位并写 localStorage，档位变化以 `kxed:theme.changed` window 事件广播。同一个对象也挂在 `window.$kxed.theme` 上，不用 Alpine 的页面走它。
 
@@ -561,13 +561,13 @@ WebSocket 断线重连采用 full jitter：第 n 次的等待在 0 到 min(30 s,
 | `max_session_push_bytes` | 16 MiB |
 | `resume_ttl` | 300 s |
 | `unconnected_ttl` | 60 s |
-| `connection_ttl` | 30 s |
+| `connection_idle_timeout` | 30 s |
 | `sweep_interval` | 30 s |
 | WS 回推通道字节（接入节点常量，不是 `LivecellLimits` 字段） | 32 MiB |
 
 `notification_channel_capacity` 按条数、`max_session_push_bytes` 按字节限制每个 session 的推送通道。一次 `push`、`realtime`、`broadcast` 只构造一份载荷，发给多个 session 时共享同一份；每条推送按校验时算出的序列化字节计入目标 session 的预算，直到全部 receiver 读走并处理完或槽位被覆盖才归还。通道里已有未归还的字节、再加这一条会越过 `max_session_push_bytes` 时，这条推送不进入通道，改投一个落后标记，adapter 按通道 lagging 处理，向适用的连接投递 `livecell:realtime-lagged`，次数计入 `kxed_livecell_session_push_lag_total`；空通道总接纳一条，单条最大的推送不会被永远拒绝，被改投的 session 不计入 `push` 等方法返回的投递数。
 
-`connection_ttl` 是活跃连接被视为存活的窗口：有连接且 `connection_seen` 在窗口内的 page 不按 `resume_ttl` 过期，`push`、`realtime`、`broadcast` 与 `notify` 也只把这样的 page 与 `resume_ttl` 内有活动的 page 当作投递目标。本地 WebSocket 每 `connection_ttl / 3` 刷新一次；跨节点代理的连接只靠接入节点的 keepalive 刷新，其周期是 `livecell.forward.connection_ttl / 3`，必须短于 owner 的 `connection_ttl`。
+`connection_idle_timeout` 是活跃连接被视为存活的窗口：有连接且 `connection_seen` 在窗口内的 page 不按 `resume_ttl` 过期，`push`、`realtime`、`broadcast` 与 `notify` 也只把这样的 page 与 `resume_ttl` 内有活动的 page 当作投递目标。本地 WebSocket 每 `connection_idle_timeout / 3` 刷新一次；跨节点代理的连接只靠接入节点的 keepalive 刷新，其周期是 `livecell.forward.connection_idle_timeout / 3`，必须短于 owner 的 `connection_idle_timeout`。
 
 接入节点的 WebSocket 回推通道不在 `LivecellLimits` 里，每通道排队 32 条完整消息、组装中至多 4 条，排队中与组装中消息的帧字节合计不超过 32 MiB（2 × 浏览器 response 硬上限 16 MiB）；空通道总接纳一条消息，超出时与排队满一样整条丢弃并在下一次写出前补一条 `livecell:realtime-lagged`。
 
@@ -676,7 +676,7 @@ field store 只记客户端写过的路径。下标写入与全部 `$field.*` �
 |---|---|
 | `forward.enabled` 不是 `false` 且进程接公开连接 | start 期就建好转发器并登记 owner 侧路由；N=1 下也输出全部 forward 指标 |
 | 同上，启动配置已声明集群（`fabric.seeds` 非空） | 立即激活 pinned tag 归址、Relay 扇出与资产预热；`recovery = auto` 同时打开 |
-| 同上，启动时是单进程 | 在运行期首次观察到集群成员（`cluster_observed`）时激活上述三项，`recovery = auto` 同时打开 |
+| 同上，启动时是单进程 | 在运行期首次观察到集群成员（`is_cluster_observed`）时激活上述三项，`recovery = auto` 同时打开 |
 | `forward.enabled` 不激活，`recovery = auto` | recovery 单独等待 membership 出现集群成员后打开 |
 | `forward.enabled = true` 而进程不接公开连接 | build 失败，`config check` 预检同样报错 |
 | `forward.enabled = false`，或 `auto` 且不接公开连接 | 不建转发器，不输出 `kxed_livecell_stream_*` |
@@ -684,7 +684,7 @@ field store 只记客户端写过的路径。下标写入与全部 `$field.*` �
 
 这几行由 `SwitchMode::forward_builds` 一处判定，build、start 与预检共用。命令进程读的是服务进程的部署配置，又总是不接公开连接、不加入集群：配置里显式的 `forward.enabled = true` 在命令进程里按 `false` 处理，同一份配置下 `config check` 与每条启动档命令的结论一致，不必为命令另备一份配置。split 拓扑的后台进程（`server.public.enabled = false`、带 `fabric.seeds`）保持缺省 `auto` 即可启动：它不铸造 token，没有 page 会被转发进来。
 
-激活前铸造的 page 不带 pinned tag，其他进程按本机 page 判定，找不到时经 recovery 重挂。`auto` 下的跨节点限额在 build 期按「可能开启」校验，运行期激活不会再因限额失败。`LivecellRuntime::recovery_enabled()` 读当前 recovery 是否已打开。
+激活前铸造的 page 不带 pinned tag，其他进程按本机 page 判定，找不到时经 recovery 重挂。`auto` 下的跨节点限额在 build 期按「可能开启」校验，运行期激活不会再因限额失败。`LivecellRuntime::is_recovery_enabled()` 读当前 recovery 是否已打开。
 
 pinned tag 是固定 context 的 blake3 派生值，不具有完整性认证。客户端可以从合法 token 读出 tag，因此它只用于归址，不能作为身份凭证。owner 校验 page、session、connection、CSRF 与 Viewer；不存在的 page 返回 `PageNotFound`，不存在的 session 不能指定远端创建页面。接入节点的转发和重挂仍受并发、来源速率与 page 容量限制。
 
@@ -699,19 +699,19 @@ pinned tag 是固定 context 的 blake3 派生值，不具有完整性认证。�
 1. **HTTP 消息转发**：外来节点通过 Fabric `KIND_PLUGIN_SESSION`（kind 29）segmented 帧向 owner 节点发起 `ask_owner(Message)`；大报文通过两阶段分段流式传输（stream stage）；owner 执行 handler 并将 morph 结果返回给代理节点输出给浏览器。
 2. **WebSocket 跨节点代理**：非 owner 节点接收到客户端 WebSocket 连接时，通过 `KIND_PLUGIN_SESSION` 的 `Connect`/`Message` ask 与回推 tell 在 mesh 上双向代理客户端帧与服务端 response/push 流。
 
-   - 接入节点每 `connection_ttl / 3` 发一次空载 keepalive tell。会话从登记通道起持有一份租约，任何退出路径（包括 host 在握手 ask 或帧循环中途丢弃 handler future）都同步 tell 一次 `Detach`。
-   - `Detach` 先于 `Connect` 落地时，owner 留下存活 `connection_ttl` 的墓碑，随后的 `Connect` 回 Busy 而不附着。
+   - 接入节点每 `connection_idle_timeout / 3` 发一次空载 keepalive tell。会话从登记通道起持有一份租约，任何退出路径（包括 host 在握手 ask 或帧循环中途丢弃 handler future）都同步 tell 一次 `Detach`。
+   - `Detach` 先于 `Connect` 落地时，owner 留下存活 `connection_idle_timeout` 的墓碑，随后的 `Connect` 回 Busy 而不附着。
 
    连接摘除的条件：
 
    | 条件 | 行为 |
    |---|---|
-   | owner 侧：来源节点连续缺席 live 集合满一个保持期（`connection_ttl / 3`，至少 1 s），且缺席期间没有收到该连接的任何帧 | owner 摘除 attachment |
-   | owner 侧：keepalive 停止超过 `connection_ttl` | owner 摘除 attachment |
+   | owner 侧：来源节点连续缺席 live 集合满一个保持期（`connection_idle_timeout / 3`，至少 1 s），且缺席期间没有收到该连接的任何帧 | owner 摘除 attachment |
+   | owner 侧：keepalive 停止超过 `connection_idle_timeout` | owner 摘除 attachment |
    | owner 侧：plugin drain | owner 摘除 attachment |
    | owner 摘除之后 | owner 以接入节点自己的 epoch 回告一条 `Detach` tell；回告丢失时，下一次 keepalive 命中未知 attachment 会再触发一次回告。接入节点收到回告后，recovery 开启时向浏览器推一条 `unavailable` 重挂信号并保持连接，之后的帧不再转发，同样回显该帧 `event_id` 的 `unavailable` 信号后关闭；recovery 关闭时直接关闭该浏览器连接 |
    | 接入侧：owner 离开 live 集合 | 同样等满保持期，期间 owner 回到集合就继续代理，满期仍缺席才向浏览器发 `page_gone` 并关闭连接；握手完成时按当时的 live 集合起算一次，握手期间已离开的 owner 不必等下一次成员变化 |
-   | 接入侧：keepalive tell 连续被拒满 `connection_ttl` | 同样按 owner 离开处理：此时 owner 已按 keepalive 停止摘除 attachment，成员视图却可能仍显示它存活 |
+   | 接入侧：keepalive tell 连续被拒满 `connection_idle_timeout` | 同样按 owner 离开处理：此时 owner 已按 keepalive 停止摘除 attachment，成员视图却可能仍显示它存活 |
    | mesh 单向半开（tell 被接受却送不到） | 不在此判据内 |
 
    浏览器重连握手后按第 10 节派发 `livecell:realtime-lagged`，page 已失效时拿到重挂信号或 `page_gone`。
@@ -897,7 +897,7 @@ page 与 Resident 实体是两套独立归属：page 归属由铸造进程的 pi
 - client 不能用新 `event_id` 猜测性重试 action；POST response-loss recovery 只能重放相同 `event_id` 和原始 message，browser runtime 在 8 s command timeout 后最多重放一次，server deduplication 返回原 outcome 而不重复执行业务副作用。POST 收到 HTTP 错误状态时，只有 429 与带 `Retry-After` 的 503 表示服务端在执行前拒绝，runtime 对这两种做最多两次有界抖动重试，每次等待取本地退避与响应 `Retry-After`（秒数或 HTTP 日期，封顶 5 s）的较大值，醒来时刻越过自本次发送（首发或超时重放）起的 8 s 命令期限就不再等待、直接让命令失败；WebSocket 命令收到 `busy` 回执时按同一本地退避在原连接上重发，至多两次，剩余命令预算容不下退避加服务端再等一轮 `command_timeout` 时不再重发、直接让命令失败，不等超时计时器到期把连接当半开 socket 改走 POST；退避中的命令被 command timeout、重放或 transport 停止取消时，醒来不再重发；服务端的满载、drain、归址不可用、命令与 mount 超时、组件声明的依赖不可用、导航授权后端不可用和页面 guard 的认证存储不可用都以带 `Retry-After` 的 503 回复；其他 5xx 与 408 可能发生在 handler 已写出副作用之后，直接让命令失败，不重发。
 - error response 不泄露 snapshot secret、CSRF、session id、Identity metadata 或业务 payload。
 - 多租户部署下，框架只在路径授权这一层做租户隔离，数据隔离由 service 在每条查询与每次写入里表达，见 [Fly 租户合同](FLY.md#租户与页面恢复)。
-- `Link` 组件的 href 只接受相对路径与 `http`/`https` scheme（与 `Effect::Redirect`/`Effect::Navigate` 复用同一校验）；`javascript:`、`data:`、`vbscript:` 等其他 scheme 被拒绝，渲染为 `href="#"` 并带 `aria-disabled="true"`，不再输出 `data-livecell-navigate`。属性转义单独防 breakout，不防已转义字符串本身是可执行 scheme，两者是互补的两道闸。应用自己用 typed `href`、`src`、`action` setter 写不可信 URL 时要先经 `kxed_livecell::url::safe_href` 判定，见第 3 节。
+- `Link` 组件的 href 只接受相对路径与 `http`/`https` scheme（与 `Effect::Redirect`/`Effect::Navigate` 复用同一校验）；`javascript:`、`data:`、`vbscript:` 等其他 scheme 被拒绝，渲染为 `href="#"` 并带 `aria-disabled="true"`，不再输出 `data-livecell-navigate`。属性转义单独防 breakout，不防已转义字符串本身是可执行 scheme，两者是互补的两道闸。应用自己用 typed `href`、`src`、`action` setter 写不可信 URL 时要先经 `kxed_livecell::url::is_safe_href` 判定，见第 3 节。
 
 ## 10. 通知和 realtime
 

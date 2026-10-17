@@ -11,7 +11,7 @@ const REAP_BATCH: usize = 256;
 
 impl LivecellAttachments {
     /// 周期回收：离开 live 集合满保持期的来源优先批量回收，其次回收
-    /// keepalive 停止超过 connection_ttl 的条目，每轮受 REAP_BATCH 约束。
+    /// keepalive 停止超过 connection_idle_timeout 的条目，每轮受 REAP_BATCH 约束。
     pub(crate) fn reap(&self) {
         self.reap_at(Instant::now());
     }
@@ -32,7 +32,7 @@ impl LivecellAttachments {
                 .collect();
             table
                 .detached
-                .retain(|_, at| now.duration_since(*at) < self.connection_ttl);
+                .retain(|_, at| now.duration_since(*at) < self.connection_idle_timeout);
             let departed = |key: &AttachKey, last_seen: Instant| {
                 table
                     .absent
@@ -53,7 +53,8 @@ impl LivecellAttachments {
                     .iter()
                     .filter(|(key, connection)| {
                         !departed(key, connection.last_seen)
-                            && now.duration_since(connection.last_seen) > self.connection_ttl
+                            && now.duration_since(connection.last_seen)
+                                > self.connection_idle_timeout
                     })
                     .map(|(key, _)| *key)
                     .take(remaining),
@@ -70,7 +71,7 @@ impl LivecellAttachments {
 
     /// 缺席必须持续一个离开保持期，且这期间没有收到该连接的任何帧，才判定来源真正离开。
     fn leave_hold(&self) -> Duration {
-        crate::forward::leave_hold(self.connection_ttl)
+        crate::forward::leave_hold(self.connection_idle_timeout)
     }
 
     /// begin_drain 只关入口：已附着的远端连接继续服务到 drain 才回收。

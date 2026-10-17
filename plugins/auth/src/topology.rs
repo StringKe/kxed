@@ -23,7 +23,7 @@ pub(crate) fn process_local_uses(
     let issues_tokens = declared
         .get(default)
         .is_some_and(|guard| guard.store.is_some());
-    if issues_tokens && !probe.registered::<SecurityPlugin>() {
+    if issues_tokens && !probe.is_registered::<SecurityPlugin>() {
         uses.push(ProcessLocalUse::new(
             ProcessLocalSurface::RateLimit,
             format!("{TWO_FACTOR_COUNTS} {TWO_FACTOR_REMEDY}"),
@@ -39,7 +39,7 @@ pub(crate) fn provide_two_factor_counter(
     process_local: &[ProcessLocalUse],
     topology: Option<&ProcessTopology>,
 ) -> PluginResult {
-    if probe.registered::<SecurityPlugin>() {
+    if probe.is_registered::<SecurityPlugin>() {
         return Ok(());
     }
     ctx.provide(ProcessTwoFactor(RateLimiter::process_local()))?;

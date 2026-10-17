@@ -5,7 +5,7 @@ use super::Field;
 use crate::schema::prepared::PreparedField;
 use crate::schema::validation::is_empty_value;
 use crate::schema::ClosureCtx;
-use crate::value::{cell_text, text_state, truthy};
+use crate::value::{cell_text, is_truthy, text_state};
 use serde_json::Value;
 
 impl Field {
@@ -173,7 +173,9 @@ fn stored_values(prepared: &PreparedField<'_>) -> Option<Vec<String>> {
 
 fn bind_flag(prepared: &PreparedField<'_>, authored: bool) -> bool {
     match prepared.ctx().get(&prepared.name) {
-        Some(value @ (Value::Bool(_) | Value::String(_) | Value::Number(_))) => truthy(Some(value)),
+        Some(value @ (Value::Bool(_) | Value::String(_) | Value::Number(_))) => {
+            is_truthy(Some(value))
+        }
         _ => authored,
     }
 }

@@ -184,7 +184,7 @@ impl MapReport {
         })
     }
 
-    pub const fn all_succeeded(self) -> bool {
+    pub const fn has_all_succeeded(self) -> bool {
         self.succeeded == self.accepted
     }
 }

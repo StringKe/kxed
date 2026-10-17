@@ -100,5 +100,5 @@ async fn an_emergency_stop_closes_admission_and_activation() {
         !activation.is_active(),
         "activation stayed active after an emergency stop"
     );
-    assert!(!activation.activated().await);
+    assert!(!activation.is_activated().await);
 }

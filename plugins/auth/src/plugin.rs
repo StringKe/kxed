@@ -156,7 +156,7 @@ impl Plugin for AuthPlugin {
 
     fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
         #[cfg(feature = "storage-sql")]
-        if self.uses_database() && !probe.registered::<kxed_plugin_seaorm::SeaOrmPlugin>() {
+        if self.uses_database() && !probe.is_registered::<kxed_plugin_seaorm::SeaOrmPlugin>() {
             return Err(PluginError::message(
                 "AuthPlugin::with_database or with_accounts requires SeaOrmPlugin: register SeaOrmPlugin and set database.url; through kxed this needs any `seaorm-*` feature, because `auth-sqlite`, `auth-postgres` and `auth-mysql` alone do not export kxed::plugins::seaorm",
             ));

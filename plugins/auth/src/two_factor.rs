@@ -12,7 +12,7 @@ use std::time::{Duration, UNIX_EPOCH};
 use subtle::ConstantTimeEq;
 
 /// 密码通过到提交第二因素之间允许的时长，过期后要重新输入密码。
-pub const LOGIN_CHALLENGE_TTL: Duration = Duration::from_secs(300);
+pub const LOGIN_CHALLENGE_LIFETIME: Duration = Duration::from_secs(300);
 
 /// 第二步按账户计数的额度：300 秒内 5 次，与 Fly 的二次验证相同；验过即清零，满额返回 429 `rate_limited`，
 /// 同时写 `two-factor failures reached the limit` warn 并计入 `kxed_auth_login_limit_saturation_total{limit="two_factor"}`。
@@ -90,7 +90,7 @@ impl TwoFactorLogin {
         };
         Ok(self
             .signer
-            .sign_token(&self.purpose, &challenge, LOGIN_CHALLENGE_TTL)?)
+            .sign_token(&self.purpose, &challenge, LOGIN_CHALLENGE_LIFETIME)?)
     }
 
     /// 被改过、过期或属于其他 guard 的 challenge 返回 401 `invalid_login_challenge`，客户端回到密码那一步。

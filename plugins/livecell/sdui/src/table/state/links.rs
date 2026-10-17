@@ -17,7 +17,7 @@ impl TableState {
 
     /// 当前查询与地址栏是否一致。列显隐、列顺序与密度这类事件返回 `Unchanged`，
     /// 但同样要写回 URL；产品据此在 `Unchanged` 时决定要不要调用 `sync_url`。
-    pub fn location_matches(&self) -> bool {
+    pub fn matches_location(&self) -> bool {
         self.url.decode(&self.location_query, &self.defaults) == self.query
     }
 

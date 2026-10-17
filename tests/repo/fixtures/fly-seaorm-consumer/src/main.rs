@@ -94,10 +94,10 @@ async fn main() {
         .await
         .unwrap();
     assert_eq!(response.error, None);
-    let record = store.find(&alpha, id.0).await.unwrap();
+    let record = store.find(&alpha, id.0).await.unwrap().unwrap();
     assert_eq!(record.title, "Updated");
     assert_eq!(record.tenant, "alpha");
-    assert!(store.find(&beta, id.0).await.is_err());
+    assert!(store.find(&beta, id.0).await.ok().flatten().is_none());
     let listed = runtime.mount("/notes", None, alpha.clone()).await.unwrap();
     assert!(listed.html.to_string().contains("Updated"));
     let foreign = runtime.mount("/notes", None, beta).await.unwrap();

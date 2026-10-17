@@ -147,7 +147,7 @@ fn title_html(list: &List, ctx: &ClosureCtx<'_>, title: &str) -> Html {
     let Some(url) = list.url.as_ref().map(|url| url.get(ctx)) else {
         return text;
     };
-    if url.is_empty() || !crate::url::safe_href(&url) {
+    if url.is_empty() || !crate::url::is_safe_href(&url) {
         return text;
     }
     HtmlA::new()

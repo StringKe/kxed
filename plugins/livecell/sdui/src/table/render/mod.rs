@@ -50,10 +50,10 @@ impl Frame<'_> {
     pub fn leading(&self) -> u32 {
         u32::from(self.table.rows.selectable)
             + u32::from(self.table.rows.reorderable)
-            + u32::from(self.expandable())
+            + u32::from(self.is_expandable())
     }
 
-    pub fn expandable(&self) -> bool {
+    pub fn is_expandable(&self) -> bool {
         self.table.view.expand.is_some()
     }
 
@@ -191,7 +191,7 @@ pub(super) fn toggled_on(table: &Table, column: &Column) -> bool {
         || table
             .state
             .query()
-            .column_visible(&column.name, column.toggled_hidden)
+            .is_column_visible(&column.name, column.toggled_hidden)
 }
 
 fn table_element(frame: &Frame<'_>) -> Html {

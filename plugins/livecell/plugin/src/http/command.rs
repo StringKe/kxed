@@ -39,7 +39,7 @@ pub(super) async fn command(
     require_query: bool,
 ) -> axum::response::Response {
     let runtime = target.runtime.clone();
-    let recovery = runtime.recovery_enabled();
+    let recovery = runtime.is_recovery_enabled();
     let headers = request.headers().clone();
     let peer = peer_addr(request.extensions());
     // 准入先于读 body 与解析：来源与并发额度不依赖消息内容，被拒的请求不该再付读取与解析的代价。
@@ -114,7 +114,7 @@ async fn handle_local(
     );
     match crate::handle_detached(runtime, commands, message, &viewer).await {
         Ok(encoded) => json_bytes(StatusCode::OK, encoded.bytes),
-        Err(RuntimeError::PageNotFound) if runtime.recovery_enabled() => {
+        Err(RuntimeError::PageNotFound) if runtime.is_recovery_enabled() => {
             // recovery 开启时 owner 侧 handler 尚未运行，死 page 转成可重挂信号。
             remount_reply(
                 StatusCode::OK,
@@ -136,7 +136,7 @@ async fn message_command(
         Locality::Local => target.local(ctx, body).await,
         Locality::Gone => {
             // Gone 时 owner 侧 handler 尚未运行，只有 recovery 开启才能转成重挂。
-            if forward.recovery_enabled() {
+            if forward.is_recovery_enabled() {
                 return remount_reply(
                     StatusCode::OK,
                     gone_response_body(&probe.page, probe.revision, Some(&probe.event_id)),
@@ -216,7 +216,7 @@ async fn deliver_owner(
             }
         }
         Ok((LcReply::Missing, _)) => {
-            if forward.recovery_enabled() {
+            if forward.is_recovery_enabled() {
                 return remount_reply(
                     StatusCode::OK,
                     gone_response_body(&probe.page, probe.revision, Some(&probe.event_id)),

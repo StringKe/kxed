@@ -116,7 +116,7 @@ pub trait Plugin: Send + 'static {
     fn declare(&self, _declaration: &mut PluginDeclaration) {}
 
     /// 内部承担其他 plugin 职责的组合 plugin 列出它们：这些 plugin 读取的配置 section 随这个类型一起算作有读者。
-    /// 按类型声明，`config check` 预检没有实例也与 start 同一口径；不参与依赖图判定，也不进入 [`ProcessLocalProbe::registered`]，只让重复 capability 的报错给出改法。
+    /// 按类型声明，`config check` 预检没有实例也与 start 同一口径；不参与依赖图判定，也不进入 [`ProcessLocalProbe::is_registered`]，只让重复 capability 的报错给出改法。
     /// 组合 plugin 要在自己的全部 hook 里转发内嵌 plugin（含 `check_type_config`、`check_config` 与 `process_local_surfaces`），否则它们的配置判定与 N>1 的 fail-closed 被跳过。
     fn embedded_plugins() -> Vec<PluginId> {
         Vec::new()

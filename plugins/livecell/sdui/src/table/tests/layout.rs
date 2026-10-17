@@ -64,7 +64,7 @@ async fn every_density_renders_and_round_trips_through_the_url() {
 
     let outcome = state.apply_event(&update(&state.density_target(), json!("middle")));
     assert_eq!(outcome, TableEvent::Unchanged);
-    assert!(!state.location_matches());
+    assert!(!state.matches_location());
     assert_eq!(state.url_for(state.query()), "/users?users_density=middle");
     assert_eq!(TableDensity::parse("default"), None);
     assert_eq!(TableDensity::default(), TableDensity::Middle);
@@ -107,14 +107,14 @@ async fn column_settings_move_columns_and_persist_the_order_in_the_url() {
         header_order(&html(columns(&state))),
         ["Status", "Id", "Name"]
     );
-    assert!(!state.location_matches());
+    assert!(!state.matches_location());
     let url = state.url_for(state.query());
     assert_eq!(url, "/users?users_order=status%2Cid%2Cname");
 
     let (path, query) = url.split_once('?').unwrap_or_default();
     let mut reopened = located(None).await;
     reopened.read_location(path, Some(query));
-    assert!(reopened.location_matches());
+    assert!(reopened.matches_location());
     assert_eq!(
         header_order(&html(columns(&reopened))),
         ["Status", "Id", "Name"]

@@ -52,7 +52,7 @@ pub async fn verify(db: &DatabaseConnection, store: &SeaOrmStore<model::Entity>,
         source.load(&TableQuery::new()).await.unwrap().total(),
         Some(1)
     );
-    assert!(relation.find(&beta, owner, comment.0).await.is_err());
+    assert!(relation.find(&beta, owner, comment.0).await.ok().flatten().is_none());
     relation.dissociate(&alpha, owner, comment.0).await.unwrap();
     assert_eq!(
         source.load(&TableQuery::new()).await.unwrap().total(),
@@ -63,6 +63,7 @@ pub async fn verify(db: &DatabaseConnection, store: &SeaOrmStore<model::Entity>,
         relation
             .find(&alpha, owner, comment.0)
             .await
+            .unwrap()
             .unwrap()
             .note_id,
         Some(owner)

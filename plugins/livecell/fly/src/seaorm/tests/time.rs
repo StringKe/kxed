@@ -89,7 +89,7 @@ pub(super) async fn non_audited_columns(db: &DatabaseConnection) {
             .create(&member, &json!({"title":title,"startsAt":stamp}))
             .await
             .unwrap();
-        times.push(store.find(&member, id.0).await.unwrap().starts_at);
+        times.push(store.find(&member, id.0).await.unwrap().unwrap().starts_at);
         ids.push(id.to_string());
     }
     let expected = |order: Vec<usize>| -> Vec<String> {

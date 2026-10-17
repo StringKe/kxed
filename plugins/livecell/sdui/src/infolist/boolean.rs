@@ -5,10 +5,10 @@ use super::builders::entry_builders;
 use super::chrome::{Entry, PreparedEntry};
 use super::InfolistEntry;
 use crate::schema::{Closure, Color, ElementKind, IntoClosure};
-use crate::value::truthy;
+use crate::value::is_truthy;
 use crate::{Html, HtmlElement, HtmlSpan, ToHtml};
 
-/// 布尔条目。真假判定与 checkbox 的 `truthy` 同源，`"yes"`、`1` 与 `true` 都算真。
+/// 布尔条目。真假判定与 checkbox 的 `is_truthy` 同源，`"yes"`、`1` 与 `true` 都算真。
 pub struct BooleanEntry {
     entry: Entry,
     true_icon: Closure<Html>,
@@ -74,7 +74,7 @@ impl InfolistEntry for BooleanEntry {
             return prepared.placeholder();
         };
         let ctx = prepared.ctx();
-        let state = truthy(Some(value.as_ref()));
+        let state = is_truthy(Some(value.as_ref()));
         let (icon, color, label) = if state {
             (&self.true_icon, &self.true_color, &self.true_label)
         } else {

@@ -1,5 +1,5 @@
 use crate::ErrorCause;
-use kxed_core::database::{connection_number, transient_number, transient_sqlite};
+use kxed_core::database::{is_connection_number, is_transient_number, is_transient_sqlite};
 use sea_orm::{sqlx, ConnAcquireErr, DbErr, RuntimeErr};
 use std::borrow::Cow;
 use std::error::Error as StdError;
@@ -74,10 +74,10 @@ fn connection_class_sqlstates_are_connection_failures() {
 #[test]
 fn connection_class_mysql_error_numbers_are_recognised() {
     for number in [1053, 1290, 1836, 4031, 9001, 9002, 9005] {
-        assert!(connection_number(number), "{number}");
+        assert!(is_connection_number(number), "{number}");
     }
     for number in [1062, 1205, 1213, 1235, 9007] {
-        assert!(!connection_number(number), "{number}");
+        assert!(!is_connection_number(number), "{number}");
     }
 }
 
@@ -95,16 +95,16 @@ fn timeouts_locks_and_serialization_conflicts_are_transient_not_connection() {
     for number in [
         3024, 1205, 1213, 1317, 1038, 1041, 9003, 9004, 9007, 8022, 8028, 8175, 8176,
     ] {
-        assert!(transient_number(number), "{number}");
+        assert!(is_transient_number(number), "{number}");
     }
     for number in [1053, 1062, 1290, 9001] {
-        assert!(!transient_number(number), "{number}");
+        assert!(!is_transient_number(number), "{number}");
     }
     for code in [5, 261, 517, 773, 6, 262] {
-        assert!(transient_sqlite(code), "{code}");
+        assert!(is_transient_sqlite(code), "{code}");
     }
     for code in [1, 11, 14, 19, 2067] {
-        assert!(!transient_sqlite(code), "{code}");
+        assert!(!is_transient_sqlite(code), "{code}");
     }
 }
 

@@ -107,7 +107,7 @@ impl GraphExecution {
             if report.accepted != graph.emitted {
                 return Err(TaskStoreError::CorruptRecord);
             }
-            return Ok(if report.all_succeeded() {
+            return Ok(if report.has_all_succeeded() {
                 match encode_payload(&report, self.envelope.result_limit) {
                     Ok(bytes) => (TaskStatus::Succeeded, StoredOutcome::Succeeded(bytes)),
                     Err(_) => self.failed(StoredOutcome::FailedResultTooLarge {

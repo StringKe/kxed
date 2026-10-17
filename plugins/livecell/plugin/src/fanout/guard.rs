@@ -12,7 +12,7 @@ pub(crate) fn spawn_cluster_guard(ctx: &PluginRun, mesh: Arc<dyn LivecellMesh>) 
         let mut membership = mesh.subscribe_membership();
         let mut reported = false;
         loop {
-            if !reported && mesh.cluster_observed() {
+            if !reported && mesh.is_cluster_observed() {
                 reported = true;
                 tracing::error!(
                     target: "kxed::livecell",

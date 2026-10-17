@@ -122,7 +122,7 @@ impl PreparedField<'_> {
         }
         // disabled 控件在 devtools 里可以被改回可编辑，带 restore 标记等于把它变成写入面；
         // 服务端一侧由 `Field::dehydrated` 同时把它挡在提交面之外。
-        if ctx.restore_enabled() && !disabled {
+        if ctx.is_recovery_enabled() && !disabled {
             attributes = attributes.data("livecell-restore", target);
         }
         attributes

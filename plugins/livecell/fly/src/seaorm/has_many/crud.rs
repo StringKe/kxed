@@ -13,7 +13,7 @@ impl<O: EntityTrait, R: EntityTrait> HasMany<O, R> {
         viewer: &Viewer,
         owner: EntityKey<O>,
         id: EntityKey<R>,
-    ) -> StoreResult<R::Model> {
+    ) -> StoreResult<Option<R::Model>> {
         let context = self.context(viewer, owner).await?;
         let record = self
             .related

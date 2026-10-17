@@ -44,7 +44,7 @@ fn pool_provided(_: &ProcessLocalProbe) -> PluginResult<bool> {
 
 #[cfg(feature = "storage-sql")]
 pub(crate) fn database_locality(probe: &ProcessLocalProbe) -> PluginResult<SessionStoreLocality> {
-    if !probe.registered::<kxed_plugin_seaorm::SeaOrmPlugin>() {
+    if !probe.is_registered::<kxed_plugin_seaorm::SeaOrmPlugin>() {
         return Err(database_missing());
     }
     let database = probe.config::<kxed_plugin_seaorm::DatabaseConfig>()?;
@@ -71,7 +71,7 @@ pub(crate) fn check_embedded_database(
             "this plugin keeps sessions in the SeaOrmPlugin database, so session.backend must be left unset or set to \"database\"",
         ));
     }
-    if !probe.registered::<kxed_plugin_seaorm::SeaOrmPlugin>() {
+    if !probe.is_registered::<kxed_plugin_seaorm::SeaOrmPlugin>() {
         return Err(PluginError::message(
             "the embedded database session store requires SeaOrmPlugin: register SeaOrmPlugin (kxed::plugins::seaorm) and set database.url",
         ));

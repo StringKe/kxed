@@ -128,7 +128,7 @@ impl Plugin for FlyDatabaseAccountPlugin {
     /// `SessionPlugin::check_type_config` 判的是按 `session.backend` 选 store 的 `SessionPlugin::new()`（含内存预算），
     /// 内嵌的库 store 只需要下面 `session.backend` 与 `SeaOrmPlugin` 两条，所以不转发它。
     fn check_type_config(probe: &ProcessLocalProbe) -> PluginResult {
-        if !probe.registered::<kxed_plugin_seaorm::SeaOrmPlugin>() {
+        if !probe.is_registered::<kxed_plugin_seaorm::SeaOrmPlugin>() {
             return Err(PluginError::message("FlyAccountPlugin::seaorm and FlyAccountPlugin::database require SeaOrmPlugin: register SeaOrmPlugin and set database.url; through kxed this needs `livecell-fly-seaorm` together with any `seaorm-*` feature, because `livecell-fly-seaorm` alone does not export kxed::plugins::seaorm"));
         }
         FlyAccountPlugin::check_type_config(probe)?;

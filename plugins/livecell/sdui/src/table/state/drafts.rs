@@ -36,7 +36,7 @@ impl TableState {
     }
 
     /// 查询表单是否展开了折叠的筛选项。
-    pub const fn filters_open(&self) -> bool {
+    pub const fn are_filters_open(&self) -> bool {
         self.filters_open
     }
 
@@ -107,7 +107,7 @@ impl TableState {
             return true;
         }
         if key == KEY_FILTERS_OPEN {
-            self.filters_open = crate::value::truthy(Some(value));
+            self.filters_open = crate::value::is_truthy(Some(value));
             return true;
         }
         false

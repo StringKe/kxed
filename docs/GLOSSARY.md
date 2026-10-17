@@ -2,7 +2,7 @@
 
 kxed 文档里反复出现的术语在这里各给一句定义和主文档位置。定义只说明是什么，行为细节以主文档为准。
 
-`Denied` 与 `Forbidden`、`generation`、`kind`、`key`、`notify`、`Notification`、`policy`、`routes`、`scheme`、`Table` 与 `Record`、`tenant`、`webhook` 与「删除账户」各有几个含义或几种叫法，文末的[多义词](#多义词)逐条分开；`AccountLogin` 与 `TotpRekey` 在 auth 与 Fly 各有一份同形的类型，`DeadLetter`、`DeadLetterReplay` 与 `RelayReport` 在 Task、notify、search 之间共有字段同名，见[平行类型](#平行类型)；多义词一节另说明 `push`、`broadcast` 与 `notify` 怎么选。术语按读者分三节：写业务代码的人读第一节；部署和值班的人再读第二节；第三节是框架内部机制，排查 Fabric 与放置问题或改框架时才需要。第一节又分两部分：只写 HTTP、WebSocket、Task、Event 与 Resident 的后端读「后端能力」，用 Livecell、SDUI 或 Fly 写页面时再读「Livecell、SDUI 与 Fly」。每张表里英文术语按字母序在前，中文术语按拼音序在后。
+`command`、`Denied` 与 `Forbidden`、`generation`、`kind`、`key`、`notify`、`Notification`、`policy`、`routes`、`scheme`、`Table` 与 `Record`、`tenant`、`webhook` 与「删除账户」各有几个含义或几种叫法，文末的[多义词](#多义词)逐条分开；`AccountLogin` 与 `TotpRekey` 在 auth 与 Fly 各有一份同形的类型，`DeadLetter`、`DeadLetterReplay` 与 `RelayReport` 在 Task、notify、search 之间共有字段同名，见[平行类型](#平行类型)；多义词一节另说明 `push`、`broadcast` 与 `notify` 怎么选。术语按读者分三节：写业务代码的人读第一节；部署和值班的人再读第二节；第三节是框架内部机制，排查 Fabric 与放置问题或改框架时才需要。第一节又分两部分：只写 HTTP、WebSocket、Task、Event 与 Resident 的后端读「后端能力」，用 Livecell、SDUI 或 Fly 写页面时再读「Livecell、SDUI 与 Fly」。每张表里英文术语按字母序在前，中文术语按拼音序在后。
 
 第一次用 kxed、跟着 [上手教程](guide/README.md) 写单进程应用时，先读这 9 条就够：facade、Reject、CallFailure、[失败分类](#失败分类)（NotExecuted、Indeterminate、Settled）、Resident、topic、Uid、name（跨进程名字）、持久模式。其余条目在用到对应能力或排查时再查；跑多进程前再读第二节的 seeds、expected_nodes、quorum、degraded、readiness、takeover settled 与进程内承认。
 
@@ -136,7 +136,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | Resource、ResourceContract | Fly 里一种业务记录的 CRUD 契约：应用实现 `ResourceContract`，显式给出列表、表单、详情、权限与 service 调用，Panel 据此生成列表、新建、详情与编辑四个页面。表单与表格不从模型元数据推断 | [FLY 的 Resource 与页面](FLY.md#resource-与页面) |
 | ResourceError、RecordError | Fly Resource 操作与 SDUI 表格取数各自的失败类型，可以互相转换。`ResourceErrorKind` 有 `NotFound`、`Denied`、`Invalid`、`Conflict`、`Unconfirmed`、`Failed`；`RecordError` 只分可重试（`new`）、不可重试（`permanent`）与无权（`denied`），`Failed` 对应可重试，`Denied` 对应无权，其余归不可重试。两者带目录文案的方法同名同义：`with_builtin_message`、`builtin_message`、`localized_message(locale)` 与 `localized_message_in(ctx)`。无权在 Fly 叫 `Denied`，在 runtime 与 SDUI 叫 `Forbidden`，见[多义词](#denied-与-forbidden) | [FLY 的界面语言](FLY.md#界面语言)、[SDUI 的表格](SDUI.md#表格) |
 | Schema、Field、Action | SDUI 声明页面的三类节点：`Schema` 是按顺序排列的组件树，render 时用 `ClosureCtx` 求值；`Field` 是读写 field store 的输入字段，带校验、提交面规则与错误外壳；`Action` 是按钮或菜单项触发的服务端动作，可带确认与 modal 表单 | [SDUI 的 Schema 与求值](SDUI.md#schema-与求值) |
-| Size、TableDensity（尺寸与密度） | `Size` 是全部 SDUI 组件共用的四档 `Xs`、`Sm`、`Md`、`Lg`，写成 `data-kxed-size`，`Md` 不写；`TableDensity` 是表格行高的 `Default`、`Middle`、`Small` 三档，缺省 `Middle`，写进 URL 与 `data-density` | [SDUI 的尺寸体系](SDUI.md#尺寸体系) |
+| Size、TableDensity（尺寸与密度） | `Size` 是全部 SDUI 组件共用的四档 `Xs`、`Sm`、`Md`、`Lg`，写成 `data-kxed-size`，`Md` 不写；`TableDensity` 是表格行高的 `Large`、`Middle`、`Small` 三档，缺省 `Middle`，写进 URL 与 `data-density` | [SDUI 的尺寸体系](SDUI.md#尺寸体系) |
 | Viewer | Livecell 运行时交给组件与 service 的可信访问者身份，不能由表单或事件里的字段构造 | [FLY](FLY.md#resource-与页面) |
 | ViewState、StatusView、ResultView | 一块内容区的结论与呈现：组件在 `mount` 或 event 里得出 `ViewState`（`Ready`、`Loading`、`Empty`、`Error`、`Forbidden`、`NotFound`），`StatusView` 按它分别渲染内容、加载、空态或结果页，`ResultView` 是带状态、标题与出路的结果页。空态与读取失败、权限拒绝互不冒充 | [SDUI 的反馈](SDUI.md#反馈) |
 | 界面语言（page locale） | 页面 mount 时按 `kxed_locale` cookie 与 `Accept-Language` 在 `livecell.i18n.supported` 里协商一次、随 page 保存的语言，render 里的 `ctx.t`、组件缺省文案与 Fly 的 `ResourceContract::localized_label` 都按它取 | [LIVECELL 的界面语言](LIVECELL.md#界面语言)、[FLY 的界面语言](FLY.md#界面语言) |
@@ -231,7 +231,14 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 
 ## 多义词
 
-`Denied` 与 `Forbidden`、`generation`、`kind`、`key`、`notify`、`Notification`、`policy`、`routes`、`scheme`、`Table` 与 `Record`、`tenant`、`webhook` 与「删除账户」各有几个互不相关的含义，或同一含义在不同层有两种叫法。下面每个词一小节，每个含义一条，写明它出现在哪里；遇到时先按出处认出是哪一个，再查上面表里的对应条目。
+`command`、`Denied` 与 `Forbidden`、`generation`、`kind`、`key`、`notify`、`Notification`、`policy`、`routes`、`scheme`、`Table` 与 `Record`、`tenant`、`webhook` 与「删除账户」各有几个互不相关的含义，或同一含义在不同层有两种叫法。下面每个词一小节，每个含义一条，写明它出现在哪里；遇到时先按出处认出是哪一个，再查上面表里的对应条目。
+
+### command
+
+后端文档里的「命令」是第一种，LIVECELL 与 SDUI 文档里的「命令」是第二种。
+
+- 运维命令：编译出的应用 binary 自带的子命令（`./app task list`），用 `#[derive(Command)]` 与 `#[command(..)]` 声明，命令模型在 `crates/core/src/command/`；错误码前缀 `command_`、「命令进程」与 SPEC 的命令退出码都指它。条目是「Command、#[command]」。
+- Livecell 命令：浏览器 runtime 经 WebSocket 或 HTTP 发给组件的一次事件请求，LIVECELL 写作「客户端命令」「HTTP 命令」，期限是 `command_timeout`，回执里的 `error.code` 是浏览器 wire 合同。条目在 [LIVECELL 第 7 节](LIVECELL.md#7-页面和状态生命周期)。
 
 ### Denied 与 Forbidden
 

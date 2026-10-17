@@ -51,7 +51,7 @@ fn check(app: &App, args: &ParsedArgs) -> Result<BuiltinOutcome, AppErr> {
     let mut report = tracing::subscriber::with_default(warnings, || app.check_config());
     report.push_unique(logging_error);
     let code = if report.is_ok() { 0 } else { EX_CONFIG };
-    let output = if args.flag("json") {
+    let output = if args.has_flag("json") {
         Output::value(&report)?
     } else {
         Output::text(report.to_string().trim_end())
@@ -67,7 +67,7 @@ fn show(app: &App, args: &ParsedArgs) -> Result<Table, AppErr> {
     let only: Option<String> = args
         .value("namespace")
         .map_err(|error| usage_error(error.to_string()))?;
-    let all = args.flag("all");
+    let all = args.has_flag("all");
     let repository = load(app)?;
     // `get` 会把读过的路径记成已认领，未认领清单要在读取之前取。
     let unclaimed = repository.unclaimed_namespaces();

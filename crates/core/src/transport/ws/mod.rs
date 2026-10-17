@@ -305,7 +305,7 @@ fn peer_departed(error: &axum::Error) -> bool {
     match std::error::Error::source(error).and_then(|source| source.downcast_ref::<Error>()) {
         Some(Error::ConnectionClosed | Error::AlreadyClosed) => true,
         Some(Error::Protocol(ProtocolError::ResetWithoutClosingHandshake)) => true,
-        Some(Error::Io(error)) => super::peer_departed_io(error),
+        Some(Error::Io(error)) => super::is_peer_departure(error),
         _ => false,
     }
 }

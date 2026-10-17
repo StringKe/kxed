@@ -60,7 +60,7 @@ impl FabricHandle {
 
     /// `node` 当前是否接纳新的 dispatch 与 Task 执行路由，对端读 gossip 投影，不在投影里的记 false。
     #[doc(hidden)]
-    pub fn work_intake_of(&self, node: NodeId) -> bool {
+    pub fn is_work_intake_open_on(&self, node: NodeId) -> bool {
         if node == self.inner.local_id {
             return self.is_work_intake_open();
         }

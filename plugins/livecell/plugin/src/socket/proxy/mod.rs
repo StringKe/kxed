@@ -19,7 +19,7 @@ use crate::forward::{ForwardFailure, LcOp, LcReply, LivecellForward};
 use crate::mesh::{OwnerId, MAX_MESH_PAYLOAD};
 use bytes::Bytes;
 use kxed_core::{AppErr, Ws};
-use kxed_livecell::{command_ack_requested, ClientMessage, LivecellRuntime, Viewer};
+use kxed_livecell::{is_command_ack_requested, ClientMessage, LivecellRuntime, Viewer};
 use peek::{frame_event_id, reply_probe};
 use signal::{owner_gone, owner_vacated};
 use std::sync::Arc;
@@ -70,7 +70,7 @@ pub(super) async fn run(
         lease,
         pushes,
         tracked,
-        ack: command_ack_requested(&message),
+        ack: is_command_ack_requested(&message),
     };
     proxy_session(deps).await;
     Ok(())
@@ -136,15 +136,19 @@ async fn resolve(
                 }
             }
         }
-        Ok((LcReply::Missing, _)) if forward.recovery_enabled() => Outcome::Remount(
+        Ok((LcReply::Missing, _)) if forward.is_recovery_enabled() => Outcome::Remount(
             gone_response_body(&echo.page, echo.revision, Some(&echo.event_id)),
         ),
-        Ok((LcReply::Draining, _)) if forward.recovery_enabled() => Outcome::Remount(
+        Ok((LcReply::Draining, _)) if forward.is_recovery_enabled() => Outcome::Remount(
             unavailable_response_body(&echo.page, echo.revision, Some(&echo.event_id)),
         ),
-        Err(failure) if failure.owner_stopped() && forward.recovery_enabled() => Outcome::Remount(
-            unavailable_response_body(&echo.page, echo.revision, Some(&echo.event_id)),
-        ),
+        Err(failure) if failure.owner_stopped() && forward.is_recovery_enabled() => {
+            Outcome::Remount(unavailable_response_body(
+                &echo.page,
+                echo.revision,
+                Some(&echo.event_id),
+            ))
+        }
         Ok((LcReply::Missing, _)) => Outcome::Remount(expired_response_body(
             &echo.page,
             echo.revision,
@@ -175,7 +179,7 @@ async fn proxy_session(deps: ProxyDeps) {
         ack,
     } = deps;
     let mut membership = forward.subscribe_membership();
-    let ttl = forward.connection_ttl();
+    let ttl = forward.connection_idle_timeout();
     let mut absence = OwnerAbsence::new(leave_hold(ttl), ttl);
     // 握手期间 owner 可能已离开视图：此后不再有成员变化时，只能靠这一次观察起算离开保持期。
     absence.observe(forward.owner_live(owner), Instant::now());
@@ -285,7 +289,7 @@ async fn proxy_session(deps: ProxyDeps) {
             // owner 已摘除 attachment（离开保持期满、ttl 耗尽或 drain）：recovery 开启时推一条 unavailable 重挂信号并保持连接，
             // 之后的帧不再转发、同样回 unavailable（docs/LIVECELL.md 第 8.3 节）；关闭时断开，由浏览器重连。
             _ = pushes.vacated.notified(), if !vacated => {
-                if !forward.recovery_enabled() {
+                if !forward.is_recovery_enabled() {
                     break;
                 }
                 vacated = true;

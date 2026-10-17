@@ -260,7 +260,7 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
                     self.table.sync_url(ctx);
                     Ok(())
                 }
-                TableEvent::Unchanged if !self.table.location_matches() => {
+                TableEvent::Unchanged if !self.table.matches_location() => {
                     self.table.sync_url(ctx);
                     Ok(())
                 }

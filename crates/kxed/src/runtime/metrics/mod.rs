@@ -108,7 +108,7 @@ impl Runtime {
         );
         write_scalar(
             &mut output,
-            "kxed_connections_open",
+            "kxed_connection_in_flight",
             "gauge",
             "WebSocket and business TCP connection slots in use.",
             self.connections_open(),
@@ -170,7 +170,7 @@ impl Runtime {
         crate::outbound::render_outbound_metrics(&mut output);
         write_scalar(
             &mut output,
-            "kxed_udp_bindings",
+            "kxed_udp_binding_in_flight",
             "gauge",
             "UDP sources currently bound to a uid.",
             self.udp_bindings.count(),

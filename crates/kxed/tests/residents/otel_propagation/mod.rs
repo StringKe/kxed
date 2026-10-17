@@ -8,11 +8,11 @@ use std::path::PathBuf;
 mod cluster;
 mod collector;
 
-const OTLP_ENV: &str = "KXED_TEST_OTEL_ENDPOINT";
-const NAME_ENV: &str = "KXED_TEST_OTEL_NAME";
-const SEED_ENV: &str = "KXED_TEST_OTEL_SEED";
-const DB_ENV: &str = "KXED_TEST_OTEL_DB";
-const ADDR_ENV: &str = "KXED_TEST_OTEL_ADDR";
+const OTLP_ENV: &str = "KXED_TEST_OTEL_CHILD_ENDPOINT";
+const NAME_ENV: &str = "KXED_TEST_OTEL_CHILD_NAME";
+const SEED_ENV: &str = "KXED_TEST_OTEL_CHILD_SEED";
+const DB_ENV: &str = "KXED_TEST_OTEL_CHILD_DB";
+const ADDR_ENV: &str = "KXED_TEST_OTEL_CHILD_ADDR";
 const NAMESPACE: &str = "kxed.tests.otel_counter";
 /// HRW 把 16 个 id 全部放在同一进程的概率是 2^-15，足以让 B 至少执行一次。
 const ENTITIES: u32 = 16;

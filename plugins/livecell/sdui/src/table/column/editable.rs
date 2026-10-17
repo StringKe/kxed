@@ -6,7 +6,7 @@ use super::chrome::Column;
 use super::prepared::PreparedColumn;
 use super::TableColumn;
 use crate::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
-use crate::value::truthy;
+use crate::value::is_truthy;
 use crate::{Html, HtmlAttributes, HtmlInput, HtmlOption, HtmlSelect, ToHtml};
 use serde_json::Value;
 use std::time::Duration;
@@ -211,7 +211,7 @@ fn checkbox(cell: &PreparedColumn<'_>, edit: &ColumnEdit, kind: ElementKind, swi
     if switch {
         control = control.role("switch");
     }
-    if truthy(cell.value()) {
+    if is_truthy(cell.value()) {
         control = control.checked();
     }
     if edit.is_disabled(cell.ctx()) {

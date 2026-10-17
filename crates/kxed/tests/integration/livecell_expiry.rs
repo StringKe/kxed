@@ -120,7 +120,7 @@ async fn an_idle_local_websocket_keeps_its_page_past_both_ttls() {
     let component_drops = drops.clone();
     let plugin = LivecellPlugin::limits(LivecellLimits {
         resume_ttl: Duration::from_millis(80),
-        connection_ttl: Duration::from_millis(80),
+        connection_idle_timeout: Duration::from_millis(80),
         sweep_interval: Duration::from_millis(20),
         ..LivecellLimits::default()
     })
@@ -148,7 +148,7 @@ async fn an_idle_local_websocket_keeps_its_page_past_both_ttls() {
         .expect("connect ack")
         .expect("ack frame");
 
-    // 远超 resume_ttl 与 connection_ttl 的空闲：连接一直开着，什么都不发。
+    // 远超 resume_ttl 与 connection_idle_timeout 的空闲：连接一直开着，什么都不发。
     tokio::time::sleep(Duration::from_millis(600)).await;
 
     send(&mut socket, &frame(&mounted, "event", "e-1")).await;
@@ -194,7 +194,7 @@ async fn a_websocket_closes_once_its_self_contained_credential_expires() {
     let drops = Arc::new(AtomicUsize::new(0));
     let component_drops = drops.clone();
     let plugin = LivecellPlugin::limits(LivecellLimits {
-        connection_ttl: Duration::from_millis(150),
+        connection_idle_timeout: Duration::from_millis(150),
         ..LivecellLimits::default()
     })
     .unwrap()

@@ -102,8 +102,8 @@ impl LivecellRuntime {
         self.inner.recovery.store(enabled, Ordering::Release);
     }
 
-    pub fn recovery_enabled(&self) -> bool {
-        self.inner.recovery_enabled()
+    pub fn is_recovery_enabled(&self) -> bool {
+        self.inner.is_recovery_enabled()
     }
 
     /// store 快照预算与挂起上传票据上限的唯一入口，未调用时为 256 KiB 与 256。宿主从

@@ -33,14 +33,11 @@ pub(super) async fn crud_and_query(db: &DatabaseConnection) {
         .await
         .unwrap();
     assert_ne!(first.0, 900);
-    let record = store.find(&alpha, first.0).await.unwrap();
+    let record = store.find(&alpha, first.0).await.unwrap().unwrap();
     assert_eq!(record.tenant_id, "alpha");
     assert_eq!(record.secret, "server-only");
     assert_eq!(record_key::<note::Entity>(&record), first);
-    assert_eq!(
-        ResourceError::from(store.find(&alpha, foreign.0).await.unwrap_err()).kind(),
-        ResourceErrorKind::NotFound
-    );
+    assert!(store.find(&alpha, foreign.0).await.unwrap().is_none());
     assert!(store
         .update(&alpha, foreign.0, &json!({"displayName":"stolen"}))
         .await
@@ -54,7 +51,7 @@ pub(super) async fn crud_and_query(db: &DatabaseConnection) {
         )
         .await
         .unwrap();
-    let record = store.find(&alpha, first.0).await.unwrap();
+    let record = store.find(&alpha, first.0).await.unwrap().unwrap();
     assert_eq!(record.display_name, "100%_real");
     assert_eq!(record.score, 11);
     assert_eq!(record.tenant_id, "alpha");
@@ -133,12 +130,17 @@ pub(super) async fn crud_and_query(db: &DatabaseConnection) {
         assert!(store.list(&alpha, &query).await.is_err());
     }
     store.delete(&alpha, first.0).await.unwrap();
-    assert!(store.find(&alpha, first.0).await.is_err());
+    assert!(store.find(&alpha, first.0).await.ok().flatten().is_none());
     assert_eq!(
-        store.find(&beta, foreign.0).await.unwrap().display_name,
+        store
+            .find(&beta, foreign.0)
+            .await
+            .unwrap()
+            .unwrap()
+            .display_name,
         "Private beta"
     );
-    let previous = store.find(&alpha, second.0).await.unwrap();
+    let previous = store.find(&alpha, second.0).await.unwrap().unwrap();
     note::Entity::update_many()
         .col_expr(
             note::Column::TenantId,
@@ -154,7 +156,12 @@ pub(super) async fn crud_and_query(db: &DatabaseConnection) {
         .is_err());
     assert!(store.delete(&alpha, second.0).await.is_err());
     assert_eq!(
-        store.find(&beta, second.0).await.unwrap().display_name,
+        store
+            .find(&beta, second.0)
+            .await
+            .unwrap()
+            .unwrap()
+            .display_name,
         "Second"
     );
 }
@@ -222,10 +229,16 @@ pub(super) async fn composite_keys(db: &DatabaseConnection) {
             .find(&viewer("alpha/one"), key.0.clone())
             .await
             .unwrap()
+            .unwrap()
             .title,
         "Updated"
     );
-    assert!(store.find(&viewer("beta"), key.0.clone()).await.is_err());
+    assert!(store
+        .find(&viewer("beta"), key.0.clone())
+        .await
+        .ok()
+        .flatten()
+        .is_none());
     store.delete(&viewer("alpha/one"), key.0).await.unwrap();
 }
 
@@ -248,7 +261,7 @@ pub(super) async fn scope_revocation(db: &DatabaseConnection) {
         .create(&alpha, &json!({"displayName":"Denied", "score":1}))
         .await
         .is_err());
-    assert!(store.find(&alpha, key.0).await.is_err());
+    assert!(store.find(&alpha, key.0).await.ok().flatten().is_none());
     assert!(store
         .update(&alpha, key.0, &json!({"displayName":"Denied"}))
         .await
@@ -256,7 +269,12 @@ pub(super) async fn scope_revocation(db: &DatabaseConnection) {
     assert!(store.delete(&alpha, key.0).await.is_err());
     allowed.store(true, Ordering::SeqCst);
     assert_eq!(
-        store.find(&alpha, key.0).await.unwrap().display_name,
+        store
+            .find(&alpha, key.0)
+            .await
+            .unwrap()
+            .unwrap()
+            .display_name,
         "Existing"
     );
 }
@@ -312,6 +330,9 @@ pub(super) async fn write_scope_rollback(db: &DatabaseConnection) {
         .update(&restricted, key.0, &json!({"score":30}))
         .await
         .unwrap();
-    assert_eq!(store.find(&restricted, key.0).await.unwrap().score, 30);
+    assert_eq!(
+        store.find(&restricted, key.0).await.unwrap().unwrap().score,
+        30
+    );
     store.delete(&restricted, key.0).await.unwrap();
 }

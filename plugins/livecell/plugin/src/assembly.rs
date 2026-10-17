@@ -25,7 +25,7 @@ pub(crate) fn guard_mesh_topology(state: &AppState, mesh: &dyn LivecellMesh) -> 
     let clustered = state
         .get::<ProcessTopology>()
         .is_some_and(|topology| topology.is_clustered());
-    if clustered && !mesh.cluster_configured() {
+    if clustered && !mesh.is_cluster_configured() {
         return Err(
             "Livecell runs in a clustered process without an installed mesh: the host must provide InstalledLivecellMesh before registering LivecellPlugin"
                 .into(),
@@ -35,13 +35,13 @@ pub(crate) fn guard_mesh_topology(state: &AppState, mesh: &dyn LivecellMesh) -> 
 }
 
 /// attachment 回收器：peer 离开 live 集合与 keepalive 停止（ttl 过期）
-/// 的清理都由这个周期任务执行，间隔取 connection_ttl 的三分之一。
+/// 的清理都由这个周期任务执行，间隔取 connection_idle_timeout 的三分之一。
 pub(crate) fn spawn_attach_reaper(
     ctx: &PluginRun,
     attachments: Arc<LivecellAttachments>,
-    connection_ttl: std::time::Duration,
+    connection_idle_timeout: std::time::Duration,
 ) -> PluginResult {
-    let interval = (connection_ttl / 3).max(std::time::Duration::from_secs(1));
+    let interval = (connection_idle_timeout / 3).max(std::time::Duration::from_secs(1));
     let stop = ctx.stop_token();
     ctx.spawn("livecell-attach-reaper", async move {
         loop {

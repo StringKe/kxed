@@ -188,7 +188,9 @@ async fn a_native_axum_upgrade_holds_no_connection_slot() {
         .expect("request");
     let response = read_until(&mut client, "\r\n\r\n").await;
     assert!(response.starts_with("HTTP/1.1 101"), "{response}");
-    assert!(runtime.render_metrics().contains("kxed_connections_open 0"));
+    assert!(runtime
+        .render_metrics()
+        .contains("kxed_connection_in_flight 0"));
 
     let permits = runtime
         .connection_slots

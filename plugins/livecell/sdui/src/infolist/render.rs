@@ -108,7 +108,7 @@ fn linked(entry: &Entry, ctx: &ClosureCtx<'_>, content: Html) -> Html {
         return content;
     };
     let url = url.get(ctx);
-    if url.is_empty() || !crate::url::safe_href(&url) {
+    if url.is_empty() || !crate::url::is_safe_href(&url) {
         return content;
     }
     let mut link = HtmlA::new()

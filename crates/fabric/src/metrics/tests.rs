@@ -124,6 +124,6 @@ fn prometheus_has_required_fabric_series() {
     assert!(text.contains("kxed_fabric_silent_session_reap_total 0"));
     assert!(text.contains("kxed_fabric_mesh_tick_stall_total 0"));
     assert!(text.contains("kxed_fabric_user_convergence_fanout_total 0"));
-    assert!(text.contains("kxed_connections 0"));
+    assert!(text.contains("kxed_connection_registered 0"));
     assert!(text.contains("kxed_fabric_credit{peer=\"00000000000000000000000000000002\"} 31"));
 }

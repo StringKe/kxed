@@ -154,7 +154,7 @@ pub(crate) fn search_input(
         .data("livecell-model", target.clone())
         .data("livecell-events", "input")
         .data("livecell-debounce", "200");
-    if ctx.restore_enabled() {
+    if ctx.is_recovery_enabled() {
         input = input.data("livecell-restore", target);
     }
     input.to_html()

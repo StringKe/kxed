@@ -119,7 +119,7 @@ impl Tcp {
             match read {
                 Ok(0) => return self.peer_left(),
                 Ok(_) => {}
-                Err(error) if kxed_core::peer_departed_io(&error) => return self.peer_left(),
+                Err(error) if kxed_core::is_peer_departure(&error) => return self.peer_left(),
                 Err(error) => {
                     self.ctx.inner.terminate();
                     return Err(AppErr::from(error));

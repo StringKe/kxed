@@ -69,7 +69,7 @@ impl Stat {
         }
     }
 
-    /// 下钻地址：整块卡片可点，走站内导航。地址过 `safe_href` 白名单，被拒时卡片不可点。
+    /// 下钻地址：整块卡片可点，走站内导航。地址过 `is_safe_href` 白名单，被拒时卡片不可点。
     pub fn url(mut self, url: impl IntoClosure<String>) -> Self {
         self.url = Some(url.into_closure());
         self
@@ -220,7 +220,7 @@ impl Stat {
     fn label(&self, context: &ClosureCtx<'_>) -> Html {
         let label = Html::text(&self.label.get(context));
         let url = self.url.as_ref().map(|url| url.get(context));
-        let Some(url) = url.filter(|url| !url.is_empty() && crate::url::safe_href(url)) else {
+        let Some(url) = url.filter(|url| !url.is_empty() && crate::url::is_safe_href(url)) else {
             return label;
         };
         HtmlA::new()

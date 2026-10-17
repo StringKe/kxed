@@ -45,7 +45,7 @@ let plugin = TemplatesPlugin::new().with_env(|env| {
 
 ## 表单校验失败后重渲染
 
-`Valid<Form<T>>` 的拒绝固定是 422 JSON，请求体也已读完，拿不回原输入。服务端渲染的表单要带字段错误与原输入重新显示时，参数写 `Form<T>`，在 handler 里调用 garde 的 `validate()`，失败时用 `kxed_core::validation_error` 把报告转成逐条 `FieldViolation`，按字段收成 map，和原输入一起交给模板，返回 422 的 HTML。这样拿到的字段文案是 garde 的英文原文，不经 `I18nPlugin` 改写。
+`Valid<Form<T>>` 的拒绝固定是 422 JSON，请求体也已读完，拿不回原输入。服务端渲染的表单要带字段错误与原输入重新显示时，参数写 `Form<T>`，在 handler 里调用 garde 的 `validate()`，失败时用 `kxed_core::validation_error` 把报告转成逐条 `FieldViolation`，按字段收成 map，和原输入一起交给模板，返回 422 的 HTML。这样拿到的字段文案是 garde 的英文原文，不经 `I18nPlugin` 改写。只依赖 `kxed` 时开 facade feature `validate` 与 `templates`，写 `use kxed::http::extract::{validation_error, Form};` 与 `use kxed::plugins::templates::AppCtxTemplates;`。
 
 ```rust
 use axum::response::{IntoResponse, Redirect, Response};

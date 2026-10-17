@@ -61,6 +61,7 @@ pub(in super::super) async fn composite_owner(db: &DatabaseConnection) {
             .find(&viewer, key.0.clone(), child.0)
             .await
             .unwrap()
+            .unwrap()
             .owner_sequence,
         Some(5)
     );
@@ -110,6 +111,9 @@ pub(in super::super) async fn composite_owner(db: &DatabaseConnection) {
         .kind(),
         ResourceErrorKind::Denied
     );
-    assert!(store.find(&viewer, key.0.clone()).await.is_ok());
+    assert!(store
+        .find(&viewer, key.0.clone())
+        .await
+        .is_ok_and(|found| found.is_some()));
     relation.delete(&viewer, key.0, child.0).await.unwrap();
 }

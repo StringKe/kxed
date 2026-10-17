@@ -2,7 +2,7 @@
 
 use crate::{AuthConfig, AuthError, AuthGuards, AuthKind, AuthSessionInfo, AuthSessions};
 use kxed_core::access::{
-    permission_matches, AccessError, Grants, GuardAccess, GuardAccessRegistry, SharedGuardAccess,
+    matches_permission, AccessError, Grants, GuardAccess, GuardAccessRegistry, SharedGuardAccess,
 };
 use kxed_core::{GuardName, Identity};
 use std::collections::{BTreeMap, BTreeSet};
@@ -126,9 +126,9 @@ pub(crate) fn narrow(grants: &Grants, abilities: &[String]) -> Grants {
     let mut kept = BTreeSet::new();
     for grant in grants.permissions() {
         for ability in abilities.iter().filter(|ability| valid_permission(ability)) {
-            if grant == ability.as_str() || permission_matches(ability, grant) {
+            if grant == ability.as_str() || matches_permission(ability, grant) {
                 kept.insert(grant.to_string());
-            } else if permission_matches(grant, ability) {
+            } else if matches_permission(grant, ability) {
                 kept.insert(ability.clone());
             }
         }

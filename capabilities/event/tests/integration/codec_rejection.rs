@@ -1,5 +1,5 @@
 use kxed_core::plugin::PluginManager;
-use kxed_event::{event, AppCtxFanout, EncodedEvent, EventJsonError, EventPlugin, Reject};
+use kxed_event::{event, AppCtxEventFanout, EncodedEvent, EventJsonError, EventPlugin, Reject};
 use kxed_fabric::{CountingHandler, FabricHandle};
 
 fn reject_encoding<S: serde::Serializer>(_: &u8, _: S) -> Result<S::Ok, S::Error> {

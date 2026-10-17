@@ -8,7 +8,7 @@ use crate::table::query::TableDensity;
 use crate::table::url::KEY_PER_PAGE;
 use crate::{Html, HtmlOption, HtmlSelect, ToHtml};
 
-/// 密度下拉。它是视图偏好，事件返回 `Unchanged`，产品按 `location_matches` 决定是否写回 URL。
+/// 密度下拉。它是视图偏好，事件返回 `Unchanged`，产品按 `matches_location` 决定是否写回 URL。
 pub(super) fn density_select(frame: &Frame<'_>) -> Option<Html> {
     let view = &frame.table.view;
     if !view.density_select {

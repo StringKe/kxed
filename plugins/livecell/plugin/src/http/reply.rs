@@ -34,7 +34,7 @@ pub(super) fn draining_reply(
     forward: &LivecellForward,
     probe: &super::command::MessageProbe,
 ) -> axum::response::Response {
-    if !forward.recovery_enabled() {
+    if !forward.is_recovery_enabled() {
         return retry_after(StatusCode::SERVICE_UNAVAILABLE);
     }
     let body = unavailable_response_body(&probe.page, probe.revision, Some(&probe.event_id));

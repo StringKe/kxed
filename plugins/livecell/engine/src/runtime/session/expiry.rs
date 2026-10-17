@@ -14,7 +14,11 @@ impl RuntimeInner {
                     .pages
                     .iter()
                     .filter(|(_, lease)| {
-                        !lease.is_live(now, self.config.resume_ttl, self.config.connection_ttl)
+                        !lease.is_live(
+                            now,
+                            self.config.resume_ttl,
+                            self.config.connection_idle_timeout,
+                        )
                     })
                     .map(|(page, _)| (session.clone(), page.clone()))
                     .collect::<Vec<_>>()
@@ -29,7 +33,11 @@ impl RuntimeInner {
                 .get(session)
                 .and_then(|state| state.pages.get(page))
                 .is_some_and(|lease| {
-                    !lease.is_live(now, self.config.resume_ttl, self.config.connection_ttl)
+                    !lease.is_live(
+                        now,
+                        self.config.resume_ttl,
+                        self.config.connection_idle_timeout,
+                    )
                 });
             if !expired {
                 return false;
@@ -130,7 +138,7 @@ impl LivecellRuntime {
                             !lease.is_live(
                                 now,
                                 self.inner.config.resume_ttl,
-                                self.inner.config.connection_ttl,
+                                self.inner.config.connection_idle_timeout,
                             )
                         })
                 })

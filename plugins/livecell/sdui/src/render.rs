@@ -14,7 +14,7 @@ impl SchemaRender for RenderCtx<'_> {
                 state,
                 viewer,
                 self.operation(),
-                self.restore(),
+                self.is_recovery_enabled(),
             ),
             _ => ClosureCtx::with_validation("", None, self.validation_errors()),
         }

@@ -199,7 +199,7 @@ impl Watch {
     async fn run(mut self) -> PluginResult {
         tokio::select! {
             () = self.stop.cancelled() => return Ok(()),
-            active = self.activation.activated() => if !active {
+            active = self.activation.is_activated() => if !active {
                 self.stop.cancelled().await;
                 return Ok(());
             },

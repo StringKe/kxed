@@ -60,6 +60,7 @@ facade 的 `livecell` 同时选入 runtime 与 host adapter，`livecell-sdui` �
 | `kxed_plugin_seaorm::sea_orm` | `kxed::plugins::seaorm::sea_orm`；派生宏展开要用 `sea_orm` 这个名字，写 `use kxed::plugins::seaorm::sea_orm::{self, ..};` |
 | `AppCtxDatabase`、`AppCtxHttp`、`AppCtxNotify`、`AppCtxCache`、`PaginateJson`、`TenantScoped` 这类给 `ctx` 或查询加方法的 trait | `use kxed::prelude::*;` 已匿名引入，不单独 use |
 | `kxed_core::{AppCtx, AppErr, Collection, CursorQuery, PageQuery, ConfigLoader}` | `use kxed::prelude::*;` |
+| `kxed_core::{validation_error, Form}` | `kxed::http::extract::{validation_error, Form}`，`validation_error` 要开 facade feature `validate` |
 | `kxed_plugin_seaorm::testing::{factory, Factory, TestDatabase}`、`kxed_plugin_http_client::{FakeResponse, HttpFake}` | `kxed::plugins::seaorm::testing::{factory, Factory, TestDatabase}`、`kxed::plugins::http_client::{FakeResponse, HttpFake}`；只在测试里用，`[dev-dependencies]` 的 `kxed` 开 `testing` feature |
 
 facade 只再导出 [`crates/kxed/src/plugins.rs`](../crates/kxed/src/plugins.rs) 逐项登记的名字。README 里用到而 facade 没有登记的名字，应用直接依赖对应 package。

@@ -84,12 +84,12 @@ pub trait LivecellMesh: Send + Sync {
     fn subscribe_membership(&self) -> watch::Receiver<u64>;
 
     /// 启动配置是否声明了多进程。成立时转发与恢复的 auto 在 start 期立即开启，
-    /// 不成立时等 `cluster_observed` 在运行期首次成立再开启。
-    fn cluster_configured(&self) -> bool;
+    /// 不成立时等 `is_cluster_observed` 在运行期首次成立再开启。
+    fn is_cluster_configured(&self) -> bool;
 
     /// 本机是否确实处在集群里：配置声明过，或运行期观察到过远端进程。配置没声明
-    /// 却被别的进程当 seed 时它成立而 `cluster_configured` 不成立，守卫据此报错。
-    fn cluster_observed(&self) -> bool;
+    /// 却被别的进程当 seed 时它成立而 `is_cluster_configured` 不成立，守卫据此报错。
+    fn is_cluster_observed(&self) -> bool;
 
     /// 本进程能否承接浏览器的公开连接。归址下任何进程都可能成为 owner，接不了
     /// 公开连接的进程铸造的 token 对全集群永远失效，转发因此按它 fail-closed。

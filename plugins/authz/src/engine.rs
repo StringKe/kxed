@@ -2,7 +2,7 @@ use crate::config::{check_grouping_keys, check_policy_keys};
 use crate::{
     AuthorizationConfig, GroupingRule, ObjectMatch, PolicyEffect, PolicyPrincipal, PolicyRule,
 };
-use kxed_core::access::{permission_matches, Grants};
+use kxed_core::access::{matches_permission, Grants};
 use kxed_core::plugin::{PluginError, PluginResult};
 use kxed_core::GuardName;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -174,7 +174,7 @@ impl GuardPolicies {
             .permissions
             .range::<str, _>((Bound::Included(prefix), Bound::Unbounded));
         for (name, objects) in range.take_while(|(name, _)| name.starts_with(prefix)) {
-            if permission_matches(grant, name) {
+            if matches_permission(grant, name) {
                 objects.apply(request, ability_allows(request, name), verdict);
             }
         }
@@ -186,7 +186,7 @@ fn ability_allows(request: &Request<'_>, permission: &str) -> bool {
     request.abilities.is_none_or(|abilities| {
         abilities
             .iter()
-            .any(|ability| ability == permission || permission_matches(ability, permission))
+            .any(|ability| ability == permission || matches_permission(ability, permission))
     })
 }
 

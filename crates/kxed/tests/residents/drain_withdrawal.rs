@@ -261,7 +261,7 @@ async fn a_draining_peer_stops_receiving_new_dispatch_and_affine_tasks() {
     }
     wait_until("the peer's drain was never gossiped to the caller", || {
         !has(fabric.eligible_task_load_snapshot().as_slice(), peer.id)
-            && !fabric.work_intake_of(peer.id)
+            && !fabric.is_work_intake_open_on(peer.id)
     })
     .await;
     let hosts = fabric.resident_hosts();

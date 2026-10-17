@@ -31,7 +31,7 @@ pub struct Entry {
     /// 取值缺席时的回退值。与 placeholder 不同，它继续参与格式化、截断与 badge。
     pub default: Option<Closure<EntryDefault>>,
     pub tooltip: Option<Closure<String>>,
-    /// 值的外发地址，过 `safe_href` 白名单后把整块内容包成链接。
+    /// 值的外发地址，过 `is_safe_href` 白名单后把整块内容包成链接。
     pub url: Option<Closure<String>>,
     pub open_in_new_tab: bool,
     pub align: EntryAlign,

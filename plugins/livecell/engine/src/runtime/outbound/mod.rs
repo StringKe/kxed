@@ -9,7 +9,7 @@ use crate::{
 };
 
 mod json;
-use crate::url::{is_content_addressed_asset, safe_href};
+use crate::url::{is_content_addressed_asset, is_safe_href};
 use json::{check_len, check_text, invalid, serialized_len, JsonBudget};
 
 pub(super) const RESPONSE_RESERVE_BYTES: usize = 4096;
@@ -328,7 +328,7 @@ fn response_limit(config: &LivecellLimits) -> usize {
 }
 
 fn validate_http_url(url: &str, field: &'static str) -> Result<(), RuntimeError> {
-    if safe_href(url) {
+    if is_safe_href(url) {
         Ok(())
     } else {
         invalid(field)

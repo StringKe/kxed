@@ -69,7 +69,7 @@ impl SubNavigation {
         }
         let text = Html::text(&item.label.get(ctx));
         let url = item.url_path();
-        if url.is_empty() || !crate::url::safe_href(url) {
+        if url.is_empty() || !crate::url::is_safe_href(url) {
             return HtmlSpan::new()
                 .class(ElementKind::SUB_NAV_ITEM.default_classes())
                 .child(text)

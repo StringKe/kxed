@@ -65,7 +65,7 @@ impl FabricTaskAdapter {
             .as_slice()
             .iter()
             .map(|(node, _)| *node)
-            .filter(|node| !excluded.contains(node) && self.fabric.work_intake_of(*node))
+            .filter(|node| !excluded.contains(node) && self.fabric.is_work_intake_open_on(*node))
             .collect();
         kxed_fabric::placement::hrw_winner(digest, &nodes)
     }

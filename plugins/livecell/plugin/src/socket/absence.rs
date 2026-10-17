@@ -2,7 +2,7 @@ use std::time::Duration;
 use tokio::time::Instant;
 
 /// relay 侧的 owner 离开判定：缺席满离开保持期才算离开，与 owner 侧回收 attachment 的判据对称，
-/// 一次 gossip 抖动不触发重挂。keepalive 连续投递失败满 connection_ttl 同样算离开：
+/// 一次 gossip 抖动不触发重挂。keepalive 连续投递失败满 connection_idle_timeout 同样算离开：
 /// owner 此时已按 ttl 摘除 attachment，成员视图却可能仍显示它存活。
 pub(super) struct OwnerAbsence {
     hold: Duration,

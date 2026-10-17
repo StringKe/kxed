@@ -35,7 +35,7 @@ impl Brand {
         let alt = alt.into_closure();
         self.logo(move |ctx: &ClosureCtx<'_>| {
             let source = src.get(ctx);
-            if !crate::url::safe_href(&source) {
+            if !crate::url::is_safe_href(&source) {
                 return Html::default();
             }
             HtmlImg::new()
@@ -100,7 +100,7 @@ impl Brand {
     /// 品牌链接与正文链接走同一道 scheme 白名单，被拒的目标降级成不可导航的文本块，
     /// 而不是留一个 `javascript:` 的 href。
     fn link(url: &str, name: &str, hidden: bool, body: Html) -> Html {
-        if !crate::url::safe_href(url) {
+        if !crate::url::is_safe_href(url) {
             return Self::plain(name, hidden, body);
         }
         let mut link = HtmlA::new()

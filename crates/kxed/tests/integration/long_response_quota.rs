@@ -50,7 +50,7 @@ async fn one_source_cannot_hold_more_event_streams_than_its_quota() {
         ping.starts_with("HTTP/1.1 200"),
         "the request budget is not exhausted: {ping}"
     );
-    assert_eq!(metric(running.http, "kxed_connections_open").await, 2);
+    assert_eq!(metric(running.http, "kxed_connection_in_flight").await, 2);
     assert_eq!(
         metric(
             running.http,

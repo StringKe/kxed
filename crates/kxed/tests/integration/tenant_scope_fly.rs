@@ -66,7 +66,11 @@ async fn fly_data_scope_and_tenant_scoped_entities_agree_on_every_tenant() {
         let viewer = Viewer::authenticated("7").with_tenant(tenant);
         let mut fly = Vec::new();
         for id in 1..=4 {
-            if store.find(&viewer, id).await.is_ok() {
+            if store
+                .find(&viewer, id)
+                .await
+                .is_ok_and(|found| found.is_some())
+            {
                 fly.push(id);
             }
         }

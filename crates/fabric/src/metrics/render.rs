@@ -56,7 +56,7 @@ const SCALARS: &[Scalar] = &[
     counter("kxed_fabric_ack_peer_quota_full_total", "Acked tells rejected because one peer used up its ack share.", |m| &m.ack_peer_quota_full),
     gauge("kxed_fabric_sessions", "Open Fabric TCP sessions.", |m| &m.sessions),
     gauge("kxed_fabric_live_nodes", "Live members in the gossip view, including this node.", |m| &m.live_nodes),
-    gauge("kxed_connections", "Client connections reported by the host runtime.", |m| &m.connections),
+    gauge("kxed_connection_registered", "Client connections reported by the host runtime.", |m| &m.connections),
     counter("kxed_topic_partial_busy_total", "Topic fan-outs where some but not all members were busy.", |m| &m.topic_partial_busy),
     counter("kxed_fabric_handshake_reject_total", "Inbound connections refused because all handshake slots were taken.", |m| &m.handshake_reject),
     counter("kxed_fabric_auth_reject_total", "Fabric TCP Noise handshakes rejected because the peer holds a different fabric.psk.", |m| &m.auth_reject),

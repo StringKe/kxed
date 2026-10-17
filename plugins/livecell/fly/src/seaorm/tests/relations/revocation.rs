@@ -32,7 +32,12 @@ pub(in super::super) async fn revoke_and_race(db: &DatabaseConnection) {
     for allowed in [owner_allowed, related_allowed] {
         allowed.store(false, Ordering::SeqCst);
         assert!(source.load(&TableQuery::new()).await.is_err());
-        assert!(relation.find(&alpha, winning, free.id).await.is_err());
+        assert!(relation
+            .find(&alpha, winning, free.id)
+            .await
+            .ok()
+            .flatten()
+            .is_none());
         assert!(relation
             .create(&alpha, winning, &json!({"title":"Denied"}))
             .await

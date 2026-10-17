@@ -70,7 +70,7 @@ pub use totp_setup::{
     TotpAccounts, TotpEnrollment, TotpSetup, RECOVERY_CODE_COUNT, TOTP_SETUP_TTL,
 };
 pub use two_factor::{
-    PendingLogin, StoredTotp, TwoFactorAccounts, TwoFactorLogin, LOGIN_CHALLENGE_TTL,
+    PendingLogin, StoredTotp, TwoFactorAccounts, TwoFactorLogin, LOGIN_CHALLENGE_LIFETIME,
     TWO_FACTOR_QUOTA,
 };
 

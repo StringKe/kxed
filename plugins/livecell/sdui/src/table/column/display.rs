@@ -185,7 +185,7 @@ impl TableColumn for ImageColumn {
             None => cell.state(),
         };
         // src 与 href 是同一类外发地址，走同一道 scheme 白名单；被拒时只留 alt 文本。
-        if source.is_empty() || !crate::url::safe_href(&source) {
+        if source.is_empty() || !crate::url::is_safe_href(&source) {
             return cell.decorated(Html::text(&cell.column().placeholder.get(cell.ctx())));
         }
         let alt = match &self.alt {

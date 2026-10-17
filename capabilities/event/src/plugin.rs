@@ -83,7 +83,7 @@ impl Plugin for EventPlugin {
             metrics,
             AppCtx::new(ctx.app_state()),
         );
-        let command_process = kxed_core::command::CommandProcess::active(&ctx.app_state());
+        let command_process = kxed_core::command::CommandProcess::is_active(&ctx.app_state());
         let service = EventService::new(fabric.as_ref().clone(), fanout, Some(ctx.health()))
             .for_command_process(command_process);
         // 先钉住全图 activation 再 provide：服务对任何持有者可见的第一刻起就带着完整准入闸门，

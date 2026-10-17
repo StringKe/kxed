@@ -19,9 +19,9 @@ mod wire;
 
 pub use bytes::Bytes;
 pub use contract::{EncodedEvent, Event, EventJsonError};
-pub use ctx::AppCtxFanout;
+pub use ctx::AppCtxEventFanout;
 #[doc(hidden)]
-pub use handler::{in_event_handler, invoke_durable};
+pub use handler::{invoke_durable, is_in_event_handler};
 pub use kxed_fabric::Reject;
 pub use kxed_macros::{event, on};
 pub use metrics::EventMetricsSnapshot;

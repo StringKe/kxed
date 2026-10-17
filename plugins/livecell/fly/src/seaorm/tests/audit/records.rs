@@ -74,10 +74,7 @@ pub(in super::super) async fn stamps_and_soft_delete(db: &DatabaseConnection) {
         kind(store.update(&late, id, &json!({"title":"Revived"})).await),
         ResourceErrorKind::NotFound
     );
-    assert_eq!(
-        kind(store.find(&late, id).await),
-        ResourceErrorKind::NotFound
-    );
+    assert!(matches!(store.find(&late, id).await, Ok(None)));
     let unchanged = stored(db, id).await;
     assert_eq!(
         (unchanged.title.as_str(), unchanged.deleted_by_id),
@@ -127,10 +124,7 @@ pub(in super::super) async fn visibility_and_scope(db: &DatabaseConnection) {
         assert_eq!(filtered.total(), Some(total));
     }
     for id in [ids[2], restricted] {
-        assert_eq!(
-            kind(store.find(&member, id).await),
-            ResourceErrorKind::NotFound
-        );
+        assert!(matches!(store.find(&member, id).await, Ok(None)));
         assert_eq!(
             kind(store.update(&member, id, &json!({"title":"Changed"})).await),
             ResourceErrorKind::NotFound
@@ -240,7 +234,12 @@ pub(in super::super) async fn fail_closed(db: &DatabaseConnection) {
         ResourceErrorKind::Denied
     );
     assert_eq!(
-        audited.find(&rejected, seeded).await.unwrap().title,
+        audited
+            .find(&rejected, seeded)
+            .await
+            .unwrap()
+            .unwrap()
+            .title,
         "Seeded"
     );
     let untouched = stored(db, seeded).await;

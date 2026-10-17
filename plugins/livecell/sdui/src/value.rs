@@ -31,7 +31,7 @@ pub fn truncate(text: &str, limit: usize) -> String {
 }
 
 /// 取值的真假判定。表单开关、布尔单选、表格与详情共用这一份，同一记录值在各处结论一致。
-pub fn truthy(value: Option<&Value>) -> bool {
+pub fn is_truthy(value: Option<&Value>) -> bool {
     boolean_state(value) == Some(true)
 }
 

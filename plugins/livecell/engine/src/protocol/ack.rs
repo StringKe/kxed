@@ -3,7 +3,7 @@
 use super::{ClientKind, ClientMessage};
 
 /// 只有握手帧 `payload.ack == true` 的连接才收确认帧：旧浏览器 runtime 会把未知帧当作畸形响应。
-pub fn command_ack_requested(connect: &ClientMessage) -> bool {
+pub fn is_command_ack_requested(connect: &ClientMessage) -> bool {
     connect.kind == ClientKind::Connect
         && connect
             .payload
@@ -56,12 +56,12 @@ mod tests {
 
     #[test]
     fn only_a_connect_frame_that_asks_for_acks_receives_them() {
-        assert!(command_ack_requested(&connect(json!({ "ack": true }))));
-        assert!(!command_ack_requested(&connect(json!({}))));
-        assert!(!command_ack_requested(&connect(json!({ "ack": "yes" }))));
+        assert!(is_command_ack_requested(&connect(json!({ "ack": true }))));
+        assert!(!is_command_ack_requested(&connect(json!({}))));
+        assert!(!is_command_ack_requested(&connect(json!({ "ack": "yes" }))));
         let mut event = connect(json!({ "ack": true }));
         event.kind = ClientKind::Event;
-        assert!(!command_ack_requested(&event));
+        assert!(!is_command_ack_requested(&event));
     }
 
     #[test]

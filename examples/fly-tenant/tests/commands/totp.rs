@@ -47,7 +47,7 @@ fn a_missing_or_malformed_secret_is_a_usage_error() {
 
 /// 丢了验证器与恢复码的账户由管理员清除第二因素，清除要确认。
 #[test]
-fn a_lost_second_factor_is_cleared_with_force() {
+fn a_lost_two_factor_is_reset_with_force() {
     let directory = seeded();
     let run = |args: &[&str]| app(directory.path(), args, "");
     refused(&run(&["fly", "totp", "reset", "dave"]), 64, "--force");

@@ -12,7 +12,7 @@ pub mod auth {
         JwtConfig, JwtKeyConfig, JwtKeyMaterial, LoginOptions, LoginPolicy, MemoryAuthStore,
         PasswordConfig, PasswordVerifier, PasswordVerifyError, PendingLogin, RevokeScope,
         SharedAuthStore, StatefulAuthConfig, StoredAuthSession, StoredTotp, TokenScope, TotpError,
-        TotpSecret, TwoFactorAccounts, TwoFactorLogin, UnavailableCause, LOGIN_CHALLENGE_TTL,
+        TotpSecret, TwoFactorAccounts, TwoFactorLogin, UnavailableCause, LOGIN_CHALLENGE_LIFETIME,
         TOTP_STEP_SECONDS, TWO_FACTOR_QUOTA,
     };
     pub use kxed_plugin_auth::{

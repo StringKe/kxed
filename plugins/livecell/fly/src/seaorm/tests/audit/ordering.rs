@@ -69,7 +69,7 @@ pub(in super::super) async fn pivot_time_cursor(db: &DatabaseConnection) {
             .await
             .unwrap()
             .0;
-        let (_, pivot) = relation.find(&member, owner, id).await.unwrap();
+        let (_, pivot) = relation.find(&member, owner, id).await.unwrap().unwrap();
         ledger_label::ActiveModel {
             id: Set(pivot.id),
             created_at: Set(at(pivot_stamp)),

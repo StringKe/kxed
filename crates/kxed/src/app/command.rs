@@ -52,7 +52,7 @@ pub(crate) struct ClusteredDeployment;
 
 impl App {
     /// 把这个 App 改写成命令进程：不领取 Task、不扫描 Cron、不承载 Resident、不开公开连接、不加入集群，
-    /// `App::cron` 不排程，plugin 经 [`CommandProcess::active`] 跳过会改动共享状态的后台工作。
+    /// `App::cron` 不排程，plugin 经 [`CommandProcess::is_active`] 跳过会改动共享状态的后台工作。
     pub(crate) fn boot_command(&mut self) -> Result<(), ConfigError> {
         let loader = self.config_loader.take().unwrap_or_default();
         let clustered = kxed_fabric::configures_cluster(&loader.clone().load()?)?;

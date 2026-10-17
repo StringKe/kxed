@@ -1,6 +1,6 @@
 use crate::{
     hash_recovery_code, recovery_codes, verify_recovery_code, AuthError, AuthPrincipal, StoredTotp,
-    TotpSecret, TwoFactorAccounts, TwoFactorLogin, LOGIN_CHALLENGE_TTL, TOTP_STEP_SECONDS,
+    TotpSecret, TwoFactorAccounts, TwoFactorLogin, LOGIN_CHALLENGE_LIFETIME, TOTP_STEP_SECONDS,
     TWO_FACTOR_QUOTA,
 };
 use kxed_core::crypto::{AppKey, Signer, MIN_APP_KEY_BYTES};
@@ -140,7 +140,7 @@ fn a_challenge_expires_after_its_ttl() {
     clock.freeze();
     let user = login(1, "user");
     let challenge = user.challenge(&AuthPrincipal::new("7")).unwrap();
-    clock.travel(LOGIN_CHALLENGE_TTL - Duration::from_secs(1));
+    clock.travel(LOGIN_CHALLENGE_LIFETIME - Duration::from_secs(1));
     user.open(&challenge).unwrap();
     clock.travel(Duration::from_secs(2));
     let error = user.open(&challenge).unwrap_err();

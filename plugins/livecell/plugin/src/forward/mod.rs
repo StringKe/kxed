@@ -41,8 +41,8 @@ use tokio::sync::{mpsc, Semaphore};
 pub(crate) const RETRY_AFTER: &str = "1";
 
 /// 离开保持期：gossip 视图的一次抖动不能摘掉仍在服务的代理连接，owner 与 relay 两侧用同一时长。
-pub(crate) fn leave_hold(connection_ttl: Duration) -> Duration {
-    (connection_ttl / 3).max(Duration::from_secs(1))
+pub(crate) fn leave_hold(connection_idle_timeout: Duration) -> Duration {
+    (connection_idle_timeout / 3).max(Duration::from_secs(1))
 }
 
 /// 入站 relay：来源 owner、来源进程 epoch 与载荷。
@@ -66,7 +66,7 @@ pub struct LivecellForward {
     epoch: [u8; 8],
     timeout: Duration,
     stream_window: usize,
-    connection_ttl: Duration,
+    connection_idle_timeout: Duration,
     viewers: Arc<ViewerCheck>,
     max_in_flight: usize,
     relay_tx: mpsc::Sender<RelayInbound>,
@@ -91,7 +91,7 @@ impl LivecellForward {
         viewers: Arc<ViewerCheck>,
         max_channels: usize,
         max_attachments: usize,
-        connection_ttl: Duration,
+        connection_idle_timeout: Duration,
     ) -> Self {
         let metrics = Arc::new(LivecellMetrics::new());
         let addressing = Arc::new(MeshAddressing::new(mesh.clone()));
@@ -111,7 +111,7 @@ impl LivecellForward {
                 mesh.clone(),
                 runtime.clone(),
                 max_attachments,
-                connection_ttl,
+                connection_idle_timeout,
                 stage.clone(),
                 push_budget,
                 metrics.clone(),
@@ -130,7 +130,7 @@ impl LivecellForward {
             epoch,
             timeout,
             stream_window,
-            connection_ttl,
+            connection_idle_timeout,
             viewers,
             max_in_flight,
             relay_tx,
@@ -232,8 +232,8 @@ impl LivecellForward {
         self.mesh.live_owners().contains(&owner)
     }
 
-    pub(crate) fn connection_ttl(&self) -> Duration {
-        self.connection_ttl
+    pub(crate) fn connection_idle_timeout(&self) -> Duration {
+        self.connection_idle_timeout
     }
 
     pub(crate) fn inbound(&self) -> LivecellInbound {
@@ -252,8 +252,8 @@ impl LivecellForward {
     }
 
     /// 跟随 runtime：`auto` 下 recovery 可能在运行期首次观察到集群成员时才打开。
-    pub(crate) fn recovery_enabled(&self) -> bool {
-        self.runtime.recovery_enabled()
+    pub(crate) fn is_recovery_enabled(&self) -> bool {
+        self.runtime.is_recovery_enabled()
     }
 
     pub(crate) async fn admit(&self, source: Option<&str>) -> Result<Admission, AdmissionRejected> {

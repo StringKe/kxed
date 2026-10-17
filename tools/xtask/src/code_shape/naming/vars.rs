@@ -1,4 +1,4 @@
-//! 环境变量、span 与 xtask 命令名：测试与基准变量写 `KXED_TEST_<域>_*`、`KXED_BENCH_<工具或域>_*`，`benchmark/` 下的单下划线变量
+//! 环境变量、span 与 xtask 命令名：测试与基准变量写 `KXED_TEST_<域或工具>_*`、`KXED_BENCH_<工具或域>_*`，`benchmark/` 下的单下划线变量
 //! 都是基准变量，整数时长的单位后缀只用 `_SECS`、`_MS`；span 名是点分小写的 `<域>.<动作>`；xtask 命令以实现模块名开头，入口函数叫 `run`。
 
 use super::exceptions::{HISTORY_REGISTRIES, HOST_VARIABLES, XTASK_COMMANDS};

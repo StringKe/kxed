@@ -7,6 +7,7 @@ pub(crate) mod exceptions;
 mod fields;
 mod methods;
 mod modules;
+mod predicates;
 mod types;
 mod vars;
 
@@ -39,6 +40,7 @@ pub fn file_failures(path: &Path, lines: &[&str]) -> Vec<String> {
     if is_production(name) {
         failures.extend(types::failures(name, lines));
         failures.extend(methods::failures(name, lines));
+        failures.extend(predicates::failures(name, lines));
         failures.extend(fields::failures(name, lines));
         failures.extend(vars::span_failures(name, lines));
         failures.extend(modules::concatenated(name, lines));
@@ -87,6 +89,8 @@ mod fields_tests;
 mod methods_tests;
 #[cfg(test)]
 mod modules_tests;
+#[cfg(test)]
+mod predicates_tests;
 #[cfg(test)]
 mod types_tests;
 #[cfg(test)]

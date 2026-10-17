@@ -55,11 +55,11 @@ impl LivecellMesh for LocalLivecellMesh {
         self.membership.subscribe()
     }
 
-    fn cluster_configured(&self) -> bool {
+    fn is_cluster_configured(&self) -> bool {
         false
     }
 
-    fn cluster_observed(&self) -> bool {
+    fn is_cluster_observed(&self) -> bool {
         false
     }
 
@@ -122,8 +122,8 @@ mod tests {
             mesh.live_owner_tags(),
             vec![(mesh.local_pinned_tag(), local)]
         );
-        assert!(!mesh.cluster_configured());
-        assert!(!mesh.cluster_observed());
+        assert!(!mesh.is_cluster_configured());
+        assert!(!mesh.is_cluster_observed());
     }
 
     #[test]

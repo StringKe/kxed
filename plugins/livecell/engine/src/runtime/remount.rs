@@ -51,7 +51,7 @@ impl LivecellRuntime {
         session: Option<&str>,
         locale: crate::Locale,
     ) -> Result<Remounted, RuntimeError> {
-        if !self.inner.recovery_enabled() || message.kind != ClientKind::Remount {
+        if !self.inner.is_recovery_enabled() || message.kind != ClientKind::Remount {
             return Err(RuntimeError::UnsupportedKind);
         }
         message

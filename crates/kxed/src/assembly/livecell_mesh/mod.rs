@@ -75,11 +75,11 @@ impl LivecellMesh for FabricLivecellMesh {
         self.fabric.subscribe_membership()
     }
 
-    fn cluster_configured(&self) -> bool {
+    fn is_cluster_configured(&self) -> bool {
         self.fabric.is_clustered()
     }
 
-    fn cluster_observed(&self) -> bool {
+    fn is_cluster_observed(&self) -> bool {
         self.fabric.is_in_cluster()
     }
 

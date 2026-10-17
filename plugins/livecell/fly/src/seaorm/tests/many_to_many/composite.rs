@@ -106,6 +106,7 @@ pub(in super::super) async fn composite_keys(db: &DatabaseConnection) {
     let (record, link) = relation
         .find(&viewer, owner.0.clone(), target.0.clone())
         .await
+        .unwrap()
         .unwrap();
     assert_eq!(record.title, "Edited");
     assert_eq!((link.related_sequence, link.label.as_str()), (2, "Changed"));
@@ -113,7 +114,10 @@ pub(in super::super) async fn composite_keys(db: &DatabaseConnection) {
         .detach(&viewer, owner.0.clone(), target.0.clone())
         .await
         .unwrap();
-    assert!(store.find(&viewer, target.0).await.is_ok());
+    assert!(store
+        .find(&viewer, target.0)
+        .await
+        .is_ok_and(|found| found.is_some()));
     let created = relation
         .create(
             &viewer,
@@ -127,5 +131,10 @@ pub(in super::super) async fn composite_keys(db: &DatabaseConnection) {
         .delete(&viewer, owner.0, created.0.clone())
         .await
         .unwrap();
-    assert!(store.find(&viewer, created.0).await.is_err());
+    assert!(store
+        .find(&viewer, created.0)
+        .await
+        .ok()
+        .flatten()
+        .is_none());
 }

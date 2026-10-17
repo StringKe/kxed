@@ -58,7 +58,10 @@ pub(super) async fn run(root: Arc<GraphExecution>) -> Result<Ran, TaskStoreError
                 Ok(Ok(won)) => {
                     let (store, id) = (&*root.lease.store, root.lease.token.id);
                     let limit = settings.control_timeout();
-                    if finishes.won(won, store, id, (status, &wire), limit).await {
+                    if finishes
+                        .has_won(won, store, id, (status, &wire), limit)
+                        .await
+                    {
                         followed.wake(&root.signals);
                         root.shared.metrics.record_settled(
                             root.target.identity,

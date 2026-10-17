@@ -41,7 +41,7 @@ async fn open_connections(addr: SocketAddr) -> u64 {
         .lines()
         .find_map(|line| {
             let (metric, value) = line.split_once(' ')?;
-            (metric == "kxed_connections")
+            (metric == "kxed_connection_registered")
                 .then(|| value.parse().ok())
                 .flatten()
         })

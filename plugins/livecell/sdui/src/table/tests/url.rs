@@ -169,12 +169,12 @@ fn an_empty_column_list_hides_every_toggleable_column() {
         hidden.visible_columns().map(|columns| columns.len()),
         Some(0)
     );
-    assert!(!hidden.column_visible("name", false));
+    assert!(!hidden.is_column_visible("name", false));
 
     let untouched = url.decode("", &defaults());
     assert_eq!(untouched.visible_columns(), None);
-    assert!(untouched.column_visible("name", false));
-    assert!(!untouched.column_visible("notes", true));
+    assert!(untouched.is_column_visible("name", false));
+    assert!(!untouched.is_column_visible("notes", true));
 }
 
 #[test]
@@ -196,7 +196,7 @@ fn clearing_a_group_and_a_column_search_survives_the_round_trip() {
 fn column_visibility_does_not_count_as_a_data_change() {
     let base = defaults();
     let toggled = base.clone().with_visible_columns(["name"]);
-    assert!(base.same_data(&toggled));
+    assert!(base.has_same_data(&toggled));
     assert_ne!(base, toggled);
-    assert!(!base.same_data(&base.clone().with_page(4)));
+    assert!(!base.has_same_data(&base.clone().with_page(4)));
 }

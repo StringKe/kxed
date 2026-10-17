@@ -213,7 +213,9 @@ async fn connection_count_updates_metrics_and_membership_source() {
     let handle = FabricHandle::local_only(CountingHandler::new()).await;
     handle.set_connection_count(7);
     assert_eq!(handle.connection_count(), 7);
-    assert!(handle.render_metrics().contains("kxed_connections 7\n"));
+    assert!(handle
+        .render_metrics()
+        .contains("kxed_connection_registered 7\n"));
     handle.shutdown().await;
 }
 

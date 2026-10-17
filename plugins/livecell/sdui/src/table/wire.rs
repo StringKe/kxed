@@ -161,7 +161,7 @@ impl TableState {
     /// 已取回记录（树形表格含已取回的子行）的 key，去重后最多 `MAX_PER_PAGE` 条，批量动作因此碰不到
     /// 别页或别的租户的记录。选中集合作废之后一律按空集合处理，store 里的旧 key 在下一次勾选时被整份覆盖。
     fn current_selection(&self, stored: Option<&Value>) -> Vec<String> {
-        if self.selection_is_stale() {
+        if self.is_selection_stale() {
             return Vec::new();
         }
         let page: BTreeSet<&str> = self.loaded_records().into_iter().map(Record::key).collect();

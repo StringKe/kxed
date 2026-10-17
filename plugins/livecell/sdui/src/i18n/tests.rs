@@ -95,7 +95,7 @@ fn record_errors_with_a_builtin_message_render_in_the_page_locale() {
     let page = crate::ClosureCtx::empty().localized(RenderCtx::new("p", 0).with_locale(&zh, None));
     assert_eq!(error.localized_message_in(&page), "加载中");
     assert_eq!(error.message(), "Loading");
-    assert!(error.builtin_message().unwrap().defined_by(builtin()));
+    assert!(error.builtin_message().unwrap().is_defined_by(builtin()));
     let plain = RecordError::denied("No access to orders");
     assert_eq!(plain.localized_message_in(&page), "No access to orders");
     assert_ne!(plain, error);

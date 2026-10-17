@@ -11,7 +11,7 @@ use serde::{de::DeserializeOwned, Serialize};
 use serde_json::{Map, Value};
 
 impl<E: EntityTrait> SeaOrmStore<E> {
-    pub async fn find(&self, viewer: &Viewer, id: EntityKey<E>) -> StoreResult<E::Model> {
+    pub async fn find(&self, viewer: &Viewer, id: EntityKey<E>) -> StoreResult<Option<E::Model>> {
         let scope = self.resolve(viewer).await?;
         self.find_scoped(&self.db, scope.condition, id).await
     }
@@ -21,10 +21,18 @@ impl<E: EntityTrait> SeaOrmStore<E> {
         db: &C,
         condition: Condition,
         id: EntityKey<E>,
+    ) -> StoreResult<Option<E::Model>> {
+        Ok(E::find_by_id(id).filter(condition).one(db).await?)
+    }
+
+    pub(super) async fn require_scoped<C: ConnectionTrait>(
+        &self,
+        db: &C,
+        condition: Condition,
+        id: EntityKey<E>,
     ) -> StoreResult<E::Model> {
-        Ok(E::find_by_id(id)
-            .filter(condition)
-            .one(db)
+        Ok(self
+            .find_scoped(db, condition, id)
             .await?
             .ok_or_else(|| ResourceError::builtin(NotFound, "fly-record-not-found"))?)
     }

@@ -48,7 +48,7 @@ fn validate_security_body_limit(
     probe: &ProcessLocalProbe,
     limits: &LivecellLimits,
 ) -> PluginResult {
-    if !probe.registered::<kxed_plugin_security::SecurityPlugin>() {
+    if !probe.is_registered::<kxed_plugin_security::SecurityPlugin>() {
         return Ok(());
     }
     let config = probe.config::<kxed_plugin_security::SecurityConfig>()?;

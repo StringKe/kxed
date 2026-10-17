@@ -68,6 +68,9 @@ pub fn check(produced: &BTreeSet<String>) -> Vec<String> {
                 ));
             }
         }
+        if let Some(problem) = paired(metric, produced) {
+            problems.push(problem);
+        }
         failures.extend(
             problems
                 .into_iter()
@@ -75,6 +78,20 @@ pub fn check(produced: &BTreeSet<String>) -> Vec<String> {
         );
     }
     failures
+}
+
+/// 有 `<主语>_limit` 时，同一主语的 gauge 也写单数主语：`kxed_connection_limit` 配 `kxed_connection_in_flight`；
+/// `_total` 计数器按对象计数时本来就用复数（`_requests_total`），不在此列。
+fn paired(metric: &str, produced: &BTreeSet<String>) -> Option<String> {
+    if metric.ends_with("_total") {
+        return None;
+    }
+    produced.iter().find_map(|limit| {
+        let subject = limit.strip_suffix("_limit")?;
+        let plural = format!("{subject}s");
+        let counts = metric == plural || metric.starts_with(&format!("{plural}_"));
+        counts.then(|| format!("puts the plural subject of `{limit}` first; write `{subject}_in_flight` or another `{subject}_*` name"))
+    })
 }
 
 fn outcome(metric: &str) -> Option<String> {

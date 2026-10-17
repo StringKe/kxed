@@ -253,7 +253,7 @@ impl RecordSource for Users {
 | `<表>_group_dir` | 分组方向，`asc` 或 `desc` |
 | `<表>_cols` | 可见列名，逗号分隔 |
 | `<表>_order` | 用户排过的列顺序，逗号分隔；只保留声明过的列名，未列出的列按声明顺序接在后面 |
-| `<表>_density` | `default`、`middle` 或 `small` |
+| `<表>_density` | `large`、`middle`（缺省）或 `small` |
 
 分页模式只由 `with_defaults` 决定，URL 不能把游标表切回页码或反之，与 wire 事件一致。普通查询键等于 `with_defaults` 时不写进 URL；游标模式保留 `<表>_cursor=` 来标识第一页。筛选值按同名默认值的 JSON 形状回解：bool、数字、逗号分隔的数组与 JSON object；没有默认形状时按字符串收下，解不出目标形状时清掉这一维而不是塞进一个错类型。其他表的键与未知键原样保留，重复键取最后一个。
 
@@ -312,7 +312,7 @@ QueryFilter::make(&filters).filter(status_filter()).visible(2);
 
 汇总与分组由数据源提供，渲染层只负责插行：`RecordPage::with_summaries` 给整表汇总，`RecordGroup` 给一段连续行的组头与组汇总。列用 `summarize()`、`summarize_using(...)` 与 `summary_label(...)` 声明怎么渲染这个值，翻页因此不改变汇总。列显隐用 `toggleable()` 与 `toggleable_hidden()`，可见列写进 `<表>_cols`。`width` 与 `align` 各写一条声明，同时设置时两条都在 `style` 里。
 
-列设置与视图偏好都是 URL 状态，分享链接、浏览器回退与换进程重挂后按同一套设置渲染。`reorderable_columns()` 在列设置面板里给每列加上移、下移按钮，按钮发意图 `{"$move": "<列名>", "by": -1 或 1}`，`handle` 在应用时相对当前顺序挪一格，把完整顺序写回 `$table.<表>.order` 并进入 `<表>_order`；顺序只接受 `Table::capabilities()` 收集的列名。表格缺省 middle 密度（行高 47），内容稀疏的独立表用 `density(TableDensity::Large)` 放宽，`density_select()` 在工具条放密度下拉，用户选择写进 `<表>_density`，表格元素的 `data-density` 随之改变，各档取值见 [尺寸体系](#尺寸体系)。列显隐、列顺序与密度都返回 `Unchanged`，页面在 `!TableState::location_matches()` 时调用 `sync_url` 把它们写回地址。
+列设置与视图偏好都是 URL 状态，分享链接、浏览器回退与换进程重挂后按同一套设置渲染。`reorderable_columns()` 在列设置面板里给每列加上移、下移按钮，按钮发意图 `{"$move": "<列名>", "by": -1 或 1}`，`handle` 在应用时相对当前顺序挪一格，把完整顺序写回 `$table.<表>.order` 并进入 `<表>_order`；顺序只接受 `Table::capabilities()` 收集的列名。表格缺省 middle 密度（行高 47），内容稀疏的独立表用 `density(TableDensity::Large)` 放宽，`density_select()` 在工具条放密度下拉，用户选择写进 `<表>_density`，表格元素的 `data-density` 随之改变，各档取值见 [尺寸体系](#尺寸体系)。列显隐、列顺序与密度都返回 `Unchanged`，页面在 `!TableState::matches_location()` 时调用 `sync_url` 把它们写回地址。
 
 `fixed_start()` 与 `fixed_end()` 把列贴在滚动区起止两侧，渲染时固定列分别移到最前与最后，偏移由服务端按前面固定列声明的 `width` 累加成 `calc()`，所以固定列应声明宽度；有起始侧固定列时选择、展开与拖拽这些前导列一起贴边。`fixed_actions(width)` 让行动作列贴在末尾。`scroll_x(min_width)` 给表格最小宽度，`max_height(height)` 让滚动区纵向滚动并固定表头；横向滚动离开两端时，最内侧的固定列显示阴影。RTL 下起止两侧随书写方向翻转。
 
@@ -330,7 +330,7 @@ QueryFilter::make(&filters).filter(status_filter()).visible(2);
 
 `MemoryRecords` 把整份数据放在进程内存里，适合示例、测试与小数据集。查询带能力声明时，它只按声明过的路径筛选、单列搜索、排序和分组，其余条件直接跳过；全局搜索比对 `MemoryRecords::searchable` 指定的路径，未指定时只比对声明了单列搜索的键。不带声明的查询来自服务端代码，全局搜索比对全部顶层标量。它是数据的一份进程本地副本，不是共享存储：换进程重挂后 `TableState` 会从 URL 重建出同一个查询，但新进程读到的是自己那一份数据，原进程内发生过的写入不恢复。要在 N>1 下拿回同一批记录，`RecordSource` 必须读全集群可读的存储。
 
-列是普通类型。内置列覆盖文本、数值、日期、图标、图片、颜色与四种行内编辑控件；第三方列只需持有一个 `Column` 并实现 `TableColumn` 的 `column()` 与 `cell()`，就能与内置列混排并声明自己的 `ElementKind` 槽位。`column_builders!`、`column_link_builders!` 与 `column_edit_builders!` 一次生成与内置列一致的链式 builder。列名是记录内的点分路径，`team.name` 直接取嵌套字段；排序键默认等于列名，`sortable_by` 可以指定另一个。`TextColumn::html` 是唯一的 trusted HTML 逃生口，其余路径一律 escape，`url` 与 `ImageColumn::src` 经 `safe_href` 白名单。
+列是普通类型。内置列覆盖文本、数值、日期、图标、图片、颜色与四种行内编辑控件；第三方列只需持有一个 `Column` 并实现 `TableColumn` 的 `column()` 与 `cell()`，就能与内置列混排并声明自己的 `ElementKind` 槽位。`column_builders!`、`column_link_builders!` 与 `column_edit_builders!` 一次生成与内置列一致的链式 builder。列名是记录内的点分路径，`team.name` 直接取嵌套字段；排序键默认等于列名，`sortable_by` 可以指定另一个。`TextColumn::html` 是唯一的 trusted HTML 逃生口，其余路径一律 escape，`url` 与 `ImageColumn::src` 经 `is_safe_href` 白名单。
 
 列的展示按 Ant 数据格式规范：
 
@@ -366,7 +366,7 @@ Table 与 List 内部用它渲染批量操作，公开 API 不变。Table 在 `s
 2. 不轮询。刷新走既有的用户动作或 realtime 推送，组件不向服务端轮询，也不产生自己的事件。唯一的浏览器定时器是 `Stat::countdown`：服务端只交截止时刻，runtime 的 `kxedCountdown` 组件每秒改写显示文字，到点时才可选地发一次声明过的 action。
 3. 图表在服务端渲染成 inline SVG。坐标全部由 `Bounds` 与 `Plot` 算好写进属性，浏览器不参与绘制，页面因此不需要第二套 JS bundle，morph 能直接替换整段 SVG。
 
-`Infolist::make` 收一条 `Value` 或一个算出记录的闭包，渲染时求值根换成这条记录，entry 的取值路径因此相对记录本身：`customer.team.name` 一路下钻，缺失路径与 JSON `null` 都落到 entry 自己的 placeholder，`false` 与 `0` 仍然显示。内置 entry 覆盖文本、图标、图片、颜色、布尔、地址、代码、键值对、数组与对象数组：`ListEntry` 把数组展开成一串 badge 并按 `limit` 折成 `+N`，`RepeatableEntry` 给对象数组的每一项嵌套一个子 `<dl>`，子 entry 以该项为求值根，`KeyValuesEntry` 把对象写成键值表，`BooleanEntry` 按真假换图标、颜色与文字，`UrlEntry` 渲染成链接，`CodeEntry` 渲染成 `<pre><code>`，`JsonEntry` 把对象或数组渲染成只读 JSON 树。`Split` 把 entry 与任意 `SchemaComponent` 按权重排成一行。`TextEntry::limit` 按 char 计数截断，多字节字符不会被切成半个码位。取值一律经 `Html::text` 转义，颜色走 `css_color` 白名单，图片地址走 `safe_href` 白名单，被拒的取值退回纯文本或占位。
+`Infolist::make` 收一条 `Value` 或一个算出记录的闭包，渲染时求值根换成这条记录，entry 的取值路径因此相对记录本身：`customer.team.name` 一路下钻，缺失路径与 JSON `null` 都落到 entry 自己的 placeholder，`false` 与 `0` 仍然显示。内置 entry 覆盖文本、图标、图片、颜色、布尔、地址、代码、键值对、数组与对象数组：`ListEntry` 把数组展开成一串 badge 并按 `limit` 折成 `+N`，`RepeatableEntry` 给对象数组的每一项嵌套一个子 `<dl>`，子 entry 以该项为求值根，`KeyValuesEntry` 把对象写成键值表，`BooleanEntry` 按真假换图标、颜色与文字，`UrlEntry` 渲染成链接，`CodeEntry` 渲染成 `<pre><code>`，`JsonEntry` 把对象或数组渲染成只读 JSON 树。`Split` 把 entry 与任意 `SchemaComponent` 按权重排成一行。`TextEntry::limit` 按 char 计数截断，多字节字符不会被切成半个码位。取值一律经 `Html::text` 转义，颜色走 `css_color` 白名单，图片地址走 `is_safe_href` 白名单，被拒的取值退回纯文本或占位。
 
 ```rust
 use kxed_livecell_sdui::{Infolist, ListEntry, RepeatableEntry, TextEntry};
@@ -393,7 +393,7 @@ Infolist 同时承担 Descriptions 的排版：`bordered()` 把每个条目画�
 
 `Widgets` 是卡片容器，列数由容器宽度决定，卡片只用 `column_span` 表达自己想占几列，页面不声明断点。`WidgetChrome` 拥有 heading、description、extra、footer、跨度与可见性，所有卡片共用同一套外壳。卡片外观对标 Mantine Card：`--kxed-divider` 边框、`--kxed-radius-md` 圆角、`--kxed-shadow-xs` 阴影与 `--kxed-space-4` 内边距。标题行左侧是标题与说明，右侧 `extra` 放「查看详情」这类下钻入口或时间范围切换；`footer` 画在通栏分割线下，放数据来源与更新时间这类注释。
 
-`StatWidget` 铺一组 `Stat` 指标卡，每张指标卡自己就是一张带边框、无阴影的贴地卡片，外壳只保留标题与页脚，不再套一层卡片边框。指标卡自上而下是标签、主数值、sparkline 与描述：主数值取 `--kxed-font-size-h2` 与等宽数字，标签与描述是 muted 辅助文字，图标贴右上角。`url` 把标签包成站内导航链接，点击区铺满整张卡片，地址过 `safe_href` 白名单，被拒时卡片不可点。
+`StatWidget` 铺一组 `Stat` 指标卡，每张指标卡自己就是一张带边框、无阴影的贴地卡片，外壳只保留标题与页脚，不再套一层卡片边框。指标卡自上而下是标签、主数值、sparkline 与描述：主数值取 `--kxed-font-size-h2` 与等宽数字，标签与描述是 muted 辅助文字，图标贴右上角。`url` 把标签包成站内导航链接，点击区铺满整张卡片，地址过 `is_safe_href` 白名单，被拒时卡片不可点。
 
 `Stat::number(label, value)` 在服务端按 `precision`、`group_separator` 与 `decimal_separator` 写成文本，不依赖浏览器 locale；`prefix` 与 `suffix` 贴在数值两侧，`trend(StatTrend::Up | Down | Flat)` 给出趋势色与读屏文字（上升取 `Success`、下降取 `Danger`、持平取中性的 `Color::Default`），`trend_inverse` 用于成本这类越低越好的指标；`loading(true)` 渲染带 `aria-busy` 的骨架；`Stat::countdown(label, deadline_ms)` 只交截止时刻（Unix 毫秒），渲染成带 `datetime` 与 `role="timer"` 的 `<time>`，并写 `x-data="kxedCountdown()"` 与 `data-kxed-deadline`、`data-kxed-format`、`data-kxed-finish`；runtime 按 `countdown_format`（`D`、`HH`、`mm`、`ss`）逐秒显示剩余时间，`countdown_finish(action)` 到点时发一次 action。sdui 不再自带计时脚本。
 
@@ -485,7 +485,7 @@ Card::make()
 
 ### Avatar 与 Image
 
-`Avatar`、`AvatarGroup` 与 `Image` 对标 Mantine Avatar 与 Image。图片失败回退只靠 runtime 的 `data-livecell-hide-broken` 与 CSS：失败的 `<img>` 与首字母或占位图形叠在同一个 grid 单元格里，runtime 只隐藏失败的 `<img>`，runtime 加载前已失败的图片也处理。不用 HTML `onerror`，`script-src 'self'` 会拦下内联事件属性。`src` 一律经 `safe_href` 白名单校验，被拒绝（含 `javascript:`）或缺失时不渲染 `<img>`。
+`Avatar`、`AvatarGroup` 与 `Image` 对标 Mantine Avatar 与 Image。图片失败回退只靠 runtime 的 `data-livecell-hide-broken` 与 CSS：失败的 `<img>` 与首字母或占位图形叠在同一个 grid 单元格里，runtime 只隐藏失败的 `<img>`，runtime 加载前已失败的图片也处理。不用 HTML `onerror`，`script-src 'self'` 会拦下内联事件属性。`src` 一律经 `is_safe_href` 白名单校验，被拒绝（含 `javascript:`）或缺失时不渲染 `<img>`。
 
 `Avatar::make(name)` 用 `name` 作为首字母、默认 `alt` 与取色哈希的来源，`src(...)` 设置图片。`size(Size)` 写成 `data-kxed-size`（`Md` 不写），`square()` 切换方形。首字母背景色按名字的稳定哈希落进固定语义色候选表，空名字退回中性灰，`color(Color)` 显式覆盖。`AvatarGroup` 堆叠一组 `Avatar`，超出 `max` 的部分折成 `+k` 徽标，徽标的 `title` 与 `aria-label` 列出被折叠的名字。
 

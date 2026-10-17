@@ -110,7 +110,7 @@ struct RuntimeInner {
 }
 
 impl RuntimeInner {
-    pub(super) fn recovery_enabled(&self) -> bool {
+    pub(super) fn is_recovery_enabled(&self) -> bool {
         self.recovery.load(Ordering::Acquire)
     }
 }

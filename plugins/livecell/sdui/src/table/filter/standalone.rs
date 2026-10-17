@@ -62,8 +62,8 @@ impl FilterState {
         outcome
     }
 
-    pub fn location_matches(&self) -> bool {
-        self.table.location_matches()
+    pub fn matches_location(&self) -> bool {
+        self.table.matches_location()
     }
 
     /// 导航到带着当前筛选的地址，其他组件的 URL 键原样保留。

@@ -118,7 +118,7 @@ impl TableQuery {
     }
 
     /// 一列是否可见。只对声明了 `toggleable` 的列有意义，`hidden_by_default` 是列自己的默认态。
-    pub fn column_visible(&self, column: &str, hidden_by_default: bool) -> bool {
+    pub fn is_column_visible(&self, column: &str, hidden_by_default: bool) -> bool {
         match &self.visible_columns {
             Some(columns) => columns.contains(column),
             None => !hidden_by_default,
@@ -131,7 +131,7 @@ impl TableQuery {
 
     /// 两个查询是否会取回同一批记录。列可见性、列顺序与密度只影响渲染，不参与判定，
     /// 切换一列显示与否因此不会触发重新取数，也不会连带清空选中。
-    pub fn same_data(&self, other: &Self) -> bool {
+    pub fn has_same_data(&self, other: &Self) -> bool {
         self.search == other.search
             && self.tree_parent == other.tree_parent
             && self.column_searches == other.column_searches

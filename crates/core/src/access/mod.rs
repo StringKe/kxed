@@ -88,7 +88,7 @@ impl Grants {
     pub fn has_permission(&self, permission: &str) -> bool {
         self.permissions
             .iter()
-            .any(|grant| permission_matches(grant, permission))
+            .any(|grant| matches_permission(grant, permission))
     }
 
     /// 缺少角色时返回 403。
@@ -111,7 +111,7 @@ impl Grants {
 }
 
 /// `grant` 为 `*` 时匹配全部；以 `.*` 结尾时匹配该前缀下至少再多一段的权限；其余精确匹配。
-pub fn permission_matches(grant: &str, permission: &str) -> bool {
+pub fn matches_permission(grant: &str, permission: &str) -> bool {
     if grant == "*" {
         return !permission.is_empty();
     }

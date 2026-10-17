@@ -3,7 +3,7 @@ use std::hash::{BuildHasher, Hasher, RandomState};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// 设成非空值时 [`TestDatabase`] 被丢弃后不删库，留给失败用例排查；用完自己删。
-const KEEP: &str = "KXED_TEST_KEEP_DATABASE";
+const KEEP: &str = "KXED_TEST_SEAORM_KEEP_DATABASE";
 
 #[derive(Clone, Copy)]
 enum Server {
@@ -61,7 +61,7 @@ impl TestDatabase {
         &self.name
     }
 
-    /// 立即删库并等它完成，不受 `KXED_TEST_KEEP_DATABASE` 影响。
+    /// 立即删库并等它完成，不受 `KXED_TEST_SEAORM_KEEP_DATABASE` 影响。
     /// # Errors
     /// 连不上或删库失败时返回错误。
     pub async fn drop_database(mut self) -> Result<(), DbErr> {

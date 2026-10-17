@@ -57,7 +57,7 @@ pub(super) fn check_metrics(options: &Options) -> Result<()> {
     );
     for metric in [
         "kxed_ready 1",
-        "kxed_connections",
+        "kxed_connection_registered",
         "kxed_fabric_sessions",
         "kxed_fabric_live_nodes",
         "kxed_presence_uids",

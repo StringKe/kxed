@@ -79,11 +79,11 @@ impl LivecellMesh for ScriptedMesh {
         self.membership.subscribe()
     }
 
-    fn cluster_configured(&self) -> bool {
+    fn is_cluster_configured(&self) -> bool {
         true
     }
 
-    fn cluster_observed(&self) -> bool {
+    fn is_cluster_observed(&self) -> bool {
         true
     }
 
@@ -132,7 +132,7 @@ impl LiveComponent for ProbePage {
     }
 }
 
-/// 挂好 `/probe` 页面的 runtime 与跑在脚本化 mesh 上的转发器，connection_ttl 为 30s。
+/// 挂好 `/probe` 页面的 runtime 与跑在脚本化 mesh 上的转发器，connection_idle_timeout 为 30s。
 pub(crate) fn forward_on(mesh: Arc<ScriptedMesh>) -> LivecellForward {
     let runtime = Arc::new(LivecellRuntime::default());
     runtime.page("/probe", || ProbePage).unwrap();

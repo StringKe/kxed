@@ -25,7 +25,7 @@ pub(crate) struct ClusterInputs<'a> {
 /// 命令进程不接公开连接、不加入集群，没有 page 会被转发进来：服务进程配置里显式的 `true` 在这里按 `false` 处理，
 /// 否则同一份部署配置下全部启动档命令都停在 fail-closed 上。
 pub(crate) fn forward_mode(section: &LivecellConfig, state: &AppState) -> SwitchMode {
-    if CommandProcess::active(state) {
+    if CommandProcess::is_active(state) {
         SwitchMode::Off
     } else {
         section.forward().enabled
@@ -41,7 +41,7 @@ pub(crate) fn assemble(ctx: &PluginRun, inputs: ClusterInputs<'_>) -> PluginResu
         slot,
         tasks,
     } = inputs;
-    let configured = mesh.cluster_configured();
+    let configured = mesh.is_cluster_configured();
     let forward_mode = forward_mode(section, &ctx.app_state());
     let recovery_mode = section.recovery().enabled;
     runtime.recovery(recovery_mode.resolve(configured));
@@ -78,7 +78,7 @@ pub(crate) fn assemble(ctx: &PluginRun, inputs: ClusterInputs<'_>) -> PluginResu
         Arc::new(ViewerCheck::from_state(&ctx.app_state())),
         settings.max_channels,
         settings.max_attachments,
-        settings.connection_ttl,
+        settings.connection_idle_timeout,
     );
     forwarder.install_commands(tasks.clone());
     let inbound = forwarder.inbound();
@@ -89,7 +89,11 @@ pub(crate) fn assemble(ctx: &PluginRun, inputs: ClusterInputs<'_>) -> PluginResu
         runtime.clone(),
         Some(forwarder.clone()),
     ))?;
-    spawn_attach_reaper(ctx, forwarder.attachments(), settings.connection_ttl)?;
+    spawn_attach_reaper(
+        ctx,
+        forwarder.attachments(),
+        settings.connection_idle_timeout,
+    )?;
     let immediate = forward_mode == SwitchMode::On || configured;
     let activation = Activation {
         runtime: runtime.clone(),
@@ -152,7 +156,7 @@ impl Activation {
         self.slot.set(self.forwarder.clone());
         tracing::info!(
             target: "kxed::livecell",
-            recovery = self.runtime.recovery_enabled(),
+            recovery = self.runtime.is_recovery_enabled(),
             "livecell forward is active: pages minted from now on carry this node's pinned tag"
         );
     }
@@ -169,7 +173,7 @@ fn spawn_activation(
     ctx.spawn("livecell-cluster-activation", async move {
         let mut membership = mesh.subscribe_membership();
         loop {
-            if mesh.cluster_observed() {
+            if mesh.is_cluster_observed() {
                 activate();
                 break;
             }

@@ -128,7 +128,7 @@ fn routes(app: &App, args: &ParsedArgs) -> Result<Output, AppErr> {
         .map(|declared| short_type_name(declared.id.name()))
         .collect();
     unlisted.sort_unstable();
-    if args.flag(JSON_OPTION) {
+    if args.has_flag(JSON_OPTION) {
         return Ok(Output::Value(serde_json::json!({
             "items": table.to_json(),
             "unlisted_plugins": unlisted,

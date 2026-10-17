@@ -128,7 +128,7 @@ impl Plugin for SeaOrmPlugin {
                 .saturating_sub(started.elapsed())
                 .max(config.release_ping_timeout())
         };
-        if CommandProcess::active(&ctx.app_state()) {
+        if CommandProcess::is_active(&ctx.app_state()) {
             let working_dir = std::env::current_dir()
                 .map_err(|error| PluginError::context("working directory", error))?;
             let named = config.connections.values().map(|named| &named.url);
@@ -179,7 +179,7 @@ impl Plugin for SeaOrmPlugin {
         };
         #[cfg(feature = "migration")]
         if let Some((lock, ops)) = self.migration.clone() {
-            if !CommandProcess::active(&ctx.app_state()) {
+            if !CommandProcess::is_active(&ctx.app_state()) {
                 if let Err(error) = (ops.up)(&connection, lock, None).await {
                     crate::cause::warn("database migration failed", &error);
                     let error = PluginError::message(format!("database migration failed: {error}"));

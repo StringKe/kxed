@@ -23,7 +23,7 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 | 未登录跳转 | `redirect_guests_to`、`RedirectGuests`、`RedirectGuestsService` |
 | 确认密码 | `RecentAuth`、`require_recent_auth`、`RequireRecentAuth`、`RequireRecentAuthService`、`RECENT_AUTH_HEADER`、`RECENT_AUTH_SESSION_KEY`、`RECENT_AUTH_TTL`、`PASSWORD_CONFIRMATION_QUOTA` |
 | TOTP 管理 | `TotpSetup`、`TotpAccounts`、`TotpEnrollment`、`TOTP_SETUP_TTL`、`RECOVERY_CODE_COUNT` |
-| 两步登录 | `TwoFactorLogin`、`PendingLogin`、`TwoFactorAccounts`、`StoredTotp`、`TotpSecret`、`TotpError`、`recovery_codes`、`hash_recovery_code`、`verify_recovery_code`、`LOGIN_CHALLENGE_TTL`、`TWO_FACTOR_QUOTA`、`TOTP_STEP_SECONDS` |
+| 两步登录 | `TwoFactorLogin`、`PendingLogin`、`TwoFactorAccounts`、`StoredTotp`、`TotpSecret`、`TotpError`、`recovery_codes`、`hash_recovery_code`、`verify_recovery_code`、`LOGIN_CHALLENGE_LIFETIME`、`TWO_FACTOR_QUOTA`、`TOTP_STEP_SECONDS` |
 | 配置与观测 | `AuthConfig`、`AuthGuardConfig`、`PasswordConfig`、`JwtConfig`、`AuthPolicy`、`AuthMetrics`、`AuthAudit` 等，完整清单见 [SPEC 模块表](../../docs/SPEC.md) |
 
 ## 接入业务认证
@@ -141,7 +141,7 @@ async fn two_factor(ctx: &AppCtx, challenge: &str, code: &str) -> Result<String,
 }
 ```
 
-challenge 由 `app.key` 签名，5 分钟（`LOGIN_CHALLENGE_TTL`）后过期，不进认证存储，bearer 认证不认它；被改过、过期或属于其他 guard 时 `open` 返回 401 `invalid_login_challenge`，客户端回到密码那一步。
+challenge 由 `app.key` 签名，5 分钟（`LOGIN_CHALLENGE_LIFETIME`）后过期，不进认证存储，bearer 认证不认它；被改过、过期或属于其他 guard 时 `open` 返回 401 `invalid_login_challenge`，客户端回到密码那一步。
 
 challenge 带上 `principal` 签发时的安全戳。`verify` 先用 `security_stamp` 读账户当前的戳比对，签发之后改过密码、停用或删除的账户返回 401 `invalid_login_challenge`，不消费码；验过返回的 principal 原样带回这个戳与 challenge 里的租户，签发的 token 照常受换戳撤销。
 

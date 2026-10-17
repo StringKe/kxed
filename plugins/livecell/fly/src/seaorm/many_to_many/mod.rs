@@ -4,7 +4,8 @@ mod query;
 mod selection;
 
 use super::{
-    foreign_keys, record_key, ColumnRule, DataScope, EntityKey, HasMany, SeaOrmStore, StoreResult,
+    foreign_keys, record_key, ColumnRule, DataScope, EntityKey, HasMany, SeaOrmStore, StoreError,
+    StoreResult,
 };
 use crate::ResourceErrorKind::{Conflict, NotFound};
 use crate::{RecordAudit, ResourceError};
@@ -112,13 +113,24 @@ impl<O: EntityTrait, R: EntityTrait, J: EntityTrait> ManyToMany<O, R, J> {
         id: EntityKey<R>,
         lock: LockType,
     ) -> StoreResult<R::Model> {
+        Ok(self
+            .find_target(context, id, lock)
+            .await?
+            .ok_or_else(|| ResourceError::builtin(NotFound, "fly-error-related-not-found"))?)
+    }
+
+    async fn find_target(
+        &self,
+        context: &Context<R, J>,
+        id: EntityKey<R>,
+        lock: LockType,
+    ) -> StoreResult<Option<R::Model>> {
         let lock = self.links.owner.row_lock(lock).await?;
         Ok(R::find_by_id(id)
             .filter(context.related_scope.condition.clone())
             .lock(lock)
             .one(&context.db)
-            .await?
-            .ok_or_else(|| ResourceError::builtin(NotFound, "fly-error-related-not-found"))?)
+            .await?)
     }
 
     fn bind_target(&self, context: &mut Context<R, J>, target: &R::Model) {
@@ -159,16 +171,19 @@ impl<O: EntityTrait, R: EntityTrait, J: EntityTrait> ManyToMany<O, R, J> {
         viewer: &Viewer,
         owner: EntityKey<O>,
         id: EntityKey<R>,
-    ) -> StoreResult<(R::Model, J::Model)> {
+    ) -> StoreResult<Option<(R::Model, J::Model)>> {
         let mut context = self.context(viewer, owner, LockType::Share).await?;
-        let target = self.target(&context, id, LockType::Share).await?;
+        let Some(target) = self.find_target(&context, id, LockType::Share).await? else {
+            context.db.commit().await?;
+            return Ok(None);
+        };
         self.bind_target(&mut context, &target);
-        let link = self
-            .link(&context, LockType::Share)
-            .await?
-            .ok_or_else(|| ResourceError::builtin(NotFound, "fly-error-relation-not-found"))?;
+        let link = match self.link(&context, LockType::Share).await {
+            Err(StoreError::Resource(error)) if error.kind() == NotFound => None,
+            link => link?,
+        };
         context.db.commit().await?;
-        Ok((target, link))
+        Ok(link.map(|link| (target, link)))
     }
 
     pub async fn detach(

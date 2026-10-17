@@ -102,7 +102,7 @@ async fn start(overrides: &[(&str, Value)]) -> Running {
 
 async fn wait_open(running: &Running, open: u64) {
     tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
-        while metric(running.http, "kxed_connections_open").await != open {
+        while metric(running.http, "kxed_connection_in_flight").await != open {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
     })

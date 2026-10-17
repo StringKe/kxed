@@ -95,7 +95,7 @@ impl ResidentService {
         Self {
             settings,
             table: Arc::new(table),
-            command_process: kxed_core::command::CommandProcess::active(&state),
+            command_process: kxed_core::command::CommandProcess::is_active(&state),
             state,
             fence: Arc::new(FenceSource::new()),
             metrics: Arc::new(ResidentMetrics::default()),

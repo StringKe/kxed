@@ -36,7 +36,7 @@ fn audit<'a>(
     _task: Option<&'a kxed_event::DeliveryTask>,
 ) -> OnFuture<'a> {
     Box::pin(async {
-        if kxed_event::in_event_handler() {
+        if kxed_event::is_in_event_handler() {
             return EventOnOutcome::Failed {
                 message: "durable subscriber ran under the Task gate".to_owned(),
                 class: None,

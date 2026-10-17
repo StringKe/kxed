@@ -16,11 +16,21 @@ pub(in super::super) async fn crud_and_association(db: &DatabaseConnection) {
         )
         .await
         .unwrap();
-    let record = relation.find(&alpha, first, id.0).await.unwrap();
+    let record = relation.find(&alpha, first, id.0).await.unwrap().unwrap();
     assert_eq!(record.note_id, Some(first));
     assert_eq!(record.tenant_id, alpha.tenant().unwrap());
-    assert!(relation.find(&alpha, second, id.0).await.is_err());
-    assert!(relation.find(&beta, first, id.0).await.is_err());
+    assert!(relation
+        .find(&alpha, second, id.0)
+        .await
+        .ok()
+        .flatten()
+        .is_none());
+    assert!(relation
+        .find(&beta, first, id.0)
+        .await
+        .ok()
+        .flatten()
+        .is_none());
     relation
         .update(
             &alpha,
@@ -87,9 +97,19 @@ pub(in super::super) async fn crud_and_association(db: &DatabaseConnection) {
         None
     );
     relation.associate(&alpha, second, free.id).await.unwrap();
-    assert!(relation.find(&alpha, first, free.id).await.is_err());
+    assert!(relation
+        .find(&alpha, first, free.id)
+        .await
+        .ok()
+        .flatten()
+        .is_none());
     assert_eq!(
-        relation.find(&alpha, second, free.id).await.unwrap().title,
+        relation
+            .find(&alpha, second, free.id)
+            .await
+            .unwrap()
+            .unwrap()
+            .title,
         "Available"
     );
     relation.delete(&alpha, first, id.0).await.unwrap();
@@ -98,7 +118,10 @@ pub(in super::super) async fn crud_and_association(db: &DatabaseConnection) {
         .await
         .unwrap()
         .is_none());
-    assert!(store.find(&alpha, first).await.is_ok());
+    assert!(store
+        .find(&alpha, first)
+        .await
+        .is_ok_and(|found| found.is_some()));
     let required = store
         .has_many::<required_item::Entity, _, _, _>(
             [(note::Column::Id, required_item::Column::NoteId)],
@@ -130,6 +153,7 @@ pub(in super::super) async fn crud_and_association(db: &DatabaseConnection) {
         required
             .find(&alpha, first, required_id.0)
             .await
+            .unwrap()
             .unwrap()
             .note_id,
         first

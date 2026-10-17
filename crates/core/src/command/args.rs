@@ -103,7 +103,7 @@ impl ParsedArgs {
         self
     }
 
-    pub fn flag(&self, name: &str) -> bool {
+    pub fn has_flag(&self, name: &str) -> bool {
         self.flags.contains(name)
     }
 
@@ -176,7 +176,7 @@ impl ParsedArgs {
     /// `ArgSpec::required_unless` 的判定，不经 clap 直接调用 `parse` 的调用方同样受它约束。
     #[doc(hidden)]
     pub fn require_unless(&self, name: &'static str, others: &[&str]) -> Result<(), ArgError> {
-        let given = |arg: &str| self.flag(arg) || !self.raw(arg).is_empty();
+        let given = |arg: &str| self.has_flag(arg) || !self.raw(arg).is_empty();
         if given(name) || others.iter().any(|other| given(other)) {
             return Ok(());
         }

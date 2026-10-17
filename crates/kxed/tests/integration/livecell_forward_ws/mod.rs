@@ -131,7 +131,7 @@ async fn foreign_websocket_is_proxied_to_the_owner_and_pushes_return() {
         config_with(&[
             ("fabric.seeds", json!([seed])),
             ("fabric.placement.quorum", json!(2)),
-            ("livecell.forward.connection_ttl", json!("5s")),
+            ("livecell.forward.connection_idle_timeout", json!("5s")),
         ]),
         plugin(),
     )

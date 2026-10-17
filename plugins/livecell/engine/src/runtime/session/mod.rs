@@ -35,11 +35,11 @@ impl SessionState {
         &self,
         now: Instant,
         ttl: std::time::Duration,
-        connection_ttl: std::time::Duration,
+        connection_idle_timeout: std::time::Duration,
     ) -> HashSet<String> {
         self.pages
             .iter()
-            .filter(|(_, lease)| lease.is_live(now, ttl, connection_ttl))
+            .filter(|(_, lease)| lease.is_live(now, ttl, connection_idle_timeout))
             .map(|(page, _)| page.clone())
             .collect()
     }
@@ -130,7 +130,7 @@ impl LivecellRuntime {
         let Some(page_state) = page_state else {
             // recovery 关闭时死 page 返回 PageNotFound，不产生 Remount 帧；
             // 开启时死 page 转成一条可回显的 Remount 帧，浏览器带表单态原地重挂。
-            if self.inner.recovery_enabled() {
+            if self.inner.is_recovery_enabled() {
                 let signal = connect_remount_signal(&message);
                 self.inner.check_response(&signal)?;
                 return Ok(ConnectOutcome::Remount(signal));

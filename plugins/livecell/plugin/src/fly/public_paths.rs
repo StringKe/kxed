@@ -16,7 +16,7 @@ pub(super) fn check(accounts: &FlyAccounts, probe: &ProcessLocalProbe) -> Plugin
         }
     }
     #[cfg(feature = "authz")]
-    if probe.registered::<kxed_plugin_authz::AuthorizationPlugin>() {
+    if probe.is_registered::<kxed_plugin_authz::AuthorizationPlugin>() {
         check_authorization(&routes, probe)?;
     }
     Ok(())

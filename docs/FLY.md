@@ -417,7 +417,7 @@ service 仍须显式接受字段，在写入时检查租户、归属和业务条
 
 游标是未经加密的查询边界，包含排序值和查询条件，不是权限凭证。服务每次重新应用 scope，拒绝无效或超过 16 KiB 的 token。搜索、筛选和排序变化后必须从第一页开始。删除边界记录仍可继续；并发修改排序值不提供跨页快照保证。
 
-Resource 的 `records`、`find`、`create`、`update`、`delete` 可以调用这个服务，也可以继续使用自定义 service。此适配使用 SeaORM 的 Entity 查询 API，不调用 `ActiveModelBehavior` 的 save/delete hook；审计列由 `audited` 显式写入，其他业务校验和副作用由 Resource 的 service 方法负责。`StoreError` 保留数据库错误来源，显示文案不包含 SQL。自定义 service 直接调用 SeaORM 时，`seaorm` feature 提供 `From<DbErr> for ResourceError`，Resource 方法里对 `DbErr` 直接写 `?`。`StoreError` 与 `DbErr` 转换为 `ResourceError` 时按下表映射：
+Resource 的 `records`、`find`、`create`、`update`、`delete` 可以调用这个服务，也可以继续使用自定义 service。`SeaOrmStore::find` 与 `HasMany::find` 按 NAMING 的 `find_*` 约定返回 `Option`，记录不存在或在 scope 之外时是 `None`，Resource 的 `find` 用 `.ok_or_else(|| ResourceError::operation(ResourceErrorKind::NotFound))` 转成 404 页；`update`、`delete` 与关联写入找不到记录时仍返回 `NotFound`。此适配使用 SeaORM 的 Entity 查询 API，不调用 `ActiveModelBehavior` 的 save/delete hook；审计列由 `audited` 显式写入，其他业务校验和副作用由 Resource 的 service 方法负责。`StoreError` 保留数据库错误来源，显示文案不包含 SQL。自定义 service 直接调用 SeaORM 时，`seaorm` feature 提供 `From<DbErr> for ResourceError`，Resource 方法里对 `DbErr` 直接写 `?`。`StoreError` 与 `DbErr` 转换为 `ResourceError` 时按下表映射：
 
 | 条件 | `ResourceError` | 日志 |
 | --- | --- | --- |
@@ -466,7 +466,7 @@ Fly 不提供回收站，也不提供恢复或物理清理接口。需要这类�
 
 先以中间表为子实体构造 `HasMany<Owner, Pivot>`，再调用 `many_to_many::<Related, _, _, _>(keys, columns, scope_resolver, projection)` 得到 `ManyToMany<Owner, Related, Pivot>`。第二组 `keys` 映射目标记录的完整主键到中间表外键。父记录、目标记录和中间表共用一个数据库连接，各自保留独立 scope；目标表与中间表必须分离。同一父记录与目标记录只保留一条关联，中间表需为两组完整外键建立唯一约束，支持复合主键或独立主键加唯一索引。
 
-`attach` 接收目标 ID 和 pivot 字段，返回中间表记录键。重复提交相同的已提供可写字段返回同一键，字段不同返回 `Conflict`；不覆盖既有 pivot 数据。`find` 返回目标模型和 pivot 模型。`create` 在同一事务中新建目标和关联，返回目标记录键。`update` 同时更新目标与 pivot，`update_pivot` 只修改 pivot；外键始终来自服务端确定的两端记录，不能通过表单转移关联。任一部分失败时整个事务回滚。
+`attach` 接收目标 ID 和 pivot 字段，返回中间表记录键。重复提交相同的已提供可写字段返回同一键，字段不同返回 `Conflict`；不覆盖既有 pivot 数据。`find` 返回 `Option<(目标模型, pivot 模型)>`，目标或关联不在 viewer 的范围内时是 `None`。`create` 在同一事务中新建目标和关联，返回目标记录键。`update` 同时更新目标与 pivot，`update_pivot` 只修改 pivot；外键始终来自服务端确定的两端记录，不能通过表单转移关联。任一部分失败时整个事务回滚。
 
 `detach` 只删除关联，保留目标记录。`delete` 删除当前关联和目标记录。未审计的实体物理删除；目标未启用审计时，当前中间表行随目标一起物理删除，即使中间表启用了审计，否则这行自己的外键会挡住目标删除。其他关联的影响由数据库外键规则决定，存在限制删除的外键时整体回滚；审计实体软删除，不触发外键动作，引用它的其他关联行保持原值。service 必须分别授权父记录、目标记录与关联动作，删除共享目标时还须检查全局删除权限，不能把当前父记录的编辑权限当作目标的删除权限。
 

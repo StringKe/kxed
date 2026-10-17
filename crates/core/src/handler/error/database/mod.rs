@@ -6,8 +6,8 @@ mod identity;
 mod tests;
 
 pub use cause::{
-    connection_number, connection_sqlstate, transient_number, transient_sqlite, transient_sqlstate,
-    ErrorCause,
+    is_connection_number, is_connection_sqlstate, is_transient_number, is_transient_sqlite,
+    is_transient_sqlstate, ErrorCause,
 };
 pub use identity::{database_identity, same_table, server_identity, table_identity};
 

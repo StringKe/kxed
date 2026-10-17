@@ -191,7 +191,7 @@ fn form_boolean_controls_agree_with_truthy_for_every_stored_shape() {
         json!(0),
         json!("off"),
     ] {
-        let expected = crate::truthy(Some(&stored));
+        let expected = crate::is_truthy(Some(&stored));
         let state = json!({"flag": stored});
         let toggle = render(state.clone(), Toggle::make("flag"));
         let checkbox = render(state.clone(), Checkbox::make("flag"));

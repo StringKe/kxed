@@ -92,13 +92,13 @@ async fn expanding_the_query_form_reveals_every_filter() {
     let mut state = users(FiltersLayout::Query, TableQuery::new(), None).await;
     let event = update("field:$table.users.filters_open", json!(true));
     assert_eq!(state.apply_event(&event), TableEvent::Unchanged);
-    assert!(state.filters_open());
+    assert!(state.are_filters_open());
 
     let html = html(&state, FiltersLayout::Query);
     assert!(!html.contains("class=\"kxed-field\" hidden"));
     assert!(html.contains("aria-expanded=\"true\""));
     assert!(html.contains(">Collapse</button>"));
-    assert!(state.location_matches(), "展开状态不进 URL");
+    assert!(state.matches_location(), "展开状态不进 URL");
 }
 
 #[tokio::test]

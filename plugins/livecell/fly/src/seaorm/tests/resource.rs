@@ -42,7 +42,10 @@ impl ResourceContract for Notes {
     }
 
     async fn find(&self, viewer: &Viewer, id: &Self::Id) -> Result<note::Model, ResourceError> {
-        Ok(self.0.find(viewer, id.0).await?)
+        self.0
+            .find(viewer, id.0)
+            .await?
+            .ok_or_else(|| ResourceError::operation(ResourceErrorKind::NotFound))
     }
 
     async fn create(&self, viewer: &Viewer, data: &Value) -> Result<Self::Id, ResourceError> {

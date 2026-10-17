@@ -240,10 +240,10 @@ impl FileList {
     }
 }
 
-/// URL 闭包的结果进 href 与 src 之前过 `safe_href`，闭包原样透传 token 时也拼不出脚本地址。
+/// URL 闭包的结果进 href 与 src 之前过 `is_safe_href`，闭包原样透传 token 时也拼不出脚本地址。
 fn outbound(url: Option<&Closure<String>>, ctx: &ClosureCtx<'_>) -> Option<String> {
     url.map(|url| url.get(ctx))
-        .filter(|url| crate::url::safe_href(url))
+        .filter(|url| crate::url::is_safe_href(url))
 }
 
 fn meta(file: &UploadedDescriptor) -> String {

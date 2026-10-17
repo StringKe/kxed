@@ -8,7 +8,7 @@ use kxed_core::{
 };
 
 #[doc(hidden)]
-pub fn in_event_handler() -> bool {
+pub fn is_in_event_handler() -> bool {
     execution_origin() == ExecutionOrigin::EventHandler
 }
 

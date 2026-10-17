@@ -59,7 +59,7 @@ impl ProcessLocalProbe {
         self.config.config::<T>().map_err(PluginError::from)
     }
 
-    pub fn registered<P: Plugin>(&self) -> bool {
+    pub fn is_registered<P: Plugin>(&self) -> bool {
         self.plugins.contains(&PluginId::of::<P>())
     }
 

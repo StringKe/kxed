@@ -46,7 +46,7 @@ where
         self.write(&context, viewer, id.clone(), available, columns)
             .await?;
         self.related
-            .find_scoped(&context.db, context.attached_scope().condition, id)
+            .require_scoped(&context.db, context.attached_scope().condition, id)
             .await?;
         commit(context.db).await?;
         Ok(())
@@ -73,7 +73,7 @@ where
         )
         .await?;
         self.related
-            .find_scoped(&context.db, context.scope.condition.clone(), id)
+            .require_scoped(&context.db, context.scope.condition.clone(), id)
             .await?;
         commit(context.db).await?;
         Ok(())

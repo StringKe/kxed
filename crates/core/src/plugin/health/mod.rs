@@ -30,7 +30,7 @@ impl PluginActivation {
         *self.receiver.borrow() == ActivationState::Active
     }
 
-    pub async fn activated(&self) -> bool {
+    pub async fn is_activated(&self) -> bool {
         self.settled(|state| state == ActivationState::Active).await
     }
 

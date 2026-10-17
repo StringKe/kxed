@@ -106,7 +106,7 @@ async fn websocket_navigation_moves_the_connection_lease_to_the_new_page() {
 async fn stale_connections_only_survive_through_their_connection_freshness() {
     let runtime = LivecellRuntime::with_limits(LivecellLimits {
         resume_ttl: Duration::from_secs(1),
-        connection_ttl: Duration::from_millis(50),
+        connection_idle_timeout: Duration::from_millis(50),
         ..LivecellLimits::default()
     })
     .unwrap();
@@ -150,7 +150,7 @@ async fn stale_connections_only_survive_through_their_connection_freshness() {
         .unwrap();
     assert_eq!(runtime.sweep_expired().await, 0);
 
-    // 没有后续 keepalive 也没有命令流量：connection_ttl 到期后不再被活跃连接保活。
+    // 没有后续 keepalive 也没有命令流量：connection_idle_timeout 到期后不再被活跃连接保活。
     runtime
         .inner
         .sessions

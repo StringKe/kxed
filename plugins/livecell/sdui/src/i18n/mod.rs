@@ -105,7 +105,7 @@ impl BuiltinMessage {
         self.key
     }
 
-    pub fn defined_by(&self, builtin: &Builtin) -> bool {
+    pub fn is_defined_by(&self, builtin: &Builtin) -> bool {
         std::ptr::eq(self.builtin, builtin)
     }
 

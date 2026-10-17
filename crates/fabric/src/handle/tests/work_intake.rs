@@ -46,7 +46,7 @@ async fn a_closed_work_intake_leaves_task_candidates_but_stays_a_resident_host()
 
     peer.work_intake = false;
     update_test_members(&sender, &[peer]);
-    assert!(!sender.work_intake_of(receiver.local_id()));
+    assert!(!sender.is_work_intake_open_on(receiver.local_id()));
     assert!(!loads_contain(&sender, receiver.local_id()));
     assert!(!sender
         .eligible_task_executors()
@@ -84,7 +84,7 @@ async fn a_closed_work_intake_is_gossiped_without_withdrawing_resident_hosting()
     open.store(false, Ordering::Release);
     wait_until(
         "the closed work intake never reached the peer over gossip",
-        || !smaller.work_intake_of(peer),
+        || !smaller.is_work_intake_open_on(peer),
     )
     .await;
     assert!(!loads_contain(&smaller, peer));

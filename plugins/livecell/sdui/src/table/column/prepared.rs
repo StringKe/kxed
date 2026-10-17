@@ -21,7 +21,7 @@ impl RecordLink {
     /// URL 走与列 `url` 相同的 scheme 白名单，被拒时这一行退回没有整行行为。
     pub fn url(url: &str, open_in_new_tab: bool) -> Self {
         Self {
-            url: crate::url::safe_href(url).then(|| url.to_string()),
+            url: crate::url::is_safe_href(url).then(|| url.to_string()),
             action: None,
             params: None,
             open_in_new_tab,
@@ -188,7 +188,7 @@ impl<'a> PreparedColumn<'a> {
             return self.record_linked(content);
         };
         let url = url.get(&self.ctx);
-        if url.is_empty() || !crate::url::safe_href(&url) {
+        if url.is_empty() || !crate::url::is_safe_href(&url) {
             return self.record_linked(content);
         }
         let mut link = HtmlA::new()

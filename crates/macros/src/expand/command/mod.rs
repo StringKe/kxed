@@ -237,7 +237,7 @@ fn init(index: usize, arg: &Arg<'_>) -> TokenStream2 {
     let name = &arg.name;
     let parse = parse_ident(index);
     match arg.shape {
-        Shape::Flag => quote!(#ident: __kxed_args.flag(#name)),
+        Shape::Flag => quote!(#ident: __kxed_args.has_flag(#name)),
         Shape::Single(_) => quote!(#ident: __kxed_args.required_with(#name, #parse)?),
         Shape::Optional(_) => quote!(#ident: __kxed_args.value_with(#name, #parse)?),
         Shape::Many(_) => quote!(#ident: __kxed_args.values_with(#name, #parse)?),

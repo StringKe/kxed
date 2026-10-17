@@ -75,7 +75,7 @@ where
     // Active 已提交时，consumer 必须走自己的 drain，不能因同时收到 stop 丢掉已接纳工作。
     let activated = tokio::select! {
         biased;
-        activated = activation.activated() => activated,
+        activated = activation.is_activated() => activated,
         _ = stop.cancelled() => false,
     };
     if !activated {

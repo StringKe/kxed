@@ -133,6 +133,6 @@ async fn a_stale_selection_reads_back_as_empty_until_the_user_selects_again() {
     assert_eq!(table.selected(&render.ctx()), vec!["1", "2"]);
 
     table.clear_selection();
-    assert!(table.selection_is_stale());
+    assert!(table.is_selection_stale());
     assert!(table.selected(&render.ctx()).is_empty());
 }

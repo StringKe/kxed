@@ -1,7 +1,7 @@
 use crate::{model, resource::Notes};
 use kxed_livecell_fly::sdui::{
-    ClientKind, ClientMessage, ComponentCall, ComponentUpdate, LivecellRuntime, PROTOCOL_VERSION,
-    Viewer, modal_field,
+    modal_field, ClientKind, ClientMessage, ComponentCall, ComponentUpdate, LivecellRuntime,
+    Viewer, PROTOCOL_VERSION,
 };
 use kxed_livecell_fly::seaorm::SeaOrmStore;
 use kxed_livecell_fly::{ActionScope, EditPage, ResourceAction, ResourceContract};
@@ -63,7 +63,7 @@ pub async fn verify(store: &SeaOrmStore<model::Entity>, viewer: &Viewer) {
     let rejected = runtime.handle(request.clone(), viewer).await.unwrap();
     assert!(rejected.error.is_none());
     assert_eq!(
-        store.find(&foreign, other.0).await.unwrap().title,
+        store.find(&foreign, other.0).await.unwrap().unwrap().title,
         "Foreign note"
     );
     request.revision = rejected.revision;
@@ -71,7 +71,7 @@ pub async fn verify(store: &SeaOrmStore<model::Entity>, viewer: &Viewer) {
     request.calls[0].params = vec![json!(id.to_string())];
     let saved = runtime.handle(request, viewer).await.unwrap();
     assert!(saved.error.is_none());
-    let saved = store.find(viewer, id.0).await.unwrap();
+    let saved = store.find(viewer, id.0).await.unwrap().unwrap();
     assert_eq!(saved.title, "After action");
     assert_eq!(saved.tenant, viewer.tenant().unwrap());
     store.delete(viewer, id.0).await.unwrap();

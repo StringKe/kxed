@@ -9,7 +9,7 @@ groups:
           severity: warning
         annotations:
           summary: kxed skipped durable Event subscribers on a capability-layer emit
-          description: An emit that bypasses the kxed facade (kxed_event::EventService::emit or kxed_event::AppCtxFanout) reached an Event that has durable subscribers; that path skips them, so those subscribers did not run and nothing was persisted, while other subscribers of a mixed Event still ran. The name label names the Event. Change the emitting code to kxed's ctx.emit(event).await, which delivers every subscriber (add .within(&txn) inside a business transaction), and replay the missed events from the business record if their effects are still needed.
+          description: An emit that bypasses the kxed facade (kxed_event::EventService::emit or kxed_event::AppCtxEventFanout) reached an Event that has durable subscribers; that path skips them, so those subscribers did not run and nothing was persisted, while other subscribers of a mixed Event still ran. The name label names the Event. Change the emitting code to kxed's ctx.emit(event).await, which delivers every subscriber (add .within(&txn) inside a business transaction), and replay the missed events from the business record if their effects are still needed.
 
       - alert: KxedTaskUnregisteredNameStuck
         expr: kxed_task_unregistered_name_records > 0

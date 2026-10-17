@@ -44,7 +44,7 @@ impl Notification {
         Self::make(title).level(LEVEL_WARNING).color(Color::Warning)
     }
 
-    /// 失败通知默认常驻，只能由用户关闭：几秒后自动消失的失败提示容易被错过。需要自动消失时再调 `seconds`。
+    /// 失败通知默认常驻，只能由用户关闭：几秒后自动消失的失败提示容易被错过。需要自动消失时调 `duration(..)`。
     pub fn danger(title: impl Into<String>) -> Self {
         Self::make(title)
             .level(LEVEL_DANGER)

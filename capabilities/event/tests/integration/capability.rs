@@ -2,7 +2,7 @@ use kxed_core::audit::{current_actor, Actor};
 use kxed_core::plugin::PluginManager;
 use kxed_core::{execution_origin, AppCtx, ExecutionOrigin};
 use kxed_event::{
-    decode_payload, encode_event_frame, event_json_result, AppCtxFanout, Bytes, EncodedEvent,
+    decode_payload, encode_event_frame, event_json_result, AppCtxEventFanout, Bytes, EncodedEvent,
     Event, EventCodecRegistration, EventJsonError, EventOn, EventOnOutcome, EventPlugin,
     EventService, OnFuture, Reject,
 };
@@ -68,7 +68,8 @@ fn probe_on<'a>(
         if event.value == 99 {
             tokio::time::sleep(Duration::from_millis(30)).await;
         }
-        if execution_origin() == ExecutionOrigin::EventHandler && kxed_event::in_event_handler() {
+        if execution_origin() == ExecutionOrigin::EventHandler && kxed_event::is_in_event_handler()
+        {
             tokio::task::yield_now().await;
             if execution_origin() == ExecutionOrigin::EventHandler
                 && current_actor() == Actor::event()
@@ -140,7 +141,7 @@ async fn plugin_gates_admission_isolates_handlers_and_drains_accepted_work() {
     SERIALIZE_CALLS.store(0, Ordering::Relaxed);
     ORIGIN_CHECKS.store(0, Ordering::Relaxed);
     assert_eq!(execution_origin(), ExecutionOrigin::Application);
-    assert!(!kxed_event::in_event_handler());
+    assert!(!kxed_event::is_in_event_handler());
     let capture = Arc::new(Capture {
         envelopes: Mutex::new(Vec::new()),
     });

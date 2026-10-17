@@ -140,12 +140,12 @@ pub mod http {
         #[cfg(feature = "multipart")]
         #[cfg_attr(docsrs, doc(cfg(feature = "multipart")))]
         pub use axum::extract::multipart::MultipartError;
+        #[cfg(feature = "validate")]
+        #[cfg_attr(docsrs, doc(cfg(feature = "validate")))]
+        pub use kxed_core::{validation_error, FieldViolation, Valid, ValidationRejection};
         pub use kxed_core::{
             ClientIp, CursorQuery, Form, IdempotencyKeyHeader, Json, PageQuery, Path, Query,
         };
-        #[cfg(feature = "validate")]
-        #[cfg_attr(docsrs, doc(cfg(feature = "validate")))]
-        pub use kxed_core::{FieldViolation, Valid, ValidationRejection};
         #[cfg(feature = "multipart")]
         #[cfg_attr(docsrs, doc(cfg(feature = "multipart")))]
         pub use kxed_core::{FilePart, FileRule, FormPart, Multipart};

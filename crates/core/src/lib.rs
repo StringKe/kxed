@@ -106,7 +106,7 @@ pub use transport::{
 };
 #[doc(hidden)]
 pub use transport::{
-    catch_handler_panic, catch_handler_panic_sync, install_handler_panic_hook, peer_departed_io,
+    catch_handler_panic, catch_handler_panic_sync, install_handler_panic_hook, is_peer_departure,
     take_handler_panic_location, within_handler, within_handler_future, CaughtPanic,
 };
 pub use wire::{Reject, Uid};

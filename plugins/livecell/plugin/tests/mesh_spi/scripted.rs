@@ -122,11 +122,11 @@ impl LivecellMesh for ScriptedMesh {
         self.membership.subscribe()
     }
 
-    fn cluster_configured(&self) -> bool {
+    fn is_cluster_configured(&self) -> bool {
         self.clustered
     }
 
-    fn cluster_observed(&self) -> bool {
+    fn is_cluster_observed(&self) -> bool {
         self.observed.load(Ordering::Acquire)
     }
 

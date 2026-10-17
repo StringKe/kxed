@@ -60,7 +60,7 @@ fn compose_host_variables_carry_the_config_key_name() {
 
 #[test]
 fn production_code_reads_only_bootstrap_single_underscore_variables() {
-    let source = "const FORMAT_VARIABLE: &str = \"KXED_LOG_FORMAT\";\nlet url = std::env::var(\"KXED_REDIS_URL\");\nconst KEEP: &str = \"KXED_TEST_KEEP_DATABASE\";\n// std::env::var(\"KXED_OLD\")\nif details.contains(\"KXED_CONFLICT\") {}\n#[cfg(test)]\nmod tests {\n    fn read() { std::env::var(\"KXED_TEST_SEARCH_DATABASE_URL\"); }\n}\n";
+    let source = "const FORMAT_VARIABLE: &str = \"KXED_LOG_FORMAT\";\nlet url = std::env::var(\"KXED_REDIS_URL\");\nconst KEEP: &str = \"KXED_TEST_SEAORM_KEEP_DATABASE\";\n// std::env::var(\"KXED_OLD\")\nif details.contains(\"KXED_CONFLICT\") {}\n#[cfg(test)]\nmod tests {\n    fn read() { std::env::var(\"KXED_TEST_SEARCH_DATABASE_URL\"); }\n}\n";
     assert_eq!(
         env_names::reader_failures("plugins/x/src/lib.rs", source),
         ["plugins/x/src/lib.rs:2: reads `KXED_REDIS_URL`; set config keys through `KXED__<NS>__<PATH>`, single-underscore names are only KXED_ENV, KXED_CONFIG_DIR, KXED_LOG_FORMAT, KXED_BUILD_REVISION"]
@@ -72,6 +72,7 @@ fn config_keys_use_the_fixed_time_and_switch_words() {
     let good = set(&[
         "fabric.session.retire_timeout",
         "cache.time_to_idle",
+        "tasks.results.ttl",
         "fabric.cluster.id",
         "fly.accounts.previous_totp_keys",
         "KXED__APP__KEY",
@@ -80,6 +81,7 @@ fn config_keys_use_the_fixed_time_and_switch_words() {
     let bad = set(&[
         "redis.connection_timeout",
         "livecell.forward.max_inflight",
+        "livecell.forward.connection_ttl",
         "fly.accounts.totp_previous_keys",
         "x.disable_csrf",
         "fabric.cluster_id",
@@ -90,6 +92,7 @@ fn config_keys_use_the_fixed_time_and_switch_words() {
         [
             "config key `fabric.cluster_id` sits beside the table `fabric.cluster`; move it to `fabric.cluster.id` (docs/NAMING.md section 5)",
             "config key `fly.accounts.totp_previous_keys` puts `previous` inside the name; rotated values are `previous_<plural>` (docs/NAMING.md section 5)",
+            "config key `livecell.forward.connection_ttl` ends with `_ttl`; write bare `ttl` for a stored record's expiry, `*_lifetime` for a credential or `*_idle_timeout` for idleness (docs/NAMING.md section 5)",
             "config key `livecell.forward.max_inflight` writes `inflight`; write `in_flight` (docs/NAMING.md section 5)",
             "config key `redis.connection_timeout` ends with `connection_timeout`; write `connect_timeout` (docs/NAMING.md section 5)",
             "config key `x.disable_csrf` is a negative switch; use `enabled`, `allow_*` or `require_*` (docs/NAMING.md section 5)",
@@ -129,9 +132,9 @@ fn error_codes_carry_a_domain_and_end_with_a_situation_word() {
             "page_gone",
         ])),
         [
-            "error code `conflicting_credentials` has no domain prefix and is not in a whitelist (docs/NAMING.md section 6)",
+            "error code `conflicting_credentials` has no domain prefix, is not `invalid_<thing>` and is not in a whitelist (docs/NAMING.md section 6)",
             "error code `object_store_error` ends with `_error`; end it with `_failed`, or `_internal` for a defect (docs/NAMING.md section 6)",
-            "error code `page_gone` has no domain prefix and is not in a whitelist (docs/NAMING.md section 6)",
+            "error code `page_gone` has no domain prefix, is not `invalid_<thing>` and is not in a whitelist (docs/NAMING.md section 6)",
             "error code `task_panicked` ends with `_panicked`; end it with `_panic` (docs/NAMING.md section 6)",
             "error code `task_results_full` does not end with a situation word (docs/NAMING.md section 6)",
             "error code `webhook_secret_invalid` does not end with a situation word (docs/NAMING.md section 6)",
@@ -195,6 +198,28 @@ fn metric_names_use_singular_outcomes_and_in_flight() {
             "metric `kxed_livecell_push_dropped_total` ends with `_dropped_total`; write `_drop_total` (docs/NAMING.md section 7)",
             "metric `kxed_session_evicted_total` ends with `_evicted_total`; write `_evict_total` (docs/NAMING.md section 7)",
             "metric `kxed_task_unexplained_total` ends with the past participle `unexplained`; write the base verb or a noun before `_total` (docs/NAMING.md section 7)",
+        ]
+    );
+}
+
+#[test]
+fn gauges_beside_a_limit_use_its_singular_subject() {
+    let good = set(&[
+        "kxed_connection_limit",
+        "kxed_connection_in_flight",
+        "kxed_connection_registered",
+        "kxed_connections_total",
+    ]);
+    assert!(metric_names::check(&good).is_empty());
+    assert_eq!(
+        metric_names::check(&set(&[
+            "kxed_udp_binding_limit",
+            "kxed_udp_bindings",
+            "kxed_udp_bindings_open"
+        ])),
+        [
+            "metric `kxed_udp_bindings` puts the plural subject of `kxed_udp_binding_limit` first; write `kxed_udp_binding_in_flight` or another `kxed_udp_binding_*` name (docs/NAMING.md section 7)",
+            "metric `kxed_udp_bindings_open` puts the plural subject of `kxed_udp_binding_limit` first; write `kxed_udp_binding_in_flight` or another `kxed_udp_binding_*` name (docs/NAMING.md section 7)",
         ]
     );
 }

@@ -194,7 +194,7 @@ fn option(
         }
     }
     item = item.child(HtmlSpan::new().child(Html::text(label)));
-    if node.expandable() && !flat {
+    if node.is_expandable() && !flat {
         item = item.data("kxed-expand", "").child(
             HtmlSpan::new()
                 .class(CHEVRON.default_classes())

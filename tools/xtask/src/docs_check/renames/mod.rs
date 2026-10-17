@@ -3,8 +3,10 @@
 
 mod api;
 mod codes;
+mod config_keys;
 mod metrics;
 mod observability;
+mod predicates;
 mod removed;
 mod sections;
 mod variables;
@@ -20,5 +22,7 @@ pub(super) fn renames() -> impl Iterator<Item = &'static (&'static str, &'static
         .chain(variables::RENAMES)
         .chain(metrics::RENAMES)
         .chain(codes::RENAMES)
+        .chain(config_keys::RENAMES)
         .chain(observability::RENAMES)
+        .chain(predicates::RENAMES)
 }

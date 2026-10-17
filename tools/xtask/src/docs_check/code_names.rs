@@ -1,5 +1,5 @@
 //! 错误码是 `<域>_<情形>`：调用方看前缀知道来源、看末尾知道类别，域词与情形词都来自 docs/NAMING.md 第 6 节，
-//! 不带域的只有那里的白名单。收集 `with_code` 的实参与 `code()`、`*_code()` 函数体里的字面量和同文件常量。
+//! 不带域的只有 `invalid_<物>` 与那里的白名单。收集 `with_code` 的实参与 `code()`、`*_code()` 函数体里的字面量和同文件常量。
 
 use super::naming_exceptions::NAMING;
 use super::{codes, read, sources, Tracked};
@@ -21,12 +21,12 @@ pub const SITUATIONS: &[&str] = &[
 /// HTTP 通用白名单。
 #[rustfmt::skip]
 pub const GENERAL: &[&str] = &[
-    "not_found", "unauthorized", "forbidden", "conflict", "rate_limited", "validation_failed", "invalid_json", "invalid_form", "invalid_query", "invalid_path", "invalid_body", "invalid_multipart", "invalid_page", "unsupported_media_type", "file_too_large", "too_many_fields", "busy", "source_busy", "maintenance", "closed", "peer_dead", "no_route", "too_large", "encode_failed", "app_error", "random_unavailable", "request_context_unavailable", "state_not_registered", "app_key_missing", "encrypt_failed", "decrypt_failed", "tenant_mismatch",
+    "not_found", "unauthorized", "forbidden", "conflict", "rate_limited", "validation_failed", "unsupported_media_type", "file_too_large", "too_many_fields", "busy", "source_busy", "maintenance", "closed", "peer_dead", "no_route", "too_large", "encode_failed", "app_error", "random_unavailable", "request_context_unavailable", "state_not_registered", "app_key_missing", "encrypt_failed", "decrypt_failed", "tenant_mismatch",
 ];
 /// 账户白名单（auth 与 Fly 共用）。
 #[rustfmt::skip]
 pub const ACCOUNT: &[&str] = &[
-    "username_taken", "password_too_short", "account_referenced", "account_transaction_database_mismatch", "invalid_credentials", "invalid_username", "invalid_password", "invalid_login_challenge", "invalid_two_factor",
+    "username_taken", "password_too_short", "account_referenced", "account_transaction_database_mismatch",
 ];
 /// 命令白名单：`--json` 错误按退出类别给出的 code。
 pub const COMMAND: &[&str] = &[
@@ -234,7 +234,7 @@ pub fn check(produced: &BTreeSet<String>) -> Vec<String> {
                 "does not end with a situation word"
             }
             None if !code.starts_with("invalid_") => {
-                "has no domain prefix and is not in a whitelist"
+                "has no domain prefix, is not `invalid_<thing>` and is not in a whitelist"
             }
             _ => continue,
         };

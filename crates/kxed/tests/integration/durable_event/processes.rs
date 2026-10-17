@@ -13,13 +13,13 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
-const DB_ENV: &str = "KXED_TEST_DURABLE_DB";
-const STORAGE_ENV: &str = "KXED_TEST_DURABLE_STORAGE_URL";
-const NAMESPACE_ENV: &str = "KXED_TEST_DURABLE_NAMESPACE";
-const LOG_ENV: &str = "KXED_TEST_DURABLE_LOG";
-const ADDR_ENV: &str = "KXED_TEST_DURABLE_ADDR";
-const PARK_ENV: &str = "KXED_TEST_DURABLE_PARK";
-const SEEDS_ENV: &str = "KXED_TEST_DURABLE_SEEDS";
+const DB_ENV: &str = "KXED_TEST_EVENT_CHILD_DB";
+const STORAGE_ENV: &str = "KXED_TEST_EVENT_CHILD_STORAGE_URL";
+const NAMESPACE_ENV: &str = "KXED_TEST_EVENT_CHILD_NAMESPACE";
+const LOG_ENV: &str = "KXED_TEST_EVENT_CHILD_LOG";
+const ADDR_ENV: &str = "KXED_TEST_EVENT_CHILD_ADDR";
+const PARK_ENV: &str = "KXED_TEST_EVENT_CHILD_PARK";
+const SEEDS_ENV: &str = "KXED_TEST_EVENT_CHILD_SEEDS";
 const NODE: &str = "durable_event::processes::node_entry";
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

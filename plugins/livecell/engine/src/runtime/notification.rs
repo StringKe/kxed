@@ -39,7 +39,7 @@ impl RuntimeInner {
         Ok(state.live_pages(
             Instant::now(),
             self.config.resume_ttl,
-            self.config.connection_ttl,
+            self.config.connection_idle_timeout,
         ))
     }
 

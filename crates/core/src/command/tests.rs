@@ -65,7 +65,7 @@ fn parsed_args_report_the_argument_name_for_invalid_and_missing_values() {
     );
     assert_eq!(args.values::<u64>("ids").unwrap(), vec![1, 2]);
     assert_eq!(args.value::<u64>("absent").unwrap(), None);
-    assert!(args.flag("all") && !args.flag("force"));
+    assert!(args.has_flag("all") && !args.has_flag("force"));
     assert!(u16::parse_arg("70000").is_err());
     let parse: ParseArg<u64> = u64::parse_arg;
     assert_eq!(args.values_with("ids", parse).unwrap(), vec![1, 2]);
@@ -185,13 +185,15 @@ fn stat_sections_reject_duplicates_and_snapshot_each_section() {
 fn offline_state_holds_the_command_process_marker() {
     let repository = crate::ConfigLoader::testing().load().unwrap();
     let state = offline_state(repository).unwrap();
-    assert!(CommandProcess::active(&state));
+    assert!(CommandProcess::is_active(&state));
     assert!(state.contains::<crate::ConfigRepository>());
-    assert!(!CommandProcess::active(&crate::plugin::AppState::default()));
+    assert!(!CommandProcess::is_active(
+        &crate::plugin::AppState::default()
+    ));
 
-    assert!(CommandProcess::offline(&state));
+    assert!(CommandProcess::is_offline(&state));
     let booted = crate::plugin::AppState::with_framework_state(CommandProcess).unwrap();
-    assert!(!CommandProcess::offline(&booted));
+    assert!(!CommandProcess::is_offline(&booted));
     let missing = |state| {
         crate::AppCtx::new(state)
             .require_state::<Owner>()

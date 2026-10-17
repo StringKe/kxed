@@ -1,4 +1,4 @@
-//! 图标、图片与颜色 entry：三者都只读记录，外发地址走 `safe_href`，颜色走 `css_color` 白名单，
+//! 图标、图片与颜色 entry：三者都只读记录，外发地址走 `is_safe_href`，颜色走 `css_color` 白名单，
 //! 被拒的取值退回占位或纯文本，不会带着记录内容写进 inline style。
 
 use super::builders::{entry_builders, entry_common_builders};
@@ -138,7 +138,7 @@ impl InfolistEntry for ImageEntry {
             None => prepared.state(),
         };
         // src 与 href 是同一类外发地址，走同一道 scheme 白名单；被拒时只留占位。
-        if source.is_empty() || !crate::url::safe_href(&source) {
+        if source.is_empty() || !crate::url::is_safe_href(&source) {
             return prepared.placeholder();
         }
         let alt = match &self.alt {

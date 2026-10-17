@@ -122,6 +122,7 @@ pub(in super::super) async fn many_to_many_restore(db: &DatabaseConnection) {
     let (_, pivot) = relation
         .find(&actor("2", tenant), owner, target)
         .await
+        .unwrap()
         .unwrap();
     assert_eq!((pivot.created_by_id, pivot.updated_by_id), (2, 2));
 
@@ -140,10 +141,10 @@ pub(in super::super) async fn many_to_many_restore(db: &DatabaseConnection) {
         (pivot.id, Some(4), 4)
     );
     let viewer = actor("5", tenant);
-    assert_eq!(
-        kind(relation.find(&viewer, owner, target).await),
-        ResourceErrorKind::NotFound
-    );
+    assert!(matches!(
+        relation.find(&viewer, owner, target).await,
+        Ok(None)
+    ));
     let page = relation
         .list(&viewer, owner, &TableQuery::new())
         .await
@@ -164,7 +165,13 @@ pub(in super::super) async fn many_to_many_restore(db: &DatabaseConnection) {
     assert_eq!((row.rank, row.created_by_id, row.updated_by_id), (2, 2, 5));
     assert_eq!(row.created_at, pivot.created_at);
     assert_eq!(
-        relation.find(&viewer, owner, target).await.unwrap().1.rank,
+        relation
+            .find(&viewer, owner, target)
+            .await
+            .unwrap()
+            .unwrap()
+            .1
+            .rank,
         2
     );
 

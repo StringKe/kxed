@@ -14,7 +14,7 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("local_topic_member_count", "topic_member_count_local", "core-method-names"),
     ("ErrorSource", "ErrorOrigin", "core-method-names"),
     ("EnvironmentSource", "EnvironmentOrigin", "core-method-names"),
-    ("kxed_event::AppCtxEvents", "kxed_event::AppCtxFanout::emit_fanout", "event-fanout-names"),
+    ("kxed_event::AppCtxEvents", "kxed_event::AppCtxEventFanout::emit_fanout", "event-fanout-names"),
     ("payload_bytes_within", "payload_bytes_capped", "event-fanout-names"),
     ("DispatchFut", "DispatchFuture", "event-fanout-names"),
     ("OnFut", "OnFuture", "event-fanout-names"),
@@ -329,4 +329,9 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("NotificationDuration::Milliseconds", "NotificationDuration::After", "sdui-size-vocabulary"),
     ("auto_dismiss_milliseconds", "NotificationDuration::auto_dismiss", "sdui-size-vocabulary"),
     ("DEFAULT_MILLISECONDS", "NotificationDuration::DEFAULT", "sdui-size-vocabulary"),
+    ("`Default`、`Middle`、`Small`", "`Large`、`Middle`、`Small`", "sdui-size-vocabulary"),
+    ("`default`、`middle`", "`large`、`middle`", "sdui-size-vocabulary"),
+    ("_density=default", "_density=large", "sdui-size-vocabulary"),
+    ("`seconds`", "`duration(..)`", "sdui-size-vocabulary"),
+    ("AppCtxFanout", "AppCtxEventFanout", "event-fanout-trait"),
 ];

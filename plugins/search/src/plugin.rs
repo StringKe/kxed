@@ -149,7 +149,7 @@ impl Plugin for SearchPlugin {
             })?;
             let relay = ctx.provide(SyncRelay::new(search, registry))?;
             // 命令进程只为 `search` 命令提供句柄，后台 relay 归服务进程，`search relay run` 手动推进一轮。
-            if !CommandProcess::active(&ctx.app_state()) {
+            if !CommandProcess::is_active(&ctx.app_state()) {
                 ctx.spawn("search-sync-relay", relay.clone().run(ctx.stop_token()))?;
                 self.relay = Some(relay);
             }

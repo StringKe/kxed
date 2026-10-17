@@ -36,8 +36,8 @@ const MIN_SOURCE_REQUESTS_PER_SECOND: usize = 1;
 const MAX_SOURCE_REQUESTS_PER_SECOND: usize = 4096;
 const MIN_CHANNEL_CAPACITY: usize = 1;
 const MAX_CHANNEL_CAPACITY: usize = 65_536;
-const MIN_CONNECTION_TTL: Duration = Duration::from_secs(5);
-const MAX_CONNECTION_TTL: Duration = Duration::from_secs(300);
+const MIN_CONNECTION_IDLE_TIMEOUT: Duration = Duration::from_secs(5);
+const MAX_CONNECTION_IDLE_TIMEOUT: Duration = Duration::from_secs(300);
 const MIN_PENDING_UPLOADS: usize = 1;
 const MAX_PENDING_UPLOADS: usize = 4096;
 const MIN_STORE_BYTES: usize = 4 * 1024;
@@ -61,7 +61,7 @@ pub struct ForwardConfig {
     pub max_channels: usize,
     pub max_attachments: usize,
     #[serde(with = "humantime_serde")]
-    pub connection_ttl: Duration,
+    pub connection_idle_timeout: Duration,
     pub max_pending_uploads: usize,
 }
 
@@ -77,7 +77,7 @@ impl Default for ForwardConfig {
             source_requests_per_second: 32,
             max_channels: 4096,
             max_attachments: 4096,
-            connection_ttl: Duration::from_secs(30),
+            connection_idle_timeout: Duration::from_secs(30),
             max_pending_uploads: 256,
         }
     }
@@ -227,7 +227,7 @@ impl ConfigSection for LivecellConfig {
                 "source_requests_per_second": 32,
                 "max_channels": 4096,
                 "max_attachments": 4096,
-                "connection_ttl": "30s",
+                "connection_idle_timeout": "30s",
                 "max_pending_uploads": 256
             },
             "assets": {
@@ -304,10 +304,10 @@ impl ConfigSection for LivecellConfig {
             MAX_CHANNEL_CAPACITY,
         )?;
         self.validate_range_duration(
-            "forward.connection_ttl",
-            self.forward.connection_ttl,
-            MIN_CONNECTION_TTL,
-            MAX_CONNECTION_TTL,
+            "forward.connection_idle_timeout",
+            self.forward.connection_idle_timeout,
+            MIN_CONNECTION_IDLE_TIMEOUT,
+            MAX_CONNECTION_IDLE_TIMEOUT,
         )?;
         self.validate_range_usize(
             "forward.max_pending_uploads",

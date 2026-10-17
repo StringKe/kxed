@@ -61,7 +61,7 @@ else
   skip_check "shellcheck not installed"
 fi
 
-split_metrics=$'kxed_ready 1\nkxed_connections 0\nkxed_fabric_sessions 1\nkxed_fabric_live_nodes 2\nkxed_task_scheduled_items 0\nkxed_task_start_total 0\nkxed_task_ready_items 0\nkxed_task_running 0\nkxed_task_cron_occurrence_total{outcome="accepted"} 1'
+split_metrics=$'kxed_ready 1\nkxed_connection_registered 0\nkxed_fabric_sessions 1\nkxed_fabric_live_nodes 2\nkxed_task_scheduled_items 0\nkxed_task_start_total 0\nkxed_task_ready_items 0\nkxed_task_running 0\nkxed_task_cron_occurrence_total{outcome="accepted"} 1'
 if metric_failure="$(bash -c 'source tests/deploy/k8s-runtime-common.sh && runtime_assert_private_metrics "$1" 1' _ "$split_metrics" 2>&1)" \
   || ! grep -qF 'FAIL: private Pod metrics lack a line matching: ^kxed_task_cron_occurrence_total{outcome="accepted"} 0$' <<<"$metric_failure"; then
   echo "FAIL: runtime metric assertions must name the mismatched split metric, got: $metric_failure" >&2

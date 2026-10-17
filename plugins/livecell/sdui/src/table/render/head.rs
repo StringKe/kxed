@@ -34,7 +34,7 @@ fn header_row(frame: &Frame<'_>) -> Html {
         ));
         lead += 1;
     }
-    if frame.expandable() {
+    if frame.is_expandable() {
         row = row.child(expand_all(frame, lead));
         lead += 1;
     }

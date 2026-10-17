@@ -26,6 +26,10 @@ const SUFFIXES: &[(&str, &str)] = &[
         "the key without its encoding; values decode like app.key",
     ),
     ("_idle", "`*_idle_timeout`"),
+    (
+        "_ttl",
+        "bare `ttl` for a stored record's expiry, `*_lifetime` for a credential or `*_idle_timeout` for idleness",
+    ),
     ("_min_delay", "`initial_backoff`"),
     ("_max_delay", "`max_backoff`"),
 ];

@@ -84,7 +84,7 @@ fn run(app: App, args: ParsedArgs) -> BuiltinFuture {
 
 async fn stat(app: App, args: ParsedArgs) -> Result<BuiltinOutcome, AppErr> {
     let remote = args.raw(REMOTE);
-    let json = args.flag("json");
+    let json = args.has_flag("json");
     if remote.is_empty() {
         return local::stat(app, json).await;
     }
@@ -95,7 +95,7 @@ async fn stat(app: App, args: ParsedArgs) -> Result<BuiltinOutcome, AppErr> {
         .transpose()?;
     drop(app);
     let targets = remote::targets(local, remote).await;
-    if !args.flag(CLUSTER) {
+    if !args.has_flag(CLUSTER) {
         return remote::stat(targets, json).await;
     }
     match targets.as_slice() {

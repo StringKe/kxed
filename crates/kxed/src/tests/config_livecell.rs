@@ -39,7 +39,7 @@ mod typed_section_contract {
         assert_eq!(forward.source_requests_per_second, 32);
         assert_eq!(forward.max_channels, 4096);
         assert_eq!(forward.max_attachments, 4096);
-        assert_eq!(forward.connection_ttl, Duration::from_secs(30));
+        assert_eq!(forward.connection_idle_timeout, Duration::from_secs(30));
         assert_eq!(forward.max_pending_uploads, 256);
     }
 
@@ -101,8 +101,8 @@ mod typed_section_contract {
             ("livecell.forward.max_channels", json!(0)),
             ("livecell.forward.max_channels", json!(65537)),
             ("livecell.forward.max_attachments", json!(0)),
-            ("livecell.forward.connection_ttl", json!("1s")),
-            ("livecell.forward.connection_ttl", json!("301s")),
+            ("livecell.forward.connection_idle_timeout", json!("1s")),
+            ("livecell.forward.connection_idle_timeout", json!("301s")),
             ("livecell.forward.max_pending_uploads", json!(0)),
             ("livecell.forward.max_pending_uploads", json!(4097)),
         ] {

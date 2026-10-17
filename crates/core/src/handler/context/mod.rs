@@ -128,7 +128,7 @@ impl AppCtx {
     {
         match self.state::<T>() {
             Some(state) => Ok(state),
-            None if crate::command::CommandProcess::offline(&self.state) => {
+            None if crate::command::CommandProcess::is_offline(&self.state) => {
                 Err(AppErr::internal(format_args!(
                     "state {} is not installed: this command is declared offline, which starts no plugin; remove `offline` from its command attribute to use plugin state",
                     std::any::type_name::<T>()

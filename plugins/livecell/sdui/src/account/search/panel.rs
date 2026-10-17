@@ -83,7 +83,7 @@ fn groups(results: &[SearchResult]) -> Vec<Html> {
 
 /// 一条结果是普通链接：键盘回车走的是它自己的 click，与鼠标点击是同一条路径。
 fn option(result: &SearchResult, index: usize) -> Html {
-    let safe = crate::url::safe_href(result.url());
+    let safe = crate::url::is_safe_href(result.url());
     let mut anchor = HtmlA::new()
         .class(ElementKind::GLOBAL_SEARCH_RESULT.default_classes())
         .role("option")

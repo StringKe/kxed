@@ -74,7 +74,7 @@ impl Node {
         !self.lazy && self.children.is_empty()
     }
 
-    pub fn expandable(&self) -> bool {
+    pub fn is_expandable(&self) -> bool {
         !self.is_leaf()
     }
 }

@@ -211,7 +211,7 @@ impl<'a> ClosureCtx<'a> {
     }
 
     /// 恢复开关是否开启：开启时 schema 控件渲染 restore 标记，浏览器据此回传表单态。
-    pub const fn restore_enabled(&self) -> bool {
+    pub const fn is_recovery_enabled(&self) -> bool {
         self.restore
     }
 

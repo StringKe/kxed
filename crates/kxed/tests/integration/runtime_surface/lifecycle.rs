@@ -55,7 +55,7 @@ async fn http_request_connection_count_is_scoped_to_the_response() {
 
     let (status, metrics) = http_get(http, "/metrics").await;
     assert_eq!(status, 200);
-    assert_eq!(metric_value(&metrics, "kxed_connections"), 2);
+    assert_eq!(metric_value(&metrics, "kxed_connection_registered"), 2);
 
     release.notify_one();
     let (status, body) = blocked.await.expect("blocking request task");
@@ -64,7 +64,7 @@ async fn http_request_connection_count_is_scoped_to_the_response() {
 
     let (status, metrics) = http_get(http, "/metrics").await;
     assert_eq!(status, 200);
-    assert_eq!(metric_value(&metrics, "kxed_connections"), 1);
+    assert_eq!(metric_value(&metrics, "kxed_connection_registered"), 1);
     running.shutdown().await.expect("HTTP count shutdown");
 }
 

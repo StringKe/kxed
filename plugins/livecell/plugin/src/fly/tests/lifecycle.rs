@@ -64,8 +64,8 @@ async fn accounts_require_a_session_provider_and_http_only_root_cookie() {
 async fn account_configuration_has_defaults_precedence_and_bounded_credentials() {
     let first = accounts();
     let mut running = PluginHarness::new()
-        .config_override("fly.accounts.challenge_ttl", "60s")
-        .config_override("fly.accounts.challenge_ttl", "90s")
+        .config_override("fly.accounts.challenge_lifetime", "60s")
+        .config_override("fly.accounts.challenge_lifetime", "90s")
         .plugin(SessionPlugin::new())
         .plugin(auth(first.clone()))
         .plugin(FlyAccountPlugin::new(first))
@@ -73,7 +73,10 @@ async fn account_configuration_has_defaults_precedence_and_bounded_credentials()
         .await
         .unwrap();
     let config = running.config::<FlyAccountConfig>().unwrap();
-    assert_eq!(config.challenge_ttl, std::time::Duration::from_secs(90));
+    assert_eq!(
+        config.challenge_lifetime,
+        std::time::Duration::from_secs(90)
+    );
     assert_eq!(config.max_form_bytes, 16384);
     assert_eq!(config.max_credential_bytes, 1024);
     running.shutdown().await.unwrap();
@@ -92,8 +95,8 @@ async fn account_configuration_has_defaults_precedence_and_bounded_credentials()
         .contains("max_credential_bytes"));
     for (key, value) in [
         ("fly.accounts.challenge_seconds", serde_json::json!(300)),
-        ("fly.accounts.challenge_ttl", serde_json::json!("29s")),
-        ("fly.accounts.challenge_ttl", serde_json::json!("901s")),
+        ("fly.accounts.challenge_lifetime", serde_json::json!("29s")),
+        ("fly.accounts.challenge_lifetime", serde_json::json!("901s")),
     ] {
         let third = accounts();
         let message = PluginHarness::new()

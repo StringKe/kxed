@@ -22,7 +22,7 @@ pub(crate) fn closure_ctx<'a>(ctx: &RenderCtx<'a>) -> ClosureCtx<'a> {
             state,
             viewer,
             ctx.operation(),
-            ctx.restore(),
+            ctx.is_recovery_enabled(),
         ),
         _ => ClosureCtx::with_validation("", None, ctx.validation_errors()),
     }

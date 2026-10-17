@@ -31,7 +31,7 @@ impl PageLease {
         &self,
         now: Instant,
         ttl: Duration,
-        connection_ttl: Duration,
+        connection_idle_timeout: Duration,
     ) -> bool {
         let ttl = if self.claimed {
             ttl
@@ -39,7 +39,7 @@ impl PageLease {
             ttl.min(self.unconnected_ttl)
         };
         (self.active_connections > 0
-            && now.saturating_duration_since(self.connection_seen) < connection_ttl)
+            && now.saturating_duration_since(self.connection_seen) < connection_idle_timeout)
             || now.saturating_duration_since(self.last_seen) < ttl
     }
 }

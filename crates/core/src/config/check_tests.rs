@@ -155,7 +155,7 @@ impl Plugin for Probing {
         &self,
         probe: &ProcessLocalProbe,
     ) -> crate::plugin::PluginResult<Vec<ProcessLocalUse>> {
-        Ok(if probe.registered::<OwnerPlugin>() {
+        Ok(if probe.is_registered::<OwnerPlugin>() {
             Vec::new()
         } else {
             vec![ProcessLocalUse::new(
@@ -167,7 +167,7 @@ impl Plugin for Probing {
 
     async fn start(&mut self, ctx: PluginRun) -> crate::plugin::PluginResult {
         let probe = ctx.process_local_probe()?;
-        *self.0.lock().unwrap() = Some(probe.registered::<OwnerPlugin>());
+        *self.0.lock().unwrap() = Some(probe.is_registered::<OwnerPlugin>());
         Ok(())
     }
 }

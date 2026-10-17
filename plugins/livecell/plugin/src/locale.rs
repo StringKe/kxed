@@ -79,7 +79,7 @@ async fn switch(State(state): State<Arc<Switch>>, Json(request): Json<SwitchRequ
     };
     let body = Switched {
         locale: locale.to_string(),
-        remount: state.runtime.recovery_enabled(),
+        remount: state.runtime.is_recovery_enabled(),
     };
     let mut response = Json(body).into_response();
     response.headers_mut().insert(SET_COOKIE, cookie);

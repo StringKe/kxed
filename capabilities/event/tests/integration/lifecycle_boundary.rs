@@ -1,8 +1,8 @@
 use kxed_core::plugin::{Plugin, PluginDeclaration, PluginManager, PluginResult, PluginRun};
 use kxed_core::AppCtx;
 use kxed_event::{
-    encode_event_frame, event, on, payload_bytes, AppCtxFanout, Event, EventPlugin, EventService,
-    Reject,
+    encode_event_frame, event, on, payload_bytes, AppCtxEventFanout, Event, EventPlugin,
+    EventService, Reject,
 };
 use kxed_fabric::{CountingHandler, FabricHandle};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};

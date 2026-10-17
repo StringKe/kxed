@@ -206,7 +206,7 @@ The closure of `App::plugins_with` runs in the service process and in every boot
 
 A boot command takes the App's own configuration and turns off Task execution, Cron scanning, Resident hosting and public connections; it does not join the cluster, listens only on random loopback ports and does not schedule `App::cron` declarations. The command body receives an `AppCtx` and reads state such as `TaskService` from it; when it returns the process shuts down, and Ctrl-C during the command also shuts down and exits 130.
 
-Plugins the application registers start as usual, and plugins with background work check `CommandProcess::active(&ctx.app_state())`: SeaORM does not migrate automatically and Search does not start its sync relay. Livecell builds no forwarder: the value of `livecell.forward.enabled` takes no part in the decision, so `true` in the service configuration does not affect commands.
+Plugins the application registers start as usual, and plugins with background work check `CommandProcess::is_active(&ctx.app_state())`: SeaORM does not migrate automatically and Search does not start its sync relay. Livecell builds no forwarder: the value of `livecell.forward.enabled` takes no part in the decision, so `true` in the service configuration does not affect commands.
 
 Write the command body by these three cases:
 

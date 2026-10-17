@@ -6,9 +6,14 @@ use kxed_livecell_fly::sdui::{
 };
 use kxed_livecell_fly::seaorm::{record_key, HasMany, RecordKey, SeaOrmStore};
 use kxed_livecell_fly::{
-    RelationPages, ResourceAccess, ResourceContract, ResourceError, ResourceRoutes, ACTION_SAVE,
+    RelationPages, ResourceAccess, ResourceContract, ResourceError, ResourceErrorKind,
+    ResourceRoutes, ACTION_SAVE,
 };
 use serde_json::{json, Value};
+
+fn not_found() -> ResourceError {
+    ResourceError::operation(ResourceErrorKind::NotFound)
+}
 
 struct Comments {
     parents: SeaOrmStore<model::Entity>,
@@ -53,9 +58,9 @@ impl ResourceContract for Comments {
         if !viewer.is_authenticated() || viewer.tenant().is_none() {
             return Err(ResourceError::denied("Member required"));
         }
-        self.parents.find(viewer, self.owner.0).await?;
+        self.parents.find(viewer, self.owner.0).await?.ok_or_else(not_found)?;
         if let Some(id) = id {
-            self.relation.find(viewer, self.owner.0, id.0).await?;
+            self.relation.find(viewer, self.owner.0, id.0).await?.ok_or_else(not_found)?;
         }
         Ok(ResourceAccess::all())
     }
@@ -63,7 +68,7 @@ impl ResourceContract for Comments {
         self.relation.records(viewer, self.owner.0)
     }
     async fn find(&self, viewer: &Viewer, id: &Self::Id) -> Result<Self::Record, ResourceError> {
-        Ok(self.relation.find(viewer, self.owner.0, id.0).await?)
+        self.relation.find(viewer, self.owner.0, id.0).await?.ok_or_else(not_found)
     }
     async fn create(&self, viewer: &Viewer, data: &Value) -> Result<Self::Id, ResourceError> {
         Ok(self.relation.create(viewer, self.owner.0, data).await?)
@@ -153,7 +158,7 @@ pub async fn verify(
         .await
         .unwrap();
     assert_eq!(response.error, None);
-    let stored = relation.find(&viewer, owner, comment).await.unwrap();
+    let stored = relation.find(&viewer, owner, comment).await.unwrap().unwrap();
     assert_eq!(stored.text, "Saved through relation page");
     assert_eq!(stored.note_id, Some(owner));
     let foreign = runtime

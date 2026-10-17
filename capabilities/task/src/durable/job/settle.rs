@@ -84,7 +84,7 @@ pub(super) async fn settle(
                     let committed = (status, wire);
                     let limit = settings.control_timeout();
                     if finishes
-                        .won(won, store, owned.entry.id, committed, limit)
+                        .has_won(won, store, owned.entry.id, committed, limit)
                         .await
                     {
                         followed.wake(signals);
@@ -147,7 +147,10 @@ pub(super) async fn settle(
                 match tokio::time::timeout(settings.control_timeout(), finish).await {
                     Ok(Ok(won)) => {
                         let (id, limit) = (owned.entry.id, settings.control_timeout());
-                        if finishes.won(won, store, id, (status, &wire), limit).await {
+                        if finishes
+                            .has_won(won, store, id, (status, &wire), limit)
+                            .await
+                        {
                             followed.wake(signals);
                             owned.shared.record_settled(&owned.entry, status);
                             return Ok(Ran::Settled);

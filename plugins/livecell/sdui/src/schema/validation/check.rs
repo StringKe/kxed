@@ -4,7 +4,7 @@
 use super::pattern;
 use super::{number_text, Rule, RuleKind, ALPHA_DASH_PATTERN, ALPHA_NUM_PATTERN, ALPHA_PATTERN};
 use crate::schema::ClosureCtx;
-use crate::value::{cell_text, truthy};
+use crate::value::{cell_text, is_truthy};
 use crate::MessageArg;
 use serde_json::Value;
 
@@ -257,7 +257,7 @@ fn is_url(text: &str) -> bool {
 pub(super) fn loose_eq(actual: Option<&Value>, expected: &Value) -> bool {
     match expected {
         expected if actual == Some(expected) => true,
-        Value::Bool(flag) => actual.is_some() && truthy(actual) == *flag,
+        Value::Bool(flag) => actual.is_some() && is_truthy(actual) == *flag,
         expected => cell_text(actual) == cell_text(Some(expected)),
     }
 }

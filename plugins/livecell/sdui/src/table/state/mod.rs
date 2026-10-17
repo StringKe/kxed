@@ -195,7 +195,7 @@ impl TableState {
 
     /// 选中集合是否已经作废。作废之后渲染与批量动作都按空集合处理，
     /// store 里的旧 key 在用户下一次勾选时被整份覆盖。
-    pub const fn selection_is_stale(&self) -> bool {
+    pub const fn is_selection_stale(&self) -> bool {
         self.selection_stale
     }
 

@@ -40,7 +40,7 @@ impl LivecellRuntime {
                     lease.is_live(
                         now,
                         self.inner.config.resume_ttl,
-                        self.inner.config.connection_ttl,
+                        self.inner.config.connection_idle_timeout,
                     )
                 })
             });
@@ -82,7 +82,7 @@ impl LivecellRuntime {
             let include_pages = state.live_pages(
                 now,
                 self.inner.config.resume_ttl,
-                self.inner.config.connection_ttl,
+                self.inner.config.connection_idle_timeout,
             );
             if include_pages.is_empty() {
                 continue;

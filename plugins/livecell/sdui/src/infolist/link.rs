@@ -1,4 +1,4 @@
-//! 地址 entry：取值本身就是外发地址，渲染成链接。地址过 `safe_href` 白名单，被拒时退回纯文本，
+//! 地址 entry：取值本身就是外发地址，渲染成链接。地址过 `is_safe_href` 白名单，被拒时退回纯文本，
 //! 记录里的 `javascript:` 因此不会变成一次点击即执行。
 
 use super::builders::entry_builders;
@@ -54,7 +54,7 @@ impl InfolistEntry for UrlEntry {
         if let Some(limit) = self.limit {
             text = truncate(&text, limit);
         }
-        if !crate::url::safe_href(&href) {
+        if !crate::url::is_safe_href(&href) {
             return prepared.text_or_placeholder(&text);
         }
         let entry = prepared.entry();

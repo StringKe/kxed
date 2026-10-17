@@ -94,5 +94,5 @@ pub(crate) fn delivering_runtime(ctx: &AppCtx) -> std::result::Result<Arc<Runtim
 
 /// 没有 runtime 视图的上下文（离线命令）才用它判断命令进程；有视图时读 [`RuntimeViewState::command_process`]。
 pub(crate) fn offline_command_process(ctx: &AppCtx) -> bool {
-    CommandProcess::active(&ctx.app_state())
+    CommandProcess::is_active(&ctx.app_state())
 }

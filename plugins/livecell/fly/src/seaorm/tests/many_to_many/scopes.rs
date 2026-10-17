@@ -28,7 +28,12 @@ pub(in super::super) async fn scope_and_concurrency(db: &DatabaseConnection) {
     for admitted in allowed {
         admitted.store(false, Ordering::SeqCst);
         assert!(source.load(&TableQuery::new()).await.is_err());
-        assert!(relation.find(&viewer, owner, tag.0).await.is_err());
+        assert!(relation
+            .find(&viewer, owner, tag.0)
+            .await
+            .ok()
+            .flatten()
+            .is_none());
         assert!(relation
             .attach(&viewer, owner, tag.0, &pivot)
             .await
@@ -62,7 +67,12 @@ pub(in super::super) async fn scope_and_concurrency(db: &DatabaseConnection) {
         source.load(&TableQuery::new()).await.unwrap().total(),
         Some(0)
     );
-    assert!(relation.find(&viewer, owner, tag.0).await.is_err());
+    assert!(relation
+        .find(&viewer, owner, tag.0)
+        .await
+        .ok()
+        .flatten()
+        .is_none());
     assert!(relation
         .update_pivot(&viewer, owner, tag.0, &json!({"rank":7}))
         .await
@@ -91,7 +101,12 @@ pub(in super::super) async fn scope_and_concurrency(db: &DatabaseConnection) {
         .attach(&viewer, owner, tag.0, &pivot)
         .await
         .is_err());
-    assert!(relation.find(&viewer, owner, tag.0).await.is_err());
+    assert!(relation
+        .find(&viewer, owner, tag.0)
+        .await
+        .ok()
+        .flatten()
+        .is_none());
     assert!(relation.detach(&viewer, owner, tag.0).await.is_err());
     assert_eq!(
         note_tag::Entity::find()

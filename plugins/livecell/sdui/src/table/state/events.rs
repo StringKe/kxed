@@ -57,7 +57,7 @@ impl TableState {
         if !applied {
             return TableEvent::Ignored;
         }
-        if self.query.same_data(&before) {
+        if self.query.has_same_data(&before) {
             return TableEvent::Unchanged;
         }
         if self.deselect_on_reload {

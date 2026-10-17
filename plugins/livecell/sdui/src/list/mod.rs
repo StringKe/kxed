@@ -128,7 +128,7 @@ impl List {
         self
     }
 
-    /// 标题链接。地址过 `safe_href` 白名单，被拒时标题渲染成纯文本。
+    /// 标题链接。地址过 `is_safe_href` 白名单，被拒时标题渲染成纯文本。
     pub fn url(mut self, url: impl IntoClosure<String>) -> Self {
         self.url = Some(url.into_closure());
         self

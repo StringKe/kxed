@@ -6,7 +6,7 @@ use kxed_livecell_fly::sdui::{
 use kxed_livecell_fly::seaorm::{RecordKey, SeaOrmStore, record_key};
 use kxed_livecell_fly::{
     ActionScope, ActionTarget, ResourceAccess, ResourceAction, ResourceContract, ResourceError,
-    ResourceRoutes,
+    ResourceErrorKind, ResourceRoutes,
 };
 use serde_json::{Value, json};
 
@@ -59,7 +59,10 @@ impl ResourceContract for Notes {
     }
 
     async fn find(&self, viewer: &Viewer, id: &Self::Id) -> Result<Self::Record, ResourceError> {
-        Ok(self.0.find(viewer, id.0).await?)
+        self.0
+            .find(viewer, id.0)
+            .await?
+            .ok_or_else(|| ResourceError::operation(ResourceErrorKind::NotFound))
     }
 
     async fn create(&self, viewer: &Viewer, data: &Value) -> Result<Self::Id, ResourceError> {
@@ -100,7 +103,10 @@ impl ResourceContract for Notes {
         let Some(id) = id.filter(|_| action == "rename" && viewer.is_authenticated()) else {
             return Ok(false);
         };
-        self.0.find(viewer, id.0).await?;
+        self.0
+            .find(viewer, id.0)
+            .await?
+            .ok_or_else(|| ResourceError::operation(ResourceErrorKind::NotFound))?;
         Ok(true)
     }
 

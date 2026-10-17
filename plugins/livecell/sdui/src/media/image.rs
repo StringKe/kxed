@@ -1,4 +1,4 @@
-//! `Image`：独立图片组件。`src` 走 `safe_href` 白名单，被拒或运行期加载失败都回退到
+//! `Image`：独立图片组件。`src` 走 `is_safe_href` 白名单，被拒或运行期加载失败都回退到
 //! `fallback`；失败回退靠 `data-livecell-hide-broken` 把 `<img>` 藏起来。
 
 use super::media_style;
@@ -94,7 +94,7 @@ impl Image {
         self
     }
 
-    /// `src` 缺失、被 `safe_href` 拒绝或运行期加载失败时显示的内容，缺省是一个占位图形。
+    /// `src` 缺失、被 `is_safe_href` 拒绝或运行期加载失败时显示的内容，缺省是一个占位图形。
     pub fn fallback(mut self, fallback: impl IntoClosure<Html>) -> Self {
         self.fallback = Some(fallback.into_closure());
         self
@@ -118,7 +118,7 @@ impl Image {
     fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
         let alt = self.alt.get(ctx);
         let source = self.src.get(ctx);
-        let safe = !source.is_empty() && crate::url::safe_href(&source);
+        let safe = !source.is_empty() && crate::url::is_safe_href(&source);
         let fallback = self
             .fallback
             .as_ref()

@@ -20,7 +20,7 @@ pub(in crate::docs_check) const REMOVED: &[(&str, &str)] = &[
     ("emit_durable_in", "ctx.emit(event).within(&txn)"),
     ("emit_durable_with_key", "ctx.emit(event).key(..)"),
     ("emit_durable", "ctx.emit(event)"),
-    ("AppCtxDurableEvents", "AppCtxEvents"),
+    ("AppCtxDurableEvents", "AppCtxEvent"),
     ("EmitDurableError", "EmitError"),
     ("EmitDurable", "Emit"),
     ("durable_delivery_key", "TaskCtx::delivery_key()"),

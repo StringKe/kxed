@@ -59,7 +59,7 @@ impl Plugin for NotifyPlugin {
         })?;
         let store = ctx.provide(NotifyStore::new(db))?;
         // 命令进程不自动迁移，`migrate up` 自己就要先启动全部 plugin：缺表只在服务进程判定。
-        let command = CommandProcess::active(&ctx.app_state());
+        let command = CommandProcess::is_active(&ctx.app_state());
         if !command {
             store.check_tables().await.map_err(missing_tables)?;
         }

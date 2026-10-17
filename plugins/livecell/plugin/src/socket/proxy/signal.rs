@@ -16,7 +16,7 @@ pub(super) async fn owner_gone(
     viewer: &Viewer,
     tracked: &TrackedPage,
 ) {
-    if forward.recovery_enabled() {
+    if forward.is_recovery_enabled() {
         let body = gone_response_body(&tracked.page, tracked.revision, Some(&tracked.event_id));
         signal(socket, runtime, viewer, tracked, body).await;
     }

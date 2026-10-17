@@ -3,7 +3,10 @@ use super::*;
 const FRAMES: u32 = 200;
 
 async fn open_connections(http: std::net::SocketAddr) -> u64 {
-    metric_value(&http_get(http, "/metrics").await.1, "kxed_connections")
+    metric_value(
+        &http_get(http, "/metrics").await.1,
+        "kxed_connection_registered",
+    )
 }
 
 /// handler 返回后连接进入 FIFO drain：已入队的帧按序写完，之后才关闭 socket。

@@ -56,7 +56,9 @@ async fn preempted_udp_binding_is_released_by_next_datagram_instead_of_renewed()
     runtime.touch_udp(0, src);
     assert!(runtime.udp_bindings.is_empty());
     assert_eq!(runtime.fabric.connection_count(), 1);
-    assert!(runtime.render_metrics().contains("kxed_connections 1"));
+    assert!(runtime
+        .render_metrics()
+        .contains("kxed_connection_registered 1"));
 
     runtime
         .bind_udp(0, src, uid.clone())
@@ -99,7 +101,7 @@ async fn udp_bindings_admit_exactly_their_capacity_and_free_a_slot_on_eviction()
         Err(Reject::Busy)
     );
     let metrics = runtime.render_metrics();
-    assert!(metrics.contains(&format!("kxed_udp_bindings {CAPACITY}\n")));
+    assert!(metrics.contains(&format!("kxed_udp_binding_in_flight {CAPACITY}\n")));
     assert!(metrics.contains("kxed_udp_binding_admission_reject_total{reason=\"capacity\"} 1"));
     assert!(runtime.fabric.presence().get(&udp_uid(CAPACITY)).is_none());
 

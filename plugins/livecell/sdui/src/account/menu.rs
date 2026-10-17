@@ -191,7 +191,7 @@ impl UserMenu {
     fn avatar_html(&self, ctx: &ClosureCtx<'_>) -> Html {
         let classes = ElementKind::USER_MENU_AVATAR.default_classes();
         if let Some(url) = self.avatar.as_ref().map(|url| url.get(ctx)) {
-            if crate::url::safe_href(&url) && !url.is_empty() {
+            if crate::url::is_safe_href(&url) && !url.is_empty() {
                 return HtmlImg::new()
                     .class(classes)
                     .src(url)

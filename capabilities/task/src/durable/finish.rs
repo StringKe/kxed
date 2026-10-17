@@ -50,7 +50,7 @@ impl FinishAttempts {
 
     /// 重试回 false 且此前有结果不明的提交时读回记录：终态与结果都等于本机提交的内容，胜出的就是那一次。
     /// 租约过期后另一进程重跑并写入逐字节相同的结果时两边都会计数，这一窗口不做区分。
-    pub async fn won(
+    pub async fn has_won(
         &self,
         won: bool,
         store: &dyn TaskStore,

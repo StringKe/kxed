@@ -219,7 +219,7 @@ runtime_assert_private_metrics() {
   local metrics="$1" split="$2" pattern
   for pattern in \
     '^kxed_ready' \
-    '^kxed_connections' \
+    '^kxed_connection_registered' \
     '^kxed_fabric_sessions' \
     '^kxed_fabric_live_nodes' \
     '^kxed_task_scheduled_items' \

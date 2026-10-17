@@ -8,7 +8,11 @@ pub(in super::super) async fn crud_and_pivot(db: &DatabaseConnection) {
     let foreign_owner = owner(db, &beta, "Foreign").await;
     let relation = relation(db, admitted());
     let first_tag = relation.create(&alpha, first, &json!({"name":"100%_blue", "tenant_id":"many-beta", "secret":"injected"}), &json!({"rank":1, "note_id":foreign_owner, "tag_id":999, "tenant_id":"many-beta", "secret":"injected"})).await.unwrap();
-    let (record, pivot) = relation.find(&alpha, first, first_tag.0).await.unwrap();
+    let (record, pivot) = relation
+        .find(&alpha, first, first_tag.0)
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(record.tenant_id, alpha.tenant().unwrap());
     assert_eq!(record.secret, "private");
     assert_eq!((pivot.note_id, pivot.tag_id), (first, first_tag.0));
@@ -32,8 +36,18 @@ pub(in super::super) async fn crud_and_pivot(db: &DatabaseConnection) {
         .kind(),
         ResourceErrorKind::Conflict
     );
-    assert!(relation.find(&alpha, second, first_tag.0).await.is_err());
-    assert!(relation.find(&beta, first, first_tag.0).await.is_err());
+    assert!(relation
+        .find(&alpha, second, first_tag.0)
+        .await
+        .ok()
+        .flatten()
+        .is_none());
+    assert!(relation
+        .find(&beta, first, first_tag.0)
+        .await
+        .ok()
+        .flatten()
+        .is_none());
     let foreign_tag = tags(db)
         .create(&beta, &json!({"name":"Foreign"}))
         .await
@@ -56,7 +70,11 @@ pub(in super::super) async fn crud_and_pivot(db: &DatabaseConnection) {
         )
         .await
         .unwrap();
-    let (record, pivot) = relation.find(&alpha, first, first_tag.0).await.unwrap();
+    let (record, pivot) = relation
+        .find(&alpha, first, first_tag.0)
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(record.name, "Updated");
     assert_eq!(
         (pivot.note_id, pivot.tag_id, pivot.rank),
@@ -90,6 +108,7 @@ pub(in super::super) async fn crud_and_pivot(db: &DatabaseConnection) {
         relation
             .find(&alpha, first, first_tag.0)
             .await
+            .unwrap()
             .unwrap()
             .0
             .name,
@@ -222,14 +241,31 @@ pub(in super::super) async fn crud_and_pivot(db: &DatabaseConnection) {
         .await
         .unwrap();
     assert!(relation.delete(&alpha, first, first_tag.0).await.is_err());
-    assert!(relation.find(&alpha, first, first_tag.0).await.is_ok());
-    assert!(relation.find(&alpha, second, first_tag.0).await.is_ok());
+    assert!(relation
+        .find(&alpha, first, first_tag.0)
+        .await
+        .is_ok_and(|found| found.is_some()));
+    assert!(relation
+        .find(&alpha, second, first_tag.0)
+        .await
+        .is_ok_and(|found| found.is_some()));
     relation.detach(&alpha, second, first_tag.0).await.unwrap();
-    assert!(tags(db).find(&alpha, first_tag.0).await.is_ok());
+    assert!(tags(db)
+        .find(&alpha, first_tag.0)
+        .await
+        .is_ok_and(|found| found.is_some()));
     relation.delete(&alpha, first, first_tag.0).await.unwrap();
-    assert!(tags(db).find(&alpha, first_tag.0).await.is_err());
+    assert!(tags(db)
+        .find(&alpha, first_tag.0)
+        .await
+        .ok()
+        .flatten()
+        .is_none());
     relation.detach(&alpha, first, second_tag.0).await.unwrap();
-    assert!(tags(db).find(&alpha, second_tag.0).await.is_ok());
+    assert!(tags(db)
+        .find(&alpha, second_tag.0)
+        .await
+        .is_ok_and(|found| found.is_some()));
     assert_eq!(
         relation
             .records(&alpha, first)

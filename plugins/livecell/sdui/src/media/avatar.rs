@@ -94,7 +94,7 @@ impl Avatar {
         );
         if let Some(src) = &self.src {
             let source = src.get(ctx);
-            if !source.is_empty() && crate::url::safe_href(&source) {
+            if !source.is_empty() && crate::url::is_safe_href(&source) {
                 root = root.child(
                     HtmlImg::new()
                         .class(AVATAR_IMAGE.default_classes())

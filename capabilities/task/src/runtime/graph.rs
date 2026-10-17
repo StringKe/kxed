@@ -82,7 +82,7 @@ impl RuntimeShared {
     }
 
     pub(super) fn finish_map(&self, root: Arc<GraphRoot>, report: MapReport) {
-        if report.all_succeeded() {
+        if report.has_all_succeeded() {
             let outcome = match encode_payload(&report, root.result_limit) {
                 Ok(bytes) => StoredOutcome::Succeeded(bytes),
                 Err(_) => StoredOutcome::FailedResultTooLarge {

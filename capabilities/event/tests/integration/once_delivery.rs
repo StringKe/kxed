@@ -1,7 +1,7 @@
 use kxed_core::plugin::PluginManager;
 use kxed_core::{execution_origin, within_execution_origin, AppCtx, ExecutionOrigin};
 use kxed_event::{
-    decode_payload, event_json_result, AppCtxFanout, Bytes, Event, EventCodecRegistration,
+    decode_payload, event_json_result, AppCtxEventFanout, Bytes, Event, EventCodecRegistration,
     EventJsonError, EventOn, EventOnOutcome, EventPlugin, EventService, OnDelivery, OnFuture,
 };
 use kxed_fabric::{

@@ -34,7 +34,7 @@ pub struct LivecellLimits {
     pub unconnected_ttl: Duration,
     pub sweep_interval: Duration,
     /// 活跃连接被视为存活的窗口；本地连接每帧刷新，远端连接由宿主 keepalive 刷新。
-    pub connection_ttl: Duration,
+    pub connection_idle_timeout: Duration,
     /// 每个 page 的 field store 序列化字节上限；会越过它的写入整条拒绝，store 不变。
     pub max_field_store_bytes: usize,
     /// 单 page 同时在途的命令数（含持锁执行的一条），超出直接回 Busy，慢 page 的锁队列因此有界。
@@ -84,7 +84,7 @@ impl Default for LivecellLimits {
             resume_ttl: Duration::from_secs(300),
             unconnected_ttl: Duration::from_secs(60),
             sweep_interval: Duration::from_secs(30),
-            connection_ttl: Duration::from_secs(30),
+            connection_idle_timeout: Duration::from_secs(30),
             max_field_store_bytes: 1024 * 1024,
             max_queued_commands_per_page: 8,
             max_queued_commands_per_session: 32,
@@ -225,7 +225,7 @@ impl LivecellLimits {
             ("resume_ttl", self.resume_ttl),
             ("unconnected_ttl", self.unconnected_ttl),
             ("sweep_interval", self.sweep_interval),
-            ("connection_ttl", self.connection_ttl),
+            ("connection_idle_timeout", self.connection_idle_timeout),
             ("command_timeout", self.command_timeout),
             ("drop_timeout", self.drop_timeout),
         ] {

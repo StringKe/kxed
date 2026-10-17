@@ -67,4 +67,7 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("KxedFabricGossipAuthReject", "KxedFabricGossipAuthRejected", "observability-names"),
     ("KxedFabricMeshTickStall", "KxedFabricMeshTickStalled", "observability-names"),
     ("KxedListenerErrors", "KxedListenerFailed", "observability-names"),
+    ("kxed_connections_open", "kxed_connection_in_flight", "connection-metric-names"),
+    ("kxed_connections", "kxed_connection_registered", "connection-metric-names"),
+    ("kxed_udp_bindings", "kxed_udp_binding_in_flight", "connection-metric-names"),
 ];

@@ -4,7 +4,7 @@ mod effect;
 mod error;
 mod limits;
 
-pub use ack::{command_ack_frame, command_ack_requested, probe_frame_id};
+pub use ack::{command_ack_frame, is_command_ack_requested, probe_frame_id};
 pub use client::{ClientKind, ClientMessage, ComponentCall, ComponentUpdate, DecodedMessage};
 pub use effect::{Dispatch, Effect, RemountReason, ServerMessage};
 pub use error::CommandError;

@@ -41,7 +41,7 @@ macro_rules! entry_common_builders {
                 self.entry.tooltip = Some(tooltip.into_closure());
                 self
             }
-            /// 把值包成链接。地址过 `safe_href` 白名单，被拒时只渲染值本身。
+            /// 把值包成链接。地址过 `is_safe_href` 白名单，被拒时只渲染值本身。
             pub fn url(mut self, url: impl $crate::IntoClosure<String>) -> Self {
                 self.entry.url = Some(url.into_closure());
                 self

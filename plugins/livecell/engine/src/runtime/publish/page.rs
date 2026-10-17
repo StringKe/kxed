@@ -98,7 +98,7 @@ impl LivecellRuntime {
             RenderOperation::Event,
             &state.field_store,
             Snapshot {
-                restore: self.inner.recovery_enabled(),
+                restore: self.inner.is_recovery_enabled(),
                 max_store_bytes: self.inner.max_store_bytes(),
                 known_sensitive: &mut known_sensitive,
                 collections: &mut collections,

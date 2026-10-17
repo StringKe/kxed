@@ -231,7 +231,7 @@ async fn changing_the_query_invalidates_the_selection() {
     let search = table.field_target("search");
     let outcome = table.handle_event(&update(&search, json!("row"))).await;
     assert_eq!(outcome, TableEvent::Reload);
-    assert!(table.selection_is_stale());
+    assert!(table.is_selection_stale());
     assert!(table.selected(&before.ctx()).is_empty());
 
     let selected = table.field_target(KEY_SELECTED);
@@ -240,7 +240,7 @@ async fn changing_the_query_invalidates_the_selection() {
         TableEvent::Unchanged
     );
     let after = Render::new(json!({"$table": {"users": {"selected": ["2"]}}}));
-    assert!(!table.selection_is_stale());
+    assert!(!table.is_selection_stale());
     assert_eq!(table.selected(&after.ctx()), vec!["2"]);
 }
 
@@ -254,7 +254,7 @@ async fn a_table_can_keep_its_selection_across_queries() {
         table.handle_event(&update(&search, json!("row"))).await,
         TableEvent::Reload
     );
-    assert!(!table.selection_is_stale());
+    assert!(!table.is_selection_stale());
     assert_eq!(table.selected(&render.ctx()), vec!["1"]);
 }
 
@@ -268,9 +268,9 @@ async fn toggling_a_column_is_applied_without_a_reload() {
     let outcome = table.apply_event(&update(&columns, json!(["name", "status"])));
     assert_eq!(outcome, TableEvent::Unchanged);
     assert!(outcome.is_applied());
-    assert!(table.query().column_visible("name", true));
-    assert!(!table.query().column_visible("email", false));
-    assert!(!table.selection_is_stale());
+    assert!(table.query().is_column_visible("name", true));
+    assert!(!table.query().is_column_visible("email", false));
+    assert!(!table.is_selection_stale());
     assert!(table.page_url(1).contains("users_cols=name%2Cstatus"));
 }
 
@@ -334,7 +334,7 @@ async fn changing_the_source_discards_records_totals_and_selection() {
     table.set_source(Arc::new(MemoryRecords::new([json!({"id": 99})])));
     assert!(table.records().is_empty());
     assert_eq!(table.snapshot().total(), None);
-    assert!(table.selection_is_stale());
+    assert!(table.is_selection_stale());
     table.load().await;
     assert_eq!(table.records()[0].key(), "99");
     assert_eq!(table.snapshot().total(), Some(1));

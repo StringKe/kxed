@@ -147,7 +147,7 @@ enum Marking {
 fn item_control(item: &ResolvedItem, ctx: &ClosureCtx<'_>) -> Html {
     let content = item_content(item, ctx);
     let mark = marking(item, ctx);
-    if item.url_path().is_empty() || !crate::url::safe_href(item.url_path()) {
+    if item.url_path().is_empty() || !crate::url::is_safe_href(item.url_path()) {
         let mut text = HtmlSpan::new().class(ElementKind::NAV_ITEM.default_classes());
         if mark == Marking::Trail {
             text = text.data("kxed-trail", "true");

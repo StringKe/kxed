@@ -541,7 +541,7 @@ let config = ConfigLoader::testing().with_override("database.url", database.url(
 
 - `admin_url` 是有建库权限的 `postgres://`、`postgresql://` 或 `mysql://` 连接串，它自己指向的库不被改动。新库名是 `kxed_test_` 加 32 位十六进制，`url()` 只把连接串的库名换成它。
 - 值被丢弃时删库并等删除完成；PostgreSQL 用 `DROP DATABASE ... WITH (FORCE)`（13 及以上）断开还连着的连接。`drop_database().await` 显式删除并返回结果。测试进程被杀掉时库会留下，按 `kxed_test_` 前缀清理。
-- 环境变量 `KXED_TEST_KEEP_DATABASE` 设成非空值时丢弃不删库，用来查看失败用例留下的数据。
+- 环境变量 `KXED_TEST_SEAORM_KEEP_DATABASE` 设成非空值时丢弃不删库，用来查看失败用例留下的数据。
 - 隔离单位是库，不是事务：被测代码里的事务、`.within` 与 Task 领取的行为和生产相同。并行的测试与并行的测试进程各建各的库，互不可见。
 
 ## 审计实体

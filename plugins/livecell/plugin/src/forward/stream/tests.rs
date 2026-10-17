@@ -38,11 +38,11 @@ impl LivecellMesh for OwnerLoop {
         self.membership.subscribe()
     }
 
-    fn cluster_configured(&self) -> bool {
+    fn is_cluster_configured(&self) -> bool {
         true
     }
 
-    fn cluster_observed(&self) -> bool {
+    fn is_cluster_observed(&self) -> bool {
         true
     }
 

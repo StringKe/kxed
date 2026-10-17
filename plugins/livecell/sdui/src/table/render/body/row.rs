@@ -46,7 +46,7 @@ pub(super) fn render(
         };
         lead += 1;
     }
-    if frame.expandable() {
+    if frame.is_expandable() {
         row = row.child(expand_cell(frame, lead, record));
         lead += 1;
     }

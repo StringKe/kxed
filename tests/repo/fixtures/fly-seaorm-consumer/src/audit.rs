@@ -99,7 +99,7 @@ pub async fn verify(db: &DatabaseConnection) {
         .unwrap()
         .unwrap();
     assert_eq!(removed.deleted_by_id, Some(created.created_by_id));
-    assert!(store.find(&editor, id).await.is_err());
+    assert!(store.find(&editor, id).await.ok().flatten().is_none());
     let page = store.list(&editor, &TableQuery::new()).await.unwrap();
     assert_eq!(page.total(), Some(0));
 }

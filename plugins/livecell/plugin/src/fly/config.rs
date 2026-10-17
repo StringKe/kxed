@@ -8,7 +8,7 @@ use std::time::Duration;
 pub struct FlyAccountConfig {
     /// 密码通过后等待第二因素的有效期。
     #[serde(with = "humantime_serde")]
-    pub challenge_ttl: Duration,
+    pub challenge_lifetime: Duration,
     pub max_form_bytes: usize,
     pub max_credential_bytes: usize,
     /// `FlyAccountPlugin::seaorm` 加密 TOTP 密钥用的 32 字节密钥，64 个十六进制字符。不写时从 `app.key` 派生，
@@ -39,7 +39,7 @@ impl ConfigSection for FlyAccountConfig {
 
     fn defaults() -> Value {
         json!({
-            "challenge_ttl": "5m",
+            "challenge_lifetime": "5m",
             "max_form_bytes": 16384,
             "max_credential_bytes": 1024,
             "totp_issuer": "kxed"
@@ -49,8 +49,8 @@ impl ConfigSection for FlyAccountConfig {
     fn validate(&self) -> Result<(), ConfigError> {
         ConfigError::ensure_duration_range(
             Self::NAMESPACE,
-            "challenge_ttl",
-            self.challenge_ttl,
+            "challenge_lifetime",
+            self.challenge_lifetime,
             Duration::from_secs(30),
             Duration::from_secs(900),
         )?;

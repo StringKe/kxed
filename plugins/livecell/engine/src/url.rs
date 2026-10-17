@@ -20,7 +20,7 @@ pub(crate) fn is_content_addressed_asset(url: &str) -> bool {
 
 /// 相对路径放行，显式 scheme 只放行 http 与 https：javascript:、data: 与 vbscript:
 /// 落进 href 或 Redirect 就是一次点击即执行。
-pub fn safe_href(url: &str) -> bool {
+pub fn is_safe_href(url: &str) -> bool {
     if url.chars().any(char::is_control) {
         return false;
     }

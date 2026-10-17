@@ -24,7 +24,7 @@ impl HttpDrainSignal {
 }
 
 pub use connection::ConnectionSink;
-pub use departure::peer_departed_io;
+pub use departure::is_peer_departure;
 pub use handler_panic::{
     catch_handler_panic, catch_handler_panic_sync, install_handler_panic_hook,
     take_handler_panic_location, within_handler, within_handler_future, CaughtPanic,

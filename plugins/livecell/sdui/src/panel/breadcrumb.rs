@@ -160,7 +160,7 @@ impl Breadcrumb {
     fn entry(&self, item: &BreadcrumbItem, ctx: &ClosureCtx<'_>, current: bool) -> Html {
         let text = item.label.get(ctx);
         let body = match (&item.url, current) {
-            (Some(url), false) if crate::url::safe_href(url) => HtmlA::new()
+            (Some(url), false) if crate::url::is_safe_href(url) => HtmlA::new()
                 .class(ElementKind::BREADCRUMB_LINK.default_classes())
                 .href(url.clone())
                 .data("livecell-navigate", "")
