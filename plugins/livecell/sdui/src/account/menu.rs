@@ -1,9 +1,9 @@
 //! 用户菜单：头像加显示名的触发器，下拉里放若干动作与链接。
-//! 触发器与面板共用一个 Alpine 作用域，展开状态只活在浏览器，服务端不感知。
+//! 开合与键盘行为同 SDUI Menu（见 `dropdown`），展开状态只活在浏览器，服务端不感知。
 
-use crate::account::assets::account_assets;
+use crate::account::assets::menu_assets;
+use crate::account::dropdown::{self, DropdownIds};
 use crate::actions::{action_chrome_builders, ActionChrome, ActionGroupAlignment};
-use crate::overlay::DROPDOWN_TRANSITION;
 use crate::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
 use crate::{Action, Html, HtmlButton, HtmlDiv, HtmlHr, HtmlImg, HtmlSpan, Link, ToHtml};
 
@@ -28,7 +28,7 @@ pub struct UserMenu {
 impl UserMenu {
     pub fn make(display_name: impl IntoClosure<String>) -> Self {
         let mut chrome = ActionChrome::new(display_name);
-        chrome.assets = account_assets();
+        chrome.assets = menu_assets();
         Self {
             chrome,
             avatar: None,
@@ -68,14 +68,17 @@ impl UserMenu {
 
     pub fn action(mut self, action: Action) -> Self {
         self.items.push(UserMenuItem::Action(Box::new(
-            action.extra_attribute("role", "menuitem"),
+            action
+                .extra_attribute("role", "menuitem")
+                .extra_attribute("tabindex", "-1"),
         )));
         self
     }
 
     pub fn link(mut self, link: Link) -> Self {
         self.items.push(UserMenuItem::Link(Box::new(
-            link.extra_attribute("role", "menuitem"),
+            link.extra_attribute("role", "menuitem")
+                .extra_attribute("tabindex", "-1"),
         )));
         self
     }
@@ -85,7 +88,7 @@ impl UserMenu {
         self
     }
 
-    /// 菜单在页面上的稳定标识，morph 据此保住展开状态。
+    /// 菜单在页面上的稳定标识，决定面板 id 与 morph 身份；缺省取显示名，同一页上有两个用户菜单时必须给出不同的 key。
     pub fn key(mut self, key: impl IntoClosure<String>) -> Self {
         self.key = Some(key.into_closure());
         self
@@ -112,42 +115,39 @@ impl UserMenu {
         if !self.chrome.is_rendered(ctx) {
             return Html::default();
         }
-        let mut wrapper = HtmlDiv::new()
-            .class(ElementKind::USER_MENU.default_classes())
-            .attr("x-data", "{open:false}")
-            .attr("x-on:keydown.escape", "open=false")
-            .child(self.trigger(ctx))
-            .child(self.panel(ctx));
-        if let Some(key) = &self.key {
-            wrapper = wrapper.data("livecell-key", format!("user-menu:{}", key.get(ctx)));
+        let key = self.key.as_ref().map(|key| key.get(ctx));
+        let ids = DropdownIds::new(
+            ElementKind::USER_MENU.default_classes(),
+            key.as_deref().unwrap_or(&self.chrome.label_text(ctx)),
+        );
+        let mut wrapper =
+            dropdown::root(HtmlDiv::new().class(ElementKind::USER_MENU.default_classes()))
+                .child(self.trigger(ctx, &ids))
+                .child(self.panel(ctx, &ids));
+        if let Some(key) = key {
+            wrapper = wrapper.data("livecell-key", format!("user-menu:{key}"));
         }
         wrapper.to_html().with_assets(&self.chrome.assets)
     }
 
-    fn trigger(&self, ctx: &ClosureCtx<'_>) -> Html {
-        let mut trigger = HtmlButton::new()
-            .with_attributes(self.chrome.attributes(ctx, ElementKind::USER_MENU_TRIGGER))
-            .r#type("button")
-            .attr("aria-haspopup", "menu")
-            .attr("x-bind:aria-expanded", "open")
-            .attr("x-on:click", "open=!open")
-            .child(self.avatar_html(ctx));
+    fn trigger(&self, ctx: &ClosureCtx<'_>, ids: &DropdownIds) -> Html {
+        let mut trigger = dropdown::trigger(
+            HtmlButton::new()
+                .with_attributes(self.chrome.attributes(ctx, ElementKind::USER_MENU_TRIGGER)),
+            ids,
+        )
+        .child(self.avatar_html(ctx));
         if !self.chrome.hidden_label.get(ctx) {
             trigger = trigger.child(self.name_html(ctx));
         }
         trigger.to_html()
     }
 
-    fn panel(&self, ctx: &ClosureCtx<'_>) -> HtmlDiv {
-        let mut panel = HtmlDiv::new()
-            .class(ElementKind::USER_MENU_PANEL.default_classes())
-            .role("menu")
-            .attr("x-show", "open")
-            .attr("x-cloak", "")
-            .attr("x-on:click.outside", "open=false");
-        for (name, value) in DROPDOWN_TRANSITION {
-            panel = panel.attr(name, value);
-        }
+    fn panel(&self, ctx: &ClosureCtx<'_>, ids: &DropdownIds) -> HtmlDiv {
+        let mut panel = dropdown::panel(
+            HtmlDiv::new().class(ElementKind::USER_MENU_PANEL.default_classes()),
+            ids,
+        );
         panel = panel.child(self.header(ctx)).child(
             HtmlDiv::new()
                 .class(ElementKind::USER_MENU_ITEMS.default_classes())

@@ -148,7 +148,9 @@ cookie 必须为 `HttpOnly` 且 path 为 `/`；Secure、SameSite 与 expiry 使�
 
 登录、完成第二因素与租户切换都会轮换 session ID，并在存储确认写入后开放身份。第二因素已被 service 接受、认证记录却没写成（账户会话数或存储容量已满、存储不可用）时，host 在新 session 中保留这次已通过的挑战，到期前重新提交挑战页只重试写入认证记录，不再调用 `challenge`，也不再消耗 TOTP 时间步或恢复码；这次失败页的恢复入口指向挑战页，挑战页此时不再要求输入代码。认证记录写成与 `/logout` 都会删除 session 中的待完成挑战，同一浏览器其他 guard 仍登录、cookie session 被保留时也不例外；挑战过期或安全戳失效时 host 只删除待完成挑战，不清空 cookie session，其他 guard 的登录保持不变。`Viewer::auth_session()` 将页面身份绑定到这次登录；旧 cookie 和旧页面不能继承新身份。
 
-账户响应携带 `Cache-Control: no-store` 与 `Referrer-Policy: no-referrer`。表单在解析阶段就被拒绝（请求体超过上限、Content-Type 不是表单、缺少 `csrf` 或带有未知字段）时，返回同样带这两个头的账户失败页，状态码保留 413、415 或 422：413 说明提交的内容超过上限、请缩短输入，其余说明表单无法处理。CSRF 令牌缺失或失效是 `CsrfRejected`（403），失败页说明页面已过期。这两类失败的恢复入口都重新打开提交表单的那一页（登录页、两步验证页或账户页）。校验失败保留非敏感输入，密码和验证码要求重新输入。资料、改密、TOTP 与第二因素挑战表单的缺失、超长和两次新密码不一致是输入问题，以 HTTP 422 返回并显示在所提交表单的对应字段旁；只有凭据验证失败才报 `Invalid credentials`。无法回到表单的失败页按错误种类给出恢复入口：凭据失效（`InvalidCredentials`）、登录状态不能执行操作（`Denied`，如会话不属于账户 guard、挑战过期或安全戳已更换）与当前账户行已被删除（`NotFound`）链接到登录页，`CsrfRejected` 刷新提交表单的那一页，其余错误链接到账户页。
+账户响应携带 `Cache-Control: no-store` 与 `Referrer-Policy: no-referrer`。表单在解析阶段就被拒绝（请求体超过上限、Content-Type 不是表单、缺少 `csrf` 或带有未知字段）时，返回同样带这两个头的账户失败页，状态码保留 413、415 或 422：413 说明提交的内容超过上限、请缩短输入，其余说明表单无法处理。CSRF 令牌缺失或失效是 `CsrfRejected`（403），失败页说明页面已过期。这两类失败的恢复入口都重新打开提交表单的那一页（登录页、两步验证页或账户页）。校验失败保留非敏感输入，密码和验证码要求重新输入。资料、改密、TOTP 与第二因素挑战表单的缺失、超长和两次新密码不一致是输入问题，以 HTTP 422 返回并显示在所提交表单的对应字段旁；只有凭据验证失败才报 `Invalid credentials`。
+
+登录之后才能提交的账户表单（资料、改密、TOTP、租户切换）遇到会话已不成立时返回 401 `SignedOut`（GET 账户页仍转到登录页），结论页说明登录已结束、账户可能已被删除或停用、或已在别处退出：登录中的账户被删除、停用、改了安全戳，或认证记录被撤销（`fly user delete` 在删除后撤销），下一次请求都是这个结论，不报这次没有输入过的凭据错误；账户行在会话校验之后、service 调用之前被删除的竞态窗口里才是 404 `NotFound`。无法回到表单的失败页按错误种类给出恢复入口：凭据失效（`InvalidCredentials`）、登录已结束（`SignedOut`）、登录状态不能执行操作（`Denied`，如会话不属于账户 guard 或挑战的安全戳已更换）与账户行已被删除（`NotFound`）链接到登录页，`CsrfRejected` 刷新提交表单的那一页，其余错误链接到账户页。
 
 账户页的状态由 SDUI 反馈组件呈现。表单仍可重新提交时，服务端结论以 `Alert` 显示在表单上方：`RateLimited` 是警告，其余错误是错误提示，保存成功是成功提示；切换到不是成员的租户是 404 `NotMember`，提示留在账户页。无法回到表单的失败页由 `StatusView` 换成 `ResultView`：`Denied` 与 `CsrfRejected` 是 403 结论，`NotFound` 与 `NotMember` 是 404 结论，`RateLimited` 是警告结论，其余是错误结论，恢复入口放在结论的操作区。文案只取 `AccountError` 的公开描述，未知用户名、错误密码与已停用的账户得到同一提示。`RateLimited`（429）与 `Unavailable`（503）的表单页和结论页都带 `Retry-After`，分别为 30 s 与 1 s；其余失败是终局结论，不带该头。
 
@@ -169,6 +171,27 @@ service 必须承担以下持久化与并发合同：
 - `challenge` 收 `AccountLogin::Challenge` 给出的 `AccountPrincipal`，验证它的安全戳，并在共享存储中原子消费 TOTP 时间步或恢复码。并发请求不得重复使用同一代码；挑战默认 300 秒到期。验证失败按账户在共享存储中原子计数，超过上限返回 `AccountError::RateLimited`（HTTP 429）。计数不能只记在单个挑战或 session 上：已知密码的一方每次重新登录都得到新挑战，同一挑战的并发请求在 session 写回前也会各自通过读取。
 - `begin_totp` 验证当前密码，保存有期限的待启用密钥与恢复码；过期后 `confirm_totp` 拒绝启用并清掉待启用状态。`confirm_totp` 校验成功之前不能启用。凡是校验 TOTP 码或恢复码的入口（`challenge`、`confirm_totp`、`disable_totp`）都计入同一份每账户失败计数，超过上限返回 `RateLimited`；`disable_totp` 的密码复核成功不能清零这份计数，否则已知密码的一方每次带上正确密码就能无限次猜 6 位码。TOTP 密钥加密后落库，数据库泄露时第二因素不随之泄露。恢复码要有足够的熵（参考实现 80 bit），只保存逐条加盐的摘要，并且逐个只能使用一次。
 - 每次资料、密码、TOTP 与租户写入都验证可信 Viewer 和当前权限。`tenants` 的展示结果不替代 `select_tenant` 的授权。
+
+### AccountError 的出口
+
+同一个 `AccountError` 经三个出口呈现：宿主账户页按下表的状态码出结论页或表单提示；`FlyAdmin` 与 `fly` 命令转成 `AppErr`，命令的退出码由状态码决定（503 退出 69，其余退出 1），需要区分原因时读 `--json` 的 code；Resource service 里 `?` 账户调用时经 `From<AccountError> for ResourceError` 转成表中的种类，`NotFound` 与 `NotMember` 带账户自己的文案，其余取 Fly 内置的通用文案。`SignedOut` 与 `CsrfRejected` 只由宿主账户页产生，service 实现不返回它们，另外两个出口的值只为表完整。
+
+| 变体 | 账户页 | `FlyAdmin` 与 `fly` 命令 | Resource 页 |
+| --- | --- | --- | --- |
+| `InvalidCredentials` | 401 | 422（管理面按 id 操作，没有登录表单） | `Denied` |
+| `SignedOut` | 401 | 401 | `Denied` |
+| `Denied` | 403 | 403 | `Denied` |
+| `NotFound` | 404 | 404 `the account does not exist` | `NotFound` |
+| `NotMember` | 404 | 404 `the account is not a member of the tenant`，code `fly_member_not_found` | `NotFound` |
+| `CsrfRejected` | 403 | 403 | `Denied` |
+| `Conflict` | 409 | 409 | `Conflict` |
+| `UsernameTaken` | 409 | 409，code `username_taken` | `Conflict` |
+| `Referenced` | 409 | 409，code `account_referenced` | `Conflict` |
+| `PasswordRejected` | 422 | 422，code `password_too_short`，文案写出所用 service 的最短长度 | `Invalid` |
+| `InvalidName` | 422 | 422，code `fly_invalid_name` | `Invalid` |
+| `RateLimited` | 429，带 `Retry-After: 30` | 429 | `Failed` |
+| `Unavailable` | 503，带 `Retry-After: 1` | 503，命令退出 69 | `Failed` |
+| `WrongDatabase` | 500 | 500，code `account_transaction_database_mismatch` | `Failed` |
 
 ### 参考实现 SeaOrmAccountService
 
@@ -291,7 +314,7 @@ pass show app/alice | ./app fly user create alice
 | `AccountAdminRef` | 同一个实现方 | `AccountService::admin_ref` 返回 `Some(AccountAdminRef::new(self))`，框架经它调用实现 |
 | `FlyAdmin` | 写自己的账户命令的应用 | 用 `ctx.fly_accounts()?.admin()?` 取得，它只取句柄、不做授权检查；方法直接返回 `AppErr` |
 
-应用自己的账户命令在命令体里逐步写 `?`：`ctx.fly_accounts()?.admin()?.create_user(account).await?`。`FlyAdmin` 返回的 `AppErr` 与这组命令用同一份映射，退出码因此相同：`Unavailable` 退出 69，其余错误退出 1，需要区分原因时读 `--json` 的 code；同一批错误在 HTTP handler 里的状态码是 `NotFound` 404 `the account does not exist`，`NotMember` 404 `the account is not a member of the tenant`（code `fly_member_not_found`），`Denied` 403，`Conflict`、`UsernameTaken` 与 `Referenced` 409，`PasswordRejected` 与 `InvalidName` 422，`RateLimited` 429，`WrongDatabase` 500，`Unavailable` 503；应用接线错误（service 没有管理面的 `fly_admin_unsupported`、`delete_user_within` 遇到别的 service 的 `fly_account_service_mismatch`）是 500。`FlyAdmin` 的方法都按账户 id 操作，名字与参数类型与 auth 账户表的同类方法相同（`set_password` 收 `SecretString`），返回类型不同；auth 账户表另有面向当前登录者、带 `current` 的方法，Fly 没有对应方法；账户不存在是 404，见 [LAYOUT 的两套账户表对照](LAYOUT.md#两套账户表对照)。
+应用自己的账户命令在命令体里逐步写 `?`：`ctx.fly_accounts()?.admin()?.create_user(account).await?`。`FlyAdmin` 返回的 `AppErr` 与这组命令用同一份映射，退出码因此相同：`Unavailable` 退出 69，其余错误退出 1，需要区分原因时读 `--json` 的 code；同一批错误在 HTTP handler 里的状态码与 code 见 [AccountError 的出口](#accounterror-的出口)，其中 `InvalidCredentials` 是 422（账户页是 401），`Denied` 与 `CsrfRejected` 是 403；应用接线错误（service 没有管理面的 `fly_admin_unsupported`、`delete_user_within` 遇到别的 service 的 `fly_account_service_mismatch`）是 500。`FlyAdmin` 的方法都按账户 id 操作，名字与参数类型与 auth 账户表的同类方法相同（`set_password` 收 `SecretString`），返回类型不同；auth 账户表另有面向当前登录者、带 `current` 的方法，Fly 没有对应方法；账户不存在是 404，见 [LAYOUT 的两套账户表对照](LAYOUT.md#两套账户表对照)。
 
 code 的规则：与 auth `with_accounts()` 同一种失败用 auth 的 code（`username_taken`、`password_too_short`、`account_referenced`、`account_transaction_database_mismatch`），只有 Fly 有的失败带 `fly_` 前缀（名字规则还管显示名、租户与角色，所以是 `fly_invalid_name`；auth 账户表没有租户成员，所以不是成员是 `fly_member_not_found`）。直接持有 `AccountService` 的调用方写 `FlyAdmin::from(service.admin_ref().ok_or(..)?)`，密码被拒时报错同样写出最短长度。
 
@@ -321,7 +344,7 @@ code 的规则：与 auth `with_accounts()` 同一种失败用 auth 的 code（`
 
 表格要排序、筛选或展示表单外的列，详情要展示表单外的字段时，分别自己实现 `table`、`record_value` 与 `infolist`。
 
-service 的二次校验失败返回 `ResourceError::invalid(message)`，用 `on_field(name)` 标出字段；按字段规则校验时用 `ResourceError::from_validation(errors)` 把 `Validator::run_as` 的结果整张转成一个 `Invalid`，`field_errors()` 带全部字段的文案（按字段名排序），`field()` 是其中第一个，空表返回 `None`。`Invalid` 是输入问题，改了输入才会成功，不可重试；新建、编辑页与动作弹窗把带字段的 `Invalid` 文案只落在该字段下方并保留输入，不再弹通知。不带字段的写入失败（`Conflict`、`Failed`、`Denied` 与不带字段的 `Invalid`）显示在提交区上方带 `role="alert"` 的常驻提示里，下次提交时清除。唯一约束冲突仍是 `Conflict`。`From<RecordError>` 把 permanent 转成 `Invalid`，`Conflict` 经 `RecordError` 往返后因此读作 `Invalid`。
+service 的二次校验失败返回 `ResourceError::invalid(message)`，用 `on_field(name)` 标出字段；按字段规则校验时写 `ResourceError::validate(&Validator::from_schema(Self::form()), data, viewer)?`，一次调用按可信 viewer 跑全部规则，不合格时返回整张错误表转成的一个 `Invalid`；service 拿不到页面语言，文案是英文，已知请求语言（API handler、导入任务）时用 `validate_localized(.., &locale)`，规则文案与字段名按该语言从 SDUI 与应用的 `Builtin` 目录取。手里已有 `Validator::run_as` 的错误表时用 `ResourceError::from_validation(errors)` 转换，空表返回 `None`。`field_errors()` 带全部字段的文案（按字段名排序），`field()` 是其中第一个。`Invalid` 是输入问题，改了输入才会成功，不可重试；新建、编辑页与动作弹窗把带字段的 `Invalid` 文案只落在该字段下方并保留输入，不再弹通知。不带字段的写入失败（`Conflict`、`Failed`、`Denied` 与不带字段的 `Invalid`）显示在提交区上方带 `role="alert"` 的常驻提示里，下次提交时清除。唯一约束冲突仍是 `Conflict`。`From<RecordError>` 把 permanent 转成 `Invalid`，`Conflict` 经 `RecordError` 往返后因此读作 `Invalid`。
 
 `ListPage`、`CreatePage`、`EditPage`、`ViewPage` 通过 `ResourceRoutes` 交换 URL 和记录 ID。记录 ID 按单个路径段转义；ID 恰为 `create` 时，`view` 把首字母写成 `%63`，详情地址因此只匹配 `{id}` 而不落到新建页，但按解码路径裁决的 `AuthPlugin` 与 `AuthorizationPlugin` 规则看到的仍是 `/base/create`。ID 不能是 `.` 或 `..`：WHATWG URL 解析把这两个段及其 `%2E` 转义形式都当作点段折叠，服务端 `canonical_path` 对点段返回 400，因此这类记录没有可用的详情与编辑地址，业务 ID 需避开这两个值。编辑与详情每次 mount 重新取数；`mount_form` 的一次性副作用只在 `MountReason::Initial` 下执行。重挂会恢复表单输入并重新取得记录。
 
@@ -387,7 +410,7 @@ fn actions() -> Vec<ResourceAction> {
 
 service 仍须显式接受字段，在写入时检查租户、归属和业务条件。批量 service 负责事务与部分失败策略，Fly 不把多个写入自动包装成事务。业务副作用由 service 幂等约束，不能依赖页面事件的去重窗口。重挂只重建授权和恢复输入，不自动执行动作。完整自定义 service 示例见 [便签动作](../examples/livecell-foundation/src/notes/actions.rs)，SeaORM consumer 见 [SeaORM 动作 consumer](../tests/repo/fixtures/fly-seaorm-consumer/src/actions.rs)。
 
-动作要提交 Task、发布 Event、调用 Resident 或 push 时，service 在构造期持有 `LivecellPlugin::app_ctx()` 返回的 `LivecellAppCtx`，`run_action` 里写 `self.app.call(|app| async move { app.submit(..).await }).await?`，`?` 把失败按 `resource_error_of` 转成 `ResourceError`，日志只记错误码与失败分类，不写原文；句柄的可用时机与失败分类见 [Livecell 页面动作调用 kxed 能力](LIVECELL.md#页面动作调用-kxed-能力)。`From<LiveError> for ResourceError` 把 `LiveError` 的公开类别（无权、找不到、输入非法、冲突、结果未确认）连同组件文案转成对应的 `ResourceErrorKind`，其余类别转成内置的「操作失败」，原因只进日志。账户 service 的 `AccountError` 同样有到 `ResourceError` 的转换：凭据错误、`Denied` 与 `CsrfRejected` 转成 `Denied`，账户不存在（`NotFound`）与不是成员（`NotMember`）带着账户自己的文案转成 `NotFound`，页面因此把「找不到」与「无权」分开呈现，冲突转成 `Conflict`，限流与不可用转成 `Failed`。耗时工作提交成 Task 后立即返回，结果经列表重新取数或通知呈现，可运行示例见 [便签导出](../examples/livecell-foundation/src/notes/export.rs)。
+动作要提交 Task、发布 Event、调用 Resident 或 push 时，service 在构造期持有 `LivecellPlugin::app_ctx()` 返回的 `LivecellAppCtx`，`run_action` 里写 `self.app.call(|app| async move { app.submit(..).await }).await?`，`?` 把失败按 `resource_error_of` 转成 `ResourceError`，日志只记错误码与失败分类，不写原文；句柄的可用时机与失败分类见 [Livecell 页面动作调用 kxed 能力](LIVECELL.md#页面动作调用-kxed-能力)。`From<LiveError> for ResourceError` 把 `LiveError` 的公开类别（无权、找不到、输入非法、冲突、结果未确认）连同组件文案转成对应的 `ResourceErrorKind`，其余类别转成内置的「操作失败」，原因只进日志。账户 service 的 `AccountError` 同样有到 `ResourceError` 的转换，逐个变体见 [AccountError 的出口](#accounterror-的出口)：账户不存在（`NotFound`）与不是成员（`NotMember`）带着账户自己的文案转成 `NotFound`，页面因此把「找不到」与「无权」分开呈现。耗时工作提交成 Task 后立即返回，结果经列表重新取数或通知呈现，可运行示例见 [便签导出](../examples/livecell-foundation/src/notes/export.rs)。
 
 ## 关联 CRUD 页面
 

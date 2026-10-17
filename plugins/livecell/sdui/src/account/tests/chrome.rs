@@ -95,6 +95,44 @@ fn account_dropdowns_open_and_close_with_the_menu_slide() {
     }
 }
 
+/// 两个下拉与 SDUI Menu 共用 `kxedMenu` 与方向键漫游：触发器指向面板，面板以触发器命名，条目只经方向键获得焦点。
+#[test]
+fn account_dropdowns_share_the_menu_keyboard_wiring() {
+    let switcher = TenantSwitcher::make([
+        TenantChoice::new("acme", "Acme").current(),
+        TenantChoice::new("globex", "Globex"),
+    ])
+    .key("workspaces")
+    .render();
+    for (html, panel) in [
+        (menu().render().into_string(), "kxed-user-menu-Ada_Lovelace"),
+        (switcher.into_string(), "kxed-tenant-switcher-workspaces"),
+    ] {
+        assert!(html.contains("data-livecell-menu"), "{html}");
+        assert!(html.contains("x-data=\"kxedMenu("), "{html}");
+        assert!(
+            html.contains("x-on:keydown.escape=\"escape($event)\""),
+            "{html}"
+        );
+        assert!(
+            html.contains(&format!("aria-controls=\"{panel}\"")),
+            "{html}"
+        );
+        assert!(html.contains(&format!("id=\"{panel}\"")), "{html}");
+        assert!(
+            html.contains(&format!("aria-labelledby=\"{panel}-trigger\"")),
+            "{html}"
+        );
+        assert!(html.contains("x-ref=\"kxedMenuTrigger\""), "{html}");
+        assert!(html.contains("x-ref=\"kxedMenuPanel\""), "{html}");
+        assert_eq!(
+            html.matches("tabindex=\"-1\"").count(),
+            html.matches("role=\"menuitem\"").count() + 1,
+            "{html}"
+        );
+    }
+}
+
 #[test]
 fn tenant_ids_outside_the_path_segment_alphabet_never_become_links() {
     let html = TenantSwitcher::make([TenantChoice::new("../admin", "Escape")])

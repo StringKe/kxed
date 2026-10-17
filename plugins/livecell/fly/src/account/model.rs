@@ -42,19 +42,22 @@ pub struct PendingTotp {
     pub recovery_codes: Vec<String>,
 }
 
-/// 各变体在账户页、`FlyAdmin` 与命令、Resource 页三个出口的状态码写在变体上；Resource 页按 `ResourceErrorKind` 呈现。
+/// 变体只写语义；账户页、`FlyAdmin` 与 `fly` 命令、Resource 页三个出口的状态码见 docs/FLY.md 的「AccountError 的出口」表。
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AccountError {
-    /// 用户名不存在、密码或第二因素不符、账户已停用，四者同一结论，不透露账户是否存在、是否停用；账户页 401，Resource 页 `Denied`。
+    /// 用户名不存在、密码或第二因素不符、账户已停用，四者同一结论，不透露账户是否存在、是否停用。
     InvalidCredentials,
-    /// 当前登录状态不能执行这个账户操作：会话不属于账户 guard、两步验证挑战已失效或安全戳已更换；账户页与管理面 403，Resource 页 `Denied`。
+    /// 请求要求已登录，会话却已不成立：已退出或到期、认证记录已撤销、账户已删除或停用、安全戳已更换。
+    /// 只由宿主账户页产生，service 实现不返回它；凭据错误另是 `InvalidCredentials`。
+    SignedOut,
+    /// 当前登录状态不能执行这个账户操作：会话不属于账户 guard，或两步验证挑战签发之后安全戳已更换。
     Denied,
-    /// 按 id 操作的账户不存在，或当前登录者的账户行已被删除；账户页与管理面 404，Resource 页 `NotFound`。
+    /// 按 id 操作的账户不存在；登录者的账户行在会话校验之后、service 调用之前被删除时也是它。
     NotFound,
-    /// 账户存在，但不是这个租户的成员；账户页与管理面 404，Resource 页 `NotFound`。
+    /// 账户存在，但不是这个租户的成员。
     NotMember,
-    /// 账户页表单的 CSRF 令牌缺失或已失效，刷新页面重新提交即可；只由宿主账户页产生，账户 service 不返回。403，Resource 页 `Denied`。
+    /// 账户页表单的 CSRF 令牌缺失或已失效，刷新页面重新提交即可；只由宿主账户页产生，service 实现不返回它。
     CsrfRejected,
     /// 账户状态已被别处改动，例如待启用的 TOTP 已过期或已被确认。
     Conflict,
@@ -78,6 +81,7 @@ impl AccountError {
     pub const fn message_key(&self) -> &'static str {
         match self {
             Self::InvalidCredentials => "fly-account-invalid-credentials",
+            Self::SignedOut => "fly-account-signed-out",
             Self::Denied => "fly-account-denied",
             Self::NotFound => "fly-account-not-found",
             Self::NotMember => "fly-account-not-member",
@@ -98,6 +102,9 @@ impl std::fmt::Display for AccountError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter.write_str(match self {
             Self::InvalidCredentials => "Invalid credentials",
+            Self::SignedOut => {
+                "Your sign-in has ended; the account may have been deleted or disabled, or signed out elsewhere. Sign in again"
+            }
             Self::Denied => "Your current sign-in cannot perform this account action; sign in again",
             Self::NotFound => "The account does not exist; it may have been deleted",
             Self::NotMember => "The account is not a member of this tenant",
@@ -127,21 +134,23 @@ impl std::error::Error for AccountError {}
 impl From<AccountError> for crate::ResourceError {
     fn from(error: AccountError) -> Self {
         use crate::ResourceErrorKind as Kind;
-        if matches!(error, AccountError::NotFound | AccountError::NotMember) {
-            return Self::builtin(Kind::NotFound, error.message_key());
-        }
-        Self::operation(match error {
+        match error {
+            AccountError::NotFound | AccountError::NotMember => {
+                Self::builtin(Kind::NotFound, error.message_key())
+            }
             AccountError::InvalidCredentials
+            | AccountError::SignedOut
             | AccountError::Denied
-            | AccountError::CsrfRejected => Kind::Denied,
-            AccountError::NotFound | AccountError::NotMember => Kind::NotFound,
+            | AccountError::CsrfRejected => Self::operation(Kind::Denied),
             AccountError::Conflict | AccountError::UsernameTaken | AccountError::Referenced => {
-                Kind::Conflict
+                Self::operation(Kind::Conflict)
             }
-            AccountError::PasswordRejected | AccountError::InvalidName => Kind::Invalid,
+            AccountError::PasswordRejected | AccountError::InvalidName => {
+                Self::operation(Kind::Invalid)
+            }
             AccountError::RateLimited | AccountError::Unavailable | AccountError::WrongDatabase => {
-                Kind::Failed
+                Self::operation(Kind::Failed)
             }
-        })
+        }
     }
 }

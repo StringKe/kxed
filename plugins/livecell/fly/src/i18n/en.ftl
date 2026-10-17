@@ -86,6 +86,7 @@ fly-error-operation-failed = The operation failed; try again later
 
 fly-account-invalid-credentials = Invalid credentials
 fly-account-denied = Your current sign-in cannot perform this account action; sign in again
+fly-account-signed-out = Your sign-in has ended; the account may have been deleted or disabled, or signed out elsewhere. Sign in again
 fly-account-not-found = The account does not exist; it may have been deleted
 fly-account-not-member = The account is not a member of this tenant
 fly-account-csrf-rejected = This page has expired; reload it and submit again

@@ -86,6 +86,7 @@ fly-error-operation-failed = 操作失败，请稍后重试
 
 fly-account-invalid-credentials = 用户名或密码错误
 fly-account-denied = 当前登录状态不能执行这项账户操作，请重新登录
+fly-account-signed-out = 登录状态已失效，账户可能已被删除或停用，或已在别处退出，请重新登录
 fly-account-not-found = 账户不存在，可能已被删除
 fly-account-not-member = 这个账户不是该租户的成员
 fly-account-csrf-rejected = 页面已过期，请刷新页面后重新提交

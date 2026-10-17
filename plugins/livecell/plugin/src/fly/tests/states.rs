@@ -232,3 +232,53 @@ async fn the_sign_out_page_only_confirms_and_the_post_signs_out() {
     assert!(!fixture.accounts.is_session_valid(&viewer).await.unwrap());
     fixture.running.shutdown().await.unwrap();
 }
+
+/// 登录中的账户被删除后，下一次账户页请求是 401 的登录已结束结论，链接到登录页，不报这次没输入过的凭据错误。
+/// 账户行消失让会话校验失败，`fly user delete` 先撤销认证记录，两条路径结论相同。
+#[tokio::test]
+async fn a_removed_account_ends_the_sign_in_instead_of_reporting_invalid_credentials() {
+    let mut fixture = Fixture::boot().await;
+    for revoke_records in [false, true] {
+        fixture.browser.login().await;
+        let profile = fixture.browser.get("/account/profile").await;
+        if revoke_records {
+            let installed = fixture.accounts.installed().unwrap();
+            installed
+                .auth
+                .revoke("alice", kxed_plugin_auth::RevokeScope::All)
+                .await
+                .unwrap();
+        } else {
+            fixture.directory.revoke();
+        }
+        let ended = fixture
+            .browser
+            .post(
+                "/account/profile",
+                &profile.csrf(),
+                &[("display_name", "Alice")],
+            )
+            .await;
+        assert_eq!(ended.status, StatusCode::UNAUTHORIZED, "{revoke_records}");
+        assert!(
+            ended.html.contains("Your sign-in has ended"),
+            "{}",
+            ended.html
+        );
+        assert!(
+            !ended.html.contains("Invalid credentials"),
+            "{}",
+            ended.html
+        );
+        let extra = ended
+            .html
+            .split_once("class=\"kxed-result-extra\"")
+            .expect("recovery")
+            .1;
+        assert!(extra.contains("href=\"/account/login\""), "{extra}");
+        assert!(extra.contains("Sign in again"), "{extra}");
+        let page = fixture.browser.get("/account/profile").await;
+        assert_eq!(page.location.as_deref(), Some("/account/login"));
+    }
+    fixture.running.shutdown().await.unwrap();
+}

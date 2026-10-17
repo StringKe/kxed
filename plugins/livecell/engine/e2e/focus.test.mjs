@@ -62,6 +62,34 @@ test('a menu item reached with the arrow keys keeps its inset focus ring', async
   })
 })
 
+const USER_MENU_ITEM = '.kxed-user-menu-panel .kxed-user-menu-items > [role="menuitem"]'
+
+async function openUserMenu(page) {
+  await tabTo(page, '.kxed-user-menu-trigger')
+  await page.keyboard.press('Enter')
+  await page.waitForFunction((item) => document.activeElement?.matches(item), USER_MENU_ITEM)
+}
+
+test('the user menu moves focus with the arrow keys and keeps an inset focus ring', async () => {
+  await within(await open(browser, '/panel', LIGHT), async (page) => {
+    await openUserMenu(page)
+    const first = await page.evaluate(() => document.activeElement.textContent)
+    await page.keyboard.press('ArrowDown')
+    await page.waitForFunction(([item, text]) => document.activeElement?.matches(item) && document.activeElement.textContent !== text, [USER_MENU_ITEM, first])
+    const ring = await focusedRing(page, USER_MENU_ITEM)
+    assert.deepEqual(ring, { style: 'solid', offset: await token(page, '--kxed-focus-offset-inset') })
+  })
+})
+
+test('Escape closes the user menu and returns focus to its trigger', async () => {
+  await within(await open(browser, '/panel', LIGHT), async (page) => {
+    await openUserMenu(page)
+    await page.keyboard.press('Escape')
+    await page.waitForFunction(() => document.activeElement?.matches('.kxed-user-menu-trigger'))
+    assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-expanded')), 'false')
+  })
+})
+
 test('a focused modal panel draws no focus ring of its own', async () => {
   await within(await open(browser, '/', LIGHT), async (page) => {
     await page.getByRole('button', { name: 'Save', exact: true }).focus()

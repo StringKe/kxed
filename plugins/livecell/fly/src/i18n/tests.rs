@@ -39,6 +39,7 @@ fn account_errors_have_a_translated_message_matching_their_english_display() {
     let zh = Locale::parse("zh-CN").unwrap();
     for error in [
         AccountError::InvalidCredentials,
+        AccountError::SignedOut,
         AccountError::Denied,
         AccountError::NotFound,
         AccountError::NotMember,

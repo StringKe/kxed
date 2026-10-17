@@ -52,8 +52,8 @@ pub(in crate::fly::http) async fn account_action(
                     Err(error) => Err(Feedback::Account(error)),
                 }
             }
-            Ok(_) => Err(Feedback::Account(AccountError::NotMember)),
-            Err(Failure(error)) => Err(Feedback::Account(error)),
+            // 空、超长与 `.`、`..` 都不是可进入的租户，与不是成员同一结论，不冒充凭据错误。
+            _ => Err(Feedback::Account(AccountError::NotMember)),
         },
         "totp-start" | "totp-confirm" | "totp-disable" => {
             return super::totp::action(

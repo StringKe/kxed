@@ -3,9 +3,9 @@
 
 use kxed::plugins::livecell::elements::{HtmlP, ToHtml};
 use kxed::plugins::livecell::sdui::{
-    Brand, Breadcrumb, ContentWidth, Html, LiveComponent, LiveResult, LiveResultExt, MountCtx,
-    Navigation, NavigationAccess, NavigationGroup, NavigationItem, PanelLayout, RenderCtx,
-    ResolvedNavigation, SchemaRender, Viewer,
+    Brand, Breadcrumb, ContentWidth, Html, Link, LiveComponent, LiveResult, LiveResultExt,
+    MountCtx, Navigation, NavigationAccess, NavigationGroup, NavigationItem, PanelLayout,
+    RenderCtx, ResolvedNavigation, SchemaRender, UserMenu, Viewer,
 };
 
 /// 示例用的裁剪器：匿名访客看不见 `/private`。真实宿主把它接到自己的 authz 服务，
@@ -32,6 +32,16 @@ fn navigation() -> Navigation {
         ]))
 }
 
+/// 顶栏的用户菜单，浏览器回归据此核对它与 Menu 相同的键盘行为。
+fn account_menu() -> Html {
+    UserMenu::make("Ada Lovelace")
+        .role("Admin")
+        .link(Link::make("Users", "/users"))
+        .link(Link::make("Notes", "/notes"))
+        .align_end()
+        .render()
+}
+
 #[derive(Default)]
 pub struct PanelPage {
     navigation: ResolvedNavigation,
@@ -56,6 +66,7 @@ impl LiveComponent for PanelPage {
                 .brand(Brand::make("Foundation").url("/"))
                 .navigation(self.navigation.clone())
                 .breadcrumb(Breadcrumb::from_navigation(&self.navigation).text("Overview"))
+                .topbar_end(account_menu())
                 .heading("Admin panel")
                 .subheading("Sidebar, navigation and breadcrumb")
                 .width(ContentWidth::Wide)

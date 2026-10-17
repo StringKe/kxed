@@ -9,6 +9,7 @@ publish = false
 kxed = { workspace = true, features = ["livecell-fly-seaorm", "seaorm-sqlite", "seaorm-postgres", "seaorm-mysql", "seaorm-migration", "security"] }
 
 [dev-dependencies]
+kxed = { workspace = true, features = ["testing"] }
 tempfile = { workspace = true, default-features = true }
 
 [lints]

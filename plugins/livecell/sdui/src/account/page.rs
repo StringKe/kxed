@@ -1,7 +1,7 @@
 //! 简单页面壳：一块居中的面板，装品牌标识、标题、正文 schema 与页脚。
 //! 登录与 TOTP 这类只有一张表单的页面用它，不需要侧边栏与顶栏。
 
-use crate::account::assets::account_assets;
+use crate::account::assets::page_assets;
 use crate::schema::{
     field_api::component_asset_builders, Closure, ClosureCtx, ElementKind, IntoClosure, IntoSchema,
     Schema, SchemaSource,
@@ -27,7 +27,7 @@ impl SimplePage {
             schema: Schema::new().into_schema(),
             children: Vec::new(),
             footer: None,
-            assets: account_assets(),
+            assets: page_assets(),
         }
     }
 

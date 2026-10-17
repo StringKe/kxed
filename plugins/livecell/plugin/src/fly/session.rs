@@ -248,9 +248,10 @@ impl AuthSessionValidator for FlyAccounts {
     }
 }
 
+/// 认证层的 `Unauthorized` 是已签发的记录或身份不再成立，凭据错误只来自 service 的 `login` 与 `challenge`。
 pub(super) fn auth_error(error: AuthError) -> AccountError {
     match error {
-        AuthError::Unauthorized => AccountError::InvalidCredentials,
+        AuthError::Unauthorized => AccountError::SignedOut,
         AuthError::Invalid => AccountError::Denied,
         AuthError::Capacity => AccountError::RateLimited,
         AuthError::Unavailable => AccountError::Unavailable,

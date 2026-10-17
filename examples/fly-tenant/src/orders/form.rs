@@ -1,9 +1,7 @@
 use super::store::Draft;
 use crate::i18n::MESSAGES;
 use kxed::plugins::livecell::fly::{ResourceError, ResourceErrorKind};
-use kxed::plugins::livecell::sdui::{
-    cell_text, RenderOperation, Rule, Schema, TextInput, Validator, Viewer,
-};
+use kxed::plugins::livecell::sdui::{cell_text, Rule, Schema, TextInput, Validator, Viewer};
 use kxed::serde_json::Value;
 
 /// 上限只在字段的 `Rule` 里生效，`i18n/*.ftl` 的说明写同一个数，`orders::tests` 核对两边一致。
@@ -58,10 +56,7 @@ fn amount_of(data: &Value) -> Option<i64> {
 /// 写入前在服务端按当前 viewer 跑一遍表单字段上的同一组 `Rule`，全部不合格的字段带着名字一起退回表单；
 /// 规则只写在字段上。
 pub fn draft(viewer: &Viewer, data: &Value) -> Result<Draft, ResourceError> {
-    let errors = Validator::from_schema(schema()).run_as(data, viewer, RenderOperation::Event);
-    if let Some(error) = ResourceError::from_validation(errors) {
-        return Err(error);
-    }
+    ResourceError::validate(&Validator::from_schema(schema()), data, viewer)?;
     let amount = amount_of(data).ok_or_else(|| {
         ResourceError::translated(
             ResourceErrorKind::Invalid,

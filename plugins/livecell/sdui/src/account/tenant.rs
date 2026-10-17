@@ -2,9 +2,9 @@
 //! 租户只走路径段，不走子域名：kxed 的 HTTP 层没有 host 路由，
 //! 形态是 `.page("/t/{tenant}/orders", ..)` 加 `MountCtx::param("tenant")`。
 
-use crate::account::assets::account_assets;
+use crate::account::assets::menu_assets;
+use crate::account::dropdown::{self, DropdownIds};
 use crate::actions::{action_chrome_builders, ActionChrome, ActionGroupAlignment};
-use crate::overlay::DROPDOWN_TRANSITION;
 use crate::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
 use crate::{Html, HtmlButton, HtmlDiv, HtmlP, HtmlSpan, Link, ToHtml};
 use std::sync::Arc;
@@ -101,7 +101,7 @@ impl TenantSwitcher {
             Some(label) => ActionChrome::new(label),
             None => ActionChrome::new(crate::i18n::msg("sdui-tenant")),
         };
-        chrome.assets = account_assets();
+        chrome.assets = menu_assets();
         Self {
             chrome,
             tenants,
@@ -145,6 +145,7 @@ impl TenantSwitcher {
         self
     }
 
+    /// 决定面板 id 与 morph 身份；缺省取触发器文字，同一页上有两个切换器时必须给出不同的 key。
     pub fn key(mut self, key: impl IntoClosure<String>) -> Self {
         self.key = Some(key.into_closure());
         self
@@ -175,42 +176,38 @@ impl TenantSwitcher {
         if !self.chrome.is_rendered(ctx) {
             return Html::default();
         }
-        let mut wrapper = HtmlDiv::new()
-            .class(ElementKind::TENANT_SWITCHER.default_classes())
-            .attr("x-data", "{open:false}")
-            .attr("x-on:keydown.escape", "open=false")
-            .child(self.trigger(ctx))
-            .child(self.panel(ctx));
-        if let Some(key) = &self.key {
-            wrapper = wrapper.data("livecell-key", format!("tenant-switcher:{}", key.get(ctx)));
+        let key = self.key.as_ref().map(|key| key.get(ctx));
+        let ids = DropdownIds::new(
+            ElementKind::TENANT_SWITCHER.default_classes(),
+            key.as_deref().unwrap_or(&self.chrome.label_text(ctx)),
+        );
+        let mut wrapper =
+            dropdown::root(HtmlDiv::new().class(ElementKind::TENANT_SWITCHER.default_classes()))
+                .child(self.trigger(ctx, &ids))
+                .child(self.panel(ctx, &ids));
+        if let Some(key) = key {
+            wrapper = wrapper.data("livecell-key", format!("tenant-switcher:{key}"));
         }
         wrapper.to_html().with_assets(&self.chrome.assets)
     }
 
-    fn trigger(&self, ctx: &ClosureCtx<'_>) -> Html {
-        HtmlButton::new()
-            .with_attributes(
+    fn trigger(&self, ctx: &ClosureCtx<'_>, ids: &DropdownIds) -> Html {
+        dropdown::trigger(
+            HtmlButton::new().with_attributes(
                 self.chrome
                     .attributes(ctx, ElementKind::TENANT_SWITCHER_TRIGGER),
-            )
-            .r#type("button")
-            .attr("aria-haspopup", "menu")
-            .attr("x-bind:aria-expanded", "open")
-            .attr("x-on:click", "open=!open")
-            .child(self.chrome.content(ctx))
-            .to_html()
+            ),
+            ids,
+        )
+        .child(self.chrome.content(ctx))
+        .to_html()
     }
 
-    fn panel(&self, ctx: &ClosureCtx<'_>) -> HtmlDiv {
-        let mut panel = HtmlDiv::new()
-            .class(ElementKind::TENANT_SWITCHER_PANEL.default_classes())
-            .role("menu")
-            .attr("x-show", "open")
-            .attr("x-cloak", "")
-            .attr("x-on:click.outside", "open=false");
-        for (name, value) in DROPDOWN_TRANSITION {
-            panel = panel.attr(name, value);
-        }
+    fn panel(&self, ctx: &ClosureCtx<'_>, ids: &DropdownIds) -> HtmlDiv {
+        let mut panel = dropdown::panel(
+            HtmlDiv::new().class(ElementKind::TENANT_SWITCHER_PANEL.default_classes()),
+            ids,
+        );
         if let Some(heading) = &self.heading {
             panel = panel.child(
                 HtmlP::new()
@@ -253,7 +250,8 @@ impl TenantSwitcher {
         };
         let mut link = Link::make(tenant.name().to_string(), url)
             .class(classes)
-            .extra_attribute("role", "menuitem");
+            .extra_attribute("role", "menuitem")
+            .extra_attribute("tabindex", "-1");
         if tenant.is_current() {
             link = link.extra_attribute("aria-current", "true");
         }

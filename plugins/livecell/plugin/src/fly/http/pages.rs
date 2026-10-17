@@ -170,7 +170,7 @@ pub(super) async fn profile_response(
     };
     let viewer = match authenticated(accounts, session).await {
         Ok(viewer) => viewer,
-        Err(Failure(kxed_livecell_fly::account::AccountError::InvalidCredentials)) => {
+        Err(Failure(kxed_livecell_fly::account::AccountError::SignedOut)) => {
             return Ok(protected(
                 Redirect::to(&accounts.path("login")).into_response(),
             ));

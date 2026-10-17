@@ -2,7 +2,7 @@
 
 kxed 文档里反复出现的术语在这里各给一句定义和主文档位置。定义只说明是什么，行为细节以主文档为准。
 
-`command`、`Denied` 与 `Forbidden`、`generation`、`kind`、`key`、`notify`、`Notification`、`policy`、`routes`、`scheme`、`Table` 与 `Record`、`tenant`、`webhook` 与「删除账户」各有几个含义或几种叫法，文末的[多义词](#多义词)逐条分开；`AccountLogin` 与 `TotpRekey` 在 auth 与 Fly 各有一份同形的类型，`DeadLetter`、`DeadLetterReplay` 与 `RelayReport` 在 Task、notify、search 之间共有字段同名，见[平行类型](#平行类型)；多义词一节另说明 `push`、`broadcast` 与 `notify` 怎么选。术语按读者分三节：写业务代码的人读第一节；部署和值班的人再读第二节；第三节是框架内部机制，排查 Fabric 与放置问题或改框架时才需要。第一节又分两部分：只写 HTTP、WebSocket、Task、Event 与 Resident 的后端读「后端能力」，用 Livecell、SDUI 或 Fly 写页面时再读「Livecell、SDUI 与 Fly」。每张表里英文术语按字母序在前，中文术语按拼音序在后。
+`command`、`Denied` 与 `Forbidden`、`generation`、`kind`、`key`、`notify`、`Notification`、`policy`、`routes`、`scheme`、`Table` 与 `Record`、`tenant`、`webhook` 与「删除账户」各有几个含义或几种叫法，文末的[多义词](#多义词)逐条分开；`AccountLogin` 与 `TotpRekey` 在 auth 与 Fly 各有一份同形的类型，`DeadLetter`、`DeadLetterReplay` 与 `RelayReport` 在 Task、notify、search 之间共有字段同名，`AccountProfile` 与 `ViewerProfile` 都描述 Fly 的当前账户（前者是账户页可编辑的记录，后者是只读的展示资料），见[平行类型](#平行类型)；多义词一节另说明 `push`、`broadcast` 与 `notify` 怎么选。术语按读者分三节：写业务代码的人读第一节；部署和值班的人再读第二节；第三节是框架内部机制，排查 Fabric 与放置问题或改框架时才需要。第一节又分两部分：只写 HTTP、WebSocket、Task、Event 与 Resident 的后端读「后端能力」，用 Livecell、SDUI 或 Fly 写页面时再读「Livecell、SDUI 与 Fly」。每张表里英文术语按字母序在前，中文术语按拼音序在后。
 
 第一次用 kxed、跟着 [上手教程](guide/README.md) 写单进程应用时，先读这 9 条就够：facade、Reject、CallFailure、[失败分类](#失败分类)（NotExecuted、Indeterminate、Settled）、Resident、topic、Uid、name（跨进程名字）、持久模式。其余条目在用到对应能力或排查时再查；跑多进程前再读第二节的 seeds、expected_nodes、quorum、degraded、readiness、takeover settled 与进程内承认。
 
@@ -143,7 +143,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | ViewState、StatusView、ResultView | 一块内容区的结论与呈现：组件在 `mount` 或 event 里得出 `ViewState`（`Ready`、`Loading`、`Empty`、`Error`、`Forbidden`、`NotFound`），`StatusView` 按它分别渲染内容、加载、空态或结果页，`ResultView` 是带状态、标题与出路的结果页。空态与读取失败、权限拒绝互不冒充 | [SDUI 的反馈](SDUI.md#反馈) |
 | 界面语言（page locale） | 页面 mount 时按 `kxed_locale` cookie 与 `Accept-Language` 在 `livecell.i18n.supported` 里协商一次、随 page 保存的语言，render 里的 `ctx.t`、组件缺省文案与 Fly 的 `ResourceContract::localized_label` 都按它取 | [LIVECELL 的界面语言](LIVECELL.md#界面语言)、[FLY 的界面语言](FLY.md#界面语言) |
 | 派生校验 | `Validator::from_schema`：按 schema 收集渲染一遍，取回实际渲染的字段集合作为服务端校验范围 | [SDUI](SDUI.md#校验与提交面) |
-| 输入非法 | Fly 的 `ResourceErrorKind::Invalid`：改了输入才会成功，不可重试，与冲突和存储故障分开。service 按字段规则校验的结果经 `ResourceError::from_validation` 整张转成一个 `Invalid`，`field_errors()` 带全部字段的文案 | [FLY](FLY.md#resource-与页面) |
+| 输入非法 | Fly 的 `ResourceErrorKind::Invalid`：改了输入才会成功，不可重试，与冲突和存储故障分开。service 按字段规则校验写 `ResourceError::validate(&validator, data, viewer)?`（已知语言时 `validate_localized`），结果整张转成一个 `Invalid`，`field_errors()` 带全部字段的文案 | [FLY](FLY.md#resource-与页面) |
 | 提交面 | `Dehydrator` 产出、交给 Resource `create` 与 `update` 的数据。默认从表单派生，只含白名单字段 | [SDUI](SDUI.md#校验与提交面) |
 
 ## 部署与运维
@@ -256,7 +256,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 - Fly：`ResourceErrorKind::Denied` 与 `ResourceError::denied(..)`。条目是「ResourceError、RecordError」。
 - runtime 与 SDUI：`LiveError::forbidden(..)`（kind `Forbidden`，wire code `component_forbidden`），内容区结论 `ViewState::Forbidden` 与结果页 `ResultView::forbidden()`，表格取数失败 `RecordError::forbidden(..)`（`is_forbidden()`、`Table::forbidden_heading`、`data-state="forbidden"`），列表 `ListState::forbid(..)`（`data-list-state="forbidden"`）。条目是 `LiveError`、「ViewState、StatusView、ResultView」与「ResourceError、RecordError」。
 - 转换点：`From<ResourceError> for LiveError` 与 `From<ResourceError> for RecordError` 把 `Denied` 转成 `Forbidden`，`From<LiveError> for ResourceError` 与 `From<RecordError> for ResourceError` 反向转回，Fly 的结果页用 `ViewState::Forbidden` 呈现 `Denied`。
-- Fly 账户：`AccountError::Denied` 只表示当前登录状态不能执行这个账户操作（会话不属于账户 guard、两步验证挑战已失效或安全戳已更换），账户页与 `FlyAdmin` 是 403，经 `?` 进 Resource 页是 `ResourceErrorKind::Denied`。账户不存在是 `AccountError::NotFound`，不是租户成员是 `AccountError::NotMember`，两者都是 404、在 Resource 页是 `NotFound`；表单的 CSRF 令牌失效是 `AccountError::CsrfRejected`（403）；已停用的账户登录与错误密码同为 `InvalidCredentials`。见 [Fly 的账户与会话](FLY.md#账户与会话)。
+- Fly 账户：`AccountError::Denied` 只表示当前登录状态不能执行这个账户操作（会话不属于账户 guard，或两步验证挑战签发后安全戳已更换），账户页与 `FlyAdmin` 是 403，经 `?` 进 Resource 页是 `ResourceErrorKind::Denied`。登录中的会话已不成立（账户被删除或停用、安全戳已更换、认证记录被撤销）是 `AccountError::SignedOut`（401），不是 `Denied`。账户不存在是 `AccountError::NotFound`，不是租户成员是 `AccountError::NotMember`，两者都是 404、在 Resource 页是 `NotFound`；表单的 CSRF 令牌失效是 `AccountError::CsrfRejected`（403）；已停用的账户登录与错误密码同为 `InvalidCredentials`。逐个变体的状态码见 [Fly 的 AccountError 的出口](FLY.md#accounterror-的出口)。
 
 ### generation 与代次
 

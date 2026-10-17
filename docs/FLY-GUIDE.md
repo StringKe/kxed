@@ -539,13 +539,10 @@ Back to Articles
 表单规则之外的服务端二次校验（唯一性以外的业务约束、跨字段关系）在 service 里做，失败时返回 `ResourceError::invalid(message).on_field(name)`。文案只落在该字段下方，不另发通知，表单与输入保留；不标字段的错误与其他服务错误显示在提交按钮上方的常驻提示里，下一次提交时清除。唯一约束冲突仍用 `ResourceError::conflict`。service 也会被表单以外的入口调用（种子、运维命令、测试），写入前要跑字段规则时复用字段上的同一组 `Rule`，不在 service 里再写一遍上限：
 
 ```rust
-let errors = Validator::from_schema(Self::form()).run_as(data, viewer, RenderOperation::Event);
-if let Some(error) = ResourceError::from_validation(errors) {
-    return Err(error);
-}
+ResourceError::validate(&Validator::from_schema(Self::form()), data, viewer)?;
 ```
 
-`run_as` 收 service 拿到的同一个 `viewer`，按 viewer 显隐的字段与表单得出同一结论。`ResourceError::from_validation` 把全部不合格字段一次退回，表单里每个字段下方各显示自己的文案；文案是 `Validator` 的内置英文，表单入口在调用 service 之前已经按页面语言校验过同一组规则，这一步只拦表单以外的入口。[fly-tenant](../examples/fly-tenant/README.md) 的 `orders::form::draft` 就是这种写法。
+`ResourceError::validate` 收 service 拿到的同一个 `viewer`，按 viewer 显隐的字段与表单得出同一结论，把全部不合格字段一次退回，表单里每个字段下方各显示自己的文案；文案是 `Validator` 的内置英文，表单入口在调用 service 之前已经按页面语言校验过同一组规则，这一步只拦表单以外的入口。已知请求语言的入口（API handler、导入任务）用 `ResourceError::validate_localized` 多传一个 `&Locale`。[fly-tenant](../examples/fly-tenant/README.md) 的 `orders::form::draft` 就是这种写法。
 
 ## 6. 生命周期与部署
 

@@ -22,7 +22,8 @@ const SERVICE_MISMATCH_CODE: &str = "fly_account_service_mismatch";
 pub(super) const ADMIN_UNSUPPORTED_CODE: &str = "fly_admin_unsupported";
 
 /// 账户 service 的管理面，方法与 `AccountAdmin` 一一对应，命令与 handler 里直接 `?`：
-/// 目标账户不存在是 404，不是租户成员是带 code `fly_member_not_found` 的 404，用户名占用与删除时仍被外键引用是 409，密码与名字不合规是 422，存储不可用是 503（命令以 69 退出）。
+/// 目标账户不存在是 404，不是租户成员是带 code `fly_member_not_found` 的 404，`Denied` 与 `CsrfRejected` 是 403，用户名占用与删除时仍被外键引用是 409，
+/// 密码与名字不合规以及 `InvalidCredentials` 是 422，限流是 429，存储不可用是 503（命令以 69 退出）；全表见 docs/FLY.md 的「AccountError 的出口」。
 #[derive(Clone, Copy)]
 pub struct FlyAdmin<'a>(AccountAdminRef<'a>);
 
@@ -246,7 +247,10 @@ pub(crate) fn account_error_of(error: AccountError) -> AppErr {
             format!("{error}; the warn log names the cause, and a missing table or column means the migrations have not run (migrate up)"),
         ),
         AccountError::RateLimited => AppErr::new(StatusCode::TOO_MANY_REQUESTS, error.to_string()),
-        _ => AppErr::unprocessable(error.to_string()),
+        // 管理面按 id 操作，没有登录表单：自写 service 在这里返回凭据错误，是这次提交的输入不被接受。
+        AccountError::InvalidCredentials => AppErr::unprocessable(error.to_string()),
+        AccountError::SignedOut => AppErr::new(StatusCode::UNAUTHORIZED, error.to_string()),
+        _ => AppErr::internal(error.to_string()),
     }
 }
 
@@ -254,7 +258,7 @@ pub(crate) fn account_error_of(error: AccountError) -> AppErr {
 mod tests {
     use super::*;
 
-    /// 退出码由状态码决定：存储不可用是 503（69），其余各自落在 403、404、409、422 与 429 上。
+    /// 退出码由状态码决定：存储不可用是 503（69），其余各自落在 401、403、404、409、422、429 与 500 上。
     #[test]
     fn account_errors_keep_their_status() {
         for (error, status) in [
@@ -280,6 +284,7 @@ mod tests {
                 AccountError::InvalidCredentials,
                 StatusCode::UNPROCESSABLE_ENTITY,
             ),
+            (AccountError::SignedOut, StatusCode::UNAUTHORIZED),
         ] {
             assert_eq!(account_error_of(error).status(), status, "{error:?}");
         }

@@ -96,6 +96,30 @@ fn a_validation_result_returns_every_failing_field_in_one_error() {
     assert!(ResourceError::from_validation(Default::default()).is_none());
 }
 
+/// 一步校验：合格时放行，不合格时是带字段错误的 `Invalid`；知道语言时文案按 locale 取目录。
+#[test]
+fn validate_rejects_in_one_call_and_localizes_when_the_locale_is_known() {
+    use kxed_livecell_sdui::{Locale, Rule, Schema, TextInput, Validator};
+    let validator = Validator::from_schema(
+        Schema::new().component(
+            TextInput::make("title")
+                .label("Title")
+                .rule(Rule::required()),
+        ),
+    );
+    let viewer = Viewer::authenticated("ada");
+    let filled = serde_json::json!({"title": "Quarterly report"});
+    assert!(ResourceError::validate(&validator, &filled, &viewer).is_ok());
+    let empty = serde_json::json!({"title": ""});
+    let english = ResourceError::validate(&validator, &empty, &viewer).unwrap_err();
+    assert_eq!(english.kind(), ResourceErrorKind::Invalid);
+    assert_eq!(english.field(), Some("title"));
+    let zh = Locale::parse("zh-CN").unwrap();
+    let chinese = ResourceError::validate_localized(&validator, &empty, &viewer, &zh).unwrap_err();
+    assert_eq!(chinese.field(), Some("title"));
+    assert_ne!(chinese.field_errors(), english.field_errors());
+}
+
 #[test]
 fn default_routes_follow_the_plural_label() {
     assert_eq!(

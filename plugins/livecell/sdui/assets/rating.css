@@ -2,16 +2,19 @@
    因此某颗星被选中或悬停时，它自己与它之后的全部兄弟（视觉上分值更低的星）
    都能被一条通用兄弟选择器一次点亮，不依赖 JS。 */
 
-/* 星号字号随字段或所在容器的 data-kxed-size 换档，md 不写属性。 */
-:is(.kxed-rating, .kxed-rating-display) {
+/* 星号字号与 livecell.css 的控件档位同一写法：变量写在带 data-kxed-size 的元素自身，靠继承让最近的一层生效，
+   md 不写属性，字段外壳回到 md，lg 容器里的 sm 字段因此仍是 sm。 */
+:root,
+.kxed-field {
   --kxed-rating-size: var(--kxed-font-size-lg);
 }
 
-:is([data-kxed-size="xs"], [data-kxed-size="sm"]) :is(.kxed-rating, .kxed-rating-display) {
+[data-kxed-size="xs"],
+[data-kxed-size="sm"] {
   --kxed-rating-size: var(--kxed-font-size-md);
 }
 
-[data-kxed-size="lg"] :is(.kxed-rating, .kxed-rating-display) {
+[data-kxed-size="lg"] {
   --kxed-rating-size: var(--kxed-font-size-xl);
 }
 

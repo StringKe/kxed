@@ -844,7 +844,7 @@ SDUI 提供面板的三段式布局、导航树与仪表盘组件，Fly 在其�
 
 `Viewer` 携带可信 subject、tenant 和可选登录 session 绑定。面板需要的显示名、头像、角色与租户列表是 `ViewerProfile`，组件在 mount 里读 `MountCtx::viewer_profile()`，在 render 里读 `RenderCtx::viewer_profile()`，两处是同一份。资料由外层宿主组件在 mount 里异步取得：它先 `MountCtx::set_viewer_profile` 再 mount 内层组件，render 时用 `RenderCtx::with_viewer_profile` 交下去；Fly 下来源是 `PanelAccess::profile`，见 [FLY.md 的 Panel](FLY.md#panel)。没有宿主提供时是全空的 `ViewerProfile`，页面照常渲染。`UserMenu::from_profile` 与 `TenantSwitcher::from_profile` 直接消费显示信息，不建立权限。
 
-`UserMenu` 的 `link` 与 `action` 条目统一渲染成菜单行，悬停与键盘焦点取 `--kxed-default-hover`。`UserMenu` 与 `TenantSwitcher` 的面板在 40rem 以下改为按视口左右各留 `--kxed-space-4` 展开，仍落在触发器下方，靠右的触发器不会把面板推出视口。
+`UserMenu` 的 `link` 与 `action` 条目统一渲染成菜单行，悬停与键盘焦点取 `--kxed-default-hover`，键盘焦点环向内偏移。`UserMenu` 与 `TenantSwitcher` 声明 `role="menu"`，开合与键盘行为同下文的 [Menu](#menu)：都用 `kxedMenu` 与 `data-livecell-menu`，Enter 或方向键打开后焦点进入首项，上下方向键在条目间循环，Escape 收起并把焦点还给触发器，Tab 离开时收起；条目带 `tabindex="-1"`，触发器以 `aria-controls` 指向面板。面板 id 取 `key`，缺省取触发器文字，同一页上有两个同名下拉时要各给 `key`。`UserMenu` 与 `TenantSwitcher` 的面板在 40rem 以下改为按视口左右各留 `--kxed-space-4` 展开，仍落在触发器下方，靠右的触发器不会把面板推出视口。
 
 ### 布局与导航
 
@@ -1088,7 +1088,7 @@ SDUI、Fly 与第三方组件共用一套设计系统：颜色、阴影、圆角
 | Switch 轨道 | 32×16 | 38×20 | 46×24 | pill | - | 宽读 `--kxed-switch-width-*`，高读 `--kxed-check-size-*`，拇指等于轨道高减 `--kxed-space-1`；与 Checkbox 的档位只在 `plugins/livecell/engine/assets/components.css` 定义 |
 | Badge、Tag、Pill、计数徽章、TagsInput pill | 18 | 22 | 26 | `--kxed-radius-pill` | 12（lg 14），字重 600 | 左右内边距 6 / 8 / 12，几何只有 `.kxed-tag` 一份 |
 | Chip | 26 | 32 | 38 | pill | 同输入 | 对标 Mantine Chip |
-| Rating 星号 | 16 | 20 | 24 | - | 字号即星号边长 | `--kxed-rating-size` 取 `--kxed-font-size-md/lg/xl`，xs 与 sm 同档 |
+| Rating 星号 | 16 | 20 | 24 | - | 字号即星号边长 | `--kxed-rating-size` 取 `--kxed-font-size-md/lg/xl`，xs 与 sm 同档；与控件档位一样写在带 `data-kxed-size` 的元素自身，最近的一层生效 |
 | Skeleton 按钮与输入占位 | 30 | 36 | 42 | 4 | - | 读 `--kxed-input-height`，与替代的控件同高；xs 是 24 |
 | Pagination 页码 | 30 | 36 | 42 | 4 | 14 | 页码、每页条数下拉与跳页输入取同一档；表格底栏统一 sm |
 | 图标按钮（关闭、页签关闭与新增、Tag 移除、清空） | 22 | 28 | - | 4（Tag 内 50%） | - | `--kxed-icon-button-*`；Tag 移除取 xs 18，页签关闭与清空取 sm，其余取 md，没有 lg 档 |

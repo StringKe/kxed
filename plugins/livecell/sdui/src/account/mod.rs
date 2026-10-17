@@ -5,6 +5,7 @@
 pub mod auth;
 
 mod assets;
+mod dropdown;
 mod menu;
 mod native;
 mod page;

@@ -18,6 +18,7 @@
 - Livecell、mailbox、Task、Fly 与 templates 日志的字段继续收口：`detail` 改为 `error`，Livecell 转发日志的 `op` 改为 `operation`，超时与耗时字段 `limit`、`deadline`、`budget`、`elapsed`、`recheck` 由 Debug 文本改为整数毫秒 `timeout_ms`、`elapsed_ms`、`recheck_ms`。见 [log-error-fields](docs/UPGRADING.md#log-error-fields)。
 - 公开错误类型统一以 `Error` 结尾：`InvalidWebhookSecret`、`InvalidRateQuota`、`InvalidTotpKey`、`kxed_fabric::LocalPushInstalled` 改名 `WebhookSecretError`、`RateQuotaError`、`TotpKeyError`、`LocalPushError`，错误码与消息不变。见 [error-type-names](docs/UPGRADING.md#error-type-names)。
 - Fly 账户 service 没有管理面时的 500 由 `fly_admin_unavailable` 改为 `fly_admin_unsupported`，`_unavailable` 只留给可以重试的 503。见 [fly-admin-unsupported](docs/UPGRADING.md#fly-admin-unsupported)。
+- Fly 账户页在会话已不成立（账户被删除或停用、安全戳已更换、认证记录被撤销）时提交资料、改密、TOTP 与租户切换表单，结论由 401 `InvalidCredentials`（「用户名或密码错误」）改为新变体 `AccountError::SignedOut`（401，说明登录已结束并链接到登录页）；租户切换提交空的租户 id 改为 404 `NotMember`；`AccountError` 三个出口的状态码集中到 FLY 的一张表。见 [fly-account-signed-out](docs/UPGRADING.md#fly-account-signed-out)。
 - SDUI 全局搜索高亮结果与有取值的轻量筛选触发器的激活态属性 `data-active` 改为 `data-kxed-active`，与导航、组合框和选择器一致。见 [sdui-active-attribute](docs/UPGRADING.md#sdui-active-attribute)。
 - Task 错误码 `task_panicked`、`commit_unknown`、`task_map_capacity` 改为 `task_panic`、`task_commit_unknown`、`task_map_capacity_exceeded`，HTTP 状态与失败分类不变；存储时钟跳变日志的字段 `drift_millis` 改为 `drift_ms`。见 [task-error-codes](docs/UPGRADING.md#task-error-codes)。
 - Resident 配置键 `residents.placement.lease_ttl`、`lease_tick` 改为 `lease_duration`、`lease_renew_interval`，`residents.call_retry.attempts` 改为 `max_attempts`，环境变量随之改名；`ResidentSettings` 的对应字段、`ResidentCallRetry::attempts` 与 `MAX_RESIDENT_LEASE_TTL`、`MAX_RESIDENT_LEASE_TICK` 同步改名。见 [resident-config-keys](docs/UPGRADING.md#resident-config-keys)。
@@ -385,6 +386,8 @@
 - 测试父进程交给子进程的变量统一带 `_CHILD_`：`KXED_TEST_TASK_WORKER_*`、`KXED_TEST_TASK_CRON_WORKER`、`KXED_TEST_TASK_REMOTE_RECEIVER` 与 `KXED_TEST_PRESENCE_CRASH_*` 改名 `KXED_TEST_TASK_CHILD_*` 与 `KXED_TEST_PRESENCE_CHILD_*`。见 [test-child-variables](docs/UPGRADING.md#test-child-variables)。
 
 ### 新增
+
+- Fly `ResourceError::validate(&validator, data, viewer)` 把写入前的服务端二次校验写成一次调用，不合格时返回带全部字段错误的 `Invalid`，可以直接 `?`；已知请求语言时 `validate_localized(.., &locale)` 按该语言取规则文案与字段名。`fly-tenant` 的订单表单改用它。见 [FLY 的 Resource 与页面](docs/FLY.md#resource-与页面)。
 
 - facade 的 `kxed::http::extract` 再导出 `validation_error`（feature `validate`），服务端渲染表单只依赖 `kxed` 就能把 garde 报告转成逐条 `FieldViolation`。见 [templates README](plugins/templates/README.md#表单校验失败后重渲染)。
 - Livecell 的 `event` 命令没有得到服务端结论（超时、断线、不触发收口的 HTTP 错误）时，runtime 在右上角显示带重试与关闭的 danger 通知，重试沿用原 `event_id`；可取消的 `livecell:command-failed` 让应用接管，文案取最近的 `data-livecell-failed-*`。Fly 的 Panel 骨架带断线提示条，并随页面语言写入通知文案。见 [LIVECELL 页面和状态生命周期](docs/LIVECELL.md#7-页面和状态生命周期)。
@@ -861,6 +864,8 @@
 
 ### 修复
 
+- SDUI `Rating` 的星号档位原来按祖先选择器取值，lg 容器里 `Size::Sm` 档的 Rating 字段仍按 lg 显示星号，与同一字段的输入框大小不一致；现在 `--kxed-rating-size` 与控件档位一样写在带 `data-kxed-size` 的元素自身，最近的一层生效。
+- SDUI `UserMenu` 与 `TenantSwitcher` 声明 `role="menu"`，原来却只用一个局部开关：Enter 打开后焦点留在触发器，方向键不在条目间移动，Escape 收起后焦点丢失。现在两者与 `Menu` 共用 `kxedMenu` 与 `data-livecell-menu`，打开后焦点进入首项，方向键循环，Escape 把焦点还给触发器，条目带 `tabindex="-1"`、触发器带 `aria-controls`；账户域样式按组件拆成 `global-search.css`、`account-menus.css` 与 `account-page.css`。键盘合同见 [SDUI 的 Menu](docs/SDUI.md#menu)。
 - SDUI `AccountPage` 原来不内联 `buttons.css`，账户页与 Fly 账户结论页里的提交按钮和 `Link::button()` 出口没有按钮外观；现在与组件页同一套按钮样式。
 - SDUI 全局搜索在结果回来之前按 Escape 或点外部收起面板后，结果到达时面板不再被服务端渲染重新打开，下一次输入或聚焦才打开。Tooltip 与 HoverCard 的延时 token 改在第一次指针进出时读取并留在实例上，init 不再各做一次样式计算。
 - SDUI `UserMenu` 的条目原来是没有内边距的普通链接，与菜单头不对齐，悬停也没有底色；现在 `link` 与 `action` 条目都是菜单行。40rem 以下 `UserMenu` 与 `TenantSwitcher` 的面板按视口左右留白展开，375px 宽时靠右的触发器不再把面板推出视口左侧。

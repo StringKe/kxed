@@ -4,7 +4,10 @@
 
 use kxed_livecell_sdui::i18n::BuiltinMessage;
 use kxed_livecell_sdui::table::RecordError;
-use kxed_livecell_sdui::{ClosureCtx, LiveError, LiveErrorKind, Locale};
+use kxed_livecell_sdui::{
+    ClosureCtx, LiveError, LiveErrorKind, Locale, RenderOperation, Validator, Viewer,
+};
+use serde_json::Value;
 use std::collections::BTreeMap;
 use std::fmt;
 
@@ -56,6 +59,23 @@ impl ResourceError {
         let mut error = Self::operation(ResourceErrorKind::Invalid).on_field(first);
         error.field_errors = errors;
         Some(error)
+    }
+
+    /// 写入前的服务端二次校验一步写成 `ResourceError::validate(&validator, data, viewer)?`，对应 Laravel 的 `validate()`：
+    /// 按可信 viewer 跑全部规则，有不合格字段时返回 [`Self::from_validation`] 的 `Invalid`。service 拿不到页面语言，文案是英文。
+    pub fn validate(validator: &Validator, data: &Value, viewer: &Viewer) -> Result<(), Self> {
+        Self::validate_localized(validator, data, viewer, &Locale::en())
+    }
+
+    /// 已知请求语言时用它，例如 API handler 或导入任务：规则文案与字段名按 `locale` 从 SDUI 与应用的 `Builtin` 目录取。
+    pub fn validate_localized(
+        validator: &Validator,
+        data: &Value,
+        viewer: &Viewer,
+        locale: &Locale,
+    ) -> Result<(), Self> {
+        let errors = validator.run_localized(data, viewer, RenderOperation::Event, locale);
+        Self::from_validation(errors).map_or(Ok(()), Err)
     }
 
     /// `new(kind, ..).with_builtin_message(message)` 的简写，`message()` 取目录条目的英文，与 `RecordError::translated` 对应。

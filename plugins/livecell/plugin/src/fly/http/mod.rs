@@ -111,7 +111,7 @@ impl Failure {
     fn status(&self) -> axum::http::StatusCode {
         use axum::http::StatusCode;
         match self.0 {
-            AccountError::InvalidCredentials => StatusCode::UNAUTHORIZED,
+            AccountError::InvalidCredentials | AccountError::SignedOut => StatusCode::UNAUTHORIZED,
             AccountError::Denied | AccountError::CsrfRejected => StatusCode::FORBIDDEN,
             AccountError::NotFound | AccountError::NotMember => StatusCode::NOT_FOUND,
             AccountError::Conflict | AccountError::UsernameTaken | AccountError::Referenced => {
@@ -221,13 +221,14 @@ async fn recover(
         return response;
     };
     let reload = (form, "fly-account-reload");
-    // 会话失效、挑战过期与账户行已删除只能重新登录；表单过期或无法解析时重新打开提交它的那一页；
+    // 凭据失效、登录已结束、挑战过期与账户行已删除只能重新登录；表单过期或无法解析时重新打开提交它的那一页；
     // 其余错误回到账户页重试，账户页在未登录时会再转到登录页。
     match failed {
         Failed::Rejected(status) => rejected_page(&words, status, Some(reload)),
         Failed::Account(error) => {
             let recovery = match error {
                 AccountError::InvalidCredentials
+                | AccountError::SignedOut
                 | AccountError::Denied
                 | AccountError::NotFound => (accounts.path("login"), "fly-account-sign-in-again"),
                 AccountError::CsrfRejected => reload,
@@ -259,6 +260,8 @@ pub(super) fn protected(mut response: Response) -> Response {
     response
 }
 
+/// 会话不再成立时认证记录可能已被撤销，分不出是退出、到期还是账户被删除，一律按登录已结束处理；
+/// 用户这次没有输入凭据，不报 `InvalidCredentials`。
 pub(super) async fn authenticated(
     accounts: &FlyAccounts,
     session: &Session,
@@ -266,7 +269,7 @@ pub(super) async fn authenticated(
     accounts
         .current(session)
         .await?
-        .ok_or(Failure(AccountError::InvalidCredentials))
+        .ok_or(Failure(AccountError::SignedOut))
 }
 
 #[cfg(test)]
@@ -293,6 +296,7 @@ mod tests {
         use axum::http::StatusCode;
         for (error, expected) in [
             (AccountError::InvalidCredentials, StatusCode::UNAUTHORIZED),
+            (AccountError::SignedOut, StatusCode::UNAUTHORIZED),
             (AccountError::Denied, StatusCode::FORBIDDEN),
             (AccountError::CsrfRejected, StatusCode::FORBIDDEN),
             (AccountError::NotFound, StatusCode::NOT_FOUND),

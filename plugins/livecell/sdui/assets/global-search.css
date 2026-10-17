@@ -1,0 +1,110 @@
+/* 全局搜索：输入框下挂结果面板。面板与用户菜单、租户切换器同用 Mantine Menu 的下拉外观：
+   默认边框、sm 圆角、md 阴影、4px 内边距，条目 hover 取 default-hover。 */
+
+.kxed-global-search {
+  position: relative;
+  display: block;
+  min-width: 14rem;
+}
+
+.kxed-global-search-input {
+  width: 100%;
+}
+
+.kxed-global-search-panel {
+  position: absolute;
+  z-index: var(--kxed-z-dropdown);
+  top: calc(100% + var(--kxed-space-1));
+  inset-inline: 0;
+  max-height: var(--kxed-panel-max-height);
+  transform-origin: top;
+  overflow-y: auto;
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  padding: var(--kxed-space-1);
+  background: var(--kxed-surface);
+  box-shadow: var(--kxed-shadow-md);
+}
+
+.kxed-global-search-group + .kxed-global-search-group {
+  margin-top: var(--kxed-space-1);
+  border-top: 1px solid var(--kxed-divider);
+  padding-top: var(--kxed-space-1);
+}
+
+.kxed-global-search-group-label {
+  margin: 0;
+  padding: var(--kxed-space-2) var(--kxed-space-3) var(--kxed-space-1);
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-xs);
+  font-weight: var(--kxed-font-weight-medium);
+  line-height: var(--kxed-line-height-xs);
+}
+
+.kxed-global-search-result {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: var(--kxed-space-3);
+  min-height: var(--kxed-row-height-dense);
+  border-radius: var(--kxed-radius);
+  padding: var(--kxed-space-1) var(--kxed-space-3);
+  color: var(--kxed-text);
+  text-decoration: none;
+}
+
+.kxed-global-search-result:hover,
+.kxed-global-search-result[data-kxed-active="true"] {
+  background: var(--kxed-default-hover);
+}
+
+.kxed-global-search-result[data-kxed-active="true"] {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset-inset);
+}
+
+.kxed-global-search-result[aria-disabled="true"] {
+  color: var(--kxed-disabled-color);
+  cursor: not-allowed;
+}
+
+.kxed-global-search-result-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--kxed-icon-size-lg);
+  height: var(--kxed-icon-size-lg);
+  color: var(--kxed-muted);
+}
+
+.kxed-global-search-result-text {
+  display: grid;
+  gap: var(--kxed-space-half);
+  min-width: 0;
+}
+
+.kxed-global-search-result-title {
+  font-weight: var(--kxed-font-weight-medium);
+  overflow-wrap: anywhere;
+}
+
+.kxed-global-search-result-description {
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
+  overflow-wrap: anywhere;
+}
+
+.kxed-global-search-status,
+.kxed-global-search-empty,
+.kxed-global-search-error {
+  margin: 0;
+  padding: var(--kxed-space-3);
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-sm);
+}
+
+.kxed-global-search-error {
+  color: var(--kxed-danger-text);
+}

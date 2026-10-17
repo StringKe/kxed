@@ -134,7 +134,7 @@ SQLite 只适合同一台机器上的多个进程。跨机器部署时把 `seaor
 - `tests/commands/`：`migrate`（含 `migrate down`）、`db seed` 与 `fly` 命令的进程级用例，包括内存库上的拒绝、没有种子密码与没带 `--force` 时的 `db seed`。
 - `src/orders/`：订单 `ResourceContract`，数据操作写成 `async fn`，校验与提交面由 `form()` 派生。
   - `store.rs`：全部带租户与行级条件的 SQL；SeaORM 的 `DbErr` 经 `From<DbErr> for ResourceError` 直接 `?`，约束冲突、记录缺失、确定未执行与结果未知分别显示。
-  - `form.rs`：表单字段与服务端二次校验；`draft` 按当前 viewer 跑字段上的同一组 `Rule`，经 `ResourceError::from_validation` 把全部不合格字段一次退回表单。
+  - `form.rs`：表单字段与服务端二次校验；`draft` 按当前 viewer 跑字段上的同一组 `Rule`，经 `ResourceError::validate` 把全部不合格字段一次退回表单。
 
 ## 测试
 

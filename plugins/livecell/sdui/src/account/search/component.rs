@@ -3,7 +3,7 @@
 
 use super::panel;
 use super::state::GlobalSearchState;
-use crate::account::assets::account_assets;
+use crate::account::assets::search_assets;
 use crate::schema::{
     field_api::component_asset_builders, Closure, ClosureCtx, ElementKind, IntoClosure,
 };
@@ -42,7 +42,7 @@ impl GlobalSearch {
             empty_message: crate::i18n::msg("sdui-search-empty"),
             hint_message: crate::i18n::msg("sdui-search-hint"),
             extra_classes: Vec::new(),
-            assets: account_assets(),
+            assets: search_assets(),
         }
     }
 

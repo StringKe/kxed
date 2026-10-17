@@ -14,9 +14,10 @@ use crate::schema::{Closure, ClosureCtx, ElementKind, IntoClosure, SchemaCompone
 use crate::{Action, Html, HtmlButton, HtmlDiv, Link, Popconfirm, ToHtml};
 
 const TRIGGER: ElementKind = ElementKind::new("kxed-menu-trigger");
-const TRIGGER_REF: &str = "kxedMenuTrigger";
-const PANEL_REF: &str = "kxedMenuPanel";
-const STATE: &str = "kxedMenu({trigger: 'kxedMenuTrigger', panel: 'kxedMenuPanel'})";
+pub(crate) const TRIGGER_REF: &str = "kxedMenuTrigger";
+pub(crate) const PANEL_REF: &str = "kxedMenuPanel";
+/// 用户菜单与租户切换器也用这一份开合状态，键盘行为与 Menu 相同。
+pub(crate) const STATE: &str = "kxedMenu({trigger: 'kxedMenuTrigger', panel: 'kxedMenuPanel'})";
 
 /// 面板相对触发按钮的位置。面板不用 transform 定位：菜单项里的确认弹窗是 `position: fixed`，
 /// 祖先带 transform 时弹窗会被限制在面板里；开合的缩放只在过渡阶段存在。

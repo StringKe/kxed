@@ -191,7 +191,7 @@ impl AccountPage {
             Assets::livecell().file("components.css"),
             Assets::livecell().file("buttons.css"),
             Assets::livecell().file("color.css"),
-            page.assets().file("account.css"),
+            page.assets().file("account-page.css"),
             Some(include_str!("../../../assets/account-form.css")),
         ]
         .into_iter()
