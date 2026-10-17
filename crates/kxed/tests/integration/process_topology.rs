@@ -183,7 +183,7 @@ async fn a_seedless_process_turns_degraded_once_a_peer_joins_it() {
     let fabric = app.state::<FabricHandle>().expect("FabricHandle state");
     let gone = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     while fabric.live_node_generation(NodeId(0x70B0)).is_some()
-        && !fabric.peer_departed(NodeId(0x70B0))
+        && !fabric.has_peer_departed(NodeId(0x70B0))
     {
         assert!(
             tokio::time::Instant::now() < gone,

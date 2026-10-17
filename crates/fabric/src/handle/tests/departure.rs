@@ -16,11 +16,11 @@ async fn wait_until_departure(label: &str, condition: impl Fn() -> bool) {
 async fn a_graceful_peer_shutdown_is_visible_before_membership_declares_it_dead() {
     let (smaller, larger) = boot_controlled_pair("session-departure-contract").await;
     let leaving = larger.local_id();
-    assert!(!smaller.peer_departed(leaving));
+    assert!(!smaller.has_peer_departed(leaving));
 
     larger.shutdown().await;
     wait_until_departure("graceful peer departure was not observed", || {
-        smaller.peer_departed(leaving)
+        smaller.has_peer_departed(leaving)
     })
     .await;
     let peak = || smaller.metrics().peak_live_nodes.load(Ordering::Relaxed);
@@ -48,7 +48,7 @@ async fn an_emergency_stop_never_claims_the_peer_has_departed() {
         smaller.session_count() == 0
     })
     .await;
-    assert!(!smaller.peer_departed(crashed));
+    assert!(!smaller.has_peer_departed(crashed));
     assert_eq!(smaller.metrics().peak_live_nodes.load(Ordering::Relaxed), 2);
     smaller.shutdown().await;
 }

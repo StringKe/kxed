@@ -188,7 +188,7 @@ crates/core/src/
   command/                 运维命令合同：Command trait、CommandRegistration 登记、ArgSpec 与 ParsedArgs、Output 表格与记录、CommandProcess 标记、RouteInfo 与 /stat 的 StatSections
   config/                  ConfigSection schema、source precedence、repository、secret 与 validation
   crypto/                  app.key 应用密钥、Crypto 加解密、Signer 签名 URL 与 token、require_signature layer、Cookies 与 CookieLayer、webhook/ 的 VerifiedWebhook 入站验签、四种签名格式与 webhooks 配置
-  handler/                 AppCtx 与全部上下文共用的 AppCtxAccess、Authenticated<G> guard extractor、AppErr HTTP 错误域、CallFailure 失败分类、PageQuery/CursorQuery 分页 extractor 与 Collection 响应、`multipart` feature 下的 Multipart 与 FileRule，以及 `sea-orm` feature 下的数据库错误分类与库身份查询（`database_identity`、比对连接池的 `server_identity`，以及按表比对调用方事务的 `table_identity` 与 `same_table`）
+  handler/                 AppCtx、Authenticated<G> guard extractor、AppErr HTTP 错误域、CallFailure 失败分类、PageQuery/CursorQuery 分页 extractor 与 Collection 响应、`multipart` feature 下的 Multipart 与 FileRule，以及 `sea-orm` feature 下的数据库错误分类与库身份查询（`database_identity`、比对连接池的 `server_identity`，以及按表比对调用方事务的 `table_identity` 与 `same_table`）
   plugin/                  Plugin SPI、dependency/capability graph、manager、lifecycle、health、rollback、state 与 managed task group
   report/                  ErrorReporter 与 ErrorEvent 错误上报合同、ctx.report 业务上报入口、有界队列与上报线程
   request/                 sealed pipeline、RequestContext、GuardName、Identity、IdentitySet、hooks、转发头解析与 ClientIp extractor，以及 tenant/ 的 TenantId、CurrentTenant 与 tenant_route layer
@@ -196,6 +196,8 @@ crates/core/src/
   transport/               ConnectionSink 写入面 SPI、Ws/WsFrame handler 句柄与 WsRoutes 路由表
   capability.rs            ProcessCapabilities 进程 capability 开关
   clock.rs                 应用读到的当前时间 now() 与 instant()，测试的 TestClock 在进程内前移或冻结它
+  ctx.rs                   kernel 的扩展 trait：全部上下文共用的 AppCtxAccess 与取 Crypto、Signer、Webhook 的 AppCtxCrypto
+  ctx_tests.rs             AppCtxAccess 对任意 AsRef<AppCtx> 上下文的行为测试
   execution.rs             ExecutionOrigin 执行来源标记
   http_limit.rs            HttpBodyLimit：facade 注入的核心 HTTP 请求体上限，供 plugin 做启动期校验
   kind.rs                  跨 crate kind 识别 helper
@@ -354,7 +356,7 @@ crates/kxed/src/
   app/                     App builder、配置与 provide_with、Policy 登记、`App::health_check` 就绪检查、Running、startup、shutdown、Cron 登记与 `#[kxed::main]` 的 run_main；`cli/` 是运维命令的 argv 分发、clap 命令树、渲染、退出码与内建命令（`builtin/`、`stat/`）
   assembly/                默认 assembly：config -> Fabric -> lifecycle graph -> transport，并把 Fabric 实现反向注入 Task 与 Livecell 的 SPI
   connection/              connection 创建、wire 校验、内部 ConnCtx 与 ConnectionSink 实现
-  context/                 HTTP request guard 与 kxed-core AppCtx re-export（mod.rs），AppCtxPush、在线查询与命令进程里的投递拒绝（delivery.rs）
+  context/                 HTTP request guard 与 kxed-core AppCtx re-export（mod.rs），Broadcast 与命令进程里的投递拒绝（delivery.rs）
   grpc/                    `grpc` feature 下把 AppErr 与能力错误转成保留重发语义的 tonic::Status
   logging/                 kxed::logging：RUST_LOG 与 KXED_LOG_FORMAT 驱动的非阻塞 stdout subscriber、Logging::layer 追加的 Layer；命令进程改写 stderr
   mailbox/                 业务 dispatch registry、handler slot 与 local/remote dispatch
@@ -367,6 +369,7 @@ crates/kxed/src/
   tests/                   facade 行为测试
   topic/                   connection topic membership 与 fanout snapshot；`channels.rs` 是 `App::channel` 的频道规则表
   api.rs                   framework Result 与 kxed-core AppErr re-export
+  ctx.rs                   facade 的扩展 trait：AppCtxPush（push、broadcast）、AppCtxPresence（在线查询与 disconnect_user）、AppCtxEvent（emit）
   events.rs                Event websocket frame、push 与 broadcast 适配
   fuzz_entry.rs            `fuzz` feature 下转调入站 request id、traceparent 与 channels 控制帧等解码
   jobs.rs                  Task、Dispatch 与 Resident kind 注册校验

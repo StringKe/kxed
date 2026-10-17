@@ -179,7 +179,7 @@ impl Template {
     }
 
     /// 触发集合、载荷与选项都相同即为同一计划；按字符串判定换算的版本曾对等价星期写法写下 format 3 原文或 format 4 标记。
-    pub fn same_plan(&self, stored: &Self) -> bool {
+    pub fn is_same_plan(&self, stored: &Self) -> bool {
         self.mode == stored.mode
             && self.payload == stored.payload
             && self.retry == stored.retry

@@ -62,7 +62,7 @@ impl PlacementReadiness {
     /// 承载 Resident 的进程在接管门控第一次放行前不声明 ready：此前它对冷激活只会返回 Unavailable，
     /// 而冷启动无法证明不存在冻结的前任，门控不能跳过。放行一次后锁存，租约恢复不再摘流。
     pub(crate) fn takeover_ready(&self, fabric: &FabricHandle, settled: Option<bool>) -> bool {
-        self.evaluate_takeover(fabric.resident_hosting(), settled)
+        self.evaluate_takeover(fabric.is_resident_hosting(), settled)
     }
 
     fn evaluate_takeover(&self, hosting: bool, settled: Option<bool>) -> bool {
@@ -82,7 +82,7 @@ impl PlacementReadiness {
     /// 只有声明承载放置的进程才把放置面纳入 readiness：不承载 Resident 的进程候选集恒为空，
     /// degraded 对它没有含义，接进 readiness 会让每个普通 backend 进程永远 not ready。
     pub(crate) fn is_ready(&self, fabric: &FabricHandle) -> bool {
-        let degraded = fabric.resident_hosting() && fabric.resident_hosts().is_degraded();
+        let degraded = fabric.is_resident_hosting() && fabric.resident_hosts().is_degraded();
         self.evaluate(degraded, Instant::now())
     }
 

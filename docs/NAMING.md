@@ -95,7 +95,7 @@
 | 情形词放在末尾，从「情形词」一行选；无效输入写 `[<域>_]invalid_<物>`，对象就是域本身时写 `<域>_invalid`；没有可用对象写 `<域>_no_<物>`；对象无法完成某个动作写 `<域>_<物>_un<动词>able`。（机械） | `state_not_registered`、`invalid_username`、`task_no_executor`、`task_unreadable` | `payment_error`、`coupon_differs`、`job_panicked`、`queue_full` | 看 code 的末尾就能判断类别 |
 | `violations` 数组里的字段规则 code、SDUI 文案键与 Livecell 回执里的 `error.code` 是另外的命名空间 | `file_type`、`page_gone` | 把 SDUI 文案键当成 AppErr code 检查 | 机械检查只看 `with_code` 的实参与 `code()`、`*_code()` 函数体 |
 
-域词：`auth`、`authentication`、`authorization`、`cache`、`channel`、`command`、`component`、`cookies`、`csrf`、`database`、`dispatch`、`event`、`fly`、`http`、`http_client`、`maintenance`、`migration`、`notify`、`object_store`、`password`、`policy`、`presence`、`push`、`rate_limit`、`resident`、`search`、`seeder`、`session`、`signature`、`task`、`tenant`、`topic`、`totp`、`webhook`。
+域词：`auth`、`authentication`、`authorization`、`cache`、`channel`、`command`、`component`、`cookies`、`csrf`、`database`、`dispatch`、`event`、`fly`、`http`、`http_client`、`maintenance`、`migration`、`notify`、`object_store`、`password`、`policy`、`presence`、`push`、`rate_limit`、`redis`、`resident`、`search`、`seeder`、`session`、`signature`、`task`、`tenant`、`topic`、`totp`、`webhook`。
 
 一个 crate 可以有几个域词：auth 产生 `auth_`、`password_`、`totp_`，core 产生 `authentication_`、`authorization_`、`cookies_`、`database_`、`policy_`、`push_`、`signature_`、`tenant_`、`topic_`、`webhook_`，seaorm 产生 `database_`、`migration_`、`seeder_`。多个域词都匹配时取最长的一个，`http_client_timeout` 的域是 `http_client`。
 

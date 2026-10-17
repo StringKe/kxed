@@ -13,7 +13,7 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 
 应用可以直接把 `NotifyPlugin::new()` 注册到 `kxed-core` lifecycle，也可以启用 `kxed` 的 `notify` feature 后使用 `kxed::plugins::notify`，`AppCtxNotify` 随 `kxed::prelude` 引入。`NotifyPlugin` 依赖 `SeaOrmPlugin`，数据库驱动由 `seaorm-*` feature 选择。
 
-本文代码按直接依赖写。只依赖 `kxed` 时写 `use kxed::plugins::notify::{Channels, Notification, NotifyPlugin, Recipient};` 与 `use kxed::plugins::seaorm::sea_orm::TransactionTrait;`，`AppCtx`、`AppErr`、`ctx.notify`、`ctx.notifications` 与 `ctx.db()` 随 `use kxed::prelude::*;` 引入，换算规则见[官方插件总表的经 facade 使用](../README.md#经-facade-使用)，完整工程见[通知教程](../../docs/guide/17-notifications.md)。
+本文代码按直接依赖写。只依赖 `kxed` 时写 `use kxed::plugins::notify::{Channels, Notification, NotifyPlugin, Recipient};`，`AppCtx`、`AppErr`、`ctx.notify`、`ctx.notifications`、`ctx.db()` 与 `begin_write` 随 `use kxed::prelude::*;` 引入，换算规则见[官方插件总表的经 facade 使用](../README.md#经-facade-使用)，完整工程见[通知教程](../../docs/guide/17-notifications.md)。
 
 ## 定义与发送
 
@@ -22,7 +22,7 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 ```rust
 use kxed_core::{AppCtx, AppErr};
 use kxed_plugin_notify::{AppCtxNotify, Channels, Notification, Recipient};
-use kxed_plugin_seaorm::sea_orm::TransactionTrait;
+use kxed_plugin_seaorm::sea_orm::{SqliteTransactionMode, TransactionOptions, TransactionTrait};
 use kxed_plugin_seaorm::AppCtxDatabase;
 use serde_json::{json, Value};
 
@@ -44,7 +44,11 @@ impl Notification for InvoicePaid {
 
 async fn pay(ctx: AppCtx, user_id: &str, invoice: u64) -> Result<(), AppErr> {
     let to = Recipient::user(user_id);
-    let transaction = ctx.db()?.begin().await?;
+    let immediate = TransactionOptions {
+        sqlite_transaction_mode: Some(SqliteTransactionMode::Immediate),
+        ..TransactionOptions::default()
+    };
+    let transaction = ctx.db()?.begin_with_options(immediate).await?;
     // 业务写入用同一个 `transaction`。
     ctx.notify(&to, InvoicePaid { invoice })
         .within(&transaction)
@@ -54,7 +58,7 @@ async fn pay(ctx: AppCtx, user_id: &str, invoice: u64) -> Result<(), AppErr> {
 }
 ```
 
-`ctx.notify(&to, n).await?` 不带 `.within` 时自行开事务并提交。带 `.within(&txn)` 时通知随业务事务提交或回滚：回滚后没有站内信，也不会推送。事务要开在 `SeaOrmPlugin` 的库上；经 facade 时用 `ctx.db()?.begin_write().await?` 开（`BeginWrite` 随 prelude 引入），与 Task、Event 的 `.within` 同一写法，SQLite 上先读后写的业务事务因此不会在升级写锁时失败，见[通知教程](../../docs/guide/17-notifications.md)。
+`ctx.notify(&to, n).await?` 不带 `.within` 时自行开事务并提交。带 `.within(&txn)` 时通知随业务事务提交或回滚：回滚后没有站内信，也不会推送。事务要开在 `SeaOrmPlugin` 的库上，SQLite 上以 IMMEDIATE 开始，先读后写的业务事务因此不会在升级写锁时失败；上面按直接依赖写出了 IMMEDIATE 选项，经 facade 时写 `ctx.db()?.begin_write().await?`（`BeginWrite` 随 prelude 引入），与 Task、Event 的 `.within` 同一写法，见[通知教程](../../docs/guide/17-notifications.md)。
 
 返回值 `Sent` 带通知 id（32 位十六进制的 UUIDv7）与这次实际走的通道。`via` 返回 `Channels::new()` 时不写任何东西，适合「收件人关闭了这类通知」的场景。
 

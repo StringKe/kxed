@@ -243,7 +243,7 @@ impl RetryQueue {
             let Some(entry) = self.entries.remove(&key.id) else {
                 continue;
             };
-            if entry.retry_ready() {
+            if entry.queue_retry() {
                 ready.push(entry);
             }
         }

@@ -20,7 +20,7 @@ pub(crate) use kxed_presence::PresencePlugin;
 
 pub(crate) use cron_placement::FabricCronPlacement;
 pub(crate) use default::AssemblySettings;
-pub use durable_event::{AppCtxEvents, Emit, EmitError};
+pub use durable_event::{Emit, EmitError};
 #[cfg(feature = "livecell")]
 pub(crate) use livecell_mesh::installed_livecell_mesh;
 #[cfg(test)]

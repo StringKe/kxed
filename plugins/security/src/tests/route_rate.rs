@@ -224,7 +224,7 @@ async fn a_full_route_tier_counts_new_ipv4_sources_by_their_24() {
     assert_eq!(metrics.rejects(SecurityRejectReason::RateBackend), 1);
 }
 
-/// `rate_limit_key` 给的 key 没有网段，不进溢出表：主表满时新 key 直接回 503，已在主表的 key 照常计数。
+/// `with_rate_limit_key` 给的 key 没有网段，不进溢出表：主表满时新 key 直接回 503，已在主表的 key 照常计数。
 #[tokio::test]
 async fn a_full_route_tier_rejects_new_custom_keys_with_503() {
     let user: Arc<RateKeyFn> = Arc::new(|headers: &HeaderMap| {

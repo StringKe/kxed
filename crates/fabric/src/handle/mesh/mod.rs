@@ -99,11 +99,11 @@ pub(super) async fn mesh_loop(handle: FabricHandle, membership: Arc<Membership>)
         membership
             .set_kv(
                 key::RESIDENT_HOSTING,
-                &handle.resident_hosting().to_string(),
+                &handle.is_resident_hosting().to_string(),
             )
             .await;
         membership
-            .set_kv(key::WORK_INTAKE, &handle.work_intake_open().to_string())
+            .set_kv(key::WORK_INTAKE, &handle.is_work_intake_open().to_string())
             .await;
         if handle.observe_placement_silence(&peers) {
             advance_membership_epoch(&handle.inner);

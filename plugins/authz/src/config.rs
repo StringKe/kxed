@@ -102,7 +102,7 @@ impl AuthorizationConfig {
     /// 其他 plugin 的预检不必等 AuthorizationPlugin 启动。
     pub fn is_public_path(&self, path: &str) -> bool {
         let rules = self.path_rules();
-        canonical_path(path).is_some_and(|path| rules.lookup(&path).copied().unwrap_or(false))
+        canonical_path(path).is_some_and(|path| rules.get(&path).copied().unwrap_or(false))
     }
 
     /// 值为 true 表示 public；未命中任何规则的路径不是 public。

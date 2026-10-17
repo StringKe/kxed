@@ -110,7 +110,7 @@ curl --fail -H "authorization: Bearer ${TOKEN}" \
 | `POST /private/notes/{id}/touch` | 提交 `TouchNote` Task 并等待终态后返回记录；Task handler 以提交者为操作者更新，updated_* 仍是发起请求的用户 |
 | `POST /private/notes/export` | 按账户限流的演示：`src/notes/export.rs` 用 `SecurityPlugin` 发布的 `RateLimiter` 按登录身份的 subject 计数，配额 `RateQuota::per_minute("notes-export", 1, 2)`（每分钟补 1 次、最多攒 2 次），放行回 `202`，超限回 429、code `rate_limited` 并带 `Retry-After` |
 
-Security 层在认证之前运行，`security.rate_limit` 只能按来源或 `rate_limit_key` 计数；导出这类昂贵接口在 handler 里按账户再限一次，同一出口 IP 后面的不同账户各有额度。计数后端与 HTTP 层相同，由 `security.rate_limit.backend` 决定，规则见 [handler 内按主体限流](../../plugins/security/README.md#handler-内按主体限流)。
+Security 层在认证之前运行，`security.rate_limit` 只能按来源或 `with_rate_limit_key` 计数；导出这类昂贵接口在 handler 里按账户再限一次，同一出口 IP 后面的不同账户各有额度。计数后端与 HTTP 层相同，由 `security.rate_limit.backend` 决定，规则见 [handler 内按主体限流](../../plugins/security/README.md#handler-内按主体限流)。
 
 touch 接受可选的 `Idempotency-Key` 请求头，格式与长度上限见 [教程的幂等键请求头](../../docs/guide/02-http.md#幂等键请求头)，非法时 400，与已有提交内容不同时 409。提交返回的 503 与 504 怎样处理见 [后台任务教程的提交与读取结果的错误](../../docs/guide/04-tasks.md#提交与读取结果的错误)：带键的提交在 504 之后用原键重提，handler 照常等到已落盘那个 Task 的终态；不带键时不要盲目重发。
 

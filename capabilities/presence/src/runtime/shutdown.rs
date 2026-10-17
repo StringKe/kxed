@@ -193,7 +193,7 @@ impl PresenceRuntime {
     }
 
     fn peer_finished(&self, peer: NodeId, generation: u64) -> bool {
-        self.fabric.peer_departed(peer) || self.peer_drained(peer, generation)
+        self.fabric.has_peer_departed(peer) || self.peer_drained(peer, generation)
     }
 
     fn peer_released(&self, peer: NodeId, generation: u64) -> bool {

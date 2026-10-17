@@ -329,6 +329,6 @@ impl RuntimeShared {
         let elapsed = Instant::now().saturating_duration_since(entry.admitted_at);
         self.metrics
             .record_settled(entry.identity, entry.mode, status, elapsed);
-        crate::durable::report_settled(entry.identity, status, entry.panicked());
+        crate::durable::report_settled(entry.identity, status, entry.has_panicked());
     }
 }

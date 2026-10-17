@@ -8,6 +8,7 @@ pub mod app;
 mod assembly;
 mod connection;
 mod context;
+mod ctx;
 mod events;
 #[cfg(feature = "fuzz")]
 #[doc(hidden)]
@@ -190,7 +191,8 @@ pub mod dispatch {
 
 /// 面向 uid 与 topic 的推送、广播和在线查询。
 pub mod presence {
-    pub use crate::context::{AppCtxPresence, AppCtxPush, Broadcast};
+    pub use crate::context::Broadcast;
+    pub use crate::ctx::{AppCtxPresence, AppCtxPush};
     pub use kxed_core::PushError;
     pub use kxed_presence::{
         BroadcastError, PresenceMember, TopicMembers, TopicMembersError, TopicPresence,
@@ -199,7 +201,8 @@ pub mod presence {
 
 /// Event 能力：发布只有 `ctx.emit(event).await` 一个入口，这里是它的 future 与错误。
 pub mod event {
-    pub use crate::assembly::{AppCtxEvents, Emit, EmitError};
+    pub use crate::assembly::{Emit, EmitError};
+    pub use crate::ctx::AppCtxEvent;
     pub use kxed_event::Event;
 }
 

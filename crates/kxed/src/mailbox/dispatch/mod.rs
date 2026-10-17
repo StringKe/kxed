@@ -128,7 +128,7 @@ fn reserve_route(
 ) -> std::result::Result<DispatchRoute, Reject> {
     let fabric = &runtime.fabric;
     let local = fabric.local_id();
-    let idle = (excluded.is_empty() && fabric.local_task_eligible())
+    let idle = (excluded.is_empty() && fabric.is_local_task_eligible())
         .then(|| runtime.dispatch_load.reserve_idle_local())
         .flatten();
     let (target, reservation) = match idle {
@@ -136,7 +136,7 @@ fn reserve_route(
         None => {
             let snapshot = fabric.eligible_task_load_snapshot();
             match runtime.dispatch_load.reserve(local, &snapshot, excluded) {
-                Err(Reject::NoRoute) if fabric.local_task_capable() => {
+                Err(Reject::NoRoute) if fabric.is_local_task_capable() => {
                     (local, runtime.dispatch_load.reserve_local())
                 }
                 reserved => reserved?,
@@ -181,7 +181,7 @@ fn is_schema_mismatch(error: &AskError) -> bool {
 }
 
 fn local_route(runtime: Arc<Runtime>) -> std::result::Result<DispatchRoute, Reject> {
-    if !runtime.fabric.local_task_capable() {
+    if !runtime.fabric.is_local_task_capable() {
         return Err(Reject::Busy);
     }
     let target = runtime.fabric.local_id();
@@ -249,7 +249,7 @@ pub async fn dispatch_remote_until_detailed(
         rejected.push(route.target);
         let runtime = route.runtime.clone();
         drop(route);
-        let next = if backpressure || (mismatch && runtime.fabric.local_task_capable()) {
+        let next = if backpressure || (mismatch && runtime.fabric.is_local_task_capable()) {
             local_route(runtime)
         } else {
             reserve_route(runtime, &rejected)

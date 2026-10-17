@@ -61,6 +61,34 @@ ready 阶段建立一条只用于探测的独立 Fred client（配置与 pool �
 
 shutdown 只使用 lifecycle 总窗口的 10%（至少 250 ms，不超过剩余 deadline），其后 plugin 的 shutdown 共用剩下的期限。全部 client 都处于已连接状态时，shutdown 发送 quit 并逐个 join 每个 client 自己的 connection task。任一 client 正在重连时直接 abort 并 join 全部 connection task：重连中的 Fred router 收不到 quit 的关闭通知，也不读取命令队列。quit 失败、超时与 emergency drop 都逐个 abort，避免任何 Fred router task 脱离应用生命周期。quit 失败或超时时错误以 quit 错误为首因，abort 后回收到的 connection task panic 作为附带错误一并返回，与 start 回滚的结构一致。quit 成功后的逐个 join 与直接 abort 的路径同样不丢结局：首个失败 task 的错误作首因，其余每个 task 的失败、panic 或 join 超时都作为附带错误返回。handler、Task 与其他带 `AppCtx` 的上下文经 `AppCtxRedis` 用 `ctx.redis()?` 取得公开的 `RedisPool`（`redis.url` 为空或没有注册 plugin 时返回 500），命令编码、reconnect 和 protocol 行为继续由 Fred 提供。
 
+## 在 handler 里执行命令
+
+命令方法来自 Fred 的 interface trait，返回 `fred::error::Error`。孤儿规则下这个错误不能直接 `?` 成 `AppErr`，写 `.map_err(redis_error_of)?`：
+
+```rust
+use kxed_core::{AppCtx, AppErr};
+use kxed_plugin_redis::fred::interfaces::KeysInterface;
+use kxed_plugin_redis::{redis_error_of, AppCtxRedis};
+
+async fn visits(ctx: AppCtx) -> Result<String, AppErr> {
+    let redis = ctx.redis()?;
+    let count: i64 = redis.incr("visits").await.map_err(redis_error_of)?;
+    let last: Option<String> = redis.get("last_visitor").await.map_err(redis_error_of)?;
+    Ok(format!("{count} {}", last.unwrap_or_default()))
+}
+```
+
+`redis_error_of` 先按 Fred 的 error kind 得到 `RedisError`，再转成 `AppErr`。响应体只带下表的固定文案，不含 Fred 原文；需要原文时，在转换前自己记录 `error.details()`。Task 与 Resident 的错误类型可以直接包一层 `RedisError`，它实现 `CallFailure`：
+
+| `RedisError` | Fred error kind | 分类 | HTTP | code |
+|---|---|---|---|---|
+| `Unavailable` | `Config`、`Auth`、`Routing`、`Url`、`Sentinel`、`Cluster`、`Backpressure` | `NotExecuted` | 503 | `redis_unavailable` |
+| `Indeterminate` | `IO`、`Timeout`、`Canceled`、`Protocol`、`Unknown`（含服务端 `ERR` 回包）与其余 kind | `Indeterminate` | 504 | `redis_indeterminate` |
+| `Rejected` | `InvalidCommand`、`InvalidArgument`（含 `WRONGTYPE`）、`Parse` | `Settled` | 500 | `redis_rejected` |
+| `NotFound` | `NotFound`：nil 回包转成非 `Option` 类型 | `Settled` | 404 | `not_found` |
+
+经 facade 时这些名字在 `kxed::plugins::redis` 下，`ctx.redis()` 随 `use kxed::prelude::*;` 引入。
+
 ## 测试
 
 默认测试连接仓库内的仿造服务端。真实服务端用例 `a_real_server_serves_commands_through_the_plugin_pool` 读 `KXED_TEST_REDIS_URL`，运行 `cargo test --locked -p kxed-plugin-redis --all-features --test real_server -- --ignored`。

@@ -1,6 +1,8 @@
-use super::AppCtx;
+//! kernel 自己的扩展 trait：全部上下文共用的 [`AppCtxAccess`] 与取应用密钥句柄的 [`AppCtxCrypto`]。
+
 use crate::access::{Decision, Grants};
-use crate::{AppErr, CallFailure, ConfigError, ConfigSection, HttpDrainSignal, Identity};
+use crate::crypto::{Crypto, Signer, Webhook, WebhookSource};
+use crate::{AppCtx, AppErr, CallFailure, ConfigError, ConfigSection, HttpDrainSignal, Identity};
 use std::future::Future;
 use std::sync::Arc;
 
@@ -174,5 +176,35 @@ where
 {
     fn app(&self) -> &AppCtx {
         self.as_ref()
+    }
+}
+
+/// 任何上下文都能取 [`Crypto`] 与 [`Signer`]；facade prelude 匿名引入。
+/// `app.key` 未配置时返回 500、code `app_key_missing`，不退化成明文或不签名。
+pub trait AppCtxCrypto {
+    fn crypto(&self) -> Result<Crypto, AppErr>;
+
+    fn signer(&self) -> Result<Signer, AppErr>;
+
+    /// 来源 `S` 的验签与签名句柄，签名格式取 `S::SCHEME`，密钥按配置 `webhooks.<S::NAME>`。
+    fn webhook<S: WebhookSource>(&self) -> Result<Webhook, AppErr>;
+}
+
+impl<C> AppCtxCrypto for C
+where
+    C: AsRef<AppCtx> + ?Sized,
+{
+    #[track_caller]
+    fn crypto(&self) -> Result<Crypto, AppErr> {
+        crate::crypto::crypto_of(self.as_ref())
+    }
+
+    #[track_caller]
+    fn signer(&self) -> Result<Signer, AppErr> {
+        crate::crypto::signer_of(self.as_ref())
+    }
+
+    fn webhook<S: WebhookSource>(&self) -> Result<Webhook, AppErr> {
+        crate::crypto::webhook_of::<S>(self.as_ref())
     }
 }

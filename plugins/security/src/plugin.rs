@@ -30,7 +30,7 @@ impl SecurityPlugin {
     /// 全局与分档限流改按 `key` 返回的值计数，返回 `None` 的请求仍按来源地址计数。
     /// Security 在认证之前运行：key 要取自本层能确认的值（入口网关写入的主体、验过签名的 token），
     /// 客户端可随意改写的 header 每换一个值就得到一份新额度。
-    pub fn rate_limit_key<F>(mut self, key: F) -> Self
+    pub fn with_rate_limit_key<F>(mut self, key: F) -> Self
     where
         F: Fn(&HeaderMap) -> Option<String> + Send + Sync + 'static,
     {
@@ -43,7 +43,7 @@ impl fmt::Debug for SecurityPlugin {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
             .debug_struct("SecurityPlugin")
-            .field("rate_limit_key", &self.rate_key.is_some())
+            .field("rate_key", &self.rate_key.is_some())
             .finish()
     }
 }

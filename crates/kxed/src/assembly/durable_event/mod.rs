@@ -12,7 +12,7 @@ mod task;
 #[cfg(test)]
 mod tests;
 
-pub use emit::{AppCtxEvents, Emit};
+pub use emit::Emit;
 pub use error::EmitError;
 pub(crate) use task::DURABLE_EVENT_NAME;
 

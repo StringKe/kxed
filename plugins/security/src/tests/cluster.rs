@@ -57,7 +57,7 @@ fn gauge(running: &RunningPluginHarness) -> bool {
     running
         .state::<SecurityMetrics>()
         .unwrap()
-        .process_local_clustered()
+        .is_process_local_clustered()
 }
 
 #[tokio::test]

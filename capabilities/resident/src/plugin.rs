@@ -118,7 +118,7 @@ impl Plugin for ResidentPlugin {
         // 只有「按集群运行」且「NodeId 每次重启都重新生成」两条同时成立，重启才会
         // 无谓地重排实体归属。它只增加重排开销、不影响正确性，所以日志只到 info，
         // 告警看 unstable identity 指标；显式配置了 fabric.node_id 的部署不报。
-        let unstable = fabric.in_cluster() && !fabric.has_explicit_identity();
+        let unstable = fabric.is_in_cluster() && !fabric.has_explicit_identity();
         // 这里不再同步补算放置视图：`is_accepting()` 在本 Plugin 自己的
         // `ready()` 阶段仍未翻真，补算等价于白跑一次 tick。真正兜底见
         // `crate::reference::resolve_route` 与 `watch.rs` 的 degraded 重算。

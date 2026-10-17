@@ -96,7 +96,7 @@ impl Plugin for PresencePlugin {
             check_single_connection(
                 &topology,
                 self.single_connection_configured,
-                service.runtime.single_connection(),
+                service.runtime.is_single_connection(),
             );
         }
         Ok(())

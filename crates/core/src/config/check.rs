@@ -22,7 +22,7 @@ inventory::collect!(SectionCheck);
 
 impl SectionCheck {
     /// 本 App 是否读取这个 section：没有 owner，或至少一个 owner 已注册。
-    pub fn read_by(&self, registered: &[PluginId]) -> bool {
+    pub fn is_read_by(&self, registered: &[PluginId]) -> bool {
         self.owners.is_empty()
             || self
                 .owners
@@ -89,7 +89,7 @@ pub fn check_registered_sections(
 ) -> Vec<ConfigError> {
     let checked = section_checks()
         .into_iter()
-        .filter(|check| check.read_by(registered) && check.checked(repository))
+        .filter(|check| check.is_read_by(registered) && check.checked(repository))
         .filter_map(|check| (check.check)(repository).err());
     section_conflicts().into_iter().chain(checked).collect()
 }
@@ -103,7 +103,7 @@ pub fn unregistered_owner_sections(
 ) -> Result<Vec<String>, ConfigError> {
     let mut sections = Vec::new();
     for check in section_checks() {
-        if check.read_by(registered)
+        if check.is_read_by(registered)
             || !repository.contains(check.namespace)?
             || repository.has_read(check.namespace)
         {

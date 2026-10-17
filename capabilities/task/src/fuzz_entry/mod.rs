@@ -109,7 +109,7 @@ pub fn stored_record(data: &[u8]) -> bool {
             let first = template.encode().expect("a decoded template re-encodes");
             let again = Template::decode(&first).expect("re-encoded template decodes");
             assert_eq!(again.encode().ok(), Some(first));
-            assert!(again.same_plan(&template));
+            assert!(again.is_same_plan(&template));
             let _ = template.id("fuzz.task", 1);
             let _ = template.legacy_encoding();
             let _ = template.next_after(0);

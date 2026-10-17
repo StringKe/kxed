@@ -239,7 +239,7 @@ impl<C: 'static> MapCtx<C> {
         &self.task
     }
 
-    /// 名字带 child：`MapCtx` 经 `AsRef<AppCtx>` 也有 `AppCtxEvents::emit`，同名固有方法会把事件发布遮蔽掉。
+    /// 名字带 child：`MapCtx` 经 `AsRef<AppCtx>` 也有 `AppCtxEvent::emit`，同名固有方法会把事件发布遮蔽掉。
     pub async fn emit_child(&self, key: ChildKey, child: C) -> Result<(), MapEmitError> {
         self.emitter.emit_child(key, child).await
     }

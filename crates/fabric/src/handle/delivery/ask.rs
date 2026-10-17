@@ -176,7 +176,7 @@ impl FabricHandle {
                 .task_admission_gates()
                 .contains(TaskAdmissionGates::EXTERNAL_ROOT)
             && self.inner.capabilities.contains(required)
-            && (required != NodeCapabilities::TASK_EXECUTION || self.work_intake_open())
+            && (required != NodeCapabilities::TASK_EXECUTION || self.is_work_intake_open())
             && excluded.binary_search(&local).is_err();
         let mut nodes = [NodeId(0); MAX_NODES];
         let mut len = 0;

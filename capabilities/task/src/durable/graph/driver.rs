@@ -95,7 +95,7 @@ pub(super) async fn run(root: Arc<GraphExecution>) -> Result<Ran, TaskStoreError
             // 停机打断的 mapper 或 reducer、确认丢失的 started 检查点都不是进程崩溃，交还前写回未开始。
             // 结果已在手而终态未确认时保留 started，下一个 owner 按接管计 attempt。
             let stopping = root.shared.stopping.load(Ordering::Acquire);
-            if (stopping && !in_hand) || root.lease.checkpoint_unconfirmed() {
+            if (stopping && !in_hand) || root.lease.is_checkpoint_unconfirmed() {
                 root.lease.interrupt().await;
             }
             super::super::failure::release(&root.shared, &*root.lease.store, root.lease.token)

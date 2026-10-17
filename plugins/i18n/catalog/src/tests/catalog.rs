@@ -105,34 +105,31 @@ fn several_sources_for_one_locale_merge_and_number_arguments_select_plurals() {
 
 /// 可选 key 查不到时交回调用方自己的文案，不能算进缺 key 指标。
 #[test]
-fn lookup_follows_the_fallback_chain_without_counting_missing_keys() {
+fn get_follows_the_fallback_chain_without_counting_missing_keys() {
     let i18n = sample();
     let zh = locale("zh-CN");
-    assert_eq!(i18n.lookup(&zh, "hello", &[]).as_deref(), Some("你好"));
+    assert_eq!(i18n.get(&zh, "hello", &[]).as_deref(), Some("你好"));
     let count = [("count", MessageArg::from(2_i64))];
-    assert_eq!(
-        i18n.lookup(&zh, "items", &count).as_deref(),
-        Some("2 items")
-    );
-    assert_eq!(i18n.lookup(&zh, "absent", &[]), None);
-    assert_eq!(i18n.catalog().lookup(&Locale::en(), "absent", &[]), None);
+    assert_eq!(i18n.get(&zh, "items", &count).as_deref(), Some("2 items"));
+    assert_eq!(i18n.get(&zh, "absent", &[]), None);
+    assert_eq!(i18n.catalog().get(&Locale::en(), "absent", &[]), None);
     assert!(i18n.catalog().missing_total().is_empty());
 }
 
 /// 多层目录按语言交错查找时，上一层的回退语言不能抢在下一层的请求语言之前。
 #[test]
-fn lookup_exact_checks_only_the_requested_locale() {
+fn get_exact_checks_only_the_requested_locale() {
     let i18n = sample();
     let zh = locale("zh-CN");
     let count = [("count", MessageArg::from(2_i64))];
     assert_eq!(
-        i18n.catalog().lookup_exact(&zh, "hello", &[]).as_deref(),
+        i18n.catalog().get_exact(&zh, "hello", &[]).as_deref(),
         Some("你好")
     );
-    assert_eq!(i18n.catalog().lookup_exact(&zh, "items", &count), None);
+    assert_eq!(i18n.catalog().get_exact(&zh, "items", &count), None);
     assert_eq!(
         i18n.catalog()
-            .lookup_exact(&Locale::en(), "items", &count)
+            .get_exact(&Locale::en(), "items", &count)
             .as_deref(),
         Some("2 items")
     );

@@ -1,11 +1,8 @@
-mod access;
-#[cfg(test)]
-mod access_tests;
 mod recheck;
 #[cfg(test)]
 mod tests;
 
-pub use access::AppCtxAccess;
+pub use crate::ctx::AppCtxAccess;
 
 use crate::access::{Grants, GuardAccessRegistry, IdentityRevalidation, Initiator};
 use crate::handler::AppErr;

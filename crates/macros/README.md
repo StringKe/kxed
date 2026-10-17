@@ -177,7 +177,7 @@ impl Command for ChargeOrder {
 
 ## `#[dispatch]`
 
-函数的首参必须是上下文 `ctx: &AppCtx`（参数名任意，函数体不读它时写 `_`；类型路径末段必须是 `AppCtx`，类型别名不被接受）。首参写错时报错按写法给出改法：按值或 `&mut` 提示改成 `&AppCtx`，引用到单段的非标准类型名（可能是别名）时提示类型路径末段必须是 `AppCtx`，其他类型提示首参是上下文、其余参数放在它之后。生成的公开函数首参是 `&impl AsRef<AppCtx>`，`AppCtx`、`Ws`、`Tcp`、`Udp`、`TaskCtx`、`MapCtx`、`ReduceCtx`、`ResidentCtx` 都可以直接传，调用写 `f(&ctx, a, b)`。调用方传入的上下文决定选路与 deadline，函数体内的首参是执行进程的上下文，它不进入 wire payload。函数的错误类型需要 `From<kxed::dispatch::DispatchError>`。
+函数的首参必须是上下文 `ctx: &AppCtx`（参数名任意，函数体不读它时写 `_`；类型路径末段必须是 `AppCtx`，类型别名不被接受）。首参写错时报错按写法给出改法：按值或 `&mut` 提示改成 `&AppCtx`，引用到单段的非标准类型名（可能是别名）时提示类型路径末段必须是 `AppCtx`，其他类型提示首参是上下文、其余参数放在它之后。生成的公开函数首参是 `&impl AsRef<AppCtx>`，`AppCtx`、`Running`、`Ws`、`ChannelCtx`、`Tcp`、`Udp`、`TaskCtx`、`MapCtx`、`ReduceCtx`、`ResidentCtx` 都可以直接传，调用写 `f(&ctx, a, b)`。调用方传入的上下文决定选路与 deadline，函数体内的首参是执行进程的上下文，它不进入 wire payload。函数的错误类型需要 `From<kxed::dispatch::DispatchError>`。
 
 生成的公开入口只保留 `doc`、`deprecated`、`must_use` 与 lint 属性，其余属性作用于执行函数体。`#[tracing::instrument]` 未写 `name` 时，span 名补为原函数名。远端已执行、应答却解不开时返回 502，code `dispatch_reply_undecodable`：handler 已经执行，调用方不应盲目重试。
 

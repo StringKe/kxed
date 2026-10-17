@@ -225,7 +225,7 @@ impl ConnMap {
             .ok_or(Reject::NoRoute)
     }
 
-    pub fn empty_for(&self, uid: &Uid) -> bool {
+    pub fn is_empty_for(&self, uid: &Uid) -> bool {
         self.shard(uid)
             .lock()
             .get(uid)

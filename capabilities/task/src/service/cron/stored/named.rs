@@ -90,7 +90,7 @@ impl TaskService {
                             .generation(template.declared_generation())
                             .with_policy_of(&template)
                     })
-                    .filter(|stored| template.same_plan(stored))
+                    .filter(|stored| template.is_same_plan(stored))
                     .and(record.next_due_unix_millis);
                 previous = Some((record.incarnation, record.next_due_unix_millis));
             }

@@ -41,7 +41,7 @@ impl EventService {
         self
     }
 
-    pub fn in_command_process(&self) -> bool {
+    pub fn is_in_command_process(&self) -> bool {
         self.command_process
     }
 

@@ -35,47 +35,42 @@ pub use webhook::{
     WebhookSource, WebhookSources, WebhooksConfig, UNTIMED_REPLAY_RETENTION, WEBHOOK_TOLERANCE,
 };
 
+pub use crate::ctx::AppCtxCrypto;
+
 use crate::{AppCtx, AppErr};
 use std::sync::Arc;
 
-/// 任何上下文都能取 [`Crypto`] 与 [`Signer`]；facade prelude 匿名引入。
-/// `app.key` 未配置时返回 500、code `app_key_missing`，不退化成明文或不签名。
-pub trait AppCtxCrypto {
-    fn crypto(&self) -> Result<Crypto, AppErr>;
-
-    fn signer(&self) -> Result<Signer, AppErr>;
-
-    /// 来源 `S` 的验签与签名句柄，签名格式取 `S::SCHEME`，密钥按配置 `webhooks.<S::NAME>`。
-    fn webhook<S: WebhookSource>(&self) -> Result<Webhook, AppErr>;
-}
-
-impl<C> AppCtxCrypto for C
-where
-    C: AsRef<AppCtx> + ?Sized,
-{
-    fn crypto(&self) -> Result<Crypto, AppErr> {
-        let config = app_config(self.as_ref())?;
-        config
-            .keyring()
-            .map(Crypto::from_keyring)
-            .ok_or_else(key_missing)
-    }
-
-    fn signer(&self) -> Result<Signer, AppErr> {
-        let config = app_config(self.as_ref())?;
-        let keys = config.keyring().ok_or_else(key_missing)?;
-        Ok(Signer::from_keyring(keys, config.url()))
-    }
-
-    fn webhook<S: WebhookSource>(&self) -> Result<Webhook, AppErr> {
-        webhook::resolve::<S>(self.as_ref())
+#[track_caller]
+pub(crate) fn crypto_of(ctx: &AppCtx) -> Result<Crypto, AppErr> {
+    let config = app_config(ctx)?;
+    match config.keyring() {
+        Some(keys) => Ok(Crypto::from_keyring(keys)),
+        None => Err(key_missing()),
     }
 }
 
+#[track_caller]
+pub(crate) fn signer_of(ctx: &AppCtx) -> Result<Signer, AppErr> {
+    let config = app_config(ctx)?;
+    match config.keyring() {
+        Some(keys) => Ok(Signer::from_keyring(keys, config.url())),
+        None => Err(key_missing()),
+    }
+}
+
+pub(crate) fn webhook_of<S: WebhookSource>(ctx: &AppCtx) -> Result<Webhook, AppErr> {
+    webhook::resolve::<S>(ctx)
+}
+
+#[track_caller]
 fn app_config(ctx: &AppCtx) -> Result<Arc<AppConfig>, AppErr> {
-    ctx.config::<AppConfig>().map_err(AppErr::internal)
+    match ctx.config::<AppConfig>() {
+        Ok(config) => Ok(config),
+        Err(error) => Err(AppErr::internal(error)),
+    }
 }
 
+#[track_caller]
 fn key_missing() -> AppErr {
     AppErr::internal(
         "app.key is not configured; set KXED__APP__KEY to the output of `openssl rand 64 | base64 | tr -d '\\n'`",

@@ -128,12 +128,7 @@ impl I18n {
     }
 
     /// 可选 key：查不到返回 `None`，不计入缺 key。
-    pub fn lookup(
-        &self,
-        locale: &Locale,
-        key: &str,
-        args: &[(&str, MessageArg)],
-    ) -> Option<String> {
-        self.catalog.lookup(locale, key, args)
+    pub fn get(&self, locale: &Locale, key: &str, args: &[(&str, MessageArg)]) -> Option<String> {
+        self.catalog.get(locale, key, args)
     }
 }

@@ -120,8 +120,8 @@ pub(super) async fn wait_for_dispatch_mesh(left: &FabricHandle, right: &FabricHa
                 && right.session_count() == 1
                 && left.outbound_credit(right.local_id()) > 0
                 && right.outbound_credit(left.local_id()) > 0
-                && left.peer_accepting(right.local_id())
-                && right.peer_accepting(left.local_id())
+                && left.is_peer_accepting(right.local_id())
+                && right.is_peer_accepting(left.local_id())
             {
                 break;
             }

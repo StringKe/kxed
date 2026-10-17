@@ -45,7 +45,7 @@ async fn an_unacknowledged_memory_store_refuses_to_start_in_a_cluster() {
 
 /// 没注册 SecurityPlugin 时两步登录的失败计数在本进程：集群里未承认 `rate_limit` 时 start 失败，承认后照常启动并用这份计数。
 #[tokio::test]
-async fn second_factor_counts_without_security_refuse_to_start_in_a_cluster() {
+async fn two_factor_counts_without_security_refuse_to_start_in_a_cluster() {
     let auth_only = ProcessTopology::cluster();
     auth_only.allow_process_local(ProcessLocalSurface::Auth);
     let error = boot(auth_only, memory())

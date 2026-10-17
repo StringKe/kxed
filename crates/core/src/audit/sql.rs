@@ -15,7 +15,7 @@ pub const MYSQL_VERSION_QUERY: &str = "SELECT CAST(VERSION() AS CHAR) AS version
 
 impl SqlDialect {
     /// MySQL 与 TiDB 共用列类型和值编码。
-    pub fn mysql_family(self) -> bool {
+    pub fn is_mysql_family(self) -> bool {
         matches!(self, Self::MySql | Self::TiDb)
     }
 

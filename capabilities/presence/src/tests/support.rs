@@ -209,7 +209,7 @@ pub(super) async fn wait_pair_ready(a: &FabricHandle, b: &FabricHandle) {
         from.session_count() == 1
             && from.live_nodes().contains(&to.local_id())
             && from.outbound_credit(to.local_id()) > 0
-            && from.peer_accepting(to.local_id())
+            && from.is_peer_accepting(to.local_id())
     };
     tokio::time::timeout(EVENT_LIMIT, async {
         while !ready(a, b) || !ready(b, a) {

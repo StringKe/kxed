@@ -172,8 +172,8 @@ fn the_commands_belong_to_the_seaorm_plugin_and_every_writer_but_up_is_destructi
         let decl = decl(&path);
         assert_eq!(decl.tier, CommandTier::Boot, "{path:?}");
         assert_eq!(decl.destructive, destructive, "{path:?}");
-        assert!(decl.visible(&owner), "{path:?}");
-        assert!(!decl.visible(&[]), "{path:?}");
+        assert!(decl.is_visible_to(&owner), "{path:?}");
+        assert!(!decl.is_visible_to(&[]), "{path:?}");
     }
 }
 

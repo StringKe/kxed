@@ -715,6 +715,7 @@ async fn every_tenant(db: &DatabaseConnection) -> Result<Vec<Model>, DbErr> {
 | `&tenant`（`CurrentTenant` extractor） | 同上，在提取阶段就失败 | handler 参数 |
 | `&ws`（`Ws`） | 升级时认证出的身份（与 `ws.identity()` 相同）的租户，不复查登出与撤销 | WebSocket handler |
 | `&ctx`（`ChannelCtx`） | 申请订阅的连接或请求的身份的租户 | `App::channel` 的频道规则 |
+| `&request`（`RequestContext`） | 准入时认证出的 primary guard 身份的租户 | tower 中间件与自定义 extractor |
 | `&self.who`（`TaskIdentity`） | Task payload 里发起方身份的租户 | 由 handler 用 `identity.for_task()` 交来身份的 Task |
 | `&TenantId::trusted(value)?` | 调用方给出的值 | Cron、运维命令这类没有任何身份的代码，`value` 必须来自服务端自己保存的数据 |
 

@@ -80,7 +80,7 @@ impl FabricHandle {
 
     /// 对端已宣告 Departing 后关闭的 session 视为已清理：它不会再消费任何帧，
     /// 重试只会把调用方的期限耗光。generation 变了说明是新一代，记录作废。
-    pub fn peer_departed(&self, peer: NodeId) -> bool {
+    pub fn has_peer_departed(&self, peer: NodeId) -> bool {
         self.inner
             .departed_peers
             .lock()

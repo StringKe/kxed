@@ -157,7 +157,7 @@ mod tests {
         let request = SearchRequest::new(Scope::tenant("tenant_id", 1)).text("RUST");
         let hits = engine.search(&schema(), &request).await.unwrap();
         assert_eq!(hits.keys, ["1"]);
-        assert!(!engine.full_text_available(&schema()).await.unwrap());
+        assert!(!engine.is_full_text_available(&schema()).await.unwrap());
         assert!(!engine.capabilities().full_text);
         assert!(!engine.capabilities().relevance);
     }
@@ -232,7 +232,7 @@ mod tests {
             .searchable(["title", "body"])
             .filterable(["tenant_id"]);
         let engine = DatabaseEngine::new(db.clone(), SqlDialect::TiDb);
-        assert!(engine.full_text_available(&schema).await.unwrap());
+        assert!(engine.is_full_text_available(&schema).await.unwrap());
         assert!(engine.capabilities().full_text);
         assert!(engine.capabilities().relevance);
 

@@ -1,6 +1,6 @@
 //! 没有 `.await` 就丢弃的发布不会悄悄消失：写一条带事件名的 warn；轮询过的发布被丢弃时不写。
 
-use super::super::AppCtxEvents;
+use crate::ctx::AppCtxEvent;
 use crate::protocol::support::Capture;
 use crate::{event, AppCtx};
 use kxed_core::plugin::AppState;

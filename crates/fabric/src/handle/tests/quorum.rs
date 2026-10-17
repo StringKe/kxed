@@ -175,7 +175,7 @@ async fn two_real_processes_converge_on_one_projection_and_meet_quorum() {
 #[tokio::test]
 async fn quorum_below_half_of_the_live_nodes_is_reported() {
     let handle = hosting_handle_with_quorum(1).await;
-    assert!(!handle.placement_quorum_undersized());
+    assert!(!handle.is_placement_quorum_undersized());
     assert_eq!(
         handle
             .metrics()
@@ -189,7 +189,7 @@ async fn quorum_below_half_of_the_live_nodes_is_reported() {
         .collect();
     update_test_members(&handle, &peers);
     assert_eq!(handle.placement_quorum(), 1);
-    assert!(handle.placement_quorum_undersized());
+    assert!(handle.is_placement_quorum_undersized());
     assert_eq!(
         handle
             .metrics()
@@ -200,14 +200,14 @@ async fn quorum_below_half_of_the_live_nodes_is_reported() {
 
     update_test_members(&handle, &[]);
     assert!(
-        handle.placement_quorum_undersized(),
+        handle.is_placement_quorum_undersized(),
         "分区后本侧规模缩小，告警不得在最危险的时刻归零"
     );
 
     handle.reset_peak_live_nodes();
     update_test_members(&handle, &[]);
     assert!(
-        !handle.placement_quorum_undersized(),
+        !handle.is_placement_quorum_undersized(),
         "缩容后显式复位才回落"
     );
 }
@@ -219,27 +219,27 @@ async fn a_majority_quorum_is_never_reported_as_undersized() {
         .map(|id| live_peer(id, 1, NodeCapabilities::TASK_EXECUTION))
         .collect();
     update_test_members(&handle, &peers);
-    assert!(!handle.placement_quorum_undersized());
+    assert!(!handle.is_placement_quorum_undersized());
 }
 
-/// `fabric.seeds` 为空却被别的进程当 seed 的进程也在集群里。`in_cluster()`
+/// `fabric.seeds` 为空却被别的进程当 seed 的进程也在集群里。`is_in_cluster()`
 /// 一旦观察到远端成员就永久成立，上层不得再走单进程捷径。
 #[tokio::test]
 async fn in_cluster_latches_once_a_remote_member_is_observed() {
     let handle = hosting_handle_with_quorum(1).await;
     assert!(!handle.is_clustered());
-    assert!(!handle.in_cluster());
+    assert!(!handle.is_in_cluster());
 
     update_test_members(
         &handle,
         &[live_peer(20, 1, NodeCapabilities::TASK_EXECUTION)],
     );
-    assert!(handle.in_cluster());
+    assert!(handle.is_in_cluster());
     assert!(!handle.is_clustered(), "seeds 仍为空");
 
     update_test_members(&handle, &[]);
     assert!(
-        handle.in_cluster(),
+        handle.is_in_cluster(),
         "对端离开后不得退回单进程判定，否则接管门控会被永久关掉"
     );
 }
@@ -254,7 +254,7 @@ async fn in_cluster_is_true_from_configuration_alone() {
         .await
         .expect("clustered fabric");
     assert!(handle.is_clustered());
-    assert!(handle.in_cluster());
+    assert!(handle.is_in_cluster());
 }
 
 /// undersized 持续超过 grace 才 fail-closed：滚动扩容与冷启动会正常经过
@@ -266,7 +266,7 @@ async fn a_persistently_undersized_quorum_fails_placement_closed() {
         .map(|id| live_peer(id, 1, NodeCapabilities::TASK_EXECUTION))
         .collect();
     update_test_members(&handle, &peers);
-    assert!(handle.placement_quorum_undersized());
+    assert!(handle.is_placement_quorum_undersized());
     assert_eq!(
         handle.resident_hosts().degraded_reason(),
         None,
@@ -286,7 +286,7 @@ async fn a_persistently_undersized_quorum_fails_placement_closed() {
         "当前规模不再 undersized 时放置立刻恢复，不需要人工复位高水位"
     );
     assert!(
-        handle.placement_quorum_undersized(),
+        handle.is_placement_quorum_undersized(),
         "告警仍按高水位口径亮着，分区的少数派一侧不得熄灯"
     );
 }
@@ -325,7 +325,10 @@ async fn a_transient_surge_never_closes_placement_for_good() {
         .map(|id| live_peer(id, 1, NodeCapabilities::TASK_EXECUTION))
         .collect();
     update_test_members(&handle, &surge);
-    assert!(handle.placement_quorum_undersized(), "surge 期间告警必须亮");
+    assert!(
+        handle.is_placement_quorum_undersized(),
+        "surge 期间告警必须亮"
+    );
 
     tokio::time::advance(QUORUM_UNDERSIZED_GRACE / 2).await;
     let settled = &surge[..2];

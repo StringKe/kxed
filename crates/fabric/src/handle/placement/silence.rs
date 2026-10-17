@@ -299,7 +299,7 @@ impl FabricHandle {
     fn declares(&self, members: &MembershipProjection, node: NodeId, role: Role) -> bool {
         match (role, members.get(&node)) {
             (Role::Hosting, Some(peer)) => peer.resident_hosting,
-            (Role::Hosting, None) => self.resident_hosting(),
+            (Role::Hosting, None) => self.is_resident_hosting(),
             (Role::Scheduling, Some(peer)) => peer
                 .capabilities
                 .contains(NodeCapabilities::TASK_SCHEDULING),

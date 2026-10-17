@@ -36,7 +36,7 @@ impl PresenceRuntime {
         self.single_connection.store(enabled, Ordering::Release);
     }
 
-    pub fn single_connection(&self) -> bool {
+    pub fn is_single_connection(&self) -> bool {
         self.single_connection.load(Ordering::Acquire)
     }
 
@@ -44,7 +44,7 @@ impl PresenceRuntime {
     /// 新 owner 的 KIND_PRESENCE_PUT 与全量 snapshot 的 Entry 都会在旧 owner 进程上落到这里，
     /// 因此不需要新增 wire kind，也不依赖旧连接所在进程主动轮询。
     pub(crate) fn preempt_local(&self, uid: &Uid, keep: Option<ConnId>) -> Preempted {
-        if !self.single_connection() {
+        if !self.is_single_connection() {
             return Preempted::default();
         }
         Preempted(self.conns.take_preempted(uid, keep))

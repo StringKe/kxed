@@ -12,7 +12,7 @@ impl FabricHandle {
     }
 
     #[doc(hidden)]
-    pub fn resident_hosting(&self) -> bool {
+    pub fn is_resident_hosting(&self) -> bool {
         self.inner.resident_hosting.load(Ordering::Acquire)
     }
 
@@ -26,7 +26,7 @@ impl FabricHandle {
     /// membership 投影里观察到远端成员。后半段一旦成立就不再回落，避免
     /// seeds 为空却被别人当 seed 的进程走单进程捷径。
     #[doc(hidden)]
-    pub fn in_cluster(&self) -> bool {
+    pub fn is_in_cluster(&self) -> bool {
         self.inner.clustered || self.inner.observed_peers.load(Ordering::Acquire)
     }
 

@@ -68,7 +68,7 @@ impl<T> PathPrefixTable<T> {
     }
 
     /// `path` 须是 `canonical_path` 的结果。
-    pub fn lookup(&self, path: &str) -> Option<&T> {
+    pub fn get(&self, path: &str) -> Option<&T> {
         self.rules
             .iter()
             .find(|(prefix, _)| path_prefix_matches(path, prefix))
@@ -138,16 +138,16 @@ mod tests {
             ("/docs/private", "private"),
             ("/docs", "docs"),
         ]);
-        assert_eq!(table.lookup("/docs"), Some(&"docs"));
-        assert_eq!(table.lookup("/docs/a/b"), Some(&"docs"));
-        assert_eq!(table.lookup("/docs/private"), Some(&"private"));
-        assert_eq!(table.lookup("/docs/private/x"), Some(&"private"));
-        assert_eq!(table.lookup("/docs/privatex"), Some(&"docs"));
-        assert_eq!(table.lookup("/docsx"), Some(&"root"));
+        assert_eq!(table.get("/docs"), Some(&"docs"));
+        assert_eq!(table.get("/docs/a/b"), Some(&"docs"));
+        assert_eq!(table.get("/docs/private"), Some(&"private"));
+        assert_eq!(table.get("/docs/private/x"), Some(&"private"));
+        assert_eq!(table.get("/docs/privatex"), Some(&"docs"));
+        assert_eq!(table.get("/docsx"), Some(&"root"));
 
         let scoped = PathPrefixTable::new([("/api", 1)]);
-        assert_eq!(scoped.lookup("/api/"), Some(&1));
-        assert_eq!(scoped.lookup("/apix"), None);
-        assert_eq!(scoped.lookup("/"), None);
+        assert_eq!(scoped.get("/api/"), Some(&1));
+        assert_eq!(scoped.get("/apix"), None);
+        assert_eq!(scoped.get("/"), None);
     }
 }

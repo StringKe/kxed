@@ -175,7 +175,7 @@ impl GraphRoot {
         state.mapper_done = true;
         state.reducer = reducer;
         drop(state);
-        self.entry.waiting_children();
+        self.entry.begin_waiting_children();
         self.notify();
     }
 

@@ -114,7 +114,7 @@ async fn a_departed_peer_is_not_redialed_while_membership_still_lists_it() {
     let leaving = larger.local_id();
     larger.shutdown().await;
     wait_until("graceful departure was not observed", || {
-        smaller.peer_departed(leaving) && smaller.session_count() == 0
+        smaller.has_peer_departed(leaving) && smaller.session_count() == 0
     })
     .await;
     let attempts = smaller.inner.dial_attempts.load(Ordering::Relaxed);
@@ -156,7 +156,7 @@ async fn a_departure_read_during_the_handshake_survives_install() {
     );
     session.mark_peer_departed();
     assert!(install_session(&handle.inner, session));
-    assert!(handle.peer_departed(peer.id));
+    assert!(handle.has_peer_departed(peer.id));
     handle.shutdown().await;
 }
 

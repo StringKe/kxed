@@ -34,8 +34,8 @@ async fn enrolled(accounts: &SeaOrmAccounts, name: &str) -> (String, TotpSecret)
     (subject, secret)
 }
 
-/// 经两步登录的第二步签发，证明账户表此刻能用已配置的 key 验第二因素。
-async fn second_factor(running: &RunningPluginHarness, name: &str, secret: &TotpSecret) {
+/// 经两步登录的第二步签发，证明账户表此刻能用已配置的 key 验 two-factor 码。
+async fn pass_two_factor(running: &RunningPluginHarness, name: &str, secret: &TotpSecret) {
     let accounts = accounts(running);
     let AccountLogin::Challenge(pending) = accounts.login(name, password()).await.unwrap() else {
         panic!("an account with TOTP gets a challenge");
@@ -88,11 +88,11 @@ pub(super) async fn contract(url: &str) {
     let mut running = keyed(url, NEW_KEY, &[KEY]).boot().await.unwrap();
     let database = running.require_state::<DatabaseConnection>().unwrap();
     let before = sealed(&database, &anna_id).await;
-    second_factor(&running, &anna, &anna_secret).await;
+    pass_two_factor(&running, &anna, &anna_secret).await;
     assert_ne!(
         sealed(&database, &anna_id).await,
         before,
-        "passing the second factor re-encrypts the secret under the current key"
+        "passing two-factor login re-encrypts the secret under the current key"
     );
     assert_eq!(
         rekey(&running).await,
@@ -112,7 +112,7 @@ pub(super) async fn contract(url: &str) {
     let current = accounts(&running);
     let stored = current.totp(&anna_id).await.unwrap().unwrap();
     assert_eq!(stored.secret.as_bytes(), anna_secret.as_bytes());
-    second_factor(&running, &betty, &betty_secret).await;
+    pass_two_factor(&running, &betty, &betty_secret).await;
     assert!(current.totp(&betty_id).await.unwrap().is_some());
     crate::accounts::drop_tables(&database).await.unwrap();
     running.shutdown().await.unwrap();

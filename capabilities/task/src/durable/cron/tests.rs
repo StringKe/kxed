@@ -20,7 +20,7 @@ fn an_unnamed_template_keeps_its_encoding_and_content_id() {
     let encoded = plain.encode().unwrap();
     let decoded = Template::decode(&encoded).unwrap();
     assert_eq!(decoded.name(), None);
-    assert!(decoded.same_plan(&plain));
+    assert!(decoded.is_same_plan(&plain));
     assert_eq!(decoded.encode().unwrap(), encoded);
     let content = derive_schedule_id_parts(
         "t",
@@ -38,9 +38,9 @@ fn a_named_template_round_trips_and_derives_its_id_from_the_name() {
     let every_ten = template("*/10 * * * *").with_name("digest");
     let decoded = Template::decode(&every_five.encode().unwrap()).unwrap();
     assert_eq!(decoded.name(), Some("digest"));
-    assert!(decoded.same_plan(&every_five));
-    assert!(!decoded.same_plan(&every_ten));
-    assert!(!decoded.same_plan(&template("*/5 * * * *")));
+    assert!(decoded.is_same_plan(&every_five));
+    assert!(!decoded.is_same_plan(&every_ten));
+    assert!(!decoded.is_same_plan(&template("*/5 * * * *")));
     let named = derive_named_schedule_id("t", 1, "digest");
     assert_eq!(decoded.id("t", 1).unwrap(), named);
     assert_eq!(every_ten.id("t", 1).unwrap(), named);

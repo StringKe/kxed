@@ -80,7 +80,7 @@ impl LivecellMesh for FabricLivecellMesh {
     }
 
     fn cluster_observed(&self) -> bool {
-        self.fabric.in_cluster()
+        self.fabric.is_in_cluster()
     }
 
     fn accepts_public_connections(&self) -> bool {

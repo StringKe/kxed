@@ -102,7 +102,7 @@ async fn queued_frames_are_counted_when_the_peer_crashes() {
     })
     .await;
     assert_eq!(handler.tells.load(Ordering::Relaxed), 0);
-    assert!(!receiver.peer_departed(sender.local_id()));
+    assert!(!receiver.has_peer_departed(sender.local_id()));
     assert!(ask.await.expect("Ask task").is_err());
     receiver.shutdown().await;
 }

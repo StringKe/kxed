@@ -53,7 +53,7 @@ facade 是便利面。根路径只放 `App`、`AppCtx`、`AppErr`、`Result`、`
 - Presence：`PresenceStartError`、`PresenceShutdownError`、`TopicMembersError`、`BroadcastError`
 - Fabric 交给 Presence 适配：`UserPushError`
 - Security：`SecurityRejectReason`、`RateLimitError`
-- plugin：`ObjectStoreError`、`AuthError`、`PasswordVerifyError`、`TotpError`、`AuthorizationError`、`CsrfError`、`CacheError`、`SearchError`、`NotifyError`、`RollbackError`、`HttpClientError`、`SessionError`、`ParseSessionKeyError`
+- plugin：`ObjectStoreError`、`AuthError`、`PasswordVerifyError`、`TotpError`、`AuthorizationError`、`CsrfError`、`CacheError`、`RedisError`、`SearchError`、`NotifyError`、`RollbackError`、`HttpClientError`、`SessionError`、`ParseSessionKeyError`
 - Livecell：`DocumentError`、`I18nError`（`kxed-livecell`）、`AssetDirError`、`AddressError`、`MountError`（应用的页面注册与 Fly 路由表返回它）、`LiveError`、`CommandError`、`AttributeNameError`，host adapter 的 `PageCallError`
 - SDUI：`RecordError`、`TreeError`、`GlobalSearchError`
 - i18n：`I18nError`（`kxed-i18n`）
@@ -209,7 +209,7 @@ Security、Auth 和 Authorization transform 同时覆盖 HTTP 与 WebSocket upgr
 
 - 来源 key 由 `trusted_proxy.policy` 决定：
   - `unset`（默认）或 `peer` 时取连接对端 IP（host 注入的 `ConnectInfo`）。
-  - 计数：进程内全局限流把来源 hash 到 `rate_key_buckets` 个 bucket，分档限流用 `keyed_counter`（governor），handler 内 `RateLimiter` 用 `plugins/security/src/rate_limiter/process.rs` 自存理论到达时刻的表（governor 不提供只读查询与按 key 删除，`peek`、`clear` 依赖这两项），两者都按 64 位 hash 计数，每张表最多 65536 个 key，满表回收规则相同；分档限流的主表满后新来源按 IPv6 /48 或 IPv4 /24 进同额度的溢出表，让持有一个 /48 的来源填满主表后只共用一份网段额度，溢出表也满或 key 来自 `rate_limit_key`（没有网段可聚合）时 fail closed，handler 内 `RateLimiter` 的 key 是任意字符串，满表直接 fail closed。
+  - 计数：进程内全局限流把来源 hash 到 `rate_key_buckets` 个 bucket，分档限流用 `keyed_counter`（governor），handler 内 `RateLimiter` 用 `plugins/security/src/rate_limiter/process.rs` 自存理论到达时刻的表（governor 不提供只读查询与按 key 删除，`peek`、`clear` 依赖这两项），两者都按 64 位 hash 计数，每张表最多 65536 个 key，满表回收规则相同；分档限流的主表满后新来源按 IPv6 /48 或 IPv4 /24 进同额度的溢出表，让持有一个 /48 的来源填满主表后只共用一份网段额度，溢出表也满或 key 来自 `with_rate_limit_key`（没有网段可聚合）时 fail closed，handler 内 `RateLimiter` 的 key 是任意字符串，满表直接 fail closed。
   - `forwarded_headers` 由 `kxed_core::forwarded_client_through` 从 `X-Forwarded-For` 右侧跳过 `trusted_proxy.cidrs` 内的地址，取第一个不可信地址，没有时取 `Forwarded` 的 `for=`，再没有才取 `X-Real-IP`（它只有一项，无法跳过可信代理，排在最后才不会盖过代理写的头）；左侧各项客户端可以伪造，所以不从左往右找。`cidrs` 为空时退化为单层（`forwarded_client`）；非空时先要求连接对端在 `cidrs` 内，否则转发头可能由直连客户端写入，按连接对端计。限流层之外的 `client_ip::attach` 解析一次，结论写进请求扩展 `ClientIp`，全局与分档限流读这个扩展，Livecell 准入、Fly 登录来源、WebSocket 来源配额与 handler 也只读它，同一请求不会得出两个来源，也不重复解析转发头。SSE、流式 gRPC 的来源配额在 host 的准入层判定，那时 Security 还没运行，所以按连接对端计。
   - 取到的地址经 `kxed_core::source_prefix` 归一（IPv4 单个地址、IPv6 /64、IPv4-mapped 按 IPv4），Security 限流与 Livecell 转发准入共用它；Fly 不依赖 `kxed-core`，按同一口径自带实现。取不到来源时 fail closed 返回 503，不回落到连接对端。
   - 默认值 `unset` 与 `peer` 行为相同，区别只在部署是否表态：业务端口绑在回环之外时，Transport 在启动检查里要求注册了 SecurityPlugin 的进程显式选 `peer` 或 `forwarded_headers`。原因是两种错配都静默：代理后选 `peer` 会让全部请求共用代理 IP 一个 key，直连选 `forwarded_headers` 会让客户端伪造来源；`unset` 下带转发头的请求计入 `kxed_security_forwarded_header_ignore_total`，运维能看到入口其实是代理。
@@ -238,7 +238,7 @@ Auth 将服务端认证记录与 cookie 数据分离，防止并发 session 写�
 
 ### 3.6 进程内状态的降级信号
 
-`App::start()` 在 Fabric boot 之后、默认 assembly install 之前，向 plugin state 注入 framework-owned `ProcessTopology`。它是只升不降的 latch：启动时取 `FabricHandle::in_cluster()`，之后 facade 跟随 membership epoch，一旦在成员投影里观察到远端成员就翻为 clustered，对端离开也不回落。只看 `fabric.seeds` 不够：seeds 为空的进程可以被别的进程当 seed 加入，负载均衡把同一客户端打到两边时，进程内 session 会变成空会话，进程内 cache 的失效到不了对端，启动快照却仍报告 N=1。官方 plugin 据此判断自己的进程内 store 在当前部署下是不是降级语义，判据是可读状态而不是只写一条日志。
+`App::start()` 在 Fabric boot 之后、默认 assembly install 之前，向 plugin state 注入 framework-owned `ProcessTopology`。它是只升不降的 latch：启动时取 `FabricHandle::is_in_cluster()`，之后 facade 跟随 membership epoch，一旦在成员投影里观察到远端成员就翻为 clustered，对端离开也不回落。只看 `fabric.seeds` 不够：seeds 为空的进程可以被别的进程当 seed 加入，负载均衡把同一客户端打到两边时，进程内 session 会变成空会话，进程内 cache 的失效到不了对端，启动快照却仍报告 N=1。官方 plugin 据此判断自己的进程内 store 在当前部署下是不是降级语义，判据是可读状态而不是只写一条日志。
 
 `CachePlugin` provide `CacheScope`，`SessionPlugin` provide `SessionStoreScope`，两者持有同一份 `ProcessTopology`，`clustered()` 与 `is_degraded()` 每次读取都反映 latch 的当前值。`locality()` 按 start 时实际选中的后端决定而不是靠类型名字符串猜：进程内后端与内存 SQLite 是 `ProcessLocal`，Redis 与共享数据库是 `Shared`，`SessionPlugin::backend()` 的自定义后端是 `CallerDefined` 且框架不做判定。后端选择放进配置（`backend`）而不是构造器，是为了让同一份代码在单进程开发时用缺省的进程内实现、部署时只改配置就换成共享后端，不需要按环境改代码。缺省不随注册的 plugin 变化：注册了 `RedisPlugin` 并不说明 session、cache 与限流都该放进它，要共享就显式写 `redis` 或 `database`，缺依赖时预检与启动失败，不静默落回进程内。
 
@@ -276,7 +276,7 @@ wire 与存储按声明的 `name` 派生的 64 位键（`kxed_core::key_of`）�
 
 ### 4.2 `#[event]` 和 `#[on]`
 
-`#[event]` 为 struct 补充 serde，生成 `Event::NAME`（取 `#[event(name = "..")]`）和 CBOR 到 JSON 的 codec registration，发布走 facade 的 `AppCtxEvents::emit` builder。`NAME` 同时是跨进程投递的身份与 WebSocket 信封的 `kind`：早先两者是两个参数，改 Event 类型名时要同时固定两个名字，漏一个就在 WebSocket 或跨进程一侧静默改名；合成一个后改名只有一处。`EventPlugin` 在 build 期发现两个 Event 的 `NAME` 相同即拒绝启动。`#[on(EventType)]` 接受一个 Event type path，签名与编译期报错见 [SPEC 第 7.9 节](SPEC.md#79-event)。宏按名字生成 bounded subscriber 调用桥，bridge 返回 `Handled`、`Failed` 或 `DecodeRejected` 的结构化内部 outcome：`Err` 记为 `Failed`，普通订阅只计数；durable 订阅的错误类型必须实现 `CallFailure`，宏把 `class()` 带进 `Failed`，`Settled` 直接进死信，其余按退避重试。
+`#[event]` 为 struct 补充 serde，生成 `Event::NAME`（取 `#[event(name = "..")]`）和 CBOR 到 JSON 的 codec registration，发布走 facade 的 `AppCtxEvent::emit` builder。`NAME` 同时是跨进程投递的身份与 WebSocket 信封的 `kind`：早先两者是两个参数，改 Event 类型名时要同时固定两个名字，漏一个就在 WebSocket 或跨进程一侧静默改名；合成一个后改名只有一处。`EventPlugin` 在 build 期发现两个 Event 的 `NAME` 相同即拒绝启动。`#[on(EventType)]` 接受一个 Event type path，签名与编译期报错见 [SPEC 第 7.9 节](SPEC.md#79-event)。宏按名字生成 bounded subscriber 调用桥，bridge 返回 `Handled`、`Failed` 或 `DecodeRejected` 的结构化内部 outcome：`Err` 记为 `Failed`，普通订阅只计数；durable 订阅的错误类型必须实现 `CallFailure`，宏把 `class()` 带进 `Failed`，`Settled` 直接进死信，其余按退避重试。
 
 缺省的 `#[on(E)]` 生成 `delivery: OnDelivery::Once`，只接收 emit 所在进程的本地派发；`#[on(E, every_process)]` 在每个活进程各执行一次。缺省取「执行一次」是因为多数业务订阅想要的就是一次：早先缺省是每进程一次，订阅里发邮件、写库在 N=1 时正确，扩到 N 个进程后变成 N 次，在里面提交 Task 又要到运行期才返回 500，属于部署后才暴露的陷阱。`EventRoute::once_only()` 为真（某事件没有 `every_process` 订阅）时 emit 不发跨进程帧。once 不用接收端 HRW 选进程，成员变化期间那样会出现 0 次或 2 次执行，也不经 Resident 路由，那样会引入 quorum 依赖。
 
@@ -1161,7 +1161,7 @@ Config Repository 优先级、typed namespace 和环境变量映射在 [`SPEC.md
 - Fabric owned task registry 没有记录非 cancel panic。
 - networked Fabric 的 cluster 与 gossip advertise 已就绪。
 - 发布 `resident_hosting` 的进程放置面没有连续 degraded 超过 30 秒。
-- `fabric.resident_hosting()` 为真的进程，接管门控（`kxed_placement_takeover_settled`）至少放行过一次；未放行时原因行是 `resident takeover pending`。放行后锁存，租约恢复不再摘 readiness；单进程（seeds 为空且没见过远端成员）与不承载 Resident 的进程恒满足。这一条让 `/readyz` 200 之后的第一次冷激活不再返回 `Unavailable`，代价是冷启动或新进程加入时 readiness 晚一个接管跨度（默认 7.5 秒）。不提供关闭它的开关：承载 Resident 的进程没有需要提前接流量的场景。
+- `fabric.is_resident_hosting()` 为真的进程，接管门控（`kxed_placement_takeover_settled`）至少放行过一次；未放行时原因行是 `resident takeover pending`。放行后锁存，租约恢复不再摘 readiness；单进程（seeds 为空且没见过远端成员）与不承载 Resident 的进程恒满足。这一条让 `/readyz` 200 之后的第一次冷激活不再返回 `Unavailable`，代价是冷启动或新进程加入时 readiness 晚一个接管跨度（默认 7.5 秒）。不提供关闭它的开关：承载 Resident 的进程没有需要提前接流量的场景。
 
 活节点数超过 32 不进入 readiness：它只让 `resident_hosts()` 返回 `OverLimit` degraded，HTTP/WebSocket/业务 TCP/UDP 与本机 Task 不依赖候选集跨进程一致，把它们一起摘掉会让第 33 个进程上线即打掉整个执行面。超限由 `kxed_fabric_over_capacity` 观测。
 

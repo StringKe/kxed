@@ -28,7 +28,7 @@ fn zoned_template_round_trips_and_fires_like_the_runtime_schedule() {
     assert!(!zoned.awaits_claim() && !zoned.fires_like_legacy());
     let decoded = Template::decode(&zoned.encode().unwrap()).unwrap();
     assert_eq!(decoded.schedule, zoned.schedule);
-    assert!(decoded.same_plan(&zoned));
+    assert!(decoded.is_same_plan(&zoned));
     let first = decoded
         .next_after(millis("2026-10-24T12:00:00Z"))
         .unwrap()
@@ -50,7 +50,7 @@ fn zoned_template_round_trips_and_fires_like_the_runtime_schedule() {
 fn zone_changes_the_persisted_plan() {
     let plain = template("30 1 * * *");
     let zoned = template("CRON_TZ=Europe/London 30 1 * * *");
-    assert!(!zoned.same_plan(&plain));
+    assert!(!zoned.is_same_plan(&plain));
     let options = plain.options().unwrap();
     assert_ne!(
         crate::cron::identity::derive_schedule_id_parts(
@@ -80,7 +80,7 @@ fn the_app_marker_round_trips_only_on_named_templates() {
     let runtime = template("*/5 * * * *").with_name("digest");
     let app = template("*/5 * * * *").with_name("digest").managed(true);
     assert_ne!(runtime.encode().unwrap(), app.encode().unwrap());
-    assert!(!runtime.same_plan(&app));
+    assert!(!runtime.is_same_plan(&app));
     let decoded = Template::decode(&app.encode().unwrap()).unwrap();
     assert_eq!(decoded.name(), Some("digest"));
     assert!(decoded.is_managed());
@@ -101,13 +101,13 @@ fn the_app_generation_round_trips_only_behind_the_marker() {
     let decoded = Template::decode(&current.encode().unwrap()).unwrap();
     assert!(decoded.is_managed());
     assert_eq!(decoded.declared_generation(), 7);
-    assert!(decoded.same_plan(&current));
+    assert!(decoded.is_same_plan(&current));
 
     let unversioned = base().managed(true);
     let decoded = Template::decode(&unversioned.encode().unwrap()).unwrap();
     assert_eq!(decoded.declared_generation(), 0);
-    assert!(!decoded.same_plan(&current));
-    assert!(decoded.generation(7).same_plan(&current));
+    assert!(!decoded.is_same_plan(&current));
+    assert!(decoded.generation(7).is_same_plan(&current));
 
     let runtime = base().generation(7);
     assert_eq!(runtime.declared_generation(), 0);
@@ -164,7 +164,7 @@ fn misfire_and_overlap_round_trip_and_default_bytes_stay_unchanged() {
         let chosen = with_policy(misfire, overlap);
         let decoded = Template::decode(&chosen.encode().unwrap()).unwrap();
         assert_eq!((decoded.misfire(), decoded.overlap()), (misfire, overlap));
-        assert!(decoded.same_plan(&chosen) && !decoded.same_plan(&plain));
+        assert!(decoded.is_same_plan(&chosen) && !decoded.is_same_plan(&plain));
         assert_ne!(chosen.id("t", 1).unwrap(), plain.id("t", 1).unwrap());
         let named = with_policy(misfire, overlap)
             .with_name("digest")
@@ -181,7 +181,7 @@ fn misfire_and_overlap_round_trip_and_default_bytes_stay_unchanged() {
             "a named id ignores the policy"
         );
         let policy_only = decoded.with_policy_of(&default_named).managed(false);
-        assert!(policy_only.same_plan(&default_named));
+        assert!(policy_only.is_same_plan(&default_named));
     }
     let mut unknown = with_policy(CronMisfire::CatchUp, CronOverlap::Allow)
         .encode()

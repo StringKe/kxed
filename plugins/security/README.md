@@ -10,7 +10,7 @@ kxed-plugin-security = { git = "https://github.com/StringKe/kxed.git" }
 
 kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 README 快速开始](../../README.md#快速开始)。
 
-应用注册 `SecurityPlugin::new()`（`const fn`；按应用 key 限流时链式调用 `rate_limit_key`，见 [来源 key 与限流](#来源-key-与限流)），也可以启用 `kxed` 的 `security` feature 后使用 `kxed::plugins::security` 便利 re-export。限流计数的后端由 `security.rate_limit.backend` 选择：
+应用注册 `SecurityPlugin::new()`（`const fn`；按应用 key 限流时链式调用 `with_rate_limit_key`，见 [来源 key 与限流](#来源-key-与限流)），也可以启用 `kxed` 的 `security` feature 后使用 `kxed::plugins::security` 便利 re-export。限流计数的后端由 `security.rate_limit.backend` 选择：
 
 | package feature | facade feature | 可选后端 |
 |---|---|---|
@@ -49,7 +49,7 @@ HSTS、CSP、`X-Content-Type-Options` 和 `Referrer-Policy` 位于 `security.hea
 | 层 | 计数 | 碰撞与容量 |
 |---|---|---|
 | 全局（`requests_per_second`） | 来源 hash 到 `security.trusted_proxy.rate_key_buckets` 个 bucket，key 基数有上限 | 落进同一 bucket 的来源共用全局额度；全局档按秒补回，共用的代价是秒级等待，调大 bucket 数降低碰撞概率 |
-| 分档（`rate_limit.routes`） | 每档按来源的 64 位 hash 计数，不同来源不共用额度 | 每档最多跟踪 65536 个来源；满表时已在表中的来源照常计数，新来源触发一次回收已回满的来源，两次回收至少间隔 1 秒。回收后仍满时，新来源改按所在网段（IPv6 /48、IPv4 /24）进同额度的溢出表计数：一个 /48 正好有 65536 个 /64，持有者能在每分钟、每小时的档位里填满主表，之后它的新 /64 只共用一份 /48 额度，其他网段的新来源各自计数。溢出表同样最多 65536 个网段，也满时（或 `rate_limit_key` 给的 key 没有网段）返回带 `Retry-After: 1` 的 503 并计 `rate_backend`：放行会让填满计数表的一方绕过分档额度，`KxedSecurityRateBackendFailing` 告警据此提示 |
+| 分档（`rate_limit.routes`） | 每档按来源的 64 位 hash 计数，不同来源不共用额度 | 每档最多跟踪 65536 个来源；满表时已在表中的来源照常计数，新来源触发一次回收已回满的来源，两次回收至少间隔 1 秒。回收后仍满时，新来源改按所在网段（IPv6 /48、IPv4 /24）进同额度的溢出表计数：一个 /48 正好有 65536 个 /64，持有者能在每分钟、每小时的档位里填满主表，之后它的新 /64 只共用一份 /48 额度，其他网段的新来源各自计数。溢出表同样最多 65536 个网段，也满时（或 `with_rate_limit_key` 给的 key 没有网段）返回带 `Retry-After: 1` 的 503 并计 `rate_backend`：放行会让填满计数表的一方绕过分档额度，`KxedSecurityRateBackendFailing` 告警据此提示 |
 
 | `trusted_proxy.policy` | 来源 | 取不到时 |
 |---|---|---|
@@ -66,12 +66,12 @@ cidrs = ["10.0.0.0/16", "172.16.0.0/12"]
 
 handler 写 `ClientIp` 参数（或调用返回 `Option<IpAddr>` 的 `ctx.client_ip()`）取客户端 IP，与限流用的来源相同，不自己解析转发头；完整规则见 [SECURITY.md](../../SECURITY.md)。Livecell 准入、Fly 登录来源与 WebSocket 来源配额读同一个 `ClientIp`，这里是唯一要写的代理配置。
 
-应用可以用 `SecurityPlugin::new().rate_limit_key(|headers| ...)` 换掉来源 IP：闭包读请求 header，返回 `Some(key)` 时全局与分档限流都按这个 key 计数，返回 `None` 时仍按上表取来源；返回 `Some` 的请求不再读来源 header，`forwarded_headers` 下 header 失效也不返回 503。进程内后端对 key 的计数方式与来源 IP 相同（全局 hash 到 bucket，分档按 64 位 hash）；Redis 后端把 key 换成定长摘要，所有进程按同一个 key 共用计数。Security 在 pipeline 最外层、认证之前运行，key 应取自本层就能确认的值，例如入口网关校验凭据后写入、并删除客户端同名 header 的主体标识，或在闭包里验过签名的 token 主体；客户端能任意填写的 header 每换一个值就得到一份新额度，不能当作 key。下例读入口网关写入的 `x-authenticated-client`：
+应用可以用 `SecurityPlugin::new().with_rate_limit_key(|headers| ...)` 换掉来源 IP：闭包读请求 header，返回 `Some(key)` 时全局与分档限流都按这个 key 计数，返回 `None` 时仍按上表取来源；返回 `Some` 的请求不再读来源 header，`forwarded_headers` 下 header 失效也不返回 503。进程内后端对 key 的计数方式与来源 IP 相同（全局 hash 到 bucket，分档按 64 位 hash）；Redis 后端把 key 换成定长摘要，所有进程按同一个 key 共用计数。Security 在 pipeline 最外层、认证之前运行，key 应取自本层就能确认的值，例如入口网关校验凭据后写入、并删除客户端同名 header 的主体标识，或在闭包里验过签名的 token 主体；客户端能任意填写的 header 每换一个值就得到一份新额度，不能当作 key。下例读入口网关写入的 `x-authenticated-client`：
 
 ```rust
 use kxed_plugin_security::SecurityPlugin;
 
-let security = SecurityPlugin::new().rate_limit_key(|headers| {
+let security = SecurityPlugin::new().with_rate_limit_key(|headers| {
     headers
         .get("x-authenticated-client")
         .and_then(|value| value.to_str().ok())
@@ -91,7 +91,7 @@ Redis 后端不作这项判定，gauge 保持 0。
 
 ## handler 内按主体限流
 
-Security 层在认证之前运行，只能按来源或 `rate_limit_key` 计数。认证之后按账户、租户或操作限流（导出、发短信这类昂贵接口）用 plugin 发布到 `AppState` 的 `RateLimiter`：handler 用 `AppCtxRateLimiter` 的 `ctx.rate_limiter()?` 取得（facade prelude 在 `security` feature 下引入），按限额的周期构造配额：`RateQuota::new(name, requests_per_second, burst)`、`RateQuota::per_minute(name, count, burst)`、`RateQuota::per_hour(name, count, burst)`，或 `RateQuota::per(name, count, period, burst)`，例如每个登录账户每分钟导出 1 次写 `static EXPORT: RateQuota = RateQuota::per_minute("export", 1, 1);`，再调用 `limiter.check(&EXPORT, identity.subject()).await?`。登录前按手机号发验证码这类 key 由未认证请求决定的接口，要同时在 `security.rate_limit.routes` 给该路径加按来源的分档，原因见下表「进程内容量」一行。可运行、带测试的写法见 plugin-stack 示例的 [`examples/plugin-stack/src/notes/export.rs`](../../examples/plugin-stack/src/notes/export.rs)：配额是 `static`，key 取登录身份的 subject。
+Security 层在认证之前运行，只能按来源或 `with_rate_limit_key` 计数。认证之后按账户、租户或操作限流（导出、发短信这类昂贵接口）用 plugin 发布到 `AppState` 的 `RateLimiter`：handler 用 `AppCtxRateLimiter` 的 `ctx.rate_limiter()?` 取得（facade prelude 在 `security` feature 下引入），按限额的周期构造配额：`RateQuota::new(name, requests_per_second, burst)`、`RateQuota::per_minute(name, count, burst)`、`RateQuota::per_hour(name, count, burst)`，或 `RateQuota::per(name, count, period, burst)`，例如每个登录账户每分钟导出 1 次写 `static EXPORT: RateQuota = RateQuota::per_minute("export", 1, 1);`，再调用 `limiter.check(&EXPORT, identity.subject()).await?`。登录前按手机号发验证码这类 key 由未认证请求决定的接口，要同时在 `security.rate_limit.routes` 给该路径加按来源的分档，原因见下表「进程内容量」一行。可运行、带测试的写法见 plugin-stack 示例的 [`examples/plugin-stack/src/notes/export.rs`](../../examples/plugin-stack/src/notes/export.rs)：配额是 `static`，key 取登录身份的 subject。
 
 `check` 是「扣一次，超限就拒绝」。按失败次数锁定的场景（登录失败、验证码输错）同样先 `check` 占一次，再按结果用下面的方法退回或清零：
 
@@ -206,7 +206,7 @@ CSRF 对非安全方法按顺序判定：
 
 另有 gauge `kxed_security_rate_limit_process_local_clustered`：进程内后端所在进程处于集群中时为 1，否则为 0（见「来源 key 与限流」）；counter `kxed_security_forwarded_header_ignore_total`：按连接对端计 key 却带转发头的请求数，即 `trusted_proxy.policy` 为 `unset` 或 `peer`，或连接对端不在非空的 `trusted_proxy.cidrs` 内。
 
-Plugin start 把 `SecurityMetrics` 发布到 `AppState`，`rejects(reason)` 读单个计数，`process_local_clustered()` 读 gauge，`forwarded_headers_ignored()` 读转发头计数，`render_metrics()` 输出带 `# HELP` 的全部 reason 与 gauge，零值也输出。`SecurityRejectReason` 标为 `#[non_exhaustive]`，以后增加 reason 不破坏下游 match。启用 kxed facade 的 `security` feature 时固定 renderer 把它写进 `/metrics`；直接依赖本 package 的 host 自行把 `render_metrics()` 接到自己的 exporter。
+Plugin start 把 `SecurityMetrics` 发布到 `AppState`，`rejects(reason)` 读单个计数，`is_process_local_clustered()` 读 gauge，`forwarded_headers_ignored()` 读转发头计数，`render_metrics()` 输出带 `# HELP` 的全部 reason 与 gauge，零值也输出。`SecurityRejectReason` 标为 `#[non_exhaustive]`，以后增加 reason 不破坏下游 match。启用 kxed facade 的 `security` feature 时固定 renderer 把它写进 `/metrics`；直接依赖本 package 的 host 自行把 `render_metrics()` 接到自己的 exporter。
 
 operations graph 不经过该 transform。TLS termination 与 OIDC 不属于这个 package；按身份限流在 handler 内用 `RateLimiter`，见「handler 内按主体限流」。
 

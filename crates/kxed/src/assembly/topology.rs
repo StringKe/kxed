@@ -6,7 +6,7 @@ use kxed_fabric::FabricHandle;
 pub(crate) fn process_topology(fabric: &FabricHandle) -> ProcessTopology {
     let topology = ProcessTopology::single_process();
     let mut membership = fabric.subscribe_membership();
-    if fabric.in_cluster() {
+    if fabric.is_in_cluster() {
         topology.mark_clustered();
         return topology;
     }
@@ -14,7 +14,7 @@ pub(crate) fn process_topology(fabric: &FabricHandle) -> ProcessTopology {
     let latch = topology.clone();
     tokio::spawn(async move {
         while membership.changed().await.is_ok() {
-            if fabric.in_cluster() {
+            if fabric.is_in_cluster() {
                 latch.mark_clustered();
                 return;
             }

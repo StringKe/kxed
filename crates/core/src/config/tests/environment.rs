@@ -139,11 +139,11 @@ fn only_an_overlay_loaded_for_the_default_environment_is_implicit() {
     let root = tempfile::tempdir().unwrap();
     write(root.path(), "config/server.toml", "port = 1\n");
     let bare = loader(root.path()).load().unwrap();
-    assert!(!bare.sources().implicit_environment_overlay());
+    assert!(!bare.sources().has_implicit_environment_overlay());
 
     write(root.path(), ".env.local", "KXED__SERVER__PORT=2\n");
     let dotenv = loader(root.path()).load().unwrap();
-    assert!(dotenv.sources().implicit_environment_overlay());
+    assert!(dotenv.sources().has_implicit_environment_overlay());
 
     write(
         root.path(),
@@ -152,9 +152,12 @@ fn only_an_overlay_loaded_for_the_default_environment_is_implicit() {
     );
     let implicit = loader(root.path()).load().unwrap();
     assert!(implicit.sources().environment_overlay);
-    assert!(implicit.sources().implicit_environment_overlay());
+    assert!(implicit.sources().has_implicit_environment_overlay());
     let selected = loader(root.path()).environment("local").unwrap().load();
-    assert!(!selected.unwrap().sources().implicit_environment_overlay());
+    assert!(!selected
+        .unwrap()
+        .sources()
+        .has_implicit_environment_overlay());
 }
 
 #[test]

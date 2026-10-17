@@ -287,7 +287,7 @@ impl FabricHandle {
                 routes.insert((peer.id, peer.queue_depth));
             }
         }
-        if self.local_task_eligible() {
+        if self.is_local_task_eligible() {
             routes.insert((self.inner.local_id, self.queue_depth()));
         }
         routes
@@ -295,13 +295,13 @@ impl FabricHandle {
 
     /// 本机是新 dispatch 与新 Task 执行的候选：执行能力之外还要求 intake 未关闭。
     #[doc(hidden)]
-    pub fn local_task_eligible(&self) -> bool {
-        self.local_task_capable() && self.work_intake_open()
+    pub fn is_local_task_eligible(&self) -> bool {
+        self.is_local_task_capable() && self.is_work_intake_open()
     }
 
     /// 本机仍能执行：drain 期间 intake 已关但 accepting 仍真，没有别的候选时调用方可以回落本机。
     #[doc(hidden)]
-    pub fn local_task_capable(&self) -> bool {
+    pub fn is_local_task_capable(&self) -> bool {
         self.is_accepting()
             && self
                 .task_admission_gates()

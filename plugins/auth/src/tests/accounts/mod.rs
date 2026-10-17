@@ -1,4 +1,4 @@
-//! `AuthPlugin::with_accounts()` 的账户表：经 `SeaOrmPlugin` 启动、注册、登录、改密、停用、第二因素持久化与运维命令。
+//! `AuthPlugin::with_accounts()` 的账户表：经 `SeaOrmPlugin` 启动、注册、登录、改密、停用、two-factor 持久化与运维命令。
 //! 同一份合同在 SQLite 与 `KXED_TEST_AUTH_DATABASE_URL` 指向的 PostgreSQL、MySQL、TiDB 上运行。
 
 mod commands;
@@ -9,9 +9,9 @@ mod migration;
 mod preflight;
 mod prompted;
 mod rekey;
-mod second_factor;
 #[cfg(feature = "storage-sqlite")]
 mod source;
+mod two_factor;
 
 use crate::{
     AccountLogin, AppCtxAuth, AuthPlugin, AuthSessions, LoginOptions, SeaOrmAccounts, LOGIN_QUOTA,
@@ -91,10 +91,7 @@ async fn contract(url: &str) {
     let alice = unique("alice");
     let changed = Box::pin(basics(&running, &alice)).await;
     let accounts = accounts(&running);
-    Box::pin(second_factor::contract(
-        &accounts, &database, &alice, changed,
-    ))
-    .await;
+    Box::pin(two_factor::contract(&accounts, &database, &alice, changed)).await;
     Box::pin(login::contract(&running, &database)).await;
     Box::pin(commands::contract(&running, url)).await;
     Box::pin(confirm::contract(&running)).await;
@@ -193,7 +190,7 @@ async fn basics(running: &RunningPluginHarness, alice: &str) -> SecretString {
 
 #[cfg(feature = "storage-sqlite")]
 #[tokio::test]
-async fn sqlite_accounts_register_sign_in_and_keep_second_factors() {
+async fn sqlite_accounts_register_sign_in_and_keep_two_factor_secrets() {
     let path = std::env::temp_dir().join(format!("kxed-{}.sqlite", unique("accounts")));
     contract(&format!("sqlite://{}?mode=rwc", path.display())).await;
     std::fs::remove_file(path).unwrap();

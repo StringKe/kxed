@@ -158,10 +158,10 @@ pub(super) async fn settle(
                 }
             }
         }
-        if !in_hand || owned.lease.checkpoint_unconfirmed() {
+        if !in_hand || owned.lease.is_checkpoint_unconfirmed() {
             owned.lease.interrupt().await;
         }
-    } else if owned.lease.checkpoint_unconfirmed() {
+    } else if owned.lease.is_checkpoint_unconfirmed() {
         // begin 或 retry 检查点可能已提交而确认丢失：交还前按登记的检查点写回，否则下一个 owner 计成接管或重跑旧 attempt。
         owned.lease.interrupt().await;
     }
@@ -169,7 +169,7 @@ pub(super) async fn settle(
         return Err(error);
     }
     release(&owned.shared, &*owned.lease.store, owned.lease.token).await;
-    if owned.lease.stalled() {
+    if owned.lease.is_stalled() {
         return Err(TaskStoreError::Unavailable);
     }
     Ok(Ran::Released)

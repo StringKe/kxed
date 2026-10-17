@@ -213,7 +213,7 @@ impl PluginReadiness {
 
     /// 每个 plugin 的动态 health 都为 ready。与 `is_ready` 分开：`not_ready_soft` 只让它转假，
     /// admission 与 Fabric 放置候选集保持打开，进程的 `/readyz` 两者都要求。
-    pub fn plugins_ready(&self) -> bool {
+    pub fn is_every_plugin_ready(&self) -> bool {
         self.plugins.read().iter().all(PluginHealth::is_ready)
     }
 

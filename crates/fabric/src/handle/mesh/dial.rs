@@ -30,7 +30,7 @@ pub(in crate::handle) fn dial_due_peers(handle: &FabricHandle, peers: &Membershi
                 },
             )
             || has_current_session(&handle.inner, peer)
-            || handle.peer_departed(peer.id)
+            || handle.has_peer_departed(peer.id)
             || !handle.inner.dial_backoff.due(peer, now)
         {
             continue;

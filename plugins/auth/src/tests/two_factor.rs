@@ -176,7 +176,7 @@ async fn a_changed_security_stamp_voids_the_challenge_without_consuming_the_code
 }
 
 #[tokio::test]
-async fn second_factor_failures_are_counted_per_account_and_cleared_on_success() {
+async fn two_factor_failures_are_counted_per_account_and_cleared_on_success() {
     let secret = TotpSecret::generate().unwrap();
     let accounts = account(Some(secret.clone()), &[]);
     let user = login(1, "user");

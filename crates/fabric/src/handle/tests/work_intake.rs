@@ -54,9 +54,9 @@ async fn a_closed_work_intake_leaves_task_candidates_but_stays_a_resident_host()
     assert!(hosts_contain(&sender, receiver.local_id()));
 
     open.store(false, Ordering::Release);
-    assert!(!sender.work_intake_open());
-    assert!(!sender.local_task_eligible());
-    assert!(sender.local_task_capable());
+    assert!(!sender.is_work_intake_open());
+    assert!(!sender.is_local_task_eligible());
+    assert!(sender.is_local_task_capable());
     assert!(!loads_contain(&sender, sender.local_id()));
     assert!(!sender
         .eligible_task_executors()

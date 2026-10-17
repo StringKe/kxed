@@ -54,7 +54,7 @@ impl FabricHandle {
 
     /// 本机是否接纳新的 dispatch 与 Task 执行路由。未安装判定时恒为 true。
     #[doc(hidden)]
-    pub fn work_intake_open(&self) -> bool {
+    pub fn is_work_intake_open(&self) -> bool {
         self.inner.work_intake.get().is_none_or(|open| open())
     }
 
@@ -62,7 +62,7 @@ impl FabricHandle {
     #[doc(hidden)]
     pub fn work_intake_of(&self, node: NodeId) -> bool {
         if node == self.inner.local_id {
-            return self.work_intake_open();
+            return self.is_work_intake_open();
         }
         self.inner
             .members
@@ -160,7 +160,7 @@ impl FabricHandle {
         self.inner.inbound.wait_mailbox_idle().await;
     }
 
-    pub fn within_node_limit(&self) -> bool {
+    pub fn is_within_node_limit(&self) -> bool {
         !self.inner.over_capacity.load(Ordering::Acquire)
     }
 
@@ -276,7 +276,7 @@ impl FabricHandle {
 
     /// membership 与当前 session 都已看到对端 accepting；只看 session 数的测试会撞上同步前的 Busy 窗口。
     #[doc(hidden)]
-    pub fn peer_accepting(&self, peer: NodeId) -> bool {
+    pub fn is_peer_accepting(&self, peer: NodeId) -> bool {
         let member = self
             .inner
             .members

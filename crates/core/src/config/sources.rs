@@ -29,7 +29,7 @@ pub enum EnvironmentOrigin {
 
 impl ConfigSources {
     /// 没有显式选环境却读到了环境 overlay：自行打包的部署漏设 `KXED_ENV` 时，开发用的 local overlay 会静默生效。
-    pub fn implicit_environment_overlay(&self) -> bool {
+    pub fn has_implicit_environment_overlay(&self) -> bool {
         self.environment_source == EnvironmentOrigin::Default && self.environment_overlay
     }
 }

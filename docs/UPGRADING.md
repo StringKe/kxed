@@ -15,7 +15,7 @@
 | 运维命令 | [commands](#commands)、[seaorm-command-process](#seaorm-command-process)、[method-route](#method-route)、[command-output](#command-output)、[command-exit](#command-exit)、[task-commands-storage](#task-commands-storage)、[command-non-exhaustive](#command-non-exhaustive)、[dead-letter-commands-bounded](#dead-letter-commands-bounded)、[command-process-refusals](#command-process-refusals)、[command-process-local-database](#command-process-local-database)、[command-check](#command-check)、[command-target](#command-target)、[command-target-write-back](#command-target-write-back)、[serve-global-options](#serve-global-options)、[command-run-context-by-reference](#command-run-context-by-reference)、[plugin-configuration-exit-78](#plugin-configuration-exit-78)、[migrate-down-rollback-error](#migrate-down-rollback-error)、[search-dead-retry-bounded](#search-dead-retry-bounded)、[migrate-command-refusals](#migrate-command-refusals)、[command-paging-convention](#command-paging-convention)、[plugin-preflight-before-build](#plugin-preflight-before-build)、[undispatched-command-exit](#undispatched-command-exit)、[command-registration-codes](#command-registration-codes)、[command-relative-sqlite](#command-relative-sqlite)、[auth-prune-limit](#auth-prune-limit)、[maintenance-scope](#maintenance-scope)、[maintenance-business-database](#maintenance-business-database)、[fly-member-role-option](#fly-member-role-option)、[account-commands-and-keys](#account-commands-and-keys)、[mailer-token-issue](#mailer-token-issue)、[command-registration-name](#command-registration-name)、[username-or-id-command](#username-or-id-command)；已并入 command-paging-convention 的 [cron-list-paged](#cron-list-paged)、[search-dead-list-paged](#search-dead-list-paged)、[task-paging-next](#task-paging-next)；已并入 plugin-preflight-before-build 的 [preflight-without-config-repository](#preflight-without-config-repository)；已并入 commands 的 [config-check-value](#config-check-value) |
 | 配置、进程内实现与部署 | [auth-jwt-secret](#auth-jwt-secret)、[task-queues-default](#task-queues-default)、[config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[config-check-plugin-graph](#config-check-plugin-graph)、[config-check-identities](#config-check-identities)、[durable-identity](#durable-identity)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[object-store-process-local](#object-store-process-local)、[trusted-proxy](#trusted-proxy)、[client-ip-source](#client-ip-source)、[forwarded-header-order](#forwarded-header-order)、[real-ip-inside-cidrs](#real-ip-inside-cidrs)、[second-factor-process-local](#second-factor-process-local)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[trace-field-names](#trace-field-names)、[observability-names](#observability-names)、[observability-vocabulary](#observability-vocabulary)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label)、[proxy-exempt-sources](#proxy-exempt-sources)、[full-backend-local-loopback](#full-backend-local-loopback)、[runtime-shutdown-grace](#runtime-shutdown-grace)、[uses-config](#uses-config)、[deploy-template](#deploy-template)、[deploy-template-security](#deploy-template-security)、[implicit-environment-overlay](#implicit-environment-overlay)、[declared-names-report](#declared-names-report)、[seaorm-from-connection-identity](#seaorm-from-connection-identity)、[seaorm-server-identity](#seaorm-server-identity)、[logging-layer](#logging-layer)、[app-namespace](#app-namespace)、[database-config-non-exhaustive](#database-config-non-exhaustive)、[compose-app-key](#compose-app-key)、[example-binary-names](#example-binary-names)、[benchmark-and-xtask-names](#benchmark-and-xtask-names)、[host-variable-names](#host-variable-names)、[bench-variable-names](#bench-variable-names)、[k8s-template-labels](#k8s-template-labels)；已并入 deploy-template-security 的 [deploy-template-allow-without-security](#deploy-template-allow-without-security)；已并入 implicit-environment-overlay 的 [implicit-environment-release](#implicit-environment-release) |
 | HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection)、[state-extractor](#state-extractor)、[http-route-conflict](#http-route-conflict)、[http-extractors](#http-extractors)、[multipart-extractor](#multipart-extractor)、[multipart-next-file](#multipart-next-file)、[idempotency-key-scope](#idempotency-key-scope)、[prelude-form](#prelude-form)、[router-layer](#router-layer)、[outbound-receive-redirect](#outbound-receive-redirect)、[outbound-public-targets](#outbound-public-targets)、[app-cookie-expiry](#app-cookie-expiry)、[channels-revalidation](#channels-revalidation)、[openapi-routes-one-path](#openapi-routes-one-path)、[openapi-route-docs](#openapi-route-docs)、[prelude-source-prefix](#prelude-source-prefix)、[h2-send-buffer-bytes](#h2-send-buffer-bytes)；已并入 csp 的 [csp-form-action](#csp-form-action)；已并入 idempotency-key-scope 的 [idempotency-key-anonymous-scope](#idempotency-key-anonymous-scope)；已并入 router-layer 的 [route-group-layer](#route-group-layer)、[method-route-layer-all-methods](#method-route-layer-all-methods) |
-| 上下文、错误与改名 | [database-errors](#database-errors)、[session-handle](#session-handle)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[app-err-violations](#app-err-violations)、[business-failure-class](#business-failure-class)、[config-repository-config](#config-repository-config)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[non-exhaustive-error-structs](#non-exhaustive-error-structs)、[renames](#renames)、[database-log-kinds](#database-log-kinds)、[after-side-effect-failure](#after-side-effect-failure)、[testing-submissions](#testing-submissions)、[testing-requests](#testing-requests)、[app-err-not-found](#app-err-not-found)、[same-names](#same-names)、[core-method-names](#core-method-names)、[error-code-names](#error-code-names)、[error-code-domains](#error-code-domains)、[task-resident-names](#task-resident-names)、[seaorm-redis-names](#seaorm-redis-names)、[session-names](#session-names)、[cache-generation-refresh-interval](#cache-generation-refresh-interval)、[object-store-names](#object-store-names)、[http-client-names](#http-client-names)、[search-notify-names](#search-notify-names)、[security-names](#security-names)、[metrics-snapshot-names](#metrics-snapshot-names)、[search-engine-names](#search-engine-names)、[predicate-names](#predicate-names) |
+| 上下文、错误与改名 | [database-errors](#database-errors)、[session-handle](#session-handle)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[app-err-violations](#app-err-violations)、[business-failure-class](#business-failure-class)、[config-repository-config](#config-repository-config)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[non-exhaustive-error-structs](#non-exhaustive-error-structs)、[renames](#renames)、[database-log-kinds](#database-log-kinds)、[after-side-effect-failure](#after-side-effect-failure)、[testing-submissions](#testing-submissions)、[testing-requests](#testing-requests)、[app-err-not-found](#app-err-not-found)、[same-names](#same-names)、[core-method-names](#core-method-names)、[error-code-names](#error-code-names)、[error-code-domains](#error-code-domains)、[task-resident-names](#task-resident-names)、[seaorm-redis-names](#seaorm-redis-names)、[session-names](#session-names)、[cache-generation-refresh-interval](#cache-generation-refresh-interval)、[object-store-names](#object-store-names)、[http-client-names](#http-client-names)、[search-notify-names](#search-notify-names)、[security-names](#security-names)、[metrics-snapshot-names](#metrics-snapshot-names)、[search-engine-names](#search-engine-names)、[predicate-names](#predicate-names)、[ctx-trait-names](#ctx-trait-names)、[lookup-get-names](#lookup-get-names)、[plugin-setter-names](#plugin-setter-names)、[bool-method-names](#bool-method-names) |
 | 宏与 Plugin API | [task-impl-block](#task-impl-block)、[macros](#macros)、[plugin-api](#plugin-api)、[async-handlers](#async-handlers)、[duplicate-capability-composite](#duplicate-capability-composite)、[seaorm-tenant-defaults](#seaorm-tenant-defaults)、[seaorm-cursor-columns](#seaorm-cursor-columns)、[found-binding](#found-binding) |
 | Task 与 Cron | [task-submit](#task-submit)、[task-output](#task-output)、[retry-idempotency](#retry-idempotency)、[payload-limits-default](#payload-limits-default)、[task-storage](#task-storage)、[task-input-errors](#task-input-errors)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday)、[cron-named](#cron-named)、[cron-preflight](#cron-preflight)、[cron-reconcile](#cron-reconcile)、[cron-generation](#cron-generation)、[cron-list-index](#cron-list-index)、[cron-policy-store](#cron-policy-store)、[task-backlog-status](#task-backlog-status)、[task-name-fields](#task-name-fields)、[task-retry-call-failure](#task-retry-call-failure)、[task-limit-errors](#task-limit-errors)、[task-retry-child-error](#task-retry-child-error)、[dead-letter-failure](#dead-letter-failure)、[cron-reconcile-error](#cron-reconcile-error)、[task-transaction-unsupported](#task-transaction-unsupported)、[task-transaction-wrong-database](#task-transaction-wrong-database)、[task-storage-open](#task-storage-open)、[dead-letter-replay](#dead-letter-replay)、[task-id-text](#task-id-text)、[task-spec-name](#task-spec-name)、[cron-read-error-not-copy](#cron-read-error-not-copy)、[dead-purge-bounded](#dead-purge-bounded)、[task-storage-database-default](#task-storage-database-default)、[cron-misfire-latest](#cron-misfire-latest)、[cron-catalog](#cron-catalog)、[task-control-plane](#task-control-plane)、[task-observability](#task-observability)、[maintenance-error](#maintenance-error)、[task-followers](#task-followers)、[task-unique-limits](#task-unique-limits)、[task-storage-declarations](#task-storage-declarations)、[task-envelope-request-id](#task-envelope-request-id)、[task-envelope-foreign-format](#task-envelope-foreign-format)、[task-unique-method](#task-unique-method)、[task-exclusive-method](#task-exclusive-method)、[task-envelope-previous-format](#task-envelope-previous-format)、[task-submit-key-only](#task-submit-key-only)、[within-table-identity](#within-table-identity)、[task-settings-fields](#task-settings-fields)、[task-error-codes](#task-error-codes)、[task-postgres-index-key](#task-postgres-index-key)、[task-registration-names](#task-registration-names)、[dead-letter-shapes](#dead-letter-shapes)；已并入 task-id-text 的 [lookup-schedule-str](#lookup-schedule-str)；已并入 task-transaction-wrong-database 的 [task-transaction-identity](#task-transaction-identity)；已并入 dead-letter-replay 的 [dead-letter-replay-interrupted](#dead-letter-replay-interrupted)；已并入 cron-catalog 的 [cron-list-undeclared](#cron-list-undeclared) |
 | Event | [events](#events)、[event-on-default](#event-on-default)、[emit-local-busy](#emit-local-busy)、[durable-handler-missing](#durable-handler-missing)、[event-fanout-names](#event-fanout-names)；已并入 events 的 [durable-emit](#durable-emit)、[durable-payload-limit](#durable-payload-limit)、[emit-durable-fanout](#emit-durable-fanout)、[emit-unified](#emit-unified)、[command-process-emit](#command-process-emit)；分别并入 events 与 broadcast-error 的 [event-publishing](#event-publishing) |
@@ -324,7 +324,7 @@ async fn chat(mut socket: Ws) -> Result<(), AppErr> {
 
 引入提交：`9e09c79a`（2026-10-04）、`889004d4`（2026-10-04）、`aa7eaf06`（2026-10-05）、`b797d009`（2026-10-06）、`ffc30b0a`（2026-10-06）
 
-跨能力调用统一从上下文发起，入口是 prelude 匿名引入的扩展 trait：`AppCtxTasks`（`submit`、`schedule_cron`，提交的写法见 [task-submit](#task-submit)）、`AppCtxEvents::emit`（现行写法见 [events](#events)，`AppCtxDurableEvents` 已并入它）、`AppCtxResidents::resident` 与 `AppCtxPush`（`push`、`broadcast`）。Task 的上下文改名为 `TaskCtx`、`MapCtx`、`ReduceCtx`，按引用传给 handler；它们与 `AppCtx`、`Ws`、`Tcp`、`Udp`、`ResidentCtx` 一样直接调用这些方法，`state`、`require_state` 与 `config` 由 [context-access](#context-access) 的 `AppCtxAccess` 统一提供。`MapCtx` 产出 child 的方法是 `emit_child` 与 `emit_children`。删除 `JobCtx`、`ResidentCtxExt`、`kxed::resident` 自由函数、`ResidentRef::new`、`Event::emit` 与宏生成的 `emit`、`submit`、`schedule_cron`。`Running::app_ctx()` 改为 `app()`。
+跨能力调用统一从上下文发起，入口是 prelude 匿名引入的扩展 trait：`AppCtxTasks`（`submit`、`schedule_cron`，提交的写法见 [task-submit](#task-submit)）、`AppCtxEvents::emit`（现行写法见 [events](#events)，`AppCtxDurableEvents` 已并入它，trait 后来改名 `AppCtxEvent`，见 [ctx-trait-names](#ctx-trait-names)）、`AppCtxResidents::resident` 与 `AppCtxPush`（`push`、`broadcast`）。Task 的上下文改名为 `TaskCtx`、`MapCtx`、`ReduceCtx`，按引用传给 handler；它们与 `AppCtx`、`Ws`、`Tcp`、`Udp`、`ResidentCtx` 一样直接调用这些方法，`state`、`require_state` 与 `config` 由 [context-access](#context-access) 的 `AppCtxAccess` 统一提供。`MapCtx` 产出 child 的方法是 `emit_child` 与 `emit_children`。删除 `JobCtx`、`ResidentCtxExt`、`kxed::resident` 自由函数、`ResidentRef::new`、`Event::emit` 与宏生成的 `emit`、`submit`、`schedule_cron`。`Running::app_ctx()` 改为 `app()`。
 
 ```bash
 rg -n 'TaskContext|MapContext|ReduceContext|JobCtx|ResidentCtxExt|::submit\(|\.emit\(\)|kxed::resident::<|app_ctx\(\)' -g '*.rs'
@@ -748,7 +748,7 @@ let schedule = CronSchedule::parse("0 0 9 * * MON-FRI *")?;
 | `let _ = ctx.emit(e);` | `let _ = ctx.emit(e).await;`；旧写法现在被 clippy 的 `let_underscore_future` 指出，运行时丢弃 `Emit` 也写 warn，事件仍不发布 |
 | `ctx.emit_durable(e)`、`ctx.emit_durable_with_key(key, e)` | `ctx.emit(e)`、`ctx.emit(e).key(key)` |
 | `ctx.emit_durable_in(&txn, e)`（更早传连接）、`ctx.emit_durable_in_with_key(&txn, key, e)` | `ctx.emit(e).within(&txn)`、`ctx.emit(e).key(key).within(&txn)`，`txn` 由 `connection.begin().await?` 得到，之后 `txn.commit().await?` |
-| `AppCtxDurableEvents`、`EmitDurable`、`EmitDurableError` | `AppCtxEvents`、`Emit`、`EmitError`；`EmitError::reject()` 取出 Event 自身的拒收，转成 `AppErr` 的状态码与 code 不变 |
+| `AppCtxDurableEvents`、`EmitDurable`、`EmitDurableError` | `AppCtxEvent`、`Emit`、`EmitError`（trait 名见 [ctx-trait-names](#ctx-trait-names)）；`EmitError::reject()` 取出 Event 自身的拒收，转成 `AppErr` 的状态码与 code 不变 |
 | 按 `Err(Reject::Busy)` 匹配 emit 结果 | `error.reject() == Some(Reject::Busy)` |
 | durable 订阅里 `ctx.durable_delivery_key()` 返回 `Option` | 订阅首参写 `ctx: &TaskCtx`，用 `ctx.delivery_key()` |
 | 按 `Submit(TooLarge)` 判定载荷超限 | `Encode(Reject::TooLarge)`（413）：有 durable 订阅者或带 `.within` 时，每条投递记录在提交任何一条之前按 `kxed::limits::MAX_TASK_INPUT_BYTES`（63,001 bytes，`tasks.ready.bytes` 更小时取它）判定，有效载荷比 Event 帧小约 2.5 KiB |
@@ -1346,7 +1346,7 @@ AuthPlugin::new().with_store(store, accounts)
 
 `SecurityPlugin` 由 unit struct 改为带私有字段的 struct，不再实现 `Copy`，保留 `Clone`、`Default` 与 `Debug`。把类型名直接当值表达式写的代码编译失败；依赖 `Copy` 的代码改为 `.clone()`。`SecurityPlugin::new()` 仍是 `const fn`，`PluginId::of::<SecurityPlugin>()` 不受影响。
 
-新增的 `SecurityPlugin::new().rate_limit_key(f)` 让限流按应用给出的 key 计数：闭包收到请求 header，返回 `Some(key)` 时全局与分档限流都按这个 key 计数，返回 `None` 时回落到 `security.trusted_proxy.policy` 给出的来源 IP。Security 在认证之前运行，key 要来自本层能确认的值，例如入口网关写入的主体或验过签名的 token；客户端可以随意填写的 header 每换一个值就得到一份新额度。细节见 [Security](../plugins/security/README.md)。
+新增的 `SecurityPlugin::new().rate_limit_key(f)` 让限流按应用给出的 key 计数：闭包收到请求 header，返回 `Some(key)` 时全局与分档限流都按这个 key 计数，返回 `None` 时回落到 `security.trusted_proxy.policy` 给出的来源 IP。Security 在认证之前运行，key 要来自本层能确认的值，例如入口网关写入的主体或验过签名的 token；客户端可以随意填写的 header 每换一个值就得到一份新额度。细节见 [Security](../plugins/security/README.md)。这个方法后来改名 `with_rate_limit_key`，见 [plugin-setter-names](#plugin-setter-names)。
 
 ```bash
 rg -n 'plugin\(SecurityPlugin\)|SecurityPlugin[,)]|SecurityPlugin;' -g '*.rs'
@@ -7100,7 +7100,7 @@ if let ErrorOrigin::Http { route, .. } = &event.source {}
 
 引入提交：`70545775`（2026-10-16）
 
-`kxed-event` 与 facade 各有一个叫 `AppCtxEvents` 的扩展 trait，方法都叫 `emit`，签名与投递范围却不同：capability 层的同步发布只投递缺省与 `every_process` 订阅者，facade 的 `emit` 返回 future 并投递 durable 订阅者。capability 层的 trait 改名，与 facade 的入口区分开；宏展开用的登记项与 future 别名去掉缩写。facade 的 `AppCtxEvents::emit` 不变，经 `kxed::prelude` 发布的应用不受影响。
+`kxed-event` 与 facade 各有一个叫 `AppCtxEvents` 的扩展 trait，方法都叫 `emit`，签名与投递范围却不同：capability 层的同步发布只投递缺省与 `every_process` 订阅者，facade 的 `emit` 返回 future 并投递 durable 订阅者。capability 层的 trait 改名，与 facade 的入口区分开；宏展开用的登记项与 future 别名去掉缩写。facade 的 `AppCtxEvents::emit` 不变，经 `kxed::prelude` 发布的应用不受影响；facade 的 trait 后来改名 `AppCtxEvent`，见 [ctx-trait-names](#ctx-trait-names)。
 
 | 改动 | 迁移 |
 |---|---|
@@ -8608,4 +8608,122 @@ let replay = search.replay_dead_letters("articles", None, MAX_REPLAY_ROWS).await
 if let Some(error) = replay.interrupted {
     return Err(error.into());
 }
+```
+
+## ctx-trait-names
+
+引入提交：Unreleased
+
+扩展 trait 按 NAMING 第 4 节放进所属 crate 的 `src/ctx.rs`，名字用单数域词。facade 发布事件的 `kxed::event::AppCtxEvents` 改名 `AppCtxEvent`，方法 `emit` 与返回的 `Emit` 不变。`AppCtxPush`、`AppCtxPresence`、`AppCtxAccess` 与 `AppCtxCrypto` 只换了定义所在的文件，公开路径不变；`ctx.crypto()` 与 `ctx.signer()` 在 `app.key` 缺失时的 500 日志改记业务调用行。
+
+| 改动 | 迁移 |
+|---|---|
+| `kxed::event::AppCtxEvents` 改名 `kxed::event::AppCtxEvent` | 经 `kxed::prelude` 匿名引入的应用不用改；写出 trait 名的 `use` 改名 |
+
+```bash
+rg -n '\bAppCtxEvents\b' -g '*.rs'
+```
+
+改前：
+
+```rust
+use kxed::event::AppCtxEvents as _;
+```
+
+改后：
+
+```rust
+use kxed::event::AppCtxEvent as _;
+```
+
+## lookup-get-names
+
+引入提交：Unreleased
+
+NAMING 第 3 节把 `lookup` 留给「把 id 解析成句柄、找不到算错误变体」的方法，查不到返回 `Option` 的读取写 `get`。i18n 目录与路径前缀表的可选查找按这条改名，参数、返回值与查找顺序不变。
+
+| 改动 | 迁移 |
+|---|---|
+| `kxed_i18n::Catalog::lookup`、`Catalog::lookup_exact` 改名 `get`、`get_exact` | 改方法名 |
+| `kxed_i18n::I18n::lookup` 改名 `get` | 改方法名 |
+| `kxed_core::PathPrefixTable::lookup` 改名 `get` | 改方法名 |
+
+```bash
+rg -n '\.lookup(_exact)?\(' -g '*.rs'
+```
+
+改前：
+
+```rust
+let label = i18n.lookup(&locale, "field-email", &[]);
+let guard = table.lookup(&path);
+```
+
+改后：
+
+```rust
+let label = i18n.get(&locale, "field-email", &[]);
+let guard = table.get(&path);
+```
+
+## plugin-setter-names
+
+引入提交：Unreleased
+
+NAMING 第 3 节规定 plugin 的配置项写 `with_x`，`AuthPlugin::with_accounts()`、`ObjectStorePlugin::with_stores(..)` 都是这种写法；`SecurityPlugin` 选限流 key 的 setter 是裸名。改名后闭包签名与行为不变。
+
+| 改动 | 迁移 |
+|---|---|
+| `SecurityPlugin::rate_limit_key(f)` 改名 `with_rate_limit_key(f)` | 改方法名 |
+
+```bash
+rg -n '\.rate_limit_key\(' -g '*.rs'
+```
+
+改前：
+
+```rust
+let security = SecurityPlugin::new().rate_limit_key(|headers| headers.get("x-tenant").and_then(|value| value.to_str().ok()).map(str::to_owned));
+```
+
+改后：
+
+```rust
+let security = SecurityPlugin::new().with_rate_limit_key(|headers| headers.get("x-tenant").and_then(|value| value.to_str().ok()).map(str::to_owned));
+```
+
+## bool-method-names
+
+引入提交：Unreleased
+
+[predicate-names](#predicate-names) 之后仍有返回 `bool` 的公开方法没有 NAMING 第 3 节的谓词前缀。按同一规则改名，返回值不变；Task 状态机里两个返回「是否迁移成功」的方法按动作改名，与同组的 `begin_mapping`、`put_retry` 一致。
+
+| 改动 | 迁移 |
+|---|---|
+| `EventService::in_command_process` 改名 `is_in_command_process` | 改方法名 |
+| `ConfigSources::implicit_environment_overlay` 改名 `has_implicit_environment_overlay` | 改方法名 |
+| `PluginReadiness::plugins_ready` 改名 `is_every_plugin_ready` | 改方法名 |
+| `SectionCheck::read_by` 改名 `is_read_by`，`CommandRegistration::visible` 改名 `is_visible_to` | 改方法名 |
+| `SqlDialect::mysql_family` 改名 `is_mysql_family` | 改方法名 |
+| `SecurityMetrics::process_local_clustered` 改名 `is_process_local_clustered` | 改方法名 |
+| `DatabaseEngine::full_text_available` 改名 `is_full_text_available` | 改方法名 |
+| `FabricHandle` 的 `resident_hosting`、`in_cluster`、`work_intake_open`、`within_node_limit`、`local_task_eligible`、`local_task_capable`、`placement_quorum_undersized`、`peer_accepting` 加 `is_` 前缀，`peer_departed` 改名 `has_peer_departed` | 直接使用 `kxed-fabric` 句柄的 host 改方法名 |
+| capability 内部类型：`PresenceRuntime::single_connection`、`ConnMap::empty_for` 加 `is_`，Task 的 `Entry::panicked` 改名 `has_panicked`，`Entry::waiting_children` 与 `retry_ready` 改名 `begin_waiting_children` 与 `queue_retry`，租约的 `checkpoint_unconfirmed`、`stalled` 与 Cron 模板的 `same_plan` 加 `is_` | 只经 facade 使用的应用不受影响 |
+
+```bash
+rg -n '\.(in_command_process|implicit_environment_overlay|plugins_ready|read_by|mysql_family|process_local_clustered|full_text_available|resident_hosting|in_cluster|work_intake_open|within_node_limit|local_task_eligible|local_task_capable|placement_quorum_undersized|peer_accepting|peer_departed)\(' -g '*.rs'
+```
+
+改前：
+
+```rust
+let warn = repository.sources().implicit_environment_overlay();
+let mysql = dialect.mysql_family();
+```
+
+改后：
+
+```rust
+let warn = repository.sources().has_implicit_environment_overlay();
+let mysql = dialect.is_mysql_family();
 ```

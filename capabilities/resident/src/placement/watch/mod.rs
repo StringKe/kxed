@@ -115,10 +115,10 @@ fn tick(
     now: Instant,
     sweep_pending: bool,
 ) -> TickOutcome {
-    // seeds 为空的进程也可能被对端当作 seed 主动 gossip 进来；`in_cluster()`
+    // seeds 为空的进程也可能被对端当作 seed 主动 gossip 进来；`is_in_cluster()`
     // 一旦在 membership 投影里见过远端成员就永久成立，「没有前任」这条零 RTT
     // 短路随之作废，成员抖动也不会把它重新打开。
-    if fabric.in_cluster() {
+    if fabric.is_in_cluster() {
         placement.observe_cluster_peers();
     }
     table.claim_sweep(now);

@@ -212,7 +212,7 @@ async fn a_setup_token_belongs_to_one_account_and_guard() {
 }
 
 #[tokio::test]
-async fn confirmation_failures_share_the_login_second_factor_count() {
+async fn confirmation_failures_share_the_login_two_factor_count() {
     let accounts = Account::default();
     let limiter = RateLimiter::process_local();
     let guard = GuardName::new("user").unwrap();

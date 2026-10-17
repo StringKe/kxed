@@ -121,8 +121,8 @@ pub(super) async fn wait_for_pair(smaller: &FabricHandle, larger: &FabricHandle)
                 && larger.session_count() == 1
                 && smaller.outbound_credit(larger.local_id()) > 0
                 && larger.outbound_credit(smaller.local_id()) > 0
-                && smaller.peer_accepting(larger.local_id())
-                && larger.peer_accepting(smaller.local_id())
+                && smaller.is_peer_accepting(larger.local_id())
+                && larger.is_peer_accepting(smaller.local_id())
             {
                 break;
             }

@@ -69,7 +69,7 @@ fn localized(locale: &RequestLocale, violation: &FieldViolation) -> Option<Strin
             .map(|specific| (i18n.catalog(), specific))
             .chain([(i18n.catalog(), &key), (builtin(), &key)]);
         for (catalog, key) in lookups {
-            if let Some(text) = catalog.lookup_exact(candidate, key, &args) {
+            if let Some(text) = catalog.get_exact(candidate, key, &args) {
                 return Some(text);
             }
         }
@@ -85,7 +85,7 @@ fn display_name(locale: &RequestLocale, field: &str) -> MessageArg {
     }
     let label = locale
         .i18n()
-        .lookup(locale.locale(), &format!("field-{name}"), &[]);
+        .get(locale.locale(), &format!("field-{name}"), &[]);
     MessageArg::from(label.unwrap_or_else(|| field.to_owned()))
 }
 

@@ -82,7 +82,7 @@ async fn hosting_without_task_execution_is_rejected_at_startup() {
     let message = error.to_string();
     assert!(message.contains("residents.hosting.enabled"), "{message}");
     assert!(message.contains("tasks.execution"), "{message}");
-    assert!(!fabric.resident_hosting(), "{message}");
+    assert!(!fabric.is_resident_hosting(), "{message}");
     assert!(
         manager.app_state().require::<ResidentService>().is_err(),
         "fail-closed 的进程不得留下可用的 ResidentService"
@@ -106,7 +106,7 @@ async fn a_non_hosting_process_still_starts_without_task_execution() {
         }))
         .unwrap();
     manager.boot().await.expect("a non-hosting process starts");
-    assert!(!fabric.resident_hosting());
+    assert!(!fabric.is_resident_hosting());
 
     manager.begin_shutdown();
     manager.shutdown().await.unwrap();

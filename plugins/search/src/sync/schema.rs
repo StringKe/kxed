@@ -54,7 +54,7 @@ async fn create(db: &impl ConnectionTrait, dialect: SqlDialect) -> Result<(), Se
             TIDB_OPTIONS,
         ),
     };
-    let mysql = dialect.mysql_family();
+    let mysql = dialect.is_mysql_family();
     let inline = |indexes: &[(&str, &str)]| -> String {
         if !mysql {
             return String::new();

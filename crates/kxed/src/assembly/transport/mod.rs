@@ -275,7 +275,7 @@ impl Plugin for TransportPlugin {
 fn implicit_environment(repository: &ConfigRepository) -> Option<String> {
     let sources = repository.sources();
     sources
-        .implicit_environment_overlay()
+        .has_implicit_environment_overlay()
         .then(|| sources.environment.clone())
 }
 

@@ -50,7 +50,7 @@ mod paths {
     }
 
     mod events {
-        use kxed::event::{AppCtxEvents, Emit, EmitError, Event};
+        use kxed::event::{AppCtxEvent, Emit, EmitError, Event};
     }
 
     mod residents {

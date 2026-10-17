@@ -36,7 +36,7 @@ impl MapTask for AnnouncingMap {
     }
 }
 
-/// mapper 在同一个 `MapCtx` 上既发布 Event 又接纳 child：`emit` 落到 `AppCtxEvents`，child 走 `emit_child`。
+/// mapper 在同一个 `MapCtx` 上既发布 Event 又接纳 child：`emit` 落到 `AppCtxEvent`，child 走 `emit_child`。
 #[tokio::test]
 async fn a_mapper_publishes_events_and_admits_children_on_the_same_context() {
     let (running, ctx) = start_service().await;

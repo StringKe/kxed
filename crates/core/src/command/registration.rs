@@ -48,7 +48,7 @@ impl CommandRegistration {
     }
 
     /// `readers` 是本 App 注册、声明与内嵌的 plugin，与预检判定 section 读者用同一份。
-    pub fn visible(&self, readers: &[PluginId]) -> bool {
+    pub fn is_visible_to(&self, readers: &[PluginId]) -> bool {
         self.owners.is_empty() || self.owners.iter().any(|owner| readers.contains(&owner()))
     }
 }

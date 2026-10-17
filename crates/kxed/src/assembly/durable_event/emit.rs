@@ -8,30 +8,6 @@ use std::future::Future;
 use std::pin::Pin;
 use std::task::{Context, Poll};
 
-/// 一次发布投递全部订阅者，发布写法与订阅者的种类无关：每个 `#[on(E, durable)]` 订阅者各接纳一条持久 Task，
-/// 进程崩溃、重启或换进程执行都不丢；缺省与 `every_process` 订阅者不带 `.within` 时至多一次，带 `.within` 时在提交后
-/// 至少一次（SPEC 第 7.9 节）。不带 `.within` 且没有 durable 订阅者时不要求 Task 存储。
-pub trait AppCtxEvents {
-    /// `ctx.emit(event).await?` 立即发布；`.key(..)` 与 `.within(..)` 见 [`Emit`]。
-    fn emit<E: Event>(&self, event: E) -> Emit<'_, E>;
-}
-
-impl<C: AsRef<AppCtx> + ?Sized> AppCtxEvents for C {
-    fn emit<E: Event>(&self, event: E) -> Emit<'_, E> {
-        Emit {
-            app: self.as_ref(),
-            event: Unpublished {
-                name: E::NAME,
-                event: Some(event),
-            },
-            key: None,
-            transaction: None,
-            prepare: publication::<E>,
-            running: None,
-        }
-    }
-}
-
 type Prepare<E> = fn(&AppCtx, &E, Option<&IdempotencyKey>, bool) -> Result<Publication, EmitError>;
 type Running<'a> = Pin<Box<dyn Future<Output = Result<(), EmitError>> + Send + 'a>>;
 
@@ -61,6 +37,22 @@ impl<E> Drop for Unpublished<E> {
                 event_name = self.name,
                 "ctx.emit(..) was dropped without .await; the event was not published"
             );
+        }
+    }
+}
+
+impl<'a, E: Event> Emit<'a, E> {
+    pub(crate) fn new(app: &'a AppCtx, event: E) -> Self {
+        Emit {
+            app,
+            event: Unpublished {
+                name: E::NAME,
+                event: Some(event),
+            },
+            key: None,
+            transaction: None,
+            prepare: publication::<E>,
+            running: None,
         }
     }
 }

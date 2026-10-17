@@ -73,7 +73,7 @@ impl MigrationTrait for NotifyTables {
 
 /// MySQL 与 TiDB 没有 `CREATE INDEX IF NOT EXISTS`，索引随建表语句内联；其余方言单独建。
 fn create_statements(dialect: SqlDialect) -> Vec<String> {
-    let mysql = dialect.mysql_family();
+    let mysql = dialect.is_mysql_family();
     let (id, options) = match dialect {
         SqlDialect::Postgres => ("id BIGSERIAL PRIMARY KEY", ""),
         SqlDialect::Sqlite => ("id INTEGER PRIMARY KEY AUTOINCREMENT", ""),

@@ -103,7 +103,7 @@ pub(super) fn emit_plain(
     match outcome {
         Err(reject) if durable => {
             let closed = matches!(reject, Reject::Closed);
-            if closed && service.is_some_and(|service| service.in_command_process()) {
+            if closed && service.is_some_and(|service| service.is_in_command_process()) {
                 tracing::warn!(
                     event_name = identity,
                     "a command process ran only the durable subscribers of this event: it is not part of the cluster, so the default and every_process subscribers were skipped; emit with .within(..) to have a serving process run them after the commit"

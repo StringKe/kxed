@@ -125,19 +125,14 @@ impl Catalog {
 
     /// 查找顺序：请求的 locale、回退语言、`en`、key 本身。最后一步按请求的 locale 计入 [`Catalog::missing_total`]，调用方照常得到字符串。
     pub fn message_with(&self, locale: &Locale, key: &str, args: &[(&str, MessageArg)]) -> String {
-        self.lookup(locale, key, args).unwrap_or_else(|| {
+        self.get(locale, key, args).unwrap_or_else(|| {
             self.record_missing(locale, key);
             key.to_string()
         })
     }
 
     /// 与 [`Catalog::message_with`] 同一查找顺序，都查不到时返回 `None` 且不计入缺 key，供调用方自带回退文案的可选 key 使用。
-    pub fn lookup(
-        &self,
-        locale: &Locale,
-        key: &str,
-        args: &[(&str, MessageArg)],
-    ) -> Option<String> {
+    pub fn get(&self, locale: &Locale, key: &str, args: &[(&str, MessageArg)]) -> Option<String> {
         let english = Locale::en();
         let mut tried: Vec<&Locale> = Vec::with_capacity(3);
         for candidate in [locale, &self.fallback, &english] {
@@ -153,7 +148,7 @@ impl Catalog {
     }
 
     /// 只查这一种语言，不走回退链、不计入缺 key，供多层目录按语言交错查找。
-    pub fn lookup_exact(
+    pub fn get_exact(
         &self,
         locale: &Locale,
         key: &str,

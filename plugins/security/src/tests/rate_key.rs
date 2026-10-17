@@ -12,7 +12,7 @@ const ALICE: [u8; 4] = [198, 51, 100, 1];
 const BOB: [u8; 4] = [198, 51, 100, 2];
 
 async fn app() -> TestApp {
-    let plugin = SecurityPlugin::new().rate_limit_key(|headers| {
+    let plugin = SecurityPlugin::new().with_rate_limit_key(|headers| {
         headers
             .get("x-authenticated-client")
             .and_then(|value| value.to_str().ok())

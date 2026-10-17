@@ -278,7 +278,7 @@ impl PresenceRuntime {
             return Err(Reject::Closed);
         }
         let local = self.fabric.local_id();
-        if self.fabric.presence().get_owner(uid, local).is_none() || self.conns.empty_for(uid) {
+        if self.fabric.presence().get_owner(uid, local).is_none() || self.conns.is_empty_for(uid) {
             return Err(Reject::NoRoute);
         }
         if !self.conns.has_live(uid) {
@@ -290,11 +290,11 @@ impl PresenceRuntime {
     /// 推给离线 uid 的 NoRoute 是常态，先无锁排除，避免群发时与 bind/unbind 串行争用 mutation 锁。
     fn evict_local_if_current(&self, uid: &Uid) {
         let local = self.fabric.local_id();
-        if self.fabric.presence().get_owner(uid, local).is_none() || !self.conns.empty_for(uid) {
+        if self.fabric.presence().get_owner(uid, local).is_none() || !self.conns.is_empty_for(uid) {
             return;
         }
         let mutation = self.mutation.lock();
-        if self.closed.load(Ordering::Acquire) || !self.conns.empty_for(uid) {
+        if self.closed.load(Ordering::Acquire) || !self.conns.is_empty_for(uid) {
             return;
         }
         let published = self.evict_local_owner(&mutation, uid);

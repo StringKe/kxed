@@ -24,7 +24,7 @@ async fn a_graceful_departure_lowers_the_peak() {
     let handle = handle_with_quorum(1).await;
     let members = peers(&[20, 30, 40, 50]);
     update_test_members(&handle, &members);
-    assert!(handle.placement_quorum_undersized());
+    assert!(handle.is_placement_quorum_undersized());
     assert!(handle
         .render_metrics()
         .contains("kxed_fabric_peak_live_nodes 5\n"));
@@ -57,10 +57,10 @@ async fn a_crashed_member_keeps_the_peak() {
     let handle = handle_with_quorum(2).await;
     let members = peers(&[20, 30, 40, 50]);
     update_test_members(&handle, &members);
-    assert!(handle.placement_quorum_undersized());
+    assert!(handle.is_placement_quorum_undersized());
     update_test_members(&handle, &members[..1]);
     assert_eq!(peak(&handle), 5);
-    assert!(handle.placement_quorum_undersized());
+    assert!(handle.is_placement_quorum_undersized());
     handle.shutdown().await;
 }
 
@@ -71,11 +71,11 @@ async fn reset_returns_the_current_size() {
     let members = peers(&[20, 30, 40, 50]);
     update_test_members(&handle, &members);
     update_test_members(&handle, &members[..1]);
-    assert!(handle.placement_quorum_undersized());
+    assert!(handle.is_placement_quorum_undersized());
 
     assert_eq!(handle.reset_peak_live_nodes(), 2);
     assert_eq!(peak(&handle), 2);
     update_test_members(&handle, &members[..1]);
-    assert!(!handle.placement_quorum_undersized());
+    assert!(!handle.is_placement_quorum_undersized());
     handle.shutdown().await;
 }

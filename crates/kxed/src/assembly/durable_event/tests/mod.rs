@@ -135,7 +135,7 @@ struct NoDurableSubscriber {
 /// `every_process` 订阅里的发布一律拒绝，事件没有 durable 订阅者、也没有 Task 与 Event 服务时同样如此；订阅之外照常走发布路径。
 #[tokio::test]
 async fn an_emit_inside_every_process_is_refused_without_durable_subscribers() {
-    use super::AppCtxEvents;
+    use crate::ctx::AppCtxEvent;
     use kxed_core::{within_execution_origin, ExecutionOrigin};
 
     let app = kxed_core::AppCtx::new(kxed_core::plugin::AppState::default());

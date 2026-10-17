@@ -108,7 +108,7 @@ async fn a_departed_peer_does_not_consume_the_final_snapshot_budget() {
 
     leaving.presence.shutdown().await.unwrap();
     leaving.fabric.shutdown().await;
-    wait_for(|| source.fabric.peer_departed(NodeId(2))).await;
+    wait_for(|| source.fabric.has_peer_departed(NodeId(2))).await;
     let membership_alive = source.fabric.live_nodes().len() == 2;
 
     let started = Instant::now();
@@ -156,7 +156,7 @@ async fn a_peer_that_delivered_its_final_snapshot_needs_no_reply_after_its_sessi
     leaving.presence.shutdown().await.unwrap();
     leaving.fabric.emergency_stop();
     wait_for(|| source.fabric.session_count() == 0).await;
-    let departure_unseen = !source.fabric.peer_departed(NodeId(2));
+    let departure_unseen = !source.fabric.has_peer_departed(NodeId(2));
     let membership_alive = source.fabric.live_nodes().len() == 2;
 
     let started = Instant::now();

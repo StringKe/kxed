@@ -110,7 +110,7 @@ fn show(app: &App, args: &ParsedArgs) -> Result<Table, AppErr> {
         let value = match configured {
             Some(value) if all => overlay((check.defaults)(), value),
             Some(value) => value,
-            None if all && check.read_by(&readers) => (check.defaults)(),
+            None if all && check.is_read_by(&readers) => (check.defaults)(),
             None => continue,
         };
         // 嵌套 section 的键由它自己那一轮按自己的 secret_keys 输出，父 section 这里不重复也不泄露。

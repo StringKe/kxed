@@ -49,7 +49,7 @@ impl DatabaseEngine {
     }
 
     /// TiDB 只有部分云部署支持全文索引，按索引探测并缓存。
-    pub async fn full_text_available(&self, schema: &IndexSchema) -> Result<bool, SearchError> {
+    pub async fn is_full_text_available(&self, schema: &IndexSchema) -> Result<bool, SearchError> {
         match self.dialect {
             SqlDialect::Postgres | SqlDialect::MySql => Ok(true),
             SqlDialect::TiDb => self.full_text.available(&self.db, schema).await,
@@ -105,7 +105,7 @@ impl DatabaseEngine {
         request.validate(schema, MAX_LIMIT)?;
         let tidb_full_text = self.dialect == SqlDialect::TiDb
             && !request.query_text().is_empty()
-            && self.full_text_available(schema).await?;
+            && self.is_full_text_available(schema).await?;
         let statements = sql::build(
             self.dialect,
             &self.text_search_config,

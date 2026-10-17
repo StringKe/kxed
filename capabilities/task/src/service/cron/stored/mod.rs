@@ -68,7 +68,7 @@ impl TaskService {
                 // 未认领的 format 2 旧记录要先认领，否则之后同 id 的另一种写法会把它改成不同语义。
                 if legacy.as_ref() != Some(&record.admission.input) {
                     if Template::decode(&record.admission.input)
-                        .is_ok_and(|stored| template.same_plan(&stored))
+                        .is_ok_and(|stored| template.is_same_plan(&stored))
                     {
                         return Ok(self.stored_cron_handle(record));
                     }

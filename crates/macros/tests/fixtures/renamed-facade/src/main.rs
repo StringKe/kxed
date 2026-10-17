@@ -1,5 +1,5 @@
 //! 不 glob 导入 prelude：`#[backend::tokio::main]` 必须在 `tokio` 不在作用域时也能展开。
-use backend::event::{AppCtxEvents, Event};
+use backend::event::{AppCtxEvent, Event};
 use backend::{event, on};
 
 mod payloads;

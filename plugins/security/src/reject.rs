@@ -90,14 +90,14 @@ impl SecurityMetrics {
     }
 
     /// 进程内限流计数所在的进程已加入集群，整体上限按进程数放大。
-    pub fn process_local_clustered(&self) -> bool {
+    pub fn is_process_local_clustered(&self) -> bool {
         self.0.process_local_clustered.load(Ordering::Relaxed)
     }
 
     pub fn render_metrics(&self) -> String {
         render(
             |reason| self.rejects(reason),
-            self.process_local_clustered(),
+            self.is_process_local_clustered(),
             self.forwarded_headers_ignored(),
         )
     }

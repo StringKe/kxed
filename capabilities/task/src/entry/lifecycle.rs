@@ -49,7 +49,7 @@ impl Entry {
         true
     }
 
-    pub fn waiting_children(&self) -> bool {
+    pub fn begin_waiting_children(&self) -> bool {
         let mut state = self.lock();
         if state.phase != Phase::Running {
             return false;
@@ -80,7 +80,7 @@ impl Entry {
         true
     }
 
-    pub fn retry_ready(&self) -> bool {
+    pub fn queue_retry(&self) -> bool {
         let mut state = self.lock();
         if state.phase != Phase::RetryWaiting {
             return false;

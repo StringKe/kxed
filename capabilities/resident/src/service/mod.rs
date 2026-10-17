@@ -79,7 +79,7 @@ impl ResidentService {
         fabric: FabricHandle,
     ) -> Self {
         let placement = PlacementState::clustered(fabric.local_id(), tokio::time::Instant::now())
-            .single_process(!fabric.in_cluster());
+            .single_process(!fabric.is_in_cluster());
         Self::build(settings, state, Arc::new(placement), Some(fabric))
     }
 
@@ -107,7 +107,7 @@ impl ResidentService {
         }
     }
 
-    pub(crate) fn in_command_process(&self) -> bool {
+    pub(crate) fn is_in_command_process(&self) -> bool {
         self.command_process
     }
 

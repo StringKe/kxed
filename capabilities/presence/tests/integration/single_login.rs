@@ -83,7 +83,7 @@ async fn boot(
     let enabled = manager
         .app_state()
         .get::<PresenceService>()
-        .map(|service| service.runtime().single_connection());
+        .map(|service| service.runtime().is_single_connection());
     let _ = manager.shutdown().await;
     fabric.shutdown().await;
     booted.map(|()| enabled.unwrap_or(false))

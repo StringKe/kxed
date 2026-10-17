@@ -172,7 +172,7 @@ impl Entry {
         self.panicked.store(true, Ordering::Release);
     }
 
-    pub fn panicked(&self) -> bool {
+    pub fn has_panicked(&self) -> bool {
         self.panicked.load(Ordering::Acquire)
     }
 

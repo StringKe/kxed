@@ -45,7 +45,7 @@ async fn create(
     dialect: SqlDialect,
     kind: ActorIdKind,
 ) -> Result<(), AuthError> {
-    let mysql = dialect.mysql_family();
+    let mysql = dialect.is_mysql_family();
     let audit = audit_column_definitions(dialect, kind);
     let options = if mysql {
         " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin"

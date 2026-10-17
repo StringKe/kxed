@@ -92,7 +92,7 @@ impl AuthorizationService {
     }
 
     pub(crate) fn is_public_canonical(&self, path: &str) -> bool {
-        self.paths.lookup(path).copied().unwrap_or(false)
+        self.paths.get(path).copied().unwrap_or(false)
     }
 
     pub(crate) fn policy_guards(&self) -> impl Iterator<Item = &GuardName> {

@@ -140,7 +140,7 @@ impl FabricHandle {
             accepting: self.is_accepting(),
             task_gates: self.task_admission_gates(),
             capabilities: self.inner.capabilities,
-            resident_hosting: self.resident_hosting(),
+            resident_hosting: self.is_resident_hosting(),
         }
     }
 
@@ -205,7 +205,7 @@ impl FabricHandle {
         candidates: usize,
         agreement: PlacementAgreement,
     ) -> Option<DegradedReason> {
-        if !self.within_node_limit() {
+        if !self.is_within_node_limit() {
             Some(DegradedReason::OverLimit)
         } else if self.quorum_undersized_beyond_grace() {
             Some(DegradedReason::QuorumUndersized)
@@ -258,7 +258,7 @@ impl FabricHandle {
                 .inner
                 .capabilities
                 .contains(NodeCapabilities::TASK_EXECUTION)
-            && self.resident_hosting()
+            && self.is_resident_hosting()
             && excluded_nodes.binary_search(&self.inner.local_id).is_err()
         {
             candidates.push((self.inner.local_id, self.inner.generation));
@@ -300,7 +300,7 @@ impl FabricHandle {
     /// quorum 不大于活节点数高水位的一半：对称分区时两侧都可能成立，
     /// 唯一 owner 不再有保证。
     #[doc(hidden)]
-    pub fn placement_quorum_undersized(&self) -> bool {
+    pub fn is_placement_quorum_undersized(&self) -> bool {
         self.inner.quorum_undersized.load(Ordering::Acquire)
     }
 

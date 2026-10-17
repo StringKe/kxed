@@ -66,12 +66,12 @@ impl ExecutionLease {
         })
     }
 
-    pub fn checkpoint_unconfirmed(&self) -> bool {
+    pub fn is_checkpoint_unconfirmed(&self) -> bool {
         locked(&self.unconfirmed).is_some()
     }
 
     /// 检查点在租期内一直只得到瞬时失败：记录释放后领取方要退避，否则立即重领又立即失败。
-    pub fn stalled(&self) -> bool {
+    pub fn is_stalled(&self) -> bool {
         self.stalled.load(Ordering::Acquire)
     }
 

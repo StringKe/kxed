@@ -1,7 +1,8 @@
 //! 调用方 key 的 durable 发布在 SQLite Task 存储上去重，订阅者经 `TaskCtx::delivery_key` 拿到稳定投递键。
 
 use super::super::publication::prepare;
-use super::super::{AppCtxEvents, EmitError};
+use super::super::EmitError;
+use crate::ctx::AppCtxEvent;
 use crate::{event, on, App, AppCtx, AppErr};
 use kxed_core::testing::EVENT_LIMIT;
 use kxed_core::ConfigLoader;

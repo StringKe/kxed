@@ -112,7 +112,7 @@ impl Tree {
         all.extend(
             command_registrations()
                 .into_iter()
-                .filter(|decl| decl.visible(readers))
+                .filter(|decl| decl.is_visible_to(readers))
                 .map(Entry::Decl),
         );
         all.sort_by(|left, right| left.path().cmp(right.path()));
@@ -241,7 +241,7 @@ impl Node {
 /// `words` 是命令行上的命令词，与声明的路径一方是另一方的前缀即算指向它。
 pub(super) fn unregistered(words: &[String], readers: &[PluginId]) -> Option<String> {
     let decl = command_registrations().into_iter().find(|decl| {
-        !decl.visible(readers)
+        !decl.is_visible_to(readers)
             && !words.is_empty()
             && decl
                 .path

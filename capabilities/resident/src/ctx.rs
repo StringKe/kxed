@@ -20,14 +20,14 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxResidents for C {
         let service = self
             .as_ref()
             .state::<ResidentService>()
-            .filter(|service| !service.in_command_process());
+            .filter(|service| !service.is_in_command_process());
         ResidentRef::new(service, ResidentId::new(id.into()))
     }
 
     #[track_caller]
     fn residents(&self) -> Result<Arc<ResidentService>, AppErr> {
         let service = self.as_ref().require_state::<ResidentService>()?;
-        if service.in_command_process() {
+        if service.is_in_command_process() {
             return Err(AppErr::new(
                 StatusCode::SERVICE_UNAVAILABLE,
                 "a command process does not host residents",

@@ -212,7 +212,7 @@ impl PathPolicy {
         if self.exact.contains(path) {
             return false;
         }
-        self.rules.lookup(path).copied().unwrap_or(self.default) == AuthPolicy::Required
+        self.rules.get(path).copied().unwrap_or(self.default) == AuthPolicy::Required
     }
 }
 
@@ -270,7 +270,7 @@ impl AuthGuards {
 
     /// `auth.guard_paths` 最长前缀优先，未匹配时为默认 guard；`path` 须已 canonical。
     pub(crate) fn guard_for_canonical(&self, path: &str) -> &GuardName {
-        self.paths.lookup(path).unwrap_or(&self.default)
+        self.paths.get(path).unwrap_or(&self.default)
     }
 
     /// 包括没有认证记录、只接受 JWT 的 guard。

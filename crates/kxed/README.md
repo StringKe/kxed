@@ -36,7 +36,7 @@ facade 再导出 `kxed::tracing`、`kxed::serde_json`、`kxed::tokio` 与 `kxed:
 | handler 与 HTTP | [`AppCtx`]、[`AppErr`]、[`http::Router`]，extractor 在 `kxed::http::extract`，SSE 在 `kxed::http::sse` |
 | WebSocket、业务 TCP 与 UDP | [`net::Ws`]、[`net::WsFrame`]、[`net::TcpService`]、[`net::UdpService`]，分帧编解码器在 `kxed::net::codec` |
 | Task 与 Cron | [`task::TaskService`]、[`task::Submit`]、[`task::TaskHandle`]、[`task::TaskOutputError`]、[`task::CronSchedule`]，存储实现在 `kxed::task::storage` |
-| Event | [`event::AppCtxEvents`]（`ctx.emit(event).await`）、[`event::Emit`]、[`event::EmitError`] |
+| Event | [`event::AppCtxEvent`]（`ctx.emit(event).await`）、[`event::Emit`]、[`event::EmitError`] |
 | Resident | [`resident::ResidentRef`]、[`resident::ResidentCallError`] |
 | 跨进程调用与失败分类 | `#[dispatch]` 与 [`dispatch::DispatchError`]；[`error::FailureClass`]，业务错误枚举用 `#[derive(CallFailure)]` 声明 code 与分类 |
 | 推送与 topic | [`presence::AppCtxPush`]、[`presence::AppCtxPresence`]、[`presence::TopicMembers`]、[`presence::BroadcastError`] |

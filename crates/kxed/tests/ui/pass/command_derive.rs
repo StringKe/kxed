@@ -115,8 +115,8 @@ fn derive_registers_the_declaration() {
         "{}",
         replay.source
     );
-    assert!(!replay.visible(&[]));
-    assert!(replay.visible(&[PluginId::of::<Billing>()]));
+    assert!(!replay.is_visible_to(&[]));
+    assert!(replay.is_visible_to(&[PluginId::of::<Billing>()]));
     let shapes: Vec<_> = replay
         .args
         .iter()
@@ -176,7 +176,7 @@ fn derive_registers_the_declaration() {
 
     let list = decl(&["ui-orders", "list"]);
     assert_eq!((list.tier, list.destructive), (CommandTier::Offline, false));
-    assert!(list.args.is_empty() && list.visible(&[]));
+    assert!(list.args.is_empty() && list.is_visible_to(&[]));
 }
 
 /// `about`、`long_about` 与 `help` 属性覆盖 rustdoc；`range` 进帮助文本，并在解析期拒绝范围外的值。
