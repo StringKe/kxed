@@ -1,7 +1,9 @@
 //! `FlyAccountPlugin::seaorm` 的一站式合同：缺 `SeaOrmPlugin` 或 `fly.accounts.totp_key` 时预检与启动给出同一结论；
 //! start 用 `SeaOrmPlugin` 的连接自建账户 service 再交给 `panels`，回调失败时启动回滚；成员角色缺省就是账户 guard 的 `Grants`。
 
+use super::support::Browser;
 use crate::{AppCtxLivecell, FlyAccountPlugin, FlyAccounts, FlyDatabaseAccountPlugin};
+use axum::http::StatusCode;
 use kxed_core::access::{GuardAccess, GuardAccessRegistry};
 use kxed_core::plugin::{Plugin, PluginId, ProcessLocalProbe};
 use kxed_core::testing::PluginHarness;
@@ -251,6 +253,60 @@ async fn json_login_runs_from_the_password_step_through_both_branches() {
         .unwrap_err();
     assert_eq!(voided.code(), Some("invalid_login_challenge"));
     running.shutdown().await.unwrap();
+}
+
+/// 真实 SeaORM service 上，登录中的账户被停用或删除后，下一次账户表单提交是 401 `SignedOut`，链接到登录页。
+#[tokio::test]
+async fn a_disabled_or_deleted_account_ends_the_sign_in_on_the_next_form() {
+    for delete in [false, true] {
+        let mut running = database()
+            .config_override("fly.accounts.totp_key", TOTP_KEY)
+            .plugin(plugin())
+            .boot_http(axum::Router::new(), None)
+            .await
+            .unwrap();
+        let accounts = running.require_state::<FlyAccounts>().unwrap();
+        let admin = accounts.admin().unwrap();
+        let account = NewAccount {
+            username: "frank",
+            display_name: "Frank",
+            password: PASSWORD,
+        };
+        let id = admin.create_user(account).await.unwrap();
+        let mut browser = Browser {
+            router: running.http().unwrap(),
+            cookie: None,
+        };
+        let page = browser.get("/account/login").await;
+        let credentials = [("username", "frank"), ("password", PASSWORD)];
+        let signed_in = browser
+            .post("/account/login", &page.csrf(), &credentials)
+            .await;
+        assert_eq!(signed_in.location.as_deref(), Some("/account/profile"));
+        let profile = browser.get("/account/profile").await;
+        assert_eq!(profile.status, StatusCode::OK, "{}", profile.html);
+        if delete {
+            admin.delete_user(id).await.unwrap();
+        } else {
+            admin.set_disabled(id, true).await.unwrap();
+        }
+        let fields = [("display_name", "Frank")];
+        let ended = browser
+            .post("/account/profile", &profile.csrf(), &fields)
+            .await;
+        assert_eq!(ended.status, StatusCode::UNAUTHORIZED, "{delete}");
+        assert!(
+            ended.html.contains("Your sign-in has ended"),
+            "{}",
+            ended.html
+        );
+        assert!(
+            ended.html.contains("href=\"/account/login\""),
+            "{}",
+            ended.html
+        );
+        running.shutdown().await.unwrap();
+    }
 }
 
 #[tokio::test]

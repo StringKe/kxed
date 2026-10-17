@@ -7,8 +7,8 @@ use crate::{
 fn menu() -> UserMenu {
     UserMenu::make("Ada Lovelace")
         .avatar("https://cdn.example/ada.png")
-        .role("Admin")
-        .role("Owner")
+        .subtitle("Admin")
+        .subtitle("Owner")
         .link(Link::make("Profile", "/profile"))
         .divider()
         .action(Action::make("logout").label("Sign out"))
@@ -218,7 +218,7 @@ fn viewer_profile_feeds_the_account_chrome() {
     assert!(switcher.contains("kxed-tenant-switcher-current"));
 }
 
-/// 切换租户是一次普通导航：产出的是带租户段的地址，服务端没有任何状态被改。
+/// 导航式条目只产出带租户段的地址，服务端没有任何状态被改。
 #[test]
 fn switching_tenants_navigates_by_url_instead_of_mutating_server_state() {
     let html = TenantSwitcher::make([

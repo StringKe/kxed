@@ -47,7 +47,7 @@ pub use kxed_livecell::*;
 pub use account::{
     search_loader, AccountForm, AccountInput, AccountPage, GlobalSearch, GlobalSearchError,
     GlobalSearchSource, GlobalSearchState, SearchEvent, SearchLoader, SearchQuery, SearchResult,
-    SearchStatus, SimplePage, TenantChoice, TenantSwitcher, UserMenu,
+    SearchStatus, SimplePage, TenantChoice, TenantSubmit, TenantSwitcher, UserMenu,
 };
 pub use action_bar::{ActionBar, ActionBarPosition, ActionBarTexts};
 pub use actions::{

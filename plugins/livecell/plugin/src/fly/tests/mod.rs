@@ -1,4 +1,5 @@
 mod audit;
+mod challenge;
 #[cfg(feature = "fly-seaorm")]
 mod commands;
 #[cfg(feature = "fly-seaorm")]
@@ -24,5 +25,6 @@ mod service;
 mod source;
 mod states;
 mod support;
+mod tenant_switch;
 mod tokens;
 mod wiring;

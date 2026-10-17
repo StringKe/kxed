@@ -24,7 +24,9 @@ pub use search::{
     SearchEvent, SearchLoader, SearchQuery, SearchResult, SearchStatus, DEFAULT_MIN_LENGTH,
     DEFAULT_SEARCH_DEBOUNCE, DEFAULT_SEARCH_LIMIT, KEY_TERM, SEARCH_FIELD_ROOT,
 };
-pub use tenant::{TenantChoice, TenantSwitcher, DEFAULT_TENANT_TEMPLATE, TENANT_PLACEHOLDER};
+pub use tenant::{
+    TenantChoice, TenantSubmit, TenantSwitcher, DEFAULT_TENANT_TEMPLATE, TENANT_PLACEHOLDER,
+};
 
 macro_rules! schema_account {
     ($($component:ty),+ $(,)?) => {$(

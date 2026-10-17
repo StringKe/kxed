@@ -112,7 +112,7 @@ target/debug/kxed-example-fly-tenant fly user disable bob
 
 订单自己的文案在 `src/i18n/en.ftl` 与 `src/i18n/zh-CN.ftl`，两份的 key 一一对应，由 `src/locales.rs` 的用例核对：侧栏品牌名（`Panel::brand`）、资源名（`Orders::localized_label` 与 `localized_plural_label`）、列名、字段名、输入框下的限制说明、列表汇总标签和 service 退回的失败文案（`ResourceError::translated`）；字段规则的失败文案来自 SDUI 内置目录。`src/i18n/mod.rs` 把两份 FTL 编译进唯一的 `static MESSAGES: LazyLock<Builtin>`，render 内外都从它取文案，`main` 只接这一处，组件里的 `ctx.t` 也取得到这些 key。协商出中文时整个后台都是中文：导航与页头是「订单」，新建页是「新建订单」，字段说明写明「必填，最多 40 个字符，只能用字母、数字、短横线（-）和下划线（_）」这类与校验规则一致的上限。
 
-顶栏右侧的账户菜单由 `Panel::tools` 渲染（`src/topbar.rs`）：按钮显示用户的显示名，菜单头写当前租户的名称；「账户与租户」打开账户页，在那里切换租户与改密，「退出登录」打开退出确认页。菜单在 render 期间不查库，显示名与租户名称是 Panel 在 mount 时经 `FlyAccounts` 取得的 `ViewerProfile`。
+顶栏右侧的账户菜单是 Panel 的缺省菜单，示例不写 `Panel::tools`：用户菜单的按钮显示用户的显示名，菜单头写成员角色，「账户」打开账户页（改资料、改密与两步验证），「退出登录」打开退出确认页；账户属于多个租户时左边另有租户切换器，按钮是当前租户的名称，选另一个租户打开切换确认页，确认后进入该租户的 `/t/<tenant>/orders`。只属于一个租户时没有切换器，租户名写在菜单头。菜单在 render 期间不查库，显示名、角色与租户名称是 Panel 在 mount 时经 `FlyAccounts` 取得的 `ViewerProfile`。
 
 `/t/<tenant>` 注册了一个不进侧栏的首页（`src/home.rs`），订单列表结果页的「返回上一级」落在这里，而不是 404。
 

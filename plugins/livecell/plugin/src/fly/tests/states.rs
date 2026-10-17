@@ -141,7 +141,7 @@ async fn a_saved_profile_shows_a_success_status() {
     fixture.running.shutdown().await.unwrap();
 }
 
-/// 回不到表单的失败换成结论页：表单过期是 403 并给出刷新登录页的入口，登录失效是错误结论并给出重新登录的入口。
+/// 回不到表单的失败换成结论页：表单过期是 403 并给出刷新登录页的入口，没有待完成挑战是挑战失效的错误结论并给出重新登录的入口。
 #[tokio::test]
 async fn terminal_failures_render_a_result_with_a_recovery_link() {
     let mut fixture = Fixture::boot().await;
@@ -169,7 +169,7 @@ async fn terminal_failures_render_a_result_with_a_recovery_link() {
             StatusCode::UNAUTHORIZED,
             "error",
             "alert",
-            "Invalid credentials",
+            "The sign-in verification has expired or the account has changed; sign in again",
             "Sign in again",
         ),
     ] {
@@ -233,10 +233,11 @@ async fn the_sign_out_page_only_confirms_and_the_post_signs_out() {
     fixture.running.shutdown().await.unwrap();
 }
 
-/// 登录中的账户被删除后，下一次账户页请求是 401 的登录已结束结论，链接到登录页，不报这次没输入过的凭据错误。
-/// 账户行消失让会话校验失败，`fly user delete` 先撤销认证记录，两条路径结论相同。
+/// 登录中的会话不再成立后，下一次账户表单提交是 401 的登录已结束结论，链接到登录页，不报这次没输入过的凭据错误。
+/// 夹具换安全戳（改密、停用与删除账户都让会话校验这样失败）与撤销认证记录两条路径结论相同；真实 service 的停用与删除见 `seaorm` 用例。
 #[tokio::test]
-async fn a_removed_account_ends_the_sign_in_instead_of_reporting_invalid_credentials() {
+async fn a_changed_stamp_or_revoked_record_ends_the_sign_in_instead_of_reporting_invalid_credentials(
+) {
     let mut fixture = Fixture::boot().await;
     for revoke_records in [false, true] {
         fixture.browser.login().await;

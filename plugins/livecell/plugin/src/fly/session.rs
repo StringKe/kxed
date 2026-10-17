@@ -3,7 +3,7 @@ use kxed_core::GuardName;
 use kxed_livecell::{Viewer, ViewerProfile, ViewerTenant};
 use kxed_livecell_fly::{
     account::{AccountError, AccountService, SharedAccountService},
-    authorize_bounded, PanelAccess,
+    authorize_bounded, AccountLinks, PanelAccess,
 };
 use kxed_plugin_auth::{
     AuthError, AuthKind, AuthSessionValidator, AuthSessions, StoredAuthSession, UnavailableCause,
@@ -248,7 +248,7 @@ impl AuthSessionValidator for FlyAccounts {
     }
 }
 
-/// 认证层的 `Unauthorized` 是已签发的记录或身份不再成立，凭据错误只来自 service 的 `login` 与 `challenge`。
+/// 认证层的 `Unauthorized` 是已签发的记录或身份不再成立；登录与挑战页签发记录时的 `Unauthorized` 由 `establish` 映射成凭据错误。
 pub(super) fn auth_error(error: AuthError) -> AccountError {
     match error {
         AuthError::Unauthorized => AccountError::SignedOut,
@@ -320,6 +320,15 @@ impl PanelAccess for FlyAccounts {
             avatar_url: None,
             roles: role.into_iter().collect(),
             tenants,
+        })
+    }
+
+    /// Panel 顶栏的缺省账户菜单指向这套账户路由：账户页、退出确认页与租户切换确认页。
+    fn account_links(&self) -> Option<AccountLinks> {
+        Some(AccountLinks {
+            profile: self.path("profile"),
+            sign_out: self.path("logout"),
+            switch_tenant: self.path("tenant"),
         })
     }
 }

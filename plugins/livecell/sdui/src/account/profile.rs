@@ -9,7 +9,7 @@ use crate::{ViewerProfile, ViewerTenant};
 pub const DEFAULT_ACCOUNT_LABEL: &str = "sdui-account";
 
 impl UserMenu {
-    /// 按 viewer 资料建用户菜单：显示名、头像与角色一次填齐，动作与链接另行追加。
+    /// 按 viewer 资料建用户菜单：显示名、头像一次填齐，角色写成菜单头的副标题，动作与链接另行追加。
     pub fn from_profile(profile: &ViewerProfile) -> Self {
         let mut menu = match profile.display_name.clone() {
             Some(name) => Self::make(name),
@@ -18,12 +18,12 @@ impl UserMenu {
         if let Some(avatar) = profile.avatar_url.as_deref() {
             menu = menu.avatar(avatar.to_string());
         }
-        menu.roles(profile.roles.iter().cloned())
+        menu.subtitles(profile.roles.iter().cloned())
     }
 }
 
 impl TenantSwitcher {
-    /// 按 viewer 资料建租户切换器。数据隔离的免责声明见 `TenantSwitcher::make`。
+    /// 按 viewer 资料建租户切换器，条目去向与数据隔离的说明见 [`TenantSwitcher`]。
     pub fn from_profile(profile: &ViewerProfile) -> Self {
         Self::make(profile.tenants.iter().map(tenant_choice))
     }

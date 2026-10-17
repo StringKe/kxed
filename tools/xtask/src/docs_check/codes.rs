@@ -13,6 +13,7 @@ pub const DOCUMENTS: &[&str] = &[
     "docs/SPEC.md",
     "docs/RESIDENT.md",
     "docs/LIVECELL.md",
+    "docs/FLY.md",
     "plugins/session/README.md",
 ];
 pub const PREFIXES: &[&str] = &["task_", "resident_"];

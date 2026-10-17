@@ -126,7 +126,7 @@ fn undocumented_and_stale_codes_fail() {
         codes::check(&produced, &documents, &BTreeSet::new()),
         vec![
             "docs/SPEC.md:3: `task_renamed_away` is not an error code or identifier in the production sources",
-            "error code `task_panicked` is not documented in docs/SPEC.md, docs/RESIDENT.md, docs/LIVECELL.md, plugins/session/README.md",
+            "error code `task_panicked` is not documented in docs/SPEC.md, docs/RESIDENT.md, docs/LIVECELL.md, docs/FLY.md, plugins/session/README.md",
         ]
     );
 }

@@ -39,7 +39,11 @@ Resource 的记录级与动作级权限仍由其 `access` 和 `authorize_action`
 
 `tenant_parameter("tenant")` 要求每条页面路径都包含该参数，并在挂载与操作时将其与可信 `Viewer::tenant()` 比较。Resource 路由自动保留 Panel 前缀及绑定参数。切换租户必须先通过账户 service 变更可信身份，不能只改地址。service 的 SQL 和写入条件仍须约束数据归属。
 
-`brand` 配置品牌，`tools(|ctx, viewer, profile| ..)` 在顶栏末端放账户与租户入口：render 期间调用，只组合已经取得的信息，不查询 service。`PanelAccess::profile` 是 Panel 内 `ViewerProfile` 的唯一来源（缺省实现为空资料）：Panel 在每次 mount 授权通过后取一次（不设 `tools` 也取），`tools` 的 `profile` 参数与内层页面、Resource 组件的 `ctx.viewer_profile()`（mount 与 render 都能读）是同一份。`FlyAccounts` 填入显示名（没填时用用户名）、当前租户里的成员角色与成员租户的显示名称，`current_tenant()` 是当前租户。资料只用于显示，不参与授权，取失败时 Panel 写一条 warn 日志并按空资料出页，不回 503。组件用 `ctx.render(..)` 渲染，文案按 page locale 解析。账户页是普通 HTTP 页面，指向它的 `Link` 要 `external()`。Panel 使用 SDUI 的 `PanelLayout`、导航、面包屑与移动侧栏，内容区取 `ContentWidth::Wide`，工作区随窗口伸缩。面包屑取导航的激活分支；当前页不是导航条目本身时（Resource 的详情、编辑与新建页，或挂在某个条目路径下的隐藏页），末尾补上当前页标题，所属列表那一段因此是可点的返回路径。只有一段时不显示面包屑。
+`brand` 配置品牌。顶栏末端缺省是账户菜单：`PanelAccess::account_links` 给出 `AccountLinks`（账户页、退出确认页与租户切换确认页的地址，缺省实现为 `None`）且页面 viewer 已登录时，Panel 不设 `tools` 也渲染 `UserMenu::from_profile`，菜单头是成员角色，条目是「Account」与「Sign out」；成员租户多于一个时左边另挂 `TenantSwitcher::from_profile`，触发器是当前租户名，条目整页打开 `{switch_tenant}?tenant=<id>`；只有一个租户时租户名写在菜单头。`FlyAccounts` 给出自己的 `{base}/profile`、`{base}/logout` 与 `{base}/tenant`。Livecell 页面拿不到账户表单的 session CSRF 令牌，所以退出与切换租户都先到账户页的确认表单，由那里的 POST 完成。
+
+`tools(|ctx, viewer, profile| ..)` 替换缺省菜单，`without_account_menu()` 关掉它；`tools` 在 render 期间调用，只组合已经取得的信息，不查询 service。`PanelAccess::profile` 是 Panel 内 `ViewerProfile` 的唯一来源（缺省实现为空资料）：Panel 在每次 mount 授权通过后取一次（不设 `tools` 也取），缺省菜单、`tools` 的 `profile` 参数与内层页面、Resource 组件的 `ctx.viewer_profile()`（mount 与 render 都能读）是同一份。`FlyAccounts` 填入显示名（没填时用用户名）、当前租户里的成员角色与成员租户的显示名称，`current_tenant()` 是当前租户。资料只用于显示，不参与授权，取失败时 Panel 写一条 warn 日志并按空资料出页，不回 503。
+
+组件用 `ctx.render(..)` 渲染，文案按 page locale 解析。账户页是普通 HTTP 页面，指向它的 `Link` 要 `external()`。Panel 使用 SDUI 的 `PanelLayout`、导航、面包屑与移动侧栏，内容区取 `ContentWidth::Wide`，工作区随窗口伸缩。面包屑取导航的激活分支；当前页不是导航条目本身时（Resource 的详情、编辑与新建页，或挂在某个条目路径下的隐藏页），末尾补上当前页标题，所属列表那一段因此是可点的返回路径。只有一段时不显示面包屑。
 
 Fly 的 `ADMIN_STYLE` 只作用于 `.kxed-fly` 范围，遵守 [Fly 设计规范](FLY-DESIGN.md)。它不定义任何颜色、阴影或圆角取值，这些全部继承 `tokens.css` 中基于 Mantine 色阶、按对比度取档的 token；它只规定后台结构：工作区用 `--kxed-body` 底色，页面标题 20px、区块标题 16px、正文 14px 的字阶，section 与 fieldset 的 24px 内边距，表单页限宽 `--kxed-fly-form-width`（45rem），详情页顶层 `Infolist` 放进带边框的纸面，登录与两步验证这类单表单账户页去掉标题下的分隔线并让提交按钮占满宽度。页头的新建与编辑入口、表单的取消、结果页的重试与返回、空态的新建与清除筛选都是 `Link::button()`，与同区的 `Button` 共用几何与状态；应用自己放进这些操作区的 `Link` 同样调用 `.button()`。它还给 SDUI 的度量组件设主题变量：`GaugeChart` 与 `SemiCircleProgress` 的底轨取 Mantine Progress 的轨道色（light 方案 gray-2，dark 方案 dark-4），弧线端点为 `round`，数值与刻度沿用正文色与次要文字色。直接使用 SDUI 不加载这个主题，也不采用 Fly 的应用流程。
 
@@ -138,7 +142,7 @@ cookie 必须为 `HttpOnly` 且 path 为 `/`；Secure、SameSite 与 expiry 使�
 | `/challenge` | GET、POST | 验证 TOTP 或一次性恢复码；待完成挑战没有登录身份 |
 | `/profile` | GET、POST | 显示账户设置、修改显示名称 |
 | `/password` | POST | 验证当前密码，修改密码并撤销账户全部 token 与 session |
-| `/tenant` | POST | 重新验证成员关系，轮换 session 并进入所选租户 |
+| `/tenant` | GET、POST | GET `?tenant=<id>` 是切换确认页（未登录时转到登录页，不是成员或没给租户是 404 `NotMember`，已是当前租户时回到该租户的后台），供后台顶栏的租户切换器链接；POST 重新验证成员关系，轮换 session 并进入所选租户 |
 | `/totp-start` | POST | 验证密码，生成尚未启用的 TOTP 设置与恢复码 |
 | `/totp-confirm` | POST | 验证代码后启用 TOTP，撤销全部 token 与 session |
 | `/totp-disable` | POST | 验证密码和代码后关闭 TOTP，撤销全部 token 与 session |
@@ -146,11 +150,13 @@ cookie 必须为 `HttpOnly` 且 path 为 `/`；Secure、SameSite 与 expiry 使�
 
 改密与启停 TOTP 由 service 提交并原子更新安全戳，旧 session 从这一刻起验证失败（见 [Auth](AUTH.md) 的撤销合同）；之后的撤销与登出只是清理，认证存储失败时记 warn，页面仍按成功转到登录页。
 
-登录、完成两步验证与租户切换都会轮换 session ID，并在存储确认写入后开放身份。两步验证码已被 service 接受、认证记录却没写成（账户会话数或存储容量已满、存储不可用）时，host 在新 session 中保留这次已通过的挑战，到期前重新提交挑战页只重试写入认证记录，不再调用 `challenge`，也不再消耗 TOTP 时间步或恢复码；这次失败页的恢复入口指向挑战页，挑战页此时不再要求输入代码。认证记录写成与 `/logout` 都会删除 session 中的待完成挑战，同一浏览器其他 guard 仍登录、cookie session 被保留时也不例外；挑战过期或安全戳失效时 host 只删除待完成挑战，不清空 cookie session，其他 guard 的登录保持不变。`Viewer::auth_session()` 将页面身份绑定到这次登录；旧 cookie 和旧页面不能继承新身份。
+登录、完成两步验证与租户切换都会轮换 session ID，并在存储确认写入后开放身份。两步验证码已被 service 接受、认证记录却没写成（账户会话数或存储容量已满、存储不可用）时，host 在新 session 中保留这次已通过的挑战，到期前重新提交挑战页只重试写入认证记录，不再调用 `challenge`，也不再消耗 TOTP 时间步或恢复码；这次失败页的恢复入口指向挑战页，挑战页此时不再要求输入代码。认证记录写成与 `/logout` 都会删除 session 中的待完成挑战，同一浏览器其他 guard 仍登录、cookie session 被保留时也不例外；挑战过期或安全戳失效时 host 只删除待完成挑战，不清空 cookie session，其他 guard 的登录保持不变。
 
-账户响应携带 `Cache-Control: no-store` 与 `Referrer-Policy: no-referrer`。表单在解析阶段就被拒绝（请求体超过上限、Content-Type 不是表单、缺少 `csrf` 或带有未知字段）时，返回同样带这两个头的账户失败页，状态码保留 413、415 或 422：413 说明提交的内容超过上限、请缩短输入，其余说明表单无法处理。CSRF 令牌缺失或失效是 `CsrfRejected`（403），失败页说明页面已过期。这两类失败的恢复入口都重新打开提交表单的那一页（登录页、两步验证页或账户页）。校验失败保留非敏感输入，密码和验证码要求重新输入。资料、改密、TOTP 与两步验证挑战表单的缺失、超长和两次新密码不一致是输入问题，以 HTTP 422 返回并显示在所提交表单的对应字段旁；只有凭据验证失败才报 `Invalid credentials`。
+两步验证挑战失效时，打开或提交挑战页都是 401 `ChallengeExpired`，结论页说明验证已过期或账户状态已变化、链接到登录页重新输入密码：session 里没有待完成挑战、挑战超过 `fly.accounts.challenge_lifetime`、签发后账户被删除、停用或换了安全戳（host 打开挑战时先经 `is_session_valid` 核对，service 的 `challenge` 在核对之后才发现安全戳已换而返回 `Denied` 时同样如此），以及代码通过后签发认证记录时 auth 的 validator 已不再接受这个 principal。这几种情形都不报 `Invalid credentials`，与 auth JSON 两步登录的 401 `invalid_login_challenge` 是同一结论。登录页上 service 已接受密码、签发认证记录时 validator 却不再接受（账户在这之间被停用、删除或换了安全戳）是 401 `InvalidCredentials`，登录表单保留，与停用账户登录同一结论。`Viewer::auth_session()` 将页面身份绑定到这次登录；旧 cookie 和旧页面不能继承新身份。
 
-登录之后才能提交的账户表单（资料、改密、TOTP、租户切换）遇到会话已不成立时返回 401 `SignedOut`（GET 账户页仍转到登录页），结论页说明登录已结束、账户可能已被删除或停用、或已在别处退出：登录中的账户被删除、停用、改了安全戳，或认证记录被撤销（`fly user delete` 在删除后撤销），下一次请求都是这个结论，不报这次没有输入过的凭据错误；账户行在会话校验之后、service 调用之前被删除的竞态窗口里才是 404 `NotFound`。无法回到表单的失败页按错误种类给出恢复入口：凭据失效（`InvalidCredentials`）、登录已结束（`SignedOut`）、登录状态不能执行操作（`Denied`，如会话不属于账户 guard 或挑战的安全戳已更换）与账户行已被删除（`NotFound`）链接到登录页，`CsrfRejected` 刷新提交表单的那一页，其余错误链接到账户页。
+账户响应携带 `Cache-Control: no-store` 与 `Referrer-Policy: no-referrer`。表单在解析阶段就被拒绝（请求体超过上限、Content-Type 不是表单、缺少 `csrf` 或带有未知字段）时，返回同样带这两个头的账户失败页，状态码保留 413、415 或 422：413 说明提交的内容超过上限、请缩短输入，其余说明表单无法处理。CSRF 令牌缺失或失效是 `CsrfRejected`（403），失败页说明页面已过期。这两类失败的恢复入口都重新打开提交表单的那一页（登录页、两步验证页或账户页）。校验失败保留非敏感输入，密码和验证码要求重新输入。资料、改密、TOTP 与两步验证挑战表单的缺失、超长和两次新密码不一致是输入问题，以 HTTP 422 返回并显示在所提交表单的对应字段旁；只有这次输入的凭据验证失败才报 `Invalid credentials`，挑战失效与登录已结束各有结论，见上一段与下一段。
+
+登录之后才能提交的账户表单（资料、改密、TOTP、租户切换）遇到会话已不成立时返回 401 `SignedOut`（GET 账户页仍转到登录页），结论页说明登录已结束、账户可能已被删除或停用、或已在别处退出：登录中的账户被删除、停用、改了安全戳，或认证记录被撤销（`fly user delete` 在删除后撤销），下一次请求都是这个结论，不报这次没有输入过的凭据错误；账户行在会话校验之后、service 调用之前被删除的竞态窗口里才是 404 `NotFound`。无法回到表单的失败页按错误种类给出恢复入口：凭据失效（`InvalidCredentials`）、登录已结束（`SignedOut`）、挑战失效（`ChallengeExpired`）、登录状态不能执行操作（`Denied`，如会话不属于账户 guard）与账户行已被删除（`NotFound`）链接到登录页，`CsrfRejected` 刷新提交表单的那一页，其余错误链接到账户页。
 
 账户页的状态由 SDUI 反馈组件呈现。表单仍可重新提交时，服务端结论以 `Alert` 显示在表单上方：`RateLimited` 是警告，其余错误是错误提示，保存成功是成功提示；切换到不是成员的租户是 404 `NotMember`，提示留在账户页。无法回到表单的失败页由 `StatusView` 换成 `ResultView`：`Denied` 与 `CsrfRejected` 是 403 结论，`NotFound` 与 `NotMember` 是 404 结论，`RateLimited` 是警告结论，其余是错误结论，恢复入口放在结论的操作区。文案只取 `AccountError` 的公开描述，未知用户名、错误密码与已停用的账户得到同一提示。`RateLimited`（429）与 `Unavailable`（503）的表单页和结论页都带 `Retry-After`，分别为 30 s 与 1 s；其余失败是终局结论，不带该头。
 
@@ -174,13 +180,14 @@ service 必须承担以下持久化与并发合同：
 
 ### AccountError 的出口
 
-同一个 `AccountError` 经三个出口呈现：宿主账户页按下表的状态码出结论页或表单提示；`FlyAdmin` 与 `fly` 命令转成 `AppErr`，命令的退出码由状态码决定（503 退出 69，其余退出 1），需要区分原因时读 `--json` 的 code；Resource service 里 `?` 账户调用时经 `From<AccountError> for ResourceError` 转成表中的种类，`NotFound` 与 `NotMember` 带账户自己的文案，其余取 Fly 内置的通用文案。`SignedOut` 与 `CsrfRejected` 只由宿主账户页产生，service 实现不返回它们，另外两个出口的值只为表完整。
+同一个 `AccountError` 经三个出口呈现：宿主账户页按下表的状态码出结论页或表单提示；`FlyAdmin` 与 `fly` 命令转成 `AppErr`，命令的退出码由状态码决定（503 退出 69，其余退出 1），需要区分原因时读 `--json` 的 code；Resource service 里 `?` 账户调用时经 `From<AccountError> for ResourceError` 转成表中的种类，`NotFound` 与 `NotMember` 带账户自己的文案，其余取 Fly 内置的通用文案。`SignedOut`、`ChallengeExpired` 与 `CsrfRejected` 只由宿主账户页产生，service 实现不返回它们，另外两个出口的值只为表完整。
 
 | 变体 | 账户页 | `FlyAdmin` 与 `fly` 命令 | Resource 页 |
 | --- | --- | --- | --- |
 | `InvalidCredentials` | 401 | 422（管理面按 id 操作，没有登录表单） | `Denied` |
 | `SignedOut` | 401 | 401 | `Denied` |
-| `Denied` | 403 | 403 | `Denied` |
+| `ChallengeExpired` | 401 | 401，code `invalid_login_challenge` | `Denied` |
+| `Denied` | 403（service 的 `challenge` 返回它时挑战页呈现为 `ChallengeExpired`） | 403 | `Denied` |
 | `NotFound` | 404 | 404 `the account does not exist` | `NotFound` |
 | `NotMember` | 404 | 404 `the account is not a member of the tenant`，code `fly_member_not_found` | `NotFound` |
 | `CsrfRejected` | 403 | 403 | `Denied` |
@@ -512,7 +519,7 @@ PostgreSQL、MySQL 与 TiDB 的 `attach` 和 `create` 对父记录使用写锁�
 
 表单里的 `FileUpload` 字段值由浏览器写回，其中的 token 可以被替换成任何形状合法的字符串。用 `ObjectStoreUploads` 存附件的 Resource 要在字段上挂 `verify_token(uploads.verifier())`，字段在渲染与提交校验时把 page 的可信 viewer 交给它；service 读文件或签下载 URL 时把同一个可信 viewer 传给 `get` 与 `signed_url`；token 的 MAC 绑定上传者的租户，别的租户的 token 在两处都验不过，合同见 [Livecell 多进程与部署](LIVECELL.md#8-多进程与部署)。
 
-租户路由使用路径段，例如 `.page("/t/{tenant}/orders", ..)` 加 `MountCtx::param("tenant")`。路径里的租户标识与 viewer 的租户必须比对后才能使用。`TenantSwitcher` 只提供切换界面，不建立数据权限。
+租户路由使用路径段，例如 `.page("/t/{tenant}/orders", ..)` 加 `MountCtx::param("tenant")`。路径里的租户标识与 viewer 的租户必须比对后才能使用。只改地址不会变更可信租户：Panel 缺省菜单里的 `TenantSwitcher` 条目链到账户页的切换确认页，由确认表单的 POST 变更身份；SDUI 的导航式条目（`path_template`、`url_using`）只适用于不经 Fly 身份绑定、路径段即租户的页面，在 Fly Panel 里照样会落到 403 结果页。应用能把账户 session 的 CSRF 令牌交给组件时，可以用 `TenantSwitcher::submit_to(TenantSubmit::new(accounts.path("tenant"), csrf))` 让条目直接 POST 到切换路由，省掉确认页。`TenantSwitcher` 不建立数据权限，数据条件见上文的 `DataScope`。
 
 `MountReason::Initial` 只标识一次页面首次挂载，不能保证业务副作用全局唯一。需要跨页面、重试或进程重建保持唯一的操作，由 service 使用持久幂等键约束。页面重挂不授予新的记录权限。
 

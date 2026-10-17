@@ -50,7 +50,7 @@ fn the_shipped_language_list_is_covered_by_the_catalog_main_installs() {
 #[test]
 fn order_messages_exist_in_both_languages() {
     let english = message_keys(EN_FTL);
-    assert!(english.len() > 20, "{}", english.len());
+    assert!(english.len() > 15, "{}", english.len());
     assert_eq!(english, message_keys(ZH_CN_FTL));
     let zh = Locale::parse("zh-CN").unwrap();
     for key in &english {

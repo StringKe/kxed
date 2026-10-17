@@ -6,7 +6,6 @@ mod i18n;
 mod locales;
 mod orders;
 mod seed;
-mod topbar;
 
 use kxed::plugins::livecell::fly::Panel;
 use kxed::plugins::livecell::sdui::Brand;
@@ -24,14 +23,10 @@ async fn main() -> kxed::Result<()> {
     let accounts =
         FlyAccountPlugin::seaorm("/account", "/t/{tenant}/orders")?.panels(move |ready| {
             let orders = orders::Orders::new(ready.connection(), ready.accounts())?;
-            let links = topbar::AccountLinks {
-                profile: ready.accounts().path("profile"),
-                sign_out: ready.accounts().path("logout"),
-            };
+            // 顶栏的用户菜单与租户切换器由 Panel 按 `FlyAccounts` 的账户路由缺省渲染。
             Panel::new("admin", "/t/{tenant}", ready.accounts())
                 .brand(Brand::make(i18n::MESSAGES.label("order-brand")))
                 .tenant_parameter("tenant")
-                .tools(move |ctx, viewer, profile| topbar::render(ctx, viewer, profile, &links))
                 .hidden_page("/", home::Home::default)
                 .resource(move || orders.clone())
                 .register(&runtime)?;

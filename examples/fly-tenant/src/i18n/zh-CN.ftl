@@ -23,12 +23,9 @@ order-creator-only = 只有创建人或本租户管理员可以修改这张订�
 order-reference-taken = 这个订单编号已被使用，请换一个编号
 order-reference-changed = 订单编号同时被修改，请刷新后重新保存
 
-## 顶栏
+## 品牌
 
 order-brand = 订单后台
-order-tools-account = 账户与租户
-order-tools-sign-out = 退出登录
-order-tools-tenant = 租户：{ $tenant }
 
 ## 后台首页
 

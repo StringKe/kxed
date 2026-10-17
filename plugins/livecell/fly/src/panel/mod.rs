@@ -6,8 +6,9 @@ mod resource;
 mod routes;
 #[cfg(test)]
 mod tests;
+mod topbar;
 
-pub use access::PanelAccess;
+pub use access::{AccountLinks, PanelAccess};
 
 use access::ErasedPanelAccess;
 
@@ -40,6 +41,7 @@ struct Shared {
     access: Arc<dyn ErasedPanelAccess>,
     tenant_parameter: Option<String>,
     tools: Option<Tools>,
+    account_links: Option<AccountLinks>,
     entries: Vec<Entry>,
 }
 
@@ -62,6 +64,7 @@ impl Panel {
             shared: Shared {
                 brand: Brand::make(id.clone()),
                 id,
+                account_links: access.account_links(),
                 access,
                 tenant_parameter: None,
                 tools: None,
@@ -84,13 +87,19 @@ impl Panel {
         self
     }
 
-    /// 顶栏末端的账户、租户等入口。render 期间调用，只组合 mount 时由 [`PanelAccess::profile`] 取得的资料（与 `ctx.viewer_profile()` 同一份），不查询 service；
-    /// 文案经 `ctx` 按 page locale 解析，组件用 `ctx.render(..)` 渲染。
+    /// 替换顶栏末端的缺省账户菜单。render 期间调用，只组合 mount 时由 [`PanelAccess::profile`] 取得的资料（与 `ctx.viewer_profile()` 同一份），
+    /// 不查询 service；文案经 `ctx` 按 page locale 解析，组件用 `ctx.render(..)` 渲染。
     pub fn tools(
         mut self,
         render: impl Fn(&RenderCtx<'_>, &Viewer, &ViewerProfile) -> Html + Send + Sync + 'static,
     ) -> Self {
         self.shared.tools = Some(Arc::new(render));
+        self
+    }
+
+    /// 不渲染缺省账户菜单；设了 `tools` 时仍渲染 `tools`。
+    pub fn without_account_menu(mut self) -> Self {
+        self.shared.account_links = None;
         self
     }
 

@@ -236,8 +236,16 @@ impl LiveComponent for PanelPage {
         if breadcrumb.len() > 1 {
             layout = layout.breadcrumb(breadcrumb);
         }
-        if let (Some(tools), Some(viewer)) = (&self.shared.tools, ctx.viewer()) {
-            layout = layout.topbar_end(tools(&ctx, viewer, &self.profile));
+        match (&self.shared.tools, &self.shared.account_links, ctx.viewer()) {
+            (Some(tools), _, Some(viewer)) => {
+                layout = layout.topbar_end(tools(&ctx, viewer, &self.profile));
+            }
+            (None, Some(links), Some(viewer)) if viewer.is_authenticated() => {
+                for slot in super::topbar::account_menu(&ctx, links, &self.profile) {
+                    layout = layout.topbar_end(slot);
+                }
+            }
+            _ => {}
         }
         HtmlDiv::new()
             .class("kxed-fly")

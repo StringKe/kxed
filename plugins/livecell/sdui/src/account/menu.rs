@@ -19,7 +19,7 @@ pub struct UserMenu {
     chrome: ActionChrome,
     avatar: Option<Closure<String>>,
     initials: Option<Closure<String>>,
-    roles: Vec<Closure<String>>,
+    subtitles: Vec<Closure<String>>,
     items: Vec<UserMenuItem>,
     key: Option<Closure<String>>,
     alignment: ActionGroupAlignment,
@@ -33,7 +33,7 @@ impl UserMenu {
             chrome,
             avatar: None,
             initials: None,
-            roles: Vec::new(),
+            subtitles: Vec::new(),
             items: Vec::new(),
             key: None,
             alignment: ActionGroupAlignment::default(),
@@ -52,17 +52,18 @@ impl UserMenu {
         self
     }
 
-    pub fn role(mut self, role: impl IntoClosure<String>) -> Self {
-        self.roles.push(role.into_closure());
+    /// 菜单头显示名下方的一段说明文字，例如角色或当前租户；多段以逗号相连，空串不显示。
+    pub fn subtitle(mut self, text: impl IntoClosure<String>) -> Self {
+        self.subtitles.push(text.into_closure());
         self
     }
 
-    pub fn roles<R>(mut self, roles: impl IntoIterator<Item = R>) -> Self
+    pub fn subtitles<T>(mut self, texts: impl IntoIterator<Item = T>) -> Self
     where
-        R: IntoClosure<String>,
+        T: IntoClosure<String>,
     {
-        self.roles
-            .extend(roles.into_iter().map(IntoClosure::into_closure));
+        self.subtitles
+            .extend(texts.into_iter().map(IntoClosure::into_closure));
         self
     }
 
@@ -143,6 +144,7 @@ impl UserMenu {
         trigger.to_html()
     }
 
+    /// 菜单头与条目容器都是 `role="none"`：`role="menu"` 的子树与 SDUI Menu 一样只剩 menuitem 与 separator。
     fn panel(&self, ctx: &ClosureCtx<'_>, ids: &DropdownIds) -> HtmlDiv {
         let mut panel = dropdown::panel(
             HtmlDiv::new().class(ElementKind::USER_MENU_PANEL.default_classes()),
@@ -151,6 +153,7 @@ impl UserMenu {
         panel = panel.child(self.header(ctx)).child(
             HtmlDiv::new()
                 .class(ElementKind::USER_MENU_ITEMS.default_classes())
+                .role("none")
                 .children(self.items.iter().map(|item| item.render(ctx))),
         );
         if let Some(style) = self.alignment.style() {
@@ -162,18 +165,19 @@ impl UserMenu {
     fn header(&self, ctx: &ClosureCtx<'_>) -> HtmlDiv {
         let mut header = HtmlDiv::new()
             .class(ElementKind::USER_MENU_HEADER.default_classes())
+            .role("none")
             .child(self.name_html(ctx));
-        let roles = self
-            .roles
+        let subtitles = self
+            .subtitles
             .iter()
-            .map(|role| role.get(ctx))
-            .filter(|role| !role.is_empty())
+            .map(|text| text.get(ctx))
+            .filter(|text| !text.is_empty())
             .collect::<Vec<_>>();
-        if !roles.is_empty() {
+        if !subtitles.is_empty() {
             header = header.child(
                 HtmlSpan::new()
                     .class(ElementKind::USER_MENU_ROLES.default_classes())
-                    .child(Html::text(&roles.join(", "))),
+                    .child(Html::text(&subtitles.join(", "))),
             );
         }
         header
@@ -220,6 +224,7 @@ impl UserMenuItem {
             Self::Link(link) => link.render_with_context(ctx),
             Self::Divider => HtmlHr::new()
                 .class(ElementKind::USER_MENU_DIVIDER.default_classes())
+                .role("separator")
                 .to_html(),
         }
     }

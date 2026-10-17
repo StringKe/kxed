@@ -3,6 +3,7 @@ pub(crate) mod forms;
 mod pages;
 mod source;
 mod status;
+mod switch;
 mod words;
 
 use super::{session, FlyAccounts};
@@ -38,8 +39,8 @@ pub(super) fn routes() -> impl Iterator<Item = &'static str> {
     ENTRY_PAGES.into_iter().chain(SESSION_ACTIONS)
 }
 
-/// 登录后才有意义、带 GET 页面的账户路由；`logout` 的 GET 是退出确认页。
-const SESSION_PAGES: [&str; 2] = ["profile", "logout"];
+/// 登录后才有意义、带 GET 页面的账户路由；`logout` 与 `tenant` 的 GET 是 Panel 顶栏菜单链到的确认页。
+const SESSION_PAGES: [&str; 3] = ["profile", "logout", "tenant"];
 
 /// `routes` 命令列出的账户路由，方法与 [`router`] 挂载的一致：页面 GET 加表单 POST，其余动作只有 POST。
 pub(super) fn route_table(accounts: &FlyAccounts) -> Vec<RouteInfo> {
@@ -64,7 +65,8 @@ pub(super) fn router(accounts: Arc<FlyAccounts>, limit: usize) -> Router {
             get(pages::challenge).post(actions::challenge),
         )
         .route(&accounts.path("profile"), get(pages::profile))
-        .route(&accounts.path("logout"), get(pages::logout));
+        .route(&accounts.path("logout"), get(pages::logout))
+        .route(&accounts.path("tenant"), get(switch::confirm));
     for action in SESSION_ACTIONS {
         router = router.route(
             &accounts.path(action),
@@ -111,7 +113,9 @@ impl Failure {
     fn status(&self) -> axum::http::StatusCode {
         use axum::http::StatusCode;
         match self.0 {
-            AccountError::InvalidCredentials | AccountError::SignedOut => StatusCode::UNAUTHORIZED,
+            AccountError::InvalidCredentials
+            | AccountError::SignedOut
+            | AccountError::ChallengeExpired => StatusCode::UNAUTHORIZED,
             AccountError::Denied | AccountError::CsrfRejected => StatusCode::FORBIDDEN,
             AccountError::NotFound | AccountError::NotMember => StatusCode::NOT_FOUND,
             AccountError::Conflict | AccountError::UsernameTaken | AccountError::Referenced => {
@@ -229,6 +233,7 @@ async fn recover(
             let recovery = match error {
                 AccountError::InvalidCredentials
                 | AccountError::SignedOut
+                | AccountError::ChallengeExpired
                 | AccountError::Denied
                 | AccountError::NotFound => (accounts.path("login"), "fly-account-sign-in-again"),
                 AccountError::CsrfRejected => reload,
@@ -297,6 +302,7 @@ mod tests {
         for (error, expected) in [
             (AccountError::InvalidCredentials, StatusCode::UNAUTHORIZED),
             (AccountError::SignedOut, StatusCode::UNAUTHORIZED),
+            (AccountError::ChallengeExpired, StatusCode::UNAUTHORIZED),
             (AccountError::Denied, StatusCode::FORBIDDEN),
             (AccountError::CsrfRejected, StatusCode::FORBIDDEN),
             (AccountError::NotFound, StatusCode::NOT_FOUND),

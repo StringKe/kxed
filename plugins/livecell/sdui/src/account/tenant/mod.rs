@@ -1,19 +1,18 @@
-//! 租户切换器：列出 viewer 可访问的租户，当前租户高亮，切换是一次普通导航。
+//! 租户切换器：列出 viewer 可访问的租户，当前租户高亮。条目有两种去向，见 [`TenantSwitcher`]。
 //! 租户只走路径段，不走子域名：kxed 的 HTTP 层没有 host 路由，
 //! 形态是 `.page("/t/{tenant}/orders", ..)` 加 `MountCtx::param("tenant")`。
+
+mod target;
+
+pub use target::{TenantSubmit, DEFAULT_TENANT_TEMPLATE, TENANT_PLACEHOLDER};
 
 use crate::account::assets::menu_assets;
 use crate::account::dropdown::{self, DropdownIds};
 use crate::actions::{action_chrome_builders, ActionChrome, ActionGroupAlignment};
 use crate::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
-use crate::{Html, HtmlButton, HtmlDiv, HtmlP, HtmlSpan, Link, ToHtml};
+use crate::{Html, HtmlButton, HtmlDiv, HtmlP, ToHtml};
 use std::sync::Arc;
-
-/// 路径模板里被租户标识替换的占位符。
-pub const TENANT_PLACEHOLDER: &str = "{tenant}";
-
-/// 默认路径模板。产品把它换成自己的页面路径，例如 `/t/{tenant}/orders`。
-pub const DEFAULT_TENANT_TEMPLATE: &str = "/t/{tenant}";
+use target::TenantTarget;
 
 /// 切换器里的一个租户。它是 `ViewerTenant` 的展示副本，因此组件不必要求
 /// 外部身份类型实现 `Clone`，测试也能不经身份体系直接构造。
@@ -55,32 +54,14 @@ impl TenantChoice {
     }
 }
 
-/// 切换目标地址的算法：按模板替换占位符，或完全交给产品的闭包。
-#[derive(Clone)]
-enum TenantUrl {
-    Template(String),
-    Custom(Arc<dyn Fn(&TenantChoice) -> String + Send + Sync>),
-}
-
-impl TenantUrl {
-    /// 标识过不了路径段白名单时返回 `None`：带 `/` 或 `?` 的标识拼进模板就是一次
-    /// 路径注入，宁可这一项不可点击，也不能生成一个指向别处的链接。
-    fn build(&self, choice: &TenantChoice) -> Option<String> {
-        match self {
-            Self::Template(template) => is_url_segment(choice.id())
-                .then(|| template.replace(TENANT_PLACEHOLDER, choice.id())),
-            Self::Custom(build) => Some(build(choice)),
-        }
-    }
-}
-
-/// 一个租户切换器。路径级授权有租户隔离：authz policy 的 domain 就是租户维度，
-/// 并且贯通到 `NavigationAuthorizer`，viewer 打不开别的租户的页面。
-/// 数据隔离没有，见 `TenantSwitcher::make` 上的说明。
+/// 条目缺省是导航链接（`path_template`、`url_using`），只适用于路径段即租户、进入页面不变更可信身份的产品；可信身份带租户的宿主
+/// 用 `submit_to` 换成 POST 表单，由宿主端点校验成员关系、变更身份并轮换 session。切换器不建立数据隔离：隔离由后端的 `#[tenant]`
+/// 或 Fly 的 `DataScope` 提供，两者都不用的查询要自己带租户条件。
 pub struct TenantSwitcher {
     chrome: ActionChrome,
     tenants: Vec<TenantChoice>,
-    url: TenantUrl,
+    target: TenantTarget,
+    external: bool,
     heading: Option<Closure<String>>,
     empty_label: Closure<String>,
     key: Option<Closure<String>>,
@@ -88,9 +69,7 @@ pub struct TenantSwitcher {
 }
 
 impl TenantSwitcher {
-    /// 按一组租户建切换器，触发器文字默认取当前租户名。
-    /// kxed 没有 Eloquent 那种自动 global scope 与创建时自动归属：每一条查询与每一次写入
-    /// 都必须由使用者自己带上租户条件，漏掉一处别的租户的数据就会出现在这个租户的页面上。
+    /// 按一组租户建切换器，触发器文字默认取当前租户名，条目缺省按 [`DEFAULT_TENANT_TEMPLATE`] 导航。
     pub fn make(tenants: impl IntoIterator<Item = TenantChoice>) -> Self {
         let tenants: Vec<TenantChoice> = tenants.into_iter().collect();
         let label = tenants
@@ -105,7 +84,8 @@ impl TenantSwitcher {
         Self {
             chrome,
             tenants,
-            url: TenantUrl::Template(DEFAULT_TENANT_TEMPLATE.to_string()),
+            target: TenantTarget::Template(DEFAULT_TENANT_TEMPLATE.to_string()),
+            external: false,
             heading: None,
             empty_label: crate::i18n::msg("sdui-tenant-empty"),
             key: None,
@@ -113,19 +93,31 @@ impl TenantSwitcher {
         }
     }
 
-    /// 切换目标的路径模板，`{tenant}` 会被租户标识替换。
+    /// 导航式条目的路径模板，`{tenant}` 会被租户标识替换。
     /// 子域名形态不予支持：kxed 的 HTTP 层没有 host 路由，租户只出现在路径段里。
     pub fn path_template(mut self, template: impl Into<String>) -> Self {
-        self.url = TenantUrl::Template(template.into());
+        self.target = TenantTarget::Template(template.into());
         self
     }
 
-    /// 自己算切换目标。闭包的返回值仍要过 href 的 scheme 白名单。
+    /// 导航式条目自己算地址。闭包的返回值仍要过 href 的 scheme 白名单。
     pub fn url_using(
         mut self,
         build: impl Fn(&TenantChoice) -> String + Send + Sync + 'static,
     ) -> Self {
-        self.url = TenantUrl::Custom(Arc::new(build));
+        self.target = TenantTarget::Custom(Arc::new(build));
+        self
+    }
+
+    /// 导航式条目整页跳转，不走 Livecell 导航；地址是普通 HTTP 页面（例如宿主的切换确认页）时用它。
+    pub fn external(mut self) -> Self {
+        self.external = true;
+        self
+    }
+
+    /// 提交式条目：每项是提交到宿主切换端点的 POST 表单，取代导航。`action` 过不了 href 白名单时条目不可用。
+    pub fn submit_to(mut self, submit: TenantSubmit) -> Self {
+        self.target = TenantTarget::Submit(submit);
         self
     }
 
@@ -134,7 +126,7 @@ impl TenantSwitcher {
         self
     }
 
-    /// 面板顶部的小标题。
+    /// 面板顶部的小标题，同时是条目分组的可访问名。
     pub fn heading(mut self, heading: impl IntoClosure<String>) -> Self {
         self.heading = Some(heading.into_closure());
         self
@@ -203,71 +195,48 @@ impl TenantSwitcher {
         .to_html()
     }
 
+    /// `role="menu"` 的子树只放 menuitem 与分组：标题按 SDUI Menu 的分组写法成为 `role="group"` 的名字，空态是 `role="none"`。
     fn panel(&self, ctx: &ClosureCtx<'_>, ids: &DropdownIds) -> HtmlDiv {
         let mut panel = dropdown::panel(
             HtmlDiv::new().class(ElementKind::TENANT_SWITCHER_PANEL.default_classes()),
             ids,
         );
-        if let Some(heading) = &self.heading {
-            panel = panel.child(
-                HtmlP::new()
-                    .class(ElementKind::TENANT_SWITCHER_HEADING.default_classes())
-                    .child(Html::text(&heading.get(ctx))),
-            );
-        }
+        let heading_id = format!("{}-heading", ids.panel);
+        let heading = self.heading.as_ref().map(|heading| {
+            HtmlP::new()
+                .id(&heading_id)
+                .class(ElementKind::TENANT_SWITCHER_HEADING.default_classes())
+                .role("presentation")
+                .child(Html::text(&heading.get(ctx)))
+        });
+        let items = self
+            .tenants
+            .iter()
+            .map(|tenant| self.target.item(ctx, tenant, self.external));
         if self.tenants.is_empty() {
-            panel = panel.child(
+            panel = panel.children(heading.map(Into::into)).child(
                 HtmlP::new()
                     .class(ElementKind::TENANT_SWITCHER_EMPTY.default_classes())
+                    .role("none")
                     .child(Html::text(&self.empty_label.get(ctx))),
             );
+        } else if let Some(heading) = heading {
+            panel = panel.child(
+                HtmlDiv::new()
+                    .class(ElementKind::TENANT_SWITCHER_GROUP.default_classes())
+                    .role("group")
+                    .aria("labelledby", &heading_id)
+                    .child(heading)
+                    .children(items),
+            );
+        } else {
+            panel = panel.children(items);
         }
-        panel = panel.children(self.tenants.iter().map(|tenant| self.item(ctx, tenant)));
         if let Some(style) = self.alignment.style() {
             panel = panel.attr("style", style);
         }
         panel
     }
-
-    fn item(&self, ctx: &ClosureCtx<'_>, tenant: &TenantChoice) -> Html {
-        let classes = if tenant.is_current() {
-            format!(
-                "{} {}",
-                ElementKind::TENANT_SWITCHER_ITEM.default_classes(),
-                ElementKind::TENANT_SWITCHER_CURRENT.default_classes()
-            )
-        } else {
-            ElementKind::TENANT_SWITCHER_ITEM
-                .default_classes()
-                .to_string()
-        };
-        let Some(url) = self.url.build(tenant) else {
-            return HtmlSpan::new()
-                .class(classes)
-                .aria("disabled", "true")
-                .child(Html::text(tenant.name()))
-                .to_html();
-        };
-        let mut link = Link::make(tenant.name().to_string(), url)
-            .class(classes)
-            .extra_attribute("role", "menuitem")
-            .extra_attribute("tabindex", "-1");
-        if tenant.is_current() {
-            link = link.extra_attribute("aria-current", "true");
-        }
-        link.render_with_context(ctx)
-    }
-}
-
-/// RFC 3986 的 unreserved 字符集。租户标识拼进路径模板之前必须整段落在这里，
-/// 否则 `../` 与 `?` 会把链接带到另一个路径上。
-fn is_url_segment(value: &str) -> bool {
-    !value.is_empty()
-        && value != "."
-        && value != ".."
-        && value.chars().all(|character| {
-            character.is_ascii_alphanumeric() || matches!(character, '-' | '.' | '_' | '~')
-        })
 }
 
 action_chrome_builders!(TenantSwitcher);

@@ -159,15 +159,26 @@
   line-height: var(--kxed-line-height-xs);
 }
 
+/* 提交式条目的表单只是外壳，不占布局；按钮与链接条目排成同一种菜单行。 */
+.kxed-tenant-switcher-form {
+  display: contents;
+}
+
 .kxed-tenant-switcher-item {
   box-sizing: border-box;
   display: flex;
   align-items: center;
+  width: 100%;
   min-height: var(--kxed-row-height-dense);
+  border: 0;
   border-radius: var(--kxed-radius);
   padding: var(--kxed-space-1) var(--kxed-space-3);
+  background: none;
   color: var(--kxed-text);
+  font: inherit;
+  text-align: start;
   text-decoration: none;
+  cursor: pointer;
 }
 
 .kxed-tenant-switcher-item:is(:hover, :focus-visible) {

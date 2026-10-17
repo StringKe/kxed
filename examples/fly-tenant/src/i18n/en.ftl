@@ -23,12 +23,9 @@ order-creator-only = Only the creator or a tenant admin can change this order
 order-reference-taken = This reference is already used; enter a different reference
 order-reference-changed = The reference changed at the same time; reload and save again
 
-## Top bar
+## Brand
 
 order-brand = Order admin
-order-tools-account = Account and tenants
-order-tools-sign-out = Sign out
-order-tools-tenant = Tenant: { $tenant }
 
 ## Admin home
 

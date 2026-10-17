@@ -2,6 +2,16 @@ use crate::authorize_bounded;
 use kxed_livecell_sdui::{ComponentFuture, Viewer, ViewerProfile};
 use std::future::Future;
 
+/// 顶栏缺省账户菜单指向的账户页地址，都是整页跳转的普通 HTTP 页面。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AccountLinks {
+    pub profile: String,
+    /// GET 是退出确认页，确认表单 POST 才退出。
+    pub sign_out: String,
+    /// GET 加 `?tenant=<id>` 是切换确认页，确认表单 POST 才经账户 service 变更可信身份。
+    pub switch_tenant: String,
+}
+
 /// 入口、事件和只读查询都重新裁决，导航是否显示不构成授权。实现方把这些方法写成 `async fn`。
 pub trait PanelAccess: Send + Sync + 'static {
     fn allows(
@@ -29,6 +39,11 @@ pub trait PanelAccess: Send + Sync + 'static {
         _viewer: &Viewer,
     ) -> impl Future<Output = Result<ViewerProfile, String>> + Send {
         std::future::ready(Ok(ViewerProfile::default()))
+    }
+
+    /// 有地址时 Panel 不设 `tools` 也在顶栏渲染缺省账户菜单。缺省为 `None`，`FlyAccounts` 给出自己的账户路由。
+    fn account_links(&self) -> Option<AccountLinks> {
+        None
     }
 }
 

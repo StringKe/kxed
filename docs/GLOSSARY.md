@@ -140,10 +140,12 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | ResourceError、RecordError | Fly Resource 操作与 SDUI 表格取数各自的失败类型，可以互相转换。`ResourceErrorKind` 有 `NotFound`、`Denied`、`Invalid`、`Conflict`、`Unconfirmed`、`Failed`；`RecordError` 只分可重试（`new`）、不可重试（`permanent`）与无权（`forbidden`），`Failed` 对应可重试，`Denied` 对应无权，其余归不可重试。两者带目录文案的方法同名同义：`with_builtin_message`、`builtin_message`、`localized_message(locale)` 与 `localized_message_in(ctx)`；简写 `translated` 两边都有，`ResourceError::translated(kind, message)` 多收一个种类，`RecordError::translated(message)` 按可重试构造。无权在 Fly 叫 `Denied`，在 runtime 与 SDUI 叫 `Forbidden`，见[多义词](#denied-与-forbidden) | [FLY 的界面语言](FLY.md#界面语言)、[SDUI 的表格](SDUI.md#表格) |
 | Schema、Field、Action | SDUI 声明页面的三类节点：`Schema` 是按顺序排列的组件树，render 时用 `ClosureCtx` 求值；`Field` 是读写 field store 的输入字段，带校验、提交面规则与错误外壳；`Action` 是按钮或菜单项触发的服务端动作，可带确认与 modal 表单 | [SDUI 的 Schema 与求值](SDUI.md#schema-与求值) |
 | Size、TableDensity（尺寸与密度） | `Size` 是全部 SDUI 组件共用的四档 `Xs`、`Sm`、`Md`、`Lg`，写成 `data-kxed-size`，`Md` 不写；`TableDensity` 是表格行高的 `Large`、`Middle`、`Small` 三档，缺省 `Middle`，写进 URL 与 `data-density` | [SDUI 的尺寸体系](SDUI.md#尺寸体系) |
+| TenantSwitcher | SDUI 的租户切换下拉，列出 `ViewerProfile` 里的成员租户、高亮当前租户。条目有两种去向：导航式（`path_template`、`url_using`）只改地址，适用于路径段即租户、进入页面不变更可信身份的产品；提交式（`submit_to(TenantSubmit)`）是带 CSRF 与租户标识的 POST 表单，由宿主端点变更身份并轮换 session。Fly 的「切换租户」是账户 service 的操作：Panel 缺省账户菜单里的切换器链到 `{base}/tenant` 的确认页，确认表单 POST 后才变更 `Viewer::tenant()`。它不建立数据隔离，隔离见[多义词](#tenant) | [SDUI 的页面文案与 Document](SDUI.md#页面文案与-document)、[FLY 的 Panel](FLY.md#panel) |
 | Viewer | Livecell 运行时交给组件与 service 的可信访问者身份，不能由表单或事件里的字段构造 | [FLY](FLY.md#resource-与页面) |
 | ViewerProfile | 顶栏与账户组件显示的访问者资料：显示名、头像、角色与租户列表，只用于显示，不参与授权。外层宿主组件在 mount 里取一次，组件读 `ctx.viewer_profile()`；Fly 下唯一来源是 `PanelAccess::profile`，取失败时为空资料。与 Fly 账户的 `AccountProfile` 不是同一个类型，见[平行类型](#平行类型) | [SDUI](SDUI.md#页面文案与-document)、[FLY 的 Panel](FLY.md#panel) |
 | ViewState、StatusView、ResultView | 一块内容区的结论与呈现：组件在 `mount` 或 event 里得出 `ViewState`（`Ready`、`Loading`、`Empty`、`Error`、`Forbidden`、`NotFound`），`StatusView` 按它分别渲染内容、加载、空态或结果页，`ResultView` 是带状态、标题与出路的结果页。空态与读取失败、权限拒绝互不冒充 | [SDUI 的反馈](SDUI.md#反馈) |
-| 界面语言（page locale） | 页面 mount 时按 `kxed_locale` cookie 与 `Accept-Language` 在 `livecell.i18n.supported` 里协商一次、随 page 保存的语言，render 里的 `ctx.t`、组件缺省文案与 Fly 的 `ResourceContract::localized_label` 都按它取 | [LIVECELL 的界面语言](LIVECELL.md#界面语言)、[FLY 的界面语言](FLY.md#界面语言) |
+| 界面语言（page locale） | 页面 mount 时按 `kxed_locale` cookie 与 `Accept-Language` 在 `livecell.i18n.supported` 里协商一次、随 page 保存的语言，render 里的 `ctx.t`、组件缺省文案、Fly 的 `ResourceContract::localized_label` 与 runtime 的内置提示文案都按它取 | [LIVECELL 的界面语言](LIVECELL.md#界面语言)、[LIVECELL 的内置提示的文案](LIVECELL.md#内置提示的文案)、[FLY 的界面语言](FLY.md#界面语言) |
+| 内置提示文案 | browser runtime 自己弹出的提示（page 失效、离开未保存表单、动作批次超限、命令失败与仍在等待等）用的文案。`Layout::document` 按界面语言把每组的每一项写成 page root 上的 `data-livecell-<组>-<项>` 属性，FTL key 是 `livecell-<组>-<项>`；runtime 从提示的起点元素向上找最近写了该属性的祖先，找不到用 page root 的值，`expired` 只看 page root。要改某一处只在更近的祖先上写需要换的项，改全站用 `Layout::with_document` 改写 page root | [LIVECELL 的内置提示的文案](LIVECELL.md#内置提示的文案) |
 | 派生校验 | `Validator::from_schema`：按 schema 收集渲染一遍，取回实际渲染的字段集合作为服务端校验范围 | [SDUI](SDUI.md#校验与提交面) |
 | 输入非法 | Fly 的 `ResourceErrorKind::Invalid`：改了输入才会成功，不可重试，与冲突和存储故障分开。service 按字段规则校验写 `ResourceError::validate(&validator, data, viewer)?`（已知语言时 `validate_localized`），结果整张转成一个 `Invalid`，`field_errors()` 带全部字段的文案 | [FLY](FLY.md#resource-与页面) |
 | 提交面 | `Dehydrator` 产出、交给 Resource `create` 与 `update` 的数据。默认从表单派生，只含白名单字段 | [SDUI](SDUI.md#校验与提交面) |
@@ -238,7 +240,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | 名字 | 所在 | 内容与用途 |
 | --- | --- | --- |
 | `AccountProfile` | `kxed::plugins::livecell::fly::account`，`AccountService::profile` 返回 | 账户页的记录：用户名、显示名与是否启用 TOTP，经账户 service 读写 |
-| `ViewerProfile` | `kxed::plugins::livecell`，`PanelAccess::profile` 返回 | 只读的展示资料：显示名、头像、当前租户里的角色与成员租户名称，Panel 在 mount 时取一次交给 `tools` 与 `ctx.viewer_profile()`；`FlyAccounts` 从 `AccountProfile` 与成员资格拼出它 |
+| `ViewerProfile` | `kxed::plugins::livecell`，`PanelAccess::profile` 返回 | 只读的展示资料：显示名、头像、当前租户里的角色与成员租户名称，Panel 在 mount 时取一次交给顶栏的缺省账户菜单（或替换它的 `tools`）与 `ctx.viewer_profile()`；`FlyAccounts` 从 `AccountProfile` 与成员资格拼出它 |
 
 ## 多义词
 
@@ -258,7 +260,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 - Fly：`ResourceErrorKind::Denied` 与 `ResourceError::denied(..)`。条目是「ResourceError、RecordError」。
 - runtime 与 SDUI：`LiveError::forbidden(..)`（kind `Forbidden`，wire code `component_forbidden`），内容区结论 `ViewState::Forbidden` 与结果页 `ResultView::forbidden()`，表格取数失败 `RecordError::forbidden(..)`（`is_forbidden()`、`Table::forbidden_heading`、`data-state="forbidden"`），列表 `ListState::forbid(..)`（`data-list-state="forbidden"`）。条目是 `LiveError`、「ViewState、StatusView、ResultView」与「ResourceError、RecordError」。
 - 转换点：`From<ResourceError> for LiveError` 与 `From<ResourceError> for RecordError` 把 `Denied` 转成 `Forbidden`，`From<LiveError> for ResourceError` 与 `From<RecordError> for ResourceError` 反向转回，Fly 的结果页用 `ViewState::Forbidden` 呈现 `Denied`。
-- Fly 账户：`AccountError::Denied` 只表示当前登录状态不能执行这个账户操作（会话不属于账户 guard，或两步验证挑战签发后安全戳已更换），账户页与 `FlyAdmin` 是 403，经 `?` 进 Resource 页是 `ResourceErrorKind::Denied`。登录中的会话已不成立（账户被删除或停用、安全戳已更换、认证记录被撤销）是 `AccountError::SignedOut`（401），不是 `Denied`。账户不存在是 `AccountError::NotFound`，不是租户成员是 `AccountError::NotMember`，两者都是 404、在 Resource 页是 `NotFound`；表单的 CSRF 令牌失效是 `AccountError::CsrfRejected`（403）；已停用的账户登录与错误密码同为 `InvalidCredentials`。逐个变体的状态码见 [Fly 的 AccountError 的出口](FLY.md#accounterror-的出口)。
+- Fly 账户：`AccountError::Denied` 只表示当前登录状态不能执行这个账户操作（例如会话不属于账户 guard），账户页与 `FlyAdmin` 是 403，经 `?` 进 Resource 页是 `ResourceErrorKind::Denied`。登录中的会话已不成立（账户被删除或停用、安全戳已更换、认证记录被撤销）是 `AccountError::SignedOut`（401），两步验证挑战已失效（过期、没有挑战、签发后账户被删除、停用或换了安全戳；service 的 `challenge` 为此返回的 `Denied` 也在挑战页呈现为它）是 `AccountError::ChallengeExpired`（401），都不是 `Denied`。账户不存在是 `AccountError::NotFound`，不是租户成员是 `AccountError::NotMember`，两者都是 404、在 Resource 页是 `NotFound`；表单的 CSRF 令牌失效是 `AccountError::CsrfRejected`（403）；已停用的账户登录与错误密码同为 `InvalidCredentials`。逐个变体的状态码见 [Fly 的 AccountError 的出口](FLY.md#accounterror-的出口)。
 
 ### generation 与代次
 

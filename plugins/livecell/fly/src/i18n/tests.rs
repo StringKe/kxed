@@ -40,6 +40,7 @@ fn account_errors_have_a_translated_message_matching_their_english_display() {
     for error in [
         AccountError::InvalidCredentials,
         AccountError::SignedOut,
+        AccountError::ChallengeExpired,
         AccountError::Denied,
         AccountError::NotFound,
         AccountError::NotMember,

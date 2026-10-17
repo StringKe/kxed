@@ -22,7 +22,7 @@ impl ElementKind {
 }
 
 /// 用户菜单与租户切换器共用「触发器加面板」的结构，语义不同：
-/// 菜单里的项是动作，切换器里的项是导航链接，因此各有一套槽位。
+/// 菜单里的项是动作，切换器里的项是导航链接或提交表单，因此各有一套槽位。
 impl ElementKind {
     pub const USER_MENU: Self = Self::new("kxed-user-menu");
     pub const USER_MENU_TRIGGER: Self = Self::new("kxed-user-menu-trigger");
@@ -37,6 +37,8 @@ impl ElementKind {
     pub const TENANT_SWITCHER_TRIGGER: Self = Self::new("kxed-tenant-switcher-trigger");
     pub const TENANT_SWITCHER_PANEL: Self = Self::new("kxed-tenant-switcher-panel");
     pub const TENANT_SWITCHER_HEADING: Self = Self::new("kxed-tenant-switcher-heading");
+    pub const TENANT_SWITCHER_GROUP: Self = Self::new("kxed-tenant-switcher-group");
+    pub const TENANT_SWITCHER_FORM: Self = Self::new("kxed-tenant-switcher-form");
     pub const TENANT_SWITCHER_ITEM: Self = Self::new("kxed-tenant-switcher-item");
     pub const TENANT_SWITCHER_CURRENT: Self = Self::new("kxed-tenant-switcher-current");
     pub const TENANT_SWITCHER_EMPTY: Self = Self::new("kxed-tenant-switcher-empty");

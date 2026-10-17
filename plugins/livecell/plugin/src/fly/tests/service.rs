@@ -21,6 +21,7 @@ struct State {
     tenant: bool,
     display_name: String,
     last_source: Option<IpAddr>,
+    revoke_on_accept: bool,
 }
 
 pub(super) const CHALLENGE_FAILURES: u32 = 5;
@@ -38,6 +39,7 @@ impl Default for Directory {
                 tenant: true,
                 display_name: "Alice".to_string(),
                 last_source: None,
+                revoke_on_accept: false,
             }),
             session_checks: AtomicUsize::new(0),
             allows_in_flight: AtomicUsize::new(0),
@@ -47,8 +49,13 @@ impl Default for Directory {
 }
 
 impl Directory {
+    /// 换安全戳，与改密、停用或删除账户一样让已签发的会话与挑战失效。
     pub fn revoke(&self) {
         self.state.lock().unwrap().stamp += 1;
+    }
+    /// 下一次接受密码或挑战码之后立刻换安全戳：账户在 service 放行与签发认证记录之间被停用的竞态。
+    pub fn revoke_after_next_acceptance(&self) {
+        self.state.lock().unwrap().revoke_on_accept = true;
     }
     pub fn revoke_tenant(&self) {
         self.state.lock().unwrap().tenant = false;
@@ -74,6 +81,14 @@ impl Directory {
         }
     }
 
+    fn accepted(state: &mut State) -> AccountPrincipal {
+        let principal = Self::principal(state);
+        if std::mem::take(&mut state.revoke_on_accept) {
+            state.stamp += 1;
+        }
+        principal
+    }
+
     fn known(viewer: &Viewer) -> Result<(), AccountError> {
         if viewer.subject() == Some("alice") {
             Ok(())
@@ -95,7 +110,7 @@ impl AccountService for Directory {
         if username != "alice" || password != state.password {
             return Err(AccountError::InvalidCredentials);
         }
-        let principal = Self::principal(&state);
+        let principal = Self::accepted(&mut state);
         Ok(if state.totp {
             AccountLogin::Challenge(principal)
         } else {
@@ -118,7 +133,7 @@ impl AccountService for Directory {
         }
         state.recovery = false;
         state.challenge_failures = 0;
-        Ok(Self::principal(&state))
+        Ok(Self::accepted(&mut state))
     }
 
     async fn is_session_valid(&self, viewer: &Viewer, stamp: &str) -> Result<bool, AccountError> {

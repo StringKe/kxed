@@ -202,7 +202,7 @@ fn same_stamp(current: Option<&str>, signed: Option<&str>) -> bool {
 fn challenge_invalid() -> AppErr {
     AppErr::new(
         StatusCode::UNAUTHORIZED,
-        "login challenge is invalid or expired",
+        "login challenge is invalid or expired, or the account has changed; sign in again",
     )
     .with_code("invalid_login_challenge")
 }

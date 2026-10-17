@@ -5,7 +5,8 @@ use kxed::plugins::livecell::elements::{HtmlP, ToHtml};
 use kxed::plugins::livecell::sdui::{
     Brand, Breadcrumb, ContentWidth, Html, Link, LiveComponent, LiveResult, LiveResultExt,
     MountCtx, Navigation, NavigationAccess, NavigationGroup, NavigationItem, PanelLayout,
-    RenderCtx, ResolvedNavigation, SchemaRender, UserMenu, Viewer,
+    RenderCtx, ResolvedNavigation, SchemaRender, TenantChoice, TenantSubmit, TenantSwitcher,
+    UserMenu, Viewer,
 };
 
 /// 示例用的裁剪器：匿名访客看不见 `/private`。真实宿主把它接到自己的 authz 服务，
@@ -35,11 +36,25 @@ fn navigation() -> Navigation {
 /// 顶栏的用户菜单，浏览器回归据此核对它与 Menu 相同的键盘行为。
 fn account_menu() -> Html {
     UserMenu::make("Ada Lovelace")
-        .role("Admin")
+        .subtitle("Admin")
         .link(Link::make("Users", "/users"))
         .link(Link::make("Notes", "/notes"))
         .align_end()
         .render()
+}
+
+/// 提交式租户切换器，浏览器回归据此核对键盘行为与 POST 提交。示例不装 session，令牌是占位值，
+/// 真实宿主传本次 session 的 CSRF 令牌，并在切换端点里校验成员关系后变更身份。
+fn tenant_switcher() -> Html {
+    TenantSwitcher::make([
+        TenantChoice::new("acme", "Acme").current(),
+        TenantChoice::new("globex", "Globex"),
+        TenantChoice::new("initech", "Initech"),
+    ])
+    .heading("Tenants")
+    .submit_to(TenantSubmit::new("/tenants/switch", "foundation-demo"))
+    .align_end()
+    .render()
 }
 
 #[derive(Default)]
@@ -66,6 +81,7 @@ impl LiveComponent for PanelPage {
                 .brand(Brand::make("Foundation").url("/"))
                 .navigation(self.navigation.clone())
                 .breadcrumb(Breadcrumb::from_navigation(&self.navigation).text("Overview"))
+                .topbar_end(tenant_switcher())
                 .topbar_end(account_menu())
                 .heading("Admin panel")
                 .subheading("Sidebar, navigation and breadcrumb")
