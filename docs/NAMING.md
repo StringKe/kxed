@@ -37,7 +37,7 @@
 | `<X>Source` 只用于提供 X 的 trait，表示来历的枚举用 `<X>Origin`。（机械） | `TenantSource`；`TaskOrigin`、`ErrorOrigin` | 来历枚举 `InvoiceSource` | 一个后缀只表达一种含义 |
 | 已提交工作的引用叫 `Handle`（沿用 tokio JoinHandle），可寻址 actor 的引用叫 `Ref` | `TaskHandle`；`ResidentRef` | 把会话读取器叫 `SessionHandle` | 两者都是行业通行叫法 |
 | 一个类型只有一个公开名字，`pub type A = B` 只用于 rustdoc 写明用途的作用域别名 | `RouteGroup = Router<Grouped>` | `OrderPool = DatabaseConnection` | 一个概念只有一种写法 |
-| workspace 内不出现两个同名的公开类型或 trait；同一业务概念的平行实现（字段与变体形状一致）登记在 [GLOSSARY 的平行类型](GLOSSARY.md#平行类型)，同名不同义的改名 | `DeadLetter` 在 task、notify、search 三处形状相同 | 两个签名不同的 `AppCtxOrders` | 按名字搜索得出的结论不应取决于导入了哪个 crate |
+| workspace 内不出现两个同名的公开类型或 trait；同一业务概念的平行实现登记在 [GLOSSARY 的平行类型](GLOSSARY.md#平行类型)，共有的字段与变体同名同义，各自独有的字段写进登记，同名不同义的改名 | `AccountLogin` 在 auth 与 Fly 两份，变体一一对应；`DeadLetter` 在 task、notify、search 三份，共有 `id` 与 `failed_at` | 两个签名不同的 `AppCtxOrders` | 按名字搜索得出的结论不应取决于导入了哪个 crate |
 | SDUI 的表单组件以 `Form` 结尾 | `LoginForm`、`TotpSetupForm` | 表单组件叫 `ProfileEdit` | 与 auth 的同名服务区分开 |
 
 两步验证的用户面用词是 `two_factor`，与 Laravel Fortify 一致：`TwoFactorLogin`、`ctx.two_factor_login()`、`TwoFactorAccounts`、`FlyTwoFactor`、`ctx.fly_two_factor()`、错误码 `invalid_two_factor`。专指 TOTP 时用 `totp`：`TotpSetupForm`、`totp_invalid_code`。

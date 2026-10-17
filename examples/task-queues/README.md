@@ -68,10 +68,10 @@ cargo run --locked -p kxed-example-task-queues -- cron list
 服务进程刚启动、还没有死信时，`task dead list` 输出 `No dead letters.`。制造一条死信之后，`task dead list --json` 列出它，`message` 带上 `payment gateway declined order 42`：
 
 ```text
-{"items":[{"id":"<TaskId>","name":"ChargeCard","dead_at_ms":<ms>,"code":<code>,"message":"<message>"}],"next":null}
+{"items":[{"id":"<TaskId>","name":"ChargeCard","failed_at_ms":<ms>,"code":<code>,"message":"<message>"}],"next":null}
 ```
 
-`task dead retry <TaskId>` 在网关恢复后重放这一条，输出旧 id 与新 id；重放出的 Task 由服务进程执行并成功。
+`task dead retry <TaskId>` 在网关恢复后重放这一条，输出旧 id 与新 id，`--json` 里另有重投成功的行数 `retried`；重放出的 Task 由服务进程执行并成功。
 
 | 命令 | 作用 |
 |---|---|

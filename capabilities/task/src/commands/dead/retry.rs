@@ -13,7 +13,7 @@ use std::future::Future;
     name = "task dead retry",
     plugin = TaskPlugin,
     about = "Requeue dead letters by id, or every dead letter with --all (optionally limited by --name)",
-    long_about = "Each dead letter is admitted as a new Task with the same declaration and input. The result lists the old and new ids; rows that could not be requeued carry the error and the command exits 1. With --all the command handles up to 10000 dead letters per run; when more remain, the result carries the next cursor and --all --after <cursor> continues from it. A storage failure part-way prints the rows requeued so far and the next cursor to continue from, then the error."
+    long_about = "Each dead letter is admitted as a new Task with the same declaration and input. The result lists the old and new ids and the number requeued as retried; rows that could not be requeued carry the error and the command exits 1. With --all the command handles up to 10000 dead letters per run; when more remain, the result carries the next cursor and --all --after <cursor> continues from it. A storage failure part-way prints the rows requeued so far and the next cursor to continue from, then the error."
 )]
 struct DeadRetry {
     #[arg(required_unless = "all", help = "Ids of the dead letters to requeue")]
@@ -44,7 +44,7 @@ impl Command for DeadRetry {
         let mut replayed = Replayed::default();
         for id in self.ids {
             match service.requeue_dead(id).await {
-                Ok(replaced) => replayed.requeued.push((id, replaced)),
+                Ok(replaced) => replayed.replayed.push((id, replaced)),
                 Err(error) => replayed.failed.push((id, error.to_string())),
             }
         }
@@ -61,13 +61,13 @@ impl Command for DeadRetry {
     }
 }
 
-/// 一次运行重放的结果；`aborted` 是翻页中途不属于单条死信的存储错误。
+/// 一次运行重放的结果；`interrupted` 是翻页中途不属于单条死信的存储错误。
 #[derive(Default)]
 pub(super) struct Replayed {
-    pub(super) requeued: Vec<(TaskId, TaskId)>,
+    pub(super) replayed: Vec<(TaskId, TaskId)>,
     pub(super) failed: Vec<(TaskId, String)>,
     pub(super) next: Option<DeadLetterCursor>,
-    pub(super) aborted: Option<TaskControlError>,
+    pub(super) interrupted: Option<TaskControlError>,
 }
 
 /// 逐页重放到这一轮的末尾，或累计满 `max_rows` 行后停下并给出 `next`；每页按剩余额度收窄，行数不超过 `max_rows`。
@@ -84,26 +84,26 @@ where
     let mut done = Replayed::default();
     let mut query = first;
     loop {
-        let handled = done.requeued.len() + done.failed.len();
+        let handled = done.replayed.len() + done.failed.len();
         query.limit = query.limit.min(max_rows - handled);
         match replay(query.clone()).await {
             Ok(page) => {
-                done.requeued.extend(page.requeued);
+                done.replayed.extend(page.replayed);
                 let errors = page.failed.into_iter();
                 done.failed
                     .extend(errors.map(|(id, error)| (id, error.to_string())));
                 query.after = page.next;
                 if let Some(error) = page.interrupted {
-                    done.aborted = Some(error);
+                    done.interrupted = Some(error);
                     break;
                 }
             }
             Err(error) => {
-                done.aborted = Some(error);
+                done.interrupted = Some(error);
                 break;
             }
         }
-        let handled = done.requeued.len() + done.failed.len();
+        let handled = done.replayed.len() + done.failed.len();
         if query.after.is_none() || handled >= max_rows {
             break;
         }
@@ -113,23 +113,24 @@ where
 }
 
 /// 列固定为 old_id、new_id、error：重投成功的行 error 为空，没能重投的行 new_id 为空，有这种行时以 1 退出。
-/// 被存储错误打断时已重投的行照常输出，再按那个错误退出；一行都没有时直接报错。
+/// `retried` 是重投成功的行数，与 notify、search 的 retry 同名。被存储错误打断时已重投的行照常输出，再按那个错误退出；一行都没有时直接报错。
 pub(super) fn retry_outcome(replayed: Replayed, max_rows: usize) -> Result<Output, AppErr> {
     let Replayed {
-        requeued,
+        replayed,
         failed,
         next,
-        aborted,
+        interrupted,
     } = replayed;
-    if let (Some(error), true) = (aborted, requeued.is_empty() && failed.is_empty()) {
+    if let (Some(error), true) = (interrupted, replayed.is_empty() && failed.is_empty()) {
         return Err(error.into());
     }
     let partial = !failed.is_empty();
-    let stopped = next.is_some() && aborted.is_none();
+    let stopped = next.is_some() && interrupted.is_none();
     let mut table = Table::new(["old_id", "new_id", "error"])
         .paged(next.map(|cursor| cursor.to_string()))
+        .field("retried", replayed.len() as u64)
         .empty("No dead letters.");
-    for (old, new) in requeued {
+    for (old, new) in replayed {
         table.push((old, new, Cell::Null));
     }
     for (id, error) in failed {
@@ -139,7 +140,7 @@ pub(super) fn retry_outcome(replayed: Replayed, max_rows: usize) -> Result<Outpu
         table = table.note(stopped_note(max_rows));
     }
     let output = Output::from(table);
-    Ok(match aborted {
+    Ok(match interrupted {
         Some(error) => output.interrupted(error),
         None if partial => output.failed(),
         None => output,

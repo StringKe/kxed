@@ -57,7 +57,10 @@ pub async fn a_truncated_replay_resumes_from_next(fixture: &Fixture) {
         .search
         .replay_dead_letters(Item::INDEX, None, REPLAY_CHUNK + 100)
         .await;
-    assert_eq!((first.replayed, first.error), (REPLAY_CHUNK + 100, None));
+    assert_eq!(
+        (first.replayed, first.interrupted),
+        (REPLAY_CHUNK + 100, None)
+    );
     assert!(first.next.is_some(), "rows remain after the bound");
 
     let rest = fixture
@@ -65,7 +68,7 @@ pub async fn a_truncated_replay_resumes_from_next(fixture: &Fixture) {
         .replay_dead_letters(Item::INDEX, first.next, MAX_REPLAY_ROWS)
         .await;
     assert_eq!(
-        (rest.replayed, rest.next, rest.error),
+        (rest.replayed, rest.next, rest.interrupted),
         (SPANNING - REPLAY_CHUNK - 100, None, None)
     );
     assert!(dead_letter_keys(fixture).await.is_empty());
@@ -92,7 +95,10 @@ pub async fn a_replay_interrupted_by_a_storage_error_resumes(fixture: &Fixture) 
         (interrupted.replayed, interrupted.next),
         (REPLAY_CHUNK, None)
     );
-    assert!(interrupted.error.is_some(), "the failed batch is reported");
+    assert!(
+        interrupted.interrupted.is_some(),
+        "the failed batch is reported"
+    );
     let left = dead_letter_keys(fixture).await.len() as u64;
     assert_eq!(left, SPANNING - REPLAY_CHUNK, "the failed batch stays dead");
 
@@ -102,7 +108,7 @@ pub async fn a_replay_interrupted_by_a_storage_error_resumes(fixture: &Fixture) 
         .replay_dead_letters(Item::INDEX, None, MAX_REPLAY_ROWS)
         .await;
     assert_eq!(
-        (resumed.replayed, resumed.next, resumed.error),
+        (resumed.replayed, resumed.next, resumed.interrupted),
         (SPANNING - REPLAY_CHUNK, None, None)
     );
     assert!(dead_letter_keys(fixture).await.is_empty());
@@ -127,7 +133,7 @@ pub async fn a_dead_letter_written_during_a_replay_waits_for_the_next_call(fixtu
         .await;
     drop_outbox_trigger(&fixture.db).await;
     assert_eq!(
-        (replay.replayed, replay.next, replay.error),
+        (replay.replayed, replay.next, replay.interrupted),
         (REPLAY_CHUNK + 1, None, None)
     );
     assert_eq!(dead_letter_keys(fixture).await, ["planted"]);
@@ -136,6 +142,9 @@ pub async fn a_dead_letter_written_during_a_replay_waits_for_the_next_call(fixtu
         .search
         .replay_dead_letters(Item::INDEX, None, MAX_REPLAY_ROWS)
         .await;
-    assert_eq!((next.replayed, next.next, next.error), (1, None, None));
+    assert_eq!(
+        (next.replayed, next.next, next.interrupted),
+        (1, None, None)
+    );
     assert!(dead_letter_keys(fixture).await.is_empty());
 }

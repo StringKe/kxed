@@ -24,13 +24,13 @@ fn letter(order: u8, name: &str) -> DeadLetter {
     DeadLetter {
         id: id(order),
         name: name.to_owned(),
-        dead_at: UNIX_EPOCH + Duration::from_millis(u64::from(order)),
+        failed_at: UNIX_EPOCH + Duration::from_millis(u64::from(order)),
         failure: None,
     }
 }
 
 fn order(letter: &DeadLetter) -> u8 {
-    let since = letter.dead_at.duration_since(UNIX_EPOCH);
+    let since = letter.failed_at.duration_since(UNIX_EPOCH);
     u8::try_from(since.expect("after the epoch").as_millis()).expect("a small order")
 }
 
@@ -69,7 +69,7 @@ fn page(letters: &[DeadLetter], query: &DeadLetterQuery, cap: usize) -> DeadLett
 fn replay_page(letters: &[DeadLetter], query: &DeadLetterQuery, cap: usize) -> DeadLetterReplay {
     let read = page(letters, query, cap);
     DeadLetterReplay {
-        requeued: read
+        replayed: read
             .letters
             .iter()
             .map(|letter| (letter.id, id(order(letter) + 100)))
@@ -94,7 +94,7 @@ fn dead_letter_pages_render_as_items_and_next_with_millisecond_times() {
     let letters = vec![DeadLetter {
         id,
         name: "Charge".to_owned(),
-        dead_at: UNIX_EPOCH + Duration::from_millis(1_700_000_000_000),
+        failed_at: UNIX_EPOCH + Duration::from_millis(1_700_000_000_000),
         failure: Some(DeadLetterFailure {
             code: "card_declined",
             message: "Task failed: card declined".to_owned(),
@@ -103,7 +103,7 @@ fn dead_letter_pages_render_as_items_and_next_with_millisecond_times() {
     let page = letters_table(letters, None).to_json();
     assert_eq!(
         page,
-        json!({"items": [{"id": id.to_string(), "name": "Charge", "dead_at_ms": 1_700_000_000_000_u64, "code": "card_declined", "message": "Task failed: card declined"}], "next": null})
+        json!({"items": [{"id": id.to_string(), "name": "Charge", "failed_at_ms": 1_700_000_000_000_u64, "code": "card_declined", "message": "Task failed: card declined"}], "next": null})
     );
     assert_eq!(
         letters_table(Vec::new(), None).empty_message(),
@@ -164,13 +164,14 @@ async fn retry_all_stops_at_the_row_bound_and_keeps_requeued_rows_when_storage_f
     };
 
     let bounded = replay_all(first.clone(), 3, replay).await;
-    assert_eq!(bounded.requeued.len(), 3);
+    assert_eq!(bounded.replayed.len(), 3);
     let next = bounded.next.expect("two more remain");
     let output = retry_outcome(bounded, 3).unwrap();
     assert!(!output.is_failed());
     let document = output.to_json();
     assert_eq!(document["items"].as_array().map(Vec::len), Some(3));
     assert_eq!(document["next"], json!(next.to_string()));
+    assert_eq!(document["retried"], json!(3));
     let Output::Table(table) = output.body() else {
         panic!("retry renders a table");
     };
@@ -181,9 +182,9 @@ async fn retry_all_stops_at_the_row_bound_and_keeps_requeued_rows_when_storage_f
         ..first.clone()
     };
     let rest = replay_all(rest, 3, replay).await;
-    let olds: Vec<TaskId> = rest.requeued.iter().map(|(old, _)| *old).collect();
+    let olds: Vec<TaskId> = rest.replayed.iter().map(|(old, _)| *old).collect();
     assert_eq!(olds, [id(4), id(5)]);
-    assert_eq!((rest.next, rest.aborted), (None, None));
+    assert_eq!((rest.next, rest.interrupted), (None, None));
 
     let calls = Cell::new(0);
     let failing = |query: DeadLetterQuery| {
@@ -195,8 +196,8 @@ async fn retry_all_stops_at_the_row_bound_and_keeps_requeued_rows_when_storage_f
         })
     };
     let broken = replay_all(first.clone(), 10, failing).await;
-    assert_eq!(broken.requeued.len(), 2);
-    assert_eq!(broken.aborted, Some(TIMEOUT));
+    assert_eq!(broken.replayed.len(), 2);
+    assert_eq!(broken.interrupted, Some(TIMEOUT));
     let resume = broken
         .next
         .expect("the cursor of the last page that was requeued");
@@ -220,15 +221,15 @@ async fn retry_all_prints_the_rows_requeued_before_an_in_page_interruption() {
     };
     let interrupted = |query: DeadLetterQuery| {
         let mut page = replay_page(&letters, &query, 5);
-        page.requeued.truncate(2);
+        page.replayed.truncate(2);
         page.next = Some(cursor(2));
         page.interrupted = Some(TIMEOUT);
         ready(Ok::<_, TaskControlError>(page))
     };
     let broken = replay_all(first, 10, interrupted).await;
-    assert_eq!(broken.requeued, [(id(1), id(101)), (id(2), id(102))]);
+    assert_eq!(broken.replayed, [(id(1), id(101)), (id(2), id(102))]);
     assert_eq!(
-        (broken.next, broken.aborted),
+        (broken.next, broken.interrupted),
         (Some(cursor(2)), Some(TIMEOUT))
     );
     let output = retry_outcome(broken, 10).unwrap();
@@ -242,17 +243,17 @@ async fn retry_all_prints_the_rows_requeued_before_an_in_page_interruption() {
 fn retry_keeps_the_new_ids_when_some_rows_fail() {
     let (old, new) = (id(1), id(2));
     let done = Replayed {
-        requeued: vec![(old, new)],
+        replayed: vec![(old, new)],
         ..Replayed::default()
     };
     let done = retry_outcome(done, 10).unwrap();
     assert!(!done.is_failed());
     assert_eq!(
         done.to_json(),
-        json!({"items": [{"old_id": old.to_string(), "new_id": new.to_string(), "error": null}], "next": null})
+        json!({"items": [{"old_id": old.to_string(), "new_id": new.to_string(), "error": null}], "next": null, "retried": 1})
     );
     let partial = Replayed {
-        requeued: vec![(old, new)],
+        replayed: vec![(old, new)],
         failed: vec![(new, "Task instance was not found".to_owned())],
         ..Replayed::default()
     };

@@ -70,7 +70,7 @@ async fn a_storage_outage_before_the_first_letter_fails_the_call_and_the_retry_r
         .requeues_before_failure
         .store(usize::MAX, Ordering::Release);
     let (replay, _) = replay_round(&service, query).await;
-    let replayed: Vec<TaskId> = replay.requeued.iter().map(|(old, _)| *old).collect();
+    let replayed: Vec<TaskId> = replay.replayed.iter().map(|(old, _)| *old).collect();
     assert_eq!(replayed, dead);
     assert!(replay.failed.is_empty());
     service.shutdown().await.unwrap();

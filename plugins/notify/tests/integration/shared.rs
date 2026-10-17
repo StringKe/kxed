@@ -67,7 +67,7 @@ async fn shared_database_contract() {
     let status = store.status().await.unwrap();
     assert_eq!((status[0].pending, status[0].dead_letters), (0, 1));
     let replay = store.replay_dead_letters(None, None, MAX_REPLAY_ROWS).await;
-    assert_eq!((replay.replayed, replay.error), (1, None));
+    assert_eq!((replay.replayed, replay.interrupted), (1, None));
     let again = relay.run_once(&running.app_state()).await.unwrap();
     assert_eq!((again.claimed, again.delivered), (1, 1));
     assert!(outbox_rows(&url).await.is_empty());

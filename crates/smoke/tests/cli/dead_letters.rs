@@ -52,7 +52,7 @@ fn dead_letters_are_listed_retried_and_purged_from_the_command_line() {
     assert_eq!(listed, ids);
     for row in rows(&page) {
         assert_eq!(row["name"], TASK, "{row}");
-        assert!(row["dead_at_ms"].is_u64(), "{row}");
+        assert!(row["failed_at_ms"].is_u64(), "{row}");
         assert!(
             row["message"].to_string().contains("ledger is closed"),
             "{row}"
@@ -92,6 +92,7 @@ fn dead_letters_are_listed_retried_and_purged_from_the_command_line() {
         "{retried}"
     );
     assert!(row["error"].is_null(), "{retried}");
+    assert_eq!(retried["retried"], 1, "{retried}");
     service.wait_settled(1);
 
     // 已重投过的 id 不再是死信：这一行带 error，结果照样写到 stdout，命令以 1 退出。
@@ -104,6 +105,7 @@ fn dead_letters_are_listed_retried_and_purged_from_the_command_line() {
         failed["new_id"].is_null() && failed["error"].is_string(),
         "{stale}"
     );
+    assert_eq!(stale["retried"], 0, "{stale}");
 
     let refused = cli(&work, &["task", "dead", "purge", &ids[1]]);
     refused.expect_code(64);

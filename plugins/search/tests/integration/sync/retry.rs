@@ -94,7 +94,7 @@ pub async fn failures_move_to_dead_letter_and_replay(fixture: &Fixture) {
         .replay_dead_letters(Item::INDEX, None, MAX_REPLAY_ROWS)
         .await;
     assert_eq!(
-        (replay.replayed, replay.next, replay.error),
+        (replay.replayed, replay.next, replay.interrupted),
         (1, None, None)
     );
     let status = fixture.search.sync_status(Item::INDEX).await.unwrap();

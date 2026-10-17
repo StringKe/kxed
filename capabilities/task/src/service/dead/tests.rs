@@ -13,7 +13,7 @@ fn dead_letter_and_backlog_read_models_serialize_to_the_documented_json() {
         letters: vec![DeadLetter {
             id,
             name: "mail".to_owned(),
-            dead_at: UNIX_EPOCH + Duration::from_millis(1_234),
+            failed_at: UNIX_EPOCH + Duration::from_millis(1_234),
             failure: Some(DeadLetterFailure {
                 code: "smtp_down",
                 message: "relay refused".to_owned(),
@@ -24,7 +24,7 @@ fn dead_letter_and_backlog_read_models_serialize_to_the_documented_json() {
     let letter = json!({
         "id": id.to_string(),
         "name": "mail",
-        "dead_at_ms": 1_234,
+        "failed_at_ms": 1_234,
         "failure": { "code": "smtp_down", "message": "relay refused" },
     });
     assert_eq!(
@@ -33,14 +33,14 @@ fn dead_letter_and_backlog_read_models_serialize_to_the_documented_json() {
     );
 
     let replay = DeadLetterReplay {
-        requeued: vec![(id, replaced)],
+        replayed: vec![(id, replaced)],
         failed: vec![(replaced, TaskControlError::NotFound)],
         next: None,
         interrupted: None,
     };
     let finished = serde_json::to_value(&replay).unwrap();
     assert_eq!(
-        finished["requeued"],
+        finished["replayed"],
         json!([{ "id": id.to_string(), "task_id": replaced.to_string() }])
     );
     assert_eq!(finished["failed"][0]["id"], replaced.to_string());

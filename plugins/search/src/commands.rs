@@ -165,7 +165,7 @@ fn retry_outcome(index: String, replay: DeadLetterReplay) -> Result<Output, AppE
             "stopped after {MAX_REPLAY_ROWS} dead letters; pass next to --all --after to continue"
         ));
     }
-    match replay.error {
+    match replay.interrupted {
         Some(error) if replay.replayed == 0 => Err(error.into()),
         Some(error) => Ok(Output::from(record).interrupted(error)),
         None => Ok(record.into()),
@@ -184,7 +184,7 @@ mod tests {
         let interrupted = DeadLetterReplay {
             replayed: 500,
             next: None,
-            error: Some(SearchError::Unavailable),
+            interrupted: Some(SearchError::Unavailable),
         };
         let output = retry_outcome("articles".to_owned(), interrupted).unwrap();
         assert!(output.is_failed());
@@ -197,14 +197,14 @@ mod tests {
         let stopped = DeadLetterReplay {
             replayed: 10_000,
             next: Some(42),
-            error: None,
+            interrupted: None,
         };
         let output = retry_outcome("articles".to_owned(), stopped).unwrap();
         assert!(!output.is_failed());
         assert_eq!(output.to_json()["next"], json!(42));
 
         let nothing = DeadLetterReplay {
-            error: Some(SearchError::Unavailable),
+            interrupted: Some(SearchError::Unavailable),
             ..DeadLetterReplay::default()
         };
         assert!(retry_outcome("articles".to_owned(), nothing).is_err());

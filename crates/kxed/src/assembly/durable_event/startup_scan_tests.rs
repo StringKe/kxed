@@ -76,7 +76,7 @@ fn only_letters_that_may_be_stranded_are_read_back() {
     let letter = |code: Option<&'static str>| DeadLetter {
         id: TaskId::from_bytes([7; 16]),
         name: DURABLE_EVENT_NAME.to_owned(),
-        dead_at: SystemTime::UNIX_EPOCH,
+        failed_at: SystemTime::UNIX_EPOCH,
         failure: code.map(|code| DeadLetterFailure {
             code,
             message: String::new(),

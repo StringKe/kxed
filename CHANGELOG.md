@@ -6,6 +6,7 @@
 
 ### 破坏性变化
 
+- Task、notify 与 search 死信的共有字段改为同名：Task `DeadLetter` 的 `dead_at`（JSON `dead_at_ms`）改为 `failed_at`（`failed_at_ms`），`task dead list` 的列随之改名；Task `DeadLetterReplay` 的 `requeued` 改为 `replayed`，notify 与 search `DeadLetterReplay` 的 `error` 改为 `interrupted`；`task dead retry --json` 新增重投成功的行数 `retried`。见 [dead-letter-shapes](docs/UPGRADING.md#dead-letter-shapes)。
 - Kubernetes 通用基座 `deploy/k8s/template` 与 `deploy/k8s/base` 的 `app.kubernetes.io/name` 改为中性名 `kxed-app`，占位 image 改为 `kxed-app:local`；示例 overlay 经 `deploy/k8s/full-backend` component 换回 `kxed-example-full-backend` 与 `kxed-full-backend`，渲染结果不变。自有应用 overlay 的 `images` 改按 `kxed-app` 替换，并用 `labels` 加 `includeSelectors: true` 换成自己的应用名。见 [k8s-template-labels](docs/UPGRADING.md#k8s-template-labels)。
 - `kxed-plugin-cache` 与 `kxed-plugin-security` 选 Redis 后端的 feature `redis` 改为 `storage-redis`，与 session、auth、Task 一致；facade 的 `cache-redis`、`security-redis` 与 `cluster-backends` 不变。见 [cache-security-storage-features](docs/UPGRADING.md#cache-security-storage-features)。
 - benchmark 与 AWS 脚本的环境变量统一为 `KXED_BENCH_<工具或域>_*`：`KXED_N`、`KXED_FABRIC_NODE_BIN` 改为 `KXED_BENCH_FABRIC_N`、`KXED_BENCH_FABRIC_NODE_BIN`，`KXED_SURFACES_*`、`KXED_SOAK_*`、`KXED_DISPATCH_*`、`KXED_SATURATE_*`、`KXED_RESIDENT_*`、`KXED_AWS_*` 加 `KXED_BENCH_` 前缀，`kxed-gates` 的子进程变量改为 `KXED_BENCH_GATES_*`。见 [bench-variable-names](docs/UPGRADING.md#bench-variable-names)。
@@ -350,6 +351,7 @@
 
 ### 新增
 
+- 命令输出 `Table::field(key, value)` 给分页表加汇总字段：`--json` 写在 `items`、`next` 同级，文本模式在 `next` 之后各占一行；`task dead retry` 用它输出 `retried`。
 - Fly 资源名、失败文案与账户页随页面语言切换：`ResourceContract::localized_label` 与 `localized_plural_label` 给导航、页头、按钮与通知用的资源名，`ResourceError::translated` 带上应用 `Builtin` 目录的文案，`BuiltinMessage::text(locale)` 在 render 之外取同一条文案；登录、二次验证与账户页按 `kxed_locale` cookie 与 `Accept-Language` 在 `livecell.i18n.supported` 里协商，文案来自新增的 `fly-account-*` 条目。fly-tenant 的订单界面、字段限制说明与顶栏账户菜单随之有中英两份。见 [Fly 界面语言](docs/FLY.md#界面语言)。
 - `TestApp` 新增 `assert_emitted_times`、`assert_nothing_emitted`、`assert_broadcast_times`、`assert_nothing_broadcast`、`assert_pushed_times` 与 `assert_nothing_pushed`，Event、broadcast、push 三族与 Task 的 `assert_submitted`、`assert_submitted_times`、`assert_nothing_submitted` 一一对应。见 [testing README](crates/kxed/src/testing/README.md#eventbroadcast-与-push-断言)。
 - 对应用公开句柄的官方 plugin 都有 ctx 访问器，handler 不再按类型 `require_state` 取官方句柄：`ctx.cache_scope()`（cache）、`AppCtxSession` 的 `ctx.session_scope()` 与 `ctx.session_reader()`（session，facade prelude 在 `session` feature 下引入）、`ctx.db_dialect()` 与 `ctx.db_connections()`（seaorm）、`ctx.livecell_uploads()`（`livecell-object-store`）、`ctx.residents()`（返回 `ResidentService`，运维命令进程里 503 `resident_closed`）与 `AppCtxAccess` 的 `ctx.http_drain_signal()`。`AppCtxI18n` 与 `AppCtxTemplates` 移到各自 crate 的 `src/ctx.rs`，导出路径不变。见 [HTTP 的上下文的方法](docs/guide/02-http.md#上下文的方法)。

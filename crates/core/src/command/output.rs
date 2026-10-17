@@ -122,6 +122,7 @@ pub struct Table {
     paged: bool,
     empty: Cow<'static, str>,
     notes: Vec<String>,
+    fields: Vec<(&'static str, Cell)>,
 }
 
 impl Table {
@@ -138,6 +139,7 @@ impl Table {
             paged: false,
             empty: Cow::Borrowed("No results."),
             notes: Vec::new(),
+            fields: Vec::new(),
         }
     }
 
@@ -187,6 +189,21 @@ impl Table {
         &self.notes
     }
 
+    /// 分页结果的汇总字段，例如 retry 的 `retried`：JSON 写在 `items`、`next` 同级，文本模式在 `next` 之后各占一行 `<key>: <value>`。
+    #[must_use]
+    pub fn field(mut self, key: &'static str, value: impl Into<Cell>) -> Self {
+        debug_assert!(
+            self.paged && is_snake_case(key) && !["items", "next"].contains(&key),
+            "table fields need a paged table and a snake_case key other than items and next: {key}"
+        );
+        self.fields.push((key, value.into()));
+        self
+    }
+
+    pub fn fields(&self) -> &[(&'static str, Cell)] {
+        &self.fields
+    }
+
     pub fn columns(&self) -> &[&'static str] {
         &self.columns
     }
@@ -222,6 +239,9 @@ impl Table {
             "next".to_owned(),
             self.next.clone().map_or(Value::Null, Value::String),
         );
+        for (key, cell) in &self.fields {
+            page.insert(cell.json_key(key).into_owned(), cell.json());
+        }
         Value::Object(page)
     }
 }

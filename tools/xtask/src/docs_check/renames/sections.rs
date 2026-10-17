@@ -104,6 +104,7 @@ pub(in crate::docs_check) const CURRENT_SECTIONS: &[(&str, &str)] = &[
     ("kxed.toml", "config-format"),
     ("config/<env>.toml", "config-format"),
     ("requeue_all_dead", "dead-letter-replay"),
+    ("dead_at_ms", "dead-letter-shapes"),
     ("DeclaredIdentity", "declared-names-report"),
     ("IdentityKind", "declared-names-report"),
     ("ConfigReport::identities", "declared-names-report"),

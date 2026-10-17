@@ -56,13 +56,13 @@ impl Default for DeadLetterQuery {
 }
 
 /// 一条死信与它最后一次失败的 code 和文本；类型化的失败结果用 `TaskService::lookup_task` 取回 handle 后读 `outcome()`。
-/// JSON 是 `{"id", "name", "dead_at_ms", "failure"}`，`id` 是文本形式，`dead_at_ms` 是 Unix 毫秒。
+/// JSON 是 `{"id", "name", "failed_at_ms", "failure"}`，`id` 是文本形式，`failed_at_ms` 是 Unix 毫秒。
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct DeadLetter {
     pub id: TaskId,
     pub name: String,
-    #[serde(rename = "dead_at_ms", serialize_with = "millis_of")]
-    pub dead_at: SystemTime,
+    #[serde(rename = "failed_at_ms", serialize_with = "millis_of")]
+    pub failed_at: SystemTime,
     /// 结果已被回收、读不出来、类型不在本 binary，或整页读取超过 `tasks.control_timeout` 时为 `None`；后者重读该页即可。
     pub failure: Option<DeadLetterFailure>,
 }
@@ -125,7 +125,7 @@ impl TaskService {
             .map(|(letter, failure)| DeadLetter {
                 id: letter.id,
                 name: letter.task_type.name,
-                dead_at: SystemTime::UNIX_EPOCH
+                failed_at: SystemTime::UNIX_EPOCH
                     + Duration::from_millis(u64::try_from(letter.dead_unix_millis).unwrap_or(0)),
                 failure,
             })

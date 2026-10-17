@@ -94,7 +94,7 @@ pub(super) fn listed(
 }
 
 pub(super) fn letters_table(letters: Vec<DeadLetter>, next: Option<DeadLetterCursor>) -> Table {
-    let mut table = Table::new(["id", "name", "dead_at", "code", "message"])
+    let mut table = Table::new(["id", "name", "failed_at", "code", "message"])
         .paged(next.map(|cursor| cursor.to_string()))
         .empty("No dead letters.");
     for letter in letters {
@@ -105,7 +105,7 @@ pub(super) fn letters_table(letters: Vec<DeadLetter>, next: Option<DeadLetterCur
         table.push((
             letter.id,
             letter.name,
-            letter.dead_at,
+            letter.failed_at,
             Cell::opt(code),
             Cell::opt(message),
         ));

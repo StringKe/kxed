@@ -132,12 +132,12 @@ async fn select<C: ConnectionTrait>(
 }
 
 /// 一次重放的结果。`replayed` 是放回 outbox 的条数；`next` 非空表示因单次上界停下、后面还有死信，把它传给下一次的 `after`；
-/// `error` 是中途的存储错误：此前各批已经提交并从死信表删除，`replayed` 仍然有效，同样的参数再调用一次即续接。
+/// `interrupted` 是中途的存储错误：此前各批已经提交并从死信表删除，`replayed` 仍然有效，同样的参数再调用一次即续接。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DeadLetterReplay {
     pub replayed: u64,
     pub next: Option<u64>,
-    pub error: Option<NotifyError>,
+    pub interrupted: Option<NotifyError>,
 }
 
 /// 重放按新的 outbox 序号重新入队，尝试次数从零开始。只处理调用开始时已有的死信，至多 `max_rows` 条：
@@ -150,7 +150,7 @@ pub(crate) async fn replay(
 ) -> DeadLetterReplay {
     let mut done = DeadLetterReplay::default();
     if let Err(error) = replay_until(db, channel, after, max_rows, &mut done).await {
-        done.error = Some(error);
+        done.interrupted = Some(error);
     }
     done
 }
@@ -167,7 +167,7 @@ pub(crate) async fn replay_ids(db: &DatabaseConnection, ids: &[u64]) -> DeadLett
         match requeued {
             Ok(count) => done.replayed += count,
             Err(error) => {
-                done.error = Some(error);
+                done.interrupted = Some(error);
                 break;
             }
         }

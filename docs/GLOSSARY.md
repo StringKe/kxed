@@ -2,7 +2,7 @@
 
 kxed 文档里反复出现的术语在这里各给一句定义和主文档位置。定义只说明是什么，行为细节以主文档为准。
 
-`generation`、`kind`、`key`、`notify`、`Notification`、`policy`、`routes`、`scheme`、`tenant`、`webhook` 与「删除账户」各有几个含义，文末的[多义词](#多义词)逐条分开；`AccountLogin` 与 `TotpRekey` 在 auth 与 Fly 各有一份同形的类型，见[平行类型](#平行类型)；多义词一节另说明 `push`、`broadcast` 与 `notify` 怎么选。术语按读者分三节：写业务代码的人读第一节；部署和值班的人再读第二节；第三节是框架内部机制，排查 Fabric 与放置问题或改框架时才需要。第一节又分两部分：只写 HTTP、WebSocket、Task、Event 与 Resident 的后端读「后端能力」，用 Livecell、SDUI 或 Fly 写页面时再读「Livecell、SDUI 与 Fly」。每张表里英文术语按字母序在前，中文术语按拼音序在后。
+`generation`、`kind`、`key`、`notify`、`Notification`、`policy`、`routes`、`scheme`、`tenant`、`webhook` 与「删除账户」各有几个含义，文末的[多义词](#多义词)逐条分开；`AccountLogin` 与 `TotpRekey` 在 auth 与 Fly 各有一份同形的类型，`DeadLetter`、`DeadLetterReplay` 与 `RelayReport` 在 Task、notify、search 之间共有字段同名，见[平行类型](#平行类型)；多义词一节另说明 `push`、`broadcast` 与 `notify` 怎么选。术语按读者分三节：写业务代码的人读第一节；部署和值班的人再读第二节；第三节是框架内部机制，排查 Fabric 与放置问题或改框架时才需要。第一节又分两部分：只写 HTTP、WebSocket、Task、Event 与 Resident 的后端读「后端能力」，用 Livecell、SDUI 或 Fly 写页面时再读「Livecell、SDUI 与 Fly」。每张表里英文术语按字母序在前，中文术语按拼音序在后。
 
 第一次用 kxed、跟着 [上手教程](guide/README.md) 写单进程应用时，先读这 9 条就够：facade、Reject、CallFailure、[失败分类](#失败分类)（NotExecuted、Indeterminate、Settled）、Resident、topic、Uid、name（跨进程名字）、持久模式。其余条目在用到对应能力或排查时再查；跑多进程前再读第二节的 seeds、expected_nodes、quorum、degraded、readiness、takeover settled 与进程内承认。
 
@@ -206,6 +206,16 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | `TotpRekey` | `SeaOrmAccounts::rekey_totp` 的结果，字段 `rekeyed` 与 `unreadable`，`auth totp rekey` 输出它 | `AccountAdmin::rekey_totp` 的结果，字段相同，`fly totp rekey` 输出它 |
 
 两套账户表上的方法同样按同一组名字对齐，完整对照见 [LAYOUT 的两套账户表对照](LAYOUT.md#两套账户表对照)。
+
+下面的名字在 Task、notify 与 search 各有一份：三者各自持久化自己的死信与 outbox，载荷不同，id 的类型随存储不同（Task 是 `TaskId`，另两处是 `u64` 行号）。共有字段同名同义，同时 glob 导入时按路径写。
+
+| 名字 | 共有字段 | Task（`kxed::task`） | notify（`kxed::plugins::notify`） | search（`kxed::plugins::search::sync`） |
+| --- | --- | --- | --- | --- |
+| `DeadLetter` | `id`；`failed_at`（进入死信的时刻，JSON 与命令列写 `failed_at_ms`） | `name` 与最后一次失败的 `failure`（`code`、`message`） | `outbox_id`、`notification_id`、`channel`、`recipient`、`name`、`body`、`reason`、`attempts` | `index`、`key`、`seq`、`reason`、`attempts` |
+| `DeadLetterReplay` | `replayed`（已重放的部分）、`next`（下一次调用的 `after`）、`interrupted`（中途的存储错误，此前已重放的部分仍然有效） | `replayed` 是 `(旧 id, 新 TaskId)` 列表，另有记录解不开而没能重放的 `failed`；实现 `Serialize` | `replayed` 是放回 outbox 的条数 | `replayed` 是重新入队的 key 数 |
+| `RelayReport` | `claimed`、`retried`、`dead_lettered`、`unavailable` | 没有 relay | `delivered`、`offline`、`unconfirmed`、`released` | `keys`、`applied`、`ignored`、`reissued`、`abandoned`、`written` |
+
+三条 retry 命令的 `--json` 都带重投成功的条数 `retried` 与续接用的 `next`：`task dead retry` 另有逐行的 `items`（`old_id`、`new_id`、`error`），`search dead retry` 另有 `index`。
 
 ## 多义词
 

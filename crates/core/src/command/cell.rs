@@ -57,7 +57,7 @@ impl Cell {
         }
     }
 
-    /// JSON 里这个单元格所用的键：时间列是 `<column>_ms`，与死信 `dead_at_ms` 同一写法。
+    /// JSON 里这个单元格所用的键：时间列是 `<column>_ms`，与死信 `failed_at_ms` 同一写法。
     pub fn json_key<'a>(&self, column: &'a str) -> Cow<'a, str> {
         match self {
             Self::Time(_) => Cow::Owned(format!("{column}_ms")),

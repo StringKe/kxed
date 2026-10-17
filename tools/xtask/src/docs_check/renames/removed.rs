@@ -92,6 +92,7 @@ pub(in crate::docs_check) const REMOVED: &[(&str, &str)] = &[
     ("expected_version", "TaskLookupError::SchemaMismatch.expected_name"),
     ("actual_version", "TaskLookupError::SchemaMismatch.actual_name"),
     ("requeue_all_dead", "TaskService::requeue_dead_letters"),
+    ("dead_at_ms", "failed_at_ms"),
     ("DeclaredIdentity", "DeclaredName"),
     ("IdentityKind", "NameKind"),
     ("ConfigReport::identities", "ConfigReport::names"),

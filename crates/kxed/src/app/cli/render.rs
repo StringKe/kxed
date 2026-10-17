@@ -283,6 +283,9 @@ impl Console {
         if let Some(next) = table.next() {
             let _ = writeln!(self.out, "next: {}", cell(next));
         }
+        for (key, value) in table.fields() {
+            let _ = writeln!(self.out, "{key}: {}", cell(&value.text()));
+        }
     }
 
     fn record(&mut self, record: &Record) {

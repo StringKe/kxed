@@ -192,7 +192,7 @@ async fn dead_letters_are_listed_in_pages_and_requeued_from_the_command_line() {
     let second = first["items"][1]["id"].as_u64().expect("id");
     let bounded = search.replay_dead_letters(Poison::INDEX, None, 1).await;
     assert_eq!(
-        (bounded.replayed, bounded.next, bounded.error),
+        (bounded.replayed, bounded.next, bounded.interrupted),
         (1, Some(second), None)
     );
     let retry = ["search", "dead", "retry"];

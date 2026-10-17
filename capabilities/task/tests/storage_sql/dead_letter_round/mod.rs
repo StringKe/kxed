@@ -139,7 +139,7 @@ pub async fn replay_round(
             })
             .await
             .unwrap();
-        merged.requeued.extend(page.requeued);
+        merged.replayed.extend(page.replayed);
         merged.failed.extend(page.failed);
         if page.next.is_none() {
             return (merged, calls);
@@ -166,10 +166,10 @@ pub async fn an_exactly_full_page_ends_the_round_without_an_empty_page(store: Ar
         calls, 1,
         "a full page with nothing after it ends the round without a next cursor"
     );
-    let replayed: Vec<TaskId> = replay.requeued.iter().map(|(old, _)| *old).collect();
+    let replayed: Vec<TaskId> = replay.replayed.iter().map(|(old, _)| *old).collect();
     assert_eq!(replayed, dead);
     assert!(replay.failed.is_empty());
-    for (_, replacement) in replay.requeued {
+    for (_, replacement) in replay.replayed {
         settle(&service, replacement).await;
     }
     service.shutdown().await.unwrap();
@@ -192,7 +192,7 @@ pub async fn a_broken_letter_fails_alone_and_refailures_wait_for_the_next_round(
         calls, 2,
         "three letters take one full page of two and a last page of one"
     );
-    let replayed: Vec<TaskId> = replay.requeued.iter().map(|(old, _)| *old).collect();
+    let replayed: Vec<TaskId> = replay.replayed.iter().map(|(old, _)| *old).collect();
     assert_eq!(replayed, [first, last]);
     assert_eq!(
         replay.failed,
@@ -201,7 +201,7 @@ pub async fn a_broken_letter_fails_alone_and_refailures_wait_for_the_next_round(
             TaskControlError::Storage(TaskStoreError::CorruptRecord)
         )]
     );
-    for (_, replacement) in &replay.requeued {
+    for (_, replacement) in &replay.replayed {
         assert_eq!(settle(&service, *replacement).await, TaskStatus::Dead);
     }
     let (again, calls) = replay_round(&service, query).await;
@@ -209,8 +209,8 @@ pub async fn a_broken_letter_fails_alone_and_refailures_wait_for_the_next_round(
         calls, 2,
         "the broken letter and two refailures take two pages again"
     );
-    let mut replacements: Vec<TaskId> = replay.requeued.iter().map(|(_, new)| *new).collect();
-    let mut replayed: Vec<TaskId> = again.requeued.iter().map(|(old, _)| *old).collect();
+    let mut replacements: Vec<TaskId> = replay.replayed.iter().map(|(_, new)| *new).collect();
+    let mut replayed: Vec<TaskId> = again.replayed.iter().map(|(old, _)| *old).collect();
     replacements.sort();
     replayed.sort();
     assert_eq!(replayed, replacements, "{again:?}");
@@ -233,7 +233,7 @@ pub async fn an_interruption_inside_a_page_keeps_the_requeued_pairs(store: Arc<d
         ..DeadLetterQuery::default()
     };
     let page = service.requeue_dead_letters(query.clone()).await.unwrap();
-    let replayed: Vec<TaskId> = page.requeued.iter().map(|(old, _)| *old).collect();
+    let replayed: Vec<TaskId> = page.replayed.iter().map(|(old, _)| *old).collect();
     assert_eq!(replayed, dead[..2]);
     assert_eq!(
         page.interrupted,
@@ -248,11 +248,11 @@ pub async fn an_interruption_inside_a_page_keeps_the_requeued_pairs(store: Arc<d
         })
         .await
         .unwrap();
-    let replayed: Vec<TaskId> = rest.requeued.iter().map(|(old, _)| *old).collect();
+    let replayed: Vec<TaskId> = rest.replayed.iter().map(|(old, _)| *old).collect();
     assert_eq!(replayed, dead[2..]);
     assert_eq!(rest.next, None);
     assert_eq!(rest.interrupted, None);
-    for (_, replacement) in page.requeued.into_iter().chain(rest.requeued) {
+    for (_, replacement) in page.replayed.into_iter().chain(rest.replayed) {
         settle(&service, replacement).await;
     }
     service.shutdown().await.unwrap();
@@ -305,7 +305,7 @@ pub async fn a_round_follows_the_storage_clock_when_the_application_clock_runs_a
     };
     for (index, letter) in dead.into_iter().enumerate() {
         let page = service.requeue_dead_letters(query.clone()).await.unwrap();
-        let [(old, replacement)] = page.requeued[..] else {
+        let [(old, replacement)] = page.replayed[..] else {
             panic!("one letter per page: {page:?}");
         };
         assert_eq!(old, letter);

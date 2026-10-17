@@ -7,32 +7,32 @@ use serde::Serializer;
 use std::time::{Duration, Instant};
 
 /// 一次 `requeue_dead_letters` 的结果，条目数不超过请求的 `limit`。
-/// JSON 是 `{"requeued": [{"id", "task_id"}], "failed": [{"id", "code", "message"}], "next", "interrupted": {"code", "message"} | null}`。
+/// JSON 是 `{"replayed": [{"id", "task_id"}], "failed": [{"id", "code", "message"}], "next", "interrupted": {"code", "message"} | null}`。
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct DeadLetterReplay {
     /// 已重放的死信 id 与接纳它的新 TaskId。
-    #[serde(serialize_with = "requeued_json")]
-    pub requeued: Vec<(TaskId, TaskId)>,
+    #[serde(serialize_with = "replayed_json")]
+    pub replayed: Vec<(TaskId, TaskId)>,
     /// 记录本身解不开（`Storage(CorruptRecord)` 或 `Storage(InvalidRecord)`）而没能重放的死信，它们仍是死信。
     #[serde(serialize_with = "failed_json")]
     pub failed: Vec<(TaskId, TaskControlError)>,
     /// 还有没处理的死信时是下一次调用的 `after`；为 `None` 时这一轮已处理完。
     pub next: Option<DeadLetterCursor>,
-    /// 处理过部分条目后遇到的存储、超时或停机错误；`requeued` 仍然有效，`next` 指向第一条没处理的死信。
+    /// 处理过部分条目后遇到的存储、超时或停机错误；`replayed` 仍然有效，`next` 指向第一条没处理的死信。
     #[serde(serialize_with = "interrupted_json")]
     pub interrupted: Option<TaskControlError>,
 }
 
-fn requeued_json<S: Serializer>(
+fn replayed_json<S: Serializer>(
     pairs: &[(TaskId, TaskId)],
     serializer: S,
 ) -> Result<S::Ok, S::Error> {
     #[derive(serde::Serialize)]
-    struct Requeued<'a> {
+    struct Replayed<'a> {
         id: &'a TaskId,
         task_id: &'a TaskId,
     }
-    serializer.collect_seq(pairs.iter().map(|(id, task_id)| Requeued { id, task_id }))
+    serializer.collect_seq(pairs.iter().map(|(id, task_id)| Replayed { id, task_id }))
 }
 
 fn failed_json<S: Serializer>(
@@ -103,7 +103,7 @@ impl TaskService {
                 break;
             }
             match self.requeue_dead(letter.id).await {
-                Ok(replaced) => replay.requeued.push((letter.id, replaced)),
+                Ok(replaced) => replay.replayed.push((letter.id, replaced)),
                 Err(TaskControlError::NotFound) => {}
                 Err(
                     error @ TaskControlError::Storage(

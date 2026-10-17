@@ -17,7 +17,7 @@
 | HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection)、[state-extractor](#state-extractor)、[http-route-conflict](#http-route-conflict)、[http-extractors](#http-extractors)、[multipart-extractor](#multipart-extractor)、[multipart-next-file](#multipart-next-file)、[idempotency-key-scope](#idempotency-key-scope)、[prelude-form](#prelude-form)、[router-layer](#router-layer)、[outbound-receive-redirect](#outbound-receive-redirect)、[outbound-public-targets](#outbound-public-targets)、[app-cookie-expiry](#app-cookie-expiry)、[channels-revalidation](#channels-revalidation)、[openapi-routes-one-path](#openapi-routes-one-path)、[openapi-route-docs](#openapi-route-docs)、[prelude-source-prefix](#prelude-source-prefix)、[h2-send-buffer-bytes](#h2-send-buffer-bytes)；已并入 csp 的 [csp-form-action](#csp-form-action)；已并入 idempotency-key-scope 的 [idempotency-key-anonymous-scope](#idempotency-key-anonymous-scope)；已并入 router-layer 的 [route-group-layer](#route-group-layer)、[method-route-layer-all-methods](#method-route-layer-all-methods) |
 | 上下文、错误与改名 | [database-errors](#database-errors)、[session-handle](#session-handle)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[app-err-violations](#app-err-violations)、[business-failure-class](#business-failure-class)、[config-repository-config](#config-repository-config)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[non-exhaustive-error-structs](#non-exhaustive-error-structs)、[renames](#renames)、[database-log-kinds](#database-log-kinds)、[after-side-effect-failure](#after-side-effect-failure)、[testing-submissions](#testing-submissions)、[testing-requests](#testing-requests)、[app-err-not-found](#app-err-not-found)、[same-names](#same-names)、[core-method-names](#core-method-names)、[error-code-names](#error-code-names)、[error-code-domains](#error-code-domains)、[task-resident-names](#task-resident-names)、[seaorm-redis-names](#seaorm-redis-names)、[session-names](#session-names)、[cache-generation-refresh-interval](#cache-generation-refresh-interval)、[object-store-names](#object-store-names)、[http-client-names](#http-client-names)、[search-notify-names](#search-notify-names)、[security-names](#security-names)、[metrics-snapshot-names](#metrics-snapshot-names)、[search-engine-names](#search-engine-names)、[predicate-names](#predicate-names) |
 | 宏与 Plugin API | [task-impl-block](#task-impl-block)、[macros](#macros)、[plugin-api](#plugin-api)、[async-handlers](#async-handlers)、[duplicate-capability-composite](#duplicate-capability-composite)、[seaorm-tenant-defaults](#seaorm-tenant-defaults)、[seaorm-cursor-columns](#seaorm-cursor-columns)、[found-binding](#found-binding) |
-| Task 与 Cron | [task-submit](#task-submit)、[task-output](#task-output)、[retry-idempotency](#retry-idempotency)、[payload-limits-default](#payload-limits-default)、[task-storage](#task-storage)、[task-input-errors](#task-input-errors)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday)、[cron-named](#cron-named)、[cron-preflight](#cron-preflight)、[cron-reconcile](#cron-reconcile)、[cron-generation](#cron-generation)、[cron-list-index](#cron-list-index)、[cron-policy-store](#cron-policy-store)、[task-backlog-status](#task-backlog-status)、[task-name-fields](#task-name-fields)、[task-retry-call-failure](#task-retry-call-failure)、[task-limit-errors](#task-limit-errors)、[task-retry-child-error](#task-retry-child-error)、[dead-letter-failure](#dead-letter-failure)、[cron-reconcile-error](#cron-reconcile-error)、[task-transaction-unsupported](#task-transaction-unsupported)、[task-transaction-wrong-database](#task-transaction-wrong-database)、[task-storage-open](#task-storage-open)、[dead-letter-replay](#dead-letter-replay)、[task-id-text](#task-id-text)、[task-spec-name](#task-spec-name)、[cron-read-error-not-copy](#cron-read-error-not-copy)、[dead-purge-bounded](#dead-purge-bounded)、[task-storage-database-default](#task-storage-database-default)、[cron-misfire-latest](#cron-misfire-latest)、[cron-catalog](#cron-catalog)、[task-control-plane](#task-control-plane)、[task-observability](#task-observability)、[maintenance-error](#maintenance-error)、[task-followers](#task-followers)、[task-unique-limits](#task-unique-limits)、[task-storage-declarations](#task-storage-declarations)、[task-envelope-request-id](#task-envelope-request-id)、[task-envelope-foreign-format](#task-envelope-foreign-format)、[task-unique-method](#task-unique-method)、[task-exclusive-method](#task-exclusive-method)、[task-envelope-previous-format](#task-envelope-previous-format)、[task-submit-key-only](#task-submit-key-only)、[within-table-identity](#within-table-identity)、[task-settings-fields](#task-settings-fields)、[task-error-codes](#task-error-codes)、[task-postgres-index-key](#task-postgres-index-key)、[task-registration-names](#task-registration-names)；已并入 task-id-text 的 [lookup-schedule-str](#lookup-schedule-str)；已并入 task-transaction-wrong-database 的 [task-transaction-identity](#task-transaction-identity)；已并入 dead-letter-replay 的 [dead-letter-replay-interrupted](#dead-letter-replay-interrupted)；已并入 cron-catalog 的 [cron-list-undeclared](#cron-list-undeclared) |
+| Task 与 Cron | [task-submit](#task-submit)、[task-output](#task-output)、[retry-idempotency](#retry-idempotency)、[payload-limits-default](#payload-limits-default)、[task-storage](#task-storage)、[task-input-errors](#task-input-errors)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday)、[cron-named](#cron-named)、[cron-preflight](#cron-preflight)、[cron-reconcile](#cron-reconcile)、[cron-generation](#cron-generation)、[cron-list-index](#cron-list-index)、[cron-policy-store](#cron-policy-store)、[task-backlog-status](#task-backlog-status)、[task-name-fields](#task-name-fields)、[task-retry-call-failure](#task-retry-call-failure)、[task-limit-errors](#task-limit-errors)、[task-retry-child-error](#task-retry-child-error)、[dead-letter-failure](#dead-letter-failure)、[cron-reconcile-error](#cron-reconcile-error)、[task-transaction-unsupported](#task-transaction-unsupported)、[task-transaction-wrong-database](#task-transaction-wrong-database)、[task-storage-open](#task-storage-open)、[dead-letter-replay](#dead-letter-replay)、[task-id-text](#task-id-text)、[task-spec-name](#task-spec-name)、[cron-read-error-not-copy](#cron-read-error-not-copy)、[dead-purge-bounded](#dead-purge-bounded)、[task-storage-database-default](#task-storage-database-default)、[cron-misfire-latest](#cron-misfire-latest)、[cron-catalog](#cron-catalog)、[task-control-plane](#task-control-plane)、[task-observability](#task-observability)、[maintenance-error](#maintenance-error)、[task-followers](#task-followers)、[task-unique-limits](#task-unique-limits)、[task-storage-declarations](#task-storage-declarations)、[task-envelope-request-id](#task-envelope-request-id)、[task-envelope-foreign-format](#task-envelope-foreign-format)、[task-unique-method](#task-unique-method)、[task-exclusive-method](#task-exclusive-method)、[task-envelope-previous-format](#task-envelope-previous-format)、[task-submit-key-only](#task-submit-key-only)、[within-table-identity](#within-table-identity)、[task-settings-fields](#task-settings-fields)、[task-error-codes](#task-error-codes)、[task-postgres-index-key](#task-postgres-index-key)、[task-registration-names](#task-registration-names)、[dead-letter-shapes](#dead-letter-shapes)；已并入 task-id-text 的 [lookup-schedule-str](#lookup-schedule-str)；已并入 task-transaction-wrong-database 的 [task-transaction-identity](#task-transaction-identity)；已并入 dead-letter-replay 的 [dead-letter-replay-interrupted](#dead-letter-replay-interrupted)；已并入 cron-catalog 的 [cron-list-undeclared](#cron-list-undeclared) |
 | Event | [events](#events)、[event-on-default](#event-on-default)、[emit-local-busy](#emit-local-busy)、[durable-handler-missing](#durable-handler-missing)、[event-fanout-names](#event-fanout-names)；已并入 events 的 [durable-emit](#durable-emit)、[durable-payload-limit](#durable-payload-limit)、[emit-durable-fanout](#emit-durable-fanout)、[emit-unified](#emit-unified)、[command-process-emit](#command-process-emit)；分别并入 events 与 broadcast-error 的 [event-publishing](#event-publishing) |
 | dispatch、push 与 broadcast | [dispatch-no-executor](#dispatch-no-executor)、[call-retry-run](#call-retry-run)、[push](#push)、[broadcast-error](#broadcast-error)；已并入 push 的 [push-offline](#push-offline) |
 | Resident | [resident-ref](#resident-ref)、[resident-call-future](#resident-call-future)、[resident-not-registered](#resident-not-registered)、[resident-activate-class](#resident-activate-class)、[resident-error-inherent-methods](#resident-error-inherent-methods)、[resident-not-declared](#resident-not-declared)、[resident-deactivate-ctx](#resident-deactivate-ctx)、[resident-result-alias](#resident-result-alias)、[resident-interrupted](#resident-interrupted)、[resident-config-keys](#resident-config-keys) |
@@ -3261,7 +3261,7 @@ rg -n '\bForm\b' -g '*.rs'
 
 `TaskService::requeue_all_dead(name)` 删除，换成按页重放的 `requeue_dead_letters(query)`：一次调用至多重放 `query.limit` 条，重放部分以一个 `tasks.control_timeout` 为预算，返回 `DeadLetterReplay { requeued, failed, next, interrupted }`。原来的方法先把全部死信 id 收进内存再串行重放，积压大时整次调用没有时长上界，放在 HTTP handler 里会被 `server.http.handler_timeout` 截断，已重放的新 TaskId 随之丢失；一条输入解不开的死信还会中断整批。现在记录解不开的条目记进 `failed`，其余照常重放。
 
-存储不可用、超时或停机这类整库错误发生在处理第一条之前时，调用返回 `Err`；发生在处理过任何条目之后时返回 `Ok`，`requeued` 与 `failed` 是已处理的部分，错误放在 `interrupted: Option<TaskControlError>`（JSON 是 `"interrupted": {"code", "message"}` 或 `null`），`next` 指向第一条没处理的死信，带它续跑不会重复重放。`task dead retry --all` 输出已重放的对照与 `next` 后按该错误退出。`DeadLetterQuery` 实现 `Deserialize`（省略的字段取缺省值），HTTP 路由直接写 `Query<DeadLetterQuery>`。
+存储不可用、超时或停机这类整库错误发生在处理第一条之前时，调用返回 `Err`；发生在处理过任何条目之后时返回 `Ok`，`requeued`（现名 `replayed`，见 [dead-letter-shapes](#dead-letter-shapes)）与 `failed` 是已处理的部分，错误放在 `interrupted: Option<TaskControlError>`（JSON 是 `"interrupted": {"code", "message"}` 或 `null`），`next` 指向第一条没处理的死信，带它续跑不会重复重放。`task dead retry --all` 输出已重放的对照与 `next` 后按该错误退出。`DeadLetterQuery` 实现 `Deserialize`（省略的字段取缺省值），HTTP 路由直接写 `Query<DeadLetterQuery>`。
 
 一轮的边界由框架定：`after` 为 `None` 的第一页读一次存储时钟，把边界写进返回的游标，后续页沿用，重放后再次失败的记录不算进这一轮，应用主机与数据库之间的时钟偏差不影响结果。
 
@@ -3280,7 +3280,7 @@ let mut query = DeadLetterQuery {
 };
 loop {
     let page = service.requeue_dead_letters(query.clone()).await?;
-    replayed.extend(page.requeued.into_iter().map(|(_, task)| task));
+    replayed.extend(page.replayed.into_iter().map(|(_, task)| task));
     if let Some(error) = page.interrupted {
         return Err(error.into());
     }
@@ -4585,13 +4585,13 @@ let replayed = search.replay_dead_letters("articles").await?;
 use kxed::plugins::search::sync::MAX_REPLAY_ROWS;
 
 let replay = search.replay_dead_letters("articles", None, MAX_REPLAY_ROWS).await;
-if let Some(error) = replay.error {
+if let Some(error) = replay.interrupted {
     return Err(error.into());
 }
 let replayed = replay.replayed;
 ```
 
-迁移：调用点补 `after` 与 `limit`，再看 `error`、`replayed` 与 `next`。要重放到底的脚本读 `search dead retry --json` 的 `next`，非 null 时带 `--after <next>` 再跑；这条命令后来改为按 id 或 `--all` 二选一，续接写 `--all --after <next>`，输出字段改为 `retried`，见 [search-notify-names](#search-notify-names)。`search dead list --limit` 大于 256 的脚本会以 64 退出，改成不超过 256 并按 `next` 翻页。
+迁移：调用点补 `after` 与 `limit`，再看 `interrupted`（原名 `error`，见 [dead-letter-shapes](#dead-letter-shapes)）、`replayed` 与 `next`。要重放到底的脚本读 `search dead retry --json` 的 `next`，非 null 时带 `--after <next>` 再跑；这条命令后来改为按 id 或 `--all` 二选一，续接写 `--all --after <next>`，输出字段改为 `retried`，见 [search-notify-names](#search-notify-names)。`search dead list --limit` 大于 256 的脚本会以 64 退出，改成不超过 256 并按 `next` 翻页。
 
 ## cron-list-undeclared
 
@@ -8567,4 +8567,45 @@ let panel = Panel::new("admin", "/t/{tenant}", accounts).tools(|viewer| UserMenu
 
 ```rust
 let panel = Panel::new("admin", "/t/{tenant}", accounts).tools(|ctx, viewer| ctx.render(UserMenu::make(viewer.subject().unwrap_or_default().to_string())));
+```
+
+## dead-letter-shapes
+
+引入提交：Unreleased
+
+Task、notify 与 search 各有一个 `DeadLetter` 和 `DeadLetterReplay`，同一含义的字段原来叫法不同：Task 死信的时刻叫 `dead_at`，另两处叫 `failed_at`；Task 重放结果里已重放的部分叫 `requeued`，另两处叫 `replayed`；中途的存储错误在 Task 叫 `interrupted`，另两处叫 `error`；`task dead retry --json` 也没有 notify 与 search 的 retry 都有的 `retried`。现在共有字段同名，对照见 [GLOSSARY 的平行类型](GLOSSARY.md#平行类型)。三张死信表的 SQL 结构不变。
+
+| 改动 | 迁移 |
+|---|---|
+| `kxed::task::DeadLetter` 的 `dead_at` 改为 `failed_at`，JSON 键 `dead_at_ms` 改为 `failed_at_ms`；`task dead list` 的列 `dead_at` 改为 `failed_at`，`--json` 里是 `failed_at_ms` | 改字段访问与结构体字面量；读 `task dead list --json` 或运维路由 JSON 的脚本改读 `failed_at_ms` |
+| `kxed::task::DeadLetterReplay` 的 `requeued` 改为 `replayed`，JSON 键同样改名 | 改字段访问与结构体字面量；读 JSON 的调用方改读 `replayed` |
+| notify 与 search 的 `DeadLetterReplay` 的 `error` 改为 `interrupted` | 改字段访问与结构体字面量 |
+| `task dead retry --json` 在 `items`、`next` 之外新增 `retried`，即重投成功的行数；文本模式在表后多一行 `retried: <n>` | 不需要改；统计重投条数的脚本可以直接读 `retried` |
+
+```bash
+rg -n 'dead_at|requeued|DeadLetterReplay|replay_dead_letters' -g '*.rs' -g '*.sh'
+```
+
+改前：
+
+```rust
+let page = service.requeue_dead_letters(query).await?;
+let replaced: Vec<TaskId> = page.requeued.iter().map(|(_, task)| *task).collect();
+let oldest = letters.first().map(|letter| letter.dead_at);
+let replay = search.replay_dead_letters("articles", None, MAX_REPLAY_ROWS).await;
+if let Some(error) = replay.error {
+    return Err(error.into());
+}
+```
+
+改后：
+
+```rust
+let page = service.requeue_dead_letters(query).await?;
+let replaced: Vec<TaskId> = page.replayed.iter().map(|(_, task)| *task).collect();
+let oldest = letters.first().map(|letter| letter.failed_at);
+let replay = search.replay_dead_letters("articles", None, MAX_REPLAY_ROWS).await;
+if let Some(error) = replay.interrupted {
+    return Err(error.into());
+}
 ```

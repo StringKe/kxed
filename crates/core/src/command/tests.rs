@@ -5,23 +5,25 @@ use std::time::{Duration, UNIX_EPOCH};
 
 #[test]
 fn paged_tables_render_items_and_next_with_time_keys_in_millis() {
-    let dead_at = UNIX_EPOCH + Duration::from_millis(1_700_000_000_123);
-    let table = Table::new(["id", "dead_at", "code"])
-        .row([Cell::from("t1"), Cell::from(dead_at), Cell::Null])
+    let failed_at = UNIX_EPOCH + Duration::from_millis(1_700_000_000_123);
+    let table = Table::new(["id", "failed_at", "code"])
+        .row([Cell::from("t1"), Cell::from(failed_at), Cell::Null])
         .row([
             Cell::from("t2"),
             Cell::from(None::<std::time::SystemTime>),
             Cell::from("boom"),
         ])
-        .paged(Some("c2".to_owned()));
+        .paged(Some("c2".to_owned()))
+        .field("retried", 1_u64);
     assert_eq!(
         Output::from(table).to_json(),
         json!({
             "items": [
-                {"id": "t1", "dead_at_ms": 1_700_000_000_123_u64, "code": null},
-                {"id": "t2", "dead_at_ms": null, "code": "boom"},
+                {"id": "t1", "failed_at_ms": 1_700_000_000_123_u64, "code": null},
+                {"id": "t2", "failed_at_ms": null, "code": "boom"},
             ],
             "next": "c2",
+            "retried": 1,
         })
     );
 }

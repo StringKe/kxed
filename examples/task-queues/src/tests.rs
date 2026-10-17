@@ -162,6 +162,7 @@ async fn dead_charges_are_listed_retried_and_purged_with_the_builtin_commands() 
     ];
     let rest = json_output(&command(&url, &all).await);
     assert_eq!(rest["items"].as_array().map(Vec::len), Some(1), "{rest}");
+    assert_eq!(rest["retried"], 1, "{rest}");
     assert_eq!(rest["items"][0]["old_id"], dead[2].to_string().as_str());
     let last = task_id(&rest["items"][0]["new_id"]);
     let empty = json_output(&command(&url, &["--json", "task", "dead", "list"]).await);
