@@ -155,7 +155,7 @@ fn public_live_message_in(warnings: &kxed_livecell::WarnWindow, error: &LiveErro
         }
         LiveErrorKind::Unavailable => {
             if let Some(suppressed) = warnings.admit() {
-                tracing::warn!(target: "kxed::livecell", code, detail = %error, suppressed, "{}", error.message());
+                tracing::warn!(target: "kxed::livecell", code, error = %error, suppressed, "{}", error.message());
             }
         }
         kind if kind.is_public() => {
@@ -163,7 +163,7 @@ fn public_live_message_in(warnings: &kxed_livecell::WarnWindow, error: &LiveErro
         }
         _ => {
             if let Some(suppressed) = warnings.admit() {
-                tracing::error!(target: "kxed::livecell", code, detail = %error, suppressed, "{}", error.message());
+                tracing::error!(target: "kxed::livecell", code, error = %error, suppressed, "{}", error.message());
             }
         }
     }
@@ -183,7 +183,7 @@ fn redact_in(
     detail: &impl std::fmt::Display,
 ) -> String {
     if let Some(suppressed) = warnings.admit() {
-        tracing::warn!(target: "kxed::livecell", detail = %detail, suppressed, "{public}");
+        tracing::warn!(target: "kxed::livecell", error = %detail, suppressed, "{public}");
     }
     public.to_string()
 }

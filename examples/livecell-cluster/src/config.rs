@@ -93,7 +93,7 @@ mod tests {
     /// 共享目录模式下两项都没有安全默认值：缺目录或密钥短于 32 字节时读 section 即失败，预检与 start 同一结论。
     #[cfg(not(feature = "object-store"))]
     #[test]
-    fn shared_dir_mode_refuses_a_missing_dir_or_a_short_secret() {
+    fn the_shared_dir_mode_refuses_a_missing_dir_or_a_short_secret() {
         let missing_dir = read(&[SHARED[1]]).err().unwrap().to_string();
         assert!(
             missing_dir.contains("livecell_cluster.shared_dir"),

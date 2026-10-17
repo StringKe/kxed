@@ -21,7 +21,7 @@ impl TaskService {
                 return;
             }
             Err(_) => {
-                tracing::warn!(budget = ?budget, "Task name census timed out; records left by renamed or removed declarations are not reported");
+                tracing::warn!(timeout_ms = budget.as_millis() as u64, "Task name census timed out; records left by renamed or removed declarations are not reported");
                 return;
             }
         };

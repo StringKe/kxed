@@ -3,7 +3,7 @@
 #![allow(unsafe_code)]
 use super::*;
 
-const CHILD: &str = "KXED_FABRIC_ACCEPT_BACKOFF_CHILD";
+const CHILD: &str = "KXED_TEST_FABRIC_CHILD_ACCEPT_BACKOFF";
 const TEST: &str =
     "handle::tests::accept_backoff::an_accept_failure_backs_off_and_the_listener_recovers";
 

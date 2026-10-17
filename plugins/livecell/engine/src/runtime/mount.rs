@@ -289,7 +289,7 @@ impl RuntimeInner {
     fn record_mount_timeout(&self, path: &str) {
         self.counters.mount_timeouts.fetch_add(1, Ordering::Relaxed);
         if let Some(suppressed) = self.counters.timeout_warnings.admit() {
-            tracing::warn!(target: "kxed::livecell", path, limit = ?self.config.command_timeout, suppressed, "livecell component mount exceeded its deadline");
+            tracing::warn!(target: "kxed::livecell", path, timeout_ms = self.config.command_timeout.as_millis() as u64, suppressed, "livecell component mount exceeded its deadline");
         }
     }
 

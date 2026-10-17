@@ -187,7 +187,7 @@ fn lua_long_comments_include_delimited_body_lines() {
 }
 
 #[test]
-fn shared_test_limits_are_defined_once() {
+fn the_shared_test_limits_are_defined_once() {
     let copy = format!("pub(super) {} EVENT_LIMIT: Duration = LIMIT;", "const");
     let literal = format!("let limit = Duration::from_secs({});", 55);
     let derived = format!("{} EVENT_LIMIT_SECS: u64 = 1;", "const");

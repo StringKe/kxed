@@ -1,8 +1,10 @@
 //! `docs/NAMING.md` 里能按路径或单行源码判定的命名规则。规则写不准时收窄规则，不按文件豁免；
 //! 确属例外的名字登记在 `exceptions`，NAMING.md 的例外表由 docs-check 对照同一份常量。
 
+mod browser;
 mod cases;
 pub(crate) mod exceptions;
+mod fields;
 mod methods;
 mod modules;
 mod types;
@@ -23,6 +25,7 @@ pub fn file_failures(path: &Path, lines: &[&str]) -> Vec<String> {
         return Vec::new();
     };
     let mut failures = vars::env_failures(name, lines);
+    failures.extend(browser::failures(name, lines));
     if !name.ends_with(".rs") {
         return failures;
     }
@@ -36,10 +39,12 @@ pub fn file_failures(path: &Path, lines: &[&str]) -> Vec<String> {
     if is_production(name) {
         failures.extend(types::failures(name, lines));
         failures.extend(methods::failures(name, lines));
+        failures.extend(fields::failures(name, lines));
         failures.extend(vars::span_failures(name, lines));
         failures.extend(modules::concatenated(name, lines));
     } else if name.starts_with("examples/") {
         failures.extend(types::config_failures(name, lines));
+        failures.extend(fields::failures(name, lines));
     }
     failures
 }
@@ -73,7 +78,11 @@ fn identifier(text: &str) -> &str {
 }
 
 #[cfg(test)]
+mod browser_tests;
+#[cfg(test)]
 mod cases_tests;
+#[cfg(test)]
+mod fields_tests;
 #[cfg(test)]
 mod methods_tests;
 #[cfg(test)]

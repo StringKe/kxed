@@ -140,7 +140,7 @@ key 由用户名与来源组成，攻击者换用户名时仍受来源维度约�
 | 项目 | 行为 |
 |---|---|
 | 计数器 | `name`、速率（次数与周期）与 `burst` 共同确定一个计数器，同名不同数值各自计数；`key` 在计数器内区分主体，应取自已认证的身份或服务端确定的值 |
-| 校验 | `name` 1..=128 bytes、不含空白与控制字符，次数与 `burst` 为 `1..=1000000`，周期为 1 秒到 24 小时且每次至少 1 微秒。`new`、`per_minute`、`per_hour`、`per` 是 `const fn`，名字收 `&'static str`，写成 `static` 时不合规直接编译失败、运行期调用时 panic；名字或数值来自运行期时用 `RateQuota::try_per(name, count, period, burst)`，不合规返回 `InvalidRateQuota` |
+| 校验 | `name` 1..=128 bytes、不含空白与控制字符，次数与 `burst` 为 `1..=1000000`，周期为 1 秒到 24 小时且每次至少 1 微秒。`new`、`per_minute`、`per_hour`、`per` 是 `const fn`，名字收 `&'static str`，写成 `static` 时不合规直接编译失败、运行期调用时 panic；名字或数值来自运行期时用 `RateQuota::try_per(name, count, period, burst)`，不合规返回 `RateQuotaError` |
 | 后端 | 与 HTTP 层相同：HTTP 层选中 Redis 时所有进程扣同一个计数，key 为 `kxed:security:rate:{key:<key 摘要>}:op:<name>:<次数>/<周期纳秒>ns:<burst>`（例如每分钟 1 次写成 `...:op:sms:1/60000000000ns:1`），`op:` 段与 HTTP 层的档位分开，计数器的划分与进程内后端一致；否则在进程内计数，N 个进程的整体上限是配置值的 N 倍，承认方式同上 |
 | 算法 | GCRA，计数器只存理论到达时刻，按微秒计时。Redis 后端用一个 Lua 脚本完成读、判定与写回，存储格式与 HTTP 层相同；进程内后端用同一套换算自己存理论到达时刻，因为 governor 不提供只读查询与按 key 删除 |
 | 进程内容量 | 容量规则与 HTTP 分档限流相同：key 按 64 位 hash 计数，不并入 `rate_key_buckets` 个 bucket，不同账户不共用额度；每个计数器最多跟踪 65536 个 key；满表时已在表中的 key 照常计数，新 key 触发一次回收已回满的 key，回收后仍满则新 key 返回 `Unavailable`，两次回收至少间隔 1 秒，间隔内满表直接拒绝新 key 而不扫表。`key` 若由未认证请求决定（例如登录表单里的用户名），攻击者在额度回满前用大量不同取值填满计数表后，所有新主体都会收到 `Unavailable`，这类入口应按来源限流或改用认证后的身份作 key；不同计数器最多 64 个，超出同样返回 `Unavailable`，计数器定义应是代码里的常量 |

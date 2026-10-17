@@ -22,7 +22,7 @@ impl LivecellRuntime {
                 target: "kxed::livecell",
                 operation = failure.operation,
                 command_target = %failure.target,
-                detail = %failure.error,
+                error = %failure.error,
                 suppressed,
                 "livecell component failed after a written field update"
             );
@@ -115,7 +115,7 @@ impl LivecellRuntime {
             .command_lock_timeouts
             .fetch_add(1, Ordering::Relaxed);
         if let Some(suppressed) = counters.timeout_warnings.admit() {
-            tracing::warn!(target: "kxed::livecell", page = %page, limit = ?self.inner.config.command_timeout, suppressed, "livecell command waited past its deadline for the page lock");
+            tracing::warn!(target: "kxed::livecell", page = %page, timeout_ms = self.inner.config.command_timeout.as_millis() as u64, suppressed, "livecell command waited past its deadline for the page lock");
         }
         RuntimeError::Busy {
             resource: "page command deadline",
@@ -129,7 +129,7 @@ impl LivecellRuntime {
             .command_lock_timeouts
             .fetch_add(1, Ordering::Relaxed);
         if let Some(suppressed) = counters.timeout_warnings.admit() {
-            tracing::warn!(target: "kxed::livecell", page = %page, limit = ?self.inner.config.command_timeout, suppressed, "livecell command spent over half its deadline waiting for the page lock and was not executed");
+            tracing::warn!(target: "kxed::livecell", page = %page, timeout_ms = self.inner.config.command_timeout.as_millis() as u64, suppressed, "livecell command spent over half its deadline waiting for the page lock and was not executed");
         }
         RuntimeError::Busy {
             resource: "page command deadline",
@@ -145,7 +145,7 @@ impl LivecellRuntime {
         let counters = &self.inner.counters;
         counters.command_timeouts.fetch_add(1, Ordering::Relaxed);
         if let Some(suppressed) = counters.timeout_warnings.admit() {
-            tracing::warn!(target: "kxed::livecell", page = %page, kind = ?kind, limit = ?self.inner.config.command_timeout, drop_error = ?drop_error, suppressed, "livecell command exceeded its deadline");
+            tracing::warn!(target: "kxed::livecell", page = %page, kind = ?kind, timeout_ms = self.inner.config.command_timeout.as_millis() as u64, error = drop_error.as_ref().map(tracing::field::display), suppressed, "livecell command exceeded its deadline");
         }
     }
 }

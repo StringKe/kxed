@@ -31,6 +31,36 @@ fn abbreviated_and_misused_suffixes_fail() {
 }
 
 #[test]
+fn public_error_types_end_with_error() {
+    let source = [
+        "#[derive(Clone, Copy, Debug, thiserror::Error)]",
+        "#[error(\"quota is invalid\")]",
+        "pub struct InvalidQuota;",
+        "#[derive(Debug, Error)]",
+        "pub enum PaymentRejection {}",
+        "pub struct LocalPushRefused;",
+        "impl std::error::Error for LocalPushRefused {}",
+        "pub enum TaskFailure<E> {}",
+        "impl<E> std::error::Error for TaskFailure<E> {}",
+        "#[derive(Debug, thiserror::Error)]",
+        "pub enum CodecError {}",
+        "pub struct Outcome;",
+        "impl fmt::Display for Outcome {}",
+        "pub struct SchemaSource;",
+        "pub struct InvoiceSource;",
+    ];
+    assert_eq!(
+        failures("crates/x/src/lib.rs", &source),
+        [
+            "crates/x/src/lib.rs:3: struct `InvalidQuota` implements std::error::Error; name public error types `<Domain>Error`",
+            "crates/x/src/lib.rs:5: enum `PaymentRejection` implements std::error::Error; name public error types `<Domain>Error`",
+            "crates/x/src/lib.rs:6: struct `LocalPushRefused` implements std::error::Error; name public error types `<Domain>Error`",
+            "crates/x/src/lib.rs:15: struct `InvoiceSource` ends with `Source`, which names a trait that provides a value; an enum telling where a value came from ends with `Origin`",
+        ]
+    );
+}
+
+#[test]
 fn config_sections_end_with_config() {
     let source = [
         "#[derive(Debug, Deserialize, ConfigSection)]",

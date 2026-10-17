@@ -71,8 +71,8 @@ async fn contract(url: &str) {
             "--ignored",
         ])
         .env("KXED_TEST_AUTH_DATABASE_URL", url)
-        .env("KXED_AUTH_CHILD_NAMESPACE", &namespace)
-        .env("KXED_AUTH_CHILD_TOKEN", token.token.expose_secret())
+        .env("KXED_TEST_AUTH_CHILD_NAMESPACE", &namespace)
+        .env("KXED_TEST_AUTH_CHILD_TOKEN", token.token.expose_secret())
         .status()
         .unwrap();
     assert!(status.success(), "authentication subprocess failed");
@@ -98,8 +98,8 @@ async fn sqlite_connections_share_revocation_and_survive_reopen() {
 async fn shared_database_auth_contract() {
     let url =
         std::env::var("KXED_TEST_AUTH_DATABASE_URL").expect("set KXED_TEST_AUTH_DATABASE_URL");
-    if let Ok(namespace) = std::env::var("KXED_AUTH_CHILD_NAMESPACE") {
-        let token = std::env::var("KXED_AUTH_CHILD_TOKEN").unwrap();
+    if let Ok(namespace) = std::env::var("KXED_TEST_AUTH_CHILD_NAMESPACE") {
+        let token = std::env::var("KXED_TEST_AUTH_CHILD_TOKEN").unwrap();
         let database = Database::connect(options(&url)).await.unwrap();
         let auth = super::sessions(
             Arc::new(

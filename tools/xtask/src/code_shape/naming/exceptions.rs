@@ -1,15 +1,21 @@
 //! `docs/NAMING.md` 例外表里由机械规则读取的条目只在这里登记一次；code-shape、manifest-check 与 docs-check
 //! 都从这里取例外，docs-check 的 `naming_exceptions` 要求每个名字都出现在 NAMING.md 例外表的第一列。
 
-/// 允许违反类型后缀规则的公开类型：`AppErr` 是全仓核心名字，两个 `Context` 是只携带数据的行业名，两个 `Source` 取 HTML src 语义，
-/// `ChannelParams` 是频道模式匹配出的路由参数，不是选项包。
+/// 允许违反类型后缀规则的公开类型，逐个理由见 NAMING 例外表：核心名字 `AppErr`、只携带数据的两个 `Context`、
+/// 取 HTML src 语义与 type-erased 提供者的三个 `Source`、路由参数 `ChannelParams`，以及按行业叫法命名的错误类型。
 pub(crate) const TYPE_NAMES: &[&str] = &[
     "AppErr",
     "RequestContext",
     "TraceContext",
     "AssetSource",
     "AssetDescriptorSource",
+    "SchemaSource",
     "ChannelParams",
+    "Reject",
+    "TaskFailure",
+    "SideEffectFailure",
+    "ValidationRejection",
+    "Exit",
 ];
 
 /// （manifest 所在目录, package 名）：facade 本名、benchmark 与 fuzz 的包名、xtask 惯例与 livecell 四 crate 布局。

@@ -4,7 +4,7 @@
 use kxed::app::Exit;
 use kxed::prelude::*;
 
-const CHILD: &str = "KXED_TEST_UNDISPATCHED_CHILD";
+const CHILD: &str = "KXED_TEST_APP_CHILD_UNDISPATCHED";
 const TEST: &str = "undispatched_command::a_command_without_kxed_main_exits_64_without_serving";
 
 async fn child(addr_file: String) {

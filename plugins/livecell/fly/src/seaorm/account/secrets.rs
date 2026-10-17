@@ -17,15 +17,16 @@ pub struct TotpKey {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct InvalidTotpKey;
+#[non_exhaustive]
+pub struct TotpKeyError;
 
-impl fmt::Display for InvalidTotpKey {
+impl fmt::Display for TotpKeyError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str("TOTP key must be 64 hexadecimal characters")
     }
 }
 
-impl std::error::Error for InvalidTotpKey {}
+impl std::error::Error for TotpKeyError {}
 
 impl fmt::Debug for TotpKey {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -48,9 +49,9 @@ impl TotpKey {
     }
 
     /// `key` 是 64 个十六进制字符（32 字节）。
-    pub fn from_hex(key: &str) -> Result<Self, InvalidTotpKey> {
+    pub fn from_hex(key: &str) -> Result<Self, TotpKeyError> {
         let mut bytes = [0; 32];
-        const_hex::decode_to_slice(key, &mut bytes).map_err(|_| InvalidTotpKey)?;
+        const_hex::decode_to_slice(key, &mut bytes).map_err(|_| TotpKeyError)?;
         Ok(Self::new(bytes))
     }
 

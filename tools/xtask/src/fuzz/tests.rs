@@ -97,7 +97,7 @@ fn a_max_len_for_a_missing_target_or_an_unknown_selection_fails() {
 }
 
 #[test]
-fn shared_packages_must_keep_the_root_version_and_source() {
+fn the_shared_packages_must_keep_the_root_version_and_source() {
     let root = lock(&[
         ("bytes", "1.12.1", Some(REGISTRY)),
         ("kxed-event", "0.1.0", None),

@@ -167,13 +167,13 @@ fn every_scheme_verifies_what_it_signs_and_rejects_other_schemes_and_secrets() {
         }
         assert_eq!(
             Webhook::new(scheme, "").err(),
-            Some(InvalidWebhookSecret),
+            Some(WebhookSecretError),
             "{scheme}"
         );
     }
     assert_eq!(
         Webhook::new(WebhookScheme::StandardWebhooks, "whsec_not base64!").unwrap_err(),
-        InvalidWebhookSecret
+        WebhookSecretError
     );
 }
 

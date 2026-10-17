@@ -4,7 +4,9 @@
 use super::identifier;
 
 const PREFIXES: &[&str] = &["test_", "should_", "it_"];
-const SHARED: &[&str] = &["shared_database_", "shared_redis_"];
+/// `shared_` 只留给共享真实存储的合同用例，后面跟这几种存储之一。
+const SHARED: &str = "shared_";
+const STORES: &[&str] = &["database_", "redis_"];
 const ENTRY: &str = "_entry";
 const SHORT_WORDS: usize = 2;
 /// 测试属性与函数签名之间最多隔这么多行（其他属性与文档注释）。
@@ -58,12 +60,15 @@ fn function_name(line: &str) -> Option<&str> {
 
 fn problems(case: &str, ignored: bool) -> impl Iterator<Item = String> + '_ {
     let prefix = PREFIXES.iter().find(|prefix| case.starts_with(*prefix));
-    let shared = SHARED.iter().any(|prefix| case.starts_with(prefix));
+    let store = case.strip_prefix(SHARED);
+    let shared = store.is_some();
+    let unknown_store = store.is_some_and(|rest| !STORES.iter().any(|name| rest.starts_with(name)));
     let words = case.split('_').count();
     [
         prefix.map(|prefix| format!("starts with `{prefix}`; name the observed contract as a sentence")),
         case.contains("roundtrip").then(|| "writes `roundtrip`; write `round_trip`".to_owned()),
         (words <= SHORT_WORDS && !case.ends_with(ENTRY)).then(|| format!("has {words} word(s); name it as a sentence, or `<role>{ENTRY}` for a child-process entry")),
+        unknown_store.then(|| format!("starts with `{SHARED}` but names no shared store; `{SHARED}` is followed by one of {}", STORES.join(", "))),
         (shared && !ignored).then(|| "runs against a shared real store but has no #[ignore]; the rounds select it by name".to_owned()),
     ]
     .into_iter()

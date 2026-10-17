@@ -82,7 +82,11 @@ async fn claim_rounds(
         let Err(Ok(records)) = reply.send(claimed) else {
             return;
         };
-        tracing::warn!(elapsed = ?started.elapsed(), released = records.tasks.len(), "abandoned Task store claim finished; its leases are released");
+        tracing::warn!(
+            elapsed_ms = started.elapsed().as_millis() as u64,
+            released = records.tasks.len(),
+            "abandoned Task store claim finished; its leases are released"
+        );
         join_all(
             records
                 .tasks
@@ -100,7 +104,7 @@ async fn claim_rounds(
             match outcome.try_recv() {
                 Ok(claimed) => claimed,
                 Err(_) => {
-                    tracing::warn!(deadline = ?shared.settings.control_timeout(), "Task store claim exceeded the control deadline; its leases are released and the claim counts as Unavailable");
+                    tracing::warn!(timeout_ms = shared.settings.control_timeout().as_millis() as u64, "Task store claim exceeded the control deadline; its leases are released and the claim counts as Unavailable");
                     abandoned(shared, task).await
                 }
             }

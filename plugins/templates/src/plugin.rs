@@ -106,7 +106,7 @@ fn reloading(dir: PathBuf, setup: Option<EnvSetup>) -> PluginResult<Templates> {
         PluginError::message(format!("templates: autoreload environment: {error}"))
     })?;
     tracing::warn!(
-        recheck = ?crate::fingerprint::RECHECK,
+        recheck_ms = crate::fingerprint::RECHECK.as_millis() as u64,
         "templates.autoreload is on: a background thread rescans the template directory at every recheck interval and renders run one at a time; use it only in development"
     );
     Ok(templates)

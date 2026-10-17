@@ -53,7 +53,7 @@ fn a_fractional_environment_value_is_not_rounded_into_an_integer() {
 
 #[test]
 fn legacy_environment_is_rejected_only_inside_the_kxed_namespace() {
-    const CHILD_ROOT: &str = "KXED_CORE_LEGACY_ENV_CHILD_ROOT";
+    const CHILD_ROOT: &str = "KXED_TEST_CORE_CHILD_LEGACY_ENV_ROOT";
     if let Some(root) = std::env::var_os(CHILD_ROOT) {
         let unrelated = ConfigLoader::new().root(&root).read_files(false).load();
         assert!(unrelated.is_ok(), "{:?}", unrelated.err());

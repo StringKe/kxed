@@ -244,7 +244,7 @@ pub use delivery::{Traced, UserPushError};
 pub use direct::{tcp_pair, CountingHandler, EchoHandler};
 pub use placement::probe::PLACEMENT_PROBE_TTL;
 pub use placement::{DegradedReason, PlacementAgreement, ResidentHosts, SchedulerPlacement};
-pub use status::LocalPushInstalled;
+pub use status::LocalPushError;
 
 use kind_policy::{capabilities_allow_kind, kind_is_accepted, required_capability};
 use lifecycle::shutdown::session_departure_hook;

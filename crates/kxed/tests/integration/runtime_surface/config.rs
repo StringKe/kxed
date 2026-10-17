@@ -1,6 +1,6 @@
 #[test]
 fn invalid_task_concurrency_env_is_rejected() {
-    const CHILD_VALUE: &str = "KXED_TEST_TASK_CONCURRENCY_CHILD";
+    const CHILD_VALUE: &str = "KXED_TEST_TASK_CHILD_CONCURRENCY";
     if let Ok(value) = std::env::var(CHILD_VALUE) {
         let report = kxed::App::new().check_config();
         assert!(

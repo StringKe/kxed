@@ -212,7 +212,7 @@ async fn another_execution_instance_claims_a_producers_persistent_tasks() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn shared_storage_preserves_results_with_multiple_execution_instances() {
+async fn one_task_storage_preserves_results_with_multiple_execution_instances() {
     let store = task_store().await;
     let (_executor_one, seed, first) = start_remote_executor(Vec::new(), store.clone()).await;
     let (_executor_two, _seed_two, second) =

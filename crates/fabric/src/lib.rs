@@ -33,8 +33,8 @@ pub use handle::PLACEMENT_PROBE_TTL;
 #[cfg_attr(docsrs, doc(cfg(feature = "testing")))]
 pub use handle::{tcp_pair, CountingHandler, EchoHandler};
 pub use handle::{
-    DegradedReason, LocalPushInstalled, PlacementAgreement, ResidentHosts, SchedulerPlacement,
-    Traced, UserPushError,
+    DegradedReason, LocalPushError, PlacementAgreement, ResidentHosts, SchedulerPlacement, Traced,
+    UserPushError,
 };
 pub use metrics::Metrics;
 pub use parts::{EnvelopeParts, ReplyParts};

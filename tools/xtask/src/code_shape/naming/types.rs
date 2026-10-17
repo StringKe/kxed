@@ -24,6 +24,7 @@ const LOOKAROUND: usize = 16;
 
 pub(super) fn failures(name: &str, lines: &[&str]) -> Vec<String> {
     let mut failures = config_failures(name, lines);
+    let errors = error_impls(lines);
     for (index, line) in production(lines) {
         let trimmed = line.trim_start();
         let found = ITEMS
@@ -46,12 +47,17 @@ pub(super) fn failures(name: &str, lines: &[&str]) -> Vec<String> {
         if BARE_KINDS.contains(&type_name) {
             failures.push(format!("{at}: `{type_name}` has no domain prefix; facade re-exports are flat, write `<Domain>{type_name}`"));
         }
-        if item == "pub enum " && type_name.ends_with("Source") {
-            failures.push(format!("{at}: enum `{type_name}` ends with `Source`, which names a trait that provides a value; an enum telling where a value came from ends with `Origin`"));
+        let data = item.trim().trim_start_matches("pub ");
+        if matches!(data, "enum" | "struct") && type_name.ends_with("Source") {
+            failures.push(format!("{at}: {data} `{type_name}` ends with `Source`, which names a trait that provides a value; an enum telling where a value came from ends with `Origin`"));
+        }
+        let error = errors.contains(&type_name) || derives(lines, index, is_error_derive);
+        if matches!(data, "enum" | "struct") && error && !type_name.ends_with("Error") {
+            failures.push(format!("{at}: {data} `{type_name}` implements std::error::Error; name public error types `<Domain>Error`"));
         }
         if item == "pub struct "
             && type_name.ends_with("Settings")
-            && derives(lines, index, "Deserialize")
+            && derives(lines, index, |text| text.contains("Deserialize"))
         {
             failures.push(format!("{at}: `{type_name}` derives Deserialize; a deserialized config section ends with `Config`, `Settings` is the validated runtime form"));
         }
@@ -125,17 +131,40 @@ fn next_struct<'a>(code: &[(usize, &'a str)]) -> Option<(usize, &'a str)> {
     })
 }
 
-/// `index` 行之前紧挨着的属性里有没有 derive `trait_name`；遇到空行或上一项的结尾就停。
-fn derives(lines: &[&str], index: usize, trait_name: &str) -> bool {
+/// `index` 行之前紧挨着的属性行里有没有一行满足 `matches`；遇到空行或上一项的结尾就停。
+fn derives(lines: &[&str], index: usize, matches: impl Fn(&str) -> bool) -> bool {
     let start = index.saturating_sub(LOOKAROUND);
     for line in lines[start..index].iter().rev() {
         let trimmed = line.trim();
         if trimmed.is_empty() || trimmed.ends_with('}') || trimmed.ends_with(';') {
             return false;
         }
-        if !is_comment(line) && trimmed.contains(trait_name) {
+        if !is_comment(line) && matches(trimmed) {
             return true;
         }
     }
     false
+}
+
+/// derive 列表里的 `Error` 或 `thiserror::Error` 记号；`#[error("..")]` 是小写，不算。
+fn is_error_derive(text: &str) -> bool {
+    text.split(|character: char| {
+        !(character.is_ascii_alphanumeric() || character == '_' || character == ':')
+    })
+    .any(|token| token == "Error" || token.ends_with("::Error"))
+}
+
+/// 本文件生产代码里 `impl .. Error for X` 的 X：`std::error::Error`、`core::error::Error` 或导入后的 `Error`。
+fn error_impls<'a>(lines: &'a [&'a str]) -> Vec<&'a str> {
+    production(lines)
+        .filter_map(|(_, line)| {
+            let trimmed = line.trim_start();
+            if !trimmed.starts_with("impl") {
+                return None;
+            }
+            let (before, after) = trimmed.split_once("Error for ")?;
+            let bounded = before.ends_with(' ') || before.ends_with("::");
+            bounded.then(|| identifier(after))
+        })
+        .collect()
 }

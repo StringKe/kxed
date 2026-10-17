@@ -23,7 +23,7 @@ pub use limits::{
     MAX_ACCOUNT_FAILURES, MAX_CHALLENGE_FAILURES, MAX_PAIR_FAILURES, MAX_SOURCE_FAILURES,
 };
 pub use password::MIN_PASSWORD_CHARS;
-pub use secrets::{InvalidTotpKey, TotpKey};
+pub use secrets::{TotpKey, TotpKeyError};
 pub use two_factor::EnrolledTotp;
 
 use super::error::log_cause;

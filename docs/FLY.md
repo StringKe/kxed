@@ -269,7 +269,7 @@ pass show app/alice | ./app fly user create alice
 
 | 情形 | 报错 | 退出码 |
 | --- | --- | --- |
-| `AccountService::admin_ref()` 返回 `None`（trait 的缺省实现） | `the AccountService in use has no admin operations`（code `fly_admin_unavailable`，在 HTTP handler 里是 500） | 1 |
+| `AccountService::admin_ref()` 返回 `None`（trait 的缺省实现） | `the AccountService in use has no admin operations`（code `fly_admin_unsupported`，在 HTTP handler 里是 500） | 1 |
 | 用户名已被占用 | `the username is already taken`（`--json` 的 code 是 `username_taken`，与 auth `with_accounts()` 同码） | 1 |
 | 密码不合长度要求 | `the password must have at least 12 characters`（数字取所用 service 的 `min_password_chars`，code `password_too_short`） | 1 |
 | 用户名、显示名、租户 id、租户名或成员角色为空、首尾有空白、超过 80 个字符或含控制字符与不显示的字符，或租户 id 含 `/`、等于 `.` 或 `..` | `the username, display name, tenant id, tenant name or member role is empty, starts or ends with a space, is longer than 80 characters, or contains control or invisible characters; a tenant id also cannot contain a slash or be . or ..`（code `fly_invalid_name`） | 1 |
@@ -289,7 +289,7 @@ pass show app/alice | ./app fly user create alice
 | `AccountAdminRef` | 同一个实现方 | `AccountService::admin_ref` 返回 `Some(AccountAdminRef::new(self))`，框架经它调用实现 |
 | `FlyAdmin` | 写自己的账户命令的应用 | 用 `ctx.fly_accounts()?.admin()?` 取得，它只取句柄、不做授权检查；方法直接返回 `AppErr` |
 
-应用自己的账户命令在命令体里逐步写 `?`：`ctx.fly_accounts()?.admin()?.create_user(account).await?`。`FlyAdmin` 返回的 `AppErr` 与这组命令用同一份映射，退出码因此相同：`Unavailable` 退出 69，`Denied`、`Conflict`、`UsernameTaken`、`Referenced`、`PasswordRejected`、`InvalidName`、`RateLimited` 与 `WrongDatabase` 退出 1，需要区分原因时读 `--json` 的 code；同一批错误在 HTTP handler 里的状态码是 `Denied` 404，`Conflict`、`UsernameTaken` 与 `Referenced` 409，`PasswordRejected` 与 `InvalidName` 422，`RateLimited` 429，`WrongDatabase` 500，`Unavailable` 503；应用接线错误（service 没有管理面的 `fly_admin_unavailable`、`delete_user_within` 遇到别的 service 的 `fly_account_service_mismatch`）是 500。`FlyAdmin` 的方法都按账户 id 操作，名字与参数类型与 auth 账户表的同类方法相同（`set_password` 收 `SecretString`），返回类型不同；auth 账户表另有面向当前登录者、带 `current` 的方法，Fly 没有对应方法；账户不存在是 404，见 [LAYOUT 的两套账户表对照](LAYOUT.md#两套账户表对照)。
+应用自己的账户命令在命令体里逐步写 `?`：`ctx.fly_accounts()?.admin()?.create_user(account).await?`。`FlyAdmin` 返回的 `AppErr` 与这组命令用同一份映射，退出码因此相同：`Unavailable` 退出 69，`Denied`、`Conflict`、`UsernameTaken`、`Referenced`、`PasswordRejected`、`InvalidName`、`RateLimited` 与 `WrongDatabase` 退出 1，需要区分原因时读 `--json` 的 code；同一批错误在 HTTP handler 里的状态码是 `Denied` 404，`Conflict`、`UsernameTaken` 与 `Referenced` 409，`PasswordRejected` 与 `InvalidName` 422，`RateLimited` 429，`WrongDatabase` 500，`Unavailable` 503；应用接线错误（service 没有管理面的 `fly_admin_unsupported`、`delete_user_within` 遇到别的 service 的 `fly_account_service_mismatch`）是 500。`FlyAdmin` 的方法都按账户 id 操作，名字与参数类型与 auth 账户表的同类方法相同（`set_password` 收 `SecretString`），返回类型不同；auth 账户表另有面向当前登录者、带 `current` 的方法，Fly 没有对应方法；账户不存在是 404，见 [LAYOUT 的两套账户表对照](LAYOUT.md#两套账户表对照)。
 
 code 的规则：与 auth `with_accounts()` 同一种失败用 auth 的 code（`username_taken`、`password_too_short`、`account_referenced`、`account_transaction_database_mismatch`），只有 Fly 有的失败带 `fly_` 前缀（名字规则还管显示名、租户与角色，所以是 `fly_invalid_name`）。直接持有 `AccountService` 的调用方写 `FlyAdmin::from(service.admin_ref().ok_or(..)?)`，密码被拒时报错同样写出最短长度。
 

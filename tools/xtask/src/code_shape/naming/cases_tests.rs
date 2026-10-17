@@ -32,3 +32,12 @@ fn a_shared_store_case_without_ignore_fails() {
         ["crates/x/src/tests.rs:2: test `shared_redis_counts_the_source` runs against a shared real store but has no #[ignore]; the rounds select it by name"]
     );
 }
+
+#[test]
+fn a_shared_case_that_names_no_store_fails() {
+    let source = "#[tokio::test]\n#[ignore = \"requires a dedicated Redis\"]\nasync fn shared_backend_counts_the_source() {}\n";
+    assert_eq!(
+        check(source),
+        ["crates/x/src/tests.rs:3: test `shared_backend_counts_the_source` starts with `shared_` but names no shared store; `shared_` is followed by one of database_, redis_"]
+    );
+}

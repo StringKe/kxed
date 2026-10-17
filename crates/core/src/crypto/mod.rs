@@ -31,8 +31,8 @@ pub use key::{AppKey, AppKeyError, MIN_APP_KEY_BYTES};
 pub use layer::{require_signature, RequireSignature, RequireSignatureLayer};
 pub use signer::{SignatureError, Signer};
 pub use webhook::{
-    InvalidWebhookSecret, VerifiedWebhook, Webhook, WebhookConfigError, WebhookScheme,
-    WebhookSource, WebhookSources, WebhooksConfig, UNTIMED_REPLAY_RETENTION, WEBHOOK_TOLERANCE,
+    VerifiedWebhook, Webhook, WebhookConfigError, WebhookScheme, WebhookSecretError, WebhookSource,
+    WebhookSources, WebhooksConfig, UNTIMED_REPLAY_RETENTION, WEBHOOK_TOLERANCE,
 };
 
 pub use crate::ctx::AppCtxCrypto;

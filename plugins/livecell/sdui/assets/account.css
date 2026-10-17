@@ -60,11 +60,11 @@
 }
 
 .kxed-global-search-result:hover,
-.kxed-global-search-result[data-active="true"] {
+.kxed-global-search-result[data-kxed-active="true"] {
   background: var(--kxed-default-hover);
 }
 
-.kxed-global-search-result[data-active="true"] {
+.kxed-global-search-result[data-kxed-active="true"] {
   outline: var(--kxed-focus-outline);
   outline-offset: var(--kxed-focus-offset-inset);
 }

@@ -43,7 +43,7 @@ async fn process(url: &str, backend_timeout: &str) -> RunningPluginHarness {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "requires KXED_TEST_REDIS_URL pointing to a dedicated Redis or Valkey"]
-async fn shared_backend_peeks_hits_and_clears_like_the_process_backend() {
+async fn shared_redis_backend_peeks_hits_and_clears_like_the_process_backend() {
     let mut running = process(&redis_url(), "2s").await;
     let limiter = running.require_state::<RateLimiter>().unwrap();
     assert_eq!(format!("{limiter:?}"), "RateLimiter { backend: \"redis\" }");
@@ -105,7 +105,7 @@ fn authority(url: &str) -> String {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "requires KXED_TEST_REDIS_URL pointing to a dedicated Redis or Valkey"]
-async fn shared_backend_outage_fails_closed_and_recovers_without_restart() {
+async fn shared_redis_backend_outage_fails_closed_and_recovers_without_restart() {
     let url = redis_url();
     let upstream = authority(&url);
     let (proxy, address) = Proxy::start(upstream.clone()).await;

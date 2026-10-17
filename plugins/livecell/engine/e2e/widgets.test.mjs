@@ -130,7 +130,7 @@ test('global search lists server results and opens the highlighted one with the 
     await page.locator('[role=option]', { hasText: 'Users' }).waitFor()
     await sentMessage(opened, (message) => message.includes('field:$search.global.term'))
     await input.press('ArrowDown')
-    assert.equal(await page.locator('[role=option]').first().getAttribute('data-active'), 'true')
+    assert.equal(await page.locator('[role=option]').first().getAttribute('data-kxed-active'), 'true')
     await input.press('Escape')
     await page.locator('[role=listbox]').waitFor({ state: 'hidden' })
     assert.equal(await input.inputValue(), 'us', 'Escape closes the open panel without clearing the term')

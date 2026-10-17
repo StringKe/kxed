@@ -36,7 +36,7 @@ fn peers_per_primary(pool: &RedisPool) -> BTreeMap<Server, Vec<Ipv4Addr>> {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "needs KXED_TEST_REDIS_CLUSTER_URL and the redis-cluster compose profile"]
-async fn shared_rate_limits_count_on_every_primary() {
+async fn shared_redis_cluster_rate_limits_count_on_every_primary() {
     let url = env(URL);
     let mut first = process(&url, Limits::Tight).await;
     let mut second = process(&url, Limits::Tight).await;

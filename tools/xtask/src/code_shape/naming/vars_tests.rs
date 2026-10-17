@@ -46,6 +46,29 @@ fn integer_durations_use_secs_or_ms_and_benchmark_variables_lead_with_bench() {
 }
 
 #[test]
+fn variables_read_by_tests_and_child_handoffs_lead_with_test() {
+    let good = [
+        "const CHILD: &str = \"KXED_TEST_AUTH_CHILD_TOKEN\";",
+        "    .env(\"KXED_ENV\", \"production\")",
+        "    assert_eq!(cookie_locale(\"KXED_LOCALE=zh-CN\"), None);",
+    ];
+    assert!(env_failures("plugins/auth/src/tests/sql.rs", &good).is_empty());
+    let bad = [
+        "const CHILD: &str = \"KXED_AUTH_CHILD_TOKEN\";",
+        "    let namespace = std::env::var(\"KXED_REDIS_WORKER_NAMESPACE\");",
+    ];
+    assert!(env_failures("plugins/auth/src/sql.rs", &bad).is_empty());
+    assert!(env_failures("tools/xtask/src/docs_check/tests/naming.rs", &bad).is_empty());
+    assert_eq!(
+        env_failures("capabilities/task/tests/storage_redis/process.rs", &bad),
+        [
+            "capabilities/task/tests/storage_redis/process.rs:1: `KXED_AUTH_CHILD_TOKEN` is a test variable; name it `KXED_TEST_<domain>_*`, and a child-process handoff `KXED_TEST_<domain>_CHILD_*`",
+            "capabilities/task/tests/storage_redis/process.rs:2: `KXED_REDIS_WORKER_NAMESPACE` is a test variable; name it `KXED_TEST_<domain>_*`, and a child-process handoff `KXED_TEST_<domain>_CHILD_*`",
+        ]
+    );
+}
+
+#[test]
 fn span_names_are_dotted_domain_actions() {
     let good = [
         "let span = tracing::info_span!(\"http.request\", method = %m);",

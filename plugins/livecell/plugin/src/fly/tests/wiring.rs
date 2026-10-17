@@ -1,5 +1,5 @@
 //! 应用接线错误在 handler 里与 core 的 `state_not_registered` 同类：500 带 code，文案只进命令行与日志。
-//! 账户 service 没有管理面时 `admin` 报 `fly_admin_unavailable`，管理面不是 `SeaOrmAccountService` 时 `delete_user_within` 报 `fly_account_service_mismatch`。
+//! 账户 service 没有管理面时 `admin` 报 `fly_admin_unsupported`，管理面不是 `SeaOrmAccountService` 时 `delete_user_within` 报 `fly_account_service_mismatch`。
 
 use super::service::Directory;
 use crate::FlyAccounts;
@@ -12,7 +12,7 @@ fn a_service_without_admin_operations_is_a_wiring_error() {
         panic!("Directory has no admin operations");
     };
     assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
-    assert_eq!(error.code(), Some("fly_admin_unavailable"));
+    assert_eq!(error.code(), Some("fly_admin_unsupported"));
     let cause = error.internal_cause().unwrap_or_default();
     assert!(cause.contains("no admin operations"), "{cause}");
 }

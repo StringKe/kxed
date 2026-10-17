@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 #[error("local push hook is already installed on this FabricHandle")]
-pub struct LocalPushInstalled;
+pub struct LocalPushError;
 
 impl FabricHandle {
     pub fn local_id(&self) -> NodeId {
@@ -200,14 +200,14 @@ impl FabricHandle {
     }
 
     /// 本机 uid 投递出口在 handle 生命周期内只能安装一次，第二个安装者拿到错误而不是替换在役出口。
-    pub fn set_local_push<F>(&self, hook: F) -> Result<(), LocalPushInstalled>
+    pub fn set_local_push<F>(&self, hook: F) -> Result<(), LocalPushError>
     where
         F: Fn(&Uid, u16, u128, Bytes) -> Result<(), Reject> + Send + Sync + 'static,
     {
         self.inner
             .local_push
             .set(Arc::new(hook))
-            .map_err(|_| LocalPushInstalled)
+            .map_err(|_| LocalPushError)
     }
 
     pub fn set_queue_depth(&self, count: u32) {

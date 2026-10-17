@@ -214,7 +214,7 @@ fn a_selected_config_directory_must_exist_while_the_default_may_be_absent() {
 
 #[test]
 fn a_missing_process_config_directory_fails_closed() {
-    const CHILD_ROOT: &str = "KXED_CORE_MISSING_CONFIG_DIR_CHILD_ROOT";
+    const CHILD_ROOT: &str = "KXED_TEST_CORE_CHILD_MISSING_CONFIG_DIR_ROOT";
     if let Some(root) = std::env::var_os(CHILD_ROOT) {
         let error = ConfigLoader::new()
             .root(root)

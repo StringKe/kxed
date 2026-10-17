@@ -179,7 +179,7 @@ impl LivecellRuntime {
         let counters = &self.inner.counters;
         counters.command_timeouts.fetch_add(1, Ordering::Relaxed);
         if let Some(suppressed) = counters.timeout_warnings.admit() {
-            tracing::warn!(target: "kxed::livecell", page = %page, topic = %message.topic, limit = ?self.inner.config.command_timeout, suppressed, "livecell info exceeded its deadline");
+            tracing::warn!(target: "kxed::livecell", page = %page, topic = %message.topic, timeout_ms = self.inner.config.command_timeout.as_millis() as u64, suppressed, "livecell info exceeded its deadline");
         }
     }
 
@@ -190,7 +190,7 @@ impl LivecellRuntime {
             return;
         }
         if let Some(suppressed) = self.inner.counters.component_warnings.admit() {
-            tracing::warn!(target: "kxed::livecell", page = %page, topic = %message.topic, name = %message.name, detail = %error, suppressed, "livecell component failed to handle a topic message");
+            tracing::warn!(target: "kxed::livecell", page = %page, topic = %message.topic, name = %message.name, error = %error, suppressed, "livecell component failed to handle a topic message");
         }
     }
 }

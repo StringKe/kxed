@@ -121,7 +121,7 @@ impl FrameSink for RetainingSink {
 }
 
 #[test]
-fn shared_frame_reservation_covers_websocket_json_whatever_the_bind_order_is() {
+fn the_shared_frame_reservation_covers_websocket_json_whatever_the_bind_order_is() {
     const BODY: usize = 32;
 
     fn binary(frame: &ClientFrame) -> Result<usize, FrameDeliveryError> {

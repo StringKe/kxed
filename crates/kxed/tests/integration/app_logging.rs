@@ -4,7 +4,7 @@
 use kxed::logging::Logging;
 use kxed::prelude::*;
 
-const CHILD: &str = "KXED_TEST_APP_LOGGING_CHILD";
+const CHILD: &str = "KXED_TEST_APP_CHILD_LOGGING";
 
 fn app() -> App {
     App::new()

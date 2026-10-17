@@ -17,7 +17,7 @@ const ACCOUNT_REFERENCED_CODE: &str = "account_referenced";
 const WRONG_DATABASE_CODE: &str = "account_transaction_database_mismatch";
 #[cfg(feature = "fly-seaorm")]
 const SERVICE_MISMATCH_CODE: &str = "fly_account_service_mismatch";
-pub(super) const ADMIN_UNAVAILABLE_CODE: &str = "fly_admin_unavailable";
+pub(super) const ADMIN_UNSUPPORTED_CODE: &str = "fly_admin_unsupported";
 
 /// 账户 service 的管理面，方法与 `AccountAdmin` 一一对应，命令与 handler 里直接 `?`：
 /// 目标账户不存在是 404，用户名占用与删除时仍被外键引用是 409，密码与名字不合规是 422，存储不可用是 503（命令以 69 退出）。

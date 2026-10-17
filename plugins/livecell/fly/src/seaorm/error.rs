@@ -58,7 +58,10 @@ where
         Ok(Err(error)) if error.is_panic() => std::panic::resume_unwind(error.into_panic()),
         Ok(Err(error)) => Err(commit_failure(DbErr::Custom(error.to_string()))),
         Err(_) => {
-            tracing::error!(limit = ?limit, "Fly database commit outlived its deadline; outcome unknown");
+            tracing::error!(
+                timeout_ms = limit.as_millis() as u64,
+                "Fly database commit outlived its deadline; outcome unknown"
+            );
             Err(unconfirmed())
         }
     }

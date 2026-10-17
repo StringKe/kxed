@@ -44,9 +44,10 @@ pub trait WebhookSource: Send + Sync + 'static {
 /// 密钥为空或缺失（`kxed` 以外的格式没配 `secret`），或 `standard_webhooks` 的密钥去掉 `whsec_` 后不是 base64。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("webhook secret is missing or invalid: every scheme other than kxed needs webhooks.<name>.secret, and a standard_webhooks secret must be base64 after the optional `whsec_` prefix")]
-pub struct InvalidWebhookSecret;
+#[non_exhaustive]
+pub struct WebhookSecretError;
 
-impl CallFailure for InvalidWebhookSecret {
+impl CallFailure for WebhookSecretError {
     fn code(&self) -> &'static str {
         "webhook_invalid_secret"
     }
@@ -57,9 +58,9 @@ impl CallFailure for InvalidWebhookSecret {
 }
 
 /// 密钥由应用配置或代码给出，错在服务端：500，响应不回显密钥。
-impl From<InvalidWebhookSecret> for AppErr {
+impl From<WebhookSecretError> for AppErr {
     #[track_caller]
-    fn from(error: InvalidWebhookSecret) -> Self {
+    fn from(error: WebhookSecretError) -> Self {
         AppErr::internal(error)
             .with_code(error.code())
             .with_failure(&error)
@@ -92,8 +93,8 @@ impl fmt::Debug for Webhook {
 
 impl Webhook {
     /// 用对方给的密钥原文建一个 `scheme` 格式的句柄，多用于测试里模拟对方投递。
-    pub fn new(scheme: WebhookScheme, secret: &str) -> Result<Self, InvalidWebhookSecret> {
-        let key = scheme.key(secret).ok_or(InvalidWebhookSecret)?;
+    pub fn new(scheme: WebhookScheme, secret: &str) -> Result<Self, WebhookSecretError> {
+        let key = scheme.key(secret).ok_or(WebhookSecretError)?;
         Ok(Self::with_secrets(scheme, vec![key]))
     }
 
@@ -181,7 +182,7 @@ pub enum WebhookConfigError {
     #[error(transparent)]
     Config(#[from] ConfigError),
     #[error(transparent)]
-    Secret(#[from] InvalidWebhookSecret),
+    Secret(#[from] WebhookSecretError),
     #[error("webhook `{0}` has no secret; set webhooks.{0}.secret or app.key")]
     AppKeyMissing(&'static str),
 }
@@ -217,7 +218,7 @@ pub(super) fn resolve<S: WebhookSource>(ctx: &AppCtx) -> Result<Webhook, AppErr>
 }
 
 /// 格式取 `S::SCHEME`。写了 `secret` 时用它与 `previous_secrets`；`kxed` 格式没写时从 `app.key` 与 `app.previous_keys`
-/// 按用途 `webhook <NAME>` 派生；其他格式缺密钥或解不开是 [`InvalidWebhookSecret`]。
+/// 按用途 `webhook <NAME>` 派生；其他格式缺密钥或解不开是 [`WebhookSecretError`]。
 fn from_config<S: WebhookSource>(
     webhooks: &WebhooksConfig,
     app: impl FnOnce() -> Result<Arc<AppConfig>, ConfigError>,
@@ -227,9 +228,9 @@ fn from_config<S: WebhookSource>(
         .map(|source| source.keys(S::SCHEME))
     {
         Some(Some(keys)) if !keys.is_empty() => keys,
-        Some(None) => return Err(InvalidWebhookSecret.into()),
+        Some(None) => return Err(WebhookSecretError.into()),
         _ if S::SCHEME == WebhookScheme::Kxed => derived_secrets(app()?.as_ref(), S::NAME)?,
-        _ => return Err(InvalidWebhookSecret.into()),
+        _ => return Err(WebhookSecretError.into()),
     };
     Ok(Webhook::with_secrets(S::SCHEME, secrets))
 }

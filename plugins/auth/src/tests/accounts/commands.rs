@@ -15,8 +15,8 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::process::Command;
 
 /// 设了它们的 `shared_database_accounts_contract` 是 `auth user password` 与 `auth user create` 的子进程入口，值是用户名。
-pub(super) const PASSWORD_CHILD: &str = "KXED_AUTH_PASSWORD_CHILD_USER";
-pub(super) const CREATE_CHILD: &str = "KXED_AUTH_CREATE_CHILD_USER";
+pub(super) const PASSWORD_CHILD: &str = "KXED_TEST_AUTH_CHILD_PASSWORD_USER";
+pub(super) const CREATE_CHILD: &str = "KXED_TEST_AUTH_CHILD_CREATE_USER";
 const RENEWED: &str = "staple battery horse correct";
 
 pub(super) fn declared(path: &[&str]) -> &'static CommandRegistration {

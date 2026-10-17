@@ -215,7 +215,7 @@ fn inactive_environment_directories_never_enter_the_repository() {
 
 #[test]
 fn process_environment_can_select_the_config_directory() {
-    const CHILD_ROOT: &str = "KXED_CORE_CONFIG_DIR_CHILD_ROOT";
+    const CHILD_ROOT: &str = "KXED_TEST_CORE_CHILD_CONFIG_DIR_ROOT";
     if let Some(root) = std::env::var_os(CHILD_ROOT) {
         let repository = ConfigLoader::new()
             .root(root)
@@ -264,7 +264,7 @@ fn secret_values_are_redacted_by_formatters() {
 
 #[test]
 fn process_environment_and_explicit_overrides_are_highest_precedence() {
-    const CHILD_ROOT: &str = "KXED_CORE_PRECEDENCE_CHILD_ROOT";
+    const CHILD_ROOT: &str = "KXED_TEST_CORE_CHILD_PRECEDENCE_ROOT";
     if let Some(root) = std::env::var_os(CHILD_ROOT) {
         let loader = ConfigLoader::new()
             .root(root)
@@ -304,7 +304,7 @@ fn process_environment_and_explicit_overrides_are_highest_precedence() {
 
 #[test]
 fn typed_section_rejects_unknown_process_environment_field() {
-    const CHILD: &str = "KXED_CORE_UNKNOWN_TYPED_ENV_CHILD";
+    const CHILD: &str = "KXED_TEST_CORE_CHILD_UNKNOWN_TYPED_ENV";
     if std::env::var_os(CHILD).is_some() {
         let repository = ConfigLoader::new()
             .read_files(false)

@@ -110,7 +110,7 @@ async fn a_named_connection_that_cannot_connect_fails_startup() {
     assert!(!started.contains("rollback also failed"), "{started}");
 }
 
-const CHILD_ROOT: &str = "KXED_SEAORM_NAMED_PRECEDENCE_CHILD_ROOT";
+const CHILD_ROOT: &str = "KXED_TEST_SEAORM_CHILD_NAMED_PRECEDENCE_ROOT";
 const ANALYTICS_URL: &str = "KXED__DATABASE__CONNECTIONS__ANALYTICS__URL";
 
 /// 子进程里加载：环境变量覆盖文件里同名连接的 url，文件里的其余键照常生效，建池落在环境变量指向的库上。

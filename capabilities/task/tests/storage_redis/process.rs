@@ -10,17 +10,17 @@ use std::time::Duration;
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "child process entry of the storage_redis process tests"]
 async fn worker_entry() {
-    let namespace = std::env::var("KXED_REDIS_WORKER_NAMESPACE")
-        .expect("KXED_REDIS_WORKER_NAMESPACE is set by Worker::start");
+    let namespace = std::env::var("KXED_TEST_TASK_CHILD_REDIS_NAMESPACE")
+        .expect("KXED_TEST_TASK_CHILD_REDIS_NAMESPACE is set by Worker::start");
     let directory =
-        std::path::PathBuf::from(std::env::var_os("KXED_REDIS_WORKER_DIRECTORY").unwrap());
+        std::path::PathBuf::from(std::env::var_os("KXED_TEST_TASK_CHILD_REDIS_DIRECTORY").unwrap());
     let config = kxed_task::storage::RedisTaskStoreConfig {
         url: std::env::var("KXED_TEST_TASK_REDIS_URL").unwrap().into(),
         namespace,
         ..Default::default()
     };
     let store = RedisTaskStore::connect(config).await.unwrap();
-    if std::env::var_os("KXED_REDIS_WORKER_GRAPH").is_some() {
+    if std::env::var_os("KXED_TEST_TASK_CHILD_REDIS_GRAPH").is_some() {
         let host = GraphHost::new(Arc::new(store), 1, settings()).await;
         super::service_support::until(|| host.stages.paused.load(Ordering::Acquire) > 0).await;
         std::fs::write(directory.join("started"), "started").unwrap();
@@ -60,12 +60,15 @@ impl Worker {
                 "--include-ignored",
                 "--nocapture",
             ])
-            .env("KXED_REDIS_WORKER_NAMESPACE", &fixture.config.namespace)
-            .env("KXED_REDIS_WORKER_DIRECTORY", directory)
+            .env(
+                "KXED_TEST_TASK_CHILD_REDIS_NAMESPACE",
+                &fixture.config.namespace,
+            )
+            .env("KXED_TEST_TASK_CHILD_REDIS_DIRECTORY", directory)
             .stdout(Stdio::null())
             .stderr(Stdio::inherit());
         if graph {
-            command.env("KXED_REDIS_WORKER_GRAPH", "1");
+            command.env("KXED_TEST_TASK_CHILD_REDIS_GRAPH", "1");
         }
         let mut worker = Self(command.spawn().unwrap());
         until(async || {

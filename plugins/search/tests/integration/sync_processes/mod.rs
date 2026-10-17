@@ -29,9 +29,9 @@ const TABLE: &str = "kxed_search_proc_items";
 const ROWS: i64 = 200;
 const DATABASE: &str = "KXED_TEST_SEARCH_DATABASE_URL";
 const ENGINE: &str = "KXED_TEST_SEARCH_ELASTICSEARCH_URL";
-const CHILD_PREFIX: &str = "KXED_SEARCH_SYNC_CHILD_PREFIX";
-const CHILD_SCHEMA: &str = "KXED_SEARCH_SYNC_CHILD_SCHEMA";
-const CHILD_METRICS: &str = "KXED_SEARCH_SYNC_CHILD_METRICS";
+const CHILD_PREFIX: &str = "KXED_TEST_SEARCH_CHILD_SYNC_PREFIX";
+const CHILD_SCHEMA: &str = "KXED_TEST_SEARCH_CHILD_SYNC_SCHEMA";
+const CHILD_METRICS: &str = "KXED_TEST_SEARCH_CHILD_SYNC_METRICS";
 const LEASE: Duration = Duration::from_secs(2);
 /// relay 的引擎单次写入期限短于四分之三租约，与 plugin 加载配置时的校验一致。
 const ENGINE_TIMEOUT: Duration = Duration::from_secs(1);

@@ -193,7 +193,7 @@ fn an_environment_dotenv_cannot_reselect_the_environment() {
 
 #[test]
 fn the_builder_and_the_process_environment_outrank_the_dotenv_selector() {
-    const CHILD_ROOT: &str = "KXED_CORE_ENVIRONMENT_SELECTOR_CHILD_ROOT";
+    const CHILD_ROOT: &str = "KXED_TEST_CORE_CHILD_ENVIRONMENT_SELECTOR_ROOT";
     if let Some(root) = std::env::var_os(CHILD_ROOT) {
         let root = Path::new(&root);
         let process = ConfigLoader::new().root(root).load().unwrap();

@@ -61,7 +61,7 @@ fn item(area: &FilterArea<'_>, index: usize, filter: &dyn TableFilter) -> (Html,
                 .child(Html::text(&label)),
         );
     if let Some(summary) = &summary {
-        trigger = trigger.data("active", "true").child(
+        trigger = trigger.data("kxed-active", "true").child(
             HtmlSpan::new()
                 .class("kxed-light-filter-value")
                 .child(Html::text(summary)),

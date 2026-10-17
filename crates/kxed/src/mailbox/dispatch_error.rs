@@ -153,7 +153,7 @@ fn handler_failure(bytes: &[u8]) -> DispatchError {
         b"decode" => return DispatchError::Decode,
         _ => {}
     }
-    tracing::warn!(detail = %String::from_utf8_lossy(bytes), "dispatch failed outside the handler");
+    tracing::warn!(error = %String::from_utf8_lossy(bytes), "dispatch failed outside the handler");
     DispatchError::Failed
 }
 

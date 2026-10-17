@@ -161,7 +161,7 @@ async fn results_are_grouped_in_arrival_order_and_carry_keyboard_indexes() {
     assert_eq!(html.matches("kxed-global-search-group\"").count(), 2);
     assert_eq!(html.matches("role=\"option\"").count(), 3);
     for index in 0..3 {
-        assert!(html.contains(&format!("x-bind:data-active=\"active==={index}\"")));
+        assert!(html.contains(&format!("x-bind:data-kxed-active=\"active==={index}\"")));
     }
     assert!(html.contains("href=\"/orders/12\""));
     assert!(html.contains("x-data=\"kxedSearch({open: true})\""));

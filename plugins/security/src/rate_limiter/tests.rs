@@ -1,4 +1,4 @@
-use super::{InvalidRateQuota, RateLimitError, RateLimiter, RateQuota};
+use super::{RateLimitError, RateLimiter, RateQuota, RateQuotaError};
 use crate::SecurityPlugin;
 use kxed_core::testing::PluginHarness;
 use kxed_core::{AppErr, CallFailure, FailureClass, StatusCode};
@@ -190,22 +190,16 @@ fn invalid_quotas_are_rejected() {
     ] {
         assert_eq!(
             RateQuota::try_per(name, rate, second, burst),
-            Err(InvalidRateQuota),
+            Err(RateQuotaError),
             "{name} {rate} {burst}"
         );
     }
     let long = "x".repeat(129);
-    assert_eq!(
-        RateQuota::try_per(long, 1, second, 1),
-        Err(InvalidRateQuota)
-    );
+    assert_eq!(RateQuota::try_per(long, 1, second, 1), Err(RateQuotaError));
     let widest = RateQuota::try_per("x".repeat(128), 1_000_000, second, 1_000_000);
     assert!(widest.is_ok());
     for period in [Duration::from_millis(500), Duration::from_secs(86_401)] {
-        assert_eq!(
-            RateQuota::try_per("ok", 1, period, 1),
-            Err(InvalidRateQuota)
-        );
+        assert_eq!(RateQuota::try_per("ok", 1, period, 1), Err(RateQuotaError));
     }
     assert!(RateQuota::try_per("ok", 1, Duration::from_secs(86_400), 1).is_ok());
     assert_eq!(

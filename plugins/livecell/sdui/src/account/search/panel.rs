@@ -85,7 +85,7 @@ fn option(result: &SearchResult, index: usize) -> Html {
         .class(ElementKind::GLOBAL_SEARCH_RESULT.default_classes())
         .role("option")
         .href(if safe { result.url() } else { "#" })
-        .attr("x-bind:data-active", format!("active==={index}"))
+        .attr("x-bind:data-kxed-active", format!("active==={index}"))
         .attr("x-bind:aria-selected", format!("active==={index}"));
     if safe {
         anchor = anchor.data("livecell-navigate", "");

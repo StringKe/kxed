@@ -28,6 +28,24 @@ const OTHER_UNITS: &[&str] = &[
     "MICROS",
     "NANOS",
 ];
+/// 测试代码里读写环境变量的写法；只出现在字符串里的 `KXED_LOCALE=..` 这类 cookie 不是变量。
+const ENV_ACCESS: &[&str] = &[
+    "env::var(",
+    "env::var_os(",
+    ".env(",
+    ".env_remove(",
+    "set_var(",
+    "remove_var(",
+    ": &str = \"",
+];
+/// 测试变量规则覆盖的源码根；`tools/` 的夹具字符串本来就是被检查的样本。
+const TEST_ROOTS: &[&str] = &[
+    "crates/",
+    "capabilities/",
+    "plugins/",
+    "examples/",
+    "tests/",
+];
 const SPAN_MACRO: &str = "span!(";
 /// 名字前面的 `parent:`、`Level::INFO,` 最多占这么多行。
 const SPAN_LINES: usize = 3;
@@ -41,8 +59,10 @@ pub(super) fn env_failures(name: &str, lines: &[&str]) -> Vec<String> {
         return Vec::new();
     }
     let benchmark = name.starts_with(BENCHMARK);
+    let test = super::is_test_path(name) && TEST_ROOTS.iter().any(|root| name.starts_with(root));
     let mut failures = Vec::new();
     for (index, line) in lines.iter().enumerate() {
+        let accessed = ENV_ACCESS.iter().any(|access| line.contains(access));
         for variable in variables(line) {
             let segments: Vec<&str> = variable.split('_').collect();
             let reordered = segments.len() > 3
@@ -72,6 +92,9 @@ pub(super) fn env_failures(name: &str, lines: &[&str]) -> Vec<String> {
                 bench || BOOTSTRAP.contains(&variable) || HOST_VARIABLES.contains(&variable);
             if benchmark && !allowed {
                 failures.push(format!("{name}:{}: `{variable}` is a benchmark variable; name it `KXED_BENCH_<tool or domain>_*`", index + 1));
+            }
+            if test && accessed && !allowed && !reordered {
+                failures.push(format!("{name}:{}: `{variable}` is a test variable; name it `KXED_TEST_<domain>_*`, and a child-process handoff `KXED_TEST_<domain>_CHILD_*`", index + 1));
             }
         }
     }

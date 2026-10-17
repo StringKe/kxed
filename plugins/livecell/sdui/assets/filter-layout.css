@@ -62,12 +62,12 @@
   background: var(--kxed-default-hover);
 }
 
-.kxed-light-filter-trigger[data-active="true"] {
+.kxed-light-filter-trigger[data-kxed-active="true"] {
   background: var(--kxed-primary-light);
   color: var(--kxed-primary-light-color);
 }
 
-.kxed-light-filter-trigger[data-active="true"]:hover {
+.kxed-light-filter-trigger[data-kxed-active="true"]:hover {
   background: var(--kxed-primary-light-hover);
 }
 
@@ -77,7 +77,7 @@
   outline-offset: var(--kxed-focus-offset);
 }
 
-.kxed-light-filter-trigger[data-active="true"] .kxed-light-filter-label::after {
+.kxed-light-filter-trigger[data-kxed-active="true"] .kxed-light-filter-label::after {
   content: ":";
 }
 

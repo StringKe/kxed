@@ -34,7 +34,7 @@ mod process {
     use std::process::{Child, Command};
     use std::time::Instant;
 
-    const HOLDER: &str = "KXED_FREEZE_LOCK_HOLDER";
+    const HOLDER: &str = "KXED_TEST_FREEZE_CHILD_LOCK_HOLDER";
     const HOLDER_TEST: &str = "testing::freeze_tests::process::write_lock_holder_entry";
 
     /// 用例结束或 panic 时都收掉子进程，SIGSTOP 中的子进程也能被 SIGKILL 结束。

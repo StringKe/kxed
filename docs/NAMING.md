@@ -1,13 +1,13 @@
 # 命名规范
 
-本文规定 kxed 全仓的命名：crate 与目录、公开类型、方法、ctx 访问器、配置键、环境变量、feature、错误码、指标、告警、日志字段、运维命令、测试与文档文件。新增或改名之前先查对应的一节与第 10 节例外表。
+本文规定 kxed 全仓的命名：crate 与目录、公开类型、方法、ctx 访问器、配置键、环境变量、feature、错误码、指标、告警、日志字段与 target、运维命令、测试与文档文件、浏览器侧的 data 属性。新增或改名之前先查对应的一节与第 11 节例外表。
 
-名字用业务与行业通行的叫法。Rust 写法参照 Rust API Guidelines，用户面叫法参照 Laravel。每条规则给一个正例、一个反例和理由；标「机械」的规则由 xtask 拦截，出处见第 11 节。
+名字用业务与行业通行的叫法。Rust 写法参照 Rust API Guidelines，用户面叫法参照 Laravel。每条规则给一个正例、一个反例和理由；标「机械」的规则由 xtask 拦截，出处见第 12 节。
 
 总原则：
 
 - 一个概念只用一个名字，一个名字只表达一个概念。
-- 一个 crate 只有一个域名词。错误码前缀、`kxed_<域>_` 指标前缀、日志 target `kxed::<域>`、告警名 `Kxed<域>` 与运维命令首段都用这个词；配置段的单复数见例外表。
+- 一个 crate 只有一个域名词。错误码前缀、`kxed_<域>_` 指标前缀、告警名 `Kxed<域>` 与运维命令首段都用这个词；配置段的单复数与命令首段的例外见例外表。日志 target 跟随 crate 的模块路径，见第 7 节。
 - 某个写法已经是多数派、语义也成立时不为统一去改它，只改违反下列规则的名字。
 
 ## 1. crate、package、二进制与目录
@@ -28,13 +28,13 @@
 | --- | --- | --- | --- |
 | 同一个 plugin 或 capability 的公开类型共用一个域词 D：`DPlugin`、`DConfig`、`DCapability`、`DError`、`DMetrics`、`AppCtxD` | `CachePlugin`、`CacheConfig`、`CacheError`、`AppCtxCache` | `OrdersPlugin` 配 `PurchaseConfig` | 知道 plugin 名就能推出它的配置、错误与 ctx trait |
 | 实现或 derive `ConfigSection` 的类型以 `Config` 结尾。`Settings` 只用于校验过、能直接构造、没有 `Deserialize` 的运行期参数；`Options` 用于按次传入的选项包，不写 `Opts`、`Params`。（机械） | `SearchConfig` 与 `SyncSettings`；`LoginOptions` | `ReportSettings` 带 `Deserialize` 却当配置段；配置段叫 `ExportSection` | derive 推导 namespace 时只去掉 `Config` 后缀 |
-| 错误类型以 `Error` 结尾，唯一例外是 `AppErr`。（机械） | `HttpClientError`、`CodecError` | `PaymentErr` | 与 std 和 Rust API Guidelines 一致 |
+| 公开错误类型以 `Error` 结尾，例外见例外表。（机械：实现 `std::error::Error` 或 derive `Error` 的 `pub struct` 与 `pub enum`，实现写在同一文件；只用作 `Result` 错误位、不实现 `Error` 的类型靠审查） | `HttpClientError`、`CodecError`、`RateQuotaError`、`WebhookSecretError` | `PaymentErr`、`InvalidQuota` | 与 std 的 `ParseIntError` 和 Rust API Guidelines 一致，按 `Error` 后缀能搜出全部错误类型 |
 | 公开名字不缩写：写 `Future` 不写 `Fut`，登记项写 `Registration` 不写 `Reg` 或 `Decl`，计数快照写 `MetricsSnapshot` 不写 `Stats`。（机械） | `DispatchFuture`、`TaskRegistration`、`CommandRegistration`、`ResidentMetricsSnapshot` | `OrderFut`、`WebhookReg`、`JobDecl`、`CartStats` | 宏展开出错时这些名字出现在报错里 |
-| framework 传给 handler 或 hook 的执行上下文以 `Ctx` 结尾，参数名写 `ctx`；只携带数据、沿调用链传递的值类型用行业名 `Context`，只有 `RequestContext` 与 `TraceContext`。（机械） | `AppCtx`、`TaskCtx`、`MountCtx` | `ExportContext` 作为 hook 参数 | `AppCtx` 是全仓最核心的名字，同类上下文都跟它一致 |
+| framework 传给 handler 或 hook 的执行上下文以 `Ctx` 结尾，参数名写 `ctx`；只携带数据、沿调用链传递的值类型用行业名 `Context`，只有 `RequestContext` 与 `TraceContext`；Plugin 的三种上下文与 seeder 的上下文见例外表。（机械：`Context` 后缀；参数名 `ctx` 靠审查） | `AppCtx`、`TaskCtx`、`MountCtx` | `ExportContext` 作为 hook 参数 | `AppCtx` 是全仓最核心的名字，同类上下文都跟它一致 |
 | 存储 trait 叫 `<Domain>Store`，实现叫 `<Backend><Domain>Store`，Backend 用 `Memory`、`Sql`、`Redis` 这类配置值的叫法，不用库名；type-erased 包装叫 `Shared<Trait>` | `AuthStore`、`MemoryAuthStore`、`SharedAuthStore` | 用缓存库名命名的 `QuickCacheStore` | 名字与 `backend = "memory"` 一致，换实现库时公开名字不变 |
 | 选择后端的枚举叫 `<Domain>BackendKind`，选择 search 引擎的叫 `SearchEngineKind`，其他分类枚举叫 `<Domain>Kind`，都带域前缀。（机械） | `CacheBackendKind`、`SearchEngineKind` | 裸 `Kind`、`BackendKind` | facade 按 plugin 平铺导出，裸名在 use 列表里分不清来源 |
 | 封闭的冲突处置与准入处置用 `Policy`，显示、运行模式和开关用 `Mode` | `UniquePolicy`、`ExclusivePolicy`；`ThemeMode` | 同一 crate 里 `RetryMode` 与 `UniquePolicy` 回答同一类问题 | 同类处置只用一个词 |
-| `<X>Source` 只用于提供 X 的 trait，表示来历的枚举用 `<X>Origin`。（机械） | `TenantSource`；`TaskOrigin`、`ErrorOrigin` | 来历枚举 `InvoiceSource` | 一个后缀只表达一种含义 |
+| `<X>Source` 只用于提供 X 的 trait，表示来历的枚举用 `<X>Origin`。（机械：`pub enum` 与 `pub struct`） | `TenantSource`；`TaskOrigin`、`ErrorOrigin` | 来历枚举 `InvoiceSource` | 一个后缀只表达一种含义 |
 | 已提交工作的引用叫 `Handle`（沿用 tokio JoinHandle），可寻址 actor 的引用叫 `Ref` | `TaskHandle`；`ResidentRef` | 把会话读取器叫 `SessionHandle` | 两者都是行业通行叫法 |
 | 一个类型只有一个公开名字，`pub type A = B` 只用于 rustdoc 写明用途的作用域别名 | `RouteGroup = Router<Grouped>` | `OrderPool = DatabaseConnection` | 一个概念只有一种写法 |
 | workspace 内不出现两个同名的公开类型或 trait；同一业务概念的平行实现登记在 [GLOSSARY 的平行类型](GLOSSARY.md#平行类型)，共有的字段与变体同名同义，各自独有的字段写进登记，同名不同义的改名 | `AccountLogin` 在 auth 与 Fly 两份，变体一一对应；`DeadLetter` 在 task、notify、search 三份，共有 `id` 与 `failed_at` | 两个签名不同的 `AppCtxOrders` | 按名字搜索得出的结论不应取决于导入了哪个 crate |
@@ -81,9 +81,9 @@
 | 开关放在子表里叫 `enabled`，`auto`、`true`、`false` 三态也叫 `enabled`；放宽限制用 `allow_*`，强制要求用 `require_*`，不写否定式。（机械：否定式） | `server.http.h2.enabled` | `orders.mode = "auto"`、`orders.disable_audit` | 同一类型只用一个键名 |
 | 密钥轮换：当前值叫 `key` 或 `secret`，旧值叫 `previous_<同名复数>`，`previous_` 放在开头；编码方式不写进键名，值按 `app.key` 的规则解码。（机械） | `fly.accounts.previous_totp_keys` | `orders.signing_previous_keys`、`orders.key_hex` | 轮换时按同一模式找旧值 |
 | 同一层不同时出现标量 `<x>_id` 与子表 `<x>`；兄弟键共用前缀。（机械：前一项） | `fabric.cluster.id`；`health_checks.interval` 与 `health_checks.timeout` | `orders.shop_id` 与 `orders.shop.region` 并存 | 同一个对象的属性放在同一张表里，按前缀能找全一组键 |
-| 配置键只经 `KXED__<NS>__<PATH>` 设置；单下划线的 `KXED_<NAME>` 只用于加载器选择器（`KXED_ENV`、`KXED_CONFIG_DIR`）、进程引导（`KXED_LOG_FORMAT`、`KXED_BUILD_REVISION`）、测试变量（`KXED_TEST_*`）与宿主专属项（端口、IP、镜像）。compose 里与配置键一一对应的宿主变量直接用键的变量名。（机械） | `KXED__APP__KEY: ${KXED__APP__KEY:-}` | `KXED__ORDERS__TOKEN: ${KXED_ORDERS_TOKEN:-}` | 只差一个下划线的变量被加载器静默忽略 |
+| 配置键只经 `KXED__<NS>__<PATH>` 设置；单下划线的 `KXED_<NAME>` 只用于加载器选择器（`KXED_ENV`、`KXED_CONFIG_DIR`）、进程引导（`KXED_LOG_FORMAT`、`KXED_BUILD_REVISION`）、测试变量（`KXED_TEST_*`）、仓库工具变量（`KXED_<xtask 命令或步骤>_*`，如 `KXED_SERVICES_REGISTRY`、`KXED_SMOKE_PORT_BASE`、`KXED_UPGRADE_MIX_BASE`、`KXED_DEPLOY_DOCKER`、`KXED_DB_OUTAGE_NETFILTER_IMAGE`、`KXED_FUZZ_SEED_DIR`）与宿主专属项（端口、IP、镜像）。compose 里与配置键一一对应的宿主变量直接用键的变量名。（机械） | `KXED__APP__KEY: ${KXED__APP__KEY:-}` | `KXED__ORDERS__TOKEN: ${KXED_ORDERS_TOKEN:-}` | 只差一个下划线的变量被加载器静默忽略 |
 | 用户自定义的映射键（队列、具名连接、webhook 来源、监听名）只用 `[a-z0-9_]`，长度 1 到 64，由各 section 的 check 函数在预检与启动时校验 | `tasks.queues.<name>` 取 `reports` | 名字取 `Reports-v2` | 环境变量里 `-` 无法 export，`.` 是层级分隔符 |
-| 仓库测试变量写 `KXED_TEST_<域>_*`，基准变量写 `KXED_BENCH_<工具或域>_*`，`benchmark/` 下读写的单下划线变量都是基准变量，同一个二进制的变量共用一个前缀；裸整数时长的单位后缀只用 `_SECS` 或 `_MS`。（机械） | `KXED_TEST_SEAORM_DATABASE_URL`、`KXED_BENCH_TASK_NODES`、`KXED_BENCH_SURFACES_JOB` | `KXED_ORDERS_TEST_URL`、`KXED_LOADGEN_N`、`KXED_TEST_ORDERS_WAIT_SECONDS` | gate 按 `KXED_TEST_` 前缀清除变量，顺序写反就清不到；基准变量按前缀就能与应用变量分开 |
+| 仓库测试变量写 `KXED_TEST_<域>_*`，测试进程交给自己子进程的变量写 `KXED_TEST_<域>_CHILD_*`；基准变量写 `KXED_BENCH_<工具或域>_*`，`benchmark/` 下读写的单下划线变量都是基准变量，同一个二进制的变量共用一个前缀；裸整数时长的单位后缀只用 `_SECS` 或 `_MS`。（机械：`crates/`、`capabilities/`、`plugins/`、`examples/` 与 `tests/` 的测试代码读写的单下划线变量以 `KXED_TEST_` 开头，引导变量与宿主专属项除外；`_CHILD_` 段靠审查） | `KXED_TEST_SEAORM_DATABASE_URL`、`KXED_TEST_AUTH_CHILD_TOKEN`、`KXED_BENCH_TASK_NODES`、`KXED_BENCH_SURFACES_JOB` | `KXED_ORDERS_TEST_URL`、子进程变量 `KXED_AUTH_CHILD_TOKEN`、`KXED_LOADGEN_N`、`KXED_TEST_ORDERS_WAIT_SECONDS` | gate 按 `KXED_TEST_` 前缀清除变量，顺序写反就清不到；基准变量按前缀就能与应用变量分开 |
 
 后端名有两个命名空间：CLI 参数值用 `pg`、`mysql`、`tidb`、`redis`、`valkey`、`sqlite`（`services rounds --sql pg`）；feature 名与测试用例前缀用 `postgres`（feature `storage-postgres`、用例 `postgres_released_connection_..`）。
 
@@ -93,7 +93,7 @@
 | --- | --- | --- | --- |
 | 错误码只用 `[a-z0-9_]`，格式为 `<域>_<情形>`，前缀取下面「域词」一行里产生它的那个域；不带域前缀的只有下面三张白名单。（机械） | `task_not_found`、`http_client_timeout`、`unauthorized` | `payment_rejected` 出自 http-client，`credentials_conflict` 缺域 | 调用方按 code 分支处理，前缀说明错误来源 |
 | 情形词放在末尾，从「情形词」一行选；无效输入写 `[<域>_]invalid_<物>`，对象就是域本身时写 `<域>_invalid`；没有可用对象写 `<域>_no_<物>`；对象无法完成某个动作写 `<域>_<物>_un<动词>able`。（机械） | `state_not_registered`、`invalid_username`、`task_no_executor`、`task_unreadable` | `payment_error`、`coupon_differs`、`job_panicked`、`queue_full` | 看 code 的末尾就能判断类别 |
-| `violations` 数组里的字段规则 code、SDUI 文案键与 Livecell 回执里的 `error.code` 是另外的命名空间 | `file_type`、`page_gone` | 把 SDUI 文案键当成 AppErr code 检查 | 机械检查只看 `with_code` 的实参与 `code()`、`*_code()` 函数体 |
+| `violations` 数组里的字段规则 code、SDUI 文案键、Livecell 回执里的 `error.code` 与 WebSocket close frame 的原因（`unauthorized`、`policy_violation`，取 RFC 6455 close code 1008 的名字）是另外的命名空间 | `file_type`、`page_gone`、`policy_violation` | 把 SDUI 文案键当成 AppErr code 检查 | 机械检查只看 `with_code` 的实参与 `code()`、`*_code()` 函数体 |
 
 域词：`auth`、`authentication`、`authorization`、`cache`、`channel`、`command`、`component`、`cookies`、`csrf`、`database`、`dispatch`、`event`、`fly`、`http`、`http_client`、`maintenance`、`migration`、`notify`、`object_store`、`password`、`policy`、`presence`、`push`、`rate_limit`、`redis`、`resident`、`search`、`seeder`、`session`、`signature`、`task`、`tenant`、`topic`、`totp`、`webhook`。
 
@@ -103,13 +103,14 @@
 
 | 情形词 | 用于 |
 | --- | --- |
+| `_unavailable` | 依赖、存储或运行期资源暂时不可用：HTTP 503，命令退出 69，稍后重试可能成功；应用接线缺少能力是 500，写 `_not_registered` 或 `_unsupported` |
 | `_not_registered`、`_not_declared` | 装配时缺注册；`_not_declared` 专指本 binary 没有声明这种 Resident 类型，与滚动升级期远端不认识的 `resident_not_registered` 分开 |
 | `_missing`、`_required` | `_missing` 只用于缺配置值或缺请求输入；`_required` 是缺前置步骤或前置条件，如 `auth_password_confirmation_required`、`tenant_required` |
 | `_exceeded`、`_exhausted` | `_exceeded` 是单次请求超过上限；`_exhausted` 是共享预算或重试次数用尽，如 `task_retry_exhausted` |
 | `_conflict`、`_violation` | `_conflict` 是与当前状态冲突（409）；`_violation` 只用于数据库约束，取 PostgreSQL 的条件名 `unique_violation`、`foreign_key_violation` |
 | `_busy`、`_rate_limited` | 容量或并发占满、对方限流，确定未执行，稍后重发可能成功 |
 | `_closed`、`_cancelled`、`_interrupted`、`_superseded`、`_expired`、`_lost` | 对象已关闭或正在 drain、调用方取消、进程退出打断、被新的持有者取代、保留期已过、连接或归属丢失 |
-| `_denied`、`_forbidden`、`_rejected`、`_unsupported` | 规则判定不放行、禁止的用法或来源、对方拒绝、不支持这种用法 |
+| `_denied`、`_forbidden`、`_rejected`、`_unsupported` | 规则判定不放行、禁止的用法或来源、对方拒绝、不支持这种用法（含应用换上的实现不提供这项能力，如 500 `fly_admin_unsupported`） |
 | `_unconfirmed`、`_indeterminate`、`_unknown`、`_not_executed`、`_partially_admitted` | 已发出但没有确认、结局无法判定、提交结局未知、确定没有执行、多个接收方只有一部分接纳 |
 | `_settled`、`_business` | 结局已定的失败、业务错误原样透传，类别看业务自己的 code |
 
@@ -135,8 +136,22 @@ Livecell 的 WebSocket 回执与 HTTP 命令响应里的 `error.code`（`page_go
 | 结局计数器用单数的动词原形或名词，`_total` 前不写过去分词：`_reject_total`、`_drop_total`、`_error_total`、`_failure_total`、`_timeout_total`、`_panic_total`、`_cancel_total`、`_evict_total`、`_retry_total`、`_abandon_total`、`_start_total`、`_ignore_total`、`_skip_total`；结局是一种状态时用名词，如 `_exhaustion_total`、`_saturation_total`；对象计数用名词复数，如 `_requests_total`、`_deliveries_total`、`_records_total`。（机械） | `<主语>_reject_total`、`<主语>_evict_total`、`<主语>_exhaustion_total` | `<主语>_rejected_total`、`<主语>_evicted_total`、`<主语>_errors_total`、`<主语>_exhausted_total` | 同一个事件只有一种后缀 |
 | 标签名从固定词表选，词表与含义见本节表后 | `{operation}`、`{outcome}`、`{state}` | `{action_kind}`、`{res}`、`{status}` | 告警表达式可以跨 family 复用 |
 | 告警名是 `Kxed<域><主语><状态>`，域取表达式所用指标的域，结尾的状态词取本节表后的词表；`increase(..) > 0` 的一次性事件以 `ed` 结尾的过去分词收尾；唯一例外是 `Watchdog`。（机械） | `KxedTaskCronReconcileFailed`、`KxedHttp5xxRatioHigh` | `KxedOrdersQueueDrop`、`KxedOrdersErrors`、`KxedOrdersSkew` | 值班人员从告警名就能找到对应指标 |
-| tracing 字段：错误原文用 `error`，原因枚举用 `reason`，操作名用 `operation`，序号用 `<名>_index`，Fabric 的 wire kind 用 `wire_kind`；时长写整数加 `_ms` 或 `_secs`，不用 Debug 格式 | `warn!(error = %e, reason = "timeout", elapsed_ms = ..)` | `warn!(err_text = %e, elapsed = ?d)` | JSON 日志按字段过滤，日志字段与指标标签同名 |
+| tracing 字段：错误原文用 `error`，原因枚举用 `reason`，操作名用 `operation`，序号用 `<名>_index`，Fabric 的 wire kind 用 `wire_kind`；时长写整数加 `_ms` 或 `_secs`，不用 Debug 格式。（机械：字段名 `detail`、`err`、`op`，以及字段名或值带 `elapsed`、`timeout`、`duration`、`interval`、`deadline`、`budget`、`delay` 的 `?` 字段） | `warn!(error = %e, reason = "timeout", elapsed_ms = ..)`、`timeout_ms = limit.as_millis() as u64` | `warn!(detail = %e, op = ?op, elapsed = ?d)` | JSON 日志按字段过滤，日志字段与指标标签同名 |
+| 日志 target 是 tracing 缺省的模块路径：package 名把 `-` 换成 `_`，如 `kxed_task::durable::claim`、`kxed_fabric::..`、`kxed_plugin_auth::..`；只有框架入口的日志写显式 target，取值见表后 | `RUST_LOG=info,kxed_task=debug`、`RUST_LOG=info,kxed::config=debug` | 按 `kxed::task=debug` 过滤 Task 日志（没有这个 target，过滤不报错也收不到日志） | 不必在每个 crate 维护 target 常量，按 crate 名就能过滤 |
 | span 名是点分小写的 `<域>.<动作>`。（机械） | `task.attempt`、`http.request` | `orders_sync`、`connection` | 与 OpenTelemetry 风格一致 |
+
+显式日志 target：
+
+| target | 写这个 target 的日志 |
+| --- | --- |
+| `kxed::config` | 配置加载报告 `configuration loaded` 与 `config.strict = false` 时的逐段 warn |
+| `kxed::plugin` | 启动回滚、停机收尾、命令进程的 Plugin 生命周期与 Plugin 托管任务 |
+| `kxed::runtime` | 监听启动、暴露策略与 TLS 证书重载，以及 Livecell 与 Fly 按来源计数时的代理部署提示 |
+| `kxed::livecell` | Livecell 运行期与 host adapter 的大部分日志，包括 mount、命令超时、上传与跨节点转发 |
+| `kxed::mailbox` | mailbox 的 ask 无路由拒绝与入站 drain 超时 |
+| `kxed::webhook` | 配置了 `webhooks.<name>` 却没有登记来源的提示 |
+| `kxed::stat` | `stat` 命令读不到 `server.addr_file`、改用管理端口 |
+| `kxed::i18n` | Fluent 目录缺少文案键 |
 
 标签名词表：
 
@@ -175,7 +190,7 @@ placement 是跨 Fabric 与 Resident 的独立域：Resident 侧指标前缀 `kx
 
 | 规则 | 正例 | 反例 | 理由 |
 | --- | --- | --- | --- |
-| 命令路径是 `<域> [<子对象>] <动作>`，每段小写 kebab-case，末段是表后动作表里的词；单段只留给框架内建命令（serve、help、about、routes、down、up、stat）。（机械） | `auth session revoke`、`fly member update`、`token issue` | `orders reports`；应用命令 `export` | 与 Laravel `queue:retry` 的读法一致 |
+| 命令路径是 `<域> [<子对象>] <动作>`，每段小写 kebab-case，末段是表后动作表里的词；单段只留给框架内建命令（serve、help、about、routes、down、up、stat）；首段不取 crate 域词的 `cron`、`migrate`、`db` 见例外表。（机械：末段与单段；首段靠审查） | `auth session revoke`、`fly member update`、`token issue` | `orders reports`；应用命令 `export` | 与 Laravel `queue:retry` 的读法一致 |
 | 删除类动词按对象选：实体用 create 与 delete，关系用 add 与 remove，死信用 purge，过期记录用 prune，凭据用 revoke，在途 Task 用 cancel，第二因素用 reset | `fly member remove`、`auth session prune` | 移除成员关系的 `shop member delete` | 每个动词只对应一种后果 |
 | `status` 输出按对象逐行列出的状态表，`stat` 输出聚合计数 | `search status`、`session stat` | 把聚合计数命名为 `status` | 现有命令已按这个分工 |
 | 必填的操作目标用位置参数，可选的过滤条件用 `--选项`；位置参数的占位名写实体名，同一 plugin 里 `--id` 只表示账户 id | `fly tenant create <TENANT> <NAME>`、`task queue pause <QUEUE>` | 占位名写 `<ID>` 的租户参数 | 帮助文本里的占位名就是参数含义 |
@@ -202,15 +217,32 @@ placement 是跨 Fabric 与 Resident 的独立域：Resident 侧指标前缀 `kx
 | 验收记录叫 `<YYYY-MM-DD>-<rev8>-<kind>.md`，从 2026-10-13 起适用。（机械） | `2026-10-15-807d8616-r63.md` | `2026-10-14-aws-r1.md` | 看文件名就能定位被验证的提交 |
 | 示例目录用小写 kebab，每个示例都带 README；脚本文件名用小写 kebab 加 `.sh`。（机械：脚本名） | `examples/result-dispatch`、`wait-app-endpoints.sh` | `wait_app.sh` | 现有文件都是这种写法 |
 
-## 10. 例外表
+## 10. 浏览器侧名字
 
-第一列的名字由第 11 节的机械规则从 `tools/xtask/src/code_shape/naming/exceptions.rs` 读取或在结构决策里固定；docs-check 要求那份常量里的每个名字都在本表第一列出现。
+| 规则 | 正例 | 反例 | 理由 |
+| --- | --- | --- | --- |
+| browser runtime 读取的接线属性（事件、绑定、导航、上传、字段存储）写 `data-livecell-*` | `data-livecell-click`、`data-livecell-model`、`data-livecell-key` | 组件自己发明的 `data-click-target` | 看到前缀就知道改它会影响 runtime 合同，见 [LIVECELL](LIVECELL.md) |
+| browser runtime 扩展读写的状态与跨组件的档位写 `data-kxed-*`；`active`、`busy`、`size`、`theme` 四个词只有带前缀的写法。（机械：Livecell 的 CSS、Rust、TypeScript 与浏览器用例） | `data-kxed-active`、`data-kxed-busy`、`data-kxed-size`、`data-kxed-theme` | 全局搜索结果与轻量筛选写 `data-active`，导航与选择器写 `data-kxed-active` | 主题作者按一个属性名就能写全部高亮与档位样式 |
+| 只由组件自己的样式读取的状态与变体不加前缀，取 Radix 与 Headless UI 的通行名 | `data-state`、`data-variant`、`data-placement`、`data-density`、`data-orientation` | `data-kxed-variant` | 与常见组件库的属性名一致，读者不用另记一套 |
+| 第三方编辑器与浏览器扩展规定的属性照抄上游 | `data-trix-action`、`data-gramm` | 把 `data-trix-action` 改成 `data-kxed-trix-action` | 上游脚本按原名读取 |
+| CSS class 写 `kxed-<组件>[-<部件>]`，CSS 变量写 `--kxed-<token>`，取值只读设计 token | `kxed-light-filter-trigger`、`--kxed-primary-light` | `lightFilterTrigger`、`--primary` | 不与应用自己的样式冲突，token 规则见 [SDUI 的设计系统](SDUI.md#设计系统) |
+
+## 11. 例外表
+
+第一列的名字由第 12 节的机械规则从 `tools/xtask/src/code_shape/naming/exceptions.rs` 读取或在结构决策里固定；docs-check 要求那份常量里的每个名字都在本表第一列出现。
 
 | 名字 | 豁免的规则 | 理由 |
 | --- | --- | --- |
 | `AppErr` | 错误类型以 `Error` 结尾 | 依赖方向规则与 CLAUDE.md 直接点名这个名字，全仓有几千处引用 |
+| `Reject` | 错误类型以 `Error` 结尾 | Fabric 投递与 `ask` 的拒绝结论，按变体匹配的 wire 枚举，由 facade 导出，handler、Plugin 与测试里按变体匹配的地方遍布全仓；`BroadcastError::Rejected` 这类包装它的错误仍以 `Error` 结尾 |
+| `TaskFailure`、`SideEffectFailure` | 错误类型以 `Error` 结尾 | 实现 `CallFailure` 的调用结局，`Failure` 与 `CallFailure`、`FailureClass` 同一组词，表示带失败分类的结局而不是单个错误值 |
+| `ValidationRejection` | 错误类型以 `Error` 结尾 | `Valid<..>` 的 `FromRequest::Rejection`，与 axum 的 `JsonRejection`、`FormRejection` 同一叫法 |
+| `Exit` | 错误类型以 `Error` 结尾 | `supervise()` 返回的命令退出码载体，与 std 的 `ExitCode` 同一叫法，SPEC 与 UPGRADING 按 `kxed::app::Exit { code }` 描述命令失败 |
 | `RequestContext`、`TraceContext` | 上下文以 `Ctx` 结尾 | 只携带数据、沿调用链传递的值类型，取行业名 |
+| `PluginBuild`、`PluginRun`、`PluginStop` | 上下文以 `Ctx` 结尾；官方 plugin 句柄只用访问器取 | 名字是 Plugin 生命周期的三个阶段，与 `Plugin::build`、`start`、`stop` 一一对应；这三种上下文没有 ctx 访问器，按 Plugin 上下文合同写 `require_state::<T>()` |
+| `Seed` | 上下文以 `Ctx` 结尾 | 参数读作「这一次播种」，只提供本次运行的写事务；迁移教程、FLY-GUIDE、fly-tenant 示例与 seaorm README 都写 `run(seed: &Seed<'_>)` |
 | `AssetSource`、`AssetDescriptorSource` | 枚举不以 `Source` 结尾 | 取 HTML `src` 的语义，表示资源从哪里加载 |
+| `SchemaSource` | 结构体不以 `Source` 结尾 | 按 `ClosureCtx` 现场给出 `Schema` 的 type-erased 提供者，含义与提供方 trait 相同，只是装箱成结构体 |
 | `ChannelParams` | 不写 `Params` | 频道模式 `orders.{id}` 匹配出的路由参数，与 axum、Laravel 的 route parameters 同一叫法，不是按次传入的选项包 |
 | `kxed`、`kxed-bench`、`kxed-fuzz`、`xtask`、`kxed-livecell`、`kxed-i18n` | package 名由目录推出 | facade 本名；benchmark 与 fuzz 的包名；xtask 是 Rust 生态惯例；livecell 四 crate 布局（目录 `plugins/livecell/engine` 不改名，browser runtime 产物合同固定了路径）与 i18n 目录 crate 是已定结构 |
 | `gate::release` | xtask 命令以实现模块名开头 | `release` 与 `gate` 共用步骤表，是同一模块的另一条命令 |
@@ -226,23 +258,26 @@ placement 是跨 Fabric 与 Resident 的独立域：Resident 侧指标前缀 `kx
 | `tasks`、`residents`、`health_checks`、`webhooks`、`templates`、`static_files` | 配置段名用 crate 的域名词 | 已发布的段名，统一单复数的改动量大而收益小 |
 | `kxed_placement_`、`kxed_fabric_placement_`、`KxedPlacement` | 指标与告警的域取 crate 域名词 | placement 是跨 Fabric 与 Resident 的独立域，见第 7 节 |
 | `insert`、`remove`、`flush`、`invalidate`、`put`、`head` | 删除与读取动词按语义选 | 包装 tower-sessions、moka、object_store 的 handle 沿用上游动词 |
-| `PluginBuild`、`PluginRun`、`PluginStop` | 官方 plugin 句柄只用访问器取 | Plugin 的三种上下文没有 ctx 访问器，按 Plugin 上下文合同写 `require_state::<T>()` |
+| `cron`、`migrate`、`db` | 运维命令首段用 crate 的域名词 | 沿用 Laravel `schedule:list`、`migrate`、`db:seed` 的读法：Cron 计划与 Task 队列是两类对象，`cron list` 与 `task queue list` 分开列出；`migrate up` 与 `db seed` 是运维人员熟悉的写法 |
+| `kxed-gates`、`kxed-saturate`、`kxed-surfaces` | 多个二进制叫 `kxed-<领域>-<角色>` | 跨 Task、Event、Fabric、HTTP 与 plugin 的门禁、饱和与性能面工具，没有单一领域；名字已写进 verify-all、perf-smoke、AWS 脚本与按 revision 保存的验收记录 |
 | `tests/runtime` | 测试 target 按主题命名 | 仓库根 `tests/` 下的进程验证目录是已定布局 |
 | `crates/smoke/` | 命令末段是动作表里的词 | 只给进程测试用的夹具 binary，命令名是测试场景名（`smoke greet`、`probe ping`），不编进任何应用 |
 | 2026-10-12 及以前的验收记录文件名 | 验收记录命名 | 历史记录不改名，规则从 2026-10-13 起按日期生效 |
 
-## 11. 机械检查的出处
+## 12. 机械检查的出处
 
-规则误判时收窄规则本身，不按文件豁免；确属例外的名字登记在 `tools/xtask/src/code_shape/naming/exceptions.rs` 并写进第 10 节。
+规则误判时收窄规则本身，不按文件豁免；确属例外的名字登记在 `tools/xtask/src/code_shape/naming/exceptions.rs` 并写进第 11 节。
 
 | 规则 | 步骤 | 实现 |
 | --- | --- | --- |
 | package 名由目录推出，示例不写 `[[bin]]`，benchmark 二进制路径，feature 是 kebab-case，crate 内的存储后端 feature 写 `storage-<db>`（数据库与 Redis 驱动 crate 除外），facade feature 名对应内层 feature | `manifest-check` | `tools/xtask/src/manifest_check/naming.rs` |
 | 生产模块不叫 `errors`、`utils` 一类，模块名不连写类型名，测试文件的三种形状与辅助模块名 | `code-shape` | `tools/xtask/src/code_shape/naming/modules.rs` |
-| 公开类型后缀（`Err`、`Fut`、`Reg`、`Decl`、`Opts`、`Params`、`Stats`、`Context`），配置段以 `Config` 结尾，带 `Deserialize` 的 `*Settings`，来历枚举 `*Source`，裸 `Kind` | `code-shape` | `tools/xtask/src/code_shape/naming/types.rs` |
+| 公开类型后缀（`Err`、`Fut`、`Reg`、`Decl`、`Opts`、`Params`、`Stats`、`Context`），实现或 derive `Error` 的公开类型以 `Error` 结尾，配置段以 `Config` 结尾，带 `Deserialize` 的 `*Settings`，`*Source` 的 enum 与 struct，裸 `Kind` | `code-shape` | `tools/xtask/src/code_shape/naming/types.rs` |
 | `_of` 函数的第一个参数不是记录 id（名字 `id`、`*_id` 或类型 `i64`、`u64`） | `code-shape` | `tools/xtask/src/code_shape/naming/methods.rs` |
-| 用例名前缀、`roundtrip`、两词以内只给 `_entry`、`shared_*` 必须 `#[ignore]` | `code-shape` | `tools/xtask/src/code_shape/naming/cases.rs` |
-| 测试与基准变量的前缀顺序，`benchmark/` 下的单下划线变量以 `KXED_BENCH_` 开头，整数时长的单位后缀只有 `_SECS`、`_MS`，span 名点分，xtask 命令与模块对应 | `code-shape` | `tools/xtask/src/code_shape/naming/vars.rs` |
+| tracing 字段不叫 `detail`、`err`、`op`，时长不用 `?` 打印 | `code-shape` | `tools/xtask/src/code_shape/naming/fields.rs` |
+| 用例名前缀、`roundtrip`、两词以内只给 `_entry`、`shared_` 后面是 `database_` 或 `redis_` 且必须 `#[ignore]` | `code-shape` | `tools/xtask/src/code_shape/naming/cases.rs` |
+| 测试与基准变量的前缀顺序，测试代码读写的单下划线变量以 `KXED_TEST_` 开头，`benchmark/` 下的单下划线变量以 `KXED_BENCH_` 开头，整数时长的单位后缀只有 `_SECS`、`_MS`，span 名点分，xtask 命令与模块对应 | `code-shape` | `tools/xtask/src/code_shape/naming/vars.rs` |
+| Livecell 的 `active`、`busy`、`size`、`theme` 只写 `data-kxed-*` | `code-shape` | `tools/xtask/src/code_shape/naming/browser.rs` |
 | 例外表覆盖全部例外常量 | `docs-check` | `tools/xtask/src/docs_check/naming_exceptions.rs` |
 | 独立文档、验收记录与脚本的文件名 | `docs-check` | `tools/xtask/src/docs_check/doc_names.rs` |
 | 教程索引的链接文字等于 H1，排查页不进编号列表 | `docs-check` | `tools/xtask/src/docs_check/guide_pages.rs` |
@@ -253,4 +288,4 @@ placement 是跨 Fabric 与 Resident 的独立域：Resident 侧指标前缀 `kx
 | 告警名的前缀、字符、结尾属于状态词表、`increase(..) > 0` 以过去分词收尾 | `docs-check` | `tools/xtask/src/docs_check/alerts.rs` |
 | 命令末段是动作表里的词、单段只给内建命令、破坏性动作带 `destructive`；夹具 crate 的命令不查 | `docs-check` | `tools/xtask/src/docs_check/command_verbs.rs`、`tools/xtask/src/docs_check/command_names.rs` |
 
-其余规则（域词一致、`require_` 的语义、`_of` 返回值是否由参数推出、访问器形态、标签词表、分页与批量参数、结果字段的过去分词、平行类型登记）靠审查时对照本文。
+其余规则（域词一致、运维命令首段、`require_` 的语义、`_of` 返回值是否由参数推出、访问器形态、上下文参数名 `ctx`、不实现 `Error` 的错误位类型、日志 target、标签词表、分页与批量参数、结果字段的过去分词、平行类型登记、`_CHILD_` 段、`data-livecell-*` 与不带前缀的 data 属性、CSS class 与变量名）靠审查时对照本文。

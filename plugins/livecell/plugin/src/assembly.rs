@@ -187,7 +187,7 @@ pub(crate) fn log_command_error(
             code = %error.code,
             operation_index = error.operation_index,
             command_target = %error.target,
-            detail = %detail,
+            error = %detail,
             suppressed,
             "{}",
             error.message

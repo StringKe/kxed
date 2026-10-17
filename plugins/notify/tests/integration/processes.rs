@@ -14,8 +14,8 @@ use std::process::{Child, Command};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-const DATABASE: &str = "KXED_NOTIFY_CHILD_DATABASE_URL";
-const LOG: &str = "KXED_NOTIFY_CHILD_LOG";
+const DATABASE: &str = "KXED_TEST_NOTIFY_CHILD_DATABASE_URL";
+const LOG: &str = "KXED_TEST_NOTIFY_CHILD_LOG";
 const LEASE: Duration = Duration::from_secs(1);
 const PUSH_COST: Duration = Duration::from_millis(5);
 
@@ -44,9 +44,9 @@ impl UserPush for FileLog {
 #[ignore = "child process entry of relays_survive_kill_and_stop"]
 async fn relay_entry() {
     let url = std::env::var(DATABASE)
-        .expect("KXED_NOTIFY_CHILD_DATABASE_URL is set by relays_survive_kill_and_stop");
-    let log =
-        std::env::var(LOG).expect("KXED_NOTIFY_CHILD_LOG is set by relays_survive_kill_and_stop");
+        .expect("KXED_TEST_NOTIFY_CHILD_DATABASE_URL is set by relays_survive_kill_and_stop");
+    let log = std::env::var(LOG)
+        .expect("KXED_TEST_NOTIFY_CHILD_LOG is set by relays_survive_kill_and_stop");
     let _running = PluginHarness::new()
         .config_override("database.url", url.as_str())
         .config_override("notify.lease_duration", "1s")

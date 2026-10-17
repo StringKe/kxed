@@ -67,7 +67,7 @@ impl LivecellForward {
         match reply {
             Ok((reply, _)) => self.record_reply(op, reply),
             Err(failure) => {
-                tracing::debug!(target: "kxed::livecell", op = ?op, "livecell forward ask failed");
+                tracing::debug!(target: "kxed::livecell", operation = ?op, "livecell forward ask failed");
                 self.record_failure(op, failure);
             }
         }

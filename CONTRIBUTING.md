@@ -54,7 +54,7 @@
 - 能力明确不做：在 SPEC 第 1.1 节能力边界表或该 plugin 的 README 写一行结论与替代写法。
 - 教程一篇接近 400 行：按主题拆出新的编号篇，同步 `docs/guide/README.md` 的分篇列表、英文版与指向旧锚点的链接，不靠压缩段落腾行数。
 - 新增 docs-check 规则：在 `tools/xtask/src/docs_check/registry.rs`、下面的规则表与 `docs/README.md` 的定位表各登记一次。
-- 新增或改名类型、方法、配置键、环境变量、feature、错误码、指标、告警、命令或文件：先查 [命名规范](docs/NAMING.md) 的对应一节与例外表再取名。能机械判定的规则在 `code-shape`（`tools/xtask/src/code_shape/naming/`）、`manifest-check`（`tools/xtask/src/manifest_check/naming.rs`）与 `docs-check`（下表「命名」行与 `guide_pages.rs`、`alerts.rs`）里，各条出处写在 NAMING.md 第 11 节；规则误判时收窄规则，确属例外的名字只登记在 `tools/xtask/src/code_shape/naming/exceptions.rs`，并在 NAMING.md 例外表写理由。
+- 新增或改名类型、方法、配置键、环境变量、feature、错误码、指标、告警、命令或文件：先查 [命名规范](docs/NAMING.md) 的对应一节与例外表再取名。能机械判定的规则在 `code-shape`（`tools/xtask/src/code_shape/naming/`）、`manifest-check`（`tools/xtask/src/manifest_check/naming.rs`）与 `docs-check`（下表「命名」行与 `guide_pages.rs`、`alerts.rs`）里，各条出处写在 NAMING.md 第 12 节；规则误判时收窄规则，确属例外的名字只登记在 `tools/xtask/src/code_shape/naming/exceptions.rs`，并在 NAMING.md 例外表写理由。
 - 有了新的性能实测：先写以 revision 命名的验收记录，再把 [当前性能结果](docs/PERFORMANCE.md) 里对应行的数字、revision 与记录链接换成新值；性能数字只出现在那一页，BENCH、README、教程与设计文档写场景名并链接过去。
 - 应用从旧 rev 升级：在本仓库的克隆里运行 `cargo xtask upgrading --since <应用固定的 rev>`，按文件顺序列出引入提交不全在该 rev 里的 UPGRADING 小节（含还写着 `Unreleased` 的），主题表里标为「已并入 X」的小节缩进列在 X 之下，X 不需要处理时单独列出并注明并入了哪一节；只读，不改文件。
 

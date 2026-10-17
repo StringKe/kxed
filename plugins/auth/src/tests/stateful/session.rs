@@ -62,7 +62,7 @@ async fn logout_does_not_allow_an_in_flight_session_save_to_restore_authenticati
 }
 
 #[tokio::test]
-async fn shared_auth_records_revoke_sessions_and_tokens_without_cookie_deletion() {
+async fn the_shared_auth_records_revoke_sessions_and_tokens_without_cookie_deletion() {
     let cookies = MemorySessionStore::new(16, 16);
     let store = Arc::new(MemoryAuthStore::new(16).unwrap());
     let version = Arc::new(super::AccountVersion::default());

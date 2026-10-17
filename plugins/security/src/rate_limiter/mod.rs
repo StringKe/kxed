@@ -68,16 +68,16 @@ impl RateQuota {
         }
     }
 
-    /// 与 [`RateQuota::per`] 同一校验，名字或数值来自运行期时用它，不合规返回 `InvalidRateQuota`。
+    /// 与 [`RateQuota::per`] 同一校验，名字或数值来自运行期时用它，不合规返回 `RateQuotaError`。
     pub fn try_per(
         name: impl Into<Cow<'static, str>>,
         count: u32,
         period: Duration,
         burst: u32,
-    ) -> Result<Self, InvalidRateQuota> {
+    ) -> Result<Self, RateQuotaError> {
         let name = name.into();
         if !valid(name.as_bytes(), count, period, burst) {
-            return Err(InvalidRateQuota);
+            return Err(RateQuotaError);
         }
         Ok(Self {
             name,
@@ -110,15 +110,16 @@ impl RateQuota {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct InvalidRateQuota;
+#[non_exhaustive]
+pub struct RateQuotaError;
 
-impl fmt::Display for InvalidRateQuota {
+impl fmt::Display for RateQuotaError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(INVALID_QUOTA)
     }
 }
 
-impl std::error::Error for InvalidRateQuota {}
+impl std::error::Error for RateQuotaError {}
 
 const INVALID_QUOTA: &str = "rate quota name must be 1..=128 bytes without whitespace or control characters, count and burst must be in 1..=1000000, and the period must be 1s..=24h with at least 1us per request";
 
