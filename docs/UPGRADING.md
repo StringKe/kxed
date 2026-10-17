@@ -8571,7 +8571,7 @@ let panel = Panel::new("admin", "/t/{tenant}", accounts).tools(|ctx, viewer| ctx
 
 ## dead-letter-shapes
 
-引入提交：Unreleased
+引入提交：`033ece11`（2026-10-17）
 
 Task、notify 与 search 各有一个 `DeadLetter` 和 `DeadLetterReplay`，同一含义的字段原来叫法不同：Task 死信的时刻叫 `dead_at`，另两处叫 `failed_at`；Task 重放结果里已重放的部分叫 `requeued`，另两处叫 `replayed`；中途的存储错误在 Task 叫 `interrupted`，另两处叫 `error`；`task dead retry --json` 也没有 notify 与 search 的 retry 都有的 `retried`。现在共有字段同名，对照见 [GLOSSARY 的平行类型](GLOSSARY.md#平行类型)。三张死信表的 SQL 结构不变。
 
@@ -8612,7 +8612,7 @@ if let Some(error) = replay.interrupted {
 
 ## ctx-trait-names
 
-引入提交：Unreleased
+引入提交：`e6963441`（2026-10-17）
 
 扩展 trait 按 NAMING 第 4 节放进所属 crate 的 `src/ctx.rs`，名字用单数域词。facade 发布事件的 `kxed::event::AppCtxEvents` 改名 `AppCtxEvent`，方法 `emit` 与返回的 `Emit` 不变。`AppCtxPush`、`AppCtxPresence`、`AppCtxAccess` 与 `AppCtxCrypto` 只换了定义所在的文件，公开路径不变；`ctx.crypto()` 与 `ctx.signer()` 在 `app.key` 缺失时的 500 日志改记业务调用行。
 
@@ -8638,7 +8638,7 @@ use kxed::event::AppCtxEvent as _;
 
 ## lookup-get-names
 
-引入提交：Unreleased
+引入提交：`e6963441`（2026-10-17）
 
 NAMING 第 3 节把 `lookup` 留给「把 id 解析成句柄、找不到算错误变体」的方法，查不到返回 `Option` 的读取写 `get`。i18n 目录与路径前缀表的可选查找按这条改名，参数、返回值与查找顺序不变。
 
@@ -8668,7 +8668,7 @@ let guard = table.get(&path);
 
 ## plugin-setter-names
 
-引入提交：Unreleased
+引入提交：`e6963441`（2026-10-17）
 
 NAMING 第 3 节规定 plugin 的配置项写 `with_x`，`AuthPlugin::with_accounts()`、`ObjectStorePlugin::with_stores(..)` 都是这种写法；`SecurityPlugin` 选限流 key 的 setter 是裸名。改名后闭包签名与行为不变。
 
@@ -8694,7 +8694,7 @@ let security = SecurityPlugin::new().with_rate_limit_key(|headers| headers.get("
 
 ## bool-method-names
 
-引入提交：Unreleased
+引入提交：`e6963441`（2026-10-17）
 
 [predicate-names](#predicate-names) 之后仍有返回 `bool` 的公开方法没有 NAMING 第 3 节的谓词前缀。按同一规则改名，返回值不变；Task 状态机里两个返回「是否迁移成功」的方法按动作改名，与同组的 `begin_mapping`、`put_retry` 一致。
 
@@ -8730,7 +8730,7 @@ let mysql = dialect.is_mysql_family();
 
 ## log-error-fields
 
-引入提交：Unreleased
+引入提交：`b08635e1`（2026-10-17）
 
 tracing 字段按 [NAMING 第 7 节](NAMING.md#7-指标告警日志与-span)收口：错误原文的字段叫 `error`，操作名叫 `operation`，时长写整数毫秒，不再用 Debug 文本。按字段过滤 JSON 日志的查询要改；日志消息与级别不变。
 
@@ -8760,7 +8760,7 @@ jq 'select(.fields.error != null)' app.log
 
 ## error-type-names
 
-引入提交：Unreleased
+引入提交：`b08635e1`（2026-10-17）
 
 公开错误类型统一以 `Error` 结尾，按 `Error` 后缀能搜出全部错误类型；这四个类型原来用失败条件命名。只改类型名，错误码、HTTP 状态、`CallFailure` 分类与消息不变。
 
@@ -8789,7 +8789,7 @@ let quota: Result<RateQuota, RateQuotaError> = RateQuota::try_per(name, 10, Dura
 
 ## fly-admin-unsupported
 
-引入提交：Unreleased
+引入提交：`b08635e1`（2026-10-17）
 
 `_unavailable` 只表示依赖暂时不可用、稍后重试可能成功的 503。Fly 账户 service 没有管理面是应用接线错误，重试不会成功，code 改用表示「不支持这种用法」的 `_unsupported`，HTTP 状态 500 与命令退出码 1 不变。
 
@@ -8815,7 +8815,7 @@ assert_eq!(error.code(), Some("fly_admin_unsupported"));
 
 ## sdui-active-attribute
 
-引入提交：Unreleased
+引入提交：`b08635e1`（2026-10-17）
 
 SDUI 的激活态只有一个属性名：全局搜索的高亮结果与有取值的轻量筛选触发器原来写 `data-active="true"`，导航、组合框与选择器写 `data-kxed-active`；前两处改为 `data-kxed-active`，命名规则见 [NAMING 的浏览器侧名字](NAMING.md#10-浏览器侧名字)。
 
@@ -8841,7 +8841,7 @@ rg -n 'data-active' -g '*.css' -g '*.ts' -g '*.js' -g '*.mjs' -g '*.rs'
 
 ## sdui-size-vocabulary
 
-引入提交：Unreleased
+引入提交：`13dcc575`（2026-10-17）
 
 SDUI 原来有四套尺寸词汇：`Size` 的 `Xs/Sm/Md/Lg`、`OverlaySize` 的同名档位却用另一个取值方法、entry 字号的 `EntrySize::Small/Medium/Large`、表格密度的 `TableDensity::Default/Middle/Small`，其中 `Default` 自批 f 起已经不是缺省值。同一行控件里 ColorInput、表格搜索框、筛选 summary 与 LightFilter 触发器写死 md 高度，Wizard 用尺寸 class 且 lg 不生效，表格读取失败的重试按钮被行内操作规则压成 22px。现在 `Size` 是唯一的尺寸词表，档名与 `data-kxed-size` 取值一一对应；疏密只用 `TableDensity` 的 `Large`、`Middle`（缺省）、`Small`；渲染组件的构造器统一叫 `make`；时长参数统一收 `Duration`。各档取值见 [SDUI 尺寸体系](SDUI.md#尺寸体系)。
 
@@ -8886,7 +8886,7 @@ let dashboard = Dashboard::make("Overview").data(totals).state(ViewState::Loadin
 
 ## sdui-fly-messages-inputs
 
-引入提交：Unreleased
+引入提交：`e4a34bb0`（2026-10-17）
 
 Fly 的 `ResourceError` 与 SDUI 的 `RecordError` 都是「带目录条目的错误文案」，原来一边读 `message_key()`、一边读 `builtin_message()`，同名的 `localized_message` 一个收 `&Locale`、一个收 `&ClosureCtx`。现在两者用同一组方法：`with_builtin_message(message)` 带上条目，`builtin_message()` 读回，`localized_message(&Locale)` 在 render 之外取文案，`localized_message_in(&ClosureCtx)` 在 render 里取。
 
