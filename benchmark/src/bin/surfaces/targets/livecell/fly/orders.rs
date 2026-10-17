@@ -1,6 +1,6 @@
 use kxed::plugins::livecell::fly::sdui::{
-    cell_text, FilterOption, MemoryRecords, Records, Schema, SelectFilter, Table, TableState,
-    TextColumn, TextInput, Viewer,
+    cell_text, FilterOption, Locale, MemoryRecords, Records, Schema, SelectFilter, Table,
+    TableState, TextColumn, TextInput, Viewer,
 };
 use kxed::plugins::livecell::fly::{
     PanelAccess, ResourceAccess, ResourceContract, ResourceError, ResourceRoutes,
@@ -62,7 +62,7 @@ impl ResourceContract for Orders {
         "Orders".to_string()
     }
 
-    fn record_label(record: &Value) -> String {
+    fn record_label(record: &Value, _locale: &Locale) -> String {
         cell_text(record.get("reference"))
     }
 

@@ -159,7 +159,7 @@ impl<R: ResourceContract> ViewPage<R> {
         let mut page = self.page.clone();
         if self.auto_heading {
             if !self.record.is_null() {
-                page = page.heading(R::record_label(&self.record));
+                page = page.heading(R::record_label(&self.record, &self.locale));
             } else if self.error.is_some() {
                 // 状态标题归结果页；页头保留资源上下文，但不用裸资源名，那是列表面包屑段的文案。
                 let heading = i18n::text(

@@ -201,8 +201,8 @@ impl Store {
 use crate::store::{Article, Store};
 use kxed::plugins::livecell::fly::{ResourceAccess, ResourceContract, ResourceError};
 use kxed::plugins::livecell::sdui::{
-    cell_text, MemoryRecords, RecordPage, RecordSource, Rule, Schema, Select, SelectOption, Table,
-    TableQuery, TableState, TextColumn, TextInput, Textarea, Viewer,
+    cell_text, Locale, MemoryRecords, RecordPage, RecordSource, Rule, Schema, Select, SelectOption,
+    Table, TableQuery, TableState, TextColumn, TextInput, Textarea, Viewer,
 };
 use kxed::serde_json::Value;
 
@@ -272,7 +272,7 @@ impl ResourceContract for Articles {
         "Articles".to_string()
     }
 
-    fn record_label(record: &Value) -> String {
+    fn record_label(record: &Value, _locale: &Locale) -> String {
         cell_text(record.get("title"))
     }
 
@@ -490,7 +490,9 @@ Back to Articles
 | 方法 | 默认行为 |
 | --- | --- |
 | `routes` | 由 `plural_label` 规整成路径 |
-| `plural_label`、`record_label` | 同 `label` |
+| `plural_label` | 同 `label` |
+| `localized_label`、`localized_plural_label` | 不按 locale 翻译，分别取 `label` 与 `plural_label` |
+| `record_label` | 按 page locale 的 `localized_label` |
 | `key_field` | `"id"` |
 | `table` | `Table::from_schema`：`form()` 的每个顶层字段一列文本，敏感字段不成列 |
 | `record_value` | 记录序列化后只取 `key_field` 与 `form()` 的顶层字段，其他列不进 store |
@@ -522,7 +524,7 @@ Back to Articles
 
 本教程不写 `validator()` 与 `dehydrator()`：标题的 `Rule::required()` 与 `min_length(3)` 在服务端照样执行，浏览器多塞的键（例如 `role`）进不了 `create` 与 `update`。`.child(Html)` 里预先渲染好的字段不在派生范围内。要多校验或少收一个字段时，在 `Validator` 与 `Dehydrator` 上用 `field` 追加或替换字段、用 `without` 去掉字段，派生规则见 [Fly 合同的 Resource 与页面](FLY.md#resource-与页面)。
 
-表单规则之外的服务端二次校验（唯一性以外的业务约束、跨字段关系）在 service 里做，失败时返回 `ResourceError::invalid(message).on_field(name)`。文案只落在该字段下方，不另发通知，表单与输入保留；不标字段的错误与其他服务错误显示在提交按钮上方的常驻提示里，下一次提交时清除。唯一约束冲突仍用 `ResourceError::conflict`。
+表单规则之外的服务端二次校验（唯一性以外的业务约束、跨字段关系）在 service 里做，失败时返回 `ResourceError::invalid(message).on_field(name)`。文案只落在该字段下方，不另发通知，表单与输入保留；不标字段的错误与其他服务错误显示在提交按钮上方的常驻提示里，下一次提交时清除。唯一约束冲突仍用 `ResourceError::conflict`。service 也会被表单以外的入口调用（种子、运维命令、测试），写入前要跑字段规则时用 `Validator::from_schema(Self::form()).run(data)` 复用字段上的同一组 `Rule`，不在 service 里再写一遍上限；[fly-tenant](../examples/fly-tenant/README.md) 的 `orders::form::draft` 就这样把第一个不合格的字段转成带 `on_field` 的 `Invalid` 错误。
 
 ## 6. 生命周期与部署
 

@@ -45,8 +45,13 @@ pub(super) fn failure(
     };
     let result = ResultView::make(status).title(message.clone());
     let result = match recovery {
-        Some((href, label)) => result
-            .extra(Schema::new().component(Link::make(words.t(label), href).color(Color::Primary))),
+        Some((href, label)) => result.extra(
+            Schema::new().component(
+                Link::make(words.t(label), href)
+                    .button()
+                    .color(Color::Primary),
+            ),
+        ),
         None => result.subtitle(words.t("fly-account-go-back")),
     };
     match status {

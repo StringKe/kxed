@@ -167,7 +167,7 @@ impl ResourceContract for Notes {
         }
     }
 
-    fn record_label(record: &Value) -> String {
+    fn record_label(record: &Value, _locale: &Locale) -> String {
         cell_text(record.get("title"))
     }
 

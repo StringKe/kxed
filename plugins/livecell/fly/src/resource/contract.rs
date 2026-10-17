@@ -30,10 +30,10 @@ pub trait ResourceContract: Send + Sync + 'static {
         ResourceRoutes::new(super::routes::slug(&Self::plural_label()))
     }
 
-    /// 单数标题，用于新建、编辑与详情页的标题。
+    /// 单数的稳定名字：默认路由、日志与不翻译的界面用它，页面显示的资源名取 `localized_label`。
     fn label() -> String;
 
-    /// 复数标题，用于列表页。默认与单数相同：kxed 不做词形变化。
+    /// 复数的稳定名字，默认路由由它规整。默认与单数相同：kxed 不做词形变化。
     fn plural_label() -> String {
         Self::label()
     }
@@ -49,9 +49,9 @@ pub trait ResourceContract: Send + Sync + 'static {
         Self::plural_label()
     }
 
-    /// 一条记录在标题里的称呼，例如 `Edit User 01` 里的 `User 01`。
-    fn record_label(_record: &Value) -> String {
-        Self::label()
+    /// 一条记录在详情与编辑页头里的称呼，例如 `Edit User 01` 里的 `User 01`；默认是按 page locale 的 `localized_label`。
+    fn record_label(_record: &Value, locale: &Locale) -> String {
+        Self::localized_label(locale)
     }
 
     /// 记录里承载身份的字段名。列表页按它拼行链接，因此必须与 `Self::Id` 的文本形式一致。

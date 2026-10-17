@@ -103,6 +103,26 @@ pub(super) async fn challenge_response(
     Ok(reply)
 }
 
+/// 后台顶栏菜单的退出入口：Livecell 页面拿不到账户表单的 CSRF token，GET 只给确认表单，退出仍由 POST 完成。
+pub(super) async fn logout(
+    State(accounts): State<Arc<FlyAccounts>>,
+    words: Words,
+    session: Session,
+) -> Result<Response, Failure> {
+    let Some(viewer) = accounts.current(&session).await? else {
+        return Ok(protected(
+            Redirect::to(&accounts.path("login")).into_response(),
+        ));
+    };
+    let back = HtmlA::new()
+        .href(accounts.home(viewer.tenant()))
+        .child(Content::text(&words.t("fly-account-back-to-panel")));
+    let page = status::page(&words, "fly-account-sign-out", None)
+        .form(AccountForm::new(accounts.path("logout"), words.t("fly-account-sign-out")).primary())
+        .child(back.to_html());
+    render(page, &session).await
+}
+
 pub(super) async fn profile(
     State(accounts): State<Arc<FlyAccounts>>,
     words: Words,

@@ -28,6 +28,10 @@ order-reference-changed = 订单编号同时被修改，请刷新后重新保存
 ## 顶栏
 
 order-brand = 订单后台
-order-tools-account = 账户
-order-tools-switch-tenant = 切换租户
+order-tools-account = 账户与租户
+order-tools-sign-out = 退出登录
 order-tools-tenant = 租户：{ $tenant }
+
+## 后台首页
+
+order-home-hint = 在左侧导航打开订单列表，查看和新建本租户的订单。

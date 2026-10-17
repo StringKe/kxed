@@ -1,7 +1,7 @@
 //! 示例自带的 `config/livecell.toml` 与 main 交给 `LivecellPlugin` 的目录一起装进 runtime：清单里的每种语言都有文案。
 //! 示例自己的订单文案在 en 与 zh-CN 两份 FTL 里键集一致，协商出中文时界面不混入英文。
 
-use crate::i18n::{text, EN_FTL, SOURCES, ZH_CN_FTL};
+use crate::i18n::{EN_FTL, MESSAGES, SOURCES, ZH_CN_FTL};
 use kxed::config::ConfigLoader;
 use kxed::plugins::livecell::fly;
 use kxed::plugins::livecell::sdui::i18n::message_keys;
@@ -27,10 +27,19 @@ fn the_shipped_language_list_is_covered_by_the_fly_catalog() {
 
     let runtime = LivecellRuntime::default();
     runtime
-        .i18n(fly::i18n::catalog().unwrap().build(), default, supported)
+        .i18n(
+            fly::i18n::catalog()
+                .unwrap()
+                .add_sources(SOURCES)
+                .unwrap()
+                .build(),
+            default,
+            supported,
+        )
         .unwrap();
     let catalog = runtime.catalog().unwrap();
     assert_eq!(catalog.message(&zh, "fly-save"), "保存");
+    assert_eq!(catalog.message(&zh, "order-brand"), "订单后台");
 }
 
 #[test]
@@ -40,8 +49,15 @@ fn order_messages_exist_in_both_languages() {
     assert_eq!(english, message_keys(ZH_CN_FTL));
     let zh = Locale::parse("zh-CN").unwrap();
     for key in &english {
-        assert_ne!(text(&zh, key), text(&Locale::en(), key), "{key}");
+        assert_ne!(
+            MESSAGES.text(&zh, key),
+            MESSAGES.text(&Locale::en(), key),
+            "{key}"
+        );
     }
-    assert_eq!(text(&zh, "order-label"), "订单");
-    assert_eq!(text(&Locale::parse("fr").unwrap(), "order-label"), "Order");
+    assert_eq!(MESSAGES.text(&zh, "order-label"), "订单");
+    assert_eq!(
+        MESSAGES.text(&Locale::parse("fr").unwrap(), "order-label"),
+        "Order"
+    );
 }

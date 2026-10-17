@@ -1,6 +1,6 @@
 use super::{FlyAccountConfig, FlyAdmin};
 use kxed_core::GuardName;
-use kxed_livecell::Viewer;
+use kxed_livecell::{Viewer, ViewerProfile, ViewerTenant};
 use kxed_livecell_fly::{
     account::{AccountError, AccountService, SharedAccountService},
     authorize_bounded, PanelAccess,
@@ -174,7 +174,7 @@ impl FlyAccounts {
         super::http::routes().map(|action| self.path(action))
     }
 
-    pub(super) fn home(&self, tenant: Option<&str>) -> String {
+    pub(crate) fn home(&self, tenant: Option<&str>) -> String {
         match tenant {
             Some(tenant) => {
                 let encoded = percent_encoding::utf8_percent_encode(
@@ -277,6 +277,35 @@ impl PanelAccess for FlyAccounts {
         authorize_bounded(paths.iter().map(|path| service.allows(panel, viewer, path)))
             .await
             .map_err(|error| error.to_string())
+    }
+
+    /// 显示名（没填时用用户名）与租户名取自账户 service，角色是当前租户里的成员角色。
+    async fn profile(&self, viewer: &Viewer) -> Result<ViewerProfile, String> {
+        let service = self.service().map_err(|error| error.to_string())?;
+        let (profile, tenants, role) = futures_util::try_join!(
+            service.profile(viewer),
+            service.tenants(viewer),
+            self.member_role(viewer),
+        )
+        .map_err(|error| error.to_string())?;
+        let tenants = tenants
+            .into_iter()
+            .map(|tenant| {
+                let current = viewer.tenant() == Some(tenant.id.as_str());
+                ViewerTenant::new(tenant.id, tenant.name).current(current)
+            })
+            .collect();
+        let name = if profile.display_name.trim().is_empty() {
+            profile.username
+        } else {
+            profile.display_name
+        };
+        Ok(ViewerProfile {
+            display_name: Some(name),
+            avatar_url: None,
+            roles: role.into_iter().collect(),
+            tenants,
+        })
     }
 }
 

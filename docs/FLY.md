@@ -16,7 +16,7 @@ Panel 在挂载、事件和只读查询前重新授权。挂载与事件调用�
 
 | 条件 | 行为 |
 | --- | --- |
-| 首次挂载被拒 | mount 返回 `LiveError::forbidden`（HTTP 403），不构造内层业务组件 |
+| 首次挂载被拒 | mount 返回 `LiveError::forbidden`（HTTP 403），不构造内层业务组件；浏览器整页打开时得到 403 结果页，带去账户页切换租户与返回 Panel 首页的链接，没有 Panel 导航（见 [LIVECELL 组件错误](LIVECELL.md#组件错误)） |
 | 已挂载组件失去权限 | 组件被清理；后续事件不再交给业务 handler，只读查询也不构造业务 query future |
 | 事件或查询时 `allows` 返回 `Err`（权限暂时无法确认） | 本次事件或查询以错误结束且不交给内层组件，内层组件保留，下一次操作重新授权 |
 | 挂载时 `allows_paths` 或导航可见性失败 | mount 返回 `LiveError::unavailable`，首屏与重挂得到带 `Retry-After` 的 503，浏览器按暂时故障重试，不计入重挂失败预算 |
@@ -39,7 +39,7 @@ Resource 的记录级与动作级权限仍由其 `access` 和 `authorize_action`
 
 `tenant_parameter("tenant")` 要求每条页面路径都包含该参数，并在挂载与操作时将其与可信 `Viewer::tenant()` 比较。Resource 路由自动保留 Panel 前缀及绑定参数。切换租户必须先通过账户 service 变更可信身份，不能只改地址。service 的 SQL 和写入条件仍须约束数据归属。
 
-`brand` 配置品牌，`tools(|ctx, viewer| ..)` 在顶栏末端放账户与租户入口：render 期间调用，只组合已经取得的信息（当前租户取 `viewer.tenant()`），不查询 service；组件用 `ctx.render(..)` 渲染，文案按 page locale 解析。账户页是普通 HTTP 页面，指向它的 `Link` 要 `external()`。Panel 使用 SDUI 的 `PanelLayout`、导航、面包屑与移动侧栏，内容区取 `ContentWidth::Wide`，工作区随窗口伸缩。面包屑取导航的激活分支；当前页不是导航条目本身时（Resource 的详情、编辑与新建页，或挂在某个条目路径下的隐藏页），末尾补上当前页标题，所属列表那一段因此是可点的返回路径。只有一段时不显示面包屑。
+`brand` 配置品牌，`tools(|ctx, viewer, profile| ..)` 在顶栏末端放账户与租户入口：render 期间调用，只组合已经取得的信息，不查询 service。`profile` 是 Panel 在 mount 授权通过后经 `PanelAccess::profile` 取得的 `ViewerProfile`（缺省实现为空资料），`FlyAccounts` 填入显示名（没填时用用户名）、当前租户里的成员角色与成员租户的显示名称，`current_tenant()` 是当前租户；取资料失败与导航裁决失败同样回带 `Retry-After` 的 503，资料只用于显示，不参与授权。组件用 `ctx.render(..)` 渲染，文案按 page locale 解析。账户页是普通 HTTP 页面，指向它的 `Link` 要 `external()`。Panel 使用 SDUI 的 `PanelLayout`、导航、面包屑与移动侧栏，内容区取 `ContentWidth::Wide`，工作区随窗口伸缩。面包屑取导航的激活分支；当前页不是导航条目本身时（Resource 的详情、编辑与新建页，或挂在某个条目路径下的隐藏页），末尾补上当前页标题，所属列表那一段因此是可点的返回路径。只有一段时不显示面包屑。
 
 Fly 的 `ADMIN_STYLE` 只作用于 `.kxed-fly` 范围，遵守 [Fly 设计规范](FLY-DESIGN.md)。它不定义任何颜色、阴影或圆角取值，这些全部继承 `tokens.css` 中基于 Mantine 色阶、按对比度取档的 token；它只规定后台结构：工作区用 `--kxed-body` 底色，页面标题 20px、区块标题 16px、正文 14px 的字阶，section 与 fieldset 的 24px 内边距，表单页限宽 `--kxed-fly-form-width`（45rem），详情页顶层 `Infolist` 放进带边框的纸面，登录与二次验证这类单表单账户页去掉标题下的分隔线并让提交按钮占满宽度。页头的新建与编辑入口、表单的取消、结果页的重试与返回、空态的新建与清除筛选都是 `Link::button()`，与同区的 `Button` 共用几何与状态；应用自己放进这些操作区的 `Link` 同样调用 `.button()`。它还给 SDUI 的度量组件设主题变量：`GaugeChart` 与 `SemiCircleProgress` 的底轨取 Mantine Progress 的轨道色（light 方案 gray-2，dark 方案 dark-4），弧线端点为 `round`，数值与刻度沿用正文色与次要文字色。直接使用 SDUI 不加载这个主题，也不采用 Fly 的应用流程。
 
@@ -142,7 +142,7 @@ cookie 必须为 `HttpOnly` 且 path 为 `/`；Secure、SameSite 与 expiry 使�
 | `/totp-start` | POST | 验证密码，生成尚未启用的 TOTP 设置与恢复码 |
 | `/totp-confirm` | POST | 验证代码后启用 TOTP，撤销全部 token 与 session |
 | `/totp-disable` | POST | 验证密码和代码后关闭 TOTP，撤销全部 token 与 session |
-| `/logout` | POST | 先撤销当前认证记录，再删除 cookie session，返回登录页 |
+| `/logout` | GET、POST | GET 是退出确认页（未登录时转到登录页），供后台顶栏菜单链接；POST 先撤销当前认证记录，再删除 cookie session，返回登录页 |
 
 改密与启停 TOTP 由 service 提交并原子更新安全戳，旧 session 从这一刻起验证失败（见 [Auth](AUTH.md) 的撤销合同）；之后的撤销与登出只是清理，认证存储失败时记 warn，页面仍按成功转到登录页。
 

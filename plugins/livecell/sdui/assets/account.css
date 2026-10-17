@@ -195,6 +195,39 @@
   gap: var(--kxed-space-half);
 }
 
+/* 条目可以是 Link 或 Action，统一成菜单行，盖过链接色、悬停下划线与按钮外观。 */
+.kxed-user-menu-panel .kxed-user-menu-items > [role="menuitem"] {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  min-height: var(--kxed-row-height-dense);
+  border: 0;
+  border-radius: var(--kxed-radius);
+  padding: var(--kxed-space-1) var(--kxed-space-3);
+  background: none;
+  color: var(--kxed-text);
+  font: inherit;
+  text-decoration: none;
+}
+
+.kxed-user-menu-panel .kxed-user-menu-items > [role="menuitem"]:hover,
+.kxed-user-menu-panel .kxed-user-menu-items > [role="menuitem"]:focus-visible {
+  background: var(--kxed-default-hover);
+  text-decoration: none;
+}
+
+/* 纯 CSS 无法判断碰撞：窄屏按视口左右留白展开，top: auto 让面板仍落在触发器下方。 */
+@media (max-width: 40rem) {
+  .kxed-user-menu-panel,
+  .kxed-tenant-switcher-panel {
+    position: fixed;
+    inset-inline: var(--kxed-space-4);
+    top: auto;
+    min-width: 0;
+    margin-top: var(--kxed-space-1);
+  }
+}
+
 .kxed-user-menu-divider {
   margin: var(--kxed-space-1) 0;
   border: 0;

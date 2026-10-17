@@ -13,7 +13,7 @@ use access::ErasedPanelAccess;
 
 use kxed_livecell_sdui::{
     Brand, ComponentBox, Html, LiveComponent, LiveResult, LivecellRuntime, Locale, MountCtx,
-    MountError, RenderCtx, Viewer,
+    MountError, RenderCtx, Viewer, ViewerProfile,
 };
 use std::sync::Arc;
 
@@ -23,7 +23,7 @@ type Visibility = Arc<
         + Send
         + Sync,
 >;
-type Tools = Arc<dyn Fn(&RenderCtx<'_>, &Viewer) -> Html + Send + Sync>;
+type Tools = Arc<dyn Fn(&RenderCtx<'_>, &Viewer, &ViewerProfile) -> Html + Send + Sync>;
 type Label = Arc<dyn Fn(&Locale) -> String + Send + Sync>;
 
 #[derive(Clone)]
@@ -84,11 +84,11 @@ impl Panel {
         self
     }
 
-    /// 顶栏末端的账户、租户等入口。render 期间调用，只组合已取得的信息，不查询 service；
+    /// 顶栏末端的账户、租户等入口。render 期间调用，只组合 mount 时由 [`PanelAccess::profile`] 取得的资料，不查询 service；
     /// 文案经 `ctx` 按 page locale 解析，组件用 `ctx.render(..)` 渲染。
     pub fn tools(
         mut self,
-        render: impl Fn(&RenderCtx<'_>, &Viewer) -> Html + Send + Sync + 'static,
+        render: impl Fn(&RenderCtx<'_>, &Viewer, &ViewerProfile) -> Html + Send + Sync + 'static,
     ) -> Self {
         self.shared.tools = Some(Arc::new(render));
         self

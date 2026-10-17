@@ -183,7 +183,7 @@ impl<R: ResourceContract> EditPage<R> {
         if self.auto_heading && !self.record.is_null() {
             page = page.heading(Self::edit_heading(
                 &self.locale,
-                R::record_label(&self.record),
+                R::record_label(&self.record, &self.locale),
             ));
         }
         if self.error.is_some() {

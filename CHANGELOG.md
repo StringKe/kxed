@@ -360,6 +360,8 @@
 - Fly `ResourceError` 与 SDUI `RecordError` 的目录文案改用同一组方法：`ResourceError::message_key()` 删除，改读 `builtin_message()`；`ResourceError` 新增 `with_builtin_message`，`translated` 保留为它的简写；`RecordError::localized_message` 改收 `&Locale`，render 里按 `ClosureCtx` 解析的版本改名 `localized_message_in`，`ResourceError` 同样新增 `localized_message_in`。见 [sdui-fly-messages-inputs](docs/UPGRADING.md#sdui-fly-messages-inputs)。
 - SDUI `AccountInput` 改为缺省可选、`.required()` 收紧，与 schema 字段同向，`optional()` 删除；`AccountInput::password(name, label, new)` 拆成 `new_password(name, label)` 与 `current_password(name, label)`。Fly 账户页的输入照旧必填。见 [sdui-fly-messages-inputs](docs/UPGRADING.md#sdui-fly-messages-inputs)。
 - SDUI `readonly()` 与 `readonly_if` 求值为真的字段与 disabled 一样缺省不进提交面，浏览器去掉 `readonly` 属性改的值不再写进 Fly 的 `create` 与 `update`；要提交时显式写 `.saved(true)`。`KeyValue::editable_keys(false)` 与 `FileUpload::deletable_if(false)` 仍只影响渲染，文档写明由 service 按记录原值复核。见 [sdui-fly-messages-inputs](docs/UPGRADING.md#sdui-fly-messages-inputs)。
+- Fly `Panel::tools` 的闭包再加第三个参数 `&ViewerProfile`：Panel 在 mount 授权通过后经新增的 `PanelAccess::profile`（缺省为空资料）取一次显示名、角色与租户名称，`FlyAccounts` 从账户 service 填入；fly-tenant 顶栏菜单因此显示用户名与租户名称，「账户与租户」与「退出登录」两项分别指向账户页与退出确认页，并注册了 Panel 首页 `/t/{tenant}`。见 [fly-panel-tools-profile](docs/UPGRADING.md#fly-panel-tools-profile)。
+- Fly `ResourceContract::record_label` 加 `locale` 参数，缺省改为 `localized_label(locale)`，详情与编辑页头不再在翻译后的界面里显示未翻译的 `label()`。见 [fly-record-label-locale](docs/UPGRADING.md#fly-record-label-locale)。
 
 ### 新增
 
@@ -368,6 +370,7 @@
 - SDUI 仪表盘能交代取数结论：`Dashboard::state(ViewState)` 与 mount、event 里的 `set_state` 设定加载、空、错误、无权与不存在，`view_state()` 读回，缺省 `Ready`；`status_view(|view| ..)` 给空态与读取失败时的重试按钮。表格新增 `TableState::reload_action()`，可重试的错误行带重试按钮，按原查询重新取数。见 [只读详情与仪表盘](docs/SDUI.md#只读详情与仪表盘) 与 [表格](docs/SDUI.md#表格)。
 - 应用文案只写一份 FTL 源表：`CatalogBuilder::add_sources` 把它交给 runtime 目录，组件里的 `ctx.t(key)` 取得到应用 key；同一张表编译进 `static MESSAGES: LazyLock<Builtin>` 后，`Builtin::text`、`text_with`、`message` 与 `label`、`label_with` 在 render 内外取同一条文案，不再自建 `RenderCtx` 或包装函数。见 [SDUI 界面语言](docs/SDUI.md#界面语言)。
 - SDUI `Link` 新增按钮外观：`.button()` 输出与 `Button` 同一套 `kxed-button`、尺寸、variant 与颜色 class，带按下反馈；`size`、`variant`、`outlined`、`ghost` 与 `light` 只作用于按钮外观。Fly 的页头入口、表单取消、结果页与空态操作改用它，`ADMIN_STYLE` 不再按位置把按钮区里的 `.kxed-link` 改画成按钮，应用自建页面的按钮区链接要自己调用 `.button()`。见 [SDUI 颜色、圆角、阴影与焦点](docs/SDUI.md#颜色圆角阴影与焦点)。
+- Fly 账户路由 `/logout` 增加 GET 退出确认页，后台顶栏菜单可以直接链接它；退出仍由带 CSRF 的 POST 完成，未登录时 GET 转到登录页。见 [Fly 账户与会话](docs/FLY.md#账户与会话)。
 - Fly 资源名、失败文案与账户页随页面语言切换：`ResourceContract::localized_label` 与 `localized_plural_label` 给导航、页头、按钮与通知用的资源名，`ResourceError::translated` 带上应用 `Builtin` 目录的文案，`BuiltinMessage::text(locale)` 在 render 之外取同一条文案；登录、二次验证与账户页按 `kxed_locale` cookie 与 `Accept-Language` 在 `livecell.i18n.supported` 里协商，文案来自新增的 `fly-account-*` 条目。fly-tenant 的订单界面、字段限制说明与顶栏账户菜单随之有中英两份。见 [Fly 界面语言](docs/FLY.md#界面语言)。
 - `TestApp` 新增 `assert_emitted_times`、`assert_nothing_emitted`、`assert_broadcast_times`、`assert_nothing_broadcast`、`assert_pushed_times` 与 `assert_nothing_pushed`，Event、broadcast、push 三族与 Task 的 `assert_submitted`、`assert_submitted_times`、`assert_nothing_submitted` 一一对应。见 [testing README](crates/kxed/src/testing/README.md#eventbroadcast-与-push-断言)。
 - 对应用公开句柄的官方 plugin 都有 ctx 访问器，handler 不再按类型 `require_state` 取官方句柄：`ctx.cache_scope()`（cache）、`AppCtxSession` 的 `ctx.session_scope()` 与 `ctx.session_reader()`（session，facade prelude 在 `session` feature 下引入）、`ctx.db_dialect()` 与 `ctx.db_connections()`（seaorm）、`ctx.livecell_uploads()`（`livecell-object-store`）、`ctx.residents()`（返回 `ResidentService`，运维命令进程里 503 `resident_closed`）与 `AppCtxAccess` 的 `ctx.http_drain_signal()`。`AppCtxI18n` 与 `AppCtxTemplates` 移到各自 crate 的 `src/ctx.rs`，导出路径不变。见 [HTTP 的上下文的方法](docs/guide/02-http.md#上下文的方法)。
@@ -666,6 +669,7 @@
 
 - Fly 列表终局失败时结果页给 `Up one level`，指向列表地址的上一级（Panel 下是面板首页，关联列表是父记录详情页）；详情与编辑页出错时页头保留资源上下文，状态标题只出现在结果页里；Stat 指标卡去掉阴影。见 [Resource 与页面](docs/FLY.md#resource-与页面)。
 - Fly 与 SDUI 的内置失败文案改成业务说法并写明下一步，中英文同步：权限拒绝分别说明是功能还是记录，翻页、关联、记录链接与文件上传的失败不再出现游标、外键、主键、中间记录、id 与文件引用这类词，密码被拒写出至少 12 个字符；`AccountError::WrongDatabase` 在登录页与 `Display` 只显示联系管理员，运维命令与 HTTP 映射仍写出事务所在库的原因。`ResourceError::message()` 与 `AccountError` 的 `Display` 随英文目录变化，按原文匹配的代码改按 `ResourceError::builtin_message()`、`AccountError::message_key()` 或 variant 判断。见 [Fly 界面语言](docs/FLY.md#界面语言)。
+- Livecell 首屏 GET 失败时，带 `Accept: text/html` 的浏览器请求得到结果页（状态标题、公开文案与返回首页的链接，Fly 下 403 另给去账户页切换租户的链接），状态码与 `Retry-After` 不变；不带 `text/html` 的脚本与 runtime 请求仍得到 `{error, code, field?}`。见 [LIVECELL 组件错误](docs/LIVECELL.md#组件错误)。
 - Livecell 通知离场改用与其他浮层相同的动画收尾：`data-state="leaving"` 反向播放 `kxed-fade` 并收拢高度，runtime 在 `animationend` 后移出 DOM，不再按过渡时长计时；离场中再次 morph 时淡出从原进度继续，减少动态效果时直接移除。见 [动效 class 对](docs/LIVECELL.md#主题-token)。
 - Livecell 离开未保存表单的站内链接不再弹 `window.confirm`，改为 Modal 样式的确认对话框：主按钮「留在此页」获得焦点，Esc 与点遮罩等于留下，选「离开」后照常导航；文案取守卫元素新增的 `data-livecell-guard-title`、`data-livecell-guard-stay` 与 `data-livecell-guard-discard`，Fly 新建与编辑页随之写入。关页签与刷新仍用浏览器原生 `beforeunload` 提示。见 [LIVECELL 第 3 节](docs/LIVECELL.md#alpine-csp-子集)。
 - SDUI `Table` 的缺省密度由行高 55 的一档改为 `TableDensity::Middle`（行高 47），Fly 列表页随之收紧；表格元素总是写 `data-density`，要原来的留白写 `density(TableDensity::Large)`。见 [sdui-size-vocabulary](docs/UPGRADING.md#sdui-size-vocabulary)。
@@ -829,6 +833,7 @@
 
 ### 修复
 
+- SDUI `UserMenu` 的条目原来是没有内边距的普通链接，与菜单头不对齐，悬停也没有底色；现在 `link` 与 `action` 条目都是菜单行。40rem 以下 `UserMenu` 与 `TenantSwitcher` 的面板按视口左右留白展开，375px 宽时靠右的触发器不再把面板推出视口左侧。
 - SDUI 表格工具条的分组与密度下拉、筛选面板里的下拉和分页条数下拉不套 `.kxed-input-wrap`，原来没有外框、比同档按钮矮 10 到 18px；现在外框画在 select 上，sm、md、lg 下与同行按钮同为 30、36、42px。
 - Livecell 非 live 字段随表单提交：不带 `.live()` 的 schema 字段在浏览器里改值后点保存，新值不进 field store，Fly 新建报「不能为空」、编辑提示已保存而库里不变。现在这类控件渲染 `data-livecell-bind`（与 `livecell.recovery` 无关，敏感字段也带），click、submit 与 `on(...)` 动作把同一 `<form>` 或 page 里改过的值放进同一批次，多选控件按 `data-livecell-value="array"` 读整组；多选 searchable Select 的值载体不再只在 recovery 开启时带 array 标记，KeyValue 每行的 restore 标记改指该行路径。见 [非 live 字段随表单提交](docs/LIVECELL.md#6-render-和-morph)。
 - MySQL 上 `ctx.submit(..).within(&txn)` 与 `ctx.emit(..).within(&txn)` 的并发接纳不再互相死锁：MySQL 与 TiDB 的接纳改为先用不带冲突子句的 INSERT 直接插入，只在撞上已有 id 或幂等键时才清理过期记录，常见路径不再在调用方的 REPEATABLE READ 事务里取间隙锁；每条记录的语句从 4 条降为 1 条。同一 id 或幂等键在两个调用方事务里并发接纳时仍可能死锁，返回 503，应用重做整个事务，见 [STORAGE 的事务内接纳](capabilities/task/STORAGE.md#事务内接纳)。

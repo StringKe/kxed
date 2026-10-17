@@ -372,7 +372,7 @@ server response 必须包含 `version/page/revision/assets/effects`；`connectio
 | `Unavailable` | `component_unavailable` | `livecell page dependency unavailable` | 503，带 `Retry-After` | 按进程窗口合并的 warn |
 | `Internal` | `component_internal` | `livecell component failed` | 500 | 按进程窗口合并的 error |
 
-mount、query、`authorize_query`、导航与上传 handler 共用这张表。HTTP 错误体在组件错误时是 `{error, code, field?}`。带 `field` 的 `Invalid` 让 runtime 同时写入该字段的校验信息（`Effect::Validation`），组件不必再调用 `add_error`；已写入 store 的字段更新同样如此。只有带原因的命令错误（`Unavailable`、`Internal`、上传与序列化失败）写 warn，原因保存在 `CommandError::detail`，不上 wire。
+mount、query、`authorize_query`、导航与上传 handler 共用这张表。runtime 请求（POST 与 WebSocket）的 HTTP 错误体在组件错误时是 `{error, code, field?}`。首屏 GET 失败时按 `Accept` 区分：含 `text/html`（浏览器整页打开）得到结果页，给状态标题、组件错误的公开文案（其他失败给固定说明）与出口链接，装了 Fly 账户路由时首页指向 Panel 落点，403 另给账户页链接用于切换租户；不含 `text/html` 的脚本与探针仍得到上面的 JSON。两种响应的状态码与 `Retry-After` 相同，N>1 下接入节点按同一规则把 owner 的 JSON 错误体换成结果页。带 `field` 的 `Invalid` 让 runtime 同时写入该字段的校验信息（`Effect::Validation`），组件不必再调用 `add_error`；已写入 store 的字段更新同样如此。只有带原因的命令错误（`Unavailable`、`Internal`、上传与序列化失败）写 warn，原因保存在 `CommandError::detail`，不上 wire。
 
 重试规则：事件阶段的 `Unavailable` 不自动重发，handler 可能已产生副作用；mount、只读 query 与 `authorize_query` 的 `Unavailable` 回带 `Retry-After` 的 503，mesh 转发映射为 `LcReply::Busy`。`LiveComponent::query` 的默认实现返回 404 `component_not_found`（message 为 `query is not supported`）；`LiveComponent::event` 的默认实现同样返回 404 `component_not_found`（message 为 `unknown event <target>`），不处理事件的组件不必实现它。WebSocket 上 Navigate 的目标组件拒绝挂载（任意 kind）时只否定这次命令，回 `component_*` 命令错误，连接保持，旧 page 不变。
 

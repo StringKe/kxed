@@ -4,6 +4,7 @@ use kxed_livecell_sdui::{
     Breadcrumb, ComponentBox, ComponentEvent, ComponentFuture, EventCtx, Html, LiveComponent,
     LiveError, LiveResult, LiveResultExt, Locale, MountCtx, Navigation, PanelLayout, QueryCtx,
     RenderCtx, ResolvedNavigation, ResultView, SchemaRender, Script, Style, TopicMessage, Viewer,
+    ViewerProfile,
 };
 use serde_json::Value;
 use std::future::Future;
@@ -20,6 +21,7 @@ pub(super) struct PanelPage {
     entries: Navigation,
     navigation: ResolvedNavigation,
     locale: Locale,
+    profile: ViewerProfile,
 }
 
 impl PanelPage {
@@ -33,6 +35,7 @@ impl PanelPage {
             entries: Navigation::new(),
             navigation: ResolvedNavigation::default(),
             locale: Locale::en(),
+            profile: ViewerProfile::default(),
         }
     }
 
@@ -111,6 +114,14 @@ impl LiveComponent for PanelPage {
             return Err(self.denied());
         };
         self.navigation = resolved;
+        if self.shared.tools.is_some() {
+            self.profile = self
+                .shared
+                .access
+                .profile(ctx.viewer())
+                .await
+                .or_unavailable()?;
+        }
         let inner = self.inner.insert((self.factory)(ctx)?);
         if let Err(error) = inner.mount(ctx).await {
             self.clear().await?;
@@ -213,7 +224,7 @@ impl LiveComponent for PanelPage {
             layout = layout.breadcrumb(breadcrumb);
         }
         if let (Some(tools), Some(viewer)) = (&self.shared.tools, ctx.viewer()) {
-            layout = layout.topbar_end(tools(&ctx, viewer));
+            layout = layout.topbar_end(tools(&ctx, viewer, &self.profile));
         }
         HtmlDiv::new()
             .class("kxed-fly")

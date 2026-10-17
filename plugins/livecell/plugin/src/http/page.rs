@@ -3,9 +3,10 @@ use super::super::placement::Locality;
 use super::super::socket::ForwardSlot;
 use super::super::{guard_viewer, page_guard, session_cookie};
 use super::{
-    admit, failure_response, peer_addr, proxied_client, rejection_response, retry_after,
-    status_with_cookie, Caller, LocalGate,
+    admit, failure_response, peer_addr, proxied_client, rejection_response, retry_after, Caller,
+    LocalGate,
 };
+use crate::error_response::{Exits, FirstScreen};
 use crate::mesh::OwnerId;
 use axum::extract::OriginalUri;
 use axum::http::{Extensions, HeaderMap, StatusCode};
@@ -23,6 +24,7 @@ pub(super) struct Ingress {
     client: Option<IpAddr>,
     peer: Option<SocketAddr>,
     local_gate: Option<Arc<LocalGate>>,
+    exits: Exits,
 }
 
 pub(super) fn page_route(
@@ -61,6 +63,7 @@ pub(super) fn page_route(
                         peer: peer_addr(&extensions),
                         headers,
                         local_gate,
+                        exits: exits(&ctx, &viewer, uri.path()),
                     };
                     render_page(
                         runtime,
@@ -78,6 +81,23 @@ pub(super) fn page_route(
     )
 }
 
+/// 结果页的出口：装了 Fly 账户路由时首页是 Panel 落点、拒绝页带账户页，否则回站点根；指向本页的首页链接不给。
+fn exits(ctx: &AppCtx, viewer: &Viewer, path: &str) -> Exits {
+    #[cfg(feature = "fly")]
+    if let Some(accounts) = ctx.app_state().get::<crate::FlyAccounts>() {
+        let home = accounts.home(viewer.tenant());
+        return Exits {
+            home: (home != path).then_some(home),
+            account: Some(accounts.path("profile")),
+        };
+    }
+    let _ = (ctx, viewer);
+    Exits {
+        home: (path != "/").then(|| "/".to_string()),
+        account: None,
+    }
+}
+
 async fn render_page(
     runtime: Arc<LivecellRuntime>,
     layout: Layout,
@@ -88,6 +108,12 @@ async fn render_page(
     ingress: Ingress,
 ) -> Response {
     let headers = &ingress.headers;
+    let screen = FirstScreen {
+        runtime: runtime.as_ref(),
+        headers,
+        viewer,
+        exits: &ingress.exits,
+    };
     let Some(forward) = forward else {
         let _admission = match &ingress.local_gate {
             Some(gate) => {
@@ -103,7 +129,7 @@ async fn render_page(
             }
             None => None,
         };
-        return local_render(runtime, layout, path, query, viewer, headers).await;
+        return local_render(layout, path, query, &screen).await;
     };
     // 本机首屏同样在 mount 之前准入：cookie 由客户端决定，缺省或伪造成 Gone/Unsettled 都落到本机建 page。
     let caller = Caller {
@@ -120,17 +146,16 @@ async fn render_page(
         Locality::Local | Locality::Gone | Locality::Unsettled => {
             // Gone/Unsettled 的旧 session 在本机必然查不到，session_cookie::mount
             // 的 SessionUnavailable 回落会给出全新 session 并覆盖 cookie。
-            local_render(runtime, layout, path, query, viewer, headers).await
+            local_render(layout, path, query, &screen).await
         }
         Locality::Foreign(node) => {
             let target = RenderTarget {
                 path,
                 query,
                 cookie,
-                viewer,
-                headers,
+                screen: &screen,
             };
-            forwarded_render(runtime, layout, forward, node, target).await
+            forwarded_render(layout, forward, node, target).await
         }
     }
 }
@@ -139,18 +164,17 @@ struct RenderTarget<'a> {
     path: &'a str,
     query: Option<&'a str>,
     cookie: Option<&'a str>,
-    viewer: &'a Viewer,
-    headers: &'a HeaderMap,
+    screen: &'a FirstScreen<'a>,
 }
 
 async fn forwarded_render(
-    runtime: Arc<LivecellRuntime>,
     layout: Layout,
     forward: Arc<LivecellForward>,
     node: OwnerId,
     target: RenderTarget<'_>,
 ) -> Response {
-    let locale = crate::locale::negotiate(&runtime, target.headers, target.viewer);
+    let screen = target.screen;
+    let locale = crate::locale::negotiate(screen.runtime, screen.headers, screen.viewer);
     let payload = match serde_json::to_vec(&LcRender {
         path: target.path.to_string(),
         query: target.query.map(str::to_string),
@@ -160,7 +184,7 @@ async fn forwarded_render(
         Ok(payload) => payload,
         Err(_) => return retry_after(StatusCode::SERVICE_UNAVAILABLE),
     };
-    let request_viewer = target.viewer;
+    let request_viewer = screen.viewer;
     let reply = forward
         .ask_owner(node, LcOp::Render, request_viewer, payload.into())
         .await;
@@ -179,7 +203,7 @@ async fn forwarded_render(
                 session_cookie::page_response(body, session.as_deref())
             } else {
                 // owner 侧 mount 失败（路径不存在等）保持 owner 给出的 HTTP 状态。
-                status_with_cookie(http_status, body, session.as_deref())
+                screen.forwarded_failure(http_status, body, session.as_deref())
             }
         }
         Ok((reply @ LcReply::Stream { .. }, _)) => {
@@ -189,7 +213,7 @@ async fn forwarded_render(
                     if http_status == 200 {
                         session_cookie::page_response(body, session.as_deref())
                     } else {
-                        status_with_cookie(http_status, body, session.as_deref())
+                        screen.forwarded_failure(http_status, body, session.as_deref())
                     }
                 }
                 Err(failure) => failure_response(&forward, LcOp::Render, &failure),
@@ -198,42 +222,27 @@ async fn forwarded_render(
         Ok((LcReply::Missing, _)) | Ok((LcReply::Draining, _)) => {
             // owner 上的 session 已消失或 owner 在 drain：本机全新 mount 兜底，
             // 这正是首屏永不 5xx 的关键回落。
-            local_render_target(runtime, layout, &target).await
+            local_render(layout, target.path, target.query, screen).await
         }
         Ok((LcReply::Busy, _)) => retry_after(StatusCode::SERVICE_UNAVAILABLE),
         Err(failure) if failure.owner_stopped() => {
             forward.record_failure(LcOp::Render, &failure);
-            local_render_target(runtime, layout, &target).await
+            local_render(layout, target.path, target.query, screen).await
         }
         Err(failure) => failure_response(&forward, LcOp::Render, &failure),
     }
 }
 
-async fn local_render_target(
-    runtime: Arc<LivecellRuntime>,
-    layout: Layout,
-    target: &RenderTarget<'_>,
-) -> Response {
-    local_render(
-        runtime,
-        layout,
-        target.path,
-        target.query,
-        target.viewer,
-        target.headers,
-    )
-    .await
-}
-
 async fn local_render(
-    runtime: Arc<LivecellRuntime>,
     layout: Layout,
     path: &str,
     query: Option<&str>,
-    viewer: &Viewer,
-    headers: &HeaderMap,
+    screen: &FirstScreen<'_>,
 ) -> Response {
-    match session_cookie::mount(runtime.as_ref(), path, query, viewer.clone(), headers).await {
+    let runtime = screen.runtime;
+    let mounted =
+        session_cookie::mount(runtime, path, query, screen.viewer.clone(), screen.headers).await;
+    match mounted {
         // 组件没声明 title 时沿用请求路径：既有页面的 <title> 因此不变。
         Ok(mounted) => {
             // 浏览器拿不到 page token，失败分支不回收就只能等过期，期间占着 max_pages。
@@ -243,13 +252,13 @@ async fn local_render(
             {
                 Ok(html) => match runtime.check_document_html(&html) {
                     Ok(()) => return session_cookie::page_response(html, Some(&mounted.session)),
-                    Err(error) => super::super::runtime_error_response(error),
+                    Err(error) => screen.runtime_failure(error),
                 },
-                Err(error) => crate::error_response::document_error_response(&error),
+                Err(error) => screen.document_failure(&error),
             };
             let _ = runtime.drop_page(&mounted.page).await;
             failure
         }
-        Err(error) => super::super::mount_error_response(error),
+        Err(error) => screen.mount_failure(error),
     }
 }

@@ -119,7 +119,14 @@ impl Browser {
 
     /// 带 `Accept-Language` 的 GET，模拟浏览器语言设置。
     pub async fn get_in(&mut self, path: &str, language: &str) -> Reply {
-        self.send("GET", path, String::new(), Some(language)).await
+        let headers = [(header::ACCEPT_LANGUAGE, language)];
+        self.send("GET", path, String::new(), &headers).await
+    }
+
+    /// 浏览器地址栏整页打开：带 `Accept: text/html`。
+    pub async fn open(&mut self, path: &str) -> Reply {
+        let headers = [(header::ACCEPT, "text/html,application/xhtml+xml")];
+        self.send("GET", path, String::new(), &headers).await
     }
 
     pub async fn post(&mut self, path: &str, csrf: &str, fields: &[(&str, &str)]) -> Reply {
@@ -143,7 +150,7 @@ impl Browser {
     }
 
     async fn request(&mut self, method: &str, path: &str, body: String) -> Reply {
-        self.send(method, path, body, None).await
+        self.send(method, path, body, &[]).await
     }
 
     async fn send(
@@ -151,14 +158,14 @@ impl Browser {
         method: &str,
         path: &str,
         body: String,
-        language: Option<&str>,
+        headers: &[(header::HeaderName, &str)],
     ) -> Reply {
         let mut request = Request::builder().method(method).uri(path);
         if let Some(cookie) = &self.cookie {
             request = request.header(header::COOKIE, cookie);
         }
-        if let Some(language) = language {
-            request = request.header(header::ACCEPT_LANGUAGE, language);
+        for (name, value) in headers {
+            request = request.header(name, *value);
         }
         if method == "POST" {
             request = request.header(header::CONTENT_TYPE, "application/x-www-form-urlencoded");

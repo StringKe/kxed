@@ -110,9 +110,11 @@ target/debug/kxed-example-fly-tenant fly user disable bob
 
 后台界面有 `en` 与 `zh-CN` 两种语言。`src/main.rs` 把 `fly::i18n::catalog()` 构造的 SDUI 与 Fly 内置目录交给 `LivecellPlugin::catalog`；开了 `sdui` 的 `LivecellPlugin` 缺省装 SDUI 的通知渲染器，通知关闭键按 page 语言显示；`config/livecell.toml` 的 `[i18n]` 是唯一的语言清单：`supported = ["en", "zh-CN"]`、`default_locale = "en"`。浏览器按 `kxed_locale` cookie、账户偏好、`Accept-Language` 的顺序协商，登录与账户页按 cookie 与 `Accept-Language` 在同一份清单里协商；要让中文作默认，设 `KXED__LIVECELL__I18N__DEFAULT_LOCALE=zh-CN`。清单里写了目录没有的语言时启动失败。
 
-订单自己的文案在 `src/i18n/en.ftl` 与 `src/i18n/zh-CN.ftl`，两份的 key 一一对应，由 `src/locales.rs` 的用例核对：侧栏品牌名（`Panel::brand`）、资源名（`Orders::localized_label` 与 `localized_plural_label`）、列名、字段名、输入框下的限制说明、列表汇总标签和 `draft()` 与 service 退回的失败文案（`ResourceError::translated`）。资源名与失败文案在 render 之外生成，所以 `src/i18n/mod.rs` 把两份 FTL 编译进一份 `Builtin` 目录，render 内外都从它取文案。协商出中文时整个后台都是中文：导航与页头是「订单」，新建页是「新建订单」，字段说明写明「必填，最多 40 个字符，只能用字母、数字、短横线（-）和下划线（_）」这类与校验规则一致的上限。
+订单自己的文案在 `src/i18n/en.ftl` 与 `src/i18n/zh-CN.ftl`，两份的 key 一一对应，由 `src/locales.rs` 的用例核对：侧栏品牌名（`Panel::brand`）、资源名（`Orders::localized_label` 与 `localized_plural_label`）、列名、字段名、输入框下的限制说明、列表汇总标签和 `draft()` 与 service 退回的失败文案（`ResourceError::translated`）。资源名与失败文案在 render 之外生成，所以 `src/i18n/mod.rs` 把两份 FTL 编译进 `static MESSAGES: LazyLock<Builtin>`，render 内外都从它取文案；`src/main.rs` 经 `add_sources(i18n::SOURCES)` 把同一张源表交给 runtime 目录，组件里的 `ctx.t` 也取得到这些 key。协商出中文时整个后台都是中文：导航与页头是「订单」，新建页是「新建订单」，字段说明写明「必填，最多 40 个字符，只能用字母、数字、短横线（-）和下划线（_）」这类与校验规则一致的上限。
 
-顶栏右侧的账户菜单由 `Panel::tools` 渲染（`src/topbar.rs`）：显示当前租户，「切换租户」与「账户」两项都打开账户页，在那里切换租户、改密与退出登录。菜单在 render 期间不查库，租户取自认证 session。
+顶栏右侧的账户菜单由 `Panel::tools` 渲染（`src/topbar.rs`）：按钮显示用户的显示名，菜单头写当前租户的名称；「账户与租户」打开账户页，在那里切换租户与改密，「退出登录」打开退出确认页。菜单在 render 期间不查库，显示名与租户名称是 Panel 在 mount 时经 `FlyAccounts` 取得的 `ViewerProfile`。
+
+`/t/<tenant>` 注册了一个不进侧栏的首页（`src/home.rs`），订单列表结果页的「返回上一级」落在这里，而不是 404。
 
 浏览器打开 `http://127.0.0.1:8080/account/login` 登录，选择租户后进入 `/t/<tenant>/orders`。
 

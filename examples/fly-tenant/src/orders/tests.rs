@@ -272,7 +272,7 @@ fn resubmitting_the_same_reference_returns_the_existing_order() {
 #[test]
 fn form_hints_and_service_failures_state_the_enforced_limits() {
     use super::form::{draft, MAX_AMOUNT, MAX_REFERENCE_CHARS, MAX_TITLE_CHARS};
-    use crate::i18n::text;
+    use crate::i18n::MESSAGES;
     let zh = Locale::parse("zh-CN").unwrap();
     let limits = [
         ("order-reference", MAX_REFERENCE_CHARS.to_string()),
@@ -282,7 +282,7 @@ fn form_hints_and_service_failures_state_the_enforced_limits() {
     for locale in [Locale::en(), zh.clone()] {
         for (field, limit) in &limits {
             for key in [format!("{field}-hint"), format!("{field}-invalid")] {
-                let message = text(&locale, &key);
+                let message = MESSAGES.text(&locale, &key);
                 assert!(message.contains(limit.as_str()), "{key}: {message}");
             }
         }
@@ -291,11 +291,16 @@ fn form_hints_and_service_failures_state_the_enforced_limits() {
     assert_eq!(rejected.field(), Some("reference"));
     assert_eq!(
         rejected.message(),
-        text(&Locale::en(), "order-reference-invalid")
+        MESSAGES.text(&Locale::en(), "order-reference-invalid")
     );
     assert_eq!(
         rejected.localized_message(&zh),
-        text(&zh, "order-reference-invalid")
+        MESSAGES.text(&zh, "order-reference-invalid")
     );
+    let long_title = "t".repeat(MAX_TITLE_CHARS + 1);
+    let rejected = draft(&json!({"reference": "A-1", "title": long_title, "amount": 1}));
+    assert_eq!(rejected.unwrap_err().field(), Some("title"));
+    let accepted = draft(&json!({"reference": "A-1", "title": "t", "amount": "7"})).unwrap();
+    assert_eq!(accepted.amount, 7);
     assert_eq!(Orders::localized_plural_label(&zh), "订单");
 }

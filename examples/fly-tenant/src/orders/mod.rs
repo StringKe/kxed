@@ -8,8 +8,8 @@ mod store;
 mod tests;
 
 use crate::db::Db;
-use crate::i18n::{label, message, text};
-use form::{amount_field, draft, reference_field, title_field};
+use crate::i18n::MESSAGES;
+use form::draft;
 use kxed::plugins::livecell::fly::{
     ResourceAccess, ResourceContract, ResourceError, ResourceErrorKind, ResourceOperation,
 };
@@ -23,7 +23,7 @@ use std::sync::Arc;
 use store::{Scope, Store};
 
 fn failure(kind: ResourceErrorKind, key: &'static str) -> ResourceError {
-    ResourceError::translated(kind, message(key))
+    ResourceError::translated(kind, MESSAGES.message(key))
 }
 
 fn not_found() -> ResourceError {
@@ -96,42 +96,39 @@ impl ResourceContract for Orders {
     }
 
     fn localized_label(locale: &Locale) -> String {
-        text(locale, "order-label")
+        MESSAGES.text(locale, "order-label")
     }
 
     fn localized_plural_label(locale: &Locale) -> String {
-        text(locale, "order-plural-label")
+        MESSAGES.text(locale, "order-plural-label")
     }
 
-    fn record_label(record: &Value) -> String {
+    fn record_label(record: &Value, _locale: &Locale) -> String {
         cell_text(record.get("reference"))
     }
 
     fn table(state: &TableState) -> Table {
         let title = TextColumn::make("title")
-            .label(label("order-title"))
+            .label(MESSAGES.label("order-title"))
             .summarize()
-            .summary_label(label("order-tenant-total"));
+            .summary_label(MESSAGES.label("order-tenant-total"));
         Table::make(state)
-            .column(TextColumn::make("reference").label(label("order-reference")))
+            .column(TextColumn::make("reference").label(MESSAGES.label("order-reference")))
             .column(title)
-            .column(TextColumn::make("amount").label(label("order-amount")))
-            .column(TextColumn::make("owner").label(label("order-created-by")))
+            .column(TextColumn::make("amount").label(MESSAGES.label("order-amount")))
+            .column(TextColumn::make("owner").label(MESSAGES.label("order-created-by")))
     }
 
     fn form() -> Schema {
-        Schema::new()
-            .component(reference_field())
-            .component(title_field())
-            .component(amount_field())
+        form::schema()
     }
 
     fn infolist(record: &Value) -> Infolist {
         Infolist::make(record.clone())
-            .entry(TextEntry::make("reference").label(label("order-reference")))
-            .entry(TextEntry::make("title").label(label("order-title")))
-            .entry(TextEntry::make("amount").label(label("order-amount")))
-            .entry(TextEntry::make("owner").label(label("order-created-by")))
+            .entry(TextEntry::make("reference").label(MESSAGES.label("order-reference")))
+            .entry(TextEntry::make("title").label(MESSAGES.label("order-title")))
+            .entry(TextEntry::make("amount").label(MESSAGES.label("order-amount")))
+            .entry(TextEntry::make("owner").label(MESSAGES.label("order-created-by")))
     }
 
     fn record_value(record: &Value) -> Value {

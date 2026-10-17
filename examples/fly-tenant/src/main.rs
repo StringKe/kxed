@@ -1,5 +1,6 @@
 mod config;
 mod db;
+mod home;
 mod i18n;
 #[cfg(test)]
 mod locales;
@@ -17,17 +18,22 @@ use kxed::prelude::*;
 #[kxed::main]
 async fn main() -> kxed::Result<()> {
     // 可协商的语言写在 config/livecell.toml 的 `[i18n]`，目录必须覆盖其中每一种。
-    let livecell = LivecellPlugin::new().catalog(fly::i18n::catalog()?.build());
+    let livecell =
+        LivecellPlugin::new().catalog(fly::i18n::catalog()?.add_sources(i18n::SOURCES)?.build());
     let runtime = livecell.runtime();
     // 账户与订单都要连上库才能构造，回调在 start 时拿到账户句柄与 `SeaOrmPlugin` 的连接。
     let accounts =
         FlyAccountPlugin::seaorm("/account", "/t/{tenant}/orders")?.panels(move |ready| {
             let orders = orders::Orders::new(ready.connection(), ready.accounts())?;
-            let account = ready.accounts().path("profile");
+            let links = topbar::AccountLinks {
+                profile: ready.accounts().path("profile"),
+                sign_out: ready.accounts().path("logout"),
+            };
             Panel::new("admin", "/t/{tenant}", ready.accounts())
-                .brand(Brand::make(i18n::label("order-brand")))
+                .brand(Brand::make(i18n::MESSAGES.label("order-brand")))
                 .tenant_parameter("tenant")
-                .tools(move |ctx, viewer| topbar::render(ctx, viewer, &account))
+                .tools(move |ctx, viewer, profile| topbar::render(ctx, viewer, profile, &links))
+                .hidden_page("/", home::Home::default)
                 .resource(move || orders.clone())
                 .register(&runtime)?;
             Ok(())

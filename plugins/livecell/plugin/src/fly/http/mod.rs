@@ -38,12 +38,15 @@ pub(super) fn routes() -> impl Iterator<Item = &'static str> {
     ENTRY_PAGES.into_iter().chain(SESSION_ACTIONS)
 }
 
+/// 登录后才有意义、带 GET 页面的账户路由；`logout` 的 GET 是退出确认页。
+const SESSION_PAGES: [&str; 2] = ["profile", "logout"];
+
 /// `routes` 命令列出的账户路由，方法与 [`router`] 挂载的一致：页面 GET 加表单 POST，其余动作只有 POST。
 pub(super) fn route_table(accounts: &FlyAccounts) -> Vec<RouteInfo> {
-    let pages = ENTRY_PAGES.into_iter().chain(["profile"]);
+    let pages = ENTRY_PAGES.into_iter().chain(SESSION_PAGES);
     let actions = SESSION_ACTIONS
         .into_iter()
-        .filter(|action| *action != "profile");
+        .filter(|action| !SESSION_PAGES.contains(action));
     pages
         .map(|page| RouteInfo::http([Method::GET, Method::POST], accounts.path(page)))
         .chain(actions.map(|action| RouteInfo::http([Method::POST], accounts.path(action))))
@@ -60,7 +63,8 @@ pub(super) fn router(accounts: Arc<FlyAccounts>, limit: usize) -> Router {
             &accounts.path("challenge"),
             get(pages::challenge).post(actions::challenge),
         )
-        .route(&accounts.path("profile"), get(pages::profile));
+        .route(&accounts.path("profile"), get(pages::profile))
+        .route(&accounts.path("logout"), get(pages::logout));
     for action in SESSION_ACTIONS {
         router = router.route(
             &accounts.path(action),

@@ -12,7 +12,7 @@ use kxed::plugins::livecell::fly::{
     ActionTarget, ResourceAccess, ResourceAction, ResourceContract, ResourceError, ResourceRoutes,
 };
 use kxed::plugins::livecell::sdui::{
-    cell_text, record_loader, MemoryRecords, RecordSource, Records, Rule, Schema, Table,
+    cell_text, record_loader, Locale, MemoryRecords, RecordSource, Records, Rule, Schema, Table,
     TableQuery, TableState, TextColumn, TextInput, Textarea, Viewer,
 };
 use kxed::plugins::livecell::LivecellAppCtx;
@@ -138,7 +138,7 @@ impl ResourceContract for Notes {
         "Notes".to_string()
     }
 
-    fn record_label(record: &Value) -> String {
+    fn record_label(record: &Value, _locale: &Locale) -> String {
         cell_text(record.get("title"))
     }
 

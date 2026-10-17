@@ -1,8 +1,8 @@
 use crate::authorize_bounded;
-use kxed_livecell_sdui::{ComponentFuture, Viewer};
+use kxed_livecell_sdui::{ComponentFuture, Viewer, ViewerProfile};
 use std::future::Future;
 
-/// 入口、事件和只读查询都重新裁决，导航是否显示不构成授权。实现方把两个方法写成 `async fn`。
+/// 入口、事件和只读查询都重新裁决，导航是否显示不构成授权。实现方把这些方法写成 `async fn`。
 pub trait PanelAccess: Send + Sync + 'static {
     fn allows(
         &self,
@@ -21,6 +21,14 @@ pub trait PanelAccess: Send + Sync + 'static {
     ) -> impl Future<Output = Result<Vec<bool>, String>> + Send {
         authorize_bounded(paths.iter().map(|path| self.allows(panel, viewer, path)))
     }
+
+    /// 顶栏要显示的显示名、角色与租户名。Panel 在 mount 授权通过后取一次交给 `tools`，render 期间不再查询；缺省为空资料。
+    fn profile(
+        &self,
+        _viewer: &Viewer,
+    ) -> impl Future<Output = Result<ViewerProfile, String>> + Send {
+        std::future::ready(Ok(ViewerProfile::default()))
+    }
 }
 
 /// Panel 以 `Arc<dyn>` 持有裁决者，而返回 `impl Future` 的 trait 不能做成 trait object，经这一层装箱。
@@ -38,6 +46,11 @@ pub(crate) trait ErasedPanelAccess: Send + Sync + 'static {
         viewer: &'a Viewer,
         paths: &'a [String],
     ) -> ComponentFuture<'a, Result<Vec<bool>, String>>;
+
+    fn profile<'a>(
+        &'a self,
+        viewer: &'a Viewer,
+    ) -> ComponentFuture<'a, Result<ViewerProfile, String>>;
 }
 
 impl<A: PanelAccess> ErasedPanelAccess for A {
@@ -57,5 +70,12 @@ impl<A: PanelAccess> ErasedPanelAccess for A {
         paths: &'a [String],
     ) -> ComponentFuture<'a, Result<Vec<bool>, String>> {
         Box::pin(PanelAccess::allows_paths(self, panel, viewer, paths))
+    }
+
+    fn profile<'a>(
+        &'a self,
+        viewer: &'a Viewer,
+    ) -> ComponentFuture<'a, Result<ViewerProfile, String>> {
+        Box::pin(PanelAccess::profile(self, viewer))
     }
 }

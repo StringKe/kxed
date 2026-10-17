@@ -28,6 +28,10 @@ order-reference-changed = The reference changed at the same time; reload and sav
 ## Top bar
 
 order-brand = Order admin
-order-tools-account = Account
-order-tools-switch-tenant = Switch tenant
+order-tools-account = Account and tenants
+order-tools-sign-out = Sign out
 order-tools-tenant = Tenant: { $tenant }
+
+## Admin home
+
+order-home-hint = Open Orders in the sidebar to view and create the orders of this tenant.

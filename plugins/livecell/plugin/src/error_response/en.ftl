@@ -1,0 +1,10 @@
+livecell-failure-forbidden = Access denied
+livecell-failure-forbidden-detail = You do not have permission to open this page.
+livecell-failure-not-found = Page not found
+livecell-failure-not-found-detail = The page you requested does not exist.
+livecell-failure-unavailable = Service temporarily unavailable
+livecell-failure-unavailable-detail = The service is busy. Refresh the page in a moment.
+livecell-failure = The page could not be opened
+livecell-failure-detail = Something went wrong while opening this page. Refresh to try again.
+livecell-failure-home = Back to home
+livecell-failure-account = Go to your account to switch tenant

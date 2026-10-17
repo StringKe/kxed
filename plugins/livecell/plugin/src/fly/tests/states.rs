@@ -201,3 +201,27 @@ async fn terminal_failures_render_a_result_with_a_recovery_link() {
     }
     fixture.running.shutdown().await.unwrap();
 }
+
+#[tokio::test]
+async fn the_sign_out_page_only_confirms_and_the_post_signs_out() {
+    let mut fixture = Fixture::boot().await;
+    let anonymous = fixture.browser.get("/account/logout").await;
+    assert_eq!(anonymous.location.as_deref(), Some("/account/login"));
+    fixture.browser.login().await;
+    let viewer = fixture.viewer().await;
+    let confirm = fixture.browser.get("/account/logout").await;
+    assert_eq!(confirm.status, StatusCode::OK);
+    assert!(
+        confirm.html.contains("action=\"/account/logout\""),
+        "{}",
+        confirm.html
+    );
+    assert!(fixture.accounts.is_session_valid(&viewer).await.unwrap());
+    let signed_out = fixture
+        .browser
+        .post("/account/logout", &confirm.csrf(), &[])
+        .await;
+    assert_eq!(signed_out.location.as_deref(), Some("/account/login"));
+    assert!(!fixture.accounts.is_session_valid(&viewer).await.unwrap());
+    fixture.running.shutdown().await.unwrap();
+}
