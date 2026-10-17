@@ -9671,7 +9671,7 @@ let form = HtmlDiv::new()
 
 ## count-gauge-endings
 
-引入提交：Unreleased
+引入提交：`3f5d158b`（2026-10-17）
 
 NAMING 第 7 节规定当前对象数的 gauge 以名词复数结尾，形容词或分词结尾只表示 1/0 状态，上限写 `_limit`。四个 gauge 不符合：放置视图的两个成员数以分词结尾，会被读成「quorum 是否达成」的开关；死信启动扫描的条数以 `missing` 结尾；连接池上限写成 `_max_connections`，按 `_limit` 找不到。下列指标改名，取值、HELP 含义与标签不变；docs-check 拒绝非 `_total` 指标以 `active`、`open`、`required` 或 `ed`、`ing` 结尾的词收尾（`metric_names.rs` 的 `SWITCHES` 登记的 1/0 gauge 除外），也拒绝 `_max_<名词>` 写法的上限。
 
@@ -9699,7 +9699,7 @@ kxed_database_pool_connections{state="in_use"} / ignoring (state) kxed_database_
 
 ## table-filters-open
 
-引入提交：Unreleased
+引入提交：`3f5d158b`（2026-10-17）
 
 SDUI 表格查询表单的展开状态原来用两个词：store 路径 `$table.<表>.filters_open`、`KEY_FILTERS_OPEN`、`TableState::filters_open_target` 写 open，谓词写 expanded。field path 是 wire 合同，按它推断谓词的读者找不到方法。现在谓词改名为与 field path 同词的 `is_filters_open`，返回值、store 路径与常量不变。
 
@@ -9725,7 +9725,7 @@ let open = state.is_filters_open();
 
 ## livecell-runtime-installers
 
-引入提交：Unreleased
+引入提交：`3f5d158b`（2026-10-17）
 
 `LivecellRuntime` 收 `&self` 的安装器原来是裸名，`runtime.notification_renderer(r)` 读起来像取值，`LivecellPlugin` 上的同一配置项又叫 `with_notification_renderer`；`Layout` 同一个 impl 里 `endpoint`、`styles`、`scripts`、`asset_base_url` 是裸名，`with_html`、`with_document` 带 `with_`，构造器 `for_endpoint` 与 setter `endpoint` 重复。现在 NAMING 第 3 节规定消耗 `self` 的配置项写 `with_x`，收 `&self`、经内部可变性换掉已装组件的安装器写 `set_x`，下列方法按这条改名，参数与行为不变。
 
@@ -9757,7 +9757,7 @@ let layout = Layout::new().with_styles([style!(file: "assets/app.css")]).with_as
 
 ## livecell-leave-names
 
-引入提交：Unreleased
+引入提交：`035509e5`（2026-10-17）
 
 离开未保存表单的确认原来与认证 guard 共用 `guard` 一词：page root 上的 `data-livecell-guard` 是页面所属的认证 guard，同一元素上的 `data-livecell-guard-title` 等是离开确认的文案，表单上的 `data-livecell-guard-leave` 与 `data-livecell-guard-active` 又是两个标记。现在 `guard` 只指认证 guard；离开确认的文案组改名 `leave`，表单的开关与未保存状态各用一个不含文案前缀的名字。规则见 [LIVECELL 内置提示的文案](LIVECELL.md#内置提示的文案)。
 
@@ -9790,7 +9790,7 @@ let form = HtmlDiv::new()
 
 ## livecell-notice-catalog
 
-引入提交：Unreleased
+引入提交：`035509e5`（2026-10-17）
 
 runtime 自建提示原来只取 engine 内置目录，应用为第三种语言写的 `livecell-*` 条目不生效，原地重挂切换语言后 page root 上的文案停在旧语言。现在 mount 按 page locale 逐项解析一份 `NoticeCopy`，先查应用目录里这一种语言的同名 key，再取 engine 内置目录，结果放进 `MountedPage` 的新字段 `notices`，`Layout::document` 照它写 page root；`POST {endpoint}/locale` 的响应带回新语言的同一份，浏览器在原地重挂成功后写回。规则见 [LIVECELL 内置提示的文案](LIVECELL.md#内置提示的文案)。
 
@@ -9818,7 +9818,7 @@ let mounted = MountedPage { page, connection, csrf, session, guard: None, revisi
 
 ## sdui-offline-notice
 
-引入提交：Unreleased
+引入提交：`035509e5`（2026-10-17）
 
 断线提示条原来只在 Fly 的 Panel 骨架里实现，不用 Fly 的 SDUI 页面只有 `OFFLINE_ATTRIBUTE` 常量，要自己拼外壳与样式。现在 SDUI 提供 `OfflineNotice`，Fly 的骨架改用它，文案与样式随之从 Fly 移到 SDUI。窄屏（40rem 以下）的通知栈从右上角改到视口底部，不再盖住顶栏。组件说明见 [SDUI 反馈](SDUI.md#反馈)。
 
@@ -9850,7 +9850,7 @@ let banner = ctx.render(OfflineNotice::make());
 
 ## fly-panel-account-menu
 
-引入提交：Unreleased
+引入提交：`ff8eeeae`（2026-10-17）
 
 Fly Panel 原来不设 `tools` 时顶栏末端是空的，每个应用都要自己拼一份用户菜单；SDUI 的 `TenantSwitcher` 只能生成导航链接，接不上 Fly 只收 POST 的租户切换路由，在 Panel 里点了只得到 403 结果页。现在 `PanelAccess::account_links` 给出地址时，Panel 缺省渲染用户菜单，成员租户多于一个时另挂租户切换器，条目链到新增的切换确认页，确认表单 POST 后才经账户 service 变更可信身份；`FlyAccounts` 给出自己的账户路由。规则见 [FLY 的 Panel](FLY.md#panel) 与 [SDUI 的页面文案与 Document](SDUI.md#页面文案与-document)。
 
@@ -9884,7 +9884,7 @@ let menu = UserMenu::make("Ada").subtitle("Owner");
 
 ## fly-account-challenge-expired
 
-引入提交：Unreleased
+引入提交：`ff8eeeae`（2026-10-17）
 
 Fly 两步验证挑战失效时原来报 401 `InvalidCredentials`（「Invalid credentials」），用户这次没有输错密码或验证码，却以为是自己输错了；auth JSON 两步登录的同一情形是 401 `invalid_login_challenge`。现在这条路径是新变体 `AccountError::ChallengeExpired`：仍是 401，结论页说明验证已过期或账户状态已变化、链接到登录页重新输入密码。规则见 [FLY 的账户与会话](FLY.md#账户与会话)，三个出口的状态码见 [AccountError 的出口](FLY.md#accounterror-的出口)。
 
