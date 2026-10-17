@@ -299,4 +299,5 @@ pub(in crate::docs_check) const CURRENT_SECTIONS: &[(&str, &str)] = &[
     ("fly-command-failed-title", "livecell-runtime-notice-copy"),
     ("fly-command-failed-retry", "livecell-runtime-notice-copy"),
     ("fly-command-failed-dismiss", "livecell-runtime-notice-copy"),
+    ("改全站用 `Layout::with_document`", "livecell-builtin-copy-lookup"),
 ];

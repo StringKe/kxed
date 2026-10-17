@@ -3,20 +3,19 @@
 
 use super::payload::{decode, NotificationPayload};
 use super::style::NOTIFICATION_STYLE;
-use crate::i18n::Locale;
 use crate::schema::ElementKind;
-use crate::{Html, HtmlButton, HtmlDiv, HtmlP, HtmlSection, HtmlSpan, ToHtml};
+use crate::{Html, HtmlButton, HtmlDiv, HtmlP, HtmlSection, HtmlSpan, RenderCtx, ToHtml};
 use kxed_livecell::{NotificationRecord, NotificationRenderer};
 use serde_json::json;
 
 /// `kxedNotification` 到点后点击带这个标记的关闭键，自动关闭与手动关闭发出的报文完全一致。
 const DISMISS_MARKER: &str = "kxed-notification-dismiss";
-const CLOSE_KEY: &str = "sdui-close-notification";
+const CLOSE_KEY: &str = "sdui-notification-close";
 
 /// 同时显示的通知条数，与 Mantine Notifications 的 `limit` 默认值一致。
 pub const DEFAULT_NOTIFICATION_LIMIT: usize = 5;
 
-/// 通知列表的渲染配置。关闭键的可访问名默认按渲染所用的 locale 取 SDUI 内置目录；
+/// 通知列表的渲染配置。关闭键的可访问名默认按 `Builtin::resolve` 的顺序取；
 /// 同时显示的条数可调，其余外观全部由 `ElementKind` 槽位与样式表决定。
 #[derive(Clone, Debug)]
 pub struct NotificationTheme {
@@ -45,17 +44,17 @@ impl NotificationTheme {
         self
     }
 
-    /// 按英文渲染，等同 `render_in(notifications, &Locale::en())`。
+    /// 脱离 runtime 按英文渲染，等同 `render_in(notifications, &RenderCtx::new("", 0))`。
     pub fn render(&self, notifications: &[NotificationRecord]) -> Html {
-        self.render_in(notifications, &Locale::en())
+        self.render_in(notifications, &RenderCtx::new("", 0))
     }
 
     /// 两个 live region 始终渲染，哪怕当前没有通知：读屏只播报已存在区域内部的变化，
     /// 区域跟内容一起插入等于不播报。空区域没有子元素，因此也不占高度。
-    pub fn render_in(&self, notifications: &[NotificationRecord], locale: &Locale) -> Html {
+    pub fn render_in(&self, notifications: &[NotificationRecord], ctx: &RenderCtx<'_>) -> Html {
         let close_label = match &self.close_label {
             Some(label) => label.clone(),
-            None => crate::i18n::builtin().catalog().message(locale, CLOSE_KEY),
+            None => crate::i18n::builtin().resolve(ctx, CLOSE_KEY, &[]),
         };
         let mut alert = region("alert", "assertive");
         let mut status = region("status", "polite");
@@ -77,10 +76,10 @@ impl NotificationTheme {
             .style(NOTIFICATION_STYLE)
     }
 
-    /// 关闭键文案按通知所在 page 的 locale 取。
+    /// 关闭键文案按通知所在 page 的 locale 与应用目录取。
     pub fn renderer(self) -> NotificationRenderer {
-        NotificationRenderer::localized(move |notifications, locale| {
-            self.render_in(notifications, locale)
+        NotificationRenderer::localized(move |notifications, ctx| {
+            self.render_in(notifications, ctx)
         })
     }
 }

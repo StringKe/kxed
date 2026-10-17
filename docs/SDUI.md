@@ -929,7 +929,7 @@ TOTP 分三个表单。
 
 `Alert` 是不打断操作、不自动消失的就地提示，优先放在所属区块顶部。它取 `Success`、`Info`、`Warning` 与 `Error` 四种类型，外观是 Mantine light variant：语义色浅底、标题与图标取语义色、正文保持正文色。警告与错误带 `role="alert"`，其余带 `role="status"`。`description`、`actions`、`banner` 与 `without_icon` 调整内容与形态。`closable` 的关闭是纯值的 Alpine 局部状态 `{shown:true}`，Alpine morph 保留作用域状态，关掉的提示不会被下一次服务端渲染重新弹出。需要服务端记住关闭时用 `close_action(name)`，关闭按钮同时发出这个动作。
 
-`OfflineNotice` 是断线提示条：外层带 `data-livecell-offline`（`OFFLINE_ATTRIBUTE`）、`hidden` 与 `aria-hidden="true"`，runtime 在已建立的连接断开超过 1 s 后显示它、重连握手完成后收起，显隐规则见 [LIVECELL 第 7 节](LIVECELL.md#7-页面和状态生命周期)；内容是一条通栏 warning `Alert`，出现时打断播报。缺省文案是 `sdui-offline` 与 `sdui-offline-detail`，按 page locale 解析，`title` 与 `description` 可以替换。它固定在视口底部居中，不占文档流、不挡顶栏，显隐时淡入淡出；40rem 以下与通知栈一样距底边和左右各留 `--kxed-space-3`，显示期间通知栈改到顶部，两者不重叠。样式在 `plugins/livecell/sdui/assets/offline-notice.css`，随 `Html` 上浮。不用 Fly 的 SDUI 页面在页面骨架里放一个即可接入，Fly 的 Panel 骨架已经放了：
+`OfflineNotice` 是断线提示条：外层带 `data-livecell-offline`（`OFFLINE_ATTRIBUTE`）、`hidden` 与 `aria-hidden="true"`，runtime 在已建立的连接断开超过 1 s 后显示它、重连握手完成后收起，显隐规则见 [LIVECELL 第 7 节](LIVECELL.md#7-页面和状态生命周期)；内容是一条通栏 warning `Alert`，出现时打断播报。缺省文案是 `sdui-offline` 与 `sdui-offline-detail`，按 page locale 解析，`title` 与 `description` 可以替换。它固定在视口底部居中，不占文档流、不挡顶栏，显隐时淡入淡出；40rem 以下与通知栈一样距底边和左右各留 `--kxed-space-3`，显示期间通知栈经 CSS anchor 定位停在它上方、间隔 `--kxed-space-3`，两者上下排开，失败通知不会跳到顶部盖住顶栏；不支持 anchor 定位的浏览器里通知栈改到顶部。样式在 `plugins/livecell/sdui/assets/offline-notice.css`，随 `Html` 上浮。不用 Fly 的 SDUI 页面在页面骨架里放一个即可接入，Fly 的 Panel 骨架已经放了：
 
 <!-- 不编译：写在 `render` 方法体里，引用所在组件的 `layout` -->
 ```rust,ignore
@@ -949,9 +949,9 @@ StatusView::make(self.state.clone()).content(Schema::new().component(orders_tabl
 
 `Notification` 在 event 里用 `send(ctx)` 或在事件之外用 `push(runtime, session)` 投递一条富通知，`notification_renderer()` 是它的渲染器：开了 `sdui` 的 `LivecellPlugin` 构造时缺省装上，只用 runtime 时经 `LivecellRuntime::set_notification_renderer` 注册。它是 SDUI 的 builder，与 engine 存进 session mailbox 的记录类型 `kxed_livecell::NotificationRecord` 是两个类型、名字不同，glob 导入两个 crate 时不会互相遮蔽；渲染器回调收到的是 `&[NotificationRecord]`。
 
-通知出现在视口右上角；40rem 以下顶栏占满整行，常驻的失败通知会盖住用户菜单，通知栈因此改到视口底部、左右各留 `--kxed-space-3`，`OfflineNotice` 显示期间回到顶部。外观是 Mantine Notification：白底、shadow-lg、左侧 6px 语义色条，带图标时色条收起、图标放进语义色实心圆；标题 14px 中等字重，有标题时正文取弱化色。关闭键写 `data-livecell-click="$notifications.close"` 加 `data-livecell-params='[{"id":"..."}]'`，自动消失由 `x-data="kxedNotification({ms: N})"` 计时。
+通知出现在视口右上角；40rem 以下顶栏占满整行，常驻的失败通知会盖住用户菜单，通知栈因此改到视口底部、左右各留 `--kxed-space-3`，`OfflineNotice` 显示期间移到断线条上方，位置变化以 `--kxed-duration-mid` 过渡（减少动态效果时为零）。外观是 Mantine Notification：白底、shadow-lg、左侧 6px（`--kxed-notification-bar-width`）语义色条，带图标时色条收起、图标放进语义色实心圆；标题 14px 中等字重，有标题时正文取弱化色。关闭键写 `data-livecell-click="$notifications.close"` 加 `data-livecell-params='[{"id":"..."}]'`，自动消失由 `x-data="kxedNotification({ms: N})"` 计时。
 
-level 只有 `info`、`success`、`warning`、`danger` 四个取值（`LEVEL_INFO` 等常量），`level(..)` 写其他字符串时没有对应的颜色，也不打断读屏。`success`、`info`、`warning` 默认 5 秒后自动消失，悬停或聚焦时暂停计时；`danger` 默认常驻，只能由用户关闭，失败提示不会在用户看到之前消失，需要自动消失时再调 `duration(Duration::from_secs(8))`，`Duration::ZERO` 与 `persistent()` 都是常驻。通知从右侧滑入，时长取 `--kxed-duration-mid`。同时最多显示 `DEFAULT_NOTIFICATION_LIMIT`（5）条，`NotificationTheme::limit(n)` 调整；超出的通知按投递顺序排队，前面的关闭或到点消失后依次显示，自动消失的计时从显示时开始。关闭键的可访问名默认按通知所在 page 的 locale 取内置文案，`NotificationTheme::close_label` 设定后所有 locale 都用它，见 [界面语言](#界面语言)。
+level 只有 `info`、`success`、`warning`、`danger` 四个取值（`LEVEL_INFO` 等常量），`level(..)` 写其他字符串时没有对应的颜色，也不打断读屏。`success`、`info`、`warning` 默认 5 秒后自动消失，悬停或聚焦时暂停计时；`danger` 默认常驻，只能由用户关闭，失败提示不会在用户看到之前消失，需要自动消失时再调 `duration(Duration::from_secs(8))`，`Duration::ZERO` 与 `persistent()` 都是常驻。通知从右侧滑入，40rem 以下通知栈在底部时自下而上进入，时长取 `--kxed-duration-mid`。同时最多显示 `DEFAULT_NOTIFICATION_LIMIT`（5）条，`NotificationTheme::limit(n)` 调整；超出的通知按投递顺序排队，前面的关闭或到点消失后依次显示，自动消失的计时从显示时开始。关闭键的可访问名默认按通知所在 page 的 locale 取 `sdui-notification-close`，应用目录可替换，`NotificationTheme::close_label` 设定后所有 locale 都用它，见 [界面语言](#界面语言)。
 
 `Notification::push` 只到达本进程持有的会话，会话在其他进程时回 `SessionNotFound`。N>1 下跨进程投递把 `level_name()` 与 `message()` 交给 plugin 的 `LivecellFanout::notify`：图标与动作随 `message()` 一起转发，发送节点先剥掉本进程封印验不过的片段，owner 对剩下的片段做结构检查（规则同 [LIVECELL 第 8.2 节](LIVECELL.md#82-跨节点透明代理与集群扇出)的 relay morph 检查）后重新封印，未通过的片段丢弃并写一条 warn。plugin 没有启用 `sdui` feature 时不做封印处理，只有标题与正文到达 owner。
 
@@ -1055,24 +1055,20 @@ Anchor::make("On this page")
 
 ## 界面语言
 
-SDUI 自带 `en` 与 `zh-CN` 两份 FTL 目录（`kxed_livecell_sdui::i18n::SOURCES`），组件的缺省文案（分页、空态、确认框、上传与校验提示等）都是 `sdui-*` key，render 时按 page 的 locale 解析。查找顺序：
+SDUI 自带 `en` 与 `zh-CN` 两份 FTL 目录（`kxed_livecell_sdui::i18n::SOURCES`），组件的缺省文案（分页、空态、确认框、上传与校验提示等）都是 `sdui-*` key，render 时由 `Builtin::resolve` 按 page 的 locale 解析。查找顺序与 runtime 自建提示的 `livecell-*` 相同，只有一条规则，见 [Livecell 内置提示的文案](LIVECELL.md#内置提示的文案)：先查应用目录里 page locale 这一种语言的同名 key，再查 SDUI 内置目录，最后回到英文。应用要换 en 或 zh-CN 的某条 `sdui-*` 文案，或补齐第三种语言，都在这种语言的应用 FTL 里写同名 key，没写的项仍取内置文案。
 
-| 顺序 | 目录 |
-|---|---|
-| 1 | SDUI 内置目录，page 的 locale 在内置目录里时直接取 |
-| 2 | 应用装进 runtime 的目录，内置目录不覆盖的语言在这里补齐 `sdui-*` 文案 |
-| 3 | 内置英文目录 |
+应用文案编译进一份 `static MESSAGES: LazyLock<Builtin>`（`Builtin::new(&[(locale, FTL), ..])`），只接一处：`LivecellPlugin::with_messages(&MESSAGES)` 在预装 SDUI 文案的目录（`kxed_livecell_sdui::i18n::catalog()`，开了 Fly 时含 Fly 文案）上用 `override_sources` 加入 `MESSAGES.sources()` 并交给 runtime，同名 key 由应用条目替换，不报重复定义。之后应用文案都从 `MESSAGES` 取：组件标签用 `MESSAGES.label(key)`，错误用 `MESSAGES.message(key)` 带上目录条目，已知 locale 时用 `MESSAGES.text(locale, key)`；runtime 目录里已有同一份源表，render 里的 `ctx.t(key)`、schema 闭包里的 `ClosureCtx::t(key)` 与 `Text::msg(key)` 取到的是同一条文案。只用组件库内置文案、或要自己组装目录时，`LivecellPlugin::with_catalog(catalog)` 交入 `Catalog`。数字在服务端按 `NumberFormatter` 的设置格式化，不依赖浏览器 locale。运行时的协商顺序、`livecell.i18n.*` 配置与切换端点见 [Livecell 界面语言](LIVECELL.md#界面语言)。
 
-应用文案编译进一份 `static MESSAGES: LazyLock<Builtin>`（`Builtin::new(&[(locale, FTL), ..])`），只接一处：`LivecellPlugin::with_messages(&MESSAGES)` 在预装 SDUI 文案的目录（`kxed_livecell_sdui::i18n::catalog()`，开了 Fly 时含 Fly 文案）上加入 `MESSAGES.sources()` 并交给 runtime。之后应用文案都从 `MESSAGES` 取：组件标签用 `MESSAGES.label(key)`，错误用 `MESSAGES.message(key)` 带上目录条目，已知 locale 时用 `MESSAGES.text(locale, key)`；runtime 目录里已有同一份源表，render 里的 `ctx.t(key)`、schema 闭包里的 `ClosureCtx::t(key)` 与 `Text::msg(key)` 取到的是同一条文案。只用组件库内置文案、或要自己组装目录时，`LivecellPlugin::with_catalog(catalog)` 交入 `Catalog`。数字在服务端按 `NumberFormatter` 的设置格式化，不依赖浏览器 locale。运行时的协商顺序、`livecell.i18n.*` 配置与切换端点见 [Livecell 界面语言](LIVECELL.md#界面语言)。
+浏览器 runtime 自建的五个提示（page 失效、离开确认、提交超限、命令失败与仍在等待）的 key 是 `livecell-<组>-<项>`，不在 `sdui-*` 目录里，由首次 mount 按同一顺序从 runtime 目录与 engine 内置目录取出、写到 page root，只用 SDUI 的页面不需要接线（`MESSAGES.text` 不负责这组 key）；原地切换语言后文案随 `POST {endpoint}/locale` 的响应一起换。要特化某一处时在更近的祖先上写同名 `data-livecell-*` 属性，规则见 [Livecell 内置提示的文案](LIVECELL.md#内置提示的文案)。
 
-浏览器 runtime 自建的五个提示（page 失效、离开确认、提交超限、命令失败与仍在等待）的 key 是 `livecell-<组>-<项>`，不在 `sdui-*` 目录里：mount 先查应用目录里 page locale 这一种语言的同名 key，再取 engine 内置目录（`en` 与 `zh-CN`，其他 locale 取英文），结果写到 page root，只用 SDUI 的页面不需要接线。支持第三种语言时，把这几条 key 写进交给 `with_messages` 的这种语言的 FTL，由 mount 从 runtime 目录读取（`MESSAGES.text` 不负责这组 key）；原地切换语言后文案随 `POST {endpoint}/locale` 的响应一起换。要特化某一处时在更近的祖先上写同名 `data-livecell-*` 属性，规则见 [Livecell 内置提示的文案](LIVECELL.md#内置提示的文案)。
+通知关闭键的可访问名是 `sdui-notification-close`（`en` 为 `Close notification`，`zh-CN` 为 `关闭通知`）：`NotificationTheme::renderer()` 收到通知所在 page 的 `RenderCtx`，按上面的顺序取，应用目录里写了这一项就用应用的文案；`NotificationTheme::close_label(label)` 设定后对所有 locale 生效。只用 runtime 层时 engine 自带的默认渲染器取 `livecell-notification-close`，规则相同。开了 `sdui` 的 `LivecellPlugin` 缺省装 `notification_renderer()`；改主题时把 `NotificationTheme` 设定后的 `renderer()` 交给 `LivecellPlugin::with_notification_renderer`，自定义渲染器用 `NotificationRenderer::localized` 取得 `RenderCtx`。
 
-render 拿得到 page locale，事件与通知渲染拿不到，下面两处要由应用处理：
+render 与通知渲染拿得到 page locale 与应用目录，事件拿不到，下面两处要由应用处理：
 
 | 位置 | 限制 | 做法 |
 |---|---|---|
 | 事件期校验 | `EventCtx` 不带 locale，`Validator::run`、`run_as` 与 `FormState::submit` 的失败文案固定取 `en` | mount 时从 `MountCtx::locale()` 记下 locale 存进组件，事件里改调 `Validator::run_localized(state, viewer, operation, &locale)` 或 `FormState::submit_localized(validator, dehydrator, context, &locale)`；Fly 的 Resource 页面已按这种方式接好 |
-| 通知关闭键 | `NotificationTheme::renderer()` 按通知所在 page 的 locale 取内置文案 `sdui-close-notification`（`en` 为 `Close notification`，`zh-CN` 为 `关闭通知`，其他 locale 回退到 `en`）；`NotificationTheme::close_label(label)` 设定后对所有 locale 生效。只用 runtime 层时 engine 自带的默认渲染器取 `livecell-notification-close`，同样按 page locale 显示 | 开了 `sdui` 的 `LivecellPlugin` 缺省装 `notification_renderer()`；改主题时把 `NotificationTheme` 设定后的 `renderer()` 交给 `LivecellPlugin::with_notification_renderer`，自定义渲染器用 `NotificationRenderer::localized` 取得 page locale |
+| render 之外的内置文案 | `Builtin::text(locale, key)` 与 `BuiltinMessage::text(locale)` 没有应用目录，只取内置目录，不覆盖的语言回到英文；Fly 在事件里投递的通知与 mount 期生成的页头走这一条，应用在 FTL 里替换的同名 key 不进入这些文案 | 应用自己的提示用 `MESSAGES` 条目；Fly 这几处内置文案的 en 与 zh-CN 不能由应用目录替换，第三种语言回到英文 |
 
 ## 设计系统
 
@@ -1173,7 +1169,7 @@ URL 的 `<表>_density` 与密度下拉只认这三个取值。Table、List 与�
 | 侧栏可折叠导航分组 | mid 从分组头向下展开 | fast 收回 | 条目列表 `x-show` 加 `kxed-motion-slide-*`，与下拉同一对 |
 | 窄屏侧栏 | 侧栏 mid 从所在边滑入，遮罩 mid 淡入 | 侧栏同档滑出，遮罩 mid 淡出 | 侧栏是 panel.css 的 `transform` 过渡；遮罩 `x-show` 加 `kxed-motion-fade-enter` 与 `kxed-motion-fade-leave` |
 | Tooltip | fast 淡入加缩放，开与关各延时 `--kxed-delay-hover-open/close` | fast 淡出 | `kxed-motion-zoom-enter` 与 `kxed-motion-fade-leave` |
-| 通知 | mid ease-out 从右侧滑入 | 反向播放 `kxed-fade` 淡出（mid，屏幕上是 in 曲线），mid ease-in 收拢高度 | 进入用 `@starting-style`；morph 删除带 key 的通知前先写 `data-state="leaving"`，`animationend` 后再移除，时长为 0 时由 morph 直接移除 |
+| 通知 | mid ease-out 从右侧滑入，40rem 以下自下而上 | 反向播放 `kxed-fade` 淡出（mid，屏幕上是 in 曲线），mid ease-in 收拢高度 | 进入用 `@starting-style`；morph 删除带 key 的通知前先写 `data-state="leaving"`，`animationend` 后再移除，时长为 0 时由 morph 直接移除 |
 | Alert 关闭 | - | mid 淡出并收拢高度 | `x-transition` 的 leave |
 | Spoiler 展开与收起 | mid 从折叠高度展开到内容高度 | 同档收回折叠高度 | `max-height` 在 `--kxed-spoiler-max` 与 `max-content` 之间过渡，`interpolate-size: allow-keywords` 渐进增强 |
 | Collapse、Accordion、Section、JsonView、Tree 展开 | mid 高度从 0 到 auto，箭头同步旋转 | 同档反向 | `::details-content` 加 `interpolate-size: allow-keywords` 渐进增强；Tree 的子层用 `kxed-slide` 从 `--kxed-motion-scale-y-from` 纵向展开，mid ease-out-quint |

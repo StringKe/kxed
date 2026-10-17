@@ -1,5 +1,5 @@
 //! 组件库自带的界面文案。SDUI 与上层应用库各带一份内置目录，按页面 locale 取文案；
-//! 内置目录不覆盖的语言才查应用装进 runtime 的目录，两处都没有时回到英文。
+//! 应用装进 runtime 的目录里同一语言的同名 key 优先，其次是内置目录，最后回到英文。
 
 #[cfg(test)]
 mod tests;
@@ -58,23 +58,16 @@ impl Builtin {
         self.keys.contains(key)
     }
 
-    /// 本目录的 key 按页面 locale 取；其他 key 交给页面目录。
+    /// 本目录的 key 按 `builtin_text` 的顺序取：页面目录里 page locale 这一种语言的条目，
+    /// 再取本目录（不覆盖这种语言时回到英文）。其他 key 交给页面目录。
     pub fn resolve(&self, page: &RenderCtx<'_>, key: &str, args: &[(&str, MessageArg)]) -> String {
         if !self.defines(key) {
             return page.t_with(key, args);
         }
-        let locale = page.locale();
-        if self.catalog.contains(locale) {
-            return self.catalog.message_with(locale, key, args);
-        }
-        let text = page.t_with(key, args);
-        if text != key {
-            return text;
-        }
-        self.catalog.message_with(&Locale::en(), key, args)
+        builtin_text(page.catalog(), &self.catalog, page.locale(), key, args)
     }
 
-    /// render 之外按已知 locale 取文案：本目录不覆盖这种语言时回到英文。
+    /// render 之外按已知 locale 取文案：没有页面目录，只取本目录，不覆盖这种语言时回到英文。
     pub fn text(&self, locale: &Locale, key: &str) -> String {
         self.text_with(locale, key, &[])
     }
@@ -188,7 +181,8 @@ pub(crate) fn count(ctx: &crate::ClosureCtx<'_>, key: &str, count: usize) -> Str
     ctx.sdui_with(key, &[("count", MessageArg::Number(count as f64))])
 }
 
-/// 预装 SDUI 文案的目录构建器：应用再用 `add_sources` 加上自己的 FTL 后交给 runtime。
+/// 预装 SDUI 文案的目录构建器：应用再用 `override_sources` 加上自己的 FTL 后交给 runtime，
+/// 同名 key 由应用条目替换。
 pub fn catalog() -> Result<CatalogBuilder, I18nError> {
     Catalog::builder().add_sources(SOURCES)
 }

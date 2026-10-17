@@ -86,6 +86,40 @@ fn application_keys_resolve_against_the_page_catalog_only() {
     assert!(app.missing_total().is_empty());
 }
 
+/// 与 `livecell-*` 同一查找顺序：应用为 en 写的 `sdui-*` 条目替换内置英文，中文页面与没写的项仍取内置文案。
+#[test]
+fn an_application_entry_overrides_the_built_in_text_in_its_own_locale() {
+    let app = catalog()
+        .unwrap()
+        .override_sources(&[(
+            "en",
+            "sdui-loading = Fetching\nsdui-notification-close = Dismiss",
+        )])
+        .unwrap()
+        .build();
+    let en = Locale::en();
+    let zh = Locale::parse("zh-CN").unwrap();
+    let english = RenderCtx::new("p", 0).with_locale(&en, Some(&app));
+    assert_eq!(builtin().resolve(&english, "sdui-loading", &[]), "Fetching");
+    assert_eq!(builtin().resolve(&english, "sdui-search", &[]), "Search");
+    let chinese = RenderCtx::new("p", 0).with_locale(&zh, Some(&app));
+    assert_eq!(builtin().resolve(&chinese, "sdui-loading", &[]), "加载中");
+    let record = kxed_livecell::NotificationRecord {
+        id: "n1".to_string(),
+        level: "info".to_string(),
+        message: "Saved".to_string(),
+        read: false,
+    };
+    let notification = crate::NotificationTheme::new()
+        .render_in(std::slice::from_ref(&record), &english)
+        .into_string();
+    assert!(
+        notification.contains("aria-label=\"Dismiss\""),
+        "{notification}"
+    );
+    assert!(app.missing_total().is_empty());
+}
+
 #[test]
 fn record_errors_with_a_builtin_message_render_in_the_page_locale() {
     use crate::table::RecordError;

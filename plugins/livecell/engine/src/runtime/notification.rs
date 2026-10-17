@@ -186,8 +186,10 @@ impl RuntimeInner {
             .lock()
             .expect("Livecell notification renderer")
             .clone();
+        let text = self.text(locale);
+        let ctx = crate::RenderCtx::new(page, 0).with_locale(text.locale, text.catalog);
         let body = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            renderer.render(&notifications, locale)
+            renderer.render(&notifications, &ctx)
         }))
         .map_err(|_| {
             RuntimeError::Component(crate::LiveError::internal("notification renderer panicked"))

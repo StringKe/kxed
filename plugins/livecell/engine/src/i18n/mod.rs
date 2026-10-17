@@ -21,6 +21,9 @@ pub(crate) const BUILTIN_SOURCES: &[(&str, &str)] = &[
     ("zh-CN", include_str!("zh-CN.ftl")),
 ];
 
+/// 默认通知渲染器关闭键的 key，与 SDUI 的 `sdui-notification-close` 同一词序。
+pub(crate) const NOTIFICATION_CLOSE_KEY: &str = "livecell-notification-close";
+
 /// 内置目录只覆盖 en 与 zh-CN，其他语言回到英文。
 pub(crate) fn builtin() -> &'static Catalog {
     static BUILTIN: OnceLock<Catalog> = OnceLock::new();
@@ -30,6 +33,19 @@ pub(crate) fn builtin() -> &'static Catalog {
             .expect("Livecell built-in catalogs parse")
             .build()
     })
+}
+
+/// 组件库内置文案的唯一查找顺序：应用目录里 page locale 这一种语言的同名 key，再取内置目录
+/// （page locale 不在其中时回到英文）。应用目录不沿回退链走，否则应用的英文条目会遮住内置的中文。
+pub fn builtin_text(
+    app: Option<&Catalog>,
+    builtin: &Catalog,
+    locale: &Locale,
+    key: &str,
+    args: &[(&str, MessageArg)],
+) -> String {
+    app.and_then(|catalog| catalog.get_exact(locale, key, args))
+        .unwrap_or_else(|| builtin.message_with(locale, key, args))
 }
 
 /// 没有装语言设置的 page 使用的 locale。

@@ -3,7 +3,7 @@
 sdui-loading = Loading
 sdui-search = Search
 sdui-close = Close
-sdui-close-notification = Close notification
+sdui-notification-close =Close notification
 sdui-copy = Copy
 sdui-cancel = Cancel
 sdui-confirm = Confirm

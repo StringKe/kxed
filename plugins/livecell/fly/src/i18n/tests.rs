@@ -179,3 +179,20 @@ fn the_seeded_builder_carries_sdui_and_fly_messages() {
     assert_eq!(catalog.message(&zh, "fly-save"), "保存");
     assert_eq!(catalog.message(&zh, "sdui-search"), "搜索");
 }
+
+/// 应用为 zh-CN 写的 `fly-*` 条目替换内置中文，英文页面与没写的项仍取内置文案。
+#[test]
+fn an_application_entry_overrides_a_built_in_fly_message() {
+    let app = catalog()
+        .unwrap()
+        .override_sources(&[("zh-CN", "fly-save = 提交")])
+        .unwrap()
+        .build();
+    let zh = Locale::parse("zh-CN").unwrap();
+    let page = RenderCtx::new("p", 0).with_locale(&zh, Some(&app));
+    assert_eq!(render_text(&page, "fly-save", &[]), "提交");
+    assert_eq!(render_text(&page, "fly-cancel", &[]), "取消");
+    let en = Locale::en();
+    let english = RenderCtx::new("p", 0).with_locale(&en, Some(&app));
+    assert_eq!(render_text(&english, "fly-save", &[]), "Save");
+}

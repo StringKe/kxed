@@ -256,7 +256,10 @@ impl LivecellRuntime {
             topics,
             assets,
             chrome,
-            notices: self.notice_copy(&turn.locale),
+            notices: match turn.reason {
+                MountReason::Initial => self.notice_copy(&turn.locale),
+                MountReason::Navigate | MountReason::Remount => crate::NoticeCopy::default(),
+            },
             locale: turn.locale,
         })
     }

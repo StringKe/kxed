@@ -23,8 +23,7 @@ pub(crate) const NOTICES: &[(&str, &[&str])] = &[
 pub struct NoticeCopy(BTreeMap<String, String>);
 
 impl NoticeCopy {
-    /// 每一项先查应用目录里这种语言的条目，再取 engine 内置目录（en 与 zh-CN，其他语言回到 en）。
-    /// 应用目录只查这一种语言：沿它的回退链走，应用的英文条目会遮住内置的中文。
+    /// 每一项按 `i18n::builtin_text` 的顺序取：应用目录里这种语言的条目，再取 engine 内置目录。
     pub fn resolve(catalog: Option<&Catalog>, locale: &Locale) -> Self {
         let builtin = crate::i18n::builtin();
         let mut copy = BTreeMap::new();
@@ -32,9 +31,7 @@ impl NoticeCopy {
             for item in *items {
                 let name = format!("{notice}-{item}");
                 let key = format!("livecell-{name}");
-                let text = catalog
-                    .and_then(|catalog| catalog.get_exact(locale, &key, &[]))
-                    .unwrap_or_else(|| builtin.message(locale, &key));
+                let text = crate::i18n::builtin_text(catalog, builtin, locale, &key, &[]);
                 copy.insert(name, text);
             }
         }

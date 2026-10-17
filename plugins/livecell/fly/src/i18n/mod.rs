@@ -1,5 +1,5 @@
-//! Fly 后台的内置文案。查找规则与 SDUI 相同：内置目录覆盖的语言直接取，其余语言查应用目录，
-//! 最后回到英文。`catalog` 产出预装 SDUI 与 Fly 文案的目录构建器，应用再加自己的 FTL。
+//! Fly 后台的内置文案。查找规则与 SDUI 相同：应用目录里 page locale 的同名 key 优先，其次是内置目录，
+//! 最后回到英文。`catalog` 产出预装 SDUI 与 Fly 文案的目录构建器，应用再用 `override_sources` 加自己的 FTL。
 
 #[cfg(test)]
 mod tests;
@@ -41,7 +41,7 @@ pub(crate) fn render_text(ctx: &RenderCtx<'_>, key: &str, args: &[(&str, Message
     builtin().resolve(ctx, key, args)
 }
 
-/// mount 记下的 locale 下的文案：通知与页头在 render 之外生成，只认内置目录，
+/// mount 记下的 locale 下的文案：通知与页头在 render 之外生成，拿不到应用目录，只认内置目录，
 /// 内置目录不覆盖的语言回到英文。
 pub(crate) fn text(locale: &Locale, key: &str, args: &[(&str, MessageArg)]) -> String {
     builtin().text_with(locale, key, args)

@@ -16,7 +16,7 @@ pub struct MountedPage {
     pub chrome: crate::PageChrome,
     /// 协商出的语言，首屏写入 `<html lang>`。
     pub locale: crate::Locale,
-    /// runtime 自建提示在这个语言下的文案，首屏写到 page root。
+    /// runtime 自建提示在这个语言下的文案，首屏写到 page root；只有首次 mount 解析，站内导航与重挂为空。
     pub notices: crate::NoticeCopy,
 }
 

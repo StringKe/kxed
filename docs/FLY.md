@@ -49,7 +49,7 @@ Fly 的 `ADMIN_STYLE` 只作用于 `.kxed-fly` 范围，遵守 [Fly 设计规范
 
 ### 界面语言
 
-Fly 自带 `en` 与 `zh-CN` 目录，key 以 `fly-` 开头，查找顺序与 [SDUI 界面语言](SDUI.md#界面语言)相同。可协商的语言与默认语言只在 `livecell.i18n.supported` 与 `livecell.i18n.default_locale` 声明（见 [Livecell 界面语言](LIVECELL.md#界面语言)），Panel 不另列一份。`Panel::catalog(locale, ftl)` 追加应用自己的 FTL，内置目录不覆盖的语言要在这里补齐全部 `sdui-*` 与 `fly-*` 文案。`Panel::build_catalog()` 组装 SDUI 与 Fly 内置的 `en`、`zh-CN` 文案和应用追加的全部语言，同一语言重复定义同一个 key 时返回 `I18nError::Duplicate`。产出的目录交给 `LivecellPlugin::with_catalog`；`livecell.i18n.supported` 里任一语言不在目录里时启动失败，注册了 `LivecellPlugin` 实例时预检同样失败，目录里有而配置没列的语言不参与协商。
+Fly 自带 `en` 与 `zh-CN` 目录，key 以 `fly-` 开头，与 `sdui-*`、`livecell-*` 走同一种查找顺序：先查应用目录里 page locale 这一种语言的同名 key，再查内置目录，最后回到英文，规则见 [Livecell 内置提示的文案](LIVECELL.md#内置提示的文案)。可协商的语言与默认语言只在 `livecell.i18n.supported` 与 `livecell.i18n.default_locale` 声明（见 [Livecell 界面语言](LIVECELL.md#界面语言)），Panel 不另列一份。内置目录不覆盖的语言要在应用 FTL 里补齐全部 `sdui-*`、`fly-*` 与 `livecell-*` 文案，没写的项回到英文；经 `with_messages` 交入的应用 FTL 也可以为 en 与 zh-CN 写同名 key 替换内置文案。`Panel::catalog(locale, ftl)` 追加应用自己的 FTL，`Panel::build_catalog()` 组装 SDUI 与 Fly 内置的 `en`、`zh-CN` 文案和应用追加的全部语言，同一语言重复定义同一个 key 时返回 `I18nError::Duplicate`。产出的目录交给 `LivecellPlugin::with_catalog`；`livecell.i18n.supported` 里任一语言不在目录里时启动失败，注册了 `LivecellPlugin` 实例时预检同样失败，目录里有而配置没列的语言不参与协商。
 
 `kxed_livecell_fly::i18n::catalog()` 返回预装 SDUI 与 Fly 内置文案的 `CatalogBuilder`，不需要 Panel 实例：Panel 要连库才能构造、在 `FlyAccountPlugin::seaorm(..).panels(..)` 的回调里注册时，在 `main` 里用它构造目录并直接注册 `LivecellPlugin`，预检才能判定语言清单。应用有自己的 `Builtin` 文案时改用 `LivecellPlugin::with_messages(&MESSAGES)`，它在同一份内置目录上加入应用的源表。
 

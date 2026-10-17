@@ -43,19 +43,8 @@ pub struct CatalogBuilder {
 
 impl CatalogBuilder {
     pub fn add_ftl(mut self, locale: &str, source: impl Into<String>) -> Result<Self, I18nError> {
-        let locale = Locale::parse(locale)?;
-        let resource =
-            FluentResource::try_new(source.into()).map_err(|(_, errors)| I18nError::Syntax {
-                locale: locale.to_string(),
-                errors: join(errors.iter()),
-            })?;
-        let bundle = self.bundles.entry(locale.clone()).or_insert_with(|| {
-            let mut bundle = FluentBundle::new_concurrent(vec![locale.id()]);
-            // 隔离符 U+2068/U+2069 会混进 JSON、HTML 属性与比较逻辑，服务端输出不需要它。
-            bundle.set_use_isolating(false);
-            bundle
-        });
-        bundle
+        let (locale, resource) = parse(locale, source.into())?;
+        self.bundle(&locale)
             .add_resource(resource)
             .map_err(|errors| I18nError::Duplicate {
                 locale: locale.to_string(),
@@ -71,6 +60,25 @@ impl CatalogBuilder {
         })
     }
 
+    /// 与 [`CatalogBuilder::add_sources`] 同形，同一语言里已有的同名 key 被这里的条目替换：
+    /// 组件库预装的内置文案由应用覆盖。源表自身的重复定义要在构造它时检查。
+    pub fn override_sources(mut self, sources: &[(&str, &str)]) -> Result<Self, I18nError> {
+        for (locale, source) in sources {
+            let (locale, resource) = parse(locale, source.to_string())?;
+            self.bundle(&locale).add_resource_overriding(resource);
+        }
+        Ok(self)
+    }
+
+    fn bundle(&mut self, locale: &Locale) -> &mut FluentBundle<FluentResource> {
+        self.bundles.entry(locale.clone()).or_insert_with(|| {
+            let mut bundle = FluentBundle::new_concurrent(vec![locale.id()]);
+            // 隔离符 U+2068/U+2069 会混进 JSON、HTML 属性与比较逻辑，服务端输出不需要它。
+            bundle.set_use_isolating(false);
+            bundle
+        })
+    }
+
     pub fn build(self) -> Catalog {
         Catalog {
             bundles: self.bundles,
@@ -78,6 +86,15 @@ impl CatalogBuilder {
             missing: Mutex::new(BTreeMap::new()),
         }
     }
+}
+
+fn parse(locale: &str, source: String) -> Result<(Locale, FluentResource), I18nError> {
+    let locale = Locale::parse(locale)?;
+    let resource = FluentResource::try_new(source).map_err(|(_, errors)| I18nError::Syntax {
+        locale: locale.to_string(),
+        errors: join(errors.iter()),
+    })?;
+    Ok((locale, resource))
 }
 
 fn join<T: std::fmt::Display>(errors: impl Iterator<Item = T>) -> String {

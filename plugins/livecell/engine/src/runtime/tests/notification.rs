@@ -56,8 +56,12 @@ async fn each_page_renders_notifications_in_its_own_locale() {
         .i18n(catalog, en.clone(), vec![en.clone(), zh.clone()])
         .unwrap();
     runtime.page("/notifications", || Subscribed).unwrap();
-    runtime.set_notification_renderer(crate::NotificationRenderer::localized(|_, locale| {
-        Html::text(&format!("lang={}", locale.as_str()))
+    runtime.set_notification_renderer(crate::NotificationRenderer::localized(|_, ctx| {
+        Html::text(&format!(
+            "lang={} {}",
+            ctx.locale().as_str(),
+            ctx.t("greeting")
+        ))
     }));
     let viewer = Viewer::authenticated("alice");
     let english = runtime
@@ -74,8 +78,11 @@ async fn each_page_renders_notifications_in_its_own_locale() {
         )
         .await
         .unwrap();
-    for (mounted, event) in [(&english, "connect-en"), (&chinese, "connect-zh")] {
-        let expected = format!("lang={}", mounted.locale.as_str());
+    for (mounted, event, greeting) in [
+        (&english, "connect-en", "Hello"),
+        (&chinese, "connect-zh", "你好"),
+    ] {
+        let expected = format!("lang={} {greeting}", mounted.locale.as_str());
         let mut connection = connect_attached(
             &runtime,
             message(mounted, ClientKind::Connect, event),

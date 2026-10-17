@@ -82,7 +82,7 @@ fn an_application_entry_in_one_language_does_not_shadow_another() {
     assert_eq!(english.get("limit-title"), Some("Too many changes"));
 }
 
-/// 提示名只有 `NOTICES` 一个来源：每一项在两份内置目录里都有条目，两份目录的 key 集合相同。
+/// 提示名只有 `NOTICES` 一个来源：两份内置目录除通知关闭键外的 key 集合都与它相等，缺项与多余项都失败。
 #[test]
 fn every_notice_item_has_a_builtin_entry_in_each_language() {
     let names: BTreeSet<String> = NOTICES
@@ -93,15 +93,11 @@ fn every_notice_item_has_a_builtin_entry_in_each_language() {
                 .map(move |item| format!("livecell-{notice}-{item}"))
         })
         .collect();
-    let mut sets = Vec::new();
     for (tag, source) in BUILTIN_SOURCES {
-        let defined = keys(source);
-        for name in &names {
-            assert!(defined.contains(name.as_str()), "{tag} is missing {name}");
-        }
-        sets.push(defined);
+        let mut defined: BTreeSet<String> = keys(source).into_iter().map(str::to_string).collect();
+        assert!(defined.remove(crate::i18n::NOTIFICATION_CLOSE_KEY), "{tag}");
+        assert_eq!(defined, names, "{tag}");
     }
-    assert_eq!(sets[0], sets[1]);
     assert_eq!(
         NoticeCopy::resolve(None, &Locale::en())
             .attributes()

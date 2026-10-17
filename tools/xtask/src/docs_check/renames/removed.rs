@@ -272,4 +272,5 @@ pub(in crate::docs_check) const REMOVED: &[(&str, &str)] = &[
     ("fly-command-failed-title", "livecell-command-failed-title"),
     ("fly-command-failed-retry", "livecell-command-failed-retry"),
     ("fly-command-failed-dismiss", "livecell-command-failed-dismiss"),
+    ("改全站用 `Layout::with_document`", "the same livecell-<group>-<item> key in the application catalog"),
 ];

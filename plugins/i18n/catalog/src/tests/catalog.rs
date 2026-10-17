@@ -79,6 +79,25 @@ fn a_catalog_with_a_syntax_error_a_duplicate_or_a_bad_tag_fails_closed() {
 }
 
 #[test]
+fn override_sources_replace_seeded_keys_and_keep_the_rest() {
+    let catalog = Catalog::builder()
+        .add_ftl("en", "hello = A\nbye = Bye")
+        .and_then(|builder| {
+            builder.override_sources(&[("en", "hello = B"), ("fr", "hello = Salut")])
+        })
+        .unwrap()
+        .build();
+    let en = Locale::en();
+    assert_eq!(catalog.message(&en, "hello"), "B");
+    assert_eq!(catalog.message(&en, "bye"), "Bye");
+    assert_eq!(catalog.message(&locale("fr"), "hello"), "Salut");
+    assert!(matches!(
+        Catalog::builder().override_sources(&[("en", "hello = {")]),
+        Err(I18nError::Syntax { .. })
+    ));
+}
+
+#[test]
 fn several_sources_for_one_locale_merge_and_number_arguments_select_plurals() {
     let catalog = Catalog::builder()
         .add_ftl("en", "hello = Hello")

@@ -1,4 +1,4 @@
-use crate::{Html, HtmlButton, HtmlSection, HtmlSpan, Locale, ToHtml};
+use crate::{Html, HtmlButton, HtmlSection, HtmlSpan, RenderCtx, ToHtml};
 use std::sync::Arc;
 
 /// 已投递到 session 的一条通知；sdui 的 `Notification` 是构造它的 builder。
@@ -10,8 +10,9 @@ pub struct NotificationRecord {
     pub read: bool,
 }
 
-/// 通知列表的自定义渲染回调，产出替换默认样式的 `Html`；第二个参数是通知所在 page 协商出的 locale。
-type NotificationRenderFn = Arc<dyn Fn(&[NotificationRecord], &Locale) -> Html + Send + Sync>;
+/// 通知列表的自定义渲染回调，产出替换默认样式的 `Html`；第二个参数带着通知所在 page 协商出的 locale 与应用目录。
+type NotificationRenderFn =
+    Arc<dyn Fn(&[NotificationRecord], &RenderCtx<'_>) -> Html + Send + Sync>;
 
 #[derive(Clone)]
 pub struct NotificationRenderer(NotificationRenderFn);
@@ -26,22 +27,28 @@ impl NotificationRenderer {
 
     pub fn localized<F>(renderer: F) -> Self
     where
-        F: Fn(&[NotificationRecord], &Locale) -> Html + Send + Sync + 'static,
+        F: Fn(&[NotificationRecord], &RenderCtx<'_>) -> Html + Send + Sync + 'static,
     {
         Self(Arc::new(renderer))
     }
 
-    pub fn render(&self, notifications: &[NotificationRecord], locale: &Locale) -> Html {
-        (self.0)(notifications, locale)
+    pub fn render(&self, notifications: &[NotificationRecord], ctx: &RenderCtx<'_>) -> Html {
+        (self.0)(notifications, ctx)
     }
 }
 
 /// 通知区在 page root 之外、没有 Alpine 作用域，读与关闭都走 runtime 的 `data-livecell-click` 委托；
-/// 委托按最近的动作元素命中，点关闭键不会同时标记已读。关闭键的可访问名取 engine 内置目录。
+/// 委托按最近的动作元素命中，点关闭键不会同时标记已读。关闭键的可访问名按 `i18n::builtin_text` 的顺序取。
 impl Default for NotificationRenderer {
     fn default() -> Self {
-        Self::localized(|notifications, locale| {
-            let close = crate::i18n::builtin().message(locale, "livecell-notification-close");
+        Self::localized(|notifications, ctx| {
+            let close = crate::i18n::builtin_text(
+                ctx.catalog(),
+                crate::i18n::builtin(),
+                ctx.locale(),
+                crate::i18n::NOTIFICATION_CLOSE_KEY,
+                &[],
+            );
             let mut body = HtmlSection::new().class("kxed-notifications");
             for notification in notifications {
                 let params = serde_json::json!([{ "id": notification.id }]).to_string();
@@ -73,19 +80,32 @@ impl Default for NotificationRenderer {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{Catalog, Locale};
+
+    fn record() -> NotificationRecord {
+        NotificationRecord {
+            id: "1".to_string(),
+            level: "info".to_string(),
+            message: "Saved".to_string(),
+            read: false,
+        }
+    }
+
+    fn render(locale: &Locale, catalog: Option<&Catalog>) -> String {
+        let ctx = RenderCtx::new("", 0).with_locale(locale, catalog);
+        NotificationRenderer::default()
+            .render(&[record()], &ctx)
+            .into_string()
+    }
 
     #[test]
     fn default_notifications_use_delegated_actions_without_alpine_expressions() {
+        let record = NotificationRecord {
+            id: "a'1\"".to_string(),
+            ..record()
+        };
         let html = NotificationRenderer::default()
-            .render(
-                &[NotificationRecord {
-                    id: "a'1\"".to_string(),
-                    level: "info".to_string(),
-                    message: "Saved".to_string(),
-                    read: false,
-                }],
-                &Locale::en(),
-            )
+            .render(&[record], &RenderCtx::new("", 0))
             .into_string();
         assert!(!html.contains("x-on"), "{html}");
         assert!(html.contains("data-livecell-click=\"$notifications.read\""));
@@ -97,21 +117,34 @@ mod tests {
 
     #[test]
     fn the_default_close_button_label_follows_the_page_locale() {
-        let record = NotificationRecord {
-            id: "1".to_string(),
-            level: "info".to_string(),
-            message: "Saved".to_string(),
-            read: false,
-        };
         for (tag, label) in [
             ("en", "Close notification"),
             ("zh-CN", "关闭通知"),
             ("ja", "Close notification"),
         ] {
-            let locale = Locale::parse(tag).unwrap();
-            let html = NotificationRenderer::default()
-                .render(std::slice::from_ref(&record), &locale)
-                .into_string();
+            let html = render(&Locale::parse(tag).unwrap(), None);
+            assert!(
+                html.contains(&format!("aria-label=\"{label}\"")),
+                "{tag}: {html}"
+            );
+        }
+    }
+
+    /// 关闭键与 runtime 提示同一查找顺序：应用目录里 page locale 的条目优先，没写的语言仍取内置文案。
+    #[test]
+    fn the_application_catalog_supplies_the_close_button_label() {
+        let catalog = Catalog::builder()
+            .add_ftl("ja", "livecell-notification-close = 通知を閉じる")
+            .unwrap()
+            .add_ftl("en", "livecell-notification-close = Dismiss")
+            .unwrap()
+            .build();
+        for (tag, label) in [
+            ("ja", "通知を閉じる"),
+            ("en", "Dismiss"),
+            ("zh-CN", "关闭通知"),
+        ] {
+            let html = render(&Locale::parse(tag).unwrap(), Some(&catalog));
             assert!(
                 html.contains(&format!("aria-label=\"{label}\"")),
                 "{tag}: {html}"

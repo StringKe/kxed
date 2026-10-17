@@ -42,7 +42,7 @@ impl LivecellPlugin {
         self
     }
 
-    /// 应用文案的唯一接线：目录是组件库内置文案（开了 `fly` 时含 Fly）加上 `messages` 的源表，
+    /// 应用文案的唯一接线：目录是组件库内置文案（开了 `fly` 时含 Fly）加上 `messages` 的源表，同名 key 由应用条目替换；
     /// render 里的 `ctx.t` 与 render 之外的 `messages` 因此取同一份；与 `with_catalog` 二选一，后调用的生效。
     #[cfg(feature = "sdui")]
     #[cfg_attr(docsrs, doc(cfg(feature = "sdui")))]
@@ -54,7 +54,7 @@ impl LivecellPlugin {
         let builtin = kxed_livecell_fly::i18n::catalog()?;
         #[cfg(not(feature = "fly"))]
         let builtin = kxed_livecell_sdui::i18n::catalog()?;
-        let catalog = builtin.add_sources(&messages.sources())?.build();
+        let catalog = builtin.override_sources(&messages.sources())?.build();
         Ok(self.with_catalog(catalog))
     }
 

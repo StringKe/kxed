@@ -53,4 +53,5 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("fly-offline", "sdui-offline", "sdui-offline-notice"),
     ("UserMenu::role", "UserMenu::subtitle", "fly-panel-account-menu"),
     ("UserMenu::roles", "UserMenu::subtitles", "fly-panel-account-menu"),
+    ("sdui-close-notification", "sdui-notification-close", "livecell-builtin-copy-lookup"),
 ];

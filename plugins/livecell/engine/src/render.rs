@@ -133,6 +133,11 @@ impl<'a> RenderCtx<'a> {
         }
     }
 
+    /// 应用装进 runtime 的目录；脱离 runtime 的直接渲染没有目录。
+    pub const fn catalog(&self) -> Option<&'a Catalog> {
+        self.catalog
+    }
+
     /// 按本 page 的语言取文案，查找与回退规则见 `Catalog::message_with`。
     pub fn t(&self, key: &str) -> String {
         self.t_with(key, &[])

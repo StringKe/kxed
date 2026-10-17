@@ -59,11 +59,16 @@ async fn the_configured_default_and_set_select_from_the_panel_catalog() {
     running.shutdown().await.unwrap();
 }
 
-/// 应用只交一份 `Builtin`：runtime 目录同时带内置文案与应用文案，render 里的 `ctx.t` 与 render 外取到同一份。
+/// 应用只交一份 `Builtin`：runtime 目录同时带内置文案与应用文案，render 里的 `ctx.t` 与 render 外取到同一份；
+/// 应用写的同名内置 key 替换内置文案，不报重复定义。
 #[tokio::test]
 async fn the_application_messages_reach_the_runtime_through_one_call() {
     static MESSAGES: std::sync::LazyLock<Builtin> = std::sync::LazyLock::new(|| {
-        Builtin::new(&[("en", "app-title = Orders"), ("zh-CN", "app-title = 订单")]).unwrap()
+        Builtin::new(&[
+            ("en", "app-title = Orders"),
+            ("zh-CN", "app-title = 订单\nsdui-search = 查找"),
+        ])
+        .unwrap()
     });
     let livecell = LivecellPlugin::new().with_messages(&MESSAGES).unwrap();
     let runtime = livecell.runtime();
@@ -80,6 +85,8 @@ async fn the_application_messages_reach_the_runtime_through_one_call() {
         catalog.message(&zh(), "app-title"),
         MESSAGES.text(&zh(), "app-title")
     );
+    assert_eq!(catalog.message(&zh(), "sdui-search"), "查找");
+    assert_eq!(catalog.message(&Locale::en(), "sdui-search"), "Search");
     running.shutdown().await.unwrap();
 }
 

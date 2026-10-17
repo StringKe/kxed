@@ -1,6 +1,7 @@
 /* 断线提示条是视口底部居中的覆盖层：不占文档流，出现与收起时页面不跳动，也不挡顶栏；滚到任何位置都看得到。
    显隐跟随 hidden 淡入淡出，减少动态效果时时长 token 归零，过渡随之消失。 */
 .kxed-offline-notice {
+  anchor-name: --kxed-offline-notice;
   position: fixed;
   z-index: var(--kxed-z-notification);
   inset-inline: 0;
@@ -23,15 +24,25 @@
   }
 }
 
-/* 窄屏的通知栈也在底部：断线条显示期间通知栈回到顶部，两者不叠在一起。 */
+/* 窄屏的通知栈也在底部：断线条显示期间通知栈锚定在断线条上方，两者上下排开，失败通知不回到顶部盖住顶栏。
+   不支持 anchor 定位的浏览器量不到断线条高度，通知栈回到顶部，避免与断线条重叠。 */
 @media (max-width: 40rem) {
   .kxed-offline-notice {
     bottom: var(--kxed-space-3);
     inline-size: calc(100vw - 2 * var(--kxed-space-3));
   }
 
-  body:has(.kxed-offline-notice:not([hidden])) .kxed-notifications {
-    top: var(--kxed-space-3);
-    bottom: auto;
+  @supports (anchor-name: --kxed-offline-notice) {
+    body:has(.kxed-offline-notice:not([hidden])) .kxed-notifications {
+      position-anchor: --kxed-offline-notice;
+      bottom: calc(anchor(top) + var(--kxed-space-3));
+    }
+  }
+
+  @supports not (anchor-name: --kxed-offline-notice) {
+    body:has(.kxed-offline-notice:not([hidden])) .kxed-notifications {
+      top: var(--kxed-space-3);
+      bottom: auto;
+    }
   }
 }

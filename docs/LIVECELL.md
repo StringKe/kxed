@@ -160,7 +160,7 @@ Alpine CSP 构建不求值字符串，只解析一个表达式子集。服务端
 | 字体 | `--kxed-font`、`--kxed-font-mono`，`--kxed-font-size-xs/sm/md/lg/xl/h2/h1` 为 12/14/16/20/24/30/38px，`--kxed-line-height-*` 为字号加 8px，`--kxed-font-weight-regular/medium/semibold` | 字体栈取 Mantine；字阶是 Ant 的 14 × e^(i/5) 取偶数，正文 14/22 写在 `body` 上，rem 基准保持浏览器默认 |
 | 间距 | `--kxed-space-half`、`--kxed-space-1` .. `-8` 为 2/4/8/12/16/24/32/48/64px | Ant 8px 网格；`space-half` 只用于徽标纵向与细缝 |
 | 控件尺寸 | `--kxed-control-height-compact/xs/sm/md/lg` 为 22/24/30/36/42px，`--kxed-button-px-*`、`--kxed-input-px-*`、`--kxed-icon-button-xs/sm/md`（18/22/28px）、`--kxed-pill-height-*`、`--kxed-check-size-*`、`--kxed-switch-width-sm/md/lg`（32/38/46px）、`--kxed-icon-size-*`、`--kxed-row-height-dense/default/comfortable`（32/40/48px） | 组件按 `data-kxed-size` 取档，对照表见 [SDUI 尺寸体系](SDUI.md#尺寸体系) |
-| 图形与媒体尺寸 | `--kxed-chevron-size` 7px，`--kxed-dot-size-sm/md/lg` 为 6/10/12px，`--kxed-checkmark-height` 10px，`--kxed-avatar-size-sm/md/lg` 为 26/38/56px，`--kxed-thumb-size-sm/md/lg` 为 44/72/96px，`--kxed-qr-size` 176px | CSS 画的折角、圆点与勾同一种图形全仓一个边长；头像按 `data-kxed-size` 取档，缩略图、结果图标与骨架图块取 thumb 三档 |
+| 图形与媒体尺寸 | `--kxed-chevron-size` 7px，`--kxed-dot-size-sm/md/lg` 为 6/10/12px，`--kxed-checkmark-height` 10px，通知语义色条宽 `--kxed-notification-bar-width` 6px（Mantine Notification 同值），`--kxed-avatar-size-sm/md/lg` 为 26/38/56px，`--kxed-thumb-size-sm/md/lg` 为 44/72/96px，`--kxed-qr-size` 176px | CSS 画的折角、圆点与勾同一种图形全仓一个边长；头像按 `data-kxed-size` 取档，缩略图、结果图标与骨架图块取 thumb 三档 |
 | 滚动区域上限 | `--kxed-dropdown-max-height` 16rem，`--kxed-panel-max-height` 24rem，`--kxed-editor-min-height/max-height` 为 10rem/32rem | 下拉列表、Transfer 与 TreeSelect 面板取 dropdown；全局搜索、用户菜单与租户切换面板取 panel；代码、Markdown 与富文本编辑器共用 editor 两项 |
 | 层级 | `--kxed-z-sticky/sidebar/overlay/dropdown/notification/tooltip/expired` 为 10/100/1000/1100/1200/1300/2147483000 | 锚点浮层高于 Modal，Modal 里的下拉可见 |
 | 动效 | `--kxed-duration-fast/mid/slow` 为 0.1/0.2/0.3s，`--kxed-delay-busy` 0.3s，`--kxed-delay-hover-open/close` 0.1s；`--kxed-ease-out`、`-in`、`-in-out`、`-out-circ`、`-in-back`、`-out-quint`、`-out-back`；`--kxed-motion-scale-from` 0.96、`-scale-y-from` 0.8、`-shift` 0.5rem；`--kxed-loop-spin/pulse/stripes` 为 0.8/1.5/1s | Ant motion token；`prefers-reduced-motion: reduce` 下时长、缩放与位移归零，`loop-pulse` 与 `loop-stripes` 为 0，`loop-spin` 放慢到 1.6s，`delay-busy` 不变 |
@@ -175,7 +175,7 @@ Alpine CSP 构建不求值字符串，只解析一个表达式子集。服务端
 
 离开 class 反向播放同一关键帧，曲线随之倒转，所以 CSS 里写的是进入方向的 out 曲线，屏幕上看到的是表中的 in 曲线。锚点浮层的缩放原点由 overlay.css 按 `data-placement` 指向触发器。class 里写 `transition: none`：Alpine 先读 `transition-duration`，为 0 才按 `animation-duration` 收尾。减少动态效果时时长为 0，开合立即完成。
 
-Modal、Drawer 与通知要同时动遮罩和面板，或要按书写方向换位移方向，用组件自己的 `transition`，曲线同样是进入 out、离开 in：Modal 是 actions.css 的 `kxed-modal-enter`、`kxed-modal-leave` 与 `kxed-modal-hidden`，进入 slow ease-out-circ、离开 mid ease-in-back；Drawer 是 drawer.css 的 `kxed-drawer-enter`、`kxed-drawer-leave` 与 `kxed-drawer-hidden`，进入 slow ease-out、离开 slow ease-in，面板从所在边整幅进出，RTL 下 start 与 end 互换；通知用 `@starting-style` 从右侧 `--kxed-motion-shift` 处 mid ease-out 移入，离开时 morph 删掉带 key 的通知前 runtime 写 `data-state="leaving"` 并把它放回原位，`notification.css` 对这个状态反向播放 `kxed-fade`（mid，屏幕上是 in 曲线）并以 mid ease-in 收拢高度，`animationend` 后移出 DOM；时长为 0 时由 morph 直接移除。
+Modal、Drawer 与通知要同时动遮罩和面板，或要按书写方向换位移方向，用组件自己的 `transition`，曲线同样是进入 out、离开 in：Modal 是 actions.css 的 `kxed-modal-enter`、`kxed-modal-leave` 与 `kxed-modal-hidden`，进入 slow ease-out-circ、离开 mid ease-in-back；Drawer 是 drawer.css 的 `kxed-drawer-enter`、`kxed-drawer-leave` 与 `kxed-drawer-hidden`，进入 slow ease-out、离开 slow ease-in，面板从所在边整幅进出，RTL 下 start 与 end 互换；通知用 `@starting-style` 从右侧 `--kxed-motion-shift` 处 mid ease-out 移入，40rem 以下通知栈在视口底部时改为从下方移入，离开时 morph 删掉带 key 的通知前 runtime 写 `data-state="leaving"` 并把它放回原位，`notification.css` 对这个状态反向播放 `kxed-fade`（mid，屏幕上是 in 曲线）并以 mid ease-in 收拢高度，`animationend` 后移出 DOM；时长为 0 时由 morph 直接移除。
 
 随配色方案变化的 token 先写纯 light 值，再写 `light-dark(light, dark)`。`:root` 声明 `color-scheme: light dark`，`color.css` 的 `:root[data-kxed-theme]` 把它改成单一方案，整页随之换档，组件不写第二套 class。
 
@@ -184,7 +184,7 @@ Modal、Drawer 与通知要同时动遮罩和面板，或要按书写方向换�
 
 ### 界面语言
 
-界面文案用 Fluent（FTL）目录书写。`Locale`、`Catalog`、协商与回退由 [`kxed-i18n`](../plugins/i18n/catalog/README.md) 实现，`kxed_livecell::i18n` 再导出同一批类型，普通 HTTP 的 i18n plugin 用的也是它。`Catalog::builder().add_ftl(locale, source)` 逐份加入（`add_sources(&[(locale, source)])` 一次加入一张源表），语法错误或重复定义让构建失败，不带残缺目录启动。应用经 `LivecellPlugin::with_catalog(catalog)` 把目录交给 runtime；用 SDUI 时改写 `with_messages(&MESSAGES)`，同一份应用 `Builtin` 连同组件库内置文案一次装入，写法见 [SDUI 界面语言](SDUI.md#界面语言)。`livecell.i18n.default_locale`（默认 `en`）与 `livecell.i18n.supported`（默认 `["en"]`，环境变量可写逗号分隔文本）给出默认语言与可协商集合。集合必须包含默认语言，集合里每种语言都必须在目录里，否则 build 失败；`LivecellPlugin::check_config` 用同一个 `kxed_livecell::i18n::check_setup` 判定，注册了实例时 `config check` 预检同样失败。
+界面文案用 Fluent（FTL）目录书写。`Locale`、`Catalog`、协商与回退由 [`kxed-i18n`](../plugins/i18n/catalog/README.md) 实现，`kxed_livecell::i18n` 再导出同一批类型，普通 HTTP 的 i18n plugin 用的也是它。`Catalog::builder().add_ftl(locale, source)` 逐份加入（`add_sources(&[(locale, source)])` 一次加入一张源表），语法错误或重复定义让构建失败，不带残缺目录启动；只有 `override_sources(&[(locale, source)])` 让后加入的条目替换同一语言里已有的同名 key。应用经 `LivecellPlugin::with_catalog(catalog)` 把目录交给 runtime；用 SDUI 时改写 `with_messages(&MESSAGES)`，同一份应用 `Builtin` 连同组件库内置文案一次装入，应用条目替换同名内置条目，写法见 [SDUI 界面语言](SDUI.md#界面语言)。`livecell.i18n.default_locale`（默认 `en`）与 `livecell.i18n.supported`（默认 `["en"]`，环境变量可写逗号分隔文本）给出默认语言与可协商集合。集合必须包含默认语言，集合里每种语言都必须在目录里，否则 build 失败；`LivecellPlugin::check_config` 用同一个 `kxed_livecell::i18n::check_setup` 判定，注册了实例时 `config check` 预检同样失败。
 
 首屏与重挂各自按请求协商一次 locale，结果随 page 保存。协商顺序：
 
@@ -212,18 +212,21 @@ runtime 自建的提示共五组，离开守卫见 [Alpine CSP 子集](#alpine-c
 | `command-failed` | 命令没有结论的失败通知 | `title`、`message`、`retry`、`dismiss` |
 | `command-waiting` | 首段期限后的仍在等待通知 | `title`、`message` |
 
-mount 按 page 协商出的 locale 逐项取这五组文案（`MountedPage::notices`，类型 `NoticeCopy`），`Layout::document` 把它们全部写到 page root 上。每一项的查找顺序：
+首次 mount（`MountReason::Initial`）按 page 协商出的 locale 逐项取这五组文案（`MountedPage::notices`，类型 `NoticeCopy`），`Layout::document` 把它们全部写到 page root 上；站内导航与重挂不换 page root，不解析这份文案。
+
+组件库的内置文案只有一种查找顺序，`livecell-*`、`sdui-*` 与 `fly-*` 相同，实现是 `kxed_livecell::i18n::builtin_text`：
 
 | 顺序 | 目录 |
 |---|---|
 | 1 | 应用装进 runtime 的目录（`with_messages` 或 `with_catalog`）里 page locale 这一种语言的同名 key，不沿应用目录的回退链 |
-| 2 | engine 内置目录（en 与 zh-CN），page locale 不在其中时取 en |
+| 2 | 这个 key 所属的内置目录（engine、SDUI 或 Fly，都是 en 与 zh-CN） |
+| 3 | 内置英文，page locale 不在内置目录里时取它 |
 
-应用目录只查 page locale 本身，应用为 en 写的条目因此不会遮住内置的中文。支持第三种语言的应用在这种语言的 FTL 里写 `livecell-<组>-<项>` 就补齐了它，只写需要的几项，其余回到英文；同样的写法也能替换 en 与 zh-CN 的内置文案。不用 Fly、只用 runtime 或 SDUI 的页面不需要接线，同样随页面语言；runtime 自带的英文缺省与 engine 的 en 目录逐项相同。
+应用目录只查 page locale 本身，应用为 en 写的条目因此不会遮住内置的中文。支持第三种语言的应用在这种语言的 FTL 里写 `livecell-<组>-<项>` 就补齐了它，只写需要的几项，其余回到英文；替换 en 与 zh-CN 的内置文案也是在应用 FTL 的这种语言里写同名 key，`with_messages` 装入时应用条目替换预装的同名内置条目。不用 Fly、只用 runtime 或 SDUI 的页面不需要接线，同样随页面语言；runtime 自带的英文缺省、engine 的两份内置目录与 `NoticeCopy` 的文案项逐项相同，内置目录另外只多下文的通知关闭键一条。
 
-浏览器取每一项时，从提示的起点元素向上找最近一个写了该属性的祖先，找不到时用 page root 上的值，`expired` 只看 page root。要特化某一处提示时，在更近的祖先上写同名属性，只写需要换的那几项。原地重挂切换语言时，`POST {endpoint}/locale` 的响应带回新语言的这组文案，浏览器在重挂成功后写回 page root。
+浏览器取每一项时，从提示的起点元素向上找最近一个写了该属性的祖先，找不到时用 page root 上的值，`expired` 只看 page root。要特化某一处提示时，在更近的祖先上写同名属性，只写需要换的那几项。原地重挂切换语言时，`POST {endpoint}/locale` 的响应带回新语言的这组文案，浏览器在重挂成功后写回 page root，所以用 `Layout::with_document` 直接写在 page root 上的提示属性会在切换语言后被覆盖，全站替换要写进应用目录。
 
-engine 自带的默认通知渲染器（`NotificationRenderer::default()`）的关闭键可访问名取 engine 内置目录的 `livecell-notification-close`，按通知所在 page 的 locale 显示，en 与 zh-CN 以外的语言是英文。
+engine 自带的默认通知渲染器（`NotificationRenderer::default()`）的关闭键可访问名是 `livecell-notification-close`，按通知所在 page 的 locale 与上表同一顺序取，应用目录里写了这一项就用应用的文案。
 
 ### 资产交付
 
@@ -956,7 +959,7 @@ session push channel 的容量是 `notification_channel_capacity` 条且 `max_se
 topic 消息转换为核心可消费的结果：
 
 - `morph`：`LivecellRuntime::realtime` 接收 `Html` 并更新指定 realtime region，同时交付该 HTML 登记的动态 assets；
-- notification：先以 `kxed_livecell::NotificationRecord`（`kxed_plugin_livecell` 与 `kxed::plugins::livecell` 再导出同一类型）写入 session mailbox，由可替换的 Rust `NotificationRenderer` 以 `&[NotificationRecord]` 生成 `Html`（`NotificationRenderer::localized` 的回调另外收到目标 page 在 mount 时协商出的 locale，`NotificationRenderer::new` 的回调不关心 locale；默认 renderer 的条目根元素写 `data-livecell-click="$notifications.read"`，关闭键写 `data-livecell-click="$notifications.close"`，两者都带 `data-livecell-params='[{"id":"..."}]'`，不用 Alpine 表达式），`LivecellFanout::notify` 返回写入的 `NotificationRecord`；SDUI 的 `Notification` 是另一个类型，是构造富通知的 builder，再把 markup 和动态 assets 作为一次 `morph` delivery 投递；renderer 只在该 session 自己的通知锁内运行，同一 session 的通知按提交顺序投递，慢 renderer 不阻塞其他 session 的 connect、通知与推送；
+- notification：先以 `kxed_livecell::NotificationRecord`（`kxed_plugin_livecell` 与 `kxed::plugins::livecell` 再导出同一类型）写入 session mailbox，由可替换的 Rust `NotificationRenderer` 以 `&[NotificationRecord]` 生成 `Html`（`NotificationRenderer::localized` 的回调另外收到 `RenderCtx`，带着目标 page 在 mount 时协商出的 locale 与应用目录，`NotificationRenderer::new` 的回调不关心语言；默认 renderer 的条目根元素写 `data-livecell-click="$notifications.read"`，关闭键写 `data-livecell-click="$notifications.close"`，两者都带 `data-livecell-params='[{"id":"..."}]'`，不用 Alpine 表达式），`LivecellFanout::notify` 返回写入的 `NotificationRecord`；SDUI 的 `Notification` 是另一个类型，是构造富通知的 builder，再把 markup 和动态 assets 作为一次 `morph` delivery 投递；renderer 只在该 session 自己的通知锁内运行，同一 session 的通知按提交顺序投递，慢 renderer 不阻塞其他 session 的 connect、通知与推送；
 - `event`：向 Alpine/browser 派发受限 client event。
 
 `LivecellRuntime::publish(topic, name, payload)` 发的是消息而不是渲染好的 HTML：每个订阅该 topic 的 page 在自己的页锁内、以 mount 时的 viewer 执行 `LiveComponent::info(&TopicMessage, &mut EventCtx)`，再按 `EventCtx` 的结论整页渲染（默认）、`patch` 局部更新或 `skip_render`，结果只经该 page 的 WebSocket 送达。`TopicMessage` 带 `topic`、`name` 与 JSON `payload`，`is(name)` 判断消息名，`decode::<T>()` 取回发布方的类型。
