@@ -171,6 +171,18 @@ fn a_breaking_change_without_an_upgrading_anchor_fails() {
 }
 
 #[test]
+fn an_entry_outside_breaking_changes_that_asks_for_code_changes_links_upgrading() {
+    let source = "# Changelog\n\n## [Unreleased]\n\n### 新增\n\n- 新外观，应用自建页面要自己调用 `.button()`。\n- 已有表需手工建立索引，见 [升级](docs/UPGRADING.md#index)。\n- Fly 页面改用新组件。\n\n### 修复\n\n- 按原文匹配的代码改按 variant 判断。\n";
+    assert_eq!(
+        changelog::check(source),
+        [
+            "CHANGELOG.md:7: an entry outside 破坏性变化 asks applications to change code (`要自己`) but has no link to docs/UPGRADING.md#<anchor>; add an UPGRADING section and link it, or move the entry to 破坏性变化",
+            "CHANGELOG.md:13: an entry outside 破坏性变化 asks applications to change code (`的代码改`) but has no link to docs/UPGRADING.md#<anchor>; add an UPGRADING section and link it, or move the entry to 破坏性变化",
+        ]
+    );
+}
+
+#[test]
 fn every_upgrading_section_names_the_commits_that_introduced_it() {
     let source = "# 升级指南\n\n说明：[a](#a)、[b](#b)、[c](#c)、[d](#d)。\n\n## a\n\n引入提交：`0123abcd`（2026-10-03）\n\n```rust\n## not a heading\n```\n\n## b\n\n引入提交：`0123abcd`（2026-10-03）、`fedc9876`（2026-10-06）\n\n正文。\n\n## c\n\n引入提交：`0123abcd`（2026-10-03）、Unreleased\n\n## d\n\n引入提交：Unreleased\n";
     let all = BTreeSet::from(["c".to_owned(), "d".to_owned()]);

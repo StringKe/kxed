@@ -36,7 +36,7 @@
 
 每个目录与 crate 的职责、依赖方向和测试归属只在 [仓库布局](docs/LAYOUT.md) 维护；改动前先在那里确认要改的行为归哪个 crate，不在 facade 里复制能力实现。每个主题的主参考文档见 [细节归属](docs/README.md#细节归属)：框架配置键在 [配置参考](docs/CONFIGURATION.md)，官方 plugin 的配置键在各自 README 的键表，Task、Event 与 Resident 的合同是 [SPEC](docs/SPEC.md)。
 
-第一次接手按这个顺序读：[运行模型](docs/MODEL.md) -> [上手教程](docs/guide/README.md) 的前四篇 -> [仓库布局](docs/LAYOUT.md) 第 1 节的依赖方向 -> `crates/core/src/plugin` 的 Plugin lifecycle -> `crates/kxed/src/app` 与 `crates/kxed/src/assembly` 的启动与默认组装 -> 要改的子系统，按 [维护与交接](docs/README.md#维护与交接) 的子系统顺序继续 -> 本文的「本地门禁」。改门禁本身从 `tools/xtask/src/gate` 读起。
+第一次接手按这个顺序读：[运行模型](docs/MODEL.md) -> [上手教程](docs/guide/README.md) 的前四篇 -> [仓库布局第 1 节](docs/LAYOUT.md#1-分层和依赖方向)的依赖方向 -> `crates/core/src/plugin` 的 Plugin lifecycle -> `crates/kxed/src/app` 与 `crates/kxed/src/assembly` 的启动与默认组装 -> 要改的子系统，按 [维护与交接](docs/README.md#维护与交接) 的子系统顺序继续 -> 本文的「本地门禁」。改门禁本身从 `tools/xtask/src/gate` 读起。
 
 ## 文档维护
 
@@ -53,7 +53,7 @@
 - 改名写进 CHANGELOG 的 Unreleased 破坏性变化：同一 Unreleased 里新增条目引用的旧名字一并改写成新名字，`docs-check` 把 CHANGELOG 当历史文件不核对旧名字。
 - 能力明确不做：在 SPEC 第 1.1 节能力边界表或该 plugin 的 README 写一行结论与替代写法。
 - 教程一篇接近 400 行：按主题拆出新的编号篇，同步 `docs/guide/README.md` 的分篇列表、英文版与指向旧锚点的链接，不靠压缩段落腾行数。
-- 新增 docs-check 规则：在 `tools/xtask/src/docs_check/registry.rs`、下面的规则表与 `docs/README.md` 的定位表各登记一次。
+- 新增 docs-check 规则：接入 `tools/xtask/src/docs_check/steps.rs` 的运行顺序表，再在同目录 `registry.rs`、下面的规则表与 `docs/README.md` 的定位表各登记一次。
 - 新增或改名类型、方法、配置键、环境变量、feature、错误码、指标、告警、命令或文件：先查 [命名规范](docs/NAMING.md) 的对应一节与例外表再取名。能机械判定的规则在 `code-shape`（`tools/xtask/src/code_shape/naming/`）、`manifest-check`（`tools/xtask/src/manifest_check/naming.rs`）与 `docs-check`（下表「命名」行与 `guide_pages.rs`、`alerts.rs`）里，各条出处写在 NAMING.md 第 12 节；规则误判时收窄规则，确属例外的名字只登记在 `tools/xtask/src/code_shape/naming/exceptions.rs`，并在 NAMING.md 例外表写理由。
 - 有了新的性能实测：先写以 revision 命名的验收记录，再把 [当前性能结果](docs/PERFORMANCE.md) 里对应行的数字、revision 与记录链接换成新值；性能数字只出现在那一页，BENCH、README、教程与设计文档写场景名并链接过去。
 - 应用从旧 rev 升级：在本仓库的克隆里运行 `cargo xtask upgrading --since <应用固定的 rev>`，按文件顺序列出引入提交不全在该 rev 里的 UPGRADING 小节（含还写着 `Unreleased` 的），主题表里标为「已并入 X」的小节缩进列在 X 之下，X 不需要处理时单独列出并注明并入了哪一节；只读，不改文件。
@@ -63,6 +63,7 @@
 | 约定 | 规则模块 | 判定 |
 |---|---|---|
 | 链接与布局 | `links.rs`、`slug.rs`、`layout.rs` | 相对链接与标题锚点能解析；`docs/LAYOUT.md` 的目录树与 git 跟踪的文件一致 |
+| 节号引用 | `section_refs.rs` | `CHANGELOG.md`、`docs/UPGRADING.md` 与 `docs/verification/` 以外的 Markdown 里，指向 `.md` 文件、不带 `#` 锚点的链接之后紧跟「第 N 节」或英文版的 `section N` 时失败；节号写进链接文字，链接带目标标题的锚点，章节重排后由链接检查报出过期的锚点 |
 | 代码路径 | `code_paths.rs` | 行内代码里带 `/` 与扩展名的路径要真实存在，按包目录、文档目录、仓库根依次解析；读者工程的 `src/`、`config/` 不检查。路径后写了 `:行号` 时，行号不能超过该文件的行数，也不能落在空行上；行号随源码改动漂移，登记长期有效的位置时写路径加函数或类型名 |
 | 补丁与 feature | `patches.rs`、`patch_markers.rs`、`features.rs` | 根 README 的补丁表覆盖根 `[patch.crates-io]`（根 manifest 没有补丁表时不检查）；`third_party/README.md`「引用编译期标记的 crate」列出的 crate 与生产代码里引用 `REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML` 的 crate 一致；文档引用的 feature 名真实存在 |
 | 补丁退场 | `patch_retirement.rs` | 根 `Cargo.toml` 删掉最后一个 crates.io 补丁项后，仍含该模块 `PATCH_TERMS` 所列写法的行失败；生产代码不再引用编译期标记后，仍出现标记名的行失败；本行不含这些写法，退场后照样成立；`CHANGELOG.md`、`docs/UPGRADING.md` 与 `docs/verification/` 是历史记录，不扫描。删除流程见 [`third_party/README.md`](third_party/README.md) |
@@ -74,7 +75,7 @@
 | 副本许可证 | `licenses.rs` | `third_party/` 下每个副本、每个 `*/assets/vendor/` 目录至少有一个超过 200 字节的 `LICENSE*` 文件；vendor 目录放每个上游项目的许可证正文，同目录 README 登记许可证与版权人 |
 | 示例 curl | `curl.rs` | full-backend 示例里请求受保护路径的 curl 带 `authorization` 头 |
 | 英文版 | `translations.rs` | `docs/en/` 的 README、MODEL 与 `docs/en/guide/` 下每篇和中文版的同名文件成对，`docs/guide/` 与 `docs/en/guide/` 任一侧多出的文件都失败；成对的文档标题层级与编号相同，代码块去掉整行注释后逐字节一致；改中文版的代码时同步英文版 |
-| CHANGELOG 与升级指南 | `changelog.rs`、`upgrading.rs` | 「破坏性变化」的每一条链接到 `docs/UPGRADING.md` 的对应小节；UPGRADING 每个二级小节的第一段以「引入提交：」开头，列出 `` `<8 位短哈希>`（YYYY-MM-DD） ``，多项用「、」分隔；还没有回填哈希的提交写 `Unreleased`，只有 `CHANGELOG.md` 的 `## [Unreleased]` 下「破坏性变化」条目链接到的小节可以这样写，其他小节写 `Unreleased` 判为失败；每个二级小节都要以 `](#小节)` 链接登记在第一个小节之前的主题表里 |
+| CHANGELOG 与升级指南 | `changelog.rs`、`upgrading.rs` | 「破坏性变化」的每一条链接到 `docs/UPGRADING.md` 的对应小节；其他分节的顶层条目写出 `changelog.rs` 的 `MIGRATION` 所列要应用改代码的措辞（「要自己」「的代码改」「需手工」等）时同样要链接，否则移到「破坏性变化」；UPGRADING 每个二级小节的第一段以「引入提交：」开头，列出 `` `<8 位短哈希>`（YYYY-MM-DD） ``，多项用「、」分隔；还没有回填哈希的提交写 `Unreleased`，只有 `CHANGELOG.md` 的 `## [Unreleased]` 下「破坏性变化」条目链接到的小节可以这样写，其他小节写 `Unreleased` 判为失败；每个二级小节都要以 `](#小节)` 链接登记在第一个小节之前的主题表里 |
 | 提交哈希 | `commits.rs` | `docs/verification/` 以外的 Markdown（含 `.stdai/standards/`）里反引号包住的 7 到 12 位、同时含数字与字母的小写十六进制串必须是 HEAD 可达的提交；rebase 后的分支哈希改写成 main 上同一 subject 的提交；40 位全长哈希视为外部仓库版本，不检查 |
 | 集群一致键 | `cluster_keys.rs` | `docs/CONFIGURATION.md`「集群一致键」表第一列的键与生产代码 `config_section!(.., cluster_consistent = [..])` 登记的键（加同文件 `const NAMESPACE` 前缀）及 `#[derive(ConfigSection)]` 上 `#[config(cluster_consistent = [..])]` 登记的键（加 `#[config(namespace)]`，缺省按类型名派生的前缀）逐项相同；其他表格写「集群内必须一致」或「集群内各进程必须一致」的键必须已登记 |
 | 配置键引用 | `config_keys.rs` | `CHANGELOG.md`、`docs/UPGRADING.md` 与 `docs/verification/` 以外的 Markdown 用行内代码写的 `a.b.c`，第一段是键表里出现过的根时，必须是已登记的键：`docs/CONFIGURATION.md` 与 `crates/`、`capabilities/`、`plugins/` 下 Markdown 里表头首格含 `key` 或「键」的表格，第一列列出的键，或生产代码 `const NAMESPACE` 的取值。引用可以是已登记键的段前缀（`tasks.storage`），`<name>` 占位匹配任意一段，`*` 结尾按前缀匹配，`[..]` 下标忽略；末段是文件扩展名的不算键。与键同形的 API 名或 wire 消息名登记在该模块的 `NOT_CONFIG_KEYS` |
@@ -103,7 +104,7 @@
 | 命名 | `naming_exceptions.rs`、`doc_names.rs`、`env_names.rs`、`config_names.rs`、`code_names.rs`、`metric_names.rs`、`command_verbs.rs` | `tools/xtask/src/code_shape/naming/exceptions.rs` 的每个例外名字都写在 `docs/NAMING.md` 例外表第一列；`.github/`、`.stdai/`、教程与验收记录以外的 Markdown 叫 `README.md`、`CHANGELOG.md` 或 `UPPER-KEBAB.md`，2026-10-13 起的验收记录叫 `<YYYY-MM-DD>-<8 位小写十六进制>-<kind>.md`，脚本是小写 kebab 加 `.sh`；`deploy/` 下 YAML 的 `KXED__X: ${..}` 不用只差下划线的宿主变量，生产代码以字面量读取或定义的单下划线 `KXED_*` 只有加载器选择器、进程引导变量与 `KXED_TEST_*`；键表里的配置键不带单位后缀、`_deadline`、`_tick`、`inflight` 与否定式开关，旧值键以 `previous_` 开头，`<x>_id` 不与子表 `<x>` 并存；错误码带 `docs/NAMING.md` 第 6 节的域词或在白名单里、以情形词结尾，NAMING 的词表各行与 `code_names.rs` 的常量逐词相同（`app_error` 与上游 `_server_error` 除外）；生产代码产生的 `kxed_*` 指标不写 `inflight`、复数结局后缀与 `_in_flight`、`_limit` 前的复数主语；命令末段是动作表里的动词，单段只给内建命令，删除、清空、撤销与重置类命令带 `destructive` |
 | 规则表 | `rule_tables.rs` | 本表的「规则模块」列、`docs/README.md` 规则定位表的「源文件」列与 `registry.rs` 的 `RULES` 清单，各自列出的文件名合起来必须等于 `tools/xtask/src/docs_check/` 下的规则模块，缺一个或多一个都失败；`mod.rs`、`tests.rs`、以 `_tests.rs` 结尾的用例与下一段的共用工具不算规则模块 |
 
-`markdown.rs`（标题、代码块、行内代码与表格的解析）、`tracked.rs`（git 跟踪的文件集合与相对路径规范化）与 `registry.rs`（`docs-check` 通过时打印的规则清单，每条注明判定与规则模块）是共用部分，不对应单独的约定。新增规则时在 `registry.rs` 加一条、在本表与 `docs/README.md` 定位表各登记一次，漏掉任何一处 `rule_tables.rs` 都会失败。
+`markdown.rs`（标题、代码块、行内代码与表格的解析）、`tracked.rs`（git 跟踪的文件集合与相对路径规范化）、`registry.rs`（`docs-check` 通过时打印的规则清单，每条注明判定与规则模块）、`steps.rs`（规则的运行顺序表）与 `documents.rs`（逐篇 Markdown 只读一次再交给各规则）是共用部分，不对应单独的约定。新增规则时在 `mod.rs` 声明模块，在 `steps.rs` 的 `STEPS` 或 `documents.rs` 的逐篇循环里接入，在 `registry.rs` 加一条、在本表与 `docs/README.md` 定位表各登记一次，后三处漏掉任何一处 `rule_tables.rs` 都会失败。
 
 散文重复的阈值取 50 个字符，按去掉空白与标点后的字母、数字和汉字计数。50 个字符大约是一句完整的中文规则句，照抄一句规则就会命中。行内代码不计入：键名、指标名与状态枚举是对名字的引用，一串 plugin 名或指标名去掉标点就超过 50 个字符，计入时多处正常引用也会命中。阈值再低会把短引导语也判成重复，再高则放过整句照抄。改阈值只改 `repetition.rs` 的 `THRESHOLD`，并在这里写明新的依据。
 

@@ -16,6 +16,10 @@ pub const RULES: &[Rule] = &[
         text: "Markdown links, anchors, repository paths and feature names resolve, and a cited line number falls on a non-blank line of the file",
     },
     Rule {
+        modules: &["section_refs.rs"],
+        text: "outside the history files, a 第 N 节 or section N reference after a Markdown link names the heading anchor in the link",
+    },
+    Rule {
         modules: &["patches.rs"],
         text: "the README patch table covers the root manifest",
     },
@@ -53,7 +57,7 @@ pub const RULES: &[Rule] = &[
     },
     Rule {
         modules: &["alerts.rs", "changelog.rs", "upgrading.rs", "releasing.rs", "tools.rs", "metrics.rs", "codes.rs", "sources.rs"],
-        text: "alert counts, tests and Kxed<Domain><Subject><State> alert names, breaking-change upgrade links, upgrade-section commits, the publish order table, the prerequisite table, metric names, DESIGN metric labels and error codes match the code",
+        text: "alert counts, tests and Kxed<Domain><Subject><State> alert names, upgrade links from breaking changes and from other CHANGELOG entries that ask applications to change code, upgrade-section commits, the publish order table, the prerequisite table, metric names, DESIGN metric labels and error codes match the code",
     },
     Rule {
         modules: &["naming_exceptions.rs"],

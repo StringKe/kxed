@@ -118,7 +118,7 @@ HTTP、WebSocket、TCP 与 UDP 不在这个集合里：HTTP 不转发，WS/TCP �
 
 ### wire 形状表
 
-宏为 `#[task]`、`#[event]`、`#[dispatch]`、`#[resident]` 声明计算的形状指纹由 facade 收集后放进 Hello 的形状表。业务载荷按字段名编码（见 [`SPEC.md`](SPEC.md) 第 7.10 节），形状不同的两端仍能互通，兼容由解码时的 serde 规则判定，所以形状表只做诊断，不参与选路与拒收：
+宏为 `#[task]`、`#[event]`、`#[dispatch]`、`#[resident]` 声明计算的形状指纹由 facade 收集后放进 Hello 的形状表。业务载荷按字段名编码（见 [`SPEC.md` 第 7.10 节](SPEC.md#710-载荷编码与兼容)），形状不同的两端仍能互通，兼容由解码时的 serde 规则判定，所以形状表只做诊断，不参与选路与拒收：
 
 | 条件 | 行为 | 指标 |
 |---|---|---|
@@ -218,9 +218,9 @@ owner 不可达且 locality 判定为 Gone 时，接入节点返回 `Effect::Rem
 
 `placement_view` 是本机 membership 投影的指纹：按 `NodeId` 排序的 `(id, generation, accepting, task_gates, capabilities, resident_hosting)` 经 blake3 派生，故意不含 `queue_depth` 与 `conn_count`，否则每个 tick 都变化的负载值会让集群永远达不成一致。两个进程发布相同指纹，就意味着它们对任何 key 会算出相同的 HRW 赢家。
 
-`placement_silent` 列出本机连续 15 秒收不到其放置探针的成员。被至少 `fabric.placement.quorum`（不小于 2）个成员同时列出的成员按角色退出候选集：发布了 `resident_hosting` 的退出 Resident 候选集，具备 `TASK_SCHEDULING` 的退出显式内存 Cron 候选集。计票按被列出次数逐层剥离，指纹按它不 hosting、不具备 `TASK_SCHEDULING` 计算，规则见 [`RESIDENT.md`](RESIDENT.md) 第 5.2 节。
+`placement_silent` 列出本机连续 15 秒收不到其放置探针的成员。被至少 `fabric.placement.quorum`（不小于 2）个成员同时列出的成员按角色退出候选集：发布了 `resident_hosting` 的退出 Resident 候选集，具备 `TASK_SCHEDULING` 的退出显式内存 Cron 候选集。计票按被列出次数逐层剥离，指纹按它不 hosting、不具备 `TASK_SCHEDULING` 计算，规则见 [`RESIDENT.md` 第 5.2 节](RESIDENT.md#52-视图一致性-quorum)。
 
-`resident_peers_adopted()` 返回 TTL 内放置探针指纹与本机当前视图一致的 Resident 候选对端数与候选对端总数（候选条件与 `resident_hosts` 相同，不含本机）；停机中的 Resident 在撤销 `resident_hosting` 后用它判断对端是否已把本机移出候选集，见 [`RESIDENT.md`](RESIDENT.md) 第 6 节。
+`resident_peers_adopted()` 返回 TTL 内放置探针指纹与本机当前视图一致的 Resident 候选对端数与候选对端总数（候选条件与 `resident_hosts` 相同，不含本机）；停机中的 Resident 在撤销 `resident_hosting` 后用它判断对端是否已把本机移出候选集，见 [`RESIDENT.md` 第 6 节](RESIDENT.md#6-接管门控)。
 
 `work_intake` 表示本机是否接纳新的 dispatch 与新的 Task 执行。facade kernel 把它接到 lifecycle：`begin_shutdown` 让 `is_draining()` 为真的同时它变为 `false`，下一个 mesh tick 发布。对端据此把该成员移出 Task 负载快照、`eligible_task_executors` 与亲和 Task 的 HRW 输入；本机同样不再把自己算作 Task 执行候选（`local_task_eligible`），但 `local_task_capable` 仍可作为没有其他候选时的本机回落。它不进入 `placement_view` 指纹，也不影响 `resident_hosts`：drain 中的成员继续是 Resident 放置候选，已激活实体继续服务，直到 Resident 自己的 `drain` 撤销 `resident_hosting`。缺失读作 `true`，滚动升级期间旧版本进程保持原有资格。gossip 送达之前，陈旧选路由接收侧兜底：facade mailbox 在 intake 关闭后对新的远端 dispatch ask 与 `KIND_TASK_EXECUTE` 在 handler 之前回 `Reject::Closed`，Resident、Presence 与 placement kind 不受影响。
 
@@ -253,7 +253,7 @@ owner 不可达且 locality 判定为 Gone 时，接入节点返回 `Effect::Rem
 
 `KIND_PLACEMENT_VIEW` 在应用 mailbox 之前被拦截吸收，不进入 handler 路由，drain 期间也照常回答（不挂 `INTERNAL_WORK` gate），否则退出中的进程会被对端判定为陈旧而把整个集群推进 degraded。
 
-quorum 不是传输层屏障：不成立时 TCP session 照常建立，`tell`、`ask`、push、broadcast 与 Event 照常投递，只有放置决策 fail-closed。`resident_hosts()` 返回 degraded 及原因（`Quorum`、`Empty`、活进程超过 32 时 `OverLimit`、quorum 持续不是多数派时 `QuorumUndersized`），Resident 拒绝新的激活与接管；显式内存 Cron 的 `ownership()` 返回 `Unavailable`，既不创建 occurrence 也不发起 `KIND_TASK_CRON_SEEN_HANDOFF`，发起中的 handoff 报 `Unreachable`。持久 Cron 不调用该放置接口。放置决策只读 membership 投影与经 gossip 发布的静默报告，不读本机 TCP session 状态，因为 session 是否建立在每个节点上不对称，用它做放置会直接制造双 owner。session 断开而 gossip 仍可达的进程要等被 quorum 个成员报告静默满 15 秒才退出 Resident 候选集与显式内存 Cron 的 scheduler 候选集，此前它名下的 key 与 schedule 不可用，见 [`RESIDENT.md`](RESIDENT.md) 第 7 节；Cron 的取消、probe 与模板扇出仍投给全部 scheduling 成员，被隔离的副本计入 unreachable。
+quorum 不是传输层屏障：不成立时 TCP session 照常建立，`tell`、`ask`、push、broadcast 与 Event 照常投递，只有放置决策 fail-closed。`resident_hosts()` 返回 degraded 及原因（`Quorum`、`Empty`、活进程超过 32 时 `OverLimit`、quorum 持续不是多数派时 `QuorumUndersized`），Resident 拒绝新的激活与接管；显式内存 Cron 的 `ownership()` 返回 `Unavailable`，既不创建 occurrence 也不发起 `KIND_TASK_CRON_SEEN_HANDOFF`，发起中的 handoff 报 `Unreachable`。持久 Cron 不调用该放置接口。放置决策只读 membership 投影与经 gossip 发布的静默报告，不读本机 TCP session 状态，因为 session 是否建立在每个节点上不对称，用它做放置会直接制造双 owner。session 断开而 gossip 仍可达的进程要等被 quorum 个成员报告静默满 15 秒才退出 Resident 候选集与显式内存 Cron 的 scheduler 候选集，此前它名下的 key 与 schedule 不可用，见 [`RESIDENT.md` 第 7 节](RESIDENT.md#7-容错边界)；Cron 的取消、probe 与模板扇出仍投给全部 scheduling 成员，被隔离的副本计入 unreachable。
 
 `N/2 + 1` 是硬要求而不是建议：quorum 配得不是活节点数的多数派时，对称分区的两侧可以同时成立 agreement 并各自激活同一实体。配置了 `fabric.placement.expected_nodes` 时这条要求在启动期就 fail-closed，显式 quorum 满足 `quorum * 2 <= expected_nodes` 直接拒绝启动；只给显式 quorum、没有声明规模时配置层比不了实际规模，复核落在 mesh tick。
 

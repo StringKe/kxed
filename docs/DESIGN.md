@@ -248,7 +248,7 @@ Auth 将服务端认证记录与 cookie 数据分离，防止并发 session 写�
 
 承认只有一个键，由 Fabric 的配置段拥有（`kxed_fabric::allowed_process_local` 解析，`ProcessTopology::allows_process_local(name)` 读取）。各 plugin 不再各带一个承认键：部署清单里 N>1 的承认是同一类决定，散在五个 namespace 里时漏一个就让某个 plugin 单独启动失败，合在 Fabric 段后清单只写一行 `KXED__FABRIC__ALLOW_PROCESS_LOCAL`，未知名字在解析时就失败。
 
-同一套判据还用于限流计数（名字 `rate_limit`，gauge `kxed_security_rate_limit_process_local_clustered` 在集群中恒为 1）、Task 存储（名字 `task_storage`；`TaskStoreScope`：相对路径或内存 SQLite 判分裂，集群中 build 阶段拒绝启动，运行期 `kxed_task_storage_degraded`；显式内存模式经 Fabric 路由，不判分裂）、Search 的 memory 引擎（名字 `search`）、认证存储（名字 `auth`，由 `AuthStore::is_process_local()` 判定，没有 gauge）、对象存储的进程内存实现（名字 `object_store`，由 `ObjectStoreClient::is_process_local()` 判定，没有 gauge）与 Livecell 上传（`UploadLocality`，`kxed_livecell_upload_store_degraded`，没有承认名，只能改用共享存储）。Task 存储分裂或故障不摘 readiness，否则与 Task 无关的 HTTP 与 WebSocket 会在全部副本上一起下线；完整对照见 [`SPEC.md`](SPEC.md) 第 3.2 节。
+同一套判据还用于限流计数（名字 `rate_limit`，gauge `kxed_security_rate_limit_process_local_clustered` 在集群中恒为 1）、Task 存储（名字 `task_storage`；`TaskStoreScope`：相对路径或内存 SQLite 判分裂，集群中 build 阶段拒绝启动，运行期 `kxed_task_storage_degraded`；显式内存模式经 Fabric 路由，不判分裂）、Search 的 memory 引擎（名字 `search`）、认证存储（名字 `auth`，由 `AuthStore::is_process_local()` 判定，没有 gauge）、对象存储的进程内存实现（名字 `object_store`，由 `ObjectStoreClient::is_process_local()` 判定，没有 gauge）与 Livecell 上传（`UploadLocality`，`kxed_livecell_upload_store_degraded`，没有承认名，只能改用共享存储）。Task 存储分裂或故障不摘 readiness，否则与 Task 无关的 HTTP 与 WebSocket 会在全部副本上一起下线；完整对照见 [`SPEC.md` 第 3.2 节](SPEC.md#32-官方插件和请求-pipeline)。
 
 ## 4. 宏和 registration
 
@@ -302,7 +302,7 @@ wire 与存储按声明的 `name` 派生的 64 位键（`kxed_core::key_of`）�
 
 `#[dispatch]` 只接受没有 receiver 的 async free function，参数 pattern 必须是 identifier。参数 tuple、成功值和错误必须支持 serde；返回类型是 `Result<T, E>`，错误需要 `From<DispatchError>`。首参必须是上下文 `ctx: &AppCtx`（参数名任意，函数体不读时写 `_`，类型路径末段必须是 `AppCtx`，不接受类型别名）。生成的公开函数只把首参改成 `&impl AsRef<AppCtx>`，其余参数与返回类型与声明一致，因此不能取成 fn 指针，也不能写 turbofish：调用方传入自己的上下文用于选路与 deadline，函数体内的首参是执行进程的上下文。
 
-首参不进 wire；缺首参、首参不是非 mut 引用或末段不是 `AppCtx` 时编译失败，规则与报错原文见 [`SPEC.md`](SPEC.md) 第 7.8 节。`DispatchError` 的每个变体按 `FailureClass` 分类，映射表见 [`SPEC.md`](SPEC.md) 第 5.1 节。attribute 参数只有可选的 `name = ".."`。
+首参不进 wire；缺首参、首参不是非 mut 引用或末段不是 `AppCtx` 时编译失败，规则与报错原文见 [`SPEC.md` 第 7.8 节](SPEC.md#78-result-dispatch)。`DispatchError` 的每个变体按 `FailureClass` 分类，映射表见 [`SPEC.md` 第 5.1 节](SPEC.md#51-http)。attribute 参数只有可选的 `name = ".."`。
 
 参数与返回值按 CBOR 编码、保留字段名，滚动升级期加字段写 `#[serde(default)]` 即可新旧互通；自描述编码让形状兼容由 serde 判定，不需要人工维护版本号。改类型后接收侧解不开参数，在 handler 之前拒绝而不是按新形状错解，这一拒绝是 `Settled` 的 500 `dispatch_decode_failed`，不自动改投；只有执行进程不认识这个名字时才按未执行回落本机或改投。理由与完整结局表见 [SPEC 第 7.10 节](SPEC.md#710-载荷编码与兼容)。函数上的文档、弃用与 lint 属性保留在公开入口上。
 
@@ -692,7 +692,7 @@ Normal worker 与 graph stage 的执行选择优先处理已经成立的 cancell
 
 取消与 deadline 只控制后续 poll。已经进入且不让出的同步代码不能被 Tokio 抢占，已经提交的外部写入也不自动回滚。
 
-Map mapper 通过 `MapCtx::emit_child` 或批量的 `MapCtx::emit_children` 产生 Normal child，完成后调用 `seal`；批量接纳让持久模式每块只付一次存储提交，合同见 [`SPEC.md`](SPEC.md) 第 7.3 节。框架限制每 root/process 的 child 数量和载荷字节，`tasks.map.per_root_in_flight` 限制每个 root 的并发执行数，result 容量与 reorder window 约束结果保留。每个 accepted child 最终产生一个 settlement。全部 child terminal 后生成固定大小 `MapReport { accepted, succeeded, failed, cancelled, deadline_exceeded, lost, attempts }`，五个 terminal 计数之和等于 accepted。全部 child 成功时 root 发布 `Succeeded(report)`；任一 child 非成功时发布 `Failed(TaskFailure::Children { report })`，报告仍可由调用方取得。报告不含 child list、key、result 或 error。Map 没有 reducer；mapper failure、root cancel、root deadline 或 root Lost 产生各自 root outcome。
+Map mapper 通过 `MapCtx::emit_child` 或批量的 `MapCtx::emit_children` 产生 Normal child，完成后调用 `seal`；批量接纳让持久模式每块只付一次存储提交，合同见 [`SPEC.md` 第 7.3 节](SPEC.md#73-normalmap-和-mapreduce)。框架限制每 root/process 的 child 数量和载荷字节，`tasks.map.per_root_in_flight` 限制每个 root 的并发执行数，result 容量与 reorder window 约束结果保留。每个 accepted child 最终产生一个 settlement。全部 child terminal 后生成固定大小 `MapReport { accepted, succeeded, failed, cancelled, deadline_exceeded, lost, attempts }`，五个 terminal 计数之和等于 accepted。全部 child 成功时 root 发布 `Succeeded(report)`；任一 child 非成功时发布 `Failed(TaskFailure::Children { report })`，报告仍可由调用方取得。报告不含 child list、key、result 或 error。Map 没有 reducer；mapper failure、root cancel、root deadline 或 root Lost 产生各自 root outcome。
 
 MapReduce 复用相同 mapper、Normal child、route、retry 和 ledger。mapper sealed 且全部 accepted child terminal 后，coordinator 恰好进入一次 `Reducing`，即使 child outcome 混合成功、业务失败、取消、deadline exceeded 或 Lost 也不跳过。reducer 读取按 child ordinal 排序的 bounded async stream `MapChildOutcome<R> { child_key, attempts, outcome: Arc<TaskOutcome<R>> }`；stream 每次只 pin 和 decode 一个受预算保护的 outcome，不会把全部 output 再收集成 `Vec`。消费后的前缀释放 graph pin，reducer output 执行一次 bounded encode。root cancel、root deadline、root Lost、shutdown、mapper failure或未 seal 跳过 reducer；最后一个 child settlement 与 cancel 并发时，只有 terminal/state CAS winner 可以开始或提交 reducer，late settlement不能把 `Cancelled`、`DeadlineExceeded` 或 `Lost` 改回成功。
 
@@ -780,7 +780,7 @@ eligible set 由启用 `tasks.execution.enabled` 且 execution gate 仍 acceptin
 
 本机 DispatchRoute 用 poll guard 在每次执行业务 future 前检查绝对 deadline。已经到期时直接返回既有 timeout，不因为业务 future 立即就绪而执行它。外层 Tokio timeout 只负责 pending 期间的 timer 唤醒。该边界不抢占单次同步 poll，也不撤回此前已经提交的副作用。
 
-参数按0个、1个或tuple编码，首参上下文不进 tuple。调用方的统一 deadline 与接收侧的执行上限都取 `dispatch.timeout`（默认 5s），各进程须配置一致。框架产生的 dispatch 错误一律带 `dispatch_*` code（对照表见 [`SPEC.md`](SPEC.md) 第 5.1 节），业务 `AppErr` 不带 code 或自带 code，两者由此区分。远端handler成功执行后通过Fabric Reply的`ok=true`分支返回CBOR 编码的 `DispatchReply<T, E>`，其中`Ok(T)`与`BusinessErr(E)`是互斥tag；调用侧恢复原`Result<T, E>`。Fabric Reply的`ok=false`只表示解码失败、未注册、panic等基础设施错误，不能承载业务`E`。超大Reply使用专用ReplyTooLarge control结果，不构造非法frame。应答已到达但解不开时函数已经执行，本机与远端都返回502 `dispatch_reply_undecodable`。超时表示调用方停止等待，不证明函数未执行。result dispatch不创建TaskId，不进入Task retry、result TTL或graph settlement。
+参数按0个、1个或tuple编码，首参上下文不进 tuple。调用方的统一 deadline 与接收侧的执行上限都取 `dispatch.timeout`（默认 5s），各进程须配置一致。框架产生的 dispatch 错误一律带 `dispatch_*` code（对照表见 [`SPEC.md` 第 5.1 节](SPEC.md#51-http)），业务 `AppErr` 不带 code 或自带 code，两者由此区分。远端handler成功执行后通过Fabric Reply的`ok=true`分支返回CBOR 编码的 `DispatchReply<T, E>`，其中`Ok(T)`与`BusinessErr(E)`是互斥tag；调用侧恢复原`Result<T, E>`。Fabric Reply的`ok=false`只表示解码失败、未注册、panic等基础设施错误，不能承载业务`E`。超大Reply使用专用ReplyTooLarge control结果，不构造非法frame。应答已到达但解不开时函数已经执行，本机与远端都返回502 `dispatch_reply_undecodable`。超时表示调用方停止等待，不证明函数未执行。result dispatch不创建TaskId，不进入Task retry、result TTL或graph settlement。
 
 ### 11.2 Event
 
@@ -828,7 +828,7 @@ facade 的 Fabric accepting closure 读取 PluginReadiness，全图 Active 提�
 
 排除集进入指纹（被排除者按不 hosting、不具备 `TASK_SCHEDULING` 计算），排除集不同的进程互不计入 agreement，因此排除和其他候选集变化一样只在 agreement 成立的一侧生效。撤销报告要求探针以不超过 1 秒的间隔连续到达一个 TTL，避免零星穿透的探针让成员在候选集里反复进出；本机 mesh tick 自身停顿超过一个 TTL 时重新计时，SIGSTOP 恢复的进程不会把所有对端报告成静默。被排除的成员仍在 gossip 里，接管门控把它当作前任，与离开 gossip 的前任一样等过离开保持期（12.3 节）才按 `lease_wait` 放行。
 
-探针时钟戳、3 秒 TTL 与 mesh tick 停顿检测都用单调钟，整机挂起期间不计时，恢复后最多一个 TTL 内本机仍按挂起前的探针成立 agreement；Resident 归属不因此恢复，租约另有墙钟截止，见 [`RESIDENT.md`](RESIDENT.md) 第 3.3 节。
+探针时钟戳、3 秒 TTL 与 mesh tick 停顿检测都用单调钟，整机挂起期间不计时，恢复后最多一个 TTL 内本机仍按挂起前的探针成立 agreement；Resident 归属不因此恢复，租约另有墙钟截止，见 [`RESIDENT.md` 第 3.3 节](RESIDENT.md#33-归属失效信号)。
 
 候选集要求 Task execution capability，所以托管 Resident 与 Task 执行面的组合在启动前判定，而不是让进程宣称 `resident_hosting` 却永远进不了自己的候选集，约束见 [推导默认值与键间约束](CONFIGURATION.md#推导默认值与键间约束)。
 
@@ -1277,7 +1277,7 @@ signal 和 `Running::shutdown()` 进入同一个 PluginManager async 路径。Pl
    - Transport drain 是 PluginManager 的内部 completion barrier：同一 deadline 结束 graceful wait 后，Runtime abort 当前及此后创建的 task，并继续 poll 原 JoinHandle 到 cancellation completion；外层 hook timeout 不取消这段 join，完成前不进入 Mailbox dependency drain。
 4. facade assembly 启动 Task completion barrier：`TaskPlugin` 关闭 external root gate 和 Cron occurrence admission；本进程的 Task 执行资格已在第 1 步随 `work_intake` 摘除，Task runtime 从 drain 开始对新的远端执行回 `Closed`，只等本机已接纳的执行。持久 dispatcher 停止领取与扫描，等待已经开始的存储操作；已接纳 graph 在窗口内仍可提交自身 child、retry 和 settlement。只有显式内存 Cron 需要在 Mailbox/Fabric 仍 operational 时交接 Seen window。
 5. 在同一个绝对 deadline 内等待本机 running attempt、coordinator 与 settlement。完成或期限到达后关闭 internal gate，取消并 join owned task，归还 item 与 byte permit。持久任务保留未完成记录、timer、图状态与 Cron 游标，不因停机提交业务取消。显式内存模式将未完成图结算为取消，跳过未开始的 reduce 并丢弃 late result。
-6. Mailbox 的 Drain completion barrier 等待 Task，期限到达后取消并 join 剩余 handler，再关闭本机 route admission，在剩余预算减去为 Resident 预留的四分之一窗口（至少 1 秒）内等待已接纳 tell 和 ask，到期写 warn 不再等待。Resident kind 26/27/28 不随之关闭，这段等待也不计它们的在途调用：已激活实体服务到 Resident 自己的 drain，接管方的 release 询问在交接期间照常得到回答，在途调用由 Resident drain 排空。第 7 步逆拓扑 shutdown 最先执行的是 Mailbox，它关闭 `HandlerSlot`，此后到达的 release 不再被回答，在 admission 回 `Closed`（已接纳的 ask 照常执行），所以 Resident drain 在实体全部停用后还要等每个 Resident 候选对端的放置视图摘掉本机，再停留一段答复接任者的握手，上限与超限行为见 [`RESIDENT.md`](RESIDENT.md) 第 6 节。
+6. Mailbox 的 Drain completion barrier 等待 Task，期限到达后取消并 join 剩余 handler，再关闭本机 route admission，在剩余预算减去为 Resident 预留的四分之一窗口（至少 1 秒）内等待已接纳 tell 和 ask，到期写 warn 不再等待。Resident kind 26/27/28 不随之关闭，这段等待也不计它们的在途调用：已激活实体服务到 Resident 自己的 drain，接管方的 release 询问在交接期间照常得到回答，在途调用由 Resident drain 排空。第 7 步逆拓扑 shutdown 最先执行的是 Mailbox，它关闭 `HandlerSlot`，此后到达的 release 不再被回答，在 admission 回 `Closed`（已接纳的 ask 照常执行），所以 Resident drain 在实体全部停用后还要等每个 Resident 候选对端的放置视图摘掉本机，再停留一段答复接任者的握手，上限与超限行为见 [`RESIDENT.md` 第 6 节](RESIDENT.md#6-接管门控)。
 
    Task 清理先于 custom plugin 的 managed service 停止。随后逐节点逆拓扑执行 `close scope -> drain -> finish tasks`；async task 完成或 abort 后 join，blocking task 到期后取消排队项并停止观察运行中 closure。`HandlerSlot` 继续接受 `KIND_PRESENCE_PUT/EVICT/SYNC`，使并行退出的进程能够确认最终 Presence 快照。
 7. Event、Presence 和 custom service 按相同 ownership 收口。全部 plugin node drained 后才逆拓扑 shutdown，清空 per-App state，并把 plugin lifecycle 置为 stopped 或 failed。

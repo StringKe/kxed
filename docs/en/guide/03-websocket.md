@@ -182,7 +182,7 @@ while let Some(frame) = ws.recv().await? {
 
 The framework already enforces first-frame and read-idle deadlines, so handlers need no timeout around `recv`; the deadlines and when a connection is dropped are in [Connection liveness](#connection-liveness) on this page.
 
-`ConnectionSink` is owned by `kxed-core`, and `Ws::sink()` is its only source. A plugin that depends only on `kxed-core` registers WebSocket routes through `WsRoutes::ws(path, handler)` with the same `Fn(Ws)` signature; the differences are in [`PLUGIN.md`](../../PLUGIN.md) section 6.
+`ConnectionSink` is owned by `kxed-core`, and `Ws::sink()` is its only source. A plugin that depends only on `kxed-core` registers WebSocket routes through `WsRoutes::ws(path, handler)` with the same `Fn(Ws)` signature; the differences are in [`PLUGIN.md` section 6](../../PLUGIN.md#6-注册-websocket-handler).
 
 ## Push and broadcast
 
@@ -376,4 +376,4 @@ Besides the read-idle deadlines, the connection liveness limits below hold wheth
 
 - [Event subscriptions](07-events.md): `emit`, `#[on]` and durable subscriptions
 - [SPEC section 6](../../SPEC.md#6-业务-tcp-和业务-udp): framing and listener contract of business TCP and UDP
-- [`PLUGIN.md`](../../PLUGIN.md) section 6: registering WebSocket routes from a plugin
+- [`PLUGIN.md` section 6](../../PLUGIN.md#6-注册-websocket-handler): registering WebSocket routes from a plugin

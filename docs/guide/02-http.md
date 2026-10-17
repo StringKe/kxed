@@ -283,7 +283,7 @@ async fn me(ctx: &AppCtx) -> Result<String, AppErr> {
 
 必须已登录的 handler 写 `let me = ctx.require_identity().await?;`，认证存储暂时不可用时的 503 带 `Retry-After`，客户端不会因此清掉登录态。按角色或权限放行写 `ctx.require_role("admin").await?`，见 [认证教程的角色与权限](13-auth.md#角色与权限)。
 
-业务 state 在组装时注入：值现成时写 `App::new().provide(value)`，要从配置构造时写 `provide_with(|config| Ok(Mailer::new(config.config::<MailConfig>()?)))`，闭包参数是 `ConfigRepository`，读 section 与 handler 里一样写 `config::<T>()`。闭包同步执行，预检同样执行它。需要连库、健康检查或停机收尾的资源由 Plugin 提供，见 [`PLUGIN.md`](../PLUGIN.md) 第 1 节。
+业务 state 在组装时注入：值现成时写 `App::new().provide(value)`，要从配置构造时写 `provide_with(|config| Ok(Mailer::new(config.config::<MailConfig>()?)))`，闭包参数是 `ConfigRepository`，读 section 与 handler 里一样写 `config::<T>()`。闭包同步执行，预检同样执行它。需要连库、健康检查或停机收尾的资源由 Plugin 提供，见 [`PLUGIN.md` 第 1 节](../PLUGIN.md#1-五分钟跑通一个-plugin)。
 
 `App::routes` 的路由表不带 axum state，prelude 因此不导出 axum 的 `State`，handler 一律用 `ctx.require_state::<T>()?` 取依赖。
 

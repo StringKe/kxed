@@ -58,3 +58,7 @@ mod resident_default_name;
 
 #[path = "ui/pass/task_strategy.rs"]
 mod task_strategy;
+
+#[path = "ui/pass/username_or_id_command.rs"]
+#[allow(dead_code)]
+mod username_or_id_command;

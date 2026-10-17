@@ -700,7 +700,7 @@ Fly 的 `AccountError` 不实现到 `AppErr` 的转换：`kxed-livecell-fly` 不
 - `GET /readyz` 在 listener 和内部运行时可接流量、且（对发布 `resident_hosting` 的进程）放置面没有连续 degraded 超过 30 秒时返回 200，否则返回 503。30 秒抖动窗口只在放置面曾经收敛过之后才生效，冷启动到第一次非 degraded 判定之前直接返回 503。活节点数超过产品上限不影响这个判定。
   - 503 的正文首行是 `not ready`，其后每行一条 `reason: <原因>`，原因取 `starting`、`draining`、`fabric not accepting`、`plugin <name>`、`plugin admission closed`、`health check <name>`、`placement degraded`、`resident takeover pending`、`runtime task failed`、`transport task exited`；plugin 与检查的原因只给名字，不带错误原文。
   - `App::health_check(name, check)` 登记的检查在全图 Active 后每隔 `health_checks.interval` 运行一次，单次受 `health_checks.timeout` 约束，返回 `Err`、超时或 panic 都算失败；连续 `health_checks.failure_threshold` 次失败后按 `not_ready_soft` 摘 readiness 并给出 `health check <name>`，一次成功恢复，不关闭 admission；停机时随 plugin 的 service task 停止。
-  - 承载 Resident 的进程（`fabric.is_resident_hosting()` 为真）在接管门控（`kxed_placement_takeover_settled`）第一次放行前返回 503，原因是 `resident takeover pending`；放行后锁存，租约恢复不再摘 readiness，因此 200 之后本进程名下的冷激活已经放行。单进程（seeds 为空且没见过远端成员）与不承载 Resident 的进程恒满足这一条。接管跨度与理由见 [`RESIDENT.md`](RESIDENT.md) 第 5.3 节。配置了 `server.management.bind` 时三个运维路径只在 management 端口应答。
+  - 承载 Resident 的进程（`fabric.is_resident_hosting()` 为真）在接管门控（`kxed_placement_takeover_settled`）第一次放行前返回 503，原因是 `resident takeover pending`；放行后锁存，租约恢复不再摘 readiness，因此 200 之后本进程名下的冷激活已经放行。单进程（seeds 为空且没见过远端成员）与不承载 Resident 的进程恒满足这一条。接管跨度与理由见 [`RESIDENT.md` 第 5.3 节](RESIDENT.md#53-租约与-degraded)。配置了 `server.management.bind` 时三个运维路径只在 management 端口应答。
 - `GET /metrics` 返回 Prometheus text exposition。
 
 三个路径的全部 HTTP method 和 method fallback 均由框架保留。无论业务路由通过 kxed Router、opaque axum Router、merge 或 nest 引入，也无论公开连接 capability 是否启用，`App::start()` 都在 listener 接流量前完成结构校验；任何占用返回错误并释放已启动资源，不以 panic 终止进程。
@@ -2273,7 +2273,7 @@ Resident 是进程集合上的有状态长期实体：每个 `(NAME, ResidentId)
 
 `ResidentCallError<E>` 因此在 `E: CallFailure` 时实现 `CallFailure`，`AppErr` 满足这一条件；分类方法只有这一份实现，业务错误类型没有实现 `CallFailure` 时先转成 `AppErr` 再判定。`InvalidId` 是 `Settled`，转成 400、code `resident_invalid_id`。`ResidentError` 的 `Closed`、`Unavailable`、`Busy` 是 `NotExecuted`，`NotRegistered`（本机未声明该类型，装配错误）是 `Settled`，转成 500、code `resident_not_declared`，与远端不认识时的 503 `resident_not_registered` 区分。
 
-调用写成一行：`ctx.resident::<R>(id).call(message).await?`。`resident::<R>(impl Into<String>)`（`AppCtxResidents`）返回 `ResidentRef<R>`，取句柄本身不会失败：id 非法时调用返回 `ResidentCallError::InvalidId`，service 不在、已 drain 或关闭时调用返回 `Closed`。同一进程可以有多个 `ResidentService`。HTTP handler 里对调用结果直接用 `?`：`From<ResidentCallError<E: Into<AppErr>>>` 与 `From<ResidentError>` 把框架结局转成带 `resident_*` code 的 `AppErr`（503、504、502、413、400 或 500），业务错误按 `E` 自己的转换透传，完整对照表见 [`RESIDENT.md`](RESIDENT.md) 第 4 节。`Business` 与 `Activate` 的 code 是 `resident_business` 与 `resident_activate_failed`。实体代码在 `ResidentCtx` 上读 state 与 config、发起出站调用，它不带请求身份（第 5.1 节）。
+调用写成一行：`ctx.resident::<R>(id).call(message).await?`。`resident::<R>(impl Into<String>)`（`AppCtxResidents`）返回 `ResidentRef<R>`，取句柄本身不会失败：id 非法时调用返回 `ResidentCallError::InvalidId`，service 不在、已 drain 或关闭时调用返回 `Closed`。同一进程可以有多个 `ResidentService`。HTTP handler 里对调用结果直接用 `?`：`From<ResidentCallError<E: Into<AppErr>>>` 与 `From<ResidentError>` 把框架结局转成带 `resident_*` code 的 `AppErr`（503、504、502、413、400 或 500），业务错误按 `E` 自己的转换透传，完整对照表见 [`RESIDENT.md` 第 4 节](RESIDENT.md#4-调用语义)。`Business` 与 `Activate` 的 code 是 `resident_business` 与 `resident_activate_failed`。实体代码在 `ResidentCtx` 上读 state 与 config、发起出站调用，它不带请求身份（第 5.1 节）。
 
 入站的远端 `call` 与 `notify` 在放置面尚未 primed 时同样等待重判，而不是立刻拒绝：本机还没算过第一次视图属于启动窗口，与「已知失去归属」不是一回事。`call` 的等待窗口取 `residents.placement.release_timeout`，它严格小于 `call_timeout`，因此等待不会把调用方的 ask 拖成语义更差的 `Timeout`；`notify` 在有界的后台任务里等待，不占用调用方，窗口取 `call_timeout`。等待后仍未就绪的 notify 计入独立的 `kxed_resident_notify_drop_total{reason="bootstrapping"}`，不与 `unavailable` 混在一起。
 
@@ -2358,7 +2358,7 @@ section 只有一种写法：`#[derive(Deserialize, ConfigSection)]`。namespace
 | `.env.<env>` 里出现 `KXED_ENV` 或 `KXED_CONFIG_DIR` | `ConfigError::EnvironmentSelector` |
 | 任何 plugin 启动之前，仍有没有 schema owner 的顶层 namespace（`config.strict` 默认 `true`） | `ConfigError::UnclaimedNamespaces`，进程不启动任何 plugin；`config.strict = false` 时只写 target `kxed::config` 的 warn |
 | 任何 plugin 启动之前，配了值的 section 归未注册的 plugin，应用也没声明自用，判定条件见 [section 的归属](CONFIGURATION.md#section-的归属) | `ConfigError::UnregisteredOwners`，预检与 start 同一判定，文案以 `config sections are read by plugins this App does not register: <namespace> (<plugin>)` 开头并给出改法；`config.strict = false` 时每段写一条 target `kxed::config` 的 warn，这段配置不生效也不校验 |
-| `residents.*` 越界或跨字段矛盾 | 按 `residents.*` 公开键报错，见 [`RESIDENT.md`](RESIDENT.md) 第 8 节 |
+| `residents.*` 越界或跨字段矛盾 | 按 `residents.*` 公开键报错，见 [`RESIDENT.md` 第 8 节](RESIDENT.md#8-配置) |
 
 `ConfigError` 是 `#[non_exhaustive]`。启动时 target `kxed::config` 写一条 info「configuration loaded」，列出 environment、来源、config dir、已读文件与被忽略的 dotenv 键名；同样的来源信息经 `ConfigRepository::sources() -> &ConfigSources`（含 `EnvironmentOrigin`）读取，只有来源，没有生效值。
 
@@ -2377,7 +2377,7 @@ kxed 不使用无界 queue 隐藏压力。Fabric 本机 mailbox 同时受 4096 �
 
 每个变体都表示该路径的有界发送 queue 没有接纳这一帧、目标 handler 没有执行；broadcast 把它包在 `BroadcastError::Rejected` 里返回，部分投递返回 `Ok`（第 8 节）。`NotExecuted` 的三个变体与转成 503 的集合一致，原样重发可能成功。`Reject` 是 `#[non_exhaustive]`，实现 `Display`（英文句子，即第 5.1 节表中的 message）与 `std::error::Error`，可以用 `?` 传给 `Box<dyn Error>` 或 anyhow；`code()` 是写进 HTTP 错误响应 `error` 字段的稳定机器码。
 
-面向应用的公开错误类型是 `#[non_exhaustive]`，跨 crate 的 `match` 必须带通配臂；`TaskOutcome` 的五个终态、Fabric SPI 的 wire 枚举与框架内部合同的错误不加属性。两份清单都只维护在 [`DESIGN.md`](DESIGN.md) 第 3 节。
+面向应用的公开错误类型是 `#[non_exhaustive]`，跨 crate 的 `match` 必须带通配臂；`TaskOutcome` 的五个终态、Fabric SPI 的 wire 枚举与框架内部合同的错误不加属性。两份清单都只维护在 [`DESIGN.md` 第 3 节](DESIGN.md#3-facade-和-prelude)。
 
 `AppErr` 跨进程传输（`#[dispatch]` 应答、Resident 业务错误载荷）时编码为 `(status u16, message String, code Option<String>, retry_after_secs Option<u32>, details Vec<(String, String)>, fields Vec<(String, String)>, failure Option<(FailureClass, bool)>)` 七元组，`failure` 是转换时记下的分类与 `may_have_executed`，反序列化拒绝非法 status、保留 detail 键与跟 status 矛盾的 `failure`。这个形状与旧形状不兼容，滚动升级须整批替换。
 

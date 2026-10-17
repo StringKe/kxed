@@ -37,7 +37,7 @@ ready
 
 ## 部署
 
-增加进程时 handler 不用改，要改的是配置与 Cargo feature（跨主机的 Task 存储要打开 `task-postgres` 等 feature），业务端口离开回环时还要注册 `SecurityPlugin`。绑定非回环地址之前，先看 [打包自有应用](../../deploy/README.md#打包自有应用) 与 [扩容前后对照](../../docs/SCALING.md#扩容前后对照)：前者说明 hello 这类没有 cookie 会话的应用怎样设 management 端口，以及不注册 `SecurityPlugin` 时怎样设 `server.http.allow_without_security`，后者逐项列出多进程要改的配置与代码。
+增加进程时 handler 不用改，要改的是配置与 Cargo feature（跨主机的 Task 存储要打开 `task-postgres` 等 feature）。业务端口离开回环时要么注册 `SecurityPlugin`，要么在不带 cookie 会话、已有其他 CSRF 措施时显式设 `server.http.allow_without_security = true`，hello 不改代码，走后一条。绑定非回环地址之前，先看 [打包自有应用](../../deploy/README.md#打包自有应用) 与 [扩容前后对照](../../docs/SCALING.md#扩容前后对照)：前者给出这两条路径与 management 端口的设法，后者逐项列出多进程要改的配置与代码。
 
 ## 相关教程
 

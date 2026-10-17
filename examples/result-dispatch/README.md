@@ -153,7 +153,7 @@ curl http://127.0.0.1:8080/quotes/apple/0
 
 后两条是 worker 返回的业务错误，跨进程后仍是原来的枚举值。停掉 worker 后，网关再次返回 `dispatch_no_executor`。
 
-调用期限由 `dispatch.timeout` 配置，集群内各进程必须设成同一个值，见 [配置参考](../../docs/CONFIGURATION.md)。行为合同见 [SPEC](../../docs/SPEC.md) 第 7.8 节。
+调用期限由 `dispatch.timeout` 配置，集群内各进程必须设成同一个值，见 [配置参考](../../docs/CONFIGURATION.md)。行为合同见 [SPEC 第 7.8 节](../../docs/SPEC.md#78-result-dispatch)。
 
 ## 测试
 

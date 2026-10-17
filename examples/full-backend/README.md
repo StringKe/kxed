@@ -222,7 +222,7 @@ curl --fail -H "$auth" -X DELETE http://127.0.0.1:8080/cron/<schedule-id>
 | `GET /cron/{id}/runs` | `200 {"runs":[{"occurrence":"..","task_id":".."}]}` | 业务库不可用 503 |
 | `GET /audit/{action}` | `200 {"ledger":n,"archive":n}` | 业务库不可用 503 |
 
-`GET /tasks/{id}/result` 会长轮询到终态，长任务先用 `GET /tasks/{id}` 确认状态，否则先撞上 `server.http.handler_timeout`（默认 30s，到期返回 504）。停机时仍在长轮询的请求（包括等待 MapReduce 结果的 `POST /compute`）按 [SPEC](../../docs/SPEC.md) 第 13 节计为退出错误，滚动发布前先让客户端停止发起长轮询。取消写入存储后，runtime 在下一次状态轮询终止业务 future，handler 无需重复实现取消轮询。
+`GET /tasks/{id}/result` 会长轮询到终态，长任务先用 `GET /tasks/{id}` 确认状态，否则先撞上 `server.http.handler_timeout`（默认 30s，到期返回 504）。停机时仍在长轮询的请求（包括等待 MapReduce 结果的 `POST /compute`）按 [SPEC 第 13 节](../../docs/SPEC.md#13-生命周期)计为退出错误，滚动发布前先让客户端停止发起长轮询。取消写入存储后，runtime 在下一次状态轮询终止业务 future，handler 无需重复实现取消轮询。
 
 执行进程退出不影响其他实例查询已接纳的任务；租约到期后存活执行进程重新领取，最终结果继续由同一个 TaskId 查询。执行至少一次，业务写入必须保证幂等。`CronScheduleId` 由 `(声明, 规范化表达式, payload, options)` 派生，重复 `POST /cron/tick` 拿到同一个 id，取消之后用同样内容重建会开出新的一代；`CronTick` 每次触发把 `full_backend_cron_ticks_total` 加一并按 TaskId 写一行 `full_backend_cron_runs`。
 

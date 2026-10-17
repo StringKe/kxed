@@ -87,13 +87,14 @@ kxed 由单人维护。接手维护或做较大改动前，按下表取得上下
 | --- | --- |
 | 目录树与 LAYOUT 一致 | `layout.rs` |
 | 链接、锚点、仓库路径与 feature 名 | `links.rs`、`slug.rs`、`code_paths.rs`、`features.rs` |
+| 跨文档的节号引用带标题锚点 | `section_refs.rs` |
 | 补丁表、补丁退役与编译期标记使用方、副本与 vendor 浏览器构建的许可证 | `patches.rs`、`patch_retirement.rs`、`patch_markers.rs`、`licenses.rs` |
 | 已删除 API 名、升级指南到现行小节的链接 | `removed_names.rs`、`upgrading_links.rs` |
 | 运维命令名、教程命令表与破坏性命令清单 | `command_names.rs` |
 | Rust 代码块接入 doctest | `snippets.rs` |
 | 英文版与原文对应 | `translations.rs` |
 | full-backend 的 curl 带认证 | `curl.rs` |
-| 告警数、CHANGELOG 到 UPGRADING 的链接、引入提交、发布顺序、前置工具、指标与错误码 | `alerts.rs`、`changelog.rs`、`upgrading.rs`、`releasing.rs`、`tools.rs`、`metrics.rs`、`codes.rs`、`sources.rs` |
+| 告警数、CHANGELOG 破坏性变化与迁移措辞条目到 UPGRADING 的链接、引入提交、发布顺序、前置工具、指标与错误码 | `alerts.rs`、`changelog.rs`、`upgrading.rs`、`releasing.rs`、`tools.rs`、`metrics.rs`、`codes.rs`、`sources.rs` |
 | 提交哈希可达 | `commits.rs` |
 | 集群一致键、散文里的配置键、跨键表与代码 `defaults()` 的缺省值、进程内数据面表 | `cluster_keys.rs`、`config_keys.rs`、`config_defaults.rs`、`process_local.rs` |
 | 轮次命令副本 | `round_commands.rs` |

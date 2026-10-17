@@ -280,7 +280,7 @@ quorum 由 `expected_nodes` 推出多数派：2 个进程是 2，3 个是 2，5 
 - `#[on(E)]` 只在 emit 所在进程执行一次，`#[on(E, every_process)]` 在每个进程各执行一次，见 [Event 订阅](07-events.md)。
 - 进程内的数据不共享。本例的 `STORE` 在归属迁移后读到的是新进程自己的空表，真实业务要换成数据库并用 `ctx.fence()` 做条件写，见 [`examples/resident-sql`](../../examples/resident-sql/README.md)。
 
-Session、Cache、限流、认证存储、Search 与对象存储落到进程内实现时，配置了 `fabric.seeds` 的进程同样启动失败，各项的共享做法见 [扩容指南](../SCALING.md#进程内数据的判定)。Livecell 的有状态 page 用 Pinned 归址加透明代理，见 [`LIVECELL.md`](../LIVECELL.md) 第 8 节。
+Session、Cache、限流、认证存储、Search 与对象存储落到进程内实现时，配置了 `fabric.seeds` 的进程同样启动失败，各项的共享做法见 [扩容指南](../SCALING.md#进程内数据的判定)。Livecell 的有状态 page 用 Pinned 归址加透明代理，见 [`LIVECELL.md` 第 8 节](../LIVECELL.md#8-多进程与部署)。
 
 ## Redis 后端与跨机部署
 

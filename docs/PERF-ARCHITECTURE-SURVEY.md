@@ -112,7 +112,7 @@ PowerJob 的 `MapProcessor.map` 接收一批 child，通过一次请求交给 Ta
 
 HeavyTaskTracker 分批查询待派发任务，并根据可用 worker 和线程并发限制派发量。但该路径仍逐项更新派发状态，CommonTaskTracker 使用定时派发；不能把 PowerJob 当作所有阶段都已批量化的低延迟范本。工作节点使用本地 H2，与 kxed 的共享存储租约接管也不等价。[派发实现](https://github.com/PowerJob/PowerJob/blob/332179de26b44f0a949f7594ce9f57ee26fb6b27/powerjob-worker/src/main/java/tech/powerjob/worker/core/tracker/task/heavy/HeavyTaskTracker.java)、[调度周期](https://github.com/PowerJob/PowerJob/blob/332179de26b44f0a949f7594ce9f57ee26fb6b27/powerjob-worker/src/main/java/tech/powerjob/worker/core/tracker/task/heavy/CommonTaskTracker.java)、[H2 存储](https://github.com/PowerJob/PowerJob/blob/332179de26b44f0a949f7594ce9f57ee26fb6b27/powerjob-worker/src/main/java/tech/powerjob/worker/persistence/db/ConnectionFactory.java)。
 
-kxed 的每次 `emit().await` 等待持久接纳。调用者逐个等待时，仅在连接层打开 pipeline 无法消除调用依赖；kxed 的批量接纳是 `MapCtx::emit_children`，合同见 [SPEC](SPEC.md) 第 7.3 节。
+kxed 的每次 `emit().await` 等待持久接纳。调用者逐个等待时，仅在连接层打开 pipeline 无法消除调用依赖；kxed 的批量接纳是 `MapCtx::emit_children`，合同见 [SPEC 第 7.3 节](SPEC.md#73-normalmap-和-mapreduce)。
 
 ## Ray 的数据路径与任务粒度
 

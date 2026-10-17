@@ -281,7 +281,7 @@ async fn me(ctx: &AppCtx) -> Result<String, AppErr> {
 
 A handler that requires a signed-in user writes `let me = ctx.require_identity().await?;`; the 503 for an unavailable authentication store carries `Retry-After`, so a client does not drop its sign-in because of it. To admit by role or permission write `ctx.require_role("admin").await?`, see [Roles and permissions](13-auth.md#roles-and-permissions).
 
-Business state is injected at assembly time: write `App::new().provide(value)` when the value is ready, or `provide_with(|config| Ok(Mailer::new(config.config::<MailConfig>()?)))` when it is built from configuration; the closure argument is the `ConfigRepository`, and a section is read with `config::<T>()` just as in a handler. The closure runs synchronously, and the config check runs it too. Resources that need a database connection, health checks or shutdown work are provided by a Plugin, see [`PLUGIN.md`](../../PLUGIN.md) section 1.
+Business state is injected at assembly time: write `App::new().provide(value)` when the value is ready, or `provide_with(|config| Ok(Mailer::new(config.config::<MailConfig>()?)))` when it is built from configuration; the closure argument is the `ConfigRepository`, and a section is read with `config::<T>()` just as in a handler. The closure runs synchronously, and the config check runs it too. Resources that need a database connection, health checks or shutdown work are provided by a Plugin, see [`PLUGIN.md` section 1](../../PLUGIN.md#1-五分钟跑通一个-plugin).
 
 The `App::routes` route table carries no axum state, so the prelude does not export axum's `State`; a handler always takes its dependencies with `ctx.require_state::<T>()?`.
 

@@ -21,7 +21,7 @@
 
 ## C1 账号长连接
 
-C1 账号长连接由 `kxed-resident-orchestrator account` 运行，只支持 local 放置。node 的 `Account` 实体在 `activate` 里连上 orchestrator 内置的假账号服务，发送带 fence 与 pid 的 HELLO，再在后台每 20ms 发一次心跳。心跳循环按 [`RESIDENT.md`](RESIDENT.md) 第 3.3 节的写法编写：与 `lost()` 竞争，每次写之前先调用 `is_lost()`。假账号服务只记录，不踢连接。N=1 依次执行冻结 2s 后恢复、SIGKILL、跨过秒边界后同身份重启。N=3 依次执行 owner SIGSTOP、其余进程接管、500ms 后 SIGCONT、对当前 owner 执行 SIGKILL、SIGTERM 清退。
+C1 账号长连接由 `kxed-resident-orchestrator account` 运行，只支持 local 放置。node 的 `Account` 实体在 `activate` 里连上 orchestrator 内置的假账号服务，发送带 fence 与 pid 的 HELLO，再在后台每 20ms 发一次心跳。心跳循环按 [`RESIDENT.md` 第 3.3 节](RESIDENT.md#33-归属失效信号)的写法编写：与 `lost()` 竞争，每次写之前先调用 `is_lost()`。假账号服务只记录，不踢连接。N=1 依次执行冻结 2s 后恢复、SIGKILL、跨过秒边界后同身份重启。N=3 依次执行 owner SIGSTOP、其余进程接管、500ms 后 SIGCONT、对当前 owner 执行 SIGKILL、SIGTERM 清退。
 
 判定按同一账号前后两次激活的交接逐对计算：
 

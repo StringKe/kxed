@@ -285,7 +285,7 @@ QUERY、POST 和 WebSocket 共享同一个 versioned message、response decoder 
 | 写入成功但 handler 返回的描述符不合法 | 不返回 200，文件交给删除回调 | `{outcome="invalid"}` |
 | 写完字节后 commit 校验失败、owner 拒绝、转发失败或客户端断开导致请求被取消 | 该 `UploadedFile` 交给 `UploadHandler::on_discard` 注册的删除回调；不注册时由应用的存储回收策略处理 | `kxed_livecell_upload_discard_total{outcome}`，失败的 warn 每窗口一条并带 `suppressed` |
 | 请求被取消时 handler 仍在写 | 文件落地后同样交给删除回调 | 同上 |
-| 停机时 Transport 的 HTTP drain 切片（剩余窗口的 10%，至少 100 ms，见 [`SPEC.md`](SPEC.md) 第 13 节第 3 步）到期 | 连接被取消，浏览器看到连接错误而不是 HTTP 状态，Transport 记为退出错误，进程以非零状态退出；handler 到停机 deadline 仍未结束时由 task group 中止，已写出的字节交给存储回收策略 | 无 |
+| 停机时 Transport 的 HTTP drain 切片（剩余窗口的 10%，至少 100 ms，见 [`SPEC.md` 第 13 节](SPEC.md#13-生命周期)第 3 步）到期 | 连接被取消，浏览器看到连接错误而不是 HTTP 状态，Transport 记为退出错误，进程以非零状态退出；handler 到停机 deadline 仍未结束时由 task group 中止，已写出的字节交给存储回收策略 | 无 |
 | 删除回调与跨节点票据归还 | 登记为 `livecell-upload-cleanup` managed task，plugin drain 在 transport 关闭连接之后按剩余 shutdown 窗口等它们完成；窗口耗尽时中止并记录超时，未删除的文件交给存储回收策略 | 无 |
 | 收尾 task 的 `max_in_flight_uploads` 条名额用尽，或 task group 已停止接纳 | 收尾改为当前 tokio runtime 上的普通 task | `kxed_livecell_upload_cleanup_fallback_total` |
 
@@ -410,7 +410,7 @@ plugin drain 等在途命令的期限是剩余停机预算减去一段预留，�
 | 命令路径 | 浏览器看到的结局 |
 | --- | --- |
 | 经 mesh 转发 | 不在停机的接入节点按结果未知回 409（`RuntimeError::Interrupted` 或 `OutcomeUnknown`），浏览器按 revision 分叉重挂而不重发 |
-| 本机 HTTP | 受 Transport 的 HTTP drain 切片约束（见 [`SPEC.md`](SPEC.md) 第 13 节第 3 步：剩余窗口的 10%，至少 100 ms）；切片到期时连接被取消，浏览器看到的是连接错误而不是 409。Transport 把被取消的连接记为退出错误，进程以非零状态退出；命令本身仍在 task group 里执行到结束或到 drain 期限被中止 |
+| 本机 HTTP | 受 Transport 的 HTTP drain 切片约束（见 [`SPEC.md` 第 13 节](SPEC.md#13-生命周期)第 3 步：剩余窗口的 10%，至少 100 ms）；切片到期时连接被取消，浏览器看到的是连接错误而不是 409。Transport 把被取消的连接记为退出错误，进程以非零状态退出；命令本身仍在 task group 里执行到结束或到 drain 期限被中止 |
 
 `command_timeout` 默认 20 s，长于默认 12 s 的全局 shutdown 窗口，执行时间超过 drain 期限的命令都会被中止；要求在途命令在停机内正常收尾的应用，把 `command_timeout` 设为不超过 shutdown 窗口的一半，或让 handler 自身在更短期限内完成。只读的 `QUERY` 不写状态，在调用方的 future 里执行，调用方断开时随之取消并立即让出 page 锁。
 
@@ -753,7 +753,7 @@ pinned tag 是固定 context 的 blake3 派生值，不具有完整性认证。�
 
    `notify` 与 `notification_action` 不广播：按 session token 的 pinned tag 单跳 `ask` 归属节点，session 判 Gone/Unsettled 时直接返回 `SessionNotFound`、不重试、不广播。
 
-Pinned 放置按精确 `(NodeId, generation)` 查找，不受 `fabric.placement.quorum` 约束（见 [`RESIDENT.md`](RESIDENT.md) 第 5 节）。因此放置面 degraded 期间 page 继续可用，而同一页面内发起的 Resident 调用返回 `Unavailable`。
+Pinned 放置按精确 `(NodeId, generation)` 查找，不受 `fabric.placement.quorum` 约束（见 [`RESIDENT.md` 第 5 节](RESIDENT.md#5-放置)）。因此放置面 degraded 期间 page 继续可用，而同一页面内发起的 Resident 调用返回 `Unavailable`。
 
 准入闸的覆盖范围按 forward 与 recovery 的组合区分：
 

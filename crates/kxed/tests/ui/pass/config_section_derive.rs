@@ -1,4 +1,4 @@
-use kxed::config::ConfigError;
+use kxed::config::{ConfigError, SecretString};
 use kxed::prelude::*;
 
 #[derive(Deserialize, ConfigSection)]
@@ -72,5 +72,50 @@ fn the_check_function_rejects_with_the_namespace() {
     assert!(
         error.contains("max_text_bytes must be in 1..=4096"),
         "{error}"
+    );
+}
+
+#[derive(Deserialize)]
+struct UiProvider {
+    #[allow(dead_code)]
+    api_key: String,
+}
+
+#[derive(Deserialize, ConfigSection)]
+#[config(secret_keys = ["provider.api_key"])]
+struct UiVaultConfig {
+    token: SecretString,
+    #[serde(
+        rename = "backup-token",
+        alias = "backup_token",
+        alias = "legacy-backup"
+    )]
+    backup: Option<SecretString>,
+    #[config(secret)]
+    dsn: String,
+    #[config(default = "eu")]
+    region: String,
+    #[allow(dead_code)]
+    provider: Option<UiProvider>,
+}
+
+/// `Secret`/`SecretString` 字段（含 `Option`）与 `#[config(secret)]` 字段按配置里的键名登记，`#[serde(alias)]` 的每个别名一并登记，
+/// 嵌套结构体里的键由 `secret_keys` 写出路径。
+#[test]
+fn config_section_registers_secret_keys() {
+    let check = kxed_core::section_checks()
+        .into_iter()
+        .find(|check| check.namespace == <UiVaultConfig as kxed::config::ConfigSection>::NAMESPACE)
+        .expect("the derive registers the section");
+    assert_eq!(
+        check.secret_keys,
+        [
+            "token",
+            "backup-token",
+            "backup_token",
+            "legacy-backup",
+            "dsn",
+            "provider.api_key"
+        ]
     );
 }

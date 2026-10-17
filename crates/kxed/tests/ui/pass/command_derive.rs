@@ -1,5 +1,4 @@
-use kxed::config::{ConfigLoader, ConfigSection, SecretString};
-use kxed::prelude::Deserialize;
+use kxed::config::ConfigLoader;
 use kxed::{AppCtx, AppErr};
 use kxed_core::command::{
     command_registrations, offline_state, ArgKind, Command, CommandRegistration, CommandTier,
@@ -69,30 +68,6 @@ impl Command for CountOrders {
     async fn run(self, _ctx: &AppCtx) -> Result<Output, AppErr> {
         Ok(Output::text(format!("{} {:?}", self.limit, self.offset)).failed())
     }
-}
-
-#[derive(Deserialize)]
-struct UiProvider {
-    #[allow(dead_code)]
-    api_key: String,
-}
-
-#[derive(Deserialize, ConfigSection)]
-#[config(secret_keys = ["provider.api_key"])]
-struct UiVaultConfig {
-    token: SecretString,
-    #[serde(
-        rename = "backup-token",
-        alias = "backup_token",
-        alias = "legacy-backup"
-    )]
-    backup: Option<SecretString>,
-    #[config(secret)]
-    dsn: String,
-    #[config(default = "eu")]
-    region: String,
-    #[allow(dead_code)]
-    provider: Option<UiProvider>,
 }
 
 fn decl(path: &[&str]) -> &'static CommandRegistration {
@@ -263,88 +238,4 @@ fn either_or_arguments_are_declared_and_enforced() {
     assert_eq!(neither.arg, "json");
     assert!((wipe.parse)(ParsedArgs::new().set_flag("all")).is_ok());
     assert!((wipe.parse)(ParsedArgs::new().push("json", "7")).is_ok());
-}
-
-kxed::username_or_id_command! {
-    "Customer id from ui-customers list",
-    "Customer login name",
-    #[command(name = "ui-customers assign", destructive)]
-    struct AssignCustomer {
-        #[arg(help = "Queue name")]
-        queue: String,
-    }
-}
-
-impl Command for AssignCustomer {
-    async fn run(self, _ctx: &AppCtx) -> Result<Output, AppErr> {
-        let shown = format!("{} {:?} {:?}", self.queue, self.username, self.id);
-        Ok(Output::text(shown))
-    }
-}
-
-kxed::username_or_id_command! {
-    id: String,
-    "Customer code from ui-customers list",
-    #[command(name = "ui-customers show", offline)]
-    struct ShowCustomer;
-}
-
-impl Command for ShowCustomer {
-    async fn run(self, _ctx: &AppCtx) -> Result<Output, AppErr> {
-        Ok(Output::text(format!("{:?} {:?}", self.username, self.id)))
-    }
-}
-
-/// facade 路径的 `username_or_id_command!`：前置位置参数排在用户名之前，用户名与 `--id` 二选一，位置参数的说明可以替换。
-#[kxed::tokio::test]
-async fn username_or_id_commands_take_leading_fields_and_help() {
-    let assign = decl(&["ui-customers", "assign"]);
-    let shapes: Vec<_> = assign.args.iter().map(|arg| (arg.name, arg.kind)).collect();
-    assert_eq!(
-        shapes,
-        [
-            ("queue", ArgKind::Positional),
-            ("username", ArgKind::Positional),
-            ("id", ArgKind::Value)
-        ]
-    );
-    assert_eq!(assign.args[1].help, "Customer login name");
-    assert_eq!(assign.args[1].required_unless, ["id"]);
-    assert_eq!(assign.args[2].conflicts_with, ["username"]);
-    assert_eq!(assign.args[2].help, "Customer id from ui-customers list");
-    let show = decl(&["ui-customers", "show"]);
-    assert_eq!(show.args[0].help, "Login username");
-    let parsed = (assign.parse)(ParsedArgs::new().push("queue", "vip").push("id", "7"))
-        .expect("--id stands in for the username");
-    let ctx = AppCtx::new(offline_state(ConfigLoader::testing().load().unwrap()).unwrap());
-    let code = (show.parse)(ParsedArgs::new().push("id", "c-7")).expect("the id type is String");
-    let shown = (show.run)(code, ctx.clone()).await.unwrap();
-    assert_eq!(shown, Output::text("None Some(\"c-7\")"));
-    let output = (assign.run)(parsed, ctx).await.expect("the command runs");
-    assert_eq!(output, Output::text("vip None Some(7)"));
-    let Err(neither) = (assign.parse)(ParsedArgs::new().push("queue", "vip")) else {
-        panic!("neither the username nor --id was given");
-    };
-    assert_eq!(neither.arg, "username");
-}
-
-/// `Secret`/`SecretString` 字段（含 `Option`）与 `#[config(secret)]` 字段按配置里的键名登记，`#[serde(alias)]` 的每个别名一并登记，
-/// 嵌套结构体里的键由 `secret_keys` 写出路径。
-#[test]
-fn config_section_registers_secret_keys() {
-    let check = kxed_core::section_checks()
-        .into_iter()
-        .find(|check| check.namespace == <UiVaultConfig as ConfigSection>::NAMESPACE)
-        .expect("the derive registers the section");
-    assert_eq!(
-        check.secret_keys,
-        [
-            "token",
-            "backup-token",
-            "backup_token",
-            "legacy-backup",
-            "dsn",
-            "provider.api_key"
-        ]
-    );
 }

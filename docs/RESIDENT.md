@@ -95,7 +95,7 @@ Active -> Idle | Relocated | Stopped | Shutdown | Superseded | Interrupted -> de
   - `ResidentPlugin` 的 cleanup barrier 是 `CleanupBarrier::Shutdown`：PluginManager 不用外层超时丢弃它的 shutdown future，hook 自己按 `ctx.remaining()` 与同一个下界保持有界。join 完成时业务状态已经真正析构；预算耗尽时返回 cleanup error 并如实报告仍有 future 存活，不把 abort 信号当作析构。
   - `ResidentService::Drop` 的语义不变，仍然只做同步归属撤销与容量清理，不 abort。
 - 默认 assembly 里 `TaskPlugin` 注册在 `ResidentPlugin` 之后，逆序 drain 时先于 Resident 完成 drain 与关停。Resident 的 drain 窗口里以及 `deactivate(Shutdown)` 中提交 Task 一律返回 `Closed`；停用时要保存的状态直接写存储，不经 Task 异步落盘。
-- `ResidentPlugin` 在依赖图上排在 `TransportPlugin` 之前 start，逆拓扑 drain 时因此排在 Transport 之后：`Shutdown` 触发的 `deactivate` 运行时，本进程持有的全部客户端连接已经关闭（见 [`DESIGN.md`](DESIGN.md) 第 19 节步骤 3）。`deactivate` 不得依赖向自己的客户端推送告别帧。需要在停用前通知客户端的业务在自己的 custom plugin 里实现 `begin_drain`：Transport 的 `begin_drain` 只停止接纳新连接与新请求，已建连接保留到 Transport 的 `drain`，而全部 `begin_drain` 都排在任何 `drain` 之前，custom plugin 的 `begin_drain` 因此总能向已建连接发出最后一帧。
+- `ResidentPlugin` 在依赖图上排在 `TransportPlugin` 之前 start，逆拓扑 drain 时因此排在 Transport 之后：`Shutdown` 触发的 `deactivate` 运行时，本进程持有的全部客户端连接已经关闭（见 [`DESIGN.md` 第 19 节](DESIGN.md#19-退出设计)步骤 3）。`deactivate` 不得依赖向自己的客户端推送告别帧。需要在停用前通知客户端的业务在自己的 custom plugin 里实现 `begin_drain`：Transport 的 `begin_drain` 只停止接纳新连接与新请求，已建连接保留到 Transport 的 `drain`，而全部 `begin_drain` 都排在任何 `drain` 之前，custom plugin 的 `begin_drain` 因此总能向已建连接发出最后一帧。
 
 状态先缓存在内存、由 `tick` 与 `deactivate` 批量写回时，两处都从参数里的 `ctx` 取 fence 与依赖。`deactivate` 收到的 `ctx` 与本次激活的 `activate`、`handle`、`tick` 是同一份，fence 相同；它运行时归属已经撤销，写入被更大的 fence 挡住说明新 owner 已经接管，状态以新 owner 为准：
 
@@ -206,7 +206,7 @@ Call 在邮箱里排队时调用方已经放弃（本地调用方截止时间已
 
 接收侧在业务解码、冷激活和投递前独立检查本机声明的 `MAX_ENCODED_CALL_BYTES`，`call` 与 `notify` 使用同一上限。超过声明的 call 返回 `TooLarge`；notify 被丢弃并计入 `kxed_resident_notify_drop_total{reason="codec"}`。发送侧已编码成功不替代接收侧检查。
 
-框架只对 Task 提交做 `every_process` 订阅的 origin 闸门（见 [`SPEC.md`](SPEC.md) 第 7 节），不拦截 `ResidentRef` 调用：`every_process` 订阅在每个进程各触发一次，里面的 `call`/`call_until`/`notify` 会随之放大 N 次，需要单点执行的副作用写在缺省或 `durable` 订阅里，或由发出 Event 的业务路径直接调用；`call_until`/`notify` 在 `ExecutionOrigin::EventHandler` 下会让 `kxed_resident_call_from_event_total` 加一，供运维观察这类放大，不改变调用结果。
+框架只对 Task 提交做 `every_process` 订阅的 origin 闸门（见 [`SPEC.md` 第 7 节](SPEC.md#7-taskresult-dispatch-和-event)），不拦截 `ResidentRef` 调用：`every_process` 订阅在每个进程各触发一次，里面的 `call`/`call_until`/`notify` 会随之放大 N 次，需要单点执行的副作用写在缺省或 `durable` 订阅里，或由发出 Event 的业务路径直接调用；`call_until`/`notify` 在 `ExecutionOrigin::EventHandler` 下会让 `kxed_resident_call_from_event_total` 加一，供运维观察这类放大，不改变调用结果。
 
 | 错误 | 含义 | 重试 | 转成 `AppErr` |
 |---|---|---|---|
@@ -257,7 +257,7 @@ owner 侧 handler 超时在 wire 上编码为独立的 `ResidentCallReply::Timeo
 
 `ReplyUndeliverable` 与 `Timeout` 两个变体都追加在 `ResidentCallReply` 末尾，是不兼容的 wire 变更：集群内不能同时运行认识与不认识这些变体的两种 binary，滚动升级必须整批替换。
 
-Resident 的全部帧（Call、Notify、Release 及其应答，以及其中的业务 Call、Reply 与错误载荷）都按有界解码，解出一个完整值之后仍有剩余字节时按 `Codec` 处理，不丢弃尾部继续执行。业务错误类型取 `AppErr` 时按 `(status, message, code, retry_after_secs, details)` 五元组编码，见 [`SPEC.md`](SPEC.md) 第 12 节。
+Resident 的全部帧（Call、Notify、Release 及其应答，以及其中的业务 Call、Reply 与错误载荷）都按有界解码，解出一个完整值之后仍有剩余字节时按 `Codec` 处理，不丢弃尾部继续执行。业务错误类型取 `AppErr` 时按 `(status, message, code, retry_after_secs, details)` 五元组编码，见 [`SPEC.md` 第 12 节](SPEC.md#12-有界接纳和错误语义)。
 
 `ResidentRef::notify` 是单向 at-most-once 投递：本机 owner 时 `Ok` 表示已进 inbox；远端时 `Ok` 只表示 owner 进程的传输层已收下。视图切换窗口内接收方若已不是 owner，会按自己的视图转发恰好一跳；第二跳仍不命中则丢弃并计入 `kxed_resident_notify_drop_total{reason="relocated"}`。notify 与 `call` 共用第 4.1 节的有界重试，只重试确定没投递出去的 `Unavailable` 与 `Busy`（传输层背压报 `Busy`，对端已退休或 session 未建立报 `Unavailable`），at-most-once 不变；它不参与 `kxed_resident_call_total` 与 `kxed_resident_call_retry_total`。
 

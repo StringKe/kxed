@@ -182,7 +182,7 @@ while let Some(frame) = ws.recv().await? {
 
 框架已经提供首帧与读空闲期限，handler 不需要自己给 `recv` 套超时，期限与断开时机见本篇的 [连接存活](#连接存活)。
 
-`ConnectionSink` 由 `kxed-core` 拥有，`Ws::sink()` 是它唯一的来源。只依赖 `kxed-core` 的 plugin 通过 `WsRoutes::ws(path, handler)` 注册 WebSocket，handler 签名同样是 `Fn(Ws)`，差别见 [`PLUGIN.md`](../PLUGIN.md) 第 6 节。
+`ConnectionSink` 由 `kxed-core` 拥有，`Ws::sink()` 是它唯一的来源。只依赖 `kxed-core` 的 plugin 通过 `WsRoutes::ws(path, handler)` 注册 WebSocket，handler 签名同样是 `Fn(Ws)`，差别见 [`PLUGIN.md` 第 6 节](../PLUGIN.md#6-注册-websocket-handler)。
 
 ## 推送与广播
 
@@ -376,4 +376,4 @@ Event 发到 WebSocket 客户端时是一层固定信封：`{"kind":"<名字>","
 
 - [Event 订阅](07-events.md)：`emit`、`#[on]` 与 durable 订阅
 - [SPEC 第 6 节](../SPEC.md#6-业务-tcp-和业务-udp)：业务 TCP、UDP 的分帧与监听合同
-- [`PLUGIN.md`](../PLUGIN.md) 第 6 节：plugin 注册 WebSocket
+- [`PLUGIN.md` 第 6 节](../PLUGIN.md#6-注册-websocket-handler)：plugin 注册 WebSocket

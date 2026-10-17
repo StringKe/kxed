@@ -609,11 +609,11 @@ managed task 返回 `Err`、panic 或 service 提前退出时，除了拉低 rea
 | `not_ready(reason)` | 置为 not ready | 立即关闭；drain 期间不关闭 | 是 |
 | `fail(message)` | 置为 not ready | 立即关闭；drain 期间不关闭 | 否，终局 |
 
-这里的「进程 admission」指 `PluginReadiness::accepting`，即本机是否仍是有效的放置与执行成员。它和 facade 对外的请求准入是两件事：drain 一开始 readiness 就进入 draining，facade 随即停止接纳新的 HTTP、WS、TCP 与 UDP 请求，`/readyz` 返回 503（[SPEC](SPEC.md) 第 13 节第 1 步）；而 `accepting` 只由 manager 在全部 `drain` hook 结束、进入 `shutdown` 之前关闭，drain 期间已接纳的 Resident 调用、Event 与本机 Task 仍能收尾，drain 中的失败只记入该 plugin 的 health 与退出错误。激活被拒（`ready` 阶段仍有 plugin 未 ready）时 admission 不会因之后的 `ready()` 自行打开。
+这里的「进程 admission」指 `PluginReadiness::accepting`，即本机是否仍是有效的放置与执行成员。它和 facade 对外的请求准入是两件事：drain 一开始 readiness 就进入 draining，facade 随即停止接纳新的 HTTP、WS、TCP 与 UDP 请求，`/readyz` 返回 503（[SPEC 第 13 节](SPEC.md#13-生命周期)第 1 步）；而 `accepting` 只由 manager 在全部 `drain` hook 结束、进入 `shutdown` 之前关闭，drain 期间已接纳的 Resident 调用、Event 与本机 Task 仍能收尾，drain 中的失败只记入该 plugin 的 health 与退出错误。激活被拒（`ready` 阶段仍有 plugin 未 ready）时 admission 不会因之后的 `ready()` 自行打开。
 
 依赖探测抖动用 `not_ready_soft`：进程 readiness fail closed，负载均衡摘掉本进程的流量，但 admission 保持打开，已建连接与直接到达的请求仍被服务，本进程也留在放置候选集里。`not_ready` 和 `fail` 会关闭 admission，等于把本进程移出放置候选集并触发实体冷迁移，一次数据库抖动不值得付这个代价。`kxed_core::plugin::HealthGate` 实现这条去抖规则：`record(healthy)` 在连续失败达到阈值时返回 `HealthVerdict::NotReady`，降级后一次成功返回 `HealthVerdict::Ready`，其余探测返回 `None`，调用方据此分别调 `not_ready_soft` 与 `ready()`。官方 `RedisPlugin` 与 `SeaOrmPlugin` 的健康轮询都用它。应用只想把自己的依赖探测接进 `/readyz` 时不必写 plugin，用 facade 的 `App::health_check(name, check)`，它按同一条规则去抖，见 [SPEC 第 3.2 节](SPEC.md#32-官方插件和请求-pipeline)的保留路径。
 
-`fail` 是不可逆的：调用之后 `ready()` 不会再生效。只在确认 plugin 无法继续服务时使用。drain 之外的 `fail`（包括 managed task 返回 `Err`、panic 与 service 提前退出）会让 `App::run` 执行正常停机并返回 `plugin failed terminally: ...` 错误，进程以非零状态退出，交给 systemd 或 k8s 重启；用 `App::supervise` 在启动后做额外工作的调用方由 `Supervised::wait` 得到同样的退出；直接用 `App::start` 持有 `Running` 的调用方用 `Running::terminal_failure()` 等待同一事件。除 plugin 的 `fail` 外，Fabric 自有 task 失败也是终局失败，走同一条退出路径（[SPEC](SPEC.md) 第 13 节）。
+`fail` 是不可逆的：调用之后 `ready()` 不会再生效。只在确认 plugin 无法继续服务时使用。drain 之外的 `fail`（包括 managed task 返回 `Err`、panic 与 service 提前退出）会让 `App::run` 执行正常停机并返回 `plugin failed terminally: ...` 错误，进程以非零状态退出，交给 systemd 或 k8s 重启；用 `App::supervise` 在启动后做额外工作的调用方由 `Supervised::wait` 得到同样的退出；直接用 `App::start` 持有 `Running` 的调用方用 `Running::terminal_failure()` 等待同一事件。除 plugin 的 `fail` 外，Fabric 自有 task 失败也是终局失败，走同一条退出路径（[SPEC 第 13 节](SPEC.md#13-生命周期)）。
 
 `ready` hook 返回 `Ok(())` 之后框架会自动调用一次 `ready()`：hook 期间留下的 `not_ready` 与 `not_ready_soft` 标记被它清除，不阻止启动；只有 hook 期间调用过 `fail`（`ready()` 对终局失败不生效）时 boot 才立即进入 rollback。要在 ready 阶段拒绝启动，hook 返回 `Err` 或调用 `fail`。
 
@@ -807,7 +807,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-自建 host 需要自己提供三份 framework state：读配置的 plugin 需要 `ConfigRepository`，读拓扑的 plugin 需要 `ProcessTopology`，注册 WebSocket 路由的 plugin 需要 `WsRoutes`。没有提供 `ConfigRepository` 时 `build` 前的 `check_config` 照样执行，按只有缺省值的配置判定，拒绝缺省值的 plugin 让 `build` 以配置错误失败。host 自己限制 HTTP 请求体时可以再提供 `HttpBodyLimit`，Livecell 据此在启动期校验上传上限，不提供时跳过该校验。host 与 facade 一样在 `start` 与 `ready` 之间调用 `WsRoutes::seal()` 取回 `Vec<WsRoute>`，每条包含 `path`、`handler` 与可选的 `get`，由 host 挂到自己的 server 上；seal 失败时先 `shutdown` 已启动的 plugin 再返回错误。`WsRoute` 与 `Ws` 不携带帧与消息上限，上限由 host 在 upgrade 时设置：facade 对全部 WebSocket 路径把 `max_message_size` 与 `max_frame_size` 都设为 64 KiB（见 [`DESIGN.md`](DESIGN.md) 第 6 节），自建 host 用 Axum 的 `WebSocketUpgrade` 挂载时要在 `on_upgrade` 之前自己设置，否则继承 Axum 的 64 MiB message 与 16 MiB frame 默认值。
+自建 host 需要自己提供三份 framework state：读配置的 plugin 需要 `ConfigRepository`，读拓扑的 plugin 需要 `ProcessTopology`，注册 WebSocket 路由的 plugin 需要 `WsRoutes`。没有提供 `ConfigRepository` 时 `build` 前的 `check_config` 照样执行，按只有缺省值的配置判定，拒绝缺省值的 plugin 让 `build` 以配置错误失败。host 自己限制 HTTP 请求体时可以再提供 `HttpBodyLimit`，Livecell 据此在启动期校验上传上限，不提供时跳过该校验。host 与 facade 一样在 `start` 与 `ready` 之间调用 `WsRoutes::seal()` 取回 `Vec<WsRoute>`，每条包含 `path`、`handler` 与可选的 `get`，由 host 挂到自己的 server 上；seal 失败时先 `shutdown` 已启动的 plugin 再返回错误。`WsRoute` 与 `Ws` 不携带帧与消息上限，上限由 host 在 upgrade 时设置：facade 对全部 WebSocket 路径把 `max_message_size` 与 `max_frame_size` 都设为 64 KiB（见 [`DESIGN.md` 第 6 节](DESIGN.md#6-http-和-websocket-实现)），自建 host 用 Axum 的 `WebSocketUpgrade` 挂载时要在 `on_upgrade` 之前自己设置，否则继承 Axum 的 64 MiB message 与 16 MiB frame 默认值。
 
 HTTP pipeline 由 host 自己的 plugin 在 `ready` 里 seal，取到的 `SealedHttpPipeline` 再由 host 应用到自己的 graph：
 

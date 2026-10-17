@@ -15,8 +15,14 @@ const TABLES: &[(&str, &str)] = &[
     ("docs/README.md", "源文件"),
     ("CONTRIBUTING.md", "规则模块"),
 ];
-/// 各规则共用的解析、文件集合与规则清单，不对应单独的约定。
-const SHARED: &[&str] = &["markdown.rs", "tracked.rs", "registry.rs"];
+/// 各规则共用的解析、文件集合、规则清单与运行顺序，不对应单独的约定。
+const SHARED: &[&str] = &[
+    "markdown.rs",
+    "tracked.rs",
+    "registry.rs",
+    "steps.rs",
+    "documents.rs",
+];
 
 /// 目录下除入口、共用工具与用例之外的 `.rs` 文件。
 pub fn modules(files: &[String]) -> BTreeSet<String> {

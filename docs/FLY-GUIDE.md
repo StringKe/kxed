@@ -1044,7 +1044,7 @@ policy = "forwarded_headers"
 |---|---|
 | 登录态、可撤销 token、session 与 JWT 的边界，撤销合同 | [`AUTH.md`](AUTH.md) |
 | Resource、Panel、账户 service 的完整合同 | [`FLY.md`](FLY.md) |
-| N>1 时页面归址、转发与重挂 | [`LIVECELL.md`](LIVECELL.md) 第 8.2 节 |
+| N>1 时页面归址、转发与重挂 | [`LIVECELL.md` 第 8.2 节](LIVECELL.md#82-跨节点透明代理与集群扇出) |
 | 字段、表格、动作与面板组件 | [`SDUI.md`](SDUI.md) |
 | 不开浏览器给页面写测试：挂载组件、触发事件、断言渲染与跳转 | [`LIVECELL.md` 的组件测试驱动](LIVECELL.md#组件测试驱动)（`LiveTest`） |
 | 自定义页面的布局、加载、空态、错误与权限拒绝的设计规范 | [`FLY-DESIGN.md`](FLY-DESIGN.md) |

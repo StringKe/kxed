@@ -280,7 +280,7 @@ What changes:
 - `#[on(E)]` runs once, only on the process that emitted, and `#[on(E, every_process)]` once on every process, see [Event subscriptions](07-events.md).
 - Process-local data is not shared. After ownership moves, `STORE` in this example reads the new process's own empty table; a real business replaces it with a database and writes conditionally with `ctx.fence()`, see [`examples/resident-sql`](../../../examples/resident-sql/README.md).
 
-When Session, Cache, rate limiting, authentication storage, Search or object storage fall back to in-process implementations, a process configured with `fabric.seeds` also fails startup; the shared option for each is in the [scaling guide](../../SCALING.md#进程内数据的判定). Stateful Livecell pages use Pinned addressing plus a transparent proxy, see [`LIVECELL.md`](../../LIVECELL.md) section 8.
+When Session, Cache, rate limiting, authentication storage, Search or object storage fall back to in-process implementations, a process configured with `fabric.seeds` also fails startup; the shared option for each is in the [scaling guide](../../SCALING.md#进程内数据的判定). Stateful Livecell pages use Pinned addressing plus a transparent proxy, see [`LIVECELL.md` section 8](../../LIVECELL.md#8-多进程与部署).
 
 ## Redis backends and cross-machine deployment
 

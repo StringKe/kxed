@@ -25,7 +25,7 @@
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind)、[fabric-standalone-key](#fabric-standalone-key)、[node-stat-kind](#node-stat-kind)、[fabric-config-names](#fabric-config-names) |
 | Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result)、[guard-access-async](#guard-access-async)、[require-identity-async](#require-identity-async)、[auth-store-async](#auth-store-async)、[session-backend-async](#session-backend-async)、[backend-explicit](#backend-explicit)、[session-database-one-way](#session-database-one-way)、[session-key-digest](#session-key-digest)、[auth-token-default-abilities](#auth-token-default-abilities)、[authz-path-methods](#authz-path-methods)、[session-cookie-app-key](#session-cookie-app-key)、[auth-remember-hash](#auth-remember-hash)、[webhook-schemes](#webhook-schemes)、[task-identity](#task-identity)、[totp-verify-last-step](#totp-verify-last-step)、[webhook-once](#webhook-once)、[webhook-scheme-registration](#webhook-scheme-registration)、[task-identity-payload-only](#task-identity-payload-only)、[second-factor-security-stamp](#second-factor-security-stamp)、[pending-login-verify](#pending-login-verify)、[object-store-list-download](#object-store-list-download)、[login-verify-and-upgrade](#login-verify-and-upgrade)、[recent-auth-confirm-password](#recent-auth-confirm-password)、[auth-accounts-handle](#auth-accounts-handle)、[auth-accounts-login-source](#auth-accounts-login-source)、[auth-accounts-app-err](#auth-accounts-app-err)、[object-store-read-buffer-builder](#object-store-read-buffer-builder)、[auth-accounts-identity](#auth-accounts-identity)、[account-by-id](#account-by-id)、[account-method-names](#account-method-names)、[account-error-codes](#account-error-codes)；已并入 require-identity-async 的 [ws-identity-revalidation](#ws-identity-revalidation)、[identity-revalidation-initiator](#identity-revalidation-initiator)；已并入 session-database-one-way 的 [session-backend-database](#session-backend-database) |
-| Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-upload-detected-type](#livecell-upload-detected-type)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async)、[fly-new-account-path](#fly-new-account-path)、[fly-terminal-prompt](#fly-terminal-prompt)、[livecell-forward-command-process](#livecell-forward-command-process)、[account-admin-async](#account-admin-async)、[fly-admin](#fly-admin)、[account-error-variants](#account-error-variants)、[fly-seaorm-entry](#fly-seaorm-entry)、[livecell-one-way](#livecell-one-way)、[fly-totp-app-key](#fly-totp-app-key)、[livecell-upload-token-app-key](#livecell-upload-token-app-key)、[account-admin-rekey-totp](#account-admin-rekey-totp)、[fly-account-usernames](#fly-account-usernames)、[fly-account-transaction-database](#fly-account-transaction-database)、[fly-admin-delete-within](#fly-admin-delete-within)、[sdui-module-names](#sdui-module-names)、[livecell-ctx-names](#livecell-ctx-names)、[livecell-config-names](#livecell-config-names)、[fly-admin-ref](#fly-admin-ref)、[sdui-size-and-default-color](#sdui-size-and-default-color)、[sdui-component-markup](#sdui-component-markup)、[fly-panel-tools-render-ctx](#fly-panel-tools-render-ctx)、[fly-admin-unsupported](#fly-admin-unsupported)、[sdui-active-attribute](#sdui-active-attribute)、[sdui-size-vocabulary](#sdui-size-vocabulary)、[sdui-fly-messages-inputs](#sdui-fly-messages-inputs)、[fly-panel-tools-profile](#fly-panel-tools-profile)、[fly-record-label-locale](#fly-record-label-locale)、[fly-store-find-option](#fly-store-find-option)；已并入 account-admin-async 的 [account-admin-set-password](#account-admin-set-password)、[account-admin-roster](#account-admin-roster)；已并入 fly-admin 的 [fly-member-role](#fly-member-role)、[fly-admin-outcomes](#fly-admin-outcomes)、[fly-admin-name-rules](#fly-admin-name-rules)、[fly-require-admin](#fly-require-admin) |
+| Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-upload-detected-type](#livecell-upload-detected-type)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async)、[fly-new-account-path](#fly-new-account-path)、[fly-terminal-prompt](#fly-terminal-prompt)、[livecell-forward-command-process](#livecell-forward-command-process)、[account-admin-async](#account-admin-async)、[fly-admin](#fly-admin)、[account-error-variants](#account-error-variants)、[fly-seaorm-entry](#fly-seaorm-entry)、[livecell-one-way](#livecell-one-way)、[fly-totp-app-key](#fly-totp-app-key)、[livecell-upload-token-app-key](#livecell-upload-token-app-key)、[account-admin-rekey-totp](#account-admin-rekey-totp)、[fly-account-usernames](#fly-account-usernames)、[fly-account-transaction-database](#fly-account-transaction-database)、[fly-admin-delete-within](#fly-admin-delete-within)、[sdui-module-names](#sdui-module-names)、[livecell-ctx-names](#livecell-ctx-names)、[livecell-config-names](#livecell-config-names)、[fly-admin-ref](#fly-admin-ref)、[sdui-size-and-default-color](#sdui-size-and-default-color)、[sdui-component-markup](#sdui-component-markup)、[fly-panel-tools-render-ctx](#fly-panel-tools-render-ctx)、[fly-admin-unsupported](#fly-admin-unsupported)、[sdui-active-attribute](#sdui-active-attribute)、[sdui-size-vocabulary](#sdui-size-vocabulary)、[sdui-fly-messages-inputs](#sdui-fly-messages-inputs)、[fly-panel-tools-profile](#fly-panel-tools-profile)、[fly-record-label-locale](#fly-record-label-locale)、[sdui-link-button](#sdui-link-button)、[fly-store-find-option](#fly-store-find-option)；已并入 account-admin-async 的 [account-admin-set-password](#account-admin-set-password)、[account-admin-roster](#account-admin-roster)；已并入 fly-admin 的 [fly-member-role](#fly-member-role)、[fly-admin-outcomes](#fly-admin-outcomes)、[fly-admin-name-rules](#fly-admin-name-rules)、[fly-require-admin](#fly-require-admin) |
 
 ## dependency-patches
 
@@ -8886,7 +8886,7 @@ let dashboard = Dashboard::make("Overview").data(totals).state(ViewState::Loadin
 
 ## sdui-fly-messages-inputs
 
-引入提交：`e4a34bb0`（2026-10-17）
+引入提交：`e4a34bb0`（2026-10-17）、`211273ad`（2026-10-17）
 
 Fly 的 `ResourceError` 与 SDUI 的 `RecordError` 都是「带目录条目的错误文案」，原来一边读 `message_key()`、一边读 `builtin_message()`，同名的 `localized_message` 一个收 `&Locale`、一个收 `&ClosureCtx`。现在两者用同一组方法：`with_builtin_message(message)` 带上条目，`builtin_message()` 读回，`localized_message(&Locale)` 在 render 之外取文案，`localized_message_in(&ClosureCtx)` 在 render 里取。
 
@@ -8899,9 +8899,11 @@ Fly 的 `ResourceError` 与 SDUI 的 `RecordError` 都是「带目录条目的�
 | `AccountInput` 缺省由必填改为可选，`optional()` 删除 | 必填的输入补 `.required()`，原来写 `.optional()` 的删掉这一调用 |
 | `AccountInput::password(name, label, new)` 删除 | `true` 改写 `new_password(name, label)`，`false` 改写 `current_password(name, label)` |
 | `readonly()` 与 `readonly_if` 为真的字段缺省不进提交面 | 依赖只读字段随表单提交的，加 `.saved(true)` 并在 service 里按记录原值复核；只读展示的字段不用改 |
+| 内置失败文案改成业务说法，`ResourceError::message()` 与 `AccountError` 的 `Display` 随英文目录变化；`AccountError::WrongDatabase` 的 `Display` 只写联系管理员 | 测试断言、日志告警规则里按文案原文匹配的改按 `ResourceError::builtin_message()`、`AccountError::message_key()` 或 variant 判断 |
 
 ```bash
 rg -n 'message_key\(\)|localized_message\(|AccountInput::|readonly' -g '*.rs'
+rg -n '(ResourceError|AccountError)[^;]*(to_string|message)\(\)' -g '*.rs'
 ```
 
 改前：
@@ -9166,4 +9168,34 @@ KXED_TEST_KEEP_DATABASE=1 cargo test --locked -p orders
 
 ```bash
 KXED_TEST_SEAORM_KEEP_DATABASE=1 cargo test --locked -p orders
+```
+
+## sdui-link-button
+
+引入提交：`211273ad`（2026-10-17）
+
+Fly 的 `ADMIN_STYLE` 原来按位置改画链接：`.kxed-resource-page-actions` 下的直接子 `.kxed-link` 与 `.kxed-resource-form-actions` 里的 `.kxed-link` 被画成 default 或带颜色的按钮。这条规则只认这两个容器，别处按钮区里的 `Link` 仍是文字链，同一个组件在不同位置外观不同。现在外观由组件自己声明：`Link::button()` 输出与 `Button` 相同的 class，`ADMIN_STYLE` 删掉了按位置改画的规则，Fly 自带页面已改用 `.button()`。
+
+| 改动 | 迁移 |
+|---|---|
+| `ADMIN_STYLE` 不再把页头动作区与表单动作区里的 `.kxed-link` 画成按钮，这些链接按普通文字链显示 | 应用自建页面里放在按钮区的 `Link` 补 `.button()`，主入口再加 `.primary()` |
+| 样式里针对 `.kxed-resource-page-actions > .kxed-link` 或 `.kxed-resource-form-actions .kxed-link` 写的覆盖不再命中，按钮外观的链接不带 `kxed-link` class | 覆盖改写到 `.kxed-button` |
+
+```bash
+rg -n 'Link::make' -g '*.rs'
+rg -n 'kxed-resource-(page|form)-actions[^{]*kxed-link' -g '*.css'
+```
+
+改前：
+
+```rust
+let back = Link::make("Back to orders", "/t/acme/orders");
+let create = Link::make("New order", "/t/acme/orders/create").primary();
+```
+
+改后：
+
+```rust
+let back = Link::make("Back to orders", "/t/acme/orders").button();
+let create = Link::make("New order", "/t/acme/orders/create").button().primary();
 ```
