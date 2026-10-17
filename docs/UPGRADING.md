@@ -9384,7 +9384,7 @@ let menu = UserMenu::from_profile(ctx.viewer_profile());
 
 ## credential-lifetime-names
 
-引入提交：Unreleased
+引入提交：`dca045f5`（2026-10-17）
 
 NAMING 第 5 节的 `ttl` 只用于存储记录的到期。TOTP 启用时的 setup token 与密码确认 token 都由 `app.key` 签名、不进存储，是凭据有效期，与 `LOGIN_CHALLENGE_LIFETIME` 同类；`LivecellLimits` 的两个 page 保留窗口按距最近一次活动的时长判定，是闲置期限，与同一结构体的 `connection_idle_timeout` 同类。四个名字按固定词改名，取值与语义不变。
 
@@ -9411,7 +9411,7 @@ let limits = LivecellLimits { resume_idle_timeout: Duration::from_secs(600), unc
 
 ## object-count-gauges
 
-引入提交：Unreleased
+引入提交：`dca045f5`（2026-10-17）
 
 当前对象数的 gauge 原来有形容词、分词、`_in_flight` 与名词复数四种结尾，`kxed_resident_active` 这类名字会被读成 1/0 开关，写出 `== 0` 的告警。现在 NAMING 第 7 节只留三种 gauge 写法：在途的请求、操作、handler 与长连接写 `_in_flight`，当前持有的对象数以名词复数结尾（与 `<主语>_limit` 成对时也是复数），形容词结尾只表示 1/0 状态。下列指标按这条规则改名，取值、HELP 含义与标签不变；docs-check 拒绝以 `active`、`registered`、`open`、`running`、`pending` 结尾的 gauge。
 
@@ -9442,7 +9442,7 @@ sum by (job) (kxed_resident_instances) / sum by (job) (kxed_resident_instance_li
 
 ## error-code-domain-objects
 
-引入提交：Unreleased
+引入提交：`dca045f5`（2026-10-17）
 
 NAMING 第 6 节规定对象属于某个域时写 `<域>_invalid_<物>`，对象就是域本身时写 `<域>_invalid`；`signature` 与 `tenant` 都在域词表里，原来的 `invalid_signature` 与 `invalid_tenant_route` 按前缀归不到所属的域，与同一函数里的 `signature_unsignable`、同一域的 `tenant_required` 也不一致。两个码改名，HTTP 状态、失败分类与报错文案不变；docs-check 拒绝 `invalid_` 之后以域词开头的码，账户表单字段 `invalid_password` 除外。
 
@@ -9469,7 +9469,7 @@ assert_eq!(rejected.code(), Some("signature_invalid"));
 
 ## livecell-plugin-with-limits
 
-引入提交：Unreleased
+引入提交：`dca045f5`（2026-10-17）
 
 NAMING 第 3 节规定带参数的失败构造器写返回 `Result` 的 `new` 或 `with_x`；`LivecellRuntime::with_limits` 是这种写法，`LivecellPlugin` 的同一个构造器原来叫 `limits`，与同一 impl 里的 `with_catalog`、`with_endpoint` 也不同形。现在改为 `with_limits`，参数、返回的 `Result<Self, String>` 与校验不变。
 
@@ -9495,7 +9495,7 @@ let livecell = LivecellPlugin::with_limits(limits)?.with_endpoint("/live");
 
 ## table-filters-expanded
 
-引入提交：Unreleased
+引入提交：`dca045f5`（2026-10-17）
 
 code-shape 的谓词检查原来放行 NAMING 没有列出的 `are_` 前缀，唯一的用户是 SDUI 表格查询表单的展开状态。现在检查只认 NAMING 第 3 节的 `is_`、`has_`、`can_`、`should_`、`may_`，这个方法改名为与 `aria-expanded` 同义的 `is_filters_expanded`，返回值与 store 路径 `$table.<表>.filters_open` 不变。
 
@@ -9521,7 +9521,7 @@ let open = state.is_filters_expanded();
 
 ## notification-level-danger
 
-引入提交：Unreleased
+引入提交：`dca045f5`（2026-10-17）
 
 通知的危险级只有 `danger` 一个名字：`Notification::danger` 与 browser runtime 的失败提示都写它，文档也只写它。SDUI 原来另外把 `level("error")` 当作危险级打断读屏，`notification.css` 也给 `[data-level="error"]` 配了危险色，这个取值不在合同里。现在两处别名删除，level 只有 `info`、`success`、`warning`、`danger` 四个取值。
 
@@ -9548,7 +9548,7 @@ Notification::danger("Payment failed").send(ctx);
 
 ## sdui-size-closures
 
-引入提交：Unreleased
+引入提交：`dca045f5`（2026-10-17）
 
 SDUI 的 `size` 原来有两种签名：Button、Action 与 Link 收 `impl IntoClosure<Size>`，展示类组件只收 `Size`，同一个 Tag 上 `color` 收闭包、`size` 只收值，表格单元格里按行数据决定尺寸的 `.size(|ctx| ..)` 只在按钮上能编译。现在全部组件的 `size` 收 `impl IntoClosure<Size>`，Modal 与 Drawer 收 `impl IntoClosure<OverlaySize>`，`Avatar::color` 与其他组件的 `color` 一样收 `impl IntoClosure<Color>`；`Size::Sm` 这类值的写法照常编译，渲染结果不变。
 
@@ -9575,7 +9575,7 @@ let tag = Tag::make(status.label()).color(move |_: &ClosureCtx| status.color()).
 
 ## test-child-variables
 
-引入提交：Unreleased
+引入提交：`dca045f5`（2026-10-17）
 
 测试父进程交给子进程的变量原来与服务变量同形，`KXED_TEST_TASK_WORKER_HOST` 读起来像本机要设的 worker 地址。现在这类只由测试父进程写入、子进程读取的变量在域词后带 `_CHILD_`；服务变量（如 `KXED_TEST_TASK_DATABASE_URL`）不变。
 
@@ -9603,7 +9603,7 @@ let host: u32 = std::env::var("KXED_TEST_TASK_CHILD_WORKER_HOST")?.parse()?;
 
 ## fly-account-signed-out
 
-引入提交：Unreleased
+引入提交：`e9dba68e`（2026-10-17）
 
 登录中的会话已不成立（账户被删除或停用、安全戳已更换、认证记录被撤销）时，Fly 账户页的资料、改密、TOTP 与租户切换表单原来报 401 `InvalidCredentials`（「用户名或密码错误」），用户这次并没有输入凭据。现在这条路径是新变体 `AccountError::SignedOut`：仍是 401，结论页说明登录已结束、链接到登录页。`fly user delete` 在删除后撤销认证记录，账户页分不出会话是被删除、撤销还是到期结束的，三者同一结论；`NotFound` 只在会话校验之后、service 调用之前账户被删除的竞态窗口出现。三个出口的状态码集中在 [FLY 的 AccountError 的出口](FLY.md#accounterror-的出口)。
 
@@ -9631,7 +9631,7 @@ assert!(page.html.contains("Your sign-in has ended"));
 
 ## livecell-runtime-notice-copy
 
-引入提交：Unreleased
+引入提交：`bc12a8f2`（2026-10-17）
 
 浏览器 runtime 自建的五个提示（page 失效、离开守卫、提交超限、命令失败与新增的仍在等待）原来各有一种文案写法：失效提示经 `Layout::expired_notice` 写一种语言，其余三个靠 Fly 手写 data 属性，缺项回到中文，只用 runtime 或 SDUI 的英文页面因此弹出中文提示。现在 `Layout::document` 按 page locale 从 engine 内置目录（en 与 zh-CN，其他语言用英文）把五组文案写到 page root，属性 `data-livecell-<组>-<项>`、FTL key `livecell-<组>-<项>` 与元素 id、class 用同一组名字，runtime 缺省改为英文；更近的祖先写同名属性只覆盖那一项。规则见 [LIVECELL 内置提示的文案](LIVECELL.md#内置提示的文案)。命令失败通知改挂进页面已有的通知栈，收起时播放离场动画。
 
