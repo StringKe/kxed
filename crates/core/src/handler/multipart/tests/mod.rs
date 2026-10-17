@@ -108,8 +108,13 @@ async fn multipart_next_part_judges_the_file_type_by_content() {
 async fn multipart_forged_content_type_is_422_with_a_file_type_violation() {
     let html = b"<!DOCTYPE html><html><script>alert(1)</script></html>";
     let svg = b"<svg xmlns=\"http://www.w3.org/2000/svg\"><script>alert(1)</script></svg>";
+    let declared = b"<?xml version=\"1.0\"?><svg xmlns=\"http://www.w3.org/2000/svg\"><script>alert(1)</script></svg>";
     let wildcard = FileRule::new().mime(&["image/*"]);
-    for (content, rule) in [(&html[..], images()), (&svg[..], wildcard.clone())] {
+    for (content, rule) in [
+        (&html[..], images()),
+        (&svg[..], wildcard.clone()),
+        (&declared[..], wildcard.clone()),
+    ] {
         let parts = body(&[file("avatar", "image/png", content)]);
         let error = read_all(Body::from(parts), &rule)
             .await
@@ -307,4 +312,12 @@ fn multipart_unrecognized_content_is_text_or_octet_stream() {
     assert_eq!(detect_mime(b"a\0b"), "application/octet-stream");
     assert_eq!(detect_mime(b"\x80abc"), "application/octet-stream");
     assert_eq!(detect_mime(b""), "application/octet-stream");
+}
+
+#[test]
+fn multipart_svg_is_text_plain_without_an_xml_declaration_and_text_xml_with_one() {
+    let bare = b"<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>";
+    let declared = b"<?xml version=\"1.0\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>";
+    assert_eq!(detect_mime(bare), "text/plain");
+    assert_eq!(detect_mime(declared), "text/xml");
 }

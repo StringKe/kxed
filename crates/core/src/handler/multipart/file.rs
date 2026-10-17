@@ -116,7 +116,7 @@ impl FilePart<'_> {
     }
 }
 
-/// 按内容前 8 KiB 判定类型。HTML、XML 判为 `text/html`、`text/xml`；其余认不出的 UTF-8 文本（含 CSV、JSON、SVG）判为 `text/plain`，非文本是 `application/octet-stream`。
+/// 按内容前 8 KiB 判定类型。HTML、以 `<?xml` 开头的 XML（含带声明的 SVG）判为 `text/html`、`text/xml`；其余认不出的 UTF-8 文本（含 CSV、JSON、不带声明的 SVG）判为 `text/plain`，非文本是 `application/octet-stream`。
 /// Livecell 上传通道用同一个判定改写浏览器申报的类型。
 pub fn detect_mime(content: &[u8]) -> &'static str {
     let head = &content[..content.len().min(SNIFF_BYTES)];

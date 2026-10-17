@@ -210,6 +210,8 @@ async fn place_order(ctx: AppCtx, Json(order): Json<NewOrder>) -> Result<Json<Or
 
 请求体的结构校验用 facade feature `validate`：参数写 `kxed::http::extract::Valid<Json<T>>`，`T` 上用 garde 的 derive 声明规则，失败返回 422 `validation_failed`。
 
+服务端渲染的表单校验失败后要带字段错误与原输入重新显示时，写法见 [templates README 的表单校验失败后重渲染](../../plugins/templates/README.md#表单校验失败后重渲染)。
+
 garde 的 derive 展开引用 `::garde`，打开这个 feature 的应用要另外直接依赖同版本的 `garde`，版本跟随 kxed 根 `Cargo.toml` 的 `[workspace.dependencies]`（当前 0.23，写 `garde = { version = "0.23", features = ["derive"] }`）；版本不一致时编译报 garde 的 trait 不匹配。完整写法见 [examples/http-features](../../examples/http-features/README.md) 的 `POST /signup`。
 
 ## 路由分组与局部中间件
@@ -380,7 +382,7 @@ async fn main() -> kxed::Result<()> {
 
 `TestApp` 解引用到 `Running`，`running.require_state::<T>()` 与 `running.app()` 照常可用。注册了 SecurityPlugin 时，带 Cookie 的写请求要带同源 `Origin`，`session_client()` 会自动补上。`cargo test` 把同一 binary 的测试跑在一个进程里，各测试的 `TestApp` 按启动顺序排队；`cargo nextest run` 每个测试一个进程，互不排队，测试多时用它。
 
-Task 与 Event 在测试里真实执行，断言它们不需要替身：handler 返回 `handle.id()` 时，测试用 `running.app().lookup_task::<T>(&id).await?.output().await?` 等到结果；Event 订阅者执行完后断言它写下的业务状态，轮询等待的上限用 `kxed::testing::EVENT_LIMIT`。
+Task 与 Event 在测试里真实执行，断言它们不需要替身：handler 返回 `handle.id()` 时，测试从响应体读出 id 字符串 `id`，用 `running.app().lookup_task::<T>(&id).await?.output().await?` 等到结果（手里是 `TaskId` 时按值传，字符串传引用）；Event 订阅者执行完后断言它写下的业务状态，轮询等待的上限用 `kxed::testing::EVENT_LIMIT`。
 
 多进程行为用 `kxed::testing::TestCluster`（只支持 Unix）：`TestCluster::builder(binary).nodes(3).start()` 用同一个 binary 起 3 个进程，另有 `kill`、`stop`、`resume`、`restart` 与 `wait_live_nodes` 制造故障并等待成员收敛。
 

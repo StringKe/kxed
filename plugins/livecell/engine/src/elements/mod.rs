@@ -9,6 +9,7 @@ mod grouping;
 mod heading;
 mod interactive;
 mod list;
+mod names;
 mod phrasing;
 mod sections;
 mod tables;
@@ -16,8 +17,7 @@ mod tables;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use attributes::validate_name;
-pub use attributes::{AttributeNameError, HtmlAttributes};
+pub use attributes::HtmlAttributes;
 pub use document::{
     HtmlBase, HtmlBody, HtmlHead, HtmlHtml, HtmlLink, HtmlMeta, HtmlNoscript, HtmlScript, HtmlSlot,
     HtmlStyle, HtmlTemplate, HtmlTitle,
@@ -37,6 +37,8 @@ pub use grouping::{HtmlBlockquote, HtmlDiv, HtmlFigcaption, HtmlFigure, HtmlHr, 
 pub use heading::{HtmlH1, HtmlH2, HtmlH3, HtmlH4, HtmlH5, HtmlH6};
 pub use interactive::{HtmlA, HtmlDetails, HtmlDialog, HtmlSummary};
 pub use list::{HtmlDd, HtmlDl, HtmlDt, HtmlLi, HtmlMenu, HtmlOl, HtmlUl};
+pub(crate) use names::validate_name;
+pub use names::AttributeNameError;
 pub use phrasing::{
     HtmlAbbr, HtmlB, HtmlBdi, HtmlBdo, HtmlBr, HtmlCite, HtmlCode, HtmlData, HtmlDfn, HtmlEm,
     HtmlI, HtmlKbd, HtmlMark, HtmlQ, HtmlRp, HtmlRt, HtmlRuby, HtmlS, HtmlSamp, HtmlSmall,

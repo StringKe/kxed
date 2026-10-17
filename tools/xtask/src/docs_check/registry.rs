@@ -168,6 +168,14 @@ pub const RULES: &[Rule] = &[
         text: "in verification records dated 2026-10-13 or later the 未运行 table has a 状态 column, and every table row with an UNKNOWN, LEAK or 来源未定 cell links a docs/KNOWN-ISSUES.md row anchor, an unfixed FAIL row a row anchor or the record that fixed it, a FAIL -> PASS row names the fixing commit or links a later record or a row anchor, and an UNKNOWN -> PASS row links the record that reran it or a 复跑 or 补跑 section of its own; a record linked as that evidence is dated no earlier than the linking one",
     },
     Rule {
+        modules: &["table_columns.rs"],
+        text: "every Markdown table row outside code blocks has as many cells as its header, pipes in inline code and \\| not counted",
+    },
+    Rule {
+        modules: &["doc_index.rs"],
+        text: "every Markdown file directly under docs/ is linked from docs/README.md",
+    },
+    Rule {
         modules: &["known_issues.rs"],
         text: "every docs/KNOWN-ISSUES.md table row carries a unique <a id> row anchor that no heading anchor shares",
     },

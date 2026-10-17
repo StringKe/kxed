@@ -98,6 +98,8 @@
 | 故障矩阵 | `fault_matrix.rs` | `docs/FAULT-MATRIX.md` 每张证据表里，表头不以「能力」「故障」「放置」开头的列是证据格（表头含「做法」的表不算证据表）。证据格只能是三种写法：以 PASS 为链接文字、链到 `docs/verification/` 下一份存在的记录；以 UNKNOWN 为链接文字、链到 `docs/KNOWN-ISSUES.md` 的行锚点；或「不适用」。行锚点是 KNOWN-ISSUES 表格单元开头的 `<a id="..."></a>`，节标题锚点不算 |
 | 验收记录的 UNKNOWN 登记 | `verification_unknowns.rs` | `docs/verification/` 下日期不早于 2026-10-13 的记录（更早的豁免），节名含「未运行」的表格要有「状态」列。任何表格里，有单元以 `UNKNOWN` 开头、含 `LEAK` 或「来源未定」的行要链到 `docs/KNOWN-ISSUES.md` 的行锚点。单元散文里任意位置的 `FAIL` 词元（行内代码与 `FAIL 0` 计数除外）：后面不是 `-> PASS` 的，所在行链到行锚点或修好它的后续记录；是 `FAIL -> PASS` 的，同一单元在反引号里写出修复提交的短哈希，或链到后续记录、行锚点，状态列以 `FAIL` 开头时这些证据可写在同一行的其他单元，只写归因的不放行。之后补跑通过的项写成 `UNKNOWN -> PASS`，并链到补跑的那份记录；作为证据链到的其他记录，文件名里的日期不能早于本记录；补跑写在同一记录后文时链到标题含「复跑」或「补跑」的节，链到其他节时 `UNKNOWN -> PASS` 那一格要在反引号里写出补跑的提交 |
 | 已知问题行锚点 | `known_issues.rs` | `docs/KNOWN-ISSUES.md` 的每个表格行都要有 `<a id="..."></a>` 行锚点，同一个 id 不能出现在两行，也不能与标题锚点重名；故障矩阵与验收记录只认行锚点 |
+| 表格列数 | `table_columns.rs` | 全部 Markdown 表格（代码块里的除外）每一行的单元格数等于表头列数，行内代码与 `\|` 里的竖线不算分隔；GFM 渲染时丢掉多出的单元格，两行粘成一行时后一行整行消失 |
+| 文档索引 | `doc_index.rs` | `docs/` 下每个直接子 Markdown（`README.md` 本身除外）都被 `docs/README.md` 以同目录相对链接引用至少一次 |
 | 命名 | `naming_exceptions.rs`、`doc_names.rs`、`env_names.rs`、`config_names.rs`、`code_names.rs`、`metric_names.rs`、`command_verbs.rs` | `tools/xtask/src/code_shape/naming/exceptions.rs` 的每个例外名字都写在 `docs/NAMING.md` 例外表第一列；`.github/`、`.stdai/`、教程与验收记录以外的 Markdown 叫 `README.md`、`CHANGELOG.md` 或 `UPPER-KEBAB.md`，2026-10-13 起的验收记录叫 `<YYYY-MM-DD>-<8 位小写十六进制>-<kind>.md`，脚本是小写 kebab 加 `.sh`；`deploy/` 下 YAML 的 `KXED__X: ${..}` 不用只差下划线的宿主变量，生产代码以字面量读取或定义的单下划线 `KXED_*` 只有加载器选择器、进程引导变量与 `KXED_TEST_*`；键表里的配置键不带单位后缀、`_deadline`、`_tick`、`inflight` 与否定式开关，旧值键以 `previous_` 开头，`<x>_id` 不与子表 `<x>` 并存；错误码带 `docs/NAMING.md` 第 6 节的域词或在白名单里、以情形词结尾，NAMING 的词表各行与 `code_names.rs` 的常量逐词相同（`app_error` 与上游 `_server_error` 除外）；生产代码产生的 `kxed_*` 指标不写 `inflight`、复数结局后缀与 `_in_flight`、`_limit` 前的复数主语；命令末段是动作表里的动词，单段只给内建命令，删除、清空、撤销与重置类命令带 `destructive` |
 | 规则表 | `rule_tables.rs` | 本表的「规则模块」列、`docs/README.md` 规则定位表的「源文件」列与 `registry.rs` 的 `RULES` 清单，各自列出的文件名合起来必须等于 `tools/xtask/src/docs_check/` 下的规则模块，缺一个或多一个都失败；`mod.rs`、`tests.rs`、以 `_tests.rs` 结尾的用例与下一段的共用工具不算规则模块 |
 
@@ -231,9 +233,9 @@ all-features 与 default features 共用默认 `target/`：feature 组合、prof
 
 `clippy-default` 紧跟 all-features 的 `clippy`，以 default features 对全部 target 再跑一次 clippy：只在某个 feature 下使用的代码，在 default features 下会变成未用告警或缺少符号的编译错误，all-features 的构建看不到这类问题。clippy 不链接最终二进制，插在两个 all-features 步骤之间不影响后面的 smoke。
 
-`clippy-backends` 紧随其后，对带后端 feature 的包逐个后端单独跑 library 的 clippy（`--no-default-features --features <backend>`，`-D warnings`）：`kxed-plugin-seaorm` 的 `postgres`、`mysql`、`sqlite`，`kxed-plugin-auth` 与 `kxed-plugin-session` 的 `storage-postgres`、`storage-mysql`、`storage-sqlite`（session 另有 `storage-redis`），`kxed-task` 的 `storage-postgres`、`storage-mysql`、`storage-sqlite`、`storage-redis`，facade 的 `seaorm-postgres`、`seaorm-mysql`、`seaorm-sqlite`。workspace 里别的成员会打开 sqlite 等后端，前两步 clippy 里 feature 合并之后，只在单后端下出现的 cfg 告警（如只开 `mysql` 的 seaorm）看不到。
+`clippy-backends` 紧随其后，对带后端 feature 的包逐个后端单独跑 library 的 clippy（`--no-default-features --features <backend>`，`-D warnings`）：`kxed-plugin-seaorm` 的 `postgres`、`mysql`、`sqlite`，`kxed-plugin-auth` 与 `kxed-plugin-session` 的 `storage-postgres`、`storage-mysql`、`storage-sqlite`（session 另有 `storage-redis`），`kxed-task` 的 `storage-postgres`、`storage-mysql`、`storage-sqlite`、`storage-redis`，facade 的 `seaorm-postgres`、`seaorm-mysql`、`seaorm-sqlite`、`task-postgres`、`task-mysql`、`task-redis`，`kxed-livecell-fly` 的 `seaorm-postgres`、`seaorm-mysql`、`seaorm-sqlite`。workspace 里别的成员会打开 sqlite 等后端，前两步 clippy 里 feature 合并之后，只在单后端下出现的 cfg 告警（如只开 `mysql` 的 seaorm）看不到。
 
-清单在 `tools/xtask/src/gate/backend_clippy.rs`，全部组合跑完再汇总失败；它与前两步共用 `target/`，各组合的中间产物按哈希并存。
+清单在 `tools/xtask/src/gate/backend_clippy.rs`，全部组合跑完再汇总失败；xtask 用例反向核对：自己打开外部驱动的 postgres、mysql、sqlite 类 feature 有两个以上的 workspace 成员必须在清单里，并逐个列出这些 feature，只转发给别的成员的 feature 由被转发的包覆盖。它与前两步共用 `target/`，各组合的中间产物按哈希并存。
 
 测试分两步：`test-build` 用 `--no-run` 只构建全部测试 binary，`test` 用同一组参数运行，cargo 判定产物已是最新后直接进入执行，两段分别计时。`kxed-smoke` 以 all-features 构建时编入 `task-postgres`、`task-mysql`、`task-redis` 三个驱动，`crates/smoke/tests/cli/storage_outage.rs` 随之运行，它只用回环端口，不需要真实库；单独运行的命令见 [kxed-smoke README](crates/smoke/README.md)。
 
@@ -293,7 +295,7 @@ example check、`guide-check`、`smoke-build` 与三个 smoke 都用 default fea
 | `fuzz-check` | 15s（第 54 轮） | `cluster-smokes` | 26s（`task-cluster-smoke` 最长，第 54 轮） |
 | `clippy` | 20s | `browser-regression` | 26s（第 54 轮） |
 | `clippy-default` | 21s（第 54 轮） | 合计 | 约 14 分钟 |
-| `clippy-backends` | 135s（含首次编译各组合，第 63 轮） | | |
+| `clippy-backends` | 增量耗时未测（第 63 轮的 135s 含首次编译各组合，之后又加了 Fly 与 facade `task-*` 组合） | | |
 | `test-build` | 44s | | |
 | `test` | 93s（第 54 轮） | | |
 
@@ -401,7 +403,7 @@ cargo xtask reliability
 | 步骤 | 前提 |
 |---|---|
 | `freeze-linux` | Linux；以 `cargo clippy -p kxed --features testing --lib --tests -- -D warnings`、`cargo nextest run -p kxed --features testing --lib -E 'test(/testing::freeze/)'` 与 `cargo test -p xtask freeze` 编译并运行冻结前读 `/proc` 的写锁检查，后面各步的冻结都依赖它 |
-| `resident-orchestrator` | release 构建；Resident 稳态、冻结、crash 接管与分区场景，见 [BENCH 第 3.5 节](docs/BENCH.md) |
+| `resident-orchestrator` | release 构建；Resident 稳态、冻结、crash 接管与分区场景，见 [BENCH 第 3.5 节](docs/BENCH.md#35-resident-多进程门禁) |
 | `task-partition` | `KXED_BENCH_TASK_DATABASE_URL` 指向共享数据库；网络切断需要 docker 或 ssh 放置的 netfilter；数据源分区只在 docker 放置下运行，URL 主机必须是数据源在放置网络上的 IPv4 地址 |
 | `db-outage` | docker；黑洞故障需要 `KXED_DB_OUTAGE_NETFILTER_IMAGE`；覆盖 Fred 的 `TCP_USER_TIMEOUT` 需要 Linux 上以 `KXED_DB_OUTAGE_DOCKER_NETWORK` 直连容器地址，见 [RELIABILITY 的 C4](docs/RELIABILITY.md#c4-数据源断连与恢复) |
 | `slow-disk` | Linux，root 或无密码 sudo；非 root 时挂载、冻结与卸载经 `sudo -n` 执行，挂载后把卷 chown 给当前用户 |

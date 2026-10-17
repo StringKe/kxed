@@ -38,6 +38,18 @@ pub(super) const BACKENDS: &[(&str, &str, &[&str])] = &[
     (
         "crates/kxed",
         "kxed",
+        &[
+            "seaorm-postgres",
+            "seaorm-mysql",
+            "seaorm-sqlite",
+            "task-postgres",
+            "task-mysql",
+            "task-redis",
+        ],
+    ),
+    (
+        "plugins/livecell/fly",
+        "kxed-livecell-fly",
         &["seaorm-postgres", "seaorm-mysql", "seaorm-sqlite"],
     ),
 ];

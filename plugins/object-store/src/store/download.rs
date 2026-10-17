@@ -6,7 +6,7 @@ use axum::response::Response;
 use object_store::path::Path;
 use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
 
-/// 浏览器内联显示也不会执行脚本的类型；HTML、SVG 与 `text/plain`（SVG 按内容判定为它）不在其中。
+/// 浏览器内联显示也不会执行脚本的类型；HTML、SVG、`text/xml` 与 `text/plain` 不在其中，SVG 按内容判定为后两者之一。
 const INLINE_TYPES: &[&str] = &[
     "image/png",
     "image/jpeg",
@@ -40,7 +40,7 @@ impl ObjectStoreClient {
     }
 
     /// 在页面里直接显示：`content_type` 是图片、PDF、音视频这类白名单类型时按它下发并带 `Content-Disposition: inline`，
-    /// 其余类型（含 HTML、SVG 与 `text/plain`）退回 `application/octet-stream` 加 `attachment`。`nosniff`、`Range` 与错误同 [`Self::download`]。
+    /// 其余类型（含 HTML、SVG、`text/xml` 与 `text/plain`）退回 `application/octet-stream` 加 `attachment`。`nosniff`、`Range` 与错误同 [`Self::download`]。
     pub async fn inline(
         &self,
         path: &Path,
@@ -193,6 +193,7 @@ mod tests {
         for refused in [
             "text/html",
             "image/svg+xml",
+            "text/xml",
             "text/plain",
             "application/octet-stream",
         ] {

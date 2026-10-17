@@ -42,3 +42,69 @@ fn every_listed_backend_is_a_feature_of_the_named_package() {
         }
     }
 }
+
+/// 本包自己打开外部驱动的 SQL 后端 feature。只转发给别的成员（`<member>/<feature>`、`dep:<member>`）的由被转发的包覆盖。
+fn own_sql_backends<'a>(features: &'a toml::Table, members: &[String]) -> Vec<&'a str> {
+    let external = |entry: &str| {
+        let dependency = match entry.strip_prefix("dep:") {
+            Some(name) => Some(name),
+            None => entry
+                .split_once('/')
+                .map(|(name, _)| name.trim_end_matches('?')),
+        };
+        dependency.is_some_and(|name| !members.iter().any(|member| member == name))
+    };
+    features
+        .iter()
+        .filter(|(name, _)| {
+            let last = name.rsplit('-').next().unwrap_or_default();
+            ["postgres", "mysql", "sqlite"].contains(&last)
+        })
+        .filter(|(_, entries)| {
+            let entries = entries.as_array().map(Vec::as_slice).unwrap_or_default();
+            entries.iter().filter_map(toml::Value::as_str).any(external)
+        })
+        .map(|(name, _)| name.as_str())
+        .collect()
+}
+
+fn manifest(dir: &str) -> toml::Table {
+    let path = support::workspace_root().join(dir).join("Cargo.toml");
+    std::fs::read_to_string(path).unwrap().parse().unwrap()
+}
+
+#[test]
+fn every_member_with_two_or_more_sql_backends_is_linted_per_backend() {
+    let workspace = manifest("");
+    let dirs: Vec<&str> = workspace["workspace"]["members"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(toml::Value::as_str)
+        .collect();
+    let manifests: Vec<(&str, toml::Table)> =
+        dirs.iter().map(|dir| (*dir, manifest(dir))).collect();
+    let names: Vec<String> = manifests
+        .iter()
+        .filter_map(|(_, manifest)| manifest["package"]["name"].as_str().map(str::to_owned))
+        .collect();
+    for (member, manifest) in &manifests {
+        let Some(features) = manifest.get("features").and_then(toml::Value::as_table) else {
+            continue;
+        };
+        let backends = own_sql_backends(features, &names);
+        if backends.len() < 2 {
+            continue;
+        }
+        let listed = BACKENDS.iter().find(|(dir, _, _)| dir == member);
+        let Some((_, package, linted)) = listed else {
+            panic!("{member} declares the backends {backends:?}; add it to BACKENDS in gate/backend_clippy.rs");
+        };
+        for backend in backends {
+            assert!(
+                linted.contains(&backend),
+                "{package} declares {backend} but BACKENDS does not lint it alone"
+            );
+        }
+    }
+}

@@ -54,7 +54,7 @@ Successful admission means the framework has taken on the work defined by the co
 
 A cancellation request can race with the commit of the final state. A timeout only means the caller got no result within its deadline; it cannot prove that no business side effect happened. At-least-once execution requires handlers to stay idempotent with stable business keys.
 
-Insufficient capacity returns `Busy`, 503 or the bounded error of the protocol. Applications should bound the number of retries and the total deadline instead of hiding overload behind unbounded queues. Public error semantics are in the [SPEC](../SPEC.md), capacity and time budgets in [BENCH](../BENCH.md).
+Insufficient capacity returns `Busy`, 503 or the bounded error of the protocol. Applications should bound the number of retries and the total deadline instead of hiding overload behind unbounded queues. Public error semantics are in the [SPEC](../SPEC.md), capacity and time budgets in [LIMITS](../LIMITS.md).
 
 ## Composition and lifecycle
 

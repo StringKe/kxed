@@ -16,4 +16,4 @@ cargo xtask default-process-smoke
 6. 检查 `kxed_fabric_live_nodes=1`、`kxed_fabric_sessions=0` 两个 `/metrics` 指标。
 7. 分别向 full-backend 和 hello 两个进程发送 SIGTERM，要求各自在 20 秒内以 code 0 退出。hello 验证默认 HTTP 响应体、没有 Task 声明时的 `down --force` 与 `up`（工作目录下出现 `kxed-maintenance` 文件，`/` 回 503，`up` 后回 200）与 SIGTERM 退出，不启动业务协议或 Fabric 端口。
 
-本目录只做 `N=1` 单进程验证：覆盖单个零环境进程的默认端口、协议 round-trip 与退出行为，不启动第二个节点、不验证跨进程放置、接管或路由。多进程验证不在本目录：Resident owner 的 SIGKILL 与 SIGSTOP 接管由 `benchmark/` 的 `kxed-resident-orchestrator` 承担（[`docs/BENCH.md`](../../docs/BENCH.md) 第 3.5 节）；真实 full-backend 进程上的业务场景与故障注入由 `cargo xtask rooms-cluster`、`mixed-cluster`、`fly-cluster`、`db-outage`、`disk-full`、`slow-disk` 承担，命令表见 [`tools/xtask/README.md`](../../tools/xtask/README.md)。
+本目录只做 `N=1` 单进程验证：覆盖单个零环境进程的默认端口、协议 round-trip 与退出行为，不启动第二个节点、不验证跨进程放置、接管或路由。多进程验证不在本目录：Resident owner 的 SIGKILL 与 SIGSTOP 接管由 `benchmark/` 的 `kxed-resident-orchestrator` 承担（[`docs/BENCH.md` 第 3.5 节](../../docs/BENCH.md#35-resident-多进程门禁)）；真实 full-backend 进程上的业务场景与故障注入由 `cargo xtask rooms-cluster`、`mixed-cluster`、`fly-cluster`、`db-outage`、`disk-full`、`slow-disk` 承担，命令表见 [`tools/xtask/README.md`](../../tools/xtask/README.md)。

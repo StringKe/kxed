@@ -31,7 +31,7 @@ while let Some(part) = form.next_part(&rule).await? {
 
 part 头带 `filename` 的是 `FormPart::File`，其余是 `FormPart::Text`。客户端去掉 `filename` 的上传只会以文本出现，handler 按 `FormPart::File` 取文件就不会把它当文件存下。文本字段整读成字符串，不是 UTF-8 时是 400 `invalid_multipart`。
 
-文件类型由 `detect_mime` 按内容前 8 KiB 用 `infer` 判定，part 头里自报的 `Content-Type` 只经 `declared_content_type()` 给出。HTML、XML 判为 `text/html`、`text/xml`；其余认不出的 UTF-8 文本（含 SVG、CSV）判为 `text/plain`，非文本判为 `application/octet-stream`，所以 `image/*` 不会放行 SVG。装了 `I18nPlugin` 时，类型拒绝的文案按 `validation-file-type` 改写，与 `Valid` 同一套协商。
+文件类型由 `detect_mime` 按内容前 8 KiB 用 `infer` 判定，part 头里自报的 `Content-Type` 只经 `declared_content_type()` 给出。HTML、以 `<?xml` 开头的 XML（含带声明的 SVG）判为 `text/html`、`text/xml`；其余认不出的 UTF-8 文本（含不带声明的 SVG、CSV）判为 `text/plain`，非文本判为 `application/octet-stream`，所以 `image/*` 不会放行任何一种 SVG。装了 `I18nPlugin` 时，类型拒绝的文案按 `validation-file-type` 改写，与 `Valid` 同一套协商。
 
 fuzz target `http_multipart`（`fuzz/src/upload.rs`）把任意字节当作固定 boundary 的请求体，按带字段规则的 `FileRule` 读到底，断言不 panic、读出的文件不超过所属字段的上限、错误码只在上表与 `invalid_multipart`、`invalid_body` 之内，并核对 `detect_mime` 只看前 8 KiB。
 

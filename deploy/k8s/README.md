@@ -263,7 +263,7 @@ Pod 进入 terminating 时，kubelet 执行 preStop 与 endpoint controller 摘�
 
 各 Deployment 的 `limits.memory: 512Mi` 是示例起点，低于下面公式在默认预算下算出的值：它假定各项预算不会同时打满。超过 limit 的 Pod 会被 OOMKill，它持有的 Task 在租约到期后由其他合格实例接管。
 
-框架持有的内存都有上限，[`docs/BENCH.md`](../../docs/BENCH.md) 中 Task graph、Task ready、进程 outbound、Event subscriber、Presence route 等上限各自独立成立。下表列出这些预算，值是框架持有字节的上限，不是常驻用量：
+框架持有的内存都有上限，[`docs/LIMITS.md`](../../docs/LIMITS.md#1-有界资源) 中 Task graph、Task ready、进程 outbound、Event subscriber、Presence route 等上限各自独立成立。下表列出这些预算，值是框架持有字节的上限，不是常驻用量：
 
 | 预算 | 配置键 | 默认上限 | 出处 |
 |---|---|---|---|
@@ -331,13 +331,13 @@ PodDisruptionBudget 约束 node drain 这类自愿驱逐，滚动更新不受它
 
 该不变量不计入已收到 SIGTERM 但仍在 gossip 里的 Terminating Pod，因为 Deployment controller 只保证非 Terminating 的 Pod 数不超过 `replicas + maxSurge`。这一段尾项由运行期的 `kxed_fabric_placement_quorum_undersized` 与 `KxedPlacementQuorumUndersized` 告警兜底。Terminating Pod 收到 SIGTERM 后广播 Departing，各成员见过的活节点高水位随之回落，正常滚动结束后告警自行熄灭；被 SIGKILL 或 OOMKill 的 Pod 不发 Departing，rollout 完成后由应用调用一次 `Running::reset_fabric_peak_live_nodes()`，或逐个重启 Pod，见 [`deploy/observability`](../observability/README.md)。
 
-`app` 这套滚动顺序（逐个副本先摘除再 SIGTERM，退出后同位替换）的进程侧行为由 `cargo xtask shutdown-load` 在本机三个 full-backend 进程上运行：全程负载只见 200，被替换进程 20 秒内以 0 退出，替换前提交的持久 Task 全部成功。它用进程内列表代替 Service endpoint，不覆盖 kube-proxy 与 Ingress 的摘除传播、探针周期和调度。真实集群上的同一顺序由 `cargo xtask k8s-rolling` 运行：它构建 image，创建独占的单节点 kind 集群 `kxed-rolling`（宿主端口映射到 NodePort，不改动默认 kubeconfig），用 `kustomize-prepare` 准备 PostgreSQL、Redis 与 Secret 后原样 apply 本目录的 `app`，宿主经 NodePort 持续请求并提交持久 Task 时执行 `kubectl rollout restart deployment/kxed`；要求全部请求为 200、持久 Task 全部成功、旧 Pod 退出码 0 且从删除请求到退出落在 preStop 与 `terminationGracePeriodSeconds` 之间、EndpointSlice 摘除早于 preStop 结束，结束或失败都删除集群。两者的代表范围见 [`docs/BENCH.md`](../../docs/BENCH.md) 第 4 节。
+`app` 这套滚动顺序（逐个副本先摘除再 SIGTERM，退出后同位替换）的进程侧行为由 `cargo xtask shutdown-load` 在本机三个 full-backend 进程上运行：全程负载只见 200，被替换进程 20 秒内以 0 退出，替换前提交的持久 Task 全部成功。它用进程内列表代替 Service endpoint，不覆盖 kube-proxy 与 Ingress 的摘除传播、探针周期和调度。真实集群上的同一顺序由 `cargo xtask k8s-rolling` 运行：它构建 image，创建独占的单节点 kind 集群 `kxed-rolling`（宿主端口映射到 NodePort，不改动默认 kubeconfig），用 `kustomize-prepare` 准备 PostgreSQL、Redis 与 Secret 后原样 apply 本目录的 `app`，宿主经 NodePort 持续请求并提交持久 Task 时执行 `kubectl rollout restart deployment/kxed`；要求全部请求为 200、持久 Task 全部成功、旧 Pod 退出码 0 且从删除请求到退出落在 preStop 与 `terminationGracePeriodSeconds` 之间、EndpointSlice 摘除早于 preStop 结束，结束或失败都删除集群。两者的代表范围见 [可靠性场景的停机、滚动发布与新旧版本混跑](../../docs/RELIABILITY.md#停机滚动发布与新旧版本混跑)。
 
 滚动更新只适用于 wire 兼容的 release。跨越 Fabric Hello version（见 [Fabric 传输](../../docs/FABRIC-TRANSPORT.md)）或其他不兼容 wire 变更时，新旧 Pod 之间建不成 session：第一个新 Pod 连不上任何旧 Pod，冷启动时放置面从未收敛，`/readyz` 一直返回 503，rollout 停在第一个 Pod 直到 `progressDeadlineSeconds`。这类 release 必须整批替换：在停服窗口内先把 overlay 内全部 Deployment 缩到 0，等旧 Pod 全部退出，再 apply 新 overlay，由它恢复副本数。版本不一致时两侧都写 warn 日志并累加 `kxed_fabric_hello_version_mismatch_total`，rollout 卡住时先查这个计数。
 
 Task 执行信封格式（`ENVELOPE_FORMAT`）变化同样必须整批替换，但不触发上面的自我保护：新旧 Pod 能组成集群、`/readyz` 照常 200，rollout 会一路走完，混跑期间旧 Pod 领到新格式的 Task 记录不执行，这些 Task 一直等待；新 Pod 照常读前一个格式。这类 release 先让待执行与重试中的 Task 跑完，再按上面的命令整批替换；判断依据见 [deploy 的回退表](../README.md#回退到上一版-binary)。滚动中出现这种情况时，`kxed_task_unexplained_records_total{outcome="foreign_format"}` 持续增长、告警 `KxedTaskForeignFormatReleased` 成立，error 日志写明记录与本进程的格式号。
 
-新旧版本混跑由 `cargo xtask upgrade-mix` 在本机 docker 上验证：上一份收口 revision 与 HEAD 的 full-backend image 共用一份 SQLite Task 库，`HELLO_VERSION` 与 `ENVELOPE_FORMAT` 都相同时逐台替换；Hello 不同时确认新进程报出版本不一致且一直不就绪后整批替换；只有信封格式不同时先让在途 Task 跑完再整批替换。判据与代表范围见 [`docs/BENCH.md`](../../docs/BENCH.md) 第 4 节。
+新旧版本混跑由 `cargo xtask upgrade-mix` 在本机 docker 上验证：上一份收口 revision 与 HEAD 的 full-backend image 共用一份 SQLite Task 库，`HELLO_VERSION` 与 `ENVELOPE_FORMAT` 都相同时逐台替换；Hello 不同时确认新进程报出版本不一致且一直不就绪后整批替换；只有信封格式不同时先让在途 Task 跑完再整批替换。判据与代表范围见 RELIABILITY 的 [停机、滚动发布与新旧版本混跑](../../docs/RELIABILITY.md#停机滚动发布与新旧版本混跑)。
 
 ```bash
 kubectl -n kxed scale deployment -l app.kubernetes.io/name=kxed-example-full-backend --replicas=0

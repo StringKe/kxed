@@ -25,6 +25,7 @@ mod config_keys_tests;
 mod config_names;
 mod curl;
 mod diagnostics;
+mod doc_index;
 mod doc_names;
 mod enum_tables;
 #[cfg(test)]
@@ -102,6 +103,7 @@ mod sources_tests;
 mod spec_modules;
 #[cfg(test)]
 mod spec_modules_tests;
+mod table_columns;
 #[cfg(test)]
 mod tests;
 mod tools;
@@ -253,6 +255,8 @@ fn check(root: &Path, tracked: &Tracked, known: &BTreeSet<String>) -> Result<Vec
     failures.extend(verification_unknowns::run(root, tracked)?);
     failures.extend(naming_exceptions::run(root, tracked)?);
     failures.extend(doc_names::run(tracked));
+    failures.extend(doc_index::run(root, tracked)?);
+    failures.extend(table_columns::run(root, tracked)?);
     failures.extend(env_names::run(root, tracked)?);
     failures.extend(config_names::run(root, tracked)?);
     failures.extend(code_names::run(root, tracked)?);

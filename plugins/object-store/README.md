@@ -80,7 +80,7 @@ async fn invoice(ctx: AppCtx, headers: HeaderMap) -> Result<axum::response::Resp
 
 文件名只用于展示，对象 key 由服务端生成。
 
-`inline(path, content_type, &headers)` 让浏览器在页面里直接显示：`content_type` 是 `image/png`、`image/jpeg`、`image/gif`、`image/webp`、`image/avif`、`application/pdf`、`audio/mpeg`、`audio/ogg`、`audio/wav`、`audio/x-wav`、`audio/webm`、`video/mp4`、`video/webm`、`video/ogg` 之一时（比较时忽略 `;` 之后的参数与大小写）按它下发并带 `Content-Disposition: inline`；其余类型（含 `text/html`、SVG 与 `text/plain`，按内容判定时 SVG 是 `text/plain`）退回 `application/octet-stream` 加 `attachment`。`content_type` 用上传时按内容判定、随 key 落库的 `StoredFile::mime`，不用浏览器声明的值。`nosniff`、`Range` 与错误同 `download`，视频拖动进度条与断点续传都走单段 `Range`。
+`inline(path, content_type, &headers)` 让浏览器在页面里直接显示：`content_type` 是 `image/png`、`image/jpeg`、`image/gif`、`image/webp`、`image/avif`、`application/pdf`、`audio/mpeg`、`audio/ogg`、`audio/wav`、`audio/x-wav`、`audio/webm`、`video/mp4`、`video/webm`、`video/ogg` 之一时（比较时忽略 `;` 之后的参数与大小写）按它下发并带 `Content-Disposition: inline`；其余类型（含 `text/html`、SVG、`text/xml` 与 `text/plain`；按内容判定时不带 XML 声明的 SVG 是 `text/plain`，以 `<?xml` 开头的是 `text/xml`）退回 `application/octet-stream` 加 `attachment`。`content_type` 用上传时按内容判定、随 key 落库的 `StoredFile::mime`，不用浏览器声明的值。`nosniff`、`Range` 与错误同 `download`，视频拖动进度条与断点续传都走单段 `Range`。
 
 ### 公开与私有对象
 

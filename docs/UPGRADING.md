@@ -5391,7 +5391,7 @@ rg -n 'FieldViolation|\.params\(\)|HELLO_VERSION' -g '*.rs'
 
 引入提交：`8f534737`（2026-10-13）
 
-`kxed-plugin-livecell` 读完上传字节后按内容前 8 KiB 判定类型（`kxed_core::detect_mime`，与 `Multipart::next_part` 同一判定），交给 `UploadHandler` 的 `UploadRequest::content_type` 是判定值，不再是浏览器申报的 `X-Kxed-Upload-Type`。CSV、JSON、SVG 判为 `text/plain`，HTML 判为 `text/html`，认不出的二进制判为 `application/octet-stream`。`ObjectStoreUploads` 存下的类型与上传响应里的 `UploadedFile.content_type` 随之变化。
+`kxed-plugin-livecell` 读完上传字节后按内容前 8 KiB 判定类型（`kxed_core::detect_mime`，与 `Multipart::next_part` 同一判定），交给 `UploadHandler` 的 `UploadRequest::content_type` 是判定值，不再是浏览器申报的 `X-Kxed-Upload-Type`。CSV、JSON 与不带 XML 声明的 SVG 判为 `text/plain`，以 `<?xml` 声明开头的 SVG 与其他 XML 判为 `text/xml`，HTML 判为 `text/html`，认不出的二进制判为 `application/octet-stream`。`ObjectStoreUploads` 存下的类型与上传响应里的 `UploadedFile.content_type` 随之变化。
 
 ```bash
 rg -n 'content_type' -g '*.rs'

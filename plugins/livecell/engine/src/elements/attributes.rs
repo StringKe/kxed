@@ -1,6 +1,6 @@
+use super::names::validate_name;
 use crate::escape_attribute;
 use std::collections::BTreeMap;
-use std::fmt::{Display, Formatter};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum AttributeValue {
@@ -253,40 +253,6 @@ impl HtmlAttributes {
     }
 }
 
-#[non_exhaustive]
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct AttributeNameError(String);
-
-impl Display for AttributeNameError {
-    fn fmt(&self, formatter: &mut Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str(&self.0)
-    }
-}
-
-impl std::error::Error for AttributeNameError {}
-
-/// 按 HTML 规范的属性名字符集拒绝控制字符、空白、`" ' > / =` 与 noncharacter；
-/// `/` 会被 tokenizer 当成自闭合标记而截断名称，控制字符不属于空白却同样破坏标签。
-pub(crate) fn validate_name(name: &str) -> Result<(), AttributeNameError> {
-    if name.is_empty()
-        || name.chars().any(|character| {
-            character.is_whitespace()
-                || character.is_control()
-                || is_noncharacter(character)
-                || matches!(character, '=' | '>' | '"' | '\'' | '<' | '/')
-        })
-    {
-        Err(AttributeNameError(name.to_string()))
-    } else {
-        Ok(())
-    }
-}
-
-fn is_noncharacter(character: char) -> bool {
-    let code = u32::from(character);
-    (0xFDD0..=0xFDEF).contains(&code) || code & 0xFFFE == 0xFFFE
-}
-
 /// HTML 的 boolean 属性只看是否存在，唯一的关闭写法是显式取值 `false`，与 `spellcheck` 这类枚举属性的取值一致。
 fn boolean_attribute(value: &str) -> bool {
     !value.eq_ignore_ascii_case("false")
@@ -338,13 +304,5 @@ mod tests {
     #[should_panic(expected = "invalid HTML attribute name")]
     fn rejects_attribute_names_that_can_break_a_tag() {
         let _ = HtmlAttributes::new().attr("x on", "bad");
-    }
-
-    #[test]
-    fn rejects_slash_control_and_noncharacter_names() {
-        for name in ["a/b", "a\u{0}b", "a\u{7f}", "a\u{fdd0}", "a\u{1fffe}"] {
-            assert!(validate_name(name).is_err(), "{name:?}");
-        }
-        assert!(validate_name("x-on:click.prevent").is_ok());
     }
 }

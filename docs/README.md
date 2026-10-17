@@ -50,6 +50,8 @@ kxed 使用同一份 Rust 业务代码、同一个 binary 和同一套 API 运�
 | 定位职责、依赖方向和测试归属 | [仓库布局](LAYOUT.md) |
 | 给类型、方法、配置键、错误码、指标、命令和文件起名 | [命名规范](NAMING.md) |
 | 理解 Fabric 的内部传输 | [Fabric transport](FABRIC-TRANSPORT.md) |
+| 评估 Fabric 重构候选与验证条件 | [Fabric 重构评估](FABRIC-REVIEW.md) |
+| 对照外部框架的性能架构 | [性能架构对照调研](PERF-ARCHITECTURE-SURVEY.md) |
 | 编写第三方 Plugin | [Plugin 指南](PLUGIN.md) |
 | 从零实现 Fly CRUD 应用 | [Fly 教程](FLY-GUIDE.md) |
 | 扩展字段、列、详情、Widget 和浏览器插件 | [SDUI 扩展指南](LIVECELL-COMPONENT.md) |
@@ -103,11 +105,12 @@ kxed 由单人维护。接手维护或做较大改动前，按下表取得上下
 | 段落重复、细节归属、段落上限、教程页结构 | `repetition.rs`、`ownership.rs`、`paragraph_length.rs`、`guide_pages.rs` |
 | 故障矩阵的证据格、验收记录里没有结论的行到已知问题的链接、已知问题的行锚点 | `fault_matrix.rs`、`verification_unknowns.rs`、`known_issues.rs` |
 | 命名规范：例外表、文档与脚本文件名、环境变量、配置键、错误码、指标名、命令末段动词 | `naming_exceptions.rs`、`doc_names.rs`、`env_names.rs`、`config_names.rs`、`code_names.rs`、`metric_names.rs`、`command_verbs.rs` |
+| 表格每行的单元格数等于表头列数、`docs/` 下每篇文档都在本索引登记 | `table_columns.rs`、`doc_index.rs` |
 | 本表、贡献指南的规则模块表、打印的规则清单与规则模块一一对应 | `rule_tables.rs` |
 
 按子系统的阅读顺序：
 
-- Fabric：[运行模型](MODEL.md) -> [Fabric transport](FABRIC-TRANSPORT.md) -> [实现设计](DESIGN.md) 的 Fabric 章节 -> [性能与容量验收](BENCH.md) 的多进程门禁。
+- Fabric：[运行模型](MODEL.md) -> [Fabric transport](FABRIC-TRANSPORT.md) -> [实现设计](DESIGN.md) 的 Fabric 章节 -> [性能与容量验收](BENCH.md) 的多进程门禁 -> [Fabric 重构评估](FABRIC-REVIEW.md)。
 - Task 存储：[Task README](../capabilities/task/README.md) -> [Task 存储协议](../capabilities/task/STORAGE.md) -> [Redis 存储](../capabilities/task/REDIS.md) -> [贡献指南](../CONTRIBUTING.md) 的本地测试服务与真实库轮次。
 - Livecell：[Livecell runtime](LIVECELL.md) -> [SDUI 组件](SDUI.md) -> [Fly 应用层](FLY.md) -> [Fly 设计规范](FLY-DESIGN.md) -> [SDUI 扩展指南](LIVECELL-COMPONENT.md)。
 

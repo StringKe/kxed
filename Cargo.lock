@@ -3518,6 +3518,7 @@ name = "kxed-plugin-templates"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "garde",
  "http-body-util",
  "kxed-core",
  "minijinja",

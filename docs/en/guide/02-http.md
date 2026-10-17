@@ -208,6 +208,8 @@ When the order can be changed, putting the call that may be overloaded before th
 
 Structural validation of request bodies uses the facade feature `validate`: write the parameter as `kxed::http::extract::Valid<Json<T>>` and declare the rules on `T` with garde's derive; failure returns 422 `validation_failed`.
 
+For a server-rendered form that shows field errors and the submitted input again after a failed validation, see [re-rendering after a failed form validation in the templates README](../../../plugins/templates/README.md#表单校验失败后重渲染).
+
 garde's derive expands to `::garde`, so an application that enables this feature also depends directly on the same version of `garde`, following `[workspace.dependencies]` in kxed's root `Cargo.toml` (currently 0.23, written as `garde = { version = "0.23", features = ["derive"] }`); a different version fails to compile with a garde trait mismatch. The complete form is `POST /signup` in [examples/http-features](../../../examples/http-features/README.md).
 
 ## Route groups and scoped middleware
@@ -378,7 +380,7 @@ When a test needs to set a configuration key, write `kxed::testing::config().wit
 
 `TestApp` dereferences to `Running`, so `running.require_state::<T>()` and `running.app()` work as usual. With SecurityPlugin registered, cookie-carrying writes need a same-origin `Origin`; `session_client()` adds it. `cargo test` runs the tests of one binary in one process, so their `TestApp`s queue in start order; `cargo nextest run` runs each test in its own process and they do not queue, so use it when there are many tests.
 
-Tasks and Events really run in tests, so asserting on them needs no fakes: when the handler returns `handle.id()`, the test waits for the result with `running.app().lookup_task::<T>(&id).await?.output().await?`; for an Event, assert the business state its subscriber wrote, polling with `kxed::testing::EVENT_LIMIT` as the upper bound.
+Tasks and Events really run in tests, so asserting on them needs no fakes: when the handler returns `handle.id()`, the test reads the id string `id` from the response body and waits for the result with `running.app().lookup_task::<T>(&id).await?.output().await?` (a `TaskId` is passed by value, a string by reference); for an Event, assert the business state its subscriber wrote, polling with `kxed::testing::EVENT_LIMIT` as the upper bound.
 
 Multi-process behaviour uses `kxed::testing::TestCluster` (Unix only): `TestCluster::builder(binary).nodes(3).start()` starts 3 processes from the same binary, and `kill`, `stop`, `resume`, `restart` and `wait_live_nodes` inject faults and wait for membership to converge.
 

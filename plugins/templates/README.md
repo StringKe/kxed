@@ -43,6 +43,40 @@ let plugin = TemplatesPlugin::new().with_env(|env| {
 
 框架不按模板渲染错误：`AppErr` 带 code 时是 JSON，不带时是纯文本。服务端渲染的站点要 HTML 错误页时分两处接：没有匹配的路由用 `router.fallback(handler)`，在 handler 里 `ctx.render_template("errors/404.html", ..)` 并返回 404；handler 返回的 4xx、5xx 在顶层 `router.layer(kxed::axum::middleware::from_fn(..))` 里处理，中间件参数可以直接取 `AppCtx`（写法见 `Router::layer` 的 rustdoc），先 `next.run(request)` 拿到响应，请求的 `Accept` 含 `text/html` 且状态码不低于 400 时，按状态码渲染 `errors/<status>.html` 并保留原状态码，其余响应原样返回。中间件只看得到状态码，看不到 `AppErr` 的 code，需要按 code 区分时由 handler 自己渲染页面。
 
+## 表单校验失败后重渲染
+
+`Valid<Form<T>>` 的拒绝固定是 422 JSON，请求体也已读完，拿不回原输入。服务端渲染的表单要带字段错误与原输入重新显示时，参数写 `Form<T>`，在 handler 里调用 garde 的 `validate()`，失败时用 `kxed_core::validation_error` 把报告转成逐条 `FieldViolation`，按字段收成 map，和原输入一起交给模板，返回 422 的 HTML。这样拿到的字段文案是 garde 的英文原文，不经 `I18nPlugin` 改写。
+
+```rust
+use axum::response::{IntoResponse, Redirect, Response};
+use garde::Validate;
+use kxed_core::{validation_error, AppCtx, AppErr, Form, StatusCode};
+use kxed_plugin_templates::AppCtxTemplates;
+use std::collections::BTreeMap;
+
+#[derive(serde::Deserialize, serde::Serialize, garde::Validate)]
+struct Signup {
+    #[garde(length(min = 3, max = 32))]
+    username: String,
+}
+
+async fn signup(ctx: AppCtx, Form(input): Form<Signup>) -> Result<Response, AppErr> {
+    let Err(report) = input.validate() else {
+        return Ok(Redirect::to("/welcome").into_response());
+    };
+    let mut errors: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for violation in validation_error(&report).violations() {
+        let messages = errors.entry(violation.field().to_owned()).or_default();
+        messages.push(violation.message().to_owned());
+    }
+    let context = serde_json::json!({ "errors": errors, "old": input });
+    let page = ctx.render_template("signup.html", context)?;
+    Ok((StatusCode::UNPROCESSABLE_ENTITY, page).into_response())
+}
+```
+
+模板里用 `{{ old.username }}` 回填输入框，用 `{% for message in errors.username %}` 列出该字段的错误。先重定向再显示的写法（Laravel `back()->withErrors()`）把错误与原输入写进 session，下一次 GET 读出即删除，做法同 [SPEC 能力边界](../../docs/SPEC.md#11-能力边界) 的 session 闪存一行。
+
 ## Config
 
 | key | default | contract |

@@ -22,7 +22,7 @@
 
 | 能力 | 故障 | SQLite | PostgreSQL | MySQL | TiDB | Redis | Valkey |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Task、Cron 与 durable 发布（应用层，`cargo xtask db-outage`） | 停机、冻结、黑洞 | 不适用 | [PASS](verification/2026-10-13-70dbdb63-r49-r5.md) | [PASS](verification/2026-10-13-70dbdb63-r49-r5.md) | [PASS](verification/2026-10-13-70dbdb63-r49-r5.md) | [PASS](verification/2026-10-13-70dbdb63-r49-r5.md) | [PASS](verification/2026-10-13-70dbdb63-r49-r5.md) |
+| Task、Cron 与 durable 发布（应用层，`cargo xtask db-outage`；504 按原键重提这条判据没有触发过，见 [commit-unknown-resubmit-untriggered](KNOWN-ISSUES.md#commit-unknown-resubmit-untriggered)） | 停机、冻结、黑洞 | 不适用 | [PASS](verification/2026-10-13-70dbdb63-r49-r5.md) | [PASS](verification/2026-10-13-70dbdb63-r49-r5.md) | [PASS](verification/2026-10-13-70dbdb63-r49-r5.md) | [PASS](verification/2026-10-13-70dbdb63-r49-r5.md) | [PASS](verification/2026-10-13-70dbdb63-r49-r5.md) |
 | Task 存储（存储层，`task-sql-pause` 与 `task-kv`） | 冻结 | 不适用 | [PASS](verification/2026-10-16-f0482c3f-naming-c.md#结果) | [PASS](verification/2026-10-16-f0482c3f-naming-c.md#结果) | [UNKNOWN](KNOWN-ISSUES.md#tidb-freeze-blackhole) | [PASS](verification/2026-10-16-f0482c3f-naming-c.md#结果) | [PASS](verification/2026-10-16-56fa3a56-naming-b.md#结果) |
 | Task 存储（存储层，`task-sql-blackhole`） | 黑洞 | 不适用 | [PASS](verification/2026-10-16-f0482c3f-naming-c.md#结果) | [PASS](verification/2026-10-16-f0482c3f-naming-c.md#结果) | [UNKNOWN](KNOWN-ISSUES.md#tidb-freeze-blackhole) | 不适用 | 不适用 |
 | Task 存储（`task-sql-clock` 与 `task-kv`） | 服务器时钟跳变 | 不适用 | [PASS](verification/2026-10-16-f0482c3f-naming-c.md#结果) | [PASS](verification/2026-10-16-f0482c3f-naming-c.md#结果) | [UNKNOWN](KNOWN-ISSUES.md#tidb-task-clock-jump) | [UNKNOWN](KNOWN-ISSUES.md#redis-task-clock-jump) | [PASS](verification/2026-10-16-56fa3a56-naming-b.md#结果) |
@@ -75,7 +75,7 @@ SQLite 是本机文件，没有连接可停、可冻结或可断，停机、冻�
 | Search 同步 relay（`sync_processes`，业务库 MySQL 与 TiDB） | 同上 | 单机 docker | [UNKNOWN](KNOWN-ISSUES.md#search-relay-mysql-tidb) |
 | Cache 与 Security 限流（`redis-cluster`、`redis-sentinel` 轮次的 `topology` 用例） | 两个进程共享读写与计数时 kill 主节点，故障切换期间有界失败、之后恢复 | 单机 docker | [PASS](verification/2026-10-16-f0482c3f-naming-c.md#结果) |
 | 游戏房间（`cargo xtask rooms-cluster`，判据见 [RELIABILITY 的 C2](RELIABILITY.md#c2-游戏房间)） | N=1 冻结与 SIGKILL 后重启，N=3 SIGSTOP 与 SIGKILL | 本机真实进程 | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果) |
-| Fly 集群（`cargo xtask fly-cluster host` 与 `partition`） | owner SIGKILL、SIGSTOP、SIGTERM drain 与 Fabric 分区 | 单机 docker | [PASS](verification/2026-10-13-63179339-r49-r4.md) |
+| Fly 集群（`cargo xtask fly-cluster host` 与 `partition`） | owner SIGKILL、SIGSTOP、SIGTERM drain 与 Fabric 分区 | 单机 docker | [PASS](verification/2026-10-16-a0082c6e-naming-f.md#结果) |
 | 新旧版本混跑（`cargo xtask upgrade-mix`，含 cookie 登录、`LC_VERSION` 与 durable 投递） | 逐台替换与整批替换（`HELLO_VERSION` 或 `ENVELOPE_FORMAT` 不同） | 本机真实进程 | [UNKNOWN](KNOWN-ISSUES.md#upgrade-mix-envelope-format) |
 
 ## 网络分区

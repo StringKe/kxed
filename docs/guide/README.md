@@ -67,7 +67,10 @@
 | 使用表格、字段、动作与面板组件 | [SDUI 合同](../SDUI.md)，自定义字段与主题见 [扩展指南](../LIVECELL-COMPONENT.md) |
 | 给业务表加创建、修改与软删除的审计列，操作者取自 `current_actor()` | [审计字段](../AUDIT.md) |
 | 部署到容器、EC2 或 Kubernetes | [`deploy/`](../../deploy/README.md)，自有应用的镜像见 [打包自有应用](../../deploy/README.md#打包自有应用)，以及 [`README.md`](../../README.md#多进程与数据) 的「多进程与数据」 |
-| 定容量、看性能门槛和当前证据 | [`BENCH.md`](../BENCH.md) |
+| 查某个上限的数值与超限时的行为 | [容量与期限上限](../LIMITS.md) |
+| 看各场景当前实测的吞吐、延迟与资源占用 | [当前性能结果](../PERFORMANCE.md) |
+| 看性能与容量的验收方法和阈值 | [`BENCH.md`](../BENCH.md) |
+| 看进程崩溃、网络分区与数据源中断时的结局 | [可靠性场景](../RELIABILITY.md) |
 | 从一个进程扩到多个进程，换掉进程内的数据并核对配置 | [扩容指南](../SCALING.md) |
 | 跨机组网、PSK 轮换与跨版本 wire 兼容 | [Fabric 传输](../FABRIC-TRANSPORT.md) |
 | 升级 kxed 后按破坏性变化逐项迁移 | [升级指南](../UPGRADING.md) |

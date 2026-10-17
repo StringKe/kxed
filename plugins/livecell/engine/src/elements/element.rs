@@ -1,4 +1,5 @@
-use super::attributes::{validate_name, HtmlAttributes};
+use super::attributes::HtmlAttributes;
+use super::names::validate_name;
 use crate::Html;
 
 macro_rules! text_attribute {

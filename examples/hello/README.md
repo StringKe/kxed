@@ -17,16 +17,18 @@ cargo run --locked -p kxed-example-hello
 
 ```bash
 curl --fail http://127.0.0.1:8080/
-curl --fail http://127.0.0.1:8080/healthz
-curl --fail http://127.0.0.1:8080/readyz
+curl --fail --silent http://127.0.0.1:8080/healthz; echo
+curl --fail --silent http://127.0.0.1:8080/readyz; echo
 ```
 
 ## 预期输出
 
-第一条返回 `src/main.rs` 里那条路由的文本，后两条以 200 结束：
+第一条返回 `src/main.rs` 里那条路由的文本，后两条返回 200 与固定的响应体；两个运维端点的响应体不带换行，所以命令后接 `echo`：
 
 ```text
 hello from kxed
+ok
+ready
 ```
 
 ## 关键代码
@@ -35,7 +37,7 @@ hello from kxed
 
 ## 部署
 
-增加进程只改配置，不改代码。绑定非回环地址之前，先看 [打包自有应用](../../deploy/README.md#打包自有应用) 与 [扩容前后对照](../../docs/SCALING.md#扩容前后对照)：前者说明 hello 这类没有 cookie 会话的应用怎样设 management 端口与 `server.http.allow_without_security`，后者逐项列出多进程要改的配置。
+增加进程时 handler 不用改，要改的是配置与 Cargo feature（跨主机的 Task 存储要打开 `task-postgres` 等 feature），业务端口离开回环时还要注册 `SecurityPlugin`。绑定非回环地址之前，先看 [打包自有应用](../../deploy/README.md#打包自有应用) 与 [扩容前后对照](../../docs/SCALING.md#扩容前后对照)：前者说明 hello 这类没有 cookie 会话的应用怎样设 management 端口，以及不注册 `SecurityPlugin` 时怎样设 `server.http.allow_without_security`，后者逐项列出多进程要改的配置与代码。
 
 ## 相关教程
 

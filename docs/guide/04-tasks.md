@@ -378,7 +378,7 @@ Task 照常执行。只想断言提交、不想执行 handler 时，在 `kxed::t
 
 `.within` 的提交异步进入记录，断言前写 `app.wait_until("the word count is admitted", |app| app.submissions::<jobs::WordCount>().len() == 1).await;`，上限是 `EVENT_LIMIT`。
 
-`submissions::<T>()` 的每条是 `Submission<T>`，解回的输入在 `input`，提交选项一起返回，字段为 `input`、`priority`、`run_at`、`key`、`deadline`、`exclusive`、`unique`；`unique` 与 `exclusive` 同形，是带 `key()` 与 `policy()` 的 `Unique`，例如 `submission.unique.as_ref().map(Unique::key) == Some("order:7")`，或整体比较 `Some(Unique::new("order:7", UniquePolicy::UntilStarted)?)`。
+`submissions::<T>()` 的每条是 `Submission<T>`，字段为 `input`（解回的输入）、`priority`、`run_at`、`key`、`deadline`、`exclusive`、`unique`。`unique` 是 `Unique`，`exclusive` 是 `Exclusive`，都在 `kxed::task`，都有 `key()`，`policy()` 分别返回 `UniquePolicy` 与 `ExclusivePolicy`，例如 `submission.unique.as_ref().map(Unique::key) == Some("order:7")`。
 
 `assert_submitted::<T>(|submission| ..)` 要求至少一条满足条件，`assert_submitted_times::<T>(n)` 核对次数，`assert_nothing_submitted()` 要求什么都没提交。断言失败时按 JSON 列出实际记录。
 

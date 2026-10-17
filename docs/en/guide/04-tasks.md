@@ -378,7 +378,7 @@ When the test configuration overrides only `database.url`, Task storage stays in
 
 Submissions with `.within` reach the record asynchronously; before asserting, write `app.wait_until("the word count is admitted", |app| app.submissions::<jobs::WordCount>().len() == 1).await;`, bounded by `EVENT_LIMIT`.
 
-Each entry of `submissions::<T>()` is a `Submission<T>` carrying the decoded input and the submit options (`input`, `priority`, `run_at`, `key`, `deadline`, `exclusive`, `unique`); `unique` has the same shape as `exclusive`: a `Unique` with `key()` and `policy()`, for example `submission.unique.as_ref().map(Unique::key) == Some("order:7")`, or compare the whole value with `Some(Unique::new("order:7", UniquePolicy::UntilStarted)?)`.
+Each entry of `submissions::<T>()` is a `Submission<T>` carrying the decoded input and the submit options (`input`, `priority`, `run_at`, `key`, `deadline`, `exclusive`, `unique`); `unique` is a `kxed::task::Unique` whose `policy()` returns `UniquePolicy`, `exclusive` is a `kxed::task::Exclusive` whose `policy()` returns `ExclusivePolicy`, and both have `key()`, for example `submission.unique.as_ref().map(Unique::key) == Some("order:7")`.
 
 `assert_submitted::<T>(|submission| ..)`, `assert_submitted_times::<T>(n)` and `assert_nothing_submitted()` list the recorded submissions as JSON when they fail.
 

@@ -138,7 +138,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | --- | --- | --- |
 | admission | 接纳：在有界容量内决定是否收下一个请求、连接、Task 或帧，收不下时同步拒绝而不排进无界队列 | [SPEC 第 12 节](SPEC.md#12-有界接纳和错误语义) |
 | app.key、app.previous_keys | 加密、签名 URL、签名 token 与 signed、private cookie 共用的应用密钥，标准 base64、解码后至少 64 字节；轮换时新 key 写进 `app.key`、旧 key 放进 `app.previous_keys`。集群内每个进程必须取同一组值，否则一台签发的内容在另一台验不过 | [crypto README](../crates/core/src/crypto/README.md)，集群一致键见 [CONFIGURATION](CONFIGURATION.md#集群一致键) |
-| backend | `session.backend`、`cache.backend`、`security.rate_limit.backend`：缺省 `memory`，即进程内实现，注册了 `RedisPlugin` 也不改变；要共享就显式写 `redis`，这时要编入对应的 Redis 后端 feature（`session-redis`、`cache-redis`、`security-redis`，或一次编入三者的 `cluster-backends`）并给出 `redis.url`；`session.backend` 另可写 `database`，存进 `SeaOrmPlugin` 连接的库 | [SCALING](SCALING.md#扩容前后对照) |
+| backend | `session.backend`、`cache.backend`、`security.rate_limit.backend`：缺省 `memory`，即进程内实现，注册了 `RedisPlugin` 也不改变；要共享就显式写 `redis`，这时要编入对应的 Redis 后端 feature（`session-redis`、`cache-redis`、`security-redis`，或 `cluster-backends`：它编入 `redis` 与 `task-redis`，并为已选入的 `session`、`cache`、`security` 打开 Redis 后端）并给出 `redis.url`；`session.backend` 另可写 `database`，存进 `SeaOrmPlugin` 连接的库 | [SCALING](SCALING.md#扩容前后对照) |
 | bootstrapping | 进程第一次成功刷新放置租约之前的状态。这期间调用方等待首次视图就绪，不立即失败 | [RESIDENT 第 5.3 节](RESIDENT.md#53-租约与-degraded) |
 | capability preset | 用 `server.public.enabled`、`tasks.execution.enabled`、`tasks.scheduling.enabled` 三个开关组合出的进程角色，例如 public 或 background。不是 API 或枚举 | [SPEC 第 10.3 节](SPEC.md#103-配置派生能力) |
 | config check | 发布前预检的离线命令 `./app config check`：只加载并校验 serve 会用的配置、打印报告后退出，不启动监听；报告与退出码只在主文档维护 | [CONFIGURATION](CONFIGURATION.md#配置预检) |

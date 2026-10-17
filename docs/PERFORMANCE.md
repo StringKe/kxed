@@ -8,7 +8,7 @@
 
 时间点：最近的 AWS 运行是 2026-10-12 的 `c0474457` 与 `fac7c6e6`，只测不需要外部数据库的面；最近一次完整多机批次（含数据库、Event、有界资源）是 2026-10-07 的 `e3868034`。
 
-与当前 HEAD 的差距是 UNKNOWN：2026-10-12 之后又改过 HTTP 接入、Task 信封与出站预算路径，这些改动之后没有在 AWS 上复测，候选提交与解除条件见 [性能与容量验收](BENCH.md) 的证据边界表与 [已知问题](KNOWN-ISSUES.md#perf-after-restructure)。下次复测后按同一张表整体替换本页数字。
+与当前 HEAD 的差距是 UNKNOWN：2026-10-12 之后又改过 HTTP 接入、Task 信封与出站预算路径，这些改动之后没有在 AWS 上复测，候选提交与解除条件见已知问题的 [perf-after-restructure](KNOWN-ISSUES.md#perf-after-restructure) 与 [bench-unknowns](KNOWN-ISSUES.md#bench-unknowns) 两行及其后以 S、perf-smoke 开头的各行。下次复测后用新记录整体替换本页数字。
 
 读数时注意两点：
 
@@ -126,7 +126,7 @@ MySQL 上 MapReduce 扩到 10 个进程只有 1.93 倍，原因见 [已知问题
 
 S18 与 S23 的倍率低是因为 10 个进程共用同一个外部服务，倍率反映的是那台 Redis 或 PostgreSQL 的上限。
 
-浏览器 runtime（S22，[`2ea088fd` 本机记录](verification/2026-09-29-browser-local.md)，2026-09-29，headless Chrome）：点击到 DOM 更新 p50 9.7ms、p99 18.5ms，其中 morph 本身 p50 0.2ms，其余是等下一个动画帧；runtime.js 未压缩 95,218 B，gzip 后 28,124 B。
+浏览器 runtime（S22，[`2ea088fd` 本机记录](verification/2026-09-29-browser-local.md)，2026-09-29，headless Chrome）：点击到 DOM 更新 p50 9.7ms、p99 18.5ms，其中 morph 本身 p50 0.2ms，其余是等下一个动画帧；runtime.js 未压缩 95,218 B，gzip 后 28,124 B，这是 `2ea088fd` 上的体积；最近一次 browser-regression 在 [命名第 f 批记录](verification/2026-10-16-a0082c6e-naming-f.md#结果)里量得未压缩 124,182 B，预算见 [BENCH 第 3.9 节](BENCH.md#39-性能面) 的 S22。
 
 ### 3.5 单实例基线
 
@@ -200,7 +200,7 @@ macOS 上的就绪 200ms 几乎全部是指标 recorder 启动时的时钟校准
 | S25 请求体 | UNKNOWN | AWS 上没有运行 |
 | S16 每操作 CPU、S24 服务端耗时 | UNKNOWN | 只在本机 macOS 校准画像上判定；AWS 上的 S24 耗时见 [已知问题](KNOWN-ISSUES.md#s24-aws-1vcpu) |
 | 1 vCPU 容器冒烟 | UNKNOWN | 比值上限没有校准，首次运行见 [`82389240` 记录](verification/2026-10-09-82389240-perf-1vcpu-container.md) |
-| 本机 perf-smoke | UNKNOWN | 最近一次 PASS 在 [`518e3ffb` 记录](verification/2026-10-12-518e3ffb-perf-smoke.md)，当前 HEAD 上没有运行 |
+| 本机 perf-smoke | UNKNOWN | 最近一次 PASS 在 [`d6784d5e` 的 verify-all 记录](verification/2026-10-12-d6784d5e-verify-all.md)，当前 HEAD 上没有运行 |
 
 ## 6. 怎么自己测
 

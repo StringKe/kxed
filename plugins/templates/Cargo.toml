@@ -23,8 +23,9 @@ tracing = { workspace = true, default-features = true }
 
 [dev-dependencies]
 axum = { workspace = true, default-features = true }
+garde = { workspace = true, default-features = true }
 http-body-util = { workspace = true, default-features = true }
-kxed-core = { workspace = true, features = ["testing"] }
+kxed-core = { workspace = true, features = ["testing", "validate"] }
 tempfile = { workspace = true, default-features = true }
 tokio = { workspace = true, default-features = true, features = ["macros", "rt-multi-thread", "time"] }
 tower = { workspace = true, default-features = true, features = ["util"] }

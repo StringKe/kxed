@@ -67,7 +67,10 @@ The guide answers "how". Capability boundaries, state machines and capacity cont
 | Use table, field, action and panel components | The [SDUI contract](../../SDUI.md); custom fields and themes are in the [extension guide](../../LIVECELL-COMPONENT.md) |
 | Add created, updated and soft-deleted audit columns to business tables, with the actor from `current_actor()` | [Audit fields](../../AUDIT.md) |
 | Deploy to containers, EC2 or Kubernetes | [`deploy/`](../../../deploy/README.md); the image of your own application is in [Packaging your own application](../../../deploy/README.md#打包自有应用), together with "Multiple processes and data" in the [`README.md`](../README.md#multiple-processes-and-data) |
-| Size capacity and check the performance gates and current evidence | [`BENCH.md`](../../BENCH.md) |
+| Look up the value of a limit and what happens when it is exceeded | [Capacity and deadline limits](../../LIMITS.md) |
+| See the current measured throughput, latency and resource use of each scenario | [Current performance results](../../PERFORMANCE.md) |
+| See the acceptance method and thresholds for performance and capacity | [`BENCH.md`](../../BENCH.md) |
+| See the outcome of process crashes, network partitions and data source outages | [Reliability scenarios](../../RELIABILITY.md) |
 | Grow from one process to several, replacing process-local data and checking configuration | The [scaling guide](../../SCALING.md) |
 | Cross-machine networking, PSK rotation and wire compatibility across versions | [Fabric transport](../../FABRIC-TRANSPORT.md) |
 | Migrate breaking changes one by one after upgrading kxed | The [upgrade guide](../../UPGRADING.md) |

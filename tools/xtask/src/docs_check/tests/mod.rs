@@ -5,6 +5,7 @@ use tempfile::TempDir;
 
 mod naming;
 mod references;
+mod structure;
 
 fn repository(files: &[(&str, &str)]) -> (TempDir, Tracked) {
     let directory = tempfile::tempdir().unwrap();
