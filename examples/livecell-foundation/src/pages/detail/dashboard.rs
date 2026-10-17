@@ -17,7 +17,7 @@ pub fn widgets(record: &Value, trend: &[f64]) -> Widgets {
         .iter()
         .filter_map(|line| line["qty"].as_i64())
         .sum();
-    Widgets::new()
+    Widgets::make()
         .widget(
             StatWidget::make()
                 .heading("Order summary")

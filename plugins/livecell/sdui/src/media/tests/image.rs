@@ -25,7 +25,7 @@ fn image_renders_frame_and_img_with_required_alt() {
 fn image_fit_size_and_radius_are_written_into_style() {
     let html = Image::make("https://example.com/cat.png", "Cat")
         .fit(ImageFit::Contain)
-        .size(200, 100)
+        .dimensions(200, 100)
         .radius("0.5rem")
         .render()
         .into_string();

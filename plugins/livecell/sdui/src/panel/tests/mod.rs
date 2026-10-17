@@ -242,7 +242,7 @@ fn sub_navigation_marks_the_current_page_only() {
 
 #[test]
 fn theme_switch_only_touches_browser_state() {
-    let html = ThemeSwitch::new().render().into_string();
+    let html = ThemeSwitch::make().render().into_string();
     let light = html.find(">Light<").expect("light option");
     let dark = html.find(">Dark<").expect("dark option");
     let auto = html.find(">Auto<").expect("auto option");
@@ -254,7 +254,7 @@ fn theme_switch_only_touches_browser_state() {
 
 #[test]
 fn theme_switch_reuses_the_small_segmented_control() {
-    let html = ThemeSwitch::new().render().into_string();
+    let html = ThemeSwitch::make().render().into_string();
     assert!(
         html.starts_with("<div class=\"kxed-theme-switch kxed-segmented\" role=\"radiogroup\""),
         "{html}"

@@ -7,7 +7,7 @@ mod filters;
 mod settings;
 
 use super::Frame;
-use crate::schema::ElementKind;
+use crate::schema::{ElementKind, Size};
 use crate::table::url::KEY_SEARCH;
 use crate::{Html, HtmlDiv, HtmlInput, HtmlLabel, HtmlSelect, HtmlSpan, ToHtml};
 
@@ -39,6 +39,9 @@ pub(super) fn render(frame: &Frame<'_>) -> Option<Html> {
         return None;
     }
     let mut bar = HtmlDiv::new().class(ElementKind::TABLE_TOOLBAR.default_classes());
+    if let Some(size) = table.toolbar.size.data_value() {
+        bar = bar.data(Size::DATA, size);
+    }
     if !search_group.is_empty() {
         bar = bar.child(group("kxed-table-toolbar-search", search_group));
     }
@@ -74,16 +77,19 @@ fn search(frame: &Frame<'_>) -> Html {
         .data("livecell-events", "input")
         .data(
             "livecell-debounce",
-            frame.table.toolbar.search_debounce.to_string(),
+            frame.table.toolbar.search_debounce.as_millis().to_string(),
         )
         .to_html()
 }
 
 /// 工具条里的下拉都是「一个可见 label 加一个 select」，label 用 `<label>` 包住控件，
-/// 点文字也能聚焦到控件上。
-pub(super) fn labelled_select(label: &str, control: HtmlSelect) -> Html {
-    HtmlLabel::new()
-        .class(ElementKind::FIELD.default_classes())
+/// 点文字也能聚焦到控件上。字段外壳会把控件档位重置为 md，所以工具条的档位要再写到外壳上。
+pub(super) fn labelled_select(frame: &Frame<'_>, label: &str, control: HtmlSelect) -> Html {
+    let mut wrapper = HtmlLabel::new().class(ElementKind::FIELD.default_classes());
+    if let Some(size) = frame.table.toolbar.size.data_value() {
+        wrapper = wrapper.data(Size::DATA, size);
+    }
+    wrapper
         .child(
             HtmlSpan::new()
                 .class(ElementKind::LABEL.default_classes())

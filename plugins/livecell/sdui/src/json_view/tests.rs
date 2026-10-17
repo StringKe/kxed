@@ -30,7 +30,7 @@ fn paths_use_dot_keys_bracket_indices_and_quoted_odd_keys() {
 fn nodes_render_as_nested_disclosures_with_copyable_paths() {
     let html = markup(
         &json!({"user": {"tags": ["a", 1, true, null]}}),
-        &JsonView::new(),
+        &JsonView::make(),
     );
 
     assert!(html.contains("class=\"kxed-json\""));
@@ -51,7 +51,7 @@ fn nodes_render_as_nested_disclosures_with_copyable_paths() {
 fn containers_deeper_than_expand_depth_start_collapsed() {
     let html = markup(
         &json!({"a": {"b": {"c": 1}}}),
-        &JsonView::new().expand_depth(1),
+        &JsonView::make().expand_depth(1),
     );
 
     assert_eq!(html.matches("<details open").count(), 1);
@@ -61,7 +61,7 @@ fn containers_deeper_than_expand_depth_start_collapsed() {
 #[test]
 fn wide_arrays_are_cut_at_max_items_and_report_the_rest() {
     let items: Vec<Value> = (0..30).map(Value::from).collect();
-    let html = markup(&Value::Array(items), &JsonView::new().max_items(5));
+    let html = markup(&Value::Array(items), &JsonView::make().max_items(5));
 
     assert!(html.contains("data-livecell-copy=\"$[4]\""));
     assert!(!html.contains("data-livecell-copy=\"$[5]\""));
@@ -76,7 +76,7 @@ fn the_node_budget_caps_the_whole_tree_across_levels() {
         .collect();
     let html = markup(
         &Value::Array(rows),
-        &JsonView::new().max_items(100).max_nodes(10),
+        &JsonView::make().max_items(100).max_nodes(10),
     );
 
     assert!(
@@ -91,12 +91,12 @@ fn the_node_budget_caps_the_whole_tree_across_levels() {
 #[test]
 fn deep_values_stop_at_max_depth_and_long_strings_are_cut_by_char() {
     let deep = json!({"a": {"b": {"c": {"d": 1}}}});
-    let html = markup(&deep, &JsonView::new().max_depth(2));
+    let html = markup(&deep, &JsonView::make().max_depth(2));
     assert!(!html.contains("data-livecell-copy=\"$.a.b.c.d\""));
     assert!(html.contains("data-json-truncated=\"true\""));
 
     let long = json!({"text": "汉".repeat(30)});
-    let html = markup(&long, &JsonView::new().max_string(10));
+    let html = markup(&long, &JsonView::make().max_string(10));
     assert!(html.contains(&format!("\"{}...\"", "汉".repeat(10))));
     assert!(html.contains("(30 chars)"));
 }
@@ -105,7 +105,7 @@ fn deep_values_stop_at_max_depth_and_long_strings_are_cut_by_char() {
 fn keys_and_strings_are_escaped_as_text() {
     let html = markup(
         &json!({"<b>": "<script>alert(1)</script>"}),
-        &JsonView::new(),
+        &JsonView::make(),
     );
 
     assert!(!html.contains("<script>"));
@@ -116,7 +116,7 @@ fn keys_and_strings_are_escaped_as_text() {
 
 #[test]
 fn copy_buttons_can_be_turned_off() {
-    let html = markup(&json!({"a": 1}), &JsonView::new().copy_paths(false));
+    let html = markup(&json!({"a": 1}), &JsonView::make().copy_paths(false));
     assert!(!html.contains("kxed-json-copy"));
 }
 

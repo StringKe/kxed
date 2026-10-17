@@ -40,20 +40,21 @@
   align-items: center;
 }
 
-/* 触发器是 Mantine subtle 按钮，与工具条其他控件同取 control-height-md；
+/* 触发器是 Mantine subtle 按钮，与工具条其他控件同读 --kxed-input-height；
    已生效时换成主色 light variant，与未生效项形成状态对比。 */
 .kxed-light-filter-trigger {
   display: inline-flex;
   align-items: center;
   gap: var(--kxed-space-1);
   box-sizing: border-box;
-  height: var(--kxed-control-height-md);
+  height: var(--kxed-input-height);
   border: 1px solid transparent;
   border-radius: var(--kxed-radius);
-  padding: 0 var(--kxed-button-px-md);
+  padding: 0 var(--kxed-button-px);
   background: transparent;
   color: var(--kxed-text);
   font: inherit;
+  font-size: var(--kxed-input-font-size);
   cursor: pointer;
   transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }

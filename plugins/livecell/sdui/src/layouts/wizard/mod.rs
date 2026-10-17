@@ -101,7 +101,7 @@ impl Wizard {
         self
     }
 
-    /// 步骤条尺寸，只有 `Size::Xs` 与 `Size::Sm` 改变外观。
+    /// 步骤条尺寸，写进 `data-kxed-size`：xs 与 sm 收紧序号与字号，lg 放大，md 不写。
     pub fn size(mut self, size: Size) -> Self {
         self.size = size;
         self
@@ -138,8 +138,8 @@ impl Wizard {
         if self.vertical {
             wizard = wizard.class("kxed-wizard-vertical");
         }
-        if matches!(self.size, Size::Xs | Size::Sm) {
-            wizard = wizard.class("kxed-wizard-small");
+        if let Some(size) = self.size.data_value() {
+            wizard = wizard.data(Size::DATA, size);
         }
         if let Some(class) = self.variant.class() {
             wizard = wizard.class(class);

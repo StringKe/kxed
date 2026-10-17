@@ -60,7 +60,7 @@ impl<R: ResourceContract> ListPage<R> {
             .with_defaults(tree_defaults::<R>(R::table_defaults()));
         let capabilities = R::table(&table).capabilities();
         let table = table.declare(capabilities);
-        let page = ResourcePage::new(R::plural_label()).title(R::plural_label());
+        let page = ResourcePage::make(R::plural_label()).title(R::plural_label());
         Self {
             resource: Arc::new(resource),
             routes,

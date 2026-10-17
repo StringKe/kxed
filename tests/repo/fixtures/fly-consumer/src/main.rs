@@ -87,7 +87,7 @@ async fn main() {
     runtime
         .page("/catalog", || {
             ListPage::new(Catalog)
-                .page(ResourcePage::new("Catalog").title("Catalog"))
+                .page(ResourcePage::make("Catalog").title("Catalog"))
                 .record_target(RecordTarget::View)
                 .without_row_delete()
         })

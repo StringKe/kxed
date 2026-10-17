@@ -1,9 +1,9 @@
 //! 列的通用外壳：`Column` 承载所有列共用的状态，本身不是列。它只持有 label、排序、宽度、
 //! 说明文字与可见性这类状态，单元格 HTML 由持有它的列自己渲染。
 
-use crate::infolist::{EntrySize, EntryWeight};
+use crate::infolist::EntryWeight;
 use crate::schema::field::humanize;
-use crate::schema::{Closure, ClosureCtx, Color, ElementKind, IconPosition};
+use crate::schema::{Closure, ClosureCtx, Color, ElementKind, IconPosition, Size};
 use crate::{Assets, Html, HtmlAttributes};
 use percent_encoding::{percent_decode_str, utf8_percent_encode, AsciiSet, CONTROLS};
 
@@ -99,7 +99,7 @@ pub struct Column {
     pub words: Option<usize>,
     pub icon: Option<Closure<Html>>,
     pub icon_position: IconPosition,
-    pub size: EntrySize,
+    pub text_size: Size,
     pub weight: EntryWeight,
     pub color: Option<Closure<Color>>,
     pub copyable: Closure<bool>,
@@ -144,7 +144,7 @@ impl Column {
             words: None,
             icon: None,
             icon_position: IconPosition::Before,
-            size: EntrySize::Medium,
+            text_size: Size::Md,
             weight: EntryWeight::Normal,
             color: None,
             copyable: Closure::value(false),

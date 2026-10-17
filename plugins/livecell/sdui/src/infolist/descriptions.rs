@@ -3,7 +3,6 @@
 
 use super::component::Infolist;
 use crate::layouts::GridColumns;
-use crate::pagination::markup::size_attr;
 use crate::schema::{Closure, ClosureCtx, IntoClosure, Size};
 use crate::table::TableDensity;
 use crate::widgets::css_length;
@@ -22,6 +21,7 @@ pub(super) struct Descriptions {
     bordered: bool,
     layout: DescriptionsLayout,
     size: Option<Size>,
+    density: Option<TableDensity>,
     columns: GridColumns,
     label_width: Option<Closure<String>>,
 }
@@ -44,13 +44,12 @@ impl Descriptions {
         if !declarations.is_empty() {
             list = mark(list, "kxed-infolist-columns");
         }
-        let size = self.size.unwrap_or(Size::Md);
-        if let Some(token) = size_attr(size) {
-            styled = true;
-            list = list.data("kxed-size", token);
-        }
         if self.bordered {
-            list = list.data("density", density(size).as_str());
+            list = list.data("density", self.density.unwrap_or_default().as_str());
+        }
+        if let Some(token) = self.size.and_then(Size::data_value) {
+            styled = true;
+            list = list.data(Size::DATA, token);
         }
         // 宽度走白名单，任意字符串进 style 属性会变成 CSS 注入口。
         let width = self.label_width.as_ref().map(|width| width.get(ctx));
@@ -82,8 +81,15 @@ impl Infolist {
         self
     }
 
+    /// 无边框时条目之间的间距档位；带边框的格子没有间距，疏密用 `density`。
     pub fn size(mut self, size: Size) -> Self {
         self.descriptions.size = Some(size);
+        self
+    }
+
+    /// 带边框格子的内边距，与 Table、List 同一组三档，缺省 `TableDensity::Middle`。
+    pub fn density(mut self, density: TableDensity) -> Self {
+        self.descriptions.density = Some(density);
         self
     }
 
@@ -116,13 +122,4 @@ impl Infolist {
 
 pub(super) fn descriptions_style() -> crate::Style {
     crate::style!(file: "assets/descriptions.css")
-}
-
-/// 带边框的格子按 Ant Descriptions 的三档留白换算成表格密度：缺省是 middle，sm 是 small，lg 是 default。
-const fn density(size: Size) -> TableDensity {
-    match size {
-        Size::Xs | Size::Sm => TableDensity::Small,
-        Size::Md => TableDensity::Middle,
-        Size::Lg => TableDensity::Default,
-    }
 }

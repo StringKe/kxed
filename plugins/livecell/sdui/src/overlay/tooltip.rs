@@ -4,6 +4,7 @@
 use super::{hover_data, overlay_style, state_key, OverlayPlacement, TOOLTIP_TRANSITION};
 use crate::schema::{Closure, ClosureCtx, IntoClosure, SchemaComponent, SchemaNode};
 use crate::{escape_attribute, Html, HtmlDiv, HtmlSpan, ToHtml};
+use std::time::Duration;
 
 /// 原生可聚焦的根元素。其他根元素只有调用 `focusable` 才补 `tabindex`，
 /// 否则一个包着按钮的容器会在 Tab 序列里多出一站。
@@ -15,8 +16,8 @@ pub struct Tooltip {
     key: Option<Closure<String>>,
     placement: OverlayPlacement,
     focusable: bool,
-    open_delay: Option<u16>,
-    close_delay: Option<u16>,
+    open_delay: Option<Duration>,
+    close_delay: Option<Duration>,
 }
 
 impl Tooltip {
@@ -60,14 +61,14 @@ impl Tooltip {
     }
 
     /// 覆盖 `--kxed-delay-hover-open`。
-    pub fn open_delay(mut self, milliseconds: u16) -> Self {
-        self.open_delay = Some(milliseconds);
+    pub fn open_delay(mut self, delay: Duration) -> Self {
+        self.open_delay = Some(delay);
         self
     }
 
     /// 覆盖 `--kxed-delay-hover-close`。
-    pub fn close_delay(mut self, milliseconds: u16) -> Self {
-        self.close_delay = Some(milliseconds);
+    pub fn close_delay(mut self, delay: Duration) -> Self {
+        self.close_delay = Some(delay);
         self
     }
 

@@ -53,7 +53,7 @@ impl TableView {
             density_select: false,
             density_label: crate::i18n::msg("sdui-table-density"),
             density_labels: [
-                crate::i18n::msg("sdui-table-density-default"),
+                crate::i18n::msg("sdui-table-density-large"),
                 crate::i18n::msg("sdui-table-density-middle"),
                 crate::i18n::msg("sdui-table-density-small"),
             ],
@@ -115,7 +115,7 @@ impl Table {
         self
     }
 
-    /// 在工具条里放一个密度下拉：default、middle、small 三档。
+    /// 在工具条里放一个密度下拉：large、middle、small 三档。
     pub fn density_select(mut self) -> Self {
         self.view.density_select = true;
         self

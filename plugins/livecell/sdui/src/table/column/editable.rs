@@ -9,18 +9,19 @@ use crate::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
 use crate::value::truthy;
 use crate::{Html, HtmlAttributes, HtmlInput, HtmlOption, HtmlSelect, ToHtml};
 use serde_json::Value;
+use std::time::Duration;
 
 /// 可编辑列共用的控件状态。
 #[derive(Clone)]
 pub struct ColumnEdit {
     pub disabled: Closure<bool>,
-    pub debounce: u64,
+    pub debounce: Duration,
 }
 
 impl ColumnEdit {
-    /// `debounce` 是控件回传前的静默毫秒数：勾选类控件用 0 立即回传，
+    /// `debounce` 是控件回传前的静默期：勾选类控件用 `Duration::ZERO` 立即回传，
     /// 逐字输入的文本框需要一段静默期才不会每敲一下就发一次。
-    pub fn new(debounce: u64) -> Self {
+    pub fn new(debounce: Duration) -> Self {
         Self {
             disabled: Closure::value(false),
             debounce,
@@ -75,7 +76,7 @@ impl SelectColumn {
     pub fn make(name: impl Into<String>) -> Self {
         Self {
             column: ColumnEdit::column(name),
-            edit: ColumnEdit::new(0),
+            edit: ColumnEdit::new(Duration::ZERO),
             options: Vec::new(),
             placeholder_option: None,
         }
@@ -155,7 +156,7 @@ impl ToggleColumn {
     pub fn make(name: impl Into<String>) -> Self {
         Self {
             column: ColumnEdit::column(name),
-            edit: ColumnEdit::new(0),
+            edit: ColumnEdit::new(Duration::ZERO),
         }
     }
 }
@@ -184,7 +185,7 @@ impl CheckboxColumn {
     pub fn make(name: impl Into<String>) -> Self {
         Self {
             column: ColumnEdit::column(name),
-            edit: ColumnEdit::new(0),
+            edit: ColumnEdit::new(Duration::ZERO),
         }
     }
 }
@@ -230,7 +231,7 @@ impl TextInputColumn {
     pub fn make(name: impl Into<String>) -> Self {
         Self {
             column: ColumnEdit::column(name),
-            edit: ColumnEdit::new(500),
+            edit: ColumnEdit::new(Duration::from_millis(500)),
             input_type: Closure::value("text".to_string()),
         }
     }

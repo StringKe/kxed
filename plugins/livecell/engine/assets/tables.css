@@ -27,7 +27,7 @@
   }
 }
 
-/* 控件同取 control-height-md，按顶端对齐；筛选与列显示面板展开后只向下长，同行控件留在原位。 */
+/* 控件读工具条 data-kxed-size 给出的 --kxed-input-*，同取一档并按顶端对齐；筛选与列显示面板展开后只向下长，同行控件留在原位。 */
 .kxed-table-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -58,15 +58,15 @@
   min-width: 0;
   max-width: 22rem;
   box-sizing: border-box;
-  height: var(--kxed-control-height-md);
+  height: var(--kxed-input-height);
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
-  padding: 0 var(--kxed-input-px-md);
+  padding: 0 var(--kxed-input-px);
   background: var(--kxed-surface);
   color: var(--kxed-text);
   font: inherit;
-  font-size: var(--kxed-font-size-sm);
-  line-height: var(--kxed-line-height-sm);
+  font-size: var(--kxed-input-font-size);
+  line-height: var(--kxed-input-line-height);
   transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
@@ -242,8 +242,13 @@
   color: var(--kxed-danger-text);
 }
 
-.kxed-table-error > .kxed-table-row-actions {
+/* 空态与读取失败的动作按自身档位显示，不受行内操作的 compact 规则影响。 */
+.kxed-table-state-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: center;
+  gap: var(--kxed-space-2);
   margin-block-start: var(--kxed-space-3);
 }
 

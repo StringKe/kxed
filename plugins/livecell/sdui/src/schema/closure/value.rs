@@ -90,6 +90,7 @@ ctx_fn_into_closure!(u8);
 ctx_fn_into_closure!(u16);
 ctx_fn_into_closure!(u64);
 ctx_fn_into_closure!(usize);
+ctx_fn_into_closure!(std::time::Duration);
 ctx_fn_into_closure!(Html);
 ctx_fn_into_closure!(Value);
 ctx_fn_into_closure!(Vec<Value>);

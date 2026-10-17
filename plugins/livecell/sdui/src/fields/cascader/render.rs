@@ -194,7 +194,12 @@ fn popup(view: &View<'_>, name: &str, target: &str) -> Html {
                 .data("livecell-events", "input")
                 .data(
                     "livecell-debounce",
-                    view.cascader.field.debounce.get(ctx).to_string(),
+                    view.cascader
+                        .field
+                        .debounce
+                        .get(ctx)
+                        .as_millis()
+                        .to_string(),
                 ),
         );
     }

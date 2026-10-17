@@ -1,7 +1,6 @@
 //! RingProgress：多段环形进度，环心可放任意内容。整张图以 `role="img"` 加一句汇总文字
 //! 暴露给读屏，各段的名字与夹过的百分比都在里面，不需要读者去看颜色。
 
-use super::size_token;
 use super::svg::{root, Ring};
 use crate::feedback::{clamp_percent, progress_style};
 use crate::schema::{Closure, ClosureCtx, Color, IntoClosure, SchemaComponent, Size};
@@ -120,10 +119,12 @@ impl SchemaComponent for RingProgress {
         };
         let mut root = HtmlDiv::new()
             .class("kxed-ring-progress")
-            .data("kxed-size", size_token(self.size))
             .role("img")
             .aria("label", summary)
             .child(svg);
+        if let Some(size) = self.size.data_value() {
+            root = root.data(Size::DATA, size);
+        }
         if let Some(center) = &self.center {
             root = root.child(
                 HtmlDiv::new()

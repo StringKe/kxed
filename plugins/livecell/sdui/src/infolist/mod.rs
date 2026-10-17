@@ -28,7 +28,8 @@ pub use builders::{
 pub use chrome::{Entry, EntryDefault, PreparedEntry};
 pub use code::CodeEntry;
 pub use component::Infolist;
-pub use decorate::{EntryAlign, EntrySize, EntryWeight};
+pub(crate) use decorate::text_size_style;
+pub use decorate::{EntryAlign, EntryWeight};
 pub use descriptions::DescriptionsLayout;
 pub use key_values::KeyValuesEntry;
 pub use link::UrlEntry;

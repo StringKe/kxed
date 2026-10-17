@@ -1,6 +1,6 @@
 //! 列 builder 宏：自定义列用它们生成与内置列完全一致的链式 API，无需逐个手写。
 
-/// 除 `icon`、`color` 与 `size` 之外的全套通用 builder。取值本身就是图标、颜色或图片尺寸的列
+/// 除 `icon`、`color` 与 `text_size` 之外的全套通用 builder。取值本身就是图标、颜色或图片的列
 /// 用它，自己的映射 API 因此不会与通用装饰重名。
 #[macro_export]
 macro_rules! column_common_builders {
@@ -234,8 +234,8 @@ macro_rules! column_builders {
                 self.column.color = Some(color.into_closure());
                 self
             }
-            pub fn size(mut self, size: $crate::infolist::EntrySize) -> Self {
-                self.column.size = size;
+            pub fn text_size(mut self, size: $crate::Size) -> Self {
+                self.column.text_size = size;
                 self
             }
             pub fn weight(mut self, weight: $crate::infolist::EntryWeight) -> Self {
@@ -277,8 +277,8 @@ macro_rules! column_edit_builders {
                 self.edit.disabled = disabled.into_closure();
                 self
             }
-            pub fn debounce(mut self, milliseconds: u64) -> Self {
-                self.edit.debounce = milliseconds;
+            pub fn debounce(mut self, delay: ::std::time::Duration) -> Self {
+                self.edit.debounce = delay;
                 self
             }
         }

@@ -166,6 +166,19 @@ body {
   padding-inline-end: calc(var(--kxed-input-px) + var(--kxed-space-4));
 }
 
+/* 表格工具条、筛选面板与分页条数的下拉不套 .kxed-input-wrap，外框画在 select 自己身上，与同档按钮同高。 */
+:is(.kxed-field, .kxed-pagination-size) > .kxed-select {
+  min-height: var(--kxed-input-height);
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  background-color: var(--kxed-surface);
+  transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+:is(.kxed-field, .kxed-pagination-size) > .kxed-select:focus-visible {
+  border-color: var(--kxed-primary);
+}
+
 .kxed-select-panel {
   display: grid;
   gap: var(--kxed-space-2);

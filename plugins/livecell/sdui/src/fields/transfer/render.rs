@@ -263,7 +263,7 @@ fn search_input(
         .data("livecell-events", "input")
         .data(
             "livecell-debounce",
-            transfer.field.debounce.get(ctx).to_string(),
+            transfer.field.debounce.get(ctx).as_millis().to_string(),
         )
 }
 

@@ -89,17 +89,10 @@ impl Notification {
         self
     }
 
-    pub fn duration(mut self, duration: NotificationDuration) -> Self {
-        self.payload.duration = duration;
+    /// 自动消失前的存活时长，传 `Duration`；零时长等于 `persistent()`。
+    pub fn duration(mut self, duration: impl Into<NotificationDuration>) -> Self {
+        self.payload.duration = duration.into();
         self
-    }
-
-    pub fn seconds(self, seconds: u64) -> Self {
-        self.duration(NotificationDuration::seconds(seconds))
-    }
-
-    pub fn milliseconds(self, milliseconds: u64) -> Self {
-        self.duration(NotificationDuration::milliseconds(milliseconds))
     }
 
     /// 不自动消失，只能由用户关闭。

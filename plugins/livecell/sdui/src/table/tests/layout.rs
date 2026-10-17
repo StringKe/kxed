@@ -3,7 +3,7 @@ use crate::table::query::{TableDensity, TableQuery};
 use crate::table::records::{record_loader, MemoryRecords, RecordError, RecordPage, RecordSource};
 use crate::table::state::{TableEvent, TableState};
 use crate::table::{Table, TextColumn};
-use crate::{Html, SchemaComponent};
+use crate::{Html, SchemaComponent, Size};
 use serde_json::{json, Value};
 use std::sync::Arc;
 
@@ -66,6 +66,29 @@ async fn every_density_renders_and_round_trips_through_the_url() {
     assert_eq!(outcome, TableEvent::Unchanged);
     assert!(!state.location_matches());
     assert_eq!(state.url_for(state.query()), "/users?users_density=middle");
+    assert_eq!(TableDensity::parse("default"), None);
+    assert_eq!(TableDensity::default(), TableDensity::Middle);
+}
+
+#[tokio::test]
+async fn toolbar_size_reaches_the_bar_and_the_field_wrapped_selects_without_touching_density() {
+    let state = located(None).await;
+    let page = html(columns(&state).searchable().toolbar_size(Size::Sm));
+    assert!(
+        page.contains("<div class=\"kxed-table-toolbar\" data-kxed-size=\"sm\">"),
+        "{page}"
+    );
+    assert!(
+        page.contains("<label class=\"kxed-field\" data-kxed-size=\"sm\">"),
+        "{page}"
+    );
+    assert!(page.contains("data-density=\"middle\""));
+    let plain = html(columns(&state).searchable());
+    assert!(
+        plain.contains("<div class=\"kxed-table-toolbar\">"),
+        "{plain}"
+    );
+    assert!(plain.contains("<label class=\"kxed-field\">"), "{plain}");
 }
 
 #[tokio::test]

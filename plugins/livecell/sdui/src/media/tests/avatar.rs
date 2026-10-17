@@ -11,7 +11,7 @@ fn avatar_with_image_renders_fallback_and_image() {
     assert!(html.starts_with("<span class=\"kxed-avatar"), "{html}");
     assert_eq!(attribute(&html, "role"), Some("img"));
     assert_eq!(attribute(&html, "aria-label"), Some("Ada Lovelace"));
-    assert_eq!(attribute(&html, "data-kxed-size"), Some("md"));
+    assert_eq!(attribute(&html, "data-kxed-size"), None);
     assert!(
         html.contains("<span class=\"kxed-avatar-fallback\" aria-hidden=\"true\">AL</span>"),
         "{html}"

@@ -109,7 +109,7 @@ impl PreparedField<'_> {
             } else {
                 attributes.data(
                     "livecell-debounce",
-                    self.field.debounce.get(ctx).to_string(),
+                    self.field.debounce.get(ctx).as_millis().to_string(),
                 )
             };
         } else if !disabled {

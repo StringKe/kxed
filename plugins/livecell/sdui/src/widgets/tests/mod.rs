@@ -10,7 +10,7 @@ use crate::{ClosureCtx, SchemaComponent};
 
 #[test]
 fn grid_wraps_every_visible_card_and_writes_the_column_span() {
-    let markup = Widgets::new()
+    let markup = Widgets::make()
         .widget(
             StatWidget::make()
                 .heading("Revenue")
@@ -83,7 +83,7 @@ fn headings_and_labels_are_escaped_before_they_reach_the_card() {
 
 #[test]
 fn widgets_mix_boxed_widgets_and_report_their_count() {
-    let widgets = Widgets::new()
+    let widgets = Widgets::make()
         .boxed(Box::new(StatWidget::make().stat(Stat::make("A", "1"))))
         .widget(ChartWidget::make(ChartKind::Bar).heading("B"))
         .widgets(vec![
@@ -111,7 +111,7 @@ fn a_third_party_widget_reuses_the_same_card_shell() {
         }
     }
 
-    let markup = Widgets::new()
+    let markup = Widgets::make()
         .widget(Panel(crate::widgets::WidgetChrome::new().heading("Panel")))
         .render()
         .into_string();

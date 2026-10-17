@@ -55,7 +55,7 @@ pub struct JsonView {
 }
 
 impl JsonView {
-    pub fn new() -> Self {
+    pub fn make() -> Self {
         Self {
             max_depth: 8,
             max_items: 50,
@@ -139,6 +139,6 @@ impl JsonView {
 
 impl Default for JsonView {
     fn default() -> Self {
-        Self::new()
+        Self::make()
     }
 }

@@ -155,7 +155,7 @@ fn unit_and_label_are_escaped_in_the_figure_and_the_accessible_text() {
 
 #[test]
 fn the_gauge_is_a_widget_card_that_can_be_hidden() {
-    let grid = Widgets::new()
+    let grid = Widgets::make()
         .widget(GaugeChart::make(40.0).heading("CPU"))
         .widget(GaugeChart::make(40.0).heading("Hidden").visible(false))
         .render_schema(&ClosureCtx::empty())

@@ -140,7 +140,7 @@ fn untouched_declared_collections_are_submitted_as_shown() {
 
 #[test]
 fn dashboard_sorts_widgets_and_writes_column_variables() {
-    let dashboard = Dashboard::new("Overview")
+    let dashboard = Dashboard::make("Overview")
         .columns(2)
         .columns_md(3)
         .widget_sorted(2, StatWidget::make().stat(Stat::make("Later", "2")))
@@ -158,19 +158,19 @@ fn dashboard_sorts_widgets_and_writes_column_variables() {
 #[test]
 fn dashboard_status_replaces_the_widgets_with_loading_empty_or_error() {
     let dashboard =
-        || Dashboard::new("Overview").widget(StatWidget::make().stat(Stat::make("Orders", "0")));
+        || Dashboard::make("Overview").widget(StatWidget::make().stat(Stat::make("Orders", "0")));
     let render =
         |dashboard: &Dashboard| dashboard.render_widgets(&ClosureCtx::empty()).into_string();
     let ready = render(&dashboard());
     assert!(ready.contains("Orders"));
 
-    let loading = render(&dashboard().status(ViewState::Loading));
+    let loading = render(&dashboard().state(ViewState::Loading));
     assert!(loading.contains("kxed-skeleton"), "{loading}");
     assert!(!loading.contains("kxed-stat"));
 
     let empty = dashboard()
-        .status(ViewState::Empty)
-        .empty(EmptyState::make().title("No orders yet"));
+        .state(ViewState::Empty)
+        .status_view(|view| view.empty(EmptyState::make().title("No orders yet")));
     let empty = render(&empty);
     assert!(
         empty.contains("kxed-empty") && empty.contains("No orders yet"),
@@ -178,8 +178,12 @@ fn dashboard_status_replaces_the_widgets_with_loading_empty_or_error() {
     );
     assert!(!empty.contains("kxed-stat"));
 
-    let mut failed = dashboard().retry("reloadOverview");
-    failed.set_status(ViewState::Error("Order totals are unavailable".to_string()));
+    let mut failed = dashboard().status_view(|view| view.retry("reloadOverview"));
+    failed.set_state(ViewState::Error("Order totals are unavailable".to_string()));
+    assert_eq!(
+        failed.view_state(),
+        &ViewState::Error("Order totals are unavailable".to_string())
+    );
     let failed = render(&failed);
     assert!(failed.contains("kxed-result") && failed.contains("Order totals are unavailable"));
     assert!(
@@ -188,13 +192,19 @@ fn dashboard_status_replaces_the_widgets_with_loading_empty_or_error() {
     );
     assert!(!failed.contains("kxed-stat"));
 
-    let denied = render(&dashboard().status(ViewState::Forbidden));
+    let denied = render(&dashboard().state(ViewState::Forbidden));
     assert!(denied.contains("kxed-result") && !denied.contains("kxed-stat"));
+
+    let custom = dashboard()
+        .state(ViewState::Forbidden)
+        .status_view(|view| view.forbidden(EmptyState::make().title("Ask an admin for access")));
+    let custom = render(&custom);
+    assert!(custom.contains("Ask an admin for access") && !custom.contains("kxed-result"));
 }
 
 #[test]
 fn empty_dashboard_sections_render_nothing() {
-    let dashboard = Dashboard::new("Overview");
+    let dashboard = Dashboard::make("Overview");
     let html = dashboard.render_widgets(&ClosureCtx::empty()).into_string();
     assert!(!html.contains("kxed-resource-dashboard-body"));
 }

@@ -121,8 +121,8 @@ macro_rules! entry_common_builders {
                 self.entry.column_span.large = Some(span.into_closure());
                 self
             }
-            pub fn size(mut self, size: $crate::infolist::EntrySize) -> Self {
-                self.entry.size = size;
+            pub fn text_size(mut self, size: $crate::Size) -> Self {
+                self.entry.text_size = size;
                 self
             }
             pub fn weight(mut self, weight: $crate::infolist::EntryWeight) -> Self {

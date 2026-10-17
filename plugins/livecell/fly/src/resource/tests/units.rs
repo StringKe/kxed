@@ -178,7 +178,7 @@ fn every_page_answers_its_document_title_before_mounting() {
     );
     assert_eq!(ViewPage::new(notes).document_title(), Some("Note"));
     assert_eq!(
-        Dashboard::new("Overview").document_title(),
+        Dashboard::make("Overview").document_title(),
         Some("Overview")
     );
 }

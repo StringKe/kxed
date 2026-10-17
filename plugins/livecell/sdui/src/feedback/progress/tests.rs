@@ -81,9 +81,9 @@ fn orientation_and_fill_direction_move_the_endpoints_and_flip_the_sweep() {
 }
 
 #[test]
-fn thickness_and_size_are_clamped_and_shrink_the_radius() {
-    let thick = render(SemiCircleProgress::make(100.0).thickness(200).size(5000));
-    let thin = render(SemiCircleProgress::make(100.0).thickness(0).size(1));
+fn thickness_and_width_are_clamped_and_shrink_the_radius() {
+    let thick = render(SemiCircleProgress::make(100.0).thickness(200).width(5000));
+    let thin = render(SemiCircleProgress::make(100.0).thickness(0).width(1));
 
     assert!(thick.contains("stroke-width=\"25\""));
     assert!(thick.contains("d=\"M 12.5 50 A 37.5 37.5 0 0 1 87.5 50\""));

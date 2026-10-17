@@ -47,22 +47,13 @@ pub(crate) fn pagination_style() -> Style {
     crate::style!(file: "assets/pagination.css")
 }
 
-/// `md` 是缺省档，不写属性；其余档位写 `data-kxed-size`，页码、下拉与跳页输入读同一个值。
-pub(crate) const fn size_attr(size: Size) -> Option<&'static str> {
-    match size {
-        Size::Xs => Some("xs"),
-        Size::Sm => Some("sm"),
-        Size::Md => None,
-        Size::Lg => Some("lg"),
-    }
-}
-
+/// 页码、下拉与跳页输入读同一个 `data-kxed-size`。
 pub(crate) fn nav(size: Size, label: &str) -> HtmlNav {
     let nav = HtmlNav::new()
         .class(PAGINATION.default_classes())
         .aria("label", label);
-    match size_attr(size) {
-        Some(size) => nav.data("kxed-size", size),
+    match size.data_value() {
+        Some(size) => nav.data(Size::DATA, size),
         None => nav,
     }
 }
@@ -142,8 +133,8 @@ pub(crate) fn size_select(select: HtmlSelect, size: Size) -> Html {
         .class(ElementKind::INPUT.default_classes())
         .class(ElementKind::SELECT.default_classes())
         .class("kxed-pagination-select");
-    if let Some(size) = size_attr(size) {
-        select = select.data("kxed-size", size);
+    if let Some(size) = size.data_value() {
+        select = select.data(Size::DATA, size);
     }
     HtmlLabel::new()
         .class("kxed-pagination-size")

@@ -155,7 +155,8 @@ fn value_attributes(entry: &Entry, ctx: &ClosureCtx<'_>) -> HtmlAttributes {
         attributes = attributes.class(color.class());
     }
     let color = color.map(|color| format!("color:{}", color.text_var()));
-    let declarations: Vec<&str> = [entry.size.style(), entry.weight.style(), color.as_deref()]
+    let text_size = super::decorate::text_size_style(entry.text_size);
+    let declarations: Vec<&str> = [text_size, entry.weight.style(), color.as_deref()]
         .into_iter()
         .flatten()
         .collect();

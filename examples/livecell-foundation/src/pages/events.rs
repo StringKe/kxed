@@ -5,6 +5,7 @@ use kxed::plugins::livecell::sdui::{
 };
 use kxed::serde_json::{json, Value};
 use std::collections::BTreeMap;
+use std::time::Duration;
 
 #[derive(Default)]
 pub struct EventsPage {
@@ -54,7 +55,7 @@ impl LiveComponent for EventsPage {
             .component(
                 TextInput::make("throttled")
                     .label("Input with throttle")
-                    .live_with(LiveBinding::input().throttle(300)),
+                    .live_with(LiveBinding::input().throttle(Duration::from_millis(300))),
             )
             .component(
                 Select::make("choice")

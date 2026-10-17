@@ -2,7 +2,6 @@
 //! 或 runtime 已实现的在途命令态（`data-livecell-loading` 加 target），后者不需要任何往返，
 //! 命令发出即显示、响应到达即隐藏。
 
-use super::progress::size_token;
 use super::{progress_style, screen_reader_text};
 use crate::schema::{
     Closure, ClosureCtx, IntoClosure, IntoSchema, SchemaComponent, SchemaSource, Size,
@@ -47,10 +46,11 @@ fn indicator(size: Size, label: &str, tip: Option<String>) -> Html {
             .to_html(),
         None => screen_reader_text(label),
     };
-    HtmlSpan::new()
-        .class("kxed-spin")
-        .data("kxed-size", size_token(size))
-        .role("status")
+    let mut spin = HtmlSpan::new().class("kxed-spin");
+    if let Some(size) = size.data_value() {
+        spin = spin.data(Size::DATA, size);
+    }
+    spin.role("status")
         .aria("live", "polite")
         .child(
             HtmlSpan::new()

@@ -207,7 +207,7 @@ impl Mentions {
                         .data("livecell-events", "input")
                         .data(
                             "livecell-debounce",
-                            self.field.debounce.get(&ctx).to_string(),
+                            self.field.debounce.get(&ctx).as_millis().to_string(),
                         )
                         .data("kxed-mention-query", ""),
                 )

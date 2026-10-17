@@ -105,7 +105,12 @@ fn search_input(frame: &Frame<'_>, column: &Column) -> Html {
         .data("livecell-events", "input")
         .data(
             "livecell-debounce",
-            frame.table.toolbar.column_search_debounce.to_string(),
+            frame
+                .table
+                .toolbar
+                .column_search_debounce
+                .as_millis()
+                .to_string(),
         )
         .to_html()
 }

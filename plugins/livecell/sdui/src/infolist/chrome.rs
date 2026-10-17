@@ -1,10 +1,10 @@
 //! entry 的通用外壳：`Entry` 承载所有 entry 共用的状态，`PreparedEntry` 是一次取值渲染的
 //! 已解析态。值的 HTML 由持有 chrome 的 entry 自己产出，外壳与装饰在 `render` 里组装。
 
-use super::decorate::{EntryAlign, EntrySize, EntryWeight};
+use super::decorate::{EntryAlign, EntryWeight};
 use crate::schema::field::humanize;
-use crate::schema::IconPosition;
 use crate::schema::{Closure, ClosureCtx, Color, ColumnSpan, ElementKind, FieldSlots};
+use crate::schema::{IconPosition, Size};
 use crate::value::cell_text;
 use crate::{Assets, Html, HtmlSpan, ToHtml};
 use serde_json::Value;
@@ -36,7 +36,7 @@ pub struct Entry {
     pub open_in_new_tab: bool,
     pub align: EntryAlign,
     pub column_span: ColumnSpan,
-    pub size: EntrySize,
+    pub text_size: Size,
     pub weight: EntryWeight,
     pub color: Option<Closure<Color>>,
     pub icon: Option<Closure<Html>>,
@@ -71,7 +71,7 @@ impl Entry {
             open_in_new_tab: false,
             align: EntryAlign::Start,
             column_span: ColumnSpan::default(),
-            size: EntrySize::Medium,
+            text_size: Size::Md,
             weight: EntryWeight::Normal,
             color: None,
             icon: None,

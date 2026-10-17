@@ -7,6 +7,7 @@ use crate::{Viewer, MAX_SEARCH_CHARS};
 use serde_json::json;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 /// 记下每次查询的词与调用次数，用来证明短词根本没有到达数据源。
 struct Recorded {
@@ -62,7 +63,7 @@ fn hits() -> Vec<SearchResult> {
 fn input_is_wired_to_its_own_search_namespace() {
     let state = GlobalSearchState::new("global", Recorded::new(hits()));
     let html = GlobalSearch::make(&state)
-        .debounce(250)
+        .debounce(Duration::from_millis(250))
         .render()
         .into_string();
 

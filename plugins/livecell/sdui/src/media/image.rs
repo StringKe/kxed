@@ -66,7 +66,7 @@ impl Image {
     }
 
     /// 宽高，单位 CSS 像素；同时写进 `<img>` 的 HTML 属性，图片到达前不会跳版。
-    pub fn size(mut self, width: u32, height: u32) -> Self {
+    pub fn dimensions(mut self, width: u32, height: u32) -> Self {
         self.width = Some(width);
         self.height = Some(height);
         self

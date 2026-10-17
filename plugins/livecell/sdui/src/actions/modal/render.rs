@@ -145,7 +145,7 @@ fn root(modal: &Modal, context: &ClosureCtx<'_>, action: &str, panel: HtmlDiv) -
     for (name, value) in TRANSITION {
         root = root.attr(name, value);
     }
-    if let Some(size) = modal.size.attribute() {
+    if let Some(size) = modal.size.data_value() {
         root = root.data("kxed-size", size);
     }
     if modal.close_on_escape.get(context) {

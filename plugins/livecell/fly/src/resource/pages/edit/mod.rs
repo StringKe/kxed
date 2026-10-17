@@ -54,7 +54,7 @@ impl<R: ResourceContract> EditPage<R> {
             id: None,
             record: Value::Null,
             form: FormState::new(),
-            page: ResourcePage::new(heading.clone()).title(heading),
+            page: ResourcePage::make(heading.clone()).title(heading),
             submit_label: Text::msg("fly-save"),
             cancel_label: Text::msg("fly-cancel"),
             auto_heading: true,

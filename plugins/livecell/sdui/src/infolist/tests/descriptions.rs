@@ -3,6 +3,7 @@
 use super::super::{DescriptionsLayout, Infolist, TextEntry};
 use crate::json_view::JsonEntry;
 use crate::schema::Size;
+use crate::table::TableDensity;
 use serde_json::json;
 
 fn descriptions(build: impl FnOnce(Infolist) -> Infolist) -> crate::Html {
@@ -29,9 +30,14 @@ fn the_default_infolist_keeps_its_plain_markup_and_asset_set() {
 }
 
 #[test]
-fn bordered_and_horizontal_are_classes_and_size_is_the_shared_attribute() {
-    let html = descriptions(|infolist| infolist.bordered().horizontal().size(Size::Sm));
-    assert!(html.__rendered().starts_with("<dl class=\"kxed-infolist kxed-infolist-bordered kxed-infolist-horizontal\" data-density=\"small\" data-kxed-size=\"sm\">"), "{}", html.__rendered());
+fn bordered_and_horizontal_are_classes_and_density_is_the_shared_attribute() {
+    let html = descriptions(|infolist| {
+        infolist
+            .bordered()
+            .horizontal()
+            .density(TableDensity::Small)
+    });
+    assert!(html.__rendered().starts_with("<dl class=\"kxed-infolist kxed-infolist-bordered kxed-infolist-horizontal\" data-density=\"small\">"), "{}", html.__rendered());
     assert!(html.__rendered().contains("<dt class=\"kxed-infolist-entry-label\">Name</dt><dd class=\"kxed-infolist-entry-value\">kxed</dd>"));
     assert!(styled(&html));
     assert!(format!("{:?}", html.assets().descriptors()).contains("table-view"));
@@ -41,10 +47,10 @@ fn bordered_and_horizontal_are_classes_and_size_is_the_shared_attribute() {
 }
 
 #[test]
-fn bordered_cells_take_the_table_density_of_the_size() {
-    let rendered = |size: Option<Size>| {
-        descriptions(|infolist| match size {
-            Some(size) => infolist.bordered().size(size),
+fn bordered_cells_take_the_table_density_and_default_to_middle() {
+    let rendered = |density: Option<TableDensity>| {
+        descriptions(|infolist| match density {
+            Some(density) => infolist.bordered().density(density),
             None => infolist.bordered(),
         })
         .into_string()
@@ -52,9 +58,8 @@ fn bordered_cells_take_the_table_density_of_the_size() {
     assert!(rendered(None).starts_with(
         "<dl class=\"kxed-infolist kxed-infolist-bordered\" data-density=\"middle\">"
     ));
-    assert!(rendered(Some(Size::Lg)).starts_with(
-        "<dl class=\"kxed-infolist kxed-infolist-bordered\" data-density=\"default\" data-kxed-size=\"lg\">"
-    ));
+    assert!(rendered(Some(TableDensity::Large))
+        .starts_with("<dl class=\"kxed-infolist kxed-infolist-bordered\" data-density=\"large\">"));
 }
 
 #[test]

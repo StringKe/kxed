@@ -48,7 +48,7 @@ impl<R: ResourceContract> ViewPage<R> {
             routes,
             id: None,
             record: Value::Null,
-            page: ResourcePage::new(heading.clone()).title(heading),
+            page: ResourcePage::make(heading.clone()).title(heading),
             edit_label: Text::msg("fly-edit"),
             auto_heading: true,
             default_title: true,

@@ -17,6 +17,8 @@ pub use popconfirm::Popconfirm;
 pub use popover::Popover;
 pub use tooltip::Tooltip;
 
+use std::time::Duration;
+
 /// Modal 与 Drawer 共用的宽度阶梯：380、440、620、780 与占满。取值写进 `data-kxed-size`，
 /// 默认 `Md` 不写属性，长度只在 engine 的 actions.css 定义一处。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -30,7 +32,8 @@ pub enum OverlaySize {
 }
 
 impl OverlaySize {
-    pub const fn attribute(self) -> Option<&'static str> {
+    /// `data-kxed-size` 的取值，与 `Size::data_value` 同名同规则。
+    pub const fn data_value(self) -> Option<&'static str> {
         match self {
             Self::Sm => Some("sm"),
             Self::Md => None,
@@ -41,12 +44,12 @@ impl OverlaySize {
     }
 }
 
-/// Tooltip 与 HoverCard 的 `x-data`：只写显式设置的延时（毫秒），其余由 runtime 读
+/// Tooltip 与 HoverCard 的 `x-data`：只写显式设置的延时（runtime 读毫秒），其余由 runtime 读
 /// `--kxed-delay-hover-open/close`，主题改 token 就能统一调整。
-pub(crate) fn hover_data(open_delay: Option<u16>, close_delay: Option<u16>) -> String {
+pub(crate) fn hover_data(open_delay: Option<Duration>, close_delay: Option<Duration>) -> String {
     let options: Vec<String> = [("openDelay", open_delay), ("closeDelay", close_delay)]
         .into_iter()
-        .filter_map(|(name, delay)| delay.map(|milliseconds| format!("{name}: {milliseconds}")))
+        .filter_map(|(name, delay)| delay.map(|delay| format!("{name}: {}", delay.as_millis())))
         .collect();
     if options.is_empty() {
         "kxedHover()".to_owned()

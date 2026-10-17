@@ -42,15 +42,16 @@ macro_rules! field_live_builders {
             self
         }
         pub fn live_with(mut self, binding: $crate::LiveBinding) -> Self {
-            self.field.debounce = $crate::Closure::value(binding.debounce_ms());
+            self.field.debounce =
+                $crate::Closure::value(::std::time::Duration::from_millis(binding.debounce_ms()));
             self.field.live = Some(binding);
             self
         }
-        pub fn debounce(mut self, milliseconds: impl $crate::IntoClosure<u64>) -> Self {
+        pub fn debounce(mut self, delay: impl $crate::IntoClosure<::std::time::Duration>) -> Self {
             if let Some(binding) = self.field.live.take() {
-                self.field.live = Some(binding.debounce(0));
+                self.field.live = Some(binding.debounce(::std::time::Duration::ZERO));
             }
-            self.field.debounce = milliseconds.into_closure();
+            self.field.debounce = delay.into_closure();
             self
         }
     };

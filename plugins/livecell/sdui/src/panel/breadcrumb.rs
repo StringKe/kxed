@@ -37,7 +37,7 @@ pub struct Breadcrumb {
 }
 
 impl Breadcrumb {
-    pub const fn new() -> Self {
+    pub const fn make() -> Self {
         Self {
             items: Vec::new(),
             label: None,
@@ -71,7 +71,7 @@ impl Breadcrumb {
     /// 从已解析导航的激活分支生成层级。没有条目激活时返回空面包屑，
     /// 调用方可以继续 `item` 补自己的层级。
     pub fn from_navigation(navigation: &ResolvedNavigation) -> Self {
-        let mut breadcrumb = Self::new();
+        let mut breadcrumb = Self::make();
         for item in navigation.active_trail() {
             breadcrumb.items.push(BreadcrumbItem {
                 label: item.label.clone(),

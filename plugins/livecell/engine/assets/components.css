@@ -298,7 +298,7 @@ input.kxed-toggle:disabled::after {
 .kxed-color-input {
   box-sizing: border-box;
   width: var(--kxed-space-7);
-  height: var(--kxed-control-height-md);
+  height: var(--kxed-input-height);
   border: 0;
   padding: var(--kxed-space-1);
   background: transparent;

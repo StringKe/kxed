@@ -4,12 +4,18 @@ use super::Table;
 use crate::schema::{Closure, IntoClosure, IntoSchema, SchemaSource};
 use crate::table::filter::{FilterTexts, FiltersLayout, TableFilter, DEFAULT_VISIBLE_FILTERS};
 use crate::table::query::MAX_PER_PAGE;
+use crate::Size;
+use std::time::Duration;
+
+const SEARCH_DEBOUNCE: Duration = Duration::from_millis(300);
 
 pub(crate) struct TableToolbar {
     pub searchable: bool,
     pub search_placeholder: Closure<String>,
-    pub search_debounce: u64,
-    pub column_search_debounce: u64,
+    pub search_debounce: Duration,
+    pub column_search_debounce: Duration,
+    /// 工具条内置控件的尺寸档；密度只管行高，两者不联动。
+    pub size: Size,
     pub extra: Option<SchemaSource>,
     pub filters: Vec<Box<dyn TableFilter>>,
     pub filters_layout: FiltersLayout,
@@ -28,8 +34,9 @@ impl TableToolbar {
         Self {
             searchable: false,
             search_placeholder: crate::i18n::msg("sdui-search"),
-            search_debounce: 300,
-            column_search_debounce: 300,
+            search_debounce: SEARCH_DEBOUNCE,
+            column_search_debounce: SEARCH_DEBOUNCE,
+            size: Size::Md,
             extra: None,
             filters: Vec::new(),
             filters_layout: FiltersLayout::Panel,
@@ -58,14 +65,21 @@ impl Table {
         self
     }
 
-    pub fn search_debounce(mut self, milliseconds: u64) -> Self {
-        self.toolbar.search_debounce = milliseconds;
+    pub fn search_debounce(mut self, delay: Duration) -> Self {
+        self.toolbar.search_debounce = delay;
         self
     }
 
-    /// 单列搜索框的静默毫秒数，默认与全局搜索一致。
-    pub fn column_search_debounce(mut self, milliseconds: u64) -> Self {
-        self.toolbar.column_search_debounce = milliseconds;
+    /// 单列搜索框的静默期，默认与全局搜索一致。
+    pub fn column_search_debounce(mut self, delay: Duration) -> Self {
+        self.toolbar.column_search_debounce = delay;
+        self
+    }
+
+    /// 工具条里搜索框、筛选与列设置 summary、LightFilter 触发器和下拉的尺寸档，缺省 `Md`。
+    /// 放进 `toolbar(..)` 的自定义按钮按同一档写 `size`。
+    pub fn toolbar_size(mut self, size: Size) -> Self {
+        self.toolbar.size = size;
         self
     }
 

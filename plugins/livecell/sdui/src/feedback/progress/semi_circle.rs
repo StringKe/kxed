@@ -108,8 +108,8 @@ impl SemiCircleProgress {
     }
 
     /// 显示宽度（CSS 像素），夹在 `40..=800`，高度按半圆比例跟随。
-    pub fn size(mut self, size: u16) -> Self {
-        self.size = size.clamp(MIN_SIZE, MAX_SIZE);
+    pub fn width(mut self, width: u16) -> Self {
+        self.size = width.clamp(MIN_SIZE, MAX_SIZE);
         self
     }
 

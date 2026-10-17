@@ -1,5 +1,6 @@
 use super::super::{DomEvent, EventAction, HtmlAttributes, HtmlInput, ToHtml};
 use serde_json::{json, Map};
+use std::time::Duration;
 
 #[test]
 fn typed_actions_render_distinct_native_event_attributes() {
@@ -35,8 +36,8 @@ fn action_arguments_and_modifiers_are_structured_and_the_last_binding_wins() {
         .value()
         .prevent_default()
         .self_only()
-        .debounce(150)
-        .throttle(300);
+        .debounce(Duration::from_millis(150))
+        .throttle(Duration::from_millis(300));
     let value = serde_json::to_value(&action).unwrap();
     assert_eq!(value["params"], json!([42, {"filter":"<script>"}]));
     assert_eq!(value["key"], "Enter");
@@ -49,7 +50,7 @@ fn action_arguments_and_modifiers_are_structured_and_the_last_binding_wins() {
         .with_attributes(
             HtmlAttributes::new()
                 .on(DomEvent::Input, EventAction::new("old"))
-                .on(DomEvent::Input, action.debounce(250)),
+                .on(DomEvent::Input, action.debounce(Duration::from_millis(250))),
         )
         .to_html();
     assert_eq!(

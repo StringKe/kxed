@@ -152,8 +152,8 @@ fn steps_number_themselves_and_expose_layout_variants() {
         .steps([Step::make("One").icon(crate::Html::text("*"))])
         .render()
         .into_string();
-    assert!(styled
-        .contains("class=\"kxed-wizard kxed-wizard-vertical kxed-wizard-small kxed-wizard-dot\""));
+    assert!(styled.contains("class=\"kxed-wizard kxed-wizard-vertical kxed-wizard-dot\""));
+    assert!(styled.contains("data-kxed-size=\"sm\""), "{styled}");
     assert!(styled.contains("aria-orientation=\"vertical\""));
     assert!(styled.contains("<span class=\"kxed-wizard-step-dot\" aria-hidden=\"true\"></span>"));
     assert!(!styled.contains("kxed-wizard-step-icon"));
@@ -165,4 +165,6 @@ fn steps_number_themselves_and_expose_layout_variants() {
         .render()
         .into_string();
     assert!(nav.contains("class=\"kxed-wizard kxed-wizard-navigation\""));
+    assert!(nav.contains("data-kxed-size=\"lg\""), "{nav}");
+    assert!(!plain.contains("data-kxed-size"), "{plain}");
 }

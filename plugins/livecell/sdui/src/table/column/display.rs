@@ -167,7 +167,7 @@ impl ImageColumn {
         self
     }
 
-    pub fn size(mut self, width: u32, height: u32) -> Self {
+    pub fn dimensions(mut self, width: u32, height: u32) -> Self {
         self.width = Some(width);
         self.height = Some(height);
         self

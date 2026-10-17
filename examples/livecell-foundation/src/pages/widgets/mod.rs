@@ -11,7 +11,7 @@ use kxed::plugins::livecell::sdui::{
     Notification, RenderCtx, SchemaRender, Stat, StatWidget,
 };
 use kxed::serde_json::{json, Value};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// 倒计时从页面首次进入算起，几秒内归零，回归用例能等到 `countdown_finish` 发出的动作。
 const COUNTDOWN_MS: i64 = 3_000;
@@ -102,7 +102,7 @@ impl LiveComponent for WidgetsPage {
                 self.bump("notified");
                 Notification::success("Draft saved")
                     .body("The draft is stored on the server.")
-                    .milliseconds(1_500)
+                    .duration(Duration::from_millis(1_500))
                     .send(ctx);
             }
             "export" => self.bump("shortcut"),
@@ -144,7 +144,7 @@ impl LiveComponent for WidgetsPage {
                     GlobalSearch::make(&self.search)
                         .label("Search pages")
                         .placeholder("Search pages")
-                        .debounce(100),
+                        .debounce(Duration::from_millis(100)),
                 ),
             )
             .child(heading("Frequently asked questions"))
@@ -152,7 +152,7 @@ impl LiveComponent for WidgetsPage {
             .child(heading("Install command"))
             .child(ctx.render(Code::block(parts::INSTALL).language("sh").copyable()))
             .child(heading("Media"))
-            .child(ctx.render(Image::make(BROKEN_IMAGE, "Product photo").size(96, 96)))
+            .child(ctx.render(Image::make(BROKEN_IMAGE, "Product photo").dimensions(96, 96)))
             .child(ctx.render(Avatar::make("Ada Lovelace").src(BROKEN_IMAGE)))
             .child(super::state_dump("widget-state", &self.log))
             .to_html()

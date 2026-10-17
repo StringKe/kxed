@@ -22,7 +22,7 @@ impl ResourcePage {
         vec![crate::style!(file: "assets/resource.css")]
     }
 
-    pub fn new(heading: impl Into<String>) -> Self {
+    pub fn make(heading: impl Into<String>) -> Self {
         Self {
             title: None,
             heading: heading.into(),

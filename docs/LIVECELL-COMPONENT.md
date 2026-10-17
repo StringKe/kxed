@@ -630,7 +630,7 @@ widget_chrome_builders!(NoteWidget);
 
 widget 不取数、不轮询、不发事件。数值由调用方在 `mount` 或 `event` 里取好后传进来，刷新走用户动作或 realtime 推送。
 
-Widget 不自动实现 `SchemaComponent`。放进 `Widgets::new().widget(NoteWidget::make("..."))` 使用，或自己写 `impl SchemaComponent { fn render_schema(&self, ctx) { render_widget(self, ctx) } }`。
+Widget 不自动实现 `SchemaComponent`。放进 `Widgets::make().widget(NoteWidget::make("..."))` 使用，或自己写 `impl SchemaComponent { fn render_schema(&self, ctx) { render_widget(self, ctx) } }`。
 
 ## 8. ElementKind 主题槽位
 

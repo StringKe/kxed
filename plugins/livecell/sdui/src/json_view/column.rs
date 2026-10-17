@@ -16,7 +16,7 @@ impl JsonColumn {
     pub fn make(name: impl Into<String>) -> Self {
         Self {
             column: Column::new(name, ElementKind::TABLE_CELL),
-            view: JsonView::new()
+            view: JsonView::make()
                 .max_depth(4)
                 .max_items(20)
                 .max_nodes(100)

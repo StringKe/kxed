@@ -113,11 +113,12 @@ field_builders!(Rating);
 
 ```rust
 # use kxed_livecell_sdui::*;
+# use std::time::Duration;
 # fn default_for(name: &str) -> String { format!("{name}@example.com") }
 # fn fields() {
 TextInput::make("name").required().live();
-TextInput::make("query").live_with(LiveBinding::new().on_change().on_blur().on_focus().debounce(200));
-TextInput::make("search").live_with(LiveBinding::input().throttle(300));
+TextInput::make("query").live_with(LiveBinding::new().on_change().on_blur().on_focus().debounce(Duration::from_millis(200)));
+TextInput::make("search").live_with(LiveBinding::input().throttle(Duration::from_millis(300)));
 TextInput::make("title").live_with(LiveBinding::new().on_blur());
 TextInput::make("code").live_with(LiveBinding::new().on_enter());
 TextInput::make("lookup")
@@ -132,7 +133,7 @@ TextInput::make("email")
 # }
 ```
 
-`live()` 是 input 触发的服务端字段更新，默认 debounce 为 150 ms。`live_with` 可组合 input、change、focus、blur 与 Enter；没有 input 时默认立即更新，也可显式设置 debounce。`throttle(ms)` 首次立即发送，在间隔内保留最后一次值，到期发送；持续输入不会无限延后。debounce 与 throttle 互斥，最后设置的策略生效。中文输入法组合期间不发送中间 input，也不响应确认候选词的 Enter；组合结束后发送最终输入。事件只读取绑定控件自身，不把子控件的冒泡输入解释为父模型值。
+`live()` 是 input 触发的服务端字段更新，默认 debounce 为 150 ms。`live_with` 可组合 input、change、focus、blur 与 Enter；没有 input 时默认立即更新，也可显式设置 debounce。时长参数一律收 `std::time::Duration`，写进 `data-livecell-debounce` 与 `data-livecell-throttle` 时取整数毫秒；`EventAction`、表格搜索、可编辑列、全局搜索、Tooltip 与 HoverCard 的延时，以及通知的存活时长都是同一种写法。`throttle(interval)` 首次立即发送，在间隔内保留最后一次值，到期发送；持续输入不会无限延后。debounce 与 throttle 互斥，最后设置的策略生效。中文输入法组合期间不发送中间 input，也不响应确认候选词的 Enter；组合结束后发送最终输入。事件只读取绑定控件自身，不把子控件的冒泡输入解释为父模型值。
 
 SDUI 字段同样可以用 `on(DomEvent, EventAction)` 绑定原生事件动作；支持的事件、参数规则，以及字段更新与动作同时触发时的合并发送，见 [Livecell 的 Render 和 morph](LIVECELL.md#6-render-和-morph)。业务 handler 仍必须验证参数和权限。
 
@@ -311,7 +312,7 @@ QueryFilter::make(&filters).filter(status_filter()).visible(2);
 
 汇总与分组由数据源提供，渲染层只负责插行：`RecordPage::with_summaries` 给整表汇总，`RecordGroup` 给一段连续行的组头与组汇总。列用 `summarize()`、`summarize_using(...)` 与 `summary_label(...)` 声明怎么渲染这个值，翻页因此不改变汇总。列显隐用 `toggleable()` 与 `toggleable_hidden()`，可见列写进 `<表>_cols`。`width` 与 `align` 各写一条声明，同时设置时两条都在 `style` 里。
 
-列设置与视图偏好都是 URL 状态，分享链接、浏览器回退与换进程重挂后按同一套设置渲染。`reorderable_columns()` 在列设置面板里给每列加上移、下移按钮，按钮发意图 `{"$move": "<列名>", "by": -1 或 1}`，`handle` 在应用时相对当前顺序挪一格，把完整顺序写回 `$table.<表>.order` 并进入 `<表>_order`；顺序只接受 `Table::capabilities()` 收集的列名。表格缺省 middle 密度（行高 47），内容稀疏的独立表用 `density(TableDensity::Default)` 放宽，`density_select()` 在工具条放密度下拉，用户选择写进 `<表>_density`，表格元素的 `data-density` 随之改变，各档取值见 [尺寸体系](#尺寸体系)。列显隐、列顺序与密度都返回 `Unchanged`，页面在 `!TableState::location_matches()` 时调用 `sync_url` 把它们写回地址。
+列设置与视图偏好都是 URL 状态，分享链接、浏览器回退与换进程重挂后按同一套设置渲染。`reorderable_columns()` 在列设置面板里给每列加上移、下移按钮，按钮发意图 `{"$move": "<列名>", "by": -1 或 1}`，`handle` 在应用时相对当前顺序挪一格，把完整顺序写回 `$table.<表>.order` 并进入 `<表>_order`；顺序只接受 `Table::capabilities()` 收集的列名。表格缺省 middle 密度（行高 47），内容稀疏的独立表用 `density(TableDensity::Large)` 放宽，`density_select()` 在工具条放密度下拉，用户选择写进 `<表>_density`，表格元素的 `data-density` 随之改变，各档取值见 [尺寸体系](#尺寸体系)。列显隐、列顺序与密度都返回 `Unchanged`，页面在 `!TableState::location_matches()` 时调用 `sync_url` 把它们写回地址。
 
 `fixed_start()` 与 `fixed_end()` 把列贴在滚动区起止两侧，渲染时固定列分别移到最前与最后，偏移由服务端按前面固定列声明的 `width` 累加成 `calc()`，所以固定列应声明宽度；有起始侧固定列时选择、展开与拖拽这些前导列一起贴边。`fixed_actions(width)` 让行动作列贴在末尾。`scroll_x(min_width)` 给表格最小宽度，`max_height(height)` 让滚动区纵向滚动并固定表头；横向滚动离开两端时，最内侧的固定列显示阴影。RTL 下起止两侧随书写方向翻转。
 
@@ -384,9 +385,9 @@ Infolist::make(record.clone())
 # }
 ```
 
-entry 通用装饰由 `Entry` 一次给全：`tooltip`、`url` 与 `open_in_new_tab`、`align`、`hidden_label`、`default`、`column_span[_sm|_md|_lg]`、`copyable`、`size`、`weight`、`color`、`icon` 与 `icon_position`、`badge`，以及与字段同形的八个内容槽。`default` 与 `placeholder` 的分工是：`default` 参与格式化、截断与 badge，`placeholder` 只是空值占位，缺省是 Ant 数据格式的 `-`，`placeholder("")` 让 `<dd>` 留空。
+entry 通用装饰由 `Entry` 一次给全：`tooltip`、`url` 与 `open_in_new_tab`、`align`、`hidden_label`、`default`、`column_span[_sm|_md|_lg]`、`copyable`、`text_size(Size)`（xs 与 sm 取 12、md 跟随正文、lg 取 16）、`weight`、`color`、`icon` 与 `icon_position`、`badge`，以及与字段同形的八个内容槽。`default` 与 `placeholder` 的分工是：`default` 参与格式化、截断与 badge，`placeholder` 只是空值占位，缺省是 Ant 数据格式的 `-`，`placeholder("")` 让 `<dd>` 留空。
 
-Infolist 同时承担 Descriptions 的排版：`bordered()` 把每个条目画成带边框的格子，`horizontal()`（或 `layout(DescriptionsLayout::Horizontal)`）把 label 放到值左侧，`label_width("10rem")` 定 label 列宽，`size(Size::Sm | Size::Lg)` 写 `data-kxed-size` 调整密度，`columns` 与 `columns_sm|md|lg` 按断点给列数。这些选项只改 `<dl>` 的 class、`data-kxed-size` 与 `--kxed-cols*`、`--kxed-infolist-label-width` 变量，条目 DOM 不变；label 宽度只接受带单位的 CSS 长度，其他取值整条丢弃。一项都不用时 `<dl class="kxed-infolist">` 与资产集合保持原样。
+Infolist 同时承担 Descriptions 的排版：`bordered()` 把每个条目画成带边框的格子，`horizontal()`（或 `layout(DescriptionsLayout::Horizontal)`）把 label 放到值左侧，`label_width("10rem")` 定 label 列宽，`size(Size::Sm | Size::Lg)` 写 `data-kxed-size` 调整无边框条目之间的间距，带边框格子的内边距用 `density(TableDensity)`（与 Table、List 同一组三档，缺省 `Middle`，写 `data-density`），`columns` 与 `columns_sm|md|lg` 按断点给列数。这些选项只改 `<dl>` 的 class、`data-kxed-size`、`data-density` 与 `--kxed-cols*`、`--kxed-infolist-label-width` 变量，条目 DOM 不变；label 宽度只接受带单位的 CSS 长度，其他取值整条丢弃。一项都不用时 `<dl class="kxed-infolist">` 与资产集合保持原样。
 
 自定义 entry 只需持有一个 `Entry` 并实现 `InfolistEntry` 的 `entry()` 与 `value()`，就能与内置 entry 混排；`entry_builders!` 一次生成全套链式 builder，`entry_common_builders!` 是不含 `icon` 与 `color` 的变体，供 `IconEntry`、`ColorEntry` 这类把两者当作取值映射的 entry 使用。`Entry::new` 的第二个参数是这个 entry 自己的 `ElementKind` 槽位。`TextEntry::html` 是唯一按 HTML 输出取值的出口，输出前经 `sanitize_html` 白名单清洗（白名单见下文编辑器字段的安全边界），且它不与 `limit`、`prefix`、`suffix` 组合。
 
@@ -402,7 +403,7 @@ Infolist 同时承担 Descriptions 的排版：`bordered()` 把每个条目画�
 use kxed_livecell_sdui::{ChartKind, ChartSeries, ChartWidget, Color, Stat, StatWidget, Widgets};
 
 # fn summary(trend: &[f64]) -> Widgets {
-Widgets::new()
+Widgets::make()
     .widget(
         StatWidget::make()
             .heading("Order summary")
@@ -432,7 +433,7 @@ Widgets::new()
 
 根元素是 `role="meter"`，SVG 本身 `aria-hidden`。样式在 `plugins/livecell/sdui/assets/gauge.css`，随 `Html` 上浮。轨道与指针、中心数值的颜色写在内联 style 里，读主题变量 `--kxed-gauge-rail` 与 `--kxed-gauge-ink`（回退 `--kxed-subtle` 与 `--kxed-text`）；样式表另读 `--kxed-gauge-size`（SVG 最大宽度，缺省 16rem）、`--kxed-gauge-axis`（刻度文字色）、`--kxed-gauge-linecap`（弧线端点，缺省 `butt`）与 `--kxed-gauge-value-weight`。这些变量只在 `var()` 回退里给默认值，主题在祖先上声明即可覆盖。
 
-`SemiCircleProgress::make(value)` 对标 Mantine SemiCircleProgress。百分比夹进 `0..=100`，非有限值按 0 处理；值为 0 时只画底轨。`orientation(SemiCircleOrientation::Up | Down)` 选择拱形或碗形，`right_to_left()` 从右端开始填充，`thickness` 夹在 `1..=25`（viewBox 宽 100），`size` 是 CSS 像素宽度，夹在 `40..=800`。`fill_color` 与 `empty_color` 取语义色。`text` 是可见文字，同时作为 `aria-valuetext`；缺省 `aria-valuetext` 为百分比。`label_position(SemiCircleLabelPosition::Bottom | Center)` 把文字放在直径一侧或半圆中部。根元素是 `role="progressbar"`，带 `aria-valuemin`、`aria-valuemax`、`aria-valuenow`。样式在 `plugins/livecell/sdui/assets/progress.css`，主题变量是 `--kxed-semi-circle-rail`（底轨，回退 `--kxed-subtle`，`empty_color` 优先）、`--kxed-semi-circle-label`（文字色，回退 `--kxed-text`）、`--kxed-semi-circle-linecap`（缺省 `butt`）与 `--kxed-semi-circle-label-weight`。
+`SemiCircleProgress::make(value)` 对标 Mantine SemiCircleProgress。百分比夹进 `0..=100`，非有限值按 0 处理；值为 0 时只画底轨。`orientation(SemiCircleOrientation::Up | Down)` 选择拱形或碗形，`right_to_left()` 从右端开始填充，`thickness` 夹在 `1..=25`（viewBox 宽 100），`width` 是 CSS 像素宽度，夹在 `40..=800`。`fill_color` 与 `empty_color` 取语义色。`text` 是可见文字，同时作为 `aria-valuetext`；缺省 `aria-valuetext` 为百分比。`label_position(SemiCircleLabelPosition::Bottom | Center)` 把文字放在直径一侧或半圆中部。根元素是 `role="progressbar"`，带 `aria-valuemin`、`aria-valuemax`、`aria-valuenow`。样式在 `plugins/livecell/sdui/assets/progress.css`，主题变量是 `--kxed-semi-circle-rail`（底轨，回退 `--kxed-subtle`，`empty_color` 优先）、`--kxed-semi-circle-label`（文字色，回退 `--kxed-text`）、`--kxed-semi-circle-linecap`（缺省 `butt`）与 `--kxed-semi-circle-label-weight`。
 
 ## 数据展示组件
 
@@ -486,9 +487,9 @@ Card::make()
 
 `Avatar`、`AvatarGroup` 与 `Image` 对标 Mantine Avatar 与 Image。图片失败回退只靠 runtime 的 `data-livecell-hide-broken` 与 CSS：失败的 `<img>` 与首字母或占位图形叠在同一个 grid 单元格里，runtime 只隐藏失败的 `<img>`，runtime 加载前已失败的图片也处理。不用 HTML `onerror`，`script-src 'self'` 会拦下内联事件属性。`src` 一律经 `safe_href` 白名单校验，被拒绝（含 `javascript:`）或缺失时不渲染 `<img>`。
 
-`Avatar::make(name)` 用 `name` 作为首字母、默认 `alt` 与取色哈希的来源，`src(...)` 设置图片。`size(Size)` 写成 `data-kxed-size`，`square()` 切换方形。首字母背景色按名字的稳定哈希落进固定语义色候选表，空名字退回中性灰，`color(Color)` 显式覆盖。`AvatarGroup` 堆叠一组 `Avatar`，超出 `max` 的部分折成 `+k` 徽标，徽标的 `title` 与 `aria-label` 列出被折叠的名字。
+`Avatar::make(name)` 用 `name` 作为首字母、默认 `alt` 与取色哈希的来源，`src(...)` 设置图片。`size(Size)` 写成 `data-kxed-size`（`Md` 不写），`square()` 切换方形。首字母背景色按名字的稳定哈希落进固定语义色候选表，空名字退回中性灰，`color(Color)` 显式覆盖。`AvatarGroup` 堆叠一组 `Avatar`，超出 `max` 的部分折成 `+k` 徽标，徽标的 `title` 与 `aria-label` 列出被折叠的名字。
 
-`Image::make(src, alt)` 的 `alt` 必填。`fit(ImageFit)` 对齐 CSS `object-fit`，`size(width, height)` 同时写进 HTML 属性避免跳版，`radius(...)` 只放行「数字加单位」的 CSS 长度，`rounded()` 与 `circle()` 是固定写法。`caption(...)` 包进 `<figure>` 加 `<figcaption>`。`src` 缺失、被拒或加载失败时显示 `fallback(...)`，缺省是占位图形，图片带 `loading="lazy"`。
+`Image::make(src, alt)` 的 `alt` 必填。`fit(ImageFit)` 对齐 CSS `object-fit`，`dimensions(width, height)` 同时写进 HTML 属性避免跳版，`radius(...)` 只放行「数字加单位」的 CSS 长度，`rounded()` 与 `circle()` 是固定写法。`caption(...)` 包进 `<figure>` 加 `<figcaption>`。`src` 缺失、被拒或加载失败时显示 `fallback(...)`，缺省是占位图形，图片带 `loading="lazy"`。
 
 ```rust
 use kxed_livecell_sdui::{Avatar, AvatarGroup, Image, ImageFit, Size};
@@ -500,7 +501,7 @@ AvatarGroup::make()
     .avatars(members.iter().map(|member| Avatar::make(member.name.clone()).src(member.avatar_url.clone()).size(Size::Lg)))
     .max(5);
 
-Image::make(product.cover_url.clone(), product.name.clone()).fit(ImageFit::Cover).size(320, 200).rounded().caption(product.name.clone());
+Image::make(product.cover_url.clone(), product.name.clone()).fit(ImageFit::Cover).dimensions(320, 200).rounded().caption(product.name.clone());
 # }
 ```
 
@@ -548,7 +549,7 @@ ctx.render(Pagination::make(&self.pager).with_edges().show_total())
 
 `Tabs` 在原有 Alpine 局部状态与 `persist_tab` URL 状态之外，支持 `card()`、`editable_card(close_action)` 与 `add_action(action)`、`placement(TabPlacement::Top | Bottom | Start | End)` 与页签条另一端的 `extra`。页签条支持方向键、Home 与 End 移动焦点，纵向位置带 `aria-orientation="vertical"`；这些按键由 tablist 上的 `data-livecell-tabs` 委托处理，不写 Alpine 表达式。可编辑卡片的关闭按钮与页签是兄弟节点，tablist 只允许页签作子节点，关闭按钮因此带 `aria-hidden="true"` 且不进 Tab 顺序；点击或在带 `aria-keyshortcuts="Delete"` 的页签上按 Delete 发出 `close_action`，参数是页签 slug；页签集合由服务端持有，增删在组件的 `event` 里完成。外观对齐 Mantine Tabs：默认形态是 2px 底线，当前页签换成主色线；`card()` 对应 outline variant，选中页签三边描框并与下方内容相连。样式在 `plugins/livecell/sdui/assets/tabs.css`，任何形态都随组件交付。
 
-`Wizard` 的每一步带 `StepStatus`：当前步之前是 `Finish`，之后是 `Wait`，当前步是 `Process`，被校验拦下时是 `Error`；`Step::status` 可以覆盖，例如服务端判定某一步的异步处理失败。状态写成 `kxed-wizard-step-<status>` class，并附带一段读屏文字，文案由 `status_label` 替换。`vertical()` 把步骤条竖排在面板一侧，`size(Size::Sm)` 是紧凑尺寸，`variant(StepsVariant::Dot | Navigation)` 切换为点状或导航式外观；没有图标的步骤显示序号。步骤之间有连线，前一步完成后连线变为主色，竖排时连线位于序号下方；`Finish` 与 `Error` 的序号是实心主色与危险色，`Process` 是主色描边，`Wait` 是灰底。上一步按钮是 `Color::Default` 描边按钮，下一步是主色实心按钮。样式在 `plugins/livecell/sdui/assets/wizard.css`。
+`Wizard` 的每一步带 `StepStatus`：当前步之前是 `Finish`，之后是 `Wait`，当前步是 `Process`，被校验拦下时是 `Error`；`Step::status` 可以覆盖，例如服务端判定某一步的异步处理失败。状态写成 `kxed-wizard-step-<status>` class，并附带一段读屏文字，文案由 `status_label` 替换。`vertical()` 把步骤条竖排在面板一侧，`size(Size)` 写 `data-kxed-size`，xs 与 sm 收紧序号与字号、lg 放大，`variant(StepsVariant::Dot | Navigation)` 切换为点状或导航式外观；没有图标的步骤显示序号。步骤之间有连线，前一步完成后连线变为主色，竖排时连线位于序号下方；`Finish` 与 `Error` 的序号是实心主色与危险色，`Process` 是主色描边，`Wait` 是灰底。上一步按钮是 `Color::Default` 描边按钮，下一步是主色实心按钮。样式在 `plugins/livecell/sdui/assets/wizard.css`。
 
 ## 树与 TreeSelect
 
@@ -701,7 +702,7 @@ MarkdownEditor::make("readme").label("Readme").rows(16u16);
 
 `CodeEditor` 把 `<pre class="kxed-code-editor-highlight"><code>` 与 `<textarea>` 叠在同一个网格区域，可选的行号列占第一列。`CodeLanguage` 覆盖 core 自带的 markup、css、clike、javascript，以及各带一份 component 的 rust、json、bash、sql、python、yaml、toml。默认值 `PlainText` 输出 `language-none`。语言是构造期取值而不是 `Closure`，因为 component 脚本必须在渲染前登记进字段资产。Tab 插入一级缩进且不跳焦点，Shift+Tab 退一级。行首没有缩进可退时不拦截默认行为，键盘焦点不会被困住。上色、行号、滚动跟随、缩进，以及 morph 后与 DOMContentLoaded 时的重新上色，都由 runtime 的 `kxedCodeEditor` 组件完成。
 
-`MarkdownEditor` 的预览在服务端渲染，浏览器不加载任何 Markdown 库。`.kxed-markdown-wrap` 依次放工具栏、`<textarea>` 与预览区，字段默认带 `LiveBinding::input().debounce(400)`，预览随既有 livecell 往返重渲染。转换基于 pulldown-cmark，开启 tables、strikethrough、task lists 与 footnotes 四个扩展。脚注的 `id` 与 `href` 改写为 `kxed-fn-` 加标签经 Unicode case folding 折叠后 UTF-8 字节的十六进制（`[^a]` 渲染为 `id="kxed-fn-61"`），用户标签不原样进入 `id`，不会占用页面上已有的 id。折叠与 pulldown-cmark 匹配脚注标签用同一套 unicase，它认作同一脚注的引用与定义（含 `[^SS]` 与 `[^ß]` 这类非 ASCII 大小写）得到同一个 id。`markdown_to_html` 与 `markdown_body` 也可以脱离字段单独用于只读展示。
+`MarkdownEditor` 的预览在服务端渲染，浏览器不加载任何 Markdown 库。`.kxed-markdown-wrap` 依次放工具栏、`<textarea>` 与预览区，字段默认带 400 毫秒 debounce 的 `LiveBinding::input()`，预览随既有 livecell 往返重渲染。转换基于 pulldown-cmark，开启 tables、strikethrough、task lists 与 footnotes 四个扩展。脚注的 `id` 与 `href` 改写为 `kxed-fn-` 加标签经 Unicode case folding 折叠后 UTF-8 字节的十六进制（`[^a]` 渲染为 `id="kxed-fn-61"`），用户标签不原样进入 `id`，不会占用页面上已有的 id。折叠与 pulldown-cmark 匹配脚注标签用同一套 unicase，它认作同一脚注的引用与定义（含 `[^SS]` 与 `[^ß]` 这类非 ASCII 大小写）得到同一个 id。`markdown_to_html` 与 `markdown_body` 也可以脱离字段单独用于只读展示。
 
 三条安全边界：
 
@@ -873,7 +874,7 @@ async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
 
 `FusedGroup::make()` 把若干字段熔接成一个视觉整体：内侧圆角去掉，只保留整组外缘的圆角，聚焦的控件抬到同级之上让焦点环可见。子项经 `schema(..)` 或 `child(..)` 给出，效果全部由 CSS 完成，服务端只给外壳一个 class；`label(..)` 写成整组的 `aria-label`，让屏幕阅读器知道它们是一组，没有 label 时不写空属性。列跨度与可见性 builder 与其他布局组件相同。
 
-`Dashboard` 是 header、body、footer 三段 widget 栅格，可配基础与三档断点的列数以及 widget 排序，复用 本文的 widget 与响应式栅格，不新造断点体系。取数的结论用 `status(ViewState)` 或在 mount 与 event 里 `set_status` 交代，缺省 `Ready`；其余状态按 `StatusView` 的默认呈现换掉三段栅格、保留页头：`Loading` 是活动骨架，`Empty` 是 `empty(..)` 给的空态（缺省 `EmptyState`，工作台用它介绍用途并给出开始工作的入口），`Error(message)` 是错误结果页，`retry(action)` 在其中放重试按钮，`Forbidden` 与 `NotFound` 是 403 与 404 结果页。指标因此不会在没取到数据时显示成一排 0。
+`Dashboard` 是 header、body、footer 三段 widget 栅格，可配基础与三档断点的列数以及 widget 排序，复用 本文的 widget 与响应式栅格，不新造断点体系。widget 闭包的求值根用 `data(Value)` 或在 mount 与 event 里 `set_data` 给出；取数的结论是 `ViewState`，与 `StatusView` 同一个词，用 `state(ViewState)` 或 `set_state` 交代，`view_state()` 读回，缺省 `Ready`。其余状态按 `StatusView` 的呈现换掉三段栅格、保留页头：`Loading` 是活动骨架，`Empty` 是空态（缺省 `EmptyState`），`Error(message)` 是错误结果页，`Forbidden` 与 `NotFound` 是 403 与 404 结果页。`status_view(|view| ..)` 收到这个 `StatusView`，用它自己的 `empty`、`retry(action)`、`retry_label`、`loading`、`error`、`forbidden` 与 `not_found` 定制呈现，例如工作台空态介绍用途并给出开始工作的入口、读取失败放重试按钮、403 换成带申请权限入口的页面。指标因此不会在没取到数据时显示成一排 0。
 
 `ResourcePage` 提供标题和页头动作，`FormState` 管理表单回填与恢复，`render_form` 接收应用提供的提交按钮和取消链接。它们不调用业务 service。Resource、CRUD、关联及租户数据约束由 [Fly](FLY.md) 定义。
 
@@ -934,7 +935,7 @@ StatusView::make(self.state.clone()).content(Schema::new().component(orders_tabl
 
 通知出现在视口右上角，外观是 Mantine Notification：白底、shadow-lg、左侧 6px 语义色条，带图标时色条收起、图标放进语义色实心圆；标题 14px 中等字重，有标题时正文取弱化色。关闭键写 `data-livecell-click="$notifications.close"` 加 `data-livecell-params='[{"id":"..."}]'`，自动消失由 `x-data="kxedNotification({ms: N})"` 计时。
 
-`success`、`info`、`warning` 默认 5 秒后自动消失，悬停或聚焦时暂停计时；`danger` 默认常驻，只能由用户关闭，失败提示不会在用户看到之前消失，需要自动消失时再调 `seconds`。通知从右侧滑入，时长取 `--kxed-duration-mid`。同时最多显示 `DEFAULT_NOTIFICATION_LIMIT`（5）条，`NotificationTheme::limit(n)` 调整；超出的通知按投递顺序排队，前面的关闭或到点消失后依次显示，自动消失的计时从显示时开始。关闭键的可访问名默认按通知所在 page 的 locale 取内置文案，`NotificationTheme::close_label` 设定后所有 locale 都用它，见 [界面语言](#界面语言)。
+`success`、`info`、`warning` 默认 5 秒后自动消失，悬停或聚焦时暂停计时；`danger` 默认常驻，只能由用户关闭，失败提示不会在用户看到之前消失，需要自动消失时再调 `duration(Duration::from_secs(8))`，`Duration::ZERO` 与 `persistent()` 都是常驻。通知从右侧滑入，时长取 `--kxed-duration-mid`。同时最多显示 `DEFAULT_NOTIFICATION_LIMIT`（5）条，`NotificationTheme::limit(n)` 调整；超出的通知按投递顺序排队，前面的关闭或到点消失后依次显示，自动消失的计时从显示时开始。关闭键的可访问名默认按通知所在 page 的 locale 取内置文案，`NotificationTheme::close_label` 设定后所有 locale 都用它，见 [界面语言](#界面语言)。
 
 `Notification::push` 只到达本进程持有的会话，会话在其他进程时回 `SessionNotFound`。N>1 下跨进程投递把 `level_name()` 与 `message()` 交给 plugin 的 `LivecellFanout::notify`：图标与动作随 `message()` 一起转发，发送节点先剥掉本进程封印验不过的片段，owner 对剩下的片段做结构检查（规则同 [LIVECELL 第 8.2 节](LIVECELL.md#82-跨节点透明代理与集群扇出)的 relay morph 检查）后重新封印，未通过的片段丢弃并写一条 warn。plugin 没有启用 `sdui` feature 时不做封印处理，只有标题与正文到达 owner。
 
@@ -952,7 +953,7 @@ Drawer 的开合是服务端状态，写在 field store 的 `$drawer.<key>` 下�
 
 `Popconfirm::make(action)` 是贴着触发按钮弹出的轻量确认，对标 Ant Popconfirm，只用于不可逆操作。标题用问句写清对象与后果，取消按钮是中性的 `Color::Default` 描边按钮，确认按钮默认 `Color::Danger`。触发按钮不带任何 wire 属性，结构化 call（`arguments`、`arguments_with`、`metadata`）只挂在面板里的确认按钮上，因此点开浮层不会执行动作。面板是带 `aria-labelledby` 与可选 `aria-describedby` 的 `alertdialog`，打开时焦点落在取消按钮上，回车不会直接执行破坏性动作；Escape 与取消收起并把焦点还给触发按钮；点击外部同样收起，焦点落在 body 或已收起的面板里时还给触发按钮，点到其他可聚焦控件时焦点留在该控件上。面板只在匹配动作的校验通过的 `message.completed` 上收起，与 Modal 一致。默认 key 是动作名，同一动作在一页出现多次时用 `key` 区分。
 
-`Popover` 点击触发按钮后展开非模态 `role="dialog"` 面板，`heading` 同时是面板的可访问名，缺省时以触发按钮文字命名。打开时焦点移到面板内第一个可聚焦元素，焦点离开锚点、点击外部或 Escape 都会收起。`HoverCard::make(key, target)` 在指针停留或键盘聚焦时展开预览卡片，悬停延迟缺省由 runtime 读 `--kxed-delay-hover-open` 与 `--kxed-delay-hover-close`（都是 0.1s），`open_delay` 与 `close_delay` 以毫秒覆盖单个组件，Tooltip 同样；聚焦立即展开。`Tooltip::make(text, component)` 与 `Tooltip::html(text, html)` 在悬停或聚焦时显示 `role="tooltip"` 的说明，`aria-describedby` 在服务端写进目标的根元素，morph 不会冲掉它；目标根元素不是原生可聚焦元素时用 `focusable()` 补 `tabindex="0"`。默认 id 由说明文字导出，同一文字的多个 tooltip 共用同一份说明。`ActionChrome::tooltip` 仍输出原生 `title`。
+`Popover` 点击触发按钮后展开非模态 `role="dialog"` 面板，`heading` 同时是面板的可访问名，缺省时以触发按钮文字命名。打开时焦点移到面板内第一个可聚焦元素，焦点离开锚点、点击外部或 Escape 都会收起。`HoverCard::make(key, target)` 在指针停留或键盘聚焦时展开预览卡片，悬停延迟缺省由 runtime 读 `--kxed-delay-hover-open` 与 `--kxed-delay-hover-close`（都是 0.1s），`open_delay` 与 `close_delay` 以 `Duration` 覆盖单个组件，Tooltip 同样；聚焦立即展开。`Tooltip::make(text, component)` 与 `Tooltip::html(text, html)` 在悬停或聚焦时显示 `role="tooltip"` 的说明，`aria-describedby` 在服务端写进目标的根元素，morph 不会冲掉它；目标根元素不是原生可聚焦元素时用 `focusable()` 补 `tabindex="0"`。默认 id 由说明文字导出，同一文字的多个 tooltip 共用同一份说明。`ActionChrome::tooltip` 仍输出原生 `title`。
 
 `OverlayPlacement` 取 `Bottom`、`Top`、`Start`、`End`，写进 `data-placement`，定位全部由 CSS 完成，不做视口碰撞检测。视口不超过 40rem 时 Popover、Popconfirm 与 HoverCard 的面板不再贴锚点，改为贴视口底部、左右各留 `--kxed-space-4` 展开，任何位置的触发按钮都不会让面板越出视口；Tooltip 不受影响。`Affix` 把内容钉在视口里：`StickyTop` 与 `StickyBottom` 是粘性吸附，`FixedEnd` 与 `FixedStart` 固定在视口下角，偏移量是写进 `--kxed-affix-offset` 的像素数，不监听滚动事件，容器 class 是 `kxed-affix-container`。Tooltip 与 HoverCard 默认开、关延时都是 100ms，用 `open_delay`、`close_delay` 覆盖。
 
@@ -1071,12 +1072,12 @@ SDUI、Fly 与第三方组件共用一套设计系统：颜色、阴影、圆角
 
 ### 尺寸体系
 
-`Size` 是全部组件共用的四档 `Xs`、`Sm`、`Md`、`Lg`，缺省 `Md`。它写成 `data-kxed-size="xs"`、`"sm"` 或 `"lg"`，`Md` 不写属性；自定义组件用 `Size::apply(attributes)` 或 `Size::data_value()` 走同一条写入路径，CSS 按属性给组件层变量赋值，不用尺寸 class。与 Mantine 的对照只写在这里：kxed `Sm` 是 Mantine `xs`，`Md` 是 Mantine 默认的 `sm`，`Lg` 是 Mantine `md`。同一行、同一工具条的控件取同一档；菜单项、树节点、页签这类非输入控件只取下表的高度，不另造。
+`Size` 是全部组件共用的四档 `Xs`、`Sm`、`Md`、`Lg`，缺省 `Md`，档名与 `data-kxed-size` 的取值一一对应：写成 `data-kxed-size="xs"`、`"sm"` 或 `"lg"`，`Md` 不写属性。自定义组件用 `Size::apply(attributes)` 或 `Size::data_value()` 走同一条写入路径，CSS 按属性给组件层变量赋值，不用尺寸 class；Modal 与 Drawer 的宽度阶梯 `OverlaySize` 在这四档之上多 `Xl` 与 `Full`，取值方法同样叫 `data_value()`。控件高度、文字字号（entry 与列的 `text_size(Size)`）与步骤条都取这一套档名；表格行的疏密是另一个维度，用下文的 `TableDensity`；只有像素宽高的参数不叫 `size`（`Image::dimensions(w, h)`、`SemiCircleProgress::width(px)`）。与 Mantine 的对照只写在这里：kxed `Sm` 是 Mantine `xs`，`Md` 是 Mantine 默认的 `sm`，`Lg` 是 Mantine `md`。同一行、同一工具条的控件取同一档；菜单项、树节点、页签这类非输入控件只取下表的高度，不另造。
 
 | 控件 | sm | md（缺省） | lg | 圆角 | 字号与行高 | 说明 |
 |---|---|---|---|---|---|---|
-| Button、ActionGroup 触发器、工具条按钮、筛选 summary、LightFilter 触发器 | 30 | 36 | 42 | `--kxed-radius` 4 | sm 12、md 14、lg 16，行高 1，字重 600 | 高度读 `--kxed-control-height-*`，左右内边距读 `--kxed-button-px-*`；xs 是 24 |
-| TextInput、Select、Textarea 最小高、DatePicker、NumberInput、TagsInput 外壳、TreeSelect、Autocomplete、Cascader、ColorInput、PinInput 方格、表格搜索、OptionsSearch、账户表单输入 | 30 | 36 | 42 | 4 | sm 12/20、md 14/22、lg 16/24 | `box-sizing: border-box`，高度读 control-height，不靠 padding 凑，左右内边距读 `--kxed-input-px-*` |
+| Button、ActionGroup 触发器、工具条按钮、筛选 summary、LightFilter 触发器 | 30 | 36 | 42 | `--kxed-radius` 4 | sm 12、md 14、lg 16，行高 1，字重 600 | 高度读 `--kxed-control-height-*`，左右内边距读 `--kxed-button-px-*`；xs 是 24。筛选 summary 与 LightFilter 触发器读所在工具条的 `--kxed-input-height` 与 `--kxed-button-px` |
+| TextInput、Select、Textarea 最小高、DatePicker、NumberInput、TagsInput 外壳、TreeSelect、Autocomplete、Cascader、ColorInput、PinInput 方格、表格搜索、OptionsSearch、账户表单输入 | 30 | 36 | 42 | 4 | sm 12/20、md 14/22、lg 16/24 | `box-sizing: border-box`，高度读 `--kxed-input-height`（字段外壳或工具条的 `data-kxed-size` 给出），不靠 padding 凑，左右内边距读 `--kxed-input-px` |
 | SegmentedControl（含主题切换） | 30 | 36 | 42 | 外壳与指示块 4 | 同输入 | 外壳内边距 4，选项高等于 control-height 减 8 |
 | Checkbox、Radio、表头全选、Cascader 勾选 | 16 | 20 | 24 | 4 / 50% | - | `--kxed-check-size-*`；菜单内的紧凑场景显式取 sm |
 | Switch 轨道 | 32×16 | 38×20 | 46×24 | pill | - | 宽读 `--kxed-switch-width-*`，高读 `--kxed-check-size-*`，拇指等于轨道高减 `--kxed-space-1`；与 Checkbox 的档位只在 `plugins/livecell/engine/assets/components.css` 定义 |
@@ -1087,7 +1088,8 @@ SDUI、Fly 与第三方组件共用一套设计系统：颜色、阴影、圆角
 | Tabs 页签 | - | 36 | - | 顶部两角 4 | 14，行高 1 | 内边距 10/16，底线 2px，定义只在 `tabs.css` |
 | 下拉菜单项、Combobox 选项、Transfer 行、树行 | - | 32 | - | 4 | 14/22，字重 400 | `--kxed-row-height-dense`，纵向内边距 5、横向 12 |
 | 侧边导航项 | - | 40 | - | 4 | 14/22 | `--kxed-row-height-default` |
-| 表格行内操作 | - | 22 | - | 4 | 14 | `--kxed-control-height-compact` 的 subtle 按钮（`Variant::Ghost`），不撑高行 |
+| 表格行内操作 | - | 22 | - | 4 | 14 | `--kxed-control-height-compact` 的 subtle 按钮（`Variant::Ghost`），不撑高行；空态与读取失败里的动作（如重试）在 `.kxed-table-state-actions` 里，按按钮自身档位显示 |
+| Wizard 步骤序号 | 24 | 32 | 40 | 50% | sm 12、md 14、lg 16 | `--kxed-step-icon`，xs 与 sm 同档 |
 | 折叠面板标题行 | - | 32 | - | 外框 md 8 | 14/22 | `--kxed-row-height-dense`，额外操作区与标题行同高 |
 | Modal | 380 | 440 | 620，xl 780 | md 8 | - | 内边距 24，shadow-xl，与 Drawer 共用宽度阶梯 |
 | Drawer | 380 | 440 | 620，xl 780，full | 0 | - | 头部最小高 60 |
@@ -1099,10 +1101,10 @@ SDUI、Fly 与第三方组件共用一套设计系统：颜色、阴影、圆角
 | `TableDensity` | `data-density` | cell 内边距（纵/横） | 行高（含 1px 分隔线） | 用途 |
 |---|---|---|---|---|
 | `Small` | `small` | 8/8 | 39 | 嵌套表、侧栏表 |
-| `Middle`（缺省） | `middle` | 12/8 | 47 | 后台列表，Fly 列表页 |
-| `Default` | `default` | 16/16 | 55 | 内容稀疏的独立表 |
+| `Middle`（缺省，`TableDensity::default()`） | `middle` | 12/8 | 47 | 后台列表，Fly 列表页 |
+| `Large` | `large` | 16/16 | 55 | 内容稀疏的独立表 |
 
-控件尺寸不随密度联动，small 密度下的工具条显式取 sm。
+URL 的 `<表>_density` 与密度下拉只认这三个取值。Table、List 与带边框的 Descriptions 都用 `density(TableDensity)`。控件尺寸不随密度联动：small 密度的嵌套表或侧栏表写 `toolbar_size(Size::Sm)`，工具条里的搜索框、筛选与列设置 summary、LightFilter 触发器与下拉一起取 sm，放进 `toolbar(..)` 的自定义按钮按同一档写 `size(Size::Sm)`。
 
 ### 间距与字阶
 

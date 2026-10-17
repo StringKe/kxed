@@ -125,7 +125,7 @@ fn search_input(field: &Select, ctx: &ClosureCtx<'_>, state: &ComboboxState<'_>)
         .data("livecell-events", "input")
         .data(
             "livecell-debounce",
-            field.field.debounce.get(ctx).to_string(),
+            field.field.debounce.get(ctx).as_millis().to_string(),
         );
     search
 }

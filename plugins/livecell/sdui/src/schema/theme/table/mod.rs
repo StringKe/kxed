@@ -17,6 +17,8 @@ impl ElementKind {
     pub const TABLE_CELL: Self = Self::new("kxed-table-cell");
     pub const TABLE_ROW_ACTIONS: Self = Self::new("kxed-table-row-actions");
     pub const TABLE_EMPTY: Self = Self::new("kxed-table-empty");
+    /// 空态与读取失败里的动作区，按钮保持自身档位，不取行内操作的 compact 高度。
+    pub const TABLE_STATE_ACTIONS: Self = Self::new("kxed-table-state-actions");
     pub const TABLE_ERROR: Self = Self::new("kxed-table-error");
     pub const TABLE_PAGINATION: Self = Self::new("kxed-table-pagination");
 }

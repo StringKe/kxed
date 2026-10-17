@@ -6,7 +6,7 @@ Fly 是基于 `kxed-livecell-sdui` 的独立应用层 crate，提供 Panel、Res
 
 ## Panel
 
-`Panel::new(id, base, access)` 接收稳定的 Panel ID、路由前缀和显式的 `Arc<impl PanelAccess>`；`PanelAccess` 的 `allows` 与 `allows_paths` 直接写成 `async fn`。`page(path, label, factory)` 注册有导航入口的页面，`hidden_page(path, factory)` 注册不出现在导航中的页面，`resource(factory)` 按 Resource 契约注册列表、新建、详情和编辑页。`register(&runtime)` 完成注册；失败必须中止应用启动。仪表盘与工作台用 `page` 注册持有 SDUI `Dashboard` 的组件，它在 mount 与 event 里取数后用 `set_status` 交代加载、无数据、读取失败（带 `retry`）或无权，不把没取到的指标画成 0，见 [SDUI 仪表盘](SDUI.md)。
+`Panel::new(id, base, access)` 接收稳定的 Panel ID、路由前缀和显式的 `Arc<impl PanelAccess>`；`PanelAccess` 的 `allows` 与 `allows_paths` 直接写成 `async fn`。`page(path, label, factory)` 注册有导航入口的页面，`hidden_page(path, factory)` 注册不出现在导航中的页面，`resource(factory)` 按 Resource 契约注册列表、新建、详情和编辑页。`register(&runtime)` 完成注册；失败必须中止应用启动。仪表盘与工作台用 `page` 注册持有 SDUI `Dashboard` 的组件，它在 mount 与 event 里取数后用 `set_data` 交出数据、用 `set_state(ViewState)` 交代加载、无数据、读取失败（`status_view` 里配 `retry`）或无权，不把没取到的指标画成 0，见 [SDUI 仪表盘](SDUI.md)。
 
 Panel 在挂载、事件和只读查询前重新授权。挂载与事件调用一次 `PanelAccess::allows_paths`，第一条路径是当前页，其余是导航条目，结果按路径顺序返回；只读查询调用 `allows`。
 

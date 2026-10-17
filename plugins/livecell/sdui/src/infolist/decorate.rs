@@ -2,6 +2,8 @@
 //! 与 `ColumnAlign` 同理写成 inline style，不为每个取值新增 utility class。
 //! 跨列与内容槽复用 schema 层的 `ColumnSpan` 与 `FieldSlots`，语义色复用 `Color`。
 
+use crate::schema::Size;
+
 /// entry 内容的水平对齐。作用在 wrapper 上，label 与值一起跟随。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum EntryAlign {
@@ -21,22 +23,12 @@ impl EntryAlign {
     }
 }
 
-/// 值的字号。`Medium` 跟随主题正文字号，因此不写声明。
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum EntrySize {
-    Small,
-    #[default]
-    Medium,
-    Large,
-}
-
-impl EntrySize {
-    pub const fn style(self) -> Option<&'static str> {
-        match self {
-            Self::Small => Some("font-size:0.8125rem"),
-            Self::Medium => None,
-            Self::Large => Some("font-size:1.125rem"),
-        }
+/// 值的字号按共用的 `Size` 取档，与输入控件同一字阶：xs、sm 是 12，md 跟随正文不写声明，lg 是 16。
+pub(crate) const fn text_size_style(size: Size) -> Option<&'static str> {
+    match size {
+        Size::Xs | Size::Sm => Some("font-size:var(--kxed-font-size-xs)"),
+        Size::Md => None,
+        Size::Lg => Some("font-size:var(--kxed-font-size-md)"),
     }
 }
 

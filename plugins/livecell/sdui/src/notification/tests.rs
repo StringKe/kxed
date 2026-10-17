@@ -3,6 +3,7 @@ use crate::actions::{Action, Button};
 use crate::i18n::Locale;
 use crate::{Color, Html};
 use kxed_livecell::{AssetDescriptor, AssetDescriptorSource, NotificationRecord};
+use std::time::Duration;
 
 const ID: &str = "a1b2c3d4";
 /// 空 live region 的收尾片段：区域自身还在，只是没有子节点。
@@ -84,7 +85,7 @@ fn urgency_can_be_declared_against_the_level() {
 
 #[test]
 fn an_auto_dismissing_notification_pauses_on_hover_and_focus() {
-    let html = render_one(&Notification::success("Saved").seconds(3));
+    let html = render_one(&Notification::success("Saved").duration(Duration::from_secs(3)));
     assert!(html.contains("x-data=\"kxedNotification({ms: 3000})\""));
     assert!(!html.contains("x-init"), "{html}");
     assert!(html.contains("x-on:mouseenter=\"stop()\""));
@@ -108,7 +109,7 @@ fn danger_stays_until_closed_unless_a_duration_is_given() {
     let html = render_one(&Notification::danger("Deploy failed"));
     assert!(!html.contains("x-data="), "{html}");
     assert!(html.contains("aria-label=\"Close notification\""));
-    let timed = render_one(&Notification::danger("Deploy failed").seconds(8));
+    let timed = render_one(&Notification::danger("Deploy failed").duration(Duration::from_secs(8)));
     assert!(
         timed.contains("x-data=\"kxedNotification({ms: 8000})\""),
         "{timed}"
@@ -116,21 +117,17 @@ fn danger_stays_until_closed_unless_a_duration_is_given() {
 }
 
 #[test]
-fn zero_milliseconds_folds_into_persistent() {
+fn a_zero_duration_folds_into_persistent() {
     assert_eq!(
-        NotificationDuration::milliseconds(0),
+        NotificationDuration::after(Duration::ZERO),
         NotificationDuration::Persistent
     );
     assert_eq!(NotificationDuration::Persistent.wire(), 0);
-    assert_eq!(
-        NotificationDuration::from_wire(0).auto_dismiss_milliseconds(),
-        None
-    );
-    assert_eq!(
-        NotificationDuration::seconds(2).auto_dismiss_milliseconds(),
-        Some(2_000)
-    );
-    assert!(!render_one(&Notification::make("Quiet").milliseconds(0)).contains("x-data="));
+    assert_eq!(NotificationDuration::from_wire(0).auto_dismiss(), None);
+    let two_seconds = NotificationDuration::from(Duration::from_secs(2));
+    assert_eq!(two_seconds.auto_dismiss(), Some(Duration::from_secs(2)));
+    assert_eq!(two_seconds.wire(), 2_000);
+    assert!(!render_one(&Notification::make("Quiet").duration(Duration::ZERO)).contains("x-data="));
 }
 
 #[test]

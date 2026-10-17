@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LiveBinding {
     input: bool,
@@ -46,8 +48,8 @@ impl LiveBinding {
         self
     }
 
-    pub const fn debounce(mut self, milliseconds: u64) -> Self {
-        self.debounce_ms = Some(milliseconds);
+    pub const fn debounce(mut self, delay: Duration) -> Self {
+        self.debounce_ms = Some(wire_milliseconds(delay));
         self.throttle_ms = None;
         self
     }
@@ -57,8 +59,8 @@ impl LiveBinding {
         self
     }
 
-    pub const fn throttle(mut self, milliseconds: u64) -> Self {
-        self.throttle_ms = Some(milliseconds);
+    pub const fn throttle(mut self, interval: Duration) -> Self {
+        self.throttle_ms = Some(wire_milliseconds(interval));
         self.debounce_ms = None;
         self
     }
@@ -103,5 +105,15 @@ impl LiveBinding {
 impl Default for LiveBinding {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+/// `data-livecell-debounce` 与 `-throttle` 写整数毫秒；超出 `u64` 的时长饱和到上限。
+pub(crate) const fn wire_milliseconds(duration: Duration) -> u64 {
+    let milliseconds = duration.as_millis();
+    if milliseconds > u64::MAX as u128 {
+        u64::MAX
+    } else {
+        milliseconds as u64
     }
 }

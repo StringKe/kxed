@@ -148,12 +148,10 @@ fn region(role: &str, live: &str) -> HtmlSection {
 
 /// 没有 id 就不挂计时器：到点后的关闭指令要拿 id 当入参，发不出去的计时器只会白转。
 fn timer(item: HtmlDiv, id: &str, payload: &NotificationPayload) -> HtmlDiv {
-    let Some(milliseconds) = payload.duration.auto_dismiss_milliseconds() else {
-        return item;
-    };
-    if id.is_empty() {
+    if payload.duration.auto_dismiss().is_none() || id.is_empty() {
         return item;
     }
+    let milliseconds = payload.duration.wire();
     item.attr(
         "x-data",
         format!("kxedNotification({{ms: {milliseconds}}})"),

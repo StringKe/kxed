@@ -3,34 +3,34 @@
 
 use super::TableQuery;
 
-/// 行高密度，对应 Ant Table 的 `size`：default 55、middle 47、small 39 三档，缺省 middle，
+/// 行高密度，对应 Ant Table 的 `size`：large 55、middle 47、small 39 三档，缺省 middle，
 /// 与 Ant 后台列表的常用档一致。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum TableDensity {
-    Default,
+    Large,
     #[default]
     Middle,
     Small,
 }
 
 impl TableDensity {
-    pub const ALL: [Self; 3] = [Self::Default, Self::Middle, Self::Small];
+    pub const ALL: [Self; 3] = [Self::Large, Self::Middle, Self::Small];
 
     /// URL、wire 与 `data-density` 上的写法。
     pub const fn as_str(self) -> &'static str {
         match self {
-            Self::Default => "default",
+            Self::Large => "large",
             Self::Middle => "middle",
             Self::Small => "small",
         }
     }
 
-    /// 无法识别的取值返回 None，调用方保留原状态。
+    /// 只认 `as_str` 的三个取值；无法识别的返回 None，调用方保留原状态。
     pub fn parse(text: &str) -> Option<Self> {
         match text.trim().to_ascii_lowercase().as_str() {
-            "default" | "large" => Some(Self::Default),
-            "middle" | "medium" => Some(Self::Middle),
-            "small" | "compact" => Some(Self::Small),
+            "large" => Some(Self::Large),
+            "middle" => Some(Self::Middle),
+            "small" => Some(Self::Small),
             _ => None,
         }
     }

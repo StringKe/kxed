@@ -12,7 +12,7 @@ pub use avatar::Avatar;
 pub use group::AvatarGroup;
 pub use image::{Image, ImageFit};
 
-use crate::schema::{ElementKind, Size};
+use crate::schema::ElementKind;
 
 /// 媒体组件样式表。只有用到本模块的组件时才随 `Html` 上浮。
 pub(crate) fn media_style() -> crate::Style {
@@ -25,11 +25,6 @@ const AVATAR_FALLBACK: ElementKind = ElementKind::new("kxed-avatar-fallback");
 const AVATAR_IMAGE: ElementKind = ElementKind::new("kxed-avatar-image");
 const AVATAR_GROUP: ElementKind = ElementKind::new("kxed-avatar-group");
 const AVATAR_MORE: ElementKind = ElementKind::new("kxed-avatar-more");
-
-/// 头像尺寸映射到 `data-kxed-size`，与 Transfer、Cascader 等选择器字段同一套 token。
-pub(crate) const fn size_token(size: Size) -> &'static str {
-    size.name()
-}
 
 /// 名字的稳定哈希，FNV-1a 64 位。只用于头像取色，不追求密码学强度，手写几行即可，不必新增依赖。
 pub(crate) fn stable_hash(text: &str) -> u64 {

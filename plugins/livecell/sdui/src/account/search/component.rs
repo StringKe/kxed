@@ -8,9 +8,10 @@ use crate::schema::{
     field_api::component_asset_builders, Closure, ClosureCtx, ElementKind, IntoClosure,
 };
 use crate::{Assets, Html, HtmlDiv, HtmlInput, ToHtml};
+use std::time::Duration;
 
-/// 输入静默毫秒数。全局搜索每次回车都要跨进程取数，比表内搜索更值得多等一会儿。
-pub const DEFAULT_SEARCH_DEBOUNCE: u64 = 300;
+/// 输入静默期。全局搜索每次回车都要跨进程取数，比表内搜索更值得多等一会儿。
+pub const DEFAULT_SEARCH_DEBOUNCE: Duration = Duration::from_millis(300);
 
 /// 一个全局搜索框。结果面板里的每条结果都是普通链接，键盘上下选择与回车跳转
 /// 由 Alpine 在浏览器本地完成，不额外发请求。
@@ -18,7 +19,7 @@ pub struct GlobalSearch {
     pub(super) state: GlobalSearchState,
     label: Closure<String>,
     placeholder: Closure<String>,
-    debounce: u64,
+    debounce: Duration,
     autofocus: bool,
     pub(super) loading_message: Closure<String>,
     pub(super) empty_message: Closure<String>,
@@ -58,8 +59,8 @@ impl GlobalSearch {
         self
     }
 
-    pub fn debounce(mut self, milliseconds: u64) -> Self {
-        self.debounce = milliseconds;
+    pub fn debounce(mut self, delay: Duration) -> Self {
+        self.debounce = delay;
         self
     }
 
@@ -135,7 +136,7 @@ impl GlobalSearch {
             .autofocus(self.autofocus)
             .data("livecell-model", self.state.term_target())
             .data("livecell-events", "input")
-            .data("livecell-debounce", self.debounce.to_string())
+            .data("livecell-debounce", self.debounce.as_millis().to_string())
             .attr("x-on:focus", "open=true")
             .attr("x-on:input", "reset()")
             .attr("x-on:keydown.arrow-down.prevent", "next()")

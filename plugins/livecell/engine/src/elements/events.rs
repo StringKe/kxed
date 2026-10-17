@@ -1,6 +1,7 @@
 use super::HtmlAttributes;
 use serde::Serialize;
 use serde_json::{Map, Value};
+use std::time::Duration;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DomEvent {
@@ -92,17 +93,22 @@ impl EventAction {
         self
     }
 
-    pub fn debounce(mut self, milliseconds: u64) -> Self {
-        self.debounce = milliseconds;
+    pub fn debounce(mut self, delay: Duration) -> Self {
+        self.debounce = wire_milliseconds(delay);
         self.throttle = None;
         self
     }
 
-    pub fn throttle(mut self, milliseconds: u64) -> Self {
-        self.throttle = Some(milliseconds);
+    pub fn throttle(mut self, interval: Duration) -> Self {
+        self.throttle = Some(wire_milliseconds(interval));
         self.debounce = 0;
         self
     }
+}
+
+/// wire 上的计时器取整数毫秒；超出 `u64` 的时长饱和到上限，延时是展示参数，不值得让渲染失败。
+fn wire_milliseconds(duration: Duration) -> u64 {
+    u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
 }
 
 impl HtmlAttributes {

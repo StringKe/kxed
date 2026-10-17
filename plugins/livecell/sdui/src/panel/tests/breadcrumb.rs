@@ -3,7 +3,7 @@ use crate::panel::Breadcrumb;
 
 #[test]
 fn breadcrumb_last_segment_is_never_a_link() {
-    let html = Breadcrumb::new()
+    let html = Breadcrumb::make()
         .item("Shop", "/shop")
         .item("Orders", "/shop/orders")
         .render()
@@ -12,7 +12,7 @@ fn breadcrumb_last_segment_is_never_a_link() {
     assert!(html.contains("href=\"/shop\""));
     assert!(!html.contains("href=\"/shop/orders\""));
     assert!(html.contains("aria-current=\"page\""));
-    assert!(Breadcrumb::new().render().__rendered().is_empty());
+    assert!(Breadcrumb::make().render().__rendered().is_empty());
 }
 
 #[test]
@@ -29,7 +29,7 @@ fn breadcrumb_can_follow_the_resolved_active_trail() {
 #[test]
 fn deep_breadcrumbs_fold_the_middle_levels() {
     let crumbs = |names: &[&str]| {
-        let mut crumb = Breadcrumb::new();
+        let mut crumb = Breadcrumb::make();
         for name in names {
             crumb = crumb.item(*name, format!("/{name}"));
         }

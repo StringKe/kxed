@@ -24,7 +24,7 @@ pub(super) fn density_select(frame: &Frame<'_>) -> Option<Html> {
         }
         control = control.child(option.child(Html::text(&text.get(&frame.ctx))));
     }
-    Some(labelled_select(&label, control))
+    Some(labelled_select(frame, &label, control))
 }
 
 pub(super) fn group_select(frame: &Frame<'_>) -> Option<Html> {
@@ -49,7 +49,7 @@ pub(super) fn group_select(frame: &Frame<'_>) -> Option<Html> {
         }
         control = control.child(option.child(Html::text(&text.get(&frame.ctx))));
     }
-    Some(labelled_select(&label, control))
+    Some(labelled_select(frame, &label, control))
 }
 
 /// 每页条数是分页器的一部分（Ant Pagination 的 sizeChanger），由分页条放在页码之后，

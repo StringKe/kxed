@@ -16,7 +16,7 @@ pub(super) fn error(frame: &Frame<'_>, message: &str, retryable: bool) -> Html {
         let retry = Button::make(frame.ctx.sdui("sdui-retry")).action(frame.state.reload_action());
         cell = cell.child(
             HtmlDiv::new()
-                .class(ElementKind::TABLE_ROW_ACTIONS.default_classes())
+                .class(ElementKind::TABLE_STATE_ACTIONS.default_classes())
                 .child(retry.render_with_context(&frame.ctx)),
         );
     }
@@ -109,7 +109,7 @@ pub(super) fn render(frame: &Frame<'_>) -> Html {
     if let Some(actions) = &empty.actions {
         cell = cell.child(
             HtmlDiv::new()
-                .class(ElementKind::TABLE_ROW_ACTIONS.default_classes())
+                .class(ElementKind::TABLE_STATE_ACTIONS.default_classes())
                 .child(actions.get(&frame.ctx).render(&frame.ctx)),
         );
     }

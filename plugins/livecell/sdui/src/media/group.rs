@@ -1,7 +1,7 @@
 //! `AvatarGroup`：头像堆叠，超出 `max` 的部分折成一个 `+k` 徽标；徽标的 `title` 与
 //! `aria-label` 列出被折叠的名字，悬停或读屏都能确认折叠了谁。
 
-use super::{media_style, size_token, Avatar, AVATAR, AVATAR_GROUP, AVATAR_MORE, AVATAR_SQUARE};
+use super::{media_style, Avatar, AVATAR, AVATAR_GROUP, AVATAR_MORE, AVATAR_SQUARE};
 use crate::schema::{ClosureCtx, SchemaComponent, Size};
 use crate::{Html, HtmlDiv, HtmlSpan, ToHtml};
 
@@ -69,10 +69,12 @@ impl AvatarGroup {
         let mut badge = HtmlSpan::new()
             .class(AVATAR.default_classes())
             .class(AVATAR_MORE.default_classes())
-            .data("kxed-size", size_token(size))
             .title(summary.clone())
             .aria("label", summary)
             .child(Html::text(&format!("+{}", overflow.len())));
+        if let Some(size) = size.data_value() {
+            badge = badge.data(Size::DATA, size);
+        }
         if !circle {
             badge = badge.class(AVATAR_SQUARE.default_classes());
         }

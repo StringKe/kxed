@@ -252,7 +252,6 @@ impl SchemaComponent for Progress {
             .class(color.class())
             .data("kind", kind_token(self.kind))
             .data("status", status.token())
-            .data("kxed-size", size_token(self.size))
             .role("progressbar")
             .aria("label", self.label.get(context))
             .aria("valuemin", "0")
@@ -260,6 +259,9 @@ impl SchemaComponent for Progress {
             .aria("valuenow", svg_number(percent))
             .aria("valuetext", text.clone())
             .child(figure);
+        if let Some(size) = self.size.data_value() {
+            root = root.data(Size::DATA, size);
+        }
         if self.show_info {
             root = root.child(
                 HtmlSpan::new()
@@ -278,8 +280,4 @@ const fn kind_token(kind: ProgressKind) -> &'static str {
         ProgressKind::Circle => "circle",
         ProgressKind::Dashboard => "dashboard",
     }
-}
-
-pub(super) const fn size_token(size: Size) -> &'static str {
-    size.name()
 }

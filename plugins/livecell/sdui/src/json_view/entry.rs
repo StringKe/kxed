@@ -39,7 +39,7 @@ impl InfolistEntry for JsonEntry {
             // 缺省时树与 `<dt>` 同名，读屏软件听到的名字与看到的 label 一致。
             None => render_json(
                 &value,
-                &JsonView::new()
+                &JsonView::make()
                     .label(self.entry.label_text(prepared.ctx()))
                     .localized(prepared.ctx()),
             ),

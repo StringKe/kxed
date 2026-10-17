@@ -13,7 +13,7 @@ pub struct Widgets {
 }
 
 impl Widgets {
-    pub fn new() -> Self {
+    pub fn make() -> Self {
         Self {
             widgets: Vec::new(),
             assets: Assets::default(),
@@ -72,7 +72,7 @@ impl Widgets {
 
 impl Default for Widgets {
     fn default() -> Self {
-        Self::new()
+        Self::make()
     }
 }
 

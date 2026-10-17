@@ -6,6 +6,7 @@ use crate::schema::{
     Closure, ClosureCtx, IntoClosure, IntoSchema, Schema, SchemaComponent, SchemaSource,
 };
 use crate::{Html, HtmlDiv, HtmlSpan, ToHtml};
+use std::time::Duration;
 
 pub struct HoverCard {
     key: Closure<String>,
@@ -13,8 +14,8 @@ pub struct HoverCard {
     schema: SchemaSource,
     label: Option<Closure<String>>,
     placement: OverlayPlacement,
-    open_delay: Option<u16>,
-    close_delay: Option<u16>,
+    open_delay: Option<Duration>,
+    close_delay: Option<Duration>,
 }
 
 impl HoverCard {
@@ -47,15 +48,15 @@ impl HoverCard {
         self
     }
 
-    /// 指针进入后延迟多少毫秒展开，避免指针划过时卡片闪现；覆盖 `--kxed-delay-hover-open`。
-    pub fn open_delay(mut self, milliseconds: u16) -> Self {
-        self.open_delay = Some(milliseconds);
+    /// 指针进入后延迟多久展开，避免指针划过时卡片闪现；覆盖 `--kxed-delay-hover-open`。
+    pub fn open_delay(mut self, delay: Duration) -> Self {
+        self.open_delay = Some(delay);
         self
     }
 
-    /// 指针离开后延迟多少毫秒收起，给指针从目标移到卡片上的时间；覆盖 `--kxed-delay-hover-close`。
-    pub fn close_delay(mut self, milliseconds: u16) -> Self {
-        self.close_delay = Some(milliseconds);
+    /// 指针离开后延迟多久收起，给指针从目标移到卡片上的时间；覆盖 `--kxed-delay-hover-close`。
+    pub fn close_delay(mut self, delay: Duration) -> Self {
+        self.close_delay = Some(delay);
         self
     }
 

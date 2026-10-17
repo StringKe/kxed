@@ -3,6 +3,7 @@
 
 use super::chrome::Column;
 use super::prepared::PreparedColumn;
+use crate::infolist::text_size_style;
 use crate::schema::{ClosureCtx, ElementKind, IconPosition};
 use crate::value::{cell_text, truncate};
 use crate::{Html, HtmlButton, HtmlSpan, Style, ToHtml};
@@ -62,7 +63,7 @@ impl Column {
             .color
             .as_ref()
             .map(|color| format!("color:{}", color.get(ctx).text_var()));
-        [self.size.style(), self.weight.style()]
+        [text_size_style(self.text_size), self.weight.style()]
             .into_iter()
             .flatten()
             .map(str::to_string)

@@ -1,7 +1,7 @@
 /* 表格视图：密度、树形缩进与展开区、固定列与固定表头、刷新遮罩、骨架与无权限态。
    单元格水平内边距取 --kxed-table-cell-x，树形首列的缩进在它之上按深度累加。 */
 
-/* 三档密度只在这里定义，取 Ant Table 的行高：default 16/16（55），middle 12/8（47），small 8/8（39）。
+/* 三档密度只在这里定义，取 Ant Table 的行高：large 16/16（55），middle 12/8（47），small 8/8（39）。
    Descriptions 与 List 写同一个 data-density，读同一对变量。 */
 .kxed-table,
 .kxed-infolist-bordered,

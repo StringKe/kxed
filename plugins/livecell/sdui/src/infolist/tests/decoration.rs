@@ -1,8 +1,8 @@
 //! entry 的通用能力：default、tooltip、链接、对齐、跨列、badge、字号字重语义色、图标与八个槽。
 
 use super::render;
-use crate::infolist::{EntrySize, EntryWeight, IconPosition, TextEntry};
-use crate::{ClosureCtx, Color, ElementKind, Html, Infolist};
+use crate::infolist::{EntryWeight, IconPosition, TextEntry};
+use crate::{ClosureCtx, Color, ElementKind, Html, Infolist, Size};
 use serde_json::json;
 
 #[test]
@@ -84,7 +84,7 @@ fn badge_size_weight_and_colour_decorate_the_value_element() {
         infolist.entry(
             TextEntry::make("plan")
                 .badge()
-                .size(EntrySize::Large)
+                .text_size(Size::Lg)
                 .weight(EntryWeight::Bold)
                 .color(Color::Success),
         )
@@ -93,7 +93,7 @@ fn badge_size_weight_and_colour_decorate_the_value_element() {
     assert!(html.contains(&format!(
         concat!(
             "<dd class=\"kxed-infolist-entry-value {}\" ",
-            "style=\"font-size:1.125rem;font-weight:700;color:{}\">",
+            "style=\"font-size:var(--kxed-font-size-md);font-weight:700;color:{}\">",
             "<span class=\"kxed-badge\" data-variant=\"light\">pro</span></dd>"
         ),
         Color::Success.class(),

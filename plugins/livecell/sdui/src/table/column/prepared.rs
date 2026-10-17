@@ -163,7 +163,12 @@ impl<'a> PreparedColumn<'a> {
     }
 
     /// 可编辑单元格的控件属性。单元格里没有可见 label，列名因此写成 `aria-label`。
-    pub fn control(&self, kind: ElementKind, events: &str, debounce: u64) -> HtmlAttributes {
+    pub fn control(
+        &self,
+        kind: ElementKind,
+        events: &str,
+        debounce: std::time::Duration,
+    ) -> HtmlAttributes {
         let mut attributes = HtmlAttributes::new();
         if kind.has_input_base() {
             attributes = attributes.class(ElementKind::INPUT.default_classes());
@@ -173,7 +178,7 @@ impl<'a> PreparedColumn<'a> {
             .aria("label", self.column.header_label(&self.ctx))
             .data("livecell-model", self.field_target())
             .data("livecell-events", events.to_string())
-            .data("livecell-debounce", debounce.to_string())
+            .data("livecell-debounce", debounce.as_millis().to_string())
     }
 
     /// 按列的 `url` 把内容包成链接，没有列 URL 时回落到整行点击行为。href 与 Redirect 走

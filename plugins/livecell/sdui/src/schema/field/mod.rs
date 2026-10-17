@@ -13,6 +13,7 @@ use super::validation::Rule;
 use super::{Closure, ClosureCtx, ElementKind, IntoClosure, LiveBinding, Size};
 use crate::{Assets, Html, HtmlAttributes};
 use std::collections::BTreeMap;
+use std::time::Duration;
 
 /// 字段外壳的排版形态，传给 `PreparedField::wrap` 决定 label 与控件的相对位置。
 /// `Input` 额外套一层 kxed-input-wrap 以承载 prefix 与 suffix，`Boolean` 把 label 放在控件之后。
@@ -64,7 +65,7 @@ pub struct Field {
     pub prefix: Option<Closure<Html>>,
     pub suffix: Option<Closure<Html>>,
     pub live: Option<LiveBinding>,
-    pub debounce: Closure<u64>,
+    pub debounce: Closure<Duration>,
     pub inline: Closure<bool>,
     /// 控件档位写在字段外壳的 `data-kxed-size` 上，外壳内的输入框、面板与选项都按它取高度。
     pub size: Size,
@@ -122,7 +123,7 @@ impl Field {
             prefix: None,
             suffix: None,
             live: None,
-            debounce: Closure::value(150),
+            debounce: Closure::value(Duration::from_millis(150)),
             inline: Closure::value(false),
             size: Size::Md,
             wrapper_data: Closure::value("{}".to_string()),

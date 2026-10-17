@@ -53,7 +53,7 @@ impl<R: ResourceContract> CreatePage<R> {
             resource,
             routes,
             form: FormState::new(),
-            page: ResourcePage::new(heading.clone()).title(heading),
+            page: ResourcePage::make(heading.clone()).title(heading),
             auto_heading: true,
             submit_label: Text::msg("fly-create"),
             cancel_label: Text::msg("fly-cancel"),

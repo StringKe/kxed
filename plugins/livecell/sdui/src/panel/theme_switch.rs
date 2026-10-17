@@ -13,7 +13,7 @@ pub struct ThemeSwitch {
 
 impl ThemeSwitch {
     /// 默认三档与 Mantine 的配色切换一致：Light、Dark、Auto，Auto 即跟随系统的 `system` 档位。
-    pub fn new() -> Self {
+    pub fn make() -> Self {
         Self {
             label: None,
             options: vec![
@@ -70,7 +70,7 @@ impl ThemeSwitch {
 
 impl Default for ThemeSwitch {
     fn default() -> Self {
-        Self::new()
+        Self::make()
     }
 }
 

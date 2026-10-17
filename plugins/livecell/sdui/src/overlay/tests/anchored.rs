@@ -1,6 +1,7 @@
 use super::attribute;
 use crate::overlay::{Affix, AffixPosition, HoverCard, OverlayPlacement, Popover, Tooltip};
 use crate::{Button, Html, Link, Schema, TextInput};
+use std::time::Duration;
 
 #[test]
 fn popover_renders_prerendered_content_in_a_non_modal_dialog() {
@@ -58,8 +59,8 @@ fn popover_renders_prerendered_content_in_a_non_modal_dialog() {
 fn hover_card_opens_on_hover_with_delays_and_on_keyboard_focus() {
     let html = HoverCard::make("author-7", Link::make("Ada", "/users/7").render())
         .label("Ada Lovelace")
-        .open_delay(400)
-        .close_delay(100)
+        .open_delay(Duration::from_millis(400))
+        .close_delay(Duration::from_millis(100))
         .schema(Schema::new().html(Html::text("Mathematician")))
         .render()
         .into_string();
@@ -113,13 +114,13 @@ fn tooltip_describes_the_target_root_element_on_the_server() {
     assert!(html.contains("x-transition:leave=\"kxed-motion-fade-leave\""));
     assert!(html.contains("x-transition:leave-end=\"kxed-motion-fade-leave-end\""));
     let slow = Tooltip::make("Slow", Button::make("Slow"))
-        .open_delay(400)
-        .close_delay(50)
+        .open_delay(Duration::from_millis(400))
+        .close_delay(Duration::from_millis(50))
         .render()
         .into_string();
     assert!(slow.contains("kxedHover({openDelay: 400, closeDelay: 50})"));
     let lingering = Tooltip::make("Lingering", Button::make("Lingering"))
-        .close_delay(300)
+        .close_delay(Duration::from_millis(300))
         .render()
         .into_string();
     assert!(

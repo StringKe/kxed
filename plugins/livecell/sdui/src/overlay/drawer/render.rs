@@ -55,7 +55,7 @@ pub(super) fn render(drawer: &Drawer, context: &ClosureCtx<'_>) -> Html {
         .class("kxed-drawer")
         .data("placement", drawer.placement.token())
         .attr("x-show", "kxedOpen()");
-    if let Some(size) = drawer.size.attribute() {
+    if let Some(size) = drawer.size.data_value() {
         root = root.data("kxed-size", size);
     }
     for (name, value) in TRANSITION {

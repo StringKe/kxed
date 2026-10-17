@@ -1,9 +1,9 @@
 //! 仪表盘页面骨架：header、body、footer 三段 widget 栅格。widget 自己不取数，
-//! 数据在装载时给定；需要异步取数的仪表盘把它放进自己的组件，在 mount 里取好后 `set_state`，
-//! 取数的结论用 `set_status` 交代，加载、无数据、读取失败与无权不会被画成一排 0。
+//! 数据在装载时给定；需要异步取数的仪表盘把它放进自己的组件，在 mount 里取好后 `set_data`，
+//! 取数的结论用 `set_state(ViewState)` 交代，加载、无数据、读取失败与无权不会被画成一排 0。
 
 use super::ResourcePage;
-use crate::schema::{ClosureCtx, ElementKind, SchemaComponent, SchemaNode};
+use crate::schema::{ClosureCtx, ElementKind, SchemaComponent};
 use crate::widgets::{render_widget, Widget};
 use crate::{Html, HtmlDiv, LiveComponent, RenderCtx, StatusView, Style, ToHtml, ViewState};
 use serde_json::Value;
@@ -43,51 +43,49 @@ pub struct Dashboard {
     body: Vec<Slot>,
     footer: Vec<Slot>,
     columns: Columns,
-    state: Value,
-    status: ViewState,
-    empty: Option<SchemaNode>,
-    retry: Option<String>,
+    data: Value,
+    state: ViewState,
+    status_view: Option<StatusViewHook>,
 }
 
+type StatusViewHook = Box<dyn Fn(StatusView) -> StatusView + Send + Sync>;
+
 impl Dashboard {
-    pub fn new(heading: impl Into<String>) -> Self {
+    pub fn make(heading: impl Into<String>) -> Self {
         let heading = heading.into();
         Self {
-            page: ResourcePage::new(heading.clone()).title(heading),
+            page: ResourcePage::make(heading.clone()).title(heading),
             header: Vec::new(),
             body: Vec::new(),
             footer: Vec::new(),
             columns: Columns::default(),
-            state: Value::Null,
-            status: ViewState::Ready,
-            empty: None,
-            retry: None,
+            data: Value::Null,
+            state: ViewState::Ready,
+            status_view: None,
         }
     }
 
-    /// 栅格区此刻的状态，缺省 `Ready`。其余状态按 `StatusView` 的默认呈现换掉三段栅格，页头保留。
-    pub fn status(mut self, status: ViewState) -> Self {
-        self.status = status;
+    /// 栅格区此刻的状态，缺省 `Ready`。其余状态按 `StatusView` 的呈现换掉三段栅格，页头保留。
+    pub fn state(mut self, state: ViewState) -> Self {
+        self.state = state;
         self
     }
 
-    pub fn set_status(&mut self, status: ViewState) {
-        self.status = status;
+    pub fn set_state(&mut self, state: ViewState) {
+        self.state = state;
     }
 
-    pub fn current_status(&self) -> &ViewState {
-        &self.status
+    pub fn view_state(&self) -> &ViewState {
+        &self.state
     }
 
-    /// `Empty` 时的呈现，例如介绍工作台用途并给出开始工作的入口。
-    pub fn empty(mut self, empty: impl SchemaComponent) -> Self {
-        self.empty = Some(SchemaNode::component(empty));
-        self
-    }
-
-    /// 读取失败时结果页里的重试按钮，点击发出 `action`，由页面在 event 里重新取数。
-    pub fn retry(mut self, action: impl Into<String>) -> Self {
-        self.retry = Some(action.into());
+    /// 定制非 `Ready` 状态的呈现：空态入口、重试按钮、无权与不存在页都用 `StatusView` 自己的 builder 写，
+    /// 例如 `status_view(|view| view.empty(..).retry("reloadOverview"))`。
+    pub fn status_view(
+        mut self,
+        configure: impl Fn(StatusView) -> StatusView + Send + Sync + 'static,
+    ) -> Self {
+        self.status_view = Some(Box::new(configure));
         self
     }
 
@@ -159,13 +157,13 @@ impl Dashboard {
     }
 
     /// widget 闭包的求值根。取数在页面的 mount 或 event 里完成，render 保持同步。
-    pub fn state(mut self, state: Value) -> Self {
-        self.state = state;
+    pub fn data(mut self, data: Value) -> Self {
+        self.data = data;
         self
     }
 
-    pub fn set_state(&mut self, state: Value) {
-        self.state = state;
+    pub fn set_data(&mut self, data: Value) {
+        self.data = data;
     }
 
     pub fn document_title(&self) -> Option<&str> {
@@ -174,15 +172,12 @@ impl Dashboard {
 
     /// 三段栅格，不含页头。把仪表盘嵌进别的页面时用它；非 `Ready` 时是对应的状态呈现。
     pub fn render_widgets(&self, ctx: &ClosureCtx<'_>) -> Html {
-        if self.status != ViewState::Ready {
-            let mut status = StatusView::make(self.status.clone());
-            if let Some(empty) = &self.empty {
-                status = status.empty(empty.clone());
+        if self.state != ViewState::Ready {
+            let mut view = StatusView::make(self.state.clone());
+            if let Some(configure) = &self.status_view {
+                view = configure(view);
             }
-            if let Some(action) = &self.retry {
-                status = status.retry(action.clone());
-            }
-            return status.render_schema(ctx);
+            return view.render_schema(ctx);
         }
         HtmlDiv::new()
             .class(ElementKind::RESOURCE_DASHBOARD.default_classes())
@@ -240,7 +235,7 @@ impl LiveComponent for Dashboard {
     }
 
     fn schema_state(&self) -> Value {
-        self.state.clone()
+        self.data.clone()
     }
 
     fn styles(&self) -> Vec<Style> {

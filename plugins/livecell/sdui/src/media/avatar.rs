@@ -2,7 +2,7 @@
 //! grid 单元格里，`data-livecell-hide-broken` 只是把失败的 `<img>` 藏起来，
 //! 底下的首字母自然露出。
 
-use super::{media_style, size_token, stable_hash};
+use super::{media_style, stable_hash};
 use super::{AVATAR, AVATAR_FALLBACK, AVATAR_IMAGE, AVATAR_SQUARE};
 use crate::schema::{Closure, ClosureCtx, Color, IntoClosure, SchemaComponent, Size};
 use crate::{Html, HtmlImg, HtmlSpan, ToHtml};
@@ -78,9 +78,11 @@ impl Avatar {
         let mut root = HtmlSpan::new()
             .class(AVATAR.default_classes())
             .class(color.class())
-            .data("kxed-size", size_token(self.size))
             .role("img")
             .aria("label", label);
+        if let Some(size) = self.size.data_value() {
+            root = root.data(Size::DATA, size);
+        }
         if !self.circle {
             root = root.class(AVATAR_SQUARE.default_classes());
         }

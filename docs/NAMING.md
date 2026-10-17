@@ -55,7 +55,9 @@
 | `within` 只表示「在调用方给的事务或作用域里执行」：builder 写 `.within(&txn)`，方法写 `<verb>_within(&txn, ..)`，作用域执行器写 `within_<scope>(.., future)`；数量上限写 `_capped` | `submit.within(&txn)`、`within_actor(actor, fut)`、`payload_bytes_capped` | `body_bytes_within(value, limit)` | `within` 只剩事务与作用域一种含义 |
 | `x_for(target)` 是指向某个目标的变体，`x_for(Duration)` 是限时变体（同 Laravel `pauseFor`），截止时刻写 `x_by(Instant)` | `identity_for("admin")`、`shutdown_by(deadline)` | 接收 `Instant` 的 `drain_for(instant)` | 防止 `Instant` 混进 `_for` |
 | 带参数的失败构造器写成返回 Result 的 `new` 或 `with_x`；`try_x` 只用于同一类型已有不会失败的同名 `x`，或非阻塞的尝试获取 | `RateQuota::per` 与 `try_per`；`LivecellRuntime::with_limits(l)?` | 没有 `new` 却有 `try_new` 的类型 | 与 std `try_` 的惯例一致 |
-| Builder setter：fluent DSL（App、查询条件、SDUI 与 Fly 组件、submit 与 emit 选项）用裸名；plugin、service、engine、options 与值类型的配置项写 `with_x`；同一 crate 里并列类型的同一配置项同名 | `TextInput::new("t").label(..)`；`ElasticsearchOptions::with_index_prefix` | 同一 options 同时有 `prefix` 与 `with_prefix` | 两种写法各有适用范围 |
+| Builder setter：fluent DSL（App、查询条件、SDUI 与 Fly 组件、submit 与 emit 选项）用裸名；plugin、service、engine、options 与值类型的配置项写 `with_x`；同一 crate 里并列类型的同一配置项同名 | `TextInput::make("t").label(..)`；`ElasticsearchOptions::with_index_prefix` | 同一 options 同时有 `prefix` 与 `with_prefix` | 两种写法各有适用范围 |
+| SDUI 与 Fly 的构造器：实现 `SchemaComponent`、`LiveComponent` 或 `Widget`，或自带公开 `render` 的渲染组件用 `make`（同 Filament）；值类型、选项与子项、状态和声明树用 `new` | `TextInput::make`、`Dashboard::make`、`Widgets::make`、`Breadcrumb::make`；`SelectOption::new`、`TableState::new`、`Navigation::new` | 同一 crate 里一个渲染组件叫 `make`、另一个叫 `new` | 看类型是不是渲染组件就知道构造器叫什么 |
+| 时长参数收 `std::time::Duration`，不收毫秒整数，也不另造时长类型；wire 与 HTML 属性要整数毫秒时在渲染处换算 | `debounce(Duration::from_millis(300))`、`Notification::duration(Duration::from_secs(8))` | `close_delay(milliseconds: u16)`、`search_debounce(milliseconds: u64)` | 同一页里的延时、防抖与存活时长只有一种写法 |
 | 删除与读取动词按语义选：`delete` 删持久记录，`remove` 从集合或关系中移除，`clear` 清空，`reset` 恢复初始状态，`revoke` 只用于认证记录，`invalidate` 只用于缓存条目，校验错误写 `add_error`；读取用 `get`、`find`、`lookup`、`load`。包装上游库的 handle 沿用上游动词 | `event.add_error("email", "已被占用")`；`cache.invalidate(key)` | 用 `invalidate` 给表单字段加错误 | 一个动词在全仓只对应一种副作用 |
 
 ## 4. ctx 访问器与扩展 trait
@@ -254,6 +256,7 @@ placement 是跨 Fabric 与 Resident 的独立域：Resident 侧指标前缀 `kx
 | `cache.time_to_idle` | 闲置期限写 `*_idle_timeout` | 照抄 moka 的 time_to_live 与 time_to_idle 成对术语 |
 | `seaorm` | 名字用业务叫法，不用库名 | `SeaOrmPlugin`、`kxed-plugin-seaorm`、`kxed::plugins::seaorm` 与 feature `seaorm-*` 是 LAYOUT 已定的驱动选择写法 |
 | `authz` | 一个 crate 一个域名词 | crate、facade feature 与 `kxed_authz_*` 指标用缩写 `authz`；配置段、错误码与类型用 `authorization` |
+| `Size`、`OverlaySize`、`columns_sm`、`columns_md`、`columns_lg`、`column_span_sm`、`column_span_md`、`column_span_lg` | 公开名字不缩写；分类枚举带域前缀 | SDUI 档位沿用 Mantine 的 `xs`、`sm`、`md`、`lg`、`xl`，变体名与 `data-kxed-size` 的取值一一对应；`_sm`、`_md`、`_lg` 后缀是 `layout.css` 的三档断点（30rem、48rem、64rem），不是尺寸档；`Size` 是 SDUI 唯一的尺寸词表，facade 只在 `kxed::plugins::livecell::sdui` 下导出 |
 | `AccountService` | 一个概念只用一个名字 | livecell-boundary 规则直接点名 Fly 的账户 service 契约 |
 | `tasks`、`residents`、`health_checks`、`webhooks`、`templates`、`static_files` | 配置段名用 crate 的域名词 | 已发布的段名，统一单复数的改动量大而收益小 |
 | `kxed_placement_`、`kxed_fabric_placement_`、`KxedPlacement` | 指标与告警的域取 crate 域名词 | placement 是跨 Fabric 与 Resident 的独立域，见第 7 节 |

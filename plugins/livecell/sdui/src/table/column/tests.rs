@@ -242,7 +242,7 @@ fn box_metrics_and_typography_share_a_single_style_attribute() {
         .align_end()
         .width("12rem")
         .wrap()
-        .size(crate::infolist::EntrySize::Small)
+        .text_size(crate::Size::Sm)
         .color(Color::Danger);
     let chrome = column.column();
     let record = Record::new("1", json!({"name": "Ada"}));
@@ -255,7 +255,7 @@ fn box_metrics_and_typography_share_a_single_style_attribute() {
         .into_string();
     assert!(
         cell.contains(
-            "style=\"text-align:end;width:12rem;white-space:normal;font-size:0.8125rem;color:var(--kxed-danger-text)\""
+            "style=\"text-align:end;width:12rem;white-space:normal;font-size:var(--kxed-font-size-xs);color:var(--kxed-danger-text)\""
         ),
         "{cell}"
     );

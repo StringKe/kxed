@@ -16,9 +16,10 @@ use crate::schema::{
 };
 use crate::{Html, HtmlDiv, HtmlTextarea, ToHtml};
 use alpine::{EDITOR_REF, TOOLBAR_SCOPE};
+use std::time::Duration;
 
 /// 预览跟随输入：debounce 太小会把每次按键打成一次往返，太大预览看起来像卡住。
-const PREVIEW_DEBOUNCE_MS: u64 = 400;
+const PREVIEW_DEBOUNCE: Duration = Duration::from_millis(400);
 
 pub struct MarkdownEditor {
     pub(super) field: Field,
@@ -32,8 +33,8 @@ impl MarkdownEditor {
     pub fn make(name: impl IntoClosure<String>) -> Self {
         let mut field = Field::new(name, ElementKind::MARKDOWN_EDITOR);
         // 预览是服务端渲染的，没有 live 绑定就永远停在 mount 时那一版。
-        field.live = Some(LiveBinding::input().debounce(PREVIEW_DEBOUNCE_MS));
-        field.debounce = Closure::value(PREVIEW_DEBOUNCE_MS);
+        field.live = Some(LiveBinding::input().debounce(PREVIEW_DEBOUNCE));
+        field.debounce = Closure::value(PREVIEW_DEBOUNCE);
         field.wrapper_data = Closure::value(TOOLBAR_SCOPE.to_string());
         field.assets =
             std::mem::take(&mut field.assets).styles([crate::style!(file: "assets/markdown.css")]);

@@ -94,7 +94,12 @@ fn common_components_emit_semantic_classes_and_livecell_directives() {
     assert!(list.contains("data-livecell-value=\"array\""));
 
     let focused = TextInput::make("search")
-        .live_with(LiveBinding::new().on_focus().on_blur().debounce(200))
+        .live_with(
+            LiveBinding::new()
+                .on_focus()
+                .on_blur()
+                .debounce(std::time::Duration::from_millis(200)),
+        )
         .render()
         .into_string();
     assert!(focused.contains("data-livecell-events=\"blur,focus\""));
@@ -112,7 +117,7 @@ fn interactive_components_stay_inside_the_alpine_csp_subset() {
     let options = [SelectOption::new("ae", "United Arab Emirates")];
     let rendered = [
         Spoiler::make("terms").render(),
-        ThemeSwitch::new().render(),
+        ThemeSwitch::make().render(),
         Alert::info("Heads up").closable().render(),
         Section::make("Profile").collapsible().collapsed().render(),
         CheckboxList::make("roles")

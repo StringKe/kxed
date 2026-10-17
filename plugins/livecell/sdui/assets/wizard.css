@@ -6,8 +6,13 @@
   gap: var(--kxed-space-5);
 }
 
-.kxed-wizard-small {
+.kxed-wizard[data-kxed-size="xs"],
+.kxed-wizard[data-kxed-size="sm"] {
   --kxed-step-icon: 1.5rem;
+}
+
+.kxed-wizard[data-kxed-size="lg"] {
+  --kxed-step-icon: 2.5rem;
 }
 
 .kxed-wizard-dot {
@@ -135,18 +140,32 @@
   line-height: var(--kxed-line-height-sm);
 }
 
-.kxed-wizard-small .kxed-wizard-step-icon {
+:is(.kxed-wizard[data-kxed-size="xs"], .kxed-wizard[data-kxed-size="sm"]) .kxed-wizard-step-icon {
   font-size: var(--kxed-font-size-xs);
 }
 
-.kxed-wizard-small .kxed-wizard-step-label {
+:is(.kxed-wizard[data-kxed-size="xs"], .kxed-wizard[data-kxed-size="sm"]) .kxed-wizard-step-label {
   font-size: var(--kxed-font-size-sm);
   line-height: var(--kxed-line-height-sm);
 }
 
-.kxed-wizard-small .kxed-wizard-step-description {
+:is(.kxed-wizard[data-kxed-size="xs"], .kxed-wizard[data-kxed-size="sm"]) .kxed-wizard-step-description {
   font-size: var(--kxed-font-size-xs);
   line-height: var(--kxed-line-height-xs);
+}
+
+.kxed-wizard[data-kxed-size="lg"] .kxed-wizard-step-icon {
+  font-size: var(--kxed-font-size-md);
+}
+
+.kxed-wizard[data-kxed-size="lg"] .kxed-wizard-step-label {
+  font-size: var(--kxed-font-size-lg);
+  line-height: var(--kxed-line-height-lg);
+}
+
+.kxed-wizard[data-kxed-size="lg"] .kxed-wizard-step-description {
+  font-size: var(--kxed-font-size-md);
+  line-height: var(--kxed-line-height-md);
 }
 
 /* 导航式：步骤之间用折角分隔，当前步用底部主色线标出，不画连线。 */
