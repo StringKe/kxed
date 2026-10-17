@@ -8922,7 +8922,7 @@ let password = AccountInput::current_password("password", "Password").required()
 
 ## fly-panel-tools-profile
 
-引入提交：Unreleased
+引入提交：`6d28f9c8`（2026-10-17）
 
 顶栏账户菜单要显示用户名与租户名称，而 `Panel::tools` 在 render 里不能查询 service。`PanelAccess` 增加带缺省实现的 `profile(viewer)`，Panel 在 mount 授权通过后取一次 `ViewerProfile` 交给 `tools`；`FlyAccounts` 填入显示名、当前租户里的成员角色与成员租户的显示名称，自定义 `PanelAccess` 不实现时得到空资料。
 
@@ -8949,7 +8949,7 @@ let panel = Panel::new("admin", "/t/{tenant}", accounts).tools(|ctx, _viewer, pr
 
 ## fly-record-label-locale
 
-引入提交：Unreleased
+引入提交：`6d28f9c8`（2026-10-17）
 
 `ResourceContract::record_label` 原来没有 locale 参数，缺省返回未翻译的 `label()`，只实现 `localized_label` 的资源在中文界面下详情页头是「Order」、编辑页头是「编辑Order」。现在收 `(record, locale)`，缺省返回 `localized_label(locale)`。
 
