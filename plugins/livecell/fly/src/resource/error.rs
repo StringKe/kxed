@@ -5,7 +5,7 @@
 use kxed_livecell_sdui::i18n::BuiltinMessage;
 use kxed_livecell_sdui::table::RecordError;
 use kxed_livecell_sdui::{
-    ClosureCtx, LiveError, LiveErrorKind, Locale, RenderOperation, Validator, Viewer,
+    Catalog, ClosureCtx, LiveError, LiveErrorKind, Locale, RenderOperation, Validator, Viewer,
 };
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -152,10 +152,10 @@ impl ResourceError {
         self.key
     }
 
-    /// render 之外按已知 `locale` 取显示文案：目录文案按 locale 取，纯文本原样返回 `message`。
-    pub fn localized_message(&self, locale: &Locale) -> String {
+    /// render 之外按 mount 记下的应用目录与 `locale` 取显示文案：目录文案应用条目优先，纯文本原样返回 `message`。
+    pub fn localized_message(&self, catalog: Option<&Catalog>, locale: &Locale) -> String {
         match self.key {
-            Some(message) => message.text(locale),
+            Some(message) => message.text_in(catalog, locale),
             None => self.message.clone(),
         }
     }

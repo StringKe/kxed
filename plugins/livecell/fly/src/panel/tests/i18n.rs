@@ -3,7 +3,7 @@
 use super::{counters, Access};
 use crate::panel::Panel;
 use crate::resource::tests::{call, message, support::Notes};
-use crate::{ResourceAccess, ACTION_SAVE};
+use crate::{ResourceAccess, ACTION_DELETE, ACTION_SAVE};
 use kxed_livecell_sdui::{I18nError, LiveErrorKind, LivecellRuntime, Locale, MountError, Viewer};
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
@@ -35,7 +35,20 @@ fn the_catalog_holds_built_in_and_application_locales() {
     assert_eq!(french.message(&zh(), "app-title"), "订单");
     assert_eq!(french.message(&zh(), "fly-save"), "保存");
 
-    let clash = panel().catalog("en", "fly-save = Store").build_catalog();
+    let overridden = panel()
+        .catalog("en", "fly-save = Store")
+        .catalog("zh-CN", "sdui-search = 查找")
+        .build_catalog()
+        .unwrap();
+    assert_eq!(overridden.message(&Locale::en(), "fly-save"), "Store");
+    assert_eq!(overridden.message(&Locale::en(), "fly-cancel"), "Cancel");
+    assert_eq!(overridden.message(&zh(), "sdui-search"), "查找");
+    assert_eq!(overridden.message(&zh(), "fly-save"), "保存");
+
+    let clash = panel()
+        .catalog("en", "app-title = Orders")
+        .catalog("en", "app-title = Shipments")
+        .build_catalog();
     assert!(
         matches!(clash, Err(I18nError::Duplicate { .. })),
         "{clash:?}"
@@ -51,10 +64,13 @@ fn localized_notes() -> (LivecellRuntime, Viewer) {
 }
 
 fn localized(notes: Notes) -> (LivecellRuntime, Viewer) {
+    localized_in(panel(), notes)
+}
+
+fn localized_in(panel: Panel, notes: Notes) -> (LivecellRuntime, Viewer) {
     let viewer = Viewer::authenticated("alice");
     notes.require_viewer(viewer.clone());
     let runtime = LivecellRuntime::default();
-    let panel = panel();
     let catalog = panel.build_catalog().unwrap();
     panel
         .resource(move || notes.clone())
@@ -137,6 +153,36 @@ async fn resource_labels_follow_the_negotiated_locale() {
     let html = english.html.__rendered();
     assert!(html.contains(">Notes<"), "{html}");
     assert!(html.contains("New Note"), "{html}");
+}
+
+/// 应用目录替换的内置文案也进入 mount 期页头与事件里的通知，不只 render 期的组件文案。
+#[tokio::test]
+async fn application_overrides_reach_mount_headings_and_event_notifications() {
+    let panel = panel().catalog(
+        "zh-CN",
+        "fly-create-heading = 写一条{ $resource }\nfly-deleted = { $resource }已移除",
+    );
+    let (runtime, viewer) = localized_in(panel, Notes::seed());
+    let create = runtime
+        .mount_localized("/admin/notes/create", None, viewer.clone(), None, zh())
+        .await
+        .unwrap();
+    assert_eq!(create.chrome.title.as_deref(), Some("写一条便签"));
+
+    let list = runtime
+        .mount_localized("/admin/notes", None, viewer.clone(), None, zh())
+        .await
+        .unwrap();
+    let delete = vec![call(ACTION_DELETE, vec![serde_json::json!("1")])];
+    let deleted = runtime
+        .handle(
+            message(&list, "delete-1", list.revision, vec![], delete),
+            &viewer,
+        )
+        .await
+        .unwrap();
+    let effects = serde_json::to_string(&deleted.effects).unwrap();
+    assert!(effects.contains("便签已移除"), "{effects}");
 }
 
 #[tokio::test]

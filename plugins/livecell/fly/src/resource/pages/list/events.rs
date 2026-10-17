@@ -19,10 +19,13 @@ impl<R: ResourceContract> ListPage<R> {
             return false;
         };
         if !self.row_delete {
-            ctx.notify(
-                "warning",
-                i18n::text(&self.locale, "fly-operation-denied", &[]),
+            let denied = i18n::text(
+                self.catalog.as_deref(),
+                &self.locale,
+                "fly-operation-denied",
+                &[],
             );
+            ctx.notify("warning", denied);
             return true;
         }
         let outcome = match authorize(
@@ -40,13 +43,14 @@ impl<R: ResourceContract> ListPage<R> {
             Ok(()) => {
                 self.table.load().await;
                 let deleted = i18n::text(
+                    self.catalog.as_deref(),
                     &self.locale,
                     "fly-deleted",
                     &[("resource", R::localized_label(&self.locale).into())],
                 );
                 ctx.notify("success", deleted);
             }
-            Err(error) => notify_error(ctx, &self.locale, &error),
+            Err(error) => notify_error(ctx, self.catalog.as_deref(), &self.locale, &error),
         }
         true
     }

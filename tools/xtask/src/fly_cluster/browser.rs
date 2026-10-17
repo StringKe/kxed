@@ -147,7 +147,8 @@ impl Browser {
         self.submit("/account/profile", "/account/tenant", &[("tenant", tenant)])
     }
 
-    /// 完整登录：密码、可选的两步验证、选租户，每一步都必须是 303 跳转到预期位置。
+    /// 完整登录：密码、可选的两步验证、选租户，每一步都必须是 303 跳转到预期位置。示例账户都只属于一个租户，
+    /// 登录完成即进入它；之后再经账户页提交一次切换，覆盖确认表单那条路径。
     pub fn sign_in(
         &mut self,
         username: &str,
@@ -155,20 +156,17 @@ impl Browser {
         code: Option<&str>,
         tenant: &str,
     ) -> Result<()> {
+        let home = format!("/t/{tenant}/orders");
         let login = self.login(username, password)?;
-        let expected = if code.is_some() {
+        let expected: &str = if code.is_some() {
             "/account/challenge"
         } else {
-            "/account/profile"
+            &home
         };
         expect_redirect(&login, expected, &format!("{username} login"))?;
         if let Some(code) = code {
             let challenge = self.challenge(code)?;
-            expect_redirect(
-                &challenge,
-                "/account/profile",
-                &format!("{username} challenge"),
-            )?;
+            expect_redirect(&challenge, &home, &format!("{username} challenge"))?;
         }
         let selected = self.select_tenant(tenant)?;
         expect_redirect(

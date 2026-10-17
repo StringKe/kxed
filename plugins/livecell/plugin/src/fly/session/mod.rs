@@ -11,8 +11,14 @@ use kxed_plugin_auth::{
 use kxed_plugin_session::Session;
 use std::sync::{Arc, OnceLock, RwLock};
 
+mod paths;
+
+use paths::safe_path;
+
 pub(super) const PENDING_KEY: &str = "fly.challenge";
 pub(super) const NOTICE_KEY: &str = "fly.notice";
+/// 登录页收到的 `return_to`，校验过的站内地址；登录完成后取出并删除。
+pub(super) const INTENDED_KEY: &str = "fly.intended";
 
 pub(super) struct Installed {
     pub auth: Arc<AuthSessions>,
@@ -166,42 +172,6 @@ impl FlyAccounts {
         }
     }
 
-    pub fn path(&self, action: &str) -> String {
-        format!("{}/{action}", self.base)
-    }
-
-    pub(super) fn route_paths(&self) -> impl Iterator<Item = String> + '_ {
-        super::http::routes().map(|action| self.path(action))
-    }
-
-    pub(crate) fn home(&self, tenant: Option<&str>) -> String {
-        match tenant {
-            Some(tenant) => {
-                let encoded = percent_encoding::utf8_percent_encode(
-                    tenant,
-                    percent_encoding::NON_ALPHANUMERIC,
-                );
-                self.home.replace("{tenant}", &encoded.to_string())
-            }
-            None if self.home.contains("{tenant}") => self.path("profile"),
-            None => self.home.to_string(),
-        }
-    }
-
-    /// `path` 在 home 的 `{tenant}` 段上写的租户不是 viewer 当前租户时为真：只有这时换租户才可能进得去。
-    pub(crate) fn is_other_tenant_path(&self, path: &str, viewer: &Viewer) -> bool {
-        let home: Vec<&str> = self.home.split('/').collect();
-        let Some(index) = home.iter().position(|segment| *segment == "{tenant}") else {
-            return false;
-        };
-        let segments: Vec<&str> = path.split('/').collect();
-        if segments.len() <= index || segments[..index] != home[..index] {
-            return false;
-        }
-        let named = percent_encoding::percent_decode_str(segments[index]).decode_utf8_lossy();
-        viewer.tenant() != Some(named.as_ref())
-    }
-
     pub(super) async fn current(&self, session: &Session) -> Result<Option<Viewer>, AccountError> {
         Ok(self
             .installed()?
@@ -327,19 +297,8 @@ impl PanelAccess for FlyAccounts {
     fn account_links(&self) -> Option<AccountLinks> {
         Some(AccountLinks {
             profile: self.path("profile"),
-            sign_out: self.path("logout"),
-            switch_tenant: self.path("tenant"),
+            logout: self.path("logout"),
+            tenant: self.path("tenant"),
         })
     }
-}
-
-fn safe_path(path: &str) -> bool {
-    path.len() <= 1024
-        && path.starts_with('/')
-        && !path.starts_with("//")
-        && !path.contains(['?', '#', '\\', '%'])
-        && !path
-            .bytes()
-            .any(|byte| byte.is_ascii_control() || byte == b' ')
-        && !path.split('/').any(|segment| matches!(segment, "." | ".."))
 }

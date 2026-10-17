@@ -8,7 +8,7 @@ fn account_errors_become_builtin_resource_failures() {
     for (error, kind) in [
         (AccountError::InvalidCredentials, ResourceErrorKind::Denied),
         (AccountError::SignedOut, ResourceErrorKind::Denied),
-        (AccountError::ChallengeExpired, ResourceErrorKind::Denied),
+        (AccountError::ChallengeInvalid, ResourceErrorKind::Denied),
         (AccountError::Denied, ResourceErrorKind::Denied),
         (AccountError::CsrfRejected, ResourceErrorKind::Denied),
         (AccountError::NotFound, ResourceErrorKind::NotFound),

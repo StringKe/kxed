@@ -10,6 +10,7 @@ mod failures;
 mod flows;
 mod guards;
 mod i18n;
+mod landing;
 mod lifecycle;
 #[cfg(feature = "fly-seaorm")]
 mod member_commands;
@@ -25,6 +26,7 @@ mod service;
 mod source;
 mod states;
 mod support;
+mod tenant_submit;
 mod tenant_switch;
 mod tokens;
 mod wiring;

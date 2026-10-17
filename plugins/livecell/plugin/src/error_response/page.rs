@@ -13,11 +13,13 @@ use axum::response::Response;
 use kxed_livecell::{Catalog, DocumentError, LivecellRuntime, MountError, RuntimeError, Viewer};
 use std::sync::LazyLock;
 
-/// 结果页的出口：`home` 是站点或 Panel 首页；`account` 只在注册了 Fly 账户路由、且路径写的是别的租户时给出，用于换租户。
+/// 结果页的出口：`home` 是站点或 Panel 首页；`account` 只在注册了 Fly 账户路由、且路径写的是别的租户时给出，用于换租户；
+/// `sign_in` 是未登录访客被拒时的登录页地址，带着本页地址，登录后回到这里。
 #[derive(Default)]
 pub(crate) struct Exits {
     pub home: Option<String>,
     pub account: Option<String>,
+    pub sign_in: Option<String>,
 }
 
 /// 一次首屏请求的出错上下文；语言只在真正出错时协商。
@@ -120,6 +122,11 @@ impl FirstScreen<'_> {
         };
         let title = t(title);
         let detail = message.map_or_else(|| t(detail), str::to_string);
+        let denied = matches!(status, StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN);
+        let sign_in = denied
+            .then_some(self.exits.sign_in.as_deref())
+            .flatten()
+            .map(|href| (href, "livecell-failure-sign-in"));
         let account = (status == StatusCode::FORBIDDEN)
             .then_some(self.exits.account.as_deref())
             .flatten()
@@ -130,8 +137,9 @@ impl FirstScreen<'_> {
             .as_deref()
             .filter(|home| account.is_none_or(|(href, _)| href != *home))
             .map(|href| (href, "livecell-failure-home"));
-        let exits: Vec<Exit<'_>> = account
+        let exits: Vec<Exit<'_>> = sign_in
             .into_iter()
+            .chain(account)
             .chain(home)
             .map(|(href, key)| Exit {
                 href,

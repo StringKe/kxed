@@ -181,7 +181,8 @@
   cursor: pointer;
 }
 
-.kxed-tenant-switcher-item:is(:hover, :focus-visible) {
+/* 当前租户与不可用租户不吃通用的悬停底色：前者保持选中色，后者没有悬停反馈。 */
+.kxed-tenant-switcher-item:not([aria-disabled="true"], .kxed-tenant-switcher-current):is(:hover, :focus-visible) {
   background: var(--kxed-default-hover);
 }
 
@@ -189,6 +190,10 @@
   background: var(--kxed-primary-light);
   color: var(--kxed-primary-light-color);
   font-weight: var(--kxed-font-weight-medium);
+}
+
+.kxed-tenant-switcher-current:is(:hover, :focus-visible) {
+  background: var(--kxed-primary-light-hover);
 }
 
 .kxed-tenant-switcher-item[aria-disabled="true"] {

@@ -8,3 +8,4 @@ livecell-failure = The page could not be opened
 livecell-failure-detail = Something went wrong while opening this page. Refresh to try again.
 livecell-failure-home = Back to home
 livecell-failure-account = Go to your account to switch tenant
+livecell-failure-sign-in = Sign in to continue

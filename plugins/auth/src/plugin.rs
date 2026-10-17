@@ -273,7 +273,7 @@ impl Plugin for AuthPlugin {
             names,
             guards,
             &config,
-            &registered.rules(),
+            &registered,
         ))?;
         let metrics = AuthMetrics::new(guards.default_guard().clone(), guards.declared().cloned())
             .with_store_timeouts(&guards);

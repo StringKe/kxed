@@ -42,6 +42,11 @@ trait ErasedAccountService: Send + Sync + 'static {
         password: &'a str,
     ) -> AccountFuture<'a, ()>;
     fn tenants<'a>(&'a self, viewer: &'a Viewer) -> AccountFuture<'a, Vec<AccountTenant>>;
+    fn find_tenant<'a>(
+        &'a self,
+        viewer: &'a Viewer,
+        tenant: &'a str,
+    ) -> AccountFuture<'a, Option<AccountTenant>>;
     fn select_tenant<'a>(&'a self, viewer: &'a Viewer, tenant: &'a str) -> AccountFuture<'a, ()>;
     fn begin_totp<'a>(
         &'a self,
@@ -114,6 +119,14 @@ impl<S: AccountService> ErasedAccountService for S {
 
     fn tenants<'a>(&'a self, viewer: &'a Viewer) -> AccountFuture<'a, Vec<AccountTenant>> {
         Box::pin(AccountService::tenants(self, viewer))
+    }
+
+    fn find_tenant<'a>(
+        &'a self,
+        viewer: &'a Viewer,
+        tenant: &'a str,
+    ) -> AccountFuture<'a, Option<AccountTenant>> {
+        Box::pin(AccountService::find_tenant(self, viewer, tenant))
     }
 
     fn select_tenant<'a>(&'a self, viewer: &'a Viewer, tenant: &'a str) -> AccountFuture<'a, ()> {
@@ -208,6 +221,14 @@ impl SharedAccountService {
 
     pub async fn tenants(&self, viewer: &Viewer) -> Result<Vec<AccountTenant>, AccountError> {
         ErasedAccountService::tenants(&*self.0, viewer).await
+    }
+
+    pub async fn find_tenant(
+        &self,
+        viewer: &Viewer,
+        tenant: &str,
+    ) -> Result<Option<AccountTenant>, AccountError> {
+        ErasedAccountService::find_tenant(&*self.0, viewer, tenant).await
     }
 
     pub async fn select_tenant(&self, viewer: &Viewer, tenant: &str) -> Result<(), AccountError> {

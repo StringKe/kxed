@@ -276,6 +276,8 @@ fn page_routes() -> Router {
 
 layer 自己判定身份，这些页面路径要放进 `auth.anonymous_paths`，或整站写 `default_policy = "anonymous"`：`required` 路径在进入路由之前就由认证层回 401，layer 看不到这个请求。登录页本身不挂这个 layer，登录 handler 在 `AuthSessions::login` 之后调用 `after_login(next)`。
 
+页面路径要保持 `required` 时，plugin 在 `Plugin::build` 里调用 `AnonymousPaths::redirect_guests_to(login, parameter)` 登记登录页，认证层自己把未登录的 GET、HEAD 页面导航 302 到 `login?<parameter>=<原路径与查询串>`，其余请求仍是 401；`FlyAccountPlugin` 这样登记 `{base}/login` 与 `return_to`。规则见 [AUTH 的签发与使用](../../docs/AUTH.md#签发与使用)。
+
 ### JSON 应用的 TOTP 管理
 
 不用 Fly 的应用用 `TotpSetup` 让用户自己启用、停用 TOTP 与重新生成恢复码，对应 Fortify 的两步验证端点。它在取得时绑定账户表：[SeaORM 账户表](#seaorm-账户表) 用 `ctx.accounts()?.totp_setup()`，自己的账户表在 `TwoFactorAccounts` 之外再实现 `TotpAccounts` 的三个写入方法，用 `ctx.totp_setup(accounts)?` 取，路由由应用挂载：

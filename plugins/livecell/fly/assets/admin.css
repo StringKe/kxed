@@ -96,15 +96,6 @@
     --kxed-panel-gap: var(--kxed-space-4);
   }
 
-  .kxed-fly .kxed-panel-topbar {
-    flex-wrap: wrap;
-  }
-
-  .kxed-fly .kxed-panel-topbar-end {
-    margin-inline-start: auto;
-    flex-wrap: wrap;
-  }
-
   .kxed-fly .kxed-global-search {
     min-width: 0;
     width: min(100%, 18rem);

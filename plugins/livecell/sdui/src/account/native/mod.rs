@@ -14,6 +14,8 @@ pub struct AccountForm {
     inputs: Vec<AccountInput>,
     hidden: Vec<(String, String)>,
     heading: Option<String>,
+    note: Option<String>,
+    continues: bool,
     primary: bool,
 }
 
@@ -25,8 +27,22 @@ impl AccountForm {
             inputs: Vec::new(),
             hidden: Vec::new(),
             heading: None,
+            note: None,
+            continues: false,
             primary: false,
         }
+    }
+
+    /// 标题下的一行说明，例如租户分组里的当前租户。
+    pub fn note(mut self, note: impl Into<String>) -> Self {
+        self.note = Some(note.into());
+        self
+    }
+
+    /// 与上一张表单同属一组（例如逐个租户的切换按钮）：不画分组分隔线，标题只写在组内第一张表单上。
+    pub fn continues(mut self) -> Self {
+        self.continues = true;
+        self
     }
 
     pub fn input(mut self, input: AccountInput) -> Self {
@@ -53,7 +69,11 @@ impl AccountForm {
         let mut form = HtmlForm::new()
             .attr("method", "post")
             .attr("action", &self.action)
-            .class("kxed-account-form")
+            .class(if self.continues {
+                "kxed-account-form kxed-account-form-continued"
+            } else {
+                "kxed-account-form"
+            })
             .child(
                 HtmlInput::new()
                     .attr("type", "hidden")
@@ -67,6 +87,13 @@ impl AccountForm {
                 .child(HtmlH2::new().attr("id", id).child(Html::text(&heading)));
         } else {
             form = form.attr("aria-label", &self.label);
+        }
+        if let Some(note) = self.note {
+            form = form.child(
+                HtmlP::new()
+                    .class("kxed-account-note")
+                    .child(Html::text(&note)),
+            );
         }
         for (name, value) in self.hidden {
             form = form.child(

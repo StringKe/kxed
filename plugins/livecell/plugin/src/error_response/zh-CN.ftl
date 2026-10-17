@@ -8,3 +8,4 @@ livecell-failure = 页面无法打开
 livecell-failure-detail = 打开页面时出错，请刷新后重试。
 livecell-failure-home = 返回首页
 livecell-failure-account = 去账户页切换租户
+livecell-failure-sign-in = 登录后继续

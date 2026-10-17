@@ -63,6 +63,19 @@ pub trait AccountService: Send + Sync + 'static {
         viewer: &Viewer,
     ) -> impl Future<Output = Result<Vec<AccountTenant>, AccountError>> + Send;
 
+    /// viewer 是成员时返回这个租户，不是成员时为 `None`；宿主的切换确认页只核对所选与当前两个租户时用它。
+    /// 缺省取 `tenants` 再查找，成员很多的 service 应当覆写成按租户的单条查询。
+    fn find_tenant(
+        &self,
+        viewer: &Viewer,
+        tenant: &str,
+    ) -> impl Future<Output = Result<Option<AccountTenant>, AccountError>> + Send {
+        async move {
+            let tenants = self.tenants(viewer).await?;
+            Ok(tenants.into_iter().find(|candidate| candidate.id == tenant))
+        }
+    }
+
     /// 列表展示不是授权，切换和每次业务操作都必须重新确认成员关系。
     fn select_tenant(
         &self,
@@ -163,6 +176,14 @@ impl<S: AccountService> AccountService for Arc<S> {
         viewer: &Viewer,
     ) -> impl Future<Output = Result<Vec<AccountTenant>, AccountError>> + Send {
         S::tenants(self, viewer)
+    }
+
+    fn find_tenant(
+        &self,
+        viewer: &Viewer,
+        tenant: &str,
+    ) -> impl Future<Output = Result<Option<AccountTenant>, AccountError>> + Send {
+        S::find_tenant(self, viewer, tenant)
     }
 
     fn select_tenant(

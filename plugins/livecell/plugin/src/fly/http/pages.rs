@@ -3,7 +3,7 @@ use super::words::Words;
 use super::{authenticated, forms, protected, status, Failure};
 use crate::fly::FlyAccounts;
 use axum::{
-    extract::State,
+    extract::{Query, State},
     response::{Html, IntoResponse, Redirect, Response},
 };
 use kxed_livecell::{
@@ -12,17 +12,24 @@ use kxed_livecell::{
 };
 use kxed_livecell_fly::account::{AccountError, AccountForm, AccountInput, AccountPage};
 use kxed_plugin_session::Session;
+use serde::Deserialize;
 use std::sync::Arc;
 
+/// `?return_to=` 是被拒页面带来的原地址，校验后存进 session，登录完成时回到那里；已登录时直接去。
 pub(super) async fn login(
     State(accounts): State<Arc<FlyAccounts>>,
     words: Words,
     session: Session,
+    Query(back): Query<Back>,
 ) -> Result<Response, Failure> {
+    let intended = back.return_to.and_then(|path| accounts.return_path(&path));
     if let Some(viewer) = accounts.current(&session).await? {
-        return Ok(protected(
-            Redirect::to(&accounts.home(viewer.tenant())).into_response(),
-        ));
+        let target = intended.unwrap_or_else(|| accounts.home(viewer.tenant()));
+        return Ok(protected(Redirect::to(&target).into_response()));
+    }
+    if let Some(path) = intended {
+        session.insert(super::session::INTENDED_KEY, path).await?;
+        session.save().await?;
     }
     login_response(&accounts, &words, &session, "", false, None).await
 }
@@ -103,24 +110,44 @@ pub(super) async fn challenge_response(
     Ok(reply)
 }
 
+#[derive(Deserialize)]
+pub(super) struct Back {
+    return_to: Option<String>,
+}
+
 /// 后台顶栏菜单的退出入口：Livecell 页面拿不到账户表单的 CSRF token，GET 只给确认表单，退出仍由 POST 完成。
 pub(super) async fn logout(
     State(accounts): State<Arc<FlyAccounts>>,
     words: Words,
     session: Session,
+    Query(back): Query<Back>,
 ) -> Result<Response, Failure> {
     let Some(viewer) = accounts.current(&session).await? else {
         return Ok(protected(
             Redirect::to(&accounts.path("login")).into_response(),
         ));
     };
-    let back = HtmlA::new()
-        .href(accounts.home(viewer.tenant()))
-        .child(Content::text(&words.t("fly-account-back-to-panel")));
+    let back = back_link(&accounts, &words, &viewer, back.return_to.as_deref());
     let page = status::page(&words, "fly-account-sign-out", None)
         .form(AccountForm::new(accounts.path("logout"), words.t("fly-account-sign-out")).primary())
-        .child(back.to_html());
+        .child(back);
     render(page, &session).await
+}
+
+/// 确认页的「返回」：顶栏菜单带来的站内地址通过校验时回到那一页，否则回到当前租户的后台首页。
+pub(super) fn back_link(
+    accounts: &FlyAccounts,
+    words: &Words,
+    viewer: &kxed_livecell::Viewer,
+    return_to: Option<&str>,
+) -> Content {
+    let href = return_to
+        .and_then(|path| accounts.return_path(path))
+        .unwrap_or_else(|| accounts.home(viewer.tenant()));
+    HtmlA::new()
+        .href(href)
+        .child(Content::text(&words.t("fly-account-back-to-panel")))
+        .to_html()
 }
 
 pub(super) async fn profile(
@@ -241,22 +268,30 @@ pub(super) async fn profile_response(
             .heading(t("fly-account-two-factor"))
             .input(password("current_password", current, "totp-start", false))
     });
-    for tenant in tenants {
+    // 租户组只放可切换的租户，标题与当前租户写在组内第一张表单上；没有别的租户时当前租户写进会话组。
+    let (current, others): (Vec<_>, Vec<_>) = tenants
+        .into_iter()
+        .partition(|tenant| viewer.tenant() == Some(tenant.id.as_str()));
+    let mut current = current.into_iter().next().map(|tenant| {
+        let name = [("tenant", MessageArg::from(tenant.name))];
+        words.t_with("fly-account-current-tenant", &name)
+    });
+    for (index, tenant) in others.into_iter().enumerate() {
         let name = [("tenant", MessageArg::from(tenant.name.clone()))];
-        if viewer.tenant() == Some(tenant.id.as_str()) {
-            let current = words.t_with("fly-account-current-tenant", &name);
-            page = page.child(HtmlP::new().child(Content::text(&current)).to_html());
-        } else {
-            let switch = words.t_with("fly-account-switch-tenant", &name);
-            page = page.form(
-                AccountForm::new(accounts.path("tenant"), switch).hidden("tenant", tenant.id),
-            );
-        }
+        let switch = words.t_with("fly-account-switch-tenant", &name);
+        let form = AccountForm::new(accounts.path("tenant"), switch).hidden("tenant", tenant.id);
+        page = page.form(match (index, current.take()) {
+            (0, Some(line)) => form.heading(t("fly-account-tenants")).note(line),
+            (0, None) => form.heading(t("fly-account-tenants")),
+            _ => form.continues(),
+        });
     }
-    page = page.form(AccountForm::new(
-        accounts.path("logout"),
-        t("fly-account-sign-out"),
-    ));
+    let logout = AccountForm::new(accounts.path("logout"), t("fly-account-sign-out"))
+        .heading(t("fly-account-session"));
+    page = page.form(match current {
+        Some(line) => logout.note(line),
+        None => logout,
+    });
     if viewer.tenant().is_some() || !accounts.home(None).ends_with("/profile") {
         page = page.child(
             HtmlA::new()

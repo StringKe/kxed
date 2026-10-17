@@ -41,6 +41,7 @@ struct Shared {
     access: Arc<dyn ErasedPanelAccess>,
     tenant_parameter: Option<String>,
     tools: Option<Tools>,
+    topbar_items: Vec<Tools>,
     account_links: Option<AccountLinks>,
     entries: Vec<Entry>,
 }
@@ -68,6 +69,7 @@ impl Panel {
                 access,
                 tenant_parameter: None,
                 tools: None,
+                topbar_items: Vec::new(),
                 entries: Vec::new(),
             },
             messages: Vec::new(),
@@ -88,12 +90,21 @@ impl Panel {
     }
 
     /// 替换顶栏末端的缺省账户菜单。render 期间调用，只组合 mount 时由 [`PanelAccess::profile`] 取得的资料（与 `ctx.viewer_profile()` 同一份），
-    /// 不查询 service；文案经 `ctx` 按 page locale 解析，组件用 `ctx.render(..)` 渲染。
+    /// 不查询 service；文案经 `ctx` 按 page locale 解析，组件用 `ctx.render(..)` 渲染，缺省菜单的槽位由 [`AccountLinks::menu`] 给出。
     pub fn tools(
         mut self,
         render: impl Fn(&RenderCtx<'_>, &Viewer, &ViewerProfile) -> Html + Send + Sync + 'static,
     ) -> Self {
         self.shared.tools = Some(Arc::new(render));
+        self
+    }
+
+    /// 在顶栏末端追加一项，排在账户菜单（或 `tools`）之前，可多次调用；与 `tools` 同样只在 render 期间组合已取得的资料。
+    pub fn topbar_item(
+        mut self,
+        render: impl Fn(&RenderCtx<'_>, &Viewer, &ViewerProfile) -> Html + Send + Sync + 'static,
+    ) -> Self {
+        self.shared.topbar_items.push(Arc::new(render));
         self
     }
 

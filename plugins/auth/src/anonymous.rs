@@ -17,7 +17,15 @@ pub struct AnonymousPaths {
 struct Registry {
     prefixes: BTreeSet<String>,
     exact: BTreeSet<String>,
+    guest_login: Option<GuestLogin>,
     sealed: bool,
+}
+
+/// 要求身份的路径拒绝未登录的浏览器页面导航时去的登录页，`parameter` 是带回原地址的查询参数名。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct GuestLogin {
+    pub(crate) path: String,
+    pub(crate) parameter: String,
 }
 
 /// 一条匿名规则：`Prefix` 覆盖自身与段边界下的子路径，`Exact` 只覆盖这一个路径，不含子路径与尾斜杠形式。
@@ -31,6 +39,7 @@ pub enum AnonymousRule<'a> {
 pub(crate) struct Registered {
     prefixes: Vec<String>,
     exact: Vec<String>,
+    pub(crate) guest_login: Option<GuestLogin>,
 }
 
 impl Registered {
@@ -52,6 +61,41 @@ impl AnonymousPaths {
     /// 登记一个精确路径：只有这个路径匿名，挂在它之下的应用路由仍按 `auth.default_policy` 判定。
     pub fn register_exact(&self, path: &str) -> PluginResult {
         self.insert(path, |registry| &mut registry.exact)
+    }
+
+    /// 登记登录页：未登录的 GET 或 HEAD 页面导航（`Accept` 含 `text/html`、不带 bearer token）落在要求身份的路径上时，
+    /// 认证层 302 到 `login?<parameter>=<原路径与查询串>`，其余请求仍是 401。只能有一个登录页，登录页本身另经 `register_exact` 匿名。
+    pub fn redirect_guests_to(&self, login: &str, parameter: &str) -> PluginResult {
+        if !is_path_rule(login)
+            || parameter.is_empty()
+            || !parameter
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+        {
+            return Err(format!("guest login {login:?} with parameter {parameter:?} must be a path rule and an ASCII parameter name").into());
+        }
+        let mut registry = self.state.lock().map_err(|_| UNAVAILABLE)?;
+        if registry.sealed {
+            return Err(format!(
+                "guest login {login} must be registered in Plugin::build, before AuthPlugin starts"
+            )
+            .into());
+        }
+        let target = GuestLogin {
+            path: login.to_owned(),
+            parameter: parameter.to_owned(),
+        };
+        match &registry.guest_login {
+            Some(existing) if *existing != target => Err(format!(
+                "guest login {login} conflicts with the registered {}",
+                existing.path
+            )
+            .into()),
+            _ => {
+                registry.guest_login = Some(target);
+                Ok(())
+            }
+        }
     }
 
     fn insert(
@@ -100,6 +144,7 @@ impl AnonymousPaths {
         let registered = Registered {
             prefixes: added(&registry.prefixes),
             exact: added(&registry.exact),
+            guest_login: registry.guest_login.clone(),
         };
         let total = config.anonymous_paths.len()
             + config.required_paths.len()

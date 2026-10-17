@@ -51,11 +51,11 @@ pub enum AccountError {
     /// 请求要求已登录，会话却已不成立：已退出或到期、认证记录已撤销、账户已删除或停用、安全戳已更换。
     /// 只由宿主账户页产生，service 实现不返回它；凭据错误另是 `InvalidCredentials`。
     SignedOut,
-    /// 待完成的两步验证挑战已失效：过期、session 里没有，或签发后账户被删除、停用、换了安全戳，要重新输入密码。
+    /// 待完成的两步验证挑战已不成立：过期、session 里没有、签发后账户被删除、停用或换了安全戳，要重新输入密码。
     /// 只由宿主账户页产生，service 实现不返回它；与 auth JSON 两步登录的 401 `invalid_login_challenge` 同一结论。
-    ChallengeExpired,
+    ChallengeInvalid,
     /// 当前登录状态不能执行这个账户操作，例如会话不属于账户 guard。service 的 `challenge` 遇到安全戳已更换也返回它，
-    /// 宿主账户页把这种情形呈现为 `ChallengeExpired`。
+    /// 宿主账户页把这种情形呈现为 `ChallengeInvalid`。
     Denied,
     /// 按 id 操作的账户不存在；登录者的账户行在会话校验之后、service 调用之前被删除时也是它。
     NotFound,
@@ -86,7 +86,7 @@ impl AccountError {
         match self {
             Self::InvalidCredentials => "fly-account-invalid-credentials",
             Self::SignedOut => "fly-account-signed-out",
-            Self::ChallengeExpired => "fly-account-challenge-expired",
+            Self::ChallengeInvalid => "fly-account-challenge-invalid",
             Self::Denied => "fly-account-denied",
             Self::NotFound => "fly-account-not-found",
             Self::NotMember => "fly-account-not-member",
@@ -110,7 +110,7 @@ impl std::fmt::Display for AccountError {
             Self::SignedOut => {
                 "Your sign-in has ended; the account may have been deleted or disabled, or signed out elsewhere. Sign in again"
             }
-            Self::ChallengeExpired => {
+            Self::ChallengeInvalid => {
                 "The sign-in verification has expired or the account has changed; sign in again"
             }
             Self::Denied => "Your current sign-in cannot perform this account action; sign in again",
@@ -148,7 +148,7 @@ impl From<AccountError> for crate::ResourceError {
             }
             AccountError::InvalidCredentials
             | AccountError::SignedOut
-            | AccountError::ChallengeExpired
+            | AccountError::ChallengeInvalid
             | AccountError::Denied
             | AccountError::CsrfRejected => Self::operation(Kind::Denied),
             AccountError::Conflict | AccountError::UsernameTaken | AccountError::Referenced => {

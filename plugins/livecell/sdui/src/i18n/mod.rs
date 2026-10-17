@@ -73,7 +73,22 @@ impl Builtin {
     }
 
     pub fn text_with(&self, locale: &Locale, key: &str, args: &[(&str, MessageArg)]) -> String {
-        self.resolve(&RenderCtx::new("", 0).with_locale(locale, None), key, args)
+        self.text_in(None, locale, key, args)
+    }
+
+    /// render 之外按 mount 时记下的应用目录（`MountCtx::catalog`）与 locale 取文案，顺序与 [`Self::resolve`] 相同。
+    pub fn text_in(
+        &self,
+        catalog: Option<&Catalog>,
+        locale: &Locale,
+        key: &str,
+        args: &[(&str, MessageArg)],
+    ) -> String {
+        self.resolve(
+            &RenderCtx::new("", 0).with_locale(locale, catalog),
+            key,
+            args,
+        )
     }
 
     /// 带到 render 再按 page locale 解析的一条文案，用于 `ResourceError` 与 `RecordError`。
@@ -122,6 +137,11 @@ impl BuiltinMessage {
     /// render 之外按已知 locale 取文案：目录不覆盖这种语言时回到英文。
     pub fn text(&self, locale: &Locale) -> String {
         self.builtin.text(locale, self.key)
+    }
+
+    /// 与 [`Builtin::text_in`] 相同，应用目录里的同名条目优先。
+    pub fn text_in(&self, catalog: Option<&Catalog>, locale: &Locale) -> String {
+        self.builtin.text_in(catalog, locale, self.key, &[])
     }
 }
 

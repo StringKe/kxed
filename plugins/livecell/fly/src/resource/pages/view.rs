@@ -11,10 +11,11 @@ use crate::resource::{
 };
 use kxed_livecell_sdui::actions::Link;
 use kxed_livecell_sdui::{
-    Color, ComponentEvent, ComponentOperation, EventCtx, Html, LiveComponent, LiveError,
+    Catalog, Color, ComponentEvent, ComponentOperation, EventCtx, Html, LiveComponent, LiveError,
     LiveResult, Locale, MountCtx, RenderCtx, SchemaRender, Style, Text, Viewer,
 };
 use serde_json::Value;
+use std::sync::Arc;
 
 pub struct ViewPage<R: ResourceContract> {
     resource: R,
@@ -32,6 +33,7 @@ pub struct ViewPage<R: ResourceContract> {
     actions: ActionState,
     error: Option<ResourceError>,
     locale: Locale,
+    catalog: Option<Arc<Catalog>>,
 }
 
 impl<R: ResourceContract> ViewPage<R> {
@@ -58,6 +60,7 @@ impl<R: ResourceContract> ViewPage<R> {
             actions: ActionState::new(R::actions()),
             error: None,
             locale: Locale::en(),
+            catalog: None,
         }
     }
 
@@ -131,10 +134,13 @@ impl<R: ResourceContract> ViewPage<R> {
 
     async fn delete(&mut self, ctx: &mut EventCtx<'_>) {
         if !self.deletable || !self.access.allows(ResourceOperation::Delete) {
-            ctx.notify(
-                "warning",
-                i18n::text(&self.locale, "fly-operation-denied", &[]),
+            let denied = i18n::text(
+                self.catalog.as_deref(),
+                &self.locale,
+                "fly-operation-denied",
+                &[],
             );
+            ctx.notify("warning", denied);
             return;
         }
         let Some(id) = self.id.clone() else {
@@ -144,6 +150,7 @@ impl<R: ResourceContract> ViewPage<R> {
         match outcome {
             Ok(()) => {
                 let deleted = i18n::text(
+                    self.catalog.as_deref(),
                     &self.locale,
                     "fly-deleted",
                     &[("resource", R::localized_label(&self.locale).into())],
@@ -151,7 +158,7 @@ impl<R: ResourceContract> ViewPage<R> {
                 ctx.notify("success", deleted);
                 ctx.navigate(self.routes.index());
             }
-            Err(error) => notify_error(ctx, &self.locale, &error),
+            Err(error) => notify_error(ctx, self.catalog.as_deref(), &self.locale, &error),
         }
     }
 
@@ -163,6 +170,7 @@ impl<R: ResourceContract> ViewPage<R> {
             } else if self.error.is_some() {
                 // 状态标题归结果页；页头保留资源上下文，但不用裸资源名，那是列表面包屑段的文案。
                 let heading = i18n::text(
+                    self.catalog.as_deref(),
                     &self.locale,
                     "fly-view-heading",
                     &[("resource", R::localized_label(&self.locale).into())],
@@ -211,7 +219,8 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
         let raw = self.routes.id_of(ctx).map(str::to_string);
         self.location = super::location(ctx);
         self.locale = ctx.locale().clone();
-        self.actions.localize(&self.locale);
+        self.catalog = ctx.catalog().cloned();
+        self.actions.localize(ctx);
         if self.default_title {
             let label = R::localized_label(&self.locale);
             self.page = self.page.clone().title(label.clone());
@@ -221,7 +230,7 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
         }
         let loaded = match raw.and_then(|raw| raw.parse::<R::Id>().ok()) {
             Some(id) => self.load(ctx.viewer(), id).await,
-            None => Err(super::missing_id(&self.locale)),
+            None => Err(super::missing_id(self.catalog.as_deref(), &self.locale)),
         };
         if let Err(error) = loaded {
             self.fail(error);
@@ -257,7 +266,7 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
             Ok(access) => self.access = access,
             // 权限查询暂时失败只拒绝本次事件，下一个事件重新授权。
             Err(error) if error.is_retryable() => {
-                notify_error(ctx, &self.locale, &error);
+                notify_error(ctx, self.catalog.as_deref(), &self.locale, &error);
                 return Ok(());
             }
             Err(error) => {
@@ -282,7 +291,9 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
             };
             match reload {
                 Ok(()) => {}
-                Err(error) if error.is_retryable() => notify_error(ctx, &self.locale, &error),
+                Err(error) if error.is_retryable() => {
+                    notify_error(ctx, self.catalog.as_deref(), &self.locale, &error)
+                }
                 Err(error) => self.fail(error),
             }
             return Ok(());

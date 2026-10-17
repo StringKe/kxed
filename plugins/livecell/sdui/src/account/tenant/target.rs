@@ -22,7 +22,8 @@ pub struct TenantSubmit {
 }
 
 impl TenantSubmit {
-    /// `csrf` 是本次 session 的令牌；字段名缺省为 `csrf` 与 `tenant`。
+    /// `csrf` 是渲染页面的同一个请求里取得的 session 令牌，session 轮换后失效，旧页面提交由宿主拒绝；字段名缺省为 `csrf` 与 `tenant`。
+    /// Livecell 页面拿不到 session，这种条目只用于宿主自己渲染的普通 HTTP 页面。
     pub fn new(action: impl Into<String>, csrf: impl Into<String>) -> Self {
         Self {
             action: action.into(),

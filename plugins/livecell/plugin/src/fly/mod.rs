@@ -84,11 +84,13 @@ impl Plugin for FlyAccountPlugin {
         Ok(self.route_table())
     }
 
-    /// 按精确路径登记 Fly 自己挂载的账户路由（它们自行校验 session），账户路由之下与前缀下应用的路由仍按 `auth.default_policy` 判定。
+    /// 按精确路径登记 Fly 自己挂载的账户路由（它们自行校验 session），账户路由之下与前缀下应用的路由仍按 `auth.default_policy` 判定；
+    /// 登录页同时登记为未登录页面导航的去处，要求身份的 Panel 地址据此带着 `return_to` 302 到登录页。
     fn build(&mut self, context: &mut PluginBuild) -> PluginResult {
         let paths = context
             .require_state::<AnonymousPaths>()
             .map_err(|_| "Fly accounts require AuthPlugin to provide AuthCapability")?;
+        paths.redirect_guests_to(&self.accounts.path("login"), "return_to")?;
         self.accounts
             .route_paths()
             .try_for_each(|path| paths.register_exact(&path))

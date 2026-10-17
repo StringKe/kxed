@@ -4,7 +4,7 @@
 use super::group::{summaries_value, RecordGroup};
 use super::PageCursors;
 use crate::i18n::BuiltinMessage;
-use crate::{ClosureCtx, Locale};
+use crate::{Catalog, ClosureCtx, Locale};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::fmt;
@@ -278,10 +278,10 @@ impl RecordError {
         self.builtin
     }
 
-    /// render 之外按已知 `locale` 取显示文案，与 `ResourceError::localized_message` 同义。
-    pub fn localized_message(&self, locale: &Locale) -> String {
+    /// render 之外按 mount 记下的应用目录与 `locale` 取显示文案，与 `ResourceError::localized_message` 同义。
+    pub fn localized_message(&self, catalog: Option<&Catalog>, locale: &Locale) -> String {
         match &self.builtin {
-            Some(message) => message.text(locale),
+            Some(message) => message.text_in(catalog, locale),
             None => self.message.clone(),
         }
     }

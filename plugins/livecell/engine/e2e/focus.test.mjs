@@ -90,7 +90,7 @@ test('Escape closes the user menu and returns focus to its trigger', async () =>
   })
 })
 
-// foundation 的 /panel 顶栏挂着提交式租户切换器：Acme 是当前租户，条目是提交到 /tenants/switch 的 POST 表单。
+// foundation 的 /panel 顶栏挂着导航式租户切换器：Acme 是当前租户，条目整页打开 /panel?tenant=<id>。
 const TENANT_ITEM = '.kxed-tenant-switcher-panel [role="menuitem"]'
 const focusedTenant = (page, name) => page.waitForFunction(([item, text]) => document.activeElement?.matches(item) && document.activeElement.textContent === text, [TENANT_ITEM, name])
 
@@ -113,16 +113,14 @@ test('the tenant switcher roams with the arrow keys, keeps a valid menu tree and
   })
 })
 
-test('choosing a tenant posts it with the CSRF token to the switch endpoint', async () => {
-  const endpoint = (context) => context.route('**/tenants/switch', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>Switched</title>' }))
-  await within(await open(browser, '/panel', LIGHT, endpoint), async (page) => {
+test('choosing a tenant opens its page and the switcher then names it as current', async () => {
+  await within(await open(browser, '/panel', LIGHT), async (page) => {
     await openTenantSwitcher(page)
     await page.keyboard.press('ArrowDown')
     await focusedTenant(page, 'Globex')
-    const [request] = await Promise.all([page.waitForRequest('**/tenants/switch'), page.keyboard.press('Enter')])
-    assert.equal(request.method(), 'POST')
-    assert.deepEqual(Object.fromEntries(new URLSearchParams(request.postData())), { csrf: 'foundation-demo', tenant: 'globex' })
-    await page.waitForURL('**/tenants/switch')
+    await Promise.all([page.waitForURL('**/panel?tenant=globex'), page.keyboard.press('Enter')])
+    await page.waitForFunction(() => document.querySelector('.kxed-tenant-switcher-trigger')?.textContent.includes('Globex'))
+    assert.equal(await page.locator('.kxed-tenant-switcher-panel [aria-current="true"]').textContent(), 'Globex')
   })
 })
 

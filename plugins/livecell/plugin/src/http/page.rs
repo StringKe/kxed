@@ -63,7 +63,7 @@ pub(super) fn page_route(
                         peer: peer_addr(&extensions),
                         headers,
                         local_gate,
-                        exits: exits(&ctx, &viewer, uri.path()),
+                        exits: exits(&ctx, &viewer, uri.path(), uri.query()),
                     };
                     render_page(
                         runtime,
@@ -81,23 +81,24 @@ pub(super) fn page_route(
     )
 }
 
-/// 结果页的出口：装了 Fly 账户路由时首页是 Panel 落点，路径写的是别的租户时另给账户页用于换租户；
-/// 否则回站点根。指向本页的首页链接不给。
-fn exits(ctx: &AppCtx, viewer: &Viewer, path: &str) -> Exits {
+/// 结果页的出口：装了 Fly 账户路由时首页是 Panel 落点，路径写的是别的租户时另给账户页用于换租户，
+/// 未登录的访客改给带本页地址的登录页；否则回站点根。指向本页的首页链接不给。
+fn exits(ctx: &AppCtx, viewer: &Viewer, path: &str, query: Option<&str>) -> Exits {
     #[cfg(feature = "fly")]
     if let Some(accounts) = ctx.app_state().get::<crate::FlyAccounts>() {
         let home = accounts.home(viewer.tenant());
+        let signed_in = viewer.is_authenticated();
         return Exits {
             home: (home != path).then_some(home),
-            account: accounts
-                .is_other_tenant_path(path, viewer)
+            account: (signed_in && accounts.is_other_tenant_path(path, viewer))
                 .then(|| accounts.path("profile")),
+            sign_in: (!signed_in).then(|| accounts.sign_in_url(path, query)),
         };
     }
-    let _ = (ctx, viewer);
+    let _ = (ctx, viewer, query);
     Exits {
         home: (path != "/").then(|| "/".to_string()),
-        account: None,
+        ..Exits::default()
     }
 }
 

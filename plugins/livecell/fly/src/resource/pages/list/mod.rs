@@ -15,8 +15,8 @@ use crate::resource::{
 use futures_util::FutureExt;
 use kxed_livecell_sdui::table::{MemoryRecords, SortDirection, TableEvent, TableQuery, TableState};
 use kxed_livecell_sdui::{
-    cell_text, ComponentEvent, EventCtx, Html, LiveComponent, LiveResult, Locale, MountCtx,
-    RenderCtx, SchemaRender, Style, Viewer,
+    cell_text, Catalog, ComponentEvent, EventCtx, Html, LiveComponent, LiveResult, Locale,
+    MountCtx, RenderCtx, SchemaRender, Style, Viewer,
 };
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -45,6 +45,7 @@ pub struct ListPage<R: ResourceContract> {
     actions: ActionState,
     error: Option<ResourceError>,
     locale: Locale,
+    catalog: Option<Arc<Catalog>>,
 }
 
 impl<R: ResourceContract> ListPage<R> {
@@ -76,6 +77,7 @@ impl<R: ResourceContract> ListPage<R> {
             actions: ActionState::new(R::actions()),
             error: None,
             locale: Locale::en(),
+            catalog: None,
         }
     }
 
@@ -214,7 +216,8 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
         let query = ctx.query().map(str::to_string);
         self.table.read_location(&path, query.as_deref());
         self.locale = ctx.locale().clone();
-        self.actions.localize(&self.locale);
+        self.catalog = ctx.catalog().cloned();
+        self.actions.localize(ctx);
         let plural = R::localized_plural_label(&self.locale);
         if self.default_title {
             self.page = self.page.clone().title(plural.clone());
@@ -246,7 +249,7 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
             Ok(true) => {}
             Ok(false) => return Ok(()),
             Err(error) => {
-                notify_error(ctx, &self.locale, &error);
+                notify_error(ctx, self.catalog.as_deref(), &self.locale, &error);
                 return Ok(());
             }
         }
@@ -270,7 +273,9 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
         };
         match self.authorize_rows(ctx.viewer()).await {
             Ok(()) => {}
-            Err(error) if error.is_retryable() => notify_error(ctx, &self.locale, &error),
+            Err(error) if error.is_retryable() => {
+                notify_error(ctx, self.catalog.as_deref(), &self.locale, &error)
+            }
             Err(error) => self.reject(error),
         }
         result

@@ -250,7 +250,7 @@ pub(crate) fn account_error_of(error: AccountError) -> AppErr {
         // 管理面按 id 操作，没有登录表单：自写 service 在这里返回凭据错误，是这次提交的输入不被接受。
         AccountError::InvalidCredentials => AppErr::unprocessable(error.to_string()),
         AccountError::SignedOut => AppErr::new(StatusCode::UNAUTHORIZED, error.to_string()),
-        AccountError::ChallengeExpired => AppErr::new(StatusCode::UNAUTHORIZED, error.to_string())
+        AccountError::ChallengeInvalid => AppErr::new(StatusCode::UNAUTHORIZED, error.to_string())
             .with_code("invalid_login_challenge"),
         _ => AppErr::internal(error.to_string()),
     }
@@ -287,12 +287,12 @@ mod tests {
                 StatusCode::UNPROCESSABLE_ENTITY,
             ),
             (AccountError::SignedOut, StatusCode::UNAUTHORIZED),
-            (AccountError::ChallengeExpired, StatusCode::UNAUTHORIZED),
+            (AccountError::ChallengeInvalid, StatusCode::UNAUTHORIZED),
         ] {
             assert_eq!(account_error_of(error).status(), status, "{error:?}");
         }
-        let expired = account_error_of(AccountError::ChallengeExpired);
-        assert_eq!(expired.code(), Some("invalid_login_challenge"));
+        let invalid = account_error_of(AccountError::ChallengeInvalid);
+        assert_eq!(invalid.code(), Some("invalid_login_challenge"));
     }
 
     /// 用户名占用与密码不合规各有自己的文案与 code，运维与脚本不必猜是哪一个。

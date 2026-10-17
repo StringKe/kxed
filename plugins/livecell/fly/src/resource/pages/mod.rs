@@ -22,8 +22,12 @@ fn mount_outcome(ctx: &mut MountCtx<'_>, error: Option<&ResourceError>) -> LiveR
     }
 }
 
-fn missing_id(locale: &kxed_livecell_sdui::Locale) -> ResourceError {
-    ResourceError::not_found(crate::i18n::text(locale, "fly-record-id-missing", &[]))
+fn missing_id(
+    catalog: Option<&kxed_livecell_sdui::Catalog>,
+    locale: &kxed_livecell_sdui::Locale,
+) -> ResourceError {
+    let message = crate::i18n::text(catalog, locale, "fly-record-id-missing", &[]);
+    ResourceError::not_found(message)
 }
 
 /// 失败页的重试入口重新进入同一地址，关联页面的父记录路径因此不会丢。

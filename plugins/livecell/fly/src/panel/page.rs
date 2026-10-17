@@ -1,10 +1,10 @@
 use super::{navigation, Factory, Shared};
 use kxed_livecell_sdui::elements::{HtmlDiv, ToHtml};
 use kxed_livecell_sdui::{
-    Breadcrumb, ComponentBox, ComponentEvent, ComponentFuture, EventCtx, Html, LiveComponent,
-    LiveError, LiveResult, LiveResultExt, Locale, MountCtx, Navigation, OfflineNotice, PanelLayout,
-    QueryCtx, RenderCtx, ResolvedNavigation, ResultView, SchemaRender, Script, Style, TopicMessage,
-    Viewer, ViewerProfile, WarnWindow,
+    Breadcrumb, Catalog, ComponentBox, ComponentEvent, ComponentFuture, EventCtx, Html,
+    LiveComponent, LiveError, LiveResult, LiveResultExt, Locale, MountCtx, Navigation,
+    OfflineNotice, PanelLayout, QueryCtx, RenderCtx, ResolvedNavigation, ResultView, SchemaRender,
+    Script, Style, TopicMessage, Viewer, ViewerProfile, WarnWindow,
 };
 use serde_json::Value;
 use std::future::Future;
@@ -20,10 +20,13 @@ pub(super) struct PanelPage {
     factory: Factory,
     inner: Option<ComponentBox>,
     path: String,
+    /// 带查询串的本页地址，账户菜单的确认页据此返回原页。
+    return_to: String,
     tenant: Option<String>,
     entries: Navigation,
     navigation: ResolvedNavigation,
     locale: Locale,
+    catalog: Option<Arc<Catalog>>,
     profile: ViewerProfile,
 }
 
@@ -34,16 +37,19 @@ impl PanelPage {
             factory,
             inner: None,
             path: String::new(),
+            return_to: String::new(),
             tenant: None,
             entries: Navigation::new(),
             navigation: ResolvedNavigation::default(),
             locale: Locale::en(),
+            catalog: None,
             profile: ViewerProfile::default(),
         }
     }
 
     fn denied(&self) -> LiveError {
-        LiveError::forbidden(crate::i18n::text(&self.locale, ACCESS_DENIED, &[]))
+        let catalog = self.catalog.as_deref();
+        LiveError::forbidden(crate::i18n::text(catalog, &self.locale, ACCESS_DENIED, &[]))
     }
 
     /// 只借字段：内层 `ComponentBox` 不是 `Sync`，借整个页面的 future 不能跨线程。
@@ -97,7 +103,12 @@ impl PanelPage {
 impl LiveComponent for PanelPage {
     async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
         self.path = ctx.path().to_string();
+        self.return_to = match ctx.query() {
+            Some(query) if !query.is_empty() => format!("{}?{query}", self.path),
+            _ => self.path.clone(),
+        };
         self.locale = ctx.locale().clone();
+        self.catalog = ctx.catalog().cloned();
         self.tenant = self
             .shared
             .tenant_parameter
@@ -236,16 +247,19 @@ impl LiveComponent for PanelPage {
         if breadcrumb.len() > 1 {
             layout = layout.breadcrumb(breadcrumb);
         }
-        match (&self.shared.tools, &self.shared.account_links, ctx.viewer()) {
-            (Some(tools), _, Some(viewer)) => {
-                layout = layout.topbar_end(tools(&ctx, viewer, &self.profile));
+        if let Some(viewer) = ctx.viewer() {
+            for item in &self.shared.topbar_items {
+                layout = layout.topbar_end(item(&ctx, viewer, &self.profile));
             }
-            (None, Some(links), Some(viewer)) if viewer.is_authenticated() => {
-                for slot in super::topbar::account_menu(&ctx, links, &self.profile) {
-                    layout = layout.topbar_end(slot);
+            match (&self.shared.tools, &self.shared.account_links) {
+                (Some(tools), _) => layout = layout.topbar_end(tools(&ctx, viewer, &self.profile)),
+                (None, Some(links)) if viewer.is_authenticated() => {
+                    for slot in links.menu(&ctx, &self.profile, Some(self.return_to.as_str())) {
+                        layout = layout.topbar_end(slot);
+                    }
                 }
+                _ => {}
             }
-            _ => {}
         }
         HtmlDiv::new()
             .class("kxed-fly")

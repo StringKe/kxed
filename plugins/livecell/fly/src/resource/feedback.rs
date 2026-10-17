@@ -4,8 +4,8 @@
 use super::{ResourceError, ResourceErrorKind, ACTION_DELETE};
 use crate::i18n::{msg, msg_with};
 use kxed_livecell_sdui::{
-    Closure, Color, EventCtx, Link, Locale, OverlayPlacement, Popconfirm, ResultView, Schema,
-    StatusView, ViewState,
+    Catalog, Closure, Color, EventCtx, Link, Locale, OverlayPlacement, Popconfirm, ResultView,
+    Schema, StatusView, ViewState,
 };
 
 /// 终局失败的页面主体。`back` 回到允许访问的上一级，`retry` 重新进入当前地址。
@@ -59,19 +59,25 @@ pub(crate) fn failure_view(error: &ResourceError, back: Option<Link>, retry: Str
     }
 }
 
-/// 失败通知，文案按 mount 记下的 locale 解析。
-pub(crate) fn notify_error(ctx: &mut EventCtx<'_>, locale: &Locale, error: &ResourceError) {
-    ctx.notify(error.level(), error.localized_message(locale));
+/// 失败通知，文案按 mount 记下的应用目录与 locale 解析。
+pub(crate) fn notify_error(
+    ctx: &mut EventCtx<'_>,
+    catalog: Option<&Catalog>,
+    locale: &Locale,
+    error: &ResourceError,
+) {
+    ctx.notify(error.level(), error.localized_message(catalog, locale));
 }
 
 /// 表单写入失败的反馈只落一处：输入非法且标了字段时落在字段下方，返回 `None`；
 /// 其余错误返回文案，由页面常驻在提交区上方，不发会自动消失的通知。
 pub(crate) fn form_write_error(
     ctx: &mut EventCtx<'_>,
+    catalog: Option<&Catalog>,
     locale: &Locale,
     error: &ResourceError,
 ) -> Option<String> {
-    let message = error.localized_message(locale);
+    let message = error.localized_message(catalog, locale);
     match (error.kind(), error.field()) {
         (ResourceErrorKind::Invalid, Some(field)) => {
             add_field_errors(ctx, error, |name| name.to_string(), field, message);

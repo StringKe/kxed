@@ -1,9 +1,10 @@
+use crate::guest_redirect::{found, login_location, wants_html};
 use crate::jwt::JwtVerifier;
 use crate::stateful::token_guard;
 use crate::{AuthConfig, AuthError, AuthGuards, AuthMetrics, AuthOutcome, UnavailableCause};
 use axum::extract::Request;
 use axum::http::header::AUTHORIZATION;
-use axum::http::StatusCode;
+use axum::http::{Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use kxed_core::audit::ActorIdKind;
 use kxed_core::plugin::{PluginResult, PublicHttpGraphs};
@@ -128,11 +129,20 @@ where
         Err(rejection) => return rejection.record(metrics, guard),
     };
     let required = runtime.guards.requires_identity_canonical(path);
+    let bearer = credentials.token.is_some();
     if let Err(rejection) = resolve(runtime, credentials, context, path, required).await {
         return rejection.record(metrics, guard);
     }
     let authenticated = context.identity().is_some();
     if required && !authenticated {
+        let login = runtime
+            .guards
+            .guest_login()
+            .filter(|_| !bearer && is_navigation(&request));
+        if let Some(login) = login {
+            metrics.record(guard, AuthOutcome::Unauthorized);
+            return found(&login_location(&login.path, &login.parameter, &request));
+        }
         return Rejection::Unauthorized.record(metrics, guard);
     }
     let outcome = if authenticated {
@@ -143,6 +153,10 @@ where
     metrics.record(guard, outcome);
     let Ok(response) = next.call(request).await;
     response
+}
+
+fn is_navigation(request: &Request) -> bool {
+    matches!(*request.method(), Method::GET | Method::HEAD) && wants_html(request)
 }
 
 struct Credentials<'a> {

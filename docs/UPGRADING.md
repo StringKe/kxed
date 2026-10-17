@@ -25,7 +25,7 @@
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind)、[fabric-standalone-key](#fabric-standalone-key)、[node-stat-kind](#node-stat-kind)、[fabric-config-names](#fabric-config-names) |
 | Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result)、[guard-access-async](#guard-access-async)、[require-identity-async](#require-identity-async)、[auth-store-async](#auth-store-async)、[session-backend-async](#session-backend-async)、[backend-explicit](#backend-explicit)、[session-database-one-way](#session-database-one-way)、[session-key-digest](#session-key-digest)、[auth-token-default-abilities](#auth-token-default-abilities)、[authz-path-methods](#authz-path-methods)、[session-cookie-app-key](#session-cookie-app-key)、[auth-remember-hash](#auth-remember-hash)、[webhook-schemes](#webhook-schemes)、[task-identity](#task-identity)、[totp-verify-last-step](#totp-verify-last-step)、[webhook-once](#webhook-once)、[webhook-scheme-registration](#webhook-scheme-registration)、[task-identity-payload-only](#task-identity-payload-only)、[second-factor-security-stamp](#second-factor-security-stamp)、[pending-login-verify](#pending-login-verify)、[object-store-list-download](#object-store-list-download)、[login-verify-and-upgrade](#login-verify-and-upgrade)、[recent-auth-confirm-password](#recent-auth-confirm-password)、[auth-accounts-handle](#auth-accounts-handle)、[auth-accounts-login-source](#auth-accounts-login-source)、[auth-accounts-app-err](#auth-accounts-app-err)、[object-store-read-buffer-builder](#object-store-read-buffer-builder)、[auth-accounts-identity](#auth-accounts-identity)、[account-by-id](#account-by-id)、[account-method-names](#account-method-names)、[account-error-codes](#account-error-codes)；已并入 require-identity-async 的 [ws-identity-revalidation](#ws-identity-revalidation)、[identity-revalidation-initiator](#identity-revalidation-initiator)；已并入 session-database-one-way 的 [session-backend-database](#session-backend-database) |
-| Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-upload-detected-type](#livecell-upload-detected-type)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async)、[fly-new-account-path](#fly-new-account-path)、[fly-terminal-prompt](#fly-terminal-prompt)、[livecell-forward-command-process](#livecell-forward-command-process)、[account-admin-async](#account-admin-async)、[fly-admin](#fly-admin)、[account-error-variants](#account-error-variants)、[fly-seaorm-entry](#fly-seaorm-entry)、[livecell-one-way](#livecell-one-way)、[fly-totp-app-key](#fly-totp-app-key)、[livecell-upload-token-app-key](#livecell-upload-token-app-key)、[account-admin-rekey-totp](#account-admin-rekey-totp)、[fly-account-usernames](#fly-account-usernames)、[fly-account-transaction-database](#fly-account-transaction-database)、[fly-admin-delete-within](#fly-admin-delete-within)、[sdui-module-names](#sdui-module-names)、[livecell-ctx-names](#livecell-ctx-names)、[livecell-config-names](#livecell-config-names)、[fly-admin-ref](#fly-admin-ref)、[sdui-size-and-default-color](#sdui-size-and-default-color)、[sdui-component-markup](#sdui-component-markup)、[fly-panel-tools-render-ctx](#fly-panel-tools-render-ctx)、[fly-admin-unsupported](#fly-admin-unsupported)、[sdui-active-attribute](#sdui-active-attribute)、[sdui-size-vocabulary](#sdui-size-vocabulary)、[sdui-fly-messages-inputs](#sdui-fly-messages-inputs)、[fly-panel-tools-profile](#fly-panel-tools-profile)、[fly-record-label-locale](#fly-record-label-locale)、[sdui-link-button](#sdui-link-button)、[fly-store-find-option](#fly-store-find-option)、[account-error-not-found](#account-error-not-found)、[fly-page-make](#fly-page-make)、[sdui-forbidden-names](#sdui-forbidden-names)、[livecell-log-target](#livecell-log-target)、[livecell-plugin-setters](#livecell-plugin-setters)、[viewer-profile-single-source](#viewer-profile-single-source)、[livecell-plugin-with-limits](#livecell-plugin-with-limits)、[table-filters-expanded](#table-filters-expanded)、[notification-level-danger](#notification-level-danger)、[sdui-size-closures](#sdui-size-closures)、[fly-account-signed-out](#fly-account-signed-out)、[livecell-runtime-notice-copy](#livecell-runtime-notice-copy)、[table-filters-open](#table-filters-open)、[livecell-runtime-installers](#livecell-runtime-installers)、[livecell-leave-names](#livecell-leave-names)、[livecell-notice-catalog](#livecell-notice-catalog)、[sdui-offline-notice](#sdui-offline-notice)、[fly-panel-account-menu](#fly-panel-account-menu)、[fly-account-challenge-expired](#fly-account-challenge-expired)、[livecell-builtin-copy-lookup](#livecell-builtin-copy-lookup)；已并入 account-admin-async 的 [account-admin-set-password](#account-admin-set-password)、[account-admin-roster](#account-admin-roster)；已并入 fly-admin 的 [fly-member-role](#fly-member-role)、[fly-admin-outcomes](#fly-admin-outcomes)、[fly-admin-name-rules](#fly-admin-name-rules)、[fly-require-admin](#fly-require-admin) |
+| Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-upload-detected-type](#livecell-upload-detected-type)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async)、[fly-new-account-path](#fly-new-account-path)、[fly-terminal-prompt](#fly-terminal-prompt)、[livecell-forward-command-process](#livecell-forward-command-process)、[account-admin-async](#account-admin-async)、[fly-admin](#fly-admin)、[account-error-variants](#account-error-variants)、[fly-seaorm-entry](#fly-seaorm-entry)、[livecell-one-way](#livecell-one-way)、[fly-totp-app-key](#fly-totp-app-key)、[livecell-upload-token-app-key](#livecell-upload-token-app-key)、[account-admin-rekey-totp](#account-admin-rekey-totp)、[fly-account-usernames](#fly-account-usernames)、[fly-account-transaction-database](#fly-account-transaction-database)、[fly-admin-delete-within](#fly-admin-delete-within)、[sdui-module-names](#sdui-module-names)、[livecell-ctx-names](#livecell-ctx-names)、[livecell-config-names](#livecell-config-names)、[fly-admin-ref](#fly-admin-ref)、[sdui-size-and-default-color](#sdui-size-and-default-color)、[sdui-component-markup](#sdui-component-markup)、[fly-panel-tools-render-ctx](#fly-panel-tools-render-ctx)、[fly-admin-unsupported](#fly-admin-unsupported)、[sdui-active-attribute](#sdui-active-attribute)、[sdui-size-vocabulary](#sdui-size-vocabulary)、[sdui-fly-messages-inputs](#sdui-fly-messages-inputs)、[fly-panel-tools-profile](#fly-panel-tools-profile)、[fly-record-label-locale](#fly-record-label-locale)、[sdui-link-button](#sdui-link-button)、[fly-store-find-option](#fly-store-find-option)、[account-error-not-found](#account-error-not-found)、[fly-page-make](#fly-page-make)、[sdui-forbidden-names](#sdui-forbidden-names)、[livecell-log-target](#livecell-log-target)、[livecell-plugin-setters](#livecell-plugin-setters)、[viewer-profile-single-source](#viewer-profile-single-source)、[livecell-plugin-with-limits](#livecell-plugin-with-limits)、[table-filters-expanded](#table-filters-expanded)、[notification-level-danger](#notification-level-danger)、[sdui-size-closures](#sdui-size-closures)、[fly-account-signed-out](#fly-account-signed-out)、[livecell-runtime-notice-copy](#livecell-runtime-notice-copy)、[table-filters-open](#table-filters-open)、[livecell-runtime-installers](#livecell-runtime-installers)、[livecell-leave-names](#livecell-leave-names)、[livecell-notice-catalog](#livecell-notice-catalog)、[sdui-offline-notice](#sdui-offline-notice)、[fly-panel-account-menu](#fly-panel-account-menu)、[fly-account-challenge-expired](#fly-account-challenge-expired)、[livecell-builtin-copy-lookup](#livecell-builtin-copy-lookup)、[fly-account-challenge-invalid](#fly-account-challenge-invalid)、[fly-panel-account-links](#fly-panel-account-links)、[fly-account-landing](#fly-account-landing)；已并入 account-admin-async 的 [account-admin-set-password](#account-admin-set-password)、[account-admin-roster](#account-admin-roster)；已并入 fly-admin 的 [fly-member-role](#fly-member-role)、[fly-admin-outcomes](#fly-admin-outcomes)、[fly-admin-name-rules](#fly-admin-name-rules)、[fly-require-admin](#fly-require-admin) |
 
 ## dependency-patches
 
@@ -9860,7 +9860,7 @@ Fly Panel 原来不设 `tools` 时顶栏末端是空的，每个应用都要自�
 | 用 `FlyAccounts` 的 Panel 不设 `tools` 时顶栏多出缺省账户菜单：用户菜单链到账户页与退出确认页，多租户时加租户切换器 | 用 `tools` 手写账户菜单的应用可以删掉它改用缺省菜单；仍设 `tools` 时它替换缺省菜单；不要顶栏菜单时调 `Panel::without_account_menu()` |
 | `PanelAccess` 新增有缺省实现（`None`）的 `account_links`，返回 `AccountLinks` | 自写的 `PanelAccess` 不需要改；要缺省菜单时返回账户页、退出确认页与切换确认页的地址 |
 | `{base}/tenant` 新增 GET：`?tenant=<id>` 是切换确认页，`routes` 命令对它列出 GET 与 POST | 不需要改；应用不要在这个路径上挂自己的 GET |
-| `TenantSwitcher` 新增提交式条目 `submit_to(TenantSubmit::new(action, csrf))` 与导航式条目的 `external()` | 不需要改；能拿到 session CSRF 令牌的宿主可以用提交式条目省掉确认页 |
+| `TenantSwitcher` 新增提交式条目 `submit_to(TenantSubmit::new(action, csrf))` 与导航式条目的 `external()` | 不需要改；提交式条目只用于宿主自己渲染、能在同一个请求里取得 session CSRF 令牌的普通 HTTP 页面，Fly Panel 里切换租户走确认页，见 [fly-panel-account-links](#fly-panel-account-links) |
 | `TenantSwitcher` 标识不合法的条目由无角色的 `<span aria-disabled>` 改为 `role="menuitem"`、`tabindex="-1"`；有标题时条目包进 `role="group"` 的 `.kxed-tenant-switcher-group`，标题是分组的名字；空态、`UserMenu` 的菜单头与条目容器写 `role="none"`，分隔线写 `role="separator"` | 按面板直接子元素写的选择器与样式覆盖改按新结构 |
 
 ```bash
@@ -9893,11 +9893,11 @@ let panel = Panel::new("admin", "/t/{tenant}", accounts.clone()).tools(move |ctx
 
 引入提交：`ff8eeeae`（2026-10-17）
 
-Fly 两步验证挑战失效时原来报 401 `InvalidCredentials`（「Invalid credentials」），用户这次没有输错密码或验证码，却以为是自己输错了；auth JSON 两步登录的同一情形是 401 `invalid_login_challenge`。现在这条路径是新变体 `AccountError::ChallengeExpired`：仍是 401，结论页说明验证已过期或账户状态已变化、链接到登录页重新输入密码。规则见 [FLY 的账户与会话](FLY.md#账户与会话)，三个出口的状态码见 [AccountError 的出口](FLY.md#accounterror-的出口)。
+Fly 两步验证挑战失效时原来报 401 `InvalidCredentials`（「Invalid credentials」），用户这次没有输错密码或验证码，却以为是自己输错了；auth JSON 两步登录的同一情形是 401 `invalid_login_challenge`。现在这条路径是新变体 `AccountError::ChallengeExpired`：仍是 401，结论页说明验证已过期或账户状态已变化、链接到登录页重新输入密码。规则见 [FLY 的账户与会话](FLY.md#账户与会话)，三个出口的状态码见 [AccountError 的出口](FLY.md#accounterror-的出口)。这个变体后来改名 `ChallengeInvalid`，见 [fly-account-challenge-invalid](#fly-account-challenge-invalid)。
 
 | 改动 | 迁移 |
 |---|---|
-| 新增 `AccountError::ChallengeExpired`，只由宿主账户页产生，service 实现不返回；挑战页在 session 里没有挑战、挑战过期、签发后账户被删除、停用或换了安全戳时返回它，原来是 `InvalidCredentials`；账户页 401，`FlyAdmin` 401 code `invalid_login_challenge`，Resource 页 `ResourceErrorKind::Denied` | 按 `Invalid credentials` 断言挑战失效的用例改按 `The sign-in verification has expired`；自己 `match` `AccountError` 的代码给新变体一个分支 |
+| 新增 `AccountError::ChallengeExpired`，只由宿主账户页产生，service 实现不返回；挑战页在 session 里没有挑战、挑战过期、签发后账户被删除、停用或换了安全戳时返回它，原来是 `InvalidCredentials`；账户页 401，`FlyAdmin` 401 code `invalid_login_challenge`，Resource 页 `ResourceErrorKind::Denied` | 按 `Invalid credentials` 断言挑战失效的用例改按 `The sign-in verification has expired`；`AccountError` 带 `#[non_exhaustive]`，应用里 `match` 它的通配分支会接住新变体，要单独呈现时再加分支 |
 | service 的 `challenge` 返回 `Denied`（核对之后安全戳才被换）时，挑战页作废挑战并呈现 `ChallengeExpired`，原来留在挑战表单上显示 403 | 不需要改；自写 service 照旧在安全戳不符时返回 `Denied` |
 | 签发认证记录时 auth 的 validator 不再接受 principal（service 放行之后账户才被停用、删除或换了安全戳）：登录页由 401 `SignedOut` 结论页改为留在登录表单上的 `InvalidCredentials`，挑战页由保留已通过挑战的「继续登录」改为作废挑战的 `ChallengeExpired` | 不需要改 |
 | auth `invalid_login_challenge` 的消息由 `login challenge is invalid or expired` 改为 `login challenge is invalid or expired, or the account has changed; sign in again`，code 与状态码不变 | 按消息全文断言的用例改按 code 判断 |
@@ -9958,11 +9958,13 @@ rg -n '\b(instances_limit|quorum_agreeing|quorum_required|conn_open)\b|resident\
 | 内置目录不覆盖的语言（如 fr）里应用没写的 `sdui-*`、`fly-*` 项回到内置英文，不再沿 runtime 目录的回退链取 `livecell.i18n.default_locale` 那种语言的内置译文 | 默认语言是 zh-CN、又要第三种语言的页面显示中文缺省文案的应用，在这种语言的 FTL 里写出需要的条目 |
 | `NotificationRenderer::localized` 的回调与 `NotificationRenderer::render`、`NotificationTheme::render_in` 的第二个参数由 `&Locale` 改为 `&RenderCtx`，带着 page locale 与应用目录 | 回调里的 `locale` 改为 `ctx.locale()`；直接调用的代码传 `RenderCtx::new("", 0).with_locale(&locale, catalog)` |
 | SDUI 关闭键 key `sdui-close-notification` 改名 `sdui-notification-close`；engine 默认渲染器的 `livecell-notification-close` 与 SDUI 的关闭键都先查应用目录 | 应用 FTL 里写的旧 key 改名 |
+| 新增 `MountCtx::catalog()`（应用目录的共享句柄，来自新增的 `I18n::shared_catalog`）、`Builtin::text_in(catalog, locale, key, args)` 与 `BuiltinMessage::text_in(catalog, locale)`；Fly 的 Panel 与 Resource 页面在 mount 时记下目录，事件里的通知、mount 期页头与错误也先查应用目录；`Panel::build_catalog` 里应用条目替换同名内置条目，应用追加的 FTL 之间重复定义仍报 `I18nError::Duplicate` | 不需要改；自写组件在事件里取内置文案时同样在 mount 时记下目录 |
+| `ResourceError::localized_message` 与 `RecordError::localized_message` 的参数由 `&Locale` 改为 `(Option<&Catalog>, &Locale)` | 调用处传 mount 时记下的 `MountCtx::catalog()`，没有目录时传 `None` |
 | `MountedPage::notices` 只在 `MountReason::Initial` 解析，站内导航与重挂为 `NoticeCopy::default()` | 读导航或重挂结果里 `notices` 的代码改按 `LivecellRuntime::notice_copy(&locale)` 取 |
 | 40rem 以下 `OfflineNotice` 显示时 `.kxed-notifications` 经 anchor 定位停在断线条上方（不支持 anchor 定位的浏览器仍回到顶部），`bottom` 带 `--kxed-duration-mid` 过渡；窄屏通知自下而上进入；语义色条宽由 4px 改为 `--kxed-notification-bar-width`（6px） | 依赖断线时通知栈贴顶或色条 4px 的自定义样式按新值调整 |
 
 ```bash
-rg -n 'sdui-close-notification|NotificationRenderer::localized|render_in\(|\.notices' -g '*.rs' -g '*.ftl'
+rg -n 'sdui-close-notification|NotificationRenderer::localized|render_in\(|\.notices|localized_message\(' -g '*.rs' -g '*.ftl'
 ```
 
 改前：
@@ -9975,4 +9977,94 @@ let renderer = NotificationRenderer::localized(|records, locale| render(records,
 
 ```rust
 let renderer = NotificationRenderer::localized(|records, ctx| render(records, ctx.locale()));
+```
+
+## fly-account-challenge-invalid
+
+引入提交：Unreleased
+
+`AccountError::ChallengeExpired` 覆盖的情形不只是过期：session 里没有挑战、签发后账户被删除、停用或换了安全戳、service 的 `challenge` 核对时返回 `Denied`，挑战页都呈现为它；它转成 `AppErr` 的 code 与 auth JSON 两步登录的同一结论都叫 `invalid_login_challenge`。变体改名 `ChallengeInvalid`，与 code 同一读法；状态码、文案与恢复入口不变。规则见 [FLY 的账户与会话](FLY.md#账户与会话)。
+
+| 改动 | 迁移 |
+|---|---|
+| `AccountError::ChallengeExpired` 改名 `AccountError::ChallengeInvalid` | 调用处与 `match` 分支改名 |
+| Fly 目录 key `fly-account-challenge-expired` 改为 `fly-account-challenge-invalid`，en 与 zh-CN 文案不变 | 应用目录里为第三种语言写的这条 key 改用新名字 |
+
+```bash
+rg -n 'ChallengeExpired|fly-account-challenge-expired' -g '*.rs' -g '*.ftl'
+```
+
+改前：
+
+```rust
+let invalid = matches!(error, AccountError::ChallengeExpired);
+```
+
+改后：
+
+```rust
+let invalid = matches!(error, AccountError::ChallengeInvalid);
+```
+
+## fly-panel-account-links
+
+引入提交：Unreleased
+
+`AccountLinks` 的字段原来叫 `sign_out` 与 `switch_tenant`，与 `FlyAccounts` 的路由段 `logout`、`tenant` 不同名；只想在顶栏多放一个入口时，`tools` 要连缺省菜单一起重写；退出与切换确认页的「Back to panel」只回到租户首页，切换确认页也不写当前租户；缺省菜单把全部成员租户放进每次 render，切换确认页为核对一个租户拉取全部成员资格。现在字段与路由段同名，`topbar_item` 追加条目，确认页回到打开菜单时的页面并写出当前租户，顶栏只列一部分租户，确认页按租户单条核对。Fly Panel 里切换租户统一走确认页，`TenantSwitcher::submit_to` 只用于宿主自己渲染的普通 HTTP 页面。规则见 [FLY 的 Panel](FLY.md#panel) 与 [FLY-DESIGN 的账户、租户与管理设置](FLY-DESIGN.md#账户租户与管理设置)。
+
+| 改动 | 迁移 |
+|---|---|
+| `AccountLinks` 的字段 `sign_out`、`switch_tenant` 改名 `logout`、`tenant` | 自写 `PanelAccess::account_links` 的构造处与读这两个字段的代码改字段名 |
+| 新增 `Panel::topbar_item(..)`，在缺省账户菜单（或 `tools`）之前追加顶栏条目；新增 `AccountLinks::menu(ctx, profile, return_to)`，给出缺省菜单的顶栏槽位 | 只为多放一个入口而用 `tools` 重写整个菜单的应用改用 `topbar_item`；仍用 `tools` 时可以组合 `AccountLinks::menu` |
+| 缺省菜单的退出与切换链接带 `return_to=<当前页>`；`{base}/logout` 与 `{base}/tenant` 的 GET 确认页「Back to panel」回到它，只接受本站绝对路径，其余回落到租户首页；切换确认页写出当前租户 | 不需要改 |
+| 顶栏切换器最多列 5 个租户，当前租户排最前，更多时末项「View all tenants」链到账户页；SDUI `TenantSwitcher` 新增 `more(Link)` | 不需要改 |
+| `AccountService` 新增有缺省实现的 `find_tenant(viewer, tenant)`，切换确认页只经它核对所选与当前租户；`SeaOrmAccountService` 按主键单条查询 | 自写 service 不需要改；成员租户很多时覆写成单条查询 |
+| 账户页的租户组带「Tenants」标题，当前租户写在组内，组内的切换按钮之间不画分隔线；退出表单带「Session」标题，没有别的租户时当前租户写在这一组；SDUI `AccountForm` 新增 `note(..)` 与 `continues()`，Fly 目录新增 `fly-account-all-tenants` 与 `fly-account-session` | 按账户页结构写的断言与样式覆盖按新结构调整；应用目录里为第三种语言补这两条 key |
+| 租户切换条目的悬停与键盘焦点底色不再作用于当前租户与不可用租户，当前租户悬停用 `--kxed-primary-light-hover` | 覆盖 `.kxed-tenant-switcher-item:hover` 的样式按新选择器调整 |
+
+```bash
+rg -n 'AccountLinks|sign_out|switch_tenant|\.tools\(|kxed-tenant-switcher-item' -g '*.rs' -g '*.css'
+```
+
+改前：
+
+```rust
+let links = AccountLinks { profile: "/account/profile".into(), sign_out: "/account/logout".into(), switch_tenant: "/account/tenant".into() };
+let panel = Panel::new("admin", "/t/{tenant}", accounts.clone()).tools(move |ctx, _viewer, profile| ctx.render(UserMenu::from_profile(profile).link(Link::make("Help", "/help"))));
+```
+
+改后：
+
+```rust
+let links = AccountLinks { profile: "/account/profile".into(), logout: "/account/logout".into(), tenant: "/account/tenant".into() };
+let panel = Panel::new("admin", "/t/{tenant}", accounts.clone()).topbar_item(|ctx, _viewer, _profile| ctx.render(Link::make("Help", "/help").external()));
+```
+
+## fly-account-landing
+
+引入提交：Unreleased
+
+Fly 登录（含两步验证）完成后原来总是去 `home(None)`：home 含 `{tenant}` 时落在账户页，用户要先手动选租户，未登录时打开的页面也找不回来。现在未登录的浏览器打开要求身份的地址时被送到带 `return_to` 的登录页，登录完成回到原地址，地址写的租户经账户 service 进入；没有原地址且账户只属于一个租户时直接进入它。规则见 [FLY 的账户与会话](FLY.md#账户与会话)。
+
+| 改动 | 迁移 |
+|---|---|
+| 登录与挑战通过后的 303 落点：有原地址时去原地址；没有原地址、账户只属于一个租户时去那个租户的 home 并写入会话租户；其余仍去 `home(None)` | 按 `/account/profile` 断言登录跳转的用例与脚本改按新落点；只属于一个租户的账户登录后不必再提交 `{base}/tenant` |
+| `{base}/login` 的 GET 接受 `?return_to=<站内地址>`，只认本站绝对路径，账户路由本身与站外地址忽略 | 应用自己的登录链接可以带上它 |
+| `required` 路径上不带 bearer token 的 GET、HEAD 页面导航（`Accept` 含 `text/html`）在未登录时由认证层 302 到 `{base}/login?return_to=<原路径与查询串>`，不再是 401 JSON；`FlyAccountPlugin` 在 build 期经新增的 `AnonymousPaths::redirect_guests_to` 登记这个登录页，接口请求、表单提交与带 bearer 的请求仍是 401 | 断言浏览器打开后台地址得到 401 的用例改按 302 与 `Location` 断言 |
+| 首屏结果页在 Fly 账户路由已装、访客未登录且状态是 401 或 403 时，第一个出口是「Sign in to continue」，链到带本页地址的登录页；未登录访客不再得到去账户页换租户的出口；结果页目录新增 `livecell-failure-sign-in` | 按结果页出口写的断言按新出口调整 |
+
+```bash
+rg -n '/account/profile|account/tenant|livecell-failure-' -g '*.rs' -g '*.sh' -g '*.mjs'
+```
+
+改前：
+
+```rust
+assert_eq!(signed_in.location.as_deref(), Some("/account/profile"));
+```
+
+改后：
+
+```rust
+assert_eq!(signed_in.location.as_deref(), Some("/t/acme/orders"));
 ```

@@ -74,7 +74,7 @@ where
         let mut ready = std::mem::replace(&mut self.inner, clone);
         // 请求体不是 Sync，上下文与跳转地址在进入 future 之前取出。
         let ctx = AppCtx::from_extensions(request.extensions());
-        let location = wants_html(&request).then(|| login_location(&self.login, &request));
+        let location = wants_html(&request).then(|| login_location(&self.login, "next", &request));
         Box::pin(async move {
             match admit(ctx).await {
                 Ok(()) => ready.call(request).await,
@@ -93,7 +93,7 @@ async fn admit(ctx: Result<AppCtx, AppErr>) -> Result<(), AppErr> {
 }
 
 /// 浏览器的页面导航与表单提交都在 `Accept` 里列出 `text/html`；`fetch`、curl 与 API 客户端不列，拿到 401。
-fn wants_html(request: &Request) -> bool {
+pub(crate) fn wants_html(request: &Request) -> bool {
     request
         .headers()
         .get_all(ACCEPT)
@@ -106,8 +106,8 @@ fn wants_html(request: &Request) -> bool {
         })
 }
 
-/// 只有 GET 与 HEAD 带 `next`：登录后跳回一个 POST 地址只会变成一次 GET，表单内容已经丢了。
-fn login_location(login: &str, request: &Request) -> String {
+/// 只有 GET 与 HEAD 带回原地址：登录后跳回一个 POST 地址只会变成一次 GET，表单内容已经丢了。
+pub(crate) fn login_location(login: &str, parameter: &str, request: &Request) -> String {
     if !matches!(*request.method(), Method::GET | Method::HEAD) {
         return login.to_owned();
     }
@@ -117,12 +117,12 @@ fn login_location(login: &str, request: &Request) -> String {
         .map_or("/", |target| target.as_str());
     let separator = if login.contains('?') { '&' } else { '?' };
     format!(
-        "{login}{separator}next={}",
+        "{login}{separator}{parameter}={}",
         utf8_percent_encode(target, NEXT_VALUE)
     )
 }
 
-fn found(location: &str) -> Response {
+pub(crate) fn found(location: &str) -> Response {
     match HeaderValue::from_str(location) {
         Ok(value) => (StatusCode::FOUND, [(LOCATION, value)]).into_response(),
         Err(_) => AppErr::internal(format!(

@@ -13,6 +13,7 @@ use kxed_plugin_session::Session;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
+mod landing;
 mod mutations;
 mod totp;
 
@@ -28,6 +29,9 @@ struct Pending {
     /// 登录页勾选的「记住我」，挑战通过后建立登录时沿用。
     #[serde(default)]
     remember: bool,
+    /// 登录前要打开的站内地址；挑战前的退出会清空 session，所以随挑战保存。
+    #[serde(default)]
+    return_to: Option<String>,
 }
 
 impl Pending {
@@ -49,12 +53,12 @@ pub(super) async fn pending_verified(
         .map(|pending| pending.verified)
 }
 
-/// 没有、过期或账户状态已变的挑战都是 `ChallengeExpired`：用户这次没有输错凭据，只能回登录页重新输入密码。
+/// 没有、过期或账户状态已变的挑战都是 `ChallengeInvalid`：用户这次没有输错凭据，只能回登录页重新输入密码。
 async fn load_pending(accounts: &FlyAccounts, session: &Session) -> Result<Pending, Failure> {
     let pending = session
         .get::<Pending>(session::PENDING_KEY)
         .await?
-        .ok_or(Failure(AccountError::ChallengeExpired))?;
+        .ok_or(Failure(AccountError::ChallengeInvalid))?;
     if pending.expires_at <= time::OffsetDateTime::now_utc().unix_timestamp() {
         return Err(discard_pending(session).await);
     }
@@ -79,7 +83,7 @@ async fn discard_pending(session: &Session) -> Failure {
         Ok::<(), Failure>(())
     };
     match removed.await {
-        Ok(()) => Failure(AccountError::ChallengeExpired),
+        Ok(()) => Failure(AccountError::ChallengeInvalid),
         Err(failure) => failure,
     }
 }
@@ -124,8 +128,11 @@ pub(super) async fn login(
     };
     match login {
         AccountLogin::Authenticated(principal) => {
+            let intended = landing::intended(&session).await?;
             match establish(&accounts, &session, principal, remember).await {
-                Ok(()) => Ok(redirect(&accounts.home(None))),
+                Ok(()) => Ok(redirect(
+                    &landing::landing(&accounts, &session, intended).await?,
+                )),
                 Err(Failure(AccountError::InvalidCredentials)) => {
                     let username = fields.username.as_deref().unwrap_or("");
                     let error = Some(AccountError::InvalidCredentials);
@@ -138,6 +145,7 @@ pub(super) async fn login(
         AccountLogin::Challenge(principal) => {
             let auth = &accounts.installed()?.auth;
             validate_principal(&principal, auth.guard())?;
+            let return_to = landing::intended(&session).await?;
             auth.logout(&session).await?;
             auth.cycle_session(&session).await?;
             session
@@ -150,6 +158,7 @@ pub(super) async fn login(
                             + accounts.installed()?.config.challenge_lifetime.as_secs() as i64,
                         verified: false,
                         remember,
+                        return_to,
                     },
                 )
                 .await?;
@@ -167,6 +176,7 @@ pub(super) async fn challenge(
 ) -> Result<Response, Failure> {
     forms::verify(&session, &fields).await?;
     let pending = load_pending(&accounts, &session).await?;
+    let return_to = pending.return_to.clone();
     let challenge = pending.principal();
     let principal = if pending.verified {
         challenge
@@ -226,7 +236,9 @@ pub(super) async fn challenge(
         );
         return Ok(failure.page(&words, Some(recovery)));
     }
-    Ok(redirect(&accounts.home(None)))
+    Ok(redirect(
+        &landing::landing(&accounts, &session, return_to).await?,
+    ))
 }
 
 /// 签发前 auth 经账户 validator 再核对一次 principal。service 接受凭据之后账户才被停用、删除或换了安全戳时是 `Unauthorized`：

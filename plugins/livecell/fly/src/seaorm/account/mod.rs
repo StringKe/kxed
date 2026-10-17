@@ -221,6 +221,14 @@ impl AccountService for SeaOrmAccountService {
         self.memberships(viewer).await
     }
 
+    async fn find_tenant(
+        &self,
+        viewer: &Viewer,
+        tenant: &str,
+    ) -> Result<Option<AccountTenant>, AccountError> {
+        self.membership(viewer, tenant).await
+    }
+
     async fn select_tenant(&self, viewer: &Viewer, tenant: &str) -> Result<(), AccountError> {
         self.switch_tenant(viewer, tenant).await
     }

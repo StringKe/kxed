@@ -233,7 +233,7 @@ impl RecordSource for Users {
 
 游标只是查询边界，不是授权凭证，也不提供加密。内存和 SeaORM 游标包含查询条件及排序值，限制为 16 KiB，解析失败或查询不匹配时拒绝加载。数据源仍必须在每次加载时应用可信 scope。删除边界记录不会使下一页失效，但并发修改排序字段可能移动记录；游标不提供跨请求的数据快照保证。自定义 service 可以使用自己的 token 格式。
 
-`RecordError` 的文案原样显示给最终用户，表格不记录日志。组件库或应用的错误可以用 `with_builtin_message(builtin.message(key))` 带上一份 `Builtin` 目录的条目（`RecordError::translated(builtin.message(key))` 是可重试错误的简写，`message()` 取条目的英文），表格在 render 时按 page locale 显示 `localized_message_in(ctx)`，`message()` 仍是给日志用的原文；render 之外已知 locale 时用 `localized_message(locale)`。Fly 的 `ResourceError` 有同名同义的一组方法，两者互相转换时带着目录条目。数据源自己记录内部错误，再返回不含 SQL、连接串或堆栈的固定文案。`load` 遇到可重试错误时保留上一页记录并额外渲染一行 `role="alert"` 的错误。`RecordError::permanent` 包含权限拒绝，表格会清空记录、总数、分组、展开行数据和选中集合，即使启用了 `keep_selection_on_reload`。后续成功加载可以恢复记录，但只有新的选择事件才能恢复选中集合。`RecordError::forbidden` 是永久错误的一种，表格只渲染 `data-state="forbidden"` 的无权限行（`forbidden_heading` 加错误文案），不再显示空态或错误行。
+`RecordError` 的文案原样显示给最终用户，表格不记录日志。组件库或应用的错误可以用 `with_builtin_message(builtin.message(key))` 带上一份 `Builtin` 目录的条目（`RecordError::translated(builtin.message(key))` 是可重试错误的简写，`message()` 取条目的英文），表格在 render 时按 page locale 显示 `localized_message_in(ctx)`，`message()` 仍是给日志用的原文；render 之外用 `localized_message(catalog, locale)`，`catalog` 是 mount 时从 `MountCtx::catalog()` 记下的应用目录。Fly 的 `ResourceError` 有同名同义的一组方法，两者互相转换时带着目录条目。数据源自己记录内部错误，再返回不含 SQL、连接串或堆栈的固定文案。`load` 遇到可重试错误时保留上一页记录并额外渲染一行 `role="alert"` 的错误。`RecordError::permanent` 包含权限拒绝，表格会清空记录、总数、分组、展开行数据和选中集合，即使启用了 `keep_selection_on_reload`。后续成功加载可以恢复记录，但只有新的选择事件才能恢复选中集合。`RecordError::forbidden` 是永久错误的一种，表格只渲染 `data-state="forbidden"` 的无权限行（`forbidden_heading` 加错误文案），不再显示空态或错误行。
 
 表体按状态区分四种行，都带 `data-state`：尚未取回任何一页时渲染 `skeleton_rows` 行骨架（`loading`，第一行带 `loading_label` 读屏提示），取数成功但没有记录时渲染空态（`empty`），读取失败渲染错误行（`error`），无权限渲染 `forbidden`。可重试错误的错误行带一个重试按钮，点击发出 `TableState::reload_action()`（`$table.<表>.$reload`），`apply_event` 见到它按原查询返回 `Reload`，按钮在往返期间由 runtime 写 `aria-busy`；永久错误重试只会得到同样结果，错误行只有文案。已有数据时重新取数不清空表体，只在滚动区上叠一层半透明遮罩，旧数据保持可读：浏览器在请求往返期间给触发控件（翻页、排序、导航时是页面根）写 `data-kxed-busy="true"`，服务端在 `Loading` 状态下带着上一页渲染时给外层写 `aria-busy="true"`，两者都触发遮罩，遮罩在 `--kxed-delay-busy` 之后才淡入，短往返看不到闪烁。
 
@@ -844,7 +844,7 @@ SDUI 提供面板的三段式布局、导航树与仪表盘组件，Fly 在其�
 
 `Viewer` 携带可信 subject、tenant 和可选登录 session 绑定。面板需要的显示名、头像、角色与租户列表是 `ViewerProfile`，组件在 mount 里读 `MountCtx::viewer_profile()`，在 render 里读 `RenderCtx::viewer_profile()`，两处是同一份。资料由外层宿主组件在 mount 里异步取得：它先 `MountCtx::set_viewer_profile` 再 mount 内层组件，render 时用 `RenderCtx::with_viewer_profile` 交下去；Fly 下来源是 `PanelAccess::profile`，见 [FLY.md 的 Panel](FLY.md#panel)。没有宿主提供时是全空的 `ViewerProfile`，页面照常渲染。`UserMenu::from_profile` 与 `TenantSwitcher::from_profile` 直接消费显示信息，不建立权限；`UserMenu::from_profile` 把角色写成菜单头的副标题（`subtitle`）。
 
-`TenantSwitcher` 的条目有两种去向：导航式（缺省，`path_template` 或 `url_using`，`external()` 时整页跳转）只改地址，只适用于路径段即租户、进入页面不变更可信身份的产品；提交式（`submit_to(TenantSubmit::new(action, csrf))`）把每个条目渲染成带 CSRF 与租户标识隐藏字段的 POST 表单，由宿主端点校验成员关系、变更身份并轮换 session。Fly Panel 的缺省账户菜单用导航式条目链到账户页的切换确认页，见 [FLY.md 的 Panel](FLY.md#panel)。
+`TenantSwitcher` 的条目有两种去向：导航式（缺省，`path_template` 或 `url_using`，`external()` 时整页跳转）只改地址，只适用于路径段即租户、进入页面不变更可信身份的产品；提交式（`submit_to(TenantSubmit::new(action, csrf))`）把每个条目渲染成带 CSRF 与租户标识隐藏字段的 POST 表单，由宿主端点校验成员关系、变更身份并轮换 session；`csrf` 必须是渲染页面的同一个请求里取得的 session 令牌（`kxed_plugin_session::csrf_token(&session)`），session 轮换后旧页面上的表单提交得到 403，所以它只适用于宿主自己渲染的普通 HTTP 页面。`more(Link)` 在条目之后加一项链接，只列出部分租户时指向完整列表。Fly Panel 的缺省账户菜单用导航式条目链到账户页的切换确认页，见 [FLY.md 的 Panel](FLY.md#panel)。
 
 `UserMenu` 的 `link` 与 `action` 条目统一渲染成菜单行，悬停与键盘焦点取 `--kxed-default-hover`，键盘焦点环向内偏移。`UserMenu` 与 `TenantSwitcher` 声明 `role="menu"`，开合与键盘行为同下文的 [Menu](#menu)：都用 `kxedMenu` 与 `data-livecell-menu`，Enter 或方向键打开后焦点进入首项，上下方向键在条目间循环，Escape 收起并把焦点还给触发器，Tab 离开时收起；条目带 `tabindex="-1"`，触发器以 `aria-controls` 指向面板。`role="menu"` 的子树与 Menu 一致，只有 menuitem、分组与分隔线：`UserMenu` 的菜单头与条目容器是 `role="none"`，分隔线是 `role="separator"`；`TenantSwitcher` 的标题是 `role="group"` 分组的名字，空态是 `role="none"`，提交式条目的表单是 `role="none"`、按钮是 menuitem，标识不合法的租户是带 `aria-disabled="true"` 的 menuitem，读屏照样读出它，方向键漫游跳过它。面板 id 取 `key`，缺省取触发器文字，同一页上有两个同名下拉时要各给 `key`。`UserMenu` 与 `TenantSwitcher` 的面板在 40rem 以下改为按视口左右各留 `--kxed-space-4` 展开，仍落在触发器下方，靠右的触发器不会把面板推出视口；`UserMenu` 的触发器在 40rem 以下只显示头像，名字只对读屏可见，仍是按钮的可访问名。
 
@@ -852,7 +852,7 @@ SDUI 提供面板的三段式布局、导航树与仪表盘组件，Fly 在其�
 
 `PanelLayout` 渲染 sidebar、topbar 与 content 三段。内容最大宽度是 `ContentWidth` newtype，内置 `Narrow`、`Normal`、`Wide`、`Full` 四档，`custom(name, max)` 可以再加。它输出一个 `--kxed-content-max` 变量加一个 `data-kxed-content` 档位属性，不引入 utility 刻度。
 
-sidebar 折叠态写在 `data-kxed-sidebar` 上。服务端先写默认值，runtime 的 `kxedSidebar` 组件接管后改同一个属性并写 `data-kxed-sidebar-ready`，首帧因此不闪；sdui 不再自带面板状态脚本。折叠偏好存 localStorage，键是 `PanelLayout::SIDEBAR_STORAGE_KEY`，不回传服务端。尺寸落在 8px 网格上：侧栏展开 256px、折叠 64px，顶栏 56px，内容边距与区块间距 24px（窄屏 16px）。桌面折叠只留图标列，条目文字改为仅读屏可见，链接的可访问名不丢；宽度切换与窄屏侧栏滑入都使用 `--kxed-duration-mid` 过渡，减少动效偏好下为零。`topbar_start`、`topbar_end`、`sidebar_header`、`sidebar_footer` 与 `header_action` 五个插槽收 `Closure<Html>`；顶栏右侧不收缩，窄屏时由左侧的面包屑换行或截断让出宽度。
+sidebar 折叠态写在 `data-kxed-sidebar` 上。服务端先写默认值，runtime 的 `kxedSidebar` 组件接管后改同一个属性并写 `data-kxed-sidebar-ready`，首帧因此不闪；sdui 不再自带面板状态脚本。折叠偏好存 localStorage，键是 `PanelLayout::SIDEBAR_STORAGE_KEY`，不回传服务端。尺寸落在 8px 网格上：侧栏展开 256px、折叠 64px，顶栏 56px，内容边距与区块间距 24px（窄屏 16px）。桌面折叠只留图标列，条目文字改为仅读屏可见，链接的可访问名不丢；宽度切换与窄屏侧栏滑入都使用 `--kxed-duration-mid` 过渡，减少动效偏好下为零。`topbar_start`、`topbar_end`、`sidebar_header`、`sidebar_footer` 与 `header_action` 五个插槽收 `Closure<Html>`；顶栏右侧不收缩；48rem 以下顶栏换行，右侧控件放不进同一行时换到下一行靠右，面包屑不与它们重叠。
 
 可折叠侧栏在窄屏默认关闭。打开时提供遮罩、关闭按钮、Escape 与 Tab 焦点约束，内容区暂时 inert；关闭后焦点返回触发按钮。桌面折叠偏好独立保留，浏览器存储不可用时仍能操作。`fixed_sidebar` 和 `without_sidebar` 不启用这套折叠交互。
 
@@ -1063,12 +1063,11 @@ SDUI 自带 `en` 与 `zh-CN` 两份 FTL 目录（`kxed_livecell_sdui::i18n::SOUR
 
 通知关闭键的可访问名是 `sdui-notification-close`（`en` 为 `Close notification`，`zh-CN` 为 `关闭通知`）：`NotificationTheme::renderer()` 收到通知所在 page 的 `RenderCtx`，按上面的顺序取，应用目录里写了这一项就用应用的文案；`NotificationTheme::close_label(label)` 设定后对所有 locale 生效。只用 runtime 层时 engine 自带的默认渲染器取 `livecell-notification-close`，规则相同。开了 `sdui` 的 `LivecellPlugin` 缺省装 `notification_renderer()`；改主题时把 `NotificationTheme` 设定后的 `renderer()` 交给 `LivecellPlugin::with_notification_renderer`，自定义渲染器用 `NotificationRenderer::localized` 取得 `RenderCtx`。
 
-render 与通知渲染拿得到 page locale 与应用目录，事件拿不到，下面两处要由应用处理：
+render 与通知渲染拿得到 page locale 与应用目录，事件拿不到。render 之外生成的内置文案（事件里的通知、mount 期的页头与错误）在 mount 时从 `MountCtx::locale()` 与 `MountCtx::catalog()` 记下两者存进组件，再用 `Builtin::text_in(catalog, locale, key, args)` 或 `BuiltinMessage::text_in(catalog, locale)` 按同一顺序取；`Builtin::text(locale, key)` 不带应用目录，只取内置目录。Fly 的 Panel 与 Resource 页面都按这种方式取。下面一处仍要由应用处理：
 
 | 位置 | 限制 | 做法 |
 |---|---|---|
 | 事件期校验 | `EventCtx` 不带 locale，`Validator::run`、`run_as` 与 `FormState::submit` 的失败文案固定取 `en` | mount 时从 `MountCtx::locale()` 记下 locale 存进组件，事件里改调 `Validator::run_localized(state, viewer, operation, &locale)` 或 `FormState::submit_localized(validator, dehydrator, context, &locale)`；Fly 的 Resource 页面已按这种方式接好 |
-| render 之外的内置文案 | `Builtin::text(locale, key)` 与 `BuiltinMessage::text(locale)` 没有应用目录，只取内置目录，不覆盖的语言回到英文；Fly 在事件里投递的通知与 mount 期生成的页头走这一条，应用在 FTL 里替换的同名 key 不进入这些文案 | 应用自己的提示用 `MESSAGES` 条目；Fly 这几处内置文案的 en 与 zh-CN 不能由应用目录替换，第三种语言回到英文 |
 
 ## 设计系统
 

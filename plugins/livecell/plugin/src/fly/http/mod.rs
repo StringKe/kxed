@@ -115,7 +115,7 @@ impl Failure {
         match self.0 {
             AccountError::InvalidCredentials
             | AccountError::SignedOut
-            | AccountError::ChallengeExpired => StatusCode::UNAUTHORIZED,
+            | AccountError::ChallengeInvalid => StatusCode::UNAUTHORIZED,
             AccountError::Denied | AccountError::CsrfRejected => StatusCode::FORBIDDEN,
             AccountError::NotFound | AccountError::NotMember => StatusCode::NOT_FOUND,
             AccountError::Conflict | AccountError::UsernameTaken | AccountError::Referenced => {
@@ -233,7 +233,7 @@ async fn recover(
             let recovery = match error {
                 AccountError::InvalidCredentials
                 | AccountError::SignedOut
-                | AccountError::ChallengeExpired
+                | AccountError::ChallengeInvalid
                 | AccountError::Denied
                 | AccountError::NotFound => (accounts.path("login"), "fly-account-sign-in-again"),
                 AccountError::CsrfRejected => reload,
@@ -302,7 +302,7 @@ mod tests {
         for (error, expected) in [
             (AccountError::InvalidCredentials, StatusCode::UNAUTHORIZED),
             (AccountError::SignedOut, StatusCode::UNAUTHORIZED),
-            (AccountError::ChallengeExpired, StatusCode::UNAUTHORIZED),
+            (AccountError::ChallengeInvalid, StatusCode::UNAUTHORIZED),
             (AccountError::Denied, StatusCode::FORBIDDEN),
             (AccountError::CsrfRejected, StatusCode::FORBIDDEN),
             (AccountError::NotFound, StatusCode::NOT_FOUND),

@@ -230,6 +230,8 @@ App::new()
 
 `AnonymousPaths` 是 `AuthPlugin` 在 build 期放进 `AppState` 的登记表：依赖 `AuthCapability` 的 plugin 在自己的 `Plugin::build` 里登记，路径要符合路径规则写法。`register(prefix)` 登记前缀，覆盖自身与段边界下的子路径，与 `auth.anonymous_paths` 同权，只用于整棵子树都公开的挂载点；`register_exact(path)` 只覆盖这一个路径，不含子路径与尾斜杠形式，挂在它之下的应用路由仍按路径规则与 `auth.default_policy` 判定。精确路径是它能有的最长命中，先于全部前缀规则生效。`AuthPlugin::start` 把登记的规则与 `auth.anonymous_paths` 合并后封存，之后再登记返回错误；登记的前缀或精确路径与 `auth.required_paths` 的某一条同名时启动失败，合计仍受 64 条上限约束。`FlyAccountPlugin` 用 `register_exact` 登记它的九个账户路由。
 
+`AnonymousPaths::redirect_guests_to(login, parameter)` 登记登录页，同样只在 `Plugin::build` 里调用：要求身份的路径收到未登录的页面导航（`Accept` 含 `text/html` 的 GET 或 HEAD，不带 bearer token）时，认证层 302 到 `login?<parameter>=<原路径与查询串>`；接口请求、其他方法与带 bearer 的请求仍是 401 `unauthorized`，认证存储不可用仍是 503。一个应用只有一个登录页，第二次登记不同的地址返回错误；登录页本身另用 `register_exact` 登记为匿名。`FlyAccountPlugin` 登记 `{base}/login` 与参数 `return_to`。没有登记时行为不变，不用 Fly 的站点在 anonymous 路径下改挂路由 layer `redirect_guests_to`。
+
 | 登录策略 | 同一 subject 下的行为 |
 | --- | --- |
 | `Concurrent` | 保留已有记录，超过容量时拒绝 |
@@ -439,7 +441,9 @@ cookie 登录要求 `HttpOnly` 和 path `/`，生产环境启用 `Secure`。使�
 
 非 Fly 应用用 `TotpSecret`（RFC 6238，HMAC-SHA1、30 秒、6 位，`verify(code, now, last_step)` 前后各容忍一步，只接受晚于上次成功 step 的码）与 `recovery_codes`、`hash_recovery_code`、`verify_recovery_code` 做两步验证。JSON 两步登录用 `ctx.two_factor_login()?`：密码通过后 `challenge` 给出 `app.key` 签名的 5 分钟 challenge（不进认证存储，bearer 认证不认它），第二步 `open` 还原待验证的登录，`verify(&accounts, code)` 验过才交出要签发的 `AuthPrincipal`，写法见 [auth README](../plugins/auth/README.md#json-两步登录)。
 
-challenge 带签发时的安全戳，`verify` 先与账户当前的戳比对，改过密码、停用或删除的账户返回 401 `invalid_login_challenge`，验过返回的 principal 带回这个戳；随后按 `TWO_FACTOR_QUOTA`（每账户 300 秒 5 次）计数，满额 429 `rate_limited`，验过清零，计数用 `SecurityPlugin` 发布的 `RateLimiter`，没注册它时按进程计数，集群里按进程内数据面 `rate_limit` 判定，见 [SCALING](SCALING.md#进程内数据的判定)。应用实现的 `TwoFactorAccounts` 负责读当前安全戳、按条件推进 step、原子删除恢复码与读出解密后的密钥；账户在 Fly 的 `SeaOrmAccountService` 里时用 `FlyAccountPlugin::seaorm` 发布、经 `ctx.fly_two_factor()?` 取得的 `FlyTwoFactor`；它的计数与网页挑战码的库内计数是两份，上一段「同一份每账户失败计数」的要求在这里不成立，两个入口都开放时每个窗口合计最多 10 次，见 [Fly 的账户与会话](FLY.md#账户与会话)。`invalid_login_challenge` 的结论是「挑战已失效，回到密码那一步」：Fly 网页挑战页的同一情形（挑战过期、session 里没有挑战、签发后账户被删除、停用或换了安全戳）是 401 `AccountError::ChallengeExpired`，结论页链接到登录页，转成 `AppErr` 时 code 也是 `invalid_login_challenge`；两边都不把它报成凭据错误。
+challenge 带签发时的安全戳，`verify` 先与账户当前的戳比对，改过密码、停用或删除的账户返回 401 `invalid_login_challenge`，验过返回的 principal 带回这个戳；随后按 `TWO_FACTOR_QUOTA`（每账户 300 秒 5 次）计数，满额 429 `rate_limited`，验过清零，计数用 `SecurityPlugin` 发布的 `RateLimiter`，没注册它时按进程计数，集群里按进程内数据面 `rate_limit` 判定，见 [SCALING](SCALING.md#进程内数据的判定)。应用实现的 `TwoFactorAccounts` 负责读当前安全戳、按条件推进 step、原子删除恢复码与读出解密后的密钥；账户在 Fly 的 `SeaOrmAccountService` 里时用 `FlyAccountPlugin::seaorm` 发布、经 `ctx.fly_two_factor()?` 取得的 `FlyTwoFactor`；它的计数与网页挑战码的库内计数是两份，上一段「同一份每账户失败计数」的要求在这里不成立，两个入口都开放时每个窗口合计最多 10 次，见 [Fly 的账户与会话](FLY.md#账户与会话)。
+
+`invalid_login_challenge` 的结论是「挑战已失效，回到密码那一步」：Fly 网页挑战页的同一情形（挑战过期、session 里没有挑战、签发后账户被删除、停用或换了安全戳）是 401 `AccountError::ChallengeInvalid`（与 `invalid_login_challenge` 同一读法），结论页链接到登录页，转成 `AppErr` 时 code 也是 `invalid_login_challenge`；两边都不把它报成凭据错误。
 
 非 Fly 应用的 TOTP 启用确认经 `TotpSetup::confirm`，与登录第二步按同一个 guard 加 subject 计 `TWO_FACTOR_QUOTA`，满足上面「同一份每账户失败计数」。改密、停用两步验证与重新生成恢复码要先确认密码：路由挂 `require_recent_auth(max_age)`，确认入口经 `ctx.recent_auth()?.confirm(&identity, password, stored)` 重新校验密码，按 guard 加 subject 计 `PASSWORD_CONFIRMATION_QUOTA`（每账户 300 秒 5 次，与两步验证的计数分开，确认成功只清零它自己）。
 

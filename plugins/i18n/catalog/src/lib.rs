@@ -31,6 +31,8 @@ pub use dir::load_dir;
 pub use locale::{Locale, MAX_LOCALE_BYTES};
 pub use negotiate::{negotiate, LocaleInputs, MAX_ACCEPT_LANGUAGE_BYTES};
 
+use std::sync::Arc;
+
 #[non_exhaustive]
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum I18nError {
@@ -74,7 +76,7 @@ pub fn check_setup(
 /// 目录、默认语言与可协商集合的组合。构造时按 [`check_setup`] 校验，并把目录的回退语言绑定为默认语言。
 #[derive(Debug)]
 pub struct I18n {
-    catalog: Catalog,
+    catalog: Arc<Catalog>,
     default: Locale,
     supported: Vec<Locale>,
 }
@@ -88,7 +90,7 @@ impl I18n {
         check_setup(&catalog, &default, &supported)?;
         catalog.bind_fallback(default.clone());
         Ok(Self {
-            catalog,
+            catalog: Arc::new(catalog),
             default,
             supported,
         })
@@ -104,6 +106,11 @@ impl I18n {
 
     pub fn catalog(&self) -> &Catalog {
         &self.catalog
+    }
+
+    /// 同一份目录的共享句柄：组件在 mount 时记下它，render 之外生成的文案也按应用目录取。
+    pub fn shared_catalog(&self) -> Arc<Catalog> {
+        Arc::clone(&self.catalog)
     }
 
     pub fn negotiate(&self, inputs: LocaleInputs<'_>) -> Locale {

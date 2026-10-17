@@ -46,7 +46,7 @@ data-livecell-page="<32 个十六进制字符>"
 | `/detail` | `detail::DetailPage` | Infolist 只读详情与 Widget 仪表盘 |
 | `/editors` | `editors::EditorsPage` | RichText、CodeEditor 与 MarkdownEditor 三个编辑器字段 |
 | `/events` | `events::EventsPage` | input/change/focus/blur/Enter、debounce、throttle、原生动作与参数 |
-| `/panel` | `panel::PanelPage` | 独立 SDUI `PanelLayout`、导航树与面包屑 |
+| `/panel` | `panel::PanelPage` | 独立 SDUI `PanelLayout`、导航树与面包屑，顶栏用户菜单与导航式租户切换器（选中整页打开 `/panel?tenant=<id>`，示例没有身份体系，租户只写在查询串里） |
 | `/widgets` | `widgets::WidgetsPage` | 自动消失的通知、快捷键、可关闭页签、Spoiler、倒计时、全局搜索、live 折叠面板、复制按钮、图片与头像失败占位 |
 | `/plan` | `plan::PlanPage` | 树形表格的展开与父子联动勾选、行拖拽重排 |
 | `/notes`、`/notes/create`、`/notes/{id}`、`/notes/{id}/edit` | Fly `Panel` 与四种 CRUD 页面 | 管理应用主题、页面注册、导航和 Resource 四页契约 |

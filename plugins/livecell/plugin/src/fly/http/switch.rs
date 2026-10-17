@@ -6,7 +6,7 @@ use super::{pages, protected, status, Failure};
 use crate::fly::FlyAccounts;
 use axum::extract::{Query, State};
 use axum::response::{IntoResponse, Redirect, Response};
-use kxed_livecell::elements::{HtmlA, ToHtml};
+use kxed_livecell::elements::{HtmlP, ToHtml};
 use kxed_livecell::{Html as Content, MessageArg};
 use kxed_livecell_fly::account::{AccountError, AccountForm};
 use kxed_plugin_session::Session;
@@ -16,9 +16,11 @@ use std::sync::Arc;
 #[derive(Deserialize)]
 pub(super) struct Choice {
     tenant: Option<String>,
+    return_to: Option<String>,
 }
 
 /// 不是成员或没给租户是 404 `NotMember`，与 POST 同一结论；所选就是当前租户时直接回到该租户的后台。
+/// 只核对所选与当前两个租户的成员资格，不取全部成员租户。
 pub(super) async fn confirm(
     State(accounts): State<Arc<FlyAccounts>>,
     words: Words,
@@ -28,16 +30,21 @@ pub(super) async fn confirm(
     let Some(viewer) = accounts.current(&session).await? else {
         return Ok(redirect(&accounts.path("login")));
     };
-    let tenants = accounts.service()?.tenants(&viewer).await?;
-    let chosen = choice
-        .tenant
-        .and_then(|id| tenants.into_iter().find(|tenant| tenant.id == id));
+    let service = accounts.service()?;
+    let chosen = match choice.tenant.as_deref() {
+        Some(id) => service.find_tenant(&viewer, id).await?,
+        None => None,
+    };
     let Some(tenant) = chosen else {
         return Err(Failure(AccountError::NotMember));
     };
     if viewer.tenant() == Some(tenant.id.as_str()) {
         return Ok(redirect(&accounts.home(Some(&tenant.id))));
     }
+    let current = match viewer.tenant() {
+        Some(id) => service.find_tenant(&viewer, id).await?,
+        None => None,
+    };
     let name = [("tenant", MessageArg::from(tenant.name.clone()))];
     let switch = AccountForm::new(
         accounts.path("tenant"),
@@ -45,13 +52,14 @@ pub(super) async fn confirm(
     )
     .primary()
     .hidden("tenant", tenant.id);
-    let back = HtmlA::new()
-        .href(accounts.home(viewer.tenant()))
-        .child(Content::text(&words.t("fly-account-back-to-panel")));
-    let page = status::page(&words, "fly-account-switch-tenant-title", None)
-        .form(switch)
-        .child(back.to_html());
-    pages::render(page, &session).await
+    let mut page = status::page(&words, "fly-account-switch-tenant-title", None);
+    if let Some(current) = current {
+        let name = [("tenant", MessageArg::from(current.name))];
+        let line = words.t_with("fly-account-current-tenant", &name);
+        page = page.child(HtmlP::new().child(Content::text(&line)).to_html());
+    }
+    let back = pages::back_link(&accounts, &words, &viewer, choice.return_to.as_deref());
+    pages::render(page.form(switch).child(back), &session).await
 }
 
 fn redirect(path: &str) -> Response {

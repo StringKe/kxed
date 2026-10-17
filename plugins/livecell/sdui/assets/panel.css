@@ -89,7 +89,7 @@
   min-width: 0;
 }
 
-/* 右侧控件宽度固定，窄屏时由左侧的面包屑换行或截断让出空间。 */
+/* 右侧控件宽度固定，宽屏时由左侧的面包屑换行或截断让出空间，窄屏换行见下方断点。 */
 .kxed-panel-topbar-end {
   flex: none;
 }
@@ -225,6 +225,16 @@
 
   .kxed-panel {
     --kxed-panel-gap: var(--kxed-space-4);
+  }
+
+  /* 面包屑与右侧控件放不进一行时右侧控件换到下一行靠右，面包屑不被压到零宽而与它们重叠。 */
+  .kxed-panel-topbar {
+    flex-wrap: wrap;
+  }
+
+  .kxed-panel-topbar-end {
+    margin-inline-start: auto;
+    flex-wrap: wrap;
   }
 
   .kxed-panel-sidebar {

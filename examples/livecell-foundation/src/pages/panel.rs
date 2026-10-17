@@ -5,8 +5,7 @@ use kxed::plugins::livecell::elements::{HtmlP, ToHtml};
 use kxed::plugins::livecell::sdui::{
     Brand, Breadcrumb, ContentWidth, Html, Link, LiveComponent, LiveResult, LiveResultExt,
     MountCtx, Navigation, NavigationAccess, NavigationGroup, NavigationItem, PanelLayout,
-    RenderCtx, ResolvedNavigation, SchemaRender, TenantChoice, TenantSubmit, TenantSwitcher,
-    UserMenu, Viewer,
+    RenderCtx, ResolvedNavigation, SchemaRender, TenantChoice, TenantSwitcher, UserMenu, Viewer,
 };
 
 /// 示例用的裁剪器：匿名访客看不见 `/private`。真实宿主把它接到自己的 authz 服务，
@@ -18,6 +17,12 @@ impl NavigationAccess for PublicOnly {
         Ok(!url.starts_with("/private") || viewer.is_authenticated())
     }
 }
+
+const TENANTS: [(&str, &str); 3] = [
+    ("acme", "Acme"),
+    ("globex", "Globex"),
+    ("initech", "Initech"),
+];
 
 fn navigation() -> Navigation {
     Navigation::new()
@@ -43,23 +48,33 @@ fn account_menu() -> Html {
         .render()
 }
 
-/// 提交式租户切换器，浏览器回归据此核对键盘行为与 POST 提交。示例不装 session，令牌是占位值，
-/// 真实宿主传本次 session 的 CSRF 令牌，并在切换端点里校验成员关系后变更身份。
-fn tenant_switcher() -> Html {
-    TenantSwitcher::make([
-        TenantChoice::new("acme", "Acme").current(),
-        TenantChoice::new("globex", "Globex"),
-        TenantChoice::new("initech", "Initech"),
-    ])
+/// 导航式租户切换器，浏览器回归据此核对键盘行为与选中后的去向。示例没有身份体系，租户只写在查询串里，
+/// 选中即整页打开 `/panel?tenant=<id>`；可信身份带租户的宿主改用确认页或 `submit_to`，见 SDUI.md 的 TenantSwitcher。
+fn tenant_switcher(current: &str) -> Html {
+    TenantSwitcher::make(
+        TENANTS
+            .into_iter()
+            .map(|(id, name)| TenantChoice::new(id, name).current_if(id == current)),
+    )
     .heading("Tenants")
-    .submit_to(TenantSubmit::new("/tenants/switch", "foundation-demo"))
+    .path_template("/panel?tenant={tenant}")
+    .external()
     .align_end()
     .render()
 }
 
-#[derive(Default)]
 pub struct PanelPage {
     navigation: ResolvedNavigation,
+    tenant: &'static str,
+}
+
+impl Default for PanelPage {
+    fn default() -> Self {
+        Self {
+            navigation: ResolvedNavigation::default(),
+            tenant: TENANTS[0].0,
+        }
+    }
 }
 
 impl LiveComponent for PanelPage {
@@ -68,6 +83,14 @@ impl LiveComponent for PanelPage {
             .resolve(&PublicOnly, ctx.viewer(), ctx.path())
             .await
             .or_unavailable()?;
+        let chosen = ctx.query().and_then(|query| {
+            query
+                .split('&')
+                .find_map(|pair| pair.strip_prefix("tenant="))
+        });
+        if let Some((id, _)) = TENANTS.into_iter().find(|(id, _)| Some(*id) == chosen) {
+            self.tenant = id;
+        }
         Ok(())
     }
 
@@ -81,7 +104,7 @@ impl LiveComponent for PanelPage {
                 .brand(Brand::make("Foundation").url("/"))
                 .navigation(self.navigation.clone())
                 .breadcrumb(Breadcrumb::from_navigation(&self.navigation).text("Overview"))
-                .topbar_end(tenant_switcher())
+                .topbar_end(tenant_switcher(self.tenant))
                 .topbar_end(account_menu())
                 .heading("Admin panel")
                 .subheading("Sidebar, navigation and breadcrumb")

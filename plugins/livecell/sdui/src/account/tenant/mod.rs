@@ -10,7 +10,7 @@ use crate::account::assets::menu_assets;
 use crate::account::dropdown::{self, DropdownIds};
 use crate::actions::{action_chrome_builders, ActionChrome, ActionGroupAlignment};
 use crate::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
-use crate::{Html, HtmlButton, HtmlDiv, HtmlP, ToHtml};
+use crate::{Html, HtmlButton, HtmlDiv, HtmlP, Link, ToHtml};
 use std::sync::Arc;
 use target::TenantTarget;
 
@@ -64,6 +64,7 @@ pub struct TenantSwitcher {
     external: bool,
     heading: Option<Closure<String>>,
     empty_label: Closure<String>,
+    more: Option<Link>,
     key: Option<Closure<String>>,
     alignment: ActionGroupAlignment,
 }
@@ -88,6 +89,7 @@ impl TenantSwitcher {
             external: false,
             heading: None,
             empty_label: crate::i18n::msg("sdui-tenant-empty"),
+            more: None,
             key: None,
             alignment: ActionGroupAlignment::default(),
         }
@@ -134,6 +136,16 @@ impl TenantSwitcher {
 
     pub fn empty_label(mut self, label: impl IntoClosure<String>) -> Self {
         self.empty_label = label.into_closure();
+        self
+    }
+
+    /// 条目之后的一项链接，只列出部分租户时指向完整的租户列表；它是菜单项，参与方向键漫游。
+    pub fn more(mut self, link: Link) -> Self {
+        self.more = Some(
+            link.class(ElementKind::TENANT_SWITCHER_ITEM.default_classes())
+                .extra_attribute("role", "menuitem")
+                .extra_attribute("tabindex", "-1"),
+        );
         self
     }
 
@@ -231,6 +243,9 @@ impl TenantSwitcher {
             );
         } else {
             panel = panel.children(items);
+        }
+        if let Some(more) = &self.more {
+            panel = panel.child(more.render_with_context(ctx));
         }
         if let Some(style) = self.alignment.style() {
             panel = panel.attr("style", style);

@@ -1,6 +1,7 @@
-//! Panel 顶栏的租户切换器链到 GET `{base}/tenant`：确认页只给 POST 表单，提交后经账户 service 进入所选租户。
+//! Panel 顶栏的租户切换器链到 GET `{base}/tenant`：确认页只给 POST 表单，提交后经账户 service 进入所选租户；
+//! 确认页写出当前租户，「返回」回到菜单带来的站内地址。
 
-use super::support::Fixture;
+use super::support::{Fixture, Reply};
 use axum::http::StatusCode;
 use kxed_livecell::Viewer;
 use kxed_livecell_fly::{AccountLinks, PanelAccess};
@@ -12,8 +13,8 @@ async fn fly_accounts_point_the_panel_account_menu_at_their_own_routes() {
         fixture.accounts.account_links(),
         Some(AccountLinks {
             profile: "/account/profile".to_string(),
-            sign_out: "/account/logout".to_string(),
-            switch_tenant: "/account/tenant".to_string(),
+            logout: "/account/logout".to_string(),
+            tenant: "/account/tenant".to_string(),
         })
     );
     fixture.running.shutdown().await.unwrap();
@@ -26,17 +27,13 @@ async fn the_switch_page_confirms_and_its_form_enters_the_tenant() {
     fixture.browser.login().await;
     let confirm = fixture.browser.get("/account/tenant?tenant=alpha").await;
     assert_eq!(confirm.status, StatusCode::OK, "{}", confirm.html);
-    assert!(
-        confirm.html.contains("Switch to Alpha team"),
-        "{}",
-        confirm.html
-    );
-    assert!(
-        confirm.html.contains("action=\"/account/tenant\""),
-        "{}",
-        confirm.html
-    );
-    assert!(confirm.html.contains("value=\"alpha\""), "{}", confirm.html);
+    for expected in [
+        "Switch to Alpha team",
+        "action=\"/account/tenant\"",
+        "value=\"alpha\"",
+    ] {
+        assert!(confirm.html.contains(expected), "{}", confirm.html);
+    }
     assert_eq!(fixture.viewer().await.tenant(), None);
 
     let switched = fixture
@@ -49,6 +46,62 @@ async fn the_switch_page_confirms_and_its_form_enters_the_tenant() {
     // 已在所选租户里时直接回到它的后台。
     let again = fixture.browser.get("/account/tenant?tenant=alpha").await;
     assert_eq!(again.location.as_deref(), Some("/t/alpha/work"));
+    fixture.running.shutdown().await.unwrap();
+}
+
+fn back_href(reply: &Reply) -> &str {
+    reply
+        .html
+        .rsplit_once("<a href=\"")
+        .and_then(|(_, rest)| rest.split_once('"'))
+        .map(|(href, _)| href)
+        .unwrap_or_else(|| panic!("back link: {}", reply.html))
+}
+
+/// 从租户 alpha 的某一页打开切换 gamma 与退出的确认页：页面写出当前租户，「返回」回到那一页；站外地址回落到租户首页。
+#[tokio::test]
+async fn confirmation_pages_name_the_current_tenant_and_return_to_the_page() {
+    let mut fixture = Fixture::boot().await;
+    fixture.browser.login().await;
+    let profile = fixture.browser.get("/account/profile").await;
+    fixture
+        .browser
+        .post("/account/tenant", &profile.csrf(), &[("tenant", "alpha")])
+        .await;
+    let back = "%2Ft%2Falpha%2Fwork%3Fpage%3D2";
+    let confirm = fixture
+        .browser
+        .get(&format!("/account/tenant?tenant=gamma&return_to={back}"))
+        .await;
+    assert_eq!(confirm.status, StatusCode::OK, "{}", confirm.html);
+    assert!(
+        confirm.html.contains("Current tenant: Alpha team"),
+        "{}",
+        confirm.html
+    );
+    assert!(
+        confirm.html.contains("Switch to Gamma team"),
+        "{}",
+        confirm.html
+    );
+    assert_eq!(back_href(&confirm), "/t/alpha/work?page=2");
+    let logout = fixture
+        .browser
+        .get(&format!("/account/logout?return_to={back}"))
+        .await;
+    assert_eq!(back_href(&logout), "/t/alpha/work?page=2");
+
+    for hostile in [
+        "%2F%2Fevil.example%2Fwork",
+        "https%3A%2F%2Fevil.example%2F",
+        "%2F%5Cevil.example",
+        "%2Faccount%2Flogout",
+    ] {
+        let path = format!("/account/tenant?tenant=gamma&return_to={hostile}");
+        let confirm = fixture.browser.get(&path).await;
+        assert_eq!(back_href(&confirm), "/t/alpha/work", "{hostile}");
+    }
+    assert_eq!(fixture.viewer().await.tenant(), Some("alpha"));
     fixture.running.shutdown().await.unwrap();
 }
 

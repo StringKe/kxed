@@ -1,3 +1,4 @@
+use crate::anonymous::{GuestLogin, Registered};
 use crate::stateful::SharedValidator;
 use crate::{
     AnonymousRule, AuthConfig, AuthPolicy, AuthSessionValidator, AuthSessions, AuthStore,
@@ -170,6 +171,7 @@ pub struct AuthGuards {
     guards: BTreeMap<GuardName, Arc<AuthSessions>>,
     paths: PathPrefixTable<GuardName>,
     policy: PathPolicy,
+    guest_login: Option<GuestLogin>,
 }
 
 struct PathPolicy {
@@ -231,7 +233,7 @@ impl AuthGuards {
         declared: BTreeSet<GuardName>,
         guards: BTreeMap<GuardName, Arc<AuthSessions>>,
         config: &AuthConfig,
-        registered: &[AnonymousRule<'_>],
+        registered: &Registered,
     ) -> Self {
         Self {
             default,
@@ -243,8 +245,13 @@ impl AuthGuards {
                     .iter()
                     .map(|rule| (rule.prefix.as_str(), rule.guard.clone())),
             ),
-            policy: PathPolicy::compile(config, registered),
+            policy: PathPolicy::compile(config, &registered.rules()),
+            guest_login: registered.guest_login.clone(),
         }
+    }
+
+    pub(crate) fn guest_login(&self) -> Option<&GuestLogin> {
+        self.guest_login.as_ref()
     }
 
     pub fn default_guard(&self) -> &GuardName {

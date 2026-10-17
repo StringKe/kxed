@@ -21,6 +21,7 @@ pub struct MountCtx<'a> {
     topics: Vec<String>,
     reason: MountReason,
     locale: crate::Locale,
+    catalog: Option<Arc<crate::Catalog>>,
     profile: ViewerProfile,
 }
 
@@ -42,12 +43,18 @@ impl<'a> MountCtx<'a> {
             topics: Vec::new(),
             reason,
             locale: crate::Locale::en(),
+            catalog: None,
             profile: ViewerProfile::default(),
         }
     }
 
-    pub(crate) fn with_locale(mut self, locale: crate::Locale) -> Self {
+    pub(crate) fn with_locale(
+        mut self,
+        locale: crate::Locale,
+        catalog: Option<Arc<crate::Catalog>>,
+    ) -> Self {
         self.locale = locale;
+        self.catalog = catalog;
         self
     }
 
@@ -58,6 +65,11 @@ impl<'a> MountCtx<'a> {
     /// 本 page 的语言，取数阶段需要按语言准备数据时读它。
     pub fn locale(&self) -> &crate::Locale {
         &self.locale
+    }
+
+    /// 应用装进 runtime 的目录。组件与 locale 一起记下，事件里生成的通知与页头才能按应用目录取文案。
+    pub fn catalog(&self) -> Option<&Arc<crate::Catalog>> {
+        self.catalog.as_ref()
     }
 
     pub fn path(&self) -> &str {

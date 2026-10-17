@@ -20,6 +20,10 @@ impl RuntimeInner {
         }
     }
 
+    pub(super) fn shared_catalog(&self) -> Option<std::sync::Arc<Catalog>> {
+        self.i18n.get().map(I18nSetup::shared_catalog)
+    }
+
     pub(super) fn admit_locale(&self, locale: Locale) -> Locale {
         match self.i18n.get() {
             Some(setup) => setup.admit(locale),

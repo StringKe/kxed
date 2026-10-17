@@ -1017,27 +1017,24 @@ SEEDER
 DemoSeeder
 ```
 
-未登录时打开文章列表被拒绝；用 `alice` 登录、选租户 `acme` 后再打开同一个地址。登录表单与租户表单都带 CSRF 字段，命令先取表单页里的 `csrf` 再提交，带 cookie 的写请求还要发同源 `Origin`，cookie 存在 `cookies.txt`：
+未登录时打开文章列表被拒绝；用 `alice` 登录后再打开同一个地址。`alice` 只属于租户 `acme`，登录完成就进入这个租户，不用再选。登录表单带 CSRF 字段，命令先取表单页里的 `csrf` 再提交，带 cookie 的写请求还要发同源 `Origin`，cookie 存在 `cookies.txt`：
 
 ```bash exec
 curl --silent --output /dev/null --write-out '%{http_code}\n' http://127.0.0.1:8080/t/acme/articles
 CSRF=$(curl --silent --cookie cookies.txt --cookie-jar cookies.txt http://127.0.0.1:8080/account/login | sed -n 's/.*name="csrf" type="hidden" value="\([^"]*\)".*/\1/p')
 curl --silent --output /dev/null --write-out '%{http_code} %header{location}\n' --cookie cookies.txt --cookie-jar cookies.txt -H 'Origin: http://127.0.0.1:8080' --data-urlencode "csrf=$CSRF" --data-urlencode username=alice --data-urlencode password=newsroom-demo-password http://127.0.0.1:8080/account/login
-CSRF=$(curl --silent --cookie cookies.txt --cookie-jar cookies.txt http://127.0.0.1:8080/account/profile | sed -n 's/.*name="csrf" type="hidden" value="\([^"]*\)".*/\1/p')
-curl --silent --output /dev/null --write-out '%{http_code} %header{location}\n' --cookie cookies.txt --cookie-jar cookies.txt -H 'Origin: http://127.0.0.1:8080' --data-urlencode "csrf=$CSRF" --data-urlencode tenant=acme http://127.0.0.1:8080/account/tenant
 curl --silent --cookie cookies.txt http://127.0.0.1:8080/t/acme/articles | grep -o 'Ship the admin panel' | head -n 1
 ```
 
-预期输出，依次是未登录被拒、登录成功进入账户页、选租户后进入文章列表、列表里的文章：
+预期输出，依次是未登录被拒、登录成功直接进入 `acme` 的文章列表、列表里的文章：
 
 ```text output
 401
-303 /account/profile
 303 /t/acme/articles
 Ship the admin panel
 ```
 
-浏览器里未登录打开 Panel 地址时，页面带你去 `/account/login`；登录后在账户页选租户进入文章列表。后台顶栏右侧是 Panel 缺省渲染的账户菜单，`main` 里不用写：用户菜单链到账户页与退出确认页；账户属于多个租户时左边另有租户切换器，选另一个租户打开 `/account/tenant?tenant=<id>` 的切换确认页，点「Switch to <租户名>」后进入该租户的文章列表。要换成自己的顶栏写 `Panel::tools(..)`，不要顶栏菜单写 `Panel::without_account_menu()`。
+浏览器里未登录打开 Panel 地址时，认证层带着这个地址 302 到 `/account/login`，登录后回到原来要打开的文章列表；属于多个租户的账户没有原地址时停在账户页选租户。后台顶栏右侧是 Panel 缺省渲染的账户菜单，`main` 里不用写：用户菜单链到账户页与退出确认页；账户属于多个租户时左边另有租户切换器，选另一个租户打开 `/account/tenant?tenant=<id>&return_to=<当前页>` 的切换确认页，页面写出当前租户，点「Switch to <租户名>」后进入该租户的文章列表，点「Back to panel」回到刚才那一页。要在顶栏多放一个入口写 `Panel::topbar_item(..)`，要换成自己的顶栏写 `Panel::tools(..)`，不要顶栏菜单写 `Panel::without_account_menu()`。
 
 起第二个进程时让它读到同一个 `database.url` 与同一个 `app.key`（同机同目录下配置文件已经一致，跨机器用 `KXED__DATABASE__URL` 指向共享库并设同一个 `KXED__APP__KEY`）；`SecurityPlugin` 的限流默认按进程计数，集群里每个进程都要设 `KXED__FABRIC__ALLOW_PROCESS_LOCAL=rate_limit`（或按[扩容前后对照](SCALING.md#扩容前后对照)编入 `security-redis` feature、注册 `RedisPlugin`，设 `KXED__REDIS__URL` 并设 `KXED__SECURITY__RATE_LIMIT__BACKEND=redis` 共用计数，缺省的 `memory` 不随注册的 plugin 改变），否则启动失败。session 已由 `FlyAccountPlugin::seaorm` 存进共享库，`session.backend` 不改成 `redis`。再按[跑多进程](guide/10-cluster.md)配 Fabric 地址与 `expected_nodes`：在 A 上登录得到的 cookie 到 B 上同样有效，页面固定在 owner 进程，其他进程透明转发。可运行的多租户、多角色版本是 [fly-tenant](../examples/fly-tenant/README.md)，由 `cargo xtask fly-cluster` 用多个真实进程覆盖。
 

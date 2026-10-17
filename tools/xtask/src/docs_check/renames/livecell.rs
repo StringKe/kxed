@@ -54,4 +54,8 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("UserMenu::role", "UserMenu::subtitle", "fly-panel-account-menu"),
     ("UserMenu::roles", "UserMenu::subtitles", "fly-panel-account-menu"),
     ("sdui-close-notification", "sdui-notification-close", "livecell-builtin-copy-lookup"),
+    ("ChallengeExpired", "ChallengeInvalid", "fly-account-challenge-invalid"),
+    ("fly-account-challenge-expired", "fly-account-challenge-invalid", "fly-account-challenge-invalid"),
+    ("AccountLinks::sign_out", "AccountLinks::logout", "fly-panel-account-links"),
+    ("AccountLinks::switch_tenant", "AccountLinks::tenant", "fly-panel-account-links"),
 ];

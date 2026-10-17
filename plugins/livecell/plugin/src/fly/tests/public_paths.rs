@@ -1,5 +1,5 @@
-//! 只有 Fly 自己挂载的账户路由匿名可达：默认 `required` 下不写配置也能打开登录页，前缀下与账户路由之下应用的路由仍要求登录；
-//! 显式配置把账户路由重新收紧或 AuthorizationPlugin 没有公开它们时，预检与启动给出同一个错误。
+//! 只有 Fly 自己挂载的账户路由匿名可达：默认 `required` 下不写配置也能打开登录页，前缀下与账户路由之下应用的路由仍要求登录，
+//! 未登录的页面导航被送到带 `return_to` 的登录页；显式配置把账户路由重新收紧或 AuthorizationPlugin 没有公开它们时，预检与启动给出同一个错误。
 
 use super::service::Directory;
 use crate::{FlyAccountPlugin, FlyAccounts};
@@ -73,6 +73,17 @@ async fn account_routes_are_anonymous_and_application_routes_under_the_base_are_
             "{path}"
         );
     }
+    // 浏览器打开要求登录的地址时去登录页，登录页据 `return_to` 登录后回到这里。
+    let navigation = Request::get("/admin/orders?page=2")
+        .header("accept", "text/html")
+        .body(Body::empty())
+        .unwrap();
+    let response = router.clone().oneshot(navigation).await.unwrap();
+    assert_eq!(response.status(), StatusCode::FOUND);
+    assert_eq!(
+        response.headers()["location"],
+        "/account/login?return_to=%2Fadmin%2Forders%3Fpage%3D2"
+    );
     let guards = running.require_state::<AuthGuards>().unwrap();
     assert_eq!(guards.requires_identity("/account/challenge"), Some(false));
     assert_eq!(guards.requires_identity("/account/logout"), Some(false));

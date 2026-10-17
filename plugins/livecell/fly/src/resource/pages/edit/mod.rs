@@ -14,10 +14,11 @@ use crate::resource::{
 };
 use kxed_livecell_sdui::{Button, Color, FormState, Link, SchemaRender};
 use kxed_livecell_sdui::{
-    ComponentEvent, ComponentOperation, EventCtx, Html, LiveComponent, LiveError, LiveResult,
-    Locale, MessageArg, MountCtx, MountReason, RenderCtx, Style, Text, Viewer,
+    Catalog, ComponentEvent, ComponentOperation, EventCtx, Html, LiveComponent, LiveError,
+    LiveResult, Locale, MessageArg, MountCtx, MountReason, RenderCtx, Style, Text, Viewer,
 };
 use serde_json::Value;
+use std::sync::Arc;
 
 pub struct EditPage<R: ResourceContract> {
     resource: R,
@@ -36,6 +37,7 @@ pub struct EditPage<R: ResourceContract> {
     error: Option<ResourceError>,
     form_error: Option<String>,
     locale: Locale,
+    catalog: Option<Arc<Catalog>>,
 }
 
 impl<R: ResourceContract> EditPage<R> {
@@ -46,7 +48,7 @@ impl<R: ResourceContract> EditPage<R> {
     /// 关联页面的记录参数与返回地址取自绑定后的路由。
     pub fn with_routes(resource: R, routes: ResourceRoutes) -> Self {
         let locale = Locale::en();
-        let heading = Self::default_heading(&locale);
+        let heading = Self::default_heading(None, &locale);
         Self {
             location: routes.index(),
             resource,
@@ -64,17 +66,24 @@ impl<R: ResourceContract> EditPage<R> {
             error: None,
             form_error: None,
             locale,
+            catalog: None,
         }
     }
 
-    fn edit_heading(locale: &Locale, record: impl Into<MessageArg>) -> String {
-        i18n::text(locale, "fly-edit-heading", &[("record", record.into())])
+    fn edit_heading(&self, record: impl Into<MessageArg>) -> String {
+        let args = [("record", record.into())];
+        i18n::text(
+            self.catalog.as_deref(),
+            &self.locale,
+            "fly-edit-heading",
+            &args,
+        )
     }
 
     /// 记录取回前的标题拼资源名，取回后拼记录名：两者在中文里的空格规则不同，各用一条文案。
-    fn default_heading(locale: &Locale) -> String {
+    fn default_heading(catalog: Option<&Catalog>, locale: &Locale) -> String {
         let resource = R::localized_label(locale).into();
-        i18n::text(locale, "fly-edit-title", &[("resource", resource)])
+        i18n::text(catalog, locale, "fly-edit-title", &[("resource", resource)])
     }
 
     pub fn page(mut self, page: ResourcePage) -> Self {
@@ -181,10 +190,7 @@ impl<R: ResourceContract> EditPage<R> {
         let mut page = self.page.clone();
         // 没有记录时页头保留 mount 设好的「编辑 + 资源名」，状态标题只出现在结果页。
         if self.auto_heading && !self.record.is_null() {
-            page = page.heading(Self::edit_heading(
-                &self.locale,
-                R::record_label(&self.record, &self.locale),
-            ));
+            page = page.heading(self.edit_heading(R::record_label(&self.record, &self.locale)));
         }
         if self.error.is_some() {
             return page;
@@ -221,14 +227,16 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
         let raw = self.routes.id_of(ctx).map(str::to_string);
         self.location = super::location(ctx);
         self.locale = ctx.locale().clone();
-        self.actions.localize(&self.locale);
+        self.catalog = ctx.catalog().cloned();
+        self.actions.localize(ctx);
+        let catalog = self.catalog.as_deref();
         if self.auto_heading {
-            let heading = Self::default_heading(&self.locale);
+            let heading = Self::default_heading(catalog, &self.locale);
             self.page = self.page.clone().heading(heading.clone()).title(heading);
         }
         match raw.and_then(|raw| raw.parse::<R::Id>().ok()) {
             Some(id) => self.load(ctx.viewer(), id, reason).await,
-            None => self.error = Some(super::missing_id(&self.locale)),
+            None => self.error = Some(super::missing_id(catalog, &self.locale)),
         }
         super::mount_outcome(ctx, self.error.as_ref())
     }
@@ -261,7 +269,8 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
             Ok(access) => self.access = access,
             // 权限查询暂时失败只拒绝本次事件，表单保留，下一个事件重新授权。
             Err(error) if error.is_retryable() => {
-                self.form_error = Some(error.localized_message(&self.locale));
+                let message = error.localized_message(self.catalog.as_deref(), &self.locale);
+                self.form_error = Some(message);
                 return Ok(());
             }
             Err(error) => {

@@ -206,7 +206,7 @@ pub(super) async fn response_body(response: Response) -> (StatusCode, String) {
     (status, String::from_utf8(bytes.to_vec()).unwrap())
 }
 
-async fn context(mut request: Request, next: Next) -> Response {
+pub(super) async fn context(mut request: Request, next: Next) -> Response {
     let context = RequestContext::new("test", AppState::default());
     if request.headers().contains_key("x-existing-identity") {
         context

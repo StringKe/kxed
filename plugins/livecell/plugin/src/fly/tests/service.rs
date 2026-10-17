@@ -19,9 +19,12 @@ struct State {
     recovery: bool,
     challenge_failures: u32,
     tenant: bool,
+    /// 第二个成员租户 gamma；关掉它就是只属于一个租户的账户。
+    second_tenant: bool,
     display_name: String,
     last_source: Option<IpAddr>,
     revoke_on_accept: bool,
+    deny_challenge: bool,
 }
 
 pub(super) const CHALLENGE_FAILURES: u32 = 5;
@@ -37,9 +40,11 @@ impl Default for Directory {
                 recovery: true,
                 challenge_failures: 0,
                 tenant: true,
+                second_tenant: true,
                 display_name: "Alice".to_string(),
                 last_source: None,
                 revoke_on_accept: false,
+                deny_challenge: false,
             }),
             session_checks: AtomicUsize::new(0),
             allows_in_flight: AtomicUsize::new(0),
@@ -57,8 +62,15 @@ impl Directory {
     pub fn revoke_after_next_acceptance(&self) {
         self.state.lock().unwrap().revoke_on_accept = true;
     }
+    /// 下一次 `challenge` 返回 `Denied`：service 核对时才发现安全戳已换。
+    pub fn deny_next_challenge(&self) {
+        self.state.lock().unwrap().deny_challenge = true;
+    }
     pub fn revoke_tenant(&self) {
         self.state.lock().unwrap().tenant = false;
+    }
+    pub fn leave_second_tenant(&self) {
+        self.state.lock().unwrap().second_tenant = false;
     }
     pub fn require_totp(&self) {
         self.state.lock().unwrap().totp = true;
@@ -87,6 +99,10 @@ impl Directory {
             state.stamp += 1;
         }
         principal
+    }
+
+    fn member(state: &State, tenant: &str) -> bool {
+        (tenant == "alpha" && state.tenant) || (tenant == "gamma" && state.second_tenant)
     }
 
     fn known(viewer: &Viewer) -> Result<(), AccountError> {
@@ -124,6 +140,9 @@ impl AccountService for Directory {
         code: &str,
     ) -> Result<AccountPrincipal, AccountError> {
         let mut state = self.state.lock().unwrap();
+        if std::mem::take(&mut state.deny_challenge) {
+            return Err(AccountError::Denied);
+        }
         if state.challenge_failures >= CHALLENGE_FAILURES {
             return Err(AccountError::RateLimited);
         }
@@ -141,7 +160,9 @@ impl AccountService for Directory {
         let state = self.state.lock().unwrap();
         Ok(viewer.subject() == Some("alice")
             && stamp == state.stamp.to_string()
-            && (viewer.tenant().is_none() || viewer.tenant() == Some("alpha") && state.tenant))
+            && viewer
+                .tenant()
+                .is_none_or(|tenant| Self::member(&state, tenant)))
     }
 
     async fn allows(&self, _: &str, viewer: &Viewer, _: &str) -> Result<bool, AccountError> {
@@ -186,19 +207,20 @@ impl AccountService for Directory {
 
     async fn tenants(&self, viewer: &Viewer) -> Result<Vec<AccountTenant>, AccountError> {
         Self::known(viewer)?;
-        Ok(if self.state.lock().unwrap().tenant {
-            vec![AccountTenant {
-                id: "alpha".to_string(),
-                name: "Alpha team".to_string(),
-            }]
-        } else {
-            vec![]
-        })
+        let state = self.state.lock().unwrap();
+        Ok([("alpha", "Alpha team"), ("gamma", "Gamma team")]
+            .into_iter()
+            .filter(|(id, _)| Self::member(&state, id))
+            .map(|(id, name)| AccountTenant {
+                id: id.to_string(),
+                name: name.to_string(),
+            })
+            .collect())
     }
 
     async fn select_tenant(&self, viewer: &Viewer, tenant: &str) -> Result<(), AccountError> {
         Self::known(viewer)?;
-        if tenant == "alpha" && self.state.lock().unwrap().tenant {
+        if Self::member(&self.state.lock().unwrap(), tenant) {
             Ok(())
         } else {
             Err(AccountError::NotMember)

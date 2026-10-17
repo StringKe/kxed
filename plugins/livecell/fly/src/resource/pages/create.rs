@@ -11,10 +11,11 @@ use crate::resource::{
 };
 use kxed_livecell_sdui::{Button, Color, FormState, Link, SchemaRender};
 use kxed_livecell_sdui::{
-    ComponentEvent, ComponentOperation, EventCtx, Html, LiveComponent, LiveError, LiveResult,
-    Locale, MountCtx, RenderCtx, Style, Text,
+    Catalog, ComponentEvent, ComponentOperation, EventCtx, Html, LiveComponent, LiveError,
+    LiveResult, Locale, MountCtx, RenderCtx, Style, Text,
 };
 use serde_json::Value;
+use std::sync::Arc;
 
 /// 保存成功后去哪一页。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,6 +39,7 @@ pub struct CreatePage<R: ResourceContract> {
     error: Option<ResourceError>,
     form_error: Option<String>,
     locale: Locale,
+    catalog: Option<Arc<Catalog>>,
 }
 
 impl<R: ResourceContract> CreatePage<R> {
@@ -48,7 +50,7 @@ impl<R: ResourceContract> CreatePage<R> {
     /// 关联页面保存与取消时都返回当前父记录的地址。
     pub fn with_routes(resource: R, routes: ResourceRoutes) -> Self {
         let locale = Locale::en();
-        let heading = Self::default_heading(&locale);
+        let heading = Self::default_heading(None, &locale);
         Self {
             resource,
             routes,
@@ -62,11 +64,13 @@ impl<R: ResourceContract> CreatePage<R> {
             error: None,
             form_error: None,
             locale,
+            catalog: None,
         }
     }
 
-    fn default_heading(locale: &Locale) -> String {
+    fn default_heading(catalog: Option<&Catalog>, locale: &Locale) -> String {
         i18n::text(
+            catalog,
             locale,
             "fly-create-heading",
             &[("resource", R::localized_label(locale).into())],
@@ -136,6 +140,7 @@ impl<R: ResourceContract> CreatePage<R> {
         match outcome {
             Ok(id) => {
                 let created = i18n::text(
+                    self.catalog.as_deref(),
                     &self.locale,
                     "fly-created",
                     &[("resource", R::localized_label(&self.locale).into())],
@@ -149,10 +154,13 @@ impl<R: ResourceContract> CreatePage<R> {
             }
             // 记录可能已经落库，留在表单上再点保存会多建一条。
             Err(error) if error.is_unconfirmed() => {
-                notify_error(ctx, &self.locale, &error);
+                notify_error(ctx, self.catalog.as_deref(), &self.locale, &error);
                 ctx.navigate(self.routes.index());
             }
-            Err(error) => self.form_error = form_write_error(ctx, &self.locale, &error),
+            Err(error) => {
+                let catalog = self.catalog.as_deref();
+                self.form_error = form_write_error(ctx, catalog, &self.locale, &error);
+            }
         }
     }
 }
@@ -175,9 +183,10 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
     async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
         let reason = ctx.reason();
         self.locale = ctx.locale().clone();
-        self.actions.localize(&self.locale);
+        self.catalog = ctx.catalog().cloned();
+        self.actions.localize(ctx);
         if self.auto_heading {
-            let heading = Self::default_heading(&self.locale);
+            let heading = Self::default_heading(self.catalog.as_deref(), &self.locale);
             self.page = self.page.clone().heading(heading.clone()).title(heading);
         }
         if let Err(error) = authorize(
@@ -234,7 +243,8 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
             Ok(()) => {}
             // 权限查询暂时失败只拒绝本次事件，表单保留，下一个事件重新授权。
             Err(error) if error.is_retryable() => {
-                self.form_error = Some(error.localized_message(&self.locale));
+                let message = error.localized_message(self.catalog.as_deref(), &self.locale);
+                self.form_error = Some(message);
                 return Ok(());
             }
             Err(error) => {

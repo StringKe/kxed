@@ -30,13 +30,18 @@ impl ActionState {
             Ok(true) => {
                 ctx.notify(
                     "success",
-                    i18n::text(&self.locale, "fly-action-completed", &[]),
+                    i18n::text(
+                        self.catalog.as_deref(),
+                        &self.locale,
+                        "fly-action-completed",
+                        &[],
+                    ),
                 );
                 Some(true)
             }
             Ok(false) => Some(false),
             Err(error) => {
-                notify_error(ctx, &self.locale, &error);
+                notify_error(ctx, self.catalog.as_deref(), &self.locale, &error);
                 Some(false)
             }
         }
@@ -77,7 +82,7 @@ impl ActionState {
             .run_action(ctx.viewer(), &action.name, &target, &data)
             .await
         {
-            let message = error.localized_message(&self.locale);
+            let message = error.localized_message(self.catalog.as_deref(), &self.locale);
             match (error.kind(), error.field()) {
                 (ResourceErrorKind::Invalid, Some(field)) => {
                     let path = |name: &str| modal_field(&key, name);
@@ -133,6 +138,7 @@ impl ActionState {
     }
 
     fn denied(&self) -> ResourceError {
-        ResourceError::denied(i18n::text(&self.locale, "fly-action-denied", &[]))
+        let catalog = self.catalog.as_deref();
+        ResourceError::denied(i18n::text(catalog, &self.locale, "fly-action-denied", &[]))
     }
 }

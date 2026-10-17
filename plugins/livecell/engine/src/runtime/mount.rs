@@ -99,7 +99,7 @@ impl LivecellRuntime {
             &viewer,
             turn.reason,
         )
-        .with_locale(turn.locale.clone());
+        .with_locale(turn.locale.clone(), self.inner.shared_catalog());
         let mut pending = Requeue::new(&self.inner, page.clone(), component);
         let mounted = tokio::time::timeout_at(
             turn.deadline,

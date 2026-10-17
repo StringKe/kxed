@@ -125,7 +125,7 @@ mod tests {
                 let AccountLogin::Challenge(principal) =
                     accounts.login("dave", PASSWORD, None).await.unwrap()
                 else {
-                    panic!("dave must be challenged for a second factor");
+                    panic!("dave must be given a two-factor challenge");
                 };
                 let now = std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)

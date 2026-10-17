@@ -12,21 +12,18 @@ impl Panel {
     }
 
     /// 本 Panel 的文案目录：SDUI 与 Fly 内置的 `en`、`zh-CN` 加上应用经 [`Self::catalog`] 追加的语言，
-    /// 同一语言的内置与应用 FTL 合在一起。交给 `LivecellPlugin::with_catalog`；Panel 要连库才能构造时，
+    /// 应用条目替换同一语言里同名的内置条目。交给 `LivecellPlugin::with_catalog`；Panel 要连库才能构造时，
     /// 在 main 里用 [`crate::i18n::catalog`] 加应用 FTL 构造目录，预检才拿得到带目录的实例。
     pub fn build_catalog(&self) -> Result<Catalog, I18nError> {
-        let builtin = kxed_livecell_sdui::i18n::SOURCES
-            .iter()
-            .chain(crate::i18n::SOURCES)
-            .map(|(tag, source)| (*tag, *source));
-        let application = self
+        let application: Vec<(&str, &str)> = self
             .messages
             .iter()
-            .map(|(tag, source)| (tag.as_str(), source.as_str()));
-        let mut builder = Catalog::builder();
-        for (tag, source) in builtin.chain(application) {
-            builder = builder.add_ftl(tag, source)?;
-        }
-        Ok(builder.build())
+            .map(|(tag, source)| (tag.as_str(), source.as_str()))
+            .collect();
+        // override 不查应用源表之间的重复定义，先单独装一遍让它报 Duplicate。
+        Catalog::builder().add_sources(&application)?;
+        Ok(crate::i18n::catalog()?
+            .override_sources(&application)?
+            .build())
     }
 }

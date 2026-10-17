@@ -14,7 +14,7 @@ use kxed_core::{
 use kxed_livecell::{ComponentEvent, EventCtx, Html, LiveComponent, LiveResult, RenderCtx, Viewer};
 use kxed_livecell_fly::Panel;
 use kxed_plugin_auth::{AuthPlugin, AuthStore, MemoryAuthStore};
-use kxed_plugin_session::SessionPlugin;
+use kxed_plugin_session::{Session, SessionPlugin};
 use serde_json::json;
 use std::sync::Arc;
 use tower::ServiceExt;
@@ -84,7 +84,12 @@ impl Fixture {
             )
             .plugin(FlyAccountPlugin::new(accounts.clone()))
             .plugin(livecell)
-            .boot_http(Router::new().route("/who", get(who)), None)
+            .boot_http(
+                Router::new()
+                    .route("/who", get(who))
+                    .route("/expire-challenge", get(expire_challenge)),
+                None,
+            )
             .await
             .unwrap();
         let browser = Browser {
@@ -176,16 +181,16 @@ impl Browser {
             .oneshot(request.body(Body::from(body)).unwrap())
             .await
             .unwrap();
-        if let Some(cookie) = response.headers().get(header::SET_COOKIE) {
-            self.cookie = Some(
-                cookie
-                    .to_str()
-                    .unwrap()
-                    .split(';')
-                    .next()
-                    .unwrap()
-                    .to_string(),
-            );
+        for set in response.headers().get_all(header::SET_COOKIE) {
+            let pair = set.to_str().unwrap().split(';').next().unwrap();
+            let name = pair.split('=').next().unwrap();
+            let mut jar: Vec<&str> = self.cookie.as_deref().map_or_else(Vec::new, |jar| {
+                jar.split("; ")
+                    .filter(|kept| kept.split('=').next() != Some(name))
+                    .collect()
+            });
+            jar.push(pair);
+            self.cookie = Some(jar.join("; "));
         }
         let status = response.status();
         let location = response
@@ -240,6 +245,18 @@ async fn who(Extension(ctx): Extension<RequestContext>) -> Json<serde_json::Valu
         }
         None => json!({"subject": null}),
     })
+}
+
+/// 把 session 里待完成挑战的期限改到过去，用例不必等 `challenge_lifetime` 的真实时钟。
+async fn expire_challenge(session: Session) -> StatusCode {
+    let key = crate::fly::session::PENDING_KEY;
+    let Some(mut pending) = session.get_value(key).await.unwrap() else {
+        return StatusCode::NOT_FOUND;
+    };
+    pending["expires_at"] = json!(0);
+    session.insert_value(key, pending).await.unwrap();
+    session.save().await.unwrap();
+    StatusCode::NO_CONTENT
 }
 
 struct Workbench;

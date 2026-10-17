@@ -135,6 +135,25 @@ impl SeaOrmAccountService {
             .collect())
     }
 
+    /// 先按主键查成员行，是成员才读租户名：切换确认页只核对一两个租户，不拉全部成员资格。
+    pub(super) async fn membership(
+        &self,
+        viewer: &Viewer,
+        tenant_id: &str,
+    ) -> Result<Option<AccountTenant>, AccountError> {
+        if self.role(user_id(viewer)?, tenant_id).await?.is_none() {
+            return Ok(None);
+        }
+        let row = tenant::Entity::find_by_id(tenant_id.to_owned())
+            .one(&self.db)
+            .await
+            .map_err(unavailable)?;
+        Ok(row.map(|row| AccountTenant {
+            id: row.id,
+            name: row.name,
+        }))
+    }
+
     pub(super) async fn switch_tenant(
         &self,
         viewer: &Viewer,
