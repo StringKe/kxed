@@ -59,8 +59,9 @@
 
 | 项 | 状态 | 原因 |
 | --- | --- | --- |
-| 完整 `cargo xtask gate`、release、verify-all 与 reliability | UNKNOWN | 合入阶段只跑定向检查与 clippy-backends，登记在 [KNOWN-ISSUES](../KNOWN-ISSUES.md#release-and-verify-all) |
-| `browser-regression` 与 ego lite 界面走查 | UNKNOWN | K1 的窄屏通知栈与 K2 的账户页、确认页、导航式租户切换器都没有浏览器证据，登记在 [KNOWN-ISSUES](../KNOWN-ISSUES.md#release-and-verify-all) |
-| `cluster-smokes` | UNKNOWN | K3 改了 smoke 的 stat 用例，只单独运行了 `kxed-smoke` 的两条 stat 用例，登记在 [KNOWN-ISSUES](../KNOWN-ISSUES.md#release-and-verify-all) |
+| 完整 `cargo xtask gate` | UNKNOWN -> PASS | 合入阶段只跑定向检查与 clippy-backends；收口时逐步运行 PASS，见 [第 k 批记录](2026-10-18-1e886bc9-naming-k.md) |
+| release、verify-all 与 reliability | UNKNOWN | 合入阶段没有运行，登记在 [KNOWN-ISSUES](../KNOWN-ISSUES.md#release-and-verify-all) |
+| `browser-regression` 与 ego lite 界面走查 | UNKNOWN -> PASS | 合入阶段没有浏览器证据；收口时 browser-regression PASS，走查发现的两个问题修复并入 K2，K2 的提交因此由 `c98c664f` 变为 `7ec720c0`，见 [第 k 批记录](2026-10-18-1e886bc9-naming-k.md) |
+| `cluster-smokes` | UNKNOWN -> PASS | 合入阶段只单独运行了 `kxed-smoke` 的两条 stat 用例；收口时 PASS，见 [第 k 批记录](2026-10-18-1e886bc9-naming-k.md) |
 | 其余后端上的真实库轮次 | UNKNOWN | 只跑了 fly 与 tidb 上的 auth，登记在 [KNOWN-ISSUES](../KNOWN-ISSUES.md#first-backend-rounds) |
 | Linux 上的 LEAK 复核 | UNKNOWN | 本机只有 macOS，登记在 [KNOWN-ISSUES](../KNOWN-ISSUES.md#nextest-leak) |
