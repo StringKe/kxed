@@ -118,7 +118,7 @@
 
 破坏性变化写进 CHANGELOG 的 Unreleased 时，同一提交在 [升级指南](docs/UPGRADING.md) 补齐对应小节：引入提交行、改前改后的写法与定位旧写法的 `rg` 搜索式，CHANGELOG 只留一行加链接。同一主题的多条变化合并成一条，引入提交行追加本次提交；仓库不打 tag，固定在旧 rev 的应用靠这一行判断哪些小节适用。改动所在的提交生成之前写不出它的哈希，先在引入提交行写 `Unreleased` 与改动一起提交。`docs-check` 放行 CHANGELOG `[Unreleased]` 的破坏性变化条目链接到的小节里的 `Unreleased`，所以一轮里先后提交的多个改动各自检出都能通过；一轮的收尾提交（写入验证记录的那个）把本轮的 `Unreleased` 统一换成各自引入提交的哈希。`docs-check` 不核对回填是否完成，任何门禁都不会因漏回填失败；收尾提交前用 `rg -n '^引入提交：.*Unreleased' docs/UPGRADING.md` 确认没有输出。
 
-删除或改名公开 API、配置键、错误码或指标时，同一提交把旧名字与现行写法登记进 `tools/xtask/src/docs_check/renames/removed.rs` 的 `REMOVED`，并在同目录 `sections.rs` 的 `CURRENT_SECTIONS` 登记给出现行写法的小节；改名也可以把旧名、现行写法与现行小节写成一行，登记进同目录 `api.rs`（基准与宿主变量是 `variables.rs`，指标、标签与告警是 `metrics.rs` 与 `observability.rs`，错误码是 `codes.rs`）的 `RENAMES`，`docs-check` 据此拦住现行文档、脚本、配置、生产源码的注释与字符串，以及 UPGRADING「改后」代码块里的旧写法。更早的小节提到这个名字时，散文与表格写明它已删除并链接现行小节，「改后」代码块与「迁移」列改成现行写法。
+删除或改名公开 API、配置键、错误码或指标时，同一提交把旧名字与现行写法登记进 `tools/xtask/src/docs_check/renames/removed.rs` 的 `REMOVED`，并在同目录 `sections.rs` 的 `CURRENT_SECTIONS` 登记给出现行写法的小节；改名也可以把旧名、现行写法与现行小节写成一行，登记进同目录 `api.rs`（基准与宿主变量是 `variables.rs`，指标、标签与告警是 `metrics.rs` 与 `observability.rs`，错误码是 `codes.rs`，Livecell、SDUI 与 Fly 的公开 API 是 `livecell.rs`）的 `RENAMES`，`docs-check` 据此拦住现行文档、脚本、配置、生产源码的注释与字符串，以及 UPGRADING「改后」代码块里的旧写法。更早的小节提到这个名字时，散文与表格写明它已删除并链接现行小节，「改后」代码块与「迁移」列改成现行写法。
 
 ## 测试原则
 

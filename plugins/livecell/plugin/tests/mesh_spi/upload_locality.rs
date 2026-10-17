@@ -23,7 +23,7 @@ async fn a_process_local_store_in_a_cluster_fails_the_start_closed() {
     let boot = PluginHarness::new()
         .topology(ProcessTopology::cluster())
         .state(ScriptedMesh::clustered().installed())
-        .plugin(plugin().upload_handler(handler(UploadLocality::ProcessLocal)))
+        .plugin(plugin().with_upload_handler(handler(UploadLocality::ProcessLocal)))
         .boot()
         .await;
     let error = match boot {
@@ -44,7 +44,7 @@ async fn joining_a_cluster_marks_an_undeclared_store_degraded() {
         (UploadLocality::Shared, false),
     ] {
         let topology = ProcessTopology::single_process();
-        let livecell = plugin().upload_handler(handler(locality));
+        let livecell = plugin().with_upload_handler(handler(locality));
         let runtime = livecell.runtime();
         let mut running = PluginHarness::new()
             .topology(topology.clone())

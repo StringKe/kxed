@@ -37,7 +37,7 @@ pub(crate) struct TableView {
     pub fixed_actions: Option<String>,
     pub skeleton_rows: u32,
     pub loading_label: Closure<String>,
-    pub denied_heading: Closure<String>,
+    pub forbidden_heading: Closure<String>,
 }
 
 impl TableView {
@@ -67,7 +67,7 @@ impl TableView {
             fixed_actions: None,
             skeleton_rows: 5,
             loading_label: crate::i18n::msg("sdui-loading"),
-            denied_heading: crate::i18n::msg("sdui-table-denied"),
+            forbidden_heading: crate::i18n::msg("sdui-table-forbidden"),
         }
     }
 }
@@ -175,9 +175,9 @@ impl Table {
         self
     }
 
-    /// 无权限态的标题，说明文字取自 `RecordError::denied` 的文案。
-    pub fn denied_heading(mut self, heading: impl IntoClosure<String>) -> Self {
-        self.view.denied_heading = heading.into_closure();
+    /// 无权限态的标题，说明文字取自 `RecordError::forbidden` 的文案。
+    pub fn forbidden_heading(mut self, heading: impl IntoClosure<String>) -> Self {
+        self.view.forbidden_heading = heading.into_closure();
         self
     }
 }

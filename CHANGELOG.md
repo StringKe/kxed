@@ -370,6 +370,10 @@
 - 配置键按时间词改名：`fly.accounts.challenge_ttl` 改为 `fly.accounts.challenge_lifetime`（凭据有效期），`livecell.forward.connection_ttl` 改为 `livecell.forward.connection_idle_timeout`（闲置期限），环境变量、`FlyAccountConfig`、`ForwardConfig` 与 `LivecellLimits` 的字段随之改名，auth 的 `LOGIN_CHALLENGE_TTL` 改为 `LOGIN_CHALLENGE_LIFETIME`；旧键按未知键启动失败。见 [time-word-config-keys](docs/UPGRADING.md#time-word-config-keys)。
 - SeaORM 测试库的保留开关 `KXED_TEST_KEEP_DATABASE` 改名 `KXED_TEST_SEAORM_KEEP_DATABASE`，与 `KXED_TEST_<域或工具>_*` 一致。见 [seaorm-keep-database-variable](docs/UPGRADING.md#seaorm-keep-database-variable)。
 - Fly `AccountError::Denied` 只留「当前登录状态不能执行这个账户操作」：新增 `NotFound`（账户不存在，`FlyAdmin` 与账户页 404）、`NotMember`（不是租户成员，404，`FlyAdmin` 与 `fly member` 命令带 code `fly_member_not_found`）与 `CsrfRejected`（账户页表单过期，403，恢复入口刷新提交页），三者经 `?` 进 Resource 页分别是 `NotFound`、`NotFound` 与 `Denied`；`FlyAdmin` 的 `Denied` 由 404 改为 403；已停用账户密码正确时登录返回与错误密码相同的 `InvalidCredentials`，与 auth 账户表一致；表单在提取阶段被拒的失败页说明表单无法处理并重新打开提交页；`Denied`、`InvalidName` 与几条通用失败文案改成写明对象与下一步的说法。见 [account-error-not-found](docs/UPGRADING.md#account-error-not-found)。
+- Fly 的 `ListPage`、`CreatePage`、`EditPage`、`ViewPage` 构造器由 `new` 改名 `make`，与其他渲染组件一致。见 [fly-page-make](docs/UPGRADING.md#fly-page-make)。
+- `LivecellPlugin` 的配置 setter `catalog`、`object_store_uploads`、`endpoint`、`layout`、`notification_renderer`、`topic_authorizer`、`upload_handler` 改名 `with_*`，与其他官方 plugin 一致。见 [livecell-plugin-setters](docs/UPGRADING.md#livecell-plugin-setters)。
+- SDUI 的「无权」统一叫 `forbidden`，与 `LiveError::forbidden`、`ViewState::Forbidden` 一致：`RecordError::denied`、`is_denied`、`Table::denied_heading`、`ListState::deny`、`ListState::denied` 改为 `forbidden`、`is_forbidden`、`forbidden_heading`、`forbid`、`forbidden`；class `kxed-table-denied`、`kxed-list-denied`，`data-state` 与 `data-list-state` 的取值 `denied`，内置文案 key `sdui-table-denied`、`sdui-list-denied` 同步改为 `forbidden`。Fly 的 `ResourceErrorKind::Denied` 不变。见 [sdui-forbidden-names](docs/UPGRADING.md#sdui-forbidden-names)。
+- Livecell runtime、Fly（含 SeaORM 数据服务与账户 service）与 host adapter 的日志 target 统一为 `kxed::livecell`，按模块路径 `kxed_livecell`、`kxed_livecell_fly`、`kxed_plugin_livecell` 写的过滤改成 `kxed::livecell`。见 [livecell-log-target](docs/UPGRADING.md#livecell-log-target)。
 
 ### 新增
 
@@ -673,6 +677,9 @@
 - `kxed::testing::TestRequest` 新增 `with_basic_auth`、`query`、`form`，与出站 `HttpRequest` 同名同参。
 - `Ws`、`ChannelCtx` 与 `TaskIdentity` 实现 `TenantSource`，WebSocket handler、频道规则与带发起方身份的 Task 直接把自己传给 `#[tenant]` 实体的读写；`TenantSource` 缺失时的编译错误改为 `` `X` is not a tenant source ``，并提示先传租户。见 [SeaORM plugin 的租户从哪里来](plugins/seaorm/README.md#租户从哪里来)。
 - Livecell 设计系统：`tokens.css` 补齐控件尺寸、药丸圆角、分隔线、向内焦点偏移、层级、忙碌延时、离场曲线、缩放与位移、循环周期 token，减少动态效果时一并归零；新增 `motion.css`（全仓仅有的六个关键帧与 `x-transition` class 对）与 `buttons.css`；页面导航不再整页变暗，往返超过 0.3 秒时视口顶端显示 2px 进度条；`cargo xtask code-shape` 拒绝组件 CSS 里的字面高度、阶梯外 rem 间距、时长、层级数字、十六进制颜色与自建关键帧。见 [SDUI 设计系统](docs/SDUI.md#设计系统)。
+- SDUI `RecordError::translated(message)`：与 Fly `ResourceError::translated` 对应的目录文案简写，按可重试错误构造，`message()` 取条目的英文。
+- Fly `ResourceError::from_validation(errors)`：把 `Validator::run_as` 的结果整张转成一个 `Invalid`，新建、编辑页与动作弹窗把 `field_errors()` 里每个字段的文案落到各自字段下方；fly-tenant 的 `orders::form::draft` 删掉手写的字段到文案对照表，一次退回全部不合格字段。
+- `LivecellPlugin::with_messages(&MESSAGES)`（需要 `sdui`）：应用文案只接一处，在 SDUI 与 Fly 内置目录上加入 `Builtin` 的源表，`ctx.t` 与 render 之外的 `MESSAGES` 取同一份；`Builtin::sources()` 返回构造时的源表。fly-tenant 删掉公开的 `SOURCES` 与第二处 `add_sources` 接线。
 
 ### 变更
 

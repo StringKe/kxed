@@ -1,10 +1,11 @@
 //! Resource 操作的失败面。打开页面时的失败按种类渲染结果页：找不到是 404，无权是 403，其余带返回或重试；
 //! 事件里的失败按种类发通知，输入非法落到字段上。错误文案会直接进页面，实现方不要把内部细节写进来。
-//! 无权在这一层叫 `Denied`，转成 runtime 的 `LiveError` 与 SDUI 的 `ViewState` 时跟随 HTTP 403 叫 `Forbidden`。
+//! 无权在这一层叫 `Denied`，转成 runtime 的 `LiveError`、SDUI 的 `ViewState` 与 `RecordError` 时跟随 HTTP 403 叫 `Forbidden`。
 
 use kxed_livecell_sdui::i18n::BuiltinMessage;
 use kxed_livecell_sdui::table::RecordError;
 use kxed_livecell_sdui::{ClosureCtx, LiveError, LiveErrorKind, Locale};
+use std::collections::BTreeMap;
 use std::fmt;
 
 /// 失败的种类。页面据此选结果页（`NotFound` 是 404 结果页，不是空态）或通知，产品据此决定要不要重试。
@@ -34,6 +35,7 @@ pub struct ResourceError {
     message: String,
     key: Option<BuiltinMessage>,
     field: Option<String>,
+    field_errors: BTreeMap<String, Vec<String>>,
 }
 
 impl ResourceError {
@@ -43,10 +45,20 @@ impl ResourceError {
             message: message.into(),
             key: None,
             field: None,
+            field_errors: BTreeMap::new(),
         }
     }
 
-    /// `new(kind, ..).with_builtin_message(message)` 的简写，`message()` 取目录条目的英文。
+    /// 服务端二次校验的结果（`Validator::run_as` 的返回值）转成 `Invalid`，全部不合格字段的文案一起退回表单；
+    /// 没有错误时返回 None。`field()` 是按字段名排序的第一个，文案是 `Validator` 求值时的语言。
+    pub fn from_validation(errors: BTreeMap<String, Vec<String>>) -> Option<Self> {
+        let first = errors.keys().next()?.clone();
+        let mut error = Self::operation(ResourceErrorKind::Invalid).on_field(first);
+        error.field_errors = errors;
+        Some(error)
+    }
+
+    /// `new(kind, ..).with_builtin_message(message)` 的简写，`message()` 取目录条目的英文，与 `RecordError::translated` 对应。
     /// service 里拿不到页面语言，应用的失败文案要翻译时用它。
     pub fn translated(kind: ResourceErrorKind, message: BuiltinMessage) -> Self {
         Self::new(kind, message.text(&Locale::en())).with_builtin_message(message)
@@ -140,6 +152,11 @@ impl ResourceError {
         self.field.as_deref()
     }
 
+    /// `from_validation` 带来的全部字段错误，键是字段名；其余构造器为空。
+    pub fn field_errors(&self) -> &BTreeMap<String, Vec<String>> {
+        &self.field_errors
+    }
+
     pub const fn is_not_found(&self) -> bool {
         matches!(self.kind, ResourceErrorKind::NotFound)
     }
@@ -230,7 +247,7 @@ impl From<ResourceError> for RecordError {
     fn from(error: ResourceError) -> Self {
         let record = match error.kind {
             ResourceErrorKind::Failed => Self::new(error.message),
-            ResourceErrorKind::Denied => Self::denied(error.message),
+            ResourceErrorKind::Denied => Self::forbidden(error.message),
             _ => Self::permanent(error.message),
         };
         match error.key {
@@ -244,7 +261,7 @@ impl From<ResourceError> for RecordError {
 /// `Conflict` 经 RecordError 往返后因此读作 `Invalid`。
 impl From<RecordError> for ResourceError {
     fn from(error: RecordError) -> Self {
-        let kind = if error.is_denied() {
+        let kind = if error.is_forbidden() {
             ResourceErrorKind::Denied
         } else if error.is_retryable() {
             ResourceErrorKind::Failed

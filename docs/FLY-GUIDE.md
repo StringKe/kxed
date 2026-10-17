@@ -2,6 +2,8 @@
 
 本教程从空目录做出一个文章后台 `newsroom`：列表、新建、详情、编辑和侧栏导航，再接上登录、租户与 session。第 1 到第 6 节的数据放在进程内存里，第 7 节换成 SQLite，并加入账户、租户与 session 存储。它使用独立 Fly 应用层，字段与布局由 SDUI 提供。完整行为见 [Fly 合同](FLY.md)。
 
+遇到不认识的名字（`MountReason`、`ViewState`、`DataScope`、`Builtin` 等）查 [术语表的 Livecell、SDUI 与 Fly](GLOSSARY.md#livecellsdui-与-fly)。
+
 本节的导入路径写成 facade 形式，适用于依赖 `kxed` crate 的应用。直接依赖 Livecell 各独立 crate 时按下表替换，其余不变。
 
 | facade 路径 | 直接依赖 crate 时的路径 | 内容 |
@@ -340,6 +342,8 @@ impl ResourceContract for Articles {
 }
 ```
 
+`record_label(record, locale)` 给详情页与编辑页页头的记录称呼。`locale` 是页面 mount 时按 cookie 与 `Accept-Language` 协商出的界面语言；单语言应用不用它，参数写成 `_locale`，多语言时按它取文案，写法见 [4. 跑起来](#4-跑起来) 末尾的界面语言说明。
+
 `list` 取列表的一页，`MemoryRecords` 在内存里完成搜索、排序与分页，适合一个租户的数据量能整页读回的场景。数据量大时改在 `list` 里调用 SeaORM 数据服务 `SeaOrmStore::list`；要树形子行与展开行时改为实现 `records`，返回 `SeaOrmStore::records` 这类数据源，见 [Fly 合同](FLY.md)。
 
 记录级的查看、编辑与删除可以直接复用应用为记录类型登记的 Policy：`self.app.record_access(viewer, &record).await` 按 Policy 的 `view`、`update`、`delete` 三个动作给出 `ResourceAccess`，`view` 为 `Decision::NotFound` 时返回 NotFound，匿名 viewer 得到 `ResourceAccess::none()`。`self.app` 是构造时交给 Resource 的 `LivecellPlugin::app_ctx()`。列表与新建没有记录，仍在 `id` 为 `None` 时由 `access` 自己给出。同一条规则因此只写在 Policy 里，JSON API 的 `ctx.authorize` 与 Fly 后台一起生效。
@@ -408,7 +412,7 @@ impl PanelAccess for PublicDemoAccess {
 #[kxed::main]
 async fn main() -> kxed::Result<()> {
     let articles = articles::Articles::new(store::Store::seed());
-    let plugin = LivecellPlugin::new().layout(Layout::new().styles([style!(file: "assets/app.css")]));
+    let plugin = LivecellPlugin::new().with_layout(Layout::new().styles([style!(file: "assets/app.css")]));
     Panel::new("newsroom", "/", Arc::new(PublicDemoAccess))
         .brand(Brand::make("Newsroom").url("/"))
         .page("/", "Dashboard", || home::Home)
@@ -418,7 +422,7 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-`Panel` 统一注册页面、生成导航、检查入口权限并转发内层组件的完整生命周期。应用不需要编写包装组件。`register` 失败必须终止启动，不能使用部分注册的路由。`LivecellPlugin::new()` 已装好 SDUI 的通知渲染器，`Article saved` 这类通知会自动消失、限条数并排队，关闭键按 page 语言显示；要换成自己的渲染器时调 `LivecellPlugin::notification_renderer`。`PublicDemoAccess` 只适合本节的公开临时数据，第 7 节换成按账户与租户判定的 `FlyAccounts`。
+`Panel` 统一注册页面、生成导航、检查入口权限并转发内层组件的完整生命周期。应用不需要编写包装组件。`register` 失败必须终止启动，不能使用部分注册的路由。`LivecellPlugin::new()` 已装好 SDUI 的通知渲染器，`Article saved` 这类通知会自动消失、限条数并排队，关闭键按 page 语言显示；要换成自己的渲染器时调 `LivecellPlugin::with_notification_renderer`。`PublicDemoAccess` 只适合本节的公开临时数据，第 7 节换成按账户与租户判定的 `FlyAccounts`。
 
 `#[kxed::main]` 建好 Tokio runtime，`App::new()` 不写配置代码也会读工作目录的配置文件与 `KXED__*` 环境变量。不写任何配置时进程监听 `127.0.0.1:8080`，日志与 plugin 报错都打到 stdout；其余缺省行为列在 [配置参考的进程缺省行为](CONFIGURATION.md#进程缺省行为)。
 
@@ -462,11 +466,19 @@ Back to Articles
 
 还没有文章时，列表位置显示 `No Articles yet` 空态和 `New Article` 入口；搜索没有结果时表格保留，空行提示 `No matching Articles` 并给出 `Clear filters`。打开不存在的 `/articles/999` 得到 404 结果页和 `Back to Articles`，无权访问得到 403 结果页，service 读取失败得到带 `Try again` 的错误结果页。
 
-按钮、页头、通知与校验文案由 Fly 与 SDUI 的内置目录给出，有 `en` 与 `zh-CN` 两种语言。默认只协商 `en`；要按浏览器语言显示中文时做三步：把 `fly::i18n::catalog()?.build()`（`kxed::plugins::livecell::fly`，预装 SDUI 与 Fly 内置文案，不需要 Panel 实例）交给 `LivecellPlugin::new().catalog(..)`；`LivecellPlugin` 缺省装的 SDUI 通知渲染器按 page 语言显示关闭键；再在 `config/livecell.toml` 的 `[i18n]` 写 `supported = ["en", "zh-CN"]`（要让中文作默认时再写 `default_locale = "zh-CN"`）。语言清单只写在配置里，`supported` 里有目录缺的语言时启动失败。登录、二次验证与账户页随同一份配置协商，文案同样来自 Fly 内置目录。
+按钮、页头、通知与校验文案由 Fly 与 SDUI 的内置目录给出，有 `en` 与 `zh-CN` 两种语言。默认只协商 `en`；要按浏览器语言显示中文时做三步：把 `fly::i18n::catalog()?.build()`（`kxed::plugins::livecell::fly`，预装 SDUI 与 Fly 内置文案，不需要 Panel 实例）交给 `LivecellPlugin::new().with_catalog(..)`；`LivecellPlugin` 缺省装的 SDUI 通知渲染器按 page 语言显示关闭键；再在 `config/livecell.toml` 的 `[i18n]` 写 `supported = ["en", "zh-CN"]`（要让中文作默认时再写 `default_locale = "zh-CN"`）。语言清单只写在配置里，`supported` 里有目录缺的语言时启动失败。登录、二次验证与账户页随同一份配置协商，文案同样来自 Fly 内置目录。
 
 上面这些只覆盖框架自带的文案，资源名、列名、字段名、输入说明与 service 退回的失败文案是应用自己写的，要中文界面时同样翻译：资源名实现 `localized_label(locale)` 与 `localized_plural_label(locale)`（`label()` 仍决定路由 `/articles`），列名与字段名传按 locale 取文案的闭包，service 失败用 `ResourceError::translated(kind, message)` 带上目录条目。
 
-应用的 FTL 只写一份，用 `include_str!` 编译进一张 `(locale, FTL)` 源表 `SOURCES`，再接两处。第一处声明 `static MESSAGES: LazyLock<Builtin> = LazyLock::new(|| Builtin::new(SOURCES).expect(..))`：资源名与失败文案在 render 之外生成，用 `MESSAGES.text(locale, key)` 与 `MESSAGES.message(key)` 取；列名与字段名传 `MESSAGES.label(key)`。第二处把同一张表交给 runtime：`LivecellPlugin::new().catalog(fly::i18n::catalog()?.add_sources(SOURCES)?.build())`，组件里的 `ctx.t(key)` 因此也取得到应用 key，不交时它原样返回 key。
+应用的 FTL 只写一份，用 `include_str!` 编译进一份 `static MESSAGES: LazyLock<Builtin> = LazyLock::new(|| Builtin::new(&[("en", EN_FTL), ("zh-CN", ZH_CN_FTL)]).expect(..))`，再在 `main` 里接一处：`LivecellPlugin::new().with_messages(&MESSAGES)?`。它装好 SDUI 与 Fly 的内置文案和这份应用文案，代替上一段的 `with_catalog(fly::i18n::catalog()?.build())`。之后应用文案都从 `MESSAGES` 取，按文案在哪里变成字符串选方法：
+
+| 用在哪里 | 写法 |
+| --- | --- |
+| 列名、字段名、输入说明、品牌名这类组件属性 | `MESSAGES.label(key)`，render 时按页面语言解析 |
+| service 退回的失败 | `ResourceError::translated(kind, MESSAGES.message(key))`，带着目录条目到页面再解析 |
+| 已经拿到 locale 的地方，如 `localized_label(locale)` 与 `record_label(record, locale)` | `MESSAGES.text(locale, key)` |
+
+自己写 `LiveComponent::render` 时，`ctx.t(key)` 取到的也是这同一份文案。
 
 同一个应用还有普通 JSON handler 时，`I18nPlugin` 读 `i18n.dir` 下的 `<locale>/*.ftl`。把 `SOURCES` 的 `include_str!` 指向这个目录里的文件，两边就共用同一组 FTL。两份语言清单各管一边：`i18n.supported` 管 handler，`livecell.i18n.supported` 管页面与账户页，两者缺省不同（`[]` 与 `["en"]`），要同一组语言时两处写同一个列表。完整接线见 [fly-tenant](../examples/fly-tenant/README.md) 与 [Fly 合同](FLY.md#界面语言)。
 
@@ -524,7 +536,16 @@ Back to Articles
 
 本教程不写 `validator()` 与 `dehydrator()`：标题的 `Rule::required()` 与 `min_length(3)` 在服务端照样执行，浏览器多塞的键（例如 `role`）进不了 `create` 与 `update`。`.child(Html)` 里预先渲染好的字段不在派生范围内。要多校验或少收一个字段时，在 `Validator` 与 `Dehydrator` 上用 `field` 追加或替换字段、用 `without` 去掉字段，派生规则见 [Fly 合同的 Resource 与页面](FLY.md#resource-与页面)。
 
-表单规则之外的服务端二次校验（唯一性以外的业务约束、跨字段关系）在 service 里做，失败时返回 `ResourceError::invalid(message).on_field(name)`。文案只落在该字段下方，不另发通知，表单与输入保留；不标字段的错误与其他服务错误显示在提交按钮上方的常驻提示里，下一次提交时清除。唯一约束冲突仍用 `ResourceError::conflict`。service 也会被表单以外的入口调用（种子、运维命令、测试），写入前要跑字段规则时用 `Validator::from_schema(Self::form()).run(data)` 复用字段上的同一组 `Rule`，不在 service 里再写一遍上限；[fly-tenant](../examples/fly-tenant/README.md) 的 `orders::form::draft` 就这样把第一个不合格的字段转成带 `on_field` 的 `Invalid` 错误。
+表单规则之外的服务端二次校验（唯一性以外的业务约束、跨字段关系）在 service 里做，失败时返回 `ResourceError::invalid(message).on_field(name)`。文案只落在该字段下方，不另发通知，表单与输入保留；不标字段的错误与其他服务错误显示在提交按钮上方的常驻提示里，下一次提交时清除。唯一约束冲突仍用 `ResourceError::conflict`。service 也会被表单以外的入口调用（种子、运维命令、测试），写入前要跑字段规则时复用字段上的同一组 `Rule`，不在 service 里再写一遍上限：
+
+```rust
+let errors = Validator::from_schema(Self::form()).run_as(data, viewer, RenderOperation::Event);
+if let Some(error) = ResourceError::from_validation(errors) {
+    return Err(error);
+}
+```
+
+`run_as` 收 service 拿到的同一个 `viewer`，按 viewer 显隐的字段与表单得出同一结论。`ResourceError::from_validation` 把全部不合格字段一次退回，表单里每个字段下方各显示自己的文案；文案是 `Validator` 的内置英文，表单入口在调用 service 之前已经按页面语言校验过同一组规则，这一步只拦表单以外的入口。[fly-tenant](../examples/fly-tenant/README.md) 的 `orders::form::draft` 就是这种写法。
 
 ## 6. 生命周期与部署
 
@@ -877,7 +898,7 @@ use kxed::prelude::*;
 
 #[kxed::main]
 async fn main() -> kxed::Result<()> {
-    let livecell = LivecellPlugin::new().layout(Layout::new().styles([style!(file: "assets/app.css")]));
+    let livecell = LivecellPlugin::new().with_layout(Layout::new().styles([style!(file: "assets/app.css")]));
     let pages = livecell.runtime();
     let accounts = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/articles")?.panels(move |ready| {
         let store = store::Store::new(ready.connection(), ready.accounts());

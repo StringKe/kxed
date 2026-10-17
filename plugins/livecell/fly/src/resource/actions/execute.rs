@@ -1,7 +1,7 @@
 use super::{ActionScope, ActionState, ActionTarget, ResourceAction};
 use crate::i18n;
 use crate::resource::access::authorize_bounded;
-use crate::resource::feedback::notify_error;
+use crate::resource::feedback::{add_field_errors, notify_error};
 use crate::{ResourceContract, ResourceError, ResourceErrorKind};
 use kxed_livecell_sdui::table::MAX_PER_PAGE;
 use kxed_livecell_sdui::{modal_field, modal_scope, ComponentEvent, ComponentOperation, EventCtx};
@@ -77,11 +77,14 @@ impl ActionState {
             .run_action(ctx.viewer(), &action.name, &target, &data)
             .await
         {
-            let path = match (error.kind(), error.field()) {
-                (ResourceErrorKind::Invalid, Some(field)) => modal_field(&key, field),
-                _ => modal_scope(&key),
-            };
-            ctx.add_error(path, error.localized_message(&self.locale));
+            let message = error.localized_message(&self.locale);
+            match (error.kind(), error.field()) {
+                (ResourceErrorKind::Invalid, Some(field)) => {
+                    let path = |name: &str| modal_field(&key, name);
+                    add_field_errors(ctx, &error, path, field, message);
+                }
+                _ => ctx.add_error(modal_scope(&key), message),
+            }
             return Err(error);
         }
         Ok(true)

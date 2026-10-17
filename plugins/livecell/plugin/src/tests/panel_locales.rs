@@ -5,6 +5,7 @@ use axum::Router;
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_livecell::{Locale, Viewer};
 use kxed_livecell_fly::{Panel, PanelAccess};
+use kxed_livecell_sdui::i18n::Builtin;
 use serde_json::json;
 use std::sync::Arc;
 
@@ -28,7 +29,7 @@ async fn boot(
         .catalog("zh-CN", "app-title = 订单")
         .build_catalog()
         .unwrap();
-    let livecell = LivecellPlugin::new().catalog(catalog);
+    let livecell = LivecellPlugin::new().with_catalog(catalog);
     let runtime = livecell.runtime();
     let running = PluginHarness::new()
         .config_override("livecell.forward.enabled", json!("false"))
@@ -55,6 +56,30 @@ async fn the_configured_default_and_set_select_from_the_panel_catalog() {
     let (mut running, runtime) = boot("en", &["en"]).await.unwrap();
     assert_eq!(runtime.default_locale(), Locale::en());
     assert_eq!(runtime.supported_locales(), [Locale::en()]);
+    running.shutdown().await.unwrap();
+}
+
+/// 应用只交一份 `Builtin`：runtime 目录同时带内置文案与应用文案，render 里的 `ctx.t` 与 render 外取到同一份。
+#[tokio::test]
+async fn the_application_messages_reach_the_runtime_through_one_call() {
+    static MESSAGES: std::sync::LazyLock<Builtin> = std::sync::LazyLock::new(|| {
+        Builtin::new(&[("en", "app-title = Orders"), ("zh-CN", "app-title = 订单")]).unwrap()
+    });
+    let livecell = LivecellPlugin::new().with_messages(&MESSAGES).unwrap();
+    let runtime = livecell.runtime();
+    let mut running = PluginHarness::new()
+        .config_override("livecell.forward.enabled", json!("false"))
+        .config_override("livecell.i18n.supported", json!(["en", "zh-CN"]))
+        .plugin(livecell)
+        .boot_http(Router::new(), None)
+        .await
+        .unwrap();
+    let catalog = runtime.catalog().unwrap();
+    assert_eq!(catalog.message(&zh(), "fly-save"), "保存");
+    assert_eq!(
+        catalog.message(&zh(), "app-title"),
+        MESSAGES.text(&zh(), "app-title")
+    );
     running.shutdown().await.unwrap();
 }
 

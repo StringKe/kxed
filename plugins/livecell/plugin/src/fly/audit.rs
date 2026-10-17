@@ -27,7 +27,11 @@ impl RecordAudit for FlyRecordAudit {
             (None, Some(_)) => Err("viewer subject has no guard".to_string()),
         };
         let stamp = stamp.map_err(|reason| {
-            tracing::warn!(%reason, "Fly record audit rejected the viewer");
+            tracing::warn!(
+                target: "kxed::livecell",
+                %reason,
+                "Fly record audit rejected the viewer"
+            );
             ResourceError::failed("The acting user cannot be recorded")
         })?;
         let actor_id = match stamp.id {

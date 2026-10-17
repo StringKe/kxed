@@ -1,5 +1,7 @@
 //! `LivecellPlugin` 的构造与链式配置；lifecycle 实现在 crate 根。
 
+#[cfg(feature = "sdui")]
+use crate::I18nError;
 use crate::{
     Catalog, Layout, LiveComponent, LivecellAppCtx, LivecellLimits, LivecellPlugin,
     LivecellRuntime, MountError, NotificationRenderer, TopicAuthorizer, UploadHandler,
@@ -11,16 +13,16 @@ const DEFAULT_ENDPOINT: &str = "/_livecell";
 
 impl LivecellPlugin {
     pub fn new() -> Self {
-        Self::with_runtime(LivecellRuntime::default())
+        Self::from_runtime(LivecellRuntime::default())
     }
 
     /// 按给定的 page、连接与上传上限构造；上限不合法时返回原因。
     pub fn limits(limits: LivecellLimits) -> Result<Self, String> {
-        Ok(Self::with_runtime(LivecellRuntime::with_limits(limits)?))
+        Ok(Self::from_runtime(LivecellRuntime::with_limits(limits)?))
     }
 
-    /// 开了 `sdui` 时缺省装 SDUI 的通知渲染器，页面资产里已带它的样式；之后链式调用的 `notification_renderer` 覆盖它。
-    fn with_runtime(runtime: LivecellRuntime) -> Self {
+    /// 开了 `sdui` 时缺省装 SDUI 的通知渲染器，页面资产里已带它的样式；之后链式调用的 `with_notification_renderer` 覆盖它。
+    fn from_runtime(runtime: LivecellRuntime) -> Self {
         #[cfg(feature = "sdui")]
         runtime.notification_renderer(kxed_livecell_sdui::notification_renderer());
         Self {
@@ -35,42 +37,58 @@ impl LivecellPlugin {
     }
 
     /// 文案目录。build 期与 `livecell.i18n.*` 一起装入 runtime，`supported` 的每一项都要在目录里。
-    pub fn catalog(mut self, catalog: Catalog) -> Self {
+    pub fn with_catalog(mut self, catalog: Catalog) -> Self {
         self.catalog = Some(catalog);
         self
+    }
+
+    /// 应用文案的唯一接线：目录是组件库内置文案（开了 `fly` 时含 Fly）加上 `messages` 的源表，
+    /// render 里的 `ctx.t` 与 render 之外的 `messages` 因此取同一份；与 `with_catalog` 二选一，后调用的生效。
+    #[cfg(feature = "sdui")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "sdui")))]
+    pub fn with_messages(
+        self,
+        messages: &kxed_livecell_sdui::i18n::Builtin,
+    ) -> Result<Self, I18nError> {
+        #[cfg(feature = "fly")]
+        let builtin = kxed_livecell_fly::i18n::catalog()?;
+        #[cfg(not(feature = "fly"))]
+        let builtin = kxed_livecell_sdui::i18n::catalog()?;
+        let catalog = builtin.add_sources(&messages.sources())?.build();
+        Ok(self.with_catalog(catalog))
     }
 
     /// 用 `ObjectStorePlugin` 提供的存储建 `ObjectStoreUploads` 作为 UploadHandler，并放进 AppState
     /// 供业务读取与签名下载；没有注册 `ObjectStorePlugin` 或 `livecell.uploads.prefix` 非法时启动失败。
     #[cfg(feature = "object-store")]
     #[cfg_attr(docsrs, doc(cfg(feature = "object-store")))]
-    pub fn object_store_uploads(mut self) -> Self {
+    pub fn with_object_store_uploads(mut self) -> Self {
         self.object_store_uploads = true;
         self
     }
 
-    pub fn endpoint(mut self, endpoint: impl Into<String>) -> Self {
+    pub fn with_endpoint(mut self, endpoint: impl Into<String>) -> Self {
         self.endpoint = endpoint.into();
         self.layout = self.layout.endpoint(self.endpoint.clone());
         self
     }
 
-    pub fn layout(mut self, layout: Layout) -> Self {
+    pub fn with_layout(mut self, layout: Layout) -> Self {
         self.layout = layout.endpoint(self.endpoint.clone());
         self
     }
 
-    pub fn notification_renderer(self, renderer: NotificationRenderer) -> Self {
+    pub fn with_notification_renderer(self, renderer: NotificationRenderer) -> Self {
         self.runtime.notification_renderer(renderer);
         self
     }
 
-    pub fn topic_authorizer(self, authorizer: TopicAuthorizer) -> Self {
+    pub fn with_topic_authorizer(self, authorizer: TopicAuthorizer) -> Self {
         self.runtime.topic_authorizer(authorizer);
         self
     }
 
-    pub fn upload_handler(self, handler: UploadHandler) -> Self {
+    pub fn with_upload_handler(self, handler: UploadHandler) -> Self {
         self.runtime.upload_handler(handler);
         self
     }
@@ -130,7 +148,7 @@ mod tests {
 
     #[test]
     fn the_route_table_follows_a_custom_endpoint() {
-        let routes = LivecellPlugin::new().endpoint("/live").route_table();
+        let routes = LivecellPlugin::new().with_endpoint("/live").route_table();
         let paths: Vec<(&str, RouteKind)> = routes
             .iter()
             .map(|route| (route.path.as_str(), route.kind))

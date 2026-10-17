@@ -127,7 +127,10 @@ impl Drop for UploadCleanup {
             return;
         }
         let Ok(handle) = tokio::runtime::Handle::try_current() else {
-            tracing::warn!("Livecell upload cleanup skipped outside a Tokio runtime");
+            tracing::warn!(
+                target: "kxed::livecell",
+                "Livecell upload cleanup skipped outside a Tokio runtime"
+            );
             return;
         };
         let pending = Arc::new(Mutex::new(Some(PendingCleanup {

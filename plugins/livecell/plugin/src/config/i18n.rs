@@ -1,4 +1,4 @@
-//! `livecell.i18n.*`：默认语言与可协商的语言集合。目录由应用经 `LivecellPlugin::catalog` 提供，
+//! `livecell.i18n.*`：默认语言与可协商的语言集合。目录由应用经 `LivecellPlugin::with_catalog` 提供，
 //! 集合里的每一项都必须在目录里，`config check` 预检与 build 用同一判定拒绝缺目录的语言。
 
 use super::config_error;

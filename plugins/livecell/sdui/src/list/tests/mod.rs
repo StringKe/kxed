@@ -154,7 +154,7 @@ async fn a_retryable_failure_is_an_alert_with_a_retry_link_to_the_same_address()
 }
 
 #[tokio::test]
-async fn a_denied_list_never_calls_the_source_and_shows_no_records_or_retry() {
+async fn a_forbidden_list_never_calls_the_source_and_shows_no_records_or_retry() {
     let calls = Arc::new(AtomicUsize::new(0));
     let counter = Arc::clone(&calls);
     let source = record_loader(move |_query| {
@@ -163,19 +163,19 @@ async fn a_denied_list_never_calls_the_source_and_shows_no_records_or_retry() {
     });
     let mut state = ListState::new("people", source);
     state.read_location("/people", None);
-    state.deny("");
+    state.forbid("");
     state.load().await;
     let html = people_list(&state).selectable().render().into_string();
 
     assert_eq!(calls.load(Ordering::SeqCst), 0);
-    assert!(html.contains("data-list-state=\"denied\""));
-    assert!(html.contains("class=\"kxed-list-state kxed-list-denied\""));
+    assert!(html.contains("data-list-state=\"forbidden\""));
+    assert!(html.contains("class=\"kxed-list-state kxed-list-forbidden\""));
     assert!(html.contains("You do not have permission to view this list"));
     assert!(!html.contains("role=\"alert\""));
     assert!(!html.contains("Retry"));
     assert!(!html.contains("kxed-list-toolbar"));
 
-    state.deny("Ask an owner for access");
+    state.forbid("Ask an owner for access");
     assert!(people_list(&state)
         .render()
         .into_string()

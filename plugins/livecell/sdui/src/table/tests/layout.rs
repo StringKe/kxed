@@ -162,9 +162,9 @@ async fn fixed_columns_stick_with_accumulated_offsets_inside_a_scrolling_region(
 }
 
 #[tokio::test]
-async fn a_denied_load_renders_its_own_state_instead_of_the_empty_state() {
+async fn a_forbidden_load_renders_its_own_state_instead_of_the_empty_state() {
     let source = record_loader(|_| async {
-        Err::<RecordPage, _>(RecordError::denied("Ask an owner for access"))
+        Err::<RecordPage, _>(RecordError::forbidden("Ask an owner for access"))
     });
     let mut state = TableState::new("users", source);
     state.load().await;
@@ -172,9 +172,9 @@ async fn a_denied_load_renders_its_own_state_instead_of_the_empty_state() {
         Table::make(&state)
             .column(TextColumn::make("name"))
             .empty_message("No users yet")
-            .denied_heading("Restricted"),
+            .forbidden_heading("Restricted"),
     );
-    assert!(page.contains("data-state=\"denied\""));
+    assert!(page.contains("data-state=\"forbidden\""));
     assert!(page.contains(">Restricted</p>"));
     assert!(page.contains("Ask an owner for access"));
     assert!(!page.contains("No users yet"));
@@ -185,7 +185,7 @@ async fn a_denied_load_renders_its_own_state_instead_of_the_empty_state() {
     empty.load().await;
     let page = html(Table::make(&empty).column(TextColumn::make("name")));
     assert!(page.contains("data-state=\"empty\""));
-    assert!(!page.contains("data-state=\"denied\""));
+    assert!(!page.contains("data-state=\"forbidden\""));
 }
 
 #[tokio::test]

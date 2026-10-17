@@ -46,7 +46,7 @@ async fn uploads_parked_in_a_slow_handler_leave_command_admission_free() {
             })
         }
     });
-    let livecell = plugin().upload_handler(handler);
+    let livecell = plugin().with_upload_handler(handler);
     let runtime = livecell.runtime();
     let mut running = PluginHarness::new()
         .state(ScriptedMesh::clustered().installed())

@@ -151,7 +151,7 @@ Livecell 的 WebSocket 回执与 HTTP 命令响应里的 `error.code`（`page_go
 | `kxed::config` | 配置加载报告 `configuration loaded` 与 `config.strict = false` 时的逐段 warn |
 | `kxed::plugin` | 启动回滚、停机收尾、命令进程的 Plugin 生命周期与 Plugin 托管任务 |
 | `kxed::runtime` | 监听启动、暴露策略与 TLS 证书重载，以及 Livecell 与 Fly 按来源计数时的代理部署提示 |
-| `kxed::livecell` | Livecell 运行期与 host adapter 的大部分日志，包括 mount、命令超时、上传与跨节点转发 |
+| `kxed::livecell` | `plugins/livecell` 下 runtime、SDUI、Fly（含 SeaORM 数据服务与账户 service）与 host adapter 的全部日志，包括 mount、重挂、组件回收、命令超时、上传与跨节点转发；只有上面 `kxed::runtime` 那条代理部署提示例外 |
 | `kxed::mailbox` | mailbox 的 ask 无路由拒绝与入站 drain 超时 |
 | `kxed::webhook` | 配置了 `webhooks.<name>` 却没有登记来源的提示 |
 | `kxed::stat` | `stat` 命令读不到 `server.addr_file`、改用管理端口 |
@@ -261,7 +261,7 @@ placement 是跨 Fabric 与 Resident 的独立域：Resident 侧指标前缀 `kx
 | `Size`、`OverlaySize`、`columns_sm`、`columns_md`、`columns_lg`、`column_span_sm`、`column_span_md`、`column_span_lg` | 公开名字不缩写；分类枚举带域前缀 | `Size` 是 kxed 自己的控件四档 `Xs`、`Sm`、`Md`、`Lg`，与 Mantine 错开一档（kxed `Sm` 是 Mantine `xs`），对照见 [SDUI 尺寸体系](SDUI.md#尺寸体系)；`OverlaySize` 是 Modal 与 Drawer 的另一套宽度阶梯 `Sm`、`Md`、`Lg`、`Xl`、`Full`；两者的变体名与 `data-kxed-size` 的取值一一对应。`_sm`、`_md`、`_lg` 后缀是 `layout.css` 的三档断点（30rem、48rem、64rem），不是尺寸档；facade 只在 `kxed::plugins::livecell::sdui` 下导出 |
 | `AccountService` | 一个概念只用一个名字 | livecell-boundary 规则直接点名 Fly 的账户 service 契约 |
 | `kxed::command::{Table, Record}` | workspace 内不出现两个同名的公开类型 | 命令输出的表与行和 SDUI 的 `Table`、`Record` 同名不同义，分属运维命令与页面两个导入面，登记在 [GLOSSARY 的多义词](GLOSSARY.md#table-与-record) |
-| `Denied`、`Forbidden` | 一个概念只用一个名字 | Fly 业务层叫 `Denied`（`ResourceErrorKind::Denied`、`RecordError::denied`），runtime 与 SDUI 跟随 HTTP 403 叫 `Forbidden`（`LiveError::forbidden`、`ViewState::Forbidden`、`ResultView::forbidden`），转换点是 `plugins/livecell/fly/src/resource/error.rs` 的两个 `From`，见 [GLOSSARY 的多义词](GLOSSARY.md#denied-与-forbidden) |
+| `Denied`、`Forbidden` | 一个概念只用一个名字 | Fly 业务层叫 `Denied`（`ResourceErrorKind::Denied`、`ResourceError::denied`），runtime 与 SDUI 跟随 HTTP 403 叫 `Forbidden`（`LiveError::forbidden`、`ViewState::Forbidden`、`ResultView::forbidden`、SDUI 表格的 `RecordError::forbidden`、`ListState::forbid`，class、`data-state` 与 `sdui-*` 文案 key 同样写 `forbidden`），转换点是 `plugins/livecell/fly/src/resource/error.rs` 的四个 `From`，见 [GLOSSARY 的多义词](GLOSSARY.md#denied-与-forbidden) |
 | `tasks`、`residents`、`health_checks`、`webhooks`、`templates`、`static_files` | 配置段名用 crate 的域名词 | 已发布的段名，统一单复数的改动量大而收益小 |
 | `kxed_placement_`、`kxed_fabric_placement_`、`KxedPlacement` | 指标与告警的域取 crate 域名词 | placement 是跨 Fabric 与 Resident 的独立域，见第 7 节 |
 | `insert`、`remove`、`flush`、`invalidate`、`put`、`head` | 删除与读取动词按语义选 | 包装 tower-sessions、moka、object_store 的 handle 沿用上游动词 |

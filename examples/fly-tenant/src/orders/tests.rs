@@ -221,7 +221,7 @@ fn a_tenant_the_viewer_does_not_belong_to_grants_nothing() {
             .load(&TableQuery::new())
             .await
             .unwrap_err();
-        assert!(refused.is_denied());
+        assert!(refused.is_forbidden());
         assert_eq!(total(&orders, &viewer(&people.alice, "acme")).await, 0);
     });
 }
@@ -268,39 +268,33 @@ fn resubmitting_the_same_reference_returns_the_existing_order() {
     });
 }
 
-/// 输入框下的说明与服务端退回的文案写的是校验规则用的同一组上限，退回文案按页面语言显示。
+/// 输入框下的说明写的是校验规则用的同一组上限；服务端校验一次退回全部不合格的字段。
 #[test]
-fn form_hints_and_service_failures_state_the_enforced_limits() {
+fn form_hints_state_the_enforced_limits_and_the_service_returns_every_failing_field() {
     use super::form::{draft, MAX_AMOUNT, MAX_REFERENCE_CHARS, MAX_TITLE_CHARS};
     use crate::i18n::MESSAGES;
     let zh = Locale::parse("zh-CN").unwrap();
     let limits = [
-        ("order-reference", MAX_REFERENCE_CHARS.to_string()),
-        ("order-title", MAX_TITLE_CHARS.to_string()),
-        ("order-amount", MAX_AMOUNT.to_string()),
+        ("order-reference-hint", MAX_REFERENCE_CHARS.to_string()),
+        ("order-title-hint", MAX_TITLE_CHARS.to_string()),
+        ("order-amount-hint", MAX_AMOUNT.to_string()),
+        ("order-amount-invalid", MAX_AMOUNT.to_string()),
     ];
     for locale in [Locale::en(), zh.clone()] {
-        for (field, limit) in &limits {
-            for key in [format!("{field}-hint"), format!("{field}-invalid")] {
-                let message = MESSAGES.text(&locale, &key);
-                assert!(message.contains(limit.as_str()), "{key}: {message}");
-            }
+        for (key, limit) in &limits {
+            let message = MESSAGES.text(&locale, key);
+            assert!(message.contains(limit.as_str()), "{key}: {message}");
         }
     }
-    let rejected = draft(&json!({"reference": "A 1", "title": "t", "amount": 1})).unwrap_err();
-    assert_eq!(rejected.field(), Some("reference"));
-    assert_eq!(
-        rejected.message(),
-        MESSAGES.text(&Locale::en(), "order-reference-invalid")
-    );
-    assert_eq!(
-        rejected.localized_message(&zh),
-        MESSAGES.text(&zh, "order-reference-invalid")
-    );
+    let viewer = Viewer::anonymous();
     let long_title = "t".repeat(MAX_TITLE_CHARS + 1);
-    let rejected = draft(&json!({"reference": "A-1", "title": long_title, "amount": 1}));
-    assert_eq!(rejected.unwrap_err().field(), Some("title"));
-    let accepted = draft(&json!({"reference": "A-1", "title": "t", "amount": "7"})).unwrap();
+    let both = json!({"reference": "A 1", "title": long_title, "amount": 1});
+    let rejected = draft(&viewer, &both).unwrap_err();
+    assert_eq!(rejected.kind(), ResourceErrorKind::Invalid);
+    let fields: Vec<&str> = rejected.field_errors().keys().map(String::as_str).collect();
+    assert_eq!(fields, ["reference", "title"]);
+    let accepted = json!({"reference": "A-1", "title": "t", "amount": "7"});
+    let accepted = draft(&viewer, &accepted).unwrap();
     assert_eq!(accepted.amount, 7);
     assert_eq!(Orders::localized_plural_label(&zh), "订单");
 }

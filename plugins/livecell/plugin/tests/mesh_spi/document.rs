@@ -13,8 +13,8 @@ use tower::ServiceExt;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_first_document_that_fails_to_render_releases_the_mounted_page() {
-    let livecell =
-        plugin().layout(Layout::new().with_body(|body| body.retain(|slot| slot.name != "main")));
+    let livecell = plugin()
+        .with_layout(Layout::new().with_body(|body| body.retain(|slot| slot.name != "main")));
     let runtime = livecell.runtime();
     let mut running = PluginHarness::new()
         .state(ScriptedMesh::clustered().installed())

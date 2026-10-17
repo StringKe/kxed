@@ -2,7 +2,7 @@
 
 `kxed-livecell-sdui` 是类似 Flux UI 的通用组件库，提供字段、布局、动作、表格、详情、仪表盘和页面外壳，可以脱离 Fly 使用。组件只消费 [Livecell runtime](LIVECELL.md) 的生命周期、HTML、字段存储和事件，不执行 SQL 或业务 service。SDUI 不持有 Resource、账户权限、租户流程或后台专用设计；这些由基于 SDUI 的 [Fly](FLY.md) 应用层组织。
 
-依赖方式见 [SDUI README](../plugins/livecell/sdui/README.md)，自定义组件见 [扩展指南](LIVECELL-COMPONENT.md)。
+依赖方式见 [SDUI README](../plugins/livecell/sdui/README.md)，自定义组件见 [扩展指南](LIVECELL-COMPONENT.md)。遇到不认识的名字查 [术语表的 Livecell、SDUI 与 Fly](GLOSSARY.md#livecellsdui-与-fly)。
 
 ## Schema 与求值
 
@@ -233,9 +233,9 @@ impl RecordSource for Users {
 
 游标只是查询边界，不是授权凭证，也不提供加密。内存和 SeaORM 游标包含查询条件及排序值，限制为 16 KiB，解析失败或查询不匹配时拒绝加载。数据源仍必须在每次加载时应用可信 scope。删除边界记录不会使下一页失效，但并发修改排序字段可能移动记录；游标不提供跨请求的数据快照保证。自定义 service 可以使用自己的 token 格式。
 
-`RecordError` 的文案原样显示给最终用户，表格不记录日志。组件库或应用的错误可以用 `with_builtin_message(builtin.message(key))` 带上一份 `Builtin` 目录的条目，表格在 render 时按 page locale 显示 `localized_message_in(ctx)`，`message()` 仍是给日志用的原文；render 之外已知 locale 时用 `localized_message(locale)`。Fly 的 `ResourceError` 有同名同义的一组方法，两者互相转换时带着目录条目。数据源自己记录内部错误，再返回不含 SQL、连接串或堆栈的固定文案。`load` 遇到可重试错误时保留上一页记录并额外渲染一行 `role="alert"` 的错误。`RecordError::permanent` 包含权限拒绝，表格会清空记录、总数、分组、展开行数据和选中集合，即使启用了 `keep_selection_on_reload`。后续成功加载可以恢复记录，但只有新的选择事件才能恢复选中集合。`RecordError::denied` 是永久错误的一种，表格只渲染 `data-state="denied"` 的无权限行（`denied_heading` 加错误文案），不再显示空态或错误行。
+`RecordError` 的文案原样显示给最终用户，表格不记录日志。组件库或应用的错误可以用 `with_builtin_message(builtin.message(key))` 带上一份 `Builtin` 目录的条目（`RecordError::translated(builtin.message(key))` 是可重试错误的简写，`message()` 取条目的英文），表格在 render 时按 page locale 显示 `localized_message_in(ctx)`，`message()` 仍是给日志用的原文；render 之外已知 locale 时用 `localized_message(locale)`。Fly 的 `ResourceError` 有同名同义的一组方法，两者互相转换时带着目录条目。数据源自己记录内部错误，再返回不含 SQL、连接串或堆栈的固定文案。`load` 遇到可重试错误时保留上一页记录并额外渲染一行 `role="alert"` 的错误。`RecordError::permanent` 包含权限拒绝，表格会清空记录、总数、分组、展开行数据和选中集合，即使启用了 `keep_selection_on_reload`。后续成功加载可以恢复记录，但只有新的选择事件才能恢复选中集合。`RecordError::forbidden` 是永久错误的一种，表格只渲染 `data-state="forbidden"` 的无权限行（`forbidden_heading` 加错误文案），不再显示空态或错误行。
 
-表体按状态区分四种行，都带 `data-state`：尚未取回任何一页时渲染 `skeleton_rows` 行骨架（`loading`，第一行带 `loading_label` 读屏提示），取数成功但没有记录时渲染空态（`empty`），读取失败渲染错误行（`error`），无权限渲染 `denied`。可重试错误的错误行带一个重试按钮，点击发出 `TableState::reload_action()`（`$table.<表>.$reload`），`apply_event` 见到它按原查询返回 `Reload`，按钮在往返期间由 runtime 写 `aria-busy`；永久错误重试只会得到同样结果，错误行只有文案。已有数据时重新取数不清空表体，只在滚动区上叠一层半透明遮罩，旧数据保持可读：浏览器在请求往返期间给触发控件（翻页、排序、导航时是页面根）写 `data-kxed-busy="true"`，服务端在 `Loading` 状态下带着上一页渲染时给外层写 `aria-busy="true"`，两者都触发遮罩，遮罩在 `--kxed-delay-busy` 之后才淡入，短往返看不到闪烁。
+表体按状态区分四种行，都带 `data-state`：尚未取回任何一页时渲染 `skeleton_rows` 行骨架（`loading`，第一行带 `loading_label` 读屏提示），取数成功但没有记录时渲染空态（`empty`），读取失败渲染错误行（`error`），无权限渲染 `forbidden`。可重试错误的错误行带一个重试按钮，点击发出 `TableState::reload_action()`（`$table.<表>.$reload`），`apply_event` 见到它按原查询返回 `Reload`，按钮在往返期间由 runtime 写 `aria-busy`；永久错误重试只会得到同样结果，错误行只有文案。已有数据时重新取数不清空表体，只在滚动区上叠一层半透明遮罩，旧数据保持可读：浏览器在请求往返期间给触发控件（翻页、排序、导航时是页面根）写 `data-kxed-busy="true"`，服务端在 `Loading` 状态下带着上一页渲染时给外层写 `aria-busy="true"`，两者都触发遮罩，遮罩在 `--kxed-delay-busy` 之后才淡入，短往返看不到闪烁。
 
 每张表以表名为前缀独占一组 URL 键：
 
@@ -439,7 +439,7 @@ Widgets::make()
 
 以下组件与 Infolist 遵守同样的边界：render 同步，数据在 `mount`、event 或只读 `query` 里取好，组件自己不取数。
 
-`List` 是 ProList 形态的记录列表，数据来源复用表格的 `RecordSource`。`ListState::new(name, source)` 持有查询、记录与 `LoadStatus`，组件在 `mount` 与 event 里调用 `read_location(path, query)` 再 `load().await`，URL 参数与同名 Table 同形，Navigate 与 Remount 因此回到同一页。分页默认是上一页、下一页与 `aria-current` 页码；`load_more()` 改成「加载更多」，已展开的页数写进 `<name>_more` 查询参数，最多 `MAX_MORE_PAGES` 页，重挂时一次取回。每条记录由 `avatar`、`title` 与 `url`、`description`、`content`、`extra`、`actions` 组成，`grid` 与 `grid_sm|md|lg` 按断点铺成卡片网格，`bordered` 画分隔线。`bulk_actions` 打开多选：勾选集合写在 field store 的 `$list.<name>.selected`，选中非空时批量动作渲染在 `ActionBar` 里，handler 用 `selection(store)` 读取、`clear_selection` 清空，重新取数后只保留仍在当前页的 key。加载中、空、错误与权限拒绝是四个互斥状态：`deny(message)` 由组件在权限检查失败时调用，错误态保留已取回的记录并在可重试时给出重试链接，文案全部经 `ListTexts` 可替换。
+`List` 是 ProList 形态的记录列表，数据来源复用表格的 `RecordSource`。`ListState::new(name, source)` 持有查询、记录与 `LoadStatus`，组件在 `mount` 与 event 里调用 `read_location(path, query)` 再 `load().await`，URL 参数与同名 Table 同形，Navigate 与 Remount 因此回到同一页。分页默认是上一页、下一页与 `aria-current` 页码；`load_more()` 改成「加载更多」，已展开的页数写进 `<name>_more` 查询参数，最多 `MAX_MORE_PAGES` 页，重挂时一次取回。每条记录由 `avatar`、`title` 与 `url`、`description`、`content`、`extra`、`actions` 组成，`grid` 与 `grid_sm|md|lg` 按断点铺成卡片网格，`bordered` 画分隔线。`bulk_actions` 打开多选：勾选集合写在 field store 的 `$list.<name>.selected`，选中非空时批量动作渲染在 `ActionBar` 里，handler 用 `selection(store)` 读取、`clear_selection` 清空，重新取数后只保留仍在当前页的 key。加载中、空、错误与权限拒绝是四个互斥状态（`data-list-state` 依次是 `loading`、`empty`、`error`、`forbidden`）：`forbid(message)` 由组件在权限检查失败时调用，`allow()` 撤销，错误态保留已取回的记录并在可重试时给出重试链接，文案全部经 `ListTexts` 可替换。
 
 `Timeline` 渲染成带 `aria-label` 的 `<ol>`。`TimelineItem` 有标题、正文、`time` 与机器可读的 `datetime`、语义色与自定义圆点，`side` 在交替布局里固定某一项的一侧；`mode(TimelineMode::Left | Right | Alternate)` 决定布局，`reverse` 倒序，`pending(text)` 在末尾加一条 `aria-busy` 的进行中条目。
 
@@ -1052,14 +1052,14 @@ SDUI 自带 `en` 与 `zh-CN` 两份 FTL 目录（`kxed_livecell_sdui::i18n::SOUR
 | 2 | 应用装进 runtime 的目录，内置目录不覆盖的语言在这里补齐 `sdui-*` 文案 |
 | 3 | 内置英文目录 |
 
-`kxed_livecell_sdui::i18n::catalog()` 返回预装 SDUI 文案的 `CatalogBuilder`，应用再用 `add_sources(SOURCES)` 加上自己的 `(locale, FTL)` 源表后交给 `LivecellPlugin::catalog`，render 里的 `ctx.t(key)` 由此取到应用 key。render 之外也要按语言取的应用文案，把同一张源表编译进 `static MESSAGES: LazyLock<Builtin>`：`MESSAGES.text(locale, key)` 取文案，`MESSAGES.message(key)` 给错误带上目录条目，`MESSAGES.label(key)` 给组件标签。schema 闭包里用 `ClosureCtx::t(key)` 与 `ClosureCtx::locale()`，组件标签写 `Text::msg(key)`。数字在服务端按 `NumberFormatter` 的设置格式化，不依赖浏览器 locale。运行时的协商顺序、`livecell.i18n.*` 配置与切换端点见 [Livecell 界面语言](LIVECELL.md#界面语言)。
+应用文案编译进一份 `static MESSAGES: LazyLock<Builtin>`（`Builtin::new(&[(locale, FTL), ..])`），只接一处：`LivecellPlugin::with_messages(&MESSAGES)` 在预装 SDUI 文案的目录（`kxed_livecell_sdui::i18n::catalog()`，开了 Fly 时含 Fly 文案）上加入 `MESSAGES.sources()` 并交给 runtime。之后应用文案都从 `MESSAGES` 取：组件标签用 `MESSAGES.label(key)`，错误用 `MESSAGES.message(key)` 带上目录条目，已知 locale 时用 `MESSAGES.text(locale, key)`；runtime 目录里已有同一份源表，render 里的 `ctx.t(key)`、schema 闭包里的 `ClosureCtx::t(key)` 与 `Text::msg(key)` 取到的是同一条文案。只用组件库内置文案、或要自己组装目录时，`LivecellPlugin::with_catalog(catalog)` 交入 `Catalog`。数字在服务端按 `NumberFormatter` 的设置格式化，不依赖浏览器 locale。运行时的协商顺序、`livecell.i18n.*` 配置与切换端点见 [Livecell 界面语言](LIVECELL.md#界面语言)。
 
 render 拿得到 page locale，事件与通知渲染拿不到，下面两处要由应用处理：
 
 | 位置 | 限制 | 做法 |
 |---|---|---|
 | 事件期校验 | `EventCtx` 不带 locale，`Validator::run`、`run_as` 与 `FormState::submit` 的失败文案固定取 `en` | mount 时从 `MountCtx::locale()` 记下 locale 存进组件，事件里改调 `Validator::run_localized(state, viewer, operation, &locale)` 或 `FormState::submit_localized(validator, dehydrator, context, &locale)`；Fly 的 Resource 页面已按这种方式接好 |
-| 通知关闭键 | `NotificationTheme::renderer()` 按通知所在 page 的 locale 取内置文案 `sdui-close-notification`（`en` 为 `Close notification`，`zh-CN` 为 `关闭通知`，其他 locale 回退到 `en`）；`NotificationTheme::close_label(label)` 设定后对所有 locale 生效。engine 自带的默认渲染器只有英文 | 开了 `sdui` 的 `LivecellPlugin` 缺省装 `notification_renderer()`；改主题时把 `NotificationTheme` 设定后的 `renderer()` 交给 `LivecellPlugin::notification_renderer`，自定义渲染器用 `NotificationRenderer::localized` 取得 page locale |
+| 通知关闭键 | `NotificationTheme::renderer()` 按通知所在 page 的 locale 取内置文案 `sdui-close-notification`（`en` 为 `Close notification`，`zh-CN` 为 `关闭通知`，其他 locale 回退到 `en`）；`NotificationTheme::close_label(label)` 设定后对所有 locale 生效。engine 自带的默认渲染器只有英文 | 开了 `sdui` 的 `LivecellPlugin` 缺省装 `notification_renderer()`；改主题时把 `NotificationTheme` 设定后的 `renderer()` 交给 `LivecellPlugin::with_notification_renderer`，自定义渲染器用 `NotificationRenderer::localized` 取得 page locale |
 
 ## 设计系统
 
@@ -1184,7 +1184,7 @@ URL 的 `<表>_density` 与密度下拉只认这三个取值。Table、List 与�
 | selected | primary-light 底加 light-color 文字；页签 2px 主色底线、字重 500；分页当前页是主色 filled |
 | invalid | 外框 `--kxed-danger`，输入文字与占位符保持原色；Checkbox、Radio 与 Switch 在未勾选时换边框，Switch 即轨道边框；字段下方 12px `--kxed-danger-text`，控件带 `aria-invalid` 与指向错误的 `aria-describedby` |
 | loading | 首屏用 Skeleton，占位尺寸等于真实内容；已有数据时局部遮罩加 `aria-busy`，不清空旧数据，布局不跳动 |
-| empty、filtered-empty、error、denied | 分开渲染：首次使用给新建动作，筛选为空给清除筛选，读取失败给重试，无权给返回路径 |
+| empty、filtered-empty、error、forbidden | 分开渲染：首次使用给新建动作，筛选为空给清除筛选，读取失败给重试，无权给返回路径 |
 
 可访问性底线：正文对比度不低于 4.5:1，图形状态标记不低于 3:1；状态不只靠颜色；纯图标按钮带 `aria-label` 与 tooltip。
 

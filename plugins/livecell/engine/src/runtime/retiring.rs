@@ -136,7 +136,13 @@ pub(super) fn drop_one(
     async move {
         if let Err(error) = guard.release().await {
             if let Some(suppressed) = inner.counters.retiring_warnings.admit() {
-                tracing::warn!(page = %page, error = %error, suppressed, "Livecell component drop failed after expiry");
+                tracing::warn!(
+                    target: "kxed::livecell",
+                    page = %page,
+                    error = %error,
+                    suppressed,
+                    "Livecell component drop failed after expiry"
+                );
             }
         }
     }

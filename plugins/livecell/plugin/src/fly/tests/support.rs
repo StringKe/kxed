@@ -57,7 +57,7 @@ impl Fixture {
         let harness =
             PluginHarness::new().config_override("livecell.i18n.supported", json!(["en", "zh-CN"]));
         let store = Arc::new(MemoryAuthStore::new(256).unwrap());
-        Self::assemble(store, LivecellPlugin::new().catalog(catalog), harness).await
+        Self::assemble(store, LivecellPlugin::new().with_catalog(catalog), harness).await
     }
 
     async fn assemble(

@@ -1,5 +1,5 @@
-//! 示例自己的界面文案。资源名与 service 失败在 render 之外生成，所以编译进一份 `Builtin` 目录；
-//! 同一组 FTL 经 `add_sources` 交给 runtime 后，组件里的 `ctx.t` 也能取到。
+//! 示例自己的界面文案只有这一份 `Builtin`：main 经 `LivecellPlugin::with_messages` 交给 runtime，
+//! render 之外的资源名、失败文案与组件标签也从它取。
 
 use kxed::plugins::livecell::sdui::i18n::Builtin;
 use std::sync::LazyLock;
@@ -8,7 +8,6 @@ pub const EN_FTL: &str = include_str!("en.ftl");
 pub const ZH_CN_FTL: &str = include_str!("zh-CN.ftl");
 
 /// 目录覆盖的语言要与 `config/livecell.toml` 的 `supported` 一致。
-pub const SOURCES: &[(&str, &str)] = &[("en", EN_FTL), ("zh-CN", ZH_CN_FTL)];
-
-pub static MESSAGES: LazyLock<Builtin> =
-    LazyLock::new(|| Builtin::new(SOURCES).expect("fly-tenant catalogs parse"));
+pub static MESSAGES: LazyLock<Builtin> = LazyLock::new(|| {
+    Builtin::new(&[("en", EN_FTL), ("zh-CN", ZH_CN_FTL)]).expect("fly-tenant catalogs parse")
+});

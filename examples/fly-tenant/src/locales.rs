@@ -1,7 +1,7 @@
-//! 示例自带的 `config/livecell.toml` 与 main 交给 `LivecellPlugin` 的目录一起装进 runtime：清单里的每种语言都有文案。
-//! 示例自己的订单文案在 en 与 zh-CN 两份 FTL 里键集一致，协商出中文时界面不混入英文。
+//! 示例自带的 `config/livecell.toml` 与 main 经 `with_messages` 交给 `LivecellPlugin` 的目录一起装进 runtime：
+//! 清单里的每种语言都有文案。示例自己的订单文案在 en 与 zh-CN 两份 FTL 里键集一致，协商出中文时界面不混入英文。
 
-use crate::i18n::{EN_FTL, MESSAGES, SOURCES, ZH_CN_FTL};
+use crate::i18n::{EN_FTL, MESSAGES, ZH_CN_FTL};
 use kxed::config::ConfigLoader;
 use kxed::plugins::livecell::fly;
 use kxed::plugins::livecell::sdui::i18n::message_keys;
@@ -19,7 +19,8 @@ fn the_shipped_language_list_is_covered_by_the_fly_catalog() {
     let (default, supported) = section.i18n().locales().unwrap();
     let zh = Locale::parse("zh-CN").unwrap();
     assert_eq!(supported, [Locale::en(), zh.clone()]);
-    let own: Vec<Locale> = SOURCES
+    let own: Vec<Locale> = MESSAGES
+        .sources()
         .iter()
         .map(|(tag, _)| Locale::parse(tag).unwrap())
         .collect();
@@ -30,7 +31,7 @@ fn the_shipped_language_list_is_covered_by_the_fly_catalog() {
         .i18n(
             fly::i18n::catalog()
                 .unwrap()
-                .add_sources(SOURCES)
+                .add_sources(&MESSAGES.sources())
                 .unwrap()
                 .build(),
             default,

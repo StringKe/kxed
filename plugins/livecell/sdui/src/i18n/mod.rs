@@ -16,11 +16,12 @@ pub const ZH_CN_FTL: &str = include_str!("zh-CN.ftl");
 /// SDUI 内置目录覆盖的语言与 FTL 源。
 pub const SOURCES: &[(&str, &str)] = &[("en", EN_FTL), ("zh-CN", ZH_CN_FTL)];
 
-/// 随代码编译进来的一份目录与它定义的 key 集合：组件库的内置文案，或应用在 render 之外也要按语言取的文案。
-/// 应用声明一行 `static MESSAGES: LazyLock<Builtin>`，再把同一组 FTL 经 `CatalogBuilder::add_sources` 交给 runtime。
+/// 随代码编译进来的一份目录与它定义的 key 集合：组件库的内置文案，或应用的全部界面文案。
+/// 应用声明一行 `static MESSAGES: LazyLock<Builtin>`，交给 `LivecellPlugin::with_messages` 后 `ctx.t` 也取得到。
 pub struct Builtin {
     catalog: Catalog,
     keys: HashSet<String>,
+    sources: Vec<(String, String)>,
 }
 
 impl Builtin {
@@ -34,11 +35,23 @@ impl Builtin {
         Ok(Self {
             catalog: builder.build(),
             keys,
+            sources: sources
+                .iter()
+                .map(|(locale, source)| (locale.to_string(), source.to_string()))
+                .collect(),
         })
     }
 
     pub fn catalog(&self) -> &Catalog {
         &self.catalog
+    }
+
+    /// 构造时交入的 `(locale, FTL)` 源表，供 runtime 目录装入同一份文案。
+    pub fn sources(&self) -> Vec<(&str, &str)> {
+        self.sources
+            .iter()
+            .map(|(locale, source)| (locale.as_str(), source.as_str()))
+            .collect()
     }
 
     pub fn defines(&self, key: &str) -> bool {

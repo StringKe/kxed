@@ -61,7 +61,7 @@ sdui-popconfirm-title = Are you sure?
 ## List and pagination
 
 sdui-list-error = The list could not be loaded
-sdui-list-denied = You do not have permission to view this list
+sdui-list-forbidden =You do not have permission to view this list
 sdui-list-selected = selected
 sdui-pagination-first = First page
 sdui-pagination-previous = Previous page
@@ -87,7 +87,7 @@ sdui-table-density-middle = Middle
 sdui-table-density-small = Small
 sdui-table-move-left = Move left
 sdui-table-move-right = Move right
-sdui-table-denied = No permission
+sdui-table-forbidden =No permission
 sdui-table-select-row = Select row
 sdui-table-reorder-row = Reorder row
 sdui-filters = Filters

@@ -196,13 +196,13 @@ button.kxed-table-tree-toggle:hover {
   animation: kxed-pulse var(--kxed-loop-pulse) var(--kxed-ease-in-out) infinite;
 }
 
-.kxed-table-denied {
+.kxed-table-forbidden {
   padding: var(--kxed-space-6) var(--kxed-space-4);
   color: var(--kxed-muted);
   text-align: center;
 }
 
-.kxed-table-denied > .kxed-label {
+.kxed-table-forbidden > .kxed-label {
   margin: 0 0 var(--kxed-space-1);
   color: var(--kxed-text);
   font-weight: var(--kxed-font-weight-semibold);

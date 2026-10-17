@@ -298,7 +298,13 @@ impl RuntimeInner {
         let pending = Requeue::new(self, page.to_string(), component);
         if let Err(error) = pending.release().await {
             if let Some(suppressed) = self.counters.retiring_warnings.admit() {
-                tracing::warn!(path, error = %error, suppressed, "Livecell component drop failed after rejected mount");
+                tracing::warn!(
+                    target: "kxed::livecell",
+                    path,
+                    error = %error,
+                    suppressed,
+                    "Livecell component drop failed after rejected mount"
+                );
             }
         }
     }

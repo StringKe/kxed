@@ -43,5 +43,5 @@ impl ElementKind {
     pub const TABLE_EXPANDED_ROW: Self = Self::new("kxed-table-expanded-row");
     pub const TABLE_EXPANDED_CELL: Self = Self::new("kxed-table-expanded-cell");
     pub const TABLE_SKELETON: Self = Self::new("kxed-table-skeleton");
-    pub const TABLE_DENIED: Self = Self::new("kxed-table-denied");
+    pub const TABLE_FORBIDDEN: Self = Self::new("kxed-table-forbidden");
 }

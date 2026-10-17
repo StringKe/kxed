@@ -44,7 +44,7 @@ fn uploads(plugin: LivecellPlugin, repository: &ConfigRepository) -> kxed::Resul
     let token_key = repository
         .config::<ObjectStoreUploadConfig>()?
         .signing_key(&*repository.config::<AppConfig>()?)?;
-    Ok((plugin.object_store_uploads(), token_key))
+    Ok((plugin.with_object_store_uploads(), token_key))
 }
 
 #[cfg(not(feature = "object-store"))]
@@ -59,5 +59,5 @@ fn uploads(plugin: LivecellPlugin, repository: &ConfigRepository) -> kxed::Resul
         .upload_token_key()
         .ok_or("livecell_cluster.upload_token_secret is checked when the section is read")?;
     let handler = upload::handler(config.shared_dir.clone().into(), token_key.clone());
-    Ok((plugin.upload_handler(handler), token_key))
+    Ok((plugin.with_upload_handler(handler), token_key))
 }

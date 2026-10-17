@@ -321,7 +321,7 @@ PSK 的轮换分三阶段滚动重启，流程见 [Fabric 密钥轮换](../docs/
 
 - 预检行 `RUN ... my-app config check` 在构建期按镜像内的基础配置校验一次，不启动任何 plugin、不绑定端口，配置错误让构建失败；报告与退出码见 [配置预检](../docs/CONFIGURATION.md#配置预检)。
 - 预检行写在 `USER 10001:10001` 之后，以运行用户执行，目录可读性的结论与运行期一致；写在前面时以 root 读取，只有 root 可读的目录会通过预检、运行时才失败。
-- 预检会读取 `static_files.mounts` 的目录、`livecell.assets.local_dir` 与 `livecell.assets.publish_dir` 目录、`i18n.dir` 下的 FTL 目录和进程内 TLS 的证书与私钥。注册了 `SeaOrmPlugin`、`ObjectStorePlugin::new()` 或开了 `object_store_uploads()` 的 `LivecellPlugin` 时，预检还会读 `database.url`、`object_store.s3.bucket` 与上传 token 的密钥（`livecell.uploads.token_key`，没配时从 `app.key` 派生），没有取值也失败（只按类型声明的后两者除外，见 [CONFIGURATION](../docs/CONFIGURATION.md#不在预检范围的项)）。
+- 预检会读取 `static_files.mounts` 的目录、`livecell.assets.local_dir` 与 `livecell.assets.publish_dir` 目录、`i18n.dir` 下的 FTL 目录和进程内 TLS 的证书与私钥。注册了 `SeaOrmPlugin`、`ObjectStorePlugin::new()` 或开了 `with_object_store_uploads()` 的 `LivecellPlugin` 时，预检还会读 `database.url`、`object_store.s3.bucket` 与上传 token 的密钥（`livecell.uploads.token_key`，没配时从 `app.key` 派生），没有取值也失败（只按类型声明的后两者除外，见 [CONFIGURATION](../docs/CONFIGURATION.md#不在预检范围的项)）。
 - 只在部署时注入的必填项（数据库 URL、`app.key`、运行时挂载的 TLS 证书与私钥、运行时才挂载的资产目录等）不在镜像里时，这一行会让构建失败：删掉它，改为每次启动前用部署注入后的同一份环境跑一次预检，漏注入时预检拦下。
 - full-backend 的 image 就是这种情况：它的 `ENTRYPOINT` 是 [`entrypoint.sh`](../examples/full-backend/entrypoint.sh)，容器要启动服务时先运行同一个 binary 的 `config check`，命令行上的全局选项原样带进预检，通过后再 `exec` 正式启动，Compose 与 Kubernetes 用这个 image 时都先预检，失败时容器打印 `config check: FAIL` 报告后退出；传运维命令（如 `docker run <image> task list`、`about`）或 `--help`、`--version` 时直接 `exec`，不预检，stdout 只有命令的结果，配置有误时离线命令照样能用。
 - 自有应用要在启动时预检，把这个脚本与 Dockerfile 里的 `COPY`、`ENTRYPOINT` 两行一起复制，改掉脚本里的 binary 路径。

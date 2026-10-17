@@ -24,14 +24,16 @@ pub(super) fn error(frame: &Frame<'_>, message: &str, retryable: bool) -> Html {
 }
 
 /// 无权限与空态分开渲染：用户看到的是「无权查看」而不是「没有记录」，也不出现空态动作。
-pub(super) fn denied(frame: &Frame<'_>, message: &str) -> Html {
+pub(super) fn forbidden(frame: &Frame<'_>, message: &str) -> Html {
     let mut cell = HtmlTd::new()
-        .class(ElementKind::TABLE_DENIED.default_classes())
+        .class(ElementKind::TABLE_FORBIDDEN.default_classes())
         .colspan(frame.span())
         .child(
             HtmlP::new()
                 .class(ElementKind::LABEL.default_classes())
-                .child(Html::text(&frame.table.view.denied_heading.get(&frame.ctx))),
+                .child(Html::text(
+                    &frame.table.view.forbidden_heading.get(&frame.ctx),
+                )),
         );
     if !message.is_empty() {
         cell = cell.child(
@@ -40,7 +42,7 @@ pub(super) fn denied(frame: &Frame<'_>, message: &str) -> Html {
                 .child(Html::text(message)),
         );
     }
-    line(cell, "denied")
+    line(cell, "forbidden")
 }
 
 /// 首屏尚未取回数据时的骨架行。骨架对辅助技术隐藏，只在第一行留一句可读的加载提示。

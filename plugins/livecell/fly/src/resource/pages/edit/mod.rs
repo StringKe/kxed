@@ -39,7 +39,7 @@ pub struct EditPage<R: ResourceContract> {
 }
 
 impl<R: ResourceContract> EditPage<R> {
-    pub fn new(resource: R) -> Self {
+    pub fn make(resource: R) -> Self {
         Self::with_routes(resource, R::routes())
     }
 

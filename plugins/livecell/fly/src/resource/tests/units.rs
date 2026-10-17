@@ -13,7 +13,10 @@ use kxed_livecell_sdui::{
 fn record_errors_map_to_the_resource_kind_of_each_failure() {
     let cases = [
         (RecordError::new("offline"), ResourceErrorKind::Failed),
-        (RecordError::denied("no access"), ResourceErrorKind::Denied),
+        (
+            RecordError::forbidden("no access"),
+            ResourceErrorKind::Denied,
+        ),
         (
             RecordError::permanent("bad cursor"),
             ResourceErrorKind::Invalid,
@@ -74,6 +77,23 @@ fn invalid_input_is_a_warning_that_can_name_its_field() {
     assert_eq!(error.field(), Some("amount"));
     assert_eq!(ResourceError::conflict("taken").field(), None);
     assert!(!RecordError::from(error).is_retryable());
+}
+
+#[test]
+fn a_validation_result_returns_every_failing_field_in_one_error() {
+    let errors = std::collections::BTreeMap::from([
+        ("title".to_string(), vec!["Title is required".to_string()]),
+        (
+            "amount".to_string(),
+            vec!["Amount must be an integer".to_string()],
+        ),
+    ]);
+    let error = ResourceError::from_validation(errors.clone()).expect("two fields failed");
+    assert_eq!(error.kind(), ResourceErrorKind::Invalid);
+    assert_eq!(error.field(), Some("amount"));
+    assert_eq!(error.field_errors(), &errors);
+    assert!(error.builtin_message().is_some());
+    assert!(ResourceError::from_validation(Default::default()).is_none());
 }
 
 #[test]
@@ -167,16 +187,19 @@ fn custom_id_parameter_shows_up_in_the_patterns() {
 #[test]
 fn every_page_answers_its_document_title_before_mounting() {
     let notes = Notes::seed();
-    assert_eq!(ListPage::new(notes.clone()).document_title(), Some("Notes"));
     assert_eq!(
-        CreatePage::new(notes.clone()).document_title(),
+        ListPage::make(notes.clone()).document_title(),
+        Some("Notes")
+    );
+    assert_eq!(
+        CreatePage::make(notes.clone()).document_title(),
         Some("New Note")
     );
     assert_eq!(
-        EditPage::new(notes.clone()).document_title(),
+        EditPage::make(notes.clone()).document_title(),
         Some("Edit Note")
     );
-    assert_eq!(ViewPage::new(notes).document_title(), Some("Note"));
+    assert_eq!(ViewPage::make(notes).document_title(), Some("Note"));
     assert_eq!(
         Dashboard::make("Overview").document_title(),
         Some("Overview")
@@ -186,6 +209,6 @@ fn every_page_answers_its_document_title_before_mounting() {
 /// 页头标题可以被覆盖，文档标题不跟着变：`<title>` 与 `<h1>` 是两件事。
 #[test]
 fn overriding_the_heading_leaves_the_document_title_alone() {
-    let page = ListPage::new(Notes::seed()).heading("All notes");
+    let page = ListPage::make(Notes::seed()).heading("All notes");
     assert_eq!(page.document_title(), Some("Notes"));
 }

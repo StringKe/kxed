@@ -239,14 +239,25 @@ impl LivecellRuntime {
                 Ok(crate::store::FieldApply::Written) => restored += 1,
                 Ok(crate::store::FieldApply::Dropped) => {
                     if let Some(suppressed) = self.inner.counters.remount_warnings.admit() {
-                        tracing::warn!(path = %update.path, suppressed, "remount snapshot no longer matches the component state");
+                        tracing::warn!(
+                            target: "kxed::livecell",
+                            path = %update.path,
+                            suppressed,
+                            "remount snapshot no longer matches the component state"
+                        );
                     }
                 }
                 // 浏览器会原样重发同一份快照，整次失败只会耗尽重挂预算让页面过期；超出字节预算、
                 // 路径结构或数组条目上限的这一条不落地（store 保持原样），其余能放下的继续回放。
                 Err(limit) => {
                     if let Some(suppressed) = self.inner.counters.remount_warnings.admit() {
-                        tracing::warn!(path = %update.path, limit = ?limit, suppressed, "remount snapshot entry exceeds a field store limit");
+                        tracing::warn!(
+                            target: "kxed::livecell",
+                            path = %update.path,
+                            limit = ?limit,
+                            suppressed,
+                            "remount snapshot entry exceeds a field store limit"
+                        );
                     }
                 }
                 _ => return Err(RuntimeError::InvalidMessage),

@@ -86,14 +86,14 @@ async fn main() {
     let runtime = LivecellRuntime::default();
     runtime
         .page("/catalog", || {
-            ListPage::new(Catalog)
+            ListPage::make(Catalog)
                 .page(ResourcePage::make("Catalog").title("Catalog"))
                 .record_target(RecordTarget::View)
                 .without_row_delete()
         })
         .expect("list route");
     runtime
-        .page("/catalog/{id}", || ViewPage::new(Catalog).without_edit())
+        .page("/catalog/{id}", || ViewPage::make(Catalog).without_edit())
         .expect("view route");
     let list = runtime
         .mount("/catalog", None, Viewer::anonymous())

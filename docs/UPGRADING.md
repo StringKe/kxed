@@ -25,7 +25,7 @@
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind)、[fabric-standalone-key](#fabric-standalone-key)、[node-stat-kind](#node-stat-kind)、[fabric-config-names](#fabric-config-names) |
 | Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result)、[guard-access-async](#guard-access-async)、[require-identity-async](#require-identity-async)、[auth-store-async](#auth-store-async)、[session-backend-async](#session-backend-async)、[backend-explicit](#backend-explicit)、[session-database-one-way](#session-database-one-way)、[session-key-digest](#session-key-digest)、[auth-token-default-abilities](#auth-token-default-abilities)、[authz-path-methods](#authz-path-methods)、[session-cookie-app-key](#session-cookie-app-key)、[auth-remember-hash](#auth-remember-hash)、[webhook-schemes](#webhook-schemes)、[task-identity](#task-identity)、[totp-verify-last-step](#totp-verify-last-step)、[webhook-once](#webhook-once)、[webhook-scheme-registration](#webhook-scheme-registration)、[task-identity-payload-only](#task-identity-payload-only)、[second-factor-security-stamp](#second-factor-security-stamp)、[pending-login-verify](#pending-login-verify)、[object-store-list-download](#object-store-list-download)、[login-verify-and-upgrade](#login-verify-and-upgrade)、[recent-auth-confirm-password](#recent-auth-confirm-password)、[auth-accounts-handle](#auth-accounts-handle)、[auth-accounts-login-source](#auth-accounts-login-source)、[auth-accounts-app-err](#auth-accounts-app-err)、[object-store-read-buffer-builder](#object-store-read-buffer-builder)、[auth-accounts-identity](#auth-accounts-identity)、[account-by-id](#account-by-id)、[account-method-names](#account-method-names)、[account-error-codes](#account-error-codes)；已并入 require-identity-async 的 [ws-identity-revalidation](#ws-identity-revalidation)、[identity-revalidation-initiator](#identity-revalidation-initiator)；已并入 session-database-one-way 的 [session-backend-database](#session-backend-database) |
-| Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-upload-detected-type](#livecell-upload-detected-type)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async)、[fly-new-account-path](#fly-new-account-path)、[fly-terminal-prompt](#fly-terminal-prompt)、[livecell-forward-command-process](#livecell-forward-command-process)、[account-admin-async](#account-admin-async)、[fly-admin](#fly-admin)、[account-error-variants](#account-error-variants)、[fly-seaorm-entry](#fly-seaorm-entry)、[livecell-one-way](#livecell-one-way)、[fly-totp-app-key](#fly-totp-app-key)、[livecell-upload-token-app-key](#livecell-upload-token-app-key)、[account-admin-rekey-totp](#account-admin-rekey-totp)、[fly-account-usernames](#fly-account-usernames)、[fly-account-transaction-database](#fly-account-transaction-database)、[fly-admin-delete-within](#fly-admin-delete-within)、[sdui-module-names](#sdui-module-names)、[livecell-ctx-names](#livecell-ctx-names)、[livecell-config-names](#livecell-config-names)、[fly-admin-ref](#fly-admin-ref)、[sdui-size-and-default-color](#sdui-size-and-default-color)、[sdui-component-markup](#sdui-component-markup)、[fly-panel-tools-render-ctx](#fly-panel-tools-render-ctx)、[fly-admin-unsupported](#fly-admin-unsupported)、[sdui-active-attribute](#sdui-active-attribute)、[sdui-size-vocabulary](#sdui-size-vocabulary)、[sdui-fly-messages-inputs](#sdui-fly-messages-inputs)、[fly-panel-tools-profile](#fly-panel-tools-profile)、[fly-record-label-locale](#fly-record-label-locale)、[sdui-link-button](#sdui-link-button)、[fly-store-find-option](#fly-store-find-option)、[account-error-not-found](#account-error-not-found)；已并入 account-admin-async 的 [account-admin-set-password](#account-admin-set-password)、[account-admin-roster](#account-admin-roster)；已并入 fly-admin 的 [fly-member-role](#fly-member-role)、[fly-admin-outcomes](#fly-admin-outcomes)、[fly-admin-name-rules](#fly-admin-name-rules)、[fly-require-admin](#fly-require-admin) |
+| Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-upload-detected-type](#livecell-upload-detected-type)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async)、[fly-new-account-path](#fly-new-account-path)、[fly-terminal-prompt](#fly-terminal-prompt)、[livecell-forward-command-process](#livecell-forward-command-process)、[account-admin-async](#account-admin-async)、[fly-admin](#fly-admin)、[account-error-variants](#account-error-variants)、[fly-seaorm-entry](#fly-seaorm-entry)、[livecell-one-way](#livecell-one-way)、[fly-totp-app-key](#fly-totp-app-key)、[livecell-upload-token-app-key](#livecell-upload-token-app-key)、[account-admin-rekey-totp](#account-admin-rekey-totp)、[fly-account-usernames](#fly-account-usernames)、[fly-account-transaction-database](#fly-account-transaction-database)、[fly-admin-delete-within](#fly-admin-delete-within)、[sdui-module-names](#sdui-module-names)、[livecell-ctx-names](#livecell-ctx-names)、[livecell-config-names](#livecell-config-names)、[fly-admin-ref](#fly-admin-ref)、[sdui-size-and-default-color](#sdui-size-and-default-color)、[sdui-component-markup](#sdui-component-markup)、[fly-panel-tools-render-ctx](#fly-panel-tools-render-ctx)、[fly-admin-unsupported](#fly-admin-unsupported)、[sdui-active-attribute](#sdui-active-attribute)、[sdui-size-vocabulary](#sdui-size-vocabulary)、[sdui-fly-messages-inputs](#sdui-fly-messages-inputs)、[fly-panel-tools-profile](#fly-panel-tools-profile)、[fly-record-label-locale](#fly-record-label-locale)、[sdui-link-button](#sdui-link-button)、[fly-store-find-option](#fly-store-find-option)、[account-error-not-found](#account-error-not-found)、[fly-page-make](#fly-page-make)、[sdui-forbidden-names](#sdui-forbidden-names)、[livecell-log-target](#livecell-log-target)、[livecell-plugin-setters](#livecell-plugin-setters)；已并入 account-admin-async 的 [account-admin-set-password](#account-admin-set-password)、[account-admin-roster](#account-admin-roster)；已并入 fly-admin 的 [fly-member-role](#fly-member-role)、[fly-admin-outcomes](#fly-admin-outcomes)、[fly-admin-name-rules](#fly-admin-name-rules)、[fly-require-admin](#fly-require-admin) |
 
 ## dependency-patches
 
@@ -1563,7 +1563,7 @@ counter.call(Add(1)).await?;
 
 引入提交：`b837eea0`（2026-10-08）
 
-本节的必填要求已由 [livecell-upload-token-app-key](#livecell-upload-token-app-key) 放宽：`token_key_base64` 不写时从 `app.key` 派生，不用再按下表生成密钥；token 格式与 API 改动照旧适用。键名与类型名的现行写法见 [livecell-config-names](#livecell-config-names)。
+本节的必填要求已由 [livecell-upload-token-app-key](#livecell-upload-token-app-key) 放宽：`token_key_base64` 不写时从 `app.key` 派生，不用再按下表生成密钥；token 格式与 API 改动照旧适用。键名与类型名的现行写法见 [livecell-config-names](#livecell-config-names)；开关现行写法是 `with_object_store_uploads()`，见 [livecell-plugin-setters](#livecell-plugin-setters)。
 
 `ObjectStoreUploads` 返回给浏览器的 token 由对象 key 改为 `<对象 key>/<64 位 hex MAC>`。MAC 由 `kxed_livecell::UploadTokenKey` 以必填配置 `livecell.uploads.token_key_base64`（base64 解码后至少 32 字节，全集群一致、跨重启不变）派生，覆盖对象 key 与上传 viewer 的租户。
 
@@ -1650,7 +1650,7 @@ LivecellPlugin::new().catalog(panel.build_catalog()?)
 
 ```rust
 let panel = Panel::new("admin", "/admin", access);
-LivecellPlugin::new().catalog(panel.build_catalog()?)
+LivecellPlugin::new().with_catalog(panel.build_catalog()?)
 ```
 
 ```toml
@@ -1977,7 +1977,7 @@ App::new()
 改后：
 
 ```rust
-let livecell = LivecellPlugin::new().catalog(fly::i18n::catalog()?.build());
+let livecell = LivecellPlugin::new().with_catalog(fly::i18n::catalog()?.build());
 let runtime = livecell.runtime();
 App::new()
     .plugin(livecell)
@@ -9235,4 +9235,115 @@ match accounts.set_role(user, tenant, role).await {
     Err(AccountError::NotMember) => println!("not a member"),
     other => other?,
 }
+```
+
+## fly-page-make
+
+引入提交：Unreleased
+
+NAMING 第 3 节规定实现 `LiveComponent` 的渲染组件用 `make` 构造。Fly 的四个 Resource 页面原来写 `new`，与同一 Panel 里的 `Brand::make`、`Dashboard::make` 不一致。行为不变。
+
+| 改动 | 迁移 |
+|---|---|
+| `ListPage::new`、`CreatePage::new`、`EditPage::new`、`ViewPage::new` 改名 `make`；`with_routes(resource, routes)` 不变 | 改调用处 |
+
+```bash
+rg -n '(ListPage|CreatePage|EditPage|ViewPage)::new' -g '*.rs'
+```
+
+改前：
+
+```rust
+runtime.page("/catalog/{id}", || ViewPage::new(Catalog).without_edit())?;
+```
+
+改后：
+
+```rust
+runtime.page("/catalog/{id}", || ViewPage::make(Catalog).without_edit())?;
+```
+
+## livecell-plugin-setters
+
+引入提交：Unreleased
+
+NAMING 第 3 节规定 plugin 的配置项写 `with_x`，同 crate 的 `FlyDatabaseAccountPlugin::with_access`、`ObjectStoreUploads::with_timeout` 与 `AuthPlugin::with_accounts()` 都是这种写法；`LivecellPlugin` 的七个配置 setter 原来是裸名。参数与行为不变；`page`、`limits`、`runtime`、`app_ctx` 不是配置项，不改。直接操作 `LivecellRuntime` 的 `upload_handler`、`notification_renderer`、`topic_authorizer` 也不改。
+
+| 改动 | 迁移 |
+|---|---|
+| `LivecellPlugin` 的 `catalog`、`object_store_uploads`、`endpoint`、`layout`、`notification_renderer`、`topic_authorizer`、`upload_handler` 加 `with_` 前缀 | 改方法名 |
+
+```bash
+rg -n -U 'LivecellPlugin::new\(\)\s*\.(catalog|object_store_uploads|endpoint|layout|notification_renderer|topic_authorizer|upload_handler)\(' -g '*.rs'
+```
+
+改前：
+
+```rust
+let livecell = LivecellPlugin::new().endpoint("/live").layout(Layout::new().styles([style!(file: "assets/app.css")]));
+```
+
+改后：
+
+```rust
+let livecell = LivecellPlugin::new().with_endpoint("/live").with_layout(Layout::new().styles([style!(file: "assets/app.css")]));
+```
+
+## sdui-forbidden-names
+
+引入提交：Unreleased
+
+「当前 viewer 无权」在 runtime 与 SDUI 跟随 HTTP 403 叫 `Forbidden`（`LiveError::forbidden`、`ViewState::Forbidden`、`ResultView::forbidden`），SDUI 的表格与列表原来叫 `denied`，同一页上两个词并存。现在 SDUI 只用 `forbidden`；Fly 业务层仍叫 `Denied`（`ResourceErrorKind::Denied`、`ResourceError::denied`），见 [GLOSSARY 的多义词](GLOSSARY.md#denied-与-forbidden)。渲染结构与文案内容不变。
+
+| 改动 | 迁移 |
+|---|---|
+| `RecordError::denied(message)` 改名 `RecordError::forbidden(message)`，`is_denied()` 改名 `is_forbidden()` | 改调用处 |
+| `Table::denied_heading(..)` 改名 `forbidden_heading(..)`，`TableView` 的字段同名改 | 改调用处 |
+| `ListState::deny(message)` 与 `ListState::denied()` 改名 `forbid(message)` 与 `forbidden()`，`ListTexts.denied` 改名 `forbidden` | 改调用处 |
+| `ElementKind::TABLE_DENIED` 改名 `TABLE_FORBIDDEN`；class `kxed-table-denied`、`kxed-list-denied` 改为 `kxed-table-forbidden`、`kxed-list-forbidden`；表格无权限行的 `data-state="denied"` 与列表的 `data-list-state="denied"` 改为 `forbidden` | 按这些 class 与属性写的样式和测试同步改 |
+| 内置文案 key `sdui-table-denied`、`sdui-list-denied` 改为 `sdui-table-forbidden`、`sdui-list-forbidden` | 覆盖过这两个 key 的应用目录同步改名 |
+
+```bash
+rg -n 'RecordError::denied|is_denied|denied_heading|\.deny\(|\.denied\(\)|TABLE_DENIED' -g '*.rs'
+rg -n 'kxed-(table|list)-denied|data-(list-)?state="denied"|sdui-(table|list)-denied' -g '*.css' -g '*.ftl' -g '*.rs' -g '*.ts'
+```
+
+改前：
+
+```rust
+Err(RecordError::denied("Ask an owner for access"))
+let table = Table::make(&self.orders).denied_heading("Restricted");
+```
+
+改后：
+
+```rust
+Err(RecordError::forbidden("Ask an owner for access"))
+let table = Table::make(&self.orders).forbidden_heading("Restricted");
+```
+
+## livecell-log-target
+
+引入提交：Unreleased
+
+Livecell 一部分日志原来写显式 target `kxed::livecell`，另一部分落在缺省的模块路径（`kxed_livecell::..`、`kxed_livecell_fly::..`、`kxed_plugin_livecell::..`）下，按 `kxed::livecell` 过滤会漏掉组件回收失败、重挂快照不符、上传清理与 Fly 数据库、账户 service 的 warn 与 error。现在 `plugins/livecell` 下的日志都写 `kxed::livecell`，只有代理部署提示仍是 `kxed::runtime`，清单见 [NAMING 第 7 节](NAMING.md#7-指标告警日志与-span)。日志内容与字段不变。
+
+| 改动 | 迁移 |
+|---|---|
+| Livecell runtime、Fly 与 host adapter 的日志 target 统一为 `kxed::livecell` | `RUST_LOG`、日志采集规则与告警里按 `kxed_livecell`、`kxed_livecell_fly`、`kxed_plugin_livecell` 写的过滤改成 `kxed::livecell` |
+
+```bash
+rg -n 'kxed_livecell(_fly)?=|kxed_plugin_livecell=' -g '*.toml' -g '*.yaml' -g '*.env' -g '*.rs' -g '*.sh'
+```
+
+改前：
+
+```bash
+RUST_LOG=info,kxed_livecell_fly=debug,kxed::livecell=debug
+```
+
+改后：
+
+```bash
+RUST_LOG=info,kxed::livecell=debug
 ```

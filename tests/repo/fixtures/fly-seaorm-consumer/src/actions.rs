@@ -20,7 +20,7 @@ pub async fn verify(store: &SeaOrmStore<model::Entity>, viewer: &Viewer) {
     let notes = Notes(store.clone());
     let runtime = LivecellRuntime::default();
     runtime
-        .page("/notes/{id}/edit", move || EditPage::new(notes.clone()))
+        .page("/notes/{id}/edit", move || EditPage::make(notes.clone()))
         .unwrap();
     let mounted = runtime
         .mount(&Notes::routes().edit(&id.to_string()), None, viewer.clone())

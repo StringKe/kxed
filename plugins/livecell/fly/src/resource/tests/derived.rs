@@ -15,17 +15,17 @@ pub(super) fn runtime_for(drafts: &Drafts) -> LivecellRuntime {
     let runtime = LivecellRuntime::default();
     let list = drafts.clone();
     runtime
-        .page(routes.index_pattern(), move || ListPage::new(list.clone()))
+        .page(routes.index_pattern(), move || ListPage::make(list.clone()))
         .expect("list route");
     let create = drafts.clone();
     runtime
         .page(routes.create_pattern(), move || {
-            CreatePage::new(create.clone())
+            CreatePage::make(create.clone())
         })
         .expect("create route");
     let edit = drafts.clone();
     runtime
-        .page(routes.edit_pattern(), move || EditPage::new(edit.clone()))
+        .page(routes.edit_pattern(), move || EditPage::make(edit.clone()))
         .expect("edit route");
     runtime
 }

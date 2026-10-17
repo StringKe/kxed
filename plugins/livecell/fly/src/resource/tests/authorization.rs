@@ -61,17 +61,17 @@ async fn disabled_delete_actions_cannot_be_called_directly() {
     let list = notes.clone();
     runtime
         .page("/notes", move || {
-            ListPage::new(list.clone()).without_row_delete()
+            ListPage::make(list.clone()).without_row_delete()
         })
         .unwrap();
     let view = notes.clone();
     runtime
-        .page("/notes/{id}", move || ViewPage::new(view.clone()))
+        .page("/notes/{id}", move || ViewPage::make(view.clone()))
         .unwrap();
     let edit = notes.clone();
     runtime
         .page("/notes/{id}/edit", move || {
-            EditPage::new(edit.clone()).without_delete()
+            EditPage::make(edit.clone()).without_delete()
         })
         .unwrap();
     for path in ["/notes", "/notes/1", "/notes/1/edit"] {

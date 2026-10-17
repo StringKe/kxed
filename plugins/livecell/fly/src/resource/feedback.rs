@@ -64,7 +64,7 @@ pub(crate) fn notify_error(ctx: &mut EventCtx<'_>, locale: &Locale, error: &Reso
     ctx.notify(error.level(), error.localized_message(locale));
 }
 
-/// 表单写入失败的反馈只落一处：输入非法且标了字段时落在该字段下方，返回 `None`；
+/// 表单写入失败的反馈只落一处：输入非法且标了字段时落在字段下方，返回 `None`；
 /// 其余错误返回文案，由页面常驻在提交区上方，不发会自动消失的通知。
 pub(crate) fn form_write_error(
     ctx: &mut EventCtx<'_>,
@@ -74,10 +74,29 @@ pub(crate) fn form_write_error(
     let message = error.localized_message(locale);
     match (error.kind(), error.field()) {
         (ResourceErrorKind::Invalid, Some(field)) => {
-            ctx.add_error(field.to_string(), message);
+            add_field_errors(ctx, error, |name| name.to_string(), field, message);
             None
         }
         _ => Some(message),
+    }
+}
+
+/// 多字段校验结果逐条落到各自字段，单字段错误落到 `field`；`path` 把字段名换成页面上的字段路径。
+pub(crate) fn add_field_errors(
+    ctx: &mut EventCtx<'_>,
+    error: &ResourceError,
+    path: impl Fn(&str) -> String,
+    field: &str,
+    message: String,
+) {
+    if error.field_errors().is_empty() {
+        ctx.add_error(path(field), message);
+        return;
+    }
+    for (name, messages) in error.field_errors() {
+        for message in messages {
+            ctx.add_error(path(name), message.clone());
+        }
     }
 }
 

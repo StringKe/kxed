@@ -45,7 +45,7 @@ impl Subscriber for Logs {
     }
 
     fn enabled(&self, metadata: &Metadata<'_>) -> bool {
-        metadata.target().starts_with("kxed_livecell_fly")
+        metadata.target() == "kxed::livecell"
     }
 
     fn event(&self, event: &Event<'_>) {

@@ -42,7 +42,7 @@ async fn boot(store: &Arc<dyn ObjectStore>, keys: &[(&str, Value)]) -> RunningPl
     }
     harness
         .plugin(stores(store.clone()))
-        .plugin(LivecellPlugin::new().object_store_uploads())
+        .plugin(LivecellPlugin::new().with_object_store_uploads())
         .boot()
         .await
         .unwrap()
@@ -50,7 +50,7 @@ async fn boot(store: &Arc<dyn ObjectStore>, keys: &[(&str, Value)]) -> RunningPl
 
 #[tokio::test]
 async fn the_plugin_switch_installs_a_shared_handler_over_the_object_store_plugin() {
-    let livecell = LivecellPlugin::new().object_store_uploads();
+    let livecell = LivecellPlugin::new().with_object_store_uploads();
     let runtime = livecell.runtime();
     let mut running = PluginHarness::new()
         .config_override("livecell.uploads.prefix", "media")
@@ -115,7 +115,7 @@ async fn tokens_derived_from_app_key_survive_a_rotation_until_the_old_key_is_rem
 async fn object_store_uploads_fail_startup_without_the_object_store_plugin() {
     let error = PluginHarness::new()
         .config_override("livecell.uploads.token_key", TOKEN_KEY)
-        .plugin(LivecellPlugin::new().object_store_uploads())
+        .plugin(LivecellPlugin::new().with_object_store_uploads())
         .boot()
         .await
         .err()
@@ -132,7 +132,7 @@ async fn an_invalid_prefix_fails_the_build() {
         .config_override("livecell.uploads.prefix", "../escape")
         .config_override("livecell.uploads.token_key", TOKEN_KEY)
         .plugin(in_memory_stores())
-        .plugin(LivecellPlugin::new().object_store_uploads())
+        .plugin(LivecellPlugin::new().with_object_store_uploads())
         .boot()
         .await
         .err()
@@ -145,7 +145,7 @@ async fn an_invalid_prefix_fails_the_build() {
 async fn a_missing_signing_key_fails_the_config_check_and_the_build_alike() {
     let probe = ProcessLocalProbe::new(ConfigLoader::testing().load().unwrap(), Vec::new());
     let checked = LivecellPlugin::new()
-        .object_store_uploads()
+        .with_object_store_uploads()
         .check_config(&probe)
         .expect_err("the config check rejects uploads without a signing key")
         .to_string();
@@ -153,7 +153,7 @@ async fn a_missing_signing_key_fails_the_config_check_and_the_build_alike() {
     assert!(checked.contains("token_key"), "{checked}");
     let error = PluginHarness::new()
         .plugin(in_memory_stores())
-        .plugin(LivecellPlugin::new().object_store_uploads())
+        .plugin(LivecellPlugin::new().with_object_store_uploads())
         .boot()
         .await
         .err()

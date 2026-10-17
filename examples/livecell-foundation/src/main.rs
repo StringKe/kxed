@@ -18,7 +18,7 @@ async fn main() -> kxed::Result<()> {
     let plugin = LivecellPlugin::new();
     let app = plugin.app_ctx();
     let plugin = plugin
-        .upload_handler(upload::handler())
+        .with_upload_handler(upload::handler())
         .page("/", PageA::default)?
         .page("/a", PageA::default)?
         .page("/b", move || PageB::new(app.clone()))?

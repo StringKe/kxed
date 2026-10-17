@@ -1,6 +1,6 @@
 # Livecell runtime 合同
 
-本文定义组件生命周期、HTML 与浏览器事件、transport、wire protocol、状态恢复和 host 接线。字段与布局见 [SDUI](SDUI.md)，Resource 与业务数据操作见 [Fly](FLY.md)，完整 CRUD 示例见 [Fly 教程](FLY-GUIDE.md)。
+本文定义组件生命周期、HTML 与浏览器事件、transport、wire protocol、状态恢复和 host 接线。字段与布局见 [SDUI](SDUI.md)，Resource 与业务数据操作见 [Fly](FLY.md)，完整 CRUD 示例见 [Fly 教程](FLY-GUIDE.md)。遇到不认识的名字查 [术语表的 Livecell、SDUI 与 Fly](GLOSSARY.md#livecellsdui-与-fly)。
 
 ## 1. 定位
 
@@ -184,7 +184,7 @@ Modal、Drawer 与通知要同时动遮罩和面板，或要按书写方向换�
 
 ### 界面语言
 
-界面文案用 Fluent（FTL）目录书写。`Locale`、`Catalog`、协商与回退由 [`kxed-i18n`](../plugins/i18n/catalog/README.md) 实现，`kxed_livecell::i18n` 再导出同一批类型，普通 HTTP 的 i18n plugin 用的也是它。`Catalog::builder().add_ftl(locale, source)` 逐份加入（`add_sources(&[(locale, source)])` 一次加入一张源表），语法错误或重复定义让构建失败，不带残缺目录启动。应用经 `LivecellPlugin::catalog(catalog)` 把目录交给 runtime，`livecell.i18n.default_locale`（默认 `en`）与 `livecell.i18n.supported`（默认 `["en"]`，环境变量可写逗号分隔文本）给出默认语言与可协商集合。集合必须包含默认语言，集合里每种语言都必须在目录里，否则 build 失败；`LivecellPlugin::check_config` 用同一个 `kxed_livecell::i18n::check_setup` 判定，注册了实例时 `config check` 预检同样失败。
+界面文案用 Fluent（FTL）目录书写。`Locale`、`Catalog`、协商与回退由 [`kxed-i18n`](../plugins/i18n/catalog/README.md) 实现，`kxed_livecell::i18n` 再导出同一批类型，普通 HTTP 的 i18n plugin 用的也是它。`Catalog::builder().add_ftl(locale, source)` 逐份加入（`add_sources(&[(locale, source)])` 一次加入一张源表），语法错误或重复定义让构建失败，不带残缺目录启动。应用经 `LivecellPlugin::with_catalog(catalog)` 把目录交给 runtime；用 SDUI 时改写 `with_messages(&MESSAGES)`，同一份应用 `Builtin` 连同组件库内置文案一次装入，写法见 [SDUI 界面语言](SDUI.md#界面语言)。`livecell.i18n.default_locale`（默认 `en`）与 `livecell.i18n.supported`（默认 `["en"]`，环境变量可写逗号分隔文本）给出默认语言与可协商集合。集合必须包含默认语言，集合里每种语言都必须在目录里，否则 build 失败；`LivecellPlugin::check_config` 用同一个 `kxed_livecell::i18n::check_setup` 判定，注册了实例时 `config check` 预检同样失败。
 
 首屏与重挂各自按请求协商一次 locale，结果随 page 保存。协商顺序：
 
@@ -232,7 +232,7 @@ hash 按实际生效的内容算。覆盖生效后 `content_hash` 用磁盘那�
 
 ## 4. Transport 合同
 
-统一入口是 `/_livecell`（可通过 `LivecellPlugin::endpoint` 改为其他绝对路径）：
+统一入口是 `/_livecell`（可通过 `LivecellPlugin::with_endpoint` 改为其他绝对路径）：
 
 | 请求 | 用途 |
 |---|---|
@@ -859,9 +859,9 @@ page 与 Resident 实体是两套独立归属：page 归属由铸造进程的 pi
 
 ### 8.4 部署硬约束
 
-1. **共享存储**：`UploadHandler` 必须写入全集群可读位置（如 S3/OSS 对象存储、NFS/EFS 共享卷或集中数据库），禁止写入单机临时目录。`kxed-plugin-livecell` 的 `object-store` feature（facade `livecell-object-store`）提供现成的 `ObjectStoreUploads`：`LivecellPlugin::object_store_uploads()` 复用已注册的 `ObjectStorePlugin` 的 S3 兼容连接（`KXED__OBJECT_STORE__S3__*`，没有注册它时启动失败），前缀与超时取 `livecell.uploads.prefix` 和 `livecell.uploads.timeout`，对象 key 为 `<prefix>/<page>/<uuid>-<清洗后的名字>`，以 `PutMode::Create` 写入，存储超时或 5xx 回带 `Retry-After` 的 503。
+1. **共享存储**：`UploadHandler` 必须写入全集群可读位置（如 S3/OSS 对象存储、NFS/EFS 共享卷或集中数据库），禁止写入单机临时目录。`kxed-plugin-livecell` 的 `object-store` feature（facade `livecell-object-store`）提供现成的 `ObjectStoreUploads`：`LivecellPlugin::with_object_store_uploads()` 复用已注册的 `ObjectStorePlugin` 的 S3 兼容连接（`KXED__OBJECT_STORE__S3__*`，没有注册它时启动失败），前缀与超时取 `livecell.uploads.prefix` 和 `livecell.uploads.timeout`，对象 key 为 `<prefix>/<page>/<uuid>-<清洗后的名字>`，以 `PutMode::Create` 写入，存储超时或 5xx 回带 `Retry-After` 的 503。
 
-   返回给浏览器的 token 是 `<对象 key>/<64 位 hex MAC>`：MAC 由 `kxed_livecell::UploadTokenKey` 计算，是 BLAKE3 keyed hash；密钥缺省从 `app.key` 按用途 `livecell upload token` 派生，显式写 `livecell.uploads.token_key`（与 `app.key` 同一写法，标准 base64，可带 `base64:` 前缀，解码后至少 32 字节）时只用它，两者都没有或显式值过短时 `config check` 预检（注册了开启 `object_store_uploads()` 的实例时）与 build 同样失败。MAC 覆盖对象 key 与上传 viewer 的租户（没有租户的 viewer 共用一个范围）。`get(token, viewer)`、`signed_url(token, viewer, ttl)`、上传失败时的删除以及 `verify(token, viewer)` 都先验 MAC 再核对前缀，未签名、被改动或其他租户的 token 一律按 404 处理，因此只拿到对象 key（例如预签名 URL 的路径部分）的人读不出、也贴不进别的租户的文件。token 不绑定 subject 与 page：同租户的其他用户编辑同一条记录时原 token 仍然有效。
+   返回给浏览器的 token 是 `<对象 key>/<64 位 hex MAC>`：MAC 由 `kxed_livecell::UploadTokenKey` 计算，是 BLAKE3 keyed hash；密钥缺省从 `app.key` 按用途 `livecell upload token` 派生，显式写 `livecell.uploads.token_key`（与 `app.key` 同一写法，标准 base64，可带 `base64:` 前缀，解码后至少 32 字节）时只用它，两者都没有或显式值过短时 `config check` 预检（注册了开启 `with_object_store_uploads()` 的实例时）与 build 同样失败。MAC 覆盖对象 key 与上传 viewer 的租户（没有租户的 viewer 共用一个范围）。`get(token, viewer)`、`signed_url(token, viewer, ttl)`、上传失败时的删除以及 `verify(token, viewer)` 都先验 MAC 再核对前缀，未签名、被改动或其他租户的 token 一律按 404 处理，因此只拿到对象 key（例如预签名 URL 的路径部分）的人读不出、也贴不进别的租户的文件。token 不绑定 subject 与 page：同租户的其他用户编辑同一条记录时原 token 仍然有效。
 
    密钥必须全集群一致且跨重启不变。签发只用当前密钥，校验依次尝试当前与旧密钥（`UploadTokenKey::with_previous`）：派生密钥的旧值来自 `app.previous_keys`，显式值的旧值写 `livecell.uploads.previous_token_keys`；旧 key 删掉后它签发的 token 按 404 处理。token 存在业务记录里，框架找不到也改不了它们，所以只要还有记录引用旧 key 签发的文件，就把旧 key 留在列表里。
 

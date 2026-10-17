@@ -37,7 +37,7 @@ fn catalog() -> Catalog {
 
 fn plugin() -> LivecellPlugin {
     LivecellPlugin::new()
-        .catalog(catalog())
+        .with_catalog(catalog())
         .page("/hello", || Greeting)
         .unwrap()
 }

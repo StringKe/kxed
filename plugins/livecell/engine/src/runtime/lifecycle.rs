@@ -52,7 +52,12 @@ impl LivecellRuntime {
             async {
                 while let Some((page, result)) = dropping.next().await {
                     if let Err(error) = result {
-                        tracing::warn!(page = %page, error = %error, "Livecell component drop failed during shutdown");
+                        tracing::warn!(
+                            target: "kxed::livecell",
+                            page = %page,
+                            error = %error,
+                            "Livecell component drop failed during shutdown"
+                        );
                     }
                 }
             },
@@ -64,6 +69,7 @@ impl LivecellRuntime {
         );
         if !finished {
             tracing::warn!(
+                target: "kxed::livecell",
                 skipped_pages = dropping.len(),
                 cancelled_deferred_retirements = deferred.len(),
                 "Livecell shutdown window ended before every page finished drop_component; the remaining pages are skipped and deferred retirements are cancelled"

@@ -114,7 +114,10 @@ impl SeaOrmAccountService {
                 return Ok(());
             }
         }
-        tracing::warn!("Fly account deletion inside the caller's transaction was refused; the transaction is on another database than the account table");
+        tracing::warn!(
+            target: "kxed::livecell",
+            "Fly account deletion inside the caller's transaction was refused; the transaction is on another database than the account table"
+        );
         Err(AccountError::WrongDatabase)
     }
 

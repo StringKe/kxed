@@ -126,7 +126,7 @@ async fn rendered_notification(plugin: crate::LivecellPlugin) -> String {
 async fn the_sdui_notification_renderer_is_installed_unless_the_app_sets_its_own() {
     let html = rendered_notification(crate::LivecellPlugin::new()).await;
     assert!(html.contains("kxed-notification-region"), "{html}");
-    let custom = crate::LivecellPlugin::new().notification_renderer(
+    let custom = crate::LivecellPlugin::new().with_notification_renderer(
         crate::NotificationRenderer::new(|notifications| {
             kxed_livecell::Html::text(&format!("custom:{}", notifications[0].message))
         }),

@@ -90,15 +90,19 @@ fn application_keys_resolve_against_the_page_catalog_only() {
 fn record_errors_with_a_builtin_message_render_in_the_page_locale() {
     use crate::table::RecordError;
     let zh = Locale::parse("zh-CN").unwrap();
-    let error = RecordError::denied("Loading")
+    let error = RecordError::forbidden("Loading")
         .with_builtin_message(BuiltinMessage::new(builtin(), "sdui-loading"));
     let page = crate::ClosureCtx::empty().localized(RenderCtx::new("p", 0).with_locale(&zh, None));
     assert_eq!(error.localized_message_in(&page), "加载中");
     assert_eq!(error.message(), "Loading");
     assert!(error.builtin_message().unwrap().is_defined_by(builtin()));
-    let plain = RecordError::denied("No access to orders");
+    let plain = RecordError::forbidden("No access to orders");
     assert_eq!(plain.localized_message_in(&page), "No access to orders");
     assert_ne!(plain, error);
+    let translated = RecordError::translated(BuiltinMessage::new(builtin(), "sdui-loading"));
+    assert_eq!(translated.message(), "Loading");
+    assert!(translated.is_retryable());
+    assert_eq!(translated.localized_message_in(&page), "加载中");
 }
 
 /// 应用的一份 FTL 同时编译进 `Builtin` 与 runtime 目录：render 之外、闭包标签与 `ctx.t` 取到同一条文案。

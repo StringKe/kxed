@@ -25,7 +25,7 @@ async fn raw_upload_route_authenticates_and_decodes_metadata() {
     let received = Arc::new(Mutex::new(None));
     let handler_received = received.clone();
     let plugin = LivecellPlugin::new()
-        .upload_handler(UploadHandler::new(move |request| {
+        .with_upload_handler(UploadHandler::new(move |request| {
             let received = handler_received.clone();
             async move {
                 *received.lock().unwrap() =
@@ -87,7 +87,7 @@ async fn a_forged_upload_is_rejected_before_the_body_is_read() {
     let calls = Arc::new(AtomicUsize::new(0));
     let handler_calls = calls.clone();
     let plugin = LivecellPlugin::new()
-        .upload_handler(UploadHandler::new(move |request| {
+        .with_upload_handler(UploadHandler::new(move |request| {
             let calls = handler_calls.clone();
             async move {
                 calls.fetch_add(1, Ordering::AcqRel);
@@ -146,7 +146,7 @@ async fn the_handler_only_ever_sees_the_declared_number_of_bytes() {
     let calls = Arc::new(AtomicUsize::new(0));
     let handler_calls = calls.clone();
     let plugin = LivecellPlugin::new()
-        .upload_handler(UploadHandler::new(move |request| {
+        .with_upload_handler(UploadHandler::new(move |request| {
             let calls = handler_calls.clone();
             async move {
                 calls.fetch_add(1, Ordering::AcqRel);

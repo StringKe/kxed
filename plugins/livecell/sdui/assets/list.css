@@ -201,7 +201,7 @@
   color: var(--kxed-danger-light-color);
 }
 
-.kxed-list-denied {
+.kxed-list-forbidden {
   background: var(--kxed-warning-light);
   color: var(--kxed-warning-light-color);
 }

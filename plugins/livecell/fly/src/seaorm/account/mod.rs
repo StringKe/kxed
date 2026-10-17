@@ -94,6 +94,7 @@ impl SeaOrmAccountService {
         self.totp_key.open(id, sealed).ok_or_else(|| {
             if let Some(suppressed) = UNDECRYPTABLE_SECRETS.admit() {
                 tracing::warn!(
+                    target: "kxed::livecell",
                     user = id,
                     suppressed,
                     "stored TOTP secret could not be decrypted"
@@ -118,6 +119,7 @@ fn unavailable(error: DbErr) -> AccountError {
 pub(super) fn warn_store_failure(error: &DbErr, suppressed: u64) {
     let (kind, code) = log_cause(error);
     tracing::warn!(
+        target: "kxed::livecell",
         kind,
         code = code.as_deref(),
         hint = schema_hint(code.as_deref()),

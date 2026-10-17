@@ -11,7 +11,7 @@ use crate::{Color, Html, HtmlA, HtmlDiv, HtmlP, HtmlSpan, ToHtml};
 /// 一次渲染展示的状态。临时失败保留了上一次的记录时，错误与记录同时展示。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum ListView {
-    Denied,
+    Forbidden,
     Loading,
     Error { records: bool },
     Empty,
@@ -20,8 +20,8 @@ pub(super) enum ListView {
 
 impl ListView {
     pub fn of(state: &ListState) -> Self {
-        if state.denied().is_some() {
-            return Self::Denied;
+        if state.forbidden().is_some() {
+            return Self::Forbidden;
         }
         let has_records = !state.records().is_empty();
         match state.status() {
@@ -36,7 +36,7 @@ impl ListView {
 
     pub const fn name(self) -> &'static str {
         match self {
-            Self::Denied => "denied",
+            Self::Forbidden => "forbidden",
             Self::Loading => "loading",
             Self::Error { .. } => "error",
             Self::Empty => "empty",
@@ -54,12 +54,12 @@ pub(super) fn banner(list: &List, ctx: &ClosureCtx<'_>, view: ListView) -> Optio
     let state = &list.state;
     let html = match view {
         ListView::Ready => return None,
-        ListView::Denied => {
+        ListView::Forbidden => {
             let message = state
-                .denied()
+                .forbidden()
                 .filter(|message| !message.is_empty())
-                .map_or_else(|| texts.denied.get(ctx), str::to_string);
-            panel("kxed-list-denied", None)
+                .map_or_else(|| texts.forbidden.get(ctx), str::to_string);
+            panel("kxed-list-forbidden", None)
                 .child(title(&message))
                 .to_html()
         }

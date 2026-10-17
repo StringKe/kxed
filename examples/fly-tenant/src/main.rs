@@ -8,7 +8,7 @@ mod orders;
 mod seed;
 mod topbar;
 
-use kxed::plugins::livecell::fly::{self, Panel};
+use kxed::plugins::livecell::fly::Panel;
 use kxed::plugins::livecell::sdui::Brand;
 use kxed::plugins::livecell::{FlyAccountPlugin, LivecellPlugin};
 use kxed::plugins::seaorm::SeaOrmPlugin;
@@ -18,8 +18,7 @@ use kxed::prelude::*;
 #[kxed::main]
 async fn main() -> kxed::Result<()> {
     // 可协商的语言写在 config/livecell.toml 的 `[i18n]`，目录必须覆盖其中每一种。
-    let livecell =
-        LivecellPlugin::new().catalog(fly::i18n::catalog()?.add_sources(i18n::SOURCES)?.build());
+    let livecell = LivecellPlugin::new().with_messages(&i18n::MESSAGES)?;
     let runtime = livecell.runtime();
     // 账户与订单都要连上库才能构造，回调在 start 时拿到账户句柄与 `SeaOrmPlugin` 的连接。
     let accounts =

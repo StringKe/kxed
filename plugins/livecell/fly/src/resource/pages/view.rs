@@ -35,7 +35,7 @@ pub struct ViewPage<R: ResourceContract> {
 }
 
 impl<R: ResourceContract> ViewPage<R> {
-    pub fn new(resource: R) -> Self {
+    pub fn make(resource: R) -> Self {
         Self::with_routes(resource, R::routes())
     }
 

@@ -41,7 +41,7 @@ pub struct ListState {
     pub(super) has_more: bool,
     pub(super) cursors: Option<PageCursors>,
     pub(super) status: LoadStatus,
-    pub(super) denied: Option<String>,
+    pub(super) forbidden: Option<String>,
     pub(super) source: Records,
     pub(super) path: String,
     pub(super) location_query: String,
@@ -67,7 +67,7 @@ impl ListState {
             has_more: false,
             cursors: None,
             status: LoadStatus::Idle,
-            denied: None,
+            forbidden: None,
             source: source.into(),
             path: String::new(),
             location_query: String::new(),
@@ -117,19 +117,19 @@ impl ListState {
     }
 
     /// 访问被拒绝时的说明。它与取数失败是两种状态：拒绝不提供重试，也不调用数据源。
-    pub fn denied(&self) -> Option<&str> {
-        self.denied.as_deref()
+    pub fn forbidden(&self) -> Option<&str> {
+        self.forbidden.as_deref()
     }
 
     /// 产品在 mount 或 event 里完成授权裁决后调用。拒绝会清空已取回的记录。
-    pub fn deny(&mut self, message: impl Into<String>) {
-        self.denied = Some(message.into());
+    pub fn forbid(&mut self, message: impl Into<String>) {
+        self.forbidden = Some(message.into());
         self.clear_records();
         self.status = LoadStatus::Idle;
     }
 
     pub fn allow(&mut self) {
-        self.denied = None;
+        self.forbidden = None;
     }
 
     /// 从地址重建查询与加载进度。「加载更多」的进度夹在当前页之后的 `MAX_MORE_PAGES` 页以内。
@@ -149,7 +149,7 @@ impl ListState {
 
     /// 取数。被拒绝时不调用数据源；临时失败保留上一次成功的记录供重试，永久失败清空记录。
     pub async fn load(&mut self) {
-        if self.denied.is_some() {
+        if self.forbidden.is_some() {
             return;
         }
         let source = self.source.clone();

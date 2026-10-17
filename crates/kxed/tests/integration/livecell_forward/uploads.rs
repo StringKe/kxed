@@ -14,7 +14,7 @@ fn plugin_with_upload_handler(handler: UploadHandler) -> LivecellPlugin {
     LivecellPlugin::new()
         .page("/forward", || ForwardPage)
         .unwrap()
-        .upload_handler(handler)
+        .with_upload_handler(handler)
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

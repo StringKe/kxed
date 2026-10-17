@@ -72,7 +72,7 @@ KXED__FABRIC__PLACEMENT__EXPECTED_NODES=2 \
 
 ## 对象存储上传
 
-`object-store` feature（选入 facade 的 `livecell-object-store`）注册 `ObjectStorePlugin` 并把上传换成 `LivecellPlugin::object_store_uploads()`：文件写进 S3 兼容存储，不再读 `livecell_cluster.shared_dir`。桶与凭据取自 `object_store.s3.*`，缺 bucket 时启动失败，键见 [配置参考](../../docs/CONFIGURATION.md)：
+`object-store` feature（选入 facade 的 `livecell-object-store`）注册 `ObjectStorePlugin` 并把上传换成 `LivecellPlugin::with_object_store_uploads()`：文件写进 S3 兼容存储，不再读 `livecell_cluster.shared_dir`。桶与凭据取自 `object_store.s3.*`，缺 bucket 时启动失败，键见 [配置参考](../../docs/CONFIGURATION.md)：
 
 ```bash
 cargo build --locked -p kxed-example-livecell-cluster --features object-store

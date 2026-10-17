@@ -187,13 +187,13 @@ impl ResourceContract for Orders {
 
     async fn create(&self, viewer: &Viewer, data: &Value) -> Result<i64, ResourceError> {
         let scope = self.scope(viewer).await?;
-        let draft = draft(data)?;
+        let draft = draft(viewer, data)?;
         self.store.create(viewer, &scope, &draft).await
     }
 
     async fn update(&self, viewer: &Viewer, id: &i64, data: &Value) -> Result<(), ResourceError> {
         let scope = self.scope(viewer).await?;
-        let draft = draft(data)?;
+        let draft = draft(viewer, data)?;
         match self.store.update(viewer, *id, &draft).await {
             Ok(()) => Ok(()),
             Err(error) => Err(self.refusal(&scope, *id, error).await),

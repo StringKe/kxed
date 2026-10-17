@@ -15,11 +15,11 @@ fn recovering_runtime(notes: &Notes) -> LivecellRuntime {
     runtime.recovery(true);
     let create = notes.clone();
     runtime
-        .page("/notes/create", move || CreatePage::new(create.clone()))
+        .page("/notes/create", move || CreatePage::make(create.clone()))
         .expect("create route");
     let edit = notes.clone();
     runtime
-        .page("/notes/{id}/edit", move || EditPage::new(edit.clone()))
+        .page("/notes/{id}/edit", move || EditPage::make(edit.clone()))
         .expect("edit route");
     runtime
 }

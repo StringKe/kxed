@@ -19,7 +19,7 @@ fn required(name: &str) -> String {
 #[ignore = "needs an S3-compatible endpoint: set KXED_TEST_S3_ENDPOINT and its credentials"]
 async fn upload_s3_round_trips_signs_and_discards() {
     let endpoint = required("KXED_TEST_S3_ENDPOINT");
-    let livecell = LivecellPlugin::new().object_store_uploads();
+    let livecell = LivecellPlugin::new().with_object_store_uploads();
     let runtime = livecell.runtime();
     let mut running = PluginHarness::new()
         .config_override("object_store.s3.endpoint", endpoint.as_str())

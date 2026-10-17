@@ -61,7 +61,7 @@ sdui-popconfirm-title = 确定要执行吗？
 ## 列表与分页
 
 sdui-list-error = 列表加载失败
-sdui-list-denied = 你没有查看此列表的权限
+sdui-list-forbidden =你没有查看此列表的权限
 sdui-list-selected = 项已选
 sdui-pagination-first = 第一页
 sdui-pagination-previous = 上一页
@@ -87,7 +87,7 @@ sdui-table-density-middle = 中等
 sdui-table-density-small = 紧凑
 sdui-table-move-left = 左移
 sdui-table-move-right = 右移
-sdui-table-denied = 无权限
+sdui-table-forbidden =无权限
 sdui-table-select-row = 选择行
 sdui-table-reorder-row = 调整行顺序
 sdui-filters = 筛选

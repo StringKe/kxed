@@ -49,7 +49,7 @@ pub struct ListPage<R: ResourceContract> {
 
 impl<R: ResourceContract> ListPage<R> {
     /// 默认页头带一个指向新建页的链接，整行点击去编辑页，行内带删除动作。
-    pub fn new(resource: R) -> Self {
+    pub fn make(resource: R) -> Self {
         Self::with_routes(resource, R::routes())
     }
 

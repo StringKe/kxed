@@ -122,7 +122,7 @@ pub(super) async fn pagination(db: &DatabaseConnection) {
         statements.lock().unwrap().clear();
         let refused = ResourceError::from(store.list(&member, &query).await.unwrap_err());
         assert_eq!(refused.kind(), crate::ResourceErrorKind::Invalid);
-        assert!(!kxed_livecell_sdui::RecordError::from(refused).is_denied());
+        assert!(!kxed_livecell_sdui::RecordError::from(refused).is_forbidden());
         assert!(statements.lock().unwrap().is_empty());
     }
     query.set_search("Z");

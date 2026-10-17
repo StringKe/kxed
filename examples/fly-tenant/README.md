@@ -108,9 +108,9 @@ target/debug/kxed-example-fly-tenant fly user disable bob
 
 `security` 是 `SecurityPlugin` 的配置，只有 local 环境的 `config/environments/local/security.toml` 把 `trusted_proxy.policy` 设为 `peer`，部署环境由清单按拓扑写这个键；`max_body_bytes` 的默认值与 Livecell 上传上限同为 2 MiB，不用写。登录限流的来源是 Security 按这个策略还原的客户端地址（与 handler 的 `ClientIp` 相同）。`peer` 适合客户端直连本进程。前面放同机 Caddy 或 NGINX 时，所有连接的对端都是代理 IP，任何人连续输错密码都会让全部用户一起被拒绝登录；这时把策略改成 `forwarded_headers`（`KXED__SECURITY__TRUSTED_PROXY__POLICY=forwarded_headers`），并让代理改写 `X-Forwarded-For`，见 [Fly 教程的部署到反向代理之后](../../docs/FLY-GUIDE.md#部署到反向代理之后)。
 
-后台界面有 `en` 与 `zh-CN` 两种语言。`src/main.rs` 把 `fly::i18n::catalog()` 构造的 SDUI 与 Fly 内置目录交给 `LivecellPlugin::catalog`；开了 `sdui` 的 `LivecellPlugin` 缺省装 SDUI 的通知渲染器，通知关闭键按 page 语言显示；`config/livecell.toml` 的 `[i18n]` 是唯一的语言清单：`supported = ["en", "zh-CN"]`、`default_locale = "en"`。浏览器按 `kxed_locale` cookie、账户偏好、`Accept-Language` 的顺序协商，登录与账户页按 cookie 与 `Accept-Language` 在同一份清单里协商；要让中文作默认，设 `KXED__LIVECELL__I18N__DEFAULT_LOCALE=zh-CN`。清单里写了目录没有的语言时启动失败。
+后台界面有 `en` 与 `zh-CN` 两种语言。`src/main.rs` 用 `LivecellPlugin::with_messages(&i18n::MESSAGES)` 把 SDUI 与 Fly 内置目录连同订单文案一次交给 runtime；开了 `sdui` 的 `LivecellPlugin` 缺省装 SDUI 的通知渲染器，通知关闭键按 page 语言显示；`config/livecell.toml` 的 `[i18n]` 是唯一的语言清单：`supported = ["en", "zh-CN"]`、`default_locale = "en"`。浏览器按 `kxed_locale` cookie、账户偏好、`Accept-Language` 的顺序协商，登录与账户页按 cookie 与 `Accept-Language` 在同一份清单里协商；要让中文作默认，设 `KXED__LIVECELL__I18N__DEFAULT_LOCALE=zh-CN`。清单里写了目录没有的语言时启动失败。
 
-订单自己的文案在 `src/i18n/en.ftl` 与 `src/i18n/zh-CN.ftl`，两份的 key 一一对应，由 `src/locales.rs` 的用例核对：侧栏品牌名（`Panel::brand`）、资源名（`Orders::localized_label` 与 `localized_plural_label`）、列名、字段名、输入框下的限制说明、列表汇总标签和 `draft()` 与 service 退回的失败文案（`ResourceError::translated`）。资源名与失败文案在 render 之外生成，所以 `src/i18n/mod.rs` 把两份 FTL 编译进 `static MESSAGES: LazyLock<Builtin>`，render 内外都从它取文案；`src/main.rs` 经 `add_sources(i18n::SOURCES)` 把同一张源表交给 runtime 目录，组件里的 `ctx.t` 也取得到这些 key。协商出中文时整个后台都是中文：导航与页头是「订单」，新建页是「新建订单」，字段说明写明「必填，最多 40 个字符，只能用字母、数字、短横线（-）和下划线（_）」这类与校验规则一致的上限。
+订单自己的文案在 `src/i18n/en.ftl` 与 `src/i18n/zh-CN.ftl`，两份的 key 一一对应，由 `src/locales.rs` 的用例核对：侧栏品牌名（`Panel::brand`）、资源名（`Orders::localized_label` 与 `localized_plural_label`）、列名、字段名、输入框下的限制说明、列表汇总标签和 service 退回的失败文案（`ResourceError::translated`）；字段规则的失败文案来自 SDUI 内置目录。`src/i18n/mod.rs` 把两份 FTL 编译进唯一的 `static MESSAGES: LazyLock<Builtin>`，render 内外都从它取文案，`main` 只接这一处，组件里的 `ctx.t` 也取得到这些 key。协商出中文时整个后台都是中文：导航与页头是「订单」，新建页是「新建订单」，字段说明写明「必填，最多 40 个字符，只能用字母、数字、短横线（-）和下划线（_）」这类与校验规则一致的上限。
 
 顶栏右侧的账户菜单由 `Panel::tools` 渲染（`src/topbar.rs`）：按钮显示用户的显示名，菜单头写当前租户的名称；「账户与租户」打开账户页，在那里切换租户与改密，「退出登录」打开退出确认页。菜单在 render 期间不查库，显示名与租户名称是 Panel 在 mount 时经 `FlyAccounts` 取得的 `ViewerProfile`。
 
@@ -134,7 +134,7 @@ SQLite 只适合同一台机器上的多个进程。跨机器部署时把 `seaor
 - `tests/commands/`：`migrate`（含 `migrate down`）、`db seed` 与 `fly` 命令的进程级用例，包括内存库上的拒绝、没有种子密码与没带 `--force` 时的 `db seed`。
 - `src/orders/`：订单 `ResourceContract`，数据操作写成 `async fn`，校验与提交面由 `form()` 派生。
   - `store.rs`：全部带租户与行级条件的 SQL；SeaORM 的 `DbErr` 经 `From<DbErr> for ResourceError` 直接 `?`，约束冲突、记录缺失、确定未执行与结果未知分别显示。
-  - `form.rs`：表单字段与服务端二次校验，不合格的字段以 `ResourceError::invalid(..).on_field(..)` 退回表单。
+  - `form.rs`：表单字段与服务端二次校验；`draft` 按当前 viewer 跑字段上的同一组 `Rule`，经 `ResourceError::from_validation` 把全部不合格字段一次退回表单。
 
 ## 测试
 

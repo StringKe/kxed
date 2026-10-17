@@ -4,6 +4,7 @@
 mod api;
 mod codes;
 mod config_keys;
+mod livecell;
 mod metrics;
 mod observability;
 mod predicates;
@@ -25,4 +26,5 @@ pub(super) fn renames() -> impl Iterator<Item = &'static (&'static str, &'static
         .chain(config_keys::RENAMES)
         .chain(observability::RENAMES)
         .chain(predicates::RENAMES)
+        .chain(livecell::RENAMES)
 }

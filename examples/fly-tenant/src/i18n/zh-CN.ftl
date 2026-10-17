@@ -16,8 +16,6 @@ order-amount-hint = 必填，0 到 1000000 之间的整数
 
 ## 服务端失败
 
-order-reference-invalid = 订单编号最多 40 个字符，只能用字母、数字、短横线和下划线
-order-title-invalid = 请输入标题，最多 120 个字符
 order-amount-invalid = 请输入 0 到 1000000 之间的整数金额
 order-not-found = 订单不存在，可能已被删除，请回到列表
 order-tenant-required = 请先在账户页选择你所属的租户

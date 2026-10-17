@@ -2,7 +2,7 @@
 
 Fly 是基于 `kxed-livecell-sdui` 的独立应用层 crate，提供 Panel、Resource、CRUD、关联、账户 service 契约和后台主题。SDUI 是类似 Flux UI 的通用组件库，提供字段、布局、表格、表单状态、页面外壳与样式接口。Fly 组合这些组件，并拥有 service 调用、应用权限、业务流程、路由和页面状态重建。
 
-依赖与 feature 见 [Fly README](../plugins/livecell/fly/README.md)。从零编写应用见 [Fly 教程](FLY-GUIDE.md)。基础组件合同见 [SDUI](SDUI.md)，生命周期与协议见 [Livecell](LIVECELL.md)。
+依赖与 feature 见 [Fly README](../plugins/livecell/fly/README.md)。从零编写应用见 [Fly 教程](FLY-GUIDE.md)。基础组件合同见 [SDUI](SDUI.md)，生命周期与协议见 [Livecell](LIVECELL.md)。遇到不认识的名字查 [术语表的 Livecell、SDUI 与 Fly](GLOSSARY.md#livecellsdui-与-fly)。
 
 ## Panel
 
@@ -45,19 +45,19 @@ Fly 的 `ADMIN_STYLE` 只作用于 `.kxed-fly` 范围，遵守 [Fly 设计规范
 
 ### 界面语言
 
-Fly 自带 `en` 与 `zh-CN` 目录，key 以 `fly-` 开头，查找顺序与 [SDUI 界面语言](SDUI.md#界面语言)相同。可协商的语言与默认语言只在 `livecell.i18n.supported` 与 `livecell.i18n.default_locale` 声明（见 [Livecell 界面语言](LIVECELL.md#界面语言)），Panel 不另列一份。`Panel::catalog(locale, ftl)` 追加应用自己的 FTL，内置目录不覆盖的语言要在这里补齐全部 `sdui-*` 与 `fly-*` 文案。`Panel::build_catalog()` 组装 SDUI 与 Fly 内置的 `en`、`zh-CN` 文案和应用追加的全部语言，同一语言重复定义同一个 key 时返回 `I18nError::Duplicate`。产出的目录交给 `LivecellPlugin::catalog`；`livecell.i18n.supported` 里任一语言不在目录里时启动失败，注册了 `LivecellPlugin` 实例时预检同样失败，目录里有而配置没列的语言不参与协商。
+Fly 自带 `en` 与 `zh-CN` 目录，key 以 `fly-` 开头，查找顺序与 [SDUI 界面语言](SDUI.md#界面语言)相同。可协商的语言与默认语言只在 `livecell.i18n.supported` 与 `livecell.i18n.default_locale` 声明（见 [Livecell 界面语言](LIVECELL.md#界面语言)），Panel 不另列一份。`Panel::catalog(locale, ftl)` 追加应用自己的 FTL，内置目录不覆盖的语言要在这里补齐全部 `sdui-*` 与 `fly-*` 文案。`Panel::build_catalog()` 组装 SDUI 与 Fly 内置的 `en`、`zh-CN` 文案和应用追加的全部语言，同一语言重复定义同一个 key 时返回 `I18nError::Duplicate`。产出的目录交给 `LivecellPlugin::with_catalog`；`livecell.i18n.supported` 里任一语言不在目录里时启动失败，注册了 `LivecellPlugin` 实例时预检同样失败，目录里有而配置没列的语言不参与协商。
 
-`kxed_livecell_fly::i18n::catalog()` 返回预装 SDUI 与 Fly 内置文案的 `CatalogBuilder`，不需要 Panel 实例：Panel 要连库才能构造、在 `FlyAccountPlugin::seaorm(..).panels(..)` 的回调里注册时，在 `main` 里用它（再 `add_sources` 应用自己的 FTL 源表）构造目录并直接注册 `LivecellPlugin`，预检才能判定语言清单。
+`kxed_livecell_fly::i18n::catalog()` 返回预装 SDUI 与 Fly 内置文案的 `CatalogBuilder`，不需要 Panel 实例：Panel 要连库才能构造、在 `FlyAccountPlugin::seaorm(..).panels(..)` 的回调里注册时，在 `main` 里用它构造目录并直接注册 `LivecellPlugin`，预检才能判定语言清单。应用有自己的 `Builtin` 文案时改用 `LivecellPlugin::with_messages(&MESSAGES)`，它在同一份内置目录上加入应用的源表。
 
-通知由 host 的渲染器输出：开了 `sdui` 的 `LivecellPlugin` 构造时缺省装 SDUI 的 `notification_renderer()`，通知有自动消失、条数上限与排队，关闭键按 page locale 显示；`LivecellPlugin::notification_renderer` 换成应用自己的渲染器。可运行的 `zh-CN` 接线见 [fly-tenant](../examples/fly-tenant/README.md)。
+通知由 host 的渲染器输出：开了 `sdui` 的 `LivecellPlugin` 构造时缺省装 SDUI 的 `notification_renderer()`，通知有自动消失、条数上限与排队，关闭键按 page locale 显示；`LivecellPlugin::with_notification_renderer` 换成应用自己的渲染器。可运行的 `zh-CN` 接线见 [fly-tenant](../examples/fly-tenant/README.md)。
 
 Fly 自己产生的 `ResourceError`（`ResourceAccess::require` 的权限拒绝、`ResourceContract::run_action` 的默认拒绝、动作目标 ID 无效，以及 `SeaOrmStore`、`HasMany`、`ManyToMany` 的找不到、范围、筛选、游标、冲突、未确认与数据库失败）带 `fly-error-*`、`fly-operation-denied`、`fly-action-denied` 或 `fly-record-not-found` key：`builtin_message()` 返回这条目录条目（`.key()` 取 key），`message()` 是英文原文，供日志与 `Display` 使用；通知与弹窗字段错误显示 `localized_message(locale)`，结果页副标题与表格错误行在 render 里显示 `localized_message_in(ctx)`。SeaORM 实体配置错误（审计列、外键映射、中间表这类开发期失败）与 `LiveError` 级的协议错误只有英文。
 
-应用用 `ResourceError::denied(...)` 等构造器传入的文案没有目录条目，原样显示；要翻译时接 `.with_builtin_message(message)`，或用简写 `ResourceError::translated(kind, message)`（`message()` 取条目的英文），`message` 是指向应用自己 `Builtin` 目录的 `BuiltinMessage`。service 里拿不到页面语言，所以失败带着目录条目到页面再按 locale 解析。`RecordError` 的这组方法同名同义，互相转换时目录条目一起带过去。
+应用用 `ResourceError::denied(...)` 等构造器传入的文案没有目录条目，原样显示；要翻译时接 `.with_builtin_message(message)`，或用简写 `ResourceError::translated(kind, message)`（`message()` 取条目的英文），`message` 是指向应用自己 `Builtin` 目录的 `BuiltinMessage`。service 里拿不到页面语言，所以失败带着目录条目到页面再按 locale 解析。`RecordError` 的 `with_builtin_message`、`builtin_message`、`localized_message`、`localized_message_in` 同名同义，简写 `RecordError::translated(message)` 按可重试的 `new` 构造；两者互相转换时目录条目一起带过去。
 
-资源名按 page locale 显示：`ResourceContract::localized_label(locale)` 与 `localized_plural_label(locale)` 用于导航、页头、文档标题、新建按钮、返回链接、删除确认与通知，默认取 `label()` 与 `plural_label()`。`label()` 与 `plural_label()` 仍是默认路由与日志用的稳定名字，界面翻译只改这一对方法。列名、字段名与说明文字收 `IntoClosure<String>`，写成在 render 时按 locale 取文案的闭包。资源名与失败文案在 render 之外生成，拿不到页面目录，应用把自己的 FTL 源表编译进一份 `static MESSAGES: LazyLock<kxed_livecell_sdui::i18n::Builtin>`，再经 `add_sources` 交给 runtime 目录，render 内外与 `ctx.t` 取到同一份文案，写法见 [SDUI 界面语言](SDUI.md#界面语言)与 [fly-tenant 的 `i18n` 模块](../examples/fly-tenant/src/i18n/mod.rs)。
+资源名按 page locale 显示：`ResourceContract::localized_label(locale)` 与 `localized_plural_label(locale)` 用于导航、页头、文档标题、新建按钮、返回链接、删除确认与通知，默认取 `label()` 与 `plural_label()`。`label()` 与 `plural_label()` 仍是默认路由与日志用的稳定名字，界面翻译只改这一对方法。列名、字段名与说明文字收 `IntoClosure<String>`，写成在 render 时按 locale 取文案的闭包。资源名与失败文案在 render 之外生成，拿不到页面目录，应用把自己的 FTL 源表编译进一份 `static MESSAGES: LazyLock<kxed_livecell_sdui::i18n::Builtin>`，再经 `LivecellPlugin::with_messages(&MESSAGES)` 交给 runtime 目录，render 内外与 `ctx.t` 取到同一份文案，写法见 [SDUI 界面语言](SDUI.md#界面语言)与 [fly-tenant 的 `i18n` 模块](../examples/fly-tenant/src/i18n/mod.rs)。
 
-账户页（登录、二次验证、账户资料、租户切换与失败结论页）是普通 HTTP 页面，同样只在 `livecell.i18n.supported` 里协商：依次看 `kxed_locale` cookie 与 `Accept-Language`，协商不到时用 `livecell.i18n.default_locale`，`<html lang>` 随之写入。文案取 Fly 内置目录的 `fly-account-*`，内置目录不覆盖的语言查交给 `LivecellPlugin::catalog` 的目录，都没有时回到英文；没有注册 `LivecellPlugin` 时账户页是英文。
+账户页（登录、二次验证、账户资料、租户切换与失败结论页）是普通 HTTP 页面，同样只在 `livecell.i18n.supported` 里协商：依次看 `kxed_locale` cookie 与 `Accept-Language`，协商不到时用 `livecell.i18n.default_locale`，`<html lang>` 随之写入。文案取 Fly 内置目录的 `fly-account-*`，内置目录不覆盖的语言查交给 `LivecellPlugin::with_catalog` 的目录，都没有时回到英文；没有注册 `LivecellPlugin` 时账户页是英文。
 
 ## 账户与会话
 
@@ -321,7 +321,7 @@ code 的规则：与 auth `with_accounts()` 同一种失败用 auth 的 code（`
 
 表格要排序、筛选或展示表单外的列，详情要展示表单外的字段时，分别自己实现 `table`、`record_value` 与 `infolist`。
 
-service 的二次校验失败返回 `ResourceError::invalid(message)`，用 `on_field(name)` 标出字段。`Invalid` 是输入问题，改了输入才会成功，不可重试；新建、编辑页与动作弹窗把带字段的 `Invalid` 文案只落在该字段下方并保留输入，不再弹通知。不带字段的写入失败（`Conflict`、`Failed`、`Denied` 与不带字段的 `Invalid`）显示在提交区上方带 `role="alert"` 的常驻提示里，下次提交时清除。唯一约束冲突仍是 `Conflict`。`From<RecordError>` 把 permanent 转成 `Invalid`，`Conflict` 经 `RecordError` 往返后因此读作 `Invalid`。
+service 的二次校验失败返回 `ResourceError::invalid(message)`，用 `on_field(name)` 标出字段；按字段规则校验时用 `ResourceError::from_validation(errors)` 把 `Validator::run_as` 的结果整张转成一个 `Invalid`，`field_errors()` 带全部字段的文案（按字段名排序），`field()` 是其中第一个，空表返回 `None`。`Invalid` 是输入问题，改了输入才会成功，不可重试；新建、编辑页与动作弹窗把带字段的 `Invalid` 文案只落在该字段下方并保留输入，不再弹通知。不带字段的写入失败（`Conflict`、`Failed`、`Denied` 与不带字段的 `Invalid`）显示在提交区上方带 `role="alert"` 的常驻提示里，下次提交时清除。唯一约束冲突仍是 `Conflict`。`From<RecordError>` 把 permanent 转成 `Invalid`，`Conflict` 经 `RecordError` 往返后因此读作 `Invalid`。
 
 `ListPage`、`CreatePage`、`EditPage`、`ViewPage` 通过 `ResourceRoutes` 交换 URL 和记录 ID。记录 ID 按单个路径段转义；ID 恰为 `create` 时，`view` 把首字母写成 `%63`，详情地址因此只匹配 `{id}` 而不落到新建页，但按解码路径裁决的 `AuthPlugin` 与 `AuthorizationPlugin` 规则看到的仍是 `/base/create`。ID 不能是 `.` 或 `..`：WHATWG URL 解析把这两个段及其 `%2E` 转义形式都当作点段折叠，服务端 `canonical_path` 对点段返回 400，因此这类记录没有可用的详情与编辑地址，业务 ID 需避开这两个值。编辑与详情每次 mount 重新取数；`mount_form` 的一次性副作用只在 `MountReason::Initial` 下执行。重挂会恢复表单输入并重新取得记录。
 

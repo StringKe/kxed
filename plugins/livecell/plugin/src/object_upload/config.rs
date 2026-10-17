@@ -1,5 +1,5 @@
 //! `livecell.uploads.*`：上传在共享对象存储里的 key 前缀、单次请求上限与 token 签名密钥。连接参数归
-//! `object_store.s3.*`；`LivecellPlugin::object_store_uploads` 打开后前缀非法或密钥缺失让预检与 build 同样失败。
+//! `object_store.s3.*`；`LivecellPlugin::with_object_store_uploads` 打开后前缀非法或密钥缺失让预检与 build 同样失败。
 
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
@@ -88,7 +88,7 @@ impl ObjectStoreUploadConfig {
                 .collect(),
         };
         let mut keys = keys.into_iter();
-        let current = keys.next().ok_or_else(|| invalid("LivecellPlugin::object_store_uploads needs a key to sign upload tokens: set app.key (KXED__APP__KEY, the token key is derived from it) or livecell.uploads.token_key (KXED__LIVECELL__UPLOADS__TOKEN_KEY)"))?;
+        let current = keys.next().ok_or_else(|| invalid("LivecellPlugin::with_object_store_uploads needs a key to sign upload tokens: set app.key (KXED__APP__KEY, the token key is derived from it) or livecell.uploads.token_key (KXED__LIVECELL__UPLOADS__TOKEN_KEY)"))?;
         Ok(keys.fold(current, |key, previous| key.with_previous(&previous)))
     }
 }

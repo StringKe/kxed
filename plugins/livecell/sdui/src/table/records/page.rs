@@ -225,7 +225,7 @@ pub struct RecordError {
     message: String,
     builtin: Option<BuiltinMessage>,
     retryable: bool,
-    denied: bool,
+    forbidden: bool,
 }
 
 impl RecordError {
@@ -234,29 +234,34 @@ impl RecordError {
             message: message.into(),
             builtin: None,
             retryable: true,
-            denied: false,
+            forbidden: false,
         }
     }
 
-    /// 重试不会变好的失败，例如筛选条件非法或游标失效。无权读这张表用 `denied`。
+    /// 重试不会变好的失败，例如筛选条件非法或游标失效。无权读这张表用 `forbidden`。
     pub fn permanent(message: impl Into<String>) -> Self {
         Self {
             message: message.into(),
             builtin: None,
             retryable: false,
-            denied: false,
+            forbidden: false,
         }
     }
 
     /// 当前 viewer 无权读这张表。它是永久失败，表格另外渲染无权限态而不是空态，
     /// 用户因此不会把「看不到」误读成「没有数据」。
-    pub fn denied(message: impl Into<String>) -> Self {
+    pub fn forbidden(message: impl Into<String>) -> Self {
         Self {
             message: message.into(),
             builtin: None,
             retryable: false,
-            denied: true,
+            forbidden: true,
         }
+    }
+
+    /// `new(..).with_builtin_message(message)` 的简写，`message()` 取目录条目的英文，与 `ResourceError::translated` 对应。
+    pub fn translated(message: BuiltinMessage) -> Self {
+        Self::new(message.text(&Locale::en())).with_builtin_message(message)
     }
 
     /// 表格改按 page locale 渲染组件库内置目录里的文案；`message` 仍是日志与 Display 用的原文。
@@ -293,8 +298,8 @@ impl RecordError {
         self.retryable
     }
 
-    pub const fn is_denied(&self) -> bool {
-        self.denied
+    pub const fn is_forbidden(&self) -> bool {
+        self.forbidden
     }
 }
 

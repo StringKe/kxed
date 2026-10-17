@@ -47,10 +47,10 @@ async fn main() {
     let runtime = LivecellRuntime::default();
     let list = resource.clone();
     runtime
-        .page("/notes", move || ListPage::new(list.clone()))
+        .page("/notes", move || ListPage::make(list.clone()))
         .unwrap();
     runtime
-        .page("/notes/{id}/edit", move || EditPage::new(resource.clone()))
+        .page("/notes/{id}/edit", move || EditPage::make(resource.clone()))
         .unwrap();
     let mounted = runtime
         .mount(

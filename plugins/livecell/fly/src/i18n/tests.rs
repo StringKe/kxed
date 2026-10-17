@@ -90,7 +90,7 @@ fn built_in_resource_errors_keep_english_text_and_resolve_per_locale() {
     assert_eq!(denied.localized_message(&Locale::en()), denied.message());
 
     let record = RecordError::from(denied.clone());
-    assert!(record.is_denied());
+    assert!(record.is_forbidden());
     assert_eq!(record.message(), denied.message());
     let back = ResourceError::from(record);
     assert_eq!(

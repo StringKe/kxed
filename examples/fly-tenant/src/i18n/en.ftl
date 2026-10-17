@@ -16,8 +16,6 @@ order-amount-hint = Required; a whole number from 0 to 1000000
 
 ## Service failures
 
-order-reference-invalid = Use up to 40 letters, digits, dashes or underscores for the reference
-order-title-invalid = Enter a title of up to 120 characters
 order-amount-invalid = Enter a whole amount from 0 to 1000000
 order-not-found = Order not found; it may have been deleted, so go back to the list
 order-tenant-required = Choose a tenant you belong to on the account page

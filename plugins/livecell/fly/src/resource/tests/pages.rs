@@ -13,19 +13,19 @@ pub(super) fn runtime_for(notes: &Notes) -> LivecellRuntime {
     let runtime = LivecellRuntime::default();
     let list = notes.clone();
     runtime
-        .page("/notes", move || ListPage::new(list.clone()))
+        .page("/notes", move || ListPage::make(list.clone()))
         .expect("list route");
     let create = notes.clone();
     runtime
-        .page("/notes/create", move || CreatePage::new(create.clone()))
+        .page("/notes/create", move || CreatePage::make(create.clone()))
         .expect("create route");
     let view = notes.clone();
     runtime
-        .page("/notes/{id}", move || ViewPage::new(view.clone()))
+        .page("/notes/{id}", move || ViewPage::make(view.clone()))
         .expect("view route");
     let edit = notes.clone();
     runtime
-        .page("/notes/{id}/edit", move || EditPage::new(edit.clone()))
+        .page("/notes/{id}/edit", move || EditPage::make(edit.clone()))
         .expect("edit route");
     runtime
 }

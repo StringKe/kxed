@@ -15,9 +15,9 @@ pub(in crate::table::render) fn render(frame: &Frame<'_>) -> Html {
     let mut body = HtmlTbody::new().class(ElementKind::TABLE_BODY.default_classes());
     let records = frame.state.records();
     match frame.state.status() {
-        LoadStatus::Failed(error) if error.is_denied() => {
+        LoadStatus::Failed(error) if error.is_forbidden() => {
             let message = error.localized_message_in(&frame.ctx);
-            return body.child(empty::denied(frame, &message)).to_html();
+            return body.child(empty::forbidden(frame, &message)).to_html();
         }
         LoadStatus::Failed(error) => {
             let message = error.localized_message_in(&frame.ctx);

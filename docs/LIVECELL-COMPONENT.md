@@ -6,6 +6,8 @@
 
 本指南说明如何编写组件。字段、表格、动作和布局的行为见 [SDUI 合同](SDUI.md)，生命周期与 wire protocol 见 [Livecell](LIVECELL.md)，Resource 与数据操作见 [Fly](FLY.md)。[livecell-custom-field](../examples/livecell-custom-field/README.md) 提供可运行的自定义字段工程。
 
+遇到不认识的名字查 [术语表的 Livecell、SDUI 与 Fly](GLOSSARY.md#livecellsdui-与-fly)。
+
 本文的导入路径写成 facade 形式。直接依赖 crate 时把 `kxed::plugins::livecell::sdui::` 换成 `kxed_livecell_sdui::`，`kxed::plugins::livecell::` 换成 `kxed_livecell::`，其余不变。
 
 ## 1. 起步：一个完整可跑的自定义 Field

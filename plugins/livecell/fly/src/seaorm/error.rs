@@ -59,6 +59,7 @@ where
         Ok(Err(error)) => Err(commit_failure(DbErr::Custom(error.to_string()))),
         Err(_) => {
             tracing::error!(
+                target: "kxed::livecell",
                 timeout_ms = limit.as_millis() as u64,
                 "Fly database commit outlived its deadline; outcome unknown"
             );
@@ -71,7 +72,11 @@ where
 /// 事务确定没有生效，按冲突让用户重试，表单保留。
 pub(super) fn commit_failure(error: DbErr) -> StoreError {
     if let Some(code) = rollback_code(&error) {
-        tracing::warn!(code, "Fly database commit rolled back");
+        tracing::warn!(
+            target: "kxed::livecell",
+            code,
+            "Fly database commit rolled back"
+        );
         return ResourceError::builtin(ResourceErrorKind::Conflict, "fly-error-save-conflict")
             .into();
     }
@@ -80,6 +85,7 @@ pub(super) fn commit_failure(error: DbErr) -> StoreError {
     }
     let (kind, code) = log_cause(&error);
     tracing::error!(
+        target: "kxed::livecell",
         kind,
         code = code.as_deref(),
         "Fly database commit outcome unknown"
@@ -234,6 +240,7 @@ impl From<DbErr> for ResourceError {
         }
         let (kind, code) = log_cause(&error);
         tracing::error!(
+            target: "kxed::livecell",
             kind,
             code = code.as_deref(),
             "Fly database operation failed"

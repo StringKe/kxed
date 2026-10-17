@@ -38,7 +38,7 @@ async fn action_permission_failure_clears_a_loaded_record_and_form_state() {
     let runtime = kxed_livecell_sdui::LivecellRuntime::default();
     runtime
         .page("/notes/{id}/edit", move || {
-            InspectEdit(crate::EditPage::new(notes.clone()))
+            InspectEdit(crate::EditPage::make(notes.clone()))
         })
         .unwrap();
     let mounted = runtime
@@ -264,7 +264,7 @@ async fn an_invalid_cursor_is_a_table_error_the_page_can_recover_from() {
     let runtime = kxed_livecell_sdui::LivecellRuntime::default();
     runtime
         .page("/notes", move || {
-            crate::ListPage::new(notes.clone()).defaults(TableQuery::default().cursor_pagination())
+            crate::ListPage::make(notes.clone()).defaults(TableQuery::default().cursor_pagination())
         })
         .unwrap();
     let viewer = Viewer::anonymous();

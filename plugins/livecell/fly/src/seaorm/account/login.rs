@@ -157,6 +157,7 @@ impl SeaOrmAccountService {
         metrics::counter!(SATURATED_METRIC, "limit" => "account").increment(1);
         if let Some(suppressed) = self.account_saturated_warnings.admit() {
             tracing::warn!(
+                target: "kxed::livecell",
                 bucket = account_bucket,
                 limit = MAX_ACCOUNT_FAILURES,
                 suppressed,
@@ -200,6 +201,7 @@ impl SeaOrmAccountService {
             metrics::counter!(SATURATED_METRIC, "limit" => "two_factor").increment(1);
             if let Some(suppressed) = self.challenge_saturated_warnings.admit() {
                 tracing::warn!(
+                    target: "kxed::livecell",
                     user = id,
                     limit = MAX_CHALLENGE_FAILURES,
                     suppressed,
