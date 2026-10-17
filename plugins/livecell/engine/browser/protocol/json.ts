@@ -143,7 +143,8 @@ function jsonStringBytes(value: string, budget: AuditBudget) {
   return bytes
 }
 
-function utf8Bytes(value: string, maximum: number) {
+// 数到超过 maximum 即停；不传 maximum 时给出完整的 UTF-8 字节数。
+export function utf8Bytes(value: string, maximum = Infinity) {
   let bytes = 0
   for (let index = 0; index < value.length && bytes <= maximum; index += 1) {
     const unit = value.charCodeAt(index)

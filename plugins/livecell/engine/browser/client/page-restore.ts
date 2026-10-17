@@ -1,6 +1,7 @@
 import type { WireUpdate } from '../protocol'
 import { FIELD_PREFIX, FORBIDDEN_SEGMENTS, ITEM_REF, ITEM_SEGMENT, fieldPathWithinLimits, isItemSegment, parseFieldIndex } from '../dom/field-path'
 import { restoreGroupValue, type BindableElement } from '../dom/field-value'
+import { utf8Bytes } from '../protocol/json'
 import { DEFAULT_RESTORE_OPERATIONS, MAX_RESTORE_REQUEST_BYTES } from '../protocol/limits'
 
 export interface RestoreLimits {
@@ -151,7 +152,7 @@ function flattenStore(store: Record<string, unknown> | unknown[], dirtyPaths: st
   let bytes = 0
   for (const entry of entries) {
     const update: WireUpdate = { path: FIELD_PREFIX + entry.path, value: entry.value }
-    const size = utf8Length(JSON.stringify(update))
+    const size = utf8Bytes(JSON.stringify(update))
     if (updates.length >= limits.operations || bytes + size > limits.requestBytes) {
       truncated.push(update.path)
       continue
@@ -197,20 +198,6 @@ function emitEntry(entries: { path: string; value: unknown; dirty: boolean }[], 
 
 function comparePaths(left: string, right: string): number {
   return left < right ? -1 : left > right ? 1 : 0
-}
-
-function utf8Length(text: string): number {
-  let bytes = 0
-  for (let index = 0; index < text.length; index += 1) {
-    const unit = text.charCodeAt(index)
-    if (unit < 128) bytes += 1
-    else if (unit < 2048) bytes += 2
-    else if (unit >= 0xd800 && unit <= 0xdbff && index + 1 < text.length && text.charCodeAt(index + 1) >= 0xdc00 && text.charCodeAt(index + 1) <= 0xdfff) {
-      bytes += 4
-      index += 1
-    } else bytes += 3
-  }
-  return bytes
 }
 
 // 抓取必须在 morph 之前：morph 会替换整棵子树，旧节点引用随之失效。

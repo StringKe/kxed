@@ -41,6 +41,10 @@ async fn a_create_conflict_stays_above_the_submit_area_until_the_next_submit() {
         let attribute = format!("data-livecell-guard-{copy}=");
         assert!(first.contains(&attribute), "{attribute}: {first}");
     }
+    for copy in ["title", "message", "dismiss"] {
+        let attribute = format!("data-livecell-limit-{copy}=");
+        assert!(first.contains(&attribute), "{attribute}: {first}");
+    }
 
     let input = vec![update("field:title", json!("Plan"))];
     let save = vec![call(ACTION_SAVE, vec![])];

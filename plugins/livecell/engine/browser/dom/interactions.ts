@@ -1,9 +1,12 @@
 import { KxedCommandError, reportError } from '../client/errors'
+import { restoreLimits, type RestoreLimits } from '../client/page-restore'
 import type { KxedResult } from '../protocol'
+import { utf8Bytes } from '../protocol/json'
 import { DeferredFields } from './deferred-fields'
 import { fieldValue } from './field-value'
 import { composing, readAction } from './event-action'
 import { eventDelay, EventTiming } from './event-timing'
+import { ModalDialog } from './modal-dialog'
 
 export interface KxedInteractionHost {
   currentPage(): string
@@ -12,14 +15,17 @@ export interface KxedInteractionHost {
   update(scope: string, target: string, value: unknown, loading: HTMLElement): Promise<KxedResult>
 }
 
-/** $set 写入的暂存更新来源；取走即清空，由 field store 保证已渲染控件以 DOM 当前值为准。 */
-export type StagedUpdates = () => { path: string; value: unknown }[]
+/** $set 写入的暂存更新来源；`keep` 为假时取走即清空，由 field store 保证已渲染控件以 DOM 当前值为准。 */
+export type StagedUpdates = (keep: boolean) => { path: string; value: unknown }[]
 
 export class KxedInteractions {
   private readonly timing = new EventTiming()
   private readonly pending = new Map<Element, string>()
   private readonly deferred = new DeferredFields()
+  private readonly limitDialog = new ModalDialog('lc-livecell-limit')
   private composition = new WeakMap<Element, Event>()
+  // 服务端经 capability 下发的单条消息上限，取到之前按协议硬上限判断。
+  limits: RestoreLimits = restoreLimits()
 
   constructor(
     private readonly host: KxedInteractionHost,
@@ -67,6 +73,7 @@ export class KxedInteractions {
     this.timing.clear()
     this.pending.clear()
     this.deferred.clear()
+    this.limitDialog.close(false)
     this.composition = new WeakMap()
   }
 
@@ -83,7 +90,7 @@ export class KxedInteractions {
       const params = this.json(form.dataset.livecellParams, [])
       const metadata = this.json(form.dataset.livecellMetadata, {})
       if (!Array.isArray(params) || !metadata || Array.isArray(metadata) || typeof metadata !== 'object') throw new Error('Invalid Livecell submit arguments')
-      void this.host.call(target, form, params, metadata as Record<string, unknown>, this.batch(form)).catch(() => {})
+      this.send(form, target, params, metadata as Record<string, unknown>)
     } catch (error) {
       reportError(error)
     }
@@ -111,34 +118,49 @@ export class KxedInteractions {
       const params = this.json(action.dataset.livecellParams, [])
       const metadata = this.json(action.dataset.livecellMetadata, {})
       if (!Array.isArray(params) || !metadata || Array.isArray(metadata) || typeof metadata !== 'object') throw new Error('Invalid Livecell action arguments')
-      void this.host.call(target, action, params, metadata as Record<string, unknown>, this.batch(action)).catch(() => {})
+      this.send(action, target, params, metadata as Record<string, unknown>)
     } catch (error) {
       reportError(error)
     }
   }
 
   // 把 debounce 中的值先算进来：submit/click 批次与重挂前的表单态抓取共用同一份 pending。
-  // $set 的暂存写入排在后面：它是显式赋值，覆盖同一路径上尚未触发的键入。
-  flushPendingTimers() {
+  // $set 的暂存写入排在后面：它是显式赋值，覆盖同一路径上尚未触发的键入。`keep` 只读不取走。
+  flushPendingTimers(keep = false) {
     const pending = new Map<string, unknown>()
     for (const [element, scope] of this.pending) {
-      this.timing.cancel(element, 'model')
+      if (!keep) this.timing.cancel(element, 'model')
       if (!element.isConnected || scope !== this.host.currentPage() || !(element instanceof HTMLInputElement || element instanceof HTMLSelectElement || element instanceof HTMLTextAreaElement)) continue
       const path = element.dataset.livecellModel || ''
       const value = fieldValue(element)
       if (path && value !== undefined) pending.set(path, value)
     }
-    this.pending.clear()
-    for (const update of this.staged()) if (update.path && update.value !== undefined) pending.set(update.path, update.value)
+    if (!keep) this.pending.clear()
+    for (const update of this.staged(keep)) if (update.path && update.value !== undefined) pending.set(update.path, update.value)
     return [...pending].map(([path, value]) => ({ path, value }))
   }
 
   // 动作批次：同一 form 或 page 里非 live 字段的当前值打底，待发送的 live 值与 $set 暂存覆盖同一路径。
-  // 重挂抓取不走这里，敏感字段的值因此不进重挂回放。
-  private batch(trigger: Element) {
-    const updates = this.deferred.collect(trigger.closest('form, [data-livecell-page]'))
-    for (const update of this.flushPendingTimers()) updates.set(update.path, update.value)
-    return [...updates].map(([path, value]) => ({ path, value }))
+  // 超出服务端单条消息的上限时整批不发，输入留在页面上；重挂抓取不走这里，敏感字段的值因此不进重挂回放。
+  private send(trigger: HTMLElement, method: string, params: unknown[], metadata: Record<string, unknown>) {
+    const scope = trigger.closest('form, [data-livecell-page]')
+    const values = this.deferred.collect(scope)
+    for (const update of this.flushPendingTimers(true)) values.set(update.path, update.value)
+    const updates = [...values].map(([path, value]) => ({ path, value }))
+    const operations = updates.length + 1
+    const bytes = utf8Bytes(JSON.stringify({ updates, params, metadata }))
+    if (operations > this.limits.operations || bytes > this.limits.requestBytes) return this.tooLarge(trigger, operations, bytes)
+    this.flushPendingTimers()
+    void this.host.call(method, trigger, params, metadata, updates).then(
+      () => this.deferred.delivered(scope, updates),
+      () => {},
+    )
+  }
+
+  private tooLarge(trigger: HTMLElement, operations: number, bytes: number) {
+    reportError(new Error(`Livecell batch has ${operations} operations and ${bytes} bytes, over the limits of ${this.limits.operations} and ${this.limits.requestBytes}`))
+    const text = trigger.closest<HTMLElement>('[data-livecell-limit-message]')?.dataset ?? {}
+    this.limitDialog.show(text.livecellLimitTitle || '提交内容过多', text.livecellLimitMessage || '这次提交超出服务器的单次上限，输入仍保留在页面上。请分几次提交。', [{ label: text.livecellLimitDismiss || '知道了', className: 'kxed-color-primary' }], trigger)
   }
 
   private canNavigate(link: HTMLAnchorElement, event: MouseEvent) {
@@ -185,7 +207,7 @@ export class KxedInteractions {
       const scope = this.host.currentPage()
       this.timing.run(element, `action:${trigger}`, action.debounce, action.throttle, () => {
         if (!element.isConnected || scope !== this.host.currentPage()) return
-        void this.host.call(action.method, element, action.params, action.metadata, this.batch(element)).catch(() => {})
+        this.send(element, action.method, action.params, action.metadata)
       })
     } catch (error) {
       reportError(error)

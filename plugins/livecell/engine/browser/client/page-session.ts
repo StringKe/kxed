@@ -12,6 +12,7 @@ import { reportError } from './errors'
 import { switchLocale } from './locale'
 import { PageRecovery, recoveryAction } from './page-recovery'
 import { RemountController } from './page-remount'
+import { restoreLimits } from './page-restore'
 import { LivecellPageState } from './page-state'
 import { ResponseApply } from './response-apply'
 import type { KxedRequests } from './requests'
@@ -31,6 +32,7 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
   private readonly requests: KxedRequests
   private readonly themeState: KxedTheme
   private dropped = false
+  private limitsRequested = false
   readonly theme: KxedThemeControl
   readonly api: KxedBrowser
 
@@ -38,7 +40,7 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
     this.themeState = new KxedTheme(hooks)
     this.theme = this.themeState.control
     this.fields = new KxedFieldStore(hooks, () => this.state.root())
-    this.interactions = new KxedInteractions(this, () => this.fields.flushStaged())
+    this.interactions = new KxedInteractions(this, (keep) => this.fields.flushStaged(keep))
     this.effects = new KxedEffects(hooks)
     this.transports = new TransportManager(
       () => this.state.endpoint,
@@ -123,6 +125,20 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
   }
 
   call(target: string, loading: HTMLElement, params: unknown[] = [], metadata: Record<string, unknown> = {}, updates: { path: string; value: unknown }[] = []) {
+    // 与命令期限共用一次 capability GET：首个动作批次之后才取，之前按协议硬上限判断。
+    if (!this.limitsRequested) {
+      this.limitsRequested = true
+      void Promise.resolve()
+        .then(() => this.transports.capabilities())
+        .then(
+          ({ limits }) => {
+            this.interactions.limits = restoreLimits(limits?.operations, limits?.request_bytes)
+          },
+          () => {
+            this.limitsRequested = false
+          },
+        )
+    }
     return this.pump.enqueue({ scope: this.state.page, target, payload: EMPTY, kind: 'event', loading, replace: false, operation: 'batch', dispatch: { kind: 'event', transport: 'auto', updates: updates.map((update) => ({ path: update.path, value: update.value })), calls: [{ method: target, params, metadata }] } })
   }
 

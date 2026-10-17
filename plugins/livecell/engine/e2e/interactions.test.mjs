@@ -4,8 +4,8 @@ import { afterAll, beforeAll, test } from 'vite-plus/test'
 import { MODES, baseUrl, launch, open, within } from './support.mjs'
 
 const [LIGHT, , MOBILE] = MODES
-// 预算见 docs/BENCH.md 第 3.9 节：runtime.js 含离开确认对话框后实测 121 KiB，上限 125 KiB；morph p99 基线 0.4ms。
-const RUNTIME_BYTES_BUDGET = 128_000
+// 预算与取值规则见 docs/BENCH.md 第 3.9 节：体积上限按产物不超过 92% 取，morph p99 基线 0.4ms。
+const RUNTIME_BYTES_BUDGET = 137_000
 const MORPH_P99_BUDGET_MS = 4
 let browser
 

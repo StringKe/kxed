@@ -20,6 +20,9 @@ fly-leave-unsaved-title = You have unsaved changes
 fly-leave-unsaved = If you leave this page, these changes will be lost.
 fly-leave-stay = Stay on page
 fly-leave-discard = Leave
+fly-form-limit-title = Too much to submit at once
+fly-form-limit = This submission is larger than the server accepts in one request. Your input is still on the page. Submit fewer changes at a time, for example by adding detail rows in several steps.
+fly-form-limit-dismiss = OK
 
 ## Notifications
 

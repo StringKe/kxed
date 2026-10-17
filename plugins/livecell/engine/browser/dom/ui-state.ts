@@ -1,6 +1,6 @@
 import { KxedHooks } from '../extensions'
 import type { WireMessage } from '../protocol'
-import { LeaveDialog } from './leave-dialog'
+import { ModalDialog } from './modal-dialog'
 
 const GUARD = '[data-livecell-guard-leave]'
 const FIELD = '[data-livecell-model],[data-livecell-bind]'
@@ -15,7 +15,7 @@ export class KxedUiState {
   private connected = false
   private leaveGuarded = false
   private leaveConfirmed = false
-  private readonly leaveDialog = new LeaveDialog()
+  private readonly leaveDialog = new ModalDialog('lc-livecell-leave')
   private readonly beforeUnload = (event: BeforeUnloadEvent) => {
     event.preventDefault()
     event.returnValue = ''
@@ -26,7 +26,7 @@ export class KxedUiState {
   start() {
     this.hooks.core('message.sent', (detail) => this.sent(detail as WireMessage))
     this.hooks.core('message.received', (detail) => this.finished(detail as { event_id?: string }))
-    this.hooks.core('message.failed', (detail) => this.finished({ event_id: (detail as { eventId: string }).eventId }))
+    this.hooks.core('message.failed', (detail) => this.failed((detail as { eventId: string }).eventId))
     this.hooks.core('page.changed', () => this.resetPage())
     this.hooks.core('runtime.destroyed', () => this.resetPage())
     window.addEventListener('livecell:connected', () => this.connection(true))
@@ -52,7 +52,15 @@ export class KxedUiState {
     event.preventDefault()
     event.stopImmediatePropagation()
     const text = document.querySelector<HTMLElement>(GUARD)?.dataset ?? {}
-    this.leaveDialog.show(text, link, () => this.leave(link))
+    this.leaveDialog.show(
+      text.livecellGuardTitle || '有未保存的修改',
+      text.livecellGuardLeave || '离开此页后，这些修改将丢失。',
+      [
+        { label: text.livecellGuardDiscard || '离开', className: 'kxed-color-default kxed-button-outlined', run: () => this.leave(link) },
+        { label: text.livecellGuardStay || '留在此页', className: 'kxed-color-primary' },
+      ],
+      link,
+    )
   }
 
   private leave(link: HTMLAnchorElement) {
@@ -96,6 +104,13 @@ export class KxedUiState {
       this.dirty.delete(path)
       this.guarded.delete(path)
     }
+    this.render()
+  }
+
+  // 超时、断线与 fatal 时服务端没收到这些值：失败不算回执，只撤 loading，未保存标记留到同一路径的后续批次回执。
+  private failed(eventId: string) {
+    this.pending.delete(eventId)
+    this.carried.delete(eventId)
     this.render()
   }
 

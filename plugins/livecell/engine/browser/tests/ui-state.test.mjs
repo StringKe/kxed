@@ -138,6 +138,32 @@ test('a non-live field in a guarded form stays unsaved until the action batch ca
   assert.equal(windowListeners.has('beforeunload'), false)
 })
 
+// 超时与断线不是回执：服务端没收到值，守卫留到同一路径的后续批次回执。
+for (const [kind, dataset, outgoing] of [
+  ['a non-live field carried by a batch', { livecellBind: 'field:amount' }, { event_id: 'save', target: 'save', updates: [{ path: 'field:amount', value: '7' }] }],
+  ['a live field update', { livecellModel: 'field:title' }, { event_id: 'save', target: 'field:title', updates: [{ path: 'field:title', value: 'Desk' }] }],
+]) {
+  test(`${kind} that fails keeps the leave guard until a later batch for the same path is answered`, () => {
+    const { FakeElement, documentListeners, windowListeners, hooks, page, flush, field, click } = guardedPage()
+    page.guard = new FakeElement({ livecellGuardLeave: 'Leave?' })
+    documentListeners.get('input')({ target: field(page.guard, dataset) })
+    hooks.emit('message.sent', outgoing)
+    hooks.emit('message.failed', { eventId: 'save', target: outgoing.target, error: new Error('Livecell command timed out') })
+    flush()
+    assert.equal(windowListeners.has('beforeunload'), true)
+    const link = new FakeElement()
+    link.href = 'http://localhost/notes'
+    assert.equal(click(link).defaultPrevented, true)
+    assert.ok(page.body.children.find((child) => child.id === 'lc-livecell-leave'))
+    page.body.children[0].find('kxed-color-primary').listeners.get('click')()
+
+    hooks.emit('message.sent', { ...outgoing, event_id: 'retry' })
+    hooks.emit('message.received', { event_id: 'retry' })
+    flush()
+    assert.equal(windowListeners.has('beforeunload'), false)
+  })
+}
+
 function unsavedForm() {
   const harness = guardedPage()
   const { FakeElement, documentListeners, page, flush, field } = harness

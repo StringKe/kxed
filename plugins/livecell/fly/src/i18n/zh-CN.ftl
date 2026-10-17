@@ -20,6 +20,9 @@ fly-leave-unsaved-title = 有未保存的修改
 fly-leave-unsaved = 离开此页后，这些修改将丢失。
 fly-leave-stay = 留在此页
 fly-leave-discard = 离开
+fly-form-limit-title = 提交内容过多
+fly-form-limit = 这次提交超过了服务器单次可接收的上限，页面上的输入都还在。请减少本次修改的内容，例如分几次添加明细行，再提交。
+fly-form-limit-dismiss = 知道了
 
 ## 通知
 

@@ -59,16 +59,16 @@ export class KxedFieldStore implements KxedFieldState {
     return true
   }
 
-  // 交给命令批次与重挂抓取的暂存更新，取走即清空。
+  // 交给命令批次与重挂抓取的暂存更新，取走即清空；`keep` 只读不清，供批次先核对上限。
   // 已渲染控件以 DOM 当前值为准：$set 之后用户又改了同一个控件时，回传的必须是用户的值。
-  flushStaged(): WireUpdate[] {
+  flushStaged(keep = false): WireUpdate[] {
     const updates: WireUpdate[] = []
     for (const [path, staged] of this.staged) {
       const controls = this.controls(path)
       const live = controls.length > 0 ? fieldValue(controls[0]) : undefined
       updates.push({ path: FIELD_PREFIX + path, value: live === undefined ? staged : live })
     }
-    this.staged.clear()
+    if (!keep) this.staged.clear()
     return updates
   }
 

@@ -28,12 +28,25 @@ export function inkMetrics(list: Element, tab: Element): { offset: number; lengt
 // ink 是 1px 宽的线段，长度写成 scale 倍数，滑动因此只过渡 transform。data-kxed-ink 出现后
 // CSS 才隐藏逐个页签的底线，没有脚本时页签仍有选中线。
 export function placeInk(list: HTMLElement, tab: Element | null) {
-  if (!tab || !list.querySelector(INK)) return
-  const { offset, length } = inkMetrics(list, tab)
+  writeInk(list, measureInk(list, tab))
+}
+
+function measureInk(list: HTMLElement, tab: Element | null) {
+  return tab && list.querySelector(INK) ? inkMetrics(list, tab) : null
+}
+
+function writeInk(list: HTMLElement, metrics: { offset: number; length: number } | null) {
+  if (!metrics) return
   const [offsetName, lengthName] = vertical(list) ? ['--kxed-ink-top', '--kxed-ink-height'] : ['--kxed-ink-left', '--kxed-ink-width']
-  list.style.setProperty(offsetName, offset + 'px')
-  list.style.setProperty(lengthName, String(length))
+  list.style.setProperty(offsetName, metrics.offset + 'px')
+  list.style.setProperty(lengthName, String(metrics.length))
   list.setAttribute('data-kxed-ink', '')
+}
+
+// 先量完全部列表再统一写，写 style 不会在两次读几何之间触发重排。
+function placeAll(lists: Iterable<HTMLElement>) {
+  const measured = Array.from(lists, (list) => [list, measureInk(list, selectedTab(list))] as const)
+  for (const [list, metrics] of measured) writeInk(list, metrics)
 }
 
 function keydown(list: HTMLElement, event: KeyboardEvent) {
@@ -66,31 +79,55 @@ function click(list: HTMLElement, event: Event) {
 export const tabsPlugin: KxedPlugin = {
   name: 'kxed:tabs',
   setup(kxed) {
-    let observer: ResizeObserver | null = null
-    const sync = () => {
-      observer?.disconnect()
-      const lists = Array.from(document.querySelectorAll<HTMLElement>(LIST))
-      for (const list of lists) placeInk(list, selectedTab(list))
-      if (typeof ResizeObserver !== 'function') return
-      // 字体加载与视口变化会改页签宽度而不改 tablist 尺寸，因此观察每个页签。
-      observer = new ResizeObserver(() => {
-        for (const list of lists) placeInk(list, selectedTab(list))
-      })
-      for (const list of lists) for (const tab of tabsOf(list)) observer.observe(tab)
+    // 字体加载与视口变化会改页签宽度而不改 tablist 尺寸，因此观察每个页签；整个插件只用这一个观察器。
+    const observed = new Set<Element>()
+    const observer =
+      typeof ResizeObserver === 'function'
+        ? new ResizeObserver((entries) => {
+            const lists = new Set<HTMLElement>()
+            for (const entry of entries) {
+              const list = entry.target.closest<HTMLElement>(LIST)
+              if (list) lists.add(list)
+            }
+            placeAll(lists)
+          })
+        : null
+    // 只处理 scope 里与包住 scope 的页签列表；morph 换掉的页签不再观察。
+    const sync = (scope: ParentNode) => {
+      const lists = Array.from(scope.querySelectorAll<HTMLElement>(LIST))
+      const owner = scope instanceof Element ? scope.closest<HTMLElement>(LIST) : null
+      if (owner) lists.push(owner)
+      placeAll(lists)
+      if (!observer) return
+      for (const tab of observed) {
+        if (tab.isConnected) continue
+        observer.unobserve(tab)
+        observed.delete(tab)
+      }
+      for (const tab of lists.flatMap(tabsOf)) {
+        if (observed.has(tab)) continue
+        observed.add(tab)
+        observer.observe(tab)
+      }
     }
+    const whole = () => sync(document)
     const disposeDirective = kxed.directive('tabs', ['keydown', 'click'], (list, event) => {
       if (event.type === 'click') click(list, event)
       else keydown(list, event as KeyboardEvent)
     })
-    // morph 按服务端 HTML 改回 tablist 的属性，写在上面的 ink 变量要重算。
-    const disposeMorph = kxed.hook('morph.updated', sync)
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', sync, { once: true })
-    else sync()
+    // morph 按服务端 HTML 改回 tablist 的属性，写在上面的 ink 变量要重算；没有涉及页签的 morph 不量几何。
+    const disposeMorph = kxed.hook('morph.updated', (detail) => {
+      const element = (detail as { element?: unknown } | null)?.element
+      if (element instanceof Element) sync(element)
+    })
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', whole, { once: true })
+    else whole()
     return () => {
       disposeDirective()
       disposeMorph()
-      document.removeEventListener('DOMContentLoaded', sync)
+      document.removeEventListener('DOMContentLoaded', whole)
       observer?.disconnect()
+      observed.clear()
     }
   },
 }

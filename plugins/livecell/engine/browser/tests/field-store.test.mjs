@@ -326,7 +326,7 @@ test('action batches carry staged $set writes with their field prefix', () => {
   store.set('meta.locale', 'zh')
 
   const calls = []
-  new KxedInteractions({ call: (...values) => (calls.push(values), Promise.resolve()) }, () => store.flushStaged()).start()
+  new KxedInteractions({ call: (...values) => (calls.push(values), Promise.resolve()) }, (keep) => store.flushStaged(keep)).start()
   const action = new FakeElement({ livecellClick: 'save' })
   documentListeners.get('click')({
     target: action,

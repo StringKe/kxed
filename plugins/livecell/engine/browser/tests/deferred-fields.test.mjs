@@ -52,20 +52,62 @@ class Control extends Node {
   }
 }
 
-function setup() {
+// 对话框节点只需要属性、子节点与按 class 查找。
+class Shell {
+  constructor() {
+    this.children = []
+    this.attributes = {}
+  }
+  setAttribute(name, value) {
+    this.attributes[name] = value
+  }
+  append(...children) {
+    this.children.push(...children)
+  }
+  addEventListener() {}
+  focus() {}
+  find(className) {
+    for (const child of this.children) {
+      if (String(child.className).split(' ').includes(className)) return child
+      const nested = child.find?.(className)
+      if (nested) return nested
+    }
+    return null
+  }
+}
+
+function setup(limits) {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   const listeners = new Map()
   const calls = []
+  const errors = []
+  const body = new Shell()
   vi.stubGlobal('Element', Node)
   vi.stubGlobal('HTMLElement', Node)
   vi.stubGlobal('HTMLInputElement', Control)
   vi.stubGlobal('HTMLSelectElement', class {})
   vi.stubGlobal('HTMLTextAreaElement', class {})
-  vi.stubGlobal('document', { addEventListener: (name, handler) => listeners.set(name, handler) })
-  vi.stubGlobal('window', { location: { origin: 'http://example.test' }, dispatchEvent: () => true, setTimeout, clearTimeout })
-  new KxedInteractions({ currentPage: () => 'page-a', call: (...args) => (calls.push(args), Promise.resolve()), update: () => Promise.resolve() }).start()
+  vi.stubGlobal(
+    'CustomEvent',
+    class {
+      constructor(type, options = {}) {
+        this.type = type
+        this.detail = options.detail
+      }
+    },
+  )
+  vi.stubGlobal('document', { body, addEventListener: (name, handler) => listeners.set(name, handler), createElement: () => new Shell(), querySelector: () => null })
+  vi.stubGlobal('window', { location: { origin: 'http://example.test' }, dispatchEvent: (event) => (event.type === 'livecell:error' && errors.push(event.detail), true), setTimeout, clearTimeout })
+  const interactions = new KxedInteractions({ currentPage: () => 'page-a', call: (...args) => (calls.push(args), Promise.resolve()), update: () => Promise.resolve() })
+  if (limits) interactions.limits = limits
+  interactions.start()
   const fire = (name, target) => listeners.get(name)({ target, button: 0, defaultPrevented: false, preventDefault() {} })
-  return { calls, fire }
+  return { calls, errors, body, interactions, fire }
+}
+
+const settled = async () => {
+  await Promise.resolve()
+  await Promise.resolve()
 }
 
 afterEach(() => {
@@ -158,4 +200,68 @@ test('a morph keeps a touched non-live hidden value and the trix-editor content,
   assert.deepEqual(patch(untouched), { value: undefined, children: true })
   assert.deepEqual(patch(live), { value: undefined, children: true })
   assert.deepEqual(patch({ nodeName: 'TRIX-EDITOR' }), { value: undefined, children: false })
+})
+
+test('a batch over the operation limit is not sent, keeps the pending live value and shows the form copy', () => {
+  const { calls, errors, body, interactions, fire } = setup({ operations: 3, requestBytes: 48 * 1024 })
+  const page = new Node({ livecellPage: 'page-a' })
+  const form = new Node({ livecellLimitTitle: 'Too many changes', livecellLimitMessage: 'Save in parts.', livecellLimitDismiss: 'OK' }, page, 'form')
+  for (const path of ['field:a', 'field:b']) new Control({ livecellBind: path }, form).value = 'changed'
+  const title = new Control({ livecellModel: 'field:title', livecellDebounce: '200' }, form)
+  const save = new Node({ livecellClick: 'save' }, form, 'button')
+  title.value = 'Desk'
+  fire('input', title)
+  fire('click', save)
+
+  assert.equal(calls.length, 0)
+  assert.match(errors[0].message, /4 operations .* limits of 3 and 49152/)
+  const dialog = body.children[0]
+  assert.equal(dialog.id, 'lc-livecell-limit')
+  assert.equal(dialog.find('kxed-modal-heading').textContent, 'Too many changes')
+  assert.equal(dialog.find('kxed-modal-description').textContent, 'Save in parts.')
+  assert.equal(dialog.find('kxed-modal-footer').children[0].textContent, 'OK')
+
+  interactions.limits = { operations: 128, requestBytes: 48 * 1024 }
+  fire('click', save)
+  assert.deepEqual(calls[0][4], [
+    { path: 'field:a', value: 'changed' },
+    { path: 'field:b', value: 'changed' },
+    { path: 'field:title', value: 'Desk' },
+  ])
+})
+
+test('a batch over the request byte limit is not sent', () => {
+  const { calls, errors, fire } = setup({ operations: 128, requestBytes: 256 })
+  const page = new Node({ livecellPage: 'page-a' })
+  new Control({ livecellBind: 'field:note' }, page).value = '长'.repeat(100)
+  fire('click', new Node({ livecellClick: 'save' }, page, 'button'))
+  assert.equal(calls.length, 0)
+  assert.match(errors[0].message, /2 operations and \d+ bytes/)
+})
+
+test('a successful receipt stops resending a delivered hidden carrier unless it changed again', async () => {
+  const { calls, fire } = setup()
+  const page = new Node({ livecellPage: 'page-a' })
+  const body = new Control({ livecellBind: 'field:body' }, page, { type: 'hidden' })
+  const save = new Node({ livecellClick: 'save' }, page, 'button')
+  // hidden 控件的 value 与 value 属性是同一个值，替身同时写两边。
+  const write = (value) => {
+    body.value = value
+    body.defaultValue = value
+  }
+  write('<p>One</p>')
+  fire('input', body)
+  fire('click', save)
+  assert.deepEqual(calls[0][4], [{ path: 'field:body', value: '<p>One</p>' }])
+  await settled()
+  fire('click', save)
+  assert.deepEqual(calls[1][4], [])
+
+  write('<p>Two</p>')
+  fire('input', body)
+  fire('click', save)
+  write('<p>Three</p>')
+  await settled()
+  fire('click', save)
+  assert.deepEqual(calls[3][4], [{ path: 'field:body', value: '<p>Three</p>' }])
 })

@@ -909,6 +909,7 @@
 - 依赖：rustls 从 0.23.45 升到 0.23.46，修复 RUSTSEC-2026-0346 至 RUSTSEC-2026-0349，根 `Cargo.lock` 与 `fuzz/Cargo.lock` 同步。应用自己的 `Cargo.lock` 不随 kxed 的锁更新：经 git 依赖使用 kxed 的应用运行 `cargo update -p rustls` 后用 `cargo audit` 核对，步骤见 [SECURITY.md](SECURITY.md)。
 - `Cache::once`：撤销处理中标记与清掉过期残留原来先读再删，两步之间键若换成另一个进程刚写的标记，会被一并删掉，同一份投递可能处理两次。现在两处都按读到的值比较后删除，Redis 后端用一个 Lua 脚本完成，进程内后端用 Moka 的按 key 计算。
 - SDUI 表面与设计系统对齐：表格选中行显示 `--kxed-primary-light-color` 文字，悬停或键盘焦点在行内时仍保留选中色，未选中行在键盘焦点落在行内控件时取 hover 底色；侧栏与二级导航里没有地址的叶子条目按禁用态显示；Collapse 改为 md 圆角与 32px 标题行；Card、Widget、查询区、表单分组、折叠面板与 Fly 详情纸面的外框，以及页头、表单动作条、账户页的分隔线与 Tabs 底线改用 `--kxed-divider`；查询区去掉阴影。见 [SDUI 设计系统](docs/SDUI.md#颜色圆角阴影与焦点)。
+- Livecell 离开守卫：命令超时、断线或 fatal 失败不再清掉未保存标记，服务端没收到的改动离开时照样弹确认，直到同一路径的后续批次收到回执。动作批次超过 capability 的 `limits.operations` 或 `limits.request_bytes` 时在浏览器里整批拒绝并弹出提示，这类批次不再到达服务端、断开 WebSocket，输入留在页面上（首个批次之前按 128 条与 48 KiB 判断，`$kxed.send` 与 `request.call` 的载荷不在此列）；文案取触发元素祖先的 `data-livecell-limit-title`、`data-livecell-limit-message` 与 `data-livecell-limit-dismiss`，Fly 新建与编辑页随页面语言写入。成功回执后已送达的非 live 字段不再随同页每个动作重发。Tabs 的 ink 只在 morph 涉及的页签列表上重算，全程共用一个 ResizeObserver。见 [非 live 字段随表单提交](docs/LIVECELL.md#6-render-和-morph)。
 
 ### 仓库
 

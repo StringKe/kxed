@@ -79,7 +79,7 @@ function install(lists) {
       return () => {}
     },
   })
-  return { dispatch: (list, event) => directive(list, event, ''), morph: () => morph({}), dispose }
+  return { dispatch: (list, event) => directive(list, event, ''), morph: (element) => morph({ target: 'page', element }), dispose }
 }
 
 afterEach(() => {
@@ -137,9 +137,71 @@ test('morph rebuilds the ink from the server selected tab', () => {
   tabs[0].setAttribute('aria-selected', 'false')
   tabs[2].setAttribute('aria-selected', 'true')
   delete list.attributes['data-kxed-ink']
-  morph()
+  morph(list)
   assert.equal(list.properties['--kxed-ink-left'], '160px')
   assert.equal(list.getAttribute('data-kxed-ink'), '')
+})
+
+test('a morph only measures the tab lists it touched', () => {
+  const first = tablist()
+  const second = tablist()
+  const panel = new FakeElement()
+  const label = first.tabs[1].append(new FakeElement())
+  const { morph } = install([first.list, second.list])
+  let reads = 0
+  for (const element of [first.list, second.list, ...first.tabs, ...second.tabs]) {
+    const box = element.box
+    element.getBoundingClientRect = () => (reads++, box)
+  }
+  morph(panel)
+  assert.equal(reads, 0)
+  first.tabs[0].setAttribute('aria-selected', 'false')
+  first.tabs[1].setAttribute('aria-selected', 'true')
+  morph(label)
+  assert.equal(reads, 2)
+  assert.equal(first.list.properties['--kxed-ink-left'], '80px')
+  assert.equal(second.list.properties['--kxed-ink-left'], '0px')
+})
+
+test('one resize observer watches each tab once and drops tabs a morph removed', () => {
+  const observers = []
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(callback) {
+        this.callback = callback
+        this.watched = new Set()
+        observers.push(this)
+      }
+      observe(target) {
+        assert.equal(this.watched.has(target), false)
+        this.watched.add(target)
+      }
+      unobserve(target) {
+        this.watched.delete(target)
+      }
+      disconnect() {
+        this.watched.clear()
+      }
+    },
+  )
+  const { list, tabs } = tablist()
+  for (const tab of tabs) tab.isConnected = true
+  const { morph, dispose } = install([list])
+  morph(list)
+  assert.equal(observers.length, 1)
+  assert.deepEqual([...observers[0].watched], tabs)
+
+  tabs[2].isConnected = false
+  list.children.splice(2, 1)
+  morph(list)
+  assert.deepEqual([...observers[0].watched], tabs.slice(0, 2))
+  tabs[0].setAttribute('aria-selected', 'false')
+  tabs[1].setAttribute('aria-selected', 'true')
+  observers[0].callback([{ target: tabs[1] }])
+  assert.equal(list.properties['--kxed-ink-left'], '80px')
+  dispose()
+  assert.equal(observers[0].watched.size, 0)
 })
 
 test('arrow keys still move focus without switching tabs and skip disabled tabs', () => {

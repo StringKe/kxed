@@ -37,6 +37,15 @@ export class DeferredFields {
     }
     return values
   }
+
+  // 成功回执后服务端已持有这些值，同页后续动作不再重发；回执前用户又改过的控件取值不同，仍记为改过。
+  delivered(scope: ParentNode | null, updates: { path: string; value: unknown }[]) {
+    const sent = new Map(updates.map((update) => [update.path, JSON.stringify(update.value)]))
+    for (const element of scope ? scope.querySelectorAll<HTMLElement>('[data-livecell-bind]') : []) {
+      const value = sent.get(element.dataset.livecellBind || '')
+      if (value !== undefined && bindable(element) && JSON.stringify(fieldValue(element)) === value) touched.delete(element)
+    }
+  }
 }
 
 function bindable(target: EventTarget | null): target is BindableElement {
