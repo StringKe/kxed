@@ -892,7 +892,7 @@
 - Cron 显式内存模式下，非 owner 与关掉调度的进程合并积压时，同一轮的合并与越过只计一次 `kxed_task_cron_occurrence_total{outcome="skipped"}`，与 owner 一致。
 - `emit(..).within(..)` 返回 `event_transaction_unsupported` 时，文案写明 `database.url` 何时被沿用为 Task 存储及改法；业务库因 binary 没有 `#[task]` 与 `#[on(E, durable)]` 而没有打开时，启动写一条 info。集群中沿用业务库的 Task 存储是相对路径或内存 SQLite 时，拒绝启动的文案同时点名 `tasks.storage.url` 与 `database.url`。
 - Fly：`fly.accounts.totp_key` 登记为 secret，`config show` 显示 `<redacted>`，不再明文输出 TOTP 加密主密钥。
-- 依赖 advisory：SDUI 的 HTML 清洗依赖 `ammonia` 升到 4.2.3，修复 RUSTSEC-2021-0157（CSS `style` 属性里 `url("")` 转义不正确）；xtask 的 YAML 解析由 `serde_yaml_ng`（依赖已标为无人维护的 `unsafe-libyaml`，RUSTSEC-2024-0449）换成 API 相同、仍在维护的 `serde_norway`。
+- 依赖 advisory：SDUI 的 HTML 清洗依赖 `ammonia` 升到 4.2.4，修复 RUSTSEC-2021-0157（CSS `style` 属性里 `url("")` 转义不正确）与 RUSTSEC-2026-0373（CSS `url` 函数没有按大小写不敏感匹配）；xtask 的 YAML 解析由 `serde_yaml_ng`（依赖已标为无人维护的 `unsafe-libyaml`，RUSTSEC-2024-0449）换成 API 相同、仍在维护的 `serde_norway`。
 - Task 存储：判断应用是否打开 Task 存储时，缺省存储文件按路径识别，`sqlite://kxed-tasks.sqlite`、`sqlite://./kxed-tasks.sqlite?mode=rwc` 与指向工作目录下这个文件的绝对路径都算缺省文件；原来只认整串 `sqlite://kxed-tasks.sqlite?mode=rwc`，换一种写法时没有 Task 声明与 durable 订阅者的应用也会打开 Task 存储。
 - search：`SearchPlugin` 启动时引擎不可达、没建成的登记索引，原来在没开同步时无人补建，此后写入一直返回 `InvalidRequest`（索引不存在）。`Search` 现在记下这些索引，在首次 `keys`、`search`、`sync`、`remove` 或 `flush` 前补建，补建仍不可达时这次调用返回 `Unavailable`。改字段类型的升级步骤见 [SYNC.md](plugins/search/SYNC.md#改字段类型)。
 - 宏：`#[on]` 首参写成按值、`&mut` 或类型别名时，首条报错按写法给出改法，与 `#[dispatch]` 一致；只写一个按值上下文时报事件不能省，不再落到 rustc 的 E0308；报错里的事件类型取 `#[on(..)]` 实际写的路径。Task、Resident 与 ConfigSection 守卫的 note 点名其后同一原因的全部约束报错。

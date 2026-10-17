@@ -12,7 +12,7 @@ readme = "README.md"
 fuzz = []
 
 [dependencies]
-ammonia = "4.2.3"
+ammonia = "4.2.4"
 blake3.workspace = true
 fluent-syntax = "0.12"
 form_urlencoded = { workspace = true, default-features = true }
