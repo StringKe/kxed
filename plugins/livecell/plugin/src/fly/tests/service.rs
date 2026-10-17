@@ -186,7 +186,7 @@ impl AccountService for Directory {
         if tenant == "alpha" && self.state.lock().unwrap().tenant {
             Ok(())
         } else {
-            Err(AccountError::Denied)
+            Err(AccountError::NotMember)
         }
     }
 

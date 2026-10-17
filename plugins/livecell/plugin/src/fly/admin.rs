@@ -13,6 +13,8 @@ use kxed_livecell_fly::account::{
 pub const USERNAME_TAKEN_CODE: &str = "username_taken";
 const PASSWORD_TOO_SHORT_CODE: &str = "password_too_short";
 const INVALID_NAME_CODE: &str = "fly_invalid_name";
+/// 账户存在但不是租户成员的 404，与账户不存在的 404 靠它区分。
+pub(super) const MEMBER_NOT_FOUND_CODE: &str = "fly_member_not_found";
 const ACCOUNT_REFERENCED_CODE: &str = "account_referenced";
 const WRONG_DATABASE_CODE: &str = "account_transaction_database_mismatch";
 #[cfg(feature = "fly-seaorm")]
@@ -20,7 +22,7 @@ const SERVICE_MISMATCH_CODE: &str = "fly_account_service_mismatch";
 pub(super) const ADMIN_UNSUPPORTED_CODE: &str = "fly_admin_unsupported";
 
 /// 账户 service 的管理面，方法与 `AccountAdmin` 一一对应，命令与 handler 里直接 `?`：
-/// 目标账户不存在是 404，用户名占用与删除时仍被外键引用是 409，密码与名字不合规是 422，存储不可用是 503（命令以 69 退出）。
+/// 目标账户不存在是 404，不是租户成员是带 code `fly_member_not_found` 的 404，用户名占用与删除时仍被外键引用是 409，密码与名字不合规是 422，存储不可用是 503（命令以 69 退出）。
 #[derive(Clone, Copy)]
 pub struct FlyAdmin<'a>(AccountAdminRef<'a>);
 
@@ -208,7 +210,15 @@ pub(super) fn check_tenant_id(id: &str) -> Result<(), AppErr> {
 /// 这里换成管理面的说法。密码被拒的最短长度只有 `FlyAdmin` 知道，所以它不对外公开。
 pub(crate) fn account_error_of(error: AccountError) -> AppErr {
     match error {
-        AccountError::Denied => AppErr::new(StatusCode::NOT_FOUND, "the account does not exist"),
+        AccountError::NotFound => AppErr::new(StatusCode::NOT_FOUND, "the account does not exist"),
+        AccountError::NotMember => AppErr::new(
+            StatusCode::NOT_FOUND,
+            "the account is not a member of the tenant",
+        )
+        .with_code(MEMBER_NOT_FOUND_CODE),
+        AccountError::Denied | AccountError::CsrfRejected => {
+            AppErr::new(StatusCode::FORBIDDEN, error.to_string())
+        }
         AccountError::Conflict => {
             AppErr::conflict("the account changed while this ran; check it and run again")
         }
@@ -244,11 +254,14 @@ pub(crate) fn account_error_of(error: AccountError) -> AppErr {
 mod tests {
     use super::*;
 
-    /// 退出码由状态码决定：存储不可用是 503（69），其余各自落在 404、409、422 与 429 上。
+    /// 退出码由状态码决定：存储不可用是 503（69），其余各自落在 403、404、409、422 与 429 上。
     #[test]
     fn account_errors_keep_their_status() {
         for (error, status) in [
-            (AccountError::Denied, StatusCode::NOT_FOUND),
+            (AccountError::Denied, StatusCode::FORBIDDEN),
+            (AccountError::CsrfRejected, StatusCode::FORBIDDEN),
+            (AccountError::NotFound, StatusCode::NOT_FOUND),
+            (AccountError::NotMember, StatusCode::NOT_FOUND),
             (AccountError::Conflict, StatusCode::CONFLICT),
             (AccountError::UsernameTaken, StatusCode::CONFLICT),
             (
@@ -285,6 +298,11 @@ mod tests {
         assert_eq!(referenced.code(), Some(ACCOUNT_REFERENCED_CODE));
         let elsewhere = account_error_of(AccountError::WrongDatabase);
         assert_eq!(elsewhere.code(), Some(WRONG_DATABASE_CODE));
+        let missing = account_error_of(AccountError::NotFound);
+        let outsider = account_error_of(AccountError::NotMember);
+        assert!(missing.to_string().contains("does not exist"), "{missing}");
+        assert_eq!(outsider.code(), Some(MEMBER_NOT_FOUND_CODE));
+        assert!(outsider.to_string().contains("not a member"), "{outsider}");
     }
 
     /// 租户 id、租户名与成员角色和账户名同一口径：空串、超长、控制字符、方向控制符与零宽字符都在写库之前以 422 拒绝。

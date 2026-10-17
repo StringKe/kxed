@@ -369,6 +369,7 @@
 - 连接指标改为单数主语：`kxed_connections_open` 改名 `kxed_connection_in_flight`，`kxed_udp_bindings` 改名 `kxed_udp_binding_in_flight`，`kxed_connections` 改名 `kxed_connection_registered`，取值与标签不变；docs-check 拒绝与 `<主语>_limit` 同主语的复数 gauge。见 [connection-metric-names](docs/UPGRADING.md#connection-metric-names)。
 - 配置键按时间词改名：`fly.accounts.challenge_ttl` 改为 `fly.accounts.challenge_lifetime`（凭据有效期），`livecell.forward.connection_ttl` 改为 `livecell.forward.connection_idle_timeout`（闲置期限），环境变量、`FlyAccountConfig`、`ForwardConfig` 与 `LivecellLimits` 的字段随之改名，auth 的 `LOGIN_CHALLENGE_TTL` 改为 `LOGIN_CHALLENGE_LIFETIME`；旧键按未知键启动失败。见 [time-word-config-keys](docs/UPGRADING.md#time-word-config-keys)。
 - SeaORM 测试库的保留开关 `KXED_TEST_KEEP_DATABASE` 改名 `KXED_TEST_SEAORM_KEEP_DATABASE`，与 `KXED_TEST_<域或工具>_*` 一致。见 [seaorm-keep-database-variable](docs/UPGRADING.md#seaorm-keep-database-variable)。
+- Fly `AccountError::Denied` 只留「当前登录状态不能执行这个账户操作」：新增 `NotFound`（账户不存在，`FlyAdmin` 与账户页 404）、`NotMember`（不是租户成员，404，`FlyAdmin` 与 `fly member` 命令带 code `fly_member_not_found`）与 `CsrfRejected`（账户页表单过期，403，恢复入口刷新提交页），三者经 `?` 进 Resource 页分别是 `NotFound`、`NotFound` 与 `Denied`；`FlyAdmin` 的 `Denied` 由 404 改为 403；已停用账户密码正确时登录返回与错误密码相同的 `InvalidCredentials`，与 auth 账户表一致；表单在提取阶段被拒的失败页说明表单无法处理并重新打开提交页；`Denied`、`InvalidName` 与几条通用失败文案改成写明对象与下一步的说法。见 [account-error-not-found](docs/UPGRADING.md#account-error-not-found)。
 
 ### 新增
 

@@ -197,7 +197,7 @@ fn isolate(carol: &mut Browser, acme_id: u64) -> Result<()> {
     }
     let switched = carol.select_tenant("acme")?;
     ensure!(
-        switched.status == 403,
+        switched.status == 404,
         "carol switching to acme returned {}",
         switched.status
     );

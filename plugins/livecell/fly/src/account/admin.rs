@@ -81,7 +81,7 @@ pub trait AccountAdmin: Send + Sync + 'static {
         limit: u64,
     ) -> impl Future<Output = Result<Vec<AccountRecord>, AccountError>> + Send;
 
-    /// 停用的账户不能登录，停用同时换安全戳，已有 session 在下一次校验时失效；启用只恢复登录。账户不存在返回 `Denied`。
+    /// 停用的账户登录得到与错误密码相同的 `InvalidCredentials`，停用同时换安全戳，已有 session 在下一次校验时失效；启用只恢复登录。账户不存在返回 `NotFound`。
     fn set_disabled(
         &self,
         user: i64,
@@ -89,14 +89,14 @@ pub trait AccountAdmin: Send + Sync + 'static {
     ) -> impl Future<Output = Result<(), AccountError>> + Send;
 
     /// 不校验当前密码的重置：新哈希与新安全戳同一次写入，旧 session 在下一次校验时失效。
-    /// 账户不存在返回 `Denied`，新密码不合长度要求返回 `PasswordRejected`。
+    /// 账户不存在返回 `NotFound`，新密码不合长度要求返回 `PasswordRejected`。
     fn set_password(
         &self,
         user: i64,
         password: &str,
     ) -> impl Future<Output = Result<(), AccountError>> + Send;
 
-    /// 删除账户连同它的成员关系与第二因素，用户名随即可以重新开户；账户不存在返回 `Denied`，业务表经外键引用它时返回 `Referenced` 且什么都不删。
+    /// 删除账户连同它的成员关系与第二因素，用户名随即可以重新开户；账户不存在返回 `NotFound`，业务表经外键引用它时返回 `Referenced` 且什么都不删。
     /// 账户的 session 在下一次校验时失效；`fly user delete` 提交后另外撤销这个 subject 的全部认证记录。
     fn delete_user(&self, user: i64) -> impl Future<Output = Result<(), AccountError>> + Send;
 
@@ -109,7 +109,7 @@ pub trait AccountAdmin: Send + Sync + 'static {
         role: &str,
     ) -> impl Future<Output = Result<(), AccountError>> + Send;
 
-    /// 改已有成员的角色，新角色在该账户的下一次校验时生效；不是成员返回 `Denied`，角色不合 [`is_valid_account_name`] 返回 `InvalidName`。
+    /// 改已有成员的角色，新角色在该账户的下一次校验时生效；不是成员返回 `NotMember`，角色不合 [`is_valid_account_name`] 返回 `InvalidName`。
     fn set_role(
         &self,
         user: i64,
@@ -131,7 +131,7 @@ pub trait AccountAdmin: Send + Sync + 'static {
         tenant: &str,
     ) -> impl Future<Output = Result<Option<String>, AccountError>> + Send;
 
-    /// 迁入既有 TOTP 密钥（原始字节），清掉待启用状态与恢复码并换安全戳。
+    /// 迁入既有 TOTP 密钥（原始字节），清掉待启用状态与恢复码并换安全戳。账户不存在返回 `NotFound`。
     fn import_totp(
         &self,
         user: i64,
@@ -139,7 +139,7 @@ pub trait AccountAdmin: Send + Sync + 'static {
     ) -> impl Future<Output = Result<(), AccountError>> + Send;
 
     /// 用户丢了验证器与恢复码时由管理员清除第二因素：密钥、待启用状态与恢复码一并清掉并换安全戳，之后只凭密码登录。
-    /// 账户不存在返回 `Denied`。
+    /// 账户不存在返回 `NotFound`。
     fn reset_totp(&self, user: i64) -> impl Future<Output = Result<(), AccountError>> + Send;
 
     /// 轮换 TOTP 加密密钥后，把只有旧密钥解得开的已存密钥按当前密钥重新加密；幂等，可重复执行。

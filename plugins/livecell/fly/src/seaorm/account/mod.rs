@@ -86,7 +86,7 @@ impl SeaOrmAccountService {
             .one(&self.db)
             .await
             .map_err(unavailable)?
-            .ok_or(AccountError::Denied)
+            .ok_or(AccountError::NotFound)
     }
 
     /// 解不开说明密钥配置与写入时不一致，按存储不可用处理。

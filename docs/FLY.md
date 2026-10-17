@@ -148,9 +148,9 @@ cookie 必须为 `HttpOnly` 且 path 为 `/`；Secure、SameSite 与 expiry 使�
 
 登录、完成第二因素与租户切换都会轮换 session ID，并在存储确认写入后开放身份。第二因素已被 service 接受、认证记录却没写成（账户会话数或存储容量已满、存储不可用）时，host 在新 session 中保留这次已通过的挑战，到期前重新提交挑战页只重试写入认证记录，不再调用 `challenge`，也不再消耗 TOTP 时间步或恢复码；这次失败页的恢复入口指向挑战页，挑战页此时不再要求输入代码。认证记录写成与 `/logout` 都会删除 session 中的待完成挑战，同一浏览器其他 guard 仍登录、cookie session 被保留时也不例外；挑战过期或安全戳失效时 host 只删除待完成挑战，不清空 cookie session，其他 guard 的登录保持不变。`Viewer::auth_session()` 将页面身份绑定到这次登录；旧 cookie 和旧页面不能继承新身份。
 
-账户响应携带 `Cache-Control: no-store` 与 `Referrer-Policy: no-referrer`。表单在解析阶段就被拒绝（请求体超过上限、Content-Type 不是表单、缺少 `csrf` 或带有未知字段）时，按 CSRF 校验失败处理，返回同样带这两个头、恢复入口指向登录页的账户失败页，状态码保留 413、415 或 422。校验失败保留非敏感输入，密码和验证码要求重新输入。资料、改密、TOTP 与第二因素挑战表单的缺失、超长和两次新密码不一致是输入问题，以 HTTP 422 返回并显示在所提交表单的对应字段旁；只有凭据验证失败才报 `Invalid credentials`。无法回到表单的失败页按错误种类给出恢复入口：会话失效、CSRF 丢失与挑战过期链接到登录页，其余错误链接到账户页。
+账户响应携带 `Cache-Control: no-store` 与 `Referrer-Policy: no-referrer`。表单在解析阶段就被拒绝（请求体超过上限、Content-Type 不是表单、缺少 `csrf` 或带有未知字段）时，返回同样带这两个头的账户失败页，状态码保留 413、415 或 422：413 说明提交的内容超过上限、请缩短输入，其余说明表单无法处理。CSRF 令牌缺失或失效是 `CsrfRejected`（403），失败页说明页面已过期。这两类失败的恢复入口都重新打开提交表单的那一页（登录页、两步验证页或账户页）。校验失败保留非敏感输入，密码和验证码要求重新输入。资料、改密、TOTP 与第二因素挑战表单的缺失、超长和两次新密码不一致是输入问题，以 HTTP 422 返回并显示在所提交表单的对应字段旁；只有凭据验证失败才报 `Invalid credentials`。无法回到表单的失败页按错误种类给出恢复入口：凭据失效（`InvalidCredentials`）、登录状态不能执行操作（`Denied`，如会话不属于账户 guard、挑战过期或安全戳已更换）与当前账户行已被删除（`NotFound`）链接到登录页，`CsrfRejected` 刷新提交表单的那一页，其余错误链接到账户页。
 
-账户页的状态由 SDUI 反馈组件呈现。表单仍可重新提交时，服务端结论以 `Alert` 显示在表单上方：`RateLimited` 是警告，其余错误是错误提示，保存成功是成功提示。无法回到表单的失败页由 `StatusView` 换成 `ResultView`：`Denied` 是 403 结论，`RateLimited` 是警告结论，其余是错误结论，恢复入口放在结论的操作区。文案只取 `AccountError` 的公开描述，未知用户名与错误密码得到同一提示。`RateLimited`（429）与 `Unavailable`（503）的表单页和结论页都带 `Retry-After`，分别为 30 s 与 1 s；其余失败是终局结论，不带该头。
+账户页的状态由 SDUI 反馈组件呈现。表单仍可重新提交时，服务端结论以 `Alert` 显示在表单上方：`RateLimited` 是警告，其余错误是错误提示，保存成功是成功提示；切换到不是成员的租户是 404 `NotMember`，提示留在账户页。无法回到表单的失败页由 `StatusView` 换成 `ResultView`：`Denied` 与 `CsrfRejected` 是 403 结论，`NotFound` 与 `NotMember` 是 404 结论，`RateLimited` 是警告结论，其余是错误结论，恢复入口放在结论的操作区。文案只取 `AccountError` 的公开描述，未知用户名、错误密码与已停用的账户得到同一提示。`RateLimited`（429）与 `Unavailable`（503）的表单页和结论页都带 `Retry-After`，分别为 30 s 与 1 s；其余失败是终局结论，不带该头。
 
 HTTP 每次通过 AuthSessions 读取认证记录并调用 `is_session_valid`。Panel 每次授权也复查当前认证记录，且只接受 cookie 登录建立的 session 记录：`Viewer` 不携带 token 的 abilities 上限，同一账户签发的 `kxt2_` token 与 JWT 访问 Panel 一律被拒，token 只用于应用自己检查 abilities 的 API。WebSocket 在接入、命令、推送和保活时重新检查；认证记录或 cookie 删除、到期、凭据撤销后停止执行与输出。旧请求迟到的 session 写回不能恢复已撤销的认证记录。已经交给业务 service 的操作不能被这次检查撤回；写入仍需由 service 检查当前账户、成员资格及业务条件。
 
@@ -195,9 +195,9 @@ service 必须承担以下持久化与并发合同：
 
 `create_user` 返回的 id 就是 `Viewer::subject`；规整后的用户名已占用返回 `UsernameTaken`，密码不足 `MIN_PASSWORD_CHARS`（12）个字符返回 `PasswordRejected`，用户名或显示名不合规返回 `InvalidName`：两者都要非空、首尾没有空白、不超过 80 个字符，不含控制字符、Unicode 双向控制符与 `Default_Ignorable_Code_Point`（U+200B 零宽空格、U+00AD 软连字符、U+FEFF、U+FE0F 等变体选择符），改显示名用同一条规则；这组字符与 auth `with_accounts()` 的注册校验相同，页面上 `admin\u{200B}` 看起来与 `admin` 一样，所以一并拒绝，带 emoji 变体选择符的显示名因此也不合规。
 
-`create_tenant` 的租户名、`add_member` 与 `set_role` 的角色按同一条规则校验，不合规同样返回 `InvalidName`；角色没有固定集合，由应用自己定义。`create_tenant` 与 `add_member` 的租户 id 在这条规则之上还要能作一个路径段（`is_valid_tenant_id`）：不能含 `/`，不能是 `.` 或 `..`，因为它替换账户 home 里的 `{tenant}`。`set_password` 不校验当前密码，新哈希与新安全戳同一条 `UPDATE` 写入，账户不存在返回 `Denied`，新密码不足长度返回 `PasswordRejected`。`create_tenant` 与 `add_member` 遇到已存在的记录保持原值，改已有成员的角色用 `set_role`，不是成员时它返回 `Denied`。
+`create_tenant` 的租户名、`add_member` 与 `set_role` 的角色按同一条规则校验，不合规同样返回 `InvalidName`；角色没有固定集合，由应用自己定义。`create_tenant` 与 `add_member` 的租户 id 在这条规则之上还要能作一个路径段（`is_valid_tenant_id`）：不能含 `/`，不能是 `.` 或 `..`，因为它替换账户 home 里的 `{tenant}`。`set_password` 不校验当前密码，新哈希与新安全戳同一条 `UPDATE` 写入，账户不存在返回 `NotFound`，新密码不足长度返回 `PasswordRejected`。`create_tenant` 与 `add_member` 遇到已存在的记录保持原值，改已有成员的角色用 `set_role`，不是成员时它返回 `NotMember`。
 
-`find_by_username`、`find_by_id` 与 `list_users` 返回 `AccountRecord`（id、用户名、显示名、是否停用、是否启用 TOTP），`list_users(after, limit)` 按 id 升序分页。`set_disabled(user, true)` 让账户不能登录：密码正确时登录返回 `Denied`，停用与换安全戳是同一条 `UPDATE`，已有会话与还没交验证码的挑战在下一次校验时失效；`set_disabled(user, false)` 只恢复登录，不换安全戳。`import_totp` 与 `reset_totp` 把写密钥、清待启用状态、删恢复码与换安全戳放在一个事务里，任何一步失败都整体回滚；两者与 `set_disabled` 在账户不存在时返回 `Denied`。`delete_user` 在一个事务里删账户行、成员关系、恢复码与这个账户的失败计数，用户名随即可以重新开户，账户不存在返回 `Denied`；账户行没了，它的会话在下一次校验时失效，`fly user delete` 提交后另外按 `RevokeScope::All` 撤销这个 subject 的认证记录。
+`find_by_username`、`find_by_id` 与 `list_users` 返回 `AccountRecord`（id、用户名、显示名、是否停用、是否启用 TOTP），`list_users(after, limit)` 按 id 升序分页。`set_disabled(user, true)` 让账户不能登录：密码正确时登录也返回与错误密码相同的 `InvalidCredentials`，不确认密码是否猜中，停用与换安全戳是同一条 `UPDATE`，已有会话与还没交验证码的挑战在下一次校验时失效；`set_disabled(user, false)` 只恢复登录，不换安全戳。`import_totp` 与 `reset_totp` 把写密钥、清待启用状态、删恢复码与换安全戳放在一个事务里，任何一步失败都整体回滚；两者与 `set_disabled` 在账户不存在时返回 `NotFound`。`delete_user` 在一个事务里删账户行、成员关系、恢复码与这个账户的失败计数，用户名随即可以重新开户，账户不存在返回 `NotFound`；账户行没了，它的会话在下一次校验时失效，`fly user delete` 提交后另外按 `RevokeScope::All` 撤销这个 subject 的认证记录。
 
 应用业务表里按账户 id 记下的数据不在删除范围内。业务表经外键（`REFERENCES fly_users (id)`，缺省 `RESTRICT`）引用这个账户时，`delete_user` 返回 `Referenced`，账户、成员关系与认证记录都不动，`FlyAdmin` 与 `fly user delete` 报 409 `account_referenced`（命令以 1 退出），与 auth `with_accounts()` 的删除同码；先删掉或改掉引用行再删账户。
 
@@ -279,7 +279,7 @@ pass show app/alice | ./app fly user create alice
 | `fly member add` 的账户已是成员而角色不同 | `user <name> is already a member of tenant <tenant> with role <role>; nothing was changed`，后接按 `--id` 改角色的 `fly member update` 命令（code `fly_role_mismatch`） | 1 |
 | 租户不存在（`fly member add`） | `tenant <id> does not exist` | 1 |
 | `fly tenant create` 的租户已存在而名字不同 | `tenant <id> already exists with the name "<name>"; nothing was changed`（code `fly_tenant_name_mismatch`） | 1 |
-| 账户不存在，或账户不是这个租户的成员 | `user <name> does not exist`（按 `--id` 指定时是 `user id <ID> does not exist`）、`user <name> is not a member of tenant <tenant>` | 1 |
+| 账户不存在，或账户不是这个租户的成员 | `user <name> does not exist`（按 `--id` 指定时是 `user id <ID> does not exist`）、`user <name> is not a member of tenant <tenant>`（code `fly_member_not_found`） | 1 |
 | 账户存储不可用，包括账户表还没建或缺列 | `Account service unavailable; the warn log names the cause, and a missing table or column means the migrations have not run (migrate up)` | 69 |
 | `database.url` 是 SQLite 内存库（开了 `livecell-fly-seaorm` 并注册 `SeaOrmPlugin` 时判定） | `the database is process-local (an in-memory SQLite database); a command process cannot see the serving process's data` | 69 |
 
@@ -291,9 +291,9 @@ pass show app/alice | ./app fly user create alice
 | `AccountAdminRef` | 同一个实现方 | `AccountService::admin_ref` 返回 `Some(AccountAdminRef::new(self))`，框架经它调用实现 |
 | `FlyAdmin` | 写自己的账户命令的应用 | 用 `ctx.fly_accounts()?.admin()?` 取得，它只取句柄、不做授权检查；方法直接返回 `AppErr` |
 
-应用自己的账户命令在命令体里逐步写 `?`：`ctx.fly_accounts()?.admin()?.create_user(account).await?`。`FlyAdmin` 返回的 `AppErr` 与这组命令用同一份映射，退出码因此相同：`Unavailable` 退出 69，`Denied`、`Conflict`、`UsernameTaken`、`Referenced`、`PasswordRejected`、`InvalidName`、`RateLimited` 与 `WrongDatabase` 退出 1，需要区分原因时读 `--json` 的 code；同一批错误在 HTTP handler 里的状态码是 `Denied` 404，`Conflict`、`UsernameTaken` 与 `Referenced` 409，`PasswordRejected` 与 `InvalidName` 422，`RateLimited` 429，`WrongDatabase` 500，`Unavailable` 503；应用接线错误（service 没有管理面的 `fly_admin_unsupported`、`delete_user_within` 遇到别的 service 的 `fly_account_service_mismatch`）是 500。`FlyAdmin` 的方法都按账户 id 操作，名字与参数类型与 auth 账户表的同类方法相同（`set_password` 收 `SecretString`），返回类型不同；auth 账户表另有面向当前登录者、带 `current` 的方法，Fly 没有对应方法；账户不存在是 404，见 [LAYOUT 的两套账户表对照](LAYOUT.md#两套账户表对照)。
+应用自己的账户命令在命令体里逐步写 `?`：`ctx.fly_accounts()?.admin()?.create_user(account).await?`。`FlyAdmin` 返回的 `AppErr` 与这组命令用同一份映射，退出码因此相同：`Unavailable` 退出 69，其余错误退出 1，需要区分原因时读 `--json` 的 code；同一批错误在 HTTP handler 里的状态码是 `NotFound` 404 `the account does not exist`，`NotMember` 404 `the account is not a member of the tenant`（code `fly_member_not_found`），`Denied` 403，`Conflict`、`UsernameTaken` 与 `Referenced` 409，`PasswordRejected` 与 `InvalidName` 422，`RateLimited` 429，`WrongDatabase` 500，`Unavailable` 503；应用接线错误（service 没有管理面的 `fly_admin_unsupported`、`delete_user_within` 遇到别的 service 的 `fly_account_service_mismatch`）是 500。`FlyAdmin` 的方法都按账户 id 操作，名字与参数类型与 auth 账户表的同类方法相同（`set_password` 收 `SecretString`），返回类型不同；auth 账户表另有面向当前登录者、带 `current` 的方法，Fly 没有对应方法；账户不存在是 404，见 [LAYOUT 的两套账户表对照](LAYOUT.md#两套账户表对照)。
 
-code 的规则：与 auth `with_accounts()` 同一种失败用 auth 的 code（`username_taken`、`password_too_short`、`account_referenced`、`account_transaction_database_mismatch`），只有 Fly 有的失败带 `fly_` 前缀（名字规则还管显示名、租户与角色，所以是 `fly_invalid_name`）。直接持有 `AccountService` 的调用方写 `FlyAdmin::from(service.admin_ref().ok_or(..)?)`，密码被拒时报错同样写出最短长度。
+code 的规则：与 auth `with_accounts()` 同一种失败用 auth 的 code（`username_taken`、`password_too_short`、`account_referenced`、`account_transaction_database_mismatch`），只有 Fly 有的失败带 `fly_` 前缀（名字规则还管显示名、租户与角色，所以是 `fly_invalid_name`；auth 账户表没有租户成员，所以不是成员是 `fly_member_not_found`）。直接持有 `AccountService` 的调用方写 `FlyAdmin::from(service.admin_ref().ok_or(..)?)`，密码被拒时报错同样写出最短长度。
 
 以用户名或 `--id` 为目标的破坏性 `fly user`、`fly member remove` 与 `fly totp` 命令在 `Command::target` 里按用户名解析一次，账户不存在时在确认提示之前报出；解析到的 id 写回 `--id`，命令体改的就是提示里那一行。带 `--force` 或没有终端时不提示，`target` 不执行，命令体按同一规则自己解析用户名或 `--id`。`fly member remove` 的 `check` 另在提示之前报出账户不是这个租户的成员。`fly totp import` 在脚本里写 `./app fly totp import alice --force < secret.txt`。命令进程不自动迁移：新库先运行 `./app migrate up`，或先启动一次服务，再开户。
 
@@ -352,7 +352,7 @@ service 的二次校验失败返回 `ResourceError::invalid(message)`，用 `on_
 
 - `Denied` 是 `ViewState::Forbidden` 的 403 `ResultView`。
 - `NotFound`（详情或编辑页的记录不存在）是 `ViewState::NotFound` 的 404 `ResultView`，只给回到列表的出路、不给重试。
-- `Invalid` 是标题为 `Invalid request` 的错误 `ResultView`，同样只给回到列表的出路。
+- `Invalid` 是标题为 `This link or submission cannot be processed; go back and try again` 的错误 `ResultView`，同样只给回到列表的出路。
 - `Conflict` 与首次进入时的 `Failed` 是带 `Try again` 的错误 `ResultView`，重试链接重新进入当前地址。
 - 详情、新建与编辑页另给出回到列表的 `Back to <localized_plural_label>`；列表页给出 `Up one level`，指向列表地址的上一级：Panel 下是面板首页，关联列表是父记录详情页，Panel 前缀没有注册页面时这条链接落到 404。
 
@@ -387,7 +387,7 @@ fn actions() -> Vec<ResourceAction> {
 
 service 仍须显式接受字段，在写入时检查租户、归属和业务条件。批量 service 负责事务与部分失败策略，Fly 不把多个写入自动包装成事务。业务副作用由 service 幂等约束，不能依赖页面事件的去重窗口。重挂只重建授权和恢复输入，不自动执行动作。完整自定义 service 示例见 [便签动作](../examples/livecell-foundation/src/notes/actions.rs)，SeaORM consumer 见 [SeaORM 动作 consumer](../tests/repo/fixtures/fly-seaorm-consumer/src/actions.rs)。
 
-动作要提交 Task、发布 Event、调用 Resident 或 push 时，service 在构造期持有 `LivecellPlugin::app_ctx()` 返回的 `LivecellAppCtx`，`run_action` 里写 `self.app.call(|app| async move { app.submit(..).await }).await?`，`?` 把失败按 `resource_error_of` 转成 `ResourceError`，日志只记错误码与失败分类，不写原文；句柄的可用时机与失败分类见 [Livecell 页面动作调用 kxed 能力](LIVECELL.md#页面动作调用-kxed-能力)。`From<LiveError> for ResourceError` 把 `LiveError` 的公开类别（无权、找不到、输入非法、冲突、结果未确认）连同组件文案转成对应的 `ResourceErrorKind`，其余类别转成内置的「操作失败」，原因只进日志。账户 service 的 `AccountError` 同样有到 `ResourceError` 的转换：凭据错误与无权转成 `Denied`，冲突转成 `Conflict`，限流与不可用转成 `Failed`。耗时工作提交成 Task 后立即返回，结果经列表重新取数或通知呈现，可运行示例见 [便签导出](../examples/livecell-foundation/src/notes/export.rs)。
+动作要提交 Task、发布 Event、调用 Resident 或 push 时，service 在构造期持有 `LivecellPlugin::app_ctx()` 返回的 `LivecellAppCtx`，`run_action` 里写 `self.app.call(|app| async move { app.submit(..).await }).await?`，`?` 把失败按 `resource_error_of` 转成 `ResourceError`，日志只记错误码与失败分类，不写原文；句柄的可用时机与失败分类见 [Livecell 页面动作调用 kxed 能力](LIVECELL.md#页面动作调用-kxed-能力)。`From<LiveError> for ResourceError` 把 `LiveError` 的公开类别（无权、找不到、输入非法、冲突、结果未确认）连同组件文案转成对应的 `ResourceErrorKind`，其余类别转成内置的「操作失败」，原因只进日志。账户 service 的 `AccountError` 同样有到 `ResourceError` 的转换：凭据错误、`Denied` 与 `CsrfRejected` 转成 `Denied`，账户不存在（`NotFound`）与不是成员（`NotMember`）带着账户自己的文案转成 `NotFound`，页面因此把「找不到」与「无权」分开呈现，冲突转成 `Conflict`，限流与不可用转成 `Failed`。耗时工作提交成 Task 后立即返回，结果经列表重新取数或通知呈现，可运行示例见 [便签导出](../examples/livecell-foundation/src/notes/export.rs)。
 
 ## 关联 CRUD 页面
 

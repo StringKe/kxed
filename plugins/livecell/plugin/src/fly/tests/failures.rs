@@ -112,6 +112,38 @@ async fn a_missing_totp_confirmation_code_is_reported_on_its_field() {
     fixture.running.shutdown().await.unwrap();
 }
 
+/// 提取器拒绝的表单保留 422，结论页说明表单无法处理并重新打开提交它的账户页，不冒充无权或凭据错误。
+#[tokio::test]
+async fn a_form_the_extractor_rejects_explains_itself_and_reopens_the_form() {
+    let mut fixture = Fixture::boot().await;
+    fixture.browser.login().await;
+    let profile = fixture.browser.get("/account/profile").await;
+    let rejected = fixture
+        .browser
+        .post(
+            "/account/profile",
+            &profile.csrf(),
+            &[("display_name", "Alice"), ("unexpected", "1")],
+        )
+        .await;
+    assert_eq!(rejected.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(
+        rejected.html.contains(
+            "The submitted form cannot be processed; reload the page and fill it in again"
+        ),
+        "{}",
+        rejected.html
+    );
+    let extra = rejected
+        .html
+        .split_once("class=\"kxed-result-extra\"")
+        .expect("recovery")
+        .1;
+    assert!(extra.contains("href=\"/account/profile\""), "{extra}");
+    assert!(extra.contains("Reload the page"), "{extra}");
+    fixture.running.shutdown().await.unwrap();
+}
+
 #[tokio::test]
 async fn a_missing_challenge_code_is_reported_on_its_field() {
     let mut fixture = Fixture::boot().await;

@@ -82,11 +82,11 @@ impl SeaOrmAccountService {
         self.write_password(id, password).await.map(drop)
     }
 
-    /// 管理面的重置不校验当前密码；账户不存在时返回 `Denied`，新密码不合长度要求时返回 `PasswordRejected`。
+    /// 管理面的重置不校验当前密码；账户不存在时返回 `NotFound`，新密码不合长度要求时返回 `PasswordRejected`。
     pub async fn set_password(&self, user: i64, password: &str) -> Result<(), AccountError> {
         match self.write_password(user, password).await? {
             1 => Ok(()),
-            _ => Err(AccountError::Denied),
+            _ => Err(AccountError::NotFound),
         }
     }
 
@@ -142,7 +142,7 @@ impl SeaOrmAccountService {
     ) -> Result<(), AccountError> {
         match self.role(user_id(viewer)?, tenant).await? {
             Some(_) => Ok(()),
-            None => Err(AccountError::Denied),
+            None => Err(AccountError::NotMember),
         }
     }
 }

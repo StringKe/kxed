@@ -93,9 +93,9 @@ async fn a_rate_limited_challenge_shows_a_warning_above_the_code_form() {
     fixture.running.shutdown().await.unwrap();
 }
 
-/// 被拒的租户切换留在账户页：错误提示在页首，其余表单照常可用。
+/// 切换到不是成员的租户留在账户页：404 与「不是成员」的提示在页首，其余表单照常可用。
 #[tokio::test]
-async fn a_denied_tenant_switch_reports_inline_on_the_account_page() {
+async fn a_switch_to_a_tenant_without_membership_reports_inline_on_the_account_page() {
     let mut fixture = Fixture::boot().await;
     fixture.browser.login().await;
     let profile = fixture.browser.get("/account/profile").await;
@@ -103,8 +103,13 @@ async fn a_denied_tenant_switch_reports_inline_on_the_account_page() {
         .browser
         .post("/account/tenant", &profile.csrf(), &[("tenant", "beta")])
         .await;
-    assert_eq!(denied.status, StatusCode::FORBIDDEN);
-    assert_alert(&denied, "error", "alert", "Account access denied");
+    assert_eq!(denied.status, StatusCode::NOT_FOUND);
+    assert_alert(
+        &denied,
+        "error",
+        "alert",
+        "The account is not a member of this tenant",
+    );
     assert!(denied.html.contains("action=\"/account/tenant\""));
     assert!(denied.html.contains("action=\"/account/logout\""));
     fixture.running.shutdown().await.unwrap();
@@ -136,7 +141,7 @@ async fn a_saved_profile_shows_a_success_status() {
     fixture.running.shutdown().await.unwrap();
 }
 
-/// 回不到表单的失败换成结论页：无权是 403，登录失效是错误结论，都给出回到登录的入口。
+/// 回不到表单的失败换成结论页：表单过期是 403 并给出刷新登录页的入口，登录失效是错误结论并给出重新登录的入口。
 #[tokio::test]
 async fn terminal_failures_render_a_result_with_a_recovery_link() {
     let mut fixture = Fixture::boot().await;
@@ -150,13 +155,14 @@ async fn terminal_failures_render_a_result_with_a_recovery_link() {
         )
         .await;
     let expired = fixture.browser.get("/account/challenge").await;
-    for (reply, status, token, role, title) in [
+    for (reply, status, token, role, title, recovery) in [
         (
             &forbidden,
             StatusCode::FORBIDDEN,
             "403",
             "status",
-            "Account access denied",
+            "This page has expired; reload it and submit again",
+            "Reload the page",
         ),
         (
             &expired,
@@ -164,6 +170,7 @@ async fn terminal_failures_render_a_result_with_a_recovery_link() {
             "error",
             "alert",
             "Invalid credentials",
+            "Sign in again",
         ),
     ] {
         assert_eq!(reply.status, status);
@@ -187,7 +194,7 @@ async fn terminal_failures_render_a_result_with_a_recovery_link() {
             .expect("recovery")
             .1;
         assert!(extra.contains("href=\"/account/login\""), "{extra}");
-        assert!(extra.contains("Sign in again"), "{extra}");
+        assert!(extra.contains(recovery), "{extra}");
         assert!(
             reply.html.contains(".kxed-result {"),
             "feedback style missing"

@@ -6,7 +6,8 @@ use kxed::plugins::session::SessionPlugin;
 use kxed::App;
 use std::sync::Arc;
 
-/// 提取器拒绝的账户表单仍是带恢复入口的账户失败页，带 no-store 与 no-referrer，状态码保留 413、415、422。
+/// 提取器拒绝的账户表单仍是带恢复入口的账户失败页，带 no-store 与 no-referrer，状态码保留 413、415、422；
+/// 恢复入口重新打开提交表单的那一页，登录表单回登录页，其余回账户页。
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn account_forms_rejected_by_the_extractor_still_get_the_protected_failure_page() {
     let accounts =
@@ -28,11 +29,35 @@ async fn account_forms_rejected_by_the_extractor_still_get_the_protected_failure
     let mut browser = Browser::new(running.http);
     let form = "application/x-www-form-urlencoded";
     let oversized = format!("csrf={}", "a".repeat(2 * 1024 * 1024));
-    for (path, content_type, body, expected) in [
-        ("/account/login", form, "username=alice", 422),
-        ("/account/login", form, "csrf=x&unknown=1", 422),
-        ("/account/logout", "text/plain", "csrf=x", 415),
-        ("/account/password", form, oversized.as_str(), 413),
+    for (path, content_type, body, expected, recovery) in [
+        (
+            "/account/login",
+            form,
+            "username=alice",
+            422,
+            "/account/login",
+        ),
+        (
+            "/account/login",
+            form,
+            "csrf=x&unknown=1",
+            422,
+            "/account/login",
+        ),
+        (
+            "/account/logout",
+            "text/plain",
+            "csrf=x",
+            415,
+            "/account/profile",
+        ),
+        (
+            "/account/password",
+            form,
+            oversized.as_str(),
+            413,
+            "/account/profile",
+        ),
     ] {
         let (status, headers, page) = browser.send("POST", path, content_type, body).await;
         assert_eq!(status, expected, "{path} {content_type}");
@@ -44,7 +69,10 @@ async fn account_forms_rejected_by_the_extractor_still_get_the_protected_failure
             headers.contains("referrer-policy: no-referrer"),
             "{path}: {headers}"
         );
-        assert!(page.contains("href=\"/account/login\""), "{path}: {page}");
+        assert!(
+            page.contains(&format!("href=\"{recovery}\"")),
+            "{path}: {page}"
+        );
     }
     running.shutdown().await.unwrap();
 }

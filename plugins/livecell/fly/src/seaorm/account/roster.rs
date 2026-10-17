@@ -63,7 +63,7 @@ impl SeaOrmAccountService {
     }
 
     /// 停用与换安全戳同一条 UPDATE：登录被拒的同时，已有 session 与进行到一半的第二因素挑战在下一次校验时失效。
-    /// 启用不换戳，停用前的 session 不会复活。账户不存在返回 `Denied`。
+    /// 启用不换戳，停用前的 session 不会复活。账户不存在返回 `NotFound`。
     pub async fn set_disabled(&self, user: i64, disabled: bool) -> Result<(), AccountError> {
         // 启用一个已启用的账户不改任何列，受影响行数不能当作存在性，单独判定。
         self.user(user).await?;
@@ -77,7 +77,7 @@ impl SeaOrmAccountService {
         update.exec(&self.db).await.map(drop).map_err(unavailable)
     }
 
-    /// 账户行、成员关系、恢复码与这个账户的失败计数在一个事务里删除，用户名随即可以重新开户。账户不存在返回 `Denied`，
+    /// 账户行、成员关系、恢复码与这个账户的失败计数在一个事务里删除，用户名随即可以重新开户。账户不存在返回 `NotFound`，
     /// 业务表经外键引用它时返回 `Referenced`、什么都不删。认证记录不在这几张表里：账户行没了，validator 在下一次校验时让它们失效，
     /// `fly user delete` 另外按 `RevokeScope::All` 立即撤销。
     pub async fn delete_user(&self, user: i64) -> Result<(), AccountError> {
@@ -186,7 +186,7 @@ async fn remove<C: ConnectionTrait>(db: &C, user: i64) -> Result<(), AccountErro
         .await
         .map_err(referenced_or_unavailable)?;
     if deleted.rows_affected != 1 {
-        return Err(AccountError::Denied);
+        return Err(AccountError::NotFound);
     }
     membership::Entity::delete_many()
         .filter(membership::Column::UserId.eq(user))

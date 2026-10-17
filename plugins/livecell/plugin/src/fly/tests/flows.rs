@@ -63,7 +63,7 @@ async fn tenant_switch_is_authorized_and_old_page_identity_is_revoked() {
         .browser
         .post("/account/tenant", &profile.csrf(), &[("tenant", "beta")])
         .await;
-    assert_eq!(denied.status, StatusCode::FORBIDDEN);
+    assert_eq!(denied.status, StatusCode::NOT_FOUND);
     assert!(fixture.accounts.is_session_valid(&original).await.unwrap());
     let switched = fixture
         .browser

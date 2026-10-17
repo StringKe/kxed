@@ -52,7 +52,7 @@ pub(in crate::fly::http) async fn account_action(
                     Err(error) => Err(Feedback::Account(error)),
                 }
             }
-            Ok(_) => Err(Feedback::Account(AccountError::Denied)),
+            Ok(_) => Err(Feedback::Account(AccountError::NotMember)),
             Err(Failure(error)) => Err(Feedback::Account(error)),
         },
         "totp-start" | "totp-confirm" | "totp-disable" => {

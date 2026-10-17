@@ -1,5 +1,5 @@
 use super::{account_command, account_target, accounts, require_user};
-use crate::fly::admin::{check_names, check_tenant_id};
+use crate::fly::admin::{check_names, check_tenant_id, MEMBER_NOT_FOUND_CODE};
 use crate::fly::FlyAccountPlugin;
 use kxed_core::command::{Command, Output, Record};
 use kxed_core::{AppCtx, AppErr, StatusCode};
@@ -12,6 +12,7 @@ fn not_a_member(username: &str, tenant: &str) -> AppErr {
         StatusCode::NOT_FOUND,
         format!("user {username} is not a member of tenant {tenant}"),
     )
+    .with_code(MEMBER_NOT_FOUND_CODE)
 }
 
 account_command! {

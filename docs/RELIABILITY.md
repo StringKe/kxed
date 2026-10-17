@@ -69,7 +69,7 @@ N=1 在列表检查之后对唯一进程 SIGKILL，并用同端口重启。N=3 �
 
 - 登录、二次验证与切换租户都返回 303，并跳到预期位置。同一个 TOTP 码在另一进程上重放返回 401。
 - bob 打开 alice 订单的编辑页只看到 `Access denied`。bob 带新值发出的保存事件不改变 alice 的订单。
-- carol 的列表里没有 acme 的行。carol 打开 `/t/acme/orders` 返回 403 或 404。carol 在 globex 下按 id 打开 acme 订单的详情或编辑页，只看到 `Record not found`。carol 切换到 acme 返回 403。
+- carol 的列表里没有 acme 的行。carol 打开 `/t/acme/orders` 返回 403 或 404。carol 在 globex 下按 id 打开 acme 订单的详情或编辑页，只看到 `Record not found`。carol 切换到 acme 返回 404 `NotMember`。
 - 每个租户列表页汇总（标签 `Orders in tenant` 后的数字）等于本轮在该租户创建的订单数。
 - 连续 5 次错误密码都返回 401。第 6 次返回 429，此时正确密码也返回 429。
 - SIGKILL 之后原 cookie 仍能打开列表，session 没有随进程丢失。

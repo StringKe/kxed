@@ -10,7 +10,7 @@ pub(super) async fn memberships(db: &DatabaseConnection) {
     let carol = Fixture::viewer(fixture.carol);
     assert_eq!(
         accounts.select_tenant(&carol, "acme").await.unwrap_err(),
-        AccountError::Denied
+        AccountError::NotMember
     );
     accounts.select_tenant(&carol, "globex").await.unwrap();
     let tenants = accounts.tenants(&carol).await.unwrap();

@@ -42,7 +42,7 @@ fly-list-no-match-description = Change or clear the filters to see more results.
 fly-record-not-found = Record not found
 fly-record-id-missing = The link does not say which record to open; go back to the list and select one
 fly-access-denied = Access denied
-fly-invalid-request = Invalid request
+fly-invalid-request = This link or submission cannot be processed; go back and try again
 fly-load-failed = Unable to load
 fly-panel-denied = Panel access denied
 
@@ -72,18 +72,21 @@ fly-error-relation-owner-fixed = Relation ownership is fixed by record scope; th
 fly-error-save-conflict = The save conflicted with another change; reload, make your changes again and save
 fly-error-save-unconfirmed = The save could not be confirmed; check the list before deciding to try again
 fly-error-data-conflict = The operation conflicts with existing data; reload, check for duplicate or changed values and try again
-fly-error-database-failed = Database operation failed; try again later
+fly-error-database-failed = The operation did not complete and nothing was changed; try again later
 fly-error-operation-unconfirmed = The operation may have taken effect; check the result before deciding to try again
 fly-error-operation-failed = The operation failed; try again later
 
 ## Account
 
 fly-account-invalid-credentials = Invalid credentials
-fly-account-denied = Account access denied
+fly-account-denied = Your current sign-in cannot perform this account action; sign in again
+fly-account-not-found = The account does not exist; it may have been deleted
+fly-account-not-member = The account is not a member of this tenant
+fly-account-csrf-rejected = This page has expired; reload it and submit again
 fly-account-conflict = Account has changed; reload and retry
 fly-account-username-taken = Username is already taken
 fly-account-password-rejected = The new password must have at least 12 characters; choose a longer one
-fly-account-invalid-name = Name is empty, too long or contains control or invisible characters
+fly-account-invalid-name = A name cannot be empty and can have at most 80 characters; remove line breaks, tabs and other characters that cannot be displayed
 fly-account-rate-limited = Too many attempts; try again later
 fly-account-unavailable = Account service unavailable
 fly-account-referenced = Other records still reference this account; delete them first
@@ -123,7 +126,10 @@ fly-account-sign-out = Sign out
 fly-account-back-to-panel = Back to panel
 fly-account-field-required = This field is required
 fly-account-field-too-long = This value is too long
-fly-account-request-failed = Request could not be completed
+fly-account-request-failed = The account action did not complete
+fly-account-form-too-large = The submitted form is larger than the server accepts; shorten what you entered and submit again
+fly-account-form-rejected = The submitted form cannot be processed; reload the page and fill it in again
 fly-account-sign-in-again = Sign in again
+fly-account-reload = Reload the page
 fly-account-return = Return to your account
 fly-account-go-back = Return to the previous page and try again

@@ -124,13 +124,10 @@ impl SeaOrmAccountService {
         }
         let hash = found.as_ref().map(|found| found.password_hash.clone());
         let verified = self.passwords.verify(password, hash).await?;
-        let Some(found) = found.filter(|_| verified) else {
+        // 停用与错误密码同一结论、预占的失败额度都不退：猜中停用账户的密码也得不到任何确认，与 auth 账户表一致。
+        let Some(found) = found.filter(|found| verified && !found.disabled) else {
             return Err(AccountError::InvalidCredentials);
         };
-        // 密码正确才透露停用；预占的失败额度不退，停用账户的密码照样只能在限额内尝试。
-        if found.disabled {
-            return Err(AccountError::Denied);
-        }
         if let Some(fresh) = self.passwords.upgrade(password, &found.password_hash).await {
             self.rehash(found.id, &found.password_hash, fresh).await;
         }

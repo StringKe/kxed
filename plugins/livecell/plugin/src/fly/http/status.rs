@@ -31,18 +31,23 @@ fn alert(words: &Words, error: AccountError) -> Html {
     .render()
 }
 
-/// 终局失败：无权是 403，限流是等待后重试的警告，其余是错误结论。`recovery` 是恢复入口的地址与文案 key。
-pub(super) fn failure(
-    words: &Words,
-    error: AccountError,
-    recovery: Option<(String, &'static str)>,
-) -> Html {
-    let message = words.error(error);
-    let status = match error {
-        AccountError::Denied => ResultStatus::Forbidden,
+/// 终局失败的结论种类：无权与表单过期是 403，账户不存在与不是成员是 404，限流是等待后重试的警告，其余是错误结论。
+pub(super) fn result_of(error: AccountError) -> ResultStatus {
+    match error {
+        AccountError::Denied | AccountError::CsrfRejected => ResultStatus::Forbidden,
+        AccountError::NotFound | AccountError::NotMember => ResultStatus::NotFound,
         AccountError::RateLimited => ResultStatus::Warning,
         _ => ResultStatus::Error,
-    };
+    }
+}
+
+/// 终局失败的结论页正文。`recovery` 是恢复入口的地址与文案 key。
+pub(super) fn failure(
+    words: &Words,
+    message: String,
+    status: ResultStatus,
+    recovery: Option<(String, &'static str)>,
+) -> Html {
     let result = ResultView::make(status).title(message.clone());
     let result = match recovery {
         Some((href, label)) => result.extra(
@@ -56,6 +61,7 @@ pub(super) fn failure(
     };
     match status {
         ResultStatus::Forbidden => StatusView::make(ViewState::Forbidden).forbidden(result),
+        ResultStatus::NotFound => StatusView::make(ViewState::NotFound).not_found(result),
         _ => StatusView::make(ViewState::Error(message)).error(result),
     }
     .render()

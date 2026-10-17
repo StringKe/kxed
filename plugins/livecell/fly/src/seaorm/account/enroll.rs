@@ -195,7 +195,7 @@ impl SeaOrmAccountService {
         release_challenge(&self.db, id).await.map_err(unavailable)
     }
 
-    /// 把旧系统里已绑定的 TOTP 密钥迁入：加密落库、清掉待启用状态与恢复码并换安全戳。账户不存在返回 `Denied`。
+    /// 把旧系统里已绑定的 TOTP 密钥迁入：加密落库、清掉待启用状态与恢复码并换安全戳。账户不存在返回 `NotFound`。
     pub async fn import_totp(&self, user: i64, secret: &[u8]) -> Result<(), AccountError> {
         let sealed = self
             .totp_key
@@ -204,7 +204,7 @@ impl SeaOrmAccountService {
         self.replace_totp(user, Some(sealed)).await
     }
 
-    /// 管理员清除第二因素：用户丢了验证器与恢复码时没有别的恢复通道。清除后只凭密码登录，账户不存在返回 `Denied`。
+    /// 管理员清除第二因素：用户丢了验证器与恢复码时没有别的恢复通道。清除后只凭密码登录，账户不存在返回 `NotFound`。
     pub async fn reset_totp(&self, user: i64) -> Result<(), AccountError> {
         self.replace_totp(user, None).await?;
         release_challenge(&self.db, user).await.map_err(unavailable)
@@ -225,7 +225,7 @@ impl SeaOrmAccountService {
             .await
             .map_err(unavailable)?;
         if updated.rows_affected != 1 {
-            return Err(AccountError::Denied);
+            return Err(AccountError::NotFound);
         }
         delete_codes(&txn, id, None).await?;
         txn.commit().await.map_err(unavailable)

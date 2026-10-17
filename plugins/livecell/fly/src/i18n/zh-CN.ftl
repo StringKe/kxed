@@ -42,7 +42,7 @@ fly-list-no-match-description = 修改或清除筛选条件以查看更多结果
 fly-record-not-found = 记录不存在
 fly-record-id-missing = 链接里没有指明要打开的记录，请回到列表重新选择
 fly-access-denied = 无访问权限
-fly-invalid-request = 请求无效
+fly-invalid-request = 这个链接或提交的内容无法处理，请返回上一页重试
 fly-load-failed = 加载失败
 fly-panel-denied = 无权访问此后台
 
@@ -72,18 +72,21 @@ fly-error-relation-owner-fixed = 记录的数据范围已固定所属关系，�
 fly-error-save-conflict = 保存时与其他修改冲突，请刷新后重新修改并保存
 fly-error-save-unconfirmed = 无法确认是否已保存，请先在列表中核对再决定是否重试
 fly-error-data-conflict = 操作与现有数据冲突，请刷新后检查重复或已变更的内容再重试
-fly-error-database-failed = 数据库操作失败，请稍后重试
+fly-error-database-failed = 操作未完成，数据没有改动，请稍后重试
 fly-error-operation-unconfirmed = 操作可能已经生效，请先核对结果再决定是否重试
 fly-error-operation-failed = 操作失败，请稍后重试
 
 ## 账户
 
 fly-account-invalid-credentials = 用户名或密码错误
-fly-account-denied = 无权访问此账户
+fly-account-denied = 当前登录状态不能执行这项账户操作，请重新登录
+fly-account-not-found = 账户不存在，可能已被删除
+fly-account-not-member = 这个账户不是该租户的成员
+fly-account-csrf-rejected = 页面已过期，请刷新页面后重新提交
 fly-account-conflict = 账户已变更，请刷新后重试
 fly-account-username-taken = 用户名已被占用
 fly-account-password-rejected = 新密码至少需要 12 个字符，请换一个更长的密码
-fly-account-invalid-name = 名称为空、过长或含有控制字符与不显示的字符
+fly-account-invalid-name = 名称不能为空，最多 80 个字符，请删除换行、制表符等无法显示的特殊字符
 fly-account-rate-limited = 尝试次数过多，请稍后再试
 fly-account-unavailable = 账户服务暂不可用
 fly-account-referenced = 还有其他记录引用这个账户，请先删除这些记录
@@ -123,7 +126,10 @@ fly-account-sign-out = 退出登录
 fly-account-back-to-panel = 返回后台
 fly-account-field-required = 此项不能为空
 fly-account-field-too-long = 内容超出长度上限
-fly-account-request-failed = 请求未能完成
+fly-account-request-failed = 账户操作未完成
+fly-account-form-too-large = 提交的内容超过了服务器可接收的上限，请缩短输入后重新提交
+fly-account-form-rejected = 提交的表单无法处理，请刷新页面后重新填写
 fly-account-sign-in-again = 重新登录
+fly-account-reload = 刷新页面
 fly-account-return = 返回账户页
 fly-account-go-back = 请返回上一页后重试

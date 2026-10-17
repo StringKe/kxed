@@ -70,8 +70,8 @@ impl FieldIssue {
     }
 }
 
-/// 账户表单提取器：请求体超限、类型不对、缺字段或带多余字段时，同样回到带恢复入口的账户失败页，
-/// 结论与 CSRF 校验失败相同，状态码保留提取器给出的 413、415 或 422。
+/// 账户表单提取器：请求体超限、类型不对、缺字段或带多余字段时，回到带「刷新页面」入口的账户失败页，
+/// 文案说明表单无法处理，状态码保留提取器给出的 413、415 或 422。
 pub(super) struct PostedForm(pub Fields);
 
 impl<S: Send + Sync> FromRequest<S> for PostedForm {
@@ -114,10 +114,11 @@ pub(crate) fn fuzz_decode(data: &[u8]) -> bool {
     let fields = match runtime.block_on(PostedForm::from_request(request, &())) {
         Ok(PostedForm(fields)) => fields,
         Err(response) => {
-            let super::Rejected(status) = *response
-                .extensions()
-                .get::<super::Rejected>()
-                .expect("a rejected form keeps the extractor status");
+            let Some(super::Failed::Rejected(status)) =
+                response.extensions().get::<super::Failed>().copied()
+            else {
+                panic!("a rejected form keeps the extractor status");
+            };
             assert!([
                 StatusCode::PAYLOAD_TOO_LARGE,
                 StatusCode::UNSUPPORTED_MEDIA_TYPE,
@@ -147,8 +148,8 @@ pub(crate) fn fuzz_decode(data: &[u8]) -> bool {
 
 fn failure(error: CsrfError) -> Failure {
     Failure(match error {
-        CsrfError::Rejected => AccountError::Denied,
+        CsrfError::Rejected => AccountError::CsrfRejected,
         CsrfError::Unavailable => AccountError::Unavailable,
-        _ => AccountError::Denied,
+        _ => AccountError::CsrfRejected,
     })
 }

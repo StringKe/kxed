@@ -66,7 +66,7 @@ pub(super) async fn accounts_are_shown_and_listed_in_pages(db: &DatabaseConnecti
         .is_empty());
 }
 
-/// 停用后正确的密码也登录不了，停用前的 session 失效；启用恢复登录，旧 session 不复活。
+/// 停用后正确的密码也登录不了，结论与错误密码相同，不确认密码；停用前的 session 失效；启用恢复登录，旧 session 不复活。
 pub(super) async fn a_disabled_account_cannot_sign_in(db: &DatabaseConnection) {
     let fixture = fixture(db).await;
     let accounts = &fixture.accounts;
@@ -80,7 +80,7 @@ pub(super) async fn a_disabled_account_cannot_sign_in(db: &DatabaseConnection) {
 
     assert_eq!(
         accounts.set_disabled(i64::MAX, true).await,
-        Err(AccountError::Denied)
+        Err(AccountError::NotFound)
     );
     accounts.set_disabled(fixture.alice, true).await.unwrap();
     accounts.set_disabled(fixture.dave, true).await.unwrap();
@@ -94,7 +94,7 @@ pub(super) async fn a_disabled_account_cannot_sign_in(db: &DatabaseConnection) {
     );
     assert_eq!(
         accounts.login("alice", PASSWORD, source(1)).await,
-        Err(AccountError::Denied)
+        Err(AccountError::InvalidCredentials)
     );
     assert_eq!(
         accounts.login("alice", "a-wrong-password", source(1)).await,
@@ -134,7 +134,7 @@ pub(super) async fn an_administrator_clears_a_lost_second_factor(db: &DatabaseCo
 
     assert_eq!(
         accounts.reset_totp(i64::MAX).await,
-        Err(AccountError::Denied)
+        Err(AccountError::NotFound)
     );
     accounts.reset_totp(fixture.dave).await.unwrap();
     let after = stored(db, fixture.dave).await;
@@ -151,7 +151,7 @@ pub(super) async fn an_administrator_clears_a_lost_second_factor(db: &DatabaseCo
         .unwrap());
 }
 
-/// 删除账户连同成员关系与恢复码，session 随之失效，用户名可以重新开户；再删同一个 id 返回 `Denied`。
+/// 删除账户连同成员关系与恢复码，session 随之失效，用户名可以重新开户；再删同一个 id 返回 `NotFound`。
 pub(super) async fn a_deleted_account_frees_its_username(db: &DatabaseConnection) {
     let fixture = fixture(db).await;
     let accounts = &fixture.accounts;
@@ -168,7 +168,7 @@ pub(super) async fn a_deleted_account_frees_its_username(db: &DatabaseConnection
         .unwrap());
     assert_eq!(
         accounts.delete_user(fixture.dave).await,
-        Err(AccountError::Denied)
+        Err(AccountError::NotFound)
     );
     assert_eq!(
         accounts.role(fixture.bob, "acme").await.unwrap().as_deref(),

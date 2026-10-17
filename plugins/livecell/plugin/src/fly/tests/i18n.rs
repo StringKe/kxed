@@ -23,7 +23,7 @@ async fn account_pages_render_in_the_negotiated_language() {
 
     let expired = fixture.browser.get_in("/account/challenge", "zh-CN").await;
     assert_eq!(expired.status, StatusCode::UNAUTHORIZED);
-    for text in ["用户名或密码错误", "重新登录", "请求未能完成"] {
+    for text in ["用户名或密码错误", "重新登录", "账户操作未完成"] {
         assert!(expired.html.contains(text), "{text}: {}", expired.html);
     }
 

@@ -40,6 +40,9 @@ fn account_errors_have_a_translated_message_matching_their_english_display() {
     for error in [
         AccountError::InvalidCredentials,
         AccountError::Denied,
+        AccountError::NotFound,
+        AccountError::NotMember,
+        AccountError::CsrfRejected,
         AccountError::Conflict,
         AccountError::UsernameTaken,
         AccountError::PasswordRejected,
@@ -57,6 +60,10 @@ fn account_errors_have_a_translated_message_matching_their_english_display() {
         assert_ne!(translated, error.to_string());
         assert_ne!(translated, error.message_key());
     }
+    let limit = crate::account::MAX_ACCOUNT_NAME_CHARS.to_string();
+    let invalid_name = AccountError::InvalidName;
+    assert!(invalid_name.to_string().contains(&limit));
+    assert!(text(&zh, invalid_name.message_key(), &[]).contains(&limit));
 }
 
 #[test]

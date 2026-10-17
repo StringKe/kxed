@@ -42,11 +42,20 @@ pub struct PendingTotp {
     pub recovery_codes: Vec<String>,
 }
 
+/// 各变体在账户页、`FlyAdmin` 与命令、Resource 页三个出口的状态码写在变体上；Resource 页按 `ResourceErrorKind` 呈现。
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AccountError {
+    /// 用户名不存在、密码或第二因素不符、账户已停用，四者同一结论，不透露账户是否存在、是否停用；账户页 401，Resource 页 `Denied`。
     InvalidCredentials,
+    /// 当前登录状态不能执行这个账户操作：会话不属于账户 guard、两步验证挑战已失效或安全戳已更换；账户页与管理面 403，Resource 页 `Denied`。
     Denied,
+    /// 按 id 操作的账户不存在，或当前登录者的账户行已被删除；账户页与管理面 404，Resource 页 `NotFound`。
+    NotFound,
+    /// 账户存在，但不是这个租户的成员；账户页与管理面 404，Resource 页 `NotFound`。
+    NotMember,
+    /// 账户页表单的 CSRF 令牌缺失或已失效，刷新页面重新提交即可；只由宿主账户页产生，账户 service 不返回。403，Resource 页 `Denied`。
+    CsrfRejected,
     /// 账户状态已被别处改动，例如待启用的 TOTP 已过期或已被确认。
     Conflict,
     UsernameTaken,
@@ -70,6 +79,9 @@ impl AccountError {
         match self {
             Self::InvalidCredentials => "fly-account-invalid-credentials",
             Self::Denied => "fly-account-denied",
+            Self::NotFound => "fly-account-not-found",
+            Self::NotMember => "fly-account-not-member",
+            Self::CsrfRejected => "fly-account-csrf-rejected",
             Self::Conflict => "fly-account-conflict",
             Self::UsernameTaken => "fly-account-username-taken",
             Self::PasswordRejected => "fly-account-password-rejected",
@@ -86,14 +98,17 @@ impl std::fmt::Display for AccountError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter.write_str(match self {
             Self::InvalidCredentials => "Invalid credentials",
-            Self::Denied => "Account access denied",
+            Self::Denied => "Your current sign-in cannot perform this account action; sign in again",
+            Self::NotFound => "The account does not exist; it may have been deleted",
+            Self::NotMember => "The account is not a member of this tenant",
+            Self::CsrfRejected => "This page has expired; reload it and submit again",
             Self::Conflict => "Account has changed; reload and retry",
             Self::UsernameTaken => "Username is already taken",
             Self::PasswordRejected => {
                 "The new password must have at least 12 characters; choose a longer one"
             }
             Self::InvalidName => {
-                "Name is empty, too long or contains control or invisible characters"
+                "A name cannot be empty and can have at most 80 characters; remove line breaks, tabs and other characters that cannot be displayed"
             }
             Self::RateLimited => "Too many attempts; try again later",
             Self::Unavailable => "Account service unavailable",
@@ -108,12 +123,18 @@ impl std::fmt::Display for AccountError {
 impl std::error::Error for AccountError {}
 
 /// Resource service 查成员角色等账户操作直接用 `?`。限流与不可用都是重试可能成功的失败，凭据错误按无权处理，
-/// 不合规的密码与名字改了输入才会成功。
+/// 不合规的密码与名字改了输入才会成功；账户不存在与不是成员带账户自己的文案，页面据此区分找不到与无权。
 impl From<AccountError> for crate::ResourceError {
     fn from(error: AccountError) -> Self {
         use crate::ResourceErrorKind as Kind;
+        if matches!(error, AccountError::NotFound | AccountError::NotMember) {
+            return Self::builtin(Kind::NotFound, error.message_key());
+        }
         Self::operation(match error {
-            AccountError::InvalidCredentials | AccountError::Denied => Kind::Denied,
+            AccountError::InvalidCredentials
+            | AccountError::Denied
+            | AccountError::CsrfRejected => Kind::Denied,
+            AccountError::NotFound | AccountError::NotMember => Kind::NotFound,
             AccountError::Conflict | AccountError::UsernameTaken | AccountError::Referenced => {
                 Kind::Conflict
             }

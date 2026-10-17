@@ -8,6 +8,9 @@ fn account_errors_become_builtin_resource_failures() {
     for (error, kind) in [
         (AccountError::InvalidCredentials, ResourceErrorKind::Denied),
         (AccountError::Denied, ResourceErrorKind::Denied),
+        (AccountError::CsrfRejected, ResourceErrorKind::Denied),
+        (AccountError::NotFound, ResourceErrorKind::NotFound),
+        (AccountError::NotMember, ResourceErrorKind::NotFound),
         (AccountError::Conflict, ResourceErrorKind::Conflict),
         (AccountError::UsernameTaken, ResourceErrorKind::Conflict),
         (AccountError::PasswordRejected, ResourceErrorKind::Invalid),
@@ -20,6 +23,14 @@ fn account_errors_become_builtin_resource_failures() {
         let converted = ResourceError::from(error);
         assert_eq!(converted.kind(), kind, "{error:?}");
         assert!(converted.builtin_message().is_some(), "{error:?}");
+    }
+    for error in [AccountError::NotFound, AccountError::NotMember] {
+        let converted = ResourceError::from(error);
+        assert_eq!(
+            converted.builtin_message().map(|message| message.key()),
+            Some(error.message_key())
+        );
+        assert_eq!(converted.message(), error.to_string());
     }
 }
 

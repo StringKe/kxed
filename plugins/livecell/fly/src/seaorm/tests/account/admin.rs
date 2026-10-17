@@ -45,7 +45,7 @@ pub(super) async fn through_the_shared_service(db: &DatabaseConnection) {
     }
     assert_eq!(
         admin.set_role(erin, "globex", "admin").await,
-        Err(AccountError::Denied)
+        Err(AccountError::NotMember)
     );
     assert_eq!(admin.role(erin, "globex").await.unwrap(), None);
     // 租户 id、租户名与成员角色和账户名同一口径：空串、超长与控制字符都不写库。
@@ -114,7 +114,7 @@ async fn reset_password(shared: &SharedAccountService, alice: i64) {
     );
     assert_eq!(
         admin.set_password(i64::MAX, RESET).await,
-        Err(AccountError::Denied)
+        Err(AccountError::NotFound)
     );
     assert!(shared
         .is_session_valid(&viewer, &before.security_stamp)

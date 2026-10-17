@@ -112,7 +112,8 @@ impl Failure {
         use axum::http::StatusCode;
         match self.0 {
             AccountError::InvalidCredentials => StatusCode::UNAUTHORIZED,
-            AccountError::Denied => StatusCode::FORBIDDEN,
+            AccountError::Denied | AccountError::CsrfRejected => StatusCode::FORBIDDEN,
+            AccountError::NotFound | AccountError::NotMember => StatusCode::NOT_FOUND,
             AccountError::Conflict | AccountError::UsernameTaken | AccountError::Referenced => {
                 StatusCode::CONFLICT
             }
@@ -130,7 +131,7 @@ impl Failure {
 impl IntoResponse for Failure {
     fn into_response(self) -> Response {
         let mut response = self.page(&Words::english(), None);
-        response.extensions_mut().insert(Failed(self.0));
+        response.extensions_mut().insert(Failed::Account(self.0));
         response
     }
 }
@@ -138,14 +139,9 @@ impl IntoResponse for Failure {
 impl Failure {
     /// `recovery` 是恢复入口的地址与文案 key。
     fn page(&self, words: &Words, recovery: Option<(String, &'static str)>) -> Response {
-        let title = words.t("fly-account-request-failed");
-        let page = status::with(
-            kxed_livecell_fly::account::AccountPage::new(title).lang(words.locale().to_string()),
-            status::failure(words, self.0, recovery),
-        )
-        .class("kxed-fly")
-        .style(kxed_livecell_fly::ADMIN_STYLE);
-        let mut response = protected(axum::response::Html(page.document("")).into_response());
+        let message = words.error(self.0);
+        let block = status::failure(words, message, status::result_of(self.0), recovery);
+        let mut response = failure_page(words, block);
         self.apply(&mut response);
         response
     }
@@ -168,17 +164,48 @@ impl Failure {
 
 const RATE_LIMITED_RETRY_AFTER: &str = "30";
 
-/// Failure 在 handler 里没有账户路由前缀可用：先标记，再由路由层按错误种类补上恢复入口。
-#[derive(Clone, Copy)]
-struct Failed(AccountError);
+fn failure_page(words: &Words, block: kxed_livecell::Html) -> Response {
+    let title = words.t("fly-account-request-failed");
+    let page = status::with(
+        kxed_livecell_fly::account::AccountPage::new(title).lang(words.locale().to_string()),
+        block,
+    )
+    .class("kxed-fly")
+    .style(kxed_livecell_fly::ADMIN_STYLE);
+    protected(axum::response::Html(page.document("")).into_response())
+}
 
-/// 提取器拒绝的表单保留原状态码，恢复页不改写成账户错误对应的状态。
+/// handler 里没有账户路由前缀可用：先标记，再由路由层按失败种类补上恢复入口。
 #[derive(Clone, Copy)]
-struct Rejected(axum::http::StatusCode);
+enum Failed {
+    Account(AccountError),
+    /// 提取器拒绝的表单（413、415 或 422）不是账户 service 的结论，保留原状态码与表单文案。
+    Rejected(axum::http::StatusCode),
+}
 
 pub(super) fn rejected(status: axum::http::StatusCode) -> Response {
-    let mut response = Failure(AccountError::Denied).into_response();
-    response.extensions_mut().insert(Rejected(status));
+    let mut response = rejected_page(&Words::english(), status, None);
+    response.extensions_mut().insert(Failed::Rejected(status));
+    response
+}
+
+fn rejected_page(
+    words: &Words,
+    status: axum::http::StatusCode,
+    recovery: Option<(String, &'static str)>,
+) -> Response {
+    let key = match status {
+        axum::http::StatusCode::PAYLOAD_TOO_LARGE => "fly-account-form-too-large",
+        _ => "fly-account-form-rejected",
+    };
+    let block = status::failure(
+        words,
+        words.t(key),
+        kxed_livecell_sdui::ResultStatus::Error,
+        recovery,
+    );
+    let mut response = failure_page(words, block);
+    *response.status_mut() = status;
     response
 }
 
@@ -188,24 +215,36 @@ async fn recover(
     next: Next,
 ) -> Response {
     let words = Words::negotiate(&accounts, request.headers());
+    let form = form_page(&accounts, request.uri().path());
     let response = next.run(request).await;
-    let Some(Failed(error)) = response.extensions().get::<Failed>().copied() else {
+    let Some(failed) = response.extensions().get::<Failed>().copied() else {
         return response;
     };
-    let rejected = response.extensions().get::<Rejected>().copied();
-    // 会话失效、CSRF 丢失与挑战过期都只能重新登录；其余错误回到账户页重试，
-    // 账户页在未登录时会再转到登录页。
-    let recovery = match error {
-        AccountError::InvalidCredentials | AccountError::Denied => {
-            (accounts.path("login"), "fly-account-sign-in-again")
+    let reload = (form, "fly-account-reload");
+    // 会话失效、挑战过期与账户行已删除只能重新登录；表单过期或无法解析时重新打开提交它的那一页；
+    // 其余错误回到账户页重试，账户页在未登录时会再转到登录页。
+    match failed {
+        Failed::Rejected(status) => rejected_page(&words, status, Some(reload)),
+        Failed::Account(error) => {
+            let recovery = match error {
+                AccountError::InvalidCredentials
+                | AccountError::Denied
+                | AccountError::NotFound => (accounts.path("login"), "fly-account-sign-in-again"),
+                AccountError::CsrfRejected => reload,
+                _ => (accounts.path("profile"), "fly-account-return"),
+            };
+            Failure(error).page(&words, Some(recovery))
         }
-        _ => (accounts.path("profile"), "fly-account-return"),
-    };
-    let mut page = Failure(error).page(&words, Some(recovery));
-    if let Some(Rejected(status)) = rejected {
-        *page.status_mut() = status;
     }
-    page
+}
+
+/// 登录与两步验证页各自有 GET 页面，其余动作的表单都在账户页上。
+fn form_page(accounts: &FlyAccounts, path: &str) -> String {
+    ["login", "challenge"]
+        .into_iter()
+        .map(|page| accounts.path(page))
+        .find(|page| page == path)
+        .unwrap_or_else(|| accounts.path("profile"))
 }
 
 pub(super) fn protected(mut response: Response) -> Response {
@@ -246,6 +285,21 @@ mod tests {
             let response = Failure(error).page(&Words::english(), None);
             let header = response.headers().get(RETRY_AFTER);
             assert_eq!(header.map(|value| value.to_str().unwrap()), expected);
+        }
+    }
+
+    #[test]
+    fn account_pages_tell_apart_denied_missing_and_expired() {
+        use axum::http::StatusCode;
+        for (error, expected) in [
+            (AccountError::InvalidCredentials, StatusCode::UNAUTHORIZED),
+            (AccountError::Denied, StatusCode::FORBIDDEN),
+            (AccountError::CsrfRejected, StatusCode::FORBIDDEN),
+            (AccountError::NotFound, StatusCode::NOT_FOUND),
+            (AccountError::NotMember, StatusCode::NOT_FOUND),
+        ] {
+            let response = Failure(error).page(&Words::english(), None);
+            assert_eq!(response.status(), expected, "{error:?}");
         }
     }
 }

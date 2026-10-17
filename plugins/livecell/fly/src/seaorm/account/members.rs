@@ -42,14 +42,14 @@ impl SeaOrmAccountService {
             .map_err(unavailable)
     }
 
-    /// 业务 service 每次操作都重新读角色，新角色在该账户的下一次操作时生效；不是成员返回 `Denied`，角色不合 [`is_valid_account_name`] 返回 `InvalidName`。
+    /// 业务 service 每次操作都重新读角色，新角色在该账户的下一次操作时生效；不是成员返回 `NotMember`，角色不合 [`is_valid_account_name`] 返回 `InvalidName`。
     pub async fn set_role(&self, user: i64, tenant: &str, role: &str) -> Result<(), AccountError> {
         if !is_valid_account_name(role) {
             return Err(AccountError::InvalidName);
         }
         // 改成原角色时不改任何列，受影响行数不能当作存在性，单独判定。
         if self.role(user, tenant).await?.is_none() {
-            return Err(AccountError::Denied);
+            return Err(AccountError::NotMember);
         }
         membership::Entity::update_many()
             .col_expr(membership::Column::Role, Expr::val(role))
