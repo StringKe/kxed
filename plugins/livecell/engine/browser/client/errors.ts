@@ -20,6 +20,13 @@ export class KxedCommandError extends Error {
   }
 }
 
+export class LivecellDisconnectedError extends Error {
+  constructor() {
+    super('Livecell WebSocket disconnected')
+    this.name = 'LivecellDisconnectedError'
+  }
+}
+
 export function reportError(detail: unknown) {
   window.dispatchEvent(new CustomEvent('livecell:error', { detail }))
 }

@@ -14,9 +14,14 @@ function busy(eventId) {
   return frame({ version: 1, page: 'page-a', event_id: eventId, revision: 3, assets: [], effects: [], error: { code: 'busy', message: 'livecell busy', operation_index: 0, target: '$runtime' } })
 }
 
-async function attached() {
+// runtime 在首屏取 capability：要改下发的 limits，必须在 session 启动之前换掉 GET 的应答。
+async function attached(limits) {
   const browser = bootBrowser(makeRoot('{}', []))
   const timers = manualTimers()
+  if (limits) {
+    const base = globalThis.fetch
+    globalThis.fetch = (url, init) => (init?.body ? base(url, init) : Promise.resolve({ ok: true, json: async () => ({ protocol: 1, transport: ['get', 'query', 'post', 'websocket'], limits }) }))
+  }
   new PageSession(new KxedHooks()).start()
   const socket = FakeWebSocket.instances[0]
   socket.readyState = FakeWebSocket.OPEN
@@ -76,12 +81,10 @@ test('a websocket command still busy after the bounded retries fails as a comman
 })
 
 test('a websocket command busy again once the budget cannot cover another lock wait fails as a busy command error without moving to POST', async () => {
-  const { browser, timers, socket } = await attached()
+  const { browser, timers, socket } = await attached({ operations: 128, request_bytes: 65536, store_bytes: 262144, command_timeout_ms: 20000 })
   const now = Date.now
   let clock = 1_000_000
   Date.now = () => clock
-  const base = globalThis.fetch
-  globalThis.fetch = (url, init) => (init?.body ? base(url, init) : Promise.resolve({ ok: true, json: async () => ({ protocol: 1, transport: ['get', 'query', 'post', 'websocket'], limits: { operations: 128, request_bytes: 65536, store_bytes: 262144, command_timeout_ms: 20000 } }) }))
   try {
     const pending = window.$kxed.send('save')
     const failure = assert.rejects(pending, (error) => error.name === 'KxedCommandError' && error.code === 'busy')
@@ -106,7 +109,6 @@ test('a websocket command busy again once the budget cannot cover another lock w
     await failure
   } finally {
     Date.now = now
-    globalThis.fetch = base
   }
 })
 

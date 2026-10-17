@@ -93,6 +93,35 @@
   outline-offset: var(--kxed-focus-offset-inset);
 }
 
+/* runtime 自建的命令失败通知：结构与 SDUI 通知相同，样式只用 runtime 自带的这份 CSS，没有装 SDUI 的页面也能显示。 */
+.kxed-command-failed-content {
+  display: grid;
+  min-width: 0;
+  gap: var(--kxed-space-half);
+  padding-block: var(--kxed-space-1);
+}
+
+.kxed-command-failed-title,
+.kxed-command-failed-message {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.kxed-command-failed-title {
+  color: var(--kxed-bright);
+  font-weight: var(--kxed-font-weight-medium);
+}
+
+.kxed-command-failed-message {
+  color: var(--kxed-muted);
+}
+
+.kxed-command-failed-actions {
+  display: flex;
+  gap: var(--kxed-space-2);
+  margin-top: var(--kxed-space-2);
+}
+
 @media (max-width: 40rem) {
   .kxed-notifications {
     top: var(--kxed-space-3);

@@ -8,16 +8,18 @@ function wireResponse(request, revision, extra = {}) {
   return { version: 1, page: 'page-a', event_id: request.event_id, revision, returns: [request.calls[0]?.method], assets: [], effects: [], ...extra }
 }
 
-async function connectedSession() {
+// `prepare` 在 session 启动之前运行：runtime 在首屏就取 capability，GET 的替身要先装好。
+async function connectedSession(prepare = () => ({})) {
   const root = makeRoot('{"name":"alice"}', [])
   const browser = bootBrowser(root)
+  const prepared = prepare()
   new PageSession(new KxedHooks()).start()
   const socket = FakeWebSocket.instances[0]
   socket.readyState = FakeWebSocket.OPEN
   socket.emit('open')
   socket.emit('message', { data: JSON.stringify({ version: 1, page: 'page-a', event_id: socket.sent[0].event_id, revision: 3, assets: [], effects: [] }) })
   await flush()
-  return { ...browser, root, socket }
+  return { ...browser, ...prepared, root, socket }
 }
 
 function captureBeacons() {
@@ -113,16 +115,19 @@ test('a morph frame still pending when the tab hides commits at once', async () 
 })
 
 test('remount falls back to default restore limits when the capabilities GET never answers', async () => {
-  const { socket, httpRequests } = await connectedSession()
-  const timers = manualTimers()
-  const post = globalThis.fetch
   let gets = 0
-  globalThis.fetch = (url, init) => {
-    if (init?.body) return post(url, init)
-    gets += 1
-    // 被 SIGSTOP 的节点完成了 TCP 握手却永不应答：只有 abort 能结束这次 GET。
-    return new Promise((_resolve, reject) => init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))))
-  }
+  const { socket, httpRequests, timers } = await connectedSession(() => {
+    const timers = manualTimers()
+    const post = globalThis.fetch
+    globalThis.fetch = (url, init) => {
+      if (init?.body) return post(url, init)
+      gets += 1
+      // 被 SIGSTOP 的节点完成了 TCP 握手却永不应答：只有 abort 能结束这次 GET。
+      return new Promise((_resolve, reject) => init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))))
+    }
+    return { timers }
+  })
+  assert.equal(gets, 1, 'the first screen asks for the capabilities once')
 
   socket.emit('message', { data: JSON.stringify({ version: 1, page: 'page-a', revision: 3, assets: [], effects: [{ kind: 'remount', reason: 'gone' }] }) })
   await flush()

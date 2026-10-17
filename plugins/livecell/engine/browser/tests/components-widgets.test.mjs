@@ -129,6 +129,25 @@ test('kxedSearch closes an open panel on Escape without clearing the search inpu
   })
 })
 
+// 结果晚于 Escape 到达：服务端按有结果渲染 open:true，morph 改写 x-data 后面板仍保持用户的收起，下一次输入才重新打开。
+test('kxedSearch keeps a panel dismissed before the results arrive closed after the results morph in', async () => {
+  const shell = (open, results) => `<div id="search" x-data="kxedSearch({open:${open}})" x-on:keydown.escape="escape($event)" x-on:click.outside="open=false"><input id="q" type="search" x-on:input="reset()" x-on:focus="open=true"><div id="panel" x-ref="panel" x-show="open">${results}</div></div>`
+  await within(`<div id="host">${shell(false, '')}</div>`, async (page) => {
+    const morph = (html) => page.evaluate((next) => window.Alpine.morph(document.getElementById('search'), next), html)
+    await page.fill('#q', 'ab')
+    await page.keyboard.press('Escape')
+    await morph(shell(true, '<a role="option" href="#a">a</a>'))
+    await nextFrame(page)
+    assert.equal(await page.isVisible('#panel'), false)
+    await page.type('#q', 'c')
+    await nextFrame(page)
+    assert.equal(await page.isVisible('#panel'), true)
+    await morph(shell(true, '<a role="option" href="#b">b</a>'))
+    await nextFrame(page)
+    assert.equal(await page.isVisible('#panel'), true)
+  })
+})
+
 test('kxedUploadStatus follows only its own field through the runtime upload events', async () => {
   const body = `<div id="status" x-data="kxedUploadStatus({field:'field:avatar'})" x-on:kxed:upload-started.dot.window="receive($event)" x-on:kxed:upload-progress.dot.window="receive($event)" x-on:kxed:upload-completed.dot.window="receive($event)" x-on:kxed:upload-failed.dot.window="receive($event)" x-bind:data-failed="failed"><span id="progress" x-text="uploading ? progress + '%' : 'idle'"></span></div>`
   await within(body, async (page) => {

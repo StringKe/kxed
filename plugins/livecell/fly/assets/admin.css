@@ -21,6 +21,13 @@
   background: var(--kxed-body);
 }
 
+/* 断线提示条贴住视口顶端并压在 sticky 顶栏之上：长表单滚到底部点保存时也看得到。 */
+.kxed-fly > .kxed-fly-offline {
+  position: sticky;
+  top: 0;
+  z-index: var(--kxed-z-sidebar);
+}
+
 .kxed-fly .kxed-panel-content-inner {
   min-width: 0;
 }

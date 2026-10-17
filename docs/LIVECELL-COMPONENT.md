@@ -860,9 +860,10 @@ hook 名：`message.enqueued`、`message.sent`、`message.retrying`、`message.f
 | 事件 | 触发时机 | `detail` |
 |---|---|---|
 | `livecell:error` | 命令失败、payload 无法序列化、morph 或资产失败、任何扩展点抛异常 | `Error` |
+| `livecell:command-failed` | `event` 命令超时、断线或得到不触发收口的 HTTP 错误，服务端没有给出结论；可取消，未取消时显示内置的重试通知，见 [LIVECELL 第 7 节](LIVECELL.md#7-页面和状态生命周期) | `{target, error}` |
 | `livecell:validation` | 服务端返回 `validation` effect | 字段路径到错误文案数组的映射 |
 | `livecell:connected` | WebSocket 握手完成 | 无 |
-| `livecell:disconnected` | WebSocket 意外断开，随后进入重连退避 | 无 |
+| `livecell:disconnected` | WebSocket 意外断开，随后进入重连退避；`[data-livecell-offline]` 从这里显示到下一次 `livecell:connected` | 无 |
 | `livecell:realtime-lagged` | 推送可能丢失：服务端投递通道落后，或 WebSocket 断开后重连握手完成（断开期间的推送不补发） | `{}` |
 | `livecell:offline` | WebSocket 退避耗尽，降级为 HTTP-only | `{attempts}` |
 | `livecell:restore-truncated` | 重挂抓取的表单态超出预算 | `{paths, store}` |

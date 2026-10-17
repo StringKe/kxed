@@ -87,6 +87,42 @@ async fn resource_pages_render_built_in_texts_in_the_negotiated_locale() {
     assert!(html.contains(">Cancel<"), "{html}");
 }
 
+/// Panel 骨架带一条首屏隐藏的断线提示条，并在根上写好命令失败通知的文案，两者都跟随 page locale。
+#[tokio::test]
+async fn the_panel_shell_carries_the_offline_banner_and_failure_copy() {
+    let (runtime, viewer) = localized_notes();
+    for (locale, offline, failed) in [
+        (zh(), "与服务器的连接已中断", "操作没有完成"),
+        (
+            Locale::en(),
+            "Connection to the server lost",
+            "The action did not complete",
+        ),
+    ] {
+        let page = runtime
+            .mount_localized("/admin/notes/create", None, viewer.clone(), None, locale)
+            .await
+            .unwrap();
+        let html = page.html.__rendered();
+        let class = html.find("\"kxed-fly-offline\"").expect("offline banner");
+        let start = html[..class].rfind('<').unwrap();
+        let tag = &html[start..class + html[class..].find('>').unwrap()];
+        assert!(tag.contains("data-livecell-offline"), "{tag}");
+        assert!(tag.contains(" hidden"), "{tag}");
+        assert!(html.contains(offline), "{html}");
+        assert!(
+            html.contains(&format!("data-livecell-failed-title=\"{failed}\"")),
+            "{html}"
+        );
+        for copy in ["message", "retry", "dismiss"] {
+            assert!(
+                html.contains(&format!("data-livecell-failed-{copy}=")),
+                "{html}"
+            );
+        }
+    }
+}
+
 /// 资源名按 page locale 取 `localized_*_label`：导航、页头、新建按钮与新建页标题都跟着换，路由仍用 `plural_label`。
 #[tokio::test]
 async fn resource_labels_follow_the_negotiated_locale() {

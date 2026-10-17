@@ -76,6 +76,7 @@ test('UI state coalesces DOM writes into animation frames', () => {
   frames.shift()(0)
   assert.equal(loading.hidden, false)
   assert.equal(loading.classes.has('active'), true)
+  assert.equal(offline.hidden, true, 'before the first handshake the page is not offline')
 
   documentListeners.get('input')({ target: new FakeElement({ livecellModel: 'field:name' }) })
   assert.equal(frames.length, 1)
@@ -91,6 +92,9 @@ test('UI state coalesces DOM writes into animation frames', () => {
   windowListeners.get('livecell:disconnected')()
   frames.shift()(0)
   assert.equal(offline.hidden, false)
+  windowListeners.get('livecell:connected')()
+  frames.shift()(0)
+  assert.equal(offline.hidden, true)
 })
 
 test('a declared leave guard registers beforeunload only while input is unsaved', () => {

@@ -239,6 +239,46 @@ test('a batch over the request byte limit is not sent', () => {
   assert.match(errors[0].message, /2 operations and \d+ bytes/)
 })
 
+const microtasks = async () => {
+  for (let index = 0; index < 10; index += 1) await Promise.resolve()
+}
+
+// 应用调低的上限从第一批起生效：首屏就开始取 capability，取到之前的动作批次等它的结论，连点只排一次。
+test('the first batch waits for the published limits and is held to a lower custom limit', async () => {
+  const { calls, errors, body, interactions, fire } = setup()
+  let publish
+  interactions.fetchLimits(() => new Promise((resolve) => (publish = resolve)))
+  const page = new Node({ livecellPage: 'page-a' })
+  for (const path of ['field:a', 'field:b', 'field:c']) new Control({ livecellBind: path }, page).value = 'changed'
+  const save = new Node({ livecellClick: 'save' }, page, 'button')
+  fire('click', save)
+  fire('click', save)
+  await microtasks()
+  assert.equal(calls.length, 0)
+  assert.equal(body.children.length, 0)
+
+  publish({ operations: 3, requestBytes: 48 * 1024 })
+  await microtasks()
+  assert.equal(calls.length, 0)
+  assert.equal(errors.length, 1)
+  assert.match(errors[0].message, /4 operations .* limits of 3 and 49152/)
+  assert.equal(body.children[0].id, 'lc-livecell-limit')
+})
+
+test('a failed capability fetch releases the waiting batch under the default limits and is not waited for again', async () => {
+  const { calls, interactions, fire } = setup()
+  interactions.fetchLimits(() => Promise.reject(new Error('capabilities unavailable')))
+  const page = new Node({ livecellPage: 'page-a' })
+  new Control({ livecellBind: 'field:a' }, page).value = 'changed'
+  const save = new Node({ livecellClick: 'save' }, page, 'button')
+  fire('click', save)
+  assert.equal(calls.length, 0)
+  await microtasks()
+  assert.equal(calls.length, 1)
+  fire('click', save)
+  assert.equal(calls.length, 2)
+})
+
 test('a successful receipt stops resending a delivered hidden carrier unless it changed again', async () => {
   const { calls, fire } = setup()
   const page = new Node({ livecellPage: 'page-a' })

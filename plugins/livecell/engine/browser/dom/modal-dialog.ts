@@ -48,7 +48,7 @@ export class ModalDialog {
       }
       if (event.key !== 'Tab') return
       event.preventDefault()
-      elements[(elements.indexOf(document.activeElement as HTMLElement) + 1) % elements.length].focus()
+      elements[(elements.indexOf(document.activeElement as HTMLButtonElement) + 1) % elements.length].focus()
     })
     document.querySelector<HTMLElement>('[data-livecell-page]')?.setAttribute('inert', '')
     this.root = root

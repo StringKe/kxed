@@ -1,10 +1,10 @@
 use super::{navigation, Factory, Shared};
 use kxed_livecell_sdui::elements::{HtmlDiv, ToHtml};
 use kxed_livecell_sdui::{
-    Breadcrumb, ComponentBox, ComponentEvent, ComponentFuture, EventCtx, Html, LiveComponent,
-    LiveError, LiveResult, LiveResultExt, Locale, MountCtx, Navigation, PanelLayout, QueryCtx,
-    RenderCtx, ResolvedNavigation, ResultView, SchemaRender, Script, Style, TopicMessage, Viewer,
-    ViewerProfile,
+    Alert, Breadcrumb, ComponentBox, ComponentEvent, ComponentFuture, EventCtx, Html,
+    LiveComponent, LiveError, LiveResult, LiveResultExt, Locale, MountCtx, Navigation, PanelLayout,
+    QueryCtx, RenderCtx, ResolvedNavigation, ResultView, SchemaRender, Script, StateAttrs, Style,
+    TopicMessage, Viewer, ViewerProfile,
 };
 use serde_json::Value;
 use std::future::Future;
@@ -228,8 +228,26 @@ impl LiveComponent for PanelPage {
         if let (Some(tools), Some(viewer)) = (&self.shared.tools, ctx.viewer()) {
             layout = layout.topbar_end(tools(&ctx, viewer, &self.profile));
         }
-        HtmlDiv::new()
+        let text = |key: &str| crate::i18n::render_text(&ctx, key, &[]);
+        let offline = Alert::warning(text("fly-offline"))
+            .description(text("fly-offline-detail"))
+            .banner();
+        let root = HtmlDiv::new()
             .class("kxed-fly")
+            .data("livecell-failed-title", text("fly-command-failed-title"))
+            .data("livecell-failed-message", text("fly-command-failed"))
+            .data("livecell-failed-retry", text("fly-command-failed-retry"))
+            .data(
+                "livecell-failed-dismiss",
+                text("fly-command-failed-dismiss"),
+            );
+        // 断线提示条由 runtime 按连接态显隐，首屏先隐藏，重连握手完成后再收起。
+        let mut banner = HtmlDiv::new().class("kxed-fly-offline");
+        for (name, value) in StateAttrs::offline().pairs() {
+            banner = banner.attr(name, value);
+        }
+        let banner = banner.hidden(true).aria("hidden", "true");
+        root.child(banner.child(ctx.render(offline)))
             .child(ctx.render(layout))
             .to_html()
     }

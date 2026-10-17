@@ -1,4 +1,4 @@
-//! 验收记录里没有结论的行必须链到 KNOWN-ISSUES 的行锚点：任何表格里的 UNKNOWN、LEAK、「来源未定」与没有 `-> PASS` 的 FAIL（也可链后续记录）。
+//! 验收记录里没有结论的行必须链到 KNOWN-ISSUES 的行锚点：任何表格里的 UNKNOWN、LEAK、「来源未定」、PASS 行里的超出预算与没有 `-> PASS` 的 FAIL（也可链后续记录）。
 //! FAIL 按单元格里任意位置的词元认，`FAIL -> PASS` 要在同一格写出修复提交或链接，否则换个措辞或位置就绕过登记；状态列以 FAIL 开头时证据可在同一行。
 //! 补跑通过的 `UNKNOWN -> PASS` 链日期不早于本记录的补跑记录，或链本记录里标题含「复跑」「补跑」的节（同一格写出补跑提交时可链任意节）；2026-10-13 之前的记录按日期豁免。
 
@@ -21,6 +21,10 @@ const FAIL: &str = "FAIL";
 const FIXED: &str = "-> PASS";
 const LEAK: &str = "LEAK";
 const UNSETTLED: &str = "来源未定";
+const PASS: &str = "PASS";
+/// PASS 行里写间歇超出预算的措辞：不写 FAIL 词元也是一次没登记的失败。
+const OVERRUN: &[&str] = &["超出", "超限", "只差"];
+const BUDGET: &str = "预算";
 /// 页内锚点含这些词时才算写明补跑的节。
 const RERUN_SECTIONS: &[&str] = &["复跑", "补跑"];
 /// 早于这一天的记录全部豁免。
@@ -106,6 +110,13 @@ fn verdict(
         {
             return Some("a row naming a LEAK or a source that is `来源未定` must link its row anchor in docs/KNOWN-ISSUES.md");
         }
+        let repaired = row.cells.iter().any(|cell| fail_tokens(cell).0);
+        if !repaired
+            && texts.iter().any(|text| text.starts_with(PASS))
+            && row.cells.iter().any(is_over_budget)
+        {
+            return Some("a PASS row reporting a run over budget (`超出`, `超限` or `只差` with a `预算` figure) must link its row anchor in docs/KNOWN-ISSUES.md");
+        }
     }
     let linked =
         |target: &String| links_a_row(target, "../", rows) || rerun(document, target, tracked);
@@ -134,10 +145,7 @@ fn verdict(
 
 /// 单元格散文里的 `FAIL` 词元：紧跟 `-> PASS` 的算已修复，其余算未修复；行内代码是引文，`FAIL 0` 是计数，都不算。
 fn fail_tokens(cell: &Cell) -> (bool, bool) {
-    let mut prose = cell.text.clone();
-    for code in &cell.code {
-        prose = prose.replacen(code.as_str(), "", 1);
-    }
+    let prose = prose(cell);
     let (mut fixed, mut unfixed) = (false, false);
     for (at, _) in prose.match_indices(FAIL) {
         let rest = &prose[at + FAIL.len()..];
@@ -152,6 +160,23 @@ fn fail_tokens(cell: &Cell) -> (bool, bool) {
         }
     }
     (fixed, unfixed)
+}
+
+/// 单元格去掉行内代码后的散文：代码是引文，不算记录自己的结论。
+fn prose(cell: &Cell) -> String {
+    let mut prose = cell.text.clone();
+    for code in &cell.code {
+        prose = prose.replacen(code.as_str(), "", 1);
+    }
+    prose
+}
+
+/// 散文里有超出预算的措辞，且同时写出预算与数字。
+fn is_over_budget(cell: &Cell) -> bool {
+    let prose = prose(cell);
+    OVERRUN.iter().any(|word| prose.contains(word))
+        && prose.contains(BUDGET)
+        && prose.bytes().any(|byte| byte.is_ascii_digit())
 }
 
 fn counts_zero(rest: &str) -> bool {

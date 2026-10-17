@@ -1,0 +1,84 @@
+import assert from 'node:assert/strict'
+import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { MODES, launch, open, within } from './support.mjs'
+
+// 缺省焦点环是 livecell.css 里特指度为 0 的基础规则：组件自己写的内偏移在 Fly 页面里照样生效，
+// 不挂 Fly 的普通链接也有焦点环。只有键盘移动焦点才稳定触发 :focus-visible，所以一律按 Tab 找目标。
+const [LIGHT] = MODES
+const TAB_LIMIT = 60
+let browser
+
+beforeAll(async () => {
+  browser = await launch()
+})
+
+afterAll(async () => {
+  await browser?.close()
+})
+
+function focusedRing(page, selector) {
+  return page.evaluate((target) => {
+    const element = document.activeElement
+    if (!element?.matches(target)) return null
+    const style = getComputedStyle(element)
+    return { style: style.outlineStyle, offset: style.outlineOffset }
+  }, selector)
+}
+
+async function tabTo(page, selector) {
+  for (let step = 0; step < TAB_LIMIT; step += 1) {
+    await page.keyboard.press('Tab')
+    const ring = await focusedRing(page, selector)
+    if (ring) return ring
+  }
+  throw new Error(`Tab never reached ${selector}`)
+}
+
+const token = (page, name) => page.evaluate((property) => getComputedStyle(document.documentElement).getPropertyValue(property).trim(), name)
+
+test('a Fly navigation item keeps its inset focus ring', async () => {
+  await within(await open(browser, '/notes', LIGHT), async (page) => {
+    const ring = await tabTo(page, '.kxed-nav-item')
+    assert.deepEqual(ring, { style: 'solid', offset: await token(page, '--kxed-focus-offset-inset') })
+  })
+})
+
+test('a tab keeps its inset focus ring', async () => {
+  await within(await open(browser, '/widgets', LIGHT), async (page) => {
+    const ring = await tabTo(page, '.kxed-tab')
+    assert.deepEqual(ring, { style: 'solid', offset: await token(page, '--kxed-focus-offset-inset') })
+  })
+})
+
+test('a menu item reached with the arrow keys keeps its inset focus ring', async () => {
+  await within(await open(browser, '/', LIGHT), async (page) => {
+    await tabTo(page, '.kxed-menu-trigger')
+    await page.keyboard.press('Enter')
+    await page.waitForFunction(() => document.activeElement?.closest('.kxed-menu-panel'))
+    await page.keyboard.press('ArrowDown')
+    await page.waitForFunction(() => document.activeElement?.matches('.kxed-menu-panel .kxed-menu-item'))
+    const ring = await focusedRing(page, '.kxed-menu-panel .kxed-menu-item')
+    assert.deepEqual(ring, { style: 'solid', offset: await token(page, '--kxed-focus-offset-inset') })
+  })
+})
+
+test('a focused modal panel draws no focus ring of its own', async () => {
+  await within(await open(browser, '/', LIGHT), async (page) => {
+    await page.getByRole('button', { name: 'Save', exact: true }).focus()
+    await page.keyboard.press('Enter')
+    await page.getByRole('dialog', { name: 'Save profile' }).waitFor()
+    const style = await page.evaluate(() => {
+      const panel = document.querySelector('.kxed-modal:not([hidden]) .kxed-modal-panel[tabindex]')
+      panel.focus()
+      return document.activeElement === panel ? getComputedStyle(panel).outlineStyle : null
+    })
+    assert.equal(style, 'none')
+  })
+})
+
+test('a plain link outside Fly shows the default focus ring', async () => {
+  await within(await open(browser, '/', LIGHT), async (page) => {
+    const ring = await tabTo(page, 'a[href="/b"]')
+    assert.deepEqual(ring, { style: 'solid', offset: await token(page, '--kxed-focus-offset') })
+  })
+})

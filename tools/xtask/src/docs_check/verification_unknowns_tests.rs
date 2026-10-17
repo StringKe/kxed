@@ -222,6 +222,35 @@ fn a_record_dated_before_this_one_is_not_evidence() {
     }
 }
 
+/// PASS 行里写出间歇超出预算是一次没登记的失败，不写 FAIL 词元也要链到行锚点。
+#[test]
+fn a_pass_row_reporting_a_run_over_budget_links_its_row_anchor() {
+    for prose in [
+        "7 次里 3 次只差一条，morph p99 为 10.8ms，预算 4ms",
+        "`runtime.js` 超出 118,784 B 预算",
+        "体积超限，预算 120 KiB",
+    ] {
+        let failures = found_in_results(&format!("| browser-regression | PASS | {prose} |\n"));
+        assert_eq!(failures.len(), 1, "{prose}: {failures:?}");
+        assert!(
+            failures[0].starts_with(&format!(
+                "{DOCUMENT}:7: a PASS row reporting a run over budget"
+            )),
+            "{failures:?}"
+        );
+    }
+    for accepted in [
+        "| browser-regression | PASS | 只差一条，预算 4ms，见 [KNOWN-ISSUES](../KNOWN-ISSUES.md#first-backend-rounds) |\n",
+        "| browser-regression | PASS | 体积 129,014 B，预算 137,000 B |\n",
+        "| browser-regression | PASS | 只差一条用例名的说明 |\n",
+        "| browser-regression | PASS | 引文 `超出预算 4ms` 不是本次结论 |\n",
+        "| 修正 | `runtime.js` 超出 118,784 B 预算 | 预算调到 122,880 B |\n",
+        "| gate | PASS；FAIL -> PASS：超出体积预算 4 KiB，修正并入 `aaaa1111` | 67 个 |\n",
+    ] {
+        assert_eq!(found_in_results(accepted), Vec::<String>::new(), "{accepted}");
+    }
+}
+
 #[test]
 fn records_before_round_49_and_the_index_are_exempt() {
     assert!(applies("2026-10-14-8fd2a6ca-r50.md"));

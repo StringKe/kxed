@@ -18,12 +18,21 @@ interface HoverState {
 }
 
 // Tooltip 与 HoverCard：指针进入按 openDelay 延时显示、离开按 closeDelay 延时收起，聚焦立即显示。
-// 没传的延时读 --kxed-delay-hover-open/close，主题改 token 即可统一调整。
+// 没传的延时读 --kxed-delay-hover-open/close，主题改 token 即可统一调整。token 在第一次指针进出时才读并留在实例上：
+// 一页几十个 Tooltip 的 init 不各做一次样式计算，两个延时都显式传入的实例完全不读。
 export function hover(options: HoverOptions = {}): Component<HoverState> {
   let self: HoverState & AlpineMagics
   let timer: ReturnType<typeof setTimeout> | undefined
-  let openDelay = 0
-  let closeDelay = 0
+  let tokens: { open: number; close: number } | undefined
+  const delays = () => {
+    if (tokens) return tokens
+    const style = options.openDelay === undefined || options.closeDelay === undefined ? getComputedStyle(self.$el) : null
+    tokens = {
+      open: options.openDelay ?? cssMilliseconds(style!, '--kxed-delay-hover-open'),
+      close: options.closeDelay ?? cssMilliseconds(style!, '--kxed-delay-hover-close'),
+    }
+    return tokens
+  }
   const schedule = (open: boolean, delay: number) => {
     clearTimeout(timer)
     if (delay <= 0) self.open = open
@@ -33,18 +42,15 @@ export function hover(options: HoverOptions = {}): Component<HoverState> {
     open: false,
     init() {
       self = this
-      const style = getComputedStyle(this.$el)
-      openDelay = options.openDelay ?? cssMilliseconds(style, '--kxed-delay-hover-open')
-      closeDelay = options.closeDelay ?? cssMilliseconds(style, '--kxed-delay-hover-close')
     },
     destroy() {
       clearTimeout(timer)
     },
     enter() {
-      schedule(true, openDelay)
+      schedule(true, delays().open)
     },
     leave() {
-      schedule(false, closeDelay)
+      schedule(false, delays().close)
     },
     focusIn() {
       schedule(true, 0)

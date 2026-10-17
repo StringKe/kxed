@@ -24,8 +24,12 @@ export class KxedInteractions {
   private readonly deferred = new DeferredFields()
   private readonly limitDialog = new ModalDialog('lc-livecell-limit')
   private composition = new WeakMap<Element, Event>()
-  // 服务端经 capability 下发的单条消息上限，取到之前按协议硬上限判断。
+  // 服务端经 capability 下发的单条消息上限；首屏就开始取，取到之前的动作批次先等这一次结论。
   limits: RestoreLimits = restoreLimits()
+  private limitsSource: (() => Promise<RestoreLimits>) | null = null
+  private limitsLoad: Promise<void> | null = null
+  private limitsTried = false
+  private readonly waiting = new WeakSet<Element>()
 
   constructor(
     private readonly host: KxedInteractionHost,
@@ -143,6 +147,8 @@ export class KxedInteractions {
   // 动作批次：同一 form 或 page 里非 live 字段的当前值打底，待发送的 live 值与 $set 暂存覆盖同一路径。
   // 超出服务端单条消息的上限时整批不发，输入留在页面上；重挂抓取不走这里，敏感字段的值因此不进重挂回放。
   private send(trigger: HTMLElement, method: string, params: unknown[], metadata: Record<string, unknown>) {
+    if (this.limitsLoad && !this.limitsTried) return this.afterLimits(trigger, method, params, metadata)
+    this.loadLimits()
     const scope = trigger.closest('form, [data-livecell-page]')
     const values = this.deferred.collect(scope)
     for (const update of this.flushPendingTimers(true)) values.set(update.path, update.value)
@@ -155,6 +161,39 @@ export class KxedInteractions {
       () => this.deferred.delivered(scope, updates),
       () => {},
     )
+  }
+
+  /** 取不到 capability 时按协议默认值判断，之后的动作批次在后台再取，不再等待。 */
+  fetchLimits(source: () => Promise<RestoreLimits>) {
+    this.limitsSource = source
+    this.loadLimits()
+  }
+
+  private loadLimits() {
+    const source = this.limitsSource
+    if (!source || this.limitsLoad) return
+    const settle = (limits: RestoreLimits | null) => {
+      if (limits) {
+        this.limits = limits
+        this.limitsSource = null
+      }
+      this.limitsLoad = null
+      this.limitsTried = true
+    }
+    this.limitsLoad = Promise.resolve()
+      .then(source)
+      .then(settle, () => settle(null))
+  }
+
+  // 等待期间同一触发元素只排一次，连点不会在上限到达后连发几批。
+  private afterLimits(trigger: HTMLElement, method: string, params: unknown[], metadata: Record<string, unknown>) {
+    if (this.waiting.has(trigger) || !this.limitsLoad) return
+    this.waiting.add(trigger)
+    const page = this.host.currentPage()
+    void this.limitsLoad.then(() => {
+      this.waiting.delete(trigger)
+      if (trigger.isConnected && page === this.host.currentPage()) this.send(trigger, method, params, metadata)
+    })
   }
 
   private tooLarge(trigger: HTMLElement, operations: number, bytes: number) {

@@ -4,7 +4,7 @@ import type { ActiveCommand, Command, KxedResult, WireMessage, WireResponse } fr
 import { rejectionRetryDelay, type TransportManager } from '../transports'
 import { claimPostReplay, CommandDeadline, COMMAND_TIMEOUT_MS, LivecellTimeoutError } from './command-deadline'
 import { CommandQueue } from './command-queue'
-import { reportError } from './errors'
+import { LivecellDisconnectedError, reportError } from './errors'
 import { LivecellPageState } from './page-state'
 
 // 握手声明本 runtime 认识接收确认帧；旧节点忽略 connect 的 payload。
@@ -34,6 +34,7 @@ export class CommandPump {
     private readonly transports: TransportManager,
     private readonly state: LivecellPageState,
     private readonly envelope: Envelope,
+    private readonly onFailed: (command: ActiveCommand, error: unknown) => void = () => {},
   ) {}
 
   setClosed() {
@@ -149,6 +150,7 @@ export class CommandPump {
     ;(entry.waiters || []).forEach((waiter) => waiter.reject(error))
     reportError(error)
     this.hooks.emit('message.failed', { eventId: id, target: entry.target, error })
+    this.onFailed(entry, error)
     this.resumeConnect()
     if (continueQueue) this.pump()
   }
@@ -249,7 +251,7 @@ export class CommandPump {
     const active = this.commands.active()
     if (active?.transport === 'websocket' && !active.received) {
       if (active.preferredTransport === 'websocket') {
-        this.failActive(active.eventId, new Error('Livecell WebSocket disconnected'))
+        this.failActive(active.eventId, new LivecellDisconnectedError())
       } else {
         this.postInstead(active)
       }

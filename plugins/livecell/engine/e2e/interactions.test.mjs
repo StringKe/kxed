@@ -4,9 +4,9 @@ import { afterAll, beforeAll, test } from 'vite-plus/test'
 import { MODES, baseUrl, launch, open, within } from './support.mjs'
 
 const [LIGHT, , MOBILE] = MODES
-// 预算与取值规则见 docs/BENCH.md 第 3.9 节：体积上限按产物不超过 92% 取，morph p99 基线 0.4ms。
-const RUNTIME_BYTES_BUDGET = 137_000
-const MORPH_P99_BUDGET_MS = 4
+// 预算与取值规则见 docs/BENCH.md 第 3.9 节：体积上限按产物不超过 92% 取，morph 按同页空 morph 基线的倍数判定。
+const RUNTIME_BYTES_BUDGET = 141_000
+const MORPH_BASELINE_RATIO = 8
 let browser
 
 beforeAll(async () => {
@@ -98,6 +98,50 @@ test('a service error stays above the submit area and no toast repeats it', asyn
   })
 })
 
+// 服务端到不了：WebSocket 被切断后 Fly 显示断线提示条，保存的 POST 得到 503 后出现带重试的 danger 通知，恢复后重试照常保存。
+test('a save the server never answers shows the offline banner and a retryable failure notice', async () => {
+  let unreachable = false
+  const sockets = []
+  const opened = await open(browser, '/notes/create', LIGHT, async (context) => {
+    await context.routeWebSocket(/\/_livecell/, (socket) => {
+      if (unreachable) return socket.close()
+      socket.connectToServer()
+      sockets.push(socket)
+    })
+    await context.route('**/_livecell**', (route) => (unreachable && route.request().method() === 'POST' ? route.fulfill({ status: 503, body: 'paused' }) : route.continue()))
+  })
+  const { page } = opened
+  try {
+    await page.locator('#title').fill(`E2E retry ${Date.now()}`)
+    await page.waitForSelector('.kxed-resource-form[data-livecell-guard-active]')
+    unreachable = true
+    await sockets.at(-1).close()
+    await page.locator('.kxed-fly-offline [role="alert"]').waitFor()
+    await page.locator('button[data-livecell-click="$resource.save"]').click()
+    const notice = page.locator('#lc-livecell-failed .kxed-command-failed[role="alert"]')
+    await notice.waitFor()
+    assert.match(await notice.textContent(), /did not complete/)
+    assert.equal(new URL(page.url()).pathname, '/notes/create')
+
+    unreachable = false
+    await notice.getByRole('button', { name: 'Retry' }).click()
+    await page.waitForURL((url) => url.pathname !== '/notes/create')
+    await notice.waitFor({ state: 'detached' })
+    const failures = await opened.failures()
+    const expected = /^(http 503: .*\/_livecell|console: .*(503|WebSocket)|livecell:error: Livecell HTTP 503)/
+    assert.ok(
+      failures.some((failure) => failure.startsWith('http 503')),
+      failures.join('\n'),
+    )
+    assert.deepEqual(
+      failures.filter((failure) => !expected.test(failure)),
+      [],
+    )
+  } finally {
+    await opened.close()
+  }
+})
+
 test('leaving an unsaved form opens a modal that stays on Escape and leaves on confirm', async () => {
   await within(await open(browser, '/notes/create', LIGHT), async (page) => {
     await page.locator('#title').fill('Draft kept on the page')
@@ -153,15 +197,22 @@ test('private topic page rejects an anonymous visitor', async () => {
   }
 })
 
+// 每次点击的 morph 之后，用同一段 HTML 直接调一次 Alpine.morph 作空 morph 基线：两边交替采样，负载同时拉长两边。
 test('runtime size and morph work stay within budget', async () => {
   const runtime = readFileSync(new URL('../assets/runtime.js', import.meta.url))
   assert.ok(runtime.length <= RUNTIME_BYTES_BUDGET, `runtime.js is ${runtime.length} bytes`)
   await within(await open(browser, '/', LIGHT), async (page) => {
-    const morphs = await page.evaluate(async (clicks) => {
-      const samples = []
+    const { morphs, baselines } = await page.evaluate(async (clicks) => {
+      const morphs = []
+      const baselines = []
       let started = 0
-      window.addEventListener('kxed:morph.updating', () => (started = performance.now()))
-      window.addEventListener('kxed:morph.updated', () => samples.push(performance.now() - started))
+      let last = null
+      window.addEventListener('kxed:morph.updating', (event) => {
+        last = event.detail
+        started = performance.now()
+      })
+      window.addEventListener('kxed:morph.updated', () => morphs.push(performance.now() - started))
+      const key = (candidate) => candidate.getAttribute('data-livecell-key') || candidate.getAttribute('data-livecell-id') || candidate.id || null
       const button = () => document.querySelector('button[data-livecell-click="increment"]')
       for (let index = 1; index <= clicks; index += 1) {
         button().click()
@@ -169,11 +220,20 @@ test('runtime size and morph work stay within budget', async () => {
           const check = () => (button()?.textContent === `Count ${index}` ? resolve() : requestAnimationFrame(check))
           check()
         })
+        const base = performance.now()
+        window.Alpine.morph(last.element, last.html, { key, lookahead: true })
+        baselines.push(performance.now() - base)
       }
-      return samples
+      return { morphs, baselines }
     }, 200)
-    morphs.sort((left, right) => left - right)
-    const p99 = morphs[Math.ceil(morphs.length * 0.99) - 1]
-    assert.ok(p99 <= MORPH_P99_BUDGET_MS, `morph p99 ${p99}ms`)
+    const ratio = trimmedMean(morphs) / Math.max(trimmedMean(baselines), 0.001)
+    const p99 = [...morphs].sort((left, right) => left - right)[Math.ceil(morphs.length * 0.99) - 1]
+    assert.ok(ratio <= MORPH_BASELINE_RATIO, `morph ${ratio.toFixed(2)}x the empty morph baseline, p99 ${p99}ms`)
   })
 })
+
+// 去掉最慢的一成再取均值：单次调度停顿只落在尾部，不左右判定。
+function trimmedMean(samples) {
+  const kept = [...samples].sort((left, right) => left - right).slice(0, Math.max(1, Math.floor(samples.length * 0.9)))
+  return kept.reduce((sum, sample) => sum + sample, 0) / kept.length
+}

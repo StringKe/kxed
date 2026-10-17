@@ -12,7 +12,8 @@ export class KxedUiState {
   private readonly dirty = new Set<string>()
   // 守卫表单里尚未回执的输入；回执之后由服务端的 data-livecell-guard-active 接着表达未保存。
   private readonly guarded = new Set<string>()
-  private connected = false
+  // 只在已建立的连接断开后成立：首屏握手之前不算断线，断线提示不会在每次加载时闪一下。
+  private offline = false
   private leaveGuarded = false
   private leaveConfirmed = false
   private readonly leaveDialog = new ModalDialog('lc-livecell-leave')
@@ -29,8 +30,8 @@ export class KxedUiState {
     this.hooks.core('message.failed', (detail) => this.failed((detail as { eventId: string }).eventId))
     this.hooks.core('page.changed', () => this.resetPage())
     this.hooks.core('runtime.destroyed', () => this.resetPage())
-    window.addEventListener('livecell:connected', () => this.connection(true))
-    window.addEventListener('livecell:disconnected', () => this.connection(false))
+    window.addEventListener('livecell:connected', () => this.connection(false))
+    window.addEventListener('livecell:disconnected', () => this.connection(true))
     document.addEventListener('input', (event) => this.markDirty(event))
     document.addEventListener('click', (event) => this.confirmLeave(event), true)
     this.render()
@@ -127,8 +128,8 @@ export class KxedUiState {
     this.render()
   }
 
-  private connection(connected: boolean) {
-    this.connected = connected
+  private connection(offline: boolean) {
+    this.offline = offline
     this.render()
   }
 
@@ -152,7 +153,7 @@ export class KxedUiState {
     const pending = new Set(this.pending.values())
     this.toggle('[data-livecell-loading]', (element) => this.matches(element, pending))
     this.toggle('[data-livecell-dirty]', (element) => this.matches(element, this.dirty))
-    this.toggle('[data-livecell-offline]', () => !this.connected)
+    this.toggle('[data-livecell-offline]', () => this.offline)
     this.syncLeaveGuard(this.unsaved())
   }
 

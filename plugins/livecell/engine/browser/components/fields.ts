@@ -15,6 +15,9 @@ interface SearchState {
   escape(event: KeyboardEvent): void
 }
 
+// 本地收起记在元素上：结果到达时 morph 改写 x-data 会重建组件，服务端算出的 open 不能把用户刚关掉的面板再打开。
+const dismissed = new WeakSet<Element>()
+
 // 全局搜索框的候选高亮。候选数随服务端重渲染变化，每次按键都从 panel 里现数 role=option。
 // 面板开着时 Escape 只收起面板：type=search 的默认行为会清空输入并派发 input，等于把面板重新打开。
 export function search(options: SearchOptions = {}): Component<SearchState> {
@@ -25,6 +28,12 @@ export function search(options: SearchOptions = {}): Component<SearchState> {
     active: -1,
     init() {
       self = this
+      const root = this.$el
+      if (dismissed.has(root)) self.open = false
+      self.$watch('open', (open) => {
+        if (open) dismissed.delete(root)
+        else dismissed.add(root)
+      })
     },
     reset() {
       self.active = -1

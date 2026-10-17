@@ -19,7 +19,7 @@ pub enum StateTrigger {
     Loading,
     /// 有匹配 target 的字段被改过且尚未被服务端确认。
     Dirty,
-    /// 与服务端的连接尚未建立或已断开。runtime 不为该态读取 target。
+    /// 已建立的连接断开、重连握手完成之前；首屏握手之前不算。runtime 不为该态读取 target。
     Offline,
 }
 

@@ -23,6 +23,12 @@ fly-leave-discard = 离开
 fly-form-limit-title = 提交内容过多
 fly-form-limit = 这次提交超过了服务器单次可接收的上限，页面上的输入都还在。请减少本次修改的内容，例如分几次添加明细行，再提交。
 fly-form-limit-dismiss = 知道了
+fly-command-failed-title = 操作没有完成
+fly-command-failed = 服务器没有确认这次操作，修改可能没有保存。页面上的输入仍保留，请检查网络后重试。
+fly-command-failed-retry = 重试
+fly-command-failed-dismiss = 关闭
+fly-offline = 与服务器的连接已中断
+fly-offline-detail = 正在自动重新连接。实时更新已暂停，保存失败时可以重试；长时间没有恢复请刷新页面。
 
 ## 通知
 

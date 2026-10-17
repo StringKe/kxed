@@ -28,9 +28,10 @@ export function launch() {
 }
 
 // 每个页面独立 context：主题、视口与 cookie 互不影响。失败信号来自 pageerror、console error、livecell:error、
-// securitypolicyviolation 与文档响应缺少 REQUIRED_CSP 头。
-export async function open(browser, path, mode) {
+// securitypolicyviolation 与文档响应缺少 REQUIRED_CSP 头。`prepare` 在首次导航之前拿到 context，用来装 route。
+export async function open(browser, path, mode, prepare = async () => {}) {
   const context = await browser.newContext({ viewport: mode.viewport, colorScheme: mode.colorScheme })
+  await prepare(context)
   const page = await context.newPage()
   const failures = []
   // 浏览器发往服务端的全部 Livecell 报文：WebSocket 帧与 HTTP 回退的请求体，用例据此断言动作确实发出。

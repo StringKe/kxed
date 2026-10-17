@@ -379,6 +379,7 @@
 ### 新增
 
 - facade 的 `kxed::http::extract` 再导出 `validation_error`（feature `validate`），服务端渲染表单只依赖 `kxed` 就能把 garde 报告转成逐条 `FieldViolation`。见 [templates README](plugins/templates/README.md#表单校验失败后重渲染)。
+- Livecell 的 `event` 命令没有得到服务端结论（超时、断线、不触发收口的 HTTP 错误）时，runtime 在右上角显示带重试与关闭的 danger 通知，重试沿用原 `event_id`；可取消的 `livecell:command-failed` 让应用接管，文案取最近的 `data-livecell-failed-*`。Fly 的 Panel 骨架带断线提示条，并随页面语言写入通知文案。见 [LIVECELL 页面和状态生命周期](docs/LIVECELL.md#7-页面和状态生命周期)。
 - 命令输出 `Table::field(key, value)` 给分页表加汇总字段：`--json` 写在 `items`、`next` 同级，文本模式在 `next` 之后各占一行；`task dead retry` 用它输出 `retried`。
 - Redis plugin 新增 `RedisError` 与 `redis_error_of`：handler 执行 Fred 命令后写 `.map_err(redis_error_of)?`，按 Fred 的 error kind 得到 503 `redis_unavailable`（`NotExecuted`）、504 `redis_indeterminate`（`Indeterminate`）、500 `redis_rejected` 或 404 `not_found`（两者 `Settled`），响应体不含 Fred 原文。见 [redis README 的在 handler 里执行命令](plugins/redis/README.md#在-handler-里执行命令)。
 - SDUI 仪表盘能交代取数结论：`Dashboard::state(ViewState)` 与 mount、event 里的 `set_state` 设定加载、空、错误、无权与不存在，`view_state()` 读回，缺省 `Ready`；`status_view(|view| ..)` 给空态与读取失败时的重试按钮。表格新增 `TableState::reload_action()`，可重试的错误行带重试按钮，按原查询重新取数。见 [只读详情与仪表盘](docs/SDUI.md#只读详情与仪表盘) 与 [表格](docs/SDUI.md#表格)。
@@ -685,6 +686,7 @@
 
 ### 变更
 
+- Livecell 的 `[data-livecell-offline]` 只在已建立的 WebSocket 断开之后、重连握手完成之前显示，首屏握手之前不再显示。动作批次的上限改在首屏取 capability，首个批次等它的结论，应用调低的 `limits.operations` 与 `request_bytes` 从第一个批次起生效。见 [LIVECELL 页面和状态生命周期](docs/LIVECELL.md#7-页面和状态生命周期)。
 - Fly 列表终局失败时结果页给 `Up one level`，指向列表地址的上一级（Panel 下是面板首页，关联列表是父记录详情页）；详情与编辑页出错时页头保留资源上下文，状态标题只出现在结果页里；Stat 指标卡去掉阴影。见 [Resource 与页面](docs/FLY.md#resource-与页面)。
 - Fly 与 SDUI 的内置失败文案改成业务说法并写明下一步，中英文同步：权限拒绝分别说明是功能还是记录，翻页、关联、记录链接与文件上传的失败不再出现游标、外键、主键、中间记录、id 与文件引用这类词，密码被拒写出至少 12 个字符；`AccountError::WrongDatabase` 在登录页与 `Display` 只显示联系管理员，运维命令与 HTTP 映射仍写出事务所在库的原因。`ResourceError::message()` 与 `AccountError` 的 `Display` 随英文目录变化，按原文匹配的代码改按 `ResourceError::builtin_message()`、`AccountError::message_key()` 或 variant 判断。见 [Fly 界面语言](docs/FLY.md#界面语言) 与 [sdui-fly-messages-inputs](docs/UPGRADING.md#sdui-fly-messages-inputs)。
 - Livecell 首屏 GET 失败时，带 `Accept: text/html` 的浏览器请求得到结果页（状态标题、公开文案与返回首页的按钮；开了 SDUI 时与 Fly 账户结论页同一外观，读同一份 token 与按钮样式；Fly 下只有路径写的是别的租户时另给去账户页切换租户的出口），状态码与 `Retry-After` 不变；不带 `text/html` 的脚本与 runtime 请求仍得到 `{error, code, field?}`。见 [LIVECELL 组件错误](docs/LIVECELL.md#组件错误)。
@@ -852,6 +854,7 @@
 ### 修复
 
 - SDUI `AccountPage` 原来不内联 `buttons.css`，账户页与 Fly 账户结论页里的提交按钮和 `Link::button()` 出口没有按钮外观；现在与组件页同一套按钮样式。
+- SDUI 全局搜索在结果回来之前按 Escape 或点外部收起面板后，结果到达时面板不再被服务端渲染重新打开，下一次输入或聚焦才打开。Tooltip 与 HoverCard 的延时 token 改在第一次指针进出时读取并留在实例上，init 不再各做一次样式计算。
 - SDUI `UserMenu` 的条目原来是没有内边距的普通链接，与菜单头不对齐，悬停也没有底色；现在 `link` 与 `action` 条目都是菜单行。40rem 以下 `UserMenu` 与 `TenantSwitcher` 的面板按视口左右留白展开，375px 宽时靠右的触发器不再把面板推出视口左侧。
 - SDUI 表格工具条的分组与密度下拉、筛选面板里的下拉和分页条数下拉不套 `.kxed-input-wrap`，原来没有外框、比同档按钮矮 10 到 18px；现在外框画在 select 上，sm、md、lg 下与同行按钮同为 30、36、42px。
 - Livecell 非 live 字段随表单提交：不带 `.live()` 的 schema 字段在浏览器里改值后点保存，新值不进 field store，Fly 新建报「不能为空」、编辑提示已保存而库里不变。现在这类控件渲染 `data-livecell-bind`（与 `livecell.recovery` 无关，敏感字段也带），click、submit 与 `on(...)` 动作把同一 `<form>` 或 page 里改过的值放进同一批次，多选控件按 `data-livecell-value="array"` 读整组；多选 searchable Select 的值载体不再只在 recovery 开启时带 array 标记，KeyValue 每行的 restore 标记改指该行路径。见 [非 live 字段随表单提交](docs/LIVECELL.md#6-render-和-morph)。
@@ -932,6 +935,7 @@
 
 ### 仓库
 
+- `browser-regression` 的 morph 判据改为同页空 morph 基线的截尾均值比值（不超过 8 倍），不再按绝对 p99 判定；docs-check 的 `verification_unknowns` 要求 PASS 行里写间歇超出预算的措辞也链到 KNOWN-ISSUES 行锚点。见 [BENCH](docs/BENCH.md)。
 - code-shape 的命名检查补全：实现或 derive `Error` 的公开类型以 `Error` 结尾，`*Source` 同时检查 struct，tracing 字段不叫 `detail`、`err`、`op` 且时长不用 Debug 打印，`shared_` 开头的用例后面必须是 `database_` 或 `redis_`，测试代码读写的单下划线变量以 `KXED_TEST_` 开头（子进程交接变量统一为 `KXED_TEST_<域>_CHILD_*`），Livecell 的 `active`、`busy`、`size`、`theme` 只写 `data-kxed-*`。[命名规范](docs/NAMING.md) 新增「浏览器侧名字」一节，日志 target 按 crate 模块路径描述并列出显式 target，情形词表补 `_unavailable`，例外表登记 `Reject`、`TaskFailure`、`SideEffectFailure`、`ValidationRejection`、`Exit`、`SchemaSource`、`Seed`、运维命令首段 `cron`、`migrate`、`db` 与三个 benchmark 二进制。
 - 新增 [命名规范](docs/NAMING.md)，`cargo xtask code-shape`、`manifest-check` 与 `docs-check` 按它做机械命名检查：code-shape 的 `tools/xtask/src/code_shape/naming/` 核对模块与测试文件布局、公开类型后缀（含 `Params`）、`_of` 函数的首参不是记录 id、用例名、`KXED_TEST_*` 与 `KXED_BENCH_*` 的前缀顺序、`benchmark/` 变量前缀、整数时长只写 `_SECS` 或 `_MS`、span 名与 xtask 命令名；manifest-check 的 `naming.rs` 核对 package、二进制与 feature 名，crate 内存储后端 feature 写 `storage-<db>`；docs-check 的 `naming_exceptions`、`doc_names`、`env_names`、`config_names`、`code_names`、`metric_names`、`alerts` 与 `command_verbs` 核对例外表、文件名、环境变量、配置键、错误码、指标、告警与命令。例外只登记在 `tools/xtask/src/code_shape/naming/exceptions.rs`，并写进 NAMING 第 11 节，规则出处见第 12 节。
 - `cargo xtask docs-check` 的旧名扫描扩到脚本、前端源码、看板与配置文件全文，以及生产 Rust 的 `//` 注释和字符串字面量；UPGRADING 表头末列是「迁移」的表格只有名字的现行小节能写旧名。全部旧名建成一个 aho-corasick 自动机，每行只扫一遍；名单移到 `tools/xtask/src/docs_check/renames/`，通过时输出总耗时与旧名扫描耗时。

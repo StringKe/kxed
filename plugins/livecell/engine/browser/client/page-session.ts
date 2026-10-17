@@ -9,6 +9,7 @@ import { createWireMessage, type Command, type DispatchRequest, type KxedCapabil
 import { TransportManager } from '../transports'
 import { CommandPump } from './command-pump'
 import { reportError } from './errors'
+import { FailureNotice } from './failure-notice'
 import { switchLocale } from './locale'
 import { PageRecovery, recoveryAction } from './page-recovery'
 import { RemountController } from './page-remount'
@@ -31,8 +32,8 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
   private readonly recovery: PageRecovery
   private readonly requests: KxedRequests
   private readonly themeState: KxedTheme
+  private readonly failureNotice: FailureNotice
   private dropped = false
-  private limitsRequested = false
   readonly theme: KxedThemeControl
   readonly api: KxedBrowser
 
@@ -60,7 +61,16 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
         },
       },
     )
-    this.pump = new CommandPump(hooks, this.transports, this.state, (command, id) => this.envelope(command, id))
+    this.failureNotice = new FailureNotice((command) => void this.pump.enqueue(command).catch(() => {}))
+    this.pump = new CommandPump(
+      hooks,
+      this.transports,
+      this.state,
+      (command, id) => this.envelope(command, id),
+      (command, error) => this.failureNotice.show(command, error),
+    )
+    hooks.core('message.completed', (detail) => this.failureNotice.settled((detail as { target: string }).target))
+    hooks.core('page.changed', () => this.failureNotice.close())
     this.remountController = new RemountController({
       hooks,
       state: this.state,
@@ -125,20 +135,6 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
   }
 
   call(target: string, loading: HTMLElement, params: unknown[] = [], metadata: Record<string, unknown> = {}, updates: { path: string; value: unknown }[] = []) {
-    // 与命令期限共用一次 capability GET：首个动作批次之后才取，之前按协议硬上限判断。
-    if (!this.limitsRequested) {
-      this.limitsRequested = true
-      void Promise.resolve()
-        .then(() => this.transports.capabilities())
-        .then(
-          ({ limits }) => {
-            this.interactions.limits = restoreLimits(limits?.operations, limits?.request_bytes)
-          },
-          () => {
-            this.limitsRequested = false
-          },
-        )
-    }
     return this.pump.enqueue({ scope: this.state.page, target, payload: EMPTY, kind: 'event', loading, replace: false, operation: 'batch', dispatch: { kind: 'event', transport: 'auto', updates: updates.map((update) => ({ path: update.path, value: update.value })), calls: [{ method: target, params, metadata }] } })
   }
 
@@ -171,7 +167,10 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
     registerComponents(alpine, this.api)
     window.$kxed = this.api
     this.effects.ready()
-    if (this.state.read()) this.transports.start()
+    if (!this.state.read()) return
+    // 与命令期限共用这一次 capability GET；首个动作批次先等它，应用调低的上限从第一批起生效。
+    this.interactions.fetchLimits(() => this.transports.capabilities().then(({ limits }) => restoreLimits(limits?.operations, limits?.request_bytes)))
+    this.transports.start()
   }
 
   private commandFailed(eventId: string, error: unknown) {
