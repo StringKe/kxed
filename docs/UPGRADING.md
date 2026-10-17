@@ -9920,7 +9920,7 @@ assert!(page.html.contains("The sign-in verification has expired"));
 
 ## stat-count-fields
 
-引入提交：Unreleased
+引入提交：`ef6fe9ce`（2026-10-18）
 
 [count-gauge-endings](#count-gauge-endings) 与 [connection-metric-names](#connection-metric-names) 改了 gauge 名，`stat --remote` 的节点快照与 Resident 的指标快照仍用改名前的词：`resident.active` 对应的指标已是 `kxed_resident_instances`，`quorum_required` 读起来像 1/0 开关，实际是 `kxed_placement_quorum_size`。现在 NAMING 第 7 节规定快照里与 gauge 读同一个值的计数与上限字段用该 gauge 的名词，下列字段改名，取值不变。
 
@@ -9948,7 +9948,7 @@ rg -n '\b(instances_limit|quorum_agreeing|quorum_required|conn_open)\b|resident\
 
 ## livecell-builtin-copy-lookup
 
-引入提交：Unreleased
+引入提交：`6cecc2fb`（2026-10-18）
 
 内置文案原来有两种查找顺序：`livecell-*` 先查应用目录，`sdui-*` 与 `fly-*` 先查内置目录，应用为 en 或 zh-CN 写的同名 key 在 `with_messages` 里报 `I18nError::Duplicate`；两个通知渲染器的关闭键只读内置目录，词序也不一致。现在三类 key 走同一种顺序：应用目录里 page locale 这一种语言的同名 key，再查内置目录，最后回到英文，实现是 `kxed_livecell::i18n::builtin_text`。窄屏断线时通知栈停在断线条上方，不再跳回顶部盖住顶栏。规则见 [LIVECELL 内置提示的文案](LIVECELL.md#内置提示的文案)与 [SDUI 界面语言](SDUI.md#界面语言)。
 
@@ -9981,7 +9981,7 @@ let renderer = NotificationRenderer::localized(|records, ctx| render(records, ct
 
 ## fly-account-challenge-invalid
 
-引入提交：Unreleased
+引入提交：`7ec720c0`（2026-10-18）
 
 `AccountError::ChallengeExpired` 覆盖的情形不只是过期：session 里没有挑战、签发后账户被删除、停用或换了安全戳、service 的 `challenge` 核对时返回 `Denied`，挑战页都呈现为它；它转成 `AppErr` 的 code 与 auth JSON 两步登录的同一结论都叫 `invalid_login_challenge`。变体改名 `ChallengeInvalid`，与 code 同一读法；状态码、文案与恢复入口不变。规则见 [FLY 的账户与会话](FLY.md#账户与会话)。
 
@@ -10008,7 +10008,7 @@ let invalid = matches!(error, AccountError::ChallengeInvalid);
 
 ## fly-panel-account-links
 
-引入提交：Unreleased
+引入提交：`7ec720c0`（2026-10-18）
 
 `AccountLinks` 的字段原来叫 `sign_out` 与 `switch_tenant`，与 `FlyAccounts` 的路由段 `logout`、`tenant` 不同名；只想在顶栏多放一个入口时，`tools` 要连缺省菜单一起重写；退出与切换确认页的「Back to panel」只回到租户首页，切换确认页也不写当前租户；缺省菜单把全部成员租户放进每次 render，切换确认页为核对一个租户拉取全部成员资格。现在字段与路由段同名，`topbar_item` 追加条目，确认页回到打开菜单时的页面并写出当前租户，顶栏只列一部分租户，确认页按租户单条核对。Fly Panel 里切换租户统一走确认页，`TenantSwitcher::submit_to` 只用于宿主自己渲染的普通 HTTP 页面。规则见 [FLY 的 Panel](FLY.md#panel) 与 [FLY-DESIGN 的账户、租户与管理设置](FLY-DESIGN.md#账户租户与管理设置)。
 
@@ -10042,7 +10042,7 @@ let panel = Panel::new("admin", "/t/{tenant}", accounts.clone()).topbar_item(|ct
 
 ## fly-account-landing
 
-引入提交：Unreleased
+引入提交：`7ec720c0`（2026-10-18）
 
 Fly 登录（含两步验证）完成后原来总是去 `home(None)`：home 含 `{tenant}` 时落在账户页，用户要先手动选租户，未登录时打开的页面也找不回来。现在未登录的浏览器打开要求身份的地址时被送到带 `return_to` 的登录页，登录完成回到原地址，地址写的租户经账户 service 进入；没有原地址且账户只属于一个租户时直接进入它。规则见 [FLY 的账户与会话](FLY.md#账户与会话)。
 
