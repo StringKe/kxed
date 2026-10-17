@@ -1,6 +1,6 @@
 //! `CallFailure::code()`、`AppErr::with_code` 与 Livecell 错误码会出现在 HTTP 响应体里，调用方按它分支；
-//! 每个 code 都要在 [`DOCUMENTS`] 之一写明，文档里 `task_`、`resident_` 开头的词也不能是代码里已不存在的 code。
-//! 来源按内容自动发现，新增的错误类型不需要登记就会被检查。
+//! 每个 code 都要在 [`DOCUMENTS`] 之一写明（Fly 的 `fly_` 码由 FLY.md 定义），文档里 [`PREFIXES`] 开头的词也不能是
+//! 代码里已不存在的 code 或标识符。来源按内容自动发现，新增的错误类型不需要登记就会被检查。
 
 use super::markdown::outline;
 use super::sources::{self, identifier};
@@ -16,7 +16,7 @@ pub const DOCUMENTS: &[&str] = &[
     "docs/FLY.md",
     "plugins/session/README.md",
 ];
-pub const PREFIXES: &[&str] = &["task_", "resident_"];
+pub const PREFIXES: &[&str] = &["task_", "resident_", "fly_"];
 const PRODUCERS: &[&str] = &[
     "fn code(&self) -> &'static str",
     "fn code(self) -> &'static str",

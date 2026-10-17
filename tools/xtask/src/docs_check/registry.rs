@@ -173,7 +173,7 @@ pub const RULES: &[Rule] = &[
     },
     Rule {
         modules: &["verification_index.rs"],
-        text: "every record under docs/verification is linked from docs/verification/README.md, and every docs/FAULT-MATRIX.md link into docs/verification names a record that exists",
+        text: "every record under docs/verification is linked from docs/verification/README.md, and every docs/FAULT-MATRIX.md link into docs/verification names a record that exists; in tables whose last column is 证据, no newer record passes a step named in the row's first column",
     },
     Rule {
         modules: &["table_columns.rs"],

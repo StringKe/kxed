@@ -1,4 +1,4 @@
-//! 指标、标签与告警的改名：它们出现在告警规则、看板与运维手册里，与 API 改名分开维护。
+//! 指标、标签、告警与 `stat` 快照字段的改名：它们出现在告警规则、看板与运维手册里，与 API 改名分开维护。
 
 #[rustfmt::skip]
 pub(super) const RENAMES: &[(&str, &str, &str)] = &[
@@ -81,4 +81,11 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("kxed_placement_quorum_required", "kxed_placement_quorum_size", "count-gauge-endings"),
     ("kxed_event_durable_handler_missing", "kxed_event_durable_handler_missing_records", "count-gauge-endings"),
     ("kxed_database_pool_max_connections", "kxed_database_pool_connection_limit", "count-gauge-endings"),
+    ("ResidentMetricsSnapshot::active", "ResidentMetricsSnapshot::instances", "stat-count-fields"),
+    ("resident.active", "resident.instances", "stat-count-fields"),
+    ("instances_limit", "instance_limit", "stat-count-fields"),
+    ("quorum_agreeing", "quorum_agreeing_members", "stat-count-fields"),
+    ("quorum_required", "quorum_size", "stat-count-fields"),
+    ("connections.open", "connections.in_flight", "stat-count-fields"),
+    ("conn_open", "conn_in_flight", "stat-count-fields"),
 ];

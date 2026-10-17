@@ -11,8 +11,8 @@ use std::sync::atomic::Ordering;
 impl ResidentMetrics {
     pub fn snapshot(
         &self,
-        active: usize,
-        instances_limit: usize,
+        instances: usize,
+        instance_limit: usize,
         mailbox_depth: usize,
         mailbox_bytes: usize,
     ) -> ResidentMetricsSnapshot {
@@ -23,8 +23,8 @@ impl ResidentMetrics {
         let call_clock = &self.handle_clock[render::handle_source_index(HandleSource::Call)];
         let notify_clock = &self.handle_clock[render::handle_source_index(HandleSource::Notify)];
         ResidentMetricsSnapshot {
-            active,
-            instances_limit,
+            instances,
+            instance_limit,
             mailbox_depth,
             mailbox_bytes,
             activate_ok: self.activate[render::activate_index(ActivateOutcome::Ok)]
@@ -158,8 +158,8 @@ impl ResidentMetrics {
 /// 份原子计数的类型化视图，不是另一份影子状态。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ResidentMetricsSnapshot {
-    pub active: usize,
-    pub instances_limit: usize,
+    pub instances: usize,
+    pub instance_limit: usize,
     pub mailbox_depth: usize,
     pub mailbox_bytes: usize,
     pub activate_ok: u64,

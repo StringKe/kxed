@@ -118,7 +118,7 @@ async fn queued_calls_time_out_with_the_activation_and_the_next_call_reactivates
     )
     .await;
     wait_until(
-        || service.metrics_snapshot().active == 0,
+        || service.metrics_snapshot().instances == 0,
         "the timed-out activation left no instance behind",
     )
     .await;
@@ -144,7 +144,7 @@ async fn queued_calls_time_out_with_the_activation_and_the_next_call_reactivates
     let snapshot = service.metrics_snapshot();
     assert_eq!(snapshot.activate_ok, 1);
     assert_eq!(snapshot.activate_timeout, 1);
-    assert_eq!(snapshot.active, 1);
+    assert_eq!(snapshot.instances, 1);
 
     service.drain();
     assert!(service.wait_drained(kxed_core::testing::EVENT_LIMIT).await);

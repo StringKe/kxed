@@ -51,4 +51,6 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("kxed-fly-offline", "OfflineNotice (class kxed-offline-notice)", "sdui-offline-notice"),
     ("fly-offline-detail", "sdui-offline-detail", "sdui-offline-notice"),
     ("fly-offline", "sdui-offline", "sdui-offline-notice"),
+    ("UserMenu::role", "UserMenu::subtitle", "fly-panel-account-menu"),
+    ("UserMenu::roles", "UserMenu::subtitles", "fly-panel-account-menu"),
 ];

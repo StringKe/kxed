@@ -8,6 +8,7 @@ mod fields;
 mod methods;
 mod modules;
 mod predicates;
+mod setters;
 mod types;
 mod vars;
 
@@ -41,6 +42,7 @@ pub fn file_failures(path: &Path, lines: &[&str]) -> Vec<String> {
         failures.extend(types::failures(name, lines));
         failures.extend(methods::failures(name, lines));
         failures.extend(predicates::failures(name, lines));
+        failures.extend(setters::failures(name, lines));
         failures.extend(fields::failures(name, lines));
         failures.extend(vars::span_failures(name, lines));
         failures.extend(modules::concatenated(name, lines));
@@ -91,6 +93,8 @@ mod methods_tests;
 mod modules_tests;
 #[cfg(test)]
 mod predicates_tests;
+#[cfg(test)]
+mod setters_tests;
 #[cfg(test)]
 mod types_tests;
 #[cfg(test)]

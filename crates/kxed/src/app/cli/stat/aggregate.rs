@@ -11,7 +11,7 @@ const COLUMNS: [&str; 12] = [
     "version",
     "uptime_s",
     "http_in_flight",
-    "conn_open",
+    "conn_in_flight",
     "online_local",
     "online_cluster",
     "residents",
@@ -63,7 +63,7 @@ fn row(node: &str, stat: &NodeStat) -> Vec<Cell> {
         Cell::from(&stat.process.app_version),
         Cell::from(stat.process.uptime_s),
         Cell::from(stat.http.in_flight),
-        Cell::from(stat.connections.open),
+        Cell::from(stat.connections.in_flight),
         Cell::from(stat.presence.local_online),
         Cell::from(stat.presence.cluster_online),
         Cell::from(residents(stat)),
@@ -81,7 +81,9 @@ fn error_row(node: &str, error: &str) -> Vec<Cell> {
 }
 
 fn residents(stat: &NodeStat) -> u64 {
-    stat.resident.as_ref().map_or(0, |resident| resident.active)
+    stat.resident
+        .as_ref()
+        .map_or(0, |resident| resident.instances)
 }
 
 fn mailbox(stat: &NodeStat) -> u64 {
@@ -133,7 +135,7 @@ fn total_row(stats: &[&NodeStat]) -> Vec<Cell> {
         version,
         Cell::Null,
         Cell::from(sum(stats, |stat| stat.http.in_flight)),
-        Cell::from(sum(stats, |stat| stat.connections.open)),
+        Cell::from(sum(stats, |stat| stat.connections.in_flight)),
         Cell::from(sum(stats, |stat| stat.presence.local_online)),
         agreed(views(stats, |stat| stat.presence.cluster_online)),
         Cell::from(sum(stats, residents)),
@@ -163,7 +165,7 @@ fn document(nodes: &[Node], reached: &[&NodeStat]) -> Result<Value, AppErr> {
             "reachable": reached.len(),
             "versions": versions(reached),
             "http_in_flight": sum(reached, |stat| stat.http.in_flight),
-            "conn_open": sum(reached, |stat| stat.connections.open),
+            "conn_in_flight": sum(reached, |stat| stat.connections.in_flight),
             "online_local": sum(reached, |stat| stat.presence.local_online),
             "online_cluster": views(reached, |stat| stat.presence.cluster_online),
             "residents": sum(reached, residents),

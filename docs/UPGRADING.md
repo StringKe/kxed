@@ -13,7 +13,7 @@
 | 依赖与 feature | [dependency-patches](#dependency-patches)、[fly-sqlx-patch-marker](#fly-sqlx-patch-marker)、[feature-names](#feature-names)、[seaorm-feature-auth-storage](#seaorm-feature-auth-storage)、[cache-security-storage-features](#cache-security-storage-features) |
 | 本次结构重构（先读） | [facade-paths](#facade-paths)、[context-access](#context-access)、[failure-classes](#failure-classes)、[payload-codec](#payload-codec)、[declaration-names](#declaration-names)、[dev-storage-rebuild](#dev-storage-rebuild)、[app-entry](#app-entry)、[config-section-derive](#config-section-derive) |
 | 运维命令 | [commands](#commands)、[seaorm-command-process](#seaorm-command-process)、[method-route](#method-route)、[command-output](#command-output)、[command-exit](#command-exit)、[task-commands-storage](#task-commands-storage)、[command-non-exhaustive](#command-non-exhaustive)、[dead-letter-commands-bounded](#dead-letter-commands-bounded)、[command-process-refusals](#command-process-refusals)、[command-process-local-database](#command-process-local-database)、[command-check](#command-check)、[command-target](#command-target)、[command-target-write-back](#command-target-write-back)、[serve-global-options](#serve-global-options)、[command-run-context-by-reference](#command-run-context-by-reference)、[plugin-configuration-exit-78](#plugin-configuration-exit-78)、[migrate-down-rollback-error](#migrate-down-rollback-error)、[search-dead-retry-bounded](#search-dead-retry-bounded)、[migrate-command-refusals](#migrate-command-refusals)、[command-paging-convention](#command-paging-convention)、[plugin-preflight-before-build](#plugin-preflight-before-build)、[undispatched-command-exit](#undispatched-command-exit)、[command-registration-codes](#command-registration-codes)、[command-relative-sqlite](#command-relative-sqlite)、[auth-prune-limit](#auth-prune-limit)、[maintenance-scope](#maintenance-scope)、[maintenance-business-database](#maintenance-business-database)、[fly-member-role-option](#fly-member-role-option)、[account-commands-and-keys](#account-commands-and-keys)、[mailer-token-issue](#mailer-token-issue)、[command-registration-name](#command-registration-name)、[username-or-id-command](#username-or-id-command)；已并入 command-paging-convention 的 [cron-list-paged](#cron-list-paged)、[search-dead-list-paged](#search-dead-list-paged)、[task-paging-next](#task-paging-next)；已并入 plugin-preflight-before-build 的 [preflight-without-config-repository](#preflight-without-config-repository)；已并入 commands 的 [config-check-value](#config-check-value) |
-| 配置、进程内实现与部署 | [auth-jwt-secret](#auth-jwt-secret)、[task-queues-default](#task-queues-default)、[config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[config-check-plugin-graph](#config-check-plugin-graph)、[config-check-identities](#config-check-identities)、[durable-identity](#durable-identity)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[object-store-process-local](#object-store-process-local)、[trusted-proxy](#trusted-proxy)、[client-ip-source](#client-ip-source)、[forwarded-header-order](#forwarded-header-order)、[real-ip-inside-cidrs](#real-ip-inside-cidrs)、[second-factor-process-local](#second-factor-process-local)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[trace-field-names](#trace-field-names)、[log-error-fields](#log-error-fields)、[observability-names](#observability-names)、[observability-vocabulary](#observability-vocabulary)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label)、[proxy-exempt-sources](#proxy-exempt-sources)、[full-backend-local-loopback](#full-backend-local-loopback)、[runtime-shutdown-grace](#runtime-shutdown-grace)、[uses-config](#uses-config)、[deploy-template](#deploy-template)、[deploy-template-security](#deploy-template-security)、[implicit-environment-overlay](#implicit-environment-overlay)、[declared-names-report](#declared-names-report)、[seaorm-from-connection-identity](#seaorm-from-connection-identity)、[seaorm-server-identity](#seaorm-server-identity)、[logging-layer](#logging-layer)、[app-namespace](#app-namespace)、[database-config-non-exhaustive](#database-config-non-exhaustive)、[compose-app-key](#compose-app-key)、[example-binary-names](#example-binary-names)、[benchmark-and-xtask-names](#benchmark-and-xtask-names)、[host-variable-names](#host-variable-names)、[bench-variable-names](#bench-variable-names)、[k8s-template-labels](#k8s-template-labels)、[connection-metric-names](#connection-metric-names)、[time-word-config-keys](#time-word-config-keys)、[credential-lifetime-names](#credential-lifetime-names)、[object-count-gauges](#object-count-gauges)、[count-gauge-endings](#count-gauge-endings)、[seaorm-keep-database-variable](#seaorm-keep-database-variable)、[test-child-variables](#test-child-variables)；已并入 deploy-template-security 的 [deploy-template-allow-without-security](#deploy-template-allow-without-security)；已并入 implicit-environment-overlay 的 [implicit-environment-release](#implicit-environment-release) |
+| 配置、进程内实现与部署 | [auth-jwt-secret](#auth-jwt-secret)、[task-queues-default](#task-queues-default)、[config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[config-check-plugin-graph](#config-check-plugin-graph)、[config-check-identities](#config-check-identities)、[durable-identity](#durable-identity)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[object-store-process-local](#object-store-process-local)、[trusted-proxy](#trusted-proxy)、[client-ip-source](#client-ip-source)、[forwarded-header-order](#forwarded-header-order)、[real-ip-inside-cidrs](#real-ip-inside-cidrs)、[second-factor-process-local](#second-factor-process-local)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[trace-field-names](#trace-field-names)、[log-error-fields](#log-error-fields)、[observability-names](#observability-names)、[observability-vocabulary](#observability-vocabulary)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label)、[proxy-exempt-sources](#proxy-exempt-sources)、[full-backend-local-loopback](#full-backend-local-loopback)、[runtime-shutdown-grace](#runtime-shutdown-grace)、[uses-config](#uses-config)、[deploy-template](#deploy-template)、[deploy-template-security](#deploy-template-security)、[implicit-environment-overlay](#implicit-environment-overlay)、[declared-names-report](#declared-names-report)、[seaorm-from-connection-identity](#seaorm-from-connection-identity)、[seaorm-server-identity](#seaorm-server-identity)、[logging-layer](#logging-layer)、[app-namespace](#app-namespace)、[database-config-non-exhaustive](#database-config-non-exhaustive)、[compose-app-key](#compose-app-key)、[example-binary-names](#example-binary-names)、[benchmark-and-xtask-names](#benchmark-and-xtask-names)、[host-variable-names](#host-variable-names)、[bench-variable-names](#bench-variable-names)、[k8s-template-labels](#k8s-template-labels)、[connection-metric-names](#connection-metric-names)、[time-word-config-keys](#time-word-config-keys)、[credential-lifetime-names](#credential-lifetime-names)、[object-count-gauges](#object-count-gauges)、[count-gauge-endings](#count-gauge-endings)、[stat-count-fields](#stat-count-fields)、[seaorm-keep-database-variable](#seaorm-keep-database-variable)、[test-child-variables](#test-child-variables)；已并入 deploy-template-security 的 [deploy-template-allow-without-security](#deploy-template-allow-without-security)；已并入 implicit-environment-overlay 的 [implicit-environment-release](#implicit-environment-release) |
 | HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection)、[state-extractor](#state-extractor)、[http-route-conflict](#http-route-conflict)、[http-extractors](#http-extractors)、[multipart-extractor](#multipart-extractor)、[multipart-next-file](#multipart-next-file)、[idempotency-key-scope](#idempotency-key-scope)、[prelude-form](#prelude-form)、[router-layer](#router-layer)、[outbound-receive-redirect](#outbound-receive-redirect)、[outbound-public-targets](#outbound-public-targets)、[app-cookie-expiry](#app-cookie-expiry)、[channels-revalidation](#channels-revalidation)、[openapi-routes-one-path](#openapi-routes-one-path)、[openapi-route-docs](#openapi-route-docs)、[prelude-source-prefix](#prelude-source-prefix)、[h2-send-buffer-bytes](#h2-send-buffer-bytes)；已并入 csp 的 [csp-form-action](#csp-form-action)；已并入 idempotency-key-scope 的 [idempotency-key-anonymous-scope](#idempotency-key-anonymous-scope)；已并入 router-layer 的 [route-group-layer](#route-group-layer)、[method-route-layer-all-methods](#method-route-layer-all-methods) |
 | 上下文、错误与改名 | [database-errors](#database-errors)、[session-handle](#session-handle)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[app-err-violations](#app-err-violations)、[business-failure-class](#business-failure-class)、[config-repository-config](#config-repository-config)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[non-exhaustive-error-structs](#non-exhaustive-error-structs)、[renames](#renames)、[database-log-kinds](#database-log-kinds)、[after-side-effect-failure](#after-side-effect-failure)、[testing-submissions](#testing-submissions)、[testing-requests](#testing-requests)、[app-err-not-found](#app-err-not-found)、[same-names](#same-names)、[core-method-names](#core-method-names)、[error-code-names](#error-code-names)、[error-code-domains](#error-code-domains)、[task-resident-names](#task-resident-names)、[seaorm-redis-names](#seaorm-redis-names)、[session-names](#session-names)、[cache-generation-refresh-interval](#cache-generation-refresh-interval)、[object-store-names](#object-store-names)、[http-client-names](#http-client-names)、[search-notify-names](#search-notify-names)、[security-names](#security-names)、[metrics-snapshot-names](#metrics-snapshot-names)、[search-engine-names](#search-engine-names)、[predicate-names](#predicate-names)、[ctx-trait-names](#ctx-trait-names)、[lookup-get-names](#lookup-get-names)、[plugin-setter-names](#plugin-setter-names)、[bool-method-names](#bool-method-names)、[error-type-names](#error-type-names)、[event-fanout-trait](#event-fanout-trait)、[bool-predicate-check](#bool-predicate-check)、[error-code-domain-objects](#error-code-domain-objects) |
 | 宏与 Plugin API | [task-impl-block](#task-impl-block)、[macros](#macros)、[plugin-api](#plugin-api)、[async-handlers](#async-handlers)、[duplicate-capability-composite](#duplicate-capability-composite)、[seaorm-tenant-defaults](#seaorm-tenant-defaults)、[seaorm-cursor-columns](#seaorm-cursor-columns)、[found-binding](#found-binding) |
@@ -9677,7 +9677,7 @@ NAMING 第 7 节规定当前对象数的 gauge 以名词复数结尾，形容词
 
 | 改动 | 迁移 |
 |---|---|
-| `kxed_placement_quorum_agreeing` 改名 `kxed_placement_quorum_agreeing_members`，`kxed_placement_quorum_required` 改名 `kxed_placement_quorum_size` | 看板与告警按新名查询；`stat` 输出的 `quorum_agreeing`、`quorum_required` 字段不变 |
+| `kxed_placement_quorum_agreeing` 改名 `kxed_placement_quorum_agreeing_members`，`kxed_placement_quorum_required` 改名 `kxed_placement_quorum_size` | 看板与告警按新名查询；`stat` 输出的同名字段随后也改名，见 [stat-count-fields](#stat-count-fields) |
 | `kxed_event_durable_handler_missing` 改名 `kxed_event_durable_handler_missing_records` | 告警与看板按新名查询 |
 | `kxed_database_pool_max_connections` 改名 `kxed_database_pool_connection_limit` | 自写的连接池占用比改用新名作分母；仓库自带的 `KxedDatabasePoolNearLimit` 已同步 |
 
@@ -9736,7 +9736,7 @@ let open = state.is_filters_open();
 | `Layout` 的 `endpoint`、`styles`、`scripts`、`asset_base_url` 加 `with_` 前缀；`Layout::for_endpoint(e)` 删除 | 改方法名；`Layout::for_endpoint(e)` 改为 `Layout::new().with_endpoint(e)` |
 
 ```bash
-rg -n -U 'runtime(\(\))?\s*\.(recovery|host_limits|addressing|cluster_relay|navigation_authorizer|notification_renderer|topic_authorizer|upload_handler)\(|Layout::for_endpoint|Layout::new\(\)\s*\.(endpoint|styles|scripts|asset_base_url)\(' -g '*.rs'
+rg -n -U 'runtime(\(\))?\s*\.(recovery|host_limits|addressing|cluster_relay|navigation_authorizer|notification_renderer|topic_authorizer|upload_handler)\(|Layout::for_endpoint|Layout::new\(\)[^;]*?\.(endpoint|styles|scripts|asset_base_url)\(' -g '*.rs'
 ```
 
 改前：
@@ -9875,11 +9875,18 @@ let panel = Panel::new("admin", "/t/{tenant}", accounts.clone()).tools(move |ctx
 });
 ```
 
-改后：
+改后，改用缺省账户菜单：
 
 ```rust
 let panel = Panel::new("admin", "/t/{tenant}", accounts.clone());
-let menu = UserMenu::make("Ada").subtitle("Owner");
+```
+
+改后，仍用 `tools` 自己拼菜单：
+
+```rust
+let panel = Panel::new("admin", "/t/{tenant}", accounts.clone()).tools(move |ctx, _viewer, profile| {
+    ctx.render(UserMenu::from_profile(profile).subtitle("Owner").link(Link::make("Account", "/account/profile").external()))
+});
 ```
 
 ## fly-account-challenge-expired
@@ -9909,4 +9916,32 @@ assert!(page.html.contains("Invalid credentials"));
 
 ```rust
 assert!(page.html.contains("The sign-in verification has expired"));
+```
+
+## stat-count-fields
+
+引入提交：Unreleased
+
+[count-gauge-endings](#count-gauge-endings) 与 [connection-metric-names](#connection-metric-names) 改了 gauge 名，`stat --remote` 的节点快照与 Resident 的指标快照仍用改名前的词：`resident.active` 对应的指标已是 `kxed_resident_instances`，`quorum_required` 读起来像 1/0 开关，实际是 `kxed_placement_quorum_size`。现在 NAMING 第 7 节规定快照里与 gauge 读同一个值的计数与上限字段用该 gauge 的名词，下列字段改名，取值不变。
+
+| 改动 | 迁移 |
+|---|---|
+| `/stat` 与 `stat --remote --json` 的节点快照：`connections.open` 改为 `connections.in_flight`，`resident.active`、`resident.instances_limit` 改为 `resident.instances`、`resident.instance_limit`，`resident.placement.quorum_agreeing`、`quorum_required` 改为 `quorum_agreeing_members`、`quorum_size` | 读这些键的脚本与 jq 表达式改用新键；滚动升级期间新旧版本混跑时，新版命令读到旧版进程的快照会把该节点显示为错误行，`--cluster` 由新版进程收集时旧版成员同样是错误行、由旧版进程收集时整条命令失败，全部进程升级后恢复 |
+| `stat --remote` 的表格列与 `--json` 的 `total.conn_open` 改为 `conn_in_flight` | 按列名或 `total` 键取值的脚本改名 |
+| `ResidentMetricsSnapshot` 的 `active`、`instances_limit` 改为 `instances`、`instance_limit`；`PlacementMetricsSnapshot` 的 `quorum_agreeing`、`quorum_required` 改为 `quorum_agreeing_members`、`quorum_size` | 改字段访问 |
+
+```bash
+rg -n '\b(instances_limit|quorum_agreeing|quorum_required|conn_open)\b|resident\.active\b|connections\.open\b|metrics_snapshot\(\)\s*\.active\b' -g '*.rs' -g '*.sh' -g '*.json' -g '*.yaml' -g '*.yml'
+```
+
+改前：
+
+```bash
+./app stat --remote --json | jq '.nodes[].stat | [.connections.open, .resident.active, .resident.placement.quorum_required]'
+```
+
+改后：
+
+```bash
+./app stat --remote --json | jq '.nodes[].stat | [.connections.in_flight, .resident.instances, .resident.placement.quorum_size]'
 ```

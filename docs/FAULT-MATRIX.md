@@ -2,7 +2,7 @@
 
 本页按能力、故障与后端列出故障场景的最近运行证据。PASS 链接运行记录，UNKNOWN 链接 [已知问题](KNOWN-ISSUES.md) 里的对应行，后端不支持该能力或该故障对它没有意义时写「不适用」。判据写在各自的轮次、命令与用例里，真实应用进程上的故障场景判据见 [故障与恢复场景](RELIABILITY.md)，本页只做索引。
 
-新增故障场景、给轮次加后端或补齐证据时，在同一提交里改本页对应的格子。格子只写 PASS、UNKNOWN 或不适用：PASS 链到 `docs/verification/` 下的记录，UNKNOWN 链到已知问题表格里用 `<a id>` 标出的那一行，写明缺少的条件与解除方法。`cargo xtask docs-check` 的 `fault_matrix.rs` 核对这三种写法。PASS 格链的运行早于之后只按第一个后端运行的轮次时，在链接后写出运行的 revision 并链到 [first-backend-rounds](KNOWN-ISSUES.md#first-backend-rounds)，读者据此知道当前 HEAD 上这一格没有重跑。
+新增故障场景、给轮次加后端或补齐证据时，在同一提交里改本页对应的格子。格子只写 PASS、UNKNOWN 或不适用：PASS 链到 `docs/verification/` 下的记录，UNKNOWN 链到已知问题表格里用 `<a id>` 标出的那一行，写明缺少的条件与解除方法。`cargo xtask docs-check` 的 `fault_matrix.rs` 核对这三种写法；`verification_index.rs` 还要求末列是「证据」的表里，格子链到首列步骤（如 `fly-cluster`）最新的 PASS 记录，新记录给出同一步骤的 PASS 后要改链。PASS 格链的运行早于之后只按第一个后端运行的轮次时，在链接后写出运行的 revision 并链到 [first-backend-rounds](KNOWN-ISSUES.md#first-backend-rounds)，读者据此知道当前 HEAD 上这一格没有重跑。
 
 `cargo xtask db-outage`、`reliability --only task-partition` 与 `upgrade-mix` 这类不属于 `services rounds` 的场景不会被 `--affected` 选中，要单独运行或随 `cargo xtask reliability`、verify-all 运行。它们的格子链的记录文件名带运行的 revision，这个 revision 落后 HEAD 时，这一格只证明那个 revision；全集最近一次运行与重跑条件见 [release-and-verify-all](KNOWN-ISSUES.md#release-and-verify-all)。
 
@@ -71,12 +71,12 @@ SQLite 是本机文件，没有连接可停、可冻结或可断，停机、冻�
 | Channels 连接的身份复查（`crates/kxed/tests/integration/channels_revalidate.rs` 的 `brief_store_outages_keep_the_channels_connection_open`、`a_lasting_store_outage_closes_the_channels_connection_without_unauthorized` 与 `revoking_during_a_store_outage_still_says_unauthorized`） | 认证存储短暂中断、持续中断与中断期间撤销 | 进程内注入（gate 的 test 步） | [PASS](verification/2026-10-16-f0482c3f-naming-c.md#结果) |
 | Search 引擎查询与写入（`plugins/search/src/http/tests.rs`） | 回包中途断开 | 进程内脚本化回包（gate 的 test 步） | [PASS](verification/2026-10-16-f0482c3f-naming-c.md#结果) |
 | Search 引擎查询与写入 | 引擎容器停机、冻结与拒绝连接 | 单机 docker | [UNKNOWN](KNOWN-ISSUES.md#search-engine-outage) |
-| Search 同步 relay（`search-engines` 轮次的 `sync_processes`，业务库 PostgreSQL） | relay SIGKILL 与 SIGSTOP、relay 与业务库或 Elasticsearch 分区、业务库停机与冻结 | 单机 docker | [PASS](verification/2026-10-16-f0482c3f-naming-c.md#结果) |
+| Search 同步 relay（`search-engines` 轮次的 `sync_processes`，业务库 PostgreSQL） | relay SIGKILL 与 SIGSTOP、relay 与业务库或 Elasticsearch 分区、业务库停机与冻结 | 单机 docker | [PASS](verification/2026-10-17-58cf2f45-naming-i.md#结果) |
 | Search 同步 relay（`sync_processes`，业务库 MySQL 与 TiDB） | 同上 | 单机 docker | [UNKNOWN](KNOWN-ISSUES.md#search-relay-mysql-tidb) |
-| Cache 与 Security 限流（`redis-cluster`、`redis-sentinel` 轮次的 `topology` 用例） | 两个进程共享读写与计数时 kill 主节点，故障切换期间有界失败、之后恢复 | 单机 docker | [PASS](verification/2026-10-16-f0482c3f-naming-c.md#结果) |
+| Cache 与 Security 限流（`redis-cluster`、`redis-sentinel` 轮次的 `topology` 用例） | 两个进程共享读写与计数时 kill 主节点，故障切换期间有界失败、之后恢复 | 单机 docker | [PASS](verification/2026-10-17-58cf2f45-naming-i.md#结果) |
 | 游戏房间（`cargo xtask rooms-cluster`，判据见 [RELIABILITY 的 C2](RELIABILITY.md#c2-游戏房间)） | N=1 冻结与 SIGKILL 后重启，N=3 SIGSTOP 与 SIGKILL | 本机真实进程 | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果) |
-| Fly 集群（`cargo xtask fly-cluster host` 与 `partition`，判据见 [RELIABILITY 的 C3](RELIABILITY.md#c3-fly-多租户后台)） | owner SIGKILL、SIGSTOP、SIGTERM drain 与 Fabric 分区；租户隔离断言非成员切换租户返回 404 `NotMember` | 单机 docker | [PASS](verification/2026-10-17-58cf2f45-naming-i.md#结果) |
-| Livecell 浏览器命令无结论（`browser-regression` 的 `a save answered with 503 shows the offline banner and a retryable failure notice` 与 `a save the server never answers shows a waiting status, then a failure notice whose retry saves once`，判据见 [LIVECELL 第 7 节](LIVECELL.md#7-页面和状态生命周期)） | 服务端冻结（POST 不应答、WebSocket 连不上）、断线与 503：先出断线条与「仍在等待」，期限用尽后换成带重试的失败通知，恢复后重试只保存一次 | 本机 Chrome 加 `examples/livecell-foundation` 进程，Playwright 扣住请求与 WebSocket；`examples/fly-tenant` 另以 SIGSTOP 冻结走查 | [PASS](verification/2026-10-17-58cf2f45-naming-i.md#结果)，走查 [PASS](verification/2026-10-17-58cf2f45-naming-i.md#界面走查) |
+| Fly 集群（`cargo xtask fly-cluster host` 与 `partition`，判据见 [RELIABILITY 的 C3](RELIABILITY.md#c3-fly-多租户后台)） | owner SIGKILL、SIGSTOP、SIGTERM drain 与 Fabric 分区；租户隔离断言非成员切换租户返回 404 `NotMember` | 单机 docker | [PASS](verification/2026-10-17-fe36c15b-naming-j.md#结果) |
+| Livecell 浏览器命令无结论（`browser-regression` 的 `a save answered with 503 shows the offline banner and a retryable failure notice` 与 `a save the server never answers shows a waiting status, then a failure notice whose retry saves once`，判据见 [LIVECELL 第 7 节](LIVECELL.md#7-页面和状态生命周期)） | 服务端冻结（POST 不应答、WebSocket 连不上）、断线与 503：先出断线条与「仍在等待」，期限用尽后换成带重试的失败通知，恢复后重试只保存一次 | 本机 Chrome 加 `examples/livecell-foundation` 进程，Playwright 扣住请求与 WebSocket；`examples/fly-tenant` 另以 SIGSTOP 冻结走查 | [PASS](verification/2026-10-17-fe36c15b-naming-j.md#结果)，走查 [PASS](verification/2026-10-17-58cf2f45-naming-i.md#界面走查) |
 | 新旧版本混跑（`cargo xtask upgrade-mix`，含 cookie 登录、`LC_VERSION` 与 durable 投递） | 逐台替换与整批替换（`HELLO_VERSION` 或 `ENVELOPE_FORMAT` 不同） | 本机真实进程 | [UNKNOWN](KNOWN-ISSUES.md#upgrade-mix-envelope-format) |
 
 ## 网络分区

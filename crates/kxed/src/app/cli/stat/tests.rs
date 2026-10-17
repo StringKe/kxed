@@ -26,7 +26,10 @@ fn node(in_flight: u64, cluster_online: u64, live_nodes: u64) -> NodeStat {
             in_flight,
             responses_by_class: Default::default(),
         },
-        connections: ConnectionsStat { open: 2, limit: 10 },
+        connections: ConnectionsStat {
+            in_flight: 2,
+            limit: 10,
+        },
         presence: PresenceStat {
             local_online: 1,
             cluster_online,
@@ -77,7 +80,7 @@ fn the_total_row_sums_process_counters_and_keeps_agreeing_cluster_views() {
     let total = &table.rows()[2];
     assert_eq!(column(&table, total, "node"), Cell::from("TOTAL"));
     assert_eq!(column(&table, total, "http_in_flight"), Cell::Uint(7));
-    assert_eq!(column(&table, total, "conn_open"), Cell::Uint(4));
+    assert_eq!(column(&table, total, "conn_in_flight"), Cell::Uint(4));
     assert_eq!(column(&table, total, "task_queue"), Cell::Uint(8));
     assert_eq!(column(&table, total, "online_cluster"), Cell::Uint(5));
     assert_eq!(column(&table, total, "fabric_live"), Cell::Uint(2));

@@ -99,7 +99,7 @@ pub(in crate::drivers) async fn instances(window: Duration) -> Result<Report, St
 }
 
 async fn drive(window: Duration, service: Arc<ResidentService>) -> Result<Report, String> {
-    let capacity = service.metrics_snapshot().instances_limit;
+    let capacity = service.metrics_snapshot().instance_limit;
     let churn = Arc::new(Churn {
         service,
         live: Mutex::new(VecDeque::with_capacity(capacity)),

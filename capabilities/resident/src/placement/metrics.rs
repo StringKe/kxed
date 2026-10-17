@@ -66,8 +66,8 @@ pub(crate) struct PlacementMetrics {
     degraded: AtomicBool,
     /// 0 = 未 degraded，否则 `degraded_reason_index + 1`。
     degraded_reason: AtomicU64,
-    quorum_agreeing: AtomicU64,
-    quorum_required: AtomicU64,
+    quorum_agreeing_members: AtomicU64,
+    quorum_size: AtomicU64,
     lease_expired_total: AtomicU64,
     lease_teardown_total: AtomicU64,
     left_at_evicted_total: AtomicU64,
@@ -100,9 +100,9 @@ impl PlacementMetrics {
     }
 
     pub(crate) fn set_agreement(&self, agreement: PlacementAgreement) {
-        self.quorum_agreeing
+        self.quorum_agreeing_members
             .store(agreement.agreeing as u64, Ordering::Relaxed);
-        self.quorum_required
+        self.quorum_size
             .store(agreement.quorum as u64, Ordering::Relaxed);
     }
 
@@ -180,12 +180,12 @@ impl PlacementMetrics {
         write_gauge(
             &mut output,
             "kxed_placement_quorum_agreeing_members",
-            self.quorum_agreeing.load(Ordering::Relaxed),
+            self.quorum_agreeing_members.load(Ordering::Relaxed),
         );
         write_gauge(
             &mut output,
             "kxed_placement_quorum_size",
-            self.quorum_required.load(Ordering::Relaxed),
+            self.quorum_size.load(Ordering::Relaxed),
         );
         write_counter(
             &mut output,
@@ -249,8 +249,8 @@ impl PlacementMetrics {
                 4 => Some(DegradedReason::QuorumUndersized),
                 _ => None,
             },
-            quorum_agreeing: self.quorum_agreeing.load(Ordering::Relaxed),
-            quorum_required: self.quorum_required.load(Ordering::Relaxed),
+            quorum_agreeing_members: self.quorum_agreeing_members.load(Ordering::Relaxed),
+            quorum_size: self.quorum_size.load(Ordering::Relaxed),
             lease_expired_total: self.lease_expired_total.load(Ordering::Relaxed),
             lease_teardown_total: self.lease_teardown_total.load(Ordering::Relaxed),
             left_at_evicted_total: self.left_at_evicted_total.load(Ordering::Relaxed),
@@ -305,8 +305,8 @@ pub struct PlacementMetricsSnapshot {
     pub candidates: u64,
     pub degraded: bool,
     pub degraded_reason: Option<DegradedReason>,
-    pub quorum_agreeing: u64,
-    pub quorum_required: u64,
+    pub quorum_agreeing_members: u64,
+    pub quorum_size: u64,
     pub lease_expired_total: u64,
     pub lease_teardown_total: u64,
     pub left_at_evicted_total: u64,

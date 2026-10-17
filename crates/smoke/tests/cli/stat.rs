@@ -9,9 +9,9 @@ use std::collections::BTreeSet;
 /// `total` 里求和的键，与它在节点快照里的位置。
 const SUMMED: [(&str, &str); 6] = [
     ("http_in_flight", "/http/in_flight"),
-    ("conn_open", "/connections/open"),
+    ("conn_in_flight", "/connections/in_flight"),
     ("online_local", "/presence/local_online"),
-    ("residents", "/resident/active"),
+    ("residents", "/resident/instances"),
     ("mailbox", "/resident/mailbox_depth"),
     ("task_queue", "/task/queue_depth"),
 ];

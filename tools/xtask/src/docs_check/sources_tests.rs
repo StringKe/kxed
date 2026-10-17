@@ -131,6 +131,18 @@ fn undocumented_and_stale_codes_fail() {
     );
 }
 
+/// 改名后留在 FLY.md 的旧 `fly_` 码被拦下；表名这类生产标识符照常放行。
+#[test]
+fn a_renamed_fly_code_left_in_the_fly_contract_fails() {
+    let produced = set(&["fly_admin_unsupported"]);
+    let fly = "`fly_admin_unsupported` 与 `fly_users`\n\n`fly_admin_unavailable`\n".to_owned();
+    let documents = [("docs/FLY.md", fly)];
+    assert_eq!(
+        codes::check(&produced, &documents, &set(&["fly_users"])),
+        vec!["docs/FLY.md:3: `fly_admin_unavailable` is not an error code or identifier in the production sources"]
+    );
+}
+
 fn yaml(source: &str) -> serde_norway::Value {
     serde_norway::from_str(source).unwrap()
 }

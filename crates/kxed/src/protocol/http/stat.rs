@@ -1,5 +1,5 @@
 //! management `GET /stat` 的 JSON 快照。服务端用它序列化，`stat --remote` 用同一组类型解析，
-//! 字段只增不改名；`--cluster` 经 Fabric 收集的各成员快照也是这个形状。
+//! 计数字段用对应指标的名词；`--cluster` 经 Fabric 收集的各成员快照也是这个形状。
 
 use crate::runtime::metrics::build_info::KXED_VERSION;
 use crate::runtime::Runtime;
@@ -49,7 +49,7 @@ pub(crate) struct HttpStat {
 /// WebSocket 与业务 TCP 共用一组连接槽，进程内只有总数，没有按协议的在役数。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct ConnectionsStat {
-    pub open: u64,
+    pub in_flight: u64,
     pub limit: u64,
 }
 
@@ -62,8 +62,8 @@ pub(crate) struct PresenceStat {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct ResidentStat {
-    pub active: u64,
-    pub instances_limit: u64,
+    pub instances: u64,
+    pub instance_limit: u64,
     pub mailbox_depth: u64,
     pub mailbox_bytes: u64,
     pub placement: PlacementStat,
@@ -74,8 +74,8 @@ pub(crate) struct PlacementStat {
     pub epoch: u64,
     pub candidates: u64,
     pub degraded: bool,
-    pub quorum_agreeing: u64,
-    pub quorum_required: u64,
+    pub quorum_agreeing_members: u64,
+    pub quorum_size: u64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -149,7 +149,7 @@ pub(crate) fn node_stat(runtime: &Runtime, cluster_id: &str) -> NodeStat {
                 .collect(),
         },
         connections: ConnectionsStat {
-            open: count(runtime.connections_open()),
+            in_flight: count(runtime.connections_open()),
             limit: count(runtime.connection_capacity),
         },
         presence: PresenceStat {
@@ -183,16 +183,16 @@ fn resident_stat(service: &kxed_resident::ResidentService) -> ResidentStat {
     let metrics = service.metrics_snapshot();
     let placement = service.placement_metrics_snapshot();
     ResidentStat {
-        active: count(metrics.active),
-        instances_limit: count(metrics.instances_limit),
+        instances: count(metrics.instances),
+        instance_limit: count(metrics.instance_limit),
         mailbox_depth: count(metrics.mailbox_depth),
         mailbox_bytes: count(metrics.mailbox_bytes),
         placement: PlacementStat {
             epoch: placement.epoch,
             candidates: placement.candidates,
             degraded: placement.degraded,
-            quorum_agreeing: placement.quorum_agreeing,
-            quorum_required: placement.quorum_required,
+            quorum_agreeing_members: placement.quorum_agreeing_members,
+            quorum_size: placement.quorum_size,
         },
     }
 }
