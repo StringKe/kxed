@@ -75,7 +75,7 @@ SQLite 是本机文件，没有连接可停、可冻结或可断，停机、冻�
 | Search 同步 relay（`sync_processes`，业务库 MySQL 与 TiDB） | 同上 | 单机 docker | [UNKNOWN](KNOWN-ISSUES.md#search-relay-mysql-tidb) |
 | Cache 与 Security 限流（`redis-cluster`、`redis-sentinel` 轮次的 `topology` 用例） | 两个进程共享读写与计数时 kill 主节点，故障切换期间有界失败、之后恢复 | 单机 docker | [PASS](verification/2026-10-16-f0482c3f-naming-c.md#结果) |
 | 游戏房间（`cargo xtask rooms-cluster`，判据见 [RELIABILITY 的 C2](RELIABILITY.md#c2-游戏房间)） | N=1 冻结与 SIGKILL 后重启，N=3 SIGSTOP 与 SIGKILL | 本机真实进程 | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果) |
-| Fly 集群（`cargo xtask fly-cluster host` 与 `partition`） | owner SIGKILL、SIGSTOP、SIGTERM drain 与 Fabric 分区 | 单机 docker | [PASS](verification/2026-10-16-a0082c6e-naming-f.md#结果) |
+| Fly 集群（`cargo xtask fly-cluster host` 与 `partition`，判据见 [RELIABILITY 的 C3](RELIABILITY.md#c3-fly-多租户后台)） | owner SIGKILL、SIGSTOP、SIGTERM drain 与 Fabric 分区；租户隔离断言非成员切换租户返回 404 `NotMember` | 单机 docker | [PASS](verification/2026-10-17-0b371a0c-naming-h.md#结果) |
 | 新旧版本混跑（`cargo xtask upgrade-mix`，含 cookie 登录、`LC_VERSION` 与 durable 投递） | 逐台替换与整批替换（`HELLO_VERSION` 或 `ENVELOPE_FORMAT` 不同） | 本机真实进程 | [UNKNOWN](KNOWN-ISSUES.md#upgrade-mix-envelope-format) |
 
 ## 网络分区

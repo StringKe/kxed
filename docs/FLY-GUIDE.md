@@ -468,7 +468,7 @@ Back to Articles
 
 按钮、页头、通知与校验文案由 Fly 与 SDUI 的内置目录给出，有 `en` 与 `zh-CN` 两种语言。默认只协商 `en`；要按浏览器语言显示中文时做三步：把 `fly::i18n::catalog()?.build()`（`kxed::plugins::livecell::fly`，预装 SDUI 与 Fly 内置文案，不需要 Panel 实例）交给 `LivecellPlugin::new().with_catalog(..)`；`LivecellPlugin` 缺省装的 SDUI 通知渲染器按 page 语言显示关闭键；再在 `config/livecell.toml` 的 `[i18n]` 写 `supported = ["en", "zh-CN"]`（要让中文作默认时再写 `default_locale = "zh-CN"`）。语言清单只写在配置里，`supported` 里有目录缺的语言时启动失败。登录、二次验证与账户页随同一份配置协商，文案同样来自 Fly 内置目录。
 
-上面这些只覆盖框架自带的文案，资源名、列名、字段名、输入说明与 service 退回的失败文案是应用自己写的，要中文界面时同样翻译：资源名实现 `localized_label(locale)` 与 `localized_plural_label(locale)`（`label()` 仍决定路由 `/articles`），列名与字段名传按 locale 取文案的闭包，service 失败用 `ResourceError::translated(kind, message)` 带上目录条目。
+上面这些只覆盖框架自带的文案，资源名、列名、字段名、输入说明与 service 退回的失败文案是应用自己写的，要中文界面时同样翻译：资源名实现 `localized_label(locale)` 与 `localized_plural_label(locale)`（`label()` 仍决定路由 `/articles`），列名、字段名与 service 失败的写法见下面的表。
 
 应用的 FTL 只写一份，用 `include_str!` 编译进一份 `static MESSAGES: LazyLock<Builtin> = LazyLock::new(|| Builtin::new(&[("en", EN_FTL), ("zh-CN", ZH_CN_FTL)]).expect(..))`，再在 `main` 里接一处：`LivecellPlugin::new().with_messages(&MESSAGES)?`。它装好 SDUI 与 Fly 的内置文案和这份应用文案，代替上一段的 `with_catalog(fly::i18n::catalog()?.build())`。之后应用文案都从 `MESSAGES` 取，按文案在哪里变成字符串选方法：
 
@@ -480,7 +480,7 @@ Back to Articles
 
 自己写 `LiveComponent::render` 时，`ctx.t(key)` 取到的也是这同一份文案。
 
-同一个应用还有普通 JSON handler 时，`I18nPlugin` 读 `i18n.dir` 下的 `<locale>/*.ftl`。把 `SOURCES` 的 `include_str!` 指向这个目录里的文件，两边就共用同一组 FTL。两份语言清单各管一边：`i18n.supported` 管 handler，`livecell.i18n.supported` 管页面与账户页，两者缺省不同（`[]` 与 `["en"]`），要同一组语言时两处写同一个列表。完整接线见 [fly-tenant](../examples/fly-tenant/README.md) 与 [Fly 合同](FLY.md#界面语言)。
+同一个应用还有普通 JSON handler 时，`I18nPlugin` 读 `i18n.dir` 下的 `<locale>/*.ftl`。把 `EN_FTL`、`ZH_CN_FTL` 的 `include_str!` 指向这个目录里的文件，两边就共用同一组 FTL。两份语言清单各管一边：`i18n.supported` 管 handler，`livecell.i18n.supported` 管页面与账户页，两者缺省不同（`[]` 与 `["en"]`），要同一组语言时两处写同一个列表。完整接线见 [fly-tenant](../examples/fly-tenant/README.md) 与 [Fly 合同](FLY.md#界面语言)。
 
 ## 5. 四个页面各自要什么
 

@@ -25,6 +25,7 @@ pub(super) fn run(root: &Path, tracked: &Tracked, known: &BTreeSet<String>) -> R
         false => Vec::new(),
     };
     let mut anchors = links::Anchors::default();
+    let mut sections = section_refs::Sections::new(root, tracked);
     let mut hashes = Vec::new();
     let errors = diagnostics::haystack(root, tracked)?;
     let rounds = crate::services::documented_commands();
@@ -35,7 +36,7 @@ pub(super) fn run(root: &Path, tracked: &Tracked, known: &BTreeSet<String>) -> R
             .any(|history| document.starts_with(history))
         {
             failures.extend(round_commands::check(document, &source, &rounds));
-            failures.extend(section_refs::check(document, &source));
+            failures.extend(section_refs::check(document, &source, &mut sections)?);
         }
         if !commits::skipped(document) {
             let found = commits::candidates(&source).into_iter();

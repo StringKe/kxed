@@ -17,7 +17,7 @@ pub const RULES: &[Rule] = &[
     },
     Rule {
         modules: &["section_refs.rs"],
-        text: "outside the history files, a 第 N 节 or section N reference after a Markdown link names the heading anchor in the link",
+        text: "outside the history files, a 第 N 节 or section N reference after a Markdown link names the heading anchor in the link, and one after a plain document name points at a heading with that number",
     },
     Rule {
         modules: &["patches.rs"],

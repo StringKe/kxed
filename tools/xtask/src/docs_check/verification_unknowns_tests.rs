@@ -229,6 +229,9 @@ fn a_pass_row_reporting_a_run_over_budget_links_its_row_anchor() {
         "7 次里 3 次只差一条，morph p99 为 10.8ms，预算 4ms",
         "`runtime.js` 超出 118,784 B 预算",
         "体积超限，预算 120 KiB",
+        "morph 比值 9.1 倍，高于 8 倍预算，复跑后通过",
+        "段落 885 字，超过 600 字上限",
+        "p99 大于 4ms 的上限",
     ] {
         let failures = found_in_results(&format!("| browser-regression | PASS | {prose} |\n"));
         assert_eq!(failures.len(), 1, "{prose}: {failures:?}");
@@ -246,8 +249,38 @@ fn a_pass_row_reporting_a_run_over_budget_links_its_row_anchor() {
         "| browser-regression | PASS | 引文 `超出预算 4ms` 不是本次结论 |\n",
         "| 修正 | `runtime.js` 超出 118,784 B 预算 | 预算调到 122,880 B |\n",
         "| gate | PASS；FAIL -> PASS：超出体积预算 4 KiB，修正并入 `aaaa1111` | 67 个 |\n",
+        "| browser-regression | PASS | 比值 5.8 倍，不超过 8 倍上限；没有超过 4ms 预算 |\n",
+        "| browser-regression | PASS | p99 高于基线 3%。上限是 10% |\n",
+        "| 改动超上限 | PASS | 填成 60,000 个字符后弹出「这次提交超过了服务器单次可接收的上限」 |\n",
     ] {
         assert_eq!(found_in_results(accepted), Vec::<String>::new(), "{accepted}");
+    }
+}
+
+/// 表格之外的段落与列表项同样按句判定超出预算，写出 PASS 的才算一次结论。
+#[test]
+fn a_paragraph_reporting_a_pass_over_budget_links_its_row_anchor() {
+    for prose in [
+        "morph 比值 9.1 倍，高于 8 倍预算，复跑后 PASS。",
+        "- 体积 141,200 B 超过 141,000 B 预算，重跑 PASS",
+    ] {
+        let failures = checked(&format!("# 记录\n\n{prose}\n"));
+        assert_eq!(failures.len(), 1, "{prose}: {failures:?}");
+        assert!(
+            failures[0].starts_with(&format!(
+                "{DOCUMENT}:3: a paragraph naming PASS and a run over budget"
+            )),
+            "{failures:?}"
+        );
+    }
+    for accepted in [
+        "morph 比值 9.1 倍，高于 8 倍预算，复跑后 PASS，登记在 [KNOWN-ISSUES](../KNOWN-ISSUES.md#first-backend-rounds)。",
+        "原预算 137,000 B 下占 94.2%，超过 92% 取值线，按同一规则重设为 141,000 B。",
+        "比值 5.8 倍，不超过 8 倍上限，连跑 6 次 PASS。",
+        "```text\n超过 8 倍预算 PASS\n```",
+    ] {
+        let source = format!("# 记录\n\n{accepted}\n");
+        assert_eq!(checked(&source), Vec::<String>::new(), "{accepted}");
     }
 }
 

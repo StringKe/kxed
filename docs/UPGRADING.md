@@ -8521,7 +8521,7 @@ SDUI 的浮层、表格、分页、字段外壳、主题切换与 Fly 行操作�
 | 账户表单的 `kxed-account-field`、`kxed-account-check`、`kxed-account-field-error` class 删除，改用 `.kxed-field` 结构；次要账户按钮不再是描边 | 自定义账户页样式改写到 `.kxed-field` |
 | `ThemeSwitch` 由一组 `aria-pressed` 按钮改为 `role="radiogroup"`，每档是包着 radio 的 label | 断言或样式改认 `[role=radio]` 与 `.kxed-segmented-item`；`data-kxed-theme-option` 仍在 label 上 |
 | Fly `ResourceAction` 缺省 `Color::Default`；行内动作、删除与「更多」是 compact 高的 ghost 按钮，行内删除确认向行首展开 | 要强调的动作在 `configure` 里显式改色 |
-| motion.css 的 `kxed-motion-fade-enter`、`kxed-motion-modal-*`、`kxed-motion-tooltip-*`、`kxed-motion-drawer-*`、`kxed-motion-notification-enter` 与变量 `--kxed-motion-from-x/y/opacity`、`--kxed-motion-origin` 删除；token `--kxed-radius-lg`、`--kxed-icon-button-lg`、`--kxed-ease-in-quint` 删除 | 自定义浮层的开合改用 `kxed-motion-zoom-*`、`kxed-motion-slide-*` 或组件自己的 `transition`；`kxed-motion-fade-enter` 之后已恢复，与 `kxed-motion-fade-leave` 成对用于窄屏侧栏遮罩这类只需淡入淡出的元素；三个 token 改用相邻档 `--kxed-radius-md` 或 `-xl`、`--kxed-icon-button-md`、`--kxed-ease-in` |
+| motion.css 的 `kxed-motion-modal-*`、`kxed-motion-tooltip-*`、`kxed-motion-drawer-*`、`kxed-motion-notification-enter` 与变量 `--kxed-motion-from-x/y/opacity`、`--kxed-motion-origin` 删除；`kxed-motion-fade-enter` 保留，与 `kxed-motion-fade-leave` 成对；token `--kxed-radius-lg`、`--kxed-icon-button-lg`、`--kxed-ease-in-quint` 删除 | 自定义浮层的开合改用 `kxed-motion-zoom-*`、`kxed-motion-slide-*` 或组件自己的 `transition`，窄屏侧栏遮罩这类只需淡入淡出的元素用 `kxed-motion-fade-enter` 与 `kxed-motion-fade-leave`；三个 token 改用相邻档 `--kxed-radius-md` 或 `-xl`、`--kxed-icon-button-md`、`--kxed-ease-in` |
 
 ```bash
 rg -n 'DrawerSize|Pagination::small|TABLE_PAGE_LINK|TABLE_PAGE_GAP|TABLE_BADGE|INFOLIST_BADGE|ACTION_GROUP_PANEL|ACTION_GROUP_TRIGGER' -g '*.rs'
