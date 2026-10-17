@@ -191,11 +191,10 @@ Modal、Drawer 与通知要同时动遮罩和面板，或要按书写方向换�
 | 顺序 | 来源 |
 |---|---|
 | 1 | `kxed_locale` cookie（用户显式选择） |
-| 2 | `Viewer::preferred_locale`（账户偏好） |
-| 3 | `Accept-Language`，按 q 值从高到低尝试，`q=0` 的范围不用，超过 1024 bytes 整条不用 |
+| 2 | `Accept-Language`，按 q 值从高到低尝试，`q=0` 的范围不用，超过 1024 bytes 整条不用 |
 | 都不在集合里 | `default_locale` |
 
-每个来源独立判定，解析失败或不在集合里就落到下一个来源。首屏 `<html lang>` 写协商结果。N>1 时由接入进程协商、随转发帧带给 owner，owner 只按本机集合复核，不在集合里时回到默认语言。
+每个来源独立判定，解析失败或不在集合里就落到下一个来源。协商发生在 mount 之前，`ViewerProfile` 这时还没取到，所以账户里保存的语言不参与协商；要让账户语言生效，登录或改偏好时经 `POST {endpoint}/locale` 或 `locale_set_cookie` 写 `kxed_locale` cookie。首屏 `<html lang>` 写协商结果。N>1 时由接入进程协商、随转发帧带给 owner，owner 只按本机集合复核，不在集合里时回到默认语言。
 
 render 用 `RenderCtx::t(key)` 与 `t_with(key, args)` 同步取文案，`mount` 里用 `MountCtx::locale()` 读当前语言。组件声明期就要给出的文案写 `Text::msg(key)`，render 时按 page 的 locale 解析；普通字符串原样输出。查不到的 key 依次查 `livecell.i18n.default_locale` 与 `en` 的目录，都没有时原样返回 key，同时计入 `kxed_livecell_i18n_missing_total{locale}`，每种语言第一次缺 key 时写一条 target 为 `kxed::i18n` 的 warn；规则与普通 HTTP 相同，见 [kxed-i18n 的回退规则](../plugins/i18n/catalog/README.md#回退规则)。
 
@@ -372,7 +371,9 @@ server response 必须包含 `version/page/revision/assets/effects`；`connectio
 | `Unavailable` | `component_unavailable` | `livecell page dependency unavailable` | 503，带 `Retry-After` | 按进程窗口合并的 warn |
 | `Internal` | `component_internal` | `livecell component failed` | 500 | 按进程窗口合并的 error |
 
-mount、query、`authorize_query`、导航与上传 handler 共用这张表。runtime 请求（POST 与 WebSocket）的 HTTP 错误体在组件错误时是 `{error, code, field?}`。首屏 GET 失败时按 `Accept` 区分：含 `text/html`（浏览器整页打开）得到结果页，给状态标题、组件错误的公开文案（其他失败给固定说明）与出口链接，装了 Fly 账户路由时首页指向 Panel 落点，403 另给账户页链接用于切换租户；不含 `text/html` 的脚本与探针仍得到上面的 JSON。两种响应的状态码与 `Retry-After` 相同，N>1 下接入节点按同一规则把 owner 的 JSON 错误体换成结果页。带 `field` 的 `Invalid` 让 runtime 同时写入该字段的校验信息（`Effect::Validation`），组件不必再调用 `add_error`；已写入 store 的字段更新同样如此。只有带原因的命令错误（`Unavailable`、`Internal`、上传与序列化失败）写 warn，原因保存在 `CommandError::detail`，不上 wire。
+mount、query、`authorize_query`、导航与上传 handler 共用这张表。runtime 请求（POST 与 WebSocket）的 HTTP 错误体在组件错误时是 `{error, code, field?}`。首屏 GET 失败时按 `Accept` 区分：含 `text/html`（浏览器整页打开）得到结果页，给状态标题、组件错误的公开文案（其他失败给固定说明）与画成按钮的出口，装了 Fly 账户路由时首页指向 Panel 落点；只有 403 的路径在账户 home 的 `{tenant}` 段上写的是别的租户时，才另给账户页出口用于切换租户，同租户内的权限不足只给返回首页。开了 `livecell-sdui` 时结果页与 Fly 账户结论页同一外观：`AccountPage` 壳里放 `ResultView`，内联 `tokens.css`、按钮与反馈样式，有 Fly 时再加 `ADMIN_STYLE`；只用 runtime 层时内联同一份 token、按钮与配色样式。页面不加载脚本，配色跟随操作系统；不含 `text/html` 的脚本与探针仍得到上面的 JSON。两种响应的状态码与 `Retry-After` 相同，N>1 下接入节点按同一规则把 owner 的 JSON 错误体换成结果页。
+
+带 `field` 的 `Invalid` 让 runtime 同时写入该字段的校验信息（`Effect::Validation`），组件不必再调用 `add_error`；已写入 store 的字段更新同样如此。只有带原因的命令错误（`Unavailable`、`Internal`、上传与序列化失败）写 warn，原因保存在 `CommandError::detail`，不上 wire。
 
 重试规则：事件阶段的 `Unavailable` 不自动重发，handler 可能已产生副作用；mount、只读 query 与 `authorize_query` 的 `Unavailable` 回带 `Retry-After` 的 503，mesh 转发映射为 `LcReply::Busy`。`LiveComponent::query` 的默认实现返回 404 `component_not_found`（message 为 `query is not supported`）；`LiveComponent::event` 的默认实现同样返回 404 `component_not_found`（message 为 `unknown event <target>`），不处理事件的组件不必实现它。WebSocket 上 Navigate 的目标组件拒绝挂载（任意 kind）时只否定这次命令，回 `component_*` 命令错误，连接保持，旧 page 不变。
 

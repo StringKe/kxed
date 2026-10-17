@@ -11,7 +11,7 @@ readme = "README.md"
 [features]
 default = []
 fuzz = ["seaorm"]
-seaorm =["dep:sea-orm", "dep:sea-orm-migration", "dep:tokio", "dep:tracing", "dep:metrics", "dep:aes-gcm", "dep:argon2", "dep:const-hex", "dep:getrandom", "dep:hmac", "dep:sha1", "dep:sha2", "dep:subtle", "dep:unicode-normalization"]
+seaorm =["dep:sea-orm", "dep:sea-orm-migration", "dep:tokio", "dep:metrics", "dep:aes-gcm", "dep:argon2", "dep:const-hex", "dep:getrandom", "dep:hmac", "dep:sha1", "dep:sha2", "dep:subtle", "dep:unicode-normalization"]
 seaorm-postgres = ["seaorm", "dep:sqlx-core", "sea-orm/sqlx-postgres", "sea-orm-migration/sqlx-postgres"]
 seaorm-mysql = ["seaorm", "dep:sqlx-core", "sea-orm/sqlx-mysql", "sea-orm-migration/sqlx-mysql"]
 seaorm-sqlite = ["seaorm", "sea-orm/sqlx-sqlite", "sea-orm/sqlite-use-returning-for-3_35", "sea-orm-migration/sqlx-sqlite"]
@@ -37,7 +37,7 @@ sea-orm-migration = { version = "2.0.4", default-features = false, features = ["
 # 只为编译期引用补丁标记：根 Cargo.toml 的 [patch.crates-io] 漏掉 third_party/sqlx-core 时编译失败。
 sqlx-core = { workspace = true, optional = true }
 tokio = { workspace = true, default-features = true, features = ["rt", "sync", "time"], optional = true }
-tracing = { workspace = true, default-features = true, optional = true }
+tracing = { workspace = true, default-features = true }
 unicode-normalization = { version = "0.1", optional = true }
 
 [dev-dependencies]

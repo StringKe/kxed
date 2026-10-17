@@ -139,6 +139,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | Schema、Field、Action | SDUI 声明页面的三类节点：`Schema` 是按顺序排列的组件树，render 时用 `ClosureCtx` 求值；`Field` 是读写 field store 的输入字段，带校验、提交面规则与错误外壳；`Action` 是按钮或菜单项触发的服务端动作，可带确认与 modal 表单 | [SDUI 的 Schema 与求值](SDUI.md#schema-与求值) |
 | Size、TableDensity（尺寸与密度） | `Size` 是全部 SDUI 组件共用的四档 `Xs`、`Sm`、`Md`、`Lg`，写成 `data-kxed-size`，`Md` 不写；`TableDensity` 是表格行高的 `Large`、`Middle`、`Small` 三档，缺省 `Middle`，写进 URL 与 `data-density` | [SDUI 的尺寸体系](SDUI.md#尺寸体系) |
 | Viewer | Livecell 运行时交给组件与 service 的可信访问者身份，不能由表单或事件里的字段构造 | [FLY](FLY.md#resource-与页面) |
+| ViewerProfile | 顶栏与账户组件显示的访问者资料：显示名、头像、角色与租户列表，只用于显示，不参与授权。外层宿主组件在 mount 里取一次，组件读 `ctx.viewer_profile()`；Fly 下唯一来源是 `PanelAccess::profile`，取失败时为空资料。与 Fly 账户的 `AccountProfile` 不是同一个类型，见[平行类型](#平行类型) | [SDUI](SDUI.md#页面文案与-document)、[FLY 的 Panel](FLY.md#panel) |
 | ViewState、StatusView、ResultView | 一块内容区的结论与呈现：组件在 `mount` 或 event 里得出 `ViewState`（`Ready`、`Loading`、`Empty`、`Error`、`Forbidden`、`NotFound`），`StatusView` 按它分别渲染内容、加载、空态或结果页，`ResultView` 是带状态、标题与出路的结果页。空态与读取失败、权限拒绝互不冒充 | [SDUI 的反馈](SDUI.md#反馈) |
 | 界面语言（page locale） | 页面 mount 时按 `kxed_locale` cookie 与 `Accept-Language` 在 `livecell.i18n.supported` 里协商一次、随 page 保存的语言，render 里的 `ctx.t`、组件缺省文案与 Fly 的 `ResourceContract::localized_label` 都按它取 | [LIVECELL 的界面语言](LIVECELL.md#界面语言)、[FLY 的界面语言](FLY.md#界面语言) |
 | 派生校验 | `Validator::from_schema`：按 schema 收集渲染一遍，取回实际渲染的字段集合作为服务端校验范围 | [SDUI](SDUI.md#校验与提交面) |
@@ -229,6 +230,13 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | `RelayReport` | `claimed`、`retried`、`dead_lettered`、`unavailable` | 没有 relay | `delivered`、`offline`、`unconfirmed`、`released` | `keys`、`applied`、`ignored`、`reissued`、`abandoned`、`written` |
 
 三条 retry 命令的 `--json` 都带重投成功的条数 `retried` 与续接用的 `next`：`task dead retry` 另有逐行的 `items`（`old_id`、`new_id`、`error`），`search dead retry` 另有 `index`。
+
+下面两个类型都描述 Fly 的当前账户，用途不同，不要互相代替。
+
+| 名字 | 所在 | 内容与用途 |
+| --- | --- | --- |
+| `AccountProfile` | `kxed::plugins::livecell::fly::account`，`AccountService::profile` 返回 | 账户页的记录：用户名、显示名与是否启用 TOTP，经账户 service 读写 |
+| `ViewerProfile` | `kxed::plugins::livecell`，`PanelAccess::profile` 返回 | 只读的展示资料：显示名、头像、当前租户里的角色与成员租户名称，Panel 在 mount 时取一次交给 `tools` 与 `ctx.viewer_profile()`；`FlyAccounts` 从 `AccountProfile` 与成员资格拼出它 |
 
 ## 多义词
 

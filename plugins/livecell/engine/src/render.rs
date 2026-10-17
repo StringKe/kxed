@@ -1,9 +1,15 @@
 use crate::i18n::{Catalog, Locale, MessageArg};
-use crate::Viewer;
+use crate::{Viewer, ViewerProfile};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
 static EMPTY_VALIDATION_ERRORS: BTreeMap<String, Vec<String>> = BTreeMap::new();
+static EMPTY_PROFILE: ViewerProfile = ViewerProfile {
+    display_name: None,
+    avatar_url: None,
+    roles: Vec::new(),
+    tenants: Vec::new(),
+};
 
 /// 本次 render 的来源。schema 层的闭包据此区分 runtime 驱动的渲染与脱离 runtime 的直接渲染。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -27,6 +33,7 @@ pub struct RenderCtx<'a> {
     restore: bool,
     locale: Option<&'a Locale>,
     catalog: Option<&'a Catalog>,
+    profile: Option<&'a ViewerProfile>,
 }
 
 impl<'a> RenderCtx<'a> {
@@ -41,6 +48,7 @@ impl<'a> RenderCtx<'a> {
             restore: false,
             locale: None,
             catalog: None,
+            profile: None,
         }
     }
 
@@ -59,6 +67,7 @@ impl<'a> RenderCtx<'a> {
             restore: false,
             locale: None,
             catalog: None,
+            profile: None,
         }
     }
 
@@ -78,6 +87,7 @@ impl<'a> RenderCtx<'a> {
             restore: self.restore,
             locale: self.locale,
             catalog: self.catalog,
+            profile: self.profile,
         }
     }
 
@@ -90,6 +100,29 @@ impl<'a> RenderCtx<'a> {
         self.locale = Some(locale);
         self.catalog = catalog;
         self
+    }
+
+    pub const fn with_viewer_profile<'b>(&'b self, profile: &'b ViewerProfile) -> RenderCtx<'b> {
+        RenderCtx {
+            component_id: self.component_id,
+            revision: self.revision,
+            validation_errors: self.validation_errors,
+            schema_state: self.schema_state,
+            viewer: self.viewer,
+            operation: self.operation,
+            restore: self.restore,
+            locale: self.locale,
+            catalog: self.catalog,
+            profile: Some(profile),
+        }
+    }
+
+    /// 宿主组件在 mount 里取到、render 时交下来的展示资料，与 `MountCtx::viewer_profile` 是同一份；没有时为空资料。
+    pub fn viewer_profile(&self) -> &'a ViewerProfile {
+        match self.profile {
+            Some(profile) => profile,
+            None => &EMPTY_PROFILE,
+        }
     }
 
     /// 本 page 在 mount 时协商出的语言；脱离 runtime 的直接渲染为 `en`。

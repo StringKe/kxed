@@ -1,4 +1,4 @@
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 /// 页面的访问者。`guard` 是页面所属的用户体系，未登录时同样保留：
 /// page 按整个 Viewer 比对，同一浏览器里其他 guard 的身份不能操作本页。
@@ -80,19 +80,6 @@ impl Viewer {
     pub fn is_authenticated(&self) -> bool {
         self.subject.is_some()
     }
-
-    /// chrome 需要的展示资料。没有宿主来源时返回空值：profile 只决定显示什么，
-    /// 授权依据可信身份与当前策略，不能以展示资料代替会话和权限检查。
-    pub fn profile(&self) -> ViewerProfile {
-        match VIEWER_PROFILE_SOURCE.get() {
-            Some(source) => source.profile(self),
-            None => ViewerProfile::default(),
-        }
-    }
-
-    pub fn preferred_locale(&self) -> Option<String> {
-        VIEWER_PROFILE_SOURCE.get()?.locale(self)
-    }
 }
 
 impl std::fmt::Debug for Viewer {
@@ -110,8 +97,8 @@ impl std::fmt::Debug for Viewer {
     }
 }
 
-/// 用户区与租户切换器要显示的资料。engine 与 schema 层都不认识认证实现，
-/// 由宿主在 assembly 里安装一个来源反向注入，方向与 `TaskRouteAdapter` 相同。
+/// 用户区与租户切换器要显示的资料。engine 不认识认证实现：宿主在 mount 里取数后经
+/// `MountCtx::set_viewer_profile` 交给组件。它只决定显示什么，不能代替会话与权限检查。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ViewerProfile {
     pub display_name: Option<String>,
@@ -159,26 +146,6 @@ impl ViewerTenant {
     }
 }
 
-/// 宿主实现这个 trait 把认证结果翻译成 chrome 资料。render 是同步的，
-/// 实现必须同步返回，需要查库就在宿主侧缓存，不要在这里阻塞渲染。
-pub trait ViewerProfileSource: Send + Sync + 'static {
-    fn profile(&self, viewer: &Viewer) -> ViewerProfile;
-
-    /// 账户保存的界面语言（BCP 47 标签），参与 locale 协商，排在 `kxed_locale` cookie 之后。
-    fn locale(&self, _viewer: &Viewer) -> Option<String> {
-        None
-    }
-}
-
-static VIEWER_PROFILE_SOURCE: OnceLock<Arc<dyn ViewerProfileSource>> = OnceLock::new();
-
-/// 进程级安装入口。跨进程转发会按 subject 与 tenant 重建 `Viewer`，
-/// 来源挂在进程上而不是挂在值上，owner 节点渲染时才拿得到同一份资料。
-/// 已安装时返回 `false` 而不是 panic：资料缺失只影响 chrome 显示。
-pub fn install_viewer_profile_source(source: Arc<dyn ViewerProfileSource>) -> bool {
-    VIEWER_PROFILE_SOURCE.set(source).is_ok()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -203,25 +170,6 @@ mod tests {
         assert!(!Viewer::anonymous().with_guard("admin").is_authenticated());
     }
 
-    struct Directory;
-
-    impl ViewerProfileSource for Directory {
-        fn profile(&self, viewer: &Viewer) -> ViewerProfile {
-            match viewer.subject() {
-                Some(subject) => ViewerProfile {
-                    display_name: Some(subject.to_uppercase()),
-                    avatar_url: None,
-                    roles: vec!["admin".to_string()],
-                    tenants: vec![
-                        ViewerTenant::new("acme", "Acme").current(true),
-                        ViewerTenant::new("globex", "Globex"),
-                    ],
-                },
-                None => ViewerProfile::default(),
-            }
-        }
-    }
-
     #[test]
     fn empty_profile_reports_no_identity_and_no_tenant() {
         let profile = ViewerProfile::default();
@@ -231,25 +179,21 @@ mod tests {
     }
 
     #[test]
-    fn source_maps_viewer_identity_to_chrome_material() {
-        let profile = Directory.profile(&Viewer::authenticated("ada"));
-        assert_eq!(profile.display_name.as_deref(), Some("ADA"));
+    fn profile_answers_role_and_current_tenant() {
+        let profile = ViewerProfile {
+            display_name: Some("Ada".to_string()),
+            avatar_url: None,
+            roles: vec!["admin".to_string()],
+            tenants: vec![
+                ViewerTenant::new("acme", "Acme").current(true),
+                ViewerTenant::new("globex", "Globex"),
+            ],
+        };
+        assert!(!profile.is_empty());
         assert!(profile.has_role("admin"));
         assert_eq!(
             profile.current_tenant().map(|tenant| tenant.id.as_str()),
             Some("acme")
         );
-        assert!(Directory.profile(&Viewer::anonymous()).is_empty());
-    }
-
-    /// 全局安装只发生一次，第二次必须被拒绝且不改变已生效的来源。
-    /// 断言集中在一个测试里：`Viewer::profile()` 读的是进程状态，拆开会互相干扰。
-    #[test]
-    fn installed_source_answers_viewer_profile_and_rejects_a_second_install() {
-        assert!(install_viewer_profile_source(Arc::new(Directory)));
-        assert!(!install_viewer_profile_source(Arc::new(Directory)));
-        let profile = Viewer::authenticated("ada").with_tenant("acme").profile();
-        assert_eq!(profile.display_name.as_deref(), Some("ADA"));
-        assert!(Viewer::anonymous().profile().is_empty());
     }
 }

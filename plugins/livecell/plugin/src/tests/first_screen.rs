@@ -119,9 +119,13 @@ async fn a_browser_opening_a_denied_page_gets_a_result_page_with_the_same_status
     let (status, content_type, body) = open_denied(Some(accept)).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
     assert!(content_type.starts_with("text/html"), "{content_type}");
-    assert!(body.contains("<h1>Access denied</h1>"), "{body}");
+    assert!(body.contains(">Access denied</h1>"), "{body}");
     assert!(body.contains("no access to this panel"), "{body}");
     assert!(body.contains(r#"href="/""#), "{body}");
+    // 结果页读同一份 token 与按钮样式；没有 Fly 账户路由时不给换租户的出口。
+    assert!(body.contains("--kxed-"), "{body}");
+    assert!(body.contains("kxed-button"), "{body}");
+    assert!(!body.contains(r#"href="/account"#), "{body}");
 }
 
 #[tokio::test]

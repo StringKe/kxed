@@ -3,7 +3,6 @@ use crate::account::{SimplePage, TenantChoice, TenantSwitcher, UserMenu};
 use crate::{
     Action, Html, Link, Schema, SchemaComponent, TextInput, Viewer, ViewerProfile, ViewerTenant,
 };
-use std::sync::Arc;
 
 fn menu() -> UserMenu {
     UserMenu::make("Ada Lovelace")
@@ -149,46 +148,24 @@ fn simple_page_stacks_brand_heading_body_and_footer() {
     assert!(html.contains("Use your account"));
 }
 
-/// 宿主装的资料来源。真实实现查自己的身份表，这里只要证明 chrome 认它给的形状。
-struct Directory;
-
-impl crate::ViewerProfileSource for Directory {
-    fn profile(&self, viewer: &Viewer) -> ViewerProfile {
-        match viewer.subject() {
-            Some("ada") => ViewerProfile {
-                display_name: Some("Ada Lovelace".to_string()),
-                avatar_url: Some("https://cdn.example/ada.png".to_string()),
-                roles: vec!["Admin".to_string()],
-                tenants: vec![
-                    ViewerTenant::new("acme", "Acme").current(true),
-                    ViewerTenant::new("globex", "Globex"),
-                ],
-            },
-            _ => ViewerProfile::default(),
-        }
-    }
-}
-
-/// 地基三的两端：没装来源时 profile 全空且不 panic，chrome 退到兜底文案；
-/// 装上之后同一份 chrome 直接渲染出显示名、头像与租户列表。
-/// 安装是进程级 OnceLock，两段断言只能待在同一个测试里。
+/// 没有宿主资料时 chrome 退到兜底文案；有资料时同一份 chrome 渲染出显示名、头像与租户列表。
 #[test]
 fn viewer_profile_feeds_the_account_chrome() {
-    let blank = Viewer::authenticated("ada").profile();
-    assert!(blank.is_empty());
+    let blank = ViewerProfile::default();
     let anonymous_menu = UserMenu::from_profile(&blank).render().into_string();
     assert!(anonymous_menu.contains("Account"));
     assert!(!anonymous_menu.contains("<img"));
     assert!(TenantSwitcher::from_profile(&blank).tenants().is_empty());
 
-    assert!(crate::install_viewer_profile_source(Arc::new(Directory)));
-    let profile = Viewer::authenticated("ada").with_tenant("acme").profile();
-    assert_eq!(profile.display_name.as_deref(), Some("Ada Lovelace"));
-    assert_eq!(
-        profile.current_tenant().map(|tenant| tenant.id.as_str()),
-        Some("acme")
-    );
-
+    let profile = ViewerProfile {
+        display_name: Some("Ada Lovelace".to_string()),
+        avatar_url: Some("https://cdn.example/ada.png".to_string()),
+        roles: vec!["Admin".to_string()],
+        tenants: vec![
+            ViewerTenant::new("acme", "Acme").current(true),
+            ViewerTenant::new("globex", "Globex"),
+        ],
+    };
     let menu = UserMenu::from_profile(&profile).render().into_string();
     assert!(menu.contains("Ada Lovelace"));
     assert!(menu.contains("src=\"https://cdn.example/ada.png\""));
@@ -201,8 +178,6 @@ fn viewer_profile_feeds_the_account_chrome() {
     assert!(switcher.contains("href=\"/t/acme/orders\""));
     assert!(switcher.contains("href=\"/t/globex/orders\""));
     assert!(switcher.contains("kxed-tenant-switcher-current"));
-    // 未认证的 viewer 走同一条路径，来源装上之后也不能 panic。
-    assert!(Viewer::anonymous().profile().is_empty());
 }
 
 /// 切换租户是一次普通导航：产出的是带租户段的地址，服务端没有任何状态被改。

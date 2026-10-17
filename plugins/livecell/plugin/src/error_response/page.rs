@@ -1,6 +1,7 @@
 //! 首屏 GET 失败时给浏览器整页打开的结果页。runtime 的 POST 与 WebSocket 不经过首屏路由，
 //! 不带 `Accept: text/html` 的脚本与探针仍得到 JSON 合同，两者的状态码与 Retry-After 相同。
 
+use super::result::Exit;
 use super::{
     document_error_response, mount_error_response, mount_retryable, mount_status,
     public_document_message, public_mount_message, public_runtime_message, retry_after_header,
@@ -9,15 +10,10 @@ use super::{
 use axum::http::header::ACCEPT;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
-use kxed_livecell::elements::{
-    HtmlA, HtmlBody, HtmlH1, HtmlHead, HtmlHtml, HtmlMain, HtmlMeta, HtmlP, HtmlTitle, ToHtml,
-};
-use kxed_livecell::{
-    Catalog, DocumentError, Html, LivecellRuntime, MountError, RuntimeError, Viewer,
-};
+use kxed_livecell::{Catalog, DocumentError, LivecellRuntime, MountError, RuntimeError, Viewer};
 use std::sync::LazyLock;
 
-/// 结果页的出口：`home` 是站点或 Panel 首页，`account` 只在 Fly 账户路由已注册时给出，用于换租户。
+/// 结果页的出口：`home` 是站点或 Panel 首页；`account` 只在注册了 Fly 账户路由、且路径写的是别的租户时给出，用于换租户。
 #[derive(Default)]
 pub(crate) struct Exits {
     pub home: Option<String>,
@@ -105,7 +101,7 @@ impl FirstScreen<'_> {
     }
 
     fn page(&self, status: StatusCode, message: Option<&str>) -> Response {
-        let locale = crate::locale::negotiate(self.runtime, self.headers, self.viewer);
+        let locale = crate::locale::negotiate(self.runtime, self.headers);
         let t = |key: &str| words().message(&locale, key);
         let (title, detail) = match status {
             StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => (
@@ -134,29 +130,15 @@ impl FirstScreen<'_> {
             .as_deref()
             .filter(|home| account.is_none_or(|(href, _)| href != *home))
             .map(|href| (href, "livecell-failure-home"));
-        let links = account.into_iter().chain(home).map(|(href, key)| {
-            HtmlP::new()
-                .child(HtmlA::new().href(href).child(Html::text(&t(key))))
-                .to_html()
-        });
-        let main = HtmlMain::new()
-            .child(HtmlH1::new().child(Html::text(&title)))
-            .child(HtmlP::new().child(Html::text(&detail)))
-            .children(links);
-        let head = HtmlHead::new()
-            .child(HtmlMeta::new().charset("utf-8"))
-            .child(
-                HtmlMeta::new()
-                    .name("viewport")
-                    .content("width=device-width,initial-scale=1"),
-            )
-            .child(HtmlTitle::new().child(Html::text(&title)));
-        let document = HtmlHtml::new()
-            .lang(locale.to_string())
-            .child(head)
-            .child(HtmlBody::new().child(main))
-            .to_html();
-        let html = format!("<!doctype html>{}", document.into_string());
+        let exits: Vec<Exit<'_>> = account
+            .into_iter()
+            .chain(home)
+            .map(|(href, key)| Exit {
+                href,
+                label: t(key),
+            })
+            .collect();
+        let html = super::result::document(&locale.to_string(), status, &title, &detail, &exits);
         let mut response = crate::session_cookie::page_response(html, None);
         *response.status_mut() = status;
         response

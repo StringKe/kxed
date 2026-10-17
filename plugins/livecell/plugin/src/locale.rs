@@ -1,5 +1,5 @@
-//! 请求侧的 locale 协商与切换 action。接入节点按 `kxed_locale` cookie、Viewer 偏好与
-//! `Accept-Language` 协商，转发时把结果交给 owner，owner 只按本机可协商集合复核。
+//! 请求侧的 locale 协商与切换 action。接入节点按 `kxed_locale` cookie 与 `Accept-Language`
+//! 协商，转发时把结果交给 owner，owner 只按本机可协商集合复核。
 
 use axum::extract::State;
 use axum::http::header::{ACCEPT_LANGUAGE, COOKIE, SET_COOKIE};
@@ -9,14 +9,13 @@ use axum::routing::post;
 use axum::Router;
 use kxed_core::Json;
 use kxed_livecell::i18n::{cookie_locale, locale_set_cookie};
-use kxed_livecell::{LivecellRuntime, Locale, LocaleInputs, Viewer};
+use kxed_livecell::{LivecellRuntime, Locale, LocaleInputs};
 use std::sync::Arc;
 
-pub(crate) fn negotiate(runtime: &LivecellRuntime, headers: &HeaderMap, viewer: &Viewer) -> Locale {
-    let preferred = viewer.preferred_locale();
+pub(crate) fn negotiate(runtime: &LivecellRuntime, headers: &HeaderMap) -> Locale {
     runtime.negotiate_locale(LocaleInputs {
         cookie: cookie(headers),
-        viewer: preferred.as_deref(),
+        viewer: None,
         accept_language: headers
             .get(ACCEPT_LANGUAGE)
             .and_then(|value| value.to_str().ok()),

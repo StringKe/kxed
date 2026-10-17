@@ -5,7 +5,7 @@ use crate::fly::FlyAccounts;
 use axum::extract::FromRequestParts;
 use axum::http::request::Parts;
 use axum::http::HeaderMap;
-use kxed_livecell::{LivecellRuntime, Locale, MessageArg, RenderCtx, Viewer};
+use kxed_livecell::{LivecellRuntime, Locale, MessageArg, RenderCtx};
 use kxed_livecell_fly::account::AccountError;
 use std::convert::Infallible;
 use std::sync::Arc;
@@ -24,7 +24,7 @@ impl Words {
             .ok()
             .and_then(|installed| installed.runtime.clone());
         let locale = match &runtime {
-            Some(runtime) => crate::locale::negotiate(runtime, headers, &Viewer::anonymous()),
+            Some(runtime) => crate::locale::negotiate(runtime, headers),
             None => Locale::en(),
         };
         Self { locale, runtime }

@@ -4,6 +4,7 @@ mod concurrency;
 mod decisions;
 mod i18n;
 mod navigation;
+mod profile;
 mod registration;
 mod revocation;
 mod teardown;

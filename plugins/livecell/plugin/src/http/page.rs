@@ -81,14 +81,17 @@ pub(super) fn page_route(
     )
 }
 
-/// 结果页的出口：装了 Fly 账户路由时首页是 Panel 落点、拒绝页带账户页，否则回站点根；指向本页的首页链接不给。
+/// 结果页的出口：装了 Fly 账户路由时首页是 Panel 落点，路径写的是别的租户时另给账户页用于换租户；
+/// 否则回站点根。指向本页的首页链接不给。
 fn exits(ctx: &AppCtx, viewer: &Viewer, path: &str) -> Exits {
     #[cfg(feature = "fly")]
     if let Some(accounts) = ctx.app_state().get::<crate::FlyAccounts>() {
         let home = accounts.home(viewer.tenant());
         return Exits {
             home: (home != path).then_some(home),
-            account: Some(accounts.path("profile")),
+            account: accounts
+                .is_other_tenant_path(path, viewer)
+                .then(|| accounts.path("profile")),
         };
     }
     let _ = (ctx, viewer);
@@ -174,7 +177,7 @@ async fn forwarded_render(
     target: RenderTarget<'_>,
 ) -> Response {
     let screen = target.screen;
-    let locale = crate::locale::negotiate(screen.runtime, screen.headers, screen.viewer);
+    let locale = crate::locale::negotiate(screen.runtime, screen.headers);
     let payload = match serde_json::to_vec(&LcRender {
         path: target.path.to_string(),
         query: target.query.map(str::to_string),

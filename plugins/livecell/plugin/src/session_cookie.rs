@@ -23,7 +23,7 @@ pub(super) async fn mount(
         .get(COOKIE)
         .and_then(|value| value.to_str().ok())
         .and_then(session_token);
-    let locale = crate::locale::negotiate(runtime, headers, &viewer);
+    let locale = crate::locale::negotiate(runtime, headers);
     let scope = viewer.clone();
     as_viewer(&scope, async move {
         if let Some(session) = requested {
@@ -117,7 +117,7 @@ pub(super) async fn remount_command(
 ) -> Response {
     let cookie = requested_session(headers);
     let locality = cookie.map(|session| forward.locate(session));
-    let locale = crate::locale::negotiate(&runtime, headers, request_viewer);
+    let locale = crate::locale::negotiate(&runtime, headers);
     if let Some(Locality::Foreign(node)) = locality {
         if let Ok(payload) = super::http::raw_message_payload(body.clone(), cookie, Some(&locale)) {
             let reply = forward
@@ -240,7 +240,7 @@ async fn local_remount(
         Ok(viewer) => viewer,
         Err(error) => return error.into_response(),
     };
-    let locale = crate::locale::negotiate(&runtime, headers, &request_viewer);
+    let locale = crate::locale::negotiate(&runtime, headers);
     let remounted = remount_detached(
         &runtime,
         commands,

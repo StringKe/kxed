@@ -189,6 +189,7 @@ impl AccountPage {
             Assets::livecell().file("tokens.css"),
             Assets::livecell().file("livecell.css"),
             Assets::livecell().file("components.css"),
+            Assets::livecell().file("buttons.css"),
             Assets::livecell().file("color.css"),
             page.assets().file("account.css"),
             Some(include_str!("../../../assets/account-form.css")),

@@ -1,4 +1,4 @@
-use super::Viewer;
+use super::{Viewer, ViewerProfile};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -21,6 +21,7 @@ pub struct MountCtx<'a> {
     topics: Vec<String>,
     reason: MountReason,
     locale: crate::Locale,
+    profile: ViewerProfile,
 }
 
 impl<'a> MountCtx<'a> {
@@ -41,6 +42,7 @@ impl<'a> MountCtx<'a> {
             topics: Vec::new(),
             reason,
             locale: crate::Locale::en(),
+            profile: ViewerProfile::default(),
         }
     }
 
@@ -80,6 +82,16 @@ impl<'a> MountCtx<'a> {
 
     pub fn viewer(&self) -> &Viewer {
         self.viewer
+    }
+
+    /// 外层宿主组件（Fly 的 Panel）取到的展示资料；没有宿主提供时为空资料。
+    pub fn viewer_profile(&self) -> &ViewerProfile {
+        &self.profile
+    }
+
+    /// 宿主组件在 mount 内层组件之前写入；render 时经 `RenderCtx::with_viewer_profile` 交给同一份。
+    pub fn set_viewer_profile(&mut self, profile: ViewerProfile) {
+        self.profile = profile;
     }
 
     pub fn subscribe(&mut self, topic: impl Into<String>) {

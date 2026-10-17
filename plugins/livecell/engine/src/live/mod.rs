@@ -17,10 +17,7 @@ pub use boxed::ComponentBox;
 pub use chrome::PageChrome;
 pub use error::{LiveError, LiveErrorKind, LiveResult, LiveResultExt};
 pub use mount::{MountCtx, MountReason};
-pub use viewer::{
-    install_viewer_profile_source, TopicAuthorizer, Viewer, ViewerProfile, ViewerProfileSource,
-    ViewerTenant,
-};
+pub use viewer::{TopicAuthorizer, Viewer, ViewerProfile, ViewerTenant};
 
 pub type ComponentFuture<'a, T = LiveResult> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 

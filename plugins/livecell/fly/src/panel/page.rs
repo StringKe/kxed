@@ -114,14 +114,15 @@ impl LiveComponent for PanelPage {
             return Err(self.denied());
         };
         self.navigation = resolved;
-        if self.shared.tools.is_some() {
-            self.profile = self
-                .shared
-                .access
-                .profile(ctx.viewer())
-                .await
-                .or_unavailable()?;
-        }
+        // 资料只用于显示，取不到时空资料照常出页，不为它把整页变成 503。
+        self.profile = match self.shared.access.profile(ctx.viewer()).await {
+            Ok(profile) => profile,
+            Err(error) => {
+                tracing::warn!(panel = %self.shared.id, %error, "Fly panel viewer profile unavailable, rendering an empty profile");
+                ViewerProfile::default()
+            }
+        };
+        ctx.set_viewer_profile(self.profile.clone());
         let inner = self.inner.insert((self.factory)(ctx)?);
         if let Err(error) = inner.mount(ctx).await {
             self.clear().await?;
@@ -207,6 +208,7 @@ impl LiveComponent for PanelPage {
     }
 
     fn render(&self, ctx: RenderCtx<'_>) -> Html {
+        let ctx = ctx.with_viewer_profile(&self.profile);
         let content = self.inner.as_ref().map_or_else(
             || ctx.render(ResultView::forbidden().subtitle(crate::i18n::msg(ACCESS_DENIED))),
             |inner| inner.render(ctx),

@@ -188,6 +188,20 @@ impl FlyAccounts {
         }
     }
 
+    /// `path` 在 home 的 `{tenant}` 段上写的租户不是 viewer 当前租户时为真：只有这时换租户才可能进得去。
+    pub(crate) fn is_other_tenant_path(&self, path: &str, viewer: &Viewer) -> bool {
+        let home: Vec<&str> = self.home.split('/').collect();
+        let Some(index) = home.iter().position(|segment| *segment == "{tenant}") else {
+            return false;
+        };
+        let segments: Vec<&str> = path.split('/').collect();
+        if segments.len() <= index || segments[..index] != home[..index] {
+            return false;
+        }
+        let named = percent_encoding::percent_decode_str(segments[index]).decode_utf8_lossy();
+        viewer.tenant() != Some(named.as_ref())
+    }
+
     pub(super) async fn current(&self, session: &Session) -> Result<Option<Viewer>, AccountError> {
         Ok(self
             .installed()?

@@ -842,7 +842,7 @@ SDUI 提供面板的三段式布局、导航树与仪表盘组件，Fly 在其�
 
 深色模式的首屏属性由同源 `plugins/livecell/engine/assets/theme.js` 写入：它是 Layout 默认资产，在 `<head>` 中排在 Morph 之前同步加载、不带 `defer`，早于首次绘制，因此不闪白；`Document::to_html` 不注入任何内联脚本。属性名是 `THEME_ATTRIBUTE`（`data-kxed-theme`），存储键是 `THEME_STORAGE_KEY`（`kxed-theme`）。写入的是偏好值本身，取值为 `system`、`light` 或 `dark`，不是解析后的配色。runtime 加载后用同样的规则重写同一个属性。`ThemeSwitch` 与 Mantine 的配色切换一致，默认三档依次是 Light、Dark、Auto，Auto 写入 `system`；它与 SegmentedControl 字段同一结构：`role="radiogroup"` 外壳带 `data-kxed-size="sm"`，每档是包着 `kxed-sr-only` radio 的 label，label 带 `data-kxed-theme-option`。服务端首帧按 Auto 选中，Alpine 接管后换成本地偏好：外壳写 `x-data="{mode: $theme.mode}"`，radio 写 `x-on:change="mode = $theme.set('dark')"` 与 `x-bind:checked="mode === 'dark'"`，不带 `data-livecell-model`，不进 field store。
 
-`Viewer` 携带可信 subject、tenant 和可选登录 session 绑定。面板需要的显示名、头像、角色与租户列表由宿主通过 `ViewerProfile` SPI 提供，使用 `install_viewer_profile_source` 注入，`Viewer::profile()` 是取值入口。未注入时返回全空的 `ViewerProfile`，页面照常渲染。注入是进程级的，一个进程只能装一次。`UserMenu::from_profile` 与 `TenantSwitcher::from_profile` 直接消费显示信息，不建立权限。
+`Viewer` 携带可信 subject、tenant 和可选登录 session 绑定。面板需要的显示名、头像、角色与租户列表是 `ViewerProfile`，组件在 mount 里读 `MountCtx::viewer_profile()`，在 render 里读 `RenderCtx::viewer_profile()`，两处是同一份。资料由外层宿主组件在 mount 里异步取得：它先 `MountCtx::set_viewer_profile` 再 mount 内层组件，render 时用 `RenderCtx::with_viewer_profile` 交下去；Fly 下来源是 `PanelAccess::profile`，见 [FLY.md 的 Panel](FLY.md#panel)。没有宿主提供时是全空的 `ViewerProfile`，页面照常渲染。`UserMenu::from_profile` 与 `TenantSwitcher::from_profile` 直接消费显示信息，不建立权限。
 
 `UserMenu` 的 `link` 与 `action` 条目统一渲染成菜单行，悬停与键盘焦点取 `--kxed-default-hover`。`UserMenu` 与 `TenantSwitcher` 的面板在 40rem 以下改为按视口左右各留 `--kxed-space-4` 展开，仍落在触发器下方，靠右的触发器不会把面板推出视口。
 

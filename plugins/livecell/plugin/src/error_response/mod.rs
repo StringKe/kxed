@@ -7,6 +7,7 @@ use kxed_core::{AppErr, Reject};
 use kxed_livecell::{DocumentError, LiveError, LiveErrorKind, MountError, RuntimeError};
 
 mod page;
+mod result;
 
 pub(crate) use page::{Exits, FirstScreen};
 

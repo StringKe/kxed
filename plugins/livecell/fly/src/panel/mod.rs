@@ -84,7 +84,7 @@ impl Panel {
         self
     }
 
-    /// 顶栏末端的账户、租户等入口。render 期间调用，只组合 mount 时由 [`PanelAccess::profile`] 取得的资料，不查询 service；
+    /// 顶栏末端的账户、租户等入口。render 期间调用，只组合 mount 时由 [`PanelAccess::profile`] 取得的资料（与 `ctx.viewer_profile()` 同一份），不查询 service；
     /// 文案经 `ctx` 按 page locale 解析，组件用 `ctx.render(..)` 渲染。
     pub fn tools(
         mut self,

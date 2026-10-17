@@ -374,6 +374,7 @@
 - `LivecellPlugin` 的配置 setter `catalog`、`object_store_uploads`、`endpoint`、`layout`、`notification_renderer`、`topic_authorizer`、`upload_handler` 改名 `with_*`，与其他官方 plugin 一致。见 [livecell-plugin-setters](docs/UPGRADING.md#livecell-plugin-setters)。
 - SDUI 的「无权」统一叫 `forbidden`，与 `LiveError::forbidden`、`ViewState::Forbidden` 一致：`RecordError::denied`、`is_denied`、`Table::denied_heading`、`ListState::deny`、`ListState::denied` 改为 `forbidden`、`is_forbidden`、`forbidden_heading`、`forbid`、`forbidden`；class `kxed-table-denied`、`kxed-list-denied`，`data-state` 与 `data-list-state` 的取值 `denied`，内置文案 key `sdui-table-denied`、`sdui-list-denied` 同步改为 `forbidden`。Fly 的 `ResourceErrorKind::Denied` 不变。见 [sdui-forbidden-names](docs/UPGRADING.md#sdui-forbidden-names)。
 - Livecell runtime、Fly（含 SeaORM 数据服务与账户 service）与 host adapter 的日志 target 统一为 `kxed::livecell`，按模块路径 `kxed_livecell`、`kxed_livecell_fly`、`kxed_plugin_livecell` 写的过滤改成 `kxed::livecell`。见 [livecell-log-target](docs/UPGRADING.md#livecell-log-target)。
+- `ViewerProfile` 只剩一个来源：engine 的进程级 `ViewerProfileSource`、`install_viewer_profile_source`、`Viewer::profile()` 与 `Viewer::preferred_locale()` 删除，组件改读 `MountCtx::viewer_profile()` 与 `RenderCtx::viewer_profile()`，Fly 下与 `tools` 的 `profile` 参数同一份，来自 `PanelAccess::profile`；`PanelAccess::profile` 失败时 Panel 按空资料出页，不再回 503；Livecell locale 协商去掉账户偏好一档，只看 `kxed_locale` cookie 与 `Accept-Language`。见 [viewer-profile-single-source](docs/UPGRADING.md#viewer-profile-single-source)。
 
 ### 新增
 
@@ -549,12 +550,12 @@
 - facade feature：`cluster-backends`（编入 `redis` 与 `task-redis`，并为已选入的 session、cache、security 打开 Redis 后端）、`templates` 与 `templates-autoreload`、`object-store`、`livecell-object-store`。
 - Session：`SqlSessionStore` 与 `SessionPlugin::sql(store)`，record 存在应用数据库的 `kxed_session_records` 表，`SqlSessionStore::migrate` 建表；共享数据库按 `Shared` 处理，内存 SQLite 按 `ProcessLocal` 处理。
 - 新官方 plugin `kxed-plugin-templates`（MiniJinja 2.24）：`TemplatesPlugin::new()` 从 `templates.dir` 加载模板，`with_env` 注册过滤器与函数，handler 经 `AppCtxTemplates::render_template(name, ctx)` 得到 `Rendered`（实现 `IntoResponse`，`body()`、`into_body()`、`content_type()`）；模板名去掉 `.j2`、`.jinja`、`.jinja2` 后缀后，`.html`、`.htm` 按 HTML 转义并返回 `text/html`，`.xml` 按 HTML 转义并返回 `application/xml`，其余不转义并返回 `text/plain`；转义回调在 `with_env` 之后设置，不能被它覆盖；错误返回 500；`templates.autoreload` 需要 feature `autoreload`，只用于开发态。
-- Livecell i18n：`Catalog`、`Locale`、`Text::msg`、`RenderContext::locale` 与 `t`；locale 按 `kxed_locale` cookie、Viewer 偏好、`Accept-Language` 协商并随 page 保存，缺 key 计入 `kxed_livecell_i18n_missing_total{locale}`；配置 `livecell.i18n.default_locale` 与 `livecell.i18n.supported`，`POST {endpoint}/locale` 与浏览器 `$kxed.setLocale` 切换语言。
+- Livecell i18n：`Catalog`、`Locale`、`Text::msg`、`RenderContext::locale` 与 `t`；locale 按 `kxed_locale` cookie、`Accept-Language` 协商并随 page 保存，缺 key 计入 `kxed_livecell_i18n_missing_total{locale}`；配置 `livecell.i18n.default_locale` 与 `livecell.i18n.supported`，`POST {endpoint}/locale` 与浏览器 `$kxed.setLocale` 切换语言。
 - SDUI 与 Fly 内置文案目录（en、zh-CN）：`ClosureCtx::localized`、`t`、`text`，`Validator::run_localized`、`FormState::submit_localized`；Fly `Panel::catalog(locale, ftl)`、`build_catalog`，`AccountError::message_key`。
 - 新官方 plugin `kxed-plugin-object-store`（facade feature `object-store`）：`ObjectStorePlugin::new()` 按 `object_store.s3.*` 连接 S3 兼容存储，凭据以 `SecretString` 脱敏，ready 时做一次有界探测；`ObjectStorePlugin::stores` 使用调用方构造的存储；handler 经 `AppCtxObjectStore::object_stores()` 读写。
 - Livecell 对象存储上传（feature `upload-object-store`，facade `livecell-object-store`）：`LivecellPlugin::object_store_uploads()` 复用 `ObjectStorePlugin` 的连接建 `ObjectStoreUploads`，locality 为 `Shared`，`livecell.uploads.prefix` 与 `timeout` 控制对象 key 前缀与单次请求上限；没有注册 `ObjectStorePlugin` 时启动失败。
 - Security：`SecurityPlugin::with_rate_limit_key` 让限流按应用给出的 key 计数，闭包返回 `None` 时回落来源 IP；Redis 后端把 key 存成定长摘要。
-- Livecell：`LivecellRuntime::check_relayed`、`registered_file`、`registered_remote`、`mount_localized`、`remount_localized`；`ViewerProfileSource::locale`。
+- Livecell：`LivecellRuntime::check_relayed`、`registered_file`、`registered_remote`、`mount_localized`、`remount_localized`。
 - Task：`#[task(aliases = [..])]` 让新声明认领旧 identity 的记录；`TaskPlugin` 启动时做一次 identity 普查，没有认领的未结束记录逐组写 warn，条数写入 `kxed_task_unregistered_identity_records`。
 - Task 死信、优先级与队列：`#[task(dead_letter)]` 进入 `TaskStatus::Dead`，`TaskService::dead_letters`、`requeue_dead`、`purge_dead`；`TaskPriority` 与 `#[task(priority = "high")]`；`#[task(queue = "reports")]` 与 `tasks.queues.<name>.{concurrency, consume}`。
 - Task：PostgreSQL 与 MySQL 的服务器时钟跳变用例（`server_clock::`）覆盖前跳越过租约、后跳与前跳越过 `result_ttl`。
@@ -685,7 +686,7 @@
 
 - Fly 列表终局失败时结果页给 `Up one level`，指向列表地址的上一级（Panel 下是面板首页，关联列表是父记录详情页）；详情与编辑页出错时页头保留资源上下文，状态标题只出现在结果页里；Stat 指标卡去掉阴影。见 [Resource 与页面](docs/FLY.md#resource-与页面)。
 - Fly 与 SDUI 的内置失败文案改成业务说法并写明下一步，中英文同步：权限拒绝分别说明是功能还是记录，翻页、关联、记录链接与文件上传的失败不再出现游标、外键、主键、中间记录、id 与文件引用这类词，密码被拒写出至少 12 个字符；`AccountError::WrongDatabase` 在登录页与 `Display` 只显示联系管理员，运维命令与 HTTP 映射仍写出事务所在库的原因。`ResourceError::message()` 与 `AccountError` 的 `Display` 随英文目录变化，按原文匹配的代码改按 `ResourceError::builtin_message()`、`AccountError::message_key()` 或 variant 判断。见 [Fly 界面语言](docs/FLY.md#界面语言) 与 [sdui-fly-messages-inputs](docs/UPGRADING.md#sdui-fly-messages-inputs)。
-- Livecell 首屏 GET 失败时，带 `Accept: text/html` 的浏览器请求得到结果页（状态标题、公开文案与返回首页的链接，Fly 下 403 另给去账户页切换租户的链接），状态码与 `Retry-After` 不变；不带 `text/html` 的脚本与 runtime 请求仍得到 `{error, code, field?}`。见 [LIVECELL 组件错误](docs/LIVECELL.md#组件错误)。
+- Livecell 首屏 GET 失败时，带 `Accept: text/html` 的浏览器请求得到结果页（状态标题、公开文案与返回首页的按钮；开了 SDUI 时与 Fly 账户结论页同一外观，读同一份 token 与按钮样式；Fly 下只有路径写的是别的租户时另给去账户页切换租户的出口），状态码与 `Retry-After` 不变；不带 `text/html` 的脚本与 runtime 请求仍得到 `{error, code, field?}`。见 [LIVECELL 组件错误](docs/LIVECELL.md#组件错误)。
 - Livecell 通知离场改用与其他浮层相同的动画收尾：`data-state="leaving"` 反向播放 `kxed-fade` 并收拢高度，runtime 在 `animationend` 后移出 DOM，不再按过渡时长计时；离场中再次 morph 时淡出从原进度继续，减少动态效果时直接移除。见 [动效 class 对](docs/LIVECELL.md#主题-token)。
 - Livecell 离开未保存表单的站内链接不再弹 `window.confirm`，改为 Modal 样式的确认对话框：主按钮「留在此页」获得焦点，Esc 与点遮罩等于留下，选「离开」后照常导航；文案取守卫元素新增的 `data-livecell-guard-title`、`data-livecell-guard-stay` 与 `data-livecell-guard-discard`，Fly 新建与编辑页随之写入。关页签与刷新仍用浏览器原生 `beforeunload` 提示。见 [LIVECELL 第 3 节](docs/LIVECELL.md#alpine-csp-子集)。
 - SDUI `Table` 的缺省密度由行高 55 的一档改为 `TableDensity::Middle`（行高 47），Fly 列表页随之收紧；表格元素总是写 `data-density`，要原来的留白写 `density(TableDensity::Large)`。见 [sdui-size-vocabulary](docs/UPGRADING.md#sdui-size-vocabulary)。
@@ -849,6 +850,7 @@
 
 ### 修复
 
+- SDUI `AccountPage` 原来不内联 `buttons.css`，账户页与 Fly 账户结论页里的提交按钮和 `Link::button()` 出口没有按钮外观；现在与组件页同一套按钮样式。
 - SDUI `UserMenu` 的条目原来是没有内边距的普通链接，与菜单头不对齐，悬停也没有底色；现在 `link` 与 `action` 条目都是菜单行。40rem 以下 `UserMenu` 与 `TenantSwitcher` 的面板按视口左右留白展开，375px 宽时靠右的触发器不再把面板推出视口左侧。
 - SDUI 表格工具条的分组与密度下拉、筛选面板里的下拉和分页条数下拉不套 `.kxed-input-wrap`，原来没有外框、比同档按钮矮 10 到 18px；现在外框画在 select 上，sm、md、lg 下与同行按钮同为 30、36、42px。
 - Livecell 非 live 字段随表单提交：不带 `.live()` 的 schema 字段在浏览器里改值后点保存，新值不进 field store，Fly 新建报「不能为空」、编辑提示已保存而库里不变。现在这类控件渲染 `data-livecell-bind`（与 `livecell.recovery` 无关，敏感字段也带），click、submit 与 `on(...)` 动作把同一 `<form>` 或 page 里改过的值放进同一批次，多选控件按 `data-livecell-value="array"` 读整组；多选 searchable Select 的值载体不再只在 recovery 开启时带 array 标记，KeyValue 每行的 restore 标记改指该行路径。见 [非 live 字段随表单提交](docs/LIVECELL.md#6-render-和-morph)。

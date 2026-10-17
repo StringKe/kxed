@@ -1,5 +1,6 @@
 use super::support::Fixture;
 use axum::http::StatusCode;
+use kxed_livecell::Viewer;
 use kxed_livecell_fly::{PanelAccess, AUTHORIZE_CONCURRENCY};
 
 #[tokio::test]
@@ -79,9 +80,27 @@ async fn a_browser_denied_by_the_panel_gets_a_result_page_with_the_account_page(
         "{}",
         denied.html
     );
+    for styled in ["kxed-fly", "kxed-result", "kxed-button", "--kxed-"] {
+        assert!(denied.html.contains(styled), "{styled}: {}", denied.html);
+    }
     let script = fixture.browser.get("/t/beta/work").await;
     assert_eq!(script.status, StatusCode::FORBIDDEN);
     let body: serde_json::Value = serde_json::from_str(&script.html).unwrap();
     assert_eq!(body["code"], "component_forbidden");
+    fixture.running.shutdown().await.unwrap();
+}
+
+/// 只有路径写的是别的租户时换租户才有用；同租户内的拒绝与租户段以外的路径不给账户页出口。
+#[tokio::test]
+async fn only_a_path_naming_another_tenant_suggests_switching_tenant() {
+    let mut fixture = Fixture::boot().await;
+    let viewer = Viewer::authenticated("alice").with_tenant("alpha");
+    let other = |path: &str| fixture.accounts.is_other_tenant_path(path, &viewer);
+    assert!(other("/t/beta/work"));
+    assert!(other("/t/%62eta/work"));
+    assert!(!other("/t/alpha/work"));
+    assert!(!other("/t/%61lpha/work"));
+    assert!(!other("/t"));
+    assert!(!other("/reports/beta"));
     fixture.running.shutdown().await.unwrap();
 }

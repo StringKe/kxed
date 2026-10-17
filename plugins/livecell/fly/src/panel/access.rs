@@ -22,7 +22,8 @@ pub trait PanelAccess: Send + Sync + 'static {
         authorize_bounded(paths.iter().map(|path| self.allows(panel, viewer, path)))
     }
 
-    /// 顶栏要显示的显示名、角色与租户名。Panel 在 mount 授权通过后取一次交给 `tools`，render 期间不再查询；缺省为空资料。
+    /// 显示名、角色与租户名，是 Panel 内 `ViewerProfile` 的唯一来源。Panel 在 mount 授权通过后取一次，交给 `tools`
+    /// 与内层组件的 `ctx.viewer_profile()`；取失败时降级为空资料。缺省为空资料。
     fn profile(
         &self,
         _viewer: &Viewer,
