@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
-import { LivecellTimeoutError } from '../client/command-deadline.ts'
+import { COMMAND_TIMEOUT_MS, LivecellTimeoutError } from '../client/command-deadline.ts'
 import { KxedCommandError, LivecellDisconnectedError } from '../client/errors.ts'
-import { FailureNotice, isUnanswered } from '../client/failure-notice.ts'
+import { FailureNotice, isUnanswered, WAITING_DELAY_MS } from '../client/failure-notice.ts'
 import { LivecellHttpError } from '../transports/http.ts'
 
-const COPY = '[data-livecell-failed-message]'
+const dataKey = (attribute) => attribute.slice(5).replace(/-([a-z])/g, (_, letter) => letter.toUpperCase())
 
+// 只实现提示用到的 DOM 面：父子关系、dataset、按 data 属性与 class 的查询、事件监听与动画时长。
 class FakeElement {
   constructor(dataset = {}) {
     this.dataset = dataset
@@ -16,10 +17,23 @@ class FakeElement {
     this.listeners = new Map()
     this.className = ''
     this.textContent = ''
+    this.style = {}
+    this.offsetHeight = 48
+  }
+
+  get id() {
+    return this.attributes.get('id') ?? this._id ?? ''
+  }
+
+  set id(value) {
+    this._id = value
   }
 
   append(...children) {
-    for (const child of children) child.parent = this
+    for (const child of children) {
+      child.remove()
+      child.parent = this
+    }
     this.children.push(...children)
   }
 
@@ -32,18 +46,23 @@ class FakeElement {
     this.listeners.set(name, handler)
   }
 
+  removeEventListener(name, handler) {
+    if (this.listeners.get(name) === handler) this.listeners.delete(name)
+  }
+
   setAttribute(name, value) {
     this.attributes.set(name, value)
   }
 
   closest(selector) {
-    for (let element = this; element; element = element.parent) if (selector === COPY && element.dataset.livecellFailedMessage !== undefined) return element
+    const key = dataKey(selector.slice(1, -1))
+    for (let element = this; element; element = element.parent) if (element.dataset[key] !== undefined) return element
     return null
   }
 
   querySelector(selector) {
     for (const child of this.children) {
-      if (selector === COPY && child.dataset.livecellFailedMessage !== undefined) return child
+      if (selector === '.kxed-notifications' && String(child.className).split(' ').includes('kxed-notifications')) return child
       const nested = child.querySelector(selector)
       if (nested) return nested
     }
@@ -60,22 +79,36 @@ class FakeElement {
   }
 }
 
-function setup({ cancel = false } = {}) {
+function setup({ cancel = false, duration = '0s' } = {}) {
   const body = new FakeElement()
   const root = new FakeElement({ livecellPage: 'page-a' })
+  const area = new FakeElement()
+  body.append(root, area)
   const events = []
-  globalThis.document = { body, createElement: () => new FakeElement(), querySelector: (selector) => (selector === '[data-livecell-page]' ? root : null) }
+  const timers = []
+  globalThis.document = {
+    body,
+    createElement: () => new FakeElement(),
+    getElementById: (id) => (id === 'lc-livecell-notifications' ? area : null),
+    querySelector: (selector) => (selector === '[data-livecell-page]' ? root : null),
+  }
+  globalThis.getComputedStyle = () => ({ animationDuration: duration })
   globalThis.CustomEvent = class {
     constructor(type, options = {}) {
       this.type = type
       this.detail = options.detail
     }
   }
-  globalThis.window = { dispatchEvent: (event) => (events.push(event), !cancel) }
+  globalThis.window = {
+    dispatchEvent: (event) => (events.push(event), !cancel),
+    setTimeout: (callback, ms) => timers.push({ callback, ms }),
+    clearTimeout: (id) => timers[id - 1] && (timers[id - 1].cleared = true),
+  }
   const retried = []
   const notice = new FailureNotice((command) => retried.push(command))
-  const shown = () => body.children[0]?.find('kxed-command-failed') ?? null
-  return { body, root, events, retried, notice, shown }
+  const shown = (className = 'kxed-command-failed') => area.find(className)
+  const elapse = () => timers.filter((timer) => !timer.cleared).forEach((timer) => ((timer.cleared = true), timer.callback()))
+  return { body, root, area, events, timers, retried, notice, shown, elapse }
 }
 
 function command(loading, kind = 'event') {
@@ -92,9 +125,10 @@ test('only commands the server never answered get the failure notice', () => {
   assert.equal(isUnanswered(command(null, 'navigate'), new LivecellTimeoutError()), false)
 })
 
-test('a timed-out save shows a danger notice with the nearest copy and retries under the same event id', () => {
-  const { body, root, events, retried, notice, shown } = setup()
-  const form = new FakeElement({ livecellFailedTitle: 'Not saved', livecellFailedMessage: 'Try again.', livecellFailedRetry: 'Retry', livecellFailedDismiss: 'Dismiss' })
+test('a timed-out save shows a danger notice in the page stack with the nearest copy and retries under the same event id', () => {
+  const { area, root, events, retried, notice, shown } = setup()
+  const form = new FakeElement({ livecellCommandFailedTitle: 'Not saved', livecellCommandFailedRetry: 'Save again' })
+  root.dataset.livecellCommandFailedMessage = 'Page message.'
   root.append(form)
   const save = new FakeElement()
   form.append(save)
@@ -103,14 +137,17 @@ test('a timed-out save shows a danger notice with the nearest copy and retries u
   assert.equal(events[0].type, 'livecell:command-failed')
   assert.equal(events[0].detail.target, 'save')
   const item = shown()
-  assert.equal(body.children[0].className, 'kxed-notifications')
+  assert.equal(area.children.length, 1, 'one stack in the notifications area')
+  assert.equal(item.parent.className, 'kxed-notifications')
+  assert.equal(item.id, 'lc-livecell-command-failed')
   assert.equal(item.attributes.get('role'), 'alert')
   assert.equal(item.attributes.get('data-level'), 'danger')
-  assert.equal(item.find('kxed-command-failed-title').textContent, 'Not saved')
-  assert.equal(item.find('kxed-command-failed-message').textContent, 'Try again.')
-  assert.equal(item.find('kxed-close-button').attributes.get('aria-label'), 'Dismiss')
-  const retry = item.find('kxed-command-failed-actions').children[0]
-  assert.equal(retry.textContent, 'Retry')
+  assert.equal(item.attributes.has('data-livecell-runtime'), true)
+  assert.equal(item.find('kxed-command-notice-title').textContent, 'Not saved', 'an ancestor overrides one item')
+  assert.equal(item.find('kxed-command-notice-message').textContent, 'Page message.', 'other items come from the page root')
+  assert.equal(item.find('kxed-close-button').attributes.get('aria-label'), 'Dismiss', 'items nobody wrote use the English default')
+  const retry = item.find('kxed-command-notice-actions').children[0]
+  assert.equal(retry.textContent, 'Save again')
 
   retry.listeners.get('click')()
   assert.equal(shown(), null)
@@ -121,26 +158,63 @@ test('a timed-out save shows a danger notice with the nearest copy and retries u
   assert.equal('eventId' in retried[0] || 'outgoing' in retried[0] || 'timer' in retried[0], false)
 })
 
-test('the notice falls back to copy inside the page, then to the built-in Chinese copy', () => {
-  const inPage = setup()
-  inPage.root.append(new FakeElement({ livecellFailedMessage: 'Page copy' }))
-  inPage.notice.show(command(inPage.root), new LivecellDisconnectedError())
-  assert.equal(inPage.shown().find('kxed-command-failed-message').textContent, 'Page copy')
+test('the notice joins an existing stack and without any copy falls back to English', () => {
+  const { area, notice, shown } = setup()
+  const stack = new FakeElement()
+  stack.className = 'kxed-notifications kxed-notification-stack'
+  area.append(stack)
+  notice.show(command(null), new LivecellHttpError(503))
+  assert.equal(shown().parent, stack)
+  assert.equal(shown().find('kxed-command-notice-title').textContent, 'The action did not complete')
+  assert.equal(shown().find('kxed-command-notice-actions').children[0].textContent, 'Retry')
+})
 
-  const bare = setup()
-  bare.notice.show(command(null), new LivecellHttpError(503))
-  assert.equal(bare.shown().find('kxed-command-failed-title').textContent, '操作没有完成')
-  assert.equal(bare.shown().find('kxed-command-failed-actions').children[0].textContent, '重试')
+test('dismissing plays the leaving animation before the notice is removed', () => {
+  const { notice, shown } = setup({ duration: '0.2s' })
+  notice.show(command(null), new LivecellTimeoutError())
+  const item = shown()
+  item.find('kxed-close-button').listeners.get('click')()
+  assert.equal(item.dataset.state, 'leaving')
+  assert.equal(item.style.height, '0px')
+  assert.ok(item.parent, 'kept until the animation ends')
+  item.listeners.get('animationend')({ target: item })
+  assert.equal(item.parent, null)
+})
+
+test('a command still unanswered after the first deadline shows a waiting status that its answer clears', () => {
+  const { notice, shown, timers, elapse } = setup()
+  const save = command(null)
+  notice.sent(save)
+  assert.ok(timers[0].ms > COMMAND_TIMEOUT_MS && timers[0].ms === WAITING_DELAY_MS, 'shown only after the first deadline has passed')
+  elapse()
+  const waiting = shown('kxed-command-waiting')
+  assert.equal(waiting.id, 'lc-livecell-command-waiting')
+  assert.equal(waiting.attributes.get('role'), 'status')
+  assert.equal(waiting.find('kxed-command-notice-title').textContent, 'Still waiting for the server')
+  notice.settled('other', 'e1')
+  assert.equal(shown('kxed-command-waiting'), null)
+
+  notice.sent(save)
+  elapse()
+  notice.show(save, new LivecellTimeoutError())
+  assert.equal(shown('kxed-command-waiting'), null, 'the failure replaces the waiting status')
+  assert.ok(shown())
+
+  const answered = setup()
+  answered.notice.sent(save)
+  answered.notice.settled('save', 'e1')
+  answered.elapse()
+  assert.equal(answered.shown('kxed-command-waiting'), null, 'an answer before the deadline shows nothing')
 })
 
 test('a later answer for the same target, dismiss and a cancelled event all leave no notice', () => {
-  const { notice, shown, body } = setup()
+  const { notice, shown, area } = setup()
   notice.show(command(null), new LivecellTimeoutError())
   notice.show(command(null), new LivecellTimeoutError())
-  assert.equal(body.children.length, 1, 'a second failure replaces the first notice')
-  notice.settled('other')
+  assert.equal(area.children[0].children.length, 1, 'a second failure replaces the first notice')
+  notice.settled('other', 'e2')
   assert.ok(shown())
-  notice.settled('save')
+  notice.settled('save', 'e2')
   assert.equal(shown(), null)
 
   notice.show(command(null), new LivecellTimeoutError())
@@ -149,5 +223,5 @@ test('a later answer for the same target, dismiss and a cancelled event all leav
 
   const cancelled = setup({ cancel: true })
   cancelled.notice.show(command(null), new LivecellTimeoutError())
-  assert.equal(cancelled.body.children.length, 0)
+  assert.equal(cancelled.shown(), null)
 })

@@ -69,22 +69,59 @@ fn every_head_script_is_same_origin_and_the_theme_script_runs_synchronously_firs
     );
 }
 
+/// 只用 runtime 的英文页面不能弹出别的语言的提示：page root 按 page locale 带上全部内置提示文案，
+/// 目录没有的语言回到英文。
 #[test]
-fn expired_notice_text_is_carried_on_the_page_root() {
-    let default = Layout::new()
-        .document("plain", &mounted())
-        .to_html()
-        .unwrap();
-    assert!(!default.contains("data-livecell-expired-"));
-
-    let html = Layout::new()
-        .expired_notice("Session <ended>", "Reload to continue.", "Reload")
-        .document("expired", &mounted())
-        .to_html()
-        .unwrap();
-    assert!(html.contains("data-livecell-expired-title=\"Session &lt;ended&gt;\""));
-    assert!(html.contains("data-livecell-expired-message=\"Reload to continue.\""));
-    assert!(html.contains("data-livecell-expired-action=\"Reload\""));
+fn runtime_notice_copy_on_the_page_root_follows_the_page_locale() {
+    let mut english = mounted();
+    english.locale = crate::Locale::en();
+    let mut japanese = mounted();
+    japanese.locale = crate::Locale::parse("ja").unwrap();
+    for (page, title, failed, stay) in [
+        (
+            english,
+            "This page has expired",
+            "The action did not complete",
+            "Stay on page",
+        ),
+        (
+            japanese,
+            "This page has expired",
+            "The action did not complete",
+            "Stay on page",
+        ),
+        (mounted(), "页面已失效", "操作没有完成", "留在此页"),
+    ] {
+        let html = Layout::new().document("copy", &page).to_html().unwrap();
+        let root = &html[html.find("<main").unwrap()..];
+        let root = &root[..root.find('>').unwrap()];
+        assert!(
+            root.contains(&format!("data-livecell-expired-title=\"{title}\"")),
+            "{root}"
+        );
+        assert!(
+            root.contains(&format!("data-livecell-command-failed-title=\"{failed}\"")),
+            "{root}"
+        );
+        assert!(
+            root.contains(&format!("data-livecell-guard-stay=\"{stay}\"")),
+            "{root}"
+        );
+        for (notice, items) in NOTICES {
+            for item in *items {
+                let attribute = format!("data-livecell-{notice}-{item}=\"");
+                let value = &root[root.find(&attribute).expect(&attribute) + attribute.len()..];
+                assert!(
+                    !value.starts_with("livecell-"),
+                    "{attribute} fell back to the key"
+                );
+            }
+        }
+        assert!(
+            !root.contains("data-livecell-guard-leave"),
+            "the page root must not declare a leave guard"
+        );
+    }
 }
 
 #[test]

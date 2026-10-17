@@ -16,17 +16,7 @@ fly-edit-heading = Edit { $record }
 fly-view-heading = { $resource } details
 fly-delete-confirm = Delete this { $resource }?
 fly-delete-irreversible = This cannot be undone.
-fly-leave-unsaved-title = You have unsaved changes
-fly-leave-unsaved = If you leave this page, these changes will be lost.
-fly-leave-stay = Stay on page
-fly-leave-discard = Leave
-fly-form-limit-title = Too much to submit at once
 fly-form-limit = This submission is larger than the server accepts in one request. Your input is still on the page. Submit fewer changes at a time, for example by adding detail rows in several steps.
-fly-form-limit-dismiss = OK
-fly-command-failed-title = The action did not complete
-fly-command-failed = The server did not confirm this action, so your changes may not be saved. Your input is still on the page. Check your connection and try again.
-fly-command-failed-retry = Retry
-fly-command-failed-dismiss = Dismiss
 fly-offline = Connection to the server lost
 fly-offline-detail = Reconnecting automatically. Live updates are paused; if a save fails you can retry it. Reload the page if this does not clear.
 

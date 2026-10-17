@@ -142,7 +142,7 @@ Alpine CSP 构建不求值字符串，只解析一个表达式子集。服务端
 | `data-livecell-shortcut='["mod+s"]'` | 写在触发按钮上，window keydown 命中任一绑定时 `preventDefault` 并点击它；`mod` 表示 Meta 或 Ctrl |
 | `data-livecell-tabs` | 写在 tablist 上，方向键（尊重 `aria-orientation`）与 Home/End 移动焦点，带 `aria-keyshortcuts="Delete"` 的页签按 Delete 点击紧邻的关闭按钮 |
 | `data-livecell-reorder="<动作>"` | 写在表格容器上，行带 `draggable="true"`、`data-livecell-reorder-index`、`data-livecell-reorder-key`，drop 时调用 `request.call(动作, [起点, 落点, key])`；拖动中被拖行带 `data-kxed-dragging="true"`，落点行带 `data-kxed-drop-position`，dragleave 与 dragend 时移除 |
-| `data-livecell-guard-leave="<说明>"` | 写在新建与编辑页的表单上，只读页面不写。表单有未确认改动时（live 字段在回执前，非 live 字段在带上它的动作批次回执前，回执之后看服务端的 `data-livecell-guard-active`；命令超时、断线或 fatal 失败不算回执，这些改动一直算未确认，直到同一路径的后续批次收到回执），点击离开本页的链接先作废这次点击，弹出 Modal 样式的确认对话框（`role="alertdialog"`）：标题、说明与按钮文案取 `data-livecell-guard-title`、本属性、`data-livecell-guard-stay` 与 `data-livecell-guard-discard`，缺项用中文缺省。焦点落在主按钮「留在此页」上，Tab 在两个按钮间循环，Esc 与点遮罩等于留下并把焦点还给链接；选「离开」后重放同一个链接，站内导航照常接手。关页签与刷新只能用浏览器原生的 `beforeunload` 提示 |
+| `data-livecell-guard-leave` | 布尔属性，写在新建与编辑页的表单上，只读页面不写。表单有未确认改动时（live 字段在回执前，非 live 字段在带上它的动作批次回执前，回执之后看服务端的 `data-livecell-guard-active`；命令超时、断线或 fatal 失败不算回执，这些改动一直算未确认，直到同一路径的后续批次收到回执），点击离开本页的链接先作废这次点击，弹出 Modal 样式的确认对话框（`role="alertdialog"`，id `lc-livecell-guard`）：文案是 `guard` 一组，按[内置提示的文案](#内置提示的文案)从表单起向上查找。焦点落在主按钮「留在此页」上，Tab 在两个按钮间循环，Esc 与点遮罩等于留下并把焦点还给链接；选「离开」后重放同一个链接，站内导航照常接手。关页签与刷新只能用浏览器原生的 `beforeunload` 提示 |
 
 命令在途时 runtime 立即给 loading 元素（触发按钮、表单或页面根）写 `aria-busy="true"` 与 `data-kxed-busy="true"`，按钮另写 `aria-disabled="true"` 并在结束后恢复原值，不设原生 `disabled`，焦点因此留在按钮上。委托层在 busy 期间吞掉该元素的 click、submit 与 update，页面根 busy 时不发起新的站内导航。外观只在往返超过 `--kxed-delay-busy` 后变化：按钮保持底色与文字，左侧出现 16px 旋转指示；页面根不变暗，视口顶端出现 2px 主色进度条。
 
@@ -194,11 +194,25 @@ Modal、Drawer 与通知要同时动遮罩和面板，或要按书写方向换�
 | 2 | `Accept-Language`，按 q 值从高到低尝试，`q=0` 的范围不用，超过 1024 bytes 整条不用 |
 | 都不在集合里 | `default_locale` |
 
-每个来源独立判定，解析失败或不在集合里就落到下一个来源。协商发生在 mount 之前，`ViewerProfile` 这时还没取到，所以账户里保存的语言不参与协商；要让账户语言生效，登录或改偏好时经 `POST {endpoint}/locale` 或 `locale_set_cookie` 写 `kxed_locale` cookie。首屏 `<html lang>` 写协商结果。N>1 时由接入进程协商、随转发帧带给 owner，owner 只按本机集合复核，不在集合里时回到默认语言。
+每个来源独立判定，解析失败或不在集合里就落到下一个来源。协商发生在 mount 之前，`ViewerProfile` 这时还没取到，所以账户里保存的语言不参与协商，语言跟着浏览器上的 `kxed_locale` cookie 走。用户在界面上切换语言时，`$kxed.setLocale(tag)` 经 `POST {endpoint}/locale` 写这个 cookie。Fly 的内置登录不保存、也不下发账户语言，换一台设备登录时按 `Accept-Language` 协商。应用自己保存账户语言、要它跨设备生效时，在自建登录路由的成功响应里多加一个 `Set-Cookie` 头，值是 `locale_set_cookie(&locale, secure)` 的返回值；facade 里这个函数在 `kxed::plugins::i18n::locale_set_cookie`（要开 `i18n` feature），只开 `livecell` 时直接依赖 `kxed-livecell`，路径是 `kxed_livecell::i18n::locale_set_cookie`。首屏 `<html lang>` 写协商结果。N>1 时由接入进程协商、随转发帧带给 owner，owner 只按本机集合复核，不在集合里时回到默认语言。
 
 render 用 `RenderCtx::t(key)` 与 `t_with(key, args)` 同步取文案，`mount` 里用 `MountCtx::locale()` 读当前语言。组件声明期就要给出的文案写 `Text::msg(key)`，render 时按 page 的 locale 解析；普通字符串原样输出。查不到的 key 依次查 `livecell.i18n.default_locale` 与 `en` 的目录，都没有时原样返回 key，同时计入 `kxed_livecell_i18n_missing_total{locale}`，每种语言第一次缺 key 时写一条 target 为 `kxed::i18n` 的 warn；规则与普通 HTTP 相同，见 [kxed-i18n 的回退规则](../plugins/i18n/catalog/README.md#回退规则)。
 
 `POST {endpoint}/locale` 接收 `{"locale": "zh-CN"}`，只接受集合里的语言，否则回 422；请求体不是合法 JSON 时回 400 `invalid_json`，与 kxed 其他 `Json` 提取器同一形状；成功时写 `kxed_locale` cookie（`HttpOnly`、`SameSite=Lax`、一年有效，与 `kxed_livecell::i18n::locale_set_cookie` 同一写法），响应体的 `remount` 告诉浏览器原地重挂（recovery 开启）还是整页重新加载。浏览器侧入口是 `$kxed.setLocale(tag)`。SDUI 与 Fly 的内置文案与切换控件见 [SDUI 界面语言](SDUI.md#界面语言)。
+
+### 内置提示的文案
+
+runtime 自建的提示共五组，离开守卫见 [Alpine CSP 子集](#alpine-csp-子集) 的属性表，超限对话框见第 6 节，其余见第 7 节。每组的文案项、page root 上的属性与 FTL key 用同一组名字：属性是 `data-livecell-<组>-<项>`，key 是 `livecell-<组>-<项>`。
+
+| 组 | 提示 | 项 |
+|---|---|---|
+| `expired` | page 失效的模态提示 | `title`、`message`、`action` |
+| `guard` | 离开未保存表单的确认对话框 | `title`、`message`、`stay`、`discard` |
+| `limit` | 动作批次超限的对话框 | `title`、`message`、`dismiss` |
+| `command-failed` | 命令没有结论的失败通知 | `title`、`message`、`retry`、`dismiss` |
+| `command-waiting` | 首段期限后的仍在等待通知 | `title`、`message` |
+
+`Layout::document` 按 page 协商出的 locale 从 engine 内置目录（en 与 zh-CN）取这五组文案，全部写到 page root 上；目录没有的语言写英文，与 runtime 自带的英文缺省一致，不用 Fly、只用 runtime 或 SDUI 的页面因此同样随页面语言。每一项单独查找：从提示的起点元素向上找最近一个写了该属性的祖先，找不到时用 page root 上的值，`expired` 只看 page root。要特化某一处提示时，在更近的祖先上写同名属性，只写需要换的那几项；要换全站文案时，用 `Layout::with_document` 改写 page root（名为 `main` 的 slot）上的属性。原地重挂切换语言时 page root 不重新渲染，这组属性在下一次整页加载后才换成新语言。
 
 ### 资产交付
 
@@ -450,7 +464,7 @@ runtime 调用组件代码的每个入口都截住 panic，panic 不会穿出 ru
 
 非 live 字段随表单提交：没有 `.live()` 的字段控件带 `data-livecell-bind="field:<路径>"`，disabled 时不带，与 `livecell.recovery` 开关无关，敏感字段同样带。click、submit 与 `on(...)` 动作发出调用时，浏览器在触发元素所在的 `<form>` 里收集这些控件，没有 `<form>` 时在整个 page 根里收集，Modal、Drawer、Wizard 各步与筛选表单都在其中。只收集用户改过的控件：当前值与服务端渲染值不同，或控件冒泡过 input、change 事件（`type="hidden"` 的值载体只能这样判断）；没碰过的字段服务端已有同一取值。服务端不知道这些值，morph 因此保留冒泡过事件的非 live hidden 载体在浏览器里的 `value`，同页 live 字段的往返不会把它打回渲染值；可见控件的值本来就不受 `value` 属性 patch 影响。取值按 7.2 第 5 条的形状规则读绝对值，同一绑定的单选组与 `data-livecell-value="array"` 勾选框组读成一个值。这些值排在批次的字段更新最前，待发送的 live 值与 `$set` 暂存覆盖同一路径，服务端先应用更新再执行调用，提交面因此拿到页面上的值。命令成功回执后，取值与送出时相同的控件不再算改过，同页之后的动作不重发它们；回执前又被改过的控件照常再发。8.3 的重挂抓取不读这组值，敏感字段不进重挂回放。
 
-动作批次计入服务端单条消息的上限：字段更新条数加 1 条调用不超过 capability 的 `limits.operations`（默认 128），`{ updates, params, metadata }` 的 JSON 不超过 `limits.request_bytes` 的 3/4（默认 48 KiB，余下的留给信封）。runtime 在首屏（Alpine 初始化、transport 启动之前）取一次 capability，与命令期限共用这一次 GET；在它有结论之前发起的动作批次先等它（至多 capability 的 8 s 期限，等待期间同一触发元素只排一次），取不到时按默认值判断，之后的批次在后台再取、不再等待。应用调低的 `limits.operations` 与 `request_bytes` 因此从第一个批次起生效。超限的批次在浏览器里整批拒绝，不发给服务端：派发 `livecell:error`（`Error`，message 带实际条数、字节数与上限），并弹出 Modal 样式的提示（`role="alertdialog"`，id `lc-livecell-limit`），标题、说明与按钮文案取触发元素最近的 `data-livecell-limit-message` 祖先上的 `data-livecell-limit-title`、本属性与 `data-livecell-limit-dismiss`，缺项用中文缺省，Fly 的新建与编辑页随页面语言写入。输入、待发送的 live 值与 `$set` 暂存都留在页面上，离开守卫照旧生效；Repeater 行数或长文本超出上限时，应用应把表单拆成几次保存。
+动作批次计入服务端单条消息的上限：字段更新条数加 1 条调用不超过 capability 的 `limits.operations`（默认 128），`{ updates, params, metadata }` 的 JSON 不超过 `limits.request_bytes` 的 3/4（默认 48 KiB，余下的留给信封）。runtime 在首屏（Alpine 初始化、transport 启动之前）取一次 capability，与命令期限共用这一次 GET；在它有结论之前发起的动作批次先等它（至多 capability 的 8 s 期限，等待期间同一触发元素只排一次），取不到时按默认值判断，之后的批次在后台再取、不再等待。应用调低的 `limits.operations` 与 `request_bytes` 因此从第一个批次起生效。超限的批次在浏览器里整批拒绝，不发给服务端：派发 `livecell:error`（`Error`，message 带实际条数、字节数与上限），并弹出 Modal 样式的提示（`role="alertdialog"`，id `lc-livecell-limit`），文案是 `limit` 一组，按[内置提示的文案](#内置提示的文案)从触发元素起向上查找，Fly 的新建与编辑页只把说明换成提到明细行的后台版本。输入、待发送的 live 值与 `$set` 暂存都留在页面上，离开守卫照旧生效；Repeater 行数或长文本超出上限时，应用应把表单拆成几次保存。
 
 HTML text、attribute、URL 和 JSON script context 分别 escape，不能共用一个不区分上下文的 escape 函数。当前 `LiveComponent::event` 和 `query` 显式匹配 `ComponentEvent.target`；target、params 和 metadata 都来自不可信 request，未识别的 operation 必须由 component handler 明确拒绝。声明式 action registry 不属于当前底座公开 API，底座也不把任意字符串反射成 Rust 方法。
 
@@ -499,13 +513,15 @@ page 无法再与服务端对齐时，runtime 按命令结论收口，只看 `ev
 | HTTP 409（revision 分叉），或 WebSocket connect 回执的命令错误 `code` 为 `revision_conflict` | 发起一次重挂换成与服务端一致的新 page。connect 的分叉若来自握手期间经 HTTP 在途或已结算的命令（在途命令未结算，或本地 revision 已不同于握手所带值），先等该命令结算再带最新 revision 重新握手，同一次连接最多重试 3 次，仍冲突才重挂 |
 | 重挂预算耗尽（60 s 内 3 次结构性失败） | 除 `livecell:error` 外派发 `livecell:expired`（`reason: "remount"`）。重挂由服务端 `MountReason::Remount` 保护，重发安全：429、502、503、504、网络中断（重挂 POST 立即失败，不等命令期限）与命令超时都只说明暂时到不了服务端，不计入预算，以响应的 `Retry-After` 为下限、再叠加从 0.5 s 起翻倍的 full jitter 退避（合计封顶 30 s）持续重挂，服务或网络恢复后页面自行恢复。退避期内 WebSocket 以旧 page token 重连得到的 Remount 信号、命令回执里的 Remount 信号与其他重挂请求只等这次退避到期后的重挂结论，不提前发送。结构性失败之间的重试退避同样带抖动 |
 
-`livecell:expired` 是可取消事件，`detail` 为 `{ reason }`。未被 `preventDefault` 时，runtime 在 `<body>` 末尾挂一个 `role="alertdialog"`、`aria-modal="true"` 的提示（class `kxed-expired`，样式在 `livecell.css`），给 page root 加 `inert`，把焦点移到唯一的「重新加载」按钮，按钮执行 `location.reload()`；Esc 不关闭提示，Tab 停在按钮上。同一页面多次派发只挂一个提示。默认文案为中文，`Layout::expired_notice(title, message, action)` 把覆盖文案写进 page root 的 `data-livecell-expired-title`、`data-livecell-expired-message` 与 `data-livecell-expired-action`。应用在监听器里 `preventDefault` 即接管自己的 UI。断线重连中的页面不显示该提示，仍由 `[data-livecell-offline]` 表达。
+`livecell:expired` 是可取消事件，`detail` 为 `{ reason }`。未被 `preventDefault` 时，runtime 在 `<body>` 末尾挂一个 `role="alertdialog"`、`aria-modal="true"` 的提示（class `kxed-expired`，样式在 `livecell.css`），给 page root 加 `inert`，把焦点移到唯一的「重新加载」按钮，按钮执行 `location.reload()`；Esc 不关闭提示，Tab 停在按钮上。同一页面多次派发只挂一个提示。文案是 `expired` 一组，只读 page root（见[内置提示的文案](#内置提示的文案)）。应用在监听器里 `preventDefault` 即接管自己的 UI。断线重连中的页面不显示该提示，仍由 `[data-livecell-offline]` 表达。
 
-`event` 命令（动作批次、字段更新与 `request.post`）没有得到服务端结论时，runtime 默认给出可见反馈。没有结论指命令超时（`LivecellTimeoutError`）、强制 `websocket(...)` 的命令断线（`LivecellDisconnectedError`）、不触发上表收口的 HTTP 错误状态（如 500、503、413），以及 2xx 却不是 JSON 的应答；带 `error` 的命令错误回执由页面自己渲染，401、403、`page_gone` 与 409 按上表收口，都不提示。runtime 先派发可取消的 `livecell:command-failed`（`detail` 为 `{ target, error }`），未被 `preventDefault` 时在 `<body>` 末尾挂一个通知样式的 danger 提示（`id="lc-livecell-failed"`，`role="alert"`，样式在 `notification.css`，不抢焦点），同一时刻只留最近一次失败。
+`event` 命令（动作批次、字段更新与 `request.post`）没有得到服务端结论时，runtime 默认给出可见反馈。没有结论指命令超时（`LivecellTimeoutError`）、强制 `websocket(...)` 的命令断线（`LivecellDisconnectedError`）、不触发上表收口的 HTTP 错误状态（如 500、503、413），以及 2xx 却不是 JSON 的应答；带 `error` 的命令错误回执由页面自己渲染，401、403、`page_gone` 与 409 按上表收口，都不提示。runtime 先派发可取消的 `livecell:command-failed`（`detail` 为 `{ target, error }`），未被 `preventDefault` 时在页面的通知栈里挂一条通知样式的 danger 提示（`id="lc-livecell-command-failed"`，class `kxed-command-failed`，`role="alert"`，样式在 `notification.css`，不抢焦点），同一时刻只留最近一条命令的提示。通知栈是 `#lc-livecell-notifications` 里已有的 `.kxed-notifications`，还没有服务端通知时 runtime 在那里建一个同 class 的栈，Layout 去掉了通知区时建在 `<body>` 末尾；runtime 自建的通知带 `data-livecell-runtime`，服务端 morph 通知区后原样放回栈里，与服务端通知排在一起而不是另起一摞。
 
-提示带「重试」与关闭两个按钮：重试把同一命令以原 `event_id` 重新排队，超时的命令若已在服务端执行，服务端按 `event_id` 回放原结果而不重复执行；同一 target 的后续命令收到回执、站内导航换页或点关闭时提示收起。标题、说明与按钮文案取触发元素最近的 `data-livecell-failed-message` 祖先（没有时取 page root 里第一个带它的元素）上的 `data-livecell-failed-title`、本属性、`data-livecell-failed-retry` 与 `data-livecell-failed-dismiss`，缺项用中文缺省，Fly 的 Panel 骨架随页面语言写入。输入、未保存标记与离开守卫照旧保留。
+提示带「重试」与关闭两个按钮：重试把同一命令以原 `event_id` 重新排队，超时的命令若已在服务端执行，服务端按 `event_id` 回放原结果而不重复执行；同一 target 的后续命令收到回执、站内导航换页或点关闭时提示收起，收起与服务端删掉的通知播放同一段离场动画（`data-state="leaving"`），减少动态效果时直接移除。文案是 `command-failed` 一组，从触发元素起向上查找。输入、未保存标记与离开守卫照旧保留。
 
-`[data-livecell-offline]` 元素只在已建立的 WebSocket 断开之后、重连握手完成之前显示；首屏握手之前不算断线，降级为 HTTP-only 后仍按断线显示，直到某次重连成功。Fly 的 Panel 骨架在页面顶部放一条这样的断线提示条（`.kxed-fly-offline`，内含 warning `Alert`，贴住视口顶端），说明正在自动重连、实时更新已暂停，长时间没有恢复时刷新页面。
+`event` 命令过了 8 s 的首段期限仍没有结论时（发出后 8.5 s，晚半秒避开期限到点时正好结算的命令），在同一位置先挂一条 info 级的「仍在等待服务器响应」（`id="lc-livecell-command-waiting"`，class `kxed-command-waiting`，`role="status"`，文案是 `command-waiting` 一组），触发元素保持原来的忙碌态；命令收到回执时它收起，没有结论时由上面的失败提示替换。服务端冻结（进程暂停、网络黑洞）时失败结论出现的时刻由下文的命令期限决定：WebSocket 连接正常但收不到接收确认时，8 s 后改走 POST，POST 首段再计 8 s，重放段等到 `max(8 s, 预算剩余)`，结论在 `max(24 s, 2 × command_timeout_ms + 2 s)` 时出现，默认 42 s；capability 还没取到时按固定节拍是 24 s。已经断线、改走 HTTP-only 的命令没有 WebSocket 段，结论在 `max(16 s, 2 × command_timeout_ms + 2 s)` 时出现。
+
+`[data-livecell-offline]` 元素只在已建立的 WebSocket 断开超过 1 s 之后、重连握手完成之前显示；1 s 内重连成功的短暂断线不显示，首屏握手之前不算断线，降级为 HTTP-only 后仍按断线显示，直到某次重连成功。Fly 的 Panel 骨架放一条这样的断线提示条（`.kxed-fly-offline`，内含 warning `Alert`），它是视口底部居中的覆盖层，不占文档流、不挡顶栏，显隐时淡入淡出，说明正在自动重连、实时更新已暂停，长时间没有恢复时刷新页面。
 
 WebSocket 连接的每一回合复查认证。服务端 push 路径（含 lag 回执）对同一连接至多每秒查一次认证存储，间隔内只检查凭据本地过期时刻；keepalive 与客户端命令仍逐次查存储，撤销最迟在下一个间隔或 keepalive 生效。认证已失效（凭据过期或会话被撤销）时，服务端先写一条回显 page、revision 与最近一条命令 `event_id` 的 `unauthorized` 命令错误再关闭连接；认证存储不可用时只关闭连接，浏览器按断线退避重连。AuthPlugin 在非 required 路径上把认证存储故障的 guard 标为不可用（见 [`AUTH.md`](AUTH.md)）时，host adapter 不为该 guard 构造匿名 viewer：HTTP 命令、首屏与上传回带 `Retry-After` 的 503，WebSocket 首帧按存储不可用关闭连接，已登录用户不会因 viewer 不符得到 403 而整页重载。connect 的凭据相符而 revision 与服务端不一致时回 `revision_conflict` 后关闭。经 WebSocket 发出的 navigate 目标不存在或被拒时回一条 `code` 为 `not_found` 或 `forbidden` 的命令错误，只让该命令失败，连接与当前 page 保持可用。
 

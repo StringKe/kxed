@@ -3,6 +3,9 @@
 // 通知只经 engine 的 livecell-notifications 目标投递，其他 morph 目标不扫描。
 const NOTIFICATIONS = 'livecell-notifications'
 const LEAVING = '.kxed-notification[data-livecell-key]'
+const STACK = '.kxed-notifications'
+// runtime 自建的通知不在服务端 HTML 里：morph 摘掉后原样放回通知栈。
+const RUNTIME = '.kxed-notification[data-livecell-runtime]'
 const KEY = /data-livecell-key="([^"]*)"/g
 const ENTITY = /&(amp|quot|#39|lt|gt);/g
 const ENTITIES: Record<string, string> = { '&amp;': '&', '&quot;': '"', '&#39;': "'", '&lt;': '<', '&gt;': '>' }
@@ -50,7 +53,8 @@ function leave(node: HTMLElement) {
 export function holdLeaving(target: string, element: Element, html: string): () => void {
   if (target !== NOTIFICATIONS) return () => {}
   const candidates = Array.from(element.querySelectorAll<HTMLElement>(LEAVING))
-  if (candidates.length === 0) return () => {}
+  const owned = Array.from(element.querySelectorAll<HTMLElement>(RUNTIME))
+  if (candidates.length === 0 && owned.length === 0) return () => {}
   const kept = keysIn(html)
   const held: Held[] = []
   const holding = new Set<Element>()
@@ -73,5 +77,33 @@ export function holdLeaving(target: string, element: Element, html: string): () 
       void node.offsetHeight
       node.style.height = '0px'
     }
+    const detached = owned.filter((node) => !node.isConnected)
+    if (detached.length && element.isConnected) stackIn(element).append(...detached)
   }
+}
+
+function stackIn(area: Element) {
+  const stack = area.querySelector(STACK)
+  if (stack) return stack
+  const created = document.createElement('section')
+  created.className = 'kxed-notifications'
+  area.append(created)
+  return created
+}
+
+/** runtime 自建通知挂进页面已有的通知栈，没有时在 engine 通知区（再没有时在 body）里建一个同 class 的栈。 */
+export function notificationStack(): Element | null {
+  const body = document.body
+  if (!body) return null
+  return stackIn(document.getElementById('lc-' + NOTIFICATIONS) ?? body)
+}
+
+/** 收起 runtime 自建通知：与服务端删掉的通知同一段离场动画，时长为 0 时直接移除。 */
+export function dismissNotification(node: HTMLElement) {
+  if (!leave(node)) {
+    node.remove()
+    return
+  }
+  void node.offsetHeight
+  node.style.height = '0px'
 }

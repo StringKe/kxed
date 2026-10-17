@@ -61,7 +61,10 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
         },
       },
     )
-    this.failureNotice = new FailureNotice((command) => void this.pump.enqueue(command).catch(() => {}))
+    this.failureNotice = new FailureNotice(
+      (command) => void this.pump.enqueue(command).catch(() => {}),
+      (eventId) => this.pump.has(eventId),
+    )
     this.pump = new CommandPump(
       hooks,
       this.transports,
@@ -69,7 +72,14 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
       (command, id) => this.envelope(command, id),
       (command, error) => this.failureNotice.show(command, error),
     )
-    hooks.core('message.completed', (detail) => this.failureNotice.settled((detail as { target: string }).target))
+    hooks.core('message.sent', (detail) => {
+      const active = this.pump.pending((detail as { event_id: string }).event_id)
+      if (active) this.failureNotice.sent(active)
+    })
+    hooks.core('message.completed', (detail) => {
+      const { target, eventId } = detail as { target: string; eventId: string }
+      this.failureNotice.settled(target, eventId)
+    })
     hooks.core('page.changed', () => this.failureNotice.close())
     this.remountController = new RemountController({
       hooks,

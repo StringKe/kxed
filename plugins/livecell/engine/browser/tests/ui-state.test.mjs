@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
-import { KxedUiState } from '../dom/ui-state.ts'
+import { KxedUiState, OFFLINE_DELAY_MS } from '../dom/ui-state.ts'
 import { KxedHooks } from '../extensions/hooks.ts'
 import { FIELD, guardedPage } from './support/guarded-page.mjs'
 
@@ -51,6 +51,7 @@ test('UI state coalesces DOM writes into animation frames', () => {
       return null
     },
   }
+  const timers = new Map()
   globalThis.window = {
     Alpine: { morph() {}, magic() {} },
     addEventListener(name, handler) {
@@ -59,6 +60,18 @@ test('UI state coalesces DOM writes into animation frames', () => {
     dispatchEvent() {
       return true
     },
+    setTimeout(callback, ms) {
+      timers.set(timers.size + 1, { callback, ms })
+      return timers.size
+    },
+    clearTimeout(id) {
+      timers.delete(id)
+    },
+  }
+  const elapse = () => {
+    const due = [...timers.values()]
+    timers.clear()
+    for (const { callback } of due) callback()
   }
   globalThis.requestAnimationFrame = (callback) => {
     frames.push(callback)
@@ -90,6 +103,18 @@ test('UI state coalesces DOM writes into animation frames', () => {
   assert.equal(loading.hidden, true)
 
   windowListeners.get('livecell:disconnected')()
+  assert.equal(frames.length, 0, 'a disconnect shorter than the delay changes nothing')
+  windowListeners.get('livecell:connected')()
+  frames.shift()(0)
+  elapse()
+  assert.equal(offline.hidden, true)
+
+  windowListeners.get('livecell:disconnected')()
+  assert.deepEqual(
+    [...timers.values()].map(({ ms }) => ms),
+    [OFFLINE_DELAY_MS],
+  )
+  elapse()
   frames.shift()(0)
   assert.equal(offline.hidden, false)
   windowListeners.get('livecell:connected')()
@@ -158,7 +183,7 @@ for (const [kind, dataset, outgoing] of [
     const link = new FakeElement()
     link.href = 'http://localhost/notes'
     assert.equal(click(link).defaultPrevented, true)
-    assert.ok(page.body.children.find((child) => child.id === 'lc-livecell-leave'))
+    assert.ok(page.body.children.find((child) => child.id === 'lc-livecell-guard'))
     page.body.children[0].find('kxed-color-primary').listeners.get('click')()
 
     hooks.emit('message.sent', { ...outgoing, event_id: 'retry' })
@@ -172,7 +197,8 @@ function unsavedForm() {
   const harness = guardedPage()
   const { FakeElement, documentListeners, page, flush, field } = harness
   page.guard = new FakeElement({
-    livecellGuardLeave: 'Your changes will be lost.',
+    livecellGuardLeave: '',
+    livecellGuardMessage: 'Your changes will be lost.',
     livecellGuardTitle: 'Unsaved changes',
     livecellGuardStay: 'Stay',
     livecellGuardDiscard: 'Leave',
@@ -182,7 +208,7 @@ function unsavedForm() {
   link.parent = page.guard
   documentListeners.get('input')({ target: field(page.guard) })
   flush()
-  const dialog = () => page.body.children.find((child) => child.id === 'lc-livecell-leave') ?? null
+  const dialog = () => page.body.children.find((child) => child.id === 'lc-livecell-guard') ?? null
   return { ...harness, link, dialog }
 }
 

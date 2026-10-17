@@ -89,6 +89,11 @@
   min-width: 0;
 }
 
+/* 右侧控件宽度固定，窄屏时由左侧的面包屑换行或截断让出空间。 */
+.kxed-panel-topbar-end {
+  flex: none;
+}
+
 /* 折叠按钮是 Mantine subtle ActionIcon：无边框，悬停才出底色，与顶栏其他控件同高。 */
 .kxed-panel-toggle {
   display: inline-flex;

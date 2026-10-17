@@ -1,9 +1,12 @@
 import { KxedHooks } from '../extensions'
 import type { WireMessage } from '../protocol'
 import { ModalDialog } from './modal-dialog'
+import { noticeText } from './notice-text'
 
 const GUARD = '[data-livecell-guard-leave]'
 const FIELD = '[data-livecell-model],[data-livecell-bind]'
+// 断开超过这么久才显示断线提示：重连握手通常在这之内完成，短暂断线不让提示条闪一下。
+export const OFFLINE_DELAY_MS = 1000
 
 export class KxedUiState {
   private readonly pending = new Map<string, string>()
@@ -14,9 +17,10 @@ export class KxedUiState {
   private readonly guarded = new Set<string>()
   // 只在已建立的连接断开后成立：首屏握手之前不算断线，断线提示不会在每次加载时闪一下。
   private offline = false
+  private offlineTimer = 0
   private leaveGuarded = false
   private leaveConfirmed = false
-  private readonly leaveDialog = new ModalDialog('lc-livecell-leave')
+  private readonly leaveDialog = new ModalDialog('lc-livecell-guard')
   private readonly beforeUnload = (event: BeforeUnloadEvent) => {
     event.preventDefault()
     event.returnValue = ''
@@ -52,13 +56,13 @@ export class KxedUiState {
     if (!link || !this.leaves(link, event as MouseEvent) || !this.unsaved()) return
     event.preventDefault()
     event.stopImmediatePropagation()
-    const text = document.querySelector<HTMLElement>(GUARD)?.dataset ?? {}
+    const text = noticeText('guard', document.querySelector(GUARD))
     this.leaveDialog.show(
-      text.livecellGuardTitle || '有未保存的修改',
-      text.livecellGuardLeave || '离开此页后，这些修改将丢失。',
+      text.title,
+      text.message,
       [
-        { label: text.livecellGuardDiscard || '离开', className: 'kxed-color-default kxed-button-outlined', run: () => this.leave(link) },
-        { label: text.livecellGuardStay || '留在此页', className: 'kxed-color-primary' },
+        { label: text.discard, className: 'kxed-color-default kxed-button-outlined', run: () => this.leave(link) },
+        { label: text.stay, className: 'kxed-color-primary' },
       ],
       link,
     )
@@ -129,7 +133,15 @@ export class KxedUiState {
   }
 
   private connection(offline: boolean) {
-    this.offline = offline
+    window.clearTimeout(this.offlineTimer)
+    if (offline) {
+      this.offlineTimer = window.setTimeout(() => {
+        this.offline = true
+        this.render()
+      }, OFFLINE_DELAY_MS)
+      return
+    }
+    this.offline = false
     this.render()
   }
 

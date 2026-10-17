@@ -102,9 +102,9 @@ test('an expired page shows an accessible notice and moves focus to the reload b
   const message = notice.find('kxed-expired-message')
   assert.equal(notice.getAttribute('aria-labelledby'), title.id)
   assert.equal(notice.getAttribute('aria-describedby'), message.id)
-  assert.equal(title.textContent, '页面已失效')
+  assert.equal(title.textContent, 'This page has expired', 'without page copy the built-in English applies')
   const reload = notice.find('kxed-expired-reload')
-  assert.equal(reload.textContent, '重新加载')
+  assert.equal(reload.textContent, 'Reload')
   assert.equal(reload.className, 'kxed-button kxed-color-primary kxed-expired-reload', 'the exit is a primary SDUI button')
   assert.equal(focused, reload)
   assert.equal(root.getAttribute('inert'), '', 'the dead page no longer takes input')
@@ -130,13 +130,13 @@ test('the reload button reloads the page and Escape does not dismiss the notice'
 })
 
 test('text on the page root overrides the built-in copy', () => {
-  const { body } = bootDocument({ livecellExpiredTitle: 'Session ended', livecellExpiredMessage: 'Reload to continue.', livecellExpiredAction: 'Reload' })
+  const { body } = bootDocument({ livecellExpiredTitle: '页面已失效', livecellExpiredMessage: '请重新加载页面。', livecellExpiredAction: '重新加载' })
   announceExpired('gone')
   const [notice] = notices(body)
 
-  assert.equal(notice.find('kxed-expired-title').textContent, 'Session ended')
-  assert.equal(notice.find('kxed-expired-message').textContent, 'Reload to continue.')
-  assert.equal(notice.find('kxed-expired-reload').textContent, 'Reload')
+  assert.equal(notice.find('kxed-expired-title').textContent, '页面已失效')
+  assert.equal(notice.find('kxed-expired-message').textContent, '请重新加载页面。')
+  assert.equal(notice.find('kxed-expired-reload').textContent, '重新加载')
 })
 
 test('an application that prevents the default keeps its own UI', () => {

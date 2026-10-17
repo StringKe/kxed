@@ -63,8 +63,17 @@ class FakeNode {
     this.parentElement = null
   }
   querySelectorAll(selector) {
-    assert.equal(selector, '.kxed-notification[data-livecell-key]')
-    return this.children.flatMap((child) => [...(child.key ? [child] : []), ...child.querySelectorAll(selector)])
+    const matches = { '.kxed-notification[data-livecell-key]': (node) => node.key, '.kxed-notification[data-livecell-runtime]': (node) => node.runtime }[selector]
+    assert.ok(matches, selector)
+    return this.children.flatMap((child) => [...(matches(child) ? [child] : []), ...child.querySelectorAll(selector)])
+  }
+  querySelector(selector) {
+    assert.equal(selector, '.kxed-notifications')
+    for (const child of this.children) {
+      const found = child.stack ? child : child.querySelector(selector)
+      if (found) return found
+    }
+    return null
   }
 }
 
@@ -144,6 +153,17 @@ test('leaving notifications keep their order and stay above a notification that 
     run.nodes.map((node) => node.dataset.state),
     ['leaving', 'leaving', undefined],
   )
+})
+
+test('a runtime notice in the stack is put back after the server morphs the notifications', () => {
+  const { root, list, first, second } = notificationsPage('0.2s')
+  list.stack = true
+  const notice = new FakeNode()
+  notice.runtime = true
+  list.append(notice)
+  new KxedHooks().morph('livecell-notifications', root, only('a', 'b'))
+  assert.deepEqual(list.children, [first, second, notice])
+  assert.equal(notice.dataset.state, undefined, 'the runtime notice does not start leaving')
 })
 
 test('other morph targets are not scanned for leaving notifications', () => {

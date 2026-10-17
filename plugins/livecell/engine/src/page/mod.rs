@@ -43,15 +43,17 @@ pub struct Layout {
     head_transforms: Vec<HeadTransform>,
     body_transforms: Vec<BodyTransform>,
     document_transforms: Vec<DocumentTransform>,
-    expired_notice: Option<ExpiredNotice>,
 }
 
-#[derive(Clone)]
-struct ExpiredNotice {
-    title: String,
-    message: String,
-    action: String,
-}
+/// browser runtime 自建的提示与各自的文案项。属性 `data-livecell-<提示>-<项>`、FTL key
+/// `livecell-<提示>-<项>` 与浏览器缺省共用这组名字；更近的祖先写同名属性即覆盖单项。
+const NOTICES: &[(&str, &[&str])] = &[
+    ("expired", &["title", "message", "action"]),
+    ("guard", &["title", "message", "stay", "discard"]),
+    ("limit", &["title", "message", "dismiss"]),
+    ("command-failed", &["title", "message", "retry", "dismiss"]),
+    ("command-waiting", &["title", "message"]),
+];
 
 impl Layout {
     pub fn new() -> Self {
@@ -67,7 +69,6 @@ impl Layout {
             head_transforms: Vec::new(),
             body_transforms: Vec::new(),
             document_transforms: Vec::new(),
-            expired_notice: None,
         }
     }
 
@@ -107,21 +108,6 @@ impl Layout {
     /// 把当前生效的资产导出到目录，必须在 `override_assets_from` 之后调用。
     pub fn publish_assets_to(&self, dir: &Path) -> Result<AssetPublishReport, AssetDirError> {
         self.assets.publish_to_dir(dir)
-    }
-
-    /// 覆盖 page 失效后浏览器内置提示的标题、说明与重新加载按钮文案。
-    pub fn expired_notice(
-        mut self,
-        title: impl Into<String>,
-        message: impl Into<String>,
-        action: impl Into<String>,
-    ) -> Self {
-        self.expired_notice = Some(ExpiredNotice {
-            title: title.into(),
-            message: message.into(),
-            action: action.into(),
-        });
-        self
     }
 
     pub fn with_html<F>(mut self, transform: F) -> Self
@@ -166,11 +152,12 @@ impl Layout {
         if let Some(guard) = &mounted.guard {
             main = main.attribute("data-livecell-guard", guard);
         }
-        if let Some(notice) = &self.expired_notice {
-            main = main
-                .attribute("data-livecell-expired-title", &notice.title)
-                .attribute("data-livecell-expired-message", &notice.message)
-                .attribute("data-livecell-expired-action", &notice.action);
+        let catalog = crate::i18n::builtin();
+        for (notice, items) in NOTICES {
+            for item in *items {
+                let text = catalog.message(&mounted.locale, &format!("livecell-{notice}-{item}"));
+                main = main.attribute(format!("data-livecell-{notice}-{item}"), text);
+            }
         }
         let notifications = Slot::new("notifications", "div", Html::default())
             .attribute("id", "lc-livecell-notifications")

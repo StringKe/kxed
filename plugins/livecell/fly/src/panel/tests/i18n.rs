@@ -87,17 +87,13 @@ async fn resource_pages_render_built_in_texts_in_the_negotiated_locale() {
     assert!(html.contains(">Cancel<"), "{html}");
 }
 
-/// Panel 骨架带一条首屏隐藏的断线提示条，并在根上写好命令失败通知的文案，两者都跟随 page locale。
+/// Panel 骨架带一条首屏隐藏、跟随 page locale 的断线提示条；命令失败通知的文案由 page root 给出，骨架不再重复写。
 #[tokio::test]
-async fn the_panel_shell_carries_the_offline_banner_and_failure_copy() {
+async fn the_panel_shell_carries_the_offline_banner_and_no_failure_copy() {
     let (runtime, viewer) = localized_notes();
-    for (locale, offline, failed) in [
-        (zh(), "与服务器的连接已中断", "操作没有完成"),
-        (
-            Locale::en(),
-            "Connection to the server lost",
-            "The action did not complete",
-        ),
+    for (locale, offline) in [
+        (zh(), "与服务器的连接已中断"),
+        (Locale::en(), "Connection to the server lost"),
     ] {
         let page = runtime
             .mount_localized("/admin/notes/create", None, viewer.clone(), None, locale)
@@ -110,16 +106,7 @@ async fn the_panel_shell_carries_the_offline_banner_and_failure_copy() {
         assert!(tag.contains("data-livecell-offline"), "{tag}");
         assert!(tag.contains(" hidden"), "{tag}");
         assert!(html.contains(offline), "{html}");
-        assert!(
-            html.contains(&format!("data-livecell-failed-title=\"{failed}\"")),
-            "{html}"
-        );
-        for copy in ["message", "retry", "dismiss"] {
-            assert!(
-                html.contains(&format!("data-livecell-failed-{copy}=")),
-                "{html}"
-            );
-        }
+        assert!(!html.contains("data-livecell-command-failed-"), "{html}");
     }
 }
 

@@ -126,7 +126,7 @@ MySQL 上 MapReduce 扩到 10 个进程只有 1.93 倍，原因见 [已知问题
 
 S18 与 S23 的倍率低是因为 10 个进程共用同一个外部服务，倍率反映的是那台 Redis 或 PostgreSQL 的上限。
 
-浏览器 runtime（S22，[`2ea088fd` 本机记录](verification/2026-09-29-browser-local.md)，2026-09-29，headless Chrome）：点击到 DOM 更新 p50 9.7ms、p99 18.5ms，其中 morph 本身 p50 0.2ms，其余是等下一个动画帧；runtime.js 未压缩 95,218 B，gzip 后 28,124 B，这是 `2ea088fd` 上的体积；最近一次 browser-regression 在 [命名第 f 批记录](verification/2026-10-16-a0082c6e-naming-f.md#结果)里量得未压缩 124,182 B，预算见 [BENCH 第 3.9 节](BENCH.md#39-性能面) 的 S22。
+浏览器 runtime（S22，[`2ea088fd` 本机记录](verification/2026-09-29-browser-local.md)，2026-09-29，headless Chrome）：点击到 DOM 更新 p50 9.7ms、p99 18.5ms，其中 morph 本身 p50 0.2ms，其余是等下一个动画帧；runtime.js 未压缩 95,218 B，gzip 后 28,124 B，这是 `2ea088fd` 上的体积；最近一次 browser-regression 在 [命名第 h 批记录](verification/2026-10-17-0b371a0c-naming-h.md#runtime-体积与-morph-比值)里量得未压缩 129,014 B，预算见 [BENCH 第 3.9 节](BENCH.md#39-性能面) 的 S22。
 
 ### 3.5 单实例基线
 

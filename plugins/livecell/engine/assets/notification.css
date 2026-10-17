@@ -92,30 +92,35 @@
   outline-offset: var(--kxed-focus-offset-inset);
 }
 
-/* runtime 自建的命令失败通知：结构与 SDUI 通知相同，样式只用 runtime 自带的这份 CSS，没有装 SDUI 的页面也能显示。 */
-.kxed-command-failed-content {
+/* runtime 自建的命令失败与仍在等待通知：结构与 SDUI 通知相同，样式只用 runtime 自带的这份 CSS，没有装 SDUI 的页面也能显示。
+   它们直接挂在栈里；SDUI 的栈自身 gap 为 0、按分区留间距，这里补上与分区相同的间距。 */
+.kxed-notification-stack > .kxed-notification[data-livecell-runtime]:not(:first-child) {
+  margin-top: var(--kxed-space-3);
+}
+
+.kxed-command-notice-content {
   display: grid;
   min-width: 0;
   gap: var(--kxed-space-half);
   padding-block: var(--kxed-space-1);
 }
 
-.kxed-command-failed-title,
-.kxed-command-failed-message {
+.kxed-command-notice-title,
+.kxed-command-notice-message {
   margin: 0;
   overflow-wrap: anywhere;
 }
 
-.kxed-command-failed-title {
+.kxed-command-notice-title {
   color: var(--kxed-bright);
   font-weight: var(--kxed-font-weight-medium);
 }
 
-.kxed-command-failed-message {
+.kxed-command-notice-message {
   color: var(--kxed-muted);
 }
 
-.kxed-command-failed-actions {
+.kxed-command-notice-actions {
   display: flex;
   gap: var(--kxed-space-2);
   margin-top: var(--kxed-space-2);

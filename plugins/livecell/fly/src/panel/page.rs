@@ -4,13 +4,16 @@ use kxed_livecell_sdui::{
     Alert, Breadcrumb, ComponentBox, ComponentEvent, ComponentFuture, EventCtx, Html,
     LiveComponent, LiveError, LiveResult, LiveResultExt, Locale, MountCtx, Navigation, PanelLayout,
     QueryCtx, RenderCtx, ResolvedNavigation, ResultView, SchemaRender, Script, StateAttrs, Style,
-    TopicMessage, Viewer, ViewerProfile,
+    TopicMessage, Viewer, ViewerProfile, WarnWindow,
 };
 use serde_json::Value;
 use std::future::Future;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 const ACCESS_DENIED: &str = "fly-panel-denied";
+
+/// 资料来源故障时每次 mount 都会走到这里，逐条 warn 会让日志量随页面打开速率增长。
+static PROFILE_FAILURES: LazyLock<WarnWindow> = LazyLock::new(WarnWindow::default);
 
 pub(super) struct PanelPage {
     shared: Arc<Shared>,
@@ -118,7 +121,15 @@ impl LiveComponent for PanelPage {
         self.profile = match self.shared.access.profile(ctx.viewer()).await {
             Ok(profile) => profile,
             Err(error) => {
-                tracing::warn!(panel = %self.shared.id, %error, "Fly panel viewer profile unavailable, rendering an empty profile");
+                if let Some(suppressed) = PROFILE_FAILURES.admit() {
+                    tracing::warn!(
+                        target: "kxed::livecell",
+                        panel = %self.shared.id,
+                        %error,
+                        suppressed,
+                        "Fly panel viewer profile unavailable, rendering an empty profile"
+                    );
+                }
                 ViewerProfile::default()
             }
         };
@@ -232,15 +243,7 @@ impl LiveComponent for PanelPage {
         let offline = Alert::warning(text("fly-offline"))
             .description(text("fly-offline-detail"))
             .banner();
-        let root = HtmlDiv::new()
-            .class("kxed-fly")
-            .data("livecell-failed-title", text("fly-command-failed-title"))
-            .data("livecell-failed-message", text("fly-command-failed"))
-            .data("livecell-failed-retry", text("fly-command-failed-retry"))
-            .data(
-                "livecell-failed-dismiss",
-                text("fly-command-failed-dismiss"),
-            );
+        let root = HtmlDiv::new().class("kxed-fly");
         // 断线提示条由 runtime 按连接态显隐，首屏先隐藏，重连握手完成后再收起。
         let mut banner = HtmlDiv::new().class("kxed-fly-offline");
         for (name, value) in StateAttrs::offline().pairs() {

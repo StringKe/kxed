@@ -60,9 +60,10 @@ export function guardedPage() {
     }
 
     closest(selector) {
+      const data = selector.match(/^\[data-([\w-]+)\]$/)?.[1].replace(/-([a-z])/g, (_, letter) => letter.toUpperCase())
       for (let element = this; element; element = element.parent) {
         if (selector === FIELD && (element.dataset.livecellModel || element.dataset.livecellBind)) return element
-        if (selector === GUARD && element.dataset.livecellGuardLeave !== undefined) return element
+        if (data && element.dataset[data] !== undefined) return element
         if (selector === 'a[href]' && element.href) return element
       }
       return null
@@ -122,6 +123,8 @@ export function guardedPage() {
     removeEventListener(name, handler) {
       if (windowListeners.get(name) === handler) windowListeners.delete(name)
     },
+    setTimeout: () => 0,
+    clearTimeout() {},
   }
   globalThis.requestAnimationFrame = (callback) => frames.push(callback)
   globalThis.cancelAnimationFrame = () => {}

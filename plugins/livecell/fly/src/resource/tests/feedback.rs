@@ -37,13 +37,16 @@ async fn a_create_conflict_stays_above_the_submit_area_until_the_next_submit() {
         .unwrap();
     let first = mounted.html.__rendered();
     assert!(first.contains(GUARD) && !first.contains(UNSAVED), "{first}");
-    for copy in ["title", "stay", "discard"] {
-        let attribute = format!("data-livecell-guard-{copy}=");
-        assert!(first.contains(&attribute), "{attribute}: {first}");
-    }
-    for copy in ["title", "message", "dismiss"] {
-        let attribute = format!("data-livecell-limit-{copy}=");
-        assert!(first.contains(&attribute), "{attribute}: {first}");
+    // 提示文案由 page root 按 page locale 给出，表单只特化提交超限的说明。
+    assert!(first.contains("data-livecell-limit-message="), "{first}");
+    for copy in [
+        "guard-title",
+        "guard-message",
+        "limit-title",
+        "limit-dismiss",
+    ] {
+        let attribute = format!("data-livecell-{copy}=");
+        assert!(!first.contains(&attribute), "{attribute}: {first}");
     }
 
     let input = vec![update("field:title", json!("Plan"))];

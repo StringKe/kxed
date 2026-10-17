@@ -5,8 +5,9 @@ import { MODES, baseUrl, launch, open, within } from './support.mjs'
 
 const [LIGHT, , MOBILE] = MODES
 // 预算与取值规则见 docs/BENCH.md 第 3.9 节：体积上限按产物不超过 92% 取，morph 按同页空 morph 基线的倍数判定。
-const RUNTIME_BYTES_BUDGET = 141_000
+const RUNTIME_BYTES_BUDGET = 143_000
 const MORPH_BASELINE_RATIO = 8
+const BASELINE_REPEATS = 20
 let browser
 
 beforeAll(async () => {
@@ -99,7 +100,7 @@ test('a service error stays above the submit area and no toast repeats it', asyn
 })
 
 // 服务端到不了：WebSocket 被切断后 Fly 显示断线提示条，保存的 POST 得到 503 后出现带重试的 danger 通知，恢复后重试照常保存。
-test('a save the server never answers shows the offline banner and a retryable failure notice', async () => {
+test('a save answered with 503 shows the offline banner and a retryable failure notice', async () => {
   let unreachable = false
   const sockets = []
   const opened = await open(browser, '/notes/create', LIGHT, async (context) => {
@@ -118,7 +119,7 @@ test('a save the server never answers shows the offline banner and a retryable f
     await sockets.at(-1).close()
     await page.locator('.kxed-fly-offline [role="alert"]').waitFor()
     await page.locator('button[data-livecell-click="$resource.save"]').click()
-    const notice = page.locator('#lc-livecell-failed .kxed-command-failed[role="alert"]')
+    const notice = page.locator('.kxed-notifications > #lc-livecell-command-failed[role="alert"]')
     await notice.waitFor()
     assert.match(await notice.textContent(), /did not complete/)
     assert.equal(new URL(page.url()).pathname, '/notes/create')
@@ -142,6 +143,66 @@ test('a save the server never answers shows the offline banner and a retryable f
   }
 })
 
+// 服务端冻结：POST 一直没有应答，WebSocket 也连不上。首段期限过后先出现「仍在等待」，期限用尽后换成失败通知；
+// capability 的 command_timeout_ms 改成 1 s，结论在固定的两段 8 s 后出现。恢复后重试只保存一次。
+test('a save the server never answers shows a waiting status, then a failure notice whose retry saves once', async () => {
+  let frozen = false
+  const sockets = []
+  const title = `E2E frozen ${Date.now()}`
+  const opened = await open(browser, '/notes/create', LIGHT, async (context) => {
+    await context.routeWebSocket(/\/_livecell/, (socket) => {
+      if (frozen) return socket.close()
+      socket.connectToServer()
+      sockets.push(socket)
+    })
+    await context.route('**/_livecell**', async (route) => {
+      const request = route.request()
+      if (request.method() === 'POST' && frozen) return
+      if (request.method() !== 'GET' || new URL(request.url()).pathname !== '/_livecell') return route.continue()
+      const response = await route.fetch()
+      const capability = await response.json()
+      capability.limits.command_timeout_ms = 1_000
+      await route.fulfill({ response, json: capability })
+    })
+  })
+  const { page } = opened
+  try {
+    await page.locator('#title').fill(title)
+    await page.waitForSelector('.kxed-resource-form[data-livecell-guard-active]')
+    frozen = true
+    await sockets.at(-1).close()
+    await page.locator('.kxed-fly-offline [role="alert"]').waitFor()
+    await page.locator('button[data-livecell-click="$resource.save"]').click()
+    const waiting = page.locator('.kxed-notifications > #lc-livecell-command-waiting[role="status"]')
+    await waiting.waitFor({ timeout: 15_000 })
+    assert.match(await waiting.textContent(), /Still waiting/)
+    const notice = page.locator('.kxed-notifications > #lc-livecell-command-failed[role="alert"]')
+    await notice.waitFor({ timeout: 30_000 })
+    await waiting.waitFor({ state: 'detached' })
+    assert.equal(new URL(page.url()).pathname, '/notes/create')
+
+    frozen = false
+    await notice.getByRole('button', { name: 'Retry' }).click()
+    await page.waitForURL((url) => url.pathname !== '/notes/create')
+    const reported = await opened.failures()
+    assert.ok(
+      reported.some((failure) => failure === 'livecell:error: Livecell command timed out'),
+      reported.join('\n'),
+    )
+    await page.goto(baseUrl() + '/notes')
+    await page.locator('tr', { hasText: title }).first().waitFor()
+    assert.equal(await page.locator('tr', { hasText: title }).count(), 1)
+    const failures = [...reported, ...(await opened.failures())]
+    const expected = /^(console: .*(WebSocket|ERR_ABORTED)|livecell:error: Livecell command timed out)/
+    assert.deepEqual(
+      failures.filter((failure) => !expected.test(failure)),
+      [],
+    )
+  } finally {
+    await opened.close()
+  }
+})
+
 test('leaving an unsaved form opens a modal that stays on Escape and leaves on confirm', async () => {
   await within(await open(browser, '/notes/create', LIGHT), async (page) => {
     await page.locator('#title').fill('Draft kept on the page')
@@ -152,7 +213,7 @@ test('leaving an unsaved form opens a modal that stays on Escape and leaves on c
       await dialog.dismiss()
     })
     const cancel = page.locator('.kxed-resource-form-actions a[data-livecell-navigate]')
-    const dialog = page.locator('#lc-livecell-leave [role="alertdialog"]')
+    const dialog = page.locator('#lc-livecell-guard [role="alertdialog"]')
     await cancel.click()
     await dialog.waitFor()
     assert.equal(await page.evaluate(() => document.activeElement?.classList.contains('kxed-color-primary')), true)
@@ -197,38 +258,44 @@ test('private topic page rejects an anonymous visitor', async () => {
   }
 })
 
-// 每次点击的 morph 之后，用同一段 HTML 直接调一次 Alpine.morph 作空 morph 基线：两边交替采样，负载同时拉长两边。
+// 每次点击的 morph 之后，用同一段 HTML 连续直接调 BASELINE_REPEATS 次 Alpine.morph 取均值作空 morph 基线：
+// 单次空 morph 短于页面上 performance.now 的计时粒度，累计后再除才不被取整左右。比值通过时也打印，供 KNOWN-ISSUES 取数。
 test('runtime size and morph work stay within budget', async () => {
   const runtime = readFileSync(new URL('../assets/runtime.js', import.meta.url))
   assert.ok(runtime.length <= RUNTIME_BYTES_BUDGET, `runtime.js is ${runtime.length} bytes`)
   await within(await open(browser, '/', LIGHT), async (page) => {
-    const { morphs, baselines } = await page.evaluate(async (clicks) => {
-      const morphs = []
-      const baselines = []
-      let started = 0
-      let last = null
-      window.addEventListener('kxed:morph.updating', (event) => {
-        last = event.detail
-        started = performance.now()
-      })
-      window.addEventListener('kxed:morph.updated', () => morphs.push(performance.now() - started))
-      const key = (candidate) => candidate.getAttribute('data-livecell-key') || candidate.getAttribute('data-livecell-id') || candidate.id || null
-      const button = () => document.querySelector('button[data-livecell-click="increment"]')
-      for (let index = 1; index <= clicks; index += 1) {
-        button().click()
-        await new Promise((resolve) => {
-          const check = () => (button()?.textContent === `Count ${index}` ? resolve() : requestAnimationFrame(check))
-          check()
+    const { morphs, baselines } = await page.evaluate(
+      async ({ clicks, repeats }) => {
+        const morphs = []
+        const baselines = []
+        let started = 0
+        let last = null
+        window.addEventListener('kxed:morph.updating', (event) => {
+          last = event.detail
+          started = performance.now()
         })
-        const base = performance.now()
-        window.Alpine.morph(last.element, last.html, { key, lookahead: true })
-        baselines.push(performance.now() - base)
-      }
-      return { morphs, baselines }
-    }, 200)
-    const ratio = trimmedMean(morphs) / Math.max(trimmedMean(baselines), 0.001)
+        window.addEventListener('kxed:morph.updated', () => morphs.push(performance.now() - started))
+        const key = (candidate) => candidate.getAttribute('data-livecell-key') || candidate.getAttribute('data-livecell-id') || candidate.id || null
+        const button = () => document.querySelector('button[data-livecell-click="increment"]')
+        for (let index = 1; index <= clicks; index += 1) {
+          button().click()
+          await new Promise((resolve) => {
+            const check = () => (button()?.textContent === `Count ${index}` ? resolve() : requestAnimationFrame(check))
+            check()
+          })
+          const base = performance.now()
+          for (let repeat = 0; repeat < repeats; repeat += 1) window.Alpine.morph(last.element, last.html, { key, lookahead: true })
+          baselines.push((performance.now() - base) / repeats)
+        }
+        return { morphs, baselines }
+      },
+      { clicks: 200, repeats: BASELINE_REPEATS },
+    )
+    const ratio = trimmedMean(morphs) / trimmedMean(baselines)
     const p99 = [...morphs].sort((left, right) => left - right)[Math.ceil(morphs.length * 0.99) - 1]
-    assert.ok(ratio <= MORPH_BASELINE_RATIO, `morph ${ratio.toFixed(2)}x the empty morph baseline, p99 ${p99}ms`)
+    const reading = `MORPH_RATIO ${ratio.toFixed(2)} limit ${MORPH_BASELINE_RATIO} p99 ${p99.toFixed(2)}ms`
+    process.stdout.write(`${reading}\n`)
+    assert.ok(ratio <= MORPH_BASELINE_RATIO, reading)
   })
 })
 

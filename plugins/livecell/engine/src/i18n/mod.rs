@@ -15,6 +15,23 @@ pub(crate) use kxed_i18n::I18n as I18nSetup;
 use std::borrow::Cow;
 use std::sync::OnceLock;
 
+/// browser runtime 自建提示的内置文案，与 runtime 的英文缺省同一份。
+pub(crate) const BUILTIN_SOURCES: &[(&str, &str)] = &[
+    ("en", include_str!("en.ftl")),
+    ("zh-CN", include_str!("zh-CN.ftl")),
+];
+
+/// 内置目录只覆盖 en 与 zh-CN，其他语言回到英文。
+pub(crate) fn builtin() -> &'static Catalog {
+    static BUILTIN: OnceLock<Catalog> = OnceLock::new();
+    BUILTIN.get_or_init(|| {
+        Catalog::builder()
+            .add_sources(BUILTIN_SOURCES)
+            .expect("Livecell built-in catalogs parse")
+            .build()
+    })
+}
+
 /// 没有装语言设置的 page 使用的 locale。
 pub(crate) fn fallback() -> &'static Locale {
     static EN: OnceLock<Locale> = OnceLock::new();

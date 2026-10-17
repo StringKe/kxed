@@ -7,6 +7,7 @@ import { fieldValue } from './field-value'
 import { composing, readAction } from './event-action'
 import { eventDelay, EventTiming } from './event-timing'
 import { ModalDialog } from './modal-dialog'
+import { noticeText } from './notice-text'
 
 export interface KxedInteractionHost {
   currentPage(): string
@@ -198,8 +199,8 @@ export class KxedInteractions {
 
   private tooLarge(trigger: HTMLElement, operations: number, bytes: number) {
     reportError(new Error(`Livecell batch has ${operations} operations and ${bytes} bytes, over the limits of ${this.limits.operations} and ${this.limits.requestBytes}`))
-    const text = trigger.closest<HTMLElement>('[data-livecell-limit-message]')?.dataset ?? {}
-    this.limitDialog.show(text.livecellLimitTitle || '提交内容过多', text.livecellLimitMessage || '这次提交超出服务器的单次上限，输入仍保留在页面上。请分几次提交。', [{ label: text.livecellLimitDismiss || '知道了', className: 'kxed-color-primary' }], trigger)
+    const text = noticeText('limit', trigger)
+    this.limitDialog.show(text.title, text.message, [{ label: text.dismiss, className: 'kxed-color-primary' }], trigger)
   }
 
   private canNavigate(link: HTMLAnchorElement, event: MouseEvent) {
