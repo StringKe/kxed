@@ -77,7 +77,7 @@ pub const RULES: &[Rule] = &[
     },
     Rule {
         modules: &["code_names.rs", "metric_names.rs"],
-        text: "error codes carry a domain word or a whitelist entry and end with a situation word listed in docs/NAMING.md section 6, and produced kxed_* metric names write in_flight, singular subjects and singular outcome suffixes",
+        text: "error codes carry a domain word or a whitelist entry and end with a situation word listed in docs/NAMING.md section 6, and produced kxed_* metric names write in_flight, singular subjects, singular outcome suffixes, _limit for a limit and a plural noun rather than a state word or participle at the end of a gauge that is not a registered 1/0 switch",
     },
     Rule {
         modules: &["command_verbs.rs"],
@@ -170,6 +170,10 @@ pub const RULES: &[Rule] = &[
     Rule {
         modules: &["verification_unknowns.rs"],
         text: "in verification records dated 2026-10-13 or later the 未运行 table has a 状态 column, and every table row with an UNKNOWN, LEAK or 来源未定 cell links a docs/KNOWN-ISSUES.md row anchor, an unfixed FAIL row a row anchor or the record that fixed it, a FAIL -> PASS row names the fixing commit or links a later record or a row anchor, and an UNKNOWN -> PASS row links the record that reran it or a 复跑 or 补跑 section of its own; a record linked as that evidence is dated no earlier than the linking one",
+    },
+    Rule {
+        modules: &["verification_index.rs"],
+        text: "every record under docs/verification is linked from docs/verification/README.md, and every docs/FAULT-MATRIX.md link into docs/verification names a record that exists",
     },
     Rule {
         modules: &["table_columns.rs"],

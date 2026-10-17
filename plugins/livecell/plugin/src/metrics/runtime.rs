@@ -171,7 +171,7 @@ mod tests {
     #[tokio::test]
     async fn upload_outcomes_reach_the_rendered_metrics() {
         let runtime = LivecellRuntime::default();
-        runtime.upload_handler(
+        runtime.set_upload_handler(
             UploadHandler::new(|request| async move {
                 Ok(UploadedFile {
                     token: "stored/a".to_string(),

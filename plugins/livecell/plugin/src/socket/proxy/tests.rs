@@ -92,7 +92,7 @@ async fn drained_session(
     let owner = Arc::new(forward_on(owner_mesh.clone()));
     let relay_mesh = ScriptedMesh::new(RELAY, vec![OWNER, RELAY]);
     let relay = Arc::new(forward_on(relay_mesh.clone()));
-    relay.runtime().recovery(recovery);
+    relay.runtime().set_recovery_enabled(recovery);
     let page = owner
         .runtime()
         .mount("/probe", None, Viewer::anonymous())

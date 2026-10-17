@@ -253,7 +253,7 @@ async fn remount_with_a_foreign_page_token_neither_drops_it_nor_skips_the_capaci
         ..LivecellLimits::default()
     })
     .unwrap();
-    runtime.recovery(true);
+    runtime.set_recovery_enabled(true);
     let reasons = Arc::new(Mutex::new(Vec::new()));
     runtime
         .page("/form", move || FormPage {
@@ -284,7 +284,7 @@ async fn an_anonymous_remount_without_the_session_cookie_cannot_replace_another_
         ..LivecellLimits::default()
     })
     .unwrap();
-    runtime.recovery(true);
+    runtime.set_recovery_enabled(true);
     let reasons = Arc::new(Mutex::new(Vec::new()));
     runtime
         .page("/form", move || FormPage {

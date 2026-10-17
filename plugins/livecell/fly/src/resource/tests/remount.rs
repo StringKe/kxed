@@ -12,7 +12,7 @@ use serde_json::json;
 /// 只注册两条写入页面的 runtime，并打开恢复能力：关掉时 `remount` 直接拒绝。
 fn recovering_runtime(notes: &Notes) -> LivecellRuntime {
     let runtime = LivecellRuntime::default();
-    runtime.recovery(true);
+    runtime.set_recovery_enabled(true);
     let create = notes.clone();
     runtime
         .page("/notes/create", move || CreatePage::make(create.clone()))
@@ -141,7 +141,7 @@ async fn remount_is_refused_while_recovery_is_off() {
         .mount("/notes/create", None, viewer.clone())
         .await
         .expect("mount create");
-    runtime.recovery(false);
+    runtime.set_recovery_enabled(false);
 
     let refused = runtime
         .remount(

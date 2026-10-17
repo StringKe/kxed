@@ -10,7 +10,7 @@ pub(super) fn cookie_key(id: Id) -> String {
 }
 
 impl AuthSessions {
-    /// 不签发新记录时轮换 cookie ID（例如进入二次验证前）；各 guard 已有的登录改绑到新 ID。
+    /// 不签发新记录时轮换 cookie ID（例如进入两步验证前）；各 guard 已有的登录改绑到新 ID。
     pub async fn cycle_session(&self, session: &Session) -> Result<(), AuthError> {
         self.binding()?;
         let previous = cycle_id_keep_old(session)

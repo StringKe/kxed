@@ -87,7 +87,7 @@ fn sign_in_options(remember: bool) -> LoginOptions {
 
 登录 handler 校验密码后把 `sign_in_options(form.remember)` 交给 `AuthSessions::login(&session, principal, options)`。`LoginOptions::remember` 对应登录页的「记住我」：认证记录的期限取 `auth.stateful.remember_lifetime`、不按 `session_idle_timeout` 闲置过期，session cookie 带同一到期时刻的 `Max-Age`，浏览器重启后仍保持登录；之后修改 session 的请求也不会把 cookie 缩回 `session.expiry`。它与普通 session 一样可撤销：`logout`、`revoke`（`RevokeScope::All` 让全部设备上的「记住我」失效）、安全戳变化与账户 validator 判失效都立即生效；每次登录都换新的 session ID。token 签发带 `remember` 时返回 `AuthError::Invalid`。
 
-### TOTP 第二因素
+### TOTP 两步验证
 
 `TotpSecret` 是 RFC 6238 的共享密钥（HMAC-SHA1、30 秒一步、6 位）：`generate()` 生成，`provisioning_uri(issuer, account)` 给出二维码内容，`verify(code, unix_seconds, last_step)` 前后各容忍一步，只接受晚于 `last_step`（上次成功的 step）的码并返回命中的 step。应用按「已存 step 早于它」条件写回账户行，同一个码就只能用一次；密钥落库前用 `ctx.crypto()` 加密。`recovery_codes(n)` 生成恢复码明文，`hash_recovery_code` 得到逐条加盐的摘要落库，`verify_recovery_code` 常量时间比较，用掉的恢复码由应用删除。`TotpError` 能用 `?` 转成 `AppErr`：密钥不合法 500 `totp_invalid_secret`，取不到随机数 503 `random_unavailable`。Fly 账户已经内置这一整套流程。
 
@@ -212,7 +212,7 @@ fn account_routes() -> Router {
 }
 ```
 
-密码不符返回 422 `invalid_password`。`confirm` 按 guard 加 subject 计 `PASSWORD_CONFIRMATION_QUOTA`（每账户 300 秒 5 次），满额 429 `rate_limited`，确认成功清零；持有被盗会话的一方换来源也只能在这个额度内猜密码。计数与两步登录用同一个限流器（`SecurityPlugin` 发布的 `RateLimiter`，没注册时按进程计数），额度是单独的一份，确认成功不会清掉第二因素的失败计数。
+密码不符返回 422 `invalid_password`。`confirm` 按 guard 加 subject 计 `PASSWORD_CONFIRMATION_QUOTA`（每账户 300 秒 5 次），满额 429 `rate_limited`，确认成功清零；持有被盗会话的一方换来源也只能在这个额度内猜密码。计数与两步登录用同一个限流器（`SecurityPlugin` 发布的 `RateLimiter`，没注册时按进程计数），额度是单独的一份，确认成功不会清掉两步验证的失败计数。
 
 客户端把确认 token 放进请求头 `x-password-confirmation`（`RECENT_AUTH_HEADER`）。layer 在确认时刻距今不到 `max_age` 时放行，token 自身最长 3 小时（`RECENT_AUTH_LIFETIME`，与 Laravel 缺省的 `password_timeout` 相同）。没有身份 401，确认缺失、被改、过期或属于别的登录 403 `auth_password_confirmation_required`，客户端据此弹出密码确认。token 由 `app.key` 签名，不写认证存储，多进程配同一把 `app.key` 即可。
 
@@ -354,7 +354,7 @@ async fn regenerate(ctx: AppCtx) -> Result<Json<Vec<String>>, AppErr> {
     Ok(Json(ctx.totp_setup(Accounts)?.regenerate_recovery_codes(&identity).await?))
 }
 
-/// 四个入口都改这个账户的第二因素，一起挂在确认密码之后。
+/// 四个入口都改这个账户的两步验证，一起挂在确认密码之后。
 fn two_factor_routes() -> Router {
     Router::new()
         .route("/account/two-factor", post(begin).delete(disable))
@@ -366,7 +366,7 @@ fn two_factor_routes() -> Router {
 
 `begin` 生成新密钥，不写账户行：待确认的密钥放在 `app.key` 签名的 `setup` token 里，10 分钟（`TOTP_SETUP_LIFETIME`）内有效；已启用的账户返回 409 `totp_enabled_conflict`，要换密钥先停用。`confirm` 用验证器 App 给出的第一个码确认，通过后经 `enable_totp` 写入密钥、命中的 step 与 8 条（`RECOVERY_CODE_COUNT`）恢复码摘要，这个码在登录第二步不能再用。`regenerate_recovery_codes` 让旧恢复码全部作废，没启用时 409 `totp_disabled_conflict`。别的 guard 的身份一律 401。
 
-setup token 被改、过期或属于别的账户返回 422 `totp_invalid_setup`，码不符 422 `totp_invalid_code`。它与登录第二步的 401 `invalid_two_factor` 是两个 code：这里用户已登录，是表单校验失败，客户端不应回到登录页。确认与登录第二步共用同一份每账户 `TWO_FACTOR_QUOTA` 计数（300 秒 5 次），满额 429 `rate_limited`，确认成功清零。`disable` 与 `regenerate_recovery_codes` 本身不验密码也不验第二因素，所以四个入口像上面的 `two_factor_routes` 一样挂在 `require_recent_auth` 之后。
+setup token 被改、过期或属于别的账户返回 422 `totp_invalid_setup`，码不符 422 `totp_invalid_code`。它与登录第二步的 401 `invalid_two_factor` 是两个 code：这里用户已登录，是表单校验失败，客户端不应回到登录页。确认与登录第二步共用同一份每账户 `TWO_FACTOR_QUOTA` 计数（300 秒 5 次），满额 429 `rate_limited`，确认成功清零。`disable` 与 `regenerate_recovery_codes` 本身不验密码也不做两步验证，所以四个入口像上面的 `two_factor_routes` 一样挂在 `require_recent_auth` 之后。
 
 ### SeaORM 账户表
 
@@ -441,7 +441,7 @@ async fn delete_me(ctx: &AppCtx) -> Result<(), AppErr> {
 
 计数与两步登录用同一个限流器：注册了 `SecurityPlugin` 时用它的后端，没注册时按进程计数，集群里按进程内数据面 `rate_limit` 判定。`security.rate_limit.routes` 的缺省是空表，登录与注册入口按来源与路径的分档要应用自己配，写法见 [JSON API 的用户账户与登录](../../docs/guide/19-api.md#用户账户与登录)。
 
-账户表的每次读写受缺省 guard 的 `auth.stateful.operation_timeout`（缺省 5s）约束：库冻结或连接黑洞时，登录、注册、改密、停用、删除、第二因素与 TOTP 重新加密的读写在这个期限后按存储不可用返回 503 `unavailable`，不会挂到 handler 期限。超时的写入可能已经提交，`register` 得到 503 后再注册同名可能得到 409 `username_taken`。
+账户表的每次读写受缺省 guard 的 `auth.stateful.operation_timeout`（缺省 5s）约束：库冻结或连接黑洞时，登录、注册、改密、停用、删除、两步验证与 TOTP 重新加密的读写在这个期限后按存储不可用返回 503 `unavailable`，不会挂到 handler 期限。超时的写入可能已经提交，`register` 得到 503 后再注册同名可能得到 409 `username_taken`。
 
 方法按参数分两类，名字与 Fly 的 `FlyAdmin` 相同：面向当前登录者的 `current`、`confirm_password`、`change_password`、`delete_current`、`delete_current_within` 与 `totp_setup()` 的四个入口都收 `impl AsRef<Identity>`，`&ctx.require_identity().await?` 可以直接内联，身份属于别的 guard 时一律 401；按账户 id 操作的方法收与 `users::Model::id`、命令的 `--id` 同类型的 `i64`，不看 guard，只留给运维命令与 seeder：`find_by_id(id)`、`set_password(id, password)`、`set_disabled(id, disabled)`、`reset_totp(id)`、`delete_user(id)` 与 `delete_user_within(&txn, id)`。
 
@@ -457,7 +457,7 @@ token 与 session 记下签发时的安全戳。`change_password(&identity, pass
 
 TiDB 没有可查的集群标识，两个 TiDB 集群上的同名库按同样迁移顺序建表时 `TIDB_TABLE_ID` 可能相同、无法区分，删除会落在事务所在的那个集群上，这一点由部署保证：业务事务与账户表连着同一个集群。
 
-`SeaOrmAccounts` 实现 `TwoFactorAccounts` 与 `TotpAccounts`，两步登录的第二步直接收 `&ctx.accounts()?`，[JSON 应用的 TOTP 管理](#json-应用的-totp-管理) 的四个入口经 `ctx.accounts()?.totp_setup()` 取，不必另传账户表。TOTP 密钥用 `app.key` 加密并与账户 id 绑定，复制到别的账户行后解不开，按存储损坏返回 503；`app.previous_keys` 里的旧密钥照常解开，本人通过第二因素时密钥按当前 `app.key` 重新加密写回。轮换 `app.key` 后从 `previous_keys` 删旧 key 之前，运行 `auth totp rekey`（`SeaOrmAccounts::rekey_totp`）把其余账户一并重新加密，输出 `unreadable 0` 后再删，步骤见 [crypto 的轮换](../../crates/core/src/crypto/README.md#轮换)。step 按「已存 step 早于它」条件更新，恢复码按 id 删除，同一个码并发提交只有一个成立；停用 TOTP 后恢复码一律不认。
+`SeaOrmAccounts` 实现 `TwoFactorAccounts` 与 `TotpAccounts`，两步登录的第二步直接收 `&ctx.accounts()?`，[JSON 应用的 TOTP 管理](#json-应用的-totp-管理) 的四个入口经 `ctx.accounts()?.totp_setup()` 取，不必另传账户表。TOTP 密钥用 `app.key` 加密并与账户 id 绑定，复制到别的账户行后解不开，按存储损坏返回 503；`app.previous_keys` 里的旧密钥照常解开，本人通过两步验证时密钥按当前 `app.key` 重新加密写回。轮换 `app.key` 后从 `previous_keys` 删旧 key 之前，运行 `auth totp rekey`（`SeaOrmAccounts::rekey_totp`）把其余账户一并重新加密，输出 `unreadable 0` 后再删，步骤见 [crypto 的轮换](../../crates/core/src/crypto/README.md#轮换)。step 按「已存 step 早于它」条件更新，恢复码按 id 删除，同一个码并发提交只有一个成立；停用 TOTP 后恢复码一律不认。
 
 账户只挂在缺省 guard 上。运维用 `auth user` 与 `auth totp` 命令建、查看、停用、删除与恢复账户，见 [运维命令](#运维命令)。`migrate fresh` 只删业务表，`kxed_users` 是 `kxed_` 前缀的框架表，不随它清空：注册账户的 seeder 要先 `find_by_username` 再 `register`，写法见 [迁移与演示数据](../../docs/guide/20-migrations.md#演示数据)。测试里用 `kxed::testing` 的 `TestApp::create_account(username, password)` 造账户，它返回带安全戳的 principal，直接交给 `acting_as`；不带安全戳的 `AuthPrincipal::new(..)` 会被账户表拒绝。
 

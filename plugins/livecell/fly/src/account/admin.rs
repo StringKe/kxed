@@ -96,7 +96,7 @@ pub trait AccountAdmin: Send + Sync + 'static {
         password: &str,
     ) -> impl Future<Output = Result<(), AccountError>> + Send;
 
-    /// 删除账户连同它的成员关系与第二因素，用户名随即可以重新开户；账户不存在返回 `NotFound`，业务表经外键引用它时返回 `Referenced` 且什么都不删。
+    /// 删除账户连同它的成员关系与两步验证，用户名随即可以重新开户；账户不存在返回 `NotFound`，业务表经外键引用它时返回 `Referenced` 且什么都不删。
     /// 账户的 session 在下一次校验时失效；`fly user delete` 提交后另外撤销这个 subject 的全部认证记录。
     fn delete_user(&self, user: i64) -> impl Future<Output = Result<(), AccountError>> + Send;
 
@@ -138,7 +138,7 @@ pub trait AccountAdmin: Send + Sync + 'static {
         secret: &[u8],
     ) -> impl Future<Output = Result<(), AccountError>> + Send;
 
-    /// 用户丢了验证器与恢复码时由管理员清除第二因素：密钥、待启用状态与恢复码一并清掉并换安全戳，之后只凭密码登录。
+    /// 用户丢了验证器与恢复码时由管理员清除两步验证：密钥、待启用状态与恢复码一并清掉并换安全戳，之后只凭密码登录。
     /// 账户不存在返回 `NotFound`。
     fn reset_totp(&self, user: i64) -> impl Future<Output = Result<(), AccountError>> + Send;
 

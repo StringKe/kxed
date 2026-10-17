@@ -93,7 +93,7 @@ fn the_in_flight_budget_must_admit_one_full_upload() {
 #[tokio::test]
 async fn handler_and_discard_outcomes_are_counted() {
     let runtime = LivecellRuntime::default();
-    runtime.upload_handler(
+    runtime.set_upload_handler(
         UploadHandler::new(|request| async move {
             match request.name.as_str() {
                 "broken.txt" => Err(LiveError::internal("disk full")),

@@ -255,7 +255,7 @@ impl Plugin for LivecellPlugin {
         let section = ctx.config::<LivecellConfig>()?;
         // 两个限额只有这里拿得到：不注入 engine 就永远停在 engine 默认值上，
         // 配置项与它的范围校验都会变成空承诺。
-        runtime.host_limits(
+        runtime.set_host_limits(
             section.recovery().max_store_bytes,
             section.forward().max_pending_uploads,
         )?;

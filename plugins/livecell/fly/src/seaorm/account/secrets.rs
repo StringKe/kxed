@@ -1,4 +1,4 @@
-//! TOTP 密钥的落库加密。数据库泄露时第二因素不随之泄露；AAD 绑定用户 id，
+//! TOTP 密钥的落库加密。数据库泄露时 TOTP 密钥不随之泄露；AAD 绑定用户 id，
 //! 密文被挪到另一个账户的行里也解不开。
 
 use super::random_bytes;
@@ -42,7 +42,7 @@ impl TotpKey {
         }
     }
 
-    /// 轮换前用过的密钥：旧密文照常解开，第二因素校验通过时按当前密钥重新加密写回。
+    /// 轮换前用过的密钥：旧密文照常解开，两步验证通过时按当前密钥重新加密写回。
     pub fn with_previous(mut self, key: [u8; 32]) -> Self {
         self.previous.push(Aes256Gcm::new(&key.into()));
         self

@@ -91,8 +91,8 @@ async fn recovery_on_renders_the_store_snapshot_only_after_a_client_write() {
 #[tokio::test]
 async fn oversized_store_snapshot_is_omitted_and_marked_truncated() {
     let runtime = LivecellRuntime::default();
-    runtime.host_limits(64, 256).unwrap();
-    runtime.recovery(true);
+    runtime.set_host_limits(64, 256).unwrap();
+    runtime.set_recovery_enabled(true);
     runtime
         .page("/form", || FormPage {
             reasons: Arc::new(Mutex::new(Vec::new())),
@@ -189,7 +189,7 @@ fn write(mounted: &MountedPage, revision: u64, path: &str, value: &str) -> crate
 #[tokio::test]
 async fn paths_marked_sensitive_during_render_stay_out_of_the_store_snapshot() {
     let runtime = LivecellRuntime::default();
-    runtime.recovery(true);
+    runtime.set_recovery_enabled(true);
     runtime.page("/secrets", || SecretPage).unwrap();
     let viewer = Viewer::anonymous();
     let mounted = runtime
@@ -218,7 +218,7 @@ async fn paths_marked_sensitive_during_render_stay_out_of_the_store_snapshot() {
 #[tokio::test]
 async fn host_limits_replace_the_default_store_budget() {
     let runtime = LivecellRuntime::default();
-    runtime.recovery(true);
+    runtime.set_recovery_enabled(true);
     runtime
         .page("/form", || FormPage {
             reasons: Arc::new(Mutex::new(Vec::new())),
@@ -234,9 +234,9 @@ async fn host_limits_replace_the_default_store_budget() {
     assert!(morph_html(&baseline).contains(STORE_SCRIPT));
 
     // 同一份 field_store 在注入更小的 max_store_bytes 之后必须改挂截断标记。
-    assert!(runtime.host_limits(0, 256).is_err());
-    assert!(runtime.host_limits(64, 0).is_err());
-    runtime.host_limits(64, 256).unwrap();
+    assert!(runtime.set_host_limits(0, 256).is_err());
+    assert!(runtime.set_host_limits(64, 0).is_err());
+    runtime.set_host_limits(64, 256).unwrap();
     let bounded = runtime
         .handle(write(&mounted, 1, "name", &bulk), &viewer)
         .await

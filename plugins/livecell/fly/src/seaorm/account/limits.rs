@@ -15,7 +15,7 @@ pub const MAX_SOURCE_FAILURES: i64 = 20;
 /// 全部来源对同一账户。到达后不整体锁账户，只放行本窗口内首次尝试这个账户的来源，
 /// 分散来源撞满它也锁不住在新来源输入正确密码的真实用户。
 pub const MAX_ACCOUNT_FAILURES: i64 = 50;
-/// 同一账户的二次验证、TOTP 确认与已登录会话的密码复核各自的上限。
+/// 同一账户的两步验证、TOTP 确认与已登录会话的密码复核各自的上限。
 pub const MAX_CHALLENGE_FAILURES: i64 = 5;
 
 /// IPv6 按 /64 计数：一台主机通常独占一个 /64，按完整地址计会被随机后缀绕过，也能换后缀耗尽账户额度。
@@ -143,7 +143,7 @@ pub(super) async fn prune<C: ConnectionTrait>(db: &C) -> Result<(), DbErr> {
         .map(drop)
 }
 
-/// 二次验证的失败计数放在账户行上：触发它要先知道密码，不存在按来源锁定别人的问题。
+/// 两步验证的失败计数放在账户行上：触发它要先知道密码，不存在按来源锁定别人的问题。
 /// 带 `stamp` 时只在安全戳未变时占额度，挑战签发之后改过密码的旧挑战直接失效。
 pub(super) async fn reserve_challenge<C: ConnectionTrait>(
     db: &C,

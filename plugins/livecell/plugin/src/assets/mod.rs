@@ -30,7 +30,7 @@ pub(super) fn install(layout: &mut Layout, settings: &AssetConfig) -> Result<(),
         );
     }
     if let Some(base_url) = settings.base_url() {
-        *layout = std::mem::take(layout).asset_base_url(base_url);
+        *layout = std::mem::take(layout).with_asset_base_url(base_url);
     }
     Ok(())
 }

@@ -201,7 +201,7 @@ sudo /opt/kxed/bin/kxed-command.sh up
 | `auth.jwt.secret` | 标准 base64，解码后至少 32 字节 | `openssl rand -base64 48 \| tr -d '\n'` | 改写成 `auth.jwt.keys` 多把 key，见 [认证配置](../docs/AUTH.md#配置) |
 | `app.key` | 标准 base64，解码后至少 64 字节 | `openssl rand 64 \| base64 \| tr -d '\n'` | `app.previous_keys` 三步轮换，见 [crypto 轮换](../crates/core/src/crypto/README.md#轮换) |
 | `session.cookie.protection.key` | 可不配，从 `app.key` 派生；配了时标准 base64，解码后至少 64 字节 | `openssl rand 64 \| base64 \| tr -d '\n'` | 派生 key 随 `app.key` 轮换；显式值的旧值写 `previous_keys`；旧 key 签的 cookie 在同一响应里按新 key 重签 |
-| `fly.accounts.totp_key` | 可不配，从 `app.key` 派生；配了时 64 个十六进制字符 | `openssl rand -hex 32` | 派生 key 随 `app.key` 轮换；显式值的旧值写 `fly.accounts.previous_totp_keys`；旧密文在本人通过第二因素时按新 key 重新加密，删旧 key 前运行 `fly totp rekey` 直到输出 `unreadable 0` |
+| `fly.accounts.totp_key` | 可不配，从 `app.key` 派生；配了时 64 个十六进制字符 | `openssl rand -hex 32` | 派生 key 随 `app.key` 轮换；显式值的旧值写 `fly.accounts.previous_totp_keys`；旧密文在本人通过两步验证时按新 key 重新加密，删旧 key 前运行 `fly totp rekey` 直到输出 `unreadable 0` |
 | `livecell.uploads.token_key` | 可不配，从 `app.key` 派生；配了时标准 base64，解码后至少 32 字节 | `openssl rand 32 \| base64 \| tr -d '\n'` | 派生 key 随 `app.key` 轮换；显式值的旧值写 `livecell.uploads.previous_token_keys`；业务记录还引用旧 key 签发的上传时保留旧 key |
 | `fabric.psk` | 至少 32 字节 | `openssl rand -hex 32` | 三阶段滚动重启，见下文 |
 | `fabric.psk_accept` | 只在轮换期间设置，要求同 `fabric.psk` 且与它不同 | `openssl rand -hex 32` | 轮换完成后删除 |

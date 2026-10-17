@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-pub(crate) const MISSING_METRIC: &str = "kxed_event_durable_handler_missing";
+pub(crate) const MISSING_METRIC: &str = "kxed_event_durable_handler_missing_records";
 /// 一次启动至多读 16 页死信；更多时告警注明只扫了前一部分，其余仍由投递路径的 warn 暴露。
 const MAX_PAGES: usize = 16;
 const MAX_LOGGED_GROUPS: usize = 32;

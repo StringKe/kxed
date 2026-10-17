@@ -85,7 +85,7 @@ async fn explicit_patch_skips_full_render_but_validation_forces_authoritative_pa
 #[tokio::test]
 async fn notification_and_realtime_html_deliver_their_assets() {
     let runtime = LivecellRuntime::default();
-    runtime.notification_renderer(NotificationRenderer::new(|_| {
+    runtime.set_notification_renderer(NotificationRenderer::new(|_| {
         Html::text("custom notification").style(crate::style!(file: "tests/fixtures/plugin.css"))
     }));
     runtime

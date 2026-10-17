@@ -257,7 +257,7 @@ hash 按实际生效的内容算。覆盖生效后 `content_hash` 用磁盘那�
 
 页面首屏使用业务 URL 的 GET route，不把所有页面伪装成 `/_livecell`。首屏 HTML 在本机渲染与跨节点转发两条路径上都携带 `Cache-Control: no-store`，登出后浏览器历史导航不会从缓存重放登录身份下的业务数据。WebSocket 是默认 mutation transport，未连接时同一个 logical message 可以走 POST fallback。GET 不执行 component handler。QUERY 使用独立 `QueryCtx` 和不可变 component receiver，协议拒绝 `updates`，响应不自动 morph，也不增加 revision。
 
-首屏挂载复用发起该 GET 请求的业务 URL，因此天然经过 HTTP router 上 `AuthorizationPlugin` 对该 path 的裁决。`navigate` 与站内 `remount` 由客户端在 `/_livecell` 或 WebSocket 帧内自行指定目标路径，不再经过 HTTP router。engine 在解析出目标路径、查找 route 与 mount 组件之前，把路径连同 `Viewer` 交回宿主经 `NavigationAuthorizer` 重新裁决（宿主以 `LivecellRuntime::navigation_authorizer(authorizer)` 注入，实现方把 `authorize` 写成 `async fn`），语义与 `AuthorizationPlugin` 的 path rule 对齐；authz 按 viewer 所属 guard 的策略裁决。装载 `AuthPlugin` 时先比对 guard：首屏与目标路径都与 `AuthPlugin` 一样经 `canonical_path` 解码后按 `auth.guard_paths` 选 guard。
+首屏挂载复用发起该 GET 请求的业务 URL，因此天然经过 HTTP router 上 `AuthorizationPlugin` 对该 path 的裁决。`navigate` 与站内 `remount` 由客户端在 `/_livecell` 或 WebSocket 帧内自行指定目标路径，不再经过 HTTP router。engine 在解析出目标路径、查找 route 与 mount 组件之前，把路径连同 `Viewer` 交回宿主经 `NavigationAuthorizer` 重新裁决（宿主以 `LivecellRuntime::set_navigation_authorizer(authorizer)` 注入，实现方把 `authorize` 写成 `async fn`），语义与 `AuthorizationPlugin` 的 path rule 对齐；authz 按 viewer 所属 guard 的策略裁决。装载 `AuthPlugin` 时先比对 guard：首屏与目标路径都与 `AuthPlugin` 一样经 `canonical_path` 解码后按 `auth.guard_paths` 选 guard。
 
 | 条件 | 裁决与行为 | 指标或日志 |
 | --- | --- | --- |
@@ -596,7 +596,7 @@ WebSocket 断线重连采用 full jitter：第 n 次的等待在 0 到 min(30 s,
 
 自定义配置只能通过 `LivecellRuntime::with_limits` 或 `LivecellPlugin::with_limits` 进入运行时，零容量、零时长和超出 browser protocol 硬上限的组合会在启动前返回错误；`LivecellPlugin::build` 再次执行同一校验并追加 WebSocket chunk capacity 检查。任意业务 component 内部 Rust state 的内存大小不由 Livecell 自动计量，component 自身仍必须采用有界集合。
 
-重放用的三个回放环按条数和序列化字节同时限额：每个 page 的已处理 outcome 队列不超过 `max_dedup_events` 条与 `max_processed_bytes` 字节，全局 retired 队列与 remount 回放队列各自不超过 `max_retired_events` 条与 `max_replay_bytes` 字节；超出时淘汰最旧条目，最新一条总保留。已处理 outcome 队列只服务浏览器对最近命令的重放，进程为它常驻的内存上界约为 `max_pages ×（max_processed_bytes + 一条 request 加 response）`，默认约 4096 × 1 MiB 再加每 page 最新一条。store 快照预算与待提交上传票据上限不在 `LivecellLimits` 里，唯一入口是 `LivecellRuntime::host_limits`，未调用时分别为 256 KiB 与 256。retired 队列只收退役 page 的结果：Navigate、Drop 与事件内导航写入自身结果，page 被摘除时只把它已处理 outcome 队列里最新的一条迁入（浏览器每个 page 同一时刻只有一条命令在途，更早的结果都已送达），普通事件不直接写入这只全局队列，每次退役至多占用两条名额。全局两只回放环按 page token 加 event_id 建索引，page 内队列按 event_id 建索引，每条命令查回放不随队列长度线性扫描。
+重放用的三个回放环按条数和序列化字节同时限额：每个 page 的已处理 outcome 队列不超过 `max_dedup_events` 条与 `max_processed_bytes` 字节，全局 retired 队列与 remount 回放队列各自不超过 `max_retired_events` 条与 `max_replay_bytes` 字节；超出时淘汰最旧条目，最新一条总保留。已处理 outcome 队列只服务浏览器对最近命令的重放，进程为它常驻的内存上界约为 `max_pages ×（max_processed_bytes + 一条 request 加 response）`，默认约 4096 × 1 MiB 再加每 page 最新一条。store 快照预算与待提交上传票据上限不在 `LivecellLimits` 里，唯一入口是 `LivecellRuntime::set_host_limits`，未调用时分别为 256 KiB 与 256。retired 队列只收退役 page 的结果：Navigate、Drop 与事件内导航写入自身结果，page 被摘除时只把它已处理 outcome 队列里最新的一条迁入（浏览器每个 page 同一时刻只有一条命令在途，更早的结果都已送达），普通事件不直接写入这只全局队列，每次退役至多占用两条名额。全局两只回放环按 page token 加 event_id 建索引，page 内队列按 event_id 建索引，每条命令查回放不随队列长度线性扫描。
 
 resume lease 按 page 记录最近有效请求时间和活动连接数，page 在仍有连接或距最近活动不足 `resume_idle_timeout` 时视为存活；浏览器从未出示过本页凭据的 page 改按 `resume_idle_timeout` 与 `unconnected_idle_timeout` 的较小值判定，不带凭据的首屏 GET 因此不能按完整恢复窗口占住名额；WebSocket 握手与核对过 connection 和 CSRF 的 HTTP 命令都算出示凭据，导航与重挂产物继承同 session 旧 page 的这一状态，降级为 HTTP-only 的页面因此按 `resume_idle_timeout` 保留；同一 session 的在线 page 不能延长其他 page 的生命周期。
 
@@ -821,7 +821,7 @@ session 之上没有按来源的在途上限，各模式只多出上文的准入
 
 ### 8.3 状态恢复
 
-`livecell.recovery.max_store_bytes` 与 `livecell.forward.max_pending_uploads` 在 plugin start 期经 `LivecellRuntime::host_limits` 注入 engine，分别约束 store 快照体积与待提交上传票据数；票据在 commit 时消费，其余结局由宿主经 `LivecellRuntime::upload_release`（转发上传在 owner 侧为 `upload_release_nonce`）立即归还。
+`livecell.recovery.max_store_bytes` 与 `livecell.forward.max_pending_uploads` 在 plugin start 期经 `LivecellRuntime::set_host_limits` 注入 engine，分别约束 store 快照体积与待提交上传票据数；票据在 commit 时消费，其余结局由宿主经 `LivecellRuntime::upload_release`（转发上传在 owner 侧为 `upload_release_nonce`）立即归还。
 
 这一层只约束序列化后的快照大小。客户端经 Event 或 Remount 提交的字段路径（如 `a.100000000.b`）在写入 store 之前另受路径级上限约束，三项同时成立才允许写入，否则整条操作拒绝：
 

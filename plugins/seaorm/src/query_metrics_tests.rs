@@ -1,4 +1,4 @@
-use crate::health::{probe, POOL_CONNECTIONS, POOL_MAX_CONNECTIONS};
+use crate::health::{probe, POOL_CONNECTIONS, POOL_CONNECTION_LIMIT};
 use crate::query_metrics::{kind, QUERY_DURATION};
 use crate::{DatabaseConfig, SeaOrmPlugin};
 use kxed_core::plugin::PluginManager;
@@ -61,7 +61,7 @@ impl Observed {
     }
 
     fn pool_max(&self) -> Option<f64> {
-        self.gauge(&format!("{POOL_MAX_CONNECTIONS}{{}}"))
+        self.gauge(&format!("{POOL_CONNECTION_LIMIT}{{}}"))
     }
 }
 

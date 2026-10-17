@@ -779,7 +779,7 @@ slow_statement_threshold = "500ms"
 |---|---|---|---|
 | `kxed_database_query_duration_seconds` | histogram | `operation`、`outcome` | 每条经 SeaORM 执行的语句的耗时，单位秒 |
 | `kxed_database_pool_connections` | gauge | `state` | 业务池里的连接数，`state="in_use"` 是被业务代码借出的，`state="idle"` 是空闲的 |
-| `kxed_database_pool_max_connections` | gauge | 无 | 业务池的上限，即 `database.max_connections` |
+| `kxed_database_pool_connection_limit` | gauge | 无 | 业务池的上限，即 `database.max_connections` |
 
 - `operation` 取语句的首个关键字，归到 `select`、`insert`、`update`、`delete`、`other` 五个值；`WITH` 开头的 CTE、DDL 与 `PRAGMA` 是 `other`。`outcome` 是 `ok` 或 `error`。SQL 文本与绑定参数不进 label。
 - 计入直方图的是 `ConnectionTrait` 的 `execute`、`query_one`、`query_all` 及其 `_raw` 版本，也就是实体 API 与 `Statement` 走的路径，事务里的语句同样计入。`execute_unprepared`、连接池自己的 ping、归还检查与健康探测池的语句不计入；开启 `database.require_writable` 时健康探测在业务池上的只读状态查询计为一条 `select`。

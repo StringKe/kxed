@@ -140,7 +140,7 @@ pub(super) async fn expired_enrollment(db: &DatabaseConnection) {
     assert!(accounts.profile(&alice).await.unwrap().totp_enabled);
 }
 
-/// 确认码与第二因素共用失败计数，6 位码不能无限次猜。
+/// 确认码与两步验证共用失败计数，6 位码不能无限次猜。
 pub(super) async fn confirmation_rate_limit(db: &DatabaseConnection) {
     let fixture = fixture(db).await;
     let accounts = &fixture.accounts;
@@ -199,7 +199,7 @@ pub(super) async fn disable_requires_a_code(db: &DatabaseConnection) {
     );
 }
 
-/// 每次带正确密码会清零复核计数，停用时的验证码仍计入登录第二因素的同一份失败计数。
+/// 每次带正确密码会清零复核计数，停用时的验证码仍计入登录两步验证的同一份失败计数。
 pub(super) async fn disable_rate_limit(db: &DatabaseConnection) {
     let fixture = fixture(db).await;
     let accounts = &fixture.accounts;

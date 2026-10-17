@@ -167,7 +167,7 @@ groups:
 
       # gauge 是健康探测每个周期读一次的采样值；连续 10 分钟的采样都在九成以上才算接近上限，短暂的高峰不触发。
       - alert: KxedDatabasePoolNearLimit
-        expr: kxed_database_pool_connections{state="in_use"} / ignoring (state) kxed_database_pool_max_connections >= 0.9
+        expr: kxed_database_pool_connections{state="in_use"} / ignoring (state) kxed_database_pool_connection_limit >= 0.9
         for: 10m
         labels:
           severity: warning

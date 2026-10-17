@@ -1,4 +1,4 @@
-//! 第二因素的文本输入：TOTP 密钥的 base32、登录时提交的验证码与恢复码。
+//! 两步验证的文本输入：TOTP 密钥的 base32、登录时提交的验证码与恢复码。
 
 use kxed_plugin_auth::{hash_recovery_code, verify_recovery_code, TotpSecret};
 

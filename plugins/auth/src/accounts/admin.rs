@@ -1,4 +1,4 @@
-//! 运维与 seeder 用的账户查询、停用、删除与第二因素清除；`auth user` 与 `auth totp` 命令经它们写入。
+//! 运维与 seeder 用的账户查询、停用、删除与两步验证清除；`auth user` 与 `auth totp` 命令经它们写入。
 
 use super::entity::{user_recovery_codes, users};
 use super::login::normalized;
@@ -54,7 +54,7 @@ impl SeaOrmAccounts {
         Ok(updated.rows_affected == 1)
     }
 
-    /// 丢了验证器又用完恢复码的账户由运维清除第二因素：清密钥、恢复码并换安全戳，已签出的 token 与进行中的两步登录随之失效。
+    /// 丢了验证器又用完恢复码的账户由运维清除两步验证：清密钥、恢复码并换安全戳，已签出的 token 与进行中的两步登录随之失效。
     /// 账户不存在返回 `false`。
     pub async fn reset_totp(&self, id: i64) -> Result<bool, AppErr> {
         let stamp = new_stamp()?;

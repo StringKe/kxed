@@ -62,7 +62,7 @@ pub(crate) fn install(ctx: &PluginRun, runtime: &kxed_livecell::LivecellRuntime)
     if let Some(signer) = stores.signer() {
         uploads = uploads.with_signer(signer.clone());
     }
-    runtime.upload_handler(uploads.handler());
+    runtime.set_upload_handler(uploads.handler());
     ctx.provide(uploads)?;
     Ok(())
 }

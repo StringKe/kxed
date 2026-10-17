@@ -5,7 +5,7 @@ use crate::store::rendered::RenderedCollections;
 use crate::{ComponentBox, Html, HtmlDiv, RenderCtx, RenderOperation, ToHtml, Viewer};
 use std::collections::BTreeSet;
 
-/// 只由 `LivecellRuntime::host_limits` 设置的两个限额，不进 LivecellLimits：同一项有两个来源时宿主注入会静默覆盖构造值。
+/// 只由 `LivecellRuntime::set_host_limits` 设置的两个限额，不进 LivecellLimits：同一项有两个来源时宿主注入会静默覆盖构造值。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct HostLimits {
     pub(super) max_store_bytes: usize,

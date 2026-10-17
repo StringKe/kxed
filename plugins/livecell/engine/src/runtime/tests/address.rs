@@ -90,7 +90,7 @@ impl crate::PageAddressing for CountingAddressing {
 #[tokio::test]
 async fn injected_addressing_mints_page_and_session_tokens() {
     let runtime = LivecellRuntime::default();
-    runtime.addressing(Arc::new(CountingAddressing::default()));
+    runtime.set_addressing(Arc::new(CountingAddressing::default()));
     runtime.page("/counted", || PlainPage).unwrap();
     let mounted = runtime
         .mount("/counted", None, Viewer::anonymous())
@@ -111,7 +111,7 @@ impl crate::PageAddressing for UnavailableAddressing {
 #[tokio::test]
 async fn unavailable_page_mint_aborts_mount_as_addressing_error() {
     let runtime = LivecellRuntime::default();
-    runtime.addressing(Arc::new(UnavailableAddressing));
+    runtime.set_addressing(Arc::new(UnavailableAddressing));
     runtime.page("/blocked", || PlainPage).unwrap();
     assert!(matches!(
         runtime.mount("/blocked", None, Viewer::anonymous()).await,
@@ -136,7 +136,7 @@ impl crate::PageAddressing for SessionUnavailableAddressing {
 #[tokio::test]
 async fn unavailable_session_mint_aborts_mount_as_addressing_error() {
     let runtime = LivecellRuntime::default();
-    runtime.addressing(Arc::new(SessionUnavailableAddressing(AtomicU64::new(0))));
+    runtime.set_addressing(Arc::new(SessionUnavailableAddressing(AtomicU64::new(0))));
     runtime.page("/blocked", || PlainPage).unwrap();
     assert!(matches!(
         runtime.mount("/blocked", None, Viewer::anonymous()).await,
@@ -199,7 +199,7 @@ async fn injected_relay_receives_frames_carrying_the_delivery() {
     let runtime = LivecellRuntime::default();
     let frames: Arc<Mutex<Vec<RelayFrame>>> = Arc::new(Mutex::new(Vec::new()));
     let sink = Arc::clone(&frames);
-    runtime.cluster_relay(ClusterRelay::new(move |frame| {
+    runtime.set_cluster_relay(ClusterRelay::new(move |frame| {
         sink.lock().unwrap().push(frame);
     }));
     let delivery = Arc::new(EffectDelivery::morph(

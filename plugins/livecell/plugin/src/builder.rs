@@ -24,7 +24,7 @@ impl LivecellPlugin {
     /// 开了 `sdui` 时缺省装 SDUI 的通知渲染器，页面资产里已带它的样式；之后链式调用的 `with_notification_renderer` 覆盖它。
     fn from_runtime(runtime: LivecellRuntime) -> Self {
         #[cfg(feature = "sdui")]
-        runtime.notification_renderer(kxed_livecell_sdui::notification_renderer());
+        runtime.set_notification_renderer(kxed_livecell_sdui::notification_renderer());
         Self {
             endpoint: DEFAULT_ENDPOINT.to_string(),
             runtime,
@@ -69,27 +69,27 @@ impl LivecellPlugin {
 
     pub fn with_endpoint(mut self, endpoint: impl Into<String>) -> Self {
         self.endpoint = endpoint.into();
-        self.layout = self.layout.endpoint(self.endpoint.clone());
+        self.layout = self.layout.with_endpoint(self.endpoint.clone());
         self
     }
 
     pub fn with_layout(mut self, layout: Layout) -> Self {
-        self.layout = layout.endpoint(self.endpoint.clone());
+        self.layout = layout.with_endpoint(self.endpoint.clone());
         self
     }
 
     pub fn with_notification_renderer(self, renderer: NotificationRenderer) -> Self {
-        self.runtime.notification_renderer(renderer);
+        self.runtime.set_notification_renderer(renderer);
         self
     }
 
     pub fn with_topic_authorizer(self, authorizer: TopicAuthorizer) -> Self {
-        self.runtime.topic_authorizer(authorizer);
+        self.runtime.set_topic_authorizer(authorizer);
         self
     }
 
     pub fn with_upload_handler(self, handler: UploadHandler) -> Self {
-        self.runtime.upload_handler(handler);
+        self.runtime.set_upload_handler(handler);
         self
     }
 

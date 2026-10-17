@@ -1,4 +1,4 @@
-//! 不用 Fly 的 JSON 应用的账户表：注册、登录、改密、停用与第二因素的持久化，对应 Laravel Fortify 的 users 表与 actions。
+//! 不用 Fly 的 JSON 应用的账户表：注册、登录、改密、停用与两步验证的持久化，对应 Laravel Fortify 的 users 表与 actions。
 //! `AuthPlugin::with_accounts()` 在 start 时建表、发布账户表句柄并用它检查每次认证；handler 与运维命令经 `ctx.accounts()?` 取。
 
 mod admin;

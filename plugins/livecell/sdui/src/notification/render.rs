@@ -131,7 +131,7 @@ impl Default for NotificationTheme {
     }
 }
 
-/// 默认渲染器。开了 `sdui` 的 `LivecellPlugin` 构造时已装上它；直接用 runtime 时经 `notification_renderer` 注册。
+/// 默认渲染器。开了 `sdui` 的 `LivecellPlugin` 构造时已装上它；直接用 runtime 时经 `LivecellRuntime::set_notification_renderer` 注册。
 pub fn notification_renderer() -> NotificationRenderer {
     NotificationTheme::new().renderer()
 }

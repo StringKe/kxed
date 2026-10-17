@@ -70,7 +70,7 @@ impl LiveComponent for CategoryPage {
 
 fn runtime(calls: Calls) -> LivecellRuntime {
     let runtime = LivecellRuntime::default();
-    runtime.recovery(true);
+    runtime.set_recovery_enabled(true);
     runtime
         .page("/files", move || FilesPage {
             tree: files_state(calls.clone()),

@@ -49,7 +49,7 @@ async fn non_live_values_in_the_action_batch_reach_the_submission_with_recovery_
     for recovery in [false, true] {
         let saved = Arc::new(Mutex::new(None));
         let runtime = LivecellRuntime::default();
-        runtime.recovery(recovery);
+        runtime.set_recovery_enabled(recovery);
         let page_saved = saved.clone();
         runtime
             .page("/orders/create", move || OrderForm {

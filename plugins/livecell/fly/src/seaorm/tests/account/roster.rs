@@ -1,4 +1,4 @@
-//! 管理面的账户查询、停用、删除与第二因素的迁入和清除。
+//! 管理面的账户查询、停用、删除与两步验证的迁入和清除。
 
 use super::{
     challenge, current_code, drop_table, fixture, source, Fixture, DAVE_SECRET, PASSWORD,
@@ -125,7 +125,7 @@ pub(super) async fn a_disabled_account_cannot_sign_in(db: &DatabaseConnection) {
         .unwrap());
 }
 
-/// 清除第二因素后只凭密码登录，恢复码一并清掉，清除前的 session 失效。
+/// 清除两步验证后只凭密码登录，恢复码一并清掉，清除前的 session 失效。
 pub(super) async fn an_administrator_clears_a_lost_two_factor_secret(db: &DatabaseConnection) {
     let fixture = fixture(db).await;
     let accounts = &fixture.accounts;

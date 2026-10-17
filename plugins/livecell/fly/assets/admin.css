@@ -102,7 +102,7 @@
   font-weight: var(--kxed-font-weight-semibold);
 }
 
-/* 登录与二次验证页只有一个表单：去掉与标题之间的分隔线，提交按钮占满宽度作为唯一去向。 */
+/* 登录与两步验证页只有一个表单：去掉与标题之间的分隔线，提交按钮占满宽度作为唯一去向。 */
 .kxed-fly .kxed-account-form:only-of-type {
   padding-top: 0;
   border-top: 0;

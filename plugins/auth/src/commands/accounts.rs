@@ -1,4 +1,4 @@
-//! `with_accounts()` 账户表的运维命令，写法与 Fly 的 `fly user`、`fly totp` 相近：认证不做邮件，忘记密码与丢失第二因素都由运维在这里恢复。
+//! `with_accounts()` 账户表的运维命令，写法与 Fly 的 `fly user`、`fly totp` 相近：认证不做邮件，忘记密码与丢失验证器都由运维在这里恢复。
 //! 指定账户可以用用户名，也可以用 `auth user list` 给出的 `--id`；密码不出现在 argv 与进程列表里，读法见 `kxed_core::command::prompt_password`。
 
 use crate::accounts::AccountTable;

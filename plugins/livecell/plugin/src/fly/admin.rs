@@ -118,7 +118,7 @@ impl FlyAdmin<'_> {
         updated.map_err(|error| self.failure(error))
     }
 
-    /// 删除账户连同成员关系与第二因素，见 `AccountAdmin::delete_user`；账户不存在是 404，业务表经外键引用它时是 409 `account_referenced`。
+    /// 删除账户连同成员关系与两步验证，见 `AccountAdmin::delete_user`；账户不存在是 404，业务表经外键引用它时是 409 `account_referenced`。
     pub async fn delete_user(&self, user: i64) -> Result<(), AppErr> {
         let deleted = self.0.delete_user(user).await;
         deleted.map_err(|error| self.failure(error))

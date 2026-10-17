@@ -8,7 +8,7 @@ use super::{
     metrics, naming_exceptions, non_exhaustive, ownership, paragraph_length, patch_markers,
     patch_retirement, patches, plugin_index, prelude, process_local, read, releasing,
     removed_names, repetition, rule_tables, snippets, spec_modules, table_columns, tools,
-    translations, upgrading, verification_unknowns, Tracked,
+    translations, upgrading, verification_index, verification_unknowns, Tracked,
 };
 use crate::guide_check::catalog;
 use anyhow::Result;
@@ -60,6 +60,7 @@ const STEPS: &[Step] = &[
     Step::Always(fault_matrix::run),
     Step::Always(known_issues::run),
     Step::Always(verification_unknowns::run),
+    Step::Always(verification_index::run),
     Step::Always(naming_exceptions::run),
     Step::Always(markdown_file_names),
     Step::Always(doc_index::run),

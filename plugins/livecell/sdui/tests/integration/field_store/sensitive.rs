@@ -56,7 +56,7 @@ fn snapshot(html: &str) -> &str {
 #[tokio::test]
 async fn array_scoped_sensitive_fields_are_stripped_from_the_store_snapshot() {
     let runtime = LivecellRuntime::default();
-    runtime.recovery(true);
+    runtime.set_recovery_enabled(true);
     runtime.page("/team", || TeamPage).unwrap();
     let viewer = Viewer::anonymous();
     let mounted = runtime.mount("/team", None, viewer.clone()).await.unwrap();
@@ -89,7 +89,7 @@ async fn array_scoped_sensitive_fields_are_stripped_from_the_store_snapshot() {
 #[tokio::test]
 async fn sensitive_fields_stay_stripped_after_the_wizard_leaves_their_step() {
     let runtime = LivecellRuntime::default();
-    runtime.recovery(true);
+    runtime.set_recovery_enabled(true);
     runtime.page("/flow", || FlowPage).unwrap();
     let viewer = Viewer::anonymous();
     let mounted = runtime.mount("/flow", None, viewer.clone()).await.unwrap();

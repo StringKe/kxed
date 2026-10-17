@@ -85,7 +85,7 @@ impl Fixture {
             runtime.page(path, move || Probe(seen.clone())).unwrap();
         }
         let uploads = seen.clone();
-        runtime.upload_handler(UploadHandler::new(move |request| {
+        runtime.set_upload_handler(UploadHandler::new(move |request| {
             uploads.lock().unwrap().push(current_actor());
             async move {
                 Ok(UploadedFile {

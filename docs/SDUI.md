@@ -901,7 +901,7 @@ TOTP 分三个表单。
 
 这些组件只提供认证表单。RFC 6238 计算、密钥生成、时间窗口与漂移容忍由宿主认证 service 实现，不能因为渲染了 TOTP 表单就认为认证流程已经建立。
 
-框架不提供邮件通道，因此不实现经邮件的自助密码重置、邮箱验证、更换邮箱或邮件 MFA。自助的账号找回流程由应用定义；Fly 应用里忘记密码的账户由运维用 `fly user password` 命令重置，丢失第二因素的账户用 `fly totp reset` 清除，见 [Fly 账户运维命令](FLY.md#账户运维命令)。
+框架不提供邮件通道，因此不实现经邮件的自助密码重置、邮箱验证、更换邮箱或邮件 MFA。自助的账号找回流程由应用定义；Fly 应用里忘记密码的账户由运维用 `fly user password` 命令重置，丢失验证器的账户用 `fly totp reset` 清除两步验证，见 [Fly 账户运维命令](FLY.md#账户运维命令)。
 
 ## 表单和动作状态
 
@@ -936,7 +936,7 @@ use kxed_livecell_sdui::{Schema, StatusView, ViewState};
 StatusView::make(self.state.clone()).content(Schema::new().component(orders_table(&self.table))).retry("reloadOrders")
 ```
 
-`Notification` 在 event 里用 `send(ctx)` 或在事件之外用 `push(runtime, session)` 投递一条富通知，`notification_renderer()` 是它的渲染器：开了 `sdui` 的 `LivecellPlugin` 构造时缺省装上，只用 runtime 时经 `LivecellRuntime::notification_renderer` 注册。它是 SDUI 的 builder，与 engine 存进 session mailbox 的记录类型 `kxed_livecell::NotificationRecord` 是两个类型、名字不同，glob 导入两个 crate 时不会互相遮蔽；渲染器回调收到的是 `&[NotificationRecord]`。
+`Notification` 在 event 里用 `send(ctx)` 或在事件之外用 `push(runtime, session)` 投递一条富通知，`notification_renderer()` 是它的渲染器：开了 `sdui` 的 `LivecellPlugin` 构造时缺省装上，只用 runtime 时经 `LivecellRuntime::set_notification_renderer` 注册。它是 SDUI 的 builder，与 engine 存进 session mailbox 的记录类型 `kxed_livecell::NotificationRecord` 是两个类型、名字不同，glob 导入两个 crate 时不会互相遮蔽；渲染器回调收到的是 `&[NotificationRecord]`。
 
 通知出现在视口右上角，外观是 Mantine Notification：白底、shadow-lg、左侧 6px 语义色条，带图标时色条收起、图标放进语义色实心圆；标题 14px 中等字重，有标题时正文取弱化色。关闭键写 `data-livecell-click="$notifications.close"` 加 `data-livecell-params='[{"id":"..."}]'`，自动消失由 `x-data="kxedNotification({ms: N})"` 计时。
 

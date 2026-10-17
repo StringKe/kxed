@@ -294,7 +294,7 @@ tests:
         exp_alerts: []
 
   # AuthPlugin 启动即导出 limit 两个取值的零值。app-1 的账户维度从零值涨到 2 后停住，5 分钟后熄灭；app-2 两个取值一直是零值；
-  # app-3 的账户维度重启后首个样本已非零，由 unless offset 分支报出；app-4 只有第二因素满额，同一条规则照样报出。
+  # app-3 的账户维度重启后首个样本已非零，由 unless offset 分支报出；app-4 只有两步验证额度满额，同一条规则照样报出。
   - interval: 1m
     input_series:
       - series: 'kxed_auth_login_limit_saturation_total{job="kxed",instance="app-1",limit="account"}'

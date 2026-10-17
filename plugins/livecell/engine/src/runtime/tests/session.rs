@@ -177,7 +177,7 @@ async fn private_topics_use_the_configured_identity_authorizer() {
         }
     }
     let runtime = LivecellRuntime::default();
-    runtime.topic_authorizer(crate::TopicAuthorizer::new(|viewer, topic| {
+    runtime.set_topic_authorizer(crate::TopicAuthorizer::new(|viewer, topic| {
         viewer.subject() == Some("alice") && topic == "private:account:7"
     }));
     runtime.page("/private", || Private).unwrap();
@@ -225,7 +225,7 @@ async fn authenticated_viewers_can_use_private_topics_by_default() {
 #[tokio::test]
 async fn custom_notification_renderer_owns_the_server_html() {
     let runtime = LivecellRuntime::default();
-    runtime.notification_renderer(crate::NotificationRenderer::new(|notifications| {
+    runtime.set_notification_renderer(crate::NotificationRenderer::new(|notifications| {
         Html::dangerously_from_raw(format!(
             "<aside data-livecell-id=\"livecell-notifications\">custom:{}</aside>",
             notifications[0].message

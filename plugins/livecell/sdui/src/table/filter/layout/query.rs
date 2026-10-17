@@ -11,7 +11,7 @@ pub(crate) fn render(area: &FilterArea<'_>) -> Option<Html> {
     if area.filters.is_empty() {
         return None;
     }
-    let open = area.state.is_filters_expanded();
+    let open = area.state.is_filters_open();
     let collapsible = area.filters.len() > area.visible;
     let id = area.id("query-filter");
     let mut form = HtmlDiv::new()

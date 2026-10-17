@@ -69,7 +69,7 @@ impl LiveComponent for UsersPage {
 
 fn runtime() -> LivecellRuntime {
     let runtime = LivecellRuntime::default();
-    runtime.recovery(true);
+    runtime.set_recovery_enabled(true);
     runtime.page("/users", UsersPage::default).unwrap();
     runtime
 }

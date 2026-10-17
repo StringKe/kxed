@@ -5,7 +5,7 @@ use kxed_plugin_auth::AuthSessions;
 
 const DAY: i64 = 86_400;
 
-/// `totp` 为真时账户要求第二因素：勾选在挑战页通过后才生效。
+/// `totp` 为真时账户开启了两步验证：勾选在挑战页通过后才生效。
 async fn login(remember: bool, totp: bool) -> (i64, u64) {
     let mut fixture = Fixture::boot().await;
     if totp {

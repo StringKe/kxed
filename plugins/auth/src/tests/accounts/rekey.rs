@@ -1,4 +1,4 @@
-//! 轮换 `app.key`：旧 key 加密的 TOTP 密钥在本人通过第二因素时写回，其余由 `auth totp rekey` 重新加密，删掉旧 key 后仍能验第二因素。
+//! 轮换 `app.key`：旧 key 加密的 TOTP 密钥在本人通过两步验证时写回，其余由 `auth totp rekey` 重新加密，删掉旧 key 后仍能通过两步验证。
 
 use super::commands::run;
 use super::{accounts, harness, keyed, password, unique, KEY};

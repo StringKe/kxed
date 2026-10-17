@@ -1,4 +1,4 @@
-//! TOTP 的迁入与清除：两条都替换或移除第二因素，是破坏性命令。没有终端时密钥占用 stdin，无处确认，要带 `--force`。
+//! TOTP 的迁入与清除：两条都替换或移除两步验证，是破坏性命令。没有终端时密钥占用 stdin，无处确认，要带 `--force`。
 
 use super::{app, json, refused, seeded, text};
 
@@ -45,7 +45,7 @@ fn a_missing_or_malformed_secret_is_a_usage_error() {
     );
 }
 
-/// 丢了验证器与恢复码的账户由管理员清除第二因素，清除要确认。
+/// 丢了验证器与恢复码的账户由管理员清除两步验证，清除要确认。
 #[test]
 fn a_lost_two_factor_is_reset_with_force() {
     let directory = seeded();

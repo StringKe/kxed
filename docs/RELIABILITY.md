@@ -53,7 +53,7 @@ C2 游戏房间由 `cargo xtask rooms-cluster` 运行，对象是真实 full-bac
 C3 Fly 多租户后台的本机段由 `cargo xtask fly-cluster host` 运行，对象是真实 `examples/fly-tenant` 进程；不带参数的 `cargo xtask fly-cluster` 依次运行本机段与下文的分区段。所有进程共用一个 SQLite 文件，其中保存账户、登录限流计数、TOTP 与恢复码、cookie session、认证记录和订单。种子账户密码每轮随机生成，经 `KXED__FLY_TENANT__SEED_PASSWORD` 传给进程；起集群前先运行 `kxed-example-fly-tenant migrate up`，再由 `kxed-example-fly-tenant db seed --force` 写入种子账户，服务进程启动只迁移。N=1 与 N=3 先执行同一组流程，账户轮流落在不同进程上：
 
 1. alice、bob、carol 用真实表单登录，每一步都先取 CSRF。
-2. dave 用 TOTP 完成二次验证。
+2. dave 用 TOTP 完成两步验证。
 3. 三人各经 Livecell 事件新建一条订单。
 4. bob 保存 alice 的订单，然后执行租户隔离检查与总数检查。
 5. 最后 bob 连续输错 5 次密码。
@@ -67,7 +67,7 @@ N=1 在列表检查之后对唯一进程 SIGKILL，并用同端口重启。N=3 �
 
 判定如下：
 
-- 登录、二次验证与切换租户都返回 303，并跳到预期位置。同一个 TOTP 码在另一进程上重放返回 401。
+- 登录、两步验证与切换租户都返回 303，并跳到预期位置。同一个 TOTP 码在另一进程上重放返回 401。
 - bob 打开 alice 订单的编辑页只看到 `Access denied`。bob 带新值发出的保存事件不改变 alice 的订单。
 - carol 的列表里没有 acme 的行。carol 打开 `/t/acme/orders` 返回 403 或 404。carol 在 globex 下按 id 打开 acme 订单的详情或编辑页，只看到 `Record not found`。carol 切换到 acme 返回 404 `NotMember`。
 - 每个租户列表页汇总（标签 `Orders in tenant` 后的数字）等于本轮在该租户创建的订单数。

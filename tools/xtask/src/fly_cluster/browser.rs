@@ -147,7 +147,7 @@ impl Browser {
         self.submit("/account/profile", "/account/tenant", &[("tenant", tenant)])
     }
 
-    /// 完整登录：密码、可选的第二因素、选租户，每一步都必须是 303 跳转到预期位置。
+    /// 完整登录：密码、可选的两步验证、选租户，每一步都必须是 303 跳转到预期位置。
     pub fn sign_in(
         &mut self,
         username: &str,

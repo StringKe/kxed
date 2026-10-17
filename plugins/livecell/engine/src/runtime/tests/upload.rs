@@ -24,7 +24,7 @@ async fn upload_authenticates_page_and_delegates_storage() {
             dropped: Arc::new(AtomicBool::new(false)),
         })
         .unwrap();
-    runtime.upload_handler(UploadHandler::new(|request| async move {
+    runtime.set_upload_handler(UploadHandler::new(|request| async move {
         assert_eq!(request.field, "field:avatar");
         assert_eq!(request.name, "头像.png");
         assert_eq!(request.bytes, b"png");
@@ -104,7 +104,7 @@ async fn upload_after_the_handler_wrote_bytes_reports_a_race_not_a_missing_page(
         })
         .unwrap();
     let racer = runtime.clone();
-    runtime.upload_handler(UploadHandler::new(move |request| {
+    runtime.set_upload_handler(UploadHandler::new(move |request| {
         let racer = racer.clone();
         let page = request.page.clone();
         async move {
@@ -180,7 +180,7 @@ async fn upload_authorize_and_commit_round_trip_through_the_pending_ticket_table
 #[tokio::test]
 async fn upload_authorize_refuses_new_tickets_when_the_pending_table_is_full() {
     let runtime = LivecellRuntime::default();
-    runtime.host_limits(256 * 1024, 1).unwrap();
+    runtime.set_host_limits(256 * 1024, 1).unwrap();
     runtime
         .page("/upload", || Counter {
             value: 0,
@@ -209,7 +209,7 @@ async fn upload_authorize_refuses_new_tickets_when_the_pending_table_is_full() {
 #[tokio::test]
 async fn upload_via_handler_runs_storage_without_a_local_page() {
     let runtime = LivecellRuntime::default();
-    runtime.upload_handler(UploadHandler::new(|request| async move {
+    runtime.set_upload_handler(UploadHandler::new(|request| async move {
         assert_eq!(request.field, "field:avatar");
         assert_eq!(request.viewer.subject(), Some("alice"));
         Ok(UploadedFile {
@@ -256,7 +256,7 @@ async fn upload_via_handler_requires_a_handler_and_respects_the_byte_limit() {
             .await,
         Err(RuntimeError::UploadUnavailable)
     );
-    runtime.upload_handler(UploadHandler::new(|_request| async move {
+    runtime.set_upload_handler(UploadHandler::new(|_request| async move {
         Ok(UploadedFile {
             token: "t".to_string(),
             name: "n".to_string(),
@@ -299,7 +299,7 @@ async fn host_limits_replace_the_default_pending_upload_ceiling() {
         .upload_authorize(&credentials(&mounted), &viewer, 3)
         .await
         .unwrap();
-    runtime.host_limits(256 * 1024, 1).unwrap();
+    runtime.set_host_limits(256 * 1024, 1).unwrap();
     assert_eq!(
         runtime
             .upload_authorize(&credentials(&mounted), &viewer, 3)

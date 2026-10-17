@@ -1,4 +1,4 @@
-//! 轮换 `app.key` 后的 TOTP 密钥重加密。只靠第二因素通过时顺带写回的话，长期不登录的账户在旧 key 删掉后就解不开了。
+//! 轮换 `app.key` 后的 TOTP 密钥重加密。只靠两步验证通过时顺带写回的话，长期不登录的账户在旧 key 删掉后就解不开了。
 
 use super::entity::users;
 use super::{unavailable, SeaOrmAccounts};

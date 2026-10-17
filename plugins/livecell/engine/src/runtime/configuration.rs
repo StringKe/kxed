@@ -98,7 +98,7 @@ impl LivecellRuntime {
 
     /// 打开或关闭恢复能力（store 快照、restore 标记与 Remount）。宿主在启动期
     /// 依据 `livecell.recovery` 配置与 `is_clustered()` 判定后调用一次。
-    pub fn recovery(&self, enabled: bool) {
+    pub fn set_recovery_enabled(&self, enabled: bool) {
         self.inner.recovery.store(enabled, Ordering::Release);
     }
 
@@ -108,7 +108,7 @@ impl LivecellRuntime {
 
     /// store 快照预算与挂起上传票据上限的唯一入口，未调用时为 256 KiB 与 256。宿主从
     /// `livecell.recovery.max_store_bytes` 与 `livecell.forward.max_pending_uploads` 注入。
-    pub fn host_limits(
+    pub fn set_host_limits(
         &self,
         max_store_bytes: usize,
         max_pending_uploads: usize,
@@ -127,13 +127,13 @@ impl LivecellRuntime {
 
     /// 注入宿主归址策略：page 与 session token 的字节从此由宿主决定（集群模式下
     /// 内嵌 Pinned tag）。未注入时使用 LocalAddressing，token 不内嵌节点 tag。
-    pub fn addressing(&self, addressing: Arc<dyn PageAddressing>) {
+    pub fn set_addressing(&self, addressing: Arc<dyn PageAddressing>) {
         *self.inner.addressing.lock().expect("Livecell addressing") = addressing;
     }
 
     /// 注入集群扇出回调：服务端主动投递完成后经它把 effect 连同 assets 交给宿主
     /// 跨节点转发。未注入时引擎不做任何跨节点动作。
-    pub fn cluster_relay(&self, relay: ClusterRelay) {
+    pub fn set_cluster_relay(&self, relay: ClusterRelay) {
         *self
             .inner
             .cluster_relay
@@ -143,7 +143,7 @@ impl LivecellRuntime {
 
     /// 注入目标路径裁决：navigate 与 remount 的目标路径不经 HTTP router，宿主用它
     /// 按同一套规则复核。未注入时两条路径不复核目标。
-    pub fn navigation_authorizer(&self, authorizer: impl super::NavigationAuthorizer) {
+    pub fn set_navigation_authorizer(&self, authorizer: impl super::NavigationAuthorizer) {
         *self
             .inner
             .navigation_authorizer
@@ -156,7 +156,7 @@ impl LivecellRuntime {
         self.inner.max_store_bytes()
     }
 
-    pub fn notification_renderer(&self, renderer: NotificationRenderer) {
+    pub fn set_notification_renderer(&self, renderer: NotificationRenderer) {
         *self
             .inner
             .notification_renderer
@@ -164,7 +164,7 @@ impl LivecellRuntime {
             .expect("Livecell notification renderer") = renderer;
     }
 
-    pub fn topic_authorizer(&self, authorizer: TopicAuthorizer) {
+    pub fn set_topic_authorizer(&self, authorizer: TopicAuthorizer) {
         *self
             .inner
             .topic_authorizer
@@ -172,7 +172,7 @@ impl LivecellRuntime {
             .expect("Livecell topic authorizer") = authorizer;
     }
 
-    pub fn upload_handler(&self, handler: crate::UploadHandler) {
+    pub fn set_upload_handler(&self, handler: crate::UploadHandler) {
         *self
             .inner
             .upload_handler

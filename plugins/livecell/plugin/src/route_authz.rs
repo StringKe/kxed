@@ -20,7 +20,7 @@ pub(super) fn install(runtime: &LivecellRuntime, state: &AppState) {
     };
     let _ = state;
     if authorizer.is_active() {
-        runtime.navigation_authorizer(authorizer);
+        runtime.set_navigation_authorizer(authorizer);
     }
 }
 

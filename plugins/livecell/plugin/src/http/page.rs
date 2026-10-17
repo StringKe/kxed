@@ -46,7 +46,7 @@ pub(super) fn page_route(
                   extensions: Extensions,
                   headers: HeaderMap| {
                 let runtime = runtime.clone();
-                let layout = layout.clone().endpoint(endpoint.clone());
+                let layout = layout.clone().with_endpoint(endpoint.clone());
                 let forward = slot.get();
                 let local_gate = forward.is_none().then(|| local_gate.clone());
                 async move {

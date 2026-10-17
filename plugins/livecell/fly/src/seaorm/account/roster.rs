@@ -62,7 +62,7 @@ impl SeaOrmAccountService {
         Ok(rows.into_iter().map(record).collect())
     }
 
-    /// 停用与换安全戳同一条 UPDATE：登录被拒的同时，已有 session 与进行到一半的第二因素挑战在下一次校验时失效。
+    /// 停用与换安全戳同一条 UPDATE：登录被拒的同时，已有 session 与进行到一半的两步验证挑战在下一次校验时失效。
     /// 启用不换戳，停用前的 session 不会复活。账户不存在返回 `NotFound`。
     pub async fn set_disabled(&self, user: i64, disabled: bool) -> Result<(), AccountError> {
         // 启用一个已启用的账户不改任何列，受影响行数不能当作存在性，单独判定。

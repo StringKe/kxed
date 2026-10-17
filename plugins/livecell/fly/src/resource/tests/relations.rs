@@ -14,7 +14,7 @@ fn runtime_for(first: &Notes, second: &Notes) -> LivecellRuntime {
     let first = first.clone();
     let second = second.clone();
     let runtime = LivecellRuntime::default();
-    runtime.recovery(true);
+    runtime.set_recovery_enabled(true);
     RelationPages::new(
         ResourceRoutes::new("/projects/{project}/notes"),
         "project",

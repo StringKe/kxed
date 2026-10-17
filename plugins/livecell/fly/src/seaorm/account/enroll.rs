@@ -10,7 +10,7 @@ use kxed_livecell_sdui::Viewer;
 use sea_orm::sea_query::Expr;
 use sea_orm::{ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter, Set, TransactionTrait};
 
-/// 待启用的恢复码与启用后的恢复码同表，`pending` 区分；转正之前旧的第二因素保持不变。
+/// 待启用的恢复码与启用后的恢复码同表，`pending` 区分；转正之前旧的 TOTP 密钥与恢复码保持不变。
 async fn insert_codes<C: ConnectionTrait>(
     db: &C,
     id: i64,
@@ -99,7 +99,7 @@ impl SeaOrmAccountService {
     }
 
     /// 启用、换恢复码与换安全戳在同一事务内完成：旧 session 失效，待启用的码只在这一刻转正。
-    /// 确认码与登录的第二因素共用一份失败计数，6 位码不能无限次猜。
+    /// 确认码与登录的两步验证共用一份失败计数，6 位码不能无限次猜。
     pub(super) async fn activate_totp(
         &self,
         viewer: &Viewer,
@@ -167,7 +167,7 @@ impl SeaOrmAccountService {
         txn.commit().await.map_err(unavailable)
     }
 
-    /// 密码复核成功会清零复核计数，所以验证码另占第二因素的失败计数，带着正确密码也不能无限次猜码。
+    /// 密码复核成功会清零复核计数，所以验证码另占两步验证的失败计数，带着正确密码也不能无限次猜码。
     pub(super) async fn remove_totp(
         &self,
         viewer: &Viewer,
@@ -204,13 +204,13 @@ impl SeaOrmAccountService {
         self.replace_totp(user, Some(sealed)).await
     }
 
-    /// 管理员清除第二因素：用户丢了验证器与恢复码时没有别的恢复通道。清除后只凭密码登录，账户不存在返回 `NotFound`。
+    /// 管理员清除两步验证：用户丢了验证器与恢复码时没有别的恢复通道。清除后只凭密码登录，账户不存在返回 `NotFound`。
     pub async fn reset_totp(&self, user: i64) -> Result<(), AccountError> {
         self.replace_totp(user, None).await?;
         release_challenge(&self.db, user).await.map_err(unavailable)
     }
 
-    /// 换密钥、清恢复码与换安全戳在同一事务内：只成一半时旧恢复码还能通过第二因素，或旧 session 还带着旧的第二因素状态。
+    /// 换密钥、清恢复码与换安全戳在同一事务内：只成一半时旧恢复码还能通过两步验证，或旧 session 还带着旧的两步验证状态。
     async fn replace_totp(&self, id: i64, sealed: Option<String>) -> Result<(), AccountError> {
         let stamp = new_stamp().ok_or(AccountError::Unavailable)?;
         let txn = self.db.begin().await.map_err(unavailable)?;

@@ -185,7 +185,7 @@ impl Command for UserEnable {
 }
 
 account_command! {
-    /// 账户行、成员关系与第二因素一起删除，无法撤回，所以是 `destructive`；只想让人登录不上用 `fly user disable`。
+    /// 账户行、成员关系与两步验证一起删除，无法撤回，所以是 `destructive`；只想让人登录不上用 `fly user disable`。
     #[command(
         name = "fly user delete",
         destructive,

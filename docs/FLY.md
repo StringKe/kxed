@@ -41,7 +41,7 @@ Resource 的记录级与动作级权限仍由其 `access` 和 `authorize_action`
 
 `brand` 配置品牌，`tools(|ctx, viewer, profile| ..)` 在顶栏末端放账户与租户入口：render 期间调用，只组合已经取得的信息，不查询 service。`PanelAccess::profile` 是 Panel 内 `ViewerProfile` 的唯一来源（缺省实现为空资料）：Panel 在每次 mount 授权通过后取一次（不设 `tools` 也取），`tools` 的 `profile` 参数与内层页面、Resource 组件的 `ctx.viewer_profile()`（mount 与 render 都能读）是同一份。`FlyAccounts` 填入显示名（没填时用用户名）、当前租户里的成员角色与成员租户的显示名称，`current_tenant()` 是当前租户。资料只用于显示，不参与授权，取失败时 Panel 写一条 warn 日志并按空资料出页，不回 503。组件用 `ctx.render(..)` 渲染，文案按 page locale 解析。账户页是普通 HTTP 页面，指向它的 `Link` 要 `external()`。Panel 使用 SDUI 的 `PanelLayout`、导航、面包屑与移动侧栏，内容区取 `ContentWidth::Wide`，工作区随窗口伸缩。面包屑取导航的激活分支；当前页不是导航条目本身时（Resource 的详情、编辑与新建页，或挂在某个条目路径下的隐藏页），末尾补上当前页标题，所属列表那一段因此是可点的返回路径。只有一段时不显示面包屑。
 
-Fly 的 `ADMIN_STYLE` 只作用于 `.kxed-fly` 范围，遵守 [Fly 设计规范](FLY-DESIGN.md)。它不定义任何颜色、阴影或圆角取值，这些全部继承 `tokens.css` 中基于 Mantine 色阶、按对比度取档的 token；它只规定后台结构：工作区用 `--kxed-body` 底色，页面标题 20px、区块标题 16px、正文 14px 的字阶，section 与 fieldset 的 24px 内边距，表单页限宽 `--kxed-fly-form-width`（45rem），详情页顶层 `Infolist` 放进带边框的纸面，登录与二次验证这类单表单账户页去掉标题下的分隔线并让提交按钮占满宽度。页头的新建与编辑入口、表单的取消、结果页的重试与返回、空态的新建与清除筛选都是 `Link::button()`，与同区的 `Button` 共用几何与状态；应用自己放进这些操作区的 `Link` 同样调用 `.button()`。它还给 SDUI 的度量组件设主题变量：`GaugeChart` 与 `SemiCircleProgress` 的底轨取 Mantine Progress 的轨道色（light 方案 gray-2，dark 方案 dark-4），弧线端点为 `round`，数值与刻度沿用正文色与次要文字色。直接使用 SDUI 不加载这个主题，也不采用 Fly 的应用流程。
+Fly 的 `ADMIN_STYLE` 只作用于 `.kxed-fly` 范围，遵守 [Fly 设计规范](FLY-DESIGN.md)。它不定义任何颜色、阴影或圆角取值，这些全部继承 `tokens.css` 中基于 Mantine 色阶、按对比度取档的 token；它只规定后台结构：工作区用 `--kxed-body` 底色，页面标题 20px、区块标题 16px、正文 14px 的字阶，section 与 fieldset 的 24px 内边距，表单页限宽 `--kxed-fly-form-width`（45rem），详情页顶层 `Infolist` 放进带边框的纸面，登录与两步验证这类单表单账户页去掉标题下的分隔线并让提交按钮占满宽度。页头的新建与编辑入口、表单的取消、结果页的重试与返回、空态的新建与清除筛选都是 `Link::button()`，与同区的 `Button` 共用几何与状态；应用自己放进这些操作区的 `Link` 同样调用 `.button()`。它还给 SDUI 的度量组件设主题变量：`GaugeChart` 与 `SemiCircleProgress` 的底轨取 Mantine Progress 的轨道色（light 方案 gray-2，dark 方案 dark-4），弧线端点为 `round`，数值与刻度沿用正文色与次要文字色。直接使用 SDUI 不加载这个主题，也不采用 Fly 的应用流程。
 
 ### 界面语言
 
@@ -57,13 +57,13 @@ Fly 自己产生的 `ResourceError`（`ResourceAccess::require` 的权限拒绝�
 
 资源名按 page locale 显示：`ResourceContract::localized_label(locale)` 与 `localized_plural_label(locale)` 用于导航、页头、文档标题、新建按钮、返回链接、删除确认与通知，默认取 `label()` 与 `plural_label()`。`label()` 与 `plural_label()` 仍是默认路由与日志用的稳定名字，界面翻译只改这一对方法。列名、字段名与说明文字收 `IntoClosure<String>`，写成在 render 时按 locale 取文案的闭包。资源名与失败文案在 render 之外生成，拿不到页面目录，应用把自己的 FTL 源表编译进一份 `static MESSAGES: LazyLock<kxed_livecell_sdui::i18n::Builtin>`，再经 `LivecellPlugin::with_messages(&MESSAGES)` 交给 runtime 目录，render 内外与 `ctx.t` 取到同一份文案，写法见 [SDUI 界面语言](SDUI.md#界面语言)与 [fly-tenant 的 `i18n` 模块](../examples/fly-tenant/src/i18n/mod.rs)。
 
-账户页（登录、二次验证、账户资料、租户切换与失败结论页）是普通 HTTP 页面，同样只在 `livecell.i18n.supported` 里协商：依次看 `kxed_locale` cookie 与 `Accept-Language`，协商不到时用 `livecell.i18n.default_locale`，`<html lang>` 随之写入。文案取 Fly 内置目录的 `fly-account-*`，内置目录不覆盖的语言查交给 `LivecellPlugin::with_catalog` 的目录，都没有时回到英文；没有注册 `LivecellPlugin` 时账户页是英文。
+账户页（登录、两步验证、账户资料、租户切换与失败结论页）是普通 HTTP 页面，同样只在 `livecell.i18n.supported` 里协商：依次看 `kxed_locale` cookie 与 `Accept-Language`，协商不到时用 `livecell.i18n.default_locale`，`<html lang>` 随之写入。文案取 Fly 内置目录的 `fly-account-*`，内置目录不覆盖的语言查交给 `LivecellPlugin::with_catalog` 的目录，都没有时回到英文；没有注册 `LivecellPlugin` 时账户页是英文。
 
 ## 账户与会话
 
 `account::AccountService` 定义用户名、密码、可选 TOTP、个人资料、密码修改、租户选择与账户权限。接口独立于 HTTP 和数据库模型。实现方可以连接既有账户 service，也可以直接用 `seaorm` feature 的参考实现 `SeaOrmAccountService`（见[参考实现 SeaOrmAccountService](#参考实现-seaormaccountservice)）。框架不推断成员关系，也不提供默认账户或密码。Fly 账户页不含密码重置、邮箱验证与邮件 MFA，应用自行实现的方式见 [Auth](AUTH.md#不提供的能力)；用户忘记密码时由运维用 `fly user password` 重置，开户、成员与 TOTP 迁入同样走命令，见[账户运维命令](#账户运维命令)。
 
-`kxed-plugin-livecell` 的 `fly` feature 提供 `FlyAccounts` 和 `FlyAccountPlugin`。应用用 `FlyAccountPlugin::seaorm(base, home)` 一个入口接好登录、二次验证、租户切换、数据库 session 与成员角色授权（`kxed-plugin-livecell` 的 `fly-seaorm` feature，facade 的 `livecell-fly-seaorm` 已带上；facade 的 `seaorm-*` 驱动 feature 同时打开认证与 session 存储的同名驱动）。`base` 为站内账户路由前缀，`home` 为登录后的站内路径，可以包含一个完整 `{tenant}` 路径段：
+`kxed-plugin-livecell` 的 `fly` feature 提供 `FlyAccounts` 和 `FlyAccountPlugin`。应用用 `FlyAccountPlugin::seaorm(base, home)` 一个入口接好登录、两步验证、租户切换、数据库 session 与成员角色授权（`kxed-plugin-livecell` 的 `fly-seaorm` feature，facade 的 `livecell-fly-seaorm` 已带上；facade 的 `seaorm-*` 驱动 feature 同时打开认证与 session 存储的同名驱动）。`base` 为站内账户路由前缀，`home` 为登录后的站内路径，可以包含一个完整 `{tenant}` 路径段：
 
 <!-- 不编译：main 里的接线片段，完整可运行的版本是 examples/fly-tenant/src/main.rs -->
 ```rust,ignore
@@ -81,7 +81,7 @@ App::new()
     .plugin(accounts)
 ```
 
-它返回组合 plugin `FlyDatabaseAccountPlugin`，依赖 `SeaOrmPlugin`：`livecell-fly-seaorm` 单独不导出 `kxed::plugins::seaorm`，经 facade 还要开任一 `seaorm-*`，没注册 `SeaOrmPlugin` 时预检与启动都报出这两个 feature。start 时用 `SeaOrmPlugin` 发布的连接、`fly.accounts.totp_key` 与 `fly.accounts.totp_issuer` 构造 `SeaOrmAccountService`，账户表的迁移由应用并进自己的 `Migrator`（见[参考实现 SeaOrmAccountService](#参考实现-seaormaccountservice)）。`totp_key` 不写时从 `app.key` 按用途 `fly totp` 派生并随 `app.previous_keys` 轮换；显式值的旧值写 `fly.accounts.previous_totp_keys`。旧 key 加密的 TOTP 密钥在本人下一次通过第二因素时按当前 key 重新加密写回；删掉旧 key 之前由运维运行 `fly totp rekey` 批量重新加密，步骤见 [账户运维命令](#账户运维命令)。`totp_key` 与 `app.key` 都没配，或取值不是 64 个十六进制字符时，预检与启动给出同一条报错，报错不回显取值。
+它返回组合 plugin `FlyDatabaseAccountPlugin`，依赖 `SeaOrmPlugin`：`livecell-fly-seaorm` 单独不导出 `kxed::plugins::seaorm`，经 facade 还要开任一 `seaorm-*`，没注册 `SeaOrmPlugin` 时预检与启动都报出这两个 feature。start 时用 `SeaOrmPlugin` 发布的连接、`fly.accounts.totp_key` 与 `fly.accounts.totp_issuer` 构造 `SeaOrmAccountService`，账户表的迁移由应用并进自己的 `Migrator`（见[参考实现 SeaOrmAccountService](#参考实现-seaormaccountservice)）。`totp_key` 不写时从 `app.key` 按用途 `fly totp` 派生并随 `app.previous_keys` 轮换；显式值的旧值写 `fly.accounts.previous_totp_keys`。旧 key 加密的 TOTP 密钥在本人下一次通过两步验证时按当前 key 重新加密写回；删掉旧 key 之前由运维运行 `fly totp rekey` 批量重新加密，步骤见 [账户运维命令](#账户运维命令)。`totp_key` 与 `app.key` 都没配，或取值不是 64 个十六进制字符时，预检与启动给出同一条报错，报错不回显取值。
 
 `panels` 的回调在服务进程与每条启动档命令的 start 里执行一次，参数 `FlyPanels` 的 `accounts()` 是账户句柄（`Arc<FlyAccounts>`，交给 `Panel::new` 的 access 参数与业务 service），`connection()` 是 `SeaOrmPlugin` 的连接池。回调返回错误时启动失败，已启动的 Session、Auth 与账户路由按回滚收尾。离线命令不执行 start，`./app routes` 列出九条账户路由，不列出回调里注册的 Panel 页面。
 
@@ -114,7 +114,7 @@ JSON 入口的失败按 `TWO_FACTOR_QUOTA` 计数，与网页挑战码的库内�
 
 `FlyAccounts` 同时实现 `AuthSessionValidator`、`PanelAccess` 与 `GuardAccess`。
 
-`auth.default_policy` 默认 `required`，账户路由自己校验会话，登录与二次验证要匿名可达：`FlyAccountPlugin` 在 build 期经 `kxed_plugin_auth::AnonymousPaths` 把它自己挂载的九个账户路由（`{base}/login`、`challenge`、`profile`、`logout`、`password`、`tenant`、`totp-start`、`totp-confirm`、`totp-disable`）用 `register_exact` 逐条登记为精确匿名路径，应用不在 `auth.anonymous_paths` 里重复写它们。登记的只是这九个路径本身，不是前缀，也不含它们的子路径：应用挂在 `{base}` 之下的其他路由（例如 `/account/export`）和挂在账户路由之下的路由（例如 `/account/profile/export`、`/account/tenant/members`）都仍按 `auth.default_policy` 要求登录。
+`auth.default_policy` 默认 `required`，账户路由自己校验会话，登录与两步验证要匿名可达：`FlyAccountPlugin` 在 build 期经 `kxed_plugin_auth::AnonymousPaths` 把它自己挂载的九个账户路由（`{base}/login`、`challenge`、`profile`、`logout`、`password`、`tenant`、`totp-start`、`totp-confirm`、`totp-disable`）用 `register_exact` 逐条登记为精确匿名路径，应用不在 `auth.anonymous_paths` 里重复写它们。登记的只是这九个路径本身，不是前缀，也不含它们的子路径：应用挂在 `{base}` 之下的其他路由（例如 `/account/export`）和挂在账户路由之下的路由（例如 `/account/profile/export`、`/account/tenant/members`）都仍按 `auth.default_policy` 要求登录。
 
 精确路径先于任何前缀规则生效，`auth.required_paths` 写 `{base}` 或其他更短的前缀只作用于应用路由，账户路由照常匿名可达；只有与某个账户路由同名的 `auth.required_paths` 条目能收紧它，这种配置启动失败。`FlyAccounts::new` 拒绝 `home` 等于 `base` 或落在 `base` 之下，`base` 留给账户路由。
 
@@ -134,7 +134,7 @@ cookie 必须为 `HttpOnly` 且 path 为 `/`；Secure、SameSite 与 expiry 使�
 
 | 路径 | HTTP 方法 | 行为 |
 |---|---|---|
-| `/login` | GET、POST | 用户名与密码登录；需要第二因素时进入挑战页。勾选「Remember me」时提交 `remember=1`，认证记录期限取 `auth.stateful.remember_lifetime`，TOTP 挑战通过后沿用 |
+| `/login` | GET、POST | 用户名与密码登录；需要两步验证时进入挑战页。勾选「Remember me」时提交 `remember=1`，认证记录期限取 `auth.stateful.remember_lifetime`，TOTP 挑战通过后沿用 |
 | `/challenge` | GET、POST | 验证 TOTP 或一次性恢复码；待完成挑战没有登录身份 |
 | `/profile` | GET、POST | 显示账户设置、修改显示名称 |
 | `/password` | POST | 验证当前密码，修改密码并撤销账户全部 token 与 session |
@@ -146,9 +146,9 @@ cookie 必须为 `HttpOnly` 且 path 为 `/`；Secure、SameSite 与 expiry 使�
 
 改密与启停 TOTP 由 service 提交并原子更新安全戳，旧 session 从这一刻起验证失败（见 [Auth](AUTH.md) 的撤销合同）；之后的撤销与登出只是清理，认证存储失败时记 warn，页面仍按成功转到登录页。
 
-登录、完成第二因素与租户切换都会轮换 session ID，并在存储确认写入后开放身份。第二因素已被 service 接受、认证记录却没写成（账户会话数或存储容量已满、存储不可用）时，host 在新 session 中保留这次已通过的挑战，到期前重新提交挑战页只重试写入认证记录，不再调用 `challenge`，也不再消耗 TOTP 时间步或恢复码；这次失败页的恢复入口指向挑战页，挑战页此时不再要求输入代码。认证记录写成与 `/logout` 都会删除 session 中的待完成挑战，同一浏览器其他 guard 仍登录、cookie session 被保留时也不例外；挑战过期或安全戳失效时 host 只删除待完成挑战，不清空 cookie session，其他 guard 的登录保持不变。`Viewer::auth_session()` 将页面身份绑定到这次登录；旧 cookie 和旧页面不能继承新身份。
+登录、完成两步验证与租户切换都会轮换 session ID，并在存储确认写入后开放身份。两步验证码已被 service 接受、认证记录却没写成（账户会话数或存储容量已满、存储不可用）时，host 在新 session 中保留这次已通过的挑战，到期前重新提交挑战页只重试写入认证记录，不再调用 `challenge`，也不再消耗 TOTP 时间步或恢复码；这次失败页的恢复入口指向挑战页，挑战页此时不再要求输入代码。认证记录写成与 `/logout` 都会删除 session 中的待完成挑战，同一浏览器其他 guard 仍登录、cookie session 被保留时也不例外；挑战过期或安全戳失效时 host 只删除待完成挑战，不清空 cookie session，其他 guard 的登录保持不变。`Viewer::auth_session()` 将页面身份绑定到这次登录；旧 cookie 和旧页面不能继承新身份。
 
-账户响应携带 `Cache-Control: no-store` 与 `Referrer-Policy: no-referrer`。表单在解析阶段就被拒绝（请求体超过上限、Content-Type 不是表单、缺少 `csrf` 或带有未知字段）时，返回同样带这两个头的账户失败页，状态码保留 413、415 或 422：413 说明提交的内容超过上限、请缩短输入，其余说明表单无法处理。CSRF 令牌缺失或失效是 `CsrfRejected`（403），失败页说明页面已过期。这两类失败的恢复入口都重新打开提交表单的那一页（登录页、两步验证页或账户页）。校验失败保留非敏感输入，密码和验证码要求重新输入。资料、改密、TOTP 与第二因素挑战表单的缺失、超长和两次新密码不一致是输入问题，以 HTTP 422 返回并显示在所提交表单的对应字段旁；只有凭据验证失败才报 `Invalid credentials`。
+账户响应携带 `Cache-Control: no-store` 与 `Referrer-Policy: no-referrer`。表单在解析阶段就被拒绝（请求体超过上限、Content-Type 不是表单、缺少 `csrf` 或带有未知字段）时，返回同样带这两个头的账户失败页，状态码保留 413、415 或 422：413 说明提交的内容超过上限、请缩短输入，其余说明表单无法处理。CSRF 令牌缺失或失效是 `CsrfRejected`（403），失败页说明页面已过期。这两类失败的恢复入口都重新打开提交表单的那一页（登录页、两步验证页或账户页）。校验失败保留非敏感输入，密码和验证码要求重新输入。资料、改密、TOTP 与两步验证挑战表单的缺失、超长和两次新密码不一致是输入问题，以 HTTP 422 返回并显示在所提交表单的对应字段旁；只有凭据验证失败才报 `Invalid credentials`。
 
 登录之后才能提交的账户表单（资料、改密、TOTP、租户切换）遇到会话已不成立时返回 401 `SignedOut`（GET 账户页仍转到登录页），结论页说明登录已结束、账户可能已被删除或停用、或已在别处退出：登录中的账户被删除、停用、改了安全戳，或认证记录被撤销（`fly user delete` 在删除后撤销），下一次请求都是这个结论，不报这次没有输入过的凭据错误；账户行在会话校验之后、service 调用之前被删除的竞态窗口里才是 404 `NotFound`。无法回到表单的失败页按错误种类给出恢复入口：凭据失效（`InvalidCredentials`）、登录已结束（`SignedOut`）、登录状态不能执行操作（`Denied`，如会话不属于账户 guard 或挑战的安全戳已更换）与账户行已被删除（`NotFound`）链接到登录页，`CsrfRejected` 刷新提交表单的那一页，其余错误链接到账户页。
 
@@ -169,7 +169,7 @@ service 必须承担以下持久化与并发合同：
 - `is_session_valid` 检查账户可用性、安全戳与当前租户成员资格。`allows` 判断具体 Panel 和路径的权限，不能只检查是否登录。
 - `change_password`、`confirm_totp`、`disable_totp` 原子改变凭据与安全戳，使旧 session 在下一次验证时失效。
 - `challenge` 收 `AccountLogin::Challenge` 给出的 `AccountPrincipal`，验证它的安全戳，并在共享存储中原子消费 TOTP 时间步或恢复码。并发请求不得重复使用同一代码；挑战默认 300 秒到期。验证失败按账户在共享存储中原子计数，超过上限返回 `AccountError::RateLimited`（HTTP 429）。计数不能只记在单个挑战或 session 上：已知密码的一方每次重新登录都得到新挑战，同一挑战的并发请求在 session 写回前也会各自通过读取。
-- `begin_totp` 验证当前密码，保存有期限的待启用密钥与恢复码；过期后 `confirm_totp` 拒绝启用并清掉待启用状态。`confirm_totp` 校验成功之前不能启用。凡是校验 TOTP 码或恢复码的入口（`challenge`、`confirm_totp`、`disable_totp`）都计入同一份每账户失败计数，超过上限返回 `RateLimited`；`disable_totp` 的密码复核成功不能清零这份计数，否则已知密码的一方每次带上正确密码就能无限次猜 6 位码。TOTP 密钥加密后落库，数据库泄露时第二因素不随之泄露。恢复码要有足够的熵（参考实现 80 bit），只保存逐条加盐的摘要，并且逐个只能使用一次。
+- `begin_totp` 验证当前密码，保存有期限的待启用密钥与恢复码；过期后 `confirm_totp` 拒绝启用并清掉待启用状态。`confirm_totp` 校验成功之前不能启用。凡是校验 TOTP 码或恢复码的入口（`challenge`、`confirm_totp`、`disable_totp`）都计入同一份每账户失败计数，超过上限返回 `RateLimited`；`disable_totp` 的密码复核成功不能清零这份计数，否则已知密码的一方每次带上正确密码就能无限次猜 6 位码。TOTP 密钥加密后落库，数据库泄露时 TOTP 密钥不随之泄露。恢复码要有足够的熵（参考实现 80 bit），只保存逐条加盐的摘要，并且逐个只能使用一次。
 - 每次资料、密码、TOTP 与租户写入都验证可信 Viewer 和当前权限。`tenants` 的展示结果不替代 `select_tenant` 的授权。
 
 ### AccountError 的出口
@@ -204,13 +204,13 @@ service 必须承担以下持久化与并发合同：
 
 | 表 | 内容 |
 | --- | --- |
-| `fly_users` | 用户名、显示名、argon2 哈希、安全戳、停用标记、二次验证失败计数、加密的 TOTP 密钥与待启用密钥 |
+| `fly_users` | 用户名、显示名、argon2 哈希、安全戳、停用标记、两步验证失败计数、加密的 TOTP 密钥与待启用密钥 |
 | `fly_tenants` | 租户 id 与名称 |
 | `fly_memberships` | （用户, 租户）与角色 |
 | `fly_login_limits` | 登录失败分桶计数 |
 | `fly_recovery_codes` | 恢复码的盐与 HMAC-SHA256 摘要，`pending` 标记待启用 |
 
-管理面不经过登录页：`create_tenant`、`find_tenant`、`create_user`、按用户名取账户 id 的 `user_id`、`find_by_username`、按 id 读而不经用户名规整的 `find_by_id`、`list_users`、`set_disabled`、`set_password`、`delete_user`、`add_member`、`set_role`、`remove_member`、`role`、`min_password_chars`，从旧系统迁移已绑定密钥的 `import_totp`，清除第二因素的 `reset_totp`，以及换 TOTP 加密密钥后批量重新加密的 `rekey_totp`（返回 `TotpRekey { rekeyed, unreadable }`，只在库里仍是读到的那份密文时写回，并发的重新绑定不被覆盖）。这组方法也是 `account::AccountAdmin` 合同，实现方把它们写成 `async fn`；按 id 操作的名字与 auth `with_accounts()` 账户表相同，见 [LAYOUT 的两套账户表对照](LAYOUT.md#两套账户表对照)。`AccountService::admin_ref()` 返回 `Option<AccountAdminRef>`：实现了 `AccountAdmin` 的 service 返回 `Some(AccountAdminRef::new(self))`，缺省 `None`；方法名与返回类型对应，不与 `FlyAccounts::admin()` 同名。[账户运维命令](#账户运维命令)经 `FlyAccounts::admin()` 写入。
+管理面不经过登录页：`create_tenant`、`find_tenant`、`create_user`、按用户名取账户 id 的 `user_id`、`find_by_username`、按 id 读而不经用户名规整的 `find_by_id`、`list_users`、`set_disabled`、`set_password`、`delete_user`、`add_member`、`set_role`、`remove_member`、`role`、`min_password_chars`，从旧系统迁移已绑定密钥的 `import_totp`，清除两步验证的 `reset_totp`，以及换 TOTP 加密密钥后批量重新加密的 `rekey_totp`（返回 `TotpRekey { rekeyed, unreadable }`，只在库里仍是读到的那份密文时写回，并发的重新绑定不被覆盖）。这组方法也是 `account::AccountAdmin` 合同，实现方把它们写成 `async fn`；按 id 操作的名字与 auth `with_accounts()` 账户表相同，见 [LAYOUT 的两套账户表对照](LAYOUT.md#两套账户表对照)。`AccountService::admin_ref()` 返回 `Option<AccountAdminRef>`：实现了 `AccountAdmin` 的 service 返回 `Some(AccountAdminRef::new(self))`，缺省 `None`；方法名与返回类型对应，不与 `FlyAccounts::admin()` 同名。[账户运维命令](#账户运维命令)经 `FlyAccounts::admin()` 写入。
 
 用户名规整：`create_user`、`user_id`、`find_by_username` 与 `login` 都先对用户名做 NFKC、转小写、去首尾空白，再存储、比较与计入（用户名, 来源）额度。`Alice`、全角 `Ａｌｉｃｅ` 与 ` alice ` 是同一个账户，重音字母保留（`josé` 与 `jose` 是两个账户）。MySQL 与 TiDB 上账户表建成 `utf8mb4_bin`，用户名只按规整后的字节比较，各后端结论相同。迁移 `m20261015_000001_fly_usernames` 把旧表就地转成 `utf8mb4_bin`（MySQL 上 `lock_wait_timeout` 为 5 秒，业务事务占着表时迁移失败而不是让写入排在 DDL 之后），并把已存的用户名改写成规整形式。auth `with_accounts()` 账户表用同一条规则。
 
@@ -234,7 +234,7 @@ service 必须承担以下持久化与并发合同：
 | --- | --- |
 | 密码 | argon2id，默认 `PasswordParams::default()`，`password_params` 可替换；换参数后旧哈希先按自身记录的参数校验，登录成功时以旧哈希为条件写回新参数的哈希（不换安全戳）；最多 4 个哈希并发，在阻塞线程执行，名额满时登录、改密与开户直接返回 `AccountError::Unavailable`，不排队；用户名不存在时校验占位哈希 |
 | 登录限流 | 窗口 300 s；同一来源对同一用户名 5 次，同一来源对全部账户 20 次，全部来源对同一账户 50 次；账户满额后只放行窗口内第一次尝试这个账户的来源，并写 `account-wide login failures reached the limit` warn（每进程每 60 秒至多一条，其余计入下一条的 `suppressed`），每次满额计入 `kxed_fly_login_limit_saturation_total{limit="account"}`；成功登录清掉账户计数，来源计数只退回这一次；来源按 IPv4 地址或 IPv6 /64 计。剩余风险：控制 K 个来源的攻击者每个窗口能对一个账户猜约 50 + K 次，入口按 IPv4 地址段与 IPv6 /48 限流可以压低 K；满额期间真实用户从同一来源输错一次后要等窗口过去 |
-| 二次验证 | 挑战码、TOTP 确认码与停用 TOTP 的验证码共用每账户计数，窗口 300 s 内最多失败 5 次，成功校验后清零，重新用密码登录不清零；满额时写 `two-factor failures reached the limit` warn（每进程每 60 秒至多一条，其余计入下一条的 `suppressed`），每次满额计入 `kxed_fly_login_limit_saturation_total{limit="two_factor"}`。剩余风险：已知密码的攻击者每个窗口能猜 5 次，30 天累计命中约 12%，见 [SECURITY.md](../SECURITY.md)；改密码与启停 TOTP 的密码复核另有一个 5 次的桶，不计入账户总数，分散来源撞满账户额度时已登录会话照常复核 |
+| 两步验证 | 挑战码、TOTP 确认码与停用 TOTP 的验证码共用每账户计数，窗口 300 s 内最多失败 5 次，成功校验后清零，重新用密码登录不清零；满额时写 `two-factor failures reached the limit` warn（每进程每 60 秒至多一条，其余计入下一条的 `suppressed`），每次满额计入 `kxed_fly_login_limit_saturation_total{limit="two_factor"}`。剩余风险：已知密码的攻击者每个窗口能猜 5 次，30 天累计命中约 12%，见 [SECURITY.md](../SECURITY.md)；改密码与启停 TOTP 的密码复核另有一个 5 次的桶，不计入账户总数，分散来源撞满账户额度时已登录会话照常复核 |
 | TOTP | RFC 6238，HMAC-SHA1、30 s、6 位，前后容忍一步；码按 step 单调消费，同一个码只能用一次 |
 | 密钥落库 | AES-256-GCM，随机 nonce，附加数据绑定用户 id；解不开时返回 `Unavailable` |
 | 待启用 | 待启用密钥 600 s 有效，过期后确认返回 `Conflict` 并清掉待启用密钥与恢复码 |
@@ -258,7 +258,7 @@ SDUI 的 `AccountPage`、`AccountForm`、`AccountInput` 只提供可组合的原
 | `fly user password <username>` | 不校验当前密码，重置密码并更换安全戳，这个账户的会话在下一次校验时失效；破坏性命令 | 新密码 |
 | `fly user disable <username>` | 停用账户：不能再登录，已有会话在下一次校验时失效，成员关系与数据保留；破坏性命令 | 无 |
 | `fly user enable <username>` | 让停用的账户重新可以登录；停用前的会话不恢复 | 无 |
-| `fly user delete <username>` | 删除账户连同成员关系与第二因素，撤销它的全部认证记录，输出 `user` 与 `deleted`；用户名随即可以重新开户，应用业务表里按账户 id 记下的数据保留，经外键引用账户时什么都不删、以 1 退出（code `account_referenced`）；破坏性命令 | 无 |
+| `fly user delete <username>` | 删除账户连同成员关系与两步验证，撤销它的全部认证记录，输出 `user` 与 `deleted`；用户名随即可以重新开户，应用业务表里按账户 id 记下的数据保留，经外键引用账户时什么都不删、以 1 退出（code `account_referenced`）；破坏性命令 | 无 |
 | `fly member add <tenant> <username> --role <ROLE>` | 把账户加入已存在的租户，输出生效的角色与 `changed`；租户 id 与角色要满足 `fly tenant create` 对 id 与名字的同一组规则；租户不存在时以 1 退出；已是成员且角色相同时 `changed` 为 false，角色不同时什么都不改、以 1 退出（`--json` 的 code 是 `fly_role_mismatch`） | 无 |
 | `fly member update <tenant> <username> --role <ROLE>` | 改已有成员的角色并输出 `changed`，新角色要满足账户名的规则，在这个账户的下一次校验时生效；不是成员时以 1 退出。它不要求确认：改角色不结束会话、不丢数据，再运行一次就改回来 | 无 |
 | `fly member remove <tenant> <username>` | 把账户移出租户，它在这个租户下的会话在下一次校验时失效；账户不是这个租户的成员（含写错的租户 id）时以 1 退出，在确认提示之前；破坏性命令 | 无 |
@@ -273,7 +273,7 @@ SDUI 的 `AccountPage`、`AccountForm`、`AccountInput` 只提供可组合的原
 
 auth `with_accounts()` 账户表的 `auth user` 与 `auth totp` 命令写法相近，差别有两处：它没有租户，所以没有 `member` 命令；它没有 `totp import` 命令，从旧系统迁入已绑定密钥的应用在自己的 seeder 或迁移里对 `ctx.accounts()?` 调 `TotpAccounts::enable_totp`（`TotpSecret::from_base32` 读入密钥）。两边都有 `user delete`、`totp reset` 与 `totp rekey`，都可以按用户名或 `--id` 指定账户。删除时撤销认证记录的位置、账户不存在时的结局、登录计数维度等合同差异见 [LAYOUT 的两套账户表对照](LAYOUT.md#两套账户表对照)。
 
-换 TOTP 加密密钥（`app.key`，或显式的 `fly.accounts.totp_key`）按三步走：新 key 写进当前值、旧 key 移进 `app.previous_keys`（显式值移进 `fly.accounts.previous_totp_keys`），全部进程滚动重启；运行一次 `fly totp rekey`；它输出 `unreadable 0` 后从列表里删掉旧 key。`unreadable` 计的是当前与旧 key 都解不开的密钥，删不删旧 key 都救不回来，这些账户用 `fly totp reset` 后重新绑定。只靠本人登录时顺带重新加密的话，期间没登录过的账户在旧 key 删掉后就过不了第二因素。
+换 TOTP 加密密钥（`app.key`，或显式的 `fly.accounts.totp_key`）按三步走：新 key 写进当前值、旧 key 移进 `app.previous_keys`（显式值移进 `fly.accounts.previous_totp_keys`），全部进程滚动重启；运行一次 `fly totp rekey`；它输出 `unreadable 0` 后从列表里删掉旧 key。`unreadable` 计的是当前与旧 key 都解不开的密钥，删不删旧 key 都救不回来，这些账户用 `fly totp reset` 后重新绑定。只靠本人登录时顺带重新加密的话，期间没登录过的账户在旧 key 删掉后就过不了两步验证。
 
 密码与 TOTP 密钥不接受命令行参数，日志与输出里不出现。在终端上直接运行，命令不回显地提示输入，密码输两次并比对。命令在第一个密码或密钥提示之前关闭回显，同时丢弃此前已到达而未读的输入，交互期间一直不回显，退出时（含 Ctrl-C）恢复终端设置；提示之前预先键入或粘贴的内容不会被当成密码，要在提示出现之后输入。破坏性命令的 y/N 确认同样不回显，并丢弃提示之前到达的输入。提示写 stderr，与破坏性命令的确认提示用同一判定：stdin 是终端而 stderr 被重定向时提示不可见，命令以 64 退出，不读输入：
 

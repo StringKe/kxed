@@ -89,7 +89,7 @@ mod tests {
     const PASSWORD: &str = "seed-password-for-unit-tests";
     const TOTP_KEY: &str = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
 
-    /// 重复播种不重复建号；dave 用演示种子算出的码通过二次验证，其余账户直接登录。
+    /// 重复播种不重复建号；dave 用演示种子算出的码通过两步验证，其余账户直接登录。
     #[test]
     fn seeding_twice_keeps_one_account_each_and_dave_needs_the_demo_code() {
         kxed::tokio::runtime::Builder::new_current_thread()

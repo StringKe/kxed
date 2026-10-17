@@ -174,7 +174,7 @@ fn asset_base_url_rewrites_only_the_layout_assets() {
     let component = crate::style!(file: "tests/fixtures/plugin.css");
     let mut mounted = mounted();
     mounted.assets = Assets::default().styles([component]);
-    let layout = Layout::new().asset_base_url("https://cdn.test/kxed/");
+    let layout = Layout::new().with_asset_base_url("https://cdn.test/kxed/");
 
     let html = layout.document("base", &mounted).to_html().unwrap();
 
@@ -205,7 +205,7 @@ fn published_files_line_up_with_the_rendered_base_urls() {
     let dir = std::env::temp_dir().join(format!("kxed-layout-publish-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("publish dir");
-    let layout = Layout::new().asset_base_url("https://cdn.test/kxed");
+    let layout = Layout::new().with_asset_base_url("https://cdn.test/kxed");
 
     let report = layout.publish_assets_to(&dir).expect("publish");
     let html = layout.document("publish", &mounted()).to_html().unwrap();

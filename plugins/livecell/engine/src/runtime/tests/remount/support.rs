@@ -50,7 +50,7 @@ impl LiveComponent for SecretPage {
 
 pub(super) fn form_runtime(reasons: Arc<Mutex<Vec<MountReason>>>) -> LivecellRuntime {
     let runtime = LivecellRuntime::default();
-    runtime.recovery(true);
+    runtime.set_recovery_enabled(true);
     runtime
         .page("/form", move || FormPage {
             reasons: reasons.clone(),

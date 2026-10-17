@@ -1,4 +1,4 @@
-//! `with_accounts()` 账户的 TOTP 运维：丢失第二因素时清除，轮换 `app.key` 后重新加密密钥。
+//! `with_accounts()` 账户的 TOTP 运维：丢失验证器时清除两步验证，轮换 `app.key` 后重新加密密钥。
 
 use super::accounts::{account_command, account_target, accounts, require_user};
 use crate::AuthPlugin;
@@ -11,7 +11,7 @@ kxed_core::command_group!(
 );
 
 account_command! {
-    /// 认证不做邮件：用户丢了验证器又用完恢复码时，运维清除第二因素是唯一的恢复通道。清除后账户只凭密码登录，所以是 `destructive`。
+    /// 认证不做邮件：用户丢了验证器又用完恢复码时，运维清除两步验证是唯一的恢复通道。清除后账户只凭密码登录，所以是 `destructive`。
     #[command(
         name = "auth totp reset",
         destructive,

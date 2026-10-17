@@ -179,12 +179,12 @@ impl PlacementMetrics {
         }
         write_gauge(
             &mut output,
-            "kxed_placement_quorum_agreeing",
+            "kxed_placement_quorum_agreeing_members",
             self.quorum_agreeing.load(Ordering::Relaxed),
         );
         write_gauge(
             &mut output,
-            "kxed_placement_quorum_required",
+            "kxed_placement_quorum_size",
             self.quorum_required.load(Ordering::Relaxed),
         );
         write_counter(

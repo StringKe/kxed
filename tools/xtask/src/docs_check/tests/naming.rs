@@ -219,20 +219,38 @@ fn object_count_gauges_end_with_a_plural_noun() {
         "kxed_udp_bindings",
         "kxed_plugin_ready",
         "kxed_session_store_degraded",
+        "kxed_placement_quorum_agreeing_members",
+        "kxed_placement_quorum_size",
+        "kxed_database_pool_connection_limit",
+        "kxed_placement_fence_skew_max_seconds",
+        "kxed_notify_dead_letter_failed",
         "kxed_connections_total",
     ]);
     assert!(metric_names::check(&good).is_empty());
+    let state = "a count of objects ends with a plural noun, and an adjective or participle ending is only for a 1/0 gauge listed in SWITCHES of docs_check/metric_names.rs (docs/NAMING.md section 7)";
     assert_eq!(
         metric_names::check(&set(&[
             "kxed_connection_registered",
+            "kxed_placement_quorum_agreeing",
+            "kxed_placement_quorum_required",
             "kxed_resident_active",
             "kxed_udp_bindings_open"
         ])),
         [
-            "metric `kxed_connection_registered` ends with the state word `registered`; a count of objects ends with a plural noun, and an adjective ending is only for a 1/0 gauge (docs/NAMING.md section 7)",
-            "metric `kxed_resident_active` ends with the state word `active`; a count of objects ends with a plural noun, and an adjective ending is only for a 1/0 gauge (docs/NAMING.md section 7)",
-            "metric `kxed_udp_bindings_open` ends with the state word `open`; a count of objects ends with a plural noun, and an adjective ending is only for a 1/0 gauge (docs/NAMING.md section 7)",
+            format!("metric `kxed_connection_registered` ends with the state word `registered`; {state}"),
+            format!("metric `kxed_placement_quorum_agreeing` ends with the state word `agreeing`; {state}"),
+            format!("metric `kxed_placement_quorum_required` ends with the state word `required`; {state}"),
+            format!("metric `kxed_resident_active` ends with the state word `active`; {state}"),
+            format!("metric `kxed_udp_bindings_open` ends with the state word `open`; {state}"),
         ]
+    );
+}
+
+#[test]
+fn a_limit_gauge_ends_with_limit_rather_than_max() {
+    assert_eq!(
+        metric_names::check(&set(&["kxed_database_pool_max_connections"])),
+        ["metric `kxed_database_pool_max_connections` writes a limit as `_max_connections`; write `_<singular subject>_limit` (docs/NAMING.md section 7)"]
     );
 }
 

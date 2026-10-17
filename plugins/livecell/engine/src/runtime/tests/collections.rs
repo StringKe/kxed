@@ -156,7 +156,7 @@ async fn collection_calls_act_on_the_declared_items_the_page_rendered() {
 #[tokio::test]
 async fn the_store_snapshot_never_carries_component_values_the_page_did_not_render() {
     let runtime = LivecellRuntime::default();
-    runtime.recovery(true);
+    runtime.set_recovery_enabled(true);
     runtime.page("/edit", || RecordForm).unwrap();
     let viewer = Viewer::anonymous();
     let mounted = runtime.mount("/edit", None, viewer.clone()).await.unwrap();
@@ -192,7 +192,7 @@ async fn the_store_snapshot_never_carries_component_values_the_page_did_not_rend
 #[tokio::test]
 async fn remount_index_paths_into_arrays_missing_from_the_snapshot_keep_the_other_items() {
     let runtime = LivecellRuntime::default();
-    runtime.recovery(true);
+    runtime.set_recovery_enabled(true);
     runtime.page("/edit", || RecordForm).unwrap();
     let viewer = Viewer::anonymous();
     let mounted = runtime.mount("/edit", None, viewer.clone()).await.unwrap();

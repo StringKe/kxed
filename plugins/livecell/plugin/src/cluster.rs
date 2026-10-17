@@ -44,7 +44,7 @@ pub(crate) fn assemble(ctx: &PluginRun, inputs: ClusterInputs<'_>) -> PluginResu
     let configured = mesh.is_cluster_configured();
     let forward_mode = forward_mode(section, &ctx.app_state());
     let recovery_mode = section.recovery().enabled;
-    runtime.recovery(recovery_mode.resolve(configured));
+    runtime.set_recovery_enabled(recovery_mode.resolve(configured));
     let recovery_pending = recovery_mode == SwitchMode::Auto && !configured;
     let builds = forward_mode
         .forward_builds(mesh.accepts_public_connections())
@@ -120,7 +120,7 @@ fn spawn_recovery(
         return Ok(());
     }
     let runtime = runtime.clone();
-    spawn_activation(ctx, mesh, move || runtime.recovery(true))
+    spawn_activation(ctx, mesh, move || runtime.set_recovery_enabled(true))
 }
 
 struct Activation {
@@ -136,7 +136,7 @@ impl Activation {
     /// 归址先于 slot：slot 一旦可见，请求就按 pinned tag 判定归属。
     fn run(self) {
         let forwarder = &self.forwarder;
-        self.runtime.addressing(forwarder.addressing());
+        self.runtime.set_addressing(forwarder.addressing());
         let relay = fanout::relay_closure(
             self.mesh.clone(),
             forwarder.stage(),
@@ -145,13 +145,13 @@ impl Activation {
             forwarder.sequencer(),
         );
         self.runtime
-            .cluster_relay(relay.with_publish(crate::forward::publish_relay(
+            .set_cluster_relay(relay.with_publish(crate::forward::publish_relay(
                 self.mesh.clone(),
                 forwarder.metrics(),
                 forwarder.epoch(),
             )));
         if self.recovery {
-            self.runtime.recovery(true);
+            self.runtime.set_recovery_enabled(true);
         }
         self.slot.set(self.forwarder.clone());
         tracing::info!(

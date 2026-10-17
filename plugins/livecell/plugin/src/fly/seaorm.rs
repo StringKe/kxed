@@ -36,7 +36,7 @@ impl FlyPanels {
 }
 
 impl FlyAccountPlugin {
-    /// 用 SeaORM 账户表接好登录、二次验证、租户切换、数据库 session 与成员角色授权；依赖 `SeaOrmPlugin`，
+    /// 用 SeaORM 账户表接好登录、两步验证、租户切换、数据库 session 与成员角色授权；依赖 `SeaOrmPlugin`，
     /// 账户表的迁移由应用排进 `SeaOrmPlugin::new().migrate::<Migrator>(lock)`。`base` 与 `home` 同 [`FlyAccounts::new`]。
     #[cfg_attr(docsrs, doc(cfg(feature = "fly-seaorm")))]
     pub fn seaorm(base: &str, home: &str) -> Result<FlyDatabaseAccountPlugin, String> {

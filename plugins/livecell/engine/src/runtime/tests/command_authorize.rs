@@ -67,7 +67,7 @@ async fn commands_on_an_open_page_are_reauthorized_against_its_path() {
         .unwrap();
     let mode = Arc::new(AtomicU8::new(ALLOW));
     let seen = Arc::new(Mutex::new(Vec::new()));
-    runtime.navigation_authorizer(SwitchableAuthorizer {
+    runtime.set_navigation_authorizer(SwitchableAuthorizer {
         mode: mode.clone(),
         seen: seen.clone(),
     });

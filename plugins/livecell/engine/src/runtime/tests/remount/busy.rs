@@ -91,7 +91,7 @@ fn slow_event(old: &MountedPage) -> crate::ClientMessage {
 #[tokio::test]
 async fn a_remount_that_finds_the_old_page_busy_retires_it_once_the_command_ends() {
     let runtime = LivecellRuntime::default();
-    runtime.recovery(true);
+    runtime.set_recovery_enabled(true);
     let parked = Parked::default();
     let factory = parked.clone();
     runtime.page("/parked", move || factory.clone()).unwrap();
@@ -139,7 +139,7 @@ async fn old_page_stuck_in_a_deferred_drop(
         ..LivecellLimits::default()
     })
     .unwrap();
-    runtime.recovery(true);
+    runtime.set_recovery_enabled(true);
     let template = StuckFirstDrop::default();
     let built = Arc::new(AtomicUsize::new(0));
     let factory = template.clone();
@@ -213,7 +213,7 @@ async fn a_busy_old_page_that_outlasts_the_lock_wait_is_counted_and_kept() {
         ..LivecellLimits::default()
     })
     .unwrap();
-    runtime.recovery(true);
+    runtime.set_recovery_enabled(true);
     let factory = Parked::default();
     runtime.page("/parked", move || factory.clone()).unwrap();
     let viewer = Viewer::anonymous();

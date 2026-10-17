@@ -40,7 +40,7 @@
 | workspace 内不出现两个同名的公开类型或 trait；同一业务概念的平行实现登记在 [GLOSSARY 的平行类型](GLOSSARY.md#平行类型)，共有的字段与变体同名同义，各自独有的字段写进登记，同名不同义的改名 | `AccountLogin` 在 auth 与 Fly 两份，变体一一对应；`DeadLetter` 在 task、notify、search 三份，共有 `id` 与 `failed_at` | 两个签名不同的 `AppCtxOrders` | 按名字搜索得出的结论不应取决于导入了哪个 crate |
 | SDUI 的表单组件以 `Form` 结尾 | `LoginForm`、`TotpSetupForm` | 表单组件叫 `ProfileEdit` | 与 auth 的同名服务区分开 |
 
-两步验证的用户面用词是 `two_factor`，与 Laravel Fortify 一致：`TwoFactorLogin`、`ctx.two_factor_login()`、`TwoFactorAccounts`、`FlyTwoFactor`、`ctx.fly_two_factor()`、错误码 `invalid_two_factor`。专指 TOTP 时用 `totp`：`TotpSetupForm`、`totp_invalid_code`。
+两步验证的用户面用词是 `two_factor`，与 Laravel Fortify 一致：`TwoFactorLogin`、`ctx.two_factor_login()`、`TwoFactorAccounts`、`FlyTwoFactor`、`ctx.fly_two_factor()`、错误码 `invalid_two_factor`。专指 TOTP 时用 `totp`：`TotpSetupForm`、`totp_invalid_code`。中文的界面文案、文档与注释统一写「两步验证」，与 Fly 界面的 `fly-account-two-factor` 一致，不写「第二因素」「二次验证」；专指 TOTP 本身时写 TOTP 或「验证器」（「丢失验证器」「验证器密钥」）。
 
 ## 3. 方法与函数
 
@@ -55,7 +55,7 @@
 | `within` 只表示「在调用方给的事务或作用域里执行」：builder 写 `.within(&txn)`，方法写 `<verb>_within(&txn, ..)`，作用域执行器写 `within_<scope>(.., future)`；数量上限写 `_capped` | `submit.within(&txn)`、`within_actor(actor, fut)`、`payload_bytes_capped` | `body_bytes_within(value, limit)` | `within` 只剩事务与作用域一种含义 |
 | `x_for(target)` 是指向某个目标的变体，`x_for(Duration)` 是限时变体（同 Laravel `pauseFor`），截止时刻写 `x_by(Instant)` | `identity_for("admin")`、`shutdown_by(deadline)` | 接收 `Instant` 的 `drain_for(instant)` | 防止 `Instant` 混进 `_for` |
 | 带参数的失败构造器写成返回 Result 的 `new` 或 `with_x`；`try_x` 只用于同一类型已有不会失败的同名 `x`，或非阻塞的尝试获取 | `RateQuota::per` 与 `try_per`；`LivecellRuntime::with_limits(l)?` 与 `LivecellPlugin::with_limits(l)?` | 没有 `new` 却有 `try_new` 的类型；只写裸名 `limits(l)?` 的失败构造器 | 与 std `try_` 的惯例一致 |
-| Builder setter：fluent DSL（App、查询条件、SDUI 与 Fly 组件、submit 与 emit 选项）用裸名；plugin、service、engine、options 与值类型的配置项写 `with_x`；同一 crate 里并列类型的同一配置项同名 | `TextInput::make("t").label(..)`；`ElasticsearchOptions::with_index_prefix` | 同一 options 同时有 `prefix` 与 `with_prefix` | 两种写法各有适用范围 |
+| Builder setter：fluent DSL（App、查询条件、SDUI 与 Fly 组件、submit 与 emit 选项）用裸名；plugin、service、engine、options 与值类型消耗 `self` 的配置项写 `with_x`；收 `&self`、经内部可变性换掉已装组件的安装器写 `set_x`；同一 crate 里并列类型的同一配置项同名 | `TextInput::make("t").label(..)`；`ElasticsearchOptions::with_index_prefix`、`Layout::with_styles`；`LivecellRuntime::set_upload_handler`、`set_recovery_enabled` | 同一 options 同时有 `prefix` 与 `with_prefix`；读起来像 getter 的安装器 `runtime.upload_handler(h)` | 两种写法各有适用范围，`set_` 说明调用会改动共享的运行期对象 |
 | SDUI 与 Fly 组件的 `size`、`color` 这类外观 setter 收 `impl IntoClosure<T>`，同一组件里两者签名一致；传值的写法照常编译，按行数据取档时传闭包 | `Tag::make(..).color(..).size(\|ctx: &ClosureCtx\| ..)`、`Button::make(..).size(Size::Sm)` | `Tag::color` 收闭包而 `Tag::size` 只收 `Size` | 表格单元格里按行决定外观时，各组件用同一种写法 |
 | SDUI 与 Fly 的构造器：实现 `SchemaComponent`、`LiveComponent` 或 `Widget`，或自带公开 `render` 的渲染组件用 `make`（同 Filament）；值类型、选项与子项、状态和声明树用 `new` | `TextInput::make`、`Dashboard::make`、`Widgets::make`、`Breadcrumb::make`；`SelectOption::new`、`TableState::new`、`Navigation::new` | 同一 crate 里一个渲染组件叫 `make`、另一个叫 `new` | 看类型是不是渲染组件就知道构造器叫什么 |
 | 时长参数收 `std::time::Duration`，不收毫秒整数，也不另造时长类型；wire 与 HTML 属性要整数毫秒时在渲染处换算 | `debounce(Duration::from_millis(300))`、`Notification::duration(Duration::from_secs(8))` | `close_delay(milliseconds: u16)`、`search_debounce(milliseconds: u64)` | 同一页里的延时、防抖与存活时长只有一种写法 |
@@ -137,7 +137,7 @@ Livecell 的 WebSocket 回执与 HTTP 命令响应里的 `error.code`（`page_go
 
 | 规则 | 正例 | 反例 | 理由 |
 | --- | --- | --- | --- |
-| 指标名是 `kxed_<域>_<主语>[_<事件>]_<单位>`，主语用单数：计数器以 `_total` 结尾，时长用 `_seconds`（直方图）或 `_seconds_total`（累加值），字节用 `_bytes`，时刻用 `_timestamp_seconds`，上限用 `_limit`。gauge 只有三种写法：已接纳、尚未结束、占着准入名额的请求、操作、handler 与长连接写 `<主语>_in_flight`；当前持有的对象数（会话、page、实例、绑定、待处理行）以名词复数结尾，与 `<主语>_limit` 成对时也是复数；形容词或分词结尾只表示 1/0 状态。对象计数的 `_total` 计数器见下一行。（机械：`inflight`，`_in_flight` 与 `_limit` 前的复数主语，以及以 `active`、`registered`、`open`、`running`、`pending` 结尾的 gauge） | `kxed_http_request_in_flight` 与 `kxed_http_request_limit`、`kxed_connection_in_flight` 与 `kxed_connection_limit`；`kxed_resident_instances` 与 `kxed_resident_instance_limit`、`kxed_udp_bindings`、`kxed_fabric_sessions`、`kxed_task_running_items`；`kxed_plugin_ready`、`kxed_cache_degraded` | `<主语>s_in_flight`、`<主语>_inflight`、`<主语>s_limit`、表示实例数的 `<主语>_active`、表示连接数的 `<主语>_registered` | 与 Prometheus 约定一致（node_exporter 的 `nf_conntrack_entries` 与 `nf_conntrack_entries_limit`），配置键也写 `in_flight`；1/0 开关与计数读法不同，告警不会把计数当开关比较 |
+| 指标名是 `kxed_<域>_<主语>[_<事件>]_<单位>`，主语用单数：计数器以 `_total` 结尾，时长用 `_seconds`（直方图）或 `_seconds_total`（累加值），字节用 `_bytes`，时刻用 `_timestamp_seconds`，上限用 `_limit`。gauge 只有三种写法：已接纳、尚未结束、占着准入名额的请求、操作、handler 与长连接写 `<主语>_in_flight`；当前持有的对象数（会话、page、实例、绑定、待处理行）以名词复数结尾，与 `<主语>_limit` 成对时也是复数；形容词或分词结尾只表示 1/0 状态。对象计数的 `_total` 计数器见下一行。（机械：`inflight`，`_in_flight` 与 `_limit` 前的复数主语，以 `active`、`open`、`required` 或 `ed`、`ing` 结尾的词收尾的 gauge（`metric_names.rs` 的 `SWITCHES` 登记的 1/0 gauge 除外），以及写成 `_max_<名词>` 的上限（`_max_seconds` 这类观测最大值除外）） | `kxed_http_request_in_flight` 与 `kxed_http_request_limit`、`kxed_connection_in_flight` 与 `kxed_connection_limit`；`kxed_resident_instances` 与 `kxed_resident_instance_limit`、`kxed_udp_bindings`、`kxed_fabric_sessions`、`kxed_task_running_items`、`kxed_placement_quorum_agreeing_members`、`kxed_placement_quorum_size`、`kxed_database_pool_connection_limit`；`kxed_plugin_ready`、`kxed_cache_degraded` | `<主语>s_in_flight`、`<主语>_inflight`、`<主语>s_limit`、表示实例数的 `<主语>_active`、表示连接数的 `<主语>_registered`、表示成员数的 `<主语>_agreeing` 与 `<主语>_required`、表示连接上限的 `<主语>_max_connections` | 与 Prometheus 约定一致（node_exporter 的 `nf_conntrack_entries` 与 `nf_conntrack_entries_limit`），配置键也写 `in_flight`；1/0 开关与计数读法不同，告警不会把计数当开关比较 |
 | 结局计数器用单数的动词原形或名词，`_total` 前不写过去分词：`_reject_total`、`_drop_total`、`_error_total`、`_failure_total`、`_timeout_total`、`_panic_total`、`_cancel_total`、`_evict_total`、`_retry_total`、`_abandon_total`、`_start_total`、`_ignore_total`、`_skip_total`；结局是一种状态时用名词，如 `_exhaustion_total`、`_saturation_total`；对象计数用名词复数，如 `_requests_total`、`_deliveries_total`、`_records_total`。（机械） | `<主语>_reject_total`、`<主语>_evict_total`、`<主语>_exhaustion_total` | `<主语>_rejected_total`、`<主语>_evicted_total`、`<主语>_errors_total`、`<主语>_exhausted_total` | 同一个事件只有一种后缀 |
 | 标签名从固定词表选，词表与含义见本节表后 | `{operation}`、`{outcome}`、`{state}` | `{action_kind}`、`{res}`、`{status}` | 告警表达式可以跨 family 复用 |
 | 告警名是 `Kxed<域><主语><状态>`，域取表达式所用指标的域，结尾的状态词取本节表后的词表；`increase(..) > 0` 的一次性事件以 `ed` 结尾的过去分词收尾；唯一例外是 `Watchdog`。（机械） | `KxedTaskCronReconcileFailed`、`KxedHttp5xxRatioHigh` | `KxedOrdersQueueDrop`、`KxedOrdersErrors`、`KxedOrdersSkew` | 值班人员从告警名就能找到对应指标 |
@@ -196,7 +196,7 @@ placement 是跨 Fabric 与 Resident 的独立域：Resident 侧指标前缀 `kx
 | 规则 | 正例 | 反例 | 理由 |
 | --- | --- | --- | --- |
 | 命令路径是 `<域> [<子对象>] <动作>`，每段小写 kebab-case，末段是表后动作表里的词；单段只留给框架内建命令（serve、help、about、routes、down、up、stat）；首段不取 crate 域词的 `cron`、`migrate`、`db` 见例外表。（机械：末段与单段；首段靠审查） | `auth session revoke`、`fly member update`、`token issue` | `orders reports`；应用命令 `export` | 与 Laravel `queue:retry` 的读法一致 |
-| 删除类动词按对象选：实体用 create 与 delete，关系用 add 与 remove，死信用 purge，过期记录用 prune，凭据用 revoke，在途 Task 用 cancel，第二因素用 reset | `fly member remove`、`auth session prune` | 移除成员关系的 `shop member delete` | 每个动词只对应一种后果 |
+| 删除类动词按对象选：实体用 create 与 delete，关系用 add 与 remove，死信用 purge，过期记录用 prune，凭据用 revoke，在途 Task 用 cancel，两步验证用 reset | `fly member remove`、`auth session prune` | 移除成员关系的 `shop member delete` | 每个动词只对应一种后果 |
 | `status` 输出按对象逐行列出的状态表，`stat` 输出聚合计数 | `search status`、`session stat` | 把聚合计数命名为 `status` | 现有命令已按这个分工 |
 | 必填的操作目标用位置参数，可选的过滤条件用 `--选项`；位置参数的占位名写实体名，同一 plugin 里 `--id` 只表示账户 id | `fly tenant create <TENANT> <NAME>`、`task queue pause <QUEUE>` | 占位名写 `<ID>` 的租户参数 | 帮助文本里的占位名就是参数含义 |
 | 分页统一用 `--limit`（缺省 64，范围 1 到 256）加 `--after <游标>`，结果带 `next`，`value_name` 写游标的实际含义 | `--after <CURSOR>` | `--page`、`--offset` | 所有列表用同一套续读方式 |
@@ -293,7 +293,7 @@ placement 是跨 Fabric 与 Resident 的独立域：Resident 侧指标前缀 `kx
 | compose 宿主变量与配置键同名，生产代码的单下划线变量只有引导变量 | `docs-check` | `tools/xtask/src/docs_check/env_names.rs` |
 | 配置键的时间词、`in_flight`、`previous_` 位置、否定式开关、`<x>_id` 与子表并存 | `docs-check` | `tools/xtask/src/docs_check/config_names.rs` |
 | 错误码的域前缀、白名单、末尾情形词与 `invalid_` 之后的域词 | `docs-check` | `tools/xtask/src/docs_check/code_names.rs` |
-| 指标的 `in_flight`、`_in_flight` 与 `_limit` 前的单数主语、对象计数 gauge 不以状态词结尾、结局后缀不写过去分词 | `docs-check` | `tools/xtask/src/docs_check/metric_names.rs` |
+| 指标的 `in_flight`、`_in_flight` 与 `_limit` 前的单数主语、对象计数 gauge 不以状态词或分词结尾、上限写 `_limit` 不写 `_max_<名词>`、结局后缀不写过去分词 | `docs-check` | `tools/xtask/src/docs_check/metric_names.rs` |
 | 告警名的前缀、字符、结尾属于状态词表、`increase(..) > 0` 以过去分词收尾 | `docs-check` | `tools/xtask/src/docs_check/alerts.rs` |
 | 命令末段是动作表里的词、单段只给内建命令、破坏性动作带 `destructive`；夹具 crate 的命令不查 | `docs-check` | `tools/xtask/src/docs_check/command_verbs.rs`、`tools/xtask/src/docs_check/command_names.rs` |
 

@@ -158,7 +158,7 @@ async fn concurrent_remounts_of_one_page_share_a_single_capacity_exemption() {
         ..LivecellLimits::default()
     });
     let runtime = &fixture.runtime;
-    runtime.recovery(true);
+    runtime.set_recovery_enabled(true);
     let viewer = Viewer::anonymous();
     let origin = runtime
         .mount("/origin", None, viewer.clone())

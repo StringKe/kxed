@@ -385,6 +385,9 @@
 - 通知 level 只认 `danger`：`level("error")` 不再按危险级显示与打断读屏，`notification.css` 删除 `[data-level="error"]` 选择器。见 [notification-level-danger](docs/UPGRADING.md#notification-level-danger)。
 - SDUI 的 `size` 统一收 `impl IntoClosure<Size>`：Tag、Badge、Avatar、Progress、RingProgress、Spin、Skeleton、Pagination、Wizard、Infolist 与 schema 字段与 Button、Link 一致，Modal 与 Drawer 收 `impl IntoClosure<OverlaySize>`，`Avatar::color` 收 `impl IntoClosure<Color>`；`Field::size` 字段的类型改为 `Closure<Size>`。见 [sdui-size-closures](docs/UPGRADING.md#sdui-size-closures)。
 - 测试父进程交给子进程的变量统一带 `_CHILD_`：`KXED_TEST_TASK_WORKER_*`、`KXED_TEST_TASK_CRON_WORKER`、`KXED_TEST_TASK_REMOTE_RECEIVER` 与 `KXED_TEST_PRESENCE_CRASH_*` 改名 `KXED_TEST_TASK_CHILD_*` 与 `KXED_TEST_PRESENCE_CHILD_*`。见 [test-child-variables](docs/UPGRADING.md#test-child-variables)。
+- 计数与上限 gauge 按 NAMING 第 7 节改名：`kxed_placement_quorum_agreeing`、`kxed_placement_quorum_required` 改为 `kxed_placement_quorum_agreeing_members`、`kxed_placement_quorum_size`，`kxed_event_durable_handler_missing` 改为 `kxed_event_durable_handler_missing_records`，`kxed_database_pool_max_connections` 改为 `kxed_database_pool_connection_limit`，取值与标签不变，`stat` 字段不变；docs-check 拒绝以状态词或分词收尾的计数 gauge 与 `_max_<名词>` 写法的上限。见 [count-gauge-endings](docs/UPGRADING.md#count-gauge-endings)。
+- SDUI `TableState::is_filters_expanded` 改名 `is_filters_open`，与 field path `$table.<表>.filters_open`、`KEY_FILTERS_OPEN` 和 `filters_open_target` 同词。见 [table-filters-open](docs/UPGRADING.md#table-filters-open)。
+- `LivecellRuntime` 收 `&self` 的安装器改为 `set_*`：`recovery` 改为 `set_recovery_enabled`，`host_limits`、`addressing`、`cluster_relay`、`navigation_authorizer`、`notification_renderer`、`topic_authorizer`、`upload_handler` 加 `set_` 前缀；`Layout` 的 `endpoint`、`styles`、`scripts`、`asset_base_url` 加 `with_` 前缀，`Layout::for_endpoint` 删除。经 `LivecellPlugin` 配置的应用不受影响。见 [livecell-runtime-installers](docs/UPGRADING.md#livecell-runtime-installers)。
 
 ### 新增
 
@@ -462,7 +465,7 @@
 - 新 plugin `kxed-plugin-notify`（facade feature `notify`）：实现 `Notification` 的通知经 `ctx.notify(&to, n)` 发送，`.within(&txn)` 随业务事务提交或回滚；站内信用 `ctx.notifications(&to)` 分页、计未读、标记已读与删除，每条语句都带收件人条件；在线推送写进 outbox，由各服务进程的 relay 按租约投递，以事件 `kxed.notification` 下发，离线不补发，失败退避后进死信，有 `notify status`、`notify dead list`、`notify dead retry` 命令；三张表由 `NotifyStore::migrations()` 建立。kxed-core 新增 `push_spi`，官方 plugin 不依赖 facade 即可按 uid 在线推送。见 [Notify README](plugins/notify/README.md) 与教程 [通知](docs/guide/17-notifications.md)。
 - `kxed-plugin-object-store`：新 feature `multipart`（facade 同时开 `object-store` 与 `multipart` 时自动带上）给 `FilePart` 加 `store(&stores, &path)`，把上传的文件边读边写进对象存储并返回 `StoredFile`（`path`、`size`、按内容判定的 `mime`、`e_tag`、`version`）：不足 8 MiB 一次 PUT，更大的走分片上传；超出 `FileRule::max_bytes`、请求体读取出错、存储失败或请求被取消时 abort 已上传的分片，对象不会出现。prelude 匿名引入 `FilePartStore`。见 [object-store README](plugins/object-store/README.md#保存上传的文件)。
 - 多租户作用域：`kxed-core` 新增 `CurrentTenant` extractor、`tenant_route("tenant")` route layer、`TenantId`（只经身份或 `TenantId::trusted` 构造）与 `TenantSource`，失败码 `tenant_required`、`tenant_mismatch`、`invalid_tenant_route`；`kxed-plugin-seaorm` 新增 `#[tenant(column = "..")]` 实体宏与 `tenant` 模块（`Entity::scoped`、`tenant_condition`、`insert_in`、`update_in`、`delete_in`、`update_many_in`），写入时盖租户章并回读校验；facade 经 `kxed::tenant` 与 `#[kxed::tenant]` 导出。见 [SeaORM plugin](plugins/seaorm/README.md#多租户作用域)。
-- `kxed-plugin-seaorm`：配置键 `database.slow_statement_threshold`（缺省 `0s` 关闭）与 `database.slow_statement_level`（缺省 `warn`）开启慢语句日志；`DatabaseConfig::connect()` 建出的连接记 `kxed_database_query_duration_seconds{kind,outcome}`，健康探测导出 `kxed_database_pool_connections{state}` 与 `kxed_database_pool_max_connections`。告警规则新增 `KxedDatabasePoolNearLimit` 与 `KxedDatabaseSlowQueries`。
+- `kxed-plugin-seaorm`：配置键 `database.slow_statement_threshold`（缺省 `0s` 关闭）与 `database.slow_statement_level`（缺省 `warn`）开启慢语句日志；`DatabaseConfig::connect()` 建出的连接记 `kxed_database_query_duration_seconds{kind,outcome}`，健康探测导出 `kxed_database_pool_connections{state}` 与 `kxed_database_pool_connection_limit`。告警规则新增 `KxedDatabasePoolNearLimit` 与 `KxedDatabaseSlowQueries`。
 - `kxed-plugin-seaorm`：`PaginateJson` 给 `Entity::find()` 链加 `paginate_json`、`cursor_json`、`cursor_json_desc`，直接返回 `Collection`；游标的列数或列值类型与排序列不符是 400 `invalid_page`；fuzz target `seaorm_keyset_cursor`。见 [SeaORM plugin 的分页](plugins/seaorm/README.md#分页)。
 - `kxed-plugin-seaorm`：新增 `Seeder` 与 `SeaOrmPlugin::seed`，命令 `db seed [--class <NAME>]`；一次运行里的 seeder 共用一个写事务，任一失败全部回滚，服务进程启动不执行。见 [Seeder](plugins/seaorm/README.md#seeder)。
 - `kxed-plugin-seaorm`：新增 `migrate reset`、`migrate refresh [--seed]`、`migrate fresh [--seed]` 与 `SeaOrmMigrations::reset`、`fresh`；`fresh` 在迁移锁下删除不带 `kxed_` 前缀的表、视图与 PostgreSQL enum 类型后重跑迁移，框架表不受影响。
@@ -685,7 +688,7 @@
 - `TestApp::wait_until(what, f)`：以 `EVENT_LIMIT` 为上限等待 `submissions`、`emitted` 等记录满足条件。
 - `TestApp::broadcasts::<E>(topic)` 与 `pushes::<E>(uid)` 按投递顺序返回 `start` 之后本进程 `ctx.broadcast`、`ctx.push` 返回 `Ok` 的 `E`，没有连接加入 topic、对方离线（`Ok(false)`）也算，返回错误的不在内，测试不必先建 WebSocket。
 - `kxed::testing`：`TestApp::post_json` 等 JSON 请求返回带断言的 `TestResponse`（`assert_status`、`assert_json`、`assert_json_path`、`assert_error_code`、`assert_header`、`json_redacted`）；`acting_as`、`acting_as_on`、`with_token`、`session_client` 返回带身份的 `TestClient`；`submissions::<T>()` 记录优先级、执行时刻、幂等键、截止、互斥键与唯一键，配套 `assert_submitted`、`assert_submitted_times`、`assert_nothing_submitted`；`tasks()` 返回运行中应用的 `TaskService`。
-- 服务进程启动后扫描 `kxed.event.durable` 死信，本 binary 找不回订阅者时按（订阅者, Event）分组告警，新增 gauge `kxed_event_durable_handler_missing`，见 [SPEC 的 durable 投递记录](docs/SPEC.md)。
+- 服务进程启动后扫描 `kxed.event.durable` 死信，本 binary 找不回订阅者时按（订阅者, Event）分组告警，新增 gauge `kxed_event_durable_handler_missing_records`，见 [SPEC 的 durable 投递记录](docs/SPEC.md)。
 - `ctx.tasks()?`（`AppCtxTasks`）、`ctx.livecell()?`（`AppCtxLivecell`）与 `ctx.authorization()?`（`AppCtxAuthorization`）访问器，取代 `ctx.require_state::<TaskService | LivecellRuntime | AuthorizationService>()`；`TaskService::maintenance_updates()`。
 - notify 死信保留期 `notify.dead_letter_retention`（缺省 7d，`1m..=365d`），服务进程的 relay 每分钟分批删除到期死信；破坏性命令 `notify dead purge <id>... | --all [--channel]`；`NotifyStore::{purge_dead_letters, prune_dead_letters}` 与 `MAX_PURGE_IDS`。见 [Notify README](plugins/notify/README.md#命令)。
 - `#[tenant]` 不写 `column` 时取 `tenant_id` 列，`#[kxed::tenant]` 即可声明常见的租户列。
@@ -862,6 +865,7 @@
 - durable 死信启动扫描按死信列表里的失败 code 预筛，只回读 `event_durable_handler_missing` 与 `event_durable_event_mismatch` 以及读不出 code 的条目，并发至多 4。
 - 进程内限流表满表回收后保留已分配容量（去掉 `shrink_to_fit`）。
 - Redis/Valkey Task 记录在接纳与检查点时把信封格式号记进元数据 `input_format`，`task list --foreign-format` 与 `task cancel --foreign-format` 不再为每条记录读整个输入；没有这个字段的旧记录照旧读输入首字节。
+- 中文文档、注释与界面里的两步验证只用「两步验证」一个叫法，与 Fly 账户页一致；NAMING 第 2 节写入中文用词，专指 TOTP 本身时写 TOTP 或「验证器」。
 
 ### 修复
 

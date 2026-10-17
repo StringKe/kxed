@@ -49,7 +49,7 @@ async fn replace_codes<C: ConnectionTrait>(
 }
 
 impl SeaOrmAccounts {
-    /// 本人通过第二因素（TOTP 码或恢复码）时把旧 key 加密的密钥换成当前 key；写回失败不影响这次登录，下次通过或 `auth totp rekey` 时再写。
+    /// 本人通过两步验证（TOTP 码或恢复码）时把旧 key 加密的密钥换成当前 key；写回失败不影响这次登录，下次通过或 `auth totp rekey` 时再写。
     async fn reseal_after_login(&self, id: i64) {
         let written = match self.table.find(&id.to_string()).await {
             Ok(Some(users::Model {

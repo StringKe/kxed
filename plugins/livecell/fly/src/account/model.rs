@@ -46,7 +46,7 @@ pub struct PendingTotp {
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AccountError {
-    /// 用户名不存在、密码或第二因素不符、账户已停用，四者同一结论，不透露账户是否存在、是否停用。
+    /// 用户名不存在、密码或两步验证码不符、账户已停用，四者同一结论，不透露账户是否存在、是否停用。
     InvalidCredentials,
     /// 请求要求已登录，会话却已不成立：已退出或到期、认证记录已撤销、账户已删除或停用、安全戳已更换。
     /// 只由宿主账户页产生，service 实现不返回它；凭据错误另是 `InvalidCredentials`。

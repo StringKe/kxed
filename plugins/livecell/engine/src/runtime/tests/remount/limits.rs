@@ -11,7 +11,7 @@ async fn remount_skips_snapshot_entries_over_the_field_store_budget_and_restores
         ..LivecellLimits::default()
     })
     .unwrap();
-    runtime.recovery(true);
+    runtime.set_recovery_enabled(true);
     let reasons = Arc::new(Mutex::new(Vec::new()));
     runtime
         .page("/form", move || FormPage {
@@ -60,7 +60,7 @@ async fn snapshot_entry_warnings_are_merged_into_one_per_window() {
         ..LivecellLimits::default()
     })
     .unwrap();
-    runtime.recovery(true);
+    runtime.set_recovery_enabled(true);
     let reasons = Arc::new(Mutex::new(Vec::new()));
     runtime
         .page("/form", move || FormPage {

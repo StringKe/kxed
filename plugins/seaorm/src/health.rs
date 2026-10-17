@@ -7,7 +7,7 @@ use tokio::time::timeout;
 pub(crate) const MYSQL_READ_ONLY: &str = "SELECT CAST(@@global.read_only AS SIGNED)";
 const POSTGRES_READ_ONLY: &str = "SELECT pg_is_in_recovery()";
 pub(crate) const POOL_CONNECTIONS: &str = "kxed_database_pool_connections";
-pub(crate) const POOL_MAX_CONNECTIONS: &str = "kxed_database_pool_max_connections";
+pub(crate) const POOL_CONNECTION_LIMIT: &str = "kxed_database_pool_connection_limit";
 
 pub(crate) enum ProbeError {
     TimedOut,
@@ -95,7 +95,7 @@ fn export_pool(connection: &DatabaseConnection) {
     let idle = idle.min(size);
     metrics::gauge!(POOL_CONNECTIONS, "state" => "idle").set(f64::from(idle));
     metrics::gauge!(POOL_CONNECTIONS, "state" => "in_use").set(f64::from(size - idle));
-    metrics::gauge!(POOL_MAX_CONNECTIONS).set(f64::from(max));
+    metrics::gauge!(POOL_CONNECTION_LIMIT).set(f64::from(max));
 }
 
 /// mock 与 proxy 连接没有池，不导出。

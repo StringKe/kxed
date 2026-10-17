@@ -57,12 +57,8 @@ const NOTICES: &[(&str, &[&str])] = &[
 
 impl Layout {
     pub fn new() -> Self {
-        Self::for_endpoint("/_livecell")
-    }
-
-    pub fn for_endpoint(endpoint: impl Into<String>) -> Self {
         Self {
-            endpoint: endpoint.into(),
+            endpoint: "/_livecell".to_owned(),
             assets: Assets::livecell(),
             asset_base_url: None,
             html_transforms: Vec::new(),
@@ -72,17 +68,17 @@ impl Layout {
         }
     }
 
-    pub fn endpoint(mut self, endpoint: impl Into<String>) -> Self {
+    pub fn with_endpoint(mut self, endpoint: impl Into<String>) -> Self {
         self.endpoint = endpoint.into();
         self
     }
 
-    pub fn styles(mut self, styles: impl IntoIterator<Item = Style>) -> Self {
+    pub fn with_styles(mut self, styles: impl IntoIterator<Item = Style>) -> Self {
         self.assets = std::mem::take(&mut self.assets).styles(styles);
         self
     }
 
-    pub fn scripts(mut self, scripts: impl IntoIterator<Item = Script>) -> Self {
+    pub fn with_scripts(mut self, scripts: impl IntoIterator<Item = Script>) -> Self {
         self.assets = std::mem::take(&mut self.assets).scripts(scripts);
         self
     }
@@ -90,7 +86,7 @@ impl Layout {
     /// head 里的 `<link>` 与 `<script>` 改指这个前缀，形如 `<prefix>/<hash>/<public path>`，
     /// 与 `publish_assets_to` 写出的目录逐段对应。只作用于 Layout 自己注册并导出的资产，
     /// 组件在渲染期带进来的那些继续走 `/_livecell/assets/` fallback 路由，否则会 404。
-    pub fn asset_base_url(mut self, base_url: impl Into<String>) -> Self {
+    pub fn with_asset_base_url(mut self, base_url: impl Into<String>) -> Self {
         self.asset_base_url = Some(base_url.into());
         self
     }

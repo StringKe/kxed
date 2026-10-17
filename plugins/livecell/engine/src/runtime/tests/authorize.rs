@@ -48,7 +48,7 @@ impl NavigationAuthorizer for PrefixAuthorizer {
 #[tokio::test]
 async fn an_injected_authorizer_denies_navigate_and_remount_targets() {
     let runtime = LivecellRuntime::default();
-    runtime.recovery(true);
+    runtime.set_recovery_enabled(true);
     let mounts = Arc::new(AtomicUsize::new(0));
     let probe = mounts.clone();
     runtime
@@ -63,7 +63,7 @@ async fn an_injected_authorizer_denies_navigate_and_remount_targets() {
         })
         .unwrap();
     let seen = Arc::new(Mutex::new(Vec::new()));
-    runtime.navigation_authorizer(PrefixAuthorizer {
+    runtime.set_navigation_authorizer(PrefixAuthorizer {
         allowed: "/public",
         seen: seen.clone(),
     });
@@ -121,7 +121,7 @@ impl NavigationAuthorizer for FailingBackend {
 #[tokio::test]
 async fn an_unavailable_authorization_backend_is_a_retryable_busy_not_a_denial() {
     let runtime = LivecellRuntime::default();
-    runtime.recovery(true);
+    runtime.set_recovery_enabled(true);
     let mounts = Arc::new(AtomicUsize::new(0));
     let probe = mounts.clone();
     runtime
@@ -129,7 +129,7 @@ async fn an_unavailable_authorization_backend_is_a_retryable_busy_not_a_denial()
             mounts: probe.clone(),
         })
         .unwrap();
-    runtime.navigation_authorizer(FailingBackend);
+    runtime.set_navigation_authorizer(FailingBackend);
     let viewer = Viewer::authenticated("alice");
     let mounted = runtime
         .mount("/public", None, viewer.clone())

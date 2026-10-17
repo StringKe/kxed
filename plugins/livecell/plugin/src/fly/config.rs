@@ -6,7 +6,7 @@ use std::time::Duration;
 
 #[derive(Deserialize)]
 pub struct FlyAccountConfig {
-    /// 密码通过后等待第二因素的有效期。
+    /// 密码通过后等待两步验证码的有效期。
     #[serde(with = "humantime_serde")]
     pub challenge_lifetime: Duration,
     pub max_form_bytes: usize,

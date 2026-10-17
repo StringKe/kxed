@@ -140,7 +140,7 @@ async fn reconnect_reauthorizes_saved_topics() {
     let runtime = LivecellRuntime::default();
     let allowed = Arc::new(AtomicBool::new(true));
     let policy = allowed.clone();
-    runtime.topic_authorizer(crate::TopicAuthorizer::new(move |_, _| {
+    runtime.set_topic_authorizer(crate::TopicAuthorizer::new(move |_, _| {
         policy.load(Ordering::Acquire)
     }));
     runtime.page("/page", || Page).unwrap();

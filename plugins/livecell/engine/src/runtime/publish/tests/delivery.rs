@@ -89,7 +89,7 @@ async fn an_oversized_message_is_rejected_before_any_delivery() {
 async fn publish_hands_the_message_to_the_cluster_and_relayed_messages_stay_local() {
     let runtime = feed_runtime(LivecellLimits::default());
     let relayed = Arc::new(Mutex::new(Vec::new()));
-    runtime.cluster_relay(ClusterRelay::new(|_| {}).with_publish({
+    runtime.set_cluster_relay(ClusterRelay::new(|_| {}).with_publish({
         let relayed = relayed.clone();
         move |message: &TopicMessage| relayed.lock().unwrap().push(message.clone())
     }));

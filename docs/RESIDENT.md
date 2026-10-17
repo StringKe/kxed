@@ -484,7 +484,7 @@ takeover window 是 `max(lease_duration + claim_grace, 1s)`，也是 `Cleared` �
 | `kxed_resident_release_total` | counter | `outcome` = released/retained/absent/busy |
 | `kxed_placement_epoch`、`kxed_placement_candidates`、`kxed_placement_degraded` | gauge | |
 | `kxed_placement_degraded_reason` | gauge | `reason` = empty/over_limit/quorum/quorum_undersized |
-| `kxed_placement_quorum_agreeing`、`kxed_placement_quorum_required` | gauge | |
+| `kxed_placement_quorum_agreeing_members`、`kxed_placement_quorum_size` | gauge | 认同本机放置视图的成员数；放置不降级所需的认同成员数 |
 | `kxed_placement_lease_expire_total` | counter | 按判定计数：租约失效期间每次放置判定（冷激活与已激活实体的调用）各记一次，不是租约失效的次数；失效次数看 `kxed_placement_lease_teardown_total` |
 | `kxed_placement_lease_teardown_total` | counter | 租约失效后视图恢复时的全量回收次数 |
 | `kxed_placement_left_at_evict_total` | counter | 离开视图的前任记录被窗口挤掉的累计次数；被挤掉的前任不进握手目标集，这是一条 fail-open 路径 |

@@ -89,7 +89,7 @@ kxed = { git = "https://github.com/StringKe/kxed.git", features = ["security", "
 | 事项 | 说明 |
 | --- | --- |
 | crates.io 发布与版本 tag | 应用按上面的 git 依赖使用，PostgreSQL 与 MySQL feature 另加补丁表 |
-| 认证相关邮件与 OIDC | 认证只有用户名、密码与可选 TOTP，没有经邮件的自助密码重置、邮箱验证与邮件 MFA；忘记密码与丢失第二因素由运维用命令恢复，Fly 账户用 `fly user password` 与 `fly totp reset`，`AuthPlugin::with_accounts()` 的账户用 `auth user password` 与 `auth totp reset` |
+| 认证相关邮件与 OIDC | 认证只有用户名、密码与可选 TOTP，没有经邮件的自助密码重置、邮箱验证与邮件 MFA；忘记密码与丢失验证器由运维用命令恢复，Fly 账户用 `fly user password` 与 `fly totp reset`，`AuthPlugin::with_accounts()` 的账户用 `auth user password` 与 `auth totp reset` |
 | Windows | 不支持，见下文平台支持 |
 | 托管 CI | 仓库不带 GitHub Actions workflow 与 dependabot 配置，门禁与定时验证在本机由 `cargo xtask gate` 与 `cargo xtask verify-all` 执行 |
 | Event 历史与离线补收、超过 32 个活进程、GraphQL、带持有者校验或 fencing token 的分布式锁 | 取舍见 [产品规格第 1.1 节](docs/SPEC.md#11-能力边界) |

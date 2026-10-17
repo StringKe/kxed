@@ -84,7 +84,7 @@ impl Uploads {
             sink.lock().unwrap().push(file.token);
             async { Ok(()) }
         });
-        runtime.upload_handler(handler);
+        runtime.set_upload_handler(handler);
         let running = PluginHarness::new()
             .config_override("livecell.forward.max_pending_uploads", json!(1))
             .plugin(livecell)

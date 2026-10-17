@@ -77,4 +77,8 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("kxed_task_running", "kxed_task_running_items", "object-count-gauges"),
     ("kxed_search_sync_pending", "kxed_search_sync_pending_rows", "object-count-gauges"),
     ("kxed_notify_outbox_pending", "kxed_notify_outbox_pending_rows", "object-count-gauges"),
+    ("kxed_placement_quorum_agreeing", "kxed_placement_quorum_agreeing_members", "count-gauge-endings"),
+    ("kxed_placement_quorum_required", "kxed_placement_quorum_size", "count-gauge-endings"),
+    ("kxed_event_durable_handler_missing", "kxed_event_durable_handler_missing_records", "count-gauge-endings"),
+    ("kxed_database_pool_max_connections", "kxed_database_pool_connection_limit", "count-gauge-endings"),
 ];

@@ -43,7 +43,7 @@ async fn recovery_on_renders_restore_markers_and_combobox_shape() {
 #[tokio::test]
 async fn sensitive_fields_stay_out_of_the_store_snapshot_and_carry_no_restore_marker() {
     let runtime = LivecellRuntime::default();
-    runtime.recovery(true);
+    runtime.set_recovery_enabled(true);
     runtime.page("/secrets", || SecretsPage).unwrap();
     let viewer = Viewer::anonymous();
     let mounted = runtime

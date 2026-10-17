@@ -1,4 +1,4 @@
-//! RFC 6238 TOTP（HMAC-SHA1、30 秒一步、6 位）与恢复码，给不用 Fly 的应用做第二因素。
+//! RFC 6238 TOTP（HMAC-SHA1、30 秒一步、6 位）与恢复码，给不用 Fly 的应用做两步验证。
 //! 密钥落库前由应用加密（`ctx.crypto()`）；命中的 step 要持久化，拒绝不晚于上次成功的 step，同一个码只能用一次。
 
 use percent_encoding::{utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};

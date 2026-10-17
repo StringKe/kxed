@@ -33,7 +33,7 @@ impl LiveComponent for MembersForm {
 /// 一个 runtime 代表一个进程；两个 runtime 共用 `db` 即是同一份持久化记录。
 fn process(db: &Arc<Mutex<Value>>) -> LivecellRuntime {
     let runtime = LivecellRuntime::default();
-    runtime.recovery(true);
+    runtime.set_recovery_enabled(true);
     let db = db.clone();
     runtime
         .page("/members", move || {

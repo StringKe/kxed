@@ -41,7 +41,7 @@ async fn mounted(runtime: &LivecellRuntime, viewer: &Viewer) -> MountedPage {
 #[tokio::test]
 async fn a_released_ticket_frees_its_pending_upload_slot() {
     let runtime = LivecellRuntime::default();
-    runtime.host_limits(256 * 1024, 1).unwrap();
+    runtime.set_host_limits(256 * 1024, 1).unwrap();
     let viewer = Viewer::anonymous();
     let page = mounted(&runtime, &viewer).await;
     let ticket = runtime
@@ -72,7 +72,7 @@ async fn a_released_ticket_frees_its_pending_upload_slot() {
 #[tokio::test]
 async fn a_ticket_released_by_its_nonce_frees_its_slot_without_the_ticket_number() {
     let runtime = LivecellRuntime::default();
-    runtime.host_limits(256 * 1024, 1).unwrap();
+    runtime.set_host_limits(256 * 1024, 1).unwrap();
     let viewer = Viewer::anonymous();
     let page = mounted(&runtime, &viewer).await;
     let nonce = runtime.upload_nonce().unwrap();
@@ -109,7 +109,7 @@ async fn a_ticket_released_by_its_nonce_frees_its_slot_without_the_ticket_number
 #[tokio::test]
 async fn a_ticket_older_than_the_ttl_still_commits_and_eviction_reports_a_race() {
     let runtime = LivecellRuntime::default();
-    runtime.host_limits(256 * 1024, 1).unwrap();
+    runtime.set_host_limits(256 * 1024, 1).unwrap();
     let viewer = Viewer::anonymous();
     let page = mounted(&runtime, &viewer).await;
     let uploaded = UploadedFile {
@@ -158,7 +158,7 @@ async fn a_file_written_before_the_page_vanished_is_handed_back_for_deletion() {
     let discarded: Arc<Mutex<Vec<(String, Viewer)>>> = Arc::default();
     let racer = runtime.clone();
     let sink = discarded.clone();
-    runtime.upload_handler(
+    runtime.set_upload_handler(
         UploadHandler::new(move |request| {
             let racer = racer.clone();
             async move {
@@ -190,7 +190,7 @@ async fn an_invalid_descriptor_from_the_handler_is_handed_back_for_deletion() {
     let runtime = LivecellRuntime::default();
     let discarded: Arc<Mutex<Vec<String>>> = Arc::default();
     let sink = discarded.clone();
-    runtime.upload_handler(
+    runtime.set_upload_handler(
         UploadHandler::new(|request| async move {
             Ok(UploadedFile {
                 name: String::new(),
@@ -234,11 +234,11 @@ async fn upload_discard_reports_handler_failures_and_is_a_no_op_without_a_hook()
         runtime.upload_discard(file.clone(), &viewer).await,
         Err(RuntimeError::UploadUnavailable)
     );
-    runtime.upload_handler(UploadHandler::new(
+    runtime.set_upload_handler(UploadHandler::new(
         |request| async move { Ok(stored(&request)) },
     ));
     assert_eq!(runtime.upload_discard(file.clone(), &viewer).await, Ok(()));
-    runtime.upload_handler(
+    runtime.set_upload_handler(
         UploadHandler::new(|request| async move { Ok(stored(&request)) }).on_discard(
             |_file, _viewer| async { Err(crate::LiveError::unavailable("bucket offline")) },
         ),

@@ -59,7 +59,7 @@ async fn recovered_modal_input_can_be_submitted_without_replaying_a_mutation() {
         notes.allow_action("rename", Some(1), true);
         let viewer = Viewer::anonymous();
         let runtime = runtime_for(&notes);
-        runtime.recovery(true);
+        runtime.set_recovery_enabled(true);
         let mounted = runtime.mount(path, None, viewer.clone()).await.unwrap();
         let key = ResourceAction::new("rename", ActionScope::Record).key(Some("1"));
         let field = format!("field:{}", modal_field(&key, "title"));

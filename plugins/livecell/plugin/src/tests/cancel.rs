@@ -235,7 +235,7 @@ impl LiveComponent for SlowDrop {
 async fn a_caller_dropped_while_remount_retires_the_old_page_still_finishes_the_drop() {
     let (mut running, commands) = managed().await;
     let runtime = LivecellRuntime::with_limits(LivecellLimits::default()).unwrap();
-    runtime.recovery(true);
+    runtime.set_recovery_enabled(true);
     let component = SlowDrop::default();
     let factory = component.clone();
     runtime.page("/slow", move || factory.clone()).unwrap();

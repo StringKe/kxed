@@ -44,7 +44,7 @@ impl LiveComponent for GuardPage {
 
 fn runtime() -> (LivecellRuntime, Arc<AtomicUsize>) {
     let runtime = LivecellRuntime::default();
-    runtime.recovery(true);
+    runtime.set_recovery_enabled(true);
     let mounts = Arc::new(AtomicUsize::new(0));
     for path in ["/user", "/user/other", "/admin"] {
         let mounts = mounts.clone();
@@ -52,7 +52,7 @@ fn runtime() -> (LivecellRuntime, Arc<AtomicUsize>) {
             .page(path, move || GuardPage(mounts.clone()))
             .unwrap();
     }
-    runtime.navigation_authorizer(GuardAuthorizer);
+    runtime.set_navigation_authorizer(GuardAuthorizer);
     (runtime, mounts)
 }
 

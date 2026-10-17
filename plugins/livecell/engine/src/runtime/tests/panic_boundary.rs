@@ -210,7 +210,7 @@ async fn a_drop_panic_reports_a_component_error_and_still_cleans_the_session() {
 #[tokio::test]
 async fn a_component_render_panic_during_remount_replay_drops_the_new_page() {
     let (runtime, drops) = trap_runtime(&["rerender"]);
-    runtime.recovery(true);
+    runtime.set_recovery_enabled(true);
     let viewer = Viewer::anonymous();
     let remount = ClientMessage {
         version: PROTOCOL_VERSION,

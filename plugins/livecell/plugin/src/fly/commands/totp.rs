@@ -39,7 +39,7 @@ impl Command for TotpImport {
 }
 
 account_command! {
-    /// 认证不做邮件：用户丢了验证器又用完恢复码时，管理员清除第二因素是唯一的恢复通道。清除后账户只凭密码登录，所以是 `destructive`。
+    /// 认证不做邮件：用户丢了验证器又用完恢复码时，管理员清除两步验证是唯一的恢复通道。清除后账户只凭密码登录，所以是 `destructive`。
     #[command(
         name = "fly totp reset",
         destructive,

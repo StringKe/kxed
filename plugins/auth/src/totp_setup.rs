@@ -138,7 +138,7 @@ impl<A: TotpAccounts> TotpSetup<A> {
         Ok(codes)
     }
 
-    /// 本身不验密码也不验第二因素，路由要挂在 [`require_recent_auth`](crate::require_recent_auth) 之后。
+    /// 本身不验密码也不做两步验证，路由要挂在 [`require_recent_auth`](crate::require_recent_auth) 之后。
     pub async fn disable(&self, identity: impl AsRef<Identity>) -> Result<(), AppErr> {
         Ok(self
             .accounts

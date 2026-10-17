@@ -56,7 +56,7 @@ async fn each_page_renders_notifications_in_its_own_locale() {
         .i18n(catalog, en.clone(), vec![en.clone(), zh.clone()])
         .unwrap();
     runtime.page("/notifications", || Subscribed).unwrap();
-    runtime.notification_renderer(crate::NotificationRenderer::localized(|_, locale| {
+    runtime.set_notification_renderer(crate::NotificationRenderer::localized(|_, locale| {
         Html::text(&format!("lang={}", locale.as_str()))
     }));
     let viewer = Viewer::authenticated("alice");
@@ -104,7 +104,7 @@ async fn each_page_renders_notifications_in_its_own_locale() {
 async fn a_panicking_notification_renderer_fails_one_call_without_poisoning_the_runtime() {
     let runtime = LivecellRuntime::default();
     runtime.page("/notifications", || Subscribed).unwrap();
-    runtime.notification_renderer(crate::NotificationRenderer::new(|notifications| {
+    runtime.set_notification_renderer(crate::NotificationRenderer::new(|notifications| {
         assert!(notifications.iter().all(|item| item.message != "boom"));
         Html::text("notifications")
     }));
@@ -138,7 +138,7 @@ async fn a_slow_notification_renderer_does_not_block_other_sessions() {
     let (entered_tx, entered_rx) = std::sync::mpsc::sync_channel::<()>(1);
     let (release_tx, release_rx) = std::sync::mpsc::sync_channel::<()>(1);
     let gate = std::sync::Mutex::new((entered_tx, release_rx));
-    runtime.notification_renderer(crate::NotificationRenderer::new(move |notifications| {
+    runtime.set_notification_renderer(crate::NotificationRenderer::new(move |notifications| {
         if notifications.iter().any(|item| item.message == "slow") {
             let gate = gate.lock().unwrap();
             gate.0.send(()).unwrap();

@@ -1,6 +1,6 @@
 # 认证合同
 
-`kxed-plugin-auth` 统一拥有请求身份、服务端认证记录和密码验证。`kxed-plugin-session` 拥有 cookie 与通用 session 数据。Fly 组合登录、第二因素、账户和租户流程，通过 Auth 完成登录态管理。用户、密码哈希与安全戳有三种归属：Fly 应用由 `SeaOrmAccountService` 拥有，不用 Fly 的应用用 `AuthPlugin::with_accounts()` 时由 Auth 的 `kxed_users` 账户表拥有，其余由业务 service 拥有；成员关系与权限总在业务 service 或 Fly。
+`kxed-plugin-auth` 统一拥有请求身份、服务端认证记录和密码验证。`kxed-plugin-session` 拥有 cookie 与通用 session 数据。Fly 组合登录、两步验证、账户和租户流程，通过 Auth 完成登录态管理。用户、密码哈希与安全戳有三种归属：Fly 应用由 `SeaOrmAccountService` 拥有，不用 Fly 的应用用 `AuthPlugin::with_accounts()` 时由 Auth 的 `kxed_users` 账户表拥有，其余由业务 service 拥有；成员关系与权限总在业务 service 或 Fly。
 
 接入步骤见 [Auth README](../plugins/auth/README.md)，Fly 账户流程见 [Fly](FLY.md#账户与会话)。
 
@@ -214,7 +214,7 @@ App::new()
 | 轮换后返回 5xx（包括响应阶段 session 层保存失败的 503、核心 `server.http.handler_timeout` 在新 ID 创建之后到期的 504） | 仍下发新 cookie ID（504 经 `kxed_core::DeadlineSetCookie` 登记），其他 guard 保持登录，见 `kxed-plugin-session` README | 无 |
 | 客户端在响应到达前断开 | 新 ID 无法送达，同一 cookie 上的其他 guard 需要重新登录 | 无 |
 
-绑定认证 key 时同时调用 Session 的 `mark_authenticated`，登录后的 cookie record 属于已登录类别：SessionStore 的匿名容量淘汰与 `session.anonymous.ttl` 不作用于它，未认证请求批量新建 session 不能把已登录用户挤出；改绑失败使 cookie 上不再有任何 guard 登录时移除该标记，record 回到匿名类别。不签发记录也要轮换 cookie ID 时（例如进入二次验证前）调用 `cycle_session(session)`，各 guard 已有的登录按同一顺序迁移，`change_session_tenant` 的轮换也一样；直接调用 `Session::cycle_id` 会先删除旧 ID 且不改绑，其他 guard 的登录随之失效。
+绑定认证 key 时同时调用 Session 的 `mark_authenticated`，登录后的 cookie record 属于已登录类别：SessionStore 的匿名容量淘汰与 `session.anonymous.ttl` 不作用于它，未认证请求批量新建 session 不能把已登录用户挤出；改绑失败使 cookie 上不再有任何 guard 登录时移除该标记，record 回到匿名类别。不签发记录也要轮换 cookie ID 时（例如进入两步验证前）调用 `cycle_session(session)`，各 guard 已有的登录按同一顺序迁移，`change_session_tenant` 的轮换也一样；直接调用 `Session::cycle_id` 会先删除旧 ID 且不改绑，其他 guard 的登录随之失效。
 
 `LoginOptions` 提供 device、abilities、有效期、闲置超时与登录策略。device 最多 128 bytes，abilities 最多 64 条，每条最多 128 bytes，拒绝重复或空值。默认 abilities 是 `["*"]`，token 带账户的全部角色与权限，收窄时显式列出权限，显式写空表的 token 什么都不放行。`allows(identity, ability)` 只有显式能力或 `*` 才返回 true。
 
@@ -410,7 +410,7 @@ JWT 的签名与验签使用 ring，与 TLS 共用同一份密码学库，featur
 
 ## 不提供的能力
 
-认证不提供密码重置、邮箱验证与邮件 MFA（邮件验证码作为第二因素）。框架不发送邮件，不保存重置令牌或验证码，不定义对应的路由、表单与存储。Fly 账户流程只覆盖登录、已登录用户用当前密码修改密码、TOTP 与租户切换，见 [Fly](FLY.md#账户与会话)。账户恢复不经邮件，由运维按账户来源用命令完成：
+认证不提供密码重置、邮箱验证与邮件 MFA（以邮件验证码做两步验证）。框架不发送邮件，不保存重置令牌或验证码，不定义对应的路由、表单与存储。Fly 账户流程只覆盖登录、已登录用户用当前密码修改密码、TOTP 与租户切换，见 [Fly](FLY.md#账户与会话)。账户恢复不经邮件，由运维按账户来源用命令完成：
 
 | 账户来源 | 忘记密码 | 丢了验证器又用完恢复码 | 收回账户 | 查账户 id（`auth session list` 与 `auth session revoke` 的 subject） |
 | --- | --- | --- | --- | --- |
@@ -433,15 +433,15 @@ JWT 的签名与验签使用 ring，与 TLS 共用同一份密码学库，featur
 
 cookie 登录要求 `HttpOnly` 和 path `/`，生产环境启用 `Secure`。使用 cookie 的修改操作必须有 CSRF 验证：注册 `SecurityPlugin` 时它默认对非安全方法做无状态 CSRF 判定（Fetch Metadata 加 Origin，见 [`SPEC.md` 第 3.2 节](SPEC.md#32-官方插件和请求-pipeline)）；不注册它或要支持不发 `Origin` 的旧浏览器时，用 `SessionPlugin` 的同步器令牌（`CsrfToken`、`RequireCsrfHeader`、`verify_csrf`，见 [Session README](../plugins/session/README.md#csrf-token)），`login` 轮换 session 后 token 作废。同步器令牌不覆盖 WebSocket 升级：不注册 `SecurityPlugin` 时 cookie 认证的 WebSocket 路由没有 Origin 校验，有这类路由的应用要注册它；部署时设 `server.http.allow_without_security` 也不会补上这两项，见 [SECURITY.md](../SECURITY.md#http-与-websocket-默认防线)。AuthSessions 只提供身份 API，不从任意自定义路由推断 CSRF 策略。Fly 原生账户表单与 Livecell 协议另有自己的 CSRF token。
 
-凭据验证、来源及账户限流、持久化 TOTP 与恢复码原子消费由业务和入口安全层负责；凡是校验 TOTP 码或恢复码的入口（登录第二因素、启用确认、停用）都要计入同一份每账户失败计数，密码复核成功不能清零它。密码登录的账户维度计数不能做成整账户硬锁：外人从分散来源连错就能触发它，硬锁只落在出过错的来源或已通过密码的二次验证上。Fly 参考实现的口径与剩余风险见 [Fly 账户合同](FLY.md#账户与会话)。
+凭据验证、来源及账户限流、持久化 TOTP 与恢复码原子消费由业务和入口安全层负责；凡是校验 TOTP 码或恢复码的入口（登录的两步验证、启用确认、停用）都要计入同一份每账户失败计数，密码复核成功不能清零它。密码登录的账户维度计数不能做成整账户硬锁：外人从分散来源连错就能触发它，硬锁只落在出过错的来源或已通过密码的两步验证上。Fly 参考实现的口径与剩余风险见 [Fly 账户合同](FLY.md#账户与会话)。
 
 `with_accounts()` 账户表的 `login` 按 Fly 的（用户名, 来源）、来源、账户三维做法自带计数，与两步登录用同一个限流器；每次登录在查库之前原子地占一次来源额度 `SOURCE_QUOTA`，同一来源 60 秒内没成功的尝试满 20 次后查库之前就 429，并发请求也越不过这个数，成功的登录退回占的这一次。硬性额度是 `LOGIN_QUOTA`，按 guard、规整后的用户名与 `ClientIp` 来源（IPv6 按 /64）计，每分钟补 5 次、最多连续 5 次，满额 429 `rate_limited`；账户维度的 `ACCOUNT_LOGIN_QUOTA`（300 秒 50 次）满额后每个来源每 300 秒仍放行一次，并计入 `kxed_auth_login_limit_saturation_total{limit="account"}`；成功清零这两份计数。不存在的用户名只计入来源共用的一份 5 次额度。来源与路径的分档仍由应用在 `security.rate_limit.routes` 给登录与注册入口配，键的构成与剩余风险见 [auth README 的 SeaORM 账户表](../plugins/auth/README.md#seaorm-账户表)。
 
-非 Fly 应用用 `TotpSecret`（RFC 6238，HMAC-SHA1、30 秒、6 位，`verify(code, now, last_step)` 前后各容忍一步，只接受晚于上次成功 step 的码）与 `recovery_codes`、`hash_recovery_code`、`verify_recovery_code` 做第二因素。JSON 两步登录用 `ctx.two_factor_login()?`：密码通过后 `challenge` 给出 `app.key` 签名的 5 分钟 challenge（不进认证存储，bearer 认证不认它），第二步 `open` 还原待验证的登录，`verify(&accounts, code)` 验过才交出要签发的 `AuthPrincipal`，写法见 [auth README](../plugins/auth/README.md#json-两步登录)。
+非 Fly 应用用 `TotpSecret`（RFC 6238，HMAC-SHA1、30 秒、6 位，`verify(code, now, last_step)` 前后各容忍一步，只接受晚于上次成功 step 的码）与 `recovery_codes`、`hash_recovery_code`、`verify_recovery_code` 做两步验证。JSON 两步登录用 `ctx.two_factor_login()?`：密码通过后 `challenge` 给出 `app.key` 签名的 5 分钟 challenge（不进认证存储，bearer 认证不认它），第二步 `open` 还原待验证的登录，`verify(&accounts, code)` 验过才交出要签发的 `AuthPrincipal`，写法见 [auth README](../plugins/auth/README.md#json-两步登录)。
 
 challenge 带签发时的安全戳，`verify` 先与账户当前的戳比对，改过密码、停用或删除的账户返回 401 `invalid_login_challenge`，验过返回的 principal 带回这个戳；随后按 `TWO_FACTOR_QUOTA`（每账户 300 秒 5 次）计数，满额 429 `rate_limited`，验过清零，计数用 `SecurityPlugin` 发布的 `RateLimiter`，没注册它时按进程计数，集群里按进程内数据面 `rate_limit` 判定，见 [SCALING](SCALING.md#进程内数据的判定)。应用实现的 `TwoFactorAccounts` 负责读当前安全戳、按条件推进 step、原子删除恢复码与读出解密后的密钥；账户在 Fly 的 `SeaOrmAccountService` 里时用 `FlyAccountPlugin::seaorm` 发布、经 `ctx.fly_two_factor()?` 取得的 `FlyTwoFactor`；它的计数与网页挑战码的库内计数是两份，上一段「同一份每账户失败计数」的要求在这里不成立，两个入口都开放时每个窗口合计最多 10 次，见 [Fly 的账户与会话](FLY.md#账户与会话)。
 
-非 Fly 应用的 TOTP 启用确认经 `TotpSetup::confirm`，与登录第二步按同一个 guard 加 subject 计 `TWO_FACTOR_QUOTA`，满足上面「同一份每账户失败计数」。改密、停用两步验证与重新生成恢复码要先确认密码：路由挂 `require_recent_auth(max_age)`，确认入口经 `ctx.recent_auth()?.confirm(&identity, password, stored)` 重新校验密码，按 guard 加 subject 计 `PASSWORD_CONFIRMATION_QUOTA`（每账户 300 秒 5 次，与第二因素的计数分开，确认成功只清零它自己）。
+非 Fly 应用的 TOTP 启用确认经 `TotpSetup::confirm`，与登录第二步按同一个 guard 加 subject 计 `TWO_FACTOR_QUOTA`，满足上面「同一份每账户失败计数」。改密、停用两步验证与重新生成恢复码要先确认密码：路由挂 `require_recent_auth(max_age)`，确认入口经 `ctx.recent_auth()?.confirm(&identity, password, stored)` 重新校验密码，按 guard 加 subject 计 `PASSWORD_CONFIRMATION_QUOTA`（每账户 300 秒 5 次，与两步验证的计数分开，确认成功只清零它自己）。
 
 确认 token 由 `app.key` 签名、不进认证存储，绑定 guard、subject 与这次登录。token 与 cookie session 身份绑的是认证记录，撤销认证记录后身份先失效，token 随之没用；JWT 身份带非空字符串 `jti`（不超过 256 字节）时绑定 `jti`，否则绑定 JWT 的到期时刻（整秒），换一张 `jti` 或到期时刻不同的 JWT 就过不了校验；没有 `jti` 时同一账户同一秒签发、TTL 相同的两张 JWT 无法区分。JWT 本身不可撤销，所以确认要到 JWT 过期或超过 `max_age` 才失效；认证记录、`jti` 与到期时刻都没有的身份 `confirm` 返回 500 `auth_password_confirmation_unsupported`。layer 先读请求头 `x-password-confirmation`，没有时读 session 的 `RECENT_AUTH_SESSION_KEY`，写法见 [auth README](../plugins/auth/README.md#确认密码)。
 

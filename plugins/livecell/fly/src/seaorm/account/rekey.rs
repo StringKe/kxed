@@ -1,4 +1,4 @@
-//! 轮换 TOTP 加密密钥后的批量重加密。只靠第二因素通过时顺带写回的话，长期不登录的账户在旧 key 删掉后就解不开了。
+//! 轮换 TOTP 加密密钥后的批量重加密。只靠两步验证通过时顺带写回的话，长期不登录的账户在旧 key 删掉后就解不开了。
 
 use super::tables::user;
 use super::{now, unavailable, SeaOrmAccountService};

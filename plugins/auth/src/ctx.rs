@@ -104,5 +104,5 @@ fn limiter(ctx: &AppCtx) -> Result<RateLimiter, AppErr> {
     }
 }
 
-/// 没注册 `SecurityPlugin` 时 `AuthPlugin` 在 start 发布的登录、第二因素与确认密码失败计数；集群里由 `rate_limit` 面把关。
+/// 没注册 `SecurityPlugin` 时 `AuthPlugin` 在 start 发布的登录、两步验证与确认密码失败计数；集群里由 `rate_limit` 面把关。
 pub(crate) struct ProcessTwoFactor(pub(crate) RateLimiter);

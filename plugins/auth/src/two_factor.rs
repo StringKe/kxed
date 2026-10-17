@@ -11,10 +11,10 @@ use std::future::Future;
 use std::time::{Duration, UNIX_EPOCH};
 use subtle::ConstantTimeEq;
 
-/// 密码通过到提交第二因素之间允许的时长，过期后要重新输入密码。
+/// 密码通过到提交两步验证码之间允许的时长，过期后要重新输入密码。
 pub const LOGIN_CHALLENGE_LIFETIME: Duration = Duration::from_secs(300);
 
-/// 第二步按账户计数的额度：300 秒内 5 次，与 Fly 的二次验证相同；验过即清零，满额返回 429 `rate_limited`，
+/// 第二步按账户计数的额度：300 秒内 5 次，与 Fly 的两步验证相同；验过即清零，满额返回 429 `rate_limited`，
 /// 同时写 `two-factor failures reached the limit` warn 并计入 `kxed_auth_login_limit_saturation_total{limit="two_factor"}`。
 pub const TWO_FACTOR_QUOTA: RateQuota =
     RateQuota::per("auth-two-factor", 5, Duration::from_secs(300), 5);
@@ -25,7 +25,7 @@ pub struct StoredTotp {
     pub last_step: Option<i64>,
 }
 
-/// 第二因素的持久化由应用实现；各方法都只按 challenge 里已签名的 subject 查询与写入。
+/// 两步验证的持久化由应用实现；各方法都只按 challenge 里已签名的 subject 查询与写入。
 pub trait TwoFactorAccounts: Send + Sync {
     /// 账户当前的安全戳；不用安全戳时返回 `None`。账户已删除或停用时返回 `None`，签过戳的 challenge 随之作废。
     fn security_stamp(
@@ -81,7 +81,7 @@ impl TwoFactorLogin {
         }
     }
 
-    /// 密码已验过、账户启用了第二因素时调用；challenge 带 principal 的安全戳，第二步与账户当前的戳比对。
+    /// 密码已验过、账户启用了两步验证时调用；challenge 带 principal 的安全戳，第二步与账户当前的戳比对。
     pub fn challenge(&self, principal: &AuthPrincipal) -> Result<String, AppErr> {
         let challenge = Challenge {
             subject: principal.subject.clone(),
@@ -109,7 +109,7 @@ impl TwoFactorLogin {
     }
 }
 
-/// 已过密码、待验第二因素的登录。
+/// 已过密码、待做两步验证的登录。
 #[derive(Debug)]
 pub struct PendingLogin {
     subject: String,
