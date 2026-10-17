@@ -142,7 +142,7 @@ Alpine CSP 构建不求值字符串，只解析一个表达式子集。服务端
 | `data-livecell-shortcut='["mod+s"]'` | 写在触发按钮上，window keydown 命中任一绑定时 `preventDefault` 并点击它；`mod` 表示 Meta 或 Ctrl |
 | `data-livecell-tabs` | 写在 tablist 上，方向键（尊重 `aria-orientation`）与 Home/End 移动焦点，带 `aria-keyshortcuts="Delete"` 的页签按 Delete 点击紧邻的关闭按钮 |
 | `data-livecell-reorder="<动作>"` | 写在表格容器上，行带 `draggable="true"`、`data-livecell-reorder-index`、`data-livecell-reorder-key`，drop 时调用 `request.call(动作, [起点, 落点, key])`；拖动中被拖行带 `data-kxed-dragging="true"`，落点行带 `data-kxed-drop-position`，dragleave 与 dragend 时移除 |
-| `data-livecell-guard-leave` | 布尔属性，写在新建与编辑页的表单上，只读页面不写。表单有未确认改动时（live 字段在回执前，非 live 字段在带上它的动作批次回执前，回执之后看服务端的 `data-livecell-guard-active`；命令超时、断线或 fatal 失败不算回执，这些改动一直算未确认，直到同一路径的后续批次收到回执），点击离开本页的链接先作废这次点击，弹出 Modal 样式的确认对话框（`role="alertdialog"`，id `lc-livecell-guard`）：文案是 `guard` 一组，按[内置提示的文案](#内置提示的文案)从表单起向上查找。焦点落在主按钮「留在此页」上，Tab 在两个按钮间循环，Esc 与点遮罩等于留下并把焦点还给链接；选「离开」后重放同一个链接，站内导航照常接手。关页签与刷新只能用浏览器原生的 `beforeunload` 提示 |
+| `data-livecell-confirm-leave` | 布尔属性，写在新建与编辑页的表单上，只读页面不写。表单有未确认改动时（live 字段在回执前，非 live 字段在带上它的动作批次回执前，回执之后看服务端写的状态 `data-kxed-unsaved`；命令超时、断线或 fatal 失败不算回执，这些改动一直算未确认，直到同一路径的后续批次收到回执），点击离开本页的链接先作废这次点击，弹出 Modal 样式的确认对话框（`role="alertdialog"`，id `lc-livecell-leave`）：文案是 `leave` 一组，按[内置提示的文案](#内置提示的文案)从表单起向上查找。焦点落在主按钮「留在此页」上，Tab 在两个按钮间循环，Esc 与点遮罩等于留下并把焦点还给链接；选「离开」后重放同一个链接，站内导航照常接手。关页签与刷新只能用浏览器原生的 `beforeunload` 提示 |
 
 命令在途时 runtime 立即给 loading 元素（触发按钮、表单或页面根）写 `aria-busy="true"` 与 `data-kxed-busy="true"`，按钮另写 `aria-disabled="true"` 并在结束后恢复原值，不设原生 `disabled`，焦点因此留在按钮上。委托层在 busy 期间吞掉该元素的 click、submit 与 update，页面根 busy 时不发起新的站内导航。外观只在往返超过 `--kxed-delay-busy` 后变化：按钮保持底色与文字，左侧出现 16px 旋转指示；页面根不变暗，视口顶端出现 2px 主色进度条。
 
@@ -198,21 +198,32 @@ Modal、Drawer 与通知要同时动遮罩和面板，或要按书写方向换�
 
 render 用 `RenderCtx::t(key)` 与 `t_with(key, args)` 同步取文案，`mount` 里用 `MountCtx::locale()` 读当前语言。组件声明期就要给出的文案写 `Text::msg(key)`，render 时按 page 的 locale 解析；普通字符串原样输出。查不到的 key 依次查 `livecell.i18n.default_locale` 与 `en` 的目录，都没有时原样返回 key，同时计入 `kxed_livecell_i18n_missing_total{locale}`，每种语言第一次缺 key 时写一条 target 为 `kxed::i18n` 的 warn；规则与普通 HTTP 相同，见 [kxed-i18n 的回退规则](../plugins/i18n/catalog/README.md#回退规则)。
 
-`POST {endpoint}/locale` 接收 `{"locale": "zh-CN"}`，只接受集合里的语言，否则回 422；请求体不是合法 JSON 时回 400 `invalid_json`，与 kxed 其他 `Json` 提取器同一形状；成功时写 `kxed_locale` cookie（`HttpOnly`、`SameSite=Lax`、一年有效，与 `kxed_livecell::i18n::locale_set_cookie` 同一写法），响应体的 `remount` 告诉浏览器原地重挂（recovery 开启）还是整页重新加载。浏览器侧入口是 `$kxed.setLocale(tag)`。SDUI 与 Fly 的内置文案与切换控件见 [SDUI 界面语言](SDUI.md#界面语言)。
+`POST {endpoint}/locale` 接收 `{"locale": "zh-CN"}`，只接受集合里的语言，否则回 422；请求体不是合法 JSON 时回 400 `invalid_json`，与 kxed 其他 `Json` 提取器同一形状；成功时写 `kxed_locale` cookie（`HttpOnly`、`SameSite=Lax`、一年有效，与 `kxed_livecell::i18n::locale_set_cookie` 同一写法），响应体的 `remount` 告诉浏览器原地重挂（recovery 开启）还是整页重新加载，`notices` 是新语言下[内置提示的文案](#内置提示的文案)（键为 `<组>-<项>`），原地重挂成功后浏览器把它写回 page root，与 `<html lang>` 一起换成新语言。浏览器侧入口是 `$kxed.setLocale(tag)`。SDUI 与 Fly 的内置文案与切换控件见 [SDUI 界面语言](SDUI.md#界面语言)。
 
 ### 内置提示的文案
 
-runtime 自建的提示共五组，离开守卫见 [Alpine CSP 子集](#alpine-csp-子集) 的属性表，超限对话框见第 6 节，其余见第 7 节。每组的文案项、page root 上的属性与 FTL key 用同一组名字：属性是 `data-livecell-<组>-<项>`，key 是 `livecell-<组>-<项>`。
+runtime 自建的提示共五组，离开守卫见 [Alpine CSP 子集](#alpine-csp-子集) 的属性表，超限对话框见第 6 节，其余见第 7 节。每组的文案项、page root 上的属性与 FTL key 用同一组名字：属性是 `data-livecell-<组>-<项>`，key 是 `livecell-<组>-<项>`。同一元素上的 `data-livecell-guard` 是页面所属的认证 guard，与这些提示无关。
 
 | 组 | 提示 | 项 |
 |---|---|---|
 | `expired` | page 失效的模态提示 | `title`、`message`、`action` |
-| `guard` | 离开未保存表单的确认对话框 | `title`、`message`、`stay`、`discard` |
+| `leave` | 离开未保存表单的确认对话框 | `title`、`message`、`stay`、`discard` |
 | `limit` | 动作批次超限的对话框 | `title`、`message`、`dismiss` |
 | `command-failed` | 命令没有结论的失败通知 | `title`、`message`、`retry`、`dismiss` |
 | `command-waiting` | 首段期限后的仍在等待通知 | `title`、`message` |
 
-`Layout::document` 按 page 协商出的 locale 从 engine 内置目录（en 与 zh-CN）取这五组文案，全部写到 page root 上；目录没有的语言写英文，与 runtime 自带的英文缺省一致，不用 Fly、只用 runtime 或 SDUI 的页面因此同样随页面语言。每一项单独查找：从提示的起点元素向上找最近一个写了该属性的祖先，找不到时用 page root 上的值，`expired` 只看 page root。要特化某一处提示时，在更近的祖先上写同名属性，只写需要换的那几项；要换全站文案时，用 `Layout::with_document` 改写 page root（名为 `main` 的 slot）上的属性。原地重挂切换语言时 page root 不重新渲染，这组属性在下一次整页加载后才换成新语言。
+mount 按 page 协商出的 locale 逐项取这五组文案（`MountedPage::notices`，类型 `NoticeCopy`），`Layout::document` 把它们全部写到 page root 上。每一项的查找顺序：
+
+| 顺序 | 目录 |
+|---|---|
+| 1 | 应用装进 runtime 的目录（`with_messages` 或 `with_catalog`）里 page locale 这一种语言的同名 key，不沿应用目录的回退链 |
+| 2 | engine 内置目录（en 与 zh-CN），page locale 不在其中时取 en |
+
+应用目录只查 page locale 本身，应用为 en 写的条目因此不会遮住内置的中文。支持第三种语言的应用在这种语言的 FTL 里写 `livecell-<组>-<项>` 就补齐了它，只写需要的几项，其余回到英文；同样的写法也能替换 en 与 zh-CN 的内置文案。不用 Fly、只用 runtime 或 SDUI 的页面不需要接线，同样随页面语言；runtime 自带的英文缺省与 engine 的 en 目录逐项相同。
+
+浏览器取每一项时，从提示的起点元素向上找最近一个写了该属性的祖先，找不到时用 page root 上的值，`expired` 只看 page root。要特化某一处提示时，在更近的祖先上写同名属性，只写需要换的那几项。原地重挂切换语言时，`POST {endpoint}/locale` 的响应带回新语言的这组文案，浏览器在重挂成功后写回 page root。
+
+engine 自带的默认通知渲染器（`NotificationRenderer::default()`）的关闭键可访问名取 engine 内置目录的 `livecell-notification-close`，按通知所在 page 的 locale 显示，en 与 zh-CN 以外的语言是英文。
 
 ### 资产交付
 
@@ -472,16 +483,18 @@ HTML text、attribute、URL 和 JSON script context 分别 escape，不能共用
 
 `Viewer::auth_session()` 是宿主提供的登录 session 绑定，不来自客户端字段或 metadata。身份相等判定包含该绑定，登录轮换后的请求不能继续使用旧页面。`Viewer::guard()` 是页面所属的用户体系：首屏按 `auth.guard_paths` 确定，未登录时同样保留，写入 page root 的 `data-livecell-guard`；同一浏览器里其他 guard 的身份不能操作该页。adapter 转发头的版本为 3，包含 guard 与此绑定；集群必须使用一致版本，未知版本直接拒绝。Fly 的共享 session 复核见 [账户合同](FLY.md#账户与会话)。
 
-每个可 morph 的 region 使用稳定、安全的 token，同时输出 `id="lc-{token}"` 和 `data-livecell-id="{token}"`。browser runtime 使用 `getElementById` 定位，并在同一 animation frame 内按 target 合并 morph。Alpine Morph 的 key 优先级是 `data-livecell-key`、`data-livecell-id`、`id`：同一 page 和同一 region 的稳定 key 保留未被替换的 Alpine state、焦点、selection 和 dirty input；站内导航产生新的 page id，page root key 改变并替换旧 subtree，因此旧页面的 Alpine local state 不会留到新页面。
+本文的 page root 只指带 `data-livecell-page` 的 `<main>`（Layout 名为 `main` 的 slot），它在整个页面会话里不换，连接凭据、guard 与内置提示文案都写在它上面；page region 指 page root 里 `id="lc-{page}"` 的那块，是组件 render 的产物，站内导航时随 page id 整块替换。
+
+每个可 morph 的 region 使用稳定、安全的 token，同时输出 `id="lc-{token}"` 和 `data-livecell-id="{token}"`。browser runtime 使用 `getElementById` 定位，并在同一 animation frame 内按 target 合并 morph。Alpine Morph 的 key 优先级是 `data-livecell-key`、`data-livecell-id`、`id`：同一 page 和同一 region 的稳定 key 保留未被替换的 Alpine state、焦点、selection 和 dirty input；站内导航产生新的 page id，page region 的 key 改变并替换旧 subtree，因此旧页面的 Alpine local state 不会留到新页面。
 
 `EventCtx` 默认启用 page render，并公开四个明确的 render control：
 
-- `morph(target, html)` 登记指定 region 的 `morph`，但不关闭默认 page render；响应先应用 page root，再应用显式 region。
+- `morph(target, html)` 登记指定 region 的 `morph`，但不关闭默认 page render；响应先应用 page region，再应用显式 region。
 - `patch(target, html)` 等价于登记该 region morph 并关闭默认 page render，适合 handler 已经能够权威 render 该 region 的场景。
-- `skip_render()` 只关闭自动 page root render，已经登记的 effect、dispatch 和 notification 仍会交付。
-- `render_page()` 重新启用自动 page root render，可在同一批操作中覆盖更早的 `patch` 或 `skip_render` 选择。
+- `skip_render()` 只关闭自动 page region render，已经登记的 effect、dispatch 和 notification 仍会交付。
+- `render_page()` 重新启用自动 page region render，可在同一批操作中覆盖更早的 `patch` 或 `skip_render` 选择。
 
-底座不扫描字段依赖，也不猜测 event target 对应哪个 DOM region。没有显式 render control 时，event 产生完整 page root morph；选择 `patch` 时，region HTML 必须由 handler 明确提供。command handler 返回 error、`add_error(...)` 产生 validation error，或 handler 显式登记 `Effect::Validation` 时，server 无条件 render 当前真实 page state 和 validation state，即使此前调用过 `patch` 或 `skip_render`。该权威响应移除同一 command 中非 notification 的显式 region morph，以 page root 为准，避免部分成功状态或过期局部 HTML 覆盖错误页面。
+底座不扫描字段依赖，也不猜测 event target 对应哪个 DOM region。没有显式 render control 时，event 产生完整 page region morph；选择 `patch` 时，region HTML 必须由 handler 明确提供。command handler 返回 error、`add_error(...)` 产生 validation error，或 handler 显式登记 `Effect::Validation` 时，server 无条件 render 当前真实 page state 和 validation state，即使此前调用过 `patch` 或 `skip_render`。该权威响应移除同一 command 中非 notification 的显式 region morph，以 page region 为准，避免部分成功状态或过期局部 HTML 覆盖错误页面。
 
 `Html` 同时携带 markup 和去重后的 `Assets`。完整 component render、`EventCtx::morph/patch`、`NotificationRenderer` 返回值和 `LivecellRuntime::realtime(topic, target, html)` 都把动态 Style/Script descriptor 放入同一响应或 push，server 先校验并登记资产，browser 再在 morph 前安装。validation 或 command error 丢弃被撤销的 partial morph 及其专属 assets，改用权威 page render 的 assets。直接构造 `Effect::Morph`、`push(topic, effect)` 或 `broadcast(effect)` 不携带 `Html` 的 asset metadata；需要动态 HTML 资产时必须使用接收 `Html` 的 API。
 
@@ -500,7 +513,7 @@ expiry/shutdown -> drop -> leave all topics -> release state
 
 组件 `mount` 返回错误，或 mount 之后被拒（访问拒绝、topic 超限或未授权、响应预算、容量），runtime 都先调用该组件的 `drop_component` 再返回拒绝原因，mount 期间取得的资源不会残留。
 
-站内导航必须更新 path/query 和 History API。`popstate` 重新请求目标 page。redirect 与 navigate 分开：redirect 执行浏览器级跳转，navigate 挂载新 server page 并返回新 connection、CSRF、assets 和 HTML，再由浏览器更新 History。`EventCtx::navigate` 是 deferred lifecycle outcome，只有整批 operation 无 command error 和 validation error 时才执行；失败响应保留旧 page，不能只改变 URL。导航 morph 的新 page root 使用新 page id，确保旧页面的 Alpine local state 和 pending live timer 一起退出。404 与 403 是 page outcome，不伪装为成功空页面。
+站内导航必须更新 path/query 和 History API。`popstate` 重新请求目标 page。redirect 与 navigate 分开：redirect 执行浏览器级跳转，navigate 挂载新 server page 并返回新 connection、CSRF、assets 和 HTML，再由浏览器更新 History。`EventCtx::navigate` 是 deferred lifecycle outcome，只有整批 operation 无 command error 和 validation error 时才执行；失败响应保留旧 page，不能只改变 URL。导航 morph 的新 page region 使用新 page id，确保旧页面的 Alpine local state 和 pending live timer 一起退出。404 与 403 是 page outcome，不伪装为成功空页面。
 
 浏览器在 `pagehide` 时用 beacon 发送 `drop` 并销毁 runtime（触发 `runtime.destroyed`）。beacon 可能带着在途命令推进前的 revision，服务端对 `drop` 只校验 connection、CSRF 与 viewer，不比对 revision，等在途命令释放页锁后摘除 page。`beforeunload` 不结束页面：导航变成下载或被其他处理器取消时，页面保持可用。已 drop 的页面从 bfcache 恢复时，runtime 按当前 URL 整页重新加载。
 
@@ -521,7 +534,7 @@ page 无法再与服务端对齐时，runtime 按命令结论收口，只看 `ev
 
 `event` 命令过了 8 s 的首段期限仍没有结论时（发出后 8.5 s，晚半秒避开期限到点时正好结算的命令），在同一位置先挂一条 info 级的「仍在等待服务器响应」（`id="lc-livecell-command-waiting"`，class `kxed-command-waiting`，`role="status"`，文案是 `command-waiting` 一组），触发元素保持原来的忙碌态；命令收到回执时它收起，没有结论时由上面的失败提示替换。服务端冻结（进程暂停、网络黑洞）时失败结论出现的时刻由下文的命令期限决定：WebSocket 连接正常但收不到接收确认时，8 s 后改走 POST，POST 首段再计 8 s，重放段等到 `max(8 s, 预算剩余)`，结论在 `max(24 s, 2 × command_timeout_ms + 2 s)` 时出现，默认 42 s；capability 还没取到时按固定节拍是 24 s。已经断线、改走 HTTP-only 的命令没有 WebSocket 段，结论在 `max(16 s, 2 × command_timeout_ms + 2 s)` 时出现。
 
-`[data-livecell-offline]` 元素只在已建立的 WebSocket 断开超过 1 s 之后、重连握手完成之前显示；1 s 内重连成功的短暂断线不显示，首屏握手之前不算断线，降级为 HTTP-only 后仍按断线显示，直到某次重连成功。Fly 的 Panel 骨架放一条这样的断线提示条（`.kxed-fly-offline`，内含 warning `Alert`），它是视口底部居中的覆盖层，不占文档流、不挡顶栏，显隐时淡入淡出，说明正在自动重连、实时更新已暂停，长时间没有恢复时刷新页面。
+`[data-livecell-offline]` 元素只在已建立的 WebSocket 断开超过 1 s 之后、重连握手完成之前显示；1 s 内重连成功的短暂断线不显示，首屏握手之前不算断线，降级为 HTTP-only 后仍按断线显示，直到某次重连成功。SDUI 的 `OfflineNotice` 是现成的这种元素（class `kxed-offline-notice`，内含 warning `Alert`），Fly 的 Panel 骨架放了一条：它是视口底部居中的覆盖层，不占文档流、不挡顶栏，显隐时淡入淡出，说明正在自动重连、实时更新已暂停，长时间没有恢复时刷新页面，见 [SDUI 反馈](SDUI.md#反馈)。
 
 WebSocket 连接的每一回合复查认证。服务端 push 路径（含 lag 回执）对同一连接至多每秒查一次认证存储，间隔内只检查凭据本地过期时刻；keepalive 与客户端命令仍逐次查存储，撤销最迟在下一个间隔或 keepalive 生效。认证已失效（凭据过期或会话被撤销）时，服务端先写一条回显 page、revision 与最近一条命令 `event_id` 的 `unauthorized` 命令错误再关闭连接；认证存储不可用时只关闭连接，浏览器按断线退避重连。AuthPlugin 在非 required 路径上把认证存储故障的 guard 标为不可用（见 [`AUTH.md`](AUTH.md)）时，host adapter 不为该 guard 构造匿名 viewer：HTTP 命令、首屏与上传回带 `Retry-After` 的 503，WebSocket 首帧按存储不可用关闭连接，已登录用户不会因 viewer 不符得到 403 而整页重载。connect 的凭据相符而 revision 与服务端不一致时回 `revision_conflict` 后关闭。经 WebSocket 发出的 navigate 目标不存在或被拒时回一条 `code` 为 `not_found` 或 `forbidden` 的命令错误，只让该命令失败，连接与当前 page 保持可用。
 
@@ -858,7 +871,7 @@ shutdown 清空 topic 与 session 索引，并发调用各 page 与待释放队�
 - `livecell.forward` 关闭而 `livecell.recovery` 开启时，`ClientKind::Remount` 的 POST 直接走本地重挂并返回 morph，不会再回一条 remount 信号。
 - 一次重挂进行中时，后到的重挂请求（上传 Gone、revision 分叉、另一条 remount 信号）不另起一次，等待同一次重挂的结论；重挂在抓取表单态阶段抛错时按一次失败计入预算，命令泵恢复。
 
-服务端 store 快照超过 `livecell.recovery.max_store_bytes` 时页面根节点带 `data-livecell-store-truncated`。浏览器消费该标记：超预算时派发 `livecell:restore-truncated`，detail 为 `{paths, store}`；`livecell:remounted` 的 detail 为 `{restored, truncated, store}`。
+服务端 store 快照超过 `livecell.recovery.max_store_bytes` 时 page region 带 `data-livecell-store-truncated`。浏览器消费该标记：超预算时派发 `livecell:restore-truncated`，detail 为 `{paths, store}`；`livecell:remounted` 的 detail 为 `{restored, truncated, store}`。
 
 字段可以用 `.sensitive()` 标记为敏感、用 `.restorable()` 撤销该标记。`TextInput::password()` 默认敏感：值不进 `data-livecell-store` 快照，控件也不带 `data-livecell-restore`，因此重挂后该字段为空；非 live 的敏感字段仍带 `data-livecell-bind`，值照常随动作批次提交。需要旧行为的调用方在 `.password()` 之后显式接 `.restorable()`。
 

@@ -133,6 +133,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | LiveTest | Livecell 的组件测试驱动：`runtime.test(path, viewer).await` mount 一张页面，经浏览器同一条 `$batch` 命令路径 `set` 字段、`call` 动作，再用 `assert_see`、`assert_redirect`、`assert_has_errors`、`assert_dispatched` 断言，对应 Livewire 的 `Livewire::test(..)`；只比较文本与 Effect，不做 DOM 选择器 | [LIVECELL 的组件测试驱动](LIVECELL.md#组件测试驱动) |
 | morph | Livecell 浏览器端按服务端返回的 HTML 就地更新 DOM 的方式 | [LIVECELL](LIVECELL.md) |
 | MountReason | `mount` 的进入原因：`Initial` 是业务首次进入，只在这里做一次性副作用；`Navigate` 是站内导航到本页；`Remount` 是换进程后按 store 快照重挂。后两种不重做一次性副作用 | [LIVECELL 第 7 节](LIVECELL.md#7-页面和状态生命周期) |
+| page root、page region | page root 是带 `data-livecell-page` 的 `<main>`，整个页面会话里不换，写着连接凭据、认证 guard（`data-livecell-guard`）与 runtime 内置提示文案；page region 是其中 `id="lc-{page}"` 的组件渲染区域，事件后的默认 morph 与站内导航替换的都是它 | [LIVECELL 第 6 节](LIVECELL.md#6-render-和-morph) |
 | Panel | Fly 的后台单元：一个路径前缀下注册页面与 Resource，生成侧栏导航与面包屑，在挂载、事件与只读查询前经 `PanelAccess` 重新授权，并带后台主题与文案目录 | [FLY 的 Panel](FLY.md#panel) |
 | Remount | Livecell owner 丢失 page 后，浏览器带 store 快照与表单脏值在新进程重新挂载页面 | [LIVECELL 第 8.3 节](LIVECELL.md#83-状态恢复) |
 | Resource、ResourceContract | Fly 里一种业务记录的 CRUD 契约：应用实现 `ResourceContract`，显式给出列表、表单、详情、权限与 service 调用，Panel 据此生成列表、新建、详情与编辑四个页面。表单与表格不从模型元数据推断 | [FLY 的 Resource 与页面](FLY.md#resource-与页面) |

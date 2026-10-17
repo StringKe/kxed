@@ -52,7 +52,7 @@ struct Stats {
 }
 
 /// 每条客户端经真实 GET 挂载一个计数器 page 并建立 Livecell WebSocket；一次操作是一条 click event 往返，
-/// 回执的 page root morph 必须带上自增后的值。
+/// 回执的 page region morph 必须带上自增后的值。
 pub(super) async fn setup(mode: String) -> Result<Target, String> {
     if mode != "kxed" {
         return Err(format!("S16 has no mode {mode}"));

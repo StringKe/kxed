@@ -256,6 +256,7 @@ impl LivecellRuntime {
             topics,
             assets,
             chrome,
+            notices: self.notice_copy(&turn.locale),
             locale: turn.locale,
         })
     }

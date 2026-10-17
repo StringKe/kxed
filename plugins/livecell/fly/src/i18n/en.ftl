@@ -17,8 +17,6 @@ fly-view-heading = { $resource } details
 fly-delete-confirm = Delete this { $resource }?
 fly-delete-irreversible = This cannot be undone.
 fly-form-limit = This submission is larger than the server accepts in one request. Your input is still on the page. Submit fewer changes at a time, for example by adding detail rows in several steps.
-fly-offline = Connection to the server lost
-fly-offline-detail = Reconnecting automatically. Live updates are paused; if a save fails you can retry it. Reload the page if this does not clear.
 
 ## Notifications
 

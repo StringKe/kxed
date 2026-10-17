@@ -285,7 +285,6 @@ pub(in crate::docs_check) const CURRENT_SECTIONS: &[(&str, &str)] = &[
     ("data-livecell-failed-retry", "livecell-runtime-notice-copy"),
     ("data-livecell-failed-dismiss", "livecell-runtime-notice-copy"),
     ("lc-livecell-failed", "livecell-runtime-notice-copy"),
-    ("lc-livecell-leave", "livecell-runtime-notice-copy"),
     ("kxed-command-failed-content", "livecell-runtime-notice-copy"),
     ("kxed-command-failed-title", "livecell-runtime-notice-copy"),
     ("kxed-command-failed-message", "livecell-runtime-notice-copy"),

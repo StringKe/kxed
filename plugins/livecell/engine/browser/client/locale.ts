@@ -1,6 +1,7 @@
 interface Switched {
   locale: string
   remount: boolean
+  notices?: Record<string, string>
 }
 
 // 切换界面语言：服务端只接受可协商的语言并写入 kxed_locale cookie，页面随后按新 cookie 重新协商。
@@ -14,8 +15,13 @@ export async function switchLocale(endpoint: string, locale: string, remount: ()
   })
   if (!response.ok) throw new Error(`Livecell locale switch rejected with HTTP ${response.status}`)
   const switched = (await response.json()) as Switched
-  // 重挂只 morph page 根节点，<html lang> 要在这里改，读屏与断词才跟着换语言。
+  // 重挂只 morph page region，<html lang> 与 page root 上的提示文案要在这里换成新语言。
   document.documentElement.lang = switched.locale
-  if (!switched.remount || !(await remount())) window.location.reload()
+  if (!switched.remount || !(await remount())) {
+    window.location.reload()
+    return switched.locale
+  }
+  const root = document.querySelector<HTMLElement>('[data-livecell-page]')
+  for (const [name, text] of Object.entries(switched.notices ?? {})) root?.setAttribute(`data-livecell-${name}`, text)
   return switched.locale
 }

@@ -927,6 +927,15 @@ TOTP 分三个表单。
 
 `Alert` 是不打断操作、不自动消失的就地提示，优先放在所属区块顶部。它取 `Success`、`Info`、`Warning` 与 `Error` 四种类型，外观是 Mantine light variant：语义色浅底、标题与图标取语义色、正文保持正文色。警告与错误带 `role="alert"`，其余带 `role="status"`。`description`、`actions`、`banner` 与 `without_icon` 调整内容与形态。`closable` 的关闭是纯值的 Alpine 局部状态 `{shown:true}`，Alpine morph 保留作用域状态，关掉的提示不会被下一次服务端渲染重新弹出。需要服务端记住关闭时用 `close_action(name)`，关闭按钮同时发出这个动作。
 
+`OfflineNotice` 是断线提示条：外层带 `data-livecell-offline`（`OFFLINE_ATTRIBUTE`）、`hidden` 与 `aria-hidden="true"`，runtime 在已建立的连接断开超过 1 s 后显示它、重连握手完成后收起，显隐规则见 [LIVECELL 第 7 节](LIVECELL.md#7-页面和状态生命周期)；内容是一条通栏 warning `Alert`，出现时打断播报。缺省文案是 `sdui-offline` 与 `sdui-offline-detail`，按 page locale 解析，`title` 与 `description` 可以替换。它固定在视口底部居中，不占文档流、不挡顶栏，显隐时淡入淡出；40rem 以下与通知栈一样距底边和左右各留 `--kxed-space-3`，显示期间通知栈改到顶部，两者不重叠。样式在 `plugins/livecell/sdui/assets/offline-notice.css`，随 `Html` 上浮。不用 Fly 的 SDUI 页面在页面骨架里放一个即可接入，Fly 的 Panel 骨架已经放了：
+
+<!-- 不编译：写在 `render` 方法体里，引用所在组件的 `layout` -->
+```rust,ignore
+use kxed_livecell_sdui::{OfflineNotice, Schema};
+
+Schema::new().component(OfflineNotice::make()).component(layout)
+```
+
 `StatusView` 把一块内容区的加载、空态、读取失败、权限拒绝与资源不存在分开呈现。调用方在 `mount` 或 `event` 里得出 `ViewState`（`Ready`、`Loading`、`Empty`、`Error(message)`、`Forbidden`、`NotFound`），组件只做选择。默认呈现依次是活动骨架、`EmptyState`、带 `message` 的错误 `ResultView`、403 `ResultView` 与 404 `ResultView`，`loading`、`empty`、`error`、`forbidden`、`not_found` 可以各自替换。`retry(action)` 在默认读取失败呈现的操作区放一个重试按钮，点击发出该动作，`retry_label` 改按钮文字；替换了 `error` 后由替换组件自己给出出路。`NotFound` 表示要看的记录或页面不存在，与空列表和读取失败区分：它是 `role="status"` 的结论，不重试。`ViewState::result_status()` 给出结论类状态对应的 `ResultStatus`（`Error`、`Forbidden`、`NotFound`），就绪、加载与空态返回 `None`。`Error` 携带的文案原样显示给最终用户，不能带 SQL、连接串或堆栈。Fly 页面用它满足「加载、空态、错误与权限拒绝必须区分」的要求。
 
 <!-- 不编译：写在 `render` 方法体里，引用所在组件的 `self.state`、`self.table` 与应用的 `orders_table` -->
@@ -938,7 +947,7 @@ StatusView::make(self.state.clone()).content(Schema::new().component(orders_tabl
 
 `Notification` 在 event 里用 `send(ctx)` 或在事件之外用 `push(runtime, session)` 投递一条富通知，`notification_renderer()` 是它的渲染器：开了 `sdui` 的 `LivecellPlugin` 构造时缺省装上，只用 runtime 时经 `LivecellRuntime::set_notification_renderer` 注册。它是 SDUI 的 builder，与 engine 存进 session mailbox 的记录类型 `kxed_livecell::NotificationRecord` 是两个类型、名字不同，glob 导入两个 crate 时不会互相遮蔽；渲染器回调收到的是 `&[NotificationRecord]`。
 
-通知出现在视口右上角，外观是 Mantine Notification：白底、shadow-lg、左侧 6px 语义色条，带图标时色条收起、图标放进语义色实心圆；标题 14px 中等字重，有标题时正文取弱化色。关闭键写 `data-livecell-click="$notifications.close"` 加 `data-livecell-params='[{"id":"..."}]'`，自动消失由 `x-data="kxedNotification({ms: N})"` 计时。
+通知出现在视口右上角；40rem 以下顶栏占满整行，常驻的失败通知会盖住用户菜单，通知栈因此改到视口底部、左右各留 `--kxed-space-3`，`OfflineNotice` 显示期间回到顶部。外观是 Mantine Notification：白底、shadow-lg、左侧 6px 语义色条，带图标时色条收起、图标放进语义色实心圆；标题 14px 中等字重，有标题时正文取弱化色。关闭键写 `data-livecell-click="$notifications.close"` 加 `data-livecell-params='[{"id":"..."}]'`，自动消失由 `x-data="kxedNotification({ms: N})"` 计时。
 
 level 只有 `info`、`success`、`warning`、`danger` 四个取值（`LEVEL_INFO` 等常量），`level(..)` 写其他字符串时没有对应的颜色，也不打断读屏。`success`、`info`、`warning` 默认 5 秒后自动消失，悬停或聚焦时暂停计时；`danger` 默认常驻，只能由用户关闭，失败提示不会在用户看到之前消失，需要自动消失时再调 `duration(Duration::from_secs(8))`，`Duration::ZERO` 与 `persistent()` 都是常驻。通知从右侧滑入，时长取 `--kxed-duration-mid`。同时最多显示 `DEFAULT_NOTIFICATION_LIMIT`（5）条，`NotificationTheme::limit(n)` 调整；超出的通知按投递顺序排队，前面的关闭或到点消失后依次显示，自动消失的计时从显示时开始。关闭键的可访问名默认按通知所在 page 的 locale 取内置文案，`NotificationTheme::close_label` 设定后所有 locale 都用它，见 [界面语言](#界面语言)。
 
@@ -1054,14 +1063,14 @@ SDUI 自带 `en` 与 `zh-CN` 两份 FTL 目录（`kxed_livecell_sdui::i18n::SOUR
 
 应用文案编译进一份 `static MESSAGES: LazyLock<Builtin>`（`Builtin::new(&[(locale, FTL), ..])`），只接一处：`LivecellPlugin::with_messages(&MESSAGES)` 在预装 SDUI 文案的目录（`kxed_livecell_sdui::i18n::catalog()`，开了 Fly 时含 Fly 文案）上加入 `MESSAGES.sources()` 并交给 runtime。之后应用文案都从 `MESSAGES` 取：组件标签用 `MESSAGES.label(key)`，错误用 `MESSAGES.message(key)` 带上目录条目，已知 locale 时用 `MESSAGES.text(locale, key)`；runtime 目录里已有同一份源表，render 里的 `ctx.t(key)`、schema 闭包里的 `ClosureCtx::t(key)` 与 `Text::msg(key)` 取到的是同一条文案。只用组件库内置文案、或要自己组装目录时，`LivecellPlugin::with_catalog(catalog)` 交入 `Catalog`。数字在服务端按 `NumberFormatter` 的设置格式化，不依赖浏览器 locale。运行时的协商顺序、`livecell.i18n.*` 配置与切换端点见 [Livecell 界面语言](LIVECELL.md#界面语言)。
 
-浏览器 runtime 自建的五个提示（page 失效、离开守卫、提交超限、命令失败与仍在等待）不走 `sdui-*` 目录：`Layout` 按 page locale 从 engine 内置目录（`en` 与 `zh-CN`，其他 locale 写英文）把文案写到 page root，只用 SDUI 的页面不需要接线；要特化某一处时在更近的祖先上写同名 `data-livecell-*` 属性，规则见 [Livecell 内置提示的文案](LIVECELL.md#内置提示的文案)。
+浏览器 runtime 自建的五个提示（page 失效、离开确认、提交超限、命令失败与仍在等待）的 key 是 `livecell-<组>-<项>`，不在 `sdui-*` 目录里：mount 先查应用目录里 page locale 这一种语言的同名 key，再取 engine 内置目录（`en` 与 `zh-CN`，其他 locale 取英文），结果写到 page root，只用 SDUI 的页面不需要接线。支持第三种语言时，把这几条 key 写进交给 `with_messages` 的这种语言的 FTL，由 mount 从 runtime 目录读取（`MESSAGES.text` 不负责这组 key）；原地切换语言后文案随 `POST {endpoint}/locale` 的响应一起换。要特化某一处时在更近的祖先上写同名 `data-livecell-*` 属性，规则见 [Livecell 内置提示的文案](LIVECELL.md#内置提示的文案)。
 
 render 拿得到 page locale，事件与通知渲染拿不到，下面两处要由应用处理：
 
 | 位置 | 限制 | 做法 |
 |---|---|---|
 | 事件期校验 | `EventCtx` 不带 locale，`Validator::run`、`run_as` 与 `FormState::submit` 的失败文案固定取 `en` | mount 时从 `MountCtx::locale()` 记下 locale 存进组件，事件里改调 `Validator::run_localized(state, viewer, operation, &locale)` 或 `FormState::submit_localized(validator, dehydrator, context, &locale)`；Fly 的 Resource 页面已按这种方式接好 |
-| 通知关闭键 | `NotificationTheme::renderer()` 按通知所在 page 的 locale 取内置文案 `sdui-close-notification`（`en` 为 `Close notification`，`zh-CN` 为 `关闭通知`，其他 locale 回退到 `en`）；`NotificationTheme::close_label(label)` 设定后对所有 locale 生效。engine 自带的默认渲染器只有英文 | 开了 `sdui` 的 `LivecellPlugin` 缺省装 `notification_renderer()`；改主题时把 `NotificationTheme` 设定后的 `renderer()` 交给 `LivecellPlugin::with_notification_renderer`，自定义渲染器用 `NotificationRenderer::localized` 取得 page locale |
+| 通知关闭键 | `NotificationTheme::renderer()` 按通知所在 page 的 locale 取内置文案 `sdui-close-notification`（`en` 为 `Close notification`，`zh-CN` 为 `关闭通知`，其他 locale 回退到 `en`）；`NotificationTheme::close_label(label)` 设定后对所有 locale 生效。只用 runtime 层时 engine 自带的默认渲染器取 `livecell-notification-close`，同样按 page locale 显示 | 开了 `sdui` 的 `LivecellPlugin` 缺省装 `notification_renderer()`；改主题时把 `NotificationTheme` 设定后的 `renderer()` 交给 `LivecellPlugin::with_notification_renderer`，自定义渲染器用 `NotificationRenderer::localized` 取得 page locale |
 
 ## 设计系统
 

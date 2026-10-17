@@ -1,7 +1,7 @@
 import { KxedUiState } from '../../dom/ui-state.ts'
 import { KxedHooks } from '../../extensions/hooks.ts'
 
-export const GUARD = '[data-livecell-guard-leave]'
+export const CONFIRM_LEAVE = '[data-livecell-confirm-leave]'
 export const FIELD = '[data-livecell-model],[data-livecell-bind]'
 
 // 带离开守卫的页面：document、window 与节点都是最小替身，离开对话框挂在 page.body 上。
@@ -96,7 +96,7 @@ export function guardedPage() {
       return []
     },
     querySelector(selector) {
-      if (selector === GUARD) return page.guard
+      if (selector === CONFIRM_LEAVE) return page.guard
       return selector === '[data-livecell-page]' ? page.root : null
     },
   }

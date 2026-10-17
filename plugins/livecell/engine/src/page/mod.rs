@@ -3,6 +3,10 @@ use crate::{Assets, Document, HeadTag, Html, HtmlHtml, MountedPage, Script, Slot
 use std::path::Path;
 use std::sync::Arc;
 
+mod notices;
+
+pub use notices::NoticeCopy;
+
 pub const ALPINE_VERSION: &str = "3.17.4";
 pub const ASSET_VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "-p1");
 pub const STYLE_CSS: &str = concat!(
@@ -44,16 +48,6 @@ pub struct Layout {
     body_transforms: Vec<BodyTransform>,
     document_transforms: Vec<DocumentTransform>,
 }
-
-/// browser runtime 自建的提示与各自的文案项。属性 `data-livecell-<提示>-<项>`、FTL key
-/// `livecell-<提示>-<项>` 与浏览器缺省共用这组名字；更近的祖先写同名属性即覆盖单项。
-const NOTICES: &[(&str, &[&str])] = &[
-    ("expired", &["title", "message", "action"]),
-    ("guard", &["title", "message", "stay", "discard"]),
-    ("limit", &["title", "message", "dismiss"]),
-    ("command-failed", &["title", "message", "retry", "dismiss"]),
-    ("command-waiting", &["title", "message"]),
-];
 
 impl Layout {
     pub fn new() -> Self {
@@ -148,12 +142,8 @@ impl Layout {
         if let Some(guard) = &mounted.guard {
             main = main.attribute("data-livecell-guard", guard);
         }
-        let catalog = crate::i18n::builtin();
-        for (notice, items) in NOTICES {
-            for item in *items {
-                let text = catalog.message(&mounted.locale, &format!("livecell-{notice}-{item}"));
-                main = main.attribute(format!("data-livecell-{notice}-{item}"), text);
-            }
+        for (attribute, text) in mounted.notices.attributes() {
+            main = main.attribute(attribute, text);
         }
         let notifications = Slot::new("notifications", "div", Html::default())
             .attribute("id", "lc-livecell-notifications")

@@ -25,7 +25,7 @@
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind)、[fabric-standalone-key](#fabric-standalone-key)、[node-stat-kind](#node-stat-kind)、[fabric-config-names](#fabric-config-names) |
 | Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result)、[guard-access-async](#guard-access-async)、[require-identity-async](#require-identity-async)、[auth-store-async](#auth-store-async)、[session-backend-async](#session-backend-async)、[backend-explicit](#backend-explicit)、[session-database-one-way](#session-database-one-way)、[session-key-digest](#session-key-digest)、[auth-token-default-abilities](#auth-token-default-abilities)、[authz-path-methods](#authz-path-methods)、[session-cookie-app-key](#session-cookie-app-key)、[auth-remember-hash](#auth-remember-hash)、[webhook-schemes](#webhook-schemes)、[task-identity](#task-identity)、[totp-verify-last-step](#totp-verify-last-step)、[webhook-once](#webhook-once)、[webhook-scheme-registration](#webhook-scheme-registration)、[task-identity-payload-only](#task-identity-payload-only)、[second-factor-security-stamp](#second-factor-security-stamp)、[pending-login-verify](#pending-login-verify)、[object-store-list-download](#object-store-list-download)、[login-verify-and-upgrade](#login-verify-and-upgrade)、[recent-auth-confirm-password](#recent-auth-confirm-password)、[auth-accounts-handle](#auth-accounts-handle)、[auth-accounts-login-source](#auth-accounts-login-source)、[auth-accounts-app-err](#auth-accounts-app-err)、[object-store-read-buffer-builder](#object-store-read-buffer-builder)、[auth-accounts-identity](#auth-accounts-identity)、[account-by-id](#account-by-id)、[account-method-names](#account-method-names)、[account-error-codes](#account-error-codes)；已并入 require-identity-async 的 [ws-identity-revalidation](#ws-identity-revalidation)、[identity-revalidation-initiator](#identity-revalidation-initiator)；已并入 session-database-one-way 的 [session-backend-database](#session-backend-database) |
-| Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-upload-detected-type](#livecell-upload-detected-type)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async)、[fly-new-account-path](#fly-new-account-path)、[fly-terminal-prompt](#fly-terminal-prompt)、[livecell-forward-command-process](#livecell-forward-command-process)、[account-admin-async](#account-admin-async)、[fly-admin](#fly-admin)、[account-error-variants](#account-error-variants)、[fly-seaorm-entry](#fly-seaorm-entry)、[livecell-one-way](#livecell-one-way)、[fly-totp-app-key](#fly-totp-app-key)、[livecell-upload-token-app-key](#livecell-upload-token-app-key)、[account-admin-rekey-totp](#account-admin-rekey-totp)、[fly-account-usernames](#fly-account-usernames)、[fly-account-transaction-database](#fly-account-transaction-database)、[fly-admin-delete-within](#fly-admin-delete-within)、[sdui-module-names](#sdui-module-names)、[livecell-ctx-names](#livecell-ctx-names)、[livecell-config-names](#livecell-config-names)、[fly-admin-ref](#fly-admin-ref)、[sdui-size-and-default-color](#sdui-size-and-default-color)、[sdui-component-markup](#sdui-component-markup)、[fly-panel-tools-render-ctx](#fly-panel-tools-render-ctx)、[fly-admin-unsupported](#fly-admin-unsupported)、[sdui-active-attribute](#sdui-active-attribute)、[sdui-size-vocabulary](#sdui-size-vocabulary)、[sdui-fly-messages-inputs](#sdui-fly-messages-inputs)、[fly-panel-tools-profile](#fly-panel-tools-profile)、[fly-record-label-locale](#fly-record-label-locale)、[sdui-link-button](#sdui-link-button)、[fly-store-find-option](#fly-store-find-option)、[account-error-not-found](#account-error-not-found)、[fly-page-make](#fly-page-make)、[sdui-forbidden-names](#sdui-forbidden-names)、[livecell-log-target](#livecell-log-target)、[livecell-plugin-setters](#livecell-plugin-setters)、[viewer-profile-single-source](#viewer-profile-single-source)、[livecell-plugin-with-limits](#livecell-plugin-with-limits)、[table-filters-expanded](#table-filters-expanded)、[notification-level-danger](#notification-level-danger)、[sdui-size-closures](#sdui-size-closures)、[fly-account-signed-out](#fly-account-signed-out)、[livecell-runtime-notice-copy](#livecell-runtime-notice-copy)、[table-filters-open](#table-filters-open)、[livecell-runtime-installers](#livecell-runtime-installers)；已并入 account-admin-async 的 [account-admin-set-password](#account-admin-set-password)、[account-admin-roster](#account-admin-roster)；已并入 fly-admin 的 [fly-member-role](#fly-member-role)、[fly-admin-outcomes](#fly-admin-outcomes)、[fly-admin-name-rules](#fly-admin-name-rules)、[fly-require-admin](#fly-require-admin) |
+| Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-upload-detected-type](#livecell-upload-detected-type)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async)、[fly-new-account-path](#fly-new-account-path)、[fly-terminal-prompt](#fly-terminal-prompt)、[livecell-forward-command-process](#livecell-forward-command-process)、[account-admin-async](#account-admin-async)、[fly-admin](#fly-admin)、[account-error-variants](#account-error-variants)、[fly-seaorm-entry](#fly-seaorm-entry)、[livecell-one-way](#livecell-one-way)、[fly-totp-app-key](#fly-totp-app-key)、[livecell-upload-token-app-key](#livecell-upload-token-app-key)、[account-admin-rekey-totp](#account-admin-rekey-totp)、[fly-account-usernames](#fly-account-usernames)、[fly-account-transaction-database](#fly-account-transaction-database)、[fly-admin-delete-within](#fly-admin-delete-within)、[sdui-module-names](#sdui-module-names)、[livecell-ctx-names](#livecell-ctx-names)、[livecell-config-names](#livecell-config-names)、[fly-admin-ref](#fly-admin-ref)、[sdui-size-and-default-color](#sdui-size-and-default-color)、[sdui-component-markup](#sdui-component-markup)、[fly-panel-tools-render-ctx](#fly-panel-tools-render-ctx)、[fly-admin-unsupported](#fly-admin-unsupported)、[sdui-active-attribute](#sdui-active-attribute)、[sdui-size-vocabulary](#sdui-size-vocabulary)、[sdui-fly-messages-inputs](#sdui-fly-messages-inputs)、[fly-panel-tools-profile](#fly-panel-tools-profile)、[fly-record-label-locale](#fly-record-label-locale)、[sdui-link-button](#sdui-link-button)、[fly-store-find-option](#fly-store-find-option)、[account-error-not-found](#account-error-not-found)、[fly-page-make](#fly-page-make)、[sdui-forbidden-names](#sdui-forbidden-names)、[livecell-log-target](#livecell-log-target)、[livecell-plugin-setters](#livecell-plugin-setters)、[viewer-profile-single-source](#viewer-profile-single-source)、[livecell-plugin-with-limits](#livecell-plugin-with-limits)、[table-filters-expanded](#table-filters-expanded)、[notification-level-danger](#notification-level-danger)、[sdui-size-closures](#sdui-size-closures)、[fly-account-signed-out](#fly-account-signed-out)、[livecell-runtime-notice-copy](#livecell-runtime-notice-copy)、[table-filters-open](#table-filters-open)、[livecell-runtime-installers](#livecell-runtime-installers)、[livecell-leave-names](#livecell-leave-names)、[livecell-notice-catalog](#livecell-notice-catalog)、[sdui-offline-notice](#sdui-offline-notice)；已并入 account-admin-async 的 [account-admin-set-password](#account-admin-set-password)、[account-admin-roster](#account-admin-roster)；已并入 fly-admin 的 [fly-member-role](#fly-member-role)、[fly-admin-outcomes](#fly-admin-outcomes)、[fly-admin-name-rules](#fly-admin-name-rules)、[fly-require-admin](#fly-require-admin) |
 
 ## dependency-patches
 
@@ -9635,13 +9635,13 @@ assert!(page.html.contains("Your sign-in has ended"));
 
 引入提交：`bc12a8f2`（2026-10-17）
 
-浏览器 runtime 自建的五个提示（page 失效、离开守卫、提交超限、命令失败与新增的仍在等待）原来各有一种文案写法：失效提示经 `Layout::expired_notice` 写一种语言，其余三个靠 Fly 手写 data 属性，缺项回到中文，只用 runtime 或 SDUI 的英文页面因此弹出中文提示。现在 `Layout::document` 按 page locale 从 engine 内置目录（en 与 zh-CN，其他语言用英文）把五组文案写到 page root，属性 `data-livecell-<组>-<项>`、FTL key `livecell-<组>-<项>` 与元素 id、class 用同一组名字，runtime 缺省改为英文；更近的祖先写同名属性只覆盖那一项。规则见 [LIVECELL 内置提示的文案](LIVECELL.md#内置提示的文案)。命令失败通知改挂进页面已有的通知栈，收起时播放离场动画。
+浏览器 runtime 自建的五个提示（page 失效、离开守卫、提交超限、命令失败与新增的仍在等待）原来各有一种文案写法：失效提示经 `Layout::expired_notice` 写一种语言，其余三个靠 Fly 手写 data 属性，缺项回到中文，只用 runtime 或 SDUI 的英文页面因此弹出中文提示。现在 `Layout::document` 按 page locale 从 engine 内置目录（en 与 zh-CN，其他语言用英文）把五组文案写到 page root，属性 `data-livecell-<组>-<项>`、FTL key `livecell-<组>-<项>` 与元素 id、class 用同一组名字，runtime 缺省改为英文；更近的祖先写同名属性只覆盖那一项。规则见 [LIVECELL 内置提示的文案](LIVECELL.md#内置提示的文案)。命令失败通知改挂进页面已有的通知栈，收起时播放离场动画。离开守卫一组的属性、key 与 id 随后改名，现行写法见 [livecell-leave-names](#livecell-leave-names)。
 
 | 改动 | 迁移 |
 |---|---|
 | `Layout::expired_notice(title, message, action)` 删除 | 不写也会按 page locale 给出英文或中文；要换全站文案时用 `Layout::with_document` 改写 `main` slot 上的 `data-livecell-expired-title`、`-message` 与 `-action` |
 | 命令失败文案属性 `data-livecell-failed-*` 改为 `data-livecell-command-failed-*`，通知 id `lc-livecell-failed` 改为 `lc-livecell-command-failed`，通知不再包一层自己的 `.kxed-notifications`，内部 class `kxed-command-failed-content`、`-title`、`-message`、`-actions` 改为 `kxed-command-notice-*` | 属性、选择器与样式覆盖按新名字改；只为本地化而写的属性可以删掉 |
-| 离开守卫的说明从 `data-livecell-guard-leave` 的值移到 `data-livecell-guard-message`，`data-livecell-guard-leave` 只作布尔标记；确认对话框 id `lc-livecell-leave` 改为 `lc-livecell-guard` | 守卫元素写 `data-livecell-guard-leave=""`，要特化说明时另写 `data-livecell-guard-message`；选择器换成新 id |
+| 离开守卫的说明从 `data-livecell-guard-leave` 的值移到 `data-livecell-guard-message`，`data-livecell-guard-leave` 只作布尔标记；确认对话框 id `lc-livecell-leave` 改为 `lc-livecell-guard` | 守卫元素写布尔标记，要特化说明时另写说明属性；两者与对话框 id 的现行名字见 [livecell-leave-names](#livecell-leave-names) |
 | 四个提示的 runtime 缺省文案由中文改为英文 | 中文页面的 page locale 为 `zh-CN` 时文案仍是中文，不需要改；依赖中文缺省的其他语言页面在 page root 或祖先上写属性 |
 | Fly 目录删除 `fly-leave-unsaved-title`、`fly-leave-unsaved`、`fly-leave-stay`、`fly-leave-discard`、`fly-form-limit-title`、`fly-form-limit-dismiss` 与 `fly-command-failed*` 四个 key，Panel 与表单不再写这些属性 | 应用目录里这些 key 的条目不再被读取，可以删除；要换文案时在页面元素上写对应属性 |
 | `[data-livecell-offline]` 断开超过 1 s 才显示；Fly 断线提示条从页面顶部的 sticky 条改为视口底部的覆盖层 | 依赖提示条占位或位置的自定义样式按新位置调整 |
@@ -9664,8 +9664,8 @@ let form = HtmlDiv::new()
 ```rust
 let layout = Layout::new();
 let form = HtmlDiv::new()
-    .data("livecell-guard-leave", "")
-    .data("livecell-guard-message", "离开后修改会丢失。")
+    .data("livecell-confirm-leave", "")
+    .data("livecell-leave-message", "离开后修改会丢失。")
     .data("livecell-command-failed-title", "保存没有完成");
 ```
 
@@ -9753,4 +9753,97 @@ let layout = Layout::new().styles([style!(file: "assets/app.css")]).asset_base_u
 runtime.set_recovery_enabled(true);
 runtime.set_upload_handler(handler);
 let layout = Layout::new().with_styles([style!(file: "assets/app.css")]).with_asset_base_url("https://cdn.example.com/kxed");
+```
+
+## livecell-leave-names
+
+引入提交：Unreleased
+
+离开未保存表单的确认原来与认证 guard 共用 `guard` 一词：page root 上的 `data-livecell-guard` 是页面所属的认证 guard，同一元素上的 `data-livecell-guard-title` 等是离开确认的文案，表单上的 `data-livecell-guard-leave` 与 `data-livecell-guard-active` 又是两个标记。现在 `guard` 只指认证 guard；离开确认的文案组改名 `leave`，表单的开关与未保存状态各用一个不含文案前缀的名字。规则见 [LIVECELL 内置提示的文案](LIVECELL.md#内置提示的文案)。
+
+| 改动 | 迁移 |
+|---|---|
+| 文案属性 `data-livecell-guard-title`、`-message`、`-stay`、`-discard` 改为 `data-livecell-leave-*`，FTL key `livecell-guard-*` 改为 `livecell-leave-*` | 页面元素上特化的文案属性与应用目录里的这几条 key 按新名字改 |
+| 表单开关 `data-livecell-guard-leave` 改为 `data-livecell-confirm-leave` | 自建表单声明离开前确认时写新名字 |
+| 表单的未保存状态 `data-livecell-guard-active` 改为 `data-kxed-unsaved` | 服务端写这个状态的自建表单与按它选择元素的用例、样式按新名字改 |
+| 确认对话框 id `lc-livecell-guard` 改为 `lc-livecell-leave` | 选择器换成新 id |
+
+```bash
+rg -n 'livecell-guard-|lc-livecell-guard|livecellGuard(Leave|Active|Title|Message|Stay|Discard)' -g '*.rs' -g '*.ftl' -g '*.css' -g '*.ts' -g '*.js' -g '*.mjs'
+```
+
+改前：
+
+```rust
+let form = HtmlDiv::new()
+    .data("livecell-guard-leave", "")
+    .data("livecell-guard-message", "离开后修改会丢失。");
+```
+
+改后：
+
+```rust
+let form = HtmlDiv::new()
+    .data("livecell-confirm-leave", "")
+    .data("livecell-leave-message", "离开后修改会丢失。");
+```
+
+## livecell-notice-catalog
+
+引入提交：Unreleased
+
+runtime 自建提示原来只取 engine 内置目录，应用为第三种语言写的 `livecell-*` 条目不生效，原地重挂切换语言后 page root 上的文案停在旧语言。现在 mount 按 page locale 逐项解析一份 `NoticeCopy`，先查应用目录里这一种语言的同名 key，再取 engine 内置目录，结果放进 `MountedPage` 的新字段 `notices`，`Layout::document` 照它写 page root；`POST {endpoint}/locale` 的响应带回新语言的同一份，浏览器在原地重挂成功后写回。规则见 [LIVECELL 内置提示的文案](LIVECELL.md#内置提示的文案)。
+
+| 改动 | 迁移 |
+|---|---|
+| `MountedPage` 新增公开字段 `notices: NoticeCopy` | 自己用结构体字面量构造 `MountedPage` 的测试补上这一项，按语言取文案写 `NoticeCopy::resolve(catalog, &locale)`，不关心文案时写 `NoticeCopy::default()` |
+| 应用目录里与 page locale 同语言的 `livecell-<组>-<项>` 条目覆盖内置文案 | 为替换文案写的 `Layout::with_document` 改写可以删掉，改在应用 FTL 里写同名 key |
+| engine 默认通知渲染器的关闭键按 page locale 取 `livecell-notification-close`，zh-CN 页面是「关闭通知」 | 按英文 `Close notification` 断言中文页面的用例改按中文 |
+
+```bash
+rg -n 'MountedPage \{|Close notification|with_document' -g '*.rs'
+```
+
+改前：
+
+```rust
+let mounted = MountedPage { page, connection, csrf, session, guard: None, revision: 1, html, topics: Vec::new(), assets, chrome: PageChrome::default(), locale: Locale::en() };
+```
+
+改后：
+
+```rust
+let mounted = MountedPage { page, connection, csrf, session, guard: None, revision: 1, html, topics: Vec::new(), assets, chrome: PageChrome::default(), locale: Locale::en(), notices: NoticeCopy::resolve(None, &Locale::en()) };
+```
+
+## sdui-offline-notice
+
+引入提交：Unreleased
+
+断线提示条原来只在 Fly 的 Panel 骨架里实现，不用 Fly 的 SDUI 页面只有 `OFFLINE_ATTRIBUTE` 常量，要自己拼外壳与样式。现在 SDUI 提供 `OfflineNotice`，Fly 的骨架改用它，文案与样式随之从 Fly 移到 SDUI。窄屏（40rem 以下）的通知栈从右上角改到视口底部，不再盖住顶栏。组件说明见 [SDUI 反馈](SDUI.md#反馈)。
+
+| 改动 | 迁移 |
+|---|---|
+| 断线提示条的 class `kxed-fly-offline` 改为 `kxed-offline-notice`，样式从 Fly 的 `admin.css` 移到 SDUI 的 `offline-notice.css` | 覆盖断线条样式或按 class 选择它的代码改用 `.kxed-offline-notice` |
+| Fly 目录的 `fly-offline`、`fly-offline-detail` 改为 SDUI 目录的 `sdui-offline`、`sdui-offline-detail` | 应用目录里为第三种语言写的这两条 key 改用新名字 |
+| 40rem 以下 `.kxed-notifications` 贴视口底部，`OfflineNotice` 显示期间回到顶部 | 依赖窄屏通知栈贴顶的自定义样式按新位置调整 |
+
+```bash
+rg -n 'kxed-fly-offline|fly-offline' -g '*.rs' -g '*.ftl' -g '*.css' -g '*.mjs'
+```
+
+改前：
+
+```rust
+let mut banner = HtmlDiv::new().class("kxed-fly-offline");
+for (name, value) in StateAttrs::offline().pairs() {
+    banner = banner.attr(name, value);
+}
+let banner = banner.hidden(true).aria("hidden", "true").child(ctx.render(Alert::warning(title).banner()));
+```
+
+改后：
+
+```rust
+let banner = ctx.render(OfflineNotice::make());
 ```

@@ -9,7 +9,7 @@ use axum::routing::post;
 use axum::Router;
 use kxed_core::Json;
 use kxed_livecell::i18n::{cookie_locale, locale_set_cookie};
-use kxed_livecell::{LivecellRuntime, Locale, LocaleInputs};
+use kxed_livecell::{LivecellRuntime, Locale, LocaleInputs, NoticeCopy};
 use std::sync::Arc;
 
 pub(crate) fn negotiate(runtime: &LivecellRuntime, headers: &HeaderMap) -> Locale {
@@ -46,6 +46,8 @@ struct Switched {
     locale: String,
     /// 浏览器据此选择原地重挂（保留表单态）或整页重新加载。
     remount: bool,
+    /// 新语言下 runtime 自建提示的文案；重挂只换 page region，浏览器把它写回 page root。
+    notices: NoticeCopy,
 }
 
 struct Switch {
@@ -79,6 +81,7 @@ async fn switch(State(state): State<Arc<Switch>>, Json(request): Json<SwitchRequ
     let body = Switched {
         locale: locale.to_string(),
         remount: state.runtime.is_recovery_enabled(),
+        notices: state.runtime.notice_copy(&locale),
     };
     let mut response = Json(body).into_response();
     response.headers_mut().insert(SET_COOKIE, cookie);

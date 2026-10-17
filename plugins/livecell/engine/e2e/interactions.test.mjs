@@ -114,10 +114,10 @@ test('a save answered with 503 shows the offline banner and a retryable failure 
   const { page } = opened
   try {
     await page.locator('#title').fill(`E2E retry ${Date.now()}`)
-    await page.waitForSelector('.kxed-resource-form[data-livecell-guard-active]')
+    await page.waitForSelector('.kxed-resource-form[data-kxed-unsaved]')
     unreachable = true
     await sockets.at(-1).close()
-    await page.locator('.kxed-fly-offline [role="alert"]').waitFor()
+    await page.locator('.kxed-offline-notice [role="alert"]').waitFor()
     await page.locator('button[data-livecell-click="$resource.save"]').click()
     const notice = page.locator('.kxed-notifications > #lc-livecell-command-failed[role="alert"]')
     await notice.waitFor()
@@ -168,10 +168,10 @@ test('a save the server never answers shows a waiting status, then a failure not
   const { page } = opened
   try {
     await page.locator('#title').fill(title)
-    await page.waitForSelector('.kxed-resource-form[data-livecell-guard-active]')
+    await page.waitForSelector('.kxed-resource-form[data-kxed-unsaved]')
     frozen = true
     await sockets.at(-1).close()
-    await page.locator('.kxed-fly-offline [role="alert"]').waitFor()
+    await page.locator('.kxed-offline-notice [role="alert"]').waitFor()
     await page.locator('button[data-livecell-click="$resource.save"]').click()
     const waiting = page.locator('.kxed-notifications > #lc-livecell-command-waiting[role="status"]')
     await waiting.waitFor({ timeout: 15_000 })
@@ -206,14 +206,14 @@ test('a save the server never answers shows a waiting status, then a failure not
 test('leaving an unsaved form opens a modal that stays on Escape and leaves on confirm', async () => {
   await within(await open(browser, '/notes/create', LIGHT), async (page) => {
     await page.locator('#title').fill('Draft kept on the page')
-    await page.waitForSelector('.kxed-resource-form[data-livecell-guard-active]')
+    await page.waitForSelector('.kxed-resource-form[data-kxed-unsaved]')
     const native = []
     page.on('dialog', async (dialog) => {
       native.push(dialog.type())
       await dialog.dismiss()
     })
     const cancel = page.locator('.kxed-resource-form-actions a[data-livecell-navigate]')
-    const dialog = page.locator('#lc-livecell-guard [role="alertdialog"]')
+    const dialog = page.locator('#lc-livecell-leave [role="alertdialog"]')
     await cancel.click()
     await dialog.waitFor()
     assert.equal(await page.evaluate(() => document.activeElement?.classList.contains('kxed-color-primary')), true)

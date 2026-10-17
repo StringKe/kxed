@@ -87,7 +87,7 @@ async fn resource_pages_render_built_in_texts_in_the_negotiated_locale() {
     assert!(html.contains(">Cancel<"), "{html}");
 }
 
-/// Panel 骨架带一条首屏隐藏、跟随 page locale 的断线提示条；命令失败通知的文案由 page root 给出，骨架不再重复写。
+/// Panel 骨架带一条首屏隐藏、跟随 page locale 的 SDUI 断线提示条；命令失败通知的文案由 page root 给出，骨架不再重复写。
 #[tokio::test]
 async fn the_panel_shell_carries_the_offline_banner_and_no_failure_copy() {
     let (runtime, viewer) = localized_notes();
@@ -100,7 +100,9 @@ async fn the_panel_shell_carries_the_offline_banner_and_no_failure_copy() {
             .await
             .unwrap();
         let html = page.html.__rendered();
-        let class = html.find("\"kxed-fly-offline\"").expect("offline banner");
+        let class = html
+            .find("\"kxed-offline-notice\"")
+            .expect("offline banner");
         let start = html[..class].rfind('<').unwrap();
         let tag = &html[start..class + html[class..].find('>').unwrap()];
         assert!(tag.contains("data-livecell-offline"), "{tag}");

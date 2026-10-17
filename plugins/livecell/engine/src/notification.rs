@@ -36,11 +36,12 @@ impl NotificationRenderer {
     }
 }
 
-/// 通知区在页面根之外、没有 Alpine 作用域，读与关闭都走 runtime 的 `data-livecell-click` 委托；
-/// 委托按最近的动作元素命中，点关闭键不会同时标记已读。
+/// 通知区在 page root 之外、没有 Alpine 作用域，读与关闭都走 runtime 的 `data-livecell-click` 委托；
+/// 委托按最近的动作元素命中，点关闭键不会同时标记已读。关闭键的可访问名取 engine 内置目录。
 impl Default for NotificationRenderer {
     fn default() -> Self {
-        Self::new(|notifications| {
+        Self::localized(|notifications, locale| {
+            let close = crate::i18n::builtin().message(locale, "livecell-notification-close");
             let mut body = HtmlSection::new().class("kxed-notifications");
             for notification in notifications {
                 let params = serde_json::json!([{ "id": notification.id }]).to_string();
@@ -59,7 +60,7 @@ impl Default for NotificationRenderer {
                             .class("kxed-close-button")
                             .data("livecell-click", "$notifications.close")
                             .data("livecell-params", &params)
-                            .aria("label", "Close notification")
+                            .aria("label", &close)
                             .child(Html::text("×")),
                     );
                 body = body.child(item);
@@ -92,5 +93,29 @@ mod tests {
         assert!(html.contains("class=\"kxed-close-button\""), "{html}");
         let params = "data-livecell-params=\"[{&quot;id&quot;:&quot;a&#39;1\\&quot;&quot;}]\"";
         assert_eq!(html.matches(params).count(), 2, "{html}");
+    }
+
+    #[test]
+    fn the_default_close_button_label_follows_the_page_locale() {
+        let record = NotificationRecord {
+            id: "1".to_string(),
+            level: "info".to_string(),
+            message: "Saved".to_string(),
+            read: false,
+        };
+        for (tag, label) in [
+            ("en", "Close notification"),
+            ("zh-CN", "关闭通知"),
+            ("ja", "Close notification"),
+        ] {
+            let locale = Locale::parse(tag).unwrap();
+            let html = NotificationRenderer::default()
+                .render(std::slice::from_ref(&record), &locale)
+                .into_string();
+            assert!(
+                html.contains(&format!("aria-label=\"{label}\"")),
+                "{tag}: {html}"
+            );
+        }
     }
 }

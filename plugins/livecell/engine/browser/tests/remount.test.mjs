@@ -41,7 +41,7 @@ test('remount carries the store snapshot with dirty overrides and adopts the new
 
   assert.equal(root.dataset.livecellPage, 'page-b')
   assert.equal(root.dataset.livecellConnection, 'connection-b')
-  // Alpine.morph 的第一个实参是被替换的旧 page root 元素（lc-page-a），不是 token 字符串。
+  // Alpine.morph 的第一个实参是被替换的旧 page region 元素（lc-page-a），不是 token 字符串。
   assert.equal(morphs.length, 1)
   assert.equal(morphs[0].target, root)
   assert.equal(morphs[0].html, '<main id="lc-page-b">B</main>')

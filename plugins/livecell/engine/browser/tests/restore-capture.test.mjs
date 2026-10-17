@@ -280,9 +280,10 @@ test('restore limits fall back to safe defaults and derive the byte budget', () 
   assert.deepEqual(restoreLimits(Number.NaN, -1), { operations: 128, requestBytes: 48 * 1024 })
 })
 
-test('capture surfaces the server side store truncation marker', () => {
+test('capture surfaces the server side store truncation marker on the page region', () => {
   const root = new FakeRoot({ name: 'alice' }, [])
-  root.getAttribute = (name) => (name === 'data-livecell-store-truncated' ? '1' : null)
+  const lookup = root.querySelector.bind(root)
+  root.querySelector = (selector) => (selector === '[data-livecell-store-truncated]' ? { id: 'lc-page-a' } : lookup(selector))
   const capture = captureFormState(root, [], restoreLimits())
   assert.equal(capture.storeTruncated, true)
   assert.deepEqual(capture.updates, [{ path: 'field:name', value: 'alice' }])

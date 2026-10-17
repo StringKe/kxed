@@ -348,7 +348,7 @@ let submitted = Dehydrator::new()
 
 ### 3.8 敏感字段
 
-`.sensitive()` 把字段标记为敏感：值不进 page root 的 store 快照，控件也不带 `data-livecell-restore`。这样重挂时明文不会被写进 DOM 再经脏值回传灌回 field store。非 live 的敏感字段仍带 `data-livecell-bind`，值照常随动作批次提交。密码、令牌与一次性验证码用它。`.restorable()` 撤销标记。
+`.sensitive()` 把字段标记为敏感：值不进 page region 的 store 快照，控件也不带 `data-livecell-restore`。这样重挂时明文不会被写进 DOM 再经脏值回传灌回 field store。非 live 的敏感字段仍带 `data-livecell-bind`，值照常随动作批次提交。密码、令牌与一次性验证码用它。`.restorable()` 撤销标记。
 
 ## 4. 自定义 Layout
 

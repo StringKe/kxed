@@ -16,6 +16,8 @@ pub struct MountedPage {
     pub chrome: crate::PageChrome,
     /// 协商出的语言，首屏写入 `<html lang>`。
     pub locale: crate::Locale,
+    /// runtime 自建提示在这个语言下的文案，首屏写到 page root。
+    pub notices: crate::NoticeCopy,
 }
 
 /// 应用的 `register`、Fly 的路由表与页面导航都会返回它，属于公开错误。

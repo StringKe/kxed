@@ -32,6 +32,11 @@ fn catalog() -> Catalog {
         .unwrap()
         .add_ftl("zh-CN", "greeting = 你好")
         .unwrap()
+        .add_ftl(
+            "ja",
+            "greeting = こんにちは\nlivecell-expired-title = ページの有効期限が切れました",
+        )
+        .unwrap()
         .build()
 }
 
@@ -188,6 +193,26 @@ async fn the_first_screen_writes_the_negotiated_lang() {
     running.shutdown().await.unwrap();
 }
 
+/// 应用目录里第三种语言的 `livecell-*` 条目进入首屏 page root，没写的项回到内置英文。
+#[tokio::test]
+async fn an_application_catalog_supplies_runtime_notice_copy_for_a_third_language() {
+    let supported = ("livecell.i18n.supported", json!(["en", "zh-CN", "ja"]));
+    let mut running = boot(&[supported]).await.unwrap();
+    let router = running.http().unwrap();
+    let japanese = [(header::ACCEPT_LANGUAGE, "ja")];
+    let (_, _, html) = send(&router, first_screen(&japanese)).await;
+    assert!(html.contains("<html lang=\"ja\">"), "{html}");
+    assert!(
+        html.contains("data-livecell-expired-title=\"ページの有効期限が切れました\""),
+        "{html}"
+    );
+    assert!(
+        html.contains("data-livecell-leave-stay=\"Stay on page\""),
+        "{html}"
+    );
+    running.shutdown().await.unwrap();
+}
+
 #[tokio::test]
 async fn the_switch_action_writes_the_cookie_and_a_remount_keeps_the_locale() {
     let mut running = boot(&[("livecell.recovery", json!("true"))]).await.unwrap();
@@ -200,10 +225,13 @@ async fn the_switch_action_writes_the_cookie_and_a_remount_keeps_the_locale() {
     };
     let (status, cookies, body) = send(&router, switch("zh-cn")).await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(
-        serde_json::from_str::<Value>(&body).unwrap(),
-        json!({"locale": "zh-CN", "remount": true})
-    );
+    let switched = serde_json::from_str::<Value>(&body).unwrap();
+    assert_eq!(switched["locale"], "zh-CN", "{body}");
+    assert_eq!(switched["remount"], true, "{body}");
+    // 原地重挂不重画 page root，响应带回新语言的提示文案由浏览器写回。
+    assert_eq!(switched["notices"]["expired-title"], "页面已失效", "{body}");
+    assert_eq!(switched["notices"]["leave-stay"], "留在此页", "{body}");
+    assert_eq!(switched["notices"].as_object().unwrap().len(), 16, "{body}");
     let cookie = cookies
         .iter()
         .find(|cookie| cookie.starts_with("kxed_locale=zh-CN;"))

@@ -128,7 +128,7 @@ test('a declared leave guard registers beforeunload only while input is unsaved'
   flush()
   assert.equal(windowListeners.has('beforeunload'), false)
 
-  page.guard = new FakeElement({ livecellGuardLeave: 'Leave?' })
+  page.guard = new FakeElement({ livecellConfirmLeave: '' })
   documentListeners.get('input')({ target: field(page.guard) })
   flush()
   assert.equal(windowListeners.has('beforeunload'), true)
@@ -138,7 +138,7 @@ test('a declared leave guard registers beforeunload only while input is unsaved'
   flush()
   assert.equal(windowListeners.has('beforeunload'), false)
 
-  page.guard.setAttribute('data-livecell-guard-active', '')
+  page.guard.setAttribute('data-kxed-unsaved', '')
   windowListeners.get('livecell:connected')()
   flush()
   assert.equal(windowListeners.has('beforeunload'), true)
@@ -151,7 +151,7 @@ test('a declared leave guard registers beforeunload only while input is unsaved'
 
 test('a non-live field in a guarded form stays unsaved until the action batch carrying it is answered', () => {
   const { FakeElement, documentListeners, windowListeners, hooks, page, flush, field } = guardedPage()
-  page.guard = new FakeElement({ livecellGuardLeave: 'Leave?' })
+  page.guard = new FakeElement({ livecellConfirmLeave: '' })
   documentListeners.get('input')({ target: field(page.guard, { livecellBind: 'field:amount' }) })
   flush()
   assert.equal(windowListeners.has('beforeunload'), true)
@@ -174,7 +174,7 @@ for (const [kind, dataset, outgoing] of [
 ]) {
   test(`${kind} that fails keeps the leave guard until a later batch for the same path is answered`, () => {
     const { FakeElement, documentListeners, windowListeners, hooks, page, flush, field, click } = guardedPage()
-    page.guard = new FakeElement({ livecellGuardLeave: 'Leave?' })
+    page.guard = new FakeElement({ livecellConfirmLeave: '' })
     documentListeners.get('input')({ target: field(page.guard, dataset) })
     hooks.emit('message.sent', outgoing)
     hooks.emit('message.failed', { eventId: 'save', target: outgoing.target, error: new Error('Livecell command timed out') })
@@ -183,7 +183,7 @@ for (const [kind, dataset, outgoing] of [
     const link = new FakeElement()
     link.href = 'http://localhost/notes'
     assert.equal(click(link).defaultPrevented, true)
-    assert.ok(page.body.children.find((child) => child.id === 'lc-livecell-guard'))
+    assert.ok(page.body.children.find((child) => child.id === 'lc-livecell-leave'))
     page.body.children[0].find('kxed-color-primary').listeners.get('click')()
 
     hooks.emit('message.sent', { ...outgoing, event_id: 'retry' })
@@ -197,22 +197,22 @@ function unsavedForm() {
   const harness = guardedPage()
   const { FakeElement, documentListeners, page, flush, field } = harness
   page.guard = new FakeElement({
-    livecellGuardLeave: '',
-    livecellGuardMessage: 'Your changes will be lost.',
-    livecellGuardTitle: 'Unsaved changes',
-    livecellGuardStay: 'Stay',
-    livecellGuardDiscard: 'Leave',
+    livecellConfirmLeave: '',
+    livecellLeaveMessage: 'Your changes will be lost.',
+    livecellLeaveTitle: 'Unsaved changes',
+    livecellLeaveStay: 'Stay',
+    livecellLeaveDiscard: 'Leave',
   })
   const link = new FakeElement()
   link.href = 'http://localhost/notes'
   link.parent = page.guard
   documentListeners.get('input')({ target: field(page.guard) })
   flush()
-  const dialog = () => page.body.children.find((child) => child.id === 'lc-livecell-guard') ?? null
+  const dialog = () => page.body.children.find((child) => child.id === 'lc-livecell-leave') ?? null
   return { ...harness, link, dialog }
 }
 
-test('leaving a guarded form by link opens a modal with the guard copy and focus on stay', () => {
+test('leaving a guarded form by link opens a modal with the leave copy and focus on stay', () => {
   const { FakeElement, page, click, link, dialog } = unsavedForm()
   const anchor = new FakeElement()
   anchor.href = 'http://localhost/notes/create#body'

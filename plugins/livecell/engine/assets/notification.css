@@ -1,4 +1,4 @@
-/* 通知：Ant 规定全局通知在右上角出现，外观取 Mantine Notification：白底、shadow-lg、左侧语义色条。
+/* 通知：Ant 规定全局通知在右上角出现（40rem 以下在底部），外观取 Mantine Notification：白底、shadow-lg、左侧语义色条。
    色条与图标走 --kxed-notification-accent 与 --kxed-notification-fg，level 只改这两个变量，富通知的语义色 class 再覆盖它们。 */
 .kxed-notifications {
   position: fixed;
@@ -126,9 +126,11 @@
   margin-top: var(--kxed-space-2);
 }
 
+/* 窄屏的顶栏占满整行，常驻的失败通知会盖住用户菜单与主题切换，通知栈改到视口底部。 */
 @media (max-width: 40rem) {
   .kxed-notifications {
-    top: var(--kxed-space-3);
+    top: auto;
+    bottom: var(--kxed-space-3);
     right: var(--kxed-space-3);
     width: calc(100vw - 2 * var(--kxed-space-3));
   }

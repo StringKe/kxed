@@ -3,7 +3,7 @@
 use super::mount::MountTurn;
 use super::{LivecellRuntime, MountError, MountReason, MountedPage, RuntimeError, RuntimeInner};
 use crate::i18n::{I18nError, I18nSetup};
-use crate::{Catalog, ClientMessage, Locale, LocaleInputs, Viewer};
+use crate::{Catalog, ClientMessage, Locale, LocaleInputs, NoticeCopy, Viewer};
 
 /// render 时取文案所需的两样东西，借用自 page 状态与 runtime。
 #[derive(Clone, Copy)]
@@ -65,6 +65,11 @@ impl LivecellRuntime {
 
     pub fn catalog(&self) -> Option<&Catalog> {
         self.inner.i18n.get().map(I18nSetup::catalog)
+    }
+
+    /// runtime 自建提示在 `locale` 下的文案，查找顺序见 `NoticeCopy::resolve`；首屏与切换语言的响应都取这一份。
+    pub fn notice_copy(&self, locale: &Locale) -> NoticeCopy {
+        NoticeCopy::resolve(self.catalog(), locale)
     }
 
     pub fn negotiate_locale(&self, inputs: LocaleInputs<'_>) -> Locale {

@@ -7,6 +7,9 @@
 ### 破坏性变化
 
 - Livecell runtime 自建的提示文案收成一种写法：`Layout::document` 按 page locale 从 engine 内置目录（en 与 zh-CN）把 page 失效、离开守卫、提交超限、命令失败与仍在等待五组文案写到 page root，属性 `data-livecell-<组>-<项>` 与 FTL key `livecell-<组>-<项>` 同名，runtime 缺省改为英文；`Layout::expired_notice` 删除，`data-livecell-failed-*` 改为 `data-livecell-command-failed-*`，通知 id 改为 `lc-livecell-command-failed`，离开守卫的说明改写 `data-livecell-guard-message`、对话框 id 改为 `lc-livecell-guard`，Fly 删掉随之重复的目录 key。见 [livecell-runtime-notice-copy](docs/UPGRADING.md#livecell-runtime-notice-copy)。
+- Livecell 离开未保存表单的确认不再借用 `guard` 一词，`guard` 只指认证 guard：文案组 `guard` 改名 `leave`（`data-livecell-leave-*`、FTL key `livecell-leave-*`），表单开关 `data-livecell-guard-leave` 改为 `data-livecell-confirm-leave`，未保存状态 `data-livecell-guard-active` 改为 `data-kxed-unsaved`，对话框 id `lc-livecell-guard` 改为 `lc-livecell-leave`。见 [livecell-leave-names](docs/UPGRADING.md#livecell-leave-names)。
+- Livecell runtime 自建提示的文案先查应用目录里 page locale 这一种语言的 `livecell-<组>-<项>`，再取 engine 内置目录，应用由此补齐第三种语言；`MountedPage` 新增字段 `notices`（`NoticeCopy`），`POST {endpoint}/locale` 的响应带回新语言的文案，原地重挂切换语言后 page root 上的提示随之更新；engine 默认通知渲染器的关闭键按 page locale 显示。见 [livecell-notice-catalog](docs/UPGRADING.md#livecell-notice-catalog)。
+- SDUI 新增断线提示条组件 `OfflineNotice`，Fly 的 Panel 骨架改用它：class `kxed-fly-offline` 改为 `kxed-offline-notice`，目录 key `fly-offline`、`fly-offline-detail` 改为 `sdui-offline`、`sdui-offline-detail`；40rem 以下的通知栈改到视口底部，不再盖住顶栏。见 [sdui-offline-notice](docs/UPGRADING.md#sdui-offline-notice)。
 - Task、notify 与 search 死信的共有字段改为同名：Task `DeadLetter` 的 `dead_at`（JSON `dead_at_ms`）改为 `failed_at`（`failed_at_ms`），`task dead list` 的列随之改名；Task `DeadLetterReplay` 的 `requeued` 改为 `replayed`，notify 与 search `DeadLetterReplay` 的 `error` 改为 `interrupted`；`task dead retry --json` 新增重投成功的行数 `retried`。见 [dead-letter-shapes](docs/UPGRADING.md#dead-letter-shapes)。
 - Kubernetes 通用基座 `deploy/k8s/template` 与 `deploy/k8s/base` 的 `app.kubernetes.io/name` 改为中性名 `kxed-app`，占位 image 改为 `kxed-app:local`；示例 overlay 经 `deploy/k8s/full-backend` component 换回 `kxed-example-full-backend` 与 `kxed-full-backend`，渲染结果不变。自有应用 overlay 的 `images` 改按 `kxed-app` 替换，并用 `labels` 加 `includeSelectors: true` 换成自己的应用名。见 [k8s-template-labels](docs/UPGRADING.md#k8s-template-labels)。
 - `kxed-plugin-cache` 与 `kxed-plugin-security` 选 Redis 后端的 feature `redis` 改为 `storage-redis`，与 session、auth、Task 一致；facade 的 `cache-redis`、`security-redis` 与 `cluster-backends` 不变。见 [cache-security-storage-features](docs/UPGRADING.md#cache-security-storage-features)。
@@ -869,6 +872,7 @@
 
 ### 修复
 
+- Livecell 重挂抓取表单态时原来在 page root（`<main>`）本身上找 `data-livecell-store-truncated`，服务端把它写在里面的 page region（`lc-{page}`）上，store 快照超出 `livecell.recovery.max_store_bytes` 时浏览器因此不派发 `livecell:restore-truncated`；现在在 page root 之内查找。
 - SDUI `PanelLayout` 顶栏原来左右两端按比例一起收缩，375px 宽时右侧的 `UserMenu` 与主题切换器被挤出视口、页面横向滚动；现在右侧不收缩，由左侧面包屑换行或截断让出宽度，`UserMenu` 触发器在 40rem 以下只显示头像，名字只对读屏可见。
 - SDUI `Rating` 的星号档位原来按祖先选择器取值，lg 容器里 `Size::Sm` 档的 Rating 字段仍按 lg 显示星号，与同一字段的输入框大小不一致；现在 `--kxed-rating-size` 与控件档位一样写在带 `data-kxed-size` 的元素自身，最近的一层生效。
 - SDUI `UserMenu` 与 `TenantSwitcher` 声明 `role="menu"`，原来却只用一个局部开关：Enter 打开后焦点留在触发器，方向键不在条目间移动，Escape 收起后焦点丢失。现在两者与 `Menu` 共用 `kxedMenu` 与 `data-livecell-menu`，打开后焦点进入首项，方向键循环，Escape 把焦点还给触发器，条目带 `tabindex="-1"`、触发器带 `aria-controls`；账户域样式按组件拆成 `global-search.css`、`account-menus.css` 与 `account-page.css`。键盘合同见 [SDUI 的 Menu](docs/SDUI.md#menu)。

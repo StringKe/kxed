@@ -11,8 +11,8 @@ use serde_json::json;
 
 const ALERT: &str = "class=\"kxed-alert";
 const TOAST: &str = "data-notification-id=";
-const GUARD: &str = "data-livecell-guard-leave=";
-const UNSAVED: &str = "data-livecell-guard-active";
+const CONFIRM_LEAVE: &str = "data-livecell-confirm-leave=";
+const UNSAVED: &str = "data-kxed-unsaved";
 
 fn page_html(reply: &ServerMessage) -> String {
     reply
@@ -36,12 +36,15 @@ async fn a_create_conflict_stays_above_the_submit_area_until_the_next_submit() {
         .await
         .unwrap();
     let first = mounted.html.__rendered();
-    assert!(first.contains(GUARD) && !first.contains(UNSAVED), "{first}");
+    assert!(
+        first.contains(CONFIRM_LEAVE) && !first.contains(UNSAVED),
+        "{first}"
+    );
     // 提示文案由 page root 按 page locale 给出，表单只特化提交超限的说明。
     assert!(first.contains("data-livecell-limit-message="), "{first}");
     for copy in [
-        "guard-title",
-        "guard-message",
+        "leave-title",
+        "leave-message",
         "limit-title",
         "limit-dismiss",
     ] {
@@ -137,7 +140,10 @@ async fn a_failed_edit_save_keeps_the_error_on_the_form_and_a_saved_form_drops_t
     assert_eq!(drafts.data().updated, [json!({"title": "Renamed"})]);
     let html = page_html(&saved);
     assert!(!html.contains(ALERT), "{html}");
-    assert!(html.contains(GUARD) && !html.contains(UNSAVED), "{html}");
+    assert!(
+        html.contains(CONFIRM_LEAVE) && !html.contains(UNSAVED),
+        "{html}"
+    );
     assert!(
         morphed(&saved, TOAST),
         "a saved edit keeps its brief status feedback"
@@ -154,6 +160,6 @@ async fn read_only_pages_do_not_declare_the_leave_guard() {
             .await
             .unwrap();
         let html = mounted.html.__rendered();
-        assert!(!html.contains(GUARD), "{path}: {html}");
+        assert!(!html.contains(CONFIRM_LEAVE), "{path}: {html}");
     }
 }

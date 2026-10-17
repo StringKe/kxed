@@ -17,8 +17,6 @@ fly-view-heading = { $resource }详情
 fly-delete-confirm = 确定删除这条{ $resource }吗？
 fly-delete-irreversible = 删除后无法恢复。
 fly-form-limit = 这次提交超过了服务器单次可接收的上限，页面上的输入都还在。请减少本次修改的内容，例如分几次添加明细行，再提交。
-fly-offline = 与服务器的连接已中断
-fly-offline-detail = 正在自动重新连接。实时更新已暂停，保存失败时可以重试；长时间没有恢复请刷新页面。
 
 ## 通知
 

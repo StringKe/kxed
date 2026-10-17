@@ -86,8 +86,9 @@ function readStoreSnapshot(root: HTMLElement | null): Record<string, unknown> {
   }
 }
 
+// 标记写在 page region 上，root 是包着它的 page root。
 function serverTruncated(root: HTMLElement | null): boolean {
-  return Boolean(root && root.getAttribute?.('data-livecell-store-truncated'))
+  return Boolean(root?.querySelector('[data-livecell-store-truncated]'))
 }
 
 // 恢复集合 = 服务端 store 快照 ∪ DOM 脏值覆盖 ∪ debounce 未触发的键入；

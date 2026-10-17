@@ -62,8 +62,8 @@ pub use display::{
     Indicator, IndicatorPosition, NumberFormatter, Tag,
 };
 pub use feedback::{
-    Alert, AlertKind, EmptyState, LoadingOverlay, Progress, ProgressKind, ProgressStatus,
-    ResultStatus, ResultView, RingProgress, RingSection, SemiCircleLabelPosition,
+    Alert, AlertKind, EmptyState, LoadingOverlay, OfflineNotice, Progress, ProgressKind,
+    ProgressStatus, ResultStatus, ResultView, RingProgress, RingSection, SemiCircleLabelPosition,
     SemiCircleOrientation, SemiCircleProgress, Skeleton, SkeletonBlock, Spin, StatusView,
     ViewState,
 };

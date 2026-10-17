@@ -67,6 +67,7 @@ fn mounted_with(assets: Assets) -> MountedPage {
         assets,
         chrome: kxed_livecell::PageChrome::default(),
         locale: kxed_livecell::Locale::en(),
+        notices: kxed_livecell::NoticeCopy::default(),
     }
 }
 

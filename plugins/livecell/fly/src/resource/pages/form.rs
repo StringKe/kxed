@@ -1,5 +1,5 @@
 //! 新建与编辑页共用的表单外壳：字段、服务错误、提交区自上而下排列，服务错误因此贴着提交按钮常驻。
-//! 外壳声明离开守卫，浏览器 runtime 据此在离开未保存的表单前提示一次；提示文案来自 page root，
+//! 外壳声明离开前确认，浏览器 runtime 据此在离开未保存的表单前提示一次；提示文案来自 page root，
 //! 只有提交超限的说明换成提到明细行的后台版本。
 
 use crate::i18n;
@@ -21,14 +21,14 @@ pub(super) fn render(ctx: &RenderCtx<'_>, view: FormView<'_>) -> Html {
         .component(view.cancel.button());
     let mut form = HtmlDiv::new()
         .class(ElementKind::RESOURCE_FORM.default_classes())
-        .data("livecell-guard-leave", "")
+        .data("livecell-confirm-leave", "")
         .data(
             "livecell-limit-message",
             i18n::render_text(ctx, "fly-form-limit", &[]),
         )
         .child(ctx.render(view.schema));
     if view.unsaved {
-        form = form.data("livecell-guard-active", "");
+        form = form.data("kxed-unsaved", "");
     }
     if let Some(error) = view.error {
         form = form.child(ctx.render(Alert::error(error.to_string())));

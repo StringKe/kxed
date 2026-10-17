@@ -1,4 +1,4 @@
-//! page root 的渲染与宿主运行期限额：store 快照的体积上限由宿主配置决定，
+//! page region（`lc-{page}`）的渲染与宿主运行期限额：store 快照的体积上限由宿主配置决定，
 //! 不在构造期的 LivecellLimits 里。
 
 use crate::store::rendered::RenderedCollections;
@@ -66,7 +66,7 @@ pub(super) fn render_page<'a>(
         .child(body);
     if restore && field_store.as_object().is_some_and(|map| !map.is_empty()) {
         // 快照是客户端写进 field_store 的值的回显，组件 state 的条目只以身份或指纹引用出现，
-        // 挂在 page root 尾部供浏览器重挂时整块抓取。敏感字段在渲染期登记，序列化前整条剔除。
+        // 挂在 page region 尾部供浏览器重挂时整块抓取。敏感字段在渲染期登记，序列化前整条剔除。
         let paths: Vec<String> = known_sensitive.iter().cloned().collect();
         let redacted = crate::store::sensitive::redact(field_store, &paths);
         let store = redacted.as_ref().unwrap_or(field_store);

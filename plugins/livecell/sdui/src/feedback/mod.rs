@@ -1,9 +1,10 @@
-//! 反馈组件：Result、EmptyState、Skeleton、Progress、RingProgress、Spin、LoadingOverlay、Alert，
-//! 以及把加载、空态、错误与权限拒绝四种页面状态分开呈现的 `StatusView`。组件只呈现调用方
-//! 在 mount 或 event 里算好的状态，不取数；在途指示走 runtime 已有的 `data-livecell-loading`。
+//! 反馈组件：Result、EmptyState、Skeleton、Progress、RingProgress、Spin、LoadingOverlay、Alert、
+//! OfflineNotice，以及把加载、空态、错误与权限拒绝分开呈现的 `StatusView`。组件只呈现调用方算好的
+//! 状态，不取数；在途与断线指示走 runtime 已有的 `data-livecell-loading` 与 `data-livecell-offline`。
 
 mod alert;
 mod empty;
+mod offline;
 mod progress;
 mod result;
 mod skeleton;
@@ -14,6 +15,7 @@ mod tests;
 
 pub use alert::{Alert, AlertKind};
 pub use empty::EmptyState;
+pub use offline::OfflineNotice;
 pub use progress::{
     Progress, ProgressKind, ProgressStatus, RingProgress, RingSection, SemiCircleLabelPosition,
     SemiCircleOrientation, SemiCircleProgress,
@@ -26,6 +28,11 @@ pub use status::{StatusView, ViewState};
 /// 反馈样式表。`Assets` 按内容哈希去重，同页多个反馈组件只发一份。
 pub(crate) fn feedback_style() -> crate::Style {
     crate::style!(file: "assets/feedback.css")
+}
+
+/// 断线提示条的定位与显隐过渡，只有放了 OfflineNotice 的页面才下载。
+pub(crate) fn offline_style() -> crate::Style {
+    crate::style!(file: "assets/offline-notice.css")
 }
 
 /// 度量与加载指示的样式表，与 `feedback_style` 分开是为了只用 Spin 的页面不下载其余样式。

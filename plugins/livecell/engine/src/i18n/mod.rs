@@ -15,7 +15,7 @@ pub(crate) use kxed_i18n::I18n as I18nSetup;
 use std::borrow::Cow;
 use std::sync::OnceLock;
 
-/// browser runtime 自建提示的内置文案，与 runtime 的英文缺省同一份。
+/// browser runtime 自建提示与默认通知渲染器关闭键的内置文案。
 pub(crate) const BUILTIN_SOURCES: &[(&str, &str)] = &[
     ("en", include_str!("en.ftl")),
     ("zh-CN", include_str!("zh-CN.ftl")),

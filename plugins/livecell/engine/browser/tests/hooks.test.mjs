@@ -193,7 +193,7 @@ test('core hooks always run before ordered extension hooks', () => {
   assert.deepEqual(order, ['core', 'high', 'normal', 'low'])
 })
 
-test('morph keys preserve one region but replace a different page root', () => {
+test('morph keys preserve one region but replace a different page region', () => {
   let options
   globalThis.CustomEvent = class {
     constructor(type, value = {}) {

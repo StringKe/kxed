@@ -3,7 +3,7 @@ import type { WireMessage } from '../protocol'
 import { ModalDialog } from './modal-dialog'
 import { noticeText } from './notice-text'
 
-const GUARD = '[data-livecell-guard-leave]'
+const CONFIRM_LEAVE = '[data-livecell-confirm-leave]'
 const FIELD = '[data-livecell-model],[data-livecell-bind]'
 // 断开超过这么久才显示断线提示：重连握手通常在这之内完成，短暂断线不让提示条闪一下。
 export const OFFLINE_DELAY_MS = 1000
@@ -13,14 +13,14 @@ export class KxedUiState {
   // 非 live 字段随动作批次送达，回执时按批次里的路径清掉它们的未保存标记。
   private readonly carried = new Map<string, string[]>()
   private readonly dirty = new Set<string>()
-  // 守卫表单里尚未回执的输入；回执之后由服务端的 data-livecell-guard-active 接着表达未保存。
-  private readonly guarded = new Set<string>()
+  // 离开前确认的表单里尚未回执的输入；回执之后由服务端的 data-kxed-unsaved 接着表达未保存。
+  private readonly unconfirmed = new Set<string>()
   // 只在已建立的连接断开后成立：首屏握手之前不算断线，断线提示不会在每次加载时闪一下。
   private offline = false
   private offlineTimer = 0
   private leaveGuarded = false
   private leaveConfirmed = false
-  private readonly leaveDialog = new ModalDialog('lc-livecell-guard')
+  private readonly leaveDialog = new ModalDialog('lc-livecell-leave')
   private readonly beforeUnload = (event: BeforeUnloadEvent) => {
     event.preventDefault()
     event.returnValue = ''
@@ -41,11 +41,11 @@ export class KxedUiState {
     this.render()
   }
 
-  /** 页面声明了离开守卫，且有未保存的输入。 */
+  /** 页面声明了离开前确认，且有未保存的输入。 */
   private unsaved() {
-    const guard = document.querySelector<HTMLElement>(GUARD)
-    if (!guard || this.leaveConfirmed) return false
-    return this.guarded.size > 0 || guard.hasAttribute('data-livecell-guard-active')
+    const form = document.querySelector<HTMLElement>(CONFIRM_LEAVE)
+    if (!form || this.leaveConfirmed) return false
+    return this.unconfirmed.size > 0 || form.hasAttribute('data-kxed-unsaved')
   }
 
   // 捕获阶段先于站内导航与默认跳转：先作废这次点击再问；选择离开后重放同一个链接，
@@ -56,7 +56,7 @@ export class KxedUiState {
     if (!link || !this.leaves(link, event as MouseEvent) || !this.unsaved()) return
     event.preventDefault()
     event.stopImmediatePropagation()
-    const text = noticeText('guard', document.querySelector(GUARD))
+    const text = noticeText('leave', document.querySelector(CONFIRM_LEAVE))
     this.leaveDialog.show(
       text.title,
       text.message,
@@ -107,7 +107,7 @@ export class KxedUiState {
     this.carried.delete(response.event_id)
     for (const path of target ? [target, ...paths] : paths) {
       this.dirty.delete(path)
-      this.guarded.delete(path)
+      this.unconfirmed.delete(path)
     }
     this.render()
   }
@@ -125,8 +125,8 @@ export class KxedUiState {
     if (!input) return
     const model = input.dataset.livecellModel || input.dataset.livecellBind || ''
     this.dirty.add(model)
-    if (input.closest(GUARD)) {
-      this.guarded.add(model)
+    if (input.closest(CONFIRM_LEAVE)) {
+      this.unconfirmed.add(model)
       this.leaveConfirmed = false
     }
     this.render()
@@ -149,7 +149,7 @@ export class KxedUiState {
     this.pending.clear()
     this.carried.clear()
     this.dirty.clear()
-    this.guarded.clear()
+    this.unconfirmed.clear()
     this.leaveConfirmed = false
     this.leaveDialog.close(false)
     this.syncLeaveGuard(false)
