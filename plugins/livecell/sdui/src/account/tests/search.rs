@@ -259,6 +259,9 @@ async fn the_result_panel_carries_a_complete_keyboard_surface() {
     crate::csp_subset::assert_csp_subset(&html);
     assert!(html.contains("x-on:keydown.escape=\"escape($event)\""));
     assert!(html.contains("role=\"listbox\""));
+    let panel = &html[html.find("role=\"listbox\"").unwrap()..];
+    assert!(panel.contains("x-transition:enter=\"kxed-motion-slide-enter\""));
+    assert!(panel.contains("x-transition:leave=\"kxed-motion-slide-leave\""));
     assert!(html.contains("aria-autocomplete=\"list\""));
     assert!(html.contains("aria-controls=\"kxed-search-global-panel\""));
     assert!(html.contains("x-bind:aria-expanded=\"open\""));

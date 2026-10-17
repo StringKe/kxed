@@ -138,7 +138,7 @@ async fn related_pages_recheck_revoked_owner_access_on_events_and_remount() {
     assert!(denied
         .html
         .__rendered()
-        .contains("This operation is not allowed"));
+        .contains("permission to view or change these records"));
 
     first.set_access(ResourceAccess::none());
     let response = runtime
@@ -156,7 +156,7 @@ async fn related_pages_recheck_revoked_owner_access_on_events_and_remount() {
         .unwrap();
     assert_eq!(response.error, None);
     assert_eq!(first.titles(), ["First note", "Second note"]);
-    assert!(response.effects.iter().any(|effect| matches!(effect, Effect::Morph { html, .. } if html.contains("This operation is not allowed") && !html.contains("Second note"))));
+    assert!(response.effects.iter().any(|effect| matches!(effect, Effect::Morph { html, .. } if html.contains("permission to view or change these records") && !html.contains("Second note"))));
 
     let mut request = message(&edit, "remount", response.revision, vec![], vec![]);
     request.kind = ClientKind::Remount;
@@ -165,7 +165,7 @@ async fn related_pages_recheck_revoked_owner_access_on_events_and_remount() {
         .remount(request, &viewer, Some(&edit.session))
         .await
         .unwrap();
-    assert!(remounted.response.effects.iter().any(|effect| matches!(effect, Effect::Morph { html, .. } if html.contains("This operation is not allowed") && !html.contains("Second note"))));
+    assert!(remounted.response.effects.iter().any(|effect| matches!(effect, Effect::Morph { html, .. } if html.contains("permission to view or change these records") && !html.contains("Second note"))));
     assert_eq!(first.mounts(), [MountReason::Initial]);
 }
 
@@ -247,7 +247,10 @@ async fn malformed_owner_never_constructs_a_service_or_dispatches_mutations() {
         .mount("/projects/no-number/notes/create", None, viewer.clone())
         .await
         .unwrap();
-    assert!(page.html.__rendered().contains("Record id is missing"));
+    assert!(page
+        .html
+        .__rendered()
+        .contains("The link does not say which record to open"));
     runtime
         .handle(
             message(

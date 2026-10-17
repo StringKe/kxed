@@ -50,7 +50,8 @@ pub enum AccountError {
     /// 账户状态已被别处改动，例如待启用的 TOTP 已过期或已被确认。
     Conflict,
     UsernameTaken,
-    /// 新密码不合所用 service 的长度要求。
+    /// 新密码不合所用 service 的长度要求。登录页文案按参考实现 `MIN_PASSWORD_CHARS` 的 12 个字符写出，
+    /// 让用户知道下一步；运维命令的报错另按 service 实际的最短长度写。
     PasswordRejected,
     /// 用户名或显示名为空、过长，或含控制字符、双向控制符与零宽等不显示的字符。
     InvalidName,
@@ -88,14 +89,18 @@ impl std::fmt::Display for AccountError {
             Self::Denied => "Account access denied",
             Self::Conflict => "Account has changed; reload and retry",
             Self::UsernameTaken => "Username is already taken",
-            Self::PasswordRejected => "Password does not meet the length requirement",
+            Self::PasswordRejected => {
+                "The new password must have at least 12 characters; choose a longer one"
+            }
             Self::InvalidName => {
                 "Name is empty, too long or contains control or invisible characters"
             }
             Self::RateLimited => "Too many attempts; try again later",
             Self::Unavailable => "Account service unavailable",
             Self::Referenced => "Other records still reference this account; delete them first",
-            Self::WrongDatabase => "The transaction is not on the database of the account table",
+            Self::WrongDatabase => {
+                "The operation could not be completed because of a system configuration problem; contact your administrator"
+            }
         })
     }
 }

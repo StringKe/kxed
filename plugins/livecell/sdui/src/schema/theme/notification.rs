@@ -14,5 +14,5 @@ impl ElementKind {
     pub const NOTIFICATION_TITLE: Self = Self::new("kxed-notification-title");
     pub const NOTIFICATION_BODY: Self = Self::new("kxed-notification-body");
     pub const NOTIFICATION_ACTIONS: Self = Self::new("kxed-notification-actions");
-    pub const NOTIFICATION_CLOSE: Self = Self::new("kxed-notification-close");
+    pub const NOTIFICATION_CLOSE: Self = Self::new("kxed-notification-close kxed-close-button");
 }

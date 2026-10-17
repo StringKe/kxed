@@ -62,7 +62,7 @@ impl ItemActions<'_> {
         } else {
             json!([self.index, self.key, 0])
         };
-        button(label, &self.delete, &params)
+        button(label, &self.delete, &params).class(ElementKind::REPEATER_REMOVE.default_classes())
     }
 
     /// 新增动作是 `$field.*` 时复制交给 `$field.duplicate`：副本取应用那一刻的条目值与渲染登记的字段，

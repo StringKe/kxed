@@ -85,30 +85,11 @@
   transition: height var(--kxed-duration-mid) var(--kxed-ease-in), padding var(--kxed-duration-mid) var(--kxed-ease-in), margin var(--kxed-duration-mid) var(--kxed-ease-in);
 }
 
-.kxed-notification > button {
-  display: inline-grid;
-  place-items: center;
-  width: var(--kxed-icon-button-md);
-  height: var(--kxed-icon-button-md);
-  border: 0;
-  border-radius: var(--kxed-radius);
-  padding: 0;
-  background: transparent;
-  color: var(--kxed-muted);
-  cursor: pointer;
-  font: inherit;
+.kxed-notification > .kxed-close-button {
   font-size: var(--kxed-font-size-md);
-  line-height: 1;
-  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
-.kxed-notification > button:hover {
-  background: var(--kxed-default-hover);
-  color: var(--kxed-text);
-}
-
-.kxed-notification > button:focus-visible {
-  outline: var(--kxed-focus-outline);
+.kxed-notification > .kxed-close-button:focus-visible {
   outline-offset: var(--kxed-focus-offset-inset);
 }
 

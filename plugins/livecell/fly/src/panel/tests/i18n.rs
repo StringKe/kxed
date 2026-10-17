@@ -145,8 +145,11 @@ async fn built_in_access_denials_render_in_the_negotiated_locale() {
         .await
         .unwrap();
     let html = page.html.__rendered();
-    assert!(html.contains("无权执行此操作"), "{html}");
-    assert!(!html.contains("This operation is not allowed"), "{html}");
+    assert!(html.contains("你没有查看或修改这类记录的权限"), "{html}");
+    assert!(
+        !html.contains("permission to view or change these records"),
+        "{html}"
+    );
     let english = runtime
         .mount_localized("/admin/notes/1", None, viewer, None, Locale::en())
         .await
@@ -154,7 +157,7 @@ async fn built_in_access_denials_render_in_the_negotiated_locale() {
     assert!(english
         .html
         .__rendered()
-        .contains("This operation is not allowed"));
+        .contains("permission to view or change these records"));
 }
 
 #[tokio::test]

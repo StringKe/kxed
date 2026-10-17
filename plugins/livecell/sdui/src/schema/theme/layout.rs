@@ -23,6 +23,7 @@ impl ElementKind {
     pub const REPEATER_HEADER: Self = Self::new("kxed-repeater-header");
     pub const REPEATER_ACTIONS: Self = Self::new("kxed-repeater-actions");
     pub const REPEATER_ADD: Self = Self::new("kxed-repeater-add");
+    pub const REPEATER_REMOVE: Self = Self::new("kxed-repeater-remove");
     pub const BUILDER: Self = Self::new("kxed-builder");
     pub const BUILDER_BLOCK: Self = Self::new("kxed-builder-block");
     pub const BUILDER_HEADER: Self = Self::new("kxed-builder-header");

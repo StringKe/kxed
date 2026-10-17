@@ -54,37 +54,6 @@
   padding: var(--kxed-space-5);
 }
 
-/* 页头与表单底部的导航动作是按钮区的一员：主入口按 filled，其余按 default variant，
-   与同区的 Button 高度、内边距一致，避免同一按钮区混出文字链。 */
-.kxed-fly :is(.kxed-resource-page-actions > .kxed-link, .kxed-resource-form-actions .kxed-link) {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-block-size: var(--kxed-control-height-md);
-  padding-inline: var(--kxed-button-px-md);
-  border: 1px solid var(--kxed-border);
-  border-radius: var(--kxed-radius);
-  background: var(--kxed-surface);
-  color: var(--kxed-text);
-  font-weight: var(--kxed-font-weight-semibold);
-  text-decoration: none;
-  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
-}
-
-.kxed-fly :is(.kxed-resource-page-actions > .kxed-link, .kxed-resource-form-actions .kxed-link):hover {
-  background: var(--kxed-default-hover);
-}
-
-.kxed-fly :is(.kxed-resource-page-actions > .kxed-link, .kxed-resource-form-actions .kxed-link)[class*="kxed-color-"]:not(.kxed-color-default) {
-  border-color: transparent;
-  background: var(--kxed-role-bg);
-  color: var(--kxed-role-fg);
-}
-
-.kxed-fly :is(.kxed-resource-page-actions > .kxed-link, .kxed-resource-form-actions .kxed-link)[class*="kxed-color-"]:not(.kxed-color-default):hover {
-  background: var(--kxed-role-hover);
-}
-
 /* 表单页单列阅读：限宽让标签、输入与提交区落在同一条视线上，长表单靠分组而不是加列。 */
 .kxed-fly .kxed-resource-page-body > .kxed-resource-form {
   inline-size: 100%;

@@ -108,6 +108,36 @@
   animation: kxed-spin var(--kxed-loop-spin) linear infinite;
 }
 
+/* Modal、Drawer 与通知共用的关闭键：透明底、次要文字色的方形图标按钮，hover 取 default-hover。
+   字号与焦点偏移由所在容器改写，通知贴边裁切，焦点画在内侧。 */
+.kxed-close-button {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: var(--kxed-icon-button-md);
+  height: var(--kxed-icon-button-md);
+  border: 0;
+  border-radius: var(--kxed-radius);
+  padding: 0;
+  background: transparent;
+  color: var(--kxed-muted);
+  font: inherit;
+  font-size: var(--kxed-font-size-lg);
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-close-button:hover {
+  background: var(--kxed-default-hover);
+  color: var(--kxed-text);
+}
+
+.kxed-close-button:focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset);
+}
+
 .kxed-link {
   font-weight: inherit;
   text-decoration: none;

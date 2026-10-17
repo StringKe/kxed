@@ -175,7 +175,7 @@ async fn remount_rechecks_revoked_permissions_before_loading_the_record() {
         .await
         .unwrap();
     let html = morph_html(&remounted.response);
-    assert!(html.contains("This operation is not allowed"));
+    assert!(html.contains("permission to view or change these records"));
     assert!(!html.contains("Second note"));
     assert_eq!(notes.drafts(), 1);
     assert_eq!(notes.mounts(), [MountReason::Initial]);

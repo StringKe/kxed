@@ -171,7 +171,7 @@ Alpine CSP 构建不求值字符串，只解析一个表达式子集。服务端
 |---|---|---|---|---|
 | `kxed-motion-zoom-enter` / `-leave` | `kxed-zoom` | mid，ease-out-circ | fast，ease-in-back | Popover、Popconfirm、HoverCard；Tooltip 进入时也用 `-enter`，由 overlay.css 定为 fast |
 | `kxed-motion-fade-leave` | `kxed-fade` | - | mid，ease-in；Tooltip 由 overlay.css 定为 fast | Tooltip 离开 |
-| `kxed-motion-slide-enter` / `-leave` | `kxed-slide`，scaleY 从 0.8 起，原点贴上边 | mid，ease-out-quint | fast，ease-in-quint | Dropdown、Menu、Select、Picker、Cascader、TreeSelect、Autocomplete、日期面板、ActionGroup 溢出 |
+| `kxed-motion-slide-enter` / `-leave` | `kxed-slide`，scaleY 从 0.8 起，原点贴上边 | mid，ease-out-quint | fast，ease-in-quint | Dropdown、Menu、Select、Picker、Cascader、TreeSelect、Autocomplete、日期面板、ActionGroup 溢出、LightFilter、用户菜单、租户切换与全局搜索 |
 
 离开 class 反向播放同一关键帧，曲线随之倒转，所以 CSS 里写的是进入方向的 out 曲线，屏幕上看到的是表中的 in 曲线。锚点浮层的缩放原点由 overlay.css 按 `data-placement` 指向触发器。class 里写 `transition: none`：Alpine 先读 `transition-duration`，为 0 才按 `animation-duration` 收尾。减少动态效果时时长为 0，开合立即完成。
 

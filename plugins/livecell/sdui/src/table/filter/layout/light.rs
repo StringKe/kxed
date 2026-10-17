@@ -3,6 +3,7 @@
 //! 浮层开合与焦点是 Alpine 局部状态，与 Popover 一致，服务端只预先渲染内容。
 
 use super::{field, filter_layout_style, submit_button, FilterArea};
+use crate::overlay::DROPDOWN_TRANSITION;
 use crate::schema::ElementKind;
 use crate::table::filter::TableFilter;
 use crate::{Html, HtmlA, HtmlButton, HtmlDiv, HtmlSpan, ToHtml};
@@ -89,7 +90,7 @@ fn item(area: &FilterArea<'_>, index: usize, filter: &dyn TableFilter) -> (Html,
         );
     }
     let drafted = area.prepared(filter).drafting();
-    let panel = HtmlDiv::new()
+    let mut panel = HtmlDiv::new()
         .id(&panel_id)
         .class(ElementKind::LIGHT_FILTER_PANEL.default_classes())
         .role("dialog")
@@ -97,9 +98,11 @@ fn item(area: &FilterArea<'_>, index: usize, filter: &dyn TableFilter) -> (Html,
         .tabindex(-1)
         .attr("x-ref", PANEL_REF)
         .attr("x-show", "open")
-        .attr("x-transition:enter", "kxed-motion-slide-enter")
-        .attr("x-transition:leave", "kxed-motion-slide-leave")
-        .attr("x-cloak", "")
+        .attr("x-cloak", "");
+    for (name, value) in DROPDOWN_TRANSITION {
+        panel = panel.attr(name, value);
+    }
+    let panel = panel
         .child(field(&label, filter.control(&drafted)))
         .child(footer(area, &applied.clear_url(), &clear));
     (wrap.child(panel).to_html(), summary.is_some())

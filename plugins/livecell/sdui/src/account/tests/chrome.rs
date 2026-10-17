@@ -81,6 +81,22 @@ fn tenant_switcher_marks_the_current_tenant_and_builds_path_urls() {
 }
 
 #[test]
+fn account_dropdowns_open_and_close_with_the_menu_slide() {
+    let switcher = TenantSwitcher::make([TenantChoice::new("acme", "Acme")]).render();
+    for html in [menu().render().into_string(), switcher.into_string()] {
+        let panel = &html[html.find("role=\"menu\"").unwrap()..];
+        assert!(
+            panel.contains("x-transition:enter=\"kxed-motion-slide-enter\""),
+            "{html}"
+        );
+        assert!(
+            panel.contains("x-transition:leave=\"kxed-motion-slide-leave\""),
+            "{html}"
+        );
+    }
+}
+
+#[test]
 fn tenant_ids_outside_the_path_segment_alphabet_never_become_links() {
     let html = TenantSwitcher::make([TenantChoice::new("../admin", "Escape")])
         .path_template("/t/{tenant}")

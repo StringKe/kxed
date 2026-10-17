@@ -4,6 +4,7 @@
 
 use crate::account::assets::account_assets;
 use crate::actions::{action_chrome_builders, ActionChrome, ActionGroupAlignment};
+use crate::overlay::DROPDOWN_TRANSITION;
 use crate::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
 use crate::{Html, HtmlButton, HtmlDiv, HtmlP, HtmlSpan, Link, ToHtml};
 use std::sync::Arc;
@@ -207,6 +208,9 @@ impl TenantSwitcher {
             .attr("x-show", "open")
             .attr("x-cloak", "")
             .attr("x-on:click.outside", "open=false");
+        for (name, value) in DROPDOWN_TRANSITION {
+            panel = panel.attr(name, value);
+        }
         if let Some(heading) = &self.heading {
             panel = panel.child(
                 HtmlP::new()

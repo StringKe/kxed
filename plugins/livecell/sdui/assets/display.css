@@ -95,9 +95,14 @@
   gap: var(--kxed-space-1);
 }
 
+/* 展开与收起在 max-height 上过渡：max-content 加 interpolate-size 是渐进增强，不支持的浏览器直接开合；
+   overflow 随过渡离散切换，收起的过程中内容不溢出，展开结束后正文里的浮层不被裁掉。 */
 .kxed-spoiler-body {
   justify-self: stretch;
   min-width: 0;
+  max-height: max-content;
+  interpolate-size: allow-keywords;
+  transition: max-height var(--kxed-duration-mid) var(--kxed-ease-in-out), overflow var(--kxed-duration-mid) allow-discrete;
 }
 
 .kxed-spoiler-clipped {

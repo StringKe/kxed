@@ -26,6 +26,10 @@ async fn an_empty_list_without_filters_renders_the_first_use_empty_state() {
     assert!(html.contains("No Notes yet"), "{html}");
     let actions = &html[html.find("kxed-empty-actions").expect("empty actions")..];
     assert!(actions.contains("href=\"/notes/create\""), "{html}");
+    assert!(
+        actions.contains("<a class=\"kxed-button kxed-color-primary\""),
+        "{html}"
+    );
     assert!(!html.contains("<table"), "{html}");
     assert!(!html.contains("data-status="), "{html}");
 }
@@ -60,7 +64,10 @@ async fn a_denied_list_renders_the_forbidden_result_instead_of_an_empty_table() 
     assert!(html.contains("data-status=\"403\""), "{html}");
     assert!(html.contains("role=\"status\""), "{html}");
     assert!(html.contains("Access denied"), "{html}");
-    assert!(html.contains("This operation is not allowed"), "{html}");
+    assert!(
+        html.contains("permission to view or change these records"),
+        "{html}"
+    );
     assert!(
         !html.contains("<table") && !html.contains("class=\"kxed-empty\""),
         "{html}"
@@ -82,6 +89,10 @@ async fn a_failed_list_authorization_renders_an_error_result_with_retry() {
     let extra = &html[html.find("kxed-result-extra").expect("result actions")..];
     assert!(
         extra.contains("href=\"/notes\"") && extra.contains("Try again"),
+        "{html}"
+    );
+    assert!(
+        extra.contains("<a class=\"kxed-button kxed-color-primary\""),
         "{html}"
     );
 }
@@ -107,6 +118,10 @@ async fn a_missing_record_renders_not_found_with_a_way_back() {
         let extra = &html[html.find("kxed-result-extra").expect("result actions")..];
         assert!(
             extra.contains("href=\"/notes\"") && extra.contains("Back to Notes"),
+            "{path}: {html}"
+        );
+        assert!(
+            extra.contains("<a class=\"kxed-button kxed-color-default\""),
             "{path}: {html}"
         );
         assert!(!extra.contains("Try again"), "{path}: {html}");

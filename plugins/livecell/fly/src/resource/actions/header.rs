@@ -25,11 +25,11 @@ impl ActionState {
         header: PageHeader,
     ) -> ResourcePage {
         let actions = self.page_actions(record);
-        let count = actions.len()
-            + usize::from(header.primary.is_some())
-            + usize::from(header.delete.is_some());
+        let primary = header.primary.map(Link::button);
+        let count =
+            actions.len() + usize::from(primary.is_some()) + usize::from(header.delete.is_some());
         if count <= HEADER_ACTION_LIMIT {
-            if let Some(primary) = header.primary {
+            if let Some(primary) = primary {
                 page = page.action(primary);
             }
             page = page.actions(actions);
@@ -39,7 +39,7 @@ impl ActionState {
             return page;
         }
         let mut slots = HEADER_ACTION_LIMIT - 1;
-        if let Some(primary) = header.primary {
+        if let Some(primary) = primary {
             page = page.action(primary);
             slots -= 1;
         }

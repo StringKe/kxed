@@ -116,34 +116,6 @@
   display: none;
 }
 
-.kxed-modal-close {
-  display: inline-grid;
-  flex: none;
-  place-items: center;
-  width: var(--kxed-icon-button-md);
-  height: var(--kxed-icon-button-md);
-  border: 0;
-  border-radius: var(--kxed-radius);
-  padding: 0;
-  background: transparent;
-  color: var(--kxed-muted);
-  font: inherit;
-  font-size: var(--kxed-font-size-lg);
-  line-height: 1;
-  cursor: pointer;
-  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
-}
-
-.kxed-modal-close:hover {
-  background: var(--kxed-default-hover);
-  color: var(--kxed-text);
-}
-
-.kxed-modal-close:focus-visible {
-  outline: var(--kxed-focus-outline);
-  outline-offset: var(--kxed-focus-offset);
-}
-
 .kxed-modal-footer {
   display: flex;
   flex-wrap: wrap;

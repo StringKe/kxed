@@ -22,11 +22,11 @@ pub(in crate::fields) fn picker_style() -> Style {
     crate::style!(file: "assets/pickers.css")
 }
 
-/// 下拉面板的开合过渡：`x-show` 切换时进入与离开各挂一个 class，动画由 engine 的 motion 样式定义。
+/// 字段下拉面板挂上 `DROPDOWN_TRANSITION`，与 Menu 共用同一对 class。
 pub(crate) fn slide_motion(panel: HtmlDiv) -> HtmlDiv {
-    panel
-        .attr("x-transition:enter", "kxed-motion-slide-enter")
-        .attr("x-transition:leave", "kxed-motion-slide-leave")
+    crate::overlay::DROPDOWN_TRANSITION
+        .into_iter()
+        .fold(panel, |panel, (name, value)| panel.attr(name, value))
 }
 
 pub(in crate::fields) fn list_id(name: &str) -> String {

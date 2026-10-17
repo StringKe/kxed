@@ -84,6 +84,40 @@ fn button_size_is_a_data_attribute_and_md_writes_none() {
     assert_eq!(Button::make("Save").render().into_string(), md);
 }
 
+/// 按钮外观的链接与 `Button` 同一套 class，导航属性不变；文字链忽略尺寸与 variant。
+#[test]
+fn a_link_drawn_as_a_button_shares_the_button_geometry() {
+    let primary = Link::make("New order", "/orders/create")
+        .color(Color::Primary)
+        .button()
+        .size(Size::Sm)
+        .render()
+        .into_string();
+    assert!(
+        primary.starts_with("<a class=\"kxed-button kxed-color-primary\""),
+        "{primary}"
+    );
+    assert!(primary.contains("data-kxed-size=\"sm\""), "{primary}");
+    assert!(primary.contains("href=\"/orders/create\""), "{primary}");
+    assert!(primary.contains("data-livecell-navigate"), "{primary}");
+    assert!(!primary.contains("kxed-link"), "{primary}");
+    assert!(!primary.contains("disabled"), "{primary}");
+    let outlined = Link::make("Back", "/orders")
+        .button()
+        .outlined()
+        .render()
+        .into_string();
+    assert!(outlined.contains("kxed-button-outlined"), "{outlined}");
+    let text = Link::make("Docs", "/docs")
+        .size(Size::Sm)
+        .outlined()
+        .render()
+        .into_string();
+    assert!(text.starts_with("<a class=\"kxed-link"), "{text}");
+    assert!(!text.contains("data-kxed-size"), "{text}");
+    assert!(!text.contains("kxed-button"), "{text}");
+}
+
 #[test]
 fn buttons_are_neutral_unless_primary_is_explicit() {
     let plain = Button::make("Cancel").render().into_string();

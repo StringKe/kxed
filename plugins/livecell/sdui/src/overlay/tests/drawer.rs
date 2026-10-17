@@ -80,7 +80,7 @@ fn closed_drawer_is_a_labelled_modal_dialog_bound_to_the_field_store() {
     assert!(html.contains("class=\"kxed-drawer-backdrop\" x-on:click=\"kxedSet(false)\""));
     assert!(html.contains("aria-label=\"Close\""));
     assert!(
-        html.contains("class=\"kxed-drawer-close kxed-color-default\""),
+        html.contains("class=\"kxed-drawer-close kxed-close-button kxed-color-default\""),
         "{html}"
     );
     assert!(html.contains("<footer class=\"kxed-drawer-footer\">"));

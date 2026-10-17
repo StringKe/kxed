@@ -1,9 +1,9 @@
-//! 链接：导航形态的 action。与按钮共用同一份 chrome，但不叠尺寸与 variant 的 class，
-//! 否则正文里的每个链接都会拿到按钮的内边距与字号。
+//! 链接：导航形态的 action，有文字链与按钮两种外观。缺省是文字链，不叠尺寸与 variant，
+//! 否则正文里的每个链接都会拿到按钮的内边距与字号；`button()` 换成 `Button` 的同一套几何与状态。
 
 use super::builders::action_chrome_builders;
 use super::chrome::ActionChrome;
-use crate::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
+use crate::schema::{Closure, ClosureCtx, ElementKind, IntoClosure, Size, Variant};
 use crate::{Html, HtmlA, ToHtml};
 
 pub struct Link {
@@ -12,6 +12,7 @@ pub struct Link {
     external: Closure<bool>,
     target: Option<Closure<String>>,
     rel: Option<Closure<String>>,
+    button: bool,
 }
 
 impl Link {
@@ -22,7 +23,38 @@ impl Link {
             external: Closure::value(false),
             target: None,
             rel: None,
+            button: false,
         }
+    }
+
+    /// 按钮区里的导航入口画成按钮：主入口配 `.color(Color::Primary)`，其余保持 default。
+    pub fn button(mut self) -> Self {
+        self.button = true;
+        self
+    }
+
+    /// 按钮外观的尺寸，文字链不读它。
+    pub fn size(mut self, size: impl IntoClosure<Size>) -> Self {
+        self.chrome.size = size.into_closure();
+        self
+    }
+
+    /// 按钮外观的 variant，文字链不读它。
+    pub fn variant(mut self, variant: impl IntoClosure<Variant>) -> Self {
+        self.chrome.variant = variant.into_closure();
+        self
+    }
+
+    pub fn outlined(self) -> Self {
+        self.variant(Variant::Outlined)
+    }
+
+    pub fn ghost(self) -> Self {
+        self.variant(Variant::Ghost)
+    }
+
+    pub fn light(self) -> Self {
+        self.variant(Variant::Light)
     }
 
     pub fn url(mut self, url: impl IntoClosure<String>) -> Self {
@@ -66,8 +98,19 @@ impl Link {
         // 是同一类外发链接，走同一道白名单，被拒的 URL 降级成不可导航的 #。
         let url = self.url.get(ctx);
         let safe = crate::url::safe_href(&url);
+        // 按钮外观不带 kxed-link：color.css 的链接文字色与 hover 下划线会盖过按钮。
+        let attributes = if self.button {
+            let attributes = self.chrome.attributes(ctx, ElementKind::BUTTON);
+            let attributes = self.chrome.size.get(ctx).apply(attributes);
+            match self.chrome.variant.get(ctx).class() {
+                Some(variant) => attributes.class(variant),
+                None => attributes,
+            }
+        } else {
+            self.chrome.attributes(ctx, ElementKind::LINK)
+        };
         let mut link = HtmlA::new()
-            .with_attributes(self.chrome.attributes(ctx, ElementKind::LINK))
+            .with_attributes(attributes)
             .href(if safe { url } else { "#".to_string() })
             .child(self.chrome.content(ctx));
         if !safe {

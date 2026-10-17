@@ -58,38 +58,27 @@ pub(crate) fn hover_data(open_delay: Option<Duration>, close_delay: Option<Durat
     }
 }
 
-/// 开合过渡写成 Alpine `x-transition` 的 class 写法，CSP 构建可用。进入与离开成对，
-/// 阶段 class 由 motion.css 的 `kxed-motion-<keyframe>-*` 或组件样式定义。
-pub(crate) type Transition = [(&'static str, &'static str); 6];
+/// 关键帧动效的开合过渡：Alpine `x-transition` 的 class 写法，CSP 构建可用。进入与离开各一个
+/// motion.css 的 `kxed-motion-<keyframe>-*` class，起止态由关键帧自己给出，因此没有阶段 class。
+/// 组件逐项写成属性；Modal 与 Drawer 靠 CSS transition 的隐藏态开合，各自另有阶段表。
+pub(crate) type Transition = [(&'static str, &'static str); 2];
 
-/// 下拉类面板：Menu、ActionGroup 菜单与字段下拉共用的 slide 一对。
+/// 下拉类面板：Menu、ActionGroup 菜单、字段下拉、LightFilter 与账户顶栏面板共用的 slide 一对。
 pub(crate) const DROPDOWN_TRANSITION: Transition = [
     ("x-transition:enter", "kxed-motion-slide-enter"),
-    ("x-transition:enter-start", "kxed-motion-slide-enter-start"),
-    ("x-transition:enter-end", "kxed-motion-slide-enter-end"),
     ("x-transition:leave", "kxed-motion-slide-leave"),
-    ("x-transition:leave-start", "kxed-motion-slide-leave-start"),
-    ("x-transition:leave-end", "kxed-motion-slide-leave-end"),
 ];
 
 /// 锚点浮层：Popover、Popconfirm 与 HoverCard 的 zoom 一对。
 pub(crate) const ANCHORED_TRANSITION: Transition = [
     ("x-transition:enter", "kxed-motion-zoom-enter"),
-    ("x-transition:enter-start", "kxed-motion-zoom-enter-start"),
-    ("x-transition:enter-end", "kxed-motion-zoom-enter-end"),
     ("x-transition:leave", "kxed-motion-zoom-leave"),
-    ("x-transition:leave-start", "kxed-motion-zoom-leave-start"),
-    ("x-transition:leave-end", "kxed-motion-zoom-leave-end"),
 ];
 
 /// Tooltip 进入时缩放，离开只淡出。
 pub(crate) const TOOLTIP_TRANSITION: Transition = [
     ("x-transition:enter", "kxed-motion-zoom-enter"),
-    ("x-transition:enter-start", "kxed-motion-zoom-enter-start"),
-    ("x-transition:enter-end", "kxed-motion-zoom-enter-end"),
     ("x-transition:leave", "kxed-motion-fade-leave"),
-    ("x-transition:leave-start", "kxed-motion-fade-leave-start"),
-    ("x-transition:leave-end", "kxed-motion-fade-leave-end"),
 ];
 
 /// 浮层面板相对锚点的方向。取值写进 `data-placement`，定位全部由 overlay.css 完成。

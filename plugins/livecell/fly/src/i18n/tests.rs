@@ -68,12 +68,18 @@ fn built_in_resource_errors_keep_english_text_and_resolve_per_locale() {
         .require(ResourceOperation::View)
         .unwrap_err();
     assert_eq!(denied.kind(), ResourceErrorKind::Denied);
-    assert_eq!(denied.message(), "This operation is not allowed");
+    assert_eq!(
+        denied.message(),
+        "You do not have permission to view or change these records; ask your administrator for access"
+    );
     assert_eq!(
         denied.builtin_message().map(|message| message.key()),
         Some("fly-operation-denied")
     );
-    assert_eq!(denied.localized_message(&zh), "无权执行此操作");
+    assert_eq!(
+        denied.localized_message(&zh),
+        "你没有查看或修改这类记录的权限，如需访问请联系管理员"
+    );
     assert_eq!(denied.localized_message(&Locale::en()), denied.message());
 
     let record = RecordError::from(denied.clone());

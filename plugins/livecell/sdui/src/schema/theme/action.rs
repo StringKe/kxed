@@ -17,9 +17,10 @@ impl ElementKind {
     pub const ACTION_TOOLTIP: Self = Self::new("kxed-action-tooltip");
 }
 
-/// 模态框 chrome：header 与 footer 在滚动区两端固定，close 是 header 右上角的关闭键。
+/// 模态框 chrome：header 与 footer 在滚动区两端固定，close 是 header 右上角的关闭键，
+/// 几何取 Modal、Drawer 与通知共用的 `kxed-close-button`。
 impl ElementKind {
-    pub const MODAL_CLOSE: Self = Self::new("kxed-modal-close");
+    pub const MODAL_CLOSE: Self = Self::new("kxed-modal-close kxed-close-button");
     pub const MODAL_HEADER: Self = Self::new("kxed-modal-header");
     pub const MODAL_FOOTER: Self = Self::new("kxed-modal-footer");
 }

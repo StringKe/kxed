@@ -2,6 +2,7 @@
 
 use super::component::GlobalSearch;
 use super::source::SearchResult;
+use crate::overlay::DROPDOWN_TRANSITION;
 use crate::schema::{ClosureCtx, ElementKind};
 use crate::{Html, HtmlA, HtmlDiv, HtmlP, HtmlSpan, ToHtml};
 
@@ -34,15 +35,17 @@ pub(super) fn render(search: &GlobalSearch, ctx: &ClosureCtx<'_>, panel_id: &str
         children.push(empty_line(&search.hint_message.get(ctx)));
     }
     let has_content = !children.is_empty();
-    let html = HtmlDiv::new()
+    let mut panel = HtmlDiv::new()
         .id(panel_id)
         .class(ElementKind::GLOBAL_SEARCH_PANEL.default_classes())
         .role("listbox")
         .attr("x-ref", "panel")
         .attr("x-show", "open")
-        .attr("x-cloak", "")
-        .children(children)
-        .to_html();
+        .attr("x-cloak", "");
+    for (name, value) in DROPDOWN_TRANSITION {
+        panel = panel.attr(name, value);
+    }
+    let html = panel.children(children).to_html();
     PanelBody { html, has_content }
 }
 

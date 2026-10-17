@@ -1125,7 +1125,7 @@ URL 的 `<表>_density` 与密度下拉只认这三个取值。Table、List 与�
 
 ### 颜色、圆角、阴影与焦点
 
-`Button`、`Action` 与 `Link` 缺省都是中性的 `Color::Default`，只有显式写 `primary()` 或 `color(Color::Primary)` 才是主色；一个按钮区最多一个主按钮。variant 的 hover 与按下：default 与 outline 的 hover 是 `--kxed-default-hover`，表格行 hover 取同值，键盘焦点落在行内控件上时整行同样取这个底色；选中行是 `--kxed-primary-light` 底加 `--kxed-primary-light-color` 文字，悬停或聚焦时换成 `--kxed-primary-light-hover`，不被 hover 底色盖掉；按下比 hover 深一级并下移 1px。正文里的 `Link` 仍显示主色文字。
+`Button`、`Action` 与 `Link` 缺省都是中性的 `Color::Default`，只有显式写 `primary()` 或 `color(Color::Primary)` 才是主色；一个按钮区最多一个主按钮。variant 的 hover 与按下：default 与 outline 的 hover 是 `--kxed-default-hover`，表格行 hover 取同值，键盘焦点落在行内控件上时整行同样取这个底色；选中行是 `--kxed-primary-light` 底加 `--kxed-primary-light-color` 文字，悬停或聚焦时换成 `--kxed-primary-light-hover`，不被 hover 底色盖掉；按下比 hover 深一级并下移 1px。`Link` 有两种外观：缺省是文字链，正文里显示主色文字，hover 出下划线，不读尺寸与 variant；`.button()` 换成 `Button` 的同一套 class（`kxed-button`、尺寸、variant 与颜色），几何、hover、按下与焦点都与按钮一致，用于按钮区、结果页与空态操作区里的导航入口。
 
 | 表面 | 圆角 | 阴影 |
 |---|---|---|
@@ -1155,7 +1155,8 @@ URL 的 `<表>_density` 与密度下拉只认这三个取值。Table、List 与�
 | 下拉、菜单与选择器面板 | mid 从触发边展开 | fast 收回 | 面板由 `hidden` 改为 `x-show` 加 `kxed-motion-slide-*` |
 | Tooltip | fast 淡入加缩放，开与关各延时 `--kxed-delay-hover-open/close` | fast 淡出 | `kxed-motion-zoom-enter` 与 `kxed-motion-fade-leave` |
 | 通知 | mid ease-out 从右侧滑入 | 反向播放 `kxed-fade` 淡出（mid，屏幕上是 in 曲线），mid ease-in 收拢高度 | 进入用 `@starting-style`；morph 删除带 key 的通知前先写 `data-state="leaving"`，`animationend` 后再移除，时长为 0 时由 morph 直接移除 |
-| Alert 关闭、Spoiler | - | mid 淡出并收拢高度 | `x-transition` 的 leave |
+| Alert 关闭 | - | mid 淡出并收拢高度 | `x-transition` 的 leave |
+| Spoiler 展开与收起 | mid 从折叠高度展开到内容高度 | 同档收回折叠高度 | `max-height` 在 `--kxed-spoiler-max` 与 `max-content` 之间过渡，`interpolate-size: allow-keywords` 渐进增强 |
 | Collapse、Accordion、Section、JsonView、Tree 展开 | mid 高度从 0 到 auto，箭头同步旋转 | 同档反向 | `::details-content` 加 `interpolate-size: allow-keywords` 渐进增强；Tree 的子层用 `kxed-slide` 从 `--kxed-motion-scale-y-from` 纵向展开，mid ease-out-quint |
 | Tabs | 指示条 slow 滑到新页签，面板 fast 淡入 | 旧面板直接隐藏 | 单独的指示条元素读 `--kxed-ink-left` 与 `--kxed-ink-width` |
 | 按钮 hover 与按下 | fast，ease-out | - | `transition` 含 background-color、border-color、color 与 transform |

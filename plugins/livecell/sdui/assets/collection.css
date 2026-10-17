@@ -68,12 +68,12 @@
   background: var(--kxed-default-hover);
 }
 
-.kxed-repeater-actions button[aria-label="Remove"],
+.kxed-repeater-actions .kxed-repeater-remove,
 .kxed-key-value-delete {
   color: var(--kxed-danger-text);
 }
 
-.kxed-repeater-actions button[aria-label="Remove"]:hover,
+.kxed-repeater-actions .kxed-repeater-remove:hover,
 .kxed-key-value-delete:hover {
   background: var(--kxed-danger-light-hover);
 }

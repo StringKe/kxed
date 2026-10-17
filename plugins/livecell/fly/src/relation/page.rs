@@ -118,7 +118,8 @@ where
                     .title(crate::i18n::msg("fly-record-not-found"))
                     .subtitle(crate::i18n::msg("fly-record-id-missing"))
                     .extra(
-                        Schema::new().component(Link::make(crate::i18n::msg("fly-back-up"), list)),
+                        Schema::new()
+                            .component(Link::make(crate::i18n::msg("fly-back-up"), list).button()),
                     );
                 ResourcePage::make(R::localized_plural_label(ctx.locale()))
                     .render(&ctx, ctx.render(missing))

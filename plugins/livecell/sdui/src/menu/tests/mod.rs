@@ -55,17 +55,14 @@ fn menu_links_trigger_and_panel_with_menu_button_semantics() {
     assert!(html.contains("x-on:click=\"toggle()\""));
     for (name, class) in [
         ("enter", "kxed-motion-slide-enter"),
-        ("enter-start", "kxed-motion-slide-enter-start"),
-        ("enter-end", "kxed-motion-slide-enter-end"),
         ("leave", "kxed-motion-slide-leave"),
-        ("leave-start", "kxed-motion-slide-leave-start"),
-        ("leave-end", "kxed-motion-slide-leave-end"),
     ] {
         assert!(
             panel.contains(&format!("x-transition:{name}=\"{class}\"")),
             "{html}"
         );
     }
+    assert!(!panel.contains("x-transition:enter-start"), "{html}");
     crate::csp_subset::assert_csp_subset(&html);
     assert_eq!(html.matches("role=\"menuitem\"").count(), 2, "{html}");
     assert_eq!(

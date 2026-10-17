@@ -58,7 +58,7 @@ fn modal_is_a_keyboard_reachable_dialog() {
     assert!(html.contains("tabindex=\"-1\""));
     assert!(html.contains("x-ref=\"kxedModalPanel\""));
     assert!(html.contains("x-on:keydown.tab=\"trap($event)\""));
-    assert!(html.contains("class=\"kxed-modal-close\""));
+    assert!(html.contains("class=\"kxed-modal-close kxed-close-button\""));
     assert!(html.contains("aria-label=\"Close\""));
     assert!(html.contains("x-on:keydown.escape.window=\"escape($event)\""));
     assert!(html.contains("x-on:click=\"show(&#39;panel&#39;)\""));

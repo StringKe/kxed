@@ -64,7 +64,9 @@ impl<R: ResourceContract> ListPage<R> {
             .title(msg_with("fly-list-empty-title", plural()))
             .description(msg_with("fly-list-empty-description", plural()));
         if self.create_link && self.access.allows(ResourceOperation::Create) {
-            return empty.actions([Link::make(self.create_label(), self.routes.create())]);
+            return empty.actions([Link::make(self.create_label(), self.routes.create())
+                .color(Color::Primary)
+                .button()]);
         }
         empty
     }
@@ -107,7 +109,8 @@ impl<R: ResourceContract> ListPage<R> {
                 .empty_actions([Link::make(
                     msg("fly-clear-filters"),
                     self.table.clear_all_filters_url(),
-                )]);
+                )
+                .button()]);
         }
         let delete = self.row_delete.then(|| {
             let access = self.row_access.clone();

@@ -27,8 +27,8 @@ fly-created = { $resource } created
 fly-saved = { $resource } saved
 fly-deleted = { $resource } deleted
 fly-action-completed = Action completed
-fly-action-denied = This action is not allowed
-fly-operation-denied = This operation is not allowed
+fly-action-denied = You do not have permission to use this feature; ask your administrator for access
+fly-operation-denied = You do not have permission to view or change these records; ask your administrator for access
 
 ## Page states: empty, denied, invalid and failed are kept apart
 
@@ -37,7 +37,7 @@ fly-list-empty-description = { $resource } appear here once they are added.
 fly-list-no-match = No matching { $resource }
 fly-list-no-match-description = Change or clear the filters to see more results.
 fly-record-not-found = Record not found
-fly-record-id-missing = Record id is missing
+fly-record-id-missing = The link does not say which record to open; go back to the list and select one
 fly-access-denied = Access denied
 fly-invalid-request = Invalid request
 fly-load-failed = Unable to load
@@ -47,24 +47,24 @@ fly-panel-denied = Panel access denied
 
 fly-error-created-out-of-scope = The new record is outside the scope you can manage; check the fields that decide its owner and submit again
 fly-error-updated-out-of-scope = The updated record is outside the scope you can manage; check the fields that decide its owner and save again
-fly-error-record-object = Expected a record object; reload the page and fill in the form again
-fly-error-record-id = Invalid record id; go back to the list and select the record again
+fly-error-record-object = The submitted form is incomplete; reload the page and fill in the form again
+fly-error-record-id = This record link is not valid; go back to the list and select the record again
 fly-error-search-unavailable = Search is not available for this list; use the filters instead
 fly-error-column-unavailable = Column is not available for this query; clear the sort or filter on this column
 fly-error-filter-value = Invalid filter value; change or clear the filter
-fly-error-field-type = A field value has the wrong type; check the form and submit again
-fly-error-cursor-value = Invalid cursor value; go back to the first page
-fly-error-cursor-size = Cursor exceeds the supported size; go back to the first page
-fly-error-cursor-query = Invalid cursor for this query; go back to the first page
+fly-error-field-type = A field is filled in with the wrong format; check the form and submit again
+fly-error-cursor-value = This page link is no longer valid; go back to the first page
+fly-error-cursor-size = This page link is too long to open; go back to the first page
+fly-error-cursor-query = The filters or sorting changed, so this page link no longer applies; go back to the first page
 fly-error-owner-not-found = Owner record not found; it may have been deleted, so reload and try again
 fly-error-related-not-found = Related record not found; it may have been deleted, so reload and select again
 fly-error-relation-not-found = Relation not found; it may have been removed, so reload and try again
-fly-error-pivot-ambiguous = Multiple pivot records match this relation; ask an administrator to remove the duplicates
-fly-error-pivot-mismatch = Relation already exists with different pivot values; reload and edit the existing relation
+fly-error-pivot-ambiguous = This relation has duplicate data; ask an administrator to clean it up
+fly-error-pivot-mismatch = This relation already exists with different details; reload and edit the existing relation
 fly-error-owned-elsewhere = Record already belongs to another owner; detach it from that owner first
 fly-error-relation-scope = Relation conflicts with record scope; choose a record in the same scope
-fly-error-relation-primary-key = Relation cannot change a primary key; undo the change to the key
-fly-error-relation-not-nullable = Relation foreign key is not nullable; delete the record to remove the relation
+fly-error-relation-primary-key = The ID of a related record cannot be changed; undo the change to the ID
+fly-error-relation-not-nullable = This record must belong to an owner record and cannot just be detached; delete the record to remove it
 fly-error-relation-owner-fixed = Relation ownership is fixed by record scope; the record cannot be detached or moved
 fly-error-save-conflict = The save conflicted with another change; reload, make your changes again and save
 fly-error-save-unconfirmed = The save could not be confirmed; check the list before deciding to try again
@@ -79,12 +79,12 @@ fly-account-invalid-credentials = Invalid credentials
 fly-account-denied = Account access denied
 fly-account-conflict = Account has changed; reload and retry
 fly-account-username-taken = Username is already taken
-fly-account-password-rejected = Password does not meet the length requirement
+fly-account-password-rejected = The new password must have at least 12 characters; choose a longer one
 fly-account-invalid-name = Name is empty, too long or contains control or invisible characters
 fly-account-rate-limited = Too many attempts; try again later
 fly-account-unavailable = Account service unavailable
 fly-account-referenced = Other records still reference this account; delete them first
-fly-account-wrong-database = The transaction is not on the database of the account table
+fly-account-wrong-database = The operation could not be completed because of a system configuration problem; contact your administrator
 
 ## Account pages
 

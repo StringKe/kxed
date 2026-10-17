@@ -56,6 +56,7 @@ impl Default for NotificationRenderer {
                     .child(
                         HtmlButton::new()
                             .r#type("button")
+                            .class("kxed-close-button")
                             .data("livecell-click", "$notifications.close")
                             .data("livecell-params", &params)
                             .aria("label", "Close notification")
@@ -88,6 +89,7 @@ mod tests {
         assert!(!html.contains("x-on"), "{html}");
         assert!(html.contains("data-livecell-click=\"$notifications.read\""));
         assert!(html.contains("data-livecell-click=\"$notifications.close\""));
+        assert!(html.contains("class=\"kxed-close-button\""), "{html}");
         let params = "data-livecell-params=\"[{&quot;id&quot;:&quot;a&#39;1\\&quot;&quot;}]\"";
         assert_eq!(html.matches(params).count(), 2, "{html}");
     }

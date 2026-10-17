@@ -35,9 +35,7 @@ fn popover_renders_prerendered_content_in_a_non_modal_dialog() {
     assert!(html.contains("x-on:click=\"toggle(&#39;first&#39;)\""));
     for (name, class) in [
         ("enter", "kxed-motion-zoom-enter"),
-        ("enter-start", "kxed-motion-zoom-enter-start"),
         ("leave", "kxed-motion-zoom-leave"),
-        ("leave-end", "kxed-motion-zoom-leave-end"),
     ] {
         assert!(
             html.contains(&format!("x-transition:{name}=\"{class}\"")),
@@ -112,7 +110,6 @@ fn tooltip_describes_the_target_root_element_on_the_server() {
     assert!(html.contains("x-data=\"kxedHover()\""), "{html}");
     assert!(html.contains("x-transition:enter=\"kxed-motion-zoom-enter\""));
     assert!(html.contains("x-transition:leave=\"kxed-motion-fade-leave\""));
-    assert!(html.contains("x-transition:leave-end=\"kxed-motion-fade-leave-end\""));
     let slow = Tooltip::make("Slow", Button::make("Slow"))
         .open_delay(Duration::from_millis(400))
         .close_delay(Duration::from_millis(50))

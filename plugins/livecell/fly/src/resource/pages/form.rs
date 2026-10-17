@@ -15,7 +15,9 @@ pub(super) struct FormView<'a> {
 }
 
 pub(super) fn render(ctx: &RenderCtx<'_>, view: FormView<'_>) -> Html {
-    let actions = Schema::new().component(view.submit).component(view.cancel);
+    let actions = Schema::new()
+        .component(view.submit)
+        .component(view.cancel.button());
     let mut form = HtmlDiv::new()
         .class(ElementKind::RESOURCE_FORM.default_classes())
         .data(

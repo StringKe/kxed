@@ -27,8 +27,8 @@ fly-created = 已创建{ $resource }
 fly-saved = 已保存{ $resource }
 fly-deleted = 已删除{ $resource }
 fly-action-completed = 操作已完成
-fly-action-denied = 无权执行此操作
-fly-operation-denied = 无权执行此操作
+fly-action-denied = 你没有使用这项功能的权限，如需使用请联系管理员
+fly-operation-denied = 你没有查看或修改这类记录的权限，如需访问请联系管理员
 
 ## 页面状态：空态、无权、请求无效与加载失败各用一条文案
 
@@ -37,7 +37,7 @@ fly-list-empty-description = 新增{ $resource }后会显示在这里。
 fly-list-no-match = 没有匹配的{ $resource }
 fly-list-no-match-description = 修改或清除筛选条件以查看更多结果。
 fly-record-not-found = 记录不存在
-fly-record-id-missing = 缺少记录 id
+fly-record-id-missing = 链接里没有指明要打开的记录，请回到列表重新选择
 fly-access-denied = 无访问权限
 fly-invalid-request = 请求无效
 fly-load-failed = 加载失败
@@ -47,24 +47,24 @@ fly-panel-denied = 无权访问此后台
 
 fly-error-created-out-of-scope = 新建的记录不在你可管理的范围内，请检查决定归属的字段后重新提交
 fly-error-updated-out-of-scope = 修改后的记录不在你可管理的范围内，请检查决定归属的字段后重新保存
-fly-error-record-object = 提交的数据不是一条记录，请刷新页面后重新填写
-fly-error-record-id = 记录 id 无效，请回到列表重新选择记录
+fly-error-record-object = 提交的内容不完整，请刷新页面后重新填写
+fly-error-record-id = 这条记录的链接无效，请回到列表重新选择记录
 fly-error-search-unavailable = 当前列表不支持搜索，请改用筛选
 fly-error-column-unavailable = 当前查询不能使用这一列，请清除这一列的排序或筛选
 fly-error-filter-value = 筛选值无效，请修改或清除筛选
-fly-error-field-type = 有字段的值类型不正确，请检查表单后重新提交
-fly-error-cursor-value = 分页游标的值无效，请回到第一页
-fly-error-cursor-size = 分页游标超出支持的长度，请回到第一页
-fly-error-cursor-query = 分页游标与当前查询不匹配，请回到第一页
+fly-error-field-type = 有字段的填写格式不正确，请检查表单后重新提交
+fly-error-cursor-value = 翻页链接已失效，请回到第一页
+fly-error-cursor-size = 翻页链接过长，无法打开，请回到第一页
+fly-error-cursor-query = 筛选或排序已经变化，翻页链接不再适用，请回到第一页
 fly-error-owner-not-found = 所属记录不存在，可能已被删除，请刷新后重试
 fly-error-related-not-found = 关联记录不存在，可能已被删除，请刷新后重新选择
 fly-error-relation-not-found = 关联关系不存在，可能已被解除，请刷新后重试
-fly-error-pivot-ambiguous = 有多条中间记录匹配这条关联，请联系管理员清理重复数据
-fly-error-pivot-mismatch = 关联已存在，但中间字段的值不同，请刷新后修改已有的关联
+fly-error-pivot-ambiguous = 这条关联存在重复数据，请联系管理员清理
+fly-error-pivot-mismatch = 这条关联已经存在，但附加信息不同，请刷新后修改已有的关联
 fly-error-owned-elsewhere = 记录已属于其他所属记录，请先从原所属记录解除
 fly-error-relation-scope = 关联与记录的数据范围冲突，请选择同一范围内的记录
-fly-error-relation-primary-key = 关联不能修改主键，请撤销对主键的修改
-fly-error-relation-not-nullable = 关联外键不允许为空，要解除关联请删除这条记录
+fly-error-relation-primary-key = 关联记录的编号不能修改，请撤销对编号的修改
+fly-error-relation-not-nullable = 这条记录必须属于一条所属记录，不能只解除关联；要移除它请删除这条记录
 fly-error-relation-owner-fixed = 记录的数据范围已固定所属关系，不能解除或转移
 fly-error-save-conflict = 保存时与其他修改冲突，请刷新后重新修改并保存
 fly-error-save-unconfirmed = 无法确认是否已保存，请先在列表中核对再决定是否重试
@@ -79,12 +79,12 @@ fly-account-invalid-credentials = 用户名或密码错误
 fly-account-denied = 无权访问此账户
 fly-account-conflict = 账户已变更，请刷新后重试
 fly-account-username-taken = 用户名已被占用
-fly-account-password-rejected = 密码长度不符合要求
+fly-account-password-rejected = 新密码至少需要 12 个字符，请换一个更长的密码
 fly-account-invalid-name = 名称为空、过长或含有控制字符与不显示的字符
 fly-account-rate-limited = 尝试次数过多，请稍后再试
 fly-account-unavailable = 账户服务暂不可用
 fly-account-referenced = 还有其他记录引用这个账户，请先删除这些记录
-fly-account-wrong-database = 事务不在账户表所在的库上
+fly-account-wrong-database = 操作未能完成，系统配置有误，请联系管理员
 
 ## 账户页
 

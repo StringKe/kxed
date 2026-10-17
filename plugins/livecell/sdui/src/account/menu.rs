@@ -3,6 +3,7 @@
 
 use crate::account::assets::account_assets;
 use crate::actions::{action_chrome_builders, ActionChrome, ActionGroupAlignment};
+use crate::overlay::DROPDOWN_TRANSITION;
 use crate::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
 use crate::{Action, Html, HtmlButton, HtmlDiv, HtmlHr, HtmlImg, HtmlSpan, Link, ToHtml};
 
@@ -143,13 +144,15 @@ impl UserMenu {
             .role("menu")
             .attr("x-show", "open")
             .attr("x-cloak", "")
-            .attr("x-on:click.outside", "open=false")
-            .child(self.header(ctx))
-            .child(
-                HtmlDiv::new()
-                    .class(ElementKind::USER_MENU_ITEMS.default_classes())
-                    .children(self.items.iter().map(|item| item.render(ctx))),
-            );
+            .attr("x-on:click.outside", "open=false");
+        for (name, value) in DROPDOWN_TRANSITION {
+            panel = panel.attr(name, value);
+        }
+        panel = panel.child(self.header(ctx)).child(
+            HtmlDiv::new()
+                .class(ElementKind::USER_MENU_ITEMS.default_classes())
+                .children(self.items.iter().map(|item| item.render(ctx))),
+        );
         if let Some(style) = self.alignment.style() {
             panel = panel.attr("style", style);
         }

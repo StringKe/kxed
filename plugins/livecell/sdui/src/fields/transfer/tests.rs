@@ -41,7 +41,9 @@ fn validation_only_accepts_ids_from_the_data_source() {
         .run(&json!({"members": [{"id": "1"}]}));
     assert_eq!(
         shape.get("members"),
-        Some(&vec!["The members field must be a list of ids".to_string()])
+        Some(&vec![
+            "The members field contains an invalid selection; choose again".to_string()
+        ])
     );
 }
 

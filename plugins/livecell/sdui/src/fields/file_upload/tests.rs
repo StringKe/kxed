@@ -7,6 +7,8 @@ use crate::{RenderOperation, SchemaComponent, Viewer};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
+const REJECTED: &str = "File is no longer available; upload it again";
+
 fn render(state: Value, upload: FileUpload) -> String {
     let errors = BTreeMap::new();
     let viewer = Viewer::anonymous();
@@ -67,7 +69,7 @@ fn tampered_paths_are_rejected_before_any_url_is_built() {
     assert!(!html.contains("etc/passwd"));
     assert!(!html.contains("etc/shadow"));
     assert_eq!(html.matches("kxed-file-rejected").count(), 6);
-    assert_eq!(html.matches("Rejected file reference").count(), 6);
+    assert_eq!(html.matches(REJECTED).count(), 6);
 }
 
 /// URL 闭包把 token 原样透传是常见写法，因此脚本 scheme 既要在 token 判定里挡掉，
@@ -92,7 +94,7 @@ fn script_schemes_never_reach_an_href_or_src() {
         ]}),
         passthrough("docs"),
     );
-    assert_eq!(html.matches("Rejected file reference").count(), 3, "{html}");
+    assert_eq!(html.matches(REJECTED).count(), 3, "{html}");
     assert!(!html.contains("href="), "{html}");
 
     let html = render(
@@ -263,7 +265,7 @@ fn descriptors_with_a_non_numeric_size_are_rejected() {
         json!({"docs": [{"token": "t/a", "name": "a", "content_type": "text/plain", "size": "10"}]}),
         linked("docs"),
     );
-    assert!(html.contains("Rejected file reference"));
+    assert!(html.contains(REJECTED));
 }
 
 #[test]
@@ -307,7 +309,7 @@ fn a_missing_name_or_a_malformed_type_fails_the_same_way_as_a_bad_path() {
         linked("docs").openable(),
     );
     assert_eq!(html.matches("kxed-file-rejected").count(), 4, "{html}");
-    assert_eq!(html.matches("Rejected file reference").count(), 4, "{html}");
+    assert_eq!(html.matches(REJECTED).count(), 4, "{html}");
     assert!(!html.contains("href="), "{html}");
 }
 

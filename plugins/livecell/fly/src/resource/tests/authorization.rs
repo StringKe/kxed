@@ -31,7 +31,7 @@ async fn denied_mounts_do_not_expose_records_or_run_form_side_effects() {
         assert!(
             page.html
                 .__rendered()
-                .contains("This operation is not allowed"),
+                .contains("permission to view or change these records"),
             "{path}"
         );
         assert!(!page.html.__rendered().contains("First note"), "{path}");
@@ -126,7 +126,7 @@ async fn revoked_access_stops_each_page_before_updates_or_actions() {
         assert_eq!(notes.titles(), ["First note", "Second note"], "{path}");
         let html = rendered(&response);
         assert!(
-            html.contains("This operation is not allowed"),
+            html.contains("permission to view or change these records"),
             "{path}: {html}"
         );
         assert!(!html.contains("First note"), "{path}: {html}");

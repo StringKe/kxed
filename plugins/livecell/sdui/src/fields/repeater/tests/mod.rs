@@ -1,9 +1,10 @@
 use super::{Repeater, RepeaterColumn, RepeaterItem};
 use crate::schema::{AsField, ClosureCtx};
-use crate::table::ColumnAlign;
 use crate::{Dehydrator, RenderOperation, Schema, TextInput, Validator, Viewer};
 use serde_json::json;
 use std::collections::BTreeMap;
+
+mod modes;
 
 fn members() -> Repeater {
     Repeater::make("members").items([
@@ -51,6 +52,18 @@ fn item_count_bounds_remove_the_buttons_that_would_break_them() {
     let fixed = members().reorderable(false).render().into_string();
     assert!(!fixed.contains("aria-label=\"Move down\""), "{fixed}");
     assert!(fixed.contains("aria-label=\"Remove\""), "{fixed}");
+}
+
+/// 删除按钮的危险色挂在与语言无关的 class 上，中文界面里同样生效。
+#[test]
+fn the_remove_button_is_marked_by_class_in_every_locale() {
+    let zh = crate::i18n::Locale::parse("zh-CN").unwrap();
+    let page = crate::RenderCtx::new("p", 0).with_locale(&zh, None);
+    let html = members()
+        .render_with_context(&ClosureCtx::empty().localized(page))
+        .into_string();
+    assert!(html.contains("aria-label=\"移除\""), "{html}");
+    assert_eq!(html.matches("kxed-repeater-remove").count(), 2, "{html}");
 }
 
 #[test]
@@ -192,115 +205,6 @@ fn item_label_falls_back_to_content_and_stays_per_item() {
         html.contains("class=\"kxed-repeater-label\">d@e.f<"),
         "{html}"
     );
-}
-
-#[test]
-fn table_mode_swaps_the_dom_and_keeps_item_scoped_field_names() {
-    let html = with_state(json!({"rows": [{"id": "1"}]}), |ctx: &ClosureCtx<'_>| {
-        Repeater::make("rows")
-            .table([
-                RepeaterColumn::new("Email")
-                    .component(TextInput::make("email").live())
-                    .width_percent(60)
-                    .mark_as_required(),
-                RepeaterColumn::new("Role")
-                    .component(TextInput::make("role"))
-                    .align(ColumnAlign::End),
-            ])
-            .render_with_context(ctx)
-            .into_string()
-    });
-    assert!(
-        html.contains("class=\"kxed-repeater kxed-repeater-table\""),
-        "{html}"
-    );
-    assert!(
-        html.contains("<thead>") && html.contains("<tbody>"),
-        "{html}"
-    );
-    assert!(html.contains("style=\"width:60%\""), "{html}");
-    assert!(html.contains("style=\"text-align:end\""), "{html}");
-    assert!(html.contains("class=\"kxed-required\""), "{html}");
-    assert!(
-        html.contains("data-livecell-model=\"field:rows.@1.email\""),
-        "{html}"
-    );
-    assert!(html.contains("name=\"rows.0.role\""), "{html}");
-}
-
-#[test]
-fn simple_mode_binds_controls_straight_to_array_indexes() {
-    let html = with_state(
-        json!({"emails": ["a@b.c", "d@e.f"]}),
-        |ctx: &ClosureCtx<'_>| {
-            Repeater::make("emails")
-                .simple(|name: &str| TextInput::make(name).live())
-                .render_with_context(ctx)
-                .into_string()
-        },
-    );
-    assert!(
-        html.contains("class=\"kxed-repeater kxed-repeater-simple\""),
-        "{html}"
-    );
-    assert!(
-        html.contains("data-livecell-model=\"field:emails.0\""),
-        "{html}"
-    );
-    assert!(
-        html.contains("data-livecell-model=\"field:emails.1\""),
-        "{html}"
-    );
-    assert!(html.contains("value=\"d@e.f\""), "{html}");
-    assert!(
-        html.contains("data-livecell-params=\"[&quot;emails&quot;,null]\""),
-        "{html}"
-    );
-    assert!(!html.contains("aria-label=\"Clone\""), "{html}");
-}
-
-#[test]
-fn table_mode_gives_every_column_a_header_and_every_record_a_row() {
-    let html = with_state(
-        json!({"rows": [{"id": "1"}, {"id": "2"}]}),
-        |ctx: &ClosureCtx<'_>| {
-            Repeater::make("rows")
-                .table([
-                    RepeaterColumn::new("Email").component(TextInput::make("email")),
-                    RepeaterColumn::new("Role").component(TextInput::make("role")),
-                ])
-                .render_with_context(ctx)
-                .into_string()
-        },
-    );
-    // 数据列的 <th> 只带 scope，动作列那一列另有 class，因此这条计数只落在声明的列上。
-    assert_eq!(html.matches("<th scope=\"col\">").count(), 2, "{html}");
-    assert!(html.contains("kxed-sr-only\">Actions<"), "{html}");
-    assert_eq!(
-        html.matches("class=\"kxed-repeater-row\"").count(),
-        2,
-        "{html}"
-    );
-    assert!(html.contains("name=\"rows.0.email\""), "{html}");
-    assert!(html.contains("name=\"rows.1.role\""), "{html}");
-    assert!(!html.contains("kxed-repeater-body"), "{html}");
-}
-
-#[test]
-fn simple_mode_keeps_scalar_items_out_of_the_block_shape() {
-    let html = with_state(json!({"emails": ["a@b.c"]}), |ctx: &ClosureCtx<'_>| {
-        Repeater::make("emails")
-            .simple(|name: &str| TextInput::make(name))
-            .render_with_context(ctx)
-            .into_string()
-    });
-    assert!(
-        html.contains("class=\"kxed-repeater-simple-item\""),
-        "{html}"
-    );
-    assert!(html.contains("name=\"emails.0\""), "{html}");
-    assert!(!html.contains("name=\"emails.0.\""), "{html}");
-    assert!(html.contains("aria-label=\"Remove\""), "{html}");
 }
 
 /// 条目子字段的 required 与 disabled 同样在服务端逐条执行：绕过控件直接写 store 的值

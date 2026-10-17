@@ -14,6 +14,7 @@ pub(crate) fn failure_view(error: &ResourceError, back: Option<Link>, retry: Str
     let shown = error.clone();
     let subtitle = Closure::new(move |ctx| shown.localized_message_in(ctx));
     let title = msg(error.status_heading());
+    let back = back.map(Link::button);
     let mut extra = Schema::new();
     match error.kind() {
         ResourceErrorKind::Denied => {
@@ -43,7 +44,11 @@ pub(crate) fn failure_view(error: &ResourceError, back: Option<Link>, retry: Str
         }
         _ => {
             extra = extra
-                .component(Link::make(msg("fly-try-again"), retry).color(Color::Primary))
+                .component(
+                    Link::make(msg("fly-try-again"), retry)
+                        .color(Color::Primary)
+                        .button(),
+                )
                 .components(back);
             let result = ResultView::error()
                 .title(title)

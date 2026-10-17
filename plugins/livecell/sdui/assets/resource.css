@@ -56,7 +56,7 @@
 .kxed-resource-page-message {
   margin: 0;
   padding: var(--kxed-space-5);
-  border: 1px dashed var(--kxed-border);
+  border: 1px dashed var(--kxed-divider);
   border-radius: var(--kxed-radius);
   color: var(--kxed-muted);
   text-align: center;
