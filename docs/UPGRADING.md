@@ -8981,7 +8981,7 @@ fn record_label(record: &Value, _locale: &Locale) -> String {
 
 ## fly-store-find-option
 
-引入提交：Unreleased
+引入提交：`bcc0a849`（2026-10-17）
 
 Fly 的 SeaORM 数据服务原来在记录不存在或落在 scope 之外时让 `find` 返回 `NotFound` 错误，与 NAMING 第 3 节「`find_*` 返回 `Result<Option<Record>>`」和同 crate 的 `find_by_id` 不一致。现在三个 `find` 都返回 `Option`，`None` 表示 viewer 看不到这条记录；scope 解析失败、父记录不可见与数据库失败仍是错误。`update`、`delete` 与关联写入找不到记录时照旧返回 `NotFound`。
 
@@ -9016,7 +9016,7 @@ async fn find(&self, viewer: &Viewer, id: &Self::Id) -> Result<note::Model, Reso
 
 ## event-fanout-trait
 
-引入提交：Unreleased
+引入提交：`bcc0a849`（2026-10-17）
 
 capability 层的同步扇出 trait 叫 `AppCtxFanout`，不带 Event 的域词，与 facade 的 `AppCtxEvent` 读不出是同一能力的两层入口。按 NAMING 第 2 节「`AppCtxD` 用域词 D」改名，方法 `emit_fanout` 不变。
 
@@ -9044,7 +9044,7 @@ ctx.emit_fanout(Probe { value: 1 })?;
 
 ## bool-predicate-check
 
-引入提交：Unreleased
+引入提交：`bcc0a849`（2026-10-17）
 
 [bool-method-names](#bool-method-names) 之后，code-shape 改为机械检查：生产代码里返回 `bool` 的 `pub fn` 以 `is_`、`has_`、`can_`、`should_`、`may_` 开头，或首词是第三人称动词，或以动作动词开头报告是否生效。检查找出的后端名字按同一规则改名，返回值不变。
 
@@ -9082,7 +9082,7 @@ if CommandProcess::is_active(&ctx.app_state()) || args.has_flag("json") {}
 
 ## connection-metric-names
 
-引入提交：Unreleased
+引入提交：`bcc0a849`（2026-10-17）
 
 连接与 UDP 绑定的上限写作单数主语 `kxed_connection_limit`、`kxed_udp_binding_limit`，占用量却是复数 `kxed_connections_open`、`kxed_udp_bindings`，`_open` 还会被读成 1/0 开关；另一个 gauge `kxed_connections` 与占用量只差一个后缀，含义却是含 HTTP 请求与运维端口请求的全部登记连接。三者按 NAMING 第 7 节改为单数主语，取值与标签不变。
 
@@ -9110,7 +9110,7 @@ kxed_connection_in_flight / kxed_connection_limit > 0.9
 
 ## time-word-config-keys
 
-引入提交：Unreleased
+引入提交：`bcc0a849`（2026-10-17）
 
 NAMING 第 5 节的 `ttl` 只用于存储记录的到期。第二因素挑战由 `app.key` 签名、不进存储，是凭据有效期；Livecell 转发的连接窗口按距最近一次 keepalive 的时长判定，是闲置期限。两个键按固定词改名，取值、缺省与范围不变，旧键按未知键启动失败；docs-check 拒绝带前缀的 `*_ttl` 键。
 
@@ -9146,7 +9146,7 @@ connection_idle_timeout = "30s"
 
 ## seaorm-keep-database-variable
 
-引入提交：Unreleased
+引入提交：`bcc0a849`（2026-10-17）
 
 NAMING 第 5 节的测试变量写 `KXED_TEST_<域或工具>_*`。`TestDatabase` 丢弃时保留测试库的开关原来叫 `KXED_TEST_KEEP_DATABASE`，不带 SeaORM 的域词，按规则猜 `KXED_TEST_SEAORM_KEEP_DATABASE` 的应用设了不生效也不报错。现在改为这个名字，取值规则不变。
 
@@ -9202,7 +9202,7 @@ let create = Link::make("New order", "/t/acme/orders/create").button().primary()
 
 ## account-error-not-found
 
-引入提交：Unreleased
+引入提交：`8ce79cbe`（2026-10-17）
 
 `AccountError::Denied` 原来同时表示无权、账户不存在、已停用、不是租户成员与 CSRF 令牌失效，同一个值在 `FlyAdmin` 是 404、在账户页与 Resource 页是 403。现在拆成各自的变体，`Denied` 只留「当前登录状态不能执行这个账户操作」；已停用账户的登录改为与错误密码相同的 `InvalidCredentials`，与 auth `with_accounts()` 一致，不再确认猜中的密码。
 
@@ -9239,7 +9239,7 @@ match accounts.set_role(user, tenant, role).await {
 
 ## fly-page-make
 
-引入提交：Unreleased
+引入提交：`c54ad4d9`（2026-10-17）
 
 NAMING 第 3 节规定实现 `LiveComponent` 的渲染组件用 `make` 构造。Fly 的四个 Resource 页面原来写 `new`，与同一 Panel 里的 `Brand::make`、`Dashboard::make` 不一致。行为不变。
 
@@ -9265,7 +9265,7 @@ runtime.page("/catalog/{id}", || ViewPage::make(Catalog).without_edit())?;
 
 ## livecell-plugin-setters
 
-引入提交：Unreleased
+引入提交：`c54ad4d9`（2026-10-17）
 
 NAMING 第 3 节规定 plugin 的配置项写 `with_x`，同 crate 的 `FlyDatabaseAccountPlugin::with_access`、`ObjectStoreUploads::with_timeout` 与 `AuthPlugin::with_accounts()` 都是这种写法；`LivecellPlugin` 的七个配置 setter 原来是裸名。参数与行为不变；`page`、`limits`、`runtime`、`app_ctx` 不是配置项，不改。直接操作 `LivecellRuntime` 的 `upload_handler`、`notification_renderer`、`topic_authorizer` 也不改。
 
@@ -9291,7 +9291,7 @@ let livecell = LivecellPlugin::new().with_endpoint("/live").with_layout(Layout::
 
 ## sdui-forbidden-names
 
-引入提交：Unreleased
+引入提交：`c54ad4d9`（2026-10-17）
 
 「当前 viewer 无权」在 runtime 与 SDUI 跟随 HTTP 403 叫 `Forbidden`（`LiveError::forbidden`、`ViewState::Forbidden`、`ResultView::forbidden`），SDUI 的表格与列表原来叫 `denied`，同一页上两个词并存。现在 SDUI 只用 `forbidden`；Fly 业务层仍叫 `Denied`（`ResourceErrorKind::Denied`、`ResourceError::denied`），见 [GLOSSARY 的多义词](GLOSSARY.md#denied-与-forbidden)。渲染结构与文案内容不变。
 
@@ -9324,7 +9324,7 @@ let table = Table::make(&self.orders).forbidden_heading("Restricted");
 
 ## livecell-log-target
 
-引入提交：Unreleased
+引入提交：`c54ad4d9`（2026-10-17）
 
 Livecell 一部分日志原来写显式 target `kxed::livecell`，另一部分落在缺省的模块路径（`kxed_livecell::..`、`kxed_livecell_fly::..`、`kxed_plugin_livecell::..`）下，按 `kxed::livecell` 过滤会漏掉组件回收失败、重挂快照不符、上传清理与 Fly 数据库、账户 service 的 warn 与 error。现在 `plugins/livecell` 下的日志都写 `kxed::livecell`，只有代理部署提示仍是 `kxed::runtime`，清单见 [NAMING 第 7 节](NAMING.md#7-指标告警日志与-span)。日志内容与字段不变。
 
@@ -9350,7 +9350,7 @@ RUST_LOG=info,kxed::livecell=debug
 
 ## viewer-profile-single-source
 
-引入提交：Unreleased
+引入提交：`536011a3`（2026-10-17）
 
 `ViewerProfile` 原来有两个互不相通的来源：engine 的进程级 `ViewerProfileSource` 与 Fly 的 `PanelAccess::profile`。官方 `FlyAccounts` 只实现后者，组件里 `Viewer::profile()` 在 Fly 下恒为空且不报错。现在只剩宿主在 mount 里取数这一条路：宿主组件经 `MountCtx::set_viewer_profile` 写入，组件读 `MountCtx::viewer_profile()` 与 `RenderCtx::viewer_profile()`。Fly 的 Panel 自动完成这一步，来源是 `PanelAccess::profile`；资料只用于显示，取失败时按空资料出页，不再回 503。locale 协商在 mount 之前，取不到资料，账户偏好一档随之删除。
 
