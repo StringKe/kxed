@@ -10275,7 +10275,7 @@ let shown = profile.menu_tenants.len();
 
 ## livecell-request-language
 
-引入提交：Unreleased
+引入提交：`ad7c7b49`（2026-10-18）
 
 页面之外取界面语言原来只写到 `LivecellRuntime::language(locale)`：API handler 要自己读请求头拼 `LocaleInputs` 再调 `negotiate_locale`，`language(locale)` 也不按 `livecell.i18n.supported` 收窄，传入集合外的语言时与页面不一致。通知渲染仍收 `&RenderCtx`，脱离 runtime 调用时要造一个空的 `RenderCtx::new("", 0)`；`LivecellRuntime::notice_copy` 收 `&Locale`；不带应用目录的语言要写 `Language::new(locale, None)`；`localized` 一个名字同时是构造器、setter 与转换。现在 HTTP handler 写参数 `RequestLanguage`，Task 与命令写 `ctx.livecell()?.language(locale)`，两者与页面同一协商、同一应用目录；通知渲染收 `Language`；`Language::from(locale)` 与 `Language::parse(tag)` 给出不带目录的一份。规则见 [Livecell 页面之外的界面语言](LIVECELL.md#页面之外的界面语言)与 [NAMING 第 3 节](NAMING.md#3-方法与函数)。
 
@@ -10311,7 +10311,7 @@ let html = theme.render_localized(&records, &Language::from(locale));
 
 ## builder-and-error-names
 
-引入提交：Unreleased
+引入提交：`ad7c7b49`（2026-10-18）
 
 plugin 与值类型上消耗 `self` 的配置项按 [NAMING 第 3 节](NAMING.md#3-方法与函数)写 `with_x`，`FlyDatabaseAccountPlugin::panels` 与 `MigrationLock::wait` 仍是裸名；`AuthPlugin::guard`、`SeaOrmPlugin::migrate` 与 `seed` 每次登记一个业务组件，属于 [NAMING 例外表](NAMING.md#11-例外表)里的装配动词，不改。`AuthError::unavailable_by(cause, detail)` 的 `_by` 按同一节表示截止时刻，这里却是附带详情。kxed-fabric 的 `is_within_node_limit` 把 `within` 用作上限，`within` 只表示调用方事务或作用域。
 
@@ -10344,7 +10344,7 @@ let error = AuthError::unavailable_detailed(UnavailableCause::StoreQuery, error)
 
 ## login-page-registration
 
-引入提交：Unreleased
+引入提交：`81b2ac03`（2026-10-18）
 
 自己挂载登录页的 plugin 原来要在 `build` 里调 `AnonymousPaths::register_login_page`，再在 `check_config` 里手写两段预检：`AuthConfig::check_login_page` 判 `auth.required_paths`，遍历 `probe.published::<DeclaredGuards>()` 判 guard 是否已声明；漏写一段时 `config check` 通过、启动才失败，同一 guard 经 `None` 与显式名各登记一页也只在启动时报出。现在 plugin 只在 `declare` 里发布 `LoginPageRegistration`，AuthPlugin 的 `check_config` 与启动封存用同一个判定核对应用与 plugin 登记的全部登录页（路径规则、`auth.required_paths` 收紧、未声明的 guard、同一 guard 两个登录页），再把它们按精确路径登记为匿名。登录后回原页原来只有一个不分 guard 的 session key，取出时不再校验，也不排除登录页与退出这类账户路由：一个 guard 的登录页存下的地址会被另一个 guard 的登录取走，`?return_to=/logout` 登录后立即退出，Fly 登录页带不合格的 `return_to` 时留下上一次的地址。现在 `remember_intended` 与 `take_intended` 是 `AuthSessions` 的方法，按本 guard 存取，写入与取出都经新增的 `return_path(raw, account_routes)` 校验。`Published`、`ProcessLocalProbe::with_published` 与 `PluginRegistry::published` 不再从 rustdoc 隐藏，自建 host 的预检写法见 [PLUGIN 的挂进应用](PLUGIN.md#12-挂进应用)。规则见 [AUTH 的签发与使用](AUTH.md#签发与使用) 与 [auth README 的未登录跳转](../plugins/auth/README.md#服务端渲染页面的未登录跳转)。
 
