@@ -43,8 +43,8 @@ impl Rating {
 }
 
 impl SchemaComponent for Rating {
-    fn render_schema(&self, context: &ClosureCtx<'_>) -> Html {
-        let (prepared, selected) = self.field.bind(&self.value, context);
+    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+        let (prepared, selected) = self.field.bind(&self.value, ctx);
         let options = (1..=self.stars)
             .map(|star| star_option(&prepared, star, &selected))
             .collect::<Vec<_>>();

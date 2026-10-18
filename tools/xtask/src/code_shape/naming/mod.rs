@@ -9,6 +9,7 @@ mod methods;
 mod modules;
 mod predicates;
 mod setters;
+mod spans;
 mod types;
 mod vars;
 
@@ -16,9 +17,11 @@ use std::path::Path;
 
 const PRODUCTION_ROOTS: &[&str] = &["crates/", "capabilities/", "plugins/"];
 
-/// 只看已跟踪路径就能判定的规则：模块名与测试文件布局。
+/// 要对照整份文件清单的规则：模块名与测试文件布局，远端父 span 的名字与 facade 的 span 表。
 pub fn path_failures(names: &[String]) -> Vec<String> {
-    modules::path_failures(names)
+    let mut failures = modules::path_failures(names);
+    failures.extend(spans::repository_failures(names));
+    failures
 }
 
 /// 逐个源文件判定的规则；`path` 是相对仓库根的路径。
@@ -95,6 +98,8 @@ mod modules_tests;
 mod predicates_tests;
 #[cfg(test)]
 mod setters_tests;
+#[cfg(test)]
+mod spans_tests;
 #[cfg(test)]
 mod types_tests;
 #[cfg(test)]

@@ -56,14 +56,14 @@ fn zone_changes_the_persisted_plan() {
         crate::cron::schedule_id::derive_schedule_id_parts(
             "t",
             1,
-            &plain.schedule.persisted_identity(),
+            &plain.schedule.persisted_expression(),
             &plain.payload,
             &options
         ),
         crate::cron::schedule_id::derive_schedule_id_parts(
             "t",
             1,
-            &zoned.schedule.persisted_identity(),
+            &zoned.schedule.persisted_expression(),
             &zoned.payload,
             &options
         )

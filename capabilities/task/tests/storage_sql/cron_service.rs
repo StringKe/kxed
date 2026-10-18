@@ -219,8 +219,8 @@ impl TaskSpec for RetriedProbe {
 }
 
 impl NormalTask for RetriedProbe {
-    async fn run(self, context: &TaskCtx) -> Result<(u32, u32), String> {
-        self.0.run(context).await
+    async fn run(self, ctx: &TaskCtx) -> Result<(u32, u32), String> {
+        self.0.run(ctx).await
     }
 }
 

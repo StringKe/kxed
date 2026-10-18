@@ -59,5 +59,5 @@ mod storage_contract;
 use storage_contract::cron_process_scenario;
 use storage_contract::{
     cron_catalog_alias, cron_catalog_scenario, cron_model, dead_letter_round, names,
-    pause_scenario, service_support, store_contract,
+    pause_scenario, service_support,
 };

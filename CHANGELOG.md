@@ -6,6 +6,8 @@
 
 ### 破坏性变化
 
+- SDUI 表格列的汇总闭包变体 `summarize_using(text)` 改名 `summarize_with(text)`，与 `options_with` 同一后缀；`_using` 只留给没有同名裸操作的闭包声明，`code-shape` 拦住同一个 impl 里并存的 `x` 与 `x_using`。见 [sdui-summarize-with](docs/UPGRADING.md#sdui-summarize-with)。
+- `ResidentMetricsSnapshot::deactivate_panic` 改名 `deactivate_panic_total`，与它读的计数器 `kxed_resident_deactivate_panic_total` 同名，取值不变。见 [resident-deactivate-panic-total](docs/UPGRADING.md#resident-deactivate-panic-total)。
 - 登录后回原页由认证层自动记录：本 guard 未登录的浏览器 GET 登录页时存下 `return_to`，`AuthSessions::remember_intended` 删除；账户路由用新增的 `with_account_routes` 与登录页一起登记一次，`take_intended(&session, account_routes)` 改为 `take_intended(&session)`；Fly 登录页不再自己记原地址。见 [login-page-auto-intended](docs/UPGRADING.md#login-page-auto-intended)。
 - Livecell runtime 自建的提示文案收成一种写法：`Layout::document` 按 page locale 从 engine 内置目录（en 与 zh-CN）把 page 失效、离开守卫、提交超限、命令失败与仍在等待五组文案写到 page root，属性 `data-livecell-<组>-<项>` 与 FTL key `livecell-<组>-<项>` 同名，runtime 缺省改为英文；`Layout::expired_notice` 删除，`data-livecell-failed-*` 改为 `data-livecell-command-failed-*`，通知 id 改为 `lc-livecell-command-failed`，离开守卫的说明改写 `data-livecell-guard-message`、对话框 id 改为 `lc-livecell-guard`，Fly 删掉随之重复的目录 key。见 [livecell-runtime-notice-copy](docs/UPGRADING.md#livecell-runtime-notice-copy)。
 - Livecell 离开未保存表单的确认不再借用 `guard` 一词，`guard` 只指认证 guard：文案组 `guard` 改名 `leave`（`data-livecell-leave-*`、FTL key `livecell-leave-*`），表单开关 `data-livecell-guard-leave` 改为 `data-livecell-confirm-leave`，未保存状态 `data-livecell-guard-active` 改为 `data-kxed-unsaved`，对话框 id `lc-livecell-guard` 改为 `lc-livecell-leave`。见 [livecell-leave-names](docs/UPGRADING.md#livecell-leave-names)。

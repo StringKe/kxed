@@ -219,7 +219,7 @@ impl Template {
         let content = derive_schedule_id_parts(
             task,
             version,
-            &self.schedule.persisted_identity(),
+            &self.schedule.persisted_expression(),
             &self.payload,
             &self.options()?,
         );

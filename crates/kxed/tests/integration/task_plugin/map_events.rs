@@ -23,16 +23,14 @@ struct AnnouncingMap(u32);
 impl MapTask for AnnouncingMap {
     type Child = FacadeChild;
 
-    async fn map(self, context: &MapCtx<FacadeChild>) -> Result<(), String> {
-        context
-            .emit(ChildPlanned { value: self.0 })
+    async fn map(self, ctx: &MapCtx<FacadeChild>) -> Result<(), String> {
+        ctx.emit(ChildPlanned { value: self.0 })
             .await
             .map_err(|error| format!("{error:?}"))?;
-        context
-            .emit_child(ChildKey::new("one").unwrap(), FacadeChild(self.0))
+        ctx.emit_child(ChildKey::new("one").unwrap(), FacadeChild(self.0))
             .await
             .map_err(|error| error.to_string())?;
-        context.seal().await.map_err(|error| error.to_string())
+        ctx.seal().await.map_err(|error| error.to_string())
     }
 }
 

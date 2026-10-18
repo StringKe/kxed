@@ -1,4 +1,4 @@
-//! 唯一键行对 `TaskStore` 读接口不可见，清理只能从控制表的行数观察；Redis 的唯一键不走这张表，所以不放进共用的 store_contract。
+//! 唯一键行对 `TaskStore` 读接口不可见，清理只能从控制表的行数观察；Redis 的唯一键不走这张表，所以不放进共用的 storage_contract。
 
 use super::support::{admission, DatabaseFixture};
 use kxed_core::audit::Actor;

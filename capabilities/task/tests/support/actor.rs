@@ -31,8 +31,8 @@ impl TaskSpec for WhoRuns {
 }
 
 impl NormalTask for WhoRuns {
-    async fn run(self, context: &TaskCtx) -> Result<Self::Output, Self::Error> {
-        Ok((view(&current_actor()), view(context.actor())))
+    async fn run(self, ctx: &TaskCtx) -> Result<Self::Output, Self::Error> {
+        Ok((view(&current_actor()), view(ctx.actor())))
     }
 }
 
@@ -54,8 +54,8 @@ impl TaskSpec for MapScope {
 impl MapTask for MapScope {
     type Child = WhoRuns;
 
-    async fn map(self, context: &MapCtx<WhoRuns>) -> Result<(), Self::Error> {
-        Err((view(&current_actor()), view(context.task().actor())))
+    async fn map(self, ctx: &MapCtx<WhoRuns>) -> Result<(), Self::Error> {
+        Err((view(&current_actor()), view(ctx.task().actor())))
     }
 }
 
@@ -85,27 +85,26 @@ impl TaskSpec for ActorTree {
 impl MapReduceTask for ActorTree {
     type Child = WhoRuns;
 
-    async fn map(&mut self, context: &MapCtx<WhoRuns>) -> Result<(), String> {
+    async fn map(&mut self, ctx: &MapCtx<WhoRuns>) -> Result<(), String> {
         self.mapper = Some(view(&current_actor()));
         for key in ["first", "second"] {
-            context
-                .emit_child(ChildKey::new(key).unwrap(), WhoRuns)
+            ctx.emit_child(ChildKey::new(key).unwrap(), WhoRuns)
                 .await
                 .map_err(|error| error.to_string())?;
         }
-        context.seal().await.map_err(|error| error.to_string())
+        ctx.seal().await.map_err(|error| error.to_string())
     }
 
     async fn reduce(
         self,
-        context: &ReduceCtx<ChildOutcomeOf<WhoRuns>>,
+        ctx: &ReduceCtx<ChildOutcomeOf<WhoRuns>>,
     ) -> Result<Vec<ActorView>, String> {
         let mapper = self
             .mapper
             .clone()
             .ok_or_else(|| "mapper state was lost".to_owned())?;
-        let mut seen = vec![mapper, view(&current_actor()), view(context.task().actor())];
-        while let Some(child) = context.next().await.map_err(|error| error.to_string())? {
+        let mut seen = vec![mapper, view(&current_actor()), view(ctx.task().actor())];
+        while let Some(child) = ctx.next().await.map_err(|error| error.to_string())? {
             let TaskOutcome::Succeeded((scoped, carried)) = child.outcome.as_ref() else {
                 return Err(format!("child {} did not succeed", child.child_key));
             };

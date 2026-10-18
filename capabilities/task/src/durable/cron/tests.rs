@@ -25,7 +25,7 @@ fn an_unnamed_template_keeps_its_encoding_and_content_id() {
     let content = derive_schedule_id_parts(
         "t",
         1,
-        &plain.schedule.persisted_identity(),
+        &plain.schedule.persisted_expression(),
         &plain.payload,
         &plain.options().unwrap(),
     );

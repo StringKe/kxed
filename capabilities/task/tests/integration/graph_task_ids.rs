@@ -21,8 +21,8 @@ impl TaskSpec for IdProbe {
 }
 
 impl NormalTask for IdProbe {
-    async fn run(self, context: &TaskCtx) -> Result<String, String> {
-        Ok(context.id().to_string())
+    async fn run(self, ctx: &TaskCtx) -> Result<String, String> {
+        Ok(ctx.id().to_string())
     }
 }
 
@@ -43,22 +43,18 @@ impl TaskSpec for IdMap {
 impl MapReduceTask for IdMap {
     type Child = IdProbe;
 
-    async fn map(&mut self, context: &MapCtx<IdProbe>) -> Result<(), String> {
+    async fn map(&mut self, ctx: &MapCtx<IdProbe>) -> Result<(), String> {
         for ordinal in 0..self.0 {
-            context
-                .emit_child(ChildKey::new(format!("child-{ordinal}")).unwrap(), IdProbe)
+            ctx.emit_child(ChildKey::new(format!("child-{ordinal}")).unwrap(), IdProbe)
                 .await
                 .map_err(|error| error.to_string())?;
         }
-        context.seal().await.map_err(|error| error.to_string())
+        ctx.seal().await.map_err(|error| error.to_string())
     }
 
-    async fn reduce(
-        self,
-        context: &ReduceCtx<ChildOutcomeOf<IdProbe>>,
-    ) -> Result<Vec<String>, String> {
+    async fn reduce(self, ctx: &ReduceCtx<ChildOutcomeOf<IdProbe>>) -> Result<Vec<String>, String> {
         let mut ids = Vec::new();
-        while let Some(child) = context.next().await.map_err(|error| error.to_string())? {
+        while let Some(child) = ctx.next().await.map_err(|error| error.to_string())? {
             if let TaskOutcome::Succeeded(id) = child.outcome.as_ref() {
                 ids.push(id.clone());
             }

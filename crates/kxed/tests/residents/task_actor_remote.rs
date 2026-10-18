@@ -38,8 +38,8 @@ struct WhoRuns(u8);
 
 #[task(max_input = 64, max_result = 1024)]
 impl NormalTask for WhoRuns {
-    async fn run(self, context: &TaskCtx) -> Result<Seen, String> {
-        Ok((view(&current_actor()), view(context.actor())))
+    async fn run(self, ctx: &TaskCtx) -> Result<Seen, String> {
+        Ok((view(&current_actor()), view(ctx.actor())))
     }
 }
 

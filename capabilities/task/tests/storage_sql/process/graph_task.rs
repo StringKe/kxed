@@ -55,46 +55,42 @@ impl TaskSpec for ProcessFold {
 impl MapReduceTask for ProcessFold {
     type Child = ProcessTask;
 
-    async fn map(&mut self, context: &MapCtx<ProcessTask>) -> Result<(), String> {
-        let state = context.task().app().state::<HostState>().unwrap();
-        append(&state.log, &format!("map:{}", context.task().id()));
+    async fn map(&mut self, ctx: &MapCtx<ProcessTask>) -> Result<(), String> {
+        let state = ctx.task().app().state::<HostState>().unwrap();
+        append(&state.log, &format!("map:{}", ctx.task().id()));
         if matches!(self.pause, Pause::Hang) {
             std::future::pending::<()>().await;
         }
         for child in 0..self.children {
-            context
-                .emit_child(
-                    ChildKey::new(child.to_string()).unwrap(),
-                    ProcessTask { delay_millis: 200 },
-                )
-                .await
-                .map_err(|error| error.to_string())?;
+            ctx.emit_child(
+                ChildKey::new(child.to_string()).unwrap(),
+                ProcessTask { delay_millis: 200 },
+            )
+            .await
+            .map_err(|error| error.to_string())?;
             if child == 0 && state.host == 1 && matches!(self.pause, Pause::Map) {
-                pause(&state, self.pause, context.task().id()).await;
+                pause(&state, self.pause, ctx.task().id()).await;
             }
         }
-        context.seal().await.map_err(|error| error.to_string())?;
+        ctx.seal().await.map_err(|error| error.to_string())?;
         if state.host == 1 && matches!(self.pause, Pause::Sealed) {
-            pause(&state, self.pause, context.task().id()).await;
+            pause(&state, self.pause, ctx.task().id()).await;
         }
         self.offset += 100;
         Ok(())
     }
 
-    async fn reduce(
-        self,
-        context: &ReduceCtx<ChildOutcomeOf<ProcessTask>>,
-    ) -> Result<Summary, String> {
-        let state = context.task().app().state::<HostState>().unwrap();
-        append(&state.log, &format!("reduce:{}", context.task().id()));
+    async fn reduce(self, ctx: &ReduceCtx<ChildOutcomeOf<ProcessTask>>) -> Result<Summary, String> {
+        let state = ctx.task().app().state::<HostState>().unwrap();
+        append(&state.log, &format!("reduce:{}", ctx.task().id()));
         let mut children = Vec::new();
-        while let Some(child) = context.next().await.map_err(|error| error.to_string())? {
+        while let Some(child) = ctx.next().await.map_err(|error| error.to_string())? {
             let TaskOutcome::Succeeded(host) = child.outcome.as_ref() else {
                 return Err("child failed".into());
             };
             children.push((child.child_key.to_string(), *host));
             if state.host == 1 && matches!(self.pause, Pause::Reduce) {
-                pause(&state, self.pause, context.task().id()).await;
+                pause(&state, self.pause, ctx.task().id()).await;
             }
         }
         Ok(Summary {

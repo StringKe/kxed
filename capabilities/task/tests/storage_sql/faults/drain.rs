@@ -31,18 +31,17 @@ impl TaskSpec for Gated {
 impl MapTask for Gated {
     type Child = Probe;
 
-    async fn map(self, context: &MapCtx<Probe>) -> Result<(), String> {
+    async fn map(self, ctx: &MapCtx<Probe>) -> Result<(), String> {
         for child in 0..3 {
             let probe = Probe {
                 wait: true,
                 failures: 0,
             };
-            context
-                .emit_child(ChildKey::new(child.to_string()).unwrap(), probe)
+            ctx.emit_child(ChildKey::new(child.to_string()).unwrap(), probe)
                 .await
                 .map_err(|error| error.to_string())?;
         }
-        context.seal().await.map_err(|error| error.to_string())
+        ctx.seal().await.map_err(|error| error.to_string())
     }
 }
 

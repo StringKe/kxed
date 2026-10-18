@@ -74,18 +74,18 @@ impl TaskSpec for GateTask {
 }
 
 impl NormalTask for GateTask {
-    async fn run(self, context: &TaskCtx) -> Result<Self::Output, Self::Error> {
+    async fn run(self, ctx: &TaskCtx) -> Result<Self::Output, Self::Error> {
         let signal = gate(self.id);
         if !self.cooperative {
             signal.wait().await;
             return Ok(self.padding.len());
         }
         loop {
-            if context.is_cancelled() {
+            if ctx.is_cancelled() {
                 return Err("cancelled".to_owned());
             }
             let notified = signal.wait();
-            if context.is_cancelled() {
+            if ctx.is_cancelled() {
                 return Err("cancelled".to_owned());
             }
             tokio::select! {
@@ -176,8 +176,8 @@ impl TaskSpec for OriginTask {
 }
 
 impl NormalTask for OriginTask {
-    async fn run(self, context: &TaskCtx) -> Result<Self::Output, Self::Error> {
-        Ok(context.origin().clone())
+    async fn run(self, ctx: &TaskCtx) -> Result<Self::Output, Self::Error> {
+        Ok(ctx.origin().clone())
     }
 }
 
@@ -240,16 +240,14 @@ impl TaskSpec for IdentityTask {
 }
 
 impl NormalTask for IdentityTask {
-    async fn run(self, context: &TaskCtx) -> Result<ObservedContext, String> {
+    async fn run(self, ctx: &TaskCtx) -> Result<ObservedContext, String> {
         Ok(ObservedContext {
-            id: context.id().to_string(),
-            attempt: context.attempt(),
-            origin: context.origin().clone(),
-            idempotency_key: context.idempotency_key().map(|key| key.as_str().to_owned()),
-            has_deadline: context.deadline().is_some(),
-            app_deadline: AsRef::<kxed_core::AppCtx>::as_ref(context)
-                .deadline()
-                .is_some(),
+            id: ctx.id().to_string(),
+            attempt: ctx.attempt(),
+            origin: ctx.origin().clone(),
+            idempotency_key: ctx.idempotency_key().map(|key| key.as_str().to_owned()),
+            has_deadline: ctx.deadline().is_some(),
+            app_deadline: AsRef::<kxed_core::AppCtx>::as_ref(ctx).deadline().is_some(),
         })
     }
 }

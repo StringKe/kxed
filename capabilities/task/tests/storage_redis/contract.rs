@@ -1,4 +1,4 @@
-use crate::store_contract::{contract_cases, Store};
+use crate::storage_contract::{contract_cases, Store};
 use crate::support::Fixture;
 use std::future::Future;
 use std::sync::Arc;

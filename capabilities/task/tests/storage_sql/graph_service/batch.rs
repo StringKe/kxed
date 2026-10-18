@@ -44,9 +44,9 @@ impl TaskSpec for Spread {
 impl MapReduceTask for Spread {
     type Child = Probe;
 
-    async fn map(&mut self, context: &MapCtx<Probe>) -> Result<(), String> {
-        let stages = context.task().app().state::<Stages>().unwrap();
-        let host = context.task().app().state::<ProbeState>().unwrap().host;
+    async fn map(&mut self, ctx: &MapCtx<Probe>) -> Result<(), String> {
+        let stages = ctx.task().app().state::<Stages>().unwrap();
+        let host = ctx.task().app().state::<ProbeState>().unwrap().host;
         stages.maps.fetch_add(1, Ordering::AcqRel);
         let children: Vec<(ChildKey, Probe)> = (0..self.children)
             .map(|child| {
@@ -60,11 +60,10 @@ impl MapReduceTask for Spread {
         if self.duplicate {
             let mut repeated = children.clone();
             repeated.push(children[1].clone());
-            expect_duplicate(context.emit_children(repeated).await, "1")?;
+            expect_duplicate(ctx.emit_children(repeated).await, "1")?;
         }
         let (head, tail) = children.split_at(usize::from(self.split));
-        context
-            .emit_children(head.to_vec())
+        ctx.emit_children(head.to_vec())
             .await
             .map_err(|error| error.to_string())?;
         if host == 1 && self.pause {
@@ -72,21 +71,17 @@ impl MapReduceTask for Spread {
             std::future::pending::<()>().await;
         }
         if self.duplicate {
-            expect_duplicate(context.emit_children([children[0].clone()]).await, "0")?;
+            expect_duplicate(ctx.emit_children([children[0].clone()]).await, "0")?;
         }
-        context
-            .emit_children(tail.to_vec())
+        ctx.emit_children(tail.to_vec())
             .await
             .map_err(|error| error.to_string())?;
-        context.seal().await.map_err(|error| error.to_string())
+        ctx.seal().await.map_err(|error| error.to_string())
     }
 
-    async fn reduce(
-        self,
-        context: &ReduceCtx<ChildOutcomeOf<Probe>>,
-    ) -> Result<Vec<String>, String> {
+    async fn reduce(self, ctx: &ReduceCtx<ChildOutcomeOf<Probe>>) -> Result<Vec<String>, String> {
         let mut keys = Vec::new();
-        while let Some(child) = context.next().await.map_err(|error| error.to_string())? {
+        while let Some(child) = ctx.next().await.map_err(|error| error.to_string())? {
             if !matches!(child.outcome.as_ref(), TaskOutcome::Succeeded(_)) {
                 return Err("child failed".to_owned());
             }

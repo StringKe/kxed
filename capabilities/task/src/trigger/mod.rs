@@ -203,7 +203,7 @@ impl CronSchedule {
     }
 
     /// 持久计划 id 按星期换算前的字面展开派生，升级前落库的同一计划仍命中原 id。
-    pub(crate) fn persisted_identity(&self) -> Cow<'_, str> {
+    pub(crate) fn persisted_expression(&self) -> Cow<'_, str> {
         let expression = &self.source[self.body..];
         let expanded = match expression.split_whitespace().count() {
             5 => Cow::Owned(format!("0 {expression} *")),
@@ -240,7 +240,7 @@ impl CronSchedule {
 
     /// 字面展开按引擎语义解释时的计划，即星期换算之前同一表达式落库的形式。
     pub(crate) fn literal_expansion(&self) -> Result<Self, TriggerError> {
-        Self::parse_stored(self.persisted_identity().into_owned())
+        Self::parse_stored(self.persisted_expression().into_owned())
     }
 
     /// 本计划是否是某个 5 field 表达式的字面展开，且该表达式按 crontab 换算后语义不同，二者共享持久 id。

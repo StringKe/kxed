@@ -41,8 +41,8 @@ impl TaskSpec for Report {
 }
 
 impl NormalTask for Report {
-    async fn run(self, context: &TaskCtx) -> Result<(), String> {
-        let counters = context.app().state::<Counters>().expect("counters");
+    async fn run(self, ctx: &TaskCtx) -> Result<(), String> {
+        let counters = ctx.app().state::<Counters>().expect("counters");
         counters.reports.fetch_add(1, Ordering::AcqRel);
         let running = counters.running.fetch_add(1, Ordering::AcqRel) + 1;
         counters.peak.fetch_max(running, Ordering::AcqRel);

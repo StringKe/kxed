@@ -7,7 +7,7 @@ use tokio::time::Instant;
 
 #[derive(Default)]
 pub(crate) struct PhaseClock {
-    pub(super) inflight: AtomicU64,
+    pub(super) in_flight: AtomicU64,
     pub(super) nanos: AtomicU64,
 }
 
@@ -19,15 +19,15 @@ pub(crate) struct PhaseTimer<'a> {
 
 impl PhaseClock {
     pub(super) fn start(&self) -> PhaseTimer<'_> {
-        self.inflight.fetch_add(1, Ordering::Relaxed);
+        self.in_flight.fetch_add(1, Ordering::Relaxed);
         PhaseTimer {
             clock: self,
             started: Instant::now(),
         }
     }
 
-    pub(super) fn inflight(&self) -> u64 {
-        self.inflight.load(Ordering::Relaxed)
+    pub(super) fn in_flight(&self) -> u64 {
+        self.in_flight.load(Ordering::Relaxed)
     }
 
     pub(super) fn nanos(&self) -> u64 {
@@ -50,14 +50,14 @@ impl Drop for PhaseTimer<'_> {
     fn drop(&mut self) {
         let nanos = u64::try_from(self.started.elapsed().as_nanos()).unwrap_or(u64::MAX);
         self.clock.nanos.fetch_add(nanos, Ordering::Relaxed);
-        self.clock.inflight.fetch_sub(1, Ordering::Relaxed);
+        self.clock.in_flight.fetch_sub(1, Ordering::Relaxed);
     }
 }
 
 /// 写出 `{prefix}_in_flight` gauge 与 `{prefix}_seconds_total` counter。
 pub(super) fn write_clock(output: &mut String, prefix: &str, clock: &PhaseClock) {
     write_header(output, &format!("{prefix}_in_flight"), "gauge");
-    let _ = writeln!(output, "{prefix}_in_flight {}", clock.inflight());
+    let _ = writeln!(output, "{prefix}_in_flight {}", clock.in_flight());
     write_header(output, &format!("{prefix}_seconds_total"), "counter");
     let _ = writeln!(output, "{prefix}_seconds_total {}", clock.seconds());
 }
@@ -75,7 +75,7 @@ pub(super) fn write_labeled_clocks(
         let _ = writeln!(
             output,
             "{prefix}_in_flight{{{label}=\"{value}\"}} {}",
-            clock.inflight()
+            clock.in_flight()
         );
     }
     write_header(output, &format!("{prefix}_seconds_total"), "counter");

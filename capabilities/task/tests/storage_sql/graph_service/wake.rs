@@ -26,22 +26,21 @@ impl TaskSpec for WakeGraph {
 impl MapTask for WakeGraph {
     type Child = Probe;
 
-    async fn map(self, context: &MapCtx<Probe>) -> Result<(), String> {
-        let app = context.task().app();
+    async fn map(self, ctx: &MapCtx<Probe>) -> Result<(), String> {
+        let app = ctx.task().app();
         let stages = app.state::<Stages>().unwrap();
         let state = app.state::<ProbeState>().unwrap();
         stages.maps.fetch_add(1, Ordering::AcqRel);
         state.gate.acquire().await.unwrap().forget();
-        context
-            .emit_child(
-                ChildKey::new("child").unwrap(),
-                Probe {
-                    wait: false,
-                    failures: 0,
-                },
-            )
-            .await
-            .map_err(|error| error.to_string())?;
+        ctx.emit_child(
+            ChildKey::new("child").unwrap(),
+            Probe {
+                wait: false,
+                failures: 0,
+            },
+        )
+        .await
+        .map_err(|error| error.to_string())?;
         std::future::pending().await
     }
 }

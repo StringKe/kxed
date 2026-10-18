@@ -1,5 +1,5 @@
 use super::service_support::{settings, settled, until_async, Host, Probe, EVENT_LIMIT};
-use super::store_contract::{advance, occurrences, schedule};
+use super::storage_contract::{advance, occurrences, schedule};
 use super::support::{admission, claim, DatabaseFixture};
 use bytes::Bytes;
 use container::{Engine, FakeClockDatabase};

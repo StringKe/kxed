@@ -16,8 +16,8 @@ use std::time::Duration;
 struct Journal(Mutex<Vec<String>>);
 
 impl Journal {
-    fn push(context: &TaskCtx, line: String) {
-        let journal = context.app().state::<Journal>().expect("journal state");
+    fn push(ctx: &TaskCtx, line: String) {
+        let journal = ctx.app().state::<Journal>().expect("journal state");
         journal.0.lock().unwrap().push(line);
     }
 
@@ -56,12 +56,12 @@ impl NormalTask for Step {
         Ok(())
     }
 
-    async fn failed(self, context: &TaskCtx, failure: TaskFailure<String>) {
-        let TaskOrigin::Failed(parent) = context.origin() else {
+    async fn failed(self, ctx: &TaskCtx, failure: TaskFailure<String>) {
+        let TaskOrigin::Failed(parent) = ctx.origin() else {
             panic!("the failed hook runs with a Failed origin");
         };
         assert!(self.fail, "only the failing step reaches its hook");
-        Journal::push(context, format!("failed:{parent}:{failure:?}"));
+        Journal::push(ctx, format!("failed:{parent}:{failure:?}"));
     }
 }
 
@@ -87,8 +87,8 @@ impl TaskSpec for Note {
 }
 
 impl NormalTask for Note {
-    async fn run(self, context: &TaskCtx) -> Result<(), String> {
-        Journal::push(context, self.label);
+    async fn run(self, ctx: &TaskCtx) -> Result<(), String> {
+        Journal::push(ctx, self.label);
         Ok(())
     }
 }

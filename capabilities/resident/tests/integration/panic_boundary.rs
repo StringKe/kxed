@@ -146,7 +146,7 @@ async fn deactivation_construction_panic_is_observed_and_allows_reactivation() {
     assert_eq!(resident.call(Unit).await, Ok(Unit));
     assert_eq!(resident.stop().await, Ok(true));
     assert!(service.wait_drained(kxed_core::testing::EVENT_LIMIT).await);
-    assert_eq!(service.metrics_snapshot().deactivate_panic, 1);
+    assert_eq!(service.metrics_snapshot().deactivate_panic_total, 1);
     assert!(observed.tokens.lock().unwrap()[0].is_lost());
 
     assert_eq!(resident.call(Unit).await, Ok(Unit));

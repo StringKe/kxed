@@ -47,6 +47,33 @@ fn a_bare_and_a_with_setter_for_the_same_option_fail() {
 }
 
 #[test]
+fn a_closure_variant_beside_its_bare_operation_is_written_with_not_using() {
+    let source = [
+        "        impl $type {",
+        "            pub fn summarize(mut self) -> Self {",
+        "            pub fn summarize_using(mut self, text: impl $crate::IntoClosure<String>) -> Self {",
+        "            pub fn format_state_using(mut self, format: impl $crate::IntoClosure<String>) -> Self {",
+        "            pub fn options(mut self, options: Vec<SelectOption>) -> Self {",
+        "            pub fn options_with(mut self, options: impl IntoClosure<Vec<SelectOption>>) -> Self {",
+        "        }",
+        "impl TenantSwitcher {",
+        "    pub fn url_using(",
+        "        mut self,",
+        "        url: impl Fn(&TenantChoice) -> String + Send + Sync + 'static,",
+        "    ) -> Self {",
+        "    pub fn url(mut self, url: &str) -> Self {",
+        "}",
+    ];
+    assert_eq!(
+        check(&source),
+        [
+            "plugins/x/src/lib.rs:3: `summarize_using` and `summarize` (line 2) are one operation with and without a closure; name the closure variant `summarize_with`",
+            "plugins/x/src/lib.rs:13: `url` and `url_using` (line 9) are one operation with and without a closure; name the closure variant `url_with`",
+        ]
+    );
+}
+
+#[test]
 fn plugin_and_options_setters_use_with_and_registration_verbs_stay_bare() {
     let source = [
         "impl FlyDatabaseAccountPlugin {",

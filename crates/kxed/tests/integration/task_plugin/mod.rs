@@ -37,12 +37,11 @@ struct FacadeMap(u32);
 impl MapTask for FacadeMap {
     type Child = FacadeChild;
 
-    async fn map(self, context: &MapCtx<FacadeChild>) -> Result<(), String> {
-        context
-            .emit_child(ChildKey::new("one").unwrap(), FacadeChild(self.0))
+    async fn map(self, ctx: &MapCtx<FacadeChild>) -> Result<(), String> {
+        ctx.emit_child(ChildKey::new("one").unwrap(), FacadeChild(self.0))
             .await
             .map_err(|error| error.to_string())?;
-        context.seal().await.map_err(|error| error.to_string())
+        ctx.seal().await.map_err(|error| error.to_string())
     }
 }
 
@@ -53,17 +52,16 @@ struct FacadeReduce(u32);
 impl MapReduceTask for FacadeReduce {
     type Child = FacadeChild;
 
-    async fn map(&mut self, context: &MapCtx<FacadeChild>) -> Result<(), String> {
-        context
-            .emit_child(ChildKey::new("one").unwrap(), FacadeChild(self.0))
+    async fn map(&mut self, ctx: &MapCtx<FacadeChild>) -> Result<(), String> {
+        ctx.emit_child(ChildKey::new("one").unwrap(), FacadeChild(self.0))
             .await
             .map_err(|error| error.to_string())?;
-        context.seal().await.map_err(|error| error.to_string())
+        ctx.seal().await.map_err(|error| error.to_string())
     }
 
-    async fn reduce(self, context: &ReduceCtx<ChildOutcomeOf<FacadeChild>>) -> Result<u32, String> {
+    async fn reduce(self, ctx: &ReduceCtx<ChildOutcomeOf<FacadeChild>>) -> Result<u32, String> {
         let mut total = 0;
-        while let Some(child) = context.next().await.map_err(|error| error.to_string())? {
+        while let Some(child) = ctx.next().await.map_err(|error| error.to_string())? {
             if let TaskOutcome::Succeeded(value) = child.outcome.as_ref() {
                 total += *value;
             }

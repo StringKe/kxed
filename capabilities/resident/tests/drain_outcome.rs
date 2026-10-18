@@ -125,7 +125,7 @@ async fn drain_reports_deactivate_that_timed_out_or_panicked() {
     );
     assert!(!error.contains("budget exhausted"), "{error}");
     let snapshot = service.metrics_snapshot();
-    assert_eq!(snapshot.deactivate_panic, 1);
+    assert_eq!(snapshot.deactivate_panic_total, 1);
     assert_eq!(snapshot.deactivate_force_total, 1);
     assert_eq!(service.active(), 0);
     fabric.shutdown().await;

@@ -41,9 +41,9 @@ impl TaskSpec for LoggingTask {
 }
 
 impl NormalTask for LoggingTask {
-    async fn run(self, context: &TaskCtx) -> Result<u32, String> {
+    async fn run(self, ctx: &TaskCtx) -> Result<u32, String> {
         tracing::warn!(target: PROBE_TARGET, "inside the handler");
-        Ok(context.attempt())
+        Ok(ctx.attempt())
     }
 }
 

@@ -7,7 +7,7 @@ const CRON_OPTIONS_DIGEST_DOMAIN: &str = "kxed.task.cron.schedule-id.options.v2"
 impl TaskOptions {
     /// 同 payload、不同 `retry` / `timeout` / `idempotency_key` / `affinity` / 结果上限的两条计划
     /// 必须落到不同的 `CronScheduleId`，否则后一次的 options 会被幂等命中静默丢弃。
-    pub(crate) fn cron_identity_digest(&self) -> blake3::Hash {
+    pub(crate) fn cron_options_digest(&self) -> blake3::Hash {
         let mut hasher = blake3::Hasher::new_derive_key(CRON_OPTIONS_DIGEST_DOMAIN);
         match self.idempotency_key() {
             Some(key) => {

@@ -21,8 +21,8 @@ pub async fn sort_items(
 
 /// 首参写 `&AppCtx` 或完整路径都可以；参数名任意。
 #[dispatch]
-pub async fn through_name(context: &AppCtx, value: u32) -> std::result::Result<u32, AppErr> {
-    Ok(value + u32::from(context.state::<u32>().is_some()))
+pub async fn through_name(ctx: &AppCtx, value: u32) -> std::result::Result<u32, AppErr> {
+    Ok(value + u32::from(ctx.state::<u32>().is_some()))
 }
 
 #[dispatch]

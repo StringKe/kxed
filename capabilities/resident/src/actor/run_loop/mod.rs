@@ -94,7 +94,7 @@ pub(super) async fn active_loop<R: Resident>(
                 return DeactivateReason::Stopped;
             }
             Envelope::Notify { .. } if !guard.holds() => {
-                metrics.record_mailbox_dropped();
+                metrics.record_mailbox_drop();
                 return ownership_lost(shutdown);
             }
             Envelope::Call(pending) if !guard.holds() => {
@@ -104,7 +104,7 @@ pub(super) async fn active_loop<R: Resident>(
             // 调用方已超时或被取消：执行只会留下无人接收的副作用，还会让慢 handler
             // 把后面仍在等的调用一起拖到超时。
             Envelope::Call(pending) if pending.abandoned() => {
-                metrics.record_call_abandoned();
+                metrics.record_call_abandon();
             }
             Envelope::Notify { call, span, .. } => {
                 if run_notify::<R>(resident, call, ctx, call_timeout, metrics)

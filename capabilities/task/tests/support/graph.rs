@@ -51,7 +51,7 @@ impl TaskSpec for GraphChild {
 }
 
 impl NormalTask for GraphChild {
-    async fn run(self, context: &TaskCtx) -> Result<u8, String> {
+    async fn run(self, ctx: &TaskCtx) -> Result<u8, String> {
         match self.behavior {
             ChildBehavior::Ok(value) => Ok(value),
             ChildBehavior::Err => Err("child-error".to_owned()),
@@ -59,7 +59,7 @@ impl NormalTask for GraphChild {
                 gate(id).wait().await;
                 Ok(value)
             }
-            ChildBehavior::FailFirst(_value) if context.attempt() == 0 => Err("retry".to_owned()),
+            ChildBehavior::FailFirst(_value) if ctx.attempt() == 0 => Err("retry".to_owned()),
             ChildBehavior::FailFirst(value) => Ok(value),
             ChildBehavior::Panic => panic!("graph child panic"),
             ChildBehavior::Permanent => Err("permanent".to_owned()),
@@ -88,15 +88,14 @@ impl TaskSpec for MapPlan {
 impl MapTask for MapPlan {
     type Child = GraphChild;
 
-    async fn map(self, context: &MapCtx<GraphChild>) -> Result<(), String> {
+    async fn map(self, ctx: &MapCtx<GraphChild>) -> Result<(), String> {
         for (key, behavior) in self.children {
-            context
-                .emit_child(ChildKey::new(key).unwrap(), GraphChild { behavior })
+            ctx.emit_child(ChildKey::new(key).unwrap(), GraphChild { behavior })
                 .await
                 .map_err(|error| error.to_string())?;
         }
         if self.seal {
-            context.seal().await.map_err(|error| error.to_string())?;
+            ctx.seal().await.map_err(|error| error.to_string())?;
         }
         if self.fail_mapper {
             Err("mapper-error".to_owned())
@@ -137,15 +136,14 @@ impl TaskSpec for ReducePlan {
 impl MapReduceTask for ReducePlan {
     type Child = GraphChild;
 
-    async fn map(&mut self, context: &MapCtx<GraphChild>) -> Result<(), String> {
+    async fn map(&mut self, ctx: &MapCtx<GraphChild>) -> Result<(), String> {
         for (key, behavior) in self.children.clone() {
-            context
-                .emit_child(ChildKey::new(key).unwrap(), GraphChild { behavior })
+            ctx.emit_child(ChildKey::new(key).unwrap(), GraphChild { behavior })
                 .await
                 .map_err(|error| error.to_string())?;
         }
         if self.seal {
-            context.seal().await.map_err(|error| error.to_string())?;
+            ctx.seal().await.map_err(|error| error.to_string())?;
         }
         if self.fail_mapper {
             Err("mapper-error".to_owned())
@@ -156,12 +154,12 @@ impl MapReduceTask for ReducePlan {
 
     async fn reduce(
         self,
-        context: &ReduceCtx<kxed_task::ChildOutcomeOf<GraphChild>>,
+        ctx: &ReduceCtx<kxed_task::ChildOutcomeOf<GraphChild>>,
     ) -> Result<ReduceSummary, String> {
         REDUCE_CALLS.fetch_add(1, Ordering::AcqRel);
         let mut keys = Vec::new();
         let mut states = Vec::new();
-        while let Some(child) = context.next().await.map_err(|error| error.to_string())? {
+        while let Some(child) = ctx.next().await.map_err(|error| error.to_string())? {
             keys.push(child.child_key.to_string());
             let state = match child.outcome.as_ref() {
                 kxed_task::TaskOutcome::Succeeded(_) => "ok",
@@ -235,19 +233,16 @@ impl TaskSpec for DuplicateMap {
 impl MapTask for DuplicateMap {
     type Child = CountingChild;
 
-    async fn map(self, context: &MapCtx<CountingChild>) -> Result<(), String> {
+    async fn map(self, ctx: &MapCtx<CountingChild>) -> Result<(), String> {
         let key = ChildKey::new("same").unwrap();
-        context
-            .emit_child(key.clone(), CountingChild(1))
-            .await
-            .unwrap();
+        ctx.emit_child(key.clone(), CountingChild(1)).await.unwrap();
         if matches!(
-            context.emit_child(key, CountingChild(2)).await,
+            ctx.emit_child(key, CountingChild(2)).await,
             Err(kxed_task::MapEmitError::DuplicateKey(_))
         ) {
             DUPLICATE_RESULT.store(1, Ordering::Release);
         }
-        context.seal().await.unwrap();
+        ctx.seal().await.unwrap();
         Ok(())
     }
 }

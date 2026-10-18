@@ -170,4 +170,5 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("RangePicker::disable_start_if", "RangePicker::disabled_start_if", "sdui-disabled-wording"),
     ("RangePicker::disable_end_if", "RangePicker::disabled_end_if", "sdui-disabled-wording"),
     ("Textarea::disable_grammarly", "Textarea::without_grammarly", "sdui-disabled-wording"),
+    ("summarize_using", "summarize_with", "sdui-summarize-with"),
 ];

@@ -34,11 +34,11 @@ impl TaskSpec for ProcessTask {
 }
 
 impl NormalTask for ProcessTask {
-    async fn run(self, context: &TaskCtx) -> Result<u32, String> {
-        let state = context.app().state::<HostState>().unwrap();
-        append(&state.log, &format!("started:{}", context.id()));
+    async fn run(self, ctx: &TaskCtx) -> Result<u32, String> {
+        let state = ctx.app().state::<HostState>().unwrap();
+        append(&state.log, &format!("started:{}", ctx.id()));
         tokio::time::sleep(Duration::from_millis(self.delay_millis)).await;
-        append(&state.log, &format!("finished:{}", context.id()));
+        append(&state.log, &format!("finished:{}", ctx.id()));
         Ok(state.host)
     }
 }

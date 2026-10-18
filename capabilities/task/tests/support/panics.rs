@@ -22,11 +22,8 @@ impl TaskSpec for Child {
 }
 
 impl NormalTask for Child {
-    async fn run(self, context: &TaskCtx) -> Result<u8, String> {
-        assert!(
-            context.attempt() >= self.failures,
-            "intentional child panic"
-        );
+    async fn run(self, ctx: &TaskCtx) -> Result<u8, String> {
+        assert!(ctx.attempt() >= self.failures, "intentional child panic");
         Ok(1)
     }
 }
@@ -57,29 +54,28 @@ impl TaskSpec for Graph {
 impl MapReduceTask for Graph {
     type Child = Child;
 
-    fn map(&mut self, context: &MapCtx<Child>) -> impl Future<Output = Result<(), String>> + Send {
+    fn map(&mut self, ctx: &MapCtx<Child>) -> impl Future<Output = Result<(), String>> + Send {
         assert!(
             self.0 != PanicAt::MapConstruction,
             "intentional map construction panic"
         );
         async move {
             assert!(self.0 != PanicAt::MapPoll, "intentional map poll panic");
-            context
-                .emit_child(
-                    ChildKey::new("one").unwrap(),
-                    Child {
-                        failures: if self.0 == PanicAt::Child { 2 } else { 0 },
-                    },
-                )
-                .await
-                .map_err(|error| error.to_string())?;
-            context.seal().await.map_err(|error| error.to_string())
+            ctx.emit_child(
+                ChildKey::new("one").unwrap(),
+                Child {
+                    failures: if self.0 == PanicAt::Child { 2 } else { 0 },
+                },
+            )
+            .await
+            .map_err(|error| error.to_string())?;
+            ctx.seal().await.map_err(|error| error.to_string())
         }
     }
 
     fn reduce(
         self,
-        context: &ReduceCtx<ChildOutcomeOf<Child>>,
+        ctx: &ReduceCtx<ChildOutcomeOf<Child>>,
     ) -> impl Future<Output = Result<u8, String>> + Send {
         assert!(
             self.0 != PanicAt::ReduceConstruction,
@@ -91,7 +87,7 @@ impl MapReduceTask for Graph {
                 "intentional reduce poll panic"
             );
             let mut sum = 0;
-            while let Some(child) = context.next().await.map_err(|error| error.to_string())? {
+            while let Some(child) = ctx.next().await.map_err(|error| error.to_string())? {
                 let TaskOutcome::Succeeded(value) = child.outcome.as_ref() else {
                     return Err("child failed".into());
                 };

@@ -152,20 +152,20 @@ pub(crate) struct ResidentMetrics {
     activate: [AtomicU64; 5],
     activate_reject: [AtomicU64; 5],
     deactivate: [AtomicU64; 6],
-    deactivate_forced: AtomicU64,
+    deactivate_force: AtomicU64,
     deactivate_panic: AtomicU64,
     call: [AtomicU64; 15],
     handle: [[AtomicU64; 6]; 2],
     mailbox_reject: [AtomicU64; 4],
-    mailbox_dropped: AtomicU64,
-    notify_forwarded: AtomicU64,
-    notify_dropped: [AtomicU64; 8],
-    superseded: AtomicU64,
+    mailbox_drop: AtomicU64,
+    notify_forward: AtomicU64,
+    notify_drop: [AtomicU64; 8],
+    supersede: AtomicU64,
     redirect: AtomicU64,
     release: [AtomicU64; 4],
     call_from_event: AtomicU64,
-    call_retried: AtomicU64,
-    call_abandoned: AtomicU64,
+    call_retry: AtomicU64,
+    call_abandon: AtomicU64,
     tick: AtomicU64,
     tick_error: AtomicU64,
     tick_clock: PhaseClock,
@@ -207,8 +207,8 @@ impl ResidentMetrics {
         self.deactivate[render::deactivate_index(reason)].fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn record_deactivate_forced(&self) {
-        self.deactivate_forced.fetch_add(1, Ordering::Relaxed);
+    pub fn record_deactivate_force(&self) {
+        self.deactivate_force.fetch_add(1, Ordering::Relaxed);
     }
 
     /// `deactivate` 里 panic 掉的收尾没有任何调用方能观察到：调用方早就拿到了
@@ -220,7 +220,7 @@ impl ResidentMetrics {
 
     /// 被 `deactivate_timeout` 取消或 panic 的收尾总数，状态都可能没落盘。
     pub(crate) fn deactivate_unfinished(&self) -> u64 {
-        self.deactivate_forced.load(Ordering::Relaxed)
+        self.deactivate_force.load(Ordering::Relaxed)
             + self.deactivate_panic.load(Ordering::Relaxed)
     }
 
@@ -237,22 +237,22 @@ impl ResidentMetrics {
         self.mailbox_reject[render::mailbox_reject_index(reason)].fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn record_mailbox_dropped(&self) {
-        self.mailbox_dropped.fetch_add(1, Ordering::Relaxed);
+    pub fn record_mailbox_drop(&self) {
+        self.mailbox_drop.fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn record_notify_forwarded(&self) {
-        self.notify_forwarded.fetch_add(1, Ordering::Relaxed);
+    pub fn record_notify_forward(&self) {
+        self.notify_forward.fetch_add(1, Ordering::Relaxed);
     }
 
     /// 接收侧无法把一条 notify 交给本机 actor 时的唯一自增点：notify 是
     /// at-most-once，这里是它「丢了」的全部可观测证据。
-    pub fn record_notify_dropped(&self, reason: NotifyDropReason) {
-        self.notify_dropped[render::notify_drop_index(reason)].fetch_add(1, Ordering::Relaxed);
+    pub fn record_notify_drop(&self, reason: NotifyDropReason) {
+        self.notify_drop[render::notify_drop_index(reason)].fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn record_superseded(&self) {
-        self.superseded.fetch_add(1, Ordering::Relaxed);
+    pub fn record_supersede(&self) {
+        self.supersede.fetch_add(1, Ordering::Relaxed);
     }
 
     /// `ResidentRef::call` 收到 `NotOwner` 或发送前拒绝、且选路后视图已变而重新 `route` 时的唯一自增点；
@@ -271,14 +271,14 @@ impl ResidentMetrics {
     /// `ResidentRef` 在 `Unavailable` / `Busy` 上自动重试一次的自增点：重试是
     /// 框架行为，调用方看不见，没有这个计数就无法把「放置面抖动」与「调用面
     /// 稳定」区分开。
-    pub fn record_call_retried(&self) {
-        self.call_retried.fetch_add(1, Ordering::Relaxed);
+    pub fn record_call_retry(&self) {
+        self.call_retry.fetch_add(1, Ordering::Relaxed);
     }
 
     /// 出队时调用方已放弃等待、因此没有交给 handler 的 Call；它与 `call_total{outcome="timeout"}`
     /// 的差值说明超时发生在排队而不是执行里。
-    pub fn record_call_abandoned(&self) {
-        self.call_abandoned.fetch_add(1, Ordering::Relaxed);
+    pub fn record_call_abandon(&self) {
+        self.call_abandon.fetch_add(1, Ordering::Relaxed);
     }
 
     /// tick 期间 actor 不处理邮箱也不做空闲回收，卡住的 tick 只能从在途数与累计耗时上看出来。

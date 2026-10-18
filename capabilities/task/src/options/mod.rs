@@ -3,7 +3,7 @@ use crate::TaskAffinity;
 use crate::TaskSpec;
 use std::time::{Duration, SystemTime};
 
-mod cron_identity;
+mod cron_digest;
 mod error;
 mod idempotency_key;
 mod priority;

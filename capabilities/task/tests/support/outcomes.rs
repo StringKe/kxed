@@ -69,11 +69,11 @@ impl TaskSpec for FlakyTask {
 }
 
 impl NormalTask for FlakyTask {
-    async fn run(self, context: &TaskCtx) -> Result<u32, String> {
-        if context.attempt() < self.fail_before {
-            Err(format!("attempt {}", context.attempt()))
+    async fn run(self, ctx: &TaskCtx) -> Result<u32, String> {
+        if ctx.attempt() < self.fail_before {
+            Err(format!("attempt {}", ctx.attempt()))
         } else {
-            Ok(context.attempt())
+            Ok(ctx.attempt())
         }
     }
 }

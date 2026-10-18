@@ -85,22 +85,21 @@ impl TaskSpec for GraphProbe {
 impl MapReduceTask for GraphProbe {
     type Child = Probe;
 
-    async fn map(&mut self, context: &MapCtx<Probe>) -> Result<(), String> {
+    async fn map(&mut self, ctx: &MapCtx<Probe>) -> Result<(), String> {
         if self.stage == Stage::Mapper {
             observed(self.id).wait_then_apply().await;
         }
-        context
-            .emit_child(
-                ChildKey::new("child").unwrap(),
-                Probe {
-                    id: self.id,
-                    wait: self.stage == Stage::Child,
-                    record: false,
-                },
-            )
-            .await
-            .map_err(|error| error.to_string())?;
-        context.seal().await.map_err(|error| error.to_string())
+        ctx.emit_child(
+            ChildKey::new("child").unwrap(),
+            Probe {
+                id: self.id,
+                wait: self.stage == Stage::Child,
+                record: false,
+            },
+        )
+        .await
+        .map_err(|error| error.to_string())?;
+        ctx.seal().await.map_err(|error| error.to_string())
     }
 
     async fn reduce(self, _: &ReduceCtx<ChildOutcomeOf<Probe>>) -> Result<u64, String> {

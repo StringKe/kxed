@@ -47,7 +47,7 @@ pub fn cron_and_ids(data: &[u8]) -> bool {
     let reloaded =
         CronSchedule::parse_stored(persisted.as_str()).expect("a persisted schedule parses");
     assert_eq!(reloaded.normalized(), persisted.normalized());
-    let _ = schedule.persisted_identity();
+    let _ = schedule.persisted_expression();
     let _ = schedule.literal_expansion();
     let _ = schedule.shadows_crontab();
     let start = SystemTime::UNIX_EPOCH + Duration::from_secs(1_790_000_000);

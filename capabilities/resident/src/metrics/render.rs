@@ -91,7 +91,7 @@ impl ResidentMetrics {
         write_counter(
             &mut output,
             "kxed_resident_deactivate_force_total",
-            self.deactivate_forced.load(Ordering::Relaxed),
+            self.deactivate_force.load(Ordering::Relaxed),
         );
         write_counter(
             &mut output,
@@ -116,24 +116,24 @@ impl ResidentMetrics {
         write_counter(
             &mut output,
             "kxed_resident_mailbox_drop_total",
-            self.mailbox_dropped.load(Ordering::Relaxed),
+            self.mailbox_drop.load(Ordering::Relaxed),
         );
         write_counter(
             &mut output,
             "kxed_resident_notify_forward_total",
-            self.notify_forwarded.load(Ordering::Relaxed),
+            self.notify_forward.load(Ordering::Relaxed),
         );
         write_single_labeled(
             &mut output,
             "kxed_resident_notify_drop_total",
             "reason",
             &NOTIFY_DROP_REASONS,
-            &self.notify_dropped,
+            &self.notify_drop,
         );
         write_counter(
             &mut output,
             "kxed_resident_supersede_total",
-            self.superseded.load(Ordering::Relaxed),
+            self.supersede.load(Ordering::Relaxed),
         );
         write_counter(
             &mut output,
@@ -155,12 +155,12 @@ impl ResidentMetrics {
         write_counter(
             &mut output,
             "kxed_resident_call_retry_total",
-            self.call_retried.load(Ordering::Relaxed),
+            self.call_retry.load(Ordering::Relaxed),
         );
         write_counter(
             &mut output,
             "kxed_resident_call_abandon_total",
-            self.call_abandoned.load(Ordering::Relaxed),
+            self.call_abandon.load(Ordering::Relaxed),
         );
         write_counter(
             &mut output,

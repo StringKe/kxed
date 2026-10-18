@@ -70,8 +70,8 @@ impl ResidentMetrics {
             deactivate_interrupted: self.deactivate
                 [render::deactivate_index(DeactivateReason::Interrupted)]
             .load(Ordering::Relaxed),
-            deactivate_force_total: self.deactivate_forced.load(Ordering::Relaxed),
-            deactivate_panic: self.deactivate_panic.load(Ordering::Relaxed),
+            deactivate_force_total: self.deactivate_force.load(Ordering::Relaxed),
+            deactivate_panic_total: self.deactivate_panic.load(Ordering::Relaxed),
             call_ok: self.call[render::call_index(CallOutcome::Ok)].load(Ordering::Relaxed),
             call_unavailable: self.call[render::call_index(CallOutcome::Unavailable)]
                 .load(Ordering::Relaxed),
@@ -106,26 +106,26 @@ impl ResidentMetrics {
             mailbox_reject_remote_calls: self.mailbox_reject
                 [render::mailbox_reject_index(MailboxRejectReason::RemoteCalls)]
             .load(Ordering::Relaxed),
-            mailbox_drop_total: self.mailbox_dropped.load(Ordering::Relaxed),
-            notify_forward_total: self.notify_forwarded.load(Ordering::Relaxed),
-            notify_drop_relocated: self.notify_dropped
+            mailbox_drop_total: self.mailbox_drop.load(Ordering::Relaxed),
+            notify_forward_total: self.notify_forward.load(Ordering::Relaxed),
+            notify_drop_relocated: self.notify_drop
                 [render::notify_drop_index(NotifyDropReason::Relocated)]
             .load(Ordering::Relaxed),
-            notify_drop_forward_failed: self.notify_dropped
+            notify_drop_forward_failed: self.notify_drop
                 [render::notify_drop_index(NotifyDropReason::ForwardFailed)]
             .load(Ordering::Relaxed),
-            notify_drop_capacity: self.notify_dropped
+            notify_drop_capacity: self.notify_drop
                 [render::notify_drop_index(NotifyDropReason::Capacity)]
             .load(Ordering::Relaxed),
-            notify_drop_bootstrapping: self.notify_dropped
+            notify_drop_bootstrapping: self.notify_drop
                 [render::notify_drop_index(NotifyDropReason::Bootstrapping)]
             .load(Ordering::Relaxed),
             notify_drop_total: self
-                .notify_dropped
+                .notify_drop
                 .iter()
                 .map(|slot| slot.load(Ordering::Relaxed))
                 .sum(),
-            supersede_total: self.superseded.load(Ordering::Relaxed),
+            supersede_total: self.supersede.load(Ordering::Relaxed),
             redirect_total: self.redirect.load(Ordering::Relaxed),
             release_released: self.release[render::release_index(ReleaseOutcome::Released)]
                 .load(Ordering::Relaxed),
@@ -136,19 +136,19 @@ impl ResidentMetrics {
             release_busy: self.release[render::release_index(ReleaseOutcome::Busy)]
                 .load(Ordering::Relaxed),
             call_from_event_total: self.call_from_event.load(Ordering::Relaxed),
-            call_retry_total: self.call_retried.load(Ordering::Relaxed),
-            call_abandon_total: self.call_abandoned.load(Ordering::Relaxed),
+            call_retry_total: self.call_retry.load(Ordering::Relaxed),
+            call_abandon_total: self.call_abandon.load(Ordering::Relaxed),
             tick_total: self.tick.load(Ordering::Relaxed),
             tick_error_total: self.tick_error.load(Ordering::Relaxed),
-            tick_in_flight: self.tick_clock.inflight(),
+            tick_in_flight: self.tick_clock.in_flight(),
             tick_nanos_total: self.tick_clock.nanos(),
-            activate_in_flight: self.activate_clock.inflight(),
+            activate_in_flight: self.activate_clock.in_flight(),
             activate_nanos_total: self.activate_clock.nanos(),
-            handle_call_in_flight: call_clock.inflight(),
+            handle_call_in_flight: call_clock.in_flight(),
             handle_call_nanos_total: call_clock.nanos(),
-            handle_notify_in_flight: notify_clock.inflight(),
+            handle_notify_in_flight: notify_clock.in_flight(),
             handle_notify_nanos_total: notify_clock.nanos(),
-            deactivate_in_flight: self.deactivate_clock.inflight(),
+            deactivate_in_flight: self.deactivate_clock.in_flight(),
             deactivate_nanos_total: self.deactivate_clock.nanos(),
         }
     }
@@ -179,7 +179,7 @@ pub struct ResidentMetricsSnapshot {
     pub deactivate_superseded: u64,
     pub deactivate_interrupted: u64,
     pub deactivate_force_total: u64,
-    pub deactivate_panic: u64,
+    pub deactivate_panic_total: u64,
     pub call_ok: u64,
     pub call_unavailable: u64,
     pub call_busy: u64,

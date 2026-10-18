@@ -27,25 +27,24 @@ impl TaskSpec for GatedGraph {
 impl MapReduceTask for GatedGraph {
     type Child = Probe;
 
-    async fn map(&mut self, context: &MapCtx<Probe>) -> Result<(), String> {
+    async fn map(&mut self, ctx: &MapCtx<Probe>) -> Result<(), String> {
         for ordinal in 0..4 {
-            context
-                .emit_child(
-                    ChildKey::new(ordinal.to_string()).unwrap(),
-                    Probe {
-                        wait: true,
-                        failures: 0,
-                    },
-                )
-                .await
-                .map_err(|error| error.to_string())?;
+            ctx.emit_child(
+                ChildKey::new(ordinal.to_string()).unwrap(),
+                Probe {
+                    wait: true,
+                    failures: 0,
+                },
+            )
+            .await
+            .map_err(|error| error.to_string())?;
         }
-        context.seal().await.map_err(|error| error.to_string())
+        ctx.seal().await.map_err(|error| error.to_string())
     }
 
-    async fn reduce(self, context: &ReduceCtx<ChildOutcomeOf<Probe>>) -> Result<u32, String> {
+    async fn reduce(self, ctx: &ReduceCtx<ChildOutcomeOf<Probe>>) -> Result<u32, String> {
         let mut count = 0;
-        while let Some(child) = context.next().await.map_err(|error| error.to_string())? {
+        while let Some(child) = ctx.next().await.map_err(|error| error.to_string())? {
             if child.child_key.as_str() != count.to_string()
                 || !matches!(child.outcome.as_ref(), TaskOutcome::Succeeded(_))
             {

@@ -95,7 +95,7 @@ fn spawn_after_priming(
         if !primed {
             owned
                 .metrics()
-                .record_notify_dropped(NotifyDropReason::Bootstrapping);
+                .record_notify_drop(NotifyDropReason::Bootstrapping);
             return;
         }
         let outcome = entry.erased.notify(owned.clone(), frame.id, frame.call);
@@ -132,10 +132,10 @@ fn forward(
             result = forward => result.map_err(|_| ()),
         };
         match outcome {
-            Ok(()) => owned.metrics().record_notify_forwarded(),
+            Ok(()) => owned.metrics().record_notify_forward(),
             Err(()) => owned
                 .metrics()
-                .record_notify_dropped(NotifyDropReason::ForwardFailed),
+                .record_notify_drop(NotifyDropReason::ForwardFailed),
         }
     });
     if spawned {
@@ -163,7 +163,7 @@ where
 }
 
 fn drop(service: &ResidentService, reason: NotifyDropReason) -> Result<(), Reject> {
-    service.metrics().record_notify_dropped(reason);
+    service.metrics().record_notify_drop(reason);
     Err(match reason {
         // Fabric 在 handler 之前已回 ack，Reject 不回到发送方，只进接收侧 warn
         // 日志与 inbound drop 计数；这里区分容量与路由只为日志可读。

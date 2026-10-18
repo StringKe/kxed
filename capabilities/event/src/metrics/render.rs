@@ -128,7 +128,7 @@ fn render_handlers(output: &mut String, handlers: &HashMap<&'static str, Handler
         "Event handler invocations currently running, by Event name.",
     );
     for (name, counters) in handlers {
-        let value = counters.inflight.load(Ordering::Relaxed);
+        let value = counters.in_flight.load(Ordering::Relaxed);
         let _ = writeln!(
             output,
             "kxed_event_handler_in_flight{{name=\"{name}\"}} {value}"

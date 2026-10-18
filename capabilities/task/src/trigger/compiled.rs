@@ -176,7 +176,7 @@ mod tests {
     }
 
     #[test]
-    fn zone_is_part_of_the_schedule_identity() {
+    fn zone_is_part_of_the_persisted_expression() {
         let plain = CronSchedule::parse("0 9 * * *").unwrap();
         let zoned = CronSchedule::parse("CRON_TZ=asia/shanghai   0 9 * * *").unwrap();
         assert_eq!(zoned.time_zone(), Some("Asia/Shanghai"));
@@ -189,9 +189,9 @@ mod tests {
             zoned.normalized()
         );
         assert!(!zoned.same_occurrences(&plain));
-        assert_ne!(zoned.persisted_identity(), plain.persisted_identity());
+        assert_ne!(zoned.persisted_expression(), plain.persisted_expression());
         assert_eq!(
-            zoned.persisted_identity(),
+            zoned.persisted_expression(),
             "CRON_TZ=Asia/Shanghai 0 0 9 * * * *"
         );
         assert!(!zoned.shadows_crontab());

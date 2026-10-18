@@ -27,12 +27,12 @@ impl TaskSpec for BatchPlan {
 impl MapTask for BatchPlan {
     type Child = GraphChild;
 
-    async fn map(self, context: &MapCtx<GraphChild>) -> Result<(), String> {
+    async fn map(self, ctx: &MapCtx<GraphChild>) -> Result<(), String> {
         for (keys, expected) in self.steps {
             let children = keys
                 .iter()
                 .map(|key| (ChildKey::new(key.as_str()).unwrap(), GraphChild::ok(1)));
-            let observed = context
+            let observed = ctx
                 .emit_children(children)
                 .await
                 .err()
@@ -41,7 +41,7 @@ impl MapTask for BatchPlan {
                 return Err(format!("{keys:?}: expected {expected:?}, got {observed:?}"));
             }
         }
-        context.seal().await.map_err(|error| error.to_string())
+        ctx.seal().await.map_err(|error| error.to_string())
     }
 }
 

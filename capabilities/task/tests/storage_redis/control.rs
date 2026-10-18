@@ -1,7 +1,7 @@
 //! Redis 专有的控制面落点：互斥占用随结算从 `:exclusive` 删除，到期的控制行在读取时从 `:control` 与 `:control:until` 一并清掉。
-//! 与 SQL 共用的行为在 `store_contract::{exclusive, control}` 里证明。
+//! 与 SQL 共用的行为在 `storage_contract::{exclusive, control}` 里证明。
 
-use crate::store_contract::RETENTION;
+use crate::storage_contract::RETENTION;
 use crate::support::{admission, claim, until_async, Fixture};
 use fred::interfaces::LuaInterface;
 use kxed_task::storage::{

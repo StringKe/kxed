@@ -111,7 +111,7 @@ impl<'a, R: Resident> Target<'a, R> {
                 return Err(error);
             };
             call = returned;
-            self.service.metrics().record_call_retried();
+            self.service.metrics().record_call_retry();
             // 退避本身就是一次让出：watch loop 因此有机会在下一次尝试之前把新
             // 视图算完并发布，否则重试只是同一份陈旧快照上的重复失败。
             tokio::time::sleep(backoff).await;

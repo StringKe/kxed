@@ -18,7 +18,7 @@ pub(crate) fn derive_schedule_id_parts(
     hasher.update(&(normalized.len() as u64).to_be_bytes());
     hasher.update(normalized.as_bytes());
     hasher.update(blake3::hash(payload).as_bytes());
-    hasher.update(options.cron_identity_digest().as_bytes());
+    hasher.update(options.cron_options_digest().as_bytes());
     let digest = hasher.finalize();
     let mut bytes = [0_u8; 16];
     bytes.copy_from_slice(&digest.as_bytes()[..16]);

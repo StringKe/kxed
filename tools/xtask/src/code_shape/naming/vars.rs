@@ -49,7 +49,7 @@ const TEST_ROOTS: &[&str] = &[
 /// span 宏与经 `kxed_core::trace::instrument(parent, name)` 交给 facade 的远端父 span。
 const SPAN_CALLS: &[&str] = &["span!(", "trace::instrument("];
 /// 名字前面的 `parent:`、`Level::INFO,` 最多占这么多行。
-const SPAN_LINES: usize = 3;
+pub(super) const SPAN_LINES: usize = 3;
 
 /// 单下划线的 `KXED_<X>_TEST_..` 与 `KXED_<X>_BENCH_..` 把域写在了前面，gate 按 `KXED_TEST_` 前缀清除变量时清不到。
 pub(super) fn env_failures(name: &str, lines: &[&str]) -> Vec<String> {
@@ -152,7 +152,7 @@ pub(super) fn span_failures(name: &str, lines: &[&str]) -> Vec<String> {
     failures
 }
 
-fn span_name(arguments: &str) -> Option<&str> {
+pub(super) fn span_name(arguments: &str) -> Option<&str> {
     let mut rest = arguments;
     loop {
         let (before, after) = rest.split_once('"')?;

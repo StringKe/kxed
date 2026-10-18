@@ -1,6 +1,6 @@
-//! 同一个配置项只有一种 setter 写法：同一个 impl 里不能既有返回 `Self` 或 `Result<Self, _>` 的公开 `x(self, ..)` 又有 `with_x(self, ..)`；
-//! `*Plugin`、`*Options`、`*Service` 与 `*Store` 的 inherent impl 里消耗 `self` 的配置项只写 `with_x`，登记业务组件的动词见例外。
-//! 裸名与 `with_` 各自的适用范围见 `docs/NAMING.md` 第 3 节；同名 getter 不返回 `Self`，不算第二种写法。
+//! 同一个配置项只有一种 setter 写法：同一个 impl 里不能既有返回 `Self` 或 `Result<Self, _>` 的公开 `x(self, ..)` 又有 `with_x(self, ..)`，
+//! 有裸名 `x` 时收闭包的变体写 `x_with` 不写 `x_using`；`*Plugin`、`*Options`、`*Service` 与 `*Store` 的 inherent impl 里消耗 `self`
+//! 的配置项只写 `with_x`，登记业务组件的动词见例外。适用范围见 `docs/NAMING.md` 第 3 节；同名 getter 不返回 `Self`，不算第二种写法。
 
 use super::exceptions::PLUGIN_REGISTRATIONS;
 use super::identifier;
@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 const PUBLIC: &[&str] = &["pub fn ", "pub const fn "];
 const PREFIX: &str = "with_";
 const NEGATED: &str = "without_";
+const USING: &str = "_using";
 /// 这些后缀的类型是 plugin、service、存储与按次传入的选项包。
 const WITH_ONLY: &[&str] = &["Plugin", "Options", "Service", "Store"];
 /// 失败构造器 `with_x(l)?` 也是 setter，返回 `Result<Self, _>`。
@@ -40,6 +41,12 @@ pub(super) fn failures(name: &str, lines: &[&str]) -> Vec<String> {
         };
         if let Some(line) = setters.get(other.as_str()) {
             failures.push(format!("{name}:{}: `{setter}` and `{other}` (line {line}) set the same option; keep one setter, bare in fluent DSL and components, `with_` in plugins, services, options and query values", index + 1));
+        }
+        let bare = setter.strip_suffix(USING).unwrap_or(setter);
+        let using = format!("{bare}{USING}");
+        let paired = if bare == setter { using.as_str() } else { bare };
+        if let Some(line) = setters.get(paired) {
+            failures.push(format!("{name}:{}: `{setter}` and `{paired}` (line {line}) are one operation with and without a closure; name the closure variant `{bare}_with`", index + 1));
         }
         setters.insert(setter, index + 1);
     }

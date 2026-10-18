@@ -39,8 +39,8 @@ impl TaskSpec for Fated {
 }
 
 impl NormalTask for Fated {
-    async fn run(self, context: &TaskCtx) -> Result<(), String> {
-        let cure = context.app().state::<Cure>().expect("cure state");
+    async fn run(self, ctx: &TaskCtx) -> Result<(), String> {
+        let cure = ctx.app().state::<Cure>().expect("cure state");
         if cure.0.load(Ordering::Acquire) {
             return Ok(());
         }

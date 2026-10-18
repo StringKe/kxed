@@ -119,7 +119,7 @@ fn retry_policy_bounds_are_reported_by_validate_like_the_other_builders() {
 }
 
 #[test]
-fn cron_identity_separates_the_retry_tier() {
+fn the_cron_options_digest_separates_the_retry_tier() {
     let base = TaskOptions::default().with_max_result(128);
     let fixed = base
         .clone()
@@ -127,10 +127,10 @@ fn cron_identity_separates_the_retry_tier() {
     let idempotent = base
         .clone()
         .with_retry(RetryPolicy::fixed(3, Duration::from_secs(1)).idempotent());
-    assert_eq!(fixed.cron_identity_digest(), fixed.cron_identity_digest());
+    assert_eq!(fixed.cron_options_digest(), fixed.cron_options_digest());
     assert_ne!(
-        fixed.cron_identity_digest(),
-        idempotent.cron_identity_digest()
+        fixed.cron_options_digest(),
+        idempotent.cron_options_digest()
     );
-    assert_ne!(base.cron_identity_digest(), fixed.cron_identity_digest());
+    assert_ne!(base.cron_options_digest(), fixed.cron_options_digest());
 }

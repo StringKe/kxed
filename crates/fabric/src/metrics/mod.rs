@@ -68,7 +68,7 @@ pub struct Metrics {
     pub(crate) ask_cancel_queue_reject: AtomicU64,
     pub(crate) ask_cancel_tombstone_evicted: AtomicU64,
     pub(crate) ack_in_flight: AtomicU64,
-    /// ask 表满而被拒绝的 ask 数：inflight gauge 停在上限时只有它能说明拒绝了多少。
+    /// ask 表满而被拒绝的 ask 数：in_flight gauge 停在上限时只有它能说明拒绝了多少。
     pub(crate) ask_table_full: AtomicU64,
     pub(crate) ack_table_full: AtomicU64,
     /// 单个 peer 用满 ask 份额而被拒绝的 ask 数，与全表满区分：慢 owner 只会触发这一个。

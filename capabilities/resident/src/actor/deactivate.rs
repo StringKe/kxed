@@ -36,7 +36,7 @@ pub(super) async fn run_deactivate<R: Resident>(
             }
         }
         Err(_elapsed) => {
-            metrics.record_deactivate_forced();
+            metrics.record_deactivate_force();
             if let Some(suppressed) = metrics.admit_owner_log(name, OwnerLog::DeactivateForced) {
                 tracing::warn!(
                     resident = name,

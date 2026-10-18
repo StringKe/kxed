@@ -85,9 +85,9 @@ impl Held {
 
 #[task(max_input = 2_112, max_result = 64_000)]
 impl NormalTask for Held {
-    async fn run(self, context: &TaskCtx) -> Result<u64, String> {
+    async fn run(self, ctx: &TaskCtx) -> Result<u64, String> {
         let _running = Running::enter(self.root);
-        context.cancelled().await;
+        ctx.cancelled().await;
         Ok(self.padding.len() as u64)
     }
 }
@@ -115,14 +115,13 @@ pub(super) struct Fanout {
 impl MapTask for Fanout {
     type Child = Tiny;
 
-    async fn map(self, context: &MapCtx<Tiny>) -> Result<(), String> {
+    async fn map(self, ctx: &MapCtx<Tiny>) -> Result<(), String> {
         for index in 0..self.children {
-            context
-                .emit_child(key(index)?, Tiny { root: self.root })
+            ctx.emit_child(key(index)?, Tiny { root: self.root })
                 .await
                 .map_err(|error| error.to_string())?;
         }
-        context.seal().await.map_err(|error| error.to_string())
+        ctx.seal().await.map_err(|error| error.to_string())
     }
 }
 
@@ -136,14 +135,13 @@ pub(super) struct Heavy {
 impl MapTask for Heavy {
     type Child = Held;
 
-    async fn map(self, context: &MapCtx<Held>) -> Result<(), String> {
+    async fn map(self, ctx: &MapCtx<Held>) -> Result<(), String> {
         for index in 0..self.children {
             let child = Held {
                 root: self.root,
                 padding: Bytes::from(vec![7; Held::PADDING]),
             };
-            context
-                .emit_child(key(index)?, child)
+            ctx.emit_child(key(index)?, child)
                 .await
                 .map_err(|error| error.to_string())?;
         }
@@ -160,17 +158,16 @@ pub(super) struct Spread {
 impl MapTask for Spread {
     type Child = Wide;
 
-    async fn map(self, context: &MapCtx<Wide>) -> Result<(), String> {
-        context
-            .emit_child(
-                key(0)?,
-                Wide {
-                    hold_ms: self.hold_ms,
-                },
-            )
-            .await
-            .map_err(|error| error.to_string())?;
-        context.seal().await.map_err(|error| error.to_string())
+    async fn map(self, ctx: &MapCtx<Wide>) -> Result<(), String> {
+        ctx.emit_child(
+            key(0)?,
+            Wide {
+                hold_ms: self.hold_ms,
+            },
+        )
+        .await
+        .map_err(|error| error.to_string())?;
+        ctx.seal().await.map_err(|error| error.to_string())
     }
 }
 

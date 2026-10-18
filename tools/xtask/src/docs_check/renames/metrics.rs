@@ -106,4 +106,5 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("ResidentMetricsSnapshot::mailbox_dropped", "ResidentMetricsSnapshot::mailbox_drop_total", "resident-snapshot-counter-fields"),
     ("ResidentMetricsSnapshot::notify_forwarded", "ResidentMetricsSnapshot::notify_forward_total", "resident-snapshot-counter-fields"),
     ("ResidentMetricsSnapshot::deactivate_forced", "ResidentMetricsSnapshot::deactivate_force_total", "resident-snapshot-counter-fields"),
+    ("ResidentMetricsSnapshot::deactivate_panic", "ResidentMetricsSnapshot::deactivate_panic_total", "resident-deactivate-panic-total"),
 ];

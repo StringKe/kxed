@@ -49,7 +49,7 @@ pub struct Fold {
 impl MapReduceTask for Fold {
     type Child = Compute;
 
-    async fn map(&mut self, context: &MapCtx<Compute>) -> Result<(), String> {
+    async fn map(&mut self, ctx: &MapCtx<Compute>) -> Result<(), String> {
         let children = (self.first..self.first + CHILDREN)
             .map(|sequence| {
                 let key = ChildKey::new(sequence.to_string()).map_err(|error| error.to_string())?;
@@ -58,28 +58,26 @@ impl MapReduceTask for Fold {
             .collect::<Result<Vec<_>, String>>()?;
         if crate::worker::emits_each() {
             for (key, child) in children {
-                context
-                    .emit_child(key, child)
+                ctx.emit_child(key, child)
                     .await
                     .map_err(|error| error.to_string())?;
             }
         } else {
-            context
-                .emit_children(children)
+            ctx.emit_children(children)
                 .await
                 .map_err(|error| error.to_string())?;
         }
-        context.seal().await.map_err(|error| error.to_string())
+        ctx.seal().await.map_err(|error| error.to_string())
     }
 
     async fn reduce(
         self,
-        context: &ReduceCtx<ChildOutcomeOf<Compute>>,
+        ctx: &ReduceCtx<ChildOutcomeOf<Compute>>,
     ) -> Result<(u64, Vec<(u32, u64)>), String> {
         let mut expected = self.first;
         let mut checksum = 0_u64;
         let mut workers = BTreeMap::new();
-        while let Some(child) = context.next().await.map_err(|error| error.to_string())? {
+        while let Some(child) = ctx.next().await.map_err(|error| error.to_string())? {
             let TaskOutcome::Succeeded((sequence, value, pid, _, _)) = child.outcome.as_ref()
             else {
                 return Err(format!("partition did not succeed: {:?}", child.outcome));

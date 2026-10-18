@@ -283,7 +283,7 @@ impl NormalTask for DelayTask {
     }
 }
 
-/// 同一个 kind 与 identity 上的两个 VERSION：owner 只登记 V1，非 coordinator
+/// 同一个 kind 与 name 上的两个 VERSION：owner 只登记 V1，非 coordinator
 /// 进程按 V2 查找必须被拒，而不是把 V1 的字节按 V2 解码。
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct SchemaV1;

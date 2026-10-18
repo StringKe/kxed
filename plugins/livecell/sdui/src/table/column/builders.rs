@@ -108,7 +108,7 @@ macro_rules! column_common_builders {
                 self
             }
             /// 自定义汇总文本。闭包的求值根是汇总值映射，按列名取值。
-            pub fn summarize_using(mut self, text: impl $crate::IntoClosure<String>) -> Self {
+            pub fn summarize_with(mut self, text: impl $crate::IntoClosure<String>) -> Self {
                 self.column.summary = Some(text.into_closure());
                 self
             }

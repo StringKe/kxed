@@ -288,7 +288,7 @@ fn reply_activate_failure<R: Resident>(
             // 中断的激活从未进过 handler，换一个 owner 重试仍然可能成功。
             ActivateFailure::Interrupted => pending.hand_back(ResidentCallError::Unavailable),
         },
-        Envelope::Notify { .. } => metrics.record_mailbox_dropped(),
+        Envelope::Notify { .. } => metrics.record_mailbox_drop(),
         Envelope::Stop { reply } => {
             let _ = reply.send(false);
         }
@@ -308,7 +308,7 @@ fn settle_unstarted<R: Resident>(
             pending.finish(Err(ResidentCallError::Superseded))
         }
         Envelope::Call(pending) => pending.hand_back(ResidentCallError::Unavailable),
-        Envelope::Notify { .. } => metrics.record_mailbox_dropped(),
+        Envelope::Notify { .. } => metrics.record_mailbox_drop(),
         Envelope::Stop { reply } => {
             let _ = reply.send(true);
         }

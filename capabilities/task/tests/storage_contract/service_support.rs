@@ -60,23 +60,23 @@ impl Drop for DropProbe {
 }
 
 impl NormalTask for Probe {
-    async fn run(self, context: &TaskCtx) -> Result<Self::Output, Self::Error> {
-        let state = context
+    async fn run(self, ctx: &TaskCtx) -> Result<Self::Output, Self::Error> {
+        let state = ctx
             .app()
             .state::<ProbeState>()
             .expect("execution host state");
         let _drop = DropProbe(state.clone());
-        state.attempts.lock().unwrap().push(context.attempt());
-        state.origins.lock().unwrap().push(context.origin().clone());
-        if context.attempt() < self.failures {
+        state.attempts.lock().unwrap().push(ctx.attempt());
+        state.origins.lock().unwrap().push(ctx.origin().clone());
+        if ctx.attempt() < self.failures {
             return Err("retry probe".to_owned());
         }
         if self.wait {
             state.gate.acquire().await.unwrap().forget();
         }
-        state.finished_ids.lock().unwrap().push(context.id());
+        state.finished_ids.lock().unwrap().push(ctx.id());
         state.finished.fetch_add(1, Ordering::AcqRel);
-        Ok((state.host, context.attempt()))
+        Ok((state.host, ctx.attempt()))
     }
 }
 

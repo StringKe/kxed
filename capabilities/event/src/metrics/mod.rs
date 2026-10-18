@@ -26,18 +26,18 @@ pub struct EventMetricsSnapshot {
 struct HandlerCounters {
     completed: AtomicU64,
     nanos: AtomicU64,
-    inflight: AtomicU64,
+    in_flight: AtomicU64,
 }
 
 impl HandlerCounters {
     fn enter(&self) {
-        self.inflight.fetch_add(1, Ordering::Relaxed);
+        self.in_flight.fetch_add(1, Ordering::Relaxed);
     }
 
     fn leave(&self, nanos: u64) {
         self.completed.fetch_add(1, Ordering::Relaxed);
         self.nanos.fetch_add(nanos, Ordering::Relaxed);
-        self.inflight.fetch_sub(1, Ordering::Relaxed);
+        self.in_flight.fetch_sub(1, Ordering::Relaxed);
     }
 }
 
@@ -182,7 +182,7 @@ impl EventMetrics {
             durable_skip_total: self.durable_skip_total.load(Ordering::Relaxed),
             handler_total: self.handlers.completed.load(Ordering::Relaxed),
             handler_nanos_total: self.handlers.nanos.load(Ordering::Relaxed),
-            handler_in_flight: self.handlers.inflight.load(Ordering::Relaxed),
+            handler_in_flight: self.handlers.in_flight.load(Ordering::Relaxed),
         }
     }
 

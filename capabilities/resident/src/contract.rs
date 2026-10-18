@@ -234,7 +234,7 @@ impl ResidentCtx {
     /// 排队等待中的调用会得到 `ResidentCallError::Superseded`。
     pub fn supersede(&self) {
         if !self.exit.superseded.swap(true, Ordering::AcqRel) {
-            self.metrics.record_superseded();
+            self.metrics.record_supersede();
         }
         self.exit.wake.notify_one();
     }
