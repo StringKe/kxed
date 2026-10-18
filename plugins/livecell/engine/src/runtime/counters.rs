@@ -14,7 +14,7 @@ pub(super) enum HandlerOutcome {
 #[derive(Default)]
 pub(super) struct RuntimeCounters {
     pub(super) command_busy: AtomicU64,
-    pub(super) upload_budget_rejected: AtomicU64,
+    pub(super) upload_budget_reject_total: AtomicU64,
     pub(super) upload_in_flight_bytes: AtomicUsize,
     pub(super) upload_in_flight: AtomicUsize,
     upload_handler: [AtomicU64; 4],
@@ -28,7 +28,7 @@ pub(super) struct RuntimeCounters {
     pub(super) command_lock_timeouts: AtomicU64,
     pub(super) mount_timeouts: AtomicU64,
     pub(super) navigation_unavailable: AtomicU64,
-    pub(super) session_push_lagged: AtomicU64,
+    pub(super) session_push_lag_total: AtomicU64,
     /// 删除失败按存储故障的速率出现：每个窗口只放行一条 warn，逐次计数由 metrics 承担。
     pub(super) discard_warnings: crate::WarnWindow,
     /// 释放队列溢出与释放超时都随卡住的组件数量增长，与上面同理按窗口合并。
@@ -65,8 +65,8 @@ impl RuntimeCounters {
     }
 
     pub(super) fn fill(&self, stats: &mut super::LivecellMetricsSnapshot) {
-        stats.command_busy_rejected = self.command_busy.load(Ordering::Relaxed);
-        stats.upload_budget_rejected = self.upload_budget_rejected.load(Ordering::Relaxed);
+        stats.command_busy_reject_total = self.command_busy.load(Ordering::Relaxed);
+        stats.upload_budget_reject_total = self.upload_budget_reject_total.load(Ordering::Relaxed);
         stats.upload_in_flight_bytes = self.upload_in_flight_bytes.load(Ordering::Relaxed);
         stats.upload_handler_ok = self.upload_handler[0].load(Ordering::Relaxed);
         stats.upload_handler_failed = self.upload_handler[1].load(Ordering::Relaxed);
@@ -82,6 +82,6 @@ impl RuntimeCounters {
         stats.command_lock_timeouts = self.command_lock_timeouts.load(Ordering::Relaxed);
         stats.mount_timeouts = self.mount_timeouts.load(Ordering::Relaxed);
         stats.navigation_unavailable = self.navigation_unavailable.load(Ordering::Relaxed);
-        stats.session_push_lagged = self.session_push_lagged.load(Ordering::Relaxed);
+        stats.session_push_lag_total = self.session_push_lag_total.load(Ordering::Relaxed);
     }
 }

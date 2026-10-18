@@ -66,15 +66,15 @@ async fn removing_a_member_acts_on_the_account_shown_in_the_prompt() {
         args
     };
     let added = run(&ctx, &["fly", "member", "add"], &with_role("owner")).await;
-    assert_eq!(added.unwrap().to_json()["changed"], true);
+    assert_eq!(added.unwrap().to_json()["added"], true);
     let member = with_role("member");
     let differs = run(&ctx, &["fly", "member", "add"], &member).await;
     let differs = differs.unwrap_err();
     assert_eq!(differs.code(), Some("fly_role_mismatch"));
     let fix = format!("fly member update acme --id {second} --role member");
     assert!(differs.to_string().contains(&fix), "{differs}");
-    let changed = run(&ctx, &["fly", "member", "update"], &member).await;
-    assert_eq!(changed.unwrap().to_json()["changed"], true);
+    let updated = run(&ctx, &["fly", "member", "update"], &member).await;
+    assert_eq!(updated.unwrap().to_json()["updated"], true);
     let shown = run(&ctx, &["fly", "member", "show"], &by_id).await.unwrap();
     assert_eq!(shown.to_json()["role"], "member");
 

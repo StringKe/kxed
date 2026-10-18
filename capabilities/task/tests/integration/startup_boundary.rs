@@ -19,7 +19,7 @@ fn remote_request() -> Bytes {
     Bytes::from(
         postcard::to_allocvec(&RemoteExecuteRequest {
             kind: CountingTask::KEY,
-            identity: CountingTask::NAME.to_owned(),
+            name: CountingTask::NAME.to_owned(),
             version: CountingTask::VERSION,
             task_id: TaskId::from_bytes([17; 16]),
             attempt: 0,

@@ -338,7 +338,7 @@ fn stat_section(stats: &LivecellMetricsSnapshot) -> serde_json::Value {
     serde_json::json!({
         "pages": stats.pages,
         "sessions": stats.sessions,
-        "capacity_rejected": stats.capacity_rejected,
-        "command_busy_rejected": stats.command_busy_rejected,
+        "mount_capacity_reject_total": stats.mount_capacity_reject_total,
+        "command_busy_reject_total": stats.command_busy_reject_total,
     })
 }

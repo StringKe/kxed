@@ -48,4 +48,7 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("SqlTaskStore::admit_in", "SqlTaskStore::admit_within", "task-admit-within"),
     ("TaskStore::admit_within", "TaskStore::admit_by", "task-admit-within"),
     ("TaskStore::cancel_within", "TaskStore::cancel_by", "task-admit-within"),
+    ("RemoteExecuteRequest::identity", "RemoteExecuteRequest::name", "task-declared-name-fields"),
+    ("TaskRegistration::identity", "TaskRegistration::name", "task-declared-name-fields"),
+    ("CronTarget::identity", "CronTarget::name", "task-declared-name-fields"),
 ];

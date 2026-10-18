@@ -5,7 +5,7 @@ use kxed_core::audit::{Actor, MAX_ACTOR_ID_BYTES, MAX_ACTOR_TYPE_BYTES};
 fn request() -> RemoteExecuteRequest {
     RemoteExecuteRequest {
         kind: u64::MAX,
-        identity: "x".repeat(256),
+        name: "x".repeat(256),
         version: u32::MAX,
         task_id: TaskId::from_bytes([255; 16]),
         attempt: u32::MAX,
@@ -173,7 +173,7 @@ fn arbitrary_request() -> impl proptest::strategy::Strategy<Value = RemoteExecut
             TaskOrigin::Cron(format!("{schedule}:{at}:{sequence}").parse().unwrap())
         }),
     ];
-    let identity = (
+    let name = (
         "\\PC{1,32}",
         any::<u64>(),
         any::<u32>(),
@@ -197,9 +197,9 @@ fn arbitrary_request() -> impl proptest::strategy::Strategy<Value = RemoteExecut
         proptest::option::of(any::<u64>()),
         proptest::option::of(any::<[u8; kxed_core::trace::TRACE_CONTEXT_LEN]>()),
     );
-    (identity, options).prop_map(
+    (name, options).prop_map(
         |(
-            (identity, kind, version, task_id, attempt, origin),
+            (name, kind, version, task_id, attempt, origin),
             (
                 context_deadline_unix_millis,
                 idempotency_key,
@@ -212,7 +212,7 @@ fn arbitrary_request() -> impl proptest::strategy::Strategy<Value = RemoteExecut
             ),
         )| RemoteExecuteRequest {
             kind,
-            identity,
+            name,
             version,
             task_id: TaskId::from_bytes(task_id),
             attempt,

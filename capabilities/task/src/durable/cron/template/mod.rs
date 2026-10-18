@@ -212,12 +212,12 @@ impl Template {
         Ok(options)
     }
 
-    pub fn id(&self, identity: &str, version: u32) -> Result<CronScheduleId, TaskStoreError> {
+    pub fn id(&self, task: &str, version: u32) -> Result<CronScheduleId, TaskStoreError> {
         if let Some(name) = &self.tail.name {
-            return Ok(derive_named_schedule_id(identity, version, name));
+            return Ok(derive_named_schedule_id(task, version, name));
         }
         let content = derive_schedule_id_parts(
-            identity,
+            task,
             version,
             &self.schedule.persisted_identity(),
             &self.payload,
@@ -289,12 +289,12 @@ impl Template {
     pub fn instance_input(
         &self,
         id: CronScheduleId,
-        identity: &str,
+        task: &str,
         due: i64,
     ) -> Result<Bytes, TaskStoreError> {
         let occurrence = CronOccurrenceId::new(id, due);
         let mut options = self.options()?;
-        options.replace_idempotency_key(occurrence_key(identity, self.key.as_ref(), occurrence));
+        options.replace_idempotency_key(occurrence_key(task, self.key.as_ref(), occurrence));
         let now = SystemTime::now();
         let deadline = self
             .timeout

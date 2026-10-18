@@ -172,5 +172,5 @@ async fn a_full_process_rejects_a_mount_before_the_component_mount_runs() {
         Err(MountError::Capacity)
     ));
     assert_eq!(slow.mounts.load(Ordering::SeqCst), 1);
-    assert_eq!(runtime.metrics_snapshot().capacity_rejected, 1);
+    assert_eq!(runtime.metrics_snapshot().mount_capacity_reject_total, 1);
 }

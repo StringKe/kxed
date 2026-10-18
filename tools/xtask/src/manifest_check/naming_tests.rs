@@ -43,6 +43,8 @@ fn misnamed_packages_binaries_and_features_fail() {
         manifest("fuzz/Cargo.toml", "[package]\nname = \"kxed-fuzz\"\n\n[[bin]]\nname = \"task_payload\"\npath = \"fuzz_targets/task_payload.rs\"\n\n[[bin]]\nname = \"totp_input\"\npath = \"src/bin/totp_input/main.rs\"\n"),
         manifest("plugins/seaorm/Cargo.toml", "[package]\nname = \"kxed-plugin-seaorm\"\n\n[features]\nrust_decimal = []\ndecimal = []\npostgres = []\n"),
         manifest("plugins/cache/Cargo.toml", "[package]\nname = \"kxed-plugin-cache\"\n\n[features]\nredis = []\nstorage-sql = []\n"),
+        manifest("plugins/livecell/fly/Cargo.toml", "[package]\nname = \"kxed-livecell-fly\"\n\n[features]\nseaorm = []\nseaorm-postgres = [\"seaorm\", \"sea-orm/sqlx-postgres\"]\nstorage-sqlite = [\"seaorm\"]\n"),
+        manifest("crates/smoke/Cargo.toml", "[package]\nname = \"kxed-smoke\"\n\n[features]\ntask-postgres = [\"kxed/task-postgres\"]\n"),
     ];
     assert_eq!(
         violations(&manifests).unwrap(),
@@ -53,6 +55,7 @@ fn misnamed_packages_binaries_and_features_fail() {
             "fuzz/Cargo.toml: [[bin]] `totp_input` lives at `src/bin/totp_input/main.rs`; put it at `fuzz_targets/totp_input.rs`",
             "plugins/seaorm/Cargo.toml: feature `rust_decimal` is not kebab-case",
             "plugins/cache/Cargo.toml: feature `redis` selects a storage backend; name it `storage-redis`",
+            "plugins/livecell/fly/Cargo.toml: feature `seaorm-postgres` selects a storage backend; name it `storage-postgres`",
         ]
     );
 }

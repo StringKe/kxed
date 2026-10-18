@@ -53,7 +53,7 @@ async fn an_unread_session_channel_switches_to_a_lagged_marker_at_the_byte_budge
             .unwrap();
     }
     assert!(retained(&runtime, &mounted.session) <= 64 * 1024);
-    assert_eq!(runtime.metrics_snapshot().session_push_lagged, 1);
+    assert_eq!(runtime.metrics_snapshot().session_push_lag_total, 1);
 
     let received = drain(&mut connected);
     assert_eq!(received.len(), 3);
@@ -76,7 +76,7 @@ async fn an_unread_session_channel_switches_to_a_lagged_marker_at_the_byte_budge
     assert!(
         matches!(received[0].effect(), Some(Effect::Morph { html, .. }) if html.contains("fourth"))
     );
-    assert_eq!(runtime.metrics_snapshot().session_push_lagged, 1);
+    assert_eq!(runtime.metrics_snapshot().session_push_lag_total, 1);
 }
 
 #[tokio::test]

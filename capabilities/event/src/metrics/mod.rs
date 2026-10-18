@@ -15,7 +15,7 @@ pub struct EventMetricsSnapshot {
     pub decode_reject_total: u64,
     pub panic_total: u64,
     pub wire_reject_total: u64,
-    pub durable_skipped_total: u64,
+    pub durable_skip_total: u64,
     pub handler_total: u64,
     pub handler_nanos_total: u64,
     pub handler_in_flight: u64,
@@ -67,7 +67,7 @@ pub(crate) struct EventMetrics {
     decode_reject_total: AtomicU64,
     panic_total: AtomicU64,
     wire_reject_total: AtomicU64,
-    durable_skipped_total: AtomicU64,
+    durable_skip_total: AtomicU64,
     // 按 name 标签的计数表的基数在进程启动时就被本机注册的 Event 名字集合钉死，
     // 远端发来的任意名字不会新增 series。
     drop_by_name: HashMap<&'static str, AtomicU64>,
@@ -122,7 +122,7 @@ impl EventMetrics {
     }
 
     pub(crate) fn record_durable_skipped(&self, name: &str) {
-        self.durable_skipped_total.fetch_add(1, Ordering::Relaxed);
+        self.durable_skip_total.fetch_add(1, Ordering::Relaxed);
         if let Some(counter) = self.durable_skipped_by_name.get(name) {
             counter.fetch_add(1, Ordering::Relaxed);
         }
@@ -179,7 +179,7 @@ impl EventMetrics {
             decode_reject_total: self.decode_reject_total.load(Ordering::Relaxed),
             panic_total: self.panic_total.load(Ordering::Relaxed),
             wire_reject_total: self.wire_reject_total.load(Ordering::Relaxed),
-            durable_skipped_total: self.durable_skipped_total.load(Ordering::Relaxed),
+            durable_skip_total: self.durable_skip_total.load(Ordering::Relaxed),
             handler_total: self.handlers.completed.load(Ordering::Relaxed),
             handler_nanos_total: self.handlers.nanos.load(Ordering::Relaxed),
             handler_in_flight: self.handlers.inflight.load(Ordering::Relaxed),

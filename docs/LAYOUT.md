@@ -280,7 +280,6 @@ capabilities/task/src/
   fuzz_entry/              `fuzz` feature 下给 fuzz/ 的远端请求、控制面 wire、存储记录、Cron 表达式与 id 文本解码入口
   graph/                   child graph admission、types 与 result
   host/                    宿主注入的执行路由、跨进程控制与 Cron 放置 SPI
-  identity/                TaskId、ChildKey、TaskAffinity 与 kind 派生
   idempotency/             idempotency fingerprint 与 reservation
   metrics/                 kxed_task_* families、按标签分组的直方图（耗时与队列等待）、label 与渲染
   options/                 crate 内的提交选项、RetryPolicy 两档、IdempotencyKey 与 Cron 计划身份
@@ -300,6 +299,7 @@ capabilities/task/src/
     redis/                 Redis 与 Valkey adapter：Lua 脚本、领取、Cron 与维护
     sql/                   SeaORM SQL adapter：PostgreSQL、MySQL、TiDB、SQLite、outbox 与维护
   submit/                  `ctx.submit(task)` 返回的 Submit builder：时间、键、重试、期限与事务内提交
+  task_id/                 TaskId、ChildKey、TaskAffinity 与 kind 派生
   task_plugin/             TaskPlugin lifecycle adapter 与停机预算
   trigger/                 InstanceTrigger、CronSchedule 与 5 field crontab 换算
   capacity.rs              admission 容量上限

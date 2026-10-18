@@ -133,11 +133,11 @@ async fn stats_report_live_pages_and_count_global_capacity_rejections() {
     );
     let stats = runtime.metrics_snapshot();
     assert_eq!((stats.pages, stats.sessions), (1, 1));
-    assert_eq!(stats.capacity_rejected, 1);
+    assert_eq!(stats.mount_capacity_reject_total, 1);
 
     runtime.drop_page(&mounted.page).await.unwrap();
     assert_eq!(runtime.metrics_snapshot().pages, 0);
-    assert_eq!(runtime.metrics_snapshot().capacity_rejected, 1);
+    assert_eq!(runtime.metrics_snapshot().mount_capacity_reject_total, 1);
 }
 
 #[tokio::test]

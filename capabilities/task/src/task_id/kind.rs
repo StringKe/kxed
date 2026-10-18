@@ -15,15 +15,15 @@ mod tests {
 
     #[test]
     fn const_hash_matches_xxhash64_seed_zero() {
-        for identity in [
+        for name in [
             "a",
             "module::Task",
             "exactly-thirty-two-byte-identity!",
             "an identity longer than thirty two bytes for the long lane",
         ] {
             let mut oracle = twox_hash::XxHash64::with_seed(0);
-            oracle.write(identity.as_bytes());
-            assert_eq!(key_of(identity), oracle.finish());
+            oracle.write(name.as_bytes());
+            assert_eq!(key_of(name), oracle.finish());
         }
     }
 }

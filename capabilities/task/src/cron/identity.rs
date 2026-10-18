@@ -1,19 +1,19 @@
 use crate::cron::CronScheduleId;
 use crate::{CronOccurrenceId, IdempotencyKey, TaskId, TaskOptions};
 
-/// `CronScheduleId` 必须是 `(identity, VERSION, normalized 表达式, payload,
+/// `CronScheduleId` 必须是 `(Task 名, VERSION, normalized 表达式, payload,
 /// options)` 的纯函数：只有这样，N 个进程各自接纳同一条 schedule 时才会算出
 /// 同一个 id，HRW owner 判定、跨进程宣告去重与幂等命中才有意义。
 pub(crate) fn derive_schedule_id_parts(
-    identity: &str,
+    task: &str,
     version: u32,
     normalized: &str,
     payload: &[u8],
     options: &TaskOptions,
 ) -> CronScheduleId {
     let mut hasher = blake3::Hasher::new_derive_key("kxed.task.cron.schedule-id.v1");
-    hasher.update(&(identity.len() as u64).to_be_bytes());
-    hasher.update(identity.as_bytes());
+    hasher.update(&(task.len() as u64).to_be_bytes());
+    hasher.update(task.as_bytes());
     hasher.update(&version.to_be_bytes());
     hasher.update(&(normalized.len() as u64).to_be_bytes());
     hasher.update(normalized.as_bytes());
@@ -40,10 +40,10 @@ pub(crate) fn derive_policy_schedule_id(
 }
 
 /// `declare_cron` 的计划按名字对账：id 与内容无关，改表达式、payload 或 options 时落到同一个 id 上原子替换。
-pub(crate) fn derive_named_schedule_id(identity: &str, version: u32, name: &str) -> CronScheduleId {
+pub(crate) fn derive_named_schedule_id(task: &str, version: u32, name: &str) -> CronScheduleId {
     let mut hasher = blake3::Hasher::new_derive_key("kxed.task.cron.schedule-id.named.v1");
-    hasher.update(&(identity.len() as u64).to_be_bytes());
-    hasher.update(identity.as_bytes());
+    hasher.update(&(task.len() as u64).to_be_bytes());
+    hasher.update(task.as_bytes());
     hasher.update(&version.to_be_bytes());
     hasher.update(&(name.len() as u64).to_be_bytes());
     hasher.update(name.as_bytes());
@@ -93,13 +93,13 @@ fn occurrence_bytes(id: CronOccurrenceId) -> [u8; 28] {
 }
 
 pub(crate) fn occurrence_key(
-    identity: &str,
+    task: &str,
     base: Option<&IdempotencyKey>,
     id: CronOccurrenceId,
 ) -> IdempotencyKey {
     let mut hasher = blake3::Hasher::new_derive_key("kxed.task.cron.occurrence.idempotency.v1");
-    hasher.update(&(identity.len() as u64).to_be_bytes());
-    hasher.update(identity.as_bytes());
+    hasher.update(&(task.len() as u64).to_be_bytes());
+    hasher.update(task.as_bytes());
     match base {
         Some(base) => {
             hasher.update(&[1]);
@@ -120,13 +120,13 @@ mod tests {
     use super::{derive_labelled_schedule_id, derive_named_schedule_id, derive_schedule_id_parts};
     use crate::TaskOptions;
 
-    const IDENTITY: &str = "test.cron-identity.probe";
+    const TASK: &str = "test.cron-identity.probe";
 
     #[test]
     fn a_labelled_id_depends_on_both_content_and_name() {
         let options = TaskOptions::default();
-        let content = derive_schedule_id_parts(IDENTITY, 1, "0 * * * * * *", b"", &options);
-        let other = derive_schedule_id_parts(IDENTITY, 1, "0 0 * * * * *", b"", &options);
+        let content = derive_schedule_id_parts(TASK, 1, "0 * * * * * *", b"", &options);
+        let other = derive_schedule_id_parts(TASK, 1, "0 0 * * * * *", b"", &options);
         let nightly = derive_labelled_schedule_id(content, "nightly");
         assert_eq!(nightly, derive_labelled_schedule_id(content, "nightly"));
         assert_ne!(nightly, derive_labelled_schedule_id(content, "hourly"));
@@ -135,21 +135,21 @@ mod tests {
     }
 
     #[test]
-    fn a_named_id_depends_only_on_identity_version_and_name() {
-        let named = derive_named_schedule_id(IDENTITY, 1, "nightly");
-        assert_eq!(named, derive_named_schedule_id(IDENTITY, 1, "nightly"));
-        assert_ne!(named, derive_named_schedule_id(IDENTITY, 2, "nightly"));
-        assert_ne!(named, derive_named_schedule_id(IDENTITY, 1, "hourly"));
+    fn a_named_id_depends_only_on_task_version_and_name() {
+        let named = derive_named_schedule_id(TASK, 1, "nightly");
+        assert_eq!(named, derive_named_schedule_id(TASK, 1, "nightly"));
+        assert_ne!(named, derive_named_schedule_id(TASK, 2, "nightly"));
+        assert_ne!(named, derive_named_schedule_id(TASK, 1, "hourly"));
         let content =
-            derive_schedule_id_parts(IDENTITY, 1, "0 * * * * * *", b"", &TaskOptions::default());
+            derive_schedule_id_parts(TASK, 1, "0 * * * * * *", b"", &TaskOptions::default());
         assert_ne!(named, content);
     }
 
     #[test]
     fn different_declaration_version_derives_a_different_id() {
         let options = TaskOptions::default();
-        let left = derive_schedule_id_parts(IDENTITY, 1, "0 * * * * * *", b"payload", &options);
-        let right = derive_schedule_id_parts(IDENTITY, 2, "0 * * * * * *", b"payload", &options);
+        let left = derive_schedule_id_parts(TASK, 1, "0 * * * * * *", b"payload", &options);
+        let right = derive_schedule_id_parts(TASK, 2, "0 * * * * * *", b"payload", &options);
         assert_ne!(left, right);
     }
 }

@@ -15,7 +15,7 @@ fn wire(id: u64, wait: bool, deadline: SystemTime) -> Bytes {
     Bytes::from(
         postcard::to_allocvec(&RemoteExecuteRequest {
             kind: Probe::KEY,
-            identity: Probe::NAME.to_owned(),
+            name: Probe::NAME.to_owned(),
             version: Probe::VERSION,
             task_id: TaskId::from_bytes([7; 16]),
             attempt: 0,

@@ -10,8 +10,8 @@ fn a_tenant_an_account_and_its_membership_are_created_from_the_command_line() {
     let tenant = json(&run(&create, ""));
     assert_eq!(tenant["tenant"], "initech", "{tenant}");
     assert_eq!(tenant["name"], "Initech", "{tenant}");
-    assert_eq!(tenant["changed"], true, "{tenant}");
-    assert_eq!(json(&run(&create, ""))["changed"], false);
+    assert_eq!(tenant["created"], true, "{tenant}");
+    assert_eq!(json(&run(&create, ""))["created"], false);
     // 已有租户保留原名：请求别的名字不报成功，也不输出结果。
     let renamed = run(
         &["fly", "tenant", "create", "initech", "Renamed", "--json"],
@@ -45,8 +45,8 @@ fn a_tenant_an_account_and_its_membership_are_created_from_the_command_line() {
     let added = json(&member("add", "initech", "admin"));
     assert_eq!(added["user"], erin["user"], "{added}");
     assert_eq!(added["role"], "admin", "{added}");
-    assert_eq!(added["changed"], true, "{added}");
-    assert_eq!(json(&member("add", "initech", "admin"))["changed"], false);
+    assert_eq!(added["added"], true, "{added}");
+    assert_eq!(json(&member("add", "initech", "admin"))["added"], false);
     // 已有成员保留原角色：请求别的角色不报成功，报错给出改角色的命令。
     let differs = member("add", "initech", "member");
     let fix = format!(
@@ -57,9 +57,9 @@ fn a_tenant_an_account_and_its_membership_are_created_from_the_command_line() {
     assert!(differs.stdout.is_empty(), "{}", text(&differs.stdout));
     let show = ["fly", "member", "show", "initech", "erin", "--json"];
     assert_eq!(json(&run(&show, ""))["role"], "admin");
-    let changed = json(&member("update", "initech", "member"));
-    assert_eq!(changed["role"], "member", "{changed}");
-    assert_eq!(changed["changed"], true, "{changed}");
+    let updated = json(&member("update", "initech", "member"));
+    assert_eq!(updated["role"], "member", "{updated}");
+    assert_eq!(updated["updated"], true, "{updated}");
     assert_eq!(json(&run(&show, ""))["role"], "member");
     // 按位置写角色的旧脚本以 64 结束，角色不变。
     for old in [

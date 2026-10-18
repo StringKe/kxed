@@ -20,7 +20,7 @@ use tokio::time::Instant;
 /// wire 入口从 `CronAdmitRequest` 加本地注册表推导它，之后共用同一条插入路径。
 pub(in crate::service) struct CronTemplateInput {
     pub kind: u64,
-    pub identity: &'static str,
+    pub task: &'static str,
     pub version: u32,
     pub type_id: TypeId,
     pub expression: Arc<str>,
@@ -43,7 +43,7 @@ impl TaskService {
         &self,
         input: CronTemplateInput,
     ) -> Result<CronInsert, CronScheduleError> {
-        // id 只由 (identity, VERSION, normalized 表达式, payload, options) 与可选的名字派生，
+        // id 只由 (Task 名, VERSION, normalized 表达式, payload, options) 与可选的名字派生，
         // 在 acquire_schedule 之前就完全可得，因此去重检查提前到这里：命中同代
         // 或更低代次的 active record 直接幂等返回，不消耗第二个 slot 或 lease。
         let id = schedule_id_of(&input);
@@ -91,7 +91,7 @@ impl TaskService {
         let inserted = self.inner.runtime.cron.insert(NewCronRecord {
             id,
             kind: input.kind,
-            identity: input.identity,
+            task: input.task,
             version: input.version,
             type_id: input.type_id,
             expression: input.expression,
@@ -196,13 +196,13 @@ impl TaskService {
         }
     }
 
-    /// wire 上只有 kind、identity 与 VERSION；TypeId 与两个上限必须由接收侧
+    /// wire 上只有 kind、Task 名与 VERSION；TypeId 与两个上限必须由接收侧
     /// 自己的注册表提供，声明不一致时直接拒绝，不去猜对端的 schema。
     fn cron_template_from_wire(&self, request: &CronAdmitRequest) -> Option<CronTemplateInput> {
         let target =
             self.inner
                 .registry
-                .cron_target(request.kind, &request.identity, request.version)?;
+                .cron_target(request.kind, &request.task, request.version)?;
         if request.payload.len() > target.max_input_bytes
             || request.payload.len() > self.inner.settings.scheduled_bytes
         {
@@ -222,7 +222,7 @@ impl TaskService {
         }
         Some(CronTemplateInput {
             kind: request.kind,
-            identity: target.identity,
+            task: target.name,
             version: request.version,
             type_id: target.type_id,
             expression: Arc::from(schedule.normalized()),
@@ -237,7 +237,7 @@ impl TaskService {
 
 fn schedule_id_of(input: &CronTemplateInput) -> CronScheduleId {
     let content = derive_schedule_id_parts(
-        input.identity,
+        input.task,
         input.version,
         &input.expression,
         &input.payload,

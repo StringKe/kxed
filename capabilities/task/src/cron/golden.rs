@@ -91,7 +91,7 @@ fn samples() -> Vec<(String, String)> {
     };
     let admit = CronAdmitRequest {
         kind: 300,
-        identity: "t".to_owned(),
+        task: "t".to_owned(),
         version: 2,
         expression: "e".to_owned(),
         payload: Bytes::from_static(b"p"),

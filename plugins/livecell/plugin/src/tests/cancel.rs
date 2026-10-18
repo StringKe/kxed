@@ -203,7 +203,7 @@ async fn a_command_refused_by_the_task_group_counts_as_busy() {
             resource: "plugin task group"
         })
     );
-    assert_eq!(runtime.metrics_snapshot().command_busy_rejected, 1);
+    assert_eq!(runtime.metrics_snapshot().command_busy_reject_total, 1);
 }
 
 #[derive(Clone, Default)]

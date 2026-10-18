@@ -71,7 +71,7 @@ Fly 自己产生的 `ResourceError`（`ResourceAccess::require` 的权限拒绝�
 
 `account::AccountService` 定义用户名、密码、可选 TOTP、个人资料、密码修改、租户选择与账户权限。接口独立于 HTTP 和数据库模型。实现方可以连接既有账户 service，也可以直接用 `seaorm` feature 的参考实现 `SeaOrmAccountService`（见[参考实现 SeaOrmAccountService](#参考实现-seaormaccountservice)）。框架不推断成员关系，也不提供默认账户或密码。Fly 账户页不含密码重置、邮箱验证与邮件 MFA，应用自行实现的方式见 [Auth](AUTH.md#不提供的能力)；用户忘记密码时由运维用 `fly user password` 重置，开户、成员与 TOTP 迁入同样走命令，见[账户运维命令](#账户运维命令)。
 
-`kxed-plugin-livecell` 的 `fly` feature 提供 `FlyAccounts` 和 `FlyAccountPlugin`。应用用 `FlyAccountPlugin::seaorm(base, home)` 一个入口接好登录、两步验证、租户切换、数据库 session 与成员角色授权（`kxed-plugin-livecell` 的 `fly-seaorm` feature，facade 的 `livecell-fly-seaorm` 已带上；facade 的 `seaorm-*` 驱动 feature 同时打开认证与 session 存储的同名驱动）。`base` 为站内账户路由前缀，`home` 为登录后的站内路径，可以包含一个完整 `{tenant}` 路径段：
+`kxed-plugin-livecell` 的 `fly` feature 提供 `FlyAccounts` 和 `FlyAccountPlugin`。应用用 `FlyAccountPlugin::seaorm(base, home)` 一个入口接好登录、两步验证、租户切换、数据库 session 与成员角色授权（`kxed-plugin-livecell` 的 `fly-seaorm` feature，facade 的 `livecell-fly-seaorm` 已带上；facade 的 `seaorm-*` 驱动 feature 同时打开认证、session 存储与 Fly 数据服务的同名驱动）。`base` 为站内账户路由前缀，`home` 为登录后的站内路径，可以包含一个完整 `{tenant}` 路径段：
 
 <!-- 不编译：main 里的接线片段，完整可运行的版本是 examples/fly-tenant/src/main.rs -->
 ```rust,ignore
@@ -269,7 +269,7 @@ SDUI 的 `AccountPage`、`AccountForm`、`AccountInput` 只提供可组合的原
 
 | 命令 | 作用 | 输入 |
 | --- | --- | --- |
-| `fly tenant create <tenant> <name>` | 建租户，输出 `tenant`、`name` 与 `changed`；租户 id 与名字要满足账户名的规则，租户 id 另不能含 `/`、不能是 `.` 或 `..`；租户已存在且名字相同时 `changed` 为 false，以 0 退出；名字不同时不改名、以 1 退出（`--json` 的 code 是 `fly_tenant_name_mismatch`） | 无 |
+| `fly tenant create <tenant> <name>` | 建租户，输出 `tenant`、`name` 与 `created`；租户 id 与名字要满足账户名的规则，租户 id 另不能含 `/`、不能是 `.` 或 `..`；租户已存在且名字相同时 `created` 为 false，以 0 退出；名字不同时不改名、以 1 退出（`--json` 的 code 是 `fly_tenant_name_mismatch`） | 无 |
 | `fly user create <username> [--display-name <name>]` | 建账户并输出账户 id；显示名缺省取用户名 | 密码 |
 | `fly user show <username>` | 输出账户 id（`user`）、用户名、显示名、是否停用与是否启用 TOTP；`user` 就是 `auth session list` 与 `auth session revoke` 要的 subject | 无 |
 | `fly user list [--after <id>] [--limit <n>]` | 按 id 升序列出账户，缺省 64 个、至多 256 个；后面还有账户时结果带 `next`（`--json` 是 `{items, next}`），把它传给 `--after` | 无 |
@@ -277,8 +277,8 @@ SDUI 的 `AccountPage`、`AccountForm`、`AccountInput` 只提供可组合的原
 | `fly user disable <username>` | 停用账户：不能再登录，已有会话在下一次校验时失效，成员关系与数据保留；破坏性命令 | 无 |
 | `fly user enable <username>` | 让停用的账户重新可以登录；停用前的会话不恢复 | 无 |
 | `fly user delete <username>` | 删除账户连同成员关系与两步验证，撤销它的全部认证记录，输出 `user` 与 `deleted`；用户名随即可以重新开户，应用业务表里按账户 id 记下的数据保留，经外键引用账户时什么都不删、以 1 退出（code `account_referenced`）；破坏性命令 | 无 |
-| `fly member add <tenant> <username> --role <ROLE>` | 把账户加入已存在的租户，输出生效的角色与 `changed`；租户 id 与角色要满足 `fly tenant create` 对 id 与名字的同一组规则；租户不存在时以 1 退出；已是成员且角色相同时 `changed` 为 false，角色不同时什么都不改、以 1 退出（`--json` 的 code 是 `fly_role_mismatch`） | 无 |
-| `fly member update <tenant> <username> --role <ROLE>` | 改已有成员的角色并输出 `changed`，新角色要满足账户名的规则，在这个账户的下一次校验时生效；不是成员时以 1 退出。它不要求确认：改角色不结束会话、不丢数据，再运行一次就改回来 | 无 |
+| `fly member add <tenant> <username> --role <ROLE>` | 把账户加入已存在的租户，输出生效的角色与 `added`；租户 id 与角色要满足 `fly tenant create` 对 id 与名字的同一组规则；租户不存在时以 1 退出；已是成员且角色相同时 `added` 为 false，角色不同时什么都不改、以 1 退出（`--json` 的 code 是 `fly_role_mismatch`） | 无 |
+| `fly member update <tenant> <username> --role <ROLE>` | 改已有成员的角色并输出 `updated`（新角色与原角色相同时为 false），新角色要满足账户名的规则，在这个账户的下一次校验时生效；不是成员时以 1 退出。它不要求确认：改角色不结束会话、不丢数据，再运行一次就改回来 | 无 |
 | `fly member remove <tenant> <username>` | 把账户移出租户，它在这个租户下的会话在下一次校验时失效；账户不是这个租户的成员（含写错的租户 id）时以 1 退出，在确认提示之前；破坏性命令 | 无 |
 | `fly member show <tenant> <username>` | 输出账户在租户里的角色；不是成员时以 1 退出 | 无 |
 | `fly totp import <username>` | 迁入旧系统已绑定的 TOTP 密钥，清掉恢复码并结束这个账户的会话；破坏性命令 | base32 密钥 |
@@ -442,7 +442,7 @@ service 仍须显式接受字段，在写入时检查租户、归属和业务条
 
 ## 可选 SeaORM 数据服务
 
-独立使用时选择 `seaorm-postgres`、`seaorm-mysql` 或 `seaorm-sqlite`。`seaorm` 只提供适配，不选驱动。前两者要求应用根 `Cargo.toml` 照抄[依赖补丁](../README.md#依赖补丁)的 `[patch.crates-io]`，漏抄时编译失败。facade 使用 `livecell-fly-seaorm` 加已有的 `seaorm-postgres`、`seaorm-mysql` 或 `seaorm-sqlite` feature。`SeaOrmStore` 接收调用方已建立的 `DatabaseConnection`，不隐式创建连接，也不根据进程数选择数据库。支持的数据库是 PostgreSQL、MySQL、TiDB（走 `seaorm-mysql`；自建已验证，TiDB Cloud 已实现，真实环境验证 UNKNOWN，见 [已知问题](KNOWN-ISSUES.md#缺少验证证据)）与 SQLite；TiDB 连接串要求见 `plugins/seaorm/README.md`。
+独立使用时选择 `storage-postgres`、`storage-mysql` 或 `storage-sqlite`，与其他 crate 的存储后端 feature 同名。`seaorm` 只提供适配，不选驱动，驱动错误的分类（回滚、连接池拒绝与数据库错误码）只在打开某个 `storage-<db>` 时编入。前两者要求应用根 `Cargo.toml` 照抄[依赖补丁](../README.md#依赖补丁)的 `[patch.crates-io]`，漏抄时编译失败。facade 使用 `livecell-fly-seaorm` 加已有的 `seaorm-postgres`、`seaorm-mysql` 或 `seaorm-sqlite` feature，驱动 feature 同时打开本 crate 的同名 `storage-<db>`。`SeaOrmStore` 接收调用方已建立的 `DatabaseConnection`，不隐式创建连接，也不根据进程数选择数据库。支持的数据库是 PostgreSQL、MySQL、TiDB（走 `storage-mysql`，facade 是 `seaorm-mysql`；自建已验证，TiDB Cloud 已实现，真实环境验证 UNKNOWN，见 [已知问题](KNOWN-ISSUES.md#缺少验证证据)）与 SQLite；TiDB 连接串要求见 `plugins/seaorm/README.md`。
 
 `SeaOrmStore<Entity>::new(connection, columns, scope_resolver, projection)` 返回数据服务。`ColumnRule` 显式选择可新建、修改、搜索、筛选、排序与分组的列。`writable` 允许新建和修改，`create_only` 与 `update_only` 只允许对应操作；主键禁止修改。未允许的写入字段会被丢弃，非法查询列会被拒绝。键名遵循 SeaORM 的 `Column::json_key()`，支持模型的 serde 重命名。表单、校验与显示列仍由 Resource 显式声明。
 

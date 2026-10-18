@@ -14,7 +14,7 @@ impl<T: NormalTask> ErasedRunner for NormalRunner<T> {
         TaskMode::Normal
     }
 
-    fn identity(&self) -> &'static str {
+    fn name(&self) -> &'static str {
         T::NAME
     }
 

@@ -286,10 +286,10 @@ impl TaskService {
                 actual_kind: entry.kind,
             });
         }
-        if entry.identity != T::NAME || entry.version != T::VERSION {
+        if entry.name != T::NAME || entry.version != T::VERSION {
             return Err(TaskLookupError::SchemaMismatch {
                 expected_name: T::NAME,
-                actual_name: entry.identity.to_owned(),
+                actual_name: entry.name.to_owned(),
             });
         }
         Ok(self.make_handle(entry))

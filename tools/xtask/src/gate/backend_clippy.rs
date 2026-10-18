@@ -50,7 +50,7 @@ pub(super) const BACKENDS: &[(&str, &str, &[&str])] = &[
     (
         "plugins/livecell/fly",
         "kxed-livecell-fly",
-        &["seaorm-postgres", "seaorm-mysql", "seaorm-sqlite"],
+        &["storage-postgres", "storage-mysql", "storage-sqlite"],
     ),
 ];
 

@@ -188,15 +188,15 @@ fn cron_and_outcome_wire_contracts_are_separate_and_bounded() {
 }
 
 macro_rules! spec {
-    ($task:ty, $kind:expr, $identity:expr, $version:expr, $mode:expr) => {
-        spec!($task, $kind, $identity, $version, $mode, 64, 128);
+    ($task:ty, $kind:expr, $name:expr, $version:expr, $mode:expr) => {
+        spec!($task, $kind, $name, $version, $mode, 64, 128);
     };
-    ($task:ty, $kind:expr, $identity:expr, $version:expr, $mode:expr, $input:expr, $result:expr) => {
+    ($task:ty, $kind:expr, $name:expr, $version:expr, $mode:expr, $input:expr, $result:expr) => {
         impl TaskSpec for $task {
             type Output = ();
             type Error = String;
             const KEY: u64 = $kind;
-            const NAME: &'static str = $identity;
+            const NAME: &'static str = $name;
             const VERSION: u32 = $version;
             const MODE: TaskMode = $mode;
             const MAX_ENCODED_INPUT_BYTES: usize = $input;

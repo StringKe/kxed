@@ -94,7 +94,7 @@ impl TaskService {
             id: crate::service::next_id(),
             task_type: StoredTaskType {
                 kind: target.kind,
-                name: target.identity.to_owned(),
+                name: target.name.to_owned(),
                 version: declared.version,
             },
             input: envelope

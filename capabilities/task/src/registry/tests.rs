@@ -75,13 +75,13 @@ fn registration_beyond_the_store_declaration_limit_is_rejected() {
         let mut entries = registry.0.write().unwrap();
         for index in 0..MAX_STORE_DECLARATIONS - 1 {
             let key = 1_000 + index as u64;
-            let identity: &'static str = Box::leak(format!("test.filler.{key}").into_boxed_str());
+            let name: &'static str = Box::leak(format!("test.filler.{key}").into_boxed_str());
             entries.insert(
                 key,
                 Registration {
                     type_id: TypeId::of::<Last>(),
-                    identity,
-                    primary: identity,
+                    name,
+                    primary: name,
                     primary_key: key,
                     version: 1,
                     mode: TaskMode::Normal,
@@ -108,7 +108,7 @@ fn registration_beyond_the_store_declaration_limit_is_rejected() {
     assert!(registry.runner::<Overflow>().is_none());
 }
 
-/// 改名前写下的记录带旧 identity 与旧键：别名条目让它们仍能被领取，执行时落到改名后的主声明。
+/// 改名前写下的记录带旧名字与旧键：别名条目让它们仍能被领取，执行时落到改名后的主声明。
 #[test]
 fn an_alias_is_claimable_under_its_old_key_and_resolves_to_the_primary() {
     let registry = Registry::default();
@@ -121,7 +121,7 @@ fn an_alias_is_claimable_under_its_old_key_and_resolves_to_the_primary() {
     let target = registry
         .cron_target(old_key, "test.registry.previous", 1)
         .expect("alias resolves");
-    assert_eq!(target.identity, "test.registry.renamed");
+    assert_eq!(target.name, "test.registry.renamed");
     assert_eq!(target.kind, Renamed::KEY);
     assert!(registry
         .normal_runner_for(old_key, "test.registry.previous", 1, 8, 64)

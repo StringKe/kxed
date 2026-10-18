@@ -4,8 +4,7 @@ use kxed_task::{RetryPolicy, TaskOutcome};
 use std::sync::{atomic::Ordering, Arc};
 use std::time::Duration;
 
-#[path = "../storage_sql/graph_service/support.rs"]
-pub(super) mod support;
+pub(super) use crate::storage_contract::graph_service_support as support;
 use support::{result, single_slot, Batch, Fold, Host, Pause};
 
 /// `shutdown` 停止在途执行，业务已完成而结果未提交的 child 按合同由接管进程重跑。

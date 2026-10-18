@@ -39,7 +39,7 @@ pub(crate) enum Locate {
     Degraded,
     /// 自进程启动以来还没成功刷新过第一次租约（`!primed`）：这是「还不知道
     /// 谁是 owner」，不是「判定为不可用」，调用方应等
-    /// [`PlacementState::wait_primed`]，不计入 `..._lease_expired_total`。
+    /// [`PlacementState::wait_primed`]，不计入 `kxed_placement_lease_expire_total`。
     Bootstrapping,
 }
 

@@ -68,7 +68,7 @@ impl LivecellRuntime {
                 assets: Mutex::new(crate::Assets::default()),
                 retired: Mutex::new(Default::default()),
                 remounts: Mutex::new(Default::default()),
-                capacity_rejected: Default::default(),
+                mount_capacity_reject_total: Default::default(),
                 capacity_warnings: Default::default(),
             }),
         }

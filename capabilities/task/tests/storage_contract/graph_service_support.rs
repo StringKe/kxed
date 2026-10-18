@@ -1,4 +1,4 @@
-use super::super::service_support::{settings, settled, Probe, ProbeState};
+use super::service_support::{settings, settled, Probe, ProbeState};
 use kxed_core::plugin::PluginManager;
 use kxed_core::AppCtxAccess as _;
 use kxed_task::storage::TaskStore;

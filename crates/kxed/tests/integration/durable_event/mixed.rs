@@ -53,7 +53,7 @@ async fn one_emit_runs_durable_and_default_subscribers() {
         .state::<EventService>()
         .expect("event service")
         .metrics_snapshot()
-        .durable_skipped_total;
+        .durable_skip_total;
     assert_eq!(skipped, 0, "ctx.emit never skips a durable subscriber");
     running.shutdown().await.expect("shutdown");
 }

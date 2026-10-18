@@ -45,7 +45,7 @@ impl TaskMetrics {
         mode: TaskMode,
         id: TaskId,
         kind: u64,
-        identity: &'static str,
+        name: &'static str,
         panic: &CaughtPanic,
     ) {
         let index = stage.index();
@@ -55,7 +55,7 @@ impl TaskMetrics {
             mode = ?mode,
             kind,
             task_id = %id,
-            identity,
+            name,
             location = panic.location.as_deref(),
             "Task panicked"
         );

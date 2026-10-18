@@ -64,12 +64,12 @@ pub(super) async fn run(root: Arc<GraphExecution>) -> Result<Ran, TaskStoreError
                     {
                         followed.wake(&root.signals);
                         root.shared.metrics.record_settled(
-                            root.target.identity,
+                            root.target.name,
                             root.envelope.mode,
                             status,
                             started.elapsed(),
                         );
-                        crate::durable::report_settled(root.target.identity, status, panicked);
+                        crate::durable::report_settled(root.target.name, status, panicked);
                         return Ok(Ran::Settled);
                     }
                     return Ok(Ran::Released);

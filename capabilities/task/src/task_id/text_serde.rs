@@ -19,7 +19,7 @@ macro_rules! readable_as_text {
         impl<'de> serde::Deserialize<'de> for $id {
             fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
                 if deserializer.is_human_readable() {
-                    deserializer.deserialize_str($crate::identity::text_serde::Text::<$id>::new())
+                    deserializer.deserialize_str($crate::task_id::text_serde::Text::<$id>::new())
                 } else {
                     <$raw as serde::Deserialize>::deserialize(deserializer).map(<$id>::from)
                 }

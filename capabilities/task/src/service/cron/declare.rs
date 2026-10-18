@@ -91,7 +91,7 @@ impl TaskService {
         let inserted = self
             .insert_cron_template(CronTemplateInput {
                 kind: T::KEY,
-                identity: T::NAME,
+                task: T::NAME,
                 version: T::VERSION,
                 type_id: TypeId::of::<T>(),
                 expression: Arc::from(schedule.normalized()),
@@ -116,11 +116,11 @@ impl TaskService {
         Ok(self.make_cron_handle(record))
     }
 
-    fn namesakes(&self, identity: &str, version: u32, name: &str) -> Vec<Arc<CronRecord>> {
+    fn namesakes(&self, task: &str, version: u32, name: &str) -> Vec<Arc<CronRecord>> {
         self.inner
             .runtime
             .cron
-            .active_of(identity, version)
+            .active_of(task, version)
             .into_iter()
             .filter(|record| {
                 record
@@ -137,7 +137,7 @@ impl TaskService {
         let Some(label) = &record.label else {
             return;
         };
-        let namesakes = self.namesakes(record.identity, record.version, &label.name);
+        let namesakes = self.namesakes(record.task, record.version, &label.name);
         let newest = namesakes.iter().max_by_key(|candidate| {
             let declared = candidate
                 .label

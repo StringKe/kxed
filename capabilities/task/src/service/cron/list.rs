@@ -104,7 +104,7 @@ impl TaskService {
             .inner
             .registry
             .cron_target(stored.kind, &stored.name, stored.version)
-            .map(|target| target.identity);
+            .map(|target| target.name);
         let task = primary.map_or_else(|| stored.name.clone(), str::to_owned);
         Ok(CronScheduleRow {
             task,

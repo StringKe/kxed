@@ -12,7 +12,7 @@ fn valid_name(name: &str) -> bool {
 
 pub(super) fn validate_spec<T: TaskSpec>() -> Result<(), TaskRegisterError> {
     let key = T::KEY;
-    if key <= crate::identity::RESERVED_TASK_KEY_MAX {
+    if key <= crate::task_id::RESERVED_TASK_KEY_MAX {
         return Err(TaskRegisterError::ReservedKey { key });
     }
     if !valid_name(T::NAME) || !T::ALIASES.iter().all(|alias| valid_name(alias)) {

@@ -27,7 +27,7 @@ fn main() {
     assert_eq!(<StableTask as TaskSpec>::NAME, "renamed.stable");
     assert!(task_runtime::__inventory::iter::<TaskRegistration>
         .into_iter()
-        .any(|declaration| declaration.identity == "renamed.stable"
+        .any(|declaration| declaration.name == "renamed.stable"
             && declaration.key == task_runtime::key_of("renamed.stable")));
     assert!(task_runtime::__inventory::iter::<task_runtime::__WireShape>
         .into_iter()

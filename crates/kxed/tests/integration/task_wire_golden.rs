@@ -116,7 +116,7 @@ fn unhex(text: &str) -> Vec<u8> {
 fn request(full: bool) -> RemoteExecuteRequest {
     RemoteExecuteRequest {
         kind: 300,
-        identity: "t".to_owned(),
+        name: "t".to_owned(),
         version: 2,
         task_id: TaskId::from_bytes([5; 16]),
         attempt: 1,

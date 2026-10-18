@@ -220,7 +220,7 @@ fn build_record(new: NewCronRecord, incarnation: u64) -> Arc<CronRecord> {
     Arc::new(CronRecord {
         id: new.id,
         kind: new.kind,
-        identity: new.identity,
+        task: new.task,
         version: new.version,
         type_id: new.type_id,
         expression: new.expression,

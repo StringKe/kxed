@@ -56,7 +56,7 @@ pub(crate) async fn admit_occurrence(
         return CronAdmissionDone::Retry;
     };
     let key = occurrence_key(
-        pending.record.identity,
+        pending.record.task,
         pending.options.idempotency_key(),
         pending.occurrence_id,
     );
@@ -67,7 +67,7 @@ pub(crate) async fn admit_occurrence(
     let root = EncodedRoot {
         fixed_id: Some(occurrence_task_id(pending.occurrence_id)),
         kind: pending.record.kind,
-        identity: pending.record.identity,
+        name: pending.record.task,
         version: pending.record.version,
         type_id: pending.record.type_id,
         payload: pending.payload.clone(),

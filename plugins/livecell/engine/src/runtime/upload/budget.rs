@@ -59,7 +59,7 @@ impl LivecellRuntime {
                 counters.upload_in_flight.fetch_sub(1, Ordering::AcqRel);
             }
             counters
-                .upload_budget_rejected
+                .upload_budget_reject_total
                 .fetch_add(1, Ordering::Relaxed);
             return Err(RuntimeError::Busy {
                 resource: "upload byte budget",

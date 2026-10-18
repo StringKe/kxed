@@ -1,4 +1,4 @@
-use crate::identity::{key_of, RESERVED_TASK_KEY_MAX};
+use crate::task_id::{key_of, RESERVED_TASK_KEY_MAX};
 use crate::{TaskMode, TaskRegisterError, TaskService};
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -9,7 +9,7 @@ pub type TaskRegister = fn(&TaskService) -> Result<(), TaskRegisterError>;
 #[doc(hidden)]
 pub struct TaskRegistration {
     pub key: u64,
-    pub identity: &'static str,
+    pub name: &'static str,
     /// 名字由 `name = ".."` 显式写出；为 false 时取类型名，改类型名即改名字。
     pub explicit: bool,
     /// 改名前的名字；每个别名派生的键都指向这条声明。
@@ -33,7 +33,7 @@ inventory::collect!(TaskRegistration);
 impl TaskRegistration {
     /// 主名字与全部别名，各带派生键。
     pub fn names(&self) -> impl Iterator<Item = (u64, &'static str)> + '_ {
-        std::iter::once((self.key, self.identity))
+        std::iter::once((self.key, self.name))
             .chain(self.aliases.iter().map(|alias| (key_of(alias), *alias)))
     }
 }
@@ -65,14 +65,14 @@ impl Tasks {
                 if let Some(first) = by_key.insert(key, declaration) {
                     return Err(TaskRegistryError::DuplicateKey {
                         key,
-                        first: first.identity,
+                        first: first.name,
                         second: name,
                     });
                 }
             }
             ordered.push(declaration);
         }
-        ordered.sort_unstable_by_key(|declaration| (phase(declaration.mode), declaration.identity));
+        ordered.sort_unstable_by_key(|declaration| (phase(declaration.mode), declaration.name));
         Ok(Self {
             ordered,
             by_key,
@@ -114,10 +114,10 @@ impl Tasks {
                 continue;
             }
             if durable && !declaration.dead_letter {
-                warnings.unretained.push(declaration.identity);
+                warnings.unretained.push(declaration.name);
             }
             if !declaration.retry.is_idempotent() {
-                warnings.settled_only.push(declaration.identity);
+                warnings.settled_only.push(declaration.name);
             }
         }
         warnings
@@ -151,7 +151,7 @@ impl Tasks {
     pub fn refuse_without_storage(&self) -> Result<(), TaskRegistryError> {
         for declaration in &self.ordered {
             if let Some(source) = (declaration.storage_refusal)() {
-                let name = declaration.identity;
+                let name = declaration.name;
                 return Err(TaskRegistryError::Registration { name, source });
             }
         }
@@ -161,7 +161,7 @@ impl Tasks {
     pub(crate) fn install(&self, service: &TaskService) -> Result<(), TaskRegistryError> {
         for declaration in &self.ordered {
             (declaration.register)(service).map_err(|source| TaskRegistryError::Registration {
-                name: declaration.identity,
+                name: declaration.name,
                 source,
             })?;
         }
@@ -197,7 +197,7 @@ fn validate(declaration: &TaskRegistration) -> Result<(), TaskRegistryError> {
     if declaration.version == 0 {
         return Err(TaskRegistryError::InvalidVersion {
             key: declaration.key,
-            name: declaration.identity,
+            name: declaration.name,
         });
     }
     Ok(())

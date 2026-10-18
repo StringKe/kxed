@@ -17,7 +17,7 @@ pub(crate) struct CronTemplateSnapshot {
     pub id: CronScheduleId,
     pub incarnation: u64,
     pub kind: u64,
-    pub identity: &'static str,
+    pub task: &'static str,
     pub version: u32,
     pub expression: Arc<str>,
     pub payload: Bytes,
@@ -68,7 +68,7 @@ impl CronRuntime {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(crate) struct CronAdmitRequest {
     pub kind: u64,
-    pub identity: String,
+    pub task: String,
     pub version: u32,
     pub expression: String,
     pub payload: Bytes,
@@ -107,7 +107,7 @@ impl CronAdmitRequest {
     pub fn from_snapshot(snapshot: &CronTemplateSnapshot) -> Self {
         Self {
             kind: snapshot.kind,
-            identity: snapshot.identity.to_owned(),
+            task: snapshot.task.to_owned(),
             version: snapshot.version,
             expression: snapshot.expression.to_string(),
             payload: snapshot.payload.clone(),

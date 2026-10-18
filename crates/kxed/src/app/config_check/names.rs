@@ -60,7 +60,7 @@ pub(super) fn declared_names() -> Vec<DeclaredName> {
         .into_iter()
         .map(|task| DeclaredName {
             kind: NameKind::Task,
-            name: task.identity,
+            name: task.name,
             explicit: task.explicit,
             aliases: task.aliases,
             owner: None,

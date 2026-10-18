@@ -14,13 +14,13 @@ pub(crate) use fingerprint::Fingerprint;
 
 #[derive(Clone, Eq)]
 struct Scope {
-    identity: &'static str,
+    name: &'static str,
     key: IdempotencyKey,
 }
 
 impl Scope {
-    fn new(identity: &'static str, key: IdempotencyKey) -> Self {
-        Self { identity, key }
+    fn new(name: &'static str, key: IdempotencyKey) -> Self {
+        Self { name, key }
     }
 
     fn bytes(&self) -> usize {
@@ -30,13 +30,13 @@ impl Scope {
 
 impl PartialEq for Scope {
     fn eq(&self, other: &Self) -> bool {
-        self.identity == other.identity && self.key == other.key
+        self.name == other.name && self.key == other.key
     }
 }
 
 impl Hash for Scope {
     fn hash<H: Hasher>(&self, state: &mut H) {
-        self.identity.hash(state);
+        self.name.hash(state);
         self.key.hash(state);
     }
 }
@@ -100,13 +100,13 @@ impl IdempotencyLedger {
 
     pub async fn admit(
         self: &Arc<Self>,
-        identity: &'static str,
+        name: &'static str,
         key: IdempotencyKey,
         fingerprint: Fingerprint,
         deadline: Instant,
         cancellation: Option<CancellationToken>,
     ) -> Result<Admission, TaskSubmitError> {
-        let scope = Scope::new(identity, key);
+        let scope = Scope::new(name, key);
         if !self.pool.accepts(scope.bytes()) {
             return Err(TaskSubmitError::TooLarge);
         }

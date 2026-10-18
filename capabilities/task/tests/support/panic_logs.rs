@@ -41,10 +41,10 @@ impl Logs {
         for fields in logs.iter() {
             assert_eq!(
                 fields.keys().map(String::as_str).collect::<Vec<_>>(),
-                ["identity", "kind", "location", "message", "mode", "phase", "task_id"]
+                ["kind", "location", "message", "mode", "name", "phase", "task_id"]
             );
             assert_eq!(fields["message"], "Task panicked");
-            assert!(fields["identity"].starts_with("test.observed-"));
+            assert!(fields["name"].starts_with("test.observed-"));
             assert!(fields["kind"].parse::<u16>().unwrap() >= 44_321);
             assert!(!fields["task_id"].is_empty());
             assert!(fields["location"].contains("panics.rs"), "{fields:?}");

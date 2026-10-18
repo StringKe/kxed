@@ -79,7 +79,7 @@ async fn bootstrapping_does_not_increment_lease_expired_metric() {
         state.locate_existing(&key, &verified_epoch, Instant::now()),
         Locate::Bootstrapping
     );
-    assert_eq!(state.metrics().snapshot().lease_expired_total, 0);
+    assert_eq!(state.metrics().snapshot().lease_expire_total, 0);
 
     // 真正 primed 过、随后再被冻结，才是这个计数器该记的场景。
     let owning = PlacementView::build(
@@ -94,5 +94,5 @@ async fn bootstrapping_does_not_increment_lease_expired_metric() {
     state.refresh_lease(Instant::now(), Duration::from_secs(3));
     tokio::time::advance(Duration::from_secs(4)).await;
     assert_eq!(state.locate_new(&key, Instant::now()), Locate::LeaseExpired);
-    assert_eq!(state.metrics().snapshot().lease_expired_total, 1);
+    assert_eq!(state.metrics().snapshot().lease_expire_total, 1);
 }

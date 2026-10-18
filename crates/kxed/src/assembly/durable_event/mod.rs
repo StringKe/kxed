@@ -20,6 +20,6 @@ pub(crate) use task::DURABLE_EVENT_NAME;
 pub(crate) fn needs_task_storage(tasks: &kxed_task::Tasks) -> bool {
     tasks
         .iter()
-        .any(|declaration| declaration.identity != DURABLE_EVENT_NAME)
+        .any(|declaration| declaration.name != DURABLE_EVENT_NAME)
         || kxed_event::has_durable_subscribers()
 }

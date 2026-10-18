@@ -67,7 +67,7 @@ struct OccurrenceOwnership {
 pub(crate) struct CronRecord {
     pub id: CronScheduleId,
     pub kind: u64,
-    pub identity: &'static str,
+    pub task: &'static str,
     pub version: u32,
     pub type_id: TypeId,
     /// 归一化后的 cron 表达式，重宣告时按原样发出，接收侧据它派生同一个 id。
@@ -131,7 +131,7 @@ pub(crate) struct OccurrenceRef {
 pub(crate) struct NewCronRecord {
     pub id: CronScheduleId,
     pub kind: u64,
-    pub identity: &'static str,
+    pub task: &'static str,
     pub version: u32,
     pub type_id: TypeId,
     pub expression: Arc<str>,
@@ -221,12 +221,12 @@ impl CronRuntime {
         self.lock().schedules.get(&id).cloned()
     }
 
-    pub fn active_of(&self, identity: &str, version: u32) -> Vec<Arc<CronRecord>> {
+    pub fn active_of(&self, task: &str, version: u32) -> Vec<Arc<CronRecord>> {
         let mut records: Vec<_> = self
             .lock()
             .schedules
             .values()
-            .filter(|record| record.identity == identity && record.version == version)
+            .filter(|record| record.task == task && record.version == version)
             .cloned()
             .collect();
         records.retain(|record| record.is_active());

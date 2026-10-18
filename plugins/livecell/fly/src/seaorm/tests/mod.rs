@@ -163,13 +163,13 @@ async fn backend(url: &str) {
     result.unwrap();
 }
 
-#[cfg(feature = "seaorm-sqlite")]
+#[cfg(feature = "storage-sqlite")]
 #[tokio::test]
 async fn sqlite_standard_crud_queries_and_scopes() {
     backend("sqlite::memory:").await;
 }
 
-#[cfg(feature = "seaorm-sqlite")]
+#[cfg(feature = "storage-sqlite")]
 #[tokio::test]
 async fn sqlite_account_service() {
     let db = Database::connect("sqlite::memory:").await.unwrap();

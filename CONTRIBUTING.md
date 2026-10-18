@@ -208,7 +208,7 @@ gate 启动时清除进程环境里全部 `KXED_TEST_*` 变量并打印清除清
 - `kxed-plugin-seaorm-macros` 只被 `kxed-plugin-seaorm` 依赖。
 - facade 对官方 plugin 的依赖都是 optional。
 
-它同时要求 facade 的 `seaorm-sqlite`、`seaorm-postgres`、`seaorm-mysql` 各自打开 `kxed-plugin-auth?/storage-<db>` 与 `kxed-plugin-session?/storage-<db>`，只开 `livecell-fly-seaorm` 加驱动的应用才编入认证存储的探测连接复查。
+它同时要求 facade 的 `seaorm-sqlite`、`seaorm-postgres`、`seaorm-mysql` 各自打开 `kxed-plugin-auth?/storage-<db>`、`kxed-plugin-session?/storage-<db>` 与 `kxed-livecell-fly?/storage-<db>`，只开 `livecell-fly-seaorm` 加驱动的应用才编入认证存储的探测连接复查与 Fly 数据服务的驱动错误分类。crate 内以后端名结尾的 feature 必须写 `storage-<db>`（数据库与 Redis 驱动 crate 除外），每一项都转发依赖同名 feature 的镜像（smoke 的 `task-postgres = ["kxed/task-postgres"]`）放行。
 
 `docs-check` 只读文件、不编译，耗时约 40 秒，规则见上文「文档维护」，目录树的书写规则见 [仓库布局第 11 节](docs/LAYOUT.md#11-文件形状与发布门禁)。
 
@@ -236,7 +236,7 @@ all-features 与 default features 共用默认 `target/`：feature 组合、prof
 
 `clippy-default` 紧跟 all-features 的 `clippy`，以 default features 对全部 target 再跑一次 clippy：只在某个 feature 下使用的代码，在 default features 下会变成未用告警或缺少符号的编译错误，all-features 的构建看不到这类问题。clippy 不链接最终二进制，插在两个 all-features 步骤之间不影响后面的 smoke。
 
-`clippy-backends` 紧随其后，对带后端 feature 的包逐个后端单独跑 library 的 clippy（`--no-default-features --features <backend>`，`-D warnings`）：`kxed-plugin-seaorm` 的 `postgres`、`mysql`、`sqlite`，`kxed-plugin-auth` 与 `kxed-plugin-session` 的 `storage-postgres`、`storage-mysql`、`storage-sqlite`（session 另有 `storage-redis`），`kxed-task` 的 `storage-postgres`、`storage-mysql`、`storage-sqlite`、`storage-redis`，facade 的 `seaorm-postgres`、`seaorm-mysql`、`seaorm-sqlite`、`task-postgres`、`task-mysql`、`task-redis`，`kxed-livecell-fly` 的 `seaorm-postgres`、`seaorm-mysql`、`seaorm-sqlite`。workspace 里别的成员会打开 sqlite 等后端，前两步 clippy 里 feature 合并之后，只在单后端下出现的 cfg 告警（如只开 `mysql` 的 seaorm）看不到。
+`clippy-backends` 紧随其后，对带后端 feature 的包逐个后端单独跑 library 的 clippy（`--no-default-features --features <backend>`，`-D warnings`）：`kxed-plugin-seaorm` 的 `postgres`、`mysql`、`sqlite`，`kxed-plugin-auth` 与 `kxed-plugin-session` 的 `storage-postgres`、`storage-mysql`、`storage-sqlite`（session 另有 `storage-redis`），`kxed-task` 的 `storage-postgres`、`storage-mysql`、`storage-sqlite`、`storage-redis`，facade 的 `seaorm-postgres`、`seaorm-mysql`、`seaorm-sqlite`、`task-postgres`、`task-mysql`、`task-redis`，`kxed-livecell-fly` 的 `storage-postgres`、`storage-mysql`、`storage-sqlite`。workspace 里别的成员会打开 sqlite 等后端，前两步 clippy 里 feature 合并之后，只在单后端下出现的 cfg 告警（如只开 `mysql` 的 seaorm）看不到。
 
 清单在 `tools/xtask/src/gate/backend_clippy.rs`，全部组合跑完再汇总失败；xtask 用例反向核对：自己打开外部驱动的 postgres、mysql、sqlite 类 feature 有两个以上的 workspace 成员必须在清单里，并逐个列出这些 feature，只转发给别的成员的 feature 由被转发的包覆盖。它与前两步共用 `target/`，各组合的中间产物按哈希并存。
 

@@ -68,9 +68,9 @@ pub(crate) struct PlacementMetrics {
     degraded_reason: AtomicU64,
     quorum_agreeing_members: AtomicU64,
     quorum_size: AtomicU64,
-    lease_expired_total: AtomicU64,
+    lease_expire_total: AtomicU64,
     lease_teardown_total: AtomicU64,
-    left_at_evicted_total: AtomicU64,
+    left_at_evict_total: AtomicU64,
     fence_skew_total: AtomicU64,
     fence_skew_max_seconds: AtomicU64,
     unstable_identity: AtomicBool,
@@ -109,7 +109,7 @@ impl PlacementMetrics {
     /// `locate_new`/`locate_existing` 因 `lease_deadline` 过期拒绝时的唯一自增点：进程被
     /// cgroup CPU throttling 或事件循环阻塞冻结的可观测信号。
     pub(crate) fn record_lease_expired(&self) {
-        self.lease_expired_total.fetch_add(1, Ordering::Relaxed);
+        self.lease_expire_total.fetch_add(1, Ordering::Relaxed);
     }
 
     /// 租约曾失效、视图恢复后把全部已激活实体标记 Relocated 的次数：失效期间
@@ -121,7 +121,7 @@ impl PlacementMetrics {
     /// 窗口内的前任离开记录被挤掉的累计次数；非 0 表示接管握手可能漏掉过前
     /// 任，是 fail-open 的唯一可观测证据（见 `view.rs::mark_left`）。
     pub(crate) fn set_left_at_evicted(&self, total: u64) {
-        self.left_at_evicted_total.store(total, Ordering::Relaxed);
+        self.left_at_evict_total.store(total, Ordering::Relaxed);
     }
 
     /// 本机墙钟落后于某个已知 fence 秒基数的累计次数与最大偏斜。fence 的跨节点
@@ -190,7 +190,7 @@ impl PlacementMetrics {
         write_counter(
             &mut output,
             "kxed_placement_lease_expire_total",
-            self.lease_expired_total.load(Ordering::Relaxed),
+            self.lease_expire_total.load(Ordering::Relaxed),
         );
         write_counter(
             &mut output,
@@ -200,7 +200,7 @@ impl PlacementMetrics {
         write_counter(
             &mut output,
             "kxed_placement_left_at_evict_total",
-            self.left_at_evicted_total.load(Ordering::Relaxed),
+            self.left_at_evict_total.load(Ordering::Relaxed),
         );
         write_counter(
             &mut output,
@@ -251,9 +251,9 @@ impl PlacementMetrics {
             },
             quorum_agreeing_members: self.quorum_agreeing_members.load(Ordering::Relaxed),
             quorum_size: self.quorum_size.load(Ordering::Relaxed),
-            lease_expired_total: self.lease_expired_total.load(Ordering::Relaxed),
+            lease_expire_total: self.lease_expire_total.load(Ordering::Relaxed),
             lease_teardown_total: self.lease_teardown_total.load(Ordering::Relaxed),
-            left_at_evicted_total: self.left_at_evicted_total.load(Ordering::Relaxed),
+            left_at_evict_total: self.left_at_evict_total.load(Ordering::Relaxed),
             fence_skew_total: self.fence_skew_total.load(Ordering::Relaxed),
             fence_skew_max_seconds: self.fence_skew_max_seconds.load(Ordering::Relaxed),
             unstable_identity: self.unstable_identity.load(Ordering::Relaxed),
@@ -307,9 +307,9 @@ pub struct PlacementMetricsSnapshot {
     pub degraded_reason: Option<DegradedReason>,
     pub quorum_agreeing_members: u64,
     pub quorum_size: u64,
-    pub lease_expired_total: u64,
+    pub lease_expire_total: u64,
     pub lease_teardown_total: u64,
-    pub left_at_evicted_total: u64,
+    pub left_at_evict_total: u64,
     pub fence_skew_total: u64,
     pub fence_skew_max_seconds: u64,
     pub unstable_identity: bool,

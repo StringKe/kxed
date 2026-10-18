@@ -33,7 +33,7 @@ fn request(payload: Bytes, result_limit: u32) -> Bytes {
     Bytes::from(
         postcard::to_allocvec(&RemoteExecuteRequest {
             kind: LimitedTask::KEY,
-            identity: LimitedTask::NAME.to_owned(),
+            name: LimitedTask::NAME.to_owned(),
             version: LimitedTask::VERSION,
             task_id: TaskId::from_bytes([1; 16]),
             attempt: 0,

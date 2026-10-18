@@ -61,7 +61,7 @@ fn default_names_are_the_declared_names() {
     assert_eq!(<Moved as Event>::NAME, "Moved");
     let declaration = kxed::__private::__inventory::iter::<kxed::__private::TaskRegistration>
         .into_iter()
-        .find(|declaration| declaration.identity == "Minimal")
+        .find(|declaration| declaration.name == "Minimal")
         .expect("task declaration");
     assert!(!declaration.explicit);
     assert_eq!(

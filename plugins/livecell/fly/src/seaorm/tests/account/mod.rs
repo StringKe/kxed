@@ -11,7 +11,7 @@ mod roster;
 mod totp;
 mod two_factor;
 mod upgrade;
-#[cfg(feature = "seaorm-sqlite")]
+#[cfg(feature = "storage-sqlite")]
 mod within;
 
 use crate::account::{AccountLogin, AccountPrincipal, AccountService, NewAccount};

@@ -244,7 +244,7 @@ async fn a_dead_scheduler_closes_remote_execution_admission() {
     let (service, _running) = failed_service(99_013).await;
     let request = kxed_task::RemoteExecuteRequest {
         kind: <EchoTask as kxed_task::TaskSpec>::KEY,
-        identity: <EchoTask as kxed_task::TaskSpec>::NAME.to_owned(),
+        name: <EchoTask as kxed_task::TaskSpec>::NAME.to_owned(),
         version: <EchoTask as kxed_task::TaskSpec>::VERSION,
         task_id: kxed_task::TaskId::from_bytes([4; 16]),
         attempt: 0,

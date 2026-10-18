@@ -58,7 +58,7 @@ impl Command for CronList {
 
 /// 写错的名字是用法错误并列出声明，与 `task list --name` 同一口径。
 pub(super) fn no_task_named(name: &str) -> AppErr {
-    let mut known: Vec<&str> = identities(&registry()).collect();
+    let mut known: Vec<&str> = declared_names(&registry()).collect();
     known.sort_unstable();
     usage_error(format!(
         "no Task is named {name} and Task storage has no Cron schedule under that name; declared: {}",
@@ -132,10 +132,10 @@ fn registry() -> Vec<&'static TaskRegistration> {
         .unwrap_or_default()
 }
 
-fn identities<'a>(
+fn declared_names<'a>(
     registry: &'a [&'static TaskRegistration],
 ) -> impl Iterator<Item = &'static str> + 'a {
-    registry.iter().map(|declaration| declaration.identity)
+    registry.iter().map(|declaration| declaration.name)
 }
 
 /// 名字或别名所属的声明。
@@ -143,7 +143,7 @@ fn owner_of(name: &str, registry: &[&'static TaskRegistration]) -> Option<&'stat
     registry
         .iter()
         .find(|declaration| declaration.names().any(|(_, known)| known == name))
-        .map(|declaration| declaration.identity)
+        .map(|declaration| declaration.name)
 }
 
 /// 跨声明读取的整体期限，与 `stat` 的 Cron 一段相同（`tasks.storage.startup_timeout`）：

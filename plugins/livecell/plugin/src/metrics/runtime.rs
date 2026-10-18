@@ -63,7 +63,7 @@ fn render(stats: &LivecellMetricsSnapshot) -> String {
         &mut out,
         "kxed_livecell_mount_capacity_reject_total",
         "Livecell mounts rejected because max_pages was reached.",
-        stats.capacity_rejected,
+        stats.mount_capacity_reject_total,
     );
     gauge(
         &mut out,
@@ -75,13 +75,13 @@ fn render(stats: &LivecellMetricsSnapshot) -> String {
         &mut out,
         "kxed_livecell_command_busy_reject_total",
         "Livecell commands rejected as busy before execution.",
-        stats.command_busy_rejected,
+        stats.command_busy_reject_total,
     );
     counter(
         &mut out,
         "kxed_livecell_session_push_lag_total",
         "Livecell session pushes replaced by a lag marker because the byte budget was full.",
-        stats.session_push_lagged,
+        stats.session_push_lag_total,
     );
     gauge(
         &mut out,
@@ -93,7 +93,7 @@ fn render(stats: &LivecellMetricsSnapshot) -> String {
         &mut out,
         "kxed_livecell_upload_budget_reject_total",
         "Livecell uploads rejected because the byte budget was exhausted.",
-        stats.upload_budget_rejected,
+        stats.upload_budget_reject_total,
     );
     header(
         &mut out,

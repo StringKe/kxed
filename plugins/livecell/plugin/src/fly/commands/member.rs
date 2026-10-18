@@ -58,7 +58,7 @@ impl Command for MemberAdd {
             .field("user", user.id)
             .field("tenant", self.tenant)
             .field("role", role)
-            .field("changed", before.is_none())
+            .field("added", before.is_none())
             .into())
     }
 }
@@ -88,15 +88,15 @@ impl Command for MemberUpdate {
             .role(user.id, &self.tenant)
             .await?
             .ok_or_else(|| not_a_member(&user.username, &self.tenant))?;
-        let changed = before != self.role;
-        if changed {
+        let updated = before != self.role;
+        if updated {
             admin.set_role(user.id, &self.tenant, &self.role).await?;
         }
         Ok(Record::new()
             .field("user", user.id)
             .field("tenant", self.tenant)
             .field("role", self.role)
-            .field("changed", changed)
+            .field("updated", updated)
             .into())
     }
 }

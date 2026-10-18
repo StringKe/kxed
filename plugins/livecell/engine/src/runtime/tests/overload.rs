@@ -235,7 +235,7 @@ async fn concurrent_mounts_reserve_their_slots_before_running_component_mount() 
         2,
         "only the reserved slots reach the component"
     );
-    assert_eq!(runtime.metrics_snapshot().capacity_rejected, 2);
+    assert_eq!(runtime.metrics_snapshot().mount_capacity_reject_total, 2);
 
     stuck.gate.add_permits(2);
     let mut mounted = 0;
@@ -278,7 +278,7 @@ async fn only_a_full_process_scans_leases_on_mount() {
         .await
         .unwrap();
     assert!(!runtime.inner.pages.lock().unwrap().contains_key(&idle.page));
-    assert_eq!(runtime.metrics_snapshot().capacity_rejected, 0);
+    assert_eq!(runtime.metrics_snapshot().mount_capacity_reject_total, 0);
 }
 
 #[tokio::test]

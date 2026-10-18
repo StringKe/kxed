@@ -1,5 +1,5 @@
-use crate::identity::text_serde::Text;
 use crate::storage::DeadLetterPosition;
+use crate::task_id::text_serde::Text;
 use std::fmt::{self, Display, Formatter};
 use std::str::FromStr;
 

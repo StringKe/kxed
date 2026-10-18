@@ -115,7 +115,7 @@ fn execute_request(
     };
     let request = RemoteExecuteRequest {
         kind: GateTask::KEY,
-        identity: GateTask::NAME.to_owned(),
+        name: GateTask::NAME.to_owned(),
         version: GateTask::VERSION,
         task_id: TaskId::from_bytes([9; 16]),
         attempt: 0,

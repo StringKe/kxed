@@ -8,7 +8,7 @@ use toml::{Table, Value};
 const FACADE: &str = "crates/kxed/Cargo.toml";
 const FIXTURES: &str = "fixtures";
 const FUZZ: &str = "fuzz";
-/// crate 内的这些 feature 选的是存储后端，名字写 `storage-<db>`，facade 转发时再去掉 `storage-`。
+/// crate 内以这些后端名结尾的 feature 选的是存储后端，名字写 `storage-<db>`，facade 转发时再去掉 `storage-`。
 const BACKENDS: &[&str] = &[
     "redis", "valkey", "sql", "sqlite", "postgres", "mysql", "tidb",
 ];
@@ -42,14 +42,17 @@ pub(crate) fn violations(manifests: &[(String, String)]) -> Result<Vec<String>> 
         }
         found.extend(binaries(path, dir, &manifest));
         let features = manifest.get("features").and_then(Value::as_table);
-        for feature in features.into_iter().flat_map(|table| table.keys()) {
+        for (feature, forwards) in features.into_iter().flatten() {
             if !is_kebab(feature) {
                 found.push(format!("{path}: feature `{feature}` is not kebab-case"));
             }
-            let backend =
-                path != FACADE && !DRIVERS.contains(&dir) && BACKENDS.contains(&feature.as_str());
-            if backend {
-                found.push(format!("{path}: feature `{feature}` selects a storage backend; name it `storage-{feature}`"));
+            if path == FACADE || DRIVERS.contains(&dir) {
+                continue;
+            }
+            if let Some(expected) = storage_name(feature, forwards) {
+                found.push(format!(
+                    "{path}: feature `{feature}` selects a storage backend; name it `{expected}`"
+                ));
             }
         }
         if path == FACADE {
@@ -151,6 +154,28 @@ pub(crate) fn facade_features(features: &Table) -> Vec<String> {
         }
     }
     found
+}
+
+/// 以后端名结尾、却不写 `storage-<db>` 的 feature 应有的名字；每一项都转发依赖的同名 feature 时
+/// 是 facade feature 的镜像（smoke 的 `task-postgres = ["kxed/task-postgres"]`），名字跟随 facade。
+fn storage_name(feature: &str, forwards: &Value) -> Option<String> {
+    let backend = feature.rsplit('-').next().unwrap_or_default();
+    if !BACKENDS.contains(&backend) || feature.starts_with("storage-") {
+        return None;
+    }
+    let entries: Vec<&str> = forwards
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    let mirrors = !entries.is_empty()
+        && entries.iter().all(|entry| {
+            entry
+                .split_once('/')
+                .is_some_and(|(_, inner)| inner == feature)
+        });
+    (!mirrors).then(|| format!("storage-{backend}"))
 }
 
 fn is_kebab(name: &str) -> bool {

@@ -6,13 +6,13 @@ fn no_op(_: &TaskService) -> Result<(), TaskRegisterError> {
     Ok(())
 }
 
-fn declaration(key: u64, identity: &'static str, mode: TaskMode) -> TaskRegistration {
+fn declaration(key: u64, name: &'static str, mode: TaskMode) -> TaskRegistration {
     TaskRegistration {
         key,
-        identity,
+        name,
         explicit: true,
         aliases: &[],
-        source: identity,
+        source: name,
         version: 1,
         mode,
         queue: crate::DEFAULT_TASK_QUEUE,
@@ -23,10 +23,10 @@ fn declaration(key: u64, identity: &'static str, mode: TaskMode) -> TaskRegistra
     }
 }
 
-fn retried(key: u64, identity: &'static str, retry: RetryPolicy) -> TaskRegistration {
+fn retried(key: u64, name: &'static str, retry: RetryPolicy) -> TaskRegistration {
     TaskRegistration {
         retry,
-        ..declaration(key, identity, TaskMode::Normal)
+        ..declaration(key, name, TaskMode::Normal)
     }
 }
 
@@ -45,10 +45,7 @@ fn declarations_are_ordered_independently_of_link_order() {
         modes,
         vec![TaskMode::Normal, TaskMode::Map, TaskMode::MapReduce]
     );
-    assert_eq!(
-        tasks.get(5001).map(|item| item.identity),
-        Some("tests::Normal")
-    );
+    assert_eq!(tasks.get(5001).map(|item| item.name), Some("tests::Normal"));
     assert_eq!(
         tasks.get_by_name("tests::Reduce").map(|item| item.key),
         Some(5003)
@@ -56,16 +53,14 @@ fn declarations_are_ordered_independently_of_link_order() {
 }
 
 #[test]
-fn an_alias_resolves_by_its_own_key_and_identity() {
+fn an_alias_resolves_by_its_own_key_and_name() {
     let renamed = leak(TaskRegistration {
         aliases: &["tests::OldName"],
         ..declaration(key_of("tests::NewName"), "tests::NewName", TaskMode::Normal)
     });
     let tasks = Tasks::build([renamed]).unwrap();
     assert_eq!(
-        tasks
-            .get(key_of("tests::OldName"))
-            .map(|item| item.identity),
+        tasks.get(key_of("tests::OldName")).map(|item| item.name),
         Some("tests::NewName")
     );
     assert_eq!(
@@ -75,7 +70,7 @@ fn an_alias_resolves_by_its_own_key_and_identity() {
 }
 
 #[test]
-fn an_alias_that_collides_with_another_identity_is_rejected() {
+fn an_alias_that_collides_with_another_name_is_rejected() {
     let first = leak(declaration(
         key_of("tests::A"),
         "tests::A",
@@ -94,9 +89,9 @@ fn an_alias_that_collides_with_another_identity_is_rejected() {
     ));
 }
 
-/// 两个声明认领同一个旧 identity：旧记录无法确定交给谁，启动前拒绝并指出两处声明。
+/// 两个声明认领同一个旧 name：旧记录无法确定交给谁，启动前拒绝并指出两处声明。
 #[test]
-fn two_declarations_cannot_alias_the_same_old_identity() {
+fn two_declarations_cannot_alias_the_same_old_name() {
     let first = leak(TaskRegistration {
         aliases: &["tests::Old"],
         source: "app::first::A",
@@ -117,9 +112,9 @@ fn two_declarations_cannot_alias_the_same_old_identity() {
     );
 }
 
-/// 别名写成声明自己的 identity 是同一名字登记两次，同样拒绝。
+/// 别名写成声明自己的 name 是同一名字登记两次，同样拒绝。
 #[test]
-fn an_alias_equal_to_its_own_identity_is_rejected() {
+fn an_alias_equal_to_its_own_name_is_rejected() {
     let renamed = leak(TaskRegistration {
         aliases: &["tests::Same"],
         ..declaration(key_of("tests::Same"), "tests::Same", TaskMode::Normal)
@@ -172,9 +167,7 @@ fn a_duplicate_name_names_both_declaration_sources() {
         source: "app::reports::Export",
         ..declaration(5001, "app::Export", TaskMode::Normal)
     });
-    let error = Tasks::build([first, second])
-        .err()
-        .expect("duplicate identity");
+    let error = Tasks::build([first, second]).err().expect("duplicate name");
     assert_eq!(
         error,
         TaskRegistryError::DuplicateName {

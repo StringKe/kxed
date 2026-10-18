@@ -48,7 +48,7 @@
 | Resident 差分 sweep | 每轮 256 个 slot，整轮 O(n log n)；轮内快照最多 `residents.capacity.instances` 个 key | `capabilities/resident/src/table/sweep.rs`、`capabilities/resident/src/placement/watch/mod.rs` |
 | Resident 接管握手并发 | 单个 key 同时探测的前任数 `residents.placement.claim_concurrency`，默认 4、上限 64 | `capabilities/resident/src/placement/claim/mod.rs` |
 | Resident 调用重试 | `residents.call_retry.max_attempts` 默认 3、上限 16；退避 `initial_backoff` 默认 50ms、`max_backoff` 默认 400ms | `capabilities/resident/src/settings/mod.rs` |
-| Task 放置亲和 key | namespace 与 key 各最多 256 bytes，key 必须非空且是合法 UTF-8 | `capabilities/task/src/identity/affinity.rs` |
+| Task 放置亲和 key | namespace 与 key 各最多 256 bytes，key 必须非空且是合法 UTF-8 | `capabilities/task/src/task_id/affinity.rs` |
 | Process blocking pool | 1..=32 worker，global queue 1024 项，满载同步拒绝 | `crates/core/src/plugin/task_group/blocking.rs` |
 | Security request | body 最多 1GiB；可信转发 header 合计最多 2048 bytes；rate key bucket 最多 65536 | `plugins/security/src/config/mod.rs`、`plugins/security/src/rate.rs` |
 | Session | record 最多 1MiB；memory store 已登录池与匿名池各最多 1000000 条；两池容量之和乘 record 上限的逻辑 payload 最多 256MiB。database 与 Redis 后端不设条数上限：存量约为新建速率 × 存活期 × `session.max_record_bytes`，存活期对已登录 record 是 `session.expiry`，对匿名 record 是它与 `session.anonymous.ttl` 的较早者；Redis 按 key 的 `EXAT` 到期，SQL 过期行没有独立清理任务，每次 create 前至多删 64 条（`EXPIRED_SWEEP_BATCH`），每次 create 因此多一次 DELETE 往返；清理失败计入 `kxed_session_sweep_failure_total` 并写限频 warn，不阻断这次 INSERT，长期没有新建时过期行留在表里 | `plugins/session/src/config/mod.rs`、`plugins/session/src/sql/mod.rs` |

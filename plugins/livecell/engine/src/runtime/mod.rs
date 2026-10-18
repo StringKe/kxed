@@ -105,7 +105,7 @@ struct RuntimeInner {
     /// 重挂产物的回放环：浏览器超时后会以同一 event_id 重放同一条 POST，
     /// 不回放就每次净多建一个 page 并占住 max_pages_per_session。
     remounts: Mutex<replay::ReplayRing<replay::PageEvent, remount::RemountEcho>>,
-    capacity_rejected: AtomicU64,
+    mount_capacity_reject_total: AtomicU64,
     capacity_warnings: crate::WarnWindow,
 }
 

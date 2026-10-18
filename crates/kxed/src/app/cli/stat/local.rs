@@ -186,7 +186,7 @@ async fn cron_census(tasks: &TaskService) -> Result<CronCensus, String> {
         let mut after = None;
         loop {
             let page = tasks
-                .cron_schedules_by_name(declaration.identity, after, MAX_CRON_SCHEDULE_PAGE)
+                .cron_schedules_by_name(declaration.name, after, MAX_CRON_SCHEDULE_PAGE)
                 .await
                 .map_err(|error| error.to_string())?;
             for schedule in &page {
@@ -196,7 +196,7 @@ async fn cron_census(tasks: &TaskService) -> Result<CronCensus, String> {
                 };
                 if census.next.as_ref().is_none_or(|(next, _)| due < *next) {
                     let name =
-                        cron_run_name(declaration.identity, schedule.name.as_deref(), &schedule.id);
+                        cron_run_name(declaration.name, schedule.name.as_deref(), &schedule.id);
                     census.next = Some((due, name));
                 }
             }

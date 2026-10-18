@@ -26,7 +26,7 @@ fn request<T: TaskSpec>(task: &T, payload_padding: usize) -> Bytes {
     payload.extend(std::iter::repeat_n(0_u8, payload_padding));
     let request = RemoteExecuteRequest {
         kind: T::KEY,
-        identity: T::NAME.to_owned(),
+        name: T::NAME.to_owned(),
         version: T::VERSION,
         task_id: TaskId::from_bytes([3; 16]),
         attempt: 0,
@@ -167,7 +167,7 @@ async fn a_remote_execution_without_capacity_is_rejected_immediately() {
 struct ControlRequest {
     task_id: TaskId,
     kind: u64,
-    identity: String,
+    name: String,
     version: u32,
     wait_millis: u32,
 }
@@ -191,7 +191,7 @@ async fn result_long_polls_beyond_the_limit_return_pending_immediately() {
         postcard::to_allocvec(&ControlRequest {
             task_id: handle.id(),
             kind: GateTask::KEY,
-            identity: GateTask::NAME.to_owned(),
+            name: GateTask::NAME.to_owned(),
             version: GateTask::VERSION,
             wait_millis: 5_000,
         })
@@ -301,7 +301,7 @@ async fn an_unregistered_kind_is_rejected_without_a_handler() {
     let service = TaskService::new(TaskSettings::default()).unwrap();
     let unknown = RemoteExecuteRequest {
         kind: 55_555,
-        identity: "test.absent".to_owned(),
+        name: "test.absent".to_owned(),
         version: 1,
         task_id: TaskId::from_bytes([1; 16]),
         attempt: 0,

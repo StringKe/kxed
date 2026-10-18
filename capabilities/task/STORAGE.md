@@ -2,7 +2,7 @@
 
 `kxed_task::storage::TaskStore` 拥有持久任务记录的接纳、幂等、租约、终态和回收协议，并继承 `CronStore` 的计划协议与 `GraphStore` 的 Map/MapReduce 图协议。三者使用同一个原子存储。`SqlTaskStore` 使用 SeaORM，支持 SQLite、PostgreSQL、MySQL 和 TiDB（自建；TiDB Cloud 已实现，真实环境验证 UNKNOWN，见 [已知问题](../../docs/KNOWN-ISSUES.md#缺少验证证据)）；`RedisTaskStore` 使用 Fred，支持 Redis 和 Valkey。数据源选择与进程数量无关；共享工作的进程连接同一个数据库并使用同一个 namespace。
 
-自定义实现使用与内置后端相同的公开构件：`CronScheduleId::from_bytes` 与 `CronOccurrenceId::new` 还原存储的 id，请求类型的 `validate` 校验输入，`storage::lease_millis`（`claim`、`renew`，1ms..=24h）与 `storage::retention_millis`（`finish`、`cancel`、Cron 保留期，至少 1ms）换算时长，越界返回 `InvalidRecord`。框架不对外发布一致性测试套件；SQLite、PostgreSQL、MySQL 与 Redis 后端共用 `tests/storage_sql/store_contract/` 中的接纳、检查点、无法解释计数、保留期、结算时接纳后继、Cron 与 Graph 合同用例，它们是自定义实现的行为参照。自定义实现还要提供 `hold_unexplained`（在有效租约下递增并返回计数，租约失效返回 `None`）、`clock`（存储时钟，unix 毫秒）与 `DeadLetterStore`（见[死信](#死信)），并按[优先级与队列](#优先级与队列)的顺序返回领取结果；死信与优先级的合同用例同样在 `store_contract/` 中，死信按页重放的一轮边界（满页、坏记录、存储时钟落后应用主机）在 `tests/storage_sql/dead_letter_round/` 中，SQL 与 Redis 后端共用。
+自定义实现使用与内置后端相同的公开构件：`CronScheduleId::from_bytes` 与 `CronOccurrenceId::new` 还原存储的 id，请求类型的 `validate` 校验输入，`storage::lease_millis`（`claim`、`renew`，1ms..=24h）与 `storage::retention_millis`（`finish`、`cancel`、Cron 保留期，至少 1ms）换算时长，越界返回 `InvalidRecord`。框架不对外发布一致性测试套件；SQLite、PostgreSQL、MySQL 与 Redis 后端共用 `tests/storage_contract/store_contract/` 中的接纳、检查点、无法解释计数、保留期、结算时接纳后继、Cron 与 Graph 合同用例，它们是自定义实现的行为参照。自定义实现还要提供 `hold_unexplained`（在有效租约下递增并返回计数，租约失效返回 `None`）、`clock`（存储时钟，unix 毫秒）与 `DeadLetterStore`（见[死信](#死信)），并按[优先级与队列](#优先级与队列)的顺序返回领取结果；死信与优先级的合同用例同样在 `store_contract/` 中，死信按页重放的一轮边界（满页、坏记录、存储时钟落后应用主机）在 `tests/storage_contract/dead_letter_round/` 中，SQL 与 Redis 后端共用；`tests/storage_contract/` 收两个后端共用的全部场景，`storage_sql` 与 `storage_redis` 两个 target 各用一行 `#[path]` 引入它。
 
 逻辑过期与物理删除分开。`inspect` 返回三种结论：`Inspection::Found`、`Inspection::Expired { expired_at_unix_millis }`（终态记录已过 `expires`、尚未删除）和 `Inspection::Absent`（从未存在或已被回收）；`get` 只对可见记录返回 `Some`。`prune(limit, grace)` 只删除 `expires + grace` 已到的终态记录，持久 runtime 传入 `result_ttl`，所以终态记录在过期后仍以 `Expired` 读出一个 `result_ttl`，物理留存最长约为 2×`result_ttl`。服务层把 `Expired` 报成 `TaskLookupError::Expired`、`TaskStatusError::Expired` 与 `ResultReadError::ResultExpired`，HTTP 映射为 410 `task_result_expired`，结果读取计入 `kxed_task_result_read_total{outcome="expired"}`；已过期记录没有可比对的快照，`lookup_task` 不做类型校验。取消遇到已过期记录返回 `TaskControlError::NotFound`。404 `task_not_found` 只表示记录不存在或类型不符，宽限期内出现的 404 因此说明记录从未写入或存储丢失了它。
 
@@ -118,7 +118,7 @@ shutdown 中交还租约与 join 远端执行这两段等待合计越过调用�
 
 SIGSTOP 恢复后先检查已观察到的截止时间。执行期间的观察间隔与协调端续租节奏相同，为 `storage_lease_duration` 的 1/3，且不超过剩余租期的 1/3：更密的读取拿不到新的截止时间，只会与本机续租争用同一个连接池。handler 完成时立即返回，不等下一次观察。取消或提前释放的传播因此最长滞后一个观察间隔，不能据此承诺外部副作用没有重叠窗口。
 
-持久执行 frame 使用前缀 `0, 4`，后接含审计操作者、attempt 期限与 25 字节 trace context 的执行请求与租约。`0` 是禁止注册的业务键，未实现持久协议的接收端不能执行该帧；不将缺失租约降级为内存执行。接收端仍接受版本 `3`、`2` 与 `1` 的帧：版本 `3` 没有 trace context，接收端的 `task.run` span 另起一个 trace；版本 `2` 的执行请求另外没有 attempt 期限，接收端按 context deadline 或 `remote_execute_timeout` 计算执行时限；版本 `1` 另外没有操作者，按 `Actor::system()` 执行。只认识旧版本的接收端拒绝版本 `4` 帧，源端按结果未知交给 `RetryPolicy`，滚动升级期间的兼容方向见 [DESIGN.md](../../docs/DESIGN.md) 的「Trigger、Cron occurrence 和 routing」。输入声明上限扣除 `REQUEST_ENVELOPE_OVERHEAD`，覆盖 identity、执行上下文、幂等 key、亲和 key、审计操作者、attempt 期限、trace context 和租约的最大编码长度。
+持久执行 frame 使用前缀 `0, 4`，后接含审计操作者、attempt 期限与 25 字节 trace context 的执行请求与租约。`0` 是禁止注册的业务键，未实现持久协议的接收端不能执行该帧；不将缺失租约降级为内存执行。接收端仍接受版本 `3`、`2` 与 `1` 的帧：版本 `3` 没有 trace context，接收端的 `task.run` span 另起一个 trace；版本 `2` 的执行请求另外没有 attempt 期限，接收端按 context deadline 或 `remote_execute_timeout` 计算执行时限；版本 `1` 另外没有操作者，按 `Actor::system()` 执行。只认识旧版本的接收端拒绝版本 `4` 帧，源端按结果未知交给 `RetryPolicy`，滚动升级期间的兼容方向见 [DESIGN.md](../../docs/DESIGN.md) 的「Trigger、Cron occurrence 和 routing」。输入声明上限扣除 `REQUEST_ENVELOPE_OVERHEAD`，覆盖声明名、执行上下文、幂等 key、亲和 key、审计操作者、attempt 期限、trace context 和租约的最大编码长度。
 
 `storage_lease_duration` 默认 30s，范围 1ms 到 24h，至少为 `control_timeout` 的三倍。`storage_poll_interval` 默认 100ms，大于 0 且不超过租期的三分之一。facade typed 配置键为 `tasks.storage.lease_duration` 和 `tasks.storage.poll_interval`。
 
@@ -733,7 +733,7 @@ Redis/Valkey 独立后端测试使用 `cargo test --locked -p kxed-task --featur
 
 共享数据源的 N=1/2/4/8/10 完成吞吐和资源验证由 `benchmark/` 中的 `kxed-task-orchestrator` 承担。
 
-远端执行测试覆盖终态租约重放、同一 owner 下的旧 attempt、缺少共享存储、取消不合作 handler、协调端退出后的恢复，以及远端执行进程 SIGSTOP 后的过期租约保护。满额 wire 测试同时填满声明 identity、上下文、幂等 key、亲和 key、审计操作者与租约，验证完整请求仍符合 frame 上限；版本 `1` 帧解码为没有操作者的请求。
+远端执行测试覆盖终态租约重放、同一 owner 下的旧 attempt、缺少共享存储、取消不合作 handler、协调端退出后的恢复，以及远端执行进程 SIGSTOP 后的过期租约保护。满额 wire 测试同时填满声明名、上下文、幂等 key、亲和 key、审计操作者与租约，验证完整请求仍符合 frame 上限；版本 `1` 帧解码为没有操作者的请求。
 
 Cron 测试覆盖独立连接并发注册与触发、事务中途失败回滚、取消重建后的旧代次拒绝、提交确认丢失、分页与有界清理、重启补跑和 Plugin 启动屏障。独立进程测试验证 Cron executor 的 SIGKILL 恢复、调度进程 SIGSTOP 期间由其他进程触发，以及多个进程竞争计划并分担生成的任务。旧记录认领由交错模型测试覆盖：两个 TaskService 或一个 TaskService 与一个按扫描结果推进游标的调度方，在同一旧记录上执行认领、取消、重建与推进，测试在每次存储调用前暂停并穷举两方全部可达交错，要求每次结果都能按上文状态机线性化，且无重复 occurrence、无丢失积压、取消结局正确。SQL 与 Redis/Valkey 运行同一模型。
 

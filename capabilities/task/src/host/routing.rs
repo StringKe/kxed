@@ -38,7 +38,7 @@ pub const ACTOR_ENVELOPE_OVERHEAD: usize = 1
     + 1
     + (2 + kxed_core::audit::MAX_ACTOR_ID_BYTES);
 
-/// 输入必须给 identity、上下文、亲和 key、审计操作者、attempt 期限、trace 上下文与持久租约留下完整帧空间。
+/// 输入必须给声明名、上下文、亲和 key、审计操作者、attempt 期限、trace 上下文与持久租约留下完整帧空间。
 pub const REQUEST_ENVELOPE_OVERHEAD: usize = 10
     + (2 + 256)
     + 5
@@ -61,13 +61,13 @@ pub const MAX_TASK_INPUT_BYTES: usize = MAX_REMOTE_ENCODED_BYTES - REQUEST_ENVEL
 /// `TaskSpec::MAX_ENCODED_RESULT_BYTES`（`#[task(max_result)]`）能声明的最大值。
 pub const MAX_TASK_RESULT_BYTES: usize = MAX_REMOTE_ENCODED_BYTES - REPLY_ENVELOPE_OVERHEAD;
 
-/// 远端执行请求携带完整 identity：TaskId、attempt、origin、context deadline 与
+/// 远端执行请求携带完整的执行上下文：TaskId、attempt、origin、context deadline 与
 /// 幂等 key 由 coordinator 决定，远端只负责按这些值重建 `TaskCtx`；
-/// `identity` 让远端找到同名 handler，`payload` 是按字段名编码的业务输入。
+/// `name` 是声明名，让远端找到同名 handler，`payload` 是按字段名编码的业务输入。
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct RemoteExecuteRequest {
     pub kind: u64,
-    pub identity: String,
+    pub name: String,
     pub version: u32,
     pub task_id: TaskId,
     pub attempt: u32,
@@ -97,7 +97,7 @@ pub enum RemoteRejection {
     Closed,
     /// 远端没有这个 kind 的 runner。
     NoExecutor,
-    /// identity/version/mode 或输入、结果容量不符合接收端声明。
+    /// 声明名、version、mode 或输入、结果容量不符合接收端声明。
     SchemaMismatch,
 }
 

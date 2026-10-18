@@ -105,9 +105,9 @@ pub(super) fn log_cause(error: &DbErr) -> (&'static str, Option<String>) {
 }
 
 #[cfg(any(
-    feature = "seaorm-postgres",
-    feature = "seaorm-mysql",
-    feature = "seaorm-sqlite"
+    feature = "storage-postgres",
+    feature = "storage-mysql",
+    feature = "storage-sqlite"
 ))]
 fn runtime_cause(error: &sea_orm::RuntimeErr) -> (&'static str, Option<String>) {
     use sea_orm::{RuntimeErr, SqlxError};
@@ -131,9 +131,9 @@ fn runtime_cause(error: &sea_orm::RuntimeErr) -> (&'static str, Option<String>) 
 }
 
 #[cfg(not(any(
-    feature = "seaorm-postgres",
-    feature = "seaorm-mysql",
-    feature = "seaorm-sqlite"
+    feature = "storage-postgres",
+    feature = "storage-mysql",
+    feature = "storage-sqlite"
 )))]
 fn runtime_cause(error: &sea_orm::RuntimeErr) -> (&'static str, Option<String>) {
     (internal_or_driver(error), None)
@@ -164,9 +164,9 @@ pub(super) fn rollback_code(error: &DbErr) -> Option<String> {
 
 /// 驱动回报的数据库错误的 SQLSTATE 与 MySQL 错误号；连接、协议与超时类错误没有这两项。
 #[cfg(any(
-    feature = "seaorm-postgres",
-    feature = "seaorm-mysql",
-    feature = "seaorm-sqlite"
+    feature = "storage-postgres",
+    feature = "storage-mysql",
+    feature = "storage-sqlite"
 ))]
 fn database_codes(error: &DbErr) -> Option<(Option<String>, Option<u16>)> {
     use sea_orm::{RuntimeErr, SqlxError};
@@ -184,16 +184,16 @@ fn database_codes(error: &DbErr) -> Option<(Option<String>, Option<u16>)> {
 }
 
 #[cfg(not(any(
-    feature = "seaorm-postgres",
-    feature = "seaorm-mysql",
-    feature = "seaorm-sqlite"
+    feature = "storage-postgres",
+    feature = "storage-mysql",
+    feature = "storage-sqlite"
 )))]
 fn database_codes(_: &DbErr) -> Option<(Option<String>, Option<u16>)> {
     None
 }
 
 /// MySQL 与 TiDB 的回滚错误号只在错误号上区分，SQLSTATE 是通用的 `HY000`。
-#[cfg(feature = "seaorm-mysql")]
+#[cfg(feature = "storage-mysql")]
 fn mysql_number(error: &(dyn sea_orm::sqlx::error::DatabaseError + 'static)) -> Option<u16> {
     error
         .try_downcast_ref::<sea_orm::sqlx::mysql::MySqlDatabaseError>()
@@ -201,8 +201,8 @@ fn mysql_number(error: &(dyn sea_orm::sqlx::error::DatabaseError + 'static)) -> 
 }
 
 #[cfg(all(
-    not(feature = "seaorm-mysql"),
-    any(feature = "seaorm-postgres", feature = "seaorm-sqlite")
+    not(feature = "storage-mysql"),
+    any(feature = "storage-postgres", feature = "storage-sqlite")
 ))]
 fn mysql_number(_: &(dyn sea_orm::sqlx::error::DatabaseError + 'static)) -> Option<u16> {
     None
@@ -262,9 +262,9 @@ fn not_executed(error: &DbErr) -> bool {
 }
 
 #[cfg(any(
-    feature = "seaorm-postgres",
-    feature = "seaorm-mysql",
-    feature = "seaorm-sqlite"
+    feature = "storage-postgres",
+    feature = "storage-mysql",
+    feature = "storage-sqlite"
 ))]
 fn pool_rejected(error: &DbErr) -> bool {
     use sea_orm::{RuntimeErr, SqlxError};
@@ -280,9 +280,9 @@ fn pool_rejected(error: &DbErr) -> bool {
 }
 
 #[cfg(not(any(
-    feature = "seaorm-postgres",
-    feature = "seaorm-mysql",
-    feature = "seaorm-sqlite"
+    feature = "storage-postgres",
+    feature = "storage-mysql",
+    feature = "storage-sqlite"
 )))]
 fn pool_rejected(_: &DbErr) -> bool {
     false

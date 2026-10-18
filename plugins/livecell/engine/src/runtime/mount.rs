@@ -317,7 +317,8 @@ impl RuntimeInner {
     }
 
     fn reject_capacity(&self) -> MountError {
-        self.capacity_rejected.fetch_add(1, Ordering::Relaxed);
+        self.mount_capacity_reject_total
+            .fetch_add(1, Ordering::Relaxed);
         if let Some(suppressed) = self.capacity_warnings.admit() {
             tracing::warn!(
                 target: "kxed::livecell",

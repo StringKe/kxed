@@ -88,4 +88,11 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("quorum_required", "quorum_size", "stat-count-fields"),
     ("connections.open", "connections.in_flight", "stat-count-fields"),
     ("conn_open", "conn_in_flight", "stat-count-fields"),
+    ("durable_skipped_total", "EventMetricsSnapshot::durable_skip_total", "snapshot-counter-fields"),
+    ("lease_expired_total", "PlacementMetricsSnapshot::lease_expire_total", "snapshot-counter-fields"),
+    ("left_at_evicted_total", "PlacementMetricsSnapshot::left_at_evict_total", "snapshot-counter-fields"),
+    ("capacity_rejected", "LivecellMetricsSnapshot::mount_capacity_reject_total", "snapshot-counter-fields"),
+    ("command_busy_rejected", "LivecellMetricsSnapshot::command_busy_reject_total", "snapshot-counter-fields"),
+    ("upload_budget_rejected", "LivecellMetricsSnapshot::upload_budget_reject_total", "snapshot-counter-fields"),
+    ("session_push_lagged", "LivecellMetricsSnapshot::session_push_lag_total", "snapshot-counter-fields"),
 ];

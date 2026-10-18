@@ -82,7 +82,7 @@ async fn a_slow_page_rejects_commands_beyond_its_queue_before_waiting_on_the_pag
             resource: "page command queue"
         })
     );
-    assert_eq!(runtime.metrics_snapshot().command_busy_rejected, 1);
+    assert_eq!(runtime.metrics_snapshot().command_busy_reject_total, 1);
 
     let mut forged = event(&mounted, "forged");
     forged.csrf = "forged".to_string();
@@ -90,7 +90,7 @@ async fn a_slow_page_rejects_commands_beyond_its_queue_before_waiting_on_the_pag
         .await
         .expect("a forged command is refused without waiting on the page lock");
     assert_eq!(forged, Err(RuntimeError::Unauthorized));
-    assert_eq!(runtime.metrics_snapshot().command_busy_rejected, 1);
+    assert_eq!(runtime.metrics_snapshot().command_busy_reject_total, 1);
 
     slow.release.add_permits(1);
     assert!(running.await.unwrap().is_ok());
@@ -152,7 +152,7 @@ async fn a_session_at_its_command_quota_is_busy_while_another_session_is_admitte
             resource: "session command queue"
         })
     );
-    assert_eq!(runtime.metrics_snapshot().command_busy_rejected, 1);
+    assert_eq!(runtime.metrics_snapshot().command_busy_reject_total, 1);
 
     parked.push(spawn_handle(&runtime, event(&other, "admitted"), &viewer));
     tokio::time::timeout(EVENT_LIMIT, slow.entered.notified())
@@ -314,7 +314,7 @@ async fn connect_and_upload_checks_refuse_forged_credentials_first_and_bound_the
 
     let stats = runtime.metrics_snapshot();
     assert_eq!(
-        (stats.command_lock_timeouts, stats.command_busy_rejected),
+        (stats.command_lock_timeouts, stats.command_busy_reject_total),
         (3, 0),
         "lock waits are bounded without taking per-page command queue slots"
     );

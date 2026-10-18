@@ -47,7 +47,7 @@ pub(super) fn backlog_table(
         .iter()
         .map(|declaration| {
             let empty = TaskBacklog {
-                name: declaration.identity.to_owned(),
+                name: declaration.name.to_owned(),
                 ..TaskBacklog::default()
             };
             (Some(*declaration), empty)
@@ -99,7 +99,7 @@ pub(super) fn backlog_table(
         ));
     }
     if let (Some(only), true) = (only, table.rows().is_empty()) {
-        let declared = declared.iter().map(|declaration| declaration.identity);
+        let declared = declared.iter().map(|declaration| declaration.name);
         return Err(unknown_task(only, declared));
     }
     Ok(table)

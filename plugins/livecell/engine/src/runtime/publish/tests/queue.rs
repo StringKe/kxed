@@ -41,7 +41,7 @@ async fn a_full_page_queue_skips_the_message_for_that_page() {
         tokio::task::yield_now().await;
     }
     assert_eq!(runtime.publish(TOPIC, "added", 5).await.unwrap(), 1);
-    until(|| runtime.metrics_snapshot().command_busy_rejected == 1).await;
+    until(|| runtime.metrics_snapshot().command_busy_reject_total == 1).await;
     drop(busy);
     queued.await.unwrap().unwrap();
 

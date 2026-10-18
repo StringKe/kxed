@@ -19,7 +19,7 @@ async fn a_retained_occurrence_does_not_trap_a_recreated_schedule_at_the_same_in
     let root = EncodedRoot {
         fixed_id: None,
         kind: InsertProbe::KEY,
-        identity: InsertProbe::NAME,
+        name: InsertProbe::NAME,
         version: InsertProbe::VERSION,
         type_id: TypeId::of::<InsertProbe>(),
         payload: Bytes::new(),

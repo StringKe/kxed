@@ -11,13 +11,13 @@ pub struct LivecellMetricsSnapshot {
     pub retired_replay_bytes: usize,
     pub remount_replay_bytes: usize,
     /// `max_pages` 满载时被拒绝的 mount 累计次数。
-    pub capacity_rejected: u64,
+    pub mount_capacity_reject_total: u64,
     /// 已摘除、等待周期 sweep 或 shutdown 执行 `drop_component` 的组件数。
     pub retiring_components: usize,
     /// page 或 session 的命令队列、宿主 task group 满载时回 Busy 的命令累计次数。
-    pub command_busy_rejected: u64,
+    pub command_busy_reject_total: u64,
     /// 上传字节预算不足、读 body 之前被拒的上传累计次数。
-    pub upload_budget_rejected: u64,
+    pub upload_budget_reject_total: u64,
     pub upload_in_flight_bytes: usize,
     pub upload_handler_ok: u64,
     pub upload_handler_failed: u64,
@@ -44,7 +44,7 @@ pub struct LivecellMetricsSnapshot {
     /// 导航授权后端不可用、按可重试 Busy 拒绝的累计次数。
     pub navigation_unavailable: u64,
     /// session 推送字节预算已满、推送改发落后标记的累计次数。
-    pub session_push_lagged: u64,
+    pub session_push_lag_total: u64,
     /// 进程已进入集群而 UploadHandler 没有声明 `UploadLocality::Shared`。
     pub upload_store_degraded: bool,
 }
@@ -61,7 +61,10 @@ impl LivecellRuntime {
                 .lock()
                 .expect("Livecell remounts")
                 .bytes(),
-            capacity_rejected: self.inner.capacity_rejected.load(Ordering::Relaxed),
+            mount_capacity_reject_total: self
+                .inner
+                .mount_capacity_reject_total
+                .load(Ordering::Relaxed),
             retiring_components: self.inner.retiring_len(),
             upload_store_degraded: self.inner.upload_store_degraded.load(Ordering::Acquire),
             ..LivecellMetricsSnapshot::default()

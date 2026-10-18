@@ -95,7 +95,7 @@ pub(super) fn finish_child(
             TaskMode::Normal,
             work.id.context_id(),
             work.kind,
-            work.runner.identity(),
+            work.runner.name(),
             panic,
         );
     }

@@ -208,7 +208,7 @@ fn render(
         #private::__inventory::submit! {
             #private::TaskRegistration {
                 key: <#self_ty as #private::TaskSpec>::KEY,
-                identity: <#self_ty as #private::TaskSpec>::NAME,
+                name: <#self_ty as #private::TaskSpec>::NAME,
                 explicit: #explicit,
                 aliases: <#self_ty as #private::TaskSpec>::ALIASES,
                 source: #source,

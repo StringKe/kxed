@@ -203,7 +203,7 @@ async fn a_retried_attempt_keeps_the_same_affinity() {
 fn a_remote_request_round_trips_its_affinity() {
     let request = RemoteExecuteRequest {
         kind: EchoTask::KEY,
-        identity: EchoTask::NAME.to_owned(),
+        name: EchoTask::NAME.to_owned(),
         version: EchoTask::VERSION,
         task_id: TaskId::from_bytes([5; 16]),
         attempt: 1,

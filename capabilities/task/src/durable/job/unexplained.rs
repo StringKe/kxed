@@ -20,7 +20,7 @@ pub(super) fn foreign(
     shared.metrics.record_foreign_format();
     tracing::error!(
         task_id = %token.id,
-        identity = %task_type.name,
+        name = %task_type.name,
         record_format = format,
         binary_format = ENVELOPE_FORMAT,
         "durable Task record uses another envelope format and is held until its lease expires for a binary that reads it; binaries with different envelope formats must not run together, replace all processes in one batch"
@@ -61,7 +61,7 @@ pub(super) async fn record(
             shared.metrics.record_unexplained(true);
             tracing::error!(
                 task_id = %token.id,
-                identity = %task_type.name,
+                name = %task_type.name,
                 version = task_type.version,
                 claims = count,
                 "durable Task record cannot be interpreted by this version and is settled as failed"

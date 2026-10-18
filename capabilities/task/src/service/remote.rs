@@ -23,8 +23,8 @@ impl Drop for CancelOnDrop {
 }
 
 impl TaskService {
-    /// `KIND_TASK_EXECUTE` 的接收端：按 wire identity 解析 runner，再走本机 Task admission
-    /// （ready + result + running 三项预算），最后按源端给出的 identity 重建 `TaskCtx` 执行。
+    /// `KIND_TASK_EXECUTE` 的接收端：按 wire 上的声明名解析 runner，再走本机 Task admission
+    /// （ready + result + running 三项预算），最后按源端给出的执行上下文重建 `TaskCtx` 执行。
     /// 输入形状由解码本身判定：解不开时回 `InputUnreadable`，不靠形状指纹预先拒绝。
     pub async fn accept_remote_execution(&self, wire: Bytes) -> Result<Bytes, TaskSubmitError> {
         let (request, lease) = crate::durable::remote::decode(&wire)?;
@@ -51,7 +51,7 @@ impl TaskService {
     ) -> Result<RemoteExecuteReply, RemoteRejection> {
         let runner = self.inner.registry.normal_runner_for(
             request.kind,
-            &request.identity,
+            &request.name,
             request.version,
             request.payload.len(),
             request.result_limit as usize,
@@ -81,7 +81,7 @@ impl TaskService {
         let guard = CancelOnDrop(token);
         let budget = remote_budget(&request, shared.settings.remote_execute_timeout);
         let span = crate::runtime::RunTrace::remote(request.trace).run_span(
-            &request.identity,
+            &request.name,
             request.task_id,
             request.attempt,
         );
@@ -151,7 +151,7 @@ fn run_isolated(
         span,
     } = execution;
     let deadline = tokio::time::Instant::now().checked_add(budget);
-    let identity = runner.identity();
+    let name = runner.name();
     let task_id = context.id();
     let handle = shared.remote_tasks.spawn(async move {
         let _admission = admission;
@@ -177,7 +177,7 @@ fn run_isolated(
                 tracing::error!(
                     phase = "normal",
                     task_id = %task_id,
-                    identity,
+                    name,
                     location = panic.location.as_deref(),
                     "remote Task handler panicked"
                 );
@@ -204,7 +204,7 @@ fn reply_for(execution: Execution) -> RemoteExecuteReply {
     }
 }
 
-/// 远端不新建 identity：`TaskId`、attempt、origin、deadline、幂等 key 与审计操作者全部
+/// 远端不新建执行上下文：`TaskId`、attempt、origin、deadline、幂等 key 与审计操作者全部
 /// 来自 coordinator，`ctx` 的这六项在 N=1 与 N>1 下因此完全一致；不带操作者的帧按 `system`。
 fn remote_context(
     request: &RemoteExecuteRequest,

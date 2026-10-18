@@ -98,7 +98,7 @@ fn request(pending: bool) -> Bytes {
     Bytes::from(
         postcard::to_allocvec(&RemoteExecuteRequest {
             kind: PendingTask::KEY,
-            identity: PendingTask::NAME.to_owned(),
+            name: PendingTask::NAME.to_owned(),
             version: PendingTask::VERSION,
             task_id: TaskId::from_bytes([u8::from(pending); 16]),
             attempt: 0,

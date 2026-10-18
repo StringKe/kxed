@@ -166,10 +166,10 @@ order  7
 | `auth totp reset` | `AuthPlugin::with_accounts()` | 为丢失验证器的账户清除两步验证：删 TOTP 密钥与恢复码并换安全戳，账户用用户名或 `--id <ID>` 指定；破坏性命令 |
 | `auth totp rekey` | `AuthPlugin::with_accounts()` | 换 `app.key` 后把旧 key 加密的 TOTP 密钥按当前 key 重新加密，可重复运行；删旧 key 前运行，输出 `unreadable 0` 后再删，`unreadable` 计到的账户用 `auth totp reset` 清除 |
 | `session stat` | `SessionPlugin` | session 后端与未过期的 session 数 |
-| `fly tenant create`、`fly user create` | `FlyAccountPlugin` | 建租户，建账户（密码在终端上不回显地提示输入，没有终端时取 stdin 的第一行；提示读 stdin、写 stderr，不要求控制终端） |
+| `fly tenant create`、`fly user create` | `FlyAccountPlugin` | 建租户（输出 `tenant`、`name` 与这次是否新建的 `created`），建账户（密码在终端上不回显地提示输入，没有终端时取 stdin 的第一行；提示读 stdin、写 stderr，不要求控制终端） |
 | `fly user show`、`fly user list` | `FlyAccountPlugin` | 按用户名或 `--id` 查看账户（用户名经 NFKC、转小写、去首尾空白后匹配，输出的 `user` 是 `auth session list`、`auth session revoke` 的 subject），按 id 分页列出账户，结果带 `next` 时把它传给 `--after` |
 | `fly user password`、`fly user disable`、`fly user enable`、`fly user delete` | `FlyAccountPlugin` | 不校验当前密码重置密码，停用账户，重新启用，删除账户连同成员关系与两步验证（用户名随即可以重新开户，应用自己表里引用账户 id 的行不动，经外键引用时什么都不删、报 `account_referenced`，先删引用行）；账户用用户名或 `fly user list` 给出的 `--id <ID>` 指定；除 `enable` 外都是破坏性命令 |
-| `fly member add`、`fly member update`、`fly member remove`、`fly member show` | `FlyAccountPlugin` | 把账户加入已存在的租户、改成员角色、移出租户、查看角色；参数是租户在前、账户在后，`add` 与 `update` 的角色写成 `--role <ROLE>`；账户用用户名或 `--id <ID>` 指定；`fly member remove` 是破坏性命令 |
+| `fly member add`、`fly member update`、`fly member remove`、`fly member show` | `FlyAccountPlugin` | 把账户加入已存在的租户、改成员角色、移出租户、查看角色；参数是租户在前、账户在后，`add` 与 `update` 的角色写成 `--role <ROLE>`，结果里这次是否写入分别是 `added` 与 `updated`；账户用用户名或 `--id <ID>` 指定；`fly member remove` 是破坏性命令 |
 | `fly totp import`、`fly totp reset` | `FlyAccountPlugin` | 导入旧系统已绑定的 TOTP 密钥（base32），为丢失验证器的账户清除两步验证；账户用用户名或 `--id <ID>` 指定；两条都是破坏性命令 |
 | `fly totp rekey` | `FlyAccountPlugin` | 换 TOTP 加密密钥后，把旧 key 加密的已存密钥按当前 key 重新加密，输出 `unreadable 0` 后可以删旧 key |
 

@@ -113,7 +113,7 @@ fn finish_mapper(
             root.mode,
             root.entry.id,
             root.entry.kind,
-            root.entry.identity,
+            root.entry.name,
             panic,
         );
     }
@@ -170,7 +170,7 @@ fn finish_reducer(shared: &RuntimeShared, root: Arc<GraphRoot>, result: StageRes
             root.mode,
             root.entry.id,
             root.entry.kind,
-            root.entry.identity,
+            root.entry.name,
             panic,
         );
     }

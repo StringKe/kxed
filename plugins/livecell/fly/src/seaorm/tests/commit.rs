@@ -55,9 +55,9 @@ async fn a_commit_stalled_past_its_deadline_is_unconfirmed() {
 }
 
 #[cfg(any(
-    feature = "seaorm-postgres",
-    feature = "seaorm-mysql",
-    feature = "seaorm-sqlite"
+    feature = "storage-postgres",
+    feature = "storage-mysql",
+    feature = "storage-sqlite"
 ))]
 mod database {
     use super::*;

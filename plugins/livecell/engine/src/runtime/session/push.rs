@@ -113,7 +113,7 @@ impl PushChannel {
         if retained > 0 && retained.saturating_add(bytes) > inner.config.max_session_push_bytes {
             inner
                 .counters
-                .session_push_lagged
+                .session_push_lag_total
                 .fetch_add(1, Ordering::Relaxed);
             let _ = self.sender.send(SessionPush {
                 pages,

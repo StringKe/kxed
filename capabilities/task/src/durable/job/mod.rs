@@ -186,8 +186,8 @@ impl Job {
                     let elapsed = claimed_at.elapsed();
                     shared
                         .metrics
-                        .record_settled(target.identity, mode, status, elapsed);
-                    crate::durable::report_settled(target.identity, status, false);
+                        .record_settled(target.name, mode, status, elapsed);
+                    crate::durable::report_settled(target.name, status, false);
                     tracing::warn!(task_id = %admission.id, attempt = envelope.attempt, "durable Task exhausted its takeovers after repeated owner loss and is settled as Lost");
                     Ok(Ran::Settled)
                 }
@@ -201,7 +201,7 @@ impl Job {
             };
         }
         if envelope.mode != TaskMode::Normal {
-            let span = trace.run_span(target.identity, admission.id, envelope.attempt);
+            let span = trace.run_span(target.name, admission.id, envelope.attempt);
             return super::graph::run(
                 shared,
                 target,
@@ -221,7 +221,7 @@ impl Job {
             parent: admission.id,
             task_type: StoredTaskType {
                 kind: target.kind,
-                name: target.identity.to_owned(),
+                name: target.name.to_owned(),
                 version: declaration.version,
             },
             payload: envelope.payload.clone(),
@@ -232,7 +232,7 @@ impl Job {
         let root = EncodedRoot {
             fixed_id: Some(admission.id),
             kind: declaration.kind,
-            identity: target.identity,
+            name: target.name,
             version: declaration.version,
             type_id: target.type_id,
             payload: envelope.payload,

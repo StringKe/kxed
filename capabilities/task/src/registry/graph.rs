@@ -31,7 +31,7 @@ impl<T: MapTask> ErasedRunner for MapRunner<T> {
         TaskMode::Map
     }
 
-    fn identity(&self) -> &'static str {
+    fn name(&self) -> &'static str {
         <T as crate::TaskSpec>::NAME
     }
 
@@ -93,7 +93,7 @@ impl<T: MapReduceTask> ErasedRunner for MapReduceRunner<T> {
         TaskMode::MapReduce
     }
 
-    fn identity(&self) -> &'static str {
+    fn name(&self) -> &'static str {
         <T as crate::TaskSpec>::NAME
     }
 

@@ -26,7 +26,7 @@ async fn admitted(shared: &Arc<RuntimeShared>, retry: RetryPolicy) -> (Arc<Entry
     let root = EncodedRoot {
         fixed_id: None,
         kind: RetryProbe::KEY,
-        identity: RetryProbe::NAME,
+        name: RetryProbe::NAME,
         version: RetryProbe::VERSION,
         type_id: TypeId::of::<RetryProbe>(),
         payload: Bytes::new(),

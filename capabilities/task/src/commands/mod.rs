@@ -99,7 +99,7 @@ fn dead_name_known(
     let stored = census.iter().map(|row| row.name.as_str());
     let mut known: Vec<&str> = declared
         .iter()
-        .map(|declaration| declaration.identity)
+        .map(|declaration| declaration.name)
         .chain(stored)
         .collect();
     known.sort_unstable();

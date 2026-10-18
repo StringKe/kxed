@@ -69,7 +69,7 @@ fn unhex(text: &str) -> Vec<u8> {
 fn mismatch() -> TaskControlMismatch {
     TaskControlMismatch {
         actual_kind: 301,
-        identity_differs: true,
+        name_differs: true,
         actual_version: 3,
     }
 }
@@ -78,7 +78,7 @@ fn samples() -> Vec<(String, String)> {
     let request = TaskControlRequest {
         task_id: TaskId::from_bytes([5; 16]),
         kind: 300,
-        identity: "t".to_owned(),
+        name: "t".to_owned(),
         version: 2,
         wait_millis: 750,
     };

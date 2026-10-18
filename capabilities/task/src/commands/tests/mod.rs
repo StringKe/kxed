@@ -23,7 +23,7 @@ fn storable() -> Option<TaskRegisterError> {
 
 static CHARGE: TaskRegistration = TaskRegistration {
     key: 1001,
-    identity: "Charge",
+    name: "Charge",
     explicit: true,
     aliases: &["ChargeCard"],
     source: "tests::Charge",
@@ -38,7 +38,7 @@ static CHARGE: TaskRegistration = TaskRegistration {
 
 static REPORT: TaskRegistration = TaskRegistration {
     key: 1002,
-    identity: "Report",
+    name: "Report",
     explicit: true,
     aliases: &[],
     source: "tests::Report",

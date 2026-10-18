@@ -42,7 +42,7 @@ impl Command for TenantCreate {
         Ok(Record::new()
             .field("tenant", tenant.id)
             .field("name", tenant.name)
-            .field("changed", before.is_none())
+            .field("created", before.is_none())
             .into())
     }
 }

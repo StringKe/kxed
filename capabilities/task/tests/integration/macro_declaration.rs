@@ -52,9 +52,9 @@ impl MapReduceTask for EmptyReduce {
     }
 }
 
-/// 省略 `error` 取 `AppErr`，键由 identity 派生，别名登记到同一条声明。
+/// 省略 `error` 取 `AppErr`，键由名字派生，别名登记到同一条声明。
 #[test]
-fn defaults_derive_the_key_from_the_identity_and_register_aliases() {
+fn defaults_derive_the_key_from_the_name_and_register_aliases() {
     assert_eq!(
         <Increment as TaskSpec>::KEY,
         kxed_task::key_of(<Increment as TaskSpec>::NAME)
@@ -63,7 +63,7 @@ fn defaults_derive_the_key_from_the_identity_and_register_aliases() {
     assert_eq!(
         tasks
             .get(kxed_task::key_of("macro_declaration::LegacyReduce"))
-            .map(|declaration| declaration.identity),
+            .map(|declaration| declaration.name),
         Some(<EmptyReduce as TaskSpec>::NAME)
     );
     let _: fn(TaskOutcome<u32, AppErr>) =
@@ -97,7 +97,7 @@ async fn macro_declarations_are_submitted_through_the_app_context() {
         kxed_task::validate_registry()
             .unwrap()
             .get(<Increment as TaskSpec>::KEY)
-            .map(|declaration| declaration.identity),
+            .map(|declaration| declaration.name),
         Some(<Increment as TaskSpec>::NAME)
     );
     let held = app.require_state::<TaskService>().unwrap();

@@ -37,7 +37,7 @@ impl Registry {
             bytes = bytes.max(reserved);
             declarations.push(StoredTaskType {
                 kind: *kind,
-                name: entry.identity.to_owned(),
+                name: entry.name.to_owned(),
                 version: entry.version,
             });
         }
@@ -53,7 +53,7 @@ impl Registry {
             .filter(|(_, entry)| entry.runner.queue() == Some(queue))
             .map(|(kind, entry)| StoredTaskType {
                 kind: *kind,
-                name: entry.identity.to_owned(),
+                name: entry.name.to_owned(),
                 version: entry.version,
             })
             .collect()

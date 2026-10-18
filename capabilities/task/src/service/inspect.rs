@@ -37,7 +37,7 @@ impl TaskService {
             };
             return Ok(TaskInfo {
                 id,
-                name: entry.identity.to_owned(),
+                name: entry.name.to_owned(),
                 version: entry.version,
                 status: entry.status(),
                 failure,

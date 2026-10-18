@@ -992,7 +992,7 @@ topic 消息转换为核心可消费的结果：
 | --- | --- |
 | 返回值 | 本进程内排进处理队列的订阅 page 数。`info` 在后台执行，`publish` 不等它完成，handler 与 `info` 里也可以向本页订阅的 topic 发布，本页的处理排在当前命令释放页锁之后 |
 | 顺序 | 同一 page 按 `publish` 的调用顺序处理，与浏览器命令排同一个页锁队列；跨节点不保证顺序 |
-| 排队上限 | 占用 `max_queued_commands_per_page` 与 `max_queued_commands_per_session` 的名额，满载时这条消息对该 page 丢弃，计入 `LivecellMetricsSnapshot::command_busy_rejected` |
+| 排队上限 | 占用 `max_queued_commands_per_page` 与 `max_queued_commands_per_session` 的名额，满载时这条消息对该 page 丢弃，计入 `LivecellMetricsSnapshot::command_busy_reject_total` |
 | 期限 | 等锁与执行共用 `command_timeout`。拿到锁时余量不足一半则不执行，计入 `command_lock_timeouts`；执行超时或 panic 时摘除 page，与命令相同 |
 | 授权 | 执行前按 mount 路径复查导航授权，明确拒绝时摘除该 page；`info` 返回 `LiveError::forbidden` 同样只摘除该 page，其余订阅者照常收到 |
 | 其他错误 | `info` 返回其余类别的错误时 page 保持原状、不渲染，字段写入作废；公开类别记 debug，依赖故障与内部错误按窗口合并成 warn |

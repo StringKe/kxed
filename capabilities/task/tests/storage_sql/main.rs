@@ -9,21 +9,14 @@ mod concurrent_index;
 mod connection;
 mod contract;
 mod cron_catalog;
-mod cron_catalog_alias;
-mod cron_catalog_scenario;
-mod cron_model;
 mod cron_named;
 mod cron_policy;
-#[cfg(unix)]
-#[path = "../cron_process_scenario/mod.rs"]
-mod cron_process_scenario;
 mod cron_service;
 mod cron_store;
 mod cron_upgrade;
 mod dead_letter;
 mod dead_letter_failure;
 mod dead_letter_replay;
-mod dead_letter_round;
 mod faults;
 mod followers;
 mod graph_service;
@@ -35,12 +28,10 @@ mod limits;
 mod linked;
 mod metrics;
 mod name_census;
-mod names;
 mod notifications;
 mod operations;
 mod outbox;
 mod overloaded;
-mod pause_scenario;
 mod paused;
 mod permanent;
 mod pool_exhaustion;
@@ -55,11 +46,18 @@ mod scheduling;
 mod schema;
 mod server_clock;
 mod service;
-mod service_support;
 mod settlement;
 mod storage_scope;
-mod store_contract;
 mod support;
 mod unexplained;
 mod unique_prune;
 mod within_statements;
+
+#[path = "../storage_contract/mod.rs"]
+mod storage_contract;
+#[cfg(unix)]
+use storage_contract::cron_process_scenario;
+use storage_contract::{
+    cron_catalog_alias, cron_catalog_scenario, cron_model, dead_letter_round, names,
+    pause_scenario, service_support, store_contract,
+};

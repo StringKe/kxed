@@ -31,9 +31,9 @@ use validate::validate_spec;
 pub(crate) trait ErasedRunner: Send + Sync {
     fn mode(&self) -> TaskMode;
 
-    /// 跨进程执行请求要携带声明 identity 与 VERSION，远端才能 fail-closed 拒绝
+    /// 跨进程执行请求要携带声明名与 VERSION，远端才能 fail-closed 拒绝
     /// schema 分叉；runner 是唯一同时知道键与这两项的地方。
-    fn identity(&self) -> &'static str;
+    fn name(&self) -> &'static str;
 
     fn version(&self) -> u32;
 
@@ -94,11 +94,11 @@ pub(crate) trait ErasedReducer: Send {
     ) -> TaskFuture<'static, Execution>;
 }
 
-/// 主 identity 与每个别名各占一条，共享同一个 runner；别名条目让改名前写下的持久记录仍能被领取和执行。
+/// 主名字与每个别名各占一条，共享同一个 runner；别名条目让改名前写下的持久记录仍能被领取和执行。
 #[derive(Clone)]
 struct Registration {
     type_id: TypeId,
-    identity: &'static str,
+    name: &'static str,
     primary: &'static str,
     primary_key: u64,
     version: u32,
@@ -112,12 +112,12 @@ struct Registration {
     runner: Arc<dyn ErasedRunner>,
 }
 
-/// 跨进程 cron 模板落地需要的全部本地声明事实：wire 上只带键、identity 与
+/// 跨进程 cron 模板落地需要的全部本地声明事实：wire 上只带键、声明名与
 /// VERSION，其余（TypeId 与两个上限）必须由接收侧自己的注册表提供。
 pub(crate) struct CronTarget {
     pub kind: u64,
     pub runner: Arc<dyn ErasedRunner>,
-    pub identity: &'static str,
+    pub name: &'static str,
     pub type_id: TypeId,
     pub max_input_bytes: usize,
     pub max_result_bytes: usize,
@@ -142,7 +142,7 @@ impl Registry {
             })
             .map(|(kind, registration)| crate::storage::StoredTaskType {
                 kind: *kind,
-                name: registration.identity.to_owned(),
+                name: registration.name.to_owned(),
                 version: registration.version,
             })
             .collect()
@@ -183,7 +183,7 @@ impl Registry {
             });
         }
         if entry.type_id != TypeId::of::<C>()
-            || entry.identity != C::NAME
+            || entry.name != C::NAME
             || entry.version != C::VERSION
         {
             return Err(TaskRegisterError::ChildTypeMismatch { key });
@@ -218,7 +218,7 @@ impl Registry {
             if entries.contains_key(name_key) {
                 return Err(TaskRegisterError::DuplicateKey(*name_key));
             }
-            if entries.values().any(|entry| entry.identity == *name) {
+            if entries.values().any(|entry| entry.name == *name) {
                 return Err(TaskRegisterError::DuplicateName {
                     name,
                     version: T::VERSION,
@@ -231,7 +231,7 @@ impl Registry {
         }
         let registration = Registration {
             type_id: TypeId::of::<T>(),
-            identity: T::NAME,
+            name: T::NAME,
             primary: T::NAME,
             primary_key: key,
             version: T::VERSION,
@@ -244,11 +244,11 @@ impl Registry {
             global_concurrency: T::GLOBAL_CONCURRENCY,
             runner,
         };
-        for (name_key, identity) in names {
+        for (name_key, name) in names {
             entries.insert(
                 name_key,
                 Registration {
-                    identity,
+                    name,
                     ..registration.clone()
                 },
             );
@@ -260,7 +260,7 @@ impl Registry {
         let entries = self.0.read().unwrap_or_else(|error| error.into_inner());
         let entry = entries.get(&T::KEY)?;
         (entry.type_id == TypeId::of::<T>()
-            && entry.identity == T::NAME
+            && entry.name == T::NAME
             && entry.version == T::VERSION
             && entry.mode == T::MODE)
             .then(|| entry.runner.clone())
@@ -269,7 +269,7 @@ impl Registry {
     /// 名字或别名所属声明的全部存储类型，主名在前、别名随后；改名前按别名写下的记录要靠后者读到。名字未注册时为空。
     pub fn declared_types(&self, name: &str) -> Vec<crate::storage::StoredTaskType> {
         let entries = self.0.read().unwrap_or_else(|error| error.into_inner());
-        let Some(primary) = entries.values().find(|entry| entry.identity == name) else {
+        let Some(primary) = entries.values().find(|entry| entry.name == name) else {
             return Vec::new();
         };
         let mut types: Vec<_> = entries
@@ -277,7 +277,7 @@ impl Registry {
             .filter(|(_, entry)| entry.primary_key == primary.primary_key)
             .map(|(kind, entry)| crate::storage::StoredTaskType {
                 kind: *kind,
-                name: entry.identity.to_owned(),
+                name: entry.name.to_owned(),
                 version: entry.version,
             })
             .collect();
@@ -290,14 +290,14 @@ impl Registry {
         entries.get(&kind)?.runner.business_failure(error)
     }
 
-    /// `identity` 可以是别名：返回的 identity 是主 identity，新写入的记录不再使用旧名。
-    pub fn cron_target(&self, kind: u64, identity: &str, version: u32) -> Option<CronTarget> {
+    /// `name` 可以是别名：返回的 `CronTarget::name` 是主名字，新写入的记录不再使用旧名。
+    pub fn cron_target(&self, kind: u64, name: &str, version: u32) -> Option<CronTarget> {
         let entries = self.0.read().unwrap_or_else(|error| error.into_inner());
         let entry = entries.get(&kind)?;
-        (entry.identity == identity && entry.version == version).then(|| CronTarget {
+        (entry.name == name && entry.version == version).then(|| CronTarget {
             kind: entry.primary_key,
             runner: entry.runner.clone(),
-            identity: entry.primary,
+            name: entry.primary,
             type_id: entry.type_id,
             max_input_bytes: entry.max_input_bytes,
             max_result_bytes: entry.max_result_bytes,
@@ -310,7 +310,7 @@ impl Registry {
     pub fn normal_runner_for(
         &self,
         kind: u64,
-        identity: &str,
+        name: &str,
         version: u32,
         payload_bytes: usize,
         result_limit: usize,
@@ -319,7 +319,7 @@ impl Registry {
         let entry = entries
             .get(&kind)
             .ok_or(crate::RemoteRejection::NoExecutor)?;
-        if entry.identity != identity
+        if entry.name != name
             || entry.version != version
             || entry.mode != TaskMode::Normal
             || payload_bytes > entry.max_input_bytes

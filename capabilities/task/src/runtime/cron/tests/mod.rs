@@ -21,7 +21,7 @@ fn deterministic_record(next_system: SystemTime, next_due: Instant) -> CronRecor
     CronRecord {
         id: CronScheduleId::from_bytes([0; 16]),
         kind: 1,
-        identity: "test.cron.record",
+        task: "test.cron.record",
         version: 1,
         type_id: TypeId::of::<()>(),
         expression: Arc::from("* * * * * * *"),
@@ -254,7 +254,7 @@ async fn new_record(
     NewCronRecord {
         id: CronScheduleId::from_bytes([5; 16]),
         kind: InsertProbe::KEY,
-        identity: "test.cron-insert-probe",
+        task: "test.cron-insert-probe",
         version: 1,
         type_id: TypeId::of::<InsertProbe>(),
         expression: Arc::from("* * * * * * *"),

@@ -30,7 +30,7 @@ fn payload<T: Serialize>(value: &T) -> Vec<u8> {
 fn request() -> RemoteExecuteRequest {
     RemoteExecuteRequest {
         kind: 7,
-        identity: "orders.settle".to_string(),
+        name: "orders.settle".to_string(),
         version: 2,
         task_id: TaskId::from_bytes([5; 16]),
         attempt: 1,
@@ -74,13 +74,13 @@ pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
     let control = TaskControlRequest {
         task_id: TaskId::from_bytes([5; 16]),
         kind: 7,
-        identity: "orders.settle".to_string(),
+        name: "orders.settle".to_string(),
         version: 2,
         wait_millis: 500,
     };
     let admit = CronAdmitRequest {
         kind: 7,
-        identity: "orders.settle".to_string(),
+        task: "orders.settle".to_string(),
         version: 2,
         expression: "*/5 * * * *".to_string(),
         payload: Bytes::from_static(b"payload"),

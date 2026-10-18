@@ -17,7 +17,6 @@ mod graph;
 mod handle;
 mod host;
 mod idempotency;
-mod identity;
 mod metrics;
 mod mode;
 mod options;
@@ -32,6 +31,7 @@ mod settings;
 mod status;
 pub mod storage;
 mod submit;
+mod task_id;
 mod task_plugin;
 #[cfg(feature = "testing")]
 #[cfg_attr(docsrs, doc(cfg(feature = "testing")))]
@@ -70,13 +70,6 @@ pub use host::{
     TaskControlFuture, TaskControlOperation, TaskControlReply, TaskControlUnreachable,
     TaskOwnerTag,
 };
-#[doc(hidden)]
-pub use identity::key_of;
-pub use identity::{ChildKey, TaskKeyError, MAX_TASK_KEY_BYTES};
-pub use identity::{ParseTaskIdError, TaskId};
-pub use identity::{
-    TaskAffinity, AFFINITY_ENVELOPE_OVERHEAD, MAX_AFFINITY_KEY_BYTES, MAX_AFFINITY_NAMESPACE_BYTES,
-};
 pub use kxed_macros::task;
 pub use mode::TaskMode;
 pub(crate) use options::TaskOptions;
@@ -107,6 +100,13 @@ pub use storage::{
 };
 pub use storage::{Exclusive, ExclusivePolicy, MAX_DEAD_LETTER_PAGE, MAX_EXCLUSIVE_KEY_BYTES};
 pub use submit::{IntoCronSchedule, Submit};
+#[doc(hidden)]
+pub use task_id::key_of;
+pub use task_id::{ChildKey, TaskKeyError, MAX_TASK_KEY_BYTES};
+pub use task_id::{ParseTaskIdError, TaskId};
+pub use task_id::{
+    TaskAffinity, AFFINITY_ENVELOPE_OVERHEAD, MAX_AFFINITY_KEY_BYTES, MAX_AFFINITY_NAMESPACE_BYTES,
+};
 pub use task_plugin::TaskPlugin;
 pub use trigger::{
     AfterTrigger, AtTrigger, CronMisfire, CronOverlap, CronSchedule, InstanceTrigger,

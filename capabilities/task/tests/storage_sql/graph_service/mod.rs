@@ -11,7 +11,7 @@ pub(super) mod batch;
 mod capacity;
 mod linked;
 pub(super) mod settle;
-pub(super) mod support;
+pub(super) use crate::storage_contract::graph_service_support as support;
 mod triggers;
 mod wake;
 

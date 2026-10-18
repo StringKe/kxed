@@ -266,7 +266,7 @@ impl GraphExecution {
             self.envelope.mode,
             self.lease.token.id,
             self.target.kind,
-            self.target.identity,
+            self.target.name,
             panic,
         );
         self.failed(StoredOutcome::FailedPanic)

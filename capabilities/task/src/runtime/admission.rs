@@ -14,7 +14,7 @@ use tokio::time::Instant;
 pub(crate) struct EncodedRoot {
     pub fixed_id: Option<TaskId>,
     pub kind: u64,
-    pub identity: &'static str,
+    pub name: &'static str,
     pub version: u32,
     pub type_id: TypeId,
     pub payload: Bytes,
@@ -130,7 +130,7 @@ async fn admit_root(
     let entry = Entry::new(
         id,
         root.kind,
-        root.identity,
+        root.name,
         root.version,
         root.type_id,
         root.scheduled,
@@ -185,7 +185,7 @@ async fn deduplicate(
     match shared
         .idempotency
         .admit(
-            root.identity,
+            root.name,
             key,
             fingerprint,
             deadline,

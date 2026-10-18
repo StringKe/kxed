@@ -30,7 +30,7 @@ fn upload_reservations_share_one_process_byte_budget() {
     );
     let second = runtime.upload_reserve(4096).unwrap();
     assert_eq!(runtime.metrics_snapshot().upload_in_flight_bytes, 12288);
-    assert_eq!(runtime.metrics_snapshot().upload_budget_rejected, 1);
+    assert_eq!(runtime.metrics_snapshot().upload_budget_reject_total, 1);
     drop(first);
     let third = runtime.upload_reserve(8192).unwrap();
     drop((second, third));
@@ -61,7 +61,7 @@ fn empty_uploads_are_charged_a_fixed_overhead_and_an_in_flight_slot() {
     let third = runtime.upload_reserve(1).unwrap();
     drop((second, third));
     assert_eq!(runtime.metrics_snapshot().upload_in_flight_bytes, 0);
-    assert_eq!(runtime.metrics_snapshot().upload_budget_rejected, 1);
+    assert_eq!(runtime.metrics_snapshot().upload_budget_reject_total, 1);
 }
 
 /// 小于固定开销的 `max_upload_bytes` 仍能放行一次满额上传。

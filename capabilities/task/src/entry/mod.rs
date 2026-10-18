@@ -44,7 +44,7 @@ pub(crate) struct Entry {
     /// 接纳时刻，终态时写入 `kxed_task_duration_seconds` 直方图。
     pub admitted_at: Instant,
     pub kind: u64,
-    pub identity: &'static str,
+    pub name: &'static str,
     pub version: u32,
     pub type_id: TypeId,
     pub mode: TaskMode,
@@ -97,7 +97,7 @@ impl Entry {
     pub fn new(
         id: TaskId,
         kind: u64,
-        identity: &'static str,
+        name: &'static str,
         version: u32,
         type_id: TypeId,
         scheduled: bool,
@@ -117,7 +117,7 @@ impl Entry {
             id,
             admitted_at: Instant::now(),
             kind,
-            identity,
+            name,
             version,
             type_id,
             mode,

@@ -15,7 +15,7 @@ impl CronRecord {
             id: self.id,
             incarnation: self.incarnation(),
             kind: self.kind,
-            identity: self.identity,
+            task: self.task,
             version: self.version,
             expression: self.expression.clone(),
             payload: template.payload.clone(),

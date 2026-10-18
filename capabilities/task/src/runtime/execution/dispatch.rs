@@ -135,7 +135,7 @@ async fn remote(dispatch: &Dispatch, affine: bool) -> Option<RemoteAttempt> {
     let context = &dispatch.context;
     let request = RemoteExecuteRequest {
         kind: dispatch.kind,
-        identity: dispatch.runner.identity().to_owned(),
+        name: dispatch.runner.name().to_owned(),
         version: dispatch.runner.version(),
         task_id: context.id(),
         attempt: context.attempt(),

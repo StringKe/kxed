@@ -242,7 +242,8 @@ async fn an_upload_beyond_the_in_flight_byte_budget_is_refused_before_its_body_i
         .unwrap();
     assert_eq!(refused.status(), StatusCode::SERVICE_UNAVAILABLE);
     assert!(refused.headers().contains_key(header::RETRY_AFTER));
-    assert_eq!(uploads.runtime.metrics_snapshot().upload_budget_rejected, 1);
+    let snapshot = uploads.runtime.metrics_snapshot();
+    assert_eq!(snapshot.upload_budget_reject_total, 1);
 
     uploads.release.notify_one();
     uploads.discarded_eventually("stored/stall.txt").await;
@@ -313,7 +314,8 @@ async fn a_stalled_upload_handler_leaves_commands_running() {
         .unwrap();
     assert_eq!(refused.status(), StatusCode::SERVICE_UNAVAILABLE);
     assert!(refused.headers().contains_key(header::RETRY_AFTER));
-    assert_eq!(uploads.runtime.metrics_snapshot().upload_budget_rejected, 1);
+    let snapshot = uploads.runtime.metrics_snapshot();
+    assert_eq!(snapshot.upload_budget_reject_total, 1);
 
     let event = json!({
         "version": PROTOCOL_VERSION, "connection": page[1], "page": page[0], "csrf": page[2],
@@ -326,7 +328,8 @@ async fn a_stalled_upload_handler_leaves_commands_running() {
         .unwrap();
     let response = uploads.router.clone().oneshot(command).await.unwrap();
     assert_eq!(response.status(), StatusCode::OK);
-    assert_eq!(uploads.runtime.metrics_snapshot().command_busy_rejected, 0);
+    let snapshot = uploads.runtime.metrics_snapshot();
+    assert_eq!(snapshot.command_busy_reject_total, 0);
 
     uploads.release.notify_one();
     uploads.discarded_eventually("stored/stall.txt").await;

@@ -20,23 +20,23 @@ const OWNER_WAIT_RATIO: f32 = 0.75;
 /// 每一轮都只能空转一次 ask。
 const MIN_OWNER_WAIT: Duration = Duration::from_millis(50);
 
-/// 控制请求携带完整声明 identity：owner 按自己的记录 fail-closed 比对，滚动
+/// 控制请求携带键、声明名与 VERSION：owner 按自己的记录 fail-closed 比对，滚动
 /// 升级期的 VERSION 分叉因此不会被当成同一个 Task 的读写。
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(crate) struct TaskControlRequest {
     pub task_id: TaskId,
     pub kind: u64,
-    pub identity: String,
+    pub name: String,
     pub version: u32,
     /// 调用方允许 owner 阻塞等待的毫秒数，owner 再按本机 `control_timeout` 取小。
     pub wait_millis: u32,
 }
 
-/// identity 只回传是否匹配，控制面错误应答无需重复携带声明名称。
+/// 声明名只回传是否匹配，控制面错误应答无需重复携带它。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct TaskControlMismatch {
     pub actual_kind: u64,
-    pub identity_differs: bool,
+    pub name_differs: bool,
     pub actual_version: u32,
 }
 
@@ -68,7 +68,7 @@ pub(crate) enum TaskCancelReply {
     Mismatch(TaskControlMismatch),
 }
 
-/// owner 侧解析结果。`Mismatch` 只带 kind、identity 差异标记与 VERSION，
+/// owner 侧解析结果。`Mismatch` 只带 kind、声明名差异标记与 VERSION，
 /// 不回显请求 payload 或对端的任何字节。
 enum Target {
     Entry(Arc<Entry>),
@@ -93,7 +93,7 @@ pub(crate) fn encode_request<T: TaskSpec>(id: TaskId, deadline: Duration) -> Opt
     let request = TaskControlRequest {
         task_id: id,
         kind: T::KEY,
-        identity: T::NAME.to_owned(),
+        name: T::NAME.to_owned(),
         version: T::VERSION,
         wait_millis: u32::try_from(wait).unwrap_or(u32::MAX),
     };
@@ -134,11 +134,11 @@ impl TaskService {
         let Some(entry) = self.inner.runtime.get(request.task_id) else {
             return Target::NotFound;
         };
-        let identity_differs = entry.identity != request.identity;
-        if entry.kind != request.kind || identity_differs || entry.version != request.version {
+        let name_differs = entry.name != request.name;
+        if entry.kind != request.kind || name_differs || entry.version != request.version {
             return Target::Mismatch(TaskControlMismatch {
                 actual_kind: entry.kind,
-                identity_differs,
+                name_differs,
                 actual_version: entry.version,
             });
         }
