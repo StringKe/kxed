@@ -57,7 +57,7 @@ pub const RULES: &[Rule] = &[
     },
     Rule {
         modules: &["alerts.rs", "changelog.rs", "upgrading.rs", "releasing.rs", "tools.rs", "metrics.rs", "codes.rs", "sources.rs"],
-        text: "alert counts, tests and Kxed<Domain><Subject><State> alert names, upgrade links from breaking changes and from other CHANGELOG entries that ask applications to change code, upgrade-section commits, the publish order table, the prerequisite table, metric names, DESIGN metric labels and error codes match the code",
+        text: "alert counts, tests and Kxed<Domain><Subject><State> alert names, upgrade links from breaking changes and from other CHANGELOG entries that ask applications to change code, CHANGELOG entries within 600 characters, upgrade-section commits, the publish order table, the prerequisite table, metric names, DESIGN metric labels and error codes match the code",
     },
     Rule {
         modules: &["naming_exceptions.rs"],
@@ -165,7 +165,7 @@ pub const RULES: &[Rule] = &[
     },
     Rule {
         modules: &["fault_matrix.rs"],
-        text: "docs/FAULT-MATRIX.md cells are a PASS linking a docs/verification record, an UNKNOWN linking a docs/KNOWN-ISSUES.md row anchor, or 不适用",
+        text: "docs/FAULT-MATRIX.md cells are a PASS linking a docs/verification record and naming the revision it ran on, an UNKNOWN linking a docs/KNOWN-ISSUES.md row anchor, or 不适用",
     },
     Rule {
         modules: &["verification_unknowns.rs"],

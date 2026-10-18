@@ -33,11 +33,13 @@
 
 | 用途 | 输出 | 说明 |
 | --- | --- | --- |
-| `Crypto::encrypt*` | base64url（无填充）的 `版本 1 字节 + 密钥编号 4 字节 + nonce 12 字节 + 密文与 16 字节标签` | 版本与密钥编号进认证数据；nonce 每次随机 |
+| `Crypto::encrypt*` | base64url（无填充）的 `版本 1 字节 + 密钥编号 4 字节 + nonce 12 字节 + 密文与 16 字节标签` | 版本、密钥编号与 `purpose` 进认证数据；nonce 每次随机 |
 | `Signer::sign_token` | `base64url(版本 1 字节 + 过期 unix 秒 8 字节大端 + JSON 载荷) . base64url(MAC)` | 只签不加密，持有者能读到载荷；MAC 覆盖 `purpose` 与整个 body |
 | `Signer::sign_url` | 原地址追加 `expires=<unix 秒>`（有 TTL 时）与 `signature=<base64url(MAC)>` | path 里的空格与非 ASCII 字符先按浏览器的规则百分号编码，已编码的 `%XX` 原样保留；MAC 覆盖编码后的 path、按键值排序的解码后 query 与 `expires`，不覆盖 scheme 与 Host。校验按请求的原始 path 逐字节比较 |
 | `Cookies::add_signed` | `base64url(MAC).到期 unix 秒.原值` | MAC 覆盖 cookie 名、到期时刻与值；会话 cookie 的到期时刻写 `0` |
 | `Cookies::add_private` | 与 `encrypt` 同格式，明文是 8 字节大端到期 unix 秒加原值 | 认证数据追加 cookie 名，密文挪到另一个名字下解不开 |
+
+`encrypt`、`encrypt_string`、`encrypt_json` 与对应的 `decrypt*` 第一个参数都是 `purpose`，与 `sign_token` 同一写法：同一把 `app.key` 下，邀请载荷的密文贴到重置密码处、一列的密文贴到另一列都解不开，与被篡改一样返回 `CryptoError::Invalid`。用途串按字段或场景取固定的名字（`"users.phone"`、`"invite"`），写进认证数据的是固定前缀加用途串，与 private cookie 名的上下文不会撞上。
 
 MAC 输入的每个字段带 8 字节长度前缀，并以用途域名开头（`kxed signed token v1`、`kxed signed url v1`、`kxed signed cookie v2`），一种用途的签名不能拿去当另一种用。比较用常量时间。
 
@@ -98,7 +100,7 @@ kxed-plugin-cache 的 `Cache::once(&hook, future)` 分两步写键：先用 `ins
 
 ## fuzz
 
-`fuzz_entry::signed_token`（`fuzz` feature）是 fuzz target `app_signed_token` 的入口，覆盖全部解客户端带回字节的入口：签名 token、签名 URL、`decrypt` 的密文、private cookie 与 signed cookie，由输入首字节选择。验过或解开的内容用同一把 key 再签、再加密一次必须得回同一个内容，任意输入都不 panic。`fuzz_entry::seeds` 为五个入口各产出一个合法输入。
+`fuzz_entry::signed_token`（`fuzz` feature）是 fuzz target `app_signed_token` 的入口，覆盖全部解客户端带回字节的入口：签名 token、签名 URL、带用途的 `decrypt` 密文、private cookie 与 signed cookie，由输入首字节选择。验过或解开的内容用同一把 key 再签、再加密一次必须得回同一个内容，任意输入都不 panic。`fuzz_entry::seeds` 为五个入口各产出一个合法输入。
 
 `fuzz_entry::webhook` 是 fuzz target `webhook_signature` 的入口，输入首字节对 4 取余选格式，其后是该格式的各个头值与原始 body，用 `0` 字节分隔，按固定时刻验签。验过的签发时刻必须在窗口内，用同一时刻与 id 重签的头必须再验过；`fuzz_entry::webhook_seeds` 为每种格式产出 JSON body 与空 body 两个合法输入。
 

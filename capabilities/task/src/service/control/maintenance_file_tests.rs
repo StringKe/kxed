@@ -20,7 +20,7 @@ async fn processes_without_task_storage_share_maintenance_through_the_local_file
     let down = Maintenance::new()
         .with_retry_after(30)
         .with_message("back at 10:00")
-        .with_bypass_secret("let-me-in-0123456789")
+        .with_bypass_secret("let-me-in-0123456789-0123456789-0")
         .unwrap();
     command.set_maintenance(Some(down.clone())).await.unwrap();
     assert!(file.is_file());

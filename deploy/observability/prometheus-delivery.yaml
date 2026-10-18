@@ -75,7 +75,7 @@ groups:
           severity: warning
         annotations:
           summary: kxed Tasks wait more than a minute before they start
-          description: For ten minutes the 95th percentile of the time Tasks in this queue waited between becoming runnable and starting to execute was above 60 seconds, so work submitted now runs late. The name label of kxed_task_queue_wait_seconds tells which declarations wait. Check whether the queue is paused (task queue list), raise its concurrency with TaskService::set_queue_concurrency or tasks.queues, add processes that consume the queue, or move slow declarations to their own queue.
+          description: For ten minutes the 95th percentile of the time Tasks in this queue waited between becoming runnable and starting to execute was above 60 seconds, so work submitted now runs late. The name label of kxed_task_queue_wait_seconds tells which declarations wait. Check whether the queue is paused (task queue list), raise its concurrency at once with task queue update <queue> --concurrency <n> or lastingly with tasks.queues, add processes that consume the queue, or move slow declarations to their own queue.
 
       # 本进程已领取或已接纳、等待执行名额的任务；持久存储里尚未领取的积压用 TaskService::backlog 看。
       - alert: KxedTaskReadyBacklogGrowing

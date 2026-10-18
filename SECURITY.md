@@ -108,7 +108,7 @@ Security 在 `security.trusted_proxy.policy = "forwarded_headers"` 时用它算�
 
 ### 维护模式
 
-维护 stage 套在 Security、Session、Authentication 与 Authorization 这些固定 pipeline stage 的外侧：维护响应不经过认证，放行入口 `/_kxed/maintenance/<secret>` 也不受 SecurityPlugin 限流约束，口令可以被反复猜测。口令出现在 URL 路径里，会进入入口代理与 CDN 的访问日志和浏览器历史，所以口令用 `openssl rand -hex 32` 这类随机值，入口代理不记录这个前缀下的路径，每次维护换一个口令。共享控制行只存 cookie 值的 hash，能读 Task 存储的人得不到放行路径。见 [维护模式](crates/kxed/src/protocol/http/maintenance/README.md)。
+维护 stage 套在 Security、Session、Authentication 与 Authorization 这些固定 pipeline stage 的外侧：维护响应不经过认证，放行入口 `/_kxed/maintenance/<secret>` 也不受 SecurityPlugin 限流约束，只有维护 stage 自己按进程计的入口限流：一分钟内 10 次错误口令后到这一分钟结束回 429，N 个进程合计每分钟至多 10×N 次猜测。口令至少 32 个字符，`down --secret` 生成 64 个十六进制字符的随机口令，自选口令经 `--secret-stdin` 从终端或 stdin 读入，口令不进 argv。口令出现在 URL 路径里，会进入入口代理与 CDN 的访问日志和浏览器历史，所以入口代理不记录这个前缀下的路径，每次维护换一个口令。共享控制行只存 cookie 值的 hash，能读 Task 存储的人得不到放行路径。见 [维护模式](crates/kxed/src/protocol/http/maintenance/README.md)。
 
 ### 运维命令
 

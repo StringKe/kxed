@@ -94,7 +94,7 @@ kxed 由单人维护。接手维护或做较大改动前，按下表取得上下
 | Rust 代码块接入 doctest | `snippets.rs` |
 | 英文版与原文对应 | `translations.rs` |
 | full-backend 的 curl 带认证 | `curl.rs` |
-| 告警数、CHANGELOG 破坏性变化与迁移措辞条目到 UPGRADING 的链接、引入提交、发布顺序、前置工具、指标与错误码 | `alerts.rs`、`changelog.rs`、`upgrading.rs`、`releasing.rs`、`tools.rs`、`metrics.rs`、`codes.rs`、`sources.rs` |
+| 告警数、CHANGELOG 破坏性变化与迁移措辞条目到 UPGRADING 的链接、CHANGELOG 条目长度、引入提交、发布顺序、前置工具、指标与错误码 | `alerts.rs`、`changelog.rs`、`upgrading.rs`、`releasing.rs`、`tools.rs`、`metrics.rs`、`codes.rs`、`sources.rs` |
 | 提交哈希可达 | `commits.rs` |
 | 集群一致键、散文里的配置键、跨键表与代码 `defaults()` 的缺省值、进程内数据面表 | `cluster_keys.rs`、`config_keys.rs`、`config_defaults.rs`、`process_local.rs` |
 | 轮次命令副本 | `round_commands.rs` |
@@ -161,6 +161,7 @@ kxed 由单人维护。接手维护或做较大改动前，按下表取得上下
 | WebSocket 上每次身份检查的存储读取成本 | `两次认证存储读取` | `AUTH.md#撤销与活动` |
 | 复查间隔内的检查方式 | `只查本地到期` | `AUTH.md#撤销与活动` |
 | 运维命令各退出码的含义 | `存储或远程节点不可用`、`已回滚或停机` | `SPEC.md#2-应用依赖和入口` |
+| browser-regression 的 `MORPH_RATIO` 逐批读数 | `首轮与走查修复后重跑各一次是`、`的完整 gate 一次是` | `BENCH.md#39-性能面` |
 | 命令进程里被拒绝的调用与进程内后端的结局 | `命令进程没有任何连接`、`不在命令进程自己的状态上执行函数体`、`只作用于命令进程自己的副本` | `SPEC.md#21-命令进程` |
 
 AI 规则源位于 `.stdai/standards/`，只同步到 Claude Code 与 Codex。规则保存执行约束，reference 指向本索引和相关合同，不复制整份产品文档。带 stdagent marker 的文件通过 `stdagent sync --strict` 生成。

@@ -1,4 +1,4 @@
-//! fuzz target `app_signed_token` 的入口，首字节选被测的解码面：`1` 是 `path?query`，`2` 是 `decrypt` 的密文，
+//! fuzz target `app_signed_token` 的入口，首字节选被测的解码面：`1` 是 `path?query`，`2` 是 `purpose`、`0` 字节与 `decrypt` 的密文，
 //! `3` 与 `4` 是 `name`、`0` 字节与 private、signed cookie 的值，其余是 `purpose`、`0` 字节与 token。
 //! `webhook_signature` 的入口是 [`webhook`]：首字节对 4 取余选签名格式，其后是该格式的各个头值与原始 body，用 `0` 字节分隔。
 
@@ -22,7 +22,7 @@ fn key() -> AppKey {
 pub fn signed_token(data: &[u8]) -> bool {
     match data.split_first() {
         Some((&URL, rest)) => text(rest).is_some_and(url),
-        Some((&CIPHERTEXT, rest)) => text(rest).is_some_and(ciphertext),
+        Some((&CIPHERTEXT, rest)) => named(rest).is_some_and(ciphertext),
         Some((&PRIVATE_COOKIE, rest)) => named(rest).is_some_and(private_cookie),
         Some((&SIGNED_COOKIE, rest)) => named(rest).is_some_and(signed_cookie),
         _ => named(data).is_some_and(token),
@@ -60,17 +60,17 @@ fn token((purpose, token): (&str, &str)) -> bool {
     true
 }
 
-fn ciphertext(token: &str) -> bool {
+fn ciphertext((purpose, token): (&str, &str)) -> bool {
     let crypto = Crypto::new(key());
-    let _ = crypto.decrypt_string(token);
-    let _ = crypto.decrypt_json::<serde_json::Value>(token);
-    let Ok(plaintext) = crypto.decrypt(token) else {
+    let _ = crypto.decrypt_string(purpose, token);
+    let _ = crypto.decrypt_json::<serde_json::Value>(purpose, token);
+    let Ok(plaintext) = crypto.decrypt(purpose, token) else {
         return false;
     };
     let again = crypto
-        .encrypt(&plaintext)
+        .encrypt(purpose, &plaintext)
         .expect("a decrypted payload encrypts again");
-    assert_eq!(crypto.decrypt(&again).ok(), Some(plaintext));
+    assert_eq!(crypto.decrypt(purpose, &again).ok(), Some(plaintext));
     true
 }
 
@@ -119,7 +119,7 @@ pub fn seeds() -> Vec<Vec<u8>> {
         .sign_url("/unsubscribe?u=7&list=news", None)
         .expect("seed url");
     let encrypted = Crypto::new(key())
-        .encrypt_json(&serde_json::json!({"card": "4242"}))
+        .encrypt_json("billing", &serde_json::json!({"card": "4242"}))
         .expect("seed ciphertext");
     let private =
         sealed_value(&keys, "cart", "sku-7", FUZZ_NOW + 3_600).expect("seed private cookie");
@@ -127,7 +127,7 @@ pub fn seeds() -> Vec<Vec<u8>> {
     vec![
         format!("invite\0{token}").into_bytes(),
         prefixed(URL, &[&url]),
-        prefixed(CIPHERTEXT, &[&encrypted]),
+        prefixed(CIPHERTEXT, &["billing", &encrypted]),
         prefixed(PRIVATE_COOKIE, &["cart", &private]),
         prefixed(SIGNED_COOKIE, &["seen", &signed]),
     ]

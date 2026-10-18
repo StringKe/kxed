@@ -10,7 +10,7 @@ use kxed_core::ConfigLoader;
 use std::path::Path;
 use std::time::Duration;
 
-const SECRET: &str = "let-me-in-0123456789";
+const SECRET: &str = "let-me-in-0123456789-0123456789-0";
 
 fn app(config: ConfigLoader) -> App {
     App::new()
@@ -71,16 +71,16 @@ async fn down_and_up_switch_another_app_sharing_the_task_storage() {
     let config = || shared(directory.path());
     let unconfirmed = call(config(), &["down"]).await;
     assert_eq!(unconfirmed.code, 64, "{}", unconfirmed.stderr);
-    let weak = call(config(), &["down", "--force", "--secret", "short"]).await;
-    assert_eq!(weak.code, 64, "{}", weak.stderr);
-    assert!(weak.stderr.contains("--secret"), "{}", weak.stderr);
+    let both = call(config(), &["down", "--force", "--secret", "--secret-stdin"]).await;
+    assert_eq!(both.code, 64, "{}", both.stderr);
+    let in_argv = call(config(), &["down", "--force", "--secret", SECRET]).await;
+    assert_eq!(in_argv.code, 64, "{}", in_argv.stderr);
     let argv = [
         "down",
         "--force",
         "--retry",
         "30",
         "--secret",
-        SECRET,
         "--message",
         "Back at noon",
         "--json",
@@ -89,13 +89,18 @@ async fn down_and_up_switch_another_app_sharing_the_task_storage() {
     assert_eq!(down.code, 0, "{}\n{}", down.stdout, down.stderr);
     let shown: serde_json::Value = serde_json::from_str(&down.stdout).unwrap();
     assert_eq!(shown["maintenance"], true, "{shown}");
-    assert_eq!(
-        shown["bypass"],
-        format!("/_kxed/maintenance/{SECRET}"),
-        "{shown}"
-    );
+    let bypass = shown["bypass"].as_str().unwrap().to_owned();
+    let generated = bypass.strip_prefix("/_kxed/maintenance/").unwrap();
+    assert_eq!(generated.len(), 64, "{shown}");
 
     let running = TestApp::start(app(config())).await.unwrap();
+    let browser = reqwest::Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .unwrap();
+    let granted = browser.get(running.url(&bypass)).send().await.unwrap();
+    assert_eq!(granted.status(), 302);
     running
         .get("/hello")
         .await

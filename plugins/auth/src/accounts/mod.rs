@@ -125,7 +125,7 @@ impl SeaOrmAccounts {
     pub(crate) fn seal(&self, id: i64, secret: &str) -> Result<String, AuthError> {
         self.table
             .crypto
-            .encrypt_json(&(id, secret))
+            .encrypt_json(TOTP_SECRET_PURPOSE, &(id, secret))
             .map_err(|error| AuthError::unavailable_detailed(UnavailableCause::Entropy, error))
     }
 
@@ -152,7 +152,7 @@ impl SeaOrmAccounts {
 
 fn opened_by(crypto: &Crypto, id: i64, sealed: &str) -> Result<String, String> {
     let (owner, secret): (i64, String) = crypto
-        .decrypt_json(sealed)
+        .decrypt_json(TOTP_SECRET_PURPOSE, sealed)
         .map_err(|error| error.to_string())?;
     if owner != id {
         return Err("totp secret belongs to another account".to_owned());
@@ -213,6 +213,9 @@ impl AuthPlugin {
         self
     }
 }
+
+/// `kxed_users.totp_secret` 密文的用途；同一把 `app.key` 加密的其他字段贴到这一列上解不开。
+const TOTP_SECRET_PURPOSE: &str = "auth totp secret";
 
 const APP_KEY_MISSING: &str = "AuthPlugin::with_accounts needs app.key to encrypt TOTP secrets: set app.key (KXED__APP__KEY) to the output of `openssl rand 64 | base64 | tr -d '\\n'`";
 

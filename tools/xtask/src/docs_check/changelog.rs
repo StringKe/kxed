@@ -1,8 +1,9 @@
 //! 破坏性变化的每一条都要链接到 UPGRADING 的对应小节，升级的人按链接拿到完整迁移步骤；
 //! 其他分节的条目写出要应用改代码的措辞时同样要链接，否则 `cargo xtask upgrading --since` 列不出它。
-//! 锚点是否存在由链接检查负责。
+//! 锚点是否存在由链接检查负责。每条与合同段落同一上限、同一数法：条目只写结论与链接，迁移细节留在 UPGRADING。
 
 use super::markdown::line_of;
+use super::paragraph_length::LIMIT;
 use super::slug::slug;
 use percent_encoding::percent_decode_str;
 use pulldown_cmark::{Event, Parser, Tag, TagEnd};
@@ -18,10 +19,18 @@ const MIGRATION: &[&str] = &["要自己", "的代码改", "需手工", "需要�
 pub fn check(source: &str) -> Vec<String> {
     let mut failures = Vec::new();
     for entry in entries(source) {
+        let line = entry.line;
+        let length = entry
+            .text
+            .chars()
+            .filter(|character| character.is_alphanumeric())
+            .count();
+        if length > LIMIT {
+            failures.push(format!("{CHANGELOG}:{line}: an entry of {length} characters, inline code included; keep entries within {LIMIT}: one conclusion and a link, with the names and steps in the linked {UPGRADING}<anchor> section"));
+        }
         if !entry.anchors.is_empty() {
             continue;
         }
-        let line = entry.line;
         if entry.breaking {
             failures.push(format!(
                 "{CHANGELOG}:{line}: a {SECTION} entry has no link to {UPGRADING}<anchor>"

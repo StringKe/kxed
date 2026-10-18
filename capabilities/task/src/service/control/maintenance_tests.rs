@@ -7,7 +7,7 @@ use kxed_core::{AppErr, StatusCode};
 async fn maintenance_state_round_trips_and_does_not_pause_queues() {
     let service = TaskService::new(TaskSettings::default()).unwrap();
     assert_eq!(service.maintenance().await, Ok(None));
-    let secret = "let-me-in-0123456789";
+    let secret = "let-me-in-0123456789-0123456789-0";
     let down = Maintenance::new()
         .with_retry_after(60)
         .with_message("back at 10:00")
@@ -57,14 +57,14 @@ async fn the_maintenance_snapshot_follows_the_control_rows() {
 #[test]
 fn bypass_secrets_must_be_long_url_safe_words() {
     let accepted = |secret: &str| Maintenance::new().with_bypass_secret(secret).is_ok();
-    assert!(accepted("open-sesame_0123456789"));
+    assert!(accepted("open-sesame_0123456789_0123456789"));
     assert!(accepted(&"a".repeat(128)));
     for refused in [
-        "a".repeat(15),
+        "a".repeat(31),
         "a".repeat(129),
-        "open sesame 0123456789".to_owned(),
-        "open/sesame/0123456789".to_owned(),
-        "ÖffneDichSesam0123456".to_owned(),
+        "open sesame 0123456789 0123456789".to_owned(),
+        "open/sesame/0123456789/0123456789".to_owned(),
+        "ÖffneDichSesam0123456-0123456789".to_owned(),
     ] {
         assert_eq!(
             Maintenance::new().with_bypass_secret(&refused),
@@ -72,6 +72,20 @@ fn bypass_secrets_must_be_long_url_safe_words() {
             "{refused}"
         );
     }
+}
+
+/// 生成的口令本身合规，两次生成不同。
+#[test]
+fn generated_bypass_secrets_are_valid_and_distinct() {
+    let first = Maintenance::generate_bypass_secret();
+    let second = Maintenance::generate_bypass_secret();
+    assert_eq!(first.len(), 64);
+    assert!(
+        first.bytes().all(|byte| byte.is_ascii_hexdigit()),
+        "{first}"
+    );
+    assert_ne!(first, second);
+    assert!(Maintenance::new().with_bypass_secret(&first).is_ok());
 }
 
 #[test]

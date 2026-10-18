@@ -5,6 +5,7 @@
 pub mod auth;
 pub mod edge;
 mod markup;
+pub mod navigation;
 pub mod sdui;
 pub mod session;
 pub mod text;
@@ -60,6 +61,7 @@ pub const TARGETS: &[(&str, Entry)] = &[
         kxed_plugin_livecell::fuzz_entry::upload_headers,
     ),
     ("livecell_upload_token", text::livecell_upload_token),
+    ("local_return_path", navigation::local_return_path),
     ("maintenance_bypass", kxed::fuzz_entry::maintenance_bypass),
     ("node_stat", kxed::fuzz_entry::node_stat),
     (
@@ -115,6 +117,7 @@ pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
     seeds.extend(session::seeds());
     seeds.extend(sdui::seeds());
     seeds.extend(auth::seeds());
+    seeds.extend(navigation::seeds());
     seeds.extend(
         kxed_core::crypto::fuzz_entry::seeds()
             .into_iter()

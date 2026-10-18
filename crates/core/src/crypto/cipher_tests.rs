@@ -13,54 +13,110 @@ struct Invite {
     email: String,
 }
 
+const PURPOSE: &str = "test payload";
+
 #[test]
 fn crypto_round_trips_bytes_strings_and_json() {
     let crypto = Crypto::new(key(1));
-    let token = crypto.encrypt(b"secret bytes").unwrap();
-    assert_eq!(crypto.decrypt(&token).unwrap(), b"secret bytes");
+    let token = crypto.encrypt(PURPOSE, b"secret bytes").unwrap();
+    assert_eq!(crypto.decrypt(PURPOSE, &token).unwrap(), b"secret bytes");
     assert!(!token.contains("secret"));
-    assert_ne!(token, crypto.encrypt(b"secret bytes").unwrap());
+    assert_ne!(token, crypto.encrypt(PURPOSE, b"secret bytes").unwrap());
 
-    let text = crypto.encrypt_string("hello").unwrap();
-    assert_eq!(crypto.decrypt_string(&text).unwrap(), "hello");
+    let text = crypto.encrypt_string(PURPOSE, "hello").unwrap();
+    assert_eq!(crypto.decrypt_string(PURPOSE, &text).unwrap(), "hello");
 
     let invite = Invite {
         team: 7,
         email: "a@example.com".into(),
     };
-    let sealed = crypto.encrypt_json(&invite).unwrap();
-    assert_eq!(crypto.decrypt_json::<Invite>(&sealed).unwrap(), invite);
+    let sealed = crypto.encrypt_json("invite", &invite).unwrap();
+    assert_eq!(
+        crypto.decrypt_json::<Invite>("invite", &sealed).unwrap(),
+        invite
+    );
     assert!(matches!(
-        crypto.decrypt_json::<Vec<u8>>(&sealed),
+        crypto.decrypt_json::<Vec<u8>>("invite", &sealed),
         Err(CryptoError::Decode(_))
+    ));
+}
+
+/// 同一把 key、形状兼容的载荷：邀请的密文贴到重置密码处、A 列的密文贴到 B 列都解不开，与被篡改同一个错误。
+#[test]
+fn a_ciphertext_does_not_open_under_another_purpose() {
+    let crypto = Crypto::new(key(1));
+    let invite = Invite {
+        team: 7,
+        email: "a@example.com".into(),
+    };
+    let sealed = crypto.encrypt_json("invite", &invite).unwrap();
+    assert!(matches!(
+        crypto.decrypt_json::<Invite>("password reset", &sealed),
+        Err(CryptoError::Invalid)
+    ));
+    let column = crypto.encrypt_string("users.phone", "555-0100").unwrap();
+    for other in ["users.email", "", "users.phone "] {
+        assert!(
+            matches!(
+                crypto.decrypt_string(other, &column),
+                Err(CryptoError::Invalid)
+            ),
+            "{other:?}"
+        );
+    }
+    assert_eq!(
+        crypto.decrypt_string("users.phone", &column).unwrap(),
+        "555-0100"
+    );
+}
+
+/// 用途与 private cookie 名写成同一个词，两边的密文也不互通。
+#[test]
+fn a_purpose_and_a_private_cookie_name_never_share_a_context() {
+    let crypto = Crypto::new(key(1));
+    let sealed = crypto.encrypt(PURPOSE, b"value").unwrap();
+    let cookie_context: &[u8] = b"kxed private cookie v2:";
+    assert!(matches!(
+        crypto.open(&sealed, &[cookie_context, PURPOSE.as_bytes()].concat()),
+        Err(CryptoError::Invalid)
+    ));
+    assert!(matches!(
+        crypto.open(&sealed, b""),
+        Err(CryptoError::Invalid)
     ));
 }
 
 #[test]
 fn tampered_or_foreign_ciphertexts_are_rejected_without_panicking() {
     let crypto = Crypto::new(key(1));
-    let token = crypto.encrypt(b"payload").unwrap();
+    let token = crypto.encrypt(PURPOSE, b"payload").unwrap();
     let mut bytes = URL_SAFE_NO_PAD.decode(&token).unwrap();
     let last = bytes.len() - 1;
     bytes[last] ^= 1;
     let tampered = URL_SAFE_NO_PAD.encode(&bytes);
     assert!(matches!(
-        crypto.decrypt(&tampered),
+        crypto.decrypt(PURPOSE, &tampered),
         Err(CryptoError::Invalid)
     ));
 
     let other = Crypto::new(key(2));
-    assert!(matches!(other.decrypt(&token), Err(CryptoError::Invalid)));
+    assert!(matches!(
+        other.decrypt(PURPOSE, &token),
+        Err(CryptoError::Invalid)
+    ));
     for malformed in ["", "!!", "AQ", &token[..10]] {
         assert!(
-            matches!(crypto.decrypt(malformed), Err(CryptoError::Malformed)),
+            matches!(
+                crypto.decrypt(PURPOSE, malformed),
+                Err(CryptoError::Malformed)
+            ),
             "{malformed}"
         );
     }
     let mut wrong_version = URL_SAFE_NO_PAD.decode(&token).unwrap();
     wrong_version[0] = 9;
     assert!(matches!(
-        crypto.decrypt(&URL_SAFE_NO_PAD.encode(wrong_version)),
+        crypto.decrypt(PURPOSE, &URL_SAFE_NO_PAD.encode(wrong_version)),
         Err(CryptoError::Malformed)
     ));
 }
@@ -68,13 +124,19 @@ fn tampered_or_foreign_ciphertexts_are_rejected_without_panicking() {
 #[test]
 fn rotation_keeps_old_ciphertexts_readable_and_encrypts_with_the_current_key() {
     let old = Crypto::new(key(1));
-    let before = old.encrypt(b"issued before rotation").unwrap();
+    let before = old.encrypt(PURPOSE, b"issued before rotation").unwrap();
     let rotated = Crypto::new(key(2)).with_previous(key(1));
-    assert_eq!(rotated.decrypt(&before).unwrap(), b"issued before rotation");
-    let after = rotated.encrypt(b"issued after rotation").unwrap();
-    assert!(matches!(old.decrypt(&after), Err(CryptoError::Invalid)));
     assert_eq!(
-        Crypto::new(key(2)).decrypt(&after).unwrap(),
+        rotated.decrypt(PURPOSE, &before).unwrap(),
+        b"issued before rotation"
+    );
+    let after = rotated.encrypt(PURPOSE, b"issued after rotation").unwrap();
+    assert!(matches!(
+        old.decrypt(PURPOSE, &after),
+        Err(CryptoError::Invalid)
+    ));
+    assert_eq!(
+        Crypto::new(key(2)).decrypt(PURPOSE, &after).unwrap(),
         b"issued after rotation"
     );
 }
@@ -88,7 +150,10 @@ fn a_context_bound_ciphertext_opens_only_under_the_same_context() {
         crypto.open(&sealed, b"cookie:theme"),
         Err(CryptoError::Invalid)
     ));
-    assert!(matches!(crypto.decrypt(&sealed), Err(CryptoError::Invalid)));
+    assert!(matches!(
+        crypto.decrypt("cookie:cart", &sealed),
+        Err(CryptoError::Invalid)
+    ));
 }
 
 #[test]

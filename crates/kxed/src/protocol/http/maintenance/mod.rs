@@ -17,7 +17,7 @@ use axum::http::{HeaderValue, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use axum::Router as AxumRouter;
-use bypass::Bypass;
+use bypass::{Bypass, Open};
 use kxed_core::crypto::AppConfig;
 use kxed_core::ConfigRepository;
 use kxed_task::{Maintenance, MaintenanceSnapshot, TaskService};
@@ -27,6 +27,8 @@ use tokio::sync::watch;
 
 /// 维护响应的错误码，写进 JSON 响应的 `error` 字段。
 const MAINTENANCE_CODE: &str = "maintenance";
+/// 与 Security 限流同一个 code，客户端按同一种 429 处理。
+const THROTTLED_CODE: &str = "rate_limited";
 pub(crate) const DEFAULT_RETRY_SECS: u32 = 60;
 const DEFAULT_MESSAGE: &str = "the service is down for maintenance";
 
@@ -165,14 +167,28 @@ async fn admit(State(gate): State<MaintenanceGate>, request: Request, next: Next
         return next.run(request).await;
     };
     if let Some(bypass) = &active.bypass {
-        if let Some(token) = bypass.opens(request.uri().path()) {
-            return bypass.grant(token);
+        match bypass.opens(request.uri().path()) {
+            Open::Granted(token) => return bypass.grant(token),
+            Open::Throttled(wait) => return throttled(wait),
+            Open::NotEntry | Open::Refused => {}
         }
         if bypass.admits(request.headers()) {
             return next.run(request).await;
         }
     }
     gate.refuse(&active)
+}
+
+/// `Retry-After` 向上取整到秒，客户端按它重试时窗口已经结束。
+fn throttled(wait: Duration) -> Response {
+    let wait = Duration::from_secs(wait.as_secs() + u64::from(wait.subsec_nanos() > 0));
+    AppErr::new(
+        StatusCode::TOO_MANY_REQUESTS,
+        "too many wrong maintenance bypass secrets; retry later",
+    )
+    .with_code(THROTTLED_CODE)
+    .with_retry_after(wait)
+    .into_response()
 }
 
 /// 跟随 TaskService 的维护快照，内容变化时才重算放行凭据；service 停止或全部 gate 被丢弃后退出。读失败的取舍在 TaskService 侧。

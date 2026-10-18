@@ -11,8 +11,9 @@ const VERSION: u8 = 1;
 const NONCE_BYTES: usize = 12;
 const HEADER_BYTES: usize = 1 + KEY_ID_BYTES;
 const TAG_BYTES: usize = 16;
+const PURPOSE_CONTEXT: &[u8] = b"kxed encrypt purpose v1:";
 
-/// 应用级对称加密：AES-256-GCM，输出 base64url（版本、密钥编号、随机 nonce、密文与认证标签）。
+/// 应用级对称加密：AES-256-GCM，输出 base64url（版本、密钥编号、随机 nonce、密文与认证标签），每次加解密都带用途。
 /// 只用当前 `app.key` 加密；解密按密钥编号在当前与 `app.previous_keys` 中找，轮换期间旧密文仍可读。
 #[derive(Clone, Debug)]
 pub struct Crypto {
@@ -105,31 +106,41 @@ impl Crypto {
         Self { keys }
     }
 
-    pub fn encrypt(&self, plaintext: &[u8]) -> Result<String, CryptoError> {
-        self.seal(plaintext, b"")
+    /// `purpose` 进认证数据，与 `Signer::sign_token` 的 `purpose` 同一写法：邀请载荷的密文贴到重置密码或另一列上解不开。
+    pub fn encrypt(&self, purpose: &str, plaintext: &[u8]) -> Result<String, CryptoError> {
+        self.seal(plaintext, &purpose_context(purpose))
     }
 
-    pub fn decrypt(&self, token: &str) -> Result<Vec<u8>, CryptoError> {
-        self.open(token, b"")
+    /// 只有加密时的同一个 `purpose` 解得开，用途不同与被篡改一样返回 [`CryptoError::Invalid`]。
+    pub fn decrypt(&self, purpose: &str, token: &str) -> Result<Vec<u8>, CryptoError> {
+        self.open(token, &purpose_context(purpose))
     }
 
-    pub fn encrypt_string(&self, plaintext: &str) -> Result<String, CryptoError> {
-        self.encrypt(plaintext.as_bytes())
+    pub fn encrypt_string(&self, purpose: &str, plaintext: &str) -> Result<String, CryptoError> {
+        self.encrypt(purpose, plaintext.as_bytes())
     }
 
-    pub fn decrypt_string(&self, token: &str) -> Result<String, CryptoError> {
-        String::from_utf8(self.decrypt(token)?)
+    pub fn decrypt_string(&self, purpose: &str, token: &str) -> Result<String, CryptoError> {
+        String::from_utf8(self.decrypt(purpose, token)?)
             .map_err(|error| CryptoError::Decode(error.to_string()))
     }
 
-    pub fn encrypt_json<T: Serialize + ?Sized>(&self, value: &T) -> Result<String, CryptoError> {
+    pub fn encrypt_json<T: Serialize + ?Sized>(
+        &self,
+        purpose: &str,
+        value: &T,
+    ) -> Result<String, CryptoError> {
         let plaintext =
             serde_json::to_vec(value).map_err(|error| CryptoError::Encode(error.to_string()))?;
-        self.encrypt(&plaintext)
+        self.encrypt(purpose, &plaintext)
     }
 
-    pub fn decrypt_json<T: DeserializeOwned>(&self, token: &str) -> Result<T, CryptoError> {
-        serde_json::from_slice(&self.decrypt(token)?)
+    pub fn decrypt_json<T: DeserializeOwned>(
+        &self,
+        purpose: &str,
+        token: &str,
+    ) -> Result<T, CryptoError> {
+        serde_json::from_slice(&self.decrypt(purpose, token)?)
             .map_err(|error| CryptoError::Decode(error.to_string()))
     }
 
@@ -189,6 +200,11 @@ fn header(key: &AppKey) -> [u8; HEADER_BYTES] {
     let mut header = [VERSION; HEADER_BYTES];
     header[1..].copy_from_slice(&key.id());
     header
+}
+
+/// 前缀与 private cookie 的上下文前缀不同，用途串与 cookie 名写成同一个词也不会互通。
+fn purpose_context(purpose: &str) -> Vec<u8> {
+    [PURPOSE_CONTEXT, purpose.as_bytes()].concat()
 }
 
 fn associated_data(header: &[u8], context: &[u8]) -> Vec<u8> {

@@ -1,4 +1,4 @@
-//! 队列运行期控制命令：暂停、恢复与列出。写入的是共享控制行，对共用 Task 存储的全部进程生效。
+//! 队列运行期控制命令：暂停、恢复、调整并发与列出。写入的是共享控制行，对共用 Task 存储的全部进程生效。
 
 use super::command_service as service;
 use crate::service::{QueueControlError, QueueState};
@@ -8,7 +8,7 @@ use kxed_core::{AppCtx, AppErr};
 use std::str::FromStr;
 use std::time::Duration;
 
-kxed_core::command_group!("task queue", "Pause, resume and list Task queues");
+kxed_core::command_group!("task queue", "Pause, resume, update and list Task queues");
 
 /// `--for` 的取值，`90s`、`10m`、`2h30m` 这类写法。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -71,6 +71,54 @@ impl Command for QueueResume {
         service.resume_queue(&self.name).await.map_err(refused)?;
         shown(&service, &self.name).await
     }
+}
+
+#[derive(Command)]
+#[command(
+    name = "task queue update",
+    plugin = TaskPlugin,
+    about = "Override a Task queue's concurrency in every process that shares the Task storage, or drop the override with --reset-concurrency",
+    long_about = "--concurrency is a per-process limit in 1..=tasks.concurrency and reaches every process within one storage poll interval. --reset-concurrency returns the queue to the concurrency from tasks.queues or the declaration."
+)]
+struct QueueUpdate {
+    #[arg(help = "Queue name")]
+    name: String,
+    #[arg(
+        long,
+        value_name = "N",
+        required_unless = "reset_concurrency",
+        help = "Concurrency per process, 1 up to tasks.concurrency"
+    )]
+    concurrency: Option<usize>,
+    #[arg(
+        conflicts_with = "concurrency",
+        help = "Drop the concurrency override and use the configured concurrency again"
+    )]
+    reset_concurrency: bool,
+}
+
+impl Command for QueueUpdate {
+    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
+        let service = service(ctx)?;
+        let concurrency = if self.reset_concurrency {
+            None
+        } else {
+            self.concurrency
+        };
+        adjusted(&service, &self.name, concurrency).await
+    }
+}
+
+async fn adjusted(
+    service: &TaskService,
+    name: &str,
+    concurrency: Option<usize>,
+) -> Result<Output, AppErr> {
+    service
+        .set_queue_concurrency(name, concurrency)
+        .await
+        .map_err(refused)?;
+    shown(service, name).await
 }
 
 #[derive(Command)]
@@ -179,6 +227,29 @@ mod tests {
         let invalid = AppErr::from(QueueControlError::InvalidDuration);
         assert_eq!(invalid.status(), StatusCode::BAD_REQUEST);
         assert_eq!(invalid.code(), Some("task_invalid_queue_control"));
+    }
+
+    /// 覆盖值写进控制行后回显当前并发，`--reset-concurrency` 回到配置值；越界取值与写错的队列名是用法错误。
+    #[tokio::test]
+    async fn the_update_command_overrides_and_resets_the_concurrency() {
+        let service = TaskService::new(TaskSettings::default()).unwrap();
+        let concurrency = |output: Output| output.to_json()["concurrency"].clone();
+        let narrowed = adjusted(&service, DEFAULT_TASK_QUEUE, Some(1))
+            .await
+            .unwrap();
+        assert_eq!(concurrency(narrowed), serde_json::json!(1));
+        let reset = adjusted(&service, DEFAULT_TASK_QUEUE, None).await.unwrap();
+        assert_eq!(concurrency(reset), serde_json::Value::Null);
+        let limit = service.settings().concurrency;
+        for invalid in [0, limit + 1] {
+            let error = adjusted(&service, DEFAULT_TASK_QUEUE, Some(invalid))
+                .await
+                .unwrap_err();
+            assert_eq!(error.command_exit(), Some(CommandExit::Usage), "{invalid}");
+        }
+        let unknown = adjusted(&service, "reprots", Some(1)).await.unwrap_err();
+        assert_eq!(unknown.code(), Some(USAGE_CODE));
+        service.shutdown().await.unwrap();
     }
 
     /// 暂停与并发覆盖在表里各占一列；未配置的 default 没有并发上限，写成空值。

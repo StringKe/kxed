@@ -1,4 +1,4 @@
-use super::bypass::{Bypass, BYPASS_COOKIE};
+use super::bypass::{Bypass, BYPASS_COOKIE, FAILED_OPEN_WINDOW, MAX_FAILED_OPENS};
 use super::*;
 use axum::body::Body;
 use axum::http::header::{CONTENT_TYPE, COOKIE, LOCATION, SET_COOKIE};
@@ -8,7 +8,7 @@ use kxed_core::testing::EVENT_LIMIT;
 use kxed_task::TaskSettings;
 use tower_service::Service as _;
 
-const SECRET: &str = "open-sesame-0123456789";
+const SECRET: &str = "open-sesame-0123456789-0123456789";
 
 async fn send(router: &mut AxumRouter, path: &str, cookie: Option<&str>) -> Response {
     let mut request = Request::builder().uri(path);
@@ -68,16 +68,17 @@ fn bypass(secret: &str, secure: bool) -> Bypass {
 #[test]
 fn only_the_secret_path_opens_and_only_its_cookie_admits() {
     let bypass = bypass(SECRET, true);
-    let token = bypass.opens(&format!("{BYPASS_PREFIX}{SECRET}"));
-    let token = token.expect("the secret path opens");
+    let Open::Granted(token) = bypass.opens(&format!("{BYPASS_PREFIX}{SECRET}")) else {
+        panic!("the secret path opens");
+    };
     for path in [
         BYPASS_PREFIX.to_owned(),
         format!("{BYPASS_PREFIX}{SECRET}x"),
         format!("{BYPASS_PREFIX}{SECRET}/"),
-        format!("/{SECRET}"),
     ] {
-        assert!(bypass.opens(&path).is_none(), "{path}");
+        assert_eq!(bypass.opens(&path), Open::Refused, "{path}");
     }
+    assert_eq!(bypass.opens(&format!("/{SECRET}")), Open::NotEntry);
     let granted = bypass.grant(token);
     assert_eq!(granted.status(), StatusCode::FOUND);
     assert_eq!(granted.headers()[LOCATION], "/");
@@ -112,17 +113,40 @@ fn only_the_secret_path_opens_and_only_its_cookie_admits() {
 }
 
 fn bypass_for_other_secret() -> Bypass {
-    bypass("another-secret-0123456789", true)
+    bypass("another-secret-0123456789-0123456789", true)
 }
 
 /// `app.url` 写明 `http://` 的本地开发不加 `Secure`，否则浏览器在 http 上收不下 cookie。
 #[test]
 fn the_cookie_drops_secure_only_for_a_plain_http_app_url() {
     let plain = bypass(SECRET, false);
-    let token = plain.opens(&format!("{BYPASS_PREFIX}{SECRET}")).unwrap();
+    let Open::Granted(token) = plain.opens(&format!("{BYPASS_PREFIX}{SECRET}")) else {
+        panic!("the secret path opens");
+    };
     let granted = plain.grant(token);
     let set_cookie = granted.headers()[SET_COOKIE].to_str().unwrap();
     assert!(!set_cookie.contains("Secure"), "{set_cookie}");
+}
+
+/// 窗口内错误口令满额后入口一律 429，正确口令也不例外，`Retry-After` 不超过窗口；入口之外的请求不受影响。
+#[test]
+fn wrong_secrets_throttle_the_bypass_entry_for_the_window() {
+    let bypass = bypass(SECRET, true);
+    let wrong = format!("{BYPASS_PREFIX}not-the-secret");
+    for _ in 0..MAX_FAILED_OPENS {
+        assert_eq!(bypass.opens(&wrong), Open::Refused);
+    }
+    let right = format!("{BYPASS_PREFIX}{SECRET}");
+    for path in [&wrong, &right] {
+        let Open::Throttled(wait) = bypass.opens(path) else {
+            panic!("{path} is throttled");
+        };
+        assert!(wait <= FAILED_OPEN_WINDOW, "{wait:?}");
+    }
+    assert_eq!(bypass.opens("/hello"), Open::NotEntry);
+    let response = throttled(Duration::from_millis(1500));
+    assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(response.headers()[RETRY_AFTER], "2");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

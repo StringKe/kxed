@@ -245,7 +245,7 @@ async fn replay_dead(
 
 ## 运行期队列控制与互斥键
 
-`TaskService::pause_queue(name)`、`pause_queue_for(name, duration)`、`resume_queue(name)` 与 `set_queue_concurrency(name, Some(n) | None)` 在运行中暂停、恢复队列或覆盖它的并发，`queue_states()` 列出每个队列的状态；运维命令是 `task queue pause <name> [--for 10m]`、`task queue resume <name>` 与 `task queue list`。暂停的队列不再领取、不再开始执行，在执行的照常完成。`maintenance()` 与 `set_maintenance(..)` 读写应用的维护状态，供 HTTP 维护 stage 使用，不影响 Task 与 Cron。
+`TaskService::pause_queue(name)`、`pause_queue_for(name, duration)`、`resume_queue(name)` 与 `set_queue_concurrency(name, Some(n) | None)` 在运行中暂停、恢复队列或覆盖它的并发，`queue_states()` 列出每个队列的状态；运维命令是 `task queue pause <name> [--for 10m]`、`task queue resume <name>`、`task queue update <name> --concurrency <n>`（`--reset-concurrency` 撤销覆盖）与 `task queue list`。暂停的队列不再领取、不再开始执行，在执行的照常完成。`maintenance()` 与 `set_maintenance(..)` 读写应用的维护状态，供 HTTP 维护 stage 使用，不影响 Task 与 Cron。
 
 `ctx.submit(task).exclusive("account:42")` 让同键的 Task 同一时刻至多执行一条，后到的等前一条结束；`.exclusive_or_skip("account:42")` 让后到的那一条在轮到执行时直接以 `Cancelled` 结束，handler 不运行。声明处 `#[task(exclusive = "account:{account_id}")]` 用 Task 自己的字段拼出键，加 `exclusive_policy = "skip"` 改为后一种处置；提交处 `.exclusive(key)` 只换键、处置沿用声明，`.exclusive_or_skip(key)` 换键并改为 `Skip`，`.exclusive_or_queue(key)` 换键并改为排队，唯一键的 `.unique(key)`、`.unique_until_started(key)` 与 `.unique_until_finished(key)` 同理；Cron occurrence 不带互斥键。互斥要靠持久存储看到其他进程在执行什么：显式内存模式注册声明了 `exclusive` 的 Task 时返回 `TaskRegisterError::ExclusiveRequiresDurable`（`config check` 预检同一结论），提交处带互斥键时返回 `TaskOptionsError::ExclusiveNeedsStorage`；声明的 `unique` 同理返回 `UniqueRequiresDurable`。
 

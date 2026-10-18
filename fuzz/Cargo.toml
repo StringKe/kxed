@@ -28,6 +28,7 @@ bin = [
     { name = "livecell_relay_markup", path = "fuzz_targets/livecell_relay_markup.rs", test = false, doc = false, bench = false },
     { name = "livecell_upload_headers", path = "fuzz_targets/livecell_upload_headers.rs", test = false, doc = false, bench = false },
     { name = "livecell_upload_token", path = "fuzz_targets/livecell_upload_token.rs", test = false, doc = false, bench = false },
+    { name = "local_return_path", path = "fuzz_targets/local_return_path.rs", test = false, doc = false, bench = false },
     { name = "maintenance_bypass", path = "fuzz_targets/maintenance_bypass.rs", test = false, doc = false, bench = false },
     { name = "node_stat", path = "fuzz_targets/node_stat.rs", test = false, doc = false, bench = false },
     { name = "object_range_header", path = "fuzz_targets/object_range_header.rs", test = false, doc = false, bench = false },
@@ -108,6 +109,8 @@ serde = "1"
 # session_record 断言重编码后 data 相等，浮点必须精确往返。
 serde_json = { version = "1", features = ["float_roundtrip"] }
 tokio = { version = "1", features = ["rt", "time"] }
+# local_return_path 按浏览器同一套 WHATWG 规则解析被接受的回跳地址。
+url = "2"
 
 # nightly 独立 workspace，不进根 workspace 的 --locked 门禁；锁由 `cargo xtask fuzz lock` 从根锁派生。
 [workspace]

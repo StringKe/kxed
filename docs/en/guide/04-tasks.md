@@ -248,7 +248,7 @@ There are three ways to deduplicate, and the concurrency limits range from one p
 | Tasks with the same key never run at once; later ones wait | Declare `#[task(exclusive = "account:{account_id}")]`, or submit with `.exclusive(k)` | `WithoutOverlapping` |
 | Tasks with the same key never run at once; later ones are dropped | Add `exclusive_policy = "skip"` to the declaration, or submit with `.exclusive_or_skip(k)` | `WithoutOverlapping` with `dontRelease()` |
 | A rate and a running limit summed over all processes | Declare `rate = "60/1m"`, `global_concurrency = 2` | `RateLimited`, `Redis::funnel` |
-| Concurrency of one kind of Task in this process | `#[task(queue = "reports")]` plus `tasks.queues.<name>.concurrency`; change it at run time with `set_queue_concurrency` | Worker count of the queue |
+| Concurrency of one kind of Task in this process | `#[task(queue = "reports")]` plus `tasks.queues.<name>.concurrency`; change it at run time with `./app task queue update <name> --concurrency <n>` or `set_queue_concurrency` | Worker count of the queue |
 | Concurrency of every Task in this process | `tasks.concurrency` | Number of worker processes |
 
 When charges for the same account must not run in parallel, declare an exclusive key on the Task; `{account_id}` in the template takes the Task's own field:
@@ -291,7 +291,9 @@ impl NormalTask for ExportReport {
 
 A declared queue exists automatically with the concurrency of `tasks.queues.default_concurrency`. To limit one queue on its own, write `[queues.reports]` and `concurrency = 2` in `config/tasks.toml`. A configured queue name that no declaration uses fails startup, which catches spelling mistakes; the key forms are in the [configuration reference](../../CONFIGURATION.md).
 
-A queue can be paused while running: `./app task queue pause reports --for 10m` pauses the reports queue for ten minutes, `./app task queue resume reports` resumes it early, and `./app task queue list` shows the state. In code, write `ctx.tasks()?.pause_queue("reports").await?`, `pause_queue_for` (the `--for` of the command), `resume_queue` and `set_queue_concurrency("reports", Some(2))`. A pause reaches every process sharing the Task storage within one poll interval; Tasks already running finish. Exclusive keys and cluster-wide limits are in the previous section, [Deduplication and concurrency limits](#deduplication-and-concurrency-limits).
+A queue can be paused and resized while running: `./app task queue pause reports --for 10m` pauses the reports queue for ten minutes, `./app task queue resume reports` resumes it early, `./app task queue update reports --concurrency 2` sets the concurrency in each process to 2 and `--reset-concurrency` drops it, and `./app task queue list` shows the state. Both controls reach every process sharing the Task storage within one poll interval; Tasks already running finish.
+
+In code, write `ctx.tasks()?.pause_queue("reports").await?`, `pause_queue_for` (the `--for` of the command), `resume_queue` and `set_queue_concurrency("reports", Some(2))` (`None` is `--reset-concurrency`). Exclusive keys and cluster-wide limits are in the previous section, [Deduplication and concurrency limits](#deduplication-and-concurrency-limits).
 
 A Task that declares retries without `dead_letter` keeps its last failure only for `tasks.results.ttl`; one whose retry policy is not `idempotent()` stops at a failure with an unknown outcome instead of retrying. `config check` and startup each write a warn naming such declarations.
 

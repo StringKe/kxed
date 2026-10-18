@@ -271,7 +271,7 @@ Fabric 的 queue 同时限制 items 与 wire bytes；payload 使用 `Bytes` 分�
 
 ```text layout
 capabilities/task/src/
-  commands/                `task list/show/cancel`、`task dead list/retry/purge`、`task queue pause/resume/list` 与 `cron list/run` 运维命令
+  commands/                `task list/show/cancel`、`task dead list/retry/purge`、`task queue pause/resume/update/list` 与 `cron list/run` 运维命令
   context/                 TaskCtx、MapCtx、ReduceCtx、投递键与 CancellationToken
   cron/                    Cron schedule/occurrence 身份派生、control 与 error
   durable/                 持久执行领取、租约保护、重试检查点、存储时钟、Cron 补跑与结果确认

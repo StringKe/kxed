@@ -1,6 +1,8 @@
 //! 故障矩阵是可靠性证据的索引：格子写成 PASS 却没有记录，或写 UNKNOWN 却找不到登记的缺口，读者会按错的结论上线。
-//! UNKNOWN 必须链到已知问题表格里用 `<a id>` 标出的具体行，只链节标题说明不了缺的是哪一项。
+//! UNKNOWN 必须链到已知问题表格里用 `<a id>` 标出的具体行，只链节标题说明不了缺的是哪一项。PASS 写出实际运行的
+//! revision：一份记录里的场景可能跑在文件名之外的提交上，不写出来读者会把落后几百个提交的结果当成当前代码的证据。
 
+use super::commits::is_hash;
 use super::markdown::{outline, Cell};
 use super::{read, Tracked};
 use anyhow::Result;
@@ -80,12 +82,15 @@ fn verdict(cell: &Cell, tracked: &Tracked, rows: &BTreeSet<String>) -> Option<St
         let record = path
             .strip_prefix("verification/")
             .filter(|name| *name != "README.md" && name.ends_with(".md"));
-        return match record {
-            Some(name) if tracked.is_file(&format!("docs/verification/{name}")) => None,
-            _ => Some(format!(
+        if !record.is_some_and(|name| tracked.is_file(&format!("docs/verification/{name}"))) {
+            return Some(format!(
                 "a PASS cell must link a record under docs/verification, found `{target}`"
-            )),
-        };
+            ));
+        }
+        if !cell.code.iter().any(|code| is_hash(code)) {
+            return Some(format!("a PASS cell must name the revision its run used in inline code after the link, for example （`f9848c3a`）; `{target}` alone does not say which commit was tested"));
+        }
+        return None;
     }
     if text.starts_with("UNKNOWN") {
         return match links_a_row(target, "", rows) {

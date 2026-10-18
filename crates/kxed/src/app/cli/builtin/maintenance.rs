@@ -4,8 +4,8 @@
 
 use crate::app::command::ClusteredDeployment;
 use crate::protocol::http::maintenance::{BYPASS_PREFIX, DEFAULT_RETRY_SECS};
-use kxed_core::command::{usage_error, Cell, Command, Output, Record};
-use kxed_core::{AppCtx, AppErr, StatusCode};
+use kxed_core::command::{prompt_secret, usage_error, Cell, Command, Output, Record};
+use kxed_core::{AppCtx, AppErr, ExposeSecret, StatusCode};
 use kxed_task::{maintenance_service, Maintenance, MaintenanceError, TaskPlugin, TaskService};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -18,7 +18,7 @@ const CLUSTERED_LOCAL_FILE: &str = "the configuration runs several processes (fa
     plugin = TaskPlugin,
     destructive,
     about = "Put the app into maintenance: business HTTP routes and WebSocket upgrades answer 503 in every process that shares the Task storage or the business database; without either only processes on this machine in the same working directory follow, and a multi-process configuration is refused",
-    long_about = "Processes pick the change up within one tasks.storage.poll_interval (100ms by default), or within 1s when the state lives in the business database. /healthz, /readyz, /metrics and the management port keep answering, /readyz stays 200, established WebSocket connections stay open, and Tasks and Cron keep running. With --secret, opening /_kxed/maintenance/<secret> in a browser sets a cookie that lets that browser through. Running down again replaces the previous settings; `up` ends maintenance. The scope field says where the state was written: shared (the Task storage, or the business database when no Task storage is open) or local (the file named in the file field)."
+    long_about = "Processes pick the change up within one tasks.storage.poll_interval (100ms by default), or within 1s when the state lives in the business database. /healthz, /readyz, /metrics and the management port keep answering, /readyz stays 200, established WebSocket connections stay open, and Tasks and Cron keep running. --secret generates a random bypass secret and prints the bypass path once; --secret-stdin reads your own secret instead, prompted without echo on a terminal, otherwise the first line of stdin (with --force), so it never appears in argv or the shell history. Opening the bypass path in a browser sets a cookie that lets that browser through; ten wrong secrets within a minute make the path answer 429 until the minute ends. Running down again replaces the previous settings; `up` ends maintenance. The scope field says where the state was written: shared (the Task storage, or the business database when no Task storage is open) or local (the file named in the file field)."
 )]
 pub(crate) struct Down {
     #[arg(
@@ -29,17 +29,21 @@ pub(crate) struct Down {
     )]
     retry: Option<u32>,
     #[arg(
-        long,
-        value_name = "SECRET",
-        help = "Let browsers that open /_kxed/maintenance/<SECRET> through; 16 to 128 characters of A-Z, a-z, 0-9, - and _"
+        conflicts_with = "secret_stdin",
+        help = "Generate a random bypass secret; the bypass path is printed once"
     )]
-    secret: Option<String>,
+    secret: bool,
+    #[arg(
+        conflicts_with = "secret",
+        help = "Read the bypass secret, prompted on a terminal, otherwise the first line of stdin; 32 to 128 characters of A-Z, a-z, 0-9, - and _"
+    )]
+    secret_stdin: bool,
     #[arg(long, value_name = "TEXT", help = "Message in the 503 response")]
     message: Option<String>,
 }
 
 impl Down {
-    fn maintenance(&self) -> Result<Maintenance, AppErr> {
+    fn maintenance(&self) -> Maintenance {
         let mut maintenance = Maintenance::new();
         if let Some(retry) = self.retry {
             maintenance = maintenance.with_retry_after(retry);
@@ -47,28 +51,42 @@ impl Down {
         if let Some(message) = &self.message {
             maintenance = maintenance.with_message(message.clone());
         }
-        match &self.secret {
-            Some(secret) => maintenance
-                .with_bypass_secret(secret)
-                .map_err(|error| usage_error(format!("--secret: {error}"))),
-            None => Ok(maintenance),
+        maintenance
+    }
+
+    /// 口令只来自生成或终端与 stdin，不经 argv：argv 会留在 ps、shell history 与 `kubectl exec` 的审计日志里。
+    async fn secret(&self) -> Result<Option<String>, AppErr> {
+        if self.secret {
+            return Ok(Some(Maintenance::generate_bypass_secret()));
         }
+        if !self.secret_stdin {
+            return Ok(None);
+        }
+        let read = prompt_secret("maintenance bypass secret", "Bypass secret: ").await?;
+        Ok(Some(read.expose_secret().to_owned()))
     }
 }
 
 impl Command for Down {
     async fn check(&self, ctx: &AppCtx) -> Result<(), AppErr> {
-        self.maintenance()?;
         target(ctx).map(drop)
     }
 
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let (service, file) = target(ctx)?;
+        let secret = self.secret().await?;
+        let maintenance = match &secret {
+            Some(secret) => self
+                .maintenance()
+                .with_bypass_secret(secret)
+                .map_err(|error| usage_error(format!("--secret-stdin: {error}")))?,
+            None => self.maintenance(),
+        };
         service
-            .set_maintenance(Some(self.maintenance()?))
+            .set_maintenance(Some(maintenance))
             .await
             .map_err(refused)?;
-        Ok(scoped(shown(self.retry, self.secret, self.message), file).into())
+        Ok(scoped(shown(self.retry, secret, self.message), file).into())
     }
 }
 

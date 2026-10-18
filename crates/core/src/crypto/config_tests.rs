@@ -28,9 +28,13 @@ fn configured(key: &str) -> AppCtx {
 #[test]
 fn crypto_and_signer_read_app_key_from_config() {
     let ctx = configured(&encoded(1));
-    let token = ctx.crypto().unwrap().encrypt_string("payload").unwrap();
+    let token = ctx
+        .crypto()
+        .unwrap()
+        .encrypt_string("test", "payload")
+        .unwrap();
     let direct = Crypto::new(AppKey::from_bytes(&[1; MIN_APP_KEY_BYTES]).unwrap());
-    assert_eq!(direct.decrypt_string(&token).unwrap(), "payload");
+    assert_eq!(direct.decrypt_string("test", &token).unwrap(), "payload");
     let url = ctx.signer().unwrap().sign_url("/a", None).unwrap();
     assert!(url.starts_with("/a?signature="), "{url}");
 }
@@ -143,9 +147,9 @@ fn environment_keys_override_config_files_and_previous_keys_take_a_comma_list() 
         .load()
         .unwrap();
     let ctx = context(repository);
-    let token = ctx.crypto().unwrap().encrypt(b"x").unwrap();
+    let token = ctx.crypto().unwrap().encrypt("test", b"x").unwrap();
     let current = Crypto::new(AppKey::from_bytes(&[2; MIN_APP_KEY_BYTES]).unwrap());
-    assert_eq!(current.decrypt(&token).unwrap(), b"x");
+    assert_eq!(current.decrypt("test", &token).unwrap(), b"x");
     for previous in [1, 3] {
         let old = Signer::new(AppKey::from_bytes(&[previous; MIN_APP_KEY_BYTES]).unwrap());
         let issued = old

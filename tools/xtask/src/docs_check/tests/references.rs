@@ -182,6 +182,28 @@ fn an_entry_outside_breaking_changes_that_asks_for_code_changes_links_upgrading(
     );
 }
 
+/// 条目按字母、数字与汉字计数，行内代码与子项计入，链接地址不计；超过段落上限的条目失败。
+#[test]
+fn a_changelog_entry_over_the_paragraph_limit_fails() {
+    let limit = super::super::paragraph_length::LIMIT;
+    let within = format!(
+        "## [Unreleased]\n\n### 新增\n\n- {}`{}`[链接](docs/{}.md)，。\n  - {}\n",
+        "字".repeat(limit - 20),
+        "a".repeat(10),
+        "b".repeat(limit),
+        "子".repeat(8)
+    );
+    assert_eq!(changelog::check(&within), Vec::<String>::new());
+    let over = format!(
+        "## [Unreleased]\n\n### 修复\n\n- 短条目。\n- {}\n",
+        "字".repeat(limit + 1)
+    );
+    assert_eq!(
+        changelog::check(&over),
+        [format!("CHANGELOG.md:6: an entry of {} characters, inline code included; keep entries within {limit}: one conclusion and a link, with the names and steps in the linked docs/UPGRADING.md#<anchor> section", limit + 1)]
+    );
+}
+
 #[test]
 fn every_upgrading_section_names_the_commits_that_introduced_it() {
     let source = "# 升级指南\n\n说明：[a](#a)、[b](#b)、[c](#c)、[d](#d)。\n\n## a\n\n引入提交：`0123abcd`（2026-10-03）\n\n```rust\n## not a heading\n```\n\n## b\n\n引入提交：`0123abcd`（2026-10-03）、`fedc9876`（2026-10-06）\n\n正文。\n\n## c\n\n引入提交：`0123abcd`（2026-10-03）、Unreleased\n\n## d\n\n引入提交：Unreleased\n";

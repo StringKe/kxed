@@ -7,7 +7,6 @@ use std::time::Duration;
 
 /// 缺省 `tasks.storage.poll_interval`（100ms）的 5 倍：运行中写下的暂停在这之后两个进程都已读回。
 const APPLIED: Duration = Duration::from_millis(500);
-const SECRET: &str = "smoke-bypass-0123456789";
 const UNRETAINED: &str = "these Tasks declare retry without dead_letter";
 
 fn two_services(work: &Workdir) -> (Service, Service) {
@@ -32,8 +31,13 @@ fn down_and_up_in_one_place_switch_every_process_sharing_the_storage() {
     let both = [&first, &second];
     until_every(&both, "serves", "/hi", 200);
 
-    let down = cli(&work, &["down", "--force", "--secret", SECRET, "--json"]);
+    let down = cli(&work, &["down", "--force", "--secret", "--json"]);
     down.expect_code(0);
+    let bypass = down.json()["bypass"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned();
+    assert!(bypass.starts_with("/_kxed/maintenance/"), "{down}");
     until_every(&both, "enters maintenance", "/hi", 503);
     for service in both {
         let management = service.addrs.management.expect("management listener");

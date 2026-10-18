@@ -26,9 +26,25 @@ fn row_anchors_come_from_ids_inside_table_cells() {
 
 #[test]
 fn linked_pass_linked_unknown_and_not_applicable_are_accepted() {
-    let cells = "[PASS](verification/2026-10-14-aaaa1111-r50.md#结果)（gate 的 test 步） | [UNKNOWN](KNOWN-ISSUES.md#tidb-clock)";
+    let cells = "[PASS](verification/2026-10-14-aaaa1111-r50.md#结果)（`bbbb2222`，gate 的 test 步） | [UNKNOWN](KNOWN-ISSUES.md#tidb-clock)";
     assert_eq!(found(cells), Vec::<String>::new());
     assert_eq!(found("不适用 | 不适用"), Vec::<String>::new());
+}
+
+/// 记录的文件名不能代替运行的 revision：同一份记录里的场景可能跑在别的提交上。
+#[test]
+fn a_pass_must_name_the_revision_it_ran_on() {
+    for pass in [
+        "[PASS](verification/2026-10-14-aaaa1111-r50.md#结果)",
+        "[PASS](verification/2026-10-14-aaaa1111-r50.md)（gate 的 test 步，`cache` 轮次）",
+    ] {
+        let failures = found(&format!("{pass} | 不适用"));
+        assert_eq!(failures.len(), 1, "{pass}: {failures:?}");
+        assert!(
+            failures[0].contains("must name the revision its run used"),
+            "{failures:?}"
+        );
+    }
 }
 
 #[test]

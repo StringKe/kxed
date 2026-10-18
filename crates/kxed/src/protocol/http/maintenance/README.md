@@ -5,19 +5,25 @@
 ## 用法
 
 ```bash
-./app down --force --retry 60 --secret "$MAINTENANCE_SECRET" --message "Back at 14:00"
+./app down --force --retry 60 --secret --message "Back at 14:00"
+./app down --force --secret-stdin < maintenance-secret.txt
 ./app up
 ```
 
 | 参数 | 作用 |
 |---|---|
 | `--retry <SECS>` | 503 响应的 `Retry-After`，缺省 60 |
-| `--secret <SECRET>` | 放行口令，16 到 128 个字符，只含 `A-Z`、`a-z`、`0-9`、`-`、`_` |
+| `--secret` | 生成 64 个十六进制字符的随机放行口令，输出的 `bypass` 字段给出一次放行路径 |
+| `--secret-stdin` | 改为读入自选口令：终端上不回显地提示输入，否则取 stdin 的第一行；32 到 128 个字符，只含 `A-Z`、`a-z`、`0-9`、`-`、`_` |
 | `--message <TEXT>` | 503 响应里的文案 |
 
-`down` 是破坏性命令，没有终端时要带 `--force`。再次执行 `down` 会整体替换上一次的参数。`up` 结束维护，应用不在维护中时什么也不改。
+口令不经 argv：命令行参数会留在 `ps`、shell history 与 `kubectl exec` 的审计日志里。`--secret` 与 `--secret-stdin` 只能选一个。
+
+`down` 是破坏性命令，没有终端时要带 `--force`，此时 `--secret-stdin` 读 stdin 的第一行；终端上先确认，再提示输入口令。再次执行 `down` 会整体替换上一次的参数。`up` 结束维护，应用不在维护中时什么也不改。
 
 浏览器打开 `/_kxed/maintenance/<SECRET>` 后得到 302 跳回 `/`，同时写入 `kxed_maintenance` cookie（`HttpOnly`、`SameSite=Lax`、`Secure`，不设过期），之后这个浏览器的请求照常进入应用。`app.url` 写明 `http://` 时 cookie 不带 `Secure`，本地 http 开发的浏览器才收得下。cookie 值由 secret 派生，不含 secret 本身；换一个 secret 再 `down`，旧 cookie 失效。口令错误时按普通维护请求回 503。
+
+放行入口自带限流：每个进程一分钟内收到 10 次错误口令后，这一分钟里的放行入口请求一律回 429 `rate_limited`（带 `Retry-After`），正确口令也要等到这一分钟结束。
 
 共享控制行只存 cookie 值的 blake3 hash，不存 secret：能读 Task 存储的人既得不到放行路径，也算不出 cookie。放行路径只在执行 `down` 的终端输出一次，要再次分发时重新执行 `down --secret`。
 
@@ -51,11 +57,11 @@ App::new().maintenance_page(|message: Option<&str>| {
 | `/healthz`、`/readyz`、`/metrics`、management 端口 | 照常应答，`/readyz` 保持 200 |
 | Task、Cron、业务 TCP、业务 UDP | 照常运行 |
 
-这一层套在 Security、Session、Authentication、Authorization 与 ApplicationHooks 这些固定 pipeline stage 的外侧，所以维护响应不经过认证，放行入口也不受 Security 限流约束。secret 因此要求至少 16 个字符。
+这一层套在 Security、Session、Authentication、Authorization 与 ApplicationHooks 这些固定 pipeline stage 的外侧，所以维护响应不经过认证，放行入口也不受 Security 限流约束，只有上面这道按进程计的入口限流。secret 因此要求至少 32 个字符，N 个进程合计每分钟至多 10×N 次猜测。
 
 ## 状态来源与多进程
 
-维护状态存在 Task 存储的共享控制行里，读写接口是 `ctx.tasks()?.maintenance()` 与 `set_maintenance(..)`，类型在 `kxed::maintenance`。代码里进入维护写成 `Maintenance::new().with_retry_after(60).with_message("..").with_bypass_secret(secret)?`，口令不合规时返回 `MaintenanceError::InvalidBypassSecret`，与 `down --secret` 同一条规则。类型放在独立命名空间而状态借用 Task 存储，是因为 Task 存储是框架里唯一已有的跨进程共享控制面。
+维护状态存在 Task 存储的共享控制行里，读写接口是 `ctx.tasks()?.maintenance()` 与 `set_maintenance(..)`，类型在 `kxed::maintenance`。代码里进入维护写成 `Maintenance::new().with_retry_after(60).with_message("..").with_bypass_secret(secret)?`，口令不合规时返回 `MaintenanceError::InvalidBypassSecret`，与 `down --secret-stdin` 同一条规则；`Maintenance::generate_bypass_secret()` 生成与 `down --secret` 相同的随机口令。类型放在独立命名空间而状态借用 Task 存储，是因为 Task 存储是框架里唯一已有的跨进程共享控制面。
 
 没有打开 Task 存储时（应用没有 Task 声明与 durable 订阅，`tasks.storage.url` 也没有显式指向非缺省的 SQL 库或 Redis、Valkey），`database.url` 是 SQL 业务库（内存 SQLite 除外）就把维护状态写进它的共享控制表 `kxed_task_control`：启动时只建这一张表，不建 Task 表，全部进程照常共享；连不上业务库时启动失败。也没有业务库时，维护状态存在工作目录下的 `kxed-maintenance` 文件里，内容与控制行相同，文件不存在就是没有维护；刷新循环按同一间隔读这个文件。
 

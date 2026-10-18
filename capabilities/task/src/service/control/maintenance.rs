@@ -11,8 +11,8 @@ use kxed_core::{AppErr, CallFailure, FailureClass, StatusCode};
 use std::path::PathBuf;
 use tokio::sync::watch;
 
-/// 放行口令的长度范围；放行入口在 Security 限流之外，口令要长到无法枚举。
-const MIN_BYPASS_SECRET_BYTES: usize = 16;
+/// 放行口令的长度范围；放行入口在 Security 限流之外，只有维护 stage 自己的入口限流，口令要长到无法枚举。
+const MIN_BYPASS_SECRET_BYTES: usize = 32;
 const MAX_BYPASS_SECRET_BYTES: usize = 128;
 const BYPASS_CONTEXT: &str = "kxed 2026-10 maintenance bypass cookie";
 
@@ -40,7 +40,7 @@ impl Maintenance {
         self
     }
 
-    /// 放行口令：16 到 128 个 A-Z、a-z、0-9、`-`、`_` 字符。共享控制行只存 [`bypass_token`](Self::bypass_token) 的 hash，
+    /// 放行口令：32 到 128 个 A-Z、a-z、0-9、`-`、`_` 字符。共享控制行只存 [`bypass_token`](Self::bypass_token) 的 hash，
     /// 读到控制行的一方得不到口令，也算不出放行 cookie。
     pub fn with_bypass_secret(mut self, secret: &str) -> Result<Self, MaintenanceError> {
         let allowed = secret
@@ -52,6 +52,12 @@ impl Maintenance {
         }
         self.bypass = Some(*blake3::hash(&Self::bypass_token(secret)).as_bytes());
         Ok(self)
+    }
+
+    /// 64 个十六进制字符的随机口令，取自两个 v4 uuid 的 244 个随机位，来源是操作系统随机数；`./app down --secret` 用它。
+    pub fn generate_bypass_secret() -> String {
+        let (first, second) = (uuid::Uuid::new_v4(), uuid::Uuid::new_v4());
+        format!("{}{}", first.simple(), second.simple())
     }
 
     /// 由口令派生的放行 cookie 值。
@@ -77,7 +83,7 @@ impl Maintenance {
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum MaintenanceError {
     #[error(
-        "the maintenance bypass secret must be 16 to 128 characters of A-Z, a-z, 0-9, - and _"
+        "the maintenance bypass secret must be 32 to 128 characters of A-Z, a-z, 0-9, - and _"
     )]
     InvalidBypassSecret,
     #[error("the maintenance message does not fit the control row; shorten it")]
