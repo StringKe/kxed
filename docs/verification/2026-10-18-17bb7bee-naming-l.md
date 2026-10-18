@@ -8,7 +8,7 @@
 | `--affected fa00727f5` 选出的 25 个轮次（各用第一个后端），mysql 与 tidb 上的 fly 与 auth | PASS：task-sql 报 1 个 LEAK，单独复跑 10 次为 0，见 [KNOWN-ISSUES](../KNOWN-ISSUES.md#nextest-leak) |
 | fly-cluster host 与 partition | PASS |
 | ego lite 走查 fly-tenant 中英文，1440、1280 与 375 宽 | FAIL -> PASS：375 宽下顶栏右侧控件多于三项时撑出横向滚动、主题切换被截断，修复并入 `b1ba3aad` |
-| `verify-all --only readme-consumer` | UNKNOWN：本轮 HEAD 未推送，推送后由主会话补跑，见 [KNOWN-ISSUES](../KNOWN-ISSUES.md#release-and-verify-all) |
+| `verify-all --only readme-consumer` | UNKNOWN -> PASS：本轮 HEAD 未推送；推送后在 `dc37e698` 上 PASS，见 [readme-consumer 记录](2026-10-18-dc37e698-verify-all-readme-consumer.md) |
 | 未运行 | 见「未运行」表 |
 
 ## 改动
@@ -90,7 +90,7 @@
 
 | 项 | 状态 | 原因 |
 | --- | --- | --- |
-| `cargo xtask verify-all --only readme-consumer` | UNKNOWN | 本轮 HEAD 未推送，推送后由主会话补跑，见 [KNOWN-ISSUES](../KNOWN-ISSUES.md#release-and-verify-all) |
+| `cargo xtask verify-all --only readme-consumer` | UNKNOWN -> PASS | 本轮 HEAD 未推送；推送后在 `dc37e698` 上 PASS，见 [readme-consumer 记录](2026-10-18-dc37e698-verify-all-readme-consumer.md) |
 | mysql、tidb 上 fly 与 auth 以外的 SQL 轮次，valkey 上的 task-kv、cache、event-durable | UNKNOWN | `crates/core/src/lib.rs` 只增加再导出，本批没有改 SQL 方言或 Redis 存储，登记在 [KNOWN-ISSUES](../KNOWN-ISSUES.md#first-backend-rounds) |
 | tidb 上的 task-sql-pause、task-sql-clock、task-sql-blackhole、resident-sql、auth-sql-pause、auth-sql-blackhole | SKIP | 这些轮次只在 pg 与 mysql 上运行 |
 | `cargo xtask release` 的 compose、perf-smoke、deploy-template，部署与 container smoke，完整 verify-all 与 reliability | UNKNOWN | 按本轮时间约束不运行，登记在 [KNOWN-ISSUES](../KNOWN-ISSUES.md#release-and-verify-all) |
