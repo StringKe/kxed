@@ -20,7 +20,7 @@ impl LivecellRuntime {
                 },
             });
         }
-        let mut ctx = QueryCtx::new(viewer);
+        let mut ctx = QueryCtx::new(viewer, self.inner.language(state.locale.clone()));
         let mut returns = Vec::with_capacity(operations.len());
         for event in operations {
             state

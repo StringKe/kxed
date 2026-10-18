@@ -42,7 +42,7 @@ async fn admissions_abandoned_during_a_blackhole_are_not_written_after_it_lifts(
         until(async || !fixture.client.is_connected()).await;
         for task in &abandoned {
             let deadline = tokio::time::Instant::now() + Duration::from_millis(300);
-            let admitted = fixture.store.admit_within(task.clone(), deadline).await;
+            let admitted = fixture.store.admit_by(task.clone(), deadline).await;
             assert_eq!(admitted, Err(TaskStoreError::CommitUnknown(task.id)));
         }
     }
@@ -91,7 +91,7 @@ async fn admissions_abandoned_while_redis_is_down_are_not_written_after_reconnec
         .collect();
     for task in &abandoned {
         let deadline = tokio::time::Instant::now() + Duration::from_millis(300);
-        let admitted = fixture.store.admit_within(task.clone(), deadline).await;
+        let admitted = fixture.store.admit_by(task.clone(), deadline).await;
         assert_eq!(admitted, Err(TaskStoreError::CommitUnknown(task.id)));
     }
     docker(&["start", &container]);

@@ -15,7 +15,7 @@ impl LiveComponent for EditorsPage {
     fn render(&self, ctx: RenderCtx<'_>) -> Html {
         Html::fragment([
             ctx.render(RichText::make("note")),
-            ctx.render(CodeEditor::make("snippet").language(CodeLanguage::Rust)),
+            ctx.render(CodeEditor::make("snippet").syntax(CodeSyntax::Rust)),
             ctx.render(MarkdownEditor::make("body")),
         ])
     }

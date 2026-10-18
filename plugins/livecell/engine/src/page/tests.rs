@@ -13,7 +13,7 @@ fn mounted() -> MountedPage {
         topics: Vec::new(),
         assets: Assets::default(),
         chrome: crate::PageChrome::default(),
-        notices: NoticeCopy::resolve(&locale),
+        notices: NoticeCopy::resolve(&crate::Language::new(locale.clone(), None)),
         locale,
     }
 }

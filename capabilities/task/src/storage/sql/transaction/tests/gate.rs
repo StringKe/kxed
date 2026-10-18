@@ -118,7 +118,7 @@ async fn an_abandoned_cancel_keeps_its_permit_until_it_finishes() {
     lock.execute(&statement).await.unwrap();
     let deadline = tokio::time::Instant::now() + Duration::from_millis(300);
     let retention = Duration::from_secs(60);
-    let cancel = store.cancel_within(id, Bytes::new(), retention, Actor::system(), deadline);
+    let cancel = store.cancel_by(id, Bytes::new(), retention, Actor::system(), deadline);
     assert_eq!(cancel.await, Err(TaskStoreError::CommitUnknown(id)));
     assert_eq!(
         gate.available_permits(),

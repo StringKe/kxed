@@ -3,25 +3,11 @@
 use super::mount::MountTurn;
 use super::{LivecellRuntime, MountError, MountReason, MountedPage, RuntimeError, RuntimeInner};
 use crate::i18n::{I18nError, I18nSetup};
-use crate::{Catalog, ClientMessage, Locale, LocaleInputs, NoticeCopy, Viewer};
-
-/// render 时取文案所需的两样东西，借用自 page 状态与 runtime。
-#[derive(Clone, Copy)]
-pub(super) struct TextScope<'a> {
-    pub(super) locale: &'a Locale,
-    pub(super) catalog: Option<&'a Catalog>,
-}
+use crate::{Catalog, ClientMessage, Language, Locale, LocaleInputs, NoticeCopy, Viewer};
 
 impl RuntimeInner {
-    pub(super) fn text<'a>(&'a self, locale: &'a Locale) -> TextScope<'a> {
-        TextScope {
-            locale,
-            catalog: self.i18n.get().map(I18nSetup::catalog),
-        }
-    }
-
-    pub(super) fn shared_catalog(&self) -> Option<std::sync::Arc<Catalog>> {
-        self.i18n.get().map(I18nSetup::shared_catalog)
+    pub(super) fn language(&self, locale: Locale) -> Language {
+        Language::new(locale, self.i18n.get().map(I18nSetup::shared_catalog))
     }
 
     pub(super) fn admit_locale(&self, locale: Locale) -> Locale {
@@ -71,9 +57,15 @@ impl LivecellRuntime {
         self.inner.i18n.get().map(I18nSetup::catalog)
     }
 
+    /// `locale` 加上应用装进 runtime 的目录，与 page 内取文案同一份：API handler、命令与宿主页面已知请求语言时
+    /// 把它交给 `Builtin::text`、`Validator::run_localized` 这类方法。
+    pub fn language(&self, locale: Locale) -> Language {
+        self.inner.language(locale)
+    }
+
     /// runtime 自建提示在 `locale` 下的文案，查找顺序见 `NoticeCopy::resolve`；首屏与切换语言的响应都取这一份。
     pub fn notice_copy(&self, locale: &Locale) -> NoticeCopy {
-        NoticeCopy::resolve(&crate::RenderCtx::new("", 0).with_locale(locale, self.catalog()))
+        NoticeCopy::resolve(&self.language(locale.clone()))
     }
 
     pub fn negotiate_locale(&self, inputs: LocaleInputs<'_>) -> Locale {

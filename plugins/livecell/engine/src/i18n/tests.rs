@@ -25,10 +25,13 @@ fn text_messages_resolve_in_the_render_locale() {
     let bare = crate::RenderCtx::new("p", 0);
     assert_eq!(bare.locale().as_str(), "en");
     assert_eq!(Text::msg("greeting").resolve(&bare), "greeting");
-    assert_eq!(Text::msg("greeting").resolve(&zh), "greeting");
+    assert_eq!(
+        Text::msg("greeting").resolve(&Language::new(zh.clone(), None)),
+        "greeting"
+    );
 }
 
-/// 内置文案的查找顺序对每种 `PageLanguage` 相同：只给 `Locale` 时没有应用目录，取内置目录；
+/// 内置文案的查找顺序对每种 `PageLanguage` 相同：没有应用目录时取内置目录；
 /// 带目录时这种语言的应用条目优先，没写的语言仍取内置文案，内置也没有的语言回到英文。
 #[test]
 fn builtin_text_reads_the_application_entry_of_the_page_locale_first() {
@@ -45,8 +48,9 @@ fn builtin_text_reads_the_application_entry_of_the_page_locale_first() {
         .unwrap()
         .build();
     let (en, zh, ja, fr) = (Locale::en(), locale("zh-CN"), locale("ja"), locale("fr"));
-    assert_eq!(builtin_text(&zh, &builtin, "save", &[]), "保存");
-    assert_eq!(builtin_text(&en, &builtin, "save", &[]), "Save");
+    let bare = |locale: &Locale| Language::new(locale.clone(), None);
+    assert_eq!(builtin_text(&bare(&zh), &builtin, "save", &[]), "保存");
+    assert_eq!(builtin_text(&bare(&en), &builtin, "save", &[]), "Save");
     for (tag, expected) in [
         (&en, "Store"),
         (&zh, "保存"),
@@ -94,4 +98,21 @@ fn the_installed_catalog_falls_back_to_the_default_locale_and_installs_once() {
     };
     assert_eq!(runtime.negotiate_locale(inputs), Locale::en());
     assert_eq!(runtime.negotiate_locale(LocaleInputs::default()), zh);
+}
+
+/// 页面之外从 runtime 取的 `Language` 带着装入的应用目录，取文案与页面同一结果；装目录之前没有应用目录。
+#[test]
+fn the_runtime_language_carries_the_installed_catalog() {
+    let runtime = LivecellRuntime::default();
+    let zh = locale("zh-CN");
+    assert!(runtime.language(zh.clone()).catalog().is_none());
+    runtime
+        .i18n(catalog(), Locale::en(), vec![Locale::en(), zh.clone()])
+        .unwrap();
+    let language = runtime.language(zh.clone());
+    assert_eq!(language.locale(), &zh);
+    assert_eq!(app_text(&language, "greeting", &[]), "你好");
+    assert_eq!(Text::msg("greeting").resolve(&language), "你好");
+    let page = crate::RenderCtx::new("p", 0).with_locale(&zh, runtime.catalog());
+    assert_eq!(app_text(&language, "farewell", &[]), page.t("farewell"));
 }

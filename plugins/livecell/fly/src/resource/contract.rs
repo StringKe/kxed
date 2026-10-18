@@ -8,7 +8,7 @@ use kxed_livecell_sdui::schema::{Dehydrator, Schema, Validator};
 use kxed_livecell_sdui::table::{
     RecordError, RecordPage, RecordSource, Records, Table, TableQuery, TableState,
 };
-use kxed_livecell_sdui::{cell_text, Locale, MountReason, Viewer};
+use kxed_livecell_sdui::{cell_text, MountReason, PageLanguage, Viewer};
 use serde::Serialize;
 use serde_json::{Map, Value};
 use std::fmt::Display;
@@ -38,20 +38,20 @@ pub trait ResourceContract: Send + Sync + 'static {
         Self::label()
     }
 
-    /// 页面上按 page locale 显示的单数标题，默认取 `label`。`label` 仍是默认路由与日志用的稳定名字，
-    /// 界面要翻译时只实现这一对方法。
-    fn localized_label(_locale: &Locale) -> String {
+    /// 页面上按 page 语言显示的单数标题，默认取 `label`。`label` 仍是默认路由与日志用的稳定名字，
+    /// 界面要翻译时只实现这一对方法；`page` 与其他取文案入口相同，写 `MESSAGES.text(page, key)`。
+    fn localized_label(_page: &impl PageLanguage) -> String {
         Self::label()
     }
 
-    /// 页面上按 page locale 显示的复数标题，用于列表页、导航与返回链接，默认取 `plural_label`。
-    fn localized_plural_label(_locale: &Locale) -> String {
+    /// 页面上按 page 语言显示的复数标题，用于列表页、导航与返回链接，默认取 `plural_label`。
+    fn localized_plural_label(_page: &impl PageLanguage) -> String {
         Self::plural_label()
     }
 
-    /// 一条记录在详情与编辑页头里的称呼，例如 `Edit User 01` 里的 `User 01`；默认是按 page locale 的 `localized_label`。
-    fn record_label(_record: &Value, locale: &Locale) -> String {
-        Self::localized_label(locale)
+    /// 一条记录在详情与编辑页头里的称呼，例如 `Edit User 01` 里的 `User 01`；默认是按 page 语言的 `localized_label`。
+    fn record_label(_record: &Value, page: &impl PageLanguage) -> String {
+        Self::localized_label(page)
     }
 
     /// 记录里承载身份的字段名。列表页按它拼行链接，因此必须与 `Self::Id` 的文本形式一致。

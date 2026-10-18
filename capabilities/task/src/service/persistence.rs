@@ -81,7 +81,7 @@ impl TaskService {
             )
         };
         let deadline = crate::runtime::deadline_after(self.inner.settings.admission_timeout);
-        let outcome = durable.store.admit_within(admission, deadline).await;
+        let outcome = durable.store.admit_by(admission, deadline).await;
         drop(inflight);
         let id = outcome.map_err(|failure| {
             if failure == TaskStoreError::IdempotencyConflict {

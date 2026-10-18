@@ -238,7 +238,7 @@ async fn a_statement_failing_inside_a_deadline_admission_returns_unavailable() {
         .to_owned();
     lock.execute(&hold).await.unwrap();
     let deadline = tokio::time::Instant::now() + LOCKED_ADMISSION_DEADLINE;
-    let admitted = fixture.store.admit_within(task.clone(), deadline).await;
+    let admitted = fixture.store.admit_by(task.clone(), deadline).await;
     lock.rollback().await.unwrap();
     assert_eq!(admitted, Err(TaskStoreError::Unavailable));
 }

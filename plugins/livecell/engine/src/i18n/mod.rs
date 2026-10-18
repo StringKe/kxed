@@ -36,25 +36,15 @@ pub(crate) fn builtin() -> &'static Catalog {
 }
 
 /// 取界面文案的唯一参数：page 协商出的 locale 与应用装进 runtime 的目录。`RenderCtx`、`MountCtx`、
-/// `EventCtx` 与 SDUI 的 `ClosureCtx` 都实现它，组件不必另存一份语言；只有 `Locale` 时没有应用目录。
+/// `EventCtx`、`QueryCtx` 与 SDUI 的 `ClosureCtx` 都实现它，ctx 之外的值只有 `Language`。
 pub trait PageLanguage {
     fn locale(&self) -> &Locale;
 
     fn catalog(&self) -> Option<&Catalog>;
 }
 
-impl PageLanguage for Locale {
-    fn locale(&self) -> &Locale {
-        self
-    }
-
-    fn catalog(&self) -> Option<&Catalog> {
-        None
-    }
-}
-
-/// 可以存进组件状态的 `PageLanguage`，由 `MountCtx::language` 给出：`title`、`heading` 这类同步方法没有 ctx，
-/// 要在其中取文案的组件在 mount 时存一份。
+/// ctx 之外唯一的 `PageLanguage` 值：组件在 mount 里存 `MountCtx::language()`，API handler 与命令取
+/// `LivecellRuntime::language(locale)`，两者都带应用目录；`Language::default()` 是不带应用目录的英文。
 #[derive(Clone, Debug, Default)]
 pub struct Language {
     locale: Locale,
@@ -65,15 +55,23 @@ impl Language {
     pub fn new(locale: Locale, catalog: Option<Arc<Catalog>>) -> Self {
         Self { locale, catalog }
     }
+
+    pub fn locale(&self) -> &Locale {
+        &self.locale
+    }
+
+    pub fn catalog(&self) -> Option<&Catalog> {
+        self.catalog.as_deref()
+    }
 }
 
 impl PageLanguage for Language {
     fn locale(&self) -> &Locale {
-        &self.locale
+        Language::locale(self)
     }
 
     fn catalog(&self) -> Option<&Catalog> {
-        self.catalog.as_deref()
+        Language::catalog(self)
     }
 }
 
@@ -91,7 +89,8 @@ pub fn builtin_text(
         .unwrap_or_else(|| builtin.message_with(locale, key, args))
 }
 
-/// 应用目录里的文案，查找与回退规则见 `Catalog::message_with`；没有目录时原样返回 key。
+/// 应用自己的文案：只查应用目录，沿 `Catalog::message_with` 的回退链（page locale、默认语言、`en`），
+/// 没有目录或查不到时返回 key。`ctx.t`、`ClosureCtx::t` 与 `Text::resolve` 都按它取；组件库内置 key 用 `builtin_text`。
 pub fn app_text(page: &impl PageLanguage, key: &str, args: &[(&str, MessageArg)]) -> String {
     match page.catalog() {
         Some(catalog) => catalog.message_with(page.locale(), key, args),
@@ -122,7 +121,7 @@ impl Text {
         Self::Message(key.into())
     }
 
-    /// `Text::msg` 按 `app_text` 取应用目录，没有目录时是 key 本身。
+    /// `Text::msg` 按 `app_text` 只取应用目录，查不到时是 key 本身；SDUI 内置 key 经 `ClosureCtx::text` 取。
     pub fn resolve(&self, page: &impl PageLanguage) -> Cow<'_, str> {
         match self {
             Self::Plain(text) => Cow::Borrowed(text),

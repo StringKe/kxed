@@ -99,7 +99,7 @@ impl LivecellRuntime {
             &viewer,
             turn.reason,
         )
-        .with_locale(turn.locale.clone(), self.inner.shared_catalog());
+        .with_language(self.inner.language(turn.locale.clone()));
         let mut pending = Requeue::new(&self.inner, page.clone(), component);
         let mounted = tokio::time::timeout_at(
             turn.deadline,
@@ -138,6 +138,7 @@ impl LivecellRuntime {
         }
         let mut sensitive = BTreeSet::new();
         let mut collections = Default::default();
+        let language = self.inner.language(turn.locale.clone());
         let rendered = unwind::guarded_sync(|| {
             let html = render_page(
                 &component,
@@ -150,7 +151,7 @@ impl LivecellRuntime {
                     max_store_bytes: self.inner.max_store_bytes(),
                     known_sensitive: &mut sensitive,
                     collections: &mut collections,
-                    text: self.inner.text(&turn.locale),
+                    language: &language,
                 },
             );
             let chrome = crate::PageChrome::capture(&component);

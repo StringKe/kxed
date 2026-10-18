@@ -57,7 +57,7 @@ impl<R: ResourceContract> ListPage<R> {
         let plural = || {
             vec![(
                 "resource",
-                MessageArg::from(R::localized_plural_label(&self.locale)),
+                MessageArg::from(R::localized_plural_label(&self.language)),
             )]
         };
         let empty = EmptyState::make()
@@ -101,7 +101,7 @@ impl<R: ResourceContract> ListPage<R> {
         if filtered(&self.table) {
             let plural = vec![(
                 "resource",
-                MessageArg::from(R::localized_plural_label(&self.locale)),
+                MessageArg::from(R::localized_plural_label(&self.language)),
             )];
             table = table
                 .empty_heading(msg_with("fly-list-no-match", plural))
@@ -114,7 +114,7 @@ impl<R: ResourceContract> ListPage<R> {
         }
         let delete = self.row_delete.then(|| {
             let access = self.row_access.clone();
-            RowDelete::new(R::localized_label(&self.locale), move |key: &str| {
+            RowDelete::new(R::localized_label(&self.language), move |key: &str| {
                 access
                     .get(key)
                     .is_some_and(|access| access.allows(ResourceOperation::Delete))
@@ -141,7 +141,7 @@ impl<R: ResourceContract> ListPage<R> {
             "fly-create-heading",
             vec![(
                 "resource",
-                MessageArg::from(R::localized_label(&self.locale)),
+                MessageArg::from(R::localized_label(&self.language)),
             )],
         )
     }

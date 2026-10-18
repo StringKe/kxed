@@ -22,7 +22,7 @@
 
 `supported` 留空时只建 `locales/zh-CN/` 而不建 `locales/en/` 会启动失败，因为默认语言 `en` 没有目录。只做中文时把 `i18n.default_locale` 改成 `zh-CN`；同时提供英文时两个目录都建。
 
-Livecell 的 `livecell.i18n.supported` 缺省是 `["en"]` 而不是空：Livecell 的应用目录由代码经 `LivecellPlugin::with_catalog` 交入，可以没有目录只用组件库内置文案，所以要点名一种语言；这里的目录必须从 `i18n.dir` 读到，空表示「目录里有什么就协商什么」。
+Livecell 的 `livecell.i18n.supported` 缺省是 `["en"]` 而不是空：Livecell 的目录由代码交入（`LivecellPlugin::with_messages` 或 `with_catalog`，开了 `sdui` 时缺省是组件库内置文案），没有可列举的目录，所以要点名一种语言；这里的目录必须从 `i18n.dir` 读到，空表示「目录里有什么就协商什么」。
 
 ## 写法
 

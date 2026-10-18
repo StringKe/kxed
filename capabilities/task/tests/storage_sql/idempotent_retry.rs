@@ -34,7 +34,7 @@ async fn sqlite_key_resubmitted_while_its_batch_is_in_flight_returns_the_origina
     let mut task = admission();
     task.idempotency = Some([11; 32]);
     assert_eq!(
-        fixture.store.admit_within(task.clone(), deadline()).await,
+        fixture.store.admit_by(task.clone(), deadline()).await,
         Err(TaskStoreError::CommitUnknown(task.id))
     );
     assert!(fixture.store.get(task.id).await.unwrap().is_none());
@@ -68,10 +68,7 @@ async fn sqlite_commit_unknown_for_an_existing_key_names_a_candidate_that_is_nev
     let mut candidate = original.clone();
     candidate.id = fresh_id();
     assert_eq!(
-        fixture
-            .store
-            .admit_within(candidate.clone(), deadline())
-            .await,
+        fixture.store.admit_by(candidate.clone(), deadline()).await,
         Err(TaskStoreError::CommitUnknown(candidate.id))
     );
     held.rollback().await.unwrap();

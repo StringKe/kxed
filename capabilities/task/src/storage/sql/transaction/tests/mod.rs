@@ -63,7 +63,7 @@ async fn abandoned_admissions_leave_no_begin_queued_on_the_pool() {
     let caller_limit = Duration::from_millis(100);
     for _ in 0..8 {
         let deadline = tokio::time::Instant::now() + caller_limit;
-        let admitted = store.admit_within(admission(b"abandoned"), deadline).await;
+        let admitted = store.admit_by(admission(b"abandoned"), deadline).await;
         assert_eq!(admitted, Err(TaskStoreError::Overloaded));
     }
     let bound = kxed_core::testing::geometric_midpoint(caller_limit, config.connect_timeout);

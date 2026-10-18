@@ -159,7 +159,7 @@ pub(in crate::service) async fn cancel_snapshot(
     let deadline = crate::runtime::deadline_after(owner.settings.control_timeout());
     let status = durable
         .store
-        .cancel_within(
+        .cancel_by(
             id,
             wire,
             owner.settings.result_ttl,

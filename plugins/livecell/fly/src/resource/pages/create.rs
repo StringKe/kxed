@@ -11,8 +11,8 @@ use crate::resource::{
 };
 use kxed_livecell_sdui::{Button, Color, FormState, Link, SchemaRender};
 use kxed_livecell_sdui::{
-    ComponentEvent, ComponentOperation, EventCtx, Html, LiveComponent, LiveError, LiveResult,
-    Locale, MountCtx, PageLanguage, RenderCtx, Style, Text,
+    ComponentEvent, ComponentOperation, EventCtx, Html, Language, LiveComponent, LiveError,
+    LiveResult, MountCtx, PageLanguage, RenderCtx, Style, Text,
 };
 use serde_json::Value;
 
@@ -46,7 +46,7 @@ impl<R: ResourceContract> CreatePage<R> {
 
     /// 关联页面保存与取消时都返回当前父记录的地址。
     pub fn with_routes(resource: R, routes: ResourceRoutes) -> Self {
-        let heading = Self::default_heading(&Locale::en());
+        let heading = Self::default_heading(&Language::default());
         Self {
             resource,
             routes,
@@ -63,7 +63,7 @@ impl<R: ResourceContract> CreatePage<R> {
     }
 
     fn default_heading(page: &impl PageLanguage) -> String {
-        let resource = R::localized_label(page.locale()).into();
+        let resource = R::localized_label(page).into();
         i18n::text(page, "fly-create-heading", &[("resource", resource)])
     }
 
@@ -126,7 +126,7 @@ impl<R: ResourceContract> CreatePage<R> {
         let outcome = self.resource.create(ctx.viewer(), &data).await;
         match outcome {
             Ok(id) => {
-                let resource = R::localized_label(ctx.locale()).into();
+                let resource = R::localized_label(&*ctx).into();
                 let created = i18n::text(&*ctx, "fly-created", &[("resource", resource)]);
                 ctx.notify("success", created);
                 let url = match self.after_create {
@@ -262,7 +262,7 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
     fn render(&self, ctx: RenderCtx<'_>) -> Html {
         let body = match &self.error {
             Some(error) => {
-                let back = back_link(R::localized_plural_label(ctx.locale()), self.routes.index());
+                let back = back_link(R::localized_plural_label(&ctx), self.routes.index());
                 ctx.render(failure_view(error, Some(back), self.routes.create()))
             }
             None => form::render(

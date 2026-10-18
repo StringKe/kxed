@@ -459,7 +459,7 @@ Widgets::make()
 
 `Divider::make()` 是水平分隔线，`Divider::vertical()` 是垂直分隔线。水平分隔线可选 `label(text)` 与 `label_position(DividerLabelPosition::Left | Center | Right)`；垂直分隔线不渲染标签，与 Ant Design 一致，并带 `role="separator"` 与 `aria-orientation="vertical"`。
 
-`Code::inline(text)` 渲染 `<code>`，`Code::block(text)` 渲染 `<pre><code>`，都不做语法高亮，`language(name)` 只写进块形态的 `data-language`。块形态的 `copyable()` 加复制按钮，复用 `ElementKind::COPY_BUTTON`，按钮带 `data-livecell-copy="<文本>"`，由 runtime 写入剪贴板，与 `CodeEntry` 相同。
+`Code::inline(text)` 渲染 `<code>`，`Code::block(text)` 渲染 `<pre><code>`，都不做语法高亮，`syntax(name)` 只把代码语法名写进块形态的 `data-language`。块形态的 `copyable()` 加复制按钮，复用 `ElementKind::COPY_BUTTON`，按钮带 `data-livecell-copy="<文本>"`，由 runtime 写入剪贴板，与 `CodeEntry` 相同。
 
 `NumberFormatter::make(value)` 对标 Mantine NumberFormatter，纯服务端格式化，不依赖浏览器 locale。`precision(n)` 固定小数位并四舍五入，`group_separator`、`decimal_separator` 覆盖千分位与小数点（默认 `,` 与 `.`），`prefix`、`suffix` 附加前后缀，负号在前缀之后、数字之前。非有限数显示 `-`。`format_number(value, precision, group_separator, decimal_separator)` 是同一份逻辑，供表格列与 Infolist entry 直接调用。
 
@@ -690,18 +690,18 @@ if !contact::validator().report(&self.form, ctx) {
 仓库不 vendor Trix 官方的 `trix.css`。它有 469 行，超过 code-shape 的 350 行上限，而 Trix 的编辑能力不依赖它。工具栏与正文排版在 `plugins/livecell/sdui/assets/richtext.css` 里用 `--kxed-*` 变量重写。
 
 ```rust
-use kxed_livecell_sdui::{CodeEditor, CodeLanguage, MarkdownEditor, RichText, RichTextTool};
+use kxed_livecell_sdui::{CodeEditor, CodeSyntax, MarkdownEditor, RichText, RichTextTool};
 
 # fn editors() {
 RichText::make("body").label("Body").toolbar(&[RichTextTool::Bold, RichTextTool::Italic, RichTextTool::Link]);
-CodeEditor::make("config").language(CodeLanguage::Toml).line_numbers().rows(20u16);
+CodeEditor::make("config").syntax(CodeSyntax::Toml).line_numbers().rows(20u16);
 MarkdownEditor::make("readme").label("Readme").rows(16u16);
 # }
 ```
 
 `RichText` 渲染成 `.kxed-rich-text-editor` 容器，里面依次是承载值的 hidden input、`<trix-toolbar>` 与 `<trix-editor>`。wire 属性只挂在 hidden input 上，因为 browser runtime 的取值、防抖与 restore 只认 input、select、textarea 三种元素。回传由字段外壳上的 runtime 组件 `kxedRichtext` 完成：`x-on:trix-change="sync()"` 向 hidden input 派发一个冒泡的 `input` 事件。runtime 委托原生事件，`trix-change` 这样的自定义事件需要先转换成原生 `input`。morph 不 patch `<trix-editor>` 的子节点，改过的 hidden input 也保留浏览器侧的值（见 [LIVECELL.md 第 6 节](LIVECELL.md#6-render-和-morph)），同页其他 live 字段的往返不会清掉正在编辑的正文。`RichTextTool` 覆盖十三个工具，默认值等于 Trix 默认工具栏去掉附件按钮。
 
-`CodeEditor` 把 `<pre class="kxed-code-editor-highlight"><code>` 与 `<textarea>` 叠在同一个网格区域，可选的行号列占第一列。`CodeLanguage` 覆盖 core 自带的 markup、css、clike、javascript，以及各带一份 component 的 rust、json、bash、sql、python、yaml、toml。默认值 `PlainText` 输出 `language-none`。语言是构造期取值而不是 `Closure`，因为 component 脚本必须在渲染前登记进字段资产。Tab 插入一级缩进且不跳焦点，Shift+Tab 退一级。行首没有缩进可退时不拦截默认行为，键盘焦点不会被困住。上色、行号、滚动跟随、缩进，以及 morph 后与 DOMContentLoaded 时的重新上色，都由 runtime 的 `kxedCodeEditor` 组件完成。
+`CodeEditor` 把 `<pre class="kxed-code-editor-highlight"><code>` 与 `<textarea>` 叠在同一个网格区域，可选的行号列占第一列。`CodeSyntax` 覆盖 core 自带的 markup、css、clike、javascript，以及各带一份 component 的 rust、json、bash、sql、python、yaml、toml。默认值 `PlainText` 输出 `language-none`。语法是构造期取值而不是 `Closure`，因为 component 脚本必须在渲染前登记进字段资产。Tab 插入一级缩进且不跳焦点，Shift+Tab 退一级。行首没有缩进可退时不拦截默认行为，键盘焦点不会被困住。上色、行号、滚动跟随、缩进，以及 morph 后与 DOMContentLoaded 时的重新上色，都由 runtime 的 `kxedCodeEditor` 组件完成。
 
 `MarkdownEditor` 的预览在服务端渲染，浏览器不加载任何 Markdown 库。`.kxed-markdown-wrap` 依次放工具栏、`<textarea>` 与预览区，字段默认带 400 毫秒 debounce 的 `LiveBinding::input()`，预览随既有 livecell 往返重渲染。转换基于 pulldown-cmark，开启 tables、strikethrough、task lists 与 footnotes 四个扩展。脚注的 `id` 与 `href` 改写为 `kxed-fn-` 加标签经 Unicode case folding 折叠后 UTF-8 字节的十六进制（`[^a]` 渲染为 `id="kxed-fn-61"`），用户标签不原样进入 `id`，不会占用页面上已有的 id。折叠与 pulldown-cmark 匹配脚注标签用同一套 unicase，它认作同一脚注的引用与定义（含 `[^SS]` 与 `[^ß]` 这类非 ASCII 大小写）得到同一个 id。`markdown_to_html` 与 `markdown_body` 也可以脱离字段单独用于只读展示。
 
@@ -1057,13 +1057,17 @@ Anchor::make("On this page")
 
 SDUI 自带 `en` 与 `zh-CN` 两份 FTL 目录（`kxed_livecell_sdui::i18n::SOURCES`），组件的缺省文案（分页、空态、确认框、上传与校验提示等）都是 `sdui-*` key，render 时由 `Builtin::text_with(ctx, key, args)` 按 page 的 locale 解析。查找顺序与 runtime 自建提示的 `livecell-*` 相同，只有一条规则，见 [Livecell 内置提示的文案](LIVECELL.md#内置提示的文案)：先查应用目录里 page locale 这一种语言的同名 key，再查 SDUI 内置目录，最后回到英文。应用要换 en 或 zh-CN 的某条 `sdui-*` 文案，或补齐第三种语言，都在这种语言的应用 FTL 里写同名 key，没写的项仍取内置文案。
 
-应用文案编译进一份 `static MESSAGES: LazyLock<Builtin>`（`Builtin::new(&[(locale, FTL), ..])`），只接一处：`LivecellPlugin::with_messages(&MESSAGES)` 在预装 SDUI 文案的目录（`kxed_livecell_sdui::i18n::catalog_builder()`，开了 Fly 时含 Fly 文案）上用 `override_sources` 加入 `MESSAGES.sources()` 并交给 runtime，同名 key 由应用条目替换；源表之间重复定义同一个 key 时 `Builtin::new` 返回 `I18nError::Duplicate`。之后应用文案都从 `MESSAGES` 取：组件标签用 `MESSAGES.label(key)`，错误用 `MESSAGES.message(key)` 带上目录条目，render、mount 与事件里直接拿到字符串时用 `MESSAGES.text(ctx, key)`；runtime 目录里已有同一份源表，render 里的 `ctx.t(key)`、schema 闭包里的 `ClosureCtx::t(key)` 与 `Text::msg(key)` 取到的是同一条文案。只用组件库内置文案、或要自己组装目录时，`LivecellPlugin::with_catalog(catalog)` 交入 `Catalog`。数字在服务端按 `NumberFormatter` 的设置格式化，不依赖浏览器 locale。运行时的协商顺序、`livecell.i18n.*` 配置与切换端点见 [Livecell 界面语言](LIVECELL.md#界面语言)。
+应用文案编译进一份 `static MESSAGES: LazyLock<Builtin>`（`Builtin::new(&[(locale, FTL), ..])`），只接一处：`LivecellPlugin::with_messages(&MESSAGES)` 在预装 SDUI 文案的目录（`kxed_livecell_sdui::i18n::catalog_builder()`，开了 Fly 时含 Fly 文案）上用 `override_sources` 加入 `MESSAGES.sources()` 并交给 runtime，同名 key 由应用条目替换；源表之间重复定义同一个 key 时 `Builtin::new` 返回 `I18nError::Duplicate`。之后应用文案都从 `MESSAGES` 取：组件标签用 `MESSAGES.label(key)`，错误用 `MESSAGES.message(key)` 带上目录条目，直接要字符串时用 `MESSAGES.text(page, key)`，`page` 的写法见本节末段；runtime 目录里已有同一份源表，render 里的 `ctx.t(key)`、schema 闭包里的 `ClosureCtx::t(key)` 与 `Text::msg(key)` 取到的是同一条文案。
+
+只用组件库内置文案时不需要接线：开了 `sdui` 的 `LivecellPlugin::new()` 缺省装 SDUI（开了 Fly 时含 Fly）内置的 `en` 与 `zh-CN`，`livecell.i18n.supported` 写这两种语言即可；`supported` 里有内置目录没有的语言时启动失败，报错写明用 `with_messages` 补这种语言的 FTL。`LivecellPlugin::with_catalog(catalog)` 整份换掉 runtime 目录、不再预装内置文案，只给不开 `sdui` 或要自己组装目录的应用。数字在服务端按 `NumberFormatter` 的设置格式化，不依赖浏览器 locale。运行时的协商顺序、`livecell.i18n.*` 配置与切换端点见 [Livecell 界面语言](LIVECELL.md#界面语言)。
 
 浏览器 runtime 自建的五个提示（page 失效、离开确认、提交超限、命令失败与仍在等待）的 key 是 `livecell-<组>-<项>`，不在 `sdui-*` 目录里，由首次 mount 按同一顺序从 runtime 目录与 engine 内置目录取出、写到 page root，只用 SDUI 的页面不需要接线（`MESSAGES.text` 不负责这组 key）；原地切换语言后文案随 `POST {endpoint}/locale` 的响应一起换。要特化某一处时在更近的祖先上写同名 `data-livecell-*` 属性，规则见 [Livecell 内置提示的文案](LIVECELL.md#内置提示的文案)。
 
 通知关闭键的可访问名是 `sdui-notification-close`（`en` 为 `Close notification`，`zh-CN` 为 `关闭通知`）：`NotificationTheme::renderer()` 收到通知所在 page 的 `RenderCtx`，按上面的顺序取，应用目录里写了这一项就用应用的文案；`NotificationTheme::close_label(label)` 设定后对所有 locale 生效。只用 runtime 层时 engine 自带的默认渲染器取 `livecell-notification-close`，规则相同。开了 `sdui` 的 `LivecellPlugin` 缺省装 `notification_renderer()`；改主题时把 `NotificationTheme` 设定后的 `renderer()` 交给 `LivecellPlugin::with_notification_renderer`，自定义渲染器用 `NotificationRenderer::localized` 取得 `RenderCtx`。
 
-取文案的方法只收一种参数 `&impl PageLanguage`：`Builtin::text(page, key)`、`text_with(page, key, args)`、`BuiltinMessage::text(page)`、`RecordError::localized_message(page)`、`Validator::run_localized(state, viewer, operation, page)` 与 `Text::resolve(page)`。render 与闭包里传 `RenderCtx` 或 `ClosureCtx`，mount 里传 `MountCtx`，事件里传 `EventCtx`，它们都带着 page 的 locale 与应用目录，按上面的同一顺序取；只有 `Locale` 时传 `&locale`，这时没有应用目录，只取内置目录。`title`、`heading` 这类没有 ctx 的同步方法要取文案时，组件在 mount 里存一份 `MountCtx::language()` 给出的 `Language` 再传它。事件期校验同样按页面语言：`FormState::submit` 与 `Validator::report` 从 `EventCtx` 取语言与应用目录，应用为某种语言改写的 `sdui-rule-*` 进入提交后的字段错误；只有 `Validator::run` 与 `run_as` 不带语言，失败文案固定取 `en`，service 里拿不到页面语言时用它们。
+取文案的方法只收一种参数 `&impl PageLanguage`：`Builtin::text(page, key)`、`text_with(page, key, args)`、`BuiltinMessage::text(page)`、`RecordError::localized_message(page)`、`Validator::run_localized(state, viewer, operation, page)` 与 `Text::resolve(page)`。`RenderCtx`、`ClosureCtx`、`MountCtx`、`EventCtx` 与 `QueryCtx` 都带着 page 的 locale 与应用目录，按所在位置写：render 的 `ctx` 是值，写 `MESSAGES.text(&ctx, key)`；mount、事件与 query 的 `ctx` 是 `&mut`，写 `MESSAGES.text(&*ctx, key)`；schema 闭包收到的已是引用，写 `MESSAGES.text(ctx, key)`。ctx 之外只有 `Language` 一种值：`title`、`heading` 这类没有 ctx 的同步方法，组件在 mount 里存一份 `MountCtx::language()`；API handler、命令与宿主页面已知请求语言时传 `LivecellRuntime::language(locale)`，带着与页面相同的应用目录；`Language::default()` 是不带应用目录的英文。
+
+`Builtin::text` 与 `Text::resolve` 的查找顺序不同。`Builtin::text` 对本目录定义的 key 按上面的内置文案顺序取（`kxed_livecell::i18n::builtin_text`），其余 key 交给应用目录。`Text::resolve(page)` 与 `ctx.t(key)` 只取应用目录（`kxed_livecell::i18n::app_text`），沿应用目录的回退链（page locale、默认语言、`en`）查找，查不到时返回 key；要让 `Text::msg` 认 SDUI 内置 key，在 schema 闭包里用 `ClosureCtx::text(&text)`。事件期校验同样按页面语言：`FormState::submit` 与 `Validator::report` 从 `EventCtx` 取语言与应用目录，应用为某种语言改写的 `sdui-rule-*` 进入提交后的字段错误；只有 `Validator::run` 与 `run_as` 不带语言，失败文案固定取 `en`，service 里拿不到页面语言时用它们。
 
 ## 设计系统
 

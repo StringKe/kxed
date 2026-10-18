@@ -42,7 +42,7 @@ mod tests {
     use super::*;
     use crate::LivecellAppCtx;
     use kxed_core::{app_err_of, Reject};
-    use kxed_livecell::Locale;
+    use kxed_livecell::{Language, Locale};
 
     #[derive(Debug)]
     struct Outcome(FailureClass, bool);
@@ -91,7 +91,7 @@ mod tests {
             .unwrap();
         let missing = run_action(&handle, Reject::NoRoute).await.unwrap_err();
         assert_eq!(missing.kind(), ResourceErrorKind::NotFound);
-        let zh = Locale::parse("zh-CN").unwrap();
+        let zh = Language::new(Locale::parse("zh-CN").unwrap(), None);
         let failed = run_action(&handle, Reject::Busy).await.unwrap_err();
         assert_eq!(failed.kind(), ResourceErrorKind::Failed);
         assert_eq!(
@@ -110,7 +110,7 @@ mod tests {
         let unknown = resource_error_of(commit_unknown);
         assert_eq!(unknown.kind(), ResourceErrorKind::Unconfirmed);
         assert!(!unknown.message().contains("10.0.0.7"), "{unknown}");
-        let zh = Locale::parse("zh-CN").unwrap();
+        let zh = Language::new(Locale::parse("zh-CN").unwrap(), None);
         assert_eq!(
             unknown.localized_message(&zh),
             "操作可能已经生效，请先核对结果再决定是否重试"

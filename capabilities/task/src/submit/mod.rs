@@ -121,7 +121,9 @@ impl<'a, T: TaskSpec> Submit<'a, T> {
                     Box::pin(async move {
                         let trigger = admission.when.trigger(&service)?;
                         let Admission { task, options, .. } = admission;
-                        service.admit_in(transaction, task, trigger, options).await
+                        service
+                            .admit_within(transaction, task, trigger, options)
+                            .await
                     })
                 },
             )),

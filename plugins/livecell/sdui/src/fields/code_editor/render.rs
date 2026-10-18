@@ -2,7 +2,7 @@
 //! 高亮层在下只做显示，textarea 在上接收输入，文字透明只留光标。上色、行号、滚动跟随与
 //! Tab 缩进由 runtime 的 `kxedCodeEditor` 组件完成，它只写 `<code>` 的 textContent。
 
-use super::language::CodeLanguage;
+use super::syntax::CodeSyntax;
 use super::CodeEditor;
 use crate::schema::{field::FieldChrome, ClosureCtx, ElementKind};
 use crate::{Html, HtmlCode, HtmlDiv, HtmlPre, HtmlTextarea, PreparedField, ToHtml};
@@ -23,7 +23,7 @@ impl CodeEditor {
             wrap = wrap.child(gutter(&value));
         }
         let control = wrap
-            .child(highlight(self.language, &value))
+            .child(highlight(self.syntax, &value))
             .child(textarea(&prepared, &value, self.rows.get(&ctx).max(1)))
             .to_html();
         prepared.wrap(control, FieldChrome::Group, None)
@@ -52,7 +52,7 @@ fn line_numbers(value: &str) -> String {
 /// 首屏高亮服务端给不了：Prism 是浏览器库，这里只能给转义后的纯文本。
 /// 浏览器随后改的是 `<code>` 的 textContent，代码里的标记因此始终是文本节点。
 /// Prism 给没有 tabindex 的 `<pre>` 补 `tabindex="0"`，显式写 -1 才能让这层镜像不进 Tab 序。
-fn highlight(language: CodeLanguage, value: &str) -> Html {
+fn highlight(syntax: CodeSyntax, value: &str) -> Html {
     HtmlPre::new()
         .class(ElementKind::CODE_EDITOR_HIGHLIGHT.default_classes())
         .aria("hidden", "true")
@@ -60,7 +60,7 @@ fn highlight(language: CodeLanguage, value: &str) -> Html {
         .attr("x-ref", "highlight")
         .child(
             HtmlCode::new()
-                .class(language.class())
+                .class(syntax.class())
                 .attr("x-ref", "code")
                 .child(Html::text(value)),
         )

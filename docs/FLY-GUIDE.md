@@ -203,8 +203,8 @@ impl Store {
 use crate::store::{Article, Store};
 use kxed::plugins::livecell::fly::{ResourceAccess, ResourceContract, ResourceError};
 use kxed::plugins::livecell::sdui::{
-    cell_text, Locale, MemoryRecords, RecordPage, RecordSource, Rule, Schema, Select, SelectOption,
-    Table, TableQuery, TableState, TextColumn, TextInput, Textarea, Viewer,
+    cell_text, MemoryRecords, PageLanguage, RecordPage, RecordSource, Rule, Schema, Select,
+    SelectOption, Table, TableQuery, TableState, TextColumn, TextInput, Textarea, Viewer,
 };
 use kxed::serde_json::Value;
 
@@ -274,7 +274,7 @@ impl ResourceContract for Articles {
         "Articles".to_string()
     }
 
-    fn record_label(record: &Value, _locale: &Locale) -> String {
+    fn record_label(record: &Value, _page: &impl PageLanguage) -> String {
         cell_text(record.get("title"))
     }
 
@@ -342,7 +342,7 @@ impl ResourceContract for Articles {
 }
 ```
 
-`record_label(record, locale)` 给详情页与编辑页页头的记录称呼。`locale` 是页面 mount 时按 cookie 与 `Accept-Language` 协商出的界面语言；单语言应用不用它，参数写成 `_locale`，多语言时按它取文案，写法见 [4. 跑起来](#4-跑起来) 末尾的界面语言说明。
+`record_label(record, page)` 给详情页与编辑页页头的记录称呼。`page` 是页面的界面语言（`PageLanguage`，带着 mount 时按 cookie 与 `Accept-Language` 协商出的 locale 与应用目录）；单语言应用不用它，参数写成 `_page`，多语言时传给 `MESSAGES.text(page, key)`，写法见 [4. 跑起来](#4-跑起来) 末尾的界面语言说明。
 
 `list` 取列表的一页，`MemoryRecords` 在内存里完成搜索、排序与分页，适合一个租户的数据量能整页读回的场景。数据量大时改在 `list` 里调用 SeaORM 数据服务 `SeaOrmStore::list`；要树形子行与展开行时改为实现 `records`，返回 `SeaOrmStore::records` 这类数据源，见 [Fly 合同](FLY.md)。
 
@@ -466,18 +466,20 @@ Back to Articles
 
 还没有文章时，列表位置显示 `No Articles yet` 空态和 `New Article` 入口；搜索没有结果时表格保留，空行提示 `No matching Articles` 并给出 `Clear filters`。打开不存在的 `/articles/999` 得到 404 结果页和 `Back to Articles`，无权访问得到 403 结果页，service 读取失败得到带 `Try again` 的错误结果页。
 
-按钮、页头、通知与校验文案由 Fly 与 SDUI 的内置目录给出，有 `en` 与 `zh-CN` 两种语言。默认只协商 `en`；要按浏览器语言显示中文时做三步：在 `main` 里写 `LivecellPlugin::new().with_messages(&MESSAGES)?`，它装好 SDUI 与 Fly 的内置文案，不需要 Panel 实例（`MESSAGES` 是下文的应用文案，还没有自己的文案时是 `Builtin::new(&[])`）；`LivecellPlugin` 缺省装的 SDUI 通知渲染器按 page 语言显示关闭键；再在 `config/livecell.toml` 的 `[i18n]` 写 `supported = ["en", "zh-CN"]`（要让中文作默认时再写 `default_locale = "zh-CN"`）。语言清单只写在配置里，`supported` 里有目录缺的语言时启动失败。登录、两步验证与账户页随同一份配置协商，文案同样来自 Fly 内置目录。
+按钮、页头、通知与校验文案由 Fly 与 SDUI 的内置目录给出，有 `en` 与 `zh-CN` 两种语言。默认只协商 `en`；要按浏览器语言显示中文时，只在 `config/livecell.toml` 的 `[i18n]` 写 `supported = ["en", "zh-CN"]`（要让中文作默认时再写 `default_locale = "zh-CN"`）：`LivecellPlugin::new()` 缺省装好 SDUI 与 Fly 的内置文案，缺省的 SDUI 通知渲染器按 page 语言显示关闭键，不需要接线，也不需要 Panel 实例。语言清单只写在配置里，`supported` 里有内置目录与应用文案都没有的语言时启动失败，报错写明用 `with_messages` 补这种语言的 FTL。登录、两步验证与账户页随同一份配置协商，文案同样来自 Fly 内置目录。
 
-上面这些只覆盖框架自带的文案，资源名、列名、字段名、输入说明与 service 退回的失败文案是应用自己写的，要中文界面时同样翻译：资源名实现 `localized_label(locale)` 与 `localized_plural_label(locale)`（`label()` 仍决定路由 `/articles`），列名、字段名与 service 失败的写法见下面的表。
+上面这些只覆盖框架自带的文案，资源名、列名、字段名、输入说明与 service 退回的失败文案是应用自己写的，要中文界面时同样翻译：资源名实现 `localized_label(page)` 与 `localized_plural_label(page)`（`label()` 仍决定路由 `/articles`），列名、字段名与 service 失败的写法见下面的表。
 
-应用的 FTL 只写一份，用 `include_str!` 编译进一份 `static MESSAGES: LazyLock<Builtin> = LazyLock::new(|| Builtin::new(&[("en", EN_FTL), ("zh-CN", ZH_CN_FTL)]).expect(..))`，交给上一段的 `with_messages(&MESSAGES)?`，同一处接线装好 SDUI 与 Fly 的内置文案和这份应用文案。之后应用文案都从 `MESSAGES` 取，按文案在哪里变成字符串选方法：
+应用的 FTL 只写一份，用 `include_str!` 编译进一份 `static MESSAGES: LazyLock<Builtin> = LazyLock::new(|| Builtin::new(&[("en", EN_FTL), ("zh-CN", ZH_CN_FTL)]).expect(..))`，在 `main` 里交给 `LivecellPlugin::new().with_messages(&MESSAGES)?`，同一处接线装好 SDUI 与 Fly 的内置文案和这份应用文案。之后应用文案都从 `MESSAGES` 取，按文案在哪里变成字符串选方法：
 
 | 用在哪里 | 写法 |
 | --- | --- |
 | 列名、字段名、输入说明、品牌名这类组件属性 | `MESSAGES.label(key)`，render 时按页面语言解析 |
 | service 退回的失败 | `ResourceError::translated(kind, MESSAGES.message(key))`，带着目录条目到页面再解析 |
-| 自己写的组件在 render、mount 与事件里直接要字符串 | `MESSAGES.text(ctx, key)`，`ctx` 是所在的 `RenderCtx`、`MountCtx` 或 `EventCtx` |
-| 只拿到 locale 的地方，如 `localized_label(locale)` 与 `record_label(record, locale)` | `MESSAGES.text(locale, key)` |
+| 资源名钩子 `localized_label(page)`、`localized_plural_label(page)` 与 `record_label(record, page)` | `MESSAGES.text(page, key)` |
+| 自己写的组件在 render 里直接要字符串 | `MESSAGES.text(&ctx, key)`，`ctx` 是 `RenderCtx` |
+| mount、事件与只读 query 里直接要字符串 | `MESSAGES.text(&*ctx, key)`，`ctx` 是 `&mut MountCtx`、`&mut EventCtx` 或 `&mut QueryCtx` |
+| API handler、命令这类页面之外的入口 | `MESSAGES.text(&runtime.language(locale), key)`，`runtime` 是 `LivecellRuntime` |
 
 自己写 `LiveComponent::render` 时，`ctx.t(key)` 取到的也是这同一份文案。
 
@@ -543,7 +545,7 @@ Back to Articles
 ResourceError::validate(&Validator::from_schema(Self::form()), data, viewer)?;
 ```
 
-`ResourceError::validate` 收 service 拿到的同一个 `viewer`，按 viewer 显隐的字段与表单得出同一结论，把全部不合格字段一次退回，表单里每个字段下方各显示自己的文案；文案是 `Validator` 的内置英文，表单入口在调用 service 之前已经按页面语言校验过同一组规则，这一步只拦表单以外的入口。已知请求语言的入口（API handler、导入任务）用 `ResourceError::validate_localized` 多传一个 `&Locale`。[fly-tenant](../examples/fly-tenant/README.md) 的 `orders::form::draft` 就是这种写法。
+`ResourceError::validate` 收 service 拿到的同一个 `viewer`，按 viewer 显隐的字段与表单得出同一结论，把全部不合格字段一次退回，表单里每个字段下方各显示自己的文案；文案是 `Validator` 的内置英文，表单入口在调用 service 之前已经按页面语言校验过同一组规则，这一步只拦表单以外的入口。已知请求语言的入口（API handler、导入任务）用 `ResourceError::validate_localized` 多传一个 `&runtime.language(locale)`，规则文案与字段名按这种语言和应用目录取，与页面上一致。[fly-tenant](../examples/fly-tenant/README.md) 的 `orders::form::draft` 就是这种写法。
 
 ## 6. 生命周期与部署
 

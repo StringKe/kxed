@@ -9,7 +9,7 @@ fn inline_code_escapes_its_text() {
 #[test]
 fn code_block_carries_its_language_and_escapes_content() {
     let html = Code::block("<img src=x onerror=alert(1)>")
-        .language("html")
+        .syntax("html")
         .render()
         .into_string();
     assert!(

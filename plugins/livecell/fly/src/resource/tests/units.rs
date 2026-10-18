@@ -99,7 +99,7 @@ fn a_validation_result_returns_every_failing_field_in_one_error() {
 /// 一步校验：合格时放行，不合格时是带字段错误的 `Invalid`；知道语言时文案按 locale 取目录。
 #[test]
 fn validate_rejects_in_one_call_and_localizes_when_the_locale_is_known() {
-    use kxed_livecell_sdui::{Locale, Rule, Schema, TextInput, Validator};
+    use kxed_livecell_sdui::{Language, Locale, Rule, Schema, TextInput, Validator};
     let validator = Validator::from_schema(
         Schema::new().component(
             TextInput::make("title")
@@ -114,7 +114,7 @@ fn validate_rejects_in_one_call_and_localizes_when_the_locale_is_known() {
     let english = ResourceError::validate(&validator, &empty, &viewer).unwrap_err();
     assert_eq!(english.kind(), ResourceErrorKind::Invalid);
     assert_eq!(english.field(), Some("title"));
-    let zh = Locale::parse("zh-CN").unwrap();
+    let zh = Language::new(Locale::parse("zh-CN").unwrap(), None);
     let chinese = ResourceError::validate_localized(&validator, &empty, &viewer, &zh).unwrap_err();
     assert_eq!(chinese.field(), Some("title"));
     assert_ne!(chinese.field_errors(), english.field_errors());

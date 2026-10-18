@@ -167,7 +167,7 @@ async fn a_cancel_that_expires_in_the_control_queue_is_not_applied() {
     }
     let deadline = tokio::time::Instant::now() + Duration::from_millis(50);
     let actor = kxed_core::audit::Actor::system();
-    let cancel = store.cancel_within(
+    let cancel = store.cancel_by(
         id,
         bytes::Bytes::new(),
         Duration::from_secs(1),

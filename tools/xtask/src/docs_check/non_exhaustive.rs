@@ -13,7 +13,7 @@ pub const EXEMPT: &[&str] = &[
     "AuthorizeReason",
     "Cell",
     "ClientKind",
-    "CodeLanguage",
+    "CodeSyntax",
     "CommandTier",
     "ConnectOutcome",
     "ControlKind",

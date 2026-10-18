@@ -33,7 +33,7 @@ async fn an_abandoned_cancel_returns_its_control_permit_within_one_connect_timeo
         .to_owned();
     lock.execute(&statement).await.unwrap();
     let deadline = Instant::now() + Duration::from_millis(300);
-    let cancelled = store.cancel_within(
+    let cancelled = store.cancel_by(
         blocked.id,
         bytes::Bytes::new(),
         Duration::from_secs(60),

@@ -15,7 +15,7 @@ use crate::resource::{
 use futures_util::FutureExt;
 use kxed_livecell_sdui::table::{MemoryRecords, SortDirection, TableEvent, TableQuery, TableState};
 use kxed_livecell_sdui::{
-    cell_text, ComponentEvent, EventCtx, Html, LiveComponent, LiveResult, Locale, MountCtx,
+    cell_text, ComponentEvent, EventCtx, Html, Language, LiveComponent, LiveResult, MountCtx,
     RenderCtx, SchemaRender, Style, Viewer,
 };
 use std::collections::BTreeMap;
@@ -45,7 +45,7 @@ pub struct ListPage<R: ResourceContract> {
     actions: ActionState,
     error: Option<ResourceError>,
     /// 表格与页头在没有 ctx 的同步方法里按资源名的语言构造。
-    locale: Locale,
+    language: Language,
 }
 
 impl<R: ResourceContract> ListPage<R> {
@@ -76,7 +76,7 @@ impl<R: ResourceContract> ListPage<R> {
             row_access: BTreeMap::new(),
             actions: ActionState::new(R::actions()),
             error: None,
-            locale: Locale::en(),
+            language: Language::default(),
         }
     }
 
@@ -214,8 +214,8 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
         let path = ctx.path().to_string();
         let query = ctx.query().map(str::to_string);
         self.table.read_location(&path, query.as_deref());
-        self.locale = ctx.locale().clone();
-        let plural = R::localized_plural_label(&self.locale);
+        self.language = ctx.language();
+        let plural = R::localized_plural_label(&self.language);
         if self.default_title {
             self.page = self.page.clone().title(plural.clone());
         }

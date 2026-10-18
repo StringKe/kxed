@@ -10,20 +10,20 @@ use crate::{Html, HtmlCode, HtmlPre, ToHtml};
 /// 代码条目：日志、SQL、配置片段这类需要保留空白与换行的取值用它。
 pub struct CodeEntry {
     entry: Entry,
-    language: Option<Closure<String>>,
+    syntax: Option<Closure<String>>,
 }
 
 impl CodeEntry {
     pub fn make(name: impl Into<String>) -> Self {
         Self {
             entry: Entry::new(name, ElementKind::INFOLIST_ENTRY_VALUE),
-            language: None,
+            syntax: None,
         }
     }
 
-    /// 语言标记写成 `data-language`，供主题或高亮器识别；schema 层不自带高亮。
-    pub fn language(mut self, language: impl IntoClosure<String>) -> Self {
-        self.language = Some(language.into_closure());
+    /// 代码语法名写成 `data-language`（高亮器的通行属性），供主题或高亮器识别；schema 层不自带高亮。
+    pub fn syntax(mut self, syntax: impl IntoClosure<String>) -> Self {
+        self.syntax = Some(syntax.into_closure());
         self
     }
 }
@@ -39,10 +39,10 @@ impl InfolistEntry for CodeEntry {
             return prepared.placeholder();
         }
         let mut block = HtmlPre::new().class(ElementKind::INFOLIST_CODE.default_classes());
-        if let Some(language) = &self.language {
-            let language = language.get(prepared.ctx());
-            if !language.is_empty() {
-                block = block.data("language", language);
+        if let Some(syntax) = &self.syntax {
+            let syntax = syntax.get(prepared.ctx());
+            if !syntax.is_empty() {
+                block = block.data("language", syntax);
             }
         }
         block

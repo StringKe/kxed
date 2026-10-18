@@ -72,7 +72,7 @@ async fn the_application_messages_reach_the_runtime_through_one_call() {
     assert_eq!(catalog.message(&zh(), "fly-save"), "保存");
     assert_eq!(
         catalog.message(&zh(), "app-title"),
-        MESSAGES.text(&zh(), "app-title")
+        MESSAGES.text(&runtime.language(zh()), "app-title")
     );
     assert_eq!(catalog.message(&zh(), "sdui-search"), "查找");
     assert_eq!(catalog.message(&Locale::en(), "sdui-search"), "Search");

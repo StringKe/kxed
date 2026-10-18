@@ -36,7 +36,11 @@ async fn fresh_keys_skip_the_read_back_and_issue_the_documented_statements() {
             for _ in 0..RECORDS {
                 let mut task = admission();
                 task.idempotency = Some(*blake3::hash(task.id.as_bytes()).as_bytes());
-                fixture.store.admit_in(&transaction, task).await.unwrap();
+                fixture
+                    .store
+                    .admit_within(&transaction, task)
+                    .await
+                    .unwrap();
             }
         })
         .await;
@@ -77,7 +81,7 @@ async fn open_caller_transactions_in_two_namespaces_admit_without_waiting_for_ea
         for (store, transaction) in [(&fixture.store, &first), (&other, &second)] {
             let mut task = admission();
             task.idempotency = Some(*blake3::hash(task.id.as_bytes()).as_bytes());
-            let id = within_one_transaction(true, store.admit_in(transaction, task))
+            let id = within_one_transaction(true, store.admit_within(transaction, task))
                 .await
                 .unwrap();
             admitted.push((store, id));
@@ -106,12 +110,12 @@ async fn crossed_keyed_admissions_in_two_caller_transactions_roll_one_back_as_un
     let (first, second) = (connect(&fixture.url).await, connect(&fixture.url).await);
     let first = first.begin_write().await.unwrap();
     let second = second.begin_write().await.unwrap();
-    let own_first = store.admit_in(&first, keyed("a")).await.unwrap();
-    let own_second = store.admit_in(&second, keyed("b")).await.unwrap();
+    let own_first = store.admit_within(&first, keyed("a")).await.unwrap();
+    let own_second = store.admit_within(&second, keyed("b")).await.unwrap();
     let crossed = async {
         tokio::join!(
-            store.admit_in(&first, keyed("b")),
-            store.admit_in(&second, keyed("a"))
+            store.admit_within(&first, keyed("b")),
+            store.admit_within(&second, keyed("a"))
         )
     };
     let outcomes = tokio::time::timeout(EVENT_LIMIT, crossed)

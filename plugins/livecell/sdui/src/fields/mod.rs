@@ -41,7 +41,7 @@ pub use checkbox::Checkbox;
 pub use checkbox_list::{CheckboxList, CheckboxOption};
 pub use chip::{Chip, ChipGroup, ChipOption};
 pub use choice::GridDirection;
-pub use code_editor::{CodeEditor, CodeLanguage};
+pub use code_editor::{CodeEditor, CodeSyntax};
 pub use file_upload::{FilePanelLayout, FileUpload};
 pub use hidden::Hidden;
 pub use key_value::{KeyValue, KeyValueEntry};

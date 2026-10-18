@@ -17,7 +17,7 @@ impl TaskStore for SqlTaskStore {
         Box::pin(self.admit_record(task, None))
     }
 
-    fn admit_within(
+    fn admit_by(
         &self,
         task: TaskAdmission,
         deadline: tokio::time::Instant,
@@ -134,7 +134,7 @@ impl TaskStore for SqlTaskStore {
         Box::pin(self.cancel_record(id, result, retention, actor, None))
     }
 
-    fn cancel_within(
+    fn cancel_by(
         &self,
         id: TaskId,
         result: Bytes,

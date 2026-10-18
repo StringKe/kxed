@@ -11,7 +11,7 @@ pub(super) fn bind(shared: &Shared, ctx: &MountCtx<'_>) -> Navigation {
         .iter()
         .filter_map(|entry| {
             let label = entry.label.as_ref()?;
-            let label = label(ctx.locale());
+            let label = label(ctx);
             let path = ResourceRoutes::new(&entry.path).bind(ctx)?.index();
             let item = NavigationItem::make(label, path);
             Some(match &entry.visible {

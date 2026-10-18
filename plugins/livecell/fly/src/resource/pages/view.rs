@@ -12,7 +12,7 @@ use crate::resource::{
 use kxed_livecell_sdui::actions::Link;
 use kxed_livecell_sdui::{
     Color, ComponentEvent, ComponentOperation, EventCtx, Html, Language, LiveComponent, LiveError,
-    LiveResult, MountCtx, PageLanguage, RenderCtx, SchemaRender, Style, Text, Viewer,
+    LiveResult, MountCtx, RenderCtx, SchemaRender, Style, Text, Viewer,
 };
 use serde_json::Value;
 
@@ -142,7 +142,7 @@ impl<R: ResourceContract> ViewPage<R> {
         let outcome = self.resource.delete(ctx.viewer(), &id).await;
         match outcome {
             Ok(()) => {
-                let resource = R::localized_label(ctx.locale()).into();
+                let resource = R::localized_label(&*ctx).into();
                 let deleted = i18n::text(&*ctx, "fly-deleted", &[("resource", resource)]);
                 ctx.notify("success", deleted);
                 ctx.navigate(self.routes.index());
@@ -153,13 +153,13 @@ impl<R: ResourceContract> ViewPage<R> {
 
     fn chrome(&self) -> ResourcePage {
         let mut page = self.page.clone();
-        let locale = self.language.locale();
+        let language = &self.language;
         if self.auto_heading {
             if !self.record.is_null() {
-                page = page.heading(R::record_label(&self.record, locale));
+                page = page.heading(R::record_label(&self.record, language));
             } else if self.error.is_some() {
                 // 状态标题归结果页；页头保留资源上下文，但不用裸资源名，那是列表面包屑段的文案。
-                let resource = R::localized_label(locale).into();
+                let resource = R::localized_label(language).into();
                 let heading = i18n::text(
                     &self.language,
                     "fly-view-heading",
@@ -185,7 +185,7 @@ impl<R: ResourceContract> ViewPage<R> {
             );
         }
         if self.deletable && self.access.allows(ResourceOperation::Delete) {
-            header.delete = Some(header_delete(R::localized_label(locale)));
+            header.delete = Some(header_delete(R::localized_label(language)));
         }
         self.actions.page(page, Some(&id.to_string()), header)
     }
@@ -210,7 +210,7 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
         self.location = super::location(ctx);
         self.language = ctx.language();
         if self.default_title {
-            let label = R::localized_label(ctx.locale());
+            let label = R::localized_label(&*ctx);
             self.page = self.page.clone().title(label.clone());
             if self.auto_heading {
                 self.page = self.page.clone().heading(label);
@@ -297,7 +297,7 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
     fn render(&self, ctx: RenderCtx<'_>) -> Html {
         let body = match &self.error {
             Some(error) => {
-                let back = back_link(R::localized_plural_label(ctx.locale()), self.routes.index());
+                let back = back_link(R::localized_plural_label(&ctx), self.routes.index());
                 ctx.render(failure_view(error, Some(back), self.location.clone()))
             }
             None => ctx.render(R::infolist(&self.record)),

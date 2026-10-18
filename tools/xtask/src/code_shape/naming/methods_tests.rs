@@ -26,6 +26,40 @@ fn of_functions_that_derive_a_value_from_their_argument_pass() {
 }
 
 #[test]
+fn in_functions_that_take_a_context_tenant_or_range_pass() {
+    let source = [
+        "pub async fn insert_in<A, C>(",
+        "    tenant: &impl TenantSource,",
+        "    db: &C,",
+        ") -> Result<A, AppErr> {",
+        "    pub fn run_in(&self, ctx: &ClosureCtx<'_>) -> Errors {",
+        "pub fn validate_in<T, R>(parsed: &T, range: R, text: &str) -> Result<(), String>",
+        "    pub async fn admit_within<C: ConnectionTrait>(&self, connection: &C) {",
+    ];
+    assert_eq!(check(&source), Vec::<String>::new());
+}
+
+#[test]
+fn in_functions_that_take_the_callers_transaction_first_fail() {
+    let source = [
+        "    pub async fn admit_in<C: ConnectionTrait>(",
+        "        &self,",
+        "        connection: &C,",
+        "    ) -> Result<TaskId, TaskStoreError> {",
+        "    async fn cancel_in(&self, open: SqlTransaction, id: TaskId) {",
+        "pub fn save_in(txn: &DatabaseTransaction) {}",
+    ];
+    assert_eq!(
+        check(&source),
+        [
+            "plugins/x/src/lib.rs:1: `admit_in` takes the caller's connection or transaction `connection` first; running inside the caller's transaction is `<verb>_within(&txn, ..)`",
+            "plugins/x/src/lib.rs:5: `cancel_in` takes the caller's connection or transaction `open` first; running inside the caller's transaction is `<verb>_within(&txn, ..)`",
+            "plugins/x/src/lib.rs:6: `save_in` takes the caller's connection or transaction `txn` first; running inside the caller's transaction is `<verb>_within(&txn, ..)`",
+        ]
+    );
+}
+
+#[test]
 fn of_functions_that_take_a_record_id_first_fail() {
     let source = [
         "    pub fn cancel_of(&self, id: i64) -> Result<(), AppErr> {",

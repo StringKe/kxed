@@ -4,7 +4,7 @@
 use crate::schema::derived::{covers, FieldSet};
 use crate::schema::field::AsField;
 use crate::schema::{ClosureCtx, Field, IntoSchema};
-use crate::{EventCtx, Locale, PageLanguage, RenderCtx, RenderOperation, Viewer};
+use crate::{EventCtx, Language, PageLanguage, RenderOperation, Viewer};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -65,11 +65,11 @@ impl Validator {
         viewer: &Viewer,
         operation: RenderOperation,
     ) -> BTreeMap<String, Vec<String>> {
-        self.run_localized(state, viewer, operation, &Locale::en())
+        self.run_localized(state, viewer, operation, &Language::default())
     }
 
     /// 失败文案按 `page` 的 locale 与应用目录取，与 render 同一查找顺序。事件里传 `EventCtx`，
-    /// API handler 只知道请求语言时传 `Locale`，这时没有应用目录。
+    /// API handler 已知请求语言时传 `LivecellRuntime::language(locale)`。
     pub fn run_localized(
         &self,
         state: &Value,
@@ -78,12 +78,13 @@ impl Validator {
         page: &impl PageLanguage,
     ) -> BTreeMap<String, Vec<String>> {
         let empty = BTreeMap::new();
-        let text = RenderCtx::new("", 0).with_locale(page.locale(), page.catalog());
-        let ctx = ClosureCtx::for_render(&empty, state, viewer, operation, false).localized(text);
+        let ctx = ClosureCtx::for_render(&empty, state, viewer, operation, false)
+            .with_language(page.locale(), page.catalog());
         self.collect(&ctx)
     }
 
-    /// 在既有渲染上下文里跑规则，供组件在渲染途中自检。
+    /// 在组件已有的 `ClosureCtx` 里跑规则（字段值、viewer 与语言都取自它），供组件在渲染途中自检；
+    /// 从 state 起跑一遍写 `run_localized`。
     pub fn run_in(&self, ctx: &ClosureCtx<'_>) -> BTreeMap<String, Vec<String>> {
         self.collect(ctx)
     }

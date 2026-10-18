@@ -70,7 +70,7 @@ pub struct SqlTaskStore {
     /// 带期限的接纳同时至多占 `max_connections - 1` 条连接，接纳洪峰下续租、领取与结算仍有连接。
     admission_gate: Option<Arc<tokio::sync::Semaphore>>,
     keepalive: Option<Arc<std::sync::Mutex<Option<driver::sqlite::Keepalive>>>>,
-    /// 本 store 的 Task 表所在的库，健康检查或首次 `admit_in` 时取一次；`new` 可能早于建表，不在那里取。
+    /// 本 store 的 Task 表所在的库，健康检查或首次 `admit_within` 时取一次；`new` 可能早于建表，不在那里取。
     identity: Arc<tokio::sync::OnceCell<Option<Arc<str>>>>,
 }
 

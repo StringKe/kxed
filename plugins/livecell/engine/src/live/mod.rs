@@ -47,8 +47,7 @@ pub struct EventCtx<'a> {
     render_page: bool,
     fields: Option<(Arc<Value>, Arc<RenderedCollections>)>,
     field_writes: Vec<(String, Value)>,
-    locale: crate::Locale,
-    catalog: Option<Arc<crate::Catalog>>,
+    language: crate::Language,
 }
 
 static NO_FIELD_STORE: Value = Value::Null;
@@ -76,13 +75,15 @@ pub(crate) struct EventOutput {
 pub struct QueryCtx<'a> {
     viewer: &'a Viewer,
     return_value: Option<Value>,
+    language: crate::Language,
 }
 
 impl<'a> QueryCtx<'a> {
-    pub(crate) fn new(viewer: &'a Viewer) -> Self {
+    pub(crate) fn new(viewer: &'a Viewer, language: crate::Language) -> Self {
         Self {
             viewer,
             return_value: None,
+            language,
         }
     }
 
@@ -113,8 +114,7 @@ impl<'a> EventCtx<'a> {
             render_page: true,
             fields: None,
             field_writes: Vec::new(),
-            locale: crate::Locale::en(),
-            catalog: None,
+            language: crate::Language::default(),
         }
     }
 

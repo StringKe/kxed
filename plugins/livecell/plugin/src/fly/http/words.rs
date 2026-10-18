@@ -5,15 +5,14 @@ use crate::fly::FlyAccounts;
 use axum::extract::FromRequestParts;
 use axum::http::request::Parts;
 use axum::http::HeaderMap;
-use kxed_livecell::{LivecellRuntime, Locale, MessageArg, RenderCtx};
+use kxed_livecell::{Language, Locale, MessageArg};
 use kxed_livecell_fly::account::AccountError;
 use std::convert::Infallible;
 use std::sync::Arc;
 
 #[derive(Clone)]
 pub(super) struct Words {
-    locale: Locale,
-    runtime: Option<Arc<LivecellRuntime>>,
+    language: Language,
 }
 
 impl Words {
@@ -23,22 +22,21 @@ impl Words {
             .installed()
             .ok()
             .and_then(|installed| installed.runtime.clone());
-        let locale = match &runtime {
-            Some(runtime) => crate::locale::negotiate(runtime, headers),
-            None => Locale::en(),
+        let language = match &runtime {
+            Some(runtime) => runtime.language(crate::locale::negotiate(runtime, headers)),
+            None => Language::default(),
         };
-        Self { locale, runtime }
+        Self { language }
     }
 
     pub fn english() -> Self {
         Self {
-            locale: Locale::en(),
-            runtime: None,
+            language: Language::default(),
         }
     }
 
     pub fn locale(&self) -> &Locale {
-        &self.locale
+        self.language.locale()
     }
 
     pub fn t(&self, key: &str) -> String {
@@ -46,9 +44,7 @@ impl Words {
     }
 
     pub fn t_with(&self, key: &str, args: &[(&str, MessageArg)]) -> String {
-        let catalog = self.runtime.as_deref().and_then(LivecellRuntime::catalog);
-        let page = RenderCtx::new("", 0).with_locale(&self.locale, catalog);
-        kxed_livecell_fly::i18n::builtin().text_with(&page, key, args)
+        kxed_livecell_fly::i18n::builtin().text_with(&self.language, key, args)
     }
 
     pub fn error(&self, error: AccountError) -> String {

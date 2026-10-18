@@ -20,8 +20,7 @@ pub struct MountCtx<'a> {
     viewer: &'a Viewer,
     topics: Vec<String>,
     reason: MountReason,
-    locale: crate::Locale,
-    catalog: Option<Arc<crate::Catalog>>,
+    language: crate::Language,
     profile: ViewerProfile,
 }
 
@@ -42,19 +41,13 @@ impl<'a> MountCtx<'a> {
             viewer,
             topics: Vec::new(),
             reason,
-            locale: crate::Locale::en(),
-            catalog: None,
+            language: crate::Language::default(),
             profile: ViewerProfile::default(),
         }
     }
 
-    pub(crate) fn with_locale(
-        mut self,
-        locale: crate::Locale,
-        catalog: Option<Arc<crate::Catalog>>,
-    ) -> Self {
-        self.locale = locale;
-        self.catalog = catalog;
+    pub(crate) fn with_language(mut self, language: crate::Language) -> Self {
+        self.language = language;
         self
     }
 
@@ -64,17 +57,17 @@ impl<'a> MountCtx<'a> {
 
     /// 本 page 的语言，取数阶段需要按语言准备数据时读它。
     pub fn locale(&self) -> &crate::Locale {
-        &self.locale
+        self.language.locale()
     }
 
     /// 应用装进 runtime 的目录。mount 期取文案直接把 `ctx` 当作 `PageLanguage` 传。
     pub fn catalog(&self) -> Option<&crate::Catalog> {
-        self.catalog.as_deref()
+        self.language.catalog()
     }
 
     /// 本 page 的 locale 与应用目录，供要在 `title`、`heading` 这类同步方法里取文案的组件存下。
     pub fn language(&self) -> crate::Language {
-        crate::Language::new(self.locale.clone(), self.catalog.clone())
+        self.language.clone()
     }
 
     pub fn path(&self) -> &str {

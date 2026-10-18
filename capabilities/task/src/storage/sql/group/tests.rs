@@ -153,7 +153,7 @@ async fn an_admit_that_expires_in_the_queue_is_definitely_not_written() {
     let id = task.id;
     let deadline = tokio::time::Instant::now() + Duration::from_millis(50);
     assert_eq!(
-        store.admit_within(task, deadline).await,
+        store.admit_by(task, deadline).await,
         Err(TaskStoreError::Overloaded)
     );
     drop(stalled);

@@ -1538,7 +1538,7 @@ TaskId 和 child key 在 retry 间稳定，attempt 严格递增；每次重试�
 
 持久模式在同一数据库和 namespace 中共享幂等记录，跨进程或重启提交同一声明与 key 时复用尚在保留期内的 Task。显式内存模式仅在提交进程及 result TTL 内去重。两者都不能使数据库、HTTP 或其他外部副作用 exactly-once；handler 在业务存储中使用稳定 key 做条件写。
 
-需要把业务事务与 Task 接纳联动时，SQL 存储下写 `ctx.submit(task).within(&txn).await?`，底层是 `SqlTaskStore::admit_in`；同成同败的语义、限制与独立 assembly 的接法见 [kxed-task 的事务内提交](../capabilities/task/README.md#事务内提交)。
+需要把业务事务与 Task 接纳联动时，SQL 存储下写 `ctx.submit(task).within(&txn).await?`，底层是 `SqlTaskStore::admit_within`；同成同败的语义、限制与独立 assembly 的接法见 [kxed-task 的事务内提交](../capabilities/task/README.md#事务内提交)。
 
 | 条件 | 行为 |
 |---|---|

@@ -431,7 +431,7 @@ PostgreSQL 的 session 级设置让外部事务持有行锁时，事务外语句
 
 TLS 连接的优雅关闭在没有待写数据时立即返回。sqlx-core 0.9.0 的 rustls 套接字在 flush 时即使没有待写数据也会等服务端回包，被放弃的语句仍在执行或连接黑洞时关闭永远不返回、名额放不出；仓库因此在 `third_party/sqlx-core` 中打了补丁，flush 与 shutdown 只写出待发送的 TLS 记录。
 
-事务的 BEGIN 仍在独立任务中执行，期限取 `connect_timeout` 与调用方期限（`admit_within`、`cancel_within`）中较早的一个。到期后连接经上述探测关闭或清理，不会带着服务器端事务回池，调用方已放弃的 BEGIN 也随之退出 sqlx 的连接等待队列。SQLite 与注入的连接池不设这个期限，因为回池时没有同样的清理，BEGIN 只能等它完成。
+事务的 BEGIN 仍在独立任务中执行，期限取 `connect_timeout` 与调用方期限（`admit_by`、`cancel_by`）中较早的一个。到期后连接经上述探测关闭或清理，不会带着服务器端事务回池，调用方已放弃的 BEGIN 也随之退出 sqlx 的连接等待队列。SQLite 与注入的连接池不设这个期限，因为回池时没有同样的清理，BEGIN 只能等它完成。
 
 sqlx 不提供 TCP keepalive 或 `TCP_USER_TIMEOUT` 设置，已经发出的请求在黑洞连接上的失败时间仍由内核决定：Linux 由 `net.ipv4.tcp_retries2` 控制，默认 15 约为 15 分钟，部署时建议调为 8（约 100 秒），见 [deploy/README.md](../../deploy/README.md)。
 
@@ -507,9 +507,9 @@ SQL 接纳先直接插入，TaskId 或幂等键已存在时不写入。插入成
 
 SQLite 与 MySQL 的接纳、检查点与结算合并在 group commit 队列里（一批最多 64 条），队列共 1024 条、16 MiB。SQLite 同一时刻只有一个批次，在进程内写闸下开 IMMEDIATE 事务，领取也入组。MySQL 至多 `max(max_connections / 2, 1)` 个批次并发，各占一条池连接、各开一个 READ COMMITTED 事务，批次内其余写入按 task id 排序取行锁，接纳按幂等键与 id 排在最后；领取不入组，按 `SKIP LOCKED` 各自开事务。MySQL 批次因数据库错误（含死锁与锁等待超时）整体回滚时，出错的一项返回它的错误，其余项各开事务逐项重做；`connect` 自建池上每项写入、提交与重做以 `connect_timeout` 加 5s 为限，超时的批次不发 COMMIT，按回滚结算，注入的连接池不设这个期限。接纳最多占其中一半条数与一半字节，其余保留给结算、检查点与领取；出队按 Finish、Checkpoint、Claim、Admit 的优先级排序，同类保持先进先出。接纳洪泛因此不会饿住完成结算与开始检查点。队列满或接纳超过自己的份额时，接纳返回 `Overloaded`（结算、检查点与领取仍按 `Unavailable` 重试），确定没有写入，可以直接重试，并计入 `kxed_task_reject_total{reason="overload"}`，与存储故障的 `reason="storage"` 分开。
 
-`TaskStore::admit_within(task, deadline)` 带调用方期限：SQLite 与 MySQL 队列中的接纳到期时若还没有开始执行，会被标记取消、之后不会写入，返回 `Overloaded`；已经开始执行的接纳到期返回 `CommitUnknown`，语义同下。SQLite 的接纳在批次取得写闸后算开始；MySQL 的批次取得池连接并开事务后才判断，等连接期间到期的接纳仍确定未写入，整批都是带期限的接纳时 BEGIN 最晚等到其中最晚的期限。
+`TaskStore::admit_by(task, deadline)` 带调用方期限：SQLite 与 MySQL 队列中的接纳到期时若还没有开始执行，会被标记取消、之后不会写入，返回 `Overloaded`；已经开始执行的接纳到期返回 `CommitUnknown`，语义同下。SQLite 的接纳在批次取得写闸后算开始；MySQL 的批次取得池连接并开事务后才判断，等连接期间到期的接纳仍确定未写入，整批都是带期限的接纳时 BEGIN 最晚等到其中最晚的期限。
 
-PostgreSQL 与 TiDB 先在期限内取接纳许可（`connect` 创建的连接池）与连接，并开一个 READ COMMITTED 事务，再执行接纳。等许可、等连接或等 BEGIN 时到期，语句还没有发出，返回 `Overloaded`；之后到期返回 `CommitUnknown`。事务内的语句在 COMMIT 之前失败（只读、死锁、序列化冲突、锁等待超时、连接中断）时事务回滚，确定未写入，返回 `Unavailable`；COMMIT 失败与期限到期仍返回 `CommitUnknown`。`cancel_within` 按同样的两段划分到期结果。这样连接池耗尽时，调用方得到的是确定未写入的结论。
+PostgreSQL 与 TiDB 先在期限内取接纳许可（`connect` 创建的连接池）与连接，并开一个 READ COMMITTED 事务，再执行接纳。等许可、等连接或等 BEGIN 时到期，语句还没有发出，返回 `Overloaded`；之后到期返回 `CommitUnknown`。事务内的语句在 COMMIT 之前失败（只读、死锁、序列化冲突、锁等待超时、连接中断）时事务回滚，确定未写入，返回 `Unavailable`；COMMIT 失败与期限到期仍返回 `CommitUnknown`。`cancel_by` 按同样的两段划分到期结果。这样连接池耗尽时，调用方得到的是确定未写入的结论。
 
 `connect` 创建的 PostgreSQL、MySQL 与 TiDB 连接池上，独立任务里的 BEGIN（MySQL 是批次的 BEGIN）在同一期限结束，被打断的连接由回池探测清理。注入的连接池没有这道探测，截断 BEGIN 会让连接带着服务器端事务回池，所以 BEGIN 继续在后台等到取得连接并完成后回滚：调用方仍按期限得到 `Overloaded`，但放弃的 BEGIN 在 sqlx 的公平队列里仍排在之后的续租、结算与领取前面，注入连接池的容量须为这类积压留出余量；MySQL 上这类积压至多是批次通道数。
 
@@ -650,7 +650,7 @@ Map 汇总和 Reduce 按 ordinal 读取最多 64 条子结果。预取先从同�
 
 ## 事务内接纳
 
-`SqlTaskStore::admit_in(&connection, admission)` 在调用方的 sea-orm 连接或事务里执行与 `admit` 相同的插入与幂等比对，提交权在调用方。表名不带库与 schema 限定，插入落在调用方连接自己解析到的那张表上，所以写入前先比较一次[库身份](../../docs/GLOSSARY.md#db-identity)，与账户表的 `delete_user_within` 同一比法。
+`SqlTaskStore::admit_within(&connection, admission)` 在调用方的 sea-orm 连接或事务里执行与 `admit` 相同的插入与幂等比对，提交权在调用方。表名不带库与 schema 限定，插入落在调用方连接自己解析到的那张表上，所以写入前先比较一次[库身份](../../docs/GLOSSARY.md#db-identity)，与账户表的 `delete_user_within` 同一比法。
 
 库身份的取法：PostgreSQL 取 `current_database()`、`pg_control_system()` 的 `system_identifier` 与 `to_regclass('kxed_task_records')` 的 OID（按连接的 search_path 解析），MySQL 取 `@@server_uuid` 与 `DATABASE()`，TiDB 的 `server_uuid` 是固定全零值，改取 `DATABASE()` 与 `information_schema.TABLES` 里集群内唯一的 `TIDB_TABLE_ID`，SQLite 取 `pragma_database_list` 里主库的文件路径；一侧取不到身份（MySQL 连接没选库）按别的库拒绝，只有两侧都是内存 SQLite 时不比对、只靠错误码判定。本 store 一侧在健康检查（`connect` 建表之后、注入的存储在 start 时）取一次并缓存，MySQL 协议的连接这时多查一次 `VERSION()` 区分 TiDB；调用方一侧每次接纳多一条查询；同一次 `emit(..).within(..)` 的全部投递记录写进同一个事务，只在第一条前查询一次。
 

@@ -1,10 +1,15 @@
 use super::*;
 use crate::i18n::BUILTIN_SOURCES;
-use crate::{Catalog, Locale, RenderCtx};
+use crate::{Catalog, Language, Locale};
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 fn locale(tag: &str) -> Locale {
     Locale::parse(tag).unwrap()
+}
+
+fn language(tag: &str, catalog: Option<&Arc<Catalog>>) -> Language {
+    Language::new(locale(tag), catalog.cloned())
 }
 
 /// FTL 源里的 message id。内置目录每条都是单行 `key = 文本`。
@@ -35,7 +40,7 @@ fn the_builtin_copy_follows_the_page_locale() {
         ),
         ("zh-CN", "页面已失效", "操作没有完成", "留在此页"),
     ] {
-        let copy = NoticeCopy::resolve(&locale(tag));
+        let copy = NoticeCopy::resolve(&language(tag, None));
         assert_eq!(copy.get("expired-title"), Some(title), "{tag}");
         assert_eq!(copy.get("command-failed-title"), Some(failed), "{tag}");
         assert_eq!(copy.get("leave-stay"), Some(stay), "{tag}");
@@ -51,17 +56,18 @@ fn the_builtin_copy_follows_the_page_locale() {
 /// 支持第三种语言的应用在自己的目录里写 `livecell-*` 条目即可，只写的那几项生效，其余回到内置英文。
 #[test]
 fn an_application_catalog_supplies_a_third_language() {
-    let catalog = Catalog::builder()
-        .add_ftl("en", "greeting = Hello")
-        .unwrap()
-        .add_ftl(
-            "ja",
-            "livecell-expired-title = ページの有効期限が切れました",
-        )
-        .unwrap()
-        .build();
-    let ja = locale("ja");
-    let copy = NoticeCopy::resolve(&RenderCtx::new("", 0).with_locale(&ja, Some(&catalog)));
+    let catalog = Arc::new(
+        Catalog::builder()
+            .add_ftl("en", "greeting = Hello")
+            .unwrap()
+            .add_ftl(
+                "ja",
+                "livecell-expired-title = ページの有効期限が切れました",
+            )
+            .unwrap()
+            .build(),
+    );
+    let copy = NoticeCopy::resolve(&language("ja", Some(&catalog)));
     assert_eq!(
         copy.get("expired-title"),
         Some("ページの有効期限が切れました")
@@ -72,16 +78,17 @@ fn an_application_catalog_supplies_a_third_language() {
 /// 应用目录只按 page 的语言查：应用写了英文条目时，中文页面仍取内置中文，英文页面取应用的条目。
 #[test]
 fn an_application_entry_in_one_language_does_not_shadow_another() {
-    let catalog = Catalog::builder()
-        .add_ftl("en", "livecell-limit-title = Too many changes")
-        .unwrap()
-        .add_ftl("zh-CN", "greeting = 你好")
-        .unwrap()
-        .build();
-    let (zh, en) = (locale("zh-CN"), locale("en"));
-    let chinese = NoticeCopy::resolve(&RenderCtx::new("", 0).with_locale(&zh, Some(&catalog)));
+    let catalog = Arc::new(
+        Catalog::builder()
+            .add_ftl("en", "livecell-limit-title = Too many changes")
+            .unwrap()
+            .add_ftl("zh-CN", "greeting = 你好")
+            .unwrap()
+            .build(),
+    );
+    let chinese = NoticeCopy::resolve(&language("zh-CN", Some(&catalog)));
     assert_eq!(chinese.get("limit-title"), Some("提交内容过多"));
-    let english = NoticeCopy::resolve(&RenderCtx::new("", 0).with_locale(&en, Some(&catalog)));
+    let english = NoticeCopy::resolve(&language("en", Some(&catalog)));
     assert_eq!(english.get("limit-title"), Some("Too many changes"));
 }
 
@@ -102,7 +109,9 @@ fn every_notice_item_has_a_builtin_entry_in_each_language() {
         assert_eq!(defined, names, "{tag}");
     }
     assert_eq!(
-        NoticeCopy::resolve(&Locale::en()).attributes().count(),
+        NoticeCopy::resolve(&Language::default())
+            .attributes()
+            .count(),
         names.len()
     );
 }

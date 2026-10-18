@@ -53,7 +53,8 @@ fn builtin_messages_follow_the_page_locale_and_fall_back_to_english() {
     let fr = Locale::parse("fr").unwrap();
     let page = RenderCtx::new("p", 0).with_locale(&zh, None);
     assert_eq!(builtin().text(&page, "sdui-loading"), "加载中");
-    assert_eq!(builtin().text(&zh, "sdui-loading"), "加载中");
+    let bare = Language::new(zh.clone(), None);
+    assert_eq!(builtin().text(&bare, "sdui-loading"), "加载中");
     let direct = RenderCtx::new("p", 0);
     assert_eq!(builtin().text(&direct, "sdui-loading"), "Loading");
     let french = Catalog::builder()
@@ -130,7 +131,10 @@ fn record_errors_with_a_builtin_message_render_in_the_page_locale() {
         .with_builtin_message(BuiltinMessage::new(builtin(), "sdui-loading"));
     let page = crate::ClosureCtx::empty().localized(RenderCtx::new("p", 0).with_locale(&zh, None));
     assert_eq!(error.localized_message(&page), "加载中");
-    assert_eq!(error.localized_message(&zh), "加载中");
+    assert_eq!(
+        error.localized_message(&Language::new(zh.clone(), None)),
+        "加载中"
+    );
     assert_eq!(error.message(), "Loading");
     assert!(error.builtin_message().unwrap().is_defined_by(builtin()));
     let plain = RecordError::forbidden("No access to orders");
@@ -152,9 +156,10 @@ fn one_application_catalog_serves_render_closures_and_text_outside_render() {
     static MESSAGES: std::sync::LazyLock<Builtin> =
         std::sync::LazyLock::new(|| Builtin::new(APP).unwrap());
     let zh = Locale::parse("zh-CN").unwrap();
-    assert_eq!(MESSAGES.text(&zh, "order-missing"), "订单不存在");
+    let bare = Language::new(zh.clone(), None);
+    assert_eq!(MESSAGES.text(&bare, "order-missing"), "订单不存在");
     assert_eq!(
-        MESSAGES.message("order-missing").text(&Locale::en()),
+        MESSAGES.message("order-missing").text(&Language::default()),
         "Order not found"
     );
     let runtime = catalog_builder().unwrap().add_sources(APP).unwrap().build();

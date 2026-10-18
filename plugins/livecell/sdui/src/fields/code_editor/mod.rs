@@ -1,12 +1,12 @@
 //! `CodeEditor` 字段：textarea 承担输入、校验与提交，Prism 高亮层叠在它下面只负责显示。
 //! DOM 契约与 `assets/codeeditor.css` 逐条对应，两层的字体与 padding 由那份 CSS 保证同源。
 
-mod language;
 mod render;
+mod syntax;
 #[cfg(test)]
 mod tests;
 
-pub use language::CodeLanguage;
+pub use syntax::CodeSyntax;
 
 use crate::schema::{field::Field, field_api::field_builders, Closure, ElementKind, IntoClosure};
 use crate::Assets;
@@ -23,7 +23,7 @@ const MAX_INDENT: u16 = 16;
 pub struct CodeEditor {
     pub(super) field: Field,
     value: Closure<String>,
-    language: CodeLanguage,
+    syntax: CodeSyntax,
     rows: Closure<u16>,
     line_numbers: Closure<bool>,
     indent: Closure<String>,
@@ -38,7 +38,7 @@ impl CodeEditor {
         Self {
             field,
             value: Closure::value(String::new()),
-            language: CodeLanguage::PlainText,
+            syntax: CodeSyntax::PlainText,
             rows: Closure::value(12),
             line_numbers: Closure::value(false),
             indent: indent_closure(Closure::value(DEFAULT_INDENT)),
@@ -51,11 +51,11 @@ impl CodeEditor {
         self
     }
 
-    /// 选定高亮语言，同时只挂这一种语言需要的 Prism component。
-    /// 语言不是 `Closure`：component 脚本要在渲染之前就登记进字段资源，渲染期再选已经晚了。
-    pub fn language(mut self, language: CodeLanguage) -> Self {
-        self.language = language;
-        self.field.assets = std::mem::take(&mut self.field.assets).scripts(language.component());
+    /// 选定高亮语法，同时只挂这一种语法需要的 Prism component。
+    /// 语法不是 `Closure`：component 脚本要在渲染之前就登记进字段资源，渲染期再选已经晚了。
+    pub fn syntax(mut self, syntax: CodeSyntax) -> Self {
+        self.syntax = syntax;
+        self.field.assets = std::mem::take(&mut self.field.assets).scripts(syntax.component());
         self
     }
 

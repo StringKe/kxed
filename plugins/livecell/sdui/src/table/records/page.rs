@@ -4,7 +4,7 @@
 use super::group::{summaries_value, RecordGroup};
 use super::PageCursors;
 use crate::i18n::BuiltinMessage;
-use crate::{Locale, PageLanguage};
+use crate::{Language, PageLanguage};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::fmt;
@@ -261,7 +261,7 @@ impl RecordError {
 
     /// `new(..).with_builtin_message(message)` 的简写，`message()` 取目录条目的英文，与 `ResourceError::translated` 对应。
     pub fn translated(message: BuiltinMessage) -> Self {
-        Self::new(message.text(&Locale::en())).with_builtin_message(message)
+        Self::new(message.text(&Language::default())).with_builtin_message(message)
     }
 
     /// 表格改按 page locale 渲染组件库内置目录里的文案；`message` 仍是日志与 Display 用的原文。

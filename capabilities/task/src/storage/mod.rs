@@ -168,7 +168,7 @@ pub struct TaskSnapshot {
 pub trait TaskStore: CronStore + GraphStore + DeadLetterStore {
     fn admit(&self, task: TaskAdmission) -> TaskFuture<'_, Result<TaskId, TaskStoreError>>;
     /// 在 `deadline` 前完成接纳。到期时默认返回 `CommitUnknown`；实现方能确定写入尚未开始时应返回 `Overloaded`。
-    fn admit_within(
+    fn admit_by(
         &self,
         task: TaskAdmission,
         deadline: tokio::time::Instant,
@@ -258,7 +258,7 @@ pub trait TaskStore: CronStore + GraphStore + DeadLetterStore {
         actor: Actor,
     ) -> TaskFuture<'_, Result<Option<TaskStatus>, TaskStoreError>>;
     /// 在 `deadline` 前完成取消。到期时默认返回 `CommitUnknown`；实现方能确定写入尚未开始时应返回 `Overloaded`。
-    fn cancel_within(
+    fn cancel_by(
         &self,
         id: TaskId,
         result: Bytes,

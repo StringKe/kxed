@@ -267,6 +267,7 @@ impl LivecellRuntime {
         }
         let mut known_sensitive = std::mem::take(&mut state.sensitive);
         let mut collections = Default::default();
+        let language = self.inner.language(mounted.locale.clone());
         let rendered = super::render_page(
             &state.component,
             crate::RenderCtx::new(&mounted.page, 0),
@@ -278,7 +279,7 @@ impl LivecellRuntime {
                 max_store_bytes: self.inner.max_store_bytes(),
                 known_sensitive: &mut known_sensitive,
                 collections: &mut collections,
-                text: self.inner.text(&mounted.locale),
+                language: &language,
             },
         );
         state.sensitive = known_sensitive;

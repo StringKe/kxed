@@ -74,9 +74,9 @@ fn wrong_database(error: &DbErr) -> bool {
 
 impl SqlTaskStore {
     /// 在调用方的连接或事务里写入一条接纳记录，提交权在调用方：回滚则记录不存在，提交后才可领取。
-    /// 方言不同、连接落在别的库上（比法见 `STORAGE.md` 的 `admit_in` 一节，一侧取不到身份同样算，两侧都是内存 SQLite 不比对），
+    /// 方言不同、连接落在别的库上（比法见 `STORAGE.md` 的「事务内接纳」，一侧取不到身份同样算，两侧都是内存 SQLite 不比对），
     /// 或语句因缺表、缺 schema、无权限被拒时返回 `TransactionWrongDatabase`；其余失败报 `Unavailable`。
-    pub async fn admit_in<C: ConnectionTrait>(
+    pub async fn admit_within<C: ConnectionTrait>(
         &self,
         connection: &C,
         task: TaskAdmission,
@@ -99,7 +99,7 @@ impl SqlTaskStore {
         let existing = if fresh {
             None
         } else {
-            self.admitted_in(connection, &task).await?
+            self.admitted_within(connection, &task).await?
         };
         if let Some(existing) = existing {
             return Ok(existing);
@@ -131,7 +131,7 @@ impl SqlTaskStore {
         Ok(())
     }
 
-    /// 健康检查时就取好：`admit_in` 若在调用方事务占着同一个池的连接时才取，小连接池会等不到连接。
+    /// 健康检查时就取好：`admit_within` 若在调用方事务占着同一个池的连接时才取，小连接池会等不到连接。
     pub(super) async fn store_identity(&self) -> Result<&Option<Arc<str>>, TaskStoreError> {
         self.identity
             .get_or_try_init(|| identity(&self.database))
@@ -139,7 +139,7 @@ impl SqlTaskStore {
             .map_err(|error| self.acquire_or_unavailable(error))
     }
 
-    async fn admitted_in<C: ConnectionTrait>(
+    async fn admitted_within<C: ConnectionTrait>(
         &self,
         connection: &C,
         task: &TaskAdmission,

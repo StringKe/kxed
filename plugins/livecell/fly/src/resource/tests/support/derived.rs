@@ -6,7 +6,7 @@ use crate::resource::{
 };
 use kxed_livecell_sdui::schema::Schema;
 use kxed_livecell_sdui::table::{MemoryRecords, RecordPage, RecordSource, TableQuery};
-use kxed_livecell_sdui::{cell_text, Locale, Modal, TextInput, Viewer};
+use kxed_livecell_sdui::{cell_text, Modal, PageLanguage, TextInput, Viewer};
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
 
@@ -60,7 +60,7 @@ impl ResourceContract for Drafts {
         "Draft notes".to_string()
     }
 
-    fn record_label(record: &Value, _locale: &Locale) -> String {
+    fn record_label(record: &Value, _page: &impl PageLanguage) -> String {
         format!(
             "{} by {}",
             cell_text(record.get("title")),

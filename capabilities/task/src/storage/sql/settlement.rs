@@ -165,7 +165,7 @@ impl SqlTaskStore {
         let cancel = self.detach_until(
             async move {
                 store
-                    .cancel_in(transaction, id, result, retention, &by)
+                    .cancel_within(transaction, id, result, retention, &by)
                     .await
             },
             cutoff,
@@ -178,7 +178,7 @@ impl SqlTaskStore {
             .unwrap_or(Err(TaskStoreError::CommitUnknown(id)))
     }
 
-    async fn cancel_in(
+    async fn cancel_within(
         &self,
         transaction: SqlTransaction,
         id: TaskId,

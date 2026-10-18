@@ -73,7 +73,7 @@ pub use fields::{
 };
 pub use fields::{
     Builder, BuilderBlock, BuilderType, Checkbox, CheckboxList, CheckboxOption, CodeEditor,
-    CodeLanguage, ColorPicker, DatePicker, DateTimePicker, FilePanelLayout, FileUpload,
+    CodeSyntax, ColorPicker, DatePicker, DateTimePicker, FilePanelLayout, FileUpload,
     GridDirection, Hidden, KeyValue, KeyValueEntry, MarkdownButton, MarkdownEditor, NumberInput,
     Placeholder, Radio, RadioOption, Repeater, RepeaterColumn, RepeaterItem, RichText,
     RichTextTool, RichTextToolGroup, Select, SelectOption, Slider, TagsInput, TextInput, Textarea,

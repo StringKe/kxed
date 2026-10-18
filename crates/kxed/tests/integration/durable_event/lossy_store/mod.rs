@@ -42,12 +42,12 @@ impl TaskStore for LossyStore {
     fn admit(&self, task: TaskAdmission) -> TaskFuture<'_, Result<TaskId, TaskStoreError>> {
         self.inner.admit(task)
     }
-    fn admit_within(
+    fn admit_by(
         &self,
         task: TaskAdmission,
         deadline: tokio::time::Instant,
     ) -> TaskFuture<'_, Result<TaskId, TaskStoreError>> {
-        self.inner.admit_within(task, deadline)
+        self.inner.admit_by(task, deadline)
     }
     fn get(&self, id: TaskId) -> TaskFuture<'_, Result<Option<StoredTask>, TaskStoreError>> {
         self.inner.get(id)
@@ -124,7 +124,7 @@ impl TaskStore for LossyStore {
     ) -> TaskFuture<'_, Result<Option<TaskStatus>, TaskStoreError>> {
         self.inner.cancel(id, result, retention, actor)
     }
-    fn cancel_within(
+    fn cancel_by(
         &self,
         id: TaskId,
         result: Bytes,
@@ -132,8 +132,7 @@ impl TaskStore for LossyStore {
         actor: Actor,
         deadline: tokio::time::Instant,
     ) -> TaskFuture<'_, Result<Option<TaskStatus>, TaskStoreError>> {
-        self.inner
-            .cancel_within(id, result, retention, actor, deadline)
+        self.inner.cancel_by(id, result, retention, actor, deadline)
     }
     fn release(&self, lease: TaskLease) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
         self.inner.release(lease)

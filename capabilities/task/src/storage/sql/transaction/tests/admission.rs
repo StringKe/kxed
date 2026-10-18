@@ -33,7 +33,7 @@ async fn an_admission_abandoned_inside_its_transaction_returns_the_admission_per
         .to_owned();
     lock.execute(&statement).await.unwrap();
     let deadline = tokio::time::Instant::now() + Duration::from_millis(300);
-    let admitted = store.admit_within(blocked.clone(), deadline).await;
+    let admitted = store.admit_by(blocked.clone(), deadline).await;
     assert_eq!(admitted, Err(TaskStoreError::CommitUnknown(blocked.id)));
     assert_eq!(
         gate.available_permits(),

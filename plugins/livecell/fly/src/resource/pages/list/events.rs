@@ -37,7 +37,7 @@ impl<R: ResourceContract> ListPage<R> {
         match outcome {
             Ok(()) => {
                 self.table.load().await;
-                let resource = R::localized_label(ctx.locale()).into();
+                let resource = R::localized_label(&*ctx).into();
                 let deleted = i18n::text(&*ctx, "fly-deleted", &[("resource", resource)]);
                 ctx.notify("success", deleted);
             }

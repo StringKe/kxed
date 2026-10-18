@@ -150,7 +150,7 @@ impl LiveComponent for WidgetsPage {
             .child(heading("Frequently asked questions"))
             .child(ctx.render(parts::collapse()))
             .child(heading("Install command"))
-            .child(ctx.render(Code::block(parts::INSTALL).language("sh").copyable()))
+            .child(ctx.render(Code::block(parts::INSTALL).syntax("sh").copyable()))
             .child(heading("Media"))
             .child(ctx.render(Image::make(BROKEN_IMAGE, "Product photo").dimensions(96, 96)))
             .child(ctx.render(Avatar::make("Ada Lovelace").src(BROKEN_IMAGE)))

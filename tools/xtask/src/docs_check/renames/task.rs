@@ -45,4 +45,7 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("exclusive_mode = ", "#[task(exclusive_policy = \"skip\")]", "task-registration-names"),
     ("TaskRegistrationError", "TaskRegisterError", "task-registration-names"),
     ("TaskControlOp", "TaskControlOperation", "task-registration-names"),
+    ("SqlTaskStore::admit_in", "SqlTaskStore::admit_within", "task-admit-within"),
+    ("TaskStore::admit_within", "TaskStore::admit_by", "task-admit-within"),
+    ("TaskStore::cancel_within", "TaskStore::cancel_by", "task-admit-within"),
 ];

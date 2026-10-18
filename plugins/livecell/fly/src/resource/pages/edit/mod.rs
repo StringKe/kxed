@@ -15,8 +15,7 @@ use crate::resource::{
 use kxed_livecell_sdui::{Button, Color, FormState, Link, SchemaRender};
 use kxed_livecell_sdui::{
     ComponentEvent, ComponentOperation, EventCtx, Html, Language, LiveComponent, LiveError,
-    LiveResult, Locale, MessageArg, MountCtx, MountReason, PageLanguage, RenderCtx, Style, Text,
-    Viewer,
+    LiveResult, MessageArg, MountCtx, MountReason, PageLanguage, RenderCtx, Style, Text, Viewer,
 };
 use serde_json::Value;
 
@@ -47,7 +46,7 @@ impl<R: ResourceContract> EditPage<R> {
 
     /// 关联页面的记录参数与返回地址取自绑定后的路由。
     pub fn with_routes(resource: R, routes: ResourceRoutes) -> Self {
-        let heading = Self::default_heading(&Locale::en());
+        let heading = Self::default_heading(&Language::default());
         Self {
             location: routes.index(),
             resource,
@@ -75,7 +74,7 @@ impl<R: ResourceContract> EditPage<R> {
 
     /// 记录取回前的标题拼资源名，取回后拼记录名：两者在中文里的空格规则不同，各用一条文案。
     fn default_heading(page: &impl PageLanguage) -> String {
-        let resource = R::localized_label(page.locale()).into();
+        let resource = R::localized_label(page).into();
         i18n::text(page, "fly-edit-title", &[("resource", resource)])
     }
 
@@ -182,16 +181,16 @@ impl<R: ResourceContract> EditPage<R> {
     fn chrome(&self) -> ResourcePage {
         let mut page = self.page.clone();
         // 没有记录时页头保留 mount 设好的「编辑 + 资源名」，状态标题只出现在结果页。
-        let locale = self.language.locale();
+        let language = &self.language;
         if self.auto_heading && !self.record.is_null() {
-            page = page.heading(self.edit_heading(R::record_label(&self.record, locale)));
+            page = page.heading(self.edit_heading(R::record_label(&self.record, language)));
         }
         if self.error.is_some() {
             return page;
         }
         let mut header = PageHeader::default();
         if self.deletable && self.id.is_some() && self.access.allows(ResourceOperation::Delete) {
-            header.delete = Some(header_delete(R::localized_label(locale)));
+            header.delete = Some(header_delete(R::localized_label(language)));
         }
         self.actions.page(
             page,
@@ -304,7 +303,7 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
     fn render(&self, ctx: RenderCtx<'_>) -> Html {
         let body = match &self.error {
             Some(error) => {
-                let back = back_link(R::localized_plural_label(ctx.locale()), self.routes.index());
+                let back = back_link(R::localized_plural_label(&ctx), self.routes.index());
                 ctx.render(failure_view(error, Some(back), self.location.clone()))
             }
             None => form::render(

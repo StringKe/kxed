@@ -58,8 +58,8 @@ impl Builtin {
     }
 
     /// 本目录的 key 按 `builtin_text` 的顺序取：应用目录里 page locale 这一种语言的条目，
-    /// 再取本目录（不覆盖这种语言时回到英文）；其他 key 交给应用目录。`page` 在 render 里是 ctx，
-    /// mount 与事件里是 `MountCtx` 或 `EventCtx`，只有 `Locale` 时没有应用目录。
+    /// 再取本目录（不覆盖这种语言时回到英文）；其他 key 按 `app_text` 交给应用目录。`page` 是所在的 ctx，
+    /// ctx 之外是 `Language`（`MountCtx::language()` 或 `LivecellRuntime::language(locale)`）。
     pub fn text(&self, page: &impl PageLanguage, key: &str) -> String {
         self.text_with(page, key, &[])
     }

@@ -29,7 +29,7 @@ pub(super) struct Snapshot<'a> {
     pub(super) known_sensitive: &'a mut BTreeSet<String>,
     /// 只保留本次渲染的登记：没渲染出来的集合没有可点的按钮，也不能被引用。
     pub(super) collections: &'a mut RenderedCollections,
-    pub(super) text: super::i18n::TextScope<'a>,
+    pub(super) language: &'a crate::Language,
 }
 
 pub(super) fn render_page<'a>(
@@ -45,14 +45,14 @@ pub(super) fn render_page<'a>(
         max_store_bytes,
         known_sensitive,
         collections,
-        text,
+        language,
     } = snapshot;
     let page = ctx.component_id();
     let schema_state = crate::store::merge_schema(component.schema_state(), field_store);
     let ((body, sensitive), rendered) = crate::store::rendered::collect(|| {
         crate::store::sensitive::collect(|| {
             component.render(
-                ctx.with_locale(text.locale, text.catalog)
+                ctx.with_locale(language.locale(), language.catalog())
                     .with_schema(&schema_state, viewer, operation)
                     .with_restore(restore),
             )

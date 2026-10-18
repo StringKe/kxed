@@ -5,7 +5,7 @@
 use kxed_livecell_sdui::i18n::BuiltinMessage;
 use kxed_livecell_sdui::table::RecordError;
 use kxed_livecell_sdui::{
-    LiveError, LiveErrorKind, Locale, PageLanguage, RenderOperation, Validator, Viewer,
+    Language, LiveError, LiveErrorKind, PageLanguage, RenderOperation, Validator, Viewer,
 };
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -64,10 +64,10 @@ impl ResourceError {
     /// 写入前的服务端二次校验一步写成 `ResourceError::validate(&validator, data, viewer)?`，对应 Laravel 的 `validate()`：
     /// 按可信 viewer 跑全部规则，有不合格字段时返回 [`Self::from_validation`] 的 `Invalid`。service 拿不到页面语言，文案是英文。
     pub fn validate(validator: &Validator, data: &Value, viewer: &Viewer) -> Result<(), Self> {
-        Self::validate_localized(validator, data, viewer, &Locale::en())
+        Self::validate_localized(validator, data, viewer, &Language::default())
     }
 
-    /// 已知语言时用它：页面事件里传 `EventCtx`，API handler 或导入任务只知道请求语言时传 `Locale`；
+    /// 已知语言时用它：页面事件里传 `EventCtx`，API handler 或导入任务传 `LivecellRuntime::language(locale)`；
     /// 规则文案与字段名按 `Validator::run_localized` 的顺序取。
     pub fn validate_localized(
         validator: &Validator,
@@ -82,7 +82,7 @@ impl ResourceError {
     /// `new(kind, ..).with_builtin_message(message)` 的简写，`message()` 取目录条目的英文，与 `RecordError::translated` 对应。
     /// service 里拿不到页面语言，应用的失败文案要翻译时用它。
     pub fn translated(kind: ResourceErrorKind, message: BuiltinMessage) -> Self {
-        Self::new(kind, message.text(&Locale::en())).with_builtin_message(message)
+        Self::new(kind, message.text(&Language::default())).with_builtin_message(message)
     }
 
     /// 带上一份 `Builtin` 目录的条目，页面按 page locale 显示；`message()` 仍是日志与 Display 用的原文。

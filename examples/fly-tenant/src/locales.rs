@@ -4,7 +4,7 @@
 use crate::i18n::{EN_FTL, MESSAGES, ZH_CN_FTL};
 use kxed::config::ConfigLoader;
 use kxed::plugins::livecell::sdui::i18n::message_keys;
-use kxed::plugins::livecell::{LivecellConfig, LivecellPlugin, Locale};
+use kxed::plugins::livecell::{Language, LivecellConfig, LivecellPlugin, Locale};
 use kxed::testing::PluginHarness;
 
 #[test]
@@ -52,17 +52,15 @@ fn order_messages_exist_in_both_languages() {
     let english = message_keys(EN_FTL);
     assert!(english.len() > 15, "{}", english.len());
     assert_eq!(english, message_keys(ZH_CN_FTL));
-    let zh = Locale::parse("zh-CN").unwrap();
+    let bare = |tag: &str| Language::new(Locale::parse(tag).unwrap(), None);
+    let zh = bare("zh-CN");
     for key in &english {
         assert_ne!(
             MESSAGES.text(&zh, key),
-            MESSAGES.text(&Locale::en(), key),
+            MESSAGES.text(&Language::default(), key),
             "{key}"
         );
     }
     assert_eq!(MESSAGES.text(&zh, "order-label"), "订单");
-    assert_eq!(
-        MESSAGES.text(&Locale::parse("fr").unwrap(), "order-label"),
-        "Order"
-    );
+    assert_eq!(MESSAGES.text(&bare("fr"), "order-label"), "Order");
 }

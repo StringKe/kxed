@@ -1,9 +1,7 @@
 //! `LivecellPlugin` 的构造与链式配置；lifecycle 实现在 crate 根。
 
-#[cfg(feature = "sdui")]
-use crate::I18nError;
 use crate::{
-    Catalog, Layout, LiveComponent, LivecellAppCtx, LivecellLimits, LivecellPlugin,
+    Catalog, I18nError, Layout, LiveComponent, LivecellAppCtx, LivecellLimits, LivecellPlugin,
     LivecellRuntime, MountError, NotificationRenderer, TopicAuthorizer, UploadHandler,
 };
 use axum::http::Method;
@@ -36,8 +34,8 @@ impl LivecellPlugin {
         }
     }
 
-    /// 不开 `sdui` 时的文案目录。build 期与 `livecell.i18n.*` 一起装入 runtime，`supported` 的每一项都要在目录里；
-    /// 开了 `sdui` 的应用用 `with_messages`，组件库内置文案才在目录里。
+    /// 整份换掉 runtime 目录，组件库内置文案不再预装：不开 `sdui` 的应用交自己的目录，或要自己组装目录时用它。
+    /// build 期与 `livecell.i18n.*` 一起装入 runtime，`supported` 的每一项都要在目录里。
     pub fn with_catalog(mut self, catalog: Catalog) -> Self {
         self.catalog = Some(catalog);
         self
@@ -45,17 +43,16 @@ impl LivecellPlugin {
 
     /// 应用文案的唯一接线：目录是组件库内置文案（开了 `fly` 时含 Fly）加上 `messages` 的源表，同名 key 由应用条目替换；
     /// render 里的 `ctx.t` 与 render 之外的 `messages` 因此取同一份；与 `with_catalog` 二选一，后调用的生效。
+    /// 只用内置文案时两者都不写，开了 `sdui` 的 plugin 缺省装内置 `en` 与 `zh-CN`。
     #[cfg(feature = "sdui")]
     #[cfg_attr(docsrs, doc(cfg(feature = "sdui")))]
     pub fn with_messages(
         self,
         messages: &kxed_livecell_sdui::i18n::Builtin,
     ) -> Result<Self, I18nError> {
-        #[cfg(feature = "fly")]
-        let builtin = kxed_livecell_fly::i18n::catalog_builder()?;
-        #[cfg(not(feature = "fly"))]
-        let builtin = kxed_livecell_sdui::i18n::catalog_builder()?;
-        let catalog = builtin.override_sources(&messages.sources())?.build();
+        let catalog = component_catalog()?
+            .override_sources(&messages.sources())?
+            .build();
         Ok(self.with_catalog(catalog))
     }
 
@@ -134,6 +131,35 @@ impl LivecellPlugin {
         );
         routes
     }
+}
+
+#[cfg(feature = "fly")]
+fn component_catalog() -> Result<kxed_livecell::CatalogBuilder, I18nError> {
+    kxed_livecell_fly::i18n::catalog_builder()
+}
+
+#[cfg(all(feature = "sdui", not(feature = "fly")))]
+fn component_catalog() -> Result<kxed_livecell::CatalogBuilder, I18nError> {
+    kxed_livecell_sdui::i18n::catalog_builder()
+}
+
+/// 没有调用 `with_messages` 或 `with_catalog` 时装入的目录：开了 `sdui` 是组件库内置文案，否则为空。
+#[cfg(feature = "sdui")]
+pub(crate) fn default_catalog() -> Result<Catalog, I18nError> {
+    Ok(component_catalog()?.build())
+}
+
+#[cfg(not(feature = "sdui"))]
+pub(crate) fn default_catalog() -> Result<Catalog, I18nError> {
+    Ok(Catalog::empty())
+}
+
+/// 预检与 build 共用同一份报错，缺目录时写出补齐的接线。
+pub(crate) fn i18n_setup_error(error: I18nError) -> String {
+    if matches!(error, I18nError::MissingCatalog(_)) {
+        return format!("livecell.i18n: {error}; add its FTL with LivecellPlugin::with_messages, or put it in the catalog given to with_catalog");
+    }
+    format!("livecell.i18n: {error}")
 }
 
 impl Default for LivecellPlugin {

@@ -4,7 +4,7 @@ use kxed::plugins::livecell::fly::account::NewAccount;
 use kxed::plugins::livecell::fly::seaorm::account::{PasswordParams, TotpKey};
 use kxed::plugins::livecell::fly::seaorm::SeaOrmAccountService;
 use kxed::plugins::livecell::fly::{ResourceContract, ResourceErrorKind, ResourceOperation};
-use kxed::plugins::livecell::sdui::{Locale, TableQuery, Viewer};
+use kxed::plugins::livecell::sdui::{Language, Locale, TableQuery, Viewer};
 use kxed::plugins::livecell::FlyAccounts;
 use kxed::serde_json::{json, Value};
 use std::future::Future;
@@ -273,16 +273,16 @@ fn resubmitting_the_same_reference_returns_the_existing_order() {
 fn form_hints_state_the_enforced_limits_and_the_service_returns_every_failing_field() {
     use super::form::{draft, MAX_AMOUNT, MAX_REFERENCE_CHARS, MAX_TITLE_CHARS};
     use crate::i18n::MESSAGES;
-    let zh = Locale::parse("zh-CN").unwrap();
+    let zh = Language::new(Locale::parse("zh-CN").unwrap(), None);
     let limits = [
         ("order-reference-hint", MAX_REFERENCE_CHARS.to_string()),
         ("order-title-hint", MAX_TITLE_CHARS.to_string()),
         ("order-amount-hint", MAX_AMOUNT.to_string()),
         ("order-amount-invalid", MAX_AMOUNT.to_string()),
     ];
-    for locale in [Locale::en(), zh.clone()] {
+    for language in [Language::default(), zh.clone()] {
         for (key, limit) in &limits {
-            let message = MESSAGES.text(&locale, key);
+            let message = MESSAGES.text(&language, key);
             assert!(message.contains(limit.as_str()), "{key}: {message}");
         }
     }

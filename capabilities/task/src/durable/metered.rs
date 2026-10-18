@@ -53,12 +53,12 @@ impl TaskStore for MeteredStore {
     fn admit(&self, task: TaskAdmission) -> TaskFuture<'_, Result<TaskId, TaskStoreError>> {
         self.inner.admit(task)
     }
-    fn admit_within(
+    fn admit_by(
         &self,
         task: TaskAdmission,
         deadline: tokio::time::Instant,
     ) -> TaskFuture<'_, Result<TaskId, TaskStoreError>> {
-        self.inner.admit_within(task, deadline)
+        self.inner.admit_by(task, deadline)
     }
     fn health(&self) -> TaskFuture<'_, Result<(), TaskStoreError>> {
         self.inner.health()
@@ -113,7 +113,7 @@ impl TaskStore for MeteredStore {
     metered!(Finish, finish(lease: TaskLease, status: TaskStatus, result: Bytes, retention: Duration) -> bool);
     metered!(Finish, finish_with(lease: TaskLease, status: TaskStatus, result: Bytes, retention: Duration, followers: Vec<TaskAdmission>) -> bool);
     metered!(Cancel, cancel(id: TaskId, result: Bytes, retention: Duration, actor: Actor) -> Option<TaskStatus>);
-    metered!(Cancel, cancel_within(id: TaskId, result: Bytes, retention: Duration, actor: Actor, deadline: tokio::time::Instant) -> Option<TaskStatus>);
+    metered!(Cancel, cancel_by(id: TaskId, result: Bytes, retention: Duration, actor: Actor, deadline: tokio::time::Instant) -> Option<TaskStatus>);
     metered!(Release, release(lease: TaskLease) -> bool);
     metered!(Prune, prune(limit: usize, grace: Duration) -> u64);
     metered!(Checkpoint, hold_unexplained(lease: TaskLease) -> Option<u32>);

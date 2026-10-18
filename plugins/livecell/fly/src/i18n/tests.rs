@@ -1,6 +1,11 @@
 use super::*;
 use kxed_livecell_sdui::i18n::{message_keys, Builtin};
-use kxed_livecell_sdui::{Catalog, Locale, RenderCtx};
+use kxed_livecell_sdui::{Catalog, Language, Locale, RenderCtx};
+
+/// 不带应用目录的页面语言：只取内置目录。
+fn bare(tag: &str) -> Language {
+    Language::new(Locale::parse(tag).unwrap(), None)
+}
 
 /// 只装一种语言的目录：查不到的 key 没有英文可回退，必然计入 `missing_total`。
 fn assert_covers(locale: &str, source: &str, keys: &[String]) {
@@ -26,11 +31,11 @@ fn every_english_message_has_a_simplified_chinese_translation() {
 fn notifications_follow_the_mounted_locale() {
     let zh = Locale::parse("zh-CN").unwrap();
     let args = [("resource", MessageArg::from("订单"))];
-    assert_eq!(text(&zh, "fly-deleted", &args), "已删除订单");
+    assert_eq!(text(&bare("zh-CN"), "fly-deleted", &args), "已删除订单");
     let args = [("resource", MessageArg::from("Order"))];
-    assert_eq!(text(&Locale::en(), "fly-deleted", &args), "Order deleted");
+    assert_eq!(text(&bare("en"), "fly-deleted", &args), "Order deleted");
     let fr = Locale::parse("fr").unwrap();
-    assert_eq!(text(&fr, "fly-deleted", &args), "Order deleted");
+    assert_eq!(text(&bare("fr"), "fly-deleted", &args), "Order deleted");
 
     let app = catalog_builder()
         .unwrap()
@@ -46,7 +51,7 @@ fn notifications_follow_the_mounted_locale() {
 #[test]
 fn account_errors_have_a_translated_message_matching_their_english_display() {
     use crate::account::AccountError;
-    let zh = Locale::parse("zh-CN").unwrap();
+    let (en, zh) = (bare("en"), bare("zh-CN"));
     for error in [
         AccountError::InvalidCredentials,
         AccountError::SignedOut,
@@ -64,10 +69,7 @@ fn account_errors_have_a_translated_message_matching_their_english_display() {
         AccountError::Referenced,
         AccountError::WrongDatabase,
     ] {
-        assert_eq!(
-            text(&Locale::en(), error.message_key(), &[]),
-            error.to_string()
-        );
+        assert_eq!(text(&en, error.message_key(), &[]), error.to_string());
         let translated = text(&zh, error.message_key(), &[]);
         assert_ne!(translated, error.to_string());
         assert_ne!(translated, error.message_key());
@@ -82,7 +84,7 @@ fn account_errors_have_a_translated_message_matching_their_english_display() {
 fn built_in_resource_errors_keep_english_text_and_resolve_per_locale() {
     use crate::{ResourceAccess, ResourceError, ResourceErrorKind, ResourceOperation};
     use kxed_livecell_sdui::table::RecordError;
-    let zh = Locale::parse("zh-CN").unwrap();
+    let zh = bare("zh-CN");
     let denied = ResourceAccess::none()
         .require(ResourceOperation::View)
         .unwrap_err();
@@ -99,7 +101,7 @@ fn built_in_resource_errors_keep_english_text_and_resolve_per_locale() {
         denied.localized_message(&zh),
         "你没有查看或修改这类记录的权限，如需访问请联系管理员"
     );
-    assert_eq!(denied.localized_message(&Locale::en()), denied.message());
+    assert_eq!(denied.localized_message(&bare("en")), denied.message());
 
     let record = RecordError::from(denied.clone());
     assert!(record.is_forbidden());
@@ -130,7 +132,7 @@ fn application_errors_with_a_catalog_message_resolve_per_locale() {
         ])
         .unwrap()
     });
-    let zh = Locale::parse("zh-CN").unwrap();
+    let zh = bare("zh-CN");
     let missing = BuiltinMessage::new(orders, "order-missing");
     let error = ResourceError::translated(ResourceErrorKind::NotFound, missing);
     assert_eq!(error.message(), "Order not found");
@@ -139,8 +141,7 @@ fn application_errors_with_a_catalog_message_resolve_per_locale() {
         Some("order-missing")
     );
     assert_eq!(error.localized_message(&zh), "订单不存在");
-    let fr = Locale::parse("fr").unwrap();
-    assert_eq!(error.localized_message(&fr), "Order not found");
+    assert_eq!(error.localized_message(&bare("fr")), "Order not found");
     let built = ResourceError::not_found("Order not found").with_builtin_message(missing);
     assert_eq!(built, error);
     let record = RecordError::from(error);
@@ -148,14 +149,14 @@ fn application_errors_with_a_catalog_message_resolve_per_locale() {
     let back = ResourceError::from(record);
     assert_eq!(back.localized_message(&zh), "订单不存在");
     let page = kxed_livecell_sdui::ClosureCtx::empty()
-        .localized(RenderCtx::new("p", 0).with_locale(&zh, None));
+        .localized(RenderCtx::new("p", 0).with_locale(zh.locale(), None));
     assert_eq!(back.localized_message(&page), "订单不存在");
 }
 
 #[test]
 fn generic_operation_errors_keep_their_kind_and_translate() {
     use crate::{ResourceError, ResourceErrorKind};
-    let zh = Locale::parse("zh-CN").unwrap();
+    let zh = bare("zh-CN");
     for kind in [
         ResourceErrorKind::NotFound,
         ResourceErrorKind::Denied,
@@ -170,7 +171,7 @@ fn generic_operation_errors_keep_their_kind_and_translate() {
             .map(|message| message.key())
             .unwrap();
         assert_eq!(error.kind(), kind);
-        assert_eq!(error.message(), text(&Locale::en(), key, &[]));
+        assert_eq!(error.message(), text(&bare("en"), key, &[]));
         let translated = error.localized_message(&zh);
         assert_ne!(translated, key, "{kind:?}");
         assert_ne!(translated, error.message(), "{kind:?}");

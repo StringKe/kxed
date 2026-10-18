@@ -117,7 +117,7 @@ fn code_entries_keep_whitespace_and_still_escape_the_record() {
         json!({"snippet": "<script>\n  alert(1)", "blank": null}),
         |infolist| {
             infolist
-                .entry(CodeEntry::make("snippet").language("html"))
+                .entry(CodeEntry::make("snippet").syntax("html"))
                 .entry(CodeEntry::make("blank").placeholder("--"))
         },
     );

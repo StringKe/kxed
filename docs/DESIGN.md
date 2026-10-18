@@ -680,7 +680,7 @@ root admission 冻结一个绝对 execution deadline。At、After 与 Cron 的�
 
 `TaskCtx` 的方法与幂等 key 的 scope、冲突规则见 [SPEC 7.4](SPEC.md#74-deadlineretry-和幂等)。`delivery_key()` 不返回 `Option`：提交带了键就是它，否则由 TaskId 派生，同一条记录的每次 attempt 拿到同一个值。
 
-内存 ledger 的作用域是提交进程加 result TTL，不跨进程去重，因此 N>1 下同一个 key 在两个进程上分别提交会各自创建一个 Task。它也不为数据库、HTTP 或其他外部副作用提供 exactly-once。默认持久服务在共享存储中完成接纳和任务去重；SQL 存储下 `ctx.submit(task).within(&txn)` 把接纳写进调用方的 sea-orm 事务，接纳与业务写入同成同败（实现是 `SqlTaskStore::admit_in`，记录在调用方事务提交后才对领取可见）。写入前比较一次调用方连接与 store 的库身份，而不是只看被拒语句的错误码：表名不带库限定，另一个库里残留同名 Task 表时插入照样成功，记录却落在没有进程领取的库里；代价是每次 `.within` 多一条查询，SQLite 上接纳因此先读后写，业务事务要以 IMMEDIATE 开始（`BeginWrite::begin_write`）。业务外部副作用仍需要 ledger 或条件写。
+内存 ledger 的作用域是提交进程加 result TTL，不跨进程去重，因此 N>1 下同一个 key 在两个进程上分别提交会各自创建一个 Task。它也不为数据库、HTTP 或其他外部副作用提供 exactly-once。默认持久服务在共享存储中完成接纳和任务去重；SQL 存储下 `ctx.submit(task).within(&txn)` 把接纳写进调用方的 sea-orm 事务，接纳与业务写入同成同败（实现是 `SqlTaskStore::admit_within`，记录在调用方事务提交后才对领取可见）。写入前比较一次调用方连接与 store 的库身份，而不是只看被拒语句的错误码：表名不带库限定，另一个库里残留同名 Task 表时插入照样成功，记录却落在没有进程领取的库里；代价是每次 `.within` 多一条查询，SQLite 上接纳因此先读后写，业务事务要以 IMMEDIATE 开始（`BeginWrite::begin_write`）。业务外部副作用仍需要 ledger 或条件写。
 
 一次性 root 可以把 absolute deadline 或 relative execution timeout 冻结为 absolute deadline。Cron schedule 只接受 relative timeout，并拒绝 absolute deadline 与进程内 linked cancellation；每个 occurrence 在 ready admission 时生成自己的 deadline。`TaskCtx::origin()` 返回 `TaskOrigin::Instance` 或 `TaskOrigin::Cron`，不暴露 coordinator、NodeId 或 Fabric route。
 

@@ -7,6 +7,7 @@ use super::nested::{Collector, PathSink};
 use crate::{Catalog, Locale, MessageArg, PageLanguage, RenderCtx, RenderOperation, Text, Viewer};
 use serde_json::Value;
 use std::collections::BTreeMap;
+use std::sync::OnceLock;
 
 /// 闭包求值时看到的字段上下文。`value` 先求值，随后 chrome 能读到 `state`。
 #[derive(Clone, Copy)]
@@ -22,7 +23,8 @@ pub struct ClosureCtx<'a> {
     restore: bool,
     collector: Option<&'a Collector>,
     paths: Option<&'a PathSink>,
-    text: RenderCtx<'a>,
+    locale: Option<&'a Locale>,
+    catalog: Option<&'a Catalog>,
 }
 
 impl<'a> ClosureCtx<'a> {
@@ -39,7 +41,8 @@ impl<'a> ClosureCtx<'a> {
             restore: false,
             collector: None,
             paths: None,
-            text: RenderCtx::new("", 0),
+            locale: None,
+            catalog: None,
         }
     }
 
@@ -56,7 +59,8 @@ impl<'a> ClosureCtx<'a> {
             restore: false,
             collector: None,
             paths: None,
-            text: RenderCtx::new("", 0),
+            locale: None,
+            catalog: None,
         }
     }
 
@@ -77,7 +81,8 @@ impl<'a> ClosureCtx<'a> {
             restore: false,
             collector: None,
             paths: None,
-            text: RenderCtx::new("", 0),
+            locale: None,
+            catalog: None,
         }
     }
 
@@ -100,7 +105,8 @@ impl<'a> ClosureCtx<'a> {
             restore,
             collector: None,
             paths: None,
-            text: RenderCtx::new("", 0),
+            locale: None,
+            catalog: None,
         }
     }
 
@@ -121,7 +127,8 @@ impl<'a> ClosureCtx<'a> {
             restore: self.restore,
             collector: self.collector,
             paths: self.paths,
-            text: self.text,
+            locale: self.locale,
+            catalog: self.catalog,
         }
     }
 
@@ -140,28 +147,39 @@ impl<'a> ClosureCtx<'a> {
             restore: self.restore,
             collector: self.collector,
             paths: self.paths,
-            text: self.text,
+            locale: self.locale,
+            catalog: self.catalog,
         }
     }
 
     /// 带上 render 的语言与目录：本上下文求值的文案按该 page 的 locale 解析。
-    pub const fn localized(mut self, ctx: RenderCtx<'a>) -> Self {
-        self.text = ctx;
+    pub fn localized(self, ctx: RenderCtx<'a>) -> Self {
+        self.with_language(ctx.locale(), ctx.catalog())
+    }
+
+    pub(crate) const fn with_language(
+        mut self,
+        locale: &'a Locale,
+        catalog: Option<&'a Catalog>,
+    ) -> Self {
+        self.locale = Some(locale);
+        self.catalog = catalog;
         self
     }
 
     /// 本 page 的语言；脱离 runtime 的直接渲染为 `en`。
     pub fn locale(&self) -> &'a Locale {
-        self.text.locale()
+        static EN: OnceLock<Locale> = OnceLock::new();
+        self.locale.unwrap_or_else(|| EN.get_or_init(Locale::en))
     }
 
     /// 应用目录里的文案，规则同 `RenderCtx::t`。
     pub fn t(&self, key: &str) -> String {
-        self.text.t(key)
+        self.t_with(key, &[])
     }
 
     pub fn t_with(&self, key: &str, args: &[(&str, MessageArg)]) -> String {
-        self.text.t_with(key, args)
+        crate::i18n::app_text(self, key, args)
     }
 
     /// `Text::msg` 先认 SDUI 内置 key，其余交给应用目录。
@@ -177,7 +195,7 @@ impl<'a> ClosureCtx<'a> {
     }
 
     pub(crate) fn sdui_with(&self, key: &str, args: &[(&str, MessageArg)]) -> String {
-        crate::i18n::builtin().text_with(&self.text, key, args)
+        crate::i18n::builtin().text_with(self, key, args)
     }
 
     pub const fn name(&self) -> &'a str {
@@ -242,7 +260,8 @@ impl<'a> ClosureCtx<'a> {
             restore: self.restore,
             collector: self.collector,
             paths: self.paths,
-            text: self.text,
+            locale: self.locale,
+            catalog: self.catalog,
         }
     }
 
@@ -296,11 +315,11 @@ impl<'a> ClosureCtx<'a> {
 
 impl PageLanguage for ClosureCtx<'_> {
     fn locale(&self) -> &Locale {
-        self.text.locale()
+        ClosureCtx::locale(self)
     }
 
     fn catalog(&self) -> Option<&Catalog> {
-        self.text.catalog()
+        self.catalog
     }
 }
 

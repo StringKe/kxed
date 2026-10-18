@@ -2,7 +2,7 @@ use super::{routes, Entry, Panel, Visibility};
 use crate::{
     CreatePage, EditPage, ListPage, ResourceContract, ResourceOperation, ResourceRoutes, ViewPage,
 };
-use kxed_livecell_sdui::{ComponentBox, LiveError, Locale};
+use kxed_livecell_sdui::{ComponentBox, LiveError, MountCtx};
 use std::sync::Arc;
 
 #[derive(Clone, Copy)]
@@ -35,7 +35,7 @@ impl Panel {
                 }
             })
         });
-        let label: super::Label = Arc::new(|locale: &Locale| R::localized_plural_label(locale));
+        let label: super::Label = Arc::new(|ctx: &MountCtx<'_>| R::localized_plural_label(ctx));
         for (kind, path) in [
             (PageKind::List, routes.index_pattern()),
             (PageKind::Create, routes.create_pattern()),

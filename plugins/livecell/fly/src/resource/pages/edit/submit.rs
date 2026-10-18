@@ -24,7 +24,7 @@ impl<R: ResourceContract> EditPage<R> {
                 merge_saved(&mut self.record, data);
                 // 保存后的记录就是新的基准，离开守卫随之解除。
                 self.form.fill(self.record.clone());
-                let resource = R::localized_label(ctx.locale()).into();
+                let resource = R::localized_label(&*ctx).into();
                 let saved = i18n::text(&*ctx, "fly-saved", &[("resource", resource)]);
                 ctx.notify("success", saved);
             }
@@ -44,7 +44,7 @@ impl<R: ResourceContract> EditPage<R> {
         let outcome = self.resource.delete(ctx.viewer(), &id).await;
         match outcome {
             Ok(()) => {
-                let resource = R::localized_label(ctx.locale()).into();
+                let resource = R::localized_label(&*ctx).into();
                 let deleted = i18n::text(&*ctx, "fly-deleted", &[("resource", resource)]);
                 ctx.notify("success", deleted);
                 ctx.navigate(self.routes.index());

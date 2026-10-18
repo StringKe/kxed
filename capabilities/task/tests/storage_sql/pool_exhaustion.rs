@@ -44,11 +44,11 @@ async fn admission_and_cancel_expiring_while_waiting_for_a_pool_connection_are_o
     let held = database.begin().await.unwrap();
     let deadline = || tokio::time::Instant::now() + Duration::from_millis(200);
     let queued = admission();
-    let admit = store.admit_within(queued.clone(), deadline()).await;
+    let admit = store.admit_by(queued.clone(), deadline()).await;
     assert_eq!(admit, Err(TaskStoreError::Overloaded));
     let retention = Duration::from_secs(60);
     let result = "cancelled".into();
-    let cancel = store.cancel_within(admitted, result, retention, Actor::system(), deadline());
+    let cancel = store.cancel_by(admitted, result, retention, Actor::system(), deadline());
     assert_eq!(cancel.await, Err(TaskStoreError::Overloaded));
     held.rollback().await.unwrap();
     assert!(store.get(queued.id).await.unwrap().is_none());
@@ -89,7 +89,7 @@ async fn lease_renewals_meet_control_timeout_under_an_admission_flood() {
             tokio::spawn(async move {
                 while Instant::now() < stop {
                     let deadline = Instant::now() + FLOOD_ADMISSION_DEADLINE;
-                    let admitted = store.admit_within(blocked.clone(), deadline).await;
+                    let admitted = store.admit_by(blocked.clone(), deadline).await;
                     assert!(
                         matches!(
                             admitted,

@@ -13,8 +13,8 @@ pub use topbar::{TopbarCtx, MENU_TENANT_LIMIT};
 use access::ErasedPanelAccess;
 
 use kxed_livecell_sdui::{
-    Brand, ComponentBox, Html, LiveComponent, LiveResult, LivecellRuntime, Locale, MountCtx,
-    MountError, RenderCtx, Viewer,
+    Brand, ComponentBox, Html, LiveComponent, LiveResult, LivecellRuntime, MountCtx, MountError,
+    RenderCtx, Viewer,
 };
 use std::sync::Arc;
 
@@ -25,7 +25,7 @@ type Visibility = Arc<
         + Sync,
 >;
 type TopbarItem = Arc<dyn Fn(&RenderCtx<'_>, &TopbarCtx<'_>) -> Html + Send + Sync>;
-type Label = Arc<dyn Fn(&Locale) -> String + Send + Sync>;
+type Label = Arc<dyn Fn(&MountCtx<'_>) -> String + Send + Sync>;
 
 #[derive(Clone)]
 struct Entry {
@@ -118,7 +118,7 @@ impl Panel {
         let label: String = label.into();
         self.shared.entries.push(Entry {
             path: routes::join(&self.base, path.as_ref()),
-            label: Some(Arc::new(move |_: &Locale| label.clone())),
+            label: Some(Arc::new(move |_: &MountCtx<'_>| label.clone())),
             factory: Arc::new(move |_| Ok(ComponentBox::new(factory()))),
             visible: None,
         });

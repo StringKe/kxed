@@ -114,6 +114,7 @@ pub use notify::LivecellFanout;
 
 pub(crate) use assembly::{as_viewer, guard_viewer, identity_unavailable, page_guard};
 use assembly::{guard_mesh_topology, installed_mesh, validate_cross_limits, validate_endpoint};
+use builder::{default_catalog, i18n_setup_error};
 pub(crate) use commands::{handle_detached, remount_detached, CommandTasks};
 use error_response::{reject_app_error, runtime_app_error, runtime_error_response};
 
@@ -180,13 +181,16 @@ impl Plugin for LivecellPlugin {
             .i18n()
             .locales()
             .map_err(|error| error.to_string())?;
-        let empty = Catalog::empty();
-        kxed_livecell::i18n::check_setup(
-            self.catalog.as_ref().unwrap_or(&empty),
-            &default_locale,
-            &supported,
-        )
-        .map_err(|error| format!("livecell.i18n: {error}"))?;
+        let fallback;
+        let catalog = match &self.catalog {
+            Some(catalog) => catalog,
+            None => {
+                fallback = default_catalog().map_err(i18n_setup_error)?;
+                &fallback
+            }
+        };
+        kxed_livecell::i18n::check_setup(catalog, &default_locale, &supported)
+            .map_err(i18n_setup_error)?;
         validate_cross_limits(
             &section,
             &self.runtime.config(),
@@ -201,10 +205,13 @@ impl Plugin for LivecellPlugin {
             .i18n()
             .locales()
             .map_err(|error| error.to_string())?;
-        let catalog = self.catalog.take().unwrap_or_else(Catalog::empty);
+        let catalog = match self.catalog.take() {
+            Some(catalog) => catalog,
+            None => default_catalog().map_err(i18n_setup_error)?,
+        };
         self.runtime
             .i18n(catalog, default_locale, supported)
-            .map_err(|error| format!("livecell.i18n: {error}"))?;
+            .map_err(i18n_setup_error)?;
         // 资产覆盖与前缀必须在 build 期落地：start 期 layout 会被 clone 进
         // LivecellForward 与 http::router，晚一步两者都拿不到。
         assets::install(&mut self.layout, section.assets())?;

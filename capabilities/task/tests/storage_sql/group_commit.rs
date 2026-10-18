@@ -235,7 +235,7 @@ async fn an_admit_expiring_before_its_batch_starts_is_overloaded_and_never_writt
     tokio::time::sleep(SETTLE).await;
     let task = admission();
     let deadline = Instant::now() + Duration::from_millis(200);
-    let admitted = store.admit_within(task.clone(), deadline).await;
+    let admitted = store.admit_by(task.clone(), deadline).await;
     held.rollback().await.unwrap();
     assert_eq!(stalled.await.unwrap(), Ok(true));
     let barrier = store.admit(admission()).await.unwrap();

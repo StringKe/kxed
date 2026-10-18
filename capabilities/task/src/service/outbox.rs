@@ -19,7 +19,7 @@ impl TaskService {
 
     /// `Submit::within` 的入口：在调用方的 sea-orm 事务里接纳，事务回滚则记录不存在，提交后才会被领取。
     /// 事务必须开在 Task 存储所在的同一数据库与 schema 上；handler 的外部副作用仍需幂等。
-    pub(crate) async fn admit_in<T: TaskSpec, C: sea_orm::ConnectionTrait>(
+    pub(crate) async fn admit_within<T: TaskSpec, C: sea_orm::ConnectionTrait>(
         &self,
         connection: &C,
         task: T,
@@ -50,7 +50,7 @@ impl TaskService {
             .map_err(|error| self.fail(error))?;
         let due = admission.due_unix_millis;
         let id = store
-            .admit_in(connection, admission)
+            .admit_within(connection, admission)
             .await
             .map_err(|error| {
                 self.fail(match error {

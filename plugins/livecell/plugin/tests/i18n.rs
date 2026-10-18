@@ -151,8 +151,18 @@ fn the_config_check_rejects_a_locale_without_a_catalog() {
         "{error}"
     );
     let bare = LivecellPlugin::new().page("/hello", || Greeting).unwrap();
-    assert!(bare.check_config(&probe(json!(["en", "zh-CN"]))).is_err());
     assert!(bare.check_config(&probe(json!(["en"]))).is_ok());
+    let missing = bare
+        .check_config(&probe(json!(["en", "fr"])))
+        .expect_err("fr has no catalog")
+        .to_string();
+    assert!(missing.contains("with_messages"), "{missing}");
+    // 开了 sdui 的 plugin 不接线也装组件库内置的 en 与 zh-CN。
+    let builtin = bare
+        .check_config(&probe(json!(["en", "zh-CN"])))
+        .err()
+        .map(|error| error.to_string());
+    assert_eq!(builtin.is_none(), cfg!(feature = "sdui"), "{builtin:?}");
 }
 
 /// 预检拒绝的同一份配置让启动按配置错误失败。

@@ -14,8 +14,8 @@ use kxed::plugins::livecell::fly::{
     ResourceAccess, ResourceContract, ResourceError, ResourceErrorKind, ResourceOperation,
 };
 use kxed::plugins::livecell::sdui::{
-    cell_text, record_loader, Infolist, Locale, Record, RecordError, RecordPage, Records, Schema,
-    Table, TableQuery, TableState, TextColumn, TextEntry, Viewer,
+    cell_text, record_loader, Infolist, PageLanguage, Record, RecordError, RecordPage, Records,
+    Schema, Table, TableQuery, TableState, TextColumn, TextEntry, Viewer,
 };
 use kxed::plugins::livecell::FlyAccounts;
 use kxed::serde_json::{json, Value};
@@ -95,15 +95,15 @@ impl ResourceContract for Orders {
         "Orders".to_owned()
     }
 
-    fn localized_label(locale: &Locale) -> String {
-        MESSAGES.text(locale, "order-label")
+    fn localized_label(page: &impl PageLanguage) -> String {
+        MESSAGES.text(page, "order-label")
     }
 
-    fn localized_plural_label(locale: &Locale) -> String {
-        MESSAGES.text(locale, "order-plural-label")
+    fn localized_plural_label(page: &impl PageLanguage) -> String {
+        MESSAGES.text(page, "order-plural-label")
     }
 
-    fn record_label(record: &Value, _locale: &Locale) -> String {
+    fn record_label(record: &Value, _page: &impl PageLanguage) -> String {
         cell_text(record.get("reference"))
     }
 

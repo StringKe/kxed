@@ -8,7 +8,7 @@ use crate::{Html, HtmlButton, HtmlCode, HtmlDiv, HtmlPre, ToHtml};
 pub struct Code {
     text: Closure<String>,
     block: bool,
-    language: Option<Closure<String>>,
+    syntax: Option<Closure<String>>,
     copyable: bool,
     copy_label: Closure<String>,
 }
@@ -26,15 +26,15 @@ impl Code {
         Self {
             text: text.into_closure(),
             block,
-            language: None,
+            syntax: None,
             copyable: false,
             copy_label: crate::i18n::msg("sdui-copy"),
         }
     }
 
-    /// 语言标记写成 `data-language`，只在块形态生效，schema 层不自带高亮。
-    pub fn language(mut self, language: impl IntoClosure<String>) -> Self {
-        self.language = Some(language.into_closure());
+    /// 代码语法名写成 `data-language`（高亮器的通行属性），只在块形态生效，schema 层不自带高亮。
+    pub fn syntax(mut self, syntax: impl IntoClosure<String>) -> Self {
+        self.syntax = Some(syntax.into_closure());
         self
     }
 
@@ -74,10 +74,10 @@ impl SchemaComponent for Code {
                 .style(display_style());
         }
         let mut pre = HtmlPre::new().class("kxed-code-pre");
-        if let Some(language) = &self.language {
-            let language = language.get(context);
-            if !language.is_empty() {
-                pre = pre.data("language", language);
+        if let Some(syntax) = &self.syntax {
+            let syntax = syntax.get(context);
+            if !syntax.is_empty() {
+                pre = pre.data("language", syntax);
             }
         }
         let body = pre.child(HtmlCode::new().child(Html::text(&text)).to_html());

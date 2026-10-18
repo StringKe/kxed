@@ -44,7 +44,7 @@ pub(super) async fn admit(
         Err(TaskSubmitError::AdmissionTimeout)
     } else {
         store
-            .admit_within(admission, deadline)
+            .admit_by(admission, deadline)
             .await
             .map_err(|error| match error {
                 TaskStoreError::IdempotencyConflict => TaskSubmitError::IdempotencyConflict,

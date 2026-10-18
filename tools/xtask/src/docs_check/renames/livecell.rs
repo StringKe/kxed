@@ -148,4 +148,8 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("kxed_livecell_sdui::i18n::catalog()", "kxed_livecell_sdui::i18n::catalog_builder()", "livecell-page-language"),
     ("kxed_livecell_fly::i18n::catalog()", "kxed_livecell_fly::i18n::catalog_builder()", "livecell-page-language"),
     ("fly::i18n::catalog()", "fly::i18n::catalog_builder()", "livecell-page-language"),
+    ("CodeLanguage", "CodeSyntax", "livecell-language-carrier"),
+    ("CodeEditor::language", "CodeEditor::syntax", "livecell-language-carrier"),
+    ("CodeEntry::language", "CodeEntry::syntax", "livecell-language-carrier"),
+    ("Code::language", "Code::syntax", "livecell-language-carrier"),
 ];

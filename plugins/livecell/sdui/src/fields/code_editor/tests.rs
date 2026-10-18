@@ -1,4 +1,4 @@
-use super::{CodeEditor, CodeLanguage};
+use super::{CodeEditor, CodeSyntax};
 
 fn descriptors(html: &crate::Html) -> String {
     format!("{:?}", html.assets().descriptors())
@@ -7,7 +7,7 @@ fn descriptors(html: &crate::Html) -> String {
 #[test]
 fn code_editor_stacks_the_highlight_layer_under_the_textarea() {
     let html = CodeEditor::make("snippet")
-        .language(CodeLanguage::Rust)
+        .syntax(CodeSyntax::Rust)
         .value("fn main() {}")
         .line_numbers()
         .render();
@@ -50,7 +50,7 @@ fn the_textarea_is_named_by_a_label_even_without_an_explicit_one() {
 fn only_the_selected_language_component_is_loaded() {
     let rust = descriptors(
         &CodeEditor::make("snippet")
-            .language(CodeLanguage::Rust)
+            .syntax(CodeSyntax::Rust)
             .render(),
     );
     assert!(!rust.contains("prism-python"));
@@ -63,7 +63,7 @@ fn only_the_selected_language_component_is_loaded() {
     assert!(plain.into_string().contains("class=\"language-none\""));
 
     let markup = CodeEditor::make("snippet")
-        .language(CodeLanguage::JavaScript)
+        .syntax(CodeSyntax::JavaScript)
         .render()
         .into_string();
     assert!(markup.contains("class=\"language-javascript\""));
@@ -163,11 +163,7 @@ fn asset_keys(html: &crate::Html) -> Vec<String> {
 
 #[test]
 fn prism_core_is_registered_before_the_language_component() {
-    let keys = asset_keys(
-        &CodeEditor::make("snippet")
-            .language(CodeLanguage::Sql)
-            .render(),
-    );
+    let keys = asset_keys(&CodeEditor::make("snippet").syntax(CodeSyntax::Sql).render());
     let core = keys
         .iter()
         .position(|key| key.contains("vendor/prism.min.js"))
@@ -181,16 +177,16 @@ fn prism_core_is_registered_before_the_language_component() {
 
 #[test]
 fn every_vendored_grammar_brings_its_own_component_and_class() {
-    for (language, token) in [
-        (CodeLanguage::Rust, "rust"),
-        (CodeLanguage::Json, "json"),
-        (CodeLanguage::Bash, "bash"),
-        (CodeLanguage::Sql, "sql"),
-        (CodeLanguage::Python, "python"),
-        (CodeLanguage::Yaml, "yaml"),
-        (CodeLanguage::Toml, "toml"),
+    for (syntax, token) in [
+        (CodeSyntax::Rust, "rust"),
+        (CodeSyntax::Json, "json"),
+        (CodeSyntax::Bash, "bash"),
+        (CodeSyntax::Sql, "sql"),
+        (CodeSyntax::Python, "python"),
+        (CodeSyntax::Yaml, "yaml"),
+        (CodeSyntax::Toml, "toml"),
     ] {
-        let html = CodeEditor::make("snippet").language(language).render();
+        let html = CodeEditor::make("snippet").syntax(syntax).render();
         let keys = asset_keys(&html);
         let component = format!("vendor/prism-{token}.min.js");
         assert!(
@@ -207,13 +203,13 @@ fn every_vendored_grammar_brings_its_own_component_and_class() {
 
 #[test]
 fn grammars_that_ship_inside_the_core_add_no_component_file() {
-    for (language, token) in [
-        (CodeLanguage::Markup, "markup"),
-        (CodeLanguage::Css, "css"),
-        (CodeLanguage::Clike, "clike"),
-        (CodeLanguage::JavaScript, "javascript"),
+    for (syntax, token) in [
+        (CodeSyntax::Markup, "markup"),
+        (CodeSyntax::Css, "css"),
+        (CodeSyntax::Clike, "clike"),
+        (CodeSyntax::JavaScript, "javascript"),
     ] {
-        let html = CodeEditor::make("snippet").language(language).render();
+        let html = CodeEditor::make("snippet").syntax(syntax).render();
         let keys = asset_keys(&html);
         assert!(
             !keys.iter().any(|key| key.contains("vendor/prism-")),

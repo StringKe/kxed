@@ -10,9 +10,7 @@ use super::{
 };
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
-use kxed_livecell::{
-    Catalog, DocumentError, LivecellRuntime, MountError, RenderCtx, RuntimeError, Viewer,
-};
+use kxed_livecell::{Catalog, DocumentError, LivecellRuntime, MountError, RuntimeError, Viewer};
 use std::sync::LazyLock;
 
 /// 结果页的出口：`home` 是站点或 Panel 首页；`account` 只在注册了 Fly 账户路由、且路径写的是别的租户时给出，用于换租户；
@@ -99,8 +97,9 @@ impl FirstScreen<'_> {
     }
 
     fn page(&self, status: StatusCode, message: Option<&str>) -> Response {
-        let locale = crate::locale::negotiate(self.runtime, self.headers);
-        let language = RenderCtx::new("", 0).with_locale(&locale, self.runtime.catalog());
+        let language = self
+            .runtime
+            .language(crate::locale::negotiate(self.runtime, self.headers));
         let t = |key: &str| kxed_livecell::i18n::builtin_text(&language, words(), key, &[]);
         let (title, detail) = match status {
             StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => (
@@ -143,7 +142,13 @@ impl FirstScreen<'_> {
                 label: t(key),
             })
             .collect();
-        let html = super::result::document(&locale.to_string(), status, &title, &detail, &exits);
+        let html = super::result::document(
+            &language.locale().to_string(),
+            status,
+            &title,
+            &detail,
+            &exits,
+        );
         let mut response = crate::session_cookie::page_response(html, None);
         *response.status_mut() = status;
         response

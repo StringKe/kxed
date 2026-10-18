@@ -3,7 +3,7 @@
 
 use kxed::plugins::livecell::elements::{HtmlButton, HtmlH1, HtmlP, HtmlSection, ToHtml};
 use kxed::plugins::livecell::sdui::{
-    CodeEditor, CodeLanguage, ComponentEvent, EventCtx, Html, LiveComponent, LiveError, LiveResult,
+    CodeEditor, CodeSyntax, ComponentEvent, EventCtx, Html, LiveComponent, LiveError, LiveResult,
     MarkdownEditor, RenderCtx, RichText, RichTextTool, Rule, SchemaRender, Validator,
 };
 use kxed::serde_json;
@@ -31,7 +31,7 @@ fn body() -> RichText {
 fn snippet() -> CodeEditor {
     CodeEditor::make("snippet")
         .label("Snippet")
-        .language(CodeLanguage::Rust)
+        .syntax(CodeSyntax::Rust)
         .line_numbers()
         .rows(6u16)
         .value("fn main() {\n    println!(\"kxed\");\n}")
