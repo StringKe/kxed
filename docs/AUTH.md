@@ -52,7 +52,7 @@ let plugin = AuthPlugin::new()
 
 默认 guard 由 `auth.default_guard` 命名，默认 `user`。每个 guard 有自己的 AuthStore、validator 与认证配置。`auth.guards.<guard>.stateful` 整体覆盖 `auth.stateful`，未写的 guard 沿用 `auth.stateful`。多个 guard 共用一个 SQL 数据库时各用不同 namespace；一个 guard 读到另一个 guard 签发的记录时返回 `Unavailable`。
 
-`AuthGuards` 发布到 `AppState`，`get(guard)` 返回该 guard 的 `AuthSessions`；handler 写 `ctx.auth_sessions_of(guard)?`，guard 未声明或没有认证记录存储时 500 `auth_store_not_registered`，`ctx.auth_sessions()?` 是缺省 guard 的同一句柄。`auth.guards`、`auth.guard_paths`、`auth.jwt.guard` 或 `auth.jwt.keys[].guard` 引用了代码中没有声明的 guard 时启动失败。
+`AuthGuards` 发布到 `AppState`，`get(guard)` 返回该 guard 的 `AuthSessions`；handler 写 `ctx.auth_sessions_of(guard)?`，guard 未声明或没有认证记录存储时 500 `auth_store_not_registered`，`ctx.auth_sessions()?` 是缺省 guard 的同一句柄。两步登录与 TOTP 管理同样成对：`ctx.two_factor_login_of(guard)?` 与 `ctx.totp_setup_of(guard, accounts)?` 按这个 guard 区分 challenge、setup token 用途与失败计数，错误与 `auth_sessions_of` 相同；`with_accounts()` 的账户表只挂在缺省 guard 上。`auth.guards`、`auth.guard_paths`、`auth.jwt.guard` 或 `auth.jwt.keys[].guard` 引用了代码中没有声明的 guard 时启动失败。
 
 一个请求可以同时携带多个 guard 的身份：
 
@@ -235,7 +235,7 @@ App::new()
 
 登录页自动按精确路径登记为匿名。AuthPlugin 在 `check_config` 里经 `ProcessLocalProbe::published` 读出 plugin 发布的登记，与应用登记的登录页一起按 guard 解析，启动封存用同一个判定，下面四种情况在 `config check` 与启动报同一个配置错误：登录页不是路径规则；与 `auth.required_paths` 的某一条同名；登记给未声明的 guard；同一 guard 有两个不同的登录页（含经 `None` 与显式名各登记一页）。plugin 不必为登录页写自己的预检。`FlyAccountPlugin` 发布账户所属 guard 的 `{base}/login`；`FlyAccountPlugin::database` 自己声明账户 guard，不会落到未声明的那一条。
 
-登录后回原页对应 Laravel 的 `redirect()->intended()`，由认证层记录：请求路径恰好是某个 guard 的登录页、方法是 GET、不带 bearer token、这个 guard 尚未登录且请求带 session 时，认证层把查询参数 `return_to` 校验后按 guard 写进 session，不带或不合格时删掉这个 guard 上一次留下的值，写 session 失败时回 503 `authentication_unavailable`；登录 POST 在 `login` 之后用同一个 guard 的 `take_intended(&session)` 取出并删除，取出时按同一规则再校验一次。校验是 `return_path(raw, account_routes)`：先过 `local_return_path`，再排除登录页本身与 `with_account_routes` 登记的账户路由和段边界下的子路径。原地址按 guard 存，另一个 guard 的登录取不到也删不掉它；`login` 清空 session 里的匿名数据，本 guard 的原地址是唯一随登录保留的一项，退出清空 session 时它随之删除。Fly 登录页走同一条路，账户路由是 `{base}`，挑战前的退出会清空 session，它在退出前取出并随待完成挑战保存。
+登录后回原页对应 Laravel 的 `redirect()->intended()`，由认证层记录：请求路径恰好是某个 guard 的登录页、方法是 GET、不带 bearer token、这个 guard 尚未登录且请求带 session 时，认证层把查询参数 `return_to` 校验后按 guard 写进 session，不带或不合格时删掉这个 guard 上一次留下的值；只在存下的值要变时写 session，没有 cookie 又没有要记的地址时不新建记录，同一个地址再打开不重写，写 session 失败时回 503 `authentication_unavailable`；登录 POST 在 `login` 之后用同一个 guard 的 `take_intended(&session)` 取出并删除，取出时按同一规则再校验一次。校验是 `return_path(raw, account_routes)`：先过 `local_return_path`，再排除登录页本身与 `with_account_routes` 登记的账户路由和段边界下的子路径。原地址按 guard 存，另一个 guard 的登录取不到也删不掉它；`login` 清空 session 里的匿名数据，本 guard 的原地址是唯一随登录保留的一项，退出清空 session 时它随之删除。Fly 登录页走同一条路，账户路由是 `{base}`，挑战前的退出会清空 session，它在退出前取出并随待完成挑战保存。
 
 Livecell 首屏结果页在未登录访客被拒时按本页 primary guard 的登录页给出「Sign in to continue」，地址由 `login_url(login, target)` 拼出，与认证层的 302 同一形状；这个 guard 没有登录页时不给登录出口。
 
@@ -448,9 +448,9 @@ cookie 登录要求 `HttpOnly` 和 path `/`，生产环境启用 `Secure`。使�
 
 `with_accounts()` 账户表的 `login` 按 Fly 的（用户名, 来源）、来源、账户三维做法自带计数，与两步登录用同一个限流器；每次登录在查库之前原子地占一次来源额度 `SOURCE_QUOTA`，同一来源 60 秒内没成功的尝试满 20 次后查库之前就 429，并发请求也越不过这个数，成功的登录退回占的这一次。硬性额度是 `LOGIN_QUOTA`，按 guard、规整后的用户名与 `ClientIp` 来源（IPv6 按 /64）计，每分钟补 5 次、最多连续 5 次，满额 429 `rate_limited`；账户维度的 `ACCOUNT_LOGIN_QUOTA`（300 秒 50 次）满额后每个来源每 300 秒仍放行一次，并计入 `kxed_auth_login_limit_saturation_total{limit="account"}`；成功清零这两份计数。不存在的用户名只计入来源共用的一份 5 次额度。来源与路径的分档仍由应用在 `security.rate_limit.routes` 给登录与注册入口配，键的构成与剩余风险见 [auth README 的 SeaORM 账户表](../plugins/auth/README.md#seaorm-账户表)。
 
-非 Fly 应用用 `TotpSecret`（RFC 6238，HMAC-SHA1、30 秒、6 位，`verify(code, now, last_step)` 前后各容忍一步，只接受晚于上次成功 step 的码）与 `recovery_codes`、`hash_recovery_code`、`verify_recovery_code` 做两步验证。JSON 两步登录用 `ctx.two_factor_login()?`：密码通过后 `challenge` 给出 `app.key` 签名的 5 分钟 challenge（不进认证存储，bearer 认证不认它），第二步 `open` 还原待验证的登录，`verify(&accounts, code)` 验过才交出要签发的 `AuthPrincipal`，写法见 [auth README](../plugins/auth/README.md#json-两步登录)。
+非 Fly 应用用 `TotpSecret`（RFC 6238，HMAC-SHA1、30 秒、6 位，`verify(code, now, last_step)` 前后各容忍一步，只接受晚于上次成功 step 的码）与 `recovery_codes`、`hash_recovery_code`、`verify_recovery_code` 做两步验证。JSON 两步登录用 `ctx.two_factor_login()?`（非缺省 guard 用 `ctx.two_factor_login_of(guard)?`）：密码通过后 `challenge` 给出 `app.key` 签名的 5 分钟 challenge（不进认证存储，bearer 认证不认它），第二步 `open` 还原待验证的登录，`verify(&accounts, code)` 验过才交出要签发的 `AuthPrincipal`，写法见 [auth README](../plugins/auth/README.md#json-两步登录)。
 
-challenge 带签发时的安全戳，`verify` 先与账户当前的戳比对，改过密码、停用或删除的账户返回 401 `invalid_login_challenge`，验过返回的 principal 带回这个戳；随后按 `TWO_FACTOR_QUOTA`（每账户 300 秒 5 次）计数，满额 429 `rate_limited`，验过清零，计数用 `SecurityPlugin` 发布的 `RateLimiter`，没注册它时按进程计数，集群里按进程内数据面 `rate_limit` 判定，见 [SCALING](SCALING.md#进程内数据的判定)。应用实现的 `TwoFactorAccounts` 负责读当前安全戳、按条件推进 step、原子删除恢复码与读出解密后的密钥；账户在 Fly 的 `SeaOrmAccountService` 里时用 `FlyAccountPlugin::seaorm` 发布、经 `ctx.fly_two_factor()?` 取得的 `FlyTwoFactor`；它的计数与网页挑战码的库内计数是两份，上一段「同一份每账户失败计数」的要求在这里不成立，两个入口都开放时每个窗口合计最多 10 次，见 [Fly 的账户与会话](FLY.md#账户与会话)。
+challenge 带签发时的安全戳，`verify` 先与账户当前的戳比对，改过密码、停用或删除的账户返回 401 `invalid_login_challenge`，验过返回的 principal 带回这个戳；随后按 `TWO_FACTOR_QUOTA`（每账户 300 秒 5 次）计数，满额 429 `rate_limited`，验过清零，计数用 `SecurityPlugin` 发布的 `RateLimiter`，没注册它时按进程计数，集群里按进程内数据面 `rate_limit` 判定，见 [SCALING](SCALING.md#进程内数据的判定)。应用实现的 `TwoFactorAccounts` 负责读当前安全戳、按条件推进 step、原子删除恢复码与读出解密后的密钥；账户在 Fly 的 `SeaOrmAccountService` 里时用 `FlyAccountPlugin::seaorm` 发布、经 `ctx.fly_two_factor()?` 取得的 `FlyTwoFactor`，两步登录与签发按它的 `guard()` 用 `two_factor_login_of` 与 `auth_sessions_of` 取；它的计数与网页挑战码的库内计数是两份，上一段「同一份每账户失败计数」的要求在这里不成立，两个入口都开放时每个窗口合计最多 10 次，见 [Fly 的账户与会话](FLY.md#账户与会话)。
 
 `invalid_login_challenge` 的结论是「挑战已失效，回到密码那一步」：Fly 网页挑战页的同一情形（挑战过期、session 里没有挑战、签发后账户被删除、停用或换了安全戳）是 401 `AccountError::ChallengeInvalid`（与 `invalid_login_challenge` 同一读法），结论页链接到登录页，转成 `AppErr` 时 code 也是 `invalid_login_challenge`；两边都不把它报成凭据错误。
 

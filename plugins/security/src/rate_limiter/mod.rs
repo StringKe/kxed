@@ -226,7 +226,7 @@ impl RateLimiter {
         Ok(Self::process_local())
     }
 
-    /// 进程内计数，供自建 host 或单测在没有 `SecurityPlugin` 时使用。
+    /// 进程内计数，供自建 host 或单测在没有 `SecurityPlugin` 时使用；每次调用都是一份新的独立计数，按请求构造等于不限流。
     pub fn process_local() -> Self {
         Self {
             backend: Arc::new(Backend::Process(process::Limiters::default())),

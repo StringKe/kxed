@@ -1,5 +1,5 @@
 use super::bypass::{
-    Bypass, BYPASS_COOKIE, FAILED_OPEN_WINDOW, MAX_FAILED_OPENS, MAX_FAILED_OPENS_TOTAL,
+    Bypass, BYPASS_COOKIE, FAILED_OPEN_WINDOW, MAX_FAILED_OPENS, MAX_FAILED_SOURCES,
 };
 use super::*;
 use axum::body::Body;
@@ -165,20 +165,28 @@ fn wrong_secrets_throttle_only_their_own_source_for_the_window() {
     assert_eq!(response.headers()[RETRY_AFTER], "2");
 }
 
-/// 分散来源合计达到进程上限后全部来源到窗口结束回 429，计数表因此不会无界增长。
+/// 计数表记满来源后，没记下的来源到窗口结束回 429 且不进表，表因此有界；已记下、还没满额的来源照常比对口令，
+/// 错满额的来源再多也锁不住它们。
 #[test]
-fn the_process_total_caps_wrong_secrets_from_many_sources() {
+fn a_full_source_table_refuses_only_new_sources() {
     let bypass = bypass(SECRET, true);
     let wrong = format!("{BYPASS_PREFIX}not-the-secret");
-    for index in 0..MAX_FAILED_OPENS_TOTAL {
-        let source = Some(IpAddr::V4(Ipv4Addr::from(0x0a00_0000 + index)));
-        assert_eq!(bypass.opens(&wrong, source), Open::Refused);
-    }
     let right = format!("{BYPASS_PREFIX}{SECRET}");
-    assert!(matches!(
-        bypass.opens(&right, ip("192.0.2.1")),
-        Open::Throttled(_)
-    ));
+    let operator = ip("192.0.2.1");
+    assert_eq!(bypass.opens(&wrong, operator), Open::Refused);
+    for index in 1..MAX_FAILED_SOURCES as u32 {
+        let source = Some(IpAddr::V4(Ipv4Addr::from(0x0a00_0000 + index)));
+        for _ in 0..MAX_FAILED_OPENS {
+            assert_eq!(bypass.opens(&wrong, source), Open::Refused);
+        }
+    }
+    for path in [&wrong, &right] {
+        let Open::Throttled(_) = bypass.opens(path, ip("192.0.2.2")) else {
+            panic!("{path} from a new source is throttled once the table is full");
+        };
+    }
+    assert_eq!(bypass.opens(&wrong, operator), Open::Refused);
+    assert!(matches!(bypass.opens(&right, operator), Open::Granted(_)));
 }
 
 fn request(peer: &str, forwarded_for: Option<&str>) -> Request {

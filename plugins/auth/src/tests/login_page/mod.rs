@@ -4,6 +4,8 @@
 #[cfg(feature = "session")]
 mod intended;
 mod preflight;
+#[cfg(feature = "session")]
+mod session_writes;
 
 use super::stateful::accepting;
 use crate::{

@@ -209,6 +209,49 @@ async fn a_running_app_follows_the_state_and_keeps_established_sockets() {
     running.shutdown().await.unwrap();
 }
 
+/// 维护放行一个来源在一分钟内允许的错误口令次数。
+#[cfg(feature = "security")]
+const SOURCE_FAILURES: usize = 10;
+
+/// 经 SecurityPlugin 的可信代理规则还原来源：同一个代理后面，错满额的客户端回 429，另一个客户端的正确口令照常签发 cookie。
+#[cfg(feature = "security")]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn behind_a_trusted_proxy_each_forwarded_client_has_its_own_bypass_budget() {
+    let config = kxed::testing::config()
+        .with_override("security.trusted_proxy.policy", "forwarded_headers")
+        .unwrap()
+        .with_override("security.trusted_proxy.cidrs", ["127.0.0.0/8"])
+        .unwrap();
+    let proxied = app(config).plugin(kxed::plugins::security::SecurityPlugin::new());
+    let running = TestApp::start(proxied).await.unwrap();
+    let service = running.state::<TaskService>().unwrap();
+    service.set_maintenance(Some(with_secret())).await.unwrap();
+    until_status(&running, "/hello", 503).await;
+    let browser = reqwest::Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .unwrap();
+    let open = |path: &str, client: &str| {
+        let request = browser.get(running.url(path));
+        request.header("x-forwarded-for", client).send()
+    };
+    let wrong = "/_kxed/maintenance/not-the-secret-0123";
+    let right = format!("/_kxed/maintenance/{SECRET}");
+    for _ in 0..SOURCE_FAILURES {
+        let refused = open(wrong, "203.0.113.7").await.unwrap();
+        assert_eq!(refused.status(), 503);
+    }
+    let throttled = open(&right, "203.0.113.7").await.unwrap();
+    assert_eq!(throttled.status(), 429);
+    assert!(throttled.headers().contains_key("retry-after"));
+    let granted = open(&right, "198.51.100.4").await.unwrap();
+    assert_eq!(granted.status(), 302);
+    assert!(granted.headers().contains_key("set-cookie"));
+    service.set_maintenance(None).await.unwrap();
+    running.shutdown().await.unwrap();
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_separate_websocket_listener_refuses_upgrades_during_maintenance() {
     let separate = app(kxed::testing::config()).ws_bind("127.0.0.1:0".parse().unwrap());

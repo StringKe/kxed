@@ -5,7 +5,7 @@
 - 节点之间：Fabric 帧与握手、gossip 报文、Task 与 Resident 的跨节点 wire、跨进程 dispatch 的帧头键与信封（`dispatch_envelope`）、业务载荷的 CBOR 解码（Task 的 `task_payload` 与 Resident 的 `resident_payload`）、随 reply 回传的业务错误（`app_err_wire`）、`stat` 命令读回的远端节点快照（`node_stat`）。
 - 存储读回：存储记录、session backend 读回的记录字节（`session_record`）。
 - 客户端连接：SeaORM keyset 分页回传的 `after` 游标（`seaorm_keyset_cursor`）、业务 TCP 切帧、流式 gRPC 请求的单条消息上限（`grpc_message_limit`）、HTTP 请求头、请求路径规范化（`canonical_path`）、可信代理来源头（`forwarded_headers`）与多层可信代理链（`forwarded_chain`）、维护放行 cookie 与放行路径（`maintenance_bypass`）、登录后回跳的 `return_to`（`local_return_path`）、对象下载的 `Range` 请求头（`object_range_header`）、URL 文本、客户端带回的签名 token、签名 URL、带用途的 `decrypt` 密文与 signed、private cookie（`app_signed_token`）、入站 webhook 四种签名格式的签名头、时间戳头、消息 id 与原始 body（`webhook_signature`）、浏览器 channels 订阅的控制帧（`channel_request`）、客户端提交的 Cron 表达式、Task 与 Cron id 文本和死信翻页游标（`task_cron_and_ids`）。
-- Livecell 与 Fly：Livecell 浏览器消息与跨节点转发、组成员送来的 morph 标记检查（`livecell_relay_markup`）、Fly 账户表单的 POST 体（`fly_account_form`）、Fly 记录路由的主键段（`fly_record_key`）、用户写的 Markdown（`sdui_markdown`）、浏览器提交的富文本 HTML（`sdui_rich_text`）、通知通道里的富通知载荷（`sdui_notification_payload`）、浏览器回传的表格游标（`sdui_table_cursor`、`fly_table_cursor`）。
+- Livecell 与 Fly：Livecell 浏览器消息与跨节点转发、组成员送来的 morph 标记检查（`livecell_relay_markup`）、Fly 账户表单的 POST 体（`fly_account_form`）、Fly 记录路由的主键段（`fly_record_key`）、Fly 详情、编辑与新建页带回列表的 `return_to`（`fly_return_to`）、用户写的 Markdown（`sdui_markdown`）、浏览器提交的富文本 HTML（`sdui_rich_text`）、通知通道里的富通知载荷（`sdui_notification_payload`）、浏览器回传的表格游标（`sdui_table_cursor`、`fly_table_cursor`）。
 
 本目录是独立的 nightly workspace，工具链日期写在 `rust-toolchain.toml`，`Cargo.lock` 由 `cargo xtask fuzz lock` 从根锁派生，不单独升级。
 
@@ -45,6 +45,7 @@
 - `node_stat` 把字节按 management `/stat` 的单节点快照与 `?cluster=1` 的收集结果解码，解出的快照走文本与 JSON 两条汇总路径，汇总不得报错或 panic，求和按饱和加法。
 - `grpc_message_limit` 按任意分段把请求体喂给生产的帧头状态机，放行与否必须与逐条读帧头的参照模型一致，放行的流里每条声明长度都不超过上限。
 - `fly_record_key` 按整数、文本与复合主键解析路径段，接受的段显示后与原文相同，再解析得到同一个键。
+- `fly_return_to` 把字节当作 `/t/acme/orders` 子页的查询串交给 `ResourceRoutes::return_to`：取回的地址要么是列表本身，要么是列表加 `?` 开头的查询串，不含 `#`、空格与控制字符，不超过 2048 字节，相对 `https://app.test/` 解析后 origin 是本站、路径仍是列表；它经 `with_return_to` 记进编辑页地址后再读一遍，得到同一个地址。
 - `session_record` 断言解不开或超限的记录按不存在处理并从 backend 删除、load 不报错，解开的记录 id 取 cookie 的 id，重新保存不延长到期时间、data 不变，再保存一次读回的记录不变（data 是 HashMap，不比较字节）；该断言依赖 `serde_json` 的 `float_roundtrip`。
 - `fly_account_form` 走生产 `Form` 提取器：拒绝时提取器状态只能是 413、415 或 422，接受时每个字段的必填与长度校验结果与按上限直接判定一致。
 - `livecell_relay_markup` 断言被接受的 HTML 不含 NUL，且所有结构已在输入内闭合：末尾追加 `<script>`、内联事件属性或注释后必然被拒绝。

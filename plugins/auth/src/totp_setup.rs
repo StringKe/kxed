@@ -54,8 +54,8 @@ struct Setup {
     secret: String,
 }
 
-/// 绑定了账户表的 TOTP 管理入口，按缺省 guard 区分 setup token 用途与失败计数：`with_accounts()` 的账户表用 `ctx.accounts()?.totp_setup()`，
-/// 自己的账户表用 `ctx.totp_setup(accounts)?`。
+/// 绑定了账户表的 TOTP 管理入口，按 guard 区分 setup token 用途与失败计数：`with_accounts()` 的账户表用 `ctx.accounts()?.totp_setup()`，
+/// 自己的账户表用 `ctx.totp_setup(accounts)?`，非缺省 guard 的账户表用 `ctx.totp_setup_of(guard, accounts)?`。
 #[derive(Clone)]
 pub struct TotpSetup<A> {
     signer: Signer,

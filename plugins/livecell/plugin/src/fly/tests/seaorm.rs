@@ -182,8 +182,10 @@ async fn json_login_runs_from_the_password_step_through_both_branches() {
     admin.import_totp(ids[1], secret.as_bytes()).await.unwrap();
 
     let factors = running.app().fly_two_factor().unwrap();
-    let sessions = running.app().auth_sessions().unwrap();
-    let login = running.app().two_factor_login().unwrap();
+    let guard = factors.guard().as_str();
+    assert_eq!(guard, running.app().default_guard().unwrap().as_str());
+    let sessions = running.app().auth_sessions_of(guard).unwrap();
+    let login = running.app().two_factor_login_of(guard).unwrap();
     let service = factors.service();
     let signed = |account: AccountPrincipal, tenant: &str| {
         AuthPrincipal::new(account.subject)

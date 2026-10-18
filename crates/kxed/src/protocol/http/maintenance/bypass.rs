@@ -16,8 +16,9 @@ pub(crate) const BYPASS_COOKIE: &str = "kxed_maintenance";
 /// 一个来源（IPv4 地址或 IPv6 /64）在一个窗口内允许的错误口令次数，超过后这个来源的入口请求到窗口结束回 429；
 /// 只锁出错的来源，别处的正确口令照常放行。
 pub(crate) const MAX_FAILED_OPENS: u32 = 10;
-/// 一个进程在一个窗口内全部来源合计的错误次数上限，也是计数表的条目上限；满额后全部来源到窗口结束回 429。
-pub(crate) const MAX_FAILED_OPENS_TOTAL: u32 = 1_000;
+/// 一个进程在一个窗口内计数表最多记下的来源数，计数表因此有界；记满后没记下的来源到窗口结束回 429，
+/// 已记下的来源仍按各自的额度比对口令，少量来源因而锁不住全部入口。
+pub(crate) const MAX_FAILED_SOURCES: usize = 1_000;
 pub(crate) const FAILED_OPEN_WINDOW: Duration = Duration::from_secs(60);
 
 /// 放行入口的一次请求结果。
@@ -29,7 +30,7 @@ pub(crate) enum Open {
     Granted([u8; 32]),
     /// 口令错误，按普通维护请求回 503。
     Refused,
-    /// 这个来源或全部来源合计在窗口内的错误次数已满，值是到窗口结束的时长。
+    /// 这个来源在窗口内的错误次数已满，或计数表已记满而它不在表里，值是到窗口结束的时长。
     Throttled(Duration),
 }
 
@@ -37,7 +38,6 @@ pub(crate) enum Open {
 #[derive(Debug)]
 struct Failures {
     started: Instant,
-    total: u32,
     by_source: HashMap<Option<IpAddr>, u32>,
 }
 
@@ -45,17 +45,15 @@ impl Failures {
     fn new(started: Instant) -> Self {
         Self {
             started,
-            total: 0,
             by_source: HashMap::new(),
         }
     }
 
     fn exhausted(&self, source: &Option<IpAddr>) -> bool {
-        self.total >= MAX_FAILED_OPENS_TOTAL
-            || self
-                .by_source
-                .get(source)
-                .is_some_and(|count| *count >= MAX_FAILED_OPENS)
+        match self.by_source.get(source) {
+            Some(count) => *count >= MAX_FAILED_OPENS,
+            None => self.by_source.len() >= MAX_FAILED_SOURCES,
+        }
     }
 }
 
@@ -81,7 +79,7 @@ impl Bypass {
         blake3::hash(token) == self.digest
     }
 
-    /// 放行入口先查窗口内这个来源与全部来源合计的错误次数，再比对口令；错误口令计入窗口。
+    /// 放行入口先查窗口内这个来源的错误次数与计数表是否记满，再比对口令；错误口令计入窗口。
     /// `source` 是请求的客户端地址，按 [`kxed_core::source_prefix`] 归并后计数。
     pub(crate) fn opens(&self, path: &str, source: Option<IpAddr>) -> Open {
         let Some(secret) = path.strip_prefix(BYPASS_PREFIX) else {
@@ -103,7 +101,6 @@ impl Bypass {
         if self.admits_token(&token) {
             return Open::Granted(token);
         }
-        failures.total += 1;
         *failures.by_source.entry(source).or_default() += 1;
         Open::Refused
     }

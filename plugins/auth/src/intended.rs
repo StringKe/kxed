@@ -64,6 +64,7 @@ fn intended_target<'a>(
 
 impl AuthSessions {
     /// `return_to` 经 [`return_path`](crate::return_path) 按本 guard 的账户路由校验后存为原地址；`None` 与不合格的地址都删掉上一次留下的值。
+    /// 只在存下的值要变时写 session：没有 cookie 又没有要记的地址时不新建记录，爬虫反复打开登录页也不写存储。
     async fn store_intended(
         &self,
         session: &Session,
@@ -71,7 +72,16 @@ impl AuthSessions {
     ) -> Result<(), SessionError> {
         let key = intended_key(self.guard());
         let routes = self.account_route_refs();
-        match return_to.and_then(|path| crate::return_path(path, &routes)) {
+        let accepted = return_to.and_then(|path| crate::return_path(path, &routes));
+        let unchanged = match (session.get_value(&key).await?, accepted) {
+            (None, None) => true,
+            (Some(stored), Some(path)) => stored.as_str() == Some(path),
+            _ => false,
+        };
+        if unchanged {
+            return Ok(());
+        }
+        match accepted {
             Some(path) => session.insert(&key, path).await?,
             None => {
                 session.remove_value(&key).await?;

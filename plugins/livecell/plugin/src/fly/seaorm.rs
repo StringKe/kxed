@@ -11,6 +11,7 @@ use kxed_core::{ExposeSecret, SecretString};
 use kxed_livecell_fly::account::AccountError;
 use kxed_livecell_fly::seaorm::account::TotpKey;
 use kxed_livecell_fly::seaorm::SeaOrmAccountService;
+use kxed_plugin_auth::AuthConfig;
 use kxed_plugin_seaorm::sea_orm::DatabaseConnection;
 use std::sync::Arc;
 
@@ -91,7 +92,11 @@ pub(super) async fn install_service(accounts: &FlyAccounts, context: &PluginRun)
             })
     };
     let service = build(key.clone()).await?;
-    context.provide(FlyTwoFactor::new(build(key).await?))?;
+    let guard = match accounts.guard() {
+        Some(guard) => guard.clone(),
+        None => context.config::<AuthConfig>()?.default_guard.clone(),
+    };
+    context.provide(FlyTwoFactor::new(build(key).await?, guard))?;
     accounts
         .provide_service(service)
         .map_err(PluginError::config)

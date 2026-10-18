@@ -36,6 +36,7 @@ pub const TARGETS: &[(&str, Entry)] = &[
         kxed_plugin_livecell::fuzz_entry::account_form,
     ),
     ("fly_record_key", text::fly_record_key),
+    ("fly_return_to", navigation::fly_return_to),
     (
         "fly_table_cursor",
         kxed_livecell_fly::seaorm::fuzz_entry::table_cursor,

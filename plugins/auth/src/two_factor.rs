@@ -94,7 +94,7 @@ struct Challenge {
     security_stamp: Option<String>,
 }
 
-/// `ctx.two_factor_login()?` 返回的入口，按缺省 guard 区分 challenge 用途与失败计数。
+/// `ctx.two_factor_login()?`（缺省 guard）与 `ctx.two_factor_login_of(guard)?` 返回的入口，按 guard 区分 challenge 用途与失败计数。
 #[derive(Clone)]
 pub struct TwoFactorLogin {
     signer: Signer,
@@ -104,7 +104,7 @@ pub struct TwoFactorLogin {
 }
 
 impl TwoFactorLogin {
-    /// `limiter` 记第二步的失败次数；`ctx.two_factor_login()` 取 `SecurityPlugin` 发布的那个，没装时用 `AuthPlugin` 发布的本 App 进程内计数。
+    /// `limiter` 记第二步的失败次数；`ctx.two_factor_login()` 与 `two_factor_login_of` 取 `SecurityPlugin` 发布的那个，没装时用 `AuthPlugin` 发布的本 App 进程内计数。
     pub fn new(signer: Signer, guard: &GuardName, limiter: RateLimiter) -> Self {
         Self {
             signer,

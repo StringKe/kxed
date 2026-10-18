@@ -431,13 +431,13 @@
 - 富文本工具栏的缩进按钮改画内联 SVG，`RichTextTool::symbol_key` 改为返回 `Option`（两个缩进按钮为 `None`），目录 key `sdui-richtext-outdent-symbol`、`sdui-richtext-indent-symbol` 删除。见 [sdui-richtext-indent-icons](docs/UPGRADING.md#sdui-richtext-indent-icons)。
 - Livecell 会话通知改为按收件人寻址：`ctx.livecell()?` 返回句柄 `Livecell`（解引用到 `LivecellRuntime`），`notify(uid, level, message)` 写进该登录用户的全部会话、错误已是 `AppErr`，返回本进程写入的会话数；engine 的 `LivecellRuntime::notify` 改收 `&Viewer`，N>1 经 relay tell 扇出，不再按 session token 转交。新增 `runtime_error_of`，`RuntimeError` 在组件里直接 `?` 成 `LiveError`；`notify_local` 不再公开，SDUI `Notification::push` 删除。见 [livecell-recipient-notify](docs/UPGRADING.md#livecell-recipient-notify)。
 - SDUI `PinInput` 每格的读屏文案改为带 `$index` 与 `$length` 参数的目录条目 `sdui-pin-cell`，`cell_label` 改为接收 `Fn(usize, usize) -> String`；SDUI 目录里 `sdui-notification-close`、`sdui-list-forbidden`、`sdui-table-forbidden` 三条的 `=` 后补上空格。见 [sdui-pin-cell-label](docs/UPGRADING.md#sdui-pin-cell-label)。
+- 非缺省 guard 的两步登录与 TOTP 管理有了与 `auth_sessions_of` 成对的入口：auth 的 `AppCtxAuth` 新增 `ctx.two_factor_login_of(guard)` 与 `ctx.totp_setup_of(guard, accounts)`，challenge、setup token 用途与失败计数按这个 guard 区分；`FlyTwoFactor::new(service)` 改为 `FlyTwoFactor::new(service, guard)`，新增 `guard()`，Fly 的 JSON 两步登录与签发按它取。`RateLimiter::process_local()` 的 rustdoc 写明每次调用是一份独立计数。见 [fly-two-factor-guard](docs/UPGRADING.md#fly-two-factor-guard)。
 
 ### 新增
 
 - 具名连接的重放事务与缺省连接同形：新增 `ctx.transaction_of(name, attempts, work)`，不再写 `kxed_plugin_seaorm::transaction(&*ctx.db_of(name)?, ..)`；新增 trait `AsConnection`（`DatabaseConnection`、`DatabaseTransaction` 与它们的 `Arc`），`audit::soft_delete`、`restore`、`force_delete` 改收 `&impl AsConnection`，`&ctx.db()?` 直接传入；auth 的 `TwoFactorAccounts` 对 `Arc<T>` 也成立，`pending.verify(&ctx.fly_two_factor()?, code)` 不必写 `&*`。见 [事务与冲突重试](plugins/seaorm/README.md#事务与冲突重试)。
-
 - 对象存储分片上传有了与读侧对称的写缓冲额度：新配置键 `object_store.write_buffer_bytes`（缺省 256 MiB，范围 1 MiB 到 4 GiB，越界时预检与启动同样失败）与 `ObjectStorePlugin::with_write_buffer_bytes`，plugin 发布的句柄上全部 `ObjectWriter` 与 `FilePart::store` 的缓冲与在途字节合计不超过它；`write` 在 `timeout` 内等不到额度时返回 `ObjectStoreError::Busy`（503 `object_store_busy`），单个上传占的额度以整个额度为上限。见 [分段读写](plugins/object-store/README.md#分段读写)。
-
+- fuzz 新增 target `fly_return_to`：Fly 详情、编辑与新建页查询串里的 `return_to` 只能取回本列表或它加查询串，记进子页后再读得到同一个地址；Fly 的用例同时逐条用 `HOSTILE_RETURN_PATHS` 作 `return_to`，断言回到本列表。见 [fuzz README](fuzz/README.md#不变式)。
 - auth 的 `AppCtxAuth` 新增 `ctx.default_guard()`，返回 `auth.default_guard`：Task、Cron、durable 订阅与命令里只有账户 id 时用它拼 `Uid::of` 或 `Recipient::user_of`，不写死 guard 名。通知教程改用它，并补了 `TestApp` 自动化测试与邮件通道的指向。见 [通知教程](docs/guide/17-notifications.md)。
 - notify 新增命令 `notify recipient update --guard <name>` 与 `NotifyStore::update_legacy_recipients(&guard, max_rows)`（结果 `RecipientUpdate`）：把站内信、outbox 与死信里连接 uid 带 guard 之前写下的用户行改写成 `<guard>:<subject>`，改写过的行不再匹配，可在滚动发布后重跑；还没改写的旧 outbox 行照旧按裸 subject 推送。见 [Notify README 的命令](plugins/notify/README.md#命令)。
 - Livecell 新增 handler 参数 `RequestViewer`（`kxed::plugins::livecell::RequestViewer`），按首屏同一规则从请求身份给出可信 `Viewer`（guard、subject、租户与认证记录），JSON handler 调 Resource service 或 `ResourceError::validate_localized` 时直接传 `&viewer`，不再逐项拼字段；认证存储不可用时 503。见 [Livecell 页面之外的界面语言](docs/LIVECELL.md#页面之外的界面语言)。
@@ -758,7 +758,7 @@
 - 跨进程远端父 span 的 tracing 名由占位的 `kxed.remote` 改为 `event.handle`、`resident.handle` 与 `task.run`，与导出的 OTel 名相同，按 tracing 名过滤日志时能直接选中；`code-shape` 的 span 名检查扩到 `kxed_core::trace::instrument` 的名字实参。见 [NAMING 第 7 节](docs/NAMING.md#7-指标告警日志与-span)。
 - Task 运维命令的位置参数占位名改写实体名：`task queue pause/resume/update` 显示 `<QUEUE>`，`cron run` 显示 `<SCHEDULE>`，`task show` 与 `task cancel` 显示 `<TASK>`，参数取值与输出不变。见 [运维命令](docs/guide/09-commands.md)。
 - `PageLanguage` 对 `&T` 与 `&mut T` 同样成立：render、mount、事件、query 与 schema 闭包里取文案都写 `MESSAGES.text(&ctx, key)`，原来的 `&*ctx` 与 `ctx` 写法照样能编译。见 [SDUI 界面语言](docs/SDUI.md#界面语言)。
-- 维护放行入口 `/_kxed/maintenance/<secret>` 的错误口令按来源计数（与 `ClientIp` 同一结论，IPv4 地址或 IPv6 /64）：一个来源一分钟内在一个进程上错 10 次只锁这个来源，别处的正确口令照常放行；全部来源合计 1000 次是进程总上限，满额后全部来源到这一分钟结束回 429。见 [维护模式](crates/kxed/src/protocol/http/maintenance/README.md)。
+- 维护放行入口 `/_kxed/maintenance/<secret>` 的错误口令按来源计数（与 `ClientIp` 同一结论，IPv4 地址或 IPv6 /64）：一个来源一分钟内在一个进程上错 10 次只锁这个来源，别处的正确口令照常放行；计数表一分钟内至多记 1000 个来源，记满后只有没记下的来源回 429，已记下、没错满的来源照常比对口令，少量来源锁不住全部入口。注册 `SecurityPlugin` 并配 `forwarded_headers` 时按代理还原的客户端地址分别计数，由装配级用例证明。见 [维护模式](crates/kxed/src/protocol/http/maintenance/README.md)。
 - Livecell 的 `[data-livecell-offline]` 只在已建立的 WebSocket 断开之后、重连握手完成之前显示，首屏握手之前不再显示。动作批次的上限改在首屏取 capability，首个批次等它的结论，应用调低的 `limits.operations` 与 `request_bytes` 从第一个批次起生效。见 [LIVECELL 页面和状态生命周期](docs/LIVECELL.md#7-页面和状态生命周期)。
 - Fly 列表终局失败时结果页给 `Up one level`，指向列表地址的上一级（Panel 下是面板首页，关联列表是父记录详情页）；详情与编辑页出错时页头保留资源上下文，状态标题只出现在结果页里；Stat 指标卡去掉阴影。见 [Resource 与页面](docs/FLY.md#resource-与页面)。
 - Fly 与 SDUI 的内置失败文案改成业务说法并写明下一步，中英文同步：权限拒绝分别说明是功能还是记录，翻页、关联、记录链接与文件上传的失败不再出现游标、外键、主键、中间记录、id 与文件引用这类词，密码被拒写出至少 12 个字符；`AccountError::WrongDatabase` 在登录页与 `Display` 只显示联系管理员，运维命令与 HTTP 映射仍写出事务所在库的原因。`ResourceError::message()` 与 `AccountError` 的 `Display` 随英文目录变化，按原文匹配的代码改按 `ResourceError::builtin_message()`、`AccountError::message_key()` 或 variant 判断。见 [Fly 界面语言](docs/FLY.md#界面语言) 与 [sdui-fly-messages-inputs](docs/UPGRADING.md#sdui-fly-messages-inputs)。
@@ -928,6 +928,7 @@
 
 ### 修复
 
+- auth 认证层在登录页 GET 上记原地址时只在存下的值要变时写 session：没有 cookie 又没有 `return_to` 的访客不再每次新建一条拿不到 cookie 的 session 记录，同一个地址再打开不重写，没有要删的旧值时也不写；写入失败回 503 `authentication_unavailable` 的分支补了用例。见 [AUTH 的签发与使用](docs/AUTH.md#签发与使用)。
 - Livecell 与 SDUI 的开合动效补齐 SDUI.md 动效表：runtime 自建的离开确认与提交超限对话框原来瞬间出现与消失，现在挂 Modal 的 `kxed-modal-enter`、`kxed-modal-leave` 与 `kxed-modal-hidden`，淡出结束后才移除；会话过期提示与 Modal 同档淡入；表格工具条的列设置与筛选面板与 Collapse 同一种高度过渡；Mentions 浮层跟随服务端的 `hidden` 展开与收回。删除的表格行保持直接移除，动效表随之改写。减少动态效果时都立即完成。见 [SDUI 动效](docs/SDUI.md#动效)。
 - SDUI 勾选框原来有四套几何：表头全选与 Cascader 固定 20px、Tree 固定 16px，勾的宽度与半选横线写死成 rem，`Size::Sm` 字段里的 Cascader 候选项仍是 20px；现在表头全选、Cascader 与 Tree 的勾选框都读 `--kxed-check-size`，随所在字段档位取 16/20/24，勾与半选横线按边长等比推出，token `--kxed-checkmark-height` 删除。忙碌（`aria-busy` 加 `aria-disabled`）的按钮原来随 hover 换底色，现在底色与文字不变。纵向相邻的字段原来在 Section、Fieldset、Grid 与 Resource 表单里隔 24px、在可折叠 Section 与 Tabs 里隔 16px，现在统一为 16px，表单里相邻的两个分节仍隔 24px。见 [SDUI 尺寸体系](docs/SDUI.md#尺寸体系) 与 [间距与字阶](docs/SDUI.md#间距与字阶)。
 - Livecell 重挂抓取表单态时原来在 page root（`<main>`）本身上找 `data-livecell-store-truncated`，服务端把它写在里面的 page region（`lc-{page}`）上，store 快照超出 `livecell.recovery.max_store_bytes` 时浏览器因此不派发 `livecell:restore-truncated`；现在在 page root 之内查找。

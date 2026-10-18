@@ -1,9 +1,13 @@
+use super::stateful::accepting;
 use crate::{
-    verify_recovery_code, AuthError, AuthPrincipal, StoredTotp, TotpAccounts, TotpSecret,
-    TotpSetup, TwoFactorAccounts, TwoFactorLogin, RECOVERY_CODE_COUNT, TOTP_STEP_SECONDS,
-    TWO_FACTOR_QUOTA,
+    verify_recovery_code, AppCtxAuth, AuthError, AuthGuard, AuthPlugin, AuthPrincipal,
+    MemoryAuthStore, StoredTotp, TotpAccounts, TotpSecret, TotpSetup, TwoFactorAccounts,
+    TwoFactorLogin, RECOVERY_CODE_COUNT, TOTP_STEP_SECONDS, TWO_FACTOR_QUOTA,
 };
+use base64::engine::general_purpose::STANDARD;
+use base64::Engine;
 use kxed_core::crypto::{AppKey, Signer, MIN_APP_KEY_BYTES};
+use kxed_core::testing::PluginHarness;
 use kxed_core::{AppErr, GuardName, Identity, StatusCode};
 use kxed_plugin_security::RateLimiter;
 use std::sync::{Arc, Mutex};
@@ -275,4 +279,58 @@ async fn regenerating_replaces_every_recovery_code_and_disabling_clears_them() {
         .await
         .unwrap());
     totp.begin(&alice, "Acme", "alice").await.unwrap();
+}
+
+/// 非缺省 guard 经 ctx 取两步登录与 TOTP 管理：只认这个 guard 的身份，它签出的 challenge 缺省 guard 的入口打不开；
+/// 缺登记的 guard 与 `auth_sessions_of` 同一个 500。
+#[tokio::test]
+async fn ctx_entries_of_a_named_guard_work_for_that_guard_only() {
+    let store = || MemoryAuthStore::new(16).unwrap();
+    let admin = AuthGuard::new("admin")
+        .unwrap()
+        .with_store(store(), accepting());
+    let plugin = AuthPlugin::new()
+        .with_store(store(), accepting())
+        .guard(admin);
+    let mut running = PluginHarness::new()
+        .config_override("audit.actor_id_type", "varchar")
+        .config_override("app.key", STANDARD.encode([1; MIN_APP_KEY_BYTES]))
+        .plugin(plugin)
+        .boot()
+        .await
+        .unwrap();
+    let ctx = running.app().clone();
+    let accounts = Account::default();
+    let totp = ctx.totp_setup_of("admin", accounts.clone()).unwrap();
+    assert_eq!(
+        code_of(totp.begin(&user("7"), "Acme", "alice").await).0,
+        StatusCode::UNAUTHORIZED
+    );
+    let staff = Identity::new(GuardName::new("admin").unwrap(), "7", "token").unwrap();
+    let enrollment = totp.begin(&staff, "Acme", "alice").await.unwrap();
+    let code = current_code(&enrollment.secret);
+    let codes = totp
+        .confirm(&staff, &enrollment.setup, &code)
+        .await
+        .unwrap();
+
+    let admin_login = ctx.two_factor_login_of("admin").unwrap();
+    let challenge = admin_login.challenge(&AuthPrincipal::new("7")).unwrap();
+    let default_login = ctx.two_factor_login().unwrap();
+    assert_eq!(
+        code_of(default_login.open(&challenge)).1.as_deref(),
+        Some("invalid_login_challenge")
+    );
+    let pending = admin_login.open(&challenge).unwrap();
+    pending.verify(&accounts, &codes[0]).await.unwrap();
+    for error in [
+        ctx.two_factor_login_of("missing").map(drop).unwrap_err(),
+        ctx.totp_setup_of("missing", accounts.clone())
+            .map(drop)
+            .unwrap_err(),
+    ] {
+        assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(error.code(), Some("auth_store_not_registered"));
+    }
+    running.shutdown().await.unwrap();
 }

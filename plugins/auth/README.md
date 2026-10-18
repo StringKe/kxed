@@ -149,7 +149,9 @@ challenge 带上 `principal` 签发时的安全戳。`verify` 先用 `security_s
 
 计数用 `SecurityPlugin` 发布的 `RateLimiter`，与 HTTP 限流同一后端；没注册 `SecurityPlugin` 时用 `AuthPlugin` 在 start 发布到本 App 的进程内计数。这时缺省 guard 有认证存储的 `AuthPlugin` 报出进程内数据面 `rate_limit`：启动时已在集群里（配置了 `fabric.seeds`）而 `fabric.allow_process_local` 没有列出 `rate_limit` 时，`config check` 与 start 都失败，运行期才被加入集群只写 warn。多进程部署注册 `SecurityPlugin` 并设 `security.rate_limit.backend = "redis"`；只有不用账户表登录（`ctx.accounts()`）、两步登录、TOTP 启用（`TotpSetup`）与确认密码（`ctx.recent_auth()`）的应用才可以只列出 `rate_limit` 承认，否则 `SOURCE_QUOTA`、`LOGIN_QUOTA`、`ACCOUNT_LOGIN_QUOTA`、`TWO_FACTOR_QUOTA` 与 `PASSWORD_CONFIRMATION_QUOTA` 在 N 个进程上各算各的，同一来源与同一用户名每个窗口能猜 N 倍次数。
 
-两个入口都放在 `/login` 前缀下，另按来源的 `security.rate_limit.routes` 一并限速，口径见 [AUTH.md](../../docs/AUTH.md#应用责任)。账户在 Fly 的 `SeaOrmAccountService` 里时不必自己实现 `TwoFactorAccounts`：`FlyAccountPlugin::seaorm` 发布 `FlyTwoFactor`，第二步写 `pending.verify(&ctx.fly_two_factor()?, code)`，密码一步与租户的取法见 [Fly 的账户与会话](../../docs/FLY.md#账户与会话)。
+两个入口都放在 `/login` 前缀下，另按来源的 `security.rate_limit.routes` 一并限速，口径见 [AUTH.md](../../docs/AUTH.md#应用责任)。账户在 Fly 的 `SeaOrmAccountService` 里时不必自己实现 `TwoFactorAccounts`：`FlyAccountPlugin::seaorm` 发布 `FlyTwoFactor`，第二步写 `pending.verify(&ctx.fly_two_factor()?, code)`，两步登录与签发按它的 `guard()` 取，密码一步与租户的取法见 [Fly 的账户与会话](../../docs/FLY.md#账户与会话)。
+
+账户属于非缺省 guard 时用同名的 `_of` 入口：`ctx.two_factor_login_of("admin")?` 的 challenge 用途与失败计数都按 `admin` 区分，缺省 guard 的 `ctx.two_factor_login()?` 打不开它签出的 challenge；第二步验过后用 `ctx.auth_sessions_of("admin")?` 签发。guard 未声明或没有认证记录存储时与 `auth_sessions_of` 同一个 500 `auth_store_not_registered`。
 
 ### 登录时升级哈希
 
@@ -254,7 +256,7 @@ session 里的 token 同样按这次登录校验：同一浏览器换账户或�
 
 不用 Fly 的 cookie session 站点在 `AuthPlugin` 上登记登录页，对应 Laravel `auth` 中间件的 `redirectTo`：`auth.default_guard` 的 `required` 路径收到未登录的页面导航（`Accept` 含 `text/html` 的 GET 或 HEAD，不带 bearer token）时，认证层 302 到 `/login?return_to=<原路径与查询串>`；其余请求（`fetch`、curl、API 客户端与表单提交）仍是 401 `unauthorized`，认证存储不可用时是 503 `authentication_unavailable`，都不跳转。
 
-登录后回到原页对应 Laravel 的 `redirect()->intended()`，由认证层自动记录：本 guard 未登录的浏览器 GET 登录页（不带 bearer token）时，认证层把查询参数 `return_to` 校验后按 guard 存进 session，不带或不合格时删掉上一次留下的值，登录页 handler 不必自己记；结果页的「Sign in to continue」链接与 302 都带同一个参数，两条路都经这里。登录 POST 在 `AuthSessions::login` 成功之后用同一个 guard 的 `take_intended(&session)` 取出并删除，表单不必回传它。
+登录后回到原页对应 Laravel 的 `redirect()->intended()`，由认证层自动记录：本 guard 未登录的浏览器 GET 登录页（不带 bearer token）时，认证层把查询参数 `return_to` 校验后按 guard 存进 session，不带或不合格时删掉上一次留下的值，登录页 handler 不必自己记；存下的值不变时不写 session，没有 cookie 又没有要记的地址的访客（爬虫、拨测）不新建 session 记录，要写而 session 存储写不进时这次 GET 回 503 `authentication_unavailable`；结果页的「Sign in to continue」链接与 302 都带同一个参数，两条路都经这里。登录 POST 在 `AuthSessions::login` 成功之后用同一个 guard 的 `take_intended(&session)` 取出并删除，表单不必回传它。
 
 存入与取出都经 `return_path(raw, account_routes)` 校验：先过 `kxed_core::local_return_path`，站外、协议相对、反斜杠与带 TAB 或换行的地址都不接受，再排除登录页本身与 `with_account_routes` 登记的退出、注册等账户路由和它们之下的子路径，登录后跳回这些地址只会再次登录或立即退出。账户路由与登录页一起登记一次。原地址按 guard 存，一个 guard 的登录页存下的地址不会被另一个 guard 的登录取走。`AuthSessions::login` 会清空 session 里的匿名数据（CSRF token、购物车草稿等），本 guard 的原地址是唯一随登录保留的一项，所以 `take_intended` 写在 `login` 之后。完整往返（未登录 GET 被 302 到 `/login?return_to=..`，登录后 303 回原页）：
 
@@ -302,7 +304,7 @@ async fn login(ctx: AppCtx, session: Session, Form(form): Form<Credentials>) -> 
 
 示例省略了表单的 CSRF 校验，做法见 [Session README 的 CSRF token](../session/README.md#csrf-token)。登录页自动按精确路径匿名，不用写进 `auth.anonymous_paths`；它被 `auth.required_paths` 收紧、账户路由不是路径规则时 `config check` 与启动报同一个配置错误。`local_return_path` 的规则见 [AUTH 的签发与使用](../../docs/AUTH.md#签发与使用)。测试自己的登录页时用 `testing` feature 的 `kxed::testing::HOSTILE_RETURN_PATHS` 逐条作 `return_to` 打开登录页，断言登录后 `take_intended` 取不到它、跳回缺省页，见 [SPEC 的官方插件和请求 pipeline](../../docs/SPEC.md#32-官方插件和请求-pipeline)。
 
-登录页按 guard 登记：其他 guard 的登录页写 `AuthGuard::with_login_page`，没有登录页的 guard 的页面仍回 401，不会被送到别的 guard 的登录页。这个 guard 的登录 POST 用 `ctx.auth_sessions_of("admin")?` 取它的 `AuthSessions`，`login` 与回原页都按它存取；`ctx.auth_sessions()?` 只给缺省 guard，用它登录会把身份与原地址记到缺省 guard 名下。guard 未声明或没有认证记录存储时 `auth_sessions_of` 返回 500 `auth_store_not_registered`。自己挂载登录页的 plugin 只在 `declare` 里发布一条登记，写法只有这一种：
+登录页按 guard 登记：其他 guard 的登录页写 `AuthGuard::with_login_page`，没有登录页的 guard 的页面仍回 401，不会被送到别的 guard 的登录页。这个 guard 的登录 POST 用 `ctx.auth_sessions_of("admin")?` 取它的 `AuthSessions`，`login` 与回原页都按它存取；`ctx.auth_sessions()?` 只给缺省 guard，用它登录会把身份与原地址记到缺省 guard 名下。guard 未声明或没有认证记录存储时 `auth_sessions_of` 返回 500 `auth_store_not_registered`。这个 guard 要两步登录与 TOTP 管理时同样用 `ctx.two_factor_login_of("admin")?` 与 `ctx.totp_setup_of("admin", accounts)?`，见 [JSON 两步登录](#json-两步登录)；`with_accounts()` 的账户表只挂在缺省 guard 上，非缺省 guard 的账户表由应用实现 `TwoFactorAccounts` 与 `TotpAccounts`。自己挂载登录页的 plugin 只在 `declare` 里发布一条登记，写法只有这一种：
 
 ```rust
 use kxed_core::plugin::{Plugin, PluginDeclaration};
@@ -325,7 +327,7 @@ impl Plugin for AdminLogin {
 
 ### JSON 应用的 TOTP 管理
 
-不用 Fly 的应用用 `TotpSetup` 让用户自己启用、停用 TOTP 与重新生成恢复码，对应 Fortify 的两步验证端点。它在取得时绑定账户表：[SeaORM 账户表](#seaorm-账户表) 用 `ctx.accounts()?.totp_setup()`，自己的账户表在 `TwoFactorAccounts` 之外再实现 `TotpAccounts` 的三个写入方法，用 `ctx.totp_setup(accounts)?` 取，路由由应用挂载：
+不用 Fly 的应用用 `TotpSetup` 让用户自己启用、停用 TOTP 与重新生成恢复码，对应 Fortify 的两步验证端点。它在取得时绑定账户表：[SeaORM 账户表](#seaorm-账户表) 用 `ctx.accounts()?.totp_setup()`，自己的账户表在 `TwoFactorAccounts` 之外再实现 `TotpAccounts` 的三个写入方法，用 `ctx.totp_setup(accounts)?` 取，账户属于非缺省 guard 时用 `ctx.totp_setup_of("admin", accounts)?`，只认这个 guard 的身份；路由由应用挂载：
 
 ```rust
 use axum::routing::post;

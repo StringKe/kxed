@@ -30,9 +30,20 @@ pub trait AppCtxAuth {
     /// 第二步失败计数用 `SecurityPlugin` 发布的 `RateLimiter`，没装时用 `AuthPlugin` 发布的本 App 进程内计数。
     fn two_factor_login(&self) -> Result<TwoFactorLogin, AppErr>;
 
+    /// 名为 `guard` 的 guard 的两步登录，challenge 用途与失败计数都按这个 guard 区分；其余同 `two_factor_login`，
+    /// guard 未声明或没有认证记录存储时与 `auth_sessions_of` 同一个 500 `auth_store_not_registered`。
+    fn two_factor_login_of(&self, guard: &str) -> Result<TwoFactorLogin, AppErr>;
+
     /// 应用自己的账户表上缺省 guard 的 TOTP 启用、确认、停用与恢复码重新生成；setup token 与失败计数同 `two_factor_login`。
     /// `with_accounts()` 的账户表不必另传，用 `ctx.accounts()?.totp_setup()`。
     fn totp_setup<A: TotpAccounts>(&self, accounts: A) -> Result<TotpSetup<A>, AppErr>;
+
+    /// 名为 `guard` 的 guard 上的 TOTP 管理，只认这个 guard 的身份；错误同 `two_factor_login_of`。
+    fn totp_setup_of<A: TotpAccounts>(
+        &self,
+        guard: &str,
+        accounts: A,
+    ) -> Result<TotpSetup<A>, AppErr>;
 
     /// 重新校验密码后签发确认 token，用 `app.key` 签名，未配置时 500 `app_key_missing`；失败计数与 `two_factor_login` 用同一个限流器。
     fn recent_auth(&self) -> Result<RecentAuth, AppErr>;
@@ -80,23 +91,26 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxAuth for C {
 
     #[track_caller]
     fn two_factor_login(&self) -> Result<TwoFactorLogin, AppErr> {
-        let sessions = self.auth_sessions()?;
-        Ok(TwoFactorLogin::new(
-            self.as_ref().signer()?,
-            sessions.guard(),
-            limiter(self.as_ref())?,
-        ))
+        two_factor_login_on(self.as_ref(), &*self.auth_sessions()?)
+    }
+
+    #[track_caller]
+    fn two_factor_login_of(&self, guard: &str) -> Result<TwoFactorLogin, AppErr> {
+        two_factor_login_on(self.as_ref(), &*self.auth_sessions_of(guard)?)
     }
 
     #[track_caller]
     fn totp_setup<A: TotpAccounts>(&self, accounts: A) -> Result<TotpSetup<A>, AppErr> {
-        let sessions = self.auth_sessions()?;
-        Ok(TotpSetup::new(
-            self.as_ref().signer()?,
-            sessions.guard(),
-            limiter(self.as_ref())?,
-            accounts,
-        ))
+        totp_setup_on(self.as_ref(), &*self.auth_sessions()?, accounts)
+    }
+
+    #[track_caller]
+    fn totp_setup_of<A: TotpAccounts>(
+        &self,
+        guard: &str,
+        accounts: A,
+    ) -> Result<TotpSetup<A>, AppErr> {
+        totp_setup_on(self.as_ref(), &*self.auth_sessions_of(guard)?, accounts)
     }
 
     #[track_caller]
@@ -127,6 +141,29 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxAuth for C {
         )
         .with_source(ctx.client_ip()))
     }
+}
+
+#[track_caller]
+fn two_factor_login_on(ctx: &AppCtx, sessions: &AuthSessions) -> Result<TwoFactorLogin, AppErr> {
+    Ok(TwoFactorLogin::new(
+        ctx.signer()?,
+        sessions.guard(),
+        limiter(ctx)?,
+    ))
+}
+
+#[track_caller]
+fn totp_setup_on<A: TotpAccounts>(
+    ctx: &AppCtx,
+    sessions: &AuthSessions,
+    accounts: A,
+) -> Result<TotpSetup<A>, AppErr> {
+    Ok(TotpSetup::new(
+        ctx.signer()?,
+        sessions.guard(),
+        limiter(ctx)?,
+        accounts,
+    ))
 }
 
 #[track_caller]

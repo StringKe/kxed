@@ -108,7 +108,7 @@ Security 在 `security.trusted_proxy.policy = "forwarded_headers"` 时用它算�
 
 ### 维护模式
 
-维护 stage 套在 Security、Session、Authentication 与 Authorization 这些固定 pipeline stage 的外侧：维护响应不经过认证，放行入口 `/_kxed/maintenance/<secret>` 也不受 SecurityPlugin 限流约束，只有维护 stage 自己的入口限流：按来源（与 `ClientIp` 同一结论，IPv4 地址或 IPv6 /64）计，一个来源一分钟内在一个进程上错 10 次后这个来源到这一分钟结束回 429，别的来源的正确口令照常放行，扫描器锁不住运维；一个进程一分钟内全部来源合计错 1000 次后全部来源回 429，计数表有界，代价是足够分散的来源仍能让放行入口停用到这一分钟结束。N 个进程合计每分钟至多 1000×N 次猜测。
+维护 stage 套在 Security、Session、Authentication 与 Authorization 这些固定 pipeline stage 的外侧：维护响应不经过认证，放行入口 `/_kxed/maintenance/<secret>` 也不受 SecurityPlugin 限流约束，只有维护 stage 自己的入口限流：按来源（与 `ClientIp` 同一结论，IPv4 地址或 IPv6 /64）计，一个来源一分钟内在一个进程上错 10 次后这个来源到这一分钟结束回 429，别的来源的正确口令照常放行，扫描器锁不住运维；一个进程一分钟内最多记下 1000 个出过错的来源，计数表有界；记满后没记下的来源到这一分钟结束回 429，已记下、没错满的来源照常比对口令，代价是 1000 个以上的分散来源仍能让新来源的放行停用到这一分钟结束。N 个进程合计每分钟至多 10000×N 次猜测。
 
 放行口令至少 32 个字符，`down --secret` 生成 64 个十六进制字符的随机口令，自选口令经 `--secret-stdin` 从终端或 stdin 读入，口令不进 argv。口令出现在 URL 路径里，会进入入口代理与 CDN 的访问日志和浏览器历史，所以入口代理不记录这个前缀下的路径，每次维护换一个口令。共享控制行只存 cookie 值的 hash，能读 Task 存储的人得不到放行路径。见 [维护模式](crates/kxed/src/protocol/http/maintenance/README.md)。
 

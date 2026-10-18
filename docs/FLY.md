@@ -97,14 +97,14 @@ start 时在 `SeaOrmPlugin` 的库上建认证记录（`kxed_auth_subjects`、`k
 
 账户 guard 的角色就是当前租户的成员角色：`FlyAccounts` 实现 `GuardAccess`，入口缺省把它挂到账户 guard 上，`ctx.require_role("admin").await?` 判的是当前租户里的角色。没选租户或不是成员时没有角色，每次检查都重读成员表，移出租户或改角色在下一次检查时生效。业务 service 要按角色判定行级权限时调 `FlyAccounts::member_role(&viewer)`，返回 `Option<String>`。
 
-同一批账户也给 SPA 或移动端开 JSON 登录时，用 start 时发布、经 `ctx.fly_two_factor()?` 取得的 `FlyTwoFactor` 与 auth 的 `ctx.two_factor_login()?`。由 doctest 编译的完整写法在 `FlyTwoFactor` 的 rustdoc（`plugins/livecell/plugin/src/fly/two_factor.rs`），步骤如下：
+同一批账户也给 SPA 或移动端开 JSON 登录时，用 start 时发布、经 `ctx.fly_two_factor()?` 取得的 `FlyTwoFactor` 与 auth 的 `ctx.two_factor_login_of(guard)?`，`guard` 取 `FlyTwoFactor::guard()`，即账户所属的 guard。由 doctest 编译的完整写法在 `FlyTwoFactor` 的 rustdoc（`plugins/livecell/plugin/src/fly/two_factor.rs`），步骤如下：
 
-- 密码一步调 `ctx.fly_two_factor()?.service().login(username, password, ctx.client_ip())`（`AccountService::login`，与网页登录共用库内限流），返回 `AccountLogin`：`Authenticated(account)` 是没启用 TOTP 的账户，直接签发；`Challenge(account)` 是启用了 TOTP 的账户，把它交给 `ctx.two_factor_login()?.challenge(..)`，返回 challenge 而不签发。
+- 密码一步调 `ctx.fly_two_factor()?.service().login(username, password, ctx.client_ip())`（`AccountService::login`，与网页登录共用库内限流），返回 `AccountLogin`：`Authenticated(account)` 是没启用 TOTP 的账户，用 `ctx.auth_sessions_of(guard)?` 直接签发；`Challenge(account)` 是启用了 TOTP 的账户，把它交给 `ctx.two_factor_login_of(guard)?.challenge(..)`，返回 challenge 而不签发。
 - 两支都把 `AccountPrincipal` 转成 `AuthPrincipal::new(subject).with_security_stamp(security_stamp)`，带上安全戳，改密码、停用都会撤销签出的 token。
 - 角色按当前租户判定，JSON 客户端在登录请求里带上要进入的租户，用 `with_tenant(tenant)` 写进 principal：challenge 签名时带着它，第二步验过后原样带回。签发时账户 validator 核对成员资格，不是该租户成员时 `issue_token` 返回 401；不带租户签出的 token 没有角色，`require_role` 返回 403。
 - 第二步 `open(challenge)?.verify(&ctx.fly_two_factor()?, code)` 读写网页登录用的安全戳、TOTP 密钥、step 与恢复码，验过才交出要签发的 principal，停用账户的 challenge 随之作废。
 
-JSON 入口的失败按 `TWO_FACTOR_QUOTA` 计数，与网页挑战码的库内计数分开，同一账户两个入口都开放时每个窗口合计最多 10 次。自己构造 service 的应用用 `FlyTwoFactor::new(service)` 包一份同库的 `SeaOrmAccountService` 再发布。
+JSON 入口的失败按 `TWO_FACTOR_QUOTA` 计数，与网页挑战码的库内计数分开，同一账户两个入口都开放时每个窗口合计最多 10 次。自己构造 service 的应用用 `FlyTwoFactor::new(service, guard)` 包一份同库的 `SeaOrmAccountService` 再发布，`guard` 与 `FlyAccounts::with_guard` 写的一致。
 
 `FlyDatabaseAccountPlugin` 另有两个 builder，对应 `AuthPlugin` 的同名 builder；`FlyAccountPlugin::new` 返回的类型没有它们，写在它上面编译失败：
 
