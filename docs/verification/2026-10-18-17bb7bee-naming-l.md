@@ -2,7 +2,7 @@
 
 | 项 | 结论 |
 | --- | --- |
-| gate 全部步骤 | PASS：逐步一次通过；test 步报 1 个 LEAK，单独复跑 10 次为 0，见 [KNOWN-ISSUES](../KNOWN-ISSUES.md#nextest-leak) |
+| gate 全部步骤 | PASS：在并入走查修复之前的本地提交上逐步一次通过，修复并入后在 `17bb7bee` 上重跑 code-shape、docs-check、browser-regression 与 sdui、fly、plugin-livecell 的 nextest 也 PASS；test 步报 1 个 LEAK，单独复跑 10 次为 0，见 [KNOWN-ISSUES](../KNOWN-ISSUES.md#nextest-leak) |
 | release `deploy-static`、`license`、`package`、`rustdoc` | PASS |
 | 三个组提交单独检出的 docs-check 与改动包的 clippy | PASS |
 | `--affected fa00727f5` 选出的 25 个轮次（各用第一个后端），mysql 与 tidb 上的 fly 与 auth | PASS：task-sql 报 1 个 LEAK，单独复跑 10 次为 0，见 [KNOWN-ISSUES](../KNOWN-ISSUES.md#nextest-leak) |
@@ -35,7 +35,7 @@
 | 主机 | macOS 27.0，arm64，OrbStack docker；browser-regression 重跑结束时 load average 14.38 9.34 8.11 |
 | 工具链 | rustc 1.98.1，cargo-nextest 0.9.143；fuzz-check 用 `nightly-2026-10-01` |
 | 服务 | 仓库根 `compose.yaml` 的 `pg`、`mysql`、`redis`、`tidb`、search profile、`task-redis`、`task-valkey`、`rustfs`，redis-cluster 与 redis-sentinel 由轮次自己起停；用完按服务名 `docker compose stop`，`gw-*` 容器未动 |
-| 走查 | ego lite TaskSpace 56，页面 `p1` 复用；fly-tenant 用本地 SQLite 库与 `db seed`，另用 `fly tenant create` 与 `fly member add` 让 alice 属于 23 个租户，会话失效用 `fly user password alice --force` 触发；「应用目录覆盖」与「`topbar_item` 追加入口、自定义顶栏」两项在 fly-tenant 上临时加了 3 个 FTL 覆盖键（en 的 `sdui-rule-required` 与 `livecell-failure-forbidden`，zh-CN 的 `livecell-failure-forbidden`）与按环境变量切换的两种 `topbar_item` 写法，走查后还原，未入库 |
+| 走查 | ego lite TaskSpace 56，页面 `p1` 复用；fly-tenant 用本地 SQLite 库与 `db seed`，另用 `fly tenant create` 与 `fly member add` 让 alice 属于 22 个租户，会话失效用 `fly user password alice --force` 触发；「应用目录覆盖」与「`topbar_item` 追加入口、自定义顶栏」两项在 fly-tenant 上临时加了 3 个 FTL 覆盖键（en 的 `sdui-rule-required` 与 `livecell-failure-forbidden`，zh-CN 的 `livecell-failure-forbidden`）与按环境变量切换的两种 `topbar_item` 写法，走查后还原，未入库 |
 
 ## 结果
 
@@ -79,7 +79,7 @@
 | 会话失效后打开切换确认页、退出确认页与账户页 | PASS | 英文与中文各一次，三个页面都转到 `/account/login?return_to=<原页>`，中文页面标题「登录」 |
 | `topbar_item` 追加入口与缺省菜单并存 | PASS | 1440 宽「Help center」左边界 1192px，租户切换器 1279px，用户菜单 1381px |
 | 自定义顶栏保留返回原页 | PASS | `without_account_menu()` 加 `topbar.account_menu(ctx)` 组合后，切换、账户与退出链接都带 `return_to=%2Ft%2Facme%2Forders%3Fpage%3D1` |
-| 顶栏租户切换器上限 | PASS | 23 个租户时列当前租户加 4 个与「View all tenants」，中文为「查看全部租户」 |
+| 顶栏租户切换器上限 | PASS | 22 个租户时列当前租户加 4 个与「View all tenants」，中文为「查看全部租户」 |
 | 账户页租户列表上限与搜索 | PASS | 列 20 个并提示「Only the first 20 tenants are listed. Search to find the others.」；搜 `stark` 只剩「Switch to Stark」；中文 375 宽搜「Extra Tenant 1」列 8 个，无横向滚动 |
 | Fly 表单提交后字段错误随应用目录 | PASS | 应用 en 覆盖 `sdui-rule-required` 后，新建页漏填订单编号提交得到「APP-EN Reference must be filled」；zh-CN 没有覆盖，得到内置的「订单编号不能为空」 |
 | 首屏结果页文案随应用目录 | PASS | 打开非成员租户 `/t/nobody/orders` 得到 403 结果页，标题在 en 与 zh-CN 下分别是应用写的「APP-EN no entry」「APP-ZH 禁止进入」，说明与出口按钮仍是内置文案 |
