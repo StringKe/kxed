@@ -16,21 +16,23 @@ use serde::Deserialize;
 use std::sync::Arc;
 
 /// `?return_to=` 是被拒页面带来的原地址，校验后经 `remember_intended` 存进 session，登录完成时回到那里；已登录时直接去。
-/// 改密后的提示经 session 带到这里显示一次。
+/// 不带或带不合格的 `return_to` 时删掉上一次留下的原地址。凭据变更后的提示经 session 带到这里显示一次。
 pub(super) async fn login(
     State(accounts): State<Arc<FlyAccounts>>,
     words: Words,
     session: Session,
     Query(back): Query<Back>,
 ) -> Result<Response, Failure> {
-    let intended = back.return_to.and_then(|path| accounts.return_path(&path));
+    let return_to = back.return_to.as_deref();
     if let Some(viewer) = accounts.current(&session).await? {
-        let target = intended.unwrap_or_else(|| accounts.home(viewer.tenant()));
+        let target = return_to
+            .and_then(|path| accounts.return_path(path))
+            .unwrap_or_else(|| accounts.home(viewer.tenant()));
         return Ok(protected(Redirect::to(&target).into_response()));
     }
-    if let Some(path) = intended {
-        kxed_plugin_auth::remember_intended(&session, &path).await?;
-    }
+    let auth = &accounts.installed()?.auth;
+    auth.remember_intended(&session, return_to, &accounts.account_routes())
+        .await?;
     let notice = session.remove::<String>(super::session::NOTICE_KEY).await?;
     let page = match &notice {
         Some(notice) => status::notice_page(&words, "fly-account-sign-in", notice),

@@ -181,7 +181,7 @@ pub trait Plugin: Send + 'static {
 
 7 个 lifecycle hook、3 种上下文：注册期 `declare`，同步 `build` 拿 `PluginBuild`，`start` 与 `ready` 共用 `PluginRun`，`begin_drain`、`drain` 与 `shutdown` 共用 `PluginStop`。
 
-另有三个只读配置、不连外部服务的判定方法，参数是 `ProcessLocalProbe`（配置与注册清单）：`process_local_surfaces` 报出会选用的进程内实现，交给 `ProcessTopology::check_process_local`；`check_config` 报出只凭配置与构造参数就能确定的错误，默认实现调用 `check_type_config`；启动时框架在每个 plugin 的 `build` 之前调用 `check_config` 与 `process_local_surfaces`，实现方不必自己调用；`check_type_config` 是不带 `self` 的关联函数，放对这个类型任何实例都成立的判定，默认 `Ok`，覆写 `check_config` 时在开头调用 `Self::check_type_config`。`config check` 预检对注册实例调用 `process_local_surfaces` 与 `check_config`，对 `App::plugins_with` 的闭包返回或 `App::declare_plugin` 声明、预检时没有实例的类型调用 `check_type_config`，其余由 `start` 判定。
+另有三个只读配置、不连外部服务的判定方法，参数是 `ProcessLocalProbe`（配置、注册清单与各 plugin 在 `declare` 里 `publish` 的值，后者经 `probe.published::<T>()` 按注册顺序读出）：`process_local_surfaces` 报出会选用的进程内实现，交给 `ProcessTopology::check_process_local`；`check_config` 报出只凭配置与构造参数就能确定的错误，默认实现调用 `check_type_config`；启动时框架在每个 plugin 的 `build` 之前调用 `check_config` 与 `process_local_surfaces`，实现方不必自己调用；`check_type_config` 是不带 `self` 的关联函数，放对这个类型任何实例都成立的判定，默认 `Ok`，覆写 `check_config` 时在开头调用 `Self::check_type_config`。`config check` 预检对注册实例调用 `process_local_surfaces` 与 `check_config`，对 `App::plugins_with` 的闭包返回或 `App::declare_plugin` 声明、预检时没有实例的类型调用 `check_type_config`，其余由 `start` 判定。
 
 配置类失败的退出码与[配置预检](CONFIGURATION.md#配置预检)相同，三种写法对应三个位置：
 
@@ -434,7 +434,7 @@ ctx.require_state::<WsRoutes>()?
 
 ## 7. 声明依赖
 
-`declare` 里有五个动作：
+`declare` 里有六个动作：
 
 ```rust
 use kxed_core::plugin::{Plugin, PluginCapability, PluginDeclaration};
@@ -463,6 +463,9 @@ impl Plugin for MailPlugin {
 | `provide_capability::<C>()` | 声明自己提供某种能力 | 两个提供者时 `PluginError::DuplicateCapability { capability, first, second, composite }`，`composite` 是其中内嵌另一方的组合 plugin，有它时报错附带改法 |
 | `after::<P>()` | 软顺序边，只在目标已注册时成边 | 无操作，不报错 |
 | `completion_barrier(barrier)` | 声明 `CleanupBarrier::Drain` 或 `Shutdown` 的那个 hook 是 completion barrier：manager 不再用外层超时丢弃它的 future，hook 必须自己按 `ctx.remaining()` 收尾；用于持有业务 future、需要 abort 并 join 完的 plugin | 不适用 |
+| `publish(value)` | 发布一个只凭构造参数就确定的值，其他 plugin 的 `check_config` 与 `start` 经 `ProcessLocalProbe::published::<T>()` 按注册顺序读到同一组；预检没有 `build`，要让另一个 plugin 在 `config check` 里核对本 plugin 的声明只能走这里 | 没有读者时无操作 |
+
+`publish` 的例子是登录页：自己挂载登录页的 plugin 发布 `kxed_plugin_auth::LoginPageRegistration::new(guard, login)`，`AuthPlugin` 在 `check_config` 与启动里读出全部登记，用同一个判定核对并把登录页登记为匿名，规则见 [AUTH 的签发与使用](AUTH.md#签发与使用)。
 
 优先用 capability 表达依赖。它让使用者可以替换具体实现，而 `require::<P>()` 把调用方钉死在一个类型上。官方 Session、Cache 与 Security 就是用 `after::<RedisPlugin>()` 排在 Redis 之后，配置写了 `backend = "redis"` 时在预检里经 `ProcessLocalProbe` 确认 `RedisPlugin` 会提供连接池、在 `start` 里取 `RedisPool` state，不把 Redis 钉成硬依赖。
 
@@ -807,7 +810,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-自建 host 需要自己提供三份 framework state：读配置的 plugin 需要 `ConfigRepository`，读拓扑的 plugin 需要 `ProcessTopology`，注册 WebSocket 路由的 plugin 需要 `WsRoutes`。没有提供 `ConfigRepository` 时 `build` 前的 `check_config` 照样执行，按只有缺省值的配置判定，拒绝缺省值的 plugin 让 `build` 以配置错误失败。host 自己限制 HTTP 请求体时可以再提供 `HttpBodyLimit`，Livecell 据此在启动期校验上传上限，不提供时跳过该校验。host 与 facade 一样在 `start` 与 `ready` 之间调用 `WsRoutes::seal()` 取回 `Vec<WsRoute>`，每条包含 `path`、`handler` 与可选的 `get`，由 host 挂到自己的 server 上；seal 失败时先 `shutdown` 已启动的 plugin 再返回错误。`WsRoute` 与 `Ws` 不携带帧与消息上限，上限由 host 在 upgrade 时设置：facade 对全部 WebSocket 路径把 `max_message_size` 与 `max_frame_size` 都设为 64 KiB（见 [`DESIGN.md` 第 6 节](DESIGN.md#6-http-和-websocket-实现)），自建 host 用 Axum 的 `WebSocketUpgrade` 挂载时要在 `on_upgrade` 之前自己设置，否则继承 Axum 的 64 MiB message 与 16 MiB frame 默认值。
+自建 host 需要自己提供三份 framework state：读配置的 plugin 需要 `ConfigRepository`，读拓扑的 plugin 需要 `ProcessTopology`，注册 WebSocket 路由的 plugin 需要 `WsRoutes`。没有提供 `ConfigRepository` 时 `build` 前的 `check_config` 照样执行，按只有缺省值的配置判定，拒绝缺省值的 plugin 让 `build` 以配置错误失败。`PluginManager` 启动时自己把 `declare` 里发布的值交给 probe；host 不启动 plugin、自己做预检时用 `ProcessLocalProbe::new(config, registered).with_published(registry.published())` 构造 probe 再调 `registry.check_config(&probe)`，漏了 `with_published` 时 `published` 为空，依赖它的判定只在启动时报出。
+
+host 自己限制 HTTP 请求体时可以再提供 `HttpBodyLimit`，Livecell 据此在启动期校验上传上限，不提供时跳过该校验。host 与 facade 一样在 `start` 与 `ready` 之间调用 `WsRoutes::seal()` 取回 `Vec<WsRoute>`，每条包含 `path`、`handler` 与可选的 `get`，由 host 挂到自己的 server 上；seal 失败时先 `shutdown` 已启动的 plugin 再返回错误。`WsRoute` 与 `Ws` 不携带帧与消息上限，上限由 host 在 upgrade 时设置：facade 对全部 WebSocket 路径把 `max_message_size` 与 `max_frame_size` 都设为 64 KiB（见 [`DESIGN.md` 第 6 节](DESIGN.md#6-http-和-websocket-实现)），自建 host 用 Axum 的 `WebSocketUpgrade` 挂载时要在 `on_upgrade` 之前自己设置，否则继承 Axum 的 64 MiB message 与 16 MiB frame 默认值。
 
 HTTP pipeline 由 host 自己的 plugin 在 `ready` 里 seal，取到的 `SealedHttpPipeline` 再由 host 应用到自己的 graph：
 

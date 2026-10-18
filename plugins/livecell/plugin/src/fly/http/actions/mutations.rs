@@ -17,7 +17,7 @@ pub(in crate::fly::http) async fn account_action(
     if action == "logout" {
         session.remove_value(session::PENDING_KEY).await?;
         accounts.installed()?.auth.logout(&session).await?;
-        return Ok(redirect(&accounts.path("login")));
+        return super::totp::signed_out(&accounts, &session, "fly-account-signed-out-by-you").await;
     }
     let viewer = super::super::authenticated(&accounts, &session).await?;
     let limit = accounts.installed()?.config.max_credential_bytes;
@@ -74,13 +74,8 @@ pub(in crate::fly::http) async fn account_action(
         .await;
     }
     if action == "password" {
-        super::totp::revoke(&accounts, &session, &viewer).await?;
-        // 退出可能已清空 session，提示写进退出后的 session，登录页读出后删除。
-        session
-            .insert(session::NOTICE_KEY, "fly-account-password-changed")
-            .await?;
-        session.save().await?;
-        return Ok(redirect(&accounts.path("login")));
+        return super::totp::revoke(&accounts, &session, &viewer, "fly-account-password-changed")
+            .await;
     }
     // 存文案 key：下一次打开账户页时才按那次请求的语言解析。
     session

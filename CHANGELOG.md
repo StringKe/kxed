@@ -406,6 +406,8 @@
 - Fly 顶栏末端只剩 `Panel::topbar_item` 一种写法：`Panel::tools` 删除，闭包改收 `TopbarCtx`（viewer、资料与本页地址 `return_to()`），换掉缺省菜单时 `without_account_menu()` 后用 `TopbarCtx::account_menu(ctx)` 组合，`AccountLinks::menu` 不再公开；缺省菜单的「Account」链接也带 `return_to`，会话失效后打开切换、退出确认页与账户页转到带原页地址的登录页；`AccountService::find_tenant(viewer, tenant)` 改名 `find_member_tenant`，与管理面只查租户是否存在的 `find_tenant(id)` 分开；新增 `AccountService::tenants_capped`，顶栏资料与登录落点按上限读取成员租户，账户页的租户组至多列 20 个并带搜索。见 [fly-topbar-ctx](docs/UPGRADING.md#fly-topbar-ctx)。
 - Livecell 页面之外取界面语言只有两种写法：HTTP handler 用新增的参数 `RequestLanguage`，按 `kxed_locale` cookie 与 `Accept-Language` 在 `livecell.i18n.supported` 里协商并带应用目录，Task 与命令用 `ctx.livecell()?.language(locale)`；`LivecellRuntime::language` 先按可协商集合收窄，`notice_copy` 删除；新增 `Language::from(locale)` 与 `Language::parse(tag)`；`NotificationRenderer::localized` 改名 `new_localized`，回调与 `render` 改收 `&Language`，SDUI `NotificationTheme::render_in` 改名 `render_localized` 并收 `&impl PageLanguage`，`ClosureCtx::localized` 改名 `with_page_language`。见 [livecell-request-language](docs/UPGRADING.md#livecell-request-language)。
 - 消耗 `self` 的配置项统一写 `with_x`：`FlyDatabaseAccountPlugin::panels` 改名 `with_panels`，`MigrationLock::wait` 改名 `with_wait`；`AuthError::unavailable_by` 改名 `unavailable_detailed`，kxed-fabric 的 `is_within_node_limit` 改名 `is_under_node_limit`。见 [builder-and-error-names](docs/UPGRADING.md#builder-and-error-names)。
+- plugin 登记登录页只剩一种写法：在 `declare` 里发布 `LoginPageRegistration::new(guard, login)`，`AnonymousPaths::register_login_page`、`AuthConfig::check_login_page` 与 `DeclaredGuards` 删除；AuthPlugin 的 `check_config` 与启动封存用同一个判定核对应用与 plugin 的全部登录页，同一 guard 两个登录页与不是路径规则的登录页也在 `config check` 里报出；`Published`、`ProcessLocalProbe::with_published` 与 `PluginRegistry::published` 不再从 rustdoc 隐藏。见 [login-page-registration](docs/UPGRADING.md#login-page-registration)。
+- 登录后回原页按 guard 存取：`remember_intended` 与 `take_intended` 改为 `AuthSessions` 的方法并收 `account_routes`，`INTENDED_SESSION_KEY` 删除；写入与取出都经新增的 `return_path(raw, account_routes)`，登录页、退出等账户路由不再作回跳目标，`return_to` 为 `None` 时删掉上一次留下的值，一个 guard 存下的原地址不会被另一个 guard 的登录取走；Fly 的 `return_to` 校验改用同一个函数。见 [login-page-registration](docs/UPGRADING.md#login-page-registration)。
 
 ### 新增
 
@@ -885,6 +887,7 @@
 - 进程内限流表满表回收后保留已分配容量（去掉 `shrink_to_fit`）。
 - Redis/Valkey Task 记录在接纳与检查点时把信封格式号记进元数据 `input_format`，`task list --foreign-format` 与 `task cancel --foreign-format` 不再为每条记录读整个输入；没有这个字段的旧记录照旧读输入首字节。
 - 中文文档、注释与界面里的两步验证只用「两步验证」一个叫法，与 Fly 账户页一致；NAMING 第 2 节写入中文用词，专指 TOTP 本身时写 TOTP 或「验证器」。
+- Fly 启用验证器、停用验证器与主动退出后转到的登录页和改密一样显示一次结果提示，目录新增 `fly-account-totp-enabled`、`fly-account-totp-disabled` 与 `fly-account-signed-out-by-you`。见 [login-page-registration](docs/UPGRADING.md#login-page-registration)。
 
 ### 修复
 

@@ -1,101 +1,106 @@
-//! 登录页无论由应用还是 plugin 登记，被 `auth.required_paths` 收紧时 `config check` 预检与启动给出同一个配置错误；
-//! 登记给未声明的 guard、同一 guard 两个不同的登录页在启动时失败。
+//! 登录页无论由应用登记还是由 plugin 在 `declare` 里发布，AuthPlugin 的预检与启动用同一个判定：被 `auth.required_paths` 收紧、
+//! 不是路径规则、登记给未声明的 guard、同一 guard 两个不同的登录页时，`config check` 与启动给出同一个配置错误。
 
 use super::{admin_with_login_page, harness, overrides, plugin, PluginLogin, ADMIN_LOGIN};
 use crate::AuthPlugin;
-use kxed_core::plugin::{Plugin, ProcessLocalProbe};
+use kxed_core::plugin::{Plugin, PluginRegistry, ProcessLocalProbe};
 use kxed_core::ConfigLoader;
 
-const REACHABLE: &str = "must stay reachable without signing in";
-
-fn probe(required: &[&str]) -> ProcessLocalProbe {
+/// 与 host 的预检同样装入注册清单里发布的值，再取 AuthPlugin 的结论。
+fn checked(required: &[&str], auth: AuthPlugin, login: Option<PluginLogin>) -> String {
     let loader = overrides(required)
         .into_iter()
         .fold(ConfigLoader::testing(), |loader, (key, value)| {
             loader.with_override(key, value).unwrap()
         });
-    ProcessLocalProbe::new(loader.load().unwrap(), Vec::new())
+    let mut registry = PluginRegistry::new();
+    if let Some(login) = login {
+        registry.register(login);
+    }
+    let probe = ProcessLocalProbe::new(loader.load().unwrap(), Vec::new())
+        .with_published(registry.published());
+    auth.check_config(&probe)
+        .expect_err("the config check rejects it")
+        .to_string()
 }
 
 /// 预检与启动都拒绝，且是同一条配置错误。
 async fn rejected_alike(
     required: &[&str],
-    checked: kxed_core::plugin::PluginResult,
-    auth: AuthPlugin,
-    login: Option<PluginLogin>,
+    expected: &str,
+    auth: fn() -> AuthPlugin,
+    login: Option<fn() -> PluginLogin>,
 ) {
-    let checked = checked.expect_err("the config check rejects it");
-    assert!(checked.to_string().contains(REACHABLE), "{checked}");
-    let harness = harness(required).plugin(auth);
+    let checked = checked(required, auth(), login.map(|login| login()));
+    assert!(checked.contains(expected), "{checked}");
+    let harness = harness(required).plugin(auth());
     let harness = match login {
-        Some(login) => harness.plugin(login),
+        Some(login) => harness.plugin(login()),
         None => harness,
     };
     let booted = harness.boot().await.err().expect("the boot rejects it");
     assert!(booted.is_configuration(), "{booted}");
-    assert!(booted.to_string().contains(REACHABLE), "{booted}");
+    assert!(booted.to_string().contains(&checked), "{booted}");
 }
+
+const REACHABLE: &str = "must stay reachable without signing in";
 
 #[tokio::test]
 async fn an_application_login_page_in_required_paths_fails_the_check_and_the_boot_alike() {
-    let required = ["/sign-in"];
-    let checked = plugin().check_config(&probe(&required));
-    rejected_alike(&required, checked, plugin(), None).await;
-
-    let required = ["/admin/sign-in"];
-    let checked = admin_with_login_page().check_config(&probe(&required));
-    rejected_alike(&required, checked, admin_with_login_page(), None).await;
-}
-
-/// plugin 在 `build` 里登记的登录页由它自己的 `check_config` 调 `AuthConfig::check_login_page` 预检，AuthPlugin 的预检看不到它。
-#[tokio::test]
-async fn a_plugin_login_page_in_required_paths_fails_the_check_and_the_boot_alike() {
-    let required = ["/admin/sign-in"];
-    assert!(plugin().check_config(&probe(&required)).is_ok());
-    let checked = ADMIN_LOGIN.check_config(&probe(&required));
-    rejected_alike(&required, checked, plugin(), Some(ADMIN_LOGIN)).await;
+    rejected_alike(&["/sign-in"], REACHABLE, plugin, None).await;
+    rejected_alike(&["/admin/sign-in"], REACHABLE, admin_with_login_page, None).await;
 }
 
 #[tokio::test]
-async fn a_login_page_for_an_undeclared_guard_fails_the_boot() {
-    let ops = PluginLogin {
+async fn a_published_login_page_in_required_paths_fails_the_check_and_the_boot_alike() {
+    rejected_alike(&["/admin/sign-in"], REACHABLE, plugin, Some(|| ADMIN_LOGIN)).await;
+}
+
+#[tokio::test]
+async fn a_published_login_page_that_is_not_a_path_rule_fails_the_check_and_the_boot_alike() {
+    let logins: [fn() -> PluginLogin; 3] = [
+        || PluginLogin {
+            guard: None,
+            login: "sign-in",
+        },
+        || PluginLogin {
+            guard: None,
+            login: "/sign-in?next=/",
+        },
+        || PluginLogin {
+            guard: None,
+            login: "/sign-in/",
+        },
+    ];
+    for login in logins {
+        rejected_alike(&[], "not a path rule", plugin, Some(login)).await;
+    }
+}
+
+#[tokio::test]
+async fn a_login_page_for_an_undeclared_guard_fails_the_check_and_the_boot_alike() {
+    let ops = || PluginLogin {
         guard: Some("ops"),
         login: "/ops/sign-in",
     };
-    let booted = harness(&[])
-        .plugin(plugin())
-        .plugin(ops)
-        .boot()
-        .await
-        .err()
-        .expect("an undeclared guard must fail");
-    assert!(booted.is_configuration(), "{booted}");
-    assert!(
-        booted
-            .to_string()
-            .contains("guard ops, which is not declared"),
-        "{booted}"
-    );
+    let undeclared = "guard ops, which is not declared";
+    rejected_alike(&[], undeclared, plugin, Some(ops)).await;
 }
 
-/// `None` 在封存时才解析成 `auth.default_guard`：应用登记的缺省 guard 登录页与 plugin 按显式名登记的另一页在启动时冲突。
+/// `None` 解析成 `auth.default_guard`：应用登记的缺省 guard 登录页与 plugin 按显式名或 `None` 发布的另一页冲突。
 #[tokio::test]
-async fn two_login_pages_for_the_default_guard_under_none_and_its_name_fail_the_boot() {
-    let named = PluginLogin {
-        guard: Some("user"),
-        login: "/login",
-    };
-    let booted = harness(&[])
-        .plugin(plugin())
-        .plugin(named)
-        .boot()
-        .await
-        .err()
-        .expect("two login pages for one guard must fail");
-    assert!(
-        booted
-            .to_string()
-            .contains("guard user has two login pages"),
-        "{booted}"
-    );
+async fn two_login_pages_for_one_guard_fail_the_check_and_the_boot_alike() {
+    let logins: [fn() -> PluginLogin; 2] = [
+        || PluginLogin {
+            guard: Some("user"),
+            login: "/login",
+        },
+        || PluginLogin {
+            guard: None,
+            login: "/login",
+        },
+    ];
+    for login in logins {
+        rejected_alike(&[], "guard user has two login pages", plugin, Some(login)).await;
+    }
 }

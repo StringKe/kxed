@@ -108,7 +108,7 @@ impl AuthSessions {
         result
     }
 
-    /// 登录后的 session 只带各 guard 的认证 key 与登录页存下的原地址：匿名阶段的 CSRF token 等数据不跨越登录，
+    /// 登录后的 session 只带各 guard 的认证 key 与本 guard 登录页存下的原地址：匿名阶段的 CSRF token 等数据不跨越登录，
     /// 结果也不取决于其他 guard 是否已登录；原地址要在登录之后由 `take_intended` 取出。
     async fn reset(&self, session: &Session) -> Result<(), AuthError> {
         let binding = self.binding()?;
@@ -119,7 +119,7 @@ impl AuthSessions {
             .flat_map(|peers| peers.iter())
             .filter(|peer| peer.key != binding.key)
             .map(|peer| peer.key.clone())
-            .chain([Arc::from(crate::INTENDED_SESSION_KEY)])
+            .chain([Arc::from(crate::intended::intended_key(&self.guard))])
             .collect();
         let mut kept = Vec::new();
         for key in keys {

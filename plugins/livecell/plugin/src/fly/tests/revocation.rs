@@ -132,11 +132,67 @@ async fn the_login_page_after_a_password_change_says_so_once() {
         .await;
     assert_eq!(changed.location.as_deref(), Some("/account/login"));
     let notice = "Password changed. Sign in with your new password.";
-    let login = fixture.browser.get("/account/login").await;
+    says_once(&mut fixture.browser, notice).await;
+    fixture.running.shutdown().await.unwrap();
+}
+
+/// 登录页显示一次结果提示，再打开时不再显示。
+async fn says_once(browser: &mut Browser, notice: &str) {
+    let login = browser.get("/account/login").await;
     assert_eq!(login.status, StatusCode::OK, "{}", login.html);
     assert!(login.html.contains(notice), "{}", login.html);
-    let again = fixture.browser.get("/account/login").await;
+    let again = browser.get("/account/login").await;
     assert!(!again.html.contains(notice), "{}", again.html);
+}
+
+/// 启用、停用验证器与主动退出和改密一样，被送回的登录页说明一次结果。
+#[tokio::test]
+async fn the_login_page_after_a_totp_change_or_a_sign_out_says_so_once() {
+    let mut fixture = Fixture::boot().await;
+    fixture.browser.login().await;
+    let profile = fixture.browser.get("/account/profile").await;
+    let start = [("current_password", "correct-password")];
+    let setup = fixture
+        .browser
+        .post("/account/totp-start", &profile.csrf(), &start)
+        .await;
+    let code = [("code", "123456")];
+    let enabled = fixture
+        .browser
+        .post("/account/totp-confirm", &setup.csrf(), &code)
+        .await;
+    assert_eq!(enabled.location.as_deref(), Some("/account/login"));
+    let notice = "Authenticator enabled. Sign in again with a code from your authenticator.";
+    says_once(&mut fixture.browser, notice).await;
+
+    fixture.browser.login().await;
+    let challenge = fixture.browser.get("/account/challenge").await;
+    let recovery = [("code", "recovery-code")];
+    fixture
+        .browser
+        .post("/account/challenge", &challenge.csrf(), &recovery)
+        .await;
+    let profile = fixture.browser.get("/account/profile").await;
+    let disable = [("current_password", "correct-password"), ("code", "123456")];
+    let disabled = fixture
+        .browser
+        .post("/account/totp-disable", &profile.csrf(), &disable)
+        .await;
+    assert_eq!(disabled.location.as_deref(), Some("/account/login"));
+    says_once(
+        &mut fixture.browser,
+        "Authenticator disabled. Sign in again with your password.",
+    )
+    .await;
+
+    fixture.browser.login().await;
+    let profile = fixture.browser.get("/account/profile").await;
+    let signed_out = fixture
+        .browser
+        .post("/account/logout", &profile.csrf(), &[])
+        .await;
+    assert_eq!(signed_out.location.as_deref(), Some("/account/login"));
+    says_once(&mut fixture.browser, "You have signed out.").await;
     fixture.running.shutdown().await.unwrap();
 }
 

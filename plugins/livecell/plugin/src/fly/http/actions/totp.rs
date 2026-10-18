@@ -84,8 +84,7 @@ pub(super) async fn action(
                     return Ok(response);
                 }
             }
-            revoke(accounts, session, viewer).await?;
-            Ok(redirect(&accounts.path("login")))
+            revoke(accounts, session, viewer, "fly-account-totp-enabled").await
         }
         "totp-disable" => {
             let result = match disable_fields(fields, limit) {
@@ -100,20 +99,20 @@ pub(super) async fn action(
                 return pages::profile_response(accounts, words, session, Some(feedback), None)
                     .await;
             }
-            revoke(accounts, session, viewer).await?;
-            Ok(redirect(&accounts.path("login")))
+            revoke(accounts, session, viewer, "fly-account-totp-disabled").await
         }
         _ => Err(Failure(AccountError::Denied)),
     }
 }
 
-/// 凭据变更已提交，新安全戳让旧 session 验证失败（docs/AUTH.md 撤销合同）：撤销与登出只是清理，
-/// 失败记日志后仍按成功转登录页，否则用户会以为改动没有生效。
+/// 凭据变更已提交，新安全戳让旧 session 验证失败（docs/AUTH.md 撤销合同）：撤销与登出只是清理，失败记日志后仍按成功
+/// 转登录页，否则用户会以为改动没有生效。`notice` 是登录页显示一次的结果文案 key，写进退出后的 session。
 pub(super) async fn revoke(
     accounts: &FlyAccounts,
     session: &Session,
     viewer: &Viewer,
-) -> Result<(), Failure> {
+    notice: &'static str,
+) -> Result<Response, Failure> {
     let subject = viewer.subject().ok_or(Failure(AccountError::Denied))?;
     let auth = &accounts.installed()?.auth;
     if let Err(error) = auth.revoke(subject, RevokeScope::All).await {
@@ -122,7 +121,18 @@ pub(super) async fn revoke(
     if let Err(error) = auth.logout(session).await {
         tracing::warn!(target: "kxed::livecell", %error, "Fly credential change committed but signing out the current session failed");
     }
-    Ok(())
+    signed_out(accounts, session, notice).await
+}
+
+/// 退出已清空 session，结果提示写进新的匿名 session，登录页读出后删除。
+pub(super) async fn signed_out(
+    accounts: &FlyAccounts,
+    session: &Session,
+    notice: &'static str,
+) -> Result<Response, Failure> {
+    session.insert(super::session::NOTICE_KEY, notice).await?;
+    session.save().await?;
+    Ok(redirect(&accounts.path("login")))
 }
 
 fn disable_fields(fields: &forms::Fields, limit: usize) -> Result<(&str, &str), FieldIssue> {

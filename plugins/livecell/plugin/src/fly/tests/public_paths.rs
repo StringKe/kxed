@@ -4,7 +4,7 @@
 use super::service::Directory;
 use crate::{FlyAccountPlugin, FlyAccounts};
 use axum::{body::Body, http::Request, http::StatusCode, routing::get, Router};
-use kxed_core::plugin::{Plugin, PluginId, ProcessLocalProbe};
+use kxed_core::plugin::{PluginId, PluginRegistry, ProcessLocalProbe};
 use kxed_core::testing::PluginHarness;
 use kxed_core::ConfigLoader;
 use kxed_plugin_auth::{AuthGuards, AuthPlugin, MemoryAuthStore};
@@ -17,6 +17,12 @@ fn accounts() -> Arc<FlyAccounts> {
     Arc::new(FlyAccounts::new("/account", "/admin", Arc::new(Directory::default())).unwrap())
 }
 
+fn auth(accounts: Arc<FlyAccounts>) -> AuthPlugin {
+    AuthPlugin::new()
+        .with_store(MemoryAuthStore::new(64).unwrap(), accounts)
+        .with_sessions()
+}
+
 fn harness(accounts: Arc<FlyAccounts>, overrides: &[(&str, Value)]) -> PluginHarness {
     let mut harness = PluginHarness::new().config_override("audit.actor_id_type", "varchar");
     for (key, value) in overrides {
@@ -24,23 +30,33 @@ fn harness(accounts: Arc<FlyAccounts>, overrides: &[(&str, Value)]) -> PluginHar
     }
     harness
         .plugin(SessionPlugin::new())
-        .plugin(
-            AuthPlugin::new()
-                .with_store(MemoryAuthStore::new(64).unwrap(), accounts.clone())
-                .with_sessions(),
-        )
+        .plugin(auth(accounts.clone()))
         .plugin(FlyAccountPlugin::new(accounts))
 }
 
+/// 与 host 的 `config check` 同样逐个取注册实例的 `check_config`，probe 装入它们在 `declare` 里发布的值。
 fn preflight(overrides: &[(&str, Value)], registered: Vec<PluginId>) -> Result<(), String> {
     let mut loader = ConfigLoader::testing();
     for (key, value) in overrides {
         loader = loader.with_override(key, value.clone()).unwrap();
     }
-    let probe = ProcessLocalProbe::new(loader.load().unwrap(), registered);
-    FlyAccountPlugin::new(accounts())
+    let accounts = accounts();
+    let mut registry = PluginRegistry::new();
+    registry
+        .register(SessionPlugin::new())
+        .register(auth(accounts.clone()))
+        .register(FlyAccountPlugin::new(accounts));
+    let probe = ProcessLocalProbe::new(loader.load().unwrap(), registered)
+        .with_published(registry.published());
+    let errors: Vec<String> = registry
         .check_config(&probe)
-        .map_err(|error| error.to_string())
+        .into_iter()
+        .filter_map(|checked| checked.err().map(|error| error.to_string()))
+        .collect();
+    match errors.is_empty() {
+        true => Ok(()),
+        false => Err(errors.join("; ")),
+    }
 }
 
 async fn status(router: &Router, path: &str) -> StatusCode {

@@ -29,8 +29,7 @@ pub(crate) fn published_of(entries: &[RegisteredPlugin]) -> Published {
 }
 
 impl PluginRegistry {
-    /// 预检的 probe 经 [`ProcessLocalProbe::with_published`] 装入它。
-    #[doc(hidden)]
+    /// 已注册条目在 `declare` 里发布的值，预检的 probe 经 [`ProcessLocalProbe::with_published`] 装入它。
     pub fn published(&self) -> Published {
         published_of(&self.entries)
     }

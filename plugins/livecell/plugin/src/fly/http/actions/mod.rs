@@ -8,7 +8,7 @@ use axum::{
 };
 use forms::PostedForm;
 use kxed_livecell_fly::account::{AccountError, AccountLogin, AccountPrincipal};
-use kxed_plugin_auth::{take_intended, AuthError, AuthPrincipal, LoginOptions};
+use kxed_plugin_auth::{AuthError, AuthPrincipal, LoginOptions};
 use kxed_plugin_session::Session;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -130,7 +130,7 @@ pub(super) async fn login(
         AccountLogin::Authenticated(principal) => {
             match establish(&accounts, &session, principal, remember).await {
                 Ok(()) => {
-                    let intended = take_intended(&session).await?;
+                    let intended = landing::take_intended(&accounts, &session).await?;
                     Ok(redirect(
                         &landing::landing(&accounts, &session, intended).await?,
                     ))
@@ -148,7 +148,7 @@ pub(super) async fn login(
             let auth = &accounts.installed()?.auth;
             validate_principal(&principal, auth.guard())?;
             // 挑战前的退出会清空 session，原地址改随挑战保存。
-            let return_to = take_intended(&session).await?;
+            let return_to = landing::take_intended(&accounts, &session).await?;
             auth.logout(&session).await?;
             auth.cycle_session(&session).await?;
             session

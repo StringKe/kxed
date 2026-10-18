@@ -40,6 +40,17 @@ pub(super) async fn landing(
     Ok(intended.unwrap_or_else(|| accounts.home(entered.as_deref())))
 }
 
+/// 账户所属 guard 的登录页存下的原地址，取出即删除；另一个 guard 的登录页存下的地址不在这里取出。
+pub(super) async fn take_intended(
+    accounts: &FlyAccounts,
+    session: &Session,
+) -> Result<Option<String>, Failure> {
+    let auth = &accounts.installed()?.auth;
+    Ok(auth
+        .take_intended(session, &accounts.account_routes())
+        .await?)
+}
+
 /// 只取两个就能判定是否唯一，成员租户再多也不全量读取。
 async fn sole_tenant(accounts: &FlyAccounts, viewer: &Viewer) -> Result<Option<String>, Failure> {
     let mut tenants = accounts.service()?.tenants_capped(viewer, None, 2).await?;

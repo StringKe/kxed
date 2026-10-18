@@ -291,8 +291,8 @@ async fn accounts_fail_to_start_when_their_guard_has_no_cookie_login() {
     assert!(error.contains("guard `admin`"), "{error}");
 }
 
-/// `FlyAccounts::with_guard` 写了 AuthPlugin 没有声明的 guard：AuthPlugin 在 `declare` 里发布 `DeclaredGuards`，
-/// `config check` 的预检与启动报同一条配置错误。
+/// `FlyAccounts::with_guard` 写了 AuthPlugin 没有声明的 guard：Fly 在 `declare` 里发布登录页，AuthPlugin 读到后
+/// 在 `config check` 的预检与启动里报同一条配置错误。
 #[tokio::test]
 async fn accounts_on_an_undeclared_guard_fail_the_config_check_and_the_boot() {
     let accounts = admin_accounts(Arc::new(Directory::default()));
@@ -305,7 +305,7 @@ async fn accounts_on_an_undeclared_guard_fail_the_config_check_and_the_boot() {
         .unwrap();
     let probe = ProcessLocalProbe::new(config.load().unwrap(), Vec::new())
         .with_published(registry.published());
-    let checked = FlyAccountPlugin::new(accounts.clone())
+    let checked = user_guard()
         .check_config(&probe)
         .expect_err("the config check sees the undeclared guard")
         .to_string();

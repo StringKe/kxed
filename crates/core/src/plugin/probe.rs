@@ -14,7 +14,6 @@ pub struct ProcessLocalProbe {
 }
 
 /// 各注册实例在 `declare` 里发布的值，按注册顺序排列。
-#[doc(hidden)]
 #[derive(Clone, Default)]
 pub struct Published(pub(crate) Arc<[Arc<dyn Any + Send + Sync>]>);
 
@@ -38,8 +37,8 @@ impl ProcessLocalProbe {
         self
     }
 
-    /// host 在预检里装入 [`PluginRegistry::published`](super::PluginRegistry::published)，与 start 看到同一组发布值。
-    #[doc(hidden)]
+    /// 自建 host 在预检里装入 [`PluginRegistry::published`](super::PluginRegistry::published)，与 start 看到同一组发布值；
+    /// 漏装时 `published` 在预检里为空，依赖它的判定只在启动时报出。
     #[must_use]
     pub fn with_published(mut self, published: Published) -> Self {
         self.published = published;

@@ -95,10 +95,11 @@ impl FlyDatabaseAccountPlugin {
 }
 
 impl Plugin for FlyDatabaseAccountPlugin {
-    /// Auth 的声明要求本 plugin 自己提供的 `SessionCapability`，这里只取 Session 的声明，再补上 Auth 提供的能力。
+    /// Auth 的声明要求本 plugin 自己提供的 `SessionCapability`，这里只取 Session 的声明，再补上 Auth 提供的能力与账户登录页。
     fn declare(&self, declaration: &mut PluginDeclaration) {
         self.session.declare(declaration);
         declaration.provide_capability::<AuthCapability>();
+        declaration.publish(super::public_paths::login_page(self.accounts()));
         FlyAccountPlugin::declare_after_security(declaration);
     }
 

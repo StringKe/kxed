@@ -51,15 +51,14 @@ impl FlyAccounts {
         kxed_plugin_auth::login_url(&self.path("login"), target)
     }
 
-    /// 查询参数 `return_to` 的取值：先过 [`kxed_core::local_return_path`]，再排除账户路由本身，不合格时为 `None`，调用方回落到 home。
+    /// 账户路由的前缀：登录、退出与账户页都在它之下，不能作回跳目标。
+    pub(crate) fn account_routes(&self) -> [&str; 1] {
+        [self.base.as_ref()]
+    }
+
+    /// 查询参数 `return_to` 的取值，与 `remember_intended` 同一判定 [`kxed_plugin_auth::return_path`]，不合格时为 `None`，调用方回落到 home。
     pub(crate) fn return_path(&self, raw: &str) -> Option<String> {
-        let raw = kxed_core::local_return_path(raw)?;
-        let route = raw.split('?').next().unwrap_or(raw);
-        let account_route = route == self.base.as_ref()
-            || route
-                .strip_prefix(self.base.as_ref())
-                .is_some_and(|rest| rest.starts_with('/'));
-        (!account_route).then(|| raw.to_string())
+        kxed_plugin_auth::return_path(raw, &self.account_routes()).map(str::to_owned)
     }
 }
 

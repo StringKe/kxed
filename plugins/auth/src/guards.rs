@@ -158,7 +158,7 @@ impl AuthGuard {
 
     /// 这个 guard 的 `required` 路径收到未登录的 GET 或 HEAD 页面导航（`Accept` 含 `text/html`、不带 bearer token）时，
     /// 认证层 302 到 `login?return_to=<原路径与查询串>`，其余请求仍是 401；`login` 自动按精确路径匿名，其他 guard 的路径不受影响。
-    /// 登录页用 `remember_intended` 存下 `return_to`，登录后用 `take_intended` 取回（`session` feature）。
+    /// 登录页用 `AuthSessions::remember_intended` 存下 `return_to`，登录后用 `take_intended` 取回（`session` feature）。
     pub fn with_login_page(mut self, login: impl Into<String>) -> Self {
         self.login_page = Some(login.into());
         self
@@ -259,7 +259,7 @@ impl AuthGuards {
         }
     }
 
-    /// `guard` 登记的登录页（应用的 `with_login_page` 或 plugin 的 `register_login_page`）；没有时这个 guard 的页面导航回 401，
+    /// `guard` 登记的登录页（应用的 `with_login_page` 或 plugin 发布的 `LoginPageRegistration`）；没有时这个 guard 的页面导航回 401，
     /// 结果页也不给登录出口。地址与原页拼接用 [`login_url`](crate::login_url)。
     pub fn login_page(&self, guard: &GuardName) -> Option<&str> {
         self.login_pages.get(guard).map(String::as_str)

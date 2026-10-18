@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex};
 
 mod phase;
 mod preflight;
+mod published;
 
 type Log = Arc<Mutex<Vec<&'static str>>>;
 

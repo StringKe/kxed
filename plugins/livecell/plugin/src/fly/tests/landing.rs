@@ -88,6 +88,34 @@ async fn a_sole_tenant_is_entered_and_several_stay_on_the_account_page() {
     fixture.running.shutdown().await.unwrap();
 }
 
+/// 再次打开登录页时不带或带不合格的 `return_to`，上一次留下的原地址随之删除，登录后不回到那里。
+#[tokio::test]
+async fn reopening_the_login_page_without_a_valid_return_to_drops_the_previous_one() {
+    let mut fixture = Fixture::boot().await;
+    for reopened in [
+        "/account/login",
+        "/account/login?return_to=%2Faccount%2Flogout",
+    ] {
+        let left = fixture
+            .browser
+            .get("/account/login?return_to=%2Ft%2Falpha%2Fwork")
+            .await;
+        assert_eq!(left.status, StatusCode::OK, "{}", left.html);
+        let signed_in = login_from(&mut fixture, reopened).await;
+        assert_eq!(
+            signed_in.location.as_deref(),
+            Some("/account/profile"),
+            "{reopened}"
+        );
+        let profile = fixture.browser.get("/account/profile").await;
+        fixture
+            .browser
+            .post("/account/logout", &profile.csrf(), &[])
+            .await;
+    }
+    fixture.running.shutdown().await.unwrap();
+}
+
 /// 站外、协议相对、反斜杠、带 TAB 或换行与账户路由本身的地址不接受；写着非成员租户的站内地址照原样打开，由 Panel 给出 403。
 #[tokio::test]
 async fn foreign_or_account_addresses_are_ignored_and_other_tenants_are_not_entered() {

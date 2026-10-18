@@ -17,8 +17,6 @@ pub struct AnonymousPaths {
 struct Registry {
     prefixes: BTreeSet<String>,
     exact: BTreeSet<String>,
-    /// 键 `None` 是 `auth.default_guard`，build 期还读不到配置，封存时才解析成 guard 名。
-    login_pages: BTreeMap<Option<GuardName>, String>,
     sealed: bool,
 }
 
@@ -53,30 +51,9 @@ impl AnonymousPaths {
     }
 
     /// 登记一个精确路径：只有这个路径匿名，挂在它之下的应用路由仍按 `auth.default_policy` 判定。
+    /// 登录页不在这里登记，plugin 在 `declare` 里发布 [`LoginPageRegistration`](crate::LoginPageRegistration)。
     pub fn register_exact(&self, path: &str) -> PluginResult {
         self.insert(path, |registry| &mut registry.exact)
-    }
-
-    /// 登记 `guard`（`None` 为 `auth.default_guard`）的登录页并把它精确登记为匿名，规则见 [`AuthGuard::with_login_page`](crate::AuthGuard::with_login_page)；
-    /// 供在 `Plugin::build` 里挂载登录页的 plugin 使用，预检用 [`AuthConfig::check_login_page`]。每个 guard 至多一个登录页。
-    pub fn register_login_page(&self, guard: Option<&GuardName>, login: &str) -> PluginResult {
-        check_login_path(login)?;
-        let mut registry = self.state.lock().map_err(|_| UNAVAILABLE)?;
-        if registry.sealed {
-            return Err(format!(
-                "login page {login} must be registered in Plugin::build, before AuthPlugin starts"
-            )
-            .into());
-        }
-        let key = guard.cloned();
-        if let Some(existing) = registry.login_pages.get(&key).filter(|path| *path != login) {
-            return Err(
-                format!("login page {login} conflicts with the registered {existing}").into(),
-            );
-        }
-        registry.exact.insert(login.to_owned());
-        registry.login_pages.insert(key, login.to_owned());
-        Ok(())
     }
 
     fn insert(
@@ -102,28 +79,20 @@ impl AnonymousPaths {
     }
 
     /// 与 `auth.required_paths` 同名的登记在启动时拒绝，不静默改写显式配置；配置里已有的匿名前缀覆盖同名登记。
-    pub(crate) fn seal(&self, config: &AuthConfig) -> PluginResult<Registered> {
+    /// `login_pages` 已由预检同一判定解析，登录页随之按精确路径匿名。
+    pub(crate) fn seal(
+        &self,
+        config: &AuthConfig,
+        login_pages: BTreeMap<GuardName, String>,
+    ) -> PluginResult<Registered> {
         let mut registry = self.state.lock().map_err(|_| UNAVAILABLE)?;
         registry.sealed = true;
-        let mut login_pages = BTreeMap::new();
-        for (guard, login) in &registry.login_pages {
-            config.check_login_page(login)?;
-            let guard = guard
-                .clone()
-                .unwrap_or_else(|| config.default_guard.clone());
-            if let Some(existing) = login_pages.insert(guard.clone(), login.clone()) {
-                if existing != *login {
-                    return Err(format!(
-                        "guard {guard} has two login pages: {existing} and {login}"
-                    )
-                    .into());
-                }
-            }
-        }
+        let mut exact = registry.exact.clone();
+        exact.extend(login_pages.values().cloned());
         let conflict = registry
             .prefixes
             .iter()
-            .chain(&registry.exact)
+            .chain(&exact)
             .find(|path| config.required_paths.contains(path));
         if let Some(conflict) = conflict {
             return Err(PluginError::config(format!(
@@ -139,7 +108,7 @@ impl AnonymousPaths {
         };
         let registered = Registered {
             prefixes: added(&registry.prefixes),
-            exact: added(&registry.exact),
+            exact: added(&exact),
             login_pages,
         };
         let total = config.anonymous_paths.len()
@@ -153,30 +122,5 @@ impl AnonymousPaths {
             .into());
         }
         Ok(registered)
-    }
-}
-
-fn check_login_path(login: &str) -> PluginResult {
-    if is_path_rule(login) {
-        return Ok(());
-    }
-    Err(
-        format!("login page {login:?} is not a path rule accepted by kxed_core::is_path_rule")
-            .into(),
-    )
-}
-
-impl AuthConfig {
-    /// 登录页本身要求身份时每次打开都 302 回自己；登录页按精确路径匿名，只有同名的 `auth.required_paths` 能收紧它。
-    /// AuthPlugin 的预检与启动封存用这同一个判定；在 `build` 里经 [`AnonymousPaths::register_login_page`] 登记登录页的 plugin
-    /// 在自己的 `check_config` 里对同一地址调用它，`config check` 才能给出与启动相同的结论。
-    pub fn check_login_page(&self, login: &str) -> PluginResult {
-        check_login_path(login)?;
-        if !self.required_paths.iter().any(|path| path == login) {
-            return Ok(());
-        }
-        Err(PluginError::config(format!(
-            "login page {login} must stay reachable without signing in: remove it from auth.required_paths"
-        )))
     }
 }

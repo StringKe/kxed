@@ -77,6 +77,7 @@ impl Plugin for FlyAccountPlugin {
     fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.require_capability::<SessionCapability>();
         dependencies.require_capability::<AuthCapability>();
+        dependencies.publish(public_paths::login_page(&self.accounts));
         Self::declare_after_security(dependencies);
     }
 
@@ -85,12 +86,11 @@ impl Plugin for FlyAccountPlugin {
     }
 
     /// 按精确路径登记 Fly 自己挂载的账户路由（它们自行校验 session），账户路由之下与前缀下应用的路由仍按 `auth.default_policy` 判定；
-    /// 登录页同时登记为账户所属 guard 的登录页，这个 guard 下要求身份的 Panel 地址据此带着 `return_to` 302 到登录页。
+    /// 登录页另在 `declare` 里发布为账户所属 guard 的登录页，这个 guard 下要求身份的 Panel 地址据此带着 `return_to` 302 到登录页。
     fn build(&mut self, context: &mut PluginBuild) -> PluginResult {
         let paths = context
             .require_state::<AnonymousPaths>()
             .map_err(|_| "Fly accounts require AuthPlugin to provide AuthCapability")?;
-        paths.register_login_page(self.accounts.guard(), &self.accounts.path("login"))?;
         self.accounts
             .route_paths()
             .try_for_each(|path| paths.register_exact(&path))

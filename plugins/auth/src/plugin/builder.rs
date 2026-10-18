@@ -1,9 +1,10 @@
+use super::login_pages::{self, LoginPageRegistration};
 use super::AuthPlugin;
 use crate::{AuthConfig, AuthGuard, AuthSessionValidator, AuthStore};
 use kxed_core::access::GuardAccess;
-use kxed_core::plugin::PluginResult;
+use kxed_core::plugin::{PluginResult, ProcessLocalProbe};
 use kxed_core::GuardName;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 impl AuthPlugin {
     pub fn new() -> Self {
@@ -68,11 +69,20 @@ impl AuthPlugin {
             .any(AuthGuard::uses_database)
     }
 
-    /// 应用经 builder 声明的登录页，`None` 是缺省 guard；build 期登记进 `AnonymousPaths`，预检按同一组判定。
-    pub(super) fn login_pages(&self) -> impl Iterator<Item = (Option<&GuardName>, &str)> {
-        std::iter::once(&self.default)
+    /// 应用经 builder 声明的登录页加上其他 plugin 发布的 [`LoginPageRegistration`]，按 guard 解析；预检与启动封存都调它。
+    pub(super) fn resolve_login_pages(
+        &self,
+        config: &AuthConfig,
+        declared: &BTreeSet<GuardName>,
+        probe: &ProcessLocalProbe,
+    ) -> PluginResult<BTreeMap<GuardName, String>> {
+        let application = std::iter::once(&self.default)
             .chain(&self.guards)
-            .filter_map(|guard| Some((guard.name.as_ref(), guard.login_page.as_deref()?)))
+            .filter_map(|guard| Some((guard.name.as_ref(), guard.login_page.as_deref()?)));
+        let plugins = probe
+            .published::<LoginPageRegistration>()
+            .map(LoginPageRegistration::parts);
+        login_pages::resolve(config, declared, application.chain(plugins))
     }
 
     /// 按配置补全默认 guard 的名字，并拒绝重复或配置里引用了却没有声明的 guard。

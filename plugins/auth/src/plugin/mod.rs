@@ -1,7 +1,7 @@
 mod builder;
-mod declared;
+mod login_pages;
 
-pub use declared::DeclaredGuards;
+pub use login_pages::LoginPageRegistration;
 
 use crate::cleanup::Janitor;
 use crate::layer::{transform, AuthRuntime};
@@ -33,13 +33,6 @@ pub struct AuthPlugin {
 impl Plugin for AuthPlugin {
     fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.provide_capability::<AuthCapability>();
-        dependencies.publish(DeclaredGuards {
-            named: self
-                .guards
-                .iter()
-                .filter_map(|guard| guard.name.clone())
-                .collect(),
-        });
         #[cfg(feature = "session")]
         if self.uses_sessions() {
             dependencies.require_capability::<kxed_plugin_session::SessionCapability>();
@@ -52,9 +45,8 @@ impl Plugin for AuthPlugin {
     }
 
     fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
-        let paths = ctx.provide(AnonymousPaths::default())?;
-        self.login_pages()
-            .try_for_each(|(guard, login)| paths.register_login_page(guard, login))
+        ctx.provide(AnonymousPaths::default())?;
+        Ok(())
     }
 
     fn process_local_surfaces(
@@ -76,9 +68,8 @@ impl Plugin for AuthPlugin {
         crate::accounts::require_app_key(&self.default, probe)?;
         let config = probe.config::<AuthConfig>()?;
         let declared = self.declared(&config)?;
-        for (_, login) in self.login_pages() {
-            config.check_login_page(login)?;
-        }
+        let names: BTreeSet<GuardName> = declared.keys().cloned().collect();
+        self.resolve_login_pages(&config, &names, probe)?;
         if !self.uses_sessions() {
             return Ok(());
         }
@@ -180,14 +171,10 @@ impl Plugin for AuthPlugin {
                 .map(|(name, sessions)| (name, Arc::new(sessions))),
         );
         ctx.provide(crate::scope::access_registry(sources, &guards, &config))?;
-        let registered = ctx.require_state::<AnonymousPaths>()?.seal(&config)?;
-        let undeclared = registered
-            .login_pages
-            .iter()
-            .find(|(guard, _)| !names.contains(*guard));
-        if let Some((guard, login)) = undeclared {
-            return Err(declared::undeclared_login_page(guard, login));
-        }
+        let login_pages = self.resolve_login_pages(&config, &names, &probe)?;
+        let registered = ctx
+            .require_state::<AnonymousPaths>()?
+            .seal(&config, login_pages)?;
         let default = config.default_guard.clone();
         let guards = ctx.provide(AuthGuards::new(
             default,

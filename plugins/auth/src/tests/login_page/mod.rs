@@ -8,14 +8,14 @@ mod preflight;
 use super::stateful::accepting;
 use crate::{
     AnonymousPaths, AuthCapability, AuthGuard, AuthGuards, AuthPlugin, AuthPrincipal, LoginOptions,
-    MemoryAuthStore,
+    LoginPageRegistration, MemoryAuthStore,
 };
 use axum::body::Body;
 use axum::http::header::{ACCEPT, AUTHORIZATION, LOCATION};
 use axum::http::{Method, Request, StatusCode};
 use axum::routing::get;
 use axum::Router;
-use kxed_core::plugin::{Plugin, PluginBuild, PluginDeclaration, PluginResult, ProcessLocalProbe};
+use kxed_core::plugin::{Plugin, PluginDeclaration};
 use kxed_core::testing::PluginHarness;
 use kxed_core::{ExposeSecret, GuardName};
 use serde_json::{json, Value};
@@ -23,7 +23,7 @@ use tower::ServiceExt;
 
 const BROWSER: &str = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8";
 
-/// 在 build 里为 `guard` 登记登录页，代表 Fly 这类自己挂载登录页的 plugin；预检照 `check_login_page` 的合同核对同一地址。
+/// 在 `declare` 里为 `guard` 发布登录页，代表 Fly 这类自己挂载登录页的 plugin；预检与启动的核对都由 AuthPlugin 完成。
 struct PluginLogin {
     guard: Option<&'static str>,
     login: &'static str,
@@ -38,18 +38,8 @@ const ADMIN_LOGIN: PluginLogin = PluginLogin {
 impl Plugin for PluginLogin {
     fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.require_capability::<AuthCapability>();
-    }
-
-    fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
         let guard = self.guard.map(|guard| GuardName::new(guard).unwrap());
-        ctx.require_state::<AnonymousPaths>()?
-            .register_login_page(guard.as_ref(), self.login)
-    }
-
-    fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
-        probe
-            .config::<crate::AuthConfig>()?
-            .check_login_page(self.login)
+        dependencies.publish(LoginPageRegistration::new(guard, self.login));
     }
 }
 
@@ -217,25 +207,21 @@ async fn a_guard_without_a_login_page_and_a_valid_token_of_another_guard_are_nev
 }
 
 #[tokio::test]
-async fn a_second_login_page_for_one_guard_and_a_registration_after_build_are_rejected() {
-    let paths = AnonymousPaths::default();
-    paths.register_login_page(None, "/sign-in").unwrap();
-    paths.register_login_page(None, "/sign-in").unwrap();
-    let conflict = paths.register_login_page(None, "/login").unwrap_err();
-    assert!(conflict.to_string().contains("conflicts"), "{conflict}");
-    let admin = GuardName::new("admin").unwrap();
-    paths
-        .register_login_page(Some(&admin), "/admin/login")
+async fn a_repeated_login_page_boots_and_a_registration_after_build_is_rejected() {
+    let same = PluginLogin {
+        guard: None,
+        login: "/sign-in",
+    };
+    let mut running = harness(&[])
+        .plugin(plugin())
+        .plugin(same)
+        .boot()
+        .await
         .unwrap();
-    for login in ["sign-in", "/sign-in?next=/", "/sign-in/"] {
-        assert!(paths.register_login_page(None, login).is_err(), "{login}");
-    }
-
-    let mut running = harness(&[]).plugin(plugin()).boot().await.unwrap();
     let late = running
         .require_state::<AnonymousPaths>()
         .unwrap()
-        .register_login_page(None, "/sign-in")
+        .register_exact("/late")
         .unwrap_err();
     assert!(late.to_string().contains("Plugin::build"), "{late}");
     running.shutdown().await.unwrap();

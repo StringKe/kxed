@@ -95,7 +95,7 @@ impl PluginDeclaration {
     }
 
     /// 发布一个只凭构造参数就确定的值，其他 plugin 的 `check_config` 经 [`ProcessLocalProbe::published`] 读到；
-    /// 预检没有 `build`，要在预检里核对另一个 plugin 的 builder 声明（例如 AuthPlugin 声明的 guard）只能走这里。
+    /// 预检没有 `build`，要让另一个 plugin 在预检里核对本 plugin 的声明（例如 Fly 发布登录页、由 AuthPlugin 核对）只能走这里。
     pub fn publish<T: Any + Send + Sync>(&mut self, value: T) -> &mut Self {
         self.published.push(Arc::new(value));
         self
