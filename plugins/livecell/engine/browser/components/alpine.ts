@@ -22,6 +22,17 @@ export function focusTarget(refs: AlpineMagics['$refs'], panel: string, focus: s
   return refs[focus] || null
 }
 
+// x-transition 进场要到下一帧才去掉面板的 display: none，此前 focus() 不生效。$nextTick 可能早于这一帧，
+// 所以目标还没有布局盒时逐帧重取再聚焦；进场被取消时最多等 FOCUS_FRAMES 帧。
+const FOCUS_FRAMES = 4
+
+export function focusWhenShown(pick: () => HTMLElement | null | undefined, frames = FOCUS_FRAMES) {
+  const element = pick()
+  if (!element) return
+  if (element.getClientRects().length > 0 || frames === 0) element.focus()
+  else requestAnimationFrame(() => focusWhenShown(pick, frames - 1))
+}
+
 // 事件起点最近的对话框就是本面板时才处理按键：嵌套浮层的 keydown 会冒泡，不判定归属时内层 Escape 会连外层一起关掉。
 export function ownsEvent(event: Event, panel: Element | undefined): boolean {
   return !!panel && event.target instanceof Element && event.target.closest('[role=dialog],[role=alertdialog]') === panel

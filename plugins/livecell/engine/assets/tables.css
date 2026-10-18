@@ -36,6 +36,13 @@
   gap: var(--kxed-space-2) var(--kxed-space-4);
 }
 
+/* 产品动作按钮没有自己的档位时随工具条取档，与搜索框和筛选入口同高；显式写了 size 的按钮保留自己的档。 */
+.kxed-table-toolbar .kxed-button:not([data-kxed-size]) {
+  --kxed-button-height: var(--kxed-input-height);
+  --kxed-button-px: inherit;
+  font-size: var(--kxed-input-font-size);
+}
+
 .kxed-table-toolbar-search,
 .kxed-table-toolbar-options {
   display: flex;

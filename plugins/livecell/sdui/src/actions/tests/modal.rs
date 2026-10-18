@@ -79,7 +79,7 @@ fn modal_width_shares_the_overlay_ladder_and_animates_in_and_out() {
         .render()
         .into_string();
     assert!(
-        !default.contains("data-kxed-size"),
+        !default.contains("data-kxed-overlay-size"),
         "md is the default width"
     );
     for (name, class) in [
@@ -106,9 +106,10 @@ fn modal_width_shares_the_overlay_ladder_and_animates_in_and_out() {
         let root = &html[html.find("class=\"kxed-modal\"").expect("modal root")..];
         let root = &root[..root.find('>').unwrap()];
         assert!(
-            root.contains(&format!("data-kxed-size=\"{token}\"")),
+            root.contains(&format!("data-kxed-overlay-size=\"{token}\"")),
             "{root}"
         );
+        assert!(!root.contains("data-kxed-size"), "{root}");
     }
 }
 

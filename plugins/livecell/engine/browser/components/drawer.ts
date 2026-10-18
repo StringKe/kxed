@@ -1,5 +1,5 @@
 import type { KxedBrowser } from '../extensions/hooks'
-import { completedFor, emitInput, ownsEvent, trapTab, type AlpineMagics, type Component } from './alpine'
+import { completedFor, emitInput, focusWhenShown, ownsEvent, trapTab, type AlpineMagics, type Component } from './alpine'
 
 export interface DrawerOptions {
   path: string
@@ -49,7 +49,7 @@ export function drawer(kxed: KxedBrowser, options: DrawerOptions): Component<Dra
       self.kxedShown = now
       if (now) {
         self.kxedReturn = document.activeElement
-        self.$nextTick(() => self.$refs[PANEL]?.focus())
+        self.$nextTick(() => focusWhenShown(() => self.$refs[PANEL]))
         return
       }
       const back = self.kxedReturn?.isConnected ? (self.kxedReturn as HTMLElement) : self.$refs[TRIGGER]

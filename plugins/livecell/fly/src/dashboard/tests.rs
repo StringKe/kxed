@@ -275,7 +275,8 @@ async fn the_panel_still_guards_the_dashboard_entry() {
 fn current_link(html: &str) -> &str {
     let at = html.find("aria-current=\"page\"").expect("current link");
     let start = html[..at].rfind("<a").expect("link start");
-    &html[start..at]
+    let end = at + html[at..].find('>').expect("link tag end");
+    &html[start..end]
 }
 
 #[tokio::test]

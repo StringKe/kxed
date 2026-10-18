@@ -48,5 +48,21 @@ async fn the_list_segment_of_the_breadcrumb_keeps_the_list_query() {
             trail.contains("href=\"/admin/notes\""),
             "{query:?}: {trail}"
         );
+        assert!(!trail.contains("Note details"), "{query:?}: {trail}");
     }
+}
+
+#[tokio::test]
+async fn an_edit_opened_from_the_detail_links_the_detail_between_list_and_edit() {
+    const LIST: &str = "return_to=%2Fadmin%2Fnotes%3Fnotes_sort%3Dtitle%26notes_dir%3Ddesc";
+    let html = edit_page(Some(&format!("from=view&{LIST}"))).await;
+    let trail = breadcrumb(&html);
+    let list = trail
+        .find("href=\"/admin/notes?notes_sort=title&amp;notes_dir=desc\"")
+        .expect("list segment");
+    let detail = trail
+        .find(&format!("href=\"/admin/notes/1?{LIST}\""))
+        .expect("detail segment");
+    assert!(list < detail, "{trail}");
+    assert!(trail[detail..].contains(">Note details</a>"), "{trail}");
 }

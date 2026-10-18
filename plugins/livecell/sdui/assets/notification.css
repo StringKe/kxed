@@ -41,6 +41,8 @@
   overflow-wrap: anywhere;
 }
 .kxed-notification-title + .kxed-notification-body { color: var(--kxed-muted); }
+/* 已读的标题与正文同取次要文字色，靠颜色而不是透明度降级，对比度不低于 4.5:1。 */
+.kxed-notification[data-read="true"] :is(.kxed-notification-title, .kxed-notification-body) { color: var(--kxed-muted); }
 .kxed-notification-actions {
   display: flex;
   flex-wrap: wrap;

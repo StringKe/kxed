@@ -37,17 +37,31 @@
   gap: var(--kxed-space-2);
 }
 
+/* 每个按钮外面是它的 Tooltip 锚点；组不裁切溢出，说明才能伸出工具栏，两端按钮自己带圆角。 */
 .kxed-rich-text-toolbar .trix-button-group {
   display: inline-flex;
   align-items: center;
-  overflow: hidden;
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius);
   background: var(--kxed-surface);
 }
 
-.kxed-rich-text-toolbar .trix-button-group > .kxed-rich-text-button + .kxed-rich-text-button {
+.kxed-rich-text-toolbar .trix-button-group > .kxed-tooltip {
+  display: inline-flex;
+}
+
+.kxed-rich-text-toolbar .trix-button-group > .kxed-tooltip + .kxed-tooltip > .kxed-rich-text-button {
   border-inline-start: 1px solid var(--kxed-border);
+}
+
+.kxed-rich-text-toolbar .trix-button-group > .kxed-tooltip:first-child > .kxed-rich-text-button {
+  border-start-start-radius: var(--kxed-radius);
+  border-end-start-radius: var(--kxed-radius);
+}
+
+.kxed-rich-text-toolbar .trix-button-group > .kxed-tooltip:last-child > .kxed-rich-text-button {
+  border-start-end-radius: var(--kxed-radius);
+  border-end-end-radius: var(--kxed-radius);
 }
 
 .kxed-rich-text-toolbar .trix-button-group-spacer {

@@ -56,7 +56,7 @@ pub(super) fn render(drawer: &Drawer, context: &ClosureCtx<'_>) -> Html {
         .data("placement", drawer.placement.token())
         .attr("x-show", "kxedOpen()");
     if let Some(size) = drawer.size.get(context).data_value() {
-        root = root.data("kxed-size", size);
+        root = root.data(crate::OverlaySize::DATA, size);
     }
     for (name, value) in TRANSITION {
         root = root.attr(name, value);

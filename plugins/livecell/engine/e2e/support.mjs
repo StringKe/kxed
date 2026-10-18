@@ -93,7 +93,8 @@ export async function sentMessage(opened, predicate, timeout = 5_000) {
   }
 }
 
-export async function axe(page) {
+// `scope` 是可选的 CSS 选择器，只检查它选中的子树，例如一条刚改成已读的通知。
+export async function axe(page, scope = null) {
   // addScriptTag 会插入内联 <script>，被页面的 script-src 'self' 拦下；evaluate 经 DevTools 协议执行，不受页面 CSP 约束。
   await page.evaluate(AXE)
   // 下拉与浮层带淡入：等有限次的动画与过渡结束，否则 color-contrast 取到的是半透明中途的颜色。
@@ -102,7 +103,7 @@ export async function axe(page) {
     const finite = document.getAnimations().filter((animation) => animation.effect?.getComputedTiming().iterations !== Infinity)
     await Promise.allSettled(finite.map((animation) => animation.finished))
   })
-  const result = await page.evaluate(() => window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] }, resultTypes: ['violations'] }))
+  const result = await page.evaluate((selector) => window.axe.run(selector ? { include: [selector] } : document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] }, resultTypes: ['violations'] }), scope)
   return result.violations.map((violation) => ({ id: violation.id, impact: violation.impact, nodes: violation.nodes.map((node) => ({ target: node.target.join(' '), html: node.html.slice(0, 160), data: node.any[0]?.data ?? null, summary: node.failureSummary })) }))
 }
 

@@ -207,7 +207,7 @@
 .kxed-code {
   border-radius: var(--kxed-radius);
   padding: var(--kxed-space-half) var(--kxed-space-1);
-  font-size: 0.875em;
+  font-size: var(--kxed-font-size-xs);
 }
 
 .kxed-code-block {

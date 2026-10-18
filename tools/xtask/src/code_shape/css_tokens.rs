@@ -119,6 +119,12 @@ fn declaration_problems(property: &str, value: &str) -> Vec<String> {
             "`{property}` uses a rem spacing outside the --kxed-space-* ladder"
         ));
     }
+    if property == "font-size" && has_size_literal(value) {
+        problems.push(
+            "`font-size` uses a literal size; use --kxed-font-size-* or a component type token"
+                .to_owned(),
+        );
+    }
     if is_timing(property) && has_time_literal(value) {
         problems.push(format!("`{property}` uses a literal duration; use --kxed-duration-*, --kxed-delay-* or --kxed-loop-*"));
     }
@@ -218,6 +224,25 @@ pub(super) fn rem_literals(value: &str) -> Vec<f64> {
             Some(if negative { -amount } else { amount })
         })
         .collect()
+}
+
+/// 去掉 `--kxed-font-size-2xl` 这类自定义属性名后仍有非零数字：rem、em、px、百分比与 calc 里的倍数都算字面量。
+pub(super) fn has_size_literal(value: &str) -> bool {
+    let mut outside = String::with_capacity(value.len());
+    let mut rest = value;
+    while let Some(at) = rest.find("--") {
+        outside.push_str(&rest[..at]);
+        let name = rest[at + 2..]
+            .find(|character: char| !(character.is_ascii_alphanumeric() || character == '-'))
+            .map_or(rest.len(), |end| at + 2 + end);
+        outside.push(' ');
+        rest = &rest[name..];
+    }
+    outside.push_str(rest);
+    outside
+        .split(|character: char| !(character.is_ascii_digit() || character == '.'))
+        .filter_map(|number| number.parse::<f64>().ok())
+        .any(|number| number != 0.0)
 }
 
 /// 非零的 `<数字>s` 或 `<数字>ms`；`0s` 是「立即」，不是时长取值。

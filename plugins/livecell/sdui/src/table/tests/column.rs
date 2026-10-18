@@ -73,6 +73,24 @@ async fn numbers_dates_and_empty_values_follow_the_data_format_rules() {
     assert_eq!(html.matches(">-</td>").count(), 2, "{html}");
 }
 
+/// 多币种订单：列表与详情用同一个按行取币种的闭包，前缀随记录变化。
+#[tokio::test]
+async fn number_columns_take_the_currency_from_each_row_like_number_entries() {
+    let rows = vec![
+        json!({"id": 1, "amount": 12, "currency": "USD "}),
+        json!({"id": 2, "amount": 7.5, "currency": "EUR "}),
+    ];
+    let mut state = TableState::new("orders", Arc::new(MemoryRecords::new(rows)));
+    state.load().await;
+    let currency = |ctx: &ClosureCtx| cell_text(ctx.get("currency"));
+    let html = Table::make(&state)
+        .column(NumberColumn::make("amount").currency(currency))
+        .render_schema(&Render::empty().ctx())
+        .into_string();
+    assert!(html.contains(">USD 12.00</td>"), "{html}");
+    assert!(html.contains(">EUR 7.50</td>"), "{html}");
+}
+
 #[tokio::test]
 async fn cells_link_only_to_addresses_that_pass_the_scheme_allowlist() {
     let safe =

@@ -1,4 +1,4 @@
-import { completedFor, focusTarget, trapTab, type AlpineMagics, type Component } from './alpine'
+import { completedFor, focusTarget, focusWhenShown, trapTab, type AlpineMagics, type Component } from './alpine'
 
 export interface DisclosureOptions {
   open?: boolean
@@ -37,7 +37,7 @@ export function disclosure(options: DisclosureOptions = {}): Component<Disclosur
     },
     show(focus) {
       self.open = true
-      if (focus) self.$nextTick(() => focusTarget(self.$refs, panel, focus)?.focus())
+      if (focus) self.$nextTick(() => focusWhenShown(() => focusTarget(self.$refs, panel, focus)))
     },
     close() {
       self.open = false

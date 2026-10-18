@@ -27,13 +27,17 @@ type Visibility = Arc<
 >;
 type TopbarItem = Arc<dyn Fn(&RenderCtx<'_>, &TopbarCtx<'_>) -> Html + Send + Sync>;
 type Label = Arc<dyn Fn(&MountCtx<'_>) -> String + Send + Sync>;
+/// 面包屑里列表与当前页之间的一段：标题与地址，例如从详情进入的编辑页插入详情。
+type Crumb = Arc<dyn Fn(&MountCtx<'_>) -> Option<(String, String)> + Send + Sync>;
 
 #[derive(Clone)]
 struct Entry {
     path: String,
     label: Option<Label>,
+    icon: Option<Html>,
     factory: Factory,
     visible: Option<Visibility>,
+    crumb: Option<Crumb>,
 }
 
 struct Shared {
@@ -120,8 +124,10 @@ impl Panel {
         self.shared.entries.push(Entry {
             path: routes::join(&self.base, path.as_ref()),
             label: Some(Arc::new(move |_: &MountCtx<'_>| label.clone())),
+            icon: None,
             factory: Arc::new(move |_| Ok(ComponentBox::new(factory()))),
             visible: None,
+            crumb: None,
         });
         self
     }
@@ -135,8 +141,10 @@ impl Panel {
         self.shared.entries.push(Entry {
             path: routes::join(&self.base, path.as_ref()),
             label: None,
+            icon: None,
             factory: Arc::new(move |_| Ok(ComponentBox::new(factory()))),
             visible: None,
+            crumb: None,
         });
         self
     }
@@ -147,9 +155,10 @@ impl Panel {
         let shared = Arc::new(self.shared);
         for entry in &shared.entries {
             let factory = entry.factory.clone();
+            let crumb = entry.crumb.clone();
             let shared = shared.clone();
             runtime.page(entry.path.clone(), move || {
-                page::PanelPage::new(shared.clone(), factory.clone())
+                page::PanelPage::new(shared.clone(), factory.clone(), crumb.clone())
             })?;
         }
         Ok(())

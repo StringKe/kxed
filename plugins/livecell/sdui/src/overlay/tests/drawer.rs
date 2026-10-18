@@ -53,7 +53,10 @@ fn closed_drawer_is_a_labelled_modal_dialog_bound_to_the_field_store() {
     assert!(html.contains("&quot;open&quot;:false"));
     assert!(html.contains("x-cloak"));
     assert!(html.contains("x-show=\"kxedOpen()\""));
-    assert!(!html.contains("data-kxed-size"), "md is the default width");
+    assert!(
+        !html.contains("data-kxed-overlay-size"),
+        "md is the default width"
+    );
     assert!(html.contains("x-transition:enter=\"kxed-drawer-enter\""));
     assert!(html.contains("x-transition:enter-start=\"kxed-drawer-hidden\""));
     assert!(html.contains("x-transition:leave=\"kxed-drawer-leave\""));
@@ -192,7 +195,7 @@ fn live_drawer_sends_each_toggle_and_trigger_is_wired_to_the_panel() {
     assert!(html.contains("x-on:click=\"kxedSet(true)\""));
     assert!(html.contains("x-bind:aria-expanded="));
     assert!(html.contains("data-placement=\"start\""));
-    assert!(html.contains("data-kxed-size=\"lg\""));
+    assert!(html.contains("data-kxed-overlay-size=\"lg\""));
     assert!(!html.contains("data-size="));
     assert!(
         html.contains(

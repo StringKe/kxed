@@ -2,8 +2,8 @@
 
 use super::alpine::insert_call;
 use crate::i18n::msg;
-use crate::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
-use crate::{Html, HtmlButton, HtmlDiv, ToHtml};
+use crate::schema::{Closure, ClosureCtx, ElementKind, IntoClosure, SchemaComponent};
+use crate::{Html, HtmlButton, HtmlDiv, ToHtml, Tooltip};
 
 /// 插入方式，取值与 runtime `kxedMarkdown` 的 mode 分支一一对应：
 /// `Wrap` 包裹选区，`Line` 给选中的每一行加前缀，`Block` 让前后标记各占一行。
@@ -24,7 +24,7 @@ impl Insert {
     }
 }
 
-/// 一个工具栏按钮。`label` 是按钮上的可见文字，`title` 同时写进 title 属性与 aria-label，
+/// 一个工具栏按钮。`label` 是按钮上的可见文字，`title` 是完整名称，写进 aria-label 与悬停的 Tooltip，
 /// 因为按钮文字通常是 B、I 这种缩写，屏幕阅读器需要完整名称。
 #[derive(Clone)]
 pub struct MarkdownButton {
@@ -128,31 +128,43 @@ impl MarkdownButton {
 
     /// mousedown 阻止默认行为是为了不让按钮抢走焦点：焦点一走，textarea 的选区在部分浏览器上
     /// 会被折叠成光标，插入标记就落不到原来的选区上。
-    fn render(&self, locked: bool, ctx: &ClosureCtx<'_>) -> Html {
+    fn render(&self, locked: bool, key: String, ctx: &ClosureCtx<'_>) -> Html {
         let title = self.title.get(ctx);
+        let label = self.label.get(ctx);
         let mut button = HtmlButton::new()
             .r#type("button")
-            .title(&title)
             .aria("label", &title)
             .attr("x-on:mousedown.prevent", "")
             .attr(
                 "x-on:click",
                 insert_call(&self.before, &self.after, self.insert.mode()),
             )
-            .child(Html::text(&self.label.get(ctx)));
+            .child(Html::text(&label));
         if locked {
             button = button.disabled();
         }
-        button.to_html()
+        // 缩写按钮的完整名称与其他纯图标控件一样走 SDUI Tooltip；文字本身就是全名时不再重复。
+        if title == label {
+            return button.to_html();
+        }
+        Tooltip::html(title, button.to_html())
+            .key(key)
+            .render_schema(ctx)
     }
 }
 
-pub(super) fn render(buttons: &[MarkdownButton], locked: bool, ctx: &ClosureCtx<'_>) -> Html {
+/// 说明的 id 按字段名与按钮序号区分：同页两个编辑器都有「Bold」时，`aria-describedby` 不会指到同一个 id。
+pub(super) fn render(
+    buttons: &[MarkdownButton],
+    locked: bool,
+    field: &str,
+    ctx: &ClosureCtx<'_>,
+) -> Html {
     let mut toolbar = HtmlDiv::new()
         .class(ElementKind::MARKDOWN_TOOLBAR.default_classes())
         .role("toolbar");
-    for button in buttons {
-        toolbar = toolbar.child(button.render(locked, ctx));
+    for (index, button) in buttons.iter().enumerate() {
+        toolbar = toolbar.child(button.render(locked, format!("{field}-markdown-{index}"), ctx));
     }
     toolbar.to_html()
 }

@@ -5,8 +5,8 @@ use kxed::plugins::livecell::elements::{HtmlH1, HtmlSection, ToHtml};
 use kxed::plugins::livecell::sdui::{
     record_loader, Action, ActionGroup, Autocomplete, AutocompleteOption, Button, Card, Closure,
     ComponentEvent, Drawer, EventCtx, Html, Infolist, LiveComponent, LiveError, LiveResult,
-    MemoryRecords, MountCtx, RecordSource, Records, RenderCtx, Schema, SchemaRender, Table,
-    TableEvent, TableQuery, TableState, TextColumn, TextEntry, TextInput,
+    MemoryRecords, MountCtx, OverlaySize, RecordSource, Records, RenderCtx, Schema, SchemaRender,
+    Table, TableEvent, TableQuery, TableState, TextColumn, TextEntry, TextInput,
 };
 use kxed::serde_json::{json, Value};
 
@@ -110,6 +110,7 @@ fn shipment_drawer() -> Drawer {
         schema = schema.component(TextInput::make(name).label(label));
     }
     Drawer::make("shipment")
+        .size(OverlaySize::Lg)
         .heading("Edit shipment")
         .trigger("Edit shipment")
         .schema(

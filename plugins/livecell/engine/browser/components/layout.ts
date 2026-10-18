@@ -1,4 +1,4 @@
-import type { AlpineMagics, Component } from './alpine'
+import { focusWhenShown, type AlpineMagics, type Component } from './alpine'
 
 interface ScrollShadowState {
   start: boolean
@@ -96,7 +96,7 @@ export function sidebar(): Component<SidebarState> {
         desktopOpen = self.sidebar
         writePreference(self.sidebar ? 'open' : 'collapsed')
       } else if (self.sidebar) {
-        self.$nextTick(() => self.$refs.sidebar?.querySelector<HTMLElement>('button, a[href]')?.focus())
+        self.$nextTick(() => focusWhenShown(() => self.$refs.sidebar?.querySelector<HTMLElement>('button, a[href]')))
       }
     },
     close() {

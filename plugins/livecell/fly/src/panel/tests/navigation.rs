@@ -3,7 +3,7 @@ use crate::panel::Panel;
 use crate::resource::tests::support::Notes;
 use crate::{ResourceAccess, ResourceContract, ResourceError, ResourceRoutes};
 use kxed_livecell_sdui::table::{record_loader, MemoryRecords, RecordSource, Records, TableQuery};
-use kxed_livecell_sdui::{LiveErrorKind, LivecellRuntime, MountError, Schema, Viewer};
+use kxed_livecell_sdui::{Html, LiveErrorKind, LivecellRuntime, MountError, Schema, Viewer};
 use serde_json::Value;
 use std::sync::atomic::{AtomicBool, AtomicUsize};
 use std::sync::Arc;
@@ -133,6 +133,10 @@ impl ResourceContract for Widgets {
         "Widget".to_string()
     }
 
+    fn navigation_icon() -> Option<Html> {
+        Some(Html::text("W"))
+    }
+
     fn form() -> Schema {
         Schema::new()
     }
@@ -193,5 +197,29 @@ async fn a_missing_record_keeps_the_breadcrumb_free_of_a_duplicate_tail_segment(
     assert!(
         html.contains("<h1 class=\"kxed-resource-page-heading\">Widget details</h1>"),
         "{html}"
+    );
+}
+
+#[tokio::test]
+async fn a_resource_navigation_icon_reaches_its_sidebar_entry() {
+    let runtime = LivecellRuntime::default();
+    let notes = Notes::seed();
+    Panel::new("admin", "/admin", Arc::new(Access(AtomicBool::new(true))))
+        .resource(|| Widgets)
+        .resource(move || notes.clone())
+        .register(&runtime)
+        .unwrap();
+    let page = runtime
+        .mount("/admin/widgets", None, Viewer::authenticated("alice"))
+        .await
+        .unwrap();
+    let html = page.html.__rendered();
+    assert!(
+        html.contains("<span class=\"kxed-nav-item-icon\" aria-hidden=\"true\">W</span>"),
+        "{html}"
+    );
+    assert!(
+        html.contains("<span class=\"kxed-nav-initial\" aria-hidden=\"true\">N</span>"),
+        "a resource without an icon falls back to its initial: {html}"
     );
 }

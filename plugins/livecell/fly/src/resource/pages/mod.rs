@@ -6,6 +6,7 @@ mod view;
 
 pub use create::{AfterCreate, CreatePage};
 pub use edit::EditPage;
+pub(crate) use edit::{edit_from_view, view_return};
 pub use list::{ListPage, RecordTarget};
 pub use view::ViewPage;
 

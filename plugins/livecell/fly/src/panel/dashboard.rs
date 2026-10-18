@@ -14,8 +14,10 @@ impl Panel {
         self.shared.entries.push(Entry {
             path: routes::join(&self.base, path.as_ref()),
             label: Some(Arc::new(|ctx: &MountCtx<'_>| D::label(ctx))),
+            icon: None,
             factory: Arc::new(move |_| Ok(ComponentBox::new(DashboardPage::make(factory())))),
             visible: None,
+            crumb: None,
         });
         self
     }

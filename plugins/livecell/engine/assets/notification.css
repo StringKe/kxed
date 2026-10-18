@@ -70,8 +70,10 @@
   --kxed-notification-fg: var(--kxed-danger-fg);
 }
 
+/* 已读只降一级：正文换成次要文字色、色条换成中性边框色，文字对比度仍不低于 4.5:1；不用透明度，透明度会把次要文字压到不可读。 */
 .kxed-notification[data-read="true"] {
-  opacity: 0.7;
+  --kxed-notification-accent: var(--kxed-border);
+  color: var(--kxed-muted);
 }
 
 /* 服务端删掉的通知由 runtime 留在原位并写 data-state="leaving"：反向播放 kxed-fade 淡出，同时收拢高度与它下方的间距，

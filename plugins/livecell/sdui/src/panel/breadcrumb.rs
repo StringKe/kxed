@@ -2,8 +2,8 @@
 //! 这条规则在渲染时强制，即使调用方给最后一段配了 url 也不会渲染成可点区域。
 
 use super::navigation::ResolvedNavigation;
-use crate::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
-use crate::{Html, HtmlA, HtmlLi, HtmlNav, HtmlOl, HtmlSpan, ToHtml};
+use crate::schema::{Closure, ClosureCtx, ElementKind, IntoClosure, SchemaComponent};
+use crate::{Html, HtmlA, HtmlLi, HtmlNav, HtmlOl, HtmlSpan, OverlayPlacement, ToHtml, Tooltip};
 
 /// 层级之间的分隔符。它是纯装饰，`aria-hidden` 让读屏跳过，
 /// 列表结构本身已经表达了层级。
@@ -133,7 +133,7 @@ impl Breadcrumb {
                     .to_html(),
             )
             .to_html()
-            .style(crate::style!(file: "assets/panel-navigation.css"))
+            .style(crate::style!(file: "assets/panel-page-nav.css"))
     }
 
     /// 折叠段在视觉上是省略号，读屏仍然读到被折叠的层级名。
@@ -143,24 +143,26 @@ impl Breadcrumb {
             .map(|item| item.label.get(ctx))
             .collect::<Vec<_>>()
             .join(&format!(" {SEPARATOR} "));
-        HtmlLi::new()
-            .class(ElementKind::BREADCRUMB_ITEM.default_classes())
+        let mark = HtmlSpan::new()
+            .class("kxed-breadcrumb-ellipsis")
             .child(
                 HtmlSpan::new()
-                    .class("kxed-breadcrumb-ellipsis")
-                    .attr("title", &names)
-                    .child(
-                        HtmlSpan::new()
-                            .aria("hidden", "true")
-                            .child(Html::text("...")),
-                    )
-                    .child(
-                        HtmlSpan::new()
-                            .class("kxed-sr-only")
-                            .child(Html::text(&names)),
-                    )
-                    .to_html(),
+                    .aria("hidden", "true")
+                    .child(Html::text("...")),
             )
+            .child(
+                HtmlSpan::new()
+                    .class("kxed-sr-only")
+                    .child(Html::text(&names)),
+            )
+            .to_html();
+        // 悬停看全名与其他悬停提示同一种写法；面包屑贴着顶栏上沿，说明朝下展开。
+        let hint = Tooltip::html(names, mark)
+            .placement(OverlayPlacement::Bottom)
+            .render_schema(ctx);
+        HtmlLi::new()
+            .class(ElementKind::BREADCRUMB_ITEM.default_classes())
+            .child(hint)
             .child(separator())
             .to_html()
     }

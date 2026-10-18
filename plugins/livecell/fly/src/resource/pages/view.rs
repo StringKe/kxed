@@ -182,8 +182,7 @@ impl<R: ResourceContract> ViewPage<R> {
             header.primary = Some(
                 Link::make(
                     i18n::label_closure(&self.edit_label),
-                    self.routes
-                        .with_return_to(self.routes.edit(&id.to_string()), &self.list),
+                    super::edit_from_view(&self.routes, &id.to_string(), &self.list),
                 )
                 .color(Color::Primary),
             );

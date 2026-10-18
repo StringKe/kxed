@@ -18,6 +18,7 @@ pub struct Tooltip {
     focusable: bool,
     open_delay: Option<Duration>,
     close_delay: Option<Duration>,
+    class: Option<&'static str>,
 }
 
 impl Tooltip {
@@ -40,7 +41,14 @@ impl Tooltip {
             focusable: false,
             open_delay: None,
             close_delay: None,
+            class: None,
         }
+    }
+
+    /// 组件库内部给外层锚点加一个 class，例如侧栏导航按折叠态决定是否显示说明。
+    pub(crate) fn class(mut self, class: &'static str) -> Self {
+        self.class = Some(class);
+        self
     }
 
     /// 页面上的唯一标识，决定说明元素的 id。默认由说明文字导出，同一文字的多个 tooltip 共用同一份说明内容。
@@ -99,8 +107,11 @@ impl SchemaComponent for Tooltip {
         for (name, value) in TOOLTIP_TRANSITION {
             panel = panel.attr(name, value);
         }
-        HtmlDiv::new()
-            .class("kxed-overlay-anchor kxed-tooltip")
+        let mut anchor = HtmlDiv::new().class("kxed-overlay-anchor kxed-tooltip");
+        if let Some(class) = self.class {
+            anchor = anchor.class(class);
+        }
+        anchor
             .attr("x-data", hover_data(self.open_delay, self.close_delay))
             .attr("x-on:mouseenter", "enter()")
             .attr("x-on:mouseleave", "leave()")

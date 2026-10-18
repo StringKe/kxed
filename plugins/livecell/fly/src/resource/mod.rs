@@ -13,6 +13,7 @@ pub use access::{authorize_bounded, ResourceAccess, ResourceOperation, AUTHORIZE
 pub use actions::{ActionScope, ActionTarget, ResourceAction};
 pub use contract::ResourceContract;
 pub use error::{ResourceError, ResourceErrorKind};
+pub(crate) use pages::view_return;
 pub use pages::{AfterCreate, CreatePage, EditPage, ListPage, RecordTarget, ViewPage};
 pub(crate) use routes::return_to_list;
 pub use routes::ResourceRoutes;

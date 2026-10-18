@@ -154,6 +154,11 @@ fn steps_number_themselves_and_expose_layout_variants() {
         .into_string();
     assert!(styled.contains("class=\"kxed-wizard kxed-wizard-vertical kxed-wizard-dot\""));
     assert!(styled.contains("data-kxed-size=\"sm\""), "{styled}");
+    let root = &styled[..styled.find('>').expect("wizard root tag")];
+    assert!(
+        !root.contains("data-kxed-size"),
+        "panels keep their control sizes: {root}"
+    );
     assert!(styled.contains("aria-orientation=\"vertical\""));
     assert!(styled.contains("<span class=\"kxed-wizard-step-dot\" aria-hidden=\"true\"></span>"));
     assert!(!styled.contains("kxed-wizard-step-icon"));

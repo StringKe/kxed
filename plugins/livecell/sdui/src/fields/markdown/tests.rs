@@ -7,7 +7,7 @@ fn toolbar_of(html: &str) -> &str {
         .split_once("kxed-markdown-toolbar")
         .expect("toolbar section")
         .1;
-    tail.split_once("</div>").expect("toolbar end").0
+    tail.split_once("<textarea").expect("toolbar end").0
 }
 
 #[test]
@@ -77,7 +77,9 @@ fn toolbar_buttons_call_the_runtime_markdown_component() {
     assert!(html.contains("x-on:mousedown.prevent=\"\""));
     crate::csp_subset::assert_csp_subset(&html);
     let toolbar = toolbar_of(&html);
-    assert!(toolbar.contains("title=\"Bold\""));
+    assert!(!toolbar.contains(" title="), "{toolbar}");
+    assert!(toolbar.contains("role=\"tooltip\""), "{toolbar}");
+    assert!(toolbar.contains(">Bold</span>"), "{toolbar}");
     assert!(toolbar.contains("aria-label=\"Blockquote\""));
     assert!(toolbar.contains("type=\"button\""));
 }
@@ -115,8 +117,12 @@ fn appended_toolbar_button_keeps_the_default_set() {
         .render()
         .into_string();
     let toolbar = toolbar_of(&html);
-    assert!(toolbar.contains("title=\"Bold\""));
-    assert!(toolbar.contains("title=\"Note\""));
+    assert!(toolbar.contains(">Bold</span>"), "{toolbar}");
+    assert!(toolbar.contains("aria-label=\"Note\""), "{toolbar}");
+    assert!(
+        !toolbar.contains(">Note</span>"),
+        "a full-name label needs no tooltip"
+    );
     assert!(toolbar.contains("&#39;block&#39;"));
 }
 

@@ -60,7 +60,7 @@ impl SubNavigation {
             .aria("label", label)
             .children(self.items.iter().map(|item| self.entry(item, ctx)))
             .to_html()
-            .style(crate::style!(file: "assets/panel-navigation.css"))
+            .style(crate::style!(file: "assets/panel-page-nav.css"))
     }
 
     fn entry(&self, item: &NavigationItem, ctx: &ClosureCtx<'_>) -> Html {

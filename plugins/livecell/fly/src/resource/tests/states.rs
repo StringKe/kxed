@@ -242,7 +242,7 @@ async fn header_operations_beyond_the_limit_fold_into_a_more_menu_with_delete_la
     let view = header(&mount(&notes, "/notes/1", None).await);
     let (inline, folded) = split_more(&view);
     assert!(
-        inline.contains("href=\"/notes/1/edit\"") && inline.contains("rename"),
+        inline.contains("href=\"/notes/1/edit?from=view\"") && inline.contains("rename"),
         "{view}"
     );
     assert!(

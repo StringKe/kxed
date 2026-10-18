@@ -17,6 +17,7 @@ import { restoreLimits } from './page-restore'
 import { LivecellPageState } from './page-state'
 import { ResponseApply } from './response-apply'
 import type { KxedRequests } from './requests'
+import { rememberScroll } from './scroll-memory'
 
 const EMPTY = Object.freeze({})
 
@@ -104,6 +105,7 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
     this.themeState.start()
     this.interactions.start()
     this.fields.start()
+    rememberScroll(this.hooks)
     window.addEventListener('popstate', () => {
       void this.navigate(window.location.pathname + window.location.search).catch((error) => {
         reportError(error)

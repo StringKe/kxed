@@ -146,7 +146,7 @@ fn root(modal: &Modal, context: &ClosureCtx<'_>, action: &str, panel: HtmlDiv) -
         root = root.attr(name, value);
     }
     if let Some(size) = modal.size.get(context).data_value() {
-        root = root.data("kxed-size", size);
+        root = root.data(crate::OverlaySize::DATA, size);
     }
     if modal.close_on_escape.get(context) {
         root = root.attr("x-on:keydown.escape.window", "escape($event)");

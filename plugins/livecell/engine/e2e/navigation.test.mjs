@@ -1,0 +1,72 @@
+import assert from 'node:assert/strict'
+import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { MODES, launch, open, within } from './support.mjs'
+
+// /notes 是 Fly Panel 下的 Resource：桌面折叠侧栏、悬停说明的方向，以及经面包屑回列表后的滚动位置。
+const [LIGHT] = MODES
+const SHORT = { name: 'short', colorScheme: 'light', viewport: { width: 1280, height: 320 } }
+let browser
+
+beforeAll(async () => {
+  browser = await launch()
+})
+
+afterAll(async () => {
+  await browser?.close()
+})
+
+// 桌面折叠后侧栏只剩图标列：每一项仍有可见的图标或首字、按名称可找到，悬停给出带名称的 SDUI Tooltip。
+test('a collapsed desktop sidebar keeps every entry visible, named and explained on hover', async () => {
+  await within(await open(browser, '/notes', LIGHT), async (page) => {
+    await page.locator('.kxed-panel-toggle').click()
+    await page.waitForFunction(() => document.querySelector('.kxed-panel')?.getAttribute('data-kxed-sidebar') === 'collapsed')
+    const entries = await page.evaluate(() =>
+      [...document.querySelectorAll('.kxed-panel-sidebar .kxed-nav-item')].map((item) => {
+        const mark = item.querySelector('.kxed-nav-item-icon, .kxed-nav-initial')
+        const box = mark?.getBoundingClientRect()
+        return { label: item.querySelector('.kxed-nav-item-label')?.textContent?.trim() || '', mark: !!box && box.width > 0 && box.height > 0 }
+      }),
+    )
+    assert.ok(entries.length > 0, 'the sidebar lists at least one entry')
+    assert.deepEqual(
+      entries.filter(({ label, mark }) => !label || !mark),
+      [],
+      'collapsed entries without a visible mark or name',
+    )
+    const navItems = page.locator('.kxed-panel-sidebar .kxed-nav-item')
+    for (const { label } of entries) await page.getByRole('link', { name: label, exact: true }).and(navItems).first().waitFor()
+    const first = page.locator('.kxed-panel-sidebar .kxed-nav-tooltip').first()
+    await first.locator('.kxed-nav-item').hover()
+    const tip = first.locator(':scope > [role="tooltip"]')
+    await tip.waitFor()
+    assert.equal((await tip.textContent()).trim(), entries[0].label)
+    // end 方向的缩放原点贴着触发器一侧：从左到右在面板左缘，从右到左在面板右缘。
+    const origins = await tip.evaluate((panel) => {
+      const read = () => parseFloat(getComputedStyle(panel).transformOrigin)
+      const ltr = read()
+      document.documentElement.dir = 'rtl'
+      const rtl = read()
+      document.documentElement.removeAttribute('dir')
+      return { ltr, rtl, width: panel.offsetWidth }
+    })
+    assert.equal(origins.ltr, 0)
+    assert.ok(Math.abs(origins.rtl - origins.width) < 1, JSON.stringify(origins))
+  })
+})
+
+// 从列表进入子页再经面包屑回到列表，页面回到离开时的滚动位置，不停在页顶。
+test('returning to a list through the breadcrumb restores its scroll position', async () => {
+  await within(await open(browser, '/notes', SHORT), async (page) => {
+    const left = await page.evaluate(() => {
+      window.scrollTo(0, document.documentElement.scrollHeight)
+      return window.scrollY
+    })
+    assert.ok(left > 0, 'the list is taller than the viewport')
+    // 点滚到底后仍在视口里的末行：点首行时 Playwright 会先把它滚进视口，离开时记下的就不是这个位置。
+    await page.locator('.kxed-table a[data-livecell-navigate][href^="/notes/"]').last().click()
+    await page.waitForURL((url) => url.pathname !== '/notes')
+    await page.locator('.kxed-breadcrumb-link[href="/notes"]').click()
+    await page.waitForURL((url) => url.pathname === '/notes')
+    await page.waitForFunction((expected) => Math.abs(window.scrollY - expected) <= 1, left)
+  })
+})

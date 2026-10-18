@@ -190,7 +190,7 @@ textarea.kxed-markdown-editor {
   border-radius: var(--kxed-radius);
   background: var(--kxed-subtle);
   font-family: var(--kxed-font-mono);
-  font-size: 0.85em;
+  font-size: var(--kxed-font-size-xs);
 }
 
 .kxed-markdown-body pre {

@@ -1,4 +1,4 @@
-use super::{navigation, Factory, Shared, TopbarCtx};
+use super::{navigation, Crumb, Factory, Shared, TopbarCtx};
 use kxed_livecell_sdui::elements::{HtmlDiv, ToHtml};
 use kxed_livecell_sdui::{
     Breadcrumb, ComponentBox, ComponentEvent, ComponentFuture, EventCtx, Html, Language,
@@ -18,6 +18,9 @@ static PROFILE_FAILURES: LazyLock<WarnWindow> = LazyLock::new(WarnWindow::defaul
 pub(super) struct PanelPage {
     shared: Arc<Shared>,
     factory: Factory,
+    crumb: Option<Crumb>,
+    /// mount 时按 `crumb` 算出的中间一段，例如从详情进入编辑时的详情。
+    middle: Option<(String, String)>,
     inner: Option<ComponentBox>,
     path: String,
     /// 带查询串的本页地址，账户菜单的确认页据此返回原页。
@@ -31,10 +34,12 @@ pub(super) struct PanelPage {
 }
 
 impl PanelPage {
-    pub(super) fn new(shared: Arc<Shared>, factory: Factory) -> Self {
+    pub(super) fn new(shared: Arc<Shared>, factory: Factory, crumb: Option<Crumb>) -> Self {
         Self {
             shared,
             factory,
+            crumb,
+            middle: None,
             inner: None,
             path: String::new(),
             return_to: String::new(),
@@ -114,6 +119,7 @@ impl LiveComponent for PanelPage {
             _ => self.path.clone(),
         };
         self.language = ctx.language();
+        self.middle = self.crumb.as_ref().and_then(|crumb| crumb(&*ctx));
         self.tenant = self
             .shared
             .tenant_parameter
@@ -245,6 +251,9 @@ impl LiveComponent for PanelPage {
             if let (Some(list), Some(owner)) = (self.list_return(), breadcrumb.len().checked_sub(1))
             {
                 breadcrumb = breadcrumb.link_at(owner, list);
+            }
+            if let Some((label, url)) = &self.middle {
+                breadcrumb = breadcrumb.item(label.clone(), url.clone());
             }
             breadcrumb = breadcrumb.text(current);
         }

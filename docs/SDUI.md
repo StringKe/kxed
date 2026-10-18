@@ -335,7 +335,7 @@ QueryFilter::make(&filters).filter(status_filter()).visible(2);
 列的展示按 Ant 数据格式规范：
 
 - 空值（缺失、`null`、空串）显示列的 `placeholder`，缺省是 `-`；要留空时写 `placeholder("")`。
-- `NumberColumn` 默认右对齐（表头同侧）、等宽数字、整格不折行，服务端用 `format_number` 写千分位，`precision`、`group_separator`、`decimal_separator` 可调；`currency("¥")` 或 `currency("CNY")` 固定两位小数并把货币符号作前缀，负号在前缀之后。计量单位写进列标题。取值不是有限数时原样显示。
+- `NumberColumn` 默认右对齐（表头同侧）、等宽数字、整格不折行，服务端用 `format_number` 写千分位，`precision`、`group_separator`、`decimal_separator` 可调；`currency("¥")` 或 `currency("CNY")` 固定两位小数并把货币符号作前缀，负号在前缀之后；`currency`、`prefix` 与 `suffix` 收 `impl IntoClosure<String>`，与 `NumberEntry` 同签名，多币种时按行取币种。计量单位写进列标题。取值不是有限数时原样显示。
 - `DateColumn` 不设 `format_state_using` 时把 ISO 8601 日期时间写成 `YYYY-MM-DD HH:mm:ss`：`T` 换成空格、去掉小数秒，不换算时区，时区标记跟在后面（`Z` 写成 `UTC`）；`datetime` 属性保留原文。相对时间与本地时区由产品在 `format_state_using` 里给出。
 - 时间、状态药丸与行操作不折行。行内操作超过 3 个时，用 `ActionGroup::overflow(2)` 露出两个，其余收进「更多」菜单。
 
@@ -366,7 +366,7 @@ Table 与 List 内部用它渲染批量操作，公开 API 不变。Table 在 `s
 2. 不轮询。刷新走既有的用户动作或 realtime 推送，组件不向服务端轮询，也不产生自己的事件。唯一的浏览器定时器是 `Stat::countdown`：服务端只交截止时刻，runtime 的 `kxedCountdown` 组件每秒改写显示文字，到点时才可选地发一次声明过的 action。
 3. 图表在服务端渲染成 inline SVG。坐标全部由 `Bounds` 与 `Plot` 算好写进属性，浏览器不参与绘制，页面因此不需要第二套 JS bundle，morph 能直接替换整段 SVG。
 
-`Infolist::make` 收一条 `Value` 或一个算出记录的闭包，渲染时求值根换成这条记录，entry 的取值路径因此相对记录本身：`customer.team.name` 一路下钻，缺失路径与 JSON `null` 都落到 entry 自己的 placeholder，`false` 与 `0` 仍然显示。内置 entry 覆盖文本、数值、图标、图片、颜色、布尔、地址、代码、键值对、数组与对象数组：`NumberEntry` 与 `NumberColumn` 同一套格式化，`precision`、`group_separator`、`decimal_separator`、`prefix` 与 `suffix` 可调，`currency("¥")` 固定两位小数并把货币符号作前缀，列表与详情因此显示同一个字符串，取值不是数字时原样显示；`ListEntry` 把数组展开成一串 badge 并按 `limit` 折成 `+N`，`RepeatableEntry` 给对象数组的每一项嵌套一个子 `<dl>`，子 entry 以该项为求值根，`KeyValuesEntry` 把对象写成键值表，`BooleanEntry` 按真假换图标、颜色与文字，`UrlEntry` 渲染成链接，`CodeEntry` 渲染成 `<pre><code>`，`JsonEntry` 把对象或数组渲染成只读 JSON 树。
+`Infolist::make` 收一条 `Value` 或一个算出记录的闭包，渲染时求值根换成这条记录，entry 的取值路径因此相对记录本身：`customer.team.name` 一路下钻，缺失路径与 JSON `null` 都落到 entry 自己的 placeholder，`false` 与 `0` 仍然显示。内置 entry 覆盖文本、数值、图标、图片、颜色、布尔、地址、代码、键值对、数组与对象数组：`NumberEntry` 与 `NumberColumn` 同一套格式化，构造与格式化方法同名同签名：`precision`、`group_separator`、`decimal_separator`、`prefix` 与 `suffix` 可调，`currency("¥")` 固定两位小数并把货币符号作前缀，`prefix`、`suffix` 与 `currency` 都收 `impl IntoClosure<String>`，多币种记录写 `currency(|ctx: &ClosureCtx| cell_text(ctx.get("currency")))`，列表与详情因此显示同一个字符串，取值不是数字时原样显示；`ListEntry` 把数组展开成一串 badge 并按 `limit` 折成 `+N`，`RepeatableEntry` 给对象数组的每一项嵌套一个子 `<dl>`，子 entry 以该项为求值根，`KeyValuesEntry` 把对象写成键值表，`BooleanEntry` 按真假换图标、颜色与文字，`UrlEntry` 渲染成链接，`CodeEntry` 渲染成 `<pre><code>`，`JsonEntry` 把对象或数组渲染成只读 JSON 树。
 
 `Split` 把 entry 与任意 `SchemaComponent` 按权重排成一行。`TextEntry::limit` 按 char 计数截断，多字节字符不会被切成半个码位。取值一律经 `Html::text` 转义，颜色走 `css_color` 白名单，图片地址走 `is_safe_href` 白名单，被拒的取值退回纯文本或占位。
 
@@ -554,7 +554,7 @@ ctx.render(Pagination::make(&self.pager).with_edges().show_total())
 
 `Tabs` 在原有 Alpine 局部状态与 `persist_tab` URL 状态之外，支持 `card()`、`editable_card(close_action)` 与 `add_action(action)`、`placement(TabPlacement::Top | Bottom | Start | End)` 与页签条另一端的 `extra`。页签条支持方向键、Home 与 End 移动焦点，纵向位置带 `aria-orientation="vertical"`；这些按键由 tablist 上的 `data-livecell-tabs` 委托处理，不写 Alpine 表达式。可编辑卡片的关闭按钮与页签是兄弟节点，tablist 只允许页签作子节点，关闭按钮因此带 `aria-hidden="true"` 且不进 Tab 顺序；点击或在带 `aria-keyshortcuts="Delete"` 的页签上按 Delete 发出 `close_action`，参数是页签 slug；页签集合由服务端持有，增删在组件的 `event` 里完成。外观对齐 Mantine Tabs：默认形态是 2px 底线，当前页签换成主色线；`card()` 对应 outline variant，选中页签三边描框并与下方内容相连。样式在 `plugins/livecell/sdui/assets/tabs.css`，任何形态都随组件交付。
 
-`Wizard` 的每一步带 `StepStatus`：当前步之前是 `Finish`，之后是 `Wait`，当前步是 `Process`，被校验拦下时是 `Error`；`Step::status` 可以覆盖，例如服务端判定某一步的异步处理失败。状态写成 `kxed-wizard-step-<status>` class，并附带一段读屏文字，文案由 `status_label` 替换。`vertical()` 把步骤条竖排在面板一侧，`size(Size)` 写 `data-kxed-size`，xs 与 sm 收紧序号与字号、lg 放大，`variant(StepsVariant::Dot | Navigation)` 切换为点状或导航式外观；没有图标的步骤显示序号。步骤之间有连线，前一步完成后连线变为主色，竖排时连线位于序号下方；`Finish` 与 `Error` 的序号是实心主色与危险色，`Process` 是主色描边，`Wait` 是灰底。上一步按钮是 `Color::Default` 描边按钮，下一步是主色实心按钮。样式在 `plugins/livecell/sdui/assets/wizard.css`。
+`Wizard` 的每一步带 `StepStatus`：当前步之前是 `Finish`，之后是 `Wait`，当前步是 `Process`，被校验拦下时是 `Error`；`Step::status` 可以覆盖，例如服务端判定某一步的异步处理失败。状态写成 `kxed-wizard-step-<status>` class，并附带一段读屏文字，文案由 `status_label` 替换。`vertical()` 把步骤条竖排在面板一侧，`size(Size)` 写在步骤条 `kxed-wizard-list` 的 `data-kxed-size` 上，xs 与 sm 收紧序号与字号、lg 放大，各步面板里的控件不跟着变，`variant(StepsVariant::Dot | Navigation)` 切换为点状或导航式外观；没有图标的步骤显示序号。步骤之间有连线，前一步完成后连线变为主色，竖排时连线位于序号下方；`Finish` 与 `Error` 的序号是实心主色与危险色，`Process` 是主色描边，`Wait` 是灰底。上一步按钮是 `Color::Default` 描边按钮，下一步是主色实心按钮。样式在 `plugins/livecell/sdui/assets/wizard.css`。
 
 ## 树与 TreeSelect
 
@@ -861,6 +861,8 @@ sidebar 折叠态写在 `data-kxed-sidebar` 上。服务端先写默认值，run
 
 可折叠侧栏在窄屏默认关闭。打开时提供遮罩、关闭按钮、Escape 与 Tab 焦点约束，内容区暂时 inert；关闭后焦点返回触发按钮。桌面折叠偏好独立保留，浏览器存储不可用时仍能操作。`fixed_sidebar` 和 `without_sidebar` 不启用这套折叠交互。
 
+桌面折叠后，没有图标的条目与分组头显示标签首字（`kxed-nav-initial`，只在折叠态出现）。每个条目与分组头外层是 placement 为 end 的 SDUI `Tooltip`，悬停或键盘聚焦时给出名称，展开态与窄屏不显示这层说明，被藏起的说明也不拦 Escape。侧栏自身滚动，栏内说明在支持 anchor positioning 的浏览器里锚定触发器 fixed 定位，越过侧栏右缘完整显示；不支持时留在侧栏内可能被裁切，名称仍可由读屏读出。
+
 导航必须在 mount 里预先算好可见树。授权裁决是异步的，`render` 是同步的，两者不能在同一个调用里完成：
 
 <!-- 不编译：`LiveComponent` 的 `mount` 方法体，引用所在组件的 `self.navigation`、`self.access` 与应用的 `navigation()` -->
@@ -877,7 +879,9 @@ async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
 
 裁决入口是 `NavigationAccess`，实现方把 `allows` 写成 `async fn`，要批量裁决时再写 `async fn allows_all`；`resolve` 收任何实现了它的值的引用。`navigation_access(|url, viewer| async move { .. })` 是适配器，闭包收路径与 viewer 的副本，返回产出 `Result<bool, String>` 的 future，`AllowAllNavigation` 全放行。它与 engine 侧宿主注入的 `NavigationAuthorizer` 是两个接口：后者裁决 navigate 与 remount 的目标路径，前者裁决导航里显示哪些条目。宿主应当把两者接到同一个 authz 服务上，否则会出现「看得见但点不开」或者相反的情况。
 
-`NavigationBadge::deferred()` 让首屏只渲染一个空壳，推送端用 `navigation_badge_target(key)` 定位、`navigation_badge_html(key, text, color)` 生成内容，经 `EventCtx::morph` 送达。侧栏里父子条目可能同时按前缀激活，渲染时只有最深的可见激活条目带 `aria-current="page"` 与 `data-kxed-active`，它的祖先改带 `data-kxed-trail`：当前页是 primary light 底，所在分支只换文字色，每深一层缩进 24px。没有可用地址的条目渲染成文本块：带子项时是次要文字，没有子项时按禁用态显示 `--kxed-disabled-color` 与 `cursor: not-allowed`，`SubNavigation` 里没有地址的条目同样按禁用态显示。`Breadcrumb::from_navigation` 按激活分支生成层级，`link_at(index, url)` 换掉其中一段的目标（例如所属列表带回原查询），最后一段强制渲染成带 `aria-current="page"` 的纯文本而不是链接。面包屑超过五段时只留首段与末尾三段，中间折成省略号，被折叠的层级名写进 `title` 与读屏文字。`SubNavigation` 复用同一套激活判定，渲染在内容区顶部，外观与默认 `Tabs` 相同。
+`NavigationBadge::deferred()` 让首屏只渲染一个空壳，推送端用 `navigation_badge_target(key)` 定位、`navigation_badge_html(key, text, color)` 生成内容，经 `EventCtx::morph` 送达。侧栏里父子条目可能同时按前缀激活，渲染时只有最深的可见激活条目带 `aria-current="page"` 与 `data-kxed-active`，它的祖先改带 `data-kxed-trail`：当前页是 primary light 底，所在分支只换文字色，每深一层缩进 24px。没有可用地址的条目渲染成文本块：带子项时是次要文字，没有子项时按禁用态显示 `--kxed-disabled-color` 与 `cursor: not-allowed`，`SubNavigation` 里没有地址的条目同样按禁用态显示。`Breadcrumb::from_navigation` 按激活分支生成层级，`link_at(index, url)` 换掉其中一段的目标（例如所属列表带回原查询），最后一段强制渲染成带 `aria-current="page"` 的纯文本而不是链接。面包屑超过五段时只留首段与末尾三段，中间折成省略号，被折叠的层级名写进读屏文字，悬停时由向下展开的 SDUI `Tooltip` 显示。`SubNavigation` 复用同一套激活判定，渲染在内容区顶部，外观与默认 `Tabs` 相同。
+
+`NavigationBadge::tooltip(text)` 的说明是包在徽章外的 SDUI `Tooltip`，morph 只替换带 id 的徽章本身，说明保留；桌面折叠后徽章只剩读屏文字，它的说明随之不显示，由条目的名称说明代替。
 
 
 `GlobalSearch` 的搜索词由 `GlobalSearchState` 保存。事件值是字符串时原样收下，`null` 记为空串，其他类型按 JSON 文本收下；收下时与 `Table` 一样截到 `MAX_SEARCH_CHARS`（256 个字符），`set_term` 回填的词同样截断，截断后与当前词相同的输入不再取数。搜索词去掉首尾空白后的字符数达到最小长度（`min_length`，默认 `DEFAULT_MIN_LENGTH` 为 2）才会取数，不够长时清空结果、回到初始态，也不调用数据源。取数时把去掉首尾空白后的词放进 `SearchQuery`，连同 `limit` 与 viewer 一起交给 `GlobalSearchSource::search`（自己实现时写 `async fn search`，已有异步函数时用 `search_loader(闭包)`），数据源自行决定如何匹配；返回的结果超过 `limit`（默认 `DEFAULT_SEARCH_LIMIT`）时按顺序截到 `limit` 条。`limit` 只限制结果条数。数据源失败时返回 `GlobalSearchError`，面板保留上一批结果并显示错误文案。键盘行为由 runtime 的 `kxedSearch` 完成：上下键在面板里的结果之间移动高亮，回车点击高亮的结果链接；面板开着时 Escape 只收起面板，不触发 `type="search"` 清空输入的默认行为，面板已收起时 Escape 交给浏览器。
@@ -920,7 +924,7 @@ TOTP 分三个表单。
 
 按操作阶段选组件：
 
-- 操作前：`Tooltip` 只解释图标、图形或链接，不放操作；需要链接或按钮的说明用 `Popover`。`Popconfirm` 只用于删除、撤销发布这类不可逆操作，可撤回的操作直接执行，再在成功通知里给出撤销动作。
+- 操作前：`Tooltip` 只解释图标、图形或链接，不放操作；需要链接或按钮的说明用 `Popover`。组件库自己的悬停说明也走 `Tooltip`：侧栏折叠后的导航名称、导航徽章说明、富文本与 Markdown 工具栏按钮的全名、面包屑省略号里的层级名，都不写原生 `title`。`Popconfirm` 只用于删除、撤销发布这类不可逆操作，可撤回的操作直接执行，再在成功通知里给出撤销动作。
 - 操作中：命令在途用 `Spin` 或 `LoadingOverlay` 的 `while_loading`，首屏或整块内容未到用 `Skeleton`；预计超过 2 秒的操作用 `Progress` 告知进度，长时间操作同时提供取消。
 - 操作后：成功用 `Notification::success` 轻提示并自动消失；失败就地说明，字段错误走校验信息，整块失败用 `Alert`，后台任务失败用常驻的 `Notification::danger`。`ResultView` 只用于长流程最后一步或需要展示大量结论信息的场景，轻量反馈不跳结果页。
 
@@ -954,7 +958,7 @@ StatusView::make(self.state.clone()).content(Schema::new().component(orders_tabl
 
 `Notification` 在 event 里用 `send(ctx)` 投递一条富通知；在事件之外按收件人投递时把它整个交给会话通知，kxed 应用写 `ctx.livecell()?.notify(uid, &notification).await?`（`&Notification` 转成 `LiveNotice`），规则见 [LIVECELL 的事件之外通知用户](LIVECELL.md#事件之外通知用户)。`notification_renderer()` 是它的渲染器：开了 `sdui` 的 `LivecellPlugin` 构造时缺省装上，只用 runtime 时经 `LivecellRuntime::set_notification_renderer` 注册。它是 SDUI 的 builder，与 engine 存进 session mailbox 的记录类型 `kxed_livecell::NotificationRecord` 是两个类型、名字不同，glob 导入两个 crate 时不会互相遮蔽；渲染器回调收到的是 `&[NotificationRecord]`。
 
-通知出现在视口右上角；40rem 以下顶栏占满整行，常驻的失败通知会盖住用户菜单，通知栈因此改到视口底部、左右各留 `--kxed-space-3`，`OfflineNotice` 显示期间移到断线条上方，位置变化以 `--kxed-duration-mid` 过渡（减少动态效果时为零）。外观是 Mantine Notification：白底、shadow-lg、左侧 6px（`--kxed-notification-bar-width`）语义色条，带图标时色条收起、图标放进语义色实心圆；标题 14px 中等字重，有标题时正文取弱化色。关闭键写 `data-livecell-click="$notifications.close"` 加 `data-livecell-params='[{"id":"..."}]'`，自动消失由 `x-data="kxedNotification({ms: N})"` 计时。
+通知出现在视口右上角；40rem 以下顶栏占满整行，常驻的失败通知会盖住用户菜单，通知栈因此改到视口底部、左右各留 `--kxed-space-3`，`OfflineNotice` 显示期间移到断线条上方，位置变化以 `--kxed-duration-mid` 过渡（减少动态效果时为零）。外观是 Mantine Notification：白底、shadow-lg、左侧 6px（`--kxed-notification-bar-width`）语义色条，带图标时色条收起、图标放进语义色实心圆；标题 14px 中等字重，有标题时正文取弱化色；已读（`data-read="true"`）时标题与正文都取次要文字色 `--kxed-muted`、色条换成边框色，不用透明度，文字对比度仍不低于 4.5:1。关闭键写 `data-livecell-click="$notifications.close"` 加 `data-livecell-params='[{"id":"..."}]'`，自动消失由 `x-data="kxedNotification({ms: N})"` 计时。
 
 level 只有 `info`、`success`、`warning`、`danger` 四个取值（`LEVEL_INFO` 等常量），`level(..)` 写其他字符串时没有对应的颜色，也不打断读屏。`success`、`info`、`warning` 默认 5 秒后自动消失，悬停或聚焦时暂停计时；`danger` 默认常驻，只能由用户关闭，失败提示不会在用户看到之前消失，需要自动消失时再调 `duration(Duration::from_secs(8))`，`Duration::ZERO` 与 `persistent()` 都是常驻。通知从右侧滑入，40rem 以下通知栈在底部时自下而上进入，时长取 `--kxed-duration-mid`。同时最多显示 `DEFAULT_NOTIFICATION_LIMIT`（5）条，`NotificationTheme::limit(n)` 调整；超出的通知按投递顺序排队，前面的关闭或到点消失后依次显示，自动消失的计时从显示时开始。关闭键的可访问名默认按通知所在 page 的 locale 取 `sdui-notification-close`，应用目录可替换，`NotificationTheme::close_label` 设定后所有 locale 都用它，见 [界面语言](#界面语言)。
 
@@ -966,7 +970,7 @@ N>1 下会话通知经 relay 扇出到其余节点，写法与 N=1 相同：图�
 
 外观取 Mantine：Drawer 遮罩是 `--kxed-overlay`，面板是页面底色加 shadow-xl，宽度与 Modal 共用尺寸表里的阶梯；Popover、Popconfirm 与 HoverCard 是白底、默认边框、sm 圆角与 shadow-md；Tooltip 在浅色方案是 gray-9 底白字，深色方案是 gray-2 底黑字，同样带 shadow-md。开合都有动效，只动透明度、位移与缩放：进入与离开成对，进入取 out 曲线、离开取 in 曲线，离开同档或快一档，各浮层取哪一对 class 见[设计系统的动效表](#动效)。系统开启减少动态效果时时长 token 为 0，开合立即完成。
 
-`Drawer` 从视口一侧滑出，`DrawerPlacement` 取 `Start`、`End`、`Top`、`Bottom`，其中 `Start` 与 `End` 跟随书写方向；`size(OverlaySize)` 取 `Sm`、`Md`、`Lg`、`Xl`、`Full`，与 `Modal::size` 共用同一宽度阶梯，写进 `data-kxed-size`，`Md` 不写。`heading`、`description`、`schema` 与 `footer` 组成面板，`trigger(label)` 或 `trigger_chrome(ActionChrome)` 在旁边渲染打开按钮。Drawer 字段是页面字段，不像 Modal 那样放进独立命名空间；Drawer 表单用 `close_after(action)` 在该动作成功完成后收起，校验失败时保持打开。
+`Drawer` 从视口一侧滑出，`DrawerPlacement` 取 `Start`、`End`、`Top`、`Bottom`，其中 `Start` 与 `End` 跟随书写方向；`size(OverlaySize)` 取 `Sm`、`Md`、`Lg`、`Xl`、`Full`，与 `Modal::size` 共用同一宽度阶梯，写进 `data-kxed-overlay-size`，`Md` 不写。`heading`、`description`、`schema` 与 `footer` 组成面板，`trigger(label)` 或 `trigger_chrome(ActionChrome)` 在旁边渲染打开按钮。Drawer 字段是页面字段，不像 Modal 那样放进独立命名空间；Drawer 表单用 `close_after(action)` 在该动作成功完成后收起，校验失败时保持打开。
 
 Drawer 的开合是服务端状态，写在 field store 的 `$drawer.<key>` 下（`DRAWER_FIELD_ROOT`、`drawer_field(key)`）。key 规整成只含字母、数字、`-` 与 `_` 的段，纯数字 key 补 `_` 前缀，否则 store 会把 `$drawer` 建成数组。面板里的隐藏 input 承载这个值，`$set` 与服务端 morph 都改它，`$get` 先读它，因此批次发出后到响应回来之前开合不会回弹。浏览器改动的开合随下一次批次或重挂回到服务端；`live()` 让每次开合立即以 `field:$drawer.<key>` 更新送到组件 `event`，`DrawerToggle::from_event` 解出 key 与开合，handler 可以在打开时取数。handler 用 `Drawer::open_in(context, key)` 与 `Drawer::close_in(context, key)` 在 event 中开合，写入随本次响应落进 store。store 没有记录时取 `open(...)` 的默认值。开合状态在 store 与快照里，重挂与跨节点重挂后原样恢复。
 
@@ -1090,7 +1094,9 @@ SDUI、Fly 与第三方组件共用一套设计系统：颜色、阴影、圆角
 
 ### 尺寸体系
 
-`Size` 是全部组件共用的四档 `Xs`、`Sm`、`Md`、`Lg`，缺省 `Md`，档名与 `data-kxed-size` 的取值一一对应：写成 `data-kxed-size="xs"`、`"sm"` 或 `"lg"`，`Md` 不写属性。组件的 `size` 与同一组件的 `color` 一样收 `impl IntoClosure<Size>`（Modal 与 Drawer 收 `impl IntoClosure<OverlaySize>`），传档位值或按行数据求值的闭包都可以，例如 `Tag::make(..).size(|ctx: &ClosureCtx| ..)`。自定义组件用 `Size::apply(attributes)` 或 `Size::data_value()` 走同一条写入路径，CSS 按属性给组件层变量赋值，不用尺寸 class；Modal 与 Drawer 的宽度阶梯 `OverlaySize` 在这四档之上多 `Xl` 与 `Full`，取值方法同样叫 `data_value()`。控件高度、文字字号（entry 与列的 `text_size(Size)`）与步骤条都取这一套档名；表格行的疏密是另一个维度，用下文的 `TableDensity`；只有像素宽高的参数不叫 `size`（`Image::dimensions(w, h)`、`SemiCircleProgress::width(px)`）。与 Mantine 的对照只写在这里：kxed `Sm` 是 Mantine `xs`，`Md` 是 Mantine 默认的 `sm`，`Lg` 是 Mantine `md`。同一行、同一工具条的控件取同一档；菜单项、树节点、页签这类非输入控件只取下表的高度，不另造。
+`Size` 是全部组件共用的四档 `Xs`、`Sm`、`Md`、`Lg`，缺省 `Md`，档名与 `data-kxed-size` 的取值一一对应：写成 `data-kxed-size="xs"`、`"sm"` 或 `"lg"`，`Md` 不写属性。组件的 `size` 与同一组件的 `color` 一样收 `impl IntoClosure<Size>`（Modal 与 Drawer 收 `impl IntoClosure<OverlaySize>`），传档位值或按行数据求值的闭包都可以，例如 `Tag::make(..).size(|ctx: &ClosureCtx| ..)`。自定义组件用 `Size::apply(attributes)` 或 `Size::data_value()` 走同一条写入路径，CSS 按属性给组件层变量赋值，不用尺寸 class；Modal 与 Drawer 的宽度阶梯 `OverlaySize` 在这四档之上多 `Xl` 与 `Full`，取值方法同样叫 `data_value()`，写进 `data-kxed-overlay-size`（`OverlaySize::DATA`）。控件高度、文字字号（entry 与列的 `text_size(Size)`）与步骤条都取这一套档名；表格行的疏密是另一个维度，用下文的 `TableDensity`；只有像素宽高的参数不叫 `size`（`Image::dimensions(w, h)`、`SemiCircleProgress::width(px)`）。与 Mantine 的对照只写在这里：kxed `Sm` 是 Mantine `xs`，`Md` 是 Mantine 默认的 `sm`，`Lg` 是 Mantine `md`。同一行、同一工具条的控件取同一档；菜单项、树节点、页签这类非输入控件只取下表的高度，不另造。
+
+`data-kxed-size` 只写在控件与控件宿主上：字段外壳、表格工具条、分页条、SegmentedControl 与 Skeleton 写了它时，宿主里的输入框、筛选与列设置 summary、LightFilter 触发器和没有自身档位的按钮取同一档。Modal 与 Drawer 的宽度、Wizard 步骤条的档位都不传给容器里的控件，面板里的工具条仍按自己的档位与同一行的按钮等高。
 
 | 控件 | sm | md（缺省） | lg | 圆角 | 字号与行高 | 说明 |
 |---|---|---|---|---|---|---|
@@ -1124,7 +1130,7 @@ SDUI、Fly 与第三方组件共用一套设计系统：颜色、阴影、圆角
 | `Middle`（缺省，`TableDensity::default()`） | `middle` | 12/8 | 47 | 后台列表，Fly 列表页 |
 | `Large` | `large` | 16/16 | 55 | 内容稀疏的独立表 |
 
-URL 的 `<表>_density` 与密度下拉只认这三个取值。Table、List 与带边框的 Descriptions 都用 `density(TableDensity)`。控件尺寸不随密度联动：small 密度的嵌套表或侧栏表写 `toolbar_size(Size::Sm)`，工具条里的搜索框、筛选与列设置 summary、LightFilter 触发器与下拉一起取 sm，放进 `toolbar(..)` 的自定义按钮按同一档写 `size(Size::Sm)`。
+URL 的 `<表>_density` 与密度下拉只认这三个取值。Table、List 与带边框的 Descriptions 都用 `density(TableDensity)`。控件尺寸不随密度联动：small 密度的嵌套表或侧栏表写 `toolbar_size(Size::Sm)`，工具条里的搜索框、筛选与列设置 summary、LightFilter 触发器、下拉与放进 `toolbar(..)` 的按钮一起取 sm；按钮显式写了 `size(..)` 时保留自己的档。
 
 ### 间距与字阶
 
@@ -1171,7 +1177,7 @@ URL 的 `<表>_density` 与密度下拉只认这三个取值。Table、List 与�
 | Modal | 面板与遮罩 slow ease-out-circ 淡入，面板从 0.96 放大 | mid ease-in-back 反向 | `kxed-modal-enter`、`kxed-modal-leave` 与 `kxed-modal-hidden`；runtime 自建的离开确认与提交超限对话框挂同一组 class，`transitionend` 后移除，时长为 0 时直接移除 |
 | 会话过期提示 | 与 Modal 同档淡入，面板从 0.96 放大 | 不离开，出口是重新加载 | `@starting-style` |
 | Drawer | slow ease-out 从所在边滑入，遮罩淡入 | slow ease-in 向同侧滑出 | `kxed-drawer-enter`、`kxed-drawer-leave` 与 `kxed-drawer-hidden` |
-| Popover、Popconfirm、HoverCard | mid 淡入加缩放，原点指向触发器 | fast | `kxed-motion-zoom-*` |
+| Popover、Popconfirm、HoverCard | mid 淡入加缩放，原点指向触发器，从右到左书写时左右两向随之对调 | fast | `kxed-motion-zoom-*` |
 | 下拉、菜单与选择器面板 | mid 从触发边展开 | fast 收回 | 面板由 `hidden` 改为 `x-show` 加 `kxed-motion-slide-*`；Mentions 的显隐只由服务端的 `hidden` 决定，用同档的 opacity 与 scaleY 过渡、`@starting-style` 与 `display` 的 `allow-discrete` |
 | 侧栏可折叠导航分组 | mid 从分组头向下展开 | fast 收回 | 条目列表 `x-show` 加 `kxed-motion-slide-*`，与下拉同一对 |
 | 窄屏侧栏 | 侧栏 mid 从所在边滑入，遮罩 mid 淡入 | 侧栏同档滑出，遮罩 mid 淡出 | 侧栏是 panel.css 的 `transform` 过渡；遮罩 `x-show` 加 `kxed-motion-fade-enter` 与 `kxed-motion-fade-leave` |
@@ -1229,6 +1235,7 @@ URL 的 `<表>_density` 与密度下拉只认这三个取值。Table、List 与�
 - `height`、`min-height`、`max-height` 与对应的 `block-size` 写 rem 字面量。
 - margin、padding、gap、inset 与四个方位偏移写不在 `--kxed-space-*` 阶梯上的 rem。
 - `width`、`inline-size` 及其 min 与 max，以及任何自定义属性，写小于 4rem（阶梯顶端）又不在阶梯上的 rem。这一档是勾、轨道、图标与圆点这类控件几何，要加成 `tokens.css` 的组件 token；4rem 及以上是面板、浮层与列的容器宽度。
+- `font-size` 去掉自定义属性名后仍有非零数字：rem、em、px、百分比与 `calc` 里的倍数都算字阶之外的字面量，字号读 `--kxed-font-size-*` 或组件 token（如 `--kxed-rating-half-size`）。
 - `transition`、`animation` 及其 duration、delay 写非零的 s 或 ms；`z-index` 写大于 9 或小于 0 的数字；出现 `@keyframes`。
 - `calc`、`min`、`max` 或 `clamp` 里把无单位 token（`--kxed-line-height-*`、`--kxed-font-weight-*`、`--kxed-z-*`、`--kxed-motion-scale-*`）构成的项与长度或未知类型的项相加减。
 

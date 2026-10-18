@@ -7,7 +7,7 @@ use super::decorate::column_style;
 use super::prepared::PreparedColumn;
 use super::TableColumn;
 use crate::display::{format_number, CURRENCY_PRECISION};
-use crate::schema::{Closure, ElementKind};
+use crate::schema::{Closure, ElementKind, IntoClosure};
 use crate::{Assets, Html};
 
 /// 数值列。取值不是有限数时退回原文，空值走列的 placeholder。
@@ -50,10 +50,10 @@ impl NumberColumn {
         self
     }
 
-    /// 金额：两位小数加货币前缀，例如 `¥` 或 `CNY`，负号在前缀之后。
-    pub fn currency(mut self, symbol: impl Into<String>) -> Self {
+    /// 金额：两位小数加货币前缀，例如 `¥`、`CNY` 或按行取币种的闭包，负号在前缀之后；与 `NumberEntry::currency` 同签名。
+    pub fn currency(mut self, symbol: impl IntoClosure<String>) -> Self {
         self.precision = Some(CURRENCY_PRECISION);
-        self.column.prefix = Some(Closure::value(symbol.into()));
+        self.column.prefix = Some(symbol.into_closure());
         self
     }
 }

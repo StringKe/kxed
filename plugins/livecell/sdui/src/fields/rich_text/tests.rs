@@ -92,8 +92,13 @@ fn default_toolbar_groups_adjacent_tools_and_pushes_history_right() {
 fn buttons_carry_the_trix_attribute_action_and_key_contract() {
     let html = RichText::make("body").render().into_string();
     assert!(html.contains(
-        "<button class=\"kxed-rich-text-button\" title=\"Bold\" tabindex=\"-1\" aria-label=\"Bold\" data-trix-attribute=\"bold\" data-trix-key=\"b\" type=\"button\">B</button>"
+        "class=\"kxed-rich-text-button\" tabindex=\"-1\" aria-label=\"Bold\" data-trix-attribute=\"bold\" data-trix-key=\"b\" type=\"button\">B</button>"
     ));
+    assert!(!html.contains("title=\"Bold\""), "{html}");
+    assert!(
+        html.contains(">Bold</span>"),
+        "the name shows in an SDUI Tooltip: {html}"
+    );
     assert!(html.contains("aria-label=\"Strike through\" data-trix-attribute=\"strike\""));
     assert!(html.contains("data-trix-action=\"link\" data-trix-attribute=\"href\""));
     assert!(html.contains("data-trix-action=\"increaseNestingLevel\""));
@@ -206,13 +211,22 @@ fn placeholder_and_validation_state_land_on_the_visible_editor() {
 #[test]
 fn field_carries_trix_and_the_rich_text_stylesheet() {
     let descriptors = RichText::make("body").render().assets().descriptors();
-    assert_eq!(descriptors.len(), 2);
-    assert!(matches!(descriptors[0], AssetDescriptor::Style { .. }));
-    assert!(descriptors[0].key().contains("assets/richtext.css"));
-    assert!(matches!(descriptors[1], AssetDescriptor::Script { .. }));
-    assert!(descriptors[1]
-        .key()
-        .contains("assets/vendor/trix.umd.min.js"));
+    let style = |name: &str| {
+        descriptors.iter().any(|descriptor| {
+            matches!(descriptor, AssetDescriptor::Style { .. }) && descriptor.key().contains(name)
+        })
+    };
+    assert!(style("assets/richtext.css"), "{descriptors:?}");
+    assert!(
+        style("assets/overlay.css"),
+        "toolbar tooltips: {descriptors:?}"
+    );
+    let scripts: Vec<_> = descriptors
+        .iter()
+        .filter(|descriptor| matches!(descriptor, AssetDescriptor::Script { .. }))
+        .collect();
+    assert_eq!(scripts.len(), 1, "{descriptors:?}");
+    assert!(scripts[0].key().contains("assets/vendor/trix.umd.min.js"));
 }
 
 /// 打开重挂捕获的一次渲染：runtime 只从 input、select、textarea 读值，

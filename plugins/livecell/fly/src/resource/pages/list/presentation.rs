@@ -46,11 +46,11 @@ impl<R: ResourceContract> ListPage<R> {
         StatusView::make(ViewState::Ready).content(Schema::new().component(self.table()))
     }
 
-    /// 无权与终局失败的出口：上一级；列表就在根路径时去账户页。
+    /// 无权与终局失败的出口：上一级；列表就在根路径时去账户页，措辞与账户结论页的出口相同。
     fn back_link(&self) -> Option<Link> {
         match (self.routes.parent(), &self.account_url) {
             (Some(parent), _) => Some(Link::make(msg("fly-back-up"), parent)),
-            (None, Some(url)) => Some(Link::make(msg("fly-back-account"), url.clone())),
+            (None, Some(url)) => Some(Link::make(msg("fly-account-return"), url.clone())),
             (None, None) => None,
         }
     }

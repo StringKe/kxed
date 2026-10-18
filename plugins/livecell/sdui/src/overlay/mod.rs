@@ -20,8 +20,8 @@ pub use tooltip::Tooltip;
 use crate::schema::{Closure, ClosureCtx, IntoClosure};
 use std::time::Duration;
 
-/// Modal 与 Drawer 共用的宽度阶梯：380、440、620、780 与占满。取值写进 `data-kxed-size`，
-/// 默认 `Md` 不写属性，长度只在 engine 的 actions.css 定义一处。
+/// Modal 与 Drawer 共用的宽度阶梯：380、440、620、780 与占满。取值写进 `data-kxed-overlay-size`，
+/// 不与控件档位共用属性，容器宽度因此不改其中控件的高度；默认 `Md` 不写，长度只在 engine 的 actions.css 定义一处。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum OverlaySize {
     Sm,
@@ -33,7 +33,9 @@ pub enum OverlaySize {
 }
 
 impl OverlaySize {
-    /// `data-kxed-size` 的取值，与 `Size::data_value` 同名同规则。
+    pub const DATA: &'static str = "kxed-overlay-size";
+
+    /// `data-kxed-overlay-size` 的取值，与 `Size::data_value` 同规则。
     pub const fn data_value(self) -> Option<&'static str> {
         match self {
             Self::Sm => Some("sm"),

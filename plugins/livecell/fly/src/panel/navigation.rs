@@ -18,6 +18,9 @@ pub(super) fn bind(shared: &Shared, ctx: &MountCtx<'_>) -> Navigation {
             if parents_another(shared, &entry.path) {
                 item = item.active_exact();
             }
+            if let Some(icon) = &entry.icon {
+                item = item.icon(icon.clone());
+            }
             Some(match &entry.visible {
                 Some(visible) => {
                     let visible = visible.clone();

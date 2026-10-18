@@ -54,6 +54,15 @@
   transform-origin: center left;
 }
 
+/* transform-origin 没有逻辑方向关键字，从右到左书写时左右两向的原点对调，仍指向触发器。 */
+[dir="rtl"] :is(.kxed-overlay-panel, .kxed-tooltip-panel)[data-placement="start"] {
+  transform-origin: center left;
+}
+
+[dir="rtl"] :is(.kxed-overlay-panel, .kxed-tooltip-panel)[data-placement="end"] {
+  transform-origin: center right;
+}
+
 .kxed-overlay-panel {
   width: max-content;
   max-width: min(22rem, calc(100vw - 2 * var(--kxed-space-4)));

@@ -543,7 +543,7 @@ expiry/shutdown -> drop -> leave all topics -> release state
 
 组件 `mount` 返回错误，或 mount 之后被拒（访问拒绝、topic 超限或未授权、响应预算、容量），runtime 都先调用该组件的 `drop_component` 再返回拒绝原因，mount 期间取得的资源不会残留。
 
-站内导航必须更新 path/query 和 History API。`popstate` 重新请求目标 page。redirect 与 navigate 分开：redirect 执行浏览器级跳转，navigate 挂载新 server page 并返回新 connection、CSRF、assets 和 HTML，再由浏览器更新 History。`EventCtx::navigate` 是 deferred lifecycle outcome，只有整批 operation 无 command error 和 validation error 时才执行；失败响应保留旧 page，不能只改变 URL。导航 morph 的新 page region 使用新 page id，确保旧页面的 Alpine local state 和 pending live timer 一起退出。404 与 403 是 page outcome，不伪装为成功空页面。
+站内导航必须更新 path/query 和 History API。`popstate` 重新请求目标 page。redirect 与 navigate 分开：redirect 执行浏览器级跳转，navigate 挂载新 server page 并返回新 connection、CSRF、assets 和 HTML，再由浏览器更新 History。`EventCtx::navigate` 是 deferred lifecycle outcome，只有整批 operation 无 command error 和 validation error 时才执行；失败响应保留旧 page，不能只改变 URL。导航 morph 的新 page region 使用新 page id，确保旧页面的 Alpine local state 和 pending live timer 一起退出。runtime 换页时记下离开那一页的滚动位置（键是路径加排序后的查询，每个标签页最多记 32 个地址），站内导航或 `popstate` 回到同一地址时在新 page 的 morph 之后恢复，用过一次即丢弃。404 与 403 是 page outcome，不伪装为成功空页面。
 
 浏览器在 `pagehide` 时用 beacon 发送 `drop` 并销毁 runtime（触发 `runtime.destroyed`）。beacon 可能带着在途命令推进前的 revision，服务端对 `drop` 只校验 connection、CSRF 与 viewer，不比对 revision，等在途命令释放页锁后摘除 page。`beforeunload` 不结束页面：导航变成下载或被其他处理器取消时，页面保持可用。已 drop 的页面从 bfcache 恢复时，runtime 按当前 URL 整页重新加载。
 

@@ -2,21 +2,25 @@
    状态写在 kxed-wizard-step-<status> 上：finish 实心主色，process 主色描边，error 实心危险色，wait 灰底。 */
 
 .kxed-wizard {
-  --kxed-step-icon: var(--kxed-step-icon-md);
   gap: var(--kxed-space-5);
 }
 
-.kxed-wizard[data-kxed-size="xs"],
-.kxed-wizard[data-kxed-size="sm"] {
+/* 档位写在步骤条上，序号尺寸只在步骤条里生效；显式档位排在点状变体之后，同特异度时档位胜出。 */
+.kxed-wizard-list {
+  --kxed-step-icon: var(--kxed-step-icon-md);
+}
+
+.kxed-wizard-dot > .kxed-wizard-list {
+  --kxed-step-icon: var(--kxed-space-2);
+}
+
+.kxed-wizard-list[data-kxed-size="xs"],
+.kxed-wizard-list[data-kxed-size="sm"] {
   --kxed-step-icon: var(--kxed-step-icon-sm);
 }
 
-.kxed-wizard[data-kxed-size="lg"] {
+.kxed-wizard-list[data-kxed-size="lg"] {
   --kxed-step-icon: var(--kxed-step-icon-lg);
-}
-
-.kxed-wizard-dot {
-  --kxed-step-icon: var(--kxed-space-2);
 }
 
 .kxed-wizard-list {
@@ -140,30 +144,30 @@
   line-height: var(--kxed-line-height-sm);
 }
 
-:is(.kxed-wizard[data-kxed-size="xs"], .kxed-wizard[data-kxed-size="sm"]) .kxed-wizard-step-icon {
+.kxed-wizard-list:is([data-kxed-size="xs"], [data-kxed-size="sm"]) .kxed-wizard-step-icon {
   font-size: var(--kxed-font-size-xs);
 }
 
-:is(.kxed-wizard[data-kxed-size="xs"], .kxed-wizard[data-kxed-size="sm"]) .kxed-wizard-step-label {
+.kxed-wizard-list:is([data-kxed-size="xs"], [data-kxed-size="sm"]) .kxed-wizard-step-label {
   font-size: var(--kxed-font-size-sm);
   line-height: var(--kxed-line-height-sm);
 }
 
-:is(.kxed-wizard[data-kxed-size="xs"], .kxed-wizard[data-kxed-size="sm"]) .kxed-wizard-step-description {
+.kxed-wizard-list:is([data-kxed-size="xs"], [data-kxed-size="sm"]) .kxed-wizard-step-description {
   font-size: var(--kxed-font-size-xs);
   line-height: var(--kxed-line-height-xs);
 }
 
-.kxed-wizard[data-kxed-size="lg"] .kxed-wizard-step-icon {
+.kxed-wizard-list[data-kxed-size="lg"] .kxed-wizard-step-icon {
   font-size: var(--kxed-font-size-md);
 }
 
-.kxed-wizard[data-kxed-size="lg"] .kxed-wizard-step-label {
+.kxed-wizard-list[data-kxed-size="lg"] .kxed-wizard-step-label {
   font-size: var(--kxed-font-size-lg);
   line-height: var(--kxed-line-height-lg);
 }
 
-.kxed-wizard[data-kxed-size="lg"] .kxed-wizard-step-description {
+.kxed-wizard-list[data-kxed-size="lg"] .kxed-wizard-step-description {
   font-size: var(--kxed-font-size-md);
   line-height: var(--kxed-line-height-md);
 }

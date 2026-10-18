@@ -1,7 +1,10 @@
 //! 编辑页：按 URL 里的 id 取回记录，填进表单，保存写回。记录在每次 mount 时重新取回，
 //! 换进程重挂之后页面不依赖任何进程内残留。
 
+mod origin;
 mod submit;
+
+pub(crate) use origin::{edit_from_view, view_return};
 
 use super::form::{self, FormView};
 use crate::i18n;
@@ -25,6 +28,8 @@ pub struct EditPage<R: ResourceContract> {
     location: String,
     /// 回列表的地址，带着进入本页前列表的筛选、排序与分页。
     list: String,
+    /// 从详情进入时的详情地址，取消回到这里。
+    view: Option<String>,
     id: Option<R::Id>,
     record: Value,
     form: FormState,
@@ -52,6 +57,7 @@ impl<R: ResourceContract> EditPage<R> {
         Self {
             location: routes.index(),
             list: routes.index(),
+            view: None,
             resource,
             routes,
             id: None,
@@ -223,6 +229,9 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
         let raw = self.routes.id_of(ctx).map(str::to_string);
         self.location = super::location(ctx);
         self.list = self.routes.return_to(ctx.query());
+        self.view = raw
+            .as_deref()
+            .and_then(|raw| view_return(&self.routes, raw, ctx.query()));
         self.language = ctx.language();
         if self.auto_heading {
             let heading = Self::default_heading(&*ctx);
@@ -291,10 +300,7 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
         {
             if success {
                 if let Some(id) = &self.id {
-                    ctx.navigate(
-                        self.routes
-                            .with_return_to(self.routes.edit(&id.to_string()), &self.list),
-                    );
+                    ctx.navigate(self.edit_url(&id.to_string()));
                 }
             }
             return Ok(());
@@ -320,7 +326,7 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
                     submit: Button::make(i18n::label(&ctx, &self.submit_label))
                         .action(ACTION_SAVE)
                         .color(Color::Primary),
-                    cancel: Link::make(i18n::label(&ctx, &self.cancel_label), self.list.clone()),
+                    cancel: Link::make(i18n::label(&ctx, &self.cancel_label), self.cancel_url()),
                     error: self.form_error.as_deref(),
                     unsaved: self.form.is_dirty(),
                 },

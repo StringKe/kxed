@@ -105,7 +105,7 @@ async fn view_and_failure_pages_keep_the_list_query() {
         .__rendered()
         .to_string();
     assert!(
-        view.contains(&format!("/notes/1/edit?{RETURN_TO}")),
+        view.contains(&format!("/notes/1/edit?from=view&amp;{RETURN_TO}")),
         "{view}"
     );
     let missing = runtime
@@ -117,6 +117,46 @@ async fn view_and_failure_pages_keep_the_list_query() {
         .to_string();
     let extra = &missing[missing.find("kxed-result-extra").expect("result actions")..];
     assert!(extra.contains(&href(&list())), "{missing}");
+}
+
+#[tokio::test]
+async fn an_edit_opened_from_the_detail_cancels_back_to_the_detail_and_deletes_to_the_list() {
+    let notes = Notes::seed();
+    let runtime = runtime_for(&notes);
+    let viewer = Viewer::anonymous();
+    let query = format!("from=view&{RETURN_TO}");
+    let mounted = runtime
+        .mount("/notes/1/edit", Some(&query), viewer.clone())
+        .await
+        .expect("mount edit from the detail");
+    let html = mounted.html.__rendered();
+    assert!(
+        html.contains(&href(&format!("/notes/1?{RETURN_TO}"))),
+        "{html}"
+    );
+    let deleted = runtime
+        .handle(
+            message(
+                &mounted,
+                "delete",
+                mounted.revision,
+                Vec::new(),
+                vec![call(ACTION_DELETE, Vec::new())],
+            ),
+            &viewer,
+        )
+        .await
+        .expect("delete event");
+    assert_eq!(navigated(&deleted), [list().as_str()]);
+
+    let direct = runtime
+        .mount("/notes/1/edit", Some(RETURN_TO), viewer.clone())
+        .await
+        .expect("mount edit from the list");
+    assert!(
+        !direct.html.__rendered().contains("href=\"/notes/1?"),
+        "a list entry cancels to the list"
+    );
 }
 
 #[tokio::test]

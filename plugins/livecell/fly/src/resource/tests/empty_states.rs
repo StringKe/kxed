@@ -99,7 +99,7 @@ async fn a_list_at_the_root_sends_a_denied_viewer_to_the_account_page() {
     let html = mount_root(&notes, Some("/account/profile")).await;
     let row = from_marker(&html, "data-state=\"forbidden\"");
     assert!(
-        row.contains("href=\"/account/profile\"") && row.contains("Go to your account"),
+        row.contains("href=\"/account/profile\"") && row.contains("Return to your account"),
         "{html}"
     );
     assert!(!html.contains("Up one level"), "{html}");
@@ -113,5 +113,5 @@ async fn a_list_at_the_root_sends_a_denied_viewer_to_the_account_page() {
     let html = mount_root(&notes, None).await;
     let extra = from_marker(&html, "kxed-result-extra");
     assert!(!extra.contains("Up one level"), "{html}");
-    assert!(!extra.contains("Go to your account"), "{html}");
+    assert!(!extra.contains("Return to your account"), "{html}");
 }

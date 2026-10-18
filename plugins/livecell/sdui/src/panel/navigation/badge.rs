@@ -1,8 +1,8 @@
 //! 导航 badge。同步 badge 在 render 时求值；延迟 badge 首屏只出一个带稳定 id 的空壳，
 //! 数字随后由推送端用 `Effect::Morph` 补上，首屏因此不必等一串计数查询。
 
-use crate::schema::{Closure, ClosureCtx, Color, ElementKind, IntoClosure};
-use crate::{Html, HtmlSpan, ToHtml};
+use crate::schema::{Closure, ClosureCtx, Color, ElementKind, IntoClosure, SchemaComponent};
+use crate::{Html, HtmlSpan, ToHtml, Tooltip};
 
 /// 延迟 badge 的 morph target 前缀。浏览器按 `lc-<target>` 找元素，
 /// 前缀让导航 badge 与页面里其他 morph 目标不会撞名。
@@ -51,17 +51,25 @@ impl NavigationBadge {
 
     /// 渲染成挂在条目上的元素。同步 badge 求值为空串时不产出节点，
     /// 延迟 badge 无论如何都要留下空壳，否则推送端找不到 morph 目标。
+    /// 说明与其他纯图标控件一样走 SDUI Tooltip；morph 只替换带 id 的徽章本身，外层说明保留。
     pub(crate) fn render(&self, ctx: &ClosureCtx<'_>, key: &str) -> Option<Html> {
         let color = self.color.get(ctx);
-        let tooltip = self.tooltip.as_ref().map(|tooltip| tooltip.get(ctx));
-        match &self.value {
+        let badge = match &self.value {
             Some(value) => {
                 let text = value.get(ctx);
-                (!text.is_empty())
-                    .then(|| badge_element(None, &text, color, tooltip.as_deref()).to_html())
+                if text.is_empty() {
+                    return None;
+                }
+                badge_element(None, &text, color).to_html()
             }
-            None => Some(badge_element(Some(key), "", color, tooltip.as_deref()).to_html()),
-        }
+            None => badge_element(Some(key), "", color).to_html(),
+        };
+        Some(match &self.tooltip {
+            Some(tooltip) => Tooltip::html(tooltip.get(ctx), badge)
+                .key(format!("{BADGE_TARGET_PREFIX}{}", slug(key)))
+                .render_schema(ctx),
+            None => badge,
+        })
     }
 }
 
@@ -74,11 +82,11 @@ pub fn navigation_badge_target(key: &str) -> String {
 /// 推送端用的替换内容：与首屏空壳同 id、同 class，morph 之后只有文字变化。
 /// 计数在 event 或 realtime 推送里算好再调用，render 仍然是同步的。
 pub fn navigation_badge_html(key: &str, text: &str, color: Color) -> Html {
-    badge_element(Some(key), text, color, None).to_html()
+    badge_element(Some(key), text, color).to_html()
 }
 
 /// 几何与配色复用 Badge 的 filled sm 档，`kxed-nav-badge` 只承担侧栏折叠与空壳隐藏。
-fn badge_element(key: Option<&str>, text: &str, color: Color, tooltip: Option<&str>) -> HtmlSpan {
+fn badge_element(key: Option<&str>, text: &str, color: Color) -> HtmlSpan {
     let mut badge = HtmlSpan::new()
         .class(ElementKind::NAV_BADGE.default_classes())
         .class("kxed-badge")
@@ -88,9 +96,6 @@ fn badge_element(key: Option<&str>, text: &str, color: Color, tooltip: Option<&s
     if let Some(key) = key {
         let target = navigation_badge_target(key);
         badge = badge.id(format!("lc-{target}")).data("livecell-id", target);
-    }
-    if let Some(tooltip) = tooltip {
-        badge = badge.title(tooltip);
     }
     if text.is_empty() {
         badge.aria("hidden", "true")
@@ -149,6 +154,26 @@ mod tests {
         assert!(NavigationBadge::make("")
             .render(&ClosureCtx::empty(), "orders")
             .is_none());
+    }
+
+    #[test]
+    fn badge_tooltips_use_the_sdui_tooltip_instead_of_a_native_title() {
+        let rendered = NavigationBadge::deferred()
+            .tooltip("Orders awaiting review")
+            .render(&ClosureCtx::empty(), "orders")
+            .expect("deferred badge always renders a shell")
+            .into_string();
+        assert!(!rendered.contains(" title="), "{rendered}");
+        assert!(rendered.contains("role=\"tooltip\""), "{rendered}");
+        assert!(rendered.contains(">Orders awaiting review<"), "{rendered}");
+        assert!(
+            rendered.contains("aria-describedby=\"kxed-tooltip-nav-badge-orders\""),
+            "{rendered}"
+        );
+        assert!(
+            rendered.contains("id=\"lc-nav-badge-orders\""),
+            "{rendered}"
+        );
     }
 
     #[test]

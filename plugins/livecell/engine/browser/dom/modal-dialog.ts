@@ -44,7 +44,7 @@ export class ModalDialog {
       node('p', { id: this.id + '-description', className: 'kxed-modal-description', textContent: message }),
       node('div', { className: 'kxed-modal-footer' }, {}, ...elements),
     )
-    const root = node('div', { id: this.id, className: ENTERING }, { 'data-kxed-size': 'sm' }, backdrop, panel)
+    const root = node('div', { id: this.id, className: ENTERING }, { 'data-kxed-overlay-size': 'sm' }, backdrop, panel)
     // Tab 在按钮之间循环，焦点不落到被遮住的页面上。
     root.addEventListener('keydown', (event: KeyboardEvent) => {
       if (event.key === 'Escape') {

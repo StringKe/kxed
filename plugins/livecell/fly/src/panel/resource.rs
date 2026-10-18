@@ -47,13 +47,18 @@ impl Panel {
             (PageKind::View, routes.view_pattern()),
             (PageKind::Edit, routes.edit_pattern()),
         ] {
+            let crumb = matches!(kind, PageKind::Edit).then(|| view_crumb::<R>(routes.clone()));
             let routes = routes.clone();
             let factory = factory.clone();
             let account = account.clone();
             self.shared.entries.push(Entry {
                 path,
                 label: matches!(kind, PageKind::List).then(|| label.clone()),
+                icon: matches!(kind, PageKind::List)
+                    .then(R::navigation_icon)
+                    .flatten(),
                 visible: matches!(kind, PageKind::List).then(|| visibility.clone()),
+                crumb,
                 factory: Arc::new(move |context| {
                     let bound = routes.bind(context).ok_or_else(|| {
                         LiveError::not_found("Resource route parameter is missing")
@@ -78,4 +83,15 @@ impl Panel {
         }
         self
     }
+}
+
+/// 从详情进入的编辑页在面包屑里补上详情一段，地址带着同一个列表 `return_to`。
+fn view_crumb<R: ResourceContract>(routes: ResourceRoutes) -> super::Crumb {
+    Arc::new(move |ctx: &MountCtx<'_>| {
+        let bound = routes.bind(ctx)?;
+        let url = crate::resource::view_return(&bound, bound.id_of(ctx)?, ctx.query())?;
+        let resource = R::localized_label(ctx).into();
+        let label = crate::i18n::text(ctx, "fly-view-heading", &[("resource", resource)]);
+        Some((label, url))
+    })
 }

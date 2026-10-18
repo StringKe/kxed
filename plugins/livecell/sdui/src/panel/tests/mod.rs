@@ -301,7 +301,7 @@ fn container_items_render_without_a_dead_link() {
         .resolve_public("/reports/sales");
     let html = super::navigation::render_navigation(&tree, &crate::ClosureCtx::empty(), "Main")
         .into_string();
-    assert!(html.contains("<span class=\"kxed-nav-item\" data-kxed-trail=\"true\">"));
+    assert!(html.contains("class=\"kxed-nav-item\" data-kxed-trail=\"true\">"));
     assert!(html.contains("class=\"kxed-nav-children\""));
 }
 

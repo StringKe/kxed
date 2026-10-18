@@ -44,7 +44,8 @@ fn token_references_and_ladder_values_pass() {
         "  inset: 0 auto auto 0;",
         "  color: var(--kxed-primary-text);",
         "  background: url(#fade-mask);",
-        "  font-size: 0.875rem;",
+        "  font-size: var(--kxed-font-size-sm);",
+        "  font-size: inherit;",
         "}",
         ".kxed-picker:hover,",
         ".kxed-picker-option:focus-visible { outline-offset: var(--kxed-focus-offset-inset); }",
@@ -85,6 +86,25 @@ fn small_widths_and_custom_property_sizes_off_the_ladder_are_rejected() {
     ];
     assert_eq!(flagged(COMPONENT, &lines), ["2", "3", "4"]);
     assert!(flagged("plugins/livecell/engine/assets/tokens.css", &lines).is_empty());
+}
+
+#[test]
+fn font_sizes_off_the_type_scale_are_rejected_in_any_unit() {
+    let lines = [
+        ".kxed-markdown-body code {",
+        "  font-size: 0.85em;",
+        "  font-size: 0.875rem;",
+        "  font-size: 12px;",
+        "  font-size: calc(var(--kxed-font-size-sm) * 0.9);",
+        "  font-size: var(--kxed-font-size-2xl);",
+        "  font-size: var(--kxed-rating-half-size);",
+        "  font-size: 0;",
+        "  min-width: 1.5em;",
+        "}",
+    ];
+    assert_eq!(flagged(COMPONENT, &lines), ["2", "3", "4", "5"]);
+    assert!(css_tokens::has_size_literal("0.7em"));
+    assert!(!css_tokens::has_size_literal("var(--kxed-font-size-h1)"));
 }
 
 #[test]

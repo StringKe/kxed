@@ -5,6 +5,7 @@ use super::resolved::{ResolvedGroup, ResolvedItem, ResolvedNavigation};
 use crate::overlay::DROPDOWN_TRANSITION;
 use crate::schema::{ClosureCtx, ElementKind, SchemaComponent};
 use crate::{Html, HtmlA, HtmlButton, HtmlDiv, HtmlLi, HtmlNav, HtmlSpan, HtmlUl, ToHtml};
+use crate::{OverlayPlacement, Tooltip};
 
 /// 导航区默认可访问名的目录 key。页面有多个导航区时用 `PanelLayout::navigation_label` 区分。
 pub const DEFAULT_NAVIGATION_LABEL: &str = "sdui-navigation";
@@ -38,13 +39,14 @@ pub(crate) fn render_navigation(
 
 fn render_group(group: &ResolvedGroup, ctx: &ClosureCtx<'_>) -> Html {
     let expanded = group.is_expanded();
-    let show = group.is_collapsible().then_some("open");
+    // 状态名不叫 open：分组头外层的 Tooltip 自带 open，同名会让点击切换说明而不是分组。
+    let show = group.is_collapsible().then_some("expanded");
     let items = render_items(&group.items, ctx, ElementKind::NAV_GROUP_ITEMS, show);
     let mut block = HtmlDiv::new()
         .class(ElementKind::NAV_GROUP.default_classes())
         .data("kxed-group", group.group_key());
     if group.is_collapsible() {
-        block = block.attr("x-data", format!("{{open:{expanded}}}"));
+        block = block.attr("x-data", format!("{{expanded:{expanded}}}"));
     }
     if let Some(header) = group_header(group, ctx, expanded) {
         block = block.child(header);
@@ -55,36 +57,72 @@ fn render_group(group: &ResolvedGroup, ctx: &ClosureCtx<'_>) -> Html {
 /// 无标题分组不出分组头，条目直接平铺。
 fn group_header(group: &ResolvedGroup, ctx: &ClosureCtx<'_>, expanded: bool) -> Option<Html> {
     let label = group.label_text(ctx)?;
-    let icon = group.icon.as_ref().map(|icon| {
-        HtmlSpan::new()
-            .class(ElementKind::NAV_GROUP_ICON.default_classes())
-            .aria("hidden", "true")
-            .child(icon.get(ctx))
-            .to_html()
-    });
+    let mark = leading_mark(
+        group.icon.as_ref().map(|icon| icon.get(ctx)),
+        ElementKind::NAV_GROUP_ICON,
+        &label,
+    );
     let text = HtmlSpan::new()
         .class(ElementKind::NAV_GROUP_LABEL.default_classes())
         .child(Html::text(&label))
         .to_html();
-    let content = Html::fragment(icon.into_iter().chain(std::iter::once(text)));
-    if !group.is_collapsible() {
-        return Some(
-            HtmlDiv::new()
-                .class(ElementKind::NAV_GROUP_HEADER.default_classes())
-                .child(content)
-                .to_html(),
-        );
-    }
-    Some(
+    let content = Html::fragment(mark.into_iter().chain(std::iter::once(text)));
+    let header = if group.is_collapsible() {
         HtmlButton::new()
             .class(ElementKind::NAV_GROUP_HEADER.default_classes())
             .r#type("button")
             .aria("expanded", expanded.to_string())
-            .attr("x-bind:aria-expanded", "open")
-            .attr("x-on:click", "open=!open")
+            .attr("x-bind:aria-expanded", "expanded")
+            .attr("x-on:click", "expanded=!expanded")
             .child(content)
-            .to_html(),
-    )
+            .to_html()
+    } else {
+        HtmlDiv::new()
+            .class(ElementKind::NAV_GROUP_HEADER.default_classes())
+            .child(content)
+            .to_html()
+    };
+    // 没有显式 key 的分组按标题文字区分说明，Tooltip 缺省就这样导出 id。
+    let key = Some(group.group_key())
+        .filter(|key| !key.is_empty())
+        .map(|key| format!("nav-group-{key}"));
+    Some(collapsed_tooltip(label, key, header, ctx))
+}
+
+/// 桌面折叠态只剩图标列，名称靠 Tooltip 给出；展开态与窄屏由 panel-navigation.css 藏起说明，不与可见文字重复。
+fn collapsed_tooltip(
+    label: String,
+    key: Option<String>,
+    target: Html,
+    ctx: &ClosureCtx<'_>,
+) -> Html {
+    let mut tooltip = Tooltip::html(label, target)
+        .placement(OverlayPlacement::End)
+        .class(ElementKind::NAV_TOOLTIP.default_classes());
+    if let Some(key) = key {
+        tooltip = tooltip.key(key);
+    }
+    tooltip.render_schema(ctx)
+}
+
+/// 图标优先；没有图标时给标签首字，折叠后每一项仍看得出是哪一项。首字只在折叠态显示，读屏读的是标签。
+fn leading_mark(icon: Option<Html>, kind: ElementKind, label: &str) -> Option<Html> {
+    match icon {
+        Some(icon) => Some(
+            HtmlSpan::new()
+                .class(kind.default_classes())
+                .aria("hidden", "true")
+                .child(icon)
+                .to_html(),
+        ),
+        None => label.trim().chars().next().map(|first| {
+            HtmlSpan::new()
+                .class(ElementKind::NAV_INITIAL.default_classes())
+                .aria("hidden", "true")
+                .child(Html::text(&first.to_uppercase().collect::<String>()))
+                .to_html()
+        }),
+    }
 }
 
 fn render_items(
@@ -110,7 +148,13 @@ fn render_items(
 }
 
 fn render_item(item: &ResolvedItem, ctx: &ClosureCtx<'_>) -> Html {
-    let mut entry = HtmlLi::new().child(item_control(item, ctx));
+    let control = collapsed_tooltip(
+        item.label_text(ctx),
+        Some(format!("nav-{}", item.item_key())),
+        item_control(item, ctx),
+        ctx,
+    );
+    let mut entry = HtmlLi::new().child(control);
     if item.children().iter().any(|child| child.is_visible(ctx)) {
         entry = entry.child(render_items(
             item.children(),
@@ -177,20 +221,19 @@ fn item_control(item: &ResolvedItem, ctx: &ClosureCtx<'_>) -> Html {
 }
 
 fn item_content(item: &ResolvedItem, ctx: &ClosureCtx<'_>) -> Html {
-    let icon = item.icon.as_ref().map(|icon| {
-        HtmlSpan::new()
-            .class(ElementKind::NAV_ITEM_ICON.default_classes())
-            .aria("hidden", "true")
-            .child(icon.get(ctx))
-            .to_html()
-    });
+    let text = item.label_text(ctx);
+    let mark = leading_mark(
+        item.icon.as_ref().map(|icon| icon.get(ctx)),
+        ElementKind::NAV_ITEM_ICON,
+        &text,
+    );
     let label = HtmlSpan::new()
         .class(ElementKind::NAV_ITEM_LABEL.default_classes())
-        .child(Html::text(&item.label_text(ctx)))
+        .child(Html::text(&text))
         .to_html();
     let badge = item
         .badge
         .as_ref()
         .and_then(|badge| badge.render(ctx, item.item_key()));
-    Html::fragment(icon.into_iter().chain(std::iter::once(label)).chain(badge))
+    Html::fragment(mark.into_iter().chain(std::iter::once(label)).chain(badge))
 }

@@ -432,6 +432,8 @@
 - Livecell `RuntimeError` 加 `#[non_exhaustive]`；`runtime_error_of` 与 HTTP 响应把 `SessionNotFound` 改为 404、分类 `Settled`，`UploadUnavailable` 改为 500、分类 `Settled` 且不带 `Retry-After`。见 [livecell-runtime-error-class](docs/UPGRADING.md#livecell-runtime-error-class)。
 - SDUI `PinInput` 每格的读屏文案改为带 `$index` 与 `$length` 参数的目录条目 `sdui-pin-cell`，`cell_label` 改为接收 `Fn(usize, usize) -> String`；SDUI 目录里 `sdui-notification-close`、`sdui-list-forbidden`、`sdui-table-forbidden` 三条的 `=` 后补上空格。见 [sdui-pin-cell-label](docs/UPGRADING.md#sdui-pin-cell-label)。
 - 非缺省 guard 的两步登录与 TOTP 管理有了与 `auth_sessions_of` 成对的入口：auth 的 `AppCtxAuth` 新增 `ctx.two_factor_login_of(guard)` 与 `ctx.totp_setup_of(guard, accounts)`，challenge、setup token 用途与失败计数按这个 guard 区分；`FlyTwoFactor::new(service)` 改为 `FlyTwoFactor::new(service, guard)`，新增 `guard()`，Fly 的 JSON 两步登录与签发按它取。`RateLimiter::process_local()` 的 rustdoc 写明每次调用是一份独立计数。见 [fly-two-factor-guard](docs/UPGRADING.md#fly-two-factor-guard)。
+- SDUI 的容器档位不再传进其中的控件：Modal 与 Drawer 的宽度阶梯改写 `data-kxed-overlay-size`（`OverlaySize::DATA`），Wizard 的 `size` 只写在步骤条 `kxed-wizard-list` 上；表格工具条里没有自身档位的按钮随工具条取档，与搜索框和筛选入口同高。见 [sdui-overlay-size-attribute](docs/UPGRADING.md#sdui-overlay-size-attribute)。
+- SDUI 的悬停说明统一走 `Tooltip`：侧栏导航条目与分组头外层包一层只在桌面折叠态显示名称的 Tooltip（分组开合状态改名 `expanded`），没有图标时折叠态显示标签首字；导航徽章、富文本与 Markdown 工具栏按钮、面包屑省略号不再写原生 `title`；面包屑与二级导航的样式移到 `panel-page-nav.css`。见 [sdui-hover-tooltips](docs/UPGRADING.md#sdui-hover-tooltips)。
 
 ### 新增
 
@@ -754,6 +756,8 @@
 - Fly `ResourceError::from_validation(errors)`：把 `Validator::run_as` 的结果整张转成一个 `Invalid`，新建、编辑页与动作弹窗把 `field_errors()` 里每个字段的文案落到各自字段下方；fly-tenant 的 `orders::form::draft` 删掉手写的字段到文案对照表，一次退回全部不合格字段。
 - `LivecellPlugin::with_messages(&MESSAGES)`（需要 `sdui`）：应用文案只接一处，在 SDUI 与 Fly 内置目录上加入 `Builtin` 的源表，`ctx.t` 与 render 之外的 `MESSAGES` 取同一份；`Builtin::sources()` 返回构造时的源表。fly-tenant 删掉公开的 `SOURCES` 与第二处 `add_sources` 接线。
 - 运维命令 `task queue update <name> --concurrency <n>` 与 `--reset-concurrency` 在运行中覆盖或撤销队列在每个进程上的并发，对应 `TaskService::set_queue_concurrency`；`KxedTaskQueueWaitHigh` 的处置改指这条命令。见 [运维命令](docs/guide/09-commands.md#内建命令)。
+- Fly `ResourceContract::navigation_icon()` 给 Panel 侧栏的列表条目设图标，缺省 `None`，桌面折叠后显示标题首字。见 [FLY 的 Resource 与页面](docs/FLY.md#resource-与页面)。
+- Livecell runtime 换页时记下离开那一页的滚动位置，站内导航或浏览器后退回到同一地址时恢复，Fly 从详情或编辑回到列表时停在原来那一行附近。见 [LIVECELL 页面和状态生命周期](docs/LIVECELL.md#7-页面和状态生命周期)。
 
 ### 变更
 
@@ -927,9 +931,13 @@
 - Redis/Valkey Task 记录在接纳与检查点时把信封格式号记进元数据 `input_format`，`task list --foreign-format` 与 `task cancel --foreign-format` 不再为每条记录读整个输入；没有这个字段的旧记录照旧读输入首字节。
 - 中文文档、注释与界面里的两步验证只用「两步验证」一个叫法，与 Fly 账户页一致；NAMING 第 2 节写入中文用词，专指 TOTP 本身时写 TOTP 或「验证器」。
 - Fly 启用验证器、停用验证器与主动退出后转到的登录页和改密一样显示一次结果提示，目录新增 `fly-account-totp-enabled`、`fly-account-totp-disabled` 与 `fly-account-signed-out-by-you`。见 [login-page-registration](docs/UPGRADING.md#login-page-registration)。
+- Fly 从详情进入编辑时地址带 `from=view`：取消回到带同一个 `return_to` 的详情，面包屑是「列表 / 详情 / 编辑」三段，删除成功仍回列表。见 [FLY 的 Resource 与页面](docs/FLY.md#resource-与页面)。
+- SDUI `NumberColumn::currency` 改收 `impl IntoClosure<String>`，与 `NumberEntry::currency` 同签名，多币种列表按行取币种。
+- 已读通知不再用 `opacity: 0.7` 弱化：标题与正文取次要文字色 `--kxed-muted`，色条换成边框色，对比度不低于 4.5:1。
 
 ### 修复
 
+- Livecell 的菜单、Drawer、弹出层与窄屏侧栏打开时，等进场动效让面板可见后再移入焦点；原来在 `$nextTick` 里聚焦，页面刚加载就用键盘打开时面板还是 `display: none`，焦点留在触发按钮上，方向键不进菜单。
 - SDUI `Rating` 放在字段里不再被推到行尾，星形与清零字形不再进入可访问名，读屏读出的是「3 / 5」而不是「★ 3 / 5」；`Chip` 选中时的对勾同样不读出。widget 加载中的状态文字不再做透明度呼吸，呼吸低谷时辅助文字的对比度低于 4.5:1。
 - auth 认证层在登录页 GET 上记原地址时只在存下的值要变时写 session：没有 cookie 又没有 `return_to` 的访客不再每次新建一条拿不到 cookie 的 session 记录，同一个地址再打开不重写，没有要删的旧值时也不写；写入失败回 503 `authentication_unavailable` 的分支补了用例。见 [AUTH 的签发与使用](docs/AUTH.md#签发与使用)。
 - Livecell 与 SDUI 的开合动效补齐 SDUI.md 动效表：runtime 自建的离开确认与提交超限对话框原来瞬间出现与消失，现在挂 Modal 的 `kxed-modal-enter`、`kxed-modal-leave` 与 `kxed-modal-hidden`，淡出结束后才移除；会话过期提示与 Modal 同档淡入；表格工具条的列设置与筛选面板与 Collapse 同一种高度过渡；Mentions 浮层跟随服务端的 `hidden` 展开与收回。删除的表格行保持直接移除，动效表随之改写。减少动态效果时都立即完成。见 [SDUI 动效](docs/SDUI.md#动效)。
@@ -1022,7 +1030,9 @@
 - SDUI Card、带边框的 Infolist 与 RichText 原来用 `overflow: hidden` 裁圆角，卡片底部的动作菜单、正文里的下拉、Infolist 首行的 Tooltip 与富文本的链接对话框跟着被截掉；现在三者不裁切，圆角由封面或首尾分区自己画，带边框的 Infolist 外框改为直角。区域滚动的表格（`max_height`、`scroll_x`、固定列与 48rem 以下的横向滚动）里的菜单、确认弹窗、Popover 与 Tooltip 在支持 CSS anchor positioning 的浏览器里锚定触发器 fixed 定位，越过滚动区完整显示。livecell-foundation 新增 `/overlays` 页，浏览器回归核对这四种容器与 Drawer 里的浮层四角可见，见 [SDUI 的层级](docs/SDUI.md#层级)。
 - SDUI 详情原来没有数值或金额条目，列表用 `NumberColumn::currency` 一行写完的金额在详情里要手写格式化。现在新增 `NumberEntry`，`currency`、`precision`、千分位与小数点和 `NumberColumn` 同一套格式化；fly-tenant 订单详情与 livecell-foundation 订单详情改用它，foundation 的金额改按美元存储，统计卡与详情都带千分位。见 [SDUI 只读详情与仪表盘](docs/SDUI.md#只读详情与仪表盘)。
 - Fly 新建、编辑与详情页的删除、取消、结果页返回、新建后回列表与面包屑的列表段原来都去不带查询的列表地址，筛选、排序与分页只能靠浏览器后退找回。现在列表把此刻的地址记成子页的 `return_to`，这些出口都回到带原查询的列表；`ResourceRoutes` 新增 `with_return_to` 与 `return_to`，`return_to` 只认本 Resource 的列表路径，SDUI `Breadcrumb` 新增 `link_at`。见 [FLY 的 Resource 与页面](docs/FLY.md#resource-与页面)。
-- Fly 列表挂在根路径时没有上一级，service 拒绝取数的无权行与列表 403 结果页原来没有任何出口；现在新增 `ListPage::account_url`，没有上一级时给出 `Go to your account`，`Panel::resource` 按 `AccountLinks::profile` 自动填上，目录新增 `fly-back-account`。见 [FLY 的 Resource 与页面](docs/FLY.md#resource-与页面)。
+- Fly 列表挂在根路径时没有上一级，service 拒绝取数的无权行与列表 403 结果页原来没有任何出口；现在新增 `ListPage::account_url`，没有上一级时给出 `Return to your account`，与账户结论页的出口共用目录条目 `fly-account-return`，`Panel::resource` 按 `AccountLinks::profile` 自动填上。见 [FLY 的 Resource 与页面](docs/FLY.md#resource-与页面)。
+- Fly 桌面折叠侧栏后原来只剩一列空白：条目没有图标也没有说明。现在没有图标的条目显示首字，悬停或聚焦给出名称 Tooltip。见 [SDUI 的布局与导航](docs/SDUI.md#布局与导航)。
+- 左右方向的 Popover、HoverCard 与 Tooltip 在从右到左书写时缩放原点仍指向触发器；Markdown 行内代码、`Code` 与 Rating 半星的字号改读字阶 token，主题改字阶后一起变化。
 
 ### 仓库
 
@@ -1114,3 +1124,4 @@
 - 测试：Cron 目录场景在 SQL 与 Redis 上都断言遗留计划会列出并覆盖别名，graph 分批断言改为合同断言，SQL 测试的临时库或 schema 在用例 panic 时也删除；search 的真实库同步用例覆盖 `search dead retry` 的跨批续接、中途存储错误与重放期间新增的死信，TiDB 不支持触发器，跳过触发器场景。
 - 部署：full-stack Compose、Kubernetes `split` 与 EC2 多实例对外 preset 显式写 `KXED__SESSION__BACKEND`、`KXED__CACHE__BACKEND`、`KXED__SECURITY__RATE_LIMIT__BACKEND` 为 `redis`；full-backend 示例的 external overlay 同样显式写 `backend = "redis"`，plugin-stack 的 cache overlay 与 external 启动命令显式写 cache 与 session 的 `redis`。
 - 文档门禁：`docs-check` 要求 CHANGELOG 每个顶层条目与合同段落同一 600 字上限，故障矩阵的 PASS 格写出实际运行的 revision；故障矩阵补 Event 尽力投递、Fabric 成员与跨进程 dispatch 的进程故障行。fuzz 新增 target `local_return_path`，被接受的回跳地址按 WHATWG URL 规则解析后不离开本站。
+- 形状门禁：`code-shape` 的 CSS token 检查拦下 `font-size` 里字阶之外的字面量（rem、em、px、百分比与 calc 倍数）；浏览器回归新增同一工具条控件等高、大号 Drawer 不改面板内控件高度、桌面折叠侧栏、已读通知对比度与回列表恢复滚动位置的用例。

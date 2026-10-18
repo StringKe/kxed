@@ -93,7 +93,8 @@ impl MarkdownEditor {
         let locked = prepared.field().disabled.get(&ctx) || prepared.field().readonly.get(&ctx);
         let mut container = HtmlDiv::new().class(ElementKind::MARKDOWN_WRAP.default_classes());
         if !self.buttons.is_empty() {
-            container = container.child(toolbar::render(&self.buttons, locked, &ctx));
+            container =
+                container.child(toolbar::render(&self.buttons, locked, &prepared.name, &ctx));
         }
         container = container.child(self.editor(&prepared, &value, &ctx));
         if self.preview.get(&ctx) {

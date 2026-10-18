@@ -8,7 +8,7 @@ use kxed_livecell_sdui::schema::{Dehydrator, Schema, Validator};
 use kxed_livecell_sdui::table::{
     RecordError, RecordPage, RecordSource, Records, Table, TableQuery, TableState,
 };
-use kxed_livecell_sdui::{cell_text, MountReason, PageLanguage, Viewer};
+use kxed_livecell_sdui::{cell_text, Html, MountReason, PageLanguage, Viewer};
 use serde::Serialize;
 use serde_json::{Map, Value};
 use std::fmt::Display;
@@ -47,6 +47,11 @@ pub trait ResourceContract: Send + Sync + 'static {
     /// 页面上按 page 语言显示的复数标题，用于列表页、导航与返回链接，默认取 `plural_label`。
     fn localized_plural_label(_page: &impl PageLanguage) -> String {
         Self::plural_label()
+    }
+
+    /// Panel 侧栏里列表条目的图标，例如一段内联 SVG。缺省没有图标，桌面折叠侧栏后条目显示标题首字。
+    fn navigation_icon() -> Option<Html> {
+        None
     }
 
     /// 一条记录在详情与编辑页头里的称呼，例如 `Edit User 01` 里的 `User 01`；默认是按 page 语言的 `localized_label`。

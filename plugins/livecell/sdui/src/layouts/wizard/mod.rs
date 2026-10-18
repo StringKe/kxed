@@ -101,7 +101,8 @@ impl Wizard {
         self
     }
 
-    /// 步骤条尺寸，写进 `data-kxed-size`：xs 与 sm 收紧序号与字号，lg 放大，md 不写。
+    /// 步骤条尺寸，写进步骤条 `kxed-wizard-list` 的 `data-kxed-size`：xs 与 sm 收紧序号与字号，lg 放大，md 不写；
+    /// 各步面板里的控件不跟着变。
     pub fn size(mut self, size: impl IntoClosure<Size>) -> Self {
         self.size = size.into_closure();
         self
@@ -137,9 +138,6 @@ impl Wizard {
             .data("livecell-wizard", &name);
         if self.vertical {
             wizard = wizard.class("kxed-wizard-vertical");
-        }
-        if let Some(size) = self.size.get(ctx).data_value() {
-            wizard = wizard.data(Size::DATA, size);
         }
         if let Some(class) = self.variant.class() {
             wizard = wizard.class(class);

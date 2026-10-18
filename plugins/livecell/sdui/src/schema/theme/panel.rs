@@ -46,6 +46,10 @@ impl ElementKind {
     pub const NAV_ITEM_LABEL: Self = Self::new("kxed-nav-item-label");
     pub const NAV_CHILDREN: Self = Self::new("kxed-nav-children");
     pub const NAV_BADGE: Self = Self::new("kxed-nav-badge");
+    /// 没有图标的条目与分组头在桌面折叠态显示的首字徽记。
+    pub const NAV_INITIAL: Self = Self::new("kxed-nav-initial");
+    /// 条目与分组头外层的 Tooltip，只在桌面折叠态显示名称。
+    pub const NAV_TOOLTIP: Self = Self::new("kxed-nav-tooltip");
 }
 
 /// 面包屑与二级导航：面包屑最后一段是 `aria-current="page"` 的纯文本，不是链接。

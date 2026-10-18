@@ -20,6 +20,10 @@ impl Wizard {
         if self.vertical {
             list = list.aria("orientation", "vertical");
         }
+        // 档位只写在步骤条上：写在根上会传进各步面板，改掉面板里搜索框与筛选这类控件的高度。
+        if let Some(size) = self.size.get(ctx).data_value() {
+            list = list.data(crate::Size::DATA, size);
+        }
         let target = ctx.item_path(name);
         for (index, step) in self.steps.iter().enumerate() {
             let selected = index == progress.active;

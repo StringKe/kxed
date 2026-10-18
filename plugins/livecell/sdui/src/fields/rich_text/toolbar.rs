@@ -2,8 +2,8 @@
 //! 并在链接按钮出现时带出 Trix 的 href 对话框，否则点击链接按钮无处输入 URL。
 
 use super::tool::{RichTextTool, RichTextToolGroup, ToolFace};
-use crate::schema::{ClosureCtx, ElementKind};
-use crate::{Html, HtmlButton, HtmlDiv, HtmlElement, HtmlInput, HtmlSpan, ToHtml};
+use crate::schema::{ClosureCtx, ElementKind, SchemaComponent};
+use crate::{Html, HtmlButton, HtmlDiv, HtmlElement, HtmlInput, HtmlSpan, ToHtml, Tooltip};
 
 /// 渲染工具栏需要的已求值配置，闭包求值留在 `RichText::render_with_context`。
 pub(super) struct Toolbar<'a> {
@@ -66,7 +66,6 @@ fn button(tool: RichTextTool, toolbar: &Toolbar<'_>) -> Html {
         .r#type("button")
         .class(ElementKind::RICH_TEXT_BUTTON.default_classes())
         .tabindex(-1)
-        .title(&label)
         .aria("label", &label);
     button = match spec.face {
         ToolFace::Symbol(key) => button.child(Html::text(&toolbar.ctx.sdui(key))),
@@ -84,7 +83,10 @@ fn button(tool: RichTextTool, toolbar: &Toolbar<'_>) -> Html {
     if toolbar.disabled {
         button = button.disabled();
     }
-    button.to_html()
+    // 图标按钮的名称与其他纯图标控件一样走 SDUI Tooltip，不用原生 title；id 带工具栏 id，同页两个编辑器不撞名。
+    Tooltip::html(label, button.to_html())
+        .key(format!("{}-{}", toolbar.id, tool.label_key()))
+        .render_schema(toolbar.ctx)
 }
 
 /// 可访问名称已在按钮的 `aria-label` 上，图标对读屏隐藏。

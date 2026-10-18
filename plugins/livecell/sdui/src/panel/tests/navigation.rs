@@ -50,7 +50,7 @@ fn a_collapsible_group_opens_and_closes_with_the_dropdown_slide_pair() {
         .into_string();
     let list = html
         .split('<')
-        .find(|tag| tag.starts_with("ul ") && tag.contains("x-show=\"open\""))
+        .find(|tag| tag.starts_with("ul ") && tag.contains("x-show=\"expanded\""))
         .expect("collapsible group list");
     assert!(
         list.contains("x-transition:enter=\"kxed-motion-slide-enter\""),
@@ -60,6 +60,53 @@ fn a_collapsible_group_opens_and_closes_with_the_dropdown_slide_pair() {
         list.contains("x-transition:leave=\"kxed-motion-slide-leave\""),
         "{list}"
     );
+    crate::csp_subset::assert_csp_subset(&html);
+}
+
+#[test]
+fn collapsed_entries_keep_an_icon_or_initial_and_a_tooltip_named_after_the_label() {
+    let tree = Navigation::new()
+        .group(
+            NavigationGroup::make("Sales")
+                .collapsible()
+                .item(NavigationItem::make("orders", "/orders"))
+                .item(NavigationItem::make("Users", "/users").icon(crate::Html::text("U"))),
+        )
+        .resolve_public("/");
+    let html = crate::panel::navigation::render_navigation(&tree, &ClosureCtx::empty(), "Main")
+        .into_string();
+    assert!(
+        html.contains("<span class=\"kxed-nav-initial\" aria-hidden=\"true\">O</span>"),
+        "{html}"
+    );
+    assert!(
+        html.contains("<span class=\"kxed-nav-initial\" aria-hidden=\"true\">S</span>"),
+        "{html}"
+    );
+    assert!(
+        html.contains("<span class=\"kxed-nav-item-icon\" aria-hidden=\"true\">U</span>"),
+        "{html}"
+    );
+    assert!(
+        html.contains("aria-describedby=\"kxed-tooltip-nav-_orders\""),
+        "{html}"
+    );
+    assert!(
+        html.contains("aria-describedby=\"kxed-tooltip-nav-_users\""),
+        "{html}"
+    );
+    assert_eq!(html.matches("kxed-nav-tooltip").count(), 3, "{html}");
+    assert_eq!(html.matches("role=\"tooltip\"").count(), 3, "{html}");
+    assert_eq!(html.matches("data-placement=\"end\"").count(), 3, "{html}");
+    for label in ["orders", "Users", "Sales"] {
+        assert_eq!(
+            html.matches(&format!(">{label}</span>")).count(),
+            2,
+            "label and tooltip: {html}"
+        );
+    }
+    assert!(html.contains("x-on:click=\"expanded=!expanded\""), "{html}");
+    assert!(!html.contains(" title="), "{html}");
     crate::csp_subset::assert_csp_subset(&html);
 }
 

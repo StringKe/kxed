@@ -2,25 +2,26 @@
   display: inline-block;
 }
 
-/* Modal 与 Drawer 共用的宽度阶梯，data-kxed-size 只改这一个变量；Drawer 上下方向时它是高度。 */
+/* Modal 与 Drawer 共用的宽度阶梯，data-kxed-overlay-size 只改这一个变量；Drawer 上下方向时它是高度。
+   它不是控件档位 data-kxed-size，面板里的工具条与按钮因此不随面板宽度变高变矮。 */
 .kxed-modal,
 .kxed-drawer {
   --kxed-overlay-size: 27.5rem;
 }
 
-:is(.kxed-modal, .kxed-drawer)[data-kxed-size="sm"] {
+:is(.kxed-modal, .kxed-drawer)[data-kxed-overlay-size="sm"] {
   --kxed-overlay-size: 23.75rem;
 }
 
-:is(.kxed-modal, .kxed-drawer)[data-kxed-size="lg"] {
+:is(.kxed-modal, .kxed-drawer)[data-kxed-overlay-size="lg"] {
   --kxed-overlay-size: 38.75rem;
 }
 
-:is(.kxed-modal, .kxed-drawer)[data-kxed-size="xl"] {
+:is(.kxed-modal, .kxed-drawer)[data-kxed-overlay-size="xl"] {
   --kxed-overlay-size: 48.75rem;
 }
 
-:is(.kxed-modal, .kxed-drawer)[data-kxed-size="full"] {
+:is(.kxed-modal, .kxed-drawer)[data-kxed-overlay-size="full"] {
   --kxed-overlay-size: 100%;
 }
 

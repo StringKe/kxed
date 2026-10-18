@@ -1,5 +1,5 @@
 import { menuItems } from '../extensions/menu'
-import { completedFor, type AlpineMagics, type Component } from './alpine'
+import { completedFor, focusWhenShown, type AlpineMagics, type Component } from './alpine'
 
 export interface MenuOptions {
   trigger?: string
@@ -29,8 +29,10 @@ interface SubmenuState {
 
 function focusEdge(menu: Element | null | undefined, last: boolean) {
   if (!(menu instanceof HTMLElement)) return
-  const items = menuItems(menu)
-  ;(items[last ? items.length - 1 : 0] || menu).focus()
+  focusWhenShown(() => {
+    const items = menuItems(menu)
+    return items[last ? items.length - 1 : 0] || menu
+  })
 }
 
 // 按键起点属于本菜单（触发按钮、根面板或子菜单）时才处理。菜单项里的确认弹窗也在锚点 DOM 内，

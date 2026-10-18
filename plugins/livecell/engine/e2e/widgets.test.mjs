@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { afterAll, beforeAll, test } from 'vite-plus/test'
-import { MODES, baseUrl, launch, open, sentMessage, within } from './support.mjs'
+import { MODES, axe, baseUrl, launch, open, sentMessage, within } from './support.mjs'
 
 // /widgets 与 /plan 上由 runtime 的 Alpine CSP 组件与 data-livecell-* 委托属性驱动的交互；
 // within 在每条用例末尾断言整页没有 pageerror、console error、livecell:error 与 CSP 违规。
-const [LIGHT] = MODES
+const [LIGHT, DARK] = MODES
 const INSTALL = 'cargo add kxed --features livecell-sdui'
 let browser
 
@@ -47,6 +47,25 @@ test('notification pauses while hovered and dismisses itself through $notificati
     assert.equal((await serverState(page, 'widget-state')).notified, 1)
   })
 })
+
+// 已读通知靠次要文字色降级而不是透明度：标记已读后不透明度仍是 1，亮暗两种配色下对比度都过 axe。
+for (const mode of [LIGHT, DARK]) {
+  test(`a read notification keeps readable contrast in ${mode.name}`, async () => {
+    await within(await open(browser, '/widgets', mode), async (page) => {
+      await page.locator('button[data-livecell-click="notify"]').click()
+      const item = page.locator('.kxed-notification', { hasText: 'Draft saved' })
+      await item.waitFor()
+      await item.hover()
+      const opacity = await item.evaluate(async (element) => {
+        element.setAttribute('data-read', 'true')
+        await Promise.allSettled(element.getAnimations({ subtree: true }).map((animation) => animation.finished))
+        return getComputedStyle(element).opacity
+      })
+      assert.equal(opacity, '1')
+      assert.deepEqual(await axe(page, '.kxed-notification[data-read="true"]'), [])
+    })
+  })
+}
 
 test('keyboard shortcut clicks the action with Control and Meta', async () => {
   const opened = await open(browser, '/widgets', LIGHT)

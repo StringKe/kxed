@@ -60,10 +60,18 @@ export function hover(options: HoverOptions = {}): Component<HoverState> {
     },
     escape(event) {
       if (!self.open) return
-      event.stopPropagation()
+      // 被样式藏起的说明（展开侧栏里的导航名称）不拦 Escape，外层侧栏与对话框照常收起。
+      if (shown(self.$el)) event.stopPropagation()
       schedule(false, 0)
     },
   }
+}
+
+// Tooltip 与 HoverCard 的根先放目标、后放面板，面板有布局盒才算用户看得见。
+function shown(root: Element): boolean {
+  return Array.from(root.children)
+    .slice(1)
+    .some((panel) => panel.getClientRects().length > 0)
 }
 
 // CSS 时间值 0.1s 或 100ms 换成毫秒；变量缺失或写错时按 0 处理，即不延时。

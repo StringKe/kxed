@@ -70,6 +70,45 @@ test('every checkbox, radio, header select-all and tree checkbox is as wide as i
   assert.ok(checked > 0, 'the foundation pages render at least one check box')
 })
 
+test('search, filter and settings entries and buttons in one table toolbar are equally tall', async () => {
+  let checked = 0
+  for (const path of ['/users', '/overlays', '/notes']) {
+    await within(await open(browser, path, LIGHT), async (page) => {
+      const toolbars = await page.evaluate(() =>
+        [...document.querySelectorAll('.kxed-table-toolbar')].map((toolbar) =>
+          [...toolbar.querySelectorAll('.kxed-table-search, details.kxed-table-column-toggle, details.kxed-table-filter-panel, .kxed-light-filter-trigger, select.kxed-input, .kxed-button:not([data-kxed-size])')]
+            // 收起的筛选与列设置面板里的控件不在工具条这一行上。
+            .filter((element) => element.getClientRects().length > 0 && !element.parentElement.closest('details:not([open])'))
+            .map((element) => ({ name: element.className, height: Math.round(element.getBoundingClientRect().height) })),
+        ),
+      )
+      for (const controls of toolbars.filter((controls) => controls.length > 1)) {
+        checked += 1
+        assert.deepEqual(
+          controls.filter(({ height }) => height !== controls[0].height),
+          [],
+          `${path}: toolbar controls differ from ${controls[0].name} at ${controls[0].height}px`,
+        )
+      }
+    })
+  }
+  assert.ok(checked > 0, 'the foundation pages render at least one toolbar with two controls')
+})
+
+// Drawer 的宽度档位是 data-kxed-overlay-size，不是控件档位：面板里的控件读到的 --kxed-input-height 与页面相同。
+test('a large drawer does not pass its width size to the controls inside it', async () => {
+  await within(await open(browser, '/overlays', LIGHT), async (page) => {
+    await page.getByRole('button', { name: 'Edit shipment' }).click()
+    await page.getByRole('dialog', { name: 'Edit shipment' }).waitFor()
+    const seen = await page.evaluate(() => {
+      const drawer = document.querySelector('.kxed-drawer')
+      const read = (element) => getComputedStyle(element).getPropertyValue('--kxed-input-height').trim()
+      return { overlay: drawer.getAttribute('data-kxed-overlay-size'), size: drawer.getAttribute('data-kxed-size'), body: read(drawer.querySelector('.kxed-drawer-body')), page: read(document.body) }
+    })
+    assert.deepEqual(seen, { overlay: 'lg', size: null, body: seen.page, page: seen.page })
+  })
+})
+
 test('table column settings expand through the same height transition as Collapse', async () => {
   await within(await open(browser, '/users', LIGHT), async (page) => {
     const panel = page.locator('details.kxed-table-column-toggle').first()

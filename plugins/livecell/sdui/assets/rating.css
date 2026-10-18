@@ -7,15 +7,18 @@
 :root,
 .kxed-field {
   --kxed-rating-size: var(--kxed-font-size-lg);
+  --kxed-rating-half-size: var(--kxed-font-size-sm);
 }
 
 [data-kxed-size="xs"],
 [data-kxed-size="sm"] {
   --kxed-rating-size: var(--kxed-font-size-md);
+  --kxed-rating-half-size: var(--kxed-font-size-xs);
 }
 
 [data-kxed-size="lg"] {
   --kxed-rating-size: var(--kxed-font-size-xl);
+  --kxed-rating-half-size: var(--kxed-font-size-md);
 }
 
 .kxed-rating {
@@ -51,9 +54,9 @@
   content: "\2605" / "";
 }
 
-/* 半星取小号字形，与整星拼在一起读出「N 又半颗」的层级，不拆分单个字形。 */
+/* 半星取比整星低两级的字阶，与整星拼在一起读出「N 又半颗」的层级，不拆分单个字形。 */
 .kxed-rating-star-half::before {
-  font-size: 0.7em;
+  font-size: var(--kxed-rating-half-size);
 }
 
 .kxed-rating-clear::before {
